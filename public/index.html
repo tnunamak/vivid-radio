@@ -1044,7 +1044,10 @@ window.__onGCastApiAvailable = (ok) => { castReady = !!ok; };
 function initCast() {
   if (!castReady || !window.cast || !cast.framework || !window.chrome || !window.chrome.cast) return;
   const ctx = cast.framework.CastContext.getInstance();
-  ctx.setOptions({ receiverApplicationId: chrome.cast.media.DefaultMediaReceiver });
+  /* pinning chrome.cast.media.DefaultMediaReceiver threw on SDK builds where that
+     constant is missing, killing the click handler before requestSession ever ran;
+     the default media receiver is what plays a bare audio URL anyway */
+  ctx.setOptions({});
   ctx.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED, (e) => {
     if (e.sessionState === cast.framework.SessionState.SESSION_STARTED ||
         e.sessionState === cast.framework.SessionState.SESSION_RESUMED) {
@@ -1090,13 +1093,30 @@ function jamToast(msg) {
   toastTimer = setTimeout(() => { el.hidden = true; }, 4200);
 }
 
+/* what this browser actually hands us, for console debugging */
+window.__castState = () => ({
+  ready: castReady,
+  sdk: !!window.cast,
+  framework: !!(window.cast && window.cast.framework),
+  chromeCast: !!(window.chrome && window.chrome.cast),
+  mediaConst: !!(window.chrome && window.chrome.cast && window.chrome.cast.media),
+  webkitPicker: typeof audio.webkitShowPlaybackTargetPicker === "function",
+  session: !!castSession,
+});
+function castHint() {
+  if (/iphone|ipad|ipod/i.test(navigator.userAgent)) {
+    return "On iPhone, cast via the AirPlay icon in the player controls.";
+  }
+  return "No cast target answered. The phone and the TV must share a network, " +
+    "and cast senders only exist in Chrome — on Brave or Firefox, open radio.vivid.fish in Chrome.";
+}
 $("castBtn").onclick = () => {
   // Android + desktop: Google Cast sender SDK.
   if (window.cast && window.cast.framework && window.chrome && window.chrome.cast) {
     initCast();
     const ctx = cast.framework.CastContext.getInstance();
     if (ctx.getCurrentSession()) { ctx.endSession(true); return; }
-    ctx.requestSession().catch(() => jamToast("No cast devices found on this network."));
+    ctx.requestSession().catch(() => jamToast(castHint()));
     return;
   }
   // iOS: no chrome.cast — WebKit exposes the AirPlay/Chromecast route picker.
@@ -1104,7 +1124,7 @@ $("castBtn").onclick = () => {
     audio.webkitShowPlaybackTargetPicker();
     return;
   }
-  jamToast("On iPhone, cast via the AirPlay icon in the player controls.");
+  jamToast(castHint());
 };
 
 /* ------------------------------------------------------------ sleep timer */
