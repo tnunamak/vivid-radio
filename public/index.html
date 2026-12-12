@@ -1535,11 +1535,10 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     } else if (pts.size === 1) {
       const now = performance.now();
       if (now - lastTap < 320) { yaw = 0; pitch = 0; camDist = 12; panX = 0; panY = 0; }
-      lastTap = now;
     }
   });
   window.addEventListener("pointerup", (e) => {
-    if (pts.has(e.pointerId) && moved < 8 && !twoFinger) beatEnv = 1.6;
+    if (pts.has(e.pointerId) && moved < 8 && !twoFinger) { beatEnv = 1.6; lastTap = performance.now(); }
     pts.delete(e.pointerId);
     if (pts.size < 2) twoFinger = false;
   });
