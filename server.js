@@ -981,6 +981,49 @@ app.post("/api/skip", (req, res) => {
   res.json({ skipped: true });
 });
 
+/* Proof the lyrics are timed correctly: cut each timed window out of the
+   real audio, transcribe JUST that window with an independent STT pass, and
+   require the sung words back. Per-line overlap is returned so a human can
+   re-judge. The alignment the station ships is one model's opinion; this is
+   the audio answering for itself. */
+app.get("/api/verify-lyrics", async (req, res) => {
+  const id = String(req.query.id || "");
+  if (!/^[a-f0-9]{16}$/.test(id)) return res.status(400).json({ ok: false, msg: "id" });
+  const meta = trackInfo(id);
+  if (!meta || !Array.isArray(meta.timings) || !meta.timings.length) return res.status(404).json({ ok: false, msg: "no timed track" });
+  const src = path.join(TRACKS_DIR, id, meta.file);
+  if (!fs.existsSync(src)) return res.status(404).json({ ok: false, msg: "no audio" });
+  const lines = meta.timings.filter((l) => l.start != null && l.end != null && l.end > l.start);
+  const results = [];
+  for (const l of lines) {
+    const dur = Math.min(12, l.end - l.start + 0.4);
+    const tmp = path.join(TRACKS_DIR, id, `v${Math.round(l.start * 10)}.wav`);
+    try {
+      await run("ffmpeg", ["-y", "-v", "error", "-ss", String(Math.max(0, l.start - 0.2)), "-t", String(dur), "-i", src, "-ac", "1", "-ar", "16000", tmp]);
+      const fd = new FormData();
+      fd.append("file", new Blob([fs.readFileSync(tmp)], { type: "audio/wav" }), "w.wav");
+      fd.append("model", "stt-diarize");
+      fd.append("response_format", "diarized_json");
+      const r = await fetch(CONFIG.gatewayBase + "/v1/audio/transcriptions", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + CONFIG.apiKey },
+        body: fd,
+      });
+      if (!r.ok) throw new Error(`stt ${r.status}`);
+      const d = await r.json();
+      const got = normWords((d.segments || []).map((s) => s.text).join(" ")).join(" ");
+      const lw = normWords(l.text);
+      const gs = new Set(got.split(" ").filter(Boolean));
+      const hit = lw.filter((w) => gs.has(w)).length;
+      results.push({ text: l.text, start: l.start, overlap: lw.length ? +(hit / lw.length).toFixed(2) : 0, got });
+    } catch (e) {
+      results.push({ text: l.text, start: l.start, overlap: 0, got: `ERR ${e.message}` });
+    } finally { try { fs.rmSync(tmp); } catch { /* tmp cleanup best-effort */ } }
+  }
+  const matched = results.filter((r) => r.overlap >= 0.5).length;
+  res.json({ ok: true, id, title: meta.title, lines: results.length, matched, ratio: +(matched / results.length).toFixed(2), results });
+});
+
 app.get("/audio/:id", (req, res) => {
   lastSeen = Date.now();
   const id = req.params.id;
