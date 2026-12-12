@@ -194,6 +194,17 @@
   .archbtn img { width: 52px; height: 52px; }
   .liveword { font: 600 10px var(--mono); letter-spacing: .12em; color: var(--aqua); text-shadow: 0 0 10px rgba(130,217,223,.45); }
   .liveword.enc { color: var(--coral); text-shadow: 0 0 10px rgba(241,180,190,.45); }
+
+  /* ---- the Wake: the archive as a labeled river of cover-faced jellies ---- */
+  .wakesub { font: 400 11px var(--sans, system-ui); color: var(--sand); opacity: .75; margin: 2px 0 10px; }
+  .wake-row { display: flex; align-items: center; gap: 10px; padding: 9px 4px 9px 14px; border-left: 2px solid rgba(220,203,154,.28); }
+  .wake-row .time { font: 500 10px var(--mono); color: var(--sand); opacity: .8; min-width: 40px; }
+  .wake-jelly { border-radius: 50% 50% 46% 46%; box-shadow: 0 0 0 2px rgba(130,217,223,.28), 0 4px 12px rgba(0,0,0,.5); object-fit: cover; }
+  .wake-empty { display: flex; align-items: center; gap: 10px; opacity: .8; }
+  .wake-empty img { width: 40px; height: 40px; border-radius: 50%; opacity: .6; }
+  .miniart { width: 18px; height: 18px; border-radius: 50%; vertical-align: -5px; }
+  .showearlier { background: none; border: none; color: var(--aqua); font: 600 11px var(--mono); letter-spacing: .08em; padding: 10px 4px; cursor: pointer; }
+  .panel.flash h2 { color: var(--aqua); text-shadow: 0 0 12px rgba(130,217,223,.5); }
   .deckpanel .face { background: rgba(7,18,29,.5); }
   .playbtn { box-shadow: 0 0 0 3px #2e2114, 0 0 0 5px #8a6c42, 0 0 26px rgba(130,217,223,.35), 0 12px 30px rgba(0,0,0,.5); }
   .counter .label { font-size: 9px; }
@@ -463,8 +474,9 @@
         <div id="queue"></div>
       </section>
 
-      <section class="panel">
-        <h2><span class="dot"></span>the archive · recently aired · tap to replay</h2>
+      <section class="panel" id="wakePanel">
+        <h2 id="wakeHead">THE WAKE — recently aired · tap a jelly to replay it</h2>
+        <p class="wakesub">newest first · replaying doesn't interrupt the live station</p>
         <div id="history"></div>
       </section>
       </div>
@@ -964,23 +976,31 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+let wakeShown = 30, lastState = null;
 function renderList(el, tracks, archive) {
   el.innerHTML = "";
   if (!tracks.length) {
-    el.innerHTML = `<div class="empty">${archive ? "nothing aired yet" : "the studio is writing the next song…"}</div>`;
+    el.innerHTML = archive
+      ? `<div class="empty wake-empty"><img src="/img/sleep.png" alt=""><span>the wake is empty — the first song is still being written</span></div>`
+      : `<div class="empty">the studio is writing the next song…</div>`;
     return;
   }
-  tracks.forEach((t) => {
+  const shown = archive ? tracks.slice(0, wakeShown) : tracks;
+  shown.forEach((t, i) => {
     const row = document.createElement("div");
-    row.className = "track-row" + (archive ? " clickable" : "");
-    row.innerHTML = `<img class="rowart" loading="lazy" alt="" src="/cover/${t.id}"><span class="hue" style="color:${hueFor(t.tags)}"></span><span class="t"><b></b><span></span></span>`;
+    row.className = "track-row" + (archive ? " wake-row clickable" : "");
+    const size = archive ? Math.round(Math.max(36, 48 - i * 1.2)) : 0;
+    row.innerHTML = archive
+      ? `<span class="time">${fmtTime(t.airedAt)}</span><img class="rowart wake-jelly" loading="lazy" alt="" src="/cover/${t.id}" style="width:${size}px;height:${size}px"><span class="t"><b></b><span></span></span>`
+      : `<img class="rowart" loading="lazy" alt="" src="/cover/${t.id}"><span class="hue" style="color:${hueFor(t.tags)}"></span><span class="t"><b></b><span></span></span>`;
     row.querySelector("b").textContent = t.title;
     const src = t.templates && t.templates[0];
-    row.querySelector(".t span").textContent =
-      `${archive && t.airedAt ? "aired " + fmtTime(t.airedAt) + " · " : ""}${t.tags}${src ? ` · grown from ${src.artist}` : ""}`;
+    row.querySelector(".t span").textContent = archive
+      ? `aired ${fmtTime(t.airedAt)} · ${t.durationSec ? fmtDur(t.durationSec) : ""}${src ? ` · grown from ${src.artist}` : ""}`
+      : `${t.tags}${src ? ` · grown from ${src.artist}` : ""}`;
     const mini = document.createElement("button");
     mini.className = "mini" + (liked.has(t.id) ? " liked" : "");
-    mini.textContent = "♥ " + ((state && state.likes && state.likes[t.id]) || 0);
+    mini.innerHTML = `<img class="miniart" src="/img/like.png" alt=""> ${((state && state.likes && state.likes[t.id]) || 0)}`;
     mini.onclick = (e) => { e.stopPropagation(); like(t.id); };
     row.appendChild(mini);
     const info = document.createElement("button");
@@ -992,6 +1012,13 @@ function renderList(el, tracks, archive) {
     if (archive) row.onclick = () => playArchive(t);
     el.appendChild(row);
   });
+  if (archive && tracks.length > wakeShown) {
+    const more = document.createElement("button");
+    more.className = "showearlier";
+    more.textContent = "show earlier";
+    more.onclick = () => { wakeShown += 30; render(state); };
+    el.appendChild(more);
+  }
 }
 
 // when a new service worker takes control, self-heal onto the fresh shell
@@ -1188,6 +1215,9 @@ $("archiveBtn").onclick = () => {
   $("console").hidden = false;
   const h = $("history");
   if (h) h.scrollIntoView({ behavior: "smooth", block: "start" });
+  const p = $("wakePanel");
+  p.classList.add("flash");
+  setTimeout(() => p.classList.remove("flash"), 1400);
 };
 window.addEventListener("keydown", (e) => { if (e.key === "Escape") $("console").hidden = true; });
 
@@ -1298,7 +1328,7 @@ async function fetchState() {
     if (!r.ok) return;
     const t1 = Date.now();
     const st = await r.json();
-    state = st;
+    state = st; lastState = st;
     clockOffset = st.serverNow - (t0 + (t1 - t0) / 2);
     render(st);
     alignLive(false);
