@@ -265,3 +265,25 @@ Issues collected from the whole conversation and their status:
   and /api/skip before answering, so the idle freeze is observable by nobody and catch-up
   is synchronous with a listener's join.
 - Both inline scripts pass `node --check`.
+
+## Round 14 ledger (2026-06-25) — chrome out of the way; formal verification lands
+
+- TIM'S SCREENSHOT (430×932): the brand tile + wordmark + LIVE line + glass plate stacked three
+  boxes over the world. Fixed: brand bar hidden on phones; the plate is bare text over the water
+  (text-shadow for legibility, no glass, no hairline, no backdrop blur); the live/encore status
+  word rides the now-playing shard and shortens to "● LIVE" / "● ENCORE" on phones (full sentence
+  stays on desktop); the console tab shrinks to its lantern glyph on phones so the transport row
+  no longer collides with it. Verified on the live URL at 430×932: world is the screen, one clear
+  thumb row (play/skip/cast/sleep + lantern), archive entry and ticker untouched.
+- FORMAL VERIFICATION LANDED: dot's create-formal-verification-skill job completed against
+  9ffe443. Installed at .agents/skills/verify-timeline-protocol/ (7bc0516): TLA+ model +
+  everystate harness + real-source checks; launcher re-run green. One real finding: refillTank
+  ranked by meta.json mtime and validated only the chosen id, so a newer metadata-only track
+  blocked an older playable one and the station could sit silent with usable audio on disk.
+  Fixed (68709e5): rank candidates, air the newest playable. Model + launcher updated with the
+  fix; `refill-rank` is the negative control reproducing the old behavior; sync commit advanced
+  to 68709e5. Scratch-break proof: removing the trim guard still trips
+  SOURCE_TRIM_REMOVES_REFERENCED_MEDIA and disappears with the scratch copy.
+- Fleet note: the dot job needed three dispatches — authority_claim lint false-positive on
+  "one free slot" (fixed by Lead's diagnosis, logged as a dalan defect), undeclared
+  `~/.agents` instruction paths (fixed by inlining the contract). Complaint filed with Lead.

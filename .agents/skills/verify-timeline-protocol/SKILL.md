@@ -17,12 +17,12 @@ The launcher runs `npx -y everystate@0.4.2 Spec.tla` in temporary test directori
 
 ## Coverage and sync
 
-Synced to commit `9ffe44382639736edfd5e7aa703c62cd3364d0b6`. At that pin, `server.js` Git blob `834b51b0b61f451f56ccdd757530b3a1dd9e3556`:
+Synced to commit `68709e53ef1a3cac74c30b4f398f16700ea2e2fd`. At that pin, `server.js` Git blob `1d0dbc5616d2d2dca5be5f56df3136ff567ea318`:
 
 - `advanceTimeline`, including the history trim (658–702), treats a synchronous advance as one transition. A real-duration switch archives one track and starts the queue head at the shared now; with an empty queue it loops the current track.
-- `trackOnDisk`, `refillTank`, and the 10-second media recovery tick (708–740) distinguish metadata from playable audio. The unguarded recovery tick is not the presence-gated 1-second tick.
-- `generateTrack`'s publication and `engineLoop`'s admission/release (798–828) distinguish publishing from releasing the reservation. A published track counts once toward the invariant; the actual admission comparison is conservatively stricter until `finally` releases it.
-- `hasListeners`/state read (837–849), boot catch-up (999–1008), and presence timer (1039–1041) split an idle timer from explicit state reads and boot. The model represents the 90-second window with two discrete units; the source harness uses the actual function.
+- `trackOnDisk`, `refillTank`, and the 10-second media recovery tick (708–750) distinguish metadata from playable audio: the refill ranks candidates by mtime and airs the newest that has playable audio. The unguarded recovery tick is not the presence-gated 1-second tick.
+- `generateTrack`'s publication and `engineLoop`'s admission/release (750–830) distinguish publishing from releasing the reservation. A published track counts once toward the invariant; the actual admission comparison is conservatively stricter until `finally` releases it.
+- `hasListeners`/state read (845–849), boot catch-up (1013–1017), and presence timer (1048) split an idle timer from explicit state reads and boot. The model represents the 90-second window with two discrete units; the source harness uses the actual function.
 - The finite model has four track IDs, two worker loops, two queue slots, a one-entry history cap, and five clock values. It scopes itself to one process, synchronous path decisions, and modeled storage events. It does not prove browser synchronization, file durability, HTTP/admin handlers, render fidelity, real timing or cross-process behavior.
 
 ## Read the result

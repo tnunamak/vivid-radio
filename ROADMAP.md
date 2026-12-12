@@ -19,7 +19,7 @@ unmerged) · **OPEN** (not started) · **DROPPED** (decided against, reason give
 | 6 | Camera stuck at top/bottom of the jellyfish; free 360° all around | SHIPPED (unclamped pitch + tangent up-vector) | dot: orbit through both poles — unclamped pitch with continuous unit up-vector (pitch tangent), no horizon snap, double-tap recentre |
 | 7 | Everything else previously discussed | see §2 | — |
 | 8 | Use dot and muse | SHIPPED (workflow) | both now have repo grants and are implementers, not consultants |
-| 9 | pstack create-verification skill | IN FLIGHT | dot job dispatched from this thread against 9ffe443 (the correct binding). Two bridge bounces first: `authority_claim` false-positive on "one free slot" (dalan submission-policy.mjs:232, logged as a defect by Lead) and undeclared `~/.agents` instruction paths (contract inlined instead). Third attempt running. |
+| 9 | pstack create-verification skill | SHIPPED | dot delivered the skill + TLA+ model + source harness (7bc0516); its one finding — refillTank ranking newest metadata and blocking playable older audio — is fixed (68709e5) and the launcher is green with the old behavior kept as the `refill-rank` negative control. Two bridge bounces first: `authority_claim` false-positive on "one free slot" (dalan submission-policy.mjs:232, logged as a defect by Lead) and undeclared `~/.agents` instruction paths (contract inlined instead). |
 
 ## 2. Carried-over promises (PRD rounds 2–11, condensed)
 
@@ -38,7 +38,12 @@ unmerged) · **OPEN** (not started) · **DROPPED** (decided against, reason give
 - divan corpus entry for the cast research. **SHIPPED** (landed as bdc8992 in divan-personal)
 - dalan verdicts for worker rounds. **SHIPPED** for the spec rounds (dot-spec `applied`, muse-spec `accepted`); verdicts for the implementation rounds land after the merge
 
-## 3. Risk classes — squashed (round 13, 2026-06-25)
+## 3. Risk classes — squashed (round 13, 2026-06-25) + round 14 chrome pass
+
+- round 14 (Tim's screenshot): brand tile + wordmark gone on phones; the now-playing plate is
+  bare text over the world (text-shadow, no glass, no hairline); the status word rides the
+  shard and shortens to "● LIVE"/"● ENCORE" on phones; the console shrinks to its lantern so
+  the thumb zone keeps one clear row. Verified at 430×932.
 
 - presence-gate freeze between ticks — **VERIFIED benign**: `/api/state` and `/api/skip`
   both run `advanceTimeline()` on a fresh clock before answering, so the freeze is only
