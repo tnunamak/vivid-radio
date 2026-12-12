@@ -333,5 +333,17 @@ Issues collected from the whole conversation and their status:
   carries aria-expanded on all three open paths (tab, archive, Escape); focus is a two-layer
   cream-on-dark ring.
 - New standing note recorded in ROADMAP §0: delegate only to dot and muse.
+
+## Round 18 ledger (2026-06-25) — the abyss on the TV
+
+- dot's sealed patch (sha 5d0bbc…) applied clean on the moved HEAD: server.js static route,
+  public/cast.html receiver, sender constant. /cast returns 200 on the live deploy and the
+  1920×1080 standalone view renders the procedural school, LIVE chip, cover and title.
+- Receiver truthfulness: only station-media URLs from known origins are accepted; lyrics are
+  held to the real audio playhead; a disconnected or mismatched stream is never called LIVE.
+- Sender gap closed: the load message now carries title/artist metadata, so even when
+  /api/state is unreachable the TV shows the song's name instead of "Cast audio".
+- Tim's manual step remains: register the Custom Receiver URL in the Cast developer console
+  and swap the one sender constant; dot verified everything short of a real Chromecast.
 - Verified on the live 430×932 build: 44×44 satellite boxes, aria states flip, Enter on the
   veil dismisses it and focuses Play, drawer pills stack.

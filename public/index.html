@@ -1273,6 +1273,8 @@ function castLoadCurrent(force) {
   castTrackId = cur.id;
   const info = new cast.framework.messages.LoadRequestInfo();
   info.media = new cast.framework.messages.MediaInfo(location.origin + "/audio/" + cur.id);
+  // ride the title/artist on the load message so the receiver stays truthful even if /api/state drops
+  info.media.metadata = { title: cur.title, artist: cur.artist || "" };
   info.autoplay = true;
   const el = (serverNow() - cur.startedAt) / 1000;
   if (el > 1) info.currentTime = el;

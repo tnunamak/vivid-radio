@@ -23,7 +23,7 @@ cannot lose them. Each one is checked against every deploy.
 6. **Real research goes into the divan corpus** (`divan find` before web research, `divan
    new` + `divan land` after). Cast research landed as bdc8992 in divan-personal.
 7. **dot and muse are implementers with repo grants — use them for design/verification
-   work.** Live now: dot on the /cast receiver and critique A; muse on critique B.
+   work.** Live now: muse on critique B (the detector + browser-evidence half).
 8. **Record fleet verdicts with `dalan.mjs decide <request_id> <verdict>`.** Skill job
    recorded `applied`; no radio job is pending a verdict in the bridge inbox.
 9. **Bridge briefs carry no authority/slot claims and only declared repo paths** (or
@@ -61,7 +61,7 @@ cannot lose them. Each one is checked against every deploy.
 - Full details + lyrics for every track; karaoke line while playing. **SHIPPED** (STT retry + retiming sweep fixed truncation)
 - Idle efficiency: no gateway spend when nobody listens; never silent for a new listener. **SHIPPED** (presence gate + refillTank + watchdog)
 - Cover art: original, per-track, uniquely art-directed. **SHIPPED**
-- Cast + sleep timer + spacebar. **SHIPPED** (cast receiver-constant fix; custom Web Receiver at /cast = OPEN, researched in research-cast.md)
+- Cast + sleep timer + spacebar. **SHIPPED** (cast receiver-constant fix; custom Web Receiver at /cast = SHIPPED round 18, dot-built; the developer-console registration is Tim's manual step below)
 - THE ABYSS: stylized 3D school, impossible place, 4 lens pipelines, world-first chrome. **SHIPPED** (this round rebuilds its chrome + beat response)
 - Mobile-game camera controls. **SHIPPED** base; pole-crossing = §1 #6
 - Impeccable house-style audit. **SHIPPED** (5 accepted exceptions); re-run after this round's UI changes = OPEN
@@ -78,6 +78,16 @@ cannot lose them. Each one is checked against every deploy.
   chrome pass. Now a radial shadow pool that fades to zero before its edges: legibility without
   a box. Ticker lifted above the archive row (it collided with it); the like count stacks under
   the heart disc instead of floating beside it. Verified at 430×932.
+- round 18 (the abyss on the TV): dot's custom Web Receiver landed at /cast — a 1920×1080
+  procedural Three.js school with a quiet title/artist block, cover, karaoke line and LIVE
+  chip; CAF binds one audio element through Google's mediaElement option; /api/state keeps
+  the receiver truthful between cast messages; standalone demo mode renders the world for
+  verification without a Chromecast; a primitive still school survives absent WebGL. The
+  sender's single CAST_RECEIVER_APP_ID constant now also rides title/artist on the load
+  message so the receiver stays truthful when /api/state drops. Verified live at 1920×1080.
+  Manual step for Tim: register a Custom Receiver at
+  developers.google.com/cast/docs/registration pointing at https://radio.vivid.fish/cast,
+  then swap CAST_RECEIVER_APP_ID in public/index.html for the new app id.
 - round 17 (impeccable critique A, P1s): the tune veil is a real keyboard control
   (role/tabindex/Enter, focus hands off to Play); the shadow pool is denser at the glyph area
   with a longer falloff and the phone lyric is 12.5px; skip now ends in an explicit result
