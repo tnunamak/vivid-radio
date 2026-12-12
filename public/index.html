@@ -1353,7 +1353,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
           vec3 glow = vec3(0.51,0.85,0.87);
           vec3 pink = vec3(0.95,0.71,0.75);
           /* the bell bioluminesces from inside, not only at the rim */
-          vec3 c = mix(deep + glow*0.38, glow, clamp(rim*1.1,0.0,1.0)) + pink*rim*rim*0.45;
+          vec3 c = mix(deep + glow*0.55, glow, clamp(rim*1.1,0.0,1.0)) + pink*rim*rim*0.45;
           c += glow * 0.22 * pow(rim, 0.6);
           c += vec3(0.9,0.7,0.75) * 0.12 * (0.5+0.5*sin(uTime*2.0+vP.y*4.0));
           c *= uTint * (0.9 + uLevel*1.3 + 0.08*sin(uTime*2.0));
@@ -1493,7 +1493,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
           vec3 c = texture2D(uTex, w).rgb;
           float l = dot(c, vec3(0.333)) * 0.62;
           /* correlated grain: paper tooth, not TV static */
-          l += (noise(uv*150.0)-0.5)*0.09 + (noise(uv*24.0)-0.5)*0.07;
+          l += (noise(uv*150.0)-0.5)*0.05 + (noise(uv*24.0)-0.5)*0.04;
           c = pal(clamp(l*1.28,0.0,1.0));
           c = q(c, 8.0);
           /* wet edges: pigment pools where luminance steps */
@@ -1501,7 +1501,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
           c *= 1.0 - smoothstep(0.10,0.45,e)*0.45;
           /* paper fiber: two low frequencies multiplied, never per-pixel */
           float fiber = noise(uv*90.0)*0.55 + noise(uv*17.0)*0.45;
-          c *= 0.93 + 0.14*fiber;
+          c *= 0.95 + 0.10*fiber;
           c *= 1.0 - 0.35*smoothstep(0.35,0.78,length(uv-0.5));
           col = c;
         } else if(uStyle==1){
