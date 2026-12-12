@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vivid Radio</title>
+<style>
+  :root {
+    --bg: #0d0f14; --panel: #161a23; --panel2: #1d2230; --text: #e8eaf0;
+    --muted: #8b93a7; --accent: #ff7a59; --accent2: #ffb35c; --line: #262c3d;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    background: radial-gradient(1200px 600px at 70% -10%, #232a3d 0%, var(--bg) 55%);
+    color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 32px 16px;
+  }
+  .wrap { width: 100%; max-width: 640px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+  .logo {
+    width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--accent), var(--accent2)); font-size: 22px;
+  }
+  h1 { font-size: 20px; font-weight: 700; letter-spacing: .3px; }
+  .live {
+    margin-left: auto; display: flex; align-items: center; gap: 7px; font-size: 12px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 1.5px;
+  }
+  .live .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    padding: 22px; margin-bottom: 16px;
+  }
+  .np-label { font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); margin-bottom: 8px; }
+  .np-title { font-size: 24px; font-weight: 700; margin-bottom: 4px; min-height: 30px; }
+  .np-tags { color: var(--accent2); font-size: 13px; margin-bottom: 10px; min-height: 20px; }
+  .np-template { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+  .np-template b { color: var(--text); font-weight: 600; }
+
+  .bars { display: flex; gap: 3px; align-items: flex-end; height: 22px; margin-bottom: 14px; }
+  .bars span { width: 4px; border-radius: 2px; background: var(--accent); height: 30%; }
+  .playing .bars span { animation: eq 1s ease-in-out infinite; }
+  .playing .bars span:nth-child(2) { animation-delay: .15s; } .playing .bars span:nth-child(3) { animation-delay: .3s; }
+  .playing .bars span:nth-child(4) { animation-delay: .45s; } .playing .bars span:nth-child(5) { animation-delay: .6s; }
+  @keyframes eq { 0%,100% { height: 25%; } 50% { height: 100%; } }
+
+  .progress { height: 5px; background: var(--panel2); border-radius: 3px; overflow: hidden; margin-bottom: 6px; cursor: pointer; }
+  .progress > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+  .times { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; margin-bottom: 16px; }
+
+  .controls { display: flex; align-items: center; gap: 14px; }
+  button {
+    border: 1px solid var(--line); background: var(--panel2); color: var(--text);
+    border-radius: 12px; padding: 10px 16px; font-size: 14px; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  .playbtn {
+    width: 58px; height: 58px; border-radius: 50%; font-size: 20px; padding: 0;
+    background: linear-gradient(135deg, var(--accent), var(--accent2)); border: none; color: #14100c;
+  }
+  input[type=range] { accent-color: var(--accent); width: 110px; }
+  .gen { margin-left: auto; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .spinner { width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; display: none; }
+  .gen.on .spinner { display: block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); margin-bottom: 10px; }
+  .track { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; font-size: 14px; }
+  .track:nth-child(odd) { background: var(--panel2); }
+  .track .t { flex: 1; min-width: 0; }
+  .track .t b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .track .t span { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .track .num { color: var(--muted); font-size: 12px; width: 18px; text-align: right; }
+  .empty { color: var(--muted); font-size: 13px; padding: 8px 2px; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 8px; text-align: center; }
+  #tune {
+    position: fixed; inset: 0; background: rgba(10,12,17,.92); display: grid; place-items: center; z-index: 10; cursor: pointer;
+  }
+  #tune .big { text-align: center; }
+  #tune .big .logo { width: 84px; height: 84px; font-size: 40px; margin: 0 auto 18px; border-radius: 24px; }
+  #tune .big p { color: var(--muted); margin-top: 10px; }
+</style>
+</head>
+<body>
+<div id="tune"><div class="big">
+  <div class="logo">📻</div>
+  <h1>Vivid Radio</h1>
+  <p>AI-generated songs from your taste — tap to tune in</p>
+</div></div>
+
+<div class="wrap">
+  <header>
+    <div class="logo">📻</div>
+    <h1>Vivid Radio</h1>
+    <div class="live"><span class="dot"></span> live</div>
+  </header>
+
+  <div class="card" id="npCard">
+    <div class="np-label">Now playing</div>
+    <div class="np-title" id="npTitle">—</div>
+    <div class="np-tags" id="npTags"></div>
+    <div class="np-template" id="npTemplate"></div>
+    <div class="bars"><span></span><span></span><span></span><span></span><span></span></div>
+    <div class="progress" id="progress"><div id="progressFill"></div></div>
+    <div class="times"><span id="tCur">0:00</span><span id="tDur"></span></div>
+    <div class="controls">
+      <button class="playbtn" id="playBtn" title="Play/pause">▶</button>
+      <button id="skipBtn" title="Skip to next">⏭ Skip</button>
+      <input type="range" id="volume" min="0" max="100" value="90" title="Volume">
+      <div class="gen" id="gen"><div class="spinner"></div><span id="genText"></span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Up next</h2>
+    <div id="queue"><div class="empty">The studio is writing…</div></div>
+  </div>
+
+  <div class="card">
+    <h2>Recently aired</h2>
+    <div id="history"><div class="empty">Nothing yet.</div></div>
+  </div>
+
+  <footer id="foot"></footer>
+</div>
+
+<audio id="audio"></audio>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const audio = $("audio");
+let state = null;
+let playlist = [];      // local copy of queue tracks being played through
+let currentIdx = -1;
+let started = false;
+
+function fmt(s) {
+  if (!isFinite(s)) return "";
+  s = Math.round(s);
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+
+async function fetchState() {
+  const r = await fetch("/api/state");
+  if (!r.ok) return;
+  state = await r.json();
+  render();
+}
+
+function render() {
+  if (!state) return;
+  const s = state.station;
+  const gen = $("gen");
+  gen.classList.toggle("on", s.generating);
+  $("genText").textContent = s.generating ? "studio is writing a song…" : "";
+  $("foot").textContent =
+    `${s.indexedSongs || state.station.tasteSummary.indexedSongs} indexed songs · ` +
+    `${state.station.tasteSummary.styleBuckets} style buckets · music by ${s.musicModel}`;
+
+  renderList($("queue"), state.queue, true);
+  renderList($("history"), state.history, false);
+
+  // If nothing is playing locally and the queue has a track, adopt it.
+  if (!started && state.queue.length) {
+    playlist = state.queue.slice();
+    currentIdx = 0;
+    loadCurrent(false);
+  } else if (started && currentIdx >= playlist.length && state.queue.length) {
+    // local playlist exhausted; resync
+    playlist = state.queue.slice();
+    currentIdx = 0;
+    loadCurrent(true);
+  }
+}
+
+function renderList(el, tracks, numbered) {
+  el.innerHTML = "";
+  if (!tracks.length) {
+    el.innerHTML = '<div class="empty">' + (numbered ? "The studio is writing…" : "Nothing yet.") + "</div>";
+    return;
+  }
+  tracks.forEach((t, i) => {
+    const row = document.createElement("div");
+    row.className = "track";
+    row.innerHTML =
+      (numbered ? `<span class="num">${i + 1}</span>` : "") +
+      `<span class="t"><b></b><span></span></span>`;
+    row.querySelector("b").textContent = t.title;
+    row.querySelector(".t span").textContent =
+      `${t.tags} · inspired by ${t.template.artist} — ${t.template.title}`;
+    el.appendChild(row);
+  });
+}
+
+function loadCurrent(autoplay) {
+  const t = playlist[currentIdx];
+  if (!t) return;
+  audio.src = "/audio/" + t.id;
+  audio.volume = $("volume").value / 100;
+  $("npTitle").textContent = t.title;
+  $("npTags").textContent = t.tags;
+  $("npTemplate").innerHTML =
+    `inspired by <b>${t.template.title}</b> — ${t.template.artist} <span style="opacity:.7">(from "${t.template.source}")</span>`;
+  $("tDur").textContent = t.durationSec ? "~" + fmt(t.durationSec) : "";
+  if (autoplay) audio.play().catch(() => {});
+  updatePlayBtn();
+}
+
+function updatePlayBtn() {
+  $("playBtn").textContent = audio.paused ? "▶" : "⏸";
+  $("npCard").classList.toggle("playing", !audio.paused);
+}
+
+$("playBtn").onclick = () => {
+  if (!playlist.length) { fetchState(); return; }
+  if (audio.paused) audio.play(); else audio.pause();
+};
+$("skipBtn").onclick = async () => {
+  await fetch("/api/skip", { method: "POST" });
+  if (currentIdx + 1 < playlist.length) { currentIdx++; loadCurrent(true); }
+  else { playlist = []; currentIdx = -1; await fetchState(); }
+};
+$("volume").oninput = () => { audio.volume = $("volume").value / 100; };
+audio.onplay = updatePlayBtn;
+audio.onpause = updatePlayBtn;
+audio.onended = () => {
+  if (currentIdx + 1 < playlist.length) { currentIdx++; loadCurrent(true); }
+  else fetchState();
+};
+audio.ontimeupdate = () => {
+  $("tCur").textContent = fmt(audio.currentTime);
+  if (audio.duration) $("progressFill").style.width = (100 * audio.currentTime / audio.duration) + "%";
+};
+$("progress").onclick = (e) => {
+  if (!audio.duration) return;
+  const r = $("progress").getBoundingClientRect();
+  audio.currentTime = audio.duration * (e.clientX - r.left) / r.width;
+};
+
+$("tune").onclick = () => {
+  $("tune").style.display = "none";
+  started = true;
+  fetchState().then(() => { if (playlist.length) loadCurrent(true); });
+};
+
+fetchState();
+setInterval(fetchState, 8000);
+</script>
+</body>
+</html>

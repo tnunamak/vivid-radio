@@ -1,0 +1,17 @@
+{
+  "name": "vivid-radio",
+  "version": "1.0.0",
+  "description": "An always-on AI radio station: songs generated from your YouTube taste with the Azizam gateway and ACE music model.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "taste": "python3 scripts/build_taste.py",
+    "index": "python3 scripts/index_styles.py"
+  },
+  "dependencies": {
+    "express": "^4.21.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
