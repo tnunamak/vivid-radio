@@ -191,3 +191,24 @@ and lean on it hard.
   two rounds of sends were refused without it. `tear` checked and rejected as the bug-finding tool:
   pip tear 0.0.2 is seismic text analytics, npm tear 0.0.0 is an empty placeholder; TLA+ + everystate
   (formal-verification skill) is the right instrument, and both workers were told so.
+
+## Round 11 — convo issue sweep: collect, fix, route
+Issues collected from the whole conversation and their status:
+1. phone scroll/clip — FIXED (viewport lock + chrome below overlay url bar), verified at 430x932.
+2. lyric lines ending early — FIXED at the source (STT chunk retries, 2-at-a-time) + boot retiming
+   sweep; sweep bug fixed same round (history is newest-first, slice(-6) re-timed the six OLDEST
+   tracks); sweep now covers every truncated track.
+3. cast does nothing — FIXED (version-variant receiver constant pinned inside the click handler
+   threw before requestSession); every branch reports; __castState() debug hook; research in
+   research-cast.md AND saved to the divan corpus (webcast dir) per the dotfiles convention.
+4. dot TLA witness "trim leaves an encore with no media" — FIXED: trim now skips ids that are on
+   air, queued, or duplicated later in history (refillTank re-airs old tracks, so history can hold
+   an id twice; deleting the older duplicate pulled media from under live state).
+5. dot TLA witness "unreserved completion overfills the tank" — FIXED: inFlight reservation counts
+   ready + rendering against queueTarget, so two workers cannot each start for one free slot.
+6. "divan" misread as an agent — CORRECTED: it is the research-corpus CLI (~/code/dotfiles/divan,
+   divan find/new/land). Research went there, not to a provider.
+7. clean-room follow-ups blocked for lack of repo access — Lead granted tnunamak/vivid-radio to dot
+   and muse; follow-ups resent as normal jobs with the pushed base sha; workers read a pinned checkout.
+8. fleet verdicts — recorded via dalan.mjs decide (accepted for both first clean rooms; applied for
+   dot's follow-up witnesses; useful_negative for muse's blocked follow-up).
