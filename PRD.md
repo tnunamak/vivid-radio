@@ -357,3 +357,43 @@ Issues collected from the whole conversation and their status:
 - Standing note honored: only dot and muse were dispatched for both assessments.
 - Verified on the live 430×932 build: 44×44 satellite boxes, aria states flip, Enter on the
   veil dismisses it and focuses Play, drawer pills stack.
+
+## Round 20 ledger (2026-06-25) — world-class sweep of every standing ask
+
+Owner pushback: feedback from this thread and the waspflow thread had not all been addressed
+to a world-class standard. Standing note 14 added to ROADMAP §0. This round sweeps every
+owner ask, ships the gaps found, and dispatches the rest to dot and muse only.
+
+- Full feedback sweep of the predecessor "AI-Generated Radio Station App" thread completed:
+  every user message re-read in full (1652, 1669, 1683, 1691, 1713, 1721, 1905, 1924) and
+  cross-checked against the ROADMAP ledger and the live deploy. The one clean-room promise
+  never merged — design-muse.md (flooded cathedral) + design-dot.md (The Fold) — is now an
+  active build job, not a deferred doc.
+- Karaoke ledge (muse doc promise, dot doc "lyric ledge"): the single lyric line became a
+  three-line ledge — previous and next lines dimmed, current line word-swept by interpolating
+  word times inside each line's real [start, end] span from the server's aligned/estimated
+  timings. Verified live at 430×932: prev "If I shake, don't stay—", cur sweeping 2/5 words
+  lit, next "Runaway, runaway,". Screenshot on file.
+- Join-at toast (muse set-piece): first playback past 20s announces "you joined at M:SS of
+  this track — the whole school is here for this moment", once per load.
+- Retune honesty (dot doc "In line / Shaping / Aired"): the directive line now appends
+  "shaping the next track from these words right now." while station.generating, and will
+  prefer the server's retuneStatus once the taste job lands.
+- Research landed in divan (22193ca): lrclib's two-tier timing model (LRC floor, word-level
+  Lyricsfile upgrade, interpolated sweep when only line timings exist) and the iTunes Search
+  API's fuzzy-match/no-SLA pattern (rank artist-exact first, race the fetch, honest fallback).
+- dot's world review came back read-only (work order read-only claim) with two real bugs;
+  verdict `accepted` (acp-da433c20fcf07a34fd0cf1d2); both bugs fixed in main the same round:
+  1. WebGL path starved the analyser — band sampling moved into renderer-independent
+     sampleBands() called before the hidden-canvas early return; all four bands decay on pause.
+  2. The no-WebGL sprite drawer was shadowed by the icon painter (same classic script,
+     duplicate `drawJelly`); icon painter renamed drawGlyphJelly; fallback school draws again.
+- dot re-dispatched as [dot-world-2] with explicit edit/commit/push authority and its own
+  build plan inlined: cathedral + fold place, pooled archive/star/juvenile/mote entities,
+  confidence-gated pitch drift, bounded snow density, one hysteretic drop pulse wave, four
+  post-pass looks (Silk/Watercolor/Ink/Prism; Afterimage deferred), hidden-document frame
+  suspend, reduced-motion near-still school, adaptive density. Cast untouched.
+- muse dispatched as [muse-taste]: multi-artist quick-taste split/union, raced catalog fetch
+  with honest partial flag, retuneStatus on /api/state, truthful client feedback.
+- Quick-taste reliability (Tim 1905 "extremely reliable"): existing handler already races the
+  catalog and falls back to the raw words as directive; muse's job raises coverage and honesty.

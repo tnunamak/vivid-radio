@@ -36,6 +36,11 @@ cannot lose them. Each one is checked against every deploy.
 12. **"Don't stop working."** Remaining open work is tracked below, not dropped.
 13. **"Never delegate to any other agents except dot and muse."** Every dispatch since
     honors this; the bridge inbox holds no other provider's radio work.
+14. **"Research hard, go hard and do not stop ever."** (Tim, after noting the agent had not
+    addressed all feedback from this thread and the waspflow thread to a world-class
+    standard.) Every owner ask from every thread is swept, verified against the live deploy,
+    and closed or explicitly accounted for; research lands in the divan corpus; work does not
+    stop at "good enough."
 
 ## 1. Tim's feedback, round 12 (2026-06-25)
 
