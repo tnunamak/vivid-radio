@@ -173,7 +173,13 @@
   .deckpanel .face { background: rgba(7,18,29,.5); }
   .playbtn { box-shadow: 0 0 0 3px #2e2114, 0 0 0 5px #8a6c42, 0 0 26px rgba(130,217,223,.35), 0 12px 30px rgba(0,0,0,.5); }
   .counter .label { font-size: 9px; }
+  /* floating transport: one hero ring, satellite glyphs, no box */
+  .shell .deckpanel { margin: 8px 0 0; border-radius: 0; padding: 0; background: transparent; box-shadow: none; }
+  .shell .deckpanel .face { background: transparent; border: 0; padding: 2px 0; gap: 10px; justify-content: center; flex-wrap: wrap; backdrop-filter: none; }
+  .ghost { width: 40px; height: 40px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
+  .playbtn { box-shadow: 0 0 0 2px rgba(220,203,154,.5), 0 0 30px rgba(130,217,223,.45), 0 10px 26px rgba(0,0,0,.55); }
   .deckpanel {
+
     margin-top: 14px; border-radius: 22px; padding: 16px;
     background: var(--brass);
     box-shadow: 0 18px 50px rgba(0,0,0,.5), inset 0 2px 3px rgba(255,235,200,.25), inset 0 -3px 8px rgba(0,0,0,.5);
@@ -348,9 +354,9 @@
       <section class="deckpanel">
         <div class="face">
           <button class="playbtn" id="playBtn" title="Play / pause">▶</button>
-          <button class="ghost" id="skipBtn" title="Skip for everyone">⏭ SKIP FOR ALL</button>
-          <button class="ghost castbtn" id="castBtn" title="Cast to a TV or speaker"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg> CAST</button>
-          <button class="ghost" id="sleepBtn" title="Sleep timer">☾ OFF</button>
+          <button class="ghost" id="skipBtn" title="Skip for everyone">⏭</button>
+          <button class="ghost castbtn" id="castBtn" title="Cast to a TV or speaker"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg></button>
+          <button class="ghost" id="sleepBtn" title="Sleep timer: off">☾</button>
           <input type="range" id="volume" min="0" max="100" value="90" title="Volume">
           <canvas class="vu" id="vu" width="216" height="80"></canvas>
           <div class="counters">
@@ -1073,14 +1079,15 @@ let sleepIdx = 0;
 $("sleepBtn").onclick = () => {
   sleepIdx = (sleepIdx + 1) % SLEEPS.length;
   const m = SLEEPS[sleepIdx];
-  $("sleepBtn").textContent = m ? "☾ " + m : "☾ OFF";
+  $("sleepBtn").textContent = "☾" + (m || "");
+  $("sleepBtn").title = m ? `Sleep timer: ${m} min` : "Sleep timer: off";
   if (m) sleepUntil = Date.now() + m * 60000; else sleepUntil = 0;
 };
 let sleepUntil = 0;
 setInterval(() => {
   if (sleepUntil && Date.now() > sleepUntil) {
     sleepUntil = 0;
-    $("sleepBtn").textContent = "☾ OFF";
+    $("sleepBtn").textContent = "☾";
     if (castCtrl) castCtrl.stop(); else audio.pause();
   }
 }, 10000);
