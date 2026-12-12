@@ -212,3 +212,27 @@ Issues collected from the whole conversation and their status:
    and muse; follow-ups resent as normal jobs with the pushed base sha; workers read a pinned checkout.
 8. fleet verdicts — recorded via dalan.mjs decide (accepted for both first clean rooms; applied for
    dot's follow-up witnesses; useful_negative for muse's blocked follow-up).
+
+## Round 12 — painted kit, beat-sync, pole camera, chrome strip (2026-06-25)
+
+- Beat-sync visualizer: 2048-point analyser split into kick/low-mid/presence/air bands
+  (Hz→bins at real sample rate); kick = positive flux vs rolling floor, 220 ms refractory,
+  reset on track change. Whole school contracts ~30% on the same beat (35 ms attack,
+  240 ms settle); pooled expanding rings (3 max) from the lead on each kick; presence
+  drives snow brightness, air drives tentacle shimmer; reduced-motion gets 8% accent, no rings.
+- Camera: pitch unclamped with wrap; up-vector = pitch tangent (unit everywhere) so the
+  orbit crosses both poles and can go upside down with no horizon snap.
+- Painted UI kit: 9 generated assets (public/img/*), mattes keyed to alpha; play/pause hero
+  ring swaps art with state; skip/cast/sleep/like/retune/console are paintings + HTML words;
+  ghost boxes, corner brackets, VU canvas, 3 status dots and decorative heading dots stripped;
+  counters and VU out of the world view; sleep state now a text label, not a glyph.
+- One LIVE word replaces the three dots: "● LIVE — same song for everyone" / coral ENCORE.
+- Constellation retired (CSS-hidden, render stubbed); labeled ARCHIVE · N aired entry
+  bottom-left opens the console at the history panel. Full Wake river rebuild = next round
+  (muse branch).
+- Fleet: dot and muse grants still deliver context-only; both refused to fabricate diffs and
+  were re-dispatched as fresh jobs; verdicts recorded useful_negative for the blocked rounds.
+  dot also owns the pstack create-formal-verification-skill job; muse owns the image-kit +
+  Wake implementation branch.
+- Verified: 430×932 screenshot shows painted kit, LIVE word, ARCHIVE count 22, no corners/VU;
+  all 9 /img/*.png return 200; sw bumped to jj-shell-v6.
