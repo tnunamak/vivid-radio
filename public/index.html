@@ -1320,7 +1320,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(80, 32, 24), domeMat);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(80, 64, 48), domeMat);
   dome.frustumCulled = false;
   scene.add(dome);
 
@@ -1489,18 +1489,20 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       void main(){
         vec2 uv = vUv; vec3 col;
         if(uStyle==0){
-          vec2 w = uv + vec2(noise(uv*6.0+uTime*0.15), noise(uv*6.0+31.7-uTime*0.12))*0.012;
+          vec2 w = uv + vec2(noise(uv*5.0+uTime*0.12), noise(uv*5.0+31.7-uTime*0.10))*0.016;
           vec3 c = texture2D(uTex, w).rgb;
           float l = dot(c, vec3(0.333)) * 0.62;
-          /* ordered dither breaks the posterize bands into wet paper edges
-             instead of ruler-straight seams across the sky */
-          l += (hash(floor(uv*uRes))-0.5)*0.085 + (noise(uv*22.0)-0.5)*0.06;
-          c = pal(clamp(l*1.3,0.0,1.0));
-          c = q(c, 11.0);
-          c += hash(uv*uRes+uTime)*0.06-0.03;
+          /* correlated grain: paper tooth, not TV static */
+          l += (noise(uv*150.0)-0.5)*0.09 + (noise(uv*24.0)-0.5)*0.07;
+          c = pal(clamp(l*1.28,0.0,1.0));
+          c = q(c, 8.0);
+          /* wet edges: pigment pools where luminance steps */
           float e = abs(dot(texture2D(uTex,w+vec2(0.004,0.0)).rgb,vec3(0.333)) - dot(texture2D(uTex,w-vec2(0.004,0.0)).rgb,vec3(0.333)));
-          c *= 1.0 - smoothstep(0.12,0.5,e)*0.4;
-          c *= 1.0 - 0.4*smoothstep(0.35,0.75,length(uv-0.5));
+          c *= 1.0 - smoothstep(0.10,0.45,e)*0.45;
+          /* paper fiber: two low frequencies multiplied, never per-pixel */
+          float fiber = noise(uv*90.0)*0.55 + noise(uv*17.0)*0.45;
+          c *= 0.93 + 0.14*fiber;
+          c *= 1.0 - 0.35*smoothstep(0.35,0.78,length(uv-0.5));
           col = c;
         } else if(uStyle==1){
           vec2 g = uRes/6.0;
