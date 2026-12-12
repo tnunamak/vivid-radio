@@ -173,6 +173,12 @@
   .deckpanel .face { background: rgba(7,18,29,.5); }
   .playbtn { box-shadow: 0 0 0 3px #2e2114, 0 0 0 5px #8a6c42, 0 0 26px rgba(130,217,223,.35), 0 12px 30px rgba(0,0,0,.5); }
   .counter .label { font-size: 9px; }
+  /* status dots sit beside the wordmark, never under the lens chip */
+  .shell .brandbar { justify-content: flex-start; gap: 12px; }
+  /* the plate is glass, not a brass vault */
+  .shell .porthole { margin-top: 10px; padding: 0; background: transparent; box-shadow: none; }
+  .shell .porthole::before { display: none; }
+  .porthole .glass { border: 1px solid rgba(220,203,154,.3); border-radius: 26px; box-shadow: 0 18px 50px rgba(0,0,0,.45); }
   /* floating transport: one hero ring, satellite glyphs, no box */
   .shell .deckpanel { margin: 8px 0 0; border-radius: 0; padding: 0; background: transparent; box-shadow: none; }
   .shell .deckpanel .face { background: transparent; border: 0; padding: 2px 0; gap: 10px; justify-content: center; flex-wrap: wrap; backdrop-filter: none; }
