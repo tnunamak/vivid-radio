@@ -170,3 +170,24 @@ and lean on it hard.
 - [x] SEAM, FOR REAL: BLOOM lens proved the scene itself was seamless; the straight edges were the watercolor post-pass's per-pixel white-noise hash aliasing against quantized gradients into rectangular brightness patches. The pass was rebuilt without per-pixel hash: correlated value-noise tooth, 8-level palette quantization, wet-edge pooling at luminance steps, low-frequency paper fiber, softer vignette. Dome subdivided 32x24 → 64x48 while we were there
 - [x] WATERCOLOR LOOK: first rebuild read as TV static (user: "doesn't look as good anymore"); grain amplitude halved again and fiber multiplied down so the wash reads as paper, and the bell's inner glow lifted (deep+glow*0.55) so it stops going dark under the palette
 - [x] QUIET WINDOW explained: the user's 12:41 screenshot caught the pre-refill drain; /api/state confirmed current on air afterwards; the refill watchdog covers it in ≤10s now
+
+## Round 10 — phone scroll bug, lyric timings, clean-room follow-ups
+- BUG (user screenshot): on the phone the now-playing plate was clipped at the top and the document
+  rubber-banded. Root cause: body had `min-height:100vh; overflow-x:hidden` (scrollable document) and
+  the in-flow chrome started under the overlay url bar. Fix: `height:100%; overflow:hidden;
+  overscroll-behavior:none` on body, and `.shell { padding-top: 96px }` under 900px so the brand bar and
+  plate clear the overlay bar. Verified: scrollHeight === innerHeight, screenshot clean at 430x932.
+- BUG (user report): "lyrics play really fast and end before the song is halfway through." Root cause:
+  `transcribeTimings()` fired five parallel diarize requests; the gateway dropped some (503s), and
+  `.catch(() => [])` swallowed them silently, so timings stopped at the last surviving chunk (~26s of a
+  187s song). Fix: retries (3 attempts, backoff) per chunk, two-at-a-time concurrency, and a console
+  error when a chunk still dies. `alignLines()` already interpolates gaps, so the whole song is covered.
+- Backfill: `retimingSweep()` at boot re-times recent tracks (current + 3 queued + 6 history) whose lyric
+  span ends before 60% of the song. Logs confirm: d187e4d3 -> 113.56s, 7f71c55b -> 104.56s (a 503 chunk
+  recovered by retry).
+- Clean-room follow-ups to dot and muse: evolve-the-best + full bug hunt + TLA+ model of the station
+  protocol. Provider protocol learned the hard way: a follow-up message must start with the line
+  `Follow-up <acp-work-id>` (dot: acp-26c94a4d3aa1331fcf3591de, muse: acp-2864d14748a0c0f59a49fdfc);
+  two rounds of sends were refused without it. `tear` checked and rejected as the bug-finding tool:
+  pip tear 0.0.2 is seismic text analytics, npm tear 0.0.0 is an empty placeholder; TLA+ + everystate
+  (formal-verification skill) is the right instrument, and both workers were told so.
