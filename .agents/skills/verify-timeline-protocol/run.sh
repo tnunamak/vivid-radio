@@ -28,13 +28,13 @@ source_check() {
   [[ "$actual" = "$code" ]]
 }
 tlc Spec.cfg 0
-tlc Spec-refill.cfg 12
-tlc Spec-refill.cfg 0 repair-refill
+tlc Spec-refill.cfg 0
+tlc Spec-refill.cfg 12 refill-rank
 tlc Spec.cfg 12 trim
 tlc Spec.cfg 12 reservation
 tlc Spec.cfg 12 idle
-source_check "$repo/server.js" 1
-grep -q SOURCE_NEWEST_METADATA_BLOCKS_PLAYABLE_FALLBACK "$scratch/source-none.log"
+source_check "$repo/server.js" 0
+if grep -q SOURCE_NEWEST_METADATA_BLOCKS_PLAYABLE_FALLBACK "$scratch/source-none.log"; then exit 1; fi
 if grep -q SOURCE_TRIM_REMOVES_REFERENCED_MEDIA "$scratch/source-none.log"; then exit 1; fi
 node -e '
   const fs=require("node:fs"), [src,out]=process.argv.slice(1);
@@ -44,9 +44,9 @@ node -e '
 ' "$repo/server.js" "$scratch/server.trim-scratch.js"
 source_check "$scratch/server.trim-scratch.js" 1 trim-scratch
 grep -q SOURCE_TRIM_REMOVES_REFERENCED_MEDIA "$scratch/source-trim-scratch.log"
-grep -q SOURCE_NEWEST_METADATA_BLOCKS_PLAYABLE_FALLBACK "$scratch/source-trim-scratch.log"
+if grep -q SOURCE_NEWEST_METADATA_BLOCKS_PLAYABLE_FALLBACK "$scratch/source-trim-scratch.log"; then exit 1; fi
 rm -- "$scratch/server.trim-scratch.js"
-source_check "$repo/server.js" 1
-grep -q SOURCE_NEWEST_METADATA_BLOCKS_PLAYABLE_FALLBACK "$scratch/source-none.log"
+source_check "$repo/server.js" 0
+if grep -q SOURCE_NEWEST_METADATA_BLOCKS_PLAYABLE_FALLBACK "$scratch/source-none.log"; then exit 1; fi
 if grep -q SOURCE_TRIM_REMOVES_REFERENCED_MEDIA "$scratch/source-none.log"; then exit 1; fi
-echo "Source scratch cleared. Only the tracked baseline refill finding remains."
+echo "Source scratch cleared. Refill finding fixed; the trim scratch proved the retention guard still bites."

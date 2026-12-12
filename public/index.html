@@ -241,7 +241,7 @@
     .brandbar { display: none; }
     .shell .porthole { margin-top: 0; }
     .shell .porthole .glass { background: transparent; border: 0; backdrop-filter: none; box-shadow: none; border-radius: 0; padding: 0 2px; }
-    .np { text-shadow: 0 1px 12px rgba(0,0,0,.9), 0 0 3px rgba(0,0,0,.95); }
+    .np { text-shadow: 0 1px 12px rgba(0,0,0,.9), 0 0 3px rgba(0,0,0,.95); border-top: 0; backdrop-filter: none; }
     .np-row #npCover { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 10px; }
     .np-row .np-title { font-size: 17px; }
     .np-state { display: none; }
@@ -816,7 +816,10 @@ function render(state) {
   const playing = !audio.paused && cur;
 
   const lw = $("liveWord");
-  lw.textContent = playing ? "● LIVE — same song for everyone" : "● ENCORE — the last song again";
+  const phone = matchMedia("(max-width: 899px)").matches;
+  lw.textContent = playing
+    ? (phone ? "● LIVE" : "● LIVE — same song for everyone")
+    : (phone ? "● ENCORE" : "● ENCORE — the last song again");
   lw.classList.toggle("enc", !playing);
   $("archCount").textContent = (state.history || []).length;
 

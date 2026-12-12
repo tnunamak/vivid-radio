@@ -54,7 +54,7 @@ Advance(kind) ==
              !.clockOK=@ /\ (kind # "timer" \/ Listening \/ (cur=s.cur /\ start=s.start /\ q=s.q))]
 Recover ==
   /\ s.cur=Empty \/ s.cur \notin s.disk
-  /\ LET eligible == IF Bug="repair-refill" THEN s.meta \cap s.disk ELSE s.meta
+  /\ LET eligible == IF Bug="refill-rank" THEN s.meta ELSE s.meta \cap s.disk
          best == IF eligible={} THEN Empty ELSE NewestMeta(eligible)
          chosen == IF Len(s.q)=0 /\ best \in s.disk THEN best ELSE Empty
      IN s'=[s EXCEPT !.cur=chosen,

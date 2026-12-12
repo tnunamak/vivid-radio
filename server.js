@@ -717,21 +717,28 @@ function trackOnDisk(id) {
 }
 function refillTank() {
   if (state.current || state.queue.length) return false;
-  let best = null;
+  /* the newest metadata is not the newest playable audio: a track whose render
+     lost its files must not block an older song still on the volume
+     (formal-verification finding against 9ffe443; see .agents/skills/
+     verify-timeline-protocol). Rank first, then keep the newest that plays. */
+  const cands = [];
   try {
     for (const d of fs.readdirSync(TRACKS_DIR)) {
       const metaPath = path.join(TRACKS_DIR, d, "meta.json");
       if (!fs.existsSync(metaPath)) continue;
-      const mt = fs.statSync(metaPath).mtimeMs;
-      if (!best || mt > best.m) best = { id: d, m: mt };
+      cands.push({ id: d, m: fs.statSync(metaPath).mtimeMs });
     }
   } catch { /* volume not mounted yet */ }
-  if (!best || !trackOnDisk(best.id)) return false;
-  state.current = { id: best.id, startedAt: Date.now() };
-  const meta = trackOnDisk(best.id);
-  emit("air", `refilled the tank from the archive — "${meta.title || "untitled"}"`);
-  saveState();
-  return true;
+  cands.sort((a, b) => b.m - a.m);
+  for (const c of cands) {
+    const meta = trackOnDisk(c.id);
+    if (!meta) continue;
+    state.current = { id: c.id, startedAt: Date.now() };
+    emit("air", `refilled the tank from the archive — "${meta.title || "untitled"}"`);
+    saveState();
+    return true;
+  }
+  return false;
 }
 setInterval(() => {
   // a current whose files vanished is as good as silence
