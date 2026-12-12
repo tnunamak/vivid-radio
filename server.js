@@ -27,6 +27,7 @@ const CONFIG = {
   apiKey: process.env.AZIZAM_API_KEY || "",
   musicModel: process.env.MUSIC_MODEL || "ace-music-v1-flash",
   llmModel: process.env.LLM_MODEL || "fast",
+  reasoningEffort: process.env.REASONING_EFFORT || "",
   songSeconds: Math.min(600, Math.max(30, parseInt(process.env.SONG_SECONDS || "120", 10))),
   queueTarget: Math.max(1, parseInt(process.env.QUEUE_TARGET || "2", 10)),
   historyLimit: 50,
@@ -87,18 +88,20 @@ function randomInt(n) { return Math.floor(Math.random() * n); }
 
 // ---------------------------------------------------------------- gateway
 async function chatJSON(system, user, maxTokens = 2000) {
+  const body = {
+    model: CONFIG.llmModel,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
+    max_tokens: maxTokens,
+    stream: false,
+  };
+  if (CONFIG.reasoningEffort) body.reasoning_effort = CONFIG.reasoningEffort;
   const res = await fetch(CONFIG.gatewayBase + "/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: "Bearer " + CONFIG.apiKey, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: CONFIG.llmModel,
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: user },
-      ],
-      max_tokens: maxTokens,
-      stream: false,
-    }),
+    body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`chat ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const d = await res.json();

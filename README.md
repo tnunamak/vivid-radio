@@ -36,6 +36,7 @@ A background engine keeps a queue of ready tracks so playback never gaps.
 | `AZIZAM_BASE` | `https://ai.vivid.fish` | Gateway base URL |
 | `MUSIC_MODEL` | `ace-music-v1-flash` | Gateway audio workflow |
 | `LLM_MODEL` | `fast` | Gateway chat model for lyrics |
+| `REASONING_EFFORT` | — | Optional reasoning effort (e.g. `xhigh`) for lyric writing |
 | `SONG_SECONDS` | `120` | Target max song length (ACE max: 600) |
 | `QUEUE_TARGET` | `2` | Tracks kept pre-rendered |
 | `PORT` | `3000` | Listen port |
