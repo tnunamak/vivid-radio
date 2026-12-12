@@ -793,6 +793,7 @@ audio.onended = () => {
     const cur = state && state.current;
     if (!cur || cur.id !== playingId) {
       clearInterval(wait);
+      alignLive(true); // the stream moved on — load the new song now
     } else if (Date.now() - endedAt > 8000 && cur.elapsedSec < cur.durationSec - 5) {
       // only skip when the server genuinely still has time left (bad
       // duration metadata) — a song that just ended advances on its own
