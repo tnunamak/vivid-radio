@@ -1024,6 +1024,25 @@ app.get("/api/verify-lyrics", async (req, res) => {
   res.json({ ok: true, id, title: meta.title, lines: results.length, matched, ratio: +(matched / results.length).toFixed(2), results });
 });
 
+/* repair path for the proof: re-derive timings from a fresh STT pass over the
+   real audio and rewrite meta.json. Invoked by the verify driver only when a
+   track's windows failed the proof. */
+app.post("/api/realign", async (req, res) => {
+  const id = String((req.body && req.body.id) || "");
+  if (!/^[a-f0-9]{16}$/.test(id)) return res.status(400).json({ ok: false, msg: "id" });
+  const dir = path.join(TRACKS_DIR, id);
+  let meta;
+  try { meta = JSON.parse(fs.readFileSync(path.join(dir, "meta.json"), "utf8")); } catch { return res.status(404).json({ ok: false, msg: "no meta" }); }
+  const mp3 = path.join(dir, meta.file || "audio.mp3");
+  if (!fs.existsSync(mp3)) return res.status(404).json({ ok: false, msg: "no audio" });
+  const segments = await transcribeTimings(mp3, meta.durationSec);
+  if (!segments.length) return res.json({ ok: false, msg: "stt returned nothing; timings left as-is" });
+  const wasLines = (meta.timings || []).length;
+  meta.timings = alignLines(meta.lyrics, segments);
+  fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify(meta));
+  res.json({ ok: true, id, lines: (meta.timings || []).length, wasLines, lastEnd: meta.timings.length ? meta.timings[meta.timings.length - 1].end : 0 });
+});
+
 app.get("/audio/:id", (req, res) => {
   lastSeen = Date.now();
   const id = req.params.id;
