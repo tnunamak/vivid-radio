@@ -365,6 +365,16 @@
 
 <audio id="audio" crossorigin="anonymous"></audio>
 
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-card">
+    <div class="sheet-head"><b id="sheetTitle">—</b><button id="sheetClose" class="mini" type="button">✕</button></div>
+    <div id="sheetMeta" class="sheet-meta"></div>
+    <div id="sheetTags" class="np-tags"></div>
+    <div id="sheetNote" class="np-note"></div>
+    <div id="sheetFrom" class="np-from" style="white-space:pre-wrap"></div>
+    <pre id="sheetLyrics" class="sheet-lyrics"></pre>
+  </div>
+</div>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -968,15 +978,5 @@ setInterval(() => { if (mode === "live" && !audio.paused) alignLive(false); }, 5
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 </script>
-<div id="sheet" class="sheet" hidden>
-  <div class="sheet-card">
-    <div class="sheet-head"><b id="sheetTitle">—</b><button id="sheetClose" class="mini" type="button">✕</button></div>
-    <div id="sheetMeta" class="sheet-meta"></div>
-    <div id="sheetTags" class="np-tags"></div>
-    <div id="sheetNote" class="np-note"></div>
-    <div id="sheetFrom" class="np-from" style="white-space:pre-wrap"></div>
-    <pre id="sheetLyrics" class="sheet-lyrics"></pre>
-  </div>
-</div>
 </body>
 </html>
