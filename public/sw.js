@@ -1,5 +1,5 @@
 /* Jellyfish Jam service worker: shell offline, water always live. */
-const CACHE = "jj-shell-v4";
+const CACHE = "jj-shell-v5";
 const SHELL = ["/", "/index.html", "/manifest.json", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -20,6 +20,20 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/audio/")) return; // always live
+  if (url.pathname === "/" || url.pathname === "/index.html") {
+    // network-first so fixes reach listeners immediately; cache is the
+    // offline backstop, not the source of truth
+    e.respondWith(
+      fetch(req)
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy));
+          return res;
+        })
+        .catch(() => caches.match(req).then((hit) => hit || caches.match("/index.html")))
+    );
+    return;
+  }
   e.respondWith(
     caches.match(req).then(
       (hit) =>
