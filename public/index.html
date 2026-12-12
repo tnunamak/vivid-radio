@@ -205,6 +205,11 @@
   .miniart { width: 18px; height: 18px; border-radius: 50%; vertical-align: -5px; }
   .showearlier { background: none; border: none; color: var(--aqua); font: 600 11px var(--mono); letter-spacing: .08em; padding: 10px 4px; cursor: pointer; }
   .panel.flash h2 { color: var(--aqua); text-shadow: 0 0 12px rgba(130,217,223,.5); }
+
+  /* ---- instant taste redirect ---- */
+  .quick-row { display: flex; gap: 8px; align-items: center; margin: 6px 0 10px; flex-wrap: wrap; }
+  .quick-row input { flex: 1; min-width: 150px; background: rgba(6,17,27,.6); border: 1px solid var(--border-strong); border-radius: 8px; color: var(--cream); font: 500 12px var(--sans, system-ui); padding: 9px 10px; }
+  .quickmsg { font: 500 11px var(--mono); color: var(--aqua); min-height: 14px; width: 100%; }
   .deckpanel .face { background: rgba(7,18,29,.5); }
   .playbtn { box-shadow: 0 0 0 3px #2e2114, 0 0 0 5px #8a6c42, 0 0 26px rgba(130,217,223,.35), 0 12px 30px rgba(0,0,0,.5); }
   .counter .label { font-size: 9px; }
@@ -401,7 +406,7 @@
                 <div class="np-progress"><i id="npBar"></i></div>
                 <div class="np-lyricline" id="npLyricLine" hidden></div>
               </div>
-              <button class="likebtn" id="likeBtn" hidden><img src="/img/like.png" alt=""> <span id="likeCount">0</span></button>
+              <button class="likebtn" id="likeBtn" hidden><img data-icon="like" alt=""> <span id="likeCount">0</span></button>
             </div>
             <div class="np-state">
               <span id="npGlyph">◌</span><span id="npStateText">the tank is quiet</span>
@@ -418,10 +423,10 @@
 
       <section class="deckpanel">
         <div class="face">
-          <button class="playbtn" id="playBtn" title="Play / pause" aria-label="Play"><img id="ringImg" src="/img/ring-play.png" alt=""></button>
-          <button class="ghost" id="skipBtn" title="Skip for everyone"><img src="/img/skip.png" alt=""></button>
-          <button class="ghost castbtn" id="castBtn" title="Cast to a TV or speaker"><img src="/img/cast.png" alt=""></button>
-          <button class="ghost" id="sleepBtn" title="Sleep timer: off"><img src="/img/sleep.png" alt=""><span id="sleepLbl"></span></button>
+          <button class="playbtn" id="playBtn" title="Play / pause" aria-label="Play"><img id="ringImg" data-icon="ring-play" alt=""></button>
+          <button class="ghost" id="skipBtn" title="Skip for everyone"><img data-icon="skip" alt=""></button>
+          <button class="ghost castbtn" id="castBtn" title="Cast to a TV or speaker"><img data-icon="cast" alt=""></button>
+          <button class="ghost" id="sleepBtn" title="Sleep timer: off"><img data-icon="sleep" alt=""><span id="sleepLbl"></span></button>
           <input type="range" id="volume" min="0" max="100" value="90" title="Volume">
           <canvas class="vu" id="vu" width="216" height="80"></canvas>
           <div class="counters">
@@ -448,19 +453,24 @@
         <form class="retune-row" id="retuneForm">
           <input type="text" id="directiveInput" placeholder="what should the station play next? e.g. “rainy-city night drive music”" maxlength="300">
           <input type="text" name="by" id="byInput" placeholder="your name" maxlength="40">
-          <button class="ghost" type="submit"><img src="/img/retune.png" alt="" style="width:36px;height:36px"> RETUNE</button>
+          <button class="ghost" type="submit"><img data-icon="retune" alt="" style="width:36px;height:36px"> RETUNE</button>
         </form>
         <div class="chips" id="chips"></div>
       </section>
 
       <section class="panel">
         <h2><span class="dot"></span>listeners' taste</h2>
+        <form class="quick-row" id="quickForm">
+          <input id="quickQ" placeholder="an artist, or one song you love" autocomplete="off" maxlength="120" aria-label="artist or song to anchor the station to">
+          <button class="ghost" type="submit"><img data-icon="retune" alt="" style="width:32px;height:32px"> turn the station</button>
+          <span class="quickmsg" id="quickMsg" role="status"></span>
+        </form>
         <div class="directive-now">paste a playlist link, a Spotify username, or a list of songs. The station learns the style and can mix it in. say “mix in <b>name</b>'s taste” to retune with it.</div>
         <div id="listenerList"></div>
         <form class="retune-row" id="listenerForm" style="margin-top:10px">
           <input type="text" id="listenerName" placeholder="your name" maxlength="40" style="flex:0 1 110px">
           <input type="text" id="listenerInput" placeholder="spotify username, playlist link, or songs" maxlength="400">
-          <button class="ghost" type="submit"><img src="/img/retune.png" alt="" style="width:28px;height:28px"> ADD TASTE</button>
+          <button class="ghost" type="submit"><img data-icon="retune" alt="" style="width:28px;height:28px"> ADD TASTE</button>
         </form>
       </section>
 
@@ -481,8 +491,8 @@
       </section>
       </div>
 
-      <button class="consoleTab" id="consoleTab" title="open the station console"><img src="/img/console.png" alt=""> CONSOLE</button>
-      <button class="archbtn" id="archiveBtn" title="archive — recently aired"><img src="/img/arch-trail.png" alt=""> ARCHIVE · <span id="archCount">0</span> aired</button>
+      <button class="consoleTab" id="consoleTab" title="open the station console"><img data-icon="console" alt=""> CONSOLE</button>
+      <button class="archbtn" id="archiveBtn" title="archive — recently aired"><img data-icon="arch-trail" alt=""> ARCHIVE · <span id="archCount">0</span> aired</button>
       <svg class="constell" id="constell" aria-label="archive constellation"></svg>
       <div class="corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     </div>
@@ -976,12 +986,97 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+/* ---- procedural icon kit: every control is painted by code at boot ----
+   No bundled art ships: the watercolor ground, the brass and the creatures
+   are all drawn here, so the kit stays in the house style and weighs nothing. */
+const INK = { ocean: "#06111b", deep: "#0a2430", aqua: "#82d9df", coral: "#f1b4be", sand: "#dccb9a", cream: "#f1ebd9" };
+function waterGround(g) {
+  g.fillStyle = INK.ocean; g.fillRect(0, 0, 256, 256);
+  const r = g.createRadialGradient(96, 88, 20, 128, 128, 190);
+  r.addColorStop(0, "rgba(130,217,223,.16)"); r.addColorStop(.55, "rgba(10,36,48,.5)"); r.addColorStop(1, "rgba(6,17,27,0)");
+  g.fillStyle = r; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 700; i++) {
+    g.fillStyle = `rgba(241,235,217,${(0.02 + Math.random() * 0.05).toFixed(3)})`;
+    g.fillRect(Math.random() * 256, Math.random() * 256, 1, 1);
+  }
+}
+function brassRing(g, x, y, r, w) {
+  g.save(); g.translate(x, y);
+  const gr = g.createLinearGradient(-r, -r, r, r);
+  gr.addColorStop(0, "#e8d9a8"); gr.addColorStop(.45, INK.sand); gr.addColorStop(.75, "#8a6f42"); gr.addColorStop(1, "#5d4a2c");
+  g.strokeStyle = gr; g.lineWidth = w; g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = "rgba(6,17,27,.55)"; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, r - w / 2, 0, Math.PI * 2); g.stroke();
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + .3; g.fillStyle = "rgba(241,235,217,.5)"; g.beginPath(); g.arc(Math.cos(a) * r, Math.sin(a) * r, 3, 0, 7); g.fill(); }
+  g.restore();
+}
+function drawJelly(g, x, y, s, color, rot, glow) {
+  g.save(); g.translate(x, y); g.rotate(rot || 0); g.scale(s, s);
+  if (glow) { g.shadowColor = color; g.shadowBlur = 26; }
+  g.fillStyle = color;
+  g.beginPath(); g.moveTo(-30, 0);
+  g.bezierCurveTo(-30, -26, -14, -38, 0, -38);
+  g.bezierCurveTo(14, -38, 30, -26, 30, 0);
+  g.bezierCurveTo(18, 6, -18, 6, -30, 0);
+  g.fill();
+  g.shadowBlur = 0;
+  g.fillStyle = "rgba(241,235,217,.55)";
+  g.beginPath(); g.ellipse(-10, -22, 8, 4, -.5, 0, 7); g.fill();
+  g.strokeStyle = color; g.lineCap = "round";
+  for (let i = 0; i < 5; i++) {
+    const tx = -20 + i * 10;
+    g.lineWidth = 3 - i * .2;
+    g.beginPath(); g.moveTo(tx, 2);
+    g.bezierCurveTo(tx - 4, 16, tx + 6, 26, tx - 2, 40);
+    g.stroke();
+  }
+  g.restore();
+}
+const ICON_PAINTERS = {
+  "ring-play": (g) => { brassRing(g, 128, 128, 86, 26); drawJelly(g, 146, 122, 1.05, INK.aqua, .35, true); },
+  "ring-pause": (g) => { brassRing(g, 128, 128, 86, 26); drawJelly(g, 108, 116, .8, INK.cream, 0, true); drawJelly(g, 150, 116, .8, INK.aqua, 0, true); },
+  "skip": (g) => { g.save(); g.translate(128, 128); g.rotate(-.2); g.fillStyle = INK.sand; g.beginPath(); g.ellipse(0, -18, 34, 46, 0, 0, 7); g.fill(); g.fillRect(-6, 20, 12, 74); g.restore(); drawJelly(g, 118, 108, .62, INK.coral, .5, true); g.strokeStyle = INK.cream; g.lineWidth = 6; g.lineCap = "round"; g.beginPath(); g.moveTo(176, 96); g.lineTo(196, 116); g.lineTo(176, 136); g.stroke(); },
+  "cast": (g) => { g.fillStyle = "#8a6f42"; g.fillRect(92, 108, 72, 84); g.fillStyle = INK.sand; g.fillRect(86, 96, 84, 16); g.fillStyle = "rgba(130,217,223,.5)"; g.fillRect(104, 124, 48, 52); g.strokeStyle = INK.aqua; g.lineCap = "round"; for (let i = 1; i <= 3; i++) { g.lineWidth = 7 - i; g.beginPath(); g.arc(150, 108, 26 + i * 16, -1.2, -.2); g.stroke(); } },
+  "sleep": (g) => { g.fillStyle = INK.sand; g.beginPath(); g.arc(128, 122, 62, 0, 7); g.fill(); g.fillStyle = INK.ocean; g.beginPath(); g.arc(152, 108, 52, 0, 7); g.fill(); drawJelly(g, 112, 148, .5, INK.coral, -.2, false); g.fillStyle = INK.cream; [[70, 70], [96, 52], [176, 60]].forEach((p) => { g.beginPath(); g.arc(p[0], p[1], 3.4, 0, 7); g.fill(); }); },
+  "console": (g) => { g.strokeStyle = INK.sand; g.lineWidth = 6; g.beginPath(); g.moveTo(128, 26); g.lineTo(128, 74); g.stroke(); g.fillStyle = "#8a6f42"; g.fillRect(96, 74, 64, 14); g.fillRect(92, 176, 72, 12); g.fillStyle = "rgba(220,203,154,.85)"; g.fillRect(102, 88, 52, 88); drawJelly(g, 128, 128, .45, INK.aqua, 0, true); },
+  "like": (g) => { g.save(); g.translate(128, 118); g.fillStyle = INK.coral; g.shadowColor = INK.coral; g.shadowBlur = 24; g.beginPath(); g.moveTo(0, 34); g.bezierCurveTo(-46, 2, -34, -40, 0, -18); g.bezierCurveTo(34, -40, 46, 2, 0, 34); g.fill(); g.shadowBlur = 0; g.strokeStyle = INK.coral; g.lineCap = "round"; for (let i = 0; i < 4; i++) { g.lineWidth = 4; g.beginPath(); g.moveTo(-18 + i * 12, 36); g.bezierCurveTo(-22 + i * 12, 48, -14 + i * 12, 54, -18 + i * 12, 62); g.stroke(); } g.fillStyle = "rgba(241,235,217,.6)"; g.beginPath(); g.ellipse(-12, -14, 9, 5, -.5, 0, 7); g.fill(); g.restore(); },
+  "retune": (g) => { g.strokeStyle = INK.sand; g.lineWidth = 10; g.lineCap = "round"; g.beginPath(); g.moveTo(128, 208); g.lineTo(128, 132); g.stroke(); g.beginPath(); g.moveTo(104, 132); g.bezierCurveTo(100, 84, 104, 60, 108, 48); g.stroke(); g.beginPath(); g.moveTo(152, 132); g.bezierCurveTo(156, 84, 152, 60, 148, 48); g.stroke(); g.strokeStyle = INK.coral; g.lineWidth = 7; g.beginPath(); g.moveTo(96, 96); g.bezierCurveTo(120, 112, 136, 84, 160, 100); g.stroke(); },
+  "arch-trail": (g) => { g.strokeStyle = "rgba(130,217,223,.5)"; g.lineWidth = 4; g.beginPath(); g.moveTo(60, 190); g.bezierCurveTo(110, 170, 150, 110, 196, 70); g.stroke(); drawJelly(g, 84, 168, 1.0, INK.aqua, -.3, true); drawJelly(g, 140, 118, .66, INK.sand, -.3, false); drawJelly(g, 190, 74, .42, INK.coral, -.3, false); },
+};
+const iconCache = {};
+function icon(name) {
+  if (iconCache[name]) return iconCache[name];
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const g = c.getContext("2d");
+  waterGround(g);
+  (ICON_PAINTERS[name] || ICON_PAINTERS.like)(g);
+  iconCache[name] = c.toDataURL("image/png");
+  return iconCache[name];
+}
+document.querySelectorAll("img[data-icon]").forEach((im) => { im.src = icon(im.dataset.icon); });
+
+$("quickForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const q = $("quickQ").value.trim();
+  const msg = $("quickMsg");
+  if (!q) { msg.textContent = "name an artist or a song first"; return; }
+  msg.textContent = "listening to the catalog…";
+  try {
+    const r = await fetch("/api/taste-quick", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q }) });
+    const d = await r.json();
+    msg.textContent = d.fallback
+      ? "the catalog didn't answer — your words are now the station's lens"
+      : `the station is turning toward ${d.shelf} — ${d.songs} songs indexed${d.genre ? ` (${d.genre})` : ""}`;
+    $("quickQ").value = "";
+    fetchState();
+  } catch { msg.textContent = "the station didn't answer — try again"; }
+});
+
 let wakeShown = 30, lastState = null;
 function renderList(el, tracks, archive) {
   el.innerHTML = "";
   if (!tracks.length) {
     el.innerHTML = archive
-      ? `<div class="empty wake-empty"><img src="/img/sleep.png" alt=""><span>the wake is empty — the first song is still being written</span></div>`
+      ? `<div class="empty wake-empty"><img src="${icon("sleep")}" alt=""><span>the wake is empty — the first song is still being written</span></div>`
       : `<div class="empty">the studio is writing the next song…</div>`;
     return;
   }
@@ -1000,7 +1095,7 @@ function renderList(el, tracks, archive) {
       : `${t.tags}${src ? ` · grown from ${src.artist}` : ""}`;
     const mini = document.createElement("button");
     mini.className = "mini" + (liked.has(t.id) ? " liked" : "");
-    mini.innerHTML = `<img class="miniart" src="/img/like.png" alt=""> ${((state && state.likes && state.likes[t.id]) || 0)}`;
+    mini.innerHTML = `<img class="miniart" src="${icon("like")}" alt=""> ${((state && state.likes && state.likes[t.id]) || 0)}`;
     mini.onclick = (e) => { e.stopPropagation(); like(t.id); };
     row.appendChild(mini);
     const info = document.createElement("button");
@@ -1075,7 +1170,7 @@ function updatePlayBtn() {
   const b = $("playBtn");
   b.setAttribute("aria-label", audio.paused ? "Play" : "Pause");
   const img = $("ringImg");
-  if (img) img.src = audio.paused ? "/img/ring-play.png" : "/img/ring-pause.png";
+  if (img) img.src = icon(audio.paused ? "ring-play" : "ring-pause");
 }
 
 function setMode(m) {

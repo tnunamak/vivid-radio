@@ -889,6 +889,47 @@ app.post("/api/listeners", (req, res) => {
   res.json({ accepted: true });
 });
 
+// quick taste redirect: one artist name or one song title, resolved against
+// the open iTunes catalog, shelved, and pointed at as the station's lens at once.
+// If the catalog does not answer, the raw words become the directive anyway —
+// the interaction must never feel broken.
+app.post("/api/taste-quick", async (req, res) => {
+  const q = String((req.body && req.body.q) || "").trim().slice(0, 120);
+  if (!q) return res.status(400).json({ ok: false, msg: "name an artist or a song first" });
+  let titles = [], genre = "";
+  try {
+    const d = JSON.parse(await fetchText(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=song&limit=10`));
+    const rl = Array.isArray(d.results) ? d.results : [];
+    const ql = q.toLowerCase();
+    const byArtist = rl.filter((x) => {
+      const a = String(x.artistName || "").toLowerCase();
+      return a && (a.includes(ql) || (ql.length > 2 && ql.includes(a)));
+    });
+    const pick = (byArtist.length ? byArtist : rl).slice(0, 6);
+    titles = pick.map((x) => `${x.artistName} — ${x.trackName}`).filter((s) => s.length > 3);
+    genre = String((pick[0] && pick[0].primaryGenreName) || "").toLowerCase();
+  } catch { titles = []; }
+  let shelf = null;
+  if (titles.length) {
+    shelf = q.slice(0, 40);
+    listeners = listeners.filter((l) => l.name.toLowerCase() !== shelf.toLowerCase());
+    const songs = titles.map((t) => {
+      const i = t.indexOf(" — ");
+      return { title: i > 0 ? t.slice(i + 3) : t, artist: i > 0 ? t.slice(0, i) : "", tags: genre ? [genre] : [] };
+    });
+    listeners.push({ name: shelf, source: "quick", songs, addedAt: Date.now() });
+    saveListeners();
+    emit("listener", `${shelf}'s taste is on the shelf — ${songs.length} songs indexed`);
+  }
+  const directive = shelf ? `mix in ${shelf}'s taste` : q;
+  state.directive = { text: directive, by: String((req.body && req.body.by) || "").slice(0, 40) || undefined, at: Date.now() };
+  saveState();
+  emit("retune", shelf
+    ? `Station retuned to ${shelf}'s sound — the next song already leans that way`
+    : `Station retuned: "${q}" — the catalog didn't answer, so your words are the lens`);
+  res.json({ ok: true, shelf, songs: titles.length, genre, fallback: !shelf, directive });
+});
+
 app.post("/api/likes", (req, res) => {
   const id = String(req.body.id || "");
   if (!trackInfo(id)) return res.status(404).json({ error: "unknown track" });
