@@ -140,10 +140,8 @@
   .likebtn:disabled { opacity: .55; cursor: default; }
 
   /* ================= instrument deck ================= */
-  .hero { position: relative; height: 42vh; min-height: 250px; margin: 12px 0; border-radius: 14px; overflow: hidden; border: 1px solid var(--border-strong); box-shadow: 0 18px 40px -18px rgba(0,0,0,.7); }
-  .hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-  .lens { position: absolute; top: 10px; right: 10px; z-index: 3; font: 700 10px var(--mono); letter-spacing: .1em; color: var(--sand); background: rgba(4,11,19,.55); border: 1px solid var(--border-strong); border-radius: 999px; padding: 6px 10px; backdrop-filter: blur(4px); }
-  @media (min-width: 900px) { .hero { height: 50vh; } }
+  #abyss { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; touch-action: none; }
+  .lens { position: fixed; top: 12px; right: 12px; z-index: 40; font: 700 10px var(--mono); letter-spacing: .1em; color: var(--sand); background: rgba(4,11,19,.55); border: 1px solid var(--border-strong); border-radius: 999px; padding: 6px 10px; backdrop-filter: blur(4px); }
   .deckpanel {
     margin-top: 14px; border-radius: 22px; padding: 16px;
     background: var(--brass);
@@ -271,6 +269,8 @@
 </head>
 <body>
 <canvas id="sea"></canvas>
+<canvas id="abyss"></canvas>
+<button class="lens" id="lensBtn" title="Switch the render style">◈ WATERCOLOR</button>
 
 <div id="tune"><div class="card">
   <div class="mark"></div>
@@ -312,11 +312,6 @@
             </div>
           </div>
         </div>
-      </section>
-
-      <section class="hero" aria-label="the abyss">
-        <canvas id="abyss"></canvas>
-        <button class="lens" id="lensBtn" title="Switch the render style">◈ WATERCOLOR</button>
       </section>
 
       <section class="deckpanel">
@@ -425,6 +420,7 @@ function hueFor(tags) {
 
 /* ------------------------------------------------------------ the sea */
 const sea = $("sea");
+sea.style.display = "none"; /* the 3D abyss is the world now */
 const ctx = sea.getContext("2d");
 let W = 0, H = 0, DPR = 1, portRect = null;
 function resize() {
@@ -528,6 +524,7 @@ function drawJelly(g, sprite, x, y, scale, alpha, sway) {
 const t0 = performance.now();
 function frame(now) {
   const t = (now - t0) / 1000;
+  if (sea.style.display === "none") { drawVU(); requestAnimationFrame(frame); return; }
   if (analyser && !audio.paused) {
     analyser.getByteFrequencyData(freqData);
     let s = 0; for (let i = 1; i < 14; i++) s += freqData[i];
@@ -1147,10 +1144,12 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <script>
 /* ------------------------------------------------------------ the abyss:
-   one 3D scene, many stylizations. The jellyfish, the snow and the camera
-   live in the scene graph; a single post pass repaints everything in the
-   active style, so switching pipelines is instant and the same world can
-   grow into a playable space later. */
+   the world itself, fullscreen, with the UI floating over it. one shader
+   sky, a school of jellyfish, every stylization behind a single post pass
+   so pipelines stay swappable. the scene listens: analyser bands drive
+   pulses, an integrator remembers how the music has moved, track tags and
+   the station's history tint the sky, and device motion plus ambient light
+   bend the water. */
 (function () {
   const STYLES = ["WATERCOLOR", "PIXEL", "INK", "BLOOM"];
   let styleIdx = 0;
@@ -1166,19 +1165,17 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   };
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false });
-  renderer.setClearColor(0x040b13, 1);
+  renderer.setClearColor(0x03080f, 1);
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x040b13, 0.012);
+  scene.fog = new THREE.FogExp2(0x03080f, 0.012);
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 200);
 
-  /* the impossible sea: one shader dome. violet abyss overhead, solar
-     gold burning on the horizon, two aurora currents braided through it,
-     a star sparkle high up. It follows the camera so it is always "everywhere". */
+  /* ---- the impossible sky ---- */
   const domeMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { uTime: { value: 0 }, uLevel: { value: 0 } },
+    uniforms: { uTime: { value: 0 }, uLevel: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uJourney: { value: 0 } },
     vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `varying vec3 vDir; uniform float uTime; uniform float uLevel;
+    fragmentShader: `varying vec3 vDir; uniform float uTime; uniform float uLevel; uniform vec3 uTint; uniform float uJourney;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
       float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
         return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x), mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x), f.y); }
@@ -1195,15 +1192,16 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
         float ang = atan(d.z, d.x);
         float a1 = fbm(vec2(ang*2.0, d.y*3.0) + vec2(uTime*0.04, -uTime*0.03));
         float a2 = fbm(vec2(ang*3.0+9.0, d.y*4.0) - vec2(uTime*0.03, uTime*0.02));
+        float breathe = 0.55 + uLevel*0.9;
         float curtain = smoothstep(0.45,0.7,a1)*smoothstep(0.05,0.35,h)*(1.0-smoothstep(0.6,0.95,h));
-        col += mix(vec3(0.1,0.8,0.8), vec3(0.9,0.3,0.55), a1)*curtain*0.7;
+        col += mix(vec3(0.1,0.8,0.8), vec3(0.9,0.3,0.55), a1)*curtain*0.7*breathe;
         float curtain2 = smoothstep(0.5,0.72,a2)*smoothstep(0.1,0.4,h)*(1.0-smoothstep(0.7,1.0,h));
-        col += vec3(0.9,0.75,0.35)*curtain2*0.35;
+        col += vec3(0.9,0.75,0.35)*curtain2*0.35*breathe;
         float sd = max(dot(d, normalize(vec3(0.3,-0.25,-0.92))), 0.0);
         col += vec3(1.0,0.8,0.5)*pow(sd,20.0)*1.4 + vec3(1.0,0.55,0.35)*pow(sd,3.0)*0.25;
         vec2 g = floor(d.xz*220.0 + d.y*140.0);
-        col += vec3(step(0.9975, hash(g)))*0.5*smoothstep(0.55,0.85,h);
-        col *= 0.9 + uLevel*0.5 + 0.08*sin(uTime*0.5);
+        col += vec3(step(0.9975 - uJourney*0.0006, hash(g)))*0.5*smoothstep(0.55,0.85,h);
+        col *= uTint * (0.9 + uLevel*0.4 + 0.08*sin(uTime*0.5));
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
@@ -1211,84 +1209,99 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   dome.frustumCulled = false;
   scene.add(dome);
 
-  /* jellyfish ------------------------------------------------------ */
-  const jelly = new THREE.Group();
-  scene.add(jelly);
-  const bellMat = new THREE.ShaderMaterial({
-    transparent: true,
-    uniforms: { uLevel: { value: 0 }, uTime: { value: 0 } },
-    vertexShader: `varying vec3 vN; varying vec3 vP;
-      void main(){ vN = normalMatrix * normal; vec4 mv = modelViewMatrix * vec4(position,1.0); vP = mv.xyz;
-      gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `varying vec3 vN; varying vec3 vP; uniform float uLevel; uniform float uTime;
-      void main(){
-        float rim = pow(1.0 - abs(dot(normalize(vN), normalize(-vP))), 2.0);
-        vec3 deep = vec3(0.05,0.22,0.28);
-        vec3 glow = vec3(0.51,0.85,0.87);
-        vec3 pink = vec3(0.95,0.71,0.75);
-        vec3 c = mix(deep, glow, rim*1.1) + pink*rim*rim*0.45;
-        c += glow * 0.22 * pow(rim, 0.6);
-        c += vec3(0.9,0.7,0.75) * 0.12 * (0.5+0.5*sin(uTime*2.0+vP.y*4.0));
-        c *= 0.9 + uLevel*1.3 + 0.08*sin(uTime*2.0);
-        gl_FragColor = vec4(c, 0.9);
-      }`,
-  });
-  const bell = new THREE.Mesh(
-    new THREE.SphereGeometry(1, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.62), bellMat);
-  bell.scale.set(1, 0.78, 1);
-  jelly.add(bell);
-
-  const TENT = 9, TPTS = 22;
-  const tents = [];
-  for (let j = 0; j < TENT; j++) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(TPTS * 3), 3));
-    const mat = new THREE.LineBasicMaterial({
-      color: j % 2 ? 0xf1b4be : 0x82d9df, transparent: true, opacity: 0.22,
-      blending: THREE.AdditiveBlending, depthWrite: false,
+  /* ---- jellyfish factory ---- */
+  const TPTS = 20;
+  function makeJelly(scale, cA, cB) {
+    const group = new THREE.Group();
+    const bellMat = new THREE.ShaderMaterial({
+      transparent: true,
+      uniforms: { uLevel: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) } },
+      vertexShader: `varying vec3 vN; varying vec3 vP;
+        void main(){ vN = normalMatrix * normal; vec4 mv = modelViewMatrix * vec4(position,1.0); vP = mv.xyz;
+        gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `varying vec3 vN; varying vec3 vP; uniform float uLevel; uniform float uTime; uniform vec3 uTint;
+        void main(){
+          float rim = pow(1.0 - abs(dot(normalize(vN), normalize(-vP))), 2.0);
+          vec3 deep = vec3(0.05,0.22,0.28);
+          vec3 glow = vec3(0.51,0.85,0.87);
+          vec3 pink = vec3(0.95,0.71,0.75);
+          vec3 c = mix(deep, glow, rim*1.1) + pink*rim*rim*0.45;
+          c += glow * 0.22 * pow(rim, 0.6);
+          c += vec3(0.9,0.7,0.75) * 0.12 * (0.5+0.5*sin(uTime*2.0+vP.y*4.0));
+          c *= uTint * (0.9 + uLevel*1.3 + 0.08*sin(uTime*2.0));
+          gl_FragColor = vec4(c, 0.9);
+        }`,
     });
-    const line = new THREE.Line(g, mat);
-    line.frustumCulled = false;
-    jelly.add(line);
-    const beads = new THREE.Points(g, new THREE.PointsMaterial({
-      color: j % 2 ? 0xf1b4be : 0x82d9df, size: 0.15, transparent: true, opacity: 1,
-      blending: THREE.AdditiveBlending, depthWrite: false,
-    }));
-    beads.frustumCulled = false;
-    jelly.add(beads);
-    tents.push({ line, beads, ang: (j / TENT) * Math.PI * 2 });
-  }
-
-  const rings = [];
-  for (let i = 0; i < 2; i++) {
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(1.55 + i * 0.6, 0.013, 8, 72),
-      new THREE.MeshBasicMaterial({
-        color: i ? 0xdccb9a : 0x82d9df, transparent: true, opacity: 0.45,
+    const bell = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.62), bellMat);
+    bell.scale.set(1, 0.78, 1);
+    group.add(bell);
+    const tents = [];
+    for (let j = 0; j < 7; j++) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(TPTS * 3), 3));
+      const line = new THREE.Line(g, new THREE.LineBasicMaterial({
+        color: j % 2 ? cB : cA, transparent: true, opacity: 0.18,
         blending: THREE.AdditiveBlending, depthWrite: false,
       }));
-    ring.rotation.x = Math.PI / 2 + (i ? -0.4 : 0.3);
-    jelly.add(ring);
-    rings.push(ring);
+      line.frustumCulled = false;
+      group.add(line);
+      const beads = new THREE.Points(g, new THREE.PointsMaterial({
+        color: j % 2 ? cB : cA, size: 0.06 + 0.1 * scale, transparent: true, opacity: 0.95,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      beads.frustumCulled = false;
+      group.add(beads);
+      tents.push({ line, ang: (j / 7) * Math.PI * 2 });
+    }
+    const rings = [];
+    for (let i = 0; i < 2; i++) {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(1.55 + i * 0.6, 0.013, 8, 64),
+        new THREE.MeshBasicMaterial({
+          color: i ? 0xdccb9a : cA, transparent: true, opacity: 0.3,
+          blending: THREE.AdditiveBlending, depthWrite: false,
+        }));
+      ring.rotation.x = Math.PI / 2 + (i ? -0.4 : 0.3);
+      group.add(ring);
+      rings.push(ring);
+    }
+    group.scale.setScalar(scale);
+    scene.add(group);
+    return { group, bell, bellMat, tents, rings };
   }
 
-  /* marine snow ---------------------------------------------------- */
-  const SNOW = 420;
-  const snowGeo = new THREE.BufferGeometry();
-  const snowPos = new Float32Array(SNOW * 3);
-  for (let i = 0; i < SNOW; i++) {
-    snowPos[i * 3] = (Math.random() - 0.5) * 26;
-    snowPos[i * 3 + 1] = (Math.random() - 0.5) * 16;
-    snowPos[i * 3 + 2] = (Math.random() - 0.5) * 26;
+  const school = [{ j: makeJelly(1, 0x82d9df, 0xf1b4be), r: 2.6, sp: 1, yo: 0.3, ph: 0 }];
+  const PAIRS = [[0xdccb9a, 0x82d9df], [0xf1b4be, 0x82d9df], [0x9fe8c9, 0xdccb9a], [0x82d9df, 0xdccb9a], [0xf1b4be, 0x9fe8c9], [0xdccb9a, 0xf1b4be]];
+  for (let i = 0; i < 6; i++) {
+    school.push({
+      j: makeJelly(0.32 + Math.random() * 0.3, ...PAIRS[i]),
+      r: 4.5 + Math.random() * 4, sp: 0.45 + Math.random() * 0.5,
+      yo: -2 + Math.random() * 5, ph: Math.random() * 6.28,
+    });
   }
-  snowGeo.setAttribute("position", new THREE.BufferAttribute(snowPos, 3));
-  const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({
-    color: 0xbfeff2, size: 0.07, transparent: true, opacity: 0.65,
-    blending: THREE.AdditiveBlending, depthWrite: false,
-  }));
-  scene.add(snow);
 
-  /* light shaft ---------------------------------------------------- */
+  /* ---- marine snow, two tones ---- */
+  function makeSnow(count, color) {
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 30;
+      pos[i * 3 + 1] = (Math.random() - 0.5) * 18;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 30;
+    }
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const pts = new THREE.Points(geo, new THREE.PointsMaterial({
+      color, size: 0.07, transparent: true, opacity: 0.6,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    pts.frustumCulled = false;
+    scene.add(pts);
+    return { geo, count };
+  }
+  const snowA = makeSnow(260, 0xbfeff2);
+  const snowB = makeSnow(160, 0xe8d3ac);
+
+  /* ---- light shafts ---- */
   const shaftCv = document.createElement("canvas");
   shaftCv.width = 64; shaftCv.height = 256;
   const sctx = shaftCv.getContext("2d");
@@ -1304,19 +1317,18 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   sctx.fillStyle = fade; sctx.fillRect(0, 0, 64, 256);
   sctx.globalCompositeOperation = "source-over";
   const shaftTex = new THREE.CanvasTexture(shaftCv);
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 2; i++) {
     const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.2, 14),
+      new THREE.PlaneGeometry(2.4, 16),
       new THREE.MeshBasicMaterial({ map: shaftTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    const sa = 0.7 + i * 2.1;
-    m.position.set(Math.cos(sa) * 6.5, 3.0, Math.sin(sa) * 6.5);
+    const sa = 1.2 + i * 3.4;
+    m.position.set(Math.cos(sa) * 7, 3.5, Math.sin(sa) * 7);
     m.rotation.y = -sa + Math.PI / 2;
     m.rotation.z = 0.14 - i * 0.1;
-    m.scale.set(1.6, 1.1, 1);
     scene.add(m);
   }
 
-  /* post pass: the whole style system lives in one fragment shader -- */
+  /* ---- post pass: the whole style system ---- */
   const rt = new THREE.WebGLRenderTarget(2, 2);
   const postMat = new THREE.ShaderMaterial({
     uniforms: {
@@ -1380,92 +1392,171 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat));
 
-  /* camera drift + touch -------------------------------------------- */
-  let yaw = 0, pitch = 0, dragging = false, px = 0, py = 0;
-  canvas.addEventListener("pointerdown", (e) => { dragging = true; px = e.clientX; py = e.clientY; });
-  window.addEventListener("pointerup", () => { dragging = false; });
+  /* ---- inputs: drag orbits, tap pulses, device tilts, room light ---- */
+  let yaw = 0, pitch = 0, dragging = false, moved = 0, px = 0, py = 0;
+  canvas.addEventListener("pointerdown", (e) => { dragging = true; moved = 0; px = e.clientX; py = e.clientY; });
+  window.addEventListener("pointerup", (e) => {
+    if (dragging && moved < 8) beatEnv = 1.6;
+    dragging = false;
+  });
   window.addEventListener("pointermove", (e) => {
     if (!dragging) return;
+    moved += Math.abs(e.clientX - px) + Math.abs(e.clientY - py);
     yaw += (e.clientX - px) * 0.005;
     pitch = Math.max(-0.6, Math.min(0.6, pitch + (e.clientY - py) * 0.004));
     px = e.clientX; py = e.clientY;
   });
+  let tiltX = 0, tiltY = 0, tTX = 0, tTY = 0;
+  window.addEventListener("devicemotion", (e) => {
+    const a = e.accelerationIncludingGravity || e.acceleration;
+    if (!a) return;
+    tTX = Math.max(-1, Math.min(1, (a.x || 0) / 9));
+    tTY = Math.max(-1, Math.min(1, ((a.y || 0) - 9.8) / 9));
+  });
+  let lux = 1;
+  try {
+    if ("AmbientLightSensor" in window) {
+      const sensor = new AmbientLightSensor();
+      sensor.addEventListener("reading", () => { lux = Math.max(0.2, Math.min(1.6, sensor.illuminance / 120)); });
+      sensor.start();
+    }
+  } catch {}
+  const askMotion = () => {
+    try {
+      if (typeof DeviceMotionEvent !== "undefined" && DeviceMotionEvent.requestPermission) {
+        DeviceMotionEvent.requestPermission().catch(() => {});
+      }
+    } catch {}
+    window.removeEventListener("pointerdown", askMotion);
+  };
+  window.addEventListener("pointerdown", askMotion);
+
+  /* ---- what the music and the station's story mean ---- */
+  let tint = new THREE.Vector3(1, 1, 1), tintTarget = new THREE.Vector3(1, 1, 1);
+  let pulseHz = 2, journey = 0, lastTrackId = null;
+  function readTrackMeta(t) {
+    const tags = String((t && t.tags) || "").toLowerCase();
+    const m = tags.match(/(\d{2,3})\s*bpm/);
+    pulseHz = m ? Math.max(1, Math.min(3, +m[1] / 60)) : 2;
+    const hue = /nostalg|dream|ambient|cinematic/.test(tags) ? [0.78, 0.72, 1]
+      : /tropical|house|electronic|synth/.test(tags) ? [0.62, 1, 0.95]
+      : /heavy|djent|metal|bass drop/.test(tags) ? [1, 0.68, 0.72]
+      : /acoustic|folk|singer/.test(tags) ? [1, 0.9, 0.72]
+      : [1, 1, 1];
+    tintTarget.set(hue[0], hue[1], hue[2]);
+    journey = state && state.history ? state.history.length : 0;
+  }
 
   function resize() {
-    const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
-    const dpr = Math.min(window.devicePixelRatio || 1, w < 700 ? 1 : 1.5);
+    const w = window.innerWidth, h = window.innerHeight;
     renderer.setPixelRatio(1);
-    renderer.setSize(w * dpr, h * dpr, false);
+    renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     const scale = w < 700 ? 0.66 : 0.8;
-    rt.setSize(Math.max(2, Math.floor(w * dpr * scale)), Math.max(2, Math.floor(h * dpr * scale)));
+    rt.setSize(Math.max(2, Math.floor(w * scale)), Math.max(2, Math.floor(h * scale)));
     postMat.uniforms.uRes.value.set(rt.width, rt.height);
   }
   window.addEventListener("resize", resize);
   resize();
 
   const clock = new THREE.Clock();
-  const jellyPos = new THREE.Vector3();
-  const nextPos = new THREE.Vector3();
-  const camTarget = new THREE.Vector3();
+  const posA = new THREE.Vector3(), posB = new THREE.Vector3(), camTarget = new THREE.Vector3();
   camera.position.set(0, 1.4, 6);
+  let avgBass = 0, beatEnv = 0, energy = 0, lastBeat = 0;
 
-  function pathAt(t, out) {
-    out.set(Math.sin(t * 0.10) * 2.6, Math.sin(t * 0.13) * 0.7 + 0.3, Math.cos(t * 0.08) * 2.6);
-    return out;
-  }
-
-  function frame() {
-    const t = clock.getElapsedTime();
-    const level = Math.min(1, (typeof bass !== "undefined" ? bass : 0));
-    const move = REDUCED ? 0.15 : 1;
-    pathAt(t * move, jellyPos);
-    pathAt(t * move + 0.35, nextPos);
-    jelly.position.copy(jellyPos);
-    jelly.lookAt(nextPos);
-    const pulse = 1 + 0.1 * Math.sin(t * 2.1) + level * 0.22;
-    bell.scale.set(pulse, 0.78 * (2 - pulse) * 0.95, pulse);
-    bellMat.uniforms.uLevel.value = level;
-    bellMat.uniforms.uTime.value = t;
-
-    for (const tn of tents) {
-      const pos = tn.line.geometry.attributes.position;
+  function updateTents(jelly, t, level) {
+    for (const tn of jelly.tents) {
+      const g = tn.line.geometry;
+      const attr = g.attributes.position;
       for (let i = 0; i < TPTS; i++) {
         const f = i / (TPTS - 1);
         const sway = Math.sin(t * 2.4 + f * 5 + tn.ang * 3) * 0.09 * f;
-        pos.setXYZ(i,
+        attr.setXYZ(i,
           Math.cos(tn.ang) * 0.75 * (1 - f * 0.3) + sway,
           -0.15 - f * 2.1 * (1 + level * 0.25),
           Math.sin(tn.ang) * 0.75 * (1 - f * 0.3) + Math.cos(t * 2.1 + f * 4 + tn.ang) * 0.09 * f);
       }
-      pos.needsUpdate = true;
+      attr.needsUpdate = true;
+    }
+  }
+
+  function frame() {
+    const t = clock.getElapsedTime();
+    const dt = Math.min(0.1, t - (frame.last || t));
+    frame.last = t;
+
+    /* music analysis: bands, beat flux, a slow integrator of how loud the
+       water has been running — the world remembers the music, not just the frame */
+    let mid = 0, treble = 0;
+    const b = typeof bass !== "undefined" ? bass : 0;
+    if (analyser && freqData && !audio.paused) {
+      let mb = 0, tb = 0;
+      for (let i = 6; i < 40; i++) mb += freqData[i];
+      for (let i = 40; i < 100; i++) tb += freqData[i];
+      mid = mb / (34 * 255); treble = tb / (60 * 255);
+    }
+    const loud = (b + mid + treble) / 3;
+    energy += (loud - energy) * 0.04;
+    avgBass += (b - avgBass) * 0.06;
+    if (b > avgBass * 1.6 && b > 0.12 && t - lastBeat > 60 / pulseHz) { lastBeat = t; beatEnv = 1; }
+    beatEnv *= Math.pow(0.06, dt);
+    tiltX += (tTX - tiltX) * 0.05;
+    tiltY += (tTY - tiltY) * 0.05;
+
+    const cur = state && state.current;
+    if (cur && cur.id !== lastTrackId) { lastTrackId = cur.id; readTrackMeta(cur); }
+    tint.lerp(tintTarget, 0.008);
+
+    const move = REDUCED ? 0.15 : 1;
+    for (let i = 0; i < school.length; i++) {
+      const s = school[i];
+      const tt = t * move * s.sp + s.ph;
+      posA.set(Math.sin(tt * 0.10) * s.r, Math.sin(tt * 0.13) * 0.7 + s.yo, Math.cos(tt * 0.08) * s.r);
+      posB.set(Math.sin((tt + 0.35) * 0.10) * s.r, Math.sin((tt + 0.35) * 0.13) * 0.7 + s.yo, Math.cos((tt + 0.35) * 0.08) * s.r);
+      s.j.group.position.copy(posA);
+      s.j.group.lookAt(posB);
+      const pulse = 1 + 0.1 * Math.sin(t * 2 * Math.PI * pulseHz * 0.5 + s.ph) + (beatEnv + energy * 0.4) * 0.22;
+      s.j.bell.scale.set(pulse, 0.78 * (2 - pulse) * 0.95, pulse);
+      s.j.bellMat.uniforms.uLevel.value = (i === 0 ? beatEnv * 0.9 : beatEnv * 0.5) + energy * 0.3;
+      s.j.bellMat.uniforms.uTime.value = t;
+      s.j.bellMat.uniforms.uTint.value.copy(tint);
+      updateTents(s.j, t + s.ph, beatEnv * 0.6 + energy * 0.3);
+      s.j.rings[0].rotation.z = t * 0.25 + s.ph;
+      s.j.rings[1].rotation.z = -t * 0.18 + s.ph;
+      s.j.rings[0].material.opacity = 0.25 + beatEnv * 0.45;
+      s.j.rings[1].material.opacity = 0.2 + beatEnv * 0.35;
     }
 
-    const sp = snowGeo.attributes.position;
-    for (let i = 0; i < SNOW; i++) {
-      let y = sp.getY(i) - 0.004 - level * 0.002;
-      if (y < -8) y = 8;
-      sp.setY(i, y);
+    /* snow drifts with the music */
+    for (const sn of [snowA, snowB]) {
+      const attr = sn.geo.attributes.position;
+      for (let i = 0; i < sn.count; i++) {
+        let y = attr.getY(i) - 0.004 - energy * 0.004;
+        if (y < -9) y = 9;
+        attr.setY(i, y);
+      }
+      attr.needsUpdate = true;
     }
-    sp.needsUpdate = true;
-
-    const ang = t * 0.05 + yaw;
-    camTarget.set(
-      jellyPos.x + Math.sin(ang) * 4.3,
-      jellyPos.y - 0.15 + pitch * 2.4,
-      jellyPos.z + Math.cos(ang) * 4.3);
-    camera.position.lerp(camTarget, 0.05);
-    camera.lookAt(jellyPos.x, jellyPos.y + 0.1, jellyPos.z);
 
     dome.position.copy(camera.position);
     domeMat.uniforms.uTime.value = t;
-    domeMat.uniforms.uLevel.value = level;
-    rings[0].rotation.z = t * 0.25;
-    rings[1].rotation.z = -t * 0.18;
+    domeMat.uniforms.uLevel.value = energy;
+    domeMat.uniforms.uTint.value.copy(tint);
+    domeMat.uniforms.uJourney.value = journey;
+
+    const lead = school[0].j.group.position;
+    const ang = t * 0.05 + yaw + tiltX * 0.6;
+    camTarget.set(
+      lead.x + Math.sin(ang) * 4.3 + tiltX * 1.2,
+      lead.y - 0.15 + pitch * 2.4 + tiltY * 1.0,
+      lead.z + Math.cos(ang) * 4.3);
+    camera.position.lerp(camTarget, 0.05);
+    camera.lookAt(lead.x, lead.y + 0.1, lead.z);
+
     postMat.uniforms.uStyle.value = styleIdx;
     postMat.uniforms.uTime.value = t;
-    postMat.uniforms.uLevel.value = level;
+    postMat.uniforms.uLevel.value = Math.min(1, energy + beatEnv * 0.5);
     renderer.setRenderTarget(rt);
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);
