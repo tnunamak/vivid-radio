@@ -675,6 +675,44 @@ function advanceTimeline(now = Date.now(), quiet = false) {
   return changed;
 }
 
+// ---------------------------------------------------------------- tank refill
+// Whatever happens to the process — crash, redeploy, drained tank — the
+// station must never meet silence. Finished songs live on the volume; if the
+// timeline is empty, the newest of them goes back on air at once.
+function trackOnDisk(id) {
+  const dir = path.join(TRACKS_DIR, id);
+  const metaPath = path.join(dir, "meta.json");
+  if (!fs.existsSync(metaPath)) return null;
+  try {
+    const m = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+    if (!fs.existsSync(path.join(dir, m.file || "audio.mp3"))) return null;
+    return m;
+  } catch { return null; }
+}
+function refillTank() {
+  if (state.current || state.queue.length) return false;
+  let best = null;
+  try {
+    for (const d of fs.readdirSync(TRACKS_DIR)) {
+      const metaPath = path.join(TRACKS_DIR, d, "meta.json");
+      if (!fs.existsSync(metaPath)) continue;
+      const mt = fs.statSync(metaPath).mtimeMs;
+      if (!best || mt > best.m) best = { id: d, m: mt };
+    }
+  } catch { /* volume not mounted yet */ }
+  if (!best || !trackOnDisk(best.id)) return false;
+  state.current = { id: best.id, startedAt: Date.now() };
+  const meta = trackOnDisk(best.id);
+  emit("air", `refilled the tank from the archive — "${meta.title || "untitled"}"`);
+  saveState();
+  return true;
+}
+setInterval(() => {
+  // a current whose files vanished is as good as silence
+  if (state.current && !trackOnDisk(state.current.id)) state.current = null;
+  if (!state.current && !state.queue.length) refillTank();
+}, 10000);
+
 // ---------------------------------------------------------------- engine
 async function generateTrack() {
   const directive = state.directive.text;
@@ -895,6 +933,7 @@ if (!CONFIG.apiKey) {
 
 loadState();
 advanceTimeline();                      // catch up after downtime: radio never waits
+refillTank();                           // and if the tank is dry, fill it from disk
 // idle freeze: with nobody tuned in the timeline holds, so the tank stays
 // full for the next listener instead of airing out into an empty room
 setInterval(() => { if (hasListeners()) advanceTimeline(); }, 1000);

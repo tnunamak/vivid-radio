@@ -1551,7 +1551,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     moved += Math.abs(dx) + Math.abs(dy);
     if (pts.size === 1) {
       yaw += dx * 0.005;
-      pitch = Math.max(-1.35, Math.min(1.35, pitch + dy * 0.004));
+      pitch = Math.max(-1.55, Math.min(1.55, pitch + dy * 0.004));
     } else if (pts.size === 2) {
       const [a, b] = [...pts.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
