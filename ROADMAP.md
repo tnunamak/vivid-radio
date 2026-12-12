@@ -11,12 +11,12 @@ unmerged) · **OPEN** (not started) · **DROPPED** (decided against, reason give
 
 | # | Ask | Status | Owner / where |
 |---|-----|--------|---------------|
-| 1 | Jellyfish synced to the beat; visualizer a HUGE thing | IN FLIGHT | dot branch `round/dot-visualizer`: 2048-FFT bands (kick 35–130 Hz, low-mid, presence, air), flux beat detection w/ 220 ms refractory, whole-school synchronous 30% contraction, pooled beat rings from the lead, band-driven snow/shimmer |
-| 2 | Custom image-generated buttons, beautiful, stylized, consistent | IN FLIGHT | muse branch `round/muse-ui-kit`: 13 painted assets from one prompt family (brass-and-glass jukebox hardware in the station's water), CSS states, HTML labels |
-| 3 | Clutter audit — strip chrome that takes space without value | IN FLIGHT | both: corners, VU, 3 status dots → one LIVE word, ticker demoted, panel dots, ghost boxes, counters → console footer; constellation retired (see #5) |
+| 1 | Jellyfish synced to the beat; visualizer a HUGE thing | SHIPPED (9c15b10; dot cross-check pending) | dot branch `round/dot-visualizer`: 2048-FFT bands (kick 35–130 Hz, low-mid, presence, air), flux beat detection w/ 220 ms refractory, whole-school synchronous 30% contraction, pooled beat rings from the lead, band-driven snow/shimmer |
+| 2 | Custom image-generated buttons, beautiful, stylized, consistent | SHIPPED (9 assets keyed to alpha, live 200; muse branch cross-check pending) | muse branch `round/muse-ui-kit`: 13 painted assets from one prompt family (brass-and-glass jukebox hardware in the station's water), CSS states, HTML labels |
+| 3 | Clutter audit — strip chrome that takes space without value | SHIPPED (corners, VU, dots, heading dots, ghost boxes gone) | both: corners, VU, 3 status dots → one LIVE word, ticker demoted, panel dots, ghost boxes, counters → console footer; constellation retired (see #5) |
 | 4 | Things not placed with intent | IN FLIGHT | muse: transport centered, archive bottom-left, console lantern bottom-right, lens owns top-right |
-| 5 | "Weird constellation thing, not sure what it is" | OPEN→merge | muse: constellation deleted; replaced by labeled `ARCHIVE · N aired` entry (bottom-left) opening **the Wake**: labeled river-of-jellies in the console drawer, time rail + cover-faced jellies, tap = replay |
-| 6 | Camera stuck at top/bottom of the jellyfish; free 360° all around | IN FLIGHT | dot: orbit through both poles — unclamped pitch with continuous unit up-vector (pitch tangent), no horizon snap, double-tap recentre |
+| 5 | "Weird constellation thing, not sure what it is" | SHIPPED entry (ARCHIVE · N aired, bottom-left); Wake river rebuild OPEN | muse: constellation deleted; replaced by labeled `ARCHIVE · N aired` entry (bottom-left) opening **the Wake**: labeled river-of-jellies in the console drawer, time rail + cover-faced jellies, tap = replay |
+| 6 | Camera stuck at top/bottom of the jellyfish; free 360° all around | SHIPPED (unclamped pitch + tangent up-vector) | dot: orbit through both poles — unclamped pitch with continuous unit up-vector (pitch tangent), no horizon snap, double-tap recentre |
 | 7 | Everything else previously discussed | see §2 | — |
 | 8 | Use dot and muse | SHIPPED (workflow) | both now have repo grants and are implementers, not consultants |
 | 9 | pstack create-verification skill | IN FLIGHT | dot job: project-local formal-verification skill for the timeline protocol (TLA+ or bounded-JS fallback), scratch-break proof, findings |
