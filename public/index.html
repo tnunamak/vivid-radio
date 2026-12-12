@@ -165,7 +165,20 @@
   .lamp i { width: 9px; height: 9px; background: rgba(220,203,154,.22); box-shadow: none; }
   .lamp.on i { box-shadow: 0 0 12px 2px currentColor; background: currentColor; }
   .ticker { font: 500 12px var(--mono); letter-spacing: .06em; color: var(--sand); opacity: .85; margin: 10px 2px 0; min-height: 15px; text-shadow: 0 1px 10px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.9); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .console { position: fixed; inset: 0; z-index: 70; background: rgba(3,9,15,.78); backdrop-filter: blur(8px); overflow-y: auto; padding: 14px; }
+  .console {
+    position: fixed; inset: 58px 14px 72px auto; z-index: 70; width: min(450px, calc(100vw - 28px));
+    background: rgba(4,13,21,.91); border: 1px solid var(--border-strong); border-radius: 17px;
+    backdrop-filter: blur(10px); overflow-y: auto; overscroll-behavior: contain; padding: 0 12px 12px;
+  }
+  .console-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between;
+    min-height: 50px; margin: 0 -12px 9px; padding: 3px 12px; background: #091721;
+    color: var(--sand); font: 700 11px var(--mono); letter-spacing: .11em; border-bottom: 1px solid var(--border);
+  }
+  .console-close { min-height: 44px; min-width: 52px; padding: 4px 10px; border: 1px solid var(--border);
+    border-radius: 100px; color: var(--cream); background: #111f2d; cursor: pointer; }
+  @media (max-width: 690px) {
+    .console { inset: auto 7px calc(88px + env(safe-area-inset-bottom)) 7px; width: auto; max-height: min(34dvh, 310px); }
+  }
   .console[hidden] { display: none; }
   .console .panel { width: min(680px, 100%); margin: 0 auto 12px; }
   .consoleTab { position: fixed; right: 14px; bottom: 18px; z-index: 45; font: 700 11px var(--mono); letter-spacing: .14em; color: var(--sand); background: rgba(20,16,8,.72); border: 1px solid var(--border-strong); border-radius: 999px; padding: 9px 14px; backdrop-filter: blur(6px); }
@@ -270,7 +283,7 @@
     .console .retune-row, .console .quick-row { flex-direction: column; align-items: stretch; }
     .console .retune-row input, .console .quick-row input { flex: 1 1 auto !important; min-width: 0; }
     .console .retune-row .ghost, .console .quick-row .ghost { align-self: stretch; }
-    body:has(.console:not([hidden])) .lens { display: none; }
+
   }
   /* the plate is glass, not a brass vault */
   .shell .porthole { margin-top: 10px; padding: 0; background: transparent; box-shadow: none; }
@@ -487,7 +500,8 @@
     <div class="stack">
       <div class="ticker" id="ticker"></div>
 
-      <div class="console" id="console" hidden>
+      <div class="console" id="console" role="region" aria-label="Station console" hidden>
+      <div class="console-bar"><span>STATION CONSOLE</span><button id="consoleClose" class="console-close" type="button">Done</button></div>
       <section class="panel">
         <h2><span class="dot"></span>retune the station</h2>
         <div class="directive-now" id="directiveNow">no directive yet · the station free-plays from Tim's library. <b>anyone can ask for anything</b>; it will answer with the version Tim would like the most.</div>
@@ -532,7 +546,7 @@
       </section>
       </div>
 
-      <button class="consoleTab" id="consoleTab" title="open the station console" aria-label="open the station console" aria-expanded="false"><img data-icon="console" alt=""><span class="ct-word"> CONSOLE</span></button>
+      <button class="consoleTab" id="consoleTab" title="open the station console" aria-label="open the station console" aria-controls="console" aria-expanded="false"><img data-icon="console" alt=""><span class="ct-word"> CONSOLE</span></button>
       <button class="archbtn" id="archiveBtn" title="archive — recently aired"><img data-icon="arch-trail" alt=""> ARCHIVE · <span id="archCount">0</span> aired</button>
       <svg class="constell" id="constell" aria-label="archive constellation"></svg>
       <div class="corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -703,10 +717,20 @@ function sampleBands() {
     bass = Math.min(1, bands.kick * 1.6);
   } else { bands.kick *= .95; bands.low *= .95; bands.pres *= .95; bands.air *= .95; bass *= .95; }
 }
+let flatFrameId = 0;
+function requestFlatFrame() {
+  if (!flatFrameId && !document.hidden) flatFrameId = requestAnimationFrame(frame);
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { cancelAnimationFrame(flatFrameId); flatFrameId = 0; }
+  else requestFlatFrame();
+});
 function frame(now) {
+  flatFrameId = 0;
+  if (document.hidden) return;
   const t = (now - t0) / 1000;
   sampleBands();
-  if (sea.style.display === "none") { drawVU(); requestAnimationFrame(frame); return; }
+  if (sea.style.display === "none") { drawVU(); requestFlatFrame(); return; }
 
   const bg = ctx.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, "#0a1a28"); bg.addColorStop(.45, "#06111b"); bg.addColorStop(1, "#040b13");
@@ -774,9 +798,9 @@ function frame(now) {
   ctx.fillStyle = floor; ctx.fillRect(0, H * .82, W, H * .18);
 
   drawVU();
-  requestAnimationFrame(frame);
+  requestFlatFrame();
 }
-requestAnimationFrame(frame);
+requestFlatFrame();
 
 /* ------------------------------------------------------------ VU meter */
 const vu = $("vu"), vctx = vu.getContext("2d");
@@ -844,6 +868,7 @@ function currentTrack() {
 }
 
 function render(state) {
+  window.dispatchEvent(new CustomEvent("jam:station-state", { detail: state }));
   const s = state.station;
   const cur = currentTrack();
   const playing = !audio.paused && cur;
@@ -1407,7 +1432,13 @@ setInterval(() => {
 }, 10000);
 
 /* ------------------------------------------------------------ console drawer */
-$("consoleTab").onclick = () => { const open = $("console").hidden; $("console").hidden = !open; $("consoleTab").setAttribute("aria-expanded", String(open)); };
+function setConsole(open, restoreFocus = false) {
+  $("console").hidden = !open;
+  $("consoleTab").setAttribute("aria-expanded", String(open));
+  if (restoreFocus) $("consoleTab").focus({ preventScroll: true });
+}
+$("consoleTab").onclick = () => setConsole($("console").hidden);
+$("consoleClose").onclick = () => setConsole(false, true);
 $("archiveBtn").onclick = () => {
   $("console").hidden = false;
   $("consoleTab").setAttribute("aria-expanded", "true");
@@ -1417,7 +1448,9 @@ $("archiveBtn").onclick = () => {
   p.classList.add("flash");
   setTimeout(() => p.classList.remove("flash"), 1400);
 };
-window.addEventListener("keydown", (e) => { if (e.key === "Escape") { $("console").hidden = true; $("consoleTab").setAttribute("aria-expanded", "false"); } });
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("console").hidden) setConsole(false, $("console").contains(document.activeElement));
+});
 
 /* ------------------------------------------------------------ constellation archive:
    every aired song is a star; the line is the station's memory. tap to replay. */
@@ -1590,67 +1623,122 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
    the station's history tint the sky, and device motion plus ambient light
    bend the water. */
 (function () {
-  const STYLES = ["WATERCOLOR", "PIXEL", "INK", "BLOOM"];
+  // One scene, one color target, one screen pass. Stage chrome never enters the lens.
+  const STYLES = ["Silk", "Watercolor", "Ink", "Prism"];
   let styleIdx = 0;
-  try { styleIdx = Math.min(STYLES.length - 1, Math.max(0, +(localStorage.getItem("jj-lens") || 0))); } catch {}
-  const lensBtn = $("lensBtn");
-  const canvas = $("abyss");
-  if (!window.THREE || !canvas) return;
-  lensBtn.textContent = "◈ " + STYLES[styleIdx];
-  lensBtn.onclick = () => {
-    styleIdx = (styleIdx + 1) % STYLES.length;
+  try {
+    const saved = localStorage.getItem("jj-lens-v2");
+    const legacy = localStorage.getItem("jj-lens");
+    if (saved != null && STYLES.includes(saved)) styleIdx = STYLES.indexOf(saved);
+    else if (legacy != null) styleIdx = [1, 0, 2, 3][Number(legacy)] ?? 0;
+  } catch {}
+  const lensBtn = $("lensBtn"), canvas = $("abyss");
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  let renderer;
+  function useFlatWorld() {
+    if (canvas) canvas.style.display = "none";
+    sea.style.display = "";
+    lensBtn.disabled = true;
+    lensBtn.title = "3D lenses are unavailable; the station is still live";
+  }
+  if (!window.THREE || !canvas) { useFlatWorld(); return; }
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "low-power" }); }
+  catch { useFlatWorld(); return; }
+  const updateLensLabel = () => {
     lensBtn.textContent = "◈ " + STYLES[styleIdx];
-    try { localStorage.setItem("jj-lens", String(styleIdx)); } catch {}
+    lensBtn.setAttribute("aria-label", "Current lens: " + STYLES[styleIdx] + ". Switch lens");
+  };
+  let previousStyle = styleIdx, switchedAt = -1000;
+  updateLensLabel();
+  lensBtn.onclick = () => {
+    const now = performance.now();
+    if (now - switchedAt >= 150) previousStyle = styleIdx;
+    styleIdx = (styleIdx + 1) % STYLES.length;
+    switchedAt = now;
+    updateLensLabel();
+    try { localStorage.setItem("jj-lens-v2", STYLES[styleIdx]); } catch {}
+    requestWorld();
   };
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false });
-  renderer.setClearColor(0x03080f, 1);
+  renderer.setClearColor(0x06111b, 1);
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x03080f, 0.012);
-  const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 200);
+  scene.fog = new THREE.FogExp2(0x06111b, 0.025);
+  const camera = new THREE.PerspectiveCamera(53, 1, 0.1, 150);
 
-  /* ---- the impossible sky ---- */
+  // The cathedral is a volume rather than a horizon. A quiet directional shader
+  // is the far weather shell; pleats and a seam below have real depth/parallax.
   const domeMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { uTime: { value: 0 }, uLevel: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uJourney: { value: 0 } },
-    vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `varying vec3 vDir; uniform float uTime; uniform float uLevel; uniform vec3 uTint; uniform float uJourney;
-      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
-      float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
-        return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x), mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x), f.y); }
-      float fbm(vec2 p){ float a=0.5, s=0.0; for(int i=0;i<4;i++){ s+=a*noise(p); p*=2.03; a*=0.5; } return s; }
+    uniforms: { uTime: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) } },
+    vertexShader: `varying vec3 vDir;
+      void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader: `varying vec3 vDir; uniform float uTime; uniform vec3 uTint;
+      float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+      float noise(vec2 p){vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f);
+        return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
       void main(){
-        vec3 d = normalize(vDir);
-        float h = d.y*0.5+0.5;
-        float n1 = fbm(d.xz*1.2 + vec2(uTime*0.01, -uTime*0.008));
-        float n2 = fbm(d.xy*1.5 + vec2(-uTime*0.012, uTime*0.01) + 4.7);
-        vec3 col = mix(vec3(0.11,0.06,0.19), vec3(0.04,0.10,0.18), n1);
-        col = mix(col, vec3(0.05,0.15,0.19), n2*0.7);
-        col += mix(vec3(0.05,0.35,0.38), vec3(0.30,0.12,0.38), n1) * 0.22;
-        float horizon = pow(1.0 - abs(d.y), 5.0);
-        col += mix(vec3(0.9,0.4,0.15), vec3(0.95,0.7,0.3), n1) * horizon * 0.6;
-        /* sample the curtains on a CIRCLE, not on atan(): atan wraps at
-           ±π and tore a vertical seam across the sky when you orbit */
-        float ang = atan(d.z, d.x);
-        vec2 cir = vec2(cos(ang), sin(ang));
-        float a1 = fbm(cir*2.2 + vec2(uTime*0.04, d.y*2.5 - uTime*0.03));
-        float a2 = fbm(cir*3.1 + vec2(9.0 - uTime*0.03, d.y*3.0 - uTime*0.02));
-        float breathe = 0.65 + uLevel*0.9;
-        float curtain = smoothstep(0.38,0.62,a1)*smoothstep(0.02,0.3,h)*(1.0-smoothstep(0.6,0.95,h));
-        col += mix(vec3(0.1,0.8,0.8), vec3(0.9,0.3,0.55), a1)*curtain*0.95*breathe;
-        float curtain2 = smoothstep(0.44,0.66,a2)*smoothstep(0.06,0.35,h)*(1.0-smoothstep(0.7,1.0,h));
-        col += vec3(0.9,0.75,0.35)*curtain2*0.5*breathe;
-        float sd = max(dot(d, normalize(vec3(0.3,-0.25,-0.92))), 0.0);
-        col += vec3(1.0,0.8,0.5)*pow(sd,20.0)*1.4 + vec3(1.0,0.55,0.35)*pow(sd,3.0)*0.25;
-        vec2 g = floor(d.xz*220.0 + d.y*140.0);
-        col += vec3(step(0.9975 - uJourney*0.0006, hash(g)))*0.5*smoothstep(0.55,0.85,h);
-        col *= uTint * (0.9 + uLevel*0.4 + 0.08*sin(uTime*0.5));
-        gl_FragColor = vec4(col, 1.0);
+        vec3 d=normalize(vDir);
+        float a=atan(d.z,d.x);
+        vec2 turn=vec2(cos(a),sin(a));
+        float x=noise(turn*4.2+vec2(uTime*.019,d.y*1.6));
+        float y=noise(turn*9.1+vec2(d.y*2.0,-uTime*.012));
+        float veil=pow(max(0.0,sin(7.0*a+x*1.6)),4.0)*(.25+.75*y);
+        float height=smoothstep(-.85,.46,d.y)*(1.0-.58*smoothstep(.44,1.,d.y));
+        vec3 sea=vec3(.018,.043,.065);
+        vec3 air=mix(vec3(.030,.125,.150),vec3(.085,.056,.105),x);
+        vec3 col=sea+uTint*air*(height*.92+veil*height*.87)+vec3(.013,.027,.032)*y;
+        float above=pow(max(0.0,dot(d,normalize(vec3(.22,.58,-.78)))),7.);
+        col+=vec3(.049,.109,.105)*above;
+        gl_FragColor=vec4(col,1.);
       }`,
   });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(80, 64, 48), domeMat);
-  dome.frustumCulled = false;
-  scene.add(dome);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(65, 40, 28), domeMat);
+  dome.frustumCulled = false; dome.renderOrder = -5; scene.add(dome);
+
+  function hinge(x) { return new THREE.Vector3(x, 0.65 + 2.4 * Math.sin(x * .13 + .17), -10.4 + 2.0 * Math.sin(x * .142 - .8)); }
+  const fabric = new THREE.Group(); scene.add(fabric);
+  for (const [side, shade] of [[1, 0x4b9ca0], [-1, 0xd1a1a8]]) {
+    const mesh = new THREE.PlaneGeometry(1, 1, 60, 11);
+    const coord = mesh.attributes.position;
+    for (let row = 0; row <= 11; row++) for (let i = 0; i <= 60; i++) {
+      const p = hinge(-23 + i * 46 / 60), k = row / 11;
+      coord.setXYZ(row * 61 + i, p.x, p.y + side * k * (5.5 + 1.7 * Math.sin(p.x * .25)), p.z - 15 * k);
+    }
+    mesh.computeVertexNormals();
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide, transparent: true, depthWrite: false,
+      uniforms: { uShade: { value: new THREE.Color(shade) } },
+      vertexShader: `varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+      fragmentShader: `varying vec2 v;uniform vec3 uShade;
+        void main(){float k=1.-v.y;float edge=smoothstep(0.,.19,v.x)*(1.-smoothstep(.81,1.,v.x));
+        float weave=.84+.16*sin(v.x*342.0+k*31.);
+        float w=exp(-4.8*k)*edge*smoothstep(0.,.025,k) * (1.-smoothstep(.78,1.,k));
+        gl_FragColor=vec4(uShade*weave*.62,w*.42);}`,
+    });
+    fabric.add(new THREE.Mesh(mesh, mat));
+  }
+  const seam = new THREE.CatmullRomCurve3(Array.from({ length: 73 }, (_, i) => hinge(-23 + i * 46 / 72)));
+  const seamMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    vertexShader: `varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+    fragmentShader: `varying vec2 v;void main(){
+      float fade=smoothstep(0.,.18,v.x)*(1.-smoothstep(.82,1.,v.x));
+      gl_FragColor=vec4(.86,.94,.86,fade*.78);}`,
+  });
+  const hingeLine = new THREE.Mesh(new THREE.TubeGeometry(seam, 72, .029, 5, false), seamMat);
+  fabric.add(hingeLine);
+
+  const floorY = -4.6;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    vertexShader: `varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+    fragmentShader: `varying vec2 v;void main(){vec2 p=(v-.5)*2.;
+      float k=exp(-dot(p,p)*24.)*(1.-smoothstep(.56,.99,length(p)));
+      gl_FragColor=vec4(.037,.083,.091,k*.40);}`,
+  }));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = floorY; floor.renderOrder = 1; scene.add(floor);
+
+
 
   /* ---- jellyfish factory ---- */
   const TPTS = 20;
@@ -1666,15 +1754,15 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     return new THREE.CanvasTexture(cv);
   })();
 
-  function makeJelly(scale, cA, cB) {
+  function makeJelly(scale, cA, cB, strands = 7, halo = false) {
     const group = new THREE.Group();
     const bellMat = new THREE.ShaderMaterial({
       transparent: true,
-      uniforms: { uLevel: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) } },
+      uniforms: { uLevel: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uWarm: { value: 0 } },
       vertexShader: `varying vec3 vN; varying vec3 vP;
         void main(){ vN = normalMatrix * normal; vec4 mv = modelViewMatrix * vec4(position,1.0); vP = mv.xyz;
         gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `varying vec3 vN; varying vec3 vP; uniform float uLevel; uniform float uTime; uniform vec3 uTint;
+      fragmentShader: `varying vec3 vN; varying vec3 vP; uniform float uLevel; uniform float uTime; uniform float uWarm; uniform vec3 uTint;
         void main(){
           float rim = pow(1.0 - abs(dot(normalize(vN), normalize(-vP))), 2.0);
           vec3 deep = vec3(0.05,0.22,0.28);
@@ -1684,7 +1772,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
           vec3 c = mix(deep + glow*0.55, glow, clamp(rim*1.1,0.0,1.0)) + pink*rim*rim*0.45;
           c += glow * 0.22 * pow(rim, 0.6);
           c += vec3(0.9,0.7,0.75) * 0.12 * (0.5+0.5*sin(uTime*2.0+vP.y*4.0));
-          c *= uTint * (0.9 + uLevel*1.3 + 0.08*sin(uTime*2.0));
+          vec3 lantern=mix(vec3(.29,.16,.095),vec3(1.,.72,.38),.45+.55*rim);
+          c = mix(c*uTint,lantern,uWarm) * (0.9 + uLevel*1.03 + 0.08*sin(uTime*2.0));
           c *= 0.95 + 0.1*fract(sin(dot(vP.xz, vec2(12.9898,78.233)))*43758.5453);
           gl_FragColor = vec4(c, 0.9);
         }`,
@@ -1693,7 +1782,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     bell.scale.set(1, 0.78, 1);
     group.add(bell);
     const tents = [];
-    for (let j = 0; j < 7; j++) {
+    for (let j = 0; j < strands; j++) {
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(TPTS * 3), 3));
       const line = new THREE.Line(g, new THREE.LineBasicMaterial({
@@ -1708,10 +1797,10 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       }));
       beads.frustumCulled = false;
       group.add(beads);
-      tents.push({ line, ang: (j / 7) * Math.PI * 2 });
+      tents.push({ line, beads, ang: (j / strands) * Math.PI * 2 });
     }
     const rings = [];
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < (halo ? 2 : 0); i++) {
       const ring = new THREE.Mesh(
         new THREE.TorusGeometry(1.55 + i * 0.6, 0.013, 8, 64),
         new THREE.MeshBasicMaterial({
@@ -1727,15 +1816,125 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     return { group, bell, bellMat, tents, rings };
   }
 
-  const school = [{ j: makeJelly(0.85, 0x82d9df, 0xf1b4be), r: 2.6, sp: 1, yo: 0.3, ph: 0 }];
-  const PAIRS = [[0xdccb9a, 0x82d9df], [0xf1b4be, 0x82d9df], [0x9fe8c9, 0xdccb9a], [0x82d9df, 0xdccb9a], [0xf1b4be, 0x9fe8c9], [0xdccb9a, 0xf1b4be]];
-  for (let i = 0; i < 6; i++) {
-    school.push({
-      j: makeJelly(0.32 + Math.random() * 0.3, ...PAIRS[i]),
-      r: 6 + Math.random() * 6, sp: 0.45 + Math.random() * 0.5,
-      yo: -2 + Math.random() * 5, ph: Math.random() * 6.28,
+
+
+  const TAXI = { aqua: 0x82d9df, coral: 0xf1b4be, sand: 0xdccb9a, lilac: 0xc4badb, glass: 0x9de2d5 };
+  function trackTone(track) {
+    const tags = String(track?.tags || "").toLowerCase();
+    return /nostalg|dream|ambient|cinematic/.test(tags) ? TAXI.lilac
+      : /tropical|house|electronic|synth/.test(tags) ? TAXI.glass
+      : /heavy|djent|metal|bass drop/.test(tags) ? TAXI.coral
+      : /acoustic|folk|singer|soul/.test(tags) ? TAXI.sand : TAXI.aqua;
+  }
+  function stableSeed(key) {
+    let n = 2166136261;
+    for (let i = 0; i < key.length; i++) n = Math.imul(n ^ key.charCodeAt(i), 16777619);
+    return (n >>> 0) / 4294967295;
+  }
+  const clamped = (v, min, max) => Math.min(max, Math.max(min, v));
+  const lead = makeJelly(1.27, TAXI.aqua, TAXI.glass, 7, true);
+  const juvenile = makeJelly(.43, TAXI.coral, TAXI.sand, 4, false);
+  juvenile.group.visible = false;
+  const newPool = (n, lim, tone) => Array.from({ length: n }, (_, i) => {
+    const j = makeJelly(.36, tone, TAXI.glass, lim, false);
+    j.group.visible = false;
+    return { j, key: null, rank: i, size: .36, phase: 0 };
+  });
+  const archivePool = newPool(14, 3, TAXI.aqua), motePool = newPool(8, 1, TAXI.glass);
+  const tintVec = new THREE.Color(), worldTint = new THREE.Color(TAXI.aqua);
+  function setTint(j, tone) {
+    tintVec.setHex(tone);
+    // Preserve the bell's internal light and use true separate hues on its strands.
+    j.bellMat.uniforms.uTint.value.set(.43 + tintVec.r * .58, .43 + tintVec.g * .58, .54 + tintVec.b * .46);
+    for (const { line, beads } of j.tents) {
+      line.material.color.setHex(tone);
+      beads.material.color.setHex(tone);
+    }
+  }
+  let leadTone = null, juvenileState = "", juvenileTone = null, juvenileSize = .1;
+  let signature = "", starCount = 0;
+  const starGeo = new THREE.BufferGeometry();
+  const stars = new THREE.BufferAttribute(new Float32Array(400 * 3), 3);
+  starGeo.setAttribute("position", stars);
+  starGeo.setDrawRange(0, 0);
+  const starDeck = new THREE.Points(starGeo, new THREE.PointsMaterial({
+    color: 0xf1ebd9, size: 3.1, sizeAttenuation: false, map: softDot,
+    transparent: true, opacity: .92, depthWrite: false, blending: THREE.AdditiveBlending,
+  }));
+  starDeck.frustumCulled = false; scene.add(starDeck);
+
+  function fillPool(pool, rows, kind, likes) {
+    const selected = rows.slice(0, pool.length);
+    const take = new Set(selected.map(row => row.key));
+    for (const slot of pool) if (!take.has(slot.key)) {
+      slot.key = null; slot.j.group.visible = false;
+    }
+    selected.forEach((row, rank) => {
+      const item = pool.find(slot => slot.key === row.key) || pool.find(slot => slot.key === null);
+      if (!item) return;
+      const wasFree = item.key === null;
+      if (wasFree) item.phase = stableSeed(row.key) * Math.PI * 2;
+      item.key = row.key; item.rank = rank;
+      const likeCount = Math.max(0, Number(likes?.[row.key]) || 0);
+      item.size = kind === "archive" ? .36 + Math.min(.36, Math.log1p(likeCount) * .105) : .12;
+      if (wasFree) item.j.group.scale.setScalar(item.size);
+      setTint(item.j, kind === "archive" ? trackTone(row.track) : [TAXI.aqua, TAXI.glass, TAXI.sand][Math.floor(stableSeed(row.key) * 3)]);
     });
   }
+  function reconcile(s) {
+    const unique = new Map(), knownListeners = new Map();
+    for (const track of Array.isArray(s?.history) ? s.history : []) {
+      if (track?.id && !unique.has(track.id)) unique.set(track.id, track);
+    }
+    for (const item of Array.isArray(s?.listeners) ? s.listeners : []) {
+      const name = typeof item?.name === "string" ? item.name.trim() : "";
+      const key = name.toLowerCase();
+      if (key && !knownListeners.has(key)) knownListeners.set(key, item);
+    }
+    const tracks = [...unique].map(([key, track]) => ({ key, track }));
+    const shelf = [...knownListeners].map(([key]) => ({ key }));
+    const next = s?.queue?.[0];
+    const key = JSON.stringify([
+      s?.current?.id, s?.current?.tags, next?.id, next?.tags, s?.station?.generating === true,
+      tracks.map(({key, track}) => [key, track.tags, s?.likes?.[key]]), shelf.map(({key}) => key),
+    ]);
+    if (key === signature) return;
+    signature = key;
+    leadTone = trackTone(s?.current); setTint(lead, leadTone); worldTint.setHex(leadTone);
+    const nextState = next?.id ? "ready" : s?.station?.generating === true ? "shaping" : "";
+    if (nextState !== juvenileState && juvenileState === "") juvenileSize = .09;
+    juvenileState = nextState;
+    juvenileTone = nextState === "ready" ? trackTone(next) : TAXI.glass;
+    setTint(juvenile, juvenileTone);
+    juvenile.bellMat.uniforms.uWarm.value = nextState === "ready" ? .78 : .26;
+    fillPool(archivePool, tracks, "archive", s?.likes);
+    fillPool(motePool, shelf, "shelf");
+    // Only the bounded archive snapshot participates. Cross-device permanence
+    // beyond that window requires a durable server-owned airing ledger.
+    const n = Math.min(stars.count, tracks.length);
+    for (let i = 0; i < n; i++) {
+      const k = tracks[i].key;
+      stars.setXYZ(i, -9 + 18 * stableSeed(k + "/x"), 2.0 + 6.2 * stableSeed(k + "/y"),
+        -5.2 - 15 * stableSeed(k + "/z"));
+    }
+    starCount = n; starGeo.setDrawRange(0, n); stars.needsUpdate = true;
+  }
+  window.addEventListener("jam:station-state", e => reconcile(e.detail));
+  reconcile(state);
+
+  // A muted bell-only mirror proxy: at most four extra simplified silhouettes,
+  // no reflection camera, texture or second scene pass.
+  const reflectionGeo = new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI * .6);
+  const reflection = Array.from({ length: 4 }, (_, i) => {
+    const mat = new THREE.MeshBasicMaterial({
+      color: i === 0 ? 0x50989e : 0x437982, side: THREE.DoubleSide, transparent: true,
+      depthWrite: false, opacity: i === 0 ? .17 : .10,
+    });
+    const m = new THREE.Mesh(reflectionGeo, mat);
+    m.visible = false; scene.add(m); return m;
+  });
+
+
 
   /* ---- marine snow, two tones ---- */
   function makeSnow(count, color) {
@@ -1766,101 +1965,60 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   const snowA = makeSnow(260, 0xbfeff2);
   const snowB = makeSnow(160, 0xe8d3ac);
 
-  /* ---- light shafts ---- */
-  const shaftCv = document.createElement("canvas");
-  shaftCv.width = 64; shaftCv.height = 256;
-  const sctx = shaftCv.getContext("2d");
-  const grad = sctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, "rgba(130,217,223,0.35)");
-  grad.addColorStop(1, "rgba(130,217,223,0)");
-  sctx.fillStyle = grad; sctx.fillRect(0, 0, 64, 256);
-  const fade = sctx.createLinearGradient(0, 0, 64, 0);
-  fade.addColorStop(0, "rgba(0,0,0,0)");
-  fade.addColorStop(0.5, "rgba(0,0,0,1)");
-  fade.addColorStop(1, "rgba(0,0,0,0)");
-  sctx.globalCompositeOperation = "destination-in";
-  sctx.fillStyle = fade; sctx.fillRect(0, 0, 64, 256);
-  sctx.globalCompositeOperation = "source-over";
-  const shaftTex = new THREE.CanvasTexture(shaftCv);
-  for (let i = 0; i < 2; i++) {
-    const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.4, 16),
-      new THREE.MeshBasicMaterial({ map: shaftTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    const sa = 1.2 + i * 3.4;
-    m.position.set(Math.cos(sa) * 7, 3.5, Math.sin(sa) * 7);
-    m.rotation.y = -sa + Math.PI / 2;
-    m.rotation.z = 0.14 - i * 0.1;
-    scene.add(m);
-  }
 
-  /* ---- post pass: the whole style system ---- */
+
   const rt = new THREE.WebGLRenderTarget(2, 2);
   const postMat = new THREE.ShaderMaterial({
     uniforms: {
       uTex: { value: rt.texture }, uRes: { value: new THREE.Vector2(2, 2) },
-      uTime: { value: 0 }, uLevel: { value: 0 }, uStyle: { value: styleIdx },
+      uLens: { value: styleIdx }, uPrevious: { value: styleIdx }, uFade: { value: 1 },
     },
-    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
-    fragmentShader: `varying vec2 vUv;
-      uniform sampler2D uTex; uniform vec2 uRes; uniform float uTime; uniform float uLevel; uniform int uStyle;
-      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
-      float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
-        return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x), mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x), f.y); }
-      vec3 pal(float t){
-        vec3 a=vec3(0.02,0.07,0.11), b=vec3(0.05,0.22,0.28), c=vec3(0.51,0.85,0.87), d=vec3(0.95,0.71,0.75), e=vec3(0.86,0.80,0.60);
-        if(t<0.25) return mix(a,b,t*4.0);
-        if(t<0.5) return mix(b,c,(t-0.25)*4.0);
-        if(t<0.75) return mix(c,d,(t-0.5)*4.0);
-        return mix(d,e,(t-0.75)*4.0);
-      }
-      vec3 q(vec3 c, float n){ return floor(c*n+0.5)/n; }
-      void main(){
-        vec2 uv = vUv; vec3 col;
-        if(uStyle==0){
-          vec2 w = uv + vec2(noise(uv*5.0+uTime*0.12), noise(uv*5.0+31.7-uTime*0.10))*0.016;
-          vec3 c = texture2D(uTex, w).rgb;
-          float l = dot(c, vec3(0.333)) * 0.62;
-          /* correlated grain: paper tooth, not TV static */
-          l += (noise(uv*150.0)-0.5)*0.05 + (noise(uv*24.0)-0.5)*0.04;
-          c = pal(clamp(l*1.28,0.0,1.0));
-          c = q(c, 8.0);
-          /* wet edges: pigment pools where luminance steps */
-          float e = abs(dot(texture2D(uTex,w+vec2(0.004,0.0)).rgb,vec3(0.333)) - dot(texture2D(uTex,w-vec2(0.004,0.0)).rgb,vec3(0.333)));
-          c *= 1.0 - smoothstep(0.10,0.45,e)*0.45;
-          /* paper fiber: two low frequencies multiplied, never per-pixel */
-          float fiber = noise(uv*90.0)*0.55 + noise(uv*17.0)*0.45;
-          c *= 0.95 + 0.10*fiber;
-          c *= 1.0 - 0.35*smoothstep(0.35,0.78,length(uv-0.5));
-          col = c;
-        } else if(uStyle==1){
-          vec2 g = uRes/6.0;
-          vec2 quv = (floor(uv*g)+0.5)/g;
-          col = q(texture2D(uTex,quv).rgb, 10.0) * (1.0+uLevel*0.25);
-        } else if(uStyle==2){
-          float l0 = dot(texture2D(uTex,uv).rgb, vec3(0.333));
-          float lx = dot(texture2D(uTex,uv+vec2(1.5/uRes.x,0.0)).rgb, vec3(0.333));
-          float ly = dot(texture2D(uTex,uv+vec2(0.0,1.5/uRes.y)).rgb, vec3(0.333));
-          float edge = clamp(abs(l0-lx)+abs(l0-ly), 0.0, 1.0);
-          vec3 base = q(texture2D(uTex,uv).rgb, 4.0);
-          float d = hash(floor(uv*uRes/3.0));
-          base *= step(d, 0.35+l0*0.65)*0.35+0.65;
-          col = mix(base, vec3(0.01,0.03,0.05), smoothstep(0.12,0.4,edge));
-        } else {
-          vec3 c = texture2D(uTex,uv).rgb;
-          vec3 b = vec3(0.0);
-          for(int i=0;i<6;i++){
-            float a = float(i)*1.0472;
-            b += texture2D(uTex, uv + vec2(cos(a),sin(a))*(2.5+float(i)*2.0)/uRes).rgb;
-          }
-          b /= 6.0;
-          col = c + b*(0.9+uLevel*0.8);
+    vertexShader: `varying vec2 vUv;void main(){vUv=uv; gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader: `varying vec2 vUv; uniform sampler2D uTex; uniform vec2 uRes;
+      uniform int uLens; uniform int uPrevious; uniform float uFade;
+      float luminance(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+      float grain(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+      vec3 look(int n,vec2 uv){
+        vec2 texel=1.0/uRes;
+        vec3 c=texture2D(uTex,uv).rgb;
+        vec3 east=texture2D(uTex,uv+vec2(texel.x,0.)).rgb;
+        vec3 north=texture2D(uTex,uv+vec2(0.,texel.y)).rgb;
+        float y=luminance(c);
+        float edge=abs(luminance(east)-y)+abs(luminance(north)-y);
+        float noise=grain(floor(uv*uRes))-.5;
+        vec3 glass=vec3(.020,.047,.063);
+        if(n==1){
+          vec2 jitter=vec2(noise,grain(floor(uv*uRes)+24.)-.5)*texel*1.4;
+          vec3 pigment=(texture2D(uTex,uv+jitter+texel*1.4).rgb+c+east+north)*.25;
+          pigment=mix(glass,pigment,.86)+vec3(.018,.015,.012)+noise*.034;
+          return pigment*(1.-.61*smoothstep(.018,.24,edge));
         }
-        gl_FragColor = vec4(col, 1.0);
+        if(n==2){
+          float tone=.14*step(.12,y)+.22*step(.27,y)+.29*step(.52,y);
+          vec3 wood=glass+vec3(.63,.71,.67)*tone;
+          float hatch=step(.24,fract((uv.x+uv.y)*max(uRes.x,uRes.y)*.29));
+          return wood*(.79+.21*hatch)*(1.-.65*smoothstep(.042,.18,edge));
+        }
+        if(n==3){
+          float a=smoothstep(.026,.12,edge);
+          vec2 shift=texel*vec2(2.7,-1.2)*a;
+          vec3 split=vec3(texture2D(uTex,uv+shift).r,c.g,texture2D(uTex,uv-shift).b);
+          return mix(c,split,a*.84)*vec3(.96,1.05,1.08);
+        }
+        vec2 z=uv-.5;
+        return mix(glass,c,.95)*(1.-.18*dot(z,z))+noise*.013;
+      }
+      void main(){
+        vec3 incoming=look(uLens,vUv);
+        vec3 col=incoming;
+        if(uFade<.999) col=mix(look(uPrevious,vUv),incoming,uFade);
+        gl_FragColor=vec4(max(col,vec3(0.)),1.);
       }`,
   });
-  const postScene = new THREE.Scene();
-  const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const postScene = new THREE.Scene(), postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat));
+
+
 
   /* ---- controls: mobile-game standard. One finger orbits anywhere (free
      azimuth, full polar range). Two fingers pan the focus and pinch to zoom.
@@ -1881,7 +2039,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     }
   });
   window.addEventListener("pointerup", (e) => {
-    if (pts.has(e.pointerId) && moved < 8 && !twoFinger) { beatEnv = 1.6; lastTap = performance.now(); }
+    if (pts.has(e.pointerId) && moved < 8 && !twoFinger) { tapPulse = true; lastTap = performance.now(); }
     pts.delete(e.pointerId);
     if (pts.size < 2) twoFinger = false;
   });
@@ -1907,76 +2065,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       panY = Math.max(-24, Math.min(24, panY + dy * k));
     }
   });
-  let tiltX = 0, tiltY = 0, tTX = 0, tTY = 0;
-  window.addEventListener("devicemotion", (e) => {
-    const a = e.accelerationIncludingGravity || e.acceleration;
-    if (!a) return;
-    tTX = Math.max(-1, Math.min(1, (a.x || 0) / 9));
-    tTY = Math.max(-1, Math.min(1, ((a.y || 0) - 9.8) / 9));
-  });
-  let lux = 1;
-  try {
-    if ("AmbientLightSensor" in window) {
-      const sensor = new AmbientLightSensor();
-      sensor.addEventListener("reading", () => { lux = Math.max(0.2, Math.min(1.6, sensor.illuminance / 120)); });
-      sensor.start();
-    }
-  } catch {}
-  const askMotion = () => {
-    try {
-      if (typeof DeviceMotionEvent !== "undefined" && DeviceMotionEvent.requestPermission) {
-        DeviceMotionEvent.requestPermission().catch(() => {});
-      }
-    } catch {}
-    window.removeEventListener("pointerdown", askMotion);
-  };
-  window.addEventListener("pointerdown", askMotion);
 
-  /* ---- what the music and the station's story mean ---- */
-  let tint = new THREE.Vector3(1, 1, 1), tintTarget = new THREE.Vector3(1, 1, 1);
-  let pulseHz = 2, journey = 0, lastTrackId = null;
-  function readTrackMeta(t) {
-    const tags = String((t && t.tags) || "").toLowerCase();
-    const m = tags.match(/(\d{2,3})\s*bpm/);
-    pulseHz = m ? Math.max(1, Math.min(3, +m[1] / 60)) : 2;
-    const hue = /nostalg|dream|ambient|cinematic/.test(tags) ? [0.78, 0.72, 1]
-      : /tropical|house|electronic|synth/.test(tags) ? [0.62, 1, 0.95]
-      : /heavy|djent|metal|bass drop/.test(tags) ? [1, 0.68, 0.72]
-      : /acoustic|folk|singer/.test(tags) ? [1, 0.9, 0.72]
-      : [1, 1, 1];
-    tintTarget.set(hue[0], hue[1], hue[2]);
-    journey = state && state.history ? state.history.length : 0;
-  }
-
-  function resize() {
-    const w = window.innerWidth, h = window.innerHeight;
-    renderer.setPixelRatio(1);
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    const scale = w < 700 ? 0.66 : 0.8;
-    rt.setSize(Math.max(2, Math.floor(w * scale)), Math.max(2, Math.floor(h * scale)));
-    postMat.uniforms.uRes.value.set(rt.width, rt.height);
-  }
-  window.addEventListener("resize", resize);
-  resize();
-
-  const clock = new THREE.Clock();
-  const posA = new THREE.Vector3(), posB = new THREE.Vector3(), camTarget = new THREE.Vector3();
-  const _right = new THREE.Vector3(), _up = new THREE.Vector3(), _focus = new THREE.Vector3();
-  camera.position.set(0, 1.4, 6);
-  let avgBass = 0, beatEnv = 0, energy = 0, lastBeat = 0;
-  /* beat rings: three pooled expanding rings emitted from the lead on each kick */
-  const ringGeo = new THREE.RingGeometry(0.92, 1, 64);
-  const ringPool = [];
-  for (let i = 0; i < 3; i++) {
-    const rm = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0x82d9df, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
-    rm.visible = false; scene.add(rm); ringPool.push({ m: rm, age: 9 });
-  }
-  function emitBeatRing() {
-    const r = ringPool.find(x => x.age > 0.45) || ringPool[0];
-    r.age = 0; r.m.position.copy(school[0].j.group.position);
-  }
 
   function updateTents(jelly, t, level) {
     for (const tn of jelly.tents) {
@@ -1994,114 +2083,248 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     }
   }
 
-  function frame() {
-    const t = clock.getElapsedTime();
-    const dt = Math.min(0.1, t - (frame.last || t));
-    frame.last = t;
 
-    /* music analysis: bands, beat flux, a slow integrator of how loud the
-       water has been running — the world remembers the music, not just the frame */
-    const mid = bands.low, treble = bands.air;
-    const loud = (bands.kick + mid + treble) / 3;
-    energy += (loud - energy) * 0.04;
-    /* kick = positive flux against a rolling floor; 220ms refractory */
-    const kickFlux = bands.kick - prevKick; prevKick = bands.kick;
-    kickFloor += (bands.kick - kickFloor) * (kickFlux > 0 ? 0.015 : 0.06);
-    if (kickFlux > 0.035 && bands.kick > kickFloor + 0.05 && bands.kick > 0.12 && t - lastBeat > 0.22) {
-      lastBeat = t; beatEnv = 1; beatHit = 1; emitBeatRing();
-    }
-    beatEnv *= Math.pow(0.06, dt);
-    beatHit *= Math.pow(0.02, dt);
-    for (const r of ringPool) {
-      r.age += dt;
-      if (r.age < 0.42) {
-        const k = r.age / 0.42;
-        r.m.visible = true;
-        r.m.scale.setScalar(0.6 + k * 2.6);
-        r.m.material.opacity = 0.45 * (1 - k);
-        r.m.lookAt(camera.position);
-      } else r.m.visible = false;
-    }
-    tiltX += (tTX - tiltX) * 0.05;
-    tiltY += (tTY - tiltY) * 0.05;
 
-    const cur = state && state.current;
-    if (cur && cur.id !== lastTrackId) { lastTrackId = cur.id; readTrackMeta(cur); beatHit = 0; for (const r of ringPool) r.age = 9; }
-    tint.lerp(tintTarget, 0.008);
+  const scales = [.58, .72, .84, .96], populations = [5, 8, 11, 14];
+  let tier = innerWidth < 700 ? 1 : 2, frameMean = 17, budgetFrames = 0;
+  function resize() {
+    const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), scale = scales[tier];
+    renderer.setPixelRatio(1);
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    const pixelCap = Math.min(scale, Math.sqrt(1900000 / (w * h)));
+    rt.setSize(Math.max(2, Math.round(w * pixelCap)), Math.max(2, Math.round(h * pixelCap)));
+    postMat.uniforms.uRes.value.set(rt.width, rt.height);
+  }
+  window.addEventListener("resize", () => { resize(); requestWorld(); });
+  resize();
 
-    const move = REDUCED ? 0.15 : 1;
-    for (let i = 0; i < school.length; i++) {
-      const s = school[i];
-      const tt = t * move * s.sp + s.ph;
-      posA.set(Math.sin(tt * 0.10) * s.r, Math.sin(tt * 0.13) * 0.7 + s.yo, Math.cos(tt * 0.08) * s.r);
-      posB.set(Math.sin((tt + 0.35) * 0.10) * s.r, Math.sin((tt + 0.35) * 0.13) * 0.7 + s.yo, Math.cos((tt + 0.35) * 0.08) * s.r);
-      s.j.group.position.copy(posA);
-      s.j.group.lookAt(posB);
-      /* the whole school contracts on the same kick — synced silhouette, not per-jelly wobble */
-      const sync = (REDUCED ? 0.08 : 0.3) * beatHit;
-      const pulse = 1 + 0.08 * Math.sin(t * 2 * Math.PI * pulseHz * 0.5 + s.ph) + sync + energy * 0.06;
-      s.j.bell.scale.set(pulse, 0.78 * (2 - pulse) * 0.95, pulse);
-      s.j.bellMat.uniforms.uLevel.value = beatHit * 0.9 + bands.pres * 0.3 + energy * 0.2;
-      s.j.bellMat.uniforms.uTime.value = t;
-      s.j.bellMat.uniforms.uTint.value.copy(tint);
-      updateTents(s.j, t + s.ph, beatHit * 0.6 + bands.air * 0.4);
-      s.j.rings[0].rotation.z = t * 0.25 + s.ph;
-      s.j.rings[1].rotation.z = -t * 0.18 + s.ph;
-      s.j.rings[0].material.opacity = 0.25 + beatHit * 0.45;
-      s.j.rings[1].material.opacity = 0.2 + beatEnv * 0.35;
-    }
+  const _right = new THREE.Vector3(), _up = new THREE.Vector3(), _focus = new THREE.Vector3();
+  const camTarget = new THREE.Vector3();
+  camera.position.set(0, 1.3, 12);
+  let frameId = 0, lastFrame = 0, worldTime = 0, worldFrames = 0, lost = false;
+  let priorTrack = "", priorAudio = null, beatHit = 0, beatEnv = 0, kickFloor = 0, prevKick = 0, lastBeat = -10;
+  let slowLevel = 0, previousLevel = 0, dropArmed = false, lastDrop = -10, wave = -10, listenWarm = 0;
+  let pitchRoll = 0, pitchTarget = 0, pitchAt = -10, pitchData = null, snowDensity = .55;
+  let tapPulse = false;
 
-    /* snow drifts with the music */
-    for (const sn of [snowA, snowB]) {
-      const attr = sn.geo.attributes.position;
-      for (let i = 0; i < sn.count; i++) {
-        let y = attr.getY(i) - 0.004 - energy * 0.004;
-        if (y < -9) y = 9;
-        attr.setY(i, y);
+  // Estimate only periodic signals, at 6 Hz with a capped window and no per-frame
+  // allocations. In mixed music or silence a weak estimate deliberately relaxes.
+  function measurePitch() {
+    if (!analyser || audio.paused || typeof analyser.getFloatTimeDomainData !== "function") return 0;
+    const size = analyser.fftSize;
+    if (!pitchData || pitchData.length !== size) pitchData = new Float32Array(size);
+    analyser.getFloatTimeDomainData(pitchData);
+    const step = 4, rate = sr / step, min = Math.floor(rate / 380), max = Math.ceil(rate / 90);
+    const n = Math.min(256, Math.floor(size / step) - max);
+    if (n < 64) return 0;
+    const start = Math.max(0, size - (n + max) * step);
+    let rms = 0;
+    for (let i = 0; i < n; i++) rms += pitchData[start + i * step] ** 2;
+    if (rms / n < .0016) return 0;
+    let best = 0, bestLag = min, previous = 0, before = 0;
+    let chosen = 0;
+    for (let lag = min; lag <= max; lag++) {
+      let xy = 0, xx = 0, yy = 0;
+      for (let i = 0; i < n; i++) {
+        const x = pitchData[start+i*step], y = pitchData[start+(i+lag)*step];
+        xy += x*y; xx += x*x; yy += y*y;
       }
-      attr.needsUpdate = true;
+      const score = xy / Math.sqrt(Math.max(.000001, xx*yy));
+      if (!chosen && previous > .84 && previous > before && previous >= score) chosen = lag - 1;
+      before = previous; previous = score;
+      if (score > best) { best = score; bestLag = lag; }
+    }
+    if (best < .82) return 0;
+    return clamped(Math.log2((rate / (chosen || bestLag)) / 185), -.88, .88);
+  }
+
+  function animateBell(j, t, dt, pulse, level, reduced, showRings) {
+    j.bell.scale.set(1 + pulse, .78 * (1 - pulse * .7), 1 + pulse);
+    j.bellMat.uniforms.uLevel.value = level;
+    j.bellMat.uniforms.uTime.value = reduced ? 0 : t;
+    if (!reduced || !j.stillTents) updateTents(j, reduced ? 0 : t, reduced ? 0 : level * .38);
+    j.stillTents = reduced;
+    for (let i = 0; i < j.rings.length; i++) {
+      const ring = j.rings[i];
+      ring.visible = !reduced && showRings;
+      if (ring.visible) { ring.rotation.z += dt * (i ? -.12 : .20); ring.material.opacity = .08 + .17 * beatEnv; }
+    }
+  }
+
+  function frame(now) {
+    frameId = 0;
+    if (document.hidden || lost) return;
+    const elapsed = lastFrame ? (now - lastFrame) : 0;
+    lastFrame = now;
+    const dt = Math.min(.045, elapsed / 1000);
+    const reduced = motion.matches;
+    if (!reduced) worldTime += dt;
+    const t = worldTime;
+    if (elapsed > 0 && elapsed < 250) {
+      frameMean += (elapsed - frameMean) * .06;
+      if (++budgetFrames >= 105) {
+        budgetFrames = 0;
+        const ceiling = innerWidth < 700 ? 2 : 3;
+        const next = frameMean > 27 ? Math.max(0, tier - 1) : frameMean < 19 ? Math.min(ceiling, tier + 1) : tier;
+        if (next !== tier) { tier = next; resize(); }
+      }
     }
 
+    const track = currentTrack(), a = audio.currentTime || 0;
+    const trackKey = mode + "/" + (track?.id || "") + "/" + (mode === "live" ? track?.startedAt || 0 : 0);
+    if (trackKey !== priorTrack || (priorAudio != null && Math.abs(a - priorAudio) > 1.5)) {
+      priorTrack = trackKey;
+      beatHit = beatEnv = kickFloor = prevKick = 0;
+      slowLevel = previousLevel = pitchRoll = pitchTarget = listenWarm = 0;
+      dropArmed = false; lastDrop = lastBeat = wave = -10;
+    }
+    priorAudio = a;
+    const playing = !audio.paused && !!analyser;
+    const k = playing ? bands.kick : 0, air = playing ? bands.air : 0;
+    const loud = (k + (playing ? bands.low : 0) + air) / 3;
+    listenWarm = playing ? listenWarm + dt : 0;
+    const kickFlux = k - prevKick;
+    prevKick = k;
+    kickFloor += (k - kickFloor) * (kickFlux > 0 ? .015 : .06);
+    if (!reduced && playing && k > .12 && kickFlux > .035 && k > kickFloor + .05 && a - lastBeat > .22) {
+      lastBeat = a; beatHit = 1;
+    }
+    beatHit *= Math.pow(.038, dt); beatEnv *= Math.pow(.075, dt);
+    slowLevel += (loud - slowLevel) * (1 - Math.exp(-dt * 1.1));
+    if (loud < Math.max(.115, slowLevel + .04)) dropArmed = true;
+    if (!reduced && playing && listenWarm > .7 && dropArmed && a - lastDrop > 3.8 &&
+      loud > Math.max(.235, slowLevel + .115) && loud - previousLevel > .027 && k > .24) {
+      lastDrop = a; wave = t; dropArmed = false; beatEnv = 1;
+    }
+    if (tapPulse) { if (!reduced) { wave = t; beatEnv = .7; } tapPulse = false; }
+    previousLevel = loud;
+    if (t - pitchAt > .165 || reduced || !playing) {
+      pitchAt = t; pitchTarget = reduced || !playing ? 0 : measurePitch();
+    }
+    pitchRoll += (pitchTarget - pitchRoll) * (1 - Math.exp(-dt * 1.25));
+    snowDensity += (clamped(.43 + air * .65, .43, 1) - snowDensity) * (1 - Math.exp(-dt * 2.2));
+    const yDrift = reduced ? 0 : pitchRoll * .88;
+    const breathing = reduced ? 0 : .07 * Math.sin(t * .78);
+
+    lead.group.position.set(.28 * Math.sin(t * .24), .36 + yDrift + breathing, .22 * Math.sin(t * .16));
+    lead.group.rotation.set(.08 + .04 * Math.sin(t * .27), t * .115, -.11 + .08 * Math.sin(t * .22));
+    animateBell(lead, t, dt, reduced ? 0 : breath(t, beatHit, 0), reduced ? .15 : .17 + beatHit*.54 + slowLevel*.26, reduced, true);
+
+    const pulseAt = (delay) => {
+      const ago = t - wave - delay;
+      return ago > 0 && ago < .42 ? Math.sin(ago / .42 * Math.PI) : 0;
+    };
+    for (const item of archivePool) {
+      const {j, rank, phase, size} = item;
+      j.group.visible = item.key !== null && rank < populations[tier];
+      if (!j.group.visible) continue;
+      const row = Math.floor(rank / 4), col = rank % 4;
+      const x = (col - 1.5) * (1.55 + row * .44) + Math.sin(phase) * .39;
+      const y = .55 + row * .55 + Math.cos(phase) * .87;
+      const z = -1.15 - row * 1.88 - Math.sin(phase) * .67;
+      const shimmer = reduced ? 0 : .16 * Math.sin(t * .69 + phase);
+      j.group.position.set(x + shimmer, y + yDrift * .62 + shimmer, z);
+      j.group.rotation.set(.15, phase + t * .08, shimmer * .75);
+      const current = j.group.scale.x;
+      j.group.scale.setScalar(current + (size - current) * (1 - Math.exp(-dt * 4)));
+      animateBell(j, t + phase, dt, reduced ? 0 : .039*beatHit + .14*pulseAt((row + 1)*.105), .15, reduced, false);
+    }
+    for (const item of motePool) {
+      const {j, rank, phase} = item;
+      j.group.visible = item.key !== null && rank < (tier < 2 ? 4 : 8);
+      if (!j.group.visible) continue;
+      const drift = phase + t * .105, r = 1.8 + stableSeed(item.key + "/near");
+      j.group.position.set(lead.group.position.x + Math.cos(drift) * r,
+        lead.group.position.y - .89 + .45*Math.sin(drift*2), lead.group.position.z - .11 + Math.sin(drift)*r);
+      animateBell(j, t, dt, reduced ? 0 : .08*pulseAt(.16), .18, reduced, false);
+    }
+
+    juvenile.group.visible = juvenileState !== "";
+    if (juvenile.group.visible) {
+      const target = juvenileState === "ready" ? .50 : .23 + (reduced ? 0 : .018 * Math.sin(t * .62));
+      juvenileSize += (target - juvenileSize) * (1 - Math.exp(-dt * 3.8));
+      juvenile.group.scale.setScalar(juvenileSize);
+      juvenile.group.position.set(lead.group.position.x + 1.72, lead.group.position.y + 1.30 + breathing, lead.group.position.z + .90);
+      juvenile.group.rotation.set(.10, -.83 + t * .09, -.27);
+      animateBell(juvenile, t, dt, reduced ? 0 : .04*beatHit,
+        juvenileState === "ready" ? .78 : .14, reduced, false);
+    }
+
+    for (const sn of [snowA, snowB]) {
+      const n = Math.floor(sn.count * snowDensity * (tier < 2 ? .69 : 1));
+      sn.geo.setDrawRange(0,n);
+      if (!reduced) {
+        const attr = sn.geo.attributes.position;
+        for (let i = 0; i < sn.count; i++) {
+          let y = attr.getY(i) - dt * (.075 + slowLevel * .14);
+          if (y < -9) y = 9;
+          attr.setY(i,y);
+        }
+        attr.needsUpdate = true;
+      }
+    }
+    const aboveFloor = camera.position.y > floorY + .2;
+    for (let i = 0; i < reflection.length; i++) {
+      const j = i === 0 ? lead : archivePool[i - 1].j, m = reflection[i];
+      m.visible = aboveFloor && j.group.visible && (tier > 0 || i < 2);
+      if (m.visible) {
+        const p = j.group.position, s = j.group.scale.x;
+        m.position.set(p.x, 2 * floorY - p.y, p.z);
+        m.rotation.copy(j.group.rotation);
+        m.scale.set(s*.94,-s*.64,s*.94);
+      }
+    }
     dome.position.copy(camera.position);
     domeMat.uniforms.uTime.value = t;
-    domeMat.uniforms.uLevel.value = energy;
-    domeMat.uniforms.uTint.value.copy(tint);
-    domeMat.uniforms.uJourney.value = journey;
-
-    const lead = school[0].j.group.position;
-    const ang = t * 0.05 + yaw + tiltX * 0.6;
-    /* focus = lead + the player's two-finger pan, in the camera plane */
-    _right.setFromMatrixColumn(camera.matrix, 0);
-    _up.setFromMatrixColumn(camera.matrix, 1);
-    _focus.copy(lead).addScaledVector(_right, panX).addScaledVector(_up, panY);
+    const st = domeMat.uniforms.uTint.value, blend = 1 - Math.exp(-dt * 1.45);
+    st.x += (.76 + worldTint.r * .24 - st.x) * blend;
+    st.y += (.76 + worldTint.g * .24 - st.y) * blend;
+    st.z += (.76 + worldTint.b * .24 - st.z) * blend;
+    const ang = (reduced ? .06 : .06 + t * .018) + yaw;
+    _right.setFromMatrixColumn(camera.matrix, 0); _up.setFromMatrixColumn(camera.matrix, 1);
+    _focus.copy(lead.group.position).addScaledVector(_right, panX).addScaledVector(_up, panY);
     const horiz = Math.cos(pitch) * camDist;
-    camTarget.set(
-      _focus.x + Math.sin(ang) * horiz + tiltX * 1.2,
-      _focus.y + Math.sin(pitch) * camDist - 0.4 + tiltY * 1.0,
-      _focus.z + Math.cos(ang) * horiz);
-    camera.position.lerp(camTarget, 0.06);
-    /* up-vector is the pitch tangent: unit everywhere, never degenerate at a pole */
+    camTarget.set(_focus.x + Math.sin(ang) * horiz, _focus.y + Math.sin(pitch) * camDist + .42, _focus.z + Math.cos(ang) * horiz);
+    camera.position.lerp(camTarget, reduced ? .35 : .065);
     _up.set(-Math.sin(ang) * Math.sin(pitch), Math.cos(pitch), -Math.cos(ang) * Math.sin(pitch));
-    camera.up.copy(_up);
-    camera.lookAt(_focus);
+    camera.up.copy(_up); camera.lookAt(_focus);
 
-    postMat.uniforms.uStyle.value = styleIdx;
-    postMat.uniforms.uTime.value = t;
-    postMat.uniforms.uLevel.value = Math.min(1, energy + beatEnv * 0.5);
+    postMat.uniforms.uLens.value = styleIdx;
+    postMat.uniforms.uPrevious.value = previousStyle;
+    postMat.uniforms.uFade.value = reduced ? 1 : THREE.MathUtils.smoothstep(now - switchedAt, 0, 300);
     renderer.setRenderTarget(rt);
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);
     renderer.render(postScene, postCam);
-    requestAnimationFrame(frame);
+    worldFrames++;
+    requestWorld();
   }
-  requestAnimationFrame(frame);
-  /* debug hook: lets tests read the camera state */
+  function breath(t, hit, ph) { return .031 * Math.sin(t * 2.2 + ph) + .19 * hit; }
+  function requestWorld() {
+    if (!frameId && !lost && !document.hidden) frameId = requestAnimationFrame(frame);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { cancelAnimationFrame(frameId); frameId = 0; }
+    lastFrame = 0;
+    if (!document.hidden) requestWorld();
+  });
+  canvas.addEventListener("webglcontextlost", () => {
+    lost = true; cancelAnimationFrame(frameId); frameId = 0;
+    useFlatWorld();
+  }, { once: true });
+  sea.style.display = "none";
+  requestWorld();
   window.__jam = {
     get dist() { return camDist; },
     get yaw() { return yaw; },
     get pitch() { return pitch; },
     get pan() { return [panX, panY]; },
     get style() { return styleIdx; },
+    get world() { return { archive: archivePool.filter(x => x.j.group.visible).length,
+      stars: starCount, shelf: motePool.filter(x => x.j.group.visible).length,
+      juvenile: juvenileState, frames: worldFrames, reduced: motion.matches, tier }; },
   };
 })();
 </script>
