@@ -113,6 +113,15 @@
   .np-from { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
   .np-from b { color: var(--text); font-weight: 600; }
   .np-actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  /* every-detail sheet */
+  .sheet { position: fixed; inset: 0; z-index: 60; background: rgba(4,11,19,.8); backdrop-filter: blur(6px); display: flex; align-items: flex-end; justify-content: center; padding: 12px; }
+  .sheet[hidden] { display: none; }
+  .sheet-card { width: min(680px, 100%); max-height: 86vh; overflow: auto; background: var(--s1); border: 1px solid var(--border-strong); border-radius: var(--radius); padding: 18px; }
+  .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .sheet-head b { font-size: 20px; letter-spacing: -.01em; overflow-wrap: anywhere; }
+  .sheet-meta { color: var(--subtle); font: 700 10px var(--mono); letter-spacing: .12em; text-transform: uppercase; margin: 8px 0 10px; }
+  .sheet-lyrics { white-space: pre-wrap; font-family: Newsreader, Georgia, serif; font-size: 14.5px; line-height: 1.65; color: var(--text); background: rgba(0,0,0,.28); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-top: 10px; }
+  .np-title.clickable { cursor: pointer; }
   .likebtn {
     display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
     border: 1px solid var(--border-strong); background: rgba(241,180,190,.07); color: var(--coral);
@@ -732,6 +741,38 @@ function render(state) {
   syncCreatures(state);
 }
 
+function fmtDur(sec) {
+  const s = Math.round(sec || 0);
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+
+function openDetail(t) {
+  if (!t) return;
+  $("sheetTitle").textContent = t.title || "untitled";
+  const likeN = (state && state.likes && state.likes[t.id]) || 0;
+  const when = t.airedAt ? "aired " + fmtTime(t.airedAt)
+    : t.startedAt ? "on air now" : "in the queue";
+  $("sheetMeta").textContent =
+    `${when} · ${fmtDur(t.durationSec)} · ♥ ${likeN} · track ${String(t.id).slice(0, 8)}`;
+  const tags = $("sheetTags");
+  tags.innerHTML = "";
+  for (const g of String(t.tags || "").split(",")) {
+    const chip = document.createElement("span");
+    chip.className = "tag";
+    chip.textContent = g.trim();
+    if (g.trim()) tags.appendChild(chip);
+  }
+  $("sheetNote").textContent = t.notes || "";
+  const from = (t.templates || []).map((x) => `"${x.title}" — ${x.artist} (from "${x.source}")`).join("\n");
+  $("sheetFrom").textContent = from ? "grown from:\n" + from : "";
+  $("sheetLyrics").textContent = t.lyrics || "(instrumental)";
+  $("sheet").hidden = false;
+}
+$("sheetClose").onclick = () => { $("sheet").hidden = true; };
+$("sheet").onclick = (e) => { if (e.target === $("sheet")) $("sheet").hidden = true; };
+$("npTitle").classList.add("clickable");
+$("npTitle").onclick = () => openDetail(state && state.current);
+
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
@@ -755,6 +796,12 @@ function renderList(el, tracks, archive) {
     mini.textContent = "♥ " + ((state && state.likes && state.likes[t.id]) || 0);
     mini.onclick = (e) => { e.stopPropagation(); like(t.id); };
     row.appendChild(mini);
+    const info = document.createElement("button");
+    info.className = "mini";
+    info.textContent = "ⓘ";
+    info.title = "all the details";
+    info.onclick = (e) => { e.stopPropagation(); openDetail(t); };
+    row.appendChild(info);
     if (archive) row.onclick = () => playArchive(t);
     el.appendChild(row);
   });
@@ -787,14 +834,17 @@ audio.onended = () => {
   // The song finished. The server timeline owns the next move: WAIT for it
   // to advance instead of reloading the same song from its own end (that was
   // the restart loop). If the server is stuck (bad duration metadata), skip.
+  const endedId = playingId;
   endedAt = Date.now();
   const wait = setInterval(async () => {
     await fetchState(); // fresh snapshot — never decide off a stale one
     const cur = state && state.current;
-    if (!cur || cur.id !== playingId) {
+    if (!cur || cur.id !== endedId) {
       clearInterval(wait);
       alignLive(true); // the stream moved on — load the new song now
-    } else if (Date.now() - endedAt > 8000 && cur.elapsedSec < cur.durationSec - 5) {
+      return;
+    }
+    if (Date.now() - endedAt > 8000 && cur.elapsedSec < cur.durationSec - 5) {
       // only skip when the server genuinely still has time left (bad
       // duration metadata) — a song that just ended advances on its own
       clearInterval(wait);
@@ -913,5 +963,15 @@ setInterval(() => { if (mode === "live" && !audio.paused) alignLive(false); }, 5
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 </script>
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-card">
+    <div class="sheet-head"><b id="sheetTitle">—</b><button id="sheetClose" class="mini" type="button">✕</button></div>
+    <div id="sheetMeta" class="sheet-meta"></div>
+    <div id="sheetTags" class="np-tags"></div>
+    <div id="sheetNote" class="np-note"></div>
+    <div id="sheetFrom" class="np-from" style="white-space:pre-wrap"></div>
+    <pre id="sheetLyrics" class="sheet-lyrics"></pre>
+  </div>
+</div>
 </body>
 </html>
