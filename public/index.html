@@ -148,6 +148,31 @@
     backdrop-filter: blur(10px) saturate(1.15);
   }
   #npCover[hidden], #sheetCover[hidden] { display: none; }
+
+  /* ---- world-first chrome: dots, ticker, console drawer, corners ---- */
+  .brandbar { background: transparent; border: 0; backdrop-filter: none; padding: 6px 2px; }
+  .brand b { font-size: 12px; letter-spacing: .26em; color: var(--sand); opacity: .95; }
+  .brand span { display: none; }
+  .lamp { padding: 0; border: 0; background: none; gap: 0; }
+  .lamp i { width: 9px; height: 9px; background: rgba(220,203,154,.22); box-shadow: none; }
+  .lamp.on i { box-shadow: 0 0 12px 2px currentColor; background: currentColor; }
+  .ticker { font: 500 11px var(--mono); letter-spacing: .06em; color: var(--sand); opacity: .85; margin: 10px 2px 0; min-height: 15px; }
+  .console { position: fixed; inset: 0; z-index: 70; background: rgba(3,9,15,.78); backdrop-filter: blur(8px); overflow-y: auto; padding: 14px; }
+  .console[hidden] { display: none; }
+  .console .panel { width: min(680px, 100%); margin: 0 auto 12px; }
+  .consoleTab { position: fixed; right: 14px; bottom: 18px; z-index: 45; font: 700 10px var(--mono); letter-spacing: .14em; color: var(--sand); background: rgba(20,16,8,.72); border: 1px solid var(--border-strong); border-radius: 999px; padding: 9px 14px; backdrop-filter: blur(6px); }
+  .constell { position: fixed; top: 64px; right: 16px; width: 112px; height: 168px; z-index: 35; overflow: visible; }
+  .constell line { stroke: rgba(220,203,154,.35); stroke-width: 1; }
+  .constell circle { fill: var(--sand); opacity: .85; cursor: pointer; }
+  .constell circle:hover { fill: var(--aqua); opacity: 1; }
+  .corners i { position: fixed; width: 24px; height: 24px; z-index: 30; pointer-events: none; border: 0 solid rgba(220,203,154,.45); }
+  .corners i:nth-child(1) { top: 10px; left: 10px; border-top-width: 2px; border-left-width: 2px; }
+  .corners i:nth-child(2) { top: 10px; right: 10px; border-top-width: 2px; border-right-width: 2px; }
+  .corners i:nth-child(3) { bottom: 10px; left: 10px; border-bottom-width: 2px; border-left-width: 2px; }
+  .corners i:nth-child(4) { bottom: 10px; right: 10px; border-bottom-width: 2px; border-right-width: 2px; }
+  .deckpanel .face { background: rgba(7,18,29,.5); }
+  .playbtn { box-shadow: 0 0 0 3px #2e2114, 0 0 0 5px #8a6c42, 0 0 26px rgba(130,217,223,.35), 0 12px 30px rgba(0,0,0,.5); }
+  .counter .label { font-size: 9px; }
   .deckpanel {
     margin-top: 14px; border-radius: 22px; padding: 16px;
     background: var(--brass);
@@ -289,11 +314,11 @@
 <div class="shell">
   <header class="brandbar">
     <div class="mark"></div>
-    <div class="brand"><b>JELLYFISH JAM</b><span>vivid.fish · every song generated live</span></div>
+    <div class="brand"><b>JELLYFISH JAM</b></div>
     <div class="lamps">
-      <span class="lamp live" id="lampLive"><i></i>live</span>
-      <span class="lamp writing" id="lampWrite"><i></i>writing</span>
-      <span class="lamp render" id="lampRender"><i></i>rendering</span>
+      <span class="lamp live" id="lampLive" title="live — everyone hears the same water"><i></i></span>
+      <span class="lamp writing" id="lampWrite" title="the studio is writing the next song"><i></i></span>
+      <span class="lamp render" id="lampRender" title="the studio is teaching ACE to play it"><i></i></span>
     </div>
   </header>
 
@@ -343,6 +368,9 @@
     </div>
 
     <div class="stack">
+      <div class="ticker" id="ticker"></div>
+
+      <div class="console" id="console" hidden>
       <section class="panel">
         <h2><span class="dot"></span>retune the station</h2>
         <div class="directive-now" id="directiveNow">no directive yet · the station free-plays from Tim's library. <b>anyone can ask for anything</b>; it will answer with the version Tim would like the most.</div>
@@ -379,6 +407,11 @@
         <h2><span class="dot"></span>the archive · recently aired · tap to replay</h2>
         <div id="history"></div>
       </section>
+      </div>
+
+      <button class="consoleTab" id="consoleTab" title="open the station console">◈ CONSOLE</button>
+      <svg class="constell" id="constell" aria-label="archive constellation"></svg>
+      <div class="corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     </div>
   </div>
 
@@ -692,6 +725,9 @@ function render(state) {
     const cov = $("npCover");
     if (cur.cover) { cov.src = "/cover/" + cur.id; cov.hidden = false; } else { cov.hidden = true; }
     updateLyrics();
+    const ev = (state.events || [])[0];
+    $("ticker").textContent = ev ? ev.text : "";
+    renderConstell();
     const hue = hueFor(cur.tags);
     $("npTags").innerHTML = "";
     for (const tag of String(cur.tags || "").split(",").slice(0, 7)) {
@@ -1048,6 +1084,40 @@ setInterval(() => {
     if (castCtrl) castCtrl.stop(); else audio.pause();
   }
 }, 10000);
+
+/* ------------------------------------------------------------ console drawer */
+$("consoleTab").onclick = () => { $("console").hidden = !$("console").hidden; };
+window.addEventListener("keydown", (e) => { if (e.key === "Escape") $("console").hidden = true; });
+
+/* ------------------------------------------------------------ constellation archive:
+   every aired song is a star; the line is the station's memory. tap to replay. */
+let constellKey = "";
+function idHash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; }
+function renderConstell() {
+  const svg = $("constell");
+  const items = (state && state.history ? state.history : []).slice(0, 10);
+  const key = items.map((t) => t.id).join(",");
+  if (key === constellKey) return;
+  constellKey = key;
+  svg.innerHTML = "";
+  const pts = items.map((t) => {
+    const h = idHash(String(t.id));
+    return { x: 10 + (h % 92), y: 10 + ((h >> 4) % 148), t };
+  });
+  for (let i = 0; i < pts.length - 1; i++) {
+    const l = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    l.setAttribute("x1", pts[i].x); l.setAttribute("y1", pts[i].y);
+    l.setAttribute("x2", pts[i + 1].x); l.setAttribute("y2", pts[i + 1].y);
+    svg.appendChild(l);
+  }
+  for (const p of pts) {
+    const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    c.setAttribute("cx", p.x); c.setAttribute("cy", p.y); c.setAttribute("r", 3.2);
+    c.setAttribute("title", (p.t.title || "untitled") + " — replay");
+    c.onclick = () => playArchive(p.t);
+    svg.appendChild(c);
+  }
+}
 
 /* ------------------------------------------------------------ keyboard */
 window.addEventListener("keydown", (e) => {
