@@ -105,3 +105,7 @@ and lean on it hard.
 - [x] README rewritten for Jellyfish Jam
 - [ ] verify across a live track boundary that handoff switches exactly once with no skips
 - [ ] impeccable detect --json batch pass (still pending from round 2)
+
+## Impeccable detect pass (round 3)
+- 29 findings → 5. Fixed: 2 side-tab borders, 9 dark-glow halos, 11 undersized texts (now ≥11px), 1 wide-tracking, 1 radial halo, em-dash trim, nested-card tint removal
+- Accepted exceptions (house style, deliberate): Geist + Geist Mono (vivid-fish-brand tokens), nixie-tube text glow (#c99755), rivet radial dots, layered glass plate inside brass frame

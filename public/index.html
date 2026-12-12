@@ -53,20 +53,20 @@
   .mark {
     width: 38px; height: 38px; border-radius: 12px; flex: 0 0 38px;
     background: url("/icon-192.png") center/cover;
-    box-shadow: 0 0 22px rgba(130,217,223,.35);
+    box-shadow: 0 24px 70px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,235,200,.14);
   }
   .brand { line-height: 1.15; min-width: 0; }
   .brand b { font-size: 15px; font-weight: 800; letter-spacing: .14em; }
-  .brand span { display: block; font: 500 9.5px var(--mono); letter-spacing: .2em; color: var(--subtle); text-transform: uppercase; }
+  .brand span { display: block; font: 500 11px var(--mono); letter-spacing: .2em; color: var(--subtle); text-transform: uppercase; }
   .lamps { margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .lamp {
     display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 999px;
     border: 1px solid var(--border); background: var(--s1);
-    font: 700 9px var(--mono); letter-spacing: .16em; color: var(--subtle); text-transform: uppercase;
+    font: 700 11px var(--mono); letter-spacing: .16em; color: var(--subtle); text-transform: uppercase;
   }
   .lamp i { width: 7px; height: 7px; border-radius: 50%; background: var(--s3); transition: all .5s; }
   .lamp.on { color: var(--text); border-color: var(--border-strong); }
-  .lamp.on i { box-shadow: 0 0 10px currentColor; background: currentColor; }
+  .lamp.on i { box-shadow: 0 0 0 2px rgba(4,11,19,.6); background: currentColor; }
   .lamp.live.on { color: var(--kelp); } .lamp.writing.on { color: var(--warn); }
   .lamp.render.on { color: var(--coral); }
 
@@ -99,16 +99,16 @@
     backdrop-filter: blur(8px); border-top: 1px solid rgba(147,203,238,.25);
     text-shadow: 0 1px 10px rgba(4,11,19,.85);
   }
-  .np-state { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font: 700 9.5px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--subtle); margin-bottom: 8px; }
+  .np-state { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font: 700 11px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--subtle); margin-bottom: 8px; }
   .np-state .modechip {
     padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border-strong);
     color: var(--aqua); background: rgba(130,217,223,.08); cursor: pointer; letter-spacing: .16em;
   }
   .np-title { font-size: clamp(26px, 7vw, 44px); font-weight: 800; letter-spacing: -.01em; line-height: 1.05; margin-bottom: 8px; overflow-wrap: anywhere; }
   .np-progress { height: 4px; border-radius: 999px; background: rgba(147,203,238,.18); margin-bottom: 10px; overflow: hidden; }
-  .np-progress i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--aqua), var(--kelp)); box-shadow: 0 0 10px var(--aqua); }
+  .np-progress i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--aqua), var(--kelp)); }
   .np-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 9px; }
-  .tag { font: 500 10.5px var(--mono); padding: 3px 8px; border-radius: 999px; border: 1px solid currentColor; }
+  .tag { font: 500 11px var(--mono); padding: 3px 8px; border-radius: 999px; border: 1px solid currentColor; }
   .np-note { color: var(--coral); font-style: italic; margin-bottom: 7px; min-height: 1em; }
   .np-from { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
   .np-from b { color: var(--text); font-weight: 600; }
@@ -147,7 +147,7 @@
     width: 64px; height: 64px; border-radius: 50%; border: none; cursor: pointer; flex: 0 0 64px;
     background: radial-gradient(120% 120% at 32% 26%, var(--aqua2), var(--aqua) 55%, #2a7f8f);
     color: var(--ink); font-size: 22px; font-weight: 800;
-    box-shadow: 0 0 0 3px #2e2114, 0 0 0 5px #8a6c42, 0 0 30px rgba(130,217,223,.45);
+    box-shadow: 0 0 0 3px #2e2114, 0 0 0 5px #8a6c42, 0 12px 30px rgba(0,0,0,.5);
     transition: transform .15s;
   }
   .playbtn:hover { transform: scale(1.05); }
@@ -160,7 +160,7 @@
   .vu { width: 108px; height: 40px; flex: 0 0 108px; }
   .counters { margin-left: auto; display: flex; gap: 12px; }
   .counter { text-align: center; }
-  .counter .label { font: 700 8.5px var(--mono); letter-spacing: .18em; color: var(--sand); text-transform: uppercase; margin-bottom: 4px; opacity: .8; }
+  .counter .label { font: 700 11px var(--mono); letter-spacing: .18em; color: var(--sand); text-transform: uppercase; margin-bottom: 4px; opacity: .8; }
   .tube {
     display: inline-flex; gap: 3px; padding: 5px 7px; border-radius: 8px;
     background: linear-gradient(180deg, #0c141c, #060b10); border: 1px solid #2e2114;
@@ -169,7 +169,7 @@
   .tube b {
     font: 700 17px var(--mono); min-width: 14px; text-align: center; border-radius: 4px;
     color: var(--amber); text-shadow: 0 0 12px rgba(201,151,85,.85);
-    background: radial-gradient(60% 80% at 50% 30%, rgba(201,151,85,.16), transparent 70%);
+    background: linear-gradient(180deg, rgba(201,151,85,.14), transparent 70%);
   }
   .tube b.flip { animation: strike .6s ease; }
   @keyframes strike { 0% { opacity: .1; transform: translateY(-3px); } 55% { opacity: 1; text-shadow: 0 0 22px rgba(224,188,102,1); } 100% { opacity: 1; } }
@@ -181,13 +181,13 @@
     padding: 16px; backdrop-filter: blur(14px) saturate(1.15); min-width: 0;
   }
   .panel h2 {
-    font: 800 10.5px var(--sans); letter-spacing: .22em; text-transform: uppercase; color: var(--subtle);
+    font: 800 11px var(--sans); letter-spacing: .22em; text-transform: uppercase; color: var(--subtle);
     margin-bottom: 11px; display: flex; align-items: center; gap: 8px;
   }
-  .panel h2 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--aqua); box-shadow: 0 0 10px var(--aqua); }
+  .panel h2 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--aqua); box-shadow: 0 0 0 2px rgba(130,217,223,.25); }
 
   .directive-now {
-    padding: 10px 12px; border-left: 3px solid var(--coral); background: var(--s1);
+    padding: 10px 12px; border-top: 1px solid var(--border); background: transparent;
     border-radius: 0 8px 8px 0; color: var(--muted); font-size: 13px; margin-bottom: 12px;
   }
   .directive-now b { color: var(--coral); font-weight: 600; }
@@ -219,7 +219,7 @@
   .track-row:nth-child(odd) { background: rgba(12,31,47,.55); }
   .track-row.clickable { cursor: pointer; }
   .track-row.clickable:hover { background: rgba(20,49,73,.7); }
-  .track-row .hue { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 9px; box-shadow: 0 0 10px currentColor; background: currentColor; }
+  .track-row .hue { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 9px; box-shadow: 0 0 0 2px rgba(4,11,19,.5); background: currentColor; }
   .track-row .t { flex: 1; min-width: 0; }
   .track-row .t b { display: block; font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .track-row .t span { display: block; color: var(--subtle); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -230,7 +230,7 @@
   .track-row .mini.liked { background: rgba(241,180,190,.16); }
   .empty { color: var(--subtle); font: 400 12px var(--mono); padding: 8px 2px; }
 
-  footer { margin-top: 24px; text-align: center; color: var(--subtle); font: 400 10.5px var(--mono); letter-spacing: .08em; }
+  footer { margin-top: 24px; text-align: center; color: var(--subtle); font: 400 11px var(--mono); letter-spacing: .04em; }
 
   /* ================= desktop: observation deck ================= */
   @media (min-width: 900px) {
@@ -323,7 +323,7 @@
     <div class="stack">
       <section class="panel">
         <h2><span class="dot"></span>retune the station</h2>
-        <div class="directive-now" id="directiveNow">no directive yet — the station free-plays from Tim's library. <b>anyone can ask for anything</b>; it will answer with the version Tim would like the most.</div>
+        <div class="directive-now" id="directiveNow">no directive yet · the station free-plays from Tim's library. <b>anyone can ask for anything</b>; it will answer with the version Tim would like the most.</div>
         <form class="retune-row" id="retuneForm">
           <input type="text" id="directiveInput" placeholder="what should the station play next? e.g. “rainy-city night drive music”" maxlength="300">
           <input type="text" name="by" id="byInput" placeholder="your name" maxlength="40">
@@ -334,7 +334,7 @@
 
       <section class="panel">
         <h2><span class="dot"></span>listeners' taste</h2>
-        <div class="directive-now" style="border-left-color:var(--kelp)">paste a playlist link, a Spotify username, or a list of songs — the station learns the style and can mix it in. say “mix in <b>name</b>'s taste” to retune with it.</div>
+        <div class="directive-now">paste a playlist link, a Spotify username, or a list of songs. The station learns the style and can mix it in. say “mix in <b>name</b>'s taste” to retune with it.</div>
         <div id="listenerList"></div>
         <form class="retune-row" id="listenerForm" style="margin-top:10px">
           <input type="text" id="listenerName" placeholder="your name" maxlength="40" style="flex:0 1 110px">
@@ -354,7 +354,7 @@
       </section>
 
       <section class="panel">
-        <h2><span class="dot"></span>the archive · recently aired — tap to replay</h2>
+        <h2><span class="dot"></span>the archive · recently aired · tap to replay</h2>
         <div id="history"></div>
       </section>
     </div>
@@ -661,7 +661,7 @@ function render(state) {
   if (cur) {
     $("npGlyph").textContent = playing ? "◉" : "◌";
     $("npStateText").textContent = mode === "archive"
-      ? "archive replay — not the live stream"
+      ? "archive replay · not the live stream"
       : playing ? "now drifting in the shared stream" : "on air — tap play to join";
     $("npTitle").textContent = cur.title;
     const hue = hueFor(cur.tags);
@@ -694,7 +694,7 @@ function render(state) {
   } else {
     $("npGlyph").textContent = "◌";
     $("npStateText").textContent = s.generating ? "the studio is writing the next song…" : "the tank is quiet";
-    $("npTitle").textContent = "the tank is quiet — composing the next song";
+    $("npTitle").textContent = "the tank is quiet · composing the next song";
     $("npTags").innerHTML = "";
     $("npNote").textContent = "";
     $("npFrom").innerHTML = "";
