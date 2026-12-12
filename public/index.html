@@ -192,6 +192,8 @@
   .likebtn.liked img { filter: drop-shadow(0 0 12px rgba(241,180,190,.8)); }
   .castbtn.casting img { filter: drop-shadow(0 0 14px rgba(130,217,223,.8)); }
   .consoleTab { display: inline-flex; align-items: center; gap: 8px; }
+  /* round 17: a high-contrast two-layer ring so focus survives the watercolor */
+  button:focus-visible, #tune:focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; box-shadow: 0 0 0 4px rgba(2,8,14,.85); }
   .consoleTab img { width: 40px; height: 40px; }
   .archbtn { position: fixed; left: 12px; bottom: 96px; z-index: 45; display: inline-flex; align-items: center; gap: 8px; border: none; background: none; color: var(--sand); font: 600 10px var(--mono); letter-spacing: .1em; }
   .archbtn img { width: 52px; height: 52px; }
@@ -226,7 +228,7 @@
   .np-main { flex: 1; min-width: 0; }
   .np-row .np-title { font-size: 20px; margin: 0; }
   .np-row .np-progress { margin: 6px 0 0; height: 3px; }
-  .np-row .np-lyricline { margin-top: 4px; font-size: 11px; }
+  .np-row .np-lyricline { margin-top: 4px; font-size: 12.5px; }
   .np-state { margin-top: 8px; margin-bottom: 0; font-size: 10px; letter-spacing: .14em; }
   .np-story { display: none; }
   /* transport pinned to the thumb zone; ticker floats above it */
@@ -250,7 +252,7 @@
       /* round 15: the plate was a hard dark rectangle over the water; a soft
          pool of shadow keeps the text legible and fades to nothing before its
          edges, so the world never sees a box */
-      background: radial-gradient(135% 105% at 24% 18%, rgba(4,10,16,.52), rgba(4,10,16,.22) 48%, rgba(4,10,16,0) 74%);
+      background: radial-gradient(140% 112% at 24% 20%, rgba(4,10,16,.68), rgba(4,10,16,.42) 44%, rgba(4,10,16,.14) 68%, rgba(4,10,16,0) 88%);
     }
     .np-row #npCover { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 10px; }
     .np-row .np-title { font-size: 17px; }
@@ -273,7 +275,7 @@
   /* floating transport: one hero ring, satellite glyphs, no box */
   .shell .deckpanel { margin: 8px 0 0; border-radius: 0; padding: 0; background: transparent; box-shadow: none; }
   .shell .deckpanel .face { background: transparent; border: 0; padding: 2px 0; gap: 10px; justify-content: center; flex-wrap: wrap; backdrop-filter: none; }
-  .deckpanel .ghost { width: 40px; height: 40px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
+  .deckpanel .ghost { width: 44px; height: 44px; border-radius: 50%; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
   /* round 16: the console's submit buttons were crushed into 40px circles whose
      labels spilled past the card; they are labelled pills, full stop */
   .console .ghost { width: auto; height: 44px; border-radius: 999px; padding: 0 16px; gap: 8px; display: inline-flex; align-items: center; justify-content: center; }
@@ -409,7 +411,7 @@
 <canvas id="abyss"></canvas>
 <button class="lens" id="lensBtn" title="Switch the render style">◈ WATERCOLOR</button>
 
-<div id="tune"><div class="card">
+<div id="tune" role="button" tabindex="0" aria-label="tune in — everyone hears the same water"><div class="card">
   <div class="mark"></div>
   <h1>Jellyfish Jam</h1>
   <p>One global station. Every song generated live from Tim's library by the vivid.fish AI gateway — retuned by anyone who tunes in.</p>
@@ -436,7 +438,7 @@
                 <div class="np-progress"><i id="npBar"></i></div>
                 <div class="np-lyricline" id="npLyricLine" hidden></div>
               </div>
-              <button class="likebtn" id="likeBtn" hidden><img data-icon="like" alt=""> <span id="likeCount">0</span></button>
+              <button class="likebtn" id="likeBtn" hidden aria-label="like this song" aria-pressed="false"><img data-icon="like" alt=""> <span id="likeCount">0</span></button>
             </div>
             <div class="np-state">
               <span id="npGlyph">◌</span><span id="npStateText">the tank is quiet</span>
@@ -521,7 +523,7 @@
       </section>
       </div>
 
-      <button class="consoleTab" id="consoleTab" title="open the station console" aria-label="open the station console"><img data-icon="console" alt=""><span class="ct-word"> CONSOLE</span></button>
+      <button class="consoleTab" id="consoleTab" title="open the station console" aria-label="open the station console" aria-expanded="false"><img data-icon="console" alt=""><span class="ct-word"> CONSOLE</span></button>
       <button class="archbtn" id="archiveBtn" title="archive — recently aired"><img data-icon="arch-trail" alt=""> ARCHIVE · <span id="archCount">0</span> aired</button>
       <svg class="constell" id="constell" aria-label="archive constellation"></svg>
       <div class="corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -873,6 +875,7 @@ function render(state) {
     lb.hidden = false;
     $("likeCount").textContent = (state.likes && state.likes[cur.id]) || 0;
     lb.classList.toggle("liked", liked.has(cur.id));
+    lb.setAttribute("aria-pressed", String(liked.has(cur.id)));
     lb.disabled = liked.has(cur.id);
     lb.onclick = () => like(cur.id);
     // progress
@@ -1347,16 +1350,17 @@ setInterval(() => {
 }, 10000);
 
 /* ------------------------------------------------------------ console drawer */
-$("consoleTab").onclick = () => { $("console").hidden = !$("console").hidden; };
+$("consoleTab").onclick = () => { const open = $("console").hidden; $("console").hidden = !open; $("consoleTab").setAttribute("aria-expanded", String(open)); };
 $("archiveBtn").onclick = () => {
   $("console").hidden = false;
+  $("consoleTab").setAttribute("aria-expanded", "true");
   const h = $("history");
   if (h) h.scrollIntoView({ behavior: "smooth", block: "start" });
   const p = $("wakePanel");
   p.classList.add("flash");
   setTimeout(() => p.classList.remove("flash"), 1400);
 };
-window.addEventListener("keydown", (e) => { if (e.key === "Escape") $("console").hidden = true; });
+window.addEventListener("keydown", (e) => { if (e.key === "Escape") { $("console").hidden = true; $("consoleTab").setAttribute("aria-expanded", "false"); } });
 
 /* ------------------------------------------------------------ constellation archive:
    every aired song is a star; the line is the station's memory. tap to replay. */
@@ -1398,7 +1402,13 @@ window.addEventListener("keydown", (e) => {
 });
 
 $("skipBtn").onclick = async () => {
-  await fetch("/api/skip", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ via: "button" }) });
+  try {
+    const r = await fetch("/api/skip", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ via: "button" }) });
+    if (!r.ok) throw new Error("http " + r.status);
+    jamToast("skipped for everyone — the station moved on");
+  } catch {
+    jamToast("the skip didn't land — the station is restarting, try again");
+  }
   if (mode === "archive") setMode("live");
   fetchState();
 };
@@ -1485,7 +1495,11 @@ $("tune").onclick = () => {
   $("tune").style.display = "none";
   ensureAnalyser();
   fetchState().then(() => alignLive(true));
+  $("playBtn").focus({ preventScroll: true }); // keyboard entry: the veil hands focus to play
 };
+$("tune").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("tune").click(); }
+});
 
 fetchState();
 setInterval(fetchState, 4000);
