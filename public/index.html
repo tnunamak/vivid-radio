@@ -177,6 +177,22 @@
   .shell .brandbar { justify-content: flex-start; gap: 12px; }
   .shell .brandbar .lamps { margin-left: 2px; }
   .shell .deckpanel .face { box-shadow: none; }
+  /* compact shard: the world gets the middle of the screen */
+  .np-row { display: flex; align-items: center; gap: 12px; }
+  .np-row #npCover { width: 52px; height: 52px; border-radius: 12px; flex: 0 0 52px; }
+  .np-main { flex: 1; min-width: 0; }
+  .np-row .np-title { font-size: 20px; margin: 0; }
+  .np-row .np-progress { margin: 6px 0 0; height: 3px; }
+  .np-row .np-lyricline { margin-top: 4px; font-size: 11px; }
+  .np-state { margin-top: 8px; margin-bottom: 0; font-size: 10px; letter-spacing: .14em; }
+  .np-story { display: none; }
+  /* transport pinned to the thumb zone; ticker floats above it */
+  .shell .deckpanel { position: fixed; left: 12px; right: 12px; bottom: 14px; z-index: 40; margin: 0; }
+  .ticker { position: fixed; left: 0; right: 0; bottom: 88px; text-align: center; margin: 0; z-index: 39; }
+  @media (max-width: 899px) {
+    .deckpanel .vu, .deckpanel .counters { display: none; }
+    #foot { display: none; }
+  }
   /* the plate is glass, not a brass vault */
   .shell .porthole { margin-top: 10px; padding: 0; background: transparent; box-shadow: none; }
   .shell .porthole::before { display: none; }
@@ -341,19 +357,23 @@
       <section class="porthole">
         <div class="glass">
           <div class="np">
+            <div class="np-row">
+              <img id="npCover" alt="" hidden>
+              <div class="np-main">
+                <div class="np-title" id="npTitle">—</div>
+                <div class="np-progress"><i id="npBar"></i></div>
+                <div class="np-lyricline" id="npLyricLine" hidden></div>
+              </div>
+              <button class="likebtn" id="likeBtn" hidden>♥ <span id="likeCount">0</span></button>
+            </div>
             <div class="np-state">
               <span id="npGlyph">◌</span><span id="npStateText">the tank is quiet</span>
               <button class="modechip" id="modeChip" hidden>archive — back to live</button>
             </div>
-            <img id="npCover" alt="" hidden>
-            <div class="np-title" id="npTitle">—</div>
-            <div class="np-lyricline" id="npLyricLine" hidden></div>
-            <div class="np-progress"><i id="npBar"></i></div>
-            <div class="np-tags" id="npTags"></div>
-            <div class="np-note" id="npNote"></div>
-            <div class="np-from" id="npFrom"></div>
-            <div class="np-actions">
-              <button class="likebtn" id="likeBtn" hidden>♥ <span id="likeCount">0</span></button>
+            <div class="np-story">
+              <div class="np-tags" id="npTags"></div>
+              <div class="np-note" id="npNote"></div>
+              <div class="np-from" id="npFrom"></div>
             </div>
           </div>
         </div>
