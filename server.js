@@ -29,7 +29,11 @@ const CONFIG = {
   musicModel: process.env.MUSIC_MODEL || "ace-music-v1-flash",
   llmModel: process.env.LLM_MODEL || "fast",
   reasoningEffort: process.env.REASONING_EFFORT || "",
-  songSeconds: Math.min(600, Math.max(30, parseInt(process.env.SONG_SECONDS || "120", 10))),
+  // real songs have real lengths: every track is 2:30-4:00, varied like radio
+  songLenMin: 150, songLenMax: 240,
+  // ACE renders "up to" a duration and truncates mid-phrase at the cap, so
+  // ask for headroom beyond the written lyrics and let the outro land.
+  endingHeadroom: 25,
   queueTarget: Math.max(1, parseInt(process.env.QUEUE_TARGET || "2", 10)),
   historyLimit: 60,
   eventLimit: 80,
@@ -72,6 +76,144 @@ function emit(kind, text) {
     state.events = state.events.slice(-CONFIG.eventLimit);
   }
   saveState();
+}
+
+// ---------------------------------------------------------------- listeners
+// Anyone can paste a playlist link (YouTube/Spotify) or a list of songs.
+// We extract real tracks, then run them through the same style-understanding
+// pass so their taste becomes a template source the station can mix in.
+const LISTENERS_FILE = path.join(CONFIG.dataDir, "listeners.json");
+let listeners = [];
+try { listeners = JSON.parse(fs.readFileSync(LISTENERS_FILE, "utf8")); } catch { /* first run */ }
+function saveListeners() {
+  fs.mkdirSync(CONFIG.dataDir, { recursive: true });
+  fs.writeFileSync(LISTENERS_FILE, JSON.stringify(listeners, null, 1));
+}
+
+function walk(node, visit) {
+  if (!node || typeof node !== "object") return;
+  visit(node);
+  if (Array.isArray(node)) { for (const n of node) walk(n, visit); }
+  else { for (const k of Object.keys(node)) walk(node[k], visit); }
+}
+
+async function fetchText(url) {
+  const res = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36" } });
+  if (!res.ok) throw new Error(`fetch ${res.status}`);
+  return res.text();
+}
+
+async function spotifyPlaylistTitles(url) {
+  const html = await fetchText(url);
+  const m = html.match(/<script id="__NEXT_DATA__"[^>]*>(.+?)<\/script>/s);
+  if (!m) return [];
+  const out = [];
+  walk(JSON.parse(m[1]), (n) => {
+    if (n && (n.__typename === "Track" || n.type === "track" || (typeof n.uri === "string" && n.uri.startsWith("spotify:track")))) {
+      const title = n.name || n.title;
+      if (title) {
+        const artist = (n.artists || []).map((a) => a.name).filter(Boolean).join(", ") || "";
+        out.push(artist ? `${artist} — ${title}` : title);
+      }
+    }
+  });
+  return out.slice(0, 80);
+}
+
+async function extractTitles(input) {
+  const text = String(input || "");
+  // a bare Spotify username: scrape their public profile for playlists
+  if (/^[\w.@-]{2,40}$/.test(text) && !/^\d+$/.test(text)) {
+    try {
+      const html = await fetchText("https://open.spotify.com/user/" + text.replace(/^@/, ""));
+      const links = [...new Set((html.match(/playlist\/[A-Za-z0-9]{22}/g) || []))].slice(0, 3);
+      const titles = [];
+      for (const l of links) {
+        const t = await spotifyPlaylistTitles("https://open.spotify.com/playlist/" + l.slice(9));
+        titles.push(...t);
+        if (titles.length >= 80) break;
+      }
+      if (titles.length) return titles.slice(0, 80);
+    } catch { /* fall through to free text */ }
+  }
+  if (/youtube\.com|youtu\.be/.test(text)) {
+    const html = await fetchText(text);
+    let m = html.match(/ytInitialData\s*=\s*(\{.+?\});\s*<\/script>/s) ||
+            html.match(/window\[["']ytInitialData["']\]\s*=\s*(\{.+?\});/s);
+    if (m) {
+      const titles = [];
+      walk(JSON.parse(m[1]), (n) => {
+        const r = n.playlistVideoRenderer;
+        if (r && r.title) {
+          const t = r.title.runs ? r.title.runs.map((x) => x.text).join("") : r.title.simpleText;
+          if (t) titles.push(t);
+        }
+      });
+      if (titles.length) return titles.slice(0, 80);
+    }
+  }
+  if (/open\.spotify\.com/.test(text)) {
+    const out = await spotifyPlaylistTitles(text);
+    if (out.length) return out;
+  }
+  // free text: one song/artist per line, or comma separated
+  return text.split(/[\n,;]+/).map((s) => s.trim()).filter((s) => s.length > 2).slice(0, 80);
+}
+
+async function chatJSONFast(system, user) {
+  const res = await fetch(CONFIG.gatewayBase + "/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + CONFIG.apiKey, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "fast",
+      messages: [{ role: "system", content: system }, { role: "user", content: user }],
+      stream: false,
+    }),
+  });
+  if (!res.ok) throw new Error(`chat ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const d = await res.json();
+  const m = d.choices[0].message.content.match(/\{[\s\S]*\}/) || d.choices[0].message.content.match(/\[[\s\S]*\]/);
+  if (!m) throw new Error("no JSON in fast response");
+  return JSON.parse(m[0]);
+}
+
+const STYLE_SYSTEM =
+  "You tag songs for a music AI. Given lines of songs, return JSON array of " +
+  '{"title": string, "artist": string, "tags": [3-6 lowercase ACE-Step style descriptors]} ' +
+  "(genre, mood, instruments, tempo, vocals). Split 'Artist - Title' lines. " +
+  "If a line names one artist with many songs, tag each generically. JSON only.";
+
+async function ingestListener(name, input) {
+  const titles = await extractTitles(input);
+  if (!titles.length) throw new Error("no tracks found in that input");
+  emit("listener", `Indexing ${name}'s taste — ${titles.length} tracks`);
+  const songs = [];
+  for (let i = 0; i < titles.length; i += 40) {
+    const batch = titles.slice(i, i + 40);
+    let tagged;
+    try {
+      tagged = await chatJSONFast(STYLE_SYSTEM, batch.map((t, j) => `${j + 1}. ${t}`).join("\n"));
+    } catch {
+      tagged = batch.map((t) => ({ title: t, artist: "", tags: [] }));
+    }
+    if (!Array.isArray(tagged)) tagged = [tagged];
+    for (const t of tagged) {
+      if (t && t.title) songs.push({
+        title: String(t.title).slice(0, 90),
+        artist: String(t.artist || "").slice(0, 60),
+        tags: Array.isArray(t.tags) ? t.tags.slice(0, 6).map((x) => String(x).toLowerCase()) : [],
+      });
+    }
+  }
+  listeners = listeners.filter((l) => l.name.toLowerCase() !== String(name).toLowerCase());
+  listeners.push({ name: String(name).slice(0, 40), source: String(input).slice(0, 300), songs, addedAt: Date.now() });
+  saveListeners();
+  emit("listener", `${name}'s taste is on the shelf — ${songs.length} songs indexed`);
+}
+
+function findListener(directive) {
+  const d = String(directive || "").toLowerCase();
+  return listeners.find((l) => d.includes(l.name.toLowerCase())) || null;
 }
 
 // ---------------------------------------------------------------- taste
@@ -153,7 +295,15 @@ function pickTemplateSet(directive) {
     chosen.add(i);
   }
   while (chosen.size < 9) chosen.add(randomInt(styleIndex.songs.length));
-  return [...chosen].map((i) => styleIndex.songs[i]);
+  const out = [...chosen].map((i) => styleIndex.songs[i]);
+  // if the directive names a listener, mix up to 4 songs from their taste in
+  const named = findListener(directive);
+  if (named && named.songs.length) {
+    for (const s of shuffle(named.songs).slice(0, 4)) {
+      out.push({ title: s.title, artist: s.artist || "?", tags: s.tags, source: `${named.name}'s taste` });
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- gateway
@@ -198,16 +348,24 @@ const SYSTEM =
   '- tags: at most 7 lowercase ACE-Step descriptors (genre, mood, instruments, ' +
   "tempo, vocal style). If the piece is instrumental, include \"instrumental\" " +
   "and set lyrics to exactly \"[Instrumental]\".\n" +
-  "- lyrics: section-tagged ([Verse], [Chorus], [Bridge], [Outro]), roughly " +
-  "90-140 words for a two-to-three minute song, ending with an [Outro] of two " +
-  "short repeating lines that suit a fade-out.\n" +
+  "- lyrics: section-tagged ([Verse], [Chorus], [Bridge], [Outro], [End]), " +
+  "sized to the TARGET LENGTH in the user prompt (roughly 0.55 words per " +
+  "second of sung lyrics).\n" +
+  "- endings matter: the renderer gets a duration cap a few seconds past your " +
+  "lyrics. Write the song so the music RESOLVES and lands before the cap: " +
+  "the last [Outro] is one or two short lines that settle on a resolved " +
+  "cadence, then a final [End] section tag. Never make a long repeating " +
+  "vamp the only ending.\n" +
   "- note: one short line for the station feed explaining your choice, e.g. " +
   "\"djent tribute to Polyphia shaped by the heavy request\".";
 
-function writeSongPrompt(directive, templates, seedWords) {
+function writeSongPrompt(directive, templates, seedWords, targetLen) {
   const lines = templates.map((t, i) =>
     `${i + 1}. "${t.title}" — ${t.artist} [${t.tags.join(", ")}] (from "${t.source}")`);
   return [
+    `TARGET LENGTH: about ${targetLen} seconds of music — a real radio song, not a loop.`,
+    `Sung-word budget: roughly ${Math.round(targetLen * 0.55)} words across all sections.`,
+    "",
     `STATION DIRECTIVE: ${directive ? `"${directive}"` : "none — free-play from the library"}`,
     "",
     "TEMPLATE SET from Tim's library. Pick what fits the directive, blend two " +
@@ -220,10 +378,10 @@ function writeSongPrompt(directive, templates, seedWords) {
   ].join("\n");
 }
 
-async function writeSong(directive) {
+async function writeSong(directive, targetLen) {
   const templates = pickTemplateSet(directive);
   const seedWords = sampleSeedWords(8);
-  const song = await chatJSON(SYSTEM, writeSongPrompt(directive, templates, seedWords));
+  const song = await chatJSON(SYSTEM, writeSongPrompt(directive, templates, seedWords, targetLen));
   if (!song.title || !Array.isArray(song.tags) || !song.lyrics) {
     throw new Error("LLM song incomplete: " + JSON.stringify(song).slice(0, 200));
   }
@@ -233,6 +391,7 @@ async function writeSong(directive) {
     lyrics: String(song.lyrics),
     note: String(song.note || "").slice(0, 160),
     templates,
+    duration: targetLen,
   };
 }
 
@@ -244,7 +403,7 @@ async function renderSong(song) {
       model: CONFIG.musicModel,
       tags: song.tags,
       lyrics: song.lyrics,
-      duration: CONFIG.songSeconds,
+      duration: Math.min(600, (song.duration || CONFIG.songLenMin) + CONFIG.endingHeadroom),
     }),
   });
   if (!res.ok) throw new Error(`audio ${res.status}: ${(await res.text()).slice(0, 200)}`);
@@ -322,7 +481,7 @@ function advanceTimeline(now = Date.now(), quiet = false) {
   let changed = false;
   if (state.current) {
     const meta = trackInfo(state.current.id);
-    const dur = (meta && meta.durationSec) || CONFIG.songSeconds;
+    const dur = (meta && meta.durationSec) || CONFIG.songLenMin;
     if (now - state.current.startedAt >= dur * 1000) {
       state.history.unshift({ id: state.current.id, airedAt: state.current.startedAt });
       state.current = null;
@@ -354,9 +513,10 @@ function advanceTimeline(now = Date.now(), quiet = false) {
 // ---------------------------------------------------------------- engine
 async function generateTrack() {
   const directive = state.directive.text;
-  const song = await writeSong(directive);
+  const targetLen = CONFIG.songLenMin + Math.round(Math.random() * (CONFIG.songLenMax - CONFIG.songLenMin));
+  const song = await writeSong(directive, targetLen);
   emit("write", song.note
-    ? `Writing "${song.title}" — ${song.note}`
+    ? `Writing "${song.title}" (${Math.round(targetLen / 60)}:${String(targetLen % 60).padStart(2, "0")}) — ${song.note}`
     : `Writing "${song.title}"`);
 
   emit("render", `Teaching ACE to play "${song.title}"`);
@@ -440,7 +600,7 @@ app.get("/api/state", (_req, res) => {
       musicModel: CONFIG.musicModel,
       llmModel: CONFIG.llmModel,
       reasoningEffort: CONFIG.reasoningEffort || null,
-      songSeconds: CONFIG.songSeconds,
+      songLengths: [CONFIG.songLenMin, CONFIG.songLenMax],
       queueTarget: CONFIG.queueTarget,
       songsReady: state.queue.length,
       generating,
@@ -455,11 +615,20 @@ app.get("/api/state", (_req, res) => {
     directive: state.directive,
     current: cur,
     likes: state.likes,
+    listeners: listeners.map((l) => ({ name: l.name, songCount: l.songs.length, addedAt: l.addedAt })),
     queue: state.queue.map(trackInfo).filter(Boolean),
     history: state.history.slice(0, 24).map((h) =>
       Object.assign(trackInfo(h.id) || {}, { airedAt: h.airedAt })).filter((t) => t.id),
     events: state.events.slice(-30),
   });
+});
+
+app.post("/api/listeners", (req, res) => {
+  const name = String(req.body.name || "").trim().slice(0, 40);
+  const input = String(req.body.input || "").trim().slice(0, 400);
+  if (!name || !input) return res.status(400).json({ error: "name and input required" });
+  ingestListener(name, input).catch((e) => emit("listener", `Could not read ${name}'s list: ${String(e.message || e).slice(0, 120)}`));
+  res.json({ accepted: true });
 });
 
 app.post("/api/likes", (req, res) => {

@@ -324,6 +324,17 @@
       </section>
 
       <section class="panel">
+        <h2><span class="dot"></span>listeners' taste</h2>
+        <div class="directive-now" style="border-left-color:var(--kelp)">paste a playlist link, a Spotify username, or a list of songs — the station learns the style and can mix it in. say “mix in <b>name</b>'s taste” to retune with it.</div>
+        <div id="listenerList"></div>
+        <form class="retune-row" id="listenerForm" style="margin-top:10px">
+          <input type="text" id="listenerName" placeholder="your name" maxlength="40" style="flex:0 1 110px">
+          <input type="text" id="listenerInput" placeholder="spotify username, playlist link, or songs" maxlength="400">
+          <button class="ghost" type="submit">ADD TASTE</button>
+        </form>
+      </section>
+
+      <section class="panel">
         <h2><span class="dot"></span>studio feed</h2>
         <div class="feed" id="feed"></div>
       </section>
@@ -679,6 +690,22 @@ function render(state) {
     ? `the station is tuned to: <b>“${escapeHtml(d.text)}”</b>${d.by ? ` — asked by ${escapeHtml(d.by)}` : ""}. the next song the studio writes honors it.`
     : `no directive yet — every song is generated live, grown from Tim's library. <b>anyone can ask for anything</b>; it will answer with the version Tim would like the most.`;
 
+  // listeners
+  const ll = $("listenerList");
+  ll.innerHTML = "";
+  if ((state.listeners || []).length) {
+    for (const l of state.listeners) {
+      const row = document.createElement("div");
+      row.className = "track-row";
+      row.innerHTML = `<span class="hue" style="color:var(--kelp)"></span><span class="t"><b></b><span></span></span>`;
+      row.querySelector("b").textContent = l.name;
+      row.querySelector(".t span").textContent = `${l.songCount} songs indexed — retune with “mix in ${l.name}'s taste”`;
+      ll.appendChild(row);
+    }
+  } else {
+    ll.innerHTML = `<div class="empty">no one has added their taste yet</div>`;
+  }
+
   const feed = $("feed");
   const key = evs.length ? evs[evs.length - 1].t + "|" + evs[evs.length - 1].text : null;
   feed.innerHTML = "";
@@ -754,10 +781,23 @@ audio.onloadedmetadata = () => {
 };
 audio.onplay = updatePlayBtn;
 audio.onpause = updatePlayBtn;
+let endedAt = 0;
 audio.onended = () => {
-  playingId = null;
-  if (mode === "archive") { setMode("live"); }
-  fetchState();
+  if (mode === "archive") { setMode("live"); return; }
+  // The song finished. The server timeline owns the next move: WAIT for it
+  // to advance instead of reloading the same song from its own end (that was
+  // the restart loop). If the server is stuck (bad duration metadata), skip.
+  endedAt = Date.now();
+  const wait = setInterval(() => {
+    const cur = state && state.current;
+    if (!cur || cur.id !== playingId) {
+      clearInterval(wait);
+      fetchState();
+    } else if (Date.now() - endedAt > 8000) {
+      clearInterval(wait);
+      fetch("/api/skip", { method: "POST" }).then(() => fetchState()).catch(() => {});
+    }
+  }, 700);
 };
 function updatePlayBtn() { $("playBtn").textContent = audio.paused ? "▶" : "⏸"; }
 
@@ -795,6 +835,20 @@ async function like(id) {
   try { await fetch("/api/likes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, by: $("byInput").value.trim() }) }); } catch {}
   if (state) { state.likes[id] = (state.likes[id] || 0) + 1; render(state); }
 }
+
+$("listenerForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const name = $("listenerName").value.trim();
+  const input = $("listenerInput").value.trim();
+  if (!name || !input) return;
+  await fetch("/api/listeners", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, input }),
+  });
+  $("listenerInput").value = "";
+  fetchState();
+};
 
 $("retuneForm").onsubmit = async (e) => {
   e.preventDefault();

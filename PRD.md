@@ -84,3 +84,11 @@ and lean on it hard.
 4. Mobile-first UI built against the chosen generated art direction.
 5. `impeccable detect` clean (one batch fix).
 6. Deployed; URLs working; README/PRD updated.
+## Round 2 ledger (2026-12-07 evening)
+- [x] REAL SONG LENGTHS: every track 2:30-4:00, varied (server `songLenMin/Max`), not all 60s
+- [x] PROPER ENDINGS: render duration = target + 25s headroom; songwriter prompt demands a resolved landing ([Outro] 1-2 lines + [End]); ffmpeg fade is backstop only
+- [x] RESTART-LOOP BUG: client onended now waits for the server timeline instead of reloading the same song (8s stuck-guard -> /api/skip)
+- [x] LISTENER TASTE PIPELINE (no credentialed APIs): paste Spotify username / playlist link / YouTube link / song list -> scrape public pages -> extract tracks -> fast-LLM style tags -> stored in data/listeners.json -> directive "mix in <name>'s taste" injects their songs into the template mix; UI panel to add + list
+- [ ] verify restart-loop fix on the live URL across a track boundary
+- [ ] impeccable detect --json batch pass
+- [x] QUEUE_TARGET=3 on Coolify (queued for next deploy)
