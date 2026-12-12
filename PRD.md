@@ -148,3 +148,11 @@ and lean on it hard.
 - retune + vibe chips, listeners' taste, full feed, up-next → console drawer
 - lens/style switch → fixed chip top-right (unchanged)
 - everything else (PWA, media session, localStorage, veil, copy voice) → unchanged, behind the scenes
+
+## Round 7 ledger (2026-12-13) — world visibility + mobile game controls
+- [x] THE SCENE IS THE SCREEN: compact now-playing shard (52px cover, 20px title, 3px progress, live lyric line, like pill); story content (tags, note, provenance) moved to the details sheet; transport pinned to the thumb zone; ticker floats above it; footer and VU/counters hidden on phones
+- [x] MOBILE GAME CONTROLS: one finger orbits with free azimuth and full polar range (±1.35rad); two fingers pan the focus in the camera plane; pinch zooms (clamped 3.5–42); double-tap recenters on the school; plain tap still pulses it. Verified with synthetic multi-touch (pinch 12→5.0, orbit yaw/pitch change)
+- [x] CAMERA: pulls back so the school reads as a school (lead 0.85 scale, companions 6–12 units out, orbit 12)
+- [x] VISUAL PASS: ordered dither + finer quantization kills the ruler-straight posterize seams in the watercolor pass; bell grain breaks rainbow banding; marine snow becomes soft round dots; ticker gets a shadow backing; volume slider removed from the phone deck (OS media keys own volume) so it no longer collides with the CONSOLE tab; constellation moved off the glass shard into empty sky
+- [x] DEBUG HOOK: window.__jam exposes dist/yaw/pitch/pan/style for control tests
+- [ ] verify the seam fix and the school framing on the user's real phone
