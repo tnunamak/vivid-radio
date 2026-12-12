@@ -121,3 +121,9 @@ and lean on it hard.
 - [x] Future-game core documented: scene graph (jelly, snow, shafts, camera) is style-agnostic; styles are swappable post passes, so new pipelines = new fragment shader or material set, and the world can grow inputs/interaction later
 - [ ] verify cast menu appears on the user's actual phone (Android Cast picker or iOS AirPlay)
 - [x] THE ABYSS as impossible place (not literal ocean): shader sky-dome follows the camera — violet depth, solar-gold horizon band braided around the whole world, two aurora curtains (teal/coral + gold) flowing over it, sun-core bloom, star sparkle; halo rings orbit the jellyfish; light shafts edge-faded. Verified on mobile in every stylization
+- [x] WORLD BUILD (round 5): the rendered scene is the world — fullscreen fixed canvas under a floating UI (.shell z-index above it), no contained hero box; 2D `#sea` retired
+- [x] SCHOOL: one companion jellyfish the camera follows + six smaller ones on their own drift paths, varied scale and bioluminescent color pairs
+- [x] MUSIC VISUALIZATION: analyser bands (bass/mid/treble) → bell glow + ring flashes; beat detection via bass flux against a smoothed average, pulse rate locked to the track's bpm tag when present; a slow energy integrator (energy += (loud-energy)*0.04) makes the world remember how the music has been moving, driving aurora intensity and snow drift
+- [x] STORY INPUTS: track tags tint the whole sky (nostalgic→violet, tropical→teal, heavy→coral, acoustic→warm); station history length adds star sparkle (the world remembers what has aired); tap on the scene pulses the school; drag orbits
+- [x] SENSORS: devicemotion tilts the camera and view (iOS permission requested on first tap); AmbientLightSensor (where available) dims/brightens the water with the room
+- [x] style pipelines unchanged and still instant-switchable behind the single post pass
