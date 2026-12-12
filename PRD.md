@@ -345,5 +345,15 @@ Issues collected from the whole conversation and their status:
   /api/state is unreachable the TV shows the song's name instead of "Cast audio".
 - Tim's manual step remains: register the Custom Receiver URL in the Cast developer console
   and swap the one sender constant; dot verified everything short of a real Chromecast.
+
+## Round 19 ledger (2026-06-25) — critique B degraded, detector re-run here
+
+- B arrived without tooling (no impeccable launcher, no live browser on muse's VM); its
+  manual scan named the same a11y gaps critique A did, and those are fixed: explicit
+  aria-labels on skip/cast/sleep, row likes carry name + pressed state, ⓘ named.
+- Detector re-run on the owner machine: 23 findings, 19 after the 11px floor; the residue is
+  logged false positives in ROADMAP §3 (procedural icons, diegetic glows, porthole rivets,
+  committed mono voice).
+- Standing note honored: only dot and muse were dispatched for both assessments.
 - Verified on the live 430×932 build: 44×44 satellite boxes, aria states flip, Enter on the
   veil dismisses it and focuses Play, drawer pills stack.

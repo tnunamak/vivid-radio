@@ -78,6 +78,19 @@ cannot lose them. Each one is checked against every deploy.
   chrome pass. Now a radial shadow pool that fades to zero before its edges: legibility without
   a box. Ticker lifted above the archive row (it collided with it); the like count stacks under
   the heart disc instead of floating beside it. Verified at 430×932.
+- round 19 (impeccable critique B + detector, re-run on the owner machine):
+  muse's VM has no impeccable launcher and no live browser, so B arrived degraded — its
+  manual scan is the usable half and it named the same a11y gaps critique A did. Those are
+  fixed: explicit aria-labels on skip/cast/sleep (sleep keeps its state in both name and
+  aria), row like buttons carry a name and pressed state, and the ⓘ detail buttons are named.
+  The detector half was re-run here: 23 → 19 findings; the 11px floor is now real (every mono
+  micro-label and the ticker/hint sit at 11–12px). The remaining 19 are logged false positives:
+  12 broken-image are the procedural data-icon imgs (src assigned from generated canvases at
+  runtime), 2 dark-glow are diegetic (the LIVE word and the panel flash are this world's
+  bioluminescence), 1 radial-halo is the brass porthole rivets, 1 wide-tracking and 2
+  overused-font are the committed instrument-panel mono voice. B's environment blocker stands:
+  muse's VM has no impeccable launcher and no live browser — run detect/critique on the owner
+  machine or install the skill on the VM before dispatching.
 - round 18 (the abyss on the TV): dot's custom Web Receiver landed at /cast — a 1920×1080
   procedural Three.js school with a quiet title/artist block, cover, karaoke line and LIVE
   chip; CAF binds one audio element through Google's mediaElement option; /api/state keeps
