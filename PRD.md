@@ -287,3 +287,16 @@ Issues collected from the whole conversation and their status:
 - Fleet note: the dot job needed three dispatches — authority_claim lint false-positive on
   "one free slot" (fixed by Lead's diagnosis, logged as a dalan defect), undeclared
   `~/.agents` instruction paths (fixed by inlining the contract). Complaint filed with Lead.
+
+## Round 15 ledger (2026-06-25) — the plate becomes light, not furniture
+
+- Round 14 removed the glass but the base `.np` gradient still painted a hard dark rectangle on
+  phones. Replaced with a radial shadow pool (rgba(4,10,16,.52) → 0 by 74%): the title, LIVE
+  word and lyric line stay legible on any palette and the world never sees a box edge.
+- The status ticker collided with the archive button at 430×932; lifted from bottom 88px to
+  152px, above the archive row at every width.
+- The like count floated beside the heart disc over the bright water; it now stacks under the
+  disc inside the button with a hard text-shadow. Nothing lost: count, heart, transport, archive,
+  ticker, lens chip all still present, one thumb row.
+- Verified on the live URL at 430×932 after each deploy; computed styles checked in the same
+  session (radial background live, ticker top 765 vs archive top 782).

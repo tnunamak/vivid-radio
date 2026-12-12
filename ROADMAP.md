@@ -44,6 +44,10 @@ unmerged) · **OPEN** (not started) · **DROPPED** (decided against, reason give
   bare text over the world (text-shadow, no glass, no hairline); the status word rides the
   shard and shortens to "● LIVE"/"● ENCORE" on phones; the console shrinks to its lantern so
   the thumb zone keeps one clear row. Verified at 430×932.
+- round 15: the phone plate was still a hard dark rectangle — the base gradient survived the
+  chrome pass. Now a radial shadow pool that fades to zero before its edges: legibility without
+  a box. Ticker lifted above the archive row (it collided with it); the like count stacks under
+  the heart disc instead of floating beside it. Verified at 430×932.
 
 - presence-gate freeze between ticks — **VERIFIED benign**: `/api/state` and `/api/skip`
   both run `advanceTimeline()` on a fresh clock before answering, so the freeze is only
