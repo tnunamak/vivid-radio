@@ -558,7 +558,7 @@ async function generateTrack() {
 async function engineLoop() {
   while (true) {
     try {
-      if (!generating && state.queue.length < CONFIG.queueTarget) {
+      if (!generating && state.queue.length < CONFIG.queueTarget && hasListeners()) {
         generating = true;
         lastError = null;
         await generateTrack();
@@ -581,6 +581,10 @@ function trackInfo(id) {
   } catch { return null; }
 }
 
+// presence: the station only spends gateway cycles while somebody is tuned in
+let lastSeen = 0;
+const hasListeners = () => Date.now() - lastSeen < 90_000;
+
 const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
@@ -588,6 +592,7 @@ app.use(express.static(path.join(__dirname, "public")));
 app.get("/healthz", (_req, res) => res.json({ ok: true }));
 
 app.get("/api/state", (_req, res) => {
+  lastSeen = Date.now();
   advanceTimeline();
   const cur = state.current ? Object.assign(trackInfo(state.current.id) || {}, {
     startedAt: state.current.startedAt,
@@ -675,6 +680,7 @@ app.post("/api/skip", (req, res) => {
 });
 
 app.get("/audio/:id", (req, res) => {
+  lastSeen = Date.now();
   const id = req.params.id;
   if (!/^[a-f0-9]{16}$/.test(id)) return res.status(400).end();
   const meta = trackInfo(id);
