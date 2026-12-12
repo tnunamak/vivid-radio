@@ -675,7 +675,7 @@ function render(state) {
   } else {
     $("npGlyph").textContent = "◌";
     $("npStateText").textContent = s.generating ? "the studio is writing the next song…" : "the tank is quiet";
-    $("npTitle").textContent = "—";
+    $("npTitle").textContent = "the tank is quiet — composing the next song";
     $("npTags").innerHTML = "";
     $("npNote").textContent = "";
     $("npFrom").innerHTML = "";
@@ -788,12 +788,14 @@ audio.onended = () => {
   // to advance instead of reloading the same song from its own end (that was
   // the restart loop). If the server is stuck (bad duration metadata), skip.
   endedAt = Date.now();
-  const wait = setInterval(() => {
+  const wait = setInterval(async () => {
+    await fetchState(); // fresh snapshot — never decide off a stale one
     const cur = state && state.current;
     if (!cur || cur.id !== playingId) {
       clearInterval(wait);
-      fetchState();
-    } else if (Date.now() - endedAt > 8000) {
+    } else if (Date.now() - endedAt > 8000 && cur.elapsedSec < cur.durationSec - 5) {
+      // only skip when the server genuinely still has time left (bad
+      // duration metadata) — a song that just ended advances on its own
       clearInterval(wait);
       fetch("/api/skip", { method: "POST" }).then(() => fetchState()).catch(() => {});
     }
