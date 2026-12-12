@@ -2,13 +2,21 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Jellyfish Jam — vivid.fish</title>
-<meta name="description" content="One global AI radio station. Every song grown from Tim's music library, sung by ACE, retuned by anyone who listens.">
+<meta name="description" content="One global AI radio station. Every song generated live from Tim's music library, sung by ACE, retuned by anyone who listens.">
+<meta name="theme-color" content="#06111b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700;800&family=Geist+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
+  /* ================= Vivid Fish house tokens ================= */
   :root {
     --bg: #06111b; --s1: #0a1a28; --s2: #10263a; --s3: #183752;
     --border: rgba(116,171,222,.18); --border-strong: rgba(147,203,238,.34);
@@ -16,135 +24,159 @@
     --aqua: #82d9df; --aqua2: #a7ddd6; --coral: #f1b4be; --kelp: #64d7a5;
     --warn: #e0bc66; --bad: #ec806e; --info: #82bce0; --sand: #dccb9a;
     --amber: #c99755; --octopus: #b86d76;
-    --panel: rgba(8,22,34,.58); --panel-2: rgba(12,32,50,.66);
+    --panel: rgba(8,22,34,.62); --panel-2: rgba(12,32,50,.7);
     --ink: #031016;
     --sans: "Geist", -apple-system, system-ui, sans-serif;
     --mono: "Geist Mono", ui-monospace, monospace;
-    --radius: 14px;
+    --brass: linear-gradient(160deg, #6d5636, #8a6c42 30%, #55402a 55%, #7a5f3c 80%, #4a3722);
+    --radius: 16px;
   }
   * { box-sizing: border-box; margin: 0; }
-  html { scroll-behavior: smooth; }
   body {
     background: var(--bg); color: var(--text); font: 14px/1.55 var(--sans);
     min-height: 100vh; overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
   }
-  /* grain over the glow */
   body::after {
-    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 3; opacity: .05;
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 3; opacity: .045;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
   }
   #sea { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; }
-  .shell { position: relative; z-index: 2; max-width: 1180px; margin: 0 auto; padding: 18px 18px 60px; }
+  .shell { position: relative; z-index: 2; max-width: 1180px; margin: 0 auto; padding: 14px 14px 70px; }
 
-  /* ------------------------------------------------ top bar */
-  header {
-    display: flex; align-items: center; gap: 14px; padding: 12px 16px;
+  /* ================= brand bar ================= */
+  .brandbar {
+    display: flex; align-items: center; gap: 12px; padding: 10px 14px;
     background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
-    backdrop-filter: blur(16px) saturate(1.2);
+    backdrop-filter: blur(16px) saturate(1.2); flex-wrap: wrap;
   }
   .mark {
-    width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
-    background: radial-gradient(120% 120% at 30% 20%, var(--aqua2), var(--aqua) 45%, #2a7f8f 100%);
-    color: var(--ink); font-weight: 800; font-size: 18px;
-    box-shadow: 0 0 24px rgba(130,217,223,.35);
+    width: 38px; height: 38px; border-radius: 12px; flex: 0 0 38px;
+    background: url("/icon-192.png") center/cover;
+    box-shadow: 0 0 22px rgba(130,217,223,.35);
   }
-  .brand { line-height: 1.15; }
-  .brand b { font-size: 16px; font-weight: 800; letter-spacing: .14em; }
-  .brand span { display: block; font: 500 10px var(--mono); letter-spacing: .22em; color: var(--subtle); text-transform: uppercase; }
-  .lamps { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .brand { line-height: 1.15; min-width: 0; }
+  .brand b { font-size: 15px; font-weight: 800; letter-spacing: .14em; }
+  .brand span { display: block; font: 500 9.5px var(--mono); letter-spacing: .2em; color: var(--subtle); text-transform: uppercase; }
+  .lamps { margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .lamp {
-    display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 999px;
     border: 1px solid var(--border); background: var(--s1);
-    font: 700 10px var(--mono); letter-spacing: .18em; color: var(--subtle); text-transform: uppercase;
+    font: 700 9px var(--mono); letter-spacing: .16em; color: var(--subtle); text-transform: uppercase;
   }
-  .lamp i { width: 8px; height: 8px; border-radius: 50%; background: var(--s3); transition: all .5s; }
+  .lamp i { width: 7px; height: 7px; border-radius: 50%; background: var(--s3); transition: all .5s; }
   .lamp.on { color: var(--text); border-color: var(--border-strong); }
   .lamp.on i { box-shadow: 0 0 10px currentColor; background: currentColor; }
   .lamp.live.on { color: var(--kelp); } .lamp.writing.on { color: var(--warn); }
   .lamp.render.on { color: var(--coral); }
-  .one-stream { font: 500 10px var(--mono); letter-spacing: .18em; color: var(--subtle); text-transform: uppercase; }
 
-  /* ------------------------------------------------ deck layout */
-  .deck { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; margin-top: 14px; align-items: stretch; }
-  .window {
-    display: flex; flex-direction: column; justify-content: flex-end; gap: 12px;
-    min-height: 620px; position: relative;
+  /* ================= porthole (the window into the sea) ================= */
+  .porthole {
+    margin-top: 14px; position: relative; border-radius: 30px; padding: 13px;
+    background: var(--brass);
+    box-shadow: 0 24px 70px rgba(0,0,0,.55), inset 0 2px 3px rgba(255,235,200,.28), inset 0 -3px 8px rgba(0,0,0,.5);
   }
-  .stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .porthole::before {  /* rivets */
+    content: ""; position: absolute; inset: 4px; border-radius: 26px; pointer-events: none;
+    background:
+      radial-gradient(circle 3px at 14px 14px, #e8d3ac 0 40%, #2e2114 60%, transparent 61%) ,
+      radial-gradient(circle 3px at calc(100% - 14px) 14px, #e8d3ac 0 40%, #2e2114 60%, transparent 61%),
+      radial-gradient(circle 3px at 14px calc(100% - 14px), #e8d3ac 0 40%, #2e2114 60%, transparent 61%),
+      radial-gradient(circle 3px at calc(100% - 14px) calc(100% - 14px), #e8d3ac 0 40%, #2e2114 60%, transparent 61%);
+    background-repeat: no-repeat;
+  }
+  .porthole .glass {
+    position: relative; border-radius: 20px; overflow: hidden;
+    box-shadow: inset 0 0 0 1px rgba(255,235,200,.16), inset 0 0 60px rgba(2,8,14,.55);
+    min-height: 420px; display: flex; flex-direction: column; justify-content: flex-end;
+  }
+  @media (min-width: 900px) { .porthole .glass { min-height: 560px; } }
 
-  /* ------------------------------------------------ now playing plate */
+  /* now-playing plate, engraved glass over the water */
   .np {
-    padding: 22px 24px; border-radius: var(--radius);
-    background: linear-gradient(180deg, rgba(12,32,50,.4), rgba(8,22,34,.52));
-    border: 1px solid var(--border-strong); backdrop-filter: blur(10px) saturate(1.25);
-    box-shadow: 0 18px 60px rgba(0,0,0,.45), inset 0 1px 0 rgba(147,203,238,.14);
-    text-shadow: 0 1px 12px rgba(4,11,19,.8);
-    position: relative; overflow: hidden;
+    position: relative; padding: 16px 18px;
+    background: linear-gradient(180deg, rgba(10,26,40,.55), rgba(6,15,24,.72));
+    backdrop-filter: blur(8px); border-top: 1px solid rgba(147,203,238,.25);
+    text-shadow: 0 1px 10px rgba(4,11,19,.85);
   }
-  .np::before {
-    content: ""; position: absolute; inset: 0; pointer-events: none;
-    background: radial-gradient(90% 140% at 85% -20%, rgba(130,217,223,.14), transparent 55%);
+  .np-state { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font: 700 9.5px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--subtle); margin-bottom: 8px; }
+  .np-state .modechip {
+    padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border-strong);
+    color: var(--aqua); background: rgba(130,217,223,.08); cursor: pointer; letter-spacing: .16em;
   }
-  .np-state { display: flex; align-items: center; gap: 10px; font: 700 10px var(--mono); letter-spacing: .22em; text-transform: uppercase; color: var(--subtle); margin-bottom: 10px; }
-  .np-state .glyph { font-size: 13px; }
-  .np-title { font-size: clamp(26px, 4.4vw, 42px); font-weight: 800; letter-spacing: -.01em; line-height: 1.08; margin-bottom: 8px; }
-  .np-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-  .tag {
-    font: 500 11px var(--mono); padding: 3px 9px; border-radius: 999px;
-    border: 1px solid currentColor; opacity: .95;
-  }
-  .np-note { color: var(--coral); font-style: italic; margin-bottom: 8px; min-height: 1em; }
-  .np-from { color: var(--muted); font-size: 13px; }
+  .np-title { font-size: clamp(26px, 7vw, 44px); font-weight: 800; letter-spacing: -.01em; line-height: 1.05; margin-bottom: 8px; overflow-wrap: anywhere; }
+  .np-progress { height: 4px; border-radius: 999px; background: rgba(147,203,238,.18); margin-bottom: 10px; overflow: hidden; }
+  .np-progress i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--aqua), var(--kelp)); box-shadow: 0 0 10px var(--aqua); }
+  .np-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 9px; }
+  .tag { font: 500 10.5px var(--mono); padding: 3px 8px; border-radius: 999px; border: 1px solid currentColor; }
+  .np-note { color: var(--coral); font-style: italic; margin-bottom: 7px; min-height: 1em; }
+  .np-from { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
   .np-from b { color: var(--text); font-weight: 600; }
+  .np-actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .likebtn {
+    display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+    border: 1px solid var(--border-strong); background: rgba(241,180,190,.07); color: var(--coral);
+    border-radius: 999px; padding: 6px 12px; font: 700 11px var(--mono);
+  }
+  .likebtn:hover { border-color: var(--coral); }
+  .likebtn.liked { background: rgba(241,180,190,.18); }
+  .likebtn:disabled { opacity: .55; cursor: default; }
 
-  /* ------------------------------------------------ instrument rail */
-  .rail {
-    display: flex; align-items: center; gap: 16px; padding: 14px 18px;
-    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
-    backdrop-filter: blur(16px) saturate(1.2); flex-wrap: wrap;
+  /* ================= instrument deck ================= */
+  .deckpanel {
+    margin-top: 14px; border-radius: 22px; padding: 16px;
+    background: var(--brass);
+    box-shadow: 0 18px 50px rgba(0,0,0,.5), inset 0 2px 3px rgba(255,235,200,.25), inset 0 -3px 8px rgba(0,0,0,.5);
+  }
+  .deckpanel .face {
+    border-radius: 14px; padding: 14px;
+    background: linear-gradient(180deg, rgba(16,38,58,.9), rgba(8,20,32,.94));
+    box-shadow: inset 0 1px 0 rgba(147,203,238,.2), inset 0 -8px 24px rgba(0,0,0,.5);
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
   }
   .playbtn {
-    width: 62px; height: 62px; border-radius: 50%; border: none; cursor: pointer;
+    width: 64px; height: 64px; border-radius: 50%; border: none; cursor: pointer; flex: 0 0 64px;
     background: radial-gradient(120% 120% at 32% 26%, var(--aqua2), var(--aqua) 55%, #2a7f8f);
     color: var(--ink); font-size: 22px; font-weight: 800;
-    box-shadow: 0 0 0 1px rgba(147,203,238,.4), 0 0 34px rgba(130,217,223,.4);
-    transition: transform .15s, box-shadow .3s;
+    box-shadow: 0 0 0 3px #2e2114, 0 0 0 5px #8a6c42, 0 0 30px rgba(130,217,223,.45);
+    transition: transform .15s;
   }
-  .playbtn:hover { transform: scale(1.05); box-shadow: 0 0 0 1px rgba(147,203,238,.55), 0 0 46px rgba(130,217,223,.55); }
+  .playbtn:hover { transform: scale(1.05); }
   .ghost {
     border: 1px solid var(--border-strong); background: var(--s1); color: var(--text);
-    border-radius: 12px; padding: 11px 16px; font: 600 12px var(--mono); letter-spacing: .08em; cursor: pointer;
+    border-radius: 12px; padding: 10px 14px; font: 600 11px var(--mono); letter-spacing: .08em; cursor: pointer;
   }
   .ghost:hover { border-color: var(--aqua); color: var(--aqua); }
-  input[type=range] { accent-color: var(--aqua); width: 110px; }
+  input[type=range] { accent-color: var(--aqua); width: 100px; }
+  .vu { width: 108px; height: 40px; flex: 0 0 108px; }
   .counters { margin-left: auto; display: flex; gap: 12px; }
   .counter { text-align: center; }
-  .counter .label { font: 700 9px var(--mono); letter-spacing: .2em; color: var(--subtle); text-transform: uppercase; margin-bottom: 5px; }
+  .counter .label { font: 700 8.5px var(--mono); letter-spacing: .18em; color: var(--sand); text-transform: uppercase; margin-bottom: 4px; opacity: .8; }
   .tube {
-    display: inline-flex; gap: 3px; padding: 6px 8px; border-radius: 8px;
-    background: linear-gradient(180deg, #0c141c, #060b10); border: 1px solid var(--border);
-    box-shadow: inset 0 2px 8px rgba(0,0,0,.8);
+    display: inline-flex; gap: 3px; padding: 5px 7px; border-radius: 8px;
+    background: linear-gradient(180deg, #0c141c, #060b10); border: 1px solid #2e2114;
+    box-shadow: inset 0 2px 8px rgba(0,0,0,.85);
   }
   .tube b {
-    font: 700 18px var(--mono); min-width: 15px; text-align: center; border-radius: 4px;
-    color: var(--amber); text-shadow: 0 0 12px rgba(201,151,85,.8);
+    font: 700 17px var(--mono); min-width: 14px; text-align: center; border-radius: 4px;
+    color: var(--amber); text-shadow: 0 0 12px rgba(201,151,85,.85);
     background: radial-gradient(60% 80% at 50% 30%, rgba(201,151,85,.16), transparent 70%);
   }
   .tube b.flip { animation: strike .6s ease; }
   @keyframes strike { 0% { opacity: .1; transform: translateY(-3px); } 55% { opacity: 1; text-shadow: 0 0 22px rgba(224,188,102,1); } 100% { opacity: 1; } }
 
-  /* ------------------------------------------------ panels */
+  /* ================= panels ================= */
+  .stack { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; min-width: 0; }
   .panel {
     background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: 18px; backdrop-filter: blur(16px) saturate(1.2);
+    padding: 16px; backdrop-filter: blur(14px) saturate(1.15); min-width: 0;
   }
   .panel h2 {
-    font: 800 11px var(--sans); letter-spacing: .22em; text-transform: uppercase; color: var(--subtle);
-    margin-bottom: 12px; display: flex; align-items: center; gap: 8px;
+    font: 800 10.5px var(--sans); letter-spacing: .22em; text-transform: uppercase; color: var(--subtle);
+    margin-bottom: 11px; display: flex; align-items: center; gap: 8px;
   }
   .panel h2 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--aqua); box-shadow: 0 0 10px var(--aqua); }
 
-  /* retune */
   .directive-now {
     padding: 10px 12px; border-left: 3px solid var(--coral); background: var(--s1);
     border-radius: 0 8px 8px 0; color: var(--muted); font-size: 13px; margin-bottom: 12px;
@@ -152,11 +184,11 @@
   .directive-now b { color: var(--coral); font-weight: 600; }
   .retune-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
   .retune-row input[type=text] {
-    flex: 1; background: rgba(4,12,20,.82); border: 1px solid var(--border-strong); border-radius: 10px;
+    flex: 1 1 180px; min-width: 0; background: rgba(4,12,20,.82); border: 1px solid var(--border-strong); border-radius: 10px;
     color: var(--text); padding: 11px 13px; font: 500 13px var(--sans); outline: none;
   }
   .retune-row input[type=text]:focus { border-color: var(--aqua); box-shadow: 0 0 0 3px rgba(130,217,223,.15); }
-  .retune-row input[name=by] { flex: 1 1 110px; max-width: none; }
+  .retune-row input[name=by] { flex: 0 1 110px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip {
     border: 1px solid var(--border); background: var(--s1); color: var(--muted);
@@ -164,49 +196,55 @@
   }
   .chip:hover { color: var(--aqua); border-color: var(--aqua); }
 
-  /* feed */
-  .feed { max-height: 172px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; scrollbar-width: thin; }
-  .feed-line { display: flex; gap: 10px; font: 400 12px var(--mono); color: var(--muted); }
-  .feed-line time { color: var(--subtle); flex: 0 0 52px; }
+  .feed { max-height: 190px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; scrollbar-width: thin; }
+  .feed-line { display: flex; gap: 8px; font: 400 12px var(--mono); color: var(--muted); }
+  .feed-line time { color: var(--subtle); flex: 0 0 46px; }
   .feed-line.new { animation: feedin .7s ease; }
   @keyframes feedin { 0% { opacity: 0; transform: translateX(8px); filter: brightness(2.4); } 100% { opacity: 1; transform: none; } }
   .feed-line .k-write { color: var(--warn); } .feed-line .k-render { color: var(--coral); }
   .feed-line .k-done { color: var(--kelp); } .feed-line .k-fade { color: var(--aqua); }
   .feed-line .k-retune { color: var(--coral); } .feed-line .k-skip { color: var(--subtle); }
+  .feed-line .k-air { color: var(--kelp); } .feed-line .k-like { color: var(--coral); }
 
-  /* manifests */
-  .track-row { display: flex; gap: 10px; align-items: center; padding: 7px 8px; border-radius: 10px; }
+  .track-row { display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 10px; }
   .track-row:nth-child(odd) { background: rgba(12,31,47,.55); }
-  .track-row .hue { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 10px; box-shadow: 0 0 10px currentColor; background: currentColor; }
+  .track-row.clickable { cursor: pointer; }
+  .track-row.clickable:hover { background: rgba(20,49,73,.7); }
+  .track-row .hue { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 9px; box-shadow: 0 0 10px currentColor; background: currentColor; }
   .track-row .t { flex: 1; min-width: 0; }
-  .track-row .t b { display: block; font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .track-row .t span { display: block; color: var(--subtle); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .track-row .t b { display: block; font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .track-row .t span { display: block; color: var(--subtle); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .track-row .mini {
+    border: 1px solid var(--border); background: transparent; color: var(--coral);
+    border-radius: 999px; padding: 4px 9px; font: 700 10px var(--mono); cursor: pointer; flex: 0 0 auto;
+  }
+  .track-row .mini.liked { background: rgba(241,180,190,.16); }
   .empty { color: var(--subtle); font: 400 12px var(--mono); padding: 8px 2px; }
 
-  footer { margin-top: 26px; text-align: center; color: var(--subtle); font: 400 11px var(--mono); letter-spacing: .08em; }
-  footer a { color: var(--muted); }
+  footer { margin-top: 24px; text-align: center; color: var(--subtle); font: 400 10.5px var(--mono); letter-spacing: .08em; }
 
-  /* tune-in veil */
+  /* ================= desktop: observation deck ================= */
+  @media (min-width: 900px) {
+    .deckgrid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; align-items: start; }
+    .deckgrid .stack { margin-top: 0; }
+    .leftcol { min-width: 0; }
+  }
+
+  /* ================= tune-in veil ================= */
   #tune {
     position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; cursor: pointer;
-    background: radial-gradient(90% 90% at 50% 40%, rgba(6,17,27,.55), rgba(4,9,14,.94));
-    backdrop-filter: blur(3px);
+    background: radial-gradient(90% 90% at 50% 40%, rgba(6,17,27,.5), rgba(4,9,14,.94));
+    backdrop-filter: blur(3px); padding: 20px;
   }
-  #tune .card { text-align: center; padding: 40px; }
-  #tune .mark { width: 92px; height: 92px; font-size: 44px; margin: 0 auto 20px; border-radius: 28px; }
-  #tune h1 { font-size: 34px; font-weight: 800; letter-spacing: -.01em; margin-bottom: 8px; }
-  #tune p { color: var(--muted); max-width: 420px; margin: 0 auto 4px; }
+  #tune .card { text-align: center; max-width: 440px; }
+  #tune .mark { width: 96px; height: 96px; margin: 0 auto 20px; border-radius: 30px; }
+  #tune h1 { font-size: 32px; font-weight: 800; letter-spacing: -.01em; margin-bottom: 8px; }
+  #tune p { color: var(--muted); margin: 0 auto 4px; }
   #tune .hint { font: 500 11px var(--mono); letter-spacing: .22em; color: var(--aqua); text-transform: uppercase; margin-top: 22px; animation: pulse 2s infinite; }
   @keyframes pulse { 50% { opacity: .45; } }
 
-  @media (max-width: 980px) {
-    .deck { grid-template-columns: 1fr; }
-    .window { min-height: 480px; }
-    .counters { margin-left: 0; width: 100%; justify-content: flex-start; }
-    .one-stream { display: none; }
-  }
   @media (prefers-reduced-motion: reduce) {
-    .tube b.flip, .feed-line.new { animation: none; }
+    .tube b.flip, .feed-line.new, #tune .hint { animation: none; }
   }
 </style>
 </head>
@@ -214,79 +252,92 @@
 <canvas id="sea"></canvas>
 
 <div id="tune"><div class="card">
-  <div class="mark">◍</div>
+  <div class="mark"></div>
   <h1>Jellyfish Jam</h1>
-  <p>One global station. Every song grown from Tim's library by his AI gateway — retuned by anyone who tunes in.</p>
+  <p>One global station. Every song generated live from Tim's library by the vivid.fish AI gateway — retuned by anyone who tunes in.</p>
   <p style="color:var(--subtle);font-size:12px">everyone hears the same water</p>
   <div class="hint">tap to tune in</div>
 </div></div>
 
 <div class="shell">
-  <header id="topbar">
-    <div class="mark">◍</div>
-    <div class="brand"><b>JELLYFISH JAM</b><span>vivid.fish habitat · ai radio</span></div>
+  <header class="brandbar">
+    <div class="mark"></div>
+    <div class="brand"><b>JELLYFISH JAM</b><span>vivid.fish · every song generated live</span></div>
     <div class="lamps">
-      <span class="one-stream">one stream · everyone hears it</span>
       <span class="lamp live" id="lampLive"><i></i>live</span>
       <span class="lamp writing" id="lampWrite"><i></i>writing</span>
       <span class="lamp render" id="lampRender"><i></i>rendering</span>
     </div>
   </header>
 
-  <div class="deck">
-  <div class="window">
-  <section class="np" id="np">
-    <div class="np-state"><span class="glyph" id="npGlyph">◌</span><span id="npStateText">the tank is quiet</span></div>
-    <div class="np-title" id="npTitle">—</div>
-    <div class="np-tags" id="npTags"></div>
-    <div class="np-note" id="npNote"></div>
-    <div class="np-from" id="npFrom"></div>
-  </section>
+  <div class="deckgrid">
+    <div class="leftcol">
+      <section class="porthole">
+        <div class="glass">
+          <div class="np">
+            <div class="np-state">
+              <span id="npGlyph">◌</span><span id="npStateText">the tank is quiet</span>
+              <button class="modechip" id="modeChip" hidden>archive — back to live</button>
+            </div>
+            <div class="np-title" id="npTitle">—</div>
+            <div class="np-progress"><i id="npBar"></i></div>
+            <div class="np-tags" id="npTags"></div>
+            <div class="np-note" id="npNote"></div>
+            <div class="np-from" id="npFrom"></div>
+            <div class="np-actions">
+              <button class="likebtn" id="likeBtn" hidden>♥ <span id="likeCount">0</span></button>
+            </div>
+          </div>
+        </div>
+      </section>
 
-  <section class="rail">
-    <button class="playbtn" id="playBtn" title="Play / pause">▶</button>
-    <button class="ghost" id="skipBtn" title="Skip for everyone">⏭ SKIP FOR ALL</button>
-    <input type="range" id="volume" min="0" max="100" value="90" title="Volume">
-    <div class="counters">
-      <div class="counter">
-        <div class="label">songs written</div>
-        <div class="tube" id="tubeWritten"></div>
-      </div>
-      <div class="counter">
-        <div class="label">endings smoothed</div>
-        <div class="tube" id="tubeFaded"></div>
-      </div>
+      <section class="deckpanel">
+        <div class="face">
+          <button class="playbtn" id="playBtn" title="Play / pause">▶</button>
+          <button class="ghost" id="skipBtn" title="Skip for everyone">⏭ SKIP FOR ALL</button>
+          <input type="range" id="volume" min="0" max="100" value="90" title="Volume">
+          <canvas class="vu" id="vu" width="216" height="80"></canvas>
+          <div class="counters">
+            <div class="counter">
+              <div class="label">songs written</div>
+              <div class="tube" id="tubeWritten"></div>
+            </div>
+            <div class="counter">
+              <div class="label">endings smoothed</div>
+              <div class="tube" id="tubeFaded"></div>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
-  </section>
 
-  </div>
-  <div class="stack">
-    <section class="panel">
-      <h2><span class="dot"></span>retune the station</h2>
-      <div class="directive-now" id="directiveNow">no directive yet — the station free-plays from Tim's library. <b>anyone can ask for anything</b>; it will answer with the version Tim would like the most.</div>
-      <form class="retune-row" id="retuneForm">
-        <input type="text" id="directiveInput" placeholder="what should the station play next? e.g. “rainy-city night drive music”" maxlength="300">
-        <input type="text" name="by" id="byInput" placeholder="your name" maxlength="40">
-        <button class="ghost" type="submit">RETUNE</button>
-      </form>
-      <div class="chips" id="chips"></div>
-    </section>
+    <div class="stack">
+      <section class="panel">
+        <h2><span class="dot"></span>retune the station</h2>
+        <div class="directive-now" id="directiveNow">no directive yet — the station free-plays from Tim's library. <b>anyone can ask for anything</b>; it will answer with the version Tim would like the most.</div>
+        <form class="retune-row" id="retuneForm">
+          <input type="text" id="directiveInput" placeholder="what should the station play next? e.g. “rainy-city night drive music”" maxlength="300">
+          <input type="text" name="by" id="byInput" placeholder="your name" maxlength="40">
+          <button class="ghost" type="submit">RETUNE</button>
+        </form>
+        <div class="chips" id="chips"></div>
+      </section>
 
-    <section class="panel">
-      <h2><span class="dot"></span>studio feed</h2>
-      <div class="feed" id="feed"></div>
-    </section>
-  </div>
+      <section class="panel">
+        <h2><span class="dot"></span>studio feed</h2>
+        <div class="feed" id="feed"></div>
+      </section>
 
-    <section class="panel">
-      <h2><span class="dot"></span>up next in the tank</h2>
-      <div id="queue"></div>
-    </section>
-    <section class="panel">
-      <h2><span class="dot"></span>recently aired</h2>
-      <div id="history"></div>
-    </section>
-  </div>
+      <section class="panel">
+        <h2><span class="dot"></span>up next in the tank</h2>
+        <div id="queue"></div>
+      </section>
+
+      <section class="panel">
+        <h2><span class="dot"></span>the archive · recently aired — tap to replay</h2>
+        <div id="history"></div>
+      </section>
+    </div>
   </div>
 
   <footer id="foot">jellyfish jam · a vivid.fish habitat</footer>
@@ -300,48 +351,58 @@ const $ = (id) => document.getElementById(id);
 const audio = $("audio");
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// The house palette: one vivid hue per style signature, held everywhere.
+/* ------------------------------------------------------------ persistence */
+const LS = {
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem("jj." + k)); return v === null || v === undefined ? d : v; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("jj." + k, JSON.stringify(v)); } catch {} },
+};
+let liked = new Set(LS.get("liked", []));
+$("volume").value = LS.get("volume", 90);
+$("byInput").value = LS.get("name", "");
+$("volume").oninput = () => { audio.volume = $("volume").value / 100; LS.set("volume", $("volume").value); };
+audio.volume = $("volume").value / 100;
+
+/* ------------------------------------------------------------ house palette */
 const HUES = ["#82d9df", "#f1b4be", "#64d7a5", "#e0bc66", "#82bce0", "#b86d76"];
 function hueFor(tags) {
   let h = 0;
-  const s = (tags || "").split(",")[0].trim();
+  const s = String(tags || "").split(",")[0].trim();
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
   return HUES[h % HUES.length];
 }
 
-/* ============================================================ the sea */
+/* ------------------------------------------------------------ the sea */
 const sea = $("sea");
 const ctx = sea.getContext("2d");
-let W = 0, H = 0, DPR = 1;
+let W = 0, H = 0, DPR = 1, portRect = null;
 function resize() {
   DPR = Math.min(1.5, devicePixelRatio || 1);
   W = innerWidth; H = innerHeight;
   sea.width = W * DPR; sea.height = H * DPR;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const el = document.querySelector(".porthole .glass");
+  portRect = el ? el.getBoundingClientRect() : { left: W * .2, top: H * .1, width: W * .6, height: H * .5 };
 }
-addEventListener("resize", resize); resize();
+addEventListener("resize", () => { resize(); }); resize();
+setInterval(() => { const el = document.querySelector(".porthole .glass"); if (el) portRect = el.getBoundingClientRect(); }, 2000);
 
-// marine snow
 const SNOW = Array.from({ length: 110 }, () => ({
   x: Math.random(), y: Math.random(), r: .4 + Math.random() * 1.4,
   v: .008 + Math.random() * .03, p: Math.random() * 6.28,
 }));
 
-// jellyfish sprites, pre-rendered per color
 const spriteCache = new Map();
 function jellySprite(color, size) {
   const key = color + ":" + size;
   if (spriteCache.has(key)) return spriteCache.get(key);
   const c = document.createElement("canvas");
-  const S = size * 2;
-  c.width = S; c.height = S * 1.5;
+  const S = Math.max(24, Math.round(size));
+  c.width = S; c.height = Math.round(S * 1.5);
   const g = c.getContext("2d");
-  const cx = S / 2, cy = S * .42, r = size * .62;
-  // glow
+  const cx = S / 2, cy = S * .42, r = S * .62;
   const glow = g.createRadialGradient(cx, cy, r * .2, cx, cy, r * 2.1);
   glow.addColorStop(0, color + "55"); glow.addColorStop(1, color + "00");
   g.fillStyle = glow; g.fillRect(0, 0, S, S * 1.5);
-  // bell
   const bell = g.createRadialGradient(cx - r * .25, cy - r * .35, r * .1, cx, cy, r);
   bell.addColorStop(0, "#ffffffcc"); bell.addColorStop(.35, color + "d9"); bell.addColorStop(1, color + "22");
   g.fillStyle = bell;
@@ -350,16 +411,14 @@ function jellySprite(color, size) {
   g.bezierCurveTo(cx - r, cy - r * 1.15, cx + r, cy - r * 1.15, cx + r, cy);
   g.bezierCurveTo(cx + r * .6, cy + r * .28, cx - r * .6, cy + r * .28, cx - r, cy);
   g.fill();
-  // rim light
-  g.strokeStyle = "#ffffff88"; g.lineWidth = Math.max(1, size * .03);
+  g.strokeStyle = "#ffffff88"; g.lineWidth = Math.max(1, S * .03);
   g.beginPath(); g.moveTo(cx - r, cy);
   g.bezierCurveTo(cx - r, cy - r * 1.15, cx + r, cy - r * 1.15, cx + r, cy);
   g.stroke();
-  // tentacles
   g.strokeStyle = color + "99"; g.lineCap = "round";
   for (let i = 0; i < 9; i++) {
     const x = cx - r * .7 + (i / 8) * r * 1.4;
-    g.lineWidth = Math.max(1, size * .022);
+    g.lineWidth = Math.max(1, S * .022);
     g.beginPath(); g.moveTo(x, cy + r * .18);
     g.bezierCurveTo(x + Math.sin(i) * r * .3, cy + r * .7, x - Math.sin(i * 2) * r * .35, cy + r * 1.1, x + Math.sin(i * 3) * r * .2, cy + r * 1.42);
     g.stroke();
@@ -368,13 +427,9 @@ function jellySprite(color, size) {
   return c;
 }
 
-// live creatures
-let hero = null;      // {color, size, phase}
-let smalls = [];      // queue creatures
-const sunk = [];      // history creatures sinking
-
-let bass = 0;         // audio-reactive energy 0..1
-let analyser = null, freqData = null;
+let hero = null, smalls = [];
+const sunk = [];
+let bass = 0, analyser = null, freqData = null;
 function ensureAnalyser() {
   if (analyser) return;
   try {
@@ -384,76 +439,67 @@ function ensureAnalyser() {
     analyser.fftSize = 256;
     freqData = new Uint8Array(analyser.frequencyBinCount);
     src.connect(analyser); analyser.connect(ac.destination);
-  } catch { /* audio graph unavailable; idle breathing only */ }
+  } catch { /* idle breathing only */ }
 }
 
 function syncCreatures(state) {
-  const nowId = state && state.queue && state.queue.length ? state.queue[0].id : null;
-  if (nowId && (!hero || hero.id !== nowId)) {
-    const t = state.queue[0];
-    hero = { id: nowId, color: hueFor(t.tags), size: Math.min(W, H) * .27, phase: Math.random() * 6.28 };
+  const cur = state && state.current;
+  const curId = cur ? cur.id : null;
+  if (curId && (!hero || hero.id !== curId)) {
+    hero = { id: curId, color: hueFor(cur.tags), size: Math.min(portRect.width, portRect.height) * .62, phase: Math.random() * 6.28 };
   }
-  if (!nowId) hero = null;
-  const wantSmalls = state ? state.queue.slice(1).map((t) => ({ id: t.id, color: hueFor(t.tags) })) : [];
+  if (!curId) hero = null;
+  const wantSmalls = state ? state.queue.map((t) => ({ id: t.id, color: hueFor(t.tags) })) : [];
   smalls = smalls.filter((s) => wantSmalls.some((w) => w.id === s.id));
   for (const w of wantSmalls) {
     if (!smalls.some((s) => s.id === w.id)) {
-      smalls.push({ ...w, x: .08 + Math.random() * (innerWidth < 980 ? .84 : .46), y: .16 + Math.random() * .5, ph: Math.random() * 6.28 });
+      smalls.push({ ...w, x: portRect.left + portRect.width * (.15 + Math.random() * .7), y: portRect.top + portRect.height * (.12 + Math.random() * .4), ph: Math.random() * 6.28 });
     }
   }
   if (state) {
     for (const t of state.history.slice(0, 6)) {
       if (!sunk.some((s) => s.id === t.id)) {
-        sunk.push({ id: t.id, color: hueFor(t.tags), x: .08 + Math.random() * (innerWidth < 980 ? .84 : .46), y: .8, ph: Math.random() * 6.28 });
+        sunk.push({ id: t.id, color: hueFor(t.tags), x: .08 + Math.random() * .84, y: .82, ph: Math.random() * 6.28 });
       }
     }
-    for (const s of sunk) if (!state.history.some((t) => t.id === s.id) && s.y > .95) sunk.splice(sunk.indexOf(s), 1);
   }
 }
 
 function drawJelly(g, sprite, x, y, scale, alpha, sway) {
   const w = sprite.width * scale, h = sprite.height * scale;
-  g.save();
-  g.globalAlpha = alpha;
+  g.save(); g.globalAlpha = alpha;
   g.translate(x + Math.sin(sway) * 6, y + Math.cos(sway * .7) * 4);
   g.drawImage(sprite, -w / 2, -h / 2, w, h);
   g.restore();
 }
 
-let t0 = performance.now();
+const t0 = performance.now();
 function frame(now) {
   const t = (now - t0) / 1000;
-  // audio energy
   if (analyser && !audio.paused) {
     analyser.getByteFrequencyData(freqData);
     let s = 0; for (let i = 1; i < 14; i++) s += freqData[i];
     bass = Math.min(1, (s / 13) / 190);
-  } else {
-    bass *= .95;
-  }
+  } else bass *= .95;
 
-  // abyss
   const bg = ctx.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, "#0a1a28"); bg.addColorStop(.45, "#06111b"); bg.addColorStop(1, "#040b13");
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
-  // caustic light bands
   ctx.save(); ctx.globalCompositeOperation = "lighter";
   for (let i = 0; i < 3; i++) {
-    const y = H * (.12 + i * .1) + Math.sin(t * .12 + i * 2.1) * H * .05;
+    const y = H * (.1 + i * .1) + Math.sin(t * .12 + i * 2.1) * H * .05;
     const grad = ctx.createLinearGradient(0, y - 60, 0, y + 60);
     grad.addColorStop(0, "rgba(130,217,223,0)");
     grad.addColorStop(.5, `rgba(130,217,223,${.05 + .02 * Math.sin(t * .3 + i)})`);
     grad.addColorStop(1, "rgba(130,217,223,0)");
     ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
+    ctx.beginPath(); ctx.moveTo(0, y);
     for (let x = 0; x <= W; x += 40) ctx.lineTo(x, y + Math.sin(x * .004 + t * .4 + i) * 22);
     ctx.lineTo(W, y + 90); ctx.lineTo(0, y + 90); ctx.closePath(); ctx.fill();
   }
   ctx.restore();
 
-  // marine snow
   ctx.fillStyle = "#f1ebd9";
   for (const s of SNOW) {
     if (!REDUCED) { s.y += s.v * .016; if (s.y > 1) { s.y = -0.02; s.x = Math.random(); } }
@@ -462,57 +508,78 @@ function frame(now) {
   }
   ctx.globalAlpha = 1;
 
-  // creatures
-  const pulse = REDUCED ? 0 : bass;
+  // creatures live INSIDE the porthole water
+  const pr = portRect || { left: 0, top: 0, width: W, height: H };
+  ctx.save();
+  ctx.beginPath(); ctx.rect(pr.left, pr.top, pr.width, pr.height); ctx.clip();
   if (hero) {
     const sp = jellySprite(hero.color, Math.round(hero.size));
-    const sc = 1 + pulse * .18 + (REDUCED ? 0 : .025 * Math.sin(t * 1.4 + hero.phase));
-    // ambient bloom the creature leaves in the water
-    const mobile = innerWidth < 980;
-    const bx = W * (mobile ? .5 : .3), by = H * (mobile ? .34 : .4);
-    const bloom = ctx.createRadialGradient(bx, by, 0, bx, by, hero.size * 2.4);
-    bloom.addColorStop(0, hero.color + "4a"); bloom.addColorStop(1, hero.color + "00");
+    const sc = 1 + bass * .16 + (REDUCED ? 0 : .025 * Math.sin(t * 1.4 + hero.phase));
+    const bx = pr.left + pr.width * .5, by = pr.top + pr.height * .42;
+    const bloom = ctx.createRadialGradient(bx, by, 0, bx, by, hero.size * 1.6);
+    bloom.addColorStop(0, hero.color + "3a"); bloom.addColorStop(1, hero.color + "00");
     ctx.save(); ctx.globalCompositeOperation = "lighter";
-    ctx.fillStyle = bloom; ctx.fillRect(bx - hero.size * 2.4, by - hero.size * 2.4, hero.size * 4.8, hero.size * 4.8);
+    ctx.fillStyle = bloom; ctx.fillRect(bx - hero.size * 1.6, by - hero.size * 1.6, hero.size * 3.2, hero.size * 3.2);
     ctx.restore();
     drawJelly(ctx, sp, bx, by, sc, .98, t * .8 + hero.phase);
   }
-  smalls.forEach((s, i) => {
-    const sp = jellySprite(s.color, 46);
-    const x = (s.x + (REDUCED ? 0 : .02 * Math.sin(t * .2 + s.ph))) * W;
-    const y = (s.y + (REDUCED ? 0 : .03 * Math.cos(t * .17 + s.ph))) * H;
-    drawJelly(ctx, sp, x, y, 1 + pulse * .1, .5, t * .6 + s.ph);
-  });
+  for (const s of smalls) {
+    const sp = jellySprite(s.color, 42);
+    const x = s.x + (REDUCED ? 0 : 10 * Math.sin(t * .2 + s.ph));
+    const y = s.y + (REDUCED ? 0 : 12 * Math.cos(t * .17 + s.ph));
+    drawJelly(ctx, sp, x, y, 1 + bass * .1, .5, t * .6 + s.ph);
+  }
+  ctx.restore();
+
   for (const s of sunk) {
     if (!REDUCED) s.y += .0004;
-    const sp = jellySprite(s.color, 30);
-    drawJelly(ctx, sp, s.x * W, s.y * H, 1, Math.max(0, .3 - (s.y - .8) * 2), t * .4 + s.ph);
+    if (s.y > 1.05) { sunk.splice(sunk.indexOf(s), 1); continue; }
+    const sp = jellySprite(s.color, 26);
+    drawJelly(ctx, sp, s.x * W, s.y * H, 1, Math.max(0, .3 - (s.y - .82) * 2), t * .4 + s.ph);
   }
 
-  // reflective sea floor doubling the glow
   ctx.save();
-  ctx.globalAlpha = .16;
-  ctx.translate(0, H * .82); ctx.scale(1, -.55);
-  ctx.drawImage(sea, 0, H * .3 * DPR, W * DPR, H * .5 * DPR, 0, 0, W, H * .55);
+  ctx.globalAlpha = .14;
+  ctx.translate(0, H * .84); ctx.scale(1, -.5);
+  ctx.drawImage(sea, 0, H * .34 * DPR, W * DPR, H * .5 * DPR, 0, 0, W, H * .55);
   ctx.restore();
-  const floor = ctx.createLinearGradient(0, H * .8, 0, H);
+  const floor = ctx.createLinearGradient(0, H * .82, 0, H);
   floor.addColorStop(0, "rgba(4,11,19,0)"); floor.addColorStop(1, "rgba(4,11,19,.9)");
-  ctx.fillStyle = floor; ctx.fillRect(0, H * .8, W, H * .2);
+  ctx.fillStyle = floor; ctx.fillRect(0, H * .82, W, H * .18);
 
+  drawVU();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
-/* ============================================================ station UI */
+/* ------------------------------------------------------------ VU meter */
+const vu = $("vu"), vctx = vu.getContext("2d");
+function drawVU() {
+  vctx.clearRect(0, 0, vu.width, vu.height);
+  const n = 14;
+  for (let i = 0; i < n; i++) {
+    const v = freqData ? freqData[2 + i * 3] / 255 : 0;
+    const on = (!audio.paused && v > .12 + i * .01);
+    const h = 8 + v * 56;
+    vctx.fillStyle = on ? (i > 10 ? "#e0bc66" : i > 7 ? "#82d9df" : "#64d7a5") : "rgba(147,203,238,.12)";
+    vctx.shadowBlur = on ? 8 : 0; vctx.shadowColor = vctx.fillStyle;
+    vctx.fillRect(6 + i * 15, vu.height - 8 - h, 9, h);
+  }
+  vctx.shadowBlur = 0;
+}
+
+/* ------------------------------------------------------------ station UI */
 let state = null;
-let playlist = [];
-let currentIdx = -1;
-let started = false;
+let clockOffset = 0;
+let mode = "live";            // live | archive
+let archiveTrack = null;
+let playingId = null;
+let pendingSeek = null;
 let lastFeedKey = null;
-let prevCounters = { written: -1, faded: -1 };
+const prevCounters = { written: -1, faded: -1 };
 
 const VIBES = [
-  "free-play from my library",
+  "free-play — surprise me",
   "slow ambient drift for deep focus",
   "feel-good bangers",
   "instrumental only",
@@ -526,52 +593,50 @@ for (const v of VIBES) {
   $("chips").appendChild(b);
 }
 
+function serverNow() { return Date.now() + clockOffset; }
 function fmtTime(ts) {
   const d = new Date(ts);
   return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
 }
-
 function setCounter(el, value, key) {
   if (prevCounters[key] === value) return;
   const prev = prevCounters[key];
   prevCounters[key] = value;
   const str = String(Math.max(0, value)).padStart(3, "0");
+  const old = String(Math.max(0, prev)).padStart(3, "0");
   el.innerHTML = "";
-  for (const ch of str) {
+  [...str].forEach((ch, i) => {
     const b = document.createElement("b");
     b.textContent = ch;
-    if (prev !== -1 && el.children.length === 0) b.className = "flip";
+    if (prev !== -1 && old[i] !== ch) b.className = "flip";
     el.appendChild(b);
-  }
-  // strike animation on the digits that changed
-  if (prev !== -1) {
-    const old = String(prev).padStart(3, "0");
-    [...el.children].forEach((b, i) => { if (old[i] !== str[i]) b.className = "flip"; });
-  }
+  });
 }
 
-function events0(state) { return state.events || []; }
+function currentTrack() {
+  return mode === "archive" ? archiveTrack : (state && state.current ? state.current : null);
+}
 
 function render(state) {
   const s = state.station;
-  // lamps
-  const playing = !audio.paused && started;
-  $("lampLive").classList.toggle("on", playing);
+  const cur = currentTrack();
+  const playing = !audio.paused && cur;
+
+  $("lampLive").classList.toggle("on", !!playing);
   $("lampWrite").classList.toggle("on", s.generating);
-  $("lampRender").classList.toggle("on", s.generating && s.songsReady === 0 ? false : s.generating);
-  // simpler: writing lamp when generating; rendering when generating (two-stage shown by feed)
-  const lastKind = events0(state).length ? events0(state)[events0(state).length - 1].kind : "";
+  const evs = state.events || [];
+  const lastKind = evs.length ? evs[evs.length - 1].kind : "";
   $("lampRender").classList.toggle("on", lastKind === "render" || lastKind === "fade");
 
-  // now playing
-  const cur = playlist[currentIdx];
   if (cur) {
     $("npGlyph").textContent = playing ? "◉" : "◌";
-    $("npStateText").textContent = playing ? "now drifting in the shared stream" : "paused — the tank holds still";
+    $("npStateText").textContent = mode === "archive"
+      ? "archive replay — not the live stream"
+      : playing ? "now drifting in the shared stream" : "on air — tap play to join";
     $("npTitle").textContent = cur.title;
     const hue = hueFor(cur.tags);
     $("npTags").innerHTML = "";
-    for (const tag of cur.tags.split(",").slice(0, 7)) {
+    for (const tag of String(cur.tags || "").split(",").slice(0, 7)) {
       const el = document.createElement("span");
       el.className = "tag"; el.textContent = tag.trim();
       el.style.color = hue;
@@ -582,27 +647,42 @@ function render(state) {
     $("npFrom").innerHTML = t0
       ? `grown from <b>${t0.title}</b> — ${t0.artist} · from “${t0.source}”${cur.templates.length > 1 ? ` +${cur.templates.length - 1} more templates` : ""}`
       : "";
+    // like button
+    const lb = $("likeBtn");
+    lb.hidden = false;
+    $("likeCount").textContent = (state.likes && state.likes[cur.id]) || 0;
+    lb.classList.toggle("liked", liked.has(cur.id));
+    lb.disabled = liked.has(cur.id);
+    lb.onclick = () => like(cur.id);
+    // progress
+    if (mode === "live" && cur.startedAt && cur.durationSec) {
+      const pct = Math.min(100, Math.max(0, ((serverNow() - cur.startedAt) / 1000 / cur.durationSec) * 100));
+      $("npBar").style.width = pct + "%";
+    } else if (mode === "archive" && audio.duration) {
+      $("npBar").style.width = ((audio.currentTime / audio.duration) * 100) + "%";
+    }
   } else {
-    $("npStateText").textContent = s.generating ? "the studio is writing the next song…" : "the tank is quiet";
     $("npGlyph").textContent = "◌";
+    $("npStateText").textContent = s.generating ? "the studio is writing the next song…" : "the tank is quiet";
     $("npTitle").textContent = "—";
     $("npTags").innerHTML = "";
     $("npNote").textContent = "";
     $("npFrom").innerHTML = "";
+    $("likeBtn").hidden = true;
+    $("npBar").style.width = "0%";
   }
 
-  // directive
+  $("modeChip").hidden = mode !== "archive";
+
   const d = state.directive;
   $("directiveNow").innerHTML = d && d.text
-    ? `the station is tuned to: <b>“${escapeHtml(d.text)}”</b>${d.by ? ` — asked by ${escapeHtml(d.by)}` : ""}. applies to the next song the studio writes.`
-    : `no directive yet — the station free-plays from Tim's library. <b>anyone can ask for anything</b>; it will answer with the version Tim would like the most.`;
+    ? `the station is tuned to: <b>“${escapeHtml(d.text)}”</b>${d.by ? ` — asked by ${escapeHtml(d.by)}` : ""}. the next song the studio writes honors it.`
+    : `no directive yet — every song is generated live, grown from Tim's library. <b>anyone can ask for anything</b>; it will answer with the version Tim would like the most.`;
 
-  // feed
   const feed = $("feed");
-  const events = state.events || [];
-  const key = events.length ? events[events.length - 1].t + "|" + events[events.length - 1].text : null;
+  const key = evs.length ? evs[evs.length - 1].t + "|" + evs[evs.length - 1].text : null;
   feed.innerHTML = "";
-  for (const e of events.slice(-14).reverse()) {
+  for (const e of evs.slice(-14).reverse()) {
     const line = document.createElement("div");
     line.className = "feed-line" + (key && e.t + "|" + e.text === key && e.t !== lastFeedKey ? " new" : "");
     line.innerHTML = `<time>${fmtTime(e.t)}</time><span class="k-${e.kind}">▸</span><span></span>`;
@@ -611,86 +691,116 @@ function render(state) {
   }
   lastFeedKey = key;
 
-  // manifests
-  renderList($("queue"), state.queue, true);
-  renderList($("history"), state.history, false);
+  renderList($("queue"), state.queue, false);
+  renderList($("history"), state.history, true);
 
-  // counters
   if (s.stats) {
     setCounter($("tubeWritten"), s.stats.written, "written");
     setCounter($("tubeFaded"), s.stats.faded, "faded");
   }
-
-  // footer
   $("foot").textContent =
     `jellyfish jam · ${s.tasteSummary.indexedSongs} songs indexed · ${s.tasteSummary.styleBuckets} style buckets · ` +
     `music by ${s.musicModel}${s.reasoningEffort ? " @ " + s.reasoningEffort : ""} · lyrics by ${s.llmModel}`;
 
   syncCreatures(state);
-
-  // adopt queue when idle
-  if (!started && state.queue.length) {
-    playlist = state.queue.slice(); currentIdx = 0; loadCurrent(false);
-  } else if (started && currentIdx >= playlist.length && state.queue.length) {
-    playlist = state.queue.slice(); currentIdx = 0; loadCurrent(true);
-  }
 }
 
 function escapeHtml(s) {
-  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-function renderList(el, tracks, numbered) {
+function renderList(el, tracks, archive) {
   el.innerHTML = "";
   if (!tracks.length) {
-    el.innerHTML = `<div class="empty">${numbered ? "the studio is writing the next song…" : "nothing aired yet"}</div>`;
+    el.innerHTML = `<div class="empty">${archive ? "nothing aired yet" : "the studio is writing the next song…"}</div>`;
     return;
   }
   tracks.forEach((t) => {
     const row = document.createElement("div");
-    row.className = "track-row";
+    row.className = "track-row" + (archive ? " clickable" : "");
     row.innerHTML = `<span class="hue" style="color:${hueFor(t.tags)}"></span><span class="t"><b></b><span></span></span>`;
     row.querySelector("b").textContent = t.title;
     const src = t.templates && t.templates[0];
     row.querySelector(".t span").textContent =
-      `${t.tags}${src ? ` · grown from ${src.artist} — ${src.title}` : ""}`;
+      `${archive && t.airedAt ? "aired " + fmtTime(t.airedAt) + " · " : ""}${t.tags}${src ? ` · grown from ${src.artist}` : ""}`;
+    const mini = document.createElement("button");
+    mini.className = "mini" + (liked.has(t.id) ? " liked" : "");
+    mini.textContent = "♥ " + ((state && state.likes && state.likes[t.id]) || 0);
+    mini.onclick = (e) => { e.stopPropagation(); like(t.id); };
+    row.appendChild(mini);
+    if (archive) row.onclick = () => playArchive(t);
     el.appendChild(row);
   });
 }
 
-function loadCurrent(autoplay) {
-  const t = playlist[currentIdx];
-  if (!t) return;
+/* ------------------------------------------------------------ playback */
+function alignLive(force) {
+  if (mode !== "live") return;
+  const cur = state && state.current;
+  if (!cur) return;
+  const el = (serverNow() - cur.startedAt) / 1000;
+  if (cur.id !== playingId || force) {
+    playingId = cur.id;
+    audio.src = "/audio/" + cur.id;
+    pendingSeek = Math.max(0, Math.min(el, (cur.durationSec || 120) - 1));
+    audio.play().catch(() => {});
+    setMediaSession(cur);
+  } else if (Math.abs(audio.currentTime - el) > 2.5) {
+    audio.currentTime = Math.max(0, Math.min(el, audio.duration || el));
+  }
+}
+audio.onloadedmetadata = () => {
+  if (pendingSeek !== null) { audio.currentTime = pendingSeek; pendingSeek = null; }
+};
+audio.onplay = updatePlayBtn;
+audio.onpause = updatePlayBtn;
+audio.onended = () => {
+  playingId = null;
+  if (mode === "archive") { setMode("live"); }
+  fetchState();
+};
+function updatePlayBtn() { $("playBtn").textContent = audio.paused ? "▶" : "⏸"; }
+
+function setMode(m) {
+  mode = m;
+  archiveTrack = m === "archive" ? archiveTrack : null;
+  if (m === "live") { playingId = null; alignLive(true); }
+  render(state);
+}
+function playArchive(t) {
+  mode = "archive"; archiveTrack = t; playingId = null;
   audio.src = "/audio/" + t.id;
-  audio.volume = $("volume").value / 100;
-  if (autoplay) audio.play().catch(() => {});
+  audio.play().catch(() => {});
+  setMediaSession(t);
   updatePlayBtn();
+  render(state);
 }
-function updatePlayBtn() {
-  $("playBtn").textContent = audio.paused ? "▶" : "⏸";
-}
+$("modeChip").onclick = () => setMode("live");
 
 $("playBtn").onclick = () => {
-  if (!playlist.length) { fetchState(); return; }
-  if (audio.paused) { ensureAnalyser(); audio.play(); } else audio.pause();
+  ensureAnalyser();
+  const cur = currentTrack();
+  if (!cur) { fetchState().then(() => alignLive(true)); return; }
+  if (audio.paused) audio.play().catch(() => {}); else audio.pause();
 };
 $("skipBtn").onclick = async () => {
   await fetch("/api/skip", { method: "POST" });
-  if (currentIdx + 1 < playlist.length) { currentIdx++; loadCurrent(true); }
-  else { playlist = []; currentIdx = -1; fetchState(); }
+  if (mode === "archive") setMode("live");
+  fetchState();
 };
-$("volume").oninput = () => { audio.volume = $("volume").value / 100; };
-audio.onplay = () => { ensureAnalyser(); updatePlayBtn(); };
-audio.onpause = updatePlayBtn;
-audio.onended = () => {
-  if (currentIdx + 1 < playlist.length) { currentIdx++; loadCurrent(true); }
-  else fetchState();
-};
+
+async function like(id) {
+  if (liked.has(id)) return;
+  liked.add(id); LS.set("liked", [...liked]);
+  try { await fetch("/api/likes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, by: $("byInput").value.trim() }) }); } catch {}
+  if (state) { state.likes[id] = (state.likes[id] || 0) + 1; render(state); }
+}
 
 $("retuneForm").onsubmit = async (e) => {
   e.preventDefault();
   const text = $("directiveInput").value.trim();
   if (!text) return;
+  LS.set("name", $("byInput").value.trim());
   await fetch("/api/retune", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -700,22 +810,51 @@ $("retuneForm").onsubmit = async (e) => {
   fetchState();
 };
 
-$("tune").onclick = () => {
-  $("tune").style.display = "none";
-  started = true;
-  fetchState().then(() => { if (playlist.length) { ensureAnalyser(); loadCurrent(true); } });
-};
+/* ------------------------------------------------------------ media session (real player behaviour) */
+function setMediaSession(t) {
+  if (!("mediaSession" in navigator) || !window.MediaMetadata) return;
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: t.title,
+    artist: "Jellyfish Jam — vivid.fish live radio",
+    album: "Jellyfish Jam",
+    artwork: [
+      { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+  });
+  const ms = navigator.mediaSession;
+  ms.setActionHandler("play", () => audio.play());
+  ms.setActionHandler("pause", () => audio.pause());
+  ms.setActionHandler("nexttrack", () => $("skipBtn").click());
+}
 
+/* ------------------------------------------------------------ state loop */
 async function fetchState() {
+  const t0 = performance.now();
   try {
     const r = await fetch("/api/state");
     if (!r.ok) return;
-    state = await r.json();
-    render(state);
+    const t1 = performance.now();
+    const st = await r.json();
+    state = st;
+    clockOffset = st.serverNow - (t0 + (t1 - t0) / 2);
+    render(st);
+    alignLive(false);
+    if (mode === "live" && st.current && st.current.id !== playingId && !audio.src) alignLive(true);
   } catch { /* station restarting */ }
 }
+
+$("tune").onclick = () => {
+  $("tune").style.display = "none";
+  ensureAnalyser();
+  fetchState().then(() => alignLive(true));
+};
+
 fetchState();
 setInterval(fetchState, 4000);
+setInterval(() => { if (mode === "live" && !audio.paused) alignLive(false); }, 5000);
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 </script>
 </body>
 </html>

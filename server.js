@@ -42,6 +42,8 @@ const STATE_FILE = path.join(CONFIG.dataDir, "state.json");
 let state = {
   directive: { text: "", by: "", at: null },
   queue: [], history: [], events: [],
+  current: null,               // {id, startedAt} — the ONE live timeline
+  likes: {},                   // trackId -> count
   stats: { written: 0, faded: 0, startedAt: Date.now() },
 };
 let generating = false;
@@ -52,8 +54,11 @@ function loadState() {
     const s = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
     state.directive = s.directive || state.directive;
     state.queue = Array.isArray(s.queue) ? s.queue : [];
-    state.history = Array.isArray(s.history) ? s.history : [];
+    state.history = (Array.isArray(s.history) ? s.history : []).map((h) =>
+      typeof h === "string" ? { id: h, airedAt: null } : h);
     state.events = Array.isArray(s.events) ? s.events : [];
+    state.current = s.current && s.current.id ? s.current : null;
+    state.likes = s.likes && typeof s.likes === "object" ? s.likes : {};
     state.stats = Object.assign({ written: 0, faded: 0, startedAt: Date.now() }, s.stats);
   } catch { /* first run */ }
 }
@@ -307,6 +312,45 @@ async function postProcess(flacPath, id) {
   return { file: mp3Path, ext: "mp3", faded, duration };
 }
 
+// ---------------------------------------------------------------- timeline
+/**
+ * The station is a jukebox, not a playlist: ONE timeline, and every listener
+ * aligns to it. When the current song runs past its real duration it airs out
+ * and the next queued song starts for everyone at the same instant.
+ */
+function advanceTimeline(now = Date.now(), quiet = false) {
+  let changed = false;
+  if (state.current) {
+    const meta = trackInfo(state.current.id);
+    const dur = (meta && meta.durationSec) || CONFIG.songSeconds;
+    if (now - state.current.startedAt >= dur * 1000) {
+      state.history.unshift({ id: state.current.id, airedAt: state.current.startedAt });
+      state.current = null;
+      changed = true;
+      if (!quiet && meta) emit("air", `"${meta.title}" aired and passed into the archive`);
+    }
+  }
+  if (!state.current && state.queue.length) {
+    const id = state.queue.shift();
+    state.current = { id, startedAt: now };
+    changed = true;
+    if (!quiet) {
+      const meta = trackInfo(id);
+      emit("air", meta ? `On air now: "${meta.title}"` : "On air now");
+    }
+  }
+  if (changed) {
+    if (state.history.length > CONFIG.historyLimit) {
+      for (const old of state.history.slice(CONFIG.historyLimit).map((h) => h.id)) {
+        fs.rmSync(path.join(TRACKS_DIR, old), { recursive: true, force: true });
+      }
+      state.history = state.history.slice(0, CONFIG.historyLimit);
+    }
+    saveState();
+  }
+  return changed;
+}
+
 // ---------------------------------------------------------------- engine
 async function generateTrack() {
   const directive = state.directive.text;
@@ -384,7 +428,13 @@ app.use(express.static(path.join(__dirname, "public")));
 app.get("/healthz", (_req, res) => res.json({ ok: true }));
 
 app.get("/api/state", (_req, res) => {
+  advanceTimeline();
+  const cur = state.current ? Object.assign(trackInfo(state.current.id) || {}, {
+    startedAt: state.current.startedAt,
+    elapsedSec: (Date.now() - state.current.startedAt) / 1000,
+  }) : null;
   res.json({
+    serverNow: Date.now(),
     station: {
       name: "Jellyfish Jam",
       musicModel: CONFIG.musicModel,
@@ -403,10 +453,23 @@ app.get("/api/state", (_req, res) => {
       },
     },
     directive: state.directive,
+    current: cur,
+    likes: state.likes,
     queue: state.queue.map(trackInfo).filter(Boolean),
-    history: state.history.slice(-20).reverse().map(trackInfo).filter(Boolean),
+    history: state.history.slice(0, 24).map((h) =>
+      Object.assign(trackInfo(h.id) || {}, { airedAt: h.airedAt })).filter((t) => t.id),
     events: state.events.slice(-30),
   });
+});
+
+app.post("/api/likes", (req, res) => {
+  const id = String(req.body.id || "");
+  if (!trackInfo(id)) return res.status(404).json({ error: "unknown track" });
+  state.likes[id] = (state.likes[id] || 0) + 1;
+  const by = String(req.body.by || "").trim().slice(0, 40);
+  const t = trackInfo(id);
+  emit("like", `Someone${by ? ` (${by})` : ""} liked "${t.title}" — ${state.likes[id]} total`);
+  res.json({ likes: state.likes[id] });
 });
 
 app.post("/api/retune", (req, res) => {
@@ -420,20 +483,22 @@ app.post("/api/retune", (req, res) => {
 });
 
 app.post("/api/skip", (_req, res) => {
-  const id = state.queue.shift();
-  if (id) {
-    const t = trackInfo(id);
-    state.history.push(id);
-    emit("skip", t ? `"${t.title}" skipped` : "Track skipped");
-    if (state.history.length > CONFIG.historyLimit) {
-      for (const old of state.history.slice(0, state.history.length - CONFIG.historyLimit)) {
-        fs.rmSync(path.join(TRACKS_DIR, old), { recursive: true, force: true });
-      }
-      state.history = state.history.slice(-CONFIG.historyLimit);
+  // skip the live track if there is one, else the head of the queue
+  if (state.current) {
+    const t = trackInfo(state.current.id);
+    state.history.unshift({ id: state.current.id, airedAt: state.current.startedAt });
+    state.current = null;
+    emit("skip", t ? `"${t.title}" skipped for everyone` : "Track skipped");
+  } else {
+    const id = state.queue.shift();
+    if (id) {
+      const t = trackInfo(id);
+      state.history.unshift({ id, airedAt: null });
+      emit("skip", t ? `"${t.title}" skipped` : "Track skipped");
     }
-    saveState();
   }
-  res.json({ skipped: id || null });
+  advanceTimeline();
+  res.json({ skipped: true });
 });
 
 app.get("/audio/:id", (req, res) => {
@@ -454,6 +519,10 @@ fs.mkdirSync(TRACKS_DIR, { recursive: true });
 if (!CONFIG.apiKey) {
   console.error("[jam] WARNING: AZIZAM_API_KEY not set — generation will fail.");
 }
+
+loadState();
+advanceTimeline();                      // catch up after downtime: radio never waits
+setInterval(() => advanceTimeline(), 1000);
 
 app.listen(CONFIG.port, () => {
   console.log(`[jam] Jellyfish Jam listening on :${CONFIG.port}`);

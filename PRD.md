@@ -1,0 +1,86 @@
+# Jellyfish Jam — PRD & Requirements Ledger
+
+> This file is the single source of truth for requirements. After any compaction,
+> re-read this file before continuing. Check items against the implementation
+> before declaring done.
+
+## 0. Product truth
+
+Jellyfish Jam is an **always-on AI radio station** on Tim's homelab (Coolify),
+deployed like his other apps: own GitHub repo (`tnunamak/vivid-radio`), auto
+subdomain on `*.vivid.fish`. It plays **continuously**, **one global shared
+stream** (jukebox): every listener hears the same song at the same moment.
+
+Music is **generated on the fly** by his Azizam AI gateway (`https://ai.vivid.fish`):
+lyrics by `qwen4-35b-a3b` @ `reasoning_effort: xhigh`, rendered by ACE
+(`ace-music-v1-flash`). Songs are **grown from Tim's real taste** (his YouTube
+playlists / liked songs, indexed by `scripts/build_taste.py` +
+`scripts/index_styles.py` → 427 songs / 324 style buckets).
+
+**Taste-anchor rule:** any listener can ask for anything ("retune" directive),
+but the directive is a **lens, not a replacement** — the station always produces
+the version of the request that **Tim would like the most**, anchored in his
+indexed library. If a request sits outside his taste, find the nearest template
+and lean on it hard.
+
+## 1. Requirements ledger
+
+### Live radio / stream truth
+- [x] One global shared stream; server owns the timeline (`state.current = {id, startedAt}`), clients align to it (`serverNow` sync, drift re-seek). *(implemented 2026-12-12)*
+- [x] Continuous: engine keeps queue ≥ `QUEUE_TARGET`; timeline auto-advances when a song's real duration elapses; catch-up after downtime; station never waits for a listener.
+- [x] Songs saved on the persistent volume (`DATA_DIR`): tracks + `state.json` survive redeploys.
+- [x] **History**: aired songs recorded with `airedAt`, persisted, capped; **playable** from an archive mode (personal playback, "back to live").
+- [x] **Likes**: anyone can like a song, anonymously; like **counts visible**; per-track counts persisted.
+- [x] Truncation fix: ACE hard cuts detected via tail-RMS, ffmpeg fade-out applied; counted on the station ("endings smoothed").
+- [x] Headroom math: with `SONG_SECONDS=150` playback (150s) > cycle (~80s) → stream never silent. Coolify `QUEUE_TARGET` to raise to 3.
+
+### Retune / customization
+- [x] Free-text retune input (any visitor), optional name; directive applied to the **next song the studio writes**.
+- [x] Vibe preset chips (quick customization affordances).
+- [x] Directive shown in UI ("the station is tuned to: …").
+- [ ] Chips/copy must not claim "playing your library" — everything is generated. *(fix in progress)*
+
+### Visual world
+- [x] House style = **vivid** (`~/code/vivid-fish-brand` tokens): deep-water substrate `#06111b`, aqua `#82d9df`, coral `#f1b4be`, kelp `#64d7a5`, sand `#dccb9a`, cream text `#f1ebd9`, Geist + Geist Mono.
+- [x] "Ocean jukebox" theme: procedural jellyfish = the station; now-playing = the largest drifting jellyfish; sea as the stage, glass instruments over it.
+- [ ] **Mobile-first** CSS (base = phone, scale up). *(in progress)*
+- [ ] **Image-generated art direction**: generate several world-class candidate images, pick the best, build the UI against it. *(in progress)*
+- [ ] Run `impeccable detect` once UI is finished; fix all defects in one batch; ≤1 confirm round.
+
+### Real web music player / PWA
+- [ ] Installable **PWA**: `manifest.json` (icons 192/512), service worker (shell cache-first, `/api` + `/audio` network-only), theme-color, apple metas. *(in progress)*
+- [ ] **Background playback** on phone: keep `<audio>` playing; Media Session API metadata + play/pause/next handlers so OS controls work and the tab isn't killed trivially.
+- [ ] **localStorage**: volume, listener name, liked tracks, tuned-in state.
+- [ ] Position sync visible as a progress affordance (real player behavior).
+- [ ] Tune-in veil for autoplay permission; timeline advances regardless.
+
+### Deploy / ops
+- [x] Coolify app `vivid-radio` (`bvqm9rsba7bfgalde1ygzqe7`), Dockerfile build pack, healthcheck `/healthz`, persistent volume `vivid-radio-data` → `/data`.
+- [x] Domains: `jellyfishjam.vivid.fish` + alias `radio.vivid.fish`.
+- [x] Low-friction deploys: `scripts/deploy.sh` = commit+push+deploy; print URLs. Keep deploying while working; always give the URL.
+- [ ] Env: raise `QUEUE_TARGET` to 3 on Coolify.
+- [x] Taste refresh procedure documented (vana fetch → build_taste → index_styles → commit).
+
+### Copy / product voice
+- [ ] Header/tune-in copy: "every song generated live · grown from Tim's library" (never "playing your library").
+- [ ] Station feed is legible and live ("follow along" requirement).
+
+## 2. Key facts (post-compaction cheat sheet)
+
+- Repo: `github.com/tnunamak/vivid-radio` (local `~/code/vivid-radio`).
+- Coolify: server `wwsw48kgg4s8kg4ssgwgg4kc`, project `zworyjl2nchi9o1sosfctyvk`, app `bvqm9rsba7bfgalde1ygzqe7`.
+- URLs: https://jellyfishjam.vivid.fish · https://radio.vivid.fish
+- Gateway key: `~/.pi/agent-strata/azizam-key`. Image models available: `image`, `moss-image`, `flux2-klein`, `qwen-image-2.1` (POST `/v1/images/generations`, returns `data[0].b64_json`).
+- Timing: xhigh lyrics ≈28s; ACE render ≈19s (60s track) / ≈45s (150s); cycle ≈80s for 150s song.
+- Local test: `AZIZAM_API_KEY=$(cat ~/.pi/agent-strata/azizam-key) LLM_MODEL=qwen4-35b-a3b REASONING_EFFORT=xhigh SONG_SECONDS=60 PORT=3998 node server.js`
+- Impeccable skill at `~/.agents/skills/impeccable/scripts/impeccable` (context / concept-seed / serve-question / detect). Decision page key `afa7e8d5` (user never answered; direction now pinned by user: vivid / ocean jukebox).
+- User rules: **no delegation to other agents**; do all work directly.
+
+## 3. Definition of done (this phase)
+
+1. Live timeline verified: two clients (or refresh) join the same position.
+2. History plays; likes persist and show counts.
+3. PWA installs; plays in background on a phone; controls on lock screen.
+4. Mobile-first UI built against the chosen generated art direction.
+5. `impeccable detect` clean (one batch fix).
+6. Deployed; URLs working; README/PRD updated.
