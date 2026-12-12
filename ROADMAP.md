@@ -14,7 +14,7 @@ unmerged) · **OPEN** (not started) · **DROPPED** (decided against, reason give
 | 1 | Jellyfish synced to the beat; visualizer a HUGE thing | SHIPPED (9c15b10; dot cross-check pending) | dot branch `round/dot-visualizer`: 2048-FFT bands (kick 35–130 Hz, low-mid, presence, air), flux beat detection w/ 220 ms refractory, whole-school synchronous 30% contraction, pooled beat rings from the lead, band-driven snow/shimmer |
 | 2 | Custom image-generated buttons, beautiful, stylized, consistent | SHIPPED (9 assets keyed to alpha, live 200; muse branch cross-check pending) | muse branch `round/muse-ui-kit`: 13 painted assets from one prompt family (brass-and-glass jukebox hardware in the station's water), CSS states, HTML labels |
 | 3 | Clutter audit — strip chrome that takes space without value | SHIPPED (corners, VU, dots, heading dots, ghost boxes gone) | both: corners, VU, 3 status dots → one LIVE word, ticker demoted, panel dots, ghost boxes, counters → console footer; constellation retired (see #5) |
-| 4 | Things not placed with intent | IN FLIGHT | muse: transport centered, archive bottom-left, console lantern bottom-right, lens owns top-right |
+| 4 | Things not placed with intent | SHIPPED (rounds 14–15) | transport centered in the thumb zone, archive bottom-left, console lantern bottom-right, lens chip owns top-right; verified on live 430×932 screenshots |
 | 5 | "Weird constellation thing, not sure what it is" | SHIPPED (constellation gone; ARCHIVE entry + labeled Wake river with time rail, cover jellies, show-earlier, empty state) | muse: constellation deleted; replaced by labeled `ARCHIVE · N aired` entry (bottom-left) opening **the Wake**: labeled river-of-jellies in the console drawer, time rail + cover-faced jellies, tap = replay |
 | 6 | Camera stuck at top/bottom of the jellyfish; free 360° all around | SHIPPED (unclamped pitch + tangent up-vector) | dot: orbit through both poles — unclamped pitch with continuous unit up-vector (pitch tangent), no horizon snap, double-tap recentre |
 | 7 | Everything else previously discussed | see §2 | — |
@@ -71,7 +71,8 @@ unmerged) · **OPEN** (not started) · **DROPPED** (decided against, reason give
 1. dot branch `round/dot-visualizer` — merged (c5329c3 on main)
 2. muse branch `round/muse-ui-kit` — merged (c5329c3 on main)
 3. me: sw v7 bumped + procedural kit (49d0950), PRD round 12 written, deployed.
-   Remainder: impeccable re-run + phone screenshot verify after this round's UI changes.
+   Remainder: phone screenshot verify DONE (rounds 14–15); impeccable re-run IN FLIGHT
+   (dual-agent critique: design review + detector/browser evidence, round 15 chrome).
 ## 5. Thread handoff (2026-06-25)
 
 This work started in a waspflow-cwd thread, which broke the fleet's worker-checkout
