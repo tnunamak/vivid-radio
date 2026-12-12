@@ -1505,19 +1505,49 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat));
 
-  /* ---- inputs: drag orbits, tap pulses, device tilts, room light ---- */
-  let yaw = 0, pitch = 0, dragging = false, moved = 0, px = 0, py = 0;
-  canvas.addEventListener("pointerdown", (e) => { dragging = true; moved = 0; px = e.clientX; py = e.clientY; });
-  window.addEventListener("pointerup", (e) => {
-    if (dragging && moved < 8) beatEnv = 1.6;
-    dragging = false;
+  /* ---- controls: mobile-game standard. One finger orbits anywhere (free
+     azimuth, full polar range). Two fingers pan the focus and pinch to zoom.
+     Double-tap recenters on the school. A plain tap still pulses it. ---- */
+  let yaw = 0, pitch = 0, camDist = 12, panX = 0, panY = 0;
+  const pts = new Map();
+  let pinchD = 0, moved = 0, twoFinger = false, lastTap = 0;
+  canvas.addEventListener("pointerdown", (e) => {
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    moved = 0;
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      pinchD = Math.hypot(a.x - b.x, a.y - b.y);
+      twoFinger = true;
+    } else if (pts.size === 1) {
+      const now = performance.now();
+      if (now - lastTap < 320) { yaw = 0; pitch = 0; camDist = 12; panX = 0; panY = 0; }
+      lastTap = now;
+    }
   });
+  window.addEventListener("pointerup", (e) => {
+    if (pts.has(e.pointerId) && moved < 8 && !twoFinger) beatEnv = 1.6;
+    pts.delete(e.pointerId);
+    if (pts.size < 2) twoFinger = false;
+  });
+  window.addEventListener("pointercancel", (e) => { pts.delete(e.pointerId); if (pts.size < 2) twoFinger = false; });
   window.addEventListener("pointermove", (e) => {
-    if (!dragging) return;
-    moved += Math.abs(e.clientX - px) + Math.abs(e.clientY - py);
-    yaw += (e.clientX - px) * 0.005;
-    pitch = Math.max(-0.6, Math.min(0.6, pitch + (e.clientY - py) * 0.004));
-    px = e.clientX; py = e.clientY;
+    const p = pts.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (pts.size === 1) {
+      yaw += dx * 0.005;
+      pitch = Math.max(-1.35, Math.min(1.35, pitch + dy * 0.004));
+    } else if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinchD > 0 && d > 0) camDist = Math.max(3.5, Math.min(42, camDist * (pinchD / d)));
+      pinchD = d;
+      const k = camDist * 0.0016;
+      panX = Math.max(-24, Math.min(24, panX - dx * k));
+      panY = Math.max(-24, Math.min(24, panY + dy * k));
+    }
   });
   let tiltX = 0, tiltY = 0, tTX = 0, tTY = 0;
   window.addEventListener("devicemotion", (e) => {
@@ -1575,6 +1605,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 
   const clock = new THREE.Clock();
   const posA = new THREE.Vector3(), posB = new THREE.Vector3(), camTarget = new THREE.Vector3();
+  const _right = new THREE.Vector3(), _up = new THREE.Vector3(), _focus = new THREE.Vector3();
   camera.position.set(0, 1.4, 6);
   let avgBass = 0, beatEnv = 0, energy = 0, lastBeat = 0;
 
@@ -1660,12 +1691,17 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 
     const lead = school[0].j.group.position;
     const ang = t * 0.05 + yaw + tiltX * 0.6;
+    /* focus = lead + the player's two-finger pan, in the camera plane */
+    _right.setFromMatrixColumn(camera.matrix, 0);
+    _up.setFromMatrixColumn(camera.matrix, 1);
+    _focus.copy(lead).addScaledVector(_right, panX).addScaledVector(_up, panY);
+    const horiz = Math.cos(pitch) * camDist;
     camTarget.set(
-      lead.x + Math.sin(ang) * 9.5 + tiltX * 1.2,
-      lead.y - 0.4 + pitch * 2.4 + tiltY * 1.0,
-      lead.z + Math.cos(ang) * 9.5);
-    camera.position.lerp(camTarget, 0.05);
-    camera.lookAt(lead.x, lead.y + 0.1, lead.z);
+      _focus.x + Math.sin(ang) * horiz + tiltX * 1.2,
+      _focus.y + Math.sin(pitch) * camDist - 0.4 + tiltY * 1.0,
+      _focus.z + Math.cos(ang) * horiz);
+    camera.position.lerp(camTarget, 0.06);
+    camera.lookAt(_focus);
 
     postMat.uniforms.uStyle.value = styleIdx;
     postMat.uniforms.uTime.value = t;
