@@ -1112,12 +1112,12 @@ app.post("/api/realign", async (req, res) => {
   const mp3 = path.join(dir, meta.file || "audio.mp3");
   if (!fs.existsSync(mp3)) return res.status(404).json({ ok: false, msg: "no audio" });
   const segments = await transcribeTimings(mp3, meta.durationSec);
-  if (!segments.length) return res.json({ ok: false, msg: "stt returned nothing; timings left as-is" });
   const wasLines = (meta.timings || []).length;
-  meta.timings = alignLines(meta.lyrics, segments);
+  if (segments.length) meta.timings = alignLines(meta.lyrics, segments);
   /* lines STT never confirmed get snapped to the nearest vocal onset in the
      audio's own envelope, within ±5s, keeping each line's sung length */
   const onsets = vocalOnsets(mp3);
+  if (!onsets.length) return res.json({ ok: false, msg: "no stt and no onsets; timings left as-is" });
   let prev = -1;
   for (const l of meta.timings) {
     if (!l.measured && onsets.length) {
