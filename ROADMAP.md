@@ -53,3 +53,11 @@ unmerged) · **OPEN** (not started) · **DROPPED** (decided against, reason give
 1. dot branch `round/dot-visualizer` (server untouched; index.html world code)
 2. muse branch `round/muse-ui-kit` (index.html chrome + public/img/*)
 3. me: resolve, bump sw.js version, impeccable re-run, phone screenshot verify, deploy, PRD round 12
+## 5. Thread handoff (2026-06-25)
+
+This work started in a waspflow-cwd thread, which broke the fleet's worker-checkout
+binding (the ACP adapter pins checkouts from the delegating thread's workspace).
+vivid-radio is now its own registered project and the radio work continues in the
+successor thread; worker jobs dispatched from there bind the right repo. Everything
+in this repo (ROADMAP, PRD, designs, scripts) is the single source of truth for the
+handoff.
