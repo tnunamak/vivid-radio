@@ -707,4 +707,5 @@ app.listen(CONFIG.port, () => {
   console.log(`[jam] Jellyfish Jam listening on :${CONFIG.port}`);
   console.log(`[jam] taste: ${styleIndex.songs.length} indexed songs, ${Object.keys(styleIndex.buckets).length} style buckets`);
   engineLoop();
+  engineLoop();
 });
