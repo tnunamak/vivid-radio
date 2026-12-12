@@ -35,8 +35,8 @@ unmerged) · **OPEN** (not started) · **DROPPED** (decided against, reason give
 - THE ABYSS: stylized 3D school, impossible place, 4 lens pipelines, world-first chrome. **SHIPPED** (this round rebuilds its chrome + beat response)
 - Mobile-game camera controls. **SHIPPED** base; pole-crossing = §1 #6
 - Impeccable house-style audit. **SHIPPED** (5 accepted exceptions); re-run after this round's UI changes = OPEN
-- divan corpus entry for the cast research. **IN FLIGHT** (entry scaffolded at divan-personal/webcast/, content + `divan land` pending)
-- dalan verdicts for worker rounds. **IN FLIGHT** (request ids: acp-4760198685544475be38d82d dot-spec, acp-da62573f4a72c4a720074480 muse-spec)
+- divan corpus entry for the cast research. **SHIPPED** (landed as bdc8992 in divan-personal)
+- dalan verdicts for worker rounds. **SHIPPED** for the spec rounds (dot-spec `applied`, muse-spec `accepted`); verdicts for the implementation rounds land after the merge
 
 ## 3. Known risk classes not yet squashed (from the bug-hunt briefs)
 
