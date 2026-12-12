@@ -142,6 +142,12 @@
   /* ================= instrument deck ================= */
   #abyss { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; touch-action: none; }
   .lens { position: fixed; top: 12px; right: 12px; z-index: 40; font: 700 10px var(--mono); letter-spacing: .1em; color: var(--sand); background: rgba(4,11,19,.55); border: 1px solid var(--border-strong); border-radius: 999px; padding: 6px 10px; backdrop-filter: blur(4px); }
+  /* the world shows through: plates are glass over the abyss */
+  .brandbar, .porthole .glass, .deckpanel .face, .panel, .sheet-card {
+    background: rgba(7,18,29,.58);
+    backdrop-filter: blur(10px) saturate(1.15);
+  }
+  #npCover[hidden], #sheetCover[hidden] { display: none; }
   .deckpanel {
     margin-top: 14px; border-radius: 22px; padding: 16px;
     background: var(--brass);
@@ -1548,9 +1554,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     const lead = school[0].j.group.position;
     const ang = t * 0.05 + yaw + tiltX * 0.6;
     camTarget.set(
-      lead.x + Math.sin(ang) * 4.3 + tiltX * 1.2,
+      lead.x + Math.sin(ang) * 5.1 + tiltX * 1.2,
       lead.y - 0.15 + pitch * 2.4 + tiltY * 1.0,
-      lead.z + Math.cos(ang) * 4.3);
+      lead.z + Math.cos(ang) * 5.1);
     camera.position.lerp(camTarget, 0.05);
     camera.lookAt(lead.x, lead.y + 0.1, lead.z);
 
