@@ -34,6 +34,8 @@ cannot lose them. Each one is checked against every deploy.
     row, and every important thing still present (title, LIVE/ENCORE, cover, like + count,
     transport, archive/Wake, ticker, lens, console).
 12. **"Don't stop working."** Remaining open work is tracked below, not dropped.
+13. **"Never delegate to any other agents except dot and muse."** Every dispatch since
+    honors this; the bridge inbox holds no other provider's radio work.
 
 ## 1. Tim's feedback, round 12 (2026-06-25)
 
@@ -76,6 +78,13 @@ cannot lose them. Each one is checked against every deploy.
   chrome pass. Now a radial shadow pool that fades to zero before its edges: legibility without
   a box. Ticker lifted above the archive row (it collided with it); the like count stacks under
   the heart disc instead of floating beside it. Verified at 430×932.
+- round 17 (impeccable critique A, P1s): the tune veil is a real keyboard control
+  (role/tabindex/Enter, focus hands off to Play); the shadow pool is denser at the glyph area
+  with a longer falloff and the phone lyric is 12.5px; skip now ends in an explicit result
+  ("skipped for everyone — the station moved on") or an honest failure toast; the three
+  satellites are 44px; like is announced with a name and pressed state; the lantern carries
+  aria-expanded; focus is a two-layer cream/dark ring that survives the watercolor. Verified
+  on the live 430×932 build (44×44 boxes, aria states, Enter-tune-in path).
 - round 16 (impeccable re-run, first find): `render()` threw `evs is not defined` — a leftover
   from the round-12 cleanup — which silently blanked the studio feed, the tank queue and the
   Wake since round 12. Fixed (`const evs = state.events || []`); the feed now shows 14 real

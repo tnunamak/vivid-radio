@@ -317,3 +317,21 @@ Issues collected from the whole conversation and their status:
   buttons, column rows, lens display none with the drawer open.
 - In flight at round close: dot's custom /cast receiver (the abyss on the TV) and the two
   critique assessments; their findings fold into the next round.
+
+## Round 17 ledger (2026-06-25) — critique A's P1s, fixed and verified
+
+- The tune veil was a pointer-only div: keyboard users landed on the lens chip with no route
+  into the experience. It is now role=button/tabindex=0 with an Enter/Space handler, and
+  dismissing it hands focus to Play — the one-gesture moment, now with a keyboard path.
+- Critique A sampled the light watercolor frame at the 5th percentile: title 2.57–3.31:1,
+  lyric 1.15–1.49:1 against 4.5:1. The round-15 shadow pool is denser across the glyph area
+  (.68 core, .42 at 44%, falloff to 88%) and the 11px phone lyric is 12.5px.
+- Skip looked local but is global: it now ends in an explicit result toast naming the scope
+  ("skipped for everyone — the station moved on") or an honest failure message, and the three
+  satellites grew from 40 to 44px without stacking.
+- Accessibility names and states: like carries "like this song" + aria-pressed; the lantern
+  carries aria-expanded on all three open paths (tab, archive, Escape); focus is a two-layer
+  cream-on-dark ring.
+- New standing note recorded in ROADMAP §0: delegate only to dot and muse.
+- Verified on the live 430×932 build: 44×44 satellite boxes, aria states flip, Enter on the
+  veil dismisses it and focuses Play, drawer pills stack.
