@@ -683,7 +683,15 @@ function advanceTimeline(now = Date.now(), quiet = false) {
   }
   if (changed) {
     if (state.history.length > CONFIG.historyLimit) {
+      /* a trimmed id can still be needed: it may be on air, queued, or a
+         duplicate of a track that aired again after a refill (refillTank
+         re-airs old tracks, so history can hold the same id twice); deleting
+         the directory then pulled the media out from under live state */
+      const keep = new Set(state.queue);
+      if (state.current) keep.add(state.current.id);
+      const kept = state.history.slice(0, CONFIG.historyLimit).map((h) => h.id);
       for (const old of state.history.slice(CONFIG.historyLimit).map((h) => h.id)) {
+        if (keep.has(old) || kept.includes(old)) continue;
         fs.rmSync(path.join(TRACKS_DIR, old), { recursive: true, force: true });
       }
       state.history = state.history.slice(0, CONFIG.historyLimit);
@@ -795,13 +803,18 @@ async function generateTrack() {
   console.log(`[jam] "${song.title}" ready (${state.queue.length} in queue)`);
 }
 
+let inFlight = 0;
 async function engineLoop() {
   while (true) {
     try {
-      if (!generating && state.queue.length < CONFIG.queueTarget && hasListeners()) {
+      /* two workers both seeing queue < target used to start two renders for
+         one free slot; the reservation counts ready + rendering against the
+         tank, so a finished render never overfills it */
+      if (!generating && state.queue.length + inFlight < CONFIG.queueTarget && hasListeners()) {
         generating = true;
+        inFlight++;
         lastError = null;
-        await generateTrack();
+        try { await generateTrack(); } finally { inFlight--; }
       }
     } catch (e) {
       lastError = String(e.message || e).slice(0, 300);
@@ -958,8 +971,10 @@ refillTank();                           // and if the tank is dry, fill it from 
 async function retimingSweep() {
   const ids = [];
   if (state.current) ids.push(state.current.id);
-  for (const q of state.queue.slice(0, 3)) ids.push(q.id);
-  for (const h of state.history.slice(-6)) ids.push(h.id);
+  for (const q of state.queue) ids.push(q.id);
+  /* newest first, and all of them: history is unshifted, so slice(-6) was
+     re-timing the six OLDEST tracks while the truncated ones stayed truncated */
+  for (const h of state.history) ids.push(h.id);
   for (const id of [...new Set(ids)]) {
     try {
       const dir = path.join(TRACKS_DIR, id);
