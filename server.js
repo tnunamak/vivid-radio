@@ -848,6 +848,7 @@ const hasListeners = () => Date.now() - lastSeen < 90_000;
 const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
+app.get("/cast", (_req, res) => res.sendFile(path.join(__dirname, "public", "cast.html")));
 
 app.get("/healthz", (_req, res) => res.json({ ok: true }));
 

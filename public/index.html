@@ -1238,16 +1238,21 @@ $("playBtn").onclick = () => {
   if (audio.paused) { slept = false; audio.play().catch(() => {}); } else audio.pause(); // explicit play wakes a slept station
 };
 /* ------------------------------------------------------------ cast */
+// After registration, replace this ID with the Custom Web Receiver app ID.
+const CAST_RECEIVER_APP_ID = "CC1AD845";
 let castReady = false, castSession = null, castPlayer = null, castCtrl = null, castTrackId = null;
 let lastCastSeek = 0;
 window.__onGCastApiAvailable = (ok) => { castReady = !!ok; };
 function initCast() {
   if (!castReady || !window.cast || !cast.framework || !window.chrome || !window.chrome.cast) return;
   const ctx = cast.framework.CastContext.getInstance();
-  /* pinning chrome.cast.media.DefaultMediaReceiver threw on SDK builds where that
-     constant is missing, killing the click handler before requestSession ever ran;
-     the default media receiver is what plays a bare audio URL anyway */
-  ctx.setOptions({});
+  // Use the ID directly, not an SDK constant that may be missing on partial senders.
+  try {
+    ctx.setOptions({ receiverApplicationId: CAST_RECEIVER_APP_ID });
+  } catch {
+    jamToast(castHint());
+    return false;
+  }
   ctx.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED, (e) => {
     if (e.sessionState === cast.framework.SessionState.SESSION_STARTED ||
         e.sessionState === cast.framework.SessionState.SESSION_RESUMED) {
@@ -1314,7 +1319,7 @@ function castHint() {
 $("castBtn").onclick = () => {
   // Android + desktop: Google Cast sender SDK.
   if (window.cast && window.cast.framework && window.chrome && window.chrome.cast) {
-    initCast();
+    if (initCast() === false) return;
     const ctx = cast.framework.CastContext.getInstance();
     if (ctx.getCurrentSession()) { ctx.endSession(true); return; }
     ctx.requestSession().catch(() => jamToast(castHint()));

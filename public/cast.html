@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Jellyfish Jam · Cast receiver</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --deep: #06111b; --kelp: #174348; --aqua: #82d9df; --coral: #f1b4be;
+    --cream: #f1ebd9; --sand: #dccb9a;
+    --water: #09212c; --shade: #050b13; --light: #22616b;
+    --ink: #fbf4e6; --secondary: #eee3c6; --edge: 5vw;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --water:#236473; --shade:#0b2533; --light:#6aafa6; }
+  }
+  * { box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+  body { font-family: "Geist", system-ui, sans-serif; background: var(--deep); color: var(--ink); }
+  [hidden] { display: none !important; }
+  .world, #school, .haze { position: absolute; inset: 0; width:100%; height:100%; }
+  .world {
+    overflow:hidden;
+    background:
+      radial-gradient(ellipse at 60% -24%, var(--light), transparent 69%),
+      radial-gradient(ellipse at 15% 70%, #28475255, transparent 54%),
+      linear-gradient(158deg, var(--water), var(--shade) 83%);
+  }
+  .haze {
+    pointer-events:none;
+    background:
+      linear-gradient(109deg, transparent 25%, #c8fff016 39%, transparent 46%, #cbffe813 55%, transparent 64%),
+      radial-gradient(ellipse at 47% 32%, transparent 42%, #02081199 110%);
+  }
+  .world[data-world="3d"] .still { display:none; }
+  .still { position:absolute; width:90%; height:79%; top:0; left:5%; color:var(--aqua); opacity:.72; }
+  .safe {
+    position:absolute; inset:0; pointer-events:none;
+    background:
+      linear-gradient(180deg, #02081055, transparent 20%),
+      linear-gradient(0deg, #020810f8 0, #020810c8 17%, #02081082 33%, transparent 47%);
+  }
+  .live, .caption { position:absolute; z-index:1; }
+  .live {
+    top:5vh; left:var(--edge); color:#ccf7f1;
+    padding:.55em .85em; border-radius:2em; background:#071622e8;
+    font: 650 clamp(12px,1.05vw,20px)/1 ui-monospace, monospace; letter-spacing:.21em;
+  }
+  .live::before { content:""; display:inline-block; width:.43em; height:.43em; margin-inline-end:.58em;
+    background:var(--aqua); border-radius:50%; vertical-align:.13em; }
+  .caption { inset:auto var(--edge) 5.5vh; display:grid; row-gap:clamp(14px,3.4vh,38px); }
+  .song { display:flex; gap:clamp(14px,1.3vw,24px); align-items:center; min-width:0; }
+  .cover {
+    position:relative; flex:0 0 auto; width:clamp(49px,5.3vw,102px); aspect-ratio:1;
+    overflow:hidden; border-radius:14%; background:
+      radial-gradient(ellipse at 42% 34%, #e7f4de 0%, #82d9dfa8 14%, transparent 36%),
+      repeating-radial-gradient(ellipse at 42% 35%, #9ae5df25 0 2px, transparent 3px 8px),
+      linear-gradient(140deg, #294751, #182638 50%, #583d58);
+    box-shadow:0 1px 14px #0008, inset 0 0 0 1px #c9f0e73b;
+  }
+  .cover img { width:100%; height:100%; display:block; object-fit:cover; }
+  .names { min-width:0; }
+  .names h1, .names p { margin: 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .names h1 { font-size:clamp(20px,2.4vw,47px); font-weight:620; letter-spacing:-.026em; line-height:1.12; }
+  .names p { margin-top:.35em; font-size:clamp(14px,1.3vw,25px); color:var(--secondary); }
+  #line {
+    min-height:2.05em; width:min(100%, 62rem); justify-self:center; margin:0;
+    align-self:end; text-align:center; font-weight:570;
+    font-size:clamp(24px,3.6vw,68px); line-height:1.11; letter-spacing:-.027em;
+    color:#fbf5e8; text-shadow:0 2px 10px #02070d, 0 0 2px #02070d;
+    overflow-wrap:anywhere; text-wrap:balance;
+  }
+  @media (max-height:500px) { .caption { bottom:4vh; row-gap:8px; } #line { min-height:1.2em; } }
+</style>
+</head>
+<body>
+<div class="world" id="world" data-world="still" aria-hidden="true">
+  <svg class="still" viewBox="0 0 1400 680" preserveAspectRatio="xMidYMid meet">
+    <defs>
+      <linearGradient id="bell" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+        <stop stop-color="#c0f2e9" stop-opacity=".71"/><stop offset="1" stop-color="#82d9df" stop-opacity=".08"/>
+      </linearGradient>
+      <g id="jelly" stroke="#a3f2eb" stroke-linecap="round" fill="none">
+        <path fill="url(#bell)" stroke-width="1.5" d="M-74 7C-73-45-42-68 0-68s73 23 74 75c-30 19-118 19-148 0Z"/>
+        <path opacity=".54" d="M-62 11q62 24 124 0M-49 9Q-45-43 0-62M49 9Q45-43 0-62"/>
+        <path opacity=".65" d="M-54 17q-8 45 24 100t0 76M-36 22q17 34 11 64t28 94M-14 25q-9 30 18 74t13 102M9 25q18 35 10 68t31 92M32 22q-4 50 29 94t-1 75M53 18q-5 41 25 80t13 68"/>
+      </g>
+    </defs>
+    <use href="#jelly" transform="translate(790 235) scale(1.5) rotate(-12)"/>
+    <use href="#jelly" opacity=".48" transform="translate(473 298) scale(.68) rotate(10)"/>
+    <use href="#jelly" opacity=".55" transform="translate(1055 195) scale(.78) rotate(18)"/>
+    <use href="#jelly" opacity=".35" transform="translate(260 158) scale(.62) rotate(-9)"/>
+    <use href="#jelly" opacity=".45" transform="translate(1102 414) scale(.57) rotate(-17)"/>
+    <use href="#jelly" opacity=".29" transform="translate(540 110) scale(.49) rotate(-28)"/>
+    <use href="#jelly" opacity=".36" transform="translate(345 414) scale(.52) rotate(13)"/>
+  </svg>
+  <canvas id="school"></canvas>
+  <div class="haze"></div>
+</div>
+<div class="safe" aria-hidden="true"></div>
+<main aria-label="Station receiver">
+  <span class="live" id="on-air" hidden>LIVE</span>
+  <div class="caption">
+    <p id="line"></p>
+    <section class="song" aria-label="Now playing">
+      <div class="cover" aria-hidden="true"><img id="cover" alt="" hidden></div>
+      <div class="names"><h1 id="title">Waiting for the station</h1><p id="artist" hidden></p></div>
+    </section>
+  </div>
+</main>
+<audio id="receiver-audio" preload="metadata" hidden></audio>
+<script>
+"use strict";
+(() => {
+  const el = id => document.getElementById(id);
+  const world = el("world"), player = el("receiver-audio");
+  const dark = matchMedia("(prefers-color-scheme: dark)");
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const homes = new Set([location.origin, "https://radio.vivid.fish", "https://jellyfishjam.vivid.fish"]);
+  const idPattern = /^[0-9a-f]{16}$/i;
+  const text = value => typeof value === "string" ? value.trim() : "";
+  let heartbeat = null, media = null, pendingMedia = null, senderCount = 0;
+  let coverKey = "", shownLine = "", sceneTint = 0, phase = 0;
+  const recent = new Map();
+
+  function jamMedia(info) {
+    if (!info) return null;
+    const raw = text(info.contentUrl) || text(info.contentId);
+    let url;
+    try { url = new URL(raw, location.origin); } catch { return null; }
+    const id = /^\/audio\/([0-9a-f]{16})$/i.exec(url.pathname)?.[1]?.toLowerCase();
+    if (!raw || !id || !homes.has(url.origin) || url.username || url.password) return null;
+    return { id, url: new URL("/audio/" + id, location.origin).href,
+      title: text(info.metadata?.title), artist: text(info.metadata?.artist) };
+  }
+  function cleanTrack(cur) {
+    if (!cur || typeof cur.id !== "string" || !idPattern.test(cur.id)) return null;
+    return { id:cur.id.toLowerCase(), title:text(cur.title), artist:text(cur.artist), cover:!!cur.cover,
+      startedAt:typeof cur.startedAt === "number" ? cur.startedAt : null,
+      duration:typeof cur.durationSec === "number" && cur.durationSec > 0 ? cur.durationSec : 0,
+      tint:Array.isArray(cur.tags) ? cur.tags.filter(t => typeof t === "string").slice(0, 6).join(" ") : "",
+      timings:Array.isArray(cur.timings) ? cur.timings.slice(0, 600).filter(t => t && Number.isFinite(t.start) && Number.isFinite(t.end) && t.end > t.start && text(t.text)) : [] };
+  }
+  function remember(track) {
+    recent.delete(track.id); recent.set(track.id, track);
+    if (recent.size > 4) recent.delete(recent.keys().next().value);
+  }
+  function assignCover(track) {
+    const img = el("cover"), key = track?.cover ? track.id : "";
+    if (key === coverKey) return;
+    coverKey = key; img.hidden = true; img.removeAttribute("src");
+    if (key) {
+      img.onload = () => { if (coverKey === key) img.hidden = false; };
+      img.onerror = () => { if (coverKey === key) img.hidden = true; };
+      img.src = "/cover/" + key;
+    }
+  }
+  function select() {
+    const onCast = !!media || senderCount > 0;
+    const fresh = heartbeat && performance.now() - heartbeat.at < 12500 ? heartbeat : null;
+    if (onCast) {
+      // Sender loads the track. A poll that is ahead of the receiver must never
+      // change playback or put the next song's lyrics over this one.
+      const livePosition = fresh ? fresh.elapsed + (performance.now() - fresh.at) / 1000 : null;
+      const matches = !!(media && fresh?.track.id === media.id && !player.paused && !player.ended &&
+        Math.abs(player.currentTime - livePosition) <= 5);
+      const track = media ? recent.get(media.id) : null;
+      return { track, title:track?.title || media?.title || (media ? "Cast audio" : "Waiting for cast audio"),
+        artist:track?.artist || media?.artist || "", live:matches,
+        elapsed: Number.isFinite(player.currentTime) ? player.currentTime : 0 };
+    }
+    return { track:fresh?.track, title:fresh?.track.title || "Waiting for the station",
+      artist:fresh?.track.artist || "", live:!!fresh,
+      elapsed:fresh ? fresh.elapsed + (performance.now() - fresh.at) / 1000 : 0 };
+  }
+  function update() {
+    const s = select(), title = el("title"), artist = el("artist");
+    if (title.textContent !== s.title) title.textContent = s.title;
+    if (artist.textContent !== s.artist) artist.textContent = s.artist;
+    artist.hidden = !s.artist; el("on-air").hidden = !s.live;
+    assignCover(s.track);
+    const duration = s.track?.duration || 0;
+    phase = Math.max(0, duration ? Math.min(s.elapsed, duration) : s.elapsed);
+    const cue = s.track?.timings.find(t => phase >= t.start && phase < t.end);
+    const line = cue ? cue.text : "";
+    if (line !== shownLine) { shownLine = line; el("line").textContent = line; }
+    sceneTint = [...(s.track?.tint || "")].reduce((n, ch) => ((n * 31) + ch.charCodeAt(0)) | 0, 0) >>> 0;
+  }
+  async function poll() {
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), 4000);
+    try {
+      const res = await fetch("/api/state", { cache:"no-store", signal:controller.signal });
+      if (!res.ok) throw Error("Station is unavailable");
+      const s = await res.json(), track = cleanTrack(s.current);
+      if (track) {
+        remember(track);
+        const elapsed = Number.isFinite(s.current.elapsedSec) ? s.current.elapsedSec :
+          Number.isFinite(s.serverNow) && Number.isFinite(track.startedAt) ? (s.serverNow - track.startedAt) / 1000 : 0;
+        heartbeat = { track, elapsed:Math.max(0, elapsed), at:performance.now() };
+      } else heartbeat = null;
+    } catch {
+      // Keep the last matched metadata for a playing Cast track; stop claiming
+      // LIVE after the freshness window if the station stays unreachable.
+    } finally {
+      clearTimeout(deadline);
+      update();
+      setTimeout(poll, 4000);
+    }
+  }
+  function startCast() {
+    const f = window.cast?.framework;
+    if (!f?.CastReceiverContext) return;
+    try {
+      const context = f.CastReceiverContext.getInstance();
+      const manager = context.getPlayerManager();
+      const event = f.events?.EventType || {};
+      const sync = () => {
+        const next = jamMedia(manager.getMediaInformation()) || jamMedia({ contentUrl: player.currentSrc });
+        if (next) {
+          if (pendingMedia?.id === next.id) {
+            media = { ...next, title:next.title || pendingMedia.title, artist:next.artist || pendingMedia.artist };
+            pendingMedia = null;
+          } else media = next;
+        }
+        update();
+      };
+      if (event.MEDIA_STATUS) manager.addEventListener(event.MEDIA_STATUS, sync);
+      if (event.PLAYER_LOAD_COMPLETE) manager.addEventListener(event.PLAYER_LOAD_COMPLETE, sync);
+      const sys = f.system?.EventType || {};
+      const countSenders = () => {
+        senderCount = context.getSenders().length;
+        if (!senderCount && (player.paused || player.ended)) media = null;
+        update();
+      };
+      if (sys.SENDER_CONNECTED) context.addEventListener(sys.SENDER_CONNECTED, countSenders);
+      if (sys.SENDER_DISCONNECTED) context.addEventListener(sys.SENDER_DISCONNECTED, countSenders);
+      manager.setMessageInterceptor(f.messages.MessageType.LOAD, request => {
+        const next = jamMedia(request.media);
+        if (!next) {
+          const error = new f.messages.ErrorData(f.messages.ErrorType.LOAD_FAILED);
+          error.reason = f.messages.ErrorReason.INVALID_REQUEST;
+          return error;
+        }
+        // CAF owns the existing audio element, play/seek/pause and queue. Return
+        // the original load semantics, only resolving known station aliases.
+        request.media.contentId = next.url;
+        request.media.contentUrl = next.url;
+        pendingMedia = next;
+        return request;
+      });
+      context.start({ mediaElement: player });
+      player.addEventListener("loadedmetadata", sync);
+      player.addEventListener("ended", countSenders);
+    } catch {
+      // A normal browser can load this script but does not provide a Cast
+      // transport. Do not hold the standalone world or station poll hostage.
+      senderCount = 0;
+    }
+  }
+  function loadScript(src, ready) {
+    const script = document.createElement("script");
+    script.src = src; script.async = true;
+    script.onload = ready;
+    document.head.appendChild(script);
+  }
+
+  function startSchool() {
+    const T = window.THREE;
+    if (!T) return;
+    let renderer;
+    const canvas = el("school");
+    try {
+      renderer = new T.WebGLRenderer({ canvas, alpha:true, antialias:true, powerPreference:"low-power" });
+    } catch { return; }
+    renderer.setClearColor(0x000000, 0);
+    const scene = new T.Scene();
+    const camera = new T.PerspectiveCamera(38, 1, 0.1, 110);
+    camera.position.set(0, .8, 29); camera.lookAt(0, .8, 0);
+    const school = new T.Group(); scene.add(school);
+    const ge = new T.SphereGeometry(1, 24, 16, 0, Math.PI * 2, 0, Math.PI * .59);
+    const palettes = [0x82d9df,0xa8dbd1,0xf1b4be,0xdccb9a,0x90bde1];
+    let rng = 519; const rand = () => ((rng = (Math.imul(1664525,rng) + 1013904223) >>> 0) / 4294967296);
+    const units = [];
+    for (let i = 0; i < 24; i++) {
+      const lead = !i, size = lead ? 2.18 : .42 + rand() * .8;
+      const color = new T.Color(palettes[lead ? 0 : i % palettes.length]);
+      const j = new T.Group();
+      const bell = new T.Mesh(ge, new T.ShaderMaterial({
+        transparent:true, depthWrite:false, side:T.DoubleSide,
+        uniforms:{ tint:{ value:color }, day:{ value:0 } },
+        vertexShader:"varying vec3 n; varying vec3 v; varying vec3 p; void main(){p=position;n=normalize(normalMatrix*normal);vec4 m=modelViewMatrix*vec4(position,1.0);v=normalize(-m.xyz);gl_Position=projectionMatrix*m;}",
+        fragmentShader:"varying vec3 n; varying vec3 v; varying vec3 p; uniform vec3 tint; uniform float day; void main(){float rim=pow(1.0-abs(dot(normalize(n),normalize(v))),2.1);float rib=pow(.5+.5*cos(12.0*atan(p.z,p.x)),17.0)*smoothstep(-.28,.64,p.y);vec3 c=tint*(.53+.58*rim+.18*rib)+vec3(.2,.19,.15)*rim;gl_FragColor=vec4(c,clamp(.12+.62*rim+.21*rib+.11*day,0.0,.88));}"
+      }));
+      bell.scale.set(1,.72,1); j.add(bell);
+      const rimPoints = Array.from({length:49}, (_, k) => {
+        const a = k / 48 * Math.PI * 2; return new T.Vector3(.96 * Math.cos(a), -.2 + .018 * Math.sin(a*9), .96 * Math.sin(a));
+      });
+      const rim = new T.Line(new T.BufferGeometry().setFromPoints(rimPoints),
+        new T.LineBasicMaterial({color, transparent:true, opacity:.58,depthWrite:false}));
+      const filaments = [];
+      for (let k = 0; k < (lead ? 10 : 6); k++) {
+        const data = new Float32Array(3*18), geom = new T.BufferGeometry();
+        geom.setAttribute("position",new T.BufferAttribute(data,3));
+        const strand = new T.Line(geom,new T.LineBasicMaterial({
+          color, transparent:true, opacity:lead ? .56 : .33, depthWrite:false
+        }));
+        strand.frustumCulled = false; j.add(strand);
+        filaments.push([strand, data, k]);
+      }
+      j.add(rim); school.add(j);
+      const x = lead ? 1.25 : (rand()-.5)*25, y = lead ? 2 : 1.2+(rand()-.47)*10;
+      const z = lead ? 1.5 : -3-rand()*22;
+      units.push({j,bell,rim,filaments,x,y,z,size,phase:rand()*6.2});
+    }
+    const dustPoints = new Float32Array(3*620);
+    for (let k = 0; k<dustPoints.length; k+=3) {
+      dustPoints[k]=(rand()-.5)*72; dustPoints[k+1]=(rand()-.5)*43; dustPoints[k+2]=-38+rand()*61;
+    }
+    const g=new T.BufferGeometry(); g.setAttribute("position",new T.BufferAttribute(dustPoints,3));
+    const snowMat=new T.PointsMaterial({color:0xbceadd,transparent:true,opacity:.31,size:.054,depthWrite:false});
+    const snow=new T.Points(g,snowMat); scene.add(snow);
+    const tint=new T.Color(), t0=performance.now();
+    function resize() {
+      const w=innerWidth, h=Math.max(1,innerHeight);
+      renderer.setPixelRatio(Math.min(devicePixelRatio || 1,1.4));
+      renderer.setSize(w,h,false); camera.aspect=w/h; camera.updateProjectionMatrix();
+    }
+    addEventListener("resize",resize); resize();
+    let frameId=0;
+    function frame(now) {
+      const t=reducedMotion.matches ? .8 : (now-t0)/1000;
+      snow.rotation.z=t*.014; snow.position.y=Math.sin(t*.09)*.6;
+      snowMat.opacity= dark.matches ? .33 : .47;
+      tint.setHex(palettes[sceneTint % palettes.length]);
+      for (const [i,k] of units.entries()) {
+        const wave=Math.sin(t*.72+k.phase + (i===0?phase*.04:0));
+        k.j.position.set(k.x+Math.sin(t*.18+k.phase)*.75,k.y+wave*.25,k.z);
+        k.j.rotation.set(.17+wave*.09,.35* Math.sin(t*.26+k.phase),-.2+.22*Math.cos(k.phase+t*.2));
+        k.j.scale.setScalar(k.size*(1+.036*wave));
+        k.bell.scale.x=1+.055*wave; k.bell.scale.z=1+.055*wave; k.rim.scale.copy(k.bell.scale);
+        k.rim.scale.y=1;
+        k.bell.material.uniforms.day.value=dark.matches?0:1;
+        if (i===0) k.bell.material.uniforms.tint.value.lerp(tint,.04);
+        for (const [strand,data,k0] of k.filaments) {
+          const ang=k0*2.399;
+          for (let n=0;n<18;n++) {
+            const u=n/17, r=.62+(k0%3)*.074;
+            data[n*3]=Math.cos(ang)*r + u*u*(.34*Math.sin(t*.68-u*6+k.phase+k0)+.12);
+            data[n*3+1]=-.17-u*(2.12+(k0%3)*.21);
+            data[n*3+2]=Math.sin(ang)*r+u*.42*Math.sin(t*.63+k0+u*6);
+          }
+          strand.geometry.attributes.position.needsUpdate=true;
+        }
+      }
+      renderer.render(scene,camera);
+      world.dataset.world="3d";
+      frameId=requestAnimationFrame(frame);
+    }
+    canvas.addEventListener("webglcontextlost",() => { cancelAnimationFrame(frameId); world.dataset.world="still"; },{once:true});
+    frameId=requestAnimationFrame(frame);
+  }
+
+  poll();
+  setInterval(update,150);
+  loadScript("https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js",startCast);
+  loadScript("https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js",startSchool);
+})();
+</script>
+</body>
+</html>
