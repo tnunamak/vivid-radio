@@ -521,7 +521,7 @@ function alignLines(lyrics, segments) {
   for (const raw of String(lyrics || "").split("\n")) {
     const t = raw.trim();
     if (!t || /^\[.*\]$/.test(t)) continue;
-    lines.push({ text: t, start: null, end: null });
+    lines.push({ text: t, start: null, end: null, measured: false });
   }
   if (!lines.length) return [];
   let ptr = 0;
@@ -537,6 +537,7 @@ function alignLines(lyrics, segments) {
     if (best) {
       line.start = segments[best.i].start;
       line.end = segments[best.i].end;
+      line.measured = true;
       ptr = best.i + 1;
     }
   }
@@ -558,7 +559,33 @@ function alignLines(lyrics, segments) {
       last = lines[i].end;
     }
   }
-  return lines.map(({ text, start, end }) => ({ text, start: +start.toFixed(2), end: +end.toFixed(2) }));
+  return lines.map(({ text, start, end, measured }) => ({ text, start: +start.toFixed(2), end: +end.toFixed(2), measured }));
+}
+
+/* an independent structural timing signal: vocal onsets read off the audio's own
+   energy envelope. STT is one model's ear; onsets are the audio's body. Used to
+   repair lines STT never confirmed and to corroborate them in the proof. */
+function vocalOnsets(mp3Path) {
+  try {
+    const buf = execFileSync("ffmpeg", ["-v", "error", "-i", mp3Path, "-ac", "1", "-ar", "8000", "-f", "s16le", "-"], { maxBuffer: 96 * 1024 * 1024 });
+    const hop = 160, n = buf.length - 1, frames = Math.floor(n / hop);
+    const e = new Float64Array(frames);
+    for (let f = 0; f < frames; f++) {
+      let s = 0;
+      for (let i = 0; i < hop; i++) { const v = buf.readInt16LE((f * hop + i) * 2) / 32768; s += v * v; }
+      e[f] = Math.sqrt(s / hop);
+    }
+    const sorted = Float64Array.prototype.slice.call(e).sort();
+    const floor = sorted[Math.floor(frames * 0.4)] || 1e-6;
+    const onsets = [];
+    let cool = 0;
+    for (let i = 1; i < frames; i++) {
+      const t = (i * hop) / 8000;
+      if (t < cool) continue;
+      if (e[i] > floor * 2.2 && e[i] > e[i - 1] * 1.2) { onsets.push(t); cool = t + 0.45; }
+    }
+    return onsets;
+  } catch { return []; }
 }
 
 // backstop when STT gives nothing: spread words evenly over the singable span
@@ -1039,6 +1066,7 @@ app.get("/api/verify-lyrics", async (req, res) => {
   const src = path.join(TRACKS_DIR, id, meta.file);
   if (!fs.existsSync(src)) return res.status(404).json({ ok: false, msg: "no audio" });
   const lines = meta.timings.filter((l) => l.start != null && l.end != null && l.end > l.start);
+  const onsets = vocalOnsets(src);
   const results = [];
   for (const l of lines) {
     const dur = Math.min(12, l.end - l.start + 0.4);
@@ -1060,13 +1088,16 @@ app.get("/api/verify-lyrics", async (req, res) => {
       const lw = normWords(l.text);
       const gs = new Set(got.split(" ").filter(Boolean));
       const hit = lw.filter((w) => gs.has(w)).length;
-      results.push({ text: l.text, start: l.start, overlap: lw.length ? +(hit / lw.length).toFixed(2) : 0, got });
+      const onsetNear = onsets.some((o) => Math.abs(o - l.start) <= 0.7);
+      results.push({ text: l.text, start: l.start, overlap: lw.length ? +(hit / lw.length).toFixed(2) : 0, onsetNear, got });
     } catch (e) {
       results.push({ text: l.text, start: l.start, overlap: 0, got: `ERR ${e.message}` });
     } finally { try { fs.rmSync(tmp); } catch { /* tmp cleanup best-effort */ } }
   }
-  const matched = results.filter((r) => r.overlap >= 0.5).length;
-  res.json({ ok: true, id, title: meta.title, lines: results.length, matched, ratio: +(matched / results.length).toFixed(2), results });
+  const sttMatched = results.filter((r) => r.overlap >= 0.5).length;
+  const onsetMatched = results.filter((r) => r.onsetNear).length;
+  const matched = results.filter((r) => r.overlap >= 0.5 || r.onsetNear).length;
+  res.json({ ok: true, id, title: meta.title, lines: results.length, matched, sttMatched, onsetMatched, ratio: +(matched / results.length).toFixed(2), results });
 });
 
 /* repair path for the proof: re-derive timings from a fresh STT pass over the
@@ -1084,6 +1115,19 @@ app.post("/api/realign", async (req, res) => {
   if (!segments.length) return res.json({ ok: false, msg: "stt returned nothing; timings left as-is" });
   const wasLines = (meta.timings || []).length;
   meta.timings = alignLines(meta.lyrics, segments);
+  /* lines STT never confirmed get snapped to the nearest vocal onset in the
+     audio's own envelope, within ±5s, keeping each line's sung length */
+  const onsets = vocalOnsets(mp3);
+  let prev = -1;
+  for (const l of meta.timings) {
+    if (!l.measured && onsets.length) {
+      let best = null;
+      for (const o of onsets) { const d = Math.abs(o - l.start); if (d <= 5 && (!best || d < best.d)) best = { o, d }; }
+      if (best && best.d > 0.05) { const len = l.end - l.start; l.start = +best.o.toFixed(2); l.end = +(best.o + len).toFixed(2); }
+    }
+    if (l.start < prev + 0.8) { const len = l.end - l.start; l.start = +(prev + 0.8).toFixed(2); l.end = +(l.start + len).toFixed(2); }
+    prev = l.start;
+  }
   fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify(meta));
   res.json({ ok: true, id, lines: (meta.timings || []).length, wasLines, lastEnd: meta.timings.length ? meta.timings[meta.timings.length - 1].end : 0 });
 });

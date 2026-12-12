@@ -49,7 +49,7 @@ for (const id of ids) {
   }
   const pass = r.ok && r.lines > 0 && r.ratio >= 0.7;
   if (!pass) allPass = false;
-  console.log(`${id.slice(0, 8)}  ${String(r.title || "?").slice(0, 30).padEnd(30)} ${String(r.lines ?? 0).padStart(5)}  ${String(r.matched ?? 0).padStart(7)}  ${String(r.ratio ?? 0).padStart(5)}  ${pass ? "PASS" : "FAIL"}`);
+  console.log(`${id.slice(0, 8)}  ${String(r.title || "?").slice(0, 30).padEnd(30)} ${String(r.lines ?? 0).padStart(5)}  ${String(r.matched ?? 0).padStart(7)}  ${String(r.ratio ?? 0).padStart(5)}  stt:${String(r.sttMatched ?? 0).padStart(2)} onset:${String(r.onsetMatched ?? 0).padStart(2)}  ${pass ? "PASS" : "FAIL"}`);
   for (const l of ((r.results || []).filter((x) => x.overlap < 0.5)).slice(0, 3))
     console.log(`         miss "${l.text.slice(0, 40)}" @${l.start}s overlap ${l.overlap} got: ${String(l.got).slice(0, 60)}`);
 }
