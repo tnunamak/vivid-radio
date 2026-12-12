@@ -156,3 +156,12 @@ and lean on it hard.
 - [x] VISUAL PASS: ordered dither + finer quantization kills the ruler-straight posterize seams in the watercolor pass; bell grain breaks rainbow banding; marine snow becomes soft round dots; ticker gets a shadow backing; volume slider removed from the phone deck (OS media keys own volume) so it no longer collides with the CONSOLE tab; constellation moved off the glass shard into empty sky
 - [x] DEBUG HOOK: window.__jam exposes dist/yaw/pitch/pan/style for control tests
 - [ ] verify the seam fix and the school framing on the user's real phone
+
+## Round 8 ledger (2026-12-13) — seam, silence, orbit limits
+- [x] SEAM KILLED: the ruler-straight horizontal bands were the watercolor post-pass quantizing a smooth sky gradient (7 levels, hard boundaries). Ordered dither + noise jitter before quantization and 11 levels now break the bands into wet paper edges; verified seam-free on mobile
+- [x] SILENCE ROOT CAUSE + FIX: a restart left current=null with an empty queue; the engine only airs a track when a render finishes, so the station waited in silence. `refillTank()` + a 10s watchdog now put the newest finished song on the volume straight back on air (also detects a current whose files vanished). Music confirmed on air after the fix
+- [x] VERTICAL ORBIT: pitch clamp was ±1.35 rad (77°); now ±1.55 rad (89°) — a full polar sweep in both directions, no wall
+- [x] BELL BIOLUMINESCENCE: the bell mixed to near-black at center under the watercolor palette (black umbrella); now glows from inside (deep+glow base) so every stylization keeps a luminous bell
+- [x] TENTACLES: square point sprites made blocky glitch slabs; a shared soft round dot sprite + smaller sizes make them delicate glowing tendrils
+- [x] TICKER: one line, ellipsis-clamped (was wrapping four lines over the world)
+- [x] VISUAL AUDIT list (spot-and-fix): posterize seams (fixed), dark bell (fixed), slab tentacles (fixed), volume slider colliding with CONSOLE tab (slider hidden on phones), constellation tucked under the glass shard (moved to mid-sky), ticker over bright tentacles unreadable (shadow + single line), stray hairline inside the shard top (cosmetic, left), marine-snow cross sprites (now round dots)
