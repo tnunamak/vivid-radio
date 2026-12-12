@@ -1,23 +1,24 @@
 /**
- * Vivid Radio — an always-on AI radio station.
+ * Jellyfish Jam — an always-on, globally shared AI radio station.
  *
- * Continuously generates songs with the Azizam gateway:
- *   1. Picks a style bucket from the listener's indexed taste
- *      (data/style-index.json, built from their YouTube likes/playlists).
- *   2. Asks the gateway LLM to write a new song whose STRUCTURE mirrors a
- *      template song the listener likes (verse/chorus shape, energy).
- *   3. Renders it with the ACE music model (ace-music-v1-flash).
- *   4. Post-processes with ffmpeg: detects abrupt truncations (a common
- *      ACE failure mode) and applies a smooth fade-out, then encodes MP3.
+ * One stream, one jukebox: every listener hears the same song at the same
+ * moment. Any listener can retune the station with a free-form directive;
+ * the station then writes the version of that request that its owner (Tim)
+ * would like the most, anchored in his indexed YouTube taste.
  *
- * A background engine keeps a queue of ready tracks; the web UI plays
- * them back-to-back like a real station.
+ * Per song, in ONE prompt to the gateway LLM:
+ *   - a diverse TEMPLATE SET sampled from Tim's library (with style tags),
+ *   - SEED WORDS sampled from his playlists,
+ *   - the current directive,
+ * and the LLM blends them into a brand-new song (title, ACE tags, lyrics).
+ * The gateway's ACE model renders it; ffmpeg post-processing detects ACE's
+ * abrupt truncations and applies a smooth fade-out.
  */
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { execFile } = require("child_process");
+const { execFile, execFileSync } = require("child_process");
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -30,64 +31,128 @@ const CONFIG = {
   reasoningEffort: process.env.REASONING_EFFORT || "",
   songSeconds: Math.min(600, Math.max(30, parseInt(process.env.SONG_SECONDS || "120", 10))),
   queueTarget: Math.max(1, parseInt(process.env.QUEUE_TARGET || "2", 10)),
-  historyLimit: 50,
+  historyLimit: 60,
+  eventLimit: 80,
 };
 
 const TRACKS_DIR = path.join(CONFIG.dataDir, "tracks");
 const STATE_FILE = path.join(CONFIG.dataDir, "state.json");
 
 // ---------------------------------------------------------------- state
-// queue: track ids ready to play. history: track ids already aired.
-let state = { queue: [], history: [] };
+let state = {
+  directive: { text: "", by: "", at: null },
+  queue: [], history: [], events: [],
+  stats: { written: 0, faded: 0, startedAt: Date.now() },
+};
 let generating = false;
 let lastError = null;
 
 function loadState() {
   try {
-    state = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
-    if (!Array.isArray(state.queue)) state.queue = [];
-    if (!Array.isArray(state.history)) state.history = [];
+    const s = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
+    state.directive = s.directive || state.directive;
+    state.queue = Array.isArray(s.queue) ? s.queue : [];
+    state.history = Array.isArray(s.history) ? s.history : [];
+    state.events = Array.isArray(s.events) ? s.events : [];
+    state.stats = Object.assign({ written: 0, faded: 0, startedAt: Date.now() }, s.stats);
   } catch { /* first run */ }
 }
 function saveState() {
   fs.mkdirSync(CONFIG.dataDir, { recursive: true });
   fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 1));
 }
+function emit(kind, text) {
+  state.events.push({ t: Date.now(), kind, text });
+  if (state.events.length > CONFIG.eventLimit) {
+    state.events = state.events.slice(-CONFIG.eventLimit);
+  }
+  saveState();
+}
 
 // ---------------------------------------------------------------- taste
 const taste = JSON.parse(fs.readFileSync(path.join(__dirname, "data", "taste.json"), "utf8"));
 const styleIndex = JSON.parse(fs.readFileSync(path.join(__dirname, "data", "style-index.json"), "utf8"));
 
-// Tags that describe energy/vocals rather than a real style; de-prioritize
-// them as bucket seeds so the station explores actual genres.
 const GENERIC_TAGS = new Set([
   "male vocals", "female vocals", "high energy", "low energy",
   "mid tempo", "mid-tempo", "slow tempo", "fast tempo", "vocal",
 ]);
+const STOPWORDS = new Set(("the a an of in on at to for and or with from by is are be this that it its " +
+  "your my our their his her you i we they what when where how why all any some more most other " +
+  "official video audio lyrics version mix edit feat featuring official").split(" "));
 
-function pickTemplate() {
-  // Weight buckets toward specific styles: score = size / sqrt(size),
-  // generic tags get a 0.15x penalty.
-  const candidates = [];
-  for (const [tag, idxs] of Object.entries(styleIndex.buckets)) {
-    if (idxs.length < 2) continue;
-    let score = Math.sqrt(idxs.length);
-    if (GENERIC_TAGS.has(tag)) score *= 0.15;
-    for (let i = 0; i < Math.ceil(score); i++) candidates.push({ tag, idxs });
+// Word bank: words that actually occur in Tim's library titles and playlist
+// names. High-frequency ones are his "successful" words; we mix both.
+const wordFreq = new Map();
+function addWords(text) {
+  for (const w of String(text).toLowerCase().replace(/[^a-zà-ÿ' -]/g, " ").split(/[\s-]+/)) {
+    if (w.length >= 4 && w.length <= 18 && !STOPWORDS.has(w)) {
+      wordFreq.set(w, (wordFreq.get(w) || 0) + 1);
+    }
   }
-  if (!candidates.length) {
-    const all = styleIndex.songs.map((_, i) => i);
-    return { tag: "anything", song: styleIndex.songs[randomInt(all.length)] };
-  }
-  const { idxs } = candidates[randomInt(candidates.length)];
-  const song = styleIndex.songs[idxs[randomInt(idxs.length)]];
-  return { tag: song.tags.join(", "), song };
+}
+for (const p of taste.playlists) {
+  addWords(p.title);
+  for (const s of p.songs) { addWords(s.title); }
+}
+for (const s of taste.likedSongs) addWords(s.title);
+const HOT_WORDS = [...wordFreq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 40).map((e) => e[0]);
+const ALL_WORDS = [...wordFreq.keys()];
+
+function sampleSeedWords(n = 8) {
+  const out = new Set();
+  // a couple of his most-used words, then random ones
+  for (let i = 0; i < 2 && HOT_WORDS.length; i++) out.add(HOT_WORDS[randomInt(HOT_WORDS.length)]);
+  while (out.size < n && ALL_WORDS.length) out.add(ALL_WORDS[randomInt(ALL_WORDS.length)]);
+  return [...out];
 }
 
 function randomInt(n) { return Math.floor(Math.random() * n); }
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/**
+ * Build the template set for one song: keyword-matched songs from the
+ * directive (if any) plus random songs from distinct style buckets, so the
+ * LLM always has a diverse, taste-anchored palette to blend.
+ */
+function pickTemplateSet(directive) {
+  const tokens = String(directive || "").toLowerCase()
+    .replace(/[^a-zà-ÿ' ]/g, " ").split(/\s+/)
+    .filter((t) => t.length >= 4 && !STOPWORDS.has(t));
+  const matched = [];
+  if (tokens.length) {
+    styleIndex.songs.forEach((s, i) => {
+      const hay = (s.title + " " + s.artist + " " + s.tags.join(" ") + " " + s.source).toLowerCase();
+      const hits = tokens.filter((t) => hay.includes(t)).length;
+      if (hits) matched.push({ i, hits });
+    });
+    matched.sort((a, b) => b.hits - a.hits);
+  }
+  const chosen = new Set();
+  for (const m of shuffle(matched).slice(0, 4)) chosen.add(m.i);
+
+  // fill with one song per distinct bucket, diversity first
+  const buckets = Object.entries(styleIndex.buckets)
+    .filter(([, idxs]) => idxs.length >= 2)
+    .sort(() => Math.random() - 0.5);
+  for (const [, idxs] of buckets) {
+    if (chosen.size >= 9) break;
+    const i = idxs[randomInt(idxs.length)];
+    chosen.add(i);
+  }
+  while (chosen.size < 9) chosen.add(randomInt(styleIndex.songs.length));
+  return [...chosen].map((i) => styleIndex.songs[i]);
+}
 
 // ---------------------------------------------------------------- gateway
-async function chatJSON(system, user, maxTokens = 2000) {
+async function chatJSON(system, user, maxTokens = 2500) {
   const body = {
     model: CONFIG.llmModel,
     messages: [
@@ -111,27 +176,49 @@ async function chatJSON(system, user, maxTokens = 2000) {
   return JSON.parse(m[0]);
 }
 
-async function writeSong(template) {
-  const instrumental = template.tags.some((t) => t.includes("instrumental"));
-  const system =
-    "You are the house songwriter for an AI radio station. You write complete " +
-    "original songs that borrow the STRUCTURE of a template song: same kind of " +
-    "verse/chorus arc, similar energy and length, but entirely new words, a new " +
-    "title, and a fresh theme. Lyrics must include section tags like [Verse], " +
-    "[Chorus], [Bridge], [Outro]. Write lyrics for a song of about " +
-    Math.round(CONFIG.songSeconds / 60) + " minutes: roughly 90-140 words total. " +
-    "End with an [Outro] section of two short repeating lines that suit a " +
-    "fade-out. Style tags must be lowercase ACE-Step descriptors: genre, mood, " +
-    "instruments, tempo, vocal style — max 7, no artist names. " +
-    "Respond with JSON only: {\"title\": string, \"tags\": string[], \"lyrics\": string}.";
-  const user =
-    `Template song: "${template.title}" by ${template.artist}\n` +
-    `Its style tags: ${template.tags.join(", ")}\n` +
-    `It came from the listener's playlist "${template.source}".\n\n` +
-    (instrumental
-      ? "The template is instrumental. Write an instrumental piece: lyrics exactly \"[Instrumental]\", and tags describing the instrumentation and mood (include \"instrumental\")."
-      : "Write a new song in the same style family. You may shift the mood slightly (e.g. warmer or darker) and change the subject, but keep the genre, instrumentation palette and energy of the template. Add \"clean fade out ending\" to the tags.");
-  const song = await chatJSON(system, user);
+const SYSTEM =
+  "You are the resident songwriter and DJ of Jellyfish Jam, an always-on radio " +
+  "station with one shared stream: whatever you write next is what every " +
+  "listener hears. Every song you write is a NEW song grown from Tim's private " +
+  "music library — never a cover, never pasted from a template.\n\n" +
+  "Tim's taste is diverse and the station is anchored in it. When there is no " +
+  "directive, write freely from the templates. When there IS a directive, the " +
+  "directive is a lens: you must produce the version of what the listener " +
+  "asked for that TIM would like the most. If the request sits outside Tim's " +
+  "library, find the nearest template the request resembles and lean on it " +
+  "hard — the finished song must still sound like it grew from Tim's shelves, " +
+  "even when the listener asked for something alien.\n\n" +
+  "Respond with JSON only, no prose:\n" +
+  '{"title": string, "tags": string[], "lyrics": string, "note": string}\n' +
+  '- tags: at most 7 lowercase ACE-Step descriptors (genre, mood, instruments, ' +
+  "tempo, vocal style). If the piece is instrumental, include \"instrumental\" " +
+  "and set lyrics to exactly \"[Instrumental]\".\n" +
+  "- lyrics: section-tagged ([Verse], [Chorus], [Bridge], [Outro]), roughly " +
+  "90-140 words for a two-to-three minute song, ending with an [Outro] of two " +
+  "short repeating lines that suit a fade-out.\n" +
+  "- note: one short line for the station feed explaining your choice, e.g. " +
+  "\"djent tribute to Polyphia shaped by the heavy request\".";
+
+function writeSongPrompt(directive, templates, seedWords) {
+  const lines = templates.map((t, i) =>
+    `${i + 1}. "${t.title}" — ${t.artist} [${t.tags.join(", ")}] (from "${t.source}")`);
+  return [
+    `STATION DIRECTIVE: ${directive ? `"${directive}"` : "none — free-play from the library"}`,
+    "",
+    "TEMPLATE SET from Tim's library. Pick what fits the directive, blend two " +
+    "or three if that serves it, and invent entirely new words:",
+    ...lines,
+    "",
+    `SEED WORDS sampled from Tim's playlists (weave in at most a couple, subtly, only if they help): ${seedWords.join(", ")}`,
+    "",
+    "Write the next song for the stream.",
+  ].join("\n");
+}
+
+async function writeSong(directive) {
+  const templates = pickTemplateSet(directive);
+  const seedWords = sampleSeedWords(8);
+  const song = await chatJSON(SYSTEM, writeSongPrompt(directive, templates, seedWords));
   if (!song.title || !Array.isArray(song.tags) || !song.lyrics) {
     throw new Error("LLM song incomplete: " + JSON.stringify(song).slice(0, 200));
   }
@@ -139,6 +226,8 @@ async function writeSong(template) {
     title: String(song.title).slice(0, 80),
     tags: song.tags.map((t) => String(t).trim().toLowerCase()).filter(Boolean).slice(0, 7).join(", "),
     lyrics: String(song.lyrics),
+    note: String(song.note || "").slice(0, 160),
+    templates,
   };
 }
 
@@ -174,12 +263,11 @@ async function probeDuration(file) {
   return parseFloat(String(out).trim());
 }
 
-async function rmsOf(file, fromSec = null, toSec = null) {
+function rmsOf(file, fromSec = null, toSec = null) {
   const args = ["-v", "error"];
   if (fromSec !== null) args.push("-ss", String(fromSec));
   if (toSec !== null) args.push("-t", String(toSec - fromSec));
   args.push("-i", file, "-ac", "1", "-ar", "8000", "-f", "f32le", "-");
-  const { execFileSync } = require("child_process");
   const buf = execFileSync("ffmpeg", args, { maxBuffer: 64 * 1024 * 1024 });
   let sum = 0;
   const n = buf.length / 4;
@@ -190,7 +278,6 @@ async function rmsOf(file, fromSec = null, toSec = null) {
 /**
  * ACE often truncates songs abruptly. Detect a hard ending (tail energy
  * close to overall energy) and re-encode with a smooth fade-out.
- * Returns the final mp3 path plus a note about what happened.
  */
 async function postProcess(flacPath, id) {
   const mp3Path = path.join(TRACKS_DIR, id, "audio.mp3");
@@ -198,10 +285,9 @@ async function postProcess(flacPath, id) {
   let faded = false;
   try {
     duration = await probeDuration(flacPath);
-    const fullRms = await rmsOf(flacPath);
+    const fullRms = rmsOf(flacPath);
     const tailStart = Math.max(0, duration - 6);
-    const tailRms = await rmsOf(flacPath, tailStart, duration);
-    // If the last 6s are still loud relative to the whole song, it was cut off.
+    const tailRms = rmsOf(flacPath, tailStart, duration);
     if (fullRms > 0.01 && tailRms > fullRms * 0.55) {
       const fadeLen = Math.min(8, duration * 0.15);
       await run("ffmpeg", [
@@ -223,13 +309,14 @@ async function postProcess(flacPath, id) {
 
 // ---------------------------------------------------------------- engine
 async function generateTrack() {
-  const picked = pickTemplate();
-  console.log(`[radio] writing song inspired by "${picked.song.title}" — ${picked.song.artist} (${picked.song.source})`);
-  const song = await writeSong(picked.song);
-  console.log(`[radio] "${song.title}" | ${song.tags}`);
+  const directive = state.directive.text;
+  const song = await writeSong(directive);
+  emit("write", song.note
+    ? `Writing "${song.title}" — ${song.note}`
+    : `Writing "${song.title}"`);
 
+  emit("render", `Teaching ACE to play "${song.title}"`);
   const audio = await renderSong(song);
-  console.log(`[radio] rendered "${song.title}" (${(audio.length / 1e6).toFixed(1)} MB), post-processing...`);
 
   const id = crypto.randomBytes(8).toString("hex");
   const dir = path.join(TRACKS_DIR, id);
@@ -238,24 +325,30 @@ async function generateTrack() {
   fs.writeFileSync(flacPath, audio);
 
   const pp = await postProcess(flacPath, id);
-  if (pp.faded) console.log(`[radio] applied fade-out to "${song.title}" (abrupt ending detected)`);
+  state.stats.written += 1;
+  if (pp.faded) {
+    state.stats.faded += 1;
+    emit("fade", `Smoothed an abrupt ending on "${song.title}"`);
+  }
 
   const meta = {
     id,
     title: song.title,
     tags: song.tags,
     lyrics: song.lyrics,
-    template: { title: picked.song.title, artist: picked.song.artist, source: picked.song.source },
+    note: song.note,
+    directive: directive || null,
+    templates: song.templates.map((t) => ({ title: t.title, artist: t.artist, source: t.source })),
     file: path.basename(pp.file),
     durationSec: Math.round(pp.duration || 0),
     createdAt: new Date().toISOString(),
   };
   fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify(meta, null, 1));
-  fs.rmSync(flacPath, { force: true }); // keep the repo-sized image lean
+  fs.rmSync(flacPath, { force: true });
 
   state.queue.push(id);
-  saveState();
-  console.log(`[radio] "${song.title}" ready (${state.queue.length} in queue)`);
+  emit("done", `"${song.title}" queued as #${state.queue.length}`);
+  console.log(`[jam] "${song.title}" ready (${state.queue.length} in queue)`);
 }
 
 async function engineLoop() {
@@ -268,8 +361,8 @@ async function engineLoop() {
       }
     } catch (e) {
       lastError = String(e.message || e).slice(0, 300);
-      console.error("[radio] generation failed:", lastError);
-      await new Promise((r) => setTimeout(r, 15000)); // back off, keep station alive
+      console.error("[jam] generation failed:", lastError);
+      await new Promise((r) => setTimeout(r, 15000));
     } finally {
       generating = false;
     }
@@ -293,29 +386,45 @@ app.get("/healthz", (_req, res) => res.json({ ok: true }));
 app.get("/api/state", (_req, res) => {
   res.json({
     station: {
-      name: "Vivid Radio",
+      name: "Jellyfish Jam",
       musicModel: CONFIG.musicModel,
       llmModel: CONFIG.llmModel,
+      reasoningEffort: CONFIG.reasoningEffort || null,
       songSeconds: CONFIG.songSeconds,
       queueTarget: CONFIG.queueTarget,
       songsReady: state.queue.length,
       generating,
       lastError,
+      stats: state.stats,
       tasteSummary: {
         playlists: taste.playlists.length,
         indexedSongs: styleIndex.songs.length,
         styleBuckets: Object.keys(styleIndex.buckets).length,
       },
     },
+    directive: state.directive,
     queue: state.queue.map(trackInfo).filter(Boolean),
     history: state.history.slice(-20).reverse().map(trackInfo).filter(Boolean),
+    events: state.events.slice(-30),
   });
+});
+
+app.post("/api/retune", (req, res) => {
+  const text = String(req.body.text || "").trim().slice(0, 300);
+  const by = String(req.body.by || "").trim().slice(0, 40);
+  if (!text) return res.status(400).json({ error: "empty directive" });
+  state.directive = { text, by, at: Date.now() };
+  saveState();
+  emit("retune", `Station retuned${by ? ` by ${by}` : ""}: "${text}"`);
+  res.json({ directive: state.directive });
 });
 
 app.post("/api/skip", (_req, res) => {
   const id = state.queue.shift();
   if (id) {
+    const t = trackInfo(id);
     state.history.push(id);
+    emit("skip", t ? `"${t.title}" skipped` : "Track skipped");
     if (state.history.length > CONFIG.historyLimit) {
       for (const old of state.history.slice(0, state.history.length - CONFIG.historyLimit)) {
         fs.rmSync(path.join(TRACKS_DIR, old), { recursive: true, force: true });
@@ -343,11 +452,11 @@ loadState();
 fs.mkdirSync(TRACKS_DIR, { recursive: true });
 
 if (!CONFIG.apiKey) {
-  console.error("[radio] WARNING: AZIZAM_API_KEY not set — generation will fail.");
+  console.error("[jam] WARNING: AZIZAM_API_KEY not set — generation will fail.");
 }
 
 app.listen(CONFIG.port, () => {
-  console.log(`[radio] Vivid Radio listening on :${CONFIG.port}`);
-  console.log(`[radio] taste: ${styleIndex.songs.length} indexed songs, ${Object.keys(styleIndex.buckets).length} style buckets`);
+  console.log(`[jam] Jellyfish Jam listening on :${CONFIG.port}`);
+  console.log(`[jam] taste: ${styleIndex.songs.length} indexed songs, ${Object.keys(styleIndex.buckets).length} style buckets`);
   engineLoop();
 });

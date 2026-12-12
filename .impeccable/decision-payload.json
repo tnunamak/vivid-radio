@@ -1,0 +1,150 @@
+{
+  "title": "Choose the visual world for Jellyfish Jam",
+  "question": "The roll assigned Abyssal Observatory. Keep it, take an alternate, or re-roll.",
+  "options": [
+    {
+      "id": "assigned",
+      "label": "Abyssal Observatory",
+      "kicker": "THE ROLL",
+      "lineage": "deep-sea observation ports and research-vessel instrument panels",
+      "thesis": "The station is a living aquarium watched through glass — every song is a creature, the studio is the instrumentation.",
+      "palette": ["#050810", "#46e0ff", "#ff5fa8", "#ffb454", "#dfe9f2"],
+      "materials": ["caustic light", "marine snow", "engraved ship plate", "nixie glass"],
+      "viewport": "A full-bleed observation window onto a bioluminescent tank: the now-playing song is the largest drifting jellyfish, pulsing with the actual audio, while engraved instrument rails frame the glass and the studio feed ticks as physical counters.",
+      "risk": "Dark-on-dark can swallow the UI if the glass framing never holds contrast.",
+      "raised": [
+        {"from": "challenger-tropicalia", "raise": "Paste-up scale hierarchy: the now-playing creature is several times larger than anything else on screen."},
+        {"from": "challenger-signboard", "raise": "A reflective sea floor mirrors every glow, doubling the live state below the waterline."},
+        {"from": "challenger-gravity-rain", "raise": "One color per style bucket, held consistent across queue, history, feed, and lyrics."},
+        {"from": "challenger-color-chord", "raise": "States are labeled beyond color: writing, rendering, and playing carry words and icons, never color alone."},
+        {"from": "challenger-riso", "raise": "Fine marine-snow grain under the glow so it never reads as flat digital neon."},
+        {"from": "challenger-nixie", "raise": "Every counter and state change arrives as a visible physical event — tube cross-fade, lamp strike — never a silent swap."}
+      ],
+      "wireframe": {"cols": 12, "rows": 10, "regions": [
+        {"label": "observation window: tank + drifting creatures", "x": 0, "y": 0, "w": 12, "h": 6, "accent": true},
+        {"label": "now-playing plate (engraved, loudest)", "x": 2, "y": 4, "w": 8, "h": 2},
+        {"label": "instrument rail: play/skip/volume + station lamps", "x": 0, "y": 6, "w": 12, "h": 1},
+        {"label": "retune-the-station input + vibe chips", "x": 0, "y": 7, "w": 7, "h": 1},
+        {"label": "studio feed (physical counters)", "x": 7, "y": 7, "w": 5, "h": 1},
+        {"label": "up next / recently aired manifests", "x": 0, "y": 8, "w": 12, "h": 2}
+      ]}
+    },
+    {
+      "id": "model-pick",
+      "label": "Bioluminescent Drift",
+      "kicker": "IMPECCABLE’S PICK",
+      "lineage": "the open abyss, no vessel",
+      "thesis": "No frame, no instruments — just the abyss: a full-screen bloom of jellyfish where the stream itself is the biggest light.",
+      "palette": ["#03060d", "#39d6ff", "#e84fa0", "#cfe3f5"],
+      "materials": ["water caustics", "plankton glow", "soft bell translucence"],
+      "viewport": "One full-viewport ocean with no chrome: the current song is a vast pulsing bell at center, the queue are smaller lights drifting at the edges, controls surface only on approach.",
+      "risk": "The most guessable reading of the name — jellyfish plus glow is the obvious move — and chrome-less controls can hide the retune affordance.",
+      "wireframe": {"cols": 12, "rows": 10, "regions": [
+        {"label": "full-bleed abyss with drifting lights", "x": 0, "y": 0, "w": 12, "h": 10, "accent": true},
+        {"label": "floating now-playing text (bare)", "x": 3, "y": 6, "w": 6, "h": 2},
+        {"label": "bare controls, surface on hover", "x": 4, "y": 8, "w": 4, "h": 1}
+      ]}
+    },
+    {
+      "id": "challenger-tropicalia",
+      "label": "Tropicalia Sleeve Collage",
+      "verdict": "declined",
+      "lineage": "Brazilian 1960s album sleeves",
+      "thesis": "A crowded painted tableau of cut-out figures where navigation moves between pasted voices.",
+      "palette": ["#00a651", "#ffcf00", "#ff6b35", "#1b2a52"],
+      "materials": ["painted backdrop", "scissor-edge cut-outs", "concrete-poetry lettering"],
+      "viewport": "One crowded collage scene; the stream's voice is the largest pasted figure.",
+      "case": "Fuses poorly: a crowded paste-up scene fights one-stream clarity, and listeners don't identify with cut-out figures.",
+      "kept": "Paste-up scale hierarchy — the now-playing song looms several times larger than the lists.",
+      "hero": "https://impeccable.style/worlds/cards/posters-covers-sleeves-tropicalia-sleeve-collage-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/posters-covers-sleeves-tropicalia-sleeve-collage.webp"
+    },
+    {
+      "id": "challenger-signboard",
+      "label": "Signboard Canyon at Midnight",
+      "verdict": "declined",
+      "lineage": "rain-slicked Tokyo signboard alleys",
+      "thesis": "Buildings as vertical spines of glowing signs, every floor a voice, the wet street doubling each light.",
+      "palette": ["#0a0a0f", "#ff2d2d", "#f5f0e8", "#ffb454"],
+      "materials": ["backlit panels", "wet asphalt reflection", "lantern vermilion"],
+      "viewport": "A vertical spine of illuminated floors; the live state glows loudest at street level, doubled in reflection.",
+      "case": "Holds the venue feeling, but a spine of stacked floors implies many stations and this is one stream.",
+      "kept": "A reflective ground plane doubles the live state below — the mirrored sea floor.",
+      "hero": "https://impeccable.style/worlds/cards/vernacular-ephemera-signboard-canyon-midnight-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/vernacular-ephemera-signboard-canyon-midnight.webp"
+    },
+    {
+      "id": "challenger-gravity-rain",
+      "label": "Gravity-Rain Garden",
+      "verdict": "declined",
+      "lineage": "surreal impossible-weather gardens",
+      "thesis": "Drops fall toward whatever you paint, each cloud color coding a law of attraction.",
+      "palette": ["#3a4a3f", "#4a7dff", "#ff4a5e", "#e8e4d8"],
+      "materials": ["dusk garden ground", "directional rain accents", "bending baselines"],
+      "viewport": "A garden you paint rain laws onto; each colored river carries a category of content.",
+      "case": "The painting gesture is beautiful but obscures a player whose job is to be heard, not composed.",
+      "kept": "Strict one-color-per-category coding — each style bucket owns one hue everywhere.",
+      "hero": "https://impeccable.style/worlds/cards/dream-surreal-impossible-worlds-gravity-rain-garden-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/dream-surreal-impossible-worlds-gravity-rain-garden.webp"
+    },
+    {
+      "id": "challenger-color-chord",
+      "label": "Color-Chord Canopy",
+      "verdict": "declined",
+      "lineage": "generative silk-banner counterpoint",
+      "thesis": "Translucent tensioned banners cross into passing color chords; overlap is a task-bearing joint state.",
+      "palette": ["#2b3a8f", "#c8452c", "#f2a71b", "#f7f3e8"],
+      "materials": ["translucent silk", "sun-white paving", "computed overlap violets"],
+      "viewport": "Horizontal silk lanes crossing one bright open field, each lane a voice.",
+      "case": "A sunlit courtyard warms the palette away from the deep, and overlap states don't map to a single stream.",
+      "kept": "Every state labeled beyond color — tension, solo, and clear all read in words, not just hue.",
+      "hero": "https://impeccable.style/worlds/cards/generative-art-computational-color-chord-counterpoint-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/generative-art-computational-color-chord-counterpoint.webp"
+    },
+    {
+      "id": "challenger-riso",
+      "label": "Risograph Web System",
+      "verdict": "declined",
+      "lineage": "two-ink risograph print culture",
+      "thesis": "Fluorescent spot inks misregister and grain over warm toothy paper; hover shifts the registration.",
+      "palette": ["#f3ead8", "#ff48b0", "#0033a0", "#ffd400"],
+      "materials": ["toothy paper", "halftone grain", "multiply-overlap inks"],
+      "viewport": "Printed-feel sections you scroll through; cards shift ink on hover.",
+      "case": "Warm paper is the wrong material for bioluminescence, and misregistration reads print-cute, not broadcast-live.",
+      "kept": "Grain under the glow — halftone noise keeps luminous areas from going flat.",
+      "hero": "https://impeccable.style/worlds/cards/risograph-web-system-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/risograph-web-system.webp"
+    },
+    {
+      "id": "challenger-nixie",
+      "label": "Nixie Laboratory Counter",
+      "verdict": "declined",
+      "lineage": "cold-war nixie-tube instrument counters",
+      "thesis": "Quantities are the interface: every count arrives as visible plasma inside glass tubes.",
+      "palette": ["#14181c", "#ff8c1a", "#8a9298", "#ffd9a0"],
+      "materials": ["glass envelopes", "blackened steel", "orange digit glow"],
+      "viewport": "Banks of glowing digit tubes; each metric owns a fixed decimal place.",
+      "case": "A counter-centric surface can't carry a radio — the tubes are components, not a world.",
+      "kept": "Counts arrive as physical events: cross-fades and lamp strikes, never silent number swaps.",
+      "hero": "https://impeccable.style/worlds/cards/signals-instruments-nixie-laboratory-counter-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/signals-instruments-nixie-laboratory-counter.webp"
+    }
+  ],
+  "reroll": {"registers": ["safer", "bolder"]},
+  "buildPath": {"value": "code"},
+  "canon": true,
+  "canonCard": {
+    "label": "The category standard",
+    "thesis": "The dark neon audio-visualizer every AI music app ships, executed impeccably.",
+    "palette": ["#0a0a0f", "#7c5cff", "#ffffff"],
+    "materials": ["glassmorphism cards", "neon waveform", "gradient hero"],
+    "viewport": "Near-black page, one neon accent, glowing waveform hero, card rows below.",
+    "risk": "Indistinguishable from the competition by design.",
+    "wireframe": {"cols": 12, "rows": 10, "regions": [
+      {"label": "gradient hero + waveform", "x": 0, "y": 0, "w": 12, "h": 4, "accent": true},
+      {"label": "player card", "x": 2, "y": 4, "w": 8, "h": 3},
+      {"label": "track list cards", "x": 0, "y": 7, "w": 12, "h": 3}
+    ]}
+  },
+  "steer": true
+}
