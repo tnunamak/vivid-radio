@@ -131,10 +131,13 @@
   .syncline { padding: 2px 0; color: var(--muted); }
   .syncline.active { color: var(--aqua); }
   .likebtn {
-    display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 3px; cursor: pointer;
     border: 1px solid var(--border-strong); background: rgba(241,180,190,.07); color: var(--coral);
     border-radius: 999px; padding: 6px 12px; font: 700 11px var(--mono);
+    /* round 15: the count belonged under the heart, never floating beside it */
+    flex-direction: column;
   }
+  .likebtn span { text-shadow: 0 1px 8px rgba(2,8,14,.95), 0 0 2px rgba(2,8,14,.9); }
   .likebtn:hover { border-color: var(--coral); }
   .likebtn.liked { background: rgba(241,180,190,.18); }
   .likebtn:disabled { opacity: .55; cursor: default; }
