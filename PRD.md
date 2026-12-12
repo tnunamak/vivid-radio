@@ -165,3 +165,8 @@ and lean on it hard.
 - [x] TENTACLES: square point sprites made blocky glitch slabs; a shared soft round dot sprite + smaller sizes make them delicate glowing tendrils
 - [x] TICKER: one line, ellipsis-clamped (was wrapping four lines over the world)
 - [x] VISUAL AUDIT list (spot-and-fix): posterize seams (fixed), dark bell (fixed), slab tentacles (fixed), volume slider colliding with CONSOLE tab (slider hidden on phones), constellation tucked under the glass shard (moved to mid-sky), ticker over bright tentacles unreadable (shadow + single line), stray hairline inside the shard top (cosmetic, left), marine-snow cross sprites (now round dots)
+
+## Round 9 ledger (2026-12-13) — seam root cause + watercolor recipe
+- [x] SEAM, FOR REAL: BLOOM lens proved the scene itself was seamless; the straight edges were the watercolor post-pass's per-pixel white-noise hash aliasing against quantized gradients into rectangular brightness patches. The pass was rebuilt without per-pixel hash: correlated value-noise tooth, 8-level palette quantization, wet-edge pooling at luminance steps, low-frequency paper fiber, softer vignette. Dome subdivided 32x24 → 64x48 while we were there
+- [x] WATERCOLOR LOOK: first rebuild read as TV static (user: "doesn't look as good anymore"); grain amplitude halved again and fiber multiplied down so the wash reads as paper, and the bell's inner glow lifted (deep+glow*0.55) so it stops going dark under the palette
+- [x] QUIET WINDOW explained: the user's 12:41 screenshot caught the pre-refill drain; /api/state confirmed current on air afterwards; the refill watchdog covers it in ≤10s now
