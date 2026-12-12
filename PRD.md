@@ -127,3 +127,24 @@ and lean on it hard.
 - [x] STORY INPUTS: track tags tint the whole sky (nostalgic→violet, tropical→teal, heavy→coral, acoustic→warm); station history length adds star sparkle (the world remembers what has aired); tap on the scene pulses the school; drag orbits
 - [x] SENSORS: devicemotion tilts the camera and view (iOS permission requested on first tap); AmbientLightSensor (where available) dims/brightens the water with the room
 - [x] style pipelines unchanged and still instant-switchable behind the single post pass
+
+## Round 6 ledger (2026-12-13) — world-first chrome + requirements mapping
+- [x] IMAGE-MODEL DESIGN BRIEFS: generated two full-requirements UI concepts (`/tmp/ui-refs/brief1.png`, `brief2.png`) from the entire ledger; both converge on: status as bare dots, one glowing hero ring + satellite glyph controls (no transport box), constellation archive top-right, console drawer tab bottom-right, riveted corner brackets, floating glass plate over a fullscreen painterly world
+- [x] CHROME CUT: brandbar reduced to wordmark + three status dots (live/writing/render, tooltips carry the meaning); deck brass box replaced by floating cluster (hero play ring + circular skip/cast/sleep glyphs + volume); porthole brass vault replaced by glass plate with hairline border; nixie counters demoted to 9px labels
+- [x] CONSOLE DRAWER: retune, listeners' taste, studio feed, up-next and archive panels moved into one edge tab (◈ CONSOLE, Escape closes); main screen shows only the world
+- [x] CONSTELLATION ARCHIVE: every aired song is a star (deterministic from track id), consecutive stars linked; tap a star to replay it from archive mode; the archive panel stays in the console for lists/likes/details
+- [x] LIVE TICKER: one mono line under the transport shows the newest studio-feed event, so "follow along" survives with one line of chrome
+- [x] CORNER BRACKETS: thin brass L-fragments pin the viewport (pointer-events none)
+- [x] RADIO NEVER SILENT: idle timeline freeze (advanceTimeline gated on presence) + empty-tank loop rewinds the last track when the queue drains, so a fresh listener never finds an empty tank
+- [ ] verify cast menu on the user's actual phone (Android Cast picker or iOS AirPlay)
+- [ ] final impeccable detect batch after the chrome pass settles
+
+### Requirements → home (world-first placement map)
+- live/writing/rendering status → three dots beside wordmark (tooltips)
+- now playing + progress + karaoke line + likes + provenance → glass plate
+- play/skip/cast/sleep/volume → floating transport cluster
+- latest studio event → one-line ticker
+- archive/replay → constellation stars (+ archive panel in console)
+- retune + vibe chips, listeners' taste, full feed, up-next → console drawer
+- lens/style switch → fixed chip top-right (unchanged)
+- everything else (PWA, media session, localStorage, veil, copy voice) → unchanged, behind the scenes
