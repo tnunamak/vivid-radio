@@ -64,12 +64,21 @@
   .lamp.render.on { color: var(--coral); }
   .one-stream { font: 500 10px var(--mono); letter-spacing: .18em; color: var(--subtle); text-transform: uppercase; }
 
+  /* ------------------------------------------------ deck layout */
+  .deck { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; margin-top: 14px; align-items: stretch; }
+  .window {
+    display: flex; flex-direction: column; justify-content: flex-end; gap: 12px;
+    min-height: 620px; position: relative;
+  }
+  .stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
   /* ------------------------------------------------ now playing plate */
   .np {
-    margin-top: 16px; padding: 22px 24px; border-radius: var(--radius);
-    background: linear-gradient(180deg, var(--panel-2), var(--panel));
-    border: 1px solid var(--border-strong); backdrop-filter: blur(18px) saturate(1.25);
+    padding: 22px 24px; border-radius: var(--radius);
+    background: linear-gradient(180deg, rgba(12,32,50,.4), rgba(8,22,34,.52));
+    border: 1px solid var(--border-strong); backdrop-filter: blur(10px) saturate(1.25);
     box-shadow: 0 18px 60px rgba(0,0,0,.45), inset 0 1px 0 rgba(147,203,238,.14);
+    text-shadow: 0 1px 12px rgba(4,11,19,.8);
     position: relative; overflow: hidden;
   }
   .np::before {
@@ -90,7 +99,7 @@
 
   /* ------------------------------------------------ instrument rail */
   .rail {
-    margin-top: 14px; display: flex; align-items: center; gap: 16px; padding: 14px 18px;
+    display: flex; align-items: center; gap: 16px; padding: 14px 18px;
     background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
     backdrop-filter: blur(16px) saturate(1.2); flex-wrap: wrap;
   }
@@ -125,7 +134,6 @@
   @keyframes strike { 0% { opacity: .1; transform: translateY(-3px); } 55% { opacity: 1; text-shadow: 0 0 22px rgba(224,188,102,1); } 100% { opacity: 1; } }
 
   /* ------------------------------------------------ panels */
-  .grid { margin-top: 14px; display: grid; grid-template-columns: 1.25fr 1fr; gap: 14px; }
   .panel {
     background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
     padding: 18px; backdrop-filter: blur(16px) saturate(1.2);
@@ -142,13 +150,13 @@
     border-radius: 0 8px 8px 0; color: var(--muted); font-size: 13px; margin-bottom: 12px;
   }
   .directive-now b { color: var(--coral); font-weight: 600; }
-  .retune-row { display: flex; gap: 8px; margin-bottom: 10px; }
+  .retune-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
   .retune-row input[type=text] {
     flex: 1; background: rgba(4,12,20,.82); border: 1px solid var(--border-strong); border-radius: 10px;
     color: var(--text); padding: 11px 13px; font: 500 13px var(--sans); outline: none;
   }
   .retune-row input[type=text]:focus { border-color: var(--aqua); box-shadow: 0 0 0 3px rgba(130,217,223,.15); }
-  .retune-row input[name=by] { max-width: 110px; flex: 0 0 110px; }
+  .retune-row input[name=by] { flex: 1 1 110px; max-width: none; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip {
     border: 1px solid var(--border); background: var(--s1); color: var(--muted);
@@ -157,7 +165,7 @@
   .chip:hover { color: var(--aqua); border-color: var(--aqua); }
 
   /* feed */
-  .feed { max-height: 250px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; scrollbar-width: thin; }
+  .feed { max-height: 172px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; scrollbar-width: thin; }
   .feed-line { display: flex; gap: 10px; font: 400 12px var(--mono); color: var(--muted); }
   .feed-line time { color: var(--subtle); flex: 0 0 52px; }
   .feed-line.new { animation: feedin .7s ease; }
@@ -167,8 +175,7 @@
   .feed-line .k-retune { color: var(--coral); } .feed-line .k-skip { color: var(--subtle); }
 
   /* manifests */
-  .manifests { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  .track-row { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 10px; }
+  .track-row { display: flex; gap: 10px; align-items: center; padding: 7px 8px; border-radius: 10px; }
   .track-row:nth-child(odd) { background: rgba(12,31,47,.55); }
   .track-row .hue { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 10px; box-shadow: 0 0 10px currentColor; background: currentColor; }
   .track-row .t { flex: 1; min-width: 0; }
@@ -192,8 +199,9 @@
   #tune .hint { font: 500 11px var(--mono); letter-spacing: .22em; color: var(--aqua); text-transform: uppercase; margin-top: 22px; animation: pulse 2s infinite; }
   @keyframes pulse { 50% { opacity: .45; } }
 
-  @media (max-width: 860px) {
-    .grid, .manifests { grid-template-columns: 1fr; }
+  @media (max-width: 980px) {
+    .deck { grid-template-columns: 1fr; }
+    .window { min-height: 480px; }
     .counters { margin-left: 0; width: 100%; justify-content: flex-start; }
     .one-stream { display: none; }
   }
@@ -214,7 +222,7 @@
 </div></div>
 
 <div class="shell">
-  <header>
+  <header id="topbar">
     <div class="mark">◍</div>
     <div class="brand"><b>JELLYFISH JAM</b><span>vivid.fish habitat · ai radio</span></div>
     <div class="lamps">
@@ -225,6 +233,8 @@
     </div>
   </header>
 
+  <div class="deck">
+  <div class="window">
   <section class="np" id="np">
     <div class="np-state"><span class="glyph" id="npGlyph">◌</span><span id="npStateText">the tank is quiet</span></div>
     <div class="np-title" id="npTitle">—</div>
@@ -249,7 +259,8 @@
     </div>
   </section>
 
-  <div class="grid">
+  </div>
+  <div class="stack">
     <section class="panel">
       <h2><span class="dot"></span>retune the station</h2>
       <div class="directive-now" id="directiveNow">no directive yet — the station free-plays from Tim's library. <b>anyone can ask for anything</b>; it will answer with the version Tim would like the most.</div>
@@ -267,7 +278,6 @@
     </section>
   </div>
 
-  <div class="manifests">
     <section class="panel">
       <h2><span class="dot"></span>up next in the tank</h2>
       <div id="queue"></div>
@@ -276,6 +286,7 @@
       <h2><span class="dot"></span>recently aired</h2>
       <div id="history"></div>
     </section>
+  </div>
   </div>
 
   <footer id="foot">jellyfish jam · a vivid.fish habitat</footer>
@@ -380,20 +391,20 @@ function syncCreatures(state) {
   const nowId = state && state.queue && state.queue.length ? state.queue[0].id : null;
   if (nowId && (!hero || hero.id !== nowId)) {
     const t = state.queue[0];
-    hero = { id: nowId, color: hueFor(t.tags), size: Math.min(W, H) * .26, phase: Math.random() * 6.28 };
+    hero = { id: nowId, color: hueFor(t.tags), size: Math.min(W, H) * .27, phase: Math.random() * 6.28 };
   }
   if (!nowId) hero = null;
   const wantSmalls = state ? state.queue.slice(1).map((t) => ({ id: t.id, color: hueFor(t.tags) })) : [];
   smalls = smalls.filter((s) => wantSmalls.some((w) => w.id === s.id));
   for (const w of wantSmalls) {
     if (!smalls.some((s) => s.id === w.id)) {
-      smalls.push({ ...w, x: .12 + Math.random() * .76, y: .18 + Math.random() * .5, ph: Math.random() * 6.28 });
+      smalls.push({ ...w, x: .08 + Math.random() * (innerWidth < 980 ? .84 : .46), y: .16 + Math.random() * .5, ph: Math.random() * 6.28 });
     }
   }
   if (state) {
     for (const t of state.history.slice(0, 6)) {
       if (!sunk.some((s) => s.id === t.id)) {
-        sunk.push({ id: t.id, color: hueFor(t.tags), x: .1 + Math.random() * .8, y: .8, ph: Math.random() * 6.28 });
+        sunk.push({ id: t.id, color: hueFor(t.tags), x: .08 + Math.random() * (innerWidth < 980 ? .84 : .46), y: .8, ph: Math.random() * 6.28 });
       }
     }
     for (const s of sunk) if (!state.history.some((t) => t.id === s.id) && s.y > .95) sunk.splice(sunk.indexOf(s), 1);
@@ -432,7 +443,7 @@ function frame(now) {
     const y = H * (.12 + i * .1) + Math.sin(t * .12 + i * 2.1) * H * .05;
     const grad = ctx.createLinearGradient(0, y - 60, 0, y + 60);
     grad.addColorStop(0, "rgba(130,217,223,0)");
-    grad.addColorStop(.5, `rgba(130,217,223,${.028 + .012 * Math.sin(t * .3 + i)})`);
+    grad.addColorStop(.5, `rgba(130,217,223,${.05 + .02 * Math.sin(t * .3 + i)})`);
     grad.addColorStop(1, "rgba(130,217,223,0)");
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -446,7 +457,7 @@ function frame(now) {
   ctx.fillStyle = "#f1ebd9";
   for (const s of SNOW) {
     if (!REDUCED) { s.y += s.v * .016; if (s.y > 1) { s.y = -0.02; s.x = Math.random(); } }
-    ctx.globalAlpha = .05 + .08 * Math.abs(Math.sin(t * .5 + s.p));
+    ctx.globalAlpha = .08 + .12 * Math.abs(Math.sin(t * .5 + s.p));
     ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.r, 0, 6.28); ctx.fill();
   }
   ctx.globalAlpha = 1;
@@ -457,9 +468,10 @@ function frame(now) {
     const sp = jellySprite(hero.color, Math.round(hero.size));
     const sc = 1 + pulse * .18 + (REDUCED ? 0 : .025 * Math.sin(t * 1.4 + hero.phase));
     // ambient bloom the creature leaves in the water
-    const bx = W * .5, by = H * .52;
+    const mobile = innerWidth < 980;
+    const bx = W * (mobile ? .5 : .3), by = H * (mobile ? .34 : .4);
     const bloom = ctx.createRadialGradient(bx, by, 0, bx, by, hero.size * 2.4);
-    bloom.addColorStop(0, hero.color + "2e"); bloom.addColorStop(1, hero.color + "00");
+    bloom.addColorStop(0, hero.color + "4a"); bloom.addColorStop(1, hero.color + "00");
     ctx.save(); ctx.globalCompositeOperation = "lighter";
     ctx.fillStyle = bloom; ctx.fillRect(bx - hero.size * 2.4, by - hero.size * 2.4, hero.size * 4.8, hero.size * 4.8);
     ctx.restore();
@@ -538,6 +550,8 @@ function setCounter(el, value, key) {
   }
 }
 
+function events0(state) { return state.events || []; }
+
 function render(state) {
   const s = state.station;
   // lamps
@@ -546,7 +560,8 @@ function render(state) {
   $("lampWrite").classList.toggle("on", s.generating);
   $("lampRender").classList.toggle("on", s.generating && s.songsReady === 0 ? false : s.generating);
   // simpler: writing lamp when generating; rendering when generating (two-stage shown by feed)
-  $("lampRender").classList.toggle("on", false);
+  const lastKind = events0(state).length ? events0(state)[events0(state).length - 1].kind : "";
+  $("lampRender").classList.toggle("on", lastKind === "render" || lastKind === "fade");
 
   // now playing
   const cur = playlist[currentIdx];
