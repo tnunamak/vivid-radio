@@ -7,6 +7,34 @@ explicitly dropped — see PRD.md rounds for the history.
 Legend: **SHIPPED** (live on jellyfishjam.vivid.fish) · **IN FLIGHT** (worker or me,
 unmerged) · **OPEN** (not started) · **DROPPED** (decided against, reason given).
 
+## 0. Standing notes from Tim — every round, no exceptions
+
+These are the owner's own words/asks, kept verbatim in spirit so a successor thread
+cannot lose them. Each one is checked against every deploy.
+
+1. **House style is vivid** (tokens in the brand repo), **mobile-first**; the UI gets out of
+   the way, the world is the interface. (rounds 14–16 enforced this on every surface.)
+2. **All visuals procedural or code-encoded — no bundled art assets.** The custom /cast
+   receiver brief carries the same rule.
+3. **Copy never claims "playing your library".**
+4. **ROADMAP.md and PRD.md updated every round.** This round: round 16 entries below.
+5. **Verify visuals with real phone screenshots at 430×932, never assume.** Rounds 13–16
+   each ended on a live screenshot; round 16's console fixes were verified the same way.
+6. **Real research goes into the divan corpus** (`divan find` before web research, `divan
+   new` + `divan land` after). Cast research landed as bdc8992 in divan-personal.
+7. **dot and muse are implementers with repo grants — use them for design/verification
+   work.** Live now: dot on the /cast receiver and critique A; muse on critique B.
+8. **Record fleet verdicts with `dalan.mjs decide <request_id> <verdict>`.** Skill job
+   recorded `applied`; no radio job is pending a verdict in the bridge inbox.
+9. **Bridge briefs carry no authority/slot claims and only declared repo paths** (or
+   inlined content). Two refusals this session were fixed exactly this way.
+10. **Bridge complaints go to the Lead thread**, never worked around silently. Done.
+11. **"This kills the vibe — look at the UI and get it out of the way without losing
+    anything important."** The round 14–16 answer: bare text over the world, one thumb
+    row, and every important thing still present (title, LIVE/ENCORE, cover, like + count,
+    transport, archive/Wake, ticker, lens, console).
+12. **"Don't stop working."** Remaining open work is tracked below, not dropped.
+
 ## 1. Tim's feedback, round 12 (2026-06-25)
 
 | # | Ask | Status | Owner / where |
@@ -48,6 +76,13 @@ unmerged) · **OPEN** (not started) · **DROPPED** (decided against, reason give
   chrome pass. Now a radial shadow pool that fades to zero before its edges: legibility without
   a box. Ticker lifted above the archive row (it collided with it); the like count stacks under
   the heart disc instead of floating beside it. Verified at 430×932.
+- round 16 (impeccable re-run, first find): `render()` threw `evs is not defined` — a leftover
+  from the round-12 cleanup — which silently blanked the studio feed, the tank queue and the
+  Wake since round 12. Fixed (`const evs = state.events || []`); the feed now shows 14 real
+  events, the tank its queue, the Wake its 22 aired jellies. Also: console submit buttons were
+  crushed into 40px circles with labels spilling past the card — they are full-width 44px pills
+  on phones (rows stack for thumbs) and auto-width pills on desktop; the lens chip steps aside
+  while the console drawer is open. Verified at 430×932 on the live build.
 
 - presence-gate freeze between ticks — **VERIFIED benign**: `/api/state` and `/api/skip`
   both run `advanceTimeline()` on a fresh clock before answering, so the freeze is only

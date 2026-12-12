@@ -300,3 +300,20 @@ Issues collected from the whole conversation and their status:
   ticker, lens chip all still present, one thumb row.
 - Verified on the live URL at 430×932 after each deploy; computed styles checked in the same
   session (radial background live, ticker top 765 vs archive top 782).
+
+## Round 16 ledger (2026-06-25) — the impeccable re-run's first find was a silent blank
+
+- The impeccable re-run (dual-agent critique: design review + detector/browser evidence) opened
+  by inspecting the two surfaces the round-14 screenshots never covered: the console drawer and
+  the Wake. The drawer showed the submit buttons crushed into 40px circles whose labels spilled
+  past the card, and the Wake card sat empty under its own headline.
+- Root cause of the empty Wake: `render()` threw `evs is not defined` at the studio-feed block —
+  a leftover from the round-12 cleanup — so everything after it (feed, tank queue, Wake, footer)
+  never rendered on ANY surface since round 12. One line fixes it: `const evs = state.events || []`.
+- Console ergonomics on phones: retune/taste rows stack full-width for thumbs; the submit buttons
+  are 44px pills with the icon and label inside the bounds, on phones and desktop alike; the lens
+  chip hides while the drawer is open so it never sits on drawer copy.
+- Verified on the live 430×932 build: 22 Wake rows, 2 tank rows, 14 feed rows, 368×44 pill
+  buttons, column rows, lens display none with the drawer open.
+- In flight at round close: dot's custom /cast receiver (the abyss on the TV) and the two
+  critique assessments; their findings fold into the next round.
