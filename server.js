@@ -643,10 +643,15 @@ function advanceTimeline(now = Date.now(), quiet = false) {
     const meta = trackInfo(state.current.id);
     const dur = (meta && meta.durationSec) || CONFIG.songLenMin;
     if (now - state.current.startedAt >= dur * 1000) {
-      state.history.unshift({ id: state.current.id, airedAt: state.current.startedAt });
-      state.current = null;
-      changed = true;
-      if (!quiet && meta) emit("air", `"${meta.title}" aired and passed into the archive`);
+      if (state.queue.length) {
+        state.history.unshift({ id: state.current.id, airedAt: state.current.startedAt });
+        state.current = null;
+        changed = true;
+        if (!quiet && meta) emit("air", `"${meta.title}" aired and passed into the archive`);
+      } else {
+        // empty tank: hold the last track on loop so nobody ever meets silence
+        state.current.startedAt = now - ((now - state.current.startedAt) % (dur * 1000));
+      }
     }
   }
   if (!state.current && state.queue.length) {
@@ -890,7 +895,9 @@ if (!CONFIG.apiKey) {
 
 loadState();
 advanceTimeline();                      // catch up after downtime: radio never waits
-setInterval(() => advanceTimeline(), 1000);
+// idle freeze: with nobody tuned in the timeline holds, so the tank stays
+// full for the next listener instead of airing out into an empty room
+setInterval(() => { if (hasListeners()) advanceTimeline(); }, 1000);
 
 app.listen(CONFIG.port, () => {
   console.log(`[jam] Jellyfish Jam listening on :${CONFIG.port}`);
