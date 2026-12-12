@@ -807,6 +807,11 @@ function renderList(el, tracks, archive) {
   });
 }
 
+// when a new service worker takes control, self-heal onto the fresh shell
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.addEventListener("controllerchange", () => location.reload());
+}
+
 /* ------------------------------------------------------------ playback */
 function alignLive(force) {
   if (mode !== "live") return;
@@ -848,7 +853,7 @@ audio.onended = () => {
       // only skip when the server genuinely still has time left (bad
       // duration metadata) — a song that just ended advances on its own
       clearInterval(wait);
-      fetch("/api/skip", { method: "POST" }).then(() => fetchState()).catch(() => {});
+      fetch("/api/skip", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ via: "endwait" }) }).then(() => fetchState()).catch(() => {});
     }
   }, 700);
 };
@@ -877,7 +882,7 @@ $("playBtn").onclick = () => {
   if (audio.paused) audio.play().catch(() => {}); else audio.pause();
 };
 $("skipBtn").onclick = async () => {
-  await fetch("/api/skip", { method: "POST" });
+  await fetch("/api/skip", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ via: "button" }) });
   if (mode === "archive") setMode("live");
   fetchState();
 };

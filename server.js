@@ -651,7 +651,11 @@ app.post("/api/retune", (req, res) => {
   res.json({ directive: state.directive });
 });
 
-app.post("/api/skip", (_req, res) => {
+app.post("/api/skip", (req, res) => {
+  // skips must be tagged: stale shells misfire them and used to drain the
+  // queue to silence. untagged skips pass through harmlessly.
+  const via = req.body && req.body.via;
+  if (via !== "button" && via !== "endwait") return res.json({ ignored: true });
   // skip the live track if there is one, else the head of the queue
   if (state.current) {
     const t = trackInfo(state.current.id);
