@@ -488,11 +488,12 @@ async function makeCover(song) {
         headers: { Authorization: "Bearer " + CONFIG.apiKey, "Content-Type": "application/json" },
         body: JSON.stringify({ model, prompt, size: "1024x1024", n: 1 }),
       });
-      if (!res.ok) continue;
+      if (!res.ok) { console.error("[jam] cover", model, res.status, (await res.text()).slice(0, 120)); continue; }
       const d = await res.json();
       const b64 = d.data && d.data[0] && (d.data[0].b64_json || d.data[0].base64);
       if (b64) return Buffer.from(b64, "base64");
-    } catch { /* try the next model */ }
+      console.error("[jam] cover", model, "no b64 in response:", JSON.stringify(d).slice(0, 160));
+    } catch (e) { console.error("[jam] cover", model, String(e.message || e).slice(0, 120)); }
   }
   return null;
 }
