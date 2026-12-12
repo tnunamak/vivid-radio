@@ -568,7 +568,7 @@ function alignLines(lyrics, segments) {
 function vocalOnsets(mp3Path) {
   try {
     const buf = execFileSync("ffmpeg", ["-v", "error", "-i", mp3Path, "-ac", "1", "-ar", "8000", "-f", "s16le", "-"], { maxBuffer: 96 * 1024 * 1024 });
-    const hop = 160, n = buf.length - 1, frames = Math.floor(n / hop);
+    const hop = 160, frames = Math.floor(buf.length / (2 * hop));
     const e = new Float64Array(frames);
     for (let f = 0; f < frames; f++) {
       let s = 0;
