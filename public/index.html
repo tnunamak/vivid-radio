@@ -1383,12 +1383,12 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     return { group, bell, bellMat, tents, rings };
   }
 
-  const school = [{ j: makeJelly(1, 0x82d9df, 0xf1b4be), r: 2.6, sp: 1, yo: 0.3, ph: 0 }];
+  const school = [{ j: makeJelly(0.85, 0x82d9df, 0xf1b4be), r: 2.6, sp: 1, yo: 0.3, ph: 0 }];
   const PAIRS = [[0xdccb9a, 0x82d9df], [0xf1b4be, 0x82d9df], [0x9fe8c9, 0xdccb9a], [0x82d9df, 0xdccb9a], [0xf1b4be, 0x9fe8c9], [0xdccb9a, 0xf1b4be]];
   for (let i = 0; i < 6; i++) {
     school.push({
       j: makeJelly(0.32 + Math.random() * 0.3, ...PAIRS[i]),
-      r: 4.5 + Math.random() * 4, sp: 0.45 + Math.random() * 0.5,
+      r: 6 + Math.random() * 6, sp: 0.45 + Math.random() * 0.5,
       yo: -2 + Math.random() * 5, ph: Math.random() * 6.28,
     });
   }
@@ -1661,9 +1661,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     const lead = school[0].j.group.position;
     const ang = t * 0.05 + yaw + tiltX * 0.6;
     camTarget.set(
-      lead.x + Math.sin(ang) * 5.1 + tiltX * 1.2,
-      lead.y - 0.15 + pitch * 2.4 + tiltY * 1.0,
-      lead.z + Math.cos(ang) * 5.1);
+      lead.x + Math.sin(ang) * 9.5 + tiltX * 1.2,
+      lead.y - 0.4 + pitch * 2.4 + tiltY * 1.0,
+      lead.z + Math.cos(ang) * 9.5);
     camera.position.lerp(camTarget, 0.05);
     camera.lookAt(lead.x, lead.y + 0.1, lead.z);
 
