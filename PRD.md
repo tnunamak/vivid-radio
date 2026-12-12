@@ -236,3 +236,32 @@ Issues collected from the whole conversation and their status:
   Wake implementation branch.
 - Verified: 430×932 screenshot shows painted kit, LIVE word, ARCHIVE count 22, no corners/VU;
   all 9 /img/*.png return 200; sw bumped to jj-shell-v6.
+
+## Round 13 ledger (2026-06-25) — home in vivid-radio; §3 risk classes squashed
+
+- THREAD HANDOFF: radio work now lives in its own registered project (vivid-radio), so
+  [dot-build]/[muse-build] dispatches bind server.js + public/ (the ACP adapter pins worker
+  checkouts from the delegating thread's workspace — waspflow was the wrong home).
+  Predecessor thread settled. HEAD at handoff: 9ffe443.
+- dot pstack create-formal-verification-skill job (timeline protocol: advanceTimeline /
+  refillTank / history-trim / inFlight + presence gate) dispatched against 9ffe443. Two
+  bridge bounces first: `authority_claim` false-positive on "one free slot" (dalan
+  submission-policy.mjs:232; Lead logged it as a lint defect) and undeclared `~/.agents`
+  instruction paths (contract inlined into the brief instead). Third attempt running;
+  complaint filed with the Lead thread.
+- SLEEP vs TRACK CHANGE — FIXED: `slept` flag; track changes keep a slept station asleep
+  on both paths (alignLive auto-play skipped; cast loads with autoplay=false). Explicit
+  play (button / cast remote / media session play) clears it.
+- CAST — two fixes: a track change while casting no longer doubles the audio (the local
+  element stays a synced remote while a session is active), and receiver drift gets a
+  bounded correction (one reload-at-server-position per 30 s when the receiver plays and
+  drifts >4 s) instead of an unbounded re-seek loop.
+- LIKES — FIXED: a like is remembered only when it lands. Pre-reply double-tap guard
+  (synchronous add), revert + honest toast on failure, server-returned count is truth,
+  localStorage persists landed likes only.
+- LOCALSTORAGE private mode — CLOSED: every access already try/catch; corrupt `jj.liked`
+  guarded to an array.
+- PRESENCE GATE — VERIFIED benign: advanceTimeline runs on a fresh clock inside /api/state
+  and /api/skip before answering, so the idle freeze is observable by nobody and catch-up
+  is synchronous with a listener's join.
+- Both inline scripts pass `node --check`.

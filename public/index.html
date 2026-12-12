@@ -525,7 +525,8 @@ const LS = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem("jj." + k)); return v === null || v === undefined ? d : v; } catch { return d; } },
   set(k, v) { try { localStorage.setItem("jj." + k, JSON.stringify(v)); } catch {} },
 };
-let liked = new Set(LS.get("liked", []));
+const savedLikes = LS.get("liked", []);
+let liked = new Set(Array.isArray(savedLikes) ? savedLikes : []); // private-mode/corrupt-value guard
 $("volume").value = LS.get("volume", 90);
 $("byInput").value = LS.get("name", "");
 $("volume").oninput = () => { audio.volume = $("volume").value / 100; LS.set("volume", $("volume").value); };
@@ -1131,7 +1132,10 @@ function alignLive(force) {
     playingId = cur.id;
     audio.src = "/audio/" + cur.id;
     pendingSeek = Math.max(0, Math.min(el, (cur.durationSec || 120) - 1));
-    audio.play().catch(() => {});
+    /* casting: the phone stays a remote — keep the element synced but silent,
+       or every track change doubles the audio (phone + receiver at once).
+       asleep: a slept station stays quiet across track changes. */
+    if (!castSession && !slept) audio.play().catch(() => {});
     setMediaSession(cur);
   } else if (Math.abs(audio.currentTime - el) > 2.5) {
     audio.currentTime = Math.max(0, Math.min(el, audio.duration || el));
@@ -1191,13 +1195,14 @@ $("modeChip").onclick = () => setMode("live");
 
 $("playBtn").onclick = () => {
   ensureAnalyser();
-  if (castCtrl) { castCtrl.playOrPause(); return; }
+  if (castCtrl) { slept = false; castCtrl.playOrPause(); return; }
   const cur = currentTrack();
   if (!cur) { fetchState().then(() => alignLive(true)); return; }
-  if (audio.paused) audio.play().catch(() => {}); else audio.pause();
+  if (audio.paused) { slept = false; audio.play().catch(() => {}); } else audio.pause(); // explicit play wakes a slept station
 };
 /* ------------------------------------------------------------ cast */
 let castReady = false, castSession = null, castPlayer = null, castCtrl = null, castTrackId = null;
+let lastCastSeek = 0;
 window.__onGCastApiAvailable = (ok) => { castReady = !!ok; };
 function initCast() {
   if (!castReady || !window.cast || !cast.framework || !window.chrome || !window.chrome.cast) return;
@@ -1229,6 +1234,7 @@ function castLoadCurrent(force) {
   info.autoplay = true;
   const el = (serverNow() - cur.startedAt) / 1000;
   if (el > 1) info.currentTime = el;
+  info.autoplay = !slept; // a slept receiver loads the next track paused, not awake
   castSession.loadMedia(info).then((player) => {
     castPlayer = new cast.framework.RemotePlayer(player);
     castCtrl = new cast.framework.RemotePlayerController(castPlayer);
@@ -1293,12 +1299,14 @@ $("sleepBtn").onclick = () => {
   const m = SLEEPS[sleepIdx];
   $("sleepLbl").textContent = m ? `sleep ${m}m` : "";
   $("sleepBtn").title = m ? `Sleep timer: ${m} min` : "Sleep timer: off";
-  if (m) sleepUntil = Date.now() + m * 60000; else sleepUntil = 0;
+  if (m) { sleepUntil = Date.now() + m * 60000; slept = false; } else sleepUntil = 0;
 };
 let sleepUntil = 0;
+let slept = false; // the timer fired; track changes must not wake the station
 setInterval(() => {
   if (sleepUntil && Date.now() > sleepUntil) {
     sleepUntil = 0;
+    slept = true;
     $("sleepLbl").textContent = "";
     if (castCtrl) castCtrl.stop(); else audio.pause();
   }
@@ -1363,9 +1371,17 @@ $("skipBtn").onclick = async () => {
 
 async function like(id) {
   if (liked.has(id)) return;
-  liked.add(id); LS.set("liked", [...liked]);
-  try { await fetch("/api/likes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, by: $("byInput").value.trim() }) }); } catch {}
-  if (state) { state.likes[id] = (state.likes[id] || 0) + 1; render(state); }
+  liked.add(id); // synchronous guard: a second tap before the reply lands is the same like
+  try {
+    const r = await fetch("/api/likes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, by: $("byInput").value.trim() }) });
+    if (!r.ok) throw new Error("http " + r.status);
+    const j = await r.json();
+    LS.set("liked", [...liked]); // only a like that landed is remembered
+    if (state) { state.likes[id] = j.likes || (state.likes[id] || 0) + 1; render(state); }
+  } catch {
+    liked.delete(id); // offline tap: un-like it so the next tap retries honestly
+    jamToast("the like did not land — try again when you're back online");
+  }
 }
 
 $("listenerForm").onsubmit = async (e) => {
@@ -1410,7 +1426,7 @@ function setMediaSession(t) {
     ],
   });
   const ms = navigator.mediaSession;
-  ms.setActionHandler("play", () => audio.play());
+  ms.setActionHandler("play", () => { slept = false; audio.play(); });
   ms.setActionHandler("pause", () => audio.pause());
   ms.setActionHandler("nexttrack", () => $("skipBtn").click());
 }
@@ -1439,7 +1455,22 @@ $("tune").onclick = () => {
 
 fetchState();
 setInterval(fetchState, 4000);
-setInterval(() => { if (mode === "live" && !audio.paused) alignLive(false); }, 5000);
+setInterval(() => {
+  if (mode === "live" && !audio.paused) alignLive(false);
+  /* drift on the receiver: correct by reloading at the server position,
+     bounded to one correction per 30s so a disagreeing receiver clock
+     cannot turn into a re-seek loop */
+  const playing = window.cast && window.cast.framework && window.cast.framework.messages &&
+    window.cast.framework.messages.PlayerState && window.cast.framework.messages.PlayerState.PLAYING;
+  if (castSession && castPlayer && !slept && playing && castPlayer.playerState === playing &&
+      Date.now() - lastCastSeek > 30000) {
+    const cur = state && state.current;
+    if (cur) {
+      const el = (serverNow() - cur.startedAt) / 1000;
+      if (Math.abs(castPlayer.currentTime - el) > 4) { lastCastSeek = Date.now(); castLoadCurrent(true); }
+    }
+  }
+}, 5000);
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 </script>

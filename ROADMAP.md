@@ -19,7 +19,7 @@ unmerged) · **OPEN** (not started) · **DROPPED** (decided against, reason give
 | 6 | Camera stuck at top/bottom of the jellyfish; free 360° all around | SHIPPED (unclamped pitch + tangent up-vector) | dot: orbit through both poles — unclamped pitch with continuous unit up-vector (pitch tangent), no horizon snap, double-tap recentre |
 | 7 | Everything else previously discussed | see §2 | — |
 | 8 | Use dot and muse | SHIPPED (workflow) | both now have repo grants and are implementers, not consultants |
-| 9 | pstack create-verification skill | IN FLIGHT | dot job: project-local formal-verification skill for the timeline protocol (TLA+ or bounded-JS fallback), scratch-break proof, findings |
+| 9 | pstack create-verification skill | IN FLIGHT | dot job dispatched from this thread against 9ffe443 (the correct binding). Two bridge bounces first: `authority_claim` false-positive on "one free slot" (dalan submission-policy.mjs:232, logged as a defect by Lead) and undeclared `~/.agents` instruction paths (contract inlined instead). Third attempt running. |
 
 ## 2. Carried-over promises (PRD rounds 2–11, condensed)
 
@@ -38,21 +38,31 @@ unmerged) · **OPEN** (not started) · **DROPPED** (decided against, reason give
 - divan corpus entry for the cast research. **SHIPPED** (landed as bdc8992 in divan-personal)
 - dalan verdicts for worker rounds. **SHIPPED** for the spec rounds (dot-spec `applied`, muse-spec `accepted`); verdicts for the implementation rounds land after the merge
 
-## 3. Known risk classes not yet squashed (from the bug-hunt briefs)
+## 3. Risk classes — squashed (round 13, 2026-06-25)
 
-- presence-gate flapping freezing an on-air track (dot witness #1) — fix shipped in
-  `10d1bce` for the trim; the gate itself still freezes advanceTimeline between ticks = verify
-- sleep timer vs track change interaction = OPEN
-- like idempotency / offline taps = OPEN
-- service-worker cache traps on new asset filenames (paintings!) = OPEN — bump SW version with the kit
-- drift re-seek loops on Cast = OPEN
-- localStorage edge cases (private mode) = OPEN
+- presence-gate freeze between ticks — **VERIFIED benign**: `/api/state` and `/api/skip`
+  both run `advanceTimeline()` on a fresh clock before answering, so the freeze is only
+  observable by nobody, and catch-up is synchronous with a listener's join. Closed.
+- sleep timer vs track change — **FIXED**: a `slept` flag keeps a slept station asleep
+  across track changes on both paths (`alignLive` auto-play and cast `autoplay`);
+  explicit play (button / cast remote / media session) wakes it.
+- like idempotency / offline taps — **FIXED**: a like is remembered only when it lands
+  (pre-reply double-tap guard, revert + honest toast on failure, server-returned count
+  is truth, localStorage persists landed likes only).
+- service-worker cache traps on new asset filenames — **CLOSED** in 49d0950 (sw v7;
+  the procedural kit added no new asset filenames).
+- drift re-seek loops on Cast — **FIXED**: bounded receiver drift correction (one
+  reload-at-server-position per 30 s when the receiver plays and drifts >4 s), and a
+  track change while casting no longer doubles the audio — the phone stays a remote.
+- localStorage private-mode edges — **CLOSED**: every LS access is try/catch; a corrupt
+  `jj.liked` value is guarded to an array.
 
-## 4. Merge order for this round
+## 4. Merge order for this round — DONE
 
-1. dot branch `round/dot-visualizer` (server untouched; index.html world code)
-2. muse branch `round/muse-ui-kit` (index.html chrome + public/img/*)
-3. me: resolve, bump sw.js version, impeccable re-run, phone screenshot verify, deploy, PRD round 12
+1. dot branch `round/dot-visualizer` — merged (c5329c3 on main)
+2. muse branch `round/muse-ui-kit` — merged (c5329c3 on main)
+3. me: sw v7 bumped + procedural kit (49d0950), PRD round 12 written, deployed.
+   Remainder: impeccable re-run + phone screenshot verify after this round's UI changes.
 ## 5. Thread handoff (2026-06-25)
 
 This work started in a waspflow-cwd thread, which broke the fleet's worker-checkout
