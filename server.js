@@ -460,6 +460,110 @@ function rmsOf(file, fromSec = null, toSec = null) {
  */
 // original cover art per track, painted by the gateway's image model in the
 // house style. runs beside the audio render so it costs no extra cycle time.
+// ---------------------------------------------------------------- karaoke
+// The gateway's diarized STT returns segment start/end times, but only for
+// audio under ~40s. So we slice the rendered track into 38s chunks, transcribe
+// them in parallel, and stitch the timeline back together.
+async function transcribeTimings(mp3Path, durationSec) {
+  const CHUNK = 38;
+  const n = Math.max(1, Math.ceil((durationSec || 0) / CHUNK));
+  const tmp = mp3Path + ".stt";
+  fs.mkdirSync(tmp, { recursive: true });
+  const jobs = [];
+  for (let c = 0; c < n; c++) {
+    const start = c * CHUNK;
+    const chunkPath = path.join(tmp, `c${c}.mp3`);
+    await run("ffmpeg", ["-y", "-v", "error", "-ss", String(start), "-t", String(CHUNK), "-i", mp3Path, "-c", "copy", chunkPath]);
+    jobs.push((async () => {
+      const fd = new FormData();
+      fd.append("file", new Blob([fs.readFileSync(chunkPath)], { type: "audio/mpeg" }), "chunk.mp3");
+      fd.append("model", "stt-diarize");
+      fd.append("response_format", "diarized_json");
+      const res = await fetch(CONFIG.gatewayBase + "/v1/audio/transcriptions", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + CONFIG.apiKey },
+        body: fd,
+      });
+      if (!res.ok) throw new Error(`stt ${res.status}`);
+      const d = await res.json();
+      return (d.segments || []).map((s) => ({ start: s.start + start, end: s.end + start, text: String(s.text || "") }));
+    })().catch(() => []));
+  }
+  const results = await Promise.all(jobs);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  return results.flat().sort((a, b) => a.start - b.start);
+}
+
+const normWords = (s) =>
+  String(s).toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
+
+// match written lyric lines to sung segments, in order; gaps interpolate
+function alignLines(lyrics, segments) {
+  const lines = [];
+  for (const raw of String(lyrics || "").split("\n")) {
+    const t = raw.trim();
+    if (!t || /^\[.*\]$/.test(t)) continue;
+    lines.push({ text: t, start: null, end: null });
+  }
+  if (!lines.length) return [];
+  let ptr = 0;
+  for (const line of lines) {
+    const lw = normWords(line.text);
+    if (!lw.length) continue;
+    let best = null;
+    for (let i = ptr; i < Math.min(ptr + 10, segments.length); i++) {
+      const set = new Set(normWords(segments[i].text));
+      const hit = lw.filter((w) => set.has(w)).length / lw.length;
+      if (hit >= 0.5 && (!best || hit > best.hit)) best = { i, hit };
+    }
+    if (best) {
+      line.start = segments[best.i].start;
+      line.end = segments[best.i].end;
+      ptr = best.i + 1;
+    }
+  }
+  let last = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].start == null) {
+      let j = i + 1;
+      while (j < lines.length && lines[j].start == null) j++;
+      const nextStart = j < lines.length ? lines[j].start
+        : (segments.length ? segments[segments.length - 1].end : last + 4);
+      const span = Math.max(0.5, (nextStart - last) / (j - i + 1));
+      for (let k = i; k < j; k++) {
+        lines[k].start = last + span * (k - i);
+        lines[k].end = last + span * (k - i + 1);
+      }
+      last = nextStart;
+      i = j - 1;
+    } else {
+      last = lines[i].end;
+    }
+  }
+  return lines.map(({ text, start, end }) => ({ text, start: +start.toFixed(2), end: +end.toFixed(2) }));
+}
+
+// backstop when STT gives nothing: spread words evenly over the singable span
+function estimateTimings(lyrics, durationSec) {
+  const lines = [];
+  for (const raw of String(lyrics || "").split("\n")) {
+    const t = raw.trim();
+    if (!t || /^\[.*\]$/.test(t)) continue;
+    lines.push(t);
+  }
+  if (!lines.length) return [];
+  const total = Math.max(30, (durationSec || 120) - 14);
+  const weights = lines.map((l) => normWords(l).length || 1);
+  const wsum = weights.reduce((a, b) => a + b, 0);
+  let t = 8;
+  return lines.map((text, i) => {
+    const d = (total * weights[i]) / wsum;
+    const out = { text, start: +t.toFixed(2), end: +(t + d).toFixed(2) };
+    t += d;
+    return out;
+  });
+}
+
 const COVER_FALLBACKS = [
   { style: "cut-paper linocut, high contrast", palette: "ink black, bone white, one hot red", subject: "a hand reaching out of torn paper toward a small bright door" },
   { style: "risograph print, misregistered layers", palette: "fluorescent pink, teal, off-white", subject: "a crowd seen from above as flat repeating figures" },
@@ -593,11 +697,27 @@ async function generateTrack() {
     emit("fade", `Smoothed an abrupt ending on "${song.title}"`);
   }
 
+  let timings = null;
+  if (pp.ext === "mp3") {
+    try {
+      const segments = await transcribeTimings(pp.file, pp.duration);
+      timings = alignLines(song.lyrics, segments);
+      if (!timings.length) timings = estimateTimings(song.lyrics, pp.duration);
+      emit("stt", timings.length
+        ? `Timed ${timings.length} lyric lines for "${song.title}"`
+        : `No vocal lines to time for "${song.title}"`);
+    } catch (e) {
+      console.error("[jam] stt failed:", String(e.message || e).slice(0, 160));
+      timings = estimateTimings(song.lyrics, pp.duration);
+    }
+  }
+
   const meta = {
     id,
     title: song.title,
     tags: song.tags,
     lyrics: song.lyrics,
+    timings,
     note: song.note,
     directive: directive || null,
     templates: song.templates.map((t) => ({ title: t.title, artist: t.artist, source: t.source })),
