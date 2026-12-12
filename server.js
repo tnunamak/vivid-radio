@@ -475,21 +475,39 @@ async function transcribeTimings(mp3Path, durationSec) {
     const chunkPath = path.join(tmp, `c${c}.mp3`);
     await run("ffmpeg", ["-y", "-v", "error", "-ss", String(start), "-t", String(CHUNK), "-i", mp3Path, "-c", "copy", chunkPath]);
     jobs.push((async () => {
-      const fd = new FormData();
-      fd.append("file", new Blob([fs.readFileSync(chunkPath)], { type: "audio/mpeg" }), "chunk.mp3");
-      fd.append("model", "stt-diarize");
-      fd.append("response_format", "diarized_json");
-      const res = await fetch(CONFIG.gatewayBase + "/v1/audio/transcriptions", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + CONFIG.apiKey },
-        body: fd,
-      });
-      if (!res.ok) throw new Error(`stt ${res.status}`);
-      const d = await res.json();
-      return (d.segments || []).map((s) => ({ start: s.start + start, end: s.end + start, text: String(s.text || "") }));
-    })().catch(() => []));
+      /* a dropped chunk used to vanish silently and the lyric line display
+         ended long before the song did; retry, and log the failure if it still dies */
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const fd = new FormData();
+          fd.append("file", new Blob([fs.readFileSync(chunkPath)], { type: "audio/mpeg" }), "chunk.mp3");
+          fd.append("model", "stt-diarize");
+          fd.append("response_format", "diarized_json");
+          const res = await fetch(CONFIG.gatewayBase + "/v1/audio/transcriptions", {
+            method: "POST",
+            headers: { Authorization: "Bearer " + CONFIG.apiKey },
+            body: fd,
+          });
+          if (!res.ok) throw new Error(`stt ${res.status}`);
+          const d = await res.json();
+          return (d.segments || []).map((s) => ({ start: s.start + start, end: s.end + start, text: String(s.text || "") }));
+        } catch (e) {
+          if (attempt === 2) {
+            console.error(`[jam] stt chunk ${c}/${n} failed after retries: ${e.message}`);
+            return [];
+          }
+          await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+        }
+      }
+      return [];
+    })());
   }
-  const results = await Promise.all(jobs);
+  /* two at a time: five parallel diarize requests were the ones getting dropped */
+  const results = [];
+  for (let i = 0; i < jobs.length; i += 2) {
+    const pair = await Promise.all(jobs.slice(i, i + 2));
+    results.push(...pair);
+  }
   fs.rmSync(tmp, { recursive: true, force: true });
   return results.flat().sort((a, b) => a.start - b.start);
 }
