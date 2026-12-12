@@ -952,6 +952,34 @@ if (!CONFIG.apiKey) {
 loadState();
 advanceTimeline();                      // catch up after downtime: radio never waits
 refillTank();                           // and if the tank is dry, fill it from disk
+
+/* tracks transcribed before the chunk-retry fix still carry lyric lines that
+   stop well before the song does; re-time the recent ones at boot */
+async function retimingSweep() {
+  const ids = [];
+  if (state.current) ids.push(state.current.id);
+  for (const q of state.queue.slice(0, 3)) ids.push(q.id);
+  for (const h of state.history.slice(-6)) ids.push(h.id);
+  for (const id of [...new Set(ids)]) {
+    try {
+      const dir = path.join(TRACKS_DIR, id);
+      const metaPath = path.join(dir, "meta.json");
+      const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+      const mp3 = path.join(dir, meta.file || "audio.mp3");
+      if (!meta.lyrics || !meta.lyrics.length || !fs.existsSync(mp3)) continue;
+      const last = (meta.timings || []).reduce((m, t) => Math.max(m, t.end || 0), 0);
+      if (last > (meta.durationSec || 0) * 0.6) continue;
+      console.log(`[jam] retiming ${id}: lyrics end at ${last}s of ${meta.durationSec}s`);
+      const segments = await transcribeTimings(mp3, meta.durationSec);
+      if (!segments.length) continue;
+      meta.timings = alignLines(meta.lyrics, segments);
+      fs.writeFileSync(metaPath, JSON.stringify(meta));
+      console.log(`[jam] retimed ${id}: last line now ends at ${meta.timings[meta.timings.length - 1].end}s`);
+    } catch (e) { console.error(`[jam] retiming ${id} failed: ${e.message}`); }
+  }
+}
+retimingSweep();
+
 // idle freeze: with nobody tuned in the timeline holds, so the tank stays
 // full for the next listener instead of airing out into an empty room
 setInterval(() => { if (hasListeners()) advanceTimeline(); }, 1000);
