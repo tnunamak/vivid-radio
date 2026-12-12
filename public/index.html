@@ -975,7 +975,7 @@ function lyricLineAt(t, time) {
 }
 
 let lyrCache = { li: -2, track: null, words: [] };
-let joinedToast = false;
+let joinedToast = false, joinProbe = false;
 function updateLyrics() {
   const t = currentTrack();
   const li = lyricLineAt(t, audio.currentTime);
@@ -1003,9 +1003,14 @@ function updateLyrics() {
     const now = audio.currentTime;
     for (const sp of lyrCache.words) sp.classList.toggle("on", now >= +sp.dataset.s);
   }
-  if (!joinedToast && !audio.paused && audio.currentTime > 20) {
-    joinedToast = true;
-    jamToast(`you joined at ${fmtDur(audio.currentTime)} of this track — the whole school is here for this moment`);
+  // the toast is about JOINING mid-song, not about elapsed listening: probe
+  // the playhead once, on the first playing frame, and only if it starts late
+  if (!joinProbe && !audio.paused) {
+    joinProbe = true;
+    if (audio.currentTime > 20) {
+      joinedToast = true;
+      jamToast(`you joined at ${fmtDur(audio.currentTime)} of this track — the whole school is here for this moment`);
+    }
   }
   if (!$("sheet").hidden && openDetailId === (t && t.id)) {
     const lines = $("sheetLyrics").children;
