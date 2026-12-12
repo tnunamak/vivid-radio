@@ -344,7 +344,7 @@ const SYSTEM =
   "hard — the finished song must still sound like it grew from Tim's shelves, " +
   "even when the listener asked for something alien.\n\n" +
   "Respond with JSON only, no prose:\n" +
-  '{"title": string, "tags": string[], "lyrics": string, "note": string}\n' +
+  '{"title": string, "tags": string[], "lyrics": string, "note": string, "art": object}\n' +
   '- tags: at most 7 lowercase ACE-Step descriptors (genre, mood, instruments, ' +
   "tempo, vocal style). If the piece is instrumental, include \"instrumental\" " +
   "and set lyrics to exactly \"[Instrumental]\".\n" +
@@ -357,7 +357,16 @@ const SYSTEM =
   "cadence, then a final [End] section tag. Never make a long repeating " +
   "vamp the only ending.\n" +
   "- note: one short line for the station feed explaining your choice, e.g. " +
-  "\"djent tribute to Polyphia shaped by the heavy request\".";
+  "\"djent tribute to Polyphia shaped by the heavy request\".\n" +
+  '- art: the cover direction for THIS track, and it must never repeat the ' +
+  'previous song\'s. {"style": string, "palette": string, "subject": string}. ' +
+  "Rotate mediums relentlessly: linocut, risograph, oil impasto, paper collage, " +
+  "airbrush sci-fi, woodcut, watercolor wash, glitch print, ukiyo-e, brutalist " +
+  "poster, photogram, impasto surrealism, cyanotype, graffiti throw-up, " +
+  "stained glass, embroidery, xerox zine, matte painting. Palette: name 3-4 " +
+  "specific colors fitting the song\'s mood (not always the same ones). " +
+  "Subject: one evocative image from the song\'s inner world, never a literal " +
+  "picture of a singer.";
 
 function writeSongPrompt(directive, templates, seedWords, targetLen) {
   const lines = templates.map((t, i) =>
@@ -385,11 +394,17 @@ async function writeSong(directive, targetLen) {
   if (!song.title || !Array.isArray(song.tags) || !song.lyrics) {
     throw new Error("LLM song incomplete: " + JSON.stringify(song).slice(0, 200));
   }
+  const art = song.art && typeof song.art === "object" ? {
+    style: String(song.art.style || "").slice(0, 120),
+    palette: String(song.art.palette || "").slice(0, 120),
+    subject: String(song.art.subject || "").slice(0, 160),
+  } : null;
   return {
     title: String(song.title).slice(0, 80),
     tags: song.tags.map((t) => String(t).trim().toLowerCase()).filter(Boolean).slice(0, 7).join(", "),
     lyrics: String(song.lyrics),
     note: String(song.note || "").slice(0, 160),
+    art,
     templates,
     duration: targetLen,
   };
@@ -443,6 +458,45 @@ function rmsOf(file, fromSec = null, toSec = null) {
  * ACE often truncates songs abruptly. Detect a hard ending (tail energy
  * close to overall energy) and re-encode with a smooth fade-out.
  */
+// original cover art per track, painted by the gateway's image model in the
+// house style. runs beside the audio render so it costs no extra cycle time.
+const COVER_FALLBACKS = [
+  { style: "cut-paper linocut, high contrast", palette: "ink black, bone white, one hot red", subject: "a hand reaching out of torn paper toward a small bright door" },
+  { style: "risograph print, misregistered layers", palette: "fluorescent pink, teal, off-white", subject: "a crowd seen from above as flat repeating figures" },
+  { style: "oil impasto, thick knife strokes", palette: "burnt sienna, midnight blue, gold leaf", subject: "a single lit window in a storm of brushwork" },
+  { style: "cyanotype photogram", palette: "prussian blue, white", subject: "feathers and keys arranged on an invisible grid" },
+  { style: "brutalist concert poster, hard edges", palette: "concrete grey, signal orange", subject: "a geometric monolith against a flat sky" },
+  { style: "watercolor wash, wet edges", palette: "raw umber, pale celadon, rose madder", subject: "a bridge dissolving into rain" },
+  { style: "ukiyo-e woodblock", palette: "indigo, paper cream, vermilion", subject: "a wave curling over a night ferry" },
+  { style: "glitch print, datamosh smear", palette: "cyan, magenta, dead grey", subject: "a face broken into shifted scanline bands" },
+];
+
+async function makeCover(song) {
+  const art = song.art || COVER_FALLBACKS[Math.floor(Math.random() * COVER_FALLBACKS.length)];
+  const prompt =
+    "Original album cover artwork, no text, no lettering, no words. " +
+    `Technique: ${art.style || "painterly illustration"}. Palette: ${art.palette || "deep ocean dark with luminous aqua and coral"}. ` +
+    `Subject: ${art.subject || "a glowing jellyfish above a sunken jukebox"}. ` +
+    `For the song "${song.title}" (${song.tags}). ` +
+    "One clear focal subject, strong composition, finished gallery-quality " +
+    "artwork. Avoid AI cliches: no centered glowing orb, no generic neon grid, " +
+    "no lazy bokeh soup, no symmetrical wizard-of-oz layout.";
+  for (const model of ["image", "image-fast"]) {
+    try {
+      const res = await fetch(CONFIG.gatewayBase + "/v1/images/generations", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + CONFIG.apiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ model, prompt, size: "1024x1024", n: 1 }),
+      });
+      if (!res.ok) continue;
+      const d = await res.json();
+      const b64 = d.data && d.data[0] && (d.data[0].b64_json || d.data[0].base64);
+      if (b64) return Buffer.from(b64, "base64");
+    } catch { /* try the next model */ }
+  }
+  return null;
+}
+
 async function postProcess(flacPath, id) {
   const mp3Path = path.join(TRACKS_DIR, id, "audio.mp3");
   let duration = 0;
@@ -456,12 +510,13 @@ async function postProcess(flacPath, id) {
       const fadeLen = Math.min(8, duration * 0.15);
       await run("ffmpeg", [
         "-y", "-v", "error", "-i", flacPath,
-        "-af", `afade=t=out:st=${(duration - fadeLen).toFixed(2)}:d=${fadeLen.toFixed(2)}`,
+        "-af", `afade=t=out:st=${(duration - fadeLen).toFixed(2)}:d=${fadeLen.toFixed(2)},loudnorm=I=-14:TP=-1.5:LRA=11`,
         "-codec:a", "libmp3lame", "-b:a", "160k", mp3Path,
       ]);
       faded = true;
     } else {
       await run("ffmpeg", ["-y", "-v", "error", "-i", flacPath,
+        "-af", "loudnorm=I=-14:TP=-1.5:LRA=11",
         "-codec:a", "libmp3lame", "-b:a", "160k", mp3Path]);
     }
   } catch (e) {
@@ -520,7 +575,8 @@ async function generateTrack() {
     : `Writing "${song.title}"`);
 
   emit("render", `Teaching ACE to play "${song.title}"`);
-  const audio = await renderSong(song);
+  const [audio, cover] = await Promise.all([renderSong(song), makeCover(song)]);
+  if (cover) emit("cover", `Painting the cover for "${song.title}"`);
 
   const id = crypto.randomBytes(8).toString("hex");
   const dir = path.join(TRACKS_DIR, id);
@@ -528,6 +584,7 @@ async function generateTrack() {
   const flacPath = path.join(dir, "audio.flac");
   fs.writeFileSync(flacPath, audio);
 
+  if (cover) fs.writeFileSync(path.join(dir, "cover.png"), cover);
   const pp = await postProcess(flacPath, id);
   state.stats.written += 1;
   if (pp.faded) {
@@ -544,6 +601,7 @@ async function generateTrack() {
     directive: directive || null,
     templates: song.templates.map((t) => ({ title: t.title, artist: t.artist, source: t.source })),
     file: path.basename(pp.file),
+    cover: cover ? "cover.png" : null,
     durationSec: Math.round(pp.duration || 0),
     createdAt: new Date().toISOString(),
   };
@@ -688,6 +746,16 @@ app.get("/audio/:id", (req, res) => {
   const file = path.join(TRACKS_DIR, id, meta.file);
   res.setHeader("Content-Type", meta.file.endsWith(".mp3") ? "audio/mpeg" : "audio/flac");
   res.setHeader("Cache-Control", "no-store");
+  res.sendFile(file);
+});
+
+app.get("/cover/:id", (req, res) => {
+  const id = req.params.id;
+  if (!/^[a-f0-9]{16}$/.test(id)) return res.status(400).end();
+  const meta = trackInfo(id);
+  const file = meta && meta.cover ? path.join(TRACKS_DIR, id, meta.cover) : null;
+  if (!file || !fs.existsSync(file)) return res.redirect("/icon-512.png");
+  res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
   res.sendFile(file);
 });
 

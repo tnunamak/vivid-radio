@@ -10,6 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="/manifest.json">
+<script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -122,6 +123,10 @@
   .sheet-meta { color: var(--subtle); font: 700 10px var(--mono); letter-spacing: .12em; text-transform: uppercase; margin: 8px 0 10px; }
   .sheet-lyrics { white-space: pre-wrap; font-family: Newsreader, Georgia, serif; font-size: 14.5px; line-height: 1.65; color: var(--text); background: rgba(0,0,0,.28); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-top: 10px; }
   .np-title.clickable { cursor: pointer; }
+  #npCover { width: 72px; height: 72px; border-radius: 12px; border: 1px solid var(--border-strong); object-fit: cover; margin-bottom: 10px; display: block; }
+  .rowart { width: 34px; height: 34px; border-radius: 7px; border: 1px solid var(--border); object-fit: cover; flex: 0 0 34px; }
+  #sheetCover { width: 100%; max-height: 300px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border-strong); margin-bottom: 12px; }
+  .castbtn.casting { color: var(--aqua); border-color: var(--aqua); }
   .likebtn {
     display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
     border: 1px solid var(--border-strong); background: rgba(241,180,190,.07); color: var(--coral);
@@ -288,6 +293,7 @@
               <span id="npGlyph">◌</span><span id="npStateText">the tank is quiet</span>
               <button class="modechip" id="modeChip" hidden>archive — back to live</button>
             </div>
+            <img id="npCover" alt="" hidden>
             <div class="np-title" id="npTitle">—</div>
             <div class="np-progress"><i id="npBar"></i></div>
             <div class="np-tags" id="npTags"></div>
@@ -304,6 +310,8 @@
         <div class="face">
           <button class="playbtn" id="playBtn" title="Play / pause">▶</button>
           <button class="ghost" id="skipBtn" title="Skip for everyone">⏭ SKIP FOR ALL</button>
+          <button class="ghost castbtn" id="castBtn" title="Cast to a TV or speaker">⌁ CAST</button>
+          <button class="ghost" id="sleepBtn" title="Sleep timer">☾ OFF</button>
           <input type="range" id="volume" min="0" max="100" value="90" title="Volume">
           <canvas class="vu" id="vu" width="216" height="80"></canvas>
           <div class="counters">
@@ -367,6 +375,7 @@
 
 <div id="sheet" class="sheet" hidden>
   <div class="sheet-card">
+    <img id="sheetCover" alt="" hidden>
     <div class="sheet-head"><b id="sheetTitle">—</b><button id="sheetClose" class="mini" type="button">✕</button></div>
     <div id="sheetMeta" class="sheet-meta"></div>
     <div id="sheetTags" class="np-tags"></div>
@@ -664,6 +673,8 @@ function render(state) {
       ? "archive replay · not the live stream"
       : playing ? "now drifting in the shared stream" : "on air — tap play to join";
     $("npTitle").textContent = cur.title;
+    const cov = $("npCover");
+    if (cur.cover) { cov.src = "/cover/" + cur.id; cov.hidden = false; } else { cov.hidden = true; }
     const hue = hueFor(cur.tags);
     $("npTags").innerHTML = "";
     for (const tag of String(cur.tags || "").split(",").slice(0, 7)) {
@@ -748,6 +759,7 @@ function render(state) {
     `jellyfish jam · ${s.tasteSummary.indexedSongs} songs indexed · ${s.tasteSummary.styleBuckets} style buckets · ` +
     `music by ${s.musicModel}${s.reasoningEffort ? " @ " + s.reasoningEffort : ""} · lyrics by ${s.llmModel}`;
 
+  castLoadCurrent(false);
   syncCreatures(state);
 }
 
@@ -776,6 +788,8 @@ function openDetail(t) {
   const from = (t.templates || []).map((x) => `"${x.title}" — ${x.artist} (from "${x.source}")`).join("\n");
   $("sheetFrom").textContent = from ? "grown from:\n" + from : "";
   $("sheetLyrics").textContent = t.lyrics || "(instrumental)";
+  const sc = $("sheetCover");
+  if (t.cover) { sc.src = "/cover/" + t.id; sc.hidden = false; } else { sc.hidden = true; }
   $("sheet").hidden = false;
 }
 $("sheetClose").onclick = () => { $("sheet").hidden = true; };
@@ -796,7 +810,7 @@ function renderList(el, tracks, archive) {
   tracks.forEach((t) => {
     const row = document.createElement("div");
     row.className = "track-row" + (archive ? " clickable" : "");
-    row.innerHTML = `<span class="hue" style="color:${hueFor(t.tags)}"></span><span class="t"><b></b><span></span></span>`;
+    row.innerHTML = `<img class="rowart" loading="lazy" alt="" src="/cover/${t.id}"><span class="hue" style="color:${hueFor(t.tags)}"></span><span class="t"><b></b><span></span></span>`;
     row.querySelector("b").textContent = t.title;
     const src = t.templates && t.templates[0];
     row.querySelector(".t span").textContent =
@@ -887,10 +901,81 @@ $("modeChip").onclick = () => setMode("live");
 
 $("playBtn").onclick = () => {
   ensureAnalyser();
+  if (castCtrl) { castCtrl.playOrPause(); return; }
   const cur = currentTrack();
   if (!cur) { fetchState().then(() => alignLive(true)); return; }
   if (audio.paused) audio.play().catch(() => {}); else audio.pause();
 };
+/* ------------------------------------------------------------ cast */
+let castReady = false, castSession = null, castPlayer = null, castCtrl = null, castTrackId = null;
+window.__onGCastApiAvailable = (ok) => { castReady = !!ok; };
+function initCast() {
+  if (!castReady || !window.cast || !cast.framework || !window.chrome || !window.chrome.cast) return;
+  const ctx = cast.framework.CastContext.getInstance();
+  ctx.setOptions({ receiverApplicationId: chrome.cast.media.DefaultMediaReceiver });
+  ctx.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED, (e) => {
+    if (e.sessionState === cast.framework.SessionState.SESSION_STARTED ||
+        e.sessionState === cast.framework.SessionState.SESSION_RESUMED) {
+      castSession = ctx.getCurrentSession();
+      castTrackId = null;
+      castLoadCurrent(true);
+      audio.pause();
+      $("castBtn").classList.add("casting");
+    } else {
+      castSession = null; castPlayer = null; castCtrl = null; castTrackId = null;
+      $("castBtn").classList.remove("casting");
+    }
+  });
+}
+function castLoadCurrent(force) {
+  const cur = state && state.current;
+  if (!castSession || !cur || (!force && cur.id === castTrackId)) return;
+  castTrackId = cur.id;
+  const info = new cast.framework.messages.LoadRequestInfo();
+  info.media = new cast.framework.messages.MediaInfo(location.origin + "/audio/" + cur.id);
+  info.autoplay = true;
+  const el = (serverNow() - cur.startedAt) / 1000;
+  if (el > 1) info.currentTime = el;
+  castSession.loadMedia(info).then((player) => {
+    castPlayer = new cast.framework.RemotePlayer(player);
+    castCtrl = new cast.framework.RemotePlayerController(castPlayer);
+  }).catch(() => {});
+}
+$("castBtn").onclick = () => {
+  if (!castReady) return;
+  initCast();
+  const ctx = cast.framework.CastContext.getInstance();
+  if (ctx.getCurrentSession()) { ctx.endSession(true); return; }
+  ctx.requestSession().catch(() => {});
+};
+
+/* ------------------------------------------------------------ sleep timer */
+const SLEEPS = [0, 30, 60, 90];
+let sleepIdx = 0;
+$("sleepBtn").onclick = () => {
+  sleepIdx = (sleepIdx + 1) % SLEEPS.length;
+  const m = SLEEPS[sleepIdx];
+  $("sleepBtn").textContent = m ? "☾ " + m : "☾ OFF";
+  if (m) sleepUntil = Date.now() + m * 60000; else sleepUntil = 0;
+};
+let sleepUntil = 0;
+setInterval(() => {
+  if (sleepUntil && Date.now() > sleepUntil) {
+    sleepUntil = 0;
+    $("sleepBtn").textContent = "☾ OFF";
+    if (castCtrl) castCtrl.stop(); else audio.pause();
+  }
+}, 10000);
+
+/* ------------------------------------------------------------ keyboard */
+window.addEventListener("keydown", (e) => {
+  if (e.code !== "Space") return;
+  const t = e.target;
+  if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+  e.preventDefault();
+  $("playBtn").click();
+});
+
 $("skipBtn").onclick = async () => {
   await fetch("/api/skip", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ via: "button" }) });
   if (mode === "archive") setMode("live");
@@ -940,6 +1025,7 @@ function setMediaSession(t) {
     artist: "Jellyfish Jam — vivid.fish live radio",
     album: "Jellyfish Jam",
     artwork: [
+      { src: "/cover/" + t.id, sizes: "1024x1024", type: "image/png" },
       { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
       { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
     ],
