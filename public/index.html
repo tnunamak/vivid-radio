@@ -689,9 +689,7 @@ function drawJelly(g, sprite, x, y, scale, alpha, sway) {
 }
 
 const t0 = performance.now();
-function frame(now) {
-  const t = (now - t0) / 1000;
-  if (sea.style.display === "none") { drawVU(); requestAnimationFrame(frame); return; }
+function sampleBands() {
   if (analyser && !audio.paused) {
     analyser.getByteFrequencyData(freqData);
     const binHz = sr / (freqData.length * 2);
@@ -703,7 +701,12 @@ function frame(now) {
     bands.kick = avg(35, 130); bands.low = avg(150, 500);
     bands.pres = avg(800, 3000); bands.air = avg(4000, 9000);
     bass = Math.min(1, bands.kick * 1.6);
-  } else { bands.kick *= .95; bass *= .95; }
+  } else { bands.kick *= .95; bands.low *= .95; bands.pres *= .95; bands.air *= .95; bass *= .95; }
+}
+function frame(now) {
+  const t = (now - t0) / 1000;
+  sampleBands();
+  if (sea.style.display === "none") { drawVU(); requestAnimationFrame(frame); return; }
 
   const bg = ctx.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, "#0a1a28"); bg.addColorStop(.45, "#06111b"); bg.addColorStop(1, "#040b13");
@@ -1085,7 +1088,7 @@ function brassRing(g, x, y, r, w) {
   for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + .3; g.fillStyle = "rgba(241,235,217,.5)"; g.beginPath(); g.arc(Math.cos(a) * r, Math.sin(a) * r, 3, 0, 7); g.fill(); }
   g.restore();
 }
-function drawJelly(g, x, y, s, color, rot, glow) {
+function drawGlyphJelly(g, x, y, s, color, rot, glow) {
   g.save(); g.translate(x, y); g.rotate(rot || 0); g.scale(s, s);
   if (glow) { g.shadowColor = color; g.shadowBlur = 26; }
   g.fillStyle = color;
@@ -1108,15 +1111,15 @@ function drawJelly(g, x, y, s, color, rot, glow) {
   g.restore();
 }
 const ICON_PAINTERS = {
-  "ring-play": (g) => { brassRing(g, 128, 128, 86, 26); drawJelly(g, 146, 122, 1.05, INK.aqua, .35, true); },
-  "ring-pause": (g) => { brassRing(g, 128, 128, 86, 26); drawJelly(g, 108, 116, .8, INK.cream, 0, true); drawJelly(g, 150, 116, .8, INK.aqua, 0, true); },
-  "skip": (g) => { g.save(); g.translate(128, 128); g.rotate(-.2); g.fillStyle = INK.sand; g.beginPath(); g.ellipse(0, -18, 34, 46, 0, 0, 7); g.fill(); g.fillRect(-6, 20, 12, 74); g.restore(); drawJelly(g, 118, 108, .62, INK.coral, .5, true); g.strokeStyle = INK.cream; g.lineWidth = 6; g.lineCap = "round"; g.beginPath(); g.moveTo(176, 96); g.lineTo(196, 116); g.lineTo(176, 136); g.stroke(); },
+  "ring-play": (g) => { brassRing(g, 128, 128, 86, 26); drawGlyphJelly(g, 146, 122, 1.05, INK.aqua, .35, true); },
+  "ring-pause": (g) => { brassRing(g, 128, 128, 86, 26); drawGlyphJelly(g, 108, 116, .8, INK.cream, 0, true); drawGlyphJelly(g, 150, 116, .8, INK.aqua, 0, true); },
+  "skip": (g) => { g.save(); g.translate(128, 128); g.rotate(-.2); g.fillStyle = INK.sand; g.beginPath(); g.ellipse(0, -18, 34, 46, 0, 0, 7); g.fill(); g.fillRect(-6, 20, 12, 74); g.restore(); drawGlyphJelly(g, 118, 108, .62, INK.coral, .5, true); g.strokeStyle = INK.cream; g.lineWidth = 6; g.lineCap = "round"; g.beginPath(); g.moveTo(176, 96); g.lineTo(196, 116); g.lineTo(176, 136); g.stroke(); },
   "cast": (g) => { g.fillStyle = "#8a6f42"; g.fillRect(92, 108, 72, 84); g.fillStyle = INK.sand; g.fillRect(86, 96, 84, 16); g.fillStyle = "rgba(130,217,223,.5)"; g.fillRect(104, 124, 48, 52); g.strokeStyle = INK.aqua; g.lineCap = "round"; for (let i = 1; i <= 3; i++) { g.lineWidth = 7 - i; g.beginPath(); g.arc(150, 108, 26 + i * 16, -1.2, -.2); g.stroke(); } },
-  "sleep": (g) => { g.fillStyle = INK.sand; g.beginPath(); g.arc(128, 122, 62, 0, 7); g.fill(); g.fillStyle = INK.ocean; g.beginPath(); g.arc(152, 108, 52, 0, 7); g.fill(); drawJelly(g, 112, 148, .5, INK.coral, -.2, false); g.fillStyle = INK.cream; [[70, 70], [96, 52], [176, 60]].forEach((p) => { g.beginPath(); g.arc(p[0], p[1], 3.4, 0, 7); g.fill(); }); },
-  "console": (g) => { g.strokeStyle = INK.sand; g.lineWidth = 6; g.beginPath(); g.moveTo(128, 26); g.lineTo(128, 74); g.stroke(); g.fillStyle = "#8a6f42"; g.fillRect(96, 74, 64, 14); g.fillRect(92, 176, 72, 12); g.fillStyle = "rgba(220,203,154,.85)"; g.fillRect(102, 88, 52, 88); drawJelly(g, 128, 128, .45, INK.aqua, 0, true); },
+  "sleep": (g) => { g.fillStyle = INK.sand; g.beginPath(); g.arc(128, 122, 62, 0, 7); g.fill(); g.fillStyle = INK.ocean; g.beginPath(); g.arc(152, 108, 52, 0, 7); g.fill(); drawGlyphJelly(g, 112, 148, .5, INK.coral, -.2, false); g.fillStyle = INK.cream; [[70, 70], [96, 52], [176, 60]].forEach((p) => { g.beginPath(); g.arc(p[0], p[1], 3.4, 0, 7); g.fill(); }); },
+  "console": (g) => { g.strokeStyle = INK.sand; g.lineWidth = 6; g.beginPath(); g.moveTo(128, 26); g.lineTo(128, 74); g.stroke(); g.fillStyle = "#8a6f42"; g.fillRect(96, 74, 64, 14); g.fillRect(92, 176, 72, 12); g.fillStyle = "rgba(220,203,154,.85)"; g.fillRect(102, 88, 52, 88); drawGlyphJelly(g, 128, 128, .45, INK.aqua, 0, true); },
   "like": (g) => { g.save(); g.translate(128, 118); g.fillStyle = INK.coral; g.shadowColor = INK.coral; g.shadowBlur = 24; g.beginPath(); g.moveTo(0, 34); g.bezierCurveTo(-46, 2, -34, -40, 0, -18); g.bezierCurveTo(34, -40, 46, 2, 0, 34); g.fill(); g.shadowBlur = 0; g.strokeStyle = INK.coral; g.lineCap = "round"; for (let i = 0; i < 4; i++) { g.lineWidth = 4; g.beginPath(); g.moveTo(-18 + i * 12, 36); g.bezierCurveTo(-22 + i * 12, 48, -14 + i * 12, 54, -18 + i * 12, 62); g.stroke(); } g.fillStyle = "rgba(241,235,217,.6)"; g.beginPath(); g.ellipse(-12, -14, 9, 5, -.5, 0, 7); g.fill(); g.restore(); },
   "retune": (g) => { g.strokeStyle = INK.sand; g.lineWidth = 10; g.lineCap = "round"; g.beginPath(); g.moveTo(128, 208); g.lineTo(128, 132); g.stroke(); g.beginPath(); g.moveTo(104, 132); g.bezierCurveTo(100, 84, 104, 60, 108, 48); g.stroke(); g.beginPath(); g.moveTo(152, 132); g.bezierCurveTo(156, 84, 152, 60, 148, 48); g.stroke(); g.strokeStyle = INK.coral; g.lineWidth = 7; g.beginPath(); g.moveTo(96, 96); g.bezierCurveTo(120, 112, 136, 84, 160, 100); g.stroke(); },
-  "arch-trail": (g) => { g.strokeStyle = "rgba(130,217,223,.5)"; g.lineWidth = 4; g.beginPath(); g.moveTo(60, 190); g.bezierCurveTo(110, 170, 150, 110, 196, 70); g.stroke(); drawJelly(g, 84, 168, 1.0, INK.aqua, -.3, true); drawJelly(g, 140, 118, .66, INK.sand, -.3, false); drawJelly(g, 190, 74, .42, INK.coral, -.3, false); },
+  "arch-trail": (g) => { g.strokeStyle = "rgba(130,217,223,.5)"; g.lineWidth = 4; g.beginPath(); g.moveTo(60, 190); g.bezierCurveTo(110, 170, 150, 110, 196, 70); g.stroke(); drawGlyphJelly(g, 84, 168, 1.0, INK.aqua, -.3, true); drawGlyphJelly(g, 140, 118, .66, INK.sand, -.3, false); drawGlyphJelly(g, 190, 74, .42, INK.coral, -.3, false); },
 };
 const iconCache = {};
 function icon(name) {
