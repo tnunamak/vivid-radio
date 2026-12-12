@@ -97,8 +97,8 @@ function walk(node, visit) {
   else { for (const k of Object.keys(node)) walk(node[k], visit); }
 }
 
-async function fetchText(url) {
-  const res = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36" } });
+async function fetchText(url, signal) {
+  const res = await fetch(url, { signal, headers: { "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36" } });
   if (!res.ok) throw new Error(`fetch ${res.status}`);
   return res.text();
 }
@@ -879,6 +879,12 @@ app.get("/api/state", (_req, res) => {
       },
     },
     directive: state.directive,
+    retuneStatus: {
+      text: state.directive.text || "",
+      by: state.directive.by || "",
+      at: state.directive.at || null,
+      shaping: Boolean(generating && state.directive.text),
+    },
     current: cur,
     likes: state.likes,
     listeners: listeners.map((l) => ({ name: l.name, songCount: l.songs.length, addedAt: l.addedAt })),
@@ -904,38 +910,77 @@ app.post("/api/listeners", (req, res) => {
 app.post("/api/taste-quick", async (req, res) => {
   const q = String((req.body && req.body.q) || "").trim().slice(0, 120);
   if (!q) return res.status(400).json({ ok: false, msg: "name an artist or a song first" });
-  let titles = [], genre = "";
-  try {
-    const d = JSON.parse(await fetchText(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=song&limit=10`));
-    const rl = Array.isArray(d.results) ? d.results : [];
-    const ql = q.toLowerCase();
-    const byArtist = rl.filter((x) => {
-      const a = String(x.artistName || "").toLowerCase();
-      return a && (a.includes(ql) || (ql.length > 2 && ql.includes(a)));
-    });
-    const pick = (byArtist.length ? byArtist : rl).slice(0, 6);
-    titles = pick.map((x) => `${x.artistName} — ${x.trackName}`).filter((s) => s.length > 3);
-    genre = String((pick[0] && pick[0].primaryGenreName) || "").toLowerCase();
-  } catch { titles = []; }
+  // one OR a few artists/songs: "A, B and C" resolves each term separately
+  const terms = [...new Set(q.split(/\s*,\s*|\s+and\s+/i).map((t) => t.trim()).filter(Boolean))].slice(0, 4);
+  const norm = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const relevant = (term, x) => {
+    const t = norm(term), a = norm(x.artistName), tr = norm(x.trackName);
+    if (!t || (!a && !tr)) return -1;
+    if (a === t) return 100;                       // artist-exact: strongest
+    if (tr === t) return 90;                       // song-exact
+    if (a.includes(t) || (t.length > 2 && t.includes(a))) return 80;
+    if (tr.includes(t) || (t.length > 2 && t.includes(tr))) return 70;
+    const toks = t.split(" ").filter((w) => w.length > 2);
+    if (toks.length && toks.every((w) => (a + " " + tr).includes(w))) return 50;
+    return -1; // catalog noise for an unknown term must not shelf as a hit
+  };
+  // never block on the catalog longer than ~4s total
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 4000);
+  let answered = 0;
+  const perTerm = await Promise.all(terms.map(async (term) => {
+    try {
+      const d = JSON.parse(await fetchText(
+        `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=25`, ctl.signal));
+      answered++;
+      return (Array.isArray(d.results) ? d.results : [])
+        .map((x) => ({ x, score: relevant(term, x) })).filter((r) => r.score >= 0)
+        .sort((m, n) => n.score - m.score).map((r) => r.x);
+    } catch { return []; } // timeout / catalog down: term stays unresolved
+  }));
+  clearTimeout(timer);
+  const resolvedTerms = terms.filter((_, i) => perTerm[i].length);
+  const unresolvedTerms = terms.filter((_, i) => !perTerm[i].length);
+  const catalogAnswered = answered === terms.length;
+  const partial = unresolvedTerms.length > 0 && resolvedTerms.length > 0;
+  // union round-robin so every resolved term is represented; cap shelf ~12
+  const seen = new Set(), picked = [];
+  for (let round = 0; picked.length < 12; round++) {
+    let added = false;
+    for (const list of perTerm) {
+      const x = list[round];
+      if (!x) continue;
+      const key = norm(x.artistName) + "|" + norm(x.trackName);
+      if (seen.has(key)) continue;
+      seen.add(key); picked.push(x); added = true;
+      if (picked.length >= 12) break;
+    }
+    if (!added) break;
+  }
+  const genre = String((picked[0] && picked[0].primaryGenreName) || "").toLowerCase();
   let shelf = null;
-  if (titles.length) {
-    shelf = q.slice(0, 40);
+  if (picked.length) {
+    shelf = q.slice(0, 40); // shelf under the listener's original words
     listeners = listeners.filter((l) => l.name.toLowerCase() !== shelf.toLowerCase());
-    const songs = titles.map((t) => {
-      const i = t.indexOf(" — ");
-      return { title: i > 0 ? t.slice(i + 3) : t, artist: i > 0 ? t.slice(0, i) : "", tags: genre ? [genre] : [] };
-    });
+    const songs = picked.map((x) => ({
+      title: String(x.trackName || "").slice(0, 90),
+      artist: String(x.artistName || "").slice(0, 60),
+      tags: x.primaryGenreName ? [String(x.primaryGenreName).toLowerCase()] : [],
+    })).filter((x) => x.title);
     listeners.push({ name: shelf, source: "quick", songs, addedAt: Date.now() });
     saveListeners();
-    emit("listener", `${shelf}'s taste is on the shelf — ${songs.length} songs indexed`);
+    emit("listener", `${shelf}'s taste is on the shelf — ${songs.length} songs indexed` +
+      (partial ? ` (catalog didn't resolve: ${unresolvedTerms.join(", ")})` : ""));
   }
   const directive = shelf ? `mix in ${shelf}'s taste` : q;
   state.directive = { text: directive, by: String((req.body && req.body.by) || "").slice(0, 40) || undefined, at: Date.now() };
   saveState();
   emit("retune", shelf
-    ? `Station retuned to ${shelf}'s sound — the next song already leans that way`
-    : `Station retuned: "${q}" — the catalog didn't answer, so your words are the lens`);
-  res.json({ ok: true, shelf, songs: titles.length, genre, fallback: !shelf, directive });
+    ? `Station retuned to ${shelf}'s sound — the next song already leans that way` +
+      (partial ? ` (partial: catalog didn't resolve ${unresolvedTerms.join(", ")}; those words ride along in the directive)` : "")
+    : `Station retuned: "${q}" — the catalog didn't answer${catalogAnswered ? " with a match" : ""}, so your words are the lens`);
+  res.json({ ok: true, shelf, songs: picked.length, genre, fallback: !shelf,
+    partial, catalogAnswered, terms, resolvedTerms, unresolvedTerms, directive });
 });
 
 app.post("/api/likes", (req, res) => {

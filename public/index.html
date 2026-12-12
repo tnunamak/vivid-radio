@@ -510,13 +510,14 @@
           <input type="text" name="by" id="byInput" placeholder="your name" maxlength="40">
           <button class="ghost" type="submit"><img data-icon="retune" alt="" style="width:36px;height:36px"> RETUNE</button>
         </form>
+        <div class="quickmsg" id="retuneStatus" role="status"></div>
         <div class="chips" id="chips"></div>
       </section>
 
       <section class="panel">
         <h2><span class="dot"></span>listeners' taste</h2>
         <form class="quick-row" id="quickForm">
-          <input id="quickQ" placeholder="an artist, or one song you love" autocomplete="off" maxlength="120" aria-label="artist or song to anchor the station to">
+          <input id="quickQ" placeholder="an artist or song — or a few, comma separated" autocomplete="off" maxlength="120" aria-label="artist or song to anchor the station to">
           <button class="ghost" type="submit"><img data-icon="retune" alt="" style="width:32px;height:32px"> turn the station</button>
           <span class="quickmsg" id="quickMsg" role="status"></span>
         </form>
@@ -936,11 +937,14 @@ function render(state) {
   $("modeChip").hidden = mode !== "archive";
 
   const d = state.directive;
-  const shaping = (state.retuneStatus && state.retuneStatus.shaping)
-    || !!(d && d.text && state.station && state.station.generating);
   $("directiveNow").innerHTML = d && d.text
-    ? `the station is tuned to: <b>“${escapeHtml(d.text)}”</b>${d.by ? ` — asked by ${escapeHtml(d.by)}` : ""}.${shaping ? " shaping the next track from these words right now." : " the next song the studio writes honors it."}`
+    ? `the station is tuned to: <b>“${escapeHtml(d.text)}”</b>${d.by ? ` — asked by ${escapeHtml(d.by)}` : ""}. the next song the studio writes honors it.`
     : `no directive yet — every song is generated live, grown from Tim's library. <b>anyone can ask for anything</b>; it will answer with the version Tim would like the most.`;
+  const rs = state.retuneStatus;
+  const airedSince = state.current && rs && rs.at && state.current.startedAt > rs.at;
+  $("retuneStatus").textContent = !rs || !rs.text || (airedSince && !rs.shaping) ? ""
+    : rs.shaping ? `In line — shaping a track from your words: “${rs.text}”`
+    : `the station is bent to “${rs.text}”`;
 
   // listeners
   const ll = $("listenerList");
@@ -1172,9 +1176,13 @@ $("quickForm").addEventListener("submit", async (e) => {
   try {
     const r = await fetch("/api/taste-quick", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q }) });
     const d = await r.json();
+    if (!r.ok || !d.ok) { msg.textContent = d.msg || "the station didn't answer — try again"; return; }
     msg.textContent = d.fallback
-      ? "the catalog didn't answer — your words are now the station's lens"
-      : `the station is turning toward ${d.shelf} — ${d.songs} songs indexed${d.genre ? ` (${d.genre})` : ""}`;
+      ? `the catalog ${d.catalogAnswered ? "found no match" : "didn't answer"} — 0 songs indexed; your words are the directive now: “${d.directive}”`
+      : `${d.songs} song${d.songs === 1 ? "" : "s"} indexed${d.genre ? ` (${d.genre})` : ""}` +
+        (d.partial ? ` — partial: catalog didn't resolve ${(d.unresolvedTerms || []).join(", ")}` : " — catalog answered") +
+        `; directive now: “${d.directive}”`;
+    jamToast(msg.textContent);
     $("quickQ").value = "";
     fetchState();
   } catch { msg.textContent = "the station didn't answer — try again"; }
