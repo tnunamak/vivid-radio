@@ -92,3 +92,16 @@ and lean on it hard.
 - [ ] verify restart-loop fix on the live URL across a track boundary
 - [ ] impeccable detect --json batch pass
 - [x] QUEUE_TARGET=3 on Coolify (queued for next deploy)
+
+## Round 3 ledger (2026-12-12) — verified live
+- [x] LIVE PLAYBACK BUG HUNT: root causes were (1) clockOffset computed from performance.now() against a Date.now()-based serverNow → every drift check sought to the song's last frame → "plays a fraction of a second then stops"; (2) service worker served the shell cache-first so old shells never died → fixes never reached phones; (3) end-wait loop keyed to playingId (updated by fetchState before the loop saw the switch) → stale 8s guard skipped every fresh track → queue drained to silence
+- [x] fixes: Date.now() clock sync; SW v5 network-first shell (+clients.claim, controllerchange self-reload, tagged /api/skip so stale shells are harmless); end-wait keyed to endedId and refetches before deciding
+- [x] REAL SONG LENGTHS live: 2:30-4:00 varied (observed 205-250s), feed announces target length
+- [x] RESOLVED ENDINGS: duration headroom + [Outro]/[End] landing instructions; fade remains backstop ("endings smoothed" counter live)
+- [x] TWO GENERATION WORKERS: queue holds 3-4, zero-gap handoffs observed (234s track → next on air immediately)
+- [x] PRESENCE GATE: idle station stops generating (90s no-poll window)
+- [x] EVERYTHING-VISIBLE SHEET: tap title or ⓘ on any row → full details incl. lyrics, templates, aired time, like count; verified live
+- [x] LISTENER TASTE PIPELINE live (Spotify username / playlist / YouTube / text → scrape → style-tag → mix via directive); UI panel live
+- [x] README rewritten for Jellyfish Jam
+- [ ] verify across a live track boundary that handoff switches exactly once with no skips
+- [ ] impeccable detect --json batch pass (still pending from round 2)
