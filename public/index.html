@@ -1168,8 +1168,43 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false });
   renderer.setClearColor(0x040b13, 1);
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x040b13, 0.055);
-  const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 100);
+  scene.fog = new THREE.FogExp2(0x040b13, 0.012);
+  const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 200);
+
+  /* the impossible sea: one shader dome. violet abyss overhead, solar
+     gold burning on the horizon, two aurora currents braided through it,
+     a star sparkle high up. It follows the camera so it is always "everywhere". */
+  const domeMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false,
+    uniforms: { uTime: { value: 0 }, uLevel: { value: 0 } },
+    vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `varying vec3 vDir; uniform float uTime; uniform float uLevel;
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+      float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+        return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x), mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x), f.y); }
+      float fbm(vec2 p){ float a=0.5, s=0.0; for(int i=0;i<4;i++){ s+=a*noise(p); p*=2.03; a*=0.5; } return s; }
+      void main(){
+        vec3 d = normalize(vDir);
+        float h = d.y*0.5+0.5;
+        vec3 col = mix(vec3(0.10,0.05,0.13), vec3(0.015,0.045,0.10), smoothstep(0.0,0.55,h));
+        col += vec3(0.9,0.45,0.15)*pow(max(0.0,1.0-h*2.6),3.0)*0.5;
+        vec2 q = vec2(atan(d.z,d.x)*1.5, d.y*2.0);
+        float f = fbm(q*1.8 + vec2(uTime*0.03, -uTime*0.02));
+        float band = smoothstep(0.52,0.72,f)*smoothstep(0.12,0.45,h)*(1.0-smoothstep(0.65,0.95,h));
+        col += mix(vec3(0.15,0.75,0.8), vec3(0.95,0.35,0.55), f)*band*0.5;
+        float f2 = fbm(q*2.6 + vec2(-uTime*0.02, uTime*0.025) + 7.3);
+        col += vec3(0.9,0.75,0.35)*smoothstep(0.6,0.78,f2)*smoothstep(0.2,0.5,h)*0.25;
+        float sd = max(dot(d, normalize(vec3(0.3,-0.25,-0.92))), 0.0);
+        col += vec3(1.0,0.8,0.5)*pow(sd,24.0)*1.2 + vec3(1.0,0.6,0.4)*pow(sd,4.0)*0.18;
+        vec2 g = floor(d.xz*220.0 + d.y*140.0);
+        col += vec3(step(0.9975, hash(g)))*0.5*smoothstep(0.55,0.85,h);
+        col *= 0.85 + uLevel*0.5 + 0.1*sin(uTime*0.5);
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+  });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(80, 32, 24), domeMat);
+  dome.frustumCulled = false;
+  scene.add(dome);
 
   /* jellyfish ------------------------------------------------------ */
   const jelly = new THREE.Group();
@@ -1216,6 +1251,19 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     beads.frustumCulled = false;
     jelly.add(beads);
     tents.push({ line, beads, ang: (j / TENT) * Math.PI * 2 });
+  }
+
+  const rings = [];
+  for (let i = 0; i < 2; i++) {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(1.55 + i * 0.6, 0.013, 8, 72),
+      new THREE.MeshBasicMaterial({
+        color: i ? 0xdccb9a : 0x82d9df, transparent: true, opacity: 0.45,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+    ring.rotation.x = Math.PI / 2 + (i ? -0.4 : 0.3);
+    jelly.add(ring);
+    rings.push(ring);
   }
 
   /* marine snow ---------------------------------------------------- */
@@ -1397,6 +1445,11 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     camera.position.lerp(camTarget, 0.05);
     camera.lookAt(jellyPos.x, jellyPos.y + 0.1, jellyPos.z);
 
+    dome.position.copy(camera.position);
+    domeMat.uniforms.uTime.value = t;
+    domeMat.uniforms.uLevel.value = level;
+    rings[0].rotation.z = t * 0.25;
+    rings[1].rotation.z = -t * 0.18;
     postMat.uniforms.uStyle.value = styleIdx;
     postMat.uniforms.uTime.value = t;
     postMat.uniforms.uLevel.value = level;
