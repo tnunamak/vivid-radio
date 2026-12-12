@@ -127,7 +127,12 @@
   .rowart { width: 34px; height: 34px; border-radius: 7px; border: 1px solid var(--border); object-fit: cover; flex: 0 0 34px; }
   #sheetCover { width: 100%; max-height: 300px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border-strong); margin-bottom: 12px; }
   .castbtn.casting { color: var(--aqua); border-color: var(--aqua); }
-  .np-lyricline { margin-top: 8px; font-family: var(--font-mono); font-size: 12px; color: var(--sand); opacity: .9; min-height: 15px; }
+  .lyrledge { margin-top: 8px; font-family: var(--font-mono); }
+  .lyr { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lyr-prev, .lyr-next { font-size: 11px; color: var(--sand); opacity: .5; }
+  .lyr-cur { font-size: 12.5px; color: var(--sand); opacity: .62; min-height: 16px; }
+  .lyr-cur .w { transition: color .22s, opacity .22s; }
+  .lyr-cur .w.on { color: var(--cream); opacity: 1; }
   .syncline { padding: 2px 0; color: var(--muted); }
   .syncline.active { color: var(--aqua); }
   .likebtn {
@@ -228,7 +233,7 @@
   .np-main { flex: 1; min-width: 0; }
   .np-row .np-title { font-size: 20px; margin: 0; }
   .np-row .np-progress { margin: 6px 0 0; height: 3px; }
-  .np-row .np-lyricline { margin-top: 4px; font-size: 12.5px; }
+  .np-row .lyrledge { margin-top: 4px; }
   .np-state { margin-top: 8px; margin-bottom: 0; font-size: 11px; letter-spacing: .14em; }
   .np-story { display: none; }
   /* transport pinned to the thumb zone; ticker floats above it */
@@ -436,7 +441,11 @@
                 <span class="liveword" id="liveWord" title="live — everyone hears the same water">● LIVE — same song for everyone</span>
                 <div class="np-title" id="npTitle">—</div>
                 <div class="np-progress"><i id="npBar"></i></div>
-                <div class="np-lyricline" id="npLyricLine" hidden></div>
+                <div class="lyrledge" id="lyrLedge" hidden aria-live="polite">
+                  <div class="lyr lyr-prev" id="lyrPrev"></div>
+                  <div class="lyr lyr-cur" id="lyrCur"></div>
+                  <div class="lyr lyr-next" id="lyrNext"></div>
+                </div>
               </div>
               <button class="likebtn" id="likeBtn" hidden aria-label="like this song" aria-pressed="false"><img data-icon="like" alt=""> <span id="likeCount">0</span></button>
             </div>
@@ -899,8 +908,10 @@ function render(state) {
   $("modeChip").hidden = mode !== "archive";
 
   const d = state.directive;
+  const shaping = (state.retuneStatus && state.retuneStatus.shaping)
+    || !!(d && d.text && state.station && state.station.generating);
   $("directiveNow").innerHTML = d && d.text
-    ? `the station is tuned to: <b>“${escapeHtml(d.text)}”</b>${d.by ? ` — asked by ${escapeHtml(d.by)}` : ""}. the next song the studio writes honors it.`
+    ? `the station is tuned to: <b>“${escapeHtml(d.text)}”</b>${d.by ? ` — asked by ${escapeHtml(d.by)}` : ""}.${shaping ? " shaping the next track from these words right now." : " the next song the studio writes honors it."}`
     : `no directive yet — every song is generated live, grown from Tim's library. <b>anyone can ask for anything</b>; it will answer with the version Tim would like the most.`;
 
   // listeners
@@ -960,12 +971,39 @@ function lyricLineAt(t, time) {
   return -1;
 }
 
+let lyrCache = { li: -2, track: null, words: [] };
+let joinedToast = false;
 function updateLyrics() {
   const t = currentTrack();
   const li = lyricLineAt(t, audio.currentTime);
-  const tl = $("npLyricLine");
-  if (li >= 0 && t && t.timings) { tl.textContent = t.timings[li].text; tl.hidden = false; }
-  else tl.hidden = true;
+  const ledge = $("lyrLedge");
+  if (li < 0 || !t || !t.timings) { ledge.hidden = true; lyrCache.li = -2; }
+  else {
+    ledge.hidden = false;
+    const cur = t.timings[li];
+    if (lyrCache.li !== li || lyrCache.track !== (t.id || t.title)) {
+      const words = String(cur.text || "").split(/\s+/).filter(Boolean);
+      const span = Math.max(0.4, (cur.end || (cur.start || 0) + 2) - (cur.start || 0));
+      const total = words.reduce((m, w) => m + w.length + 1, 0);
+      let acc = 0;
+      const el = $("lyrCur"); el.textContent = ""; lyrCache.words = [];
+      for (const w of words) {
+        const s = (cur.start || 0) + span * (acc / total); acc += w.length + 1;
+        const sp = document.createElement("span");
+        sp.className = "w"; sp.dataset.s = s; sp.textContent = w + " ";
+        el.appendChild(sp); lyrCache.words.push(sp);
+      }
+      $("lyrPrev").textContent = (t.timings[li - 1] || {}).text || "";
+      $("lyrNext").textContent = (t.timings[li + 1] || {}).text || "";
+      lyrCache.li = li; lyrCache.track = t.id || t.title;
+    }
+    const now = audio.currentTime;
+    for (const sp of lyrCache.words) sp.classList.toggle("on", now >= +sp.dataset.s);
+  }
+  if (!joinedToast && !audio.paused && audio.currentTime > 20) {
+    joinedToast = true;
+    jamToast(`you joined at ${fmtDur(audio.currentTime)} of this track — the whole school is here for this moment`);
+  }
   if (!$("sheet").hidden && openDetailId === (t && t.id)) {
     const lines = $("sheetLyrics").children;
     for (let i = 0; i < lines.length; i++) {
