@@ -192,7 +192,7 @@
   .consoleTab img { width: 40px; height: 40px; }
   .archbtn { position: fixed; left: 12px; bottom: 96px; z-index: 45; display: inline-flex; align-items: center; gap: 8px; border: none; background: none; color: var(--sand); font: 600 10px var(--mono); letter-spacing: .1em; }
   .archbtn img { width: 52px; height: 52px; }
-  .liveword { font: 600 10px var(--mono); letter-spacing: .12em; color: var(--aqua); text-shadow: 0 0 10px rgba(130,217,223,.45); }
+  .liveword { display: block; margin: 0 0 3px; font: 600 10px var(--mono); letter-spacing: .12em; color: var(--aqua); text-shadow: 0 0 10px rgba(130,217,223,.45); }
   .liveword.enc { color: var(--coral); text-shadow: 0 0 10px rgba(241,180,190,.45); }
 
   /* ---- the Wake: the archive as a labeled river of cover-faced jellies ---- */
@@ -235,6 +235,19 @@
     /* the overlay url bar covers the top of the viewport; start the chrome below it
        so the now-playing title is never clipped behind it */
     .shell { padding-top: 96px; }
+    /* round 14: the world gets the screen — the brand tile and wordmark go,
+       the plate becomes bare text over the water, and the console shrinks to
+       its lantern so the thumb zone keeps a single clear row */
+    .brandbar { display: none; }
+    .shell .porthole { margin-top: 0; }
+    .shell .porthole .glass { background: transparent; border: 0; backdrop-filter: none; box-shadow: none; border-radius: 0; padding: 0 2px; }
+    .np { text-shadow: 0 1px 12px rgba(0,0,0,.9), 0 0 3px rgba(0,0,0,.95); }
+    .np-row #npCover { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 10px; }
+    .np-row .np-title { font-size: 17px; }
+    .np-state { display: none; }
+    .np-state:has(#modeChip:not([hidden])) { display: flex; }
+    .consoleTab .ct-word { display: none; }
+    .consoleTab { padding: 2px; }
   }
   /* the plate is glass, not a brass vault */
   .shell .porthole { margin-top: 10px; padding: 0; background: transparent; box-shadow: none; }
@@ -389,9 +402,6 @@
   <header class="brandbar">
     <div class="mark"></div>
     <div class="brand"><b>JELLYFISH JAM</b></div>
-    <div class="lamps">
-      <span class="liveword" id="liveWord" title="live — everyone hears the same water">● LIVE — same song for everyone</span>
-    </div>
   </header>
 
   <div class="deckgrid">
@@ -402,6 +412,7 @@
             <div class="np-row">
               <img id="npCover" alt="" hidden>
               <div class="np-main">
+                <span class="liveword" id="liveWord" title="live — everyone hears the same water">● LIVE — same song for everyone</span>
                 <div class="np-title" id="npTitle">—</div>
                 <div class="np-progress"><i id="npBar"></i></div>
                 <div class="np-lyricline" id="npLyricLine" hidden></div>
@@ -491,7 +502,7 @@
       </section>
       </div>
 
-      <button class="consoleTab" id="consoleTab" title="open the station console"><img data-icon="console" alt=""> CONSOLE</button>
+      <button class="consoleTab" id="consoleTab" title="open the station console" aria-label="open the station console"><img data-icon="console" alt=""><span class="ct-word"> CONSOLE</span></button>
       <button class="archbtn" id="archiveBtn" title="archive — recently aired"><img data-icon="arch-trail" alt=""> ARCHIVE · <span id="archCount">0</span> aired</button>
       <svg class="constell" id="constell" aria-label="archive constellation"></svg>
       <div class="corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
