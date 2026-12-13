@@ -1,0 +1,92 @@
+// Each shared record keeps its own audio and artwork links after archive
+// rotation. A second timestamp on the same recording uses no extra storage.
+const fs = require("node:fs");
+const path = require("node:path");
+
+const valid = (id) => /^[a-f0-9]{16}$/.test(id);
+const encode = (value) =>
+  String(value).replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+  );
+
+function installMoments(app, root, tracks, readTrack) {
+  const saved = path.join(root, "shared");
+  const html = fs.readFileSync(path.join(__dirname, "public/index.html"), "utf8");
+  const origin = process.env.PUBLIC_ORIGIN || "https://radio.vivid.fish";
+  fs.mkdirSync(saved, { recursive: true });
+  function keep(id) {
+    const dest = path.join(saved, id);
+    if (fs.existsSync(dest)) {
+      const now = new Date();
+      fs.utimesSync(dest, now, now);
+      return;
+    }
+    const track = readTrack(id);
+    if (!track) return;
+    const tmp = fs.mkdtempSync(path.join(saved, ".staging-"));
+    try {
+      for (const name of [track.file, track.cover].filter(Boolean)) {
+        fs.linkSync(path.join(tracks, id, name), path.join(tmp, name));
+      }
+      const { title, tags, lyrics, timings, caption, note, durationSec, file, cover } = track;
+      fs.writeFileSync(
+        path.join(tmp, "meta.json"),
+        JSON.stringify({ id, title, tags, lyrics, timings, caption, note, durationSec, file, cover }),
+      );
+      fs.renameSync(tmp, dest);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+    const records = fs
+      .readdirSync(saved)
+      .filter(valid)
+      .map((name) => ({ name, time: fs.statSync(path.join(saved, name)).mtimeMs }));
+    for (const old of records.sort((a, b) => b.time - a.time).slice(160)) {
+      fs.rmSync(path.join(saved, old.name), { recursive: true, force: true });
+    }
+  }
+  app.post("/api/share/:id", (req, res) => {
+    const id = req.params.id;
+    if (!valid(id) || !readTrack(id)) return res.sendStatus(404);
+    keep(id);
+    res.json({ path: "/s/" + id });
+  });
+  app.get("/s/:id", (req, res) => {
+    const id = req.params.id;
+    const track = valid(id) && readTrack(id);
+    if (!track) return res.redirect("/?expired=1");
+    const start = Math.max(
+      0,
+      Math.min(Math.floor(Number(req.query.t) || 0), Math.max(0, Math.floor(track.durationSec) - 2)),
+    );
+    const url = new URL("/s/" + id + "?t=" + start, origin);
+    const title = encode(track.title) + " · Jellyfish Jam";
+    const at = Math.floor(start / 60) + ":" + String(start % 60).padStart(2, "0");
+    const image = new URL(track.cover ? "/cover/" + id : "/icon-512.png", origin);
+    // Share only listening data. No station requests, listener names or history.
+    const { tags, lyrics, timings, caption, note, durationSec, cover } = track;
+    const data = JSON.stringify({
+      id,
+      title: track.title,
+      tags,
+      lyrics,
+      timings,
+      caption,
+      note,
+      durationSec,
+      cover,
+      start,
+    }).replaceAll("<", "\\u003c");
+    const head = `<title>${title}</title>
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="Listen from ${at}, then join the live station.">
+<meta property="og:type" content="music.song">
+<meta property="og:image" content="${encode(image)}">
+<meta property="og:url" content="${encode(url)}">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/json" id="sharedRecord">${data}</script>`;
+    res.set("Cache-Control", "no-store").send(html.replace(/<title>.*?<\/title>/, () => head));
+  });
+}
+module.exports = { installMoments };

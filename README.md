@@ -18,10 +18,11 @@ Live: https://jellyfishjam.vivid.fish (alias: https://radio.vivid.fish)
    arrangement ideas, with no selection bonus. For vocal
    songs, a quick writing session proposes three hooks. The writer develops
    a lyric and a recording brief with the tempo, phrasing, lead, rhythmic
-   feel and an arrangement change. Recent titles and the previous sound
-   travel with the request. An invalid or repetitive draft gets one rewrite.
-3. **Render the music.** The ACE Music V1 Flash score planner and encoder
-   receive the full recording brief and lyrics. Display tags stay separate.
+   feel and an arrangement change. A separate call to the writer checks the draft against
+   recent lyrics and production notes. It can request one specific revision
+   before rendering. A failed review leaves a structurally valid draft intact.
+3. **Render the music.** The gateway’s music model
+   receives the full recording brief and lyrics. Display tags stay separate.
    The target is 150–240 seconds, with up to 25 seconds of headroom.
 4. **Check the master.** FFmpeg decodes the audio to measure its length,
    level and ending, applies a fallback fade for a hot tail, and normalizes
@@ -46,8 +47,12 @@ arrangement brief.
   link, or a plain list of songs (no credentialed APIs — public pages are
   scraped). Tracks are extracted, style-tagged, and stored; retune with
   "mix in \<name\>'s taste" to blend their shelf into the templates.
-- **Likes** with visible counts, **archive** of everything aired (replay any
-  song), **skip for all**, full details (lyrics included) on every track.
+- **Replay and share** — choose a timestamp and copy a link or make a 15-second
+  portrait film on supported browsers. The last 160 distinct shared recordings
+  survive archive rotation. Skipping a replay returns just you to live radio.
+- **Lyrics** — the player and film display lines matched to transcription segments.
+  The song sheet keeps the full text. A segment match can still be inaccurate.
+- **Likes** with visible counts, recent archive and shared skip during live radio.
 - **PWA** — installable, background playback, OS media controls.
 
 ## Endpoints
@@ -55,6 +60,9 @@ arrangement brief.
 | Route | Purpose |
 | --- | --- |
 | `GET /` | The station player UI |
+| `GET /api/state?preview=1` | Read without registering a live listener |
+| `POST /api/share/:id` | Keep the recording and return its replay path |
+| `GET /s/:id?t=seconds` | Open a private replay at a chosen time |
 | `GET /api/state` | Station status, shared timeline, queue, archive, likes, listeners |
 | `POST /api/retune` | Set the station directive or clear it with `{"reset":true}` |
 | `POST /api/listeners` | Add a listener's taste (`{name, input}`) |
@@ -66,9 +74,13 @@ arrangement brief.
 ## Running it
 
 ```sh
-AZIZAM_API_KEY=… LLM_MODEL=qwen4-35b-a3b REASONING_EFFORT=xhigh \
+AZIZAM_API_KEY=… LLM_MODEL=default MUSIC_MODEL=music \
 PORT=3000 node server.js
 ```
+
+The gateway routes `default` to the songwriter and editor, `fast` to interpretation
+and hook pitches, and `music` to the renderer. Repoint those aliases to upgrade
+compatible models. A different audio API or output format needs an adapter.
 
 Deployed on Coolify (project "Vivid Radio", app `vivid-radio`) with a
 persistent volume at `/data` (state, tracks, listeners).

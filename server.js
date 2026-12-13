@@ -20,12 +20,12 @@ const CONFIG = {
   dataDir: process.env.DATA_DIR || path.join(__dirname, "runtime"),
   gatewayBase: process.env.AZIZAM_BASE || "https://ai.vivid.fish",
   apiKey: process.env.AZIZAM_API_KEY || "",
-  musicModel: process.env.MUSIC_MODEL || "ace-music-v1-flash",
-  llmModel: process.env.LLM_MODEL || "fast",
+  musicModel: process.env.MUSIC_MODEL || "music",
+  llmModel: process.env.LLM_MODEL || "default",
   reasoningEffort: process.env.REASONING_EFFORT || "",
   // real songs have real lengths: every track is 2:30-4:00, varied like radio
   songLenMin: 150, songLenMax: 240,
-  // ACE renders "up to" a duration and truncates mid-phrase at the cap, so
+  // The original renderer generates "up to" a duration and truncates mid-phrase at the cap, so
   // ask for headroom beyond the written lyrics and let the outro land.
   endingHeadroom: 25,
   queueTarget: Math.max(1, parseInt(process.env.QUEUE_TARGET || "2", 10)),
@@ -174,7 +174,7 @@ async function chatJSONFast(system, user) {
 
 const STYLE_SYSTEM =
   "You tag songs for a music AI. Given lines of songs, return JSON array of " +
-  '{"title": string, "artist": string, "tags": [3-6 lowercase ACE-Step style descriptors]} ' +
+  '{"title": string, "artist": string, "tags": [3-6 lowercase music style descriptors]} ' +
   "(genre, mood, instruments, tempo, vocals). Split 'Artist - Title' lines. " +
   "If a line names one artist with many songs, tag each generically. JSON only.";
 
@@ -268,7 +268,7 @@ async function writeSong(directive, targetLen) {
     }
   }
   const plan = program(styleIndex.songs, recent, directive, references, Math.random, tuning);
-  return compose(plan, directive, recent, targetLen, chatJSONFast, chatJSON);
+  return compose(plan, directive, recent, targetLen, chatJSONFast, chatJSON, chatJSON);
 }
 
 async function renderSong(song) {
@@ -642,7 +642,7 @@ async function generateTrack() {
     ? `Writing "${song.title}" (${Math.floor(targetLen / 60)}:${String(targetLen % 60).padStart(2, "0")}) — ${song.note}`
     : `Writing "${song.title}"`);
 
-  emit("render", `Teaching ACE to play "${song.title}"`);
+  emit("render", `Recording "${song.title}"`);
   const [audio, cover] = await Promise.all([renderSong(song), makeCover(song)]);
   // A late render cannot take the slot the listener just requested.
   if (tuning !== state.directive && state.queue.length) return;
@@ -677,9 +677,9 @@ async function generateTrack() {
       const segments = await transcribeTimings(pp.file, pp.duration);
       timings = alignLines(song.lyrics, segments);
       if (!timings.length) timings = estimateTimings(song.lyrics, pp.duration);
-      emit("stt", timings.length
-        ? `Timed ${timings.length} lyric lines for "${song.title}"`
-        : `No vocal lines to time for "${song.title}"`);
+      emit("stt", timings.some(line => line.measured)
+        ? `Matched ${timings.filter(line => line.measured).length} of ${timings.length} lyric lines for "${song.title}"`
+        : `No lyric matches for "${song.title}"`);
     } catch (e) {
       console.error("[jam] stt failed:", String(e.message || e).slice(0, 160));
       timings = estimateTimings(song.lyrics, pp.duration);
@@ -694,6 +694,7 @@ async function generateTrack() {
     id,
     title: song.title,
     caption: song.caption, family: song.family, form: song.form, scene: song.scene,
+    referenceFamily: song.referenceFamily,
     art: song.art, tuningAt: tuning.at, variation: song.variation, influence: song.influence,
     tags: song.tags,
     lyrics: song.lyrics,
@@ -743,9 +744,14 @@ async function engineLoop() {
 }
 
 // ---------------------------------------------------------------- http
+function recordDirectory(id) {
+  const active = path.join(TRACKS_DIR,id);
+  return fs.existsSync(path.join(active, "meta.json")) ? active : path.join(CONFIG.dataDir,"shared",id);
+}
+
 function trackInfo(id) {
   try {
-    return JSON.parse(fs.readFileSync(path.join(TRACKS_DIR, id, "meta.json"), "utf8"));
+    return JSON.parse(fs.readFileSync(path.join(recordDirectory(id), "meta.json"), "utf8"));
   } catch { return null; }
 }
 
@@ -755,6 +761,7 @@ const hasListeners = () => Date.now() - lastSeen < 90_000;
 
 const app = express();
 app.use(express.json());
+require("./moments").installMoments(app,CONFIG.dataDir,TRACKS_DIR,trackInfo);
 app.use(express.static(path.join(__dirname, "public")));
 app.get("/vendor/three-160.min.js", (_req, res) => {
   res.sendFile(path.join(__dirname, "node_modules/three/build/three.min.js"), {maxAge:"1y", immutable:true});
@@ -763,9 +770,11 @@ app.get("/cast", (_req, res) => res.sendFile(path.join(__dirname, "public", "cas
 
 app.get("/healthz", (_req, res) => res.json({ ok: true }));
 
-app.get("/api/state", (_req, res) => {
-  lastSeen = Date.now();
-  advanceTimeline();
+app.get("/api/state", (req, res) => {
+  if (req.query.preview !== "1") {
+    lastSeen = Date.now();
+    advanceTimeline();
+  }
   const cur = state.current ? Object.assign(trackInfo(state.current.id) || {}, {
     startedAt: state.current.startedAt,
     elapsedSec: (Date.now() - state.current.startedAt) / 1000,
@@ -1027,12 +1036,12 @@ app.post("/api/realign", async (req, res) => {
 });
 
 app.get("/audio/:id", (req, res) => {
-  lastSeen = Date.now();
   const id = req.params.id;
   if (!/^[a-f0-9]{16}$/.test(id)) return res.status(400).end();
   const meta = trackInfo(id);
   if (!meta) return res.status(404).end();
-  const file = path.join(TRACKS_DIR, id, meta.file);
+  if (req.query.replay !== "1" && state.current?.id === id) lastSeen = Date.now();
+  const file = path.join(recordDirectory(id),meta.file);
   res.setHeader("Content-Type", meta.file.endsWith(".mp3") ? "audio/mpeg" : "audio/flac");
   res.setHeader("Cache-Control", "no-store");
   res.sendFile(file);
@@ -1042,7 +1051,7 @@ app.get("/cover/:id", (req, res) => {
   const id = req.params.id;
   if (!/^[a-f0-9]{16}$/.test(id)) return res.status(400).end();
   const meta = trackInfo(id);
-  const file = meta && meta.cover ? path.join(TRACKS_DIR, id, meta.cover) : null;
+  const file = meta && meta.cover ? path.join(recordDirectory(id),meta.cover) : null;
   if (!file || !fs.existsSync(file)) return res.redirect("/icon-512.png");
   res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
   res.sendFile(file);

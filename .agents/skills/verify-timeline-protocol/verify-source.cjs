@@ -33,7 +33,7 @@ function create({ cur = null, start = 0, q = [], h = [], disk = {}, target = 2, 
   const state = { current: cur ? {id:cur, startedAt:start} : null, queue:q.slice(), history:h.map((id,i)=>({id, airedAt:-i})), events:[] };
   const flight = [], waits=[];
   const ctx = {
-    state, path:path.posix, TRACKS_DIR:"/tracks", CONFIG:{songLenMin:1, historyLimit:1, queueTarget:target},
+    state, path:path.posix, TRACKS_DIR:"/tracks", CONFIG:{dataDir:"/data",songLenMin:1, historyLimit:1, queueTarget:target},
     fs:{
       readdirSync:()=>[...entries.keys()],
       existsSync:p=>{const [a,n]=lookup(p);return !!a&&(n==="meta.json"?a.meta!==false:!!a.playable);},
@@ -52,7 +52,7 @@ function create({ cur = null, start = 0, q = [], h = [], disk = {}, target = 2, 
     throw Error("scratch source was not mutated");
   }
   vm.createContext(ctx);
-  vm.runInContext(advance + "\n" + extract("trackInfo") + "\n" + extract("trackOnDisk") + "\n" +
+  vm.runInContext(advance + "\n" + extract("recordDirectory") + "\n" + extract("trackInfo") + "\n" + extract("trackOnDisk") + "\n" +
     extract("refillTank") + "\n" + presence + "\n" + repair + "\n" + clock + "\n" +
     "let inFlight=0, generating=false, lastError=null;\n" + extract("engineLoop") + "\n" +
     "globalThis.lab={advanceTimeline,refillTank,engineLoop,presence:t=>lastSeen=t,inFlight:()=>inFlight,generating:()=>generating};",

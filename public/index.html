@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Jellyfish Jam — vivid.fish</title>
-<meta name="description" content="One global AI radio station. Every song generated live from Tim's music library, sung by ACE, retuned by anyone who listens.">
+<meta name="description" content="One global AI radio station. Original songs inspired by Tim's music library. Anyone listening can steer the next one.">
 <meta name="theme-color" content="#06111b">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -131,8 +131,6 @@
   .lyr { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .lyr-prev, .lyr-next { font-size: 11px; color: var(--sand); opacity: .5; }
   .lyr-cur { font-size: 12.5px; color: var(--sand); opacity: .62; min-height: 16px; }
-  .lyr-cur .w { transition: color .22s, opacity .22s; }
-  .lyr-cur .w.on { color: var(--cream); opacity: 1; }
   .syncline { padding: 2px 0; color: var(--muted); }
   .syncline.active { color: var(--aqua); }
   .likebtn {
@@ -445,7 +443,6 @@
   .lyr-prev, .lyr-next { font-size: 11px; color: rgba(241,235,217,.55); opacity: 1; }
   .lyr-cur { font-size: 13.5px; color: rgba(241,235,217,.62); opacity: 1; min-height: 19px;
     letter-spacing: .01em; }
-  .lyr-cur .w.on { color: #fff6e0; text-shadow: 0 0 14px rgba(255,214,150,.75); }
   .likebtn { padding: 2px; }
   .likebtn img { width: 38px; height: 38px; }
   .shell .deckpanel { bottom: calc(env(safe-area-inset-bottom) + 16px); left: 0; right: 0; }
@@ -533,6 +530,37 @@
   #console .chip {font-size:13px;letter-spacing:0;color:#ffd4af;padding:9px 13px}
   @media(min-width:900px){#volume{position:absolute;right:-140px;width:110px;display:block} .shell .deckgrid{display:block}}
   @media(max-height:560px){#tune .mast{top:5vh} #tune h1{font-size:35px} #tune .invitation{bottom:4vh} .shell .porthole{bottom:calc(var(--dock) + 69px)}}
+
+  #send {position:fixed;z-index:44;right:102px;top:calc(13px + env(safe-area-inset-top));width:44px;height:44px;
+    color:var(--ivory);background:transparent;border:0;padding:10px;pointer-events:auto}
+  #lensBtn {right:56px;padding:0;width:48px;letter-spacing:.04em;overflow:hidden;font-size:10px}
+  #send svg {display:block}
+  #moment {color:var(--ivory);background:linear-gradient(155deg,#252037,#0b1122 58%);border:1px solid #fff2;
+    border-radius:26px;margin:auto;width:min(420px,93vw);padding:24px;box-shadow:0 25px 100px #0007;max-height:90dvh;overflow:auto}
+  #moment::backdrop{background:#030515a1;backdrop-filter:blur(13px)}
+  #moment header,.momentRow {display:flex;align-items:center;gap:13px}
+  #moment header{font:italic 28px Georgia,serif;letter-spacing:-.04em;justify-content:space-between}
+  #moment button,#moment a {cursor:pointer;color:var(--ivory);background:#ffffff08;border:1px solid #ffffff30;
+     min-height:46px;border-radius:100px;font:600 14px system-ui;padding:0 17px;text-align:center;text-decoration:none}
+  #moment button:disabled {opacity:.48}
+  #moment #closeMoment{border:none;background:none;font:27px system-ui;padding:0;width:42px;margin-right:-9px}
+  .momentRow {margin:16px 0 0}
+  .momentRow>* {flex:1;min-width:0}
+  #momentCover {width:62px;height:62px;flex:none;object-fit:cover;border-radius:9px}
+  #momentTitle {font:650 18px/1.25 system-ui;letter-spacing:-.02em;overflow-wrap:anywhere}
+  #momentTime {font:13px var(--mono);color:#ffbe93;display:block;margin-top:5px}
+  #momentQuote {font:italic 23px/1.25 Georgia,serif;margin:20px 0 0;overflow-wrap:anywhere}
+  #momentCue {width:100%;height:38px;accent-color:#ffb484;cursor:pointer}
+  #moment #sendLink,#moment #saveClip {width:100%;background:var(--ivory);color:#101628;line-height:46px;display:block}
+  #moment #saveClip[hidden],#moment [hidden]{display:none}
+  #momentStatus{font:13px/1.4 system-ui;color:#c5c6d2;margin-top:13px;text-align:center}
+  #moment input[type=text]{background:#0c1020;padding:9px;border:1px solid #ffffff30;border-radius:8px;width:100%;color:white}
+  #moment video {max-height:30dvh;border-radius:14px;margin:13px auto;max-width:100%}
+  #moment video:not([hidden]){display:block}
+  #modeChip {font:600 12px system-ui; min-height:34px; border-radius:50px;padding:6px 15px;letter-spacing:0;text-transform:none;
+    color:var(--ivory);background:#181b2cc9;border:1px solid #ffffff44}
+  .np-state:has(#modeChip:not([hidden])) {display:flex;position:absolute;bottom:calc(100% + 12px);left:4px}
+  @media(max-width:360px){.shell .brandbar .brand{font-size:21px}.shell .brandbar{left:13px}}
 </style>
 </head>
 <body>
@@ -546,6 +574,7 @@
     <span id="airTitle"></span></div>
 </div>
 <div class="shell">
+  <button id="send" aria-label="Share this moment" title="Share this moment" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 8 5-5 5 5M12 3v12M5 11H3.5v8A2 2 0 0 0 5.5 21h13a2 2 0 0 0 2-2v-8H19"/></svg></button>
   <header class="brandbar">
     <div class="mark"></div>
     <div class="brand">Jellyfish <i>Jam</i></div>
@@ -572,7 +601,7 @@
             </div>
             <div class="np-state">
               <span id="npGlyph">◌</span><span id="npStateText">the tank is quiet</span>
-              <button class="modechip" id="modeChip" hidden>archive — back to live</button>
+              <button class="modechip" id="modeChip" hidden>Join live radio →</button>
             </div>
             <div class="np-story">
               <div class="np-tags" id="npTags"></div>
@@ -673,6 +702,17 @@
   <footer id="foot">jellyfish jam · a vivid.fish habitat</footer>
 </div>
 
+<dialog id="moment" aria-labelledby="momentHeading">
+  <header><span id="momentHeading">Send a moment</span><button id="closeMoment" aria-label="Close">×</button></header>
+  <div class="momentRow"><img alt="" id="momentCover"><div><div id="momentTitle"></div><output id="momentTime"></output></div></div>
+  <p id="momentQuote"></p>
+  <input type="range" id="momentCue" min="0" step="1" aria-label="Start at">
+  <button id="sendLink" disabled>Share link</button>
+  <div class="momentRow"><button id="previewCue">Play from here</button><button id="makeClip">Make 15s film</button></div>
+  <video id="clipPreview" controls playsinline hidden></video>
+  <a id="saveClip" hidden>Save film</a>
+  <div id="momentStatus" role="status"></div><input type="text" id="momentURL" aria-label="Link to this moment" readonly hidden>
+</dialog>
 <audio id="audio" crossorigin="anonymous"></audio>
 
 <div id="sheet" class="sheet" hidden>
@@ -942,9 +982,12 @@ function drawVU() {
 /* ------------------------------------------------------------ station UI */
 let state = null;
 let clockOffset = 0;
-let mode = "live";            // live | archive
-let archiveTrack = null;
-let playingId = null;
+const shared = JSON.parse($("sharedRecord")?.textContent || "null");
+let joined = false;
+let wantsAudio = false;
+let mode = shared ? "archive" : "live";            // live | archive
+let archiveTrack = shared;
+let playingId = null, playingSince = null;
 let pendingSeek = null;
 let lastFeedKey = null;
 const prevCounters = { written: -1, faded: -1 };
@@ -993,7 +1036,7 @@ function currentTrack() {
 }
 
 function render(state) {
-  window.dispatchEvent(new CustomEvent("jam:station-state", { detail: state }));
+  window.dispatchEvent(new CustomEvent("jam:station-state", { detail: mode === "archive" ? {...state,current:archiveTrack} : state }));
   const s = state.station;
   const cur = currentTrack();
   const playing = !audio.paused && cur;
@@ -1009,7 +1052,7 @@ function render(state) {
       ? "archive replay · not the live stream"
       : playing ? "now drifting in the shared stream" : "on air — tap play to join";
     $("npTitle").textContent = cur.title;
-    $("airTitle").textContent = "Now playing   ·   " + cur.title;
+    $("airTitle").textContent = shared && !joined ? shared.title : "Now playing   ·   " + cur.title;
     const cov = $("npCover");
     if (cur.cover) { cov.src = "/cover/" + cur.id; cov.hidden = false; } else { cov.hidden = true; }
     updateLyrics();
@@ -1057,6 +1100,8 @@ function render(state) {
   }
 
   $("modeChip").hidden = mode !== "archive";
+  $("send").hidden = !cur;
+  $("skipBtn").setAttribute("aria-label", mode === "archive" ? "Return to live radio" : "Skip for everyone");
 
   const d = state.directive;
   const influence = $("influence");
@@ -1124,12 +1169,12 @@ function fmtDur(sec) {
 function lyricLineAt(t, time) {
   if (!t || !t.timings || !t.timings.length) return -1;
   for (let i = 0; i < t.timings.length; i++) {
-    if (time >= t.timings[i].start && time < t.timings[i].end) return i;
+    if (t.timings[i].measured && time >= t.timings[i].start && time < t.timings[i].end) return i;
   }
   return -1;
 }
 
-let lyrCache = { li: -2, track: null, words: [] };
+let lyrCache = { li: -2, track: null };
 let joinedToast = false, joinProbe = false;
 function updateLyrics() {
   const t = currentTrack();
@@ -1140,27 +1185,16 @@ function updateLyrics() {
     ledge.hidden = false;
     const cur = t.timings[li];
     if (lyrCache.li !== li || lyrCache.track !== (t.id || t.title)) {
-      const words = String(cur.text || "").split(/\s+/).filter(Boolean);
-      const span = Math.max(0.4, (cur.end || (cur.start || 0) + 2) - (cur.start || 0));
-      const total = words.reduce((m, w) => m + w.length + 1, 0);
-      let acc = 0;
-      const el = $("lyrCur"); el.textContent = ""; lyrCache.words = [];
-      for (const w of words) {
-        const s = (cur.start || 0) + span * (acc / total); acc += w.length + 1;
-        const sp = document.createElement("span");
-        sp.className = "w"; sp.dataset.s = s; sp.textContent = w + " ";
-        el.appendChild(sp); lyrCache.words.push(sp);
-      }
+      $("lyrCur").textContent = cur.text;
       $("lyrPrev").textContent = (t.timings[li - 1] || {}).text || "";
       $("lyrNext").textContent = (t.timings[li + 1] || {}).text || "";
       lyrCache.li = li; lyrCache.track = t.id || t.title;
     }
-    const now = audio.currentTime;
-    for (const sp of lyrCache.words) sp.classList.toggle("on", now >= +sp.dataset.s);
+
   }
   // the toast is about JOINING mid-song, not about elapsed listening: probe
   // the playhead once, on the first playing frame, and only if it starts late
-  if (!joinProbe && !audio.paused) {
+  if (!joinProbe && mode === "live" && !audio.paused) {
     joinProbe = true;
     if (audio.currentTime > 20) {
       joinedToast = true;
@@ -1375,20 +1409,21 @@ if ("serviceWorker" in navigator) {
 
 /* ------------------------------------------------------------ playback */
 function alignLive(force) {
-  if (mode !== "live") return;
+  if (!joined || mode !== "live" || !wantsAudio || slept) return;
   const cur = state && state.current;
   if (!cur) return;
   const el = (serverNow() - cur.startedAt) / 1000;
-  if (cur.id !== playingId || force) {
+  if (cur.id !== playingId || cur.startedAt !== playingSince || force) {
+    playingSince = cur.startedAt;
     playingId = cur.id;
     audio.src = "/audio/" + cur.id;
     pendingSeek = Math.max(0, Math.min(el, (cur.durationSec || 120) - 1));
     /* casting: the phone stays a remote — keep the element synced but silent,
        or every track change doubles the audio (phone + receiver at once).
        asleep: a slept station stays quiet across track changes. */
-    if (!castSession && !slept) audio.play().catch(() => {});
+    if (wantsAudio && !castSession && !slept) audio.play().catch(() => {});
     setMediaSession(cur);
-  } else if (Math.abs(audio.currentTime - el) > 2.5) {
+  } else if (!audio.ended && Math.abs(audio.currentTime - el) > 2.5) {
     audio.currentTime = Math.max(0, Math.min(el, audio.duration || el));
   }
 }
@@ -1397,29 +1432,19 @@ audio.onloadedmetadata = () => {
 };
 audio.onplay = updatePlayBtn;
 audio.onpause = updatePlayBtn;
-let endedAt = 0;
+let endWait = 0;
 audio.onended = () => {
   if (mode === "archive") { setMode("live"); return; }
-  // The song finished. The server timeline owns the next move: WAIT for it
-  // to advance instead of reloading the same song from its own end (that was
-  // the restart loop). If the server is stuck (bad duration metadata), skip.
-  const endedId = playingId;
-  endedAt = Date.now();
-  const wait = setInterval(async () => {
-    await fetchState(); // fresh snapshot — never decide off a stale one
-    const cur = state && state.current;
-    if (!cur || cur.id !== endedId) {
-      clearInterval(wait);
-      alignLive(true); // the stream moved on — load the new song now
+  // Only a new broadcast (including another airing of this recording)
+  // can restart playback. One listener reaching the end cannot skip for all.
+  clearInterval(endWait);
+  endWait = setInterval(() => {
+    if (mode !== "live" || !wantsAudio || !audio.ended) {
+      clearInterval(endWait);
       return;
     }
-    if (Date.now() - endedAt > 8000 && cur.elapsedSec < cur.durationSec - 5) {
-      // only skip when the server genuinely still has time left (bad
-      // duration metadata) — a song that just ended advances on its own
-      clearInterval(wait);
-      fetch("/api/skip", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ via: "endwait" }) }).then(() => fetchState()).catch(() => {});
-    }
-  }, 700);
+    fetchState();
+  }, 900);
 };
 function updatePlayBtn() {
   const b = $("playBtn");
@@ -1430,16 +1455,21 @@ function updatePlayBtn() {
 function setMode(m) {
   mode = m;
   archiveTrack = m === "archive" ? archiveTrack : null;
-  if (m === "live") { playingId = null; alignLive(true); }
-  render(state);
+  if (m === "live") {
+    if (location.pathname.startsWith("/s/")) history.replaceState(null,"","/");
+    audio.pause(); playingId = null; wantsAudio = true; slept = false; fetchState();
+  }
+  if (state) render(state);
 }
-function playArchive(t) {
+function playArchive(t, start = 0) {
+  wantsAudio = true; slept = false;
+  pendingSeek = start;
   mode = "archive"; archiveTrack = t; playingId = null;
-  audio.src = "/audio/" + t.id;
+  audio.src = "/audio/" + t.id + "?replay=1";
   audio.play().catch(() => {});
   setMediaSession(t);
   updatePlayBtn();
-  render(state);
+  if (state) render(state);
 }
 $("modeChip").onclick = () => setMode("live");
 
@@ -1448,7 +1478,11 @@ $("playBtn").onclick = () => {
   if (castCtrl) { slept = false; castCtrl.playOrPause(); return; }
   const cur = currentTrack();
   if (!cur) { fetchState().then(() => alignLive(true)); return; }
-  if (audio.paused) { slept = false; audio.play().catch(() => {}); } else audio.pause(); // explicit play wakes a slept station
+  wantsAudio = audio.paused;
+  if (!wantsAudio) { audio.pause(); return; }
+  slept = false;
+  if (mode === "live") fetchState();
+  audio.play().catch(() => {});
 };
 /* ------------------------------------------------------------ cast */
 // After registration, replace this ID with the Custom Web Receiver app ID.
@@ -1623,7 +1657,7 @@ function renderConstell() { return; /* retired — see the Wake in the console d
 
 /* ------------------------------------------------------------ keyboard */
 window.addEventListener("keydown", (e) => {
-  if (e.code !== "Space") return;
+  if (e.code !== "Space" || $("moment").open) return;
   const t = e.target;
   if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
   e.preventDefault();
@@ -1631,6 +1665,7 @@ window.addEventListener("keydown", (e) => {
 });
 
 $("skipBtn").onclick = async () => {
+  if (mode === "archive") { setMode("live"); return; }
   try {
     const r = await fetch("/api/skip", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ via: "button" }) });
     if (!r.ok) throw new Error("http " + r.status);
@@ -1638,7 +1673,6 @@ $("skipBtn").onclick = async () => {
   } catch {
     jamToast("the skip didn't land — the station is restarting, try again");
   }
-  if (mode === "archive") setMode("live");
   fetchState();
 };
 
@@ -1709,8 +1743,8 @@ function setMediaSession(t) {
     ],
   });
   const ms = navigator.mediaSession;
-  ms.setActionHandler("play", () => { slept = false; audio.play(); });
-  ms.setActionHandler("pause", () => audio.pause());
+  ms.setActionHandler("play", () => { wantsAudio = true; slept = false; audio.play(); });
+  ms.setActionHandler("pause", () => { wantsAudio=false; audio.pause(); });
   ms.setActionHandler("nexttrack", () => $("skipBtn").click());
 }
 
@@ -1718,30 +1752,43 @@ function setMediaSession(t) {
 async function fetchState() {
   const t0 = Date.now();
   try {
-    const r = await fetch("/api/state");
+    const r = await fetch(joined && wantsAudio && !slept && mode === "live" ? "/api/state" : "/api/state?preview=1");
     if (!r.ok) return;
     const t1 = Date.now();
     const st = await r.json();
+    if (state?.serverNow > st.serverNow) return;
     state = st; lastState = st;
     clockOffset = st.serverNow - (t0 + (t1 - t0) / 2);
     render(st);
     alignLive(false);
-    if (mode === "live" && st.current && st.current.id !== playingId && !audio.src) alignLive(true);
   } catch { /* station restarting */ }
 }
 
 $("tune").onclick = () => {
+  joined = true; wantsAudio = true;
   $("tune").style.display = "none";
   ensureAnalyser();
-  fetchState().then(() => alignLive(true));
+  if (shared) {
+    playArchive(shared,shared.start);
+  } else {
+    if (state?.current) alignLive(true);
+    fetchState();
+  }
   $("playBtn").focus({ preventScroll: true }); // keyboard entry: the veil hands focus to play
 };
 $("tune").addEventListener("keydown", (e) => {
   if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("tune").click(); }
 });
 
+if (shared) {
+  $("airTitle").textContent = shared.title;
+  document.querySelector(".mast span").textContent = "A SONG FOR YOU";
+  document.querySelector(".listen").lastChild.textContent = shared.start ? "Play from " + fmtDur(shared.start) : "Play this song";
+} else if (new URLSearchParams(location.search).has("expired")) {
+  document.querySelector(".mast span").textContent = "THIS REPLAY HAS EXPIRED";
+}
 fetchState();
-setInterval(fetchState, 4000);
+setInterval(() => { if (joined && (wantsAudio || castSession) && !slept && mode === "live") fetchState(); }, 4000);
 setInterval(() => {
   if (mode === "live" && !audio.paused) alignLive(false);
   /* drift on the receiver: correct by reloading at the server position,
@@ -1762,6 +1809,7 @@ setInterval(() => {
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 </script>
 
+<script src="/moments.js"></script>
 <script src="/vendor/three-160.min.js"></script>
 <script>
 /* ------------------------------------------------------------ the abyss:
@@ -2671,6 +2719,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);
     renderer.render(postScene, postCam);
+    if (!worldFrames) window.jamFilmReady = true;
+    if (window.drawJamFilm) window.drawJamFilm(canvas);
     worldFrames++;
     requestWorld();
   }

@@ -34,7 +34,7 @@ test("a free-play hour ranges across the library, without repeating the same lea
   assert.ok(new Set(recent.map((p) => p.templates[0].title)).size >= 30);
 });
 
-test("a recent lyric cliché or title gets a rewrite before audio is ordered", async () => {
+test("an exact duplicate lyric or title gets a rewrite before audio is ordered", async () => {
   const recent = [{ title: "Headlight Prayer" }, { title: "Borrowed Shoes" }];
   const ok = {
     title: "Cut the Deck",
@@ -42,7 +42,7 @@ test("a recent lyric cliché or title gets a rewrite before audio is ordered", a
     caption: "a".repeat(100),
     lyrics: "[Instrumental]",
   };
-  assert.ok(rejection({ ...ok, lyrics: "Neon ".repeat(45) }, recent));
+  assert.ok(rejection({ ...ok, lyrics: "Neon" }, [{ title: "Other", lyrics: "[Hook] Neon!" }]));
   let writes = 0;
   const song = await compose(
     program(songs, recent, "Porto"),
@@ -52,7 +52,7 @@ test("a recent lyric cliché or title gets a rewrite before audio is ordered", a
     async () => assert.fail("no lyric pitches on instrumental"),
     async (_, brief) => {
       assert.match(brief, /Borrowed Shoes/);
-      return ++writes === 1 ? { ...ok, title: "Borrowed Time" } : ok;
+      return ++writes === 1 ? { ...ok, title: "Borrowed Shoes" } : ok;
     },
   );
   assert.equal(writes, 2);
@@ -147,4 +147,61 @@ test("request only keeps the studio brief independent of the owner's library", a
       };
     },
   );
+});
+
+test("the editor can recognize a repeated idea, preserve the hook and request one revision", async () => {
+  const recent = [{ title: "Old", lyrics: "I rehearsed leaving", note: "A disappearing kick" }];
+  const plan = program(songs, recent, "sparse neon dance chant");
+  const draft = {
+    title: "New",
+    tags: ["house"],
+    caption: "A thin bright pulse oscillates against a massive baritone choir as the drums fall away.",
+    lyrics: "Neon!",
+  };
+  let reads = 0,
+    writes = 0;
+  const song = await compose(
+    plan,
+    "sparse neon dance chant",
+    recent,
+    180,
+    null,
+    async (_, brief) => {
+      if (!writes++) return draft;
+      assert.ok(brief.includes("Keep Neon! Switch the bass to triplets."));
+      assert.ok(brief.includes(draft.caption));
+      return {
+        ...draft,
+        caption: draft.caption.replace("the drums fall away", "the bass shifts to triplets"),
+      };
+    },
+    async (_, input) => {
+      reads++;
+      const { brief, draft: copy } = JSON.parse(input);
+      assert.deepEqual(copy, draft);
+      assert.equal(brief.recentRecords[0].sound, recent[0].note);
+      assert.equal(brief.recentRecords[0].lyric, recent[0].lyrics);
+      return { decision: "revise", direction: "Keep Neon! Switch the bass to triplets." };
+    },
+  );
+  assert.equal(reads, 1);
+  assert.equal(writes, 2);
+  assert.match(song.caption, /triplets/);
+  assert.equal(song.lyrics, "Neon!");
+});
+
+test("an unavailable editor does not discard an original instrumental", async () => {
+  const plan = program(songs, [], "instrumental only");
+  const song = await compose(
+    plan,
+    "instrumental only",
+    [],
+    180,
+    null,
+    async () => ({ title: "Air", caption: "a".repeat(90), tags: ["ambient"], lyrics: "[Instrumental]" }),
+    async () => {
+      throw Error("offline");
+    },
+  );
+  assert.equal(song.title, "Air");
 });

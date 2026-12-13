@@ -1,6 +1,6 @@
 /* Jellyfish Jam service worker: shell offline, water always live. */
-const CACHE = "jj-shell-v8";
-const SHELL = ["/", "/index.html", "/manifest.json", "/icon-192.png", "/icon-512.png", "/vendor/three-160.min.js"];
+const CACHE = "jj-shell-v9";
+const SHELL = ["/", "/index.html", "/manifest.json", "/icon-192.png", "/icon-512.png", "/vendor/three-160.min.js", "/moments.js"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -19,7 +19,7 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/audio/")) return; // always live
+  if (url.pathname.startsWith("/s/") || url.pathname.startsWith("/api/") || url.pathname.startsWith("/audio/")) return; // always live
   if (url.pathname === "/" || url.pathname === "/index.html") {
     // network-first so fixes reach listeners immediately; cache is the
     // offline backstop, not the source of truth

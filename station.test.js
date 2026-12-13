@@ -26,7 +26,14 @@ test(
       fs.writeFileSync(path.join(dir, "audio.flac"), source);
       fs.writeFileSync(
         path.join(dir, "meta.json"),
-        JSON.stringify({ id, title: id, file: "audio.flac", durationSec: 65, tags: "folk" }),
+        JSON.stringify({
+          id,
+          title: id === ids[2] ? "One </script> & Two" : id,
+          directive: "private request",
+          file: "audio.flac",
+          durationSec: 65,
+          tags: "folk",
+        }),
       );
     }
     fs.writeFileSync(
@@ -36,6 +43,7 @@ test(
     const caption =
       "A plucked violin line gives way to a rumbling bass and a high, surprisingly fragile solo.";
     let render;
+    const chatModels = [];
     const gateway = http.createServer(async (req, res) => {
       let raw = "";
       for await (const chunk of req) raw += chunk;
@@ -43,6 +51,7 @@ test(
         render = JSON.parse(raw);
         return res.end(source);
       }
+      if (req.url.endsWith("/chat/completions")) chatModels.push(JSON.parse(raw).model);
       const song = { title: "The Night Porter", caption, tags: ["club"], lyrics: "[Instrumental]" };
       res.end(
         JSON.stringify({
@@ -61,6 +70,8 @@ test(
         DATA_DIR: root,
         PORT: "0",
         QUEUE_TARGET: "2",
+        LLM_MODEL: "next-writer",
+        MUSIC_MODEL: "next-renderer",
         AZIZAM_API_KEY: "fixture",
         AZIZAM_BASE: "http://127.0.0.1:" + gateway.address().port,
       },
@@ -101,8 +112,28 @@ test(
     assert.equal(state.queue[0].templates[0].title, "Porto");
     assert.equal(state.queue[0].caption, caption);
     assert.equal(render.tags, caption);
+    assert.equal(render.model, "next-renderer");
+    assert.deepEqual(chatModels.slice(-2), ["next-writer", "next-writer"]);
     const audio = await fetch(url + "/audio/" + state.queue[0].id);
     assert.ok(audio.ok && (await audio.arrayBuffer()).byteLength > 10000);
+    const id = ids[2];
+    const saved = await fetch(url + "/api/share/" + id, { method: "POST" });
+    assert.deepEqual(await saved.json(), { path: "/s/" + id });
+    fs.rmSync(path.join(root, "tracks", id), { recursive: true });
+    const page = await (await fetch(url + "/s/" + id + "?t=28")).text();
+    assert.match(page, /One &lt;\/script&gt; &amp; Two/);
+    assert.doesNotMatch(page, /private request/);
+    const record = JSON.parse(page.match(/id="sharedRecord">(.+?)<\/script>/)[1]);
+    assert.equal(record.start, 28);
+    assert.equal(record.title, "One </script> & Two");
+    const range = await fetch(url + "/audio/" + id + "?replay=1", { headers: { Range: "bytes=0-63" } });
+    assert.equal(range.status, 206);
+    assert.equal((await range.arrayBuffer()).byteLength, 64);
+    assert.equal((await read()).current.id, ids[0]);
+    assert.equal(
+      (await fetch(url + "/s/missing", { redirect: "manual" })).headers.get("location"),
+      "/?expired=1",
+    );
     assert.equal((await tune({ text: "Senegalese mbalax", influence: 0 })).directive.influence, 0);
     assert.equal((await read()).directive.influence, 0);
     assert.equal((await tune({ reset: true })).directive.text, "");
@@ -142,4 +173,20 @@ test("the lyric timer never floods the gateway with a whole song at once", async
     [0, 38, 76, 114, 152, 190],
   );
   assert.equal(peak, 2);
+});
+
+test("the player and film skip estimated lines even when they overlap a transcription match", () => {
+  const page = fs.readFileSync(path.join(__dirname, "public/index.html"), "utf8");
+  const lookup = page.match(/function lyricLineAt[\s\S]*?^}/m)[0];
+  const lineAt = new Function(lookup + ";return lyricLineAt;")();
+  const record = {
+    timings: [
+      { start: 0, end: 12, measured: false },
+      { start: 10, end: 15, measured: true },
+      { start: 15, end: 19 },
+    ],
+  };
+  assert.equal(lineAt(record, 9), -1);
+  assert.equal(lineAt(record, 10), 1);
+  assert.equal(lineAt(record, 15), -1);
 });
