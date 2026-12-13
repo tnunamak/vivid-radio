@@ -150,10 +150,12 @@ test("the lyric timer never floods the gateway with a whole song at once", async
     peak = Math.max(peak, ++active);
     await delay(15);
     active--;
-    return { ok: true, json: async () => ({ segments: [{ start: 0, end: 1, text: "test" }] }) };
+    return { ok: true, json: async () => ({ text: "test" }) };
   };
   const fakeFiles = {
-    mkdirSync() {},
+    mkdtempSync() {
+      return "scratch";
+    },
     rmSync() {},
     readFileSync() {
       return Buffer.alloc(10);
@@ -167,10 +169,10 @@ test("the lyric timer never floods the gateway with a whole song at once", async
     "path",
     timer + ";return transcribeTimings;",
   )(fakeFetch, async () => {}, fakeFiles, {}, path);
-  const segments = await transcribe("fixture.mp3", 210);
+  const segments = await transcribe("fixture.mp3", 21);
   assert.deepEqual(
     segments.map((s) => s.start),
-    [0, 38, 76, 114, 152, 190],
+    [0, 4, 8, 12, 16, 20],
   );
   assert.equal(peak, 2);
 });
@@ -189,4 +191,26 @@ test("the player and film skip estimated lines even when they overlap a transcri
   assert.equal(lineAt(record, 9), -1);
   assert.equal(lineAt(record, 10), 1);
   assert.equal(lineAt(record, 15), -1);
+});
+
+test("a refrain can repeat across windows without pulling an unmatched line into the chorus", () => {
+  const { alignLines } = require("./lyric-alignment");
+  const lines = alignLines(
+    "[Verse]\nSing it again\nA hundred little birds\nThe missing phrase\nSing it again",
+    [
+      { start: 4, end: 8, text: "sing it again a hundred" },
+      { start: 8, end: 12, text: "little birds" },
+      { start: 22, end: 26, text: "sing it again" },
+    ],
+  );
+  assert.deepEqual(
+    lines.map((l) => l.start),
+    [4, 6.4, null, 22],
+  );
+  assert.equal(lines[1].end, 12);
+  assert.equal(lines[2].measured, false);
+  assert.equal(
+    alignLines("Qué bonito día", [{ start: 2, end: 6, text: "que bonito dia" }])[0].measured,
+    true,
+  );
 });

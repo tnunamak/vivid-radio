@@ -141,7 +141,7 @@
       startedAt:typeof cur.startedAt === "number" ? cur.startedAt : null,
       duration:typeof cur.durationSec === "number" && cur.durationSec > 0 ? cur.durationSec : 0,
       tint:Array.isArray(cur.tags) ? cur.tags.filter(t => typeof t === "string").slice(0, 6).join(" ") : "",
-      timings:Array.isArray(cur.timings) ? cur.timings.slice(0, 600).filter(t => t && Number.isFinite(t.start) && Number.isFinite(t.end) && t.end > t.start && text(t.text)) : [] };
+      timings:Array.isArray(cur.timings) ? cur.timings.slice(0, 600).filter(t => t && t.measured && Number.isFinite(t.start) && Number.isFinite(t.end) && t.end > t.start && text(t.text)) : [] };
   }
   function remember(track) {
     recent.delete(track.id); recent.set(track.id, track);

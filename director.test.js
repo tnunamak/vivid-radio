@@ -68,9 +68,9 @@ test("guest requests, alternate hooks, and the previous record reach the writer"
     "The Summoning",
     [{ title: "Once", tags: "bass" }],
     180,
-    async () => ({ pitches: [{ hook: "surprise" }] }),
+    async () => ({ productionTurn: "change meter", pitches: [{ hook: "surprise" }] }),
     async (_, brief) => {
-      for (const phrase of ["Example", "The Summoning", "surprise", "bass"])
+      for (const phrase of ["Example", "The Summoning", "surprise", "bass", "change meter"])
         assert.ok(brief.includes(phrase));
       return {
         title: "Opera",

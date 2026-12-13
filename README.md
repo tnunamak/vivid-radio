@@ -50,8 +50,9 @@ arrangement brief.
 - **Replay and share** — choose a timestamp and copy a link or make a 15-second
   portrait film on supported browsers. The last 160 distinct shared recordings
   survive archive rotation. Skipping a replay returns just you to live radio.
-- **Lyrics** — the player and film display lines matched to transcription segments.
-  The song sheet keeps the full text. A segment match can still be inaccurate.
+- **Lyrics** — the player and film display lines matched in order to short audio transcripts.
+  Times within each four-second window are estimates. Unmatched lines stay
+  in the full lyric sheet.
 - **Likes** with visible counts, recent archive and shared skip during live radio.
 - **PWA** — installable, background playback, OS media controls.
 

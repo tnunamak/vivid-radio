@@ -318,106 +318,59 @@ async function measure(file) {
 }
 
 // ---------------------------------------------------------------- karaoke
-// The gateway's diarized STT returns segment start/end times, but only for
-// audio under ~40s. So we slice the rendered track into 38s chunks, transcribe
-// them in parallel, and stitch the timeline back together.
+const { normWords, alignLines } = require("./lyric-alignment");
+// Short windows anchor the transcript to audio time even when the same
+// singer performs an entire verse without a speaker change.
 async function transcribeTimings(mp3Path, durationSec) {
-  const CHUNK = 38;
+  const CHUNK = 4;
+  const deadline = Date.now() + 60_000;
   const n = Math.max(1, Math.ceil((durationSec || 0) / CHUNK));
-  const tmp = mp3Path + ".stt";
-  fs.mkdirSync(tmp, { recursive: true });
-  const jobs = [];
-  for (let c = 0; c < n; c++) {
-    const start = c * CHUNK;
-    const chunkPath = path.join(tmp, `c${c}.mp3`);
-    await run("ffmpeg", ["-y", "-v", "error", "-ss", String(start), "-t", String(CHUNK), "-i", mp3Path, "-c", "copy", chunkPath]);
-    jobs.push(async () => {
-      /* a dropped chunk used to vanish silently and the lyric line display
-         ended long before the song did; retry, and log the failure if it still dies */
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-          const fd = new FormData();
-          fd.append("file", new Blob([fs.readFileSync(chunkPath)], { type: "audio/mpeg" }), "chunk.mp3");
-          fd.append("model", "stt-diarize");
-          fd.append("response_format", "diarized_json");
-          const res = await fetch(CONFIG.gatewayBase + "/v1/audio/transcriptions", {
-            signal: AbortSignal.timeout(20000),
-            method: "POST",
-            headers: { Authorization: "Bearer " + CONFIG.apiKey },
-            body: fd,
-          });
-          if (!res.ok) throw new Error(`stt ${res.status}`);
-          const d = await res.json();
-          return (d.segments || []).map((s) => ({ start: s.start + start, end: s.end + start, text: String(s.text || "") }));
-        } catch (e) {
-          if (attempt === 2) {
-            console.error(`[jam] stt chunk ${c}/${n} failed after retries: ${e.message}`);
-            return [];
+  const tmp = fs.mkdtempSync(mp3Path + ".stt-");
+  try {
+    const jobs = [];
+    for (let c = 0; c < n; c++) {
+      const start = c * CHUNK;
+      const chunkPath = path.join(tmp, `c${c}.mp3`);
+      await run("ffmpeg", ["-y", "-v", "error", "-ss", String(start), "-t", String(CHUNK), "-i", mp3Path, "-c", "copy", chunkPath]);
+      jobs.push(async () => {
+        /* a dropped chunk used to vanish silently and the lyric line display
+           ended long before the song did; retry, and log the failure if it still dies */
+        for (let attempt = 0; attempt < 3 && Date.now() < deadline; attempt++) {
+          try {
+            const fd = new FormData();
+            fd.append("file", new Blob([fs.readFileSync(chunkPath)], { type: "audio/mpeg" }), "chunk.mp3");
+            fd.append("model", "stt-quality");
+            fd.append("response_format", "json");
+            const res = await fetch(CONFIG.gatewayBase + "/v1/audio/transcriptions", {
+              signal: AbortSignal.timeout(Math.max(1, Math.min(20000,deadline-Date.now()))),
+              method: "POST",
+              headers: { Authorization: "Bearer " + CONFIG.apiKey },
+              body: fd,
+            });
+            if (!res.ok) throw new Error(`stt ${res.status}`);
+            const d = await res.json();
+            return d.text?.trim() ? [{start, end: Math.min(start+CHUNK, durationSec), text:d.text}] : [];
+          } catch (e) {
+            if (attempt === 2) {
+              console.error(`[jam] stt chunk ${c}/${n} failed after retries: ${e.message}`);
+              return [];
+            }
+            await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
           }
-          await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
         }
-      }
-      return [];
-    });
-  }
-  /* two at a time: five parallel diarize requests were the ones getting dropped */
-  const results = [];
-  for (let i = 0; i < jobs.length; i += 2) {
-    const pair = await Promise.all(jobs.slice(i, i + 2).map(start => start()));
-    results.push(...pair);
-  }
-  fs.rmSync(tmp, { recursive: true, force: true });
-  return results.flat().sort((a, b) => a.start - b.start);
-}
-
-const normWords = (s) =>
-  String(s).toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
-
-// match written lyric lines to sung segments, in order; gaps interpolate
-function alignLines(lyrics, segments) {
-  const lines = [];
-  for (const raw of String(lyrics || "").split("\n")) {
-    const t = raw.trim();
-    if (!t || /^\[.*\]$/.test(t)) continue;
-    lines.push({ text: t, start: null, end: null, measured: false });
-  }
-  if (!lines.length) return [];
-  let ptr = 0;
-  for (const line of lines) {
-    const lw = normWords(line.text);
-    if (!lw.length) continue;
-    let best = null;
-    for (let i = ptr; i < Math.min(ptr + 10, segments.length); i++) {
-      const set = new Set(normWords(segments[i].text));
-      const hit = lw.filter((w) => set.has(w)).length / lw.length;
-      if (hit >= 0.5 && (!best || hit > best.hit)) best = { i, hit };
+        return [];
+      });
     }
-    if (best) {
-      line.start = segments[best.i].start;
-      line.end = segments[best.i].end;
-      line.measured = true;
-      ptr = best.i + 1;
+    // Limit gateway concurrency even on long songs.
+    const results = [];
+    for (let i = 0; i < jobs.length; i += 2) {
+      const pair = await Promise.all(jobs.slice(i, i + 2).map(start => start()));
+      results.push(...pair);
     }
+    return results.flat();
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
-  let last = 0;
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].start == null) {
-      let j = i + 1;
-      while (j < lines.length && lines[j].start == null) j++;
-      const nextStart = j < lines.length ? lines[j].start
-        : (segments.length ? segments[segments.length - 1].end : last + 4);
-      const span = Math.max(0.5, (nextStart - last) / (j - i + 1));
-      for (let k = i; k < j; k++) {
-        lines[k].start = last + span * (k - i);
-        lines[k].end = last + span * (k - i + 1);
-      }
-      last = nextStart;
-      i = j - 1;
-    } else {
-      last = lines[i].end;
-    }
-  }
-  return lines.map(({ text, start, end, measured }) => ({ text, start: +start.toFixed(2), end: +end.toFixed(2), measured }));
 }
 
 /* an independent structural timing signal: vocal onsets read off the audio's own
@@ -444,27 +397,6 @@ function vocalOnsets(mp3Path) {
     }
     return onsets;
   } catch { return []; }
-}
-
-// backstop when STT gives nothing: spread words evenly over the singable span
-function estimateTimings(lyrics, durationSec) {
-  const lines = [];
-  for (const raw of String(lyrics || "").split("\n")) {
-    const t = raw.trim();
-    if (!t || /^\[.*\]$/.test(t)) continue;
-    lines.push(t);
-  }
-  if (!lines.length) return [];
-  const total = Math.max(30, (durationSec || 120) - 14);
-  const weights = lines.map((l) => normWords(l).length || 1);
-  const wsum = weights.reduce((a, b) => a + b, 0);
-  let t = 8;
-  return lines.map((text, i) => {
-    const d = (total * weights[i]) / wsum;
-    const out = { text, start: +t.toFixed(2), end: +(t + d).toFixed(2) };
-    t += d;
-    return out;
-  });
 }
 
 const COVER_FALLBACKS = [
@@ -676,13 +608,12 @@ async function generateTrack() {
     try {
       const segments = await transcribeTimings(pp.file, pp.duration);
       timings = alignLines(song.lyrics, segments);
-      if (!timings.length) timings = estimateTimings(song.lyrics, pp.duration);
       emit("stt", timings.some(line => line.measured)
         ? `Matched ${timings.filter(line => line.measured).length} of ${timings.length} lyric lines for "${song.title}"`
         : `No lyric matches for "${song.title}"`);
     } catch (e) {
       console.error("[jam] stt failed:", String(e.message || e).slice(0, 160));
-      timings = estimateTimings(song.lyrics, pp.duration);
+      timings = alignLines(song.lyrics, []);
     }
   }
 
@@ -693,6 +624,7 @@ async function generateTrack() {
   const meta = {
     id,
     title: song.title,
+    timingMethod: "window-v1",
     caption: song.caption, family: song.family, form: song.form, scene: song.scene,
     referenceFamily: song.referenceFamily,
     art: song.art, tuningAt: tuning.at, variation: song.variation, influence: song.influence,
@@ -966,9 +898,10 @@ app.get("/api/verify-lyrics", async (req, res) => {
   if (!/^[a-f0-9]{16}$/.test(id)) return res.status(400).json({ ok: false, msg: "id" });
   const meta = trackInfo(id);
   if (!meta || !Array.isArray(meta.timings) || !meta.timings.length) return res.status(404).json({ ok: false, msg: "no timed track" });
-  const src = path.join(TRACKS_DIR, id, meta.file);
+  const src = path.join(recordDirectory(id), meta.file);
   if (!fs.existsSync(src)) return res.status(404).json({ ok: false, msg: "no audio" });
-  const lines = meta.timings.filter((l) => l.start != null && l.end != null && l.end > l.start);
+  const lines = meta.timings.filter((l) => l.measured && l.start != null && l.end != null && l.end > l.start);
+  if (!lines.length) return res.status(404).json({ok:false,msg:"no matched lyric lines"});
   const onsets = vocalOnsets(src);
   const results = [];
   for (const l of lines) {
@@ -999,7 +932,7 @@ app.get("/api/verify-lyrics", async (req, res) => {
   }
   const sttMatched = results.filter((r) => r.overlap >= 0.5).length;
   const onsetMatched = results.filter((r) => r.onsetNear).length;
-  const matched = results.filter((r) => r.overlap >= 0.5 || r.onsetNear).length;
+  const matched = sttMatched; // A nearby beat alone cannot confirm the lyric.
   res.json({ ok: true, id, title: meta.title, lines: results.length, matched, sttMatched, onsetMatched, ratio: +(matched / results.length).toFixed(2), results });
 });
 
@@ -1016,23 +949,12 @@ app.post("/api/realign", async (req, res) => {
   if (!fs.existsSync(mp3)) return res.status(404).json({ ok: false, msg: "no audio" });
   const segments = await transcribeTimings(mp3, meta.durationSec);
   const wasLines = (meta.timings || []).length;
-  if (segments.length) meta.timings = alignLines(meta.lyrics, segments);
-  /* lines STT never confirmed get snapped to the nearest vocal onset in the
-     audio's own envelope, within ±5s, keeping each line's sung length */
-  const onsets = vocalOnsets(mp3);
-  if (!onsets.length) return res.json({ ok: false, msg: "no stt and no onsets; timings left as-is" });
-  let prev = -1;
-  for (const l of meta.timings) {
-    if (onsets.length) {
-      let best = null;
-      for (const o of onsets) { const d = Math.abs(o - l.start); if (d <= 6 && (!best || d < best.d)) best = { o, d }; }
-      if (best && best.d > 0.9) { const len = l.end - l.start; l.start = +best.o.toFixed(2); l.end = +(best.o + len).toFixed(2); }
-    }
-    if (l.start < prev + 0.8) { const len = l.end - l.start; l.start = +(prev + 0.8).toFixed(2); l.end = +(l.start + len).toFixed(2); }
-    prev = l.start;
-  }
+  const next = alignLines(meta.lyrics, segments);
+  if (!next.some(line => line.measured)) return res.json({ok:false,msg:"No matches. Existing timings kept."});
+  meta.timings = next;
+  meta.timingMethod = "window-v1";
   fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify(meta));
-  res.json({ ok: true, id, lines: (meta.timings || []).length, wasLines, lastEnd: meta.timings.length ? meta.timings[meta.timings.length - 1].end : 0 });
+  res.json({ ok: true, id, lines: (meta.timings || []).length, wasLines, lastEnd: meta.timings.findLast(line=>line.measured)?.end || 0 });
 });
 
 app.get("/audio/:id", (req, res) => {
@@ -1085,13 +1007,16 @@ async function retimingSweep() {
       const mp3 = path.join(dir, meta.file || "audio.mp3");
       if (!meta.lyrics || /^\[instrumental\]$/i.test(meta.lyrics) || !fs.existsSync(mp3)) continue;
       const last = (meta.timings || []).reduce((m, t) => Math.max(m, t.end || 0), 0);
-      if (last > (meta.durationSec || 0) * 0.6) continue;
+      if (meta.timingMethod === "window-v1" || last > (meta.durationSec || 0) * 0.6) continue;
       console.log(`[jam] retiming ${id}: lyrics end at ${last}s of ${meta.durationSec}s`);
       const segments = await transcribeTimings(mp3, meta.durationSec);
       if (!segments.length) continue;
-      meta.timings = alignLines(meta.lyrics, segments);
+      const next = alignLines(meta.lyrics, segments);
+      if (!next.some(line=>line.measured)) continue;
+      meta.timings = next;
+      meta.timingMethod = "window-v1";
       fs.writeFileSync(metaPath, JSON.stringify(meta));
-      console.log(`[jam] retimed ${id}: last line now ends at ${meta.timings[meta.timings.length - 1].end}s`);
+      console.log(`[jam] retimed ${id}: last line now ends at ${meta.timings.findLast(line=>line.measured).end}s`);
     } catch (e) { console.error(`[jam] retiming ${id} failed: ${e.message}`); }
   }
 }
