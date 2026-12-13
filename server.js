@@ -3,12 +3,11 @@
  *
  * One stream, one jukebox: every listener hears the same song at the same
  * moment. Any listener can retune the station with a free-form directive;
- * the station then writes the version of that request that its owner (Tim)
- * would like the most, anchored in his indexed YouTube taste.
+ * listeners choose how strongly the station collection shapes each request.
  *
  * The director programs each record against recent airplay and queued songs.
  */
-const { program, compose } = require("./director");
+const { interpret, program, compose } = require("./director");
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
@@ -254,7 +253,21 @@ async function writeSong(directive, targetLen) {
   for (const track of recent) track.liked = Boolean(state.likes[track.id]);
   const guest = findListener(directive);
   const references = (guest?.songs || []).map(s => ({...s, source: guest.name + "'s taste"}));
-  const plan = program(styleIndex.songs, recent, directive, references);
+  const tuning = state.directive;
+  if (directive && !tuning.sound) {
+    try {
+      const sound = await interpret(directive, references, chatJSONFast);
+      if (tuning !== state.directive) return null;
+      if (sound) {
+        tuning.sound = sound;
+        saveState();
+      }
+    } catch {
+      // Keep the original request usable if the optional interpretation fails.
+      console.warn("[jam] using the listener's original words without a sound description");
+    }
+  }
+  const plan = program(styleIndex.songs, recent, directive, references, Math.random, tuning);
   return compose(plan, directive, recent, targetLen, chatJSONFast, chatJSON);
 }
 
@@ -624,7 +637,7 @@ async function generateTrack() {
   const directive = tuning.text;
   const targetLen = CONFIG.songLenMin + Math.round(Math.random() * (CONFIG.songLenMax - CONFIG.songLenMin));
   const song = await writeSong(directive, targetLen);
-  if (tuning !== state.directive) return;
+  if (!song || tuning !== state.directive) return;
   emit("write", song.note
     ? `Writing "${song.title}" (${Math.floor(targetLen / 60)}:${String(targetLen % 60).padStart(2, "0")}) — ${song.note}`
     : `Writing "${song.title}"`);
@@ -681,7 +694,7 @@ async function generateTrack() {
     id,
     title: song.title,
     caption: song.caption, family: song.family, form: song.form, scene: song.scene,
-    art: song.art, tuningAt: tuning.at,
+    art: song.art, tuningAt: tuning.at, variation: song.variation, influence: song.influence,
     tags: song.tags,
     lyrics: song.lyrics,
     timings,
@@ -743,6 +756,9 @@ const hasListeners = () => Date.now() - lastSeen < 90_000;
 const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
+app.get("/vendor/three-160.min.js", (_req, res) => {
+  res.sendFile(path.join(__dirname, "node_modules/three/build/three.min.js"), {maxAge:"1y", immutable:true});
+});
 app.get("/cast", (_req, res) => res.sendFile(path.join(__dirname, "public", "cast.html")));
 
 app.get("/healthz", (_req, res) => res.json({ ok: true }));
@@ -869,7 +885,7 @@ app.post("/api/taste-quick", async (req, res) => {
       (partial ? ` (catalog didn't resolve: ${unresolvedTerms.join(", ")})` : ""));
   }
   const directive = shelf ? `mix in ${q}'s taste` : q;
-  retune(directive, String(req.body.by || "").slice(0, 40));
+  retune(directive, String(req.body.by || "").slice(0, 40), req.body.influence);
   emit("retune", shelf
     ? `Station retuned to ${shelf}'s sound — the next song already leans that way` +
       (partial ? ` (partial: catalog didn't resolve ${unresolvedTerms.join(", ")}; those words ride along in the directive)` : "")
@@ -888,8 +904,9 @@ app.post("/api/likes", (req, res) => {
   res.json({ likes: state.likes[id] });
 });
 
-function retune(text, by) {
-  state.directive = { text, by, at: Date.now() };
+function retune(text, by, influence) {
+  state.directive = { text, by, at: Date.now(),
+    influence: text && [0, 35, 60, 90].includes(influence) ? influence : 35 };
   // Make room immediately. Keep the nearest fallback on deck, and preserve
   // the displaced track for replay just like a skip before airtime.
   if (state.queue.length >= CONFIG.queueTarget && state.queue.length > 1) {
@@ -902,7 +919,7 @@ app.post("/api/retune", (req, res) => {
   const text = req.body.reset === true ? "" : String(req.body.text || "").trim().slice(0, 300);
   const by = String(req.body.by || "").trim().slice(0, 40);
   if (!text && req.body.reset !== true) return res.status(400).json({ error: "empty directive" });
-  retune(text, by);
+  retune(text, by, req.body.influence);
   emit("retune", !text ? "Back to free play" : `Station retuned${by ? ` by ${by}` : ""}: "${text}"`);
   res.json({ directive: state.directive });
 });

@@ -103,3 +103,48 @@ test("a malformed reply retries once, and an explicit instrumental request wins"
     /Instrumental only/,
   );
 });
+
+test("an artist steers a run without trapping it on one reference", () => {
+  const recent = [];
+  for (let i = 0; i < 16; i++) {
+    const plan = program(songs, recent, "Röyksopp", [], random);
+    recent.unshift(plan);
+  }
+  assert.equal(recent.at(-1).templates[0].artist, "Röyksopp");
+  assert.ok(new Set(recent.map((p) => p.templates[0].title)).size > 10);
+});
+
+test("free play gives the whole collection a chance regardless of authored production notes", () => {
+  const recent = [];
+  for (let i = 0; i < 200; i++) recent.unshift(program(songs, recent, "", [], random));
+  assert.ok(
+    recent.filter((p) => arrangements.some(([title]) => p.templates[0].title === title)).length < 40,
+  );
+});
+
+test("request only keeps the studio brief independent of the owner's library", async () => {
+  const options = {
+    influence: 0,
+    sound: { essentials: "sabar interlocking drums", variations: ["brass responses", "vocal trio"] },
+  };
+  const recent = [{ title: "Paper", tags: "metal", family: "heavy", liked: true }];
+  const plan = program(songs, recent, "Senegalese mbalax", [], random, options);
+  assert.deepEqual(plan.templates, []);
+  await compose(
+    plan,
+    "Senegalese mbalax",
+    recent,
+    180,
+    async () => ({}),
+    async (_, brief) => {
+      assert.match(brief, /sabar/);
+      assert.doesNotMatch(brief, /metal|Tim's|Liked Songs/);
+      return {
+        title: "Circle",
+        caption: "a".repeat(100),
+        tags: ["mbalax"],
+        lyrics: "Take another turn\n".repeat(14),
+      };
+    },
+  );
+});

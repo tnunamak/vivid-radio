@@ -12,8 +12,10 @@ Live: https://jellyfishjam.vivid.fish (alias: https://radio.vivid.fish)
    library. It weighs a listener request, guest references and recent likes,
    and avoids repeating the same records and sounds. The index uses inferred
    descriptions of songs. It does not analyze the source recordings.
-2. **Write the arrangement.** Eighteen records have original production
-   directions. Other picks draw on the rest of the collection. For vocal
+2. **Write the arrangement.** The writer interprets a request into a sound description
+   and four contrasting ways to arrange it. If that step fails, the original
+   words still reach the songwriter. Eighteen references have handwritten
+   arrangement ideas, with no selection bonus. For vocal
    songs, a quick writing session proposes three hooks. The writer develops
    a lyric and a recording brief with the tempo, phrasing, lead, rhythmic
    feel and an arrangement change. Recent titles and the previous sound
@@ -36,7 +38,10 @@ arrangement brief.
 ## Listener features
 
 - **Retune the station** — anyone can send a free-form directive; it reshapes
-  the next song through Tim's taste.
+  the next song. Choose how much of Tim’s library to bring in. Request only
+  leaves the library, previous recording’s sound and likes out of the writing
+  brief. Light touch is the default. Equal blend and Let Tim’s taste lead
+  are creative instructions, not measured ratios of audio.
 - **Listeners' taste** — paste a Spotify username, a Spotify/YouTube playlist
   link, or a plain list of songs (no credentialed APIs — public pages are
   scraped). Tracks are extracted, style-tagged, and stored; retune with
@@ -75,6 +80,15 @@ Run `npm test` with Node 22+ and FFmpeg. The tests use the real taste
 index, a simulated writing and music gateway, a temporary station and
 real audio encoding without spending gateway time. Run
 `bash .agents/skills/verify-timeline-protocol/run.sh` for the timeline model.
+
+## Compare two performances
+
+`node scripts/blind-listen.cjs runtime/takes` creates a standalone listening
+page from an array in `arrangements.json` (title, tags and lyrics) and two
+level-matched MP3s per zero-based index, named `0-ace-music-v1-flash.mp3`
+and `0-yue2-song.mp3`. Take order is randomized for each pair. Exported
+picks include recording hashes and whether the models were revealed first.
+This is a private listening test. It neither sends feedback nor trains a model.
 
 ## Refreshing the taste
 

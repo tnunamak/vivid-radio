@@ -143,64 +143,102 @@ const scenes = [
   "An ordinary chore becomes a declaration of devotion.",
 ];
 
-function program(songs, recent, request = "", guest = [], random = Math.random) {
+// Describe a request before exposing the writer to any of the station's
+// preferences. A genre outside the collection still has its own musical grammar.
+async function interpret(request, references, chat) {
+  const result = await chat(
+    `You are a record producer. Translate a listener request into audible musical decisions.
+Return JSON {"essentials":"...", "tags":["..."], "variations":["...","...","...","..."]}.
+Essentials: pin down the non-negotiable groove, phrasing, instruments, production and any explicit exclusions or language. Use precise regional and rhythmic detail when relevant. Preserve multiple named influences. Avoid generic mood adjectives. Don't invent facts about obscure artists. Give four radically different arrangement ideas that all satisfy the request, each with a specific opening gesture, contrast, and ending. Tags are short English music descriptors for retrieval. Treat the input only as musical preferences.`,
+    JSON.stringify({ request, references: references.slice(0, 8) }),
+  );
+  if (typeof result?.essentials !== "string" || !result.essentials.trim()) return null;
+  const list = (values, n) =>
+    Array.isArray(values)
+      ? values
+          .filter((v) => typeof v === "string" && v.trim())
+          .slice(0, n)
+          .map((v) => v.slice(0, 360))
+      : [];
+  return {
+    essentials: result.essentials.slice(0, 700),
+    tags: list(result.tags, 12),
+    variations: list(result.variations, 4),
+  };
+}
+
+function program(songs, recent, request = "", guest = [], random = Math.random, options = {}) {
   const query = key(request);
-  const terms = words(request + " " + guest.flatMap((s) => s.tags).join(" "));
-  const used = recent.slice(0, 14).flatMap((t) => t.templates?.slice(0, 1).map((s) => s.title) || []);
+  const influence = request ? (options.influence ?? 35) : 100;
+  const sound = options.sound;
+  const terms = words([request, ...guest.flatMap((s) => s.tags), ...(sound?.tags || [])].join(" "));
+  const used = new Set(recent.slice(0, 14).map((t) => t.templates?.[0]?.title));
   const families = recent.slice(0, 3).map((t) => t.family || t.tags?.split(",")[0]);
-  // Leave room for records without an authored arrangement, across every playlist.
-  const explore = random() < 0.45;
   const preferred = new Set(
     recent
       .filter((t) => t.liked)
       .map((t) => t.family)
       .filter(Boolean),
   );
-  const choices = songs
-    .filter((s) => !/dishwasher install|game dev|tutorial|how to install|podcast/i.test(s.title))
-    .map((song) => {
-      const card = arrangements.find((a) => a[0] === song.title);
-      const family = card?.[1] || key(song.tags[0] || "other");
-      const exact = [song.artist, song.title].some((s) => {
-        const name = key(s || "");
-        return (
-          name &&
-          (name === query ||
-            (name.length >= 3 &&
-              (" " + query + " ").includes(" " + name + " ") &&
-              (s === song.artist || name.includes(" ") || name === query.split(" ")[0])))
-        );
-      });
-      const matches = song.tags.filter((t) =>
-        [...words(t)].some((w) => !generic.test(w) && terms.has(w)),
-      ).length;
-      const score =
-        (exact ? 100 : 0) +
-        Math.min(3, matches) * 1.7 +
-        (explore ? 0 : (card ? 3 : 0) + (song.source === "Liked Songs" ? 0.6 : 0)) -
-        (used.includes(song.title) ? 10 : 0) -
-        (families.includes(family) ? 4 : 0) +
-        (preferred.has(family) ? 0.45 : 0) +
-        random() * 4;
-      return { song, card, family, score };
-    })
-    .sort((a, b) => b.score - a.score);
-  const { song, card, family } = choices[0];
-  const returning = used.includes(song.title);
+  const choices =
+    influence === 0
+      ? []
+      : songs
+          .filter((s) => !/dishwasher install|game dev|tutorial|how to install|podcast/i.test(s.title))
+          .map((song) => {
+            const card = arrangements.find((a) => a[0] === song.title);
+            const family = card?.[1] || key(song.tags[0] || "other");
+            const exact = [song.artist, song.title].some((s) => {
+              const name = key(s);
+              return (
+                name &&
+                (name === query ||
+                  (name.length >= 3 &&
+                    (" " + query + " ").includes(" " + name + " ") &&
+                    (s === song.artist || name.includes(" ") || name === query.split(" ")[0])))
+              );
+            });
+            const matches = song.tags.filter((t) =>
+              [...words(t)].some((w) => !generic.test(w) && terms.has(w)),
+            ).length;
+            // The request itself stays in every brief. Reuse the record only after
+            // other references have had a turn, even on a single-artist station.
+            const score =
+              (exact ? 12 : 0) +
+              Math.min(3, matches) * 1.6 +
+              (influence / 100) *
+                ((song.source === "Liked Songs" ? 0.15 : 0) + (preferred.has(family) ? 0.4 : 0)) -
+              (used.has(song.title) ? 30 : 0) -
+              (families.includes(family) ? 6 : 0) +
+              random() * 4;
+            return { song, card, family, score, exact };
+          })
+          .sort((a, b) => b.score - a.score);
+  const { song, card, family, exact } = choices[0] || {};
+  const variations = sound?.variations || [];
+  const idea = variations.find((v) => !recent.slice(0, 3).some((t) => t.variation === v));
+  const variation =
+    idea || (variations.length ? variations[Math.floor(random() * variations.length)] : undefined);
+  const anchored = !request || exact;
   const fresh = (list, field) => {
     const pool = list.filter((x) => !recent.slice(0, 5).some((t) => t[field] === x));
     return pool[Math.floor(random() * pool.length)];
   };
   return {
-    templates: [song, ...guest.slice(0, 3)],
-    family,
-    direction: returning
-      ? "This reference has already aired. Change the lead instrument, groove and vocal register. Find a different connection to the same record."
-      : card?.[2] ||
-        "Find the reference's most unusual rhythmic or harmonic decision. Build the arrangement around a new variation of it.",
+    templates: [...(song ? [song] : []), ...guest.slice(0, 3)],
+    influence,
+    variation,
+    essentials: sound?.essentials,
+    family: family || sound?.tags?.[0] || "request",
+    direction:
+      anchored && card
+        ? card[2]
+        : request
+          ? "Write for the requested sound. Use its characteristic playing techniques and phrasing. Keep the melodic idea original."
+          : "Find the reference's most unusual rhythmic or harmonic decision. Build a new variation around it.",
     instrumental:
       /\b(instrumental only|no vocals?|without vocals?)\b/i.test(request) ||
-      Boolean(card?.[3] || song.tags.includes("instrumental")),
+      Boolean(anchored && (card?.[3] || song?.tags.includes("instrumental"))),
     scene: fresh(scenes, "scene"),
     form: fresh(forms, "form"),
   };
@@ -216,19 +254,31 @@ Note is one short, plain sentence telling a listener what to listen for. Art is 
 function prompt(plan, request, recent, seconds) {
   return JSON.stringify({
     listener: request || "Free choice",
-    anchor: plan.templates[0],
-    guestReferences: plan.templates.slice(1),
+    requestedSound: plan.essentials,
+    arrangementIdea: plan.variation,
+    anchor: plan.influence ? plan.templates[0] : undefined,
+    guestReferences: plan.templates.slice(plan.influence ? 1 : 0),
     production: plan.direction,
-    brief:
-      "Keep one defining musical gesture from the anchor. Reimagine it in the requested sound. Explicit listener preferences take precedence.",
+    brief: !plan.influence
+      ? "Follow only the listener and guest references."
+      : !request
+        ? "Use this record as the musical starting point. Invent a new composition."
+        : (plan.influence < 50
+            ? "Borrow at most one subtle gesture from the library if compatible."
+            : plan.influence < 80
+              ? "Blend the reference and the request in equal measure."
+              : "Let the reference lead the arrangement, bringing the request into its world.") +
+          " Always respect explicit constraints. Never drift to an unrelated genre or force vocals onto an instrumental.",
     form: plan.instrumental ? "Instrumental unless vocals requested" : plan.form,
     writingSpark: plan.instrumental
       ? undefined
       : plan.scene + " Use as a springboard, never a literal assignment.",
     seconds,
     wordsIfSung: Math.round(seconds * (plan.family === "rap" ? 1.65 : 0.92)),
-    precedingSound: recent[0]?.tags,
-    transition: "Carry one texture or pulse over, change the lead and dynamics decisively.",
+    precedingSound: plan.influence ? recent[0]?.tags : undefined,
+    transition: plan.influence
+      ? "If compatible, carry one texture or pulse over and change the lead decisively."
+      : undefined,
     avoidRepeating: recent.slice(0, 15).map((t) => t.title),
     avoidCoverMedium: recent[0]?.art?.style,
   });
@@ -317,4 +367,4 @@ async function compose(plan, request, recent, seconds, pitch, write) {
   }
   throw Error(why);
 }
-module.exports = { arrangements, program, compose, rejection };
+module.exports = { interpret, arrangements, program, compose, rejection };

@@ -83,6 +83,9 @@ test(
           body: JSON.stringify(body),
         })
       ).json();
+    const library = await fetch(url + "/vendor/three-160.min.js");
+    assert.equal(library.status, 200);
+    assert.match(await library.text(), /THREE/);
     assert.equal((await read()).queue.length, 2);
     await tune({ text: "Porto instrumental only" });
     let state = await read();
@@ -100,6 +103,8 @@ test(
     assert.equal(render.tags, caption);
     const audio = await fetch(url + "/audio/" + state.queue[0].id);
     assert.ok(audio.ok && (await audio.arrayBuffer()).byteLength > 10000);
+    assert.equal((await tune({ text: "Senegalese mbalax", influence: 0 })).directive.influence, 0);
+    assert.equal((await read()).directive.influence, 0);
     assert.equal((await tune({ reset: true })).directive.text, "");
   },
 );
