@@ -137,6 +137,28 @@ test(
     assert.equal((await tune({ text: "Senegalese mbalax", influence: 0 })).directive.influence, 0);
     assert.equal((await read()).directive.influence, 0);
     assert.equal((await tune({ reset: true })).directive.text, "");
+    const listenerA = "listener-browser-A";
+    const listenerB = "listener-browser-B";
+    const join = async (listener) =>
+      (await fetch(url + "/api/state", { headers: { "X-Jam-Listener": listener } })).json();
+    const vote = async (body) =>
+      (
+        await fetch(url + "/api/skip", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        })
+      ).json();
+    const airing = (await join(listenerA)).current;
+    assert.equal((await join(listenerB)).room.needed, 2);
+    assert.equal((await vote({ via: "button" })).skipped, false);
+    const first = { listener: listenerA, id: airing.id, startedAt: airing.startedAt };
+    assert.equal((await vote(first)).skipped, false);
+    assert.equal((await vote(first)).votes, 1);
+    assert.equal((await read()).current.id, airing.id);
+    assert.equal((await vote({ ...first, listener: listenerB })).skipped, true);
+    assert.notEqual((await read()).current.id, airing.id);
+    assert.equal((await vote(first)).stale, true);
   },
 );
 
@@ -213,4 +235,26 @@ test("a refrain can repeat across windows without pulling an unmatched line into
     alignLines("Qué bonito día", [{ start: 2, end: 6, text: "que bonito dia" }])[0].measured,
     true,
   );
+});
+
+test("skip needs a majority of active browsers for this airing and a playable successor", () => {
+  let clock = 0;
+  const room = require("./skip-votes").skipVotes(() => clock);
+  const [a, b, c] = ["a", "b", "c"].map((x) => x.repeat(20));
+  const live = { id: "song", startedAt: 1 };
+  const cast = (listener, ready = true) => room.vote(live, { ...live, listener }, ready);
+  for (const id of [a, b, c]) room.snapshot(live, id, true);
+  assert.equal(cast(a).skipped, false);
+  assert.equal(cast(a).votes, 1);
+  assert.equal(cast(b, false).skipped, false);
+  assert.equal(cast(c).skipped, true);
+  const repeat = { ...live, startedAt: 2 };
+  assert.equal(room.snapshot(repeat, a).votes, 0);
+  assert.equal(room.vote(repeat, { ...live, listener: a }, true).stale, true);
+  room.leave(c);
+  assert.equal(room.snapshot(repeat, a).needed, 2);
+  clock = 26000;
+  assert.equal(room.vote(repeat, { ...repeat, listener: a }, true).stale, true);
+  room.snapshot(repeat, a, true);
+  assert.equal(room.vote(repeat, { ...repeat, listener: a }, true).skipped, true);
 });

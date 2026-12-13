@@ -13,18 +13,23 @@
       MediaRecorder.isTypeSupported(type),
     );
   let track, address, recorder, videoURL;
-  const time = () => Number(cue.value);
+  const startAt = $("startAt");
+  const time = () => (startAt.checked ? Number(cue.value) : 0);
   function showCue() {
-    $("momentTime").textContent = fmtDur(time()) + "  /  " + fmtDur(track.durationSec);
+    $("momentTime").textContent = fmtDur(track.durationSec);
+    $("startTime").textContent = fmtDur(Number(cue.value));
     const line = track.timings?.[lyricLineAt(track, time())];
     $("momentQuote").textContent = line?.text || "";
     $("momentURL").hidden = true;
-    if (address) address.searchParams.set("t", time());
-    if (address) status.textContent = "Your link opens here. Everyone else keeps listening live.";
+    if (address) {
+      if (startAt.checked) address.searchParams.set("t", time());
+      else address.searchParams.delete("t");
+    }
+    if (address) status.textContent = "The link plays a private replay.";
     film.hidden =
       !format || !window.jamFilmReady || !analyser || track.durationSec - time() < 16 || !!castSession;
   }
-  cue.oninput = showCue;
+  startAt.onchange = cue.oninput = showCue;
   $("send").onclick = async () => {
     const record = currentTrack();
     if (!record) return;
@@ -34,11 +39,11 @@
     $("momentTitle").textContent = record.title;
     $("momentCover").src = "/cover/" + record.id;
     cue.max = Math.max(0, Math.floor(record.durationSec) - 2);
-    const at = Math.max(0, Math.floor(audio.currentTime) - 5);
-    const line = record.timings?.[lyricLineAt(record, at)];
-    cue.value = line ? Math.max(0, Math.floor(line.start) - 1) : at;
+    startAt.checked = false;
+    const at = Math.max(0, Math.floor(audio.currentTime));
+    cue.value = at;
     status.textContent = "Preparing the replay…";
-    link.textContent = navigator.share ? "Share this moment" : "Copy link";
+    link.textContent = navigator.share ? "Share song" : "Copy link";
     showCue();
     dialog.showModal();
     try {
@@ -159,7 +164,7 @@
       if (connected) analyser.disconnect(destination);
       stream.getTracks().forEach((t) => t.stop());
       recorder = null;
-      cue.disabled = film.disabled = $("previewCue").disabled = false;
+      startAt.disabled = cue.disabled = film.disabled = $("previewCue").disabled = false;
       film.textContent = "Make 15s film";
     };
     try {
@@ -190,7 +195,7 @@
         save.hidden = false;
         status.textContent = "Film ready. Save it or play it back here.";
       };
-      cue.disabled = film.disabled = $("previewCue").disabled = true;
+      startAt.disabled = cue.disabled = film.disabled = $("previewCue").disabled = true;
       player.pause();
       player.hidden = $("saveClip").hidden = true;
       status.textContent = "Playing your selection privately. Keep this tab open.";

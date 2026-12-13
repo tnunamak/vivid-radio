@@ -27,7 +27,7 @@ test("a free-play hour ranges across the library, without repeating the same lea
     const next = program(songs, recent, "", [], random);
     assert.ok(!recent.slice(0, 12).some((p) => p.templates[0].title === next.templates[0].title));
     assert.notEqual(next.family, recent[0]?.family);
-    assert.ok(!recent.slice(0, 5).some((p) => p.form === next.form || p.scene === next.scene));
+    assert.ok(!("scene" in next) && !("form" in next));
     recent.unshift(next);
   }
   assert.ok(new Set(recent.map((p) => p.family)).size >= 15);
@@ -51,7 +51,7 @@ test("an exact duplicate lyric or title gets a rewrite before audio is ordered",
     165,
     async () => assert.fail("no lyric pitches on instrumental"),
     async (_, brief) => {
-      assert.match(brief, /Borrowed Shoes/);
+      assert.doesNotMatch(brief, /Borrowed Shoes/);
       return ++writes === 1 ? { ...ok, title: "Borrowed Shoes" } : ok;
     },
   );
@@ -68,9 +68,9 @@ test("guest requests, alternate hooks, and the previous record reach the writer"
     "The Summoning",
     [{ title: "Once", tags: "bass" }],
     180,
-    async () => ({ productionTurn: "change meter", pitches: [{ hook: "surprise" }] }),
+    async () => ({ pitches: [{ hook: "surprise" }] }),
     async (_, brief) => {
-      for (const phrase of ["Example", "The Summoning", "surprise", "bass", "change meter"])
+      for (const phrase of ["Example", "The Summoning", "surprise", "bass"])
         assert.ok(brief.includes(phrase));
       return {
         title: "Opera",
@@ -102,6 +102,48 @@ test("a malformed reply retries once, and an explicit instrumental request wins"
     })),
     /Instrumental only/,
   );
+});
+
+test("songwriting guidance lets the requested music choose its lyric instead of imposing a quirky plot", async () => {
+  const request =
+    "Write a sparse dance song about finishing my first year sober. Keep it funny and plain.";
+  const recent = [
+    { title: "Peels In The Drawer", lyrics: "[Verse]\nAn orange dries beside the stove." },
+    { title: "One Spoon, No Saucer", lyrics: "[Verse]\nI fixed the kitchen sink at dawn." },
+  ];
+  const plan = program(songs, recent, request, [], random);
+  let pitchPrompt, writerPrompt;
+  await compose(
+    plan,
+    request,
+    recent,
+    180,
+    async (system) => {
+      pitchPrompt = system;
+      return { pitches: [{ hook: "One year clearer" }] };
+    },
+    async (system, user) => {
+      writerPrompt = { system, brief: JSON.parse(user.split("\nAudition these hooks.")[0]) };
+      return {
+        title: "One Year Clearer",
+        caption: "A".repeat(100),
+        tags: ["dance pop"],
+        lyrics: "[Verse 1]\nI used to call that a Friday.\n".repeat(8),
+      };
+    },
+  );
+  assert.match(pitchPrompt, /different emotional centers/);
+  assert.doesNotMatch(pitchPrompt, /startling physical image|double meaning|one.*joke/i);
+  assert.equal(writerPrompt.brief.listener, request);
+  assert.doesNotMatch(
+    JSON.stringify(writerPrompt.brief),
+    /orange dries|kitchen sink|Peels In The Drawer|writingSpark|wordsIfSung/,
+  );
+  assert.match(pitchPrompt, /actual sung lines/);
+  assert.match(writerPrompt.system, /requested subject, language/);
+  assert.match(writerPrompt.system, /optional ideas/);
+  assert.match(writerPrompt.system, /short chant or a silly subject is welcome/);
+  assert.doesNotMatch(writerPrompt.system, /unexpected, specific title|a startling physical detail/);
 });
 
 test("an artist steers a run without trapping it on one reference", () => {

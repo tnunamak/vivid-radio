@@ -47,13 +47,19 @@ arrangement brief.
   link, or a plain list of songs (no credentialed APIs — public pages are
   scraped). Tracks are extracted, style-tagged, and stored; retune with
   "mix in \<name\>'s taste" to blend their shelf into the templates.
-- **Replay and share** — choose a timestamp and copy a link or make a 15-second
+- **Replay and share** — share the song, optionally choose a timestamp or make a 15-second
   portrait film on supported browsers. The last 160 distinct shared recordings
   survive archive rotation. Skipping a replay returns just you to live radio.
 - **Lyrics** — the player and film display lines matched in order to short audio transcripts.
   Times within each four-second window are estimates. Unmatched lines stay
   in the full lyric sheet.
-- **Likes** with visible counts, recent archive and shared skip during live radio.
+- **Live listening** — mute locally or tap a jellyfish to follow it. Station
+  shows what is on air and next in line. History starts a private replay
+  with pause and a way back to live radio.
+- **Voting** — a majority of active browser IDs must vote to skip the current
+  airing. One listener can confirm alone. A skip requires a playable successor.
+  Presence expires after 25 seconds without a live check-in. Votes clear on
+  rollover and restart. These are anonymous browser counts, not verified people.
 - **PWA** — installable, background playback, OS media controls.
 
 ## Endpoints
@@ -68,7 +74,7 @@ arrangement brief.
 | `POST /api/retune` | Set the station directive or clear it with `{"reset":true}` |
 | `POST /api/listeners` | Add a listener's taste (`{name, input}`) |
 | `POST /api/likes` | Like a track (`{id, by}`) |
-| `POST /api/skip` | Skip the current track (tagged `{via}`) |
+| `POST /api/skip` | Vote for this airing with `{listener,id,startedAt}` after checking in with `X-Jam-Listener` |
 | `GET /audio/:id` | Stream a generated track |
 | `GET /healthz` | Health check |
 
@@ -112,3 +118,33 @@ AZIZAM_API_KEY=… python3 scripts/index_styles.py
 ```
 
 Then commit — the station picks the new index up on restart.
+## Comparing writers offline
+
+For a small screening run, save a baseline writer and run the following with
+the gateway credentials already loaded. Use a new output directory for each
+model or revision. Each completed draft is cached for interrupted runs.
+
+```sh
+mkdir -p runtime/study
+git show caa176b:director.js > runtime/study/old.cjs
+node scripts/lyric-study.cjs runtime/study/old.cjs runtime/study
+node scripts/lyric-ballot.cjs make runtime/study/inputs.json runtime/study/jury
+node scripts/lyric-ballot.cjs score runtime/study/jury runtime/study/votes.json
+```
+
+Give each reader only their own randomly shuffled `blind.json`. Ask which
+lyric they would record for the brief, allowing rejection of all candidates.
+Return an array of objects with the comparison `id`, a choice ID or `none`
+in `winner`, and a specific `reason`. Keep the answer key private until voting ends.
+No audio is generated. The default study uses the fast gateway route for all
+three approaches, no library, no prior songs and a fixed three-minute target.
+Use STUDY_MODEL to change the route.
+
+In the initial pilot, two model readers both preferred the revised writer on
+four of six briefs. They split on piano house and both chose a separately
+written fourth entry on the country brief. That entry, Leave the Light Off,
+was written after inspecting other drafts. It is an editorial example outside
+the three-way comparison. The one-call writer needed a JSON format clarification
+during the run. Both readers passed four basic checks but only one preferred
+both traditional lyric excerpts to paraphrases. Both missed a Spanish agreement
+error. These are screening results, with no human preference or audio comparison.

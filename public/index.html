@@ -562,6 +562,7 @@
   .np-state:has(#modeChip:not([hidden])) {display:flex;position:absolute;bottom:calc(100% + 12px);left:4px}
   @media(max-width:360px){.shell .brandbar .brand{font-size:21px}.shell .brandbar{left:13px}}
 </style>
+<link rel="stylesheet" href="/player.css">
 </head>
 <body>
 <canvas id="sea"></canvas>
@@ -569,15 +570,17 @@
 <button class="lens" id="lensBtn" title="Switch the render style">◈ WATERCOLOR</button>
 
 <div id="tune" role="button" tabindex="0" aria-label="Listen live">
-  <div class="mast"><span>VIVID.FISH &nbsp; / &nbsp; RADIO</span><h1>Jellyfish <i>Jam</i></h1></div>
+  <div class="mast"><span>VIVID.FISH &nbsp; / &nbsp; RADIO</span><h1><svg class="jellyMark" aria-hidden="true" width="30" height="32" viewBox="0 0 32 34" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><path d="M3 17C3 0 29 0 29 17Q25 21 21 17Q16 21 11 17Q7 21 3 17Z"/><path d="M10 17C10 8 16 5 16 5S22 8 22 17M8 22c-4 6 4 4 0 9m8-9c-5 5 4 5-1 10m8-10c-4 5 3 4 0 8"/></svg>Jellyfish Jam</h1></div>
   <div class="invitation"><div class="listen"><svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M4 2L18 10 4 18Z"/></svg>Listen live</div>
     <span id="airTitle"></span></div>
 </div>
 <div class="shell">
-  <button id="send" aria-label="Share this moment" title="Share this moment" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 8 5-5 5 5M12 3v12M5 11H3.5v8A2 2 0 0 0 5.5 21h13a2 2 0 0 0 2-2v-8H19"/></svg></button>
+<button id="options" aria-label="Listening options" title="Listening options">•••</button>
+
   <header class="brandbar">
     <div class="mark"></div>
-    <div class="brand">Jellyfish <i>Jam</i></div>
+    <div class="brand"><svg class="jellyMark" aria-hidden="true" width="30" height="32" viewBox="0 0 32 34" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><path d="M3 17C3 0 29 0 29 17Q25 21 21 17Q16 21 11 17Q7 21 3 17Z"/><path d="M10 17C10 8 16 5 16 5S22 8 22 17M8 22c-4 6 4 4 0 9m8-9c-5 5 4 5-1 10m8-10c-4 5 3 4 0 8"/></svg>Jellyfish Jam</div>
+<button id="release" hidden>Exit follow ×</button>
   </header>
 
   <div class="deckgrid">
@@ -614,10 +617,11 @@
 
       <section class="deckpanel">
         <div class="face">
-          <button class="playbtn" id="playBtn" title="Play / pause" aria-label="Play"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path class="resume" fill="currentColor" stroke="none" d="M6 3.8Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z"/><path class="pause" stroke-width="4.1" d="M8 5.5v13M16 5.5v13"/></svg></button>
-          <button class="ghost" id="skipBtn" title="Skip for everyone" aria-label="skip for everyone"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l11 7-11 7z" fill="currentColor"/><path d="M19 5v14" stroke-width="2.5"/></svg></button>
-          <button class="ghost castbtn" id="castBtn" title="Cast to a TV or speaker" aria-label="cast to a TV or speaker"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8V5q0-1 1-1h16q1 0 1 1v14q0 1-1 1h-5M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.1"/></svg></button>
-          <button class="ghost" id="sleepBtn" title="Sleep timer: off" aria-label="sleep timer: off"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M19.8 15.2A8.9 8.9 0 0 1 8.9 3.5a9 9 0 1 0 10.9 11.7Z"/><path d="M17 3v5m-2.5-2.5h5"/></svg><span id="sleepLbl"></span></button>
+<button class="archbtn" id="archiveBtn" aria-label="Station and history" title="Live station and history"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v6h6M3.8 9a9 9 0 1 1 .4 7M12 7v5l3 2"/></svg><span hidden id="archCount"></span><span>Station</span></button><button class="consoleTab" id="consoleTab" title="Request a sound" aria-label="Request a sound" aria-controls="console" aria-expanded="false"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h5m4 0h9M3 17h9m4 0h5"/><circle cx="10" cy="7" r="2.4"/><circle cx="14" cy="17" r="2.4"/></svg><span>Request</span></button><button id="send" aria-label="Share song" title="Share song" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 8 5-5 5 5M12 3v12M5 11H3.5v8A2 2 0 0 0 5.5 21h13a2 2 0 0 0 2-2v-8H19"/></svg><span>Share</span></button>
+          <button class="playbtn" id="playBtn" title="Play / pause" aria-label="Play"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path class="resume" fill="currentColor" stroke="none" d="M6 3.8Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z"/><path class="pause" stroke-width="4.1" d="M8 5.5v13M16 5.5v13"/></svg><svg class="speaker" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="soundOn" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="soundOff" d="m16 9 6 6m0-6-6 6"/></svg><span id="playLabel">Mute</span></button>
+          <button class="ghost" id="skipBtn" title="Vote to skip" aria-label="Vote to skip"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l11 7-11 7z" fill="currentColor"/><path d="M19 5v14" stroke-width="2.5"/></svg><span id="skipLabel">Vote skip</span></button>
+
+
           <input type="range" id="volume" min="0" max="100" value="90" title="Volume">
           <canvas class="vu" id="vu" width="216" height="80"></canvas>
           <div class="counters">
@@ -638,11 +642,13 @@
       <div class="ticker" id="ticker"></div>
 
       <div class="console" id="console" role="region" aria-label="Station console" hidden>
-      <div class="console-bar"><span>Jellyfish Jam</span><button id="consoleClose" class="console-close" type="button">Done</button></div>
-      <section class="panel">
-        <h2>Retune the station</h2>
+      <div class="console-bar"><nav aria-label="Station"><button data-tab="live">On air</button><button data-tab="history">History</button><button data-tab="request">Request</button><button data-tab="options">More</button></nav><button id="consoleClose" class="console-close" type="button">Done</button></div>
+      <section class="panel" data-view="live"><h2>Live now <span id="here"></span></h2><button id="onAir"></button><p id="stationSound"></p><button class="soft" id="clearSound" hidden>Clear request for everyone</button><button class="soft" id="toLive" hidden>Join live radio</button></section>
+      <section class="panel" data-view="request">
+        <h2>Choose the station’s sound</h2>
+        <p>New songs will follow your request for everyone until someone changes it. The current song keeps playing.</p>
         <div class="directive-now" id="directiveNow">Choose a sound for everyone listening.</div>
-        <label for="influence" class="influence">Tim’s taste
+        <label for="influence" class="influence">Blend with Tim’s taste
           <select id="influence">
             <option value="0">Off · request only</option>
             <option value="35" selected>Light touch</option>
@@ -653,14 +659,13 @@
         <form class="retune-row" id="retuneForm">
           <input type="text" id="directiveInput" placeholder="Try an artist, a song, or a feeling" maxlength="300">
           <input type="text" name="by" id="byInput" placeholder="Name (optional)" maxlength="40">
-          <button class="ghost" type="submit"><img data-icon="retune" alt="" style="width:36px;height:36px"> Retune</button>
+          <button class="ghost" type="submit"><img data-icon="retune" alt="" style="width:36px;height:36px"> Send request</button>
         </form>
         <div class="quickmsg" id="retuneStatus" role="status"></div>
         <div class="chips" id="chips"></div>
       </section>
 
-      <section class="panel">
-        <h2><span class="dot"></span>listeners' taste</h2>
+      <details class="panel" data-view="request"><summary>Use a playlist or artist catalog</summary>
         <form class="quick-row" id="quickForm">
           <input id="quickQ" placeholder="an artist or song — or a few, comma separated" autocomplete="off" maxlength="120" aria-label="artist or song to anchor the station to">
           <button class="ghost" type="submit"><img data-icon="retune" alt="" style="width:32px;height:32px"> turn the station</button>
@@ -673,27 +678,28 @@
           <input type="text" id="listenerInput" placeholder="spotify username, playlist link, or songs" maxlength="400">
           <button class="ghost" type="submit"><img data-icon="retune" alt="" style="width:28px;height:28px"> ADD TASTE</button>
         </form>
+      </details>
+      <section class="panel" data-view="options">
+        <h2>Listening options</h2>
+        <div class="utilities"><button class="ghost castbtn" id="castBtn" title="Cast to a TV or speaker" aria-label="cast to a TV or speaker"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8V5q0-1 1-1h16q1 0 1 1v14q0 1-1 1h-5M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.1"/></svg><span>Cast audio</span></button><button class="ghost" id="sleepBtn" title="Sleep timer: off" aria-label="sleep timer: off"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M19.8 15.2A8.9 8.9 0 0 1 8.9 3.5a9 9 0 1 0 10.9 11.7Z"/><path d="M17 3v5m-2.5-2.5h5"/></svg><span id="sleepLbl"></span><span>Sleep timer</span></button></div>
+        <p>Sleep stops playback on this device after 30, 60 or 90 minutes. Tap again to change the time.</p>
+        <p>Tap a jellyfish to follow it. Drag to explore or pinch to zoom.</p>
+        <details><summary>Station activity</summary><div class="feed" id="feed"></div></details>
       </section>
-
-      <section class="panel">
-        <h2><span class="dot"></span>studio feed</h2>
-        <div class="feed" id="feed"></div>
-      </section>
-
-      <section class="panel">
-        <h2><span class="dot"></span>up next in the tank</h2>
+      <section class="panel" data-view="live">
+        <h2>Up next</h2><p>In play order. New requests can change the queue.</p>
         <div id="queue"></div>
       </section>
 
-      <section class="panel" id="wakePanel">
-        <h2 id="wakeHead">THE WAKE — recently aired · tap a jelly to replay it</h2>
-        <p class="wakesub">newest first · replaying doesn't interrupt the live station</p>
+      <section class="panel" id="wakePanel" data-view="history">
+        <h2 id="wakeHead">Private replays</h2>
+        <p class="wakesub">Tap a song to listen from the beginning. Everyone else stays live.</p>
         <div id="history"></div>
       </section>
       </div>
 
-      <button class="consoleTab" id="consoleTab" title="open the station console" aria-label="open the station console" aria-controls="console" aria-expanded="false"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h5m4 0h9M3 17h9m4 0h5"/><circle cx="10" cy="7" r="2.4"/><circle cx="14" cy="17" r="2.4"/></svg></button>
-      <button class="archbtn" id="archiveBtn" aria-label="Recently played" title="archive — recently aired"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v6h6M3.8 9a9 9 0 1 1 .4 7M12 7v5l3 2"/></svg><span hidden id="archCount"></span></button>
+
+
       <svg class="constell" id="constell" aria-label="archive constellation"></svg>
       <div class="corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     </div>
@@ -702,9 +708,11 @@
   <footer id="foot">jellyfish jam · a vivid.fish habitat</footer>
 </div>
 
+<dialog id="vote" aria-labelledby="voteTitle"><h2 id="voteTitle">Vote to skip?</h2><p id="voteBody"></p><div><button id="cancelVote">Cancel</button><button id="confirmVote">Vote to skip</button></div></dialog>
 <dialog id="moment" aria-labelledby="momentHeading">
-  <header><span id="momentHeading">Send a moment</span><button id="closeMoment" aria-label="Close">×</button></header>
+  <header><span id="momentHeading">Share song</span><button id="closeMoment" aria-label="Close">×</button></header>
   <div class="momentRow"><img alt="" id="momentCover"><div><div id="momentTitle"></div><output id="momentTime"></output></div></div>
+  <label class="startAt"><input type="checkbox" id="startAt">Start at <span id="startTime"></span></label>
   <p id="momentQuote"></p>
   <input type="range" id="momentCue" min="0" step="1" aria-label="Start at">
   <button id="sendLink" disabled>Share link</button>
@@ -717,17 +725,11 @@
 
 <div id="sheet" class="sheet" hidden>
   <div class="sheet-card">
-    <img id="sheetCover" alt="" hidden>
-    <div class="sheet-head"><b id="sheetTitle">—</b><button id="sheetClose" class="mini" type="button">✕</button></div>
-    <div id="sheetMeta" class="sheet-meta"></div>
-    <div id="sheetTags" class="np-tags"></div>
-    <div id="sheetNote" class="np-note"></div>
-    <details id="scoreNotes" hidden style="margin: 12px 0">
-      <summary style="cursor:pointer">Inside the arrangement</summary>
-      <p id="scoreCaption" style="line-height:1.55"></p>
-    </details>
-    <div id="sheetFrom" class="np-from" style="white-space:pre-wrap"></div>
-    <pre id="sheetLyrics" class="sheet-lyrics"></pre>
+    <div class="sheet-head"><span>Song details</span><button id="sheetClose" type="button" aria-label="Close details">×</button></div>
+    <div class="record"><img id="sheetCover" alt="" hidden><div><b id="sheetTitle"></b><div id="sheetMeta"></div><div id="sheetTags"></div></div></div>
+    <details id="scoreNotes" hidden><summary>About the music</summary><p id="sheetNote"></p><p id="scoreCaption"></p><div id="sheetFrom"></div></details>
+    <h2>Lyrics</h2>
+    <div id="sheetLyrics" class="sheet-lyrics"></div>
   </div>
 </div>
 <script>
@@ -983,6 +985,11 @@ function drawVU() {
 let state = null;
 let clockOffset = 0;
 const shared = JSON.parse($("sharedRecord")?.textContent || "null");
+const listener = LS.get("listener", null) || Array.from(crypto.getRandomValues(new Uint8Array(16)), x=>x.toString(16).padStart(2,"0")).join("");
+LS.set("listener", listener);
+function leaveRoom(){
+  fetch("/api/leave",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({listener}),keepalive:true}).catch(()=>{});
+}
 let joined = false;
 let wantsAudio = false;
 let mode = shared ? "archive" : "live";            // live | archive
@@ -1042,7 +1049,7 @@ function render(state) {
   const playing = !audio.paused && cur;
 
   const lw = $("liveWord");
-  lw.textContent = mode === "archive" ? "REPLAY" : playing ? "LIVE" : "PAUSED";
+  updatePlayBtn();
   lw.classList.toggle("enc", !playing);
   $("archCount").textContent = (state.history || []).length;
 
@@ -1101,7 +1108,16 @@ function render(state) {
 
   $("modeChip").hidden = mode !== "archive";
   $("send").hidden = !cur;
-  $("skipBtn").setAttribute("aria-label", mode === "archive" ? "Return to live radio" : "Skip for everyone");
+  const privatePlay = mode === "archive";
+  const skipLabel = privatePlay ? "Go live" : state.room?.voted ? "Voted" : "Vote skip";
+  $("skipLabel").textContent = skipLabel;
+  $("skipBtn").title = privatePlay ? "Return to live radio" : "Vote to skip for everyone";
+  $("skipBtn").setAttribute("aria-label", $("skipBtn").title);
+  $("onAir").textContent = state.current?.title || "Waiting for the next song";
+  $("here").textContent = state.room?.listeners ? state.room.listeners+" listening" : "";
+  $("clearSound").hidden = !state.directive?.text;
+  $("stationSound").textContent = state.directive?.text ? "Requested sound · "+state.directive.text : "Free play · Inspired by Tim’s library";
+  $("toLive").hidden = !privatePlay;
 
   const d = state.directive;
   const influence = $("influence");
@@ -1109,6 +1125,10 @@ function render(state) {
   $("directiveNow").textContent = d?.text
     ? `Tuned to “${d.text}” · ${setting?.text || "Light touch"}${d.by ? " · " + d.by : ""}`
     : "Free play · Original music drawn from Tim’s collection";
+  if (d && $("influence").dataset.tuning !== String(d.at)) {
+    $("influence").dataset.tuning = String(d.at);
+    if (!$("directiveInput").value && setting) influence.value=setting.value;
+  }
   const rs = state.retuneStatus;
   const next = state.queue.find(t => t.tuningAt === rs?.at);
   $("retuneStatus").textContent = !rs?.at ? ""
@@ -1196,9 +1216,10 @@ function updateLyrics() {
   // the playhead once, on the first playing frame, and only if it starts late
   if (!joinProbe && mode === "live" && !audio.paused) {
     joinProbe = true;
-    if (audio.currentTime > 20) {
+    if (audio.currentTime > 20 && !LS.get("followHint",false)) {
+      LS.set("followHint",true);
       joinedToast = true;
-      jamToast(`you joined at ${fmtDur(audio.currentTime)} of this track — the whole school is here for this moment`);
+      jamToast("Live with everyone · Tap a jellyfish to follow");
     }
   }
   if (!$("sheet").hidden && openDetailId === (t && t.id)) {
@@ -1206,7 +1227,7 @@ function updateLyrics() {
     for (let i = 0; i < lines.length; i++) {
       const on = i === li;
       lines[i].classList.toggle("active", on);
-      if (on) lines[i].scrollIntoView({ block: "nearest", behavior: "smooth" });
+
     }
   }
 }
@@ -1215,14 +1236,14 @@ audio.addEventListener("timeupdate", updateLyrics);
 function openDetail(t) {
   if (!t) return;
   $("sheetTitle").textContent = t.title || "untitled";
-  const likeN = (state && state.likes && state.likes[t.id]) || 0;
+
   const when = t.airedAt ? "aired " + fmtTime(t.airedAt)
-    : t.startedAt ? "on air now" : t.airedAt === null ? "saved before airing" : "in the queue";
+    : t.id === state?.current?.id ? "Live now" : t.id === archiveTrack?.id ? "Private replay" : t.airedAt === null ? "saved before airing" : "in the queue";
   $("sheetMeta").textContent =
-    `${when} · ${fmtDur(t.durationSec)} · ♥ ${likeN} · track ${String(t.id).slice(0, 8)}`;
+    `${when} · ${fmtDur(t.durationSec)}`;
   const tags = $("sheetTags");
   tags.innerHTML = "";
-  for (const g of String(t.tags || "").split(",")) {
+  for (const g of String(t.tags || "").split(",").slice(0,2)) {
     const chip = document.createElement("span");
     chip.className = "tag";
     chip.textContent = g.trim();
@@ -1250,6 +1271,8 @@ function openDetail(t) {
   const sc = $("sheetCover");
   if (t.cover) { sc.src = "/cover/" + t.id; sc.hidden = false; } else { sc.hidden = true; }
   $("sheet").hidden = false;
+  $("sheetClose").focus({preventScroll:true});
+  document.querySelector(".sheet-card").scrollTop = 0;
   updateLyrics();
 }
 let openDetailId = null;
@@ -1359,7 +1382,7 @@ function renderList(el, tracks, archive) {
   el.innerHTML = "";
   if (!tracks.length) {
     el.innerHTML = archive
-      ? `<div class="empty wake-empty"><img src="${icon("sleep")}" alt=""><span>the wake is empty — the first song is still being written</span></div>`
+      ? `<div class="empty wake-empty"><img src="${icon("sleep")}" alt=""><span>Recently played songs will appear here.</span></div>`
       : `<div class="empty">the studio is writing the next song…</div>`;
     return;
   }
@@ -1390,7 +1413,11 @@ function renderList(el, tracks, archive) {
     info.title = "all the details";
     info.onclick = (e) => { e.stopPropagation(); openDetail(t); };
     row.appendChild(info);
-    if (archive) row.onclick = () => playArchive(t);
+    if (archive) {
+      row.onclick = () => { setConsole(false); playArchive(t); };
+      row.tabIndex = 0;
+      row.onkeydown = e => {if(e.target===row && e.key==="Enter")row.click();};
+    }
     el.appendChild(row);
   });
   if (archive && tracks.length > wakeShown) {
@@ -1416,7 +1443,7 @@ function alignLive(force) {
   if (cur.id !== playingId || cur.startedAt !== playingSince || force) {
     playingSince = cur.startedAt;
     playingId = cur.id;
-    audio.src = "/audio/" + cur.id;
+    audio.src = "/audio/" + cur.id + (audio.muted ? "?replay=1" : "");
     pendingSeek = Math.max(0, Math.min(el, (cur.durationSec || 120) - 1));
     /* casting: the phone stays a remote — keep the element synced but silent,
        or every track change doubles the audio (phone + receiver at once).
@@ -1438,17 +1465,22 @@ audio.onended = () => {
   // Only a new broadcast (including another airing of this recording)
   // can restart playback. One listener reaching the end cannot skip for all.
   clearInterval(endWait);
+  fetchState();
   endWait = setInterval(() => {
-    if (mode !== "live" || !wantsAudio || !audio.ended) {
+    if (mode !== "live" || !wantsAudio || slept || audio.muted || !audio.ended) {
       clearInterval(endWait);
       return;
     }
     fetchState();
-  }, 900);
+  }, 450);
 };
 function updatePlayBtn() {
   const b = $("playBtn");
-  b.setAttribute("aria-label", audio.paused ? "Play" : "Pause");
+  const live = mode === "live" && !castCtrl;
+  const label = live && (!audio.paused || audio.muted) ? (audio.muted ? "Unmute" : "Mute") : audio.paused ? "Play" : "Pause";
+  $("playLabel").textContent = b.title = label;
+  b.setAttribute("aria-label",label);
+  $("liveWord").textContent = mode === "archive" ? "PRIVATE REPLAY" : audio.muted ? "LIVE · MUTED" : slept ? "SLEEP TIMER ENDED" : "LIVE RADIO";
 
 }
 
@@ -1462,6 +1494,8 @@ function setMode(m) {
   if (state) render(state);
 }
 function playArchive(t, start = 0) {
+  if(mode==="live") leaveRoom();
+  audio.muted=false;
   wantsAudio = true; slept = false;
   pendingSeek = start;
   mode = "archive"; archiveTrack = t; playingId = null;
@@ -1478,6 +1512,18 @@ $("playBtn").onclick = () => {
   if (castCtrl) { slept = false; castCtrl.playOrPause(); return; }
   const cur = currentTrack();
   if (!cur) { fetchState().then(() => alignLive(true)); return; }
+  if (mode === "live" && (!audio.paused || audio.muted)) {
+    audio.muted = !audio.muted;
+    if (audio.muted) {leaveRoom();jamToast("Muted here. The station keeps playing.");}
+    else {
+      wantsAudio=true; slept=false;
+      if (audio.ended || audio.paused) playingId=null;
+      fetchState();
+    }
+    updatePlayBtn();
+    return;
+  }
+  audio.muted=false;
   wantsAudio = audio.paused;
   if (!wantsAudio) { audio.pause(); return; }
   slept = false;
@@ -1537,7 +1583,7 @@ function jamToast(msg) {
   if (!el) {
     el = document.createElement("div");
     el.id = "jamToast";
-    el.style.cssText = "position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:90;" +
+    el.style.cssText = "position:fixed;pointer-events:none;left:50%;top:calc(env(safe-area-inset-top) + 100px);width:max-content;transform:translateX(-50%);z-index:90;" +
       "background:rgba(4,11,19,.92);border:1px solid var(--border-strong);border-radius:10px;" +
       "padding:10px 14px;font:500 12px var(--mono);color:var(--sand);max-width:86vw;text-align:center;";
     document.body.appendChild(el);
@@ -1605,24 +1651,30 @@ setInterval(() => {
 }, 10000);
 
 /* ------------------------------------------------------------ console drawer */
-function setConsole(open, restoreFocus = false) {
-  $("console").hidden = !open;
-  $("consoleTab").setAttribute("aria-expanded", String(open));
-  if (restoreFocus) $("consoleTab").focus({ preventScroll: true });
+function setConsole(open, restoreFocus = false, view = "live") {
+  const drawer = $("console");
+  drawer.hidden = !open;
+  $("consoleTab").setAttribute("aria-expanded", String(open && view==="request"));
+  if (restoreFocus) $("archiveBtn").focus({preventScroll:true});
+  if (!open) return;
+  drawer.querySelectorAll("[data-view]").forEach(panel=>panel.hidden=panel.dataset.view!==view);
+  drawer.querySelectorAll("[data-tab]").forEach(tab=>tab.setAttribute("aria-pressed",String(tab.dataset.tab===view)));
+  drawer.scrollTop=0;
 }
-$("consoleTab").onclick = () => setConsole($("console").hidden);
-$("consoleClose").onclick = () => setConsole(false, true);
-$("archiveBtn").onclick = () => {
-  $("console").hidden = false;
-  $("consoleTab").setAttribute("aria-expanded", "true");
-  const h = $("history");
-  if (h) h.scrollIntoView({ behavior: "smooth", block: "start" });
-  const p = $("wakePanel");
-  p.classList.add("flash");
-  setTimeout(() => p.classList.remove("flash"), 1400);
-};
-window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !$("console").hidden) setConsole(false, $("console").contains(document.activeElement));
+document.querySelectorAll("[data-tab]").forEach(tab=>tab.onclick=()=>setConsole(true,false,tab.dataset.tab));
+$("consoleTab").onclick = () => setConsole(true,false,"request");
+$("archiveBtn").onclick = () => setConsole(true);
+$("options").onclick = () => setConsole(true,false,"options");
+$("consoleClose").onclick = () => setConsole(false,true);
+$("clearSound").onclick=async()=>{await tuneStation("");};
+$("onAir").onclick=()=>openDetail(state?.current);
+$("toLive").onclick=()=>{setConsole(false);setMode("live");};
+$("release").onclick=()=>window.dispatchEvent(new Event("jam:release"));
+window.addEventListener("jam:follow",e=>$("release").hidden=!e.detail.active);
+window.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
+  if (!$("sheet").hidden) $("sheetClose").click();
+  else if (!$("console").hidden) setConsole(false,true);
 });
 
 /* ------------------------------------------------------------ constellation archive:
@@ -1657,22 +1709,38 @@ function renderConstell() { return; /* retired — see the Wake in the console d
 
 /* ------------------------------------------------------------ keyboard */
 window.addEventListener("keydown", (e) => {
-  if (e.code !== "Space" || $("moment").open) return;
+  if (e.code !== "Space" || document.querySelector("dialog[open]") || e.target.closest("button,[role=button]")) return;
   const t = e.target;
   if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
   e.preventDefault();
   $("playBtn").click();
 });
 
-$("skipBtn").onclick = async () => {
+let proposed;
+$("skipBtn").onclick = () => {
   if (mode === "archive") { setMode("live"); return; }
+  if (!state?.current || !state.queue.length) return jamToast("No next song is ready yet.");
+  if (audio.muted || !wantsAudio) return jamToast("Listen live to vote.");
+  const {id,startedAt,title} = state.current;
+  proposed = {id,startedAt,listener};
+  const {votes,needed,voted} = state.room || {votes:0,needed:1,voted:false};
+  $("voteTitle").textContent = needed === 1 ? "Skip for everyone?" : "Vote to skip?";
+  $("voteBody").textContent = needed === 1
+    ? "You're the only listener. This ends “"+title+"” on the shared station."
+    : votes+" of "+needed+" votes. A majority ends “"+title+"” for everyone.";
+  $("confirmVote").textContent = needed===1 ? "Skip for everyone" : voted ? "Already voted" : "Vote to skip";
+  $("confirmVote").disabled=voted && votes<needed;
+  $("vote").showModal();
+};
+$("cancelVote").onclick=()=>$("vote").close();
+$("confirmVote").onclick=async()=>{
+  $("vote").close();
   try {
-    const r = await fetch("/api/skip", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ via: "button" }) });
-    if (!r.ok) throw new Error("http " + r.status);
-    jamToast("skipped for everyone — the station moved on");
-  } catch {
-    jamToast("the skip didn't land — the station is restarting, try again");
-  }
+    const r=await fetch("/api/skip",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(proposed)});
+    if(!r.ok)throw Error();
+    const v=await r.json();
+    jamToast(v.stale?"The station changed. Vote again if you still want to skip.":v.skipped?"Skipped for everyone":v.votes+" of "+v.needed+" votes to skip");
+  } catch {jamToast("Couldn’t register your vote.");}
   fetchState();
 };
 
@@ -1752,7 +1820,7 @@ function setMediaSession(t) {
 async function fetchState() {
   const t0 = Date.now();
   try {
-    const r = await fetch(joined && wantsAudio && !slept && mode === "live" ? "/api/state" : "/api/state?preview=1");
+    const r = await fetch(joined && wantsAudio && !audio.muted && !slept && mode === "live" ? "/api/state" : "/api/state?preview=1", {headers:{"X-Jam-Listener":listener}});
     if (!r.ok) return;
     const t1 = Date.now();
     const st = await r.json();
@@ -2198,9 +2266,31 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     { r: 12.0, h: 5.6, z: -18.0, size: .44, speed: .015, phase: 2.9 },
   ].map((cfg, i) => {
     const j = makeJelly(cfg.size, SCHOOL_TONES[i % 5], SCHOOL_TONES[(i + 2) % 5], i < 4 ? 9 : 6, false);
-    return { j, ...cfg, idx: i };
+    const a=cfg.phase;
+    return {j,...cfg,homeZ:cfg.z,idx:i,x:Math.cos(a)*cfg.r,y:cfg.h,z:cfg.z+Math.sin(a)*1.1,
+      vx:-Math.sin(a)*cfg.speed*cfg.r,vy:0,vz:Math.cos(a)*cfg.speed*1.1,tx:0,ty:0,tz:0};
   });
   const tintVec = new THREE.Color(), worldTint = new THREE.Color(TAXI.aqua);
+  let voyageGlow=0, followed=null;
+  const raycaster=new THREE.Raycaster(), pointerNdc=new THREE.Vector2();
+  const followables=[{j:lead,label:"the lead"},...school.map((m,i)=>({j:m.j,label:"schoolmate "+(i+1)})),
+    {j:juvenile,label:"the arriving jelly"},...archivePool.map((m,i)=>({j:m.j,label:"archive jelly "+(i+1)})),
+    ...motePool.map((m,i)=>({j:m.j,label:"listener jelly "+(i+1)}))];
+  const halo=new THREE.Mesh(new THREE.TorusGeometry(1.05,.012,6,72),
+    new THREE.MeshBasicMaterial({color:0xffd9a8,transparent:true,opacity:.36,depthWrite:false,blending:THREE.AdditiveBlending}));
+  halo.visible=false;scene.add(halo);
+  function releaseFollow(){
+    if(!followed)return;
+    followed=null;halo.visible=false;
+    window.dispatchEvent(new CustomEvent("jam:follow",{detail:{active:false}}));
+  }
+  function followJelly(item){
+    if(followed===item)return releaseFollow();
+    followed=item;
+    window.dispatchEvent(new CustomEvent("jam:follow",{detail:{active:true,label:item.label}}));
+  }
+  window.addEventListener("jam:release",releaseFollow);
+  window.addEventListener("keydown",e=>{if(e.key==="Escape")releaseFollow();});
   function setTint(j, tone) {
     tintVec.setHex(tone);
     // Preserve the bell's internal light and use true separate hues on its strands.
@@ -2241,6 +2331,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       setTint(item.j, kind === "archive" ? trackTone(row.track) : [TAXI.aqua, TAXI.glass, TAXI.sand][Math.floor(stableSeed(row.key) * 3)]);
     });
   }
+  // Every recording has its own water color. Carry the last one forward
+  // until a refracting wave from the school reveals the new recording.
+  let waterKey = "", fromHue = 0, toHue = 0, crossing = 1;
   function reconcile(s) {
     const unique = new Map(), knownListeners = new Map();
     for (const track of Array.isArray(s?.history) ? s.history : []) {
@@ -2255,11 +2348,21 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     const shelf = [...knownListeners].map(([key]) => ({ key }));
     const next = s?.queue?.[0];
     const key = JSON.stringify([
-      s?.current?.id, s?.current?.tags, next?.id, next?.tags, s?.station?.generating === true,
+      s?.current?.id, s?.current?.startedAt, s?.current?.tags, next?.id, next?.tags, s?.station?.generating === true,
       tracks.map(({key, track}) => [key, track.tags, s?.likes?.[key]]), shelf.map(({key}) => key),
     ]);
     if (key === signature) return;
+    const arriving=s?.current?.id&&signature&&s.current.id!==JSON.parse(signature)[0];
     signature = key;
+    if(arriving)voyageGlow=1;
+    if (s?.current?.id && waterKey !== s.current.id) {
+      fromHue += (toHue - fromHue) * crossing;
+      const variation = stableSeed(s.current.id + "/tide");
+      const tone = (variation - .5) * 2.35;
+      toHue = waterKey && Math.abs(tone-fromHue)<.52 ? tone + (tone>0 ? -.95 : .95) : tone;
+      crossing = waterKey ? 0 : 1;
+      waterKey = s.current.id;
+    }
     leadTone = trackTone(s?.current); setTint(lead, leadTone); worldTint.setHex(leadTone);
     const nextState = next?.id ? "ready" : s?.station?.generating === true ? "shaping" : "";
     if (nextState !== juvenileState && juvenileState === "") juvenileSize = .09;
@@ -2331,10 +2434,12 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   const postMat = new THREE.ShaderMaterial({
     uniforms: {
       uTex: { value: rt.texture }, uRes: { value: new THREE.Vector2(2, 2) },
+      uWater: { value: new THREE.Vector3(0,0,1) },
       uLens: { value: styleIdx }, uPrevious: { value: styleIdx }, uFade: { value: 1 },
     },
     vertexShader: `varying vec2 vUv;void main(){vUv=uv; gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader: `varying vec2 vUv; uniform sampler2D uTex; uniform vec2 uRes;
+      uniform vec3 uWater;
       uniform int uLens; uniform int uPrevious; uniform float uFade;
       float luminance(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
       float grain(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -2380,9 +2485,32 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
         return (lit/(.84+lit*.38))*(1.-.60*dot(z,z))+noise*.022;
       }
       void main(){
-        vec3 incoming=look(uLens,vUv);
+        vec2 uv=vUv;
+        float shift=uWater.y;
+        float lip=0.;
+        float foam=0.;
+        if(uWater.z<1.){
+          vec2 p=vUv-vec2(.5,.56);
+          p.x*=uRes.x/uRes.y;
+          float r=length(p);
+          float theta=atan(p.y,p.x+.00001);
+          float span=length(vec2(.5*uRes.x/uRes.y,.56));
+          float front=mix(-.18,span+.24,uWater.z);
+          float d=r-front+.018*sin(theta*5.+front*10.)+.011*cos(theta*9.-front*5.);
+          shift=mix(uWater.y,uWater.x,smoothstep(-.12,.12,d));
+          lip=exp(-abs(d)*34.);
+          foam=exp(-abs(d+.055)*19.)*(.5+.5*cos(130.*d+theta*3.));
+          uv=clamp(uv+(vUv-.5)*(.026*lip-.013*foam),vec2(.001),vec2(.999));
+        }
+        vec3 incoming=look(uLens,uv);
         vec3 col=incoming;
-        if(uFade<.999) col=mix(look(uPrevious,vUv),incoming,uFade);
+        if(uFade<.999) col=mix(look(uPrevious,uv),incoming,uFade);
+        // Turn cool water through violet and turquoise, keeping warm bells luminous.
+        vec3 axis=vec3(.57735027);
+        float angle=shift*(.18+.82*smoothstep(-.06,.16,col.b-col.r));
+        vec3 rotated=col*cos(angle)+cross(axis,col)*sin(angle)+axis*dot(axis,col)*(1.-cos(angle));
+        col=mix(col,rotated,.9);
+        col+=vec3(.26,.54,.65)*lip+vec3(.44,.22,.42)*foam;
         gl_FragColor=vec4(max(col,vec3(0.)),1.);
       }`,
   });
@@ -2407,11 +2535,23 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       twoFinger = true;
     } else if (pts.size === 1) {
       const now = performance.now();
-      if (now - lastTap < 320) { yaw = 0; pitch = 0; camDist = 12.0; panX = 0; panY = 0; yawVel = pitchVel = 0; }
+      if (lastTap && now - lastTap < 320) { moved = 10; releaseFollow(); yaw = 0; pitch = 0; camDist = 12.0; panX = 0; panY = 0; yawVel = pitchVel = 0; }
     }
   });
   window.addEventListener("pointerup", (e) => {
-    if (pts.has(e.pointerId) && moved < 8 && !twoFinger) { tapPulse = true; lastTap = performance.now(); }
+    if (pts.has(e.pointerId) && moved < 8 && !twoFinger) {
+      const rect=canvas.getBoundingClientRect();
+      pointerNdc.set(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
+      raycaster.setFromCamera(pointerNdc,camera);
+      const visible=followables.filter(item=>item.j.group.visible);
+      const hits=raycaster.intersectObjects(visible.map(item=>item.j.bell),false);
+      let root=hits[0]?.object;
+      while(root&&!visible.some(item=>item.j.group===root))root=root.parent;
+      const item=root&&visible.find(candidate=>candidate.j.group===root);
+      if(item)followJelly(item);
+      else {tapPulse=true;releaseFollow();}
+      lastTap=performance.now();
+    }
     pts.delete(e.pointerId);
     if (pts.size < 2) twoFinger = false;
   });
@@ -2478,7 +2618,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   resize();
 
   const _right = new THREE.Vector3(), _up = new THREE.Vector3(), _focus = new THREE.Vector3();
-  const camTarget = new THREE.Vector3();
+  const camTarget = new THREE.Vector3(), focusGoal = new THREE.Vector3();
   camera.position.set(0, 1.3, 12);
   let frameId = 0, lastFrame = 0, worldTime = 0, worldFrames = 0, lost = false;
   let priorTrack = "", priorAudio = null, beatHit = 0, beatEnv = 0, kickFloor = 0, prevKick = 0, lastBeat = -10;
@@ -2531,8 +2671,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     j.stillTents = reduced;
     for (let i = 0; i < j.rings.length; i++) {
       const ring = j.rings[i];
-      ring.visible = !reduced && showRings && beatEnv > .45;
-      if (ring.visible) { ring.rotation.z += dt * (i ? -.12 : .20); ring.material.opacity = .08 + .17 * beatEnv; }
+      ring.visible = !reduced && showRings && beatEnv > .025;
+      if (ring.visible) { ring.rotation.z += dt * (i ? -.12 : .20); ring.material.opacity = .035 + .06 * beatEnv; }
     }
   }
 
@@ -2574,7 +2714,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     if (!reduced && playing && k > .12 && kickFlux > .035 && k > kickFloor + .05 && a - lastBeat > .22) {
       lastBeat = a; beatHit = 1;
     }
-    beatHit *= Math.pow(.038, dt); beatEnv *= Math.pow(.075, dt);
+    beatHit *= Math.pow(.16, dt); beatEnv *= Math.pow(.38, dt);
+    voyageGlow *= Math.exp(-dt*.38);
     slowLevel += (loud - slowLevel) * (1 - Math.exp(-dt * 1.1));
     if (loud < Math.max(.115, slowLevel + .04)) dropArmed = true;
     if (!reduced && playing && listenWarm > .7 && dropArmed && a - lastDrop > 3.8 &&
@@ -2595,28 +2736,36 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       const ago = t - wave - delay;
       return ago > 0 && ago < .42 ? Math.sin(ago / .42 * Math.PI) : 0;
     };
-    /* the lead surges upward on every kick, then settles — pronounced,
-       legible musical choreography, not a screensaver wobble */
-    lead.group.position.set(.34 * Math.sin(t * .24), .52 + yDrift + breathing + (reduced ? 0 : beatHit * .20), .22 * Math.sin(t * .16));
-    lead.group.rotation.set(.10 + .05 * Math.sin(t * .27) - (reduced ? 0 : beatHit * .06), t * .115, -.39 + .11 * Math.sin(t * .22));
-    animateBell(lead, t, dt, reduced ? 0 : breath(t, beatHit, 0), reduced ? .15 : .20 + beatHit*.62 + slowLevel*.30, reduced, true);
+    // Keep the lead buoyant while phrase-level changes move the school.
+    lead.group.position.set(.34*Math.sin(t*.24),.52+yDrift+breathing+(reduced?0:beatHit*.035),.22*Math.sin(t*.16));
+    lead.group.rotation.set(.10+.05*Math.sin(t*.27)-(reduced?0:beatHit*.012),t*.115,-.39+.11*Math.sin(t*.22));
+    animateBell(lead,t,dt,reduced?0:.01*Math.sin(t*.95)+beatHit*.025,reduced?.15:.20+beatHit*.10+slowLevel*.30,reduced,true);
 
     /* resident school: each companion orbits at its own depth and answers
        the beat a moment after its nearer neighbour, so a pulse visibly
        ripples outward through the school */
-    for (const m of school) {
-      const a = m.phase + (reduced ? 0 : t * m.speed);
-      const bob = reduced ? 0 : .30 * Math.sin(t * .62 + m.phase * 2.1);
-      m.j.group.position.set(
-        Math.cos(a) * m.r,
-        m.h + yDrift * .55 + bob + (reduced ? 0 : beatHit * .10),
-        m.z + Math.sin(a) * 1.1);
-      m.j.group.rotation.set(.14 + .08 * Math.sin(t * .4 + m.phase), -a + (m.speed > 0 ? .6 : 2.5),
-        .16 * Math.sin(t * .5 + m.phase) + (m.speed > 0 ? -.14 : .14));
-      const ripple = reduced ? 0 : .16 * beatHit * Math.max(0, 1 - m.idx * .09)
-        + .05 * pulseAt(.10 + m.idx * .07);
-      animateBell(m.j, t + m.phase, dt, ripple + (reduced ? 0 : .028 * Math.sin(t * 2.0 + m.phase)),
-        .16 + slowLevel * .22 + beatHit * .3, reduced, false);
+    // Finite-neighbour steering lets swimmers cohere without losing their own routes.
+    for(const m of school){
+      const a=m.phase+(reduced?0:t*m.speed);
+      m.tx=Math.cos(a)*m.r;m.ty=m.h+(reduced?0:.3*Math.sin(t*.62+m.phase*2.1))+yDrift*.55;
+      m.tz=m.homeZ+Math.sin(a)*1.1;
+    }
+    for(const m of school){
+      let ax=(m.tx-m.x)*.42-m.vx*.92,ay=(m.ty-m.y)*.42-m.vy*.92,az=(m.tz-m.z)*.42-m.vz*.92;
+      for(const n of school){
+        if(n===m)continue;
+        const dx=m.x-n.x,dy=m.y-n.y,dz=m.z-n.z,d2=dx*dx+dy*dy+dz*dz;
+        if(d2>1e-5&&d2<3.1){const f=(3.1-d2)*.13/d2;ax+=dx*f;ay+=dy*f;az+=dz*f;}
+      }
+      if (!reduced) { m.vx+=ax*dt;m.vy+=ay*dt;m.vz+=az*dt; }
+      const speed=Math.hypot(m.vx,m.vy,m.vz),cap=.72;
+      if(speed>cap){const f=cap/speed;m.vx*=f;m.vy*=f;m.vz*=f;}
+      if (!reduced) { m.x+=m.vx*dt;m.y+=m.vy*dt;m.z+=m.vz*dt; }
+      const heading=Math.atan2(-m.vx,-m.vz);
+      m.j.group.position.set(m.x,m.y,m.z);
+      m.j.group.rotation.set(.14+.08*Math.sin(t*.4+m.phase),heading,.16*Math.sin(t*.5+m.phase)+(m.speed>0?-.14:.14));
+      const ripple=reduced?0:beatHit*.008+pulseAt(.22+m.idx*.11)*.018;
+      animateBell(m.j,t+m.phase,dt,ripple+(reduced?0:.008*Math.sin(t*2+m.phase)),.16+slowLevel*.22+beatHit*.035,reduced,false);
     }
 
     for (const item of archivePool) {
@@ -2633,7 +2782,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       j.group.rotation.set(.15, phase + t * .08, shimmer * .75);
       const current = j.group.scale.x;
       j.group.scale.setScalar(current + (size - current) * (1 - Math.exp(-dt * 4)));
-      animateBell(j, t + phase, dt, reduced ? 0 : .05*beatHit + .16*pulseAt(.12 + rank*.09), .17, reduced, false);
+      animateBell(j,t+phase,dt,reduced?0:.006*beatHit+.018*pulseAt(.2+rank*.12),.17,reduced,false);
     }
     for (const item of motePool) {
       const {j, rank, phase} = item;
@@ -2642,7 +2791,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       const drift = phase + t * .105, r = 1.8 + stableSeed(item.key + "/near");
       j.group.position.set(lead.group.position.x + Math.cos(drift) * r,
         lead.group.position.y - .89 + .45*Math.sin(drift*2), lead.group.position.z - .11 + Math.sin(drift)*r);
-      animateBell(j, t, dt, reduced ? 0 : .08*pulseAt(.16), .18, reduced, false);
+      animateBell(j,t,dt,reduced?0:.012*pulseAt(.24),.18,reduced,false);
     }
 
     juvenile.group.visible = juvenileState !== "";
@@ -2652,8 +2801,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       juvenile.group.scale.setScalar(juvenileSize);
       juvenile.group.position.set(lead.group.position.x - 1.95, lead.group.position.y - 1.28 + breathing, lead.group.position.z + .90);
       juvenile.group.rotation.set(.10, -.83 + t * .09, -.27);
-      animateBell(juvenile, t, dt, reduced ? 0 : .04*beatHit,
-        juvenileState === "ready" ? .78 : .14, reduced, false);
+      animateBell(juvenile,t,dt,reduced?0:.008*beatHit,juvenileState==="ready"?.78:.14,reduced,false);
     }
 
     snowA.pts.material.opacity = .45 + air * .5;
@@ -2684,13 +2832,13 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     }
     dome.position.copy(camera.position);
     domeMat.uniforms.uTime.value = t;
-    domeMat.uniforms.uEnergy.value = slowLevel;
-    domeMat.uniforms.uBeat.value = beatHit;
+    domeMat.uniforms.uEnergy.value = Math.min(1,slowLevel+voyageGlow*.10);
+    domeMat.uniforms.uBeat.value = beatHit*.08+voyageGlow*.06;
     floor.material.uniforms.uTime.value = t;
-    floor.material.uniforms.uBeat.value = beatHit;
+    floor.material.uniforms.uBeat.value = beatHit*.08+voyageGlow*.06;
     for (const sh of shafts.children) {
       sh.material.uniforms.uTime.value = t;
-      sh.material.uniforms.uBeat.value = beatHit;
+      sh.material.uniforms.uBeat.value = beatHit*.08+voyageGlow*.06;
     }
     moon.rotation.y = reduced ? 0 : t * .012;
     moon.position.y = 11.5 + (reduced ? 0 : Math.sin(t * .11) * .8);
@@ -2705,13 +2853,27 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     st.z += (.76 + worldTint.b * .24 - st.z) * blend;
     const ang = (reduced ? .06 : .06 + t * .018) + yaw;
     _right.setFromMatrixColumn(camera.matrix, 0); _up.setFromMatrixColumn(camera.matrix, 1);
-    _focus.copy(lead.group.position).addScaledVector(_right, panX).addScaledVector(_up, panY - 1.34);
-    const horiz = Math.cos(pitch) * camDist;
-    camTarget.set(_focus.x + Math.sin(ang) * horiz, _focus.y + Math.sin(pitch) * camDist + .42, _focus.z + Math.cos(ang) * horiz);
-    camera.position.lerp(camTarget, reduced ? .35 : .065);
+    const targetGroup=followed?.j.group.visible?followed.j.group:lead.group;
+    const size = targetGroup.scale.x;
+    // Move gaze and camera together, keeping small companions in frame.
+    focusGoal.copy(targetGroup.position).addScaledVector(_right,panX).addScaledVector(_up,panY-.88*size);
+    const ease = !worldFrames || reduced ? 1 : 1 - Math.exp(-dt * 2.7);
+    _focus.lerp(focusGoal,ease);
+    const distance = followed ? Math.max(2.1,camDist * Math.max(.23,size*.55)) : camDist;
+    const horiz = Math.cos(pitch) * distance;
+    camTarget.set(focusGoal.x + Math.sin(ang) * horiz, focusGoal.y + Math.sin(pitch) * distance + .035*distance, focusGoal.z + Math.cos(ang) * horiz);
+    camera.position.lerp(camTarget,ease);
     _up.set(-Math.sin(ang) * Math.sin(pitch), Math.cos(pitch), -Math.cos(ang) * Math.sin(pitch));
     camera.up.copy(_up); camera.lookAt(_focus);
+    if(followed?.j.group.visible){
+      halo.visible=true;halo.position.copy(followed.j.group.position);
+      halo.position.y+=.22*followed.j.group.scale.x;
+      halo.scale.setScalar(Math.max(.5,followed.j.group.scale.x)*1.35);
+      halo.quaternion.copy(camera.quaternion);halo.material.opacity=.27+.055*Math.sin(t*.7);
+    }else{if(followed)releaseFollow();halo.visible=false;}
 
+    crossing = reduced ? 1 : Math.min(1, crossing + dt/3.6);
+    postMat.uniforms.uWater.value.set(fromHue,toHue,crossing);
     postMat.uniforms.uLens.value = styleIdx;
     postMat.uniforms.uPrevious.value = previousStyle;
     postMat.uniforms.uFade.value = reduced ? 1 : THREE.MathUtils.smoothstep(now - switchedAt, 0, 300);
@@ -2743,11 +2905,12 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     get dist() { return camDist; },
     get yaw() { return yaw; },
     get pitch() { return pitch; },
+    get follow() { return followed?.label || null; },
     get pan() { return [panX, panY]; },
     get style() { return styleIdx; },
     get world() { return { archive: archivePool.filter(x => x.j.group.visible).length,
       stars: starCount, shelf: motePool.filter(x => x.j.group.visible).length,
-      juvenile: juvenileState, frames: worldFrames, reduced: motion.matches, tier }; },
+      following: followed?.label, crossing, hue: toHue, juvenile: juvenileState, frames: worldFrames, reduced: motion.matches, tier }; },
   };
 })();
 </script>

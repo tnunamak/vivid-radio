@@ -249,7 +249,7 @@ async function writeSong(directive, targetLen) {
     state.current && trackInfo(state.current.id),
     ...state.history.slice(0, 16).map(h => trackInfo(h.id)),
     ...pending.filter(t => t.tuningAt !== state.directive.at),
-  ].filter(Boolean);
+  ].filter(Boolean).filter((t,i,tracks)=>tracks.findIndex(other=>other.id===t.id)===i);
   for (const track of recent) track.liked = Boolean(state.likes[track.id]);
   const guest = findListener(directive);
   const references = (guest?.songs || []).map(s => ({...s, source: guest.name + "'s taste"}));
@@ -625,7 +625,7 @@ async function generateTrack() {
     id,
     title: song.title,
     timingMethod: "window-v1",
-    caption: song.caption, family: song.family, form: song.form, scene: song.scene,
+    caption: song.caption, family: song.family,
     referenceFamily: song.referenceFamily,
     art: song.art, tuningAt: tuning.at, variation: song.variation, influence: song.influence,
     tags: song.tags,
@@ -702,6 +702,11 @@ app.get("/cast", (_req, res) => res.sendFile(path.join(__dirname, "public", "cas
 
 app.get("/healthz", (_req, res) => res.json({ ok: true }));
 
+const room = require("./skip-votes").skipVotes();
+app.post("/api/leave", (req,res) => {
+  room.leave(req.body?.listener);
+  res.sendStatus(204);
+});
 app.get("/api/state", (req, res) => {
   if (req.query.preview !== "1") {
     lastSeen = Date.now();
@@ -713,6 +718,7 @@ app.get("/api/state", (req, res) => {
   }) : null;
   res.json({
     serverNow: Date.now(),
+    room: room.snapshot(state.current, req.get("X-Jam-Listener"), req.query.preview !== "1"),
     station: {
       name: "Jellyfish Jam",
       musicModel: CONFIG.musicModel,
@@ -742,7 +748,7 @@ app.get("/api/state", (req, res) => {
     likes: state.likes,
     listeners: listeners.map((l) => ({ name: l.name, songCount: l.songs.length, addedAt: l.addedAt })),
     queue: state.queue.map(trackInfo).filter(Boolean),
-    history: state.history.slice(0, 24).map((h) =>
+    history: state.history.filter((h,i,all)=>all.findIndex(other=>other.id===h.id)===i).slice(0, 24).map((h) =>
       Object.assign(trackInfo(h.id) || {}, { airedAt: h.airedAt })).filter((t) => t.id),
     events: state.events.slice(-30),
   });
@@ -866,24 +872,13 @@ app.post("/api/retune", (req, res) => {
 });
 
 app.post("/api/skip", (req, res) => {
-  // skips must be tagged: stale shells misfire them and used to drain the
-  // queue to silence. untagged skips pass through harmlessly.
-  const via = req.body && req.body.via;
-  if (via !== "button" && via !== "endwait") return res.json({ ignored: true });
-  // skip the live track if there is one, else the head of the queue
-  if (state.current) {
-    const t = trackInfo(state.current.id);
-    state.history.unshift({ id: state.current.id, airedAt: state.current.startedAt });
-    state.current = null;
-    emit("skip", t ? `"${t.title}" skipped for everyone` : "Track skipped");
-  } else {
-    const id = state.queue.shift();
-    if (id) {
-      const t = trackInfo(id);
-      state.history.unshift({ id, airedAt: null });
-      emit("skip", t ? `"${t.title}" skipped` : "Track skipped");
-    }
-  }
+  advanceTimeline();
+  const result = room.vote(state.current, req.body || {}, state.queue.length && trackOnDisk(state.queue[0]));
+  if (!result.skipped) return res.json(result);
+  const t = trackInfo(state.current.id);
+  state.history.unshift({ id: state.current.id, airedAt: state.current.startedAt });
+  state.current = null;
+  emit("skip", t ? `Listeners voted to skip "${t.title}"` : "Listeners voted to skip");
   advanceTimeline();
   res.json({ skipped: true });
 });
