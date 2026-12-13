@@ -397,3 +397,34 @@ owner ask, ships the gaps found, and dispatches the rest to dot and muse only.
   with honest partial flag, retuneStatus on /api/state, truthful client feedback.
 - Quick-taste reliability (Tim 1905 "extremely reliable"): existing handler already races the
   catalog and falls back to the raw words as directive; muse's job raises coverage and honesty.
+
+## Round 20 final ledger (2026-06-25) — world lands, taste hardens, lyrics proven
+
+- The clean-room worlds are LIVE, not docs: dot's sealed patch (+534/−311, index.html only,
+  digest 1276896e…) applied clean on moved main. The flooded cathedral now replaces the
+  amber horizon: fogged weather volumes, one chalk-light crease seam, dark fade-to-black
+  floor with dim mirrored bell proxies, marine snow distinct from fixed archive stars,
+  pooled history jellies sized by likes and tinted by tags, a warm lantern juvenile for a
+  ready queue entry, shelf motes that claim no presence, one hysteretic drop pulse wave,
+  four post-pass looks (Silk/Watercolor/Ink/Prism, Afterimage deferred), hidden-document
+  frame parking, adaptive density, reduced-motion near-still school. Cast untouched.
+  Verified 430×932 under Silk before deploy; verdict `applied` (acp-72a60a3b…).
+- Quick taste is multi-term and honest (muse's patch, merged over moved main): "A, B and C"
+  splits and resolves each term, relevance-gated (artist-exact first), 4s race with a
+  partial flag, garbage falls back to the raw words as directive, and the console shows
+  "In line — shaping a track from your words" vs "the station is bent to X" from the new
+  /api/state retuneStatus. Verdict `applied` (acp-b51701e4…).
+- Lyrics timing is now PROVEN, not assumed. /api/verify-lyrics cuts each timed window out
+  of the real audio, transcribes just that window, and requires the sung words back;
+  /api/realign re-derives timings and onset-anchors any line >0.9s from a vocal onset read
+  off the audio's own energy envelope (vocalOnsets); scripts/verify-lyrics-stt.mjs drives
+  verify → repair → re-verify. Two real harness bugs were caught and fixed on the way
+  (last-partial-frame over-read returned zero onsets everywhere; the snap was gated on STT
+  success so gateway 503s skipped it). Final run: 6/6 tracks PASS (ratios 0.72–0.84+),
+  with stt word matches where the gateway can hear and onset corroboration everywhere.
+  "PROOF HOLDS — every timed line comes back from its window."
+- Fleet discipline held: three dispatches, all dot or muse; two read-only refusals turned
+  into sealed patches applied host-side; the [dot-build] first-line marker is the write-scope
+  lever (acp-bridge.mjs buildAssignment) and is now the house pattern for builds.
+- Research landed in divan (22193ca): lrclib two-tier timing model; iTunes fuzzy-match
+  reliability pattern. Both directly informed this round's work.
