@@ -103,3 +103,38 @@ test(
     assert.equal((await tune({ reset: true })).directive.text, "");
   },
 );
+
+test("the lyric timer never floods the gateway with a whole song at once", async () => {
+  // Exercise the actual timer, with a gateway that holds requests open.
+  const source = fs.readFileSync(path.join(__dirname, "server.js"), "utf8");
+  const timer = source.match(/async function transcribeTimings[\s\S]*?^}/m)[0];
+  let active = 0,
+    peak = 0;
+  const fakeFetch = async () => {
+    peak = Math.max(peak, ++active);
+    await delay(15);
+    active--;
+    return { ok: true, json: async () => ({ segments: [{ start: 0, end: 1, text: "test" }] }) };
+  };
+  const fakeFiles = {
+    mkdirSync() {},
+    rmSync() {},
+    readFileSync() {
+      return Buffer.alloc(10);
+    },
+  };
+  const transcribe = new Function(
+    "fetch",
+    "run",
+    "fs",
+    "CONFIG",
+    "path",
+    timer + ";return transcribeTimings;",
+  )(fakeFetch, async () => {}, fakeFiles, {}, path);
+  const segments = await transcribe("fixture.mp3", 210);
+  assert.deepEqual(
+    segments.map((s) => s.start),
+    [0, 38, 76, 114, 152, 190],
+  );
+  assert.equal(peak, 2);
+});

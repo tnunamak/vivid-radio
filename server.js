@@ -318,7 +318,7 @@ async function transcribeTimings(mp3Path, durationSec) {
     const start = c * CHUNK;
     const chunkPath = path.join(tmp, `c${c}.mp3`);
     await run("ffmpeg", ["-y", "-v", "error", "-ss", String(start), "-t", String(CHUNK), "-i", mp3Path, "-c", "copy", chunkPath]);
-    jobs.push((async () => {
+    jobs.push(async () => {
       /* a dropped chunk used to vanish silently and the lyric line display
          ended long before the song did; retry, and log the failure if it still dies */
       for (let attempt = 0; attempt < 3; attempt++) {
@@ -345,12 +345,12 @@ async function transcribeTimings(mp3Path, durationSec) {
         }
       }
       return [];
-    })());
+    });
   }
   /* two at a time: five parallel diarize requests were the ones getting dropped */
   const results = [];
   for (let i = 0; i < jobs.length; i += 2) {
-    const pair = await Promise.all(jobs.slice(i, i + 2));
+    const pair = await Promise.all(jobs.slice(i, i + 2).map(start => start()));
     results.push(...pair);
   }
   fs.rmSync(tmp, { recursive: true, force: true });
@@ -471,7 +471,7 @@ async function makeCover(song) {
     "Original album cover artwork, no text, no lettering, no words. " +
     `Technique: ${art.style || "painterly illustration"}. Palette: ${art.palette || "deep ocean dark with luminous aqua and coral"}. ` +
     `Subject: ${art.subject || "a glowing jellyfish above a sunken jukebox"}. ` +
-    `For the song "${song.title}" (${song.tags}). ` +
+    `Mood and material inspired by ${song.tags}. Full-bleed illustration only, with entirely blank surfaces. ` +
     "One clear focal subject, strong composition, finished gallery-quality " +
     "artwork. Avoid AI cliches: no centered glowing orb, no generic neon grid, " +
     "no lazy bokeh soup, no symmetrical wizard-of-oz layout.";
@@ -626,7 +626,7 @@ async function generateTrack() {
   const song = await writeSong(directive, targetLen);
   if (tuning !== state.directive) return;
   emit("write", song.note
-    ? `Writing "${song.title}" (${Math.round(targetLen / 60)}:${String(targetLen % 60).padStart(2, "0")}) — ${song.note}`
+    ? `Writing "${song.title}" (${Math.floor(targetLen / 60)}:${String(targetLen % 60).padStart(2, "0")}) — ${song.note}`
     : `Writing "${song.title}"`);
 
   emit("render", `Teaching ACE to play "${song.title}"`);
@@ -1048,9 +1048,9 @@ async function retimingSweep() {
   const ids = [];
   if (state.current) ids.push(state.current.id);
   for (const q of state.queue) ids.push(q);
-  /* newest first, and all of them: history is unshifted, so slice(-6) was
+  /* newest first, bounded so old tracks cannot starve the live writer: history is unshifted, so slice(-6) was
      re-timing the six OLDEST tracks while the truncated ones stayed truncated */
-  for (const h of state.history) ids.push(h.id);
+  for (const h of state.history.slice(0, 6)) ids.push(h.id);
   for (const id of [...new Set(ids)]) {
     try {
       const dir = path.join(TRACKS_DIR, id);
