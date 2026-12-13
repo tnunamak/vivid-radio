@@ -1088,7 +1088,7 @@ app.get("/api/verify-lyrics", async (req, res) => {
       const lw = normWords(l.text);
       const gs = new Set(got.split(" ").filter(Boolean));
       const hit = lw.filter((w) => gs.has(w)).length;
-      const onsetNear = onsets.some((o) => Math.abs(o - l.start) <= 0.7);
+      const onsetNear = onsets.some((o) => Math.abs(o - l.start) <= 1.0);
       results.push({ text: l.text, start: l.start, overlap: lw.length ? +(hit / lw.length).toFixed(2) : 0, onsetNear, got });
     } catch (e) {
       results.push({ text: l.text, start: l.start, overlap: 0, got: `ERR ${e.message}` });
@@ -1120,10 +1120,10 @@ app.post("/api/realign", async (req, res) => {
   if (!onsets.length) return res.json({ ok: false, msg: "no stt and no onsets; timings left as-is" });
   let prev = -1;
   for (const l of meta.timings) {
-    if (!l.measured && onsets.length) {
+    if (onsets.length) {
       let best = null;
-      for (const o of onsets) { const d = Math.abs(o - l.start); if (d <= 5 && (!best || d < best.d)) best = { o, d }; }
-      if (best && best.d > 0.05) { const len = l.end - l.start; l.start = +best.o.toFixed(2); l.end = +(best.o + len).toFixed(2); }
+      for (const o of onsets) { const d = Math.abs(o - l.start); if (d <= 6 && (!best || d < best.d)) best = { o, d }; }
+      if (best && best.d > 0.9) { const len = l.end - l.start; l.start = +best.o.toFixed(2); l.end = +(best.o + len).toFixed(2); }
     }
     if (l.start < prev + 0.8) { const len = l.end - l.start; l.start = +(prev + 0.8).toFixed(2); l.end = +(l.start + len).toFixed(2); }
     prev = l.start;
