@@ -6,14 +6,9 @@
  * the station then writes the version of that request that its owner (Tim)
  * would like the most, anchored in his indexed YouTube taste.
  *
- * Per song, in ONE prompt to the gateway LLM:
- *   - a diverse TEMPLATE SET sampled from Tim's library (with style tags),
- *   - SEED WORDS sampled from his playlists,
- *   - the current directive,
- * and the LLM blends them into a brand-new song (title, ACE tags, lyrics).
- * The gateway's ACE model renders it; ffmpeg post-processing detects ACE's
- * abrupt truncations and applies a smooth fade-out.
+ * The director programs each record against recent airplay and queued songs.
  */
+const { program, compose } = require("./director");
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
@@ -162,6 +157,7 @@ async function extractTitles(input) {
 
 async function chatJSONFast(system, user) {
   const res = await fetch(CONFIG.gatewayBase + "/v1/chat/completions", {
+    signal: AbortSignal.timeout(90000),
     method: "POST",
     headers: { Authorization: "Bearer " + CONFIG.apiKey, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -213,98 +209,13 @@ async function ingestListener(name, input) {
 
 function findListener(directive) {
   const d = String(directive || "").toLowerCase();
-  return listeners.find((l) => d.includes(l.name.toLowerCase())) || null;
+  return listeners.filter(l => l.name && d.includes(l.name.toLowerCase()))
+    .sort((a, b) => b.name.length - a.name.length)[0] || null;
 }
 
 // ---------------------------------------------------------------- taste
 const taste = JSON.parse(fs.readFileSync(path.join(__dirname, "data", "taste.json"), "utf8"));
 const styleIndex = JSON.parse(fs.readFileSync(path.join(__dirname, "data", "style-index.json"), "utf8"));
-
-const GENERIC_TAGS = new Set([
-  "male vocals", "female vocals", "high energy", "low energy",
-  "mid tempo", "mid-tempo", "slow tempo", "fast tempo", "vocal",
-]);
-const STOPWORDS = new Set(("the a an of in on at to for and or with from by is are be this that it its " +
-  "your my our their his her you i we they what when where how why all any some more most other " +
-  "official video audio lyrics version mix edit feat featuring official").split(" "));
-
-// Word bank: words that actually occur in Tim's library titles and playlist
-// names. High-frequency ones are his "successful" words; we mix both.
-const wordFreq = new Map();
-function addWords(text) {
-  for (const w of String(text).toLowerCase().replace(/[^a-zà-ÿ' -]/g, " ").split(/[\s-]+/)) {
-    if (w.length >= 4 && w.length <= 18 && !STOPWORDS.has(w)) {
-      wordFreq.set(w, (wordFreq.get(w) || 0) + 1);
-    }
-  }
-}
-for (const p of taste.playlists) {
-  addWords(p.title);
-  for (const s of p.songs) { addWords(s.title); }
-}
-for (const s of taste.likedSongs) addWords(s.title);
-const HOT_WORDS = [...wordFreq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 40).map((e) => e[0]);
-const ALL_WORDS = [...wordFreq.keys()];
-
-function sampleSeedWords(n = 8) {
-  const out = new Set();
-  // a couple of his most-used words, then random ones
-  for (let i = 0; i < 2 && HOT_WORDS.length; i++) out.add(HOT_WORDS[randomInt(HOT_WORDS.length)]);
-  while (out.size < n && ALL_WORDS.length) out.add(ALL_WORDS[randomInt(ALL_WORDS.length)]);
-  return [...out];
-}
-
-function randomInt(n) { return Math.floor(Math.random() * n); }
-function shuffle(arr) {
-  const a = arr.slice();
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = randomInt(i + 1);
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
-/**
- * Build the template set for one song: keyword-matched songs from the
- * directive (if any) plus random songs from distinct style buckets, so the
- * LLM always has a diverse, taste-anchored palette to blend.
- */
-function pickTemplateSet(directive) {
-  const tokens = String(directive || "").toLowerCase()
-    .replace(/[^a-zà-ÿ' ]/g, " ").split(/\s+/)
-    .filter((t) => t.length >= 4 && !STOPWORDS.has(t));
-  const matched = [];
-  if (tokens.length) {
-    styleIndex.songs.forEach((s, i) => {
-      const hay = (s.title + " " + s.artist + " " + s.tags.join(" ") + " " + s.source).toLowerCase();
-      const hits = tokens.filter((t) => hay.includes(t)).length;
-      if (hits) matched.push({ i, hits });
-    });
-    matched.sort((a, b) => b.hits - a.hits);
-  }
-  const chosen = new Set();
-  for (const m of shuffle(matched).slice(0, 4)) chosen.add(m.i);
-
-  // fill with one song per distinct bucket, diversity first
-  const buckets = Object.entries(styleIndex.buckets)
-    .filter(([, idxs]) => idxs.length >= 2)
-    .sort(() => Math.random() - 0.5);
-  for (const [, idxs] of buckets) {
-    if (chosen.size >= 9) break;
-    const i = idxs[randomInt(idxs.length)];
-    chosen.add(i);
-  }
-  while (chosen.size < 9) chosen.add(randomInt(styleIndex.songs.length));
-  const out = [...chosen].map((i) => styleIndex.songs[i]);
-  // if the directive names a listener, mix up to 4 songs from their taste in
-  const named = findListener(directive);
-  if (named && named.songs.length) {
-    for (const s of shuffle(named.songs).slice(0, 4)) {
-      out.push({ title: s.title, artist: s.artist || "?", tags: s.tags, source: `${named.name}'s taste` });
-    }
-  }
-  return out;
-}
 
 // ---------------------------------------------------------------- gateway
 async function chatJSON(system, user, maxTokens = 2500) {
@@ -319,6 +230,7 @@ async function chatJSON(system, user, maxTokens = 2500) {
   };
   if (CONFIG.reasoningEffort) body.reasoning_effort = CONFIG.reasoningEffort;
   const res = await fetch(CONFIG.gatewayBase + "/v1/chat/completions", {
+    signal: AbortSignal.timeout(90000),
     method: "POST",
     headers: { Authorization: "Bearer " + CONFIG.apiKey, "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -327,96 +239,33 @@ async function chatJSON(system, user, maxTokens = 2500) {
   const d = await res.json();
   const text = d.choices[0].message.content;
   const m = text.match(/\{[\s\S]*\}/);
-  if (!m) throw new Error("no JSON object in LLM response");
+  if (!m) throw new SyntaxError("no JSON object in LLM response");
   return JSON.parse(m[0]);
 }
 
-const SYSTEM =
-  "You are the resident songwriter and DJ of Jellyfish Jam, an always-on radio " +
-  "station with one shared stream: whatever you write next is what every " +
-  "listener hears. Every song you write is a NEW song grown from Tim's private " +
-  "music library — never a cover, never pasted from a template.\n\n" +
-  "Tim's taste is diverse and the station is anchored in it. When there is no " +
-  "directive, write freely from the templates. When there IS a directive, the " +
-  "directive is a lens: you must produce the version of what the listener " +
-  "asked for that TIM would like the most. If the request sits outside Tim's " +
-  "library, find the nearest template the request resembles and lean on it " +
-  "hard — the finished song must still sound like it grew from Tim's shelves, " +
-  "even when the listener asked for something alien.\n\n" +
-  "Respond with JSON only, no prose:\n" +
-  '{"title": string, "tags": string[], "lyrics": string, "note": string, "art": object}\n' +
-  '- tags: at most 7 lowercase ACE-Step descriptors (genre, mood, instruments, ' +
-  "tempo, vocal style). If the piece is instrumental, include \"instrumental\" " +
-  "and set lyrics to exactly \"[Instrumental]\".\n" +
-  "- lyrics: section-tagged ([Verse], [Chorus], [Bridge], [Outro], [End]), " +
-  "sized to the TARGET LENGTH in the user prompt (roughly 0.55 words per " +
-  "second of sung lyrics).\n" +
-  "- endings matter: the renderer gets a duration cap a few seconds past your " +
-  "lyrics. Write the song so the music RESOLVES and lands before the cap: " +
-  "the last [Outro] is one or two short lines that settle on a resolved " +
-  "cadence, then a final [End] section tag. Never make a long repeating " +
-  "vamp the only ending.\n" +
-  "- note: one short line for the station feed explaining your choice, e.g. " +
-  "\"djent tribute to Polyphia shaped by the heavy request\".\n" +
-  '- art: the cover direction for THIS track, and it must never repeat the ' +
-  'previous song\'s. {"style": string, "palette": string, "subject": string}. ' +
-  "Rotate mediums relentlessly: linocut, risograph, oil impasto, paper collage, " +
-  "airbrush sci-fi, woodcut, watercolor wash, glitch print, ukiyo-e, brutalist " +
-  "poster, photogram, impasto surrealism, cyanotype, graffiti throw-up, " +
-  "stained glass, embroidery, xerox zine, matte painting. Palette: name 3-4 " +
-  "specific colors fitting the song\'s mood (not always the same ones). " +
-  "Subject: one evocative image from the song\'s inner world, never a literal " +
-  "picture of a singer.";
-
-function writeSongPrompt(directive, templates, seedWords, targetLen) {
-  const lines = templates.map((t, i) =>
-    `${i + 1}. "${t.title}" — ${t.artist} [${t.tags.join(", ")}] (from "${t.source}")`);
-  return [
-    `TARGET LENGTH: about ${targetLen} seconds of music — a real radio song, not a loop.`,
-    `Sung-word budget: roughly ${Math.round(targetLen * 0.55)} words across all sections.`,
-    "",
-    `STATION DIRECTIVE: ${directive ? `"${directive}"` : "none — free-play from the library"}`,
-    "",
-    "TEMPLATE SET from Tim's library. Pick what fits the directive, blend two " +
-    "or three if that serves it, and invent entirely new words:",
-    ...lines,
-    "",
-    `SEED WORDS sampled from Tim's playlists (weave in at most a couple, subtly, only if they help): ${seedWords.join(", ")}`,
-    "",
-    "Write the next song for the stream.",
-  ].join("\n");
-}
-
 async function writeSong(directive, targetLen) {
-  const templates = pickTemplateSet(directive);
-  const seedWords = sampleSeedWords(8);
-  const song = await chatJSON(SYSTEM, writeSongPrompt(directive, templates, seedWords, targetLen));
-  if (!song.title || !Array.isArray(song.tags) || !song.lyrics) {
-    throw new Error("LLM song incomplete: " + JSON.stringify(song).slice(0, 200));
-  }
-  const art = song.art && typeof song.art === "object" ? {
-    style: String(song.art.style || "").slice(0, 120),
-    palette: String(song.art.palette || "").slice(0, 120),
-    subject: String(song.art.subject || "").slice(0, 160),
-  } : null;
-  return {
-    title: String(song.title).slice(0, 80),
-    tags: song.tags.map((t) => String(t).trim().toLowerCase()).filter(Boolean).slice(0, 7).join(", "),
-    lyrics: String(song.lyrics),
-    note: String(song.note || "").slice(0, 160),
-    art,
-    templates,
-    duration: targetLen,
-  };
+  const pending = state.queue.map(trackInfo).filter(Boolean);
+  const recent = [
+    ...pending.filter(t => t.tuningAt === state.directive.at).reverse(),
+    state.current && trackInfo(state.current.id),
+    ...state.history.slice(0, 16).map(h => trackInfo(h.id)),
+    ...pending.filter(t => t.tuningAt !== state.directive.at),
+  ].filter(Boolean);
+  for (const track of recent) track.liked = Boolean(state.likes[track.id]);
+  const guest = findListener(directive);
+  const references = (guest?.songs || []).map(s => ({...s, source: guest.name + "'s taste"}));
+  const plan = program(styleIndex.songs, recent, directive, references);
+  return compose(plan, directive, recent, targetLen, chatJSONFast, chatJSON);
 }
 
 async function renderSong(song) {
   const res = await fetch(CONFIG.gatewayBase + "/v1/audio/generate", {
+    signal: AbortSignal.timeout(300000),
     method: "POST",
     headers: { Authorization: "Bearer " + CONFIG.apiKey, "Content-Type": "application/json" },
     body: JSON.stringify({
       model: CONFIG.musicModel,
-      tags: song.tags,
+      tags: song.caption,
       lyrics: song.lyrics,
       duration: Math.min(600, (song.duration || CONFIG.songLenMin) + CONFIG.endingHeadroom),
     }),
@@ -435,31 +284,26 @@ function run(cmd, args) {
   });
 }
 
-async function probeDuration(file) {
-  const out = await run("ffprobe", [
-    "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file,
-  ]);
-  return parseFloat(String(out).trim());
+// A streamed FLAC need not have a duration header. Decode once, off the
+// event loop, and measure actual samples including the last second.
+async function measure(file) {
+  const pcm = await new Promise((resolve, reject) => {
+    execFile("ffmpeg", ["-v","error","-xerror","-i",file,"-ac","1","-ar","8000","-f","s16le","-"],
+      {encoding:"buffer",maxBuffer:16*1024*1024,timeout:30000},
+      (err, out) => err ? reject(err) : resolve(out));
+  });
+  let sum = 0, tail = 0, quiet = 0, longest = 0;
+  for (let i = 0; i < pcm.length; i += 2) {
+    const sample = pcm.readInt16LE(i) / 32768;
+    sum += sample * sample;
+    if (i >= pcm.length - 16000) tail += sample * sample;
+    quiet = Math.abs(sample) < 0.001 ? quiet + 1 : 0;
+    longest = Math.max(longest, quiet);
+  }
+  return { duration: pcm.length / 16000, rms: Math.sqrt(sum / Math.max(1, pcm.length/2)),
+    tail: Math.sqrt(tail / 8000), silence: longest / 8000 };
 }
 
-function rmsOf(file, fromSec = null, toSec = null) {
-  const args = ["-v", "error"];
-  if (fromSec !== null) args.push("-ss", String(fromSec));
-  if (toSec !== null) args.push("-t", String(toSec - fromSec));
-  args.push("-i", file, "-ac", "1", "-ar", "8000", "-f", "f32le", "-");
-  const buf = execFileSync("ffmpeg", args, { maxBuffer: 64 * 1024 * 1024 });
-  let sum = 0;
-  const n = buf.length / 4;
-  for (let i = 0; i < n; i++) sum += buf.readFloatLE(i * 4) ** 2;
-  return Math.sqrt(sum / Math.max(1, n));
-}
-
-/**
- * ACE often truncates songs abruptly. Detect a hard ending (tail energy
- * close to overall energy) and re-encode with a smooth fade-out.
- */
-// original cover art per track, painted by the gateway's image model in the
-// house style. runs beside the audio render so it costs no extra cycle time.
 // ---------------------------------------------------------------- karaoke
 // The gateway's diarized STT returns segment start/end times, but only for
 // audio under ~40s. So we slice the rendered track into 38s chunks, transcribe
@@ -484,6 +328,7 @@ async function transcribeTimings(mp3Path, durationSec) {
           fd.append("model", "stt-diarize");
           fd.append("response_format", "diarized_json");
           const res = await fetch(CONFIG.gatewayBase + "/v1/audio/transcriptions", {
+            signal: AbortSignal.timeout(20000),
             method: "POST",
             headers: { Authorization: "Bearer " + CONFIG.apiKey },
             body: fd,
@@ -633,6 +478,7 @@ async function makeCover(song) {
   for (const model of ["image", "image-fast"]) {
     try {
       const res = await fetch(CONFIG.gatewayBase + "/v1/images/generations", {
+        signal: AbortSignal.timeout(90000),
         method: "POST",
         headers: { Authorization: "Bearer " + CONFIG.apiKey, "Content-Type": "application/json" },
         body: JSON.stringify({ model, prompt, size: "1024x1024", n: 1 }),
@@ -652,22 +498,21 @@ async function postProcess(flacPath, id) {
   let duration = 0;
   let faded = false;
   try {
-    duration = await probeDuration(flacPath);
-    const fullRms = rmsOf(flacPath);
-    const tailStart = Math.max(0, duration - 6);
-    const tailRms = rmsOf(flacPath, tailStart, duration);
+    const source = await measure(flacPath);
+    duration = source.duration;
+    const fullRms = source.rms, tailRms = source.tail;
     if (fullRms > 0.01 && tailRms > fullRms * 0.55) {
       const fadeLen = Math.min(8, duration * 0.15);
       await run("ffmpeg", [
         "-y", "-v", "error", "-i", flacPath,
         "-af", `afade=t=out:st=${(duration - fadeLen).toFixed(2)}:d=${fadeLen.toFixed(2)},loudnorm=I=-14:TP=-1.5:LRA=11`,
-        "-codec:a", "libmp3lame", "-b:a", "160k", mp3Path,
+        "-codec:a", "libmp3lame", "-b:a", "256k", mp3Path,
       ]);
       faded = true;
     } else {
       await run("ffmpeg", ["-y", "-v", "error", "-i", flacPath,
         "-af", "loudnorm=I=-14:TP=-1.5:LRA=11",
-        "-codec:a", "libmp3lame", "-b:a", "160k", mp3Path]);
+        "-codec:a", "libmp3lame", "-b:a", "256k", mp3Path]);
     }
   } catch (e) {
     console.error("postProcess failed, keeping flac:", e.message || e);
@@ -775,15 +620,19 @@ setInterval(() => {
 
 // ---------------------------------------------------------------- engine
 async function generateTrack() {
-  const directive = state.directive.text;
+  const tuning = state.directive;
+  const directive = tuning.text;
   const targetLen = CONFIG.songLenMin + Math.round(Math.random() * (CONFIG.songLenMax - CONFIG.songLenMin));
   const song = await writeSong(directive, targetLen);
+  if (tuning !== state.directive) return;
   emit("write", song.note
     ? `Writing "${song.title}" (${Math.round(targetLen / 60)}:${String(targetLen % 60).padStart(2, "0")}) — ${song.note}`
     : `Writing "${song.title}"`);
 
   emit("render", `Teaching ACE to play "${song.title}"`);
   const [audio, cover] = await Promise.all([renderSong(song), makeCover(song)]);
+  // A late render cannot take the slot the listener just requested.
+  if (tuning !== state.directive && state.queue.length) return;
   if (cover) emit("cover", `Painting the cover for "${song.title}"`);
 
   const id = crypto.randomBytes(8).toString("hex");
@@ -794,6 +643,15 @@ async function generateTrack() {
 
   if (cover) fs.writeFileSync(path.join(dir, "cover.png"), cover);
   const pp = await postProcess(flacPath, id);
+  try {
+    const master = await measure(pp.file);
+    pp.duration = master.duration;
+    if (master.duration < 60 || master.rms < 0.002 || master.silence > 10)
+      throw Error("Master failed audio check: " + JSON.stringify(master));
+  } catch (error) {
+    fs.rmSync(dir, {recursive:true, force:true});
+    throw error;
+  }
   state.stats.written += 1;
   if (pp.faded) {
     state.stats.faded += 1;
@@ -801,7 +659,7 @@ async function generateTrack() {
   }
 
   let timings = null;
-  if (pp.ext === "mp3") {
+  if (pp.ext === "mp3" && !/^\[instrumental\]$/i.test(song.lyrics)) {
     try {
       const segments = await transcribeTimings(pp.file, pp.duration);
       timings = alignLines(song.lyrics, segments);
@@ -815,9 +673,15 @@ async function generateTrack() {
     }
   }
 
+  if (tuning !== state.directive && state.queue.length) {
+    fs.rmSync(dir, {recursive:true, force:true});
+    return;
+  }
   const meta = {
     id,
     title: song.title,
+    caption: song.caption, family: song.family, form: song.form, scene: song.scene,
+    art: song.art, tuningAt: tuning.at,
     tags: song.tags,
     lyrics: song.lyrics,
     timings,
@@ -830,22 +694,26 @@ async function generateTrack() {
     createdAt: new Date().toISOString(),
   };
   fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify(meta, null, 1));
-  fs.rmSync(flacPath, { force: true });
+  if (pp.file !== flacPath) fs.rmSync(flacPath, { force: true });
 
-  state.queue.push(id);
-  emit("done", `"${song.title}" queued as #${state.queue.length}`);
+  // Put the new request ahead of the previous programming, in creation order.
+  const next = tuning === state.directive && tuning.at
+    ? state.queue.findIndex(q => trackInfo(q)?.tuningAt !== tuning.at) : -1;
+  if (next < 0) state.queue.push(id);
+  else state.queue.splice(next, 0, id);
+  emit("done", `"${song.title}" queued as #${state.queue.indexOf(id) + 1}`);
   console.log(`[jam] "${song.title}" ready (${state.queue.length} in queue)`);
 }
 
 let inFlight = 0;
+let writingFor = null;
 async function engineLoop() {
   while (true) {
     try {
-      /* two workers both seeing queue < target used to start two renders for
-         one free slot; the reservation counts ready + rendering against the
-         tank, so a finished render never overfills it */
+      // Reserve the slot across asynchronous writing, rendering and transcription.
       if (!generating && state.queue.length + inFlight < CONFIG.queueTarget && hasListeners()) {
         generating = true;
+        writingFor = state.directive;
         inFlight++;
         lastError = null;
         try { await generateTrack(); } finally { inFlight--; }
@@ -910,7 +778,8 @@ app.get("/api/state", (_req, res) => {
       text: state.directive.text || "",
       by: state.directive.by || "",
       at: state.directive.at || null,
-      shaping: Boolean(generating && state.directive.text),
+      shaping: generating && writingFor === state.directive,
+      ready: state.queue.some(id => trackInfo(id)?.tuningAt === state.directive.at),
     },
     current: cur,
     likes: state.likes,
@@ -999,9 +868,8 @@ app.post("/api/taste-quick", async (req, res) => {
     emit("listener", `${shelf}'s taste is on the shelf — ${songs.length} songs indexed` +
       (partial ? ` (catalog didn't resolve: ${unresolvedTerms.join(", ")})` : ""));
   }
-  const directive = shelf ? `mix in ${shelf}'s taste` : q;
-  state.directive = { text: directive, by: String((req.body && req.body.by) || "").slice(0, 40) || undefined, at: Date.now() };
-  saveState();
+  const directive = shelf ? `mix in ${q}'s taste` : q;
+  retune(directive, String(req.body.by || "").slice(0, 40));
   emit("retune", shelf
     ? `Station retuned to ${shelf}'s sound — the next song already leans that way` +
       (partial ? ` (partial: catalog didn't resolve ${unresolvedTerms.join(", ")}; those words ride along in the directive)` : "")
@@ -1020,13 +888,22 @@ app.post("/api/likes", (req, res) => {
   res.json({ likes: state.likes[id] });
 });
 
-app.post("/api/retune", (req, res) => {
-  const text = String(req.body.text || "").trim().slice(0, 300);
-  const by = String(req.body.by || "").trim().slice(0, 40);
-  if (!text) return res.status(400).json({ error: "empty directive" });
+function retune(text, by) {
   state.directive = { text, by, at: Date.now() };
+  // Make room immediately. Keep the nearest fallback on deck, and preserve
+  // the displaced track for replay just like a skip before airtime.
+  if (state.queue.length >= CONFIG.queueTarget && state.queue.length > 1) {
+    state.history.unshift({id: state.queue.pop(), airedAt: null});
+  }
   saveState();
-  emit("retune", `Station retuned${by ? ` by ${by}` : ""}: "${text}"`);
+}
+
+app.post("/api/retune", (req, res) => {
+  const text = req.body.reset === true ? "" : String(req.body.text || "").trim().slice(0, 300);
+  const by = String(req.body.by || "").trim().slice(0, 40);
+  if (!text && req.body.reset !== true) return res.status(400).json({ error: "empty directive" });
+  retune(text, by);
+  emit("retune", !text ? "Back to free play" : `Station retuned${by ? ` by ${by}` : ""}: "${text}"`);
   res.json({ directive: state.directive });
 });
 
@@ -1155,7 +1032,6 @@ app.get("/cover/:id", (req, res) => {
 });
 
 // ---------------------------------------------------------------- start
-loadState();
 fs.mkdirSync(TRACKS_DIR, { recursive: true });
 
 if (!CONFIG.apiKey) {
@@ -1171,7 +1047,7 @@ refillTank();                           // and if the tank is dry, fill it from 
 async function retimingSweep() {
   const ids = [];
   if (state.current) ids.push(state.current.id);
-  for (const q of state.queue) ids.push(q.id);
+  for (const q of state.queue) ids.push(q);
   /* newest first, and all of them: history is unshifted, so slice(-6) was
      re-timing the six OLDEST tracks while the truncated ones stayed truncated */
   for (const h of state.history) ids.push(h.id);
@@ -1181,7 +1057,7 @@ async function retimingSweep() {
       const metaPath = path.join(dir, "meta.json");
       const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
       const mp3 = path.join(dir, meta.file || "audio.mp3");
-      if (!meta.lyrics || !meta.lyrics.length || !fs.existsSync(mp3)) continue;
+      if (!meta.lyrics || /^\[instrumental\]$/i.test(meta.lyrics) || !fs.existsSync(mp3)) continue;
       const last = (meta.timings || []).reduce((m, t) => Math.max(m, t.end || 0), 0);
       if (last > (meta.durationSec || 0) * 0.6) continue;
       console.log(`[jam] retiming ${id}: lyrics end at ${last}s of ${meta.durationSec}s`);
@@ -1199,9 +1075,8 @@ retimingSweep();
 // full for the next listener instead of airing out into an empty room
 setInterval(() => { if (hasListeners()) advanceTimeline(); }, 1000);
 
-app.listen(CONFIG.port, () => {
-  console.log(`[jam] Jellyfish Jam listening on :${CONFIG.port}`);
+const server = app.listen(CONFIG.port, () => {
+  console.log(`[jam] Jellyfish Jam listening on :${server.address().port}`);
   console.log(`[jam] taste: ${styleIndex.songs.length} indexed songs, ${Object.keys(styleIndex.buckets).length} style buckets`);
-  engineLoop();
   engineLoop();
 });

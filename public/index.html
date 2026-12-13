@@ -506,7 +506,7 @@
         <h2><span class="dot"></span>retune the station</h2>
         <div class="directive-now" id="directiveNow">no directive yet · the station free-plays from Tim's library. <b>anyone can ask for anything</b>; it will answer with the version Tim would like the most.</div>
         <form class="retune-row" id="retuneForm">
-          <input type="text" id="directiveInput" placeholder="what should the station play next? e.g. “rainy-city night drive music”" maxlength="300">
+          <input type="text" id="directiveInput" placeholder="Try an artist, a song, or a feeling" maxlength="300">
           <input type="text" name="by" id="byInput" placeholder="your name" maxlength="40">
           <button class="ghost" type="submit"><img data-icon="retune" alt="" style="width:36px;height:36px"> RETUNE</button>
         </form>
@@ -566,6 +566,10 @@
     <div id="sheetMeta" class="sheet-meta"></div>
     <div id="sheetTags" class="np-tags"></div>
     <div id="sheetNote" class="np-note"></div>
+    <details id="scoreNotes" hidden style="margin: 12px 0">
+      <summary style="cursor:pointer">Inside the arrangement</summary>
+      <p id="scoreCaption" style="line-height:1.55"></p>
+    </details>
     <div id="sheetFrom" class="np-from" style="white-space:pre-wrap"></div>
     <pre id="sheetLyrics" class="sheet-lyrics"></pre>
   </div>
@@ -830,17 +834,21 @@ let lastFeedKey = null;
 const prevCounters = { written: -1, faded: -1 };
 
 const VIBES = [
-  "free-play — surprise me",
-  "slow ambient drift for deep focus",
-  "feel-good bangers",
-  "instrumental only",
-  "weird and experimental",
-  "nostalgia from my playlists",
+  ["Free play", ""],
+  ["String section", "Porto — orchestral techno, instrumental only"],
+  ["After hours", "Röyksopp with a low, intimate voice and a broken beat"],
+  ["Unplugged", "Shape Of My Heart with a small acoustic ensemble"],
+  ["Heavy", "The Summoning — heavy guitars with a soul turn"],
+  ["Disco", "Give Life Back to Music — live bass and drums"],
 ];
-for (const v of VIBES) {
+for (const [label, text] of VIBES) {
   const b = document.createElement("button");
-  b.className = "chip"; b.type = "button"; b.textContent = v;
-  b.onclick = () => { $("directiveInput").value = v; $("directiveInput").focus(); };
+  b.className = "chip"; b.type = "button"; b.textContent = label;
+  b.title = text || "Clear the shared request and explore Tim’s library";
+  b.onclick = async () => {
+    b.disabled = true;
+    try { await tuneStation(text); } finally { b.disabled = false; }
+  };
   $("chips").appendChild(b);
 }
 
@@ -906,7 +914,7 @@ function render(state) {
     $("npNote").textContent = cur.note || "";
     const t0 = cur.templates && cur.templates[0];
     $("npFrom").innerHTML = t0
-      ? `grown from <b>${t0.title}</b> — ${t0.artist} · from “${t0.source}”${cur.templates.length > 1 ? ` +${cur.templates.length - 1} more templates` : ""}`
+      ? `grown from <b>${escapeHtml(t0.title)}</b> — ${escapeHtml(t0.artist)} · from “${escapeHtml(t0.source)}”${cur.templates.length > 1 ? ` +${cur.templates.length - 1} more templates` : ""}`
       : "";
     // like button
     const lb = $("likeBtn");
@@ -937,14 +945,16 @@ function render(state) {
   $("modeChip").hidden = mode !== "archive";
 
   const d = state.directive;
-  $("directiveNow").innerHTML = d && d.text
-    ? `the station is tuned to: <b>“${escapeHtml(d.text)}”</b>${d.by ? ` — asked by ${escapeHtml(d.by)}` : ""}. the next song the studio writes honors it.`
-    : `no directive yet — every song is generated live, grown from Tim's library. <b>anyone can ask for anything</b>; it will answer with the version Tim would like the most.`;
+  $("directiveNow").textContent = d?.text
+    ? `Tuned to “${d.text}”${d.by ? " · " + d.by : ""}`
+    : "Free play · Original music drawn from Tim’s collection";
   const rs = state.retuneStatus;
-  const airedSince = state.current && rs && rs.at && state.current.startedAt > rs.at;
-  $("retuneStatus").textContent = !rs || !rs.text || (airedSince && !rs.shaping) ? ""
-    : rs.shaping ? `In line — shaping a track from your words: “${rs.text}”`
-    : `the station is bent to “${rs.text}”`;
+  const next = state.queue.find(t => t.tuningAt === rs?.at);
+  $("retuneStatus").textContent = !rs?.at ? ""
+    : next ? `Coming up · ${next.title}`
+    : rs.shaping ? "Writing for this request…"
+    : state.current?.tuningAt === rs.at ? "On air now"
+    : "Request received · The current song will keep playing.";
 
   // listeners
   const ll = $("listenerList");
@@ -1057,7 +1067,7 @@ function openDetail(t) {
   $("sheetTitle").textContent = t.title || "untitled";
   const likeN = (state && state.likes && state.likes[t.id]) || 0;
   const when = t.airedAt ? "aired " + fmtTime(t.airedAt)
-    : t.startedAt ? "on air now" : "in the queue";
+    : t.startedAt ? "on air now" : t.airedAt === null ? "saved before airing" : "in the queue";
   $("sheetMeta").textContent =
     `${when} · ${fmtDur(t.durationSec)} · ♥ ${likeN} · track ${String(t.id).slice(0, 8)}`;
   const tags = $("sheetTags");
@@ -1068,7 +1078,10 @@ function openDetail(t) {
     chip.textContent = g.trim();
     if (g.trim()) tags.appendChild(chip);
   }
-  $("sheetNote").textContent = t.notes || "";
+  $("sheetNote").textContent = t.note || t.notes || "";
+  $("scoreNotes").hidden = !t.caption;
+  $("scoreNotes").open = false;
+  $("scoreCaption").textContent = t.caption || "";
   const from = (t.templates || []).map((x) => `"${x.title}" — ${x.artist} (from "${x.source}")`).join("\n");
   $("sheetFrom").textContent = from ? "grown from:\n" + from : "";
   const sl = $("sheetLyrics");
@@ -1203,12 +1216,12 @@ function renderList(el, tracks, archive) {
     row.className = "track-row" + (archive ? " wake-row clickable" : "");
     const size = archive ? Math.round(Math.max(36, 48 - i * 1.2)) : 0;
     row.innerHTML = archive
-      ? `<span class="time">${fmtTime(t.airedAt)}</span><img class="rowart wake-jelly" loading="lazy" alt="" src="/cover/${t.id}" style="width:${size}px;height:${size}px"><span class="t"><b></b><span></span></span>`
+      ? `<span class="time">${t.airedAt ? fmtTime(t.airedAt) : "B-side"}</span><img class="rowart wake-jelly" loading="lazy" alt="" src="/cover/${t.id}" style="width:${size}px;height:${size}px"><span class="t"><b></b><span></span></span>`
       : `<img class="rowart" loading="lazy" alt="" src="/cover/${t.id}"><span class="hue" style="color:${hueFor(t.tags)}"></span><span class="t"><b></b><span></span></span>`;
     row.querySelector("b").textContent = t.title;
     const src = t.templates && t.templates[0];
     row.querySelector(".t span").textContent = archive
-      ? `aired ${fmtTime(t.airedAt)} · ${t.durationSec ? fmtDur(t.durationSec) : ""}${src ? ` · grown from ${src.artist}` : ""}`
+      ? `${t.airedAt ? "aired " + fmtTime(t.airedAt) : "saved before airing"} · ${t.durationSec ? fmtDur(t.durationSec) : ""}${src ? ` · grown from ${src.artist}` : ""}`
       : `${t.tags}${src ? ` · grown from ${src.artist}` : ""}`;
     const mini = document.createElement("button");
     mini.className = "mini" + (liked.has(t.id) ? " liked" : "");
@@ -1545,14 +1558,24 @@ $("retuneForm").onsubmit = async (e) => {
   const text = $("directiveInput").value.trim();
   if (!text) return;
   LS.set("name", $("byInput").value.trim());
-  await fetch("/api/retune", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, by: $("byInput").value.trim() }),
-  });
-  $("directiveInput").value = "";
-  fetchState();
+  if (await tuneStation(text)) $("directiveInput").value = "";
 };
+
+async function tuneStation(text) {
+  $("retuneStatus").textContent = "Tuning…";
+  try {
+    const response = await fetch("/api/retune", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, reset: !text, by: $("byInput").value.trim() }),
+    });
+    if (!response.ok) throw Error();
+    await fetchState();
+    return true;
+  } catch {
+    $("retuneStatus").textContent = "Couldn’t retune. Try again.";
+    return false;
+  }
+}
 
 /* ------------------------------------------------------------ media session (real player behaviour) */
 function setMediaSession(t) {

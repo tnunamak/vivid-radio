@@ -5,7 +5,7 @@ RUN apk add --no-cache ffmpeg
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
-COPY server.js ./
+COPY server.js director.js ./
 COPY public ./public
 COPY data ./data
 

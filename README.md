@@ -8,24 +8,30 @@ Live: https://jellyfishjam.vivid.fish (alias: https://radio.vivid.fish)
 
 ## How a song is made
 
-1. **Grown from a real library** — every song in Tim's YouTube playlists and
-   likes is indexed into style buckets (genre, mood, instruments, tempo,
-   vocals) with the Azizam gateway's fast model.
-2. **Anchored in taste** — the station picks template songs from those buckets
-   (blending two or three) and asks the gateway LLM (`qwen4-35b-a3b`,
-   `reasoning_effort: xhigh`) to write a *new* song in a single prompt: fresh
-   words, the templates' structure and energy, seeded with words sampled from
-   the playlists. A listener directive is a lens: the result is the version of
-   what they asked for that Tim would like the most.
-3. **Rendered by ACE** — `ace-music-v1-flash` turns lyrics + style tags into a
-   full song. Tracks are real radio lengths (2:30–4:00, varied), rendered with
-   duration headroom so the written outro lands instead of being cut off.
-4. **Endings fixed up** — if a hard cut is still detected (tail RMS vs whole
-   song), a fade is applied as a backstop, then the track is encoded to a
-   160 kbps MP3.
+1. **Choose a record.** The station picks a reference from Tim’s YouTube
+   library. It weighs a listener request, guest references and recent likes,
+   and avoids repeating the same records and sounds. The index uses inferred
+   descriptions of songs. It does not analyze the source recordings.
+2. **Write the arrangement.** Eighteen records have original production
+   directions. Other picks draw on the rest of the collection. For vocal
+   songs, a quick writing session proposes three hooks. The writer develops
+   a lyric and a recording brief with the tempo, phrasing, lead, rhythmic
+   feel and an arrangement change. Recent titles and the previous sound
+   travel with the request. An invalid or repetitive draft gets one rewrite.
+3. **Render the music.** The ACE Music V1 Flash score planner and encoder
+   receive the full recording brief and lyrics. Display tags stay separate.
+   The target is 150–240 seconds, with up to 25 seconds of headroom.
+4. **Check the master.** FFmpeg decodes the audio to measure its length,
+   level and ending, applies a fallback fade for a hot tail, and normalizes
+   a 256 kbps MP3. If encoding fails, a playable FLAC can still air. Tracks
+   under a minute, near-silent masters and gaps over ten seconds fail the
+   publishing check. These checks cannot judge musical quality.
 
-A background engine keeps a queue of ready tracks so the shared stream never
-goes silent; the server owns the timeline and every listener aligns to it.
+The shared queue fills while listeners are present. Retuning keeps the
+current song playing and gives new music priority over older requests.
+If the queue is full, the last spare moves to the archive as a B-side.
+Choose Free play to clear a request. Open a song’s details to read its
+arrangement brief.
 
 ## Listener features
 
@@ -45,7 +51,7 @@ goes silent; the server owns the timeline and every listener aligns to it.
 | --- | --- |
 | `GET /` | The station player UI |
 | `GET /api/state` | Station status, shared timeline, queue, archive, likes, listeners |
-| `POST /api/retune` | Set the station directive |
+| `POST /api/retune` | Set the station directive or clear it with `{"reset":true}` |
 | `POST /api/listeners` | Add a listener's taste (`{name, input}`) |
 | `POST /api/likes` | Like a track (`{id, by}`) |
 | `POST /api/skip` | Skip the current track (tagged `{via}`) |
@@ -56,12 +62,19 @@ goes silent; the server owns the timeline and every listener aligns to it.
 
 ```sh
 AZIZAM_API_KEY=… LLM_MODEL=qwen4-35b-a3b REASONING_EFFORT=xhigh \
-SONG_SECONDS is unused (lengths are per-track 150–240s) PORT=3000 node server.js
+PORT=3000 node server.js
 ```
 
 Deployed on Coolify (project "Vivid Radio", app `vivid-radio`) with a
 persistent volume at `/data` (state, tracks, listeners).
 `bash scripts/deploy.sh "<message>"` commits, pushes and queues a deployment.
+
+## Checks
+
+Run `npm test` with Node 22+ and FFmpeg. The tests use the real taste
+index, a simulated writing and music gateway, a temporary station and
+real audio encoding without spending gateway time. Run
+`bash .agents/skills/verify-timeline-protocol/run.sh` for the timeline model.
 
 ## Refreshing the taste
 

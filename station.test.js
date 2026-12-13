@@ -1,0 +1,105 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { execFileSync, spawn } = require("node:child_process");
+const { once } = require("node:events");
+const { setTimeout: delay } = require("node:timers/promises");
+const http = require("node:http");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+test(
+  "retuning a full station puts playable, newly scored audio next without interrupting live",
+  { timeout: 20000 },
+  async (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "radio-test-"));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const source = execFileSync(
+      "ffmpeg",
+      ["-v", "error", "-f", "lavfi", "-i", "sine=frequency=220:duration=65", "-f", "flac", "pipe:1"],
+      { maxBuffer: 4000000 },
+    );
+    const ids = ["a", "b", "c"].map((letter) => letter.repeat(16));
+    for (const id of ids) {
+      const dir = path.join(root, "tracks", id);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "audio.flac"), source);
+      fs.writeFileSync(
+        path.join(dir, "meta.json"),
+        JSON.stringify({ id, title: id, file: "audio.flac", durationSec: 65, tags: "folk" }),
+      );
+    }
+    fs.writeFileSync(
+      path.join(root, "state.json"),
+      JSON.stringify({ current: { id: ids[0], startedAt: Date.now() }, queue: ids.slice(1) }),
+    );
+    const caption =
+      "A plucked violin line gives way to a rumbling bass and a high, surprisingly fragile solo.";
+    let render;
+    const gateway = http.createServer(async (req, res) => {
+      let raw = "";
+      for await (const chunk of req) raw += chunk;
+      if (req.url.endsWith("/audio/generate")) {
+        render = JSON.parse(raw);
+        return res.end(source);
+      }
+      const song = { title: "The Night Porter", caption, tags: ["club"], lyrics: "[Instrumental]" };
+      res.end(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify(song) } }],
+          data: [{ b64_json: "YWJj" }],
+        }),
+      );
+    });
+    gateway.listen(0, "127.0.0.1");
+    await once(gateway, "listening");
+    t.after(() => gateway.close());
+    const child = spawn(process.execPath, ["server.js"], {
+      cwd: __dirname,
+      env: {
+        ...process.env,
+        DATA_DIR: root,
+        PORT: "0",
+        QUEUE_TARGET: "2",
+        AZIZAM_API_KEY: "fixture",
+        AZIZAM_BASE: "http://127.0.0.1:" + gateway.address().port,
+      },
+    });
+    t.after(async () => {
+      if (child.exitCode === null) {
+        child.kill();
+        await once(child, "exit");
+      }
+    });
+    child.stderr.pipe(process.stderr);
+    const [line] = await once(child.stdout, "data");
+    const url = "http://127.0.0.1:" + String(line).match(/listening on :(\d+)/)[1];
+    const read = async () => (await fetch(url + "/api/state")).json();
+    const tune = async (body) =>
+      (
+        await fetch(url + "/api/retune", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        })
+      ).json();
+    assert.equal((await read()).queue.length, 2);
+    await tune({ text: "Porto instrumental only" });
+    let state = await read();
+    assert.equal(state.history[0].id, ids[2]);
+    assert.equal(state.queue[0].id, ids[1]);
+    for (let i = 0; i < 100 && !state.station.lastError && !state.retuneStatus.ready; i++) {
+      await delay(120);
+      state = await read();
+    }
+    assert.equal(state.station.lastError, null);
+    assert.equal(state.current.id, ids[0]);
+    assert.equal(state.queue.length, 2);
+    assert.equal(state.queue[0].templates[0].title, "Porto");
+    assert.equal(state.queue[0].caption, caption);
+    assert.equal(render.tags, caption);
+    const audio = await fetch(url + "/audio/" + state.queue[0].id);
+    assert.ok(audio.ok && (await audio.arrayBuffer()).byteLength > 10000);
+    assert.equal((await tune({ reset: true })).directive.text, "");
+  },
+);
