@@ -324,7 +324,9 @@
       return S;
     }
 
-    return { uniforms, update, state: S, sunDir, profile, glsl: window.vividWeather.glsl };
+    const api = { uniforms, update, state: S, sunDir, profile, glsl: window.vividWeather.glsl };
+    window.vividWeather.active = api; // for inspection from tests and the console
+    return api;
   }
 
   /* ---------- shaders ---------- */
@@ -419,8 +421,8 @@
       vec3 shade=uWxShade*3.2;
       col=mix(col,col*shade,shadow*mix(.38,.58,br)*vis*uWxD.w);
       // Exposure, mid-tone weight and saturation: dusk sinks and holds colour in the dark, day opens.
-      col*=mix(.84,1.08,br)*(1.+uWxC.z-.07*uWxC.y);
-      col=pow(max(col,vec3(0.)),vec3(mix(1.1,.95,br)));
+      col*=mix(.9,1.08,br)*(1.+uWxC.z-.07*uWxC.y);
+      col=pow(max(col,vec3(0.)),vec3(mix(1.07,.95,br)));
       vec3 curve=clamp(col,0.,1.); curve=curve*curve*(3.-2.*curve);
       col=mix(col,curve+max(col-1.,0.),mix(.32,.2,br)+.1*uWxE.y*8.);
       float yy=wxLum(col);
