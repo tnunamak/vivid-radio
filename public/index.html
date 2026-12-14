@@ -1879,6 +1879,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 
 <script src="/moments.js"></script>
 <script src="/vendor/three-160.min.js"></script>
+<script src="/voyage.js"></script>
 <script>
 /* ------------------------------------------------------------ the abyss:
    the world itself, fullscreen, with the UI floating over it. one shader
@@ -1927,6 +1928,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 
   renderer.setClearColor(0x06111b, 1);
   const scene = new THREE.Scene();
+  const moveReef = createVoyage(THREE,scene);
   scene.fog = new THREE.FogExp2(0x0c1c30, 0.013);
   const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 240);
 
@@ -2099,9 +2101,10 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 
   function makeJelly(scale, cA, cB, strands = 7, halo = false) {
     const group = new THREE.Group();
+    const visibility = { value:1 };
     const bellMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { uLevel: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uWarm: { value: halo ? 1 : .08 } },
+      uniforms: { visibility, uLevel: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uWarm: { value: halo ? 1 : .08 } },
       vertexShader: `varying vec3 vN; varying vec3 vP; varying vec3 vLocal;
         uniform float uTime;uniform float uLevel;
         void main(){ vN = normalMatrix * normal; vLocal = position;
@@ -2113,7 +2116,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
         vec4 mv = modelViewMatrix * vec4(q,1.0); vP = mv.xyz;
         gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `varying vec3 vN; varying vec3 vP; varying vec3 vLocal;
-        uniform float uLevel; uniform float uTime; uniform float uWarm; uniform vec3 uTint;
+        uniform float uLevel; uniform float uTime; uniform float uWarm; uniform vec3 uTint; uniform float visibility;
         void main(){
           vec3 n = normalize(vN); vec3 view = normalize(-vP);
           float facing = abs(dot(n, view));
@@ -2138,7 +2141,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
           c+=mix(vec3(.4,.94,.96),pearl,uWarm)*(rim*.98+skirt*(.13+.53*lace)+edge*.61);
           c+=vec3(.85,.53,.45)*pow(max(0.,dot(n,normalize(vec3(.5,.72,.49)))),23.);
           float alpha=clamp(.24+.43*rim+.32*veins+.29*skirt+.25*keyLight,.12,.91);
-          gl_FragColor = vec4(c, alpha);
+          gl_FragColor = vec4(c, alpha*visibility);
         }`,
     });
     const bell = new THREE.Mesh(new THREE.SphereGeometry(1, halo ? 128 : 64, 32, 0, Math.PI * 2, 0, Math.PI * 0.64), bellMat);
@@ -2170,7 +2173,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       for(let arm=0;arm<(halo?6:3);arm++){
         const mat=new THREE.ShaderMaterial({
           side:THREE.DoubleSide,transparent:true,depthWrite:false,
-          uniforms:{clock:{value:0},angle:{value:arm*2.4},energy:{value:0},heat:{value:halo?1:0}},
+          uniforms:{visibility,clock:{value:0},angle:{value:arm*2.4},energy:{value:0},heat:{value:halo?1:0}},
           vertexShader:`uniform float clock, angle, energy; varying vec2 v; varying float s;
           void main(){
             v=uv; float y=1.-uv.y; float x=uv.x*2.-1.;
@@ -2183,12 +2186,12 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
             pt.xz+=vec2(.30*sin(6.*y-clock*.8)+.51*y,.27*cos(y*8.-clock*.6))*y;
             gl_Position=projectionMatrix*modelViewMatrix*vec4(pt,1.);
           }`,
-          fragmentShader:`varying vec2 v;varying float s;uniform float heat;
+          fragmentShader:`varying vec2 v;varying float s;uniform float heat,visibility;
           void main(){
             float hem=pow(abs(v.x*2.-1.),5.);
             vec3 base=mix(vec3(.24,.72,.91),vec3(1.,.29,.16),heat);
             vec3 col=mix(base,vec3(1.,.86,.65),.24+s*.2+hem*.4);
-            gl_FragColor=vec4(col,(.21+hem*.39+.08*s)*smoothstep(.0,.4,v.y));
+            gl_FragColor=vec4(col,visibility*(.21+hem*.39+.08*s)*smoothstep(.0,.4,v.y));
           }`});
         const armMesh=new THREE.Mesh(geometry,mat);
         armMesh.frustumCulled=false;
@@ -2205,7 +2208,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       }));
       line.frustumCulled = false;
       group.add(line);
-      tents.push({ line, ang: (j / strands) * Math.PI * 2 });
+      tents.push({ line, opacity:line.material.opacity, ang: (j / strands) * Math.PI * 2 });
     }
     const rings = [];
     for (let i = 0; i < (halo ? 2 : 0); i++) {
@@ -2221,7 +2224,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     }
     group.scale.setScalar(scale);
     scene.add(group);
-    return { group, bell, bellMat, tents, rings, core, coreMat, arms };
+    return { group, bell, bellMat, tents, rings, core, coreMat, arms, visibility };
   }
 
 
@@ -2271,22 +2274,23 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       vx:-Math.sin(a)*cfg.speed*cfg.r,vy:0,vz:Math.cos(a)*cfg.speed*1.1,tx:0,ty:0,tz:0};
   });
   const tintVec = new THREE.Color(), worldTint = new THREE.Color(TAXI.aqua);
-  let voyageGlow=0, followed=null;
+  let voyageGlow=0, followed=null, lastTarget=null;
+  const previousCenter=new THREE.Vector3(), travelDelta=new THREE.Vector3();
+  const sightline=new THREE.Line3(), nearest=new THREE.Vector3();
   const raycaster=new THREE.Raycaster(), pointerNdc=new THREE.Vector2();
   const followables=[{j:lead,label:"the lead"},...school.map((m,i)=>({j:m.j,label:"schoolmate "+(i+1)})),
     {j:juvenile,label:"the arriving jelly"},...archivePool.map((m,i)=>({j:m.j,label:"archive jelly "+(i+1)})),
     ...motePool.map((m,i)=>({j:m.j,label:"listener jelly "+(i+1)}))];
-  const halo=new THREE.Mesh(new THREE.TorusGeometry(1.05,.012,6,72),
-    new THREE.MeshBasicMaterial({color:0xffd9a8,transparent:true,opacity:.36,depthWrite:false,blending:THREE.AdditiveBlending}));
-  halo.visible=false;scene.add(halo);
   function releaseFollow(){
     if(!followed)return;
-    followed=null;halo.visible=false;
+    followed=null;
     window.dispatchEvent(new CustomEvent("jam:follow",{detail:{active:false}}));
   }
   function followJelly(item){
     if(followed===item)return releaseFollow();
     followed=item;
+    yaw=pitch=yawVel=pitchVel=panX=panY=0;
+    camDist=12;
     window.dispatchEvent(new CustomEvent("jam:follow",{detail:{active:true,label:item.label}}));
   }
   window.addEventListener("jam:release",releaseFollow);
@@ -2543,7 +2547,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       const rect=canvas.getBoundingClientRect();
       pointerNdc.set(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
       raycaster.setFromCamera(pointerNdc,camera);
-      const visible=followables.filter(item=>item.j.group.visible);
+      const visible=followables.filter(item=>item.j.group.visible && item.j.visibility.value>.25);
       const hits=raycaster.intersectObjects(visible.map(item=>item.j.bell),false);
       let root=hits[0]?.object;
       while(root&&!visible.some(item=>item.j.group===root))root=root.parent;
@@ -2593,7 +2597,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
         attr.setXYZ(i,
           Math.cos(tn.ang) * spread + .67*f*f + .25*f*Math.sin(f*6.-t*.73)+wave + Math.cos(tn.ang + 1.57) * curl,
           -0.12 - f * (2.9+.85*Math.sin(tn.ang*7.)) * (1 + level * 0.22) + Math.sin(f * Math.PI) * 0.10,
-          Math.sin(tn.ang) * spread + curl + Math.sin(tn.ang + 1.57) * wave);
+          Math.sin(tn.ang) * spread + .64*f*f + curl + Math.sin(tn.ang + 1.57) * wave);
       }
       attr.needsUpdate = true;
     }
@@ -2736,19 +2740,20 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       const ago = t - wave - delay;
       return ago > 0 && ago < .42 ? Math.sin(ago / .42 * Math.PI) : 0;
     };
-    // Keep the lead buoyant while phrase-level changes move the school.
-    lead.group.position.set(.34*Math.sin(t*.24),.52+yDrift+breathing+(reduced?0:beatHit*.035),.22*Math.sin(t*.16));
-    lead.group.rotation.set(.10+.05*Math.sin(t*.27)-(reduced?0:beatHit*.012),t*.115,-.39+.11*Math.sin(t*.22));
+    moveReef(t,slowLevel,voyageGlow);
+    const stroke = t*1.76, turn = t*.34;
+    lead.group.position.set(1.26*Math.sin(turn),.56+yDrift+breathing+.63*Math.sin(t*.46)+.13*Math.sin(stroke),
+      .92*Math.sin(t*.32)-.21*Math.sin(stroke));
+    lead.group.rotation.set(-.42+.11*Math.cos(stroke),-.24*Math.cos(turn),-.23*Math.cos(turn)-.08*Math.sin(stroke));
     animateBell(lead,t,dt,reduced?0:.01*Math.sin(t*.95)+beatHit*.025,reduced?.15:.20+beatHit*.10+slowLevel*.30,reduced,true);
 
-    /* resident school: each companion orbits at its own depth and answers
-       the beat a moment after its nearer neighbour, so a pulse visibly
-       ripples outward through the school */
-    // Finite-neighbour steering lets swimmers cohere without losing their own routes.
+    // Companions cross the wake at different depths and fold in on bends.
     for(const m of school){
-      const a=m.phase+(reduced?0:t*m.speed);
-      m.tx=Math.cos(a)*m.r;m.ty=m.h+(reduced?0:.3*Math.sin(t*.62+m.phase*2.1))+yDrift*.55;
-      m.tz=m.homeZ+Math.sin(a)*1.1;
+      const a=m.phase+t*m.speed*5.4;
+      m.tz=m.homeZ+Math.sin(a*1.3)*2.3;
+      const bend=3.2*(Math.sin((t*2.35-m.tz)*.075)-Math.sin(t*2.35*.075));
+      m.tx=bend+Math.cos(a)*Math.min(4.7,m.r);
+      m.ty=m.h*.79+.87*Math.sin(t*.61+m.phase*2.1)+yDrift*.55;
     }
     for(const m of school){
       let ax=(m.tx-m.x)*.42-m.vx*.92,ay=(m.ty-m.y)*.42-m.vy*.92,az=(m.tz-m.z)*.42-m.vz*.92;
@@ -2758,12 +2763,12 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
         if(d2>1e-5&&d2<3.1){const f=(3.1-d2)*.13/d2;ax+=dx*f;ay+=dy*f;az+=dz*f;}
       }
       if (!reduced) { m.vx+=ax*dt;m.vy+=ay*dt;m.vz+=az*dt; }
-      const speed=Math.hypot(m.vx,m.vy,m.vz),cap=.72;
+      const speed=Math.hypot(m.vx,m.vy,m.vz),cap=1.62;
       if(speed>cap){const f=cap/speed;m.vx*=f;m.vy*=f;m.vz*=f;}
       if (!reduced) { m.x+=m.vx*dt;m.y+=m.vy*dt;m.z+=m.vz*dt; }
-      const heading=Math.atan2(-m.vx,-m.vz);
+      const heading=Math.atan2(-m.vx,2.35-m.vz);
       m.j.group.position.set(m.x,m.y,m.z);
-      m.j.group.rotation.set(.14+.08*Math.sin(t*.4+m.phase),heading,.16*Math.sin(t*.5+m.phase)+(m.speed>0?-.14:.14));
+      m.j.group.rotation.set(-.46+.12*Math.sin(t*1.9+m.phase),heading,-m.vx*.29);
       const ripple=reduced?0:beatHit*.008+pulseAt(.22+m.idx*.11)*.018;
       animateBell(m.j,t+m.phase,dt,ripple+(reduced?0:.008*Math.sin(t*2+m.phase)),.16+slowLevel*.22+beatHit*.035,reduced,false);
     }
@@ -2815,6 +2820,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
           let y = attr.getY(i) - dt * (.075 + slowLevel * .14);
           if (y < -9) y = 9;
           attr.setY(i,y);
+          const z=attr.getZ(i)+dt*2.35;
+          attr.setZ(i,z>16?z-48:z);
         }
         attr.needsUpdate = true;
       }
@@ -2851,26 +2858,43 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     st.x += (.76 + worldTint.r * .24 - st.x) * blend;
     st.y += (.76 + worldTint.g * .24 - st.y) * blend;
     st.z += (.76 + worldTint.b * .24 - st.z) * blend;
-    const ang = (reduced ? .06 : .06 + t * .018) + yaw;
-    _right.setFromMatrixColumn(camera.matrix, 0); _up.setFromMatrixColumn(camera.matrix, 1);
-    const targetGroup=followed?.j.group.visible?followed.j.group:lead.group;
-    const size = targetGroup.scale.x;
-    // Move gaze and camera together, keeping small companions in frame.
-    focusGoal.copy(targetGroup.position).addScaledVector(_right,panX).addScaledVector(_up,panY-.88*size);
-    const ease = !worldFrames || reduced ? 1 : 1 - Math.exp(-dt * 2.7);
+    if(followed && !followed.j.group.visible) releaseFollow();
+    const targetGroup=followed?.j.group || lead.group;
+    const size=targetGroup.scale.x;
+    const ang=yaw-.19*Math.cos(t*2.35*.075)+targetGroup.rotation.y*.29;
+    const elevation=pitch+(followed ? .19 : .10)+.036*Math.sin(t*.46);
+    _right.setFromMatrixColumn(camera.matrix,0); _up.setFromMatrixColumn(camera.matrix,1);
+    focusGoal.copy(targetGroup.position).addScaledVector(_right,panX).addScaledVector(_up,panY-(followed ? .34 : .67)*size);
+    const ease=!worldFrames || reduced ? 1 : 1-Math.exp(-dt*3.65);
+    // Transfer the swimmer's motion exactly. Only ease changes of viewpoint.
+    if(targetGroup===lastTarget){
+      travelDelta.subVectors(targetGroup.position,previousCenter);
+      _focus.add(travelDelta);
+      camera.position.add(travelDelta);
+    }
+    previousCenter.copy(targetGroup.position);
+    lastTarget=targetGroup;
     _focus.lerp(focusGoal,ease);
-    const distance = followed ? Math.max(2.1,camDist * Math.max(.23,size*.55)) : camDist;
-    const horiz = Math.cos(pitch) * distance;
-    camTarget.set(focusGoal.x + Math.sin(ang) * horiz, focusGoal.y + Math.sin(pitch) * distance + .035*distance, focusGoal.z + Math.cos(ang) * horiz);
+    const distance=camDist*(followed?size*.61:1.05)*Math.max(1,.45/camera.aspect);
+    const horiz=Math.cos(elevation)*distance;
+    camTarget.set(focusGoal.x+Math.sin(ang)*horiz,focusGoal.y+Math.sin(elevation)*distance,focusGoal.z+Math.cos(ang)*horiz);
     camera.position.lerp(camTarget,ease);
-    _up.set(-Math.sin(ang) * Math.sin(pitch), Math.cos(pitch), -Math.cos(ang) * Math.sin(pitch));
-    camera.up.copy(_up); camera.lookAt(_focus);
-    if(followed?.j.group.visible){
-      halo.visible=true;halo.position.copy(followed.j.group.position);
-      halo.position.y+=.22*followed.j.group.scale.x;
-      halo.scale.setScalar(Math.max(.5,followed.j.group.scale.x)*1.35);
-      halo.quaternion.copy(camera.quaternion);halo.material.opacity=.27+.055*Math.sin(t*.7);
-    }else{if(followed)releaseFollow();halo.visible=false;}
+    camera.up.set(-Math.sin(ang)*Math.sin(elevation),Math.cos(elevation),-Math.cos(ang)*Math.sin(elevation));
+    camera.lookAt(_focus);
+    // A nearer bell can fill the whole screen when following a tiny swimmer.
+    // Let it dissolve only as it crosses the line of sight.
+    sightline.set(camera.position,targetGroup.position);
+    for(const {j} of followables){
+      if(!j.group.visible)continue;
+      const pos=j.group.position, radius=j.group.scale.x;
+      sightline.closestPointToPoint(pos,true,nearest);
+      const alpha=j.group===targetGroup ? 1 :
+        THREE.MathUtils.smoothstep(nearest.distanceTo(pos)/radius,.8,1.85);
+      j.visibility.value=alpha;
+      j.coreMat.opacity*=alpha;
+      for(const strand of j.tents)strand.line.material.opacity=strand.opacity*alpha;
+      for(const ring of j.rings)ring.material.opacity*=alpha;
+    }
 
     crossing = reduced ? 1 : Math.min(1, crossing + dt/3.6);
     postMat.uniforms.uWater.value.set(fromHue,toHue,crossing);
