@@ -7,7 +7,7 @@ import {compareRuns} from "./compare.mjs"
 
 const [file,start,size="390x844",encounter="passage",baseRef="HEAD"]=process.argv.slice(2)
 if(!file || start===undefined)throw Error("Supply an audio file and a start about 11 seconds before a rise")
-if(!["passage","eclipse"].includes(encounter))throw Error("encounter must be passage or eclipse")
+if(!["passage","eclipse","school"].includes(encounter))throw Error("encounter must be passage, school or eclipse")
 const git=(...args)=>execFileSync("git",args,{encoding:"utf8"})
 if(baseRef.startsWith("-"))throw Error("bad comparison base ref")
 const base=git("rev-parse","--verify","--quiet","--end-of-options",baseRef+"^{commit}").trim()
@@ -20,7 +20,7 @@ const changed=[...new Set([
 const dir=mkdtempSync("runtime/world/cuts-")
 const variants=["directed","shifted","unscored"]
 const key={}, metrics={}, elapsedMs={}, resources={}
-let baseline, replay="", fps, tier
+let baseline, replay="", fps, tier, audioHash
 try{
   for(const name of ["A","B","C"]){
     const [variant]=variants.splice(randomInt(variants.length),1)
@@ -35,6 +35,15 @@ try{
     assert.equal(summary.encounter,encounter)
     if(!baseline){baseline=report; replay=path; fps=report.summary.fps; tier=report.summary.tier}
     else assert.deepEqual(compareRuns(baseline,report),null)
+    if(encounter==="school")assert.deepEqual(report.frames.map(f=>f.view),baseline.frames.map(f=>f.view),
+      "The school control changed another part of the scene")
+    // Check the delivered soundtrack too. The input digest cannot catch
+    // a trimmed intro, missing stream or accidental audio processing.
+    const hash=execFileSync("ffmpeg",["-v","error","-i",summary.out+"/film.mp4",
+      "-map","0:a:0","-f","hash","-hash","sha256","-"],{encoding:"utf8"}).trim()
+    assert.match(hash,/^SHA256=[0-9a-f]{64}$/)
+    audioHash??=hash
+    assert.equal(hash,audioHash,"Exported soundtracks differ")
     key[name]=variant
     metrics[name]=summary.medianAndP95
     resources[name]=summary.resources
@@ -42,7 +51,7 @@ try{
     if(path!==replay)rmSync(summary.out,{recursive:true})
   }
   rmSync(baseline.summary.out,{recursive:true})
-  writeFileSync(dir+"/key.json",JSON.stringify({key,metrics,elapsedMs,resources,recording:baseline.sheet.recording,start,size,encounter,base,head,changed,fps,tier},null,2))
+  writeFileSync(dir+"/key.json",JSON.stringify({key,metrics,elapsedMs,resources,audioHash,recording:baseline.sheet.recording,start,size,encounter,base,head,changed,fps,tier},null,2))
 }catch(error){
   rmSync(dir,{recursive:true,force:true})
   throw error

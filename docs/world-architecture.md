@@ -148,6 +148,8 @@ The third command replaces all later commands. A tail is a JSON array of events 
 
 The last command creates a synthetic master, saves a two-finger pinch, removes the master and opens two fresh browsers. One continues unchanged. The other changes the movement of a held finger and cancels the gesture. Both must reproduce the checkpoint. A damaged digest must fail before rendering.
 
+The lab records `summary.continuation.reconstructionMs` from the first displayed sample through the verified boundary. This excludes browser startup, preroll and the remaining continuation. On a desktop RTX 3090, a 60-second 320×512 live-direction replay at tier 0 and 15 fps reached 54 seconds in 2,691 ms. All 90 samples from that boundary through the end matched, including the pixels. This is fast enough for offline rehearsal on this host. Keep reconstruction until a real editing task needs faster access.
+
 This is a local reconstruction of a recorded flight with up to 60 seconds of inputs plus preroll. Cost increases with the amount of history. It does not serialize a browser heap, copy GPU resources or resume a live listener session. Exact pixel checks assume the same renderer and driver. Framebuffer reads add overhead, so keep them out of performance measurements. Use the master with ordinary replay for sound in an exported film.
 
 ### Prepared cues on air
@@ -174,7 +176,7 @@ As of 14 December 2026, the priority is to make ambitious work repeatable by a s
 
 - **Shipped through `9f0313b`.** Recorded gestures and camera isolation have matched-flight evidence. The [gesture check](../scripts/world/gesture-check.mjs) covers a cancelled gesture, a disappearing target, idle handback and a deliberately misplaced tap. Wheel zoom and idle handback are already wired into the player. Check for a regression before rebuilding them. The local checkpoint test below covers reconstruction across held gestures. The whale trial did not establish a cost saving.
 - **Local experiments.** The [crescent rehearsal](passage.md) separates animals, scenery and camera motion. The [eclipse](#the-second-encounter) tests the same musical signal with a different silhouette and lighting. Neither is enabled on air.
-- **Next decision.** The crescent lighting comparison is complete. The [measurements](passage.md#light-at-the-handoff) show less washout on the same route. The [blind read](passage.md#blind-result-after-shading) chose the unscored flight. Recompose the action at the attack before expanding the lighting system. Keep architectural decisions and integration with the owner.
+- **Next decision.** The [two-leader trial](passage.md#two-leaders) isolated the animals from the lighting. One reviewer picked the timing on one of two songs. Test whether the gesture survives the moving foreground in continuous playback before changing more shaders. Keep the camera free. Keep architectural decisions and integration with the owner.
 
 ### Capability checkpoints
 
@@ -182,13 +184,13 @@ As of 14 December 2026, the priority is to make ambitious work repeatable by a s
 | --- | --- | --- |
 | Deterministic simulation and flight | Shipped. Controlled routes match across display rates. | Keep the common-tick checks on each change. |
 | Independent camera and controls | Shipped. Gesture and framing checks cover handoffs and cancellation. | Keep the camera out of contact and region decisions. |
-| Creature animation and physical interactions | Partial. Strokes, trails and solid deflection have tests. | Rehearse turns, encounters and recycled animals together. Check that no motion leaks to a new occupant. |
+| Creature animation and physical interactions | The [reuse check](../scripts/world/rig-reuse.test.mjs) covers turns, a live answer and three handoffs. Removing the reset leaks drag or trail on frame one. Solid deflection has separate tests. | Check interaction readability during an actual encounter. |
 | Musical analysis and anticipation | Shipped. Recording time drives a prepared score with a live fallback. | Keep timing tests for seeks, repeated airings and missing scores. |
 | Reproducible audiovisual experiments | Working locally. Matched inputs, three blind cuts and resource reports. | Require matched controls for new creative claims. |
 | Music-directed encounters | Two prototypes. Their images change on cue. | Independent viewers can identify the intended musical cause across unfamiliar recordings. |
-| Procedural world authoring | Stable cell coordinates and independent visual variation. | Repeat a scoped content edit with a second contributor. Measure effort through acceptance. |
+| Procedural world authoring | Stable cell coordinates and independent visual variation. | A second contributor changed the school in one file. Generality across other changes and cost through creative acceptance remain open. |
 | Scalable lighting and rendering | Local occlusion and a reused lighting pass. | Show two competing events can yield to one another within a measured frame budget. |
-| Complete simulation checkpoints | A bounded lab flight can resume or branch mid-gesture. The original continuation must match frame by frame on the same renderer. | Measure reconstruction cost on longer flights before investing in direct state transfer. Live tab recovery remains separate. |
+| Complete simulation checkpoints | A bounded lab flight can resume or branch mid-gesture. The original continuation must match frame by frame on the same renderer. | A 54-second prefix took 2.69 seconds in the lab. Live tab recovery remains separate. |
 | Device performance and resource budgets | A 60-second desktop flight held resource counts steady over five sector widths. | Sustain the target on representative devices while checking audio, heat, lifecycle changes and input response. |
 
 **Finish line.** An artist can make a new musical encounter, fly through it from either side, replay a problematic moment and tell whether it improved the experience. A second contributor can vary the encounter without touching playback, flight, the renderer loop or unrelated scenery. Stop general infrastructure work when those two changes are routine.

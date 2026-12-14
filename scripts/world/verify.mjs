@@ -23,7 +23,8 @@ try {
     return {
       file:join(summary.out,"report.json"),tape:report.tape, samples:report.samples,
       path:report.samples.map(s=>s.location),
-      cues:report.frames.map(f=>f.cue),
+      cues:report.frames.map(f=>f.cue), views:report.frames.map(f=>f.view),
+      first:readFileSync(join(summary.out,"0000.png")),
       middle:readFileSync(join(summary.out,String(fps*3).padStart(4,"0")+".png")),
       last:readFileSync(join(summary.out,String(6*fps-1).padStart(4,"0")+".png"))
     }
@@ -41,6 +42,14 @@ try {
   assert.ok(!unscored.middle.equals(directed.middle),"The gather must reach the full scene")
   assert.deepEqual(unscored.samples.map(s=>[s.cameraPosition,s.cameraQuaternion,s.fov,s.location,s.contact]),
     directed.samples.map(s=>[s.cameraPosition,s.cameraQuaternion,s.fov,s.location,s.contact]))
+  // With just the school removed, city lighting stays on time. One draw
+  // must disappear at the reply. A null cue must leave identical pixels.
+  const withoutSchool=run("unscored","320x512",2,30,"",directed.file,"school")
+  assert.deepEqual(withoutSchool.views,directed.views)
+  assert.ok(!withoutSchool.last.equals(directed.last))
+  assert.equal(withoutSchool.samples.at(-1).calls,directed.samples.at(-1).calls-1)
+  assert.equal(withoutSchool.samples[0].calls,directed.samples[0].calls)
+  assert.ok(withoutSchool.first.equals(directed.first))
   const live=run("live","320x512",2,30,"",directed.file)
   assert.deepEqual(live.path,directed.path)
   assert.ok(live.middle.equals(unscored.middle) && live.last.equals(unscored.last),
@@ -59,5 +68,5 @@ try {
     for(const key of ["tick","flight","location","velocity","yaw","beat","answering"])
       assert.deepEqual(s[key],fast.samples[i*4][key],key+" drifted at tick "+s.tick)
   }
-  console.log("Verified 1,710 frames, including 90 common turn samples at 15 and 60 fps.")
+  console.log("Verified 1,890 frames, including 90 common turn samples at 15 and 60 fps.")
 } finally {rmSync(dir,{recursive:true,force:true})}

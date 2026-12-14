@@ -24,7 +24,7 @@ const [file,startArg="auto",secondsArg="6",size="390x844",variant="directed",tie
   ? ["--resume",saved.start,saved.seconds,saved.viewport.width+"x"+saved.viewport.height,saved.variant,saved.tier,saved.info.seed]
   : process.argv.slice(2)
 const encounter=saved?.encounter??process.env.ENCOUNTER??"passage"
-if(!["passage","eclipse"].includes(encounter))throw Error("Unknown encounter")
+if(!["passage","eclipse","school"].includes(encounter))throw Error("Unknown encounter")
 const [width,height]=size.split("x").map(Number), seconds=Number(secondsArg), tier=Number(tierArg), seed=Number(seedArg)
 if (!file || ![width,height,seconds,tier,seed].every(Number.isSafeInteger) ||
     !/^[0-9]+x[0-9]+$/.test(size) || width<100 || height<100 || width*height>4200000 ||
@@ -70,12 +70,14 @@ const clip=replay?null:ff(["-ss",String(start-warmup/60),"-i",file,"-t",String(s
 const frames=Array.from({length:ticks},(_,i)=>{
   const time=start+(i-warmup)/60
   const cue=direction(sheet,id,time*1000)
-  const policy={encounter,manual:false,reduced:variant==="reduced"}
+  const policy={encounter:encounter==="school"?"passage":encounter,manual:false,reduced:variant==="reduced"}
   const view=present(variant==="base"?null:cue,policy)
   // Alter only the requested encounter. Keep the lens, weather and other schools on time.
   if(variant==="unscored" || variant==="shifted"){
     const delayed=variant==="shifted" && time>=1.5 ? direction(sheet,id,time*1000-1500) : null
-    return {time,cue,view:{...view,[encounter]:present(delayed,policy)[encounter]}}
+    const alternate=present(delayed,policy)
+    if(encounter==="school")return {time,cue,view,school:alternate.passage}
+    return {time,cue,view:{...view,[encounter]:alternate[encounter]}}
   }
   return {time,cue,view}
 })
@@ -188,6 +190,24 @@ try {
       return input
     }
     labHost.pitch=tick=>tape[tick].pitch
+    // A school-only control must leave the city, surface and sky on the
+    // original score. The school normally shares the city's uniform objects.
+    // Fork just its two cue inputs. The directed take uses the untouched rig.
+    if(Object.hasOwn(frames[0],"school")){
+      const school=rig.scene.getObjectByName("passageSchool")
+      if(!school)throw Error("Missing passage school")
+      const passage=school.material.uniforms.uPassage.value.clone()
+      const presence={value:0}
+      school.material.uniforms={...school.material.uniforms,uPassage:{value:passage},uPresence:presence}
+      const before=labHost.beforeDraw
+      labHost.beforeDraw=()=>{
+        const cue=frames[__jam.world.tick-1].school
+        passage.set(cue?.frontZ??0,cue?.halfWidth??0,cue?.power??0,cue?.gather??0)
+        presence.value=cue?.presence??0
+        school.visible=presence.value>0
+        before()
+      }
+    }
     const timer=gl.getExtension("EXT_disjoint_timer_query_webgl2")
     const queries=[], samples=[]
     // Optional, local-only record of a subject and its camera in parent space.
@@ -268,12 +288,14 @@ try {
     writeFileSync(capturePath,JSON.stringify(recorded,null,2),{flag:"wx"})
     console.log("Saved",recorded.events.length,"inputs to",capturePath)
   }else{
-    let firstChange=null
+    const startReplay=performance.now()
+    let firstChange=null, reconstructionMs=null
     for(let index=0;index<count;index++){
       const capture=film || index===mark || index===0 || index===count-1 || index===Math.floor(count/2)
       const {image:png,sample}=await page.evaluate(args=>stepLab(...args),[warmup+index*stride,capture,mark!==null && index>=mark])
       if(lightFrames.has(index))lights.push({index,...await page.evaluate(attributeLight)})
       if(resume && index>=mark && !firstChange){
+        if(index===mark)reconstructionMs=Math.round(performance.now()-startReplay)
         const fields=differences(replay.samples[index],sample)
         if(fields.length){
           if(index===mark || !tail)throw Error("Checkpoint diverged at tick "+sample.tick+" on "+fields.join(", "))
@@ -302,7 +324,7 @@ try {
     if(mark!==null){
       report.checkpoint=seal(report,ms)
       summary.checkpointMs=ms
-      if(resume)summary.continuation={source:replay.checkpoint.digest,branched:!!tail,firstChange}
+      if(resume)summary.continuation={source:replay.checkpoint.digest,branched:!!tail,firstChange,reconstructionMs}
     }
     if(lights.length)writeFileSync(out+"/lights.json",JSON.stringify(lights,null,2))
     writeFileSync(out+"/report.json",JSON.stringify(report,null,2))

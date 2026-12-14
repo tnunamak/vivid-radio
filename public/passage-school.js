@@ -66,17 +66,32 @@ uniform float uAir;
 uniform float uEnergy;
 uniform vec3 uCam;
 @BAND@
-attribute vec4 aHome; // theta, radius, zoff, group (0 near, 1 far)
+attribute vec4 aHome; // theta, radius, hero flag (instances 0 and 1), group (0 near, 1 far)
 attribute vec4 aSeed; // a, b, c, slot (slot = position along the gathered arc, 1 = lead)
 varying vec3 vUvp;
 varying vec4 vSd;
 varying vec3 vN;
 varying vec3 vView;
 varying float vS;
+varying vec2 vHero; // hero flag, follower presence
 const float TAU = 6.2831853;
 // The two arcs open from opposite ends. The first follows the light
 // down the bore so the eye can follow the handoff through the city.
+// The two leaders are cued by the reply front: age 0 at front 18, 10 units a second.
+// The near one turns at the musical return, the far one repeats about 2.4 s later.
+vec3 heroPath(float front, float t, out float band, out float folded){
+  float farEnd = aHome.w;
+  float tau = max((18.0 - front) * 0.1 - 2.4 * farEnd, 0.0);
+  float e = smoothstep(0.0, 1.0, clamp(tau / 2.4, 0.0, 1.0));
+  float theta = mix(-1.5708, 1.9, farEnd) + 2.0 * e;
+  float radius = mix(4.1, 4.3, farEnd) + 0.55 * sin(3.1416 * e) + 0.05 * sin(t * 0.9) * (1.0 - e);
+  float z = mix(12.4, -12.4, farEnd) - 9.0 * e + 0.07 * sin(t * 0.7) * (1.0 - e);
+  folded = 0.0;
+  band = passageBand(z);
+  return vec3(radius * cos(theta), radius * sin(theta), z);
+}
 vec3 swim(float t, float front, out float band, out float folded){
+  if (aHome.z > 0.5) return heroPath(front, t, band, folded);
   float farEnd = aHome.w, slot = aSeed.w, lane = aSeed.z - 0.5;
   float signArc = mix(1.0, -1.0, farEnd);
   float z = 12.0 * signArc + (slot - 0.5) * 4.2 + lane * 0.65;
@@ -104,20 +119,32 @@ void main(){
   vec3 rad = normalize(vec3(p.xy, 0.0));
   vec3 tang = vec3(-rad.y, rad.x, 0.0) * mix(1.0,-1.0,aHome.w);
   vec3 fwd = normalize(vel + tang * 1.2);
+  float hero = step(0.5, aHome.z);
+  float tau = (18.0 - uPassage.x) * 0.1 - 2.4 * aHome.w;
+  float turn = smoothstep(0.0, 0.9, tau);
+  float open = smoothstep(0.0, 0.5, tau) * (1.0 - 0.35 * smoothstep(1.8, 3.0, tau));
+  if (hero > 0.5) {
+    // held facing the rider, then one turn into the current
+    fwd = normalize(mix(vec3(0.0, 0.0, 1.0), normalize(vel + vec3(0.0, 0.0, -0.02)), turn));
+  }
+  float wake = mix(smoothstep(0.2, 1.0, tau), 1.0, hero);
   vec3 rt = normalize(cross(-rad, fwd));
   vec3 up = cross(fwd, rt);
   float roll = 0.55 + 1.2 * sB + 0.22 * sin(S.w * 4.7 - uTime * 0.8);
+  roll = mix(roll, 0.9 * sin(3.1416 * clamp(tau / 1.8, 0.0, 1.0)), hero);
   float cr = cos(roll), sr = sin(roll);
   vec3 R2 = rt * cr + up * sr;
   vec3 U2 = up * cr - rt * sr;
   float u = position.x, v = position.y, part = position.z;
   // a few large leads at the head of each arc, followers taper and stretch behind them
-  float lead = smoothstep(0.92, 1.0, S.w);
+  float lead = max(smoothstep(0.92, 1.0, S.w) * 0.5, hero);
   float sc = (0.58 + 0.3 * S.y) * mix(1.0, 1.55, aHome.w);
   sc *= (1.0 + 0.42 * lead) * mix(0.75, 1.0, S.w);
+  sc *= mix(0.7, 3.0 / (1.0 + 0.42), hero);
   float W = sc * 0.62, L = sc * 0.55 * (1.0 + 0.6 * gE * (1.0 - S.w));
   float au = abs(u);
-  float amp = 0.42 + 0.35 * sB + 0.25 * gE + 0.15 * uBass;
+  float amp = mix(0.42 + 0.35 * sB + 0.25 * gE + 0.15 * uBass, mix(0.1, 0.55, open) + 0.1 * sB, hero);
+  W *= mix(1.0, mix(0.75, 1.5, open), hero);
   float fr = 1.5 + 0.7 * S.y;
   float ph = uTime * fr + 1.8 * sB + S.x * TAU - au * 1.6;
   float stroke = sin(ph) + 0.3 * sin(2.0 * ph + 0.8);
@@ -125,13 +152,16 @@ void main(){
   if (part < 0.5) {
     float ch = mix(0.14, 1.0, 1.0 - pow(au, 1.3));
     q = vec3(u * W,
-             stroke * au * 0.45 * W * amp + au * 0.12 * W,
+             stroke * au * 0.45 * W * amp + au * 0.12 * W + hero * au * au * 0.5 * W * open,
              v * ch * L * 0.5 - au * au * 0.35 * L);
   } else if (part < 1.5) {
-    q = vec3(u * 0.05 * sc, 0.03 * sc, L * 0.5 + 0.03 + v * 0.06 * sc);
+    float hb = 1.0 + 3.0 * hero;
+    q = vec3(u * 0.05 * sc * hb, 0.03 * sc, L * 0.5 + 0.03 + v * 0.06 * sc * hb);
   } else {
-    q = vec3(sin(uTime * 2.0 + v * 5.0 + S.x * TAU) * 0.08 * sc * v * (1.0 + sB) + u * 0.006 * sc * (1.0 - v * 0.5),
-             0.0, -L * 0.5 - v * L * 1.6);
+    float ht = 1.0 + 2.4 * hero;
+    float wid = mix(0.006 * (1.0 - v * 0.5), 0.045 * (1.0 - v), hero);
+    q = vec3(sin(uTime * mix(2.0, 1.5, hero) + v * mix(5.0, 4.0, hero) + S.x * TAU) * 0.08 * sc * v * (1.0 + sB + hero * (0.6 + 1.2 * open)) + u * wid * sc,
+             0.0, -L * 0.5 - v * L * 1.6 * ht);
   }
   vec3 wp = p + R2 * q.x + U2 * q.y + fwd * q.z;
   vUvp = vec3(u, v, part);
@@ -139,6 +169,7 @@ void main(){
   vN = U2;
   vView = uCam - wp;
   vS = sB;
+  vHero = vec2(hero, mix(0.12, 1.0, wake));
   gl_Position = projectionMatrix * modelViewMatrix * vec4(wp, 1.0);
 }`;
 
@@ -153,6 +184,7 @@ varying vec4 vSd;
 varying vec3 vN;
 varying vec3 vView;
 varying float vS;
+varying vec2 vHero;
 void main(){
   float u = vUvp.x, v = vUvp.y, part = vUvp.z;
   vec3 n = normalize(vN);
@@ -173,14 +205,22 @@ void main(){
     col = ink + opal * (0.16 + 0.84 * ea) * lum * (1.0 + 1.1 * vS + 0.4 * vSd.w);
     col += wake * vS * ea * ea * 0.9;
     a = mix(0.96, 0.8, ea * 0.5);
+    if (vHero.x > 0.5) {
+      // luminous solid body, brightest down the spine, rim carried by the wake
+      float body = 1.0 - smoothstep(0.0, 0.45, vSd.z);
+      vec3 skin = mix(vec3(0.30, 0.78, 0.98), vec3(1.0, 0.86, 0.96), 0.3 + 0.5 * body);
+      col = skin * lum * (0.5 + 0.9 * body) + opal * ea * lum * 0.7 + wake * vS * ea * 0.6;
+      a = 0.97;
+    }
   } else if (part < 1.5) {
     col = vec3(1.0, 0.94, 0.90) * (0.8 + 0.2 * lum) + wake * vS * 0.3;
     a = 1.0;
   } else {
     col = opal * lum * (0.9 + 0.8 * vS);
     a = 0.6 * (1.0 - v);
+    if (vHero.x > 0.5) { col *= 1.25; a = 0.85 * (1.0 - 0.7 * v); }
   }
-  gl_FragColor = vec4(col, a * uPresence);
+  gl_FragColor = vec4(col, a * vHero.y * uPresence);
 }`;
 
   window.makePassageSchool = function (THREE, parent, uniforms, bandGLSL, seed) {
@@ -201,7 +241,8 @@ void main(){
       var a = rnd(), b = rnd(), c = rnd();
       home[i * 4] = rnd() * Math.PI * 2;           // ring angle
       home[i * 4 + 1] = 3.3 + 1.7 * rnd();         // rest radius, clear of r < 1.8
-      home[i * 4 + 2] = (rnd() - 0.5) * 7.0;       // z spread around school centre
+      home[i * 4 + 2] = i < 2 ? 1 : 0;             // hero flag: one leader per school (consumes the same draw)
+      rnd();
       home[i * 4 + 3] = g;
       sd[i * 4] = a; sd[i * 4 + 1] = b; sd[i * 4 + 2] = c; sd[i * 4 + 3] = slot;
     }

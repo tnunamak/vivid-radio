@@ -85,3 +85,21 @@ The flight comparator matched. The median and 95th percentile draw counts remain
 One independent reviewer saw three unlabeled contact sheets at half-second intervals and knew the audio returned at 11 seconds. They identified the delayed version but chose the unscored version as timed. They saw the background ribbons arrive with the music. In the directed version they saw blue chevrons early, then a curl and white spiral. They did not identify animals answering each other. This was a still-frame judgment with supplied timing, not a listening test.
 
 Keep this off air. The next experiment should change the action at the musical return. Let a single recognizable silhouette hold still through the approach, then turn across the current on the first attack. Let the distant group repeat that turn. Keep the background response identical in all cuts. Ask what moved first and what answered, before asking which cut felt timed. Do not add a wider lighting system on this evidence.
+
+### Two leaders
+
+A near ray waits through the approach, opens its wings at the attack and sweeps down the bore. A second ray starts the same turn 2.4 seconds later. Both are in the first two instances, so the low tier keeps the pair. The other animals stay dim until their leader moves.
+
+Use the school control to ask whether the animals convey the timing on their own.
+
+```sh
+FPS=15 npm run world:cuts -- path/to/master.mp3 129.6 360x640 school 0f6f187
+```
+
+The directed take uses the real rig. The other takes give the school private copies of its cue inputs before drawing. One suppresses the school and one delays it 1.5 seconds. The city, sky and surface stay on the original clock. The comparison checks the camera and flight, the shared direction at each tick and the decoded soundtrack. Use the passage control to vary the whole encounter instead.
+
+**Result.** A blind reviewer saw half-second contact sheets with the return time supplied. On *Leave the Light Off* they placed all three cuts correctly with low confidence. On *Nobody Told Me Morning* starting at 142.1 seconds they swapped the delayed and directed takes. They saw a glider but could not identify the answer. Both flights used the same route and deliberately placed the return 11 seconds into the clip. This tests two recordings, not two different approach angles. Keep the encounter off air. The next question is whether the moving foreground obscures the handoff even in continuous playback. Compare the existing full flight to the isolated moving view before editing.
+
+**Change cost.** Starting at `0f6f187`, a second contributor changed only [the school](../public/passage-school.js) on the first implementation attempt. The owner changed the comparison tools. The city still takes at most five draws. Peak resources stayed at 84 geometries, four textures and 48 programs in both directed flights. Rendering the three films took about 63 and 49 seconds respectively on this machine. Input, cache and output token counts, the complete read set and hands-on time are unknown. This establishes that the edit stayed local. The creative review remains open and there is no like-for-like saving from which to estimate break-even.
+
+**Quiet control.** On *One More Song* from 10 to 28 seconds, the directed, delayed and absent schools produced identical decoded video hashes. All three comparisons used identical audio within each set.
