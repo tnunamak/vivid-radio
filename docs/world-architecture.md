@@ -6,7 +6,7 @@ A listener arrives halfway through a song. Something vast is about to wake. The 
 
 ## Why this is the first investment
 
-The existing renderer has five recurring landmarks, district streaming, a floating origin, a procedural school, shader deformation, post-processing and reactive music analysis. Replacing the renderer would leave the hardest problems intact. The previous scene clock discarded time above 45 ms per frame. In a six-second turning test this left the 15 Hz endpoint about 15 world units away from the 60 Hz endpoint. The analyser only knows the past. The weather estimates section lengths from line counts. The camera, flight integration and creative direction share mutable state. The test suite can catch a broken route without detecting a boring one.
+The existing renderer has five recurring landmarks, district streaming, a floating origin, a procedural school, shader deformation, post-processing and reactive music analysis. Replacing the renderer would leave the hardest problems intact. The previous scene clock discarded time above 45 ms per frame. In a six-second turning test this left the 15 Hz endpoint about 15 world units away from the 60 Hz endpoint. The analyser only knows the past. The weather estimates section lengths from line counts. Flight now runs independently. Gesture timing, camera smoothing and creative direction still meet in the frame loop. The test suite can catch a broken route without detecting a boring one.
 
 We can exploit an unusual advantage. The station already masters a complete recording before playing it. Score the master once. Rehearse a passage repeatedly at fixed audio positions, varying one decision. Carry those decisions into the listener only after both behavioral and creative review. A prepared score can anticipate a change even when the frame that would have triggered it was missed.
 
@@ -27,7 +27,7 @@ The implemented path is **PCM → score → direction → presentation policy �
 
 1. **Recording time** locates a cue. Use decoded audio position. A pause freezes it. A seek evaluates the destination directly. Crossing a long gap must never replay every missed effect. At a recording change, reject an old score. Repeating the same master can reuse the score.
 2. **Airing time** identifies a shared occasion. Key social events by recording and server start, ordered by sequence. A replay stays private. Rejoining a live airing should reconstruct active events by age. Do not broadcast a seek as a new reaction.
-3. **Local simulation time** advances bodies. The browser now takes 60 simulation steps per second, with at most four updates before a draw. It discards excess time after stalls, resets the accumulator when visibility changes and skips a draw when no tick is due. High-refresh displays currently present at most 60 world frames per second. A future pilot extraction can interpolate view poses between steps. Checkpoint the selected creature, mode, position, orientation, velocities, joints, region seeds and input cursor. Rebase the origin for every body atomically. The UI can still use wall time for idle handoff.
+3. **Local simulation time** advances bodies. The browser now takes 60 simulation steps per second, with at most four updates before a draw. It discards excess time after stalls, resets the accumulator when visibility changes and skips a draw when no tick is due. High-refresh displays currently present at most 60 world frames per second. Consider interpolating view poses only if measured judder warrants it. Checkpoint the selected creature, mode, position, orientation, velocities, joints, region seeds and input cursor. Rebase the origin for every body atomically. The UI can still use wall time for idle handoff.
 
 For each migrated subsystem, make its inputs immutable at the boundary. Inside a hot loop, use owned typed arrays or double buffers and stable indices. Avoid allocating a frozen object per agent. Keep the current streaming and instancing until a representative workload shows where they break.
 
@@ -113,6 +113,20 @@ COMMANDS=scripts/world/turn.json FPS=15 npm run world:lab -- path/to/song.mp3 12
 REPLAY=path/to/report.json FPS=60 FILM=1 npm run world:lab -- path/to/song.mp3 12.7 6
 ```
 
+For a local mouse or touch recording, run the first command and interact with the canvas when it starts moving. The window runs the isolated scene with recorded signals and no audible playback. It closes at the end of the clip. The destination must be new. Use the same start, duration, viewport, recording and seed for the next command. Substitute the report paths printed by each run.
+
+```sh
+CAPTURE=runtime/ride.json npm run world:lab -- path/to/song.mp3 1 40 640x360 directed 0
+COMMANDS=runtime/ride.json FPS=15 npm run world:lab -- path/to/song.mp3 1 40 640x360 directed 0
+REPLAY=path/to/first/report.json FPS=60 npm run world:lab -- path/to/song.mp3 1 40 640x360 directed 0
+node scripts/world/compare.mjs path/to/first/report.json path/to/second/report.json
+npm run world:gestures
+```
+
+The recorder keeps canvas pointer gestures, wheel, flight keys, release and blur. It excludes text, listener identity and location. The lab can also schedule a synthetic station update with an airing number and an anonymous archive number. Zero removes the archive entry. Replaying a tap runs the normal raycast. The selected subject and its projected position are observations. A reused archive or listener slot gets a new local identity.
+
+The gesture check builds its own audio. A 40-second portrait flight and a six-second landscape flight each run at 15, 30 and 60 fps. The comparator checks shared ticks, uses a component tolerance of 0.00001 for camera and flight values, and reports the five preceding inputs on a mismatch. A deliberately displaced tap must fail at tick 73. This checks the controlled scene. A real phone may render a different pose just before a finger lands.
+
 The lab samples the recording at 60 Hz with Web Audio. The tape stores per-tick bands, transient envelopes, pitch and recording time, including preroll. Report frames describe creative cues at 60 Hz after preroll. Samples describe displayed frames at 15, 20, 30 or 60 Hz. Match by tick. A replay reads the saved tape and commands instead of analysing the spectrum again. It deliberately recomputes the direction, so the same flight can compare two edits. The source audio remains necessary for identity, score analysis and film sound.
 
 The normal player reads the latest available spectrum once per drawn frame. Catch-up ticks hold the same bands and consume an attack only once. A new airing, seek backwards or jump over 400 ms clears accumulated musical history. Each tick publishes a frozen snapshot shared by the environment, animals, dome and weather. Local gestures and social waves remain local inputs. Two live browsers can sample different transients. Exact cross-device locks would require prepared or transmitted signals and a common command history.
@@ -133,11 +147,63 @@ Docker builds the modules. For a source checkout, run `npm run world:build` befo
 - Before the fixed-step migration, a six-second passage of Listen to Us Now starting at 12.7 s, with a rise at 15.1 s, produced identical midpoint PNG hashes across repeat profile and film runs on Chrome 159 / RTX 3090. The two final portrait directed profiles had p95 update 0.5–0.7 ms. GPU timing varied across runs. TV viewport rendering was internally capped at 1838×1034. This establishes neither a phone budget nor a resolution bottleneck.
 - Before changing backends, profile at least three matched runs per device with the same clip, route, tier and no recording. Include sustained real-time playback, dropped frames, input latency, shader hitches, draw counts, memory growth, context recovery and thermal decay. Target 60 Hz on capable devices and stable 30 Hz on the lower tier. The corresponding full frame budgets are 16.7 and 33.3 ms. An offline profile cannot certify either.
 
-## Promotion order
+## Foundation delivery plan
 
-1. The read-only per-tick music frame and recorded keyboard replay are in place. Measure sustained catch-up cost on target hardware and compare live transients against offline analysis. The lab excludes analysis from its scene timing.
-2. The combined pilot and school rehearsal restores during jellyfish and whale transfers and compares every subsequent step, including a musical response and a solid contact. The next gap is replaying view selection and camera motion through those transfers with the browser input tape.
-3. Build one authored encounter in which the same field changes animal decisions, local material response and distant motion. Verify the encounter from behind, in manual flight and with reduced motion. Compare side by side with an undirected edit and a deliberately mistimed edit on held-out songs.
-4. Measure archive misses before adding a persistent score cache. Use the recording digest and analysis version for cross-restart reuse.
+**Finish line.** An artist can make a new musical encounter, fly through it from either side, replay a problematic moment and tell whether it improved the experience. A second contributor can vary the encounter without touching playback, flight, the renderer loop or unrelated scenery. Stop general infrastructure work when those two changes are routine.
 
-A technical pass permits a creative review. For promotion, an independent viewer should be able to point to what caused the event, what changed afterward and where they wanted to go next. If a shuffled soundtrack works just as well, the direction needs another pass.
+Keep the current Three.js renderer, strict simulation checks, 60 Hz clock, audio analysis and flight lab. The pilot and school already resume together during creature transfers. Use the existing station and recordings for the work below. Each numbered section is a separately reviewable change. Start measuring device cost and the cost of making changes before the first one.
+
+### Throughout — measure the cost of a change
+
+Treat the effort to make a correct, reviewed change as an architectural outcome. Start with the next real edit. Follow [Giles Edwards-Alexander’s experiment](https://martinfowler.com/articles/exploring-gen-ai/refactoring-economic-benefit.html) by holding the requested change constant across revisions. His reported 83% reduction in input tokens came from one task. It is not a savings target for this project.
+
+**Default practice.** Before a substantial extraction, write down one likely follow-up edit, its acceptance check and the behaviors that must stay fixed. Save the baseline revision. When implementing real work, record which files the worker actually needed to read, which production files changed, and what took retries or owner intervention. Reuse existing task and test records. No extra model run on routine changes.
+
+**First comparison.** Before moving camera logic, try “Give a followed whale more room ahead while it turns.” Hold the recording, input tape, viewport and scoring rule fixed. Check projected space in front of the whale, preserve the jellyfish framing and match flight and contacts. Repeat the same brief on the extracted camera with a fresh worker. Use the same model, effort, tools, starting context and cache conditions where possible. Keep trial patches out of the baseline. Use a second, unseen edit such as adjusting pinch response to check whether the design generalizes.
+
+**Decide on the evidence.** Both attempts must pass the same correctness and visual checks. Include discovery, implementation, review, failed attempts, repairs and verification. Record metered input, cached input and output separately, elapsed time and hands-on time. Mark missing counters unknown. A smaller file, a smaller diff or a faster failed attempt cannot establish savings. Compare like units and keep free-worker time distinct from paid quota. For noisy or mismatched runs, report the uncertainty. Repeat only when it could change a costly decision.
+
+**Investment rule.** If a refactor is justified by savings, estimate break-even as one-time cost divided by measured savings per comparable change. Compare that count with the number of such edits we actually expect. If there is no demonstrated saving, justify the work separately by a concrete correctness risk or a blocked capability, or defer it. Turn a confirmed recurring mistake into a cheap automated check. Avoid making token counts or file lengths a CI gate.
+
+**First record.** At `15ff4d4`, the answering wave crossed several sections of the 3,523-line player page. At `220e0c0`, the rig occupied 298 lines in its own module. The wave shipped in `8460e75` with one production file and two verification files changed. Six images and 270 flight samples matched across the extraction. Only the later revision received the implemented wave. The independent follow-up trace was unavailable. This establishes isolation and behavior preservation. The economic result is unknown.
+
+### 1. Reproduce what the listener did
+
+**Implemented in [the lab](../scripts/world/lab.mjs).** Version 2 records a local touch or mouse session. Retain the existing keyboard tapes. Include input time and order, viewport, pointer identity and cancellation, wheel deltas, seed, recording digest and airing changes. Record the selected animal and resulting actions as observations. Replaying a tap must exercise picking, so an incorrect hit cannot pass by replaying the expected animal ID.
+
+[Gesture handling](../public/world.js) takes input time from the live browser or replay. Preserve the differences between elapsed idle time, simulation ticks and song position. Use stable creature identities across pooled slot reuse. Keep captures local and omit listener identifiers, location and request text.
+
+**Pass when** one command can replay tap to follow, turn, pinch, switch rider, release and idle handback. Include a cancelled gesture and a target that disappears. At 15, 30 and 60 fps with identical recorded inputs, compare selected identity, control mode, flight pose, contacts and music events at common ticks. Report the first differing tick and the preceding inputs. Run separate portrait and landscape fixtures. Deliberately change a tap or threshold and show that the test catches it.
+
+### 2. Make the camera a consumer of the flight
+
+Move framing, orbit, zoom, inertia, target changes and guided return behind one camera update. Give it the selected pose, look intent, current encounter, viewport and motion preferences. Publish a camera pose for drawing and a last-presented pose for pointer picking. Today the view reads the camera matrix during simulation. Test whether skipping a draw changes the following tick before changing that path.
+
+**Pass when** the same controlled flight produces equivalent framing at common ticks within a documented screen-space tolerance. Verify the animal stays visible, the heading leaves space ahead, a handoff has no one-frame jump, and manual control wins immediately. Save and restore during a turn with the input cursor, clock state and target identity. For effects with long histories, allow a bounded warm-up from the tape. Avoid serializing GPU objects.
+
+### 3. Make the music legible in one place
+
+**Proposed proving scene.** As a phrase builds, a school tightens around a dark arch. On the release, the nearest animals bank away. Light follows their path along the arch, then reaches a distant school. Approaching from behind reveals the same moving front. The player can swim through it or leave. The arch is an art hypothesis and can use an existing landmark.
+
+Use the existing score for anticipation and the live detector for small accents. Give this encounter one world-space origin, a start on the recording clock, a bounded lifetime and a deterministic seed. Share the same position and phase across movement and shading. Give social reactions a local secondary accent. Define what yields if a collision, reaction and song transition overlap. Keep camera changes optional. Delay a general event framework until a second encounter exposes what is common.
+
+**Pass when** a late join, seek, repeated airing, paused replay, missing score and reduced motion all have explicit outcomes. Compare the intended cut with an unscored cut and a time-shifted cut on unfamiliar recordings, including a quiet passage. Randomize labels for independent review. Ask what triggered the movement and what it changed. If the shifted version works equally well, revise the direction before adding effects.
+
+### 4. Prove that adding content stays cheap
+
+Use a second, contrasting encounter to expose coupling. Give it an independent feature seed, stable region identity, declared contact surfaces, a low-detail form and an explicit retirement path. Keep region generation independent of visit order. Make the authoring loop produce matched clips, timing summaries and a list of changed production files from one command.
+
+**Pass when** the second encounter can be changed locally. Revisit from all six directions and across a corner. Verify that unrelated landmarks keep their positions, hidden actors retain their physical effects, recycled slots inherit no wake and resident buffers plateau. Use the change-cost procedure above to compare the same variation on both revisions. Treat the second encounter as a separate test of generality.
+
+### In parallel — protect playback and device headroom
+
+Use the same short route for fast comparisons. Also run a sustained tour on representative hardware before raising the default cost. Separate simulation, analyser, GPU and capture timing. Track slow frames, dropped ticks, input delay, resource growth and audio continuity through resizing, backgrounding, context loss and track changes. Compare live onsets with the offline recording. Test private replay, muted playback, TV capture and return to live. A missing visual module or score must leave audio usable.
+
+Aim for 60 fps on capable hardware and stable 30 fps on the constrained tier. Establish real baselines before setting regression thresholds. Lower optional drawing cost first. Never remove a solid or change a creature's identity to meet a frame budget. Keep a rollback switch for new direction and a known-good fallback for failed rendering.
+
+### Decisions that need evidence
+
+- Try a worker or WASM only after profiling identifies CPU work whose savings survive transfer and synchronization costs.
+- Compare WebGPU or another engine only against a specific blocked effect or measured GPU bottleneck. Include fallback cost and image quality.
+- Add a spatial index when measured neighbour cost warrants it. Add persistent score storage when archive misses warrant it.
+- Defer general physics, a full entity framework, a visual editor, synchronized multiplayer and a model-training project. None is required to prove the first two encounters.

@@ -1,5 +1,7 @@
 // Render the actual station without opening a port, contacting the station,
 // or adding test controls to the shipped client.
+import { normalizeCommands, dispatchCommand } from "./commands.mjs"
+import { recordGestures } from "./record.mjs"
 import { chromium } from "playwright-core"
 import { createHash } from "node:crypto"
 import { execFileSync } from "node:child_process"
@@ -26,11 +28,13 @@ const fps=Number(process.env.FPS??30)
 if (![15,20,30,60].includes(fps)) throw RangeError("FPS must divide 60 and be at least 15")
 const replay=process.env.REPLAY?JSON.parse(readFileSync(process.env.REPLAY,"utf8")):null
 if(replay && process.env.COMMANDS)throw Error("Replay already includes the flight commands")
-const commands=replay?replay.commands:process.env.COMMANDS?JSON.parse(readFileSync(process.env.COMMANDS,"utf8")):[]
-if (!Array.isArray(commands) || commands.some((c,i)=>!Number.isSafeInteger(c.atMs) || c.atMs<0 ||
-    c.atMs>=seconds*1000 || (i>0 && c.atMs<commands[i-1].atMs) || typeof c.down!=="boolean" ||
-    !/^(Key[WASDQER]|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/.test(c.code)))
-  throw Error("Expected ordered flight keys with atMs, code and down in clip time")
+const capturePath=process.env.CAPTURE
+if(capturePath && (replay || process.env.COMMANDS || film))throw Error("Capture needs a fresh session")
+const context={width,height,seconds,seed,recording:id}
+const source=replay?.version===2
+  ? {version:2,viewport:replay.summary.viewport,seed:replay.summary.info.seed,recording:replay.sheet.recording,events:replay.commands}
+  : replay?replay.commands:process.env.COMMANDS?JSON.parse(readFileSync(process.env.COMMANDS,"utf8")):[]
+const commands=normalizeCommands(source,context)
 const route=commands.length?createHash("sha256").update(JSON.stringify(commands)).digest("hex").slice(0,8):"guide"
 const out=(process.env.WORLD_OUTPUT??"runtime/world")+"/"+[id.slice(0,10),Math.round(start*1000),seconds,size,variant,tier,seed,fps,route,replay?"replay":"record",film?"film":"profile"].join("-")
 mkdirSync(out,{recursive:true})
@@ -44,7 +48,7 @@ const frames=Array.from({length:ticks},(_,i)=>{
 })
 if(replay){
   const valid=x=>Number.isFinite(x) && x>=0 && x<=1
-  if(replay.version!==1 || replay.sheet?.recording!==id || replay.summary?.info?.seed!==seed ||
+  if(![1,2].includes(replay.version) || replay.sheet?.recording!==id || replay.summary?.info?.seed!==seed ||
      !Array.isArray(replay.tape) || replay.tape.length!==ticks || replay.tape.some((s,i)=>
        s?.time!==frames[i].time || !valid(Math.abs(s.pitch)) || typeof s.hits?.beat!=="boolean" ||
        ["kick","low","air","pres"].some(k=>!valid(s.bands?.[k])) ||
@@ -58,7 +62,7 @@ const hostSlot="/* world host */"
 const template=read("public/index.html")
 if(template.split(hostSlot).length!==2)throw Error("Missing or duplicate world host")
 const html=template.replace(hostSlot,"window.labHost")
-const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||"/usr/bin/google-chrome",
+const browser=await chromium.launch({headless:!capturePath,executablePath:process.env.CHROME_PATH||"/usr/bin/google-chrome",
   args:["--enable-gpu","--use-angle=gl"]})
 try {
   const page=await browser.newPage({viewport:{width,height},serviceWorkers:"block",
@@ -78,10 +82,11 @@ try {
     if(/^\/[\w.-]+\.(js|css)$/.test(path))return route.fulfill({path:"public"+path})
     return route.fulfill({status:404})
   })
+  await page.addInitScript({content:`window.dispatchCommand=(${dispatchCommand});window.recordGestures=(${recordGestures})`})
   await page.addInitScript(({n,tier,variant})=>{
     Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296)
     window.labHost={
-      fixedTier:tier,
+      fixedTier:tier, nowMs:()=>window.inputTime??1000,
       attach:rig=>{window.rig=rig},
       direction:variant==="live"?undefined:()=>window.intent,
       beforeDraw:()=>{window.drawStart=performance.now()}
@@ -138,8 +143,14 @@ try {
       if(!input)throw Error("Simulation exhausted its input tape")
       while(cursor<commands.length && commands[cursor].atMs*60<=(tick-warmup)*1000){
         const c=commands[cursor++]
-        dispatchEvent(new KeyboardEvent(c.down?"keydown":"keyup",{code:c.code}))
+        window.inputTime=1000+warmup*1000/60+c.atMs
+        if(c.type==="station"){
+          track.startedAt=c.airing
+          state.history=c.archive?[{id:c.archive.toString(16).padStart(16,"0"),tags:""}]:[]
+          window.dispatchEvent(new CustomEvent("jam:station-state",{detail:state}))
+        }else dispatchCommand(c)
       }
+      window.inputTime=1000+tick*1000/60
       window.intent=frames[tick].view
       return input
     }
@@ -157,7 +168,10 @@ try {
       const end=performance.now()
       if(q){gl.endQuery(timer.TIME_ELAPSED_EXT);queries.push(q)}
       const {calls,triangles,points}=renderer.info.render
-      samples.push({update:drawStart-begin,submit:end-drawStart,calls,triangles,points,
+      const camera=rig.camera
+      samples.push({airing:track.startedAt,follow:rig.subject(),targets:rig.targets(),pitch:__jam.pitch,dist:__jam.dist,pan:__jam.pan,contact:__jam.world.contact,
+        cameraPosition:camera.position.toArray(),cameraQuaternion:camera.quaternion.toArray(),fov:camera.fov,
+        update:drawStart-begin,submit:end-drawStart,calls,triangles,points,
         answering:__jam.world.answering,beat:__jam.world.beatCount,location:__jam.world.location,time:audio.currentTime,
         tick:__jam.world.tick,flight:__jam.world.flight,velocity:__jam.world.velocity,yaw:__jam.yaw})
       const image=capture?renderer.domElement.toDataURL("image/png").split(",")[1]:null
@@ -182,23 +196,41 @@ try {
   const preroll=[]
   for(let i=0;i<warmup;i+=stride)preroll.push(i)
   for(const i of preroll)await page.evaluate(i=>stepLab(i,false),i)
-  for(let index=0;index<count;index++){
-    const capture=film || index===0 || index===count-1 || index===Math.floor(count/2)
-    const png=await page.evaluate(args=>stepLab(...args),[warmup+index*stride,capture])
+  if(capturePath){
+    const recorded=await page.evaluate(async ({context,warmup,stride,count})=>{
+      const start=performance.now()
+      labHost.nowMs=()=>1000+warmup*1000/60+performance.now()-start
+      const recorder=recordGestures(context)
+      for(let i=0;i<count;i++){
+        await new Promise(resolve=>setTimeout(resolve,start+i*stride*1000/60-performance.now()))
+        await stepLab(warmup+i*stride,false)
+      }
+      await new Promise(resolve=>setTimeout(resolve,start+context.seconds*1000-performance.now()))
+      return recorder.stop()
+    },{context,warmup,stride,count})
     if(errors.length)throw Error(errors.join("\n"))
-    if(capture)writeFileSync(out+"/"+String(index).padStart(4,"0")+".png",Buffer.from(png,"base64"))
+    normalizeCommands(recorded,context)
+    writeFileSync(capturePath,JSON.stringify(recorded,null,2),{flag:"wx"})
+    console.log("Saved",recorded.events.length,"inputs to",capturePath)
+  }else{
+    for(let index=0;index<count;index++){
+      const capture=film || index===0 || index===count-1 || index===Math.floor(count/2)
+      const png=await page.evaluate(args=>stepLab(...args),[warmup+index*stride,capture])
+      if(errors.length)throw Error(errors.join("\n"))
+      if(capture)writeFileSync(out+"/"+String(index).padStart(4,"0")+".png",Buffer.from(png,"base64"))
+    }
+    const result=await page.evaluate(()=>finishLab())
+    const samples=result.samples.slice(preroll.length)
+    for(const [i,s] of samples.entries())if(Math.abs(s.time-frames[i*stride+warmup].time)>.001 || !s.calls || !s.location.every(Number.isFinite))
+      throw Error("Clock or render failed at "+i)
+    const stats={}
+    for(const name of ["update","submit","gpu","calls","triangles","points"]){
+      const series=samples.map(s=>s[name]).filter(Number.isFinite).sort((a,b)=>a-b)
+      stats[name]=series.length?[.5,.95].map(p=>+series[Math.ceil(series.length*p)-1].toFixed(3)):null
+    }
+    const summary={viewport:{width,height},out,info,film,start,seconds,fps,tier,variant,warmup,lifts:sheet.lifts.length,beats:samples.at(-1).beat-samples[0].beat,medianAndP95:stats}
+    writeFileSync(out+"/report.json",JSON.stringify({version:2,summary,sheet,commands,tape:result.tape,frames:frames.slice(warmup),samples},null,2))
+    if(film)ff(["-y","-framerate",String(fps),"-i",out+"/%04d.png","-ss",String(start),"-i",file,"-t",String(seconds),"-map","0:v","-map","1:a","-vf","pad=ceil(iw/2)*2:ceil(ih/2)*2","-pix_fmt","yuv420p","-c:v","libx264","-c:a","aac",out+"/film.mp4"])
+    console.log(JSON.stringify(summary))
   }
-  const result=await page.evaluate(()=>finishLab())
-  const samples=result.samples.slice(preroll.length)
-  for(const [i,s] of samples.entries())if(Math.abs(s.time-frames[i*stride+warmup].time)>.001 || !s.calls || !s.location.every(Number.isFinite))
-    throw Error("Clock or render failed at "+i)
-  const stats={}
-  for(const name of ["update","submit","gpu","calls","triangles","points"]){
-    const series=samples.map(s=>s[name]).filter(Number.isFinite).sort((a,b)=>a-b)
-    stats[name]=series.length?[.5,.95].map(p=>+series[Math.ceil(series.length*p)-1].toFixed(3)):null
-  }
-  const summary={out,info,film,start,seconds,fps,tier,variant,warmup,lifts:sheet.lifts.length,beats:samples.at(-1).beat-samples[0].beat,medianAndP95:stats}
-  writeFileSync(out+"/report.json",JSON.stringify({version:1,summary,sheet,commands,tape:result.tape,frames:frames.slice(warmup),samples},null,2))
-  if(film)ff(["-y","-framerate",String(fps),"-i",out+"/%04d.png","-ss",String(start),"-i",file,"-t",String(seconds),"-map","0:v","-map","1:a","-vf","pad=ceil(iw/2)*2:ceil(ih/2)*2","-pix_fmt","yuv420p","-c:v","libx264","-c:a","aac",out+"/film.mp4"])
-  console.log(JSON.stringify(summary))
 }finally{await browser.close()}

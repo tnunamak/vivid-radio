@@ -8,6 +8,7 @@
 // The live host uses the browser frame scheduler. The offline lab owns
 // stepping and instrumentation, with the same scene and renderer.
 function mountWorld(player, host = {}) {
+  const nowMs = host.nowMs ?? (() => performance.now());
   const { $, sea, setImmersive, jamToast, audio, currentTrack, sampleBands, bands } = player;
   // World, radiance pyramid, then screen composite. Player controls stay sharp.
   const STYLES = ["Silk", "Watercolor", "Ink", "Prism"];
@@ -38,7 +39,7 @@ function mountWorld(player, host = {}) {
   let previousStyle = styleIdx, switchedAt = -1000;
   updateLensLabel();
   lensBtn.onclick = () => {
-    const now = performance.now();
+    const now = nowMs();
     if (now - switchedAt >= 150) previousStyle = styleIdx;
     styleIdx = (styleIdx + 1) % STYLES.length;
     switchedAt = now;
@@ -212,6 +213,7 @@ function mountWorld(player, host = {}) {
   const lead = makeJelly(1.52, 0xffb079, 0xff7055, 31, true);
   const juvenile = makeJelly(.43, TAXI.coral, TAXI.sand, 7, false);
   juvenile.group.visible = false;
+  let incarnation=0;
   const newPool = (n, lim, tone) => Array.from({ length: n }, (_, i) => {
     const j = makeJelly(.36, tone, TAXI.glass, lim, false);
     j.group.visible = false;
@@ -294,7 +296,10 @@ function mountWorld(player, host = {}) {
       const item = pool.find(slot => slot.key === row.key) || pool.find(slot => slot.key === null);
       if (!item) return;
       const wasFree = item.key === null;
-      if (wasFree) item.phase = stableSeed(row.key) * Math.PI * 2;
+      if (wasFree) {
+        item.phase = stableSeed(row.key) * Math.PI * 2;
+        item.incarnation=++incarnation;
+      }
       item.key = row.key; item.rank = rank;
       const likeCount = Math.max(0, Number(likes?.[row.key]) || 0);
       item.size = kind === "archive" ? .36 + Math.min(.36, Math.log1p(likeCount) * .105) : .12;
@@ -530,7 +535,7 @@ function mountWorld(player, host = {}) {
   const pivot=createStick({radius:46});
   const idle=createIdleGuide(35);
   let settling=false;
-  const noteInput=()=>idle.touch(performance.now()/1000);
+  const noteInput=()=>idle.touch(nowMs()/1000);
   for(const type of ["pointerdown","pointermove","pointerup","wheel","keydown","touchstart"])
     window.addEventListener(type,noteInput,{passive:true,capture:true});
   function placeStick(x,y){
@@ -572,7 +577,7 @@ function mountWorld(player, host = {}) {
   let pinchD = 0, moved = 0, twoFinger = false, lastTap = 0;
   canvas.addEventListener("pointerdown", (e) => {
     if(canvas.hasPointerCapture && !canvas.hasPointerCapture(e.pointerId) && e.isTrusted)canvas.setPointerCapture(e.pointerId);
-    holdStart=performance.now();
+    holdStart=nowMs();
     pts.set(e.pointerId, { x:e.clientX, y:e.clientY, startX:e.clientX, startY:e.clientY,
       stick:e.pointerType==="touch" && e.clientX<innerWidth*.4 && e.clientY>innerHeight*.38 });
     if(stickId!==null){holdStart=-1;moved=10;return;}
@@ -582,7 +587,7 @@ function mountWorld(player, host = {}) {
       pinchD = Math.hypot(a.x - b.x, a.y - b.y);
       holdStart=-1; twoFinger = true;
     } else if (pts.size === 1) {
-      const now = performance.now();
+      const now = nowMs();
       if (lastTap && now - lastTap < 320) { moved = 10; resetFlight(); }
     }
   });
@@ -600,9 +605,9 @@ function mountWorld(player, host = {}) {
       if(document.body.classList.contains("immersive"))setImmersive(false);
       else if(item)followJelly(item);
       else {tapPulse=true;voyage.toggleHover();}
-      lastTap=performance.now();
+      lastTap=nowMs();
     }
-    if(holdStart>=0 && performance.now()-holdStart>390){
+    if(holdStart>=0 && nowMs()-holdStart>390){
       yawVel=pitchVel=0;
       if(voyage.free && !explainedCoast && !document.body.classList.contains("immersive")){
         explainedCoast=true;
@@ -620,7 +625,7 @@ function mountWorld(player, host = {}) {
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
     p.x = e.clientX; p.y = e.clientY;
     moved += Math.abs(dx) + Math.abs(dy);
-    if(p.stick && pts.size===1 && !twoFinger && moved>8 && holdStart>=0 && performance.now()-holdStart<390){
+    if(p.stick && pts.size===1 && !twoFinger && moved>8 && holdStart>=0 && nowMs()-holdStart<390){
       stickId=e.pointerId;
       pivot.begin(p.startX,p.startY);
       placeStick(p.startX,p.startY);
@@ -635,7 +640,7 @@ function mountWorld(player, host = {}) {
       return;
     }
     if (pts.size === 1 || stickId!==null) {
-      if(moved>8 && performance.now()-holdStart<390)holdStart=-1;
+      if(moved>8 && nowMs()-holdStart<390)holdStart=-1;
       yaw -= dx * 0.005;
       pitch += dy * 0.004;
       yawVel = -dx * 0.005; pitchVel = dy * 0.004;
@@ -736,6 +741,9 @@ function mountWorld(player, host = {}) {
   if (!audio.paused) followAudio();
 
   let swimHeading=0, swimLift=0, cruiseMix=1;
+  function airingKey(track) {
+    return player.mode+"/"+(track?.id||"")+"/"+(player.mode==="live"?track?.startedAt||0:0);
+  }
   function frame(now) {
     frameId = 0;
     if (document.hidden || lost) return;
@@ -753,7 +761,7 @@ function mountWorld(player, host = {}) {
 
     if (!steps) {requestWorld();return;}
     const reduced=motion.matches, track=currentTrack();
-    const trackKey=player.mode+"/"+(track?.id||"")+"/"+(player.mode==="live"?track?.startedAt||0:0);
+    const trackKey=airingKey(track);
     const { analyser } = player;
     const playing=!audio.paused && (!!analyser || !!host.input);
     // A live FFT observation describes one instant. Hold its continuous
@@ -764,7 +772,7 @@ function mountWorld(player, host = {}) {
     for(let i=0;i<steps;i++){
       const recorded=host.input?.(tick);
       const signal=recorded?.hits ?? (i===0?hits:{...hits,beat:false});
-      const music=sampleMusic(trackKey,recorded?.time??a,dt,playing,reduced,recorded?.bands??bands,signal);
+      const music=sampleMusic(recorded?airingKey(track):trackKey,recorded?.time??a,dt,playing,reduced,recorded?.bands??bands,signal);
       updateScene(now-(steps-1-i)*dt*1000,dt,reduced,track,music);
       tick++;
     }
@@ -979,7 +987,16 @@ function mountWorld(player, host = {}) {
     useFlatWorld();
   }, { once: true });
   sea.style.display = "none";
-  host.attach?.({ renderer, frame, rt, measurePitch, followAudio });
+  // Slot labels are reused. Never expose the listener key to the lab.
+  function subject(item){
+    if(!item)return null;
+    const slot=archivePool.find(m=>m.j===item.j) || motePool.find(m=>m.j===item.j);
+    return slot ? item.label+"#"+slot.incarnation : item.id ?? item.label;
+  }
+  host.attach?.({ renderer, camera, frame, rt, measurePitch, followAudio,
+    subject:()=>subject(followed), targets:()=>[...followables,...voyage.mounts]
+      .filter(m=>m.j.group.visible && (m.body || m.j.pickable))
+      .map(m=>({id:subject(m),position:m.j.group.position.clone().project(camera).toArray()})) });
   requestWorld();
   window.__jam = {
     get dist() { return camDist; },

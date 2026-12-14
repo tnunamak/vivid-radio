@@ -1,5 +1,5 @@
 /* Jellyfish Jam service worker: shell offline, water always live. */
-const CACHE = "jj-shell-v26";
+const CACHE = "jj-shell-v27";
 const SHELL = ["/", "/index.html", "/manifest.json", "/icon-192.png", "/icon-512.png", "/vendor/three-160.min.js", "/moments.js", "/library.js", "/library.css", "/crowd.js", "/crowd.css", "/player.css?v=16", "/weather.js", "/world-clock.js", "/rhythm.js", "/swimmers.js", "/shoal.js?v=3", "/flock.js", "/migration.js", "/pilot.js", "/voyage.js?v=22", "/jellyfish.js", "/world.js", "/orrery.js", "/palace.js", "/pollinator.js", "/arbor.js", "/cetacean.js"];
 
 self.addEventListener("install", (e) => {
