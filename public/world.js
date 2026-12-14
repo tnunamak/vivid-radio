@@ -1,0 +1,970 @@
+/* ------------------------------------------------------------ the abyss:
+   the world itself, fullscreen, with the UI floating over it. one shader
+   sky, a school of jellyfish, every stylization behind a single post pass
+   so pipelines stay swappable. the scene listens: analyser bands drive
+   pulses, an integrator remembers how the music has moved, track tags and
+   the station's history tint the sky, and device motion plus ambient light
+   bend the water. */
+// The live host uses the browser frame scheduler. The offline lab owns
+// stepping and instrumentation, with the same scene and renderer.
+function mountWorld(player, host = {}) {
+  const { $, sea, setImmersive, jamToast, audio, currentTrack, sampleBands, bands } = player;
+  // World, radiance pyramid, then screen composite. Player controls stay sharp.
+  const STYLES = ["Silk", "Watercolor", "Ink", "Prism"];
+  let styleIdx = 0;
+  try {
+    const saved = localStorage.getItem("jj-lens-v2");
+    const legacy = localStorage.getItem("jj-lens");
+    if (saved != null && STYLES.includes(saved)) styleIdx = STYLES.indexOf(saved);
+    else if (legacy != null) styleIdx = [1, 0, 2, 3][Number(legacy)] ?? 0;
+  } catch {}
+  const lensBtn = $("lensBtn"), canvas = $("abyss");
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  let renderer;
+  function useFlatWorld() {
+    if (canvas) canvas.style.display = "none";
+    sea.style.display = "";
+    $("immerse").hidden=true;setImmersive(false);
+    lensBtn.disabled = true;
+    lensBtn.title = "3D lenses are unavailable; the station is still live";
+  }
+  if (!window.THREE || !canvas || !window.createVoyage) { useFlatWorld(); return; }
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "low-power" }); }
+  catch { useFlatWorld(); return; }
+  const updateLensLabel = () => {
+    lensBtn.textContent = STYLES[styleIdx];
+    lensBtn.setAttribute("aria-label", "Current lens: " + STYLES[styleIdx] + ". Switch lens");
+  };
+  let previousStyle = styleIdx, switchedAt = -1000;
+  updateLensLabel();
+  lensBtn.onclick = () => {
+    const now = performance.now();
+    if (now - switchedAt >= 150) previousStyle = styleIdx;
+    styleIdx = (styleIdx + 1) % STYLES.length;
+    switchedAt = now;
+    updateLensLabel();
+    try { localStorage.setItem("jj-lens-v2", STYLES[styleIdx]); } catch {}
+    requestWorld();
+  };
+
+  renderer.setClearColor(0x06111b, 1);
+  const scene = new THREE.Scene();
+  let voyage;
+  try { voyage = createVoyage(THREE,scene); }
+  catch (error) {
+    console.error("Unable to build the 3D world",error);
+    renderer.dispose();
+    useFlatWorld();
+    return;
+  }
+  scene.fog = new THREE.FogExp2(0x0c1c30, 0.013);
+  const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 240);
+
+  // A direction field gives the distant sky no poles, horizon or longitude seam.
+  const weather = window.createWeather(THREE);
+  voyage.pilot.sun=weather.sunDir;
+
+  const domeMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false,
+    uniforms: { ...weather.uniforms, uTime: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) },
+      uTravel: { value:voyage.origin }, uEnergy: { value: 0 }, uBeat: { value: 0 } },
+    vertexShader: `varying vec3 vDir;
+      void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader: `varying vec3 vDir;
+      uniform vec3 uTravel; uniform float uTime; uniform vec3 uTint; uniform float uEnergy; uniform float uBeat;
+      ${window.vividWeather.glsl.declare}${window.vividWeather.glsl.sky}
+      float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+      float noise(vec2 p){vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f);
+        return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+      float fbm(vec2 p){float v=0.,a=.55; for(int i=0;i<4;i++){v+=a*noise(p); p=p*2.03+vec2(17.3,9.1); a*=.5;} return v;}
+      void main(){
+        vec3 d=normalize(vDir);
+        float t=uTime;
+        vec3 drift=uTravel*.0017;
+        vec2 p=vec2(.86*d.x+.48*d.z,.94*d.y-.27*d.z)+drift.xy+.4*drift.z;
+        float f=fbm(p*3.7+vec2(t*.009,-t*.006));
+        float haze=fbm(p*8.0+vec2(f*1.7,f*.74+t*.014));
+        float dust=fbm(p*23.+haze*2.);
+        float ink=fbm(p*63.+dust*2.);
+        float q=.66*d.y-.38*d.x+.27*d.z+.25*sin(d.x*4.+d.z*2.)+.52*(haze-.52);
+        float ribbon=exp(-abs(q)*4.3);
+        float under=.5+.5*sin(uTravel.z*.051+uTravel.y*.045);
+        vec3 cobalt=mix(vec3(.085,.18,.49),vec3(.03,.47,.54),under);
+        vec3 rose=mix(vec3(.7,.16,.23),vec3(.46,.12,.58),under);
+        vec3 tint=mix(cobalt,rose,smoothstep(.26,.71,f+.18*d.x));
+        vec3 col=vec3(.004,.009,.037)+vec3(.024,.026,.091)*dust;
+        float crease=q+.15*(dust-.5)+.04*(ink-.5);
+        float density=pow(max(0.,dust*.72+haze*.67+ink*.3-.34),2.);
+        col+=ribbon*tint*(.24+density*1.35)*uTint;
+        col+=vec3(.93,.51,.26)*exp(-abs(crease)*28.)*(.1+density*.57);
+        col*=1.-.66*smoothstep(.42,.73,ink)*exp(-abs(crease-.072)*9.);
+        // Folded spectral curtains appear on both sides of the crossing.
+        float band=d.y+.24*sin(d.x*4.+d.z*2.+t*.057)+.34*d.z+.16*(f-.5);
+        float threads=.5+.5*sin((p.x+.11*haze)*169.+t*.31+sin(d.z*52.));
+        float curtain=exp(-8.*abs(band-.34))*smoothstep(.12,.34,band);
+        col+=mix(vec3(.1,.76,.71),vec3(.56,.16,.53),smoothstep(.3,.55,band))
+          *curtain*(.24+.48*threads+.3*uEnergy);
+        // A second band gives the underside its own distant geography.
+        float deep=abs(d.y+.48-.3*d.z+.29*sin(p.x*4.)+.16*haze);
+        col+=mix(rose,cobalt,haze)*exp(-7.*deep)*(.13+density*.68);
+        for(int layer=0;layer<3;layer++){
+          float n=float(layer);
+          vec2 sp=vec2(d.x+.57*d.z,d.y-.34*d.z)*(77.+112.*n)+n*4.;
+          float h=hash(floor(sp));
+          vec2 delta=fract(sp)-.5;
+          float r=length(delta);
+          float star=(1.-smoothstep(.3,1.3,length(fwidth(sp))))*step(.958+n*.008,h)*(exp(-r*r*175.)+.095*exp(-r*r*13.));
+          col+=mix(vec3(.55,.81,1.),vec3(1.,.8,.49),fract(h*745.))*star*(.65+.3*sin(t*.8+h*411.)+.32*uBeat);
+        }
+        // The same vault seen from below, inside and beyond. Distant folded
+        // terrain silhouettes occlude the stars. The hollow stays open in
+        // every direction, without a ground plane at the swimmer's feet.
+        float mile=(-uTravel.z+.78*uTravel.x+.91*uTravel.y)*.03020762;
+        mile+=.64*sin(.033*uTravel.x+.017*uTravel.y)+.43*sin(.029*uTravel.y-.018*uTravel.x);
+        float dawn=smoothstep(.04,.96,cos(mile-1.4));
+        float garden=smoothstep(.05,.92,cos(mile-3.46));
+        float midnight=smoothstep(.1,.98,cos(mile-5.31));
+        vec3 sunDir=normalize(vec3(-.31+.42*sin(mile*.7),.18+.16*sin(mile),-1.));
+        float sunDist=length(d-sunDir);
+        float sun=exp(-sunDist*3.8);
+        float latitude=d.y+.15*d.x+.14*sin(d.x*3.+mile)+.18*(f-.5);
+        float valley=abs(latitude);
+        float mist=exp(-valley*3.1);
+        float shafts=pow(.5+.5*sin((d.x-.28*d.y+f*.09)*51.+t*.19),4.);
+        vec3 ember=mix(vec3(.12,.019,.088),vec3(1.,.31,.074),mist*(.55+haze*.58));
+        vec3 jade=mix(vec3(.006,.025,.086),vec3(.035,.65,.55),.8*mist+.22*haze);
+        vec3 daylight=mix(ember,jade,garden);
+        float weather=max(garden,dawn);
+        vec3 cloud=daylight*(.42+.54*haze+.11*shafts)+vec3(1.,.68,.29)*sun*(.64+.61*dust);
+        cloud+=vec3(1.,.87,.6)*(.68+uEnergy*.43)*(1.-smoothstep(.094,.098,sunDist));
+        for(int j=0;j<3;j++){
+          float n=float(j);
+          vec2 ground=d.xz*(3.2+n*1.7)+uTravel.xz*(.008+n*.004)+n*12.;
+          float ridge=noise(ground)*.28+noise(ground*3.1)*.105+noise(ground*11.)*.039;
+          float cut=-latitude-.37-n*.108+ridge;
+          vec3 rock=mix(daylight*(.41-.14*n),vec3(.013,.009,.04),.33+n*.22);
+          cloud=mix(cloud,rock,smoothstep(-.006,.006,cut));
+          cloud+=daylight*exp(-abs(cut)*83.)*.22;
+        }
+        col=mix(col,cloud+col*.18,weather*.94);
+        col*=mix(vec3(1.),vec3(.39,.38,.69),midnight);
+        col+=vec3(.15,.095,.51)*midnight*exp(-abs(latitude-.34)*6.)*haze;
+        // An accretion flow seen obliquely. Arcs are two folded images of
+        // the same striated disk. Animate the gas along the arcs, never the eye.
+        vec3 pole=normalize(vec3(.88,.23,.46)+.11*sin(drift.yzx*2.));
+        vec3 east=normalize(cross(vec3(0.,1.,0.),pole));
+        vec3 north=cross(pole,east);
+        vec2 sky=vec2(dot(d,east),dot(d,north));
+        sky=mat2(.94,-.34,.34,.94)*sky;
+        float rad=length(sky);
+        if(dot(d,pole)>.31){
+          float rr=rad/.182;
+          float az=atan(sky.y,sky.x);
+          float warp=sky.y+.028*sin(5.*sky.x+.5);
+          float acc=length(vec2(sky.x,warp*6.7))/.182;
+          float lens=abs(rr-1.03);
+          float rings=sin(sky.x*32.+t*.3+rr*14.);
+          float gas=fbm(vec2(acc*14.+.4*rings,sky.x*5.-t*.31));
+          float fibers=.5+.5*sin(133.*acc+gas*21.);
+          float disk=exp(-.83*max(0.,acc-1.25))*smoothstep(.92,1.26,acc);
+          float folded=exp(-lens*6.)*(.56+.44*sin(165.*lens+4.*rings+az*7.-t*.38));
+          float glow=exp(-lens*2.3);
+          vec3 fire=mix(vec3(1.,.35,.08),vec3(.63,.89,1.1),smoothstep(-.3,.4,sky.x+.14*rings));
+          col*=smoothstep(.91,.975,rr);
+          col+=fire*(glow*.31+folded*.58+exp(-lens*83.)*1.45)*smoothstep(.85,1.02,rr);
+          col+=fire*disk*(.45+1.4*gas+.31*fibers)*(.81+.35*uEnergy)*smoothstep(-.05,.045,warp+.042);
+          col+=vec3(.48,.21,.12)*exp(-abs(warp)*68.)*exp(-abs(sky.x)*2.3);
+        }
+        col=wxSky(col,d,t);
+        gl_FragColor=vec4(col,1.);
+      }`,
+  });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(65, 40, 28), domeMat);
+  dome.frustumCulled = false; dome.renderOrder = -5; scene.add(dome);
+
+  /* one soft round dot sprite, shared by every bead and flake in the world */
+  const softDot = (() => {
+    const cv = document.createElement("canvas"); cv.width = cv.height = 64;
+    const c2 = cv.getContext("2d");
+    const g = c2.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, "rgba(255,255,255,1)");
+    g.addColorStop(0.35, "rgba(255,255,255,.7)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    c2.fillStyle = g; c2.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(cv);
+  })();
+
+  const makeJelly = createJellyfish(THREE, scene, weather.sunDir, createTrail);
+  const TAXI = { aqua: 0x44c6e8, coral: 0xff749b, sand: 0xf9bf67, lilac: 0xa785fa, glass: 0x53e6be };
+  function trackTone(track) {
+    const tags = String(track?.tags || "").toLowerCase();
+    return /nostalg|dream|ambient|cinematic/.test(tags) ? TAXI.lilac
+      : /tropical|house|electronic|synth/.test(tags) ? TAXI.glass
+      : /heavy|djent|metal|bass drop/.test(tags) ? TAXI.coral
+      : /acoustic|folk|singer|soul/.test(tags) ? TAXI.sand : TAXI.aqua;
+  }
+  function stableSeed(key) {
+    let n = 2166136261;
+    for (let i = 0; i < key.length; i++) n = Math.imul(n ^ key.charCodeAt(i), 16777619);
+    return (n >>> 0) / 4294967295;
+  }
+  const clamped = (v, min, max) => Math.min(max, Math.max(min, v));
+  const lead = makeJelly(1.52, 0xffb079, 0xff7055, 31, true);
+  const juvenile = makeJelly(.43, TAXI.coral, TAXI.sand, 7, false);
+  juvenile.group.visible = false;
+  const newPool = (n, lim, tone) => Array.from({ length: n }, (_, i) => {
+    const j = makeJelly(.36, tone, TAXI.glass, lim, false);
+    j.group.visible = false;
+    return { j, key: null, rank: i, size: .36, phase: 0 };
+  });
+  const archivePool = newPool(14, 5, TAXI.aqua), motePool = newPool(8, 3, TAXI.glass);
+  /* the resident school: companions at every depth so the world is never a
+     lone demo jelly — one huge soft foreground drifter for parallax, a mid
+     ring that dances with the lead, and far silhouettes in the aurora */
+  const SCHOOL_TONES = [TAXI.aqua, TAXI.coral, TAXI.glass, TAXI.lilac, TAXI.sand];
+  const school = [
+    { r: 3.4, h: 1.5, z: 4.6, size: 1.05, phase: 2.6 },   /* foreground giant */
+    { r: 3.1, h: 1.9, z: -1.5, size: .72, phase: .4 },
+    { r: 3.9, h: .4, z: -3.0, size: .58, phase: 2.2 },
+    { r: 4.6, h: 2.6, z: -4.5, size: .64, phase: 4.0 },
+    { r: 5.4, h: -.6, z: -6.0, size: .50, phase: 1.1 },
+    { r: 6.4, h: 3.4, z: -8.0, size: .56, phase: 5.3 },
+    { r: 7.6, h: 1.2, z: -10.5, size: .44, phase: 3.4 },
+    { r: 9.0, h: 4.4, z: -13.0, size: .48, phase: .9 },
+    { r: 10.5, h: -.2, z: -15.5, size: .40, phase: 4.7 },
+    { r: 12.0, h: 5.6, z: -18.0, size: .44, phase: 2.9 },
+  ].map((cfg, i) => {
+    const j = makeJelly(cfg.size, SCHOOL_TONES[i % 5], SCHOOL_TONES[(i + 2) % 5], i < 4 ? 9 : 6, false);
+    const a=cfg.phase;
+    j.group.position.set(Math.cos(a)*cfg.r,cfg.h,cfg.z+Math.sin(a)*1.1);
+    return {j};
+  });
+  const worldTint = new THREE.Color(TAXI.aqua);
+  let roomWave=false, voyageGlow=0, followed=null, lastTarget=null;
+  window.addEventListener("jam:chorus",({detail})=>{
+    voyage.respond(detail.kind,detail.group);
+    if(detail.group){roomWave=true;tapPulse=true;voyageGlow=1;}
+  });
+  const previousCenter=new THREE.Vector3(), travelDelta=new THREE.Vector3();
+  const sightline=new THREE.Line3(), nearest=new THREE.Vector3();
+  const raycaster=new THREE.Raycaster(), pointerNdc=new THREE.Vector2();
+  const followables=[{j:lead,label:"the lead"},...school.map((m,i)=>({j:m.j,label:"schoolmate "+(i+1)})),
+    {j:juvenile,label:"the arriving jelly"},...archivePool.map((m,i)=>({j:m.j,label:"archive jelly "+(i+1)})),
+    ...motePool.map((m,i)=>({j:m.j,label:"listener jelly "+(i+1)}))];
+  const shoal=createShoal(THREE,followables);
+  function releaseFollow(){
+    if(!followed)return;
+    voyage.mountAnimal(null);
+    followed=null;
+    window.dispatchEvent(new CustomEvent("jam:follow",{detail:{active:false}}));
+  }
+  function followJelly(item){
+    if(followed===item)return releaseFollow();
+    followed=item;
+    voyage.mountAnimal(item.body?item:null);
+    tapPulse=true;
+    $("release").textContent=(item.body ? item.label+" · " : "")+"Exit follow ×";
+    voyage.resumeTour();
+    yaw=pitch=yawVel=pitchVel=panX=panY=0;
+    camDist=12;
+    window.dispatchEvent(new CustomEvent("jam:follow",{detail:{active:true,label:item.label}}));
+  }
+  window.addEventListener("jam:release",releaseFollow);
+  window.addEventListener("keydown",e=>{if(e.key==="Escape")releaseFollow();});
+  let leadTone = null, juvenileState = "", juvenileTone = null, juvenileSize = .1;
+  let signature = "", starCount = 0;
+  const starGeo = new THREE.BufferGeometry();
+  const stars = new THREE.BufferAttribute(new Float32Array(400 * 3), 3);
+  starGeo.setAttribute("position", stars);
+  starGeo.setDrawRange(0, 0);
+  const starDeck = new THREE.Points(starGeo, new THREE.PointsMaterial({
+    color: 0xf1ebd9, size: 3.1, sizeAttenuation: false, map: softDot,
+    transparent: true, opacity: .92, depthWrite: false, blending: THREE.AdditiveBlending,
+  }));
+  starDeck.frustumCulled = false; scene.add(starDeck);
+
+  function fillPool(pool, rows, kind, likes) {
+    const selected = rows.slice(0, pool.length);
+    const take = new Set(selected.map(row => row.key));
+    for (const slot of pool) if (!take.has(slot.key)) {
+      if(slot.key!==null)shoal.retire(slot.j);
+      slot.key = null; slot.j.group.visible = false;
+    }
+    selected.forEach((row, rank) => {
+      const item = pool.find(slot => slot.key === row.key) || pool.find(slot => slot.key === null);
+      if (!item) return;
+      const wasFree = item.key === null;
+      if (wasFree) item.phase = stableSeed(row.key) * Math.PI * 2;
+      item.key = row.key; item.rank = rank;
+      const likeCount = Math.max(0, Number(likes?.[row.key]) || 0);
+      item.size = kind === "archive" ? .36 + Math.min(.36, Math.log1p(likeCount) * .105) : .12;
+      if (wasFree) {
+        const r=kind==="archive"?6+rank*.9:3.5+rank;
+        item.j.group.position.set(Math.cos(item.phase)*r,Math.sin(rank*2.4)*r*.6,-r+3*Math.sin(item.phase));
+        item.j.group.scale.setScalar(item.size);
+        shoal.spawn(item.j);
+      }
+      item.j.tint(kind === "archive" ? trackTone(row.track) : [TAXI.aqua, TAXI.glass, TAXI.sand][Math.floor(stableSeed(row.key) * 3)]);
+    });
+  }
+  // Every recording has its own water color. Carry the last one forward
+  // until a refracting wave from the school reveals the new recording.
+  let waterKey = "", fromHue = 0, toHue = 0, crossing = 1;
+  function reconcile(s) {
+    const unique = new Map(), knownListeners = new Map();
+    for (const track of Array.isArray(s?.history) ? s.history : []) {
+      if (track?.id && !unique.has(track.id)) unique.set(track.id, track);
+    }
+    for (const item of Array.isArray(s?.listeners) ? s.listeners : []) {
+      const name = typeof item?.name === "string" ? item.name.trim() : "";
+      const key = name.toLowerCase();
+      if (key && !knownListeners.has(key)) knownListeners.set(key, item);
+    }
+    const tracks = [...unique].map(([key, track]) => ({ key, track }));
+    const shelf = [...knownListeners].map(([key]) => ({ key }));
+    const next = s?.queue?.[0];
+    const key = JSON.stringify([
+      s?.current?.id, s?.current?.startedAt, s?.current?.tags, next?.id, next?.tags, s?.station?.generating === true,
+      tracks.map(({key, track}) => [key, track.tags, s?.likes?.[key]]), shelf.map(({key}) => key),
+    ]);
+    if (key === signature) return;
+    const arriving=s?.current?.id&&signature&&s.current.id!==JSON.parse(signature)[0];
+    signature = key;
+    if(arriving){voyageGlow=1;tapPulse=true;}
+    if (s?.current?.id && waterKey !== s.current.id) {
+      fromHue += (toHue - fromHue) * crossing;
+      const variation = stableSeed(s.current.id + "/tide");
+      const tone = (variation - .5) * 2.35;
+      toHue = waterKey && Math.abs(tone-fromHue)<.52 ? tone + (tone>0 ? -.95 : .95) : tone;
+      crossing = waterKey ? 0 : 1;
+      waterKey = s.current.id;
+    }
+    leadTone = trackTone(s?.current); lead.tint(leadTone); worldTint.setHex(leadTone);
+    const nextState = next?.id ? "ready" : s?.station?.generating === true ? "shaping" : "";
+    if (nextState !== juvenileState && juvenileState === "") juvenileSize = .09;
+    juvenileState = nextState;
+    juvenileTone = nextState === "ready" ? trackTone(next) : TAXI.glass;
+    juvenile.tint(juvenileTone, nextState === "ready" ? .78 : .26);
+    fillPool(archivePool, tracks, "archive", s?.likes);
+    fillPool(motePool, shelf, "shelf");
+    // Only the bounded archive snapshot participates. Cross-device permanence
+    // beyond that window requires a durable server-owned airing ledger.
+    const n = Math.min(stars.count, tracks.length);
+    for (let i = 0; i < n; i++) {
+      const k = tracks[i].key;
+      stars.setXYZ(i, -9 + 18 * stableSeed(k + "/x"), 2.0 + 6.2 * stableSeed(k + "/y"),
+        -5.2 - 15 * stableSeed(k + "/z"));
+    }
+    starCount = n; starGeo.setDrawRange(0, n); stars.needsUpdate = true;
+  }
+  window.addEventListener("jam:station-state", e => reconcile(e.detail));
+  reconcile(player.state);
+
+  const rt = new THREE.WebGLRenderTarget(2, 2);
+  // Threshold before building the radiance pyramid. Low-frequency glow
+  // surrounds hot filaments but leaves the black between stars intact.
+  const glow = new THREE.WebGLRenderTarget(2,2,{depthBuffer:false,
+    generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
+  const lightScene=new THREE.Scene();
+  const bright=new THREE.ShaderMaterial({
+    uniforms:{image:{value:rt.texture},px:{value:new THREE.Vector2()}},
+    vertexShader:`varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader:`varying vec2 st;uniform sampler2D image;uniform vec2 px;
+      vec3 threshold(vec2 p){
+        vec3 c=texture2D(image,p).rgb;
+        return c*smoothstep(.28,.87,max(c.r,max(c.g,c.b)));
+      }
+      void main(){
+        vec2 d=vec2(-px.x,px.y);
+        gl_FragColor=vec4(.25*(threshold(st+px)+threshold(st-px)+threshold(st+d)+threshold(st-d)),1.);
+      }`
+  });
+  lightScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),bright));
+  const postMat = new THREE.ShaderMaterial({
+    uniforms: {
+      ...weather.uniforms,
+      radiance:{value:glow.texture}, uTex: { value: rt.texture }, uRes: { value: new THREE.Vector2(2, 2) },
+      uWater: { value: new THREE.Vector3(0,0,1) },
+      uSurface: { value: new THREE.Vector3(0,0,0) },
+      uLens: { value: styleIdx }, uPrevious: { value: styleIdx }, uFade: { value: 1 },
+    },
+    vertexShader: `varying vec2 vUv;void main(){vUv=uv; gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader: `varying vec2 vUv; uniform sampler2D uTex, radiance; uniform vec2 uRes;
+      uniform vec3 uWater, uSurface;
+      uniform int uLens; uniform int uPrevious; uniform float uFade;
+      ${window.vividWeather.glsl.declare}${window.vividWeather.glsl.lens}
+      float luminance(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+      float grain(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+      vec3 look(int n,vec2 uv){
+        vec2 texel=1.0/uRes;
+        vec3 c=texture2D(uTex,uv).rgb;
+        vec3 east=texture2D(uTex,uv+vec2(texel.x,0.)).rgb;
+        vec3 north=texture2D(uTex,uv+vec2(0.,texel.y)).rgb;
+        float y=luminance(c);
+        float edge=abs(luminance(east)-y)+abs(luminance(north)-y);
+        float noise=grain(floor(uv*uRes))-.5;
+        vec3 glass=vec3(.020,.047,.063);
+        vec3 halo=texture2D(radiance,uv,2.4).rgb*.39+texture2D(radiance,uv,3.8).rgb*.46
+                 +texture2D(radiance,uv,5.3).rgb*.45;
+        if(n==1){ /* Watercolor: pigment pools, paper tooth, still luminous */
+          vec2 jitter=vec2(noise,grain(floor(uv*uRes)+24.)-.5)*texel*1.6;
+          vec3 pigment=(texture2D(uTex,uv+jitter+texel*1.4).rgb+c+east+north)*.25;
+          pigment=mix(glass,pigment,.94)+vec3(.020,.017,.013)+noise*.030;
+          pigment+=halo*.55;
+          return pigment*(1.-.52*smoothstep(.018,.24,edge));
+        }
+        if(n==2){ /* Ink: woodcut tones over the glow */
+          float tone=.16*step(.12,y)+.26*step(.27,y)+.34*step(.52,y);
+          vec3 wood=glass+vec3(.66,.76,.72)*tone+halo*.35;
+          float hatch=step(.24,fract((uv.x+uv.y)*max(uRes.x,uRes.y)*.29));
+          return wood*(.82+.18*hatch)*(1.-.60*smoothstep(.042,.18,edge));
+        }
+        if(n==3){ /* Prism: chromatic split on every luminous edge */
+          float a=smoothstep(.020,.11,edge);
+          vec2 shift=texel*vec2(3.4,-1.6)*a;
+          vec3 split=vec3(texture2D(uTex,uv+shift).r,c.g,texture2D(uTex,uv-shift).b);
+          return mix(c,split,a*.88)*vec3(.97,1.06,1.10)+halo*.5;
+        }
+        /* Silk (default): saturated painterly light, gentle vignette */
+        vec2 z=uv-.5;
+        float sat=1.07;
+        vec3 vivid=mix(vec3(y),c,sat);
+        vec3 lit=max(vec3(0.),vivid+halo*.46);
+        return (lit/(.84+lit*.38))*(1.-.60*dot(z,z))+noise*.022;
+      }
+      ${window.vividWeather.glsl.grade}
+      void main(){
+        vec2 uv=vUv;
+        float shift=uWater.y;
+        float lip=0.;
+        float foam=0.;
+        if(uWater.z<1.){
+          vec2 p=vUv-vec2(.5,.56);
+          p.x*=uRes.x/uRes.y;
+          float r=length(p);
+          float theta=atan(p.y,p.x+.00001);
+          float span=length(vec2(.5*uRes.x/uRes.y,.56));
+          float front=mix(-.18,span+.24,uWater.z);
+          float d=r-front+.018*sin(theta*5.+front*10.)+.011*cos(theta*9.-front*5.);
+          shift=mix(uWater.y,uWater.x,smoothstep(-.12,.12,d));
+          lip=exp(-abs(d)*34.);
+          foam=exp(-abs(d+.055)*19.)*(.5+.5*cos(130.*d+theta*3.));
+          uv=clamp(uv+(vUv-.5)*(.026*lip-.013*foam),vec2(.001),vec2(.999));
+        }
+        // A narrow traveling meniscus bends the image at a crossing. It
+        // never displaces controls, text or the gesture target by more than
+        // a fraction of a bell width.
+        float depth=uSurface.x;
+        float swell=uv.y-.5+depth*.39+.027*sin(uv.x*14.+uSurface.y*1.8);
+        float meniscus=exp(-abs(swell)*21.)*uSurface.z;
+        uv.y+=meniscus*.014*sin(46.*swell+uSurface.y);
+        uv.x+=meniscus*.006*cos(uv.y*34.+uv.x*16.);
+        uv=wxLens(uv);
+        vec3 incoming=look(uLens,uv);
+        vec3 col=incoming;
+        if(uFade<.999) col=mix(look(uPrevious,uv),incoming,uFade);
+        // Turn cool water through violet and turquoise, keeping warm bells luminous.
+        vec3 axis=vec3(.57735027);
+        float angle=shift*(.11+.41*smoothstep(-.06,.16,col.b-col.r));
+        vec3 rotated=col*cos(angle)+cross(axis,col)*sin(angle)+axis*dot(axis,col)*(1.-cos(angle));
+        col=mix(col,rotated,.9);
+        col*=mix(vec3(1.),vec3(.76,.97,1.13),smoothstep(.0,.85,-sin(depth*.174533)));
+        col+=meniscus*vec3(.075,.17,.21);
+        col+=vec3(.26,.54,.65)*lip+vec3(.44,.22,.42)*foam;
+        col=wxGrade(col,vUv);
+        // Roll bright energy into a shoulder before the display clips.
+        vec3 over=max(vec3(0.),col-.71);
+        col=min(col,vec3(.71))+.29*over/(.29+over);
+        gl_FragColor=vec4(max(col,vec3(0.)),1.);
+      }`,
+  });
+  const postScene = new THREE.Scene(), postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat));
+
+
+
+  /* ---- controls: mobile-game standard. One finger orbits anywhere (free
+     azimuth, full polar range). Two fingers pan the focus and pinch to zoom.
+     Double-tap recenters on the school. A plain tap still pulses it. ---- */
+  let yaw = 0, pitch = 0, camDist = 12.0, panX = 0, panY = 0;
+  let yawVel = 0, pitchVel = 0;
+  let holdStart=-1, explainedCoast=false;
+  const pts = new Map();
+  const down=new Set(), aimAngles=new THREE.Euler(0,0,0,"YXZ");
+  voyage.pilot.aim=new THREE.Quaternion();
+  const moves=new Set(["KeyW","KeyA","KeyS","KeyD","KeyQ","KeyE","ShiftLeft","ShiftRight","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","KeyR"]);
+  function canFly(){
+    return player.joined && $("console").hidden && $("sheet").hidden && !document.querySelector("dialog[open]") &&
+      !document.activeElement?.matches("input,select,textarea,[contenteditable=true]");
+  }
+  function resetFlight(){
+    down.clear();
+    releaseFollow();
+    voyage.resumeTour();
+    yaw=pitch=yawVel=pitchVel=panX=panY=0;
+    camDist=12;
+  }
+  window.addEventListener("keydown",e=>{
+    if(!canFly() || !moves.has(e.code) || e.ctrlKey || e.altKey || e.metaKey)return;
+    e.preventDefault();
+    if(e.code==="KeyR")resetFlight();
+    else down.add(e.code);
+  });
+  window.addEventListener("keyup",e=>down.delete(e.code));
+  canvas.addEventListener("wheel",e=>{
+    if(!canFly() || e.ctrlKey)return;
+    e.preventDefault();
+    const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1);
+    camDist=clamped(camDist*Math.exp(clamped(delta,-300,300)*.0013),3.2,46);
+  },{passive:false});
+
+  // A short tap still selects. A left-thumb drag becomes a floating stick,
+  // leaving the right thumb free to aim. Two fingers down first still pinch.
+  const stick=document.createElement("div");
+  stick.style.cssText="position:fixed;z-index:46;pointer-events:none;border:1px solid #d6fff999;border-radius:50%;width:94px;height:94px;background:#02132640;box-shadow:inset 0 0 20px #7aeede22";
+  const thumb=document.createElement("div");
+  thumb.style.cssText="margin:31px;border-radius:50%;width:30px;height:30px;background:#d6fff9a1;box-shadow:0 0 14px #8bffeb70";
+  stick.append(thumb);
+  stick.hidden=true;
+  document.body.append(stick);
+  let stickId=null,stickX=0,stickZ=0,wasMoving=false;
+  const pivot=createStick({radius:46});
+  const idle=createIdleGuide(35);
+  let settling=false;
+  const noteInput=()=>idle.touch(performance.now()/1000);
+  for(const type of ["pointerdown","pointermove","pointerup","wheel","keydown","touchstart"])
+    window.addEventListener(type,noteInput,{passive:true,capture:true});
+  function placeStick(x,y){
+    stick.style.left=(x-48)+"px";
+    stick.style.top=(y-48)+"px";
+  }
+  function restStick(){
+    stickId=null;
+    stickX=stickZ=0;
+    stick.hidden=true;
+    thumb.style.transform="";
+  }
+  function clearInput(){
+    restStick();
+    down.clear();
+    pts.clear();
+    twoFinger=false;
+    holdStart=-1;
+    yawVel=pitchVel=0;
+  }
+  window.addEventListener("blur",clearInput);
+  document.addEventListener("visibilitychange",clearInput);
+  function readFlight(){
+    if((down.size || pts.size) && !canFly())clearInput();
+    const key=code=>Number(down.has(code));
+    const axis=voyage.pilot.axis;
+    // Left and right on the stick turn the swimmer (see `turning`); only
+    // forward and back move it, so a thumb steers like a tiller, not a slide.
+    axis.set(key("KeyD")-key("KeyA"),
+      key("KeyE")-key("KeyQ"),
+      stickZ+key("KeyS")-key("KeyW")+key("ArrowDown")-key("ArrowUp"));
+    voyage.pilot.sprint=!!(key("ShiftLeft")||key("ShiftRight"));
+    const moving=axis.lengthSq()>.001;
+    if(wasMoving && !moving && voyage.free)voyage.brake();
+    wasMoving=moving;
+    return moving;
+  }
+  canvas.addEventListener("contextmenu",e=>e.preventDefault());
+  let pinchD = 0, moved = 0, twoFinger = false, lastTap = 0;
+  canvas.addEventListener("pointerdown", (e) => {
+    if(canvas.hasPointerCapture && !canvas.hasPointerCapture(e.pointerId) && e.isTrusted)canvas.setPointerCapture(e.pointerId);
+    holdStart=performance.now();
+    pts.set(e.pointerId, { x:e.clientX, y:e.clientY, startX:e.clientX, startY:e.clientY,
+      stick:e.pointerType==="touch" && e.clientX<innerWidth*.4 && e.clientY>innerHeight*.38 });
+    if(stickId!==null){holdStart=-1;moved=10;return;}
+    moved = 0;
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      pinchD = Math.hypot(a.x - b.x, a.y - b.y);
+      holdStart=-1; twoFinger = true;
+    } else if (pts.size === 1) {
+      const now = performance.now();
+      if (lastTap && now - lastTap < 320) { moved = 10; resetFlight(); }
+    }
+  });
+  window.addEventListener("pointerup", (e) => {
+    if (pts.has(e.pointerId) && moved < 8 && !twoFinger) {
+      const rect=canvas.getBoundingClientRect();
+      pointerNdc.set(((e.clientX-rect.left)/rect.width)*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
+      raycaster.setFromCamera(pointerNdc,camera);
+      const visible=followables.filter(item=>item.j.group.visible && item.j.pickable);
+      const hits=raycaster.intersectObjects(visible.map(item=>item.j.bell),false);
+      let root=hits[0]?.object;
+      while(root&&!visible.some(item=>item.j.group===root))root=root.parent;
+      const item=voyage.pickAnimal(raycaster,hits[0]?.distance??Infinity) ||
+        (root&&visible.find(candidate=>candidate.j.group===root));
+      if(document.body.classList.contains("immersive"))setImmersive(false);
+      else if(item)followJelly(item);
+      else {tapPulse=true;voyage.toggleHover();}
+      lastTap=performance.now();
+    }
+    if(holdStart>=0 && performance.now()-holdStart>390){
+      yawVel=pitchVel=0;
+      if(voyage.free && !explainedCoast && !document.body.classList.contains("immersive")){
+        explainedCoast=true;
+        jamToast("Tap open space to stop · Double tap for the guided ride");
+      }
+    }
+    if(e.pointerId===stickId)restStick();
+    pts.delete(e.pointerId);
+    if (pts.size < 2) twoFinger = false;
+  });
+  window.addEventListener("pointercancel",clearInput);
+  window.addEventListener("pointermove", (e) => {
+    const p = pts.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    moved += Math.abs(dx) + Math.abs(dy);
+    if(p.stick && pts.size===1 && !twoFinger && moved>8 && holdStart>=0 && performance.now()-holdStart<390){
+      stickId=e.pointerId;
+      pivot.begin(p.startX,p.startY);
+      placeStick(p.startX,p.startY);
+      stick.hidden=false;
+      holdStart=-1;
+    }
+    if(stickId===e.pointerId){
+      const r=pivot.move(p.x,p.y);
+      stickX=r.x;stickZ=r.z;
+      placeStick(pivot.base.x,pivot.base.y);
+      thumb.style.transform="translate("+(p.x-pivot.base.x)*.74+"px,"+(p.y-pivot.base.y)*.74+"px)";
+      return;
+    }
+    if (pts.size === 1 || stickId!==null) {
+      if(moved>8 && performance.now()-holdStart<390)holdStart=-1;
+      yaw -= dx * 0.005;
+      pitch += dy * 0.004;
+      yawVel = -dx * 0.005; pitchVel = dy * 0.004;
+      // Once riding, a look drag aims the animal even before thrust.
+      if(followed && !voyage.free && moved>8 && stickId===null)voyage.brake();
+      /* unclamped: wrap through the poles so the orbit never sticks at top or bottom */
+      pitch = ((pitch + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+    } else if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinchD > 0 && d > 0) camDist = Math.max(3.2, Math.min(46, camDist * (pinchD / d)));
+      pinchD = d;
+      const k = camDist * 0.0016;
+      panX = Math.max(-24, Math.min(24, panX - dx * k));
+      panY = Math.max(-24, Math.min(24, panY + dy * k));
+    }
+  });
+
+
+  const scales = [.72, 1, 1.35, 1.55], populations = [5, 8, 11, 14];
+  let tier = host.fixedTier ?? 2, frameMean = 17, budgetFrames = 0;
+  function resize() {
+    const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), scale = scales[tier];
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Math.max(1,scale), Math.sqrt(2400000 / (w*h))));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    const pixelCap = Math.min(scale, Math.max(1, devicePixelRatio || 1), Math.sqrt(1900000 / (w * h)));
+    rt.setSize(Math.max(2, Math.round(w * pixelCap)), Math.max(2, Math.round(h * pixelCap)));
+    glow.setSize(Math.max(2,rt.width>>1),Math.max(2,rt.height>>1));
+    bright.uniforms.px.value.set(.5/rt.width,.5/rt.height);
+    postMat.uniforms.uRes.value.set(rt.width, rt.height);
+  }
+  window.addEventListener("resize", () => { resize(); requestWorld(); });
+  resize();
+
+  const _right = new THREE.Vector3(), _up = new THREE.Vector3(), _focus = new THREE.Vector3();
+  const camTarget = new THREE.Vector3(), focusGoal = new THREE.Vector3();
+  camera.position.set(0, 1.3, 12);
+  let frameId = 0, lost = false, worldTime = 0, worldFrames = 0, tick=0, dropped=0;
+  const clock=createWorldClock(), rhythm=createRhythm(), sampleMusic=createMusicFrame();
+  let beatEnv=0, wave=-10;
+  let pitchRoll = 0, pitchTarget = 0, pitchAt = -10, pitchData = null;
+  let tapPulse = false;
+
+  // Estimate only periodic signals, at 6 Hz with a capped window and no per-frame
+  // allocations. In mixed music or silence a weak estimate deliberately relaxes.
+  function measurePitch() {
+    const { analyser } = player;
+    if (!analyser || audio.paused || typeof analyser.getFloatTimeDomainData !== "function") return 0;
+    const size = analyser.fftSize;
+    if (!pitchData || pitchData.length !== size) pitchData = new Float32Array(size);
+    analyser.getFloatTimeDomainData(pitchData);
+    const step = 4, rate = player.sr / step, min = Math.floor(rate / 380), max = Math.ceil(rate / 90);
+    const n = Math.min(256, Math.floor(size / step) - max);
+    if (n < 64) return 0;
+    const start = Math.max(0, size - (n + max) * step);
+    let rms = 0;
+    for (let i = 0; i < n; i++) rms += pitchData[start + i * step] ** 2;
+    if (rms / n < .0016) return 0;
+    let best = 0, bestLag = min, previous = 0, before = 0;
+    let chosen = 0;
+    for (let lag = min; lag <= max; lag++) {
+      let xy = 0, xx = 0, yy = 0;
+      for (let i = 0; i < n; i++) {
+        const x = pitchData[start+i*step], y = pitchData[start+(i+lag)*step];
+        xy += x*y; xx += x*x; yy += y*y;
+      }
+      const score = xy / Math.sqrt(Math.max(.000001, xx*yy));
+      if (!chosen && previous > .84 && previous > before && previous >= score) chosen = lag - 1;
+      before = previous; previous = score;
+      if (score > best) { best = score; bestLag = lag; }
+    }
+    if (best < .82) return 0;
+    return clamped(Math.log2((rate / (chosen || bestLag)) / 185), -.88, .88);
+  }
+
+  let swimHeading=0, swimLift=0, cruiseMix=1;
+  function frame(now) {
+    frameId = 0;
+    if (document.hidden || lost) return;
+    const {steps,dt,elapsed,dropped:skipped}=clock.advance(now);
+    dropped+=skipped;
+    if (host.fixedTier == null && elapsed > 0 && elapsed < 250) {
+      frameMean += (elapsed - frameMean) * .06;
+      if (++budgetFrames >= 105) {
+        budgetFrames = 0;
+        const ceiling = innerWidth < 700 ? 2 : 3;
+        const next = frameMean > 27 ? Math.max(0, tier - 1) : frameMean < 19 ? Math.min(ceiling, tier + 1) : tier;
+        if (next !== tier) { tier = next; resize(); }
+      }
+    }
+
+    if (!steps) {requestWorld();return;}
+    const reduced=motion.matches, track=currentTrack();
+    const trackKey=player.mode+"/"+(track?.id||"")+"/"+(player.mode==="live"?track?.startedAt||0:0);
+    const { analyser } = player;
+    const playing=!audio.paused && (!!analyser || !!host.input);
+    // A live FFT observation describes one instant. Hold its continuous
+    // bands across catch-up steps, never copy its attack to another tick.
+    const a=audio.currentTime||0;
+    if (!host.input) sampleBands();
+    const hits=host.input?null:rhythm.update(analyser,a,dt*steps,playing && !reduced,trackKey);
+    for(let i=0;i<steps;i++){
+      const recorded=host.input?.(tick);
+      const signal=recorded?.hits ?? (i===0?hits:{...hits,beat:false});
+      const music=sampleMusic(trackKey,recorded?.time??a,dt,playing,reduced,recorded?.bands??bands,signal);
+      updateScene(now-(steps-1-i)*dt*1000,dt,reduced,track,music);
+      tick++;
+    }
+    host.beforeDraw?.();
+    renderer.setRenderTarget(rt);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(glow);
+    renderer.render(lightScene,postCam);
+    renderer.setRenderTarget(null);
+    renderer.render(postScene, postCam);
+    if (!worldFrames) window.jamFilmReady = true;
+    if (window.drawJamFilm) window.drawJamFilm(canvas);
+    worldFrames++;
+    requestWorld();
+  }
+  function updateScene(now,dt,reduced,track,music) {
+    if(!reduced)worldTime+=dt;
+    const t=worldTime;
+    const {time:a,playing,kick:beatHit,level:slowLevel}=music;
+    if(music.reset){
+      beatEnv=pitchRoll=pitchTarget=0;
+      pitchAt=wave=-10;
+    }
+    beatEnv=Math.max(beatEnv*Math.exp(-dt*3.8),beatHit*.8);
+    voyageGlow*=Math.exp(-dt*.38);
+    if(music.drop){wave=t;beatEnv=1;}
+    if (tapPulse) { if (!reduced) { wave = t; beatEnv = .7; } tapPulse = false; }
+    if (t - pitchAt > .165 || reduced || !playing) {
+      pitchAt = t; pitchTarget = reduced || !playing ? 0 : host.pitch?.(tick) ?? measurePitch();
+    }
+    pitchRoll += (pitchTarget - pitchRoll) * (1 - Math.exp(-dt * 1.25));
+
+
+
+    const pulseAt = (delay) => {
+      const ago = t - wave - delay;
+      return ago > 0 && ago < .42 ? Math.sin(ago / .42 * Math.PI) : 0;
+    };
+    const manual=readFlight();
+    const turning=Number(down.has("ArrowLeft"))-Number(down.has("ArrowRight"))-stickX;
+    if(turning)yaw+=turning*dt*1.95;
+    // Camera elevation and the over-the-shoulder offset are composition
+    // choices. Swimming forward must not slowly steer us into a dive.
+    if(followed && (!followed.j.group.visible || (followed.j===juvenile && !juvenileState)))releaseFollow();
+    const selected=followed?.body?null:followed?.j || lead;
+    const step=reduced?0:dt;
+    shoal.prepare(selected,voyage.origin,step);
+    voyage.pilot.aim.setFromEuler(aimAngles.set(-pitch,yaw,0));
+    voyage.pilot.following=!!followed;
+    voyage.pilot.radius=selected ? shoal.state(selected).radius : 1;
+    const flying=pts.size===1 && !twoFinger && now-holdStart>390 && holdStart>=0;
+    if(flying)moved=10;
+    const pilotPhase=selected ? shoal.state(selected).phase : 0;
+    voyage.pilot.thrust=.76+.68*jellyStroke(pilotPhase);
+    const steering=manual || flying;
+    // Quiet for 35 s while flying by hand: hand the swim back to the guide.
+    // Velocity and camera already ease, so only the look offset needs unwinding.
+    const busy=steering || turning!==0 || pts.size>0 || stickId!==null || down.size>0 || !canFly();
+    if(idle.update(now/1000,busy,voyage.free)){voyage.resumeTour();settling=true;}
+    if(busy)settling=false;
+    if(settling){
+      const k=1-Math.exp(-dt*.9);
+      yaw=((yaw+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;
+      yaw-=yaw*k;pitch-=pitch*k;panX-=panX*k;panY-=panY*k;
+      if(Math.abs(yaw)+Math.abs(pitch)+Math.abs(panX)+Math.abs(panY)<.004){yaw=pitch=panX=panY=0;settling=false;}
+    }
+    // A turn in place changes the swimmer's heading as well as the camera.
+    if(turning && !manual)voyage.brake();
+    if(voyage.free && !manual && !flying && (turning || pts.size===1 && moved>8))
+      voyage.aimCourse();
+    if(document.body.classList.contains("steering")!==steering)
+      document.body.classList.toggle("steering",steering);
+    const intent = reduced ? null : host.direction?.(a);
+    if (host.direction) {
+      camera.fov = 58 + (steering || voyage.free ? 0 : intent?.lens ?? 0);
+      camera.updateProjectionMatrix();
+    }
+    voyage.update(t,step,camera,music,wave,flying,tier,intent);
+
+    const turn=voyage.glide*.32;
+    if(voyage.velocity.lengthSq()>.01){
+      const horizontal=Math.hypot(voyage.velocity.x,voyage.velocity.z);
+      if(horizontal>.05)swimHeading=Math.atan2(-voyage.velocity.x,-voyage.velocity.z);
+      swimLift=Math.atan2(voyage.velocity.y,horizontal);
+    }
+    const lean=swimHeading,lift=swimLift;
+    for(const item of archivePool){
+      item.j.group.visible=item.key!==null && (item.rank<populations[tier] || item.j===selected);
+      const radius=shoal.state(item.j).radius;
+      shoal.size(item.j,radius+(item.size-radius)*(1-Math.exp(-dt*4)));
+    }
+    for(const item of motePool)item.j.group.visible=item.key!==null && (item.rank<(tier<2?4:8) || item.j===selected);
+    if(!juvenile.group.visible && juvenileState){
+      juvenile.group.position.set(-2,-1,-3);
+      shoal.spawn(juvenile);
+    }else if(juvenile.group.visible && !juvenileState)shoal.retire(juvenile);
+    juvenile.group.visible=!!juvenileState;
+    if(juvenile.group.visible){
+      juvenileSize+=((juvenileState==="ready"?.50:.23)-juvenileSize)*(1-Math.exp(-dt*3.8));
+      shoal.size(juvenile,juvenileSize);
+    }
+    shoal.update(voyage.origin,voyage.velocity,selected,t,step,music,jellyStroke,voyage.hovering?voyage.pilot.aim:null,roomWave);
+    roomWave=false;
+    for(const b of shoal.bodies){
+      if(!b.swim.active || !b.j.group.visible){b.j.hide();continue;}
+      const {j,swim,phase}=b, main=j===selected;
+      const ripple=pulseAt(j.group.position.length()*.052);
+      const pressure=main ? Math.max(beatHit,voyage.pilot.contact) : voyage.pressureAt(j.group.position);
+      j.animate(t+phase, dt, swim, music, {
+        pressure, ripple, beatEnv, slowLevel, reduced, main, ready:j===juvenile && juvenileState==="ready"
+      });
+    }
+
+    domeMat.uniforms.uTime.value = t;
+    domeMat.uniforms.uEnergy.value = Math.min(1,slowLevel+voyageGlow*.10);
+    domeMat.uniforms.uBeat.value = music.shimmer*.84+voyageGlow*.06;
+    if(steering || voyage.free)yawVel=pitchVel=0;
+    if (!pts.size && !reduced) {           /* orbit inertia: the world keeps gliding */
+      yaw += yawVel*dt*60; pitch += pitchVel*dt*60;
+      pitch = ((pitch + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+      const coast=Math.pow(.94,dt*60); yawVel*=coast; pitchVel*=coast;
+    }
+    const st = domeMat.uniforms.uTint.value, blend = 1 - Math.exp(-dt * 1.45);
+    st.x += (.76 + worldTint.r * .24 - st.x) * blend;
+    st.y += (.76 + worldTint.g * .24 - st.y) * blend;
+    st.z += (.76 + worldTint.b * .24 - st.z) * blend;
+
+    const targetGroup=followed?.j.group || lead.group;
+    const riding=!!followed?.body;
+    const size=targetGroup.scale.x;
+    voyage.pilot.center.copy(targetGroup.position);
+    // Keep the guide legible through a foreground transit. Only the two
+    // animals changing roles need their depth mode adjusted.
+    if(lastTarget!==targetGroup){
+      if(lastTarget && !voyage.mounts.some(m=>m.j.group===lastTarget))
+        lastTarget.traverse(o=>{if(o.material)o.material.depthTest=true;});
+      if(!riding)targetGroup.traverse(o=>{if(o.material)o.material.depthTest=false;});
+    }
+    const cruiseGoal=voyage.free || reduced || followed ? 0 : 1;
+    cruiseMix=!worldFrames || reduced || followed ? cruiseGoal : cruiseMix+(cruiseGoal-cruiseMix)*(1-Math.exp(-dt*1.4));
+    const cruise=cruiseMix;
+    const sight=voyage.encounter, point=sight.point;
+    const attention=cruise*sight.weight;
+    const angleToSubject=Math.atan2(targetGroup.position.x-point.x,Math.max(6,targetGroup.position.z-point.z));
+    const shoulder=riding ? (followed.span===22 ? .83 : 0) : voyage.free ? .09 : .28;
+    const ang=yaw+shoulder+cruise*(lean*.68+.30*Math.sin(turn*.64))*(1-attention)+attention*angleToSubject*.9;
+    const elevation=pitch+(riding ? (followed.span===15 ? .55 : .38) : .34)+cruise*(.15*Math.sin(turn*.83)-lift*.48)*(1-attention)
+      +attention*clamped((6-point.y)*.026,-.18,.14);
+    _right.setFromMatrixColumn(camera.matrix,0); _up.setFromMatrixColumn(camera.matrix,1);
+    const drift=cruise*1.18*Math.sin(turn*.64)*Math.min(1,camDist/12)*(1-.85*attention);
+    focusGoal.copy(targetGroup.position).addScaledVector(_right,panX+drift).addScaledVector(_up,panY+(riding?1.25:.62*size)+cruise*(1.04+.83*Math.sin(turn*.83)+attention*.68));
+    const ease=!worldFrames || reduced ? 1 : 1-Math.exp(-dt*(steering || turning ? 9 : 3.65));
+    // Transfer the swimmer's motion exactly. Only ease changes of viewpoint.
+    if(targetGroup===lastTarget){
+      travelDelta.subVectors(targetGroup.position,previousCenter);
+      _focus.add(travelDelta);
+      camera.position.add(travelDelta);
+    }
+    previousCenter.copy(targetGroup.position);
+    lastTarget=targetGroup;
+    _focus.lerp(focusGoal,ease);
+    const framing=riding ? (followed.span===15?1.85:2.15)*Math.max(1,.76/camera.aspect) : followed ? Math.max(.29,size*.84) : 1.31+cruise*(.31*Math.sin(turn*.71)+.12*Math.sin(turn*1.61)+.29*attention)+.055*music.energy;
+    const distance=camDist*framing*Math.max(1,.45/camera.aspect);
+    const horiz=Math.cos(elevation)*distance;
+    camTarget.set(focusGoal.x+Math.sin(ang)*horiz,focusGoal.y+Math.sin(elevation)*distance,focusGoal.z+Math.cos(ang)*horiz);
+    voyage.guideEye(camTarget,cruise*(1-THREE.MathUtils.smoothstep(Math.abs(yaw)+Math.abs(pitch)+Math.abs(panX)+Math.abs(panY),0,.42)));
+    camera.position.lerp(camTarget,ease);
+    camera.up.set(-Math.sin(ang)*Math.sin(elevation),Math.cos(elevation),-Math.cos(ang)*Math.sin(elevation));
+    camera.lookAt(_focus);
+    if(!reduced && !followed)camera.rotateZ(.047*Math.sin(t*.27)+pitchRoll*.023);
+    // A nearer bell can fill the whole screen when following a tiny swimmer.
+    // Let it dissolve only as it crosses the line of sight.
+    sightline.set(camera.position,targetGroup.position);
+    for(const {j} of followables){
+      if(!j.group.visible)continue;
+      const pos=j.group.position, radius=j.group.scale.x;
+      sightline.closestPointToPoint(pos,true,nearest);
+      const alpha=j.group===targetGroup ? 1 :
+        THREE.MathUtils.smoothstep(nearest.distanceTo(pos)/radius,.8,1.85);
+      // Reveal an approaching animal behind the lead without losing the guide.
+      const reveal=!followed && j===lead && voyage.mounts.some(m=>(m.j.group.visible && m.j.group.position.distanceToSquared(point)<.01));
+      j.fade((j.range??1)*(riding?alpha*.52:reveal?1-.66*attention:alpha), alpha);
+    }
+
+    dome.position.copy(camera.position);
+    crossing = reduced ? 1 : Math.min(1, crossing + dt/3.6);
+    voyage.transition(targetGroup.position,crossing,toHue);
+    weather.update({track,t,dt,playing,reduced,music,camera,scene,tier,time:a,
+      progress:track?.durationSec?a/track.durationSec:undefined});
+    postMat.uniforms.uWater.value.set(fromHue,toHue,crossing);
+    postMat.uniforms.uSurface.value.set(voyage.depthAt(camera.position,t),t,reduced?0:1);
+    postMat.uniforms.uLens.value = styleIdx;
+    postMat.uniforms.uPrevious.value = previousStyle;
+    postMat.uniforms.uFade.value = reduced ? 1 : THREE.MathUtils.smoothstep(now - switchedAt, 0, 300);
+    if (intent) postMat.uniforms.uWxC.value.z += intent.light * .22;
+  }
+  function breath(t, hit, ph) { return .034 * Math.sin(t * 2.2 + ph) + .27 * hit; }
+  function requestWorld() {
+    if (!host.attach && !frameId && !lost && !document.hidden) frameId = requestAnimationFrame(frame);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { cancelAnimationFrame(frameId); frameId = 0; }
+    clock.reset();
+    if (!document.hidden) requestWorld();
+  });
+  canvas.addEventListener("webglcontextlost", () => {
+    lost = true; cancelAnimationFrame(frameId); frameId = 0;
+    useFlatWorld();
+  }, { once: true });
+  sea.style.display = "none";
+  host.attach?.({ renderer, frame, rt, measurePitch });
+  requestWorld();
+  window.__jam = {
+    get dist() { return camDist; },
+    get yaw() { return yaw; },
+    get pitch() { return pitch; },
+    get follow() { return followed?.label || null; },
+    get pan() { return [panX, panY]; },
+    get style() { return styleIdx; },
+    get world() { return { answering:shoal.bodies.filter(b=>b.swim.active && b.swim.glow>.1).length, beatCount:voyage.music.count, tick, dropped, velocity:voyage.velocity.toArray(), contact:voyage.pilot.contact, location:voyage.origin.toArray(), travel:voyage.distance, flight:voyage.hovering?"hover":voyage.free?"cruise":"guided", music:{...voyage.music}, archive: archivePool.filter(x => x.j.group.visible).length,
+      stars: starCount, shelf: motePool.filter(x => x.j.group.visible).length,
+      following: followed?.label, crossing, hue: toHue, juvenile: juvenileState, frames: worldFrames, reduced: motion.matches, tier }; },
+  };
+}

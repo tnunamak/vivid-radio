@@ -35,9 +35,9 @@ function flight() {
 test("offline shell includes every world script before it is needed", () => {
   const html = fs.readFileSync("public/index.html", "utf8");
   const sw = fs.readFileSync("public/sw.js", "utf8");
-  const build = html.indexOf("createVoyage(THREE");
-  for (const name of [...modules,"weather","rhythm","world-clock","swimmers"]) {
-    const path = '"/' + name + (name === "shoal" ? '.js?v=2"' : name === "voyage" ? '.js?v=20"' : '.js"');
+  const build = html.indexOf("mountWorld(");
+  for (const name of [...modules,"weather","rhythm","world-clock","swimmers","jellyfish","world"]) {
+    const path = '"/' + name + (name === "shoal" ? '.js?v=3"' : name === "voyage" ? '.js?v=20"' : '.js"');
     assert.ok(html.includes(path) && html.indexOf(path) < build, path);
     assert.ok(sw.includes(path), path);
   }

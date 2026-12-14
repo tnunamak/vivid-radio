@@ -11,8 +11,7 @@ window.createShoal = function(THREE, animals, simulate=createSwimmers) {
   });
   function spawn(j){
     sim.spawn(ids.get(j),j.group.position,j.group.scale.x);
-    j.trail?.reset();
-    j.drag?.set(0,0,0);
+    j.resetMotion?.();
     j.group.quaternion.identity();
   }
   function state(j){return sim.body(ids.get(j));}
