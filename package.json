@@ -7,7 +7,12 @@
     "start": "node server.js",
     "taste": "python3 scripts/build_taste.py",
     "index": "python3 scripts/index_styles.py",
-    "test": "node --test room.test.js library.test.js shoal.test.js director.test.js station.test.js tv.test.js voyage.test.js weather.test.js rhythm.test.js scripts/lyric-ballot.test.cjs scripts/eval/score.test.cjs"
+    "test": "node --test room.test.js library.test.js shoal.test.js director.test.js station.test.js tv.test.js voyage.test.js weather.test.js rhythm.test.js scripts/lyric-ballot.test.cjs scripts/eval/score.test.cjs",
+    "world:build": "tsc -p world",
+    "world:lab": "npm run world:build --silent && node scripts/world/lab.mjs",
+    "world:test": "npm run world:build --silent && node --test scripts/world/*.test.mjs",
+    "pretest": "npm run world:test",
+    "world:verify": "npm run world:build --silent && node scripts/world/verify.mjs"
   },
   "dependencies": {
     "express": "^4.21.0",
@@ -17,6 +22,7 @@
     "node": ">=20"
   },
   "devDependencies": {
-    "playwright-core": "^1.66.0"
+    "playwright-core": "^1.66.0",
+    "typescript": "5.9.3"
   }
 }

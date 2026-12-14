@@ -31,7 +31,7 @@ test("offline shell includes every world script before it is needed", () => {
   const sw = fs.readFileSync("public/sw.js", "utf8");
   const build = html.indexOf("createVoyage(THREE");
   for (const name of [...modules,"weather","rhythm"]) {
-    const path = '"/' + name + (name === "voyage" ? '.js?v=18"' : '.js"');
+    const path = '"/' + name + (name === "voyage" ? '.js?v=19"' : '.js"');
     assert.ok(html.includes(path) && html.indexOf(path) < build, path);
     assert.ok(sw.includes(path), path);
   }

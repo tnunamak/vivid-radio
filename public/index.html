@@ -2271,7 +2271,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 <script src="/weather.js"></script>
 <script src="/rhythm.js"></script>
 <script src="/shoal.js"></script>
-<script src="/voyage.js?v=18"></script>
+<script src="/voyage.js?v=19"></script>
 <script>
 /* ------------------------------------------------------------ the abyss:
    the world itself, fullscreen, with the UI floating over it. one shader
@@ -2280,7 +2280,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
    pulses, an integrator remembers how the music has moved, track tags and
    the station's history tint the sky, and device motion plus ambient light
    bend the water. */
-(function () {
+// The live host uses the browser frame scheduler. The offline lab owns
+// stepping and instrumentation, with the same scene and renderer.
+(function mountWorld(host = {}) {
   // World, radiance pyramid, then screen composite. Player controls stay sharp.
   const STYLES = ["Silk", "Watercolor", "Ink", "Prism"];
   let styleIdx = 0;
@@ -3163,7 +3165,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 
 
   const scales = [.72, 1, 1.35, 1.55], populations = [5, 8, 11, 14];
-  let tier = 2, frameMean = 17, budgetFrames = 0;
+  let tier = host.fixedTier ?? 2, frameMean = 17, budgetFrames = 0;
   function resize() {
     const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), scale = scales[tier];
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Math.max(1,scale), Math.sqrt(2400000 / (w*h))));
@@ -3265,7 +3267,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     const reduced = motion.matches;
     if (!reduced) worldTime += dt;
     const t = worldTime;
-    if (elapsed > 0 && elapsed < 250) {
+    if (host.fixedTier == null && elapsed > 0 && elapsed < 250) {
       frameMean += (elapsed - frameMean) * .06;
       if (++budgetFrames >= 105) {
         budgetFrames = 0;
@@ -3347,8 +3349,13 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       voyage.aimCourse();
     if(document.body.classList.contains("steering")!==steering)
       document.body.classList.toggle("steering",steering);
+    const intent = reduced ? null : host.direction?.(a);
+    if (host.direction) {
+      camera.fov = 58 + (steering || voyage.free ? 0 : intent?.lens ?? 0);
+      camera.updateProjectionMatrix();
+    }
     voyage.update(t,reduced?0:dt,camera,playing?bands:quietBands,slowLevel,
-      Math.max(beatHit,voyageGlow),wave,flying,tier,hits);
+      Math.max(beatHit,voyageGlow),wave,flying,tier,hits,intent);
 
     const turn=voyage.glide*.32;
     if(voyage.velocity.lengthSq()>.01){
@@ -3463,6 +3470,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     postMat.uniforms.uLens.value = styleIdx;
     postMat.uniforms.uPrevious.value = previousStyle;
     postMat.uniforms.uFade.value = reduced ? 1 : THREE.MathUtils.smoothstep(now - switchedAt, 0, 300);
+    if (intent) postMat.uniforms.uWxC.value.z += intent.light * .22;
+    host.beforeDraw?.();
     renderer.setRenderTarget(rt);
     renderer.render(scene, camera);
     renderer.setRenderTarget(glow);
@@ -3476,7 +3485,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   }
   function breath(t, hit, ph) { return .034 * Math.sin(t * 2.2 + ph) + .27 * hit; }
   function requestWorld() {
-    if (!frameId && !lost && !document.hidden) frameId = requestAnimationFrame(frame);
+    if (!host.attach && !frameId && !lost && !document.hidden) frameId = requestAnimationFrame(frame);
   }
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { cancelAnimationFrame(frameId); frameId = 0; }
@@ -3488,6 +3497,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     useFlatWorld();
   }, { once: true });
   sea.style.display = "none";
+  host.attach?.({ renderer, frame, rt });
   requestWorld();
   window.__jam = {
     get dist() { return camDist; },
@@ -3500,7 +3510,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       stars: starCount, shelf: motePool.filter(x => x.j.group.visible).length,
       following: followed?.label, crossing, hue: toHue, juvenile: juvenileState, frames: worldFrames, reduced: motion.matches, tier }; },
   };
-})();
+})(/* world host */);
 </script>
 </body>
 </html>

@@ -1,0 +1,76 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import {readFileSync,readdirSync} from "node:fs"
+import ts from "typescript"
+import {score,analyze} from "../../runtime/world/core/score.mjs"
+import {direction,present} from "../../runtime/world/core/direction.mjs"
+
+const sheet=score("song",25000,[{atMs:4000,strength:.8},{atMs:15100,strength:1}])
+test("a sustained step survives, silence and isolated clicks have no lift",()=>{
+  const pcm=new Int16Array(8000*10)
+  assert.deepEqual(analyze("silence",pcm).lifts,[])
+  pcm[8000*3]=32000
+  assert.deepEqual(analyze("click",pcm).lifts,[])
+  pcm.fill(12000,8000*4)
+  assert.deepEqual(analyze("step",pcm).lifts,[{atMs:4000,strength:1}])
+})
+test("reject cross-song reuse, non-finite clocks and overlapping or unordered events",()=>{
+  for(const t of [-1,Infinity,NaN])assert.throws(()=>direction(sheet,"song",t))
+  assert.throws(()=>direction(sheet,"other",3000))
+  for(const atMs of [-2,1000,4001,11999,25000,NaN])
+    assert.throws(()=>score("song",25000,[sheet.lifts[0],{atMs,strength:1}]))
+  assert.throws(()=>sheet.lifts[0].atMs=200)
+})
+test("the same passage survives frame loss, seeks, joins and repeated playback",()=>{
+  const at=t=>direction(sheet,"song",t)
+  for(const fps of [12,30,60,144]){
+    for(let i=0;i<16*fps;i++)at(i*1000/fps)
+    for(const t of [16100,23113,15100,14100,16100]){
+      assert.deepEqual(at(t),t===23113?null:{atMs:15100,age:(t-15100)/1000,strength:1})
+    }
+  }
+  assert.equal(at(19900),null)
+  assert.equal(at(12699),null)
+  assert.equal(at(25000),null)
+})
+test("one cause has ordered consequences and cannot seize a manual camera",()=>{
+  const view=(t,manual=false,reduced=false)=>present(direction(sheet,"song",t),{manual,reduced})
+  assert.ok(view(13900).flock<0 && view(13900).light<0)
+  assert.ok(view(15300).light>0 && view(15300).flock===0)
+  assert.ok(view(16500).flock>0)
+  for(let t=0;t<25000;t+=17){
+    assert.equal(view(t,true).lens,0)
+    assert.deepEqual(view(t,false,true),{lens:0,light:0,flock:0})
+    const v=view(t)
+    assert.ok(Math.abs(v.light)<=1 && Math.abs(v.lens)<=3 && Math.abs(v.flock)<=1)
+  }
+})
+
+// No host dependencies or ambient clocks in the musical core. The strict
+// no-DOM compiler catches accidental browser access, this checks imports
+// (including type-only paths) and the globals ES itself provides.
+function violations(source){
+  const file=ts.createSourceFile("core.mts",source,ts.ScriptTarget.Latest,true)
+  const issues=[]
+  function visit(node){
+    if(ts.isIdentifier(node) && ["Date","globalThis","eval","require","random","Function","SharedArrayBuffer","Atomics"].includes(node.text))
+      issues.push(node.text)
+    if(ts.isElementAccessExpression(node) && node.expression.getText(file)==="Math")issues.push("Math[]")
+    if(ts.isImportDeclaration(node)||ts.isExportDeclaration(node)){
+      const spec=node.moduleSpecifier
+      if(spec && !/^\.\/[a-z0-9-]+\.mjs$/.test(spec.text))issues.push(spec.text)
+    }
+    if(ts.isImportTypeNode(node)||ts.isImportEqualsDeclaration(node)||node.kind===ts.SyntaxKind.ImportKeyword)
+      issues.push("indirect import")
+    ts.forEachChild(node,visit)
+  }
+  visit(file)
+  return issues
+}
+test("the world core cannot acquire a renderer, IO or a wall clock by ordinary imports",()=>{
+  for(const name of readdirSync("world",{recursive:true}).filter(f=>f.endsWith(".mts")))
+    assert.deepEqual(violations(readFileSync("world/"+name,"utf8")),[],name)
+  for(const bad of ['import {Mesh} from "three"','import type {Stats} from "node:fs"',
+    'export * from "../ui.mjs"','const t=Date.now()','Math.random()', 'Math["random"]()','import("three")'])
+    assert.ok(violations(bad).length,bad)
+})

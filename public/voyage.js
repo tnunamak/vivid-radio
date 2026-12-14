@@ -241,6 +241,7 @@ window.createVoyage = function (THREE, scene) {
   }
   const common=`
     uniform vec4 fronts[3],rhythm,chorus;
+    uniform float fan;
     uniform sampler2D score;
     uniform float wakeSize, clock, low, voice, air, pulse, front, glide;
     uniform vec3 origin,source,swimmer,visitor,driftSpeed,sunlight;
@@ -303,6 +304,7 @@ window.createVoyage = function (THREE, scene) {
   // ribbon draw, culled entirely at rest and when nobody is in control.
   // One draw for all spectators. A reaction sends a luminous thread from
   // behind the pilot. A second listener opens the threads into a rose.
+  field.fan={value:0};
   field.chorus={value:new THREE.Vector4(10,0,0,0)};
   const chorus=field.chorus.value;
   function respond(kind,group){
@@ -452,7 +454,7 @@ window.createVoyage = function (THREE, scene) {
     float passage=1.-smoothstep(19.,26.,max(abs(center.x),max(abs(center.y),abs(center.z))));
     float d=impact(center);
     float spread=.58+.39*cos(path*5.)+voice*.61+2.65*d;
-    center+=vec3(s-.5,w-.5,r-.5)*spread*3.2;
+    center+=vec3(s-.5,w-.5,r-.5)*spread*3.2*(1.+fan*.85);
     // Split the stream around a swimmer's bow and close it in the wake.
     vec3 offset=center-swimmer-driftSpeed*.42;
     vec3 avoid=center-visitor;
@@ -945,7 +947,8 @@ window.createVoyage = function (THREE, scene) {
     }
   }
 
-  function update(t,dt,camera,bands,energy,onset,wave,steering,tier,events) {
+  function update(t,dt,camera,bands,energy,onset,wave,steering,tier,events,intent) {
+    field.fan.value=intent?.flock ?? 0;
     chorus.x+=dt;
     petals.visible=dt>0 && chorus.x<(chorus.y?3.6:1.6);
     soundtrack(dt,events);

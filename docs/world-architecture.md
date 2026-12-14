@@ -1,0 +1,98 @@
+# Give each recording a world that can be rehearsed
+
+A listener arrives halfway through a song. Something vast is about to wake. The listener should see the water draw inward before the sound hits, watch the nearest animals scatter first, and be free to turn away and see the same disturbance coming through the landscape. A friend on a slower phone hears the same song and encounters the same event from another direction.
+
+**Decision** — Keep the web player, Three.js and WebGL as the working renderer. Put new shared musical decisions in strict, browser-independent TypeScript. Rehearse them offline against the actual scene. Replace one existing responsibility at a time, with an observable result and a way to turn it off. The production station currently keeps its existing timing, weather and navigation. The new cue runs in the lab only.
+
+## Why this is the first investment
+
+The existing renderer has five recurring landmarks, district streaming, a floating origin, a procedural school, shader deformation, post-processing and reactive music analysis. Replacing the renderer would leave the hardest problems intact. The scene clock drops time above 45 ms per frame. The analyser only knows the past. The weather estimates section lengths from line counts. The camera, flight integration and creative direction share mutable state. The test suite can catch a broken route without detecting a boring one.
+
+We can exploit an unusual advantage. The station already masters a complete recording before playing it. Score the master once. Rehearse a passage repeatedly at fixed audio positions, varying one decision. Carry those decisions into the listener only after both behavioral and creative review. A prepared score can anticipate a change even when the frame that would have triggered it was missed.
+
+## What owns what
+
+| Owner | Authoritative inputs and outputs | Forbidden coupling |
+|---|---|---|
+| Station | Recording identity, airing start, shared events and votes | Per-frame scene data or an individual camera |
+| Analysis | Final audio bytes → versioned score in integer milliseconds, provenance and confidence by feature | Inventing a chorus from an energy change or relying on today's gateway |
+| Direction | Score, playback position, eventually a sparse shared event log → a few time-bounded phenomena | GPU, wall time, pilot mutation, drawing individual particles |
+| Simulation | Seeded places, player commands, interactions and physical state → positions, velocities and contact events | Camera pose as a force, renderer culling as a gameplay rule |
+| View | Local selection, intent, accessibility, visibility and budget → framing, animation, sound-reactive detail and rendering | Changing an event's identity or deciding a song transition |
+| Lab | Saved inputs, controlled clock, camera path and capture → comparable observations | Network side effects, separate copies of production shaders |
+
+The implemented path is **PCM → score → direction → presentation policy → existing renderer**. Only the new modules have the strict isolation rules. The old frame loop still owns much of the simulation and audio response. A fixed playback sample does not reconstruct a particular history of swimming.
+
+### Three kinds of time
+
+1. **Recording time** locates a cue. Use decoded audio position. A pause freezes it. A seek evaluates the destination directly. Crossing a long gap must never replay every missed effect. At a recording change, reject an old score. Repeating the same master can reuse the score.
+2. **Airing time** identifies a shared occasion. Key social events by recording and server start, ordered by sequence. A replay stays private. Rejoining a live airing should reconstruct active events by age. Do not broadcast a seek as a new reaction.
+3. **Local simulation time** advances bodies. For the next migration, separate the pilot integrator from the world field. Step at a fixed interval with bounded catch-up, interpolate for rendering and resample shared events on resume. Checkpoint the selected creature, mode, position, orientation, velocities, joints, region seeds and input cursor. Rebase the origin for every body atomically. The UI can still use wall time for idle handoff.
+
+For each migrated subsystem, make its inputs immutable at the boundary. Inside a hot loop, use owned typed arrays or double buffers and stable indices. Avoid allocating a frozen object per agent. Keep the current streaming and instancing until a representative workload shows where they break.
+
+## The dimensions to scale
+
+Each row states a concrete failure case to add when taking on that work. These are design constraints and proposed checks, not a claim that every system exists.
+
+| Dimension | Mechanism | Proof before expanding |
+|---|---|---|
+| Musical range | Separate measured transients, phrase candidates, silence, vocals and learned annotations. Record method and confidence. | Percussion-free, heavily compressed, sparse, live-tempo and instrumental songs. Abstain when uncertain. |
+| Emotional range | Author a small number of distinct dramatic arcs. Give each event preparation, change, aftermath and recovery. | Blindly match music to two plausible edits. Try the wrong song and a time shift. |
+| Simultaneous effects | One dominant event per region, capped secondary activity, channel priorities, energy and exposure limits. | Overlap a chorus, crowd wave, collision and transition. Preserve silhouette and readable lyrics. |
+| Environments and scale | Stable region IDs, local physical rules, distinct silhouettes and transition zones. Derive independent seeds per feature. | Return from all six directions and cross corners. Adding one species must not move a city. |
+| Traversal and memory | Bounded nearby cells, coarse distant silhouettes, hysteresis, sparse changes separate from generated terrain. | Long travel, reverse and revisit. Track resident buffers, pop-in and memory slope. |
+| Species and population | Separate species behavior, body mechanics and skin. Spatial neighborhoods for interactive actors, instanced distant crowds. | Grow population 10×. Count neighbors and active actors. A creature behind the camera can still affect a nearby swimmer. |
+| Animation | Body-space propulsion, turn limits, articulated delay, shared deformation and cheaper distant poses. | Film reversal, rest, mounting and release at multiple frame rates. Match travel to heading and stroke. |
+| Ecology | Intent, perception and consequences persist across individual animations. Model one feeding or sheltering loop first. | Follow one actor and explain what it seeks, avoids and changes after contact. |
+| Forces and collisions | Explicit solid, permeable, hazard and purely decorative volumes. Use fields for currents and swept tests for fast motion. | High speed at a thin wall, glancing contact, crossing a portal, approach from behind. |
+| Lighting and materials | Shared key light, local emission, compositing convention and bounded occlusion. | Same subject in dark and bright regions, close and far, bloom off and on. |
+| Cinematography | Director suggests framing. Manual input wins. Autopilot resumes from the current position. | Turn away during a reveal. No teleport, stolen controls, forced roll or lost subject. |
+| Social scale | Shared event IDs and timestamps. Optional sparse pose snapshots for nearby active visitors only. | Late join, reconnect, duplicate, missing packet, replay and no opt-in. A crowded room cannot allocate unbounded effects. |
+| Input and accessibility | Keyboard, pointer, touch and remote map to semantic commands. Reduced motion has a quiet alternative. | Same action across inputs. No camera kick, flashes or motion-dependent navigation in quiet mode. |
+| Device range and TV | Separate resolution, geometry, overdraw, shadow and post budgets. Degrade decorations first. | Sustained phone thermals, desktop, integrated GPU and TV encoder. Preserve event identity at every tier. |
+| Reliability and cost | Prepare once per master with bounded work and versioned caches. Keep sound independent of rendering. | No score, corrupt score, context loss, offline cache, no audience and unavailable GPU. Playback must survive. |
+| Authoring and teams | Small contracts, fixed fixtures, explicit seeds and comparable captures. | A worker can add a controlled variation without editing the transport, changing other seeds or forking the scene. |
+
+## Stack choices and reversal criteria
+
+- **Three.js WebGL today.** Keep r160 pinned for the comparison baseline. Upgrade WebGLRenderer independently with matched angles, shader warnings treated as failures, material and color checks, context loss, offline caching and TV capture. A dependency upgrade and a backend migration need separate evidence.
+- **Three WebGPU and TSL as the first competing renderer.** [Three's guide](https://threejs.org/manual/pages/webgpurenderer) documents a WebGL 2 fallback, but the current custom ShaderMaterial code needs a port. Benchmark a difficult transparent animal, the instanced flock and the bloom composite together. Require visual parity and either a material sustained improvement on constrained devices or an otherwise infeasible effect. Include fallback and shader compilation.
+- **PlayCanvas as the challenger.** Its [shader interface](https://api.playcanvas.com/engine/interfaces/ShaderDesc.html) can translate GLSL on WebGPU. Test it if material conversion dominates. It does not carry over Three's scene graph, uniforms or pass setup. Switching to another full engine, including Babylon.js, needs an identified capability that pays for migration and ongoing maintenance.
+- **Rust/Wasm for a measured kernel.** A language change cannot remove fragment overdraw. If a CPU stage repeatedly exceeds budget, first check algorithmic cost, allocations and locality. Compare a typed-array JavaScript version, a worker with batched transfers and then a Wasm implementation with the same inputs. Measure total latency, startup and memory. [Rapier](https://rapier.rs/docs/user_guides/javascript/getting_started_js/) is a candidate for demanding rigid contacts. [Worker patterns](https://web.dev/articles/webassembly-performance-patterns-for-web-apps) separate scheduling from language choice.
+- **Native or streamed worlds** would need a separate product decision. A link anyone can open, a single shared audio stream and cheap local rendering are part of the experience. No per-listener video rendering service is assumed.
+
+Examples worth borrowing include [Bruno Simon's ordered physics, view, instancing and render phases](https://github.com/brunosimon/folio-2025), [Run Rob Run's shared deformation and selective response](https://tympanus.net/codrops/2026/08/20/run-rob-run-building-a-music-reactive-goo-with-three-js-and-webgpu/) and [an audio visualizer's separate live and export paths](https://discourse.threejs.org/t/audio-reactive-3d-visualizer-three-js-web-audio-api-with-in-browser-mp4-export/92234). These document feasible techniques. None establishes performance on our devices.
+
+## Working lab
+
+Run from the repository root after `npm ci` with FFmpeg and Chrome. Set `CHROME_PATH` if needed. The build emits under ignored `runtime/world/core`. The station container needs no TypeScript runtime.
+
+```sh
+npm test
+npm run world:verify
+npm run world:lab -- path/to/song.mp3 auto 6 390x844 base 2 17
+npm run world:lab -- path/to/song.mp3 auto 6 390x844 directed 2 17
+FILM=1 npm run world:lab -- path/to/song.mp3 12.7 6 1920x1080 directed 2 17
+```
+
+Arguments are file, start in seconds or auto, length in whole seconds (1–60), viewport, base/directed/reduced, tier (0–3) and seed. Auto starts up to 2.4 seconds before the strongest sustained rise. With no rise it starts at zero. The seed controls lab randomness, not the authored layout. The scene starts from its opening route with up to one second of preroll. The song can be sampled at any position. Reconstructing an earlier free flight requires the proposed checkpoints. The fixture supplies audio without lyrics, tags or live crowd input.
+
+Each run writes a report with score, cue, presentation values, position, beat count, draw counts and timings. Profiles save three frames. Film mode saves every frame and an MP4 with audio. Keep capture runs out of performance comparisons. Settings identify output folders and a repeat overwrites that run. Use a fresh WORLD_OUTPUT directory to preserve a comparison. GPU queries use [disjoint timers](https://developer.mozilla.org/en-US/docs/Web/API/EXT_disjoint_timer_query) when available. A missing measurement is unknown. CPU update includes audio sampling and scene updates. Submission includes renderer calls and possible waiting. GPU commands may overlap CPU work. Do not add these percentiles or infer FPS from an offline run.
+
+### Evidence and limits
+
+- The pure core rejects wrong recordings, invalid time, overlapping lifts and ambient imports. Tests exercise frame gaps, backwards seeks, manual camera priority and reduced motion. The import guard catches common mistakes, not adversarial code.
+- The synthetic check renders 720 frames across four runs. It compares the actual route and cue schedule, verifies no translation in quiet mode, tests a neutral frame and a changed frame, and bounds submissions. It uses the same renderer via an optional host at the composition root. Live uses the browser scheduler.
+- Five retained masters yielded 10, 12, 3, 8 and 0 sustained rises. The estimator compares trimmed 2.0 s and 1.4 s energy windows at 100 ms intervals. The thresholds are experimental. No claim about chorus or emotional accuracy follows.
+- A six-second passage of Listen to Us Now starting at 12.7 s, with a rise at 15.1 s, produced identical midpoint PNG hashes across repeat profile and film runs on Chrome 159 / RTX 3090. The two final portrait directed profiles had p95 update 0.5–0.7 ms. GPU timing varied across runs. TV viewport rendering was internally capped at 1838×1034. This establishes neither a phone budget nor a resolution bottleneck.
+- Before changing backends, profile at least three matched runs per device with the same clip, route, tier and no recording. Include sustained real-time playback, dropped frames, input latency, shader hitches, draw counts, memory growth, context recovery and thermal decay. Target 60 Hz on capable devices and stable 30 Hz on the lower tier. The corresponding full frame budgets are 16.7 and 33.3 ms. An offline profile cannot certify either.
+
+## Promotion order
+
+1. Record a single immutable music input per tick. Move the duplicated envelope ownership out of the renderer, with shadow comparisons against the existing path. Prove no drift on seek, replay or a changed airing.
+2. Isolate pilot integration and recorded commands. Replay a turn and a region crossing at multiple render rates. The camera consumes a pose. Snapshot and restore must yield the same next contacts.
+3. Build one authored encounter in which the same field changes animal decisions, local material response and distant motion. Verify the encounter from behind, in manual flight and with reduced motion. Compare side by side with an undirected edit and a deliberately mistimed edit on held-out songs.
+4. Only then promote prepared scores to a cache keyed by recording digest and analysis version. Keep old songs playable, degrade to existing live analysis on failure, and avoid sending full scores in repeated state polls. Enable incrementally with a rollback switch.
+
+A technical pass permits a creative review. For promotion, an independent viewer should be able to point to what caused the event, what changed afterward and where they wanted to go next. If a shuffled soundtrack works just as well, the direction needs another pass.

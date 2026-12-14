@@ -177,3 +177,7 @@ recording is still needed to hear whether the described changes came through.
 The [offline evaluation guide](scripts/eval/README.md) covers frozen requests,
 level-matched blind playback, listener exports, scoring, judge calibration
 and a read-only station audit. Run it separately from the live station.
+
+## Rehearse the world
+
+The [architecture decisions and creative lab](docs/world-architecture.md) cover music timing, rendering, simulation ownership, device budgets and the path to production. Run `npm run world:verify` with Chrome and FFmpeg for a self-contained replay check. Use `npm run world:lab -- path/to/song.mp3` to rehearse a recording offline.

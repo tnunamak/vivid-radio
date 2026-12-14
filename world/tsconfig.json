@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "lib": ["ES2022"], "types": [],
+    "module": "NodeNext", "strict": true, "noUncheckedIndexedAccess": true,
+    "noEmitOnError": true, "verbatimModuleSyntax": true,
+    "rootDir": ".", "outDir": "../runtime/world/core"
+  },
+  "include": ["**/*.mts"]
+}
