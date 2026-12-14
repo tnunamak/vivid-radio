@@ -31,6 +31,12 @@ The implemented path is **PCM → score → direction → presentation policy �
 
 For each migrated subsystem, make its inputs immutable at the boundary. Inside a hot loop, use owned typed arrays or double buffers and stable indices. Avoid allocating a frozen object per agent. Keep the current streaming and instancing until a representative workload shows where they break.
 
+### Migrating schools
+
+[The migration simulation](../public/flock.js) advances three ribbons of 60 groups. Each group stores displacement and velocity relative to its moving path. A passing pilot or visitor pushes groups apart. Adjacent groups transmit the disturbance through damped springs. A change of periodic cell clears that local wake. Reduced motion clears it too.
+
+[The renderer](../public/migration.js) uses each pose for twelve small animals. Six rays read the same poses at selected points along the ribbons. The low tier draws fewer animals while keeping the same simulation. This is steering with soft separation. Individual fins can overlap.
+
 ### Physical school and visual rigs
 
 The [school simulation](../public/swimmers.js) owns relative position, velocity, stroke phase, size, contact response, transfer offset and the state of a neighbour-to-neighbour signal. It has no DOM or Three dependency. [The adapter](../public/shoal.js) instantiates logical swimmers, applies poses and eases visual orientations. An archive entry or listener arriving or leaving explicitly spawns or retires a slot. Drawing fewer rigs on a slow device does not remove neighbours. Recycled slots start with fresh motion.

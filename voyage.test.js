@@ -4,10 +4,11 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const THREE = require("three");
 
-const modules = ["orrery", "palace", "pollinator", "arbor", "cetacean", "shoal", "voyage"];
+const modules = ["orrery", "palace", "pollinator", "arbor", "cetacean", "shoal", "flock", "migration", "voyage"];
 function load(window, name) {
+  window.window = window;
   const filename = "public/" + name + ".js";
-  vm.runInNewContext(fs.readFileSync(filename, "utf8"), {window}, {filename});
+  vm.runInNewContext(fs.readFileSync(filename, "utf8"), window, {filename});
 }
 
 const clocks=vm.createContext({});
@@ -37,7 +38,7 @@ test("offline shell includes every world script before it is needed", () => {
   const sw = fs.readFileSync("public/sw.js", "utf8");
   const build = html.indexOf("mountWorld(");
   for (const name of [...modules,"weather","rhythm","world-clock","swimmers","jellyfish","world"]) {
-    const path = '"/' + name + (name === "shoal" ? '.js?v=3"' : name === "voyage" ? '.js?v=20"' : '.js"');
+    const path = '"/' + name + (name === "shoal" ? '.js?v=3"' : name === "voyage" ? '.js?v=21"' : '.js"');
     assert.ok(html.includes(path) && html.indexOf(path) < build, path);
     assert.ok(sw.includes(path), path);
   }
@@ -288,4 +289,30 @@ test("successive beat fronts spread independently and remain at the place of imp
   assert.ok(Math.abs(fronts[0].z+world.origin.z)<.12);
   assert.equal(world.music.snare,.6);
   assert.equal(world.music.pulse,0);
+});
+
+test("escort rays share the school’s poses across the opening encounter and a tier change",()=>{
+  const {scene,world,step,camera}=flight();
+  const flock=scene.children.find(mesh=>mesh.geometry?.attributes.spine);
+  const {spine,course}=flock.geometry.attributes;
+  const {escorts,bearings}=flock.material.uniforms;
+  assert.equal(spine.meshPerAttribute*spine.count,2160);
+  assert.equal(course.meshPerAttribute,spine.meshPerAttribute);
+  let closest=Infinity, bank=0;
+  for(let i=0;i<300;i++){
+    step({dt:1/60});
+    for(const [j,ray] of escorts.value.entries()){
+      const k=spine.array.findIndex((x,index)=>index%4===0 && x===ray.x &&
+        spine.array[index+1]===ray.y && spine.array[index+2]===ray.z);
+      assert.ok(k>=0);
+      assert.deepEqual(bearings.value[j].toArray(),Array.from(course.array.slice(k,k+4)));
+      closest=Math.min(closest,Math.hypot(ray.x,ray.y,ray.z));
+      bank=Math.max(bank,bearings.value[j].w);
+    }
+  }
+  assert.ok(closest<5 && bank>.1,"the guide must pass a reacting ray");
+  world.update(5,0,camera,world.music,-10,false,0);
+  assert.equal(flock.geometry.instanceCount,1440);
+  assert.equal(flock.geometry.attributes.spine,spine);
+  assert.ok(bearings.value.every(v=>v.w===0));
 });

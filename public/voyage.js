@@ -262,7 +262,7 @@ window.createVoyage = function (THREE, scene) {
     }
     mat2 spin(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
   `;
-  function batch(grid,count,vertex,fragment,additive=true,far=false){
+  function batch(grid,count,vertex,fragment,additive=true,far=false,attributes=""){
     const g=new THREE.InstancedBufferGeometry();
     g.attributes=grid.attributes; g.index=grid.index; g.instanceCount=count;
     g.setAttribute("serial",new THREE.InstancedBufferAttribute(Float32Array.from({length:count},(_,i)=>i),1));
@@ -270,6 +270,7 @@ window.createVoyage = function (THREE, scene) {
       uniforms:field,side:THREE.DoubleSide,transparent:true,depthWrite:false,
       blending:additive?THREE.AdditiveBlending:THREE.NormalBlending,
       vertexShader:common+`
+        ${attributes}
         attribute float serial;
         varying vec2 st;
         varying float fade, glow, key, shade;
@@ -408,77 +409,7 @@ window.createVoyage = function (THREE, scene) {
     alpha=smoothstep(.2,2.,front)*(1.-smoothstep(9.,28.,front))*(shell*.31+.012);
   `);
 
-  // Rays surf the pressure field in loose family groups. A travelling fold
-  // runs down the fin from the leading edge. Each group crosses into view
-  // in world space, using a staggered repeat so they never recycle together.
-  const migration=batch(new THREE.PlaneGeometry(1,1,16,9),36,`
-    float pod=floor(i/6.), member=mod(i,6.);
-    float seed=hash(pod*39.+17.);
-    float phi=seed*6.283+glide*(.11+.04*seed)-member*.085;
-    float side=mod(member,2.)*2.-1.;
-    float radius=14.+5.*seed+member*side*.73;
-    float rise=2.*phi+pod;
-    vec3 center=vec3(radius*cos(phi),5.3*sin(rise),radius*sin(phi));
-    center+=vec3(11.*pod,9.*pod,-13.*pod)+vec3(-13.,1.,-14.);
-    center=mod(center-origin+28.,56.)-28.;
-    float fadeOut=1.-smoothstep(21.,27.,max(max(abs(center.x),abs(center.y)),abs(center.z)));
-    float x=u*2.-1., tip=abs(x);
-    vec3 ahead=normalize(vec3(-radius*sin(phi),10.6*cos(rise),radius*cos(phi)));
-    vec3 right=normalize(cross(ahead,vec3(0.,1.,0.)));
-    vec3 top=cross(right,ahead);
-    vec3 evade=center-swimmer-driftSpeed*.24;
-    float danger=1.-smoothstep(1.,6.,length(evade));
-    center+=normalize(evade+vec3(.001))*danger*3.5;
-    float flap=sin(glide*2.8+pod-member*.29-tip*1.98+v*.83);
-    float bend=tip*tip*(.48*flap+.22*rhythm.w)+x*.18*sin(phi*2.);
-    float chord=(v-.5)*(.96-.88*tip)+.14-.48*tip*tip-.92*exp(-tip*26.)*pow(1.-v,3.);
-    p=center+(right*x+ahead*chord+top*(bend+.13*sin(v*3.14)))*fadeOut*(1.64-.12*member);
-    st=vec2(tip,v);
-    key=seed;
-    glow=.4+.26*flap+.48*danger+impact(center)*.7+rhythm.y*.62;
-  `,`
-    float edge=pow(v,10.)+pow(1.-v,14.)+.54*pow(u,5.);
-    float pores=pow(.5+.5*cos(u*82.+v*4.),9.)*smoothstep(.21,.86,v);
-    vec3 tint=mix(vec3(.15,1.,.85),vec3(1.,.43,.15),key);
-    col=vec3(.018,.03,.104)+tint*(.24*pores+edge*.96+.22*exp(-u*9.))*(.44+glow);
-    alpha=.94;
-  `,false);
-  // Three great flocks behave like ribbons of iron filings. Each pair of
-  // wings inherits the tangent of its own streamline. The passing pressure
-  // front scatters the individuals, then draws them back together.
-  const flock=batch(new THREE.PlaneGeometry(1,1,4,2),2160,`
-    float clan=floor(i/720.), bird=mod(i,720.);
-    float r=hash(bird+7.),s=hash(i+81.),w=hash(i+120.);
-    float size=.045+.155*r*r;
-    float path=bird/720.*1.8+glide*.16+clan*2.094;
-    float a=path+.035*sin(t*1.6+w*13.);
-    float b=path*2.+clan+t*.13;
-    float wing=sin(t*7.+i*53.);
-    vec3 center=vec3(13.*cos(a),4.1*sin(b)+3.,-10.+9.*sin(a));
-    // The school migrates through a periodic volume, never in camera space.
-    center=mod(center-origin+27.,54.)-27.;
-    float passage=1.-smoothstep(19.,26.,max(abs(center.x),max(abs(center.y),abs(center.z))));
-    float d=impact(center);
-    float spread=.58+.39*cos(path*5.)+voice*.61+2.65*d;
-    center+=vec3(s-.5,w-.5,r-.5)*spread*3.2*(1.+fan*.85);
-    // Split the stream around a swimmer's bow and close it in the wake.
-    vec3 offset=center-swimmer-driftSpeed*.42;
-    vec3 avoid=center-visitor;
-    float wake=1.-smoothstep(.4,4.8,length(offset));
-    float split=1.-smoothstep(1.,8.,length(avoid));
-    center+=offset/max(.35,length(offset))*wake*3.3+avoid/max(.4,length(avoid))*split*5.4;
-    vec3 dir=normalize(vec3(-13.*sin(a),8.2*cos(b),9.*cos(a)));
-    vec3 right=normalize(cross(dir,vec3(0.,1.,0.)));
-    float x=u*2.-1.;
-    p=center+size*(right*x+dir*((v-.5)*(.64-.52*abs(x))-.48*abs(x))
-      +vec3(0.,(.67*wing+.25)*abs(x),0.));
-    glow=passage*(.44+.56*rhythm.y+.31*wing+.38*s+air*.49+d+.58*wake+.41*split);
-    key=clan;
-  `,`
-    vec3 metal=mix(vec3(.27,.8,1.),vec3(1.,.58,.22),step(.5,key));
-    col=metal*glow;
-    alpha=.76;
-  `);
+  const updateMigration=window.createMigration(THREE,batch,field);
 
   // A short spectral memory. Low, vocal and air energy are written at the
   // same rate on slow and fast displays. The newest sample is nearest the
@@ -1005,9 +936,7 @@ window.createVoyage = function (THREE, scene) {
     field.clock.value=t;field.low.value=music.bass;field.voice.value=music.mid;
     field.air.value=music.air;field.pulse.value=music.pulse;
     orchard.geometry.instanceCount=tier===0?6*96:tier===1?6*144:6*216;
-    migration.geometry.instanceCount=tier===0?18:36;
     horizon.visible=tier>0;
-    flock.geometry.instanceCount=tier===0?1440:2160;
     dustGeo.setDrawRange(0,tier===0?2600:count);
     streamers.visible=dt>0 && velocity.lengthSq()>.4 && (pilot.following || manual || steering);
     field.wakeSize.value=pilot.mount?pilot.mount.span*.36:1.35;
@@ -1020,6 +949,7 @@ window.createVoyage = function (THREE, scene) {
     const visitor=pilot.mount?.body || landmarks[4];
     if(visitor.active)field.visitor.value.copy(visitor.node.position);
     else field.visitor.value.set(0,0,100);
+    updateMigration(t,glide,dt,tier,origin,pilot.center,velocity,field.visitor.value,music.bass);
     stream(camera,dt,tier);
   }
   // Signed optical depth at the eye. This is the same surface used by

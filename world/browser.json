@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {"rootDir":"..","allowJs":true,"checkJs":true,"noEmit":true},
-  "include":["../public/world-clock.js","../public/swimmers.js"]
+  "include":["../public/world-clock.js","../public/swimmers.js","../public/flock.js"]
 }
