@@ -45,7 +45,7 @@ window.createVoyage = function (THREE, scene) {
   // Animals detach from their home sector during a ride. Their original
   // rig keeps animating, including on the approach and on departure.
   const mounts=[{body:landmarks[2],label:"silk moth",span:15},{body:landmarks[4],label:"star whale",span:22}];
-  const pilot={mount:null,axis:new V(),sprint:false,thrust:1,center:new V(),aim:null,following:false};
+  const pilot={mount:null,axis:new V(),sprint:false,thrust:1,center:new V(),aim:null,following:false,radius:1,contact:0};
   const heading=new V(0,0,-1),turnTo=new THREE.Quaternion(),bank=new THREE.Quaternion();
   const up=new V(0,1,0),rollAxis=new V(0,0,1),transfer=new V();
   for(const mount of mounts){
@@ -76,12 +76,14 @@ window.createVoyage = function (THREE, scene) {
       node.position.y+=.52*Math.sin(glide*1.26);
       node.scale.setScalar(smooth(node.scale.x,1,2,dt));
       if(velocity.lengthSq()>.06)heading.copy(velocity).normalize();
+      if(hovering && pilot.aim)heading.set(0,0,-1).applyQuaternion(pilot.aim);
       turnTo.setFromRotationMatrix(facing.lookAt(zero,heading,up));
       bank.setFromAxisAngle(rollAxis,.13*Math.sin(glide*.91));
       turnTo.multiply(bank).multiply(animal.rest);
-      node.quaternion.slerp(turnTo,1-Math.exp(-dt*1.85));
+      node.quaternion.slerp(turnTo,1-Math.exp(-dt*6.5));
     }else{
       // Arc away from the school before rejoining the spatial generator.
+      node.position.addScaledVector(velocity,-dt);
       node.position.x+=dt*8;
       node.position.y+=dt*4;
       node.position.z-=dt*6;
@@ -121,6 +123,14 @@ window.createVoyage = function (THREE, scene) {
         body.active=node.visible=true;
         node.updateMatrixWorld();
         update(t,music,node.worldToLocal(local.copy(camera.position)));
+        // The free animal may turn to inspect a passing viewer. During a
+        // ride the route owns its heading, while the fins keep their stroke.
+        if(pilot.mount===body.rider){
+          const rig=node.children[0];
+          rig.rotation.y=0;
+          rig.position.set(0,0,0);
+          rig.updateMatrix();
+        }
         continue;
       }
       node.rotation.x=0;
@@ -195,15 +205,57 @@ window.createVoyage = function (THREE, scene) {
   field.visitor={value:new V(0,0,100)};
   field.driftSpeed={value:velocity};
   field.wakeSize={value:0};
+  field.sunlight={value:new V(.3,.7,-.6).normalize()};
+  // Three short-lived wavefronts stay at their birthplaces as the swimmer
+  // moves. The point cloud and nearby surfaces catch the same travelling light.
+  const fronts=Array.from({length:3},()=>new THREE.Vector4(0,0,0,-100));
+  const births=fronts.map(()=>new V());
+  field.fronts={value:fronts};
+  field.rhythm={value:new THREE.Vector4()};
+  let slot=0;
+  function soundtrack(dt,events){
+    const hit=events?.beat && dt>0;
+    if(hit){
+      slot=(slot+1)%3;
+      births[slot].copy(origin).add(pilot.center);
+      fronts[slot].w=0;
+    }
+    for(let i=0;i<3;i++){
+      const f=fronts[i];
+      if(f.w<0)continue;
+      f.w+=dt*18;
+      if(f.w>28)f.w=-100;
+      f.set(births[i].x-origin.x,births[i].y-origin.y,births[i].z-origin.z,f.w);
+    }
+    for(const key of ["kick","snare","shimmer","swell"])music[key]=dt>0?events?.[key]||0:0;
+    field.rhythm.value.set(Math.max(music.kick,pilot.contact),music.snare,music.shimmer,music.swell);
+  }
+  function pressureAt(p){
+    let pressure=0;
+    for(const f of fronts){
+      if(f.w<0)continue;
+      const age=f.w-Math.hypot(p.x-f.x,p.y-f.y,p.z-f.z);
+      if(age>=0)pressure=Math.max(pressure,Math.exp(-age*.38)*(1-f.w/32));
+    }
+    return pressure;
+  }
   const common=`
+    uniform vec4 fronts[3],rhythm;
     uniform sampler2D score;
     uniform float wakeSize, clock, low, voice, air, pulse, front, glide;
-    uniform vec3 origin,source,swimmer,visitor,driftSpeed;
+    uniform vec3 origin,source,swimmer,visitor,driftSpeed,sunlight;
     float hash(float f){return fract(sin(f*17.13+4.31)*438.435);}
-    float impact(vec3 p){float d=length(p-source)-front;return exp(-d*d*.17);}
+    float impact(vec3 p){float d=length(p-source)-front;float result=exp(-d*d*.17);
+      for(int k=0;k<3;k++){
+        float radius=fronts[k].w;
+        float x=abs(length(p-fronts[k].xyz)-radius);
+        result+=max(0.,1.-x*.78)*(1.-smoothstep(4.,28.,radius));
+      }
+      return result;
+    }
     mat2 spin(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
   `;
-  function batch(grid,count,vertex,fragment,additive=true){
+  function batch(grid,count,vertex,fragment,additive=true,far=false){
     const g=new THREE.InstancedBufferGeometry();
     g.attributes=grid.attributes; g.index=grid.index; g.instanceCount=count;
     g.setAttribute("serial",new THREE.InstancedBufferAttribute(Float32Array.from({length:count},(_,i)=>i),1));
@@ -220,14 +272,14 @@ window.createVoyage = function (THREE, scene) {
           ${vertex}
           // Project a soft, widening shadow behind the passing whale.
           vec3 shadowOffset=p-visitor;
-          vec3 lightDir=normalize(vec3(.55,-1.,-.28));
+          vec3 lightDir=-sunlight;
           float along=dot(shadowOffset,lightDir);
           vec3 shadowPlane=shadowOffset-lightDir*along;
           shadowPlane.x*=.42;
           shade=smoothstep(0.,2.,along)*(1.-smoothstep(4.,22.,along))
             *(1.-smoothstep(1.,3.+max(0.,along)*.24,length(shadowPlane)));
           vec4 eye=modelViewMatrix*vec4(p,1.);
-          fade=smoothstep(.65,4.,-eye.z)*(1.-smoothstep(40.,83.,length(eye.xyz)));
+          fade=smoothstep(.65,4.,-eye.z)*(1.-smoothstep(${far?"183.,212.":"57.,96."},length(eye.xyz)));
           gl_Position=projectionMatrix*eye;
         }`,
       fragmentShader:common+`
@@ -265,77 +317,25 @@ window.createVoyage = function (THREE, scene) {
     col=mix(vec3(.15,.75,1.),vec3(1.,.56,.29),key*key);
     alpha=glow*sin(3.14159*v);
   `);
-  // A frame of drifting mineral cathedrals and knotted magnetic fields.
-  // Project the nearest 5³ cells into two instanced surfaces. Each cell
-  // chooses a different axis, growth pattern, color and orbital period.
-  const cells=`
-    vec3 cell=sector;
-    float id=dot(cell,vec3(43.,173.,331.));
-    vec3 center=cell*31.-origin+vec3(hash(id),hash(id+1.),hash(id+2.))*16.-8.;
-    float size=.55+hash(id+6.)*1.12;
-    key=hash(id+15.);
-    float vanish=1.-smoothstep(49.,66.,length(center));
-    if(dot(cell.xy,cell.xy)<.1)center.x+=hash(id)>.5?13.:-13.;
-  `;
-  const spires=batch(new THREE.CylinderGeometry(.04,1,1,6,2,true),125*13,`
-    ${cells}
-    float j=mod(i,13.),a=j*2.4, r=sqrt(j)*.84;
-    float height=(.7+hash(id+j)*1.5)*(5.-r)*size;
-    p=position*vec3(.82*size,height,.82*size);
-    p.x+=r*(1.+position.y*.84);
-    p.y+=height*.34-.65*r;
-    p.xz=spin(a)*p.xz;
-    p.xy=spin(key*6.28+t*.023)*p.xy;
-    p.yz=spin(id*.35)*p.yz;
-    p=center+p*vanish;
-    glow=(.21+.79*hash(id+j+floor(uv.x*6.)))*vanish+impact(p)*.75;
+  const ribbons=batch(new THREE.PlaneGeometry(1,1,112,2),9,`
+    int n=int(floor(i/3.));
+    vec4 f=fronts[n];
+    float age=max(0.,f.w);
+    float lane=mod(i,3.)-1.;
+    float a=u*6.283185;
+    float r=age*(.91+lane*.064)+.48+(v-.5)*(.11+.012*age);
+    p=vec3(r*cos(a),r*sin(a),r*.106*sin(3.*a+age*.32+lane));
+    p.yz=spin(.62+lane*.42)*p.yz;
+    p.xy=spin(float(n)*2.09+age*.026)*p.xy;
+    p+=f.xyz;
+    key=.5+.5*lane;
+    glow=step(0.,f.w)*smoothstep(.0,.95,age)*(1.-smoothstep(2.,14.,age));
   `,`
-    float facet=.5+.5*cos(floor(u*6.)*3.+key*31.);
-    float edge=pow(abs(fract(u*6.)*2.-1.),10.);
-    float fissure=pow(.5+.5*cos(v*94.+sin(u*19.)*1.2-t*.5),12.);
-    vec3 opal=mix(vec3(.17,.55,.88),vec3(.96,.39,.28),key);
-    col=vec3(.024,.029,.091)+opal*(.12*facet+.13*v+.3*edge+.18*fissure+pow(v,5.)*.85)*glow;
-    alpha=.83*smoothstep(.0,.19,v);
-  `,false);
-
-  const knots=batch(new THREE.PlaneGeometry(1,1,96,1),125*4,`
-    ${cells}
-    float j=mod(i,4.),a=u*6.283185;
-    float r=(4.4+1.75*cos(a*3.+t*.24+j*.17)+.22*j)*size;
-    p=vec3(cos(2.*a)*r,sin(2.*a)*r,2.6*sin(3.*a+j*.2+t*.24)*size);
-    p.xy=spin(key*6.28+t*.023)*p.xy;
-    p.yz=spin(id*.35)*p.yz;
-    p=p+normalize(p)*(v-.5)*(.13+low*.22);
-    p=center+p*vanish;
-    glow=vanish*(.15+.23*voice+impact(p)+pow(.5+.5*cos(a*5.-t*1.8+j*.24),9.));
-  `,`
-    col=mix(vec3(.18,.57,1.),vec3(1.,.48,.17),key);
-    alpha=glow*(.3+.65*pow(.5+.5*cos(u*810.),4.));
+    float stria=pow(.5+.5*cos(31.*u*6.283+2.*clock),6.);
+    vec3 pearl=mix(vec3(.15,.85,1.2),vec3(1.4,.56,.23),key);
+    col=pearl*(.33+stria+.19*rhythm.z);
+    alpha=glow*(1.-abs(v*2.-1.))*(.48+.35*cos(3.*u*6.283+clock));
   `);
-
-  const minerals=[[spires,13],[knots,4]];
-  const sectors=new Float32Array(125*3);
-  for(const [mesh,parts] of minerals){
-    mesh.geometry.setAttribute('sector',new THREE.InstancedBufferAttribute(sectors,3,false,parts));
-    mesh.material.vertexShader='attribute vec3 sector;\n'+mesh.material.vertexShader;
-  }
-  const baseCell=new V(),cell=new V();
-  function cullMinerals(){
-    baseCell.copy(origin).divideScalar(31).round();
-    let count=0;
-    for(let x=-2;x<=2;x++)for(let y=-2;y<=2;y++)for(let z=-2;z<=2;z++){
-      cell.set(x,y,z).add(baseCell);
-      bounds.center.copy(cell).multiplyScalar(31).sub(origin);
-      bounds.radius=cell.x===0 && cell.y===0?46:33;
-      if(bounds.center.lengthSq()>80*80 || !view.intersectsSphere(bounds))continue;
-      cell.toArray(sectors,count++*3);
-    }
-    for(const [mesh,parts] of minerals){
-      mesh.geometry.attributes.sector.needsUpdate=true;
-      mesh.geometry.instanceCount=count*parts;
-    }
-  }
-
   // A corrugated density boundary. Both sides are lit. Its crests shed
   // long lines of light that emerge from obscurity as the listener dives.
   batch(new THREE.PlaneGeometry(1,1,88,68),3,`
@@ -371,6 +371,41 @@ window.createVoyage = function (THREE, scene) {
     alpha=smoothstep(.2,2.,front)*(1.-smoothstep(9.,28.,front))*(shell*.31+.012);
   `);
 
+  // Rays surf the pressure field in loose family groups. A travelling fold
+  // runs down the fin from the leading edge. Each group crosses into view
+  // in world space, using a staggered repeat so they never recycle together.
+  const migration=batch(new THREE.PlaneGeometry(1,1,16,9),36,`
+    float pod=floor(i/6.), member=mod(i,6.);
+    float seed=hash(pod*39.+17.);
+    float phi=seed*6.283+glide*(.11+.04*seed)-member*.085;
+    float side=mod(member,2.)*2.-1.;
+    float radius=14.+5.*seed+member*side*.73;
+    float rise=2.*phi+pod;
+    vec3 center=vec3(radius*cos(phi),5.3*sin(rise),radius*sin(phi));
+    center+=vec3(11.*pod,9.*pod,-13.*pod)+vec3(-13.,1.,-14.);
+    center=mod(center-origin+28.,56.)-28.;
+    float fadeOut=1.-smoothstep(21.,27.,max(max(abs(center.x),abs(center.y)),abs(center.z)));
+    float x=u*2.-1., tip=abs(x);
+    vec3 ahead=normalize(vec3(-radius*sin(phi),10.6*cos(rise),radius*cos(phi)));
+    vec3 right=normalize(cross(ahead,vec3(0.,1.,0.)));
+    vec3 top=cross(right,ahead);
+    vec3 evade=center-swimmer-driftSpeed*.24;
+    float danger=1.-smoothstep(1.,6.,length(evade));
+    center+=normalize(evade+vec3(.001))*danger*3.5;
+    float flap=sin(glide*2.8+pod-member*.29-tip*1.98+v*.83);
+    float bend=tip*tip*(.48*flap+.22*rhythm.w)+x*.18*sin(phi*2.);
+    float chord=(v-.5)*(.96-.88*tip)+.14-.48*tip*tip-.92*exp(-tip*26.)*pow(1.-v,3.);
+    p=center+(right*x+ahead*chord+top*(bend+.13*sin(v*3.14)))*fadeOut*(1.64-.12*member);
+    st=vec2(tip,v);
+    key=seed;
+    glow=.4+.26*flap+.48*danger+impact(center)*.7+rhythm.y*.62;
+  `,`
+    float edge=pow(v,10.)+pow(1.-v,14.)+.54*pow(u,5.);
+    float pores=pow(.5+.5*cos(u*82.+v*4.),9.)*smoothstep(.21,.86,v);
+    vec3 tint=mix(vec3(.15,1.,.85),vec3(1.,.43,.15),key);
+    col=vec3(.018,.03,.104)+tint*(.24*pores+edge*.96+.22*exp(-u*9.))*(.44+glow);
+    alpha=.94;
+  `,false);
   // Three great flocks behave like ribbons of iron filings. Each pair of
   // wings inherits the tangent of its own streamline. The passing pressure
   // front scatters the individuals, then draws them back together.
@@ -383,6 +418,9 @@ window.createVoyage = function (THREE, scene) {
     float b=path*2.+clan+t*.13;
     float wing=sin(t*7.+i*53.);
     vec3 center=vec3(13.*cos(a),4.1*sin(b)+3.,-10.+9.*sin(a));
+    // The school migrates through a periodic volume, never in camera space.
+    center=mod(center-origin+27.,54.)-27.;
+    float passage=1.-smoothstep(19.,26.,max(abs(center.x),max(abs(center.y),abs(center.z))));
     float d=impact(center);
     float spread=.58+.39*cos(path*5.)+voice*.61+2.65*d;
     center+=vec3(s-.5,w-.5,r-.5)*spread*3.2;
@@ -397,7 +435,7 @@ window.createVoyage = function (THREE, scene) {
     float x=u*2.-1.;
     p=center+size*(right*x+dir*((v-.5)*(.64-.52*abs(x))-.48*abs(x))
       +vec3(0.,(.67*wing+.25)*abs(x),0.));
-    glow=.44+.31*wing+.38*s+air*.49+d+.58*wake+.41*split;
+    glow=passage*(.44+.56*rhythm.y+.31*wing+.38*s+air*.49+d+.58*wake+.41*split);
     key=clan;
   `,`
     vec3 metal=mix(vec3(.27,.8,1.),vec3(1.,.58,.22),step(.5,key));
@@ -436,7 +474,10 @@ window.createVoyage = function (THREE, scene) {
     vec3 dir=vec3(cos(a),sin(a),0.);
     p=dir*(r+(v-.5)*(.036+.12*level+.32*step(10.5,strand)));
     p.z=4.-u*43.+.65*sin(a*3.);
-    glow=(.09+level*.54+.27*signal.a+impact(p)*.4)*(.3+.7*sin(u*3.14159));
+    vec2 streamAxis=mod(30.-origin.xy,60.)-30.;
+    p.xy+=streamAxis;
+    glow=(.025+level*.28+.58*signal.a+impact(p)*.58)*(.3+.7*sin(u*3.14159));
+    glow*=1.-smoothstep(16.,29.,length(streamAxis));
     key=lane;
   `,`
     vec3 hot=vec3(1.,.49,.16), cold=vec3(.16,.76,1.);
@@ -444,6 +485,32 @@ window.createVoyage = function (THREE, scene) {
     float motes=pow(.5+.5*sin(u*271.-t*2.7),12.);
     alpha=glow*(1.-abs(2.*v-1.))*(.43+motes*.72)*smoothstep(0.,.13,u)*(1.-smoothstep(.77,1.,u));
   `);
+
+  // A distant procession of eclipses. One instanced draw, using the same
+  // world cells from either side of a crossing. No nearby detail is repeated.
+  const horizon=batch(new THREE.PlaneGeometry(2,2),125,`
+    vec3 cell=vec3(mod(i,5.),mod(floor(i/5.),5.),floor(i/25.))-2.+floor(origin/88.+.5);
+    float id=dot(cell,vec3(53.,113.,79.));
+    vec3 center=cell*88.-origin+(vec3(hash(id),hash(id+5.),hash(id+14.))-.5)*40.;
+    float d=length(center);
+    float extent=smoothstep(62.,94.,d)*(1.-smoothstep(149.,187.,d));
+    key=hash(id+3.);
+    p=center+(position*mat3(viewMatrix))*extent*(5.+18.*key*key)*step(.57,hash(id+2.));
+    glow=extent;
+  `,`
+    vec2 disc=st*2.-1.;
+    float dist=dot(disc,disc);
+    if(dist>1.)discard;
+    vec3 n=vec3(disc,sqrt(max(0.,1.-dist)))*mat3(viewMatrix);
+    vec3 sky=mix(vec3(.09,.42,.71),vec3(1.,.33,.13),key);
+    float day=dot(n,sunlight);
+    float band=sin(52.*n.y+3.*sin(6.*n.x+clock*.09)+sin(n.z*17.-clock*.12));
+    col=vec3(.014,.018,.062)+sky*(.07+.11*band+.15*rhythm.w+.43*max(0.,day))*smoothstep(-.04,.28,day);
+    col+=sky*pow(max(0.,1.-abs(day)),13.)*.39;
+    alpha=.86*glow*(1.-smoothstep(.978,1.,dist));
+  `,false,true);
+  horizon.material.side=THREE.FrontSide;
+  horizon.renderOrder=-4;
 
   // A neighbourhood contains a deterministic set of large suspended habitats.
   // Rebuild only on a cell crossing. Every possible entrant is beyond the
@@ -489,7 +556,7 @@ window.createVoyage = function (THREE, scene) {
       bounds.radius=radii[i]*body.node.scale.x;
       body.node.visible=body.active && (body.rider===pilot.mount || view.intersectsSphere(bounds));
     }
-    cullMinerals();
+
     bounds.radius=24;
     field.range.value=smooth(field.range.value,tier===0?62:tier===1?76:89,2,dt);
     let count=0;
@@ -526,8 +593,11 @@ window.createVoyage = function (THREE, scene) {
       float fire=impact(center);
       key=gene;
       ${shape}
-      p.xy=spin(gene*25.)*p.xy;
-      p.yz=spin(gene*17.)*p.yz;
+      // Neighbouring sites share a regional up axis, even across cell boundaries.
+      vec3 region=floor((site.xyz+66.)/132.);
+      float tilt=dot(region,vec3(.72,1.15,-.51));
+      p.xy=spin(tilt+gene*.28)*p.xy;
+      p.yz=spin(.3*sin(tilt)+.14*gene)*p.yz;
       p=center+p*falloff;
     `,surface,additive);
     // Each draw repeats one site for all its constituent parts.
@@ -563,7 +633,8 @@ window.createVoyage = function (THREE, scene) {
       p.xy=spin(acos(1.-2.*k))*p.xy;
       p.xz=spin(a+glide*.035)*p.xz;
     }
-    glow=.24+.63*life+.56*rand+.45*fire+.35*air;
+    float day=smoothstep(-.7,.65,dot(normalize(p),sunlight));
+    glow=.18+.48*life+.38*rand+.7*fire+.17*air+.46*day;
     st=vec2(u,v*max(1.,h/w));
   `,`
     vec3 light=.55+.45*cos(key*21.+vec3(.3,2.4,4.5));
@@ -600,6 +671,40 @@ window.createVoyage = function (THREE, scene) {
     col=mix(silk,vec3(1.,.71,.4),edge*.54);
     alpha=(.11+.45*edge+.13*pow(.5+.5*cos(u*255.),7.))*glow;
   `,true);
+  // Astrolabes mark the outer edge of each settlement. Their counterweights
+  // and shuttles share the same tilted orbital plane as the adjacent city.
+  // Beyond the detailed buildings, keep just the silhouette and signal lights.
+  const rail=new THREE.PlaneGeometry(1,1,80,3);
+  habitat(rail,4,`
+    float a=u*6.283185;
+    float track=part-1.5;
+    float turn=glide*(.14+.035*form)*sign(track);
+    float radius=size*(1.32+.075*track+.048*(v-.5));
+    float sail=cos(a*(3.+form)+turn);
+    p=vec3(cos(a)*radius,sin(a)*radius,size*(track*.092+.105*sail));
+    p.yz=spin(.28*sin(turn+track*.22))*p.yz;
+    float runner=cos(a-turn*1.7+part*1.57);
+    glow=(.2+.32*life+pow(max(0.,runner),56.)*(1.5+rhythm.y)+fire*1.6)*falloff;
+    st=vec2(u+turn*.014,v);
+  `,`
+    float edge=pow(abs(2.*v-1.),5.);
+    float engraving=pow(.5+.5*cos(u*904.78),8.);
+    vec3 brass=mix(vec3(.96,.49,.18),vec3(.19,.86,1.),smoothstep(.28,.78,key));
+    col=vec3(.012,.012,.036)+brass*(edge*.42+engraving*.15+glow*(.22+edge));
+    alpha=.94;
+  `,false);
+  habitat(new THREE.BoxGeometry(1,1,1),36,`
+    float a=part*.174533+glide*.052;
+    float accent=step(2.5,mod(part,3.));
+    float h=.065+.135*accent+.06*sin(a*5.+glide)+.12*rhythm.x;
+    p=position*vec3(.036,h,.051)*size;
+    p.y+=size*(1.22+h*.5);
+    p.xy=spin(a)*p.xy;
+    glow=(.25+.9*accent+fire+rhythm.z*.7)*falloff;
+  `,`
+    col=mix(vec3(.08,.13,.25),vec3(1.,.68,.26),smoothstep(.64,.95,v))*glow;
+    alpha=.97;
+  `,false);
   refreshSites();
 
   // Rib vaults. Each bay reads a different moment of the last phrase. The
@@ -658,9 +763,11 @@ window.createVoyage = function (THREE, scene) {
     float a=bud*2.39996+.14*glide;
     float span=hash(bud+13.);
     float z=mod(bud*3.719-origin.z+54.,84.)-54.;
-    float season=.5+.5*cos((z+origin.z+114.+.61*origin.x-.89*origin.y)*.060415);
+    float season=.5+.5*cos((z+origin.z+114.)*.060415);
     float r=4.+span*14.+(1.-season)*15.+2.*sin(t*.4+bud);
     vec3 center=vec3(r*cos(a),r*sin(a)+2.,z+sin(t*.4+bud*2.));
+    center.xy=mod(center.xy-origin.xy+36.,72.)-36.;
+    season*=1.-smoothstep(28.,35.,max(abs(center.x),abs(center.y)));
     float hit=impact(center);
     center+=normalize(center)*hit*1.7;
     float open=.18+.68*(.5+.5*sin(glide*1.3+bud))+.38*voice+.67*hit;
@@ -691,9 +798,10 @@ window.createVoyage = function (THREE, scene) {
         hue=hash(position.x+position.y);
         float wave=impact(p);
         p+=.39*vec3(sin(clock*.7+p.y),cos(clock*.47+p.z),cos(clock*.6+p.x));
-        p.xy=spin(.08*wave)*p.xy;
+        p.xy=spin(.055*wave)*p.xy;
+        p+=normalize(p+vec3(.001))*wave*.48;
         vec4 eye=modelViewMatrix*vec4(p,1.);
-        strength=(1.-smoothstep(21.,30.,length(p)))*smoothstep(.6,3.,-eye.z)*(.28+.4*hue+air*.64+wave);
+        strength=(1.-smoothstep(21.,30.,length(p)))*smoothstep(.6,3.,-eye.z)*(.28+.4*hue+air*.64+wave*1.8+rhythm.z*hue);
         gl_PointSize=clamp((7.+hue*37.+wave*26.)/max(1.,-eye.z),1.3,24.);
         gl_Position=projectionMatrix*eye;
       }`,
@@ -763,14 +871,61 @@ window.createVoyage = function (THREE, scene) {
   field.glide={value:0};
   function resumeTour(){ free=false; hovering=false; }
   function brake(){free=true;hovering=true;}
+  function aimCourse(){if(pilot.aim)course.set(0,0,-1).applyQuaternion(pilot.aim);}
   function toggleHover(){ if(free)hovering=!hovering; }
   let waveAt=-1, boost=0, distance=0;
   const rippleOrigin=new V();
-  function update(t,dt,camera,bands,energy,onset,wave,steering,tier) {
+  // Resolve only the solid portion of each landmark. The rotating city is
+  // a circular bore through a cylinder, so the entire tunnel stays usable.
+  const contact=new V(), normal=new V(), inverse=new THREE.Quaternion();
+  function deflect(body,kind){
+    if(!body.active)return;
+    const node=body.node, scale=node.scale.x;
+    if(scale<.4 || node.position.lengthSq()>1600)return;
+    inverse.copy(node.quaternion).invert();
+    contact.copy(node.position).negate().applyQuaternion(inverse).divideScalar(scale);
+    const radius=(pilot.mount?1.9:pilot.radius)/scale;
+    let depth;
+    if(kind===1){
+      const a=.22*Math.sin(contact.z*.07+field.clock.value*.06)+music.bass*.22*Math.sin(contact.z*.11-field.clock.value*.3);
+      const x=contact.x-4*Math.cos(a), y=contact.y-4*Math.sin(a);
+      const outer=14+radius-Math.hypot(contact.x,contact.y);
+      const inner=Math.hypot(x,y)-9.94+radius;
+      const end=22+radius-Math.abs(contact.z);
+      depth=Math.min(outer,inner,end);
+      if(depth===inner)normal.set(-x,-y,0);
+      else if(depth===outer)normal.set(contact.x,contact.y,0);
+      else normal.set(0,0,Math.sign(contact.z));
+    }else{
+      if(kind===3)contact.y+=8.65;
+      const r=(kind===3?5:4)+radius, h=kind===3?1.25+radius:r;
+      normal.set(contact.x/r,contact.y/h,contact.z/r);
+      const len=normal.length();
+      if(len>=1)return;
+      normal.set(normal.x/r,normal.y/h,normal.z/r);
+      depth=(1-len)*h;
+    }
+    if(depth<=0)return;
+    if(normal.lengthSq()<1e-6)normal.set(0,1,0);
+    normal.normalize().applyQuaternion(node.quaternion);
+    origin.addScaledVector(normal,depth*scale);
+    const inward=velocity.dot(normal);
+    if(inward<0){
+      velocity.addScaledVector(normal,-inward*1.18);
+      pilot.contact=Math.max(pilot.contact,Math.min(1,-inward*.16));
+    }
+  }
+
+  function update(t,dt,camera,bands,energy,onset,wave,steering,tier,events) {
+    soundtrack(dt,events);
+    ribbons.visible=fronts.some(f=>f.w>=0 && f.w<14);
+    if(pilot.sun)field.sunlight.value.copy(pilot.sun);
     for(const [name,value] of [['bass',bands.kick],['mid',bands.pres],['air',bands.air],['energy',energy],['pulse',onset]]) {
       music[name]=smooth(music[name],Math.min(1,value),value>music[name]?5:1.65,dt);
     }
+    if(events)music.pulse=dt>0?Math.max(events.beat?1:0,music.kick*.8):0;
     remember(dt);
+    pilot.contact*=Math.exp(-dt*4);
     const manual=pilot.axis.lengthSq()>.001;
     boost=smooth(boost,manual?(pilot.sprint?1.85:.86):steering?1:0,3.4,dt);
     const speed=2.77+music.bass*1.91+boost*7.4;
@@ -780,7 +935,7 @@ window.createVoyage = function (THREE, scene) {
       course.copy(pilot.axis).clampLength(0,1).applyQuaternion(pilot.aim || camera.quaternion);
       free=true; hovering=false;
     }else if(steering && dt>0){
-      if(pilot.aim)course.set(0,0,-1).applyQuaternion(pilot.aim);
+      if(pilot.aim)aimCourse();
       else camera.getWorldDirection(course);
       free=true; hovering=false;
     }
@@ -813,11 +968,18 @@ window.createVoyage = function (THREE, scene) {
     field.clock.value=t;field.low.value=music.bass;field.voice.value=music.mid;
     field.air.value=music.air;field.pulse.value=music.pulse;
     orchard.geometry.instanceCount=tier===0?6*96:tier===1?6*144:6*216;
+    migration.geometry.instanceCount=tier===0?18:36;
+    horizon.visible=tier>0;
     flock.geometry.instanceCount=tier===0?1440:2160;
     dustGeo.setDrawRange(0,tier===0?2600:count);
     streamers.visible=dt>0 && velocity.lengthSq()>.4 && (pilot.following || manual || steering);
     field.wakeSize.value=pilot.mount?pilot.mount.span*.36:1.35;
     stage(t,camera,dt);
+    if(free && dt>0){
+      deflect(landmarks[0],0);
+      deflect(landmarks[1],1);
+      deflect(landmarks[3],3);
+    }
     const visitor=pilot.mount?.body || landmarks[4];
     if(visitor.active)field.visitor.value.copy(visitor.node.position);
     else field.visitor.value.set(0,0,100);
@@ -831,5 +993,5 @@ window.createVoyage = function (THREE, scene) {
       +Math.sin(Math.hypot(x,z)*.66-t*.61)*.21+Math.sin(z*.067+.5)*7;
     return wrap(origin.y+eye.y-h,36);
   }
-  return {pilot,mounts,pickAnimal,mountAnimal,brake,update,guideEye,transition,depthAt,origin,velocity,music,encounter,resumeTour,toggleHover,get hovering(){return hovering;},get free(){return free;},get glide(){return glide;}, get distance(){return distance;}};
+  return {pilot,mounts,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,music,encounter,resumeTour,toggleHover,get hovering(){return hovering;},get free(){return free;},get glide(){return glide;}, get distance(){return distance;}};
 };

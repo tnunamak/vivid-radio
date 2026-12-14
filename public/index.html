@@ -726,8 +726,8 @@
         <p>Sleep stops playback on this device after 30, 60 or 90 minutes. Tap again to change the time.</p>
         <button class="ghost" id="immerse">Hide player and watch</button>
         <p>Tap once to bring the player back.</p>
-        <p>Tap a jellyfish, moth or whale to follow. Drag to look around. Drag with your left thumb to swim, or hold to coast. Pinch or scroll to zoom. Double tap to reset.</p>
-        <p>Keyboard · WASD to swim, E to rise, Q to dive, Shift for speed and R to reset.</p>
+        <p>Tap a jellyfish, moth or whale to follow. Drag to aim. Swim with your left thumb or hold to coast. Pinch or scroll to zoom. Double tap to reset.</p>
+        <p>WASD to swim, ← → to turn, E to rise, Q to dive, Shift for speed and R to reset.</p>
         <details><summary>Station activity</summary><div class="feed" id="feed"></div></details>
       </section>
       <section class="panel upnext" data-view="live" aria-labelledby="upNextHead">
@@ -868,7 +868,7 @@ function jellySprite(color, size) {
 let hero = null, smalls = [];
 const sunk = [];
 let bass = 0, analyser = null, freqData = null, sr = 44100;
-let bands = { kick: 0, low: 0, pres: 0, air: 0 }, prevKick = 0, kickFloor = 0, beatHit = 0;
+const bands = { kick: 0, low: 0, pres: 0, air: 0 };
 function ensureAnalyser() {
   if (analyser) return;
   try {
@@ -2236,7 +2236,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 <script src="/arbor.js"></script>
 <script src="/cetacean.js"></script>
 <script src="/weather.js"></script>
-<script src="/voyage.js?v=16"></script>
+<script src="/rhythm.js"></script>
+<script src="/shoal.js"></script>
+<script src="/voyage.js?v=18"></script>
 <script>
 /* ------------------------------------------------------------ the abyss:
    the world itself, fullscreen, with the UI floating over it. one shader
@@ -2299,6 +2301,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 
   // A direction field gives the distant sky no poles, horizon or longitude seam.
   const weather = window.createWeather(THREE);
+  voyage.pilot.sun=weather.sunDir;
+
   const domeMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
     uniforms: { ...weather.uniforms, uTime: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) },
@@ -2449,13 +2453,13 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 
   function makeJelly(scale, cA, cB, strands = 7, halo = false) {
     const group = new THREE.Group();
-    const visibility = { value:1 };
+    const visibility = { value:1 }, percussion={value:new THREE.Vector4()};
     /* swim state shared by every shader of this animal: stroke phase,
        strength, and the wake direction (local space) the trailing parts lag toward */
     const swim = { phase: { value: 0 }, amp: { value: 0 }, drag: { value: new THREE.Vector3() } };
     const bellMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { visibility, uLevel: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Vector3().fromArray(new THREE.Color(cA).toArray()) }, uWarm: { value: halo ? 1 : .08 },
+      uniforms: { visibility, uSun:{value:weather.sunDir}, uPercussion:percussion, uLevel: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Vector3().fromArray(new THREE.Color(cA).toArray()) }, uWarm: { value: halo ? 1 : .08 },
         uSwim: swim.phase, uAmp: swim.amp, uDrag: swim.drag },
       vertexShader: `varying vec3 vN; varying vec3 vP; varying vec3 vLocal;
         uniform float uTime;uniform float uLevel;uniform float uSwim;uniform float uAmp;
@@ -2473,7 +2477,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
         vec4 mv = modelViewMatrix * vec4(q,1.0); vP = mv.xyz;
         gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `varying vec3 vN; varying vec3 vP; varying vec3 vLocal;
-        uniform float uLevel; uniform float uTime; uniform float uWarm; uniform vec3 uTint; uniform float visibility;
+        uniform vec3 uSun; uniform vec4 uPercussion; uniform float uLevel; uniform float uTime; uniform float uWarm; uniform vec3 uTint; uniform float visibility;
         uniform float uSwim; uniform float uAmp; uniform vec3 uDrag;
         ${JSTROKE_GLSL}
         void main(){
@@ -2493,7 +2497,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
           vec3 cold=vec3(.055,.07,.22)+uTint*.29;
           vec3 warm=vec3(1.,.25,.119);
           vec3 pearl=vec3(1.,.82,.58);
-          float keyLight=smoothstep(-.65,.88,n.y+n.x*.44);
+          vec3 sun=mat3(viewMatrix)*uSun;
+          float keyLight=smoothstep(-.55,.8,dot(n,sun));
+          float surge=exp(-abs(h-(-.45+1.48*uPercussion.x))*10.)*smoothstep(.04,.24,uPercussion.x);
           float beat=exp(-abs(h-.96+uLevel*1.7)*7.);
           /* swim: the organs flare as the bell squeezes and pool toward the wake side */
           float jet=jstroke(uSwim-.45)*uAmp;
@@ -2513,6 +2519,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
           float flow=pow(.5+.5*sin(h*23.+uTime*2.+sin(ang*8.)),7.);
           c+=vec3(.54,.83,1.)*cell*flow*(.42+.38*uLevel)*(1.-smoothstep(.55,1.,h));
           c+=mix(vec3(.4,.8,1.),pearl,uWarm)*lee*(skirt*.32+rim*.4)*(.5+.5*jet)*.8;
+          c+=mix(uTint,pearl,.55)*(surge*(.74+radial)+uPercussion.y*edge*.95+uPercussion.z*cell*rim);
+          c+=vec3(.29,.62,.81)*uPercussion.w*veins;
           float alpha=clamp(.24+.43*rim+.32*veins+.29*skirt+.25*keyLight+.1*jet*skirt,.12,.91);
           gl_FragColor = vec4(c, alpha*visibility);
         }`,
@@ -2592,9 +2600,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     filaments.setIndex(indices);
     const threads=new THREE.LineSegments(filaments,new THREE.ShaderMaterial({
       transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
-      uniforms:{visibility,tint:{value:new THREE.Color(cA)},clock:bellMat.uniforms.uTime,
+      uniforms:{visibility,uPercussion:percussion,tint:{value:new THREE.Color(cA)},clock:bellMat.uniforms.uTime,
         energy:bellMat.uniforms.uLevel,heat:bellMat.uniforms.uWarm,uSwim:swim.phase,uAmp:swim.amp,uDrag:swim.drag},
-      vertexShader:`uniform float clock,energy;uniform float uSwim,uAmp;uniform vec3 uDrag;varying float f,spark;
+      vertexShader:`uniform vec4 uPercussion;uniform float clock,energy;uniform float uSwim,uAmp;uniform vec3 uDrag;varying float f,spark;
         ${JSTROKE_GLSL}
         void main(){
           f=position.x;float a=position.y;
@@ -2608,6 +2616,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
           p+=uDrag*pow(f,1.6)*(1.+.3*sin(f*6.-uSwim+a*2.));   /* hydrodynamic lag: tips trail the motion */
           p.y+=rimS*.35*f;
           spark=pow(.5+.5*cos(13.*f-clock*2.9+position.z),15.)*(1.+.8*uAmp*jstroke(uSwim-.6));
+          float arrival=1.-pow(uPercussion.x,.44);
+          spark+=1.42*exp(-abs(arrival-f)*16.)*smoothstep(.015,.12,uPercussion.x);
           gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
         }`,
       fragmentShader:`uniform float visibility,energy,heat;uniform vec3 tint;varying float f,spark;
@@ -2665,21 +2675,21 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
      ring that dances with the lead, and far silhouettes in the aurora */
   const SCHOOL_TONES = [TAXI.aqua, TAXI.coral, TAXI.glass, TAXI.lilac, TAXI.sand];
   const school = [
-    { r: 3.4, h: 1.5, z: 4.6, size: 1.05, speed: .030, phase: 2.6 },   /* foreground giant */
-    { r: 3.1, h: 1.9, z: -1.5, size: .72, speed: .052, phase: .4 },
-    { r: 3.9, h: .4, z: -3.0, size: .58, speed: -.044, phase: 2.2 },
-    { r: 4.6, h: 2.6, z: -4.5, size: .64, speed: .038, phase: 4.0 },
-    { r: 5.4, h: -.6, z: -6.0, size: .50, speed: -.034, phase: 1.1 },
-    { r: 6.4, h: 3.4, z: -8.0, size: .56, speed: .028, phase: 5.3 },
-    { r: 7.6, h: 1.2, z: -10.5, size: .44, speed: -.024, phase: 3.4 },
-    { r: 9.0, h: 4.4, z: -13.0, size: .48, speed: .020, phase: .9 },
-    { r: 10.5, h: -.2, z: -15.5, size: .40, speed: -.017, phase: 4.7 },
-    { r: 12.0, h: 5.6, z: -18.0, size: .44, speed: .015, phase: 2.9 },
+    { r: 3.4, h: 1.5, z: 4.6, size: 1.05, phase: 2.6 },   /* foreground giant */
+    { r: 3.1, h: 1.9, z: -1.5, size: .72, phase: .4 },
+    { r: 3.9, h: .4, z: -3.0, size: .58, phase: 2.2 },
+    { r: 4.6, h: 2.6, z: -4.5, size: .64, phase: 4.0 },
+    { r: 5.4, h: -.6, z: -6.0, size: .50, phase: 1.1 },
+    { r: 6.4, h: 3.4, z: -8.0, size: .56, phase: 5.3 },
+    { r: 7.6, h: 1.2, z: -10.5, size: .44, phase: 3.4 },
+    { r: 9.0, h: 4.4, z: -13.0, size: .48, phase: .9 },
+    { r: 10.5, h: -.2, z: -15.5, size: .40, phase: 4.7 },
+    { r: 12.0, h: 5.6, z: -18.0, size: .44, phase: 2.9 },
   ].map((cfg, i) => {
     const j = makeJelly(cfg.size, SCHOOL_TONES[i % 5], SCHOOL_TONES[(i + 2) % 5], i < 4 ? 9 : 6, false);
     const a=cfg.phase;
-    return {j,...cfg,homeZ:cfg.z,idx:i,x:Math.cos(a)*cfg.r,y:cfg.h,z:cfg.z+Math.sin(a)*1.1,
-      vx:-Math.sin(a)*cfg.speed*cfg.r,vy:0,vz:Math.cos(a)*cfg.speed*1.1,tx:0,ty:0,tz:0};
+    j.group.position.set(Math.cos(a)*cfg.r,cfg.h,cfg.z+Math.sin(a)*1.1);
+    return {j};
   });
   const tintVec = new THREE.Color(), worldTint = new THREE.Color(TAXI.aqua);
   let voyageGlow=0, followed=null, lastTarget=null;
@@ -2689,6 +2699,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   const followables=[{j:lead,label:"the lead"},...school.map((m,i)=>({j:m.j,label:"schoolmate "+(i+1)})),
     {j:juvenile,label:"the arriving jelly"},...archivePool.map((m,i)=>({j:m.j,label:"archive jelly "+(i+1)})),
     ...motePool.map((m,i)=>({j:m.j,label:"listener jelly "+(i+1)}))];
+  const shoal=createShoal(THREE,followables);
   function releaseFollow(){
     if(!followed)return;
     voyage.mountAnimal(null);
@@ -2741,7 +2752,11 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       item.key = row.key; item.rank = rank;
       const likeCount = Math.max(0, Number(likes?.[row.key]) || 0);
       item.size = kind === "archive" ? .36 + Math.min(.36, Math.log1p(likeCount) * .105) : .12;
-      if (wasFree) item.j.group.scale.setScalar(item.size);
+      if (wasFree) {
+        const r=kind==="archive"?6+rank*.9:3.5+rank;
+        item.j.group.position.set(Math.cos(item.phase)*r,Math.sin(rank*2.4)*r*.6,-r+3*Math.sin(item.phase));
+        item.j.group.scale.setScalar(item.size);
+      }
       setTint(item.j, kind === "archive" ? trackTone(row.track) : [TAXI.aqua, TAXI.glass, TAXI.sand][Math.floor(stableSeed(row.key) * 3)]);
     });
   }
@@ -2911,6 +2926,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
         col+=meniscus*vec3(.075,.17,.21);
         col+=vec3(.26,.54,.65)*lip+vec3(.44,.22,.42)*foam;
         col=wxGrade(col,vUv);
+        // Roll bright energy into a shoulder before the display clips.
+        vec3 over=max(vec3(0.),col-.71);
+        col=min(col,vec3(.71))+.29*over/(.29+over);
         gl_FragColor=vec4(max(col,vec3(0.)),1.);
       }`,
   });
@@ -2929,7 +2947,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   const pts = new Map();
   const down=new Set(), aimAngles=new THREE.Euler(0,0,0,"YXZ");
   voyage.pilot.aim=new THREE.Quaternion();
-  const moves=new Set(["KeyW","KeyA","KeyS","KeyD","KeyQ","KeyE","Space","ShiftLeft","ShiftRight","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","KeyR"]);
+  const moves=new Set(["KeyW","KeyA","KeyS","KeyD","KeyQ","KeyE","ShiftLeft","ShiftRight","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","KeyR"]);
   function canFly(){
     return joined && $("console").hidden && $("sheet").hidden && !document.querySelector("dialog[open]") &&
       !document.activeElement?.matches("input,select,textarea,[contenteditable=true]");
@@ -2943,7 +2961,6 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   }
   window.addEventListener("keydown",e=>{
     if(!canFly() || !moves.has(e.code) || e.ctrlKey || e.altKey || e.metaKey)return;
-    if(e.code==="Space" && document.activeElement?.matches("button"))return;
     e.preventDefault();
     if(e.code==="KeyR")resetFlight();
     else down.add(e.code);
@@ -2985,8 +3002,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     if((down.size || pts.size) && !canFly())clearInput();
     const key=code=>Number(down.has(code));
     const axis=voyage.pilot.axis;
-    axis.set(stickX+key("KeyD")-key("KeyA")+key("ArrowRight")-key("ArrowLeft"),
-      key("KeyE")+key("Space")-key("KeyQ"),
+    axis.set(stickX+key("KeyD")-key("KeyA"),
+      key("KeyE")-key("KeyQ"),
       stickZ+key("KeyS")-key("KeyW")+key("ArrowDown")-key("ArrowUp"));
     voyage.pilot.sprint=!!(key("ShiftLeft")||key("ShiftRight"));
     const moving=axis.lengthSq()>.001;
@@ -3061,9 +3078,11 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     }
     if (pts.size === 1 || stickId!==null) {
       if(moved>8 && performance.now()-holdStart<390)holdStart=-1;
-      yaw += dx * 0.005;
+      yaw -= dx * 0.005;
       pitch += dy * 0.004;
-      yawVel = dx * 0.005; pitchVel = dy * 0.004;
+      yawVel = -dx * 0.005; pitchVel = dy * 0.004;
+      // Once riding, a look drag aims the animal even before thrust.
+      if(followed && !voyage.free && moved>8 && stickId===null)voyage.brake();
       /* unclamped: wrap through the poles so the orbit never sticks at top or bottom */
       pitch = ((pitch + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
     } else if (pts.size === 2) {
@@ -3099,7 +3118,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   const camTarget = new THREE.Vector3(), focusGoal = new THREE.Vector3();
   camera.position.set(0, 1.3, 12);
   let frameId = 0, lastFrame = 0, worldTime = 0, worldFrames = 0, lost = false;
-  let priorTrack = "", priorAudio = null, beatHit = 0, beatEnv = 0, kickFloor = 0, prevKick = 0, lastBeat = -10;
+  const rhythm=createRhythm();
+  let priorTrack = "", priorAudio = null, beatEnv = 0, beatCount=0;
   let slowLevel = 0, previousLevel = 0, dropArmed = false, lastDrop = -10, wave = -10, listenWarm = 0;
   let pitchRoll = 0, pitchTarget = 0, pitchAt = -10, pitchData = null;
   let tapPulse = false;
@@ -3136,9 +3156,6 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   }
 
   const swimQ = new THREE.Quaternion(), swimV = new THREE.Vector3();
-  const swimUp = new THREE.Vector3(0,1,0), swimAim = new THREE.Vector3(), swimTarget = new THREE.Quaternion(), swimTwist = new THREE.Quaternion();
-  const leadSwim = { phase:0, amp:1, vx:0, vy:0, vz:0 };
-  let leadSurge = 0, leadSurgeV = 0, leadStrokePrev = 0;
   /* swim = { phase (radians), amp 0..1, vx, vy, vz (velocity through the water) }:
      drives the stroke in every shader of the animal and the lagging wake */
   function animateBell(j, t, dt, pulse, level, reduced, showRings, swim) {
@@ -3196,22 +3213,20 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     const trackKey = mode + "/" + (track?.id || "") + "/" + (mode === "live" ? track?.startedAt || 0 : 0);
     if (trackKey !== priorTrack || (priorAudio != null && Math.abs(a - priorAudio) > 1.5)) {
       priorTrack = trackKey;
-      beatHit = beatEnv = kickFloor = prevKick = 0;
+      beatEnv = beatCount = 0;
       slowLevel = previousLevel = pitchRoll = pitchTarget = listenWarm = 0;
-      dropArmed = false; lastDrop = lastBeat = wave = -10;
+      dropArmed = false; lastDrop = wave = -10;
     }
     priorAudio = a;
     const playing = !audio.paused && !!analyser;
     const k = playing ? bands.kick : 0, air = playing ? bands.air : 0;
     const loud = (k + (playing ? bands.low : 0) + air) / 3;
     listenWarm = playing ? listenWarm + dt : 0;
-    const kickFlux = k - prevKick;
-    prevKick = k;
-    kickFloor += (k - kickFloor) * (kickFlux > 0 ? .015 : .06);
-    if (!reduced && playing && k > .12 && kickFlux > .035 && k > kickFloor + .05 && a - lastBeat > .22) {
-      lastBeat = a; beatHit = 1;
-    }
-    beatHit *= Math.pow(.16, dt); beatEnv *= Math.pow(.38, dt);
+    const hits=rhythm.update(analyser,a,dt,playing && !reduced,trackKey);
+    const beatHit=hits.kick;
+    if(hits.beat)beatCount++;
+
+    beatEnv=Math.max(beatEnv*Math.exp(-dt*3.8),beatHit*.8);
     voyageGlow *= Math.exp(-dt*.38);
     slowLevel += (loud - slowLevel) * (1 - Math.exp(-dt * 1.1));
     if (loud < Math.max(.115, slowLevel + .04)) dropArmed = true;
@@ -3225,148 +3240,73 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       pitchAt = t; pitchTarget = reduced || !playing ? 0 : measurePitch();
     }
     pitchRoll += (pitchTarget - pitchRoll) * (1 - Math.exp(-dt * 1.25));
-    const yDrift = reduced ? 0 : pitchRoll * .88;
-    const breathing = reduced ? 0 : .07 * Math.sin(t * .78);
+
+
 
     const pulseAt = (delay) => {
       const ago = t - wave - delay;
       return ago > 0 && ago < .42 ? Math.sin(ago / .42 * Math.PI) : 0;
     };
     const manual=readFlight();
+    const turning=Number(down.has("ArrowLeft"))-Number(down.has("ArrowRight"));
+    if(turning)yaw+=turning*dt*1.95;
     // Camera elevation and the over-the-shoulder offset are composition
     // choices. Swimming forward must not slowly steer us into a dive.
+    if(followed && (!followed.j.group.visible || (followed.j===juvenile && !juvenileState)))releaseFollow();
+    const selected=followed?.body?null:followed?.j || lead;
+    const step=reduced?0:dt;
+    shoal.prepare(selected,voyage.origin,step);
     voyage.pilot.aim.setFromEuler(aimAngles.set(-pitch,yaw,0));
     voyage.pilot.following=!!followed;
+    voyage.pilot.radius=selected?.group.scale.x ?? 1;
     const flying=pts.size===1 && !twoFinger && now-holdStart>390 && holdStart>=0;
     if(flying)moved=10;
-    voyage.pilot.thrust=.81+.61*jellyStroke(voyage.glide*2.27);
+    const pilotPhase=selected?.swim.phase.value || 0;
+    voyage.pilot.thrust=.76+.68*jellyStroke(pilotPhase);
     const steering=manual || flying;
+    // A turn in place changes the swimmer's heading as well as the camera.
+    if(turning && !manual)voyage.brake();
+    if(voyage.free && !manual && !flying && (turning || pts.size===1 && moved>8))
+      voyage.aimCourse();
     if(document.body.classList.contains("steering")!==steering)
       document.body.classList.toggle("steering",steering);
     voyage.update(t,reduced?0:dt,camera,playing?bands:quietBands,slowLevel,
-      Math.max(beatHit,voyageGlow),wave,flying,tier);
-    // A contraction pulls the skirt in, pushes the bell ahead and lets
-    // the trailing filaments catch up on the slower recovery stroke.
-    // Each squeeze kicks the body along its own axis (impulse = how much the
-    // bell closed this frame); the water drags the kick away and the recovery
-    // lets the animal coast back, so the lunge is the stroke, not a decoration.
-    const stroke = voyage.glide*2.27, turn = voyage.glide*.32;
-    const push=jellyStroke(stroke);
-    if(reduced||dt<=0){leadSurge=leadSurgeV=0;}
-    else{
-      leadSurgeV+=Math.min(.2,Math.max(0,push-leadStrokePrev))*2.8;
-      leadSurgeV*=Math.exp(-dt*1.5); leadSurgeV-=leadSurge*1.1*dt; leadSurge+=leadSurgeV*dt;
-    }
-    leadStrokePrev=push;
+      Math.max(beatHit,voyageGlow),wave,flying,tier,hits);
+
+    const turn=voyage.glide*.32;
     if(voyage.velocity.lengthSq()>.01){
       const horizontal=Math.hypot(voyage.velocity.x,voyage.velocity.z);
       if(horizontal>.05)swimHeading=Math.atan2(-voyage.velocity.x,-voyage.velocity.z);
       swimLift=Math.atan2(voyage.velocity.y,horizontal);
     }
-    const lean=swimHeading, lift=swimLift;
-    const dive=.68+.27*Math.sin(turn*.81)+.16*push;
-    lead.group.rotation.set(-dive+lift,lean-.34*Math.cos(turn),-.34*Math.cos(turn)-.09*Math.sin(stroke),"YXZ");
-    swimAim.copy(swimUp).applyQuaternion(lead.group.quaternion);
-    lead.group.position.set(1.65*Math.sin(turn),.56+yDrift+breathing+.86*Math.sin(t*.46)+.08*push,
-      1.62*Math.sin(t*.32)).addScaledVector(swimAim,leadSurge);
-    leadSwim.phase=stroke; leadSwim.amp=1;
-    leadSwim.vx=voyage.velocity.x+swimAim.x*leadSurgeV; leadSwim.vy=voyage.velocity.y+swimAim.y*leadSurgeV;
-    leadSwim.vz=voyage.velocity.z+swimAim.z*leadSurgeV;
-    animateBell(lead,t,dt,reduced?0:.02-.05*push,reduced?.15:.20+beatHit*.10+slowLevel*.30,reduced,true,leadSwim);
-
-    // Companions cross the wake at different depths and fold in on bends.
-    for(const m of school){
-      const a=m.phase+t*m.speed*5.4;
-      m.tz=m.homeZ+Math.sin(a*1.3)*2.3;
-      const bend=3.2*(Math.sin((voyage.distance-m.tz)*.075)-Math.sin(voyage.distance*.075));
-      const ripple=Math.exp(-Math.pow((t-wave)*3.3-Math.abs(m.tz)*.46,2));
-      m.tx=bend+Math.cos(a)*(Math.min(5.4,m.r)+ripple*3.7+voyage.music.bass*.76);
-      // Part to frame a visitor, then stream back into its wake.
-      const part=voyage.encounter.weight*(1-m.idx*.046);
-      m.tx+=part*(m.idx%2?1:-1)*3.5;
-      m.ty=-part*1.5+m.h*.79+.87*Math.sin(t*.61+m.phase*2.1)+yDrift*.55;
+    const lean=swimHeading,lift=swimLift;
+    for(const item of archivePool){
+      item.j.group.visible=item.key!==null && (item.rank<populations[tier] || item.j===selected);
+      const scale=item.j.group.scale;
+      scale.setScalar(scale.x+(item.size-scale.x)*(1-Math.exp(-dt*4)));
     }
-    for(const m of school){
-      // Each companion pulses on its own clock and can only steer while the
-      // bell is closing (mean push stays 1); in between it coasts. Separation
-      // below is never gated, so a pulse cannot shove two bells together.
-      if(!m.q){m.q=new THREE.Quaternion();m.sp=m.phase*2.7;m.pS=jellyStroke(m.sp);m.tw=0;m.sw={phase:0,amp:1,vx:0,vy:0,vz:0};m.cps=.36+.22/(m.size+.3);}
-      let g=1;
-      if(!reduced&&dt>0){
-        m.sp+=dt*m.cps*(1+.3*slowLevel)*6.2831853;
-        const S=jellyStroke(m.sp);
-        g=.4+.6*Math.min(.2,Math.max(0,S-m.pS))/(dt*m.cps);
-        m.pS=S;
-      }
-      let ax=(m.tx-m.x)*.42*g-m.vx*.92,ay=(m.ty-m.y)*.42*g-m.vy*.92,az=(m.tz-m.z)*.42*g-m.vz*.92;
-      for(const n of school){
-        if(n===m)continue;
-        const dx=m.x-n.x,dy=m.y-n.y,dz=m.z-n.z,d2=dx*dx+dy*dy+dz*dz;
-        if(d2>3.1 && d2<19){
-          ax+=(n.vx-m.vx)*.11-dx*.018; ay+=(n.vy-m.vy)*.11-dy*.018; az+=(n.vz-m.vz)*.11-dz*.018;
-        }
-        if(d2>1e-5&&d2<3.1){const f=(3.1-d2)*.13/d2;ax+=dx*f;ay+=dy*f;az+=dz*f;}
-      }
-      if (!reduced) { m.vx+=ax*dt;m.vy+=ay*dt;m.vz+=az*dt; }
-      const speed=Math.hypot(m.vx,m.vy,m.vz),cap=1.62;
-      if(speed>cap){const f=cap/speed;m.vx*=f;m.vy*=f;m.vz*=f;}
-      if (!reduced) { m.x+=m.vx*dt;m.y+=m.vy*dt;m.z+=m.vz*dt; }
-      // The dome leads along the swim direction (relative to the water),
-      // leaning into the turn; heading and lean ease so the body banks.
-      const heading=Math.atan2(-m.vx,2.35-m.vz);
-      swimAim.set(m.vx*.4+ax*.25+.05*Math.sin(t*1.9+m.phase),1+m.vy*.5,(m.vz-2.35)*.22+az*.1).normalize();
-      swimTarget.setFromUnitVectors(swimUp,swimAim);
-      if(!m.oriented){m.q.copy(swimTarget);m.tw=heading;m.oriented=true;}
-      if(!reduced){
-        m.q.slerp(swimTarget,1-Math.exp(-dt*2.6));
-        m.tw+=(((heading-m.tw+Math.PI)%6.2831853+6.2831853)%6.2831853-Math.PI)*(1-Math.exp(-dt*3));
-      }
-      m.j.group.position.set(m.x,m.y,m.z);
-      m.j.group.quaternion.copy(m.q).multiply(swimTwist.setFromAxisAngle(swimUp,m.tw));
-      m.sw.phase=m.sp; m.sw.vx=m.vx; m.sw.vy=m.vy; m.sw.vz=m.vz-2.35;
-      const ripple=reduced?0:beatHit*.008+pulseAt(.22+m.idx*.11)*.018;
-      animateBell(m.j,t+m.phase,dt,ripple+(reduced?0:.008*Math.sin(t*2+m.phase)),.16+slowLevel*.22+beatHit*.035,reduced,false,m.sw);
-    }
-
-    for (const item of archivePool) {
-      const {j, rank, phase, size} = item;
-      j.group.visible = item.key !== null && rank < populations[tier];
-      if (!j.group.visible) continue;
-      const ang = phase + rank * 2.399 + (reduced ? 0 : t * .045);
-      const rad = 5.4 + rank * .95;
-      const x = Math.cos(ang) * rad;
-      const y = -1.6 + Math.sin(rank * 1.7 + phase) * 3.5 + rank * .24;
-      const z = -9.0 - rank * 1.75 + Math.sin(ang) * 1.4;
-      const shimmer = reduced ? 0 : .18 * Math.sin(t * .69 + phase);
-      j.group.position.set(x + shimmer, y + yDrift * .62 + shimmer, z);
-      j.group.rotation.set(.15, phase + t * .08, shimmer * .75);
-      const current = j.group.scale.x;
-      j.group.scale.setScalar(current + (size - current) * (1 - Math.exp(-dt * 4)));
-      animateBell(j,t+phase,dt,reduced?0:.006*beatHit+.018*pulseAt(.2+rank*.12),.17,reduced,false);
-    }
-    for (const item of motePool) {
-      const {j, rank, phase} = item;
-      j.group.visible = item.key !== null && rank < (tier < 2 ? 4 : 8);
-      if (!j.group.visible) continue;
-      const drift = phase + t * .105, r = 1.8 + stableSeed(item.key + "/near");
-      j.group.position.set(lead.group.position.x + Math.cos(drift) * r,
-        lead.group.position.y - .89 + .45*Math.sin(drift*2), lead.group.position.z - .11 + Math.sin(drift)*r);
-      animateBell(j,t,dt,reduced?0:.012*pulseAt(.24),.18,reduced,false);
-    }
-
-    juvenile.group.visible = juvenileState !== "";
-    if (juvenile.group.visible) {
-      const target = juvenileState === "ready" ? .50 : .23 + (reduced ? 0 : .018 * Math.sin(t * .62));
-      juvenileSize += (target - juvenileSize) * (1 - Math.exp(-dt * 3.8));
+    for(const item of motePool)item.j.group.visible=item.key!==null && (item.rank<(tier<2?4:8) || item.j===selected);
+    if(!juvenile.group.visible && juvenileState)juvenile.group.position.set(-2,-1,-3);
+    juvenile.group.visible=!!juvenileState;
+    if(juvenile.group.visible){
+      juvenileSize+=((juvenileState==="ready"?.50:.23)-juvenileSize)*(1-Math.exp(-dt*3.8));
       juvenile.group.scale.setScalar(juvenileSize);
-      juvenile.group.position.set(lead.group.position.x - 1.95, lead.group.position.y - 1.28 + breathing, lead.group.position.z + .90);
-      juvenile.group.rotation.set(.10, -.83 + t * .09, -.27);
-      animateBell(juvenile,t,dt,reduced?0:.008*beatHit,juvenileState==="ready"?.78:.14,reduced,false);
+    }
+    shoal.update(voyage.origin,voyage.velocity,selected,t,step,voyage.music,jellyStroke,voyage.hovering?voyage.pilot.aim:null);
+    for(const b of shoal.bodies){
+      if(!b.active)continue;
+      const {j,swim,phase}=b, main=j===selected;
+      const ripple=pulseAt(j.group.position.length()*.052);
+      const pressure=main ? Math.max(beatHit,voyage.pilot.contact) : voyage.pressureAt(j.group.position);
+      j.bellMat.uniforms.uPercussion.value.set(pressure,hits.snare,hits.shimmer,hits.swell);
+      const level=j===juvenile && juvenileState==="ready" ? .78 : .18+slowLevel*.32+pressure*.32;
+      animateBell(j,t+phase,dt,reduced?0:ripple*.038,level,reduced,main,swim);
     }
 
     domeMat.uniforms.uTime.value = t;
     domeMat.uniforms.uEnergy.value = Math.min(1,slowLevel+voyageGlow*.10);
-    domeMat.uniforms.uBeat.value = beatHit*.08+voyageGlow*.06;
+    domeMat.uniforms.uBeat.value = hits.shimmer*.84+voyageGlow*.06;
+    if(steering || voyage.free)yawVel=pitchVel=0;
     if (!pts.size && !reduced) {           /* orbit inertia: the world keeps gliding */
       yaw += yawVel*dt*60; pitch += pitchVel*dt*60;
       pitch = ((pitch + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
@@ -3376,7 +3316,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     st.x += (.76 + worldTint.r * .24 - st.x) * blend;
     st.y += (.76 + worldTint.g * .24 - st.y) * blend;
     st.z += (.76 + worldTint.b * .24 - st.z) * blend;
-    if(followed && !followed.j.group.visible) releaseFollow();
+
     const targetGroup=followed?.j.group || lead.group;
     const riding=!!followed?.body;
     const size=targetGroup.scale.x;
@@ -3392,13 +3332,14 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     const sight=voyage.encounter, point=sight.point;
     const attention=cruise*sight.weight;
     const angleToSubject=Math.atan2(targetGroup.position.x-point.x,Math.max(6,targetGroup.position.z-point.z));
-    const ang=yaw+(riding && followed.span===22?.83:0)+cruise*(lean*.68+.30*Math.sin(turn*.64))*(1-attention)+attention*angleToSubject*.9;
-    const elevation=pitch+(riding ? (followed.span===15 ? .55 : .38) : followed ? .17 : .045)+cruise*(.15*Math.sin(turn*.83)-lift*.48)*(1-attention)
+    const shoulder=riding ? (followed.span===22 ? .83 : 0) : voyage.free ? .09 : .28;
+    const ang=yaw+shoulder+cruise*(lean*.68+.30*Math.sin(turn*.64))*(1-attention)+attention*angleToSubject*.9;
+    const elevation=pitch+(riding ? (followed.span===15 ? .55 : .38) : .34)+cruise*(.15*Math.sin(turn*.83)-lift*.48)*(1-attention)
       +attention*clamped((6-point.y)*.026,-.18,.14);
     _right.setFromMatrixColumn(camera.matrix,0); _up.setFromMatrixColumn(camera.matrix,1);
     const drift=cruise*1.18*Math.sin(turn*.64)*Math.min(1,camDist/12)*(1-.85*attention);
-    focusGoal.copy(targetGroup.position).addScaledVector(_right,panX+drift).addScaledVector(_up,panY+(riding?1.25:-(followed ? .28 : .23)*size)+cruise*(1.04+.83*Math.sin(turn*.83)+attention*.68));
-    const ease=!worldFrames || reduced ? 1 : 1-Math.exp(-dt*3.65);
+    focusGoal.copy(targetGroup.position).addScaledVector(_right,panX+drift).addScaledVector(_up,panY+(riding?1.25:.62*size)+cruise*(1.04+.83*Math.sin(turn*.83)+attention*.68));
+    const ease=!worldFrames || reduced ? 1 : 1-Math.exp(-dt*(steering || turning ? 9 : 3.65));
     // Transfer the swimmer's motion exactly. Only ease changes of viewpoint.
     if(targetGroup===lastTarget){
       travelDelta.subVectors(targetGroup.position,previousCenter);
@@ -3408,7 +3349,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     previousCenter.copy(targetGroup.position);
     lastTarget=targetGroup;
     _focus.lerp(focusGoal,ease);
-    const framing=riding ? (followed.span===15?1.85:2.15)*Math.max(1,.76/camera.aspect) : followed ? size*.65 : 1.31+cruise*(.31*Math.sin(turn*.71)+.12*Math.sin(turn*1.61)+.29*attention)+.055*voyage.music.energy;
+    const framing=riding ? (followed.span===15?1.85:2.15)*Math.max(1,.76/camera.aspect) : followed ? Math.max(.29,size*.84) : 1.31+cruise*(.31*Math.sin(turn*.71)+.12*Math.sin(turn*1.61)+.29*attention)+.055*voyage.music.energy;
     const distance=camDist*framing*Math.max(1,.45/camera.aspect);
     const horiz=Math.cos(elevation)*distance;
     camTarget.set(focusGoal.x+Math.sin(ang)*horiz,focusGoal.y+Math.sin(elevation)*distance,focusGoal.z+Math.cos(ang)*horiz);
@@ -3428,7 +3369,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
         THREE.MathUtils.smoothstep(nearest.distanceTo(pos)/radius,.8,1.85);
       // Reveal an approaching animal behind the lead without losing the guide.
       const reveal=!followed && j===lead && voyage.mounts.some(m=>(m.j.group.visible && m.j.group.position.distanceToSquared(point)<.01));
-      j.visibility.value=riding?alpha*.32:reveal?1-.66*attention:alpha;
+      j.visibility.value=(j.range??1)*(riding?alpha*.52:reveal?1-.66*attention:alpha);
       j.coreMat.opacity*=j.visibility.value;
       for(const ring of j.rings)ring.material.opacity*=alpha;
     }
@@ -3476,7 +3417,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     get follow() { return followed?.label || null; },
     get pan() { return [panX, panY]; },
     get style() { return styleIdx; },
-    get world() { return { location:voyage.origin.toArray(), travel:voyage.distance, flight:voyage.hovering?"hover":voyage.free?"cruise":"guided", music:{...voyage.music}, archive: archivePool.filter(x => x.j.group.visible).length,
+    get world() { return { beatCount, velocity:voyage.velocity.toArray(), contact:voyage.pilot.contact, location:voyage.origin.toArray(), travel:voyage.distance, flight:voyage.hovering?"hover":voyage.free?"cruise":"guided", music:{...voyage.music}, archive: archivePool.filter(x => x.j.group.visible).length,
       stars: starCount, shelf: motePool.filter(x => x.j.group.visible).length,
       following: followed?.label, crossing, hue: toHue, juvenile: juvenileState, frames: worldFrames, reduced: motion.matches, tier }; },
   };

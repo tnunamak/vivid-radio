@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const THREE = require("three");
 
-const modules = ["orrery", "palace", "pollinator", "arbor", "cetacean", "voyage"];
+const modules = ["orrery", "palace", "pollinator", "arbor", "cetacean", "shoal", "voyage"];
 function load(window, name) {
   const filename = "public/" + name + ".js";
   vm.runInNewContext(fs.readFileSync(filename, "utf8"), {window}, {filename});
@@ -30,8 +30,8 @@ test("offline shell includes every world script before it is needed", () => {
   const html = fs.readFileSync("public/index.html", "utf8");
   const sw = fs.readFileSync("public/sw.js", "utf8");
   const build = html.indexOf("createVoyage(THREE");
-  for (const name of [...modules,"weather"]) {
-    const path = '"/' + name + (name === "voyage" ? '.js?v=16"' : '.js"');
+  for (const name of [...modules,"weather","rhythm"]) {
+    const path = '"/' + name + (name === "voyage" ? '.js?v=18"' : '.js"');
     assert.ok(html.includes(path) && html.indexOf(path) < build, path);
     assert.ok(sw.includes(path), path);
   }
@@ -221,4 +221,65 @@ test("the moth and whale can be picked and piloted across sectors without duplic
     assert.equal(animal.departure,0);
     assert.equal(world.pilot.mount,null);
   }
+});
+
+test("only the rider inherits travel and the crown turns into the velocity vector",()=>{
+  const window={};load(window,"shoal");
+  const animals=[0,1,2].map(i=>({j:{group:new THREE.Group()}}));
+  const [a,b,c]=animals.map(item=>item.j);
+  b.group.position.set(4,3,-8); c.group.position.set(-6,1,-3);
+  const school=window.createShoal(THREE,animals);
+  const origin=new THREE.Vector3(),velocity=new THREE.Vector3(0,0,-9);
+  let t=0;
+  function step(j) {
+    t+=1/60;
+    school.prepare(j,origin,1/60);
+    origin.addScaledVector(velocity,1/60);
+    school.update(origin,velocity,j,t,1/60,{mid:.4},()=>.6);
+  }
+  const position=j=>j.group.position.clone().add(origin);
+  const aligned=j=>new THREE.Vector3(0,1,0).applyQuaternion(j.group.quaternion).dot(velocity.clone().normalize());
+  step(a);
+  const start=position(b);
+  for(let i=0;i<60;i++)step(a);
+  assert.ok(position(b).distanceTo(start)<3);
+  assert.ok(position(a).z<-8.9 && aligned(a)>.999);
+  velocity.set(8,0,0);
+  const released=position(a);
+  for(let i=0;i<100;i++)step(b);
+  assert.ok(aligned(b)>.999 && b.group.position.length()<.1);
+  assert.ok(position(a).distanceTo(released)<5);
+  assert.ok(position(b).x>15);
+});
+
+test("manual flight glances off the sun and the bore of the city remains open",()=>{
+  const {world,step}=flight();
+  world.origin.set(3.6,10.4,-18);
+  world.pilot.axis.set(0,0,-1);
+  let contact=0;
+  for(let n=0;n<75;n++){
+    step();
+    contact=Math.max(contact,world.pilot.contact);
+    assert.ok(world.origin.z>=-22.01);
+  }
+  assert.ok(contact>.5);
+  world.origin.set(-2.7,1,-41);
+  for(let n=0;n<175;n++)step();
+  assert.ok(world.origin.z<-90);
+});
+
+test("successive beat fronts spread independently and remain at the place of impact",()=>{
+  const {world,scene,camera}=flight();
+  const u=scene.children.find(m=>m.material?.uniforms?.fronts).material.uniforms;
+  for(let i=0;i<22;i++){
+    const beat=i===0||i===15;
+    world.update(i/30,1/30,camera,{kick:.1,pres:.2,air:.3},.3,0,-10,false,2,{beat,kick:beat?1:0,snare:.6,shimmer:.5,swell:.25});
+    if(i===0)assert.equal(world.music.pulse,1);
+  }
+  const fronts=u.fronts.value.filter(f=>f.w>0);
+  assert.equal(fronts.length,2);
+  assert.ok(fronts[0].w-fronts[1].w>8);
+  assert.ok(Math.abs(fronts[0].z+world.origin.z)<.12);
+  assert.equal(world.music.snare,.6);
+  assert.equal(world.music.pulse,0);
 });
