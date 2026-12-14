@@ -223,7 +223,7 @@ test("the editor gets only the current lyric and can request one targeted revisi
       assert.deepEqual(copy, draft);
       assert.equal(brief.listener, "sparse neon dance chant");
       assert.ok(!input.includes(recent[0].lyrics));
-      return { decision: "revise", direction: "Keep Neon! Switch the bass to triplets." };
+      return { decision: "revise", focus: "production", direction: "Keep Neon! Switch the bass to triplets." };
     },
   );
   assert.equal(reads, 1);
@@ -319,4 +319,60 @@ test("a light library influence carries sound, while recent lyrics stay out of a
       return { decision: "keep" };
     },
   );
+});
+
+test("an editor can stop a failed lyric rewrite before the music render", async () => {
+  const plan = program([], [], "vocal pop");
+  const draft = require("./songs/dont-make-me-say-it-for-you.json");
+  let reads = 0, writes = 0;
+  await assert.rejects(
+    compose(plan, "vocal pop", [], 180, null,
+      async () => ({ ...draft, lyrics: ++writes === 1 ? "Bad first line" : "Bad second line" }),
+      async (_, input) => {
+        reads++;
+        const line = JSON.parse(input).draft.lyrics;
+        return { decision: "revise", focus: "lyrics", direction: "Replace " + line };
+      }),
+    /Replace Bad second line/,
+  );
+  assert.equal(reads, 2);
+  assert.equal(writes, 2);
+});
+
+test("a writer cannot ignore a lyric edit or slip through after an editor outage", async () => {
+  const plan = program([], [], "vocal pop");
+  const draft = require("./songs/dont-make-me-say-it-for-you.json");
+  for (const changed of [false, true]) {
+    let reads = 0;
+    await assert.rejects(compose(plan, "vocal pop", [], 180, null,
+      async () => ({ ...draft, lyrics: reads && changed ? "Different words" : "Same words" }),
+      async () => {
+        if (reads++) throw Error("offline");
+        return { decision: "revise", focus: "lyrics", direction: "Rewrite this hook" };
+      }), /lyric/i);
+  }
+});
+
+test("the first valid lyric still gets a read after a malformed first response", async () => {
+  const plan = program([], [], "vocal pop");
+  const draft = require("./songs/dont-make-me-say-it-for-you.json");
+  let reads = 0, writes = 0;
+  const song = await compose(plan, "vocal pop", [], 180, null,
+    async () => ++writes === 1 ? {} : draft,
+    async () => { reads++; return {decision:"keep"}; });
+  assert.equal(reads, 1);
+  assert.equal(song.lyrics, draft.lyrics);
+});
+
+test("an approved rewrite is the only lyric sent on to recording", async () => {
+  const draft = require("./songs/dont-make-me-say-it-for-you.json");
+  const seen = [];
+  const song = await compose(program([], [], "broken beat"), "broken beat", [], 180, null,
+    async () => seen.length ? draft : { ...draft, lyrics: "Try again" },
+    async (_, input) => {
+      seen.push(JSON.parse(input).draft.lyrics);
+      return seen.length === 1 ? { decision: "revise", direction: "Find the hook" } : {decision:"keep"};
+    });
+  assert.deepEqual(seen, ["Try again", draft.lyrics]);
+  assert.equal(song.lyrics, draft.lyrics);
 });
