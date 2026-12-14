@@ -30,6 +30,18 @@ const requests = [
   ],
 ];
 const simple = `Write an exceptional original song for the requested recording. Use natural, singable language in the listener's requested style. Return only JSON with title, lyrics as a single string with section headers, caption (a 55–95 word description of the music for a recording model), tags (array of genre and sound descriptors), note, and art (style, palette, subject). No existing lyrics or artist names.`;
+// Use a different genre so the example cannot supply the requested story.
+function examplePrompt(id) {
+  const example =
+    id === "dance"
+      ? require("../songs/leave-the-light-off.json")
+      : require("../songs/listen-to-us-now.json");
+  return (
+    `Write one original record. Here is an example from another session. Study how much work the best line does, and how the record makes us hear it differently by the end. Leave the example's words, characters, structure, scene, genre and devices behind. Find an equally strong musical idea native to this request. No commentary. Use the same JSON fields. Caption is a short description for the musicians in English with exact tempo, groove, voices, instruments and the change a listener should hear. Use only section names in brackets on their own lines. Repeat sung words in full. End with [End].\n` +
+    JSON.stringify(example)
+  );
+}
+
 async function main() {
   const [file, dir] = process.argv.slice(2);
   if (!file || !dir || !process.env.AZIZAM_API_KEY)
@@ -44,6 +56,7 @@ async function main() {
       ["baseline", baseline],
       ["single", null],
       ["revised", current],
+      ...(process.argv.includes("--example") ? [["example", null]] : []),
     ]) {
       const dest = path.join(dir, id + "-" + writer + ".json");
       let calls = 0;
@@ -61,6 +74,7 @@ async function main() {
             body: JSON.stringify({
               model,
               max_tokens,
+              ...(writer === "example" ? { response_format: { type: "json_object" } } : {}),
               messages: [
                 { role: "system", content: system },
                 { role: "user", content: user },
@@ -87,8 +101,15 @@ async function main() {
         } else {
           for (let pass = 0; pass < 2; pass++) {
             try {
-              draft = await chat(simple, request + "\nDuration 180 seconds.", 4800);
-              if (typeof draft.lyrics !== "string" || typeof draft.title !== "string")
+              draft =
+                writer === "example"
+                  ? await chat(examplePrompt(id), request + "\n180 seconds.", 1900)
+                  : await chat(simple, request + "\nDuration 180 seconds.", 4800);
+              if (
+                typeof draft.lyrics !== "string" ||
+                typeof draft.title !== "string" ||
+                !draft.caption?.trim()
+              )
                 throw new SyntaxError("expected lyric string");
               break;
             } catch (error) {
@@ -102,8 +123,8 @@ async function main() {
       const saved = JSON.parse(fs.readFileSync(dest));
       if (saved.model !== model || saved.request !== request)
         throw Error("Use a fresh directory for this experiment.");
-      const { title, lyrics } = saved.draft;
-      choices.push({ title, lyrics, writer });
+      const { title, lyrics, caption } = saved.draft;
+      choices.push({ title, lyrics, caption, writer });
       console.log(id, writer, saved.calls, lyrics.length);
     }
     out.push({ id, request, choices });

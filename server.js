@@ -254,7 +254,8 @@ async function writeSong(directive, targetLen) {
   const guest = findListener(directive);
   const references = (guest?.songs || []).map(s => ({...s, source: guest.name + "'s taste"}));
   const tuning = state.directive;
-  if (directive && !tuning.sound) {
+  // Older briefs locked four recurring openings and invented tempo restrictions.
+  if (directive && (!tuning.sound || tuning.sound.variations)) {
     try {
       const sound = await interpret(directive, references, chatJSONFast);
       if (tuning !== state.directive) return null;
@@ -627,7 +628,7 @@ async function generateTrack() {
     timingMethod: "window-v1",
     caption: song.caption, family: song.family,
     referenceFamily: song.referenceFamily,
-    art: song.art, tuningAt: tuning.at, variation: song.variation, influence: song.influence,
+    art: song.art, tuningAt: tuning.at, influence: song.influence,
     tags: song.tags,
     lyrics: song.lyrics,
     timings,

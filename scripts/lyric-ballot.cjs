@@ -45,7 +45,8 @@ function shuffle(items) {
   return result;
 }
 
-function makeBallot(input) {
+function makeBallot(input, field = "lyrics") {
+  if (field !== "lyrics" && field !== "caption") throw Error("Unknown ballot field.");
   validateInputs(input);
   const key = [];
   const blind = shuffle(input).map((row) => {
@@ -53,11 +54,13 @@ function makeBallot(input) {
     const choices = shuffle(
       row.choices.map((choice) => ({
         id: randomUUID(),
-        lyrics: cleanLyrics(choice.lyrics),
+        text: field === "lyrics" ? cleanLyrics(choice.lyrics) : choice.caption,
         writer: String(choice.writer),
         title: String(choice.title),
       })),
     );
+    if (choices.some(({ text }) => typeof text !== "string" || !text.trim()))
+      throw Error("Missing " + field + " for " + row.id);
     key.push({
       id,
       sourceId: row.id,
@@ -66,7 +69,7 @@ function makeBallot(input) {
     return {
       id,
       request: String(row.request || ""),
-      choices: choices.map(({ id: choiceId, lyrics }) => ({ id: choiceId, lyrics })),
+      choices: choices.map(({ id: choiceId, text }) => ({ id: choiceId, [field]: text })),
     };
   });
   return { blind, key };
@@ -115,19 +118,23 @@ function scoreBallot(key, ballot) {
 
 function usage() {
   console.error(
-    "Usage: node scripts/lyric-ballot.cjs make INPUT.json OUTDIR | score OUTDIR BALLOT.json",
+    "Usage: node scripts/lyric-ballot.cjs make INPUT.json OUTDIR [--captions] | score OUTDIR BALLOT.json",
   );
   process.exitCode = 2;
 }
 
 function main(args) {
-  const [command, first, second, extra] = args;
+  const captions = args.length === 4 && args[0] === "make" && args[3] === "--captions";
+  const [command, first, second, extra] = captions ? args.slice(0, 3) : args;
   if (!command || !first || !second || extra) return usage();
   if (command === "make") {
     const outdir = path.resolve(second);
     if (fs.existsSync(path.join(outdir, "blind.json")) || fs.existsSync(path.join(outdir, "key.json")))
       throw Error(`Refusing to overwrite an existing ballot in ${outdir}.`);
-    const { blind, key } = makeBallot(JSON.parse(fs.readFileSync(first, "utf8")));
+    const { blind, key } = makeBallot(
+      JSON.parse(fs.readFileSync(first, "utf8")),
+      captions ? "caption" : "lyrics",
+    );
     fs.mkdirSync(outdir, { recursive: true });
     fs.writeFileSync(path.join(outdir, "blind.json"), JSON.stringify(blind, null, 2) + "\n", {
       mode: 0o644,

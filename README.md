@@ -12,15 +12,14 @@ Live: https://jellyfishjam.vivid.fish (alias: https://radio.vivid.fish)
    library. It weighs a listener request, guest references and recent likes,
    and avoids repeating the same records and sounds. The index uses inferred
    descriptions of songs. It does not analyze the source recordings.
-2. **Write the arrangement.** The writer interprets a request into a sound description
-   and four contrasting ways to arrange it. If that step fails, the original
-   words still reach the songwriter. Eighteen references have handwritten
-   arrangement ideas, with no selection bonus. For vocal
-   songs, a quick writing session proposes three hooks. The writer develops
-   a lyric and a recording brief with the tempo, phrasing, lead, rhythmic
-   feel and an arrangement change. A separate call to the writer checks the draft against
-   recent lyrics and production notes. It can request one specific revision
-   before rendering. A failed review leaves a structurally valid draft intact.
+2. **Write the arrangement.** The station remembers the requested sound.
+   Each vocal song gets three fresh ideas pairing a sung hook with a musical
+   response. The pitch writer sees the opening descriptions of up to six recent
+   records for the same request. The songwriter gets the pitches without
+   those older descriptions. Light library influence supplies musical tags
+   without the reference title. An editor checks the current draft for language,
+   phrasing and musical fit and can request one correction before recording.
+   The writer can continue if a pitch or editorial call fails.
 3. **Render the music.** The gateway’s music model
    receives the full recording brief and lyrics. Display tags stay separate.
    The target is 150–240 seconds, with up to 25 seconds of headroom.
@@ -105,8 +104,13 @@ real audio encoding without spending gateway time. Run
 `node scripts/blind-listen.cjs runtime/takes` creates a standalone listening
 page from an array in `arrangements.json` (title, tags and lyrics) and two
 level-matched MP3s per zero-based index, named `0-ace-music-v1-flash.mp3`
-and `0-yue2-song.mp3`. Take order is randomized for each pair. Exported
-picks include recording hashes and whether the models were revealed first.
+and `0-yue2-song.mp3`. To compare different writers, give each request a
+neutral `title` and a `takes` array of two objects with `model`, `file`, `caption`
+and `words`. Use the same source order in every pair. The player shuffles
+requests and balances the first source on each open. Exported picks include
+recording hashes, unique seconds played, duration, listening time at choice
+and whether the credits were revealed first. Exclude unblinded responses and
+choices made before hearing both takes. Count each request once per listener.
 This is a private listening test. It neither sends feedback nor trains a model.
 
 ## Refreshing the taste
@@ -148,3 +152,22 @@ the three-way comparison. The one-call writer needed a JSON format clarification
 during the run. Both readers passed four basic checks but only one preferred
 both traditional lyric excerpts to paraphrases. Both missed a Spanish agreement
 error. These are screening results, with no human preference or audio comparison.
+
+### Comparing writing and production separately
+
+Use a fresh output directory for each model. Add `--example` to the study
+command to try a single draft with a complete original song in another genre
+as an example. The house request gets *Leave the Light Off*. The other five
+get *Listen to Us Now*. This arm requests JSON mode, so use a compatible
+gateway. These are development briefs. Keep new requests aside for validation.
+
+```sh
+node scripts/lyric-study.cjs runtime/study/old.cjs runtime/experiment --example
+node scripts/lyric-ballot.cjs make runtime/experiment/inputs.json runtime/experiment/words
+node scripts/lyric-ballot.cjs make runtime/experiment/inputs.json runtime/experiment/sound --captions
+```
+
+The two ballots have separate random IDs and keys. Score each against its
+own directory. Compare the style descriptions without titles, lyrics or
+writer labels. Check whether a preference survives a change in order. A
+recording is still needed to hear whether the described changes came through.

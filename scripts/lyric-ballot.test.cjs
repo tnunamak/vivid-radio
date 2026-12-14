@@ -96,3 +96,16 @@ test("filesystem mode writes a readable ballot and a private key", (t) => {
   assert.equal(JSON.parse(fs.readFileSync(path.join(root, "blind.json"))).length, 1);
   assert.equal(fs.statSync(path.join(root, "key.json")).mode & 0o777, 0o600);
 });
+
+test("caption ballots isolate the sound brief and keep the scoring key separate", () => {
+  const input = structuredClone(source);
+  input[0].choices[0].caption = "Alto over piano.";
+  input[0].choices[1].caption = "Tenor with brass.";
+  const { blind, key } = makeBallot(input, "caption");
+  assert.doesNotMatch(JSON.stringify(blind), /lyrics|Original draft|baseline|revised|A line/);
+  const winner = blind[0].choices.find((c) => c.caption === "Tenor with brass.").id;
+  const vote = { id: blind[0].id, winner, reason: "The brass answers the lead." };
+  assert.equal(scoreBallot(key, [vote]).decisions[0].winner, "revised");
+  assert.doesNotMatch(JSON.stringify(makeBallot(input).blind), /caption|Alto over piano/);
+  assert.throws(() => makeBallot(source, "caption"), /Missing caption/);
+});

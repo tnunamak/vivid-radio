@@ -191,7 +191,7 @@ test("request only keeps the studio brief independent of the owner's library", a
   );
 });
 
-test("the editor can recognize a repeated idea, preserve the hook and request one revision", async () => {
+test("the editor gets only the current lyric and can request one targeted revision", async () => {
   const recent = [{ title: "Old", lyrics: "I rehearsed leaving", note: "A disappearing kick" }];
   const plan = program(songs, recent, "sparse neon dance chant");
   const draft = {
@@ -221,8 +221,8 @@ test("the editor can recognize a repeated idea, preserve the hook and request on
       reads++;
       const { brief, draft: copy } = JSON.parse(input);
       assert.deepEqual(copy, draft);
-      assert.equal(brief.recentRecords[0].sound, recent[0].note);
-      assert.equal(brief.recentRecords[0].lyric, recent[0].lyrics);
+      assert.equal(brief.listener, "sparse neon dance chant");
+      assert.ok(!input.includes(recent[0].lyrics));
       return { decision: "revise", direction: "Keep Neon! Switch the bass to triplets." };
     },
   );
@@ -246,4 +246,77 @@ test("an unavailable editor does not discard an original instrumental", async ()
     },
   );
   assert.equal(song.title, "Air");
+});
+
+test("a long tuning does not replay four cached arrangements or import unrelated requests", async () => {
+  const request = "intimate broken beat";
+  const variations = ["rain", "sine", "piano", "voice"];
+  const recent = variations.map((variation) => ({
+    variation,
+    title: variation,
+    caption: "Already played " + variation,
+    directive: request,
+  }));
+  recent.unshift({ directive: "another request", caption: "Unrelated track" });
+  const plan = program([], recent, request, [], random, { influence: 0, sound: { variations } });
+  assert.equal(plan.variation, undefined);
+  await compose(plan, request, recent, 180, null, async (_, user) => {
+    const brief = JSON.parse(user);
+    assert.equal(brief.listener, request);
+    assert.deepEqual(
+      brief.recentOpenings,
+      variations.map((v) => "Already played " + v),
+    );
+    assert.doesNotMatch(user, /Unrelated track/);
+    return { title: "New", caption: "a".repeat(100), tags: ["pop"], lyrics: "Give me a new line" };
+  });
+});
+
+test("instrumentals with section labels alone still reach the renderer as instrumental", async () => {
+  const draft = {
+    title: "Answer",
+    tags: ["dub"],
+    caption: "a".repeat(100),
+    lyrics: "[Intro]\n[Instrumental]\n[End]",
+  };
+  const request = "dub instrumental only";
+  const result = await compose(program([], [], request), request, [], 150, null, async () => draft);
+  assert.equal(result.lyrics, "[Instrumental]");
+  assert.ok(rejection(draft, []));
+});
+
+test("a light library influence carries sound, while recent lyrics stay out of all calls", async () => {
+  const request = "a broken beat";
+  const plan = program(
+    [{ artist: "Unrelated", title: "A stolen phrase", tags: ["shuffling hats"] }],
+    [],
+    request,
+  );
+  const recent = [
+    { directive: request, title: "Night", lyrics: "Someone left again", caption: "Bell intro" },
+  ];
+  const inspect = (input) => assert.doesNotMatch(input, /stolen phrase|Someone left again/);
+  await compose(
+    plan,
+    request,
+    recent,
+    150,
+    async (_, input) => {
+      inspect(input);
+      assert.match(input, /Bell intro/);
+      return { pitches: [{ hook: "Morning", arrangement: "Bass entrance" }] };
+    },
+    async (_, input) => {
+      inspect(input);
+      assert.match(input, /Bass entrance/);
+      assert.match(input, /shuffling hats/);
+      assert.doesNotMatch(input, /Bell intro/);
+      return { title: "Morning", caption: "x".repeat(110), tags: ["dub"], lyrics: "Morning" };
+    },
+    async (_, input) => {
+      inspect(input);
+      assert.doesNotMatch(input, /Bell intro/);
+      return { decision: "keep" };
+    },
+  );
 });
