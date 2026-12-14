@@ -6,7 +6,8 @@ import ts from "typescript"
 // so an accidental read of a player variable fails before the browser run.
 for (const [file, allowed] of [
   ["public/jellyfish.js", []],
-  ["public/world.js", ["THREE", "createVoyage", "createJellyfish", "createTrail", "createShoal",
+  ["public/chase.js", []], ["public/look.js", []],
+  ["public/world.js", ["THREE", "createChase", "createLook", "createVoyage", "createJellyfish", "createTrail", "createShoal",
     "createStick", "createIdleGuide", "createWorldClock", "createRhythm", "createMusicFrame", "jellyStroke"]]
 ]) {
   test(file+" reads only its declared collaborators and browser globals", () => {

@@ -29,7 +29,7 @@ function mountWorld(player, host = {}) {
     lensBtn.disabled = true;
     lensBtn.title = "3D lenses are unavailable; the station is still live";
   }
-  if (!window.THREE || !canvas || !window.createVoyage) { useFlatWorld(); return; }
+  if (!window.THREE || !canvas || !window.createVoyage || !window.createLook || !window.createChase) { useFlatWorld(); return; }
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "low-power" }); }
   catch { useFlatWorld(); return; }
   const updateLensLabel = () => {
@@ -247,12 +247,12 @@ function mountWorld(player, host = {}) {
     voyage.respond(detail.kind,detail.group);
     if(detail.group){roomWave=true;tapPulse=true;voyageGlow=1;}
   });
-  const previousCenter=new THREE.Vector3(), travelDelta=new THREE.Vector3();
+  const look=createLook(), chase=createChase(THREE,camera,voyage.guideEye);
   const sightline=new THREE.Line3(), nearest=new THREE.Vector3();
   const raycaster=new THREE.Raycaster(), pointerNdc=new THREE.Vector2();
-  const followables=[{j:lead,label:"the lead"},...school.map((m,i)=>({j:m.j,label:"schoolmate "+(i+1)})),
-    {j:juvenile,label:"the arriving jelly"},...archivePool.map((m,i)=>({j:m.j,label:"archive jelly "+(i+1)})),
-    ...motePool.map((m,i)=>({j:m.j,label:"listener jelly "+(i+1)}))];
+  const followables=[{j:lead,id:"lead",label:"the lead"},...school.map((m,i)=>({j:m.j,id:"school:"+i,label:"schoolmate "+(i+1)})),
+    {j:juvenile,id:"arrival",label:"the arriving jelly"},...archivePool.map((m,i)=>({j:m.j,slot:m,label:"archive jelly "+(i+1)})),
+    ...motePool.map((m,i)=>({j:m.j,slot:m,label:"listener jelly "+(i+1)}))];
   const shoal=createShoal(THREE,followables);
   function releaseFollow(){
     if(!followed)return;
@@ -267,8 +267,7 @@ function mountWorld(player, host = {}) {
     tapPulse=true;
     $("release").textContent=(item.body ? item.label+" · " : "")+"Exit follow ×";
     voyage.resumeTour();
-    yaw=pitch=yawVel=pitchVel=panX=panY=0;
-    camDist=12;
+    look.reset();
     window.dispatchEvent(new CustomEvent("jam:follow",{detail:{active:true,label:item.label}}));
   }
   window.addEventListener("jam:release",releaseFollow);
@@ -491,8 +490,6 @@ function mountWorld(player, host = {}) {
   /* ---- controls: mobile-game standard. One finger orbits anywhere (free
      azimuth, full polar range). Two fingers pan the focus and pinch to zoom.
      Double-tap recenters on the school. A plain tap still pulses it. ---- */
-  let yaw = 0, pitch = 0, camDist = 12.0, panX = 0, panY = 0;
-  let yawVel = 0, pitchVel = 0;
   let holdStart=-1, explainedCoast=false;
   const pts = new Map();
   const down=new Set(), aimAngles=new THREE.Euler(0,0,0,"YXZ");
@@ -505,8 +502,7 @@ function mountWorld(player, host = {}) {
     down.clear();
     releaseFollow();
     voyage.resumeTour();
-    yaw=pitch=yawVel=pitchVel=panX=panY=0;
-    camDist=12;
+    look.reset();
   }
   window.addEventListener("keydown",e=>{
     if(!canFly() || !moves.has(e.code) || e.ctrlKey || e.altKey || e.metaKey)return;
@@ -519,7 +515,7 @@ function mountWorld(player, host = {}) {
     if(!canFly() || e.ctrlKey)return;
     e.preventDefault();
     const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1);
-    camDist=clamped(camDist*Math.exp(clamped(delta,-300,300)*.0013),3.2,46);
+    look.wheel(delta);
   },{passive:false});
 
   // A short tap still selects. A left-thumb drag becomes a floating stick,
@@ -534,7 +530,6 @@ function mountWorld(player, host = {}) {
   let stickId=null,stickX=0,stickZ=0,wasMoving=false;
   const pivot=createStick({radius:46});
   const idle=createIdleGuide(35);
-  let settling=false;
   const noteInput=()=>idle.touch(nowMs()/1000);
   for(const type of ["pointerdown","pointermove","pointerup","wheel","keydown","touchstart"])
     window.addEventListener(type,noteInput,{passive:true,capture:true});
@@ -554,7 +549,7 @@ function mountWorld(player, host = {}) {
     pts.clear();
     twoFinger=false;
     holdStart=-1;
-    yawVel=pitchVel=0;
+    look.stop();
   }
   window.addEventListener("blur",clearInput);
   document.addEventListener("visibilitychange",clearInput);
@@ -608,7 +603,7 @@ function mountWorld(player, host = {}) {
       lastTap=nowMs();
     }
     if(holdStart>=0 && nowMs()-holdStart>390){
-      yawVel=pitchVel=0;
+      look.stop();
       if(voyage.free && !explainedCoast && !document.body.classList.contains("immersive")){
         explainedCoast=true;
         jamToast("Tap open space to stop · Double tap for the guided ride");
@@ -641,21 +636,14 @@ function mountWorld(player, host = {}) {
     }
     if (pts.size === 1 || stickId!==null) {
       if(moved>8 && nowMs()-holdStart<390)holdStart=-1;
-      yaw -= dx * 0.005;
-      pitch += dy * 0.004;
-      yawVel = -dx * 0.005; pitchVel = dy * 0.004;
+      look.drag(dx,dy);
       // Once riding, a look drag aims the animal even before thrust.
       if(followed && !voyage.free && moved>8 && stickId===null)voyage.brake();
-      /* unclamped: wrap through the poles so the orbit never sticks at top or bottom */
-      pitch = ((pitch + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
     } else if (pts.size === 2) {
       const [a, b] = [...pts.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
-      if (pinchD > 0 && d > 0) camDist = Math.max(3.2, Math.min(46, camDist * (pinchD / d)));
-      pinchD = d;
-      const k = camDist * 0.0016;
-      panX = Math.max(-24, Math.min(24, panX - dx * k));
-      panY = Math.max(-24, Math.min(24, panY + dy * k));
+      look.pinch(pinchD,d,dx,dy);
+      pinchD=d;
     }
   });
 
@@ -677,8 +665,6 @@ function mountWorld(player, host = {}) {
   window.addEventListener("resize", () => { resize(); requestWorld(); });
   resize();
 
-  const _right = new THREE.Vector3(), _up = new THREE.Vector3(), _focus = new THREE.Vector3();
-  const camTarget = new THREE.Vector3(), focusGoal = new THREE.Vector3();
   camera.position.set(0, 1.3, 12);
   let frameId = 0, lost = false, worldTime = 0, worldFrames = 0, tick=0, dropped=0;
   const clock=createWorldClock(), rhythm=createRhythm(), sampleMusic=createMusicFrame();
@@ -740,7 +726,6 @@ function mountWorld(player, host = {}) {
   audio.addEventListener("emptied",()=>{sounding="";live?.select("");});
   if (!audio.paused) followAudio();
 
-  let swimHeading=0, swimLift=0, cruiseMix=1;
   function airingKey(track) {
     return player.mode+"/"+(track?.id||"")+"/"+(player.mode==="live"?track?.startedAt||0:0);
   }
@@ -813,14 +798,14 @@ function mountWorld(player, host = {}) {
     };
     const manual=readFlight();
     const turning=Number(down.has("ArrowLeft"))-Number(down.has("ArrowRight"))-stickX;
-    if(turning)yaw+=turning*dt*1.95;
+    look.turn(turning,dt);
     // Camera elevation and the over-the-shoulder offset are composition
     // choices. Swimming forward must not slowly steer us into a dive.
     if(followed && (!followed.j.group.visible || (followed.j===juvenile && !juvenileState)))releaseFollow();
     const selected=followed?.body?null:followed?.j || lead;
     const step=reduced?0:dt;
     shoal.prepare(selected,voyage.origin,step);
-    voyage.pilot.aim.setFromEuler(aimAngles.set(-pitch,yaw,0));
+    voyage.pilot.aim.setFromEuler(aimAngles.set(-look.pitch,look.yaw,0));
     voyage.pilot.following=!!followed;
     voyage.pilot.radius=selected ? shoal.state(selected).radius : 1;
     const flying=pts.size===1 && !twoFinger && now-holdStart>390 && holdStart>=0;
@@ -831,14 +816,9 @@ function mountWorld(player, host = {}) {
     // Quiet for 35 s while flying by hand: hand the swim back to the guide.
     // Velocity and camera already ease, so only the look offset needs unwinding.
     const busy=steering || turning!==0 || pts.size>0 || stickId!==null || down.size>0 || !canFly();
-    if(idle.update(now/1000,busy,voyage.free)){voyage.resumeTour();settling=true;}
-    if(busy)settling=false;
-    if(settling){
-      const k=1-Math.exp(-dt*.9);
-      yaw=((yaw+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;
-      yaw-=yaw*k;pitch-=pitch*k;panX-=panX*k;panY-=panY*k;
-      if(Math.abs(yaw)+Math.abs(pitch)+Math.abs(panX)+Math.abs(panY)<.004){yaw=pitch=panX=panY=0;settling=false;}
-    }
+    const resumed=idle.update(now/1000,busy,voyage.free);
+    if(resumed)voyage.resumeTour();
+    look.handback(resumed,busy,dt);
     // A turn in place changes the swimmer's heading as well as the camera.
     if(turning && !manual)voyage.brake();
     if(voyage.free && !manual && !flying && (turning || pts.size===1 && moved>8))
@@ -856,13 +836,6 @@ function mountWorld(player, host = {}) {
     }
     voyage.update(t,step,camera,music,wave,flying,tier,intent);
 
-    const turn=voyage.glide*.32;
-    if(voyage.velocity.lengthSq()>.01){
-      const horizontal=Math.hypot(voyage.velocity.x,voyage.velocity.z);
-      if(horizontal>.05)swimHeading=Math.atan2(-voyage.velocity.x,-voyage.velocity.z);
-      swimLift=Math.atan2(voyage.velocity.y,horizontal);
-    }
-    const lean=swimHeading,lift=swimLift;
     for(const item of archivePool){
       item.j.group.visible=item.key!==null && (item.rank<populations[tier] || item.j===selected);
       const radius=shoal.state(item.j).radius;
@@ -893,12 +866,7 @@ function mountWorld(player, host = {}) {
     domeMat.uniforms.uTime.value = t;
     domeMat.uniforms.uEnergy.value = Math.min(1,slowLevel+voyageGlow*.10);
     domeMat.uniforms.uBeat.value = music.shimmer*.84+voyageGlow*.06;
-    if(steering || voyage.free)yawVel=pitchVel=0;
-    if (!pts.size && !reduced) {           /* orbit inertia: the world keeps gliding */
-      yaw += yawVel*dt*60; pitch += pitchVel*dt*60;
-      pitch = ((pitch + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-      const coast=Math.pow(.94,dt*60); yawVel*=coast; pitchVel*=coast;
-    }
+    look.coast(steering || voyage.free,pts.size>0,reduced,dt);
     const st = domeMat.uniforms.uTint.value, blend = 1 - Math.exp(-dt * 1.45);
     st.x += (.76 + worldTint.r * .24 - st.x) * blend;
     st.y += (.76 + worldTint.g * .24 - st.y) * blend;
@@ -915,38 +883,10 @@ function mountWorld(player, host = {}) {
         lastTarget.traverse(o=>{if(o.material)o.material.depthTest=true;});
       if(!riding)targetGroup.traverse(o=>{if(o.material)o.material.depthTest=false;});
     }
-    const cruiseGoal=voyage.free || reduced || followed ? 0 : 1;
-    cruiseMix=!worldFrames || reduced || followed ? cruiseGoal : cruiseMix+(cruiseGoal-cruiseMix)*(1-Math.exp(-dt*1.4));
-    const cruise=cruiseMix;
-    const sight=voyage.encounter, point=sight.point;
-    const attention=cruise*sight.weight;
-    const angleToSubject=Math.atan2(targetGroup.position.x-point.x,Math.max(6,targetGroup.position.z-point.z));
-    const shoulder=riding ? (followed.span===22 ? .83 : 0) : voyage.free ? .09 : .28;
-    const ang=yaw+shoulder+cruise*(lean*.68+.30*Math.sin(turn*.64))*(1-attention)+attention*angleToSubject*.9;
-    const elevation=pitch+(riding ? (followed.span===15 ? .55 : .38) : .34)+cruise*(.15*Math.sin(turn*.83)-lift*.48)*(1-attention)
-      +attention*clamped((6-point.y)*.026,-.18,.14);
-    _right.setFromMatrixColumn(camera.matrix,0); _up.setFromMatrixColumn(camera.matrix,1);
-    const drift=cruise*1.18*Math.sin(turn*.64)*Math.min(1,camDist/12)*(1-.85*attention);
-    focusGoal.copy(targetGroup.position).addScaledVector(_right,panX+drift).addScaledVector(_up,panY+(riding?1.25:.62*size)+cruise*(1.04+.83*Math.sin(turn*.83)+attention*.68));
-    const ease=!worldFrames || reduced ? 1 : 1-Math.exp(-dt*(steering || turning ? 9 : 3.65));
-    // Transfer the swimmer's motion exactly. Only ease changes of viewpoint.
-    if(targetGroup===lastTarget){
-      travelDelta.subVectors(targetGroup.position,previousCenter);
-      _focus.add(travelDelta);
-      camera.position.add(travelDelta);
-    }
-    previousCenter.copy(targetGroup.position);
     lastTarget=targetGroup;
-    _focus.lerp(focusGoal,ease);
-    const framing=riding ? (followed.span===15?1.85:2.15)*Math.max(1,.76/camera.aspect) : followed ? Math.max(.29,size*.84) : 1.31+cruise*(.31*Math.sin(turn*.71)+.12*Math.sin(turn*1.61)+.29*attention)+.055*music.energy;
-    const distance=camDist*framing*Math.max(1,.45/camera.aspect);
-    const horiz=Math.cos(elevation)*distance;
-    camTarget.set(focusGoal.x+Math.sin(ang)*horiz,focusGoal.y+Math.sin(elevation)*distance,focusGoal.z+Math.cos(ang)*horiz);
-    voyage.guideEye(camTarget,cruise*(1-THREE.MathUtils.smoothstep(Math.abs(yaw)+Math.abs(pitch)+Math.abs(panX)+Math.abs(panY),0,.42)));
-    camera.position.lerp(camTarget,ease);
-    camera.up.set(-Math.sin(ang)*Math.sin(elevation),Math.cos(elevation),-Math.cos(ang)*Math.sin(elevation));
-    camera.lookAt(_focus);
-    if(!reduced && !followed)camera.rotateZ(.047*Math.sin(t*.27)+pitchRoll*.023);
+    const attention=chase.update({dt,t,reduced,first:!worldFrames,free:voyage.free,steering,turning,
+      subject:followed?.id ?? followed?.slot?.incarnation ?? null,position:targetGroup.position,size,velocity:voyage.velocity,
+      sight:voyage.encounter,turn:voyage.glide*.32,energy:music.energy,pitchRoll,look});
     // A nearer bell can fill the whole screen when following a tiny swimmer.
     // Let it dissolve only as it crosses the line of sight.
     sightline.set(camera.position,targetGroup.position);
@@ -957,7 +897,7 @@ function mountWorld(player, host = {}) {
       const alpha=j.group===targetGroup ? 1 :
         THREE.MathUtils.smoothstep(nearest.distanceTo(pos)/radius,.8,1.85);
       // Reveal an approaching animal behind the lead without losing the guide.
-      const reveal=!followed && j===lead && voyage.mounts.some(m=>(m.j.group.visible && m.j.group.position.distanceToSquared(point)<.01));
+      const reveal=!followed && j===lead && voyage.mounts.some(m=>(m.j.group.visible && m.j.group.position.distanceToSquared(voyage.encounter.point)<.01));
       j.fade((j.range??1)*(riding?alpha*.52:reveal?1-.66*attention:alpha), alpha);
     }
 
@@ -990,8 +930,7 @@ function mountWorld(player, host = {}) {
   // Slot labels are reused. Never expose the listener key to the lab.
   function subject(item){
     if(!item)return null;
-    const slot=archivePool.find(m=>m.j===item.j) || motePool.find(m=>m.j===item.j);
-    return slot ? item.label+"#"+slot.incarnation : item.id ?? item.label;
+    return item.slot ? item.label+"#"+item.slot.incarnation : item.body ? item.id : item.label;
   }
   host.attach?.({ renderer, camera, frame, rt, measurePitch, followAudio,
     subject:()=>subject(followed), targets:()=>[...followables,...voyage.mounts]
@@ -999,11 +938,11 @@ function mountWorld(player, host = {}) {
       .map(m=>({id:subject(m),position:m.j.group.position.clone().project(camera).toArray()})) });
   requestWorld();
   window.__jam = {
-    get dist() { return camDist; },
-    get yaw() { return yaw; },
-    get pitch() { return pitch; },
+    get dist() { return look.camDist; },
+    get yaw() { return look.yaw; },
+    get pitch() { return look.pitch; },
     get follow() { return followed?.label || null; },
-    get pan() { return [panX, panY]; },
+    get pan() { return [look.panX, look.panY]; },
     get style() { return styleIdx; },
     get world() { return { direction:directed, answering:shoal.bodies.filter(b=>b.swim.active && b.swim.glow>.1).length, beatCount:voyage.music.count, tick, dropped, velocity:voyage.velocity.toArray(), contact:voyage.pilot.contact, location:voyage.origin.toArray(), travel:voyage.distance, flight:voyage.hovering?"hover":voyage.free?"cruise":"guided", music:{...voyage.music}, archive: archivePool.filter(x => x.j.group.visible).length,
       stars: starCount, shelf: motePool.filter(x => x.j.group.visible).length,
