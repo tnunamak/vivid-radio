@@ -332,12 +332,10 @@ function run(cmd, args) {
 
 // A streamed FLAC need not have a duration header. Decode once, off the
 // event loop, and measure actual samples including the last second.
-async function measure(file) {
-  const pcm = await new Promise((resolve, reject) => {
-    execFile("ffmpeg", ["-v","error","-xerror","-i",file,"-ac","1","-ar","8000","-f","s16le","-"],
-      {encoding:"buffer",maxBuffer:16*1024*1024,timeout:30000},
-      (err, out) => err ? reject(err) : resolve(out));
-  });
+const scores = require("./recording-score");
+async function measure(file, masterId) {
+  const pcm = await scores.decode(file);
+  if (masterId) scores.prepare(masterId,file,pcm);
   let sum = 0, tail = 0, quiet = 0, longest = 0;
   for (let i = 0; i < pcm.length; i += 2) {
     const sample = pcm.readInt16LE(i) / 32768;
@@ -689,7 +687,7 @@ async function generateTrack(cancel) {
   setStage("mastering", `mastering "${song.title}"`);
   const pp = await postProcess(flacPath, id);
   try {
-    const master = await measure(pp.file);
+    const master = await measure(pp.file, id);
     pp.duration = master.duration;
     if (master.duration < 60 || master.rms < 0.002 || master.silence > 10)
       throw Error("Master failed audio check: " + JSON.stringify(master));
@@ -814,6 +812,7 @@ app.use(express.json());
 const audience=require("./room").createRoom({app,dir:CONFIG.dataDir,current:()=>state.current,trackInfo});
 const catalog=require("./catalog").installCatalog(app,CONFIG.dataDir,()=>state,trackInfo,recordDirectory,saveState);
 require("./tv").installTV(app);
+scores.install(app,trackInfo,recordDirectory);
 app.get("/tv", (_req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
 require("./moments").installMoments(app,CONFIG.dataDir,TRACKS_DIR,trackInfo);
 app.use(express.static(path.join(__dirname, "public")));

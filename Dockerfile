@@ -1,3 +1,10 @@
+FROM node:22-alpine AS score-build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --include=dev
+COPY world ./world
+RUN ./node_modules/.bin/tsc -p world
+
 FROM node:22-alpine
 
 RUN apk add --no-cache ffmpeg
@@ -5,7 +12,8 @@ RUN apk add --no-cache ffmpeg
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
-COPY server.js catalog.js room.js tv.js director.js skip-votes.js lyric-alignment.js moments.js ./
+COPY --from=score-build /app/runtime/world/core ./runtime/world/core
+COPY recording-score.js server.js catalog.js room.js tv.js director.js skip-votes.js lyric-alignment.js moments.js ./
 COPY public ./public
 COPY data ./data
 

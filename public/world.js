@@ -714,6 +714,28 @@ function mountWorld(player, host = {}) {
     return clamped(Math.log2((rate / (chosen || bestLag)) / 185), -.88, .88);
   }
 
+  // Bind cues to the media that actually started. Station metadata may
+  // already describe the next song while the old source is still playing.
+  let live, loading, sounding="", directed=null;
+  async function followAudio() {
+    const id = new URL(audio.currentSrc || audio.src, location.href).pathname.match(/^\/audio\/([a-f0-9]{16})$/)?.[1] || "";
+    sounding=id;
+    if (!id || motion.matches || host.direction) return;
+    try {
+      loading ??= import("/api/direction-v1/live.mjs");
+      const {liveDirection} = await loading;
+      if (sounding!==id) return;
+      live ??= liveDirection(async key=>{
+        const res=await fetch("/api/score/"+key,{signal:AbortSignal.timeout(10000)});
+        return res.status===200 ? res.json() : null;
+      });
+      await live.select(id);
+    } catch { loading=null; } // The spectrum continues to drive the scene.
+  }
+  audio.addEventListener("playing",followAudio);
+  audio.addEventListener("emptied",()=>{sounding="";live?.select("");});
+  if (!audio.paused) followAudio();
+
   let swimHeading=0, swimLift=0, cruiseMix=1;
   function frame(now) {
     frameId = 0;
@@ -816,9 +838,13 @@ function mountWorld(player, host = {}) {
       voyage.aimCourse();
     if(document.body.classList.contains("steering")!==steering)
       document.body.classList.toggle("steering",steering);
-    const intent = reduced ? null : host.direction?.(a);
-    if (host.direction) {
-      camera.fov = 58 + (steering || voyage.free ? 0 : intent?.lens ?? 0);
+    const manualView=steering || voyage.free;
+    const intent = reduced ? null : host.direction ? host.direction(a)
+      : sounding && sounding===track?.id ? live?.sample(sounding,a,manualView) : null;
+    directed=intent ?? null;
+    const fov=58+(manualView ? 0 : intent?.lens ?? 0);
+    if (camera.fov!==fov) {
+      camera.fov=fov;
       camera.updateProjectionMatrix();
     }
     voyage.update(t,step,camera,music,wave,flying,tier,intent);
@@ -954,7 +980,7 @@ function mountWorld(player, host = {}) {
     useFlatWorld();
   }, { once: true });
   sea.style.display = "none";
-  host.attach?.({ renderer, frame, rt, measurePitch });
+  host.attach?.({ renderer, frame, rt, measurePitch, followAudio });
   requestWorld();
   window.__jam = {
     get dist() { return camDist; },
@@ -963,7 +989,7 @@ function mountWorld(player, host = {}) {
     get follow() { return followed?.label || null; },
     get pan() { return [panX, panY]; },
     get style() { return styleIdx; },
-    get world() { return { answering:shoal.bodies.filter(b=>b.swim.active && b.swim.glow>.1).length, beatCount:voyage.music.count, tick, dropped, velocity:voyage.velocity.toArray(), contact:voyage.pilot.contact, location:voyage.origin.toArray(), travel:voyage.distance, flight:voyage.hovering?"hover":voyage.free?"cruise":"guided", music:{...voyage.music}, archive: archivePool.filter(x => x.j.group.visible).length,
+    get world() { return { direction:directed, answering:shoal.bodies.filter(b=>b.swim.active && b.swim.glow>.1).length, beatCount:voyage.music.count, tick, dropped, velocity:voyage.velocity.toArray(), contact:voyage.pilot.contact, location:voyage.origin.toArray(), travel:voyage.distance, flight:voyage.hovering?"hover":voyage.free?"cruise":"guided", music:{...voyage.music}, archive: archivePool.filter(x => x.j.group.visible).length,
       stars: starCount, shelf: motePool.filter(x => x.j.group.visible).length,
       following: followed?.label, crossing, hue: toHue, juvenile: juvenileState, frames: worldFrames, reduced: motion.matches, tier }; },
   };

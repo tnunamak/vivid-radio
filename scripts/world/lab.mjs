@@ -11,7 +11,7 @@ const [file,startArg="auto",secondsArg="6",size="390x844",variant="directed",tie
 const [width,height]=size.split("x").map(Number), seconds=Number(secondsArg), tier=Number(tierArg), seed=Number(seedArg)
 if (!file || ![width,height,seconds,tier,seed].every(Number.isSafeInteger) ||
     !/^[0-9]+x[0-9]+$/.test(size) || width<100 || height<100 || width*height>4200000 ||
-    seconds<1 || seconds>60 || tier<0 || tier>3 || !["base","directed","reduced"].includes(variant))
+    seconds<1 || seconds>60 || tier<0 || tier>3 || !["base","directed","reduced","live"].includes(variant))
   throw Error("npm run world:lab -- FILE [startSeconds|auto] [1..60 seconds] [390x844] [directed|base|reduced] [tier 0..3] [seed]")
 
 const ff=(args)=>execFileSync("ffmpeg",["-v","error","-nostdin",...args],{maxBuffer:64*1024*1024})
@@ -70,21 +70,24 @@ try {
     const u=new URL(route.request().url()), path=u.pathname
     if(u.origin!=="https://world.invalid")return route.abort()
     if(path==="/")return route.fulfill({contentType:"text/html",body:html})
+    if(/^\/api\/direction-v1\/(score|direction|live)\.mjs$/.test(path))
+      return route.fulfill({path:"runtime/world/core/"+path.split("/").pop(),contentType:"text/javascript"})
+    if(path==="/api/score/"+id.slice(0,16))return route.fulfill({json:{id:id.slice(0,16),sheet}})
     if(path==="/clip" && clip)return route.fulfill({contentType:"audio/wav",body:clip})
     if(path==="/vendor/three-160.min.js")return route.fulfill({path:"node_modules/three/build/three.min.js"})
     if(/^\/[\w.-]+\.(js|css)$/.test(path))return route.fulfill({path:"public"+path})
     return route.fulfill({status:404})
   })
-  await page.addInitScript(({n,tier})=>{
+  await page.addInitScript(({n,tier,variant})=>{
     Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296)
     window.labHost={
       fixedTier:tier,
       attach:rig=>{window.rig=rig},
-      direction:()=>window.intent,
+      direction:variant==="live"?undefined:()=>window.intent,
       beforeDraw:()=>{window.drawStart=performance.now()}
     }
     window.requestAnimationFrame=()=>1
-  },{n:seed,tier})
+  },{n:seed,tier,variant})
   await page.goto("https://world.invalid/")
   if(errors.length)throw Error(errors.join("\n"))
   const info=await page.evaluate(async ({sheet,frames,seed,warmup,commands,saved})=>{
@@ -95,6 +98,10 @@ try {
     const track={id:sheet.recording.slice(0,16),durationSec:sheet.durationMs/1000,startedAt:1,tags:"",title:""}
     state={current:track,history:[],queue:[],likes:{}}
     window.dispatchEvent(new CustomEvent("jam:station-state",{detail:state}))
+    if(!labHost.direction){
+      Object.defineProperty(audio,"currentSrc",{value:"https://world.invalid/audio/"+track.id})
+      await window.rig.followAudio()
+    }
     const tape=saved??[]
     if(!saved){
       const ctx=new OfflineAudioContext(1,Math.ceil((frames.length/60+.3)*44100),44100)

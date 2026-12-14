@@ -34,6 +34,10 @@ try {
   assert.ok(calm.path.every(p=>p.every(v=>v===0)))
   assert.ok(!base.last.equals(directed.last),"Releasing the flock must change the image")
   assert.ok(base.middle.equals(directed.middle),"At the zero crossing, no previous lens offset should remain")
+  const live=run("live","320x512",2,30,"",directed.file)
+  assert.deepEqual(live.path,directed.path)
+  assert.ok(live.middle.equals(directed.middle) && live.last.equals(directed.last),
+    "The production score loader must render the same release as the lab")
   const turn="scripts/world/turn.json"
   const slow=run("directed","320x512",2,15,turn)
   const fast=run("directed","320x512",2,60,"",slow.file)
@@ -45,5 +49,5 @@ try {
     for(const key of ["tick","flight","location","velocity","yaw","beat","answering"])
       assert.deepEqual(s[key],fast.samples[i*4][key],key+" drifted at tick "+s.tick)
   }
-  console.log("Verified 1,170 frames, including 90 common turn samples at 15 and 60 fps.")
+  console.log("Verified 1,350 frames, including 90 common turn samples at 15 and 60 fps.")
 } finally {rmSync(dir,{recursive:true,force:true})}

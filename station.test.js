@@ -117,6 +117,14 @@ test(
     assert.equal(render.tags, caption);
     assert.equal(render.model, "next-renderer");
     assert.deepEqual(chatModels.slice(-2), ["next-writer", "next-writer"]);
+    for (const id of [state.queue[0].id, ids[0]]) {
+      const {sheet,id:recordingId}=await (await fetch(url+"/api/score/"+id)).json();
+      assert.equal(recordingId,id);
+      assert.match(sheet.recording,/^[a-f0-9]{64}$/);
+      assert.equal(sheet.version,1);
+      assert.ok(sheet.durationMs>=60000);
+    }
+    assert.equal((await fetch(url+"/api/direction-v1/live.mjs")).status,200);
     const audio = await fetch(url + "/audio/" + state.queue[0].id);
     assert.ok(audio.ok && (await audio.arrayBuffer()).byteLength > 10000);
     const id = ids[2];

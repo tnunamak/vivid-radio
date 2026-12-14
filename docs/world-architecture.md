@@ -2,7 +2,7 @@
 
 A listener arrives halfway through a song. Something vast is about to wake. The listener should see the water draw inward before the sound hits, watch the nearest animals scatter first, and be free to turn away and see the same disturbance coming through the landscape. A friend on a slower phone hears the same song and encounters the same event from another direction.
 
-**Decision** — Keep the web player, Three.js and WebGL as the working renderer. Put new shared musical decisions in strict, browser-independent TypeScript. Rehearse them offline against the actual scene. Replace one existing responsibility at a time, with an observable result and a way to turn it off. The client and lab share a fixed simulation clock and a read-only musical frame. The prepared lift cue runs in the lab only.
+**Decision** — Keep the web player, Three.js and WebGL as the working renderer. Put new shared musical decisions in strict, browser-independent TypeScript. Rehearse them offline against the actual scene. Replace one existing responsibility at a time, with an observable result and a way to turn it off. The client and lab share a fixed simulation clock and a read-only musical frame. The lab and the live player share the same prepared cues for sustained rises in energy.
 
 ## Why this is the first investment
 
@@ -86,7 +86,7 @@ npm run world:lab -- path/to/song.mp3 auto 6 390x844 directed 2 17
 FILM=1 npm run world:lab -- path/to/song.mp3 12.7 6 1920x1080 directed 2 17
 ```
 
-Arguments are file, start in seconds or auto, length in whole seconds (1–60), viewport, base/directed/reduced, tier (0–3) and seed. Auto starts up to 2.4 seconds before the strongest sustained rise. With no rise it starts at zero. The seed controls lab randomness, not the authored layout. The scene starts from its opening route with up to one second of preroll. The song can be sampled at any position. Reconstructing an earlier free flight requires the proposed checkpoints. The fixture supplies audio without lyrics, tags or live crowd input.
+Arguments are file, start in seconds or auto, length in whole seconds (1–60), viewport, base/directed/live/reduced, tier (0–3) and seed. Auto starts up to 2.4 seconds before the strongest sustained rise. With no rise it starts at zero. The seed controls lab randomness, not the authored layout. The scene starts from its opening route with up to one second of preroll. The song can be sampled at any position. Reconstructing an earlier free flight requires the proposed checkpoints. The fixture supplies audio without lyrics, tags or live crowd input.
 
 Each run writes a report with score, cue, presentation values, position, beat count, draw counts and timings. Profiles save three frames. Film mode saves every frame and an MP4 with audio. Keep capture runs out of performance comparisons. Settings identify output folders and a repeat overwrites that run. Use a fresh WORLD_OUTPUT directory to preserve a comparison. GPU queries use [disjoint timers](https://developer.mozilla.org/en-US/docs/Web/API/EXT_disjoint_timer_query) when available. A missing measurement is unknown. CPU update includes audio sampling and scene updates. Submission includes renderer calls and possible waiting. GPU commands may overlap CPU work. Do not add these percentiles or infer FPS from an offline run.
 
@@ -103,10 +103,18 @@ The lab samples the recording at 60 Hz with Web Audio. The tape stores per-tick 
 
 The normal player reads the latest available spectrum once per drawn frame. Catch-up ticks hold the same bands and consume an attack only once. A new airing, seek backwards or jump over 400 ms clears accumulated musical history. Each tick publishes a frozen snapshot shared by the environment, animals, dome and weather. Local gestures and social waves remain local inputs. Two live browsers can sample different transients. Exact cross-device locks would require prepared or transmitted signals and a common command history.
 
+### Prepared cues on air
+
+[Mastering](../recording-score.js) reuses the mono samples from the audio check. Each score carries the SHA-256 of the decoded recording and a format version. The station keeps up to 256 small scores in memory. It looks them up by immutable song ID, filename, size and modification time. A restart empties the cache. One older recording can be decoded at a time. Concurrent requests for that song share the work. Other misses use live sound alone for that play.
+
+[The client](../world/live.mts) loads the score separately when playback begins and discards superseded responses. For 2.4 seconds before a rise, the flock draws together and the light recedes. The light opens first and the flock spreads over the next 4.8 seconds. Free flight retains camera control. Reduced motion skips this direction. Use the lab's `live` variant to test the client through intercepted module and score requests. The lab supplies the recording, so this check needs no station.
+
+Docker builds the modules. For a source checkout, run `npm run world:build` before starting the station. Set `WORLD_SCORES=0` on the server to disable preparation and delivery. Audio and the real-time detector remain available.
+
 ### Evidence and limits
 
 - The pure core rejects wrong recordings, invalid time, overlapping lifts and ambient imports. Tests exercise frame gaps, backwards seeks, manual camera priority and reduced motion. The import guard catches common mistakes, not adversarial code.
-- The synthetic check renders 1,170 frames across six runs. The turn is recorded at 15 fps and replayed at 60 fps. All 90 common samples must match on tick, mode, position, velocity, yaw, beat count and number of responding swimmers. It compares the actual route and cue schedule, verifies no translation in quiet mode, tests a neutral frame and a changed frame, and bounds submissions. It uses the same renderer via an optional host at the composition root. Live uses the browser scheduler.
+- The synthetic check renders 1,350 frames across seven runs. The live loader must reproduce the lab’s neutral frame, release frame and flight path. The turn is recorded at 15 fps and replayed at 60 fps. All 90 common samples must match on tick, mode, position, velocity, yaw, beat count and number of responding swimmers. It compares the actual route and cue schedule, verifies no translation in quiet mode, tests a neutral frame and a changed frame, and bounds submissions. It uses the same renderer via an optional host at the composition root. Live uses the browser scheduler.
 - Five retained masters yielded 10, 12, 3, 8 and 0 sustained rises. The estimator compares trimmed 2.0 s and 1.4 s energy windows at 100 ms intervals. The thresholds are experimental. No claim about chorus or emotional accuracy follows.
 - Before the fixed-step migration, a six-second passage of Listen to Us Now starting at 12.7 s, with a rise at 15.1 s, produced identical midpoint PNG hashes across repeat profile and film runs on Chrome 159 / RTX 3090. The two final portrait directed profiles had p95 update 0.5–0.7 ms. GPU timing varied across runs. TV viewport rendering was internally capped at 1838×1034. This establishes neither a phone budget nor a resolution bottleneck.
 - Before changing backends, profile at least three matched runs per device with the same clip, route, tier and no recording. Include sustained real-time playback, dropped frames, input latency, shader hitches, draw counts, memory growth, context recovery and thermal decay. Target 60 Hz on capable devices and stable 30 Hz on the lower tier. The corresponding full frame budgets are 16.7 and 33.3 ms. An offline profile cannot certify either.
@@ -116,6 +124,6 @@ The normal player reads the latest available spectrum once per drawn frame. Catc
 1. The read-only per-tick music frame and recorded keyboard replay are in place. Measure sustained catch-up cost on target hardware and compare live transients against offline analysis. The lab excludes analysis from its scene timing.
 2. Isolate pilot integration. Extend the recorded turn to a region crossing with contact and a change of rider. The camera consumes a pose. Snapshot and restore must yield the same next contacts.
 3. Build one authored encounter in which the same field changes animal decisions, local material response and distant motion. Verify the encounter from behind, in manual flight and with reduced motion. Compare side by side with an undirected edit and a deliberately mistimed edit on held-out songs.
-4. Only then promote prepared scores to a cache keyed by recording digest and analysis version. Keep old songs playable, degrade to existing live analysis on failure, and avoid sending full scores in repeated state polls. Enable incrementally with a rollback switch.
+4. Measure archive misses before adding a persistent score cache. Use the recording digest and analysis version for cross-restart reuse.
 
 A technical pass permits a creative review. For promotion, an independent viewer should be able to point to what caused the event, what changed afterward and where they wanted to go next. If a shuffled soundtrack works just as well, the direction needs another pass.
