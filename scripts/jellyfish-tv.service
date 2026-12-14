@@ -1,0 +1,15 @@
+[Unit]
+Description=Jellyfish Jam on-demand live TV renderer
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/code/vivid-radio
+EnvironmentFile=%h/.config/jellyfish-jam/tv.env
+ExecStart=%h/.local/share/mise/installs/node/lts/bin/node scripts/tv.cjs
+Restart=on-failure
+RestartSec=8
+TimeoutStopSec=8
+
+[Install]
+WantedBy=default.target

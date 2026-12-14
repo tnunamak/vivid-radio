@@ -7,7 +7,7 @@
     "start": "node server.js",
     "taste": "python3 scripts/build_taste.py",
     "index": "python3 scripts/index_styles.py",
-    "test": "node --test director.test.js station.test.js voyage.test.js scripts/lyric-ballot.test.cjs scripts/eval/score.test.cjs"
+    "test": "node --test director.test.js station.test.js tv.test.js voyage.test.js scripts/lyric-ballot.test.cjs scripts/eval/score.test.cjs"
   },
   "dependencies": {
     "express": "^4.21.0",
@@ -15,5 +15,8 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.0"
   }
 }

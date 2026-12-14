@@ -1,9 +1,69 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { songs } = require("./data/style-index.json");
-const { arrangements, program, compose, rejection } = require("./director");
+const { arrangements, interpret, program, compose, rejection } = require("./director");
 let seed = 1847;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+test("interpretation separates a requested emotional tone from the lyric subject", async () => {
+  const request = "I feel low, but give the track a bright two-step pulse";
+  let input;
+  const sound = await interpret(request, [], async (system, user) => {
+    input = { system, user: JSON.parse(user) };
+    return {
+      essentials: "Bright two-step drums with a patient, uncluttered arrangement.",
+      emotionalAim: "Meet the listener's low mood with warmth; leave the lyric story open.",
+      tags: ["two-step", "bright", "warm"],
+    };
+  });
+  assert.equal(input.user.request, request);
+  assert.match(input.system, /personal feeling.*does not name a lyric subject/i);
+  assert.match(input.system, /Keep every named influence and contrast/);
+  assert.deepEqual(sound, {
+    essentials: "Bright two-step drums with a patient, uncluttered arrangement.",
+    emotionalAim: "Meet the listener's low mood with warmth; leave the lyric story open.",
+    tags: ["two-step", "bright", "warm"],
+  });
+});
+
+test("the interpreted emotional aim reaches the hook writer, songwriter, and editor", async () => {
+  const sound = {
+    essentials: "Easy country phrasing over crisp hip-hop drums and a warm bass line.",
+    emotionalAim: "Playful and buoyant; keep the lyric subject open.",
+    tags: ["country", "hip-hop", "playful"],
+  };
+  const request = "country phrasing over hip-hop, make it playful";
+  const plan = program([], [], request, [], random, { influence: 0, sound });
+  let calls = 0;
+  await compose(
+    plan,
+    request,
+    [],
+    180,
+    async (_, brief) => {
+      assert.equal(JSON.parse(brief).requestedFeeling, sound.emotionalAim);
+      return { pitches: [{ hook: "The sun's still up", arrangement: "a skipped bass note" }] };
+    },
+    async (system, brief) => {
+      const context = JSON.parse(brief.split("\nAudition these hooks.")[0]);
+      assert.equal(context.requestedFeeling, sound.emotionalAim);
+      assert.match(system, /Preserve the requested musical traits, emotional tone/);
+      calls++;
+      return {
+        title: "The Sun's Still Up",
+        caption: "A playful country melody rides crisp hip-hop drums and a warm bass line. The vocal leans behind the beat before a bright answer lifts the hook.",
+        tags: ["country hip-hop"],
+        lyrics: "The sun's still up\nI can take my time\n".repeat(8),
+      };
+    },
+    async (_, input) => {
+      const review = JSON.parse(input);
+      assert.equal(review.brief.requestedFeeling, sound.emotionalAim);
+      return { decision: "keep" };
+    },
+  );
+  assert.equal(calls, 1);
+});
 
 test("the score book is grounded in real library entries", () => {
   for (const [title] of arrangements)
@@ -140,7 +200,7 @@ test("songwriting guidance lets the requested music choose its lyric instead of 
     /orange dries|kitchen sink|Peels In The Drawer|writingSpark|wordsIfSung/,
   );
   assert.match(pitchPrompt, /actual sung lines/);
-  assert.match(writerPrompt.system, /requested subject, language/);
+  assert.match(writerPrompt.system, /requested musical traits, emotional tone, subject, language/);
   assert.match(writerPrompt.system, /optional ideas/);
   assert.match(writerPrompt.system, /short chant or a silly subject is welcome/);
   assert.doesNotMatch(writerPrompt.system, /unexpected, specific title|a startling physical detail/);

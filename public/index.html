@@ -20,7 +20,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="/manifest.json">
-<script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
+<script>window.__onGCastApiAvailable=ok=>{if(ok)window.dispatchEvent(new Event("jam:cast-ready"));};</script>
+<script async src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -571,6 +572,11 @@
     color:var(--ivory);background:#181b2cc9;border:1px solid #ffffff44}
   .np-state:has(#modeChip:not([hidden])) {display:flex;position:absolute;bottom:calc(100% + 12px);left:4px}
   @media(max-width:360px){.shell .brandbar .brand{font-size:21px}.shell .brandbar{left:13px}}
+  #console #tvBtn{width:100%;font-size:16px;min-height:46px}
+  #console #stopCast:not([hidden]){margin-top:10px;width:100%}
+  #console #stopCast[hidden],#airTV[hidden]{display:none}
+  #console #castStatus a{color:var(--sand);text-decoration:underline}
+  #airTV{width:100%;aspect-ratio:16/9}
 </style>
 <link rel="stylesheet" href="/player.css?v=12">
 </head>
@@ -656,7 +662,7 @@
       <section class="panel" data-view="live"><h2>Live now <span id="here"></span></h2><button id="onAir"></button><p id="stationSound"></p><button class="soft" id="clearSound" hidden>Clear request for everyone</button><button class="soft" id="toLive" hidden>Join live radio</button></section>
       <section class="panel" data-view="request">
         <h2>Choose the station’s sound</h2>
-        <p>New songs will follow your request for everyone until someone changes it. The current song keeps playing.</p>
+        <p>Write a short note in your own words: a feeling, an artist, a sound, or a mix. New songs follow it for everyone; the current song keeps playing.</p>
         <div class="directive-now" id="directiveNow">Choose a sound for everyone listening.</div>
         <label for="influence" class="influence">Blend with Tim’s taste
           <select id="influence">
@@ -667,7 +673,7 @@
           </select>
         </label>
         <form class="retune-row" id="retuneForm">
-          <input type="text" id="directiveInput" placeholder="Try an artist, a song, or a feeling" maxlength="300">
+          <input type="text" id="directiveInput" placeholder="A feeling, artist, or sound to blend" maxlength="300">
           <input type="text" name="by" id="byInput" placeholder="Name (optional)" maxlength="40">
           <button class="ghost" type="submit"><img data-icon="retune" alt="" style="width:36px;height:36px"> Send request</button>
         </form>
@@ -691,6 +697,10 @@
       </details>
       <section class="panel" data-view="options">
         <h2>Listening options</h2>
+        <button class="ghost castbtn" id="tvBtn">Cast live TV</button>
+        <button class="ghost" id="stopCast" hidden>Stop casting</button>
+        <p id="castStatus" role="status">Music and visuals on your TV. You can also open <a href="/tv">TV mode</a> in a browser.</p>
+        <video id="airTV" controls playsinline hidden></video>
         <div class="utilities"><button class="ghost castbtn" id="castBtn" title="Cast to a TV or speaker" aria-label="cast to a TV or speaker"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8V5q0-1 1-1h16q1 0 1 1v14q0 1-1 1h-5M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.1"/></svg><span>Cast audio</span></button><button class="ghost" id="sleepBtn" title="Sleep timer: off" aria-label="sleep timer: off"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M19.8 15.2A8.9 8.9 0 0 1 8.9 3.5a9 9 0 1 0 10.9 11.7Z"/><path d="M17 3v5m-2.5-2.5h5"/></svg><span id="sleepLbl"></span><span>Sleep timer</span></button></div>
         <p>Sleep stops playback on this device after 30, 60 or 90 minutes. Tap again to change the time.</p>
         <button class="ghost" id="immerse">Hide player and watch</button>
@@ -1134,8 +1144,9 @@ function render(state) {
   const d = state.directive;
   const influence = $("influence");
   const setting = Array.from(influence.options).find(o => Number(o.value) === (d?.influence ?? 35));
+  const heard = [d?.sound?.essentials, d?.sound?.emotionalAim].filter(Boolean).join(" · ");
   $("directiveNow").textContent = d?.text
-    ? `Tuned to “${d.text}” · ${setting?.text || "Light touch"}${d.by ? " · " + d.by : ""}`
+    ? `Tuned to “${d.text}” · ${setting?.text || "Light touch"}${d.by ? " · " + d.by : ""}${heard ? " · Musical reading: " + heard : ""}`
     : "Free play · Original music drawn from Tim’s collection";
   if (d && $("influence").dataset.tuning !== String(d.at)) {
     $("influence").dataset.tuning = String(d.at);
@@ -1145,6 +1156,8 @@ function render(state) {
   const next = state.queue.find(t => t.tuningAt === rs?.at);
   $("retuneStatus").textContent = !rs?.at ? ""
     : next ? `Coming up · ${next.title}`
+    : rs.interpreting ? "Reading your note…"
+    : rs.interpretationFailed ? "Using your note as written while we make the next song."
     : rs.shaping ? "Writing for this request…"
     : state.current?.tuningAt === rs.at ? "On air now"
     : "Request received · The current song will keep playing.";
@@ -1460,7 +1473,7 @@ function alignLive(force) {
     /* casting: the phone stays a remote — keep the element synced but silent,
        or every track change doubles the audio (phone + receiver at once).
        asleep: a slept station stays quiet across track changes. */
-    if (wantsAudio && !castSession && !slept) audio.play().catch(() => {});
+    if (wantsAudio && !castCtrl && $("airTV").paused && !slept) audio.play().catch(() => {});
     setMediaSession(cur);
   } else if (!audio.ended && Math.abs(audio.currentTime - el) > 2.5) {
     audio.currentTime = Math.max(0, Math.min(el, audio.duration || el));
@@ -1489,7 +1502,7 @@ audio.onended = () => {
 function updatePlayBtn() {
   const b = $("playBtn");
   const live = mode === "live" && !castCtrl;
-  const label = live && (!audio.paused || audio.muted) ? (audio.muted ? "Unmute" : "Mute") : audio.paused ? "Play" : "Pause";
+  const label = castCtrl ? (castPlayer.isPaused ? "Play" : "Pause") : live && (!audio.paused || audio.muted) ? (audio.muted ? "Unmute" : "Mute") : audio.paused ? "Play" : "Pause";
   $("playLabel").textContent = b.title = label;
   b.setAttribute("aria-label",label);
   $("liveWord").textContent = mode === "archive" ? "PRIVATE REPLAY" : audio.muted ? "LIVE · MUTED" : slept ? "SLEEP TIMER ENDED" : "LIVE RADIO";
@@ -1506,6 +1519,7 @@ function setMode(m) {
   if (state) render(state);
 }
 function playArchive(t, start = 0) {
+  if(castSession || !$("airTV").hidden)stopCast("Replay on this device");
   if(mode==="live") leaveRoom();
   audio.muted=false;
   wantsAudio = true; slept = false;
@@ -1543,51 +1557,124 @@ $("playBtn").onclick = () => {
   audio.play().catch(() => {});
 };
 /* ------------------------------------------------------------ cast */
-// After registration, replace this ID with the Custom Web Receiver app ID.
-const CAST_RECEIVER_APP_ID = "CC1AD845";
-let castReady = false, castSession = null, castPlayer = null, castCtrl = null, castTrackId = null;
-let lastCastSeek = 0;
-window.__onGCastApiAvailable = (ok) => { castReady = !!ok; };
-function initCast() {
-  if (!castReady || !window.cast || !cast.framework || !window.chrome || !window.chrome.cast) return;
-  const ctx = cast.framework.CastContext.getInstance();
-  // Use the ID directly, not an SDK constant that may be missing on partial senders.
-  try {
-    ctx.setOptions({ receiverApplicationId: CAST_RECEIVER_APP_ID });
-  } catch {
-    jamToast(castHint());
-    return false;
+const tvPage = location.pathname === "/tv";
+const tvPath = "/api/tv/live.m3u8";
+let castContext=null, castSession=null, castPlayer=null, castCtrl=null;
+let castKind="audio", castTrackId=null, castPending=null, castGeneration=0, castRequested=false;
+let lastCastSeek=0;
+const castStatus=message=>{ $("castStatus").textContent=message; };
+function castUI(){
+  $("stopCast").hidden=!castSession && $("airTV").hidden;
+  $("castBtn").classList.toggle("casting",!!castSession && castKind==="audio");
+  $("tvBtn").classList.toggle("casting",!!castSession && castKind==="tv");
+  updatePlayBtn();
+}
+function releaseCast(message){
+  ++castGeneration;
+  const wasRemote=!!castCtrl;
+  castSession=castPlayer=castCtrl=castPending=castTrackId=null;
+  castRequested=false;
+  castStatus(message);
+  castUI();
+  if(wasRemote && wantsAudio && !slept && joined && mode==="live")alignLive(true);
+}
+function stopCast(message="Playing on this device"){
+  const connected=castSession;
+  const video=$("airTV");
+  if(video && !video.hidden){
+    video.hidden=true;
+    video.onplaying=video.onerror=null;
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    if(wantsAudio && !slept)alignLive(true);
   }
-  ctx.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED, (e) => {
-    if (e.sessionState === cast.framework.SessionState.SESSION_STARTED ||
-        e.sessionState === cast.framework.SessionState.SESSION_RESUMED) {
-      castSession = ctx.getCurrentSession();
-      castTrackId = null;
+  releaseCast(message);
+  if(connected)try{castContext.endSession(true);}catch{}
+}
+function initCast(){
+  if(castContext)return castContext;
+  if(!window.cast?.framework || !window.chrome?.cast?.media)return null;
+  const sdk=cast.framework, ctx=sdk.CastContext.getInstance();
+  ctx.setOptions({receiverApplicationId:"CC1AD845",autoJoinPolicy:chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED});
+  ctx.addEventListener(sdk.CastContextEventType.SESSION_STATE_CHANGED,e=>{
+    const S=sdk.SessionState;
+    if(e.sessionState===S.SESSION_STARTED || e.sessionState===S.SESSION_RESUMED){
+      const session=ctx.getCurrentSession();
+      if(!session || session===castSession)return;
+      if(!castRequested){
+        const url=session.getMediaSession()?.media?.contentId;
+        if(!url || !url.startsWith(location.origin+"/"))return;
+        castKind=url.endsWith(tvPath)?"tv":"audio";
+      }
+      castSession=session;
+      castRequested=false;
+      castUI();
       castLoadCurrent(true);
-      audio.pause();
-      $("castBtn").classList.add("casting");
-    } else {
-      castSession = null; castPlayer = null; castCtrl = null; castTrackId = null;
-      $("castBtn").classList.remove("casting");
+    }else if(e.sessionState===S.SESSION_ENDED || e.sessionState===S.SESSION_START_FAILED){
+      if(castSession || castRequested)releaseCast("Disconnected · Choose a device to try again");
     }
   });
+  castContext=ctx;
+  return ctx;
 }
-function castLoadCurrent(force) {
-  const cur = state && state.current;
-  if (!castSession || !cur || (!force && cur.id === castTrackId)) return;
-  castTrackId = cur.id;
-  const info = new cast.framework.messages.LoadRequestInfo();
-  info.media = new cast.framework.messages.MediaInfo(location.origin + "/audio/" + cur.id);
-  // ride the title/artist on the load message so the receiver stays truthful even if /api/state drops
-  info.media.metadata = { title: cur.title, artist: cur.artist || "" };
-  info.autoplay = true;
-  const el = (serverNow() - cur.startedAt) / 1000;
-  if (el > 1) info.currentTime = el;
-  info.autoplay = !slept; // a slept receiver loads the next track paused, not awake
-  castSession.loadMedia(info).then((player) => {
-    castPlayer = new cast.framework.RemotePlayer(player);
-    castCtrl = new cast.framework.RemotePlayerController(castPlayer);
-  }).catch(() => {});
+async function castLoadCurrent(force){
+  const session=castSession, cur=state?.current, tv=castKind==="tv";
+  if(!session || (!tv && !cur) || slept)return;
+  const id=tv?"tv":cur.id+"/"+cur.startedAt;
+  if(castPending===id || (!force && castTrackId===id))return;
+  const generation=++castGeneration;
+  castPending=id;
+  try{
+    const device=session.getCastDevice()?.friendlyName || "device";
+    const media=chrome.cast.media;
+    const url=location.origin+(tv?tvPath:"/audio/"+cur.id);
+    const info=new media.MediaInfo(url,tv?"application/x-mpegURL":cur.file?.endsWith(".flac")?"audio/flac":"audio/mpeg");
+    info.metadata=new media.GenericMediaMetadata();
+    info.metadata.title=tv?"Jellyfish Jam":cur.title;
+    info.metadata.subtitle=tv?"Live radio and visuals":"Jellyfish Jam";
+    const request=new media.LoadRequest(info);
+    request.autoplay=true;
+    if(tv){
+      info.streamType=media.StreamType.LIVE;
+      info.duration=null;
+      castStatus("Starting live TV on "+device+"…");
+      const response=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(25000)});
+      if(!response.ok || !(await response.text()).startsWith("#EXTM3U"))throw Error("TV feed unavailable");
+    }else{
+      castStatus("Connecting to "+device+"…");
+      request.currentTime=Math.max(0,(serverNow()-cur.startedAt)/1000);
+    }
+    if(generation!==castGeneration)return;
+    const end=Date.now()+20000;
+    await Promise.race([session.loadMedia(request),new Promise((_,reject)=>setTimeout(()=>reject(Error("Timed out")),20000))]);
+    while(generation===castGeneration){
+      const playing=session.getMediaSession();
+      if(playing?.media?.contentId===url && playing.playerState===media.PlayerState.PLAYING)break;
+      if(Date.now()>end)throw Error("Playback not confirmed");
+      await new Promise(resolve=>setTimeout(resolve,250));
+    }
+    if(generation!==castGeneration)return;
+    castTrackId=id;
+    castPending=null;
+    if(!castCtrl){
+      castPlayer=new cast.framework.RemotePlayer();
+      castCtrl=new cast.framework.RemotePlayerController(castPlayer);
+      const active=castCtrl;
+      active.addEventListener(cast.framework.RemotePlayerEventType.IS_PAUSED_CHANGED,()=>{
+        if(active===castCtrl)updatePlayBtn();
+      });
+    }
+    audio.pause();
+    castUI();
+    castStatus((tv?"Live TV":"Audio")+" · "+device);
+  }catch(e){
+    if(generation!==castGeneration)return;
+    const msg=tv?"TV didn’t start. Choose a video-capable TV or open /tv on it.":"Speaker didn’t start. Try Cast audio again.";
+    console.warn("Cast playback failed",e?.message||e?.code);
+    stopCast(msg);
+    jamToast(msg);
+  }
 }
 let toastTimer = 0;
 function jamToast(msg) {
@@ -1606,39 +1693,57 @@ function jamToast(msg) {
   toastTimer = setTimeout(() => { el.hidden = true; }, 4200);
 }
 
-/* what this browser actually hands us, for console debugging */
-window.__castState = () => ({
-  ready: castReady,
-  sdk: !!window.cast,
-  framework: !!(window.cast && window.cast.framework),
-  chromeCast: !!(window.chrome && window.chrome.cast),
-  mediaConst: !!(window.chrome && window.chrome.cast && window.chrome.cast.media),
-  webkitPicker: typeof audio.webkitShowPlaybackTargetPicker === "function",
-  session: !!castSession,
-});
-function castHint() {
-  if (/iphone|ipad|ipod/i.test(navigator.userAgent)) {
-    return "On iPhone, cast via the AirPlay icon in the player controls.";
-  }
-  return "No cast target answered. The phone and the TV must share a network, " +
-    "and cast senders only exist in Chrome — on Brave or Firefox, open radio.vivid.fish in Chrome.";
+function readyCast(){
+  if(!tvPage)try{initCast();}catch{}
 }
-$("castBtn").onclick = () => {
-  // Android + desktop: Google Cast sender SDK.
-  if (window.cast && window.cast.framework && window.chrome && window.chrome.cast) {
-    if (initCast() === false) return;
-    const ctx = cast.framework.CastContext.getInstance();
-    if (ctx.getCurrentSession()) { ctx.endSession(true); return; }
-    ctx.requestSession().catch(() => jamToast(castHint()));
+window.addEventListener("jam:cast-ready",readyCast);
+window.addEventListener("load",readyCast,{once:true});
+window.__castState=()=>({sdk:!!window.cast?.framework,session:!!castSession,kind:castKind,loading:!!castPending,playing:!!castCtrl});
+function chooseCast(kind){
+  if(castSession){
+    if(castKind===kind && castCtrl){stopCast();return;}
+    if(castKind===kind && castPending){stopCast("Connection canceled");return;}
+    castKind=kind;
+    castLoadCurrent(true);
     return;
   }
-  // iOS: no chrome.cast — WebKit exposes the AirPlay/Chromecast route picker.
-  if (typeof audio.webkitShowPlaybackTargetPicker === "function") {
-    audio.webkitShowPlaybackTargetPicker();
-    return;
-  }
-  jamToast(castHint());
-};
+  if(mode!=="live"){setMode("live");}
+  slept=false;
+  wantsAudio=true;
+  const fallback=kind==="tv"?"Open "+location.host+"/tv on the TV, or use Chrome on the same Wi-Fi.":"Try Chrome on the same Wi-Fi as the speaker.";
+  try{
+    const ctx=initCast();
+    if(ctx){
+      castKind=kind;
+      castRequested=true;
+      castStatus("Choose a "+(kind==="tv"?"TV":"speaker")+"…");
+      const session=ctx.getCurrentSession();
+      if(session){
+        castSession=session;castRequested=false;castUI();castLoadCurrent(true);return;
+      }
+      ctx.requestSession().catch(()=>{
+        if(!castSession){castRequested=false;castStatus("No connection. "+fallback);}
+      });
+      return;
+    }
+    if(kind==="audio" && audio.webkitShowPlaybackTargetPicker){audio.webkitShowPlaybackTargetPicker();return;}
+    if(kind==="tv" && $("airTV").webkitShowPlaybackTargetPicker){
+      const video=$("airTV");
+      video.hidden=false;
+      castUI();
+      video.src=tvPath;
+      video.onplaying=()=>audio.pause();
+      video.onerror=()=>stopCast(fallback);
+      video.play().catch(()=>castStatus("Press play, then choose AirPlay."));
+      video.webkitShowPlaybackTargetPicker();
+      return;
+    }
+  }catch(e){console.warn("Cast unavailable",e?.message);}
+  castStatus(fallback);
+}
+$("tvBtn").onclick=()=>chooseCast("tv");
+$("castBtn").onclick=()=>chooseCast("audio");
+$("stopCast").onclick=()=>stopCast();
 
 /* ------------------------------------------------------------ sleep timer */
 const SLEEPS = [0, 30, 60, 90];
@@ -1658,7 +1763,8 @@ setInterval(() => {
     sleepUntil = 0;
     slept = true;
     $("sleepLbl").textContent = "";
-    if (castCtrl) castCtrl.stop(); else audio.pause();
+    if (castSession || !$("airTV").hidden) stopCast("Sleep timer ended");
+    audio.pause();
   }
 }, 10000);
 
@@ -1798,16 +1904,26 @@ $("listenerForm").onsubmit = async (e) => {
   fetchState();
 };
 
+let retunePending = false;
 $("retuneForm").onsubmit = async (e) => {
   e.preventDefault();
   const text = $("directiveInput").value.trim();
-  if (!text) return;
+  if (!text || retunePending) return;
+  retunePending = true;
+  const submit = $("retuneForm").querySelector('button[type="submit"]');
+  submit.disabled = true;
   LS.set("name", $("byInput").value.trim());
-  if (await tuneStation(text)) $("directiveInput").value = "";
+  try {
+    if (await tuneStation(text) && $("directiveInput").value.trim() === text)
+      $("directiveInput").value = "";
+  } finally {
+    retunePending = false;
+    submit.disabled = false;
+  }
 };
 
 async function tuneStation(text) {
-  $("retuneStatus").textContent = "Tuning…";
+  $("retuneStatus").textContent = "Sending your note…";
   try {
     const response = await fetch("/api/retune", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -1815,6 +1931,9 @@ async function tuneStation(text) {
     });
     if (!response.ok) throw Error();
     await fetchState();
+    $("retuneStatus").textContent = text
+      ? "Request received — the current song keeps playing while we shape the next one."
+      : "Back to free play.";
     return true;
   } catch {
     $("retuneStatus").textContent = "Couldn’t retune. Try again.";
@@ -1836,8 +1955,8 @@ function setMediaSession(t) {
     ],
   });
   const ms = navigator.mediaSession;
-  ms.setActionHandler("play", () => { wantsAudio = true; slept = false; audio.play(); });
-  ms.setActionHandler("pause", () => { wantsAudio=false; audio.pause(); });
+  ms.setActionHandler("play", () => { wantsAudio = true; slept = false; if(castCtrl){if(castPlayer.isPaused)castCtrl.playOrPause();}else audio.play(); });
+  ms.setActionHandler("pause", () => { if(castCtrl){if(!castPlayer.isPaused)castCtrl.playOrPause();}else{wantsAudio=false; audio.pause();} });
   ms.setActionHandler("nexttrack", () => $("skipBtn").click());
 }
 
@@ -1867,12 +1986,22 @@ $("tune").onclick = () => {
     if (state?.current) alignLive(true);
     fetchState();
   }
-  $("playBtn").focus({ preventScroll: true }); // keyboard entry: the veil hands focus to play
+  if(tvPage){
+    setImmersive(true);
+    document.documentElement.requestFullscreen?.().catch(()=>{});
+  }else $("playBtn").focus({ preventScroll: true }); // keyboard entry: the veil hands focus to play
 };
 $("tune").addEventListener("keydown", (e) => {
   if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("tune").click(); }
 });
 
+if(tvPage){
+  $("tune").focus({preventScroll:true});
+  document.querySelector(".listen").lastChild.textContent="Watch live";
+  window.addEventListener("keydown",e=>{
+    if(joined && e.key==="Enter" && document.body.classList.contains("immersive"))setImmersive(false);
+  });
+}
 if (shared) {
   $("airTitle").textContent = shared.title;
   document.querySelector(".mast span").textContent = "A SONG FOR YOU";
@@ -1887,9 +2016,8 @@ setInterval(() => {
   /* drift on the receiver: correct by reloading at the server position,
      bounded to one correction per 30s so a disagreeing receiver clock
      cannot turn into a re-seek loop */
-  const playing = window.cast && window.cast.framework && window.cast.framework.messages &&
-    window.cast.framework.messages.PlayerState && window.cast.framework.messages.PlayerState.PLAYING;
-  if (castSession && castPlayer && !slept && playing && castPlayer.playerState === playing &&
+  if (castKind==="audio" && castSession && castPlayer && !slept &&
+      castPlayer.playerState === chrome.cast.media.PlayerState.PLAYING &&
       Date.now() - lastCastSeek > 30000) {
     const cur = state && state.current;
     if (cur) {

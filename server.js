@@ -255,19 +255,25 @@ async function writeSong(directive, targetLen) {
   const references = (guest?.songs || []).map(s => ({...s, source: guest.name + "'s taste"}));
   const tuning = state.directive;
   // Older briefs locked four recurring openings and invented tempo restrictions.
-  if (directive && (!tuning.sound || tuning.sound.variations)) {
+  if (directive && !tuning.sound && tuning.soundStatus !== "fallback") {
+    tuning.soundStatus = "interpreting";
+    saveState();
     try {
       const sound = await interpret(directive, references, chatJSONFast);
       if (tuning !== state.directive) return null;
       if (sound) {
         tuning.sound = sound;
-        saveState();
       }
+      tuning.soundStatus = sound ? "ready" : "fallback";
     } catch {
       // Keep the original request usable if the optional interpretation fails.
+      if (tuning !== state.directive) return null;
+      tuning.soundStatus = "fallback";
       console.warn("[jam] using the listener's original words without a sound description");
     }
+    saveState();
   }
+  if (tuning !== state.directive) return null;
   const plan = program(styleIndex.songs, recent, directive, references, Math.random, tuning);
   return compose(plan, directive, recent, targetLen, chatJSONFast, chatJSON, chatJSON);
 }
@@ -578,7 +584,7 @@ async function generateTrack() {
   emit("render", `Recording "${song.title}"`);
   const [audio, cover] = await Promise.all([renderSong(song), makeCover(song)]);
   // A late render cannot take the slot the listener just requested.
-  if (tuning !== state.directive && state.queue.length) return;
+  if (tuning !== state.directive) return;
   if (cover) emit("cover", `Painting the cover for "${song.title}"`);
 
   const id = crypto.randomBytes(8).toString("hex");
@@ -618,7 +624,7 @@ async function generateTrack() {
     }
   }
 
-  if (tuning !== state.directive && state.queue.length) {
+  if (tuning !== state.directive) {
     fs.rmSync(dir, {recursive:true, force:true});
     return;
   }
@@ -694,6 +700,8 @@ const hasListeners = () => Date.now() - lastSeen < 90_000;
 
 const app = express();
 app.use(express.json());
+require("./tv").installTV(app);
+app.get("/tv", (_req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
 require("./moments").installMoments(app,CONFIG.dataDir,TRACKS_DIR,trackInfo);
 app.use(express.static(path.join(__dirname, "public")));
 app.get("/vendor/three-160.min.js", (_req, res) => {
@@ -743,6 +751,10 @@ app.get("/api/state", (req, res) => {
       by: state.directive.by || "",
       at: state.directive.at || null,
       shaping: generating && writingFor === state.directive,
+      interpreting:
+        generating && writingFor === state.directive &&
+        ["pending", "interpreting"].includes(state.directive.soundStatus),
+      interpretationFailed: state.directive.soundStatus === "fallback",
       ready: state.queue.some(id => trackInfo(id)?.tuningAt === state.directive.at),
     },
     current: cur,
@@ -853,11 +865,13 @@ app.post("/api/likes", (req, res) => {
 });
 
 function retune(text, by, influence) {
-  state.directive = { text, by, at: Date.now(),
+  const at = Math.max(Date.now(), (state.directive.at || 0) + 1);
+  state.directive = { text, by, at,
+    soundStatus: text ? "pending" : "ready",
     influence: text && [0, 35, 60, 90].includes(influence) ? influence : 35 };
   // Make room immediately. Keep the nearest fallback on deck, and preserve
   // the displaced track for replay just like a skip before airtime.
-  if (state.queue.length >= CONFIG.queueTarget && state.queue.length > 1) {
+  while (state.queue.length >= CONFIG.queueTarget) {
     state.history.unshift({id: state.queue.pop(), airedAt: null});
   }
   saveState();
@@ -953,6 +967,13 @@ app.post("/api/realign", async (req, res) => {
   res.json({ ok: true, id, lines: (meta.timings || []).length, wasLines, lastEnd: meta.timings.findLast(line=>line.measured)?.end || 0 });
 });
 
+app.use("/audio", (_req,res,next)=>{
+  res.set("Access-Control-Allow-Origin","*");
+  res.set("Access-Control-Allow-Headers","Range, Content-Type");
+  res.set("Access-Control-Expose-Headers","Content-Length, Content-Range, Accept-Ranges");
+  if(_req.method==="OPTIONS")return res.sendStatus(204);
+  next();
+});
 app.get("/audio/:id", (req, res) => {
   const id = req.params.id;
   if (!/^[a-f0-9]{16}$/.test(id)) return res.status(400).end();
