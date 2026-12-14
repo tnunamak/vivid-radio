@@ -151,7 +151,7 @@ try {
       if(q){gl.endQuery(timer.TIME_ELAPSED_EXT);queries.push(q)}
       const {calls,triangles,points}=renderer.info.render
       samples.push({update:drawStart-begin,submit:end-drawStart,calls,triangles,points,
-        beat:__jam.world.beatCount,location:__jam.world.location,time:audio.currentTime,
+        answering:__jam.world.answering,beat:__jam.world.beatCount,location:__jam.world.location,time:audio.currentTime,
         tick:__jam.world.tick,flight:__jam.world.flight,velocity:__jam.world.velocity,yaw:__jam.yaw})
       const image=capture?renderer.domElement.toDataURL("image/png").split(",")[1]:null
       return image

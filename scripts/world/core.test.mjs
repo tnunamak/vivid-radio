@@ -68,7 +68,8 @@ function violations(source){
   return issues
 }
 test("the world core cannot acquire a renderer, IO or a wall clock by ordinary imports",()=>{
-  assert.deepEqual(violations(readFileSync("public/world-clock.js","utf8")),[])
+  for(const name of ["world-clock","swimmers"])
+    assert.deepEqual(violations(readFileSync("public/"+name+".js","utf8")),[])
   for(const name of readdirSync("world",{recursive:true}).filter(f=>f.endsWith(".mts")))
     assert.deepEqual(violations(readFileSync("world/"+name,"utf8")),[],name)
   for(const bad of ['import {Mesh} from "three"','import type {Stats} from "node:fs"',

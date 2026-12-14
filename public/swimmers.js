@@ -1,0 +1,146 @@
+// Physical state for the nearby school. All coordinates are relative to
+// the last floating origin. A drawing decision never removes a neighbour.
+/** @typedef {{x:number,y:number,z:number}} Point3 */
+/** @param {number} capacity */
+function createSwimmers(capacity) {
+  const bodies=Array.from({length:capacity},(_,id)=>({
+    id, amp:1, age:5, glow:0, seed:id*2.39996, phase:id*2.39996, active:false, radius:1,
+    x:0,y:0,z:0,vx:0,vy:0,vz:0
+  }));
+  let rider=-1, quiet=10;
+  const offset={x:0,y:0,z:0}, last={x:0,y:0,z:0};
+  /** @param {number} id */
+  function body(id){
+    const b=bodies[id];
+    if(!b)throw RangeError("Unknown swimmer");
+    return b;
+  }
+  /** @param {number} id @param {Point3} point @param {number} radius */
+  function spawn(id,point,radius){
+    const b=body(id);
+    if(id===rider)rider=-1;
+    Object.assign(b,{active:true,radius,age:5,glow:0,phase:b.seed,x:point.x,y:point.y,z:point.z,
+      vx:.7*Math.cos(b.seed),vy:.4*Math.sin(b.seed),vz:-.72});
+  }
+  /** @param {number} id */
+  function retire(id){
+    body(id).active=false;
+    if(rider===id)rider=-1;
+  }
+  // Consume the remaining transfer as an origin displacement before flight.
+  /** @param {number} selected @param {Point3} origin @param {number} dt */
+  function prepare(selected,origin,dt){
+    if(selected!==rider){
+      if(selected!==-1){
+        const b=body(selected);
+        if(!b.active)throw Error("Cannot ride an absent swimmer");
+        offset.x=b.x;offset.y=b.y;offset.z=b.z;
+      }
+      rider=selected;
+    }
+    if(rider<0 || !dt)return;
+    const k=1-Math.exp(-dt*3.2);
+    const dx=offset.x*k,dy=offset.y*k,dz=offset.z*k;
+    origin.x+=dx;origin.y+=dy;origin.z+=dz;
+    offset.x-=dx;offset.y-=dy;offset.z-=dz;
+  }
+  /** @param {number} x @param {number} half */
+  function wrap(x,half){return x-2*half*Math.floor(.5+x/(2*half));}
+  // A call runs down the school by proximity. A receiver must recover
+  // before it can answer again. Propagation is local, even off screen.
+  /** @param {number} dt @param {{reset?:boolean,beat?:boolean,kick?:number,drop?:boolean}} music
+   * @param {boolean} audience */
+  function relay(dt,music,audience){
+    if(music.reset || !dt){
+      for(const b of bodies){b.age=5;b.glow=0;}
+      quiet=10;
+      if(!dt)return;
+    }
+    quiet+=dt;
+    let first=null, nearest=64;
+    for(const b of bodies){
+      if(!b.active)continue;
+      b.age=Math.min(5,b.age+dt);
+      const d=b.x*b.x+b.y*b.y+b.z*b.z;
+      if(d<nearest){nearest=d;first=b;}
+    }
+    if((audience && quiet>1.6) || (quiet>9 && (music.drop || (music.beat && (music.kick??0)>.78)))){
+      const source=rider<0 ? first : body(rider);
+      if(source){source.age=0;quiet=0;}
+    }
+    if(quiet>4.5)return;
+    for(const target of bodies){
+      if(!target.active || target.age<5 || target.id===rider)continue;
+      for(const from of bodies){
+        if(!from.active || from.age<.12 || from.age>.56)continue;
+        const x=target.x-from.x,y=target.y-from.y,z=target.z-from.z;
+        const d2=x*x+y*y+z*z;
+        if(d2>Math.min(49,((from.age-.12)*17)**2))continue;
+        target.age=0;
+        const push=2.7/Math.max(.5,Math.sqrt(d2));
+        target.vx+=x*push;target.vy+=y*push;target.vz+=z*push;
+        break;
+      }
+    }
+  }
+  /** @param {Point3} origin @param {Point3} velocity @param {number} t
+   * @param {number} dt @param {{mid:number,reset?:boolean,beat?:boolean,kick?:number,drop?:boolean}} music @param {(phase:number)=>number} stroke */
+  function step(origin,velocity,t,dt,music,stroke,audience=false){
+    const dx=origin.x-last.x,dy=origin.y-last.y,dz=origin.z-last.z;
+    last.x=origin.x;last.y=origin.y;last.z=origin.z;
+    relay(dt,music,audience);
+    const ease=1-Math.exp(-dt*2.2);
+    for(const b of bodies){
+      if(!b.active)continue;
+      b.glow=b.age<1.35?Math.sin(Math.PI*b.age/1.35)**2:0;
+      b.phase+=dt*(1.95+.41/(.3+b.radius))*(1+.2*music.mid);
+      if(b.id===rider){
+        b.x=offset.x;b.y=offset.y;b.z=offset.z;
+        b.vx=velocity.x;b.vy=velocity.y;b.vz=velocity.z;
+        continue;
+      }
+      const a=b.seed+t*.22+.28*Math.sin(t*.37+b.seed*3);
+      const thrust=.66+.89*stroke(b.phase)+.65*b.glow;
+      b.vx+=(Math.cos(a)*1.32*thrust-b.vx)*ease;
+      b.vy+=(.89*Math.sin(.47*t+b.seed)*thrust-b.vy)*ease;
+      b.vz+=((-1.15+Math.sin(a)*1.54)*thrust-b.vz)*ease;
+      const half=17+5*(b.seed%3);
+      b.x=wrap(b.x-dx+b.vx*dt,half);
+      b.y=wrap(b.y-dy+b.vy*dt,half);
+      b.z=wrap(b.z-dz+b.vz*dt,half);
+    }
+    // Bounded at 34 animals. Only the rider has right of way.
+    if(!dt)return;
+    for(const a of bodies){
+      if(!a.active)continue;
+      for(let k=0;k<a.id;k++){
+        const b=bodies[k];
+        if(!b?.active)continue;
+        const x=a.x-b.x,y=a.y-b.y,z=a.z-b.z,d2=x*x+y*y+z*z;
+        const reach=(a.radius+b.radius)*1.24;
+        if(d2>reach*reach)continue;
+        const d=Math.sqrt(d2), force=(reach-d)*Math.min(1,dt*6);
+        const fx=d<.001?force:x/d*force,fy=d<.001?0:y/d*force,fz=d<.001?0:z/d*force;
+        if(a.id!==rider){a.vx+=fx;a.vy+=fy;a.vz+=fz;}
+        if(b.id!==rider){b.vx-=fx;b.vy-=fy;b.vz-=fz;}
+      }
+    }
+  }
+  function snapshot(){
+    return {version:1,rider,quiet,offset:{...offset},last:{...last},bodies:bodies.map(b=>({...b}))};
+  }
+  /** @param {ReturnType<typeof snapshot>} state */
+  function restore(state){
+    if(state.version!==1 || !Number.isFinite(state.quiet) || state.bodies.length!==capacity ||
+       !(state.rider===-1 || state.bodies[state.rider]?.active) ||
+       state.bodies.some((b,i)=>b.id!==i || b.seed!==body(i).seed || typeof b.active!=="boolean" ||
+         b.amp!==1 || !(b.age>=0 && b.age<=5) || !(b.glow>=0 && b.glow<=1) ||
+         !(b.radius>0) || ![b.x,b.y,b.z,b.vx,b.vy,b.vz,b.phase,b.radius].every(Number.isFinite)) ||
+       ![state.offset,state.last].every(p=>[p.x,p.y,p.z].every(Number.isFinite)))
+      throw Error("Invalid swimmer checkpoint");
+    rider=state.rider;quiet=state.quiet;
+    Object.assign(offset,state.offset);Object.assign(last,state.last);
+    state.bodies.forEach((b,i)=>Object.assign(body(i),b));
+  }
+  return {body,spawn,retire,prepare,step,snapshot,restore};
+}

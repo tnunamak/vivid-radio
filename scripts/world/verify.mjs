@@ -40,7 +40,7 @@ try {
   assert.ok(slow.samples.at(-1).yaw>1 && slow.samples.at(-1).location[1]>4)
   assert.notDeepEqual(slow.path.at(-1),base.path.at(-1))
   for(const [i,s] of slow.samples.entries()){
-    for(const key of ["tick","flight","location","velocity","yaw","beat"])
+    for(const key of ["tick","flight","location","velocity","yaw","beat","answering"])
       assert.deepEqual(s[key],fast.samples[i*4][key],key+" drifted at tick "+s.tick)
   }
   console.log("Verified 1,170 frames, including 90 common turn samples at 15 and 60 fps.")

@@ -12,6 +12,7 @@ function load(window, name) {
 
 const clocks=vm.createContext({});
 vm.runInContext(fs.readFileSync("public/world-clock.js","utf8"),clocks);
+vm.runInContext(fs.readFileSync("public/swimmers.js","utf8"),clocks);
 const silence={beat:false,kick:0,snare:0,shimmer:0,swell:0};
 
 function flight() {
@@ -35,8 +36,8 @@ test("offline shell includes every world script before it is needed", () => {
   const html = fs.readFileSync("public/index.html", "utf8");
   const sw = fs.readFileSync("public/sw.js", "utf8");
   const build = html.indexOf("createVoyage(THREE");
-  for (const name of [...modules,"weather","rhythm","world-clock"]) {
-    const path = '"/' + name + (name === "voyage" ? '.js?v=20"' : '.js"');
+  for (const name of [...modules,"weather","rhythm","world-clock","swimmers"]) {
+    const path = '"/' + name + (name === "shoal" ? '.js?v=2"' : name === "voyage" ? '.js?v=20"' : '.js"');
     assert.ok(html.includes(path) && html.indexOf(path) < build, path);
     assert.ok(sw.includes(path), path);
   }
@@ -233,7 +234,7 @@ test("only the rider inherits travel and the crown turns into the velocity vecto
   const animals=[0,1,2].map(i=>({j:{group:new THREE.Group()}}));
   const [a,b,c]=animals.map(item=>item.j);
   b.group.position.set(4,3,-8); c.group.position.set(-6,1,-3);
-  const school=window.createShoal(THREE,animals);
+  const school=window.createShoal(THREE,animals,clocks.createSwimmers);
   const origin=new THREE.Vector3(),velocity=new THREE.Vector3(0,0,-9);
   let t=0;
   function step(j) {

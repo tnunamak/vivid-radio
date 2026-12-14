@@ -2271,7 +2271,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 <script src="/weather.js"></script>
 <script src="/world-clock.js"></script>
 <script src="/rhythm.js"></script>
-<script src="/shoal.js"></script>
+<script src="/swimmers.js"></script>
+<script src="/shoal.js?v=2"></script>
 <script src="/voyage.js?v=20"></script>
 <script>
 /* ------------------------------------------------------------ the abyss:
@@ -2503,7 +2504,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     const swim = { phase: { value: 0 }, amp: { value: 0 }, drag: { value: new THREE.Vector3() } };
     const bellMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { visibility, uSun:{value:weather.sunDir}, uPercussion:percussion, uLevel: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Vector3().fromArray(new THREE.Color(cA).toArray()) }, uWarm: { value: halo ? 1 : .08 },
+      uniforms: { visibility, uSun:{value:weather.sunDir}, uPercussion:percussion, uAnswer:{value:0}, uLevel: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Vector3().fromArray(new THREE.Color(cA).toArray()) }, uWarm: { value: halo ? 1 : .08 },
         uSwim: swim.phase, uAmp: swim.amp, uDrag: swim.drag },
       vertexShader: `varying vec3 vN; varying vec3 vP; varying vec3 vLocal;
         uniform float uTime;uniform float uLevel;uniform float uSwim;uniform float uAmp;
@@ -2521,7 +2522,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
         vec4 mv = modelViewMatrix * vec4(q,1.0); vP = mv.xyz;
         gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `varying vec3 vN; varying vec3 vP; varying vec3 vLocal;
-        uniform vec3 uSun; uniform vec4 uPercussion; uniform float uLevel; uniform float uTime; uniform float uWarm; uniform vec3 uTint; uniform float visibility;
+        uniform vec3 uSun; uniform float uAnswer; uniform vec4 uPercussion; uniform float uLevel; uniform float uTime; uniform float uWarm; uniform vec3 uTint; uniform float visibility;
         uniform float uSwim; uniform float uAmp; uniform vec3 uDrag;
         ${JSTROKE_GLSL}
         void main(){
@@ -2565,6 +2566,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
           c+=mix(vec3(.4,.8,1.),pearl,uWarm)*lee*(skirt*.32+rim*.4)*(.5+.5*jet)*.8;
           c+=mix(uTint,pearl,.55)*(surge*(.74+radial)+uPercussion.y*edge*.95+uPercussion.z*cell*rim);
           c+=vec3(.29,.62,.81)*uPercussion.w*veins;
+          // The lantern lights first. Fine canals carry the colour to the hem.
+          vec3 response=mix(vec3(.14,1.,.83),pearl,lantern);
+          c+=response*uAnswer*(.8*lantern+1.65*veins+rim*.48+edge*.72);
           float alpha=clamp(.24+.43*rim+.32*veins+.29*skirt+.25*keyLight+.1*jet*skirt,.12,.91);
           gl_FragColor = vec4(c, alpha*visibility);
         }`,
@@ -2742,10 +2746,10 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     return {j};
   });
   const tintVec = new THREE.Color(), worldTint = new THREE.Color(TAXI.aqua);
-  let voyageGlow=0, followed=null, lastTarget=null;
+  let roomWave=false, voyageGlow=0, followed=null, lastTarget=null;
   window.addEventListener("jam:chorus",({detail})=>{
     voyage.respond(detail.kind,detail.group);
-    if(detail.group){tapPulse=true;voyageGlow=1;}
+    if(detail.group){roomWave=true;tapPulse=true;voyageGlow=1;}
   });
   const previousCenter=new THREE.Vector3(), travelDelta=new THREE.Vector3();
   const sightline=new THREE.Line3(), nearest=new THREE.Vector3();
@@ -2796,6 +2800,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     const selected = rows.slice(0, pool.length);
     const take = new Set(selected.map(row => row.key));
     for (const slot of pool) if (!take.has(slot.key)) {
+      if(slot.key!==null)shoal.retire(slot.j);
       slot.key = null; slot.j.group.visible = false;
     }
     selected.forEach((row, rank) => {
@@ -2810,6 +2815,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
         const r=kind==="archive"?6+rank*.9:3.5+rank;
         item.j.group.position.set(Math.cos(item.phase)*r,Math.sin(rank*2.4)*r*.6,-r+3*Math.sin(item.phase));
         item.j.group.scale.setScalar(item.size);
+        shoal.spawn(item.j);
       }
       setTint(item.j, kind === "archive" ? trackTone(row.track) : [TAXI.aqua, TAXI.glass, TAXI.sand][Math.floor(stableSeed(row.key) * 3)]);
     });
@@ -3334,10 +3340,10 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     shoal.prepare(selected,voyage.origin,step);
     voyage.pilot.aim.setFromEuler(aimAngles.set(-pitch,yaw,0));
     voyage.pilot.following=!!followed;
-    voyage.pilot.radius=selected?.group.scale.x ?? 1;
+    voyage.pilot.radius=selected ? shoal.state(selected).radius : 1;
     const flying=pts.size===1 && !twoFinger && now-holdStart>390 && holdStart>=0;
     if(flying)moved=10;
-    const pilotPhase=selected?.swim.phase.value || 0;
+    const pilotPhase=selected ? shoal.state(selected).phase : 0;
     voyage.pilot.thrust=.76+.68*jellyStroke(pilotPhase);
     const steering=manual || flying;
     // Quiet for 35 s while flying by hand: hand the swim back to the guide.
@@ -3373,24 +3379,29 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     const lean=swimHeading,lift=swimLift;
     for(const item of archivePool){
       item.j.group.visible=item.key!==null && (item.rank<populations[tier] || item.j===selected);
-      const scale=item.j.group.scale;
-      scale.setScalar(scale.x+(item.size-scale.x)*(1-Math.exp(-dt*4)));
+      const radius=shoal.state(item.j).radius;
+      shoal.size(item.j,radius+(item.size-radius)*(1-Math.exp(-dt*4)));
     }
     for(const item of motePool)item.j.group.visible=item.key!==null && (item.rank<(tier<2?4:8) || item.j===selected);
-    if(!juvenile.group.visible && juvenileState)juvenile.group.position.set(-2,-1,-3);
+    if(!juvenile.group.visible && juvenileState){
+      juvenile.group.position.set(-2,-1,-3);
+      shoal.spawn(juvenile);
+    }else if(juvenile.group.visible && !juvenileState)shoal.retire(juvenile);
     juvenile.group.visible=!!juvenileState;
     if(juvenile.group.visible){
       juvenileSize+=((juvenileState==="ready"?.50:.23)-juvenileSize)*(1-Math.exp(-dt*3.8));
-      juvenile.group.scale.setScalar(juvenileSize);
+      shoal.size(juvenile,juvenileSize);
     }
-    shoal.update(voyage.origin,voyage.velocity,selected,t,step,music,jellyStroke,voyage.hovering?voyage.pilot.aim:null);
+    shoal.update(voyage.origin,voyage.velocity,selected,t,step,music,jellyStroke,voyage.hovering?voyage.pilot.aim:null,roomWave);
+    roomWave=false;
     for(const b of shoal.bodies){
-      if(!b.active){b.j.trail.reset();continue;}
+      if(!b.swim.active || !b.j.group.visible){b.j.trail.reset();continue;}
       const {j,swim,phase}=b, main=j===selected;
       const ripple=pulseAt(j.group.position.length()*.052);
       const pressure=main ? Math.max(beatHit,voyage.pilot.contact) : voyage.pressureAt(j.group.position);
+      j.bellMat.uniforms.uAnswer.value=swim.glow;
       j.bellMat.uniforms.uPercussion.value.set(pressure,music.snare,music.shimmer,music.swell);
-      const level=j===juvenile && juvenileState==="ready" ? .78 : .18+slowLevel*.32+pressure*.32;
+      const level=j===juvenile && juvenileState==="ready" ? .78 : .18+slowLevel*.32+pressure*.32+swim.glow*.26;
       animateBell(j,t+phase,dt,reduced?0:ripple*.038,level,reduced,main,swim);
     }
 
@@ -3502,7 +3513,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     get follow() { return followed?.label || null; },
     get pan() { return [panX, panY]; },
     get style() { return styleIdx; },
-    get world() { return { beatCount:voyage.music.count, tick, dropped, velocity:voyage.velocity.toArray(), contact:voyage.pilot.contact, location:voyage.origin.toArray(), travel:voyage.distance, flight:voyage.hovering?"hover":voyage.free?"cruise":"guided", music:{...voyage.music}, archive: archivePool.filter(x => x.j.group.visible).length,
+    get world() { return { answering:shoal.bodies.filter(b=>b.swim.active && b.swim.glow>.1).length, beatCount:voyage.music.count, tick, dropped, velocity:voyage.velocity.toArray(), contact:voyage.pilot.contact, location:voyage.origin.toArray(), travel:voyage.distance, flight:voyage.hovering?"hover":voyage.free?"cruise":"guided", music:{...voyage.music}, archive: archivePool.filter(x => x.j.group.visible).length,
       stars: starCount, shelf: motePool.filter(x => x.j.group.visible).length,
       following: followed?.label, crossing, hue: toHue, juvenile: juvenileState, frames: worldFrames, reduced: motion.matches, tier }; },
   };

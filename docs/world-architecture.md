@@ -31,6 +31,14 @@ The implemented path is **PCM → score → direction → presentation policy �
 
 For each migrated subsystem, make its inputs immutable at the boundary. Inside a hot loop, use owned typed arrays or double buffers and stable indices. Avoid allocating a frozen object per agent. Keep the current streaming and instancing until a representative workload shows where they break.
 
+### Physical school and visual rigs
+
+The [school simulation](../public/swimmers.js) owns relative position, velocity, stroke phase, size, contact response, transfer offset and the state of a neighbour-to-neighbour signal. It has no DOM or Three dependency. [The adapter](../public/shoal.js) instantiates logical swimmers, applies poses and eases visual orientations. An archive entry or listener arriving or leaving explicitly spawns or retires a slot. Drawing fewer rigs on a slow device does not remove neighbours. Recycled slots start with fresh motion.
+
+A strong onset after a quiet interval or a group reaction can start a local call. A swimmer that receives it lights up, kicks away and passes it to close neighbours. Recovery stops loops. A wide gap stops propagation. The pilot has right of way and reduced motion clears the response. This is a local effect of the shared signal. People who have flown to different positions need not see identical chains.
+
+The simulation snapshot includes a transfer in progress. Tests round-trip through JSON, compare subsequent contacts and transfer to another swimmer. The caller still owns the origin, velocity, music input and command stream. This checkpoint does not cover terrain, camera, moth, whale or the whole flight. At the current population cap of 34, all-pairs separation has at most 561 pairs. Profile a spatial index before substantially increasing that cap.
+
 ## The dimensions to scale
 
 Each row states a concrete failure case to add when taking on that work. These are design constraints and proposed checks, not a claim that every system exists.
@@ -96,7 +104,7 @@ The normal player reads the latest available spectrum once per drawn frame. Catc
 ### Evidence and limits
 
 - The pure core rejects wrong recordings, invalid time, overlapping lifts and ambient imports. Tests exercise frame gaps, backwards seeks, manual camera priority and reduced motion. The import guard catches common mistakes, not adversarial code.
-- The synthetic check renders 1,170 frames across six runs. The turn is recorded at 15 fps and replayed at 60 fps. All 90 common samples must match on tick, mode, position, velocity, yaw and beat count. It compares the actual route and cue schedule, verifies no translation in quiet mode, tests a neutral frame and a changed frame, and bounds submissions. It uses the same renderer via an optional host at the composition root. Live uses the browser scheduler.
+- The synthetic check renders 1,170 frames across six runs. The turn is recorded at 15 fps and replayed at 60 fps. All 90 common samples must match on tick, mode, position, velocity, yaw, beat count and number of responding swimmers. It compares the actual route and cue schedule, verifies no translation in quiet mode, tests a neutral frame and a changed frame, and bounds submissions. It uses the same renderer via an optional host at the composition root. Live uses the browser scheduler.
 - Five retained masters yielded 10, 12, 3, 8 and 0 sustained rises. The estimator compares trimmed 2.0 s and 1.4 s energy windows at 100 ms intervals. The thresholds are experimental. No claim about chorus or emotional accuracy follows.
 - Before the fixed-step migration, a six-second passage of Listen to Us Now starting at 12.7 s, with a rise at 15.1 s, produced identical midpoint PNG hashes across repeat profile and film runs on Chrome 159 / RTX 3090. The two final portrait directed profiles had p95 update 0.5–0.7 ms. GPU timing varied across runs. TV viewport rendering was internally capped at 1838×1034. This establishes neither a phone budget nor a resolution bottleneck.
 - Before changing backends, profile at least three matched runs per device with the same clip, route, tier and no recording. Include sustained real-time playback, dropped frames, input latency, shader hitches, draw counts, memory growth, context recovery and thermal decay. Target 60 Hz on capable devices and stable 30 Hz on the lower tier. The corresponding full frame budgets are 16.7 and 33.3 ms. An offline profile cannot certify either.
