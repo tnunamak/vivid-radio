@@ -1,16 +1,28 @@
 // Render the actual station without opening a port, contacting the station,
 // or adding test controls to the shipped client.
 import { normalizeCommands, dispatchCommand } from "./commands.mjs"
+import { checkpointIndex, branchCommands } from "./branch.mjs"
+import { openCheckpoint, seal, differences } from "./checkpoint.mjs"
 import { recordGestures } from "./record.mjs"
 import { chromium } from "playwright-core"
 import { createHash } from "node:crypto"
 import { execFileSync } from "node:child_process"
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { analyze } from "../../runtime/world/core/score.mjs"
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { analyze, score } from "../../runtime/world/core/score.mjs"
 import { direction, present } from "../../runtime/world/core/direction.mjs"
 
-const [file,startArg="auto",secondsArg="6",size="390x844",variant="directed",tierArg="2",seedArg="17"]=process.argv.slice(2)
-const encounter=process.env.ENCOUNTER??"passage"
+const {REPLAY,CHECKPOINT_MS}=process.env
+const resume=process.argv[2]==="--resume"
+const tail=resume?process.argv[4]:undefined
+if(resume && (!process.argv[3] || process.argv.length>5 || REPLAY || CHECKPOINT_MS || process.env.FILM==="1"))
+  throw Error("Usage: world:resume -- report.json [tail.json]. Use REPLAY and a master for film.")
+const replayPath=resume?process.argv[3]:REPLAY
+const replay=replayPath?JSON.parse(readFileSync(replayPath,"utf8")):null
+const saved=resume?replay.summary:null
+const [file,startArg="auto",secondsArg="6",size="390x844",variant="directed",tierArg="2",seedArg="17"]=resume
+  ? ["--resume",saved.start,saved.seconds,saved.viewport.width+"x"+saved.viewport.height,saved.variant,saved.tier,saved.info.seed]
+  : process.argv.slice(2)
+const encounter=saved?.encounter??process.env.ENCOUNTER??"passage"
 if(!["passage","eclipse"].includes(encounter))throw Error("Unknown encounter")
 const [width,height]=size.split("x").map(Number), seconds=Number(secondsArg), tier=Number(tierArg), seed=Number(seedArg)
 if (!file || ![width,height,seconds,tier,seed].every(Number.isSafeInteger) ||
@@ -19,27 +31,35 @@ if (!file || ![width,height,seconds,tier,seed].every(Number.isSafeInteger) ||
   throw Error("npm run world:lab -- FILE [startSeconds|auto] [1..60 seconds] [390x844] [directed|base|reduced|live|unscored|shifted] [tier 0..3] [seed]")
 
 const ff=(args)=>execFileSync("ffmpeg",["-v","error","-nostdin",...args],{maxBuffer:64*1024*1024})
-const raw=ff(["-i",file,"-ac","1","-ar","8000","-f","s16le","-"])
-const id=createHash("sha256").update(raw).digest("hex")
-const sheet=analyze(id,new Int16Array(raw.buffer,raw.byteOffset,raw.length/2))
+function analyzeFile(){
+  const raw=ff(["-i",file,"-ac","1","-ar","8000","-f","s16le","-"])
+  return analyze(createHash("sha256").update(raw).digest("hex"),new Int16Array(raw.buffer,raw.byteOffset,raw.length/2))
+}
+const sheet=resume?score(replay.sheet.recording,replay.sheet.durationMs,replay.sheet.lifts):analyzeFile()
+const id=sheet.recording
 const peak=sheet.lifts.reduce((a,b)=>a && a.strength>=b.strength?a:b,null)
 const start=startArg==="auto"?Math.max(0,Math.min((sheet.durationMs/1000)-seconds,(peak?.atMs??2400)/1000-2.4)):Number(startArg)
 if(!Number.isFinite(start)||start<0||start+seconds>sheet.durationMs/1000)throw RangeError("Clip outside recording")
 const film=process.env.FILM==="1"
-const fps=Number(process.env.FPS??30)
+const fps=Number(saved?.fps??process.env.FPS??30)
 if (![15,20,30,60].includes(fps)) throw RangeError("FPS must divide 60 and be at least 15")
-const replay=process.env.REPLAY?JSON.parse(readFileSync(process.env.REPLAY,"utf8")):null
+if(CHECKPOINT_MS && !/^\d+$/.test(CHECKPOINT_MS))throw Error("CHECKPOINT_MS must be integer milliseconds")
+const ms=resume?openCheckpoint(replay):CHECKPOINT_MS?Number(CHECKPOINT_MS):null
+const mark=ms===null?null:checkpointIndex(ms,fps,seconds)
 if(replay && process.env.COMMANDS)throw Error("Replay already includes the flight commands")
 const capturePath=process.env.CAPTURE
-if(capturePath && (replay || process.env.COMMANDS || film))throw Error("Capture needs a fresh session")
+if(capturePath && (mark!==null || replay || process.env.COMMANDS || film))throw Error("Capture needs a fresh session")
 const context={width,height,seconds,seed,recording:id}
 const source=replay?.version===2
   ? {version:2,viewport:replay.summary.viewport,seed:replay.summary.info.seed,recording:replay.sheet.recording,events:replay.commands}
   : replay?replay.commands:process.env.COMMANDS?JSON.parse(readFileSync(process.env.COMMANDS,"utf8")):[]
-const commands=normalizeCommands(source,context)
+const commands=resume?branchCommands(source,ms,tail?JSON.parse(readFileSync(tail,"utf8")):undefined,context)
+  :normalizeCommands(source,context)
 const route=commands.length?createHash("sha256").update(JSON.stringify(commands)).digest("hex").slice(0,8):"guide"
-const out=(process.env.WORLD_OUTPUT??"runtime/world")+"/"+[id.slice(0,10),Math.round(start*1000),seconds,size,encounter,variant,tier,seed,fps,route,replay?"replay":"record",film?"film":"profile"].join("-")
-mkdirSync(out,{recursive:true})
+const pathPrefix=(process.env.WORLD_OUTPUT??"runtime/world")+"/"+[id.slice(0,10),Math.round(start*1000),seconds,size,encounter,variant,tier,seed,fps,route,replay?"replay":"record",film?"film":"profile"].join("-")
+mkdirSync(process.env.WORLD_OUTPUT??"runtime/world",{recursive:true})
+const out=mark===null?pathPrefix:mkdtempSync(pathPrefix+"-at"+ms+"-")
+if(mark===null)mkdirSync(out,{recursive:true})
 const stride=60/fps, count=seconds*fps, warmup=Math.min(60,Math.floor(start*60))
 const ticks=warmup+count*stride
 const clip=replay?null:ff(["-ss",String(start-warmup/60),"-i",file,"-t",String(seconds+warmup/60+.2),"-ac","1","-ar","44100","-f","wav","-"])
@@ -176,7 +196,7 @@ try {
         time:rig.time,music:{...__jam.world.music}}
     }
     const cameraPose=new THREE.Matrix4(), inverse=new THREE.Matrix4()
-    window.stepLab=async (i,capture)=>{
+    window.stepLab=async (i,capture,verify=false)=>{
       audio.currentTime=frames[i].time
       renderer.info.reset()
       const q=timer && gl.createQuery()
@@ -196,7 +216,17 @@ try {
         tick:__jam.world.tick,flight:__jam.world.flight,velocity:__jam.world.velocity,yaw:__jam.yaw})
       if(subject)samples.at(-1).subject=observePose()
       const image=capture?renderer.domElement.toDataURL("image/png").split(",")[1]:null
-      return image
+      if(verify){
+        const pixels=renderer.getContext()
+        const bytes=new Uint8Array(pixels.drawingBufferWidth*pixels.drawingBufferHeight*4)
+        pixels.readPixels(0,0,pixels.drawingBufferWidth,pixels.drawingBufferHeight,pixels.RGBA,pixels.UNSIGNED_BYTE,bytes)
+        const digest=await crypto.subtle.digest("SHA-256",bytes)
+        const pixelHash=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,"0")).join("")
+        const sample=samples.at(-1)
+        Object.assign(sample,{cursor,music:__jam.world.music,pixelHash})
+        return {image,sample}
+      }
+      return {image}
     }
     window.finishLab=async ()=>{
       if(timer){
@@ -234,9 +264,17 @@ try {
     writeFileSync(capturePath,JSON.stringify(recorded,null,2),{flag:"wx"})
     console.log("Saved",recorded.events.length,"inputs to",capturePath)
   }else{
+    let firstChange=null
     for(let index=0;index<count;index++){
-      const capture=film || index===0 || index===count-1 || index===Math.floor(count/2)
-      const png=await page.evaluate(args=>stepLab(...args),[warmup+index*stride,capture])
+      const capture=film || index===mark || index===0 || index===count-1 || index===Math.floor(count/2)
+      const {image:png,sample}=await page.evaluate(args=>stepLab(...args),[warmup+index*stride,capture,mark!==null && index>=mark])
+      if(resume && index>=mark && !firstChange){
+        const fields=differences(replay.samples[index],sample)
+        if(fields.length){
+          if(index===mark || !tail)throw Error("Checkpoint diverged at tick "+sample.tick+" on "+fields.join(", "))
+          firstChange={tick:sample.tick,atMs:index*1000/fps,fields}
+        }
+      }
       if(errors.length)throw Error(errors.join("\n"))
       if(capture)writeFileSync(out+"/"+String(index).padStart(4,"0")+".png",Buffer.from(png,"base64"))
     }
@@ -255,7 +293,13 @@ try {
       resources[name]={first:counts[0],peak:Math.max(...counts),last:counts.at(-1)}
     }
     const summary={encounter,resources,observed:process.env.OBSERVE,viewport:{width,height},out,info,film,start,seconds,fps,tier,variant,warmup,lifts:sheet.lifts.length,beats:samples.at(-1).beat-samples[0].beat,medianAndP95:stats}
-    writeFileSync(out+"/report.json",JSON.stringify({version:2,summary,sheet,commands,tape:result.tape,frames:frames.slice(warmup),samples},null,2))
+    const report={version:2,summary,sheet,commands,tape:result.tape,frames:frames.slice(warmup),samples}
+    if(mark!==null){
+      report.checkpoint=seal(report,ms)
+      summary.checkpointMs=ms
+      if(resume)summary.continuation={source:replay.checkpoint.digest,branched:!!tail,firstChange}
+    }
+    writeFileSync(out+"/report.json",JSON.stringify(report,null,2))
     if(film)ff(["-y","-framerate",String(fps),"-i",out+"/%04d.png","-ss",String(start),"-i",file,"-t",String(seconds),"-map","0:v","-map","1:a","-vf","pad=ceil(iw/2)*2:ceil(ih/2)*2","-pix_fmt","yuv420p","-c:v","libx264","-c:a","aac",out+"/film.mp4"])
     console.log(JSON.stringify(summary))
   }

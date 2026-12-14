@@ -131,6 +131,25 @@ The lab samples the recording at 60 Hz with Web Audio. The tape stores per-tick 
 
 The normal player reads the latest available spectrum once per drawn frame. Catch-up ticks hold the same bands and consume an attack only once. A new airing, seek backwards or jump over 400 ms clears accumulated musical history. Each tick publishes a frozen snapshot shared by the environment, animals, dome and weather. Local gestures and social waves remain local inputs. Two live browsers can sample different transients. Exact cross-device locks would require prepared or transmitted signals and a common command history.
 
+### Resume or branch a flight
+
+Use a checkpoint when you need to keep the exact approach, change a decision and see the first consequence. Use ordinary replay to compare different renderers, frame rates or edits that change the approach.
+
+```sh
+COMMANDS=scripts/world/turn.json FPS=15 CHECKPOINT_MS=2400 npm run world:lab -- path/to/song.mp3 1 6 320x512 directed 0
+npm run world:resume -- path/to/report.json
+npm run world:resume -- path/to/report.json path/to/tail.json
+npm run world:checkpoints
+```
+
+The first command saves a turn in progress. The checkpoint time must land on a displayed frame and leave at least one more frame. The second uses only the saved report and local renderer. It rebuilds the scene from tick zero, then checks every displayed sample from the checkpoint through the end. It compares the input cursor, selected creature, projected pick targets, camera, contacts, musical signals and a SHA-256 digest of the actual framebuffer. The report also binds the original inputs and expected continuation to a digest to catch accidental edits.
+
+The third command replaces all later commands. A tail is a JSON array of events with absolute clip times strictly after the checkpoint. For example, to stop turning while continuing forward, supply `[{"atMs":2450,"code":"ArrowLeft","down":false}]`. Already held inputs remain held until released. The new report records the source digest and the first differing tick, time and fields under `summary.continuation`. The original report stays intact.
+
+The last command creates a synthetic master, saves a two-finger pinch, removes the master and opens two fresh browsers. One continues unchanged. The other changes the movement of a held finger and cancels the gesture. Both must reproduce the checkpoint. A damaged digest must fail before rendering.
+
+This is a local reconstruction of a recorded flight with up to 60 seconds of inputs plus preroll. Cost increases with the amount of history. It does not serialize a browser heap, copy GPU resources or resume a live listener session. Exact pixel checks assume the same renderer and driver. Framebuffer reads add overhead, so keep them out of performance measurements. Use the master with ordinary replay for sound in an exported film.
+
 ### Prepared cues on air
 
 [Mastering](../recording-score.js) reuses the mono samples from the audio check. Each score carries the SHA-256 of the decoded recording and a format version. The station keeps up to 256 small scores in memory. It looks them up by immutable song ID, filename, size and modification time. A restart empties the cache. One older recording can be decoded at a time. Concurrent requests for that song share the work. Other misses use live sound alone for that play.
@@ -153,7 +172,7 @@ Docker builds the modules. For a source checkout, run `npm run world:build` befo
 
 As of 14 December 2026, the priority is to make ambitious work repeatable by a small team. Preserve the feeling of independently swimming through an endless, living world where you can see what the music causes. Keep the shared station playing while the visuals change. Use the numbered acceptance checks below to decide what is finished.
 
-- **Shipped through `9f0313b`.** Recorded gestures and camera isolation have matched-flight evidence. The [gesture check](../scripts/world/gesture-check.mjs) covers a cancelled gesture, a disappearing target, idle handback and a deliberately misplaced tap. Wheel zoom and idle handback are already wired into the player. Check for a regression before rebuilding them. Full-world restore remains open. The whale trial did not establish a cost saving.
+- **Shipped through `9f0313b`.** Recorded gestures and camera isolation have matched-flight evidence. The [gesture check](../scripts/world/gesture-check.mjs) covers a cancelled gesture, a disappearing target, idle handback and a deliberately misplaced tap. Wheel zoom and idle handback are already wired into the player. Check for a regression before rebuilding them. The local checkpoint test below covers reconstruction across held gestures. The whale trial did not establish a cost saving.
 - **Local experiments.** The [crescent rehearsal](passage.md) separates animals, scenery and camera motion. The [eclipse](#the-second-encounter) tests the same musical signal with a different silhouette and lighting. Neither is enabled on air.
 - **Next decision.** In the crescent, hold choreography and camera fixed and vary the competing light once. Ask independent viewers to identify the cause and order of events against shifted and unscored controls. If viewers still miss the response, reconsider the composition before expanding the lighting system. Keep architectural decisions and integration with the owner.
 
@@ -169,7 +188,7 @@ As of 14 December 2026, the priority is to make ambitious work repeatable by a s
 | Music-directed encounters | Two prototypes. Their images change on cue. | Independent viewers can identify the intended musical cause across unfamiliar recordings. |
 | Procedural world authoring | Stable cell coordinates and independent visual variation. | Repeat a scoped content edit with a second contributor. Measure effort through acceptance. |
 | Scalable lighting and rendering | Local occlusion and a reused lighting pass. | Show two competing events can yield to one another within a measured frame budget. |
-| Complete simulation checkpoints | Flight and camera have separate restore tests. | Restore the whole scene mid-gesture, including time, input cursor, picking and active animals. Compare subsequent frames. |
+| Complete simulation checkpoints | A bounded lab flight can resume or branch mid-gesture. The original continuation must match frame by frame on the same renderer. | Measure reconstruction cost on longer flights before investing in direct state transfer. Live tab recovery remains separate. |
 | Device performance and resource budgets | Desktop probes count resident geometry, textures and programs. | Sustain the target on representative devices while checking audio, heat, lifecycle changes and input response. |
 
 **Finish line.** An artist can make a new musical encounter, fly through it from either side, replay a problematic moment and tell whether it improved the experience. A second contributor can vary the encounter without touching playback, flight, the renderer loop or unrelated scenery. Stop general infrastructure work when those two changes are routine.
@@ -204,7 +223,7 @@ Treat the effort to make a correct, reviewed change as an architectural outcome.
 
 [View intent](../public/look.js) owns orbit, zoom, inertia and guided return. The flight reads aim before the camera follows. [Chase framing](../public/chase.js) reads the completed pose, subject identity, encounter, motion preferences and view intent. It returns the attention weight for foreground fading. The scene owns the subject's materials and visibility. The browser still picks against the displayed scene. The existing stream updates the camera matrix each simulation step. The recorded turn agreed across draw rates, so keep that path until a failing example warrants a change.
 
-**Evidence.** Four routes from the replay work covered a two-turn whale ride, a guided school and two touch flights. After isolation, 960 display samples agreed on common fields and 12 saved frames matched byte for byte. The older school sample lacked the airing field, so the comparison supplied its known initial airing of 1. A separate test serializes the two camera modules mid-turn and checks each subsequent pose through a subject switch. Full-world restore including the input cursor, clock and live picking state remains open.
+**Evidence.** Four routes from the replay work covered a two-turn whale ride, a guided school and two touch flights. After isolation, 960 display samples agreed on common fields and 12 saved frames matched byte for byte. The older school sample lacked the airing field, so the comparison supplied its known initial airing of 1. A separate test serializes the two camera modules mid-turn and checks each subsequent pose through a subject switch. The [checkpoint check](#resume-or-branch-a-flight) also reconstructs the input cursor, simulation clock and picking state in a fresh browser.
 
 **Pass when** the same controlled flight produces equivalent framing at common ticks within a documented screen-space tolerance. Verify the animal stays visible, the heading leaves space ahead, a handoff has no one-frame jump, and manual control wins immediately. Save and restore during a turn with the input cursor, clock state and target identity. For effects with long histories, allow a bounded warm-up from the tape. Avoid serializing GPU objects.
 

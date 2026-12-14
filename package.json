@@ -12,6 +12,8 @@
     "world:lab": "npm run world:build --silent && node scripts/world/lab.mjs",
     "world:test": "npm run world:build --silent && node --test scripts/world/*.test.mjs",
     "pretest": "npm run world:test",
+    "world:resume": "npm run world:build --silent && node scripts/world/lab.mjs --resume",
+    "world:checkpoints": "npm run world:build --silent && node scripts/world/resume-check.mjs",
     "world:isolate": "npm run world:build --silent && node scripts/world/isolate.mjs",
     "world:eclipse": "npm run world:build --silent && node scripts/world/eclipse-check.mjs",
     "world:passage": "npm run world:build --silent && node scripts/world/passage-check.mjs",
