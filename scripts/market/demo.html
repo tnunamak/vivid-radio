@@ -1,0 +1,45 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jellyfish Jam · The favorites test</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#eef6f2;background:#0b1820;font:16px/1.5 system-ui}main{margin:auto;max-width:870px;padding:42px 5%}small,header{font:12px monospace;color:#80e2d2;letter-spacing:.12em;text-transform:uppercase}h1{font:44px/1.1 Georgia;margin:32px 0 16px}p,footer{color:#b3c6cd}section{border-top:1px solid #37515d;padding:24px 0}select,button,input{font:inherit;color:inherit;border:1px solid #486472;background:#152932;padding:8px 12px;border-radius:8px;max-width:100%}button{cursor:pointer}button:hover{border-color:#80e2d2}.bar{display:grid;grid-template-columns:28% 1fr 65px;align-items:center;gap:10px;margin:16px 0}.bar b{text-align:right;font-variant-numeric:tabular-nums}i{display:block;position:relative;height:15px;background:#213c48;border-radius:4px}i:before{position:absolute;content:'';left:40%;height:100%;border-left:1px dashed #abd4dc}i span{position:absolute;top:6px;height:3px;background:#75decd}i em{position:absolute;top:2px;width:11px;height:11px;transform:translateX(-50%);border-radius:50%;background:#fff}nav{display:flex;flex-wrap:wrap;gap:9px}article{padding:16px 0;border-bottom:1px solid #28414b}article div{display:flex;justify-content:space-between;gap:15px;padding:5px 0}article strong{color:#87edd7}article span{white-space:nowrap}a{color:#96e3dc}footer{font-size:14px}h2{font-weight:500}#result{color:#ffcd91} @media(max-width:520px){h1{font-size:32px}.bar{font-size:13px}article div{display:block}article span{display:block}}
+</style>
+<main><header>Jellyfish Jam &nbsp; / &nbsp; Market evidence 01</header>
+<h1>Which song earned more favorites?</h1>
+<p>Same artist. Same album. Similar play counts. We trained on 37,285 comparisons and kept every test artist out of training. The model sees sound descriptors alone.</p>
+<section><select id="slice" aria-label="Test subset"></select><p id="n"></p><div id="bars"></div>
+<p>Dots show accuracy. Lines show 95% intervals from resampling artists. The dashed line is chance (50%). Scale runs from 30% to 80%.</p><div id="result"></div></section>
+<section><small>Inspect the actual records</small><h2 id="artist"></h2>
+<nav><select id="filter" aria-label="Prediction filter"><option value="all">All decisions</option><option value="yes">Correct</option><option value="no">Missed</option></select><button id="prev">← Previous</button><button id="next">Next →</button></nav>
+<div id="tracks"></div><p id="count"></p></section>
+<footer>Tracks are 1–8 minutes long with at least 100 plays each. The higher play count is at most 1.25× the lower. Equal favorite counts are excluded. Each album is weighted equally within each artist, then each artist equally. Controls use plays, duration and track number. The genre menu shows groups with at least 30 test artists and uses the first track’s label. Slices are exploratory. Plays are an imperfect proxy for exposure. This tests historical favorites, not songwriting quality or future streams.<p>Source · Defferrard et al., <a href="https://github.com/mdeff/fma">FMA: A Dataset for Music Analysis</a>, ISMIR 2017. Filtered metadata under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p></footer></main>
+<script>
+const d=/*DATA*/, el=id=>document.getElementById(id), pct=x=>(100*x).toFixed(1)+'%', pos=x=>Math.max(0,Math.min(100,(x-.3)*200));
+const groups=[['All eligible tracks',d.test,()=>true],['Play counts within 10%',d.closeExposure,r=>Math.max(r.a.plays,r.b.plays)<=1.1*Math.min(r.a.plays,r.b.plays)],['At least 3 favorites apart',d.strongerGap,r=>Math.abs(r.a.favorites-r.b.favorites)>=3],...Object.entries(d.genres).map(([name,g])=>[name,g,r=>r.genre===name])].filter(g=>g[1]);
+groups.forEach(([label],i)=>el('slice').add(new Option(label,i)));
+let rows=[],index=0;
+function draw(){
+ const [,g,pick]=groups[+el('slice').value];
+ el('n').textContent=g.pairs.toLocaleString()+' pairs across '+g.albums+' albums by '+g.artists+' unseen artists';
+ el('bars').replaceChildren();
+ for(const [k,label] of Object.entries({earlier:'Earlier on album',morePlays:'More plays',audio:'Audio alone',metadata:'Controls',combined:'Controls + audio'})){
+ const [m,l,h]=g.metrics[k],div=document.createElement('div'); div.className='bar';
+ div.innerHTML=label+'<i><span style="left:'+pos(l)+'%;width:'+(pos(h)-pos(l))+'%"></span><em style="left:'+pos(m)+'%"></em></i><b>'+pct(m)+'</b>';
+ div.title='95% interval '+pct(l)+' to '+pct(h);el('bars').append(div);
+ }
+ const [gain,lo,hi]=g.metrics.added;
+ el('result').textContent='Adding audio to the controls changes accuracy by '+(100*gain).toFixed(1)+' percentage points (95% interval '+(100*lo).toFixed(1)+' to '+(100*hi).toFixed(1)+').'+(lo<=0&&hi>=0?' No clear improvement.':'');
+ rows=d.examples.filter(pick).filter(r=>el('filter').value==='all'||(el('filter').value==='yes')===((r.margin>0)===(r.a.favorites>r.b.favorites)));index=0;show()
+}
+function show(){
+ const r=rows[index];el('tracks').replaceChildren();el('artist').textContent=r.artist;
+ for(const t of [r.a,r.b]){
+ const a=document.createElement('article'),won=t.favorites>Math.min(r.a.favorites,r.b.favorites);
+ a.innerHTML='<div><b></b><span></span></div><div><small></small><strong></strong></div>';
+ a.querySelector('b').textContent=t.title;a.querySelector('span').textContent=t.plays.toLocaleString()+' plays · '+t.favorites+' favorites';
+ a.querySelector('small').textContent='Track '+t.position+((r.margin>0)===(t===r.a)?' · Model pick':'');
+ a.querySelector('strong').textContent=won?'Listener favorite':'';el('tracks').append(a)
+ }
+ el('count').textContent=(index+1)+' of '+rows.length+' · Album '+r.album+' · '+r.genre;
+}
+el('next').onclick=()=>{index=(index+1)%rows.length;show()};el('prev').onclick=()=>{index=(index+rows.length-1)%rows.length;show()};el('filter').onchange=el('slice').onchange=draw;draw();
+</script>
