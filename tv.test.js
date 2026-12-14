@@ -37,7 +37,13 @@ test("a failed Cast handoff can retry, and TV keeps a single stream across track
     html.slice(html.indexOf("function readyCast()"),html.indexOf("const SLEEPS"));
   const buttons={},loads=[],listeners=[];
   let current,playback,fail=true,pauses=0,resumes=0;
+  let volume=.34,muted=false,onVolume;
   const session={
+    getVolume:()=>volume,isMute:()=>muted,
+    async setVolume(v){volume=v;onVolume?.();},
+    async setMute(v){muted=v;onVolume?.();},
+    addEventListener(_,fn){onVolume=fn;},
+    removeEventListener(){onVolume=null;},
     getCastDevice:()=>({friendlyName:"Living Room Audio"}),
     getMediaSession:()=>playback,
     async loadMedia(request){
@@ -55,8 +61,8 @@ test("a failed Cast handoff can retry, and TV keeps a single stream across track
   const env={
     location:new URL("https://radio.vivid.fish/"),joined:true,slept:false,wantsAudio:true,mode:"live",
     state:{current:{id:"one",title:"Song",startedAt:0}},serverNow:()=>9000,
-    $:id=>buttons[id]??={hidden:true,classList:{toggle(){}}},
-    audio:{pause(){pauses++}},alignLive(){resumes++},updatePlayBtn(){},jamToast(){},
+    $:id=>buttons[id]??={hidden:true,classList:{toggle(){}},setAttribute(){},style:{}},
+    audio:{pause(){pauses++}},alignLive(){resumes++},ensureAnalyser(){},updatePlayBtn(){},jamToast(){},
     console:{warn(){}},AbortSignal,addEventListener(){},setTimeout:(fn,ms)=>{if(ms===250)setTimeout(fn,1)},
     fetch:async()=>({ok:true,text:async()=>"#EXTM3U\n"}),
     chrome:{cast:{AutoJoinPolicy:{},media:{
@@ -64,7 +70,7 @@ test("a failed Cast handoff can retry, and TV keeps a single stream across track
       LoadRequest:class{constructor(media){this.media=media}},
       GenericMediaMetadata:class{},PlayerState:{PLAYING:"PLAYING"},StreamType:{LIVE:"LIVE"}
     }}},
-    cast:{framework:{CastContext:{getInstance:()=>ctx},CastContextEventType:{},SessionState:{SESSION_STARTED:"start",SESSION_ENDED:"end"},
+    cast:{framework:{CastContext:{getInstance:()=>ctx},CastContextEventType:{},SessionEventType:{VOLUME_CHANGED:"volume"},SessionState:{SESSION_STARTED:"start",SESSION_RESUMED:"resume",SESSION_ENDED:"end"},
       RemotePlayer:class{},RemotePlayerController:class{addEventListener(){}},RemotePlayerEventType:{}}},
   };
   env.window=env;
@@ -81,8 +87,30 @@ test("a failed Cast handoff can retry, and TV keeps a single stream across track
   playback.playerState="PLAYING";await settle();
   assert.equal(pauses,1);
   assert.equal(loads.at(-1).currentTime,9);
+  assert.equal(buttons.castRemote.hidden,false);
+  assert.equal(buttons.castDevice.textContent,"Living Room Audio");
+  assert.equal(Number(buttons.castVolume.value),34);
+  buttons.castVolume.value="57";
+  buttons.castVolume.oninput();
+  await settle();
+  assert.equal(volume,.57);
+  await buttons.castMute.onclick();
+  assert.equal(muted,true);
+  volume=.23;onVolume();
+  assert.equal(Number(buttons.castVolume.value),23);
+  assert.equal(buttons.castLevel.textContent,"23%");
+  await buttons.castMute.onclick();
+  assert.equal(muted,false);
+  const end=ctx.endSession;
+  ctx.endSession=()=>{throw Error("unavailable")};
+  buttons.stopCast.onclick();
+  assert.equal(buttons.castRemote.hidden,false,"keep the remote available if disconnect fails");
+  assert.equal(resumes,0);
+  ctx.endSession=end;
   buttons.stopCast.onclick();
   assert.equal(resumes,1);
+  assert.equal(buttons.castRemote.hidden,true);
+  assert.equal(onVolume,null);
   buttons.tvBtn.onclick();await settle();
   playback.playerState="PLAYING";await settle();
   assert.equal(pauses,2);
@@ -95,4 +123,12 @@ test("a failed Cast handoff can retry, and TV keeps a single stream across track
   assert.equal(listeners.length,1);
   buttons.stopCast.onclick();
   assert.equal(resumes,2);
+  current=session;
+  playback.playerState="PAUSED";
+  listeners[0]({sessionState:"resume"});
+  await settle();
+  assert.equal(buttons.castRemote.hidden,false);
+  assert.equal(loads.length,4,"reconnecting must not restart a paused TV");
+  buttons.stopCast.onclick();
+  assert.equal(current,null);
 });

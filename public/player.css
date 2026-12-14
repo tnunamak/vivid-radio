@@ -517,3 +517,71 @@ body:is(.steering, .immersive) :is(.shell, #lensBtn) {
     transition: opacity .38s, visibility .38s;
   }
 }
+
+/* One receiver panel moves into Listening options when the drawer opens. */
+#castRemote[hidden] { display:none }
+#castRemote {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:0 10px;
+  padding:5px 12px 0;
+  background:#081225e8;
+  border:1px solid #b9dfef36;
+  border-radius:20px;
+  box-shadow:0 6px 24px #01061840;
+  color:#f9f7ef;
+  font:550 14px/1.2 system-ui;
+  pointer-events:auto;
+}
+#remoteHome #castRemote {
+  position:fixed;
+  top:calc(59px + env(safe-area-inset-top));
+  left:50%;
+  transform:translateX(-50%);
+  width:min(420px,calc(100vw - 28px));
+  z-index:46;
+}
+#remoteOptions #castRemote { margin-top:12px }
+.shell:has(#castRemote:not([hidden])) #volume { display:none }
+#remoteHome:has(#castRemote:not([hidden])) ~ .brandbar #release {
+  top:calc(160px + env(safe-area-inset-top));
+}
+#castRemote :is(.remote-name,.remote-sound) {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  min-width:0;
+}
+#castRemote .remote-name { color:#9be8de }
+.remote-name svg { flex:none }
+#castDevice { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+#castRemote .remote-sound { grid-column:1/-1; margin-left:-9px }
+#castRemote button {
+  display:grid;
+  place-items:center;
+  background:transparent;
+  border:0;
+  padding:0;
+  color:inherit;
+  text-transform:none;
+  font:600 13px system-ui;
+  min-height:44px;
+  cursor:pointer;
+}
+#castRemote #stopCast { color:#ffceb4 }
+#castMute { flex:0 0 44px }
+#castMute[aria-pressed=true] .waves,#castMute[aria-pressed=false] .silent { display:none }
+#castVolume {
+  min-width:0;
+  flex:1;
+  margin:0;
+  padding:0;
+  height:44px;
+  background:none;
+  border:0;
+  accent-color:#9be8de;
+  cursor:pointer;
+}
+#castLevel { min-width:42px; text-align:right; font-variant-numeric:tabular-nums }
+#castRemote.native-airplay .remote-sound { display:none }
