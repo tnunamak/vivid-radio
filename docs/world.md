@@ -31,3 +31,13 @@ Watch the opening without touching anything, follow a smaller creature, turn aro
 A moving origin gives the camera an unbounded route with a finite rendering budget. Five authored landmarks recur with changes of order, scale, orientation and position. The surrounding mineral fields are generated from spatial coordinates. Hold, then drag to choose a direction. A normal drag looks around. Double tapping resets the camera without teleporting the school.
 
 The sky, refracting layer and animal surface shaders approximate light. Flocking combines local steering on the jellyfish with cheaper shared streamlines for the large swarms. These are deliberate perceptual models. The scene does not simulate general relativity or fluid dynamics.
+
+## Beyond the route
+
+The opening follows a swimmer through the eclipse, under a ribbed vault, into the city and out into daylight. The school parts around approaching visitors. During the passage through the city, both the swimmer and the trailing camera have to clear the opening. The camera gives up that correction when the listener takes control.
+
+Hold and steer to set a course. Release to coast. Drag to look around while the school keeps its heading. Tap open space to hover, then tap again to continue. Double tap to return to the guided ride from the current location. If the player is hidden, the first tap restores it.
+
+Each 44-unit district can contain a ring, spiral, hanging formation or radial city. A coordinate determines its location, shape and color. The last 128 places that grew in response to nearby music can retain that growth during the session. Reloading clears the growth and preserves the underlying layout.
+
+The renderer reuses a five-by-five-by-five neighbourhood. It tests bounds against the camera before submitting towers, sails, minerals and major landmarks. Lower detail reduces the draw distance for distant cities, orchard density, flock size, dust count and render resolution. Run `node --test voyage.test.js` to check return trips, camera direction, memory bounds, growth and triangle counts. Those counts exclude the player, jellyfish and postprocessing. They cannot predict phone frame times.

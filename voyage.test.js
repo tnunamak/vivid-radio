@@ -31,7 +31,7 @@ test("offline shell includes every world script before it is needed", () => {
   const sw = fs.readFileSync("public/sw.js", "utf8");
   const build = html.indexOf("createVoyage(THREE");
   for (const name of modules) {
-    const path = '"/' + name + (name === "voyage" ? '.js?v=12"' : '.js"');
+    const path = '"/' + name + (name === "voyage" ? '.js?v=13"' : '.js"');
     assert.ok(html.includes(path) && html.indexOf(path) < build, path);
     assert.ok(sw.includes(path), path);
   }
@@ -82,4 +82,111 @@ test("frequency bands leave distinct traces and an impulse stays at its point of
   assert.ok(audio[1]>audio[0] && audio[2]>0 && audio[12*4]>100);
   assert.ok(uniforms.front.value>3);
   assert.ok(uniforms.source.value.clone().add(world.origin).distanceTo(here)<1e-6);
+});
+
+test("coasting preserves a chosen heading until the listener recenters", () => {
+  const {world,step,camera}=flight();
+  camera.lookAt(camera.position.clone().add(new THREE.Vector3(1,0,0)));
+  for(let i=0;i<45;i++)step({steer:true});
+  const start=world.origin.clone();
+  camera.lookAt(0,0,0);
+  for(let i=0;i<120;i++) step();
+  assert.ok(world.origin.x-start.x>10);
+  assert.ok(Math.abs(world.origin.z-start.z)<1);
+  world.resumeTour();
+  for(let i=0;i<120;i++) step();
+  assert.ok(world.origin.z-start.z < -8);
+});
+
+test("the guided route threads the opening in the first city across different tempos",()=>{
+  for(const kick of [0,.55,1]){
+    const {world,step,scene}=flight();
+    const city=scene.children[1];
+    for(let i=0;i<900;i++){
+      step({bands:{kick,pres:.3,air:.1}});
+      if(world.origin.z<=-67) break;
+    }
+    assert.ok(Math.abs(city.position.z)<.2);
+    assert.ok(Math.hypot(city.position.x,city.position.y)<1.2);
+  }
+});
+
+test("hover stops travel while music and animals continue, then restores the course",()=>{
+  const {world,step}=flight();
+  step({steer:true});
+  world.toggleHover();
+  for(let i=0;i<100;i++)step();
+  const start=world.origin.clone(),phase=world.glide;
+  for(let i=0;i<60;i++) step({bands:{kick:.75,pres:.6,air:.4}});
+  assert.ok(world.origin.distanceTo(start)<.001);
+  assert.ok(world.glide>phase+2);
+  world.toggleHover();
+  for(let i=0;i<60;i++)step();
+  assert.ok(world.origin.z<start.z-4);
+});
+
+test("returning across districts restores the skyline and its musical growth in the same buffers",()=>{
+  const {world,scene,camera,step}=flight();
+  const towers=scene.children.find(o=>o.geometry?.attributes.site);
+  const {site,life}=towers.geometry.attributes;
+  const read=()=>Array.from(site.array.slice(0,4*towers.geometry.instanceCount/site.meshPerAttribute));
+  camera.position.set(-12,0,0);camera.lookAt(0,0,0);
+  world.origin.set(29,0,0);
+  step({dt:0});
+  const first=read();
+  assert.ok(first.length>0);
+  step({steer:true});
+  world.toggleHover();
+  for(let i=0;i<90;i++)step({bands:{kick:1,pres:.6,air:.4}});
+  const grown=Array.from(life.array.slice(0,first.length/4));
+  assert.ok(grown.some(v=>v>.1));
+  for(let i=0;i<150;i++){
+    world.origin.set(i*59,i*-25,i*37);
+    step({dt:0});
+    assert.ok(towers.geometry.instanceCount<=site.count*site.meshPerAttribute);
+    assert.equal(towers.geometry.attributes.site.array,site.array);
+  }
+  world.origin.set(29,0,0);
+  step({dt:0});
+  assert.deepEqual(read(),first);
+  assert.deepEqual(Array.from(life.array.slice(0,grown.length)),grown);
+});
+
+test("turning away culls the city without losing its world position",()=>{
+  const {scene,camera,step}=flight();
+  step({dt:0});
+  const city=scene.children[1];
+  assert.ok(city.visible);
+  const start=city.position.clone();
+  camera.lookAt(0,0,20);
+  step({dt:0});
+  assert.equal(city.visible,false);
+  camera.lookAt(0,0,0);
+  step({dt:0});
+  assert.ok(city.visible && city.position.equals(start));
+});
+
+test("the six-axis flight draws less geometry on the low tier without changing course",()=>{
+  function profile(tier){
+    const {world,scene,camera}=flight();
+    let triangles=0;
+    const count=o=>{
+      if(!o.isMesh)return;
+      const g=o.geometry;
+      triangles+=(g.index||g.attributes.position).count/3*(g.instanceCount??o.count??1);
+    };
+    for(let i=0;i<750;i++){
+      if(i%125===0){
+        camera.position.set(0,0,0).setComponent(Math.floor(i/250),i%250===0?15:-15);
+        camera.lookAt(0,0,0);
+      }
+      world.update(i/25,.04,camera,{kick:.3,pres:.45,air:.2},.35,.2,-10,true,tier);
+      scene.traverseVisible(count);
+    }
+    return {mean:Math.round(triangles/750),end:world.origin};
+  }
+  const high=profile(2),low=profile(0);
+  assert.deepEqual(high.end,low.end);
+  assert.ok(low.mean<high.mean*.95);
+  assert.ok(high.mean<350000,'check for lost culling, mean triangles '+high.mean);
 });

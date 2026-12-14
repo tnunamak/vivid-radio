@@ -695,7 +695,7 @@
         <p>Sleep stops playback on this device after 30, 60 or 90 minutes. Tap again to change the time.</p>
         <button class="ghost" id="immerse">Hide player and watch</button>
         <p>Tap once to bring the player back.</p>
-        <p>Tap a jellyfish to follow it. Drag to look around. Hold still, then steer to fly. Pinch to zoom. Double tap to recenter.</p>
+        <p>Tap a jellyfish to follow it. Drag to look around. Hold, then steer to fly. Release to coast. Tap open space to stop or continue. Pinch to zoom. Double tap to return to the guided route.</p>
         <details><summary>Station activity</summary><div class="feed" id="feed"></div></details>
       </section>
       <section class="panel" data-view="live">
@@ -1909,7 +1909,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 <script src="/pollinator.js"></script>
 <script src="/arbor.js"></script>
 <script src="/cetacean.js"></script>
-<script src="/voyage.js?v=12"></script>
+<script src="/voyage.js?v=13"></script>
 <script>
 /* ------------------------------------------------------------ the abyss:
    the world itself, fullscreen, with the UI floating over it. one shader
@@ -2019,9 +2019,42 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
           float h=hash(floor(sp));
           vec2 delta=fract(sp)-.5;
           float r=length(delta);
-          float star=step(.958+n*.008,h)*(exp(-r*r*175.)+.095*exp(-r*r*13.));
+          float star=(1.-smoothstep(.3,1.3,length(fwidth(sp))))*step(.958+n*.008,h)*(exp(-r*r*175.)+.095*exp(-r*r*13.));
           col+=mix(vec3(.55,.81,1.),vec3(1.,.8,.49),fract(h*745.))*star*(.65+.3*sin(t*.8+h*411.)+.32*uBeat);
         }
+        // The same vault seen from below, inside and beyond. Distant folded
+        // terrain silhouettes occlude the stars. The hollow stays open in
+        // every direction, without a ground plane at the swimmer's feet.
+        float mile=(-uTravel.z+.78*uTravel.x+.91*uTravel.y)*.03020762;
+        mile+=.64*sin(.033*uTravel.x+.017*uTravel.y)+.43*sin(.029*uTravel.y-.018*uTravel.x);
+        float dawn=smoothstep(.04,.96,cos(mile-1.4));
+        float garden=smoothstep(.05,.92,cos(mile-3.46));
+        float midnight=smoothstep(.1,.98,cos(mile-5.31));
+        vec3 sunDir=normalize(vec3(-.31+.42*sin(mile*.7),.18+.16*sin(mile),-1.));
+        float sunDist=length(d-sunDir);
+        float sun=exp(-sunDist*3.8);
+        float latitude=d.y+.15*d.x+.14*sin(d.x*3.+mile)+.18*(f-.5);
+        float valley=abs(latitude);
+        float mist=exp(-valley*3.1);
+        float shafts=pow(.5+.5*sin((d.x-.28*d.y+f*.09)*51.+t*.19),4.);
+        vec3 ember=mix(vec3(.12,.019,.088),vec3(1.,.31,.074),mist*(.55+haze*.58));
+        vec3 jade=mix(vec3(.006,.025,.086),vec3(.035,.65,.55),.8*mist+.22*haze);
+        vec3 daylight=mix(ember,jade,garden);
+        float weather=max(garden,dawn);
+        vec3 cloud=daylight*(.42+.54*haze+.11*shafts)+vec3(1.,.68,.29)*sun*(.64+.61*dust);
+        cloud+=vec3(1.,.87,.6)*(.68+uEnergy*.43)*(1.-smoothstep(.094,.098,sunDist));
+        for(int j=0;j<3;j++){
+          float n=float(j);
+          vec2 ground=d.xz*(3.2+n*1.7)+uTravel.xz*(.008+n*.004)+n*12.;
+          float ridge=noise(ground)*.28+noise(ground*3.1)*.105+noise(ground*11.)*.039;
+          float cut=-latitude-.37-n*.108+ridge;
+          vec3 rock=mix(daylight*(.41-.14*n),vec3(.013,.009,.04),.33+n*.22);
+          cloud=mix(cloud,rock,smoothstep(-.006,.006,cut));
+          cloud+=daylight*exp(-abs(cut)*83.)*.22;
+        }
+        col=mix(col,cloud+col*.18,weather*.94);
+        col*=mix(vec3(1.),vec3(.39,.38,.69),midnight);
+        col+=vec3(.15,.095,.51)*midnight*exp(-abs(latitude-.34)*6.)*haze;
         // An accretion flow seen obliquely. Arcs are two folded images of
         // the same striated disk. Animate the gas along the arcs, never the eye.
         vec3 pole=normalize(vec3(.88,.23,.46)+.11*sin(drift.yzx*2.));
@@ -2287,6 +2320,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   function followJelly(item){
     if(followed===item)return releaseFollow();
     followed=item;
+    voyage.resumeTour();
     yaw=pitch=yawVel=pitchVel=panX=panY=0;
     camDist=12;
     window.dispatchEvent(new CustomEvent("jam:follow",{detail:{active:true,label:item.label}}));
@@ -2505,7 +2539,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   let yaw = 0, pitch = 0, camDist = 12.0, panX = 0, panY = 0;
   let yawVel = 0, pitchVel = 0;
   const quietBands={kick:0,pres:0,air:0};
-  let holdStart=-1;
+  let holdStart=-1, explainedCoast=false;
   const pts = new Map();
   canvas.addEventListener("contextmenu",e=>e.preventDefault());
   let pinchD = 0, moved = 0, twoFinger = false, lastTap = 0;
@@ -2520,7 +2554,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       holdStart=-1; twoFinger = true;
     } else if (pts.size === 1) {
       const now = performance.now();
-      if (lastTap && now - lastTap < 320) { moved = 10; releaseFollow(); yaw = 0; pitch = 0; camDist = 12.0; panX = 0; panY = 0; yawVel = pitchVel = 0; }
+      if (lastTap && now - lastTap < 320) { moved = 10; voyage.resumeTour(); releaseFollow(); yaw = 0; pitch = 0; camDist = 12.0; panX = 0; panY = 0; yawVel = pitchVel = 0; }
     }
   });
   window.addEventListener("pointerup", (e) => {
@@ -2535,10 +2569,16 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       const item=root&&visible.find(candidate=>candidate.j.group===root);
       if(document.body.classList.contains("immersive"))setImmersive(false);
       else if(item)followJelly(item);
-      else {tapPulse=true;releaseFollow();}
+      else {tapPulse=true;voyage.toggleHover();releaseFollow();}
       lastTap=performance.now();
     }
-    if(holdStart>=0 && performance.now()-holdStart>390)yawVel=pitchVel=0;
+    if(holdStart>=0 && performance.now()-holdStart>390){
+      yawVel=pitchVel=0;
+      if(voyage.free && !explainedCoast && !document.body.classList.contains("immersive")){
+        explainedCoast=true;
+        jamToast("Tap open space to stop · Double tap for the guided ride");
+      }
+    }
     pts.delete(e.pointerId);
     if (pts.size < 2) twoFinger = false;
   });
@@ -2642,6 +2682,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     }
   }
 
+  let swimHeading=0, swimLift=0;
   function frame(now) {
     frameId = 0;
     if (document.hidden || lost) return;
@@ -2707,11 +2748,21 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       document.body.classList.toggle("steering",flying);
     voyage.update(t,reduced?0:dt,camera,playing?bands:quietBands,slowLevel,
       Math.max(beatHit,voyageGlow),wave,flying,tier);
-    const stroke = t*1.76, turn = t*.34;
-    lead.group.position.set(1.26*Math.sin(turn),.56+yDrift+breathing+.63*Math.sin(t*.46)+.13*Math.sin(stroke),
-      .92*Math.sin(t*.32)-.21*Math.sin(stroke));
-    lead.group.rotation.set(-.42+.11*Math.cos(stroke),-.24*Math.cos(turn),-.23*Math.cos(turn)-.08*Math.sin(stroke));
-    animateBell(lead,t,dt,reduced?0:.01*Math.sin(t*.95)+beatHit*.025,reduced?.15:.20+beatHit*.10+slowLevel*.30,reduced,true);
+    // A contraction pulls the skirt in, pushes the bell ahead and lets
+    // the trailing filaments catch up on the slower recovery stroke.
+    const stroke = voyage.glide*2.27, turn = voyage.glide*.32;
+    const push=Math.pow(.5+.5*Math.sin(stroke),3);
+    if(voyage.velocity.lengthSq()>.01){
+      const horizontal=Math.hypot(voyage.velocity.x,voyage.velocity.z);
+      if(horizontal>.05)swimHeading=Math.atan2(-voyage.velocity.x,-voyage.velocity.z);
+      swimLift=Math.atan2(voyage.velocity.y,horizontal);
+    }
+    const lean=swimHeading, lift=swimLift;
+    const dive=.68+.27*Math.sin(turn*.81)+.16*push;
+    lead.group.position.set(1.65*Math.sin(turn),.56+yDrift+breathing+.86*Math.sin(t*.46)+.23*push,
+      1.62*Math.sin(t*.32)-.48*push);
+    lead.group.rotation.set(-dive+lift,lean-.34*Math.cos(turn),-.34*Math.cos(turn)-.09*Math.sin(stroke),"YXZ");
+    animateBell(lead,t,dt,reduced?0:.054-.15*push,reduced?.15:.20+beatHit*.10+slowLevel*.30,reduced,true);
 
     // Companions cross the wake at different depths and fold in on bends.
     for(const m of school){
@@ -2720,7 +2771,10 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       const bend=3.2*(Math.sin((voyage.distance-m.tz)*.075)-Math.sin(voyage.distance*.075));
       const ripple=Math.exp(-Math.pow((t-wave)*3.3-Math.abs(m.tz)*.46,2));
       m.tx=bend+Math.cos(a)*(Math.min(5.4,m.r)+ripple*3.7+voyage.music.bass*.76);
-      m.ty=m.h*.79+.87*Math.sin(t*.61+m.phase*2.1)+yDrift*.55;
+      // Part to frame a visitor, then stream back into its wake.
+      const part=voyage.encounter.weight*(1-m.idx*.046);
+      m.tx+=part*(m.idx%2?1:-1)*3.5;
+      m.ty=-part*1.5+m.h*.79+.87*Math.sin(t*.61+m.phase*2.1)+yDrift*.55;
     }
     for(const m of school){
       let ax=(m.tx-m.x)*.42-m.vx*.92,ay=(m.ty-m.y)*.42-m.vy*.92,az=(m.tz-m.z)*.42-m.vz*.92;
@@ -2800,11 +2854,16 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       lastTarget?.traverse(o=>{if(o.material)o.material.depthTest=true;});
       targetGroup.traverse(o=>{if(o.material)o.material.depthTest=false;});
     }
-    const ang=yaw-.14*Math.cos(voyage.distance*.064)+targetGroup.rotation.y*.19;
-    const elevation=pitch+(followed ? .17 : .045)-.085*Math.sin(voyage.distance*.099);
+    const cruise=voyage.free || reduced || followed ? 0 : 1;
+    const sight=voyage.encounter, point=sight.point;
+    const attention=cruise*sight.weight;
+    const angleToSubject=Math.atan2(targetGroup.position.x-point.x,Math.max(6,targetGroup.position.z-point.z));
+    const ang=yaw+cruise*(lean*.68+.30*Math.sin(turn*.64))*(1-attention)+attention*angleToSubject*.9;
+    const elevation=pitch+(followed ? .17 : .045)+cruise*(.15*Math.sin(turn*.83)-lift*.48)*(1-attention)
+      +attention*clamped((6-point.y)*.026,-.18,.14);
     _right.setFromMatrixColumn(camera.matrix,0); _up.setFromMatrixColumn(camera.matrix,1);
-    const drift=followed || reduced ? 0 : .61*Math.sin(t*.186)*Math.cos(t*.081);
-    focusGoal.copy(targetGroup.position).addScaledVector(_right,panX+drift).addScaledVector(_up,panY-(followed ? .28 : .23)*size);
+    const drift=cruise*1.18*Math.sin(turn*.64)*Math.min(1,camDist/12)*(1-.85*attention);
+    focusGoal.copy(targetGroup.position).addScaledVector(_right,panX+drift).addScaledVector(_up,panY-(followed ? .28 : .23)*size+cruise*(1.04+.83*Math.sin(turn*.83)+attention*.68));
     const ease=!worldFrames || reduced ? 1 : 1-Math.exp(-dt*3.65);
     // Transfer the swimmer's motion exactly. Only ease changes of viewpoint.
     if(targetGroup===lastTarget){
@@ -2815,10 +2874,11 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     previousCenter.copy(targetGroup.position);
     lastTarget=targetGroup;
     _focus.lerp(focusGoal,ease);
-    const framing=followed ? size*.65 : 1.24+.11*Math.sin(t*.24)+.055*voyage.music.energy;
+    const framing=followed ? size*.65 : 1.31+cruise*(.31*Math.sin(turn*.71)+.12*Math.sin(turn*1.61)+.29*attention)+.055*voyage.music.energy;
     const distance=camDist*framing*Math.max(1,.45/camera.aspect);
     const horiz=Math.cos(elevation)*distance;
     camTarget.set(focusGoal.x+Math.sin(ang)*horiz,focusGoal.y+Math.sin(elevation)*distance,focusGoal.z+Math.cos(ang)*horiz);
+    voyage.guideEye(camTarget,cruise*(1-THREE.MathUtils.smoothstep(Math.abs(yaw)+Math.abs(pitch)+Math.abs(panX)+Math.abs(panY),0,.42)));
     camera.position.lerp(camTarget,ease);
     camera.up.set(-Math.sin(ang)*Math.sin(elevation),Math.cos(elevation),-Math.cos(ang)*Math.sin(elevation));
     camera.lookAt(_focus);
@@ -2878,7 +2938,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     get follow() { return followed?.label || null; },
     get pan() { return [panX, panY]; },
     get style() { return styleIdx; },
-    get world() { return { location:voyage.origin.toArray(), travel:voyage.distance, music:{...voyage.music}, archive: archivePool.filter(x => x.j.group.visible).length,
+    get world() { return { location:voyage.origin.toArray(), travel:voyage.distance, flight:voyage.hovering?"hover":voyage.free?"cruise":"guided", music:{...voyage.music}, archive: archivePool.filter(x => x.j.group.visible).length,
       stars: starCount, shelf: motePool.filter(x => x.j.group.visible).length,
       following: followed?.label, crossing, hue: toHue, juvenile: juvenileState, frames: worldFrames, reduced: motion.matches, tier }; },
   };
