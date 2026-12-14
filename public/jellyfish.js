@@ -26,15 +26,28 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
     return uTrail[0]*h.x+uTrail[1]*h.y+uTrail[2]*h.z+uTrail[3]*h.w;
   }`;
 
+  // Time since this animal received the call, in seconds. All three
+  // surfaces share the same departure time at the hem. The slower decay
+  // leaves a short luminous wake behind the leading edge.
+  const ANSWER_GLSL = `uniform float uAnswerAge;
+    float answerAt(float arrival) {
+      float lag = uAnswerAge - arrival;
+      return smoothstep(-.105, 0., lag) * (1. - smoothstep(0., .29, lag));
+    }
+    float downBell(float height) { return answerAt(.105 + .32*(1.-height)/1.4); }
+    float downStrand(float distanceFromRoot) { return answerAt(.425 + .62*distanceFromRoot); }
+  `;
+
   function makeJelly(scale, cA, cB, strands = 7, halo = false) {
     const group = new THREE.Group();
+    const uAnswerAge = { value:5 };
     const visibility = { value:1 }, percussion={value:new THREE.Vector4()};
     /* swim state shared by every shader of this animal: stroke phase,
        strength, and the wake direction (local space) the trailing parts lag toward */
     const swim = { phase: { value: 0 }, amp: { value: 0 }, drag: { value: new THREE.Vector3() } };
     const bellMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { visibility, uSun:{value:sunDir}, uPercussion:percussion, uAnswer:{value:0}, uLevel: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Vector3().fromArray(new THREE.Color(cA).toArray()) }, uWarm: { value: halo ? 1 : .08 },
+      uniforms: { visibility, uAnswerAge, uSun:{value:sunDir}, uPercussion:percussion, uLevel: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Vector3().fromArray(new THREE.Color(cA).toArray()) }, uWarm: { value: halo ? 1 : .08 },
         uSwim: swim.phase, uAmp: swim.amp, uDrag: swim.drag },
       vertexShader: `varying vec3 vN; varying vec3 vP; varying vec3 vLocal;
         uniform float uTime;uniform float uLevel;uniform float uSwim;uniform float uAmp;
@@ -52,7 +65,8 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
         vec4 mv = modelViewMatrix * vec4(q,1.0); vP = mv.xyz;
         gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `varying vec3 vN; varying vec3 vP; varying vec3 vLocal;
-        uniform vec3 uSun; uniform float uAnswer; uniform vec4 uPercussion; uniform float uLevel; uniform float uTime; uniform float uWarm; uniform vec3 uTint; uniform float visibility;
+        uniform vec3 uSun; ${ANSWER_GLSL}
+        uniform vec4 uPercussion; uniform float uLevel; uniform float uTime; uniform float uWarm; uniform vec3 uTint; uniform float visibility;
         uniform float uSwim; uniform float uAmp; uniform vec3 uDrag;
         ${JSTROKE_GLSL}
         void main(){
@@ -98,7 +112,7 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
           c+=vec3(.29,.62,.81)*uPercussion.w*veins;
           // The lantern lights first. Fine canals carry the colour to the hem.
           vec3 response=mix(vec3(.14,1.,.83),pearl,lantern);
-          c+=response*uAnswer*(.8*lantern+1.65*veins+rim*.48+edge*.72);
+          c+=response*downBell(h)*(.36+1.25*lantern+2.6*veins+rim*.72+edge*1.18);
           float alpha=clamp(.24+.43*rim+.32*veins+.29*skirt+.25*keyLight+.1*jet*skirt,.12,.91);
           gl_FragColor = vec4(c, alpha*visibility);
         }`,
@@ -136,7 +150,7 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
       for(let arm=0;arm<(halo?6:3);arm++){
         const mat=new THREE.ShaderMaterial({
           side:THREE.DoubleSide,transparent:true,depthWrite:false,
-          uniforms:{visibility,clock:{value:0},angle:{value:arm*2.4},energy:{value:0},heat:{value:halo?1:0},
+          uniforms:{visibility,uAnswerAge,clock:{value:0},angle:{value:arm*2.4},energy:{value:0},heat:{value:halo?1:0},
             uSwim:swim.phase,uAmp:swim.amp,uDrag:swim.drag,uTrail:{value:trail.knots}},
           vertexShader:`uniform float clock, angle, energy; uniform float uSwim,uAmp; uniform vec3 uDrag; uniform vec3 uTrail[4]; varying vec2 v; varying float s;
           ${JSTROKE_GLSL}
@@ -157,10 +171,12 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
             gl_Position=projectionMatrix*modelViewMatrix*vec4(pt,1.);
           }`,
           fragmentShader:`varying vec2 v;varying float s;uniform float heat,visibility;
+          ${ANSWER_GLSL}
           void main(){
             float hem=pow(abs(v.x*2.-1.),5.);
             vec3 base=mix(vec3(.24,.72,.91),vec3(1.,.29,.16),heat);
             vec3 col=mix(base,vec3(1.,.86,.65),.24+s*.2+hem*.4);
+            col+=vec3(.36,1.35,1.12)*downStrand(1.-v.y)*(.62+1.2*hem+.26*s);
             gl_FragColor=vec4(col,visibility*(.21+hem*.39+.08*s)*smoothstep(.0,.4,v.y));
           }`});
         const armMesh=new THREE.Mesh(geometry,mat);
@@ -182,7 +198,7 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
     filaments.setIndex(indices);
     const threads=new THREE.LineSegments(filaments,new THREE.ShaderMaterial({
       transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
-      uniforms:{visibility,uPercussion:percussion,tint:{value:new THREE.Color(cA)},clock:bellMat.uniforms.uTime,
+      uniforms:{visibility,uAnswerAge,uPercussion:percussion,tint:{value:new THREE.Color(cA)},clock:bellMat.uniforms.uTime,
         energy:bellMat.uniforms.uLevel,heat:bellMat.uniforms.uWarm,uSwim:swim.phase,uAmp:swim.amp,uDrag:swim.drag,uTrail:{value:trail.knots}},
       vertexShader:`uniform vec4 uPercussion;uniform float clock,energy;uniform float uSwim,uAmp;uniform vec3 uDrag;uniform vec3 uTrail[4];varying float f,spark;
         ${JSTROKE_GLSL}
@@ -204,9 +220,11 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
           spark+=1.42*exp(-abs(arrival-f)*16.)*smoothstep(.015,.12,uPercussion.x);
           gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
         }`,
-      fragmentShader:`uniform float visibility,energy,heat;uniform vec3 tint;varying float f,spark;
+      fragmentShader:` ${ANSWER_GLSL}
+        uniform float visibility,energy,heat;uniform vec3 tint;varying float f,spark;
         void main(){
           vec3 color=mix(tint,vec3(1.,.74,.49),spark*.7);
+          color+=vec3(.56,2.5,2.06)*downStrand(f)*(1.+.48*spark);
           gl_FragColor=vec4(color,visibility*(.17+.17*heat+spark*(.28+energy*.45))*(1.-smoothstep(.78,1.,f)));
         }`
     }));
@@ -234,7 +252,7 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
         setTint(parts, tone, halo);
         if (warmth !== undefined) bellMat.uniforms.uWarm.value = warmth;
       },
-      resetMotion() { trail.reset(); parts.drag.set(0,0,0); },
+      resetMotion() { uAnswerAge.value = 5; trail.reset(); parts.drag.set(0,0,0); },
       hide() { trail.reset(); },
       fade(opacity, ringOpacity) {
         visibility.value = opacity;
@@ -243,7 +261,7 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
       },
       animate(t, dt, pose, music, light) {
         const { pressure, ripple, beatEnv, slowLevel, ready, reduced, main } = light;
-        bellMat.uniforms.uAnswer.value = pose.glow;
+        uAnswerAge.value = reduced ? 5 : pose.age;
         percussion.value.set(pressure, music.snare, music.shimmer, music.swell);
         const level = ready ? .78 : .18 + slowLevel*.32 + pressure*.32 + pose.glow*.26;
         animateBell(parts, t, dt, reduced ? 0 : ripple*.038, level, reduced, main, pose, beatEnv);

@@ -4,6 +4,8 @@ import { execFileSync } from "node:child_process"
 import { mkdtempSync,readFileSync,rmSync } from "node:fs"
 import { join } from "node:path"
 
+execFileSync(process.execPath,["scripts/world/answer.mjs"],{stdio:"inherit",timeout:30000})
+
 const dir=mkdtempSync("runtime/world/check-")
 try {
   const file=join(dir,"step.wav")
