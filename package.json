@@ -12,6 +12,7 @@
     "world:lab": "npm run world:build --silent && node scripts/world/lab.mjs",
     "world:test": "npm run world:build --silent && node --test scripts/world/*.test.mjs",
     "pretest": "npm run world:test",
+    "world:isolate": "npm run world:build --silent && node scripts/world/isolate.mjs",
     "world:passage": "npm run world:build --silent && node scripts/world/passage-check.mjs",
     "world:cuts": "npm run world:build --silent && node scripts/world/passage-cuts.mjs",
     "world:gestures": "npm run world:build --silent && node scripts/world/gesture-check.mjs",

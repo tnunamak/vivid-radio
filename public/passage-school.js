@@ -73,66 +73,49 @@ varying vec4 vSd;
 varying vec3 vN;
 varying vec3 vView;
 varying float vS;
-const float PI = 3.14159265;
 const float TAU = 6.2831853;
-const float R_MAX = 5.1;
-// gather / scatter state shared by position and its finite difference
-float gE; float sB; vec4 H; vec4 S; float dirS; float zc;
-vec3 swim(float t){
-  float g = H.w;
-  float s = S.w;
-  float w = (0.045 + 0.05 * S.x) * dirS;
-  float thR = H.x + 0.6 * sin(t * w) + sB * 0.9 * dirS;
-  float r0 = H.y + 0.22 * sin(t * 0.31 + S.z * TAU);
-  float rR = mix(r0, min(R_MAX, 4.7 + 0.45 * S.y), sB);
-  float zR = zc + H.z + 0.9 * sin(t * 0.17 + S.x * TAU) + sB * dirS * 0.8;
-  // Gathered form: one folded pennant per school. Slot s runs along the arc, the
-  // lead end (s = 1) is narrow and high, the trailing end fans out in depth and radius.
-  float c = mix(-2.05, 0.95, g);
-  float span = mix(1.9, 1.5, g);
-  float rA = mix(4.75, 4.35, g) - 0.3 * s + (S.z - 0.5) * 0.35 * (1.0 - s)
-           + 0.12 * sin(t * 0.5 - s * 4.0);
-  float thT = c + (s - 0.5) * span + 0.06 * sin(t * 0.45 - s * 5.0);
-  float fold = sin(s * PI) * mix(0.9, -0.7, g);
-  float zT = zc + (S.y - 0.5) * mix(2.4, 0.3, s) + fold
-           + (s - 0.5) * (s - 0.5) * mix(1.6, -1.2, g)
-           + 0.25 * sin(t * 0.6 - s * 4.0);
-  float d = mod(c - H.x + PI, TAU) - PI;
-  float e = gE * gE * (3.0 - 2.0 * gE);
-  float th = mix(thR, H.x + d + thT - c, e);
-  float r = mix(rR, rA, e);
-  return vec3(r * cos(th), r * sin(th), mix(zR, zT, e));
+// The two arcs open from opposite ends. The first follows the light
+// down the bore so the eye can follow the handoff through the city.
+vec3 swim(float t, float front, out float band, out float folded){
+  float farEnd = aHome.w, slot = aSeed.w, lane = aSeed.z - 0.5;
+  float signArc = mix(1.0, -1.0, farEnd);
+  float z = 12.0 * signArc + (slot - 0.5) * 4.2 + lane * 0.65;
+  float past = z - front;
+  float bank = smoothstep(-3.5, 4.0, past);
+  float sail = smoothstep(-1.0, 19.0, past);
+  folded = uPassage.w * (1.0 - bank);
+  band = passageBand(z);
+  float center = mix(-1.32, 2.52, farEnd);
+  float width = mix(2.55, 2.0, folded) + 0.6 * bank;
+  // The near school dives below the far one after its initial bank.
+  // Keep the answering arc clear when both occupy the same sightline.
+  float theta = center + signArc * ((slot - 0.5) * width + bank * 1.45)
+                       + mix(-2.35, -1.3, farEnd) * sail;
+  theta += 0.13 * sin(t * 0.8 - slot * 5.0) + (1.0 - folded) * lane * 0.35;
+  float radius = 3.77 + 0.33 * cos(slot * TAU + 1.5 * t) + lane * (1.0 - 0.6 * folded);
+  float travel = mix(-15.0, 7.0, farEnd) * sail;
+  return vec3(radius * cos(theta), radius * sin(theta), z + travel + 0.3 * sin(t + aHome.x));
 }
 void main(){
-  H = aHome; S = aSeed;
-  dirS = (S.x > 0.5) ? 1.0 : -1.0;
-  zc = (H.w > 0.5) ? -12.0 : 12.0;
-  float zRest = zc + H.z;
-  // sequential sweep: each animal samples the band a little ahead/behind in z by slot
-  float depth = zRest + (S.w - 0.5) * 2.4;
-  sB = clamp(passageBand(depth), 0.0, 1.0);
-  gE = clamp(uPassage.w, 0.0, 1.0) * (1.0 - smoothstep(-3.0, 1.8, depth - uPassage.x));
-  float eE = gE * gE * (3.0 - 2.0 * gE);
-  vec3 p = swim(uTime);
-  vec3 vel = (swim(uTime + 0.1) - p) * 10.0;
-  vec3 rad = normalize(vec3(p.xy, 0.0001));
-  vec3 tang = vec3(-rad.y, rad.x, 0.0);
-  vec3 fwd = normalize(mix(vel + tang * dirS * 0.18, tang + vel * 0.3, eE));
-  vec3 up0 = vec3(-rad.xy, 0.0);
-  vec3 rt = normalize(cross(up0, fwd));
+  vec4 S = aSeed;
+  float sB, gE, unusedBand, unusedFold;
+  vec3 p = swim(uTime, uPassage.x, sB, gE);
+  vec3 vel = (swim(uTime + 0.04, uPassage.x - 0.4, unusedBand, unusedFold) - p) * 25.0;
+  vec3 rad = normalize(vec3(p.xy, 0.0));
+  vec3 tang = vec3(-rad.y, rad.x, 0.0) * mix(1.0,-1.0,aHome.w);
+  vec3 fwd = normalize(vel + tang * 1.2);
+  vec3 rt = normalize(cross(-rad, fwd));
   vec3 up = cross(fwd, rt);
-  // the bank sweeps coherently along the arc: a travelling roll shared by the whole school
-  float sweep = sin(S.w * 4.7 - uTime * 0.8) * 0.4 * eE * (0.4 + sB);
-  float roll = mix(dirS, 1.0, eE) * (0.4 + 0.85 * sB) + sweep + 0.12 * sin(uTime * 0.7 + S.y * TAU) * (1.0 - eE);
+  float roll = 0.55 + 1.2 * sB + 0.22 * sin(S.w * 4.7 - uTime * 0.8);
   float cr = cos(roll), sr = sin(roll);
   vec3 R2 = rt * cr + up * sr;
   vec3 U2 = up * cr - rt * sr;
   float u = position.x, v = position.y, part = position.z;
   // a few large leads at the head of each arc, followers taper and stretch behind them
   float lead = smoothstep(0.92, 1.0, S.w);
-  float sc = 0.5 + 0.3 * S.y + 0.12 * S.z;
-  sc *= (1.0 + 1.1 * lead * eE) * mix(1.0, 0.6, eE * (1.0 - S.w));
-  float W = sc * 0.62, L = sc * 0.55 * (1.0 + 0.6 * eE * (1.0 - S.w));
+  float sc = (0.58 + 0.3 * S.y) * mix(1.0, 1.55, aHome.w);
+  sc *= (1.0 + 0.42 * lead) * mix(0.75, 1.0, S.w);
+  float W = sc * 0.62, L = sc * 0.55 * (1.0 + 0.6 * gE * (1.0 - S.w));
   float au = abs(u);
   float amp = 0.42 + 0.35 * sB + 0.25 * gE + 0.15 * uBass;
   float fr = 1.5 + 0.7 * S.y;
@@ -152,7 +135,7 @@ void main(){
   }
   vec3 wp = p + R2 * q.x + U2 * q.y + fwd * q.z;
   vUvp = vec3(u, v, part);
-  vSd = vec4(S.x, S.y, au, lead * eE);
+  vSd = vec4(S.x, S.y, au, lead);
   vN = U2;
   vView = uCam - wp;
   vS = sB;
@@ -187,7 +170,7 @@ void main(){
     float ea = clamp(max(edge, fres * 0.7), 0.0, 1.0);
     // near-black body keeps the silhouette dark against amber; the rim carries the colour
     vec3 ink = vec3(0.006, 0.014, 0.030) + vec3(0.01, 0.03, 0.04) * (1.0 - vSd.z) * (1.0 - vS);
-    col = ink + opal * ea * lum * (1.0 + 1.1 * vS + 0.4 * vSd.w);
+    col = ink + opal * (0.16 + 0.84 * ea) * lum * (1.0 + 1.1 * vS + 0.4 * vSd.w);
     col += wake * vS * ea * ea * 0.9;
     a = mix(0.96, 0.8, ea * 0.5);
   } else if (part < 1.5) {

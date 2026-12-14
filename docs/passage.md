@@ -42,3 +42,26 @@ The two groups now fold into arcs, with larger leaders and pearl edges. The dist
 **Decision.** Hold this version out of production. A second blinded reviewer using half-second frame samples and audio levels preferred the control without the new encounter, then the synchronized cut, then the delayed cut. They read the windows as the swarm and did not identify two groups. That rules out claiming a clear improvement from these tests. Neither review included listening in real time.
 
 **Next cheapest test.** Freeze the guided view just outside the entrance. Render the existing animals against a plain dark field, then restore the static city, then restore the moving camera. Use a continuous two-second pre-roll and five seconds after the lift. Keep the same cue and animal transforms throughout. Ask a fresh viewer to point to the first and second groups in order. If the plain-field test fails, change spacing and silhouettes. If adding the city breaks the read, separate the arcs from the skyline in projection. If only movement breaks it, change where the encounter can occur along the route. Do not add another effect before identifying the failing step.
+
+## Isolate a gesture
+
+The guided flight through the city can hide an animation that works in a centered view. Record the real camera relative to a named object's parent, then use that pose in the rehearsal. The local lab is the only consumer of this observation. The station does not collect it.
+
+```sh
+OBSERVE=passageSchool FPS=15 npm run world:lab -- path/to/master.mp3 129.6 18 360x640 directed 2
+npm run world:isolate -- path/to/report.json 140600 path/to/master.mp3
+```
+
+These times are for *Leave the Light Off*. For a different master, choose a lift in milliseconds from the report and include two seconds before it and five seconds after it. The optional audio file must match the decoded recording digest. The resulting seven-second movie shows three simultaneous views, from left to right.
+
+1. The schools alone from the recorded entrance pose.
+2. The same pose with city materials and lighting restored.
+3. The city and schools from the moving guided camera.
+
+All columns replay the production materials and the same animation times, music signals and cue. The city continues to animate in the fixed view. Other landmarks, the rider, foreground fading and the final screen effects are absent. Check the full flight separately. The measurement uses each bank's alternating instances in isolation against its own background. A changed pixel needs an RGB channel difference of at least 24 out of 255. Centers are the mean of those pixel positions, normalized from the top left. An empty contribution has no center. These measurements can locate an obstruction but cannot tell if the motion feels right.
+
+### What the controlled flight exposed
+
+The first reviewer read a single group even in the left column. At three seconds after the rise the moving view had lost the near school entirely. Keeping both banks together during the sweep exposed a second problem. Their visible centers were only 16 pixels apart at the handoff. The near school now dives below the answering arc as it follows the light through the bore. The two centers were 194 pixels apart in the 360×640 moving view at that instant. The groups contributed 6,514 and 10,056 pixels against the city in separate draws. This is evidence for one framing and one route. Recheck the full composition against a shifted cut before promotion.
+
+In the full 18-second replay the low arc is visible below the rider. The bright flare behind the rider competes with the answer. The isolated result alone does not clear the release decision. Hold the route and music constant for the next comparison and vary the competing light.

@@ -932,7 +932,8 @@ function mountWorld(player, host = {}) {
     if(!item)return null;
     return item.slot ? item.label+"#"+item.slot.incarnation : item.body ? item.id : item.label;
   }
-  host.attach?.({ renderer, camera, frame, rt, measurePitch, followAudio,
+  host.attach?.({ renderer, scene, camera, frame, rt, measurePitch, followAudio,
+    get time(){return worldTime;},
     subject:()=>subject(followed), targets:()=>[...followables,...voyage.mounts]
       .filter(m=>m.j.group.visible && (m.body || m.j.pickable))
       .map(m=>({id:subject(m),position:m.j.group.position.clone().project(camera).toArray()})) });

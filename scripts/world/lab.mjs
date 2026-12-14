@@ -102,7 +102,7 @@ try {
   },{n:seed,tier,variant})
   await page.goto("https://world.invalid/")
   if(errors.length)throw Error(errors.join("\n"))
-  const info=await page.evaluate(async ({sheet,frames,seed,warmup,commands,saved})=>{
+  const info=await page.evaluate(async ({sheet,frames,seed,warmup,commands,saved,observe})=>{
     const {renderer,rt}=window.rig
     const gl=renderer.getContext(), ext=gl.getExtension("WEBGL_debug_renderer_info")
     renderer.info.autoReset=false
@@ -164,6 +164,16 @@ try {
     labHost.pitch=tick=>tape[tick].pitch
     const timer=gl.getExtension("EXT_disjoint_timer_query_webgl2")
     const queries=[], samples=[]
+    // Optional, local-only record of a subject and its camera in parent space.
+    const subject=observe && rig.scene.getObjectByName(observe)
+    if(observe && !subject) throw Error("Unknown lab subject "+observe)
+    function observePose(){
+      const parent=subject.parent
+      cameraPose.multiplyMatrices(inverse.copy(parent.matrixWorld).invert(),rig.camera.matrixWorld)
+      return {camera:cameraPose.toArray(),visible:parent.visible,
+        time:rig.time,music:{...__jam.world.music}}
+    }
+    const cameraPose=new THREE.Matrix4(), inverse=new THREE.Matrix4()
     window.stepLab=async (i,capture)=>{
       audio.currentTime=frames[i].time
       renderer.info.reset()
@@ -181,6 +191,7 @@ try {
         update:drawStart-begin,submit:end-drawStart,calls,triangles,points,
         answering:__jam.world.answering,beat:__jam.world.beatCount,location:__jam.world.location,time:audio.currentTime,
         tick:__jam.world.tick,flight:__jam.world.flight,velocity:__jam.world.velocity,yaw:__jam.yaw})
+      if(subject)samples.at(-1).subject=observePose()
       const image=capture?renderer.domElement.toDataURL("image/png").split(",")[1]:null
       return image
     }
@@ -198,7 +209,7 @@ try {
     }
     return {gpu:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):"unknown",target:[rt.width,rt.height],
       browser:navigator.userAgent,timer:!!timer,seed}
-  },{sheet,frames,seed,warmup,commands,saved:replay?.tape})
+  },{sheet,frames,seed,warmup,commands,saved:replay?.tape,observe:process.env.OBSERVE})
   // Warm up from the same tick zero, even at a fractional clip offset.
   const preroll=[]
   for(let i=0;i<warmup;i+=stride)preroll.push(i)
@@ -235,7 +246,7 @@ try {
       const series=samples.map(s=>s[name]).filter(Number.isFinite).sort((a,b)=>a-b)
       stats[name]=series.length?[.5,.95].map(p=>+series[Math.ceil(series.length*p)-1].toFixed(3)):null
     }
-    const summary={viewport:{width,height},out,info,film,start,seconds,fps,tier,variant,warmup,lifts:sheet.lifts.length,beats:samples.at(-1).beat-samples[0].beat,medianAndP95:stats}
+    const summary={observed:process.env.OBSERVE,viewport:{width,height},out,info,film,start,seconds,fps,tier,variant,warmup,lifts:sheet.lifts.length,beats:samples.at(-1).beat-samples[0].beat,medianAndP95:stats}
     writeFileSync(out+"/report.json",JSON.stringify({version:2,summary,sheet,commands,tape:result.tape,frames:frames.slice(warmup),samples},null,2))
     if(film)ff(["-y","-framerate",String(fps),"-i",out+"/%04d.png","-ss",String(start),"-i",file,"-t",String(seconds),"-map","0:v","-map","1:a","-vf","pad=ceil(iw/2)*2:ceil(ih/2)*2","-pix_fmt","yuv420p","-c:v","libx264","-c:a","aac",out+"/film.mp4"])
     console.log(JSON.stringify(summary))
