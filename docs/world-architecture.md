@@ -149,6 +149,14 @@ Docker builds the modules. For a source checkout, run `npm run world:build` befo
 
 ## Foundation delivery plan
 
+### Where to resume after a context reset
+
+As of 14 December 2026, the priority is to make ambitious work repeatable by a small team. Preserve the feeling of independently swimming through an endless, living world where you can see what the music causes. Keep the shared station playing while the visuals change. Use the numbered acceptance checks below to decide what is finished.
+
+- **Shipped through `9f0313b`.** Recorded gestures and camera isolation have matched-flight evidence. The [gesture check](../scripts/world/gesture-check.mjs) covers a cancelled gesture, a disappearing target, idle handback and a deliberately misplaced tap. Wheel zoom and idle handback are already wired into the player. Check for a regression before rebuilding them. Full-world restore remains open. The whale trial did not establish a cost saving.
+- **Local through `329f350`.** The [crescent rehearsal](passage.md) separates animals, scenery and camera motion. The schools now separate in the measured view. The full scene still competes for attention. Keep the candidate off the release path until independent viewers can identify the musical response against shifted and unscored controls.
+- **Next decision.** Hold choreography and camera fixed and vary the competing light once. If viewers still miss the response, reconsider the composition before expanding the lighting system. Keep the second encounter independent so it can expose what actually needs to be shared. Give contributors bounded changes with a shared acceptance check. Keep architectural decisions and integration with the owner. Measure the cost of changing it and protect playback and device headroom throughout.
+
 **Finish line.** An artist can make a new musical encounter, fly through it from either side, replay a problematic moment and tell whether it improved the experience. A second contributor can vary the encounter without touching playback, flight, the renderer loop or unrelated scenery. Stop general infrastructure work when those two changes are routine.
 
 Keep the current Three.js renderer, strict simulation checks, 60 Hz clock, audio analysis and flight lab. The pilot and school already resume together during creature transfers. Use the existing station and recordings for the work below. Each numbered section is a separately reviewable change. Start measuring device cost and the cost of making changes before the first one.
