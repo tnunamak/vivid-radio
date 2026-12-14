@@ -22,15 +22,35 @@ const peak=sheet.lifts.reduce((a,b)=>a && a.strength>=b.strength?a:b,null)
 const start=startArg==="auto"?Math.max(0,Math.min((sheet.durationMs/1000)-seconds,(peak?.atMs??2400)/1000-2.4)):Number(startArg)
 if(!Number.isFinite(start)||start<0||start+seconds>sheet.durationMs/1000)throw RangeError("Clip outside recording")
 const film=process.env.FILM==="1"
-const out=(process.env.WORLD_OUTPUT??"runtime/world")+"/"+[id.slice(0,10),Math.round(start*1000),seconds,size,variant,tier,seed,film?"film":"profile"].join("-")
+const fps=Number(process.env.FPS??30)
+if (![15,20,30,60].includes(fps)) throw RangeError("FPS must divide 60 and be at least 15")
+const replay=process.env.REPLAY?JSON.parse(readFileSync(process.env.REPLAY,"utf8")):null
+if(replay && process.env.COMMANDS)throw Error("Replay already includes the flight commands")
+const commands=replay?replay.commands:process.env.COMMANDS?JSON.parse(readFileSync(process.env.COMMANDS,"utf8")):[]
+if (!Array.isArray(commands) || commands.some((c,i)=>!Number.isSafeInteger(c.atMs) || c.atMs<0 ||
+    c.atMs>=seconds*1000 || (i>0 && c.atMs<commands[i-1].atMs) || typeof c.down!=="boolean" ||
+    !/^(Key[WASDQER]|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/.test(c.code)))
+  throw Error("Expected ordered flight keys with atMs, code and down in clip time")
+const route=commands.length?createHash("sha256").update(JSON.stringify(commands)).digest("hex").slice(0,8):"guide"
+const out=(process.env.WORLD_OUTPUT??"runtime/world")+"/"+[id.slice(0,10),Math.round(start*1000),seconds,size,variant,tier,seed,fps,route,replay?"replay":"record",film?"film":"profile"].join("-")
 mkdirSync(out,{recursive:true})
-const fps=30, count=seconds*fps, warmup=Math.min(30,Math.floor(start*fps))
-const clip=ff(["-ss",String(start-warmup/fps),"-i",file,"-t",String(seconds+warmup/fps+.2),"-ac","1","-ar","44100","-f","wav","-"])
-const frames=Array.from({length:count+warmup},(_,i)=>{
-  const time=start+(i-warmup)/fps
+const stride=60/fps, count=seconds*fps, warmup=Math.min(60,Math.floor(start*60))
+const ticks=warmup+count*stride
+const clip=replay?null:ff(["-ss",String(start-warmup/60),"-i",file,"-t",String(seconds+warmup/60+.2),"-ac","1","-ar","44100","-f","wav","-"])
+const frames=Array.from({length:ticks},(_,i)=>{
+  const time=start+(i-warmup)/60
   const cue=direction(sheet,id,time*1000)
   return {time,cue,view:present(variant==="base"?null:cue,{manual:false,reduced:variant==="reduced"})}
 })
+if(replay){
+  const valid=x=>Number.isFinite(x) && x>=0 && x<=1
+  if(replay.version!==1 || replay.sheet?.recording!==id || replay.summary?.info?.seed!==seed ||
+     !Array.isArray(replay.tape) || replay.tape.length!==ticks || replay.tape.some((s,i)=>
+       s?.time!==frames[i].time || !valid(Math.abs(s.pitch)) || typeof s.hits?.beat!=="boolean" ||
+       ["kick","low","air","pres"].some(k=>!valid(s.bands?.[k])) ||
+       ["kick","snare","swell","shimmer"].some(k=>!valid(s.hits[k]))))
+    throw Error("Replay requires the same recording, seed, time range and valid sensor data")
+}
 const read=path=>readFileSync(path,"utf8")
 // Supply only the optional composition root argument. Never rewrite a
 // shader, sensor, animation loop or timing decision in the test runner.
@@ -50,7 +70,7 @@ try {
     const u=new URL(route.request().url()), path=u.pathname
     if(u.origin!=="https://world.invalid")return route.abort()
     if(path==="/")return route.fulfill({contentType:"text/html",body:html})
-    if(path==="/clip")return route.fulfill({contentType:"audio/wav",body:clip})
+    if(path==="/clip" && clip)return route.fulfill({contentType:"audio/wav",body:clip})
     if(path==="/vendor/three-160.min.js")return route.fulfill({path:"node_modules/three/build/three.min.js"})
     if(/^\/[\w.-]+\.(js|css)$/.test(path))return route.fulfill({path:"public"+path})
     return route.fulfill({status:404})
@@ -67,50 +87,76 @@ try {
   },{n:seed,tier})
   await page.goto("https://world.invalid/")
   if(errors.length)throw Error(errors.join("\n"))
-  const info=await page.evaluate(async ({sheet,frames,tier,fps,seed})=>{
+  const info=await page.evaluate(async ({sheet,frames,seed,warmup,commands,saved})=>{
     const {renderer,rt}=window.rig
     const gl=renderer.getContext(), ext=gl.getExtension("WEBGL_debug_renderer_info")
     renderer.info.autoReset=false
-    const ctx=new OfflineAudioContext(1,Math.ceil((frames.length/fps+.3)*44100),44100)
-    const src=ctx.createBufferSource()
-    src.buffer=await ctx.decodeAudioData(await (await fetch("/clip")).arrayBuffer())
-    analyser=ctx.createAnalyser()
-    analyser.fftSize=2048
-    analyser.smoothingTimeConstant=.35
-    sr=ctx.sampleRate
-    freqData=new Uint8Array(analyser.frequencyBinCount)
-    src.connect(analyser).connect(ctx.destination)
-    src.start()
-    const stops=frames.map((_,i)=>ctx.suspend(i/fps))
-    const done=ctx.startRendering()
     Object.defineProperty(audio,"paused",{value:false})
     const track={id:sheet.recording.slice(0,16),durationSec:sheet.durationMs/1000,startedAt:1,tags:"",title:""}
     state={current:track,history:[],queue:[],likes:{}}
     window.dispatchEvent(new CustomEvent("jam:station-state",{detail:state}))
+    const tape=saved??[]
+    if(!saved){
+      const ctx=new OfflineAudioContext(1,Math.ceil((frames.length/60+.3)*44100),44100)
+      const src=ctx.createBufferSource()
+      src.buffer=await ctx.decodeAudioData(await (await fetch("/clip")).arrayBuffer())
+      analyser=ctx.createAnalyser()
+      analyser.fftSize=2048
+      analyser.smoothingTimeConstant=.35
+      sr=ctx.sampleRate
+      freqData=new Uint8Array(analyser.frequencyBinCount)
+      src.connect(analyser).connect(ctx.destination)
+      src.start()
+      const stops=frames.map((_,i)=>ctx.suspend(i/60))
+      const done=ctx.startRendering()
+      // Record before rendering. Every display schedule consumes the exact
+      // same tick inputs, including attacks between two displayed frames.
+      const meter=createRhythm()
+      let pitch=0
+      for(let i=0;i<frames.length;i++){
+        await stops[i]
+        sampleBands()
+        const time=frames[i].time
+        const hits=meter.update(analyser,time,1/60,true,track.id)
+        if(i%10===0)pitch=rig.measurePitch()
+        tape.push({time,bands:{...bands},hits:{...hits},pitch})
+        await ctx.resume()
+      }
+      await done
+    }
+    let cursor=0
+    joined=true
+    labHost.input=tick=>{
+      const input=tape[tick]
+      if(!input)throw Error("Simulation exhausted its input tape")
+      while(cursor<commands.length && commands[cursor].atMs*60<=(tick-warmup)*1000){
+        const c=commands[cursor++]
+        dispatchEvent(new KeyboardEvent(c.down?"keydown":"keyup",{code:c.code}))
+      }
+      window.intent=frames[tick].view
+      return input
+    }
+    labHost.pitch=tick=>tape[tick].pitch
     const timer=gl.getExtension("EXT_disjoint_timer_query_webgl2")
     const queries=[], samples=[]
     window.stepLab=async (i,capture)=>{
-      await stops[i]
-      const {view,time}=frames[i]
-      window.intent=view
-      audio.currentTime=time
+      audio.currentTime=frames[i].time
       renderer.info.reset()
       const q=timer && gl.createQuery()
       if(q)gl.beginQuery(timer.TIME_ELAPSED_EXT,q)
       const begin=performance.now()
-      sampleBands()
-      rig.frame(1000+i*1000/fps)
+      rig.frame(1000+i*1000/60)
+      if(__jam.world.tick!==i+1 || __jam.world.dropped)throw Error("Missing simulation ticks at "+i)
       const end=performance.now()
       if(q){gl.endQuery(timer.TIME_ELAPSED_EXT);queries.push(q)}
       const {calls,triangles,points}=renderer.info.render
       samples.push({update:drawStart-begin,submit:end-drawStart,calls,triangles,points,
-        beat:__jam.world.beatCount,location:__jam.world.location,time:audio.currentTime})
+        beat:__jam.world.beatCount,location:__jam.world.location,time:audio.currentTime,
+        tick:__jam.world.tick,flight:__jam.world.flight,velocity:__jam.world.velocity,yaw:__jam.yaw})
       const image=capture?renderer.domElement.toDataURL("image/png").split(",")[1]:null
-      await ctx.resume()
       return image
     }
     window.finishLab=async ()=>{
-      await done
       if(timer){
         const end=performance.now()+2000
         while(!gl.getQueryParameter(queries.at(-1),gl.QUERY_RESULT_AVAILABLE) && performance.now()<end)
@@ -120,20 +166,24 @@ try {
         })
         queries.forEach(q=>gl.deleteQuery(q))
       }
-      return samples
+      return {samples,tape}
     }
     return {gpu:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):"unknown",target:[rt.width,rt.height],
       browser:navigator.userAgent,timer:!!timer,seed}
-  },{sheet,frames,tier,fps,seed})
-  for(let i=0;i<frames.length;i++){
-    const index=i-warmup
-    const capture=index>=0 && (film || index===0 || index===count-1 || index===Math.floor(count/2))
-    const png=await page.evaluate(args=>stepLab(...args),[i,capture])
+  },{sheet,frames,seed,warmup,commands,saved:replay?.tape})
+  // Warm up from the same tick zero, even at a fractional clip offset.
+  const preroll=[]
+  for(let i=0;i<warmup;i+=stride)preroll.push(i)
+  for(const i of preroll)await page.evaluate(i=>stepLab(i,false),i)
+  for(let index=0;index<count;index++){
+    const capture=film || index===0 || index===count-1 || index===Math.floor(count/2)
+    const png=await page.evaluate(args=>stepLab(...args),[warmup+index*stride,capture])
     if(errors.length)throw Error(errors.join("\n"))
     if(capture)writeFileSync(out+"/"+String(index).padStart(4,"0")+".png",Buffer.from(png,"base64"))
   }
-  const samples=(await page.evaluate(()=>finishLab())).slice(warmup)
-  for(const [i,s] of samples.entries())if(Math.abs(s.time-frames[i+warmup].time)>.001 || !s.calls || !s.location.every(Number.isFinite))
+  const result=await page.evaluate(()=>finishLab())
+  const samples=result.samples.slice(preroll.length)
+  for(const [i,s] of samples.entries())if(Math.abs(s.time-frames[i*stride+warmup].time)>.001 || !s.calls || !s.location.every(Number.isFinite))
     throw Error("Clock or render failed at "+i)
   const stats={}
   for(const name of ["update","submit","gpu","calls","triangles","points"]){
@@ -141,7 +191,7 @@ try {
     stats[name]=series.length?[.5,.95].map(p=>+series[Math.ceil(series.length*p)-1].toFixed(3)):null
   }
   const summary={out,info,film,start,seconds,fps,tier,variant,warmup,lifts:sheet.lifts.length,beats:samples.at(-1).beat-samples[0].beat,medianAndP95:stats}
-  writeFileSync(out+"/report.json",JSON.stringify({summary,sheet,frames:frames.slice(warmup),samples},null,2))
+  writeFileSync(out+"/report.json",JSON.stringify({version:1,summary,sheet,commands,tape:result.tape,frames:frames.slice(warmup),samples},null,2))
   if(film)ff(["-y","-framerate",String(fps),"-i",out+"/%04d.png","-ss",String(start),"-i",file,"-t",String(seconds),"-map","0:v","-map","1:a","-vf","pad=ceil(iw/2)*2:ceil(ih/2)*2","-pix_fmt","yuv420p","-c:v","libx264","-c:a","aac",out+"/film.mp4"])
   console.log(JSON.stringify(summary))
 }finally{await browser.close()}

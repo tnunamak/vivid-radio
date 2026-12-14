@@ -1,0 +1,73 @@
+// Fixed local steps. Long stalls discard old time, never run a backlog.
+// Music follows the actual audio position independently of local travel.
+function createWorldClock() {
+  const hz = 60, limit = 4;
+  let last = NaN, fraction = 0;
+  return {
+    reset() { last = NaN; fraction = 0; },
+    /** @param {number} nowMs */
+    advance(nowMs) {
+      if (!Number.isFinite(nowMs)) throw RangeError("Invalid frame time");
+      if (!(last <= nowMs)) {
+        last = nowMs;
+        fraction = 0;
+        return { steps:1, dt:0, elapsed:0, dropped:0 };
+      }
+      const elapsed = nowMs-last;
+      last = nowMs;
+      fraction += elapsed*hz/1000;
+      const due = Math.floor(fraction+1e-8);
+      fraction -= due;
+      return { steps:Math.min(limit,due), dt:1/hz, elapsed, dropped:Math.max(0,due-limit) };
+    }
+  };
+}
+
+/**
+ * @typedef {{kick:number, low:number, pres:number, air:number}} Bands
+ * @typedef {{beat:boolean, kick:number, snare:number, shimmer:number, swell:number}} Hits
+ */
+
+// The analyser scratch space is mutable. Only this producer reads it.
+// Keep the filtered continuous signals separate from one-tick impulses.
+function createMusicFrame() {
+  let key="", position=-1, bass=0, mid=0, air=0, energy=0;
+  let level=0, prior=0, warm=0, armed=false, lastDrop=-10, count=0;
+  /** @param {number} value @param {number} target @param {number} dt */
+  function smooth(value,target,dt) {
+    return value+(Math.min(1,target)-value)*(1-Math.exp(-dt*(target>value?5:1.65)));
+  }
+  /** @param {string} track @param {number} time @param {number} dt
+   * @param {boolean} playing @param {boolean} reduced
+   * @param {Bands} bands @param {Hits} hits */
+  return function sample(track,time,dt,playing,reduced,bands,hits) {
+    const reset=track!==key || position<0 || time<position || time-position>.4;
+    if (reset) {
+      key=track;
+      bass=mid=air=energy=level=prior=warm=count=0;
+      lastDrop=-10;
+      armed=false;
+    }
+    position=time;
+    const active=playing && !reduced;
+    const kick=active?hits.kick:0;
+    const beat=active && hits.beat;
+    if (beat) count++;
+    const low=playing?bands.kick:0;
+    const loud=playing?(low+bands.low+bands.air)/3:0;
+    warm=active ? warm+dt : 0;
+    level+=(loud-level)*(1-Math.exp(-dt*1.1));
+    if (loud<Math.max(.115,level+.04)) armed=true;
+    const drop=active && warm>.7 && armed && time-lastDrop>3.8 &&
+      loud>Math.max(.235,level+.115) && loud-prior>.027 && low>.24;
+    if (drop) {lastDrop=time;armed=false;}
+    prior=loud;
+    bass=smooth(bass,active?low:0,dt);
+    mid=smooth(mid,active?bands.pres:0,dt);
+    air=smooth(air,active?bands.air:0,dt);
+    energy=smooth(energy,active?level:0,dt);
+    return Object.freeze({track,time,playing,reset,beat,count,drop,level,bass,mid,air,energy,
+      pulse:beat?1:kick*.8,kick,snare:active?hits.snare:0,
+      shimmer:active?hits.shimmer:0,swell:active?hits.swell:0});
+  };
+}

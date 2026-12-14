@@ -2,11 +2,11 @@
 
 A listener arrives halfway through a song. Something vast is about to wake. The listener should see the water draw inward before the sound hits, watch the nearest animals scatter first, and be free to turn away and see the same disturbance coming through the landscape. A friend on a slower phone hears the same song and encounters the same event from another direction.
 
-**Decision** — Keep the web player, Three.js and WebGL as the working renderer. Put new shared musical decisions in strict, browser-independent TypeScript. Rehearse them offline against the actual scene. Replace one existing responsibility at a time, with an observable result and a way to turn it off. The production station currently keeps its existing timing, weather and navigation. The new cue runs in the lab only.
+**Decision** — Keep the web player, Three.js and WebGL as the working renderer. Put new shared musical decisions in strict, browser-independent TypeScript. Rehearse them offline against the actual scene. Replace one existing responsibility at a time, with an observable result and a way to turn it off. The client and lab share a fixed simulation clock and a read-only musical frame. The prepared lift cue runs in the lab only.
 
 ## Why this is the first investment
 
-The existing renderer has five recurring landmarks, district streaming, a floating origin, a procedural school, shader deformation, post-processing and reactive music analysis. Replacing the renderer would leave the hardest problems intact. The scene clock drops time above 45 ms per frame. The analyser only knows the past. The weather estimates section lengths from line counts. The camera, flight integration and creative direction share mutable state. The test suite can catch a broken route without detecting a boring one.
+The existing renderer has five recurring landmarks, district streaming, a floating origin, a procedural school, shader deformation, post-processing and reactive music analysis. Replacing the renderer would leave the hardest problems intact. The previous scene clock discarded time above 45 ms per frame. In a six-second turning test this left the 15 Hz endpoint about 15 world units away from the 60 Hz endpoint. The analyser only knows the past. The weather estimates section lengths from line counts. The camera, flight integration and creative direction share mutable state. The test suite can catch a broken route without detecting a boring one.
 
 We can exploit an unusual advantage. The station already masters a complete recording before playing it. Score the master once. Rehearse a passage repeatedly at fixed audio positions, varying one decision. Carry those decisions into the listener only after both behavioral and creative review. A prepared score can anticipate a change even when the frame that would have triggered it was missed.
 
@@ -21,13 +21,13 @@ We can exploit an unusual advantage. The station already masters a complete reco
 | View | Local selection, intent, accessibility, visibility and budget → framing, animation, sound-reactive detail and rendering | Changing an event's identity or deciding a song transition |
 | Lab | Saved inputs, controlled clock, camera path and capture → comparable observations | Network side effects, separate copies of production shaders |
 
-The implemented path is **PCM → score → direction → presentation policy → existing renderer**. Only the new modules have the strict isolation rules. The old frame loop still owns much of the simulation and audio response. A fixed playback sample does not reconstruct a particular history of swimming.
+The implemented path is **PCM → score → direction → presentation policy → existing renderer**. Only the new modules have the strict isolation rules. The frame loop still owns pilot commands, pitch sampling, camera smoothing and much of the simulation. A fixed playback sample does not reconstruct a particular history of swimming.
 
 ### Three kinds of time
 
 1. **Recording time** locates a cue. Use decoded audio position. A pause freezes it. A seek evaluates the destination directly. Crossing a long gap must never replay every missed effect. At a recording change, reject an old score. Repeating the same master can reuse the score.
 2. **Airing time** identifies a shared occasion. Key social events by recording and server start, ordered by sequence. A replay stays private. Rejoining a live airing should reconstruct active events by age. Do not broadcast a seek as a new reaction.
-3. **Local simulation time** advances bodies. For the next migration, separate the pilot integrator from the world field. Step at a fixed interval with bounded catch-up, interpolate for rendering and resample shared events on resume. Checkpoint the selected creature, mode, position, orientation, velocities, joints, region seeds and input cursor. Rebase the origin for every body atomically. The UI can still use wall time for idle handoff.
+3. **Local simulation time** advances bodies. The browser now takes 60 simulation steps per second, with at most four updates before a draw. It discards excess time after stalls, resets the accumulator when visibility changes and skips a draw when no tick is due. High-refresh displays currently present at most 60 world frames per second. A future pilot extraction can interpolate view poses between steps. Checkpoint the selected creature, mode, position, orientation, velocities, joints, region seeds and input cursor. Rebase the origin for every body atomically. The UI can still use wall time for idle handoff.
 
 For each migrated subsystem, make its inputs immutable at the boundary. Inside a hot loop, use owned typed arrays or double buffers and stable indices. Avoid allocating a frozen object per agent. Keep the current streaming and instancing until a representative workload shows where they break.
 
@@ -80,18 +80,31 @@ Arguments are file, start in seconds or auto, length in whole seconds (1–60), 
 
 Each run writes a report with score, cue, presentation values, position, beat count, draw counts and timings. Profiles save three frames. Film mode saves every frame and an MP4 with audio. Keep capture runs out of performance comparisons. Settings identify output folders and a repeat overwrites that run. Use a fresh WORLD_OUTPUT directory to preserve a comparison. GPU queries use [disjoint timers](https://developer.mozilla.org/en-US/docs/Web/API/EXT_disjoint_timer_query) when available. A missing measurement is unknown. CPU update includes audio sampling and scene updates. Submission includes renderer calls and possible waiting. GPU commands may overlap CPU work. Do not add these percentiles or infer FPS from an offline run.
 
+### Record an input sequence and replay it
+
+The fixture in [turn.json](../scripts/world/turn.json) presses the same keys as a listener. Times are integer milliseconds relative to the clip, rounded forward to the next tick. The fixture sprints, turns, climbs and comes to a stop. Supply an ordered command list or a recorded report. Replay validates the recording digest, time range, seed, sample count and signal values before opening Chrome.
+
+```sh
+COMMANDS=scripts/world/turn.json FPS=15 npm run world:lab -- path/to/song.mp3 12.7 6
+REPLAY=path/to/report.json FPS=60 FILM=1 npm run world:lab -- path/to/song.mp3 12.7 6
+```
+
+The lab samples the recording at 60 Hz with Web Audio. The tape stores per-tick bands, transient envelopes, pitch and recording time, including preroll. Report frames describe creative cues at 60 Hz after preroll. Samples describe displayed frames at 15, 20, 30 or 60 Hz. Match by tick. A replay reads the saved tape and commands instead of analysing the spectrum again. It deliberately recomputes the direction, so the same flight can compare two edits. The source audio remains necessary for identity, score analysis and film sound.
+
+The normal player reads the latest available spectrum once per drawn frame. Catch-up ticks hold the same bands and consume an attack only once. A new airing, seek backwards or jump over 400 ms clears accumulated musical history. Each tick publishes a frozen snapshot shared by the environment, animals, dome and weather. Local gestures and social waves remain local inputs. Two live browsers can sample different transients. Exact cross-device locks would require prepared or transmitted signals and a common command history.
+
 ### Evidence and limits
 
 - The pure core rejects wrong recordings, invalid time, overlapping lifts and ambient imports. Tests exercise frame gaps, backwards seeks, manual camera priority and reduced motion. The import guard catches common mistakes, not adversarial code.
-- The synthetic check renders 720 frames across four runs. It compares the actual route and cue schedule, verifies no translation in quiet mode, tests a neutral frame and a changed frame, and bounds submissions. It uses the same renderer via an optional host at the composition root. Live uses the browser scheduler.
+- The synthetic check renders 1,170 frames across six runs. The turn is recorded at 15 fps and replayed at 60 fps. All 90 common samples must match on tick, mode, position, velocity, yaw and beat count. It compares the actual route and cue schedule, verifies no translation in quiet mode, tests a neutral frame and a changed frame, and bounds submissions. It uses the same renderer via an optional host at the composition root. Live uses the browser scheduler.
 - Five retained masters yielded 10, 12, 3, 8 and 0 sustained rises. The estimator compares trimmed 2.0 s and 1.4 s energy windows at 100 ms intervals. The thresholds are experimental. No claim about chorus or emotional accuracy follows.
-- A six-second passage of Listen to Us Now starting at 12.7 s, with a rise at 15.1 s, produced identical midpoint PNG hashes across repeat profile and film runs on Chrome 159 / RTX 3090. The two final portrait directed profiles had p95 update 0.5–0.7 ms. GPU timing varied across runs. TV viewport rendering was internally capped at 1838×1034. This establishes neither a phone budget nor a resolution bottleneck.
+- Before the fixed-step migration, a six-second passage of Listen to Us Now starting at 12.7 s, with a rise at 15.1 s, produced identical midpoint PNG hashes across repeat profile and film runs on Chrome 159 / RTX 3090. The two final portrait directed profiles had p95 update 0.5–0.7 ms. GPU timing varied across runs. TV viewport rendering was internally capped at 1838×1034. This establishes neither a phone budget nor a resolution bottleneck.
 - Before changing backends, profile at least three matched runs per device with the same clip, route, tier and no recording. Include sustained real-time playback, dropped frames, input latency, shader hitches, draw counts, memory growth, context recovery and thermal decay. Target 60 Hz on capable devices and stable 30 Hz on the lower tier. The corresponding full frame budgets are 16.7 and 33.3 ms. An offline profile cannot certify either.
 
 ## Promotion order
 
-1. Record a single immutable music input per tick. Move the duplicated envelope ownership out of the renderer, with shadow comparisons against the existing path. Prove no drift on seek, replay or a changed airing.
-2. Isolate pilot integration and recorded commands. Replay a turn and a region crossing at multiple render rates. The camera consumes a pose. Snapshot and restore must yield the same next contacts.
+1. The read-only per-tick music frame and recorded keyboard replay are in place. Measure sustained catch-up cost on target hardware and compare live transients against offline analysis. The lab excludes analysis from its scene timing.
+2. Isolate pilot integration. Extend the recorded turn to a region crossing with contact and a change of rider. The camera consumes a pose. Snapshot and restore must yield the same next contacts.
 3. Build one authored encounter in which the same field changes animal decisions, local material response and distant motion. Verify the encounter from behind, in manual flight and with reduced motion. Compare side by side with an undirected edit and a deliberately mistimed edit on held-out songs.
 4. Only then promote prepared scores to a cache keyed by recording digest and analysis version. Keep old songs playable, degrade to existing live analysis on failure, and avoid sending full scores in repeated state polls. Enable incrementally with a rollback switch.
 

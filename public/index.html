@@ -953,8 +953,8 @@ function frame(now) {
   flatFrameId = 0;
   if (document.hidden) return;
   const t = (now - t0) / 1000;
-  sampleBands();
   if (sea.style.display === "none") { drawVU(); requestFlatFrame(); return; }
+  sampleBands();
 
   const bg = ctx.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, "#0a1a28"); bg.addColorStop(.45, "#06111b"); bg.addColorStop(1, "#040b13");
@@ -2269,9 +2269,10 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 <script src="/arbor.js"></script>
 <script src="/cetacean.js"></script>
 <script src="/weather.js"></script>
+<script src="/world-clock.js"></script>
 <script src="/rhythm.js"></script>
 <script src="/shoal.js"></script>
-<script src="/voyage.js?v=19"></script>
+<script src="/voyage.js?v=20"></script>
 <script>
 /* ------------------------------------------------------------ the abyss:
    the world itself, fullscreen, with the UI floating over it. one shader
@@ -2995,7 +2996,6 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
      Double-tap recenters on the school. A plain tap still pulses it. ---- */
   let yaw = 0, pitch = 0, camDist = 12.0, panX = 0, panY = 0;
   let yawVel = 0, pitchVel = 0;
-  const quietBands={kick:0,pres:0,air:0};
   let holdStart=-1, explainedCoast=false;
   const pts = new Map();
   const down=new Set(), aimAngles=new THREE.Euler(0,0,0,"YXZ");
@@ -3184,10 +3184,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   const _right = new THREE.Vector3(), _up = new THREE.Vector3(), _focus = new THREE.Vector3();
   const camTarget = new THREE.Vector3(), focusGoal = new THREE.Vector3();
   camera.position.set(0, 1.3, 12);
-  let frameId = 0, lastFrame = 0, worldTime = 0, worldFrames = 0, lost = false;
-  const rhythm=createRhythm();
-  let priorTrack = "", priorAudio = null, beatEnv = 0, beatCount=0;
-  let slowLevel = 0, previousLevel = 0, dropArmed = false, lastDrop = -10, wave = -10, listenWarm = 0;
+  let frameId = 0, lost = false, worldTime = 0, worldFrames = 0, tick=0, dropped=0;
+  const clock=createWorldClock(), rhythm=createRhythm(), sampleMusic=createMusicFrame();
+  let beatEnv=0, wave=-10;
   let pitchRoll = 0, pitchTarget = 0, pitchAt = -10, pitchData = null;
   let tapPulse = false;
 
@@ -3261,12 +3260,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   function frame(now) {
     frameId = 0;
     if (document.hidden || lost) return;
-    const elapsed = lastFrame ? (now - lastFrame) : 0;
-    lastFrame = now;
-    const dt = Math.min(.045, elapsed / 1000);
-    const reduced = motion.matches;
-    if (!reduced) worldTime += dt;
-    const t = worldTime;
+    const {steps,dt,elapsed,dropped:skipped}=clock.advance(now);
+    dropped+=skipped;
     if (host.fixedTier == null && elapsed > 0 && elapsed < 250) {
       frameMean += (elapsed - frameMean) * .06;
       if (++budgetFrames >= 105) {
@@ -3277,35 +3272,48 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       }
     }
 
-    const track = currentTrack(), a = audio.currentTime || 0;
-    const trackKey = mode + "/" + (track?.id || "") + "/" + (mode === "live" ? track?.startedAt || 0 : 0);
-    if (trackKey !== priorTrack || (priorAudio != null && Math.abs(a - priorAudio) > 1.5)) {
-      priorTrack = trackKey;
-      beatEnv = beatCount = 0;
-      slowLevel = previousLevel = pitchRoll = pitchTarget = listenWarm = 0;
-      dropArmed = false; lastDrop = wave = -10;
+    if (!steps) {requestWorld();return;}
+    const reduced=motion.matches, track=currentTrack();
+    const trackKey=mode+"/"+(track?.id||"")+"/"+(mode==="live"?track?.startedAt||0:0);
+    const playing=!audio.paused && (!!analyser || !!host.input);
+    // A live FFT observation describes one instant. Hold its continuous
+    // bands across catch-up steps, never copy its attack to another tick.
+    const a=audio.currentTime||0;
+    if (!host.input) sampleBands();
+    const hits=host.input?null:rhythm.update(analyser,a,dt*steps,playing && !reduced,trackKey);
+    for(let i=0;i<steps;i++){
+      const recorded=host.input?.(tick);
+      const signal=recorded?.hits ?? (i===0?hits:{...hits,beat:false});
+      const music=sampleMusic(trackKey,recorded?.time??a,dt,playing,reduced,recorded?.bands??bands,signal);
+      updateScene(now-(steps-1-i)*dt*1000,dt,reduced,track,music);
+      tick++;
     }
-    priorAudio = a;
-    const playing = !audio.paused && !!analyser;
-    const k = playing ? bands.kick : 0, air = playing ? bands.air : 0;
-    const loud = (k + (playing ? bands.low : 0) + air) / 3;
-    listenWarm = playing ? listenWarm + dt : 0;
-    const hits=rhythm.update(analyser,a,dt,playing && !reduced,trackKey);
-    const beatHit=hits.kick;
-    if(hits.beat)beatCount++;
-
+    host.beforeDraw?.();
+    renderer.setRenderTarget(rt);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(glow);
+    renderer.render(lightScene,postCam);
+    renderer.setRenderTarget(null);
+    renderer.render(postScene, postCam);
+    if (!worldFrames) window.jamFilmReady = true;
+    if (window.drawJamFilm) window.drawJamFilm(canvas);
+    worldFrames++;
+    requestWorld();
+  }
+  function updateScene(now,dt,reduced,track,music) {
+    if(!reduced)worldTime+=dt;
+    const t=worldTime;
+    const {time:a,playing,kick:beatHit,level:slowLevel}=music;
+    if(music.reset){
+      beatEnv=pitchRoll=pitchTarget=0;
+      pitchAt=wave=-10;
+    }
     beatEnv=Math.max(beatEnv*Math.exp(-dt*3.8),beatHit*.8);
-    voyageGlow *= Math.exp(-dt*.38);
-    slowLevel += (loud - slowLevel) * (1 - Math.exp(-dt * 1.1));
-    if (loud < Math.max(.115, slowLevel + .04)) dropArmed = true;
-    if (!reduced && playing && listenWarm > .7 && dropArmed && a - lastDrop > 3.8 &&
-      loud > Math.max(.235, slowLevel + .115) && loud - previousLevel > .027 && k > .24) {
-      lastDrop = a; wave = t; dropArmed = false; beatEnv = 1;
-    }
+    voyageGlow*=Math.exp(-dt*.38);
+    if(music.drop){wave=t;beatEnv=1;}
     if (tapPulse) { if (!reduced) { wave = t; beatEnv = .7; } tapPulse = false; }
-    previousLevel = loud;
     if (t - pitchAt > .165 || reduced || !playing) {
-      pitchAt = t; pitchTarget = reduced || !playing ? 0 : measurePitch();
+      pitchAt = t; pitchTarget = reduced || !playing ? 0 : host.pitch?.(tick) ?? measurePitch();
     }
     pitchRoll += (pitchTarget - pitchRoll) * (1 - Math.exp(-dt * 1.25));
 
@@ -3354,8 +3362,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       camera.fov = 58 + (steering || voyage.free ? 0 : intent?.lens ?? 0);
       camera.updateProjectionMatrix();
     }
-    voyage.update(t,reduced?0:dt,camera,playing?bands:quietBands,slowLevel,
-      Math.max(beatHit,voyageGlow),wave,flying,tier,hits,intent);
+    voyage.update(t,step,camera,music,wave,flying,tier,intent);
 
     const turn=voyage.glide*.32;
     if(voyage.velocity.lengthSq()>.01){
@@ -3376,20 +3383,20 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       juvenileSize+=((juvenileState==="ready"?.50:.23)-juvenileSize)*(1-Math.exp(-dt*3.8));
       juvenile.group.scale.setScalar(juvenileSize);
     }
-    shoal.update(voyage.origin,voyage.velocity,selected,t,step,voyage.music,jellyStroke,voyage.hovering?voyage.pilot.aim:null);
+    shoal.update(voyage.origin,voyage.velocity,selected,t,step,music,jellyStroke,voyage.hovering?voyage.pilot.aim:null);
     for(const b of shoal.bodies){
       if(!b.active){b.j.trail.reset();continue;}
       const {j,swim,phase}=b, main=j===selected;
       const ripple=pulseAt(j.group.position.length()*.052);
       const pressure=main ? Math.max(beatHit,voyage.pilot.contact) : voyage.pressureAt(j.group.position);
-      j.bellMat.uniforms.uPercussion.value.set(pressure,hits.snare,hits.shimmer,hits.swell);
+      j.bellMat.uniforms.uPercussion.value.set(pressure,music.snare,music.shimmer,music.swell);
       const level=j===juvenile && juvenileState==="ready" ? .78 : .18+slowLevel*.32+pressure*.32;
       animateBell(j,t+phase,dt,reduced?0:ripple*.038,level,reduced,main,swim);
     }
 
     domeMat.uniforms.uTime.value = t;
     domeMat.uniforms.uEnergy.value = Math.min(1,slowLevel+voyageGlow*.10);
-    domeMat.uniforms.uBeat.value = hits.shimmer*.84+voyageGlow*.06;
+    domeMat.uniforms.uBeat.value = music.shimmer*.84+voyageGlow*.06;
     if(steering || voyage.free)yawVel=pitchVel=0;
     if (!pts.size && !reduced) {           /* orbit inertia: the world keeps gliding */
       yaw += yawVel*dt*60; pitch += pitchVel*dt*60;
@@ -3435,7 +3442,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     previousCenter.copy(targetGroup.position);
     lastTarget=targetGroup;
     _focus.lerp(focusGoal,ease);
-    const framing=riding ? (followed.span===15?1.85:2.15)*Math.max(1,.76/camera.aspect) : followed ? Math.max(.29,size*.84) : 1.31+cruise*(.31*Math.sin(turn*.71)+.12*Math.sin(turn*1.61)+.29*attention)+.055*voyage.music.energy;
+    const framing=riding ? (followed.span===15?1.85:2.15)*Math.max(1,.76/camera.aspect) : followed ? Math.max(.29,size*.84) : 1.31+cruise*(.31*Math.sin(turn*.71)+.12*Math.sin(turn*1.61)+.29*attention)+.055*music.energy;
     const distance=camDist*framing*Math.max(1,.45/camera.aspect);
     const horiz=Math.cos(elevation)*distance;
     camTarget.set(focusGoal.x+Math.sin(ang)*horiz,focusGoal.y+Math.sin(elevation)*distance,focusGoal.z+Math.cos(ang)*horiz);
@@ -3463,7 +3470,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     dome.position.copy(camera.position);
     crossing = reduced ? 1 : Math.min(1, crossing + dt/3.6);
     voyage.transition(targetGroup.position,crossing,toHue);
-    weather.update({track,t,dt,playing,reduced,music:voyage.music,camera,scene,tier,time:a,
+    weather.update({track,t,dt,playing,reduced,music,camera,scene,tier,time:a,
       progress:track?.durationSec?a/track.durationSec:undefined});
     postMat.uniforms.uWater.value.set(fromHue,toHue,crossing);
     postMat.uniforms.uSurface.value.set(voyage.depthAt(camera.position,t),t,reduced?0:1);
@@ -3471,17 +3478,6 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     postMat.uniforms.uPrevious.value = previousStyle;
     postMat.uniforms.uFade.value = reduced ? 1 : THREE.MathUtils.smoothstep(now - switchedAt, 0, 300);
     if (intent) postMat.uniforms.uWxC.value.z += intent.light * .22;
-    host.beforeDraw?.();
-    renderer.setRenderTarget(rt);
-    renderer.render(scene, camera);
-    renderer.setRenderTarget(glow);
-    renderer.render(lightScene,postCam);
-    renderer.setRenderTarget(null);
-    renderer.render(postScene, postCam);
-    if (!worldFrames) window.jamFilmReady = true;
-    if (window.drawJamFilm) window.drawJamFilm(canvas);
-    worldFrames++;
-    requestWorld();
   }
   function breath(t, hit, ph) { return .034 * Math.sin(t * 2.2 + ph) + .27 * hit; }
   function requestWorld() {
@@ -3489,7 +3485,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   }
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { cancelAnimationFrame(frameId); frameId = 0; }
-    lastFrame = 0;
+    clock.reset();
     if (!document.hidden) requestWorld();
   });
   canvas.addEventListener("webglcontextlost", () => {
@@ -3497,7 +3493,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     useFlatWorld();
   }, { once: true });
   sea.style.display = "none";
-  host.attach?.({ renderer, frame, rt });
+  host.attach?.({ renderer, frame, rt, measurePitch });
   requestWorld();
   window.__jam = {
     get dist() { return camDist; },
@@ -3506,7 +3502,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     get follow() { return followed?.label || null; },
     get pan() { return [panX, panY]; },
     get style() { return styleIdx; },
-    get world() { return { beatCount, velocity:voyage.velocity.toArray(), contact:voyage.pilot.contact, location:voyage.origin.toArray(), travel:voyage.distance, flight:voyage.hovering?"hover":voyage.free?"cruise":"guided", music:{...voyage.music}, archive: archivePool.filter(x => x.j.group.visible).length,
+    get world() { return { beatCount:voyage.music.count, tick, dropped, velocity:voyage.velocity.toArray(), contact:voyage.pilot.contact, location:voyage.origin.toArray(), travel:voyage.distance, flight:voyage.hovering?"hover":voyage.free?"cruise":"guided", music:{...voyage.music}, archive: archivePool.filter(x => x.j.group.visible).length,
       stars: starCount, shelf: motePool.filter(x => x.j.group.visible).length,
       following: followed?.label, crossing, hue: toHue, juvenile: juvenileState, frames: worldFrames, reduced: motion.matches, tier }; },
   };

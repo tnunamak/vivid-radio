@@ -3,7 +3,7 @@
 window.createVoyage = function (THREE, scene) {
   const V = THREE.Vector3;
   const origin = new V(), velocity = new V(0,0,-2.65), forward = new V();
-  const music = {bass:0,mid:0,air:0,energy:0,pulse:0};
+  let music = Object.freeze({bass:0,mid:0,air:0,energy:0,pulse:0,count:0});
   const field = {
     origin:{value:origin}, clock:{value:0}, low:{value:0}, voice:{value:0},
     air:{value:0}, pulse:{value:0}, front:{value:-10}, source:{value:new V()},
@@ -213,8 +213,15 @@ window.createVoyage = function (THREE, scene) {
   field.fronts={value:fronts};
   field.rhythm={value:new THREE.Vector4()};
   let slot=0;
-  function soundtrack(dt,events){
-    const hit=events?.beat && dt>0;
+  function soundtrack(dt){
+    if(music.reset){
+      for(const front of fronts)front.w=-100;
+      waveAt=-10;
+      history.fill(0);
+      score.needsUpdate=true;
+      sampleAge=0;
+    }
+    const hit=music.beat && dt>0;
     if(hit){
       slot=(slot+1)%3;
       births[slot].copy(origin).add(pilot.center);
@@ -227,7 +234,6 @@ window.createVoyage = function (THREE, scene) {
       if(f.w>28)f.w=-100;
       f.set(births[i].x-origin.x,births[i].y-origin.y,births[i].z-origin.z,f.w);
     }
-    for(const key of ["kick","snare","shimmer","swell"])music[key]=dt>0?events?.[key]||0:0;
     field.rhythm.value.set(Math.max(music.kick,pilot.contact),music.snare,music.shimmer,music.swell);
   }
   function pressureAt(p){
@@ -947,17 +953,14 @@ window.createVoyage = function (THREE, scene) {
     }
   }
 
-  function update(t,dt,camera,bands,energy,onset,wave,steering,tier,events,intent) {
+  function update(t,dt,camera,frame,wave,steering,tier,intent) {
+    music=frame;
     field.fan.value=intent?.flock ?? 0;
     chorus.x+=dt;
     petals.visible=dt>0 && chorus.x<(chorus.y?3.6:1.6);
-    soundtrack(dt,events);
+    soundtrack(dt);
     ribbons.visible=fronts.some(f=>f.w>=0 && f.w<14);
     if(pilot.sun)field.sunlight.value.copy(pilot.sun);
-    for(const [name,value] of [['bass',bands.kick],['mid',bands.pres],['air',bands.air],['energy',energy],['pulse',onset]]) {
-      music[name]=smooth(music[name],Math.min(1,value),value>music[name]?5:1.65,dt);
-    }
-    if(events)music.pulse=dt>0?Math.max(events.beat?1:0,music.kick*.8):0;
     remember(dt);
     pilot.contact*=Math.exp(-dt*4);
     const manual=pilot.axis.lengthSq()>.001;
@@ -1027,5 +1030,5 @@ window.createVoyage = function (THREE, scene) {
       +Math.sin(Math.hypot(x,z)*.66-t*.61)*.21+Math.sin(z*.067+.5)*7;
     return wrap(origin.y+eye.y-h,36);
   }
-  return {pilot,mounts,respond,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,music,encounter,resumeTour,toggleHover,get hovering(){return hovering;},get free(){return free;},get glide(){return glide;}, get distance(){return distance;}};
+  return {pilot,mounts,respond,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,get music(){return music;},encounter,resumeTour,toggleHover,get hovering(){return hovering;},get free(){return free;},get glide(){return glide;}, get distance(){return distance;}};
 };

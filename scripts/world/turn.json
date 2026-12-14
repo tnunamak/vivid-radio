@@ -1,0 +1,10 @@
+[
+  {"atMs":0, "code":"KeyW", "down":true},
+  {"atMs":500, "code":"ShiftLeft", "down":true},
+  {"atMs":2000, "code":"ArrowLeft", "down":true},
+  {"atMs":2710, "code":"ArrowLeft", "down":false},
+  {"atMs":3200, "code":"KeyE", "down":true},
+  {"atMs":3710, "code":"KeyE", "down":false},
+  {"atMs":4200, "code":"ShiftLeft", "down":false},
+  {"atMs":5400, "code":"KeyW", "down":false}
+]

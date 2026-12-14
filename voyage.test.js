@@ -10,6 +10,10 @@ function load(window, name) {
   vm.runInNewContext(fs.readFileSync(filename, "utf8"), {window}, {filename});
 }
 
+const clocks=vm.createContext({});
+vm.runInContext(fs.readFileSync("public/world-clock.js","utf8"),clocks);
+const silence={beat:false,kick:0,snare:0,shimmer:0,swell:0};
+
 function flight() {
   const window = {};
   for (const name of modules) load(window, name);
@@ -18,20 +22,21 @@ function flight() {
   camera.position.z = 12;
   const world = window.createVoyage(THREE, scene);
   let t = 0;
+  const sample=clocks.createMusicFrame();
   const quiet = {kick:0,pres:0,air:0};
   function step({dt=1/30, steer=false, bands=quiet, wave=-10}={}) {
     t += dt;
-    world.update(t,dt,camera,bands,bands.kick,bands.kick,wave,steer,2);
+    world.update(t,dt,camera,sample("a",t,dt,true,false,{low:0,...bands},silence),wave,steer,2);
   }
-  return {scene,camera,world,step};
+  return {scene,camera,world,step,sample};
 }
 
 test("offline shell includes every world script before it is needed", () => {
   const html = fs.readFileSync("public/index.html", "utf8");
   const sw = fs.readFileSync("public/sw.js", "utf8");
   const build = html.indexOf("createVoyage(THREE");
-  for (const name of [...modules,"weather","rhythm"]) {
-    const path = '"/' + name + (name === "voyage" ? '.js?v=19"' : '.js"');
+  for (const name of [...modules,"weather","rhythm","world-clock"]) {
+    const path = '"/' + name + (name === "voyage" ? '.js?v=20"' : '.js"');
     assert.ok(html.includes(path) && html.indexOf(path) < build, path);
     assert.ok(sw.includes(path), path);
   }
@@ -168,7 +173,7 @@ test("turning away culls the city without losing its world position",()=>{
 
 test("the six-axis flight draws less geometry on the low tier without changing course",()=>{
   function profile(tier){
-    const {world,scene,camera}=flight();
+    const {world,scene,camera,sample}=flight();
     let triangles=0;
     const count=o=>{
       if(!o.isMesh)return;
@@ -180,7 +185,7 @@ test("the six-axis flight draws less geometry on the low tier without changing c
         camera.position.set(0,0,0).setComponent(Math.floor(i/250),i%250===0?15:-15);
         camera.lookAt(0,0,0);
       }
-      world.update(i/25,.04,camera,{kick:.3,pres:.45,air:.2},.35,.2,-10,true,tier);
+      world.update(i/25,.04,camera,sample("a",i/25,.04,true,false,{kick:.3,low:.55,pres:.45,air:.2},silence),-10,true,tier);
       scene.traverseVisible(count);
     }
     return {mean:Math.round(triangles/750),end:world.origin};
@@ -269,11 +274,11 @@ test("manual flight glances off the sun and the bore of the city remains open",(
 });
 
 test("successive beat fronts spread independently and remain at the place of impact",()=>{
-  const {world,scene,camera}=flight();
+  const {world,scene,camera,sample}=flight();
   const u=scene.children.find(m=>m.material?.uniforms?.fronts).material.uniforms;
   for(let i=0;i<22;i++){
     const beat=i===0||i===15;
-    world.update(i/30,1/30,camera,{kick:.1,pres:.2,air:.3},.3,0,-10,false,2,{beat,kick:beat?1:0,snare:.6,shimmer:.5,swell:.25});
+    world.update(i/30,1/30,camera,sample("a",i/30,1/30,true,false,{kick:.1,low:.5,pres:.2,air:.3},{beat,kick:beat?1:0,snare:.6,shimmer:.5,swell:.25}),-10,false,2);
     if(i===0)assert.equal(world.music.pulse,1);
   }
   const fronts=u.fronts.value.filter(f=>f.w>0);
