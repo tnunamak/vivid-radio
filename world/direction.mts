@@ -19,6 +19,22 @@ export function direction(sheet:Score, recording:string, timeMs:number) {
 
 export type Cue = ReturnType<typeof direction>
 
+function ease(x:number) {
+  const t=Math.max(0,Math.min(1,x))
+  return t*t*(3-2*t)
+}
+
+// Both mouths of the palace share this local coordinate. A listener
+// approaching the other end sees the front coming toward them.
+function passage(age:number,strength:number) {
+  return Object.freeze({
+    frontZ:18-10*age, halfWidth:4.5,
+    power:strength*ease(age/.3)*ease((4.8-age)/.9),
+    gather:strength*ease((age+2.4)/2.4)*ease((4.6-age)/.6),
+    presence:ease((age+2.4)/.8)*ease((4.8-age)/1.1)
+  })
+}
+
 // Local presentation policy can't move the event, change its identity,
 // take the controls, or alter a different listener's simulation.
 export function present(cue:Cue, policy:{reduced:boolean, manual:boolean}) {
@@ -28,9 +44,10 @@ export function present(cue:Cue, policy:{reduced:boolean, manual:boolean}) {
   const release=age>0 ? (1-Math.exp(-age*9))*(1-age/4.8)**2*strength : 0
   return Object.freeze({
     // A delayed field reaches the flock after the near light opens.
+    passage:passage(age,strength),
     light:release-.4*gather,
     flock:age<0 ? -gather : age<.35 ? 0 : Math.sin(Math.PI*(age-.35)/4.45)**2*strength,
     lens:policy.manual ? 0 : 3*release-2*gather
   })
 }
-const rest=Object.freeze({light:0,flock:0,lens:0})
+const rest=Object.freeze({light:0,flock:0,lens:0,passage:null})

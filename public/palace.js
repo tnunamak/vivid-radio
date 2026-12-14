@@ -4,7 +4,9 @@
    the windows. Bass turns the whole crescent about Z (radius-preserving, so the core
    stays open), mid lights the windows, air sparkles dust and falls, energy raises
    exposure, and a pulse sends a band of light down the length of the palace from the
-   camera's depth when it hit. */
+   camera's depth when it hit. A passage cue ({frontZ, halfWidth, power, gather}, local
+   coords) sends one travelling band of gold veins, waking windows and thread echoes
+   instead; while it runs the camera-depth pulse is quiet. */
 window.makePalace = function (THREE, parent, seed) {
   const HALF = 22, OUTER = 14, C = 4, RHO = 9.94, SAFE = 5.8, TAU = Math.PI * 2;
 
@@ -240,10 +242,19 @@ window.makePalace = function (THREE, parent, seed) {
   const UNI = {
     uTime: { value: 0 }, uBass: { value: 0 }, uMid: { value: 0 }, uAir: { value: 0 }, uEnergy: { value: 0 },
     uPulseZ: { value: 0 }, uPulseAmp: { value: 0 }, uCam: { value: new THREE.Vector3(0, 0, 30) },
+    uPresence: { value: 0 },
+    uPassage: { value: new THREE.Vector4(0, 0, 0, 0) },   // x frontZ, y halfWidth, z power, w gather
   };
+  // Band of the passage cue at local depth z: 0 when there is no cue, 1 at its front.
+  const bandGLSL = `
+    float passageBand(float z) {return uPassage.z*(1.-smoothstep(0.,max(.001,uPassage.y),abs(z-uPassage.x)));}
+  `;
   const COMMON = `
     uniform float uTime, uBass, uMid, uAir, uEnergy, uPulseZ, uPulseAmp;
     uniform vec3 uCam;
+    uniform vec4 uPassage;
+    uniform float uPresence;
+    ${bandGLSL}
     float spin(float z){ return .22*sin(z*.07+uTime*.06) + uBass*.22*sin(z*.11-uTime*.3); }
     vec3 rotZ(vec3 v, float a){ float c=cos(a), s=sin(a); return vec3(c*v.x-s*v.y, s*v.x+c*v.y, v.z); }
     float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
@@ -276,7 +287,11 @@ window.makePalace = function (THREE, parent, seed) {
       float vein = smoothstep(.62,.92, vnoise(vec2(vW.x+vW.z, vW.y)*.8 + vec2(vW.z*.15)));
       vec3 stone = mix(vec3(.02,.05,.13), vec3(.04,.095,.21), vIn);
       vec3 col = stone*(.25+.85*dif);
+      float pb = passageBand(vW.z);
+      col *= mix(vec3(1.), vec3(.6,.82,1.18), pb*.5);             // cool shadows inside the passage band
       col += vec3(.16,.62,.52)*vein*.22;                          // verdigris veins
+      float seam = 1.-smoothstep(0.,.12,abs(vein-.5));
+      col += vec3(1.,.72,.32)*seam*pb*1.6;                        // narrow incandescent gold veins
       col += vec3(.62,.82,1.)*rim*.4;                              // pearlescent edge
       col += vec3(1.,.7,.36)*vIn*(.035+.05*uMid);                 // light spilling off the city face
       float pz = uPulseAmp*exp(-pow((vW.z-uPulseZ)/1.8,2.));
@@ -310,6 +325,8 @@ window.makePalace = function (THREE, parent, seed) {
       float dist = length(vW-uCam);
       float detail = 1.-smoothstep(14.,42.,dist);
       vec3 col = vec3(.08,.135,.29)*dif;
+      float pb = passageBand(vW.z);
+      col *= mix(vec3(1.), vec3(.6,.82,1.18), pb*.5);             // cool shadows inside the passage band
       if (vK > 2.5) {                                              // shards: stone with verdigris flecks
         col += vec3(.16,.62,.52)*step(.86,vnoise(vW.xy*9.+vec2(vS*13.)))*.5;
       } else if (vK > 1.5) {                                       // bridges: dark plank, lit edges
@@ -327,10 +344,14 @@ window.makePalace = function (THREE, parent, seed) {
         detail*=1.-smoothstep(.5,1.4,max(pixel.x,pixel.y));
         float h = hash(cell + vec2(vS*31.7));
         float on = mix(.37+.19*uMid,smoothstep(h-.06,h+.06,.48+.25*uMid+.14*uEnergy),detail);
+        on = mix(on, mix(.9,step(h,.92),detail), pb);                  // windows wake in the passage band
         float flick = .85+.15*sin(uTime*.9+h*40.);
         float ledge = step(.94, fract(vL.y/.26));
         vec3 lamp = vec3(1.,.66,.3)*(1.6+1.4*uEnergy);
-        col += lamp*on*flick*(frame*detail*1.1 + .34*(1.-detail));
+        // Let the district go quiet around the swimmers. Only windows
+        // crossing the front brighten, leaving two distinct silhouettes.
+        float district = 1. - .68*uPresence + 1.45*pb;
+        col += lamp*district*on*flick*(frame*detail*1.1 + .34*(1.-detail));
         col += vec3(.04,.08,.14)*ledge;
       } else {
         col += vec3(.45,.7,.95)*.05;                               // roofs catch a little pearl
@@ -364,6 +385,10 @@ window.makePalace = function (THREE, parent, seed) {
       float fade = smoothstep(0.,.1,vUv.y)*(1.-smoothstep(.8,1.,vUv.y));
       vec3 ice = vec3(.6,.9,1.), gold = vec3(1.,.7,.35), verd = vec3(.25,.85,.7);
       vec3 col = (mix(verd, ice, strand)*body*(.9+.9*uAir) + gold*lip*1.4) * edgeFade * fade * (1.+uEnergy);
+      float pb = passageBand(vW.z);
+      col *= mix(vec3(1.), vec3(.6,.82,1.18), pb*.5);             // cool shadows inside the passage band
+      col *= 1. - .42*uPresence;
+      col += vec3(1.,.72,.36)*pb*(.55*lip+.3*strand)*edgeFade*fade*(1.+uEnergy);   // gold echo in the threads
       col += vec3(1.,.8,.5)*uPulseAmp*exp(-pow((vW.z-uPulseZ)/1.8,2.))*.3;
       gl_FragColor = vec4(haze(col, vW), 1.);
     }
@@ -402,6 +427,8 @@ window.makePalace = function (THREE, parent, seed) {
   shell.renderOrder = 0; city.renderOrder = 0;
   waterfalls.renderOrder = 1; motes.renderOrder = 2;
   for (const m of [shell, city, waterfalls, motes]) { m.frustumCulled = false; parent.add(m); }
+  // Optional: a separately authored passage school. Absent, the palace is unchanged.
+  const school = window.makePassageSchool?.(THREE, parent, UNI, bandGLSL, seed);
 
   function shellGeo() {
     const g = new THREE.BufferGeometry();
@@ -414,7 +441,7 @@ window.makePalace = function (THREE, parent, seed) {
 
   // ---- per-frame --------------------------------------------------------------------
   let lastP = 0, pT = -1e9, pZ = 0, pAmp = 0;
-  function update(t, music, cameraLocal) {
+  function update(t, music, cameraLocal, passage = null, tier = 2) {
     const m = music || {};
     UNI.uTime.value = t;
     UNI.uBass.value = clamp(m.bass || 0);
@@ -422,15 +449,25 @@ window.makePalace = function (THREE, parent, seed) {
     UNI.uAir.value = clamp(m.air || 0);
     UNI.uEnergy.value = clamp(m.energy || 0);
     if (cameraLocal) UNI.uCam.value.copy(cameraLocal);
+    // Missing fields default to 0, so no passage gives an all-zero cue and exact base colours.
+    UNI.uPassage.value.set(passage?.frontZ ?? 0, passage?.halfWidth ?? 0, passage?.power ?? 0, passage?.gather ?? 0);
     // An onset is an event in space: a band of light starts at the camera's depth and travels down the palace.
     const p = clamp(m.pulse || 0);
     if (p > .5 && lastP <= .5 && t - pT > .35) { pT = t; pZ = clamp(cameraLocal ? cameraLocal.z : 0, -HALF, HALF); pAmp = p; }
     lastP = p;
     const age = Math.max(0, t - pT);
-    UNI.uPulseAmp.value = pAmp * Math.exp(-age * 1.5);
+    // The passage cue takes over from the camera-depth pulse while it runs.
+    UNI.uPresence.value=passage?.presence ?? 0;
+    const quiet = 1 - UNI.uPresence.value;
+    UNI.uPulseAmp.value = pAmp * Math.exp(-age * 1.5) * quiet;
     UNI.uPulseZ.value = pZ - age * 10;
+    if (school) {
+      school.mesh.visible = UNI.uPresence.value > 0;
+      school.mesh.geometry.instanceCount = tier === 0 ? 48 : 128;
+    }
   }
   update.dispose = () => {
+    school?.dispose();
     for (const m of [shell, city, waterfalls, motes]) {
       parent.remove(m); m.geometry.dispose(); m.material.dispose();
     }

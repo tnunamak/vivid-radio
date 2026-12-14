@@ -105,7 +105,7 @@ window.createVoyage = function (THREE, scene) {
   // Ease the gaze toward an approaching animal, then let it swim overhead.
   // Weight falls to zero before a cell changes or a target passes the eye.
   const encounter={point:new V(),weight:0};
-  function stage(t,camera,dt) {
+  function stage(t,camera,dt,passage,tier) {
     encounter.weight=0;
     for(const [i,body] of landmarks.entries()){
       const {node,update}=body;
@@ -140,7 +140,8 @@ window.createVoyage = function (THREE, scene) {
       }
       node.updateMatrixWorld();
       node.worldToLocal(local.copy(camera.position));
-      update(t,music,local);
+      if(i===1)update(t,music,local,passage,tier);
+      else update(t,music,local);
     }
   }
 
@@ -822,7 +823,7 @@ window.createVoyage = function (THREE, scene) {
     dustGeo.setDrawRange(0,tier===0?2600:count);
     streamers.visible=dt>0 && velocity.lengthSq()>.4 && (pilot.following || manual || steering);
     field.wakeSize.value=pilot.mount?pilot.mount.span*.36:1.35;
-    stage(t,camera,dt);
+    stage(t,camera,dt,intent?.passage,tier);
     const visitor=pilot.mount?.body || landmarks[4];
     if(visitor.active)field.visitor.value.copy(visitor.node.position);
     else field.visitor.value.set(0,0,100);

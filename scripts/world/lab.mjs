@@ -13,8 +13,8 @@ const [file,startArg="auto",secondsArg="6",size="390x844",variant="directed",tie
 const [width,height]=size.split("x").map(Number), seconds=Number(secondsArg), tier=Number(tierArg), seed=Number(seedArg)
 if (!file || ![width,height,seconds,tier,seed].every(Number.isSafeInteger) ||
     !/^[0-9]+x[0-9]+$/.test(size) || width<100 || height<100 || width*height>4200000 ||
-    seconds<1 || seconds>60 || tier<0 || tier>3 || !["base","directed","reduced","live"].includes(variant))
-  throw Error("npm run world:lab -- FILE [startSeconds|auto] [1..60 seconds] [390x844] [directed|base|reduced] [tier 0..3] [seed]")
+    seconds<1 || seconds>60 || tier<0 || tier>3 || !["base","directed","reduced","live","unscored","shifted"].includes(variant))
+  throw Error("npm run world:lab -- FILE [startSeconds|auto] [1..60 seconds] [390x844] [directed|base|reduced|live|unscored|shifted] [tier 0..3] [seed]")
 
 const ff=(args)=>execFileSync("ffmpeg",["-v","error","-nostdin",...args],{maxBuffer:64*1024*1024})
 const raw=ff(["-i",file,"-ac","1","-ar","8000","-f","s16le","-"])
@@ -44,7 +44,14 @@ const clip=replay?null:ff(["-ss",String(start-warmup/60),"-i",file,"-t",String(s
 const frames=Array.from({length:ticks},(_,i)=>{
   const time=start+(i-warmup)/60
   const cue=direction(sheet,id,time*1000)
-  return {time,cue,view:present(variant==="base"?null:cue,{manual:false,reduced:variant==="reduced"})}
+  const policy={manual:false,reduced:variant==="reduced"}
+  const view=present(variant==="base"?null:cue,policy)
+  // Alter only the passage. Keep the lens, weather and other schools on time.
+  if(variant==="unscored" || variant==="shifted"){
+    const delayed=variant==="shifted" && time>=1.5 ? direction(sheet,id,time*1000-1500) : null
+    return {time,cue,view:{...view,passage:present(delayed,policy).passage}}
+  }
+  return {time,cue,view}
 })
 if(replay){
   const valid=x=>Number.isFinite(x) && x>=0 && x<=1

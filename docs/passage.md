@@ -1,0 +1,44 @@
+# The crescent passage
+
+A listener flying into the hollow city sees two schools fold toward the stone. At the musical release, the closer school breaks. A line of lit windows runs through the city and the other school banks as the light reaches it. A listener coming the other way sees the order reverse relative to their own position. Someone who turns away is free to miss it.
+
+## Expect it to work because
+
+The city already owns the hollow, contact surface, transform, low-detail visibility and materials. The score already places a sustained rise on the recording clock. Animating a single slice of the existing city gives the eye a fixed reference against which to read movement. A 2.4-second gap between banks should let a listener anticipate the second one. The key uncertainty is whether a listener can read that sequence in the full scene. Compare matched flights with sound before promotion.
+
+## Contracts for the first rehearsal
+
+- The score supplies age in seconds from the rise and strength. The front travels from local z = +18 at release to −18 at 3.6 seconds. It crosses +12 at 0.6 seconds, zero at 1.8 seconds and −12 at 3 seconds. Its half-width is 4.5 local units. Both banks sample the same band as the windows. Turning the camera, rescaling the city or boarding a whale cannot reverse it.
+- The two arcs contract over the preceding 2.4 seconds. The schools fade in and out inside the cue. Their bodies leave the center clear. The front remains local to the city. Keep blue shadows. Separate the pearl and rose edges of the animals from the amber windows.
+- Score time positions the front directly. A seek, pause, new airing or late join needs no queued triggers. Swimming at rest may continue during a pause. A missing score, a disabled encounter or reduced motion gives the original city. Live transients continue elsewhere. During a cue the front takes priority over the old camera-relative palace pulse. A room reaction keeps its local accent. Contacts and steering always win.
+- One optional instanced draw, 48 animals on the lowest tier and 128 otherwise. No new textures, audio requests, meshes per animal or allocations per tick for individual animals. Reuse the city's transform and disposal path. The player and camera need no knowledge of the schools.
+
+## Ownership and acceptance
+
+One builder owns the school, one the palace materials and one the isolated rehearsal. The owner wires the score and host, checks both mouths and the interior, and integrates only tested changes. Keep the before, intended and mistimed cuts on the same recording, seed, viewport, path and tier. In the mistimed cut shift only the passage by 1.5 seconds. Blind the filenames and ask which sound initiated the first movement and what changed next. Include a quiet control. A shader compiling or a frame changing proves neither musical timing nor appeal.
+
+Stop if the unscored scene changes, a camera or flight value drifts, the passage requires a second draw, or a missing optional asset prevents playback. If the shifted cut reads just as well, revisit timing or contrast. Defer shared encounter infrastructure until the second authored place reveals what it needs.
+
+## Rehearsal
+
+```sh
+npm run world:passage
+npm run world:verify
+FPS=15 npm run world:cuts -- path/to/master.mp3 4 360x640
+```
+
+The last command starts at second 4 and renders 18 seconds. Choose a start about 11 seconds before a lift so the guided route reaches the city in time. Each run creates a new local directory with three anonymous movies and a separate answer key. The first cut supplies the exact same recorded spectrum to the other two. The comparator rejects any change to the camera, selected animal or flight. Timing samples include film capture overhead and cannot establish phone performance.
+
+Use the three movies alone for review. Ask the reviewer to locate the musical change, describe the order and direction of movement, and identify the weakest cut before opening the key. If a reviewer uses only sound levels, record that limitation. The quiet control uses a recording with no detected rise. Every sample and saved image should agree between directed and unscored runs.
+
+## First result
+
+On *Listen to Us Now*, a reviewer using frame samples and a measured audio envelope ranked the synchronized version first with about 55% confidence. The reviewer described a similar sequence in the control. The city windows and small golden animals merged into one mass. This falls short of the creative goal. The next pass gives the schools a distinct outline and lets the surrounding district dim before the wave arrives. Repeat on another recording. Keep the camera and flight fixed. On *One More Song*, a 15-second stretch without a detected rise matched the unscored route at every display sample and in all three saved frames.
+
+## Second rehearsal
+
+The two groups now fold into arcs, with larger leaders and pearl edges. The district dims around them. On *Leave the Light Off*, the 18-second cut starts at 129.6 seconds. The measured rise is at 140.6 seconds. The three 360×640 movies at 15 fps have matching audio hashes and matching camera, flight, contact and beat samples. The three fixed viewpoints passed on both sides of the city and inside it. The whole isolated city uses 138,268 triangles on tier 0 and 143,228 on tier 2 during the cue. This is a desktop rehearsal. Phone frame pacing remains unmeasured.
+
+**Decision.** Hold this version out of production. A second blinded reviewer using half-second frame samples and audio levels preferred the control without the new encounter, then the synchronized cut, then the delayed cut. They read the windows as the swarm and did not identify two groups. That rules out claiming a clear improvement from these tests. Neither review included listening in real time.
+
+**Next cheapest test.** Freeze the guided view just outside the entrance. Render the existing animals against a plain dark field, then restore the static city, then restore the moving camera. Use a continuous two-second pre-roll and five seconds after the lift. Keep the same cue and animal transforms throughout. Ask a fresh viewer to point to the first and second groups in order. If the plain-field test fails, change spacing and silhouettes. If adding the city breaks the read, separate the arcs from the skyline in projection. If only movement breaks it, change where the encounter can occur along the route. Do not add another effect before identifying the failing step.
