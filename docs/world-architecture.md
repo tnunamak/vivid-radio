@@ -174,7 +174,7 @@ As of 14 December 2026, the priority is to make ambitious work repeatable by a s
 
 - **Shipped through `9f0313b`.** Recorded gestures and camera isolation have matched-flight evidence. The [gesture check](../scripts/world/gesture-check.mjs) covers a cancelled gesture, a disappearing target, idle handback and a deliberately misplaced tap. Wheel zoom and idle handback are already wired into the player. Check for a regression before rebuilding them. The local checkpoint test below covers reconstruction across held gestures. The whale trial did not establish a cost saving.
 - **Local experiments.** The [crescent rehearsal](passage.md) separates animals, scenery and camera motion. The [eclipse](#the-second-encounter) tests the same musical signal with a different silhouette and lighting. Neither is enabled on air.
-- **Next decision.** In the crescent, hold choreography and camera fixed and vary the competing light once. Ask independent viewers to identify the cause and order of events against shifted and unscored controls. If viewers still miss the response, reconsider the composition before expanding the lighting system. Keep architectural decisions and integration with the owner.
+- **Next decision.** The crescent lighting comparison is complete. The [measurements](passage.md#light-at-the-handoff) show less washout on the same route. The [blind read](passage.md#blind-result-after-shading) chose the unscored flight. Recompose the action at the attack before expanding the lighting system. Keep architectural decisions and integration with the owner.
 
 ### Capability checkpoints
 
@@ -189,7 +189,7 @@ As of 14 December 2026, the priority is to make ambitious work repeatable by a s
 | Procedural world authoring | Stable cell coordinates and independent visual variation. | Repeat a scoped content edit with a second contributor. Measure effort through acceptance. |
 | Scalable lighting and rendering | Local occlusion and a reused lighting pass. | Show two competing events can yield to one another within a measured frame budget. |
 | Complete simulation checkpoints | A bounded lab flight can resume or branch mid-gesture. The original continuation must match frame by frame on the same renderer. | Measure reconstruction cost on longer flights before investing in direct state transfer. Live tab recovery remains separate. |
-| Device performance and resource budgets | Desktop probes count resident geometry, textures and programs. | Sustain the target on representative devices while checking audio, heat, lifecycle changes and input response. |
+| Device performance and resource budgets | A 60-second desktop flight held resource counts steady over five sector widths. | Sustain the target on representative devices while checking audio, heat, lifecycle changes and input response. |
 
 **Finish line.** An artist can make a new musical encounter, fly through it from either side, replay a problematic moment and tell whether it improved the experience. A second contributor can vary the encounter without touching playback, flight, the renderer loop or unrelated scenery. Stop general infrastructure work when those two changes are routine.
 
@@ -255,6 +255,8 @@ FPS=15 npm run world:cuts -- path/to/master.mp3 137.6 320x512 eclipse 0e9a4de
 The optional revision on the first command compares quiet frames against the original shader. Seven viewpoints cover the approach, opposite side, lateral views, poles and a diagonal. The second command uses the timing of *Leave the Light Off*. For another recording, start about three seconds before a rise. Use the three films alone for review. The private key records the comparison revision, changed production paths, elapsed render time and first, peak and final resource counts. Render time excludes the contributor's effort. The initial integration changed four production files. A subsequent change to the orbit and the ring wave stayed in the orrery file. This establishes locality on this example. A controlled cost comparison remains open.
 
 ### In parallel — protect playback and device headroom
+
+Run `npm run world:endurance` for a repeatable residency check. It drives a 60-second tier-zero flight at 15 sampled frames per second. It requires at least two sector widths of travel, a scored cue and a draw on every sample. The last ten seconds must stay within the peak counts from seconds 30–50. On an RTX 3090 the first run travelled 1,129 units and both intervals peaked at 90 geometries, four textures and 54 programs. Those are object counts, not bytes or a phone frame-rate guarantee.
 
 Use the same short route for fast comparisons. Also run a sustained tour on representative hardware before raising the default cost. Separate simulation, analyser, GPU and capture timing. Track slow frames, dropped ticks, input delay, resource growth and audio continuity through resizing, backgrounding, context loss and track changes. Compare live onsets with the offline recording. Test private replay, muted playback, TV capture and return to live. A missing visual module or score must leave audio usable.
 

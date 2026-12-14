@@ -12,6 +12,27 @@ window.createVoyage = function (THREE, scene) {
   const smooth = (value,goal,rate,dt) => value+(goal-value)*(1-Math.exp(-rate*dt));
   const wrap = (x,length) => x-length*Math.floor(x/length+.5);
   const seed = n => { const k=Math.sin(n*35.13+7.01)*46131.72; return k-Math.floor(k); };
+  // A soft shadow shared by the distant sky and the surface between the
+  // camera and the city. Two lobes cover the mouths from either approach.
+  // Ray tests keep the rest of the world lit when the listener turns away.
+  const shadow={
+    uniforms:{mouthA:{value:new V()},mouthB:{value:new V()},shadeRadius:{value:0},shadeDepth:{value:0}},
+    glsl:`
+      uniform vec3 mouthA,mouthB;
+      uniform float shadeRadius,shadeDepth;
+      float aperture(vec3 ray,vec3 mouth){
+        vec3 p=(mouth-cameraPosition)/shadeRadius;
+        float along=dot(p,ray);
+        vec3 side=p-along*ray;
+        return smoothstep(-.5,.35,along)*(1.-smoothstep(.38,1.,dot(side,side)));
+      }
+      float cityShadow(vec3 ray){
+        if(shadeDepth<=0.)return 0.;
+        return shadeDepth*max(aperture(ray,mouthA),aperture(ray,mouthB));
+      }
+    `
+  };
+  Object.assign(field,shadow.uniforms);
   const local = new V();
   const landmarks = [
     [window.makeOrrery,"eclipse"], [window.makePalace,"passage"],
@@ -109,6 +130,7 @@ window.createVoyage = function (THREE, scene) {
   const encounter={point:new V(),weight:0};
   function stage(t,camera,dt,intent,tier) {
     encounter.weight=0;
+    shadow.uniforms.shadeDepth.value=0;
     for(const [i,body] of landmarks.entries()){
       const {node,update}=body;
       if(body.rider && (pilot.mount===body.rider || body.rider.departure>0)){
@@ -142,6 +164,14 @@ window.createVoyage = function (THREE, scene) {
       }
       node.updateMatrixWorld();
       node.worldToLocal(local.copy(camera.position));
+      const shade=intent?.passage?.shade;
+      if(body.cue==="passage" && shade>0){
+        const u=shadow.uniforms;
+        node.localToWorld(u.mouthA.value.set(0,0,12));
+        node.localToWorld(u.mouthB.value.set(0,0,-12));
+        u.shadeRadius.value=14*site.scale;
+        u.shadeDepth.value=shade*(1-THREE.MathUtils.smoothstep(local.length(),40,68));
+      }
       if(body.cue)update(t,music,local,intent?.[body.cue] ?? null,tier,site.variation);
       else update(t,music,local);
     }
@@ -349,7 +379,8 @@ window.createVoyage = function (THREE, scene) {
     h+=sin(length(q)*.66-t*.61)*.21;
     p=vec3(plane.x,level+h-9.+sin(q.y*.067+.5)*7.,plane.y);
     st=q*.065;
-    key=abs(level);
+    key=(1.-smoothstep(34.,43.,abs(level)))*
+      (1.-.88*cityShadow(normalize(p-cameraPosition)));
     glow=impact(p);
   `,`
     float f=v+.12*sin(u*4.+t*.28)+.07*cos(v*9.-t*.38+u*6.);
@@ -359,8 +390,8 @@ window.createVoyage = function (THREE, scene) {
     float envelope=pow(.5+.5*sin(f*3.8+t*.2),2.);
     col=mix(vec3(.055,.24,.48),vec3(.16,.94,.87),vein*.6+ripple*.29);
     col+=vec3(.45,.15,.44)*envelope;
-    alpha=(.023+envelope*(.066+vein*.28+ripple*.09)+glow*.36)*(1.-smoothstep(34.,43.,key))*(.79+voice);
-  `);
+    alpha=(.023+envelope*(.066+vein*.28+ripple*.09)+glow*.36)*key*(.79+voice);
+  `,true,false,shadow.glsl);
 
   // Resonance spreads out from the school in world space, so you can
   // overtake a disturbance and look back through it.
@@ -840,5 +871,5 @@ window.createVoyage = function (THREE, scene) {
       +Math.sin(Math.hypot(x,z)*.66-t*.61)*.21+Math.sin(z*.067+.5)*7;
     return wrap(origin.y+eye.y-h,36);
   }
-  return {pilot,mounts,respond,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,get music(){return music;},encounter,resumeTour,toggleHover,get hovering(){return flight.hovering;},get free(){return flight.free;},get glide(){return flight.glide;}, get distance(){return flight.distance;}};
+  return {shadow,pilot,mounts,respond,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,get music(){return music;},encounter,resumeTour,toggleHover,get hovering(){return flight.hovering;},get free(){return flight.free;},get glide(){return flight.glide;}, get distance(){return flight.distance;}};
 };

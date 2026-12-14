@@ -1,5 +1,6 @@
 // Render the actual station without opening a port, contacting the station,
 // or adding test controls to the shipped client.
+import { attributeLight } from "./attribution.mjs"
 import { normalizeCommands, dispatchCommand } from "./commands.mjs"
 import { checkpointIndex, branchCommands } from "./branch.mjs"
 import { openCheckpoint, seal, differences } from "./checkpoint.mjs"
@@ -62,6 +63,9 @@ const out=mark===null?pathPrefix:mkdtempSync(pathPrefix+"-at"+ms+"-")
 if(mark===null)mkdirSync(out,{recursive:true})
 const stride=60/fps, count=seconds*fps, warmup=Math.min(60,Math.floor(start*60))
 const ticks=warmup+count*stride
+const lightFrames=new Set(process.env.LIGHT_FRAMES?.split(",").map(Number))
+for(const i of lightFrames)if(!Number.isInteger(i)||i<0||i>=count)throw Error("Invalid LIGHT_FRAMES index")
+const lights=[]
 const clip=replay?null:ff(["-ss",String(start-warmup/60),"-i",file,"-t",String(seconds+warmup/60+.2),"-ac","1","-ar","44100","-f","wav","-"])
 const frames=Array.from({length:ticks},(_,i)=>{
   const time=start+(i-warmup)/60
@@ -268,6 +272,7 @@ try {
     for(let index=0;index<count;index++){
       const capture=film || index===mark || index===0 || index===count-1 || index===Math.floor(count/2)
       const {image:png,sample}=await page.evaluate(args=>stepLab(...args),[warmup+index*stride,capture,mark!==null && index>=mark])
+      if(lightFrames.has(index))lights.push({index,...await page.evaluate(attributeLight)})
       if(resume && index>=mark && !firstChange){
         const fields=differences(replay.samples[index],sample)
         if(fields.length){
@@ -299,6 +304,7 @@ try {
       summary.checkpointMs=ms
       if(resume)summary.continuation={source:replay.checkpoint.digest,branched:!!tail,firstChange}
     }
+    if(lights.length)writeFileSync(out+"/lights.json",JSON.stringify(lights,null,2))
     writeFileSync(out+"/report.json",JSON.stringify(report,null,2))
     if(film)ff(["-y","-framerate",String(fps),"-i",out+"/%04d.png","-ss",String(start),"-i",file,"-t",String(seconds),"-map","0:v","-map","1:a","-vf","pad=ceil(iw/2)*2:ceil(ih/2)*2","-pix_fmt","yuv420p","-c:v","libx264","-c:a","aac",out+"/film.mp4"])
     console.log(JSON.stringify(summary))

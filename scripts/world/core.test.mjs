@@ -81,6 +81,7 @@ test("the same front crosses both schools, including after a seek or manual turn
   const at=(ms,manual=false,reduced=false)=>present(direction(sheet,"song",15100+ms),{manual,reduced,encounter:"passage"}).passage
   for(const [ms,z] of [[600,12],[1800,0],[3000,-12],[600,12]]){
     const cue=at(ms)
+    assert.equal(cue.shade,1)
     assert.equal(cue.frontZ,z)
     assert.equal(cue.power,1)
     assert.deepEqual(at(ms,true),cue)
@@ -88,6 +89,9 @@ test("the same front crosses both schools, including after a seek or manual turn
   }
   assert.equal(at(-2401),null)
   assert.equal(at(-2400).presence,0)
+  assert.equal(at(-2400).shade,0)
+  assert.ok(at(-1800).shade>0 && at(-1800).shade<1)
+  assert.ok(at(4799).shade<.00001)
   assert.equal(at(-1200).power,0)
   assert.equal(at(0).gather,1)
   assert.equal(at(4800),null)

@@ -67,12 +67,13 @@ function mountWorld(player, host = {}) {
 
   const domeMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { ...weather.uniforms, uTime: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) },
+    uniforms: { ...weather.uniforms, ...voyage.shadow.uniforms, uTime: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) },
       uTravel: { value:voyage.origin }, uEnergy: { value: 0 }, uBeat: { value: 0 } },
     vertexShader: `varying vec3 vDir;
       void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
     fragmentShader: `varying vec3 vDir;
       uniform vec3 uTravel; uniform float uTime; uniform vec3 uTint; uniform float uEnergy; uniform float uBeat;
+      ${voyage.shadow.glsl}
       ${window.vividWeather.glsl.declare}${window.vividWeather.glsl.sky}
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f);
@@ -177,6 +178,8 @@ function mountWorld(player, host = {}) {
           col+=vec3(.48,.21,.12)*exp(-abs(warp)*68.)*exp(-abs(sky.x)*2.3);
         }
         col=wxSky(col,d,t);
+        float veil=cityShadow(d);
+        if(veil>0.)col=mix(col,vec3(.045,.10,.23)*col/(.45+max(col,vec3(0.))),veil);
         gl_FragColor=vec4(col,1.);
       }`,
   });

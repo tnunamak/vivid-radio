@@ -31,6 +31,7 @@ function passage(age:number,strength:number) {
     frontZ:18-10*age, halfWidth:4.5,
     power:strength*ease(age/.3)*ease((4.8-age)/.9),
     gather:strength*ease((age+2.4)/2.4)*ease((4.6-age)/.6),
+    shade:ease((age+2.4)/1.5)*ease((4.8-age)/1.4)*Math.sqrt(strength),
     presence:ease((age+2.4)/.8)*ease((4.8-age)/1.1)
   })
 }

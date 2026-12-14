@@ -65,3 +65,23 @@ All columns replay the production materials and the same animation times, music 
 The first reviewer read a single group even in the left column. At three seconds after the rise the moving view had lost the near school entirely. Keeping both banks together during the sweep exposed a second problem. Their visible centers were only 16 pixels apart at the handoff. The near school now dives below the answering arc as it follows the light through the bore. The two centers were 194 pixels apart in the 360×640 moving view at that instant. The groups contributed 6,514 and 10,056 pixels against the city in separate draws. This is evidence for one framing and one route. Recheck the full composition against a shifted cut before promotion.
 
 In the full 18-second replay the low arc is visible below the rider. The bright flare behind the rider competes with the answer. The isolated result alone does not clear the release decision. Hold the route and music constant for the next comparison and vary the competing light.
+
+### Light at the handoff
+
+On the same 360×640 flight through *Leave the Light Off*, the surface crossed the first school and the bright sky obscured the reply. The rehearsal now projects both mouths of the city onto the surface and sky. The shade follows the score, falls away with distance and clears on a seek. It changes neither the route nor the animals. This is an art-directed mask, not a general shadow system.
+
+To identify competing lights, set `LIGHT_FRAMES=155,174,204,222` on the 18-second, 15 fps replay starting at 129.6 seconds. Indices start at zero. The lab freezes each selected frame, hides one visible scene root at a time and counts pixels that fall below a mean RGB of 185 before post-processing. The report in `lights.json` ranks positive losses in equivalent white pixels. Sources can overlap, so their counts do not add up. Exclude these extra draws from timing comparisons.
+
+| Frame | Omitted source | Pixels lost before | Pixels lost with shade |
+| --- | --- | ---: | ---: |
+| 174 | Surface | 15,297 | 522 |
+| 204 | Sky | 12,290 | 72 |
+| 222 | Sky | 20,059 | 1,120 |
+
+The flight comparator matched. The median and 95th percentile draw counts remained 75 and 90. This measures competing light on one route. It cannot tell us whether a viewer sees two groups answer the music.
+
+### Blind result after shading
+
+One independent reviewer saw three unlabeled contact sheets at half-second intervals and knew the audio returned at 11 seconds. They identified the delayed version but chose the unscored version as timed. They saw the background ribbons arrive with the music. In the directed version they saw blue chevrons early, then a curl and white spiral. They did not identify animals answering each other. This was a still-frame judgment with supplied timing, not a listening test.
+
+Keep this off air. The next experiment should change the action at the musical return. Let a single recognizable silhouette hold still through the approach, then turn across the current on the first attack. Let the distant group repeat that turn. Keep the background response identical in all cuts. Ask what moved first and what answered, before asking which cut felt timed. Do not add a wider lighting system on this evidence.

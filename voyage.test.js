@@ -29,9 +29,9 @@ function flight() {
   let t = 0;
   const sample=clocks.createMusicFrame();
   const quiet = {kick:0,pres:0,air:0};
-  function step({dt=1/30, steer=false, bands=quiet, wave=-10}={}) {
+  function step({dt=1/30, steer=false, bands=quiet, wave=-10, intent}={}) {
     t += dt;
-    world.update(t,dt,camera,sample("a",t,dt,true,false,{low:0,...bands},silence),wave,steer,2);
+    world.update(t,dt,camera,sample("a",t,dt,true,false,{low:0,...bands},silence),wave,steer,2,intent);
   }
   return {scene,camera,world,step,sample};
 }
@@ -338,4 +338,25 @@ test("turning the camera and hiding a drawn solid cannot steer the rider through
   assert.equal(world.origin.z,-22);
   assert.equal(world.origin.x,3.6);
   assert.ok(world.pilot.contact>.5);
+});
+
+test("passage shade follows both physical mouths and clears on distance or seek", () => {
+  const {scene,camera,world,step}=flight();
+  const u=world.shadow.uniforms;
+  const city=scene.children[1];
+  const intent={passage:{shade:.75}};
+  step();
+  camera.position.copy(city.position);
+  step({intent});
+  assert.equal(u.shadeDepth.value,.75);
+  for(const [mouth,z] of [[u.mouthA,12],[u.mouthB,-12]]){
+    const local=city.worldToLocal(mouth.value.clone());
+    assert.ok(local.distanceTo(new THREE.Vector3(0,0,z))<1e-6);
+  }
+  assert.equal(u.shadeRadius.value,14*city.scale.x);
+  step();
+  assert.equal(u.shadeDepth.value,0);
+  camera.position.z+=1000;
+  step({intent});
+  assert.equal(u.shadeDepth.value,0);
 });
