@@ -1144,7 +1144,11 @@ function render(state) {
   const d = state.directive;
   const influence = $("influence");
   const setting = Array.from(influence.options).find(o => Number(o.value) === (d?.influence ?? 35));
-  const heard = [d?.sound?.essentials, d?.sound?.emotionalAim].filter(Boolean).join(" · ");
+  const heard = [
+    ...(d?.sound?.influences || []),
+    d?.sound?.essentials,
+    d?.sound?.emotionalAim,
+  ].filter(Boolean).join(" · ");
   $("directiveNow").textContent = d?.text
     ? `Tuned to “${d.text}” · ${setting?.text || "Light touch"}${d.by ? " · " + d.by : ""}${heard ? " · Musical reading: " + heard : ""}`
     : "Free play · Original music drawn from Tim’s collection";

@@ -13,15 +13,17 @@ test("interpretation separates a requested emotional tone from the lyric subject
     return {
       essentials: "Bright two-step drums with a patient, uncluttered arrangement.",
       emotionalAim: "Meet the listener's low mood with warmth; leave the lyric story open.",
+      influences: [],
       tags: ["two-step", "bright", "warm"],
     };
   });
   assert.equal(input.user.request, request);
   assert.match(input.system, /personal feeling.*does not name a lyric subject/i);
-  assert.match(input.system, /Keep every named influence and contrast/);
+  assert.match(input.system, /list every artist, group, composer or recording/);
   assert.deepEqual(sound, {
     essentials: "Bright two-step drums with a patient, uncluttered arrangement.",
     emotionalAim: "Meet the listener's low mood with warmth; leave the lyric story open.",
+    influences: [],
     tags: ["two-step", "bright", "warm"],
   });
 });
@@ -30,6 +32,7 @@ test("the interpreted emotional aim reaches the hook writer, songwriter, and edi
   const sound = {
     essentials: "Easy country phrasing over crisp hip-hop drums and a warm bass line.",
     emotionalAim: "Playful and buoyant; keep the lyric subject open.",
+    influences: ["Willie Nelson"],
     tags: ["country", "hip-hop", "playful"],
   };
   const request = "country phrasing over hip-hop, make it playful";
@@ -41,12 +44,15 @@ test("the interpreted emotional aim reaches the hook writer, songwriter, and edi
     [],
     180,
     async (_, brief) => {
-      assert.equal(JSON.parse(brief).requestedFeeling, sound.emotionalAim);
+      const context = JSON.parse(brief);
+      assert.equal(context.requestedFeeling, sound.emotionalAim);
+      assert.deepEqual(context.requestedInfluences, sound.influences);
       return { pitches: [{ hook: "The sun's still up", arrangement: "a skipped bass note" }] };
     },
     async (system, brief) => {
       const context = JSON.parse(brief.split("\nAudition these hooks.")[0]);
       assert.equal(context.requestedFeeling, sound.emotionalAim);
+      assert.deepEqual(context.requestedInfluences, sound.influences);
       assert.match(system, /Preserve the requested musical traits, emotional tone/);
       calls++;
       return {
@@ -59,6 +65,7 @@ test("the interpreted emotional aim reaches the hook writer, songwriter, and edi
     async (_, input) => {
       const review = JSON.parse(input);
       assert.equal(review.brief.requestedFeeling, sound.emotionalAim);
+      assert.deepEqual(review.brief.requestedInfluences, sound.influences);
       return { decision: "keep" };
     },
   );

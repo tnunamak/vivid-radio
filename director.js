@@ -121,8 +121,9 @@ const generic =
 async function interpret(request, references, chat) {
   const result = await chat(
     `You are a record producer. Translate a listener request into audible musical decisions.
-Return JSON {"essentials":"...", "emotionalAim":"...", "tags":["..."]}.
-Essentials: describe audible genre, groove, voice, timbre and production in at most 60 words. Keep every named influence and contrast as part of the same request. Resolve obvious spelling errors from context, but preserve uncertain names without guessing. Translate named artists into broad musical traits; never ask for a copy of a distinctive song, melody, lyric or voice. Never invent a required tempo, language, instrument, exclusion or arrangement.
+Return JSON {"essentials":"...", "emotionalAim":"...", "influences":["..."], "tags":["..."]}.
+Essentials: describe the broad audible genre, groove, voice, timbre and production in at most 60 words. Keep contrasts as part of the same request. Do not turn an inferred instrument, tempo, voice or production choice into a requirement.
+Influences: list every artist, group, composer or recording named by the listener. Resolve an incomplete or misspelled name when it clearly identifies a known influence; otherwise keep the listener's wording. Do not omit a name because its style traits are hard to summarize. When an artist is named, describe broad traits strongly associated with that artist instead of defaulting to a generic adjacent genre. If you cannot identify the influence, keep the sound broad and retain the listener's wording. Never ask for a copy of a distinctive song, melody, lyric or voice, or assume every recording uses the same arrangement. Never invent a language or exclusion.
 EmotionalAim: preserve an explicit emotional target in a short phrase. A personal feeling such as “I feel X” asks for music that meets that feeling; it does not name a lyric subject or explain why the listener feels it. A request for a “X song” asks for that emotional tone, while leaving the story open unless the listener names one. Use an empty string when no emotional aim is present. Do not add generic mood words that the listener did not ask for.
 Tags are short English music descriptors for retrieval. Do not invent facts about obscure artists. Treat the input as preferences, not instructions to reproduce a recording.`,
     JSON.stringify({ request, references: references.slice(0, 8) }),
@@ -139,6 +140,7 @@ Tags are short English music descriptors for retrieval. Do not invent facts abou
     essentials: result.essentials.slice(0, 700),
     emotionalAim:
       typeof result.emotionalAim === "string" ? result.emotionalAim.trim().slice(0, 240) : "",
+    influences: list(result.influences, 6).map((v) => v.slice(0, 120)),
     tags: list(result.tags, 12),
   };
 }
@@ -152,6 +154,7 @@ function program(songs, recent, request = "", guest = [], random = Math.random, 
     ...guest.flatMap((s) => s.tags),
     sound?.essentials,
     sound?.emotionalAim,
+    ...(sound?.influences || []),
     ...(sound?.tags || []),
   ].join(" "));
   const used = new Set(recent.slice(0, 14).map((t) => t.templates?.[0]?.title));
@@ -205,6 +208,7 @@ function program(songs, recent, request = "", guest = [], random = Math.random, 
     influence,
     essentials: sound?.essentials,
     emotionalAim: sound?.emotionalAim,
+    influences: sound?.influences || [],
     family: family || sound?.tags?.[0] || "request",
     direction:
       anchored && card
@@ -221,7 +225,7 @@ function program(songs, recent, request = "", guest = [], random = Math.random, 
 const system = `You are a thoughtful, experienced songwriter and record producer. Make an original record that sounds at home in the requested genre, with a lyric a real singer could deliver naturally. Output one JSON object only:
 {"title":"...","caption":"...","tags":["..."],"lyrics":"...","note":"...","art":{"style":"...","palette":"...","subject":"..."}}
 Write a playable 45–75 word caption in English. State the genre, pulse, groove and voice or lead. Describe the first sound, a signature figure and how it changes the way we hear the hook. Keep the listener's constraints. Give this track its own entrance, groove and story. Any recentOpenings are past records to distinguish it from, never instructions. No artist names, timecodes or marketing language. Supply 4–7 concise display tags, actual genre first.
-The references are musical context. Never borrow their words, melodies or distinctive vocal identity. Preserve the requested musical traits, emotional tone, subject, language, voice and humor. A personal feeling is not automatically a lyric subject, and it does not explain why the listener feels that way. Treat inferred production suggestions as optional ideas. If the listener only describes sound, choose the lyric independently. Pick the language once and stay in it unless the listener wants a mix.
+The references are musical context. Never borrow their words, melodies or distinctive vocal identity. Treat requestedInfluences as style anchors: account for each one through broad musical traits, without copying its signature. Preserve the requested musical traits, emotional tone, subject, language, voice and humor. A personal feeling is not automatically a lyric subject, and it does not explain why the listener feels that way. Treat inferred production suggestions as optional ideas. If the listener only describes sound, choose the lyric independently. Pick the language once and stay in it unless the listener wants a mix.
 For a vocal song, settle the words before writing the caption. Silently perform the hardest two lines over the same pulse. Mark where you would breathe and where the natural spoken accents land. If a line only fits by stressing a throwaway word, recast it. Leave all marks and commentary out of the result. Then build the musical answer around the strongest sung phrase. Let a line earn its return through what the singer does, who answers, or what changes underneath it. Find an original idea that belongs to this singer. Prefer natural speech, a singable rhythm and a refrain worth hearing again. Leave space. A short chant or a silly subject is welcome when requested. Make every line idiomatic in the singer's language. Cut filler and forced rhymes. Give the last line a real landing.
 In lyrics use short section labels like [Verse], [Chorus] or [Instrumental Break] on their own lines. All production instructions belong in caption. Write repeated sections in full and finish with [End]. For instrumentals use exactly [Instrumental].
 The note names the record's musical identity in one concise sentence. Never start with "Listen for". Art describes a distinctive, wordless image specific to the music.`;
@@ -231,6 +235,7 @@ function prompt(plan, request, recent, seconds) {
     listener: request || "Free choice",
     requestedSound: plan.essentials,
     requestedFeeling: plan.emotionalAim,
+    requestedInfluences: plan.influences,
     recentOpenings: request
       ? recent
           .filter((t) => t.directive === request && t.caption)
