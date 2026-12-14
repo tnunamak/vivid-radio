@@ -18,10 +18,12 @@ const events=[
   {atMs:0,type:"station",archive:1,airing:1},
   ...tap(160,0,.62),...tap(735,-.08,.5),
   {atMs:1200,type:"station",archive:2,airing:2},
+  {atMs:1850,type:"reaction",kind:"fire",group:true},
   // Two fingers stay down across the checkpoint, so a pinch is in progress.
   pointer(1900,"down",-.1,.32),pointer(1910,"down",.1,.32,2),pointer(2100,"move",.2,.32,2),
   pointer(2300,"move",.16,.32,2),pointer(2400,"up",-.1,.32),pointer(2410,"up",.16,.32,2),
   pointer(3000,"down",-.18,.6),pointer(3100,"move",-.15,.49),pointer(3700,"up",-.15,.49),
+  {atMs:4050,type:"reaction",kind:"heart",group:true},
   ...tap(4500,0,.62)
 ]
 // Same fingers, different motion after the checkpoint, then a cancel.
@@ -74,6 +76,17 @@ try {
   const view=samples=>samples.slice(index).map(({targets,music,cursor,pixelHash})=>({targets,music,cursor,pixelHash}))
   assert.deepEqual(view(same.samples),view(original.samples))
 
+  // Same flight, omit only the second reaction. A digest with the wrong
+  // inputs must fail, and a legitimate branch must change visible pixels.
+  const noReply=dir+"/no-reply.json"
+  writeFileSync(noReply,JSON.stringify(events.filter(c=>c.atMs>checkpointMs && c.type!=="reaction")))
+  const silent=resume(originalPath,noReply)
+  const firstReply=Math.ceil(4050*fps/1000)
+  assert.deepEqual(view(silent.samples).slice(0,firstReply-index),view(original.samples).slice(0,firstReply-index))
+  assert.ok(silent.samples.slice(firstReply).some((s,i)=>s.pixelHash!==original.samples[firstReply+i].pixelHash),
+    "Removing the reaction must change the framebuffer")
+  assert.deepEqual(silent.samples.map(s=>s.location),original.samples.map(s=>s.location))
+
   // A replacement tail leaves the prefix intact and changes the pinch at the first new move.
   const changed=resume(originalPath,tailFile)
   assert.equal(changed.samples[index].pixelHash,original.samples[index].pixelHash)
@@ -89,7 +102,7 @@ try {
 
   // A checkpoint whose digest no longer matches must refuse to resume.
   const tampered=load(originalPath)
-  tampered.checkpoint.digest="0".repeat(64)
+  tampered.commands.find(c=>c.type==="reaction").group=false
   const tamperedPath=dir+"/tampered.json"
   writeFileSync(tamperedPath,JSON.stringify(tampered))
   assert.throws(()=>run(tamperedPath),error=>/Checkpoint digest mismatch/.test(String(error.stderr)+error.message))

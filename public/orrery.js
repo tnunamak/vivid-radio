@@ -17,6 +17,10 @@
  *   brass rings   10 instanced rings: 7 broken hoops, 3 toothed gears, engraved
  *   moons         6 instanced camera-facing spheres on tilted orbits
  *
+ * Eclipse choreography (all tiers): before the strike the hoops settle concentric and
+ * coplanar and the moons line up on one ray; on release both ease back to rest in a
+ * ripple that travels outward with the glint. All of it is a function of (age, strength).
+ *
  * No textures, no sky, no text. Colour is written directly by the shaders.
  * Values above 1.0 (hot amber, corona, prominences, wavefront) feed the
  * parent's bloom pass; everything else stays in range.
@@ -52,6 +56,24 @@
       return s;
     }
     vec3 rightOf(vec3 v){ return normalize(cross(abs(v.y)>.95?vec3(1.,0.,0.):vec3(0.,1.,0.), v)); }
+    // Alignment choreography. B = (lock, age, strength, unused), a pure function of the cue.
+    // Returns (alignment 0..1, ripple 0..1) for a body at orbit radius R: it holds locked
+    // until the glint reaches its radius, then eases back to rest as a travelling ripple.
+    vec2 cueAlign(float R, vec4 B){
+      float d = max(0., .65*(R-5.)-.4);
+      float u = clamp((B.y-d)/1.2, 0., 1.);
+      return vec2(B.x*(1.-u*u*(3.-2.*u)), B.z*4.*u*(1.-u));
+    }
+    vec3 slerpDir(vec3 a, vec3 b, float t){
+      float cs = clamp(dot(a,b), -1., 1.);
+      if(cs < -.999){
+        vec3 q = normalize(cross(a, abs(a.y)>.9?vec3(1.,0.,0.):vec3(0.,1.,0.)));
+        return a*cos(3.1415927*t) + q*sin(3.1415927*t);
+      }
+      float th = acos(cs), s = sin(th);
+      if(s < 1e-3) return normalize(mix(a,b,t));
+      return (sin((1.-t)*th)*a + sin(t*th)*b)/s;
+    }
   `;
 
   function seedOf(v) {
@@ -88,6 +110,8 @@
       uView: { value: new THREE.Vector3(0, 0, 1) },
       // Disc closure, release slide, hot limb and local direction.
       uCueA: { value: new THREE.Vector4(0, 0, 0, 0) },
+      // Hoop and moon alignment lock, cue age, strength.
+      uCueB: { value: new THREE.Vector4(0, 0, 0, 0) },
     };
 
     const shader = (vertexShader, fragmentShader, extra) => new THREE.ShaderMaterial(Object.assign({
@@ -323,17 +347,30 @@
         attribute vec4 aArc;    // gap start, visible span, spin rate, spin phase
         attribute vec2 aTilt;   // rotation about x and y
         uniform float uBoil;
+        uniform vec4 uCueA, uCueB;
         varying vec3 vP, vN;
-        varying float vTh, vRad, vTeeth;
+        varying float vTh, vRad, vTeeth, vLock, vRip;
         varying vec2 vUv;
         varying vec4 vArc;
         void main(){
+          // Eclipse choreography: hoops settle concentric and coplanar, facing the
+          // conjunction axis, then lift and relax outward in a ripple as the glint passes.
+          vec2 cb = vec2(0.);
+          if (uCueB.x > 0.) cb = cueAlign(aOrb.x, uCueB);
+          vLock = cb.x; vRip = cb.y;
+          vec2 tl = aTilt;
+          vec3 off = aOff;
+          if (uCueB.x > 0.) {
+            tl = mix(aTilt, vec2(.265,-.123), cb.x) + .1*cb.y*vec2(sin(aOrb.x*3.+uCueA.w), cos(aOrb.x*2.+uCueA.w));
+            off = mix(aOff, vec3(0.), cb.x);
+          }
           float th = uv.x*6.2831853;
           float rad = aOrb.x + (uv.y-.5)*aOrb.y;
           if (aOrb.z > 0.) rad += .11*abs(fract(th*aOrb.z/6.2831853)-.5)*2.;
-          float z = aOrb.w*(1.-4.*(uv.y-.5)*(uv.y-.5));
-          mat3 tilt = rotY(aTilt.y)*rotX(aTilt.x);
-          vec3 p = tilt*(rotZ(aArc.z*uBoil+aArc.w)*vec3(cos(th)*rad, sin(th)*rad, z)) + aOff;
+          rad *= 1. + .045*cb.y;
+          float z = aOrb.w*(1.-4.*(uv.y-.5)*(uv.y-.5)) + .25*cb.y;
+          mat3 tilt = rotY(tl.y)*rotX(tl.x);
+          vec3 p = tilt*(rotZ(aArc.z*uBoil+aArc.w)*vec3(cos(th)*rad, sin(th)*rad, z)) + off;
           vN = tilt*vec3(0.,0.,1.);
           vP = p;
           vTh = th;
@@ -347,7 +384,7 @@
         uniform vec3 uView;
         uniform float uTime, uAir, uEnergy, uOnsetT, uOnsetS;
         varying vec3 vP, vN;
-        varying float vTh, vRad, vTeeth;
+        varying float vTh, vRad, vTeeth, vLock, vRip;
         varying vec2 vUv;
         varying vec4 vArc;
         void main(){
@@ -385,6 +422,8 @@
           float front = (uTime-uOnsetT)*5.2;
           float wave = uOnsetS*exp(-abs(vRad-front)*2.2)*smoothstep(0.,.4,front)*(1.-smoothstep(9.,13.,front));
           col += vec3(1.7,1.1,.55)*wave*(.4+lit);
+          // Locked hoops pick out their engraving; the ripple brightens each ring as it passes.
+          col += vec3(1.1,.75,.35)*(vLock*.2*(.3+engr) + vRip*.45*(.4+lit));
 
           gl_FragColor = vec4(col*(.85+.3*uEnergy), smoothstep(1.,9.,1./gl_FragCoord.w));
         }
@@ -406,12 +445,27 @@
         attribute vec2 aSz;    // sprite size, seed
         uniform float uBoil;
         uniform vec3 uView;
+        uniform vec4 uCueA, uCueB;
         varying vec2 vUv;
         varying vec3 vRt, vUpv, vV, vC;
-        varying float vSeed;
+        varying float vSeed, vGl;
         void main(){
           float a = aOrb.z + aOrb.w*uBoil;
           vec3 c = rotX(aOrb.y)*vec3(cos(a), 0., sin(a))*aOrb.x;
+          // Eclipse choreography: moons swing onto one ray in the hoops' plane, then
+          // sweep back to their orbits in the same ripple as the hoops.
+          vec2 cb = vec2(0.);
+          if (uCueB.x > 0.) {
+            cb = cueAlign(aOrb.x, uCueB);
+            if (cb.x > 0.) {
+              vec3 ax = normalize(vec3(-.118,-.262,.958));
+              vec3 e1 = normalize(cross(ax, vec3(0.,1.,0.))), e2 = cross(ax, e1);
+              vec3 tgt = e1*cos(uCueA.w) + e2*sin(uCueA.w);
+              c = slerpDir(c/aOrb.x, tgt, cb.x)*aOrb.x;
+            }
+            c *= 1. + .06*cb.y;
+          }
+          vGl = .35*cb.x + .9*cb.y;
           vec3 V = normalize(uView);
           vec3 R = rightOf(V), Up = cross(V, R);
           vec2 k = uv*2.-1.;
@@ -421,14 +475,14 @@
           vUpv = Up;
           vV = V;
           vSeed = aSz.y;
-          vec3 P = c + (R*k.x + Up*k.y)*aSz.x;
+          vec3 P = c + (R*k.x + Up*k.y)*aSz.x*(1.+.35*cb.y);
           gl_Position = projectionMatrix*viewMatrix*modelMatrix*vec4(P, 1.);
         }
       `, `
         uniform float uTime, uAir, uEnergy;
         varying vec2 vUv;
         varying vec3 vRt, vUpv, vV, vC;
-        varying float vSeed;
+        varying float vSeed, vGl;
         void main(){
           float r2 = dot(vUv, vUv);
           if (r2 > 1.) discard;
@@ -440,6 +494,7 @@
           float band = .5+.5*sin(n.y*6.+vSeed*9.+.3*uTime);
           vec3 surf = mix(vec3(.05,.12,.4), vec3(.2,.42,.85), band*.35);
           vec3 col = surf*(.18+.25*lit) + vec3(1.,.5,.16)*lit*.8 + vec3(.6,.85,1.3)*limb*(.4+.5*uAir);
+          col += vec3(1.,.7,.35)*vGl*(.2+.5*limb);
           gl_FragColor = vec4(col*(.9+.2*uEnergy), 1.);
         }
       `), 2);
@@ -452,9 +507,9 @@
     // age -2.4..0, reveals a hot limb at 0, sends a glint out the hoops, and is exactly
     // zero outside the window or at zero strength.
     const ss = (a, b, x) => { const u = unit((x - a) / (b - a)); return u * u * (3 - 2 * u); };
-    const cueA = U.uCueA.value;
+    const cueA = U.uCueA.value, cueB = U.uCueB.value;
     function setCue(cue, tier, variation) {
-      let k = 0, slide = 0, hot = 0, gr = 0, amp = 0;
+      let k = 0, slide = 0, hot = 0, gr = 0, amp = 0, lock = 0;
       const age = cue ? +cue.age : NaN, S = cue ? unit(cue.strength) : 0;
       if (S > 0 && age >= -2.4 && age < 4.8) {
         k = age < 0 ? ss(-2.4, -0.25, age) : 1 - ss(0, 2, age);
@@ -462,9 +517,11 @@
         hot = ss(0, 0.2, age) * (1 - ss(0.4, 2, age));
         const g = (age - 0.25) / 3.9;
         if (tier>0 && g>0 && g<1) { gr=5+6*g; amp=4*g*(1-g); }
+        lock = S * ss(-2.4, -0.3, age);
         k *= S; slide *= S; hot *= S; amp *= S;
       }
       cueA.set(k, slide, hot, unit(variation)*TAU);
+      if (lock > 0) cueB.set(lock, age, S, 0); else cueB.set(0, 0, 0, 0);
       ringTime.value = amp>0 ? U.uTime.value-gr/5.2 : onsetT;
       ringStrength.value = amp>0 ? 2.4*amp : onsetS;
     }

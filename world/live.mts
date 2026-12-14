@@ -6,7 +6,7 @@ type Load = (id:string) => Promise<Response|null>
 
 // Only the current request may publish. A failed or superseded recording
 // immediately leaves the world on the live spectrum alone.
-export function liveDirection(load:Load) {
+export function liveDirection(load:Load, encounter?:"passage"|"eclipse"|null) {
   let requested="", serial=0, sheet:Score|null=null
   async function select(id:string) {
     if (id===requested) return
@@ -25,7 +25,7 @@ export function liveDirection(load:Load) {
   function sample(id:string, seconds:number, manual:boolean) {
     if (!sheet || id!==requested || !Number.isFinite(seconds) || seconds<0) return null
     const cue=direction(sheet,sheet.recording,seconds*1000)
-    return cue ? present(cue,{manual,reduced:false}) : null
+    return cue ? present(cue,{manual,reduced:false,encounter}) : null
   }
   return {select,sample}
 }

@@ -5,6 +5,7 @@
 
 const HEX_SHA256 = /^[0-9a-f]{64}$/
 const KEY_CODE = /^(Key[WASDQER]|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/
+const REACTION_KINDS = ["heart", "fire", "tears", "wow"]
 const POINTER_TYPES = ["touch", "mouse", "pen"]
 const KEY_FIELDS = ["atMs", "code", "down"]
 const TYPED_FIELDS = new Map([
@@ -14,6 +15,7 @@ const TYPED_FIELDS = new Map([
   ["pointercancel", ["atMs", "type", "pointerId", "pointerType", "clientX", "clientY"]],
   ["wheel", ["atMs", "type", "deltaY", "deltaMode"]],
   ["station", ["atMs", "type", "airing", "archive"]],
+  ["reaction", ["atMs", "type", "kind", "group"]],
   ["release", ["atMs", "type"]],
   ["blur", ["atMs", "type"]],
 ])
@@ -53,6 +55,12 @@ function parseEvent(raw, label, seconds) {
     if (![raw.airing,raw.archive].every(n => Number.isSafeInteger(n) && n >= 0) || raw.airing === 0)
       throw RangeError("Expected a positive airing and nonnegative archive number")
     return raw
+  }
+  if (raw.type === "reaction") {
+    // Anonymous: only the kind and whether it was a room wave. No listener, name or text.
+    if (!REACTION_KINDS.includes(raw.kind)) throw Error(`${label} kind must be heart, fire, tears or wow`)
+    if (typeof raw.group !== "boolean") throw TypeError(`${label} group must be a boolean`)
+    return { atMs: raw.atMs, type: "reaction", kind: raw.kind, group: raw.group }
   }
   if (raw.type === "blur" || raw.type === "release") return raw
   if (raw.type === "wheel") {
@@ -154,6 +162,9 @@ export function dispatchCommand(command) {
         deltaY: command.deltaY,
         deltaMode: command.deltaMode,
       }))
+      return
+    case "reaction":
+      window.dispatchEvent(new CustomEvent("jam:chorus", { detail: { kind: command.kind, group: command.group } }))
       return
     case "release":
       window.dispatchEvent(new Event("jam:release"))

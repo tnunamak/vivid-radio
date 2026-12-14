@@ -129,6 +129,7 @@ window.createVoyage = function (THREE, scene) {
   // Weight falls to zero before a cell changes or a target passes the eye.
   const encounter={point:new V(),weight:0};
   function stage(t,camera,dt,intent,tier) {
+    let attention=0;
     encounter.weight=0;
     shadow.uniforms.shadeDepth.value=0;
     for(const [i,body] of landmarks.entries()){
@@ -164,6 +165,11 @@ window.createVoyage = function (THREE, scene) {
       }
       node.updateMatrixWorld();
       node.worldToLocal(local.copy(camera.position));
+      if(body.cue && intent?.[body.cue]){
+        const nearby=1-THREE.MathUtils.smoothstep(local.length(),40,68);
+        const amount=window.vividWeather.attention(intent.passage,intent.eclipse,dt===0);
+        attention=Math.max(attention,nearby*amount);
+      }
       const shade=intent?.passage?.shade;
       if(body.cue==="passage" && shade>0){
         const u=shadow.uniforms;
@@ -175,6 +181,7 @@ window.createVoyage = function (THREE, scene) {
       if(body.cue)update(t,music,local,intent?.[body.cue] ?? null,tier,site.variation);
       else update(t,music,local);
     }
+    chorus.w=1-.6*attention;
   }
 
   // Keep the lens inside the opening until it too has crossed the wall.
@@ -326,7 +333,7 @@ window.createVoyage = function (THREE, scene) {
     vec3 local=vec3(shell,1.-trail*3.+sin(i*2.+trail*2.)*1.25);
     p=swimmer+local*mat3(viewMatrix);
     key=chorus.z;
-    glow=(.42+.58*pow(1.-u,3.))*smoothstep(0.,.26,trail)
+    glow=chorus.w*(.42+.58*pow(1.-u,3.))*smoothstep(0.,.26,trail)
       *(1.-smoothstep(.7+1.4*bloom,1.6+2.*bloom,age))*step(i,4.+19.*bloom);
   `,`
     vec3 tone=key<.5?vec3(1.,.19,.35):key<1.5?vec3(1.,.52,.09):key<2.5?vec3(.28,.88,1.):vec3(.74,.38,1.);
@@ -871,5 +878,5 @@ window.createVoyage = function (THREE, scene) {
       +Math.sin(Math.hypot(x,z)*.66-t*.61)*.21+Math.sin(z*.067+.5)*7;
     return wrap(origin.y+eye.y-h,36);
   }
-  return {shadow,pilot,mounts,respond,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,get music(){return music;},encounter,resumeTour,toggleHover,get hovering(){return flight.hovering;},get free(){return flight.free;},get glide(){return flight.glide;}, get distance(){return flight.distance;}};
+  return {get audienceLight(){return chorus.w;},shadow,pilot,mounts,respond,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,get music(){return music;},encounter,resumeTour,toggleHover,get hovering(){return flight.hovering;},get free(){return flight.free;},get glide(){return flight.glide;}, get distance(){return flight.distance;}};
 };

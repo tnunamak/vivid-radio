@@ -29,3 +29,11 @@ test("diagnostics report only commands applied through the first failing tick",(
   other.samples[1].follow="whale"
   assert.deepEqual(compareRuns(report,other),{tick:5,field:"follow",expected:null,actual:"whale",commands:[down]})
 })
+
+test("reaction tapes are anonymous and strict",()=>{
+  const reaction={type:"reaction",atMs:5,kind:"heart",group:false}
+  assert.deepEqual(normalizeCommands({...header,events:[reaction]},context),[reaction])
+  for(const bad of [{kind:"love"},{group:"yes"},{name:"x"},{group:undefined}])
+    assert.throws(()=>normalizeCommands({...header,events:[{...reaction,...bad}]},context))
+  assert.throws(()=>normalizeCommands([reaction],context))
+})

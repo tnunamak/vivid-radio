@@ -54,6 +54,7 @@ try {
       if(new Set(frames).size!==4)throw Error("Missing phase at "+i)
       if(draw(v,.65,2,.67)===frames[2])throw Error("No regional variation at "+i)
       if(draw(v,2.2,0)===frames[3])throw Error("Missing tier change at "+i)
+      if(draw(v,2.2,0)===rest[i])throw Error("Missing low-tier ripple at "+i)
       if(draw(v,0)!==frames[1])throw Error("Seek left a trail at "+i)
       for(const png of [draw(v,null),draw(v,0,2,.5,0),draw(v,-2.4),draw(v,4.8)])
         if(png!==rest[i])throw Error("Residual cue at "+i)

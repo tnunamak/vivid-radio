@@ -159,3 +159,38 @@ test("every shader snippet is balanced and names only shared uniforms", () => {
   assert.match(glsl.sky, /vec3 wxSky\(vec3 col, vec3 d, float t\)/);
   assert.match(glsl.grade, /vec3 wxGrade\(vec3 col0, vec2 uv\)/);
 });
+
+test("attention: audience accents yield to a staged cue and recover on its envelope", () => {
+  const {attention} = load().vividWeather;
+  const ease = (x) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+  // Same shape world/direction.mts gives a passage cue.
+  const passage = (age, s) => ({shade: ease((age + 2.4) / 1.5) * ease((4.8 - age) / 1.4) * Math.sqrt(s)});
+  // No cue or reduced motion: audience light is untouched.
+  assert.equal(attention(null, null, false), 0);
+  assert.equal(attention(passage(1, 1), {age: 1, strength: 1}, true), 0);
+  // The instant that conflicts: passage at age 1 s with a group reaction at its peak.
+  assert.equal(attention(passage(1, 1), null, false), 1);
+  assert.ok(Math.abs(attention(null, {age: 1, strength: 1}, false) - 1) < 1e-9);
+  // Quiet and weak cues yield less, but still some.
+  assert.equal(attention(null, {age: 1, strength: 0}, false), 0);
+  const weak = attention(null, {age: 1, strength: .1}, false);
+  assert.ok(weak > 0 && weak < attention(null, {age: 1, strength: .5}, false));
+  // Edges: nothing at either end of the window, continuous across it.
+  for (const age of [-2.4, -3, 4.8, 5, 100]) assert.equal(attention(null, {age, strength: 1}, false), 0);
+  let prev = 0;
+  for (let age = -2.5; age <= 4.9; age += .02) {
+    const v = attention(null, {age, strength: 1}, false);
+    assert.ok(v >= 0 && v <= 1);
+    assert.ok(Math.abs(v - prev) < .06, "no jump at age " + age.toFixed(2));
+    prev = v;
+  }
+  // Seek: depends only on the cue, so jumping out of a window leaves no residue.
+  assert.equal(attention(null, {age: 1, strength: 1}, false) > .9, true);
+  assert.equal(attention(null, null, false), 0);
+  // Overlap saturates and never exceeds 1; one source alone is the floor.
+  const both = attention(passage(-1, .5), {age: -1, strength: .5}, false);
+  assert.ok(both >= attention(passage(-1, .5), null, false) && both <= 1);
+  // Bad input degrades to no yielding, never NaN.
+  assert.equal(attention({shade: NaN}, {age: NaN, strength: 1}, false), 0);
+  assert.equal(attention(undefined, {age: 1, strength: 2}, false), 1);
+});

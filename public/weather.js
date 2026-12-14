@@ -441,6 +441,27 @@
   `;
 
   const glsl = { declare, sky, lens, grade };
-  window.vividWeather = { profile, sectionAt, sectionsOf, palette, keyOf, glsl };
+  /* Which light yields. A staged encounter (the palace passage or the orrery
+     eclipse) owns the foreground for its 7.2 s window, age -2.4..4.8 s around
+     the musical attack. Audience accents (reaction petals, the room-wave dome
+     lift) compete with it, so the caller multiplies them by (1 - k*attention).
+     Stateless: both inputs are the cue the director already derived from audio
+     time, so a seek lands on the right value and nothing lingers. No input from
+     the camera, no screen-wide term. Off (0) with no cue and under reduced
+     motion. Passage cues carry their own envelope in `shade`; an eclipse cue is
+     the raw {age, strength} and gets the same envelope here. Two overlapping
+     cues combine as a probabilistic OR, so the result never passes 1. */
+  const cueEnvelope = (age, strength) => {
+    if (!Number.isFinite(age) || !Number.isFinite(strength)) return 0;
+    return smooth(-2.4, -.9, age) * smooth(4.8, 3.4, age) * Math.sqrt(clamp(strength, 0, 1));
+  };
+  function attention(passage, eclipse, reduced) {
+    if (reduced) return 0;
+    const p = passage && Number.isFinite(passage.shade) ? clamp(passage.shade, 0, 1) : 0;
+    const e = eclipse ? cueEnvelope(eclipse.age, eclipse.strength) : 0;
+    return 1 - (1 - p) * (1 - e);
+  }
+
+  window.vividWeather = { profile, sectionAt, sectionsOf, palette, keyOf, glsl, attention };
   window.createWeather = createWeather;
 })(window);

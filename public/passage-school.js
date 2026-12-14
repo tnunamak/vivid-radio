@@ -74,6 +74,7 @@ varying vec3 vN;
 varying vec3 vView;
 varying float vS;
 varying vec2 vHero; // hero flag, follower presence
+varying vec2 vTrail; // relay glow, relay order 0..1
 const float TAU = 6.2831853;
 // The two arcs open from opposite ends. The first follows the light
 // down the bore so the eye can follow the handoff through the city.
@@ -123,15 +124,21 @@ void main(){
   float tau = (18.0 - uPassage.x) * 0.1 - 2.4 * aHome.w;
   float turn = smoothstep(0.0, 0.9, tau);
   float open = smoothstep(0.0, 0.5, tau) * (1.0 - 0.35 * smoothstep(1.8, 3.0, tau));
+  // anticipation: the leader gathers just before age 0, then banks hard
+  float pre = smoothstep(-1.0, -0.05, tau) * (1.0 - smoothstep(0.0, 0.25, tau));
   if (hero > 0.5) {
-    // held facing the rider, then one turn into the current
-    fwd = normalize(mix(vec3(0.0, 0.0, 1.0), normalize(vel + vec3(0.0, 0.0, -0.02)), turn));
+    // held broadside and three-quarter to the rider (never edge on), then one turn into the current
+    vec3 held = normalize(vec3(0.0, 0.0, 0.5) + tang * 0.9);
+    fwd = normalize(mix(held, normalize(vel + vec3(0.0, 0.0, -0.02)), turn));
+    open = max(open, 0.75 + 0.25 * pre);
   }
   float wake = mix(smoothstep(0.2, 1.0, tau), 1.0, hero);
   vec3 rt = normalize(cross(-rad, fwd));
   vec3 up = cross(fwd, rt);
   float roll = 0.55 + 1.2 * sB + 0.22 * sin(S.w * 4.7 - uTime * 0.8);
-  roll = mix(roll, 0.9 * sin(3.1416 * clamp(tau / 1.8, 0.0, 1.0)), hero);
+  float bump = smoothstep(0.0, 0.3, tau) * (1.0 - smoothstep(0.3, 1.4, tau));
+  float rollH = mix(1.05 + 0.3 * pre, 0.5, smoothstep(0.0, 2.4, tau)) - 1.8 * bump;
+  roll = mix(roll, rollH, hero);
   float cr = cos(roll), sr = sin(roll);
   vec3 R2 = rt * cr + up * sr;
   vec3 U2 = up * cr - rt * sr;
@@ -151,9 +158,10 @@ void main(){
   vec3 q;
   if (part < 0.5) {
     float ch = mix(0.14, 1.0, 1.0 - pow(au, 1.3));
-    q = vec3(u * W,
+    float side = hero * (u > 0.0 ? 1.0 : -1.0);
+    q = vec3(u * W * (1.0 + 0.4 * side),
              stroke * au * 0.45 * W * amp + au * 0.12 * W + hero * au * au * 0.5 * W * open,
-             v * ch * L * 0.5 - au * au * 0.35 * L);
+             v * ch * L * 0.5 - au * au * 0.35 * L - hero * step(0.0, u) * au * 0.45 * L);
   } else if (part < 1.5) {
     float hb = 1.0 + 3.0 * hero;
     q = vec3(u * 0.05 * sc * hb, 0.03 * sc, L * 0.5 + 0.03 + v * 0.06 * sc * hb);
@@ -169,7 +177,14 @@ void main(){
   vN = U2;
   vView = uCam - wp;
   vS = sB;
-  vHero = vec2(hero, mix(0.12, 1.0, wake));
+  // a coloured pulse runs near leader -> near followers -> far followers -> far leader (2.4 s)
+  float ageA = (18.0 - uPassage.x) * 0.1;
+  float tp = hero > 0.5 ? 2.4 * aHome.w + 0.1 * (1.0 - aHome.w)
+                        : mix(0.2 + 1.0 * (1.0 - S.w), 1.3 + 0.9 * S.w, aHome.w);
+  float rel = (ageA - tp) / 0.32;
+  float g = exp(-rel * rel) * step(-0.5, ageA) * step(ageA, 3.5);
+  vTrail = vec2(g, tp / 2.4);
+  vHero = vec2(hero, max(mix(0.12, 1.0, wake), g));
   gl_Position = projectionMatrix * modelViewMatrix * vec4(wp, 1.0);
 }`;
 
@@ -185,6 +200,7 @@ varying vec3 vN;
 varying vec3 vView;
 varying float vS;
 varying vec2 vHero;
+varying vec2 vTrail;
 void main(){
   float u = vUvp.x, v = vUvp.y, part = vUvp.z;
   vec3 n = normalize(vN);
@@ -220,6 +236,10 @@ void main(){
     a = 0.6 * (1.0 - v);
     if (vHero.x > 0.5) { col *= 1.25; a = 0.85 * (1.0 - 0.7 * v); }
   }
+  // relay light: rose to gold to cyan along the hand-off
+  vec3 tint = mix(vec3(1.0, 0.42, 0.68), mix(vec3(1.0, 0.82, 0.36), vec3(0.4, 0.95, 1.0), smoothstep(0.5, 1.0, vTrail.y)), smoothstep(0.0, 0.5, vTrail.y));
+  col += tint * vTrail.x * (part < 1.5 ? 1.3 : 2.0);
+  a = max(a, 0.85 * vTrail.x);
   gl_FragColor = vec4(col, a * vHero.y * uPresence);
 }`;
 

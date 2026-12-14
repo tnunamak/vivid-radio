@@ -28,8 +28,8 @@ if(!["passage","eclipse","school"].includes(encounter))throw Error("Unknown enco
 const [width,height]=size.split("x").map(Number), seconds=Number(secondsArg), tier=Number(tierArg), seed=Number(seedArg)
 if (!file || ![width,height,seconds,tier,seed].every(Number.isSafeInteger) ||
     !/^[0-9]+x[0-9]+$/.test(size) || width<100 || height<100 || width*height>4200000 ||
-    seconds<1 || seconds>60 || tier<0 || tier>3 || !["base","directed","reduced","live","unscored","shifted"].includes(variant))
-  throw Error("npm run world:lab -- FILE [startSeconds|auto] [1..60 seconds] [390x844] [directed|base|reduced|live|unscored|shifted] [tier 0..3] [seed]")
+    seconds<1 || seconds>60 || tier<0 || tier>3 || !["base","directed","reduced","live","candidate","unscored","shifted"].includes(variant))
+  throw Error("npm run world:lab -- FILE [startSeconds|auto] [1..60 seconds] [390x844] [directed|base|reduced|live|candidate|unscored|shifted] [tier 0..3] [seed]")
 
 const ff=(args)=>execFileSync("ffmpeg",["-v","error","-nostdin",...args],{maxBuffer:64*1024*1024})
 function analyzeFile(){
@@ -96,7 +96,8 @@ const read=path=>readFileSync(path,"utf8")
 const hostSlot="/* world host */"
 const template=read("public/index.html")
 if(template.split(hostSlot).length!==2)throw Error("Missing or duplicate world host")
-const html=template.replace(hostSlot,"window.labHost")
+const shell=variant==="candidate" ? template.replace("<html ",`<html data-encounter="${encounter==="school"?"passage":encounter}" `) : template
+const html=shell.replace(hostSlot,"window.labHost")
 const browser=await chromium.launch({headless:!capturePath,executablePath:process.env.CHROME_PATH||"/usr/bin/google-chrome",
   args:["--enable-gpu","--use-angle=gl"]})
 try {
@@ -126,7 +127,7 @@ try {
     window.labHost={
       fixedTier:tier, nowMs:()=>window.inputTime??1000,
       attach:rig=>{window.rig=rig},
-      direction:variant==="live"?undefined:()=>window.intent,
+      direction:["live","candidate"].includes(variant)?undefined:()=>window.intent,
       beforeDraw:()=>{window.drawStart=performance.now()}
     }
     window.requestAnimationFrame=()=>1
@@ -278,7 +279,7 @@ try {
     const recorded=await page.evaluate(async ({context,warmup,stride,count})=>{
       const start=performance.now()
       labHost.nowMs=()=>1000+warmup*1000/60+performance.now()-start
-      const recorder=recordGestures(context)
+      const recorder=recordGestures({...context,initialState:state})
       for(let i=0;i<count;i++){
         await new Promise(resolve=>setTimeout(resolve,start+i*stride*1000/60-performance.now()))
         await stepLab(warmup+i*stride,false)

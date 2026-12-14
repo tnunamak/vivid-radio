@@ -718,10 +718,11 @@ function mountWorld(player, host = {}) {
       loading ??= import("/api/direction-v1/live.mjs");
       const {liveDirection} = await loading;
       if (sounding!==id) return;
+      const selected=document.documentElement.dataset.encounter;
       live ??= liveDirection(async key=>{
         const res=await fetch("/api/score/"+key,{signal:AbortSignal.timeout(10000)});
         return res.status===200 ? res.json() : null;
-      });
+      },selected==="eclipse" || (selected==="passage" && window.makePassageSchool) ? selected : null);
       await live.select(id);
     } catch { loading=null; } // The spectrum continues to drive the scene.
   }
@@ -867,8 +868,8 @@ function mountWorld(player, host = {}) {
     }
 
     domeMat.uniforms.uTime.value = t;
-    domeMat.uniforms.uEnergy.value = Math.min(1,slowLevel+voyageGlow*.10);
-    domeMat.uniforms.uBeat.value = music.shimmer*.84+voyageGlow*.06;
+    domeMat.uniforms.uEnergy.value = Math.min(1,slowLevel+voyageGlow*voyage.audienceLight*.10);
+    domeMat.uniforms.uBeat.value = music.shimmer*.84+voyageGlow*voyage.audienceLight*.06;
     look.coast(steering || voyage.free,pts.size>0,reduced,dt);
     const st = domeMat.uniforms.uTint.value, blend = 1 - Math.exp(-dt * 1.45);
     st.x += (.76 + worldTint.r * .24 - st.x) * blend;
@@ -942,6 +943,7 @@ function mountWorld(player, host = {}) {
       .map(m=>({id:subject(m),position:m.j.group.position.clone().project(camera).toArray()})) });
   requestWorld();
   window.__jam = {
+    get drawnFrames() { return worldFrames; },
     get dist() { return look.camDist; },
     get yaw() { return look.yaw; },
     get pitch() { return look.pitch; },

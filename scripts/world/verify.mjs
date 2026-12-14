@@ -54,6 +54,8 @@ try {
   assert.deepEqual(live.path,directed.path)
   assert.ok(live.middle.equals(unscored.middle) && live.last.equals(unscored.last),
     "Live scoring must match the lab with experimental encounters disabled")
+  const candidate=run("candidate","320x512",2,30,"",directed.file)
+  assert.ok(candidate.middle.equals(directed.middle) && candidate.last.equals(directed.last),"Live encounter differs from rehearsal")
   const eclipse=run("directed","320x512",2,30,"",directed.file,"eclipse")
   assert.ok(!unscored.middle.equals(eclipse.middle),"The eclipse must reach the full scene")
   assert.deepEqual(compareRuns(JSON.parse(readFileSync(directed.file)),JSON.parse(readFileSync(eclipse.file))),null)
@@ -68,5 +70,5 @@ try {
     for(const key of ["tick","flight","location","velocity","yaw","beat","answering"])
       assert.deepEqual(s[key],fast.samples[i*4][key],key+" drifted at tick "+s.tick)
   }
-  console.log("Verified 1,890 frames, including 90 common turn samples at 15 and 60 fps.")
+  console.log("Verified 2,070 frames, including 90 common turn samples at 15 and 60 fps.")
 } finally {rmSync(dir,{recursive:true,force:true})}

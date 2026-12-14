@@ -1,0 +1,64 @@
+# One release to prove the world foundation
+
+Baseline `10112ee`. This is a proposed execution plan. No result below is a pass yet. The [original commitments](world-architecture.md#foundation-delivery-plan) and [failed creative trials](passage.md#two-leaders) stay in force.
+
+The test of the platform is a listener following an animal into a place that comes alive with the music. A second artist can change that experience without breaking flight, playback or other places. One push can include several local builds, independent trials and repairs.
+
+**Expect it to work because** the same flight already survives different display rates, the lab can vary the animals while holding the light and route fixed, and a contributor already changed that school in one production file. The open question is whether another contributor can make a distinct, compelling event survive ordinary flight at an affordable cost. Test that before building more infrastructure.
+
+## Start with the two ways this could fail
+
+1. The owner freezes the baseline, briefs, test inputs, reviewer questions and thresholds before work starts. Secure a physical constrained phone, a capable reference device and reviewers who can hear and see continuous clips. Verify access with a short baseline run. Emulators cover control layout. Missing hardware, unavailable audio review or missing cost telemetry leaves the corresponding claim open. Spend only on independently useful work while blocked.
+2. Use the existing full and isolated flights to locate where the gesture disappears. Compare the same moment with and without the intervening foreground using the recorded pose. First determine whether the problem is timing, occlusion or silhouette. If it reads only in isolation, fix staging. If neither reads, change the action. Keep the listener in control.
+3. Freeze two development songs, two fresh evaluation songs with different arrangements and a quiet negative control. Keep one further pair in reserve for a repair. Vary the approach time relative to the lift. Earlier tests placed both lifts exactly 11 seconds into the same flight. Reserve the evaluation recordings and randomization keys for the owner. Do not tune on them.
+4. Record each Claude account's available budget and metering granularity. Set a batch cap before launch. Use Haiku for evidence collection and deterministic fixtures, Sonnet for implementation and independent technical review. Use the same model, effort, context limits and tools for paired trials. No recursive delegation. No automatic provider escalation.
+
+## Dispatch order
+
+Give each Claude worker one row plus the common instructions below. Launch at most three independent writers together. The owner selects the artistic objective, freezes interfaces, verifies evidence and decides on release. A Claude integrator makes shared edits after each wave. Each subsequent wave starts from the accepted local commit. No worker pushes.
+
+| Wave and owner | Allowed files or output | Assignment and acceptance |
+| --- | --- | --- |
+| 0 · Evidence | Local reports only | Run the existing proof suite below. Record baseline hashes, render cost, phone performance, metering and two comparable change briefs. Demonstrate a deliberately wrong choice is detected. |
+| 0 · Composition | Local footage and findings only | Locate the first lost action in the moving shot. Supply timecodes, visible cause and competing object. Recommend one change with a predicted visual consequence. |
+| 0 · Device | Local device reports only | Establish the real-device route and audio continuity baseline. Reuse exactly that procedure on the release candidate. |
+| 1 · Replay | scripts/world/record.mjs, commands.mjs, branch.mjs and their tests | Capture the visual consequences of room reactions, releases and airing changes. Store elapsed time, order, reaction kind, group bit and synthetic identities only. Preserve older tapes. Replay locally through the existing event handlers without posting to the station. Reject unknown fields. |
+| 1 · Interaction | public/swimmers.js, shoal.js, jellyfish.js and focused tests | Prove the selected swimmer, its neighbours and a solid respond coherently during a turn and a musical impulse. Reproduce a defect before changing motion. Preserve hidden neighbours, independent steering and fresh wakes on reuse. |
+| 1 · Lighting | public/weather.js and weather.test.js | Rehearse a foreground conflict against a musical cue and a room reaction. Reuse the current pass. Specify which light yields, for how long, and how it recovers. Keep contact and camera authority unchanged. Return evidence only if the existing pass suffices. |
+| 2 · Integrator | scripts/world/lab.mjs, checkpoint.mjs, resume-check.mjs, verify.mjs, public/world.js, voyage.js, world/direction.mts, live.mts and shared wiring | Integrate approved changes. Bind all replay inputs to the checkpoint. Test cancellation and branching across a reaction, track change and impact. Give the lab and player one cue contract with an explicit off switch. Off must preserve the baseline. No public activation yet. |
+| 3 · Artist A | public/passage-school.js and its focused fixture | Apply the one staging change chosen in wave 0. Prove the initiating movement and its answer in the moving shot, from either mouth and on both tiers. |
+| 3 · Artist B | public/orrery.js and its focused fixture | Independently author a materially different musical interaction at the existing star. Use the same timing contract. Keep the star solid, the orbit decorative and the uncued appearance unchanged. |
+| 3 · Recovery | Local fault scenarios and scripts/world lifecycle checks only | Interrupt playback, hide and restore the tab, lose WebGL, change songs, mute, enter private replay, capture TV output and return live. Require audio to remain usable when visual assets or scoring fail. |
+| 4 · Fresh contributors | One assigned encounter module each, disposable candidates | Give fresh workers the sealed follow-up briefs on the old and new revisions. They must rehearse, measure and submit evidence independently. No access to the other solution. Run paired trials sequentially if necessary to avoid interference. |
+| 5 · Independent judges and integrator | Verdicts first, then approved integration and release manifest | Judges get anonymous finished clips only. A separate technical reviewer checks the final diff against the gates. Integrator fixes concrete findings, repeats affected proofs and runs the complete suite on the frozen candidate. |
+
+**Common instructions for every brief.** Read only the relevant contract and adjacent implementation. State why the change should work, the likeliest failure and the cheapest test that would expose it. Stay inside the assigned files. If the interface is insufficient, return a minimal proposal to the owner. No unrelated cleanup, external publication, station mutations or deployment. Report files read and changed, exact commands, residual risks, retries, elapsed time and metered usage. The maker cannot certify their own work. Use one repair round per failed hypothesis. A second failure requires an owner decision before more spending.
+
+## Ten release gates
+
+These are proposed thresholds to freeze before implementation. Each gate needs integrated evidence, a failure case and a repeat by someone other than the maker. Mark missing evidence **unknown**. Never average a failed gate into a passing score.
+
+| Capability | Required evidence |
+| --- | --- |
+| 1 · Flight | At 15, 30 and 60 Hz, common ticks match pose, identity, mode, contact and music on portrait and landscape tapes. A displaced tap fails at the expected tick. |
+| 2 · Camera | Real picking, two rider changes, turns, wheel, pinch, cancellation and idle handback. Compare projected subject position within one CSS pixel at common ticks. No transfer jump or involuntary camera takeover. Manual input wins on the next simulation step. |
+| 3 · Creatures | A turn propagates down a trailing body, neighbours react before overlap and a solid deflects the rider. Rendering a neighbour invisible preserves its effect. A missing reset fails on the first reused frame. An independent viewer can identify the interaction in motion. |
+| 4 · Music | Prepared score and fallback survive late join, seek, pause, repeat, a stale response, missing data and reduced motion. Verify actual playback against the recorded attack clock. No duplicate or stale cue. |
+| 5 · Experiments | One command exports blinded, matched clips with identical decoded audio, flight, camera and unrelated direction. Social events replay in order. Inject drift and prove the comparison rejects it. |
+| 6 · Encounters | Both encounters pass the blind protocol below in full flight. Quiet and reduced-motion controls stay quiet. Verify the accepted experience through the actual player with no lab overrides. |
+| 7 · Authoring | Fresh contributors complete both variations using the documented contract. No changes to playback, flight, global render loop or unrelated art. Six adjacent regions and a corner retain identity and contacts on revisit. Include the cost decision below. |
+| 8 · Lighting | Two overlapping events keep their intended order and readable subjects on both tiers. Removing a competing source confirms attribution. No full-frame flash, missing low-tier action, extra unbudgeted pass or lingering shade after a seek. Meet gate 10 concurrently. |
+| 9 · Checkpoints | A fresh browser reproduces the complete supported recorded session from the checkpoint through the end, including gestures, reactions, airing, target, contacts, camera and pixels on the same driver. A changed tail diverges only after the branch. Corrupt input fails closed. Recover a live tab at current station time without replaying old reactions. State the 60-second lab limit explicitly. |
+| 10 · Devices | Run a 15-minute real-time tour per physical tier, including busy passages and track changes, with capture disabled for timing. Target 30 and 60 fps respectively. Require at least 95% of foreground frames within 1.1 times the tier budget, p95 input-to-visible response under 100 ms, no unexplained audio gaps, no sustained resource growth and no more than 10% slowdown on the same route in the last three minutes versus the first three after warm-up. Record thermal state where supported. Separately run lifecycle and TV checks. |
+
+### Blind protocol
+
+For each encounter use two unseen songs and two approaches, one guided and one manually steered. Export three matched cuts per case, directed, delayed 1.5 seconds and absent. Use the school-only control for the animal claim. Hold all unrelated effects constant. Randomize each set separately. Three independent reviewers with continuous sound and motion first describe what caused what and in which order, then identify the on-time take and choose the most compelling one. Include at least one human listener independent of the build. Do not disclose the attack time. Each case needs two of three to identify the intended sequence and timing and prefer the directed take. Record abstentions. A quiet control must not invent a response. This is a release screen, not evidence of universal taste. Stills and RMS traces are diagnostic only.
+
+### Economics and release
+
+Use two matched authoring changes, for example a delayed reply on the opposite approach and a low-tier orbit variation. Establish the old-revision attempt before changing the interface. Hold acceptance fixed. Count discovery, cached and uncached input, output, review, repair, owner intervention and time through acceptance. Report both trials separately. Only compare accepted outcomes. If the saving is positive, divide one-time investment by measured saving per change in the same units. If it is unknown or negative, do not claim payback. Retain an investment only for a demonstrated capability or correctness benefit. A benefit justified by safety does not prove the cost objective.
+
+Run `npm test`, then `npm run world:verify`, `world:gestures`, `world:checkpoints`, `world:passage`, `world:eclipse` and `world:endurance` via npm. Add the new social and lifecycle scenarios to the suite. Run the release candidate locally with the production asset list and service worker, including an upgrade from the baseline cache. Exercise both the enabled path and the rollback switch. Keep private masters and device logs local.
+
+Record each verdict against the exact candidate SHA with the command or reviewer, fixture, result, counterexample and artifact location. Any code change invalidates affected evidence. Only the owner accepts a complete manifest. Push once after acceptance, verify the deployed revision, assets, health, audio and rollback path on both domains. A hold means no all-green claim. If a gate fails, name it and preserve the candidate for repair.

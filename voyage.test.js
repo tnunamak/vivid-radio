@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const THREE = require("three");
 
-const modules = ["orrery", "palace", "pollinator", "arbor", "cetacean", "shoal", "flock", "migration", "pilot", "voyage"];
+const modules = ["weather", "orrery", "palace", "pollinator", "arbor", "cetacean", "shoal", "flock", "migration", "pilot", "voyage"];
 function load(window, name) {
   window.window = window;
   const filename = "public/" + name + ".js";
@@ -45,7 +45,7 @@ test("offline shell includes every world script before it is needed", () => {
   const rendererVersion = html.match(/"\/world[.]js[?]v=(\d+)"/)?.[1];
   assert.ok(rendererVersion && html.includes(`"/voyage.js?v=${rendererVersion}"`),
     "Renderer and flight must advance together across a cached upgrade");
-  for (const name of [...modules,"weather","rhythm","world-clock","swimmers","jellyfish","world"]) {
+  for (const name of [...modules,"rhythm","world-clock","swimmers","jellyfish","world"]) {
     const path = html.match(new RegExp(`"/${name}[.]js(?:[?]v=[0-9]+)?"`))?.[0];
     assert.ok(path, name);
     assert.ok(html.includes(path) && html.indexOf(path) < build, path);
@@ -355,6 +355,7 @@ test("passage shade follows both physical mouths and clears on distance or seek"
   camera.position.copy(city.position);
   step({intent});
   assert.equal(u.shadeDepth.value,.75);
+  assert.equal(world.audienceLight,.55);
   for(const [mouth,z] of [[u.mouthA,12],[u.mouthB,-12]]){
     const local=city.worldToLocal(mouth.value.clone());
     assert.ok(local.distanceTo(new THREE.Vector3(0,0,z))<1e-6);
@@ -362,7 +363,9 @@ test("passage shade follows both physical mouths and clears on distance or seek"
   assert.equal(u.shadeRadius.value,14*city.scale.x);
   step();
   assert.equal(u.shadeDepth.value,0);
+  assert.equal(world.audienceLight,1);
   camera.position.z+=1000;
   step({intent});
   assert.equal(u.shadeDepth.value,0);
+  assert.equal(world.audienceLight,1);
 });
