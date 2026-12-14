@@ -91,7 +91,7 @@ if(replay){
     throw Error("Replay requires the same recording, seed, time range and valid sensor data")
 }
 const read=path=>readFileSync(path,"utf8")
-// Supply only the optional composition root argument. Never rewrite a
+// Supply the optional composition root argument. Never rewrite a
 // shader, sensor, animation loop or timing decision in the test runner.
 const hostSlot="/* world host */"
 const template=read("public/index.html")
@@ -117,6 +117,9 @@ try {
     if(/^\/[\w.-]+\.(js|css)$/.test(path))return route.fulfill({path:"public"+path})
     return route.fulfill({status:404})
   })
+  // The live shell never fetches or instantiates the experimental school.
+  if(variant!=="live" && encounter!=="eclipse")
+    await page.addInitScript({path:"public/passage-school.js"})
   await page.addInitScript({content:`window.dispatchCommand=(${dispatchCommand});window.recordGestures=(${recordGestures})`})
   await page.addInitScript(({n,tier,variant})=>{
     Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296)

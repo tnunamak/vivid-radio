@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const THREE = require("three");
 
-const modules = ["orrery", "passage-school", "palace", "pollinator", "arbor", "cetacean", "shoal", "flock", "migration", "pilot", "voyage"];
+const modules = ["orrery", "palace", "pollinator", "arbor", "cetacean", "shoal", "flock", "migration", "pilot", "voyage"];
 function load(window, name) {
   window.window = window;
   const filename = "public/" + name + ".js";
@@ -39,9 +39,15 @@ function flight() {
 test("offline shell includes every world script before it is needed", () => {
   const html = fs.readFileSync("public/index.html", "utf8");
   const sw = fs.readFileSync("public/sw.js", "utf8");
+  assert.ok(!html.includes("/passage-school.js") && !sw.includes("/passage-school.js"),
+    "The rehearsal school must stay out of the listener download");
   const build = html.indexOf("mountWorld(");
+  const rendererVersion = html.match(/"\/world[.]js[?]v=(\d+)"/)?.[1];
+  assert.ok(rendererVersion && html.includes(`"/voyage.js?v=${rendererVersion}"`),
+    "Renderer and flight must advance together across a cached upgrade");
   for (const name of [...modules,"weather","rhythm","world-clock","swimmers","jellyfish","world"]) {
-    const path = '"/' + name + (name === "shoal" ? '.js?v=3"' : name === "voyage" ? '.js?v=22"' : '.js"');
+    const path = html.match(new RegExp(`"/${name}[.]js(?:[?]v=[0-9]+)?"`))?.[0];
+    assert.ok(path, name);
     assert.ok(html.includes(path) && html.indexOf(path) < build, path);
     assert.ok(sw.includes(path), path);
   }

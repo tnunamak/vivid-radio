@@ -1,6 +1,6 @@
 /* Jellyfish Jam service worker: shell offline, water always live. */
 const CACHE = "jj-shell-v29";
-const SHELL = ["/", "/index.html", "/manifest.json", "/icon-192.png", "/icon-512.png", "/vendor/three-160.min.js", "/moments.js", "/library.js", "/library.css", "/crowd.js", "/crowd.css", "/player.css?v=16", "/weather.js", "/world-clock.js", "/rhythm.js", "/swimmers.js", "/shoal.js?v=3", "/flock.js", "/migration.js", "/pilot.js", "/voyage.js?v=22", "/jellyfish.js", "/look.js", "/chase.js", "/world.js", "/orrery.js", "/passage-school.js", "/palace.js", "/pollinator.js", "/arbor.js", "/cetacean.js"];
+const SHELL = ["/", "/index.html", "/manifest.json", "/icon-192.png", "/icon-512.png", "/vendor/three-160.min.js", "/moments.js", "/library.js", "/library.css", "/crowd.js", "/crowd.css", "/player.css?v=16", "/weather.js", "/world-clock.js", "/rhythm.js", "/swimmers.js", "/shoal.js?v=3", "/flock.js", "/migration.js", "/pilot.js?v=29", "/voyage.js?v=29", "/jellyfish.js", "/look.js", "/chase.js", "/world.js?v=29", "/orrery.js?v=29", "/palace.js?v=29", "/pollinator.js", "/arbor.js", "/cetacean.js"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
