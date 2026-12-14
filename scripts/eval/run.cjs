@@ -48,10 +48,12 @@ function build() {
     key = { study, freeze, plan, pairs };
   if (blind.length) {
     const template = fs.readFileSync(path.join(__dirname, "room.html"), "utf8");
-    const data = JSON.stringify({ study, seconds: plan.minSeconds, pairs: blind }).replaceAll(
-      "<",
-      "\\u003c",
-    );
+    const data = JSON.stringify({
+      study,
+      seconds: plan.minSeconds,
+      pairs: blind,
+      credits: plan.credits,
+    }).replaceAll("<", "\\u003c");
     save(
       "Listen.html",
       template.replace("/*STUDY*/", () => data),

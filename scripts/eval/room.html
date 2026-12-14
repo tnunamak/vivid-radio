@@ -18,7 +18,7 @@ h2{font-size:19px}summary{margin:16px 0;color:#bdd5da;cursor:pointer}select{marg
 <p>Play two songs for each request, then choose. You can switch whenever you like. Each song keeps its place.</p>
 <p>Use one listening setup and keep the volume steady. We’ll ask if you’ve heard either recording before.</p>
 <label>Listener code<input id="code" maxlength="48" placeholder="Choose a private nickname" autocomplete="off"></label>
-<p><small>Use the same code throughout this study. Only its study-specific hash goes into your download. Nothing is uploaded.</small></p>
+<p><small>Use the same code throughout this study. Only its study-specific hash goes into your download. Nothing is uploaded. Recording credits, when included, appear after the last vote.</small></p>
 <button id="begin" class="primary" disabled>Start listening</button></div>
 <div id="trial" hidden><h1 id="request"></h1><div id="players"></div>
 <h2>Which would you replay?</h2>
@@ -28,7 +28,7 @@ h2{font-size:19px}summary{margin:16px 0;color:#bdd5da;cursor:pointer}select{marg
 <details id="details"><summary>Anything sound off? · optional</summary><div id="issues"></div></details>
 <footer><button id="save">Save progress</button><button id="next" class="primary" disabled>Lock choice & continue</button></footer>
 <small>Saving exports locked choices only. Keep this page open to continue.</small></div>
-<div id="done" hidden><h1>That’s the set.</h1><p>Your choices are locked. Save the file to keep them.</p><button id="export" class="primary">Download picks</button></div>
+<div id="done" hidden><h1>That’s the set.</h1><p>Your choices are locked. Save the file to keep them.</p><button id="export" class="primary">Download picks</button><div id="credits" hidden style="overflow-wrap:anywhere"><h2>Recording credits</h2><p></p></div></div>
 </main>
 <script>
 const data=/*STUDY*/;
@@ -50,7 +50,12 @@ function show(){
  players.forEach(a=>{a.pause();a.removeAttribute('src');a.load()});
  const n=ballot.responses.length;
  pair=data.pairs[n];scrollTo(0,0);
- if(!pair){el('trial').hidden=true;el('done').hidden=false;el('step').textContent='Complete';return}
+ if(!pair){el('trial').hidden=true;el('done').hidden=false;el('step').textContent='Complete';
+ if(data.credits){
+  el('credits').hidden=false;
+  el('credits').querySelector('p').textContent=data.credits;
+ }
+ return}
  if((offset+n)%2)pair.tracks.reverse();
  el('trial').hidden=false;el('step').textContent=(n+1)+' / '+data.pairs.length;
  el('request').textContent=pair.request;

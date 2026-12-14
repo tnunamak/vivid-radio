@@ -28,7 +28,7 @@ node scripts/eval/run.cjs build runtime/study1
 node scripts/eval/run.cjs score runtime/study1 runtime/picks/*.json
 ```
 
-In `files.json`, supply tracks in the plan's arm order. Each entry may include the written `lyrics`, actual audio `transcript`, `title` and writing `tokens`. An unavailable take uses `{"failure":"reason"}` in place of its file. Failed pairs remain underfilled and block inference. The key records measurements and hashes. The builder requires FFmpeg. It strips tags, uses fixed gain to protect dynamics, measures delivered MP3s and refuses pairs over 0.5 LUFS apart. Inspect the sources for spoken credits or other cues. Hash checks detect exact duplicates, not covers or all re-encodes.
+In `files.json`, supply tracks in the plan's arm order. Each entry may include the written `lyrics`, actual audio `transcript`, `title` and writing `tokens`. An unavailable take uses `{"failure":"reason"}` in place of its file. Failed pairs remain underfilled and block inference. The key records measurements and hashes. Optional plan field `credits` is displayed after the final vote and is visible in the file source. Include a separate attribution notice with licensed media. The builder requires FFmpeg. It strips tags, uses fixed gain to protect dynamics, measures delivered MP3s and refuses pairs over 0.5 LUFS apart. Inspect the sources for spoken credits or other cues. Hash checks detect exact duplicates, not covers or all re-encodes.
 
 ```json
 {"a":[{"file":"a-before.flac"},{"file":"a-after.flac"}]}
