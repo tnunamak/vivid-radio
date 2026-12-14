@@ -491,7 +491,6 @@ function mountWorld(player, host = {}) {
   let holdStart=-1, explainedCoast=false;
   const pts = new Map();
   const down=new Set(), aimAngles=new THREE.Euler(0,0,0,"YXZ");
-  voyage.pilot.aim=new THREE.Quaternion();
   const moves=new Set(["KeyW","KeyA","KeyS","KeyD","KeyQ","KeyE","ShiftLeft","ShiftRight","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","KeyR"]);
   function canFly(){
     return player.joined && $("console").hidden && $("sheet").hidden && !document.querySelector("dialog[open]") &&

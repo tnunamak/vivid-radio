@@ -21,7 +21,7 @@ We can exploit an unusual advantage. The station already masters a complete reco
 | View | Local selection, intent, accessibility, visibility and budget → framing, animation, sound-reactive detail and rendering | Changing an event's identity or deciding a song transition |
 | Lab | Saved inputs, controlled clock, camera path and capture → comparable observations | Network side effects, separate copies of production shaders |
 
-The implemented path is **PCM → score → direction → presentation policy → existing renderer**. Only the new modules have the strict isolation rules. The frame loop still owns pilot commands, pitch sampling, camera smoothing and much of the simulation. A fixed playback sample does not reconstruct a particular history of swimming.
+The implemented path is **PCM → score → direction → presentation policy → existing renderer**. Only the new modules have the strict isolation rules. The frame loop still owns input mapping, pitch sampling, camera smoothing and presentation. A fixed playback sample does not reconstruct a particular history of swimming.
 
 ### Three kinds of time
 
@@ -30,6 +30,14 @@ The implemented path is **PCM → score → direction → presentation policy �
 3. **Local simulation time** advances bodies. The browser now takes 60 simulation steps per second, with at most four updates before a draw. It discards excess time after stalls, resets the accumulator when visibility changes and skips a draw when no tick is due. High-refresh displays currently present at most 60 world frames per second. A future pilot extraction can interpolate view poses between steps. Checkpoint the selected creature, mode, position, orientation, velocities, joints, region seeds and input cursor. Rebase the origin for every body atomically. The UI can still use wall time for idle handoff.
 
 For each migrated subsystem, make its inputs immutable at the boundary. Inside a hot loop, use owned typed arrays or double buffers and stable indices. Avoid allocating a frozen object per agent. Keep the current streaming and instancing until a representative workload shows where they break.
+
+### Flight and contact
+
+[The pilot](../public/pilot.js) owns steering, coasting, hover, thrust, the offset during a change of rider, landmark placement and solid contacts. It uses the [vector and rotation operations](../world/pilot-math.d.ts) from Three without a scene or camera. [The view](../public/voyage.js) consumes the computed positions. It can hide a landmark, animate its surface or move the eye without changing a collision. Aim comes from the input command.
+
+Each tick first steers toward the last known city opening, then advances the swimmer, places landmarks and resolves contact. Keep the placement origin separate from the corrected position. A snapshot during a collision must reproduce the city target on the very next tick.
+
+Run `node --test scripts/world/pilot.test.mjs` without a browser. [The crossing tape](../scripts/world/crossing.json) starts just before the sun, changes course, rides the moth and whale and releases the rider. The test restores fresh pilots before and after impacts and during both transfers. It compares the next state at every step. The caller provides time, commands, stroke and bass. Pilot checkpoints do not capture the camera, departure animations, social activity or the separate swimmer and flock states.
 
 ### Migrating schools
 
@@ -45,7 +53,7 @@ Change anatomy, shading, trail deformation and local light in [the jellyfish rig
 
 A strong onset after a quiet interval or a group reaction can start a local call. A swimmer that receives it lights up, kicks away and passes it to close neighbours. Recovery stops loops. A wide gap stops propagation. The pilot has right of way and reduced motion clears the response. This is a local effect of the shared signal. People who have flown to different positions need not see identical chains.
 
-The simulation snapshot includes a transfer in progress. Tests round-trip through JSON, compare subsequent contacts and transfer to another swimmer. The caller still owns the origin, velocity, music input and command stream. This checkpoint does not cover terrain, camera, moth, whale or the whole flight. At the current population cap of 34, all-pairs separation has at most 561 pairs. Profile a spatial index before substantially increasing that cap.
+The school snapshot includes a transfer in progress. Tests round-trip through JSON, compare subsequent contacts and transfer to another swimmer. The caller still owns the origin, velocity, music input and command stream. This checkpoint does not cover terrain, camera, moth, whale or the whole flight. At the current population cap of 34, all-pairs separation has at most 561 pairs. Profile a spatial index before substantially increasing that cap.
 
 ## The dimensions to scale
 
@@ -128,7 +136,7 @@ Docker builds the modules. For a source checkout, run `npm run world:build` befo
 ## Promotion order
 
 1. The read-only per-tick music frame and recorded keyboard replay are in place. Measure sustained catch-up cost on target hardware and compare live transients against offline analysis. The lab excludes analysis from its scene timing.
-2. Isolate pilot integration. Extend the recorded turn to a region crossing with contact and a change of rider. The camera consumes a pose. Snapshot and restore must yield the same next contacts.
+2. The combined pilot and school rehearsal restores during jellyfish and whale transfers and compares every subsequent step, including a musical response and a solid contact. The next gap is replaying view selection and camera motion through those transfers with the browser input tape.
 3. Build one authored encounter in which the same field changes animal decisions, local material response and distant motion. Verify the encounter from behind, in manual flight and with reduced motion. Compare side by side with an undirected edit and a deliberately mistimed edit on held-out songs.
 4. Measure archive misses before adding a persistent score cache. Use the recording digest and analysis version for cross-restart reuse.
 

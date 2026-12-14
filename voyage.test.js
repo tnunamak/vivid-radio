@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const THREE = require("three");
 
-const modules = ["orrery", "palace", "pollinator", "arbor", "cetacean", "shoal", "flock", "migration", "voyage"];
+const modules = ["orrery", "palace", "pollinator", "arbor", "cetacean", "shoal", "flock", "migration", "pilot", "voyage"];
 function load(window, name) {
   window.window = window;
   const filename = "public/" + name + ".js";
@@ -23,6 +23,9 @@ function flight() {
   const camera = new THREE.PerspectiveCamera(58, .48, .1, 240);
   camera.position.z = 12;
   const world = window.createVoyage(THREE, scene);
+  // Simulate a player who steers toward the view. Production supplies
+  // its own aim from input, independent of any camera easing.
+  world.pilot.aim=camera.quaternion;
   let t = 0;
   const sample=clocks.createMusicFrame();
   const quiet = {kick:0,pres:0,air:0};
@@ -38,7 +41,7 @@ test("offline shell includes every world script before it is needed", () => {
   const sw = fs.readFileSync("public/sw.js", "utf8");
   const build = html.indexOf("mountWorld(");
   for (const name of [...modules,"weather","rhythm","world-clock","swimmers","jellyfish","world"]) {
-    const path = '"/' + name + (name === "shoal" ? '.js?v=3"' : name === "voyage" ? '.js?v=21"' : '.js"');
+    const path = '"/' + name + (name === "shoal" ? '.js?v=3"' : name === "voyage" ? '.js?v=22"' : '.js"');
     assert.ok(html.includes(path) && html.indexOf(path) < build, path);
     assert.ok(sw.includes(path), path);
   }
@@ -315,4 +318,24 @@ test("escort rays share the school’s poses across the opening encounter and a 
   assert.equal(flock.geometry.instanceCount,1440);
   assert.equal(flock.geometry.attributes.spine,spine);
   assert.ok(bearings.value.every(v=>v.w===0));
+});
+
+test("turning the camera and hiding a drawn solid cannot steer the rider through it",()=>{
+  const {world,camera,scene,step}=flight();
+  world.origin.set(3.6,10.4,-18);
+  world.pilot.aim=new THREE.Quaternion();
+  camera.lookAt(100,30,100);
+  const sun=scene.children[0], local=sun.worldToLocal.bind(sun);
+  let draws=0;
+  sun.worldToLocal=point=>{
+    draws++;
+    sun.visible=false;
+    sun.position.set(300,300,300);
+    return local(point);
+  };
+  for(let i=0;i<40 && !world.pilot.contact;i++)step({steer:true});
+  assert.ok(draws>0);
+  assert.equal(world.origin.z,-22);
+  assert.equal(world.origin.x,3.6);
+  assert.ok(world.pilot.contact>.5);
 });

@@ -1,0 +1,13 @@
+{
+  "origin": [3.6, 10.4, -18],
+  "hz": 30,
+  "ticks": 1080,
+  "commands": [
+    {"tick": 0, "axis": [0, 0, -1]},
+    {"tick": 36, "axis": [0, -1, 0], "sprint": true},
+    {"tick": 66, "axis": [0, 0, -1]},
+    {"tick": 330, "mount": "moth"},
+    {"tick": 500, "mount": "whale"},
+    {"tick": 620, "mount": null}
+  ]
+}

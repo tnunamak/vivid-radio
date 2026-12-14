@@ -2,7 +2,8 @@
 // turning back brings the same formations into view, even across a boundary.
 window.createVoyage = function (THREE, scene) {
   const V = THREE.Vector3;
-  const origin = new V(), velocity = new V(0,0,-2.65), forward = new V();
+  const flight=window.createPilot(THREE);
+  const {origin,velocity,brake,resumeTour,toggleHover}=flight;
   let music = Object.freeze({bass:0,mid:0,air:0,energy:0,pulse:0,count:0});
   const field = {
     origin:{value:origin}, clock:{value:0}, low:{value:0}, voice:{value:0},
@@ -12,13 +13,8 @@ window.createVoyage = function (THREE, scene) {
   const wrap = (x,length) => x-length*Math.floor(x/length+.5);
   const seed = n => { const k=Math.sin(n*35.13+7.01)*46131.72; return k-Math.floor(k); };
   const local = new V();
-  const landmarks = [
-    [window.makeOrrery, 3.6, 10.4, -27],
-    [window.makePalace, -2.7, 1, -67],
-    [window.makePollinator, 1, 6.2, -108],
-    [window.makeArbor, -3.9, 8.3, -149],
-    [window.makeCetacean, 0, 8, -191],
-  ].map(([build,x,y,z],i)=>{
+  const landmarks = [window.makeOrrery,window.makePalace,window.makePollinator,
+    window.makeArbor,window.makeCetacean].map((build,i)=>{
     const node = new THREE.Group();
     scene.add(node);
     const update=build(THREE,node,13+i*17);
@@ -39,15 +35,15 @@ window.createVoyage = function (THREE, scene) {
         if(nearCover<1. && nearCover<=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;
       `);
     });
-    return {node,x,y,z,update,active:false};
+    return {node,update,active:false};
   });
 
   // Animals detach from their home sector during a ride. Their original
   // rig keeps animating, including on the approach and on departure.
-  const mounts=[{body:landmarks[2],label:"silk moth",span:15},{body:landmarks[4],label:"star whale",span:22}];
-  const pilot={mount:null,axis:new V(),sprint:false,thrust:1,center:new V(),aim:null,following:false,radius:1,contact:0};
+  const mounts=[{id:"moth",body:landmarks[2],label:"silk moth",span:15},{id:"whale",body:landmarks[4],label:"star whale",span:22}];
+  const pilot={mount:null,axis:new V(),sprint:false,thrust:1,center:new V(),aim:new THREE.Quaternion(),following:false,radius:1,contact:0};
   const heading=new V(0,0,-1),turnTo=new THREE.Quaternion(),bank=new THREE.Quaternion();
-  const up=new V(0,1,0),rollAxis=new V(0,0,1),transfer=new V();
+  const up=new V(0,1,0),rollAxis=new V(0,0,1);
   for(const mount of mounts){
     mount.j={group:mount.body.node};
     mount.body.rider=mount;
@@ -60,30 +56,24 @@ window.createVoyage = function (THREE, scene) {
     if(pilot.mount===next)return;
     if(pilot.mount)pilot.mount.departure=1;
     pilot.mount=next;
-    if(next){
-      next.departure=0;
-      next.approach=next.j.group.position.clone();
-    }
+    flight.ride(next?.id ?? null,next?.j.group.position ?? zero);
+    if(next)next.departure=0;
   }
   function swim(animal,t,dt){
     const node=animal.j.group;
     if(animal===pilot.mount){
-      // Move the origin toward the picked body while the eye catches up.
-      transfer.copy(animal.approach).multiplyScalar(1-Math.exp(-dt*2.25));
-      animal.approach.sub(transfer);
-      origin.add(transfer);
-      node.position.copy(animal.approach);
-      node.position.y+=.52*Math.sin(glide*1.26);
+      node.position.copy(flight.approach);
+      node.position.y+=.52*Math.sin(flight.glide*1.26);
       node.scale.setScalar(smooth(node.scale.x,1,2,dt));
-      if(velocity.lengthSq()>.06)heading.copy(velocity).normalize();
-      if(hovering && pilot.aim)heading.set(0,0,-1).applyQuaternion(pilot.aim);
+      if(flight.incoming.lengthSq()>.06)heading.copy(flight.incoming).normalize();
+      if(flight.hovering)heading.set(0,0,-1).applyQuaternion(pilot.aim);
       turnTo.setFromRotationMatrix(facing.lookAt(zero,heading,up));
-      bank.setFromAxisAngle(rollAxis,.13*Math.sin(glide*.91));
+      bank.setFromAxisAngle(rollAxis,.13*Math.sin(flight.glide*.91));
       turnTo.multiply(bank).multiply(animal.rest);
       node.quaternion.slerp(turnTo,1-Math.exp(-dt*6.5));
     }else{
       // Arc away from the school before rejoining the spatial generator.
-      node.position.addScaledVector(velocity,-dt);
+      node.position.addScaledVector(flight.incoming,-dt);
       node.position.x+=dt*8;
       node.position.y+=dt*4;
       node.position.z-=dt*6;
@@ -118,7 +108,7 @@ window.createVoyage = function (THREE, scene) {
   function stage(t,camera,dt) {
     encounter.weight=0;
     for(const [i,body] of landmarks.entries()){
-      const {node,x,y,z,update}=body;
+      const {node,update}=body;
       if(body.rider && (pilot.mount===body.rider || body.rider.departure>0)){
         body.active=node.visible=true;
         node.updateMatrixWorld();
@@ -133,41 +123,13 @@ window.createVoyage = function (THREE, scene) {
         }
         continue;
       }
-      node.rotation.x=0;
-      const sx=Math.round((origin.x-x)/112), sy=Math.round((origin.y-y)/112);
-      const sz=Math.round((origin.z-z)/208);
-      const id=sx*1723+sy*677+sz*59;
-      const roll=i===0 ? .31 : i===2 || i===4 ? .9 : 5.8;
-      const turn=id ? (seed(id+i)-.5)*roll : 0;
-      const px=wrap(x-origin.x,112),py=wrap(y-origin.y,112),pz=wrap(z-origin.z,208);
-      const border=Math.min(56-Math.abs(px),56-Math.abs(py),86-Math.abs(pz));
-      body.active=node.visible=border>.01;
-      if(!node.visible)continue;
-      const scale=THREE.MathUtils.smoothstep(border,0,13)*(id ? .72+seed(id+5)*.55 : 1);
+      const site=flight.sites[i];
+      body.active=node.visible=site.active;
+      if(!site.active)continue;
       if(body.rider)body.rider.arrival=Math.min(1,body.rider.arrival+dt*.65);
-      node.scale.setScalar(scale*(body.rider?THREE.MathUtils.smoothstep(body.rider.arrival,0,1):1));
-      node.position.set(px,py,pz);
-      // Subsequent sectors can trade neighboring encounters. The first
-      // passage stays authored, with a clear flight through the city.
-      if(id){
-        if(i>0 && seed(id+Math.ceil(i/2)*21)>.52)
-          node.position.z+=(i%2 ? -40 : 40);
-        node.position.x+=(seed(id+18)-.5)*12;
-        node.position.y+=i===0 ? seed(id+34)*1.4 : (seed(id+34)-.5)*7;
-        node.position.z+=(seed(id+56)-.5)*14;
-      }
-      if(i===3)node.rotation.y=.28+.22*Math.cos(t*.17);
-      if(i===4){
-        node.position.x+=Math.sin(t*.22)*7.;
-        node.position.y+=Math.sin(t*.35)*2.;
-        node.rotation.y=.54*Math.cos(t*.22);
-      }
-      node.rotation.z=turn+.10*Math.sin(t*.19+i);
-      if(i===2) {
-        node.position.x+=Math.sin(t*.39)*4.2;
-        node.position.y+=Math.sin(t*.47)*1.8;
-        node.rotation.y=.48*Math.sin(t*.42);
-      }
+      node.scale.setScalar(site.scale*(body.rider?THREE.MathUtils.smoothstep(body.rider.arrival,0,1):1));
+      node.position.copy(site.position);
+      node.rotation.set(0,site.yaw,site.roll);
       const ahead=-node.position.z;
       const weight=THREE.MathUtils.smoothstep(ahead,2,14)*
         (1-THREE.MathUtils.smoothstep(ahead,26,40))*
@@ -832,57 +794,10 @@ window.createVoyage = function (THREE, scene) {
     tone.value=hue*3.;
   }
 
-  // Sustained sound changes the pace of a stroke. Integrating phase avoids
-  // teleporting entire flocks when bass enters late in a long listening session.
-  const course=new V(), destination=new V();
-  let free=false, hovering=false, glide=0;
   field.glide={value:0};
-  function resumeTour(){ free=false; hovering=false; }
-  function brake(){free=true;hovering=true;}
-  function aimCourse(){if(pilot.aim)course.set(0,0,-1).applyQuaternion(pilot.aim);}
-  function toggleHover(){ if(free)hovering=!hovering; }
-  let waveAt=-1, boost=0, distance=0;
+  function aimCourse(){flight.aimCourse(pilot.aim);}
+  let waveAt=-1;
   const rippleOrigin=new V();
-  // Resolve only the solid portion of each landmark. The rotating city is
-  // a circular bore through a cylinder, so the entire tunnel stays usable.
-  const contact=new V(), normal=new V(), inverse=new THREE.Quaternion();
-  function deflect(body,kind){
-    if(!body.active)return;
-    const node=body.node, scale=node.scale.x;
-    if(scale<.4 || node.position.lengthSq()>1600)return;
-    inverse.copy(node.quaternion).invert();
-    contact.copy(node.position).negate().applyQuaternion(inverse).divideScalar(scale);
-    const radius=(pilot.mount?1.9:pilot.radius)/scale;
-    let depth;
-    if(kind===1){
-      const a=.22*Math.sin(contact.z*.07+field.clock.value*.06)+music.bass*.22*Math.sin(contact.z*.11-field.clock.value*.3);
-      const x=contact.x-4*Math.cos(a), y=contact.y-4*Math.sin(a);
-      const outer=14+radius-Math.hypot(contact.x,contact.y);
-      const inner=Math.hypot(x,y)-9.94+radius;
-      const end=22+radius-Math.abs(contact.z);
-      depth=Math.min(outer,inner,end);
-      if(depth===inner)normal.set(-x,-y,0);
-      else if(depth===outer)normal.set(contact.x,contact.y,0);
-      else normal.set(0,0,Math.sign(contact.z));
-    }else{
-      if(kind===3)contact.y+=8.65;
-      const r=(kind===3?5:4)+radius, h=kind===3?1.25+radius:r;
-      normal.set(contact.x/r,contact.y/h,contact.z/r);
-      const len=normal.length();
-      if(len>=1)return;
-      normal.set(normal.x/r,normal.y/h,normal.z/r);
-      depth=(1-len)*h;
-    }
-    if(depth<=0)return;
-    if(normal.lengthSq()<1e-6)normal.set(0,1,0);
-    normal.normalize().applyQuaternion(node.quaternion);
-    origin.addScaledVector(normal,depth*scale);
-    const inward=velocity.dot(normal);
-    if(inward<0){
-      velocity.addScaledVector(normal,-inward*1.18);
-      pilot.contact=Math.max(pilot.contact,Math.min(1,-inward*.16));
-    }
-  }
 
   function update(t,dt,camera,frame,wave,steering,tier,intent) {
     music=frame;
@@ -893,45 +808,12 @@ window.createVoyage = function (THREE, scene) {
     ribbons.visible=fronts.some(f=>f.w>=0 && f.w<14);
     if(pilot.sun)field.sunlight.value.copy(pilot.sun);
     remember(dt);
-    pilot.contact*=Math.exp(-dt*4);
-    const manual=pilot.axis.lengthSq()>.001;
-    boost=smooth(boost,manual?(pilot.sprint?1.85:.86):steering?1:0,3.4,dt);
-    const speed=2.77+music.bass*1.91+boost*7.4;
-    glide+=dt*(1+music.bass*.36);
-    field.glide.value=glide;
-    if(manual && dt>0){
-      course.copy(pilot.axis).clampLength(0,1).applyQuaternion(pilot.aim || camera.quaternion);
-      free=true; hovering=false;
-    }else if(steering && dt>0){
-      if(pilot.aim)aimCourse();
-      else camera.getWorldDirection(course);
-      free=true; hovering=false;
-    }
-    if(free) forward.copy(course);
-    else {
-      // Approach the landmarks on a curve. Aim through the open heart of
-      // each palace, including when a later sector trades it with the moth.
-      const city=landmarks[1].node;
-      const d=-origin.z;
-      const x=112*Math.round(origin.x/112), y=112*Math.round(origin.y/112);
-      destination.set(x+4.6*Math.sin(d*.064),y+2.5-2.5*Math.cos(d*.099),origin.z-9);
-      if(landmarks[1].active && city.position.z<26 && city.position.z>-34){
-        const pull=(1-THREE.MathUtils.smoothstep(-city.position.z,6,34))*(1-THREE.MathUtils.smoothstep(city.position.z,12,26));
-        destination.x+=(origin.x+city.position.x-destination.x)*pull;
-        destination.y+=(origin.y+city.position.y-destination.y)*pull;
-        destination.z=origin.z-Math.max(2.4,Math.min(9,-city.position.z*.54));
-      }
-      forward.subVectors(destination,origin);
-      forward.z=Math.min(forward.z,-1.65*Math.hypot(forward.x,forward.y));
-      forward.normalize();
-    }
-    const thrust=pilot.mount ? 1+.12*Math.sin(glide*1.9) : pilot.thrust;
-    velocity.lerp(forward.multiplyScalar(hovering?0:speed*thrust),1-Math.exp(-dt*(manual?5.4:3.1)));
+    const manual=flight.step(t,dt,music.bass,pilot,steering);
+    pilot.contact=flight.impact;
+    field.glide.value=flight.glide;
     for(const animal of mounts)if(pilot.mount===animal || animal.departure>0)swim(animal,t,dt);
-    origin.addScaledVector(velocity,dt);
-    distance+=dt*velocity.length();
-    if(wave>waveAt){waveAt=wave;rippleOrigin.copy(origin);}
-    field.source.value.subVectors(rippleOrigin,origin);
+    if(wave>waveAt){waveAt=wave;rippleOrigin.copy(flight.stagedOrigin);}
+    field.source.value.subVectors(rippleOrigin,flight.stagedOrigin);
     field.front.value=waveAt<0?-10:(t-waveAt)*8.4;
     field.clock.value=t;field.low.value=music.bass;field.voice.value=music.mid;
     field.air.value=music.air;field.pulse.value=music.pulse;
@@ -941,15 +823,10 @@ window.createVoyage = function (THREE, scene) {
     streamers.visible=dt>0 && velocity.lengthSq()>.4 && (pilot.following || manual || steering);
     field.wakeSize.value=pilot.mount?pilot.mount.span*.36:1.35;
     stage(t,camera,dt);
-    if(free && dt>0){
-      deflect(landmarks[0],0);
-      deflect(landmarks[1],1);
-      deflect(landmarks[3],3);
-    }
     const visitor=pilot.mount?.body || landmarks[4];
     if(visitor.active)field.visitor.value.copy(visitor.node.position);
     else field.visitor.value.set(0,0,100);
-    updateMigration(t,glide,dt,tier,origin,pilot.center,velocity,field.visitor.value,music.bass);
+    updateMigration(t,flight.glide,dt,tier,origin,pilot.center,velocity,field.visitor.value,music.bass);
     stream(camera,dt,tier);
   }
   // Signed optical depth at the eye. This is the same surface used by
@@ -960,5 +837,5 @@ window.createVoyage = function (THREE, scene) {
       +Math.sin(Math.hypot(x,z)*.66-t*.61)*.21+Math.sin(z*.067+.5)*7;
     return wrap(origin.y+eye.y-h,36);
   }
-  return {pilot,mounts,respond,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,get music(){return music;},encounter,resumeTour,toggleHover,get hovering(){return hovering;},get free(){return free;},get glide(){return glide;}, get distance(){return distance;}};
+  return {pilot,mounts,respond,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,get music(){return music;},encounter,resumeTour,toggleHover,get hovering(){return flight.hovering;},get free(){return flight.free;},get glide(){return flight.glide;}, get distance(){return flight.distance;}};
 };
