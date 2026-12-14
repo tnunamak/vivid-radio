@@ -578,6 +578,8 @@
   #airTV{width:100%;aspect-ratio:16/9}
 </style>
 <link rel="stylesheet" href="/player.css?v=16">
+<link rel="stylesheet" href="/library.css">
+<link rel="stylesheet" href="/crowd.css">
 </head>
 <body>
 <canvas id="sea"></canvas>
@@ -610,6 +612,7 @@
 </div>
 <button id="options" aria-label="Listening options" title="Listening options">•••</button>
 
+  <button id="roomCount" type="button" aria-haspopup="dialog" hidden></button>
   <header class="brandbar">
     <div class="mark"></div>
     <div class="brand"><svg class="jellyMark" aria-hidden="true" width="30" height="32" viewBox="0 0 32 34" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><path d="M3 17C3 0 29 0 29 17Q25 21 21 17Q16 21 11 17Q7 21 3 17Z"/><path d="M10 17C10 8 16 5 16 5S22 8 22 17M8 22c-4 6 4 4 0 9m8-9c-5 5 4 5-1 10m8-10c-4 5 3 4 0 8"/></svg>Jellyfish Jam</div>
@@ -619,6 +622,15 @@
   <div class="deckgrid">
     <div class="leftcol">
       <section class="porthole">
+        <div id="crowdBar" hidden>
+          <form id="nudge">
+            <input aria-label="Request a sound for everyone" id="nudgeText" maxlength="300" placeholder="Ask for a song, artist or mood" autocomplete="off" enterkeyhint="send" required>
+            <button aria-label="Send to the live station" type="submit">↑</button>
+            <span id="nudgeHint">Public request · shapes the next new song</span>
+          </form>
+          <button id="reactNow" aria-label="React to this moment" aria-expanded="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="13" r="8.75"/><path d="M7.6 15q3.4 4 6.8 0M8 11v.4m6-.4v.4M19 1v6m-3-3h6"/></svg></button>
+          <div id="reactions" hidden></div>
+        </div>
         <div class="glass">
           <div class="np">
             <div class="np-row">
@@ -626,7 +638,7 @@
               <div class="np-main">
                 <span class="liveword" id="liveWord" title="live — everyone hears the same water">● LIVE — same song for everyone</span>
                 <div class="np-title" id="npTitle" tabindex="0" role="button" aria-label="Song details and lyrics">—</div>
-                <div class="np-progress"><i id="npBar"></i></div>
+                <div class="np-progress"><i id="npBar"></i><button id="momentRail" aria-label="Reactions along this song" hidden></button></div>
                 <div class="lyrledge" id="lyrLedge" hidden aria-live="polite">
                   <div class="lyr lyr-prev" id="lyrPrev"></div>
                   <div class="lyr lyr-cur" id="lyrCur"></div>
@@ -653,7 +665,7 @@
 
       <section class="deckpanel">
         <div class="face">
-<button class="archbtn" id="archiveBtn" aria-label="Station and history" title="Live station and history"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v6h6M3.8 9a9 9 0 1 1 .4 7M12 7v5l3 2"/></svg><span hidden id="archCount"></span><span>Station</span></button><button class="consoleTab" id="consoleTab" title="Request a sound" aria-label="Request a sound" aria-controls="console" aria-expanded="false"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h5m4 0h9M3 17h9m4 0h5"/><circle cx="10" cy="7" r="2.4"/><circle cx="14" cy="17" r="2.4"/></svg><span>Request</span></button><button id="send" aria-label="Share song" title="Share song" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 8 5-5 5 5M12 3v12M5 11H3.5v8A2 2 0 0 0 5.5 21h13a2 2 0 0 0 2-2v-8H19"/></svg><span>Share</span></button>
+<button class="archbtn" id="archiveBtn" aria-label="Station and history" title="Live station and history"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v6h6M3.8 9a9 9 0 1 1 .4 7M12 7v5l3 2"/></svg><span hidden id="archCount"></span><span>Station</span></button><button class="consoleTab" id="consoleTab" title="Your library" aria-label="Your library" aria-controls="console" aria-expanded="false"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16M9 4v16M14 5l5-1 3 15-5 1zM16 14l5-1"/></svg><span>Library</span></button><button id="send" aria-label="Share song" title="Share song" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 8 5-5 5 5M12 3v12M5 11H3.5v8A2 2 0 0 0 5.5 21h13a2 2 0 0 0 2-2v-8H19"/></svg><span>Share</span></button>
           <button class="playbtn" id="playBtn" title="Play / pause" aria-label="Play"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path class="resume" fill="currentColor" stroke="none" d="M6 3.8Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z"/><path class="pause" stroke-width="4.1" d="M8 5.5v13M16 5.5v13"/></svg><svg class="speaker" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="soundOn" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="soundOff" d="m16 9 6 6m0-6-6 6"/></svg><span id="playLabel">Mute</span></button>
           <button class="ghost" id="skipBtn" title="Vote to skip" aria-label="Vote to skip"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l11 7-11 7z" fill="currentColor"/><path d="M19 5v14" stroke-width="2.5"/></svg><span id="skipLabel">Vote skip</span></button>
 
@@ -679,7 +691,7 @@
 
       <div id="scrim" hidden></div>
       <div class="console" id="console" role="region" aria-label="Station console" hidden>
-      <div class="console-bar"><nav aria-label="Station"><button data-tab="live">On air</button><button data-tab="history">History</button><button data-tab="request">Request</button><button data-tab="options">More</button></nav><button id="consoleClose" class="console-close" type="button">Done</button></div>
+      <div class="console-bar"><nav aria-label="Station"><button data-tab="live">On air</button><button data-tab="history">Library</button><button data-tab="request">Request</button><button data-tab="options">More</button></nav><button id="consoleClose" class="console-close" type="button">Done</button></div>
       <section class="panel" data-view="live"><h2>Live now <span id="here"></span></h2><button id="onAir"></button><p id="stationSound"></p><button class="soft" id="clearSound" hidden>Clear request for everyone</button><button class="soft" id="toLive" hidden>Join live radio</button></section>
       <section class="panel" data-view="request">
         <h2>Choose the station’s sound</h2>
@@ -1034,7 +1046,7 @@ function drawVU() {
 let state = null;
 let clockOffset = 0;
 const shared = JSON.parse($("sharedRecord")?.textContent || "null");
-const listener = LS.get("listener", null) || Array.from(crypto.getRandomValues(new Uint8Array(16)), x=>x.toString(16).padStart(2,"0")).join("");
+const listener = window.jamListener = LS.get("listener", null) || Array.from(crypto.getRandomValues(new Uint8Array(16)), x=>x.toString(16).padStart(2,"0")).join("");
 LS.set("listener", listener);
 function leaveRoom(){
   fetch("/api/leave",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({listener}),keepalive:true}).catch(()=>{});
@@ -1135,7 +1147,8 @@ function render(state) {
     $("likeCount").textContent = (state.likes && state.likes[cur.id]) || "";
     lb.classList.toggle("liked", liked.has(cur.id));
     lb.setAttribute("aria-pressed", String(liked.has(cur.id)));
-    lb.disabled = liked.has(cur.id);
+    lb.setAttribute("aria-label",liked.has(cur.id)?"Unlike this song":"Like this song");
+    lb.disabled = heartPending.has(cur.id);
     lb.onclick = () => like(cur.id);
     // progress
     if (mode === "live" && cur.startedAt && cur.durationSec) {
@@ -1223,9 +1236,10 @@ function render(state) {
   }
   lastFeedKey = key;
 
-  renderList($("queue"), state.queue, false);
+  renderQueue(state.queue);
   renderUpNext(state, privatePlay);
-  renderList($("history"), state.history, true);
+  if(!$("console").hidden && !$("wakePanel").hidden)window.jamLibrary?.render(state);
+  window.jamCrowd?.render(state);
 
   if (s.stats) {
     setCounter($("tubeWritten"), s.stats.written, "written");
@@ -1435,55 +1449,28 @@ $("quickForm").addEventListener("submit", async (e) => {
   } catch { msg.textContent = "the station didn't answer — try again"; }
 });
 
-let wakeShown = 30, lastState = null;
-function renderList(el, tracks, archive) {
-  el.innerHTML = "";
-  if (!tracks.length) {
-    el.innerHTML = archive
-      ? `<div class="empty wake-empty"><img src="${icon("sleep")}" alt=""><span>Recently played songs will appear here.</span></div>`
-      : `<div class="empty">Nothing is queued yet.</div>`;
+function renderQueue(tracks) {
+  const el=$("queue");
+  el.replaceChildren();
+  if(!tracks.length){
+    el.innerHTML='<div class="empty">Nothing is queued yet.</div>';
     return;
   }
-  const shown = archive ? tracks.slice(0, wakeShown) : tracks;
-  shown.forEach((t, i) => {
-    const row = document.createElement("div");
-    row.className = "track-row" + (archive ? " wake-row clickable" : "") + (!archive && t.reserve ? " reserve" : "");
-    const size = archive ? Math.round(Math.max(36, 48 - i * 1.2)) : 0;
-    row.innerHTML = archive
-      ? `<span class="time">${t.airedAt ? fmtTime(t.airedAt) : "B-side"}</span><img class="rowart wake-jelly" loading="lazy" alt="" src="/cover/${t.id}" style="width:${size}px;height:${size}px"><span class="t"><b></b><span></span></span>`
-      : `<img class="rowart" loading="lazy" alt="" src="/cover/${t.id}"><span class="hue" style="color:${hueFor(t.tags)}"></span><span class="t"><b></b><span></span></span>`;
-    row.querySelector("b").textContent = t.title;
-    const src = t.templates && t.templates[0];
-    row.querySelector(".t span").textContent = archive
-      ? `${t.airedAt ? "aired " + fmtTime(t.airedAt) : "saved before airing"} · ${t.durationSec ? fmtDur(t.durationSec) : ""}${src ? ` · grown from ${src.artist}` : ""}`
-      : `${t.reserve ? "Backup · " : ""}${t.tags}${src ? ` · grown from ${src.artist}` : ""}`;
-    const mini = document.createElement("button");
-    mini.className = "mini" + (liked.has(t.id) ? " liked" : "");
-    mini.setAttribute("aria-label", "like this song");
-    mini.setAttribute("aria-pressed", String(liked.has(t.id)));
-    mini.innerHTML = `<img class="miniart" src="${icon("like")}" alt=""> ${((state && state.likes && state.likes[t.id]) || 0)}`;
-    mini.onclick = (e) => { e.stopPropagation(); like(t.id); };
-    row.appendChild(mini);
-    const info = document.createElement("button");
-    info.className = "mini";
-    info.textContent = "ⓘ";
-    info.setAttribute("aria-label", "all the details");
-    info.title = "all the details";
-    info.onclick = (e) => { e.stopPropagation(); openDetail(t); };
-    row.appendChild(info);
-    if (archive) {
-      row.onclick = () => { setConsole(false); playArchive(t); };
-      row.tabIndex = 0;
-      row.onkeydown = e => {if(e.target===row && e.key==="Enter")row.click();};
-    }
-    el.appendChild(row);
-  });
-  if (archive && tracks.length > wakeShown) {
-    const more = document.createElement("button");
-    more.className = "showearlier";
-    more.textContent = "show earlier";
-    more.onclick = () => { wakeShown += 30; render(state); };
-    el.appendChild(more);
+  for(const t of tracks){
+    const row=document.createElement("div");
+    row.className="track-row"+(t.reserve?" reserve":"");
+    row.innerHTML='<img class="rowart" loading="lazy" alt=""><span class="hue"></span><span class="t"><b></b><span></span></span><button class="mini"></button><button class="mini" aria-label="Song details">ⓘ</button>';
+    row.querySelector("img").src="/cover/"+t.id;
+    row.querySelector(".hue").style.color=hueFor(t.tags);
+    row.querySelector("b").textContent=t.title;
+    row.querySelector(".t span").textContent=(t.encore?"Encore · ":t.reserve?"Backup · ":"")+(t.tags||"");
+    const heart=row.querySelector("button");
+    heart.textContent="♥ "+(state.likes[t.id]||0);
+    heart.setAttribute("aria-label",liked.has(t.id)?"Unlike this song":"Like this song");
+    heart.setAttribute("aria-pressed",String(liked.has(t.id)));
+    heart.onclick=()=>like(t.id);
+    row.lastChild.onclick=()=>openDetail(t);
+    el.append(row);
   }
 }
 
@@ -1519,7 +1506,7 @@ audio.onplay = updatePlayBtn;
 audio.onpause = updatePlayBtn;
 let endWait = 0;
 audio.onended = () => {
-  if (mode === "archive") { setMode("live"); return; }
+  if (mode === "archive") { if(!window.jamLibrary?.next())setMode("live"); return; }
   // Only a new broadcast (including another airing of this recording)
   // can restart playback. One listener reaching the end cannot skip for all.
   clearInterval(endWait);
@@ -1546,6 +1533,7 @@ function setMode(m) {
   mode = m;
   archiveTrack = m === "archive" ? archiveTrack : null;
   if (m === "live") {
+    window.jamLibrary?.stop();
     if (location.pathname.startsWith("/s/")) history.replaceState(null,"","/");
     audio.pause(); playingId = null; wantsAudio = true; slept = false; fetchState();
   }
@@ -1890,15 +1878,16 @@ function setConsole(open, restoreFocus = false, view = "live") {
   drawer.hidden = !open;
   $("scrim").hidden = !open;
   $(open && view==="options"?"remoteOptions":"remoteHome").append($("castRemote"));
-  $("consoleTab").setAttribute("aria-expanded", String(open && view==="request"));
+  $("consoleTab").setAttribute("aria-expanded", String(open && view==="history"));
   if (restoreFocus) $("archiveBtn").focus({preventScroll:true});
   if (!open) return;
   drawer.querySelectorAll("[data-view]").forEach(panel=>panel.hidden=panel.dataset.view!==view);
   drawer.querySelectorAll("[data-tab]").forEach(tab=>tab.setAttribute("aria-pressed",String(tab.dataset.tab===view)));
+  if(view==="history")window.jamLibrary?.render(state);
   drawer.scrollTop=0;
 }
 document.querySelectorAll("[data-tab]").forEach(tab=>tab.onclick=()=>setConsole(true,false,tab.dataset.tab));
-$("consoleTab").onclick = () => setConsole(true,false,"request");
+$("consoleTab").onclick = () => setConsole(true,false,"history");
 $("archiveBtn").onclick = () => setConsole(true);
 $("options").onclick = () => setConsole(true,false,"options");
 function setImmersive(active){
@@ -2045,7 +2034,7 @@ function renderUpNext(st, privatePlay) {
   const chip = $("nextChip"), next = q[0];
   chip.hidden = privatePlay || !st.current;
   if (!chip.hidden) {
-    $("nextTitle").textContent = next ? next.title + (next.reserve ? " · backup" : "") : v.bad ? "Studio hit a problem" : v.label === "Resting" ? "Nothing queued yet" : "Studio is " + v.label.toLowerCase();
+    $("nextTitle").textContent = next ? next.title + (next.encore ? " · encore" : next.reserve ? " · backup" : "") : v.bad ? "Studio hit a problem" : v.label === "Resting" ? "Nothing queued yet" : "Studio is " + v.label.toLowerCase();
     chip.classList.toggle("empty", !next);
   }
   tickClocks();
@@ -2057,6 +2046,9 @@ function tickClocks() {
     const el = (serverNow() - cur.startedAt) / 1000;
     $("npBar").style.width = Math.min(100, Math.max(0, el / cur.durationSec * 100)) + "%";
     left = cur.durationSec - el;
+  } else if(cur && mode!=="live" && audio.duration>0){
+    left=audio.duration-audio.currentTime;
+    $("npBar").style.width=(100*audio.currentTime/audio.duration)+"%";
   }
   $("npClock").textContent = left == null ? "" : "−" + mmss(left);
   const t = $("studioTime");
@@ -2072,20 +2064,42 @@ $("vote").addEventListener("click", e => { if (e.target === $("vote") && outside
 $("moment").addEventListener("click", e => { if (e.target === $("moment") && outside(e, $("moment"))) $("closeMoment").click(); });
 function outside(e, el) { const r = el.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; }
 
-async function like(id) {
-  if (liked.has(id)) return;
-  liked.add(id); // synchronous guard: a second tap before the reply lands is the same like
-  try {
-    const r = await fetch("/api/likes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, by: $("byInput").value.trim() }) });
-    if (!r.ok) throw new Error("http " + r.status);
-    const j = await r.json();
-    LS.set("liked", [...liked]); // only a like that landed is remembered
-    if (state) { state.likes[id] = j.likes || (state.likes[id] || 0) + 1; render(state); }
-  } catch {
-    liked.delete(id); // offline tap: un-like it so the next tap retries honestly
-    jamToast("the like did not land — try again when you're back online");
+const heartPending=new Set();
+let heartVersion=0;
+const linkedHearts=(async()=>{
+  if(LS.get("linkedHearts",false))return true;
+  const ids=[...liked].filter(id=>/^[a-f0-9]{16}$/.test(id));
+  for(let i=0;i<ids.length;i+=200){
+    const r=await fetch("/api/library/import",{method:"POST",headers:{"Content-Type":"application/json","X-Jam-Listener":listener},
+      body:JSON.stringify({ids:ids.slice(i,i+200)}),signal:AbortSignal.timeout(3500)});
+    if(!r.ok)return false;
   }
-}
+  LS.set("linkedHearts",true);
+  return true;
+})().catch(()=>false);
+function like(id){return window.jamHeart({id}, !liked.has(id));}
+window.jamReplay=(track,start=0)=>{setConsole(false);playArchive(track,start);};
+window.jamHeart=async function({id},on){
+  if(heartPending.has(id))return false;
+  heartPending.add(id);
+  try{
+    const r=await fetch("/api/likes",{method:"POST",headers:{"Content-Type":"application/json","X-Jam-Listener":listener},
+      body:JSON.stringify({id,liked:on})});
+    if(!r.ok)throw Error();
+    const result=await r.json();
+    heartVersion++;
+    if(on)liked.add(id);else liked.delete(id);
+    LS.set("liked",[...liked]);
+    if(state){state.likes[id]=result.likes;state.myLikes=[...liked];}
+    return true;
+  }catch{
+    jamToast("Couldn’t update your library. Try again.");
+    return false;
+  }finally{
+    heartPending.delete(id);
+    if(state)render(state);
+  }
+};
 
 $("listenerForm").onsubmit = async (e) => {
   e.preventDefault();
@@ -2159,14 +2173,23 @@ function setMediaSession(t) {
 
 /* ------------------------------------------------------------ state loop */
 async function fetchState() {
-  const t0 = Date.now();
+  const linked=await linkedHearts;
+  const t0 = Date.now(), version=heartVersion;
   try {
-    const r = await fetch(joined && wantsAudio && !audio.muted && !slept && mode === "live" ? "/api/state" : "/api/state?preview=1", {headers:{"X-Jam-Listener":listener}});
+    const live=joined && wantsAudio && !audio.muted && !slept && mode==="live";
+    const headers={"X-Jam-Listener":listener};
+    if(live)headers["X-Jam-Country"]=LS.get("country","");
+    const r = await fetch(live ? "/api/state" : "/api/state?preview=1",{headers});
     if (!r.ok) return;
     const t1 = Date.now();
     const st = await r.json();
     if (state?.serverNow > st.serverNow) return;
-    state = st; lastState = st;
+    if(state && version!==heartVersion){st.likes=state.likes;st.myLikes=[...liked];}
+    state = st;
+    if(linked && st.myLikes && !heartPending.size){
+      liked=new Set(st.myLikes);
+      LS.set("liked",[...liked]);
+    }
     clockOffset = st.serverNow - (t0 + (t1 - t0) / 2);
     render(st);
     alignLive(false);
@@ -2228,6 +2251,16 @@ setInterval(() => {
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 </script>
 
+<dialog id="roomDialog" aria-labelledby="roomTitle">
+  <header><h2 id="roomTitle">Listening together</h2><button id="closeRoom">Done</button></header>
+  <div id="places"></div>
+  <label id="countryLabel">Show my flag while listening<select id="country"></select></label>
+  <p id="countryNote">Optional. Only the flag you choose appears in the room and on live reactions.</p>
+  <h3 id="momentsTitle">Moments</h3><div id="momentsList"></div>
+</dialog>
+<div id="rising" aria-hidden="true"></div>
+<script src="/library.js"></script>
+<script src="/crowd.js"></script>
 <script src="/moments.js"></script>
 <script src="/vendor/three-160.min.js"></script>
 <script src="/orrery.js"></script>
@@ -2450,6 +2483,14 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     if(u<.28){float x=sin(u/.28*1.5707963);return x*x;}
     return pow(.5+.5*cos((u-.28)/.72*3.14159265),1.35);
   }`;
+  /* Knots hold the tail's lagged bend as fractions of its length. Smooth hats
+     blend them, so the bend is continuous from the fixed root to the tip. */
+  const TRAIL_GLSL = `vec3 trailAt(float f){
+    float x=clamp(f,0.,1.)*4.;
+    vec4 h=clamp(1.-abs(x-vec4(1.,2.,3.,4.)),0.,1.);
+    h=h*h*(3.-2.*h);
+    return uTrail[0]*h.x+uTrail[1]*h.y+uTrail[2]*h.z+uTrail[3]*h.w;
+  }`;
 
   function makeJelly(scale, cA, cB, strands = 7, halo = false) {
     const group = new THREE.Group();
@@ -2552,15 +2593,17 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     // The oral arms are folded, translucent sheets, separate from the
     // hair-fine fishing tentacles. Each has its own travelling wave.
     const arms = [];
+    const trail = createTrail(THREE);
     if (halo || scale >= .55) {
       const geometry = new THREE.PlaneGeometry(1,1,halo ? 12 : 5,halo ? 94 : 48);
       for(let arm=0;arm<(halo?6:3);arm++){
         const mat=new THREE.ShaderMaterial({
           side:THREE.DoubleSide,transparent:true,depthWrite:false,
           uniforms:{visibility,clock:{value:0},angle:{value:arm*2.4},energy:{value:0},heat:{value:halo?1:0},
-            uSwim:swim.phase,uAmp:swim.amp,uDrag:swim.drag},
-          vertexShader:`uniform float clock, angle, energy; uniform float uSwim,uAmp; uniform vec3 uDrag; varying vec2 v; varying float s;
+            uSwim:swim.phase,uAmp:swim.amp,uDrag:swim.drag,uTrail:{value:trail.knots}},
+          vertexShader:`uniform float clock, angle, energy; uniform float uSwim,uAmp; uniform vec3 uDrag; uniform vec3 uTrail[4]; varying vec2 v; varying float s;
           ${JSTROKE_GLSL}
+          ${TRAIL_GLSL}
           void main(){
             v=uv; float y=1.-uv.y; float x=uv.x*2.-1.;
             float a=angle+1.2*sin(y*4.-clock*.65+angle)+y*3.;
@@ -2572,6 +2615,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
             pt.xz+=vec2(.30*sin(6.*y-clock*.8)+.51*y,.27*cos(y*8.-clock*.6))*y;
             /* soft sheets trail the wake and ripple back along it after each stroke */
             pt+=uDrag*pow(y,1.4)*(1.+.25*sin(y*7.-uSwim*1.0));
+            /* a turn runs down the sheet: the far end still holds its old heading */
+            pt+=trailAt(y)*2.5;
             gl_Position=projectionMatrix*modelViewMatrix*vec4(pt,1.);
           }`,
           fragmentShader:`varying vec2 v;varying float s;uniform float heat,visibility;
@@ -2601,9 +2646,10 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     const threads=new THREE.LineSegments(filaments,new THREE.ShaderMaterial({
       transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
       uniforms:{visibility,uPercussion:percussion,tint:{value:new THREE.Color(cA)},clock:bellMat.uniforms.uTime,
-        energy:bellMat.uniforms.uLevel,heat:bellMat.uniforms.uWarm,uSwim:swim.phase,uAmp:swim.amp,uDrag:swim.drag},
-      vertexShader:`uniform vec4 uPercussion;uniform float clock,energy;uniform float uSwim,uAmp;uniform vec3 uDrag;varying float f,spark;
+        energy:bellMat.uniforms.uLevel,heat:bellMat.uniforms.uWarm,uSwim:swim.phase,uAmp:swim.amp,uDrag:swim.drag,uTrail:{value:trail.knots}},
+      vertexShader:`uniform vec4 uPercussion;uniform float clock,energy;uniform float uSwim,uAmp;uniform vec3 uDrag;uniform vec3 uTrail[4];varying float f,spark;
         ${JSTROKE_GLSL}
+        ${TRAIL_GLSL}
         void main(){
           f=position.x;float a=position.y;
           float len=2.9+.74*sin(a*7.)+.23*cos(a*3.);
@@ -2614,6 +2660,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
             -.12-f*len*(1.+energy*.09)+sin(f*3.14)*.1,
             sin(a)*r+1.04*f*f+.22*f*cos(clock*1.6+f*5.+a*2.));
           p+=uDrag*pow(f,1.6)*(1.+.3*sin(f*6.-uSwim+a*2.));   /* hydrodynamic lag: tips trail the motion */
+          p+=trailAt(f)*(len+.12);   /* the thread hangs on its old course while the bell turns */
           p.y+=rimS*.35*f;
           spark=pow(.5+.5*cos(13.*f-clock*2.9+position.z),15.)*(1.+.8*uAmp*jstroke(uSwim-.6));
           float arrival=1.-pow(uPercussion.x,.44);
@@ -2641,7 +2688,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     }
     group.scale.setScalar(scale);
     scene.add(group);
-    return { group, bell, bellMat, threads, rings, core, coreMat, arms, visibility, swim,
+    return { group, bell, bellMat, threads, rings, core, coreMat, arms, visibility, swim, trail,
       drag: new THREE.Vector3(), wake: new THREE.Vector3() };
   }
 
@@ -2693,6 +2740,10 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   });
   const tintVec = new THREE.Color(), worldTint = new THREE.Color(TAXI.aqua);
   let voyageGlow=0, followed=null, lastTarget=null;
+  window.addEventListener("jam:chorus",({detail})=>{
+    voyage.respond(detail.kind,detail.group);
+    if(detail.group){tapPulse=true;voyageGlow=1;}
+  });
   const previousCenter=new THREE.Vector3(), travelDelta=new THREE.Vector3();
   const sightline=new THREE.Line3(), nearest=new THREE.Vector3();
   const raycaster=new THREE.Raycaster(), pointerNdc=new THREE.Vector2();
@@ -2983,10 +3034,21 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   stick.hidden=true;
   document.body.append(stick);
   let stickId=null,stickX=0,stickZ=0,wasMoving=false;
+  const pivot=createStick({radius:46});
+  const idle=createIdleGuide(35);
+  let settling=false;
+  const noteInput=()=>idle.touch(performance.now()/1000);
+  for(const type of ["pointerdown","pointermove","pointerup","wheel","keydown","touchstart"])
+    window.addEventListener(type,noteInput,{passive:true,capture:true});
+  function placeStick(x,y){
+    stick.style.left=(x-48)+"px";
+    stick.style.top=(y-48)+"px";
+  }
   function restStick(){
     stickId=null;
     stickX=stickZ=0;
     stick.hidden=true;
+    thumb.style.transform="";
   }
   function clearInput(){
     restStick();
@@ -3002,7 +3064,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     if((down.size || pts.size) && !canFly())clearInput();
     const key=code=>Number(down.has(code));
     const axis=voyage.pilot.axis;
-    axis.set(stickX+key("KeyD")-key("KeyA"),
+    // Left and right on the stick turn the swimmer (see `turning`); only
+    // forward and back move it, so a thumb steers like a tiller, not a slide.
+    axis.set(key("KeyD")-key("KeyA"),
       key("KeyE")-key("KeyQ"),
       stickZ+key("KeyS")-key("KeyW")+key("ArrowDown")-key("ArrowUp"));
     voyage.pilot.sprint=!!(key("ShiftLeft")||key("ShiftRight"));
@@ -3065,15 +3129,16 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     moved += Math.abs(dx) + Math.abs(dy);
     if(p.stick && pts.size===1 && !twoFinger && moved>8 && holdStart>=0 && performance.now()-holdStart<390){
       stickId=e.pointerId;
-      stick.style.left=(p.startX-47)+"px";
-      stick.style.top=(p.startY-47)+"px";
+      pivot.begin(p.startX,p.startY);
+      placeStick(p.startX,p.startY);
       stick.hidden=false;
       holdStart=-1;
     }
     if(stickId===e.pointerId){
-      const x=p.x-p.startX,z=p.y-p.startY,range=Math.max(46,Math.hypot(x,z));
-      stickX=x/range;stickZ=z/range;
-      thumb.style.transform="translate("+stickX*34+"px,"+stickZ*34+"px)";
+      const r=pivot.move(p.x,p.y);
+      stickX=r.x;stickZ=r.z;
+      placeStick(pivot.base.x,pivot.base.y);
+      thumb.style.transform="translate("+(p.x-pivot.base.x)*.74+"px,"+(p.y-pivot.base.y)*.74+"px)";
       return;
     }
     if (pts.size === 1 || stickId!==null) {
@@ -3163,6 +3228,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     j.bell.scale.set(1 + pulse, .78 * (1 - pulse * .7), 1 + pulse);
     const live = !!swim && !reduced;
     const stroke = live ? jellyStroke(swim.phase - .45) * swim.amp : 0;
+    j.trail.step(j.group.quaternion, dt, live);
     j.swim.phase.value = live ? swim.phase : 0;
     j.swim.amp.value = live ? swim.amp : 0;
     if (live) {
@@ -3189,7 +3255,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     }
   }
 
-  let swimHeading=0, swimLift=0;
+  let swimHeading=0, swimLift=0, cruiseMix=1;
   function frame(now) {
     frameId = 0;
     if (document.hidden || lost) return;
@@ -3248,7 +3314,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       return ago > 0 && ago < .42 ? Math.sin(ago / .42 * Math.PI) : 0;
     };
     const manual=readFlight();
-    const turning=Number(down.has("ArrowLeft"))-Number(down.has("ArrowRight"));
+    const turning=Number(down.has("ArrowLeft"))-Number(down.has("ArrowRight"))-stickX;
     if(turning)yaw+=turning*dt*1.95;
     // Camera elevation and the over-the-shoulder offset are composition
     // choices. Swimming forward must not slowly steer us into a dive.
@@ -3264,6 +3330,17 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     const pilotPhase=selected?.swim.phase.value || 0;
     voyage.pilot.thrust=.76+.68*jellyStroke(pilotPhase);
     const steering=manual || flying;
+    // Quiet for 35 s while flying by hand: hand the swim back to the guide.
+    // Velocity and camera already ease, so only the look offset needs unwinding.
+    const busy=steering || turning!==0 || pts.size>0 || stickId!==null || down.size>0 || !canFly();
+    if(idle.update(now/1000,busy,voyage.free)){voyage.resumeTour();settling=true;}
+    if(busy)settling=false;
+    if(settling){
+      const k=1-Math.exp(-dt*.9);
+      yaw=((yaw+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;
+      yaw-=yaw*k;pitch-=pitch*k;panX-=panX*k;panY-=panY*k;
+      if(Math.abs(yaw)+Math.abs(pitch)+Math.abs(panX)+Math.abs(panY)<.004){yaw=pitch=panX=panY=0;settling=false;}
+    }
     // A turn in place changes the swimmer's heading as well as the camera.
     if(turning && !manual)voyage.brake();
     if(voyage.free && !manual && !flying && (turning || pts.size===1 && moved>8))
@@ -3294,7 +3371,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     }
     shoal.update(voyage.origin,voyage.velocity,selected,t,step,voyage.music,jellyStroke,voyage.hovering?voyage.pilot.aim:null);
     for(const b of shoal.bodies){
-      if(!b.active)continue;
+      if(!b.active){b.j.trail.reset();continue;}
       const {j,swim,phase}=b, main=j===selected;
       const ripple=pulseAt(j.group.position.length()*.052);
       const pressure=main ? Math.max(beatHit,voyage.pilot.contact) : voyage.pressureAt(j.group.position);
@@ -3328,7 +3405,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
         lastTarget.traverse(o=>{if(o.material)o.material.depthTest=true;});
       if(!riding)targetGroup.traverse(o=>{if(o.material)o.material.depthTest=false;});
     }
-    const cruise=voyage.free || reduced || followed ? 0 : 1;
+    const cruiseGoal=voyage.free || reduced || followed ? 0 : 1;
+    cruiseMix=!worldFrames || reduced || followed ? cruiseGoal : cruiseMix+(cruiseGoal-cruiseMix)*(1-Math.exp(-dt*1.4));
+    const cruise=cruiseMix;
     const sight=voyage.encounter, point=sight.point;
     const attention=cruise*sight.weight;
     const angleToSubject=Math.atan2(targetGroup.position.x-point.x,Math.max(6,targetGroup.position.z-point.z));

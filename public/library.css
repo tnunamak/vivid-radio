@@ -1,0 +1,31 @@
+/* Library: loads after player.css; reuses the Wake row look. */
+.lib-search {
+  width: 100%; box-sizing: border-box; background: rgba(4,11,19,.55); color: var(--text);
+  border: 1px solid var(--border); border-radius: 12px; padding: 11px 14px;
+  font: 400 16px var(--sans, system-ui); /* 16px keeps iOS from zooming on focus */
+}
+.lib-search:focus { outline: none; border-color: var(--aqua); box-shadow: 0 0 0 3px rgba(130,217,223,.15); }
+.lib-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 6px; }
+.lib-sorts { display: flex; gap: 6px; }
+.lib-chip, .lib-mix {
+  min-height: 36px; padding: 0 13px; border-radius: 999px; background: transparent; color: var(--muted);
+  border: 1px solid var(--border); font: 600 11px var(--mono); letter-spacing: .06em; cursor: pointer;
+}
+.lib-chip.on { color: var(--ink); background: var(--aqua); border-color: var(--aqua); }
+.lib-mix { color: var(--coral); }
+.lib-mix.on { color: var(--ink); background: var(--coral); border-color: var(--coral); }
+.lib-mix::before { content: "∞ "; }
+.lib-now {
+  margin: 6px 0; padding: 8px 12px; border-radius: 10px; font: 600 11px var(--mono); color: var(--coral);
+  background: rgba(241,180,190,.1); border: 1px dashed rgba(241,180,190,.4);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.lib-row { min-height: 56px; padding-left: 10px; }
+.lib-art { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex: 0 0 44px; }
+.lib-heart { min-height: 36px; min-width: 52px; }
+.lib-row.lib-playing { border-left-color: var(--coral); background: rgba(241,180,190,.08); }
+.lib-row.lib-playing .t span { color: var(--coral); }
+.lib-list { transition: opacity .15s; }
+.lib-list.lib-stale { opacity: .55; }
+.lib-more { width: 100%; min-height: 44px; }
+@media (prefers-reduced-motion: reduce) { .lib-list { transition: none; } }

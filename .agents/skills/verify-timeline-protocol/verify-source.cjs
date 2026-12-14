@@ -7,7 +7,7 @@ const crypto = require("node:crypto");
 const src = fs.readFileSync(process.argv[2] || "server.js", "utf8");
 const sourceSha = crypto.createHash("sha256").update(src).digest("hex");
 const mutation = process.argv[3] || "none";
-const expectedSrc = "e3b70f383750fbd6a474734ff2f3bf5c5fc833f72ea165f6b7f062de2108d9ea";
+const expectedSrc = "afc2d2617e3d4c11bedf7543c8686c89ff560f865b65a533ac9a495a71a52985";
 if (!["none","trim-scratch","hold-scratch"].includes(mutation)) throw Error("unknown mode");
 function extract(name) {
   const re = new RegExp("^(?:async )?function " + name + "\\([\\s\\S]*?^\\}", "m");
@@ -41,10 +41,10 @@ function create({ cur = null, start = 0, q = [], h = [], disk = {}, target = 2, 
     CONFIG:{dataDir:"/data",songLenMin:1, historyLimit:1, queueTarget:target, idleGraceMs:GRACE, archiveScan:50},
     fs:{
       readdirSync:()=>[...entries.keys()],
-      existsSync:p=>{const [a,n]=lookup(p);return !!a&&(n==="meta.json"?a.meta!==false:!!a.playable);},
+      existsSync:p=>{if(/^\/tracks\/[^/]+$/.test(p))return entries.has(p.split("/").at(-1));const [a,n]=lookup(p);return !!a&&(n==="meta.json"?a.meta!==false:!!a.playable);},
       statSync:p=>{const [a]=lookup(p);if(!a||a.meta===false)throw Error("missing");return {mtimeMs:a.mtime};},
       readFileSync:p=>{const [a,n]=lookup(p);if(!a||a.meta===false||n!=="meta.json")throw Error("missing");return JSON.stringify({title:a.title??"test", durationSec:a.dur, file:"audio.mp3"});},
-      rmSync:p=>{const id=p.split("/").at(-1);retired.push(id);entries.delete(id);},
+      renameSync:(p,to)=>{const id=p.split("/").at(-1);assert.equal(to,"/data/library/"+id);retired.push(id);entries.delete(id);},
     },
     Date:class extends Date { static now(){return t;} },
     emit:()=>{}, saveState:()=>{saves.push(t);}, setStage:()=>{},

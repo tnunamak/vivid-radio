@@ -72,6 +72,8 @@ function loadState() {
       typeof h === "string" ? { id: h, airedAt: null } : h);
     state.events = Array.isArray(s.events) ? s.events : [];
     state.current = s.current && s.current.id ? s.current : null;
+    state.hearts = s.hearts || {};
+    state.lastAir = s.lastAir || {};
     state.likes = s.likes && typeof s.likes === "object" ? s.likes : {};
     state.stats = Object.assign({ written: 0, faded: 0, startedAt: Date.now() }, s.stats);
     lastSeen = Number(s.lastSeen) || 0;
@@ -563,6 +565,11 @@ function reservePicks(n) {
   const ranked = archiveIds().filter((id) => !taken.has(id))
     .map((id, i) => ({ id, i, at: aired.get(id) ?? 0 }))
     .sort((x, y) => x.at - y.at || x.i - y.i);
+  // An encore can lead the reserve after at least six other airings.
+  // A fresh recording always has priority, even after the vote comes in.
+  const cooling = new Set(state.history.slice(0,6).map(h=>h.id));
+  const votes = row => row.at && !cooling.has(row.id) && state.likes?.[row.id]>=2 ? state.likes[row.id] : 0;
+  ranked.sort((a,b)=>votes(b)-votes(a));
   const picks = [];
   for (const c of ranked) {
     if (picks.length >= n) break;
@@ -629,7 +636,15 @@ function advanceTimeline(now = Date.now(), quiet = false, successor = null) {
       const kept = state.history.slice(0, CONFIG.historyLimit).map((h) => h.id);
       for (const old of state.history.slice(CONFIG.historyLimit).map((h) => h.id)) {
         if (keep.has(old) || kept.includes(old)) continue;
-        fs.rmSync(path.join(TRACKS_DIR, old), { recursive: true, force: true });
+        // The library is on the same volume. Moving a song releases its
+        // rotation slot without copying audio or breaking a saved replay.
+        const src=path.join(TRACKS_DIR,old);
+        if(!fs.existsSync(src))continue;
+        try {
+          fs.renameSync(src,path.join(CONFIG.dataDir,"library",old));
+          const last=state.history.find(h=>h.id===old);
+          (state.lastAir ||= {})[old]=last?.airedAt || null;
+        } catch(e) { console.warn("[jam] retained in rotation directory", old, e.code); }
         invalidateArchive();
       }
       state.history = state.history.slice(0, CONFIG.historyLimit);
@@ -783,7 +798,9 @@ async function engineLoop() {
 // ---------------------------------------------------------------- http
 function recordDirectory(id) {
   const active = path.join(TRACKS_DIR,id);
-  return fs.existsSync(path.join(active, "meta.json")) ? active : path.join(CONFIG.dataDir,"shared",id);
+  if(fs.existsSync(path.join(active,"meta.json")))return active;
+  const saved=path.join(CONFIG.dataDir,"library",id);
+  return fs.existsSync(path.join(saved,"meta.json")) ? saved : path.join(CONFIG.dataDir,"shared",id);
 }
 
 function trackInfo(id) {
@@ -794,6 +811,8 @@ function trackInfo(id) {
 
 const app = express();
 app.use(express.json());
+const audience=require("./room").createRoom({app,dir:CONFIG.dataDir,current:()=>state.current,trackInfo});
+const catalog=require("./catalog").installCatalog(app,CONFIG.dataDir,()=>state,trackInfo,recordDirectory,saveState);
 require("./tv").installTV(app);
 app.get("/tv", (_req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
 require("./moments").installMoments(app,CONFIG.dataDir,TRACKS_DIR,trackInfo);
@@ -834,10 +853,14 @@ function studioReport(now, upcoming) {
 const room = require("./skip-votes").skipVotes();
 app.post("/api/leave", (req,res) => {
   room.leave(req.body?.listener);
+  audience.leave(req.body?.listener);
   res.sendStatus(204);
 });
 app.get("/api/state", (req, res) => {
+  const listener=req.get("X-Jam-Listener");
+  res.set("Cache-Control","private, no-store");
   if (req.query.preview !== "1") {
+    audience.touch(listener,req.get("X-Jam-Country"));
     markPresent();
     advanceTimeline();
   }
@@ -881,8 +904,10 @@ app.get("/api/state", (req, res) => {
     },
     current: cur,
     likes: state.likes,
+    myLikes: catalog.mine(listener),
+    audience: audience.report(cur?.id,req.query.preview==="1"?null:listener),
     listeners: listeners.map((l) => ({ name: l.name, songCount: l.songs.length, addedAt: l.addedAt })),
-    queue: upcoming.map(({ id, reserve }) => ({ ...trackInfo(id), reserve })),
+    queue: upcoming.map(({ id, reserve }) => ({ ...trackInfo(id), reserve, encore:reserve && state.likes[id]>=2 && state.history.some(h=>h.id===id && h.airedAt) })),
     studio: studioReport(now, upcoming),
     history: state.history.filter((h,i,all)=>all.findIndex(other=>other.id===h.id)===i).slice(0, 24).map((h) =>
       Object.assign(trackInfo(h.id) || {}, { airedAt: h.airedAt })).filter((t) => t.id),
@@ -975,16 +1000,6 @@ app.post("/api/taste-quick", async (req, res) => {
     : `Station retuned: "${q}" — the catalog didn't answer${catalogAnswered ? " with a match" : ""}, so your words are the lens`);
   res.json({ ok: true, shelf, songs: picked.length, genre, fallback: !shelf,
     partial, catalogAnswered, terms, resolvedTerms, unresolvedTerms, directive });
-});
-
-app.post("/api/likes", (req, res) => {
-  const id = String(req.body.id || "");
-  if (!trackInfo(id)) return res.status(404).json({ error: "unknown track" });
-  state.likes[id] = (state.likes[id] || 0) + 1;
-  const by = String(req.body.by || "").trim().slice(0, 40);
-  const t = trackInfo(id);
-  emit("like", `Someone${by ? ` (${by})` : ""} liked "${t.title}" — ${state.likes[id]} total`);
-  res.json({ likes: state.likes[id] });
 });
 
 function retune(text, by, influence) {
@@ -1127,6 +1142,7 @@ app.get("/cover/:id", (req, res) => {
 
 // ---------------------------------------------------------------- start
 fs.mkdirSync(TRACKS_DIR, { recursive: true });
+fs.mkdirSync(path.join(CONFIG.dataDir,"library"), {recursive:true});
 
 if (!CONFIG.apiKey) {
   console.error("[jam] WARNING: AZIZAM_API_KEY not set — generation will fail.");

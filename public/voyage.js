@@ -240,7 +240,7 @@ window.createVoyage = function (THREE, scene) {
     return pressure;
   }
   const common=`
-    uniform vec4 fronts[3],rhythm;
+    uniform vec4 fronts[3],rhythm,chorus;
     uniform sampler2D score;
     uniform float wakeSize, clock, low, voice, air, pulse, front, glide;
     uniform vec3 origin,source,swimmer,visitor,driftSpeed,sunlight;
@@ -301,6 +301,35 @@ window.createVoyage = function (THREE, scene) {
 
   // A pair of eddies sheds fine filaments behind the swimmer. One instanced
   // ribbon draw, culled entirely at rest and when nobody is in control.
+  // One draw for all spectators. A reaction sends a luminous thread from
+  // behind the pilot. A second listener opens the threads into a rose.
+  field.chorus={value:new THREE.Vector4(10,0,0,0)};
+  const chorus=field.chorus.value;
+  function respond(kind,group){
+    if(chorus.y && chorus.x<3 && !group)return;
+    chorus.set(0,group?1:0,({heart:0,fire:1,tears:2,wow:3})[kind]??0,1);
+  }
+  const petals=batch(new THREE.PlaneGeometry(1,1,72,2),24,`
+    float age=chorus.x;
+    float bloom=chorus.y;
+    float a=6.283185*i/24.+.46*age;
+    float trail=age-u*.48;
+    float opening=smoothstep(.0,1.35,trail);
+    float radius=mix(1.1+1.25*trail,1.2+opening*(4.9+1.9*cos(a*6.-age*3.)),bloom);
+    radius+=(v-.5)*(.04+.13*bloom)+.13*sin(8.*u+i+clock);
+    a+=1.6*u+trail*(.8+.36*bloom);
+    vec2 shell=radius*vec2(cos(a),sin(a));
+    vec3 local=vec3(shell,1.-trail*3.+sin(i*2.+trail*2.)*1.25);
+    p=swimmer+local*mat3(viewMatrix);
+    key=chorus.z;
+    glow=(.42+.58*pow(1.-u,3.))*smoothstep(0.,.26,trail)
+      *(1.-smoothstep(.7+1.4*bloom,1.6+2.*bloom,age))*step(i,4.+19.*bloom);
+  `,`
+    vec3 tone=key<.5?vec3(1.,.19,.35):key<1.5?vec3(1.,.52,.09):key<2.5?vec3(.28,.88,1.):vec3(.74,.38,1.);
+    col=mix(tone,vec3(1.,.92,.73),pow(1.-u,7.))*1.7;
+    alpha=glow*(1.-abs(v*2.-1.));
+  `);
+  petals.visible=false;
   const streamers=batch(new THREE.PlaneGeometry(1,1,36,1),12,`
     vec3 tail=-driftSpeed/max(.01,length(driftSpeed));
     vec3 side=normalize(cross(tail,abs(tail.y)>.98?vec3(1.,0.,0.):vec3(0.,1.,0.)));
@@ -917,6 +946,8 @@ window.createVoyage = function (THREE, scene) {
   }
 
   function update(t,dt,camera,bands,energy,onset,wave,steering,tier,events) {
+    chorus.x+=dt;
+    petals.visible=dt>0 && chorus.x<(chorus.y?3.6:1.6);
     soundtrack(dt,events);
     ribbons.visible=fronts.some(f=>f.w>=0 && f.w<14);
     if(pilot.sun)field.sunlight.value.copy(pilot.sun);
@@ -993,5 +1024,5 @@ window.createVoyage = function (THREE, scene) {
       +Math.sin(Math.hypot(x,z)*.66-t*.61)*.21+Math.sin(z*.067+.5)*7;
     return wrap(origin.y+eye.y-h,36);
   }
-  return {pilot,mounts,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,music,encounter,resumeTour,toggleHover,get hovering(){return hovering;},get free(){return free;},get glide(){return glide;}, get distance(){return distance;}};
+  return {pilot,mounts,respond,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,music,encounter,resumeTour,toggleHover,get hovering(){return hovering;},get free(){return free;},get glide(){return glide;}, get distance(){return distance;}};
 };

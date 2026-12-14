@@ -7,7 +7,7 @@
     "start": "node server.js",
     "taste": "python3 scripts/build_taste.py",
     "index": "python3 scripts/index_styles.py",
-    "test": "node --test director.test.js station.test.js tv.test.js voyage.test.js weather.test.js rhythm.test.js scripts/lyric-ballot.test.cjs scripts/eval/score.test.cjs"
+    "test": "node --test room.test.js library.test.js shoal.test.js director.test.js station.test.js tv.test.js voyage.test.js weather.test.js rhythm.test.js scripts/lyric-ballot.test.cjs scripts/eval/score.test.cjs"
   },
   "dependencies": {
     "express": "^4.21.0",

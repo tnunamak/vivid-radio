@@ -17,13 +17,13 @@ The launcher runs `npx -y everystate@0.4.2 Spec.tla` in temporary test directori
 
 ## Coverage and sync
 
-Synced to `server.js`: Git blob `cc8d992e699b46194c6f9579c87d63fa8a4bb691`, SHA-256 `e3b70f38…d9ea` (the digest the harness prints as `PIN MATCH`). At that digest:
+Synced to `server.js`: Git blob `5f1de9ae42bfdd3bb1ec46eeef8eb8f82417c643`, SHA-256 `afc2d261…2985` (the digest the harness prints as `PIN MATCH`). At that digest:
 
-- `advanceTimeline`, `nextUp`, `reservePicks`, `dropUnplayableQueue` and the history trim (508–640): an expired track is archived only when a successor exists, either the queue head or the least-recently-aired playable archive song (never-aired first, newest first; on-air and queued songs and songs without audio are skipped). With no successor the current track loops at its shared offset. The refill (`refillTank`) is gone; its job moved into `nextUp`.
-- The 10-second media recovery tick (641): a vanished current is dropped without archiving and replaced through the same path. It is not gated by presence, unlike the 1-second tick (1173).
-- `hasListeners`, `holdIdleClock`, `markPresent` (507–521) and the boot pair `holdIdleClock(...); advanceTimeline();` (1136): time with nobody tuned in is not spent from the song, once, on return and on boot. The TLA+ model represents only the 90-second window as two discrete units; the hold arithmetic is checked on the real functions.
+- `advanceTimeline`, `nextUp`, `reservePicks`, `dropUnplayableQueue` and the history trim (524–655): an expired track is archived only when a successor exists, with the queue head first. Reserve songs with two or more hearts qualify for an encore after six other airings, ranked by heart count. Otherwise never-aired songs come first, then least recently aired. History trim moves unreferenced recordings into the library. With no successor the current track loops at its shared offset. The refill (`refillTank`) is gone; its job moved into `nextUp`.
+- The 10-second media recovery tick (656): a vanished current is dropped without archiving and replaced through the same path. It is not gated by presence, unlike the 1-second tick (1189).
+- `hasListeners`, `holdIdleClock`, `markPresent` (509–523) and the boot pair `holdIdleClock(...); advanceTimeline();` (1152): time with nobody tuned in is not spent from the song, once, on return and on boot. The TLA+ model represents only the 90-second window as two discrete units; the hold arithmetic is checked on the real functions.
 - `generateTrack`'s publish and `engineLoop`'s admission/release (744–780): a published track counts once toward the tank bound; the real admission test (`queue + inFlight >= queueTarget`) is conservatively stricter until `finally` decrements `inFlight`.
-- The finite model has four track IDs, two worker loops, two queue slots, a one-entry history cap and five clock values. The successor is chosen nondeterministically among playable archive songs, which over-approximates the ranking; the real ranking is asserted on the extracted source. It does not prove browser synchronization, file durability, HTTP/admin handlers (`/api/skip` is outside both checks), render fidelity, real timing or cross-process behavior.
+- The finite model has four track IDs, two worker loops, two queue slots, a one-entry history cap and five clock values. The successor is chosen nondeterministically among playable archive songs, which over-approximates the ranking; the extracted source checks the baseline ranking and station.test.js covers encore priority. It does not prove browser synchronization, file durability, HTTP/admin handlers (`/api/skip` is outside both checks), render fidelity, real timing or cross-process behavior.
 
 ## Read the result
 

@@ -1,0 +1,52 @@
+#crowdBar[hidden], #reactions[hidden], #roomCount[hidden], #momentRail[hidden], #countryLabel[hidden] {display:none}
+#roomCount,#crowdBar,#roomDialog,#momentRail {pointer-events:auto;font-family:system-ui;color:#fff7eb}
+#roomCount,#crowdBar button,#roomDialog button,#momentRail {cursor:pointer;border:0;color:inherit;background:none}
+#roomCount,#reactNow,#nudge,#reactions {
+  background:linear-gradient(115deg,#101728cc,#10132599);border:1px solid #e4faff40;
+  border-radius:28px;backdrop-filter:blur(18px);box-shadow:inset 0 1px #ffffff08,0 4px 18px #0002;
+}
+#roomCount {position:fixed;right:18px;top:calc(env(safe-area-inset-top) + 65px);z-index:45;padding:8px 13px;font:550 12px/18px system-ui;max-width:49vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#roomCount::before {content:"";display:inline-block;width:6px;height:6px;background:#96f2d9;border-radius:50%;box-shadow:0 0 9px #7df7cc;margin:0 8px 2px 0}
+#remoteHome:has(#castRemote:not([hidden])) ~ #roomCount {top:calc(159px + env(safe-area-inset-top))}
+#crowdBar {display:flex;align-items:center;gap:10px;position:relative;margin:0 4px 16px}
+#nudge {display:flex;flex:1;min-width:0;align-items:center;padding:0 4px 0 15px;height:44px;margin:0}
+#nudge:focus-within {border-color:#9be9dd;background:#0b1524ed}
+#nudgeText {background:transparent!important;border:none!important;box-shadow:none!important;outline:none;width:0;min-width:0;flex:1;height:100%;padding:0;font:450 16px/1.25 system-ui;color:#fff7eb;letter-spacing:-.02em;text-overflow:ellipsis}
+#nudgeText::placeholder {color:#e3e6ed;font-size:14px}
+#nudge button {width:34px;height:34px;flex:none;background:#ffffff1c;border-radius:50%;font:500 22px system-ui;line-height:1}
+#nudge:has(input:valid) button {color:#10222c;background:#a5f3db}
+#nudgeHint {display:none;position:absolute;left:10px;bottom:calc(100% + 8px);font:550 12px system-ui;text-shadow:0 1px 8px #000,0 0 3px #000}
+#nudge:focus-within #nudgeHint {display:block}
+#crowdBar #reactNow {display:grid;place-items:center;width:44px;height:44px;background:#121627bd;border:1px solid #fff4}
+#crowdBar #reactNow[aria-expanded=true] {background:#e0faf3;color:#0e192b}
+#reactNow:disabled {opacity:.55}
+#reactions {position:absolute;bottom:calc(100% + 10px);right:0;background:#0c142af5;padding:3px;display:flex;gap:3px}
+#reactions button {width:49px;height:46px;font-size:25px;border-radius:50%}
+#reactions button:hover,#reactions button:focus-visible {background:#fff2;transform:translateY(-2px)}
+.shell .np .np-progress {overflow:visible;margin-bottom:0;height:3px}
+#momentRail {position:absolute;inset:-10px 0;width:100%;padding:0}
+#momentRail span {position:absolute;top:50%;width:4px;border-radius:4px;transform:translate(-50%,-50%);box-shadow:0 0 5px #0d102e}
+#roomDialog {margin:auto;width:min(420px,92vw);box-sizing:border-box;max-height:75dvh;background:linear-gradient(155deg,#19243c,#080e1c);border:1px solid #fff3;border-radius:24px;box-shadow:0 20px 80px #0009;padding:22px;text-align:left;overscroll-behavior:contain}
+#roomDialog::backdrop {background:#0206168c;backdrop-filter:blur(5px)}
+#roomDialog header,#countryLabel {display:flex;align-items:center;justify-content:space-between;gap:12px}
+#roomDialog h2 {font:650 21px system-ui;letter-spacing:-.04em;margin:0}
+#roomDialog #closeRoom {font:600 14px system-ui;color:#b5eedf;padding:10px 0}
+#roomDialog h3 {font:600 15px system-ui;color:#ffc6a4;margin:22px 0 7px}
+#places {margin:8px 0 22px;font:500 15px/1.6 system-ui}
+#countryLabel {font-size:14px;border-top:1px solid #fff2;padding-top:16px}
+#country {max-width:48%;background:#10192b;border:1px solid #fff4;border-radius:9px;color:#fff;font-size:16px;padding:7px}
+#countryNote,#momentsList {color:#c2cbdc;font:400 13px/1.55 system-ui}
+#momentsList button {display:block;text-align:left;width:100%;padding:13px 0;border-bottom:1px solid #fff2;font:550 15px system-ui;color:#fcf5ed}
+#rising {position:fixed;z-index:42;bottom:calc(var(--dock,32px) + 280px);right:max(9vw,calc(50vw - 202px));pointer-events:none}
+#rising span {position:absolute;right:0;bottom:0;animation:rise 2.5s ease-out both;white-space:nowrap;font-size:27px;filter:drop-shadow(0 1px 6px #10142aaa)}
+#rising span.together {font-size:39px}
+@keyframes rise {0%{transform:scale(.5);opacity:0}12%{opacity:1}70%{opacity:1}100%{transform:translate(var(--drift),-170px) scale(1.1);opacity:0}}
+@media(prefers-reduced-motion:reduce){#rising span{animation:none}}
+@media(max-height:550px){
+  #crowdBar {margin-bottom:8px}
+  #roomCount {top:calc(env(safe-area-inset-top) + 51px)}
+  #crowdBar:focus-within {position:fixed;left:0;right:0;bottom:0;z-index:6}
+}
+@media(max-width:360px){#nudgeText::placeholder{font-size:12px}#crowdBar{gap:6px}#roomCount{max-width:41vw}}
+body:has(#console:not([hidden]),#sheet:not([hidden])) #rising{visibility:hidden}
+@media(max-width:450px){body:has(#release:not([hidden])) #roomCount{display:none}}

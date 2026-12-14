@@ -27,7 +27,8 @@ function installMoments(app, root, tracks, readTrack) {
     const tmp = fs.mkdtempSync(path.join(saved, ".staging-"));
     try {
       for (const name of [track.file, track.cover].filter(Boolean)) {
-        fs.linkSync(path.join(tracks, id, name), path.join(tmp, name));
+        const source = fs.existsSync(path.join(tracks,id,name)) ? tracks : path.join(root,"library");
+        fs.linkSync(path.join(source, id, name), path.join(tmp, name));
       }
       const { title, tags, lyrics, timings, caption, note, durationSec, file, cover } = track;
       fs.writeFileSync(
