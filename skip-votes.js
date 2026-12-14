@@ -1,5 +1,6 @@
 // Presence is per browser. Votes belong to a single airing, even on repeat.
 // A departure can lower the threshold but only a vote can trigger a skip.
+// One active listener is a majority of one: their vote skips at once.
 function skipVotes(now = Date.now) {
   const active = new Map();
   const votes = new Set();
@@ -27,7 +28,9 @@ function skipVotes(now = Date.now) {
   }
   function vote(current, request, ready) {
     const { listener, id, startedAt } = request;
-    snapshot(current, listener);
+    // Pressing skip is itself a sign of life: a browser whose background timers
+    // were throttled past the presence window must not find its own button dead.
+    snapshot(current, listener, Boolean(current && current.id === id && current.startedAt === startedAt));
     if (
       !current ||
       !ready ||

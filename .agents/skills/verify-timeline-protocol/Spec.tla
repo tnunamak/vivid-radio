@@ -10,7 +10,6 @@ Target == 2
 HistoryLimit == 1
 MaxNow == 4
 PresenceWindow == 2
-Age(id) == CASE id = "A" -> 1 [] id = "B" -> 2 [] id = "C" -> 3 [] OTHER -> 4
 Duration(id) == IF id = "B" THEN 2 ELSE 1
 SeqSet(xs) == {xs[i] : i \in 1..Len(xs)}
 Take(xs,n) == SubSeq(xs,1,n)
@@ -20,7 +19,6 @@ Reserved == {w \in Workers : s.phase[w] \in {"render","published"}}
 Listening == s.now < s.presentUntil
 Refs(cur,q,h) == (IF cur = Empty THEN {} ELSE {cur}) \cup SeqSet(q) \cup SeqSet(h)
 Protected(s0) == Refs(s0.cur,s0.q,s0.h)
-NewestMeta(ms) == CHOOSE id \in ms : \A x \in ms : Age(x) <= Age(id)
 StaleMedia == [now |-> 0, presentUntil |-> 0, cur |-> Empty, start |-> 0,
   q |-> <<>>, h |-> <<>>, disk |-> {"A"}, meta |-> {"A","B"}, gen |-> FALSE,
   phase |-> [w \in Workers |-> "idle"], recovery |-> FALSE, clockOK |-> TRUE]
@@ -35,30 +33,37 @@ Init ==
               Seed(<<>>,"A",<<>>,TRUE),
               Seed(<<>>,Empty,<<>>,FALSE)}
 Tick == /\ s.now < MaxNow /\ s' = [s EXCEPT !.now = @+1]
-ShouldSwitch == Len(s.q)>0 /\ (s.cur=Empty \/ s.now-s.start>=Duration(s.cur))
+\* Followers is nextUp(): the queue head, else a playable archive song that is neither queued nor on air.
+\* The real ranking (least recently aired) is checked on the extracted source; the model over-approximates it.
+Followers == IF Len(s.q)>0 THEN {Head(s.q)} ELSE s.disk \ Refs(s.cur,s.q,<<>>)
+Expired == s.cur # Empty /\ s.now-s.start >= Duration(s.cur)
+Moves == Followers # {} /\ (s.cur=Empty \/ Expired)
+Step(kind, change, f) ==
+  LET cur == IF change THEN f ELSE s.cur
+      q == IF change /\ Len(s.q)>0 THEN Tail(s.q) ELSE s.q
+      allHist == IF change /\ s.cur # Empty THEN <<s.cur>> \o s.h ELSE s.h
+      hist == IF change /\ Len(allHist)>HistoryLimit THEN Take(allHist,HistoryLimit) ELSE allHist
+      old == IF change /\ Len(allHist)>HistoryLimit THEN SeqSet(Drop(allHist,HistoryLimit)) ELSE {}
+      deletable == IF Bug = "trim" THEN old ELSE old \ Protected([s EXCEPT !.cur=cur, !.q=q, !.h=hist])
+      start == IF change THEN s.now ELSE IF Expired /\ Followers = {}
+               THEN s.now-(s.now-s.start)%Duration(s.cur) ELSE s.start
+  IN s'=[s EXCEPT !.cur=cur, !.q=q, !.h=hist, !.disk=@ \ deletable, !.meta=@ \ deletable,
+          !.start=start, !.presentUntil=IF kind="request" THEN s.now+PresenceWindow ELSE @,
+          !.clockOK=@ /\ (kind # "timer" \/ Listening \/ (cur=s.cur /\ start=s.start /\ q=s.q))]
 Advance(kind) ==
   /\ kind # "timer" \/ Listening \/ Bug = "idle"
   /\ kind # "boot" \/ \A w \in Workers : s.phase[w]="idle"
-  /\ LET change == ShouldSwitch
-         expired == s.cur # Empty /\ s.now-s.start >= Duration(s.cur)
-         cur == IF change THEN Head(s.q) ELSE s.cur
-         q == IF change THEN Tail(s.q) ELSE s.q
-         allHist == IF change /\ s.cur # Empty THEN <<s.cur>> \o s.h ELSE s.h
-         hist == IF change /\ Len(allHist)>HistoryLimit THEN Take(allHist,HistoryLimit) ELSE allHist
-         old == IF change /\ Len(allHist)>HistoryLimit THEN SeqSet(Drop(allHist,HistoryLimit)) ELSE {}
-         deletable == IF Bug = "trim" THEN old ELSE old \ Protected([s EXCEPT !.cur=cur, !.q=q, !.h=hist])
-         start == IF change THEN s.now ELSE IF expired /\ Len(s.q)=0
-                  THEN s.now-(s.now-s.start)%Duration(s.cur) ELSE s.start
-     IN s'=[s EXCEPT !.cur=cur, !.q=q, !.h=hist, !.disk=@ \ deletable, !.meta=@ \ deletable,
-             !.start=start, !.presentUntil=IF kind="request" THEN s.now+PresenceWindow ELSE @,
-             !.clockOK=@ /\ (kind # "timer" \/ Listening \/ (cur=s.cur /\ start=s.start /\ q=s.q))]
+  /\ IF Moves THEN \E f \in Followers : Step(kind, TRUE, f) ELSE Step(kind, FALSE, Empty)
+\* The 10-second tick: a vanished current is dropped without archiving, then advanceTimeline fills it.
 Recover ==
   /\ s.cur=Empty \/ s.cur \notin s.disk
-  /\ LET eligible == IF Bug="refill-rank" THEN s.meta ELSE s.meta \cap s.disk
-         best == IF eligible={} THEN Empty ELSE NewestMeta(eligible)
-         chosen == IF Len(s.q)=0 /\ best \in s.disk THEN best ELSE Empty
-     IN s'=[s EXCEPT !.cur=chosen,
-             !.start=IF chosen=Empty THEN @ ELSE s.now, !.recovery=TRUE]
+  /\ IF Len(s.q)>0
+     THEN s'=[s EXCEPT !.cur=Head(s.q), !.q=Tail(s.q), !.start=s.now, !.recovery=TRUE]
+     ELSE LET eligible == IF Bug="refill-rank" THEN s.meta ELSE s.disk
+          IN IF eligible={} THEN s'=[s EXCEPT !.cur=Empty, !.recovery=TRUE]
+             ELSE \E c \in eligible :
+                    s'=[s EXCEPT !.cur=IF c \in s.disk THEN c ELSE Empty,
+                                 !.start=IF c \in s.disk THEN s.now ELSE @, !.recovery=TRUE]
 Start(w) ==
   /\ s.phase[w]="idle" /\ ~s.gen /\ Listening
   /\ Len(s.q) + (IF Bug="reservation" THEN 0 ELSE Cardinality(Reserved)) < Target
@@ -91,5 +96,5 @@ TypeOK == /\ s.now \in 0..MaxNow /\ s.start \in 0..s.now
 TankBound == Len(s.q) + Cardinality(Rendering) <= Target
 TrimKeepsReferencedMedia == Protected(s) \subseteq s.disk /\ Len(s.h)<=HistoryLimit
 IdleTimerDoesNotMove == s.clockOK
-RecoverNewestPlayable == ~s.recovery \/ s.cur="A"
+RecoverPlayable == ~s.recovery \/ s.cur="A"
 ====

@@ -108,7 +108,10 @@ test(
     }
     assert.equal(state.station.lastError, null);
     assert.equal(state.current.id, ids[0]);
-    assert.equal(state.queue.length, 2);
+    // two fresh songs, plus the song the retune displaced as archive reserve
+    assert.equal(state.queue.filter((song) => !song.reserve).length, 2);
+    assert.deepEqual(state.queue.filter((song) => song.reserve).map((song) => song.id), [ids[2]]);
+    assert.equal(state.studio.ready, 2);
     assert.equal(state.queue[0].templates[0].title, "Porto");
     assert.equal(state.queue[0].caption, caption);
     assert.equal(render.tags, caption);
@@ -258,7 +261,215 @@ test("skip needs a majority of active browsers for this airing and a playable su
   room.leave(c);
   assert.equal(room.snapshot(repeat, a).needed, 2);
   clock = 26000;
-  assert.equal(room.vote(repeat, { ...repeat, listener: a }, true).stale, true);
-  room.snapshot(repeat, a, true);
+  // a browser throttled past the presence window can still use its own skip button
+  assert.equal(room.vote({ ...repeat, id: "other" }, { ...repeat, listener: a }, true).stale, true);
+  assert.equal(room.snapshot(repeat, a).listeners, 0);
   assert.equal(room.vote(repeat, { ...repeat, listener: a }, true).skipped, true);
+});
+
+// ---------------------------------------------------------------- station behaviour
+// These run the real server.js against fixture songs and a fake gateway.
+const NOW = () => Date.now();
+const source = execFileSync(
+  "ffmpeg",
+  ["-v", "error", "-f", "lavfi", "-i", "sine=frequency=330:duration=3", "-f", "flac", "pipe:1"],
+  { maxBuffer: 4000000 },
+);
+const idOf = (n) => String(n).repeat(16);
+
+// songs: [{id, durationSec?, mtime?}]; stateJson: written as state.json
+async function boot(t, { songs, stateJson, env = {} }) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "radio-test-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const song of songs) {
+    const dir = path.join(root, "tracks", song.id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "audio.flac"), source);
+    const meta = path.join(dir, "meta.json");
+    fs.writeFileSync(
+      meta,
+      JSON.stringify({ id: song.id, title: "Song " + song.id[0], file: "audio.flac", durationSec: song.durationSec ?? 200, tags: "folk" }),
+    );
+    if (song.mtime) fs.utimesSync(meta, song.mtime / 1000, song.mtime / 1000);
+  }
+  fs.writeFileSync(path.join(root, "state.json"), JSON.stringify(stateJson));
+  const hits = [];
+  const gateway = http.createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    hits.push(req.url);
+    // never answers well: the point is whether the station asks at all
+    res.statusCode = 500;
+    res.end("fixture gateway is down");
+  });
+  gateway.listen(0, "127.0.0.1");
+  await once(gateway, "listening");
+  t.after(() => gateway.close());
+  const child = spawn(process.execPath, ["server.js"], {
+    cwd: __dirname,
+    env: { ...process.env, DATA_DIR: root, PORT: "0", AZIZAM_API_KEY: "fixture",
+      AZIZAM_BASE: "http://127.0.0.1:" + gateway.address().port, ...env },
+  });
+  t.after(async () => {
+    if (child.exitCode === null) { child.kill(); await once(child, "exit"); }
+  });
+  child.stderr.on("data", () => {});
+  const [line] = await once(child.stdout, "data");
+  const url = "http://127.0.0.1:" + String(line).match(/listening on :(\d+)/)[1];
+  const api = async (route, init = {}, listener) =>
+    (await fetch(url + route, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...(listener ? { "X-Jam-Listener": listener } : {}) },
+    })).json();
+  const read = (listener, preview = false) => api("/api/state" + (preview ? "?preview=1" : ""), {}, listener);
+  const skip = (listener, airing) =>
+    api("/api/skip", { method: "POST", body: JSON.stringify({ listener, id: airing.id, startedAt: airing.startedAt }) });
+  return { root, hits, read, skip, api };
+}
+const lone = "listener-lone-browser";
+
+test("a lone listener skips at once even with an empty studio queue, to the least recently aired song", { timeout: 20000 }, async (t) => {
+  const [a, b, c, d] = [1, 2, 3, 4].map(idOf);
+  const now = NOW();
+  const radio = await boot(t, {
+    // d was never aired; c aired long ago; b aired recently; a is on air
+    songs: [{ id: a, mtime: now - 4000 }, { id: b, mtime: now - 3000 }, { id: c, mtime: now - 2000 }, { id: d, mtime: now - 1000 }],
+    stateJson: {
+      current: { id: a, startedAt: now - 20000 }, queue: [],
+      history: [{ id: b, airedAt: now - 600000 }, { id: c, airedAt: now - 3600000 }],
+      lastSeen: now,
+    },
+    env: { QUEUE_TARGET: "1" },
+  });
+  const first = await radio.read(lone);
+  assert.deepEqual(first.queue.map((q) => [q.id, q.reserve]), [[d, true], [c, true], [b, true]]);
+  assert.equal(first.studio.ready, 0);
+  assert.equal(first.studio.backfill, 3);
+  assert.deepEqual(first.studio.reserve, { ready: 3, target: 3 });
+  assert.equal(first.room.needed, 1);
+  const result = await radio.skip(lone, first.current);
+  assert.equal(result.skipped, true);
+  const after = await radio.read(lone);
+  assert.equal(after.current.id, d);
+  assert.equal(after.history[0].id, a);
+  // the song just skipped goes to the back, and the reserve refills from the archive
+  assert.deepEqual(after.queue.map((q) => q.id), [c, b, a]);
+  assert.ok(after.queue.every((q) => q.reserve));
+});
+
+test("fresh studio music airs before the reserve, which only fills the gap", { timeout: 20000 }, async (t) => {
+  const [a, b, c, d, e] = [1, 2, 3, 4, 5].map(idOf);
+  const now = NOW();
+  const radio = await boot(t, {
+    songs: [a, b, c, d, e].map((id, i) => ({ id, mtime: now - 5000 + i * 1000 })),
+    stateJson: {
+      current: { id: a, startedAt: now - 20000 }, queue: [e],
+      history: [{ id: b, airedAt: now - 5000 }, { id: c, airedAt: now - 9000 }, { id: d, airedAt: now - 7000 }],
+      lastSeen: now,
+    },
+    env: { QUEUE_TARGET: "2" },
+  });
+  const state = await radio.read(lone);
+  assert.deepEqual(state.queue.map((q) => [q.id, q.reserve]), [[e, false], [c, true], [d, true]]);
+  assert.equal(state.studio.ready, 1);
+  assert.equal(state.studio.target, 2);
+  assert.equal(state.station.songsReady, 1);
+  // backfill is not generated music: the studio still asks the gateway for a fresh song
+  for (let i = 0; i < 40 && !radio.hits.length; i++) await delay(100);
+  assert.ok(radio.hits.length > 0, "generation must not be starved by backfill");
+});
+
+test("a song that ends airs the next archive song instead of looping, and loops only when it is alone", { timeout: 20000 }, async (t) => {
+  const [a, b] = [1, 2].map(idOf);
+  const now = NOW();
+  const two = await boot(t, {
+    songs: [{ id: a, durationSec: 60 }, { id: b }],
+    stateJson: { current: { id: a, startedAt: now - 61000 }, queue: [], history: [], lastSeen: now },
+  });
+  const state = await two.read(lone);
+  assert.equal(state.current.id, b);
+  assert.equal(state.history[0].id, a);
+
+  const alone = await boot(t, {
+    songs: [{ id: a, durationSec: 60 }],
+    stateJson: { current: { id: a, startedAt: now - 61000 }, queue: [], history: [], lastSeen: now },
+  });
+  const held = await alone.read(lone);
+  assert.equal(held.current.id, a);
+  assert.ok(held.current.elapsedSec < 60);
+  const refused = await alone.skip(lone, held.current);
+  assert.equal(refused.skipped, false);
+  assert.equal(refused.reason, "nothing else to play");
+});
+
+test("an unplayable queued song is dropped instead of aired", { timeout: 20000 }, async (t) => {
+  const [a, b, c] = [1, 2, 3].map(idOf);
+  const now = NOW();
+  const radio = await boot(t, {
+    songs: [{ id: a, durationSec: 60 }, { id: c }],
+    stateJson: { current: { id: a, startedAt: now - 61000 }, queue: [b], history: [], lastSeen: now },
+  });
+  const state = await radio.read(lone);
+  assert.equal(state.current.id, c);
+  assert.ok(!state.queue.some((q) => q.id === b));
+});
+
+test("the shared clock keeps running for a listener who returns within 90 seconds and holds after longer idle", { timeout: 20000 }, async (t) => {
+  const [a, b] = [1, 2].map(idOf);
+  const now = NOW();
+  // returned within the window: the song kept playing the whole time
+  const soon = await boot(t, {
+    songs: [{ id: a }, { id: b }],
+    stateJson: { current: { id: a, startedAt: now - 100000 }, queue: [], history: [], lastSeen: now - 60000 },
+  });
+  const back = await soon.read(lone);
+  assert.equal(back.current.id, a);
+  assert.ok(Math.abs(back.current.elapsedSec - 100) < 3, "elapsed " + back.current.elapsedSec);
+
+  // gone for half an hour: the song was frozen 90 seconds after the last listener
+  const idle = await boot(t, {
+    songs: [{ id: a }, { id: b }],
+    stateJson: { current: { id: a, startedAt: now - 1800000 - 20000 }, queue: [], history: [], lastSeen: now - 1800000 },
+  });
+  // looking without listening (preview) must not wake or move the station
+  const peek = await idle.read(lone, true);
+  assert.equal(peek.studio.stage, "paused");
+  assert.equal(peek.studio.audience, false);
+  const woke = await idle.read(lone);
+  assert.equal(woke.current.id, a);
+  assert.ok(Math.abs(woke.current.elapsedSec - 110) < 3, "elapsed " + woke.current.elapsedSec);
+  await delay(1100);
+  const later = await idle.read(lone);
+  assert.ok(later.current.elapsedSec > woke.current.elapsedSec + 0.9);
+  assert.ok(later.current.elapsedSec < woke.current.elapsedSec + 3);
+});
+
+test("the studio makes nothing while nobody listens and says why", { timeout: 20000 }, async (t) => {
+  const [a] = [1].map(idOf);
+  const now = NOW();
+  const radio = await boot(t, {
+    songs: [{ id: a }],
+    stateJson: { current: { id: a, startedAt: now - 1000 }, queue: [], history: [], lastSeen: now - 600000 },
+    env: { QUEUE_TARGET: "2" },
+  });
+  await delay(1500);
+  assert.equal(radio.hits.length, 0);
+  const quiet = await radio.read(lone, true);
+  assert.equal(quiet.studio.stage, "paused");
+  assert.equal(quiet.studio.ready, 0);
+  assert.equal(quiet.studio.target, 2);
+  assert.match(quiet.studio.detail, /no one/);
+  // the first listener wakes it; the fake gateway fails, which the studio reports honestly
+  await radio.read(lone);
+  for (let i = 0; i < 80 && !radio.hits.length; i++) await delay(100);
+  assert.ok(radio.hits.length > 0);
+  let state;
+  for (let i = 0; i < 80; i++) {
+    state = await radio.read(lone);
+    if (state.studio.lastError) break;
+    await delay(100);
+  }
+  assert.ok(state.studio.lastError, "failed generation must be visible");
+  assert.equal(state.studio.stage, "retrying");
+  assert.ok(state.studio.since <= Date.now());
 });

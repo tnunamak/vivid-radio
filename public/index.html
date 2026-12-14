@@ -577,7 +577,7 @@
   #console #castStatus a{color:var(--sand);text-decoration:underline}
   #airTV{width:100%;aspect-ratio:16/9}
 </style>
-<link rel="stylesheet" href="/player.css?v=15">
+<link rel="stylesheet" href="/player.css?v=16">
 </head>
 <body>
 <canvas id="sea"></canvas>
@@ -646,6 +646,9 @@
             </div>
           </div>
         </div>
+        <button id="nextChip" type="button" aria-label="Up next" hidden>
+          <span class="nc-k">Next</span><span class="nc-t" id="nextTitle"></span><span class="nc-time" id="npClock"></span>
+        </button>
       </section>
 
       <section class="deckpanel">
@@ -674,6 +677,7 @@
     <div class="stack">
       <div class="ticker" id="ticker"></div>
 
+      <div id="scrim" hidden></div>
       <div class="console" id="console" role="region" aria-label="Station console" hidden>
       <div class="console-bar"><nav aria-label="Station"><button data-tab="live">On air</button><button data-tab="history">History</button><button data-tab="request">Request</button><button data-tab="options">More</button></nav><button id="consoleClose" class="console-close" type="button">Done</button></div>
       <section class="panel" data-view="live"><h2>Live now <span id="here"></span></h2><button id="onAir"></button><p id="stationSound"></p><button class="soft" id="clearSound" hidden>Clear request for everyone</button><button class="soft" id="toLive" hidden>Join live radio</button></section>
@@ -722,12 +726,16 @@
         <p>Sleep stops playback on this device after 30, 60 or 90 minutes. Tap again to change the time.</p>
         <button class="ghost" id="immerse">Hide player and watch</button>
         <p>Tap once to bring the player back.</p>
-        <p>Tap a jellyfish to follow it. Drag to look around. Hold, then steer to fly. Release to coast. Tap open space to stop or continue. Pinch to zoom. Double tap to return to the guided route.</p>
+        <p>Tap a jellyfish, moth or whale to follow. Drag to look around. Drag with your left thumb to swim, or hold to coast. Pinch or scroll to zoom. Double tap to reset.</p>
+        <p>Keyboard · WASD to swim, E to rise, Q to dive, Shift for speed and R to reset.</p>
         <details><summary>Station activity</summary><div class="feed" id="feed"></div></details>
       </section>
-      <section class="panel" data-view="live">
-        <h2>Up next</h2><p>In play order. New requests can change the queue.</p>
+      <section class="panel upnext" data-view="live" aria-labelledby="upNextHead">
+        <h2 id="upNextHead">Up next</h2>
+        <div id="studio" class="studio" role="status"></div>
         <div id="queue"></div>
+        <button class="ghost" id="panelSkip" type="button" hidden></button>
+        <p id="skipHint" hidden></p>
       </section>
 
       <section class="panel" id="wakePanel" data-view="history">
@@ -786,8 +794,10 @@ const savedLikes = LS.get("liked", []);
 let liked = new Set(Array.isArray(savedLikes) ? savedLikes : []); // private-mode/corrupt-value guard
 $("volume").value = LS.get("volume", 90);
 $("byInput").value = LS.get("name", "");
-$("volume").oninput = () => { audio.volume = $("volume").value / 100; LS.set("volume", $("volume").value); };
+function paintRange(el){ el.style.setProperty("--fill", ((el.value - el.min) / (el.max - el.min) * 100) + "%"); }
+$("volume").oninput = () => { audio.volume = $("volume").value / 100; LS.set("volume", $("volume").value); paintRange($("volume")); };
 audio.volume = $("volume").value / 100;
+paintRange($("volume"));
 
 /* ------------------------------------------------------------ house palette */
 const HUES = ["#82d9df", "#f1b4be", "#64d7a5", "#e0bc66", "#82bce0", "#b86d76"];
@@ -1148,9 +1158,10 @@ function render(state) {
   $("modeChip").hidden = mode !== "archive";
   $("send").hidden = !cur;
   const privatePlay = mode === "archive";
-  const skipLabel = privatePlay ? "Go live" : state.room?.voted ? "Voted" : "Vote skip";
+  const solo = (state.room?.needed ?? 1) <= 1;
+  const skipLabel = privatePlay ? "Go live" : solo ? "Skip" : state.room?.voted ? "Voted" : "Vote skip";
   $("skipLabel").textContent = skipLabel;
-  $("skipBtn").title = privatePlay ? "Return to live radio" : "Vote to skip for everyone";
+  $("skipBtn").title = privatePlay ? "Return to live radio" : solo ? "Skip this song" : "Vote to skip for everyone";
   $("skipBtn").setAttribute("aria-label", $("skipBtn").title);
   $("onAir").textContent = state.current?.title || "Waiting for the next song";
   $("here").textContent = state.room?.listeners ? state.room.listeners+" listening" : "";
@@ -1174,7 +1185,7 @@ function render(state) {
     if (!$("directiveInput").value && setting) influence.value=setting.value;
   }
   const rs = state.retuneStatus;
-  const next = state.queue.find(t => t.tuningAt === rs?.at);
+  const next = state.queue.find(t => !t.reserve && t.tuningAt === rs?.at);
   $("retuneStatus").textContent = !rs?.at ? ""
     : next ? `Coming up · ${next.title}`
     : rs.interpreting ? "Reading your note…"
@@ -1213,6 +1224,7 @@ function render(state) {
   lastFeedKey = key;
 
   renderList($("queue"), state.queue, false);
+  renderUpNext(state, privatePlay);
   renderList($("history"), state.history, true);
 
   if (s.stats) {
@@ -1429,13 +1441,13 @@ function renderList(el, tracks, archive) {
   if (!tracks.length) {
     el.innerHTML = archive
       ? `<div class="empty wake-empty"><img src="${icon("sleep")}" alt=""><span>Recently played songs will appear here.</span></div>`
-      : `<div class="empty">the studio is writing the next song…</div>`;
+      : `<div class="empty">Nothing is queued yet.</div>`;
     return;
   }
   const shown = archive ? tracks.slice(0, wakeShown) : tracks;
   shown.forEach((t, i) => {
     const row = document.createElement("div");
-    row.className = "track-row" + (archive ? " wake-row clickable" : "");
+    row.className = "track-row" + (archive ? " wake-row clickable" : "") + (!archive && t.reserve ? " reserve" : "");
     const size = archive ? Math.round(Math.max(36, 48 - i * 1.2)) : 0;
     row.innerHTML = archive
       ? `<span class="time">${t.airedAt ? fmtTime(t.airedAt) : "B-side"}</span><img class="rowart wake-jelly" loading="lazy" alt="" src="/cover/${t.id}" style="width:${size}px;height:${size}px"><span class="t"><b></b><span></span></span>`
@@ -1444,7 +1456,7 @@ function renderList(el, tracks, archive) {
     const src = t.templates && t.templates[0];
     row.querySelector(".t span").textContent = archive
       ? `${t.airedAt ? "aired " + fmtTime(t.airedAt) : "saved before airing"} · ${t.durationSec ? fmtDur(t.durationSec) : ""}${src ? ` · grown from ${src.artist}` : ""}`
-      : `${t.tags}${src ? ` · grown from ${src.artist}` : ""}`;
+      : `${t.reserve ? "Backup · " : ""}${t.tags}${src ? ` · grown from ${src.artist}` : ""}`;
     const mini = document.createElement("button");
     mini.className = "mini" + (liked.has(t.id) ? " liked" : "");
     mini.setAttribute("aria-label", "like this song");
@@ -1591,6 +1603,7 @@ function syncReceiverVolume(){
   const available=Number.isFinite(volume) && volume>=0;
   $("castVolume").disabled=!available;
   $("castVolume").value=available?Math.round(volume*100):0;
+  $("castVolume").style.setProperty?.("--fill",$("castVolume").value+"%");
   $("castLevel").textContent=available?$("castVolume").value+"%":"—";
   $("castMute").setAttribute("aria-pressed",String(muted));
   $("castMute").setAttribute("aria-label",muted?"Unmute receiver":"Mute receiver");
@@ -1614,7 +1627,7 @@ async function changeReceiverVolume(mute){
     if(volumeWrite===id){volumeWrite=0;syncReceiverVolume();}
   }
 }
-$("castVolume").oninput=()=>changeReceiverVolume(false);
+$("castVolume").oninput=()=>{$("castVolume").style.setProperty?.("--fill",$("castVolume").value+"%");changeReceiverVolume(false);};
 $("castMute").onclick=()=>changeReceiverVolume(true);
 function castUI(){
   const remote=$("castRemote");
@@ -1875,6 +1888,7 @@ setInterval(() => {
 function setConsole(open, restoreFocus = false, view = "live") {
   const drawer = $("console");
   drawer.hidden = !open;
+  $("scrim").hidden = !open;
   $(open && view==="options"?"remoteOptions":"remoteHome").append($("castRemote"));
   $("consoleTab").setAttribute("aria-expanded", String(open && view==="request"));
   if (restoreFocus) $("archiveBtn").focus({preventScroll:true});
@@ -1952,32 +1966,111 @@ window.addEventListener("keydown", (e) => {
 });
 
 let proposed;
+const isSolo = () => (state?.room?.needed ?? 1) <= 1;
 $("skipBtn").onclick = () => {
   if (mode === "archive") { setMode("live"); return; }
   if (!state?.current || !state.queue.length) return jamToast("No next song is ready yet.");
-  if (audio.muted || !wantsAudio) return jamToast("Listen live to vote.");
+  const solo = isSolo();
+  if (audio.muted || !wantsAudio) return jamToast(solo ? "Listen live to skip." : "Listen live to vote.");
   const {id,startedAt,title} = state.current;
   proposed = {id,startedAt,listener};
-  const {votes,needed,voted} = state.room || {votes:0,needed:1,voted:false};
-  $("voteTitle").textContent = needed === 1 ? "Skip for everyone?" : "Vote to skip?";
-  $("voteBody").textContent = needed === 1
-    ? "You're the only listener. This ends “"+title+"” on the shared station."
-    : votes+" of "+needed+" votes. A majority ends “"+title+"” for everyone.";
-  $("confirmVote").textContent = needed===1 ? "Skip for everyone" : voted ? "Already voted" : "Vote to skip";
+  if (solo) return sendSkip();
+  const {votes,needed,voted} = state.room;
+  $("voteTitle").textContent = "Vote to skip?";
+  $("voteBody").textContent = votes+" of "+needed+" votes. A majority ends “"+title+"” for everyone.";
+  $("confirmVote").textContent = voted ? "Already voted" : "Vote to skip";
   $("confirmVote").disabled=voted && votes<needed;
   $("vote").showModal();
 };
+$("panelSkip").onclick = () => $("skipBtn").click();
 $("cancelVote").onclick=()=>$("vote").close();
-$("confirmVote").onclick=async()=>{
-  $("vote").close();
+$("confirmVote").onclick=()=>{ $("vote").close(); sendSkip(); };
+async function sendSkip(){
+  const solo = isSolo();
   try {
     const r=await fetch("/api/skip",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(proposed)});
     if(!r.ok)throw Error();
     const v=await r.json();
-    jamToast(v.stale?"The station changed. Vote again if you still want to skip.":v.skipped?"Skipped for everyone":v.votes+" of "+v.needed+" votes to skip");
-  } catch {jamToast("Couldn’t register your vote.");}
+    jamToast(v.stale?"The station changed. Try again if you still want to skip.":v.skipped?(solo?"Skipped":"Skipped for everyone"):v.votes+" of "+v.needed+" votes to skip");
+  } catch {jamToast(solo?"Couldn’t skip. Try again.":"Couldn’t register your vote.");}
   fetchState();
-};
+}
+
+/* ------------------------------------------------------------ up next, studio, progress */
+const STUDIO_STAGES = [
+  [/retry/, "Retrying"], [/err|fail|stall|stuck/, "Hit a problem"], [/idle|rest|sleep/, "Resting"], [/lyric|plan|writ/, "Writing lyrics"],
+  [/compos|music|generat|render/, "Composing"], [/align|master|final|finish|polish/, "Finishing"], [/wait|queue/, "Waiting"],
+];
+function studioView(st) {
+  const s = st.station || {}, q = st.queue || [];
+  const real = q.filter(t => !t.reserve).length;
+  const studio = st.studio || {
+    stage: s.lastError && !s.generating ? "error" : s.generating ? "writing" : "idle",
+    ready: real, target: s.queueTarget,
+  };
+  const stage = String(studio.stage || "").toLowerCase();
+  const label = (STUDIO_STAGES.find(([re]) => re.test(stage)) || [0, stage ? stage[0].toUpperCase() + stage.slice(1).replace(/[-_]+/g, " ") : "Resting"])[1];
+  return { stage, label, bad: /retry|err|fail|stall|stuck/.test(stage), since: Number(studio.since) || 0,
+    detail: studio.detail ? String(studio.detail) : "", ready: studio.ready ?? real, target: studio.target };
+}
+function mmss(sec) { sec = Math.max(0, Math.round(sec)); return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); }
+function renderUpNext(st, privatePlay) {
+  const q = st.queue || [], v = studioView(st), room = st.room || {};
+  const solo = (room.needed ?? 1) <= 1, pips = Number.isFinite(+v.target) ? Math.min(8, Math.max(0, +v.target)) : 0;
+  const box = $("studio");
+  box.className = "studio" + (v.bad ? " bad" : "") + (v.stage === "idle" || v.label === "Resting" ? " idle" : "");
+  box.replaceChildren();
+  const add = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; box.append(e); return e; };
+  add("span", "dot");
+  const body = add("span", "sb");
+  const b = document.createElement("b"); b.textContent = "Studio · " + v.label; body.append(b);
+  if (v.since) { const t = document.createElement("time"); t.id = "studioTime"; t.dataset.since = v.since; body.append(t); }
+  if (v.detail) { const d = document.createElement("small"); d.textContent = v.detail; body.append(d); }
+  if (pips) {
+    const p = add("span", "pips"); p.title = v.ready + " of " + pips + " songs ready";
+    p.setAttribute("aria-label", p.title);
+    for (let i = 0; i < pips; i++) { const i2 = document.createElement("i"); if (i < v.ready) i2.className = "on"; p.append(i2); }
+  }
+  // skip: a lone listener just skips; with company it is a vote
+  const btn = $("panelSkip"), hint = $("skipHint");
+  btn.hidden = privatePlay || !st.current;
+  hint.hidden = btn.hidden || solo;
+  if (!btn.hidden) {
+    const ready = q.length > 0;
+    btn.disabled = !ready || (!solo && room.voted);
+    btn.textContent = !ready ? "No next song ready yet" : solo ? "Skip this song" : room.voted ? "Voted to skip" : "Vote to skip";
+    hint.textContent = (room.votes || 0) + " of " + room.needed + " votes. A majority of " + room.listeners + " listeners skips for everyone.";
+  }
+  // chip under the now-playing line
+  const chip = $("nextChip"), next = q[0];
+  chip.hidden = privatePlay || !st.current;
+  if (!chip.hidden) {
+    $("nextTitle").textContent = next ? next.title + (next.reserve ? " · backup" : "") : v.bad ? "Studio hit a problem" : v.label === "Resting" ? "Nothing queued yet" : "Studio is " + v.label.toLowerCase();
+    chip.classList.toggle("empty", !next);
+  }
+  tickClocks();
+}
+function tickClocks() {
+  const cur = typeof currentTrack === "function" ? currentTrack() : null;
+  let left = null;
+  if (cur && mode === "live" && cur.startedAt && cur.durationSec) {
+    const el = (serverNow() - cur.startedAt) / 1000;
+    $("npBar").style.width = Math.min(100, Math.max(0, el / cur.durationSec * 100)) + "%";
+    left = cur.durationSec - el;
+  }
+  $("npClock").textContent = left == null ? "" : "−" + mmss(left);
+  const t = $("studioTime");
+  if (t) t.textContent = " · " + mmss((serverNow() - Number(t.dataset.since)) / 1000);
+}
+setInterval(tickClocks, 1000);
+$("nextChip").onclick = () => setConsole(true, false, "live");
+
+/* ------------------------------------------------------------ dismissal: tap outside closes, nothing leaks to the scene */
+$("scrim").addEventListener("click", e => { e.preventDefault(); setConsole(false); });
+$("sheet").addEventListener("click", e => { if (e.target === $("sheet")) $("sheetClose").click(); });
+$("vote").addEventListener("click", e => { if (e.target === $("vote") && outside(e, $("vote"))) $("cancelVote").click(); });
+$("moment").addEventListener("click", e => { if (e.target === $("moment") && outside(e, $("moment"))) $("closeMoment").click(); });
+function outside(e, el) { const r = el.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; }
 
 async function like(id) {
   if (liked.has(id)) return;
@@ -2142,7 +2235,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 <script src="/pollinator.js"></script>
 <script src="/arbor.js"></script>
 <script src="/cetacean.js"></script>
-<script src="/voyage.js?v=13"></script>
+<script src="/weather.js"></script>
+<script src="/voyage.js?v=16"></script>
 <script>
 /* ------------------------------------------------------------ the abyss:
    the world itself, fullscreen, with the UI floating over it. one shader
@@ -2204,14 +2298,16 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 240);
 
   // A direction field gives the distant sky no poles, horizon or longitude seam.
+  const weather = window.createWeather(THREE);
   const domeMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { uTime: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) },
+    uniforms: { ...weather.uniforms, uTime: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) },
       uTravel: { value:voyage.origin }, uEnergy: { value: 0 }, uBeat: { value: 0 } },
     vertexShader: `varying vec3 vDir;
       void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
     fragmentShader: `varying vec3 vDir;
       uniform vec3 uTravel; uniform float uTime; uniform vec3 uTint; uniform float uEnergy; uniform float uBeat;
+      ${window.vividWeather.glsl.declare}${window.vividWeather.glsl.sky}
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f);
         return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
@@ -2314,6 +2410,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
           col+=fire*disk*(.45+1.4*gas+.31*fibers)*(.81+.35*uEnergy)*smoothstep(-.05,.045,warp+.042);
           col+=vec3(.48,.21,.12)*exp(-abs(warp)*68.)*exp(-abs(sky.x)*2.3);
         }
+        col=wxSky(col,d,t);
         gl_FragColor=vec4(col,1.);
       }`,
   });
@@ -2334,24 +2431,51 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     return new THREE.CanvasTexture(cv);
   })();
 
+  /* One swim cycle, phase in radians -> contraction 0..1. A quick power
+     stroke (28% of the cycle) squeezes the bell shut; a slow recovery lets
+     it re-open while the body coasts. Pure and smooth (zero slope at both
+     ends); the GLSL twin below must stay in step. */
+  function jellyStroke(phase) {
+    const u = phase / 6.283185307 - Math.floor(phase / 6.283185307);
+    if (u < .28) { const x = Math.sin(u / .28 * 1.5707963); return x * x; }
+    return Math.pow(.5 + .5 * Math.cos((u - .28) / .72 * 3.14159265), 1.35);
+  }
+  window.jellyStroke = jellyStroke;
+  const JSTROKE_GLSL = `float jstroke(float ph){
+    float u=fract(ph/6.2831853);
+    if(u<.28){float x=sin(u/.28*1.5707963);return x*x;}
+    return pow(.5+.5*cos((u-.28)/.72*3.14159265),1.35);
+  }`;
+
   function makeJelly(scale, cA, cB, strands = 7, halo = false) {
     const group = new THREE.Group();
     const visibility = { value:1 };
+    /* swim state shared by every shader of this animal: stroke phase,
+       strength, and the wake direction (local space) the trailing parts lag toward */
+    const swim = { phase: { value: 0 }, amp: { value: 0 }, drag: { value: new THREE.Vector3() } };
     const bellMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { visibility, uLevel: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Vector3().fromArray(new THREE.Color(cA).toArray()) }, uWarm: { value: halo ? 1 : .08 } },
+      uniforms: { visibility, uLevel: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Vector3().fromArray(new THREE.Color(cA).toArray()) }, uWarm: { value: halo ? 1 : .08 },
+        uSwim: swim.phase, uAmp: swim.amp, uDrag: swim.drag },
       vertexShader: `varying vec3 vN; varying vec3 vP; varying vec3 vLocal;
-        uniform float uTime;uniform float uLevel;
+        uniform float uTime;uniform float uLevel;uniform float uSwim;uniform float uAmp;
+        ${JSTROKE_GLSL}
         void main(){ vN = normalMatrix * normal; vLocal = position;
         float a=atan(position.z,position.x);
         vec3 q=position;
         float hem=1.-smoothstep(-.43,.32,q.y);
-        q.xz *= 1.+.028*cos(a*16.)*hem+.014*sin(8.*a+position.y*6.);
-        q.y += hem*(.083*cos(16.*a)+.045*sin(8.*a+uTime*2.))+uLevel*.03*sin(a*4.);
+        /* the squeeze travels crown -> rim, so the margin closes last and flares on recovery */
+        float lag=.95*(1.-smoothstep(-.43,.95,q.y));
+        float sq=jstroke(uSwim-lag)*uAmp;
+        float fl=max(0.,jstroke(uSwim-lag-.55)-jstroke(uSwim-lag))*uAmp;
+        q.xz *= (1.-sq*(.05+.30*hem)+fl*.17*hem)*(1.+.028*cos(a*16.)*hem+.014*sin(8.*a+position.y*6.));
+        q.y += hem*(.083*cos(16.*a)+.045*sin(8.*a+uTime*2.))+uLevel*.03*sin(a*4.)+hem*(sq*.13-fl*.07);
         vec4 mv = modelViewMatrix * vec4(q,1.0); vP = mv.xyz;
         gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `varying vec3 vN; varying vec3 vP; varying vec3 vLocal;
         uniform float uLevel; uniform float uTime; uniform float uWarm; uniform vec3 uTint; uniform float visibility;
+        uniform float uSwim; uniform float uAmp; uniform vec3 uDrag;
+        ${JSTROKE_GLSL}
         void main(){
           vec3 n = normalize(vN); vec3 view = normalize(-vP);
           float facing = abs(dot(n, view));
@@ -2371,14 +2495,25 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
           vec3 pearl=vec3(1.,.82,.58);
           float keyLight=smoothstep(-.65,.88,n.y+n.x*.44);
           float beat=exp(-abs(h-.96+uLevel*1.7)*7.);
-          vec3 c=mix(cold,warm,uWarm*.74+keyLight*.22)*(.35+.52*keyLight);
-          c+=mix(uTint*.84+vec3(.08,.21,.24),pearl,uWarm)*(.27*lantern+veins+.14*beat);
+          /* swim: the organs flare as the bell squeezes and pool toward the wake side */
+          float jet=jstroke(uSwim-.45)*uAmp;
+          float dd=length(uDrag); vec3 wakeDir=uDrag/max(dd,.001);
+          float lee=smoothstep(-.3,1.,dot(normalize(vLocal+vec3(0.,.001,0.)),wakeDir))*smoothstep(.02,.3,dd);
+          float shade=.2+.8*keyLight*keyLight;                 /* deep shadow on the lee of the key light */
+          vec3 c=mix(cold,warm,uWarm*.74+keyLight*.22)*(.22+.74*shade);
+          c+=mix(uTint*.84+vec3(.08,.21,.24),pearl,uWarm)*((.27*lantern+veins+.14*beat)*(1.+.55*jet+.7*lee));
           c+=mix(.78*uTint+vec3(.23,.38,.4),pearl,uWarm)*(rim*.98+skirt*(.13+.53*lace)+edge*.61);
           c+=vec3(.85,.53,.45)*pow(max(0.,dot(n,normalize(vec3(.5,.72,.49)))),23.);
+          c+=vec3(1.,.9,.78)*pow(max(0.,dot(n,normalize(vec3(.5,.72,.49)))),90.)*.5;
+          c+=vec3(.16,.42,.9)*pow(max(0.,dot(n,normalize(vec3(-.62,.18,.5)))),5.)*.22*(1.-keyLight*.6);
+          /* thin-film iridescence: hue turns with viewing angle and height up the bell */
+          vec3 film=.5+.5*cos(6.2831853*(vec3(0.,.33,.67)+facing*1.25+h*.32+ang*.03+uTime*.015));
+          c+=film*(rim*.34+skirt*.1+edge*.1)*mix(.85,.42,uWarm)*(.7+.5*keyLight);
           float cell=pow(.5+.5*cos(ang*48.+3.*sin(h*13.)),10.);
           float flow=pow(.5+.5*sin(h*23.+uTime*2.+sin(ang*8.)),7.);
           c+=vec3(.54,.83,1.)*cell*flow*(.42+.38*uLevel)*(1.-smoothstep(.55,1.,h));
-          float alpha=clamp(.24+.43*rim+.32*veins+.29*skirt+.25*keyLight,.12,.91);
+          c+=mix(vec3(.4,.8,1.),pearl,uWarm)*lee*(skirt*.32+rim*.4)*(.5+.5*jet)*.8;
+          float alpha=clamp(.24+.43*rim+.32*veins+.29*skirt+.25*keyLight+.1*jet*skirt,.12,.91);
           gl_FragColor = vec4(c, alpha*visibility);
         }`,
     });
@@ -2414,17 +2549,21 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       for(let arm=0;arm<(halo?6:3);arm++){
         const mat=new THREE.ShaderMaterial({
           side:THREE.DoubleSide,transparent:true,depthWrite:false,
-          uniforms:{visibility,clock:{value:0},angle:{value:arm*2.4},energy:{value:0},heat:{value:halo?1:0}},
-          vertexShader:`uniform float clock, angle, energy; varying vec2 v; varying float s;
+          uniforms:{visibility,clock:{value:0},angle:{value:arm*2.4},energy:{value:0},heat:{value:halo?1:0},
+            uSwim:swim.phase,uAmp:swim.amp,uDrag:swim.drag},
+          vertexShader:`uniform float clock, angle, energy; uniform float uSwim,uAmp; uniform vec3 uDrag; varying vec2 v; varying float s;
+          ${JSTROKE_GLSL}
           void main(){
             v=uv; float y=1.-uv.y; float x=uv.x*2.-1.;
             float a=angle+1.2*sin(y*4.-clock*.65+angle)+y*3.;
             float fold=sin(y*57.+angle*3.-clock*2.+x*3.);
             float width=(.092+.065*sin(y*3.14))*(1.-pow(y,3.));
-            float r=.24+.15*sin(angle+y*9.+clock)+x*width*(1.+.43*fold);
+            float r=(.24+.15*sin(angle+y*9.+clock)+x*width*(1.+.43*fold))*(1.-.26*uAmp*jstroke(uSwim-.5));
             s=fold;
             vec3 pt=vec3(cos(a)*r, -.06-y*(2.38+.53*cos(angle)+energy*.26)+abs(x)*fold*.062, sin(a)*r);
             pt.xz+=vec2(.30*sin(6.*y-clock*.8)+.51*y,.27*cos(y*8.-clock*.6))*y;
+            /* soft sheets trail the wake and ripple back along it after each stroke */
+            pt+=uDrag*pow(y,1.4)*(1.+.25*sin(y*7.-uSwim*1.0));
             gl_Position=projectionMatrix*modelViewMatrix*vec4(pt,1.);
           }`,
           fragmentShader:`varying vec2 v;varying float s;uniform float heat,visibility;
@@ -2454,17 +2593,21 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     const threads=new THREE.LineSegments(filaments,new THREE.ShaderMaterial({
       transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
       uniforms:{visibility,tint:{value:new THREE.Color(cA)},clock:bellMat.uniforms.uTime,
-        energy:bellMat.uniforms.uLevel,heat:bellMat.uniforms.uWarm},
-      vertexShader:`uniform float clock,energy;varying float f,spark;
+        energy:bellMat.uniforms.uLevel,heat:bellMat.uniforms.uWarm,uSwim:swim.phase,uAmp:swim.amp,uDrag:swim.drag},
+      vertexShader:`uniform float clock,energy;uniform float uSwim,uAmp;uniform vec3 uDrag;varying float f,spark;
+        ${JSTROKE_GLSL}
         void main(){
           f=position.x;float a=position.y;
           float len=2.9+.74*sin(a*7.)+.23*cos(a*3.);
-          float r=(.72*(1.-.38*f)+.17*sin(f*3.14))*(1.+energy*.14);
+          float rimS=jstroke(uSwim-.9)*uAmp;     /* roots ride the closing rim */
+          float r=(.72*(1.-.38*f)+.17*sin(f*3.14))*(1.+energy*.14)*(1.-.3*rimS*(1.-f*.6));
           float bend=.14*f*sin(clock*2.3+f*5.+a*3.);
           vec3 p=vec3(cos(a)*r+.52*f*f+.31*f*sin(f*5.6-clock*.8)+bend,
             -.12-f*len*(1.+energy*.09)+sin(f*3.14)*.1,
             sin(a)*r+1.04*f*f+.22*f*cos(clock*1.6+f*5.+a*2.));
-          spark=pow(.5+.5*cos(13.*f-clock*2.9+position.z),15.);
+          p+=uDrag*pow(f,1.6)*(1.+.3*sin(f*6.-uSwim+a*2.));   /* hydrodynamic lag: tips trail the motion */
+          p.y+=rimS*.35*f;
+          spark=pow(.5+.5*cos(13.*f-clock*2.9+position.z),15.)*(1.+.8*uAmp*jstroke(uSwim-.6));
           gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
         }`,
       fragmentShader:`uniform float visibility,energy,heat;uniform vec3 tint;varying float f,spark;
@@ -2488,7 +2631,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     }
     group.scale.setScalar(scale);
     scene.add(group);
-    return { group, bell, bellMat, threads, rings, core, coreMat, arms, visibility };
+    return { group, bell, bellMat, threads, rings, core, coreMat, arms, visibility, swim,
+      drag: new THREE.Vector3(), wake: new THREE.Vector3() };
   }
 
 
@@ -2547,12 +2691,16 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     ...motePool.map((m,i)=>({j:m.j,label:"listener jelly "+(i+1)}))];
   function releaseFollow(){
     if(!followed)return;
+    voyage.mountAnimal(null);
     followed=null;
     window.dispatchEvent(new CustomEvent("jam:follow",{detail:{active:false}}));
   }
   function followJelly(item){
     if(followed===item)return releaseFollow();
     followed=item;
+    voyage.mountAnimal(item.body?item:null);
+    tapPulse=true;
+    $("release").textContent=(item.body ? item.label+" · " : "")+"Exit follow ×";
     voyage.resumeTour();
     yaw=pitch=yawVel=pitchVel=panX=panY=0;
     camDist=12;
@@ -2673,6 +2821,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   lightScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),bright));
   const postMat = new THREE.ShaderMaterial({
     uniforms: {
+      ...weather.uniforms,
       radiance:{value:glow.texture}, uTex: { value: rt.texture }, uRes: { value: new THREE.Vector2(2, 2) },
       uWater: { value: new THREE.Vector3(0,0,1) },
       uSurface: { value: new THREE.Vector3(0,0,0) },
@@ -2682,6 +2831,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     fragmentShader: `varying vec2 vUv; uniform sampler2D uTex, radiance; uniform vec2 uRes;
       uniform vec3 uWater, uSurface;
       uniform int uLens; uniform int uPrevious; uniform float uFade;
+      ${window.vividWeather.glsl.declare}${window.vividWeather.glsl.lens}
       float luminance(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
       float grain(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       vec3 look(int n,vec2 uv){
@@ -2721,6 +2871,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
         vec3 lit=max(vec3(0.),vivid+halo*.46);
         return (lit/(.84+lit*.38))*(1.-.60*dot(z,z))+noise*.022;
       }
+      ${window.vividWeather.glsl.grade}
       void main(){
         vec2 uv=vUv;
         float shift=uWater.y;
@@ -2747,6 +2898,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
         float meniscus=exp(-abs(swell)*21.)*uSurface.z;
         uv.y+=meniscus*.014*sin(46.*swell+uSurface.y);
         uv.x+=meniscus*.006*cos(uv.y*34.+uv.x*16.);
+        uv=wxLens(uv);
         vec3 incoming=look(uLens,uv);
         vec3 col=incoming;
         if(uFade<.999) col=mix(look(uPrevious,uv),incoming,uFade);
@@ -2758,6 +2910,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
         col*=mix(vec3(1.),vec3(.76,.97,1.13),smoothstep(.0,.85,-sin(depth*.174533)));
         col+=meniscus*vec3(.075,.17,.21);
         col+=vec3(.26,.54,.65)*lip+vec3(.44,.22,.42)*foam;
+        col=wxGrade(col,vUv);
         gl_FragColor=vec4(max(col,vec3(0.)),1.);
       }`,
   });
@@ -2774,12 +2927,81 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   const quietBands={kick:0,pres:0,air:0};
   let holdStart=-1, explainedCoast=false;
   const pts = new Map();
+  const down=new Set(), aimAngles=new THREE.Euler(0,0,0,"YXZ");
+  voyage.pilot.aim=new THREE.Quaternion();
+  const moves=new Set(["KeyW","KeyA","KeyS","KeyD","KeyQ","KeyE","Space","ShiftLeft","ShiftRight","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","KeyR"]);
+  function canFly(){
+    return joined && $("console").hidden && $("sheet").hidden && !document.querySelector("dialog[open]") &&
+      !document.activeElement?.matches("input,select,textarea,[contenteditable=true]");
+  }
+  function resetFlight(){
+    down.clear();
+    releaseFollow();
+    voyage.resumeTour();
+    yaw=pitch=yawVel=pitchVel=panX=panY=0;
+    camDist=12;
+  }
+  window.addEventListener("keydown",e=>{
+    if(!canFly() || !moves.has(e.code) || e.ctrlKey || e.altKey || e.metaKey)return;
+    if(e.code==="Space" && document.activeElement?.matches("button"))return;
+    e.preventDefault();
+    if(e.code==="KeyR")resetFlight();
+    else down.add(e.code);
+  });
+  window.addEventListener("keyup",e=>down.delete(e.code));
+  canvas.addEventListener("wheel",e=>{
+    if(!canFly() || e.ctrlKey)return;
+    e.preventDefault();
+    const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1);
+    camDist=clamped(camDist*Math.exp(clamped(delta,-300,300)*.0013),3.2,46);
+  },{passive:false});
+
+  // A short tap still selects. A left-thumb drag becomes a floating stick,
+  // leaving the right thumb free to aim. Two fingers down first still pinch.
+  const stick=document.createElement("div");
+  stick.style.cssText="position:fixed;z-index:46;pointer-events:none;border:1px solid #d6fff999;border-radius:50%;width:94px;height:94px;background:#02132640;box-shadow:inset 0 0 20px #7aeede22";
+  const thumb=document.createElement("div");
+  thumb.style.cssText="margin:31px;border-radius:50%;width:30px;height:30px;background:#d6fff9a1;box-shadow:0 0 14px #8bffeb70";
+  stick.append(thumb);
+  stick.hidden=true;
+  document.body.append(stick);
+  let stickId=null,stickX=0,stickZ=0,wasMoving=false;
+  function restStick(){
+    stickId=null;
+    stickX=stickZ=0;
+    stick.hidden=true;
+  }
+  function clearInput(){
+    restStick();
+    down.clear();
+    pts.clear();
+    twoFinger=false;
+    holdStart=-1;
+    yawVel=pitchVel=0;
+  }
+  window.addEventListener("blur",clearInput);
+  document.addEventListener("visibilitychange",clearInput);
+  function readFlight(){
+    if((down.size || pts.size) && !canFly())clearInput();
+    const key=code=>Number(down.has(code));
+    const axis=voyage.pilot.axis;
+    axis.set(stickX+key("KeyD")-key("KeyA")+key("ArrowRight")-key("ArrowLeft"),
+      key("KeyE")+key("Space")-key("KeyQ"),
+      stickZ+key("KeyS")-key("KeyW")+key("ArrowDown")-key("ArrowUp"));
+    voyage.pilot.sprint=!!(key("ShiftLeft")||key("ShiftRight"));
+    const moving=axis.lengthSq()>.001;
+    if(wasMoving && !moving && voyage.free)voyage.brake();
+    wasMoving=moving;
+    return moving;
+  }
   canvas.addEventListener("contextmenu",e=>e.preventDefault());
   let pinchD = 0, moved = 0, twoFinger = false, lastTap = 0;
   canvas.addEventListener("pointerdown", (e) => {
     if(canvas.hasPointerCapture && !canvas.hasPointerCapture(e.pointerId) && e.isTrusted)canvas.setPointerCapture(e.pointerId);
     holdStart=performance.now();
-    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    pts.set(e.pointerId, { x:e.clientX, y:e.clientY, startX:e.clientX, startY:e.clientY,
+      stick:e.pointerType==="touch" && e.clientX<innerWidth*.4 && e.clientY>innerHeight*.38 });
+    if(stickId!==null){holdStart=-1;moved=10;return;}
     moved = 0;
     if (pts.size === 2) {
       const [a, b] = [...pts.values()];
@@ -2787,7 +3009,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       holdStart=-1; twoFinger = true;
     } else if (pts.size === 1) {
       const now = performance.now();
-      if (lastTap && now - lastTap < 320) { moved = 10; voyage.resumeTour(); releaseFollow(); yaw = 0; pitch = 0; camDist = 12.0; panX = 0; panY = 0; yawVel = pitchVel = 0; }
+      if (lastTap && now - lastTap < 320) { moved = 10; resetFlight(); }
     }
   });
   window.addEventListener("pointerup", (e) => {
@@ -2799,10 +3021,11 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       const hits=raycaster.intersectObjects(visible.map(item=>item.j.bell),false);
       let root=hits[0]?.object;
       while(root&&!visible.some(item=>item.j.group===root))root=root.parent;
-      const item=root&&visible.find(candidate=>candidate.j.group===root);
+      const item=voyage.pickAnimal(raycaster,hits[0]?.distance??Infinity) ||
+        (root&&visible.find(candidate=>candidate.j.group===root));
       if(document.body.classList.contains("immersive"))setImmersive(false);
       else if(item)followJelly(item);
-      else {tapPulse=true;voyage.toggleHover();releaseFollow();}
+      else {tapPulse=true;voyage.toggleHover();}
       lastTap=performance.now();
     }
     if(holdStart>=0 && performance.now()-holdStart>390){
@@ -2812,17 +3035,31 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
         jamToast("Tap open space to stop · Double tap for the guided ride");
       }
     }
+    if(e.pointerId===stickId)restStick();
     pts.delete(e.pointerId);
     if (pts.size < 2) twoFinger = false;
   });
-  window.addEventListener("pointercancel", (e) => { pts.delete(e.pointerId); if (pts.size < 2) twoFinger = false; });
+  window.addEventListener("pointercancel",clearInput);
   window.addEventListener("pointermove", (e) => {
     const p = pts.get(e.pointerId);
     if (!p) return;
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
     p.x = e.clientX; p.y = e.clientY;
     moved += Math.abs(dx) + Math.abs(dy);
-    if (pts.size === 1) {
+    if(p.stick && pts.size===1 && !twoFinger && moved>8 && holdStart>=0 && performance.now()-holdStart<390){
+      stickId=e.pointerId;
+      stick.style.left=(p.startX-47)+"px";
+      stick.style.top=(p.startY-47)+"px";
+      stick.hidden=false;
+      holdStart=-1;
+    }
+    if(stickId===e.pointerId){
+      const x=p.x-p.startX,z=p.y-p.startY,range=Math.max(46,Math.hypot(x,z));
+      stickX=x/range;stickZ=z/range;
+      thumb.style.transform="translate("+stickX*34+"px,"+stickZ*34+"px)";
+      return;
+    }
+    if (pts.size === 1 || stickId!==null) {
       if(moved>8 && performance.now()-holdStart<390)holdStart=-1;
       yaw += dx * 0.005;
       pitch += dy * 0.004;
@@ -2898,13 +3135,33 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     return clamped(Math.log2((rate / (chosen || bestLag)) / 185), -.88, .88);
   }
 
-  function animateBell(j, t, dt, pulse, level, reduced, showRings) {
+  const swimQ = new THREE.Quaternion(), swimV = new THREE.Vector3();
+  const swimUp = new THREE.Vector3(0,1,0), swimAim = new THREE.Vector3(), swimTarget = new THREE.Quaternion(), swimTwist = new THREE.Quaternion();
+  const leadSwim = { phase:0, amp:1, vx:0, vy:0, vz:0 };
+  let leadSurge = 0, leadSurgeV = 0, leadStrokePrev = 0;
+  /* swim = { phase (radians), amp 0..1, vx, vy, vz (velocity through the water) }:
+     drives the stroke in every shader of the animal and the lagging wake */
+  function animateBell(j, t, dt, pulse, level, reduced, showRings, swim) {
     for(const mat of j.arms){mat.uniforms.clock.value=reduced?0:t; mat.uniforms.energy.value=level;}
     j.bell.scale.set(1 + pulse, .78 * (1 - pulse * .7), 1 + pulse);
+    const live = !!swim && !reduced;
+    const stroke = live ? jellyStroke(swim.phase - .45) * swim.amp : 0;
+    j.swim.phase.value = live ? swim.phase : 0;
+    j.swim.amp.value = live ? swim.amp : 0;
+    if (live) {
+      /* water-relative velocity into body space; the wake trails behind it with lag */
+      swimV.set(swim.vx, swim.vy, swim.vz).applyQuaternion(swimQ.copy(j.group.quaternion).invert());
+      swimV.multiplyScalar(-.42 / j.group.scale.x);
+      if (swimV.lengthSq() > 1.1) swimV.setLength(1.05);
+      j.drag.lerp(swimV, 1 - Math.exp(-dt * 1.9));
+    } else if (j.drag.lengthSq() > 1e-6) j.drag.multiplyScalar(Math.exp(-dt * 3));
+    else j.drag.set(0, 0, 0);
+    j.swim.drag.value.copy(j.drag);
     if (j.core) {
       const cs = 1 + pulse * 1.6;
       j.core.scale.set(cs, 1 - pulse * .9, cs);
-      j.coreMat.opacity = .055 + Math.min(.14, level * .14);
+      j.core.position.copy(j.drag).multiplyScalar(.1);   /* organs hang back in the flow */
+      j.coreMat.opacity = .055 + Math.min(.14, level * .14) + .1 * stroke;
     }
     j.bellMat.uniforms.uLevel.value = level;
     j.bellMat.uniforms.uTime.value = reduced ? 0 : t;
@@ -2975,16 +3232,32 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       const ago = t - wave - delay;
       return ago > 0 && ago < .42 ? Math.sin(ago / .42 * Math.PI) : 0;
     };
+    const manual=readFlight();
+    // Camera elevation and the over-the-shoulder offset are composition
+    // choices. Swimming forward must not slowly steer us into a dive.
+    voyage.pilot.aim.setFromEuler(aimAngles.set(-pitch,yaw,0));
+    voyage.pilot.following=!!followed;
     const flying=pts.size===1 && !twoFinger && now-holdStart>390 && holdStart>=0;
     if(flying)moved=10;
-    if(document.body.classList.contains("steering")!==flying)
-      document.body.classList.toggle("steering",flying);
+    voyage.pilot.thrust=.81+.61*jellyStroke(voyage.glide*2.27);
+    const steering=manual || flying;
+    if(document.body.classList.contains("steering")!==steering)
+      document.body.classList.toggle("steering",steering);
     voyage.update(t,reduced?0:dt,camera,playing?bands:quietBands,slowLevel,
       Math.max(beatHit,voyageGlow),wave,flying,tier);
     // A contraction pulls the skirt in, pushes the bell ahead and lets
     // the trailing filaments catch up on the slower recovery stroke.
+    // Each squeeze kicks the body along its own axis (impulse = how much the
+    // bell closed this frame); the water drags the kick away and the recovery
+    // lets the animal coast back, so the lunge is the stroke, not a decoration.
     const stroke = voyage.glide*2.27, turn = voyage.glide*.32;
-    const push=Math.pow(.5+.5*Math.sin(stroke),3);
+    const push=jellyStroke(stroke);
+    if(reduced||dt<=0){leadSurge=leadSurgeV=0;}
+    else{
+      leadSurgeV+=Math.min(.2,Math.max(0,push-leadStrokePrev))*2.8;
+      leadSurgeV*=Math.exp(-dt*1.5); leadSurgeV-=leadSurge*1.1*dt; leadSurge+=leadSurgeV*dt;
+    }
+    leadStrokePrev=push;
     if(voyage.velocity.lengthSq()>.01){
       const horizontal=Math.hypot(voyage.velocity.x,voyage.velocity.z);
       if(horizontal>.05)swimHeading=Math.atan2(-voyage.velocity.x,-voyage.velocity.z);
@@ -2992,10 +3265,14 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     }
     const lean=swimHeading, lift=swimLift;
     const dive=.68+.27*Math.sin(turn*.81)+.16*push;
-    lead.group.position.set(1.65*Math.sin(turn),.56+yDrift+breathing+.86*Math.sin(t*.46)+.23*push,
-      1.62*Math.sin(t*.32)-.48*push);
     lead.group.rotation.set(-dive+lift,lean-.34*Math.cos(turn),-.34*Math.cos(turn)-.09*Math.sin(stroke),"YXZ");
-    animateBell(lead,t,dt,reduced?0:.054-.15*push,reduced?.15:.20+beatHit*.10+slowLevel*.30,reduced,true);
+    swimAim.copy(swimUp).applyQuaternion(lead.group.quaternion);
+    lead.group.position.set(1.65*Math.sin(turn),.56+yDrift+breathing+.86*Math.sin(t*.46)+.08*push,
+      1.62*Math.sin(t*.32)).addScaledVector(swimAim,leadSurge);
+    leadSwim.phase=stroke; leadSwim.amp=1;
+    leadSwim.vx=voyage.velocity.x+swimAim.x*leadSurgeV; leadSwim.vy=voyage.velocity.y+swimAim.y*leadSurgeV;
+    leadSwim.vz=voyage.velocity.z+swimAim.z*leadSurgeV;
+    animateBell(lead,t,dt,reduced?0:.02-.05*push,reduced?.15:.20+beatHit*.10+slowLevel*.30,reduced,true,leadSwim);
 
     // Companions cross the wake at different depths and fold in on bends.
     for(const m of school){
@@ -3010,7 +3287,18 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       m.ty=-part*1.5+m.h*.79+.87*Math.sin(t*.61+m.phase*2.1)+yDrift*.55;
     }
     for(const m of school){
-      let ax=(m.tx-m.x)*.42-m.vx*.92,ay=(m.ty-m.y)*.42-m.vy*.92,az=(m.tz-m.z)*.42-m.vz*.92;
+      // Each companion pulses on its own clock and can only steer while the
+      // bell is closing (mean push stays 1); in between it coasts. Separation
+      // below is never gated, so a pulse cannot shove two bells together.
+      if(!m.q){m.q=new THREE.Quaternion();m.sp=m.phase*2.7;m.pS=jellyStroke(m.sp);m.tw=0;m.sw={phase:0,amp:1,vx:0,vy:0,vz:0};m.cps=.36+.22/(m.size+.3);}
+      let g=1;
+      if(!reduced&&dt>0){
+        m.sp+=dt*m.cps*(1+.3*slowLevel)*6.2831853;
+        const S=jellyStroke(m.sp);
+        g=.4+.6*Math.min(.2,Math.max(0,S-m.pS))/(dt*m.cps);
+        m.pS=S;
+      }
+      let ax=(m.tx-m.x)*.42*g-m.vx*.92,ay=(m.ty-m.y)*.42*g-m.vy*.92,az=(m.tz-m.z)*.42*g-m.vz*.92;
       for(const n of school){
         if(n===m)continue;
         const dx=m.x-n.x,dy=m.y-n.y,dz=m.z-n.z,d2=dx*dx+dy*dy+dz*dz;
@@ -3023,11 +3311,21 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       const speed=Math.hypot(m.vx,m.vy,m.vz),cap=1.62;
       if(speed>cap){const f=cap/speed;m.vx*=f;m.vy*=f;m.vz*=f;}
       if (!reduced) { m.x+=m.vx*dt;m.y+=m.vy*dt;m.z+=m.vz*dt; }
+      // The dome leads along the swim direction (relative to the water),
+      // leaning into the turn; heading and lean ease so the body banks.
       const heading=Math.atan2(-m.vx,2.35-m.vz);
+      swimAim.set(m.vx*.4+ax*.25+.05*Math.sin(t*1.9+m.phase),1+m.vy*.5,(m.vz-2.35)*.22+az*.1).normalize();
+      swimTarget.setFromUnitVectors(swimUp,swimAim);
+      if(!m.oriented){m.q.copy(swimTarget);m.tw=heading;m.oriented=true;}
+      if(!reduced){
+        m.q.slerp(swimTarget,1-Math.exp(-dt*2.6));
+        m.tw+=(((heading-m.tw+Math.PI)%6.2831853+6.2831853)%6.2831853-Math.PI)*(1-Math.exp(-dt*3));
+      }
       m.j.group.position.set(m.x,m.y,m.z);
-      m.j.group.rotation.set(-.46+.12*Math.sin(t*1.9+m.phase),heading,-m.vx*.29);
+      m.j.group.quaternion.copy(m.q).multiply(swimTwist.setFromAxisAngle(swimUp,m.tw));
+      m.sw.phase=m.sp; m.sw.vx=m.vx; m.sw.vy=m.vy; m.sw.vz=m.vz-2.35;
       const ripple=reduced?0:beatHit*.008+pulseAt(.22+m.idx*.11)*.018;
-      animateBell(m.j,t+m.phase,dt,ripple+(reduced?0:.008*Math.sin(t*2+m.phase)),.16+slowLevel*.22+beatHit*.035,reduced,false);
+      animateBell(m.j,t+m.phase,dt,ripple+(reduced?0:.008*Math.sin(t*2+m.phase)),.16+slowLevel*.22+beatHit*.035,reduced,false,m.sw);
     }
 
     for (const item of archivePool) {
@@ -3080,23 +3378,26 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     st.z += (.76 + worldTint.b * .24 - st.z) * blend;
     if(followed && !followed.j.group.visible) releaseFollow();
     const targetGroup=followed?.j.group || lead.group;
+    const riding=!!followed?.body;
     const size=targetGroup.scale.x;
+    voyage.pilot.center.copy(targetGroup.position);
     // Keep the guide legible through a foreground transit. Only the two
     // animals changing roles need their depth mode adjusted.
     if(lastTarget!==targetGroup){
-      lastTarget?.traverse(o=>{if(o.material)o.material.depthTest=true;});
-      targetGroup.traverse(o=>{if(o.material)o.material.depthTest=false;});
+      if(lastTarget && !voyage.mounts.some(m=>m.j.group===lastTarget))
+        lastTarget.traverse(o=>{if(o.material)o.material.depthTest=true;});
+      if(!riding)targetGroup.traverse(o=>{if(o.material)o.material.depthTest=false;});
     }
     const cruise=voyage.free || reduced || followed ? 0 : 1;
     const sight=voyage.encounter, point=sight.point;
     const attention=cruise*sight.weight;
     const angleToSubject=Math.atan2(targetGroup.position.x-point.x,Math.max(6,targetGroup.position.z-point.z));
-    const ang=yaw+cruise*(lean*.68+.30*Math.sin(turn*.64))*(1-attention)+attention*angleToSubject*.9;
-    const elevation=pitch+(followed ? .17 : .045)+cruise*(.15*Math.sin(turn*.83)-lift*.48)*(1-attention)
+    const ang=yaw+(riding && followed.span===22?.83:0)+cruise*(lean*.68+.30*Math.sin(turn*.64))*(1-attention)+attention*angleToSubject*.9;
+    const elevation=pitch+(riding ? (followed.span===15 ? .55 : .38) : followed ? .17 : .045)+cruise*(.15*Math.sin(turn*.83)-lift*.48)*(1-attention)
       +attention*clamped((6-point.y)*.026,-.18,.14);
     _right.setFromMatrixColumn(camera.matrix,0); _up.setFromMatrixColumn(camera.matrix,1);
     const drift=cruise*1.18*Math.sin(turn*.64)*Math.min(1,camDist/12)*(1-.85*attention);
-    focusGoal.copy(targetGroup.position).addScaledVector(_right,panX+drift).addScaledVector(_up,panY-(followed ? .28 : .23)*size+cruise*(1.04+.83*Math.sin(turn*.83)+attention*.68));
+    focusGoal.copy(targetGroup.position).addScaledVector(_right,panX+drift).addScaledVector(_up,panY+(riding?1.25:-(followed ? .28 : .23)*size)+cruise*(1.04+.83*Math.sin(turn*.83)+attention*.68));
     const ease=!worldFrames || reduced ? 1 : 1-Math.exp(-dt*3.65);
     // Transfer the swimmer's motion exactly. Only ease changes of viewpoint.
     if(targetGroup===lastTarget){
@@ -3107,7 +3408,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
     previousCenter.copy(targetGroup.position);
     lastTarget=targetGroup;
     _focus.lerp(focusGoal,ease);
-    const framing=followed ? size*.65 : 1.31+cruise*(.31*Math.sin(turn*.71)+.12*Math.sin(turn*1.61)+.29*attention)+.055*voyage.music.energy;
+    const framing=riding ? (followed.span===15?1.85:2.15)*Math.max(1,.76/camera.aspect) : followed ? size*.65 : 1.31+cruise*(.31*Math.sin(turn*.71)+.12*Math.sin(turn*1.61)+.29*attention)+.055*voyage.music.energy;
     const distance=camDist*framing*Math.max(1,.45/camera.aspect);
     const horiz=Math.cos(elevation)*distance;
     camTarget.set(focusGoal.x+Math.sin(ang)*horiz,focusGoal.y+Math.sin(elevation)*distance,focusGoal.z+Math.cos(ang)*horiz);
@@ -3125,14 +3426,18 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       sightline.closestPointToPoint(pos,true,nearest);
       const alpha=j.group===targetGroup ? 1 :
         THREE.MathUtils.smoothstep(nearest.distanceTo(pos)/radius,.8,1.85);
-      j.visibility.value=alpha;
-      j.coreMat.opacity*=alpha;
+      // Reveal an approaching animal behind the lead without losing the guide.
+      const reveal=!followed && j===lead && voyage.mounts.some(m=>(m.j.group.visible && m.j.group.position.distanceToSquared(point)<.01));
+      j.visibility.value=riding?alpha*.32:reveal?1-.66*attention:alpha;
+      j.coreMat.opacity*=j.visibility.value;
       for(const ring of j.rings)ring.material.opacity*=alpha;
     }
 
     dome.position.copy(camera.position);
     crossing = reduced ? 1 : Math.min(1, crossing + dt/3.6);
     voyage.transition(targetGroup.position,crossing,toHue);
+    weather.update({track,t,dt,playing,reduced,music:voyage.music,camera,scene,tier,time:a,
+      progress:track?.durationSec?a/track.durationSec:undefined});
     postMat.uniforms.uWater.value.set(fromHue,toHue,crossing);
     postMat.uniforms.uSurface.value.set(voyage.depthAt(camera.position,t),t,reduced?0:1);
     postMat.uniforms.uLens.value = styleIdx;

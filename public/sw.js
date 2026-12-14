@@ -1,6 +1,6 @@
 /* Jellyfish Jam service worker: shell offline, water always live. */
-const CACHE = "jj-shell-v15";
-const SHELL = ["/", "/index.html", "/manifest.json", "/icon-192.png", "/icon-512.png", "/vendor/three-160.min.js", "/moments.js", "/player.css?v=15", "/voyage.js?v=13", "/orrery.js", "/palace.js", "/pollinator.js", "/arbor.js", "/cetacean.js"];
+const CACHE = "jj-shell-v16";
+const SHELL = ["/", "/index.html", "/manifest.json", "/icon-192.png", "/icon-512.png", "/vendor/three-160.min.js", "/moments.js", "/player.css?v=16", "/weather.js", "/voyage.js?v=16", "/orrery.js", "/palace.js", "/pollinator.js", "/arbor.js", "/cetacean.js"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -36,17 +36,31 @@ tlc Spec.cfg 12 idle
 source_check "$repo/server.js" 0
 if grep -q SOURCE_NEWEST_METADATA_BLOCKS_PLAYABLE_FALLBACK "$scratch/source-none.log"; then exit 1; fi
 if grep -q SOURCE_TRIM_REMOVES_REFERENCED_MEDIA "$scratch/source-none.log"; then exit 1; fi
-node -e '
-  const fs=require("node:fs"), [src,out]=process.argv.slice(1);
-  const old=fs.readFileSync(src,"utf8"), line="        if (keep.has(old) || kept.includes(old)) continue;\n";
-  if (old.split(line).length!==2) throw Error("expected trim guard no longer maps to source; review the model before updating");
-  fs.writeFileSync(out,old.replace(line,""));
-' "$repo/server.js" "$scratch/server.trim-scratch.js"
+scratch_copy() { # exact text, replacement, output file
+  node -e '
+    const fs=require("node:fs"), [src,out,line,rep]=process.argv.slice(1);
+    const old=fs.readFileSync(src,"utf8");
+    if (old.split(line).length!==2) throw Error("expected guard no longer maps to source; review the model before updating");
+    fs.writeFileSync(out,old.replace(line,()=>rep));
+  ' "$repo/server.js" "$3" "$1" "$2"
+}
+scratch_copy "        if (keep.has(old) || kept.includes(old)) continue;
+" "" "$scratch/server.trim-scratch.js"
 source_check "$scratch/server.trim-scratch.js" 1 trim-scratch
 grep -q SOURCE_TRIM_REMOVES_REFERENCED_MEDIA "$scratch/source-trim-scratch.log"
 if grep -q SOURCE_NEWEST_METADATA_BLOCKS_PLAYABLE_FALLBACK "$scratch/source-trim-scratch.log"; then exit 1; fi
+if grep -q SOURCE_IDLE_TIME_EATS_SONG "$scratch/source-trim-scratch.log"; then exit 1; fi
 rm -- "$scratch/server.trim-scratch.js"
+scratch_copy "  holdIdleClock(now);
+  lastSeen = now;
+" "  lastSeen = now;
+" "$scratch/server.hold-scratch.js"
+source_check "$scratch/server.hold-scratch.js" 1 hold-scratch
+grep -q SOURCE_IDLE_TIME_EATS_SONG "$scratch/source-hold-scratch.log"
+if grep -q SOURCE_TRIM_REMOVES_REFERENCED_MEDIA "$scratch/source-hold-scratch.log"; then exit 1; fi
+rm -- "$scratch/server.hold-scratch.js"
 source_check "$repo/server.js" 0
 if grep -q SOURCE_NEWEST_METADATA_BLOCKS_PLAYABLE_FALLBACK "$scratch/source-none.log"; then exit 1; fi
 if grep -q SOURCE_TRIM_REMOVES_REFERENCED_MEDIA "$scratch/source-none.log"; then exit 1; fi
-echo "Source scratch cleared. Refill finding fixed; the trim scratch proved the retention guard still bites."
+if grep -q SOURCE_IDLE_TIME_EATS_SONG "$scratch/source-none.log"; then exit 1; fi
+echo "Source scratch cleared. The trim and idle-hold scratches proved their guards still bite."

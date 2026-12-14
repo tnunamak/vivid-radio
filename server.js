@@ -29,6 +29,12 @@ const CONFIG = {
   // ask for headroom beyond the written lyrics and let the outro land.
   endingHeadroom: 25,
   queueTarget: Math.max(1, parseInt(process.env.QUEUE_TARGET || "2", 10)),
+  // songs that must be ready to air after the current one, counting archive backfill
+  reserveTarget: Math.max(0, parseInt(process.env.RESERVE_TARGET || "3", 10)),
+  // the archive is scanned newest-first; older songs are on their way off the volume
+  archiveScan: 60,
+  // an audience that was seen this recently still owns the shared clock
+  idleGraceMs: 90_000,
   historyLimit: 60,
   eventLimit: 80,
 };
@@ -46,6 +52,16 @@ let state = {
 };
 let generating = false;
 let lastError = null;
+let lastErrorAt = null;
+// What the studio is doing right now, for /api/state. `since` moves only when the stage does.
+const studio = { stage: "idle", since: Date.now(), detail: "" };
+function setStage(stage, detail = "", since = Date.now()) {
+  if (studio.stage !== stage) { studio.stage = stage; studio.since = since; }
+  studio.detail = detail;
+}
+// Last time anyone was tuned in. Persisted (state.lastSeen) so a restart does not
+// restart or skip the song that was playing.
+let lastSeen = 0;
 
 function loadState() {
   try {
@@ -58,6 +74,7 @@ function loadState() {
     state.current = s.current && s.current.id ? s.current : null;
     state.likes = s.likes && typeof s.likes === "object" ? s.likes : {};
     state.stats = Object.assign({ written: 0, faded: 0, startedAt: Date.now() }, s.stats);
+    lastSeen = Number(s.lastSeen) || 0;
   } catch { /* first run */ }
 }
 function saveState() {
@@ -154,9 +171,12 @@ async function extractTitles(input) {
   return text.split(/[\n,;]+/).map((s) => s.trim()).filter((s) => s.length > 2).slice(0, 80);
 }
 
-async function chatJSONFast(system, user) {
+// A retune aborts the writing of a song nobody asked for any more.
+const within = (ms, cancel) => cancel ? AbortSignal.any([AbortSignal.timeout(ms), cancel]) : AbortSignal.timeout(ms);
+
+async function chatJSONFast(system, user, cancel) {
   const res = await fetch(CONFIG.gatewayBase + "/v1/chat/completions", {
-    signal: AbortSignal.timeout(90000),
+    signal: within(90000, cancel),
     method: "POST",
     headers: { Authorization: "Bearer " + CONFIG.apiKey, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -217,7 +237,7 @@ const taste = JSON.parse(fs.readFileSync(path.join(__dirname, "data", "taste.jso
 const styleIndex = JSON.parse(fs.readFileSync(path.join(__dirname, "data", "style-index.json"), "utf8"));
 
 // ---------------------------------------------------------------- gateway
-async function chatJSON(system, user, maxTokens = 2500) {
+async function chatJSON(system, user, maxTokens = 2500, cancel) {
   const body = {
     model: CONFIG.llmModel,
     messages: [
@@ -229,7 +249,7 @@ async function chatJSON(system, user, maxTokens = 2500) {
   };
   if (CONFIG.reasoningEffort) body.reasoning_effort = CONFIG.reasoningEffort;
   const res = await fetch(CONFIG.gatewayBase + "/v1/chat/completions", {
-    signal: AbortSignal.timeout(90000),
+    signal: within(90000, cancel),
     method: "POST",
     headers: { Authorization: "Bearer " + CONFIG.apiKey, "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -242,7 +262,9 @@ async function chatJSON(system, user, maxTokens = 2500) {
   return JSON.parse(m[0]);
 }
 
-async function writeSong(directive, targetLen) {
+async function writeSong(directive, targetLen, cancel) {
+  const fast = (system, user) => chatJSONFast(system, user, cancel);
+  const write = (system, user, maxTokens) => chatJSON(system, user, maxTokens, cancel);
   const pending = state.queue.map(trackInfo).filter(Boolean);
   const recent = [
     ...pending.filter(t => t.tuningAt === state.directive.at).reverse(),
@@ -257,9 +279,10 @@ async function writeSong(directive, targetLen) {
   // Older briefs locked four recurring openings and invented tempo restrictions.
   if (directive && !tuning.sound && tuning.soundStatus !== "fallback") {
     tuning.soundStatus = "interpreting";
+    setStage("interpreting", `reading the request: "${directive.slice(0, 80)}"`);
     saveState();
     try {
-      const sound = await interpret(directive, references, chatJSONFast);
+      const sound = await interpret(directive, references, fast);
       if (tuning !== state.directive) return null;
       if (sound) {
         tuning.sound = sound;
@@ -275,12 +298,13 @@ async function writeSong(directive, targetLen) {
   }
   if (tuning !== state.directive) return null;
   const plan = program(styleIndex.songs, recent, directive, references, Math.random, tuning);
-  return compose(plan, directive, recent, targetLen, chatJSONFast, chatJSON, chatJSON);
+  setStage("writing", `writing a song${directive ? ` for "${directive.slice(0, 80)}"` : " in free play"}`);
+  return compose(plan, directive, recent, targetLen, fast, write, write);
 }
 
-async function renderSong(song) {
+async function renderSong(song, cancel) {
   const res = await fetch(CONFIG.gatewayBase + "/v1/audio/generate", {
-    signal: AbortSignal.timeout(300000),
+    signal: within(300000, cancel),
     method: "POST",
     headers: { Authorization: "Bearer " + CONFIG.apiKey, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -417,7 +441,7 @@ const COVER_FALLBACKS = [
   { style: "glitch print, datamosh smear", palette: "cyan, magenta, dead grey", subject: "a face broken into shifted scanline bands" },
 ];
 
-async function makeCover(song) {
+async function makeCover(song, cancel) {
   const art = song.art || COVER_FALLBACKS[Math.floor(Math.random() * COVER_FALLBACKS.length)];
   const prompt =
     "Original album cover artwork, no text, no lettering, no words. " +
@@ -430,7 +454,7 @@ async function makeCover(song) {
   for (const model of ["image", "image-fast"]) {
     try {
       const res = await fetch(CONFIG.gatewayBase + "/v1/images/generations", {
-        signal: AbortSignal.timeout(90000),
+        signal: within(90000, cancel),
         method: "POST",
         headers: { Authorization: "Bearer " + CONFIG.apiKey, "Content-Type": "application/json" },
         body: JSON.stringify({ model, prompt, size: "1024x1024", n: 1 }),
@@ -440,7 +464,10 @@ async function makeCover(song) {
       const b64 = d.data && d.data[0] && (d.data[0].b64_json || d.data[0].base64);
       if (b64) return Buffer.from(b64, "base64");
       console.error("[jam] cover", model, "no b64 in response:", JSON.stringify(d).slice(0, 160));
-    } catch (e) { console.error("[jam] cover", model, String(e.message || e).slice(0, 120)); }
+    } catch (e) {
+      if (cancel?.aborted) throw e;
+      console.error("[jam] cover", model, String(e.message || e).slice(0, 120));
+    }
   }
   return null;
 }
@@ -473,62 +500,30 @@ async function postProcess(flacPath, id) {
   return { file: mp3Path, ext: "mp3", faded, duration };
 }
 
-// ---------------------------------------------------------------- timeline
-/**
- * The station is a jukebox, not a playlist: ONE timeline, and every listener
- * aligns to it. When the current song runs past its real duration it airs out
- * and the next queued song starts for everyone at the same instant.
- */
-function advanceTimeline(now = Date.now(), quiet = false) {
-  let changed = false;
-  if (state.current) {
-    const meta = trackInfo(state.current.id);
-    const dur = (meta && meta.durationSec) || CONFIG.songLenMin;
-    if (now - state.current.startedAt >= dur * 1000) {
-      if (state.queue.length) {
-        state.history.unshift({ id: state.current.id, airedAt: state.current.startedAt });
-        state.current = null;
-        changed = true;
-        if (!quiet && meta) emit("air", `"${meta.title}" aired and passed into the archive`);
-      } else {
-        // empty tank: hold the last track on loop so nobody ever meets silence
-        state.current.startedAt = now - ((now - state.current.startedAt) % (dur * 1000));
-      }
-    }
-  }
-  if (!state.current && state.queue.length) {
-    const id = state.queue.shift();
-    state.current = { id, startedAt: now };
-    changed = true;
-    if (!quiet) {
-      const meta = trackInfo(id);
-      emit("air", meta ? `On air now: "${meta.title}"` : "On air now");
-    }
-  }
-  if (changed) {
-    if (state.history.length > CONFIG.historyLimit) {
-      /* a trimmed id can still be needed: it may be on air, queued, or a
-         duplicate of a track that aired again after a refill (refillTank
-         re-airs old tracks, so history can hold the same id twice); deleting
-         the directory then pulled the media out from under live state */
-      const keep = new Set(state.queue);
-      if (state.current) keep.add(state.current.id);
-      const kept = state.history.slice(0, CONFIG.historyLimit).map((h) => h.id);
-      for (const old of state.history.slice(CONFIG.historyLimit).map((h) => h.id)) {
-        if (keep.has(old) || kept.includes(old)) continue;
-        fs.rmSync(path.join(TRACKS_DIR, old), { recursive: true, force: true });
-      }
-      state.history = state.history.slice(0, CONFIG.historyLimit);
-    }
-    saveState();
-  }
-  return changed;
+// ---------------------------------------------------------------- presence
+// The station only spends gateway cycles, and only runs its clock, while somebody
+// is tuned in. A listener who returns within the grace window finds the shared
+// clock where it would have been; after a longer absence the clock was frozen.
+const hasListeners = (now = Date.now()) => now - lastSeen < CONFIG.idleGraceMs;
+function holdIdleClock(now) {
+  const idle = now - lastSeen - CONFIG.idleGraceMs;
+  if (!lastSeen || idle <= 0) return;
+  if (state.current) state.current.startedAt = Math.min(now, state.current.startedAt + idle);
+  // the held time is spent: the next return must not count it twice
+  lastSeen = now - CONFIG.idleGraceMs;
+  state.lastSeen = lastSeen;
+  saveState();
+}
+function markPresent(now = Date.now()) {
+  holdIdleClock(now);
+  lastSeen = now;
+  if (now - (state.lastSeen || 0) > 10_000) { state.lastSeen = now; saveState(); }
 }
 
-// ---------------------------------------------------------------- tank refill
-// Whatever happens to the process — crash, redeploy, drained tank — the
-// station must never meet silence. Finished songs live on the volume; if the
-// timeline is empty, the newest of them goes back on air at once.
+// ---------------------------------------------------------------- archive reserve
+// Finished songs live on the volume. The studio queue (state.queue) holds only
+// fresh songs written for the station; the reserve is derived from the archive
+// at read time, so it never counts toward generation and never blocks a retune.
 function trackOnDisk(id) {
   const dir = path.join(TRACKS_DIR, id);
   const metaPath = path.join(dir, "meta.json");
@@ -539,50 +534,132 @@ function trackOnDisk(id) {
     return m;
   } catch { return null; }
 }
-function refillTank() {
-  if (state.current || state.queue.length) return false;
-  /* the newest metadata is not the newest playable audio: a track whose render
-     lost its files must not block an older song still on the volume
-     (formal-verification finding against 9ffe443; see .agents/skills/
-     verify-timeline-protocol). Rank first, then keep the newest that plays. */
-  const cands = [];
+let archiveCache = { at: 0, ids: [] };
+function invalidateArchive() { archiveCache.at = 0; }
+// newest metadata first; the playable check happens at pick time
+function archiveIds(now = Date.now()) {
+  if (now - archiveCache.at < 5000) return archiveCache.ids;
+  const found = [];
   try {
     for (const d of fs.readdirSync(TRACKS_DIR)) {
-      const metaPath = path.join(TRACKS_DIR, d, "meta.json");
-      if (!fs.existsSync(metaPath)) continue;
-      cands.push({ id: d, m: fs.statSync(metaPath).mtimeMs });
+      try { found.push({ id: d, m: fs.statSync(path.join(TRACKS_DIR, d, "meta.json")).mtimeMs }); }
+      catch { /* no metadata: not a song */ }
     }
   } catch { /* volume not mounted yet */ }
-  cands.sort((a, b) => b.m - a.m);
-  for (const c of cands) {
-    const meta = trackOnDisk(c.id);
-    if (!meta) continue;
-    state.current = { id: c.id, startedAt: Date.now() };
-    emit("air", `refilled the tank from the archive — "${meta.title || "untitled"}"`);
-    saveState();
-    return true;
+  found.sort((x, y) => y.m - x.m);
+  archiveCache = { at: now, ids: found.slice(0, CONFIG.archiveScan).map((f) => f.id) };
+  return archiveCache.ids;
+}
+// Playable archive songs that are not on air or queued, least recently aired first.
+// Never-aired songs (including ones a retune displaced) come first, newest first.
+function reservePicks(n) {
+  if (n <= 0) return [];
+  const taken = new Set(state.queue);
+  if (state.current) taken.add(state.current.id);
+  const aired = new Map();
+  for (const h of state.history) {
+    if (h.airedAt != null && !(aired.get(h.id) >= h.airedAt)) aired.set(h.id, h.airedAt);
   }
-  return false;
+  const ranked = archiveIds().filter((id) => !taken.has(id))
+    .map((id, i) => ({ id, i, at: aired.get(id) ?? 0 }))
+    .sort((x, y) => x.at - y.at || x.i - y.i);
+  const picks = [];
+  for (const c of ranked) {
+    if (picks.length >= n) break;
+    if (trackOnDisk(c.id)) picks.push(c.id);
+  }
+  return picks;
+}
+
+// ---------------------------------------------------------------- timeline
+/**
+ * The station is a jukebox, not a playlist: ONE timeline, and every listener
+ * aligns to it. When the current song runs past its real duration it airs out
+ * and the next song starts for everyone at the same instant: fresh studio music
+ * first, then the least recently aired song in the archive. The same song loops
+ * only when it is the only playable song on the volume.
+ */
+function dropUnplayableQueue() {
+  let changed = false;
+  while (state.queue.length && !trackOnDisk(state.queue[0])) { state.queue.shift(); changed = true; }
+  return changed;
+}
+function nextUp() {
+  if (state.queue.length) return { id: state.queue[0], reserve: false };
+  const [id] = reservePicks(1);
+  return id ? { id, reserve: true } : null;
+}
+function advanceTimeline(now = Date.now(), quiet = false, successor = null) {
+  let changed = dropUnplayableQueue();
+  if (state.current) {
+    const meta = trackInfo(state.current.id);
+    const dur = (meta && meta.durationSec) || CONFIG.songLenMin;
+    if (now - state.current.startedAt >= dur * 1000) {
+      if ((successor = nextUp())) {
+        state.history.unshift({ id: state.current.id, airedAt: state.current.startedAt });
+        state.current = null;
+        changed = true;
+        if (!quiet && meta) emit("air", `"${meta.title}" aired and passed into the archive`);
+      } else {
+        // nothing else is playable anywhere: hold the last track on loop so nobody ever meets silence
+        state.current.startedAt = now - ((now - state.current.startedAt) % (dur * 1000));
+      }
+    }
+  }
+  if (!state.current) {
+    const next = successor || nextUp();
+    if (next) {
+      if (!next.reserve) state.queue.shift();
+      state.current = { id: next.id, startedAt: now };
+      changed = true;
+      if (!quiet) {
+        const meta = trackInfo(next.id);
+        emit("air", (next.reserve ? "From the archive: " : "On air now: ") + (meta ? `"${meta.title}"` : "a song"));
+      }
+    }
+  }
+  if (changed) {
+    if (state.history.length > CONFIG.historyLimit) {
+      /* a trimmed id can still be needed: it may be on air, queued, or a
+         duplicate of a track that aired again from the reserve (history can
+         hold the same id twice); deleting the directory then pulled the media
+         out from under live state */
+      const keep = new Set(state.queue);
+      if (state.current) keep.add(state.current.id);
+      const kept = state.history.slice(0, CONFIG.historyLimit).map((h) => h.id);
+      for (const old of state.history.slice(CONFIG.historyLimit).map((h) => h.id)) {
+        if (keep.has(old) || kept.includes(old)) continue;
+        fs.rmSync(path.join(TRACKS_DIR, old), { recursive: true, force: true });
+        invalidateArchive();
+      }
+      state.history = state.history.slice(0, CONFIG.historyLimit);
+    }
+    saveState();
+  }
+  return changed;
 }
 setInterval(() => {
   // a current whose files vanished is as good as silence
-  if (state.current && !trackOnDisk(state.current.id)) state.current = null;
-  if (!state.current && !state.queue.length) refillTank();
+  if (state.current && !trackOnDisk(state.current.id)) { state.current = null; saveState(); }
+  if (!state.current) advanceTimeline();
 }, 10000);
 
 // ---------------------------------------------------------------- engine
-async function generateTrack() {
+async function generateTrack(cancel) {
   const tuning = state.directive;
   const directive = tuning.text;
   const targetLen = CONFIG.songLenMin + Math.round(Math.random() * (CONFIG.songLenMax - CONFIG.songLenMin));
-  const song = await writeSong(directive, targetLen);
+  const song = await writeSong(directive, targetLen, cancel);
   if (!song || tuning !== state.directive) return;
   emit("write", song.note
     ? `Writing "${song.title}" (${Math.floor(targetLen / 60)}:${String(targetLen % 60).padStart(2, "0")}) — ${song.note}`
     : `Writing "${song.title}"`);
 
+  // Nobody left while the song was being written: keep the expensive render for the next listener.
+  if (!hasListeners()) return;
   emit("render", `Recording "${song.title}"`);
-  const [audio, cover] = await Promise.all([renderSong(song), makeCover(song)]);
+  setStage("rendering", `recording "${song.title}"`);
+  const [audio, cover] = await Promise.all([renderSong(song, cancel), makeCover(song, cancel)]);
   // A late render cannot take the slot the listener just requested.
   if (tuning !== state.directive) return;
   if (cover) emit("cover", `Painting the cover for "${song.title}"`);
@@ -594,6 +671,7 @@ async function generateTrack() {
   fs.writeFileSync(flacPath, audio);
 
   if (cover) fs.writeFileSync(path.join(dir, "cover.png"), cover);
+  setStage("mastering", `mastering "${song.title}"`);
   const pp = await postProcess(flacPath, id);
   try {
     const master = await measure(pp.file);
@@ -612,6 +690,7 @@ async function generateTrack() {
 
   let timings = null;
   if (pp.ext === "mp3" && !/^\[instrumental\]$/i.test(song.lyrics)) {
+    setStage("transcribing", `timing the lyrics of "${song.title}"`);
     try {
       const segments = await transcribeTimings(pp.file, pp.duration);
       timings = alignLines(song.lyrics, segments);
@@ -649,6 +728,7 @@ async function generateTrack() {
   fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify(meta, null, 1));
   if (pp.file !== flacPath) fs.rmSync(flacPath, { force: true });
 
+  invalidateArchive();
   // Put the new request ahead of the previous programming, in creation order.
   const next = tuning === state.directive && tuning.at
     ? state.queue.findIndex(q => trackInfo(q)?.tuningAt !== tuning.at) : -1;
@@ -660,24 +740,42 @@ async function generateTrack() {
 
 let inFlight = 0;
 let writingFor = null;
+let generation = null;      // AbortController of the song being made
 async function engineLoop() {
   while (true) {
+    let backoff = 0;
     try {
       // Reserve the slot across asynchronous writing, rendering and transcription.
-      if (!generating && state.queue.length + inFlight < CONFIG.queueTarget && hasListeners()) {
+      // Only fresh songs count: archive backfill must never starve generation.
+      if (!hasListeners()) {
+        setStage("paused", "no one is tuned in", lastSeen ? lastSeen + CONFIG.idleGraceMs : Date.now());
+      } else if (generating || state.queue.length + inFlight >= CONFIG.queueTarget) {
+        if (!generating) setStage("idle", "the studio queue is full");
+      } else {
         generating = true;
         writingFor = state.directive;
         inFlight++;
+        generation = new AbortController();
         lastError = null;
-        try { await generateTrack(); } finally { inFlight--; }
+        setStage("starting", "picking the next record");
+        try { await generateTrack(generation.signal); } finally { inFlight--; }
       }
     } catch (e) {
-      lastError = String(e.message || e).slice(0, 300);
-      console.error("[jam] generation failed:", lastError);
-      await new Promise((r) => setTimeout(r, 15000));
+      if (generation?.signal.aborted) {
+        // the listener retuned: not a failure, start on the new request at once
+        console.log("[jam] dropped a song made for a request that was replaced");
+      } else {
+        lastError = String(e.message || e).slice(0, 300);
+        lastErrorAt = Date.now();
+        console.error("[jam] generation failed:", lastError);
+        setStage("retrying", `last attempt failed: ${lastError}`);
+        backoff = 15000;
+      }
     } finally {
       generating = false;
+      generation = null;
     }
+    if (backoff) await new Promise((r) => setTimeout(r, backoff));
     await new Promise((r) => setTimeout(r, 3000));
   }
 }
@@ -694,10 +792,6 @@ function trackInfo(id) {
   } catch { return null; }
 }
 
-// presence: the station only spends gateway cycles while somebody is tuned in
-let lastSeen = 0;
-const hasListeners = () => Date.now() - lastSeen < 90_000;
-
 const app = express();
 app.use(express.json());
 require("./tv").installTV(app);
@@ -711,6 +805,32 @@ app.get("/cast", (_req, res) => res.sendFile(path.join(__dirname, "public", "cas
 
 app.get("/healthz", (_req, res) => res.json({ ok: true }));
 
+// What plays after the current song: fresh studio songs first, then archive
+// backfill (reserve: true) up to the reserve target. Only songs whose audio is on disk count.
+function upcomingProjection() {
+  const fresh = state.queue.filter((id) => trackOnDisk(id) && trackInfo(id)).map((id) => ({ id, reserve: false }));
+  const backfill = reservePicks(CONFIG.reserveTarget - fresh.length).map((id) => ({ id, reserve: true }));
+  return [...fresh, ...backfill];
+}
+function studioReport(now, upcoming) {
+  const ready = upcoming.filter((u) => !u.reserve).length;
+  const base = { stage: studio.stage, since: studio.since, detail: studio.detail };
+  // the loop re-labels the studio every few seconds; a lapsed audience is visible sooner
+  if (!generating && !hasListeners(now)) {
+    Object.assign(base, { stage: "paused", detail: "no one is tuned in",
+      since: studio.stage === "paused" ? studio.since : (lastSeen ? lastSeen + CONFIG.idleGraceMs : now) });
+  }
+  return {
+    ...base,
+    ready,                                   // fresh songs queued by the studio
+    target: CONFIG.queueTarget,              // fresh songs the studio keeps queued
+    backfill: upcoming.length - ready,       // archive songs filling the reserve
+    reserve: { ready: upcoming.length, target: CONFIG.reserveTarget },
+    audience: hasListeners(now),
+    lastError, lastErrorAt,
+  };
+}
+
 const room = require("./skip-votes").skipVotes();
 app.post("/api/leave", (req,res) => {
   room.leave(req.body?.listener);
@@ -718,9 +838,11 @@ app.post("/api/leave", (req,res) => {
 });
 app.get("/api/state", (req, res) => {
   if (req.query.preview !== "1") {
-    lastSeen = Date.now();
+    markPresent();
     advanceTimeline();
   }
+  const now = Date.now();
+  const upcoming = upcomingProjection();
   const cur = state.current ? Object.assign(trackInfo(state.current.id) || {}, {
     startedAt: state.current.startedAt,
     elapsedSec: (Date.now() - state.current.startedAt) / 1000,
@@ -735,7 +857,7 @@ app.get("/api/state", (req, res) => {
       reasoningEffort: CONFIG.reasoningEffort || null,
       songLengths: [CONFIG.songLenMin, CONFIG.songLenMax],
       queueTarget: CONFIG.queueTarget,
-      songsReady: state.queue.length,
+      songsReady: state.queue.length,   // fresh studio songs only; see studio and queue[].reserve
       generating,
       lastError,
       stats: state.stats,
@@ -760,7 +882,8 @@ app.get("/api/state", (req, res) => {
     current: cur,
     likes: state.likes,
     listeners: listeners.map((l) => ({ name: l.name, songCount: l.songs.length, addedAt: l.addedAt })),
-    queue: state.queue.map(trackInfo).filter(Boolean),
+    queue: upcoming.map(({ id, reserve }) => ({ ...trackInfo(id), reserve })),
+    studio: studioReport(now, upcoming),
     history: state.history.filter((h,i,all)=>all.findIndex(other=>other.id===h.id)===i).slice(0, 24).map((h) =>
       Object.assign(trackInfo(h.id) || {}, { airedAt: h.airedAt })).filter((t) => t.id),
     events: state.events.slice(-30),
@@ -874,6 +997,7 @@ function retune(text, by, influence) {
   while (state.queue.length >= CONFIG.queueTarget) {
     state.history.unshift({id: state.queue.pop(), airedAt: null});
   }
+  generation?.abort();   // do not finish a song for a request that was just replaced
   saveState();
 }
 
@@ -887,14 +1011,19 @@ app.post("/api/retune", (req, res) => {
 });
 
 app.post("/api/skip", (req, res) => {
+  markPresent();
   advanceTimeline();
-  const result = room.vote(state.current, req.body || {}, state.queue.length && trackOnDisk(state.queue[0]));
-  if (!result.skipped) return res.json(result);
+  const successor = nextUp(); // Choose before the skipped song becomes eligible again.
+  const result = room.vote(state.current, req.body || {}, Boolean(successor));
+  if (!result.skipped) {
+    if (result.stale && state.current && !successor) result.reason = "nothing else to play";
+    return res.json(result);
+  }
   const t = trackInfo(state.current.id);
   state.history.unshift({ id: state.current.id, airedAt: state.current.startedAt });
   state.current = null;
   emit("skip", t ? `Listeners voted to skip "${t.title}"` : "Listeners voted to skip");
-  advanceTimeline();
+  advanceTimeline(Date.now(), false, successor);
   res.json({ skipped: true });
 });
 
@@ -979,7 +1108,7 @@ app.get("/audio/:id", (req, res) => {
   if (!/^[a-f0-9]{16}$/.test(id)) return res.status(400).end();
   const meta = trackInfo(id);
   if (!meta) return res.status(404).end();
-  if (req.query.replay !== "1" && state.current?.id === id) lastSeen = Date.now();
+  if (req.query.replay !== "1" && state.current?.id === id) markPresent();
   const file = path.join(recordDirectory(id),meta.file);
   res.setHeader("Content-Type", meta.file.endsWith(".mp3") ? "audio/mpeg" : "audio/flac");
   res.setHeader("Cache-Control", "no-store");
@@ -1004,8 +1133,8 @@ if (!CONFIG.apiKey) {
 }
 
 loadState();
-advanceTimeline();                      // catch up after downtime: radio never waits
-refillTank();                           // and if the tank is dry, fill it from disk
+holdIdleClock(Date.now());              // downtime with nobody tuned in does not eat the song
+advanceTimeline();                      // catch up after downtime; a dry tank fills from the archive
 
 /* tracks transcribed before the chunk-retry fix still carry lyric lines that
    stop well before the song does; re-time the recent ones at boot */

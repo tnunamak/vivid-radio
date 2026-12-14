@@ -30,8 +30,8 @@ test("offline shell includes every world script before it is needed", () => {
   const html = fs.readFileSync("public/index.html", "utf8");
   const sw = fs.readFileSync("public/sw.js", "utf8");
   const build = html.indexOf("createVoyage(THREE");
-  for (const name of modules) {
-    const path = '"/' + name + (name === "voyage" ? '.js?v=13"' : '.js"');
+  for (const name of [...modules,"weather"]) {
+    const path = '"/' + name + (name === "voyage" ? '.js?v=16"' : '.js"');
     assert.ok(html.includes(path) && html.indexOf(path) < build, path);
     assert.ok(sw.includes(path), path);
   }
@@ -189,4 +189,36 @@ test("the six-axis flight draws less geometry on the low tier without changing c
   assert.deepEqual(high.end,low.end);
   assert.ok(low.mean<high.mean*.95);
   assert.ok(high.mean<350000,'check for lost culling, mean triangles '+high.mean);
+});
+
+test("the moth and whale can be picked and piloted across sectors without duplicating their rigs", () => {
+  for (const [index,x,y,z] of [[0,1,6.2,-85],[1,0,8,-166]]) {
+    const {scene,world,camera,step}=flight();
+    world.origin.set(x,y,z);
+    step();
+    scene.updateMatrixWorld(true);
+    const animal=world.mounts[index], node=animal.j.group;
+    const center=node.children[0].getWorldPosition(new THREE.Vector3());
+    const ray=new THREE.Raycaster(camera.position,center.sub(camera.position).normalize());
+    assert.equal(world.pickAnimal(ray,1),null);
+    assert.ok(world.pickAnimal(ray,Infinity)===animal,animal.label);
+    world.mountAnimal(animal);
+    world.pilot.axis.set(1,0,0);
+    world.pilot.sprint=true;
+    const count=scene.children.length;
+    for(let n=0;n<500;n++){
+      step();
+      assert.ok(node.visible && node.position.length()<30);
+      assert.ok(node.quaternion.toArray().every(Number.isFinite));
+    }
+    assert.ok(world.origin.x>224);
+    assert.equal(scene.children.length,count);
+    world.pilot.axis.set(0,1,0);
+    for(let n=0;n<60;n++)step();
+    assert.ok(world.velocity.y>10);
+    world.mountAnimal(null);
+    for(let n=0;n<200;n++)step();
+    assert.equal(animal.departure,0);
+    assert.equal(world.pilot.mount,null);
+  }
 });
