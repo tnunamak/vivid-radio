@@ -18,7 +18,7 @@ const VIEWS = [
   { name: "interior", camera: [0, 0, 0], target: [0, 0, -1] }
 ]
 
-const frames = AGES.map(age => present({ age, strength: 1, atMs: 3000 }, { manual: false, reduced: false }))
+const frames = AGES.map(age => present({ age, strength: 1, atMs: 3000 }, { manual: false, reduced: false, encounter:"passage" }))
 const peakIndex = AGES.indexOf(.6)
 const states = [{label:"null",passage:null}, ...frames.map((f,i)=>({label:"age"+AGES[i],passage:f.passage}))]
 assert.equal(states[peakIndex+1].passage.frontZ,12)

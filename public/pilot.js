@@ -30,7 +30,7 @@ function createPilot(math) {
   function wrap(x,length){return x-length*Math.floor(x/length+.5);}
   /** @param {number} i @param {number} x @param {number} y @param {number} z */
   function landmark(i,x,y,z){
-    return {i,x,y,z,active:false,position:new V(),scale:1,yaw:0,roll:0};
+    return {i,x,y,z,cellX:0,cellY:0,cellZ:0,variation:0,active:false,position:new V(),scale:1,yaw:0,roll:0};
   }
   const citySite=landmark(1,-2.7,1,-67);
   const sites=[landmark(0,3.6,10.4,-27),citySite,landmark(2,1,6.2,-108),
@@ -48,6 +48,15 @@ function createPilot(math) {
       const border=Math.min(56-Math.abs(px),56-Math.abs(py),86-Math.abs(pz));
       site.active=border>.01;
       if(!site.active)continue;
+      // The original placement seed aliases distant cells. Keep that layout,
+      // but identify a visit by all three coordinates. Mix them independently
+      // for visual variations without consuming a shared random sequence.
+      site.cellX=sx; site.cellY=sy; site.cellZ=sz;
+      let hash=Math.imul(i+1,0x9e3779b1);
+      hash=Math.imul(hash^sx,0x85ebca6b);
+      hash=Math.imul(hash^sy,0xc2b2ae35);
+      hash=Math.imul(hash^sz,0x27d4eb2d);
+      site.variation=((hash^(hash>>>16))>>>0)/4294967296;
       site.scale=smoothstep(border,0,13)*(id ? .72+seed(id+5)*.55 : 1);
       site.position.set(px,py,pz);
       // Subsequent sectors can trade neighboring encounters. The first

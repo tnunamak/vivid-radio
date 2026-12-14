@@ -13,8 +13,10 @@ window.createVoyage = function (THREE, scene) {
   const wrap = (x,length) => x-length*Math.floor(x/length+.5);
   const seed = n => { const k=Math.sin(n*35.13+7.01)*46131.72; return k-Math.floor(k); };
   const local = new V();
-  const landmarks = [window.makeOrrery,window.makePalace,window.makePollinator,
-    window.makeArbor,window.makeCetacean].map((build,i)=>{
+  const landmarks = [
+    [window.makeOrrery,"eclipse"], [window.makePalace,"passage"],
+    [window.makePollinator], [window.makeArbor], [window.makeCetacean]
+  ].map(([build,cue],i)=>{
     const node = new THREE.Group();
     scene.add(node);
     const update=build(THREE,node,13+i*17);
@@ -35,7 +37,7 @@ window.createVoyage = function (THREE, scene) {
         if(nearCover<1. && nearCover<=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;
       `);
     });
-    return {node,update,active:false};
+    return {node,update,cue,active:false};
   });
 
   // Animals detach from their home sector during a ride. Their original
@@ -105,7 +107,7 @@ window.createVoyage = function (THREE, scene) {
   // Ease the gaze toward an approaching animal, then let it swim overhead.
   // Weight falls to zero before a cell changes or a target passes the eye.
   const encounter={point:new V(),weight:0};
-  function stage(t,camera,dt,passage,tier) {
+  function stage(t,camera,dt,intent,tier) {
     encounter.weight=0;
     for(const [i,body] of landmarks.entries()){
       const {node,update}=body;
@@ -140,7 +142,7 @@ window.createVoyage = function (THREE, scene) {
       }
       node.updateMatrixWorld();
       node.worldToLocal(local.copy(camera.position));
-      if(i===1)update(t,music,local,passage,tier);
+      if(body.cue)update(t,music,local,intent?.[body.cue] ?? null,tier,site.variation);
       else update(t,music,local);
     }
   }
@@ -823,7 +825,7 @@ window.createVoyage = function (THREE, scene) {
     dustGeo.setDrawRange(0,tier===0?2600:count);
     streamers.visible=dt>0 && velocity.lengthSq()>.4 && (pilot.following || manual || steering);
     field.wakeSize.value=pilot.mount?pilot.mount.span*.36:1.35;
-    stage(t,camera,dt,intent?.passage,tier);
+    stage(t,camera,dt,intent,tier);
     const visitor=pilot.mount?.body || landmarks[4];
     if(visitor.active)field.visitor.value.copy(visitor.node.position);
     else field.visitor.value.set(0,0,100);

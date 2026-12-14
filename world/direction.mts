@@ -37,17 +37,18 @@ function passage(age:number,strength:number) {
 
 // Local presentation policy can't move the event, change its identity,
 // take the controls, or alter a different listener's simulation.
-export function present(cue:Cue, policy:{reduced:boolean, manual:boolean}) {
+export function present(cue:Cue, policy:{reduced:boolean, manual:boolean, encounter?:"passage"|"eclipse"|null}) {
   if (!cue || policy.reduced) return rest
   const {age,strength}=cue
   const gather=age<0 ? Math.sin(Math.PI*(age+2.4)/2.4)**2*strength : 0
   const release=age>0 ? (1-Math.exp(-age*9))*(1-age/4.8)**2*strength : 0
   return Object.freeze({
     // A delayed field reaches the flock after the near light opens.
-    passage:passage(age,strength),
+    passage:policy.encounter==="passage" ? passage(age,strength) : null,
+    eclipse:policy.encounter==="eclipse" ? cue : null,
     light:release-.4*gather,
     flock:age<0 ? -gather : age<.35 ? 0 : Math.sin(Math.PI*(age-.35)/4.45)**2*strength,
     lens:policy.manual ? 0 : 3*release-2*gather
   })
 }
-const rest=Object.freeze({light:0,flock:0,lens:0,passage:null})
+const rest=Object.freeze({light:0,flock:0,lens:0,passage:null,eclipse:null})

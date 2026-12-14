@@ -23,7 +23,7 @@ const first=samples.findIndex(s=>s.time>=start-1e-6)
 const frames=samples.slice(first,first+7*fps).map(s=>{
   assert.ok(s.subject?.visible,"Record a complete flight through the city")
   const cue=direction(sheet,sheet.recording,s.time*1000)
-  return {...s.subject,fov:s.fov,age:s.time-lift/1000,passage:present(cue,{manual:true,reduced:false}).passage}
+  return {...s.subject,fov:s.fov,age:s.time-lift/1000,passage:present(cue,{manual:true,reduced:false,encounter:"passage"}).passage}
 })
 assert.ok(first>=0 && frames.length===7*fps && Math.abs(frames[0].age+2)<1/fps,"Need two seconds before and five after the lift")
 const out=mkdtempSync("runtime/world/isolation-")

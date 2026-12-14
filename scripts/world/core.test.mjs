@@ -40,7 +40,7 @@ test("one cause has ordered consequences and cannot seize a manual camera",()=>{
   assert.ok(view(16500).flock>0)
   for(let t=0;t<25000;t+=17){
     assert.equal(view(t,true).lens,0)
-    assert.deepEqual(view(t,false,true),{lens:0,light:0,flock:0,passage:null})
+    assert.deepEqual(view(t,false,true),{lens:0,light:0,flock:0,passage:null,eclipse:null})
     const v=view(t)
     assert.ok(Math.abs(v.light)<=1 && Math.abs(v.lens)<=3 && Math.abs(v.flock)<=1)
   }
@@ -78,7 +78,7 @@ test("the world core cannot acquire a renderer, IO or a wall clock by ordinary i
 })
 
 test("the same front crosses both schools, including after a seek or manual turn",()=>{
-  const at=(ms,manual=false,reduced=false)=>present(direction(sheet,"song",15100+ms),{manual,reduced}).passage
+  const at=(ms,manual=false,reduced=false)=>present(direction(sheet,"song",15100+ms),{manual,reduced,encounter:"passage"}).passage
   for(const [ms,z] of [[600,12],[1800,0],[3000,-12],[600,12]]){
     const cue=at(ms)
     assert.equal(cue.frontZ,z)
@@ -91,4 +91,23 @@ test("the same front crosses both schools, including after a seek or manual turn
   assert.equal(at(-1200).power,0)
   assert.equal(at(0).gather,1)
   assert.equal(at(4800),null)
+})
+
+test("a rehearsal varies only one landmark and never takes over live playback",()=>{
+  for(const ms of [12700,14500,15100,15220,18100,19900,15100]){
+    const cue=direction(sheet,"song",ms)
+    const options={manual:false,reduced:false}
+    const live=present(cue,options)
+    assert.equal(live.eclipse,null)
+    assert.equal(live.passage,null)
+    for(const encounter of ["eclipse","passage"]){
+      const sample=policy=>present(cue,{...options,encounter,...policy})
+      const frame=sample()
+      assert.deepEqual({...frame,[encounter]:null},live)
+      assert.equal(Boolean(frame[encounter]),Boolean(cue))
+      if(encounter==="eclipse")assert.equal(frame.eclipse,cue)
+      assert.deepEqual(sample({manual:true}),{...frame,lens:0})
+      assert.deepEqual(sample({reduced:true}),present(null,options))
+    }
+  }
 })

@@ -142,7 +142,7 @@ Docker builds the modules. For a source checkout, run `npm run world:build` befo
 ### Evidence and limits
 
 - The pure core rejects wrong recordings, invalid time, overlapping lifts and ambient imports. Tests exercise frame gaps, backwards seeks, manual camera priority and reduced motion. The import guard catches common mistakes, not adversarial code.
-- The synthetic check renders 1,530 frames across eight runs. The live loader must reproduce the lab’s neutral frame, release frame and flight path. The turn is recorded at 15 fps and replayed at 60 fps. All 90 common samples must match on tick, mode, position, velocity, yaw, beat count and number of responding swimmers. It compares the actual route and cue schedule, verifies no translation in quiet mode, tests a neutral frame and a changed frame, and bounds submissions. It uses the same renderer via an optional host at the composition root. Live uses the browser scheduler.
+- The synthetic check renders 1,710 frames across nine runs. The live loader must reproduce the lab’s neutral frame, release frame and flight path with experimental landmarks disabled. The eclipse and passage must each change the image at the rise without changing the flight. The turn is recorded at 15 fps and replayed at 60 fps. All 90 common samples must match on tick, mode, position, velocity, yaw, beat count and number of responding swimmers. It compares the actual route and cue schedule, verifies no translation in quiet mode, tests a neutral frame and a changed frame, and bounds submissions. It uses the same renderer via an optional host at the composition root. Live uses the browser scheduler.
 - Five retained masters yielded 10, 12, 3, 8 and 0 sustained rises. The estimator compares trimmed 2.0 s and 1.4 s energy windows at 100 ms intervals. The thresholds are experimental. No claim about chorus or emotional accuracy follows.
 - Before the fixed-step migration, a six-second passage of Listen to Us Now starting at 12.7 s, with a rise at 15.1 s, produced identical midpoint PNG hashes across repeat profile and film runs on Chrome 159 / RTX 3090. The two final portrait directed profiles had p95 update 0.5–0.7 ms. GPU timing varied across runs. TV viewport rendering was internally capped at 1838×1034. This establishes neither a phone budget nor a resolution bottleneck.
 - Before changing backends, profile at least three matched runs per device with the same clip, route, tier and no recording. Include sustained real-time playback, dropped frames, input latency, shader hitches, draw counts, memory growth, context recovery and thermal decay. Target 60 Hz on capable devices and stable 30 Hz on the lower tier. The corresponding full frame budgets are 16.7 and 33.3 ms. An offline profile cannot certify either.
@@ -154,8 +154,23 @@ Docker builds the modules. For a source checkout, run `npm run world:build` befo
 As of 14 December 2026, the priority is to make ambitious work repeatable by a small team. Preserve the feeling of independently swimming through an endless, living world where you can see what the music causes. Keep the shared station playing while the visuals change. Use the numbered acceptance checks below to decide what is finished.
 
 - **Shipped through `9f0313b`.** Recorded gestures and camera isolation have matched-flight evidence. The [gesture check](../scripts/world/gesture-check.mjs) covers a cancelled gesture, a disappearing target, idle handback and a deliberately misplaced tap. Wheel zoom and idle handback are already wired into the player. Check for a regression before rebuilding them. Full-world restore remains open. The whale trial did not establish a cost saving.
-- **Local through `329f350`.** The [crescent rehearsal](passage.md) separates animals, scenery and camera motion. The schools now separate in the measured view. The full scene still competes for attention. Keep the candidate off the release path until independent viewers can identify the musical response against shifted and unscored controls.
-- **Next decision.** Hold choreography and camera fixed and vary the competing light once. If viewers still miss the response, reconsider the composition before expanding the lighting system. Keep the second encounter independent so it can expose what actually needs to be shared. Give contributors bounded changes with a shared acceptance check. Keep architectural decisions and integration with the owner. Measure the cost of changing it and protect playback and device headroom throughout.
+- **Local experiments.** The [crescent rehearsal](passage.md) separates animals, scenery and camera motion. The [eclipse](#the-second-encounter) tests the same musical signal with a different silhouette and lighting. Neither is enabled on air.
+- **Next decision.** In the crescent, hold choreography and camera fixed and vary the competing light once. Ask independent viewers to identify the cause and order of events against shifted and unscored controls. If viewers still miss the response, reconsider the composition before expanding the lighting system. Keep architectural decisions and integration with the owner.
+
+### Capability checkpoints
+
+| Capability | Evidence so far | What would change the assessment |
+| --- | --- | --- |
+| Deterministic simulation and flight | Shipped. Controlled routes match across display rates. | Keep the common-tick checks on each change. |
+| Independent camera and controls | Shipped. Gesture and framing checks cover handoffs and cancellation. | Keep the camera out of contact and region decisions. |
+| Creature animation and physical interactions | Partial. Strokes, trails and solid deflection have tests. | Rehearse turns, encounters and recycled animals together. Check that no motion leaks to a new occupant. |
+| Musical analysis and anticipation | Shipped. Recording time drives a prepared score with a live fallback. | Keep timing tests for seeks, repeated airings and missing scores. |
+| Reproducible audiovisual experiments | Working locally. Matched inputs, three blind cuts and resource reports. | Require matched controls for new creative claims. |
+| Music-directed encounters | Two prototypes. Their images change on cue. | Independent viewers can identify the intended musical cause across unfamiliar recordings. |
+| Procedural world authoring | Stable cell coordinates and independent visual variation. | Repeat a scoped content edit with a second contributor. Measure effort through acceptance. |
+| Scalable lighting and rendering | Local occlusion and a reused lighting pass. | Show two competing events can yield to one another within a measured frame budget. |
+| Complete simulation checkpoints | Flight and camera have separate restore tests. | Restore the whole scene mid-gesture, including time, input cursor, picking and active animals. Compare subsequent frames. |
+| Device performance and resource budgets | Desktop probes count resident geometry, textures and programs. | Sustain the target on representative devices while checking audio, heat, lifecycle changes and input response. |
 
 **Finish line.** An artist can make a new musical encounter, fly through it from either side, replay a problematic moment and tell whether it improved the experience. A second contributor can vary the encounter without touching playback, flight, the renderer loop or unrelated scenery. Stop general infrastructure work when those two changes are routine.
 
@@ -206,6 +221,19 @@ Use the existing score for anticipation and the live detector for small accents.
 Use a second, contrasting encounter to expose coupling. Give it an independent feature seed, stable region identity, declared contact surfaces, a low-detail form and an explicit retirement path. Keep region generation independent of visit order. Make the authoring loop produce matched clips, timing summaries and a list of changed production files from one command.
 
 **Pass when** the second encounter can be changed locally. Revisit from all six directions and across a corner. Verify that unrelated landmarks keep their positions, hidden actors retain their physical effects, recycled slots inherit no wake and resident buffers plateau. Use the change-cost procedure above to compare the same variation on both revisions. Treat the second encounter as a separate test of generality.
+
+#### The second encounter
+
+The orrery moves a moon across a fixed approach axis, dims the corona and sends a wave through the brass rings. Side views reveal the orbit. The lowest tier keeps the eclipse and skips the long ring wave. The solid is still the four-unit star. The moon, rings and light are decorative. A single resident rig follows the nearest cell. The next update replaces all cue values, including on a null cue. It creates no per-visit objects.
+
+The cell coordinates identify the region. Keep the old linear seed only for legacy placement. Two different cells can share it. A separate mix of the three coordinates and the site index chooses the direction of the reveal. Changing this parameter belongs in [the orrery](../public/orrery.js). The [region tests](../scripts/world/regions.test.mjs) include a pair with identical legacy placement seeds and check the flight without any renderer.
+
+```sh
+npm run world:eclipse -- 0e9a4de
+FPS=15 npm run world:cuts -- path/to/master.mp3 137.6 320x512 eclipse 0e9a4de
+```
+
+The optional revision on the first command compares quiet frames against the original shader. Seven viewpoints cover the approach, opposite side, lateral views, poles and a diagonal. The second command uses the timing of *Leave the Light Off*. For another recording, start about three seconds before a rise. Use the three films alone for review. The private key records the comparison revision, changed production paths, elapsed render time and first, peak and final resource counts. Render time excludes the contributor's effort. The initial integration changed four production files. A subsequent change to the orbit and the ring wave stayed in the orrery file. This establishes locality on this example. A controlled cost comparison remains open.
 
 ### In parallel — protect playback and device headroom
 

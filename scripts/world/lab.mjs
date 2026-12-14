@@ -10,6 +10,8 @@ import { analyze } from "../../runtime/world/core/score.mjs"
 import { direction, present } from "../../runtime/world/core/direction.mjs"
 
 const [file,startArg="auto",secondsArg="6",size="390x844",variant="directed",tierArg="2",seedArg="17"]=process.argv.slice(2)
+const encounter=process.env.ENCOUNTER??"passage"
+if(!["passage","eclipse"].includes(encounter))throw Error("Unknown encounter")
 const [width,height]=size.split("x").map(Number), seconds=Number(secondsArg), tier=Number(tierArg), seed=Number(seedArg)
 if (!file || ![width,height,seconds,tier,seed].every(Number.isSafeInteger) ||
     !/^[0-9]+x[0-9]+$/.test(size) || width<100 || height<100 || width*height>4200000 ||
@@ -36,7 +38,7 @@ const source=replay?.version===2
   : replay?replay.commands:process.env.COMMANDS?JSON.parse(readFileSync(process.env.COMMANDS,"utf8")):[]
 const commands=normalizeCommands(source,context)
 const route=commands.length?createHash("sha256").update(JSON.stringify(commands)).digest("hex").slice(0,8):"guide"
-const out=(process.env.WORLD_OUTPUT??"runtime/world")+"/"+[id.slice(0,10),Math.round(start*1000),seconds,size,variant,tier,seed,fps,route,replay?"replay":"record",film?"film":"profile"].join("-")
+const out=(process.env.WORLD_OUTPUT??"runtime/world")+"/"+[id.slice(0,10),Math.round(start*1000),seconds,size,encounter,variant,tier,seed,fps,route,replay?"replay":"record",film?"film":"profile"].join("-")
 mkdirSync(out,{recursive:true})
 const stride=60/fps, count=seconds*fps, warmup=Math.min(60,Math.floor(start*60))
 const ticks=warmup+count*stride
@@ -44,12 +46,12 @@ const clip=replay?null:ff(["-ss",String(start-warmup/60),"-i",file,"-t",String(s
 const frames=Array.from({length:ticks},(_,i)=>{
   const time=start+(i-warmup)/60
   const cue=direction(sheet,id,time*1000)
-  const policy={manual:false,reduced:variant==="reduced"}
+  const policy={encounter,manual:false,reduced:variant==="reduced"}
   const view=present(variant==="base"?null:cue,policy)
-  // Alter only the passage. Keep the lens, weather and other schools on time.
+  // Alter only the requested encounter. Keep the lens, weather and other schools on time.
   if(variant==="unscored" || variant==="shifted"){
     const delayed=variant==="shifted" && time>=1.5 ? direction(sheet,id,time*1000-1500) : null
-    return {time,cue,view:{...view,passage:present(delayed,policy).passage}}
+    return {time,cue,view:{...view,[encounter]:present(delayed,policy)[encounter]}}
   }
   return {time,cue,view}
 })
@@ -189,6 +191,7 @@ try {
       samples.push({airing:track.startedAt,follow:rig.subject(),targets:rig.targets(),pitch:__jam.pitch,dist:__jam.dist,pan:__jam.pan,contact:__jam.world.contact,
         cameraPosition:camera.position.toArray(),cameraQuaternion:camera.quaternion.toArray(),fov:camera.fov,
         update:drawStart-begin,submit:end-drawStart,calls,triangles,points,
+        ...renderer.info.memory,programs:renderer.info.programs.length,
         answering:__jam.world.answering,beat:__jam.world.beatCount,location:__jam.world.location,time:audio.currentTime,
         tick:__jam.world.tick,flight:__jam.world.flight,velocity:__jam.world.velocity,yaw:__jam.yaw})
       if(subject)samples.at(-1).subject=observePose()
@@ -246,7 +249,12 @@ try {
       const series=samples.map(s=>s[name]).filter(Number.isFinite).sort((a,b)=>a-b)
       stats[name]=series.length?[.5,.95].map(p=>+series[Math.ceil(series.length*p)-1].toFixed(3)):null
     }
-    const summary={observed:process.env.OBSERVE,viewport:{width,height},out,info,film,start,seconds,fps,tier,variant,warmup,lifts:sheet.lifts.length,beats:samples.at(-1).beat-samples[0].beat,medianAndP95:stats}
+    const resources={}
+    for(const name of ["geometries","textures","programs"]){
+      const counts=samples.map(s=>s[name])
+      resources[name]={first:counts[0],peak:Math.max(...counts),last:counts.at(-1)}
+    }
+    const summary={encounter,resources,observed:process.env.OBSERVE,viewport:{width,height},out,info,film,start,seconds,fps,tier,variant,warmup,lifts:sheet.lifts.length,beats:samples.at(-1).beat-samples[0].beat,medianAndP95:stats}
     writeFileSync(out+"/report.json",JSON.stringify({version:2,summary,sheet,commands,tape:result.tape,frames:frames.slice(warmup),samples},null,2))
     if(film)ff(["-y","-framerate",String(fps),"-i",out+"/%04d.png","-ss",String(start),"-i",file,"-t",String(seconds),"-map","0:v","-map","1:a","-vf","pad=ceil(iw/2)*2:ceil(ih/2)*2","-pix_fmt","yuv420p","-c:v","libx264","-c:a","aac",out+"/film.mp4"])
     console.log(JSON.stringify(summary))

@@ -2,7 +2,8 @@
  *
  * window.makeOrrery(THREE, parent, seed) builds everything under `parent`
  * (a THREE.Group whose origin is the star) and returns
- *   update(t, music, cameraLocal)
+ *   update(t, music, cameraLocal, cue = null, tier = 2, variation = 0)
+ *   cue {age in [-2.4,4.8), strength 0..1} drives a stateless eclipse encounter; null = rest.
  * t: seconds. music: {bass, mid, air, energy, pulse}, smoothed 0..1.
  * cameraLocal: THREE.Vector3, camera position relative to parent.
  *
@@ -10,7 +11,7 @@
  *
  * Draw calls (six, each a single Mesh):
  *   photosphere   sphere r=4, analytic marbled turbulence, lapis/amber/opal
- *   eclipse disc  dark sphere r=3.3 on a slow orbit that crosses the face
+ *   eclipse disc  dark sphere r=2.62–3.72 on a slow orbit that crosses the face
  *   corona        camera-facing disc with streamers and an opal halo
  *   prominences   13 instanced arches rising from the limb
  *   brass rings   10 instanced rings: 7 broken hoops, 3 toothed gears, engraved
@@ -85,6 +86,8 @@
       uTime: { value: 0 }, uBoil: { value: 0 }, uBass: { value: 0 }, uMid: { value: 0 },
       uAir: { value: 0 }, uEnergy: { value: 0 }, uOnsetT: { value: -1000 }, uOnsetS: { value: 0 },
       uView: { value: new THREE.Vector3(0, 0, 1) },
+      // Disc closure, release slide, hot limb and local direction.
+      uCueA: { value: new THREE.Vector4(0, 0, 0, 0) },
     };
 
     const shader = (vertexShader, fragmentShader, extra) => new THREE.ShaderMaterial(Object.assign({
@@ -155,17 +158,31 @@
     //    passes in front of it. Its sun-facing limb catches the light as a bright ring.
     add(new THREE.SphereGeometry(1, 96, 64), shader(`
       uniform float uBoil;
+      uniform vec4 uCueA;
       varying vec3 vN, vC;
       void main(){
         float a = uBoil*.11+.4;
+        // Eclipse on the approach axis. Keep the disc on its orbit even
+        // when the viewer flies around to see the conjunction edge-on.
         vec3 c = vec3(7.6*sin(a), .9*sin(.5*a+.8), 7.6*cos(a));
+        if(uCueA.x>0.){
+          // Bend over the pole so even opposite points never cut through
+          // the star or accumulate extra turns over a long session.
+          vec3 arc = mix(c,vec3(-.9,-2.,7.3),uCueA.x);
+          arc.y += 16.*uCueA.x*(1.-uCueA.x);
+          arc.xy += vec2(cos(uCueA.w),sin(uCueA.w))*uCueA.y*1.3;
+          c = normalize(arc)*length(c);
+        }
         vN = normal;
         vC = c;
-        gl_Position = projectionMatrix*modelViewMatrix*vec4(position*2.62+c, 1.);
+        vec3 p = position*2.62+c;
+        if(uCueA.x>0.) p += position*(1.1*uCueA.x);
+        gl_Position = projectionMatrix*modelViewMatrix*vec4(p, 1.);
       }
     `, `
       uniform vec3 uView;
       uniform float uTime, uEnergy, uAir;
+      uniform vec4 uCueA;
       varying vec3 vN, vC;
       void main(){
         vec3 n = normalize(vN), V = normalize(uView), L = normalize(-vC);
@@ -174,6 +191,7 @@
         float grain = fbm(n*3.+vec3(0.,.02*uTime,0.));
         vec3 lapis = vec3(.02,.05,.16)*(.6+.8*grain);
         vec3 col = lapis + limb*(vec3(1.3,.55,.16)*2.6*sunSide + vec3(.5,.75,1.2)*(.3+.5*uAir)*(.3+.7*sunSide));
+        col += vec3(2.4,1.5,.6)*pow(limb,3.)*sunSide*1.5*uCueA.z; // hot limb at release
         gl_FragColor = vec4(col*(.9+.2*uEnergy), 1.);
       }
     `), 1);
@@ -193,6 +211,7 @@
       }
     `, `
       uniform float uTime, uMid, uEnergy, uOnsetT, uOnsetS;
+      uniform vec4 uCueA;
       varying vec2 vXY;
       void main(){
         float r = length(vXY);
@@ -206,7 +225,7 @@
         float onset = uOnsetS*exp(-max(uTime-uOnsetT,0.)*2.2)*exp(-out_*1.6);
         vec3 gold = vec3(1.6,.85,.35), ice = vec3(.55,.85,1.35);
         vec3 col = mix(gold, ice, smoothstep(4.,6.2,r))*(halo*streams*(.7+.6*uMid) + inner*1.5 + .25*onset);
-        gl_FragColor = vec4(col*fade*(.85+.3*uEnergy), 1.);
+        gl_FragColor = vec4(col*fade*(.85+.3*uEnergy)*(1.-.7*uCueA.x), 1.); // corona hushes as the disc closes
       }
     `, ADDITIVE), 3);
 
@@ -267,6 +286,9 @@
       `, ADDITIVE), 3);
     }
 
+    // Reuse the engraved rings' wave shader. The corona keeps responding to
+    // live onsets, while the rings can carry a longer wave on the score clock.
+    const ringTime={value:-1000}, ringStrength={value:0};
     // 5. Brass rings. Seven hoops with gaps and three toothed gears, all one instanced
     //    draw. Each ring is a strip of angle (uv.x) by band (uv.y). Its fragments are
     //    discarded inside the gap, so a hoop reads as broken and turns as a whole.
@@ -366,7 +388,8 @@
 
           gl_FragColor = vec4(col*(.85+.3*uEnergy), smoothstep(1.,9.,1./gl_FragCoord.w));
         }
-      `, { side: THREE.DoubleSide, transparent:true, depthWrite:false }), 1);
+      `, { uniforms:{...U,uOnsetT:ringTime,uOnsetS:ringStrength},
+        side: THREE.DoubleSide, transparent:true, depthWrite:false }), 1);
     }
 
     // 6. Moons. Camera-facing spheres on tilted orbits, shaded from the star at the origin.
@@ -425,7 +448,28 @@
     // Per-frame state: the integrated phase, and the last pulse onset.
     let boil = 0, last = null, prevPulse = 0, onsetT = -1000, onsetS = 0;
 
-    return function update(t, music, cameraLocal) {
+    // Encounter cue, a pure function of (age, strength): closes the disc over the sun for
+    // age -2.4..0, reveals a hot limb at 0, sends a glint out the hoops, and is exactly
+    // zero outside the window or at zero strength.
+    const ss = (a, b, x) => { const u = unit((x - a) / (b - a)); return u * u * (3 - 2 * u); };
+    const cueA = U.uCueA.value;
+    function setCue(cue, tier, variation) {
+      let k = 0, slide = 0, hot = 0, gr = 0, amp = 0;
+      const age = cue ? +cue.age : NaN, S = cue ? unit(cue.strength) : 0;
+      if (S > 0 && age >= -2.4 && age < 4.8) {
+        k = age < 0 ? ss(-2.4, -0.25, age) : 1 - ss(0, 2, age);
+        slide = ss(0, 0.5, age) * (1 - ss(0.5, 2, age));
+        hot = ss(0, 0.2, age) * (1 - ss(0.4, 2, age));
+        const g = (age - 0.25) / 3.9;
+        if (tier>0 && g>0 && g<1) { gr=5+6*g; amp=4*g*(1-g); }
+        k *= S; slide *= S; hot *= S; amp *= S;
+      }
+      cueA.set(k, slide, hot, unit(variation)*TAU);
+      ringTime.value = amp>0 ? U.uTime.value-gr/5.2 : onsetT;
+      ringStrength.value = amp>0 ? 2.4*amp : onsetS;
+    }
+
+    return function update(t, music, cameraLocal, cue = null, tier = 2, variation = 0) {
       const m = music || {};
       const now = Number.isFinite(t) ? t : 0;
       const bass = unit(m.bass), mid = unit(m.mid), air = unit(m.air);
@@ -453,6 +497,7 @@
       U.uEnergy.value = energy;
       U.uOnsetT.value = onsetT;
       U.uOnsetS.value = onsetS;
+      setCue(cue, tier, variation);
       if (cameraLocal && cameraLocal.lengthSq() > 1e-9) U.uView.value.copy(cameraLocal).normalize();
     };
   };

@@ -1,30 +1,50 @@
-// Three identical flights. Vary only the city's response to the score.
+// Three identical flights. Vary only the selected landmark's response to the score.
 import {execFileSync} from "node:child_process"
 import {randomInt} from "node:crypto"
 import {mkdtempSync,readFileSync,renameSync,rmSync,writeFileSync} from "node:fs"
 import assert from "node:assert/strict"
 import {compareRuns} from "./compare.mjs"
 
-const [file,start,size="390x844"]=process.argv.slice(2)
+const [file,start,size="390x844",encounter="passage",baseRef="HEAD"]=process.argv.slice(2)
 if(!file || start===undefined)throw Error("Supply an audio file and a start about 11 seconds before a rise")
+if(!["passage","eclipse"].includes(encounter))throw Error("encounter must be passage or eclipse")
+const git=(...args)=>execFileSync("git",args,{encoding:"utf8"})
+if(baseRef.startsWith("-"))throw Error("bad comparison base ref")
+const base=git("rev-parse","--verify","--quiet","--end-of-options",baseRef+"^{commit}").trim()
+const head=git("rev-parse","--verify","--end-of-options","HEAD^{commit}").trim()
+const scope=["--","public","world"]
+const changed=[...new Set([
+  ...git("diff","--name-only","-z","--no-renames",base,...scope).split("\0"),
+  ...git("ls-files","-z","--others","--exclude-standard",...scope).split("\0")
+].filter(Boolean))].sort()
 const dir=mkdtempSync("runtime/world/cuts-")
 const variants=["directed","shifted","unscored"]
-const key={}, metrics={}
-let baseline, replay=""
-for(const name of ["A","B","C"]){
-  const [variant]=variants.splice(randomInt(variants.length),1)
-  const args=["scripts/world/lab.mjs",file,start,"18",size,variant,"2"]
-  const env={...process.env,REPLAY:replay,CAPTURE:"",COMMANDS:"",FILM:"1",WORLD_OUTPUT:dir}
-  const summary=JSON.parse(execFileSync(process.execPath,args,{encoding:"utf8",env}))
-  const path=summary.out+"/report.json"
-  const report=JSON.parse(readFileSync(path))
-  if(!baseline){baseline=report; replay=path}
-  else assert.deepEqual(compareRuns(baseline,report),null)
-  key[name]=variant
-  metrics[name]=summary.medianAndP95
-  renameSync(summary.out+"/film.mp4",dir+"/"+name+".mp4")
-  if(path!==replay)rmSync(summary.out,{recursive:true})
+const key={}, metrics={}, elapsedMs={}, resources={}
+let baseline, replay="", fps, tier
+try{
+  for(const name of ["A","B","C"]){
+    const [variant]=variants.splice(randomInt(variants.length),1)
+    const args=["scripts/world/lab.mjs",file,start,"18",size,variant,"2"]
+    const env={...process.env,REPLAY:replay,CAPTURE:"",COMMANDS:"",FILM:"1",WORLD_OUTPUT:dir,ENCOUNTER:encounter}
+    const began=Date.now()
+    const summary=JSON.parse(execFileSync(process.execPath,args,{encoding:"utf8",env}))
+    elapsedMs[name]=Date.now()-began
+    const path=summary.out+"/report.json"
+    const report=JSON.parse(readFileSync(path))
+    assert.equal(report.summary.encounter,encounter)
+    assert.equal(summary.encounter,encounter)
+    if(!baseline){baseline=report; replay=path; fps=report.summary.fps; tier=report.summary.tier}
+    else assert.deepEqual(compareRuns(baseline,report),null)
+    key[name]=variant
+    metrics[name]=summary.medianAndP95
+    resources[name]=summary.resources
+    renameSync(summary.out+"/film.mp4",dir+"/"+name+".mp4")
+    if(path!==replay)rmSync(summary.out,{recursive:true})
+  }
+  rmSync(baseline.summary.out,{recursive:true})
+  writeFileSync(dir+"/key.json",JSON.stringify({key,metrics,elapsedMs,resources,recording:baseline.sheet.recording,start,size,encounter,base,head,changed,fps,tier},null,2))
+}catch(error){
+  rmSync(dir,{recursive:true,force:true})
+  throw error
 }
-rmSync(baseline.summary.out,{recursive:true})
-writeFileSync(dir+"/key.json",JSON.stringify({key,metrics,recording:baseline.sheet.recording,start,size},null,2))
 console.log(dir)
