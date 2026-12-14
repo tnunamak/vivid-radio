@@ -123,6 +123,10 @@ test(
     const page = await (await fetch(url + "/s/" + id + "?t=28")).text();
     assert.match(page, /One &lt;\/script&gt; &amp; Two/);
     assert.doesNotMatch(page, /private request/);
+    assert.equal(page.match(/property="og:image"/g)?.length, 1);
+    assert.doesNotMatch(page, /journey\.jpg/);
+    const landing = await (await fetch(url + "/")).text();
+    assert.match(landing, /property="og:image" content="https:\/\/jellyfishjam\.vivid\.fish\/journey\.jpg"/);
     const record = JSON.parse(page.match(/id="sharedRecord">(.+?)<\/script>/)[1]);
     assert.equal(record.start, 28);
     assert.equal(record.title, "One </script> & Two");

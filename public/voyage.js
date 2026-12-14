@@ -1,181 +1,389 @@
-/* The current carries the school down -Z. Keep the swimmers near the origin
-   and move the reef past them. Each population costs one instanced draw. */
+// The school stays in camera-scale coordinates. Sector IDs are absolute so
+// turning back brings the same formations into view, even across a boundary.
 window.createVoyage = function (THREE, scene) {
-  const uniforms = { clock: {value:0}, travel: {value:0}, song: {value:0}, surge: {value:0} };
-  function population(count, columns, rows, shape, paint) {
-    const grid = new THREE.PlaneGeometry(1, 1, columns, rows);
-    const geo = new THREE.InstancedBufferGeometry();
-    geo.index = grid.index;
-    geo.attributes = grid.attributes;
-    geo.instanceCount = count;
-    geo.setAttribute('serial', new THREE.InstancedBufferAttribute(Float32Array.from({length:count}, (_,i)=>i),1));
-    const material = new THREE.ShaderMaterial({
-      uniforms, side:THREE.DoubleSide, transparent:true, depthWrite:false,
-      vertexShader:`
-        uniform float clock,travel,song,surge;
-        attribute float serial;
-        varying vec2 st;
-        varying float fade,key,light;
-        float hash(float n){return fract(sin(n*17.21+6.1)*439.3);}
-        float bend(float z){return 3.2*(sin((travel-z)*.075)-sin(travel*.075));}
-        void main(){
-          st=uv; key=serial; light=0.;
-          float u=uv.x*2.-1., v=uv.y, t=clock, i=serial;
-          vec3 p;
-          ${shape}
-          vec4 eye=modelViewMatrix*vec4(p,1.);
-          fade=smoothstep(1.,5.,-eye.z)*(1.-smoothstep(24.,61.,-eye.z))
-              *smoothstep(-57.,-43.,p.z)*(1.-smoothstep(10.,16.,p.z));
-          gl_Position=projectionMatrix*eye;
-        }`,
-      fragmentShader:`
-        varying vec2 st;
-        varying float fade,key,light;
-        uniform float clock,song,surge;
-        const vec3 gold=vec3(1.45,.84,.39), ice=vec3(.35,1.15,1.18), ink=vec3(.014,.034,.105);
-        void main(){
-          float u=st.x*2.-1., v=st.y, a=abs(u), t=clock;
-          vec3 col; float opacity=1.;
-          ${paint}
-          gl_FragColor=vec4(col,fade*opacity);
-        }`
+  const V = THREE.Vector3;
+  const origin = new V(), velocity = new V(0,0,-2.65), forward = new V();
+  const music = {bass:0,mid:0,air:0,energy:0,pulse:0};
+  const field = {
+    origin:{value:origin}, clock:{value:0}, low:{value:0}, voice:{value:0},
+    air:{value:0}, pulse:{value:0}, front:{value:-10}, source:{value:new V()},
+  };
+  const smooth = (value,goal,rate,dt) => value+(goal-value)*(1-Math.exp(-rate*dt));
+  const wrap = (x,length) => x-length*Math.floor(x/length+.5);
+  const seed = n => { const k=Math.sin(n*35.13+7.01)*46131.72; return k-Math.floor(k); };
+  const local = new V();
+  const landmarks = [
+    [window.makeOrrery, 3.6, 10.4, -27],
+    [window.makePalace, -2.7, 1, -67],
+    [window.makePollinator, 1, 6.2, -108],
+    [window.makeArbor, -3.9, 8.3, -149],
+    [window.makeCetacean, 0, 8, -191],
+  ].map(([build,x,y,z],i)=>{
+    const node = new THREE.Group();
+    scene.add(node);
+    const update=build(THREE,node,13+i*17);
+    // The eye can enter any solid during free flight. Dissolve only the
+    // nearest surfaces, keeping depth testing on the rest of the landmark.
+    node.traverse(mesh=>{
+      const mat=mesh.material;
+      if(!mat?.isShaderMaterial || mat.transparent || mat.userData.nearFade)return;
+      mat.userData.nearFade=true;
+      mat.fragmentShader=mat.fragmentShader.replace(/void main\s*\(\s*\)\s*\{/, `void main(){
+        float nearCover=smoothstep(1.3,6.0,1./gl_FragCoord.w);
+        if(nearCover<1. && nearCover<=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;
+      `);
     });
-    material.forceSinglePass=true;
-    const mesh=new THREE.Mesh(geo,material);
-    mesh.frustumCulled=false;
-    mesh.renderOrder=-2;
-    scene.add(mesh);
+    return {node,x,y,z,update};
+  });
+
+  // Each landmark has one representative in the nearest periodic cell.
+  // The outer shell contracts before a hand-off, entirely outside the near field.
+  function stage(t,camera) {
+    for(const [i,body] of landmarks.entries()){
+      const {node,x,y,z,update}=body;
+      const sx=Math.round((origin.x-x)/112), sy=Math.round((origin.y-y)/112);
+      const sz=Math.round((origin.z-z)/208);
+      const id=sx*1723+sy*677+sz*59;
+      const roll=i===0 ? .31 : i===2 || i===4 ? .9 : 5.8;
+      const turn=id ? (seed(id+i)-.5)*roll : 0;
+      const px=wrap(x-origin.x,112),py=wrap(y-origin.y,112),pz=wrap(z-origin.z,208);
+      const border=Math.min(56-Math.abs(px),56-Math.abs(py),86-Math.abs(pz));
+      node.visible=border>.01;
+      if(!node.visible)continue;
+      const scale=THREE.MathUtils.smoothstep(border,0,13)*(id ? .72+seed(id+5)*.55 : 1);
+      node.scale.setScalar(scale);
+      node.position.set(px,py,pz);
+      // Subsequent sectors can trade neighboring encounters. The first
+      // passage stays authored, with a clear flight through the city.
+      if(id){
+        if(i>0 && seed(id+Math.ceil(i/2)*21)>.52)
+          node.position.z+=(i%2 ? -40 : 40);
+        node.position.x+=(seed(id+18)-.5)*12;
+        node.position.y+=i===0 ? seed(id+34)*1.4 : (seed(id+34)-.5)*7;
+        node.position.z+=(seed(id+56)-.5)*14;
+      }
+      if(i===3)node.rotation.y=.28+.22*Math.cos(t*.17);
+      if(i===4){
+        node.position.x+=Math.sin(t*.22)*7.;
+        node.position.y+=Math.sin(t*.35)*2.;
+        node.rotation.y=.54*Math.cos(t*.22);
+      }
+      node.rotation.z=turn+.10*Math.sin(t*.19+i);
+      if(i===2) {
+        node.position.x+=Math.sin(t*.39)*4.2;
+        node.position.y+=Math.sin(t*.47)*1.8;
+        node.rotation.y=.48*Math.sin(t*.42);
+      }
+      node.updateMatrixWorld();
+      node.worldToLocal(local.copy(camera.position));
+      update(t,music,local);
+    }
   }
 
-  // Paired whalebone vaults. Each rib unfurls from the seabed and curls
-  // inward at its tip. A wave of light climbs it as the school approaches.
-  population(48, 8, 52, `
-    float vault=floor(i/12.), rib=mod(floor(i*.5),6.), side=mod(i,2.)*2.-1.;
-    float z=mod(travel+46.-vault*22.,88.)-58.-rib*1.25;
-    float opening=exp(-.048*z*z);
-    float angle=mix(-1.14,1.68+sin(vault*4.)*.33+.13*cos(rib),v);
-    float tip=1.-smoothstep(.68,1.,v);
-    float r=6.1+1.15*cos(vault*3.+rib*.54)+opening*1.6+u*(.035+.48*(1.-v)+.13*sin(v*16.+rib))*tip;
-    float x=r*cos(angle)+1.18*sin(5.1*v)+.57*sin(11.*v+rib*.56)+1.75*(1.-tip);
-    z+=2.4*sin(angle*2.+vault)+u*.23*tip;
-    p=vec3(bend(z)+side*x,1.1+r*sin(angle)*1.32+.7*sin(rib*.77),z);
-    light=opening+.22*surge;
-    key=rib;
+  const common=`
+    uniform sampler2D score;
+    uniform float clock, low, voice, air, pulse, front;
+    uniform vec3 origin,source;
+    float hash(float f){return fract(sin(f*17.13+4.31)*438.435);}
+    float impact(vec3 p){float d=length(p-source)-front;return exp(-d*d*.17);}
+    mat2 spin(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
+  `;
+  function batch(grid,count,vertex,fragment,additive=true){
+    const g=new THREE.InstancedBufferGeometry();
+    g.attributes=grid.attributes; g.index=grid.index; g.instanceCount=count;
+    g.setAttribute("serial",new THREE.InstancedBufferAttribute(Float32Array.from({length:count},(_,i)=>i),1));
+    const mat=new THREE.ShaderMaterial({
+      uniforms:field,side:THREE.DoubleSide,transparent:true,depthWrite:false,
+      blending:additive?THREE.AdditiveBlending:THREE.NormalBlending,
+      vertexShader:common+`
+        attribute float serial;
+        varying vec2 st;
+        varying float fade, glow, key;
+        void main(){
+          float i=serial,t=clock,u=uv.x,v=uv.y;
+          st=uv; key=0.; glow=0.; vec3 p;
+          ${vertex}
+          vec4 eye=modelViewMatrix*vec4(p,1.);
+          fade=smoothstep(.65,4.,-eye.z)*(1.-smoothstep(40.,83.,length(eye.xyz)));
+          gl_Position=projectionMatrix*eye;
+        }`,
+      fragmentShader:common+`
+        varying vec2 st;
+        varying float fade,glow,key;
+        void main(){
+          float u=st.x,v=st.y,t=clock;
+          vec3 col;float alpha;
+          ${fragment}
+          gl_FragColor=vec4(col,fade*alpha);
+        }`
+    });
+    mat.forceSinglePass=true;
+    const mesh=new THREE.Mesh(g,mat);
+    mesh.frustumCulled=false;mesh.renderOrder=additive?1:-2;
+    scene.add(mesh);
+    return mesh;
+  }
+
+  // A frame of drifting mineral cathedrals and knotted magnetic fields.
+  // Project the nearest 5³ cells into two instanced surfaces. Each cell
+  // chooses a different axis, growth pattern, color and orbital period.
+  const cells=`
+    vec3 cell=vec3(mod(n,5.),mod(floor(n/5.),5.),floor(n/25.))-2.+floor(origin/31.+.5);
+    float id=dot(cell,vec3(43.,173.,331.));
+    vec3 center=cell*31.-origin+vec3(hash(id),hash(id+1.),hash(id+2.))*16.-8.;
+    float size=.55+hash(id+6.)*1.12;
+    key=hash(id+15.);
+    float vanish=1.-smoothstep(49.,66.,length(center));
+    if(dot(cell.xy,cell.xy)<.1)center.x+=center.x>0.?13.:-13.;
+  `;
+  batch(new THREE.CylinderGeometry(.04,1,1,6,2,true),125*13,`
+    float n=floor(i/13.);
+    ${cells}
+    float j=mod(i,13.),a=j*2.4, r=sqrt(j)*.84;
+    float height=(.7+hash(id+j)*1.5)*(5.-r)*size;
+    p=position*vec3(.82*size,height,.82*size);
+    p.x+=r*(1.+position.y*.84);
+    p.y+=height*.34-.65*r;
+    p.xz=spin(a)*p.xz;
+    p.xy=spin(key*6.28+t*.023)*p.xy;
+    p.yz=spin(id*.35)*p.yz;
+    p=center+p*vanish;
+    glow=(.21+.79*hash(id+j+floor(uv.x*6.)))*vanish+impact(p)*.75;
   `,`
-    float vein=pow(.5+.5*cos(24.*u+sin(21.*v+key)),6.);
-    float shine=pow(a,10.);
-    float pearl=pow(.5+.5*sin(175.*v+key),12.)*smoothstep(.64,.9,a);
-    float pulse=pow(.5+.5*cos(v*8.-t*1.6+key*.38),6.);
-    col=mix(ink,vec3(.18,.18,.43),.45+.45*u)+vec3(.62,.74,1.28)*(.21*vein+.39*shine+.22*pulse)
-        +gold*(pearl*.7+shine*(.2+light*.52)+pulse*light*.26);
-    opacity=.73*smoothstep(0.,.08,1.-v)*smoothstep(0.,.19,v);
+    float facet=.5+.5*cos(floor(u*6.)*3.+key*31.);
+    float edge=pow(abs(fract(u*6.)*2.-1.),10.);
+    float fissure=pow(.5+.5*cos(v*94.+sin(u*19.)*1.2-t*.5),12.);
+    vec3 opal=mix(vec3(.17,.55,.88),vec3(.96,.39,.28),key);
+    col=vec3(.024,.029,.091)+opal*(.12*facet+.13*v+.3*edge+.18*fissure+pow(v,5.)*.85)*glow;
+    alpha=.83*smoothstep(.0,.19,v);
+  `,false);
+
+  batch(new THREE.PlaneGeometry(1,1,96,1),125*4,`
+    float n=floor(i/4.);
+    ${cells}
+    float j=mod(i,4.),a=u*6.283185;
+    float r=(4.4+1.75*cos(a*3.+t*.24+j*.17)+.22*j)*size;
+    p=vec3(cos(2.*a)*r,sin(2.*a)*r,2.6*sin(3.*a+j*.2+t*.24)*size);
+    p.xy=spin(key*6.28+t*.023)*p.xy;
+    p.yz=spin(id*.35)*p.yz;
+    p=p+normalize(p)*(v-.5)*(.13+low*.22);
+    p=center+p*vanish;
+    glow=vanish*(.15+.23*voice+impact(p)+pow(.5+.5*cos(a*5.-t*1.8+j*.24),9.));
+  `,`
+    col=mix(vec3(.18,.57,1.),vec3(1.,.48,.17),key);
+    alpha=glow*(.3+.65*pow(.5+.5*cos(u*810.),4.));
   `);
 
-  // The luminous filaments trace a helical path between the vaults. Broad
-  // transparent skirts around each thread scatter its light into the water.
-  population(35, 2, 126, `
-    float band=floor(i/7.), strand=mod(i,7.);
-    float z=mod(travel+46.-band*22.,110.)-58.-v*22.;
-    float angle=(band+v)*3.141593+strand*.085+.15*sin(t*.52+strand*.6+v*6.28);
-    float r=5.15+.65*cos(v*6.28+strand*.31)+u*.34;
-    p=vec3(bend(z)+r*cos(angle),1.65+r*sin(angle),z);
-    key=strand; light=exp(-.022*z*z);
+  // A corrugated density boundary. Both sides are lit. Its crests shed
+  // long lines of light that emerge from obscurity as the listener dives.
+  batch(new THREE.PlaneGeometry(1,1,88,68),3,`
+    vec2 plane=(uv-.5)*125.;
+    vec2 q=plane+origin.xz;
+    float level=mod(9.+i*36.-origin.y+54.,108.)-54.;
+    float h=sin(q.x*.19+q.y*.096+t*.26)*1.45+cos(q.y*.24-t*.3)*.92;
+    h+=sin(length(q)*.66-t*.61)*.21;
+    p=vec3(plane.x,level+h-9.+sin(q.y*.067+.5)*7.,plane.y);
+    st=q*.065;
+    key=abs(level);
+    glow=impact(p);
   `,`
-    float strand=exp(-a*37.);
-    float mist=exp(-a*3.4);
-    float ripple=pow(.5+.5*cos(v*18.+key*.43+t*2.),5.);
-    col=mix(vec3(.34,.42,1.),gold,ripple)+strand*.52;
-    opacity=(strand*.72+mist*.24)*(.53+light*.44+song*.38)*sin(3.14159*v);
+    float f=v+.12*sin(u*4.+t*.28)+.07*cos(v*9.-t*.38+u*6.);
+    float wave=.5+.5*cos(37.*f+sin(u*8.+f*19.));
+    float vein=pow(wave,12.);
+    float ripple=pow(.5+.5*cos(135.*f+u*3.-t*.6),6.);
+    float envelope=pow(.5+.5*sin(f*3.8+t*.2),2.);
+    col=mix(vec3(.055,.24,.48),vec3(.16,.94,.87),vein*.6+ripple*.29);
+    col+=vec3(.45,.15,.44)*envelope;
+    alpha=(.023+envelope*(.066+vein*.28+ripple*.09)+glow*.36)*(1.-smoothstep(34.,43.,key))*(.79+voice);
   `);
 
-  // Anemone gardens lean in the slipstream, with luminous seed pods.
-  population(320, 4, 18, `
-    float clump=floor(i/10.), seed=hash(i), side=mod(clump,2.)*2.-1.;
-    float z=mod(travel+66.-floor(clump*.5)*5.+seed*2.,80.)-57.;
-    float h=1.4+hash(clump)*5.2;
-    float sway=sin(t*.72+clump+v*3.)*.44+sin(t*1.13+i)*.15;
-    float width=.012+(.056+seed*.17)*sin(v*3.14159)+.10*exp(-1200.*(v-.94)*(v-.94));
-    float x=3.6+hash(clump+33.)*4.+(seed-.5)*5.*v+(sway+.5*surge)*v*v;
-    z+=v*v*1.8;
-    p=vec3(bend(z)+side*x+width*u,-4.9+v*h*(.62+.55*hash(i+11.)),z);
-    key=hash(clump); light=seed;
+  // Resonance spreads out from the school in world space, so you can
+  // overtake a disturbance and look back through it.
+  batch(new THREE.SphereGeometry(1,52,32),1,`
+    p=source+position*max(.01,front)*(1.+.025*sin(uv.y*30.+t));
+    vec3 normalView=normalize(normalMatrix*position);
+    glow=1.-abs(dot(normalView,normalize((modelViewMatrix*vec4(p,1.)).xyz)));
   `,`
-    float bud=exp(-490.*(v-.94)*(v-.94))*(1.-a*a);
-    float veins=pow(.5+.5*cos(v*83.-a*7.),4.);
-    vec3 tint=mix(ice,vec3(1.28,.32,.44),smoothstep(.38,.74,key));
-    col=ink+tint*(.055+.27*v*v+.08*veins+.23*pow(a,6.))+gold*bud*(.75+.35*sin(t+light*33.)+song);
-    opacity=.91*(1.-smoothstep(.92,1.,a));
+    float shell=pow(glow,5.);
+    col=mix(vec3(.26,.41,1.),vec3(1.,.61,.3),shell);
+    alpha=smoothstep(.2,2.,front)*(1.-smoothstep(9.,28.,front))*(shell*.31+.012);
   `);
 
-  // Lanterns hang over the current like a constellation. The outer corona
-  // is part of each camera-facing quad, so it needs no blur pass.
-  population(156, 1, 1, `
-    float seed=hash(i), side=mod(i,2.)*2.-1.;
-    float z=mod(travel+46.-floor(i*.5)*1.13,88.)-58.;
-    float theta=t*.72+seed*62.;
-    float x=side*(3.85+hash(i+13.)*4.+.59*sin(theta));
-    float y=-2.6+hash(i+44.)*10.+.5*cos(theta);
-    vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
-    vec3 up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
-    p=vec3(bend(z)+x,y,z)+(right*u+up*(v*2.-1.))*(.35+seed*.78);
-    light=.62+.28*sin(theta)+.26*song+.24*surge;
-    key=seed;
+  // Three great flocks behave like ribbons of iron filings. Each pair of
+  // wings inherits the tangent of its own streamline. The passing pressure
+  // front scatters the individuals, then draws them back together.
+  const flock=batch(new THREE.PlaneGeometry(1,1,4,2),2160,`
+    float clan=floor(i/720.), bird=mod(i,720.);
+    float r=hash(bird+7.),s=hash(i+81.),w=hash(i+120.);
+    float size=.045+.155*r*r;
+    float path=bird/720.*1.8+t*(.16+low*.05)+clan*2.094;
+    float a=path+.035*sin(t*1.6+w*13.);
+    float b=path*2.+clan+t*.13;
+    float wing=sin(t*7.+i*53.);
+    vec3 center=vec3(13.*cos(a),4.1*sin(b)+3.,-10.+9.*sin(a));
+    float d=impact(center);
+    float spread=.58+.39*cos(path*5.)+voice*.61+2.65*d;
+    center+=vec3(s-.5,w-.5,r-.5)*spread*3.2;
+    vec3 dir=normalize(vec3(-13.*sin(a),8.2*cos(b),9.*cos(a)));
+    vec3 right=normalize(cross(dir,vec3(0.,1.,0.)));
+    float x=u*2.-1.;
+    p=center+size*(right*x+dir*((v-.5)*(.64-.52*abs(x))-.48*abs(x))
+      +vec3(0.,(.67*wing+.25)*abs(x),0.));
+    glow=.44+.31*wing+.38*s+air*.49+d;
+    key=clan;
   `,`
-    float r=length(st*2.-1.);
-    float glow=exp(-r*4.8);
-    float heart=exp(-r*r*280.);
-    col=mix(vec3(1.,.38,.19),vec3(.56,.48,1.),step(.68,key))+heart;
-    opacity=(glow*.58+heart)*light;
+    vec3 metal=mix(vec3(.27,.8,1.),vec3(1.,.58,.22),step(.5,key));
+    col=metal*glow;
+    alpha=.76;
   `);
 
-  // Pelagic kites. The fin stroke travels from spine to wingtip. A narrow
-  // extension of the very same surface forms the streaming whip tail.
-  population(9, 32, 24, `
-    float family=floor(i/3.), child=mod(i,3.);
-    float phase=t*.24+family*2.094+child*.26;
-    float z=mod(travel+42.-family*27.,81.)-57.-child*2.;
-    float scale=child==0.?3.3:1.46;
-    float a=abs(u), tail=max(0.,(v-.75)*4.);
-    float span=1.-smoothstep(.47,.76,v);
-    float x=u*(.012+span*(.38+.62*sin(min(1.,v*1.5)*3.14)));
-    float y=.38*abs(x)*sin(t*1.9-2.9*a+family)+.14*(1.-a);
-    y+=.28*x*cos(phase)+tail*.09*sin(t*2.-tail*5.);
-    x+=tail*.1*cos(t*1.5-tail*5.);
-    vec3 fin=vec3(x,y,v-.42+.46*a*span+tail*1.35)*scale;
-    p=vec3(bend(z)+5.7*sin(phase)+(child==2.?-2.:child*2.),4.35+1.4*cos(phase*1.7)+child*.56,z)+fin;
-    key=family; light=abs(x);
+  // A short spectral memory. Low, vocal and air energy are written at the
+  // same rate on slow and fast displays. The newest sample is nearest the
+  // school. Each musical phrase leaves a different trail in these currents.
+  const history=new Uint8Array(128*4);
+  const score=new THREE.DataTexture(history,128,1,THREE.RGBAFormat);
+  score.minFilter=score.magFilter=THREE.LinearFilter;
+  score.needsUpdate=true;
+  field.score={value:score};
+  let sampleAge=0;
+  function remember(dt) {
+    sampleAge+=dt;
+    const steps=Math.floor(sampleAge*24);
+    if(!steps)return;
+    sampleAge-=steps/24;
+    history.copyWithin(4*steps,0,history.length-4*steps);
+    history[0]=255*music.bass;history[1]=255*music.mid;
+    history[2]=255*music.air;history[3]=255*music.pulse;
+    for(let i=1;i<steps;i++)history.copyWithin(i*4,0,4);
+    score.needsUpdate=true;
+  }
+  batch(new THREE.PlaneGeometry(1,1,148,2),36,`
+    float lane=floor(i/12.),strand=mod(i,12.);
+    vec4 signal=texture2D(score,vec2(u,.5));
+    float level=lane<1.?signal.r:lane<2.?signal.g:signal.b;
+    float spread=pow(u,.68);
+    float a=lane*2.094+strand*.024+spread*5.9+.3*sin(t*.43)+t*.085;
+    a+=.34*sin(u*8.-t*.36+lane)+level*.45;
+    float r=3.8+7.1*spread+level*1.7+strand*.079+.6*sin(u*16.+t*.6);
+    vec3 dir=vec3(cos(a),sin(a),0.);
+    p=dir*(r+(v-.5)*(.036+.12*level+.32*step(10.5,strand)));
+    p.z=4.-u*43.+.65*sin(a*3.);
+    glow=(.09+level*.54+.27*signal.a+impact(p)*.4)*(.3+.7*sin(u*3.14159));
+    key=lane;
   `,`
-    float veins=pow(.5+.5*cos(94.*a+v*14.),9.);
-    float spine=exp(-a*13.);
-    float rim=pow(a,12.)+exp(-v*45.);
-    float dots=pow(.5+.5*cos(a*42.),6.)*exp(-abs(v-.26-.08*sin(8.*a))*78.);
-    col=ink+vec3(.11,.18,.32)*(1.-a)+ice*(veins*.13+rim*.45+spine*.27)+gold*(dots+.24*rim+.17*spine);
-    opacity=.95;
+    vec3 hot=vec3(1.,.49,.16), cold=vec3(.16,.76,1.);
+    col=key<1.?hot:key<2.?cold:vec3(.68,.36,1.);
+    float motes=pow(.5+.5*sin(u*271.-t*2.7),12.);
+    alpha=glow*(1.-abs(2.*v-1.))*(.43+motes*.72)*smoothstep(0.,.13,u)*(1.-smoothstep(.77,1.,u));
   `);
 
-  // Hundreds of little outriders weave in crossing streams. As they catch
-  // the lead, the stream forks around the bell and rejoins on the far side.
-  population(308, 2, 9, `
-    float shoal=floor(i/44.), seed=hash(i), lane=mod(shoal,2.)*2.-1.;
-    float phase=t*.53+shoal*2.3+seed*.75;
-    float z=mod(travel*.62+49.-shoal*12.+hash(i+22.)*9.,84.)-54.;
-    float part=exp(-.057*z*z);
-    float x=sin(phase)*5.6+lane*(1.35+part*2.7)+seed*2.-1.;
-    float y=1.15+2.85*sin(phase*.81+shoal)+hash(i+9.)*1.6;
-    float size=.10+seed*.18;
-    float f=sin(t*9.+i)*.28;
-    float w=.19*sin(pow(v,.72)*3.14)+.22*smoothstep(.81,1.,v);
-    p=vec3(bend(z)+x+size*(.45-v)*cos(phase)*1.7,y+size*u*w,z+size*(f*v+.22*u+sin(phase)*v));
-    light=seed; key=lane;
-  `,`
-    col=mix(vec3(.49,.65,1.),gold,step(0.,key))*(.33+.41*light+.23*sin(t*3.+light*80.)+.22*song)*(1.-u*.48);
-    opacity=.83;
-  `);
+  // Near field: pinprick stars pulled into a loose spiral by each pulse.
+  const count=5600, dustGeo=new THREE.BufferGeometry();
+  dustGeo.setAttribute('position',new THREE.BufferAttribute(Float32Array.from({length:count*3},(_,i)=>seed(i)*62-31),3));
+  const dust=new THREE.Points(dustGeo,new THREE.ShaderMaterial({
+    uniforms:field, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+    vertexShader:common+`
+      varying float strength, hue;
+      void main(){
+        vec3 p=mod(position-origin+31.,62.)-31.;
+        hue=hash(position.x+position.y);
+        float wave=impact(p);
+        p+=.39*vec3(sin(clock*.7+p.y),cos(clock*.47+p.z),cos(clock*.6+p.x));
+        p.xy=spin(.08*wave)*p.xy;
+        vec4 eye=modelViewMatrix*vec4(p,1.);
+        strength=(1.-smoothstep(21.,30.,length(p)))*smoothstep(.6,3.,-eye.z)*(.28+.4*hue+air*.64+wave);
+        gl_PointSize=clamp((7.+hue*37.+wave*26.)/max(1.,-eye.z),1.3,24.);
+        gl_Position=projectionMatrix*eye;
+      }`,
+    fragmentShader:`
+      varying float strength,hue;
+      void main(){float r=length(gl_PointCoord-.5);
+        gl_FragColor=vec4(mix(vec3(.31,.73,1.),vec3(1.,.72,.33),hue),
+          strength*(exp(-r*r*38.)+.18*exp(-r*r*9.)));}
+    `
+  }));
+  dust.frustumCulled=false;
+  scene.add(dust);
 
-  return function update(t,level,pulse) {
-    uniforms.clock.value=t;
-    uniforms.travel.value=t*2.35;
-    uniforms.song.value=level;
-    uniforms.surge.value=pulse;
-  };
+  // When the record changes, seeds converge briefly into the swept outline
+  // of a bell. The old constellation then flies apart in the new key color.
+  const seeds=new THREE.BufferGeometry();
+  seeds.setAttribute('position',new THREE.BufferAttribute(
+    Float32Array.from({length:4200*3},(_,i)=>seed(i+532)),3));
+  const launch={value:0}, tone={value:0};
+  const release=new THREE.Points(seeds,new THREE.ShaderMaterial({
+    uniforms:{launch,tone},depthWrite:false,transparent:true,blending:THREE.AdditiveBlending,
+    vertexShader:`
+      uniform float launch,tone;
+      varying float intensity,key;
+      void main(){
+        float u=position.x, v=position.y, r=position.z;
+        float phi=6.283185*u;
+        float phase=clamp((launch-.09*r)*1.1,0.,1.);
+        float arc=v*1.98;
+        float spread=smoothstep(.19,1.,phase);
+        float radius=1.8*sin(arc)*(1.+.058*sin(phi*12.));
+        float y=1.48*cos(arc);
+        if(r<.34){
+          radius=1.58-.3*v+.26*sin(6.*v+phi*9.);y=-.52-v*4.7;
+        }
+        float a=phi+spread*2.8+.11*sin(v*9.+launch*7.);
+        vec3 pos=vec3(radius*cos(a),y,radius*sin(a));
+        pos+=normalize(pos+vec3(.15,.62,0.))*spread*(4.+15.*r);
+        pos.y+=spread*spread*4.*sin(a*3.+tone);
+        vec4 eye=modelViewMatrix*vec4(pos,1.);
+        gl_Position=projectionMatrix*eye;
+        gl_PointSize=clamp((14.+r*37.)/max(1.,-eye.z),1.,11.);
+        intensity=smoothstep(0.,.16,phase)*(1.-smoothstep(.47,1.,phase))*smoothstep(1.,6.,-eye.z);
+        key=sin(4.*phi+tone+v*2.)*.5+.5;
+      }`,
+    fragmentShader:`
+      varying float intensity,key;
+      void main(){
+        vec2 q=gl_PointCoord-.5;
+        vec3 tint=mix(vec3(.32,.8,1.),vec3(1.,.57,.18),key);
+        gl_FragColor=vec4(tint,intensity*exp(-dot(q,q)*19.));
+      }`
+  }));
+  release.frustumCulled=false;release.visible=false;release.renderOrder=5;scene.add(release);
+  function transition(center,progress,hue){
+    release.visible=progress>0 && progress<1;
+    if(!release.visible)return;
+    release.position.copy(center);
+    launch.value=progress;
+    tone.value=hue*3.;
+  }
+
+  let waveAt=-1, boost=0, distance=0;
+  const rippleOrigin=new V();
+  function update(t,dt,camera,bands,energy,onset,wave,steering,tier) {
+    for(const [name,value] of [['bass',bands.kick],['mid',bands.pres],['air',bands.air],['energy',energy],['pulse',onset]]) {
+      music[name]=smooth(music[name],Math.min(1,value),value>music[name]?5:1.65,dt);
+    }
+    remember(dt);
+    boost=smooth(boost,steering?1:0,3.4,dt);
+    const speed=2.77+music.bass*1.91+boost*7.4;
+    forward.set(.23*Math.cos(distance*.064),.23*Math.sin(distance*.099),-1).normalize();
+    if(steering)camera.getWorldDirection(forward);
+    velocity.lerp(forward.multiplyScalar(speed),1-Math.exp(-dt*3.1));
+    origin.addScaledVector(velocity,dt);
+    distance+=dt*velocity.length();
+    if(wave>waveAt){waveAt=wave;rippleOrigin.copy(origin);}
+    field.source.value.subVectors(rippleOrigin,origin);
+    field.front.value=waveAt<0?-10:(t-waveAt)*8.4;
+    field.clock.value=t;field.low.value=music.bass;field.voice.value=music.mid;
+    field.air.value=music.air;field.pulse.value=music.pulse;
+    flock.geometry.instanceCount=tier===0?1440:2160;
+    dustGeo.setDrawRange(0,tier===0?2600:count);
+    stage(t,camera);
+  }
+  // Signed optical depth at the eye. This is the same surface used by
+  // the corrugated sheets above, including the 36-unit repeat in Y.
+  function depthAt(eye,t){
+    const x=origin.x+eye.x,z=origin.z+eye.z;
+    const h=Math.sin(x*.19+z*.096+t*.26)*1.45+Math.cos(z*.24-t*.3)*.92
+      +Math.sin(Math.hypot(x,z)*.66-t*.61)*.21+Math.sin(z*.067+.5)*7;
+    return wrap(origin.y+eye.y-h,36);
+  }
+  return {update,transition,depthAt,origin,velocity,music, get distance(){return distance;}};
 };

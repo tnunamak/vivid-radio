@@ -86,7 +86,7 @@ function installMoments(app, root, tracks, readTrack) {
 <meta property="og:url" content="${encode(url)}">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/json" id="sharedRecord">${data}</script>`;
-    res.set("Cache-Control", "no-store").send(html.replace(/<title>.*?<\/title>/, () => head));
+    res.set("Cache-Control", "no-store").send(html.replace(/<!-- station preview -->[\s\S]*?<!-- end station preview -->/, () => head));
   });
 }
 module.exports = { installMoments };

@@ -1,7 +1,7 @@
 {
   "name": "Jellyfish Jam",
   "short_name": "Jellyfish Jam",
-  "description": "One global AI radio station. Every song generated live from Tim's music library, retuned by anyone who listens.",
+  "description": "One live AI radio station for everyone. Follow a jellyfish through a universe shaped by the music, or request the next song.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

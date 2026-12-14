@@ -500,3 +500,20 @@ button,
 body:has(#console:not([hidden]), #sheet:not([hidden])) #jamToast {
   display: none;
 }
+
+/* Let the scene fill the whole display during a flight. */
+#immerse {
+  margin-block: 10px 0;
+  padding: 11px 16px;
+  border: 1px solid #ffffff36;
+  border-radius: 24px;
+}
+body:is(.steering, .immersive) :is(.shell, #lensBtn) {
+  opacity: 0;
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shell, #lensBtn {
+    transition: opacity .38s, visibility .38s;
+  }
+}
