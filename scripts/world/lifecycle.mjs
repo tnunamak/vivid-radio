@@ -68,7 +68,7 @@ async function onStation(page, label) {
 async function open(browser, opts) {
   const page = await browser.newPage({ serviceWorkers: "block", viewport: { width: 390, height: 844 } }), errors = []
   page.on("pageerror", e => errors.push(e.message))
-  await serve(page, opts); await page.goto("https://lifecycle.invalid/")
+  await serve(page, opts); await page.goto("https://lifecycle.invalid/"+(opts?.orchard?"?world=orchard":""))
   await page.click("#tune"); await page.waitForFunction(() => audio.currentTime > 4, null, { timeout: 10000 })
   return { page, errors }
 }
@@ -110,6 +110,15 @@ try {
   results.push(`missing orrery.js page errors: ${flat.errors.length ? flat.errors.join(" | ") : "none"}`)
   await page.close()
   await flat.page.close()
+
+  for(const block of [[],["/orchard-life.js"]]){
+    const visit=await open(browser,{orchard:true,block})
+    const expected=block.length?"sea":"orchard"
+    assert.equal(await visit.page.evaluate(()=>window.__jam?.world.region),expected)
+    await advances(visit.page,"Orchard request with "+expected+" active")
+    assert.deepEqual(visit.errors,[])
+    await visit.page.close()
+  }
   for (const encounter of ["passage","eclipse","migration","disabled"]) {
     station.startedAt = Date.now() - 11000
     const shot = await open(browser,{encounter})

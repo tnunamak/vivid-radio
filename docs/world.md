@@ -47,3 +47,13 @@ Hold and steer to set a course. Release to coast. Drag to look around while the 
 Each 44-unit district can contain a ring, spiral, hanging formation or radial city. A coordinate determines its location, shape and color. The last 128 places that grew in response to nearby music can retain that growth during the session. Reloading clears the growth and preserves the underlying layout.
 
 The renderer reuses a five-by-five-by-five neighbourhood. It tests bounds against the camera before submitting towers, sails, minerals and major landmarks. Lower detail reduces the draw distance for distant cities, orchard density, flock size, dust count and render resolution. Run `node --test voyage.test.js` to check return trips, camera direction, memory bounds, growth and triangle counts. Those counts exclude the player, jellyfish and postprocessing. They cannot predict phone frame times.
+
+## Orchard of Suns
+
+Open `/?world=orchard` with the normal station. Append `&seed=28` for another grove. The seed controls geography. It never changes what the room hears. The familiar sea remains the default. An incomplete Orchard bundle falls back to the sea.
+
+The guided path takes the gap between the trees. Follow a jelly or steer as in the sea. The broad trunks and thick limbs deflect the pilot. Leaves, fine roots and other animals allow passage. The little gold carriers are ambient wildlife. Only jellyfish are rideable in this region.
+
+The clock, controls, weather grade, score, and player are shared. The Orchard supplies its own flight terrain, light sources, resident animation and sky. Start with the seed and the shape of a site in `public/orchard.js`. The fruit, its light and the silk trail use the same world-space displacement. A carrier can finish a delivery after the fruit leaves. Subsequent flights remain empty until it ripens again. History is bounded and local to the visit. A late joiner does not recover another listener's exact flight.
+
+For a recorded flight run `ORCHARD=1 FILM=1 FPS=30 npm run world:lab -- recording.mp3 auto 15 540x960 directed 2 17`. The film uses the supplied recording's decoded score. Repeat with a different seed, a wheel and turn tape, and tier zero. Use the lifecycle test to check playback with a missing Orchard component. An offline film is not a phone frame-rate measurement.

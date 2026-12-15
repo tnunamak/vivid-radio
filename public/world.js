@@ -52,8 +52,19 @@ function mountWorld(player, host = {}) {
   const scene = new THREE.Scene();
   let voyage;
   const params=new URLSearchParams(window.location.search);
-  const orchard=params.get("world")==="orchard" && window.createSunOrchard;
-  try { voyage = orchard ? orchard(THREE,scene,Number(params.get("seed")??17)|0) : createVoyage(THREE,scene); }
+  let orchard=params.get("world")==="orchard" && !!window.createSunOrchard;
+  if(orchard){
+    try {
+      if(!window.orchardSky || !window.orchardTree || !window.orchardBark || !window.orchardLife)
+        throw Error("Missing Orchard component");
+      voyage=window.createSunOrchard(THREE,scene,Number(params.get("seed")??17)|0);
+    } catch(error){
+      console.warn("Orchard unavailable, returning to the sea",error);
+      scene.clear();
+      orchard=false;
+    }
+  }
+  try { if(!orchard)voyage=createVoyage(THREE,scene); }
   catch (error) {
     console.error("Unable to build the 3D world",error);
     renderer.dispose();
@@ -697,7 +708,7 @@ function mountWorld(player, host = {}) {
 
 
   const scales = [.72, 1, 1.35, 1.55], populations = [5, 8, 11, 14];
-  let tier = host.fixedTier ?? 2, frameMean = 17, budgetFrames = 0;
+  let tier = host.fixedTier ?? (orchard && innerWidth<700 ? 1 : 2), frameMean = 17, budgetFrames = 0;
   function resize() {
     const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), scale = scales[tier];
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Math.max(1,scale), Math.sqrt(2400000 / (w*h))));
@@ -706,7 +717,7 @@ function mountWorld(player, host = {}) {
     camera.updateProjectionMatrix();
     const pixelCap = Math.min(scale, Math.max(1, devicePixelRatio || 1), Math.sqrt(1900000 / (w * h)));
     if(orchard && renderer.capabilities.isWebGL2){
-      const samples=tier>=2 ? Math.min(4,renderer.capabilities.maxSamples) : 0;
+      const samples=tier>=2 ? Math.min(w<700 ? 2 : 4,renderer.capabilities.maxSamples) : 0;
       if(rt.samples!==samples){rt.dispose();rt.samples=samples;}
     }
     rt.setSize(Math.max(2, Math.round(w * pixelCap)), Math.max(2, Math.round(h * pixelCap)));
@@ -789,7 +800,7 @@ function mountWorld(player, host = {}) {
     dropped+=skipped;
     if (host.fixedTier == null && elapsed > 0 && elapsed < 250) {
       frameMean += (elapsed - frameMean) * .06;
-      if (++budgetFrames >= 105) {
+      if (++budgetFrames >= (orchard && frameMean>32 ? 36 : 105)) {
         budgetFrames = 0;
         const ceiling = innerWidth < 700 ? 2 : 3;
         const next = frameMean > 27 ? Math.max(0, tier - 1) : frameMean < 19 ? Math.min(ceiling, tier + 1) : tier;
@@ -1011,7 +1022,7 @@ function mountWorld(player, host = {}) {
     get follow() { return followed?.label || null; },
     get pan() { return [look.panX, look.panY]; },
     get style() { return styleIdx; },
-    get world() { return { direction:directed, answering:shoal.bodies.filter(b=>b.swim.active && b.swim.glow>.1).length, beatCount:voyage.music.count, tick, dropped, velocity:voyage.velocity.toArray(), contact:voyage.pilot.contact, location:voyage.origin.toArray(), travel:voyage.distance, flight:voyage.hovering?"hover":voyage.free?"cruise":"guided", music:{...voyage.music}, archive: archivePool.filter(x => x.j.group.visible).length,
+    get world() { return { region:orchard?"orchard":"sea", direction:directed, answering:shoal.bodies.filter(b=>b.swim.active && b.swim.glow>.1).length, beatCount:voyage.music.count, tick, dropped, velocity:voyage.velocity.toArray(), contact:voyage.pilot.contact, location:voyage.origin.toArray(), travel:voyage.distance, flight:voyage.hovering?"hover":voyage.free?"cruise":"guided", music:{...voyage.music}, archive: archivePool.filter(x => x.j.group.visible).length,
       stars: starCount, shelf: motePool.filter(x => x.j.group.visible).length,
       following: followed?.label, crossing, hue: toHue, juvenile: juvenileState, frames: worldFrames, reduced: motion.matches, tier }; },
   };
