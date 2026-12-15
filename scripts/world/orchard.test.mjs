@@ -223,3 +223,17 @@ test("a release leaves the tree behind and follows its own light while lesser ri
   world.update(5,1/60,camera,frame,null,false,2,null,null)
   assert.ok(v.length()>before)
 })
+
+test("real plans vary the star's silhouette and the number and flight of couriers",async()=>{
+  const {compose}=await import("../../runtime/world/core/composition.mjs")
+  const {design}=window.orchardPlan
+  const shapes=new Set(),motions=new Set(),counts=new Set()
+  for(let k=-50;k<50;k++){
+    const crown=site(17,0,0,k),d=design(17,crown,compose)
+    assert.deepEqual(d,design(17,crown,compose))
+    assert.ok(d.pace>0 && d.count<=9 && d.count>=1)
+    shapes.add(d.kind);motions.add(d.motion);counts.add(d.count)
+  }
+  assert.ok(shapes.size>=3 && motions.size>=4 && counts.size>=4)
+  assert.equal(design(17,site(17,0,0,0),null),null)
+})

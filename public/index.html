@@ -1340,10 +1340,19 @@ function openDetail(t) {
   $("sheetFrom").textContent = from ? "grown from:\n" + from : "";
   const sl = $("sheetLyrics");
   sl.textContent = "";
+  sl.dir = "auto";
+  if (t.timings?.length && !t.timings.some(line => line.measured)) {
+    const note = document.createElement("p");
+    note.className = "quickmsg";
+    note.dir = "ltr";
+    note.textContent = "Lyrics only · We couldn’t match these lines to the recording.";
+    sl.appendChild(note);
+  }
   if (t.timings && t.timings.length) {
     for (const tm of t.timings) {
       const d = document.createElement("div");
       d.className = "syncline";
+      d.dir = "auto";
       d.textContent = tm.text;
       sl.appendChild(d);
     }
@@ -2320,12 +2329,22 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 <script src="/jellyfish.js?v=35"></script>
 <script src="/look.js"></script>
 <script src="/chase.js"></script>
-<script src="/orchard-sky.js?v=37"></script>
-<script src="/orchard-tree.js?v=37"></script>
-<script src="/orchard-life.js?v=37"></script>
-<script src="/orchard.js?v=37"></script>
+<script src="/orchard-sky.js?v=39"></script>
+<script src="/orchard-tree.js?v=39"></script>
+<script src="/orchard-life.js?v=39"></script>
+<script src="/orchard.js?v=39"></script>
 <script src="/world.js?v=37"></script>
 <script>
+async function startWorld() {
+  if (new URLSearchParams(location.search).get("world") === "orchard") {
+    try {
+      const module = await Promise.race([
+        import("/api/direction-v1/composition.mjs"),
+        new Promise(resolve => setTimeout(resolve, 2500)),
+      ]);
+      window.orchardComposer = module?.compose;
+    } catch { /* Existing orchard works without the authoring module. */ }
+  }
 mountWorld({
   $, sea, setImmersive, jamToast, audio, currentTrack, sampleBands, bands,
   get state() { return state; },
@@ -2334,6 +2353,8 @@ mountWorld({
   get mode() { return mode; },
   get analyser() { return analyser; }
 }, /* world host */);
+}
+startWorld();
 </script>
 </body>
 </html>

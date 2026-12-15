@@ -33,15 +33,34 @@
     const lift=clamp(age/10);
     return {height:32*lift*lift*(2-lift),power:(1-ease((age-6)/4))+ease((age-15)/8)};
   }
-  function hasPollen(age,phase){
-    const loadedAt=age-Math.max(0,phase%1-.08)*8.5;
+  function hasPollen(age,phase,pace=1){
+    const loadedAt=age-Math.max(0,phase%1-.08)*8.5/pace;
     return loadedAt<0 || loadedAt>=20;
   }
-  window.orchardPlan={site,fruit,hasPollen};
+  // The grove owns the sky and key. Each crown owns its choreography.
+  // Sample at cell entry so a shift in musical energy never respawns a flock.
+  function design(seed,s,compose){
+    if(!compose)return null;
+    const identity=s.gold>.69?'strange-dusk':s.gold<.32?'grand-night':'hush';
+    const plan=compose((seed^Math.floor(s.phase*2147483647))|0,identity,
+      {energy:s.phase,grandeur:clamp(s.scale-.6),strangeness:s.gold});
+    const flock=plan.elements.find(e=>e.role==='swarm');
+    return {light:plan.light,kind:plan.elements.find(e=>e.role==='focus').kind,
+      count:Math.min(9,1+plan.elements.filter(e=>e.role==='swarm').length+Math.floor(3*s.phase)),
+      motion:flock.behavior,pace:.69+flock.speed,space:plan.negative.fraction};
+  }
+  window.orchardPlan={site,fruit,hasPollen,design};
   window.createSunOrchard=function(T,scene,seed){
     const V=T.Vector3,Q=T.Quaternion;
     const pilot={mount:null,axis:new V(),sprint:false,thrust:1,center:new V(),aim:new Q(),following:false,radius:1,contact:0};
     const clock={value:new T.Vector4()},life=window.orchardLife(T,scene,clock);
+    // Use the same direction as the disc on the sky dome.
+    const moon=new V(-.2,.12,-1).normalize();
+    const right=new V().crossVectors(new V(0,1,0),moon).normalize();
+    const up=new V().crossVectors(moon,right);
+    const keyLight=moon.multiplyScalar(Math.sqrt(1-.252**2))
+      .addScaledVector(right,.252*.52/Math.hypot(.52,.86))
+      .addScaledVector(up,.252*.86/Math.hypot(.52,.86));
     const forms=[0,1,2].map(i=>window.orchardTree(T,random(seed+i*3571),i));
     const active=new Map(),spare=[],history=new Map();
     const axis=new V(),near=new V(),local=new V(),delta=new V();
@@ -73,6 +92,8 @@
       const sap={value:new T.Vector4()};
       const material=window.orchardBark(T,clock,sap);
       const displacement=new V();
+      material.uniforms.orchardKey={value:new V()};
+      material.uniforms.orchardMood={value:new T.Vector4()};
       material.uniforms.departure={value:displacement};
       const mesh=new T.Mesh(forms[0].levels[0],material);
       // A detached star moves beyond the static bounds. Frustum culling
@@ -104,6 +125,10 @@
         b.solids=f.hull.map(([p,r])=>[world(p),r*s.scale]);
         b.attachment=world(f.sun);b.receiver=world(f.bud);
         b.inverse=b.mesh.quaternion.clone().invert();
+        b.design=design(seed,s,window.orchardComposer);
+        const u=b.mesh.material.uniforms,light=b.design?.light;
+        u.orchardKey.value.copy(keyLight).applyQuaternion(b.inverse);
+        u.orchardMood.value.set(light?.key??.4,light?.contrast??.55,light?.softness??.6,0);
       }
     }
     const lamps=Array.from({length:4},()=>new T.Vector4());
@@ -120,6 +145,7 @@
       return history.get(s.id);
     }
     const halo=makeLight(T,scene,clock,random(seed));
+    const calyx=makeCalyx(T,scene,clock);
     const silk=makeSilk(T,scene,clock);
     function update(t,dt,camera,frame,wave,steering,tier,intent,arc){
       music=frame;stream();
@@ -181,23 +207,27 @@
           b.source.add(b.offset);
         }
         b.displacement.copy(b.offset).applyQuaternion(b.inverse).multiplyScalar(1/s.scale);
-        const trip=travel/8.5+s.phase;
+        const style=b.design;
+        b.mesh.material.uniforms.orchardMood.value.w=clamp(.5*music.bass+.5*release);
+        const pace=style?.pace??1;
+        const trip=travel*pace/8.5+s.phase;
         const cradle=local.subVectors(b.attachment,origin);
         // A trip loaded before the release completes even as the sun
         // departs. Later trips leave empty until a new fruit ripens.
         const arrival=Math.floor(trip+.49);
         if(arrival>h.arrived){
           h.arrived=arrival;
-          if(hasPollen(age,trip))h.delivered=t;
+          if(hasPollen(age,trip,pace))h.delivered=t;
         }
         const growth=h.delivered?ease((t-h.delivered)/1.4)*(1-ease((t-h.delivered-4.5)/3.5)):0;
         b.sap.set(music.kick||0,growth,star.power,s.gold);
 
         if(b.distance<60){
-          const count=tier===0?3:6;
+          calyx.add(cradle,s,style,age,tier);
+          const count=Math.min(tier===0?4:9,style?.count??6);
           for(let i=0;i<count;i++){
-            const phase=trip+i*.026;
-            life.visit(cradle,b.bud,phase,i===0?3.3:1.84-i*.1,s.phase*17+i,hasPollen(age,phase));
+            const phase=trip+i*(style?.motion === 'stream' ? .043 : style?.motion === 'orbit' ? .13 : .024);
+            life.visit(cradle,b.bud,phase,i===0?3.3:1.84-i*.1,s.phase*17+i,hasPollen(age,phase,pace),style?.motion);
           }
         }
         if(lights<lamps.length){
@@ -207,7 +237,7 @@
         if(growth>.01)halo.add(b.bud,s.scale*4,growth,true);
       }
       for(;lights<lamps.length;lights++)lamps[lights].w=0;
-      halo.finish(origin,tier);life.finish();
+      halo.finish(origin,tier);life.finish();calyx.finish();
       const released=active.get(departing);
       const watching=released && t-memory(released.site).lift<5 && released.source.z<-3;
       const first=watching?released:visible.find(b=>b.source.z<-6&&b.source.z>-45&&Math.abs(b.source.x)<16&&Math.abs(b.source.y)<18);
@@ -221,7 +251,8 @@
         const a=l.w/(1+.027*delta.lengthSq());
         dir.addScaledVector(delta.normalize(),a);tint.addScaledVector(hues[i],a);
       }
-      dir.normalize();
+      dir.addScaledVector(keyLight,.18).normalize();
+      tint.x+=.03;tint.y+=.065;tint.z+=.12;
     }
     const zero=()=>0;
     return {pilot,origin,velocity,brake,resumeTour,toggleHover,aimCourse:()=>flight.aimCourse(pilot.aim),
@@ -239,6 +270,84 @@
       },compose:zero,transition:zero,mounts:[],pickAnimal:()=>null,mountAnimal:zero,
       get music(){return music;},get free(){return flight.free;},get hovering(){return flight.hovering;},
       get glide(){return flight.glide;},get distance(){return flight.distance;}};
+  }
+  // A translucent calyx around the star. The bud stays on the branch when
+  // its seed departs. One shared draw for every visible bloom in the grove.
+  function makeCalyx(T,scene,clock){
+    const sheet=new T.PlaneGeometry(1,1,10,20);
+    const geo=new T.InstancedBufferGeometry();
+    geo.setIndex(sheet.index);geo.setAttribute('position',sheet.attributes.position);
+    const field=()=>new T.InstancedBufferAttribute(new Float32Array(4*256),4);
+    const centers=field(),forms=field();
+    geo.setAttribute('cradle',centers);geo.setAttribute('habit',forms);
+    const mesh=new T.Mesh(geo,new T.ShaderMaterial({
+      transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{clock},
+      vertexShader:`
+        attribute vec4 cradle,habit;
+        uniform vec4 clock;
+        varying vec4 silk;
+        varying vec3 nacre;
+        void main(){
+          float u=position.x*2., v=position.y+.5, f=habit.y;
+          float angle=habit.x+.12*sin(clock.x*.23+habit.z)+v*(.35+f*.48);
+          vec3 A=normalize(vec3(.45*sin(habit.z),.32*cos(habit.z),1.));
+          vec3 R=normalize(cross(vec3(0.,1.,0.),A)), U=cross(A,R);
+          vec3 D=cos(angle)*R+sin(angle)*U, B=cos(angle)*U-sin(angle)*R;
+          float open=habit.w;
+          float pulse=sin(2.8*v-clock.x*1.1+habit.x);
+          float lip=sin(3.14159*v);
+          float width=(.08+pow(max(0.,lip),.74))*(1.26+.27*f);
+          float lengthwise=2.+v*(2.75+f+open*2.2)+.58*lip;
+          // The vault grows a ribbed lantern enclosing the star. Monoliths
+          // carry unfurling blades, the smallest forms a five-point corolla.
+          if(f>1.5){
+            lengthwise=2.4+lip*(2.6+open*2.)+v*open*2.;
+            width*=.48;
+          }else if(f<.5){
+            lengthwise+=v*v*(.7+1.4*sin(3.*habit.x));
+            width*=1.38;
+          }
+          vec3 p=D*lengthwise+B*width*u;
+          p+=A*(-1.55+v*(3.6-4.4*open)+.8*lip-.52*u*u+.21*pulse+.42*f*sin(v*6.));
+          if(f>1.5)p+=A*(v-.5)*(6.-open*4.);
+          vec3 eye=(modelViewMatrix*vec4(cradle.xyz+p*cradle.w,1.)).xyz;
+          silk=vec4(u,v,habit.z,open);
+          nacre=vec3(abs(dot(normalize(normalMatrix*(A+.72*u*B-.55*D)),normalize(eye))),f,length(eye));
+          gl_Position=projectionMatrix*vec4(eye,1.);
+        }`,
+      fragmentShader:`
+        varying vec4 silk;
+        varying vec3 nacre;
+        void main(){
+          float u=silk.x,v=silk.y,f=nacre.y;
+          float edge=pow(abs(u),9.)+pow(v,16.);
+          float rib=abs(u)*14.+sin(v*4.2+silk.z)*.28+v*v*3.;
+          float thread=pow(.5+.5*cos(6.283*rib),10.)*(1.-smoothstep(.12,.55,fwidth(rib)));
+          float rim=pow(1.-nacre.x,3.);
+          vec3 c=mix(vec3(.035,.21,.30),vec3(.28,.08,.39),.5+.5*sin(silk.z+v*3.));
+          c=mix(c,vec3(.88,.33,.09),exp(-v*5.));
+          vec3 sheen=mix(vec3(.12,.88,.95),vec3(1.,.44,.59),.5+.5*cos(3.*v+f*3.+silk.z));
+          c+=sheen*(.36*thread+.76*rim+edge*(.74+.6*silk.w));
+          c+=vec3(1.,.73,.38)*(.8*exp(-abs(u)*43.)+.5*pow(v,24.));
+          float fade=smoothstep(2.5,7.,nacre.z)*(1.-smoothstep(40.,62.,nacre.z));
+          gl_FragColor=vec4(c,fade*min(.94,.53+.36*edge+.28*rim));
+        }`
+    }));
+    mesh.name='solar calyces';mesh.frustumCulled=false;scene.add(mesh);
+    let n=0;
+    return {
+      add(p,s,style,age,tier){
+        if(!style||style.kind==='drifter')return;
+        const f=style.kind==='vault'?2:style.kind==='monolith'?1:0;
+        const count=f===0?5:6+f*2+Math.floor(4*s.phase);
+        const open=ease((age+.55)/1.8)*(1-ease((age-12)/9));
+        for(let i=0;i<count && n<(tier===0?96:256);i++,n++){
+          centers.setXYZW(n,p.x,p.y,p.z,s.scale*(1.13-style.space*.53));
+          forms.setXYZW(n,i*Math.PI*2/count+s.phase*6,f,s.phase*37,open);
+        }
+      },
+      finish(){geo.instanceCount=n;mesh.visible=n>0;centers.needsUpdate=forms.needsUpdate=true;n=0;}
+    };
   }
   // Threads trail a falling sun. Their distant ends follow the previous
   // branch attachment, and their tips accelerate away as the silk unspools.

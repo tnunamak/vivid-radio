@@ -1,8 +1,8 @@
 # Composing surreal worlds through relationships
 
-A listener who flew through the Orchard called it calm and coherent, but every grove felt like the same grove, and it was less strange and less exciting than the sea. This note describes an experiment that does not change what the listener sees yet. It is a small authoring contract that plans a scene before drawing it: what is the one focus, what is small inside what is large, which way things fall, where the light and its shadow go, and how much of the frame stays empty. Two seeds of one mood should differ in structure, and four moods should differ in feeling.
+A listener who flew through the Orchard called it calm and coherent, but every grove felt like the same grove, and it was less strange and less exciting than the sea. The optional Orchard now uses part of this experiment. It is a small authoring contract that plans a scene before drawing it: what is the one focus, what is small inside what is large, which way things fall, where the light and its shadow go, and how much of the frame stays empty. Two seeds of one mood should differ in structure, and four moods should differ in feeling.
 
-**Status: experimental, outside the live path.** Only tests import it. [world/composition.mts](../world/composition.mts) is strict, browser-independent TypeScript. [The tests](../scripts/world/composition.test.mjs) run in `npm run world:test` and need no renderer. The plan is not a picture. No test here says that any scene looks good.
+**Partial integration in the Orchard.** The original sea is unchanged. [world/composition.mts](../world/composition.mts) is strict, browser-independent TypeScript. [The tests](../scripts/world/composition.test.mjs) run in `npm run world:test` and need no renderer. The plan is not a picture. No test here says that any scene looks good.
 
 ## Why this shape
 
@@ -45,29 +45,17 @@ The only hand-authored art is the table of ranges in `IDENTITIES`: `hush` (calm,
 
 These tests prove that plans are self-consistent, varied and separable. They do not prove that the rules produce a scene people find surreal, exciting or beautiful.
 
-## Not implemented
+## What the Orchard uses
 
-- No renderer reads a plan. No form, material, shader or camera exists for it.
-- Shadows are only planned. Whether a receiver actually shows the shadow, at what cost, on mobile, is **unproven**.
-- Close detail is out of scope. [The release criterion in the world guide](world.md#close-up-quality-is-a-release-criterion) still applies to anything drawn from a plan.
-- Behaviours and gravity have no simulation. Depths, attention weights and "planes" are declared numbers, not measured from rendered pixels.
-- No mapping from the musical score to the dials exists. The ranges in `IDENTITIES` are hypotheses with no listener evidence.
-- Rule thresholds (1.35 dominance, 60 degrees, 20 degrees, 0.2 decades per plane) are my choices, not measured.
-- No schema migration. A plan carries `version: 1` and nothing reads older versions.
-- It generates one scene's plan, not a route through many regions, and not a transition between two plans.
+On a new site, `design()` selects a nocturnal, quiet or dusk identity from local climate. A deterministic plan controls the translucent flower around the sun, its span, the number, route and pace of carriers, and how the crown responds to light. The key direction stays aligned with the shared sky. Each crown stores a soft approximation of canopy and branch occlusion. When a star departs, its petals open at the branch and its light travels with it. If loading the composer fails, the Orchard can still grow trees and fly its carriers.
 
-## How to wire it next
+The seed owns geography. Bass and release drive movement and light without replanting the forest. A field called energy in a site plan describes local activity. Mapping the whole song to identities, rendering a seamless white world, simulating arbitrary gravity fields and reserving true screen space for a subject remain open. In particular, a baked estimate of occlusion does not cast moving shadows between independent objects. The range limits remain hypotheses.
 
-1. **Adapter, per world.** Write one small function per renderer that maps each kind to that world's forms (sea: bell, wing, city. Orchard: trunk, glider, fruit) and reads the plan's light, receiver and negative space. Keep it outside `composition.mts`.
-2. **Lab first.** Add an opt-in flag next to `ORCHARD=1` that calls `compose(seed, identity, dials)` from the lab seed and writes the plan JSON into the run report. Check that two lab seeds give two different plans and the same seed gives the same frames.
-3. **Dials from the score.** Try one tentative mapping from the prepared arc (level to `energy`, harmonic change to `strangeness`, build to `grandeur`) and hold the rest still. Judge it against a shifted-time control as in [the passage trials](passage.md).
-4. **Orchard layout.** Let a plan choose which of the existing three forms is the focus and where the light, receiver and void go, before touching tree geometry. Keep `site()` for placement.
-5. **Keep a switch.** The sea and today's Orchard remain the default. A plan is opt-in per URL until step 6 passes.
-6. **Judge, then decide.** See below. Only then ask whether a plan may ship.
+Keep the sea as the default until the wider experiment passes the comparisons below.
 
 ## Mandatory paired visual judgment
 
-No wiring ships on test results alone. Before any plan reaches a listener:
+No wiring ships on test results alone. Before promoting a new default:
 
 - **Pair A: richer sea against a composed scene.** Same recording, start, camera path, viewport, tier and seed. Is the composed scene at least as surprising as the sea, and not merely different?
 - **Pair B: calmer Orchard against a composed scene.** Same inputs. Does `hush` read as the Orchard's equal in calm, and does a second seed read as a second place?
@@ -81,7 +69,7 @@ No wiring ships on test results alone. Before any plan reaches a listener:
 ## Compare the existing worlds
 
 Run `npm run world:pair -- MASTER auto 12 390x844 2 17` with a local audio file.
-The result puts the sea on the left and Orchard on the right. It verifies matching audio, start, viewport, quality, seed, frame rate and inputs. Each world has its own geography and camera path. Keep this baseline for future comparisons. The command does not render the experimental plan.
+The result puts the sea on the left and Orchard on the right. It verifies matching audio, start, viewport, quality, seed, frame rate and inputs. Each world has its own geography and camera path. Keep this baseline for future comparisons. The Orchard side includes the integrated parts of the plan.
 
 The separate silhouette check ignores all lighting and secondary movement. At default settings each identity must produce at least two focal kinds that each occur in at least 10% of 300 seeds. This provisional floor catches one repeated subject. Only the rendered comparison can show whether two kinds actually look different.
 

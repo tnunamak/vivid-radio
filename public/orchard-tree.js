@@ -1,17 +1,25 @@
 // A crown has one pendant sun and a second, dormant calyx. The same
 // attachment points drive wood, light, gliders and the pilot's contact hull.
+// Build-time occlusion: after the crown is grown, a bounded set of occluder
+// spheres (thick wood, canopy clusters) is folded into a `shade` attribute:
+// xyz points at the dominant occluder with length equal to how much of the
+// sky it hides, w is how deeply the point sits under the canopy. The fragment
+// turns that cone into key-light shadow at any light direction, so no new
+// random draw, vertex or runtime pass is added.
 window.orchardTree = function(T, random, form) {
   const V=T.Vector3, tau=2*Math.PI;
   const pos=[],norm=[],ink=[],indices=[],tips=[],hull=[];
+  const spheres=[],owner=[],spans=[];let woods=0,current=-2;
   const up=new V(0,1,0), side=new V(0,0,1);
   function vertex(p,n,kind,u,v,s){
-    pos.push(p.x,p.y,p.z); norm.push(n.x,n.y,n.z); ink.push(kind,u,v,s);
+    pos.push(p.x,p.y,p.z); norm.push(n.x,n.y,n.z); ink.push(kind,u,v,s); owner.push(current);
   }
   function quad(a,b,c,d){indices.push(a,b,c,a,c,d);}
   const radial=(a,r,y)=>new V(Math.cos(a)*r,y,Math.sin(a)*r);
   // Parallel transport keeps the gold grain continuous around bends.
   function wood(points,radius,end,kind=0,sides=6,steps=9){
     const path=new T.CatmullRomCurve3(points), root=random();
+    current=woods++;
     let x=side.clone();
     for(let i=0;i<=steps;i++){
       const f=i/steps,p=path.getPoint(f),t=path.getTangent(f);
@@ -20,6 +28,7 @@ window.orchardTree = function(T, random, form) {
       const y=new V().crossVectors(t,x);
       const r=end+(radius-end)*Math.pow(1-f,1.45);
       if(kind===0 && r>.4)hull.push([p,r]);
+      if(r>=.1 && spheres.length<420)spheres.push([p.x,p.y,p.z,r,1,current]);
       const j=pos.length/3;
       for(let k=0;k<sides;k++){
         const a=k*tau/sides+.6*f;
@@ -72,6 +81,7 @@ window.orchardTree = function(T, random, form) {
   // The most distant trees retain their silhouette and the main fruit.
   function orb(c,r,kind,seg){
     const geo=new T.SphereGeometry(r,seg,Math.ceil(seg*.65)),base=pos.length/3;
+    current=-2;
     for(let i=0;i<geo.attributes.position.count;i++){
       const p=new V().fromBufferAttribute(geo.attributes.position,i);
       vertex(p.clone().add(c),p.normalize(),kind,0,0,0);
@@ -87,6 +97,9 @@ window.orchardTree = function(T, random, form) {
     const axis=radial(a,1,0), lateral=radial(a+Math.PI/2,1,0);
     const steps=len<1?3:6;
     const base=pos.length/3;
+    // Shade a leaf at the middle of its rib, so leaves on one twig differ.
+    const heart=c.clone().addScaledVector(axis,len*.55).addScaledVector(up,h*.5+len*.3);
+    current=-1;spans.push([base,(steps+1)*3,heart.x,heart.y,heart.z]);
     for(let k=0;k<=steps;k++){
       const f=k/steps, arc=Math.sin(f*Math.PI), twist=(tone-.5)*f*2.6;
       const radius=w*(.008+Math.pow(arc,.69)*(1.2-.42*f));
@@ -122,8 +135,48 @@ window.orchardTree = function(T, random, form) {
     }
     cuts.push(indices.length);
   }
+  // One soft cluster of foliage per twig tip, partly transparent.
+  for(const tip of tips)if(spheres.length<520)spheres.push([tip.x,tip.y+.3,tip.z,3,.4,-3]);
+  const occ=new Float64Array(spheres.length*6);
+  spheres.forEach((v,i)=>occ.set(v,i*6));
+  const shade=new Float32Array(pos.length/3*4);
+  // Share of light hidden by the occluders around a point whose surface
+  // faces (nx,ny,nz); a leaf has no side, so it passes (0,0,0).
+  function occlusion(i,x,y,z,nx,ny,nz,own,leaf){
+    let sum=0,sky=0,dx=0,dy=0,dz=0;
+    for(let q=0;q<occ.length;q+=6){
+      if(occ[q+5]===own)continue;
+      const ax=occ[q]-x,ay=occ[q+1]-y,az=occ[q+2]-z,d2=ax*ax+ay*ay+az*az;
+      if(d2>121)continue;
+      const d=Math.sqrt(d2),r=occ[q+3],w=occ[q+4];
+      let solid;
+      if(occ[q+5]===-3){
+        // Inside a cluster the exposed side points away from its centre.
+        solid=d<r?w*(.15+.4*(1-d/r)):w*Math.min(1,r*r/d2);
+      }else{
+        if(d<r*1.02)continue;
+        solid=Math.min(1,r*r/d2)*w;
+      }
+      if(!leaf)solid*=Math.max(0,Math.min(1,(ax*nx+ay*ny+az*nz)/d*.7+.3));
+      const inv=d>1e-4?1/d:0;
+      sum+=solid;dx+=ax*inv*solid;dy+=ay*inv*solid;dz+=az*inv*solid;
+      if(ay>0)sky+=solid*ay*inv;
+    }
+    const amount=1-Math.exp(-.9*sum),len=Math.hypot(dx,dy,dz)||1;
+    shade[i*4]=dx/len*amount;shade[i*4+1]=dy/len*amount;shade[i*4+2]=dz/len*amount;
+    shade[i*4+3]=1-Math.exp(-1.6*sky);
+  }
+  const inLeaf=new Uint8Array(pos.length/3);
+  for(const [base,count,x,y,z] of spans){
+    for(let k=0;k<count;k++)inLeaf[base+k]=1;
+    occlusion(base,x,y,z,0,0,0,-1,true);
+    for(let k=1;k<count;k++)for(let m=0;m<4;m++)shade[(base+k)*4+m]=shade[base*4+m];
+  }
+  for(let i=0;i<pos.length/3;i++)
+    if(!inLeaf[i]&&owner[i]>=0)
+      occlusion(i,pos[i*3],pos[i*3+1],pos[i*3+2],norm[i*3],norm[i*3+1],norm[i*3+2],owner[i],false);
   const geometry=new T.BufferGeometry();
-  for(const [key,array,size] of [['position',pos,3],['normal',norm,3],['ink',ink,4]])
+  for(const [key,array,size] of [['position',pos,3],['normal',norm,3],['ink',ink,4],['shade',shade,4]])
     geometry.setAttribute(key,new T.Float32BufferAttribute(array,size));
   geometry.setIndex(indices);
   // A sparse index buffer for the outer shell. Thin leaf strips have
@@ -150,14 +203,21 @@ window.orchardTree = function(T, random, form) {
 
 window.orchardBark = function(T,clock,sap){
   return new T.ShaderMaterial({
-    side:T.DoubleSide, uniforms:{clock,sap},
+    side:T.DoubleSide,
+    // orchardKey: LOCAL unit direction toward the cool key. orchardMood:
+    // key strength, shadow contrast, softness, fruit energy, each 0..1.
+    // The caller may replace either uniform per crown.
+    uniforms:{clock,sap,
+      orchardKey:{value:new T.Vector3(-.45,.8,-.3).normalize()},
+      orchardMood:{value:new T.Vector4(.5,.55,.5,.5)}},
     vertexShader:`
     attribute vec4 ink;
+    attribute vec4 shade;
     uniform vec4 clock,sap; uniform vec3 departure;
-    varying vec4 mark;
+    varying vec4 mark,occ;
     varying vec3 p,n,eye;
     void main(){
-      mark=ink;p=position;n=normal;
+      mark=ink;occ=shade;p=position;n=normal;
       if(ink.x==2.){
         float wave=sin(position.x*.42+position.z*.27+clock.x*1.23);
         p.xz+=vec2(.38,.21)*ink.z*wave*(.52+clock.y);
@@ -171,11 +231,19 @@ window.orchardBark = function(T,clock,sap){
     }`,
     fragmentShader:`
     uniform mat3 normalMatrix;
-    uniform vec4 clock,sap; uniform vec3 departure;
-    varying vec4 mark;
+    uniform vec4 clock,sap,orchardMood; uniform vec3 departure,orchardKey;
+    varying vec4 mark,occ;
     varying vec3 p,n,eye;
     float vein(vec3 v){
       return sin(v.x*4.+sin(v.z*6.+v.y*2.))+sin(v.z*8.+sin(v.x*3.-v.y*6.));
+    }
+    // Screen-space relief: tilt a view-space normal by the slope of a height.
+    vec3 relief(vec3 nv,float h,float k){
+      vec3 dpx=dFdx(eye),dpy=dFdy(eye);
+      vec3 r1=cross(dpy,nv),r2=cross(nv,dpx);
+      float det=dot(dpx,r1);
+      vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2);
+      return normalize(abs(det)*nv-k*g);
     }
     void main(){
       float d=length(eye);
@@ -193,6 +261,23 @@ window.orchardBark = function(T,clock,sap){
       float along=clamp(dot(vec3(.2,3.,0.)-p,L)/max(.01,dot(L,L)),0.,1.);
       float shadow=smoothstep(.55,2.4,length(p+L*along-vec3(.2,3.,0.)));
       warm*=mix(1.,shadow,smoothstep(.02,.18,along));
+      // Cool directional key, shaded by the occlusion baked into the mesh.
+      // occ.xyz points at the dominant occluder, its length is how much sky
+      // that hides, occ.w how far under the canopy this point sits.
+      float kStrength=orchardMood.x*1.6, contrast=orchardMood.y, soft=orchardMood.z;
+      float energy=.6+.9*orchardMood.w;
+      float cover=length(occ.xyz); vec3 toCover=occ.xyz/max(cover,.001);
+      vec3 K=normalize(orchardKey), Kv=normalize(normalMatrix*K);
+      float shut=smoothstep(.1-.4*soft,.8,dot(toCover,K));
+      float keyVis=1.-clamp(contrast*1.3,0.,1.)*cover*shut;
+      // Ambient shade is gentler than the directional shadow.
+      float ao=1.-.7*cover*(.4+.6*contrast);
+      // The same cone shades the fruit's own light.
+      float fruitVis=1.-clamp(contrast*1.3,0.,1.)*cover*smoothstep(.0,.7,dot(toCover,normalize(L)));
+      float lamp=sap.z/(1.+.055*dot(L,L));
+      warm*=energy*fruitVis;
+      float reach=1.-smoothstep(24.,62.,d);
+      vec3 keyTint=vec3(.40,.60,1.), Lv=normalize(normalMatrix*L);
       vec3 c;
       if(mark.x<1.5){
         float grain=mark.y*58.+sin(p.y*.9+mark.w*12.)*.76+sin(2.1*p.y)*.1;
@@ -207,6 +292,16 @@ window.orchardBark = function(T,clock,sap){
         vec3 obsidian=mix(vec3(.004,.005,.016),vec3(.035,.045,.085),crest);
         c=obsidian*(.35+.85*sky*sky)+vec3(.05,.07,.11)*crest*sky;
         c*=1.-.55*fissure;
+        // Cool key on the ridges: raking light carves the fissures, and
+        // lacquer catches a tight highlight. Bark under the canopy and
+        // behind the trunk stays in shadow.
+        vec3 Nb=relief(normalize(normalMatrix*N),crest-.8*fissure,.16*reach);
+        float wrap=.1+.5*soft;
+        float lit=clamp((dot(Nb,Kv)+wrap)/(1.+wrap),0.,1.);
+        float cavity=1.-fissure*(.55+.35*contrast)*(1.-.6*lit);
+        float gloss=pow(clamp(dot(Nb,normalize(Kv+V)),0.,1.),28.);
+        c*=ao;
+        c+=keyTint*kStrength*keyVis*cavity*(lit*(.14+.62*crest)+gloss*(.25+.6*crest));
         c+=ice*(rim*(.10+.30*crest)+fil*.05)*sky;
         c+=amber*(warm*(.35+.65*crest+fil*.6)+fil*pow(max(0.,wave),6.)*(.08+.22*clock.y));
         c+=vec3(1.,.72,.25)*seam*(.25+.75*max(warm,rim*.6)+.35*clock.y);
@@ -235,6 +330,22 @@ window.orchardBark = function(T,clock,sap){
         vec3 body=mix(leaf,opal,.28+.38*rim+.18*sky);
         c=body*(.2+.84*mark.z)*(.5+.52*sky);
         c*=1.-.28*etch;
+        // The leaf is thin: a facing cool key lights the near side, light
+        // arriving from behind passes through in green and gold, and a leaf
+        // deep in the crown keeps less of both.
+        float side=gl_FrontFacing?1.:-1.;
+        vec3 Nl=relief(side*normalize(normalMatrix*N),etch*.6,.09*reach);
+        float wrapL=.25+.5*soft;
+        float litL=clamp((dot(Nl,Kv)+wrapL)/(1.+wrapL),0.,1.);
+        float thin=(.6+.4*edge)*(1.-.35*rib);
+        float shelter=1.-.5*occ.w;
+        float through=pow(clamp(dot(V,-normalize(Kv+.3*Nl)),0.,1.),2.4);
+        float gold=pow(clamp(dot(V,-Lv),0.,1.),2.)*lamp*fruitVis*energy;
+        c*=ao*(.62+.38*keyVis)*(1.-.28*occ.w);
+        c+=keyTint*body*kStrength*keyVis*litL*.9*shelter;
+        c+=mix(vec3(.2,.9,.75),vec3(.65,1.,.45),hue)*through*thin*kStrength*keyVis*shelter*1.5;
+        c+=mix(vec3(1.,.62,.15),vec3(1.,.88,.45),hue)*gold*thin*1.6;
+        c+=vec3(.9,.97,1.)*pow(clamp(dot(Nl,normalize(Kv+V)),0.,1.),48.)*kStrength*keyVis*.35*(1.-rib);
         c+=mix(vec3(.75,.95,.9),vec3(1.,.8,.38),mark.w)
            *etch*(.10+.30*sky+.25*rim);
         c*=.59+.28*sky+.18*wave;

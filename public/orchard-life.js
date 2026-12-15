@@ -193,10 +193,20 @@ window.orchardLife=function(T,scene,clock){
   }));
   mesh.name='couriers';mesh.frustumCulled=false;scene.add(mesh);
   const p=new T.Vector3(),q=new T.Vector3();
-  function sample(out,a,b,u,k){
+  function sample(out,a,b,u,k,motion){
     const d=window.orchardTrip(u).along;
     out.lerpVectors(a,b,d);
     const angle=u*Math.PI*2;
+    const span=Math.sin(angle);
+    // Excursions vanish at either dock. A spiral and a falling cascade
+    // still collect and deliver at the same two points on the tree.
+    if(motion==="orbit"){
+      out.x+=span*3.3*Math.cos(2*angle+k*.2);
+      out.y+=span*3.3*Math.sin(2*angle+k*.2);
+    }else if(motion==="fall")out.y-=5.2*span*span;
+    else if(motion==="scatter")out.x+=span*4.1*Math.cos(k);
+    else if(motion==="stream")out.z+=span*3.8;
+    else if(motion==="cluster")out.y+=span*1.6;
     out.x+=Math.cos(angle)*1.72;
     out.y+=Math.sin(angle*2+k)*.61-2.2*Math.sin(angle);
     out.z+=Math.sin(angle)*(2.6+.5*Math.sin(k))+Math.cos(k+angle)*.68;
@@ -206,11 +216,11 @@ window.orchardLife=function(T,scene,clock){
     // key is a stable per-glider identity (any finite number): the flight
     // path and wingbeat derive from it alone, never from visit order, so a
     // glider keeps its path when the number of visitors changes.
-    visit(a,b,phase,size,key=0,loaded=true){
+    visit(a,b,phase,size,key=0,loaded=true,motion){
       if(count>=160)return;
       const k=(Number.isFinite(key)?key:0)*.78;
       const u=phase%1;
-      sample(p,a,b,u,k);sample(q,a,b,(u+.001)%1,k);
+      sample(p,a,b,u,k,motion);sample(q,a,b,(u+.001)%1,k,motion);
       q.sub(p).normalize();
       pose.setXYZW(count,p.x,p.y,p.z,size);
       heading.setXYZW(count,q.x,q.y,q.z,loaded?window.orchardTrip(u).load:0);

@@ -111,9 +111,11 @@ try {
   await page.close()
   await flat.page.close()
 
-  for(const block of [[],["/orchard-life.js"]]){
+  for(const block of [[],["/orchard-life.js"],["/api/direction-v1/composition.mjs"]]){
     const visit=await open(browser,{orchard:true,block})
-    const expected=block.length?"sea":"orchard"
+    const expected=block.includes("/orchard-life.js")?"sea":"orchard"
+    assert.equal(await visit.page.evaluate(()=>typeof window.orchardComposer==="function"),
+      !block.includes("/api/direction-v1/composition.mjs"))
     assert.equal(await visit.page.evaluate(()=>window.__jam?.world.region),expected)
     await advances(visit.page,"Orchard request with "+expected+" active")
     assert.deepEqual(visit.errors,[])

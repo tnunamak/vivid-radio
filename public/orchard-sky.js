@@ -127,6 +127,9 @@ window.orchardSky = function(T, mat, clock, seed) {
              * (1.0 - 0.72 * body * max(goldBand, mauveBand))
              * (1.0 - 0.55 * dawnward * lift);
 
+      // Orthographic disc coordinates also exist on the antipodal sky.
+      // Keep that hemisphere in shadow, without a second sun or moon.
+      vec3 unlitSky=col;
       // The amber sun, mostly hidden: a soft disc and halo peeking past the
       // moon's edge, drawn before the moon so the moon occludes it cleanly.
       float sunAA = max(fwidth(sunR), 0.0015);
@@ -136,6 +139,13 @@ window.orchardSky = function(T, mat, clock, seed) {
       col += (vec3(1.0, 0.62, 0.24) * sunGlow
               + vec3(1.35, 0.82, 0.38) * sunDisc) * sunBreath;
 
+      // Radial crepuscular light is confined to the bright limb. Sample
+      // angular noise on a unit circle to keep the seam out of the sky.
+      vec2 ray=(local-sunAt)/max(.002,sunR);
+      float shafts=noise(vec3(ray*13.,uSeed+.047*t));
+      shafts*=noise(vec3(ray*41.,uSeed-.028*t));
+      col+=vec3(1.,.59,.27)*shafts*exp(-sunR*4.8)*(.45+.52*release)
+           *smoothstep(.058,.14,sunR)*(1.-smoothstep(.01,.045,fwidth(sunR)));
       // The dark pearl moon: near-black plum, faintly mottled, its sunward
       // limb lit as a crescent and ringed by a thin pearl rim that bloom
       // can catch. The far limb keeps only a whisper of turquoise earthshine.
@@ -155,6 +165,8 @@ window.orchardSky = function(T, mat, clock, seed) {
       // A wide, quiet halo so the moon sits in the dawn rather than on it.
       col += vec3(0.85, 0.48, 0.22) * exp(-abs(moonR - 0.21) * 4.2)
              * (0.05 + 0.13 * pow(sunSide, 2.0)) * breathe;
+
+      col=mix(unlitSky,col,smoothstep(.0,.4,dot(d,moonDir)));
 
       // Below the forest line the sky falls quiet: deep teal-indigo with one
       // low mist band, so luminous trees read against darkness, not glare.

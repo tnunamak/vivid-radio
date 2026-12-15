@@ -121,7 +121,7 @@ try {
     const u=new URL(route.request().url()), path=u.pathname
     if(u.origin!=="https://world.invalid")return route.abort()
     if(path==="/")return route.fulfill({contentType:"text/html",body:html})
-    if(/^\/api\/direction-v1\/(score|direction|live|migration|phrasing|arc)\.mjs$/.test(path))
+    if(/^\/api\/direction-v1\/(score|direction|live|migration|phrasing|arc|composition)\.mjs$/.test(path))
       return route.fulfill({path:"runtime/world/core/"+path.split("/").pop(),contentType:"text/javascript"})
     if(path==="/api/score/"+id.slice(0,16))return route.fulfill({json:{id:id.slice(0,16),sheet}})
     if(path==="/clip" && clip)return route.fulfill({contentType:"audio/wav",body:clip})
@@ -145,6 +145,7 @@ try {
   },{n:seed,tier,variant})
   await page.goto("https://world.invalid/"+(orchard ? "?world=orchard&seed="+seed : ""))
   if(errors.length)throw Error(errors.join("\n"))
+  if(orchard)await page.waitForFunction(()=>!!window.rig,null,{polling:50,timeout:10000})
   if(orchard && !await page.evaluate(()=>!!window.rig?.scene.getObjectByName("orchard haze")))throw Error("Orchard failed to mount")
   const info=await page.evaluate(async ({sheet,frames,seed,warmup,commands,saved,observe})=>{
     const {renderer,rt}=window.rig
