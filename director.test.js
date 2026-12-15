@@ -483,3 +483,48 @@ test("patches need a fresh approval, valid addresses, and a bounded number of re
     if(mode==="outage")assert.equal(writes,1)
   }
 })
+
+const {searchReferences} = require("./reference-search");
+test("only matched catalog rows inform the reading, and Light touch cannot import an unrelated groove", async () => {
+  const request = "Marjan Farsad but make it a waltz";
+  const row = {artistId:1, artistName:"Marjan Farsad", trackName:"Afsaneh", collectionName:"Blue Flowers", primaryGenreName:"Folk"};
+  const query = {artist:"Marjan Farsad",title:""};
+  const sound = await interpret(request, [], async()=>({lookups:[query], essentials:"pop"}),
+    queries=>searchReferences(queries, undefined, async url=>{
+      assert.equal(url.searchParams.get("term"),query.artist);
+      return Response.json({results:[row,row,{...row,artistName:"Other",artistId:2}]});
+    }), async (_,input)=>{
+      const {catalog,request:note} = JSON.parse(input);
+      assert.equal(note,request);
+      assert.deepEqual(catalog,[{artist:query.artist,title:"Afsaneh",album:"Blue Flowers",genre:"Folk"}]);
+      return {essentials:"Close soft singing over a guitar waltz",tags:["guitar"],influences:[query.artist]};
+    });
+  const plan = program([{artist:"Other",title:"Waltz",tags:["guitar","stadium techno"]}],[],request,[],random,{influence:35,sound});
+  assert.deepEqual(plan.anchor,{tags:["guitar"]});
+  assert.equal(sound.records.length,1);
+  const draft = require("./songs/dont-make-me-say-it-for-you.json");
+  const inspect = brief=>{
+    assert.equal(brief.requestedSound,sound.essentials);
+    assert.deepEqual(brief.anchor,plan.anchor);
+    assert.doesNotMatch(JSON.stringify(brief),/stadium techno|Afsaneh/);
+  };
+  await compose(plan,request,[],160,async(_,s)=>{inspect(JSON.parse(s));return {}},
+    async(_,s)=>{inspect(JSON.parse(s));return draft},
+    async(_,s)=>{inspect(JSON.parse(s).brief);return {decision:"keep"}});
+});
+
+test("ambiguous titles, invalid terms and outages don't invent catalog evidence", async () => {
+  const row = {artistId:1,artistName:"One",trackName:"Home"};
+  const search = async()=>Response.json({results:[row,{...row,artistId:2,artistName:"Two"}]});
+  assert.deepEqual(await searchReferences([{title:"Home"}],undefined,search),[]);
+  assert.equal((await searchReferences([{artist:"One",title:"Home"}],undefined,search)).length,1);
+  let calls=0;
+  const fail=async()=>{calls++;throw Error("offline")};
+  assert.deepEqual(await searchReferences([{artist:"https://example.org"},{artist:"One"},{artist:"One"}],undefined,fail),[]);
+  assert.equal(calls,1);
+  const read = async()=>({essentials:"Quiet flutter",lookups:[]});
+  const mood=await interpret("wind",[],read,()=>{calls++});
+  assert.equal(calls,1);
+  const fallback=await interpret("One",[],async()=>({...await read(),lookups:[{artist:"One"}]}),async()=>[row],fail);
+  assert.deepEqual(fallback,mood);
+});

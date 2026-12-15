@@ -7,6 +7,7 @@
  *
  * The director programs each record against recent airplay and queued songs.
  */
+const { searchReferences } = require("./reference-search");
 const { DraftRejected, interpret, program, compose } = require("./director");
 const express = require("express");
 const fs = require("fs");
@@ -67,6 +68,12 @@ function loadState() {
   try {
     const s = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
     state.directive = s.directive || state.directive;
+    // Re-read a legacy request once on the next draft. Keep the live
+    // broadcast, queued masters and the identity of the tuning intact.
+    if (state.directive.text && !state.directive.readingVersion) {
+      delete state.directive.sound;
+      state.directive.soundStatus = "pending";
+    }
     state.queue = Array.isArray(s.queue) ? s.queue : [];
     state.history = (Array.isArray(s.history) ? s.history : []).map((h) =>
       typeof h === "string" ? { id: h, airedAt: null } : h);
@@ -279,13 +286,15 @@ async function writeSong(directive, targetLen, cancel, recording = null) {
   const guest = findListener(directive);
   const references = (guest?.songs || []).map(s => ({...s, source: guest.name + "'s taste"}));
   const tuning = state.directive;
-  // Older briefs locked four recurring openings and invented tempo restrictions.
+
   if (directive && !tuning.sound && tuning.soundStatus !== "fallback") {
+    tuning.readingVersion = 2;
     tuning.soundStatus = "interpreting";
     setStage("interpreting", `reading the request: "${directive.slice(0, 80)}"`);
     saveState();
     try {
-      const sound = await interpret(directive, references, fast);
+      const sound = await interpret(directive, references, fast,
+        queries => searchReferences(queries, cancel), write);
       if (tuning !== state.directive) return null;
       if (sound) {
         tuning.sound = sound;

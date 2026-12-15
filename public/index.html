@@ -710,6 +710,7 @@
           <input type="text" name="by" id="byInput" placeholder="Name (optional)" maxlength="40">
           <button class="ghost" type="submit"><img data-icon="retune" alt="" style="width:36px;height:36px"> Send request</button>
         </form>
+        <div class="quickmsg">Named artists and songs may be looked up in Apple’s music catalog.</div>
         <div class="quickmsg" id="retuneStatus" role="status"></div>
         <div class="chips" id="chips"></div>
       </section>
@@ -1190,8 +1191,18 @@ function render(state) {
     d?.sound?.essentials,
     d?.sound?.emotionalAim,
   ].filter(Boolean).join(" · ");
+  const sources = new Map();
+  for (const row of d?.sound?.records || []) {
+    if (!sources.has(row.artist)) sources.set(row.artist, []);
+    const titles = sources.get(row.artist);
+    if (titles.length < 2) titles.push(row.title);
+  }
+  const basis = sources.size
+    ? "Model interpretation using Apple catalog metadata · " +
+      Array.from(sources, ([artist,titles]) => artist + " — " + titles.join(", ")).join(" · ")
+    : "Model interpretation of your note" + (d?.sound?.influences?.length ? " · No catalog match used" : "");
   $("directiveNow").textContent = d?.text
-    ? `Tuned to “${d.text}” · ${setting?.text || "Light touch"}${d.by ? " · " + d.by : ""}${heard ? " · Musical reading: " + heard : ""}`
+    ? `Tuned to “${d.text}” · ${setting?.text || "Light touch"}${d.by ? " · " + d.by : ""}${heard ? " · Musical reading: " + heard + " · " + basis : ""}`
     : "Free play · Original music drawn from Tim’s collection";
   if (d && $("influence").dataset.tuning !== String(d.at)) {
     $("influence").dataset.tuning = String(d.at);

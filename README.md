@@ -8,7 +8,15 @@ Live: https://jellyfishjam.vivid.fish (alias: https://radio.vivid.fish)
 
 ## How a song is made
 
-1. **Choose a record.** The station picks a reference from Tim’s YouTube
+1. **Read the note.** The gateway interprets feelings and images directly.
+   For named music it can look up up to three artist or title pairs in
+   Apple’s catalog. A second reading uses matched titles, albums and genre
+   metadata. The model infers performance and instrumentation. It receives no
+   reference audio. Ambiguous titles and failed lookups leave the original
+   reading available. The request panel shows which records informed it.
+   With Light touch, a named reference takes priority. When the artist
+   is missing from the library, only a matching tag can come through.
+   In free play the station picks a reference from Tim’s YouTube
    library. It weighs a listener request, guest references and recent likes,
    and avoids repeating the same records and sounds. The index uses inferred
    descriptions of songs. It does not analyze the source recordings.
