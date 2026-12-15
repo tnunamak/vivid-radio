@@ -18,8 +18,10 @@ Live: https://jellyfishjam.vivid.fish (alias: https://radio.vivid.fish)
    records for the same request. The songwriter gets the pitches without
    those older descriptions. Light library influence supplies musical tags
    without the reference title. An editor checks the current draft for language,
-   phrasing and musical fit and can request one correction before recording.
-   The writer can continue if a pitch or editorial call fails.
+   phrasing and musical fit. It can replace exact lines in up to three batches
+   and request one full rewrite. A known lyric problem requires explicit
+   approval of the revised words. A failed first read leaves the structural
+   checks in place.
 3. **Render the music.** The gateway’s music model
    receives the full recording brief and lyrics. Display tags stay separate.
    The target is 150–240 seconds, with up to 25 seconds of headroom.
@@ -29,7 +31,18 @@ Live: https://jellyfishjam.vivid.fish (alias: https://radio.vivid.fish)
    under a minute, near-silent masters and gaps over ten seconds fail the
    publishing check. These checks cannot judge musical quality.
 
-The shared queue fills while listeners are present. Retuning keeps the
+While listeners are present and there is room, the studio writes one song
+ahead of the recording. A retune cancels the recording and the spare draft.
+Only finished songs count toward the fresh queue. Archive backups keep the
+station playing when the queue runs dry.
+
+The production ratio in `/api/state` divides completed seconds of new music
+by seconds of studio demand since startup. It includes retries and counts
+overlapping work once. Full-queue idle time and sleeping without an audience
+do not count. A sustained ratio above 1 keeps up with normal playback.
+Repeated skips can still empty the queue.
+
+Retuning keeps the
 current song playing and gives new music priority over older requests.
 If the queue is full, the last spare moves to the archive as a B-side.
 Choose Free play to clear a request. Open a song’s details to read its

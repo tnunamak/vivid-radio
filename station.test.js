@@ -286,7 +286,7 @@ const source = execFileSync(
 const idOf = (n) => String(n).repeat(16);
 
 // songs: [{id, durationSec?, mtime?}]; stateJson: written as state.json
-async function boot(t, { songs, stateJson, env = {} }) {
+async function boot(t, { songs, stateJson, env = {}, respond }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "radio-test-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const song of songs) {
@@ -306,6 +306,7 @@ async function boot(t, { songs, stateJson, env = {} }) {
     let raw = "";
     for await (const chunk of req) raw += chunk;
     hits.push(req.url);
+    if (respond) return respond(req.url, raw, res);
     // never answers well: the point is whether the station asks at all
     res.statusCode = 500;
     res.end("fixture gateway is down");
@@ -530,4 +531,70 @@ test("legacy hearts link once without inflating or taking another listener's cou
   assert.deepEqual((await link("listener-second-browser")).liked,[]);
   assert.equal((await r.api("/api/library?sort=liked",{},lone)).tracks[0].likeCount,1);
   assert.equal((await r.api("/api/likes",{method:"POST",body:JSON.stringify({id:b,liked:false})},lone)).likes,0);
+});
+
+test("one draft overlaps a blocked recording and retuning discards both", {timeout:25000}, async t=>{
+  const audio=execFileSync("ffmpeg",["-v","error","-f","lavfi","-i","sine=frequency=220:duration=65","-f","flac","pipe:1"],{maxBuffer:4000000});
+  let writes=0, renders=0;
+  const a=idOf(1);
+  const r=await boot(t,{songs:[{id:a}],stateJson:{current:{id:a,startedAt:NOW()}},env:{QUEUE_TARGET:"2"},
+    respond(url,raw,res){
+      if(url.endsWith("/audio/generate")){
+        if(++renders===1)return; // Only retuning can release this render.
+        return res.end(audio);
+      }
+      if(!url.endsWith("/chat/completions"))return res.end(JSON.stringify({data:[{b64_json:"YWJj"}]}));
+      const {messages,model}=JSON.parse(raw);
+      const song=model==="fast"?{}:messages[0].content.includes("last songwriter")?{decision:"keep"}:{
+        title:"Instrumental "+(++writes),tags:["pop"],lyrics:"[Instrumental]",
+        caption:"A slow acoustic waltz, bowed bass, delicate strings, warm piano and an open instrumental melody."};
+      res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(song)}}]}));
+    }});
+  async function until(ready){
+    for(let i=0;i<140;i++){
+      const s=await r.read(lone);
+      if(ready(s))return s;
+      await delay(100);
+    }
+    assert.fail("Studio did not reach expected state: "+JSON.stringify({writes,renders,studio:(await r.read(lone)).studio}));
+  }
+  const held=await until(s=>s.studio.production?.draftReady);
+  assert.equal(held.studio.stage,"rendering");
+  assert.equal(writes,2);
+  assert.equal(renders,1);
+  assert.equal(held.studio.production.ratio,null);
+  await r.api("/api/retune",{method:"POST",body:JSON.stringify({text:"Instrumental only"})});
+  const full=await until(s=>s.studio.ready===2);
+  assert.deepEqual(full.queue.filter(x=>!x.reserve).map(x=>x.title),["Instrumental 3","Instrumental 4"]);
+  assert.equal(writes,4);
+  assert.equal(renders,3);
+  assert.equal(full.studio.production.completed,2);
+  assert.ok(full.studio.production.producedSec>=120 && full.studio.production.ratio>1);
+  assert.equal(full.studio.production.draftReady,false);
+});
+
+test("a rejected draft reports a safe reason and never reaches recording", {timeout:12000}, async t=>{
+  let writes=0;
+  const a=idOf(1);
+  const r=await boot(t,{songs:[{id:a}],stateJson:{current:{id:a,startedAt:NOW()}},env:{QUEUE_TARGET:"1"},
+    respond(url,raw,res){
+      const {messages,model}=JSON.parse(raw);
+      const reply=model==="fast"?{}:messages[0].content.includes("last songwriter")?
+        {decision:"revise",focus:"lyrics",direction:"private unpublished text"}:
+        {...require("./songs/dont-make-me-say-it-for-you.json"),lyrics:"Unreleased line "+(++writes)};
+      res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(reply)}}]}));
+    }});
+  for(let i=0;i<90;i++){
+    const s=await r.read(lone);
+    if(s.studio.production.rejected){
+      assert.equal(s.studio.production.completed,0);
+      assert.equal(s.studio.production.ratio,null);
+      assert.match(s.studio.production.lastIssue,/Lyrics/);
+      assert.doesNotMatch(JSON.stringify(s.studio),/private unpublished text/);
+      assert.ok(!r.hits.includes("/v1/audio/generate"));
+      return;
+    }
+    await delay(100);
+  }
+  assert.fail("Missing studio rejection");
 });

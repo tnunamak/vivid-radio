@@ -2,6 +2,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { songs } = require("./data/style-index.json");
 const { arrangements, interpret, program, compose, rejection } = require("./director");
+function reviewWords(input) {
+  return Object.values(JSON.parse(input).draft.lyrics).join("\n");
+}
 let seed = 1847;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
@@ -287,7 +290,7 @@ test("the editor gets only the current lyric and can request one targeted revisi
     async (_, input) => {
       reads++;
       const { brief, draft: copy } = JSON.parse(input);
-      assert.deepEqual(copy, draft);
+      assert.deepEqual({...copy, lyrics:reviewWords(input)}, draft);
       assert.equal(brief.listener, "sparse neon dance chant");
       assert.ok(!input.includes(recent[0].lyrics));
       return { decision: "revise", focus: "production", direction: "Keep Neon! Switch the bass to triplets." };
@@ -397,7 +400,7 @@ test("an editor can stop a failed lyric rewrite before the music render", async 
       async () => ({ ...draft, lyrics: ++writes === 1 ? "Bad first line" : "Bad second line" }),
       async (_, input) => {
         reads++;
-        const line = JSON.parse(input).draft.lyrics;
+        const line = reviewWords(input);
         return { decision: "revise", focus: "lyrics", direction: "Replace " + line };
       }),
     /Replace Bad second line/,
@@ -437,9 +440,46 @@ test("an approved rewrite is the only lyric sent on to recording", async () => {
   const song = await compose(program([], [], "broken beat"), "broken beat", [], 180, null,
     async () => seen.length ? draft : { ...draft, lyrics: "Try again" },
     async (_, input) => {
-      seen.push(JSON.parse(input).draft.lyrics);
+      seen.push(reviewWords(input));
       return seen.length === 1 ? { decision: "revise", direction: "Find the hook" } : {decision:"keep"};
     });
   assert.deepEqual(seen, ["Try again", draft.lyrics]);
   assert.equal(song.lyrics, draft.lyrics);
 });
+
+test("the editor can mend separate Persian lines without reauthoring the song",async()=>{
+  const draft={...require("./songs/dont-make-me-say-it-for-you.json"),lyrics:"[Verse]\nاون خط\nیه خط دیگه\n[Chorus]\nبا من بمون"}
+  let writes=0,reads=0
+  const song=await compose(program([],[],"Persian pop"),"Persian pop",[],180,null,
+    async()=>{writes++;return draft},async(_,input)=>{
+      const lyrics=reviewWords(input)
+      if(++reads===1)return {decision:"revise",focus:"lyrics",edits:[{line:2,to:"چشماتو بستی"}]}
+      assert.match(lyrics,/چشماتو بستی/)
+      if(reads===2)return {decision:"revise",focus:"lyrics",edits:[{line:3,to:"بارون گرفت"}]}
+      assert.match(lyrics,/بارون گرفت/)
+      return {decision:"keep"}
+    })
+  assert.equal(writes,1)
+  assert.equal(reads,3)
+  assert.equal(song.lyrics,"[Verse]\nچشماتو بستی\nبارون گرفت\n[Chorus]\nبا من بمون")
+})
+
+test("patches need a fresh approval, valid addresses, and a bounded number of repairs",async()=>{
+  const draft={...require("./songs/dont-make-me-say-it-for-you.json"),lyrics:"[Verse]\nFirst line\nSame hook\nSame hook"}
+  for(const mode of ["outage","mismatch","endless"]){
+    let reads=0,writes=0
+    await assert.rejects(compose(program([],[],"pop"),"pop",[],180,null,async()=>{
+      writes++
+      return draft
+    },async(_,raw)=>{
+      const text=reviewWords(raw)
+      if(reads++ && mode==="outage")throw Error("offline")
+      if(reads===2)assert.equal(text,"[Verse]\nFirst line\nReplacement 1\nReplacement 1")
+      return {decision:"revise",focus:"lyrics",edits:[
+        {line:3,to:"Replacement "+reads},...(mode==="mismatch"?[{line:99,to:"wrong"}]:[])]}
+    }),/lyric|draft/i)
+    assert.ok(reads<=5 && writes<=2)
+    if(mode==="mismatch")assert.equal(reads,1)
+    if(mode==="outage")assert.equal(writes,1)
+  }
+})

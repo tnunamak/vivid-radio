@@ -7,7 +7,7 @@
  *
  * The director programs each record against recent airplay and queued songs.
  */
-const { interpret, program, compose } = require("./director");
+const { DraftRejected, interpret, program, compose } = require("./director");
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
@@ -264,11 +264,12 @@ async function chatJSON(system, user, maxTokens = 2500, cancel) {
   return JSON.parse(m[0]);
 }
 
-async function writeSong(directive, targetLen, cancel) {
+async function writeSong(directive, targetLen, cancel, recording = null) {
   const fast = (system, user) => chatJSONFast(system, user, cancel);
   const write = (system, user, maxTokens) => chatJSON(system, user, maxTokens, cancel);
   const pending = state.queue.map(trackInfo).filter(Boolean);
   const recent = [
+    recording && {...recording, directive},
     ...pending.filter(t => t.tuningAt === state.directive.at).reverse(),
     state.current && trackInfo(state.current.id),
     ...state.history.slice(0, 16).map(h => trackInfo(h.id)),
@@ -300,7 +301,7 @@ async function writeSong(directive, targetLen, cancel) {
   }
   if (tuning !== state.directive) return null;
   const plan = program(styleIndex.songs, recent, directive, references, Math.random, tuning);
-  setStage("writing", `writing a song${directive ? ` for "${directive.slice(0, 80)}"` : " in free play"}`);
+  if (!recording) setStage("writing", `writing a song${directive ? ` for "${directive.slice(0, 80)}"` : " in free play"}`);
   return compose(plan, directive, recent, targetLen, fast, write, write);
 }
 
@@ -658,21 +659,92 @@ setInterval(() => {
 }, 10000);
 
 // ---------------------------------------------------------------- engine
+// Only the engine reserves a recording slot. The writer may prepare one
+// extra score, never audio. Retunes cancel both even between engine ticks.
+let ahead = null;
+const production = { activeMs:0, producedSec:0, completed:0, rejected:0, lastIssue:null };
+let measuredAt = Date.now();
+setInterval(() => {
+  const now = Date.now();
+  // Include writing failures, backoff and all finishing work, count overlap once.
+  if (generating || (hasListeners(now) && state.queue.length < CONFIG.queueTarget))
+    production.activeMs += Math.max(0, now - measuredAt);
+  measuredAt = now;
+  if (!hasListeners(now) && ahead && !ahead.ready) discardDraft();
+}, 1000);
+
+function discardDraft() {
+  ahead?.controller.abort();
+  ahead = null;
+}
+
+function reportIssue(error) {
+  const rejected = error instanceof DraftRejected;
+  if (rejected) production.rejected++;
+  production.lastIssue = rejected ? "Lyrics needed more work. Trying a new draft." :
+    "The studio could not finish an attempt. Retrying.";
+  return production.lastIssue;
+}
+
+async function draft(tuning, cancel, recording) {
+  const targetLen = CONFIG.songLenMin + Math.round(Math.random() * (CONFIG.songLenMax - CONFIG.songLenMin));
+  const song = await writeSong(tuning.text, targetLen, cancel, recording);
+  return {song, targetLen};
+}
+
+function writeAhead(tuning, recording) {
+  if (ahead || state.queue.length + inFlight >= CONFIG.queueTarget || !hasListeners()) return;
+  const slot = ahead = { controller:new AbortController(), ready:false, tuning };
+  slot.result = draft(tuning, slot.controller.signal, recording).then(result => {
+    if (slot !== ahead || tuning !== state.directive) return null;
+    slot.ready = true;
+    return result;
+  }, error => {
+    if (slot === ahead) {
+      ahead = null;
+      reportIssue(error);
+      console.warn("[jam] next draft failed:", String(error.message).slice(0,300));
+    }
+    return null;
+  });
+}
+
 async function generateTrack(cancel) {
+  try {
+    await recordTrack(cancel);
+  } catch (error) {
+    if (!cancel.aborted) {
+      console.error("[jam] generation failed:", String(error.message || error).slice(0,300));
+      throw Error(reportIssue(error), {cause:error});
+    }
+    throw error;
+  }
+}
+
+async function recordTrack(cancel) {
   const tuning = state.directive;
   const directive = tuning.text;
-  const targetLen = CONFIG.songLenMin + Math.round(Math.random() * (CONFIG.songLenMax - CONFIG.songLenMin));
-  const song = await writeSong(directive, targetLen, cancel);
+  const slot = ahead;
+  let prepared;
+  if (slot && slot.tuning === tuning) {
+    setStage("writing", "finishing the next draft");
+    prepared = await slot.result;
+    if (ahead === slot) ahead = null;
+    if (cancel.aborted || tuning !== state.directive || !hasListeners()) return;
+  }
+  const {song,targetLen} = prepared || await draft(tuning, cancel);
   if (!song || tuning !== state.directive) return;
   emit("write", song.note
     ? `Writing "${song.title}" (${Math.floor(targetLen / 60)}:${String(targetLen % 60).padStart(2, "0")}) — ${song.note}`
     : `Writing "${song.title}"`);
 
-  // Nobody left while the song was being written: keep the expensive render for the next listener.
+  // Check presence again after writing, before spending a render.
   if (!hasListeners()) return;
   emit("render", `Recording "${song.title}"`);
   setStage("rendering", `recording "${song.title}"`);
-  const [audio, cover] = await Promise.all([renderSong(song, cancel), makeCover(song, cancel)]);
+  const media = Promise.all([renderSong(song, cancel), makeCover(song, cancel)]);
+  writeAhead(tuning, song);
+  const [audio, cover] = await media;
   // A late render cannot take the slot the listener just requested.
   if (tuning !== state.directive) return;
   if (cover) emit("cover", `Painting the cover for "${song.title}"`);
@@ -747,6 +819,9 @@ async function generateTrack(cancel) {
     ? state.queue.findIndex(q => trackInfo(q)?.tuningAt !== tuning.at) : -1;
   if (next < 0) state.queue.push(id);
   else state.queue.splice(next, 0, id);
+  production.completed++;
+  production.producedSec += meta.durationSec;
+  production.lastIssue = null;
   emit("done", `"${song.title}" queued as #${state.queue.indexOf(id) + 1}`);
   console.log(`[jam] "${song.title}" ready (${state.queue.length} in queue)`);
 }
@@ -780,9 +855,10 @@ async function engineLoop() {
       } else {
         lastError = String(e.message || e).slice(0, 300);
         lastErrorAt = Date.now();
-        console.error("[jam] generation failed:", lastError);
         setStage("retrying", `last attempt failed: ${lastError}`);
-        backoff = 15000;
+        // A rejected song is a completed model call. Only service failures
+        // need the additional cooldown before the next attempt.
+        backoff = e.cause instanceof DraftRejected ? 0 : 15000;
       }
     } finally {
       generating = false;
@@ -840,6 +916,13 @@ function studioReport(now, upcoming) {
   }
   return {
     ...base,
+    production: {
+      activeSec: Math.floor(production.activeMs / 1000), producedSec: production.producedSec,
+      completed: production.completed, rejected: production.rejected,
+      ratio: production.completed && production.activeMs ? production.producedSec * 1000 / production.activeMs : null,
+      writingAhead: Boolean(ahead && !ahead.ready), draftReady: Boolean(ahead?.ready),
+      lastIssue: production.lastIssue,
+    },
     ready,                                   // fresh songs queued by the studio
     target: CONFIG.queueTarget,              // fresh songs the studio keeps queued
     backfill: upcoming.length - ready,       // archive songs filling the reserve
@@ -1011,6 +1094,9 @@ function retune(text, by, influence) {
   while (state.queue.length >= CONFIG.queueTarget) {
     state.history.unshift({id: state.queue.pop(), airedAt: null});
   }
+  discardDraft();
+  production.lastIssue = null;
+  lastError = null;
   generation?.abort();   // do not finish a song for a request that was just replaced
   saveState();
 }

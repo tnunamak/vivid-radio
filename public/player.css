@@ -644,6 +644,9 @@ body:is(.steering, .immersive) :is(.shell, #lensBtn) {
 #console .studio b { font-weight: 650; color: #fff4e6; }
 #console .studio time { color: #aab1c6; font-variant-numeric: tabular-nums; }
 #console .studio small { display: block; margin-top: 2px; color: #aab1c6; font-size: 12px; overflow-wrap: anywhere; }
+#console .studio small.prod, #console .studio small.queue-mix { font-variant-numeric: tabular-nums; }
+#console .studio small.overlap { color: #9be8de; }
+#console .studio small.issue { color: #ffb389; }
 #console .studio .pips { flex: none; display: flex; gap: 4px; align-self: center; }
 #console .studio .pips i { width: 7px; height: 7px; border-radius: 50%; border: 1px solid #ffffff55; }
 #console .studio .pips i.on { background: #ffc39c; border-color: #ffc39c; }

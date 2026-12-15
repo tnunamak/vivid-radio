@@ -17,12 +17,12 @@ The launcher runs `npx -y everystate@0.4.2 Spec.tla` in temporary test directori
 
 ## Coverage and sync
 
-Synced to `server.js`: Git blob `f6e9e9bacc7c9877ca94e232acf9b18329939049`, SHA-256 `e8407995…72aa` (the digest the harness prints as `PIN MATCH`). At that digest:
+Synced to `server.js`: Git blob `7daffaf48d79f73c9e2f99c0467708648a268934`, SHA-256 `1d7b67d4…af79` (the digest the harness prints as `PIN MATCH`). At that digest:
 
-- `advanceTimeline`, `nextUp`, `reservePicks`, `dropUnplayableQueue` and the history trim (522–653): an expired track is archived only when a successor exists, with the queue head first. Reserve songs with two or more hearts qualify for an encore after six other airings, ranked by heart count. Otherwise never-aired songs come first, then least recently aired. History trim moves unreferenced recordings into the library. With no successor the current track loops at its shared offset. The refill (`refillTank`) is gone; its job moved into `nextUp`.
-- The 10-second media recovery tick (654): a vanished current is dropped without archiving and replaced through the same path. It is not gated by presence, unlike the 1-second tick (1188).
-- `hasListeners`, `holdIdleClock`, `markPresent` (507–521) and the boot pair `holdIdleClock(...); advanceTimeline();` (1151): time with nobody tuned in is not spent from the song, once, on return and on boot. The TLA+ model represents only the 90-second window as two discrete units; the hold arithmetic is checked on the real functions.
-- `generateTrack`'s publish and `engineLoop`'s admission/release (742–778): a published track counts once toward the tank bound; the real admission test (`queue + inFlight >= queueTarget`) is conservatively stricter until `finally` decrements `inFlight`.
+- `advanceTimeline`, `nextUp`, `reservePicks`, `dropUnplayableQueue` and the history trim (523–654): an expired track is archived only when a successor exists, with the queue head first. Reserve songs with two or more hearts qualify for an encore after six other airings, ranked by heart count. Otherwise never-aired songs come first, then least recently aired. History trim moves unreferenced recordings into the library. With no successor the current track loops at its shared offset. The refill (`refillTank`) is gone; its job moved into `nextUp`.
+- The 10-second media recovery tick (655): a vanished current is dropped without archiving and replaced through the same path. It is not gated by presence, unlike the 1-second tick (1274).
+- `hasListeners`, `holdIdleClock`, `markPresent` (508–522) and the boot pair `holdIdleClock(...); advanceTimeline();` (1237): time with nobody tuned in is not spent from the song, once, on return and on boot. The TLA+ model represents only the 90-second window as two discrete units; the hold arithmetic is checked on the real functions.
+- `recordTrack`'s publish and `engineLoop`'s admission/release (816–850): a published track counts once toward the tank bound; the real admission test (`queue + inFlight >= queueTarget`) is conservatively stricter until `finally` decrements `inFlight`.
 - The finite model has four track IDs, two worker loops, two queue slots, a one-entry history cap and five clock values. The successor is chosen nondeterministically among playable archive songs, which over-approximates the ranking; the extracted source checks the baseline ranking and station.test.js covers encore priority. It does not prove browser synchronization, file durability, HTTP/admin handlers (`/api/skip` is outside both checks), render fidelity, real timing or cross-process behavior.
 
 ## Read the result
@@ -32,5 +32,7 @@ A passing launcher means the bounded core model passes, the four negative contro
 For a proposed change, first check whether it edits any mapped code or changes an assumption, then inspect the first counterexample with the source. A failure on the extracted source is an implementation finding. A trace that needs an impossible source ordering is a model issue: correct the mapping and keep the original property. The harness fails with `Code mapping changed` when an extracted function or line moves; update the extraction and the model together. Move the sync digest forward only after reviewing the new code and rerunning the positive and negative controls.
 
 ## Known limits of the checks
+
+- The extra draft is text only. It cannot publish or reserve a render. The source harness models the render reservation. The blocked-recording test in `station.test.js` checks the separate draft during a retune.
 
 - Expiry and skip retain the successor chosen while the current song is still on air. Archiving the song cannot change that choice.
