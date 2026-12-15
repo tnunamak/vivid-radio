@@ -389,3 +389,24 @@ test("a beat travels to neighbours without returning to the pilot or leaving a f
   run(11/60);
   assert.equal(world.pressureAt(there),0);
 });
+
+test("a surfacing whale is selectable and control wins through the departure",()=>{
+  const {world,scene,camera,step}=flight();
+  const animal=world.mounts[1], node=animal.j.group;
+  const flow={id:"crest",visitor:true,age:0,weight:.65,attack:.8,variation:.72,
+    brilliance:.3,prominence:1,gather:0,release:1,strength:1,presence:1,sails:0,vault:1};
+  const intent={migration:flow};
+  step({intent});
+  scene.updateMatrixWorld(true);
+  assert.ok(node.visible);
+  const delta=node.children[0].getWorldPosition(new THREE.Vector3()).sub(camera.position);
+  assert.equal(world.pickAnimal(new THREE.Raycaster(camera.position,delta.normalize()),Infinity),animal);
+  world.mountAnimal(animal);
+  world.pilot.axis.set(1,0,0);
+  for(let n=1;n<=180;n++){
+    flow.age=n/30;
+    step({intent:flow.age<4.8?intent:undefined});
+    assert.equal(world.pilot.mount,animal);
+    assert.ok(node.visible && node.position.length()<30 && node.scale.x>.1);
+  }
+});

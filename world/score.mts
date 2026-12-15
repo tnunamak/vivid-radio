@@ -1,12 +1,13 @@
+import {trace,readArc,type Slice} from "./arc.mjs"
 import {texture, readTexture, type Texture} from "./phrasing.mjs"
 // Analysis is done once, off the render path. A lift is a sustained change
 // in energy or a sustained shift out of the bass register. Neither is a chorus label.
 export type Lift = Readonly<{ atMs: number, strength: number, texture?:Texture }>
 export type Score = Readonly<{
-  version: 1, recording: string, durationMs: number, lifts: readonly Lift[]
+  version: 1, recording: string, durationMs: number, lifts: readonly Lift[], arc?:readonly Slice[]
 }>
 
-export function score(recording: string, durationMs: number, lifts: readonly Lift[]): Score {
+export function score(recording: string, durationMs: number, lifts: readonly Lift[],arc?:readonly Slice[]): Score {
   if (!recording || !Number.isSafeInteger(durationMs) || durationMs <= 0 || durationMs > 3600000)
     throw RangeError("Invalid recording or duration")
   let previous = -Infinity
@@ -17,7 +18,7 @@ export function score(recording: string, durationMs: number, lifts: readonly Lif
     previous = atMs
     return Object.freeze(texture===undefined ? {atMs,strength} : {atMs,strength,texture:readTexture(texture)})
   })
-  return Object.freeze({version:1, recording, durationMs, lifts:Object.freeze(cues)})
+  return Object.freeze({version:1, recording, durationMs, lifts:Object.freeze(cues),...(arc?{arc:readArc(arc,durationMs)}:{})})
 }
 
 export function analyze(recording: string, pcm8k: Int16Array): Score {
@@ -63,5 +64,5 @@ export function analyze(recording: string, pcm8k: Int16Array): Score {
     if (selected.every(other=>Math.abs(other.atMs-cue.atMs)>=8000))
       selected.push({...cue,texture:texture(pcm8k,cue.atMs),strength:Math.min(1,cue.strength/14)})
   }
-  return score(recording, Math.ceil(pcm8k.length/8), selected.sort((a,b)=>a.atMs-b.atMs))
+  return score(recording, Math.ceil(pcm8k.length/8), selected.sort((a,b)=>a.atMs-b.atMs),trace(pcm8k))
 }

@@ -15,19 +15,28 @@ export function arrange(sheet:Score){
   })
   const peak=Math.max(.01,...voices.map(v=>v.force))
   const plan=new Map<number,ReturnType<typeof parts>>()
+  // Give one spacious, substantial crest a visitor. An abrupt opening
+  // or a short coda is too cramped for an approach and a departure.
+  let crest=-1,rank=0
+  for(const v of voices){
+    if(v.atMs<9000||v.atMs+5000>=sheet.durationMs||v.force<.36)continue
+    const score=v.force*(.75+.25*v.weight)
+    if(score>rank){rank=score;crest=v.atMs}
+  }
   let last=-Infinity
   for(const [i,v] of voices.entries()){
     const next=voices[i+1]
     const room=v.atMs-last>15500 && !(next && next.atMs-v.atMs<14000 && next.force>v.force)
     const prominence=(v.force/peak+v.force)*.5
-    const open=room && prominence>.45
+    const visitor=v.atMs===crest
+    const open=visitor || (room && prominence>.45 && (crest<0 || Math.abs(crest-v.atMs)>15500))
     if(open)last=v.atMs
-    plan.set(v.atMs,parts(v,prominence,open))
+    plan.set(v.atMs,parts(v,prominence,open,visitor))
   }
   return plan
 }
 
-function parts(v:{weight:number,brilliance:number,attack:number,variation:number},prominence:number,open:boolean){
+function parts(v:{weight:number,brilliance:number,attack:number,variation:number},prominence:number,open:boolean,visitor:boolean){
   // Separate continuous voices. A hand-off, a single voice or a quiet
   // response from residents all follow from the same recording.
   const {weight,brilliance,attack,variation}=v
@@ -35,7 +44,7 @@ function parts(v:{weight:number,brilliance:number,attack:number,variation:number
   const overlap=Math.max(0,prominence-.65)
   const sails=open ? smooth((.8-balance+overlap)/.58) : 0
   const vault=open ? smooth((balance-.25+overlap)/.48) : 0
-  return Object.freeze({variation,weight,brilliance,attack,prominence,sails,vault})
+  return Object.freeze({variation,weight,brilliance,attack,prominence,sails,vault:visitor?Math.max(.78,vault):vault,visitor})
 }
 export type Parts=ReturnType<typeof parts>
 function smooth(x:number){

@@ -16,6 +16,8 @@
     "world:checkpoints": "npm run world:build --silent && node scripts/world/resume-check.mjs",
     "world:isolate": "npm run world:build --silent && node scripts/world/isolate.mjs",
     "world:endurance": "npm run world:build --silent && node scripts/world/endurance.mjs",
+    "world:expedition": "npm run world:build --silent && node scripts/world/expedition.mjs",
+    "world:onset": "npm run world:build --silent && node scripts/world/onset-check.mjs",
     "world:eclipse": "npm run world:build --silent && node scripts/world/eclipse-check.mjs",
     "world:passage": "npm run world:build --silent && node scripts/world/passage-check.mjs",
     "world:cuts": "npm run world:build --silent && node scripts/world/passage-cuts.mjs",

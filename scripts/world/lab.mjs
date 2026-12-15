@@ -1,3 +1,4 @@
+import {composeArc} from "../../runtime/world/core/arc.mjs"
 // Render the actual station without opening a port, contacting the station,
 // or adding test controls to the shipped client.
 import { attributeLight } from "./attribution.mjs"
@@ -29,7 +30,7 @@ if(!["passage","eclipse","school","migration"].includes(encounter))throw Error("
 const [width,height]=size.split("x").map(Number), seconds=Number(secondsArg), tier=Number(tierArg), seed=Number(seedArg)
 if (!file || ![width,height,seconds,tier,seed].every(Number.isSafeInteger) ||
     !/^[0-9]+x[0-9]+$/.test(size) || width<100 || height<100 || width*height>4200000 ||
-    seconds<1 || seconds>60 || tier<0 || tier>3 || !["base","directed","reduced","live","candidate","unscored","shifted"].includes(variant))
+    seconds<1 || seconds>(process.env.LONG_FLIGHT==="1"?300:60) || tier<0 || tier>3 || !["base","directed","reduced","live","candidate","unscored","shifted"].includes(variant))
   throw Error("npm run world:lab -- FILE [startSeconds|auto] [1..60 seconds] [390x844] [directed|base|reduced|live|candidate|unscored|shifted] [tier 0..3] [seed]")
 
 const ff=(args)=>execFileSync("ffmpeg",["-v","error","-nostdin",...args],{maxBuffer:64*1024*1024})
@@ -37,7 +38,8 @@ function analyzeFile(){
   const raw=ff(["-i",file,"-ac","1","-ar","8000","-f","s16le","-"])
   return analyze(createHash("sha256").update(raw).digest("hex"),new Int16Array(raw.buffer,raw.byteOffset,raw.length/2))
 }
-const sheet=resume?score(replay.sheet.recording,replay.sheet.durationMs,replay.sheet.lifts):analyzeFile()
+const sheet=resume?score(replay.sheet.recording,replay.sheet.durationMs,replay.sheet.lifts,replay.sheet.arc):analyzeFile()
+const arc=composeArc(sheet.arc)
 const id=sheet.recording
 const peak=sheet.lifts.reduce((a,b)=>a && a.strength>=b.strength?a:b,null)
 const start=startArg==="auto"?Math.max(0,Math.min((sheet.durationMs/1000)-seconds,(peak?.atMs??2400)/1000-2.4)):Number(startArg)
@@ -77,7 +79,7 @@ const frames=Array.from({length:ticks},(_,i)=>{
   if(encounter==="migration"){
     const heard=variant==="shifted" ? (time>=1.5?direction(sheet,id,time*1000-1500):null)
       : ["base","reduced","unscored"].includes(variant)?null:cue
-    return {time,cue,view:{...view,migration:perform(plan,id,heard)}}
+    return {time,cue,view:{...view,arc:arc?.(time),migration:perform(plan,id,heard)}}
   }
   // Alter only the requested encounter. Keep the lens, weather and other schools on time.
   if(variant==="unscored" || variant==="shifted"){
@@ -117,7 +119,7 @@ try {
     const u=new URL(route.request().url()), path=u.pathname
     if(u.origin!=="https://world.invalid")return route.abort()
     if(path==="/")return route.fulfill({contentType:"text/html",body:html})
-    if(/^\/api\/direction-v1\/(score|direction|live|migration|phrasing)\.mjs$/.test(path))
+    if(/^\/api\/direction-v1\/(score|direction|live|migration|phrasing|arc)\.mjs$/.test(path))
       return route.fulfill({path:"runtime/world/core/"+path.split("/").pop(),contentType:"text/javascript"})
     if(path==="/api/score/"+id.slice(0,16))return route.fulfill({json:{id:id.slice(0,16),sheet}})
     if(path==="/clip" && clip)return route.fulfill({contentType:"audio/wav",body:clip})
@@ -200,6 +202,8 @@ try {
       window.intent=frames[tick].view
       return input
     }
+    // The no-crossing control keeps the same phrase lighting.
+    if(!labHost.direction && !document.documentElement.dataset.encounter)labHost.contour=()=>window.intent?.arc
     labHost.pitch=tick=>tape[tick].pitch
     // A school-only control must leave the city, surface and sky on the
     // original score. The school normally shares the city's uniform objects.
@@ -311,7 +315,7 @@ try {
     const startReplay=performance.now()
     let firstChange=null, reconstructionMs=null
     for(let index=0;index<count;index++){
-      const capture=film || index===mark || index===0 || index===count-1 || index===Math.floor(count/2)
+      const capture=film || (seconds>60 && index%(fps*10)===0) || index===mark || index===0 || index===count-1 || index===Math.floor(count/2)
       const {image:png,sample}=await page.evaluate(args=>stepLab(...args),[warmup+index*stride,capture,mark!==null && index>=mark])
       if(lightFrames.has(index))lights.push({index,...await page.evaluate(attributeLight)})
       if(resume && index>=mark && !firstChange){

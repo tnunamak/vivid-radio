@@ -24,6 +24,12 @@ window.createCrossing = function(THREE,scene){
     axis.copy(ahead).multiplyScalar(.95-.68*c.brilliance).addScaledVector(lateral,bank*1.4)
     axis.y+=.54*Math.cos(6.283*v)
     axis.normalize()
+    // Let the principal swimmer cross in front of the distant architecture.
+    if(c.visitor){
+      anchor.copy(origin).addScaledVector(ahead,1.5).addScaledVector(velocity,Math.min(2.4,Math.max(0,-c.age)))
+      anchor.y+=2
+      return
+    }
     anchor.copy(origin).addScaledVector(ahead,17+5*c.weight)
       .addScaledVector(velocity,Math.min(2.4,Math.max(-1,-c.age)))
     anchor.addScaledVector(lateral,bank*4)
@@ -53,7 +59,7 @@ window.createCrossing = function(THREE,scene){
     wave.set(center.x,center.y,center.z,c.age*(13+12*c.attack))
     color.set(power*(1+.32*crowd),c.brilliance,c.weight,c.gather*power)
     event.presence=power
-    choir?.(music,tier,event,power*c.sails,power*c.vault)
+    choir?.(music,tier,event,power*c.sails*(c.visitor ? .24 : 1),power*c.vault*(c.visitor ? .66 : 1))
   }
   function pressure(p){
     const delta=wave.w-Math.hypot(p.x-wave.x,p.y-wave.y,p.z-wave.z)

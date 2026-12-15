@@ -61,3 +61,14 @@ Run `node --test scripts/world/bloom.test.mjs` for spatial stability, light dire
 ```sh
 COMMANDS=scripts/world/windflowers.json ENCOUNTER=migration FPS=30 FILM=1 npm run world:lab -- path/to/master.mp3 14 18 540x960 candidate 2
 ```
+
+## A whole song
+
+The [contour](../world/arc.mts) stores four bytes of measurements per half second before JSON encoding. The renderer uses changes in level and pitch-class balance. It compares a short local window with up to eight seconds ahead and ten seconds behind. The passage narrows before a rise, then opens and warms as the sound falls away. A measured vocal line sends colour along the school. Gaps in lyric timing stay quiet.
+
+The arrangement can give one interior rise a whale. It ranks substantial rises by contrast, attack and low-frequency weight. It reserves room on either side and can leave a song without a visitor. The visitor uses the existing selectable whale. Taking the controls overrides its route, even after the music moves on. The choreography never steers the camera. A listener who turns away can miss it.
+
+Two local rehearsals exercise different time scales.
+
+- Run `npm run world:onset` to compare an isolated kick with a replay that removes only the beat and kick signals. At 60 fps, at least eight pixels must differ by 24 channel levels within 80 ms of onset. This measures rendered frames on the lab clock. Speaker and display latency require a device.
+- Run `npm run world:expedition -- path/to/master.mp3` to fly for five minutes with turns on all three axes. The lab checks position continuity, travel and resource peaks during the final minute. It loops a short recording and keeps the report and sample frames in the output directory.

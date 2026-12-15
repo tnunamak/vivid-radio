@@ -36,6 +36,7 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
     uMid: { value: 0 },
     uAir: { value: 0 },
     uEnergy: { value: 0 },
+    uSurfacing: { value: 0 },
     uPulse: { value: 0 },
   };
 
@@ -307,7 +308,7 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
       }
     `,
     fragmentShader: `
-      uniform float uEnergy, uPulse;
+      uniform float uEnergy, uPulse, uSurfacing;
       varying vec3 vN, vV;
       varying vec2 vUv;
       ${GLSL_SKIN_LIGHT}
@@ -337,7 +338,8 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
         // A faint amber haze from the constellation, stronger on a pulse.
         col += vec3(1.0, 0.62, 0.30) * (0.02 + 0.10 * uPulse) * (1.0 - rim);
 
-        gl_FragColor = vec4(col, 0.28 + 0.6 * rim + 0.08 * uEnergy);
+        col += uSurfacing * (vec3(.04,.18,.30) + rim * vec3(.56,.35,.12));
+        gl_FragColor = vec4(col, 0.28 + .5*uSurfacing + 0.6 * rim + 0.08 * uEnergy);
       }
     `,
   });
@@ -591,7 +593,9 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
   let stroke = 0; // tail-beat phase, integrated so music changes never make the tail jump
   let fin = 0;    // fin-flex phase, integrated the same way
 
-  return function update(t, music, cameraLocal) {
+  return function update(t, music, cameraLocal, surfacing=0) {
+    U.uSurfacing.value = surfacing;
+    rig.renderOrder = surfacing > 0 ? 10 : 0;
     const m = music || {};
     const bass = unit(m.bass), mid = unit(m.mid), air = unit(m.air);
     const energy = unit(m.energy), pulse = unit(m.pulse);

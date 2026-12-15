@@ -77,7 +77,7 @@ window.createMigration = function(THREE,batch,field){
     vec3 center=spine.xyz;
     float passage=1.-smoothstep(19.,26.,max(abs(center.x),max(abs(center.y),abs(center.z))));
     float d=impact(center);
-    float spread=.58+.39*cos(path*5.)+voice*.61+2.65*d;
+    float spread=.58-.33*arc.x+.27*arc.y+.39*cos(path*5.)+voice*.61+2.65*d;
     vec3 local=vec3(s-.5,w-.5,r-.5);
     local.xy=spin(bank*1.3+alarm*1.9)*local.xy;
     center+=local*spread*3.2*(1.+fan*.85+.45*alarm);
@@ -97,7 +97,9 @@ window.createMigration = function(THREE,batch,field){
     float glint=pow(max(0.,dot(normalize(cross(span,dir)),sunlight)),6.);
     glow=passage*(.44+wake*1.7+.56*rhythm.y+.31*wing+.38*s+air*.49+d+alarm*.65+bank*(.45+glint*1.8));
     key=clan+bank*.46;
-    st.y=dust;
+    // Pass a sung line down the school instead of flashing it in unison.
+    float call=exp(-abs(bird/${laneSize}.-arc.w)*8.)*arc.w;
+    st.y=max(dust,call*.73);
   `,`
     vec3 metal=mix(vec3(.27,.8,1.),vec3(1.,.58,.22),step(.5,key));
     col=mix(metal,vec3(1.25,1.12,.83),fract(key)*1.9)*glow;

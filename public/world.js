@@ -406,12 +406,14 @@ function mountWorld(player, host = {}) {
     uniforms: {
       ...weather.uniforms,
       radiance:{value:glow.texture}, uTex: { value: rt.texture }, uRes: { value: new THREE.Vector2(2, 2) },
+      uArc:{value:new THREE.Vector4()},
       uWater: { value: new THREE.Vector3(0,0,1) },
       uSurface: { value: new THREE.Vector3(0,0,0) },
       uLens: { value: styleIdx }, uPrevious: { value: styleIdx }, uFade: { value: 1 },
     },
     vertexShader: `varying vec2 vUv;void main(){vUv=uv; gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader: `varying vec2 vUv; uniform sampler2D uTex, radiance; uniform vec2 uRes;
+      uniform vec4 uArc;
       uniform vec3 uWater, uSurface;
       uniform int uLens; uniform int uPrevious; uniform float uFade;
       ${window.vividWeather.glsl.declare}${window.vividWeather.glsl.lens}
@@ -494,6 +496,13 @@ function mountWorld(player, host = {}) {
         col+=meniscus*vec3(.075,.17,.21);
         col+=vec3(.26,.54,.65)*lip+vec3(.44,.22,.42)*foam;
         col=wxGrade(col,vUv);
+        // Pull peripheral light down ahead of a rise. Preserve the
+        // swimmer and let the warmth drift out again in the aftermath.
+        float edge=smoothstep(.10,.67,length(vUv-.5));
+        col*=1.-edge*(.42*uArc.x+.34*uArc.y+.24*uArc.z);
+        col*=mix(vec3(1.),vec3(.67,.79,1.04),uArc.y);
+        col*=mix(vec3(1.),vec3(1.07,.85,.78),uArc.z);
+        col+=uArc.w*vec3(.025,.13,.105)*col*(1.-.5*edge);
         // Roll bright energy into a shoulder before the display clips.
         vec3 over=max(vec3(0.),col-.71);
         col=min(col,vec3(.71))+.29*over/(.29+over);
@@ -848,13 +857,17 @@ function mountWorld(player, host = {}) {
     const manualView=steering || voyage.free;
     const intent = reduced ? null : host.direction ? host.direction(a)
       : sounding && sounding===track?.id ? live?.sample(sounding,a,manualView) : null;
+    const arc=reduced?null:host.contour?host.contour():host.direction?intent?.arc:
+      sounding===track?.id?live?.contour?.(sounding,a):null;
+    const sung=track?.timings?.find(line=>line.measured && a>=line.start && a<line.end);
+    const vocal=!reduced && sung ? Math.sin(Math.PI*(a-sung.start)/(sung.end-sung.start)) : 0;
     directed=intent ?? null;
     const fov=58+(manualView ? 0 : intent?.lens ?? 0);
     if (camera.fov!==fov) {
       camera.fov=fov;
       camera.updateProjectionMatrix();
     }
-    voyage.update(t,step,camera,music,wave,flying,tier,intent);
+    voyage.update(t,step,camera,music,wave,flying,tier,intent,arc,vocal);
 
     for(const item of archivePool){
       item.j.group.visible=item.key!==null && (item.rank<populations[tier] || item.j===selected);
@@ -930,6 +943,8 @@ function mountWorld(player, host = {}) {
     voyage.transition(targetGroup.position,crossing,toHue);
     weather.update({track,t,dt,playing,reduced,music,camera,scene,tier,time:a,
       progress:track?.durationSec?a/track.durationSec:undefined});
+    postMat.uniforms.uArc.value.set(arc?.intimacy??0,arc?.build??0,arc?.after??0,
+      (intent?.migration?.release??0)*.8+(arc?.harmonic??0)*.28);
     postMat.uniforms.uWater.value.set(fromHue,toHue,crossing);
     postMat.uniforms.uSurface.value.set(voyage.depthAt(camera.position,t),t,reduced?0:1);
     postMat.uniforms.uLens.value = styleIdx;

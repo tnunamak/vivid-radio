@@ -12,6 +12,7 @@ window.createVoyage = function (THREE, scene) {
     origin:{value:origin}, clock:{value:0}, low:{value:0}, voice:{value:0},
     air:{value:0}, pulse:{value:0}, front:{value:-10}, source:{value:new V()},
   };
+  field.arc={value:new THREE.Vector4()};
   const current={wave:field.tide.value,power:0,gather:0};
   const smooth = (value,goal,rate,dt) => value+(goal-value)*(1-Math.exp(-rate*dt));
   const wrap = (x,length) => x-length*Math.floor(x/length+.5);
@@ -159,26 +160,44 @@ window.createVoyage = function (THREE, scene) {
         continue;
       }
       const site=flight.sites[i];
-      body.active=node.visible=site.active;
-      if(!site.active)continue;
+      const flow=intent?.migration;
+      const arrival=i===4 && flow?.visitor && crossing ?
+        THREE.MathUtils.smoothstep(flow.age,-2.4,-.22)*(1-THREE.MathUtils.smoothstep(flow.age,2.45,4.8)) : 0;
+      body.active=node.visible=site.active || arrival>0;
+      if(!body.active)continue;
       if(body.rider)body.rider.arrival=Math.min(1,body.rider.arrival+dt*.65);
       node.scale.setScalar(site.scale*(body.rider?THREE.MathUtils.smoothstep(body.rider.arrival,0,1):1));
       node.position.copy(site.position);
       node.rotation.set(0,site.yaw,site.roll);
-      const flow=intent?.migration;
-      if(flow && crossing && !body.rider){
-        const w=crossing.wave, p=node.position;
-        const range=Math.hypot(p.x-w.x,p.y-w.y,p.z-w.z);
-        body.eclipseLight.value=(1-THREE.MathUtils.smoothstep(range,16,48))*
-          Math.max(flow.sails,flow.vault)*flow.presence*(.51+.43*flow.gather);
-      }
+      // Frame the same underlying route in all playback variants.
       const ahead=-node.position.z;
       const weight=THREE.MathUtils.smoothstep(ahead,2,14)*
         (1-THREE.MathUtils.smoothstep(ahead,26,40))*
         (1-THREE.MathUtils.smoothstep(Math.abs(node.position.x),14,31));
-      if(weight>encounter.weight){
+      if(site.active && weight>encounter.weight){
         encounter.weight=weight;
         encounter.point.copy(node.position);
+      }
+      if(arrival>0){
+        // One real, selectable whale. A ride takes precedence above.
+        const w=crossing.wave,side=flow.variation<.5?-1:1;
+        const x=side*(flow.age-.65)*2.8;
+        // Retire the resident silhouette before changing its origin, and
+        // shrink the traveller into the distance before bringing it back.
+        const emerge=THREE.MathUtils.smoothstep(arrival,.24,1);
+        if(!emerge)node.scale.multiplyScalar(site.active?1-arrival/.24:0);
+        else {
+          const far=1-emerge;
+          node.position.set(w.x+x,w.y+2.6+flow.age*.72,w.z+1-1.5*flow.age-25*far);
+          node.rotation.set(0,side>0?-.3:Math.PI+.3,side*.18);
+          node.scale.setScalar(emerge*(.49+.14*flow.weight));
+        }
+      }
+      if(flow && crossing && !body.rider){
+        const w=crossing.wave, p=node.position;
+        const range=Math.hypot(p.x-w.x,p.y-w.y,p.z-w.z);
+        body.eclipseLight.value=(1-THREE.MathUtils.smoothstep(range,16,48))*
+          Math.max(flow.sails,flow.vault)*flow.presence*(flow.visitor ? .9 : .51+.43*flow.gather);
       }
       node.updateMatrixWorld();
       node.worldToLocal(local.copy(camera.position));
@@ -196,7 +215,7 @@ window.createVoyage = function (THREE, scene) {
         u.shadeDepth.value=shade*(1-THREE.MathUtils.smoothstep(local.length(),40,68));
       }
       if(body.cue)update(t,music,local,intent?.[body.cue] ?? null,tier,site.variation);
-      else update(t,music,local);
+      else update(t,music,local,arrival);
     }
     chorus.w=1-.6*attention;
   }
@@ -272,6 +291,7 @@ window.createVoyage = function (THREE, scene) {
     return Math.max(pressure,crossing?.pressure(p)??0);
   }
   const common=`
+    uniform vec4 arc;
     uniform vec3 accents;
     uniform vec4 fronts[3],rhythm,chorus,tide,timbre;
     float tideAt(vec3 p){
@@ -726,7 +746,7 @@ window.createVoyage = function (THREE, scene) {
     float radius=7.7+openness*2.8+rib*rib*.073;
     radius+=stair*(3.5+3.5*sin(rib*(.26+.18*keel)));
     radius+=reed*(5.5+5.5*cos(rib*.44));
-    radius+=1.55*phrase.r*(.5+.5*cos(rib*.61+side*keel));
+    radius+=1.7*arc.y-1.15*arc.x+.63*arc.z*sin(rib*.45)+1.55*phrase.r*(.5+.5*cos(rib*.61+side*keel));
     float a=(u-.5)*3.58*(1.-.62*stair-.28*reed);
     float roll=mix(.85*sin(place*2.7)+wind*rib*(.04+.14*keel+.24*stair)
                     +side*.52*stair,.18*sin(rib*.25+glide*.18),reed);
@@ -795,7 +815,10 @@ window.createVoyage = function (THREE, scene) {
       void main(){
         vec3 p=mod(position-origin+31.,62.)-31.;
         hue=hash(position.x+position.y);
-        float wave=impact(p)*smoothstep(2.,8.,length(p-swimmer));
+        float distanceToBell=length(p-swimmer);
+        float wave=impact(p)*smoothstep(2.,8.,distanceToBell);
+        vec3 away=(p-swimmer)/max(.1,distanceToBell);
+        p+=away*(1.-smoothstep(.7,5.,distanceToBell))*(rhythm.x*.61-.16-.34*arc.y);
         p+=.39*vec3(sin(clock*.7+p.y),cos(clock*.47+p.z),cos(clock*.6+p.x));
         p.xy=spin(.055*wave)*p.xy;
         p+=normalize(p+vec3(.001))*wave*.48;
@@ -868,7 +891,8 @@ window.createVoyage = function (THREE, scene) {
   let waveAt=-1;
   const rippleOrigin=new V();
 
-  function update(t,dt,camera,frame,wave,steering,tier,intent) {
+  function update(t,dt,camera,frame,wave,steering,tier,intent,arc,vocal=0) {
+    field.arc.value.set(arc?.build??0,arc?.after??0,arc?.harmonic??0,vocal);
     music=frame;
     field.fan.value=intent?.flock ?? 0;
     chorus.x+=dt;
