@@ -58,6 +58,15 @@ try {
     for(const fps of [30,60]){
       const other=run(fps,first.summary.out+"/report.json")
       assert.deepEqual(compareRuns(first,other),null)
+      for(const [i,a] of first.samples.entries()){
+        const b=other.samples[i*fps/15]
+        assert.deepEqual(a.music,b.music)
+        assert.deepEqual(a.targets.map(x=>x.id),b.targets.map(x=>x.id))
+        for(const [j,target] of a.targets.entries()){
+          const [x,y]=target.position, [u,v]=b.targets[j].position
+          assert.ok(Math.hypot((x-u)*width/2,(y-v)*height/2)<=1,"Projection drift at tick "+a.tick)
+        }
+      }
     }
     if(seconds===6){
       for(const event of tape.events.slice(1,3))event.clientX=10

@@ -240,7 +240,7 @@ try {
         cameraPosition:camera.position.toArray(),cameraQuaternion:camera.quaternion.toArray(),fov:camera.fov,
         update:drawStart-begin,submit:end-drawStart,calls,triangles,points,
         ...renderer.info.memory,programs:renderer.info.programs.length,
-        answering:__jam.world.answering,beat:__jam.world.beatCount,location:__jam.world.location,time:audio.currentTime,
+        music:__jam.world.music,answering:__jam.world.answering,beat:__jam.world.beatCount,location:__jam.world.location,time:audio.currentTime,
         tick:__jam.world.tick,flight:__jam.world.flight,velocity:__jam.world.velocity,yaw:__jam.yaw})
       if(subject)samples.at(-1).subject=observePose()
       const image=capture?renderer.domElement.toDataURL("image/png").split(",")[1]:null

@@ -2,7 +2,7 @@
 //
 // `recorderSource()` returns a string to evaluate in the playing page on the physical
 // device. It samples the real page only (requestAnimationFrame, the world's draw counter
-// `window.__jam.world.frames`, the <audio id="audio"> events, pointerdown, visibility).
+// `window.__jam.drawnFrames`, the <audio id="audio"> events, pointerdown, visibility).
 // It keeps everything in memory, sends nothing and records no URL, UA, track or user data.
 // `window.__budgetRec.stop()` returns plain JSON. Feed it to `evaluate()`, which is pure.
 //
@@ -103,7 +103,7 @@ function frameIntervals(rec, segs, nonphysical) {
       if (t < s.from || t > s.to) continue
       if (prevT !== null && t - prevT < GATE.minRafMs) fast++
       rafCount++
-      if (f < 0) { nonphysical.add("draw counter unavailable (window.__jam.world.frames)"); continue }
+      if (f < 0) { nonphysical.add("draw counter unavailable (window.__jam.drawnFrames)"); continue }
       if (anchor === null) { anchor = t; prevF = f; prevT = t; continue }
       prevT = t
       if (f < prevF) { resets++; anchor = t; prevF = f; continue }
@@ -169,7 +169,7 @@ export function evaluate(rec, spec = {}) {
   if (fi.hiddenSamples > Math.max(5, fi.rafCount * 0.01)) nonphysical.add("frames sampled while hidden")
   info = { foregroundMs: Math.round(fgMs), hiddenCount, hiddenMs: Math.round(hiddenMs), rafSamples: fi.rafCount, drawnFrames: fi.drawn, multiDrawSamples: fi.jumps }
   const lo = GATE.warmupMs, hi = fgMs
-  if (fgMs < GATE.durationMs - 1000) missing.add(`foreground ${Math.round(fgMs / 1e3)}s < ${GATE.durationMs / 1e3}s required`)
+  if (fgMs < GATE.durationMs) missing.add(`foreground ${Math.round(fgMs / 1e3)}s < ${GATE.durationMs / 1e3}s required`)
   const iv = fi.out.filter(x => x.fg >= lo)
   const anaMs = Math.max(0, hi - lo)
   // Frames
@@ -198,7 +198,7 @@ export function evaluate(rec, spec = {}) {
     const failed = Object.entries(checks).filter(([, c]) => c.status === "fail").map(([k]) => k)
     // Non-physical or incomplete evidence proves nothing about the device: never pass, never fail.
     const verdict = nonphysical.length || missing.length ? "unknown" : failed.length ? "fail" : bad.length ? "unknown" : "pass"
-    return { gate: 10, verdict, physicalCertified: verdict === "pass", tierFps: fps, failed, unknown: bad, missing, nonphysical, checks, info,
+    return { gate: 10, verdict, budgetPassed: verdict === "pass", tierFps: fps, failed, unknown: bad, missing, nonphysical, checks, info,
       thermal: d.thermal ?? null, caveats: ["input latency is a proxy, not input-to-photon", "physical device, same route and capture-off are operator declarations", "busy passages are not machine-verified"] }
   }
 }

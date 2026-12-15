@@ -27,6 +27,26 @@ export function attributeLight() {
   }
   try {
     const base = draw(new Uint8Array(scratch.length))
+    // Re-render the same visible reaction at full power and with its mesh
+    // removed. No tick advances. The dome is unchanged between these draws.
+    let reaction=null
+    const petals=scene.children.find(o=>o.visible && o.material?.vertexShader?.includes("glow=chorus.w"))
+    if(petals){
+      const chorus=petals.material.uniforms.chorus.value, gain=chorus.w
+      try{
+        petals.visible=false
+        const absent=draw(new Uint8Array(base.length))
+        petals.visible=true
+        chorus.w=1
+        const full=draw(scratch)
+        let dimmedLight=0,fullLight=0
+        for(let i=0;i<base.length;i+=4){
+          dimmedLight+=Math.max(0,average(base,i)-average(absent,i))
+          fullLight+=Math.max(0,average(full,i)-average(absent,i))
+        }
+        reaction={gain,dimmedLight,fullLight}
+      }finally{petals.visible=true;chorus.w=gain}
+    }
     const brightIndexes = []
     for (let i = 0; i < base.length; i += 4) if (average(base, i) >= 185) brightIndexes.push(i)
     const rows = []
@@ -49,7 +69,7 @@ export function attributeLight() {
       })
     })
     rows.sort((a, b) => b.loss - a.loss)
-    return {width, height, bright: brightIndexes.length, ranked: rows.slice(0, 12)}
+    return {width, height, reaction, bright: brightIndexes.length, ranked: rows.slice(0, 12)}
   } finally {
     scene.children.forEach((child, index) => { child.visible = hidden[index] })
     renderer.setRenderTarget(previousTarget)

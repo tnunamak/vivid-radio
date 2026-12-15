@@ -35,7 +35,7 @@ try{
     assert.equal(summary.encounter,encounter)
     if(!baseline){baseline=report; replay=path; fps=report.summary.fps; tier=report.summary.tier}
     else assert.deepEqual(compareRuns(baseline,report),null)
-    if(tape)assert.ok(report.samples.some(s=>s.flight!=="guided" && report.frames[s.tick-1].cue?.age>=0 && report.frames[s.tick-1].cue.age<.2),"No manual flight on a musical release")
+    if(tape)assert.ok(report.samples.some(s=>s.flight!=="guided" && report.frames[s.tick-1-report.summary.warmup].cue?.age>=0 && report.frames[s.tick-1-report.summary.warmup].cue.age<.2),"No manual flight on a musical release")
     if(encounter==="school")assert.deepEqual(report.frames.map(f=>f.view),baseline.frames.map(f=>f.view),
       "The school control changed another part of the scene")
     // Check the delivered soundtrack too. The input digest cannot catch

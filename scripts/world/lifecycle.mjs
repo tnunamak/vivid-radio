@@ -19,16 +19,22 @@ for (const [id, hz] of [[A, 330], [B, 550]]) {
 const html = readFileSync("public/index.html", "utf8").replace("/* world host */", "undefined")
 const track = id => ({ id, title: "Fixture " + id.slice(0, 1), durationSec: SECONDS, tags: "fixture", cover: false })
 const station = { cur: track(A), startedAt: Date.now() - 10000 }
-const results = [], seen = { score: 0, scoreFail: true }
+const results = [], seen = { score: 0 }
 
-function serve(page, { block = [] } = {}) {
+function serve(page, { block = [], encounter } = {}) {
+  // Exercise the shipping module loader, media clock and scene without a lab host.
+  let shell = html
+  if (encounter === "passage") shell = shell.replace('<script src="/palace.', '<script src="/passage-school.js"></script><script src="/palace.')
+  if (encounter) shell = shell.replace("<html ", `<html data-encounter="${encounter}" `)
   return page.route("**/*", route => {
     const u = new URL(route.request().url()), p = u.pathname
     if (u.origin !== "https://lifecycle.invalid") return route.abort()
-    if (p === "/") return route.fulfill({ contentType: "text/html", body: html })
+    if (p === "/") return route.fulfill({ contentType: "text/html", body: shell })
     if (block.includes(p)) return route.fulfill({ status: 404, body: "" })
     if (p === "/api/state") return route.fulfill({ json: { serverNow: Date.now(), current: { ...station.cur, startedAt: station.startedAt }, queue: [], history: [], events: [], station: { stats: { written: 1, faded: 0 }, tasteSummary: { indexedSongs: 1, styleBuckets: 1 }, musicModel: "fixture", llmModel: "fixture" }, listeners: 1, room: {}, likes: {}, myLikes: [] } })
-    if (p.startsWith("/api/score/")) { seen.score++; return route.fulfill({ status: 500, body: "down" }) }
+    if (p.startsWith("/api/score/")) { seen.score++
+      if (encounter) return route.fulfill({json:{id:A,sheet:{version:1,recording:A.repeat(4),durationMs:180000,lifts:[{atMs:14000,strength:1}]}}})
+      return route.fulfill({ status: 500, body: "down" }) }
     if (p.startsWith("/api/direction-v1/")) return route.fulfill({ path: "runtime/world/core/" + p.split("/").pop(), contentType: "text/javascript" })
     if (p.startsWith("/audio/")) {
       const body = wav[p.slice(7)]; if (!body) return route.fulfill({ status: 404 })
@@ -102,6 +108,25 @@ try {
   results.push("missing orrery.js: flat fallback engaged")
   assert.deepEqual(flat.errors.filter(e => !/orrery|makeOrrery/.test(e)), [], "unexpected page errors")
   results.push(`missing orrery.js page errors: ${flat.errors.length ? flat.errors.join(" | ") : "none"}`)
+  await page.close()
+  await flat.page.close()
+  for (const encounter of ["passage","eclipse","disabled"]) {
+    station.startedAt = Date.now() - 11000
+    const shot = await open(browser,{encounter})
+    await shot.page.waitForFunction(()=>window.__jam?.world.direction?.light>0,null,{timeout:10000})
+    const sync = await shot.page.evaluate(()=>{
+      const {passage,eclipse} = __jam.world.direction
+      const age = eclipse?.age ?? (passage ? (18-passage.frontZ)/10 : null)
+      return {active:passage?"passage":eclipse?"eclipse":"disabled",drift:age===null?null:audio.currentTime-14-age}
+    })
+    assert.equal(sync.active,encounter)
+    if(sync.drift!==null)assert.ok(Math.abs(sync.drift)<.25,JSON.stringify(sync))
+    await shot.page.evaluate(()=>{audio.currentTime=25})
+    await shot.page.waitForFunction(()=>audio.currentTime>=25 && !__jam.world.direction)
+    assert.deepEqual(shot.errors,[])
+    results.push(`Player ${encounter}, clock difference ${sync.drift??"n/a"} seconds, seek cleared cue`)
+    await shot.page.close()
+  }
 } catch (e) { failed = e } finally {
   await browser.close(); rmSync(dir, { recursive: true, force: true })
 }

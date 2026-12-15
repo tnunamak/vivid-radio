@@ -41,7 +41,7 @@ function synth({fgMs=15*MIN,hidden=[],drawDt=1000/60,rafDt=drawDt,freezeAfter=In
 test("healthy 60 and 30 fps physical runs pass",()=>{
   const a=evaluate(synth(),spec(60))
   assert.equal(a.verdict,"pass",JSON.stringify(a,null,1))
-  assert.ok(a.physicalCertified&&a.checks.inputToDrawnFramePROXY&&/PROXY/.test(a.checks.inputToDrawnFramePROXY.note))
+  assert.ok(a.budgetPassed&&a.checks.inputToDrawnFramePROXY&&/PROXY/.test(a.checks.inputToDrawnFramePROXY.note))
   assert.ok(a.caveats.some(c=>/proxy/.test(c)))
   const b=evaluate(synth({drawDt:1000/30,rafDt:1000/60,}),spec(30))
   assert.equal(b.verdict,"pass")
@@ -105,7 +105,7 @@ test("fake frames never certify",()=>{
 
 test("non-physical evidence cannot pass or fail",()=>{
   for(const [rec,sp] of [[synth({meta:{webdriver:true}}),spec()],[synth({meta:{softwareGL:true}}),spec()],[synth(),spec(60,{...DECL,physicalDevice:false})],[synth({drawDt:50}),spec(60,{})]]){
-    const r=evaluate(rec,sp);assert.equal(r.verdict,"unknown");assert.equal(r.physicalCertified,false);assert.ok(r.nonphysical.length)
+    const r=evaluate(rec,sp);assert.equal(r.verdict,"unknown");assert.equal(r.budgetPassed,false);assert.ok(r.nonphysical.length)
   }
 })
 
@@ -119,6 +119,7 @@ test("missing declarations, tier, recording or unfinished run are unknown",()=>{
 
 test("input latency proxy: p95 over 100 ms fails; unresolved counts; few samples unknown",()=>{
   assert.ok(evaluate(synth({inputMs:140}),spec()).failed.includes("inputToDrawnFramePROXY"))
+  assert.ok(evaluate(synth({inputMs:100}),spec()).failed.includes("inputToDrawnFramePROXY"))
   const few=evaluate(synth({inputs:5}),spec());assert.equal(few.verdict,"unknown");assert.equal(few.checks.inputToDrawnFramePROXY.status,"unknown")
   const r=synth();for(let i=0;i<6;i++)r.input[i][1]=null
   assert.equal(evaluate(r,spec()).checks.inputToDrawnFramePROXY.status,"fail")
