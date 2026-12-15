@@ -51,7 +51,9 @@ function mountWorld(player, host = {}) {
   renderer.setClearColor(0x06111b, 1);
   const scene = new THREE.Scene();
   let voyage;
-  try { voyage = createVoyage(THREE,scene); }
+  const params=new URLSearchParams(window.location.search);
+  const orchard=params.get("world")==="orchard" && window.createSunOrchard;
+  try { voyage = orchard ? orchard(THREE,scene,Number(params.get("seed")??17)|0) : createVoyage(THREE,scene); }
   catch (error) {
     console.error("Unable to build the 3D world",error);
     renderer.dispose();
@@ -216,6 +218,7 @@ function mountWorld(player, host = {}) {
         gl_FragColor=vec4(col,1.);
       }`,
   });
+  if(orchard) voyage.sky(domeMat);
   const dome = new THREE.Mesh(new THREE.SphereGeometry(65, 40, 28), domeMat);
   dome.frustumCulled = false; dome.renderOrder = -5; scene.add(dome);
 

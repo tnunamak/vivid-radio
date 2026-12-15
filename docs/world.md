@@ -2,6 +2,12 @@
 
 A bell no bigger than a hand leads us toward a star. What looked like dust around it resolves into the lights of a city. A wing fills the sky. The tiny lights move like a flock when the singer takes a breath.
 
+## Close-up quality is a release criterion
+
+The more familiar a form is, the more closely people inspect it. A spectacular distant silhouette must survive a slow pass at arm’s length from the side and behind. Inspect branch joints, leaf thickness, surface response, contact shadows, wing articulation and changes of detail in motion. A low-poly seam, repeated flat cards, rigid hinge, hovering attachment or glow hiding weak geometry is a reason to revise the form. Choose an unfamiliar material or simplify the silhouette deliberately when the literal object exceeds the rendering budget. Preserve convincing motion, depth and light on mobile by reducing secondary density first.
+
+Review the same slow pass in portrait and landscape, at low and high detail, muted and with a real song. Include a manual detour and a second seed. Keep the existing world available until this evidence is convincing.
+
 ## Production direction
 
 The production designer owns **scale ambiguity**. Hold the jellyfish at a readable size and let parallax overturn our first reading of the background. Pair the familiar with an impossible physical law. A city has windows and gravity points toward its own arc. A mechanical instrument contains a sun.

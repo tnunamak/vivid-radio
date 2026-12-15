@@ -1,7 +1,8 @@
 // The movement and contact protocol uses math objects only. The world
 // supplies the same commands whether or not a frame will be drawn.
-/** @param {FlightMath} math */
-function createPilot(math) {
+/** @param {FlightMath} math
+ * @param {{guide:(p:FlightVector,out:FlightVector)=>void,contact:(p:FlightVector,v:FlightVector,r:number)=>number}} [terrain] */
+function createPilot(math,terrain) {
   const V=math.Vector3, smoothstep=math.MathUtils.smoothstep;
   const origin=new V(), velocity=new V(0,0,-2.65), forward=new V();
   const course=new V(), destination=new V(), approach=new V(), transfer=new V();
@@ -150,6 +151,10 @@ function createPilot(math) {
       free=true; hovering=false;
     }
     if(free) forward.copy(course);
+    else if(terrain) {
+      terrain.guide(origin,destination);
+      forward.subVectors(destination,origin).normalize();
+    }
     else {
       // Approach the landmarks on a curve. Aim through the open heart of
       // each palace, including when a later sector trades it with the moth.
@@ -181,6 +186,10 @@ function createPilot(math) {
     // placement. The next guided tick steers toward that exact city.
     stagedOrigin.copy(origin);
     staged=true;
+    if(terrain){
+      if(dt>0)impact=Math.max(impact,terrain.contact(origin,velocity,radius));
+      return manual;
+    }
     place();
     if(free && dt>0)for(const site of sites){
       if(site.i===0 || site.i===1 || site.i===3)deflect(site,bass);

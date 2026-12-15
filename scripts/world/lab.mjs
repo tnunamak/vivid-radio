@@ -141,7 +141,7 @@ try {
     }
     window.requestAnimationFrame=()=>1
   },{n:seed,tier,variant})
-  await page.goto("https://world.invalid/")
+  await page.goto("https://world.invalid/"+(process.env.ORCHARD==="1" ? "?world=orchard&seed="+seed : ""))
   if(errors.length)throw Error(errors.join("\n"))
   const info=await page.evaluate(async ({sheet,frames,seed,warmup,commands,saved,observe})=>{
     const {renderer,rt}=window.rig
