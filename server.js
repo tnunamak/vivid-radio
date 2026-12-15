@@ -7,6 +7,7 @@
  *
  * The director programs each record against recent airplay and queued songs.
  */
+const researchMusic = require("./music-research").createResearch();
 const { searchReferences } = require("./reference-search");
 const { DraftRejected, interpret, program, compose } = require("./director");
 const express = require("express");
@@ -70,7 +71,7 @@ function loadState() {
     state.directive = s.directive || state.directive;
     // Re-read a legacy request once on the next draft. Keep the live
     // broadcast, queued masters and the identity of the tuning intact.
-    if (state.directive.text && state.directive.readingVersion !== 3) {
+    if (state.directive.text && state.directive.readingVersion !== 4) {
       delete state.directive.sound;
       state.directive.soundStatus = "pending";
     }
@@ -288,13 +289,14 @@ async function writeSong(directive, targetLen, cancel, recording = null) {
   const tuning = state.directive;
 
   if (directive && !tuning.sound) {
-    tuning.readingVersion = 3;
+    tuning.readingVersion = 4;
     tuning.soundStatus = "interpreting";
     setStage("interpreting", `reading the request: "${directive.slice(0, 80)}"`);
     saveState();
     try {
       const sound = await interpret(directive, references, write,
-        queries => searchReferences(queries, cancel));
+        queries => searchReferences(queries, cancel), write,
+        (queries, topics, records) => researchMusic(queries, topics, records, cancel));
       if (tuning !== state.directive) return null;
       if (sound) {
         tuning.sound = sound;

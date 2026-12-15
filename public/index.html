@@ -577,7 +577,7 @@
   #console #castStatus a{color:var(--sand);text-decoration:underline}
   #airTV{width:100%;aspect-ratio:16/9}
 </style>
-<link rel="stylesheet" href="/player.css?v=17">
+<link rel="stylesheet" href="/player.css?v=18">
 <link rel="stylesheet" href="/library.css">
 <link rel="stylesheet" href="/crowd.css">
 </head>
@@ -697,6 +697,11 @@
         <h2>Choose the station’s sound</h2>
         <p>Write a short note in your own words: a feeling, an artist, a sound, or a mix. New songs follow it for everyone; the current song keeps playing.</p>
         <div class="directive-now" id="directiveNow">Choose a sound for everyone listening.</div>
+        <details class="directive-sources" id="directiveSources" hidden>
+          <summary id="directiveSourcesSummary">Web sources</summary>
+          <p class="directive-sources-note">Web sources that informed the musical interpretation of this request.</p>
+          <ul id="directiveSourcesList"></ul>
+        </details>
         <label for="influence" class="influence">Blend with Tim’s taste
           <select id="influence">
             <option value="0">Off · request only</option>
@@ -710,7 +715,7 @@
           <input type="text" name="by" id="byInput" placeholder="Name (optional)" maxlength="40">
           <button class="ghost" type="submit"><img data-icon="retune" alt="" style="width:36px;height:36px"> Send request</button>
         </form>
-        <div class="quickmsg">Named artists and songs may be looked up in Apple’s music catalog.</div>
+        <div class="quickmsg">Named artists and songs may be looked up in Apple’s music catalog. Public references in your request may also be looked up online, so please avoid personal details.</div>
         <div class="quickmsg" id="retuneStatus" role="status"></div>
         <div class="chips" id="chips"></div>
       </section>
@@ -1204,6 +1209,39 @@ function render(state) {
   $("directiveNow").textContent = d?.text
     ? `Tuned to “${d.text}” · ${setting?.text || "Light touch"}${d.by ? " · " + d.by : ""}${heard ? " · Musical reading: " + heard + " · " + basis : ""}`
     : "Free play · Original music drawn from Tim’s collection";
+  // Web sources behind the interpretation (optional, up to 5 https links).
+  // Rebuild only when the set changes, and never touch details.open, so an
+  // expanded list stays expanded across polling renders.
+  const webSources = [];
+  for (const src of Array.isArray(d?.sound?.sources) ? d.sound.sources : []) {
+    if (webSources.length >= 5) break;
+    let url;
+    try { url = new URL(String(src?.url || "")); } catch { continue; }
+    if (url.protocol !== "https:") continue;
+    const title = typeof src?.title === "string" && src.title.trim() ? src.title.trim() : url.hostname;
+    webSources.push({ title, href: url.href, host: url.hostname });
+  }
+  const sourcesBox = $("directiveSources");
+  const sourcesSig = JSON.stringify(webSources);
+  if (sourcesBox.dataset.sig !== sourcesSig) {
+    sourcesBox.dataset.sig = sourcesSig;
+    const list = $("directiveSourcesList");
+    list.textContent = "";
+    for (const src of webSources) {
+      const item = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = src.href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = src.title;
+      const host = document.createElement("span");
+      host.textContent = src.host;
+      item.append(link, host);
+      list.appendChild(item);
+    }
+    $("directiveSourcesSummary").textContent = `Web sources (${webSources.length})`;
+  }
+  sourcesBox.hidden = webSources.length === 0;
   if (d && $("influence").dataset.tuning !== String(d.at)) {
     $("influence").dataset.tuning = String(d.at);
     if (!$("directiveInput").value && setting) influence.value=setting.value;

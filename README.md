@@ -10,8 +10,9 @@ Live: https://jellyfishjam.vivid.fish (alias: https://radio.vivid.fish)
 
 1. **Read the note.** The gateway interprets feelings and images directly.
    For named music it can look up up to three artist or title pairs in
-   Apple’s catalog. A second reading uses matched titles, albums and genre
-   metadata. The model infers performance and instrumentation. It receives no
+   Apple’s catalog. It can also research artists, public clues, musical
+   traditions and public figures through SearXNG. The second reading weighs
+   catalog metadata and search excerpts. Only cited links reach the player. The model infers performance and instrumentation. It receives no
    reference audio. Ambiguous titles and failed lookups leave the original
    reading available. The request panel shows which records informed it.
    With Light touch, a named reference takes priority. When the artist
@@ -108,9 +109,18 @@ AZIZAM_API_KEY=… LLM_MODEL=default MUSIC_MODEL=music \
 PORT=3000 node server.js
 ```
 
-The gateway routes `default` to the songwriter and editor, `fast` to interpretation
-and hook pitches, and `music` to the renderer. Repoint those aliases to upgrade
+The gateway routes `default` to interpretation, writing and editing, `fast`
+to hook pitches, and `music` to the renderer. Repoint those aliases to upgrade
 compatible models. A different audio API or output format needs an adapter.
+
+Set `MUSIC_SEARCH_URL` to a SearXNG JSON search endpoint (default
+`http://searxng.home/search`) or `off` to disable web research. Search terms
+are short model-selected public references. Search engines may see them.
+The station never opens result pages. Each reading has up to three web
+queries in parallel with a five-second timeout, capped at twelve per minute
+per process. Up to 128 successful query results stay in memory for six
+hours. The saved reading is reused across tracks. A failed web lookup
+leaves catalog interpretation available.
 
 Deployed on Coolify (project "Vivid Radio", app `vivid-radio`) with a
 persistent volume at `/data` (state, tracks, listeners).
