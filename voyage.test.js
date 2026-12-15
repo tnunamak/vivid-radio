@@ -369,3 +369,23 @@ test("passage shade follows both physical mouths and clears on distance or seek"
   assert.equal(u.shadeDepth.value,0);
   assert.equal(world.audienceLight,1);
 });
+
+test("a beat travels to neighbours without returning to the pilot or leaving a frozen wave",()=>{
+  const {world,scene,sample,camera}=flight();
+  const field=scene.children.find(m=>m.material?.uniforms?.fronts).material.uniforms;
+  const run=(t,reduced=false)=>world.update(t,reduced?0:1/60,camera,
+    sample("a",t,1/60,true,reduced,{kick:.6,low:.6,pres:.1,air:.1},
+      t===0?{...silence,beat:true,kick:1}:silence),-10,false,2);
+  run(0);
+  const amplitude=world.music.accent;
+  for(let i=1;i<=9;i++)run(i/60);
+  const f=field.fronts.value.find(x=>x.w>0);
+  const there=new THREE.Vector3(f.x+f.w-.001,f.y,f.z);
+  assert.ok(world.pressureAt(there)>amplitude*.8);
+  assert.equal(world.pressureAt(there,true),0);
+  assert.ok(field.front.value<0);
+  run(10/60,true);
+  assert.equal(world.pressureAt(there),0);
+  run(11/60);
+  assert.equal(world.pressureAt(there),0);
+});

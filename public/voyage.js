@@ -229,13 +229,17 @@ window.createVoyage = function (THREE, scene) {
   // moves. The point cloud and nearby surfaces catch the same travelling light.
   const fronts=Array.from({length:3},()=>new THREE.Vector4(0,0,0,-100));
   const births=fronts.map(()=>new V());
+  const accents=new THREE.Vector3();
+  field.accents={value:accents};
   field.fronts={value:fronts};
   field.rhythm={value:new THREE.Vector4()};
   let slot=0;
   function soundtrack(dt){
-    if(music.reset){
+    if(music.reset || dt<=0 || !music.playing){
       for(const front of fronts)front.w=-100;
       waveAt=-10;
+    }
+    if(music.reset){
       history.fill(0);
       score.needsUpdate=true;
       sampleAge=0;
@@ -245,6 +249,7 @@ window.createVoyage = function (THREE, scene) {
       slot=(slot+1)%3;
       births[slot].copy(origin).add(pilot.center);
       fronts[slot].w=0;
+      accents.setComponent(slot,music.accent??music.kick);
     }
     for(let i=0;i<3;i++){
       const f=fronts[i];
@@ -255,16 +260,19 @@ window.createVoyage = function (THREE, scene) {
     }
     field.rhythm.value.set(Math.max(music.kick,pilot.contact),music.snare,music.shimmer,music.swell);
   }
-  function pressureAt(p){
+  function pressureAt(p,incomingOnly=false){
+    if(incomingOnly)return crossing?.pressure(p)??0;
     let pressure=0;
-    for(const f of fronts){
+    for(let i=0;i<fronts.length;i++){
+      const f=fronts[i];
       if(f.w<0)continue;
       const age=f.w-Math.hypot(p.x-f.x,p.y-f.y,p.z-f.z);
-      if(age>=0)pressure=Math.max(pressure,Math.exp(-age*.38)*(1-f.w/32));
+      if(age>=0)pressure=Math.max(pressure,accents.getComponent(i)*Math.exp(-age*.38)*(1-f.w/32));
     }
     return Math.max(pressure,crossing?.pressure(p)??0);
   }
   const common=`
+    uniform vec3 accents;
     uniform vec4 fronts[3],rhythm,chorus,tide,timbre;
     float tideAt(vec3 p){
       float d=distance(p,tide.xyz)-tide.w;
@@ -279,7 +287,7 @@ window.createVoyage = function (THREE, scene) {
       for(int k=0;k<3;k++){
         float radius=fronts[k].w;
         float x=abs(length(p-fronts[k].xyz)-radius);
-        result+=max(0.,1.-x*.78)*(1.-smoothstep(4.,28.,radius));
+        result+=accents[k]*max(0.,1.-x*.78)*(1.-smoothstep(4.,28.,radius));
       }
       return result;
     }
@@ -373,29 +381,10 @@ window.createVoyage = function (THREE, scene) {
     p=swimmer+tail*(wakeSize*(.55+u*2.2)+u*4.);
     p+=side*signX*(radius*(1.+.23*sin(a))+(v-.5)*.034*wakeSize);
     p+=dorsal*radius*(cos(a)*.38-.33);
-    glow=smoothstep(0.,.23,u)*(1.-smoothstep(.25,1.,u))*(.26+.24*voice+.12*sin(a*2.));
+    glow=smoothstep(0.,.23,u)*(1.-smoothstep(.25,1.,u))*(.075+.12*voice);
   `,`
     col=mix(vec3(.15,.75,1.),vec3(1.,.56,.29),key*key);
     alpha=glow*sin(3.14159*v);
-  `);
-  const ribbons=batch(new THREE.PlaneGeometry(1,1,112,2),9,`
-    int n=int(floor(i/3.));
-    vec4 f=fronts[n];
-    float age=max(0.,f.w);
-    float lane=mod(i,3.)-1.;
-    float a=u*6.283185;
-    float r=age*(.91+lane*.064)+.48+(v-.5)*(.11+.012*age);
-    p=vec3(r*cos(a),r*sin(a),r*.106*sin(3.*a+age*.32+lane));
-    p.yz=spin(.62+lane*.42)*p.yz;
-    p.xy=spin(float(n)*2.09+age*.026)*p.xy;
-    p+=f.xyz;
-    key=.5+.5*lane;
-    glow=step(0.,f.w)*smoothstep(.0,.95,age)*(1.-smoothstep(2.,14.,age));
-  `,`
-    float stria=pow(.5+.5*cos(31.*u*6.283+2.*clock),6.);
-    vec3 pearl=mix(vec3(.15,.85,1.2),vec3(1.4,.56,.23),key);
-    col=pearl*(.33+stria+.19*rhythm.z);
-    alpha=glow*(1.-abs(v*2.-1.))*(.48+.35*cos(3.*u*6.283+clock));
   `);
   // A corrugated density boundary. Both sides are lit. Its crests shed
   // long lines of light that emerge from obscurity as the listener dives.
@@ -451,7 +440,7 @@ window.createVoyage = function (THREE, scene) {
     sampleAge-=steps/24;
     history.copyWithin(4*steps,0,history.length-4*steps);
     history[0]=255*music.bass;history[1]=255*music.mid;
-    history[2]=255*music.air;history[3]=255*music.pulse;
+    history[2]=255*music.air;history[3]=255*(music.accent??music.pulse);
     for(let i=1;i<steps;i++)history.copyWithin(i*4,0,4);
     score.needsUpdate=true;
   }
@@ -715,25 +704,31 @@ window.createVoyage = function (THREE, scene) {
     float rib=mod(floor(i/2.),19.)-9.;
     float side=mod(i,2.)*2.-1.;
     float z=-43.-104.*room+rib*1.63;
-    vec2 axis=floor(origin.xy/72.+.5)*72.+vec2(1.4*sin(.064*z),2.);
-    float theme=mod(room,3.);
-    float phase=texture2D(score,vec2((rib+9.)*.05,.5)).g;
+    // The cell owns the anatomy. Every rib samples the same five
+    // seconds of sound at a different depth, including on a reverse pass.
+    vec2 cell=floor(origin.xy/72.+.5);
+    vec2 axis=cell*72.+vec2(1.4*sin(.064*z),2.);
+    float place=dot(vec3(cell,room),vec3(53.,113.,79.));
+    float twist=hash(place+13.);
+    float reach=hash(place+29.);
+    float keel=hash(place+71.);
+    float wind=hash(place+41.)>.5?1.:-1.;
+    // Correlated bays can become a closed nave, a stair or a suspended
+    // comb, with different profiles even at the same depth off-route.
+    float stair=smoothstep(.26,.86,twist);
+    float reed=smoothstep(.36,.95,reach)*(1.-stair);
+    float theme=stair+2.*reed;
+    vec4 phrase=texture2D(score,vec2((rib+9.)*.05,.5));
+    float phase=phrase.g;
     float openness=1.-smoothstep(.06,.53,phase);
     float radius=7.7+openness*2.8+rib*rib*.073;
-    float a=(u-.5)*3.58;
-    float roll=.85*sin(room*2.7)+rib*(.055+.064*theme);
-    if(theme>.5 && theme<1.5){
-      // The green passage peels apart into two spiral staircases.
-      radius+=4.*sin(rib*.34)+2.;
-      a*=.38;
-      roll+=rib*.24+side*.52;
-    }
-    if(theme>1.5){
-      // In the last passage the ribs stretch apart into hanging reeds.
-      radius+=6.*cos(rib*.44)+6.;
-      roll=.18*sin(rib*.25+glide*.18);
-      a*=.72;
-    }
+    radius+=stair*(3.5+3.5*sin(rib*(.26+.18*keel)));
+    radius+=reed*(5.5+5.5*cos(rib*.44));
+    radius+=1.55*phrase.r*(.5+.5*cos(rib*.61+side*keel));
+    float a=(u-.5)*3.58*(1.-.62*stair-.28*reed);
+    float roll=mix(.85*sin(place*2.7)+wind*rib*(.04+.14*keel+.24*stair)
+                    +side*.52*stair,.18*sin(rib*.25+glide*.18),reed);
+    roll+=side*(.32*phrase.b+.13*phase)*sin(rib*.37+keel*6.28);
     float h=sin(a);
     float shell=6.283185*v;
     float barrel=.36+.32*pow(abs(h),3.)+.24*(.5+.5*cos(rib*2.1));
@@ -743,7 +738,8 @@ window.createVoyage = function (THREE, scene) {
     p=vec3(axis+crossSection,z+barrel*sin(shell)+3.8*cos(a*2.5+rib*.16))-origin;
     float edge=1.-smoothstep(21.,35.,length(axis-origin.xy));
     key=theme;
-    glow=edge*(.16+phase*.95+impact(p)*1.9+pow(.5+.5*cos(8.*a+rib*.36-glide*1.4),12.)*.62);
+    float running=pow(.5+.5*cos(8.*a+rib*.36-glide*1.4),12.);
+    glow=edge*(.13+phase*.73+impact(p)*1.3+phrase.a*.76+running*(.21+phrase.b));
     st=vec2(u,v);
     if(edge<1.)p.xy=mix(axis-origin.xy,p.xy,edge);
   `,`
@@ -751,7 +747,8 @@ window.createVoyage = function (THREE, scene) {
     float facet=.5+.5*cos(v*6.283-2.);
     float braid=pow(.5+.5*cos(v*37.7+sin(u*39.)*2.),9.);
     float rune=pow(.5+.5*cos(u*409.),9.);
-    vec3 gold=key<.5?vec3(1.,.49,.11):key<1.5?vec3(.16,1.,.75):vec3(.91,.28,.58);
+    vec3 gold=mix(vec3(1.,.49,.11),vec3(.16,1.,.75),smoothstep(.12,.93,key));
+    gold=mix(gold,vec3(.91,.28,.58),smoothstep(1.,1.82,key));
     col=vec3(.012,.009,.032)+gold*(.055*facet+.11*braid+glow*(rim*(1.35+.6*rune)+.12*rune+.06*facet));
     alpha=.97*smoothstep(.0,.07,u)*(1.-smoothstep(.93,1.,u));
   `,false);
@@ -796,12 +793,12 @@ window.createVoyage = function (THREE, scene) {
       void main(){
         vec3 p=mod(position-origin+31.,62.)-31.;
         hue=hash(position.x+position.y);
-        float wave=impact(p);
+        float wave=impact(p)*smoothstep(2.,8.,length(p-swimmer));
         p+=.39*vec3(sin(clock*.7+p.y),cos(clock*.47+p.z),cos(clock*.6+p.x));
         p.xy=spin(.055*wave)*p.xy;
         p+=normalize(p+vec3(.001))*wave*.48;
         vec4 eye=modelViewMatrix*vec4(p,1.);
-        strength=(1.-smoothstep(21.,30.,length(p)))*smoothstep(.6,3.,-eye.z)*(.28+.4*hue+air*.64+wave*1.8+rhythm.z*hue);
+        strength=(1.-smoothstep(21.,30.,length(p)))*smoothstep(.6,3.,-eye.z)*(.28+.4*hue+air*.64+wave*.95+rhythm.z*hue*.52);
         gl_PointSize=clamp((7.+hue*37.+wave*26.)/max(1.,-eye.z),1.3,24.);
         gl_Position=projectionMatrix*eye;
       }`,
@@ -875,14 +872,13 @@ window.createVoyage = function (THREE, scene) {
     chorus.x+=dt;
     petals.visible=dt>0 && chorus.x<(chorus.y?3.6:1.6);
     soundtrack(dt);
-    ribbons.visible=fronts.some(f=>f.w>=0 && f.w<14);
     if(pilot.sun)field.sunlight.value.copy(pilot.sun);
     remember(dt);
     const manual=flight.step(t,dt,music.bass,pilot,steering);
     pilot.contact=flight.impact;
     field.glide.value=flight.glide;
     for(const animal of mounts)if(pilot.mount===animal || animal.departure>0)swim(animal,t,dt);
-    if(wave>waveAt){waveAt=wave;rippleOrigin.copy(flight.stagedOrigin);}
+    if(dt>0 && wave>waveAt){waveAt=wave;rippleOrigin.copy(flight.stagedOrigin);}
     field.source.value.subVectors(rippleOrigin,flight.stagedOrigin);
     field.front.value=waveAt<0?-10:(t-waveAt)*8.4;
     field.clock.value=t;field.low.value=music.bass;field.voice.value=music.mid;

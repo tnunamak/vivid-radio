@@ -686,7 +686,7 @@ function mountWorld(player, host = {}) {
   camera.position.set(0, 1.3, 12);
   let frameId = 0, lost = false, worldTime = 0, worldFrames = 0, tick=0, dropped=0;
   const clock=createWorldClock(), rhythm=createRhythm(), sampleMusic=createMusicFrame();
-  let beatEnv=0, wave=-10;
+  let wave=-10;
   let pitchRoll = 0, pitchTarget = 0, pitchAt = -10, pitchData = null;
   let tapPulse = false;
 
@@ -795,15 +795,16 @@ function mountWorld(player, host = {}) {
   function updateScene(now,dt,reduced,track,music) {
     if(!reduced)worldTime+=dt;
     const t=worldTime;
-    const {time:a,playing,kick:beatHit,level:slowLevel}=music;
+    const {time:a,playing,level:slowLevel}=music;
     if(music.reset){
-      beatEnv=pitchRoll=pitchTarget=0;
+      pitchRoll=pitchTarget=0;
       pitchAt=wave=-10;
     }
-    beatEnv=Math.max(beatEnv*Math.exp(-dt*3.8),beatHit*.8);
+    const beatEnv=music.accent;
     voyageGlow*=Math.exp(-dt*.38);
-    if(music.drop){wave=t;beatEnv=1;}
-    if (tapPulse) { if (!reduced) { wave = t; beatEnv = .7; } tapPulse = false; }
+    if (reduced || !playing) wave=-10;
+    else if (tapPulse) wave=t;
+    tapPulse=false;
     if (t - pitchAt > .165 || reduced || !playing) {
       pitchAt = t; pitchTarget = reduced || !playing ? 0 : host.pitch?.(tick) ?? measurePitch();
     }
@@ -876,7 +877,9 @@ function mountWorld(player, host = {}) {
       if(!b.swim.active || !b.j.group.visible){b.j.hide();continue;}
       const {j,swim,phase}=b, main=j===selected;
       const ripple=pulseAt(j.group.position.length()*.052);
-      const pressure=main ? Math.max(beatHit,voyage.pilot.contact,voyage.pressureAt(j.group.position)) : voyage.pressureAt(j.group.position);
+      // Keep the pilot readable. The incoming tide can reach it, but
+      // it should not light itself a second time from its own outbound wave.
+      const pressure=main ? Math.max(.62*beatEnv,voyage.pilot.contact,.35*voyage.pressureAt(j.group.position,true)) : voyage.pressureAt(j.group.position);
       j.animate(t+phase, dt, swim, music, {
         pressure, ripple, beatEnv, pitch:pitchRoll, slowLevel, reduced, main, ready:j===juvenile && juvenileState==="ready"
       });
@@ -919,7 +922,7 @@ function mountWorld(player, host = {}) {
         THREE.MathUtils.smoothstep(nearest.distanceTo(pos)/radius,.8,1.85);
       // Reveal an approaching animal behind the lead without losing the guide.
       const reveal=!followed && j===lead && voyage.mounts.some(m=>(m.j.group.visible && m.j.group.position.distanceToSquared(voyage.encounter.point)<.01));
-      j.fade((j.range??1)*(riding?alpha*.52:reveal?1-.66*attention:alpha), alpha);
+      j.fade((j.range??1)*(riding?alpha*.52:reveal?1-.66*attention:alpha));
     }
 
     dome.position.copy(camera.position);

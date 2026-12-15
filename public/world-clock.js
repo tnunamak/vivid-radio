@@ -32,6 +32,7 @@ function createWorldClock() {
 // Keep the filtered continuous signals separate from one-tick impulses.
 function createMusicFrame() {
   let key="", position=-1, bass=0, mid=0, air=0, energy=0;
+  let typical=.8, lastAttack=-10, accent=0;
   let level=0, prior=0, warm=0, armed=false, lastDrop=-10, count=0;
   /** @param {number} value @param {number} target @param {number} dt */
   function smooth(value,target,dt) {
@@ -46,13 +47,28 @@ function createMusicFrame() {
       key=track;
       bass=mid=air=energy=level=prior=warm=count=0;
       lastDrop=-10;
+      typical=.8;lastAttack=-10;accent=0;
       armed=false;
     }
     position=time;
     const active=playing && !reduced;
     const kick=active?hits.kick:0;
     const beat=active && hits.beat;
-    if (beat) count++;
+    // Separate the beat clock from its visual weight. Repeated, equally
+    // loud attacks recede. An unusual hit or a return after space opens up.
+    // Sample once at the edge, then decay even if the FFT holds its peak.
+    if(!active){accent=0;lastAttack=-10;typical=.8;}
+    accent*=Math.exp(-dt*5.5);
+    if (beat) {
+      count++;
+      const gap=time-lastAttack;
+      const space=Math.min(1,Math.max(0,(gap-.36)/.96));
+      const contrast=Math.min(1,Math.max(0,(kick-typical)*5));
+      const gain=kick*(.16+.46*contrast+.38*space);
+      accent=Math.max(accent,gain);
+      typical+=(kick-typical)*.23;
+      lastAttack=time;
+    }
     const low=playing?bands.kick:0;
     const loud=playing?(low+bands.low+bands.air)/3:0;
     warm=active ? warm+dt : 0;
@@ -66,7 +82,7 @@ function createMusicFrame() {
     mid=smooth(mid,active?bands.pres:0,dt);
     air=smooth(air,active?bands.air:0,dt);
     energy=smooth(energy,active?level:0,dt);
-    return Object.freeze({track,time,playing,reset,beat,count,drop,level,bass,mid,air,energy,
+    return Object.freeze({track,time,playing,reset,beat,count,accent,drop,level,bass,mid,air,energy,
       pulse:beat?1:kick*.8,kick,snare:active?hits.snare:0,
       shimmer:active?hits.shimmer:0,swell:active?hits.swell:0});
   };

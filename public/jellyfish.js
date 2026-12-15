@@ -238,21 +238,9 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
         }`
     }));
     threads.frustumCulled=false; group.add(threads);
-    const rings = [];
-    for (let i = 0; i < (halo ? 2 : 0); i++) {
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(1.55 + i * 0.6, 0.013, 8, 64),
-        new THREE.MeshBasicMaterial({
-          color: i ? 0xdccb9a : cA, transparent: true, opacity: 0.3,
-          blending: THREE.AdditiveBlending, depthWrite: false,
-        }));
-      ring.rotation.x = Math.PI / 2 + (i ? -0.4 : 0.3);
-      group.add(ring);
-      rings.push(ring);
-    }
     group.scale.setScalar(scale);
     scene.add(group);
-    const parts = { group, bell, bellMat, threads, rings, core, coreMat, arms, swim, trail,
+    const parts = { group, bell, bellMat, threads, core, coreMat, arms, swim, trail,
       drag: new THREE.Vector3() };
     return {
       group, bell,
@@ -263,18 +251,18 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
       },
       resetMotion() { uAnswerAge.value = 5; trail.reset(); parts.drag.set(0,0,0); },
       hide() { trail.reset(); },
-      fade(opacity, ringOpacity) {
+      fade(opacity) {
         visibility.value = opacity;
         coreMat.opacity *= opacity;
-        for (const ring of rings) ring.material.opacity *= ringOpacity;
       },
       animate(t, dt, pose, music, light) {
         const { pressure, ripple, beatEnv, slowLevel, ready, reduced, main } = light;
         uAnswerAge.value = reduced ? 5 : pose.age;
         bellMat.uniforms.uSong.value.set(light.pitch??0,beatEnv??0,reduced?0:Math.min(1,(music.mid??0)*1.8+(music.air??0)*.6));
-        percussion.value.set(pressure, music.snare, music.shimmer, music.swell);
+        const detail=main ? .42 : 1;
+        percussion.value.set(pressure, music.snare*detail, music.shimmer*detail, music.swell);
         const level = ready ? .78 : .18 + slowLevel*.32 + pressure*.32 + pose.glow*.26;
-        animateBell(parts, t, dt, reduced ? 0 : ripple*.038, level, reduced, main, pose, beatEnv);
+        animateBell(parts, t, dt, reduced ? 0 : ripple*.038, level, reduced, pose);
       }
     };
   }
@@ -290,7 +278,7 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
   const swimQ = new THREE.Quaternion(), swimV = new THREE.Vector3();
   /* swim = { phase (radians), amp 0..1, vx, vy, vz (velocity through the water) }:
      drives the stroke in every shader of the animal and the lagging wake */
-  function animateBell(j, t, dt, pulse, level, reduced, showRings, swim, beatEnv) {
+  function animateBell(j, t, dt, pulse, level, reduced, swim) {
     for(const mat of j.arms){mat.uniforms.clock.value=reduced?0:t; mat.uniforms.energy.value=level;}
     j.bell.scale.set(1 + pulse, .78 * (1 - pulse * .7), 1 + pulse);
     const live = !!swim && !reduced;
@@ -315,11 +303,6 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
     }
     j.bellMat.uniforms.uLevel.value = level;
     j.bellMat.uniforms.uTime.value = reduced ? 0 : t;
-    for (let i = 0; i < j.rings.length; i++) {
-      const ring = j.rings[i];
-      ring.visible = !reduced && showRings && beatEnv > .025;
-      if (ring.visible) { ring.rotation.z += dt * (i ? -.12 : .20); ring.material.opacity = .035 + .06 * beatEnv; }
-    }
   }
 
   return makeJelly;

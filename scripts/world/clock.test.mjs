@@ -57,3 +57,28 @@ test("a tick owns its signals independent of analyser buffers, pauses and other 
   assert.equal(next(1.84,"live/a/2",false).pulse,0)
   assert.equal(next(1.85,"live/a/2",true,true).count,0)
 })
+
+test("regular attacks settle, a stronger attack or a rest restores contrast without inventing beats",()=>{
+  const sample=runtime.createMusicFrame()
+  const frame=(i,kick,playing=true,reduced=false)=>sample("a",i/60,1/60,playing,reduced,
+    {kick:.45,low:.2,pres:.2,air:.1},{beat:kick>0,kick,snare:0,shimmer:0,swell:0})
+  const first=frame(0,.8)
+  let steady
+  for(let i=1;i<=180;i++)steady=frame(i,i%30?0:.8)
+  assert.equal(steady.count,7)
+  assert.ok(steady.accent<first.accent*.5)
+  for(let i=181;i<210;i++)frame(i,0)
+  const accent=frame(210,1)
+  assert.ok(accent.accent>steady.accent*2)
+  let prior=accent
+  for(let i=211;i<300;i++){
+    const tick=frame(i,0)
+    assert.ok(tick.accent<prior.accent)
+    prior=tick
+  }
+  assert.equal(prior.count,8)
+  assert.ok(frame(300,.8).accent>steady.accent*2)
+  assert.equal(frame(301,1,false).accent,0)
+  assert.equal(frame(302,1,true,true).accent,0)
+  assert.equal(frame(0,0).accent,0)
+})
