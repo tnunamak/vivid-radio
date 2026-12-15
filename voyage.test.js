@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const THREE = require("three");
 
-const modules = ["weather", "orrery", "palace", "pollinator", "arbor", "cetacean", "shoal", "flock", "migration", "choir", "crossing", "pilot", "voyage"];
+const modules = ["weather", "orrery", "palace", "pollinator", "arbor", "cetacean", "shoal", "flock", "bloom", "anemone", "migration", "choir", "crossing", "pilot", "voyage"];
 function load(window, name) {
   window.window = window;
   const filename = "public/" + name + ".js";

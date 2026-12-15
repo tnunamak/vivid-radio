@@ -881,7 +881,7 @@ function mountWorld(player, host = {}) {
       // it should not light itself a second time from its own outbound wave.
       const pressure=main ? Math.max(.62*beatEnv,voyage.pilot.contact,.35*voyage.pressureAt(j.group.position,true)) : voyage.pressureAt(j.group.position);
       j.animate(t+phase, dt, swim, music, {
-        pressure, ripple, beatEnv, pitch:pitchRoll, slowLevel, reduced, main, ready:j===juvenile && juvenileState==="ready"
+        pressure, ripple, beatEnv, illuminate:voyage.illuminate, pitch:pitchRoll, slowLevel, reduced, main, ready:j===juvenile && juvenileState==="ready"
       });
     }
 

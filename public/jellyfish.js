@@ -47,7 +47,7 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
     const swim = { phase: { value: 0 }, amp: { value: 0 }, drag: { value: new THREE.Vector3() } };
     const bellMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { visibility, uSong:{value:new THREE.Vector3()}, uAnswerAge, uSun:{value:sunDir}, uPercussion:percussion, uLevel: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Vector3().fromArray(new THREE.Color(cA).toArray()) }, uWarm: { value: halo ? 1 : .08 },
+      uniforms: { visibility, uGarden:{value:new THREE.Vector4()}, uSong:{value:new THREE.Vector3()}, uAnswerAge, uSun:{value:sunDir}, uPercussion:percussion, uLevel: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Vector3().fromArray(new THREE.Color(cA).toArray()) }, uWarm: { value: halo ? 1 : .08 },
         uSwim: swim.phase, uAmp: swim.amp, uDrag: swim.drag },
       vertexShader: `varying vec3 vN; varying vec3 vP; varying vec3 vLocal;
         uniform float uTime;uniform float uLevel;uniform float uSwim;uniform float uAmp;
@@ -65,7 +65,7 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
         vec4 mv = modelViewMatrix * vec4(q,1.0); vP = mv.xyz;
         gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `varying vec3 vN; varying vec3 vP; varying vec3 vLocal;
-        uniform vec3 uSun; ${ANSWER_GLSL}
+        uniform vec3 uSun; uniform vec4 uGarden; ${ANSWER_GLSL}
         uniform vec4 uPercussion; uniform vec3 uSong; uniform float uLevel; uniform float uTime; uniform float uWarm; uniform vec3 uTint; uniform float visibility;
         uniform float uSwim; uniform float uAmp; uniform vec3 uDrag;
         ${JSTROKE_GLSL}
@@ -122,6 +122,11 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
           // The lantern lights first. Fine canals carry the colour to the hem.
           vec3 response=mix(vec3(.14,1.,.83),pearl,lantern);
           c+=response*downBell(h)*(.36+1.25*lantern+2.6*veins+rim*.72+edge*1.18);
+          vec3 incident=mat3(viewMatrix)*uGarden.xyz;
+          float pool=max(0.,dot(n,incident));
+          vec3 reflected=mix(vec3(1.,.19,.09),vec3(.16,.96,.68),
+            smoothstep(.18,.82,uGarden.w/max(.001,length(incident))));
+          c+=reflected*pool*(.41+1.5*rim+veins);
           float alpha=clamp(.24+.43*rim+.32*veins+.29*skirt+.25*keyLight+.1*jet*skirt,.12,.91);
           gl_FragColor = vec4(c, alpha*visibility);
         }`,
@@ -258,6 +263,9 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
       animate(t, dt, pose, music, light) {
         const { pressure, ripple, beatEnv, slowLevel, ready, reduced, main } = light;
         uAnswerAge.value = reduced ? 5 : pose.age;
+        const probe=bellMat.uniforms.uGarden.value;
+        if(light.illuminate)light.illuminate(group.position,probe);
+        else probe.set(0,0,0,0);
         bellMat.uniforms.uSong.value.set(light.pitch??0,beatEnv??0,reduced?0:Math.min(1,(music.mid??0)*1.8+(music.air??0)*.6));
         const detail=main ? .42 : 1;
         percussion.value.set(pressure, music.snare*detail, music.shimmer*detail, music.swell);

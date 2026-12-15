@@ -422,6 +422,8 @@ window.createVoyage = function (THREE, scene) {
     alpha=smoothstep(.2,2.,front)*(1.-smoothstep(9.,28.,front))*(shell*.31+.012);
   `);
 
+  const flowers=window.createBloomField?.(THREE);
+  const bloom=window.makeAnemones?.(THREE,scene);
   const updateMigration=window.createMigration(THREE,batch,field);
 
   // A short spectral memory. Low, vocal and air energy are written at the
@@ -896,7 +898,11 @@ window.createVoyage = function (THREE, scene) {
     const visitor=pilot.mount?.body || landmarks[4];
     if(visitor.active)field.visitor.value.copy(visitor.node.position);
     else field.visitor.value.set(0,0,100);
-    updateMigration(t,flight.glide,dt,tier,origin,pilot.center,velocity,field.visitor.value,music.bass);
+    if(flowers){
+      flowers.update(origin,pilot.center,field.visitor.value,music,dt,pressureAt);
+      bloom?.(t,music,tier,flowers.sites);
+    }
+    updateMigration(t,flight.glide,dt,tier,origin,pilot.center,velocity,field.visitor.value,music.bass,flowers?.sites);
     stream(camera,dt,tier);
   }
   // Signed optical depth at the eye. This is the same surface used by
@@ -907,5 +913,5 @@ window.createVoyage = function (THREE, scene) {
       +Math.sin(Math.hypot(x,z)*.66-t*.61)*.21+Math.sin(z*.067+.5)*7;
     return wrap(origin.y+eye.y-h,36);
   }
-  return {current,tide:field.tide.value,timbre:field.timbre.value,get audienceLight(){return chorus.w;},shadow,pilot,mounts,respond,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,get music(){return music;},encounter,resumeTour,toggleHover,get hovering(){return flight.hovering;},get free(){return flight.free;},get glide(){return flight.glide;}, get distance(){return flight.distance;}};
+  return {illuminate:flowers?.illuminate,current,tide:field.tide.value,timbre:field.timbre.value,get audienceLight(){return chorus.w;},shadow,pilot,mounts,respond,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,get music(){return music;},encounter,resumeTour,toggleHover,get hovering(){return flight.hovering;},get free(){return flight.free;},get glide(){return flight.glide;}, get distance(){return flight.distance;}};
 };

@@ -70,7 +70,8 @@ window.createMigration = function(THREE,batch,field){
     float clan=floor(i/${laneSize}.), bird=mod(i,${laneSize}.);
     float r=hash(bird+7.),s=hash(i+81.),w=hash(i+120.);
     float alarm=spine.w, bank=course.w;
-    float size=(.045+.155*r*r)*(1.+.32*alarm);
+    float dust=pollen;
+    float size=(.045+.155*r*r)*(1.+.32*alarm+.73*dust);
     float path=bird/${laneSize}.*1.8+glide*.16+clan*2.094;
     float wing=sin(t*7.+i*53.+alarm*1.8);
     vec3 center=spine.xyz;
@@ -96,24 +97,28 @@ window.createMigration = function(THREE,batch,field){
     float glint=pow(max(0.,dot(normalize(cross(span,dir)),sunlight)),6.);
     glow=passage*(.44+wake*1.7+.56*rhythm.y+.31*wing+.38*s+air*.49+d+alarm*.65+bank*(.45+glint*1.8));
     key=clan+bank*.46;
+    st.y=dust;
   `,`
     vec3 metal=mix(vec3(.27,.8,1.),vec3(1.,.58,.22),step(.5,key));
     col=mix(metal,vec3(1.25,1.12,.83),fract(key)*1.9)*glow;
+    col=mix(col,vec3(1.8,.74,.19)*(.85+glow),v);
     alpha=.76;
-  `,true,false,"attribute vec4 spine, course;");
+  `,true,false,"attribute vec4 spine, course;attribute float pollen;");
+  const cargo=new THREE.InstancedBufferAttribute(flight.pollen,1,false,flight.members);
+  flock.geometry.setAttribute("pollen",cargo.setUsage(THREE.DynamicDrawUsage));
   const spine=new THREE.InstancedBufferAttribute(flight.centers,4,false,flight.members);
   const courseData=new THREE.InstancedBufferAttribute(flight.headings,4,false,flight.members);
   flock.geometry.setAttribute("spine",spine.setUsage(THREE.DynamicDrawUsage));
   flock.geometry.setAttribute("course",courseData.setUsage(THREE.DynamicDrawUsage));
 
-  return function update(t,glide,dt,tier,origin,leader,velocity,visitor,bass){
+  return function update(t,glide,dt,tier,origin,leader,velocity,visitor,bass,flowers){
     migration.geometry.instanceCount=tier===0?18:36;
     flock.geometry.instanceCount=(tier===0?2:flight.lanes)*laneSize;
-    flight.step(t,glide,dt,origin,leader,velocity,visitor,bass);
+    flight.step(t,glide,dt,origin,leader,velocity,visitor,bass,flowers);
     for(let i=0;i<guides.length;i++){
       escorts[i].fromArray(flight.centers,4*guides[i]);
       bearings[i].fromArray(flight.headings,4*guides[i]);
     }
-    spine.needsUpdate=courseData.needsUpdate=true;
+    spine.needsUpdate=courseData.needsUpdate=cargo.needsUpdate=true;
   };
 };

@@ -43,3 +43,21 @@ The beat counter records every detected attack. Use it for timing. For attention
 The pilot expresses the accent inside its bell. An invisible wave carries that attack's original weight to the other animals and to the surfaces it reaches. The pilot ignores its own outgoing wave. A deliberate tap can still send a visible ripple. When adding a new reaction, pick a receiver and consider whether the listener already sees the cause. Avoid another overlay at the point of origin.
 
 The ribbed passages also work on recordings without large rises. Their structure comes from their three-dimensional address. Twist, reach, orientation and spacing vary across cells. Each rib samples a different moment from the last five seconds of sound. Bass changes radius, midrange changes openness, upper frequencies rotate the sides and recent accents travel through the engraving. A change of song leaves the place intact while the stored sound changes.
+
+## Windflower gardens
+
+A flower is a place a swimmer can approach. [The field](../public/bloom.js) uses a tilted three-dimensional grid, independent of the tour and the camera. Each corner supplies a permanent shape, position and preference for bass or midrange. The visible shape fades to zero before its slot changes hands. Returning recreates the same plant. Nectar and visits only persist while its cell is resident.
+
+Each simulation tick has a fixed order.
+
+1. The flower takes energy from its preferred band and responds to nearby bodies, arriving waves and feeding during the previous tick.
+2. [The school](../public/flock.js) curves toward open flowers. Visits drain nectar. A full group breaks away and carries fading gold on its wings. Crossing a recycling boundary clears that colour.
+3. [The bell](../public/jellyfish.js) samples the nearby light field. A surface facing the flower picks up its colour. [The flower renderer](../public/anemone.js) draws the whole neighbourhood with one instanced mesh. It has no independent event clock.
+
+Flowers are permeable, like the migrating sails. They never change the user's course. To add a new local response, sample this field at a receiver's position. Keep state and motion out of visibility and camera tests. Keep the light on the receiving surface.
+
+Run `node --test scripts/world/bloom.test.mjs` for spatial stability, light direction, feeding, and reuse. The recorded dive in [windflowers.json](../scripts/world/windflowers.json) is an ordinary keyboard flight. Replay it with a local recording at least 32 seconds long.
+
+```sh
+COMMANDS=scripts/world/windflowers.json ENCOUNTER=migration FPS=30 FILM=1 npm run world:lab -- path/to/master.mp3 14 18 540x960 candidate 2
+```
