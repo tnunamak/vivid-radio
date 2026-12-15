@@ -128,6 +128,7 @@ window.orchardBark = function(T,clock,sap){
       gl_Position=projectionMatrix*vec4(eye,1.);
     }`,
     fragmentShader:`
+    uniform mat3 normalMatrix;
     uniform vec4 clock,sap;
     varying vec4 mark;
     varying vec3 p,n,eye;
