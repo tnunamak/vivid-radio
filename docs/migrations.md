@@ -72,3 +72,11 @@ Two local rehearsals exercise different time scales.
 
 - Run `npm run world:onset` to compare an isolated kick with a replay that removes only the beat and kick signals. At 60 fps, at least eight pixels must differ by 24 channel levels within 80 ms of onset. This measures rendered frames on the lab clock. Speaker and display latency require a device.
 - Run `npm run world:expedition -- path/to/master.mp3` to fly for five minutes with turns on all three axes. The lab checks position continuity, travel and resource peaks during the final minute. It loops a short recording and keeps the report and sample frames in the output directory.
+
+## Composing an unfamiliar view
+
+The composition pass runs after the chase camera settles. Each landmark contributes according to its angular size and direction. Nearby forms that fill the same view share the light. The ridden animal keeps its own exposure. A musical build makes the surrounding layers quieter. No part of this calculation moves a creature or changes a camera pose.
+
+Give a landmark a radius and an emission colour beside its builder in [voyage.js](../public/voyage.js). The radius also bounds its visibility. Its world position colours the haze and the bell, even when the source is just outside the frame. Keep illumination independent of frustum culling. The [dome](../public/world.js) and the [bell](../public/jellyfish.js) receive the same set of lights.
+
+For decorative surfaces, use `atmosphere(p)` in the shared vertex shader to make layers recede around the swimmer. Keep important silhouettes and controls independent of that attenuation. Compare a guided flight, a manual turn and a quiet stretch on the same recording before changing these weights.

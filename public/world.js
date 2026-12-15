@@ -68,11 +68,12 @@ function mountWorld(player, host = {}) {
   const domeMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
     uniforms: { ...weather.uniforms, ...voyage.shadow.uniforms, uTime: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) },
-      uTide:{value:new THREE.Vector4()}, uTimbre:{value:new THREE.Vector4()}, uTravel: { value:voyage.origin }, uEnergy: { value: 0 }, uBeat: { value: 0 } },
+      uLamps:{value:voyage.lamps},uHues:{value:voyage.hues},uFraming:voyage.framing, uTide:{value:new THREE.Vector4()}, uTimbre:{value:new THREE.Vector4()}, uTravel: { value:voyage.origin }, uEnergy: { value: 0 }, uBeat: { value: 0 } },
     vertexShader: `varying vec3 vDir;
       void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
     fragmentShader: `varying vec3 vDir;
-      uniform vec4 uTide,uTimbre; uniform vec3 uTravel; uniform float uTime; uniform vec3 uTint; uniform float uEnergy; uniform float uBeat;
+      uniform vec4 uLamps[${voyage.lamps.length}]; uniform vec3 uHues[${voyage.lamps.length}];
+      uniform vec4 uTide,uTimbre,uFraming; uniform vec3 uTravel; uniform float uTime; uniform vec3 uTint; uniform float uEnergy; uniform float uBeat;
       ${voyage.shadow.glsl}
       ${window.vividWeather.glsl.declare}${window.vividWeather.glsl.sky}
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -193,6 +194,23 @@ function mountWorld(player, host = {}) {
           col*=1.-.43*veil*uTimbre.w;
           col+=silk*uTimbre.x*(fold*(.18+.49*ink)+.38*exp(-abs(shell+1.)*3.));
         }
+        // Expose for the foreground. Compress the sky before the 8-bit
+        // target loses its hue and the bloom pyramid multiplies the glare.
+        float peak=max(col.r,max(col.g,col.b));
+        float recess=smoothstep(.91,.999,dot(d,uFraming.xyz));
+        col*= (1.-.57*recess)*(1.-.39*uFraming.w)/(1.+1.18*peak);
+        // Distance from this sight line to each light. Nearby silhouettes
+        // interrupt the scattered light naturally through the depth buffer.
+        vec3 scatter=vec3(0.);
+        for(int i=0;i<${voyage.lamps.length};i++){
+          vec3 source=uLamps[i].xyz-cameraPosition;
+          float along=dot(d,source);
+          vec3 delta=source-d*max(along,0.);
+          float falloff=1./(1.+dot(delta,delta)*.005);
+          scatter+=uHues[i]*uLamps[i].w*falloff*falloff
+            *smoothstep(-9.,8.,along)*(1.-smoothstep(32.,78.,along));
+        }
+        col+=scatter*(.12+.29*haze+.13*dust)*(1.-.56*recess);
         float veil=cityShadow(d);
         if(veil>0.)col=mix(col,vec3(.045,.10,.23)*col/(.45+max(col,vec3(0.))),veil);
         gl_FragColor=vec4(col,1.);
@@ -394,7 +412,7 @@ function mountWorld(player, host = {}) {
     fragmentShader:`varying vec2 st;uniform sampler2D image;uniform vec2 px;
       vec3 threshold(vec2 p){
         vec3 c=texture2D(image,p).rgb;
-        return c*smoothstep(.28,.87,max(c.r,max(c.g,c.b)));
+        return c*smoothstep(.44,.94,max(c.r,max(c.g,c.b)));
       }
       void main(){
         vec2 d=vec2(-px.x,px.y);
@@ -894,7 +912,7 @@ function mountWorld(player, host = {}) {
       // it should not light itself a second time from its own outbound wave.
       const pressure=main ? Math.max(.62*beatEnv,voyage.pilot.contact,.35*voyage.pressureAt(j.group.position,true)) : voyage.pressureAt(j.group.position);
       j.animate(t+phase, dt, swim, music, {
-        pressure, ripple, beatEnv, illuminate:voyage.illuminate, pitch:pitchRoll, slowLevel, reduced, main, ready:j===juvenile && juvenileState==="ready"
+        pressure, ripple, beatEnv, illuminate:voyage.illuminate, incident:voyage.incident, pitch:pitchRoll, slowLevel, reduced, main, ready:j===juvenile && juvenileState==="ready"
       });
     }
 
@@ -938,6 +956,7 @@ function mountWorld(player, host = {}) {
       j.fade((j.range??1)*(riding?alpha*.52:reveal?1-.66*attention:alpha));
     }
 
+    voyage.compose(camera,targetGroup,arc,intent?.migration);
     dome.position.copy(camera.position);
     crossing = reduced ? 1 : Math.min(1, crossing + dt/3.6);
     voyage.transition(targetGroup.position,crossing,toHue);

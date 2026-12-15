@@ -13,6 +13,52 @@ window.createVoyage = function (THREE, scene) {
     air:{value:0}, pulse:{value:0}, front:{value:-10}, source:{value:new V()},
   };
   field.arc={value:new THREE.Vector4()};
+  // Read-only staging after the chase pose is final. No winner switch,
+  // hysteresis or camera feedback. A second subject shares the available light.
+  const framing={value:new THREE.Vector4(0,0,-1,0)};
+  field.framing=framing;
+  // The same local emitters colour the haze and the animals passing through it.
+  const forward=new V(),offset=new V();
+  function incident(point,direction,tint){
+    direction.set(0,0,0);
+    tint.set(0,0,0);
+    for(let i=0;i<lamps.length;i++){
+      const lamp=lamps[i];
+      if(!lamp.w)continue;
+      offset.set(lamp.x,lamp.y,lamp.z).sub(point);
+      const d=offset.length();
+      const power=lamp.w/(1+d*d*.006);
+      direction.addScaledVector(offset,power/Math.max(1,d));
+      tint.addScaledVector(hues[i],power);
+    }
+    direction.normalize();
+  }
+  function compose(camera,target,arc,flow){
+    forward.set(0,0,-1).applyQuaternion(camera.quaternion);
+    let sum=0;
+    for(const body of landmarks){
+      const node=body.node;
+      offset.subVectors(node.position,camera.position);
+      const distance=Math.max(.01,offset.length());
+      const extent=body.radius*node.scale.x/distance;
+      const facing=offset.dot(forward)/distance;
+      const central=THREE.MathUtils.smoothstep(facing+.16*Math.min(1,extent),.54,1);
+      body.weight=body.active ? central*THREE.MathUtils.smoothstep(extent,.08,.57) : 0;
+      if(node===target)body.weight=1;
+      sum+=body.weight;
+    }
+    const opening=flow?.presence??0;
+    const quiet=Math.min(1,.62*(arc?.intimacy??0)+.65*(arc?.build??0)+.8*opening);
+    for(const body of landmarks){
+      const compete=sum-body.weight;
+      const yieldToOthers=compete/(1+compete);
+      const subject=body.node===target ? 1 : flow?.visitor && body===mounts[1].body ? opening : 0;
+      const share=(1-.64*yieldToOthers)*(.61+.39*body.weight)*(1-.32*quiet);
+      body.exposure.value=share+(1-share)*subject;
+    }
+    offset.subVectors(target.position,camera.position).normalize();
+    framing.value.set(offset.x,offset.y,offset.z,Math.min(1,.6*sum+.7*quiet));
+  }
   const current={wave:field.tide.value,power:0,gather:0};
   const smooth = (value,goal,rate,dt) => value+(goal-value)*(1-Math.exp(-rate*dt));
   const wrap = (x,length) => x-length*Math.floor(x/length+.5);
@@ -40,14 +86,17 @@ window.createVoyage = function (THREE, scene) {
   Object.assign(field,shadow.uniforms);
   const local = new V();
   const landmarks = [
-    [window.makeOrrery,"eclipse"], [window.makePalace,"passage"],
-    [window.makePollinator], [window.makeArbor], [window.makeCetacean]
-  ].map(([build,cue],i)=>{
+    [window.makeOrrery,15,new V(1,.42,.12),"eclipse"],
+    [window.makePalace,19,new V(.15,.68,1),"passage"],
+    [window.makePollinator,13,new V(.43,.32,1)],
+    [window.makeArbor,17,new V(1,.24,.43)],
+    [window.makeCetacean,19,new V(.09,.55,1)]
+  ].map(([build,radius,hue,cue],i)=>{
     const node = new THREE.Group();
     node.name=cue || "resident-"+i;
     scene.add(node);
     const update=build(THREE,node,13+i*17);
-    const eclipseLight={value:0};
+    const eclipseLight={value:0},exposure={value:1};
     // The eye can enter any solid during free flight. Dissolve only the
     // nearest surfaces, keeping depth testing on the rest of the landmark.
     node.traverse(mesh=>{
@@ -55,21 +104,24 @@ window.createVoyage = function (THREE, scene) {
       if(!mat?.isShaderMaterial || mat.userData.nearFade)return;
       mat.userData.nearFade=true;
       mat.uniforms.uEclipseLight=eclipseLight;
+      mat.uniforms.uExposure=exposure;
       const coverage=mat.transparent?
         "gl_FragColor.a*=smoothstep(2.,9.,1./gl_FragCoord.w);" :
         `float nearCover=smoothstep(1.3,6.0,1./gl_FragCoord.w);
          if(nearCover<1. && nearCover<=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;`;
       mat.fragmentShader=mat.fragmentShader.replace(/void main\s*\(\s*\)/,'void shadeLandmark()')+`
-        uniform float uEclipseLight;
+        uniform float uEclipseLight,uExposure;
         void main(){
           shadeLandmark();
           ${coverage}
-          gl_FragColor.rgb*=mix(vec3(1.),vec3(.19,.27,.42),uEclipseLight);
+          gl_FragColor.rgb*=uExposure*mix(vec3(1.),vec3(.19,.27,.42),uEclipseLight);
         }
       `;
     });
-    return {node,update,cue,eclipseLight,active:false};
+    return {node,update,cue,radius,hue,eclipseLight,exposure,weight:0,active:false};
   });
+  const lamps=landmarks.map(()=>new THREE.Vector4(0,0,0,0));
+  const hues=landmarks.map(body=>body.hue);
 
   // Animals detach from their home sector during a ride. Their original
   // rig keeps animating, including on the approach and on departure.
@@ -291,7 +343,16 @@ window.createVoyage = function (THREE, scene) {
     return Math.max(pressure,crossing?.pressure(p)??0);
   }
   const common=`
-    uniform vec4 arc;
+    uniform vec4 arc, framing;
+    // The eye follows the swimmer through a pocket of still water.
+    // Keep colour at the edges, quiet surfaces behind and in front.
+    float atmosphere(vec3 p){
+      vec3 ray=p-cameraPosition;
+      float dist=max(.01,length(ray));
+      float clear=smoothstep(.93,.998,dot(ray,framing.xyz)/dist);
+      float farBank=smoothstep(12.,78.,dist);
+      return (1.-.78*clear)*(1.-.68*farBank)*(1.-.52*framing.w);
+    }
     uniform vec3 accents;
     uniform vec4 fronts[3],rhythm,chorus,tide,timbre;
     float tideAt(vec3 p){
@@ -419,6 +480,7 @@ window.createVoyage = function (THREE, scene) {
     key=(1.-smoothstep(34.,43.,abs(level)))*
       (1.-.88*cityShadow(normalize(p-cameraPosition)));
     glow=impact(p);
+    key*=.56*atmosphere(p);
   `,`
     float f=v+.12*sin(u*4.+t*.28)+.07*cos(v*9.-t*.38+u*6.);
     float wave=.5+.5*cos(37.*f+sin(u*8.+f*19.));
@@ -480,7 +542,7 @@ window.createVoyage = function (THREE, scene) {
     vec2 streamAxis=mod(30.-origin.xy,60.)-30.;
     p.xy+=streamAxis;
     glow=(.025+level*.28+.58*signal.a+impact(p)*.58)*(.3+.7*sin(u*3.14159));
-    glow*=1.-smoothstep(16.,29.,length(streamAxis));
+    glow*=.66*atmosphere(p)*(1.-smoothstep(16.,29.,length(streamAxis)));
     key=lane;
   `,`
     vec3 hot=vec3(1.,.49,.16), cold=vec3(.16,.76,1.);
@@ -549,14 +611,13 @@ window.createVoyage = function (THREE, scene) {
   }
   // Let a place keep a short memory of music heard nearby, even after
   // leaving its district. The distant silhouette is independent of LOD.
-  const radii=[15,19,13,17,19];
   function stream(camera,dt,tier) {
     refreshSites();
     camera.updateMatrixWorld();
     view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-    for(const [i,body] of landmarks.entries()){
+    for(const body of landmarks){
       bounds.center.copy(body.node.position);
-      bounds.radius=radii[i]*body.node.scale.x;
+      bounds.radius=body.radius*body.node.scale.x;
       body.node.visible=body.active && (body.rider===pilot.mount || view.intersectsSphere(bounds));
     }
 
@@ -609,7 +670,7 @@ window.createVoyage = function (THREE, scene) {
       float pull=timbre.w*(1.-smoothstep(10.,75.,distance(center,tide.xyz)));
       p.xz=spin(.28*pull-.24*arrival)*p.xz;
       p=center+p*falloff*(1.+.11*arrival-.085*pull);
-      glow=glow*(1.-.42*pull)+arrival*1.55;
+      glow=(glow*(1.-.42*pull)+arrival*1.55)*(.24+.76*atmosphere(p));
     `,surface,additive);
     // Each draw repeats one site for all its constituent parts.
     const attrib=new THREE.InstancedBufferAttribute(sites,4,false,parts);
@@ -762,6 +823,12 @@ window.createVoyage = function (THREE, scene) {
     key=theme;
     float running=pow(.5+.5*cos(8.*a+rib*.36-glide*1.4),12.);
     glow=edge*(.13+phase*.73+impact(p)*1.3+phrase.a*.76+running*(.21+phrase.b));
+    // One illuminated span travels through each bay. Leave the other
+    // ribs as silhouettes so the foreground can frame the next opening.
+    float span=cos(.39*rib+6.283*twist-glide*.48+side*1.15);
+    float light=smoothstep(.25,.98,span+.27*phrase.a);
+    float airspace=atmosphere(p);
+    glow*= (.08+.92*light)*(.14+.86*airspace);
     st=vec2(u,v);
     if(edge<1.)p.xy=mix(axis-origin.xy,p.xy,edge);
   `,`
@@ -797,7 +864,7 @@ window.createVoyage = function (THREE, scene) {
     pet.xy=spin(angle)*pet.xy;
     pet.yz=spin(bud*31.+.5*sin(t+bud))*pet.yz;
     p=center+pet*(.22+.74*hash(bud+8.))*season;
-    glow=(.55+air*.71+hit)*(smoothstep(-53.,-41.,z)*(1.-smoothstep(22.,29.,z)));
+    glow=atmosphere(p)*(.55+air*.71+hit)*(smoothstep(-53.,-41.,z)*(1.-smoothstep(22.,29.,z)));
     key=hash(bud);
   `,`
     float vein=exp(-abs(u-.5)*17.)+.35*pow(abs(u*2.-1.),5.);
@@ -823,7 +890,7 @@ window.createVoyage = function (THREE, scene) {
         p.xy=spin(.055*wave)*p.xy;
         p+=normalize(p+vec3(.001))*wave*.48;
         vec4 eye=modelViewMatrix*vec4(p,1.);
-        strength=(1.-smoothstep(21.,30.,length(p)))*smoothstep(.6,3.,-eye.z)*(.28+.4*hue+air*.64+wave*.95+rhythm.z*hue*.52);
+        strength=(.25+.75*atmosphere(p))*(1.-smoothstep(21.,30.,length(p)))*smoothstep(.6,3.,-eye.z)*(.28+.4*hue+air*.64+wave*.95+rhythm.z*hue*.52);
         gl_PointSize=clamp((7.+hue*37.+wave*26.)/max(1.,-eye.z),1.3,24.);
         gl_Position=projectionMatrix*eye;
       }`,
@@ -918,6 +985,11 @@ window.createVoyage = function (THREE, scene) {
     crossing?.update(t,music,tier,migration,origin,velocity,chorus.y*Math.max(0,1-chorus.x/3.6));
     current.power=field.timbre.value.x;current.gather=field.timbre.value.w;
     stage(t,camera,dt,intent,tier);
+    for(const [i,body] of landmarks.entries()){
+      const p=body.node.position;
+      const light=body.active ? THREE.MathUtils.smoothstep(body.node.scale.x,0,.6)*(1-body.eclipseLight.value) : 0;
+      lamps[i].set(p.x,p.y,p.z,light*(.78+.22*(arc?.level??0)));
+    }
     if(migration)chorus.w*=1-.48*migration.release;
     const visitor=pilot.mount?.body || landmarks[4];
     if(visitor.active)field.visitor.value.copy(visitor.node.position);
@@ -937,5 +1009,5 @@ window.createVoyage = function (THREE, scene) {
       +Math.sin(Math.hypot(x,z)*.66-t*.61)*.21+Math.sin(z*.067+.5)*7;
     return wrap(origin.y+eye.y-h,36);
   }
-  return {illuminate:flowers?.illuminate,current,tide:field.tide.value,timbre:field.timbre.value,get audienceLight(){return chorus.w;},shadow,pilot,mounts,respond,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,get music(){return music;},encounter,resumeTour,toggleHover,get hovering(){return flight.hovering;},get free(){return flight.free;},get glide(){return flight.glide;}, get distance(){return flight.distance;}};
+  return {compose,framing,lamps,hues,incident,illuminate:flowers?.illuminate,current,tide:field.tide.value,timbre:field.timbre.value,get audienceLight(){return chorus.w;},shadow,pilot,mounts,respond,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,get music(){return music;},encounter,resumeTour,toggleHover,get hovering(){return flight.hovering;},get free(){return flight.free;},get glide(){return flight.glide;}, get distance(){return flight.distance;}};
 };

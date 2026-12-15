@@ -410,3 +410,47 @@ test("a surfacing whale is selectable and control wins through the departure",()
     assert.ok(node.visible && node.position.length()<30 && node.scale.x>.1);
   }
 });
+
+test("staging shares light, leaves a ridden animal lit and never changes its pose",()=>{
+  const {world,camera,step}=flight();
+  const [moth,whale]=world.mounts;
+  step();
+  const target=new THREE.Group();
+  const lamp=whale.body;
+  lamp.active=true;
+  lamp.node.position.set(0,0,-8);
+  lamp.node.scale.setScalar(1);
+  moth.body.active=true;
+  moth.body.node.position.set(0,0,30);
+  moth.body.node.scale.setScalar(1);
+  const origin=world.origin.clone(),pose=lamp.node.position.clone();
+  world.compose(camera,target,null,null);
+  const alone=lamp.exposure.value;
+  moth.body.node.position.set(1,0,-8);
+  world.compose(camera,target,null,null);
+  assert.ok(lamp.exposure.value<alone);
+  const shared=lamp.exposure.value;
+  world.compose(camera,target,{intimacy:1,build:.6},null);
+  assert.ok(lamp.exposure.value<shared);
+  world.compose(camera,lamp.node,null,null);
+  assert.equal(lamp.exposure.value,1);
+  world.compose(camera,target,null,null);
+  assert.equal(lamp.exposure.value,shared);
+  assert.deepEqual(lamp.node.position,pose);
+  assert.deepEqual(world.origin,origin);
+});
+
+test("light from a passing landmark falls off and leaves no stale reflection",()=>{
+  const {world}=flight();
+  const direction=new THREE.Vector3(),tint=new THREE.Vector3();
+  const sample=x=>world.incident(new THREE.Vector3(x,0,0),direction,tint);
+  world.lamps[0].set(5,0,0,1);
+  sample(0);
+  assert.ok(direction.x>.99 && tint.x>tint.z);
+  const close=tint.x;
+  sample(50);
+  assert.ok(direction.x<-.99 && tint.x<close*.1);
+  world.lamps[0].w=0;
+  sample(0);
+  assert.equal(direction.length()+tint.length(),0);
+});
