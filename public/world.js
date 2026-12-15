@@ -249,7 +249,7 @@ function mountWorld(player, host = {}) {
     return (n >>> 0) / 4294967295;
   }
   const clamped = (v, min, max) => Math.min(max, Math.max(min, v));
-  const lead = makeJelly(1.52, 0xffb079, 0xff7055, 31, true);
+  const lead = makeJelly(orchard ? 1.07 : 1.52, 0xffb079, 0xff7055, 31, true);
   const juvenile = makeJelly(.43, TAXI.coral, TAXI.sand, 7, false);
   juvenile.group.visible = false;
   let incarnation=0;
@@ -705,6 +705,10 @@ function mountWorld(player, host = {}) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     const pixelCap = Math.min(scale, Math.max(1, devicePixelRatio || 1), Math.sqrt(1900000 / (w * h)));
+    if(orchard && renderer.capabilities.isWebGL2){
+      const samples=tier>=2 ? Math.min(4,renderer.capabilities.maxSamples) : 0;
+      if(rt.samples!==samples){rt.dispose();rt.samples=samples;}
+    }
     rt.setSize(Math.max(2, Math.round(w * pixelCap)), Math.max(2, Math.round(h * pixelCap)));
     glow.setSize(Math.max(2,rt.width>>1),Math.max(2,rt.height>>1));
     bright.uniforms.px.value.set(.5/rt.width,.5/rt.height);

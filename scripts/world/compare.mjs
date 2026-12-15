@@ -64,6 +64,8 @@ function scheduleError(r) {
 export function compareRuns(a, b, { tolerance = 1e-5, differentCurrents = false } = {}) {
   if (get(a, "version") !== VERSION || get(b, "version") !== VERSION)
     return fail("version", VERSION, [get(a, "version"), get(b, "version")])
+  const worldA=get(a,"summary.world")??"sea", worldB=get(b,"summary.world")??"sea"
+  if(worldA!==worldB)return fail("summary.world",worldA,worldB)
   for (const path of HEADERS) {
     const x = get(a, path), y = get(b, path)
     if (x === undefined || y === undefined || !same(x, y, 0)) return fail(path, x, y)

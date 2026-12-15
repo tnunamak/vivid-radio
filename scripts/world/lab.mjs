@@ -25,7 +25,9 @@ const saved=resume?replay.summary:null
 const [file,startArg="auto",secondsArg="6",size="390x844",variant="directed",tierArg="2",seedArg="17"]=resume
   ? ["--resume",saved.start,saved.seconds,saved.viewport.width+"x"+saved.viewport.height,saved.variant,saved.tier,saved.info.seed]
   : process.argv.slice(2)
-const encounter=saved?.encounter??process.env.ENCOUNTER??"passage"
+const orchard=replay ? replay.summary.world==="orchard" : process.env.ORCHARD==="1"
+const encounter=saved?.encounter??process.env.ENCOUNTER??(orchard?"migration":"passage")
+if(orchard && encounter!=="migration")throw Error("The Orchard uses migration timing")
 if(!["passage","eclipse","school","migration"].includes(encounter))throw Error("Unknown encounter")
 const [width,height]=size.split("x").map(Number), seconds=Number(secondsArg), tier=Number(tierArg), seed=Number(seedArg)
 if (!file || ![width,height,seconds,tier,seed].every(Number.isSafeInteger) ||
@@ -60,7 +62,7 @@ const source=replay?.version===2
 const commands=resume?branchCommands(source,ms,tail?JSON.parse(readFileSync(tail,"utf8")):undefined,context)
   :normalizeCommands(source,context)
 const route=commands.length?createHash("sha256").update(JSON.stringify(commands)).digest("hex").slice(0,8):"guide"
-const pathPrefix=(process.env.WORLD_OUTPUT??"runtime/world")+"/"+[id.slice(0,10),Math.round(start*1000),seconds,size,encounter,variant,tier,seed,fps,route,replay?"replay":"record",film?"film":"profile"].join("-")
+const pathPrefix=(process.env.WORLD_OUTPUT??"runtime/world")+"/"+(orchard?"orchard-":"")+[id.slice(0,10),Math.round(start*1000),seconds,size,encounter,variant,tier,seed,fps,route,replay?"replay":"record",film?"film":"profile"].join("-")
 mkdirSync(process.env.WORLD_OUTPUT??"runtime/world",{recursive:true})
 const out=mark===null?pathPrefix:mkdtempSync(pathPrefix+"-at"+ms+"-")
 if(mark===null)mkdirSync(out,{recursive:true})
@@ -141,8 +143,9 @@ try {
     }
     window.requestAnimationFrame=()=>1
   },{n:seed,tier,variant})
-  await page.goto("https://world.invalid/"+(process.env.ORCHARD==="1" ? "?world=orchard&seed="+seed : ""))
+  await page.goto("https://world.invalid/"+(orchard ? "?world=orchard&seed="+seed : ""))
   if(errors.length)throw Error(errors.join("\n"))
+  if(orchard && !await page.evaluate(()=>!!window.rig?.scene.getObjectByName("orchard haze")))throw Error("Orchard failed to mount")
   const info=await page.evaluate(async ({sheet,frames,seed,warmup,commands,saved,observe})=>{
     const {renderer,rt}=window.rig
     const gl=renderer.getContext(), ext=gl.getExtension("WEBGL_debug_renderer_info")
@@ -343,7 +346,7 @@ try {
       const counts=samples.map(s=>s[name])
       resources[name]={first:counts[0],peak:Math.max(...counts),last:counts.at(-1)}
     }
-    const summary={encounter,resources,observed:process.env.OBSERVE,viewport:{width,height},out,info,film,start,seconds,fps,tier,variant,warmup,lifts:sheet.lifts.length,beats:samples.at(-1).beat-samples[0].beat,medianAndP95:stats}
+    const summary={world:orchard?"orchard":"sea",encounter,resources,observed:process.env.OBSERVE,viewport:{width,height},out,info,film,start,seconds,fps,tier,variant,warmup,lifts:sheet.lifts.length,beats:samples.at(-1).beat-samples[0].beat,medianAndP95:stats}
     const report={version:2,summary,sheet,commands,tape:result.tape,frames:frames.slice(warmup),samples}
     if(mark!==null){
       report.checkpoint=seal(report,ms)
