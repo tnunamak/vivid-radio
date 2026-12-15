@@ -26,7 +26,8 @@
     "world:upgrade": "node scripts/world/upgrade.mjs",
     "world:overlap": "npm run world:build --silent && node scripts/world/overlap.mjs",
     "world:lifecycle": "npm run world:build --silent && node scripts/world/lifecycle.mjs",
-    "world:verify": "npm run world:build --silent && node scripts/world/verify.mjs"
+    "world:verify": "npm run world:build --silent && node scripts/world/verify.mjs",
+    "world:pair": "npm run world:build --silent && node scripts/world/pair.mjs"
   },
   "dependencies": {
     "express": "^4.21.0",
