@@ -12,7 +12,7 @@ test("a sustained step survives, silence and isolated clicks have no lift",()=>{
   pcm[8000*3]=32000
   assert.deepEqual(analyze("click",pcm).lifts,[])
   pcm.fill(12000,8000*4)
-  assert.deepEqual(analyze("step",pcm).lifts,[{atMs:4000,strength:1}])
+  assert.deepEqual(analyze("step",pcm).lifts.map(({atMs,strength})=>({atMs,strength})),[{atMs:4000,strength:1}])
 })
 test("reject cross-song reuse, non-finite clocks and overlapping or unordered events",()=>{
   for(const t of [-1,Infinity,NaN])assert.throws(()=>direction(sheet,"song",t))

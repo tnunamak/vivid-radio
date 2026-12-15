@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const THREE = require("three");
 
-const modules = ["weather", "orrery", "palace", "pollinator", "arbor", "cetacean", "shoal", "flock", "migration", "pilot", "voyage"];
+const modules = ["weather", "orrery", "palace", "pollinator", "arbor", "cetacean", "shoal", "flock", "migration", "choir", "crossing", "pilot", "voyage"];
 function load(window, name) {
   window.window = window;
   const filename = "public/" + name + ".js";
@@ -117,7 +117,7 @@ test("coasting preserves a chosen heading until the listener recenters", () => {
 test("the guided route threads the opening in the first city across different tempos",()=>{
   for(const kick of [0,.55,1]){
     const {world,step,scene}=flight();
-    const city=scene.children[1];
+    const city=scene.getObjectByName("passage");
     for(let i=0;i<900;i++){
       step({bands:{kick,pres:.3,air:.1}});
       if(world.origin.z<=-67) break;
@@ -171,7 +171,7 @@ test("returning across districts restores the skyline and its musical growth in 
 test("turning away culls the city without losing its world position",()=>{
   const {scene,camera,step}=flight();
   step({dt:0});
-  const city=scene.children[1];
+  const city=scene.getObjectByName("passage");
   assert.ok(city.visible);
   const start=city.position.clone();
   camera.lookAt(0,0,20);
@@ -331,7 +331,7 @@ test("turning the camera and hiding a drawn solid cannot steer the rider through
   world.origin.set(3.6,10.4,-18);
   world.pilot.aim=new THREE.Quaternion();
   camera.lookAt(100,30,100);
-  const sun=scene.children[0], local=sun.worldToLocal.bind(sun);
+  const sun=scene.getObjectByName("eclipse"), local=sun.worldToLocal.bind(sun);
   let draws=0;
   sun.worldToLocal=point=>{
     draws++;
@@ -349,7 +349,7 @@ test("turning the camera and hiding a drawn solid cannot steer the rider through
 test("passage shade follows both physical mouths and clears on distance or seek", () => {
   const {scene,camera,world,step}=flight();
   const u=world.shadow.uniforms;
-  const city=scene.children[1];
+  const city=scene.getObjectByName("passage");
   const intent={passage:{shade:.75}};
   step();
   camera.position.copy(city.position);

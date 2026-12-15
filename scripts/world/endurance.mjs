@@ -37,7 +37,7 @@ try {
   ]))
   const env = { ...process.env }
   for (const key of INHERITED) delete env[key]
-  Object.assign(env, { ENCOUNTER: "passage", FILM: "0", FPS: String(FPS), COMMANDS: input, WORLD_OUTPUT: dir })
+  Object.assign(env, { ENCOUNTER: process.env.ENCOUNTER || "passage", FILM: "0", FPS: String(FPS), COMMANDS: input, WORLD_OUTPUT: dir })
   const stdout = execFileSync(process.execPath,
     ["scripts/world/lab.mjs", master, String(START), String(SECONDS), SIZE, "directed", String(TIER)],
     { encoding: "utf8", env, timeout: 600000, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "inherit"] })

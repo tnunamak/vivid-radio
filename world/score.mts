@@ -1,6 +1,7 @@
+import {texture, readTexture, type Texture} from "./phrasing.mjs"
 // Analysis is done once, off the render path. A lift is a sustained change
-// in recorded energy. It is deliberately not labelled a chorus or a beat.
-export type Lift = Readonly<{ atMs: number, strength: number }>
+// in energy or a sustained shift out of the bass register. Neither is a chorus label.
+export type Lift = Readonly<{ atMs: number, strength: number, texture?:Texture }>
 export type Score = Readonly<{
   version: 1, recording: string, durationMs: number, lifts: readonly Lift[]
 }>
@@ -9,12 +10,12 @@ export function score(recording: string, durationMs: number, lifts: readonly Lif
   if (!recording || !Number.isSafeInteger(durationMs) || durationMs <= 0 || durationMs > 3600000)
     throw RangeError("Invalid recording or duration")
   let previous = -Infinity
-  const cues = lifts.map(({atMs,strength}) => {
+  const cues = lifts.map(({atMs,strength,texture}) => {
     if (!Number.isSafeInteger(atMs) || atMs < 0 || atMs >= durationMs ||
         atMs - previous < 8000 || !(strength > 0 && strength <= 1) || !Number.isFinite(strength))
       throw RangeError("Invalid or overlapping lift")
     previous = atMs
-    return Object.freeze({atMs,strength})
+    return Object.freeze(texture===undefined ? {atMs,strength} : {atMs,strength,texture:readTexture(texture)})
   })
   return Object.freeze({version:1, recording, durationMs, lifts:Object.freeze(cues)})
 }
@@ -22,10 +23,17 @@ export function score(recording: string, durationMs: number, lifts: readonly Lif
 export function analyze(recording: string, pcm8k: Int16Array): Score {
   const hop = 800 // 100 ms, mono, signed 16 bit
   const n = Math.floor(pcm8k.length/hop)
-  const energy = new Float64Array(n)
+  const energy = new Float64Array(n), bassShare = new Float64Array(n)
+  let low=0
   for (let i=0; i<n; i++) {
-    let sum=0
-    for (let j=i*hop; j<(i+1)*hop; j++) sum += (pcm8k[j]!/32768)**2
+    let sum=0, bass=0
+    for (let j=i*hop; j<(i+1)*hop; j++){
+      const sample=pcm8k[j]!/32768
+      low+=.124*(sample-low)
+      bass+=low*low
+      sum+=sample*sample
+    }
+    bassShare[i]=Math.min(1,bass/(sum+1e-9))
     energy[i]=sum/hop
   }
   // Compare trimmed means so a lone drum transient cannot win.
@@ -39,13 +47,21 @@ export function analyze(recording: string, pcm8k: Int16Array): Score {
   const candidates: Lift[]=[]
   for (let i=20; i<=n-14; i++) {
     const after=level(i,i+14), before=level(i-20,i)
-    if (after < -38 || after-before < 4 || energy[i]! < 10**((after-5)/10)) continue
-    candidates.push({atMs:i*100,strength:after-before})
+    if(after < -38 || energy[i]! < 10**((after-5)/10))continue
+    if(after-before>=4){
+      candidates.push({atMs:i*100,strength:after-before})
+      continue
+    }
+    // A new upper register can enter at the same loudness. Require a
+    // sustained separation across both windows, not just a missing kick.
+    if(before < -38 || after<before-2 || bassShare[i-1]!-bassShare[i]!<.18)continue
+    const shift=bassShare.slice(i-20,i).sort()[4]!-bassShare.slice(i,i+14).sort()[10]!
+    if(shift>.32)candidates.push({atMs:i*100,strength:4+5*shift})
   }
   const selected:Lift[]=[]
   for (const cue of candidates.sort((a,b)=>b.strength-a.strength)) {
     if (selected.every(other=>Math.abs(other.atMs-cue.atMs)>=8000))
-      selected.push({...cue,strength:Math.min(1,cue.strength/14)})
+      selected.push({...cue,texture:texture(pcm8k,cue.atMs),strength:Math.min(1,cue.strength/14)})
   }
   return score(recording, Math.ceil(pcm8k.length/8), selected.sort((a,b)=>a.atMs-b.atMs))
 }

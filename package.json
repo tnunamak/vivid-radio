@@ -20,6 +20,7 @@
     "world:passage": "npm run world:build --silent && node scripts/world/passage-check.mjs",
     "world:cuts": "npm run world:build --silent && node scripts/world/passage-cuts.mjs",
     "world:gestures": "npm run world:build --silent && node scripts/world/gesture-check.mjs",
+    "world:migrations": "npm run world:build --silent && node scripts/world/migration-check.mjs",
     "world:upgrade": "node scripts/world/upgrade.mjs",
     "world:overlap": "npm run world:build --silent && node scripts/world/overlap.mjs",
     "world:lifecycle": "npm run world:build --silent && node scripts/world/lifecycle.mjs",

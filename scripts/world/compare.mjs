@@ -61,7 +61,7 @@ function scheduleError(r) {
 
 // Returns null when the reports agree, otherwise the first mismatch.
 // Expected is a, actual is b. Missing or unusable inputs fail closed.
-export function compareRuns(a, b, { tolerance = 1e-5 } = {}) {
+export function compareRuns(a, b, { tolerance = 1e-5, differentCurrents = false } = {}) {
   if (get(a, "version") !== VERSION || get(b, "version") !== VERSION)
     return fail("version", VERSION, [get(a, "version"), get(b, "version")])
   for (const path of HEADERS) {
@@ -80,6 +80,9 @@ export function compareRuns(a, b, { tolerance = 1e-5 } = {}) {
     if (!sb) continue
     common++
     for (const field of FIELDS) {
+      // In a migration A/B the wave physically moves the neighbours
+      // that carry the answer. Their glow count is itself an outcome.
+      if (differentCurrents && field === "answering") continue
       if (!Object.hasOwn(sa, field) || !Object.hasOwn(sb, field))
         return mismatch(a, sa.tick, field, sa[field], sb[field])
       if (!fieldSame(field, sa[field], sb[field], tolerance))

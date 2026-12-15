@@ -23,8 +23,8 @@ window.createShoal = function(THREE, animals, simulate=createSwimmers) {
   function prepare(selected,origin,dt){
     sim.prepare(selected ? ids.get(selected) : -1,origin,dt);
   }
-  function update(origin,velocity,selected,t,dt,music,stroke,look,audience){
-    sim.step(origin,velocity,t,dt,music,stroke,audience);
+  function update(origin,velocity,selected,t,dt,music,stroke,look,audience,current){
+    sim.step(origin,velocity,t,dt,music,stroke,audience,current);
     for(const {j,swim:b} of bodies){
       if(!b.active)continue;
       j.group.position.set(b.x,b.y,b.z);

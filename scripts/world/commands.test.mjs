@@ -26,7 +26,12 @@ test("diagnostics report only commands applied through the first failing tick",(
   const other=structuredClone(report)
   other.samples[0].cameraQuaternion[3]=-1
   assert.equal(compareRuns(report,other),null)
+  other.samples[0].answering=1
+  assert.equal(compareRuns(report,other).field,"answering")
+  assert.equal(compareRuns(report,other,{differentCurrents:true}),null)
   other.samples[1].follow="whale"
+  assert.equal(compareRuns(report,other,{differentCurrents:true}).field,"follow")
+  other.samples[0].answering=0
   assert.deepEqual(compareRuns(report,other),{tick:5,field:"follow",expected:null,actual:"whale",commands:[down]})
 })
 

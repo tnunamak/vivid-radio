@@ -84,8 +84,10 @@ function createSwimmers(capacity) {
     }
   }
   /** @param {Point3} origin @param {Point3} velocity @param {number} t
-   * @param {number} dt @param {{mid:number,reset?:boolean,beat?:boolean,kick?:number,drop?:boolean}} music @param {(phase:number)=>number} stroke */
-  function step(origin,velocity,t,dt,music,stroke,audience=false){
+   * @param {number} dt @param {{mid:number,reset?:boolean,beat?:boolean,kick?:number,drop?:boolean}} music @param {(phase:number)=>number} stroke
+   * @param {boolean} audience
+   * @param {{wave:Point3 & {w:number},power:number,gather:number}|null} current */
+  function step(origin,velocity,t,dt,music,stroke,audience=false,current=null){
     const dx=origin.x-last.x,dy=origin.y-last.y,dz=origin.z-last.z;
     last.x=origin.x;last.y=origin.y;last.z=origin.z;
     relay(dt,music,audience);
@@ -104,6 +106,16 @@ function createSwimmers(capacity) {
       b.vx+=(Math.cos(a)*1.32*thrust-b.vx)*ease;
       b.vy+=(.89*Math.sin(.47*t+b.seed)*thrust-b.vy)*ease;
       b.vz+=((-1.15+Math.sin(a)*1.54)*thrust-b.vz)*ease;
+      // Move into a current, then ride its expanding edge. A larger bell
+      // takes longer to turn. Only the unpiloted animals receive this force.
+      if(current && current.power>0){
+        const {wave,power,gather}=current;
+        const x=b.x-dx-wave.x,y=b.y-dy-wave.y,z=b.z-dz-wave.z;
+        const r=Math.hypot(x,y,z), distance=r-wave.w;
+        const push=power*13*Math.exp(-.089*distance*distance);
+        const impulse=(push-gather*2.2)*dt/(Math.max(1,r)*(.6+.4*b.radius));
+        b.vx+=x*impulse;b.vy+=y*impulse;b.vz+=z*impulse;
+      }
       const half=17+5*(b.seed%3);
       b.x=wrap(b.x-dx+b.vx*dt,half);
       b.y=wrap(b.y-dy+b.vy*dt,half);

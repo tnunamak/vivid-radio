@@ -5,10 +5,14 @@ window.createVoyage = function (THREE, scene) {
   const flight=window.createPilot(THREE);
   const {origin,velocity,brake,resumeTour,toggleHover}=flight;
   let music = Object.freeze({bass:0,mid:0,air:0,energy:0,pulse:0,count:0});
+  const crossing=window.createCrossing?.(THREE,scene);
   const field = {
+    tide:{value:crossing?.wave??new THREE.Vector4(0,0,0,-100)},
+    timbre:{value:crossing?.color??new THREE.Vector4(0,0,0,0)},
     origin:{value:origin}, clock:{value:0}, low:{value:0}, voice:{value:0},
     air:{value:0}, pulse:{value:0}, front:{value:-10}, source:{value:new V()},
   };
+  const current={wave:field.tide.value,power:0,gather:0};
   const smooth = (value,goal,rate,dt) => value+(goal-value)*(1-Math.exp(-rate*dt));
   const wrap = (x,length) => x-length*Math.floor(x/length+.5);
   const seed = n => { const k=Math.sin(n*35.13+7.01)*46131.72; return k-Math.floor(k); };
@@ -39,26 +43,31 @@ window.createVoyage = function (THREE, scene) {
     [window.makePollinator], [window.makeArbor], [window.makeCetacean]
   ].map(([build,cue],i)=>{
     const node = new THREE.Group();
+    node.name=cue || "resident-"+i;
     scene.add(node);
     const update=build(THREE,node,13+i*17);
+    const eclipseLight={value:0};
     // The eye can enter any solid during free flight. Dissolve only the
     // nearest surfaces, keeping depth testing on the rest of the landmark.
     node.traverse(mesh=>{
       const mat=mesh.material;
       if(!mat?.isShaderMaterial || mat.userData.nearFade)return;
       mat.userData.nearFade=true;
-      if(mat.transparent){
-        mat.fragmentShader=mat.fragmentShader.replace(/void main\s*\(\s*\)/,'void shadeLandmark()')+`
-          void main(){ shadeLandmark(); gl_FragColor.a*=smoothstep(2.,9.,1./gl_FragCoord.w); }
-        `;
-        return;
-      }
-      mat.fragmentShader=mat.fragmentShader.replace(/void main\s*\(\s*\)\s*\{/, `void main(){
-        float nearCover=smoothstep(1.3,6.0,1./gl_FragCoord.w);
-        if(nearCover<1. && nearCover<=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;
-      `);
+      mat.uniforms.uEclipseLight=eclipseLight;
+      const coverage=mat.transparent?
+        "gl_FragColor.a*=smoothstep(2.,9.,1./gl_FragCoord.w);" :
+        `float nearCover=smoothstep(1.3,6.0,1./gl_FragCoord.w);
+         if(nearCover<1. && nearCover<=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;`;
+      mat.fragmentShader=mat.fragmentShader.replace(/void main\s*\(\s*\)/,'void shadeLandmark()')+`
+        uniform float uEclipseLight;
+        void main(){
+          shadeLandmark();
+          ${coverage}
+          gl_FragColor.rgb*=mix(vec3(1.),vec3(.19,.27,.42),uEclipseLight);
+        }
+      `;
     });
-    return {node,update,cue,active:false};
+    return {node,update,cue,eclipseLight,active:false};
   });
 
   // Animals detach from their home sector during a ride. Their original
@@ -134,6 +143,7 @@ window.createVoyage = function (THREE, scene) {
     shadow.uniforms.shadeDepth.value=0;
     for(const [i,body] of landmarks.entries()){
       const {node,update}=body;
+      body.eclipseLight.value=0;
       if(body.rider && (pilot.mount===body.rider || body.rider.departure>0)){
         body.active=node.visible=true;
         node.updateMatrixWorld();
@@ -155,6 +165,13 @@ window.createVoyage = function (THREE, scene) {
       node.scale.setScalar(site.scale*(body.rider?THREE.MathUtils.smoothstep(body.rider.arrival,0,1):1));
       node.position.copy(site.position);
       node.rotation.set(0,site.yaw,site.roll);
+      const flow=intent?.migration;
+      if(flow && crossing && !body.rider){
+        const w=crossing.wave, p=node.position;
+        const range=Math.hypot(p.x-w.x,p.y-w.y,p.z-w.z);
+        body.eclipseLight.value=(1-THREE.MathUtils.smoothstep(range,16,48))*
+          Math.max(flow.sails,flow.vault)*flow.presence*(.51+.43*flow.gather);
+      }
       const ahead=-node.position.z;
       const weight=THREE.MathUtils.smoothstep(ahead,2,14)*
         (1-THREE.MathUtils.smoothstep(ahead,26,40))*
@@ -245,16 +262,20 @@ window.createVoyage = function (THREE, scene) {
       const age=f.w-Math.hypot(p.x-f.x,p.y-f.y,p.z-f.z);
       if(age>=0)pressure=Math.max(pressure,Math.exp(-age*.38)*(1-f.w/32));
     }
-    return pressure;
+    return Math.max(pressure,crossing?.pressure(p)??0);
   }
   const common=`
-    uniform vec4 fronts[3],rhythm,chorus;
+    uniform vec4 fronts[3],rhythm,chorus,tide,timbre;
+    float tideAt(vec3 p){
+      float d=distance(p,tide.xyz)-tide.w;
+      return timbre.x*exp(-.089*d*d);
+    }
     uniform float fan;
     uniform sampler2D score;
     uniform float wakeSize, clock, low, voice, air, pulse, front, glide;
     uniform vec3 origin,source,swimmer,visitor,driftSpeed,sunlight;
     float hash(float f){return fract(sin(f*17.13+4.31)*438.435);}
-    float impact(vec3 p){float d=length(p-source)-front;float result=exp(-d*d*.17);
+    float impact(vec3 p){float d=length(p-source)-front;float result=max(tideAt(p),exp(-d*d*.17));
       for(int k=0;k<3;k++){
         float radius=fronts[k].w;
         float x=abs(length(p-fronts[k].xyz)-radius);
@@ -560,16 +581,24 @@ window.createVoyage = function (THREE, scene) {
       float gene=site.w;
       float size=6.+7.*hash(gene*275.);
       float falloff=1.-smoothstep(range-18.,range,length(center));
-      float form=floor(gene*4.);
+      // Adjacent places share a silhouette family and palette. Keep each
+    // district's local seed for the proportions and fine ornament.
+      vec3 basin=floor((site.xyz+66.)/132.);
+      float family=mod(basin.x+2.*basin.y-basin.z,4.);
+      float form=family;
       float fire=impact(center);
-      key=gene;
+      key=(family+.17+.66*gene)*.25;
       ${shape}
       // Neighbouring sites share a regional up axis, even across cell boundaries.
-      vec3 region=floor((site.xyz+66.)/132.);
+      vec3 region=basin;
       float tilt=dot(region,vec3(.72,1.15,-.51));
       p.xy=spin(tilt+gene*.28)*p.xy;
       p.yz=spin(.3*sin(tilt)+.14*gene)*p.yz;
-      p=center+p*falloff;
+      float arrival=tideAt(center+p);
+      float pull=timbre.w*(1.-smoothstep(10.,75.,distance(center,tide.xyz)));
+      p.xz=spin(.28*pull-.24*arrival)*p.xz;
+      p=center+p*falloff*(1.+.11*arrival-.085*pull);
+      glow=glow*(1.-.42*pull)+arrival*1.55;
     `,surface,additive);
     // Each draw repeats one site for all its constituent parts.
     const attrib=new THREE.InstancedBufferAttribute(sites,4,false,parts);
@@ -863,7 +892,11 @@ window.createVoyage = function (THREE, scene) {
     dustGeo.setDrawRange(0,tier===0?2600:count);
     streamers.visible=dt>0 && velocity.lengthSq()>.4 && (pilot.following || manual || steering);
     field.wakeSize.value=pilot.mount?pilot.mount.span*.36:1.35;
+    const migration=intent?.migration;
+    crossing?.update(t,music,tier,migration,origin,velocity,chorus.y*Math.max(0,1-chorus.x/3.6));
+    current.power=field.timbre.value.x;current.gather=field.timbre.value.w;
     stage(t,camera,dt,intent,tier);
+    if(migration)chorus.w*=1-.48*migration.release;
     const visitor=pilot.mount?.body || landmarks[4];
     if(visitor.active)field.visitor.value.copy(visitor.node.position);
     else field.visitor.value.set(0,0,100);
@@ -878,5 +911,5 @@ window.createVoyage = function (THREE, scene) {
       +Math.sin(Math.hypot(x,z)*.66-t*.61)*.21+Math.sin(z*.067+.5)*7;
     return wrap(origin.y+eye.y-h,36);
   }
-  return {get audienceLight(){return chorus.w;},shadow,pilot,mounts,respond,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,get music(){return music;},encounter,resumeTour,toggleHover,get hovering(){return flight.hovering;},get free(){return flight.free;},get glide(){return flight.glide;}, get distance(){return flight.distance;}};
+  return {current,tide:field.tide.value,timbre:field.timbre.value,get audienceLight(){return chorus.w;},shadow,pilot,mounts,respond,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,get music(){return music;},encounter,resumeTour,toggleHover,get hovering(){return flight.hovering;},get free(){return flight.free;},get glide(){return flight.glide;}, get distance(){return flight.distance;}};
 };

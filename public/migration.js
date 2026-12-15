@@ -37,6 +37,10 @@ window.createMigration = function(THREE,batch,field){
     float x=u*2.-1., tip=abs(x);
     vec3 right=normalize(cross(ahead,abs(ahead.y)>.99 ? vec3(0.,0.,1.) : vec3(0.,1.,0.)));
     vec3 top=cross(right,ahead);
+    float shock=tideAt(center);
+    vec3 away=center-tide.xyz;
+    center+=away/max(.1,length(away))*(shock*2.3-timbre.w*.88);
+    turn+=side*shock*.7;
     vec3 evade=center-swimmer-driftSpeed*.24;
     float danger=1.-smoothstep(1.,i<6.?3.6:6.,length(evade));
     center+=evade/max(.08,length(evade))*danger*(i<6.?2.:3.5);
@@ -47,7 +51,7 @@ window.createMigration = function(THREE,batch,field){
     p=center+(right*wing.x+ahead*chord+top*wing.y)*fadeOut*(i<6.?1.72:1.64-.12*member);
     st=vec2(tip,v);
     key=seed;
-    glow=.4+.26*flap+.48*danger+impact(center)*.7+rhythm.y*.62+.69*abs(turn);
+    glow=.4+.84*shock+.26*flap+.48*danger+impact(center)*.7+rhythm.y*.62+.69*abs(turn);
   `,`
     float edge=pow(v,10.)+pow(1.-v,14.)+.54*pow(u,5.);
     float pores=pow(.5+.5*cos(u*82.+v*4.),9.)*smoothstep(.21,.86,v);
@@ -81,13 +85,16 @@ window.createMigration = function(THREE,batch,field){
     vec3 dir=length(course.xyz)>.01 ? normalize(course.xyz) : vec3(0.,0.,-1.);
     vec3 right=normalize(cross(dir,abs(dir.y)>.99 ? vec3(0.,0.,1.) : vec3(0.,1.,0.)));
     vec3 lift=cross(right,dir);
+    float wake=tideAt(center);
+    center+=lift*(wake*1.9-timbre.w*.83);
+    bank+=wake*.66;
     float roll=(bank*1.18+alarm*.62)*sign(s-.5);
     vec3 span=right*cos(roll)+lift*sin(roll);
     float x=u*2.-1.;
     p=center+size*(span*x+dir*((v-.5)*(.64-.52*abs(x))-.48*abs(x))
       +lift*(.67*wing+.25)*abs(x));
     float glint=pow(max(0.,dot(normalize(cross(span,dir)),sunlight)),6.);
-    glow=passage*(.44+.56*rhythm.y+.31*wing+.38*s+air*.49+d+alarm*.65+bank*(.45+glint*1.8));
+    glow=passage*(.44+wake*1.7+.56*rhythm.y+.31*wing+.38*s+air*.49+d+alarm*.65+bank*(.45+glint*1.8));
     key=clan+bank*.46;
   `,`
     vec3 metal=mix(vec3(.27,.8,1.),vec3(1.,.58,.22),step(.5,key));

@@ -47,7 +47,7 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
     const swim = { phase: { value: 0 }, amp: { value: 0 }, drag: { value: new THREE.Vector3() } };
     const bellMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { visibility, uAnswerAge, uSun:{value:sunDir}, uPercussion:percussion, uLevel: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Vector3().fromArray(new THREE.Color(cA).toArray()) }, uWarm: { value: halo ? 1 : .08 },
+      uniforms: { visibility, uSong:{value:new THREE.Vector3()}, uAnswerAge, uSun:{value:sunDir}, uPercussion:percussion, uLevel: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Vector3().fromArray(new THREE.Color(cA).toArray()) }, uWarm: { value: halo ? 1 : .08 },
         uSwim: swim.phase, uAmp: swim.amp, uDrag: swim.drag },
       vertexShader: `varying vec3 vN; varying vec3 vP; varying vec3 vLocal;
         uniform float uTime;uniform float uLevel;uniform float uSwim;uniform float uAmp;
@@ -66,7 +66,7 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
         gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `varying vec3 vN; varying vec3 vP; varying vec3 vLocal;
         uniform vec3 uSun; ${ANSWER_GLSL}
-        uniform vec4 uPercussion; uniform float uLevel; uniform float uTime; uniform float uWarm; uniform vec3 uTint; uniform float visibility;
+        uniform vec4 uPercussion; uniform vec3 uSong; uniform float uLevel; uniform float uTime; uniform float uWarm; uniform vec3 uTint; uniform float visibility;
         uniform float uSwim; uniform float uAmp; uniform vec3 uDrag;
         ${JSTROKE_GLSL}
         void main(){
@@ -110,6 +110,15 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
           c+=mix(vec3(.4,.8,1.),pearl,uWarm)*lee*(skirt*.32+rim*.4)*(.5+.5*jet)*.8;
           c+=mix(uTint,pearl,.55)*(surge*(.74+radial)+uPercussion.y*edge*.95+uPercussion.z*cell*rim);
           c+=vec3(.29,.62,.81)*uPercussion.w*veins;
+          // Eight paired photophores, with a pulse running through their canals.
+          // Pitch moves their light from the skirt to the crown.
+          float node=cos(8.*ang+.32*sin(h*5.));
+          float lift=.28+.52*uSong.x;
+          float arc=h-lift-.11*cos(4.*ang+uSwim*.33);
+          float pearls=exp(-96.*arc*arc-13.*(1.-node));
+          float nerve=exp(-18.*abs(arc-1.12*(uSong.y-.5)))*rib;
+          vec3 hue=mix(vec3(1.,.32,.094),vec3(.08,1.,.93),.5+.54*uSong.x);
+          c+=hue*(pearls*(.52+1.5*uSong.y)+nerve*.98)*uSong.z;
           // The lantern lights first. Fine canals carry the colour to the hem.
           vec3 response=mix(vec3(.14,1.,.83),pearl,lantern);
           c+=response*downBell(h)*(.36+1.25*lantern+2.6*veins+rim*.72+edge*1.18);
@@ -262,6 +271,7 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
       animate(t, dt, pose, music, light) {
         const { pressure, ripple, beatEnv, slowLevel, ready, reduced, main } = light;
         uAnswerAge.value = reduced ? 5 : pose.age;
+        bellMat.uniforms.uSong.value.set(light.pitch??0,beatEnv??0,reduced?0:Math.min(1,(music.mid??0)*1.8+(music.air??0)*.6));
         percussion.value.set(pressure, music.snare, music.shimmer, music.swell);
         const level = ready ? .78 : .18 + slowLevel*.32 + pressure*.32 + pose.glow*.26;
         animateBell(parts, t, dt, reduced ? 0 : ripple*.038, level, reduced, main, pose, beatEnv);

@@ -10,6 +10,7 @@ import { createHash } from "node:crypto"
 import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { analyze, score } from "../../runtime/world/core/score.mjs"
+import { arrange, perform } from "../../runtime/world/core/migration.mjs"
 import { direction, present } from "../../runtime/world/core/direction.mjs"
 
 const {REPLAY,CHECKPOINT_MS}=process.env
@@ -24,7 +25,7 @@ const [file,startArg="auto",secondsArg="6",size="390x844",variant="directed",tie
   ? ["--resume",saved.start,saved.seconds,saved.viewport.width+"x"+saved.viewport.height,saved.variant,saved.tier,saved.info.seed]
   : process.argv.slice(2)
 const encounter=saved?.encounter??process.env.ENCOUNTER??"passage"
-if(!["passage","eclipse","school"].includes(encounter))throw Error("Unknown encounter")
+if(!["passage","eclipse","school","migration"].includes(encounter))throw Error("Unknown encounter")
 const [width,height]=size.split("x").map(Number), seconds=Number(secondsArg), tier=Number(tierArg), seed=Number(seedArg)
 if (!file || ![width,height,seconds,tier,seed].every(Number.isSafeInteger) ||
     !/^[0-9]+x[0-9]+$/.test(size) || width<100 || height<100 || width*height>4200000 ||
@@ -66,12 +67,18 @@ const ticks=warmup+count*stride
 const lightFrames=new Set(process.env.LIGHT_FRAMES?.split(",").map(Number))
 for(const i of lightFrames)if(!Number.isInteger(i)||i<0||i>=count)throw Error("Invalid LIGHT_FRAMES index")
 const lights=[]
-const clip=replay?null:ff(["-ss",String(start-warmup/60),"-i",file,"-t",String(seconds+warmup/60+.2),"-ac","1","-ar","44100","-f","wav","-"])
+const clip=replay?null:ff(["-ss",Math.max(0,start-warmup/60).toFixed(9),"-i",file,"-t",String(seconds+warmup/60+.2),"-ac","1","-ar","44100","-f","wav","-"])
+const plan=arrange(sheet)
 const frames=Array.from({length:ticks},(_,i)=>{
   const time=start+(i-warmup)/60
   const cue=direction(sheet,id,time*1000)
   const policy={encounter:encounter==="school"?"passage":encounter,manual:false,reduced:variant==="reduced"}
   const view=present(variant==="base"?null:cue,policy)
+  if(encounter==="migration"){
+    const heard=variant==="shifted" ? (time>=1.5?direction(sheet,id,time*1000-1500):null)
+      : ["base","reduced","unscored"].includes(variant)?null:cue
+    return {time,cue,view:{...view,migration:perform(plan,id,heard)}}
+  }
   // Alter only the requested encounter. Keep the lens, weather and other schools on time.
   if(variant==="unscored" || variant==="shifted"){
     const delayed=variant==="shifted" && time>=1.5 ? direction(sheet,id,time*1000-1500) : null
@@ -94,7 +101,7 @@ const read=path=>readFileSync(path,"utf8")
 // Supply the optional composition root argument. Never rewrite a
 // shader, sensor, animation loop or timing decision in the test runner.
 const hostSlot="/* world host */"
-const template=read("public/index.html")
+const template=read("public/index.html").replace(' data-encounter="migration"','')
 if(template.split(hostSlot).length!==2)throw Error("Missing or duplicate world host")
 const shell=variant==="candidate" ? template.replace("<html ",`<html data-encounter="${encounter==="school"?"passage":encounter}" `) : template
 const html=shell.replace(hostSlot,"window.labHost")
@@ -110,7 +117,7 @@ try {
     const u=new URL(route.request().url()), path=u.pathname
     if(u.origin!=="https://world.invalid")return route.abort()
     if(path==="/")return route.fulfill({contentType:"text/html",body:html})
-    if(/^\/api\/direction-v1\/(score|direction|live)\.mjs$/.test(path))
+    if(/^\/api\/direction-v1\/(score|direction|live|migration|phrasing)\.mjs$/.test(path))
       return route.fulfill({path:"runtime/world/core/"+path.split("/").pop(),contentType:"text/javascript"})
     if(path==="/api/score/"+id.slice(0,16))return route.fulfill({json:{id:id.slice(0,16),sheet}})
     if(path==="/clip" && clip)return route.fulfill({contentType:"audio/wav",body:clip})
@@ -119,7 +126,7 @@ try {
     return route.fulfill({status:404})
   })
   // The live shell never fetches or instantiates the experimental school.
-  if(variant!=="live" && encounter!=="eclipse")
+  if(variant!=="live" && encounter!=="eclipse" && encounter!=="migration")
     await page.addInitScript({path:"public/passage-school.js"})
   await page.addInitScript({content:`window.dispatchCommand=(${dispatchCommand});window.recordGestures=(${recordGestures})`})
   await page.addInitScript(({n,tier,variant})=>{
@@ -224,8 +231,17 @@ try {
         time:rig.time,music:{...__jam.world.music}}
     }
     const cameraPose=new THREE.Matrix4(), inverse=new THREE.Matrix4()
+    let choirDraws=0
+    if(document.documentElement.dataset.encounter==="migration"){
+      const draw=renderer.renderBufferDirect
+      renderer.renderBufferDirect=function(camera,scene,geometry,material,object,group){
+        if(object.name==="procession"||object.name==="resonators")choirDraws++
+        return draw.call(this,camera,scene,geometry,material,object,group)
+      }
+    }
     window.stepLab=async (i,capture,verify=false)=>{
       audio.currentTime=frames[i].time
+      choirDraws=0
       renderer.info.reset()
       const q=timer && gl.createQuery()
       if(q)gl.beginQuery(timer.TIME_ELAPSED_EXT,q)
@@ -238,7 +254,7 @@ try {
       const camera=rig.camera
       samples.push({airing:track.startedAt,follow:rig.subject(),targets:rig.targets(),pitch:__jam.pitch,dist:__jam.dist,pan:__jam.pan,contact:__jam.world.contact,
         cameraPosition:camera.position.toArray(),cameraQuaternion:camera.quaternion.toArray(),fov:camera.fov,
-        update:drawStart-begin,submit:end-drawStart,calls,triangles,points,
+        update:drawStart-begin,submit:end-drawStart,calls,choirDraws,triangles,points,
         ...renderer.info.memory,programs:renderer.info.programs.length,
         music:__jam.world.music,answering:__jam.world.answering,beat:__jam.world.beatCount,location:__jam.world.location,time:audio.currentTime,
         tick:__jam.world.tick,flight:__jam.world.flight,velocity:__jam.world.velocity,yaw:__jam.yaw})
@@ -332,7 +348,7 @@ try {
     }
     if(lights.length)writeFileSync(out+"/lights.json",JSON.stringify(lights,null,2))
     writeFileSync(out+"/report.json",JSON.stringify(report,null,2))
-    if(film)ff(["-y","-framerate",String(fps),"-i",out+"/%04d.png","-ss",String(start),"-i",file,"-t",String(seconds),"-map","0:v","-map","1:a","-vf","pad=ceil(iw/2)*2:ceil(ih/2)*2","-pix_fmt","yuv420p","-c:v","libx264","-c:a","aac",out+"/film.mp4"])
+    if(film)ff(["-y","-framerate",String(fps),"-i",out+"/%04d.png","-ss",start.toFixed(9),"-i",file,"-t",String(seconds),"-map","0:v","-map","1:a","-vf","pad=ceil(iw/2)*2:ceil(ih/2)*2","-pix_fmt","yuv420p","-c:v","libx264","-c:a","aac",out+"/film.mp4"])
     console.log(JSON.stringify(summary))
   }
 }finally{await browser.close()}

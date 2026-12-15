@@ -68,11 +68,11 @@ function mountWorld(player, host = {}) {
   const domeMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
     uniforms: { ...weather.uniforms, ...voyage.shadow.uniforms, uTime: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) },
-      uTravel: { value:voyage.origin }, uEnergy: { value: 0 }, uBeat: { value: 0 } },
+      uTide:{value:new THREE.Vector4()}, uTimbre:{value:new THREE.Vector4()}, uTravel: { value:voyage.origin }, uEnergy: { value: 0 }, uBeat: { value: 0 } },
     vertexShader: `varying vec3 vDir;
       void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
     fragmentShader: `varying vec3 vDir;
-      uniform vec3 uTravel; uniform float uTime; uniform vec3 uTint; uniform float uEnergy; uniform float uBeat;
+      uniform vec4 uTide,uTimbre; uniform vec3 uTravel; uniform float uTime; uniform vec3 uTint; uniform float uEnergy; uniform float uBeat;
       ${voyage.shadow.glsl}
       ${window.vividWeather.glsl.declare}${window.vividWeather.glsl.sky}
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -178,6 +178,21 @@ function mountWorld(player, host = {}) {
           col+=vec3(.48,.21,.12)*exp(-abs(warp)*68.)*exp(-abs(sky.x)*2.3);
         }
         col=wxSky(col,d,t);
+        // A thin refracting shell. Its projected rim runs away from the
+        // source and around the viewer, including behind the flight path.
+        if(uTimbre.x>0.){
+          float r=length(uTide.xyz);
+          vec3 bearing=uTide.xyz/max(.01,r);
+          float mu=dot(d,bearing);
+          float path=length(40.*d-uTide.xyz);
+          float shell=path-uTide.w+(ink-.5)*3.8;
+          float fold=exp(-abs(shell)*.45);
+          vec3 opal=mix(vec3(.08,.55,.96),vec3(.99,.32,.14),uTimbre.z);
+          vec3 silk=mix(opal,vec3(.22,1.,.7),uTimbre.y);
+          float veil=smoothstep(-.4,.96,mu);
+          col*=1.-.43*veil*uTimbre.w;
+          col+=silk*uTimbre.x*(fold*(.18+.49*ink)+.38*exp(-abs(shell+1.)*3.));
+        }
         float veil=cityShadow(d);
         if(veil>0.)col=mix(col,vec3(.045,.10,.23)*col/(.45+max(col,vec3(0.))),veil);
         gl_FragColor=vec4(col,1.);
@@ -722,7 +737,7 @@ function mountWorld(player, host = {}) {
       live ??= liveDirection(async key=>{
         const res=await fetch("/api/score/"+key,{signal:AbortSignal.timeout(10000)});
         return res.status===200 ? res.json() : null;
-      },selected==="eclipse" || (selected==="passage" && window.makePassageSchool) ? selected : null);
+      },selected==="migration" || selected==="eclipse" || (selected==="passage" && window.makePassageSchool) ? selected : null);
       await live.select(id);
     } catch { loading=null; } // The spectrum continues to drive the scene.
   }
@@ -855,19 +870,21 @@ function mountWorld(player, host = {}) {
       juvenileSize+=((juvenileState==="ready"?.50:.23)-juvenileSize)*(1-Math.exp(-dt*3.8));
       shoal.size(juvenile,juvenileSize);
     }
-    shoal.update(voyage.origin,voyage.velocity,selected,t,step,music,jellyStroke,voyage.hovering?voyage.pilot.aim:null,roomWave);
+    shoal.update(voyage.origin,voyage.velocity,selected,t,step,music,jellyStroke,voyage.hovering?voyage.pilot.aim:null,roomWave,voyage.current);
     roomWave=false;
     for(const b of shoal.bodies){
       if(!b.swim.active || !b.j.group.visible){b.j.hide();continue;}
       const {j,swim,phase}=b, main=j===selected;
       const ripple=pulseAt(j.group.position.length()*.052);
-      const pressure=main ? Math.max(beatHit,voyage.pilot.contact) : voyage.pressureAt(j.group.position);
+      const pressure=main ? Math.max(beatHit,voyage.pilot.contact,voyage.pressureAt(j.group.position)) : voyage.pressureAt(j.group.position);
       j.animate(t+phase, dt, swim, music, {
-        pressure, ripple, beatEnv, slowLevel, reduced, main, ready:j===juvenile && juvenileState==="ready"
+        pressure, ripple, beatEnv, pitch:pitchRoll, slowLevel, reduced, main, ready:j===juvenile && juvenileState==="ready"
       });
     }
 
     domeMat.uniforms.uTime.value = t;
+    domeMat.uniforms.uTide.value.copy(voyage.tide);
+    domeMat.uniforms.uTimbre.value.copy(voyage.timbre);
     domeMat.uniforms.uEnergy.value = Math.min(1,slowLevel+voyageGlow*voyage.audienceLight*.10);
     domeMat.uniforms.uBeat.value = music.shimmer*.84+voyageGlow*voyage.audienceLight*.06;
     look.coast(steering || voyage.free,pts.size>0,reduced,dt);

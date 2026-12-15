@@ -51,7 +51,7 @@ try {
     const cmd=report?["scripts/world/lab.mjs","--resume",report,...(tailPath?[tailPath]:[])]
       :["scripts/world/lab.mjs",file,"1",String(seconds),size,"directed","0"]
     const env={...process.env,COMMANDS:"",REPLAY:"",FILM:"0",CAPTURE:"",
-      WORLD_OUTPUT:output,FPS:String(fps),ENCOUNTER:"passage"}
+      WORLD_OUTPUT:output,FPS:String(fps),ENCOUNTER:process.env.ENCOUNTER||"passage"}
     delete env.CHECKPOINT_MS
     if(!report)Object.assign(env,{COMMANDS:tape,CHECKPOINT_MS:String(checkpointMs)})
     const summary=JSON.parse(execFileSync(process.execPath,cmd,{encoding:"utf8",timeout:120000,env,stdio:["ignore","pipe","pipe"]}))

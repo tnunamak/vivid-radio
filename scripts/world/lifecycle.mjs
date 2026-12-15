@@ -16,7 +16,7 @@ for (const [id, hz] of [[A, 330], [B, 550]]) {
   execFileSync("ffmpeg", ["-v", "error", "-nostdin", "-f", "lavfi", "-i", `sine=frequency=${hz}:duration=${SECONDS}`, "-ar", "8000", "-ac", "1", f])
   wav[id] = readFileSync(f)
 }
-const html = readFileSync("public/index.html", "utf8").replace("/* world host */", "undefined")
+const html = readFileSync("public/index.html", "utf8").replace(' data-encounter="migration"','').replace("/* world host */", "undefined")
 const track = id => ({ id, title: "Fixture " + id.slice(0, 1), durationSec: SECONDS, tags: "fixture", cover: false })
 const station = { cur: track(A), startedAt: Date.now() - 10000 }
 const results = [], seen = { score: 0 }
@@ -110,14 +110,14 @@ try {
   results.push(`missing orrery.js page errors: ${flat.errors.length ? flat.errors.join(" | ") : "none"}`)
   await page.close()
   await flat.page.close()
-  for (const encounter of ["passage","eclipse","disabled"]) {
+  for (const encounter of ["passage","eclipse","migration","disabled"]) {
     station.startedAt = Date.now() - 11000
     const shot = await open(browser,{encounter})
     await shot.page.waitForFunction(()=>window.__jam?.world.direction?.light>0,null,{timeout:10000})
     const sync = await shot.page.evaluate(()=>{
-      const {passage,eclipse} = __jam.world.direction
-      const age = eclipse?.age ?? (passage ? (18-passage.frontZ)/10 : null)
-      return {active:passage?"passage":eclipse?"eclipse":"disabled",drift:age===null?null:audio.currentTime-14-age}
+      const {passage,eclipse,migration} = __jam.world.direction
+      const age = migration?.age ?? eclipse?.age ?? (passage ? (18-passage.frontZ)/10 : null)
+      return {active:migration?"migration":passage?"passage":eclipse?"eclipse":"disabled",drift:age===null?null:audio.currentTime-14-age}
     })
     assert.equal(sync.active,encounter)
     if(sync.drift!==null)assert.ok(Math.abs(sync.drift)<.25,JSON.stringify(sync))
