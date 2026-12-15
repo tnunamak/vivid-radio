@@ -7,7 +7,7 @@ const crypto = require("node:crypto");
 const src = fs.readFileSync(process.argv[2] || "server.js", "utf8");
 const sourceSha = crypto.createHash("sha256").update(src).digest("hex");
 const mutation = process.argv[3] || "none";
-const expectedSrc = "1d7b67d40cb37095ea86101d515058de603ab7a037facba8b5c0295c440eaf79";
+const expectedSrc = "05180d049d09f2502c114ba0093b3aaf47e3d098f1701134200678813c6af755";
 if (!["none","trim-scratch","hold-scratch"].includes(mutation)) throw Error("unknown mode");
 function extract(name) {
   const re = new RegExp("^(?:async )?function " + name + "\\([\\s\\S]*?^\\}", "m");
@@ -43,7 +43,7 @@ function create({ cur = null, start = 0, q = [], h = [], disk = {}, target = 2, 
       readdirSync:()=>[...entries.keys()],
       existsSync:p=>{if(/^\/tracks\/[^/]+$/.test(p))return entries.has(p.split("/").at(-1));const [a,n]=lookup(p);return !!a&&(n==="meta.json"?a.meta!==false:!!a.playable);},
       statSync:p=>{const [a]=lookup(p);if(!a||a.meta===false)throw Error("missing");return {mtimeMs:a.mtime};},
-      readFileSync:p=>{const [a,n]=lookup(p);if(!a||a.meta===false||n!=="meta.json")throw Error("missing");return JSON.stringify({title:a.title??"test", durationSec:a.dur, file:"audio.mp3"});},
+      readFileSync:p=>{const [a,n]=lookup(p);if(!a||a.meta===false||n!=="meta.json")throw Error("missing");return JSON.stringify({...a.music,title:a.title??"test", durationSec:a.dur, file:"audio.mp3"});},
       renameSync:(p,to)=>{const id=p.split("/").at(-1);assert.equal(to,"/data/library/"+id);retired.push(id);entries.delete(id);},
     },
     Date:class extends Date { static now(){return t;} },
@@ -58,6 +58,8 @@ function create({ cur = null, start = 0, q = [], h = [], disk = {}, target = 2, 
   vm.createContext(ctx);
   vm.runInContext([lastSeenDecl, hasListenersDecl, extract("holdIdleClock"), extract("markPresent"), archiveCacheDecl,
     extract("invalidateArchive"), extract("recordDirectory"), extract("trackInfo"), extract("trackOnDisk"), extract("archiveIds"),
+    lines(/^const STOP_WORDS = .*;$/m,"reserve words"), extract("metaWords"), extract("overlap"),
+    extract("reserveMeta"), extract("metaSignature"), extract("tuningProfile"), extract("tuningScore"),
     extract("reservePicks"), extract("dropUnplayableQueue"), extract("nextUp"), advance, repair, clock,
     "let inFlight=0, generating=false, writingFor=null, generation=null, lastError=null, lastErrorAt=null;", extract("engineLoop"),
     "globalThis.lab={advanceTimeline,reservePicks,nextUp,holdIdleClock,markPresent,engineLoop,hasListeners,presence:v=>lastSeen=v,lastSeen:()=>lastSeen,inFlight:()=>inFlight,generating:()=>generating};"].join("\n"),
@@ -108,6 +110,36 @@ async function reservations() {
     assert.equal(l.state.queue.length,q.length-Number(switchTrack&&q.length>0));
     assert.equal(l.state.history.length,Number(switchTrack));
     clockStates++;
+  }
+  // Changing the station should affect both the announced reserve and the
+  // first real fallback. Tuning still cannot displace playable fresh audio.
+  {
+    const jazz={directive:"piano jazz",tags:"jazz, piano, brushed percussion",caption:"Sparse piano jazz trio"};
+    const punk={directive:"garage punk",tags:"garage punk, distorted guitar",caption:"Fast garage punk"};
+    const disk={a:{...playable(1,3),music:punk},b:{...playable(1,1),music:jazz}};
+    const l=create({disk});
+    for(const [music,id] of [[jazz,"b"],[punk,"a"],[jazz,"b"]]){
+      l.state.directive={text:music.directive,at:100,sound:{tags:music.tags.split(", ")}};
+      assert.equal(l.reservePicks(1)[0],id,"reserve must follow the current tuning");
+    }
+    l.advanceTimeline();
+    assert.equal(l.state.current.id,"b");
+    const fresh=create({disk,q:["a"]});
+    fresh.state.directive=l.state.directive;
+    fresh.advanceTimeline();
+    assert.equal(fresh.state.current.id,"a");
+  }
+  // The best match can be deep in the rotation. Request length and
+  // script must not decide whether a song is even considered.
+  {
+    const disk=Object.fromEntries(Array.from({length:25},(_,i)=>["other"+i,playable(1,i+2)]));
+    disk.match={...playable(),music:{tags:"آرام، گیتار"}};
+    const l=create({disk});
+    l.state.directive={text:"گیتار آرام",at:100};
+    assert.equal(l.reservePicks(1)[0],"match");
+    assert.equal(l.reservePicks(5)[0],"match");
+    l.entries.get("match").playable=false;
+    assert.equal(l.reservePicks(1)[0],"other24");
   }
   // Reserve ranking: never-aired first (newest first), then least recently aired; unplayable and on-air/queued songs are skipped.
   {

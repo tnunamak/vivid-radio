@@ -560,8 +560,82 @@ function archiveIds(now = Date.now()) {
   archiveCache = { at: now, ids: found.slice(0, CONFIG.archiveScan).map((f) => f.id) };
   return archiveCache.ids;
 }
-// Playable archive songs that are not on air or queued, least recently aired first.
-// Never-aired songs (including ones a retune displaced) come first, newest first.
+// Cache only musical metadata for the lifetime of the bounded archive scan.
+// Always recheck the actual file before announcing or playing a reserve.
+function reserveMeta(id) {
+  const cache = archiveCache.music ??= new Map();
+  if (!cache.has(id)) {
+    const {directive, tuningAt, family, referenceFamily, tags, caption} = trackInfo(id) || {};
+    cache.set(id, {directive, tuningAt, family, referenceFamily, tags, caption});
+  }
+  return cache.get(id);
+}
+const STOP_WORDS = new Set(["the","and","with","over","into","from","that","this","song","music","only","more","like","very"]);
+function metaWords(value) {
+  const text = Array.isArray(value) ? value.join(" ")
+    : String(value || "");
+  return new Set(text.toLowerCase().normalize("NFKD").replace(/\p{M}/gu,"").split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length >= 3 && !STOP_WORDS.has(w)));
+}
+function overlap(a, b) {
+  let hits = 0;
+  for (const w of a) if (b.has(w)) hits++;
+  return hits;
+}
+// An exact loop is the same caption and tag set airing again, whatever the id.
+function metaSignature(meta) {
+  if (!meta) return null;
+  const caption = String(meta.caption || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const tags = [...metaWords(meta.tags)].sort().join(" ");
+  return caption ? caption + "|" + tags : null; // tags alone are not an exact loop
+}
+function tuningProfile() {
+  const tuning = state.directive;
+  if (!tuning?.text) return null; // free play: no preference at all
+  const profile = {
+    at: tuning.at || null,
+    text: String(tuning.text).toLowerCase().trim(),
+    tagWords: metaWords(tuning.text),
+    captionWords: metaWords(tuning.text),
+    families: new Set(),
+  };
+  const sound = tuning.sound;
+  for (const w of metaWords([sound?.essentials, sound?.tags, sound?.influences, sound?.emotionalAim])) {
+    profile.tagWords.add(w);
+    profile.captionWords.add(w);
+  }
+  // The recent same musical reading: current, queued fresh, then history.
+  // Bounded: examine at most 8 ids, learn from at most 4 matches.
+  const recent = [state.current?.id, ...state.queue,
+    ...state.history.slice(0, 12).map((h) => h.id)].filter(Boolean);
+  let learned = 0;
+  for (const id of [...new Set(recent)].slice(0, 8)) {
+    if (learned >= 4) break;
+    const meta = reserveMeta(id);
+    const sameReading = (profile.at && meta.tuningAt === profile.at) ||
+      String(meta.directive || "").toLowerCase().trim() === profile.text;
+    if (!sameReading) continue;
+    learned++;
+    for (const w of metaWords(meta.tags)) profile.tagWords.add(w);
+    for (const w of metaWords(meta.caption)) profile.captionWords.add(w);
+    if (meta.family) profile.families.add(meta.family);
+    if (meta.referenceFamily) profile.families.add(meta.referenceFamily);
+  }
+  return profile;
+}
+function tuningScore(meta, profile) {
+  if (!meta || !profile) return 0;
+  let score = 0;
+  if (profile.at && meta.tuningAt === profile.at) score += 100;
+  else if (String(meta.directive || "").toLowerCase().trim() === profile.text) score += 60;
+  else score += Math.min(16, 4 * overlap(metaWords(meta.directive), profile.tagWords));
+  if (meta.family && profile.families.has(meta.family)) score += 20;
+  if (meta.referenceFamily && profile.families.has(meta.referenceFamily)) score += 20;
+  score += Math.min(40, 10 * overlap(metaWords(meta.tags), profile.tagWords));
+  score += Math.min(24, 4 * overlap(metaWords(meta.caption), profile.captionWords));
+  return score;
+}
+// Stable sorts preserve newest-first disk order among never-aired ties.
 function reservePicks(n) {
   if (n <= 0) return [];
   const taken = new Set(state.queue);
@@ -570,20 +644,32 @@ function reservePicks(n) {
   for (const h of state.history) {
     if (h.airedAt != null && !(aired.get(h.id) >= h.airedAt)) aired.set(h.id, h.airedAt);
   }
-  const ranked = archiveIds().filter((id) => !taken.has(id))
-    .map((id, i) => ({ id, i, at: aired.get(id) ?? 0 }))
-    .sort((x, y) => x.at - y.at || x.i - y.i);
-  // An encore can lead the reserve after at least six other airings.
-  // A fresh recording always has priority, even after the vote comes in.
+  const candidates = archiveIds().filter(id => !taken.has(id));
+  const profile = tuningProfile();
   const cooling = new Set(state.history.slice(0,6).map(h=>h.id));
-  const votes = row => row.at && !cooling.has(row.id) && state.likes?.[row.id]>=2 ? state.likes[row.id] : 0;
-  ranked.sort((a,b)=>votes(b)-votes(a));
-  const picks = [];
-  for (const c of ranked) {
-    if (picks.length >= n) break;
-    if (trackOnDisk(c.id)) picks.push(c.id);
+  const ranked = candidates.map(id => {
+    const at = aired.get(id) ?? 0;
+    const votes = at && !cooling.has(id) && state.likes?.[id] >= 2 ? state.likes[id] : 0;
+    const score = profile && !cooling.has(id) ? tuningScore(reserveMeta(id), profile) : 0;
+    return {id, at, votes, score};
+  }).sort((a,b) => b.votes-a.votes || b.score-a.score || a.at-b.at);
+
+  const seen = new Set([...taken].map(id => metaSignature(reserveMeta(id))));
+  const picks = [], deferred = [];
+  for (const {id} of ranked) {
+    const meta = trackOnDisk(id);
+    if (!meta) continue;
+    const signature = metaSignature(meta);
+    if (signature && seen.has(signature)) {
+      deferred.push(id);
+      continue;
+    }
+    seen.add(signature);
+    picks.push(id);
+    if (picks.length === n) return picks;
   }
-  return picks;
+  // A duplicate arrangement beats a silent player.
+  return picks.concat(deferred.slice(0, n-picks.length));
 }
 
 // ---------------------------------------------------------------- timeline
@@ -1023,7 +1109,7 @@ app.post("/api/taste-quick", async (req, res) => {
   if (!q) return res.status(400).json({ ok: false, msg: "name an artist or a song first" });
   // one OR a few artists/songs: "A, B and C" resolves each term separately
   const terms = [...new Set(q.split(/\s*,\s*|\s+and\s+/i).map((t) => t.trim()).filter(Boolean))].slice(0, 4);
-  const norm = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const norm = (x) => String(x || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const relevant = (term, x) => {
     const t = norm(term), a = norm(x.artistName), tr = norm(x.trackName);
     if (!t || (!a && !tr)) return -1;

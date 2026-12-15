@@ -296,7 +296,7 @@ async function boot(t, { songs, stateJson, env = {}, respond }) {
     const meta = path.join(dir, "meta.json");
     fs.writeFileSync(
       meta,
-      JSON.stringify({ id: song.id, title: "Song " + song.id[0], file: "audio.flac", durationSec: song.durationSec ?? 200, tags: "folk" }),
+      JSON.stringify({ id: song.id, title: "Song " + song.id[0], file: "audio.flac", durationSec: song.durationSec ?? 200, tags: "folk", ...song.meta }),
     );
     if (song.mtime) fs.utimesSync(meta, song.mtime / 1000, song.mtime / 1000);
   }
@@ -597,4 +597,80 @@ test("a rejected draft reports a safe reason and never reaches recording", {time
     await delay(100);
   }
   assert.fail("Missing studio rejection");
+});
+
+test("archive reserve prefers the current tuning, after fresh songs and encores, without breaking repeat protection", { timeout: 20000 }, async (t) => {
+  const [a, unrelated, compatible, recent, fresh, encore] = [1, 2, 3, 4, 5, 6].map(idOf);
+  const fillers = ["7", "8", "9", "a", "b", "c"].map((x) => x.repeat(16));
+  const now = NOW();
+  const tuningAt = now - 60000;
+  const radio = await boot(t, {
+    songs: [
+      { id: a, mtime: now - 5000, meta: { tuningAt, directive: "Senegalese mbalax sabar", tags: ["mbalax", "sabar"], caption: "Sabar drums and mbalax guitar on air" } },
+      // never aired and newest: the old neutral order would lead the reserve with this
+      { id: unrelated, mtime: now - 1000, meta: { directive: "sleep drone", tags: ["ambient", "drone"], caption: "A slow synth wash with no pulse" } },
+      // aired long ago, made for different words, but tags/caption fit the tuning
+      { id: compatible, mtime: now - 4000, meta: { tuningAt: tuningAt - 999999, directive: "Dakar dancefloor", tags: ["mbalax", "sabar", "percussion"], caption: "Sabar drums over bright mbalax guitar" } },
+      // exact same directive, but aired within the last six: repeat protection caps it
+      { id: recent, mtime: now - 3000, meta: { tuningAt: tuningAt - 888888, directive: "Senegalese mbalax sabar", tags: ["mbalax", "sabar"], caption: "Another sabar and mbalax take" } },
+      { id: fresh, mtime: now - 2000, meta: { tuningAt, directive: "Senegalese mbalax sabar", tags: ["mbalax"], caption: "Fresh mbalax for this tuning" } },
+      { id: encore, mtime: now - 6000, meta: { directive: "harbor folk", tags: ["folk"], caption: "A harbor folk ballad" } },
+    ],
+    stateJson: {
+      current: { id: a, startedAt: now - 20000 }, queue: [fresh],
+      directive: { text: "Senegalese mbalax sabar", by: "fixture", at: tuningAt, readingVersion: 2, soundStatus: "ready" },
+      likes: { [encore]: 3 },
+      history: [
+        { id: recent, airedAt: now - 300000 },
+        ...fillers.map((id, i) => ({ id, airedAt: now - (i + 2) * 300000 })),
+        { id: compatible, airedAt: now - 3600000 },
+        { id: encore, airedAt: now - 7200000 },
+      ],
+      lastSeen: now,
+    },
+    env: { QUEUE_TARGET: "1", RESERVE_TARGET: "4" },
+  });
+  const state = await radio.read(lone);
+  // fresh first, then the encore, then the tuning-compatible archive song;
+  // the unrelated never-aired song and the just-aired same-directive song wait
+  assert.deepEqual(state.queue.map((q) => [q.id, q.reserve]),
+    [[fresh, false], [encore, true], [compatible, true], [unrelated, true]]);
+  assert.equal(state.queue[1].encore, true);
+  assert.ok(!state.queue.some((q) => q.id === recent));
+});
+
+test("free play keeps neutral reserve order, defers exact duplicates, and never strands on duplicates alone", { timeout: 20000 }, async (t) => {
+  const [a, x, y, z] = [1, 2, 3, 4].map(idOf);
+  const now = NOW();
+  const duplicate = { tags: ["ambient", "drone"], caption: "The same synth wash, take two" };
+  const radio = await boot(t, {
+    songs: [
+      { id: a, mtime: now - 5000, meta: { tags: ["mbalax", "sabar"], caption: "Sabar drums on air" } },
+      { id: x, mtime: now - 1000, meta: { ...duplicate } },
+      { id: y, mtime: now - 2000, meta: { ...duplicate } },
+      // matches what is on air, but with no directive there is no tuning to prefer it by
+      { id: z, mtime: now - 3000, meta: { tags: ["mbalax", "sabar"], caption: "Sabar drums from the archive" } },
+    ],
+    stateJson: {
+      current: { id: a, startedAt: now - 20000 }, queue: [],
+      history: [{ id: z, airedAt: now - 3600000 }],
+      lastSeen: now,
+    },
+    env: { QUEUE_TARGET: "1" },
+  });
+  const state = await radio.read(lone);
+  // neutral least-recently-aired order, except the exact duplicate of x waits behind z
+  assert.deepEqual(state.queue.map((q) => q.id), [x, z, y]);
+
+  // duplicates alone still fill the reserve instead of stranding the station
+  const only = await boot(t, {
+    songs: [
+      { id: a, mtime: now - 5000 },
+      { id: x, mtime: now - 1000, meta: { ...duplicate } },
+      { id: y, mtime: now - 2000, meta: { ...duplicate } },
+    ],
+    stateJson: { current: { id: a, startedAt: now - 20000 }, queue: [], history: [], lastSeen: now },
+    env: { QUEUE_TARGET: "1", RESERVE_TARGET: "2" },
+  });
+  assert.deepEqual((await only.read(lone)).queue.map((q) => q.id), [x, y]);
 });

@@ -42,7 +42,10 @@ Live: https://jellyfishjam.vivid.fish (alias: https://radio.vivid.fish)
 While listeners are present and there is room, the studio writes one song
 ahead of the recording. A retune cancels the recording and the spare draft.
 Only finished songs count toward the fresh queue. Archive backups keep the
-station playing when the queue runs dry.
+station playing when the queue runs dry. Eligible encores take priority
+among backups. Other backups favor the current request and the sound of
+recent songs made for it. The last six airings get no tuning boost.
+The station compares local metadata without another model call.
 
 The production ratio in `/api/state` divides completed seconds of new music
 by seconds of studio demand since startup. It includes retries and counts
