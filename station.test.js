@@ -535,7 +535,7 @@ test("legacy hearts link once without inflating or taking another listener's cou
 
 test("one draft overlaps a blocked recording and retuning discards both", {timeout:25000}, async t=>{
   const audio=execFileSync("ffmpeg",["-v","error","-f","lavfi","-i","sine=frequency=220:duration=65","-f","flac","pipe:1"],{maxBuffer:4000000});
-  let writes=0, renders=0;
+  let writes=0, renders=0, readings=0;
   const a=idOf(1);
   const r=await boot(t,{songs:[{id:a}],stateJson:{current:{id:a,startedAt:NOW()}},env:{QUEUE_TARGET:"2"},
     respond(url,raw,res){
@@ -545,6 +545,10 @@ test("one draft overlaps a blocked recording and retuning discards both", {timeo
       }
       if(!url.endsWith("/chat/completions"))return res.end(JSON.stringify({data:[{b64_json:"YWJj"}]}));
       const {messages,model}=JSON.parse(raw);
+      if(messages[0].content.startsWith("You are a record producer")){
+        const reading = ++readings === 1 ? {} : {essentials:"An instrumental waltz",lookups:[]};
+        return res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(reading)}}]}));
+      }
       const song=model==="fast"?{}:messages[0].content.includes("last songwriter")?{decision:"keep"}:{
         title:"Instrumental "+(++writes),tags:["pop"],lyrics:"[Instrumental]",
         caption:"A slow acoustic waltz, bowed bass, delicate strings, warm piano and an open instrumental melody."};
@@ -566,6 +570,8 @@ test("one draft overlaps a blocked recording and retuning discards both", {timeo
   await r.api("/api/retune",{method:"POST",body:JSON.stringify({text:"Instrumental only"})});
   const full=await until(s=>s.studio.ready===2);
   assert.deepEqual(full.queue.filter(x=>!x.reserve).map(x=>x.title),["Instrumental 3","Instrumental 4"]);
+  assert.equal(readings,2);
+  assert.equal(full.directive.sound.essentials,"An instrumental waltz");
   assert.equal(writes,4);
   assert.equal(renders,3);
   assert.equal(full.studio.production.completed,2);

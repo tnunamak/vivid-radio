@@ -525,6 +525,34 @@ test("ambiguous titles, invalid terms and outages don't invent catalog evidence"
   const read = async()=>({essentials:"Quiet flutter",lookups:[]});
   const mood=await interpret("wind",[],read,()=>{calls++});
   assert.equal(calls,1);
-  const fallback=await interpret("One",[],async()=>({...await read(),lookups:[{artist:"One"}]}),async()=>[row],fail);
-  assert.deepEqual(fallback,mood);
+  const fallback=await interpret("One",[],async()=>({...await read(),lookups:[{artist:"One"}]}),async()=>[{artist:"One",title:"Home",genre:"Folk"}],fail);
+  assert.equal(fallback.records[0].artist,"One");
+  assert.match(fallback.essentials,/Folk/);
+});
+
+test("a literal artist handle survives a wrong expansion and a failed second reading", async () => {
+  for(const [request,guess] of [["eric404","Eric B. & Rakim"],["D A N N Y","Danny"]]){
+    const sound = await interpret(request,[],async()=>({
+      essentials:"Golden-era hip hop", influences:[guess],lookups:[{artist:guess}]
+    }),async queries=>{
+      assert.equal(queries[0].artist,request);
+      return [{artist:request,genre:"Electronic",title:"Original title"}];
+    },async()=>{throw Error("offline")});
+    assert.deepEqual(sound.influences,[request]);
+    assert.match(sound.essentials,/Electronic/);
+    assert.doesNotMatch(sound.essentials,/hip hop/);
+    const plan=program(songs,[],request,[],random,{influence:35,sound});
+    assert.deepEqual(plan.templates,[]);
+    await compose(plan,request,[],160,null,async(_,input)=>{
+      assert.deepEqual(JSON.parse(input).catalogGenres,[{artist:request,genres:["Electronic"]}]);
+      assert.doesNotMatch(input,/Original title/);
+      return require("./songs/dont-make-me-say-it-for-you.json");
+    });
+  }
+});
+
+test("an unavailable reading cannot turn Light touch into random free play",()=>{
+  const plan=program(songs,[],"eric404",[],random,{influence:35,soundStatus:"fallback"});
+  assert.deepEqual(plan.templates,[]);
+  assert.equal(plan.anchor,undefined);
 });

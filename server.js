@@ -70,7 +70,7 @@ function loadState() {
     state.directive = s.directive || state.directive;
     // Re-read a legacy request once on the next draft. Keep the live
     // broadcast, queued masters and the identity of the tuning intact.
-    if (state.directive.text && !state.directive.readingVersion) {
+    if (state.directive.text && state.directive.readingVersion !== 3) {
       delete state.directive.sound;
       state.directive.soundStatus = "pending";
     }
@@ -287,14 +287,14 @@ async function writeSong(directive, targetLen, cancel, recording = null) {
   const references = (guest?.songs || []).map(s => ({...s, source: guest.name + "'s taste"}));
   const tuning = state.directive;
 
-  if (directive && !tuning.sound && tuning.soundStatus !== "fallback") {
-    tuning.readingVersion = 2;
+  if (directive && !tuning.sound) {
+    tuning.readingVersion = 3;
     tuning.soundStatus = "interpreting";
     setStage("interpreting", `reading the request: "${directive.slice(0, 80)}"`);
     saveState();
     try {
-      const sound = await interpret(directive, references, fast,
-        queries => searchReferences(queries, cancel), write);
+      const sound = await interpret(directive, references, write,
+        queries => searchReferences(queries, cancel));
       if (tuning !== state.directive) return null;
       if (sound) {
         tuning.sound = sound;
