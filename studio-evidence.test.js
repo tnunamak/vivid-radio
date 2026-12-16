@@ -91,3 +91,14 @@ test("seed zero is part of the recording identity and old unseeded digests still
   assert.notEqual(renderDigest({...body,seed:0}), renderDigest(body));
   assert.notEqual(renderDigest({...body,seed:0}), renderDigest({...body,seed:1}));
 });
+
+test("studio identity changes with production code and model selection, never listener data or keys",()=>{
+  const {studioVersion}=require("./studio-evidence");
+  const read=name=>"source of "+name;
+  const options={musicModel:"music",llmModel:"writer"};
+  const v=studioVersion(options,read);
+  assert.equal(v,studioVersion({...options,apiKey:"secret",queueTarget:3},read));
+  assert.notEqual(v,studioVersion({...options,llmModel:"new"},read));
+  for(const file of ["director.js","mastering.js","music-research.js"])
+    assert.notEqual(v,studioVersion(options,name=>name===file?"changed":read(name)));
+});

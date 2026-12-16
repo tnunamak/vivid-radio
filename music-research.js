@@ -5,7 +5,7 @@ const angles = {
   tradition:"music instruments rhythm performance history",
   person:"interview voice speaking style personality",
   clue:"song music interview source",
-  sound:"music production sound melodic review",
+  sound:"music review sound vocals delivery production",
 };
 
 function searches(queries, topics, records) {
@@ -50,7 +50,7 @@ function select(results,{term,angle}) {
     if(seen.has(site) || /(^|\.)(amazon|alibaba|grokipedia)\.com$/.test(site)) continue;
     seen.add(site);
     const weight = Number(/\.(edu|ac\.uk|gov)$|^(blog\.oup\.com|metmuseum\.org)$/.test(site)) +
-      Number(/\b(?:bpm\s*\d+|\d{2,3}\s*bpm|production|arrangement|vocals?|instrumentation|melodic|percussion|rhythms?)\b/i.test(snippet)) +
+      Number(/\b(?:bpm\s*\d+|\d{2,3}\s*bpm|production|arrangement|vocals?|timbre|falsetto|phrasing|register|instrumentation|melodic|percussion|rhythms?)\b/i.test(snippet)) +
       Number(/^(?:www\.)?(?:beatport\.com|shazam\.com|allmusic\.com|last\.fm|musicbrainz\.org)$/.test(site));
     rows.push({title,url:link.href,snippet,weight});
   }

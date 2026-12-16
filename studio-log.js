@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 // Private to the studio volume. Never serialize an error response or a listener object.
-function createStudioLog(dir) {
+function createStudioLog(dir, studioVersion) {
   const file = path.join(dir,"studio-log.json");
   let rows = [];
   try {
@@ -12,7 +12,7 @@ function createStudioLog(dir) {
     if(error.code !== "ENOENT") console.warn("[studio] unreadable attempt history");
   }
   function append(type, tuning, attempt, fields={}) {
-    const row={at:Date.now(),type,tuningAt:tuning.at,request:tuning.text,influence:tuning.influence,attempt};
+    const row={at:Date.now(),studioVersion,type,tuningAt:tuning.at,request:tuning.text,influence:tuning.influence,attempt};
     for(const key of ["stage","status","reason","voice","vocalRole","targetSec","durationSec",
       "previousAttempt","effect","carry","change","pitch","arrangement","rhythm",
       "reading","direction","title","trackId","caption","lyricsLines","alignment","matchedLines","measuredSec","instrumental","failedWindows"]) {

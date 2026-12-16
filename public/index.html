@@ -577,7 +577,7 @@
   #console #castStatus a{color:var(--sand);text-decoration:underline}
   #airTV{width:100%;aspect-ratio:16/9}
 </style>
-<link rel="stylesheet" href="/player.css?v=21">
+<link rel="stylesheet" href="/player.css?v=22">
 <link rel="stylesheet" href="/library.css">
 <link rel="stylesheet" href="/crowd.css">
 </head>
@@ -795,6 +795,8 @@
     <div class="sheet-head"><span>Song details</span><button id="sheetClose" type="button" aria-label="Close details">×</button></div>
     <div class="record"><img id="sheetCover" alt="" hidden><div><b id="sheetTitle"></b><div id="sheetMeta"></div><div id="sheetTags"></div></div></div>
     <details id="scoreNotes" hidden><summary>About the music</summary><p id="sheetNote"></p><p id="scoreCaption"></p><div id="sheetFrom"></div></details>
+    <button id="sheetShare" type="button" hidden>Share song</button>
+    <button id="oops" type="button" hidden aria-live="polite">Oops · flag an audio glitch</button>
     <h2>Lyrics</h2>
     <div id="sheetLyrics" class="sheet-lyrics"></div>
   </div>
@@ -1366,6 +1368,36 @@ audio.addEventListener("timeupdate", updateLyrics);
 
 function openDetail(t) {
   if (!t) return;
+  const share = window.jamShareSong;
+  $("sheetShare").hidden = typeof share !== "function" || !t.id;
+  $("sheetShare").onclick = typeof share === "function" ? () => share(t) : null;
+  const oops = $("oops");
+  oops.hidden = currentTrack()?.id !== t.id || (castSession && castKind==="tv");
+  oops.disabled = false;
+  oops.textContent = "Oops · flag an audio glitch";
+  oops.onclick = async function markGlitch() {
+    if (currentTrack()?.id !== t.id) { oops.hidden = true; return; }
+    const at = castSession
+      ? (castTrackId === t.id+"/"+t.startedAt ? castPlayer?.currentTime : null)
+      : audio.currentTime;
+    if (!Number.isFinite(at) || at < 0 || at >= t.durationSec || (!castSession && mode==="live" && playingId!==t.id)) {
+      oops.textContent = "Play this song to flag a moment";
+      return;
+    }
+    const second = Math.floor(at);
+    oops.disabled = true;
+    try {
+      const response = await fetch("/api/glitches", {method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({listener,id:t.id,second})});
+      if (oops.onclick !== markGlitch) return;
+      if (!response.ok) throw Error();
+      oops.textContent = "Flagged at " + fmtDur(second) + " · thank you";
+    } catch {
+      if (oops.onclick !== markGlitch) return;
+      oops.disabled = false;
+      oops.textContent = "Couldn’t flag it · try again shortly";
+    }
+  };
   $("sheetTitle").textContent = t.title || "untitled";
 
   const when = t.airedAt ? "aired " + fmtTime(t.airedAt)
@@ -1387,6 +1419,8 @@ function openDetail(t) {
   const from = $("sheetFrom");
   const info = [];
   if (t.directive) info.push("Requested · " + t.directive);
+  if (t.studioVersion) info.push("Studio · " + t.studioVersion);
+  if (t.vocalDirection) info.push("Vocal direction · " + t.vocalDirection);
   if (t.route) info.push("This song’s direction · " + t.route);
   if (t.libraryTags?.length) info.push("Library cues given to the writer · " + t.libraryTags.join(", ") +
     (t.libraryCatalogGenre ? " (Apple genre · " + t.libraryCatalogGenre + ")" : ""));
@@ -2470,7 +2504,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 <div id="rising" aria-hidden="true"></div>
 <script src="/library.js"></script>
 <script src="/crowd.js"></script>
-<script src="/moments.js"></script>
+<script src="/moments.js?v=45"></script>
 <script src="/vendor/three-160.min.js"></script>
 <script src="/orrery.js?v=30"></script>
 <script src="/palace.js?v=30"></script>

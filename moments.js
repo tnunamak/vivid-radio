@@ -30,10 +30,10 @@ function installMoments(app, root, tracks, readTrack) {
         const source = fs.existsSync(path.join(tracks,id,name)) ? tracks : path.join(root,"library");
         fs.linkSync(path.join(source, id, name), path.join(tmp, name));
       }
-      const { title, tags, lyrics, timings, caption, note, durationSec, file, cover } = track;
+      const { title, tags, lyrics, timings, caption, note, durationSec, file, cover, studioVersion } = track;
       fs.writeFileSync(
         path.join(tmp, "meta.json"),
-        JSON.stringify({ id, title, tags, lyrics, timings, caption, note, durationSec, file, cover }),
+        JSON.stringify({ id, studioVersion, title, tags, lyrics, timings, caption, note, durationSec, file, cover }),
       );
       fs.renameSync(tmp, dest);
     } finally {
@@ -70,6 +70,7 @@ function installMoments(app, root, tracks, readTrack) {
     const data = JSON.stringify({
       id,
       title: track.title,
+      studioVersion: track.studioVersion,
       tags,
       lyrics,
       timings,

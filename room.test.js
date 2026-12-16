@@ -296,3 +296,18 @@ test("silent peers are forgotten and the peer table stays bounded", async () => 
     await s.close();
   }
 });
+
+test("glitch marks use private playback time, survive polls and never become reactions", async t=>{
+  const s=await station();
+  t.after(s.close);
+  const post=async second=>(await fetch(s.base+"/api/glitches",{method:"POST",
+    headers:{"Content-Type":"application/json"},body:JSON.stringify({id:ID2,second,listener:who(1),country:"US",studioVersion:"fake"})})).status;
+  // A private replay can report a glitch without ever joining live.
+  for(const bad of [-1,120,0.5,"45"]) assert.equal(await post(bad),400);
+  assert.equal(await post(60),204);
+  assert.equal(s.room.report(ID2).listeners,0);
+  s.room.touch(who(1),"US");
+  assert.equal(await post(61),429);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(s.dir,"studio-glitches.json"))),[{id:ID2,second:60,studioVersion:null}]);
+  assert.deepEqual(s.room.report(ID2,who(1)).moments,[]);
+});

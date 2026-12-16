@@ -204,6 +204,31 @@ function createRoom({ app, dir, current, trackInfo, now = Date.now }) {
     req.on("close", () => streams.delete(res));
   });
 
+  // A playback fault is private feedback, never a reaction or skip vote.
+  // Use the player's position so a private replay can flag an earlier passage.
+  const reports = path.join(dir,"studio-glitches.json");
+  // Private replays never join the live room. Limit writes independently.
+  const recentReports = new Map();
+  app.post("/api/glitches", (req,res) => {
+    const {listener,id,second} = req.body || {};
+    if (typeof listener !== "string" || !LISTENER.test(listener)) return res.sendStatus(400);
+    const t = now();
+    for (const [key,at] of recentReports) if (t - at >= 10000) recentReports.delete(key);
+    if (recentReports.has(listener) || recentReports.size >= 30) return res.sendStatus(429);
+    if (typeof id !== "string" || !TRACK.test(id) || !Number.isInteger(second) || second < 0)
+      return res.sendStatus(400);
+    const track = trackInfo(id);
+    if (!track || !(second < track.durationSec)) return res.sendStatus(400);
+    try {
+      const rows = fs.existsSync(reports) ? JSON.parse(fs.readFileSync(reports,"utf8")) : [];
+      rows.push({id, second, studioVersion:track.studioVersion || null});
+      fs.writeFileSync(reports+".tmp", JSON.stringify(rows.slice(-500)), {mode:0o600});
+      fs.renameSync(reports+".tmp",reports);
+      recentReports.set(listener,t);
+      res.sendStatus(204);
+    } catch { res.sendStatus(503); }
+  });
+
   app.post("/api/reactions", (req, res) => {
     const out = react(req.body, now());
     if (out.error) return res.status(out.status).json({ error: out.error });

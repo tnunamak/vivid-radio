@@ -24,7 +24,7 @@ function installCatalog(app,dir,getState,trackInfo,recordDirectory,save) {
         const t=trackInfo(id);
         if(!t?.file || !fs.existsSync(path.join(recordDirectory(id),t.file)))continue;
         const text=[t.title,t.tags,t.caption,...(t.templates||[]).map(r=>r.artist)].join(" ").toLowerCase();
-        index.set(id,{id,text,created:Date.parse(t.createdAt)||fs.statSync(path.join(recordDirectory(id),"meta.json")).mtimeMs});
+        index.set(id,{id,text,studioVersion:t.studioVersion || "legacy",created:Date.parse(t.createdAt)||fs.statSync(path.join(recordDirectory(id),"meta.json")).mtimeMs});
       }
     }
   }
@@ -41,7 +41,8 @@ function installCatalog(app,dir,getState,trackInfo,recordDirectory,save) {
     const aired=new Map();
     for(const h of s.history)if(!aired.has(h.id))aired.set(h.id,h.airedAt);
     const rows=[];
-    for(const {id,text,created} of index.values()){
+    for(const {id,text,created,studioVersion} of index.values()){
+      if(req.query.studioVersion && req.query.studioVersion !== studioVersion)continue;
       if(!text.includes(q) || (sort==="liked" ? !liked.has(id) : id===s.current?.id || s.queue.includes(id)))continue;
       rows.push({id,likeCount:s.likes[id]||0,liked:liked.has(id),airedAt:aired.get(id)||s.lastAir?.[id]||created});
     }

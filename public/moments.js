@@ -12,7 +12,7 @@
     ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4", "video/webm;codecs=vp8,opus"].find((type) =>
       MediaRecorder.isTypeSupported(type),
     );
-  let track, address, recorder, videoURL;
+  let track, address, recorder, videoURL, shareOpen = 0;
   const startAt = $("startAt");
   const time = () => (startAt.checked ? Number(cue.value) : 0);
   function showCue() {
@@ -26,38 +26,46 @@
       else address.searchParams.delete("t");
     }
     if (address) status.textContent = "The link plays a private replay.";
+    // Film captures the live analyser, so only offer it for the track that
+    // is actually playing; a non-current share must never film another song.
     film.hidden =
-      !format || !window.jamFilmReady || !analyser || track.durationSec - time() < 16 || !!castSession;
+      !format || !window.jamFilmReady || !analyser || track.durationSec - time() < 16 || !!castSession ||
+      track.id !== currentTrack()?.id;
   }
   startAt.onchange = cue.oninput = showCue;
-  $("send").onclick = async () => {
-    const record = currentTrack();
+  // One entry for every share: the player passes the current track, song
+  // details pass the displayed record (library, queue, or current). Only the
+  // playing track may borrow the live position; any other starts at zero.
+  async function openShare(record) {
     if (!record) return;
+    const mine = ++shareOpen;
     track = record;
     address = null;
     link.disabled = true;
     $("momentTitle").textContent = record.title;
     $("momentCover").src = "/cover/" + record.id;
-    cue.max = Math.max(0, Math.floor(record.durationSec) - 2);
+    cue.max = Math.max(0, Math.floor(Number(record.durationSec) || 0) - 2);
     startAt.checked = false;
-    const at = Math.max(0, Math.floor(audio.currentTime));
-    cue.value = at;
+    cue.value = record.id === currentTrack()?.id ? Math.max(0, Math.floor(audio.currentTime)) : 0;
     status.textContent = "Preparing the replay…";
     link.textContent = navigator.share ? "Share song" : "Copy link";
     showCue();
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
     try {
       const r = await fetch("/api/share/" + record.id, { method: "POST" });
       if (!r.ok) throw Error();
       const { path } = await r.json();
-      if (record !== track) return;
+      if (mine !== shareOpen) return; // a newer open (or a close) supersedes us
       address = new URL(path, location.origin);
       link.disabled = false;
       showCue();
     } catch {
+      if (mine !== shareOpen) return;
       status.textContent = "Couldn’t save this replay. Close and try again.";
     }
-  };
+  }
+  window.jamShareSong = openShare;
+  $("send").onclick = () => openShare(currentTrack());
   link.onclick = async () => {
     if (!address) return;
     if (navigator.share) {
@@ -88,6 +96,7 @@
   };
   $("closeMoment").onclick = () => dialog.close();
   dialog.onclose = () => {
+    shareOpen++; // pending share fetches must not revive a closed dialog
     track = null;
     if (recorder?.state === "recording") recorder.stop();
     player.pause();
@@ -145,7 +154,7 @@
   }
 
   film.onclick = async () => {
-    if (!track || !format || !analyser || recorder || castSession) return;
+    if (!track || !format || !analyser || recorder || castSession || currentTrack()?.id !== track.id) return;
     const record = track,
       begin = time();
     const canvas = document.createElement("canvas");

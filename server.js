@@ -41,7 +41,10 @@ const CONFIG = {
   eventLimit: 80,
 };
 
-const journal = require("./studio-log").createStudioLog(CONFIG.dataDir);
+// A production fingerprint follows a recording through replays and upgrades.
+// Include the station glue conservatively. A UI-only change cannot change it.
+const studioVersion = require("./studio-evidence").studioVersion(CONFIG);
+const journal = require("./studio-log").createStudioLog(CONFIG.dataDir, studioVersion);
 const TRACKS_DIR = path.join(CONFIG.dataDir, "tracks");
 const STATE_FILE = path.join(CONFIG.dataDir, "state.json");
 
@@ -72,7 +75,7 @@ function loadState() {
     state.directive = s.directive || state.directive;
     // Re-read a legacy request once on the next draft. Keep the live
     // broadcast, queued masters and the identity of the tuning intact.
-    if (state.directive.text && state.directive.readingVersion !== 5) {
+    if (state.directive.text && state.directive.readingVersion !== 6) {
       delete state.directive.sound;
       state.directive.soundStatus = "pending";
     }
@@ -302,7 +305,7 @@ async function writeSong(directive, targetLen, cancel, recording = null, attempt
   const tuning = state.directive;
 
   if (directive && !tuning.sound) {
-    tuning.readingVersion = 5;
+    tuning.readingVersion = 6;
     tuning.soundStatus = "interpreting";
     setStage("interpreting", `reading the request: "${directive.slice(0, 80)}"`);
     saveState();
@@ -966,6 +969,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
     title: song.title,
     timingMethod: "window-v1",
     caption: song.caption, family: song.family,
+    studioVersion, vocalDirection:song.vocalDirection,
     attempt, route:song.route, vocalRole:song.vocalRole, reading:tuning.sound?.essentials,
     references:song.references,
     libraryTags:song.anchor?.tags, libraryCatalogGenre:song.anchor?.catalogGenre, timingStats,
@@ -1096,7 +1100,7 @@ function studioReport(now, upcoming) {
       since: studio.stage === "paused" ? studio.since : (lastSeen ? lastSeen + CONFIG.idleGraceMs : now) });
   }
   return {
-    ...base,
+    ...base, studioVersion,
     production: {
       activeSec: Math.floor(production.activeMs / 1000), producedSec: production.producedSec,
       completed: production.completed, rejected: production.rejected, failed: production.failed,

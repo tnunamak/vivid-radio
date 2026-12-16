@@ -11,6 +11,7 @@ function auditRecording(meta, pcm, record, fileSha256) {
     if (record.version !== 1) throw Error("Unknown studio evidence version");
     if (record.trackId !== meta.id || record.attempt !== meta.attempt || record.tuningAt !== meta.tuningAt)
       issues.push("identity");
+    if (record.studioVersion !== meta.studioVersion) issues.push("studioVersion");
     const {model, duration, seed, sha256} = record.submitted;
     if (renderDigest({model, duration, seed, tags:meta.caption, lyrics:meta.lyrics}) !== sha256)
       issues.push("submitted");
@@ -24,6 +25,7 @@ function auditRecording(meta, pcm, record, fileSha256) {
     id:meta.id, attempt:meta.attempt, title:meta.title,
     evidence: !record ? "legacy-or-missing" : issues.length ? "mismatch" : "verified",
     issues, plan: issues.length ? null : record?.plan ?? null,
+    studioVersion: issues.length ? null : meta.studioVersion ?? null,
     renderer: issues.length ? null : record?.renderer ?? null,
     seed: issues.length ? null : record?.submitted.seed ?? null,
     lyrics: lyricEvidence(meta), seconds: +master.duration.toFixed(2),

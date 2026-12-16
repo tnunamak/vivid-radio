@@ -865,3 +865,23 @@ test("on returning to a sound, pitch and writer see its form, editor sees only m
   assert.equal(song.previousAttempt,"0");
   assert.equal(song.title,"New");
 });
+
+test("a solo turn carries its own casting through the station blend, without borrowing the other singer",async()=>{
+  const request="alternate Artist One and Artist Two";
+  const direction="Dry, reedy low tenor flipping up on the last vowel";
+  const choices={essentials:"Both sides have loose drums",routes:[
+    {brief:"A sparse shuffle",voice:"sung",vocalRole:"lead",vocalDirection:direction},
+    {brief:"A gentle ballad",voice:"sung",vocalDirection:"Soft chest tone"},
+    {brief:"Wordless break",voice:"instrumental",vocalDirection:"Never sing this"}]};
+  const sound=await interpret(request,[],async()=>choices);
+  assert.equal(sound.routes[2].vocalDirection,undefined);
+  const plan=program(songs,[],request,[],()=>0,{sound,influence:0});
+  assert.equal(plan.vocalDirection,direction);
+  assert.equal(program(songs,[],"no vocals",[],()=>0,{sound}).vocalDirection,undefined);
+  let brief;
+  await assert.rejects(compose(plan,request,[],180,null,async (_,input)=>{
+    brief=JSON.parse(input);throw Error("inspected");
+  }),/inspected/);
+  assert.equal(brief.vocalDirection,direction);
+  assert.doesNotMatch(JSON.stringify(brief),/Soft chest tone/);
+});

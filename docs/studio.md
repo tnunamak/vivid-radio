@@ -1,0 +1,30 @@
+# What a better station sounds like
+
+Someone doing other work should recognize their request with the screen off. By the third song they should have heard another convincing way to fulfill it. A single song can have a life of its own. The station should stay ahead of playback on the available local hardware.
+
+## Choose the next change
+
+1. Start with a listener's recording. Save its share link, studio version if known, the relevant moment and the intended effect. Read the request, selected direction, writing brief, submitted caption and lyrics. Compare source and master when possible. Name the first point where something important disappears. Keep unknowns visible.
+2. Pick one musical question with a plausible audible payoff. Give priority to evidence from real records and actual failures. Ship small reversible improvements alongside the investigation. Preserve one interesting counterexample the change must leave alone. A sparse chant, flat groove or unruly performance may be exactly right.
+3. Explain why it should work. Score confidence in delivery separately from the predicted listening result. Name what would change the decision. Numbers are estimates unless backed by a sample and denominator. Use a second expert sparingly when the result could redirect the work. Delegate bounded changes with a specific test and keep the final listening judgment independent of the maker.
+4. Verify the cheapest decisive claim first. Inspect real writer output before spending a render. Hold one variable fixed where possible. Preserve failures and compare matched takes. A successful handoff proves only what was sent. A meter can test a level change. Neither proves artistic success. Reserve scarce listening time for a difference software cannot settle.
+5. Release when the known benefit outweighs the risk. Keep research off the playback path, preserve queue and archive continuity, and check fresh production against real time. If an expensive trial fails, keep the musical ambition and change the means. Stop adding machinery when it no longer changes the next decision. Record the lesson here and encode the durable part in a test.
+
+## Current focus — performances that fit the request
+
+[Emotional Overtime](https://radio.vivid.fish/s/8cb7c936ccb50bb7) was a solo turn inside a request for three artists. The station reading mentioned breathiness, the selected direction kept comic timing, and the recording prompt specified placement but little tone. Giving the whole blend to each writer would mix the artists back together. Give each alternative its own casting, including texture, register or articulation and a way it changes a phrase. Separate evidence about an artist from an original performance choice. For a mood, use the same process without inventing a reference. Respect a listener who wants just the rhythm, no singing, or a different vocal character.
+
+Next test whether a written gesture survives recording. Compare a plain brief with a specific performance over the same words, then test words shaped to support it. Include a sparse and a dense case. Keep song structure, arrangement, production space and language in view. An exact voice match is not demonstrated by a text prompt.
+
+## Listening notes and follow-up
+
+* [Okay Was Never Okay](https://radio.vivid.fish/s/73276ead387fd1ec) has a reported stutter. A clean decode cannot rule out an artifact embedded in the performance. Inspect repeated reports at the same second across playback devices before treating one as a generation pattern. Reports are private, approximate and never votes.
+* On December 16 the five tracks sampled for the three-artist request had 83 matched lines of 143 with no failed transcription windows out of 253. Emotional Overtime had 20 of 32. Compare sung words, transcript and alignment separately before loosening confidence gates. Count what actually appears on screen separately.
+* Preserve the [mastering comparison](renderer-steering.md). For more finishing work, first check clipping after encoding, abrupt endings, harshness and long silences. Compare level-matched versions. Avoid global processing that erases intentional dynamics.
+* Keep room reactions expressive. Allow arbitrary emoji and reclaim vertical space for the world in a dedicated player pass.
+
+## Compare studio revisions
+
+Each new recording carries a studioVersion. The same identifier appears on its private evidence, attempt history and shared replay. The current producer is at /api/state?preview=1 under studio.studioVersion. Use /api/library?studioVersion=VALUE with the existing search, sort and pagination, or use legacy for unknown revisions. The default library excludes the live and queued tracks. Use node scripts/eval/recording.cjs on track directories to compare verified records.
+
+The identifier fingerprints production source, taste inputs and configured writer and music model names. Station glue changes can split otherwise similar versions. The same alias can change behind the gateway, so also compare reported renderer, workflow version, tuning and song direction. Never infer an old version from the day a track was replayed. See [programming](studio-programming.md) for the deeper decisions and [listening studies](../scripts/eval/README.md) for expensive comparisons.

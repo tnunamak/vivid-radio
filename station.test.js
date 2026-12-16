@@ -145,6 +145,10 @@ test(
       ["scripts/eval/recording.cjs",path.dirname(evidencePath)]));
     assert.equal(audit.evidence,"verified");
     assert.equal(audit.sameDecode,true);
+    assert.match(audit.studioVersion,/^jam-[a-f0-9]{16}$/);
+    assert.equal(audit.studioVersion,state.studio.studioVersion);
+    assert.equal(queued.studioVersion,audit.studioVersion);
+    assert.equal(state.queue[0].studioVersion,audit.studioVersion);
     assert.equal(audit.renderer.catalog.resolved,"ace-music-v1-flash");
     assert.equal(audit.renderer.reported,"changed-during-draft");
     assert.ok(Number.isInteger(audit.seed) && audit.seed>=0 && audit.seed<2**32);
@@ -565,11 +569,14 @@ test("hearts belong to a browser, count once, and can be removed from the librar
 test("older recordings leave rotation but remain searchable, playable and shareable",async t=>{
   const ids=Array.from({length:63},(_,i)=>(i+1).toString(16).padStart(16,"0"));
   const now=NOW();
-  const r=await boot(t,{songs:ids.map(id=>({id})),stateJson:{current:{id:ids[0],startedAt:now-250000},queue:[ids[1]],history:ids.slice(2).map((id,i)=>({id,airedAt:now-(i+1)*300000}))}});
+  const r=await boot(t,{songs:ids.map(id=>({id,meta:id===ids.at(-1)?{studioVersion:"jam-test"}:{}})),stateJson:{current:{id:ids[0],startedAt:now-250000},queue:[ids[1]],history:ids.slice(2).map((id,i)=>({id,airedAt:now-(i+1)*300000}))}});
   const old=ids.at(-1);
   assert.ok(fs.existsSync(path.join(r.root,"library",old,"audio.flac")));
   const page=await r.api("/api/library?offset=50&limit=50");
   assert.ok(page.tracks.some(t=>t.id===old));
+  assert.deepEqual((await r.api("/api/library?studioVersion=jam-test")).tracks.map(t=>t.id),[old]);
+  assert.equal((await r.api("/api/library?studioVersion=legacy")).total,page.total-1);
+  assert.equal((await r.api("/api/library?studioVersion=absent")).total,0);
   assert.equal((await r.api("/api/share/"+old,{method:"POST"})).path,"/s/"+old);
   assert.ok(fs.existsSync(path.join(r.root,"shared",old,"audio.flac")));
 });
@@ -656,7 +663,7 @@ test("a rejected draft reports a safe reason and never reaches recording", {time
   const a=idOf(1);
   // Exercise lyric rejection on a vocal draft. Free play can legitimately
   // select a wordless arrangement before the lyric reviewer ever runs.
-  const directive={text:"a sung ballad",at:NOW(),influence:0,readingVersion:5,
+  const directive={text:"a sung ballad",at:NOW(),influence:0,readingVersion:6,
     sound:{essentials:"a sung ballad",routes:[{brief:"solo singer",voice:"sung"}]}};
   const r=await boot(t,{songs:[{id:a}],stateJson:{directive,current:{id:a,startedAt:NOW()}},env:{QUEUE_TARGET:"1"},
     respond(url,raw,res){
@@ -840,4 +847,36 @@ test("a pair shares immediate skips without letting one browser run through the 
   assert.ok(tap(a).skipped);
   current.startedAt++;
   assert.ok(tap(a).skipped);
+});
+
+test("sharing the displayed record cannot borrow the live cue or let a late request win",async()=>{
+  const elements = new Map();
+  const $ = id=>{
+    if(!elements.has(id))elements.set(id,{showModal(){this.open=true;}});
+    return elements.get(id);
+  };
+  const requests=[];
+  const live={id:"a".repeat(16),title:"Live",durationSec:100};
+  const other={id:"b".repeat(16),title:"Library",durationSec:120};
+  const window={MediaRecorder:{isTypeSupported:()=>true},jamFilmReady:true};
+  require("node:vm").runInNewContext(fs.readFileSync("public/moments.js","utf8"),{
+    window,$,navigator:{},location:{origin:"https://example.test"},URL,analyser:{},castSession:null,
+    currentTrack:()=>live,audio:{currentTime:58},fmtDur:String,lyricLineAt:()=>-1,
+    MediaRecorder:window.MediaRecorder,HTMLCanvasElement:{prototype:{captureStream(){}}},
+    fetch:(url,opts)=>new Promise(resolve=>requests.push({url,opts,resolve})),
+  });
+  const first=$("send").onclick();
+  assert.equal($("momentCue").value,58);
+  const second=window.jamShareSong(other);
+  assert.equal($("momentCue").value,0);
+  assert.equal($("makeClip").hidden,true);
+  assert.equal(requests[1].url,"/api/share/"+other.id);
+  assert.equal(requests[1].opts.method,"POST");
+  requests[0].resolve(Response.json({path:"/s/"+live.id}));
+  await first;
+  assert.equal($("sendLink").disabled,true);
+  requests[1].resolve(Response.json({path:"/s/"+other.id}));
+  await second;
+  assert.equal($("sendLink").disabled,false);
+  assert.equal($("momentTitle").textContent,"Library");
 });

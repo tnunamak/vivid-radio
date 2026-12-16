@@ -402,6 +402,19 @@
   letter-spacing: -0.045em;
   overflow-wrap: anywhere;
 }
+#sheetShare, #oops {
+  min-height: 44px;
+  margin: 0 0 20px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid #ffffff30;
+  background: #ffffff08;
+  color: #fffaf3;
+  font: 600 14px system-ui;
+  cursor: pointer;
+}
+#oops { color: #ffdaae; background: transparent; border-color: transparent; font-weight: 500; }
+#sheetShare[hidden], #oops[hidden] { display: none; }
 #sheetMeta,
 #sheetTags .tag {
   font: 450 13px/1.5 system-ui;
