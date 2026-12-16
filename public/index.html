@@ -1580,11 +1580,6 @@ function renderQueue(tracks) {
   }
 }
 
-// when a new service worker takes control, self-heal onto the fresh shell
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.addEventListener("controllerchange", () => location.reload());
-}
-
 /* ------------------------------------------------------------ playback */
 function alignLive(force) {
   if (!joined || mode !== "live" || !wantsAudio || slept) return;
@@ -2407,6 +2402,8 @@ setInterval(() => {
   }
 }, 5000);
 
+// Let the next navigation pick up the new shell. First install and updates
+// can both claim this tab while the listener is already playing music.
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 </script>
 

@@ -709,3 +709,11 @@ test("private Back restarts, then walks aired songs even as the live history mov
   assert.equal(choose(b, history, 0),null);
   assert.deepEqual(choose(b, history, 20),[b]);
 });
+
+test("installing or updating the offline player cannot force a second navigation", () => {
+  const page = fs.readFileSync("public/index.html","utf8");
+  const worker = fs.readFileSync("public/sw.js","utf8");
+  assert.match(page, /navigator\.serviceWorker\.register\(/);
+  assert.doesNotMatch(page, /location\.reload\s*\(/);
+  assert.doesNotMatch(worker, /\.navigate\s*\(/);
+});
