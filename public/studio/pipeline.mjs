@@ -24,8 +24,9 @@ export const stages = [
     how:'The studio sets gain and prepares the playback file while preserving shifts between quiet and loud passages. It checks duration, signal level and silence before accepting a master.',
     trace:()=>[]},
   {id:'time', group:'Make', name:'Time lyrics', makes:'Synced lines', aliases:['transcribing'],
-    how:'After mastering, the studio transcribes six seconds at a time, with two clips in flight. Qwen listens first, with a backup if it fails. Line times within each clip are approximate. It follows the words in order so each return of a chorus can light up at its own time. Dim lines give reading context. Only matched lines get a live highlight.',
+    how:'After mastering, the studio transcribes six seconds at a time, with two clips in flight. Qwen listens first, with a backup if it fails. Line times within each clip are approximate. It follows the words in order so each return of a chorus can light up at its own time. For Persian songs, a confirmed phrase lets the studio check longer lines for spelling and spacing differences. Dim lines give reading context. Only matched lines get a live highlight.',
     trace:t=>[['Line timing',t.timings?.length ? t.timings.filter(l=>l.measured).length+' of '+t.timings.length+' lines matched' : /^\[instrumental\]$/i.test(t.lyrics?.trim())?'Instrumental':null],
+      ['Persian phrase matches',t.timings?.filter(l=>l.match==='persian-phrase').length || null],
       ['Original transcription',timingReport(t.timingStats)],
       ['Later repair',t.repairStats ? t.repairStats.added+' lines added · '+timingReport(t.repairStats) : null]]},
   {id:'queue', group:'Air', name:'Queue', makes:'Play order',
@@ -46,6 +47,7 @@ function timingReport(stats) {
 }
 
 export const notes = [
+  ['42f8f99','Reading Persian lyrics','Longer phrases can survive spacing and spelling differences using the same audio clips.'],
   ['8a07fa9','Keeping a draft ready','The writer can work ahead while the last recording slot fills.'],
   ['6a378d6','Following the words','A second recognizer can cover failed clips. Repairs keep existing highlights in place.'],
   ['987f392','Reading along','The player shows surrounding lyrics in softer type. Only confirmed lines light up.'],
