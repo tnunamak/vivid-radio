@@ -66,7 +66,7 @@ async function onStation(page, label) {
   results.push(`${label}: ${a.src.slice(-6)} at ${a.t.toFixed(1)}s, station ${want.toFixed(1)}s`)
 }
 async function open(browser, opts) {
-  const page = await browser.newPage({ serviceWorkers: "block", viewport: { width: 390, height: 844 } }), errors = []
+  const page = await browser.newPage({ serviceWorkers: "block", hasTouch:true, viewport: { width: 390, height: 844 } }), errors = []
   page.on("pageerror", e => errors.push(e.message))
   await serve(page, opts); await page.goto("https://lifecycle.invalid/"+(opts?.orchard?"?world=orchard":""))
   await page.click("#tune"); await page.waitForFunction(() => audio.currentTime > 4, null, { timeout: 10000 })
@@ -100,7 +100,7 @@ try {
   await advances(page, "after rejoin")
   assert.deepEqual(errors, [], "page errors: " + errors.join(" | "))
 
-  station.cur = track(A); station.startedAt = Date.now() - 12000
+  station.cur = {...track(A), firstAir:true}; station.startedAt = Date.now() - 12000
   const flat = await open(browser, { block: ["/orrery.js"] })
   assert.equal(await flat.page.evaluate(() => typeof makeOrrery), "undefined", "orrery.js was not actually missing")
   await advances(flat.page, "missing orrery.js")
@@ -108,6 +108,8 @@ try {
   results.push("missing orrery.js: flat fallback engaged")
   assert.deepEqual(flat.errors.filter(e => !/orrery|makeOrrery/.test(e)), [], "unexpected page errors")
   results.push(`missing orrery.js page errors: ${flat.errors.length ? flat.errors.join(" | ") : "none"}`)
+  await checkSeeking(flat.page)
+  assert.deepEqual(flat.errors, [])
   await page.close()
   await flat.page.close()
 
@@ -144,3 +146,40 @@ try {
 console.log(results.join("\n"))
 if (failed) { console.error("FAIL: " + failed.message); process.exit(1) }
 console.log("PASS lifecycle")
+
+async function checkSeeking(page) {
+  page.setDefaultTimeout(5000)
+  assert.match(await page.innerText("#liveWord"), /PREMIERE/)
+  const rail=page.locator("#seek")
+  const {x,y,width,height}=await rail.boundingBox()
+  const mid=y+height/2
+  await page.mouse.move(x+width*.1,mid)
+  await page.mouse.down()
+  await page.mouse.move(x+width*.6,mid)
+  assert.match(await page.innerText("#seekPreview"),/Private replay/)
+  assert.ok((await audioNow(page)).src.endsWith(A))
+  await page.keyboard.press("Escape")
+  await page.mouse.up()
+  assert.ok((await audioNow(page)).src.endsWith(A))
+  await page.touchscreen.tap(x+width*.5,mid)
+  await page.waitForFunction(()=>audio.currentTime>=88 && audio.currentTime<95 && audio.src.endsWith("?replay=1"))
+  assert.match(await page.innerText("#liveWord"),/PRIVATE REPLAY/)
+  await page.click("#playBtn")
+  await rail.press("Home")
+  await rail.press("ArrowRight")
+  assert.ok(await page.evaluate(()=>audio.paused && audio.currentTime===1))
+  await page.click("#modeChip")
+  await page.waitForFunction(()=>!audio.paused && !audio.src.includes("replay") && audio.currentTime>5)
+  await page.mouse.move(x+width*.2,mid)
+  await page.mouse.down()
+  await page.mouse.move(x+width*.7,mid)
+  station.cur=track(B)
+  station.startedAt=Date.now()-12000
+  await page.evaluate(()=>fetchState())
+  await page.mouse.up()
+  await page.waitForFunction(()=>audio.src.endsWith("a?replay=1") && audio.currentTime>=124 && audio.currentTime<131)
+  await page.click("#modeChip")
+  await page.waitForFunction(()=>audio.src.endsWith("b") && audio.currentTime>5)
+  station.cur=track(A)
+  results.push("seek: cancelled drag stayed live, touch replayed privately, keyboard kept pause, drag across track change replayed original, rejoined live")
+}

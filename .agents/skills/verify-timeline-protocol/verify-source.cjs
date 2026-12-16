@@ -7,7 +7,7 @@ const crypto = require("node:crypto");
 const src = fs.readFileSync(process.argv[2] || "server.js", "utf8");
 const sourceSha = crypto.createHash("sha256").update(src).digest("hex");
 const mutation = process.argv[3] || "none";
-const expectedSrc = "85f3ba94ad6d976766c591039d97ddf39244ea2670db6927b842df2b0b5678b8";
+const expectedSrc = "b4470576d822f2994ab02ebd850f684b1becd80983a89b5126dcbcb21213f19e";
 if (!["none","trim-scratch","hold-scratch"].includes(mutation)) throw Error("unknown mode");
 function extract(name) {
   const re = new RegExp("^(?:async )?function " + name + "\\([\\s\\S]*?^\\}", "m");
@@ -154,6 +154,7 @@ async function reservations() {
     // the only playable song loops; a metadata-only neighbour is not a successor
     const solo=create({cur:"a",start:now-2500,disk:{a:playable(1,1),m:{playable:false,mtime:9}}});
     assert.equal(solo.advanceTimeline(),false); assert.equal(solo.state.current.id,"a");
+    assert.equal(solo.state.current.firstAir,false);
     assert.equal(solo.state.current.startedAt,now-500); assert.equal(solo.state.history.length,0);
   }
   // A reachable duplicate: an archived song airs again from the reserve, then the queue's song takes over.

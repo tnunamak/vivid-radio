@@ -699,7 +699,9 @@ function advanceTimeline(now = Date.now(), quiet = false, successor = null) {
         if (!quiet && meta) emit("air", `"${meta.title}" aired and passed into the archive`);
       } else {
         // nothing else is playable anywhere: hold the last track on loop so nobody ever meets silence
+        state.current.firstAir = false;
         state.current.startedAt = now - ((now - state.current.startedAt) % (dur * 1000));
+        if (!changed) saveState(); // Same song, new airing. No queue change or history trim.
       }
     }
   }
@@ -707,7 +709,11 @@ function advanceTimeline(now = Date.now(), quiet = false, successor = null) {
     const next = successor || nextUp();
     if (next) {
       if (!next.reserve) state.queue.shift();
-      state.current = { id: next.id, startedAt: now };
+      // Private plays don't count. A retune can archive a still-unheard master.
+      const prior = state.history.filter(h => h.id === next.id);
+      const heard = state.lastAir?.[next.id] != null || prior.some(h => h.airedAt != null);
+      const firstAir = heard ? false : (!next.reserve || prior.some(h => h.savedBeforeAir)) ? true : null;
+      state.current = { id: next.id, startedAt: now, firstAir };
       changed = true;
       if (!quiet) {
         const meta = trackInfo(next.id);
@@ -1079,6 +1085,7 @@ app.get("/api/state", (req, res) => {
   const upcoming = upcomingProjection();
   const cur = state.current ? Object.assign(trackInfo(state.current.id) || {}, {
     startedAt: state.current.startedAt,
+    firstAir: state.current.firstAir ?? null,
     elapsedSec: (Date.now() - state.current.startedAt) / 1000,
   }) : null;
   res.json({
@@ -1222,7 +1229,7 @@ function retune(text, by, influence) {
   // Make room immediately. Keep the nearest fallback on deck, and preserve
   // the displaced track for replay just like a skip before airtime.
   while (state.queue.length >= CONFIG.queueTarget) {
-    state.history.unshift({id: state.queue.pop(), airedAt: null});
+    state.history.unshift({id: state.queue.pop(), airedAt: null, savedBeforeAir:true});
   }
   discardDraft();
   production.lastIssue = null;

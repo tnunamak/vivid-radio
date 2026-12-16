@@ -577,7 +577,7 @@
   #console #castStatus a{color:var(--sand);text-decoration:underline}
   #airTV{width:100%;aspect-ratio:16/9}
 </style>
-<link rel="stylesheet" href="/player.css?v=19">
+<link rel="stylesheet" href="/player.css?v=20">
 <link rel="stylesheet" href="/library.css">
 <link rel="stylesheet" href="/crowd.css">
 </head>
@@ -638,7 +638,9 @@
               <div class="np-main">
                 <span class="liveword" id="liveWord" title="live — everyone hears the same water">● LIVE — same song for everyone</span>
                 <div class="np-title" id="npTitle" tabindex="0" role="button" aria-label="Song details and lyrics">—</div>
-                <div class="np-progress"><i id="npBar"></i><button id="momentRail" aria-label="Reactions along this song" hidden></button></div>
+                <div class="np-progress"><i id="npBar"></i>
+                  <input id="seek" type="range" min="0" step="1" value="0" disabled aria-label="Seek privately in this song" title="Seek privately · the live station keeps playing">
+                  <output id="seekPreview" hidden></output><button id="momentRail" aria-label="Reactions along this song" hidden></button></div>
                 <div class="lyrledge" id="lyrLedge" hidden aria-live="polite">
                   <div class="lyr lyr-prev" id="lyrPrev"></div>
                   <div class="lyr lyr-cur" id="lyrCur"></div>
@@ -1157,13 +1159,6 @@ function render(state) {
     lb.setAttribute("aria-label",liked.has(cur.id)?"Unlike this song":"Like this song");
     lb.disabled = heartPending.has(cur.id);
     lb.onclick = () => like(cur.id);
-    // progress
-    if (mode === "live" && cur.startedAt && cur.durationSec) {
-      const pct = Math.min(100, Math.max(0, ((serverNow() - cur.startedAt) / 1000 / cur.durationSec) * 100));
-      $("npBar").style.width = pct + "%";
-    } else if (mode === "archive" && audio.duration) {
-      $("npBar").style.width = ((audio.currentTime / audio.duration) * 100) + "%";
-    }
   } else {
     $("npGlyph").textContent = "◌";
     $("npStateText").textContent = s.generating ? "the studio is writing the next song…" : "the tank is quiet";
@@ -1183,7 +1178,9 @@ function render(state) {
   $("skipLabel").textContent = skipLabel;
   $("skipBtn").title = privatePlay ? "Return to live radio" : solo ? "Skip this song" : "Vote to skip for everyone";
   $("skipBtn").setAttribute("aria-label", $("skipBtn").title);
-  $("onAir").textContent = state.current?.title || "Waiting for the next song";
+  const airing = state.current?.firstAir;
+  $("onAir").textContent = (state.current?.title || "Waiting for the next song") +
+    (airing === true ? " · First airing" : airing === false ? " · Previously aired" : "");
   $("here").textContent = state.room?.listeners ? state.room.listeners+" listening" : "";
   $("clearSound").hidden = !state.directive?.text;
   $("stationSound").textContent = state.directive?.text ? "Requested sound · "+state.directive.text : "Free play · Inspired by Tim’s library";
@@ -1626,7 +1623,11 @@ function updatePlayBtn() {
   const label = castCtrl ? (castPlayer.isPaused ? "Play" : "Pause") : live && (!audio.paused || audio.muted) ? (audio.muted ? "Unmute" : "Mute") : audio.paused ? "Play" : "Pause";
   $("playLabel").textContent = b.title = label;
   b.setAttribute("aria-label",label);
-  $("liveWord").textContent = mode === "archive" ? "PRIVATE REPLAY" : audio.muted ? "LIVE · MUTED" : slept ? "SLEEP TIMER ENDED" : "LIVE RADIO";
+  const premiere = state?.current?.firstAir === true;
+  $("liveWord").title = mode==="archive" ? "Only you hear this replay" :
+    premiere ? "First airing on the shared station" : "Everyone hears the same live song";
+  $("liveWord").textContent = mode==="archive" ? "PRIVATE REPLAY" : slept ? "SLEEP TIMER ENDED" :
+    (premiere ? "LIVE · PREMIERE" : audio.muted ? "LIVE" : "LIVE RADIO") + (audio.muted ? " · MUTED" : "");
 
 }
 
@@ -2192,17 +2193,75 @@ function renderUpNext(st, privatePlay) {
   }
   tickClocks();
 }
+// A live seek forks just this listener. Keep a gesture bound to its original airing.
+const seek = $("seek"), preview = $("seekPreview");
+let drag = null;
+function remotePlayback() {
+  return Boolean(castSession || !$("airTV").hidden || audio.webkitCurrentPlaybackTargetIsWireless);
+}
+function seekPrivate(track, seconds) {
+  if (!track?.durationSec || !Number.isFinite(seconds) || remotePlayback()) return;
+  const at = Math.max(0,Math.min(seconds,track.durationSec-.1));
+  if(mode==="live") {
+    window.jamLibrary?.stop();
+    playArchive(track,at);
+  } else if (track.id===archiveTrack?.id) {
+    if(audio.readyState) audio.currentTime=at;
+    else pendingSeek=at;
+  }
+  tickClocks();
+}
+function drawPosition(seconds, duration) {
+  const position=Math.min(duration, Math.max(0,seconds));
+  seek.max=duration;
+  seek.value=position;
+  seek.setAttribute("aria-valuetext",mmss(position)+" of "+mmss(duration));
+  $("npBar").style.width=100*position/duration+"%";
+}
+function previewAt(e) {
+  if (!drag || drag.pointer!==e.pointerId) return;
+  const box=seek.getBoundingClientRect();
+  const fraction=Math.max(0,Math.min(1,(e.clientX-box.left)/box.width));
+  drag.at=fraction*drag.track.durationSec;
+  drawPosition(drag.at,drag.track.durationSec);
+  preview.textContent=mmss(drag.at)+" / "+mmss(drag.track.durationSec)+(drag.live?" · Private replay":"");
+  preview.hidden=false;
+}
+function finishSeek(commit) {
+  if(!drag)return;
+  const d=drag;
+  drag=null;
+  preview.hidden=true;
+  if(seek.hasPointerCapture(d.pointer))seek.releasePointerCapture(d.pointer);
+  if(commit && d.live===(mode==="live") && (d.live || d.track.id===currentTrack()?.id)) seekPrivate(d.track,d.at);
+  tickClocks();
+}
+seek.onpointerdown=e=>{
+  const track=currentTrack();
+  if(drag || e.button!==0 || !track?.durationSec || remotePlayback())return;
+  e.preventDefault();
+  seek.setPointerCapture(e.pointerId);
+  drag={pointer:e.pointerId,track,live:mode==="live"};
+  previewAt(e);
+};
+seek.onpointermove=previewAt;
+seek.onpointerup=e=>{
+  if(drag?.pointer!==e.pointerId)return;
+  previewAt(e);
+  finishSeek(true);
+};
+seek.onlostpointercapture=seek.onpointercancel=e=>{if(drag?.pointer===e.pointerId)finishSeek(false);};
+window.addEventListener("blur",()=>finishSeek(false));
+window.addEventListener("keydown",e=>{if(e.key==="Escape")finishSeek(false);});
+seek.oninput=()=>{if(!drag)seekPrivate(currentTrack(),seek.valueAsNumber);};
 function tickClocks() {
   const cur = typeof currentTrack === "function" ? currentTrack() : null;
-  let left = null;
-  if (cur && mode === "live" && cur.startedAt && cur.durationSec) {
-    const el = (serverNow() - cur.startedAt) / 1000;
-    $("npBar").style.width = Math.min(100, Math.max(0, el / cur.durationSec * 100)) + "%";
-    left = cur.durationSec - el;
-  } else if(cur && mode!=="live" && audio.duration>0){
-    left=audio.duration-audio.currentTime;
-    $("npBar").style.width=(100*audio.currentTime/audio.duration)+"%";
-  }
+  const duration = cur?.durationSec || 0;
+  const position = mode==="live" && cur?.startedAt ? (serverNow()-cur.startedAt)/1000 : pendingSeek ?? audio.currentTime;
+  const left = duration ? duration-position : null;
+  seek.disabled = !duration || remotePlayback();
+  if(seek.disabled && drag) { finishSeek(false); return; }
+  if(!drag && duration) drawPosition(position,duration);
   $("npClock").textContent = left == null ? "" : "−" + mmss(left);
   const t = $("studioTime");
   if (t) t.textContent = " · " + mmss((serverNow() - Number(t.dataset.since)) / 1000);
@@ -2323,6 +2382,11 @@ function setMediaSession(t) {
   ms.setActionHandler("pause", () => { if(castCtrl){if(!castPlayer.isPaused)castCtrl.playOrPause();}else{wantsAudio=false; audio.pause();} });
   ms.setActionHandler("nexttrack", () => $("skipBtn").click());
   try { ms.setActionHandler("previoustrack",previousTrack); } catch {}
+  for(const [action,handler] of Object.entries({
+    seekto:e=>seekPrivate(currentTrack(),e.seekTime),
+    seekbackward:e=>seekPrivate(currentTrack(),audio.currentTime-(e.seekOffset||10)),
+    seekforward:e=>seekPrivate(currentTrack(),audio.currentTime+(e.seekOffset||10)),
+  })) try { ms.setActionHandler(action,handler); } catch {}
 }
 
 /* ------------------------------------------------------------ state loop */

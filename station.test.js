@@ -366,6 +366,7 @@ test("a lone listener skips at once even with an empty studio queue, to the leas
   assert.equal(result.skipped, true);
   const after = await radio.read(lone);
   assert.equal(after.current.id, d);
+  assert.equal(after.current.firstAir,null); // no reliable provenance for this legacy file
   assert.equal(after.history[0].id, a);
   // the song just skipped goes to the back, and the reserve refills from the archive
   assert.deepEqual(after.queue.map((q) => q.id), [c, b, a]);
@@ -412,6 +413,7 @@ test("a song that ends airs the next archive song instead of looping, and loops 
   const held = await alone.read(lone);
   assert.equal(held.current.id, a);
   assert.ok(held.current.elapsedSec < 60);
+  assert.equal(held.current.firstAir,false);
   const refused = await alone.skip(lone, held.current);
   assert.equal(refused.skipped, false);
   assert.equal(refused.reason, "nothing else to play");
@@ -716,4 +718,20 @@ test("installing or updating the offline player cannot force a second navigation
   assert.match(page, /navigator\.serviceWorker\.register\(/);
   assert.doesNotMatch(page, /location\.reload\s*\(/);
   assert.doesNotMatch(worker, /\.navigate\s*\(/);
+});
+
+test("first airing follows broadcast evidence across a skip, saved draft and encore", async t=>{
+  const [a,b,c]=[1,2,3].map(idOf);
+  const r=await boot(t,{songs:[{id:a},{id:b},{id:c}],stateJson:{
+    queue:[a],history:[{id:b,airedAt:null,savedBeforeAir:true},{id:c,airedAt:NOW()-600000}],lastSeen:NOW()}});
+  let s=await r.read(lone);
+  for(const [id,firstAir] of [[a,true],[b,true],[c,false]]){
+    assert.equal(s.current.id,id);
+    assert.equal(s.current.firstAir,firstAir);
+    const persisted=JSON.parse(fs.readFileSync(path.join(r.root,"state.json")));
+    assert.equal(persisted.current.firstAir,firstAir);
+    if(id===c)break;
+    assert.equal((await r.skip(lone,s.current)).skipped,true);
+    s=await r.read(lone);
+  }
 });
