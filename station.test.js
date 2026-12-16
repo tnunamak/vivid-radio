@@ -115,6 +115,12 @@ test(
     assert.equal(state.queue[0].templates[0].title, "Porto");
     assert.equal(state.queue[0].caption, caption);
     assert.equal(render.tags, caption);
+    const log = JSON.parse(fs.readFileSync(path.join(root,"studio-log.json")));
+    const queued = log.find(e=>e.type==="queued" && e.trackId===state.queue[0].id);
+    assert.equal(queued.request,"Porto instrumental only");
+    assert.equal(queued.instrumental,true);
+    assert.equal(queued.attempt,state.queue[0].attempt);
+    assert.ok(log.some(e=>e.type==="written" && e.attempt===queued.attempt && e.caption===caption));
     assert.equal(render.model, "next-renderer");
     assert.deepEqual(chatModels.slice(-2), ["next-writer", "next-writer"]);
     for (const id of [state.queue[0].id, ids[0]]) {
@@ -596,7 +602,11 @@ test("a rejected draft reports a safe reason and never reaches recording", {time
       assert.equal(s.studio.production.completed,0);
       assert.equal(s.studio.production.ratio,null);
       assert.match(s.studio.production.lastIssue,/Lyrics/);
-      assert.doesNotMatch(JSON.stringify(s.studio),/private unpublished text/);
+      assert.doesNotMatch(JSON.stringify(s),/private unpublished text/);
+      const log = JSON.parse(fs.readFileSync(path.join(r.root,"studio-log.json")));
+      const failure = log.find(e=>e.type==="rejected");
+      assert.match(failure.reason,/private unpublished text/);
+      assert.ok(log.some(e=>e.attempt===failure.attempt && e.type==="revision"));
       assert.ok(!r.hits.includes("/v1/audio/generate"));
       return;
     }

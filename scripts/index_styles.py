@@ -36,8 +36,8 @@ SYSTEM = (
     "produce style tags a music model understands: genre/subgenre, mood, "
     "key instruments, tempo/energy, and vocal style if any. Lowercase, "
     "comma-friendly phrases, max 6 tags per song, no artist names. "
-    "Return JSON only: an array matching input order, each element "
-    "{\"tags\": [\"...\", ...]}."
+    "Omit uncertain descriptors. Return JSON only: an array with each numbered input exactly once, each element "
+    "{\"id\": 1, \"tags\": [\"...\", ...]} where id is the input number."
 )
 
 
@@ -65,6 +65,22 @@ def extract_json(text):
     if not m:
         raise ValueError("no JSON array in response")
     return json.loads(m.group(0))
+
+
+def match_batch(rows, count):
+    """Never transfer tags from one song to the next on a missing or reordered row."""
+    by_id = {}
+    for row in rows:
+        i = row.get("id") if isinstance(row, dict) else None
+        if type(i) is not int or not 1 <= i <= count or i in by_id:
+            raise ValueError("unrecognized or repeated song number")
+        tags = row.get("tags")
+        if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):
+            raise ValueError("invalid tag list")
+        by_id[i] = tags
+    if len(by_id) != count:
+        raise ValueError("incomplete tag batch")
+    return [by_id[i] for i in range(1, count + 1)]
 
 
 def main():
@@ -96,10 +112,10 @@ def main():
             {"role": "system", "content": SYSTEM},
             {"role": "user", "content": listing},
         ]))
-        if len(out) != len(chunk):
-            print(f"  WARNING: {len(out)} tags for {len(chunk)} songs", file=sys.stderr)
-        for j, s in enumerate(chunk):
-            tags = out[j].get("tags", []) if j < len(out) and isinstance(out[j], dict) else []
+        for s, tags in zip(chunk, match_batch(out, len(chunk))):
+            # Confirmed vocal recording. Preserve this correction across re-indexing.
+            if (s["title"].casefold(), s["artist"].casefold()) == ("fairy godmother", "thủy"):
+                tags = [tag for tag in tags if tag.strip().lower() != "instrumental"]
             tagged.append({
                 "title": s["title"], "artist": s["artist"],
                 "source": s["source"],

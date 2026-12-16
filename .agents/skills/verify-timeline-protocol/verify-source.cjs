@@ -7,7 +7,7 @@ const crypto = require("node:crypto");
 const src = fs.readFileSync(process.argv[2] || "server.js", "utf8");
 const sourceSha = crypto.createHash("sha256").update(src).digest("hex");
 const mutation = process.argv[3] || "none";
-const expectedSrc = "05180d049d09f2502c114ba0093b3aaf47e3d098f1701134200678813c6af755";
+const expectedSrc = "544c534575e5a607a90ea1e0843f995f7b0ae2298c336a292aa2bb10923a5ed5";
 if (!["none","trim-scratch","hold-scratch"].includes(mutation)) throw Error("unknown mode");
 function extract(name) {
   const re = new RegExp("^(?:async )?function " + name + "\\([\\s\\S]*?^\\}", "m");

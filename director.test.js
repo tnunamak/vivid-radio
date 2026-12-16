@@ -632,3 +632,47 @@ test("public figure evidence needs the subject and evidence of delivery",async()
   const rows=await research([],[{subject:"xQc",angle:"person"}],[]);
   assert.deepEqual(rows.map(r=>r.url),["https://video.example/3"]);
 });
+
+test("a library artist hit cannot silence singers or flatten the station", async()=>{
+  const request="eric404 and thuy";
+  const routes=["Melodic bass with a sung drop","Intimate R&B ballad","House duet"].map(brief=>({brief,voice:"sung"}));
+  const sound=await interpret(request,[],async()=>({essentials:"Two artists",influences:["eric404","thủy"],routes}));
+  const recent=[];
+  for(let i=0;i<12;i++){
+    const plan=program(songs,recent,request,[],random,{sound,influence:35,at:99});
+    assert.equal(plan.instrumental,false);
+    assert.doesNotMatch(JSON.stringify(plan.anchor)||"",/instrumental/);
+    recent.unshift({...plan,tuningAt:99});
+    if(i>=2)assert.equal(new Set(recent.slice(0,3).map(t=>t.route)).size,3);
+  }
+  const song=require("./songs/dont-make-me-say-it-for-you.json");
+  let attempts=0;
+  const accepted=await compose(recent[0],request,[],180,null,async(_,input)=>{
+    assert.ok(input.includes(recent[0].route));
+    return ++attempts===1?{...song,lyrics:"[Instrumental]"}:song;
+  });
+  assert.equal(attempts,2);
+  assert.equal(accepted.lyrics,song.lyrics);
+});
+
+test("inferred library tags alone never require an instrumental, even on exact title",()=>{
+  const index=require("./data/style-index.json");
+  const i=index.songs.findIndex(t=>t.artist==="thủy"&&t.title==="fairy godmother");
+  assert.ok(i>=0 && !index.songs[i].tags.includes("instrumental") && !index.buckets.instrumental.includes(i));
+  const bad=[{...index.songs[i],tags:["instrumental","ambient"]}];
+  for(const request of ["","thuy","fairy godmother","eric404 and thuy"]) {
+    const plan=program(bad,[],request);
+    assert.equal(plan.instrumental,false);
+    if(request) assert.ok(!plan.anchor?.tags.includes("instrumental"));
+  }
+});
+test("a malformed reading can recover, and a wordless intro allows singing later",async()=>{
+  let calls=0;
+  const request="Willie Nelson over hip hop, no vocals on the intro";
+  const sound=await interpret(request,[],async()=>{
+    if(!calls++)throw new SyntaxError("invalid json");
+    return {essentials:"rap",routes:[{brief:"quiet intro then rap",voice:"sung"}]};
+  });
+  assert.equal(calls,2);
+  assert.equal(program(songs,[],request,[],random,{sound}).instrumental,false);
+});

@@ -23,9 +23,10 @@ Live: https://jellyfishjam.vivid.fish (alias: https://radio.vivid.fish)
    descriptions of songs. It does not analyze the source recordings.
 2. **Write the arrangement.** The station remembers the requested sound.
    Each vocal song gets three fresh ideas pairing a sung hook with a musical
-   response. The pitch writer sees the opening descriptions of up to six recent
-   records for the same request. The songwriter gets the pitches without
-   those older descriptions. Light library influence supplies musical tags
+   response. The station plans several musical directions per tuning. Each draft
+   gets one direction and a short record of recent tempos and styles. A draft
+   already being recorded counts in the rotation. If no directions are
+   available, the pitch writer can see up to six recent openings. Light library influence supplies musical tags
    without the reference title. An editor checks the current draft for language,
    phrasing and musical fit. It can replace exact lines in up to three batches
    and request one full rewrite. A known lyric problem requires explicit
@@ -101,6 +102,22 @@ arrangement brief.
 | `POST /api/skip` | Vote for this airing with `{listener,id,startedAt}` after checking in with `X-Jam-Listener` |
 | `GET /audio/:id` | Stream a generated track |
 | `GET /healthz` | Health check |
+
+## Studio history
+
+The server stores up to 600 recent events in `DATA_DIR/studio-log.json`.
+Filter by `tuningAt` for a request, then by `attempt` for one draft. The
+writer can work ahead during a recording, so adjacent lines can belong to
+different songs. The private log retains revision reasons, failures and
+discarded attempts. A queued event links the recording and reports matched
+lines, approximate seconds with timing, and failed transcription windows.
+An incomplete attempt can mean a restart or a truncated log.
+
+New recordings keep their own requested sound, musical direction, catalog
+references, library cues, final caption and lyrics. The player counts distinct
+timed lines shown in this tab while the main view is visible. That observation
+stays in memory and expires on reload. Neither timing matches nor the display
+counter establish what the recording actually sounds like.
 
 ## Running it
 

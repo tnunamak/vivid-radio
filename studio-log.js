@@ -1,0 +1,31 @@
+const fs = require("node:fs");
+const path = require("node:path");
+
+// Private to the studio volume. Never serialize an error response or a listener object.
+function createStudioLog(dir) {
+  const file = path.join(dir,"studio-log.json");
+  let rows = [];
+  try {
+    const saved = JSON.parse(fs.readFileSync(file,"utf8"));
+    if(Array.isArray(saved)) rows = saved.slice(-600);
+  } catch (error) {
+    if(error.code !== "ENOENT") console.warn("[studio] unreadable attempt history");
+  }
+  function append(type, tuning, attempt, fields={}) {
+    const row={at:Date.now(),type,tuningAt:tuning.at,request:tuning.text,influence:tuning.influence,attempt};
+    for(const key of ["stage","reason","reading","direction","title","trackId","caption","lyricsLines","matchedLines","measuredSec","instrumental","failedWindows"]) {
+      const value=fields[key];
+      if(typeof value==="string") row[key]=value.slice(0,1100);
+      else if(Number.isFinite(value)||typeof value==="boolean") row[key]=value;
+    }
+    rows.push(row);
+    if(rows.length>600) rows.shift();
+    try {
+      fs.mkdirSync(dir,{recursive:true});
+      fs.writeFileSync(file+".tmp",JSON.stringify(rows),{mode:0o600});
+      fs.renameSync(file+".tmp",file);
+    } catch { console.warn("[studio] could not persist attempt history"); }
+  }
+  return {append};
+}
+module.exports={createStudioLog};

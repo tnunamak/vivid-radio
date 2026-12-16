@@ -41,6 +41,7 @@ const CONFIG = {
   eventLimit: 80,
 };
 
+const journal = require("./studio-log").createStudioLog(CONFIG.dataDir);
 const TRACKS_DIR = path.join(CONFIG.dataDir, "tracks");
 const STATE_FILE = path.join(CONFIG.dataDir, "state.json");
 
@@ -71,7 +72,7 @@ function loadState() {
     state.directive = s.directive || state.directive;
     // Re-read a legacy request once on the next draft. Keep the live
     // broadcast, queued masters and the identity of the tuning intact.
-    if (state.directive.text && state.directive.readingVersion !== 4) {
+    if (state.directive.text && state.directive.readingVersion !== 5) {
       delete state.directive.sound;
       state.directive.soundStatus = "pending";
     }
@@ -272,12 +273,12 @@ async function chatJSON(system, user, maxTokens = 2500, cancel) {
   return JSON.parse(m[0]);
 }
 
-async function writeSong(directive, targetLen, cancel, recording = null) {
+async function writeSong(directive, targetLen, cancel, recording = null, attempt) {
   const fast = (system, user) => chatJSONFast(system, user, cancel);
   const write = (system, user, maxTokens) => chatJSON(system, user, maxTokens, cancel);
   const pending = state.queue.map(trackInfo).filter(Boolean);
   const recent = [
-    recording && {...recording, directive},
+    recording && {...recording, directive, tuningAt:state.directive.at},
     ...pending.filter(t => t.tuningAt === state.directive.at).reverse(),
     state.current && trackInfo(state.current.id),
     ...state.history.slice(0, 16).map(h => trackInfo(h.id)),
@@ -289,7 +290,7 @@ async function writeSong(directive, targetLen, cancel, recording = null) {
   const tuning = state.directive;
 
   if (directive && !tuning.sound) {
-    tuning.readingVersion = 4;
+    tuning.readingVersion = 5;
     tuning.soundStatus = "interpreting";
     setStage("interpreting", `reading the request: "${directive.slice(0, 80)}"`);
     saveState();
@@ -312,8 +313,10 @@ async function writeSong(directive, targetLen, cancel, recording = null) {
   }
   if (tuning !== state.directive) return null;
   const plan = program(styleIndex.songs, recent, directive, references, Math.random, tuning);
+  journal.append("brief",tuning,attempt,{direction:plan.route,reading:tuning.sound?.essentials});
   if (!recording) setStage("writing", `writing a song${directive ? ` for "${directive.slice(0, 80)}"` : " in free play"}`);
-  return compose(plan, directive, recent, targetLen, fast, write, write);
+  return compose(plan, directive, recent, targetLen, fast, write, write, reason =>
+    journal.append("revision",tuning,attempt,{reason,stage:"writing"}));
 }
 
 async function renderSong(song, cancel) {
@@ -364,7 +367,7 @@ async function measure(file, masterId) {
 const { normWords, alignLines } = require("./lyric-alignment");
 // Short windows anchor the transcript to audio time even when the same
 // singer performs an entire verse without a speaker change.
-async function transcribeTimings(mp3Path, durationSec) {
+async function transcribeTimings(mp3Path, durationSec, diagnostics = {failedWindows:0}) {
   const CHUNK = 4;
   const deadline = Date.now() + 60_000;
   const n = Math.max(1, Math.ceil((durationSec || 0) / CHUNK));
@@ -395,12 +398,14 @@ async function transcribeTimings(mp3Path, durationSec) {
             return d.text?.trim() ? [{start, end: Math.min(start+CHUNK, durationSec), text:d.text}] : [];
           } catch (e) {
             if (attempt === 2) {
+              diagnostics.failedWindows++;
               console.error(`[jam] stt chunk ${c}/${n} failed after retries: ${e.message}`);
               return [];
             }
             await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
           }
         }
+        diagnostics.failedWindows++;
         return [];
       });
     }
@@ -771,6 +776,7 @@ setInterval(() => {
 }, 1000);
 
 function discardDraft() {
+  if (ahead?.attempt) journal.append("discarded",ahead.tuning,ahead.attempt,{reason:"retuned"});
   ahead?.controller.abort();
   ahead = null;
 }
@@ -785,8 +791,19 @@ function reportIssue(error) {
 
 async function draft(tuning, cancel, recording) {
   const targetLen = CONFIG.songLenMin + Math.round(Math.random() * (CONFIG.songLenMax - CONFIG.songLenMin));
-  const song = await writeSong(tuning.text, targetLen, cancel, recording);
-  return {song, targetLen};
+  const attempt = crypto.randomBytes(8).toString("hex");
+  journal.append("start",tuning,attempt);
+  try {
+    const song = await writeSong(tuning.text, targetLen, cancel, recording, attempt);
+    journal.append(song && !cancel.aborted ? "written" : "discarded", tuning, attempt,
+      {title:song?.title,caption:song?.caption,direction:song?.route});
+    return {song, targetLen, attempt};
+  } catch(error) {
+    const rejected = error instanceof DraftRejected;
+    journal.append(cancel.aborted ? "discarded" : rejected ? "rejected" : "failed", tuning, attempt,
+      {stage:"writing",reason:rejected ? error.message : "Writing did not complete"});
+    throw error;
+  }
 }
 
 function writeAhead(tuning, recording) {
@@ -794,6 +811,7 @@ function writeAhead(tuning, recording) {
   const slot = ahead = { controller:new AbortController(), ready:false, tuning };
   slot.result = draft(tuning, slot.controller.signal, recording).then(result => {
     if (slot !== ahead || tuning !== state.directive) return null;
+    slot.attempt = result.attempt;
     slot.ready = true;
     return result;
   }, error => {
@@ -820,30 +838,44 @@ async function generateTrack(cancel) {
 
 async function recordTrack(cancel) {
   const tuning = state.directive;
-  const directive = tuning.text;
   const slot = ahead;
   let prepared;
   if (slot && slot.tuning === tuning) {
     setStage("writing", "finishing the next draft");
     prepared = await slot.result;
     if (ahead === slot) ahead = null;
-    if (cancel.aborted || tuning !== state.directive || !hasListeners()) return;
+    if (cancel.aborted || tuning !== state.directive) return;
+    if (!hasListeners()) {
+      if (prepared) journal.append("discarded",tuning,prepared.attempt,{reason:"idle"});
+      return;
+    }
   }
-  const {song,targetLen} = prepared || await draft(tuning, cancel);
+  const {song,targetLen,attempt} = prepared || await draft(tuning, cancel);
   if (!song || tuning !== state.directive) return;
   emit("write", song.note
     ? `Writing "${song.title}" (${Math.floor(targetLen / 60)}:${String(targetLen % 60).padStart(2, "0")}) — ${song.note}`
     : `Writing "${song.title}"`);
 
   // Check presence again after writing, before spending a render.
-  if (!hasListeners()) return;
+  if (!hasListeners()) return journal.append("discarded",tuning,attempt,{reason:"idle"});
+  try {
+    await finishTrack(tuning, song, attempt, cancel);
+  } catch(error) {
+    journal.append(cancel.aborted ? "discarded" : "failed",tuning,attempt,
+      {stage:studio.stage,title:song.title,reason:error.message?.match(/^(?:audio \d{3}|Master failed audio check|audio response too small)/)?.[0] || "Recording interrupted"});
+    throw error;
+  }
+}
+
+async function finishTrack(tuning, song, attempt, cancel) {
+  const directive = tuning.text;
   emit("render", `Recording "${song.title}"`);
   setStage("rendering", `recording "${song.title}"`);
   const media = Promise.all([renderSong(song, cancel), makeCover(song, cancel)]);
   writeAhead(tuning, song);
   const [audio, cover] = await media;
   // A late render cannot take the slot the listener just requested.
-  if (tuning !== state.directive) return;
+  if (tuning !== state.directive) return journal.append("discarded",tuning,attempt,{reason:"retuned"});
   if (cover) emit("cover", `Painting the cover for "${song.title}"`);
 
   const id = crypto.randomBytes(8).toString("hex");
@@ -871,29 +903,34 @@ async function recordTrack(cancel) {
   }
 
   let timings = null;
+  const timingStats = {failedWindows:0};
   if (pp.ext === "mp3" && !/^\[instrumental\]$/i.test(song.lyrics)) {
     setStage("transcribing", `timing the lyrics of "${song.title}"`);
     try {
-      const segments = await transcribeTimings(pp.file, pp.duration);
+      const segments = await transcribeTimings(pp.file, pp.duration, timingStats);
       timings = alignLines(song.lyrics, segments);
       emit("stt", timings.some(line => line.measured)
         ? `Matched ${timings.filter(line => line.measured).length} of ${timings.length} lyric lines for "${song.title}"`
         : `No lyric matches for "${song.title}"`);
     } catch (e) {
       console.error("[jam] stt failed:", String(e.message || e).slice(0, 160));
+      timingStats.failed = true;
       timings = alignLines(song.lyrics, []);
     }
   }
 
   if (tuning !== state.directive) {
     fs.rmSync(dir, {recursive:true, force:true});
-    return;
+    return journal.append("discarded",tuning,attempt,{reason:"retuned"});
   }
   const meta = {
     id,
     title: song.title,
     timingMethod: "window-v1",
     caption: song.caption, family: song.family,
+    attempt, route:song.route, reading:tuning.sound?.essentials,
+    references:tuning.sound?.records?.map(({artist,title})=>({artist,title})),
+    libraryTags:song.anchor?.tags, timingStats,
     referenceFamily: song.referenceFamily,
     art: song.art, tuningAt: tuning.at, influence: song.influence,
     tags: song.tags,
@@ -916,6 +953,12 @@ async function recordTrack(cancel) {
     ? state.queue.findIndex(q => trackInfo(q)?.tuningAt !== tuning.at) : -1;
   if (next < 0) state.queue.push(id);
   else state.queue.splice(next, 0, id);
+  const lines = timings || alignLines(song.lyrics,[]);
+  const measured = lines.filter(l=>l.measured);
+  journal.append("queued",tuning,attempt,{trackId:id,title:song.title,
+    lyricsLines:lines.length,matchedLines:measured.length,instrumental:!lines.length,
+    failedWindows:timingStats.failedWindows,reason:timingStats.failed ? "transcription failed" : undefined,
+    measuredSec:Math.round(measured.reduce((n,l)=>n+l.end-l.start,0))});
   production.completed++;
   production.producedSec += meta.durationSec;
   production.lastIssue = null;
@@ -1186,6 +1229,7 @@ function retune(text, by, influence) {
   state.directive = { text, by, at,
     soundStatus: text ? "pending" : "ready",
     influence: text && [0, 35, 60, 90].includes(influence) ? influence : 35 };
+  journal.append("tuned",state.directive);
   // Make room immediately. Keep the nearest fallback on deck, and preserve
   // the displaced track for replay just like a skip before airtime.
   while (state.queue.length >= CONFIG.queueTarget) {
