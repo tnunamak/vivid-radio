@@ -700,18 +700,20 @@ test("the workshop sees recurring habits across records and all three bounded id
   }));
   const request = "Window song";
   const calls = [];
-  let memory;
+  let memory, structure;
   await compose(program([], [], request), request, recent, 150,
     async (_, input) => {
       calls.push("pitch");
-      memory = JSON.parse(input).writingMemory;
+      structure = JSON.parse(input).writingMemory;
+      assert.doesNotMatch(input, /mirror|solitary/i);
       return { pitches: [{ hook: "a".repeat(3000) }, { hook: "two" },
         { hook: "three", arrangement: "Drum reply", extra: "ignore me" }] };
     },
     async (_, input) => {
       calls.push("write");
       const [brief, ideas] = input.split("\nAudition these hooks.");
-      assert.deepEqual(JSON.parse(brief).writingMemory, memory);
+      assert.deepEqual(JSON.parse(brief).writingMemory, structure);
+      assert.doesNotMatch(brief, /mirror|solitary/i);
       const { pitches } = JSON.parse(ideas.slice(ideas.indexOf("\n")));
       assert.ok(pitches[0].hook.length < 300);
       assert.deepEqual(pitches[2], { hook: "three", arrangement: "Drum reply" });
@@ -719,7 +721,8 @@ test("the workshop sees recurring habits across records and all three bounded id
     },
     async (_, input) => {
       calls.push("review");
-      assert.deepEqual(JSON.parse(input).brief.writingMemory, memory);
+      memory = JSON.parse(input).brief.writingMemory;
+      assert.deepEqual(structure, { vocals: 4, verseChorus: 4, firstPersonEnglish: 4 });
       return { decision: "keep" };
     });
   assert.deepEqual(calls, ["pitch","write","review"]);
@@ -741,10 +744,29 @@ test("instrumental writing remembers production without requesting a singer or h
   const song = await compose(plan, "bass", recent, 160, async () => { pitches++; },
     async (_, body) => {
       const memory = JSON.parse(body).writingMemory;
-      assert.deepEqual(memory.repeatedProductionWords, ["marimba"]);
+      assert.equal(memory.repeatedProductionWords, undefined);
       assert.equal(memory.vocals, 0);
       return { title: "Dawn", caption: "x".repeat(110), tags: ["dub"], lyrics: "[Instrumental]" };
+    }, async (_, body) => {
+      const memory = JSON.parse(body).brief.writingMemory;
+      assert.deepEqual(memory.repeatedProductionWords, ["marimba"]);
+      return { decision: "keep" };
     });
   assert.equal(pitches, 0);
   assert.equal(song.lyrics, "[Instrumental]");
+});
+
+test("the worked fragment example stays out of dense songs and sparse instrumentation", async () => {
+  for (const [route, illustrate] of [
+    ["Sparse fragments over broken half-time drums", true],
+    ["Rapid-fire storytelling over a sparse piano", false],
+    ["Choral call and response", false],
+  ]) {
+    await compose({ route, voice: "sung" }, "melodic bass", [], 180, null,
+      async (system, input) => {
+        assert.equal(system.includes("Half a step"), illustrate);
+        assert.equal(JSON.parse(input).requestedSound, route);
+        return { title: "Dawn", caption: "x".repeat(110), tags: ["bass"], lyrics: "Go" };
+      });
+  }
 });
