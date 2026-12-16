@@ -24,10 +24,14 @@ Live: https://jellyfishjam.vivid.fish (alias: https://radio.vivid.fish)
    an exact Apple catalog match (disable with `LIBRARY_LOOKUP=off`).
    Unknown attributes stay empty. The station does not analyze the source recordings.
 2. **Write the arrangement.** The station remembers the requested sound.
-   Each vocal song gets three fresh ideas pairing a sung hook with a musical
-   response. The station plans several musical directions per tuning. Each draft
-   gets one direction and a short record of recent tempos and styles. A draft
-   already being recorded counts in the rotation. If no directions are
+   For vocals the studio asks for three ideas with different speakers, forms
+   and roles for the voice. Each gets its own space in the brief. A failed
+   pitch session leaves the songwriter free to write directly. The station plans several musical directions per tuning. Each draft
+   gets one direction and a short record of recent tempos and styles. The studio counts
+   recurring words in titles, lyrics and production openings across up to 12
+   recent records, including a draft already being recorded. It also counts
+   verse and chorus labels and checks for first-person English. These hints
+   can prompt a new angle. They never disqualify a song. If no directions are
    available, the pitch writer can see up to six recent openings. Light library influence supplies musical tags
    without the reference title. An editor checks the current draft for language,
    phrasing and musical fit. It can replace exact lines in up to three batches

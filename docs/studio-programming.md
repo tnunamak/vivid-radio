@@ -2,7 +2,7 @@
 
 **The first release should sound different.** Keep the requested identity strong enough to recognize with the screen off. Within three songs, give the listener a second reason to care. By song six there should be a surprise that makes sense in hindsight. Deep focus, lullabies and other steady requests may need subtle differences rather than a dramatic turn.
 
-This is a build plan. The changes to the music pipeline below have not shipped.
+The first writing changes are implemented. The remaining programming and recording work below is a plan.
 
 ## The bet
 
@@ -30,7 +30,15 @@ Most of the sample predates the current programmer. Only nine English vocal draf
 
 A rough pulse check found a dominant periodicity within 3% of the caption tempo in eight of eleven recordings after allowing half or double time. The other three had roughly two-thirds relationships, a warning against naive automatic rejection. Method: 8 kHz mono, 512-sample Hann windows every 5 ms, mean positive change in log spectral magnitude, strongest autocorrelation peak between 60 and 180 BPM. Four synthetic click trains at 76, 116, 124 and 138 BPM were recovered within 1 BPM. This is exploratory. No claim of beat-tracking accuracy on songs, commercial parity or subjective quality.
 
-The pitch step asks for three hook-led ideas, the writer favors a refrain and a conclusive last line, and the editor asks who wants what and whether the hook works without the track. The prompts allow exceptions. Yet the history sent for routed songs summarizes recent differences as tempo and genre. The editor cannot tell when a locally effective technique became the station's only move. Exact title and full lyric collisions are caught after writing.
+The previous pitch step requested three hook-led ideas. The writer favored a refrain and a conclusive last line. The editor asked whether the hook worked without the track. Routed songs had only recent tempos and genres for comparison. A long first pitch could also truncate the next two mid-JSON.
+
+### What changed in the first pass
+
+The studio gives each idea a separate allowance for words, voice, rhythm and arrangement. The pitch writer gets three short examples of musical decisions. The songwriter and editor can let an instrument finish a vocal thought, vary the words over a returning rhythm, or repeat a chant while the backing changes. A sparse brief should leave instrumental space in the actual lyric sheet. An instrumental skips the pitch call.
+
+The [2025 Grammy Song of the Year field](https://www.grammy.com/awards/categories/song-of-the-year/2025/) illustrates why there is no repetition target. In one timed transcription each of [Birds of a Feather](https://lrclib.net/api/get/10393822) and [A Bar Song (Tipsy)](https://lrclib.net/api/get/8283181), the most frequent line occurs twice in 39 lines and ten times in 45 lines respectively. We stripped timestamps, lowercased, kept ASCII letters and counted nonempty lines. Transcription choices matter. Nomination tells us both approaches have succeeded. It cannot tell us why. The examples in the prompt are original and no outside lyrics travel through this path.
+
+The existing calls share a summary of up to 12 recent records. Repeating a chorus ten times counts once for vocabulary. Requested terms are excluded. The counts describe text, including a rough English first-person marker. They cannot establish what the singer actually sang. Production keywords are a coarse hint for instrumentals. A musical handoff is suggested using recent tempos and styles. It is not yet recorded or checked against audio. The editor infers the intended effect from the brief and draft. Roll back this writer by reverting its single commit.
 
 ## First release: change the decisions that reach the microphone
 

@@ -689,3 +689,62 @@ test("light touch uses a verified matching track genre and leaves a namesake alo
   assert.equal(plan({...track,title:"Other"}).anchor,undefined);
   assert.deepEqual(track.tags,[]);
 });
+
+test("the workshop sees recurring habits across records and all three bounded ideas", async () => {
+  const recent = Array.from({ length: 13 }, (_, i) => ({
+    title: i < 2 ? "Mirror " + i : i === 12 ? "Stale" : "Window " + i,
+    lyrics: i < 4 ? "[Verse]\nI lost my mirror\n[Chorus]\n" +
+      (i === 0 ? "stale solitary\n".repeat(20) : "Window\n") : "[Instrumental]",
+    caption: "Harp takes the lead. " + i,
+    directive: "private note",
+  }));
+  const request = "Window song";
+  const calls = [];
+  let memory;
+  await compose(program([], [], request), request, recent, 150,
+    async (_, input) => {
+      calls.push("pitch");
+      memory = JSON.parse(input).writingMemory;
+      return { pitches: [{ hook: "a".repeat(3000) }, { hook: "two" },
+        { hook: "three", arrangement: "Drum reply", extra: "ignore me" }] };
+    },
+    async (_, input) => {
+      calls.push("write");
+      const [brief, ideas] = input.split("\nAudition these hooks.");
+      assert.deepEqual(JSON.parse(brief).writingMemory, memory);
+      const { pitches } = JSON.parse(ideas.slice(ideas.indexOf("\n")));
+      assert.ok(pitches[0].hook.length < 300);
+      assert.deepEqual(pitches[2], { hook: "three", arrangement: "Drum reply" });
+      return { title: "Morning", caption: "x".repeat(110), tags: ["dub"], lyrics: "Morning" };
+    },
+    async (_, input) => {
+      calls.push("review");
+      assert.deepEqual(JSON.parse(input).brief.writingMemory, memory);
+      return { decision: "keep" };
+    });
+  assert.deepEqual(calls, ["pitch","write","review"]);
+  assert.deepEqual(memory.repeatedTitleWords, ["mirror"]);
+  assert.ok(memory.repeatedLyricWords.includes("mirror"));
+  assert.ok(memory.repeatedProductionWords.includes("harp"));
+  assert.doesNotMatch(JSON.stringify(memory), /stale|solitary|window|private|I lost/i);
+  assert.equal(memory.verseChorus, 4);
+  assert.equal(memory.firstPersonEnglish, 4);
+  assert.equal(memory.vocals, 4);
+});
+
+test("instrumental writing remembers production without requesting a singer or hooks", async () => {
+  const recent = ["Cloud", "Wave"].map(title => ({
+    title, lyrics: "[Instrumental]", caption: "Marimba and bass",
+  }));
+  const plan = { voice: "instrumental", instrumental: true, influence: 0 };
+  let pitches = 0;
+  const song = await compose(plan, "bass", recent, 160, async () => { pitches++; },
+    async (_, body) => {
+      const memory = JSON.parse(body).writingMemory;
+      assert.deepEqual(memory.repeatedProductionWords, ["marimba"]);
+      assert.equal(memory.vocals, 0);
+      return { title: "Dawn", caption: "x".repeat(110), tags: ["dub"], lyrics: "[Instrumental]" };
+    });
+  assert.equal(pitches, 0);
+  assert.equal(song.lyrics, "[Instrumental]");
+});
