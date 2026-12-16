@@ -52,7 +52,7 @@ test(
         return res.end(source);
       }
       if (req.url.endsWith("/chat/completions")) chatModels.push(JSON.parse(raw).model);
-      const song = { title: "The Night Porter", caption, tags: ["club"], lyrics: "[Instrumental]" };
+      const song = { intent: {effect:"A private musical intention",pitch:0, extra:"excluded"}, title: "The Night Porter", caption, tags: ["club"], lyrics: "[Instrumental]" };
       res.end(
         JSON.stringify({
           choices: [{ message: { content: JSON.stringify(song) } }],
@@ -119,6 +119,12 @@ test(
     const queued = log.find(e=>e.type==="queued" && e.trackId===state.queue[0].id);
     assert.equal(queued.request,"Porto instrumental only");
     assert.equal(queued.instrumental,true);
+    assert.equal(queued.durationSec,state.queue[0].durationSec);
+    const written = log.find(e=>e.type==="written" && e.attempt===queued.attempt);
+    assert.equal(written.effect,"A private musical intention");
+    assert.equal(written.pitch,0);
+    assert.doesNotMatch(JSON.stringify({render,state}),/private musical intention/);
+    assert.doesNotMatch(JSON.stringify(written),/excluded/);
     assert.equal(queued.attempt,state.queue[0].attempt);
     assert.ok(log.some(e=>e.type==="written" && e.attempt===queued.attempt && e.caption===caption));
     assert.equal(render.model, "next-renderer");
@@ -489,6 +495,12 @@ test("the studio makes nothing while nobody listens and says why", { timeout: 20
   assert.ok(state.studio.lastError, "failed generation must be visible");
   assert.equal(state.studio.stage, "retrying");
   assert.ok(state.studio.since <= Date.now());
+  assert.match(state.studio.detail, /writing service.*500/i);
+  assert.equal(state.studio.production.failed, 1);
+  assert.equal(state.studio.production.rejected, 0);
+  const log = JSON.parse(fs.readFileSync(path.join(radio.root, "studio-log.json")));
+  assert.ok(log.some(e => e.type === "failed" && e.stage === "writing" && e.status === 500));
+  assert.doesNotMatch(JSON.stringify({state, log}), /fixture gateway is down/);
 });
 
 test("hearts belong to a browser, count once, and can be removed from the library", async t=>{
@@ -554,11 +566,11 @@ test("one draft overlaps a blocked recording and retuning discards both", {timeo
       if(!url.endsWith("/chat/completions"))return res.end(JSON.stringify({data:[{b64_json:"YWJj"}]}));
       const {messages,model}=JSON.parse(raw);
       if(messages[0].content.startsWith("You are a record producer")){
-        const reading = ++readings === 1 ? {} : {essentials:"An instrumental waltz",lookups:[]};
+        const reading = ++readings === 1 ? {} : {essentials:"An instrumental waltz",lookups:[],routes:[{brief:"Slow waltz",voice:"instrumental"}]};
         return res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(reading)}}]}));
       }
       const song=model==="fast"?{}:messages[0].content.includes("last songwriter")?{decision:"keep"}:{
-        title:"Instrumental "+(++writes),tags:["pop"],lyrics:"[Instrumental]",
+        intent:{carry:"Triple metre",change:"Piano takes over"},title:"Instrumental "+(++writes),tags:["pop"],lyrics:"[Instrumental]",
         caption:"A slow acoustic waltz, bowed bass, delicate strings, warm piano and an open instrumental melody."};
       res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(song)}}]}));
     }});
@@ -582,6 +594,15 @@ test("one draft overlaps a blocked recording and retuning discards both", {timeo
   assert.equal(full.directive.sound.essentials,"An instrumental waltz");
   assert.equal(writes,4);
   assert.equal(renders,3);
+  const log=JSON.parse(fs.readFileSync(path.join(r.root,"studio-log.json")));
+  const [first,second]=full.queue.filter(x=>!x.reserve).map(track=>
+    log.find(e=>e.type==="written" && e.attempt===track.attempt));
+  assert.ok(first.attempt && second.attempt);
+  assert.equal(first.previousAttempt,undefined);
+  assert.equal(first.carry,undefined);
+  assert.equal(second.previousAttempt,first.attempt);
+  assert.equal(second.carry,"Triple metre");
+  assert.equal(second.change,"Piano takes over");
   assert.equal(full.studio.production.completed,2);
   assert.ok(full.studio.production.producedSec>=120 && full.studio.production.ratio>1);
   assert.equal(full.studio.production.draftReady,false);

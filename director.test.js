@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { songs } = require("./data/style-index.json");
-const { arrangements, interpret, program, compose, rejection } = require("./director");
+const { arrangements, interpret, program, compose, rejection, DraftRejected } = require("./director");
 function reviewWords(input) {
   return Object.values(JSON.parse(input).draft.lyrics).join("\n");
 }
@@ -419,7 +419,12 @@ test("a writer cannot ignore a lyric edit or slip through after an editor outage
       async () => {
         if (reads++) throw Error("offline");
         return { decision: "revise", focus: "lyrics", direction: "Rewrite this hook" };
-      }), /lyric/i);
+      }), error => {
+        assert.match(error.message,/lyric/i);
+        assert.equal(error instanceof DraftRejected, !changed);
+        if (changed) assert.equal(error.cause.message,"offline");
+        return true;
+      });
   }
 });
 
@@ -756,17 +761,71 @@ test("instrumental writing remembers production without requesting a singer or h
   assert.equal(song.lyrics, "[Instrumental]");
 });
 
-test("the worked fragment example stays out of dense songs and sparse instrumentation", async () => {
-  for (const [route, illustrate] of [
-    ["Sparse fragments over broken half-time drums", true],
-    ["Rapid-fire storytelling over a sparse piano", false],
-    ["Choral call and response", false],
+test("the selected musical role controls examples across a mixed request, including negation and translations", async () => {
+  for (const [request, role, voice, illustrate] of [
+    ["No sparse vocals. Make it dense.", "lead", "sung", false],
+    ["Sometimes sparse vocals, sometimes dense rap", "lead", "sung", false],
+    ["Just two whispered syllables, let the beat do the rest", "fragments", "sung", true],
+    ["Solo dos sílabas susurradas", "fragments", "sung", true],
+    ["Sparse vocals", "invented", "sung", false],
+    ["Instrumental only", "fragments", "instrumental", false],
+    ["Sparse vocals", undefined, "sung", false],
   ]) {
-    await compose({ route, voice: "sung" }, "melodic bass", [], 180, null,
-      async (system, input) => {
-        assert.equal(system.includes("Half a step"), illustrate);
-        assert.equal(JSON.parse(input).requestedSound, route);
-        return { title: "Dawn", caption: "x".repeat(110), tags: ["bass"], lyrics: "Go" };
-      });
+    const sound = await interpret(request, [], async () => ({
+      essentials: "Bass", routes: [{ brief: "Broken beat", voice, vocalRole: role }],
+    }));
+    const plan = program([], [], request, [], random, {sound});
+    await compose(plan, request, [], 180, null, async (system, input) => {
+      assert.equal(system.includes("Half a step"), illustrate, request);
+      assert.doesNotMatch(input, /invented/);
+      return { title: "Dawn", caption: "x".repeat(110), tags: ["bass"],
+        lyrics: plan.instrumental ? "[Instrumental]" : "Go" };
+    });
   }
+});
+
+test("a new tuning inherits no creative constraints and keeps exact collision checks", async () => {
+  const old = [1,2].map(id=>({title:"Past "+id, lyrics:"I sang the chorus", tuningAt:7,
+    directive:"Dub", caption:"Bass at 102 bpm", tags:"dub"}));
+  const plan = program([],old,"Dub",[],random,{at:8,sound:{routes:[{brief:"Fresh",voice:"sung"}]}});
+  const draft = {title:"Return", lyrics:"New verse", caption:"x".repeat(90), tags:["dub"]};
+  assert.ok(rejection({...draft, lyrics:old[0].lyrics},old));
+  const song = await compose(plan,"Dub",old,180,async()=>({pitches:[{hook:"La", arrangement:"Echo"}]}),
+    async (_, input)=>{
+      const context = JSON.parse(input.split("\nAudition")[0]);
+      assert.deepEqual(context.recentContrasts, []);
+      assert.equal(context.writingMemory, undefined);
+      return {...draft, intent:{effect:"Call into silence",pitch:1, change:"Dry entrance",secret:"ignore"}};
+    }, async (_,input)=>{
+      const check=JSON.parse(input);
+      assert.equal(check.intendedEffect,"Call into silence");
+      assert.doesNotMatch(input,/ignore|Dry entrance/);
+      return {decision:"keep"};
+    });
+  assert.deepEqual(song.intent,{effect:"Call into silence",pitch:1});
+  assert.deepEqual(song.chosenIdea,{hook:"La",arrangement:"Echo"});
+  assert.equal(song.previousAttempt,undefined);
+});
+
+test("only the final rewrite can claim a pitch and an unoffered choice stays unknown", async () => {
+  let writes=0, reads=0;
+  const song=await compose({voice:"sung"},"sing",[],150,
+    async()=>({pitches:[{hook:"One",rhythm:"swung"}]}),
+    async()=>({
+      title:"Dawn",caption:"x".repeat(90),tags:["pop"],
+      lyrics: ++writes === 1 ? "One" : "New words",
+      intent: writes===1 ? {pitch:1,effect:"original"} : {pitch:9,effect:"y".repeat(400)},
+    }),
+    async(_,input)=>{
+      const {intendedEffect}=JSON.parse(input);
+      if (++reads===1) {
+        assert.equal(intendedEffect,"original");
+        return {decision:"revise",focus:"lyrics",direction:"Replace the verse"};
+      }
+      assert.equal(intendedEffect,"y".repeat(200));
+      return {decision:"keep"};
+    });
+  assert.equal(reads,2);
+  assert.deepEqual(song.intent,{effect:"y".repeat(200)});
+  assert.equal(song.chosenIdea,undefined);
 });

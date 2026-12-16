@@ -38,7 +38,19 @@ The studio gives each idea a separate allowance for words, voice, rhythm and arr
 
 The [2025 Grammy Song of the Year field](https://www.grammy.com/awards/categories/song-of-the-year/2025/) illustrates why there is no repetition target. In one timed transcription each of [Birds of a Feather](https://lrclib.net/api/get/10393822) and [A Bar Song (Tipsy)](https://lrclib.net/api/get/8283181), the most frequent line occurs twice in 39 lines and ten times in 45 lines respectively. We stripped timestamps, lowercased, kept ASCII letters and counted nonempty lines. Transcription choices matter. Nomination tells us both approaches have succeeded. It cannot tell us why. The examples in the prompt are original and no outside lyrics travel through this path.
 
-The existing calls share structural counts for up to 12 recent records. Only the editor gets the recurring vocabulary list, to avoid seeding the next lyric with the very imagery we want to vary. A narrow English phrase match on the request or selected direction adds one original, short worked example for sparse vocal writing. This is an illustration, never a length requirement. Repeating a chorus ten times counts once for vocabulary. Requested terms are excluded. The counts describe text, including a rough English first-person marker. They cannot establish what the singer actually sang. Production keywords are a coarse hint for instrumentals. A musical handoff is suggested using recent tempos and styles. It is not yet recorded or checked against audio. The editor infers the intended effect from the brief and draft. Revert both writing changes together to restore the previous writer.
+The studio summarizes up to 12 drafts within the current tuning. The writer gets structural counts. Only the editor gets recurring vocabulary. Repeating a chorus ten times counts once. Requested terms are excluded. The English first-person marker and production keywords describe the text only. Exact title and lyric collision checks still span the recent rotation across tunings.
+
+### From creative decision to recording
+
+The interpreter can assign a role to each alternative independently. For example, a song carried by fragments and a song with a continuous rap lead can share one request. Only a selected fragments role can supply the short vocal example. Legacy or unknown roles get no example. The interpreter can still misunderstand a request. The tests exercise routing once it has made the decision.
+
+The writer can report the intended effect, the pitch it used (zero means its own idea), and what it wants to carry forward or change. The editor gets the intended effect as a goal. It checks the actual words and production description. Missing intent stays unknown. Invalid pitch numbers cannot select an idea. A rewrite replaces the old intent.
+
+The private studio log joins brief, written draft and queued recording by attempt. A draft written ahead links to the recording it used for context even before that recording has a track ID. This is a proposed sequence. The previous recording may fail, be skipped or be displaced. The log retains 600 events, so older links can expire. The writer's statements and the chosen arrangement stay out of the public track and recording request. The queued event adds actual duration and alignment counts. These cannot establish that a musical intention succeeded.
+
+### Operational evidence
+
+The December 16 outage returned HTTP 500 for both writing aliases even as the gateway health endpoint said healthy. Restoring owner traversal on the gateway data directory recovered both. Check a real authenticated operation before diagnosing a writer regression. A failed attempt and a rejected draft are separate counts. A failed service call during required lyric review blocks recording without blaming the lyric. Optional pitch failure can still fall back to the main writer. The displayed output rate includes backoff and time lost to outages, counts overlap once and resets when the process restarts.
 
 ### First writing trials
 

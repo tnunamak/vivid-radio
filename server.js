@@ -185,6 +185,19 @@ async function extractTitles(input) {
 // A retune aborts the writing of a song nobody asked for any more.
 const within = (ms, cancel) => cancel ? AbortSignal.any([AbortSignal.timeout(ms), cancel]) : AbortSignal.timeout(ms);
 
+// Never put upstream response bodies into studio diagnostics.
+class ServiceFailure extends Error {
+  constructor(service, status) {
+    super(`${service} service returned HTTP ${status}.`);
+    this.status = status;
+  }
+}
+async function checkService(response, service) {
+  if (response.ok) return;
+  await response.body?.cancel().catch(() => {});
+  throw new ServiceFailure(service, response.status);
+}
+
 async function chatJSONFast(system, user, cancel) {
   const res = await fetch(CONFIG.gatewayBase + "/v1/chat/completions", {
     signal: within(90000, cancel),
@@ -196,7 +209,7 @@ async function chatJSONFast(system, user, cancel) {
       stream: false,
     }),
   });
-  if (!res.ok) throw new Error(`chat ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  await checkService(res, "Writing");
   const d = await res.json();
   const m = d.choices[0].message.content.match(/\{[\s\S]*\}/) || d.choices[0].message.content.match(/\[[\s\S]*\]/);
   if (!m) throw new Error("no JSON in fast response");
@@ -247,7 +260,7 @@ async function chatJSON(system, user, maxTokens = 2500, cancel) {
     headers: { Authorization: "Bearer " + CONFIG.apiKey, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`chat ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  await checkService(res, "Writing");
   const d = await res.json();
   const text = d.choices[0].message.content;
   const m = text.match(/\{[\s\S]*\}/);
@@ -302,7 +315,8 @@ async function writeSong(directive, targetLen, cancel, recording = null, attempt
     if (record?.genre) plan.anchor = {...plan.anchor,
       tags:[...new Set([...plan.anchor.tags, record.genre])], catalogGenre:record.genre};
   }
-  journal.append("brief",tuning,attempt,{direction:plan.route,reading:tuning.sound?.essentials});
+  journal.append("brief",tuning,attempt,{direction:plan.route,reading:tuning.sound?.essentials,
+    voice:plan.voice,vocalRole:plan.vocalRole,targetSec:targetLen});
   if (!recording) setStage("writing", `writing a song${directive ? ` for "${directive.slice(0, 80)}"` : " in free play"}`);
   return compose(plan, directive, recent, targetLen, fast, write, write, reason =>
     journal.append("revision",tuning,attempt,{reason,stage:"writing"}));
@@ -320,7 +334,7 @@ async function renderSong(song, cancel) {
       duration: Math.min(600, (song.duration || CONFIG.songLenMin) + CONFIG.endingHeadroom),
     }),
   });
-  if (!res.ok) throw new Error(`audio ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  await checkService(res, "Recording");
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length < 10000) throw new Error("audio response too small");
   return buf;
@@ -759,7 +773,7 @@ setInterval(() => {
 // Only the engine reserves a recording slot. The writer may prepare one
 // extra score, never audio. Retunes cancel both even between engine ticks.
 let ahead = null;
-const production = { activeMs:0, producedSec:0, completed:0, rejected:0, lastIssue:null };
+const production = { activeMs:0, producedSec:0, completed:0, rejected:0, failed:0, lastIssue:null };
 let measuredAt = Date.now();
 setInterval(() => {
   const now = Date.now();
@@ -776,11 +790,25 @@ function discardDraft() {
   ahead = null;
 }
 
-function reportIssue(error) {
-  const rejected = error instanceof DraftRejected;
-  if (rejected) production.rejected++;
-  production.lastIssue = rejected ? "Lyrics needed more work. Trying a new draft." :
-    "The studio could not finish an attempt. Retrying.";
+function failureInfo(error, stage) {
+  const cause = error.cause instanceof ServiceFailure || error.cause?.name === "TimeoutError" ? error.cause : error;
+  if (cause instanceof ServiceFailure) return {reason:cause.message, status:cause.status};
+  if (error.message?.startsWith("Master failed audio check")) return {reason:"Recording failed the audio check."};
+  if (error.message === "audio response too small") return {reason:"Recording service returned incomplete audio."};
+  const task = stage === "writing" ? "Writing" : stage === "rendering" ? "Recording" : "Finishing";
+  if (cause.name === "TimeoutError") return {reason:task + " timed out."};
+  if (cause instanceof SyntaxError) return {reason:task + " returned an unreadable response."};
+  return {reason:task + " did not complete."};
+}
+
+function reportIssue(error, stage) {
+  if (error instanceof DraftRejected) {
+    production.rejected++;
+    production.lastIssue = "Lyrics needed more work. Trying a new draft.";
+  } else {
+    production.failed++;
+    production.lastIssue = failureInfo(error, stage).reason;
+  }
   return production.lastIssue;
 }
 
@@ -791,12 +819,15 @@ async function draft(tuning, cancel, recording) {
   try {
     const song = await writeSong(tuning.text, targetLen, cancel, recording, attempt);
     journal.append(song && !cancel.aborted ? "written" : "discarded", tuning, attempt,
-      {title:song?.title,caption:song?.caption,direction:song?.route});
+      {title:song?.title,caption:song?.caption,direction:song?.route,
+        previousAttempt:song?.previousAttempt, effect:song?.intent?.effect,
+        carry:song?.intent?.carry, change:song?.intent?.change, pitch:song?.intent?.pitch,
+        arrangement:song?.chosenIdea?.arrangement, rhythm:song?.chosenIdea?.rhythm});
     return {song, targetLen, attempt};
   } catch(error) {
     const rejected = error instanceof DraftRejected;
     journal.append(cancel.aborted ? "discarded" : rejected ? "rejected" : "failed", tuning, attempt,
-      {stage:"writing",reason:rejected ? error.message : "Writing did not complete"});
+      {stage:"writing",...(rejected ? {reason:error.message} : failureInfo(error,"writing"))});
     throw error;
   }
 }
@@ -812,7 +843,7 @@ function writeAhead(tuning, recording) {
   }, error => {
     if (slot === ahead) {
       ahead = null;
-      reportIssue(error);
+      reportIssue(error,"writing");
       console.warn("[jam] next draft failed:", String(error.message).slice(0,300));
     }
     return null;
@@ -825,7 +856,7 @@ async function generateTrack(cancel) {
   } catch (error) {
     if (!cancel.aborted) {
       console.error("[jam] generation failed:", String(error.message || error).slice(0,300));
-      throw Error(reportIssue(error), {cause:error});
+      throw Error(reportIssue(error,studio.stage), {cause:error});
     }
     throw error;
   }
@@ -857,7 +888,7 @@ async function recordTrack(cancel) {
     await finishTrack(tuning, song, attempt, cancel);
   } catch(error) {
     journal.append(cancel.aborted ? "discarded" : "failed",tuning,attempt,
-      {stage:studio.stage,title:song.title,reason:error.message?.match(/^(?:audio \d{3}|Master failed audio check|audio response too small)/)?.[0] || "Recording interrupted"});
+      {stage:studio.stage,title:song.title,...failureInfo(error,studio.stage)});
     throw error;
   }
 }
@@ -867,7 +898,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
   emit("render", `Recording "${song.title}"`);
   setStage("rendering", `recording "${song.title}"`);
   const media = Promise.all([renderSong(song, cancel), makeCover(song, cancel)]);
-  writeAhead(tuning, song);
+  writeAhead(tuning, {...song,attempt});
   const [audio, cover] = await media;
   // A late render cannot take the slot the listener just requested.
   if (tuning !== state.directive) return journal.append("discarded",tuning,attempt,{reason:"retuned"});
@@ -923,7 +954,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
     title: song.title,
     timingMethod: "window-v1",
     caption: song.caption, family: song.family,
-    attempt, route:song.route, reading:tuning.sound?.essentials,
+    attempt, route:song.route, vocalRole:song.vocalRole, reading:tuning.sound?.essentials,
     references:tuning.sound?.records?.map(({artist,title})=>({artist,title})),
     libraryTags:song.anchor?.tags, libraryCatalogGenre:song.anchor?.catalogGenre, timingStats,
     referenceFamily: song.referenceFamily,
@@ -951,7 +982,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
   const lines = timings || alignLines(song.lyrics,[]);
   const measured = lines.filter(l=>l.measured);
   journal.append("queued",tuning,attempt,{trackId:id,title:song.title,
-    lyricsLines:lines.length,matchedLines:measured.length,instrumental:!lines.length,
+    durationSec:meta.durationSec,lyricsLines:lines.length,matchedLines:measured.length,instrumental:!lines.length,
     failedWindows:timingStats.failedWindows,reason:timingStats.failed ? "transcription failed" : undefined,
     measuredSec:Math.round(measured.reduce((n,l)=>n+l.end-l.start,0))});
   production.completed++;
@@ -990,7 +1021,7 @@ async function engineLoop() {
       } else {
         lastError = String(e.message || e).slice(0, 300);
         lastErrorAt = Date.now();
-        setStage("retrying", `last attempt failed: ${lastError}`);
+        setStage("retrying", lastError);
         // A rejected song is a completed model call. Only service failures
         // need the additional cooldown before the next attempt.
         backoff = e.cause instanceof DraftRejected ? 0 : 15000;
@@ -1053,7 +1084,7 @@ function studioReport(now, upcoming) {
     ...base,
     production: {
       activeSec: Math.floor(production.activeMs / 1000), producedSec: production.producedSec,
-      completed: production.completed, rejected: production.rejected,
+      completed: production.completed, rejected: production.rejected, failed: production.failed,
       ratio: production.completed && production.activeMs ? production.producedSec * 1000 / production.activeMs : null,
       writingAhead: Boolean(ahead && !ahead.ready), draftReady: Boolean(ahead?.ready),
       lastIssue: production.lastIssue,

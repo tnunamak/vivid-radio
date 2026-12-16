@@ -2135,7 +2135,7 @@ function studioView(st) {
     backfill: typeof studio.backfill === "number" && Number.isFinite(studio.backfill) ? Math.max(0, studio.backfill) : q.filter(t => t.reserve).length,
     production: prod && {
       activeSec: num(prod.activeSec), producedSec: num(prod.producedSec),
-      completed: Math.floor(num(prod.completed)), rejected: Math.floor(num(prod.rejected)),
+      completed: Math.floor(num(prod.completed)), rejected: Math.floor(num(prod.rejected)), failed: Math.floor(num(prod.failed)),
       ratio: typeof prod.ratio === "number" && Number.isFinite(prod.ratio) && prod.ratio >= 0 ? prod.ratio : null,
       writingAhead: !!prod.writingAhead, draftReady: !!prod.draftReady,
       lastIssue: prod.lastIssue ? String(prod.lastIssue).slice(0, 160) : "",
@@ -2164,7 +2164,8 @@ function renderUpNext(st, privatePlay) {
     const pace = pr.ratio == null ? (v.stage === "paused" ? "Studio paused" : "Waiting for the first song")
       : (pr.ratio >= 1 ? "Keeping up" : "Behind playback") + " · " + Number(pr.ratio.toFixed(2)) + "× playback speed";
     line("prod", pace + (pr.activeSec ? " · " + durShort(pr.producedSec) + " of music in " + durShort(pr.activeSec) : "")
-      + (pr.rejected ? " · " + pr.rejected + " rejected" : ""));
+      + (pr.rejected ? " · " + pr.rejected + " rejected" : "")
+      + (pr.failed ? " · " + pr.failed + " failed" : ""));
     if (pr.draftReady) line("overlap", "Next draft ready");
     else if (pr.writingAhead && /render|master|transcrib/.test(v.stage)) line("overlap", "Also writing the next song");
     if (pr.lastIssue && !v.bad && v.stage !== "paused") line("issue", pr.lastIssue);
