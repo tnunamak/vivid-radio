@@ -42,3 +42,9 @@ The three-artist rehearsal also exposed an evidence problem. A matching spelling
 A second writer trial offered alternatives but still selected the familiar combination. The pitch call can now restate the musical idea for a return. The songwriter keeps the literal request, selected catalog credits and vocal direction. The station retains the original direction for scheduling and saves the restatement privately as returnFocus. Missing or malformed restatements leave the existing direction intact.
 
 In a private writing trial with the original direction, Frame It kept the walking bass but left it exposed through the singer's silence. The cue anticipated the punchline instead of answering it. This was a partial change in the prompt. It was one draft without a music render or final editorial review. The writer can still lose specificity or repeat itself. Check the resulting caption against the original direction, especially in alternating and multilingual requests.
+
+## Follow a song
+
+[Inside the studio](https://radio.vivid.fish/studio/) reads the public preview without joining the audience. The map describes the current architecture. A song trace shows only public fields retained for that song. Matching a version requires the entire production fingerprint. Never order fingerprints by their spelling.
+
+When a step changes, edit its entry in [the map](../public/studio/pipeline.mjs) and add a short change note with the implementation commit. Only map live statuses reported by the server. The map contract runs in npm test.

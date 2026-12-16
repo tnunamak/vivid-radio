@@ -28,3 +28,5 @@ For music generation, studio evaluation or mastering, read [the studio's
 priorities and decision process](docs/studio.md) first. Keep the recording's
 producer version distinct from the current deployment. Update the production
 fingerprint inputs when adding a new component that can change the audio.
+
+Keep the [studio map](public/studio/pipeline.mjs) and its change notes in sync with changes to the music pipeline. Keep live status separate from song evidence.

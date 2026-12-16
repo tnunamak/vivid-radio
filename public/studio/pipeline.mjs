@@ -1,0 +1,41 @@
+// One ordered map drives both the diagram and the song ledger.
+// Only aliases represent live telemetry. Other steps describe the architecture.
+export const stages = [
+  {id:'request', group:'Listen', name:'Request', makes:'Listener note',
+    how:'A listener can name records, describe a feeling or ask for a change. Without a request the station programs freely.',
+    trace:t=>[['Listener note',t.directive]]},
+  {id:'read', group:'Listen', name:'Read', makes:'Sound palette', aliases:['interpreting'],
+    how:'The director interprets the note once per tuning. It can check credits in Apple’s catalog and look up public references online. Catalog matches establish identity. The musical reading is an interpretation.',
+    trace:t=>[['Musical reading',t.reading],['Reference credits',t.references?.map(r=>[r.artist,r.title].filter(Boolean).join(' — ')).join(' · ')]]},
+  {id:'direct', group:'Listen', name:'Direct', makes:'One direction',
+    how:'The programmer rotates through individual sounds and combinations. On a return it can keep the musical idea and change the arrangement.',
+    trace:t=>[['Selected direction',t.route],['Vocal role',t.vocalRole]]},
+  {id:'write', group:'Make', name:'Write', makes:'Edited song', aliases:['writing'],
+    how:'For vocal songs the studio can audition several ideas on paper. A writer develops one into lyrics and recording instructions. An editor can ask for repairs before recording.',
+    trace:t=>[['Written lyrics',t.lyrics]]},
+  {id:'record', group:'Make', name:'Record', makes:'Raw take', aliases:['rendering'],
+    branches:[{to:'master',label:'Cover art'},{to:'write',label:'Next draft',ahead:true}],
+    how:'The music model turns lyrics and a caption into audio. Cover art can run in parallel, and the writer can start the next song. These instructions describe intent. The performance may differ.',
+    trace:t=>[['Vocal direction',t.vocalDirection],['Recording caption',t.caption]]},
+  {id:'master', group:'Make', name:'Master', makes:'Final audio', aliases:['mastering'],
+    how:'The studio sets gain and prepares the playback file while preserving shifts between quiet and loud passages. Per-song mastering measurements stay private.',
+    trace:()=>[]},
+  {id:'time', group:'Make', name:'Time lyrics', makes:'Synced lines', aliases:['transcribing'],
+    how:'The transcriber listens in overlapping windows. The studio matches recognized words to written lines. Unmatched lines can still appear in the lyric sheet.',
+    trace:t=>[['Line timing',t.timings?.length ? t.timings.filter(l=>l.measured).length+' of '+t.timings.length+' lines matched' : /^\[instrumental\]$/i.test(t.lyrics?.trim())?'Instrumental':null]]},
+  {id:'queue', group:'Air', name:'Queue', makes:'Play order',
+    how:'Fresh songs go first. The studio fills gaps with archive backups, weighing encore votes, tuning and recent airplay.',
+    trace:(t,p)=>[['In queue',p.index>0?(t.reserve?'Archive backup':'Fresh')+' · position '+p.index:null]]},
+  {id:'broadcast', group:'Air', name:'Broadcast', makes:'Shared clock',
+    how:'Listeners share one playhead. After 90 seconds without listeners the clock holds. Viewing this page keeps the station asleep if nobody is listening.',
+    trace:(t,p)=>[['Airplay',p.index===0?(t.firstAir===true?'On air · first play':t.firstAir===false?'On air · repeat':'On air'):p.index>0?'Up in '+p.index:p.recent?'Recently played':null]]}
+];
+
+export const states = {idle:'The queue is full.',paused:'Waiting for listeners.',starting:'Choosing the next song.',retrying:'Trying again.'};
+
+// Commit IDs identify changes. Studio fingerprints identify audio producers and cannot be sorted.
+export const notes = [
+  ['99e4008','Returning to a sound','The writer can revisit an idea without inheriting the last arrangement.'],
+  ['af4ca08','Directing the voice','Songs can carry their own vocal direction, from tone to phrasing.'],
+  ['23e0da4','Keeping the quiet','Mastering preserves quiet entrances and returns.']
+];
