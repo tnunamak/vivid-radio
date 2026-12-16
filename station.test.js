@@ -880,3 +880,29 @@ test("sharing the displayed record cannot borrow the live cue or let a late requ
   assert.equal($("sendLink").disabled,false);
   assert.equal($("momentTitle").textContent,"Library");
 });
+
+test("lyrics frame each return, keep short rests readable and never count context as synced", () => {
+  const page = fs.readFileSync("public/index.html","utf8");
+  const [at,context] = ["lyricLineAt","lyricContext"].map(name => {
+    const start = page.indexOf("function " + name + "(");
+    return new Function(page.slice(start,page.indexOf("\n}",start)+2) + ";return "+name)();
+  });
+  const hit = (start,text) => ({text,start,end:start+2,measured:true});
+  const miss = {text:"unknown",measured:false};
+  const timings = [hit(8,"hook"),hit(11,"verse"),miss,hit(17,"hook"),miss,hit(48,"outro")];
+  const frame = time => {
+    const li = at({timings},time);
+    return [li,context(timings,time,li)];
+  };
+  assert.deepEqual(frame(0),[-1,-1]);
+  assert.deepEqual(frame(7),[-1,0]);
+  assert.deepEqual(frame(8),[0,0]);
+  assert.deepEqual(frame(10),[-1,0]);
+  assert.deepEqual(frame(15),[-1,2]);
+  assert.deepEqual(frame(17),[3,3]);
+  assert.deepEqual(frame(21),[-1,-1]);
+  assert.deepEqual(frame(50),[-1,-1]);
+  assert.deepEqual(frame(9),[0,0]);
+  assert.equal(context([miss],1,-1),-1);
+  assert.equal(context([hit(0,"a"),miss,miss,miss,miss,hit(6,"b")],3,-1),-1);
+});

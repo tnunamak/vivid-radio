@@ -24,7 +24,7 @@ export const stages = [
     how:'The studio sets gain and prepares the playback file while preserving shifts between quiet and loud passages. It checks duration, signal level and silence before accepting a master.',
     trace:()=>[]},
   {id:'time', group:'Make', name:'Time lyrics', makes:'Synced lines', aliases:['transcribing'],
-    how:'Vocal MP3s go to the transcriber in overlapping windows, two at a time. The studio matches recognized words to written lines. Unmatched lines can still appear in the lyric sheet.',
+    how:'After mastering, the studio transcribes consecutive four-second clips, two at a time. It follows the words in order so each return of a chorus can light up at its own time. Dim lines give reading context. Only matched lines get a live highlight.',
     trace:t=>[['Line timing',t.timings?.length ? t.timings.filter(l=>l.measured).length+' of '+t.timings.length+' lines matched' : /^\[instrumental\]$/i.test(t.lyrics?.trim())?'Instrumental':null]]},
   {id:'queue', group:'Air', name:'Queue', makes:'Play order',
     how:'Fresh songs go first. The studio fills gaps with archive backups, weighing encore votes, tuning and recent airplay.',

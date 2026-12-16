@@ -489,7 +489,7 @@
   .shell::before {content:"";position:fixed;inset:0;pointer-events:none;background:linear-gradient(#0307199c,transparent 19%,transparent 58%,#050918a6 77%,#030716 100%)}
   .shell .brandbar {position:fixed;display:block;left:22px;top:calc(env(safe-area-inset-top) + 21px);z-index:42;margin:0;padding:0}
   .shell .brandbar .brand {font-size:26px;margin:0}
-  #foot, .shell .brandbar .mark, .deckpanel .vu, .deckpanel .counters, .ticker, #npGlyph,#npStateText,.lyr-prev,.lyr-next,.corners { display:none!important }
+  #foot, .shell .brandbar .mark, .deckpanel .vu, .deckpanel .counters, .ticker, #npGlyph,#npStateText,.corners { display:none!important }
   #lensBtn {top:calc(env(safe-area-inset-top) + 14px);right:70px;min-height:44px;color:#fff1dc;letter-spacing:.13em;font-size:11px;}
   #archiveBtn,#consoleTab,#playBtn,#castBtn,#sleepBtn,#skipBtn,#likeBtn {
     background:none;border:none;box-shadow:none;backdrop-filter:none;display:inline-flex;align-items:center;justify-content:center;
@@ -577,7 +577,7 @@
   #console #castStatus a{color:var(--sand);text-decoration:underline}
   #airTV{width:100%;aspect-ratio:16/9}
 </style>
-<link rel="stylesheet" href="/player.css?v=23">
+<link rel="stylesheet" href="/player.css?v=24">
 <link rel="stylesheet" href="/library.css">
 <link rel="stylesheet" href="/crowd.css">
 </head>
@@ -641,10 +641,10 @@
                 <div class="np-progress"><i id="npBar"></i>
                   <input id="seek" type="range" min="0" step="1" value="0" disabled aria-label="Seek privately in this song" title="Seek privately · the live station keeps playing">
                   <output id="seekPreview" hidden></output><button id="momentRail" aria-label="Reactions along this song" hidden></button></div>
-                <div class="lyrledge" id="lyrLedge" hidden aria-live="polite">
-                  <div class="lyr lyr-prev" id="lyrPrev"></div>
-                  <div class="lyr lyr-cur" id="lyrCur"></div>
-                  <div class="lyr lyr-next" id="lyrNext"></div>
+                <div class="lyrledge" id="lyrLedge" hidden>
+                  <div class="lyr lyr-prev" id="lyrPrev" dir="auto" aria-hidden="true"></div>
+                  <div class="lyr lyr-cur" id="lyrCur" dir="auto" aria-live="polite"></div>
+                  <div class="lyr lyr-next" id="lyrNext" dir="auto" aria-hidden="true"></div>
                 </div>
               </div>
               <button class="likebtn" id="likeBtn" hidden aria-label="like this song" aria-pressed="false"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21L3.6 12.6C-2.1 6.6 6.1 -1.5 12 5.7C17.9 -1.5 26.1 6.6 20.4 12.6Z"/></svg><span id="likeCount"></span></button>
@@ -1328,23 +1328,42 @@ function observeLyrics(t, index, ledge) {
   const seen=lyricViews.get(t.id);
   if (index>=0 && !seen.has(index) && ledge.getClientRects().length) seen.add(index);
 }
-let lyrCache = { li: -2, track: null };
+// The sheet, film and exposure counter use only measured hits. In a short
+// gap keep the written passage in view without assigning a time to a word.
+function lyricContext(lines, time, hit) {
+  if (hit >= 0) return hit;
+  if (!lines?.length || !Number.isFinite(time)) return -1;
+  let left = -1;
+  for (let right = 0; right < lines.length; right++) {
+    const line = lines[right];
+    if (!line.measured) continue;
+    if (line.start > time) {
+      if (left < 0) return line.start - time <= 1.5 ? right : -1;
+      const gap = line.start - lines[left].end;
+      const missing = right - left - 1;
+      if (missing === 0 && gap <= 2) return left;
+      if (missing >= 1 && missing <= 3 && gap <= Math.min(12, 5 * missing + 2))
+        return left + Math.ceil(missing / 2);
+      return -1;
+    }
+    left = right;
+  }
+  return -1;
+}
+
 let joinedToast = false, joinProbe = false;
 function updateLyrics() {
   const t = currentTrack();
-  const li = lyricLineAt(t, audio.currentTime);
+  const time = audio.currentTime;
+  const li = lyricLineAt(t, time);
+  const center = lyricContext(t?.timings, time, li);
   const ledge = $("lyrLedge");
-  if (li < 0 || !t || !t.timings) { ledge.hidden = true; lyrCache.li = -2; }
-  else {
-    ledge.hidden = false;
-    const cur = t.timings[li];
-    if (lyrCache.li !== li || lyrCache.track !== (t.id || t.title)) {
-      $("lyrCur").textContent = cur.text;
-      $("lyrPrev").textContent = (t.timings[li - 1] || {}).text || "";
-      $("lyrNext").textContent = (t.timings[li + 1] || {}).text || "";
-      lyrCache.li = li; lyrCache.track = t.id || t.title;
-    }
-
+  ledge.hidden = center < 0;
+  ledge.classList.toggle("reading", center >= 0 && li < 0);
+  for (const [id, offset] of [["lyrPrev",-1],["lyrCur",0],["lyrNext",1]]) {
+    const el = $(id);
+    const text = center < 0 ? "" : t.timings[center + offset]?.text || "";
+    if (el.textContent !== text) el.textContent = text;
   }
   observeLyrics(t,li,ledge);
   // the toast is about JOINING mid-song, not about elapsed listening: probe

@@ -1,16 +1,28 @@
-/* Fixed player geometry keeps the title in place through instrumental gaps. */
+/* A fixed three-line window keeps the title still through rests and wraps. */
 #lyrLedge,
 #lyrLedge[hidden] {
-  display: block;
-  height: 38px;
+  display: grid;
+  grid-template-rows: 15px minmax(19px, auto) 15px;
+  align-content: center;
+  height: 68px;
   overflow: hidden;
+  text-shadow: 0 1px 5px #020612;
 }
-#lyrLedge[hidden] {
-  visibility: hidden;
+#lyrLedge[hidden] { visibility: hidden; }
+#lyrPrev, #lyrNext {
+  font: 400 12px/15px system-ui;
+  color: #eee9f5;
+  opacity: .65;
 }
+#lyrPrev { opacity: .53; }
 #lyrCur {
-  color: #e6dfeb;
-  line-height: 19px;
+  color: #fff8ed;
+  font: 550 14px/19px system-ui;
+}
+#lyrLedge.reading .lyr {
+  color: #eee9f5;
+  opacity: .75;
+  font-weight: 400;
 }
 .shell .porthole {
   bottom: calc(var(--dock) + 93px);
