@@ -622,11 +622,11 @@ test("one draft overlaps a blocked recording and retuning discards both", {timeo
   assert.equal(renders,1);
   assert.equal(held.studio.production.ratio,null);
   await r.api("/api/retune",{method:"POST",body:JSON.stringify({text:"Instrumental only"})});
-  const full=await until(s=>s.studio.ready===2);
+  const full=await until(s=>s.studio.ready===2 && s.studio.production.draftReady);
   assert.deepEqual(full.queue.filter(x=>!x.reserve).map(x=>x.title),["Instrumental 3","Instrumental 4"]);
   assert.equal(readings,2);
   assert.equal(full.directive.sound.essentials,"An instrumental waltz");
-  assert.equal(writes,4);
+  assert.equal(writes,5);
   assert.equal(renders,3);
   const log=JSON.parse(fs.readFileSync(path.join(r.root,"studio-log.json")));
   const [first,second]=full.queue.filter(x=>!x.reserve).map(track=>
@@ -639,7 +639,12 @@ test("one draft overlaps a blocked recording and retuning discards both", {timeo
   assert.equal(second.change,"Piano takes over");
   assert.equal(full.studio.production.completed,2);
   assert.ok(full.studio.production.producedSec>=120 && full.studio.production.ratio>1);
-  assert.equal(full.studio.production.draftReady,false);
+  // A full audio queue can hold one text draft. Its turn only comes after playback advances.
+  await r.skip(lone,full.current);
+  const refilled=await until(s=>s.studio.ready===2 && s.studio.production.draftReady && s.current.id===full.queue[0].id);
+  assert.deepEqual(refilled.queue.filter(t=>!t.reserve).map(t=>t.title),["Instrumental 4","Instrumental 5"]);
+  assert.equal(renders,4);
+  assert.equal(writes,6);
 });
 
 test("a rejected draft reports a safe reason and never reaches recording", {timeout:12000}, async t=>{

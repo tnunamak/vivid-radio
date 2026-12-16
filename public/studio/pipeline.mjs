@@ -15,7 +15,7 @@ export const stages = [
     trace:t=>[['Written lyrics',t.lyrics]]},
   {id:'record', group:'Make', name:'Record', makes:'Raw take', aliases:['rendering'],
 
-    how:'The music model turns lyrics and a caption into audio. Cover art can run in parallel, and the writer can start the next song. These instructions describe intent. The performance may differ.',
+    how:'The music model turns lyrics and a caption into audio. Cover art can run in parallel, and the writer can prepare one extra draft even as the queue fills. That draft waits for an open slot before recording. These instructions describe intent. The performance may differ.',
     trace:t=>[['Vocal direction',t.vocalDirection],['Recording caption',t.caption]]},
   {id:'cover', group:'Make', name:'Cover art', makes:'Optional image', parallel:'record',
     how:'As recording starts, the illustrator gets a subject, palette and technique. Mastering waits for the audio and the artwork attempt to finish. A song can go ahead without an image.',
@@ -46,6 +46,7 @@ function timingReport(stats) {
 }
 
 export const notes = [
+  ['6a378d6','Following the words','A second recognizer can cover failed clips. Repairs keep existing highlights in place.'],
   ['987f392','Reading along','The player shows surrounding lyrics in softer type. Only confirmed lines light up.'],
   ['99e4008','Returning to a sound','The writer can revisit an idea without inheriting the last arrangement.'],
   ['af4ca08','Directing the voice','Songs can carry their own vocal direction, from tone to phrasing.'],

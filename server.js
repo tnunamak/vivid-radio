@@ -731,7 +731,7 @@ let measuredAt = Date.now();
 setInterval(() => {
   const now = Date.now();
   // Include writing failures, backoff and all finishing work, count overlap once.
-  if (generating || (hasListeners(now) && state.queue.length < CONFIG.queueTarget))
+  if (generating || (ahead && !ahead.ready) || (hasListeners(now) && state.queue.length < CONFIG.queueTarget))
     production.activeMs += Math.max(0, now - measuredAt);
   measuredAt = now;
   if (!hasListeners(now) && ahead && !ahead.ready) discardDraft();
@@ -786,7 +786,9 @@ async function draft(tuning, cancel, recording) {
 }
 
 function writeAhead(tuning, recording) {
-  if (ahead || state.queue.length + inFlight >= CONFIG.queueTarget || !hasListeners()) return;
+  // The audio queue and the single text slot have separate budgets. Even
+  // the take filling the last audio slot can give the writer a head start.
+  if (ahead || tuning !== state.directive || !hasListeners()) return;
   const slot = ahead = { controller:new AbortController(), ready:false, tuning };
   slot.result = draft(tuning, slot.controller.signal, recording).then(result => {
     if (slot !== ahead || tuning !== state.directive) return null;
@@ -962,7 +964,7 @@ let writingFor = null;
 let generation = null;      // AbortController of the song being made
 async function engineLoop() {
   while (true) {
-    let backoff = 0;
+    let backoff = 3000;
     try {
       // Reserve the slot across asynchronous writing, rendering and transcription.
       // Only fresh songs count: archive backfill must never starve generation.
@@ -977,7 +979,9 @@ async function engineLoop() {
         generation = new AbortController();
         lastError = null;
         setStage("starting", "picking the next record");
+        const completed = production.completed;
         try { await generateTrack(generation.signal); } finally { inFlight--; }
+        if (production.completed > completed) backoff = 0;
       }
     } catch (e) {
       if (generation?.signal.aborted) {
@@ -989,14 +993,13 @@ async function engineLoop() {
         setStage("retrying", lastError);
         // A rejected song is a completed model call. Only service failures
         // need the additional cooldown before the next attempt.
-        backoff = e.cause instanceof DraftRejected ? 0 : 15000;
+        backoff = e.cause instanceof DraftRejected ? 3000 : 18000;
       }
     } finally {
       generating = false;
       generation = null;
     }
     if (backoff) await new Promise((r) => setTimeout(r, backoff));
-    await new Promise((r) => setTimeout(r, 3000));
   }
 }
 
