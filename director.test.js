@@ -863,6 +863,7 @@ test("on returning to a sound, pitch and writer see its form, editor sees only m
     async(_,input)=>{check(input);return {title:"New",caption:"a".repeat(90),tags:["dub"],lyrics:"[Hook]\nLet it run!\nOnce more\nLet it run."}},
     async(_,input)=>{assert.deepEqual(JSON.parse(input).recentTitleLines,[2,4]);return {decision:"keep"}});
   assert.equal(song.previousAttempt,"0");
+  assert.equal(song.previousRouteAttempt,"5");
   assert.equal(song.title,"New");
 });
 
@@ -884,4 +885,88 @@ test("a solo turn carries its own casting through the station blend, without bor
   }),/inspected/);
   assert.equal(brief.vocalDirection,direction);
   assert.doesNotMatch(JSON.stringify(brief),/Soft chest tone/);
+});
+
+test("a direction survives its first arrangement, including a return after other songs", async () => {
+  const request = "Artist One over a brushed waltz, always keep the brushes";
+  const brief = "Artist One solo, understated answers over a brushed waltz";
+  const firstTake = "Let the fiddle interrupt the singer";
+  const sound = await interpret(request, [], async () => ({
+    essentials:"waltz", routes:[{brief,voice:"sung",firstTake:"  "+firstTake+"  "}]
+  }));
+  const plan = program([],[],request,[],()=>0,{sound,at:9});
+  const draft = {title:"Here",tags:["waltz"],caption:"x".repeat(90),lyrics:"new words"};
+  await compose(plan,request,[],180,null,async (_,input)=>{
+    assert.equal(JSON.parse(input).firstTake,firstTake);
+    return draft;
+  });
+  const previous = {route:brief,directive:request,tuningAt:9,caption:"A lone reed enters late",
+    lyrics:"do not repeat me",title:"Private old title"};
+  const recent = [{...previous,tuningAt:8,caption:"Wrong tuning"},
+    {...previous,route:"Other",caption:"Wrong direction"}, previous];
+  const move = "x".repeat(130)+"hold the cadence";
+  await compose(plan,request,recent,180,async (_,input)=>{
+    const context=JSON.parse(input);
+    assert.equal(context.lastVisit.previousCaption,previous.caption);
+    assert.equal(context.firstTake,undefined);
+    assert.doesNotMatch(input,/Wrong tuning|Wrong direction|do not repeat me|Private old title/);
+    return {pitches:[{hook:"Hey",arrangement:move}]};
+  },async (_,input)=>{
+    const context=JSON.parse(input.split("\n")[0]);
+    assert.equal(context.listener,request);
+    assert.equal(context.requestedSound,brief);
+    assert.ok(input.includes(move));
+    assert.doesNotMatch(input,/lone reed|fiddle interrupt|do not repeat me/);
+    return draft;
+  });
+});
+
+test("an instrumental or a failed pitch gets one previous arrangement in the same tuning",async()=>{
+  for(const instrumental of [true,false]){
+    const request="Rain at dusk", route="Motion around a held note", caption="Close piano and tape hiss";
+    const plan=program([],[],request,[],()=>0,{at:2,sound:{routes:[{brief:route,
+      voice:instrumental?"instrumental":"sung",firstTake:"Bells"}]}});
+    let calls=0;
+    await compose(plan,request,[{route,caption,directive:request,tuningAt:2}],180,
+      async()=>{calls++;throw Error("unavailable")},async(_,input)=>{
+        const context=JSON.parse(input);
+        assert.equal(context.lastVisit.previousCaption,caption);
+        assert.equal(context.firstTake,undefined);
+        return {title:"Mist",tags:["ambient"],caption:"x".repeat(90),lyrics:instrumental?"[Instrumental]":"new words"};
+      });
+    assert.equal(calls,instrumental?0:1);
+  }
+});
+
+test("a verified spelling cannot promote an unsupported pre-catalog arrangement after a failed refinement", async()=>{
+  const sound=await interpret("eric404",[],async()=>({
+    lookups:[{artist:"eric404"}], essentials:"Name unresolved",
+    routes:[{brief:"Unresolved guess: solo piano torch songs",voice:"sung",firstTake:"Strings"}]
+  }),async()=>[{artist:"eric404",title:"A",genre:"House"}],async()=>{throw Error("timeout")});
+  assert.match(sound.essentials,/House/);
+  assert.equal(sound.routes,undefined);
+});
+
+test("a return can carry the musical idea without prescribing the old device again",async()=>{
+  const request="Alternate two singers, always in French",route="A solo with brass stabs";
+  const recent=[{route,tuningAt:9,directive:request,caption:"Brass stabs between jokes",tags:"pop, brass stabs",attempt:"last"}];
+  const plan=program([],recent,request,[],()=>0,{at:9,influence:0,sound:{
+    routes:[{brief:route,voice:"sung",artists:["A"]}],
+    records:[{artist:"A",genre:"Pop",title:"Solo"},{artist:"B",genre:"Soul",title:"Aside"}]}});
+  const focus="A solo, conversational pop that lets the band finish the joke";
+  for(const proposed of [focus,{}, " ", "x".repeat(401)]){
+    const song=await compose(plan,request,recent,180,
+      async()=>({returnFocus:proposed,pitches:[{hook:"Salut",arrangement:"The beat stops a word early"}]}),
+      async(_,input)=>{
+        const c=JSON.parse(input.split("\n")[0]);
+        assert.equal(c.listener,request);
+        assert.deepEqual(c.catalogGenres,[{artist:"A",genres:["Pop"]}]);
+        assert.equal(c.requestedSound,proposed===focus?focus:route);
+        if(proposed===focus)assert.doesNotMatch(input,/brass stabs/i);
+        return {title:"Nouveau",tags:["pop"],caption:"x".repeat(90),lyrics:"Salut encore"};
+      });
+    assert.equal(song.route,route);
+    assert.equal(song.returnFocus,proposed===focus?focus:undefined);
+    assert.equal(song.previousRouteAttempt,"last");
+  }
 });
