@@ -181,6 +181,31 @@ Fable reviewed the original plan once. Its strongest corrections were to disting
 
 The separate player release supports private seeking and a visible return to live. Premiere status describes the shared broadcast. Private replays do not affect it. Unknown legacy airings are left unlabeled.
 
+## Programming a return
+
+The first release put each approved direction in rotation. With four
+directions and a random draw of zero the old picker played 0, 1, 2, 3
+then 0, 1, 2 forever. For N distinct directions the new picker takes
+unused choices first, rests the last ceil(N/2) placements when N > 1,
+then gives the oldest priority when it has waited 2N−2 intervening
+placements. With six choices, that history fits in the station’s 16
+recent tracks. This describes the input sequence to the picker.
+Rejections, queue displacement and archive replays affect what airs.
+
+The listener can request separate turns or an inseparable blend.
+Only a complete match to catalog artist names can narrow the evidence
+on one turn. An invalid selection leaves the full evidence available.
+The selection is an interpretation. A genre tag cannot tell us how a
+recording sounds. Saved tunings without credit selections still work.
+
+For each return the writer sees the previous draft’s broad instrumentation
+tags, phrasing and structure. Previous lyrics stay out of this summary.
+A singer may repeat a hook on purpose. Only the editor sees which line
+numbers echo recent titles and can consider the context before revising.
+The writer describes changes within a song in the caption and gives them
+space on the lyric sheet. The renderer receives the same two text fields
+as before. No new model calls run on the normal path.
+
 ## Check the ceiling before changing the studio
 
 For each proposed rule, name a valid musical choice it could suppress.

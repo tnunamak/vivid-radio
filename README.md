@@ -27,7 +27,12 @@ Live: https://jellyfishjam.vivid.fish (alias: https://radio.vivid.fish)
    For vocals the studio asks for three ideas with different speakers, forms
    and roles for the voice. Each gets its own space in the brief. A failed
    pitch session leaves the songwriter free to write directly. The station plans several musical directions per tuning. Each draft
-   gets one direction and a short record of recent tempos and styles. The studio counts
+   gets one direction. When the interpreter identifies a catalog credit for
+   a solo turn, the writer gets that artist’s genres and the song details
+   show those references. A fusion can retain several credits. The writer
+   sees the last three drafts and a summary of its last visit to this
+   direction, including section order, phrasing length and repetition.
+   The editor sees where lines match recent titles. The studio counts
    recurring words in titles, lyrics and production openings across up to 12
    recent records, including a draft already being recorded. It also counts
    verse and chorus labels and checks for first-person English. These hints

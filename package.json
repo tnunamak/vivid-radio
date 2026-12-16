@@ -7,7 +7,7 @@
     "start": "node server.js",
     "taste": "python3 scripts/build_taste.py",
     "index": "python3 scripts/index_styles.py",
-    "test": "node --test room.test.js library.test.js shoal.test.js director.test.js studio-evidence.test.js station.test.js tv.test.js voyage.test.js weather.test.js rhythm.test.js scripts/lyric-ballot.test.cjs scripts/eval/score.test.cjs",
+    "test": "node --test room.test.js library.test.js shoal.test.js director.test.js song-form.test.js rotation.test.js studio-evidence.test.js station.test.js tv.test.js voyage.test.js weather.test.js rhythm.test.js scripts/lyric-ballot.test.cjs scripts/eval/score.test.cjs",
     "world:build": "tsc -p world && tsc -p world/browser.json",
     "world:lab": "npm run world:build --silent && node scripts/world/lab.mjs",
     "world:test": "npm run world:build --silent && node --test scripts/world/*.test.mjs",

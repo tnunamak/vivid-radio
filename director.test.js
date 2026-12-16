@@ -829,3 +829,36 @@ test("only the final rewrite can claim a pitch and an unoffered choice stays unk
   assert.deepEqual(song.intent,{effect:"y".repeat(200)});
   assert.equal(song.chosenIdea,undefined);
 });
+
+test("each solo gets its own catalog evidence, a fusion gets both, unknown credits cannot fabricate evidence",async()=>{
+  const records=[{artist:"B",title:"Two",genre:"House"},{artist:"A",title:"One",genre:"Folk"}];
+  for (const [artists, expected] of [[["A"],["A"]],[["B"],["B"]],[["B","A"],["B","A"]],
+    [["Invented","A"],["B","A"]],[undefined,["B","A"]]]) {
+    const sound=await interpret("A and B",[],async()=>({lookups:[{artist:"A"},{artist:"B"}]}),
+      async()=>records,async()=>({essentials:"rotation",routes:[{brief:"Solo or duet",voice:"sung",artists}]}));
+    const plan=program([],[],"A and B",[],random,{at:7,sound,influence:0});
+    const song=await compose(plan,"A and B",[],180,null,async (_,input)=>{
+      assert.deepEqual(JSON.parse(input).catalogGenres.map(r=>r.artist),expected);
+      return {title:"Here",tags:["pop"],caption:"x".repeat(90),lyrics:"new words"};
+    });
+    assert.deepEqual(song.references,records.filter(r=>expected.includes(r.artist)).map(({artist,title})=>({artist,title})));
+  }
+});
+
+test("on returning to a sound, pitch and writer see its form, editor sees only matching line numbers",async()=>{
+  const recent=Array.from({length:6},(_,i)=>({route:i===5?"Dub":"Other",attempt:String(i),directive:"quiet",tuningAt:8,
+    title:i===5?"Let It Run":"old"+i,tags:"ambient, organ",lyrics:i===5?"[Secret instruction]\nSecret words\nSecret words":"[Instrumental]"}));
+  const plan=program([],recent,"quiet",[],random,{at:8,sound:{routes:[{brief:"Dub",voice:"sung"}]}});
+  const check=input=>{
+    const brief=JSON.parse(input);
+    assert.equal(brief.recentContrasts.length,3);
+    assert.equal(brief.lastVisit.sheet.mostRepeated,2);
+    assert.deepEqual(brief.lastVisit.sheet.form,["other"]);
+    assert.doesNotMatch(input,/secret|let it run/i);
+  };
+  const song=await compose(plan,"quiet",recent,160,async(_,input)=>{check(input);return {}},
+    async(_,input)=>{check(input);return {title:"New",caption:"a".repeat(90),tags:["dub"],lyrics:"[Hook]\nLet it run!\nOnce more\nLet it run."}},
+    async(_,input)=>{assert.deepEqual(JSON.parse(input).recentTitleLines,[2,4]);return {decision:"keep"}});
+  assert.equal(song.previousAttempt,"0");
+  assert.equal(song.title,"New");
+});

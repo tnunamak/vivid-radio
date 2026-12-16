@@ -17,7 +17,7 @@ The launcher runs `npx -y everystate@0.4.2 Spec.tla` in temporary test directori
 
 ## Coverage and sync
 
-Synced to `server.js`: Git blob `2e29f72c479b6ff841a2e27a75e6b0c04c11ed36`, SHA-256 `3e4b8f21…e76f` (the digest the harness prints as `PIN MATCH`). At that digest:
+Synced to `server.js`: Git blob `d6a19c2c457ec55543028b1efdbbb657a13adbb6`, SHA-256 `c241c376…809b` (the digest the harness prints as `PIN MATCH`). At that digest:
 
 - `advanceTimeline`, `nextUp`, `reservePicks`, `dropUnplayableQueue` and the history trim (533–754): an expired track is archived only when a successor exists, with the queue head first. Reserve songs with two or more hearts qualify for an encore after six other airings, ranked by heart count. The tuning ranks remaining candidates by musical fit, with no boost for the last six airings. Ties favor never-aired songs, then least recently aired. Duplicate captions with the same tags wait behind distinct recordings. History trim moves unreferenced recordings into the library. With no successor the current track loops at its shared offset. The refill (`refillTank`) is gone; its job moved into `nextUp`.
 - The 10-second media recovery tick (755): a vanished current is dropped without archiving and replaced through the same path. It is not gated by presence, unlike the 1-second tick (1439).

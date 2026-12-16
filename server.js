@@ -950,7 +950,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
     timingMethod: "window-v1",
     caption: song.caption, family: song.family,
     attempt, route:song.route, vocalRole:song.vocalRole, reading:tuning.sound?.essentials,
-    references:tuning.sound?.records?.map(({artist,title})=>({artist,title})),
+    references:song.references,
     libraryTags:song.anchor?.tags, libraryCatalogGenre:song.anchor?.catalogGenre, timingStats,
     referenceFamily: song.referenceFamily,
     art: song.art, tuningAt: tuning.at, influence: song.influence,
