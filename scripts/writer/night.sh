@@ -19,7 +19,9 @@ date -Is
 export CUDA_VISIBLE_DEVICES=0 HF_HUB_OFFLINE=1 TMPDIR="$HOME/.tmp" OMP_NUM_THREADS=4
 export PATH="$root/env/bin:$PATH"
 sha256sum -c pilot.lock.sha256
-python -Bu "$here/train.py" "$root" check
+export WRITER_DEADLINE=${WRITER_DEADLINE:-$(( $(date +%s) + 42600 ))}
+(( WRITER_DEADLINE - $(date +%s) > 900 ))
+python -Bu "$here/train.py" "$root" freeze
 (( $(df -B1 --output=avail . | tail -1) > 18*1024**3 ))
 if [[ ${1:-} == check ]]; then exit; fi
 [[ ${1:-} == run ]]
@@ -37,5 +39,7 @@ if systemctl --user is-active --quiet comfyui.service; then
     done
     [[ -e restore-comfy ]] || { echo 'Render queue busy'; exit 1; }
 fi
-timeout -k 90s 100m python -Bu "$here/train.py" "$root" "$root/run-01"
+remaining=$((WRITER_DEADLINE - $(date +%s)))
+(( remaining > 300 ))
+timeout -k 90s "${remaining}s" python -Bu "$here/train.py" "$root" "$root/run-01"
 date -Is

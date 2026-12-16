@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import sys
 import time
+import shutil
+from budget import stop_reason, save_step
 
 SHARDS = {
     'Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf': 'df7f699db92f4950ec820c89925eb40d912ea6a4c3f0388610b37ffe8a9421e6',
@@ -55,15 +57,54 @@ def check(root):
     return batch,meta
 
 
-def optimize(model, rows, out, device, checkpoint=16):
+def edition(root,lock=False):
+    check(root)
+    from edition import freeze,read
+    original={r['id']:r for r in read(root/'pilot-2/train.jsonl')}
+    batch,meta,payload,favorites=freeze(root,original)
+    if lock:
+        folder=root/'frozen'
+        folder.mkdir(mode=0o700,exist_ok=True)
+        (folder/'batch.jsonl').write_text(payload)
+        (folder/'favorites.json').write_text(json.dumps(favorites))
+        (folder/'manifest.json').write_text(json.dumps(meta,indent=2))
+    return meta
+
+
+def checkpoint_model(model,out,step,metrics):
+    import torch
+    path=out/f'step-{step}'
+    model.save_pretrained(path,safe_serialization=True,save_embedding_layers=False)
+    from safetensors import safe_open
+    with safe_open(path/'adapter_model.safetensors',framework='pt',device='cpu') as saved:
+        keys=saved.keys()
+        if not keys or any('lora_' not in k for k in keys):
+            raise ValueError('Expected only adapter weights')
+        if not any(torch.count_nonzero(saved.get_tensor(k)) for k in keys if 'lora_B' in k):
+            raise ValueError('Adapter has not learned')
+    print(json.dumps(metrics),flush=True)
+
+
+def optimize(model, rows, out, device, checkpoint=None,deadline=None):
     import torch
     params=[p for p in model.parameters() if p.requires_grad]
     opt=torch.optim.AdamW(params,lr=1e-4,weight_decay=.01,foreach=False)
     model.train()
     started=time.monotonic()
     n=0
+    recent=[]
+    saved=0
     with (out/'steps.jsonl').open('x') as log:
         for step,row in enumerate(rows,1):
+            before=time.monotonic()
+            if deadline is not None:
+                reason=stop_reason(time.time(),deadline,shutil.disk_usage(out).free,recent)
+                if reason:
+                    if step==1:
+                        raise RuntimeError('No budget left')
+                    if saved!=step-1:
+                        checkpoint_model(model,out,step-1,metrics)
+                    return dict(reason=reason,steps=step-1,tokens=n)
             x=torch.tensor([row['input_ids']],device=device)
             labels=torch.tensor([row['labels']],device=device)
             opt.zero_grad(set_to_none=True)
@@ -79,17 +120,12 @@ def optimize(model, rows, out, device, checkpoint=16):
                 seconds=elapsed,tokens_per_second=n/elapsed,
                 peak_bytes=torch.cuda.max_memory_allocated() if device=='cuda' else None)
             print(json.dumps(metrics),file=log,flush=True)
-            if step%checkpoint==0 or step==len(rows):
-                path=out/f'step-{step}'
-                model.save_pretrained(path,safe_serialization=True,save_embedding_layers=False)
-                from safetensors import safe_open
-                with safe_open(path/'adapter_model.safetensors',framework='pt',device='cpu') as saved:
-                    keys=saved.keys()
-                    if not keys or any('lora_' not in k for k in keys):
-                        raise ValueError('Expected only adapter weights')
-                    if not any(torch.count_nonzero(saved.get_tensor(k)) for k in keys if 'lora_B' in k):
-                        raise ValueError('Adapter has not learned')
-                print(json.dumps(metrics),flush=True)
+            recent=(recent+[time.monotonic()-before])[-16:]
+            if save_step(step,len(rows)) or (checkpoint and step%checkpoint==0):
+                checkpoint_model(model,out,step,metrics)
+                saved=step
+    return dict(reason='exhausted',steps=len(rows),tokens=n)
+
 
 
 def train(root,out):
@@ -97,7 +133,15 @@ def train(root,out):
                       TOKENIZERS_PARALLELISM='false')
     if os.environ.get('CUDA_VISIBLE_DEVICES')!='0':
         raise ValueError('Pilot is isolated to GPU 0')
-    rows,meta=check(root)
+    from edition import read
+    frozen=root/'frozen'
+    meta=json.loads((frozen/'manifest.json').read_text())
+    if sha(frozen/'batch.jsonl')!=meta['sha256']:
+        raise ValueError('Frozen batch changed')
+    rows=list(read(frozen/'batch.jsonl'))
+    if len(rows)!=meta['accepted'] or len(rows)<64:
+        raise ValueError('Incomplete batch')
+    deadline=int(os.environ['WRITER_DEADLINE'])
     out.mkdir(mode=0o700)
     from unsloth import FastLanguageModel
     import torch
@@ -124,7 +168,10 @@ def train(root,out):
         trainable=sum(trainable.values()),rank=16,lr=.0001,steps=len(rows),code=sha(Path(__file__)))
     (out/'run.json').write_text(json.dumps(config,indent=2))
     print(json.dumps(config),flush=True)
-    optimize(model,rows,out,'cuda')
+    outcome=optimize(model,rows,out,'cuda',deadline=deadline)
+    (out/'outcome.json').write_text(json.dumps(outcome))
+    if outcome['steps']<64:
+        raise RuntimeError('Partial rehearsal only')
     (out/'complete').write_text('Technical trial only. No promotion.\n')
 
 
@@ -133,5 +180,7 @@ if __name__=='__main__':
     root=Path(sys.argv[1]).resolve()
     if sys.argv[2]=='check':
         print(check(root)[1])
+    elif sys.argv[2]=='freeze':
+        print(edition(root,True))
     else:
         train(root,Path(sys.argv[2]).resolve())

@@ -28,7 +28,7 @@ class Night(unittest.TestCase):
                     'curl': """echo '{"queue_running":[], "queue_pending":'"$QUEUE"'}'""",
                     'sleep':'exit 0', 'sha256sum':'exit 0','df':'echo 99999999999',
                     'python': """if [ "$1" = -c ]; then exec /usr/bin/python3 "$@"; fi
-if [ "$4" = check ]; then exit "$CHECK"; fi
+if [ "$4" = freeze ]; then exit "$CHECK"; fi
 test "$CUDA_VISIBLE_DEVICES" = 0 || exit 3
 echo train >> actions
 exit "$TRAIN" """

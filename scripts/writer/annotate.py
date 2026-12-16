@@ -25,9 +25,9 @@ def acceptable(brief, lyric, title, artist):
     return not set(runs(keys,4)).intersection(runs(words(lyric),4))
 
 
-def ask(lyric):
-    body=json.dumps({'model':'current','messages':[{'role':'system','content':INSTRUCTION},
-        {'role':'user','content':lyric}],'reasoning_effort':'none','temperature':.35,'max_tokens':128}).encode()
+def ask(lyric, instruction=INSTRUCTION, limit=128):
+    body=json.dumps({'model':'current','messages':[{'role':'system','content':instruction},
+        {'role':'user','content':lyric}],'reasoning_effort':'none','temperature':.35,'max_tokens':limit}).encode()
     req=Request('http://127.0.0.1:5051/v1/chat/completions',data=body,headers={'Content-Type':'application/json'})
     with urlopen(req,timeout=90) as response:
         result=json.load(response)

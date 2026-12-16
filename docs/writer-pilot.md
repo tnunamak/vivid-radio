@@ -1,31 +1,42 @@
 # Can a better writer earn its place on air?
 
-**16 December 2026 · preflight passed · training scheduled · no quality verdict.** The first decision is whether one 3090 can update a private songwriting adapter, save it and leave the station healthy. The second is whether it helps a listener hear their request. Keep the two decisions separate.
+**16 December 2026 · preflight passed · training scheduled · no quality verdict.** Use one overnight window to train a private songwriting adapter on the strongest screened examples available. Verify the first 64 updates before treating the run as feasible. The second is whether it helps a listener hear their request. Keep the two decisions separate.
 
 ## Tonight
 
-The user timer `jam-writer-20261216.timer` starts at 23:00 Chicago time. A separate scheduled supervisor checks at 23:05. Use these from the repo root.
+The user timer `jam-writer-20261216.timer` starts at 23:00 Chicago time. A separate scheduled supervisor checks at 23:05 and recovery is checked at 10:55 the next morning. The two local readers jam-screen-1216 and jam-favorites-1216 prepare assignments before training. Use these from the repo root.
 
 ```sh
 systemctl --user status jam-writer-20261216.service --no-pager
+runtime/writer/env/bin/python -B scripts/writer/status.py runtime/writer
 tail -10 runtime/writer/night.log
 tail -1 runtime/writer/run-01/steps.jsonl
 systemctl --user is-active comfyui.service
 curl -fsS http://127.0.0.1:7890/queue | python3 -c 'import json,sys;print({k:len(v) for k,v in json.load(sys.stdin).items()})'
 ```
 
-The service runs `bash scripts/writer/night.sh run`. Check the immutable input hashes, require 18 GiB free disk and wait up to about ten minutes for the render queue to empty. The queue check cannot exclude a job arriving during shutdown. Pause ComfyUI only if active. Fresh renders and artwork can stall. Leave playback, the archive and GPU 1 serving the writer. Do not evict unrelated jobs. Require 10 GiB free on GPU 0 after the pause. The trainer has 100 minutes and the service has two hours. Both shell exit and systemd ExecStopPost call the same restore path. In an outage, check for `runtime/writer/restore-comfy` and run `bash scripts/writer/night.sh restore` after training stops. Confirm the queue responds. The script refuses to overwrite run-01. Preserve failed directories before a supervised retry.
+The service runs `bash scripts/writer/night.sh run`. Check the immutable input hashes, require 18 GiB free disk and wait up to about ten minutes for the render queue to empty. The queue check cannot exclude a job arriving during shutdown. Pause ComfyUI only if active. Fresh renders and artwork can stall. Leave playback, the archive and GPU 1 serving the writer. Do not evict unrelated jobs. Require 10 GiB free on GPU 0 after the pause. The service has 12 hours. Its absolute WRITER_DEADLINE is 10:50 Chicago time on December 17, including retries. Stop before the next step if fewer than 12 GiB remain or time left is at most three minutes plus twice the slowest recent step. Keep only one pass over selected songs. Both shell exit and systemd ExecStopPost call the same restore path. In an outage, check for `runtime/writer/restore-comfy` and run `bash scripts/writer/night.sh restore` after training stops. Confirm the queue responds. The script refuses to overwrite run-01. Preserve failed directories before a supervised retry.
 
-Use local NVMe for packed weights and offload. Local free space exceeded 70 GB after staging. A remote disk cannot add GPU memory. Keep the private dataset off shared storage. The Mac was unreachable and is outside the critical path.
+Use local NVMe for packed weights and offload. The full playlist lookup uses about 17 GB of temporary source shards. Only the first two are needed to rebuild the generic candidates. A remote disk cannot add GPU memory. Keep the private dataset off shared storage. The Mac was unreachable and is outside the critical path.
 
-## What is frozen
+## Inputs and overnight selection
 
 * Two [LRCLIB snapshot](https://huggingface.co/datasets/ernestchu/lrclib-20250319) shards joined to the [Persistfolio](https://www.persistfolio.com/datasets/music-research-dataset) large core. Require a unique match by trimmed case-insensitive credit, title and duration within three seconds. Exclude explicit live, cover and video records. Check timestamp order and span, contamination, English identification and text overlap. Cap each primary artist at four songs. These filters favor conventional catalog entries. An omitted cover relationship, a shared writer or a mislabelled song can survive.
 * Private experiment only at the owner's direction. Underlying lyric permissions remain unresolved. Keep the lyrics, token IDs, derived briefs, samples and adapters out of Git, distribution and the live service. The separate [historical rehearsal](https://www.gutenberg.org/ebooks/1279) contributed zero rows to this batch.
-* 2,330 primary artists. Training has 5,000 songs and 2,014,846 tokens including prompts. Validation and test each contain 312 songs. No shared primary artist. Only the 64-song batch has enriched assignments. Alternate high and low listener counts, one song per artist. Do not equate popularity with quality.
-* Local reverse assignments are hypotheses. Exclude title, artist and verbatim four-word runs from the brief. On 60 common songs, removing example-driven phrasing reduced “shift” from 46 to 2 briefs and “recur” from 38 to 1. Check future annotations for other template effects before expanding.
-* Batch SHA256 c47dc5c582b7a9fcf4394524cd44f7c9579918ecececef3dfcd4ddcb0e1859da. 32,335 tokens, 24,575 supervised. Prompt tokens are masked. Check target equality against the original training partition. One pass, one song per step, seed 3407, rank 16, attention projections only, learning rate 0.0001. Save adapters every 16 steps. Stop on nonfinite loss, nonfinite gradients or missing initial gradient.
+* The 5,000 original candidates have 2,014,846 tokens including prompts. Validation and test each contain 312 songs. No shared primary artist in those splits. The original 64 balanced examples are a reference integrity check only. Training now starts with selected songs from the quality screen.
+* The private Liked Songs snapshot has 225 positions, including ten unavailable titles. The old station export stopped at 100. The separate liked-videos export has 100 positions. Across all 75 training shards, 95 playlist positions and 46 liked videos passed the initial checks, with overlap. This adds 108 distinct targets to the pool. After screening all 110 distinct matches including two already in the pool, 79 playlist positions and 39 liked-video positions passed, representing 93 unique targets. One malformed response needed JSON mode on retry. The assignments remain private. Require title and credit agreement and duration within four seconds. For multiple usable releases require at least 90% word sequence agreement with the closest. Keep unresolved positions with reasons. Check artist names against held-out catalog IDs and lyrics against seven-word overlap. Aliases and undocumented covers remain possible. Treat playlist additions as a separate experimental group when checking generalization.
+* A local reader sees lyrics stripped of catalog metadata. Rate payoff, distinctive voice and musicality on the page from zero to two. The recording is never heard. Reject broken texts and any zero. Require at least five points overall, or four for a personal favorite. This one-point preference is provisional. Rank favorites first, then score, then audience reach and repeat signals, shuffle within blocks of 128 in each group. These are screening guesses. One of six shuffled-word controls scored five. Do not call this a measure of excellence. No external acclaim or editorial grades yet.
+* Reverse assignments are hypotheses. Reject copied four-word spans, titles and artist names in assignments. Never put the score or popularity into the prompt. Rebuild the prompt tokens at freeze, verify the supervised tokens are unchanged, and store the selected order, exact hash and per-position outcome under frozen/. The two lists can overlap. Count actual exposure by the completed step prefix, never the planned batch.
+* One song per step, seed 3407, rank 16, attention projections only, learning rate 0.0001. Save and inspect adapter weights at steps 16, 32, 64, each 256 and the last completed step. A time or disk stop can leave a valid partial result. Stop on nonfinite loss, nonfinite gradients or missing initial gradient. No automatic promotion.
 * [Packed base](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-Q4_K_XL) plus [tokenizer-compat](https://huggingface.co/Qwen/Qwen4-35B-A3B/tree/c93e56b88723044caa5fb44d752795e41f7a0cc8/tokenizer-compat). Local Strata serves modified weights. Do not attach this adapter there on the strength of a matching family name.
+
+## Quality before volume
+
+On December 16 the 5,000 training candidates covered 2,078 primary artists. Known release years span 1937–2025. The 2,330 count includes both holdouts. Only 64 training candidates had locally generated writing assignments. In the original untrained 64-song reference set, 34 of 64 had just two listeners in the catalog’s October sample. That group included recordings by Eric Church and Amanda Palmer. The high-count end included MGMT and Dua Lipa. Keep this sampling design out of the actual overnight edition.
+
+For the quality trial, select individual songs by what they can teach. Assess the words without artist names or listener counts first. Identify a concrete strength such as a hook whose meaning changes, a distinctive speaking voice, or a simple refrain that invites participation. Compare like intentions, so a nursery rhyme need not outscore a ballad on narrative complexity. Check transcript integrity separately. Record independent recognition and audience evidence with its source and time window. Missing evidence stays unknown. Inspect disagreement between craft and reach, including excellent work by less familiar writers.
+
+Compare a craft-selected subset with a broader sample matched on token budget, musical intent and training settings, plus the unadapted base. Compare failure frequency as well as best drafts. Metadata used to sample examples cannot teach a quality control unless the model actually receives it and testing shows that it works. Start with high-quality targets throughout. Expand only after the held-out comparison below.
 
 ## Verification and next decision
 
@@ -37,7 +48,13 @@ TMPDIR=$HOME/.tmp runtime/writer/env/bin/python -B scripts/writer/smoke.py
 bash scripts/writer/night.sh check
 ```
 
-To reconstruct in a **separate** workspace with the same source filenames and pinned inputs, run `curate.py ROOT 2` then `annotate.py ROOT 64` with that environment. Annotation uses the local writer on port 5051. A new annotation run can differ. Preserve the cache and exact manifests for replay. Never regenerate under a scheduled run.
+Reconstruct in a **separate private workspace**. Provision the pinned base, tokenizer, uv environment and Persistfolio large core recordings.csv under source/. Keep the original playlist snapshot for an exact replay. A fresh download can differ. Use the workspace Python for all steps.
+
+1. Run `bash scripts/writer/sources.sh ROOT YOUTUBE_EXPORT` and `curate.py ROOT 2`. The source script needs yt-dlp and curl. Use a private directory and umask 077.
+2. Run `annotate.py ROOT 64` for the original data check, then `candidates.py ROOT` and `liked.py ROOT YOUTUBE_EXPORT`. Annotation uses the local writer on port 5051. Preserve the assessment cache for replay.
+3. Run `select_songs.py ROOT extra.jsonl` and `select_songs.py ROOT pool.jsonl`. Each caches completed assessments atomically. Screened files can accumulate until freeze. An interrupted screen leaves other rows eligible.
+4. The local service expects ROOT to be runtime/writer. Review the inputs before running `bash scripts/writer/lock.sh` and the checks above. The check command creates a preview in frozen/. The scheduled job replaces it before it stops ComfyUI. Never regenerate in an active run. Keep all private material outside version control.
+5. Keep GPU 1 available for Strata. Set a new absolute deadline for each future service invocation. If a run ends early, examine the outcome before spending more compute. Adapter snapshots omit optimizer state and cannot resume an identical training trajectory.
 
 Record load time, first step, steady tokens per second after step 16, peak allocated GPU bytes, completion and restoration here. Estimate one epoch from measured steady throughput and the actual enriched token count. A falling training loss cannot select the winner.
 
