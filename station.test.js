@@ -990,3 +990,32 @@ test("an overnight writing shift expires and cannot send gateway credentials to 
   }
   await assert.rejects(route(cfg,{...shift,end:start-1}).request({}),/ended/);
 });
+
+test("Persian spacing recovery needs a confirmed song and preserves the original spelling",()=>{
+  const {timingFor}=require("./lyric-timing");
+  const song={tags:"Persian folk",lyrics:"آمد به خانه\nاز پشت پنجره دیدم"};
+  const anchor={start:0,end:6,text:"آمد به خانه"};
+  const phrase={start:6,end:12,text:"ازپشت پنجره دیدن"};
+  const before=timingFor(song,[anchor]);
+  const after=timingFor(song,[anchor,phrase]);
+  assert.deepEqual(after[0],before[0]);
+  assert.deepEqual(after[1],{text:"از پشت پنجره دیدم",measured:true,start:6,end:12,match:"persian-phrase"});
+  assert.equal(timingFor(song,[phrase])[1].measured,false);
+  assert.equal(timingFor({...song,tags:"pop"},[anchor,phrase])[1].measured,false);
+  assert.equal(timingFor({...song,lyrics:song.lyrics+"\nhello"},[anchor,phrase])[1].measured,false);
+});
+
+test("Persian recovery rejects ambiguous returns, missing clips and competing lines",()=>{
+  const {recoverPersian}=require("./lyric-alignment");
+  const anchor={measured:true,start:0,end:6};
+  const line={text:"از پشت پنجره دیدم",measured:false};
+  const clip={start:6,end:12,text:"ازپشت پنجره دیدن"};
+  const unchanged=(lines,clips)=>assert.deepEqual(recoverPersian(lines,clips),lines);
+  unchanged([anchor,line,line],[clip]);
+  unchanged([anchor,line],[clip,{...clip,start:12,end:18}]);
+  unchanged([anchor,line],[{...clip,text:clip.text+" "+clip.text}]);
+  unchanged([anchor,line],[{...clip,text:"ازپشت"},{start:18,end:24,text:"پنجره دیدن"}]);
+  unchanged([anchor,line,{...line,text:"از پشت پنجره دیدی"}],[clip]);
+  unchanged([anchor,line],[{...clip,start:4}]);
+  unchanged([anchor,{...line,text:"نترس"}],[{...clip,text:"نترس"}]);
+});

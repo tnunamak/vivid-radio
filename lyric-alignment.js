@@ -98,4 +98,76 @@ function alignLines(lyrics, segments, confirm = false) {
   }
   return lines;
 }
-module.exports = { normWords, alignLines };
+
+// Persian speech recognition often joins words, changes the half-space or
+// substitutes a letter with the same sound. Keep this out of the text shown.
+function persianKey(text) {
+  return normWords(text).join("").replace(/ي/g,"ی").replace(/ك/g,"ک")
+    .replace(/[صث]/g,"س").replace(/[ذضظ]/g,"ز").replace(/ط/g,"ت")
+    .replace(/ح/g,"ه").replace(/غ/g,"ق");
+}
+
+// Semi-global edit distance. The free first row lets a phrase start anywhere
+// in the clip. Carry its start alongside the cost instead of a traceback table.
+function phraseSpan(phrase, audio) {
+  const cost = new Uint32Array(audio.length + 1);
+  const from = cost.map((_, j) => j);
+  for (let i = 1; i <= phrase.length; i++) {
+    let diagonal = cost[0], origin = 0;
+    cost[0] = i;
+    for (let j = 1; j <= audio.length; j++) {
+      const above = cost[j], previous = from[j];
+      cost[j] = diagonal + Number(phrase[i-1] !== audio[j-1]);
+      from[j] = origin;
+      if (above + 1 < cost[j]) { cost[j] = above + 1; from[j] = previous; }
+      if (cost[j-1] + 1 < cost[j]) { cost[j] = cost[j-1] + 1; from[j] = from[j-1]; }
+      diagonal = above;
+      origin = previous;
+    }
+  }
+  let best;
+  for (let j = 1; j <= audio.length; j++) {
+    if (cost[j] * 4 > phrase.length) continue;
+    if (best && from[j] >= best.end) return null; // ambiguous inside one clip
+    const delta = Math.abs(j - from[j] - phrase.length);
+    if (!best || cost[j] < best.cost || (cost[j] === best.cost && delta < best.delta))
+      best = {start:from[j], end:j, cost:cost[j], delta};
+  }
+  return best;
+}
+
+function recoverPersian(lines, segments) {
+  if (lines.length > 500 || !lines.some(l => l.measured)) return lines;
+  const keys = lines.map(l => persianKey(l.text));
+  const clips = segments.map(s => ({...s, key:persianKey(s.text)})).filter(s => s.key);
+  if (keys.join("").length * clips.reduce((n,c) => n+c.key.length,0) > 4000000) return lines;
+  const proposed = lines.slice();
+  let lower = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].measured) { lower = lines[i].end; continue; }
+    const key = keys[i];
+    if (key.length < 9 || !/^\p{Script=Arabic}+$/u.test(key) || keys.indexOf(key) !== keys.lastIndexOf(key)) continue;
+    const upper = lines.slice(i+1).find(l => l.measured)?.start ?? Infinity;
+    let candidate;
+    for (const clip of clips) {
+      if (clip.end <= lower || clip.start >= upper) continue;
+      const span = phraseSpan(key, clip.key);
+      if (span === undefined) continue;
+      if (!span || candidate) { candidate = null; break; }
+      const seconds = (clip.end - clip.start) / clip.key.length;
+      const start = +(clip.start + seconds * span.start).toFixed(2);
+      const end = +(clip.start + seconds * span.end).toFixed(2);
+      if (start >= lower && end <= upper && end-start >= .5 && end-start <= 6)
+        candidate = {...lines[i], start, end, measured:true, match:"persian-phrase"};
+    }
+    if (candidate) proposed[i] = candidate;
+  }
+  return proposed.map((line,i) => {
+    if (line === lines[i]) return line;
+    const conflict = proposed.some((other,j) => other.measured &&
+      ((j < i && other.end > line.start) || (j > i && other.start < line.end)));
+    return conflict ? lines[i] : line;
+  });
+}
+
+module.exports = { normWords, alignLines, recoverPersian };

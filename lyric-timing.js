@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { alignLines, normWords } = require("./lyric-alignment");
+const { alignLines, normWords, recoverPersian } = require("./lyric-alignment");
 
 const primary = "qwen3-asr-1.7b";
 const fallback = "stt-quality";
@@ -100,6 +100,7 @@ function repair(lines, candidate) {
 }
 
 function timingFor(song,segments) {
-  return alignLines(song.lyrics,segments,true);
+  const lines=alignLines(song.lyrics,segments,true);
+  return languageHint(song)==="fa" ? recoverPersian(lines,segments) : lines;
 }
 module.exports={createTimer,languageHint,plausible,repair,timingFor,method};
