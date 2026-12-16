@@ -382,62 +382,8 @@ async function measure(file, masterId) {
 
 // ---------------------------------------------------------------- karaoke
 const { normWords, alignLines } = require("./lyric-alignment");
-// Short windows anchor the transcript to audio time even when the same
-// singer performs an entire verse without a speaker change.
-async function transcribeTimings(mp3Path, durationSec, diagnostics = {failedWindows:0}) {
-  const CHUNK = 4;
-  const deadline = Date.now() + 60_000;
-  const n = Math.max(1, Math.ceil((durationSec || 0) / CHUNK));
-  diagnostics.windows = n;
-  const tmp = fs.mkdtempSync(mp3Path + ".stt-");
-  try {
-    const jobs = [];
-    for (let c = 0; c < n; c++) {
-      const start = c * CHUNK;
-      const chunkPath = path.join(tmp, `c${c}.mp3`);
-      await run("ffmpeg", ["-y", "-v", "error", "-ss", String(start), "-t", String(CHUNK), "-i", mp3Path, "-c", "copy", chunkPath]);
-      jobs.push(async () => {
-        /* a dropped chunk used to vanish silently and the lyric line display
-           ended long before the song did; retry, and log the failure if it still dies */
-        for (let attempt = 0; attempt < 3 && Date.now() < deadline; attempt++) {
-          try {
-            const fd = new FormData();
-            fd.append("file", new Blob([fs.readFileSync(chunkPath)], { type: "audio/mpeg" }), "chunk.mp3");
-            fd.append("model", "stt-quality");
-            fd.append("response_format", "json");
-            const res = await fetch(CONFIG.gatewayBase + "/v1/audio/transcriptions", {
-              signal: AbortSignal.timeout(Math.max(1, Math.min(20000,deadline-Date.now()))),
-              method: "POST",
-              headers: { Authorization: "Bearer " + CONFIG.apiKey },
-              body: fd,
-            });
-            if (!res.ok) throw new Error(`stt ${res.status}`);
-            const d = await res.json();
-            return d.text?.trim() ? [{start, end: Math.min(start+CHUNK, durationSec), text:d.text}] : [];
-          } catch (e) {
-            if (attempt === 2) {
-              diagnostics.failedWindows++;
-              console.error(`[jam] stt chunk ${c}/${n} failed after retries: ${e.message}`);
-              return [];
-            }
-            await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
-          }
-        }
-        diagnostics.failedWindows++;
-        return [];
-      });
-    }
-    // Limit gateway concurrency even on long songs.
-    const results = [];
-    for (let i = 0; i < jobs.length; i += 2) {
-      const pair = await Promise.all(jobs.slice(i, i + 2).map(start => start()));
-      results.push(...pair);
-    }
-    return results.flat();
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-}
+const lyricTiming = require("./lyric-timing");
+const transcribeTimings = lyricTiming.createTimer({run, gatewayBase:CONFIG.gatewayBase, apiKey:CONFIG.apiKey});
 
 /* an independent structural timing signal: vocal onsets read off the audio's own
    energy envelope. STT is one model's ear; onsets are the audio's body. Used to
@@ -948,8 +894,8 @@ async function finishTrack(tuning, song, attempt, cancel) {
   if (pp.ext === "mp3" && !/^\[instrumental\]$/i.test(song.lyrics)) {
     setStage("transcribing", `timing the lyrics of "${song.title}"`);
     try {
-      const segments = await transcribeTimings(pp.file, pp.duration, timingStats);
-      timings = alignLines(song.lyrics, segments);
+      const segments = await transcribeTimings(pp.file, pp.duration, timingStats, song);
+      timings = lyricTiming.timingFor(song, segments);
       emit("stt", timingStats.failedWindows === timingStats.windows ? "Lyric timing unavailable" : timings.some(line => line.measured)
         ? `Matched ${timings.filter(line => line.measured).length} of ${timings.length} lyric lines for "${song.title}"`
         : `No lyric matches for "${song.title}"`);
@@ -967,7 +913,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
   const meta = {
     id,
     title: song.title,
-    timingMethod: "window-v1",
+    timingMethod: lyricTiming.method,
     caption: song.caption, family: song.family,
     studioVersion, vocalDirection:song.vocalDirection,
     attempt, route:song.route, vocalRole:song.vocalRole, reading:tuning.sound?.essentials,
@@ -1362,25 +1308,41 @@ app.get("/api/verify-lyrics", async (req, res) => {
   res.json({ ok: true, id, title: meta.title, lines: results.length, matched, sttMatched, onsetMatched, ratio: +(matched / results.length).toFixed(2), results });
 });
 
-/* repair path for the proof: re-derive timings from a fresh STT pass over the
-   real audio and rewrite meta.json. Invoked by the verify driver only when a
-   track's windows failed the proof. */
-app.post("/api/realign", async (req, res) => {
-  const id = String((req.body && req.body.id) || "");
-  if (!/^[a-f0-9]{16}$/.test(id)) return res.status(400).json({ ok: false, msg: "id" });
-  const dir = path.join(TRACKS_DIR, id);
-  let meta;
-  try { meta = JSON.parse(fs.readFileSync(path.join(dir, "meta.json"), "utf8")); } catch { return res.status(404).json({ ok: false, msg: "no meta" }); }
-  const mp3 = path.join(dir, meta.file || "audio.mp3");
-  if (!fs.existsSync(mp3)) return res.status(404).json({ ok: false, msg: "no audio" });
-  const segments = await transcribeTimings(mp3, meta.durationSec);
-  const wasLines = (meta.timings || []).length;
-  const next = alignLines(meta.lyrics, segments);
-  if (!next.some(line => line.measured)) return res.json({ok:false,msg:"No matches. Existing timings kept."});
-  meta.timings = next;
-  meta.timingMethod = "window-v1";
-  fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify(meta));
-  res.json({ ok: true, id, lines: (meta.timings || []).length, wasLines, lastEnd: meta.timings.findLast(line=>line.measured)?.end || 0 });
+// Only one historical recording at a time. Never replace a measured line.
+let repairing = false;
+async function retime(id) {
+  if (repairing) return {ok:false,msg:"Already repairing a song"};
+  const original=trackInfo(id);
+  if (!original?.lyrics || /^\[instrumental\]$/i.test(original.lyrics.trim())) return {ok:false,msg:"No lyrics"};
+  const file=path.join(recordDirectory(id),original.file || "audio.mp3");
+  if (!fs.existsSync(file)) return {ok:false,msg:"No audio"};
+  repairing=true;
+  try {
+    const stats={};
+    const segments=await transcribeTimings(file,original.durationSec,stats,original);
+    // Library rotation and artwork may have changed the record during recognition.
+    const meta=trackInfo(id);
+    if (!meta || meta.lyrics!==original.lyrics || meta.file!==original.file) return {ok:false,msg:"Song changed"};
+    const next=lyricTiming.repair(meta.timings,lyricTiming.timingFor(meta,segments));
+    const before=meta.timings?.filter(l=>l.measured).length || 0;
+    const matched=next.filter(l=>l.measured).length;
+    if (matched<=before) return {ok:false,msg:"No additional matches. Existing timings kept.",before,stats};
+    const wasLines=meta.timings?.length || 0;
+    meta.repairStats={...stats,before,added:matched-before,previousMethod:meta.timingMethod};
+    meta.timings=next;
+    meta.timingMethod=lyricTiming.method;
+    const dest=path.join(recordDirectory(id),"meta.json");
+    fs.writeFileSync(dest+".retiming",JSON.stringify(meta));
+    fs.renameSync(dest+".retiming",dest);
+    return {ok:true,id,lines:next.length,wasLines,before,matched,stats,lastEnd:next.findLast(l=>l.measured).end};
+  } finally { repairing=false; }
+}
+app.post("/api/realign", async (req,res) => {
+  const id=String(req.body?.id || "");
+  if (!/^[a-f0-9]{16}$/.test(id)) return res.status(400).json({ok:false,msg:"id"});
+  if (!trackInfo(id)) return res.status(404).json({ok:false,msg:"no meta"});
+  try { res.json(await retime(id)); }
+  catch { res.status(503).json({ok:false,msg:"Could not repair lyrics"}); }
 });
 
 app.use("/audio", (_req,res,next)=>{
@@ -1441,16 +1403,9 @@ async function retimingSweep() {
       const mp3 = path.join(dir, meta.file || "audio.mp3");
       if (!meta.lyrics || /^\[instrumental\]$/i.test(meta.lyrics) || !fs.existsSync(mp3)) continue;
       const last = (meta.timings || []).reduce((m, t) => Math.max(m, t.end || 0), 0);
-      if (meta.timingMethod === "window-v1" || last > (meta.durationSec || 0) * 0.6) continue;
+      if (["window-v1",lyricTiming.method].includes(meta.timingMethod) || last > (meta.durationSec || 0) * 0.6) continue;
       console.log(`[jam] retiming ${id}: lyrics end at ${last}s of ${meta.durationSec}s`);
-      const segments = await transcribeTimings(mp3, meta.durationSec);
-      if (!segments.length) continue;
-      const next = alignLines(meta.lyrics, segments);
-      if (!next.some(line=>line.measured)) continue;
-      meta.timings = next;
-      meta.timingMethod = "window-v1";
-      fs.writeFileSync(metaPath, JSON.stringify(meta));
-      console.log(`[jam] retimed ${id}: last line now ends at ${meta.timings.findLast(line=>line.measured).end}s`);
+      await retime(id);
     } catch (e) { console.error(`[jam] retiming ${id} failed: ${e.message}`); }
   }
 }

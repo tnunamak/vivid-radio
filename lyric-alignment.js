@@ -19,7 +19,7 @@ function uniquePairs(words) {
   return pairs;
 }
 
-function alignLines(lyrics, segments) {
+function alignLines(lyrics, segments, confirm = false) {
   const lines = String(lyrics || "")
     .split("\n")
     .map((s) => s.trim())
@@ -75,6 +75,26 @@ function alignLines(lyrics, segments) {
       end = match.at(-1).end;
     if (end <= start || end - start > Math.max(8, count * 0.9)) continue;
     Object.assign(lines[index], { start: +start.toFixed(2), end: +end.toFixed(2), measured: true });
+  }
+  if (confirm) {
+    // A few common words can line up even on the wrong recording. Require
+    // a contiguous phrase here or on a nearby line in the same passage.
+    const phrases = new Set();
+    for (const [k, at] of matched) {
+      if (matched.get(k-1)!==at-1 || matched.get(k-2)!==at-2) continue;
+      if (heard[at].end-heard[at-2].start>6) continue;
+      if (score[k].word===score[k-1].word && score[k].word===score[k-2].word) continue;
+      for (let j=k-2; j<=k; j++) {
+        const line=score[j].line;
+        if (lines[line].measured) phrases.add(line);
+      }
+    }
+    for (const [index,line] of lines.entries()) {
+      if (!line.measured || phrases.has(index)) continue;
+      const supported = [index-1,index+1].some(j=>phrases.has(j) &&
+        Math.max(lines[j].start,line.start)-Math.min(lines[j].end,line.end)<=4);
+      if (!supported) Object.assign(line,{start:null,end:null,measured:false});
+    }
   }
   return lines;
 }

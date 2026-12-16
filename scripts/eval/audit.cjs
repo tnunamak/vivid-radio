@@ -30,7 +30,7 @@ function audit(state) {
     for (const span of spans) phrases.set(span, t.id);
     if (words.length) {
       const eligible =
-        t.timingMethod === "window-v1"
+        ["window-v1","window-v2"].includes(t.timingMethod)
           ? (t.timings || []).filter((l) => normWords(l.text).length >= 2)
           : [];
       const measured = eligible.filter((l) => l.measured === true);

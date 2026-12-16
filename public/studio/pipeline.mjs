@@ -24,8 +24,10 @@ export const stages = [
     how:'The studio sets gain and prepares the playback file while preserving shifts between quiet and loud passages. It checks duration, signal level and silence before accepting a master.',
     trace:()=>[]},
   {id:'time', group:'Make', name:'Time lyrics', makes:'Synced lines', aliases:['transcribing'],
-    how:'After mastering, the studio transcribes consecutive four-second clips, two at a time. It follows the words in order so each return of a chorus can light up at its own time. Dim lines give reading context. Only matched lines get a live highlight.',
-    trace:t=>[['Line timing',t.timings?.length ? t.timings.filter(l=>l.measured).length+' of '+t.timings.length+' lines matched' : /^\[instrumental\]$/i.test(t.lyrics?.trim())?'Instrumental':null]]},
+    how:'After mastering, the studio transcribes six seconds at a time, with two clips in flight. Qwen listens first, with a backup if it fails. Line times within each clip are approximate. It follows the words in order so each return of a chorus can light up at its own time. Dim lines give reading context. Only matched lines get a live highlight.',
+    trace:t=>[['Line timing',t.timings?.length ? t.timings.filter(l=>l.measured).length+' of '+t.timings.length+' lines matched' : /^\[instrumental\]$/i.test(t.lyrics?.trim())?'Instrumental':null],
+      ['Original transcription',timingReport(t.timingStats)],
+      ['Later repair',t.repairStats ? t.repairStats.added+' lines added · '+timingReport(t.repairStats) : null]]},
   {id:'queue', group:'Air', name:'Queue', makes:'Play order',
     how:'Fresh songs go first. The studio fills gaps with archive backups, weighing encore votes, tuning and recent airplay.',
     trace:(t,p)=>[['In queue',p.index>0?(t.reserve?'Archive backup':'Fresh')+' · position '+p.index:null]]},
@@ -37,7 +39,14 @@ export const stages = [
 export const states = {idle:'The queue is full.',paused:'Waiting for listeners.',starting:'Choosing the next song.',retrying:'Trying again.'};
 
 // Commit IDs identify changes. Studio fingerprints identify audio producers and cannot be sorted.
+function timingReport(stats) {
+  if (!stats?.primary) return null;
+  return [stats.primaryWindows+' clips from '+stats.primary, stats.fallbackWindows+' from backup',
+    stats.failedWindows+' missing', (stats.elapsedMs/1000).toFixed(1)+'s'].join(' · ');
+}
+
 export const notes = [
+  ['987f392','Reading along','The player shows surrounding lyrics in softer type. Only confirmed lines light up.'],
   ['99e4008','Returning to a sound','The writer can revisit an idea without inheriting the last arrangement.'],
   ['af4ca08','Directing the voice','Songs can carry their own vocal direction, from tone to phrasing.'],
   ['23e0da4','Keeping the quiet','Mastering preserves quiet entrances and returns.']

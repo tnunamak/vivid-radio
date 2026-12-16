@@ -87,7 +87,7 @@ arrangement brief.
   portrait film on supported browsers. The last 160 distinct shared recordings
   survive archive rotation. Skipping a replay returns just you to live radio.
 - **Lyrics** — the player and film display lines matched in order to short audio transcripts.
-  Times within each four-second window are estimates. Unmatched lines stay
+  Times within each audio clip are estimates. Unmatched lines stay
   in the full lyric sheet.
 - **Live listening** — mute locally or tap a jellyfish to follow it. Station
   shows what is on air and next in line. History starts a private replay

@@ -236,8 +236,6 @@ test(
 
 test("the lyric timer never floods the gateway with a whole song at once", async () => {
   // Exercise the actual timer, with a gateway that holds requests open.
-  const source = fs.readFileSync(path.join(__dirname, "server.js"), "utf8");
-  const timer = source.match(/async function transcribeTimings[\s\S]*?^}/m)[0];
   let active = 0,
     peak = 0;
   const fakeFetch = async () => {
@@ -246,27 +244,13 @@ test("the lyric timer never floods the gateway with a whole song at once", async
     active--;
     return { ok: true, json: async () => ({ text: "test" }) };
   };
-  const fakeFiles = {
-    mkdtempSync() {
-      return "scratch";
-    },
-    rmSync() {},
-    readFileSync() {
-      return Buffer.alloc(10);
-    },
-  };
-  const transcribe = new Function(
-    "fetch",
-    "run",
-    "fs",
-    "CONFIG",
-    "path",
-    timer + ";return transcribeTimings;",
-  )(fakeFetch, async () => {}, fakeFiles, {}, path);
+  const transcribe = require("./lyric-timing").createTimer({
+    send:fakeFetch, run:async (_,args)=>fs.writeFileSync(args.at(-1),"audio"),
+  });
   const segments = await transcribe("fixture.mp3", 21);
   assert.deepEqual(
     segments.map((s) => s.start),
-    [0, 4, 8, 12, 16, 20],
+    [0, 6, 12, 18],
   );
   assert.equal(peak, 2);
 });
@@ -905,4 +889,62 @@ test("lyrics frame each return, keep short rests readable and never count contex
   assert.deepEqual(frame(9),[0,0]);
   assert.equal(context([miss],1,-1),-1);
   assert.equal(context([hit(0,"a"),miss,miss,miss,miss,hit(6,"b")],3,-1),-1);
+});
+
+test("a recognizer outage switches to backup, preserves time gaps and cleans files", async t=>{
+  const {createTimer}=require("./lyric-timing");
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),"lyric-test-"));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  let primary=0;
+  const stats={};
+  const timer=createTimer({
+    run:async (_,args)=>fs.writeFileSync(args.at(-1),args[args.indexOf("-ss")+1]),
+    send:async (_, {body})=>{
+      const start=Number(await body.get("file").text());
+      if (body.get("model")==="qwen3-asr-1.7b") {
+        primary++;
+        if (start===0) return {ok:true,json:async()=>({text:"hello ".repeat(100)})};
+        throw Error("offline");
+      }
+      assert.equal(body.get("model"),"stt-quality");
+      return {ok:start!==6,json:async()=>({text:"one more line"})};
+    },
+  });
+  const segments=await timer(path.join(root,"one.mp3"),29,stats);
+  assert.deepEqual(segments.map(x=>[x.start,x.end]),[[0,6],[12,18],[18,24],[24,29]]);
+  assert.equal(stats.rejectedWindows,1);
+  assert.equal(stats.failedWindows,1);
+  assert.equal(stats.fallbackWindows,4);
+  assert.ok(primary>=2 && primary<=3);
+  assert.deepEqual(fs.readdirSync(root),[]);
+});
+
+test("a timing deadline counts untouched windows and never invents a transcript",async()=>{
+  let now=0;
+  const stats={};
+  const timer=require("./lyric-timing").createTimer({now:()=>now,run:async()=>{now=61000;throw Error("failed")}});
+  assert.deepEqual(await timer("fixture.mp3",19,stats),[]);
+  assert.equal(stats.failedWindows,4);
+  await assert.rejects(timer("fixture.mp3",Infinity),/duration/);
+});
+
+test("only Persian-tagged, single-script lyrics request Persian transcription",()=>{
+  const {languageHint}=require("./lyric-timing");
+  const song={tags:"Persian pop",lyrics:"[Verse 1]\nفقط نترس"};
+  assert.equal(languageHint(song),"fa");
+  assert.equal(languageHint({...song,lyrics:song.lyrics+"\nstay here"}),undefined);
+  assert.equal(languageHint({...song,tags:"pop"}),undefined);
+});
+
+test("common word coincidences fail, but a short response beside a phrase survives",()=>{
+  const {timingFor,repair}=require("./lyric-timing");
+  const lines=timingFor({lyrics:"hold me\nturn the key\nmy love"},[
+    {start:0,end:2,text:"hold me"},{start:12,end:17,text:"turn the key my love"}]);
+  assert.deepEqual(lines.map(l=>l.measured),[false,true,true]);
+  const old=lines.map(l=>({...l,measured:false,start:null,end:null}));
+  old[1]={...lines[1],start:12,end:16};
+  assert.deepEqual(repair(old,lines),old);
+  old[1].end=15;
+  assert.deepEqual(repair(old,lines),[old[0],old[1],lines[2]]);
+  assert.deepEqual(repair(old,lines.slice(1)),old);
 });
