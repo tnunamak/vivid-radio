@@ -799,3 +799,10 @@ button:disabled { cursor: default; }
 .shell #momentRail { pointer-events:none; }
 .shell #momentRail span { pointer-events:auto; }
 .np-progress:has(#seekPreview:not([hidden])) #npBar { transition:none; }
+
+#console .studio-jump, .studio-entry:not([hidden]) {
+  display: flex; flex-direction: column; justify-content: center; min-height: 44px;
+  color: #9be8de; text-decoration: none; font: 600 14px/1.4 system-ui; letter-spacing: normal;
+}
+.studio-entry small { font: 13px system-ui; color: #bbc2d4; }
+.studio-entry:hover, #console .studio-jump:hover { text-decoration: underline; }

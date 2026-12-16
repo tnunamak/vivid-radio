@@ -577,7 +577,7 @@
   #console #castStatus a{color:var(--sand);text-decoration:underline}
   #airTV{width:100%;aspect-ratio:16/9}
 </style>
-<link rel="stylesheet" href="/player.css?v=22">
+<link rel="stylesheet" href="/player.css?v=23">
 <link rel="stylesheet" href="/library.css">
 <link rel="stylesheet" href="/crowd.css">
 </head>
@@ -738,6 +738,7 @@
         </form>
       </details>
       <section class="panel" data-view="options">
+        <a class="studio-entry" href="/studio/" target="_blank" rel="noopener">Inside the studio ↗<small>Explore the live pipeline and trace a song</small></a>
         <h2>Listening options</h2>
         <button class="ghost castbtn" id="tvBtn">Cast live TV</button>
         <div id="remoteOptions"></div>
@@ -752,7 +753,7 @@
         <details><summary>Station activity</summary><div class="feed" id="feed"></div></details>
       </section>
       <section class="panel upnext" data-view="live" aria-labelledby="upNextHead">
-        <h2 id="upNextHead">Up next <a href="/studio/" target="_blank" rel="noopener" style="float:right;font:14px system-ui;color:inherit">Inside the studio ↗</a></h2>
+        <h2 id="upNextHead">Up next <a href="/studio/" target="_blank" rel="noopener" class="studio-jump">Inside the studio ↗</a></h2>
         <div id="studio" class="studio" role="status"></div>
         <div id="queue"></div>
         <button class="ghost" id="panelSkip" type="button" hidden></button>
@@ -795,6 +796,7 @@
     <div class="sheet-head"><span>Song details</span><button id="sheetClose" type="button" aria-label="Close details">×</button></div>
     <div class="record"><img id="sheetCover" alt="" hidden><div><b id="sheetTitle"></b><div id="sheetMeta"></div><div id="sheetTags"></div></div></div>
     <details id="scoreNotes" hidden><summary>About the music</summary><p id="sheetNote"></p><p id="scoreCaption"></p><div id="sheetFrom"></div></details>
+    <a class="studio-entry" id="sheetTrace" hidden target="_blank" rel="noopener">Trace this song in the studio ↗</a>
     <button id="sheetShare" type="button" hidden>Share song</button>
     <button id="oops" type="button" hidden aria-live="polite">Oops · flag an audio glitch</button>
     <h2>Lyrics</h2>
@@ -1369,6 +1371,9 @@ audio.addEventListener("timeupdate", updateLyrics);
 function openDetail(t) {
   if (!t) return;
   const share = window.jamShareSong;
+  const traceable = t.id && [state?.current,...(state?.queue||[]),...(state?.history||[])].some(item=>item?.id===t.id);
+  $("sheetTrace").hidden = !traceable;
+  if (traceable) $("sheetTrace").href = "/studio/?song="+encodeURIComponent(t.id);
   $("sheetShare").hidden = typeof share !== "function" || !t.id;
   $("sheetShare").onclick = typeof share === "function" ? () => share(t) : null;
   const oops = $("oops");

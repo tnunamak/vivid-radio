@@ -1,4 +1,4 @@
-import {stages,states,notes} from './pipeline.mjs';
+import {stages,states,notes,returns} from './pipeline.mjs';
 
 const $ = id => document.getElementById(id);
 function add(parent, tag, text, cls) {
@@ -16,26 +16,19 @@ function cover(parent,t) {
   img.onerror = () => img.remove();
 }
 const line = $('line');
-line.style.setProperty('--n',stages.length);
+line.style.setProperty('--n',stages.filter(s=>!s.parallel).length);
 for (const [i,s] of stages.entries()) {
-  const node = add(line,'div',null,'node');
+  const node = add(s.parallel?$('node-'+s.parallel):line,'div',null,s.parallel?'fork':'node');
   node.id = 'node-'+s.id;
-  if (s.group !== stages[i-1]?.group) add(node,'span',s.group,'movement');
+  if (!s.parallel && s.group !== stages[i-1]?.group) add(node,'span',s.group,'movement');
   const link = add(node,'a');
   link.href = '#'+s.id;
   add(link,'span',s.name);
   add(link,'small',s.makes);
-  for (const branch of s.branches || []) {
-    const arc = add(node,'span',null,'branch'+(branch.ahead?' ahead':''));
-    const delta = stages.findIndex(v=>v.id===branch.to)-i;
-    arc.style.width = Math.abs(delta)*100+'%';
-    arc.style.left = 50+Math.min(0,delta)*100+'%';
-    add(arc,'span',branch.label);
-  }
   if (s.id==='queue') add(node,'div',null,'beads').id='beads';
   const row = add($('ledger'),'article');
   row.id = s.id;
-  const label = add(row,'a',String(i+1).padStart(2,'0')+'  '+s.name);
+  const label = add(row,'a',(s.parallel?'↳  ':String(stages.slice(0,i+1).filter(v=>!v.parallel).length).padStart(2,'0')+'  ')+s.name);
   label.href = '#'+s.id;
   const content = add(row,'div');
   add(content,'p',s.how,'how');
@@ -90,7 +83,8 @@ function trace() {
   $('version').textContent = t?'Produced by '+(t.studioVersion || 'an unversioned studio'):'Select another song to inspect its details.';
   for (const s of stages) {
     const pairs = t?s.trace(t,{index:index>queue.length?-1:index,recent:index>queue.length}):[];
-    update('data-'+s.id,[t?.id,pairs],el=>{
+    update('data-'+s.id,[t?.id,pairs,t?.cover,s.id==='time'?t?.timings:null],el=>{
+      if (s.id==='cover' && t?.cover) cover(el,t);
       for (const [label,value] of pairs) {
         if (!value) continue;
         if (label==='Written lyrics' || label==='Reference credits') {
@@ -100,6 +94,17 @@ function trace() {
         } else {
           add(el,'small',label,'label');
           add(el,'p',value,'artifact');
+        }
+      }
+      if (s.id==='time' && t) {
+        const groups=returns(t.timings);
+        if (!groups.length) return;
+        const d=add(el,'details');
+        add(d,'summary','Repeated lines · '+groups.length);
+        add(d,'p','Approximate positions in the recording. A dash means no timing match.','how');
+        for (const g of groups) {
+          add(d,'p',g.text,'artifact');
+          add(d,'code',g.starts.map(n=>n===null?'—':Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')).join('  /  '));
         }
       }
     });
@@ -126,7 +131,9 @@ function render() {
     $(stage.id).classList.toggle('active',active===stage);
     el.classList.toggle('ready',stage.id==='queue' && s.stage==='idle');
   }
-  line.classList.toggle('overlap',p.writingAhead);
+  $('draft').textContent = p.writingAhead?'Writing now':p.draftReady?'Draft ready':'On standby';
+  $('draft').classList.toggle('hot',p.writingAhead);
+  $('playout').textContent = !current?'Waiting':s.stage==='paused'?'On hold':'On air';
   line.classList.toggle('paused',s.stage==='paused');
   update('air',[current?.id,s.stage==='paused'],el=>{
     if (!current) return;

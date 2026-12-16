@@ -23,23 +23,28 @@ h2{font-size:clamp(28px,3vw,45px);margin:7px 0}
 #air button{gap:16px;text-align:left;width:clamp(225px,24vw,360px)}
 #air img{width:88px;height:88px;border-radius:50%;border:1px solid var(--rule)}
 #air strong{display:block;font:22px/1.16 Georgia;overflow-wrap:anywhere}
-#air small,.working a,.overlap .ahead{color:var(--live)}
+#air small,.working a,.hot{color:var(--live)}
 #line{display:grid;grid-template-columns:repeat(var(--n),1fr);padding:128px 0 54px}
 .node{position:relative;border-top:2px solid var(--line);text-align:center}
 .node:first-child,.node:last-child{border-color:transparent}
 .node:first-child:before,.node:last-child:before{content:'';position:absolute;left:50%;right:0;top:-2px;height:2px;background:var(--line)}
 .node:last-child:before{left:0;right:50%}
-.node a{position:relative;display:block;top:0;padding:20px 0 0;font-size:clamp(16px,1.5vw,23px);line-height:1.2;white-space:nowrap;z-index:1}
-.node a:before{content:'';position:absolute;top:-9px;left:calc(50% - 8px);width:12px;height:12px;border:2px solid var(--foam);border-radius:50%;background:var(--sea)}
-.node a:hover:before,.lit a:before,.ready a:before{background:var(--foam)}
+.node>a{position:relative;display:block;top:0;padding:20px 0 0;font-size:clamp(16px,1.5vw,23px);line-height:1.2;white-space:nowrap;z-index:1}
+.node>a:before{content:'';position:absolute;top:-9px;left:calc(50% - 8px);width:12px;height:12px;border:2px solid var(--foam);border-radius:50%;background:var(--sea)}
+.node>a:hover:before,.lit a:before,.ready a:before{background:var(--foam)}
 .working a:before{background:var(--live);border-color:var(--live);outline:1px solid var(--live);outline-offset:6px}
 @media(prefers-reduced-motion:no-preference){.working a:before{animation:signal 2s ease-in-out infinite alternate}}
 @keyframes signal{to{outline-offset:12px;outline-color:transparent}}
 .node small{display:block;font-size:clamp(11px,1vw,14px);margin-top:3px}
 .movement{position:absolute;top:-110px;left:50%;transform:translateX(-50%);color:var(--foam)}
-.branch{position:absolute;bottom:100%;height:58px;border:1px solid var(--line);border-bottom:none;border-radius:100px 100px 0 0;color:var(--dim);pointer-events:none}
-.branch span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font:12px/2 var(--mono);white-space:nowrap}
-.ahead{border-style:dashed;border-bottom:none;height:40px}
+#data-cover img{width:min(220px,100%);margin-top:20px;border-radius:6px}
+.fork{position:absolute;bottom:100%;left:-22%;width:144%;height:74px;border:2px solid var(--line);border-bottom:none;border-radius:24px 24px 0 0}
+.fork a{display:inline-block;position:relative;top:-16px;background:var(--sea);padding:1px 9px;line-height:1.45}
+.fork small{display:none}
+.lanes{display:grid;grid-template-columns:repeat(3,1fr);gap:26px;border-top:1px solid var(--rule);padding:24px 0}
+.lanes span{display:block;color:var(--dim);font:11px var(--mono);letter-spacing:.12em;text-transform:uppercase}
+.lanes strong{display:block;font:22px Georgia;margin:6px 0}
+.lanes small{display:block;color:var(--dim);font:14px/1.45 system-ui;max-width:34ch}
 .beads{display:flex;position:absolute;bottom:calc(100% + 23px);right:30%;flex-direction:row-reverse}
 .beads button{width:42px;height:42px;border-radius:50%;border:2px solid var(--mint);margin-left:-9px;background:var(--sea)}
 .beads .backup{border-color:var(--line)}
@@ -60,7 +65,18 @@ article .label,details{display:block;margin:18px 0 5px}
 summary{font:14px system-ui;color:var(--mint);padding:6px 0}
 footer{padding:40px 0;letter-spacing:.04em;border-top:1px solid var(--rule)}
 @media(max-width:950px){
- #line{display:none}
+ #line{grid-template-columns:repeat(3,1fr);row-gap:66px;padding:16px 0 24px}
+ .node:first-child:before,.node:last-child:before{display:none}
+ .node:nth-child(3n+1){border-image:linear-gradient(to right,transparent 50%,var(--line) 50%) 1}
+ .node:nth-child(3n){border-image:linear-gradient(to left,transparent 50%,var(--line) 50%) 1}
+ .node>a{padding-top:13px;min-height:40px}
+ .node>a small,.movement{display:none}
+ .fork{height:36px;width:136%;left:-18%}
+ .fork a{font-size:15px;top:-15px;padding:2px 6px}
+ .lanes{display:block;padding:10px 0}
+ .lanes a{display:grid;grid-template-columns:31% 1fr;align-items:baseline;padding:8px 0}
+ .lanes strong{font-size:18px;margin:0}
+ .lanes small{grid-column:2;margin-top:4px;font-size:13px}
  .now{padding:22px 0;min-height:0;gap:10px}
  #air button{width:auto}
  #air img{width:52px;height:52px}

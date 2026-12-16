@@ -14,14 +14,17 @@ export const stages = [
     how:'For vocal songs the studio can audition several ideas on paper. A writer develops one into lyrics and recording instructions. An editor can ask for repairs before recording.',
     trace:t=>[['Written lyrics',t.lyrics]]},
   {id:'record', group:'Make', name:'Record', makes:'Raw take', aliases:['rendering'],
-    branches:[{to:'master',label:'Cover art'},{to:'write',label:'Next draft',ahead:true}],
+
     how:'The music model turns lyrics and a caption into audio. Cover art can run in parallel, and the writer can start the next song. These instructions describe intent. The performance may differ.',
     trace:t=>[['Vocal direction',t.vocalDirection],['Recording caption',t.caption]]},
+  {id:'cover', group:'Make', name:'Cover art', makes:'Optional image', parallel:'record',
+    how:'As recording starts, the illustrator gets a subject, palette and technique. Mastering waits for the audio and the artwork attempt to finish. A song can go ahead without an image.',
+    trace:t=>[['Art direction',[t.art?.subject,t.art?.style,t.art?.palette].filter(Boolean).join(' · ')]]},
   {id:'master', group:'Make', name:'Master', makes:'Final audio', aliases:['mastering'],
-    how:'The studio sets gain and prepares the playback file while preserving shifts between quiet and loud passages. Per-song mastering measurements stay private.',
+    how:'The studio sets gain and prepares the playback file while preserving shifts between quiet and loud passages. It checks duration, signal level and silence before accepting a master.',
     trace:()=>[]},
   {id:'time', group:'Make', name:'Time lyrics', makes:'Synced lines', aliases:['transcribing'],
-    how:'The transcriber listens in overlapping windows. The studio matches recognized words to written lines. Unmatched lines can still appear in the lyric sheet.',
+    how:'Vocal MP3s go to the transcriber in overlapping windows, two at a time. The studio matches recognized words to written lines. Unmatched lines can still appear in the lyric sheet.',
     trace:t=>[['Line timing',t.timings?.length ? t.timings.filter(l=>l.measured).length+' of '+t.timings.length+' lines matched' : /^\[instrumental\]$/i.test(t.lyrics?.trim())?'Instrumental':null]]},
   {id:'queue', group:'Air', name:'Queue', makes:'Play order',
     how:'Fresh songs go first. The studio fills gaps with archive backups, weighing encore votes, tuning and recent airplay.',
@@ -39,3 +42,17 @@ export const notes = [
   ['af4ca08','Directing the voice','Songs can carry their own vocal direction, from tone to phrasing.'],
   ['23e0da4','Keeping the quiet','Mastering preserves quiet entrances and returns.']
 ];
+
+// Repeated written lines are a useful way to audition a return. An alignment
+// locates words approximately. It cannot verify a melody or a missing vocal.
+export function returns(lines=[]) {
+  const groups = new Map();
+  for (const line of lines || []) {
+    const text = line.text?.trim();
+    if (!text) continue;
+    const key = text.normalize('NFC').toLowerCase().replace(/\s+/gu,' ');
+    if (!groups.has(key)) groups.set(key,{text,starts:[]});
+    groups.get(key).starts.push(line.measured && Number.isFinite(line.start) && line.start>=0 ? line.start : null);
+  }
+  return [...groups.values()].filter(g=>g.starts.length>1);
+}
