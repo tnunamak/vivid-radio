@@ -8,6 +8,17 @@ const normWords = (text) =>
     .replace(/['’]/g, "")
     .match(/[\p{L}\p{N}]+/gu) || [];
 
+// A single token is weak evidence. A unique adjacent pair provides the
+// same two-word anchor across a line break without choosing among repeats.
+function uniquePairs(words) {
+  const pairs = new Map();
+  for (let i = 1; i < words.length; i++) {
+    const pair = words[i-1].word + " " + words[i].word;
+    pairs.set(pair, pairs.has(pair) ? -1 : i);
+  }
+  return pairs;
+}
+
 function alignLines(lyrics, segments) {
   const lines = String(lyrics || "")
     .split("\n")
@@ -35,16 +46,31 @@ function alignLines(lyrics, segments) {
     }
   }
   const hits = lines.map(() => []);
+  const matched = new Map();
   let i = score.length,
     j = heard.length;
   while (i && j) {
     if (rows[i][j] === rows[i][j - 1]) j--;
     else if (rows[i][j] === rows[i - 1][j]) i--;
-    else hits[score[--i].line].unshift(heard[--j]);
+    else {
+      matched.set(--i, --j);
+      hits[score[i].line].unshift(heard[j]);
+    }
+  }
+  const anchored = new Set();
+  if (written.some(words => words.length === 1)) {
+    const audioPairs = uniquePairs(heard);
+    for (const [pair, end] of uniquePairs(score)) {
+      const at = audioPairs.get(pair);
+      if (end < 1 || !(at >= 1) || matched.get(end) !== at || matched.get(end-1) !== at-1) continue;
+      if (Math.abs(heard[at].start - heard[at-1].end) > 0.001) continue;
+      anchored.add(score[end].line);
+      anchored.add(score[end-1].line);
+    }
   }
   for (const [index, match] of hits.entries()) {
     const count = written[index].length;
-    if (match.length < Math.max(2, Math.ceil(count * 0.5))) continue;
+    if (count === 1 ? !anchored.has(index) : match.length < Math.max(2, Math.ceil(count * 0.5))) continue;
     const start = match[0].start,
       end = match.at(-1).end;
     if (end <= start || end - start > Math.max(8, count * 0.9)) continue;

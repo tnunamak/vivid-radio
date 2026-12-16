@@ -1,0 +1,86 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {createHash} = require("node:crypto");
+const {alignLines} = require("./lyric-alignment");
+const {lyricEvidence, measurePcm, renderDigest, saveEvidence} = require("./studio-evidence");
+
+test("short hooks need a unique continuous phrase in both words and recording", () => {
+  const match = (lyrics, text) => alignLines(lyrics,[{start:0,end:4,text}]).map(l=>l.measured);
+  assert.deepEqual(match("Stay\nCloser", "stay closer"),[true,true]);
+  assert.deepEqual(match("Vuelve\nA mi lado", "vuelve a mi lado"),[true,true]);
+  assert.deepEqual(match("Stay", "stay"), [false]);
+  assert.deepEqual(match("Stay\nCloser", "stay far closer"),[false,false]);
+  assert.deepEqual(match("Stay\nCloser", "stay closer stay closer"),[false,false]);
+  assert.deepEqual(match("Stay\nCloser\nStay\nCloser","stay closer"),[false,false,false,false]);
+  const gap = alignLines("Stay\nCloser",[{start:0,end:4,text:"stay"},{start:8,end:12,text:"closer"}]);
+  assert.ok(gap.every(l=>!l.measured));
+});
+
+test("lack of alignment evidence is distinct from observing no matches", () => {
+  const lyrics="Stay\nCloser";
+  const timings=alignLines(lyrics,[]);
+  for (const [meta,status,matched] of [
+    [{lyrics:"[Instrumental]"},"instrumental-request",null],
+    [{lyrics},"unavailable",null],
+    [{lyrics,timings,timingStats:{failed:true}},"failed",null],
+    [{lyrics,timings,timingStats:{windows:1,failedWindows:1}},"failed",null],
+    [{lyrics,timings,timingStats:{windows:2,failedWindows:1}},"partial",0],
+    [{lyrics,timings},"analyzed",0],
+  ]) {
+    const e=lyricEvidence(meta);
+    assert.equal(e.status,status);
+    assert.equal(e.matchedLines,matched);
+  }
+});
+
+test("level measurements come from the master and keep the order of quiet and loud passages",()=>{
+  const block = level => {
+    const buf=Buffer.alloc(48000);
+    for(let i=0;i<buf.length;i+=2) buf.writeInt16LE(level,i);
+    return buf;
+  };
+  const quiet=block(4096), loud=block(16384), zero=block(0);
+  const pcm=Buffer.concat([quiet,loud,zero]);
+  const a=measurePcm(pcm,true), b=measurePcm(Buffer.concat([loud,quiet,zero]),true);
+  assert.equal(a.pcmSha256,createHash("sha256").update(pcm).digest("hex"));
+  assert.notEqual(a.pcmSha256,b.pcmSha256);
+  assert.deepEqual(a.rmsDbfs3s,[-18.06,-6.02,null]);
+  assert.deepEqual(b.rmsDbfs3s,[-6.02,-18.06,null]);
+  assert.deepEqual(measurePcm(pcm,false),{duration:9,rms:Math.sqrt((.125**2+.5**2)/3),tail:0,silence:3});
+  assert.equal(a.rms,b.rms);
+  assert.equal(a.tail,0);
+  assert.equal(a.silence,3);
+});
+
+test("a changed recording brief invalidates its fingerprint and optional storage can fail",()=>{
+  const req={model:"song",tags:"a",lyrics:"x",duration:90};
+  for (const field of Object.keys(req))
+    assert.notEqual(renderDigest(req),renderDigest({...req,[field]:"other"}));
+  assert.equal(saveEvidence(__filename,{id:"fixture",lyrics:"x"},{},req,{},"writer",false),null);
+});
+
+test("the offline audit never credits a different recording, lyric or attempt",()=>{
+  const {auditRecording}=require("./scripts/eval/recording.cjs");
+  const meta={id:"test",attempt:"a",caption:"fast",lyrics:"Speak softly"};
+  const pcm=Buffer.alloc(16000*60,16);
+  const record={version:1,trackId:meta.id,attempt:meta.attempt,plan:{effect:"silence"},
+    submitted:{model:"song",duration:90,sha256:renderDigest({model:"song",duration:90,tags:"fast",lyrics:meta.lyrics})},
+    observed:{master:measurePcm(pcm,true)}};
+  const fileHash = record.observed.master.fileSha256 = "a".repeat(64);
+  assert.equal(auditRecording(meta,pcm,record).evidence,"mismatch");
+  assert.equal(auditRecording(meta,pcm,record,fileHash).evidence,"verified");
+  assert.equal(auditRecording(meta,pcm,record,fileHash).interiorSpreadDb,0);
+  assert.equal(auditRecording(meta,pcm).evidence,"legacy-or-missing");
+  assert.equal(auditRecording(meta,pcm).plan,null);
+  for(const [other,expected] of [[{lyrics:"Shout"},"submitted"],[{caption:"slow"},"submitted"],[{attempt:"b"},"identity"]]){
+    const row=auditRecording({...meta,...other},pcm,record,fileHash);
+    assert.deepEqual(row.issues,[expected]);
+    assert.equal(row.plan,null);
+  }
+  const changed=Buffer.from(pcm);
+  changed[100]++;
+  assert.deepEqual(auditRecording(meta,pcm,record,"b".repeat(64)).issues,["audio"]);
+  const decoded = auditRecording(meta,changed,record,fileHash);
+  assert.equal(decoded.sameDecode,false);
+  assert.equal(decoded.evidence,"verified");
+});

@@ -17,7 +17,7 @@ function createScores(read = decode) {
   // Keep small cue lists only. Concurrent listeners share a single decode.
   const cache = new Map(), pending = new Map();
   let rebuilding = false;
-  async function get(id, file, pcm) {
+  async function get(id, file, pcm, pcmSha256) {
     const {size,mtimeMs} = fs.statSync(file);
     const key = [id,path.basename(file),size,mtimeMs].join("/");
     if (cache.has(key)) return cache.get(key);
@@ -27,7 +27,7 @@ function createScores(read = decode) {
     const task = (async () => {
       const {analyze} = await import("./runtime/world/core/score.mjs");
       const raw = pcm || await read(file);
-      const digest = createHash("sha256").update(raw).digest("hex");
+      const digest = pcmSha256 || createHash("sha256").update(raw).digest("hex");
       const sheet = analyze(digest,new Int16Array(raw.buffer,raw.byteOffset,raw.length/2));
       if (cache.size >= 256) cache.delete(cache.keys().next().value);
       cache.set(key,sheet);
@@ -41,9 +41,9 @@ function createScores(read = decode) {
 }
 
 const get = createScores();
-function prepare(id,file,pcm) {
+function prepare(id,file,pcm,pcmSha256) {
   if (process.env.WORLD_SCORES !== "0")
-    get(id,file,pcm).catch(error=>console.warn("[jam] score unavailable",error.message));
+    get(id,file,pcm,pcmSha256).catch(error=>console.warn("[jam] score unavailable",error.message));
 }
 function install(app,trackInfo,recordDirectory) {
   app.use("/api/direction-v1",require("express").static(path.join(__dirname,"runtime/world/core")));

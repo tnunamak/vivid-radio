@@ -127,6 +127,14 @@ timed lines shown in this tab while the main view is visible. That observation
 stays in memory and expires on reload. Neither timing matches nor the display
 counter establish what the recording actually sounds like.
 
+Run `node scripts/eval/recording.cjs DIR...` on local track directories.
+Each JSON line joins the private `studio.json` plan with measurements of
+the audio. “verified” checks track, attempt, tuning timestamp, submitted
+request and file bytes. It makes no claim about musical quality. A different
+decoder can change `sameDecode` even when the file is identical. Missing
+records report `legacy-or-missing`. A mismatch suppresses the plan and sets
+exit code 1. Keep these reports private.
+
 ## Running it
 
 ```sh

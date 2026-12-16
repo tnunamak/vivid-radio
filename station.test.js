@@ -127,12 +127,31 @@ test(
     assert.doesNotMatch(JSON.stringify(written),/excluded/);
     assert.equal(queued.attempt,state.queue[0].attempt);
     assert.ok(log.some(e=>e.type==="written" && e.attempt===queued.attempt && e.caption===caption));
+    const evidencePath = path.join(root,"tracks",queued.trackId,"studio.json");
+    const evidence = JSON.parse(fs.readFileSync(evidencePath));
+    assert.equal(fs.statSync(evidencePath).mode & 0o777,0o600);
+    assert.equal(evidence.attempt,queued.attempt);
+    const audit = JSON.parse(require("node:child_process").execFileSync(process.execPath,
+      ["scripts/eval/recording.cjs",path.dirname(evidencePath)]));
+    assert.equal(audit.evidence,"verified");
+    assert.equal(audit.sameDecode,true);
+    assert.equal(evidence.plan.effect,written.effect);
+    assert.equal(evidence.plan.writer,"next-writer");
+    assert.equal(evidence.observed.lyrics.status,"instrumental-request");
+    assert.equal(evidence.observed.lyrics.matchedLines,null);
+    assert.equal(evidence.submitted.duration,evidence.plan.intendedSec+25);
+    const track = state.queue[0];
+    assert.equal(evidence.submitted.sha256,require("./studio-evidence").renderDigest({
+      model:evidence.submitted.model, duration:evidence.submitted.duration, tags:track.caption, lyrics:track.lyrics,
+    }));
+    assert.doesNotMatch(JSON.stringify(evidence),/excluded|private request/);
     assert.equal(render.model, "next-renderer");
     assert.deepEqual(chatModels.slice(-2), ["next-writer", "next-writer"]);
     for (const id of [state.queue[0].id, ids[0]]) {
       const {sheet,id:recordingId}=await (await fetch(url+"/api/score/"+id)).json();
       assert.equal(recordingId,id);
       assert.match(sheet.recording,/^[a-f0-9]{64}$/);
+      if (id === queued.trackId) assert.equal(sheet.recording,evidence.observed.master.pcmSha256);
       assert.equal(sheet.version,1);
       assert.ok(sheet.durationMs>=60000);
     }

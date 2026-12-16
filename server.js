@@ -322,17 +322,12 @@ async function writeSong(directive, targetLen, cancel, recording = null, attempt
     journal.append("revision",tuning,attempt,{reason,stage:"writing"}));
 }
 
-async function renderSong(song, cancel) {
+async function renderSong(request, cancel) {
   const res = await fetch(CONFIG.gatewayBase + "/v1/audio/generate", {
     signal: within(300000, cancel),
     method: "POST",
     headers: { Authorization: "Bearer " + CONFIG.apiKey, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: CONFIG.musicModel,
-      tags: song.caption,
-      lyrics: song.lyrics,
-      duration: Math.min(600, (song.duration || CONFIG.songLenMin) + CONFIG.endingHeadroom),
-    }),
+    body: JSON.stringify(request),
   });
   await checkService(res, "Recording");
   const buf = Buffer.from(await res.arrayBuffer());
@@ -351,19 +346,12 @@ function run(cmd, args) {
 // A streamed FLAC need not have a duration header. Decode once, off the
 // event loop, and measure actual samples including the last second.
 const scores = require("./recording-score");
+const { fileDigest, lyricEvidence, measurePcm, saveEvidence } = require("./studio-evidence");
 async function measure(file, masterId) {
   const pcm = await scores.decode(file);
-  if (masterId) scores.prepare(masterId,file,pcm);
-  let sum = 0, tail = 0, quiet = 0, longest = 0;
-  for (let i = 0; i < pcm.length; i += 2) {
-    const sample = pcm.readInt16LE(i) / 32768;
-    sum += sample * sample;
-    if (i >= pcm.length - 16000) tail += sample * sample;
-    quiet = Math.abs(sample) < 0.001 ? quiet + 1 : 0;
-    longest = Math.max(longest, quiet);
-  }
-  return { duration: pcm.length / 16000, rms: Math.sqrt(sum / Math.max(1, pcm.length/2)),
-    tail: Math.sqrt(tail / 8000), silence: longest / 8000 };
+  const result = measurePcm(pcm, Boolean(masterId));
+  if (masterId) scores.prepare(masterId,file,pcm,result.pcmSha256);
+  return result;
 }
 
 // ---------------------------------------------------------------- karaoke
@@ -374,6 +362,7 @@ async function transcribeTimings(mp3Path, durationSec, diagnostics = {failedWind
   const CHUNK = 4;
   const deadline = Date.now() + 60_000;
   const n = Math.max(1, Math.ceil((durationSec || 0) / CHUNK));
+  diagnostics.windows = n;
   const tmp = fs.mkdtempSync(mp3Path + ".stt-");
   try {
     const jobs = [];
@@ -897,7 +886,11 @@ async function finishTrack(tuning, song, attempt, cancel) {
   const directive = tuning.text;
   emit("render", `Recording "${song.title}"`);
   setStage("rendering", `recording "${song.title}"`);
-  const media = Promise.all([renderSong(song, cancel), makeCover(song, cancel)]);
+  const request = {
+    model: CONFIG.musicModel, tags: song.caption, lyrics: song.lyrics,
+    duration: Math.min(600, (song.duration || CONFIG.songLenMin) + CONFIG.endingHeadroom),
+  };
+  const media = Promise.all([renderSong(request, cancel), makeCover(song, cancel)]);
   writeAhead(tuning, {...song,attempt});
   const [audio, cover] = await media;
   // A late render cannot take the slot the listener just requested.
@@ -913,9 +906,11 @@ async function finishTrack(tuning, song, attempt, cancel) {
   if (cover) fs.writeFileSync(path.join(dir, "cover.png"), cover);
   setStage("mastering", `mastering "${song.title}"`);
   const pp = await postProcess(flacPath, id);
+  let master;
   try {
-    const master = await measure(pp.file, id);
+    master = await measure(pp.file, id);
     pp.duration = master.duration;
+    master.fileSha256 = await fileDigest(pp.file).catch(() => null);
     if (master.duration < 60 || master.rms < 0.002 || master.silence > 10)
       throw Error("Master failed audio check: " + JSON.stringify(master));
   } catch (error) {
@@ -935,7 +930,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
     try {
       const segments = await transcribeTimings(pp.file, pp.duration, timingStats);
       timings = alignLines(song.lyrics, segments);
-      emit("stt", timings.some(line => line.measured)
+      emit("stt", timingStats.failedWindows === timingStats.windows ? "Lyric timing unavailable" : timings.some(line => line.measured)
         ? `Matched ${timings.filter(line => line.measured).length} of ${timings.length} lyric lines for "${song.title}"`
         : `No lyric matches for "${song.title}"`);
     } catch (e) {
@@ -973,18 +968,20 @@ async function finishTrack(tuning, song, attempt, cancel) {
   fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify(meta, null, 1));
   if (pp.file !== flacPath) fs.rmSync(flacPath, { force: true });
 
+  const evidence = saveEvidence(dir, meta, song, request, master, CONFIG.llmModel, pp.faded);
   invalidateArchive();
   // Put the new request ahead of the previous programming, in creation order.
   const next = tuning === state.directive && tuning.at
     ? state.queue.findIndex(q => trackInfo(q)?.tuningAt !== tuning.at) : -1;
   if (next < 0) state.queue.push(id);
   else state.queue.splice(next, 0, id);
-  const lines = timings || alignLines(song.lyrics,[]);
-  const measured = lines.filter(l=>l.measured);
+  const alignment = evidence?.observed.lyrics ?? lyricEvidence(meta);
+  const measured = timings?.filter(l=>l.measured);
   journal.append("queued",tuning,attempt,{trackId:id,title:song.title,
-    durationSec:meta.durationSec,lyricsLines:lines.length,matchedLines:measured.length,instrumental:!lines.length,
-    failedWindows:timingStats.failedWindows,reason:timingStats.failed ? "transcription failed" : undefined,
-    measuredSec:Math.round(measured.reduce((n,l)=>n+l.end-l.start,0))});
+    durationSec:meta.durationSec,lyricsLines:alignment.writtenLines,alignment:alignment.status,
+    matchedLines:alignment.matchedLines,instrumental:alignment.status === "instrumental-request",
+    failedWindows:timingStats.failedWindows,reason:alignment.status === "failed" ? "transcription failed" : undefined,
+    measuredSec:alignment.matchedLines == null ? undefined : Math.round(measured.reduce((n,l)=>n+l.end-l.start,0))});
   production.completed++;
   production.producedSec += meta.durationSec;
   production.lastIssue = null;

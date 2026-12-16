@@ -46,7 +46,7 @@ The interpreter can assign a role to each alternative independently. For example
 
 The writer can report the intended effect, the pitch it used (zero means its own idea), and what it wants to carry forward or change. The editor gets the intended effect as a goal. It checks the actual words and production description. Missing intent stays unknown. Invalid pitch numbers cannot select an idea. A rewrite replaces the old intent.
 
-The private studio log joins brief, written draft and queued recording by attempt. A draft written ahead links to the recording it used for context even before that recording has a track ID. This is a proposed sequence. The previous recording may fail, be skipped or be displaced. The log retains 600 events, so older links can expire. The writer's statements and the chosen arrangement stay out of the public track and recording request. The queued event adds actual duration and alignment counts. These cannot establish that a musical intention succeeded.
+The private studio log joins brief, written draft and queued recording by attempt. A draft written ahead links to the recording it used for context even before that recording has a track ID. This is a proposed sequence. The previous recording may fail, be skipped or be displaced. The log retains 600 events, so failed drafts and the full sequence of attempts can expire. The writer's statements and the chosen arrangement stay out of the public track and recording request. The queued event adds actual duration and alignment counts. These cannot establish that a musical intention succeeded.
 
 ### Operational evidence
 
@@ -180,3 +180,31 @@ These are proposed operating targets, not measured guarantees. Quality leads. Th
 Fable reviewed the original plan once. Its strongest corrections were to distinguish written outputs from intended briefs, protect capacity and bound experiments. The subsequent archive analysis changed the order. Reversible creative work proceeds immediately while measurement runs alongside it. The numerical thresholds are proposals, not externally established standards. Keep future independent consultations for irreversible architecture choices, evidence that overturns the hypothesis, or an expensive default change. No recurring review job.
 
 The separate player release supports private seeking and a visible return to live. Premiere status describes the shared broadcast. Private replays do not affect it. Unknown legacy airings are left unlabeled.
+
+## Check the ceiling before changing the studio
+
+For each proposed rule, name a valid musical choice it could suppress.
+Show a case that should pass and a broken case it must catch. Check what
+survives log rotation, what was actually observed, and what would still
+work if the writer, renderer or transcriber changed. Keep subjective
+measurements out of admission until they predict the outcome we want.
+
+* In a sample of 42 timed songs, 16 included very short lines. The old
+  two-word minimum could never time a one-word hook. A unique adjacent
+  pair in both texts can now support a line break when the transcript
+  windows touch. Repeats and gaps remain ambiguous. Times are estimates.
+* A missing analysis, a failed transcription and an instrumental request
+  provide no match count. Partial counts cover only successful windows.
+  Older tracks can lack failure details. Matches cannot prove the listener
+  saw a line or that the renderer sang the written words.
+* Each new published track keeps a best-effort private record in its own
+  directory through archival. The plan describes intent. Its predecessor
+  is the writer’s context, which may differ from the previous broadcast.
+  The request fingerprint covers the actual model, caption, lyrics and
+  render duration. Separate hashes identify file bytes and decoded samples.
+* The ordered three-second RMS levels preserve where a change happened.
+  The offline spread compares the 90th and 10th percentiles of finite
+  levels after dropping one opening window and the last three
+  windows. It needs ten usable windows. A quiet song
+  can have an excellent arrangement with little level change. A glitch
+  can create a large one. Neither number warrants rejection.

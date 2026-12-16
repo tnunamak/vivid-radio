@@ -15,7 +15,7 @@ function createStudioLog(dir) {
     const row={at:Date.now(),type,tuningAt:tuning.at,request:tuning.text,influence:tuning.influence,attempt};
     for(const key of ["stage","status","reason","voice","vocalRole","targetSec","durationSec",
       "previousAttempt","effect","carry","change","pitch","arrangement","rhythm",
-      "reading","direction","title","trackId","caption","lyricsLines","matchedLines","measuredSec","instrumental","failedWindows"]) {
+      "reading","direction","title","trackId","caption","lyricsLines","alignment","matchedLines","measuredSec","instrumental","failedWindows"]) {
       const value=fields[key];
       if(typeof value==="string") row[key]=value.slice(0,1100);
       else if(Number.isFinite(value)||typeof value==="boolean") row[key]=value;
