@@ -2,6 +2,14 @@
 
 Someone doing other work should recognize their request with the screen off. By the third song they should have heard another convincing way to fulfill it. A single song can have a life of its own. The station should stay ahead of playback on the available local hardware.
 
+## Active decisions
+
+Read this list after a handoff. At each milestone update the evidence, decision and next check in place. Preserve listener examples under Listening notes. Move a resolved failure into a regression check where possible.
+
+1. **Now — writing.** [Private writer pilot](writer-pilot.md). Prove feasible training and restoration, then judge original songs on the same base. A successful training job earns a comparison only.
+2. **Next — what reaches the ear.** Keep a strong prompt baseline. Trace the listener’s distinctive request through research, direction, writing, editing and the recording. Check voice, melody, harmony, rhythm, lyrical character and arrangement separately. Preserve alternatives across songs and contrasts within one song. Follow the return experiment below before attributing a failure to the writer.
+3. **Continuity — measure time spent waiting.** Timing starts after mastering. Overlapping transcription windows preserve words near cuts. Measured matches drive lyric display and replay. Missing matches cannot establish that a line was omitted. Measure queue delay before moving timing off the production path. Prove retunes, retries and late metadata updates cannot lose or mislabel a master. Keep the studio map honest about actual concurrent work.
+
 ## Choose the next change
 
 1. Start with a listener's recording. Save its share link, studio version if known, the relevant moment and the intended effect. Read the request, selected direction, writing brief, submitted caption and lyrics. Compare source and master when possible. Name the first point where something important disappears. Keep unknowns visible.

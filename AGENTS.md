@@ -25,7 +25,7 @@ the collection, an explicit override, a hybrid and a note without names.
 Distinguish catalog evidence, model interpretation and audible results.
 
 For music generation, studio evaluation or mastering, read [the studio's
-priorities and decision process](docs/studio.md) first. Keep the recording's
+priorities and decision process](docs/studio.md) first. Refresh its active decisions at each studio milestone with evidence and the next unresolved check. Keep the recording's
 producer version distinct from the current deployment. Update the production
 fingerprint inputs when adding a new component that can change the audio.
 
