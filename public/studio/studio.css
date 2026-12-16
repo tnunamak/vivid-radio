@@ -99,3 +99,6 @@ footer{padding:40px 0;letter-spacing:.04em;border-top:1px solid var(--rule)}
  .beads button{margin:0}
  #changes article>div{margin-top:6px}
 }
+.clips{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:3px 0 18px}
+.clips button{font:13px var(--mono);min-height:44px;color:var(--mint);border-bottom:1px solid var(--line)}
+.clips button[aria-pressed=true]{color:var(--live)}

@@ -48,3 +48,17 @@ In a private writing trial with the original direction, Frame It kept the walkin
 [Inside the studio](https://radio.vivid.fish/studio/) reads the public preview without joining the audience. The map describes the current architecture. A song trace shows only public fields retained for that song. Matching a version requires the entire production fingerprint. Never order fingerprints by their spelling.
 
 When a step changes, edit its entry in [the map](../public/studio/pipeline.mjs) and add a short change note with the implementation commit. Only map live statuses reported by the server. The map contract runs in npm test.
+
+## Decide where the song lost its idea
+
+Start with a return. In the studio, open Time lyrics and compare the first and last matched occurrence of a line. Playback uses the private replay route. A match is approximate. Missing matches can reflect recognition or alignment failures. Treat the clip as a full mix, even when a single singer dominates it.
+
+On Three AM Ceiling (19ff75c348ff0a57, jam-d552da9a67fe7d04), the same line matched at 69.33, 124.8 and 188 seconds. The caption asked for a final refrain with kick and no sub. A rough check on the mono mix found 25–80 Hz energy still prominent in all three eight-second windows starting two seconds before the matches. A kick can occupy this band too. A pitch-class comparison of the first and second windows was weaker than 75 of 96 off-target windows from the same song. Do not use full-mix similarity as a vocal melody score. The next test needs a vocal estimate with note boundaries, a separate check for overlapping voices and a control with unchanged backing and changed melody.
+
+Keep these decisions separate.
+
+* If the hook or dramatic turn fails on the page, compare the strong prompt with an optional writer adapter using [matched jobs](../scripts/eval/README.md#isolate-a-songwriting-adapter). Keep research, direction, editing and audio generation fixed. Start with a base writer versus an adapter on the same checkpoint. A successful adapter can later compete against the whole studio.
+* If a known tune constrains the words, measure syllable stress against notes and rests. Use a REFFLY-style revision only where those notes exist. A symbolic co-writer such as SongComposer needs a route to convey its melody into the recording.
+* If the page works and the take loses it, investigate performance and rendering. Test a ROSVOT-style transcription against isolated singing and a full mix before trusting extracted notes. Avoid training the writer to compensate for a problem downstream.
+
+An overnight pilot is conditional. Verify eligible data, base weights, serving compatibility, station headroom and the held-out comparison first. Separate popularity from craft with matched samples. A short training throughput check answers feasibility only. Promote a writer on original songs that improve under blind comparison and survive recording. A recognizably better draft alone does not settle the product decision.

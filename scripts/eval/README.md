@@ -48,3 +48,19 @@ node scripts/eval/audit.cjs STATE.json [FIELD-STUDY.json] [SONGWRITING-PILOT.jso
 ```
 
 Use a private snapshot of the station state. This reads already collected evidence with no inference, writes a JSON report to stdout, and changes nothing on air. It identifies repeated arrangement instructions, distinctive eight-word overlaps, bad timing bounds, and sparse evidence (under 30% of eligible lines). These are inspection leads. The alignment code requires at least two words per line. The optional studies measure ordered word coverage against speech recognition and judge consistency under order reversal. Missing words can reflect either the singer or the transcriber. Neither measurement estimates human preference.
+
+## Isolate a songwriting adapter
+
+Use the development fixture to check plumbing. Its six public requests are ineligible for a held-out test. Replace both fixture names with immutable identifiers for the actual base including quantization and the adapter. Fix the serving build and generation settings for the whole run. Use the same strong prompt in both arms.
+
+```sh
+node scripts/eval/writer-pairs.cjs plan scripts/eval/writer-dev.json >runtime/jobs.json
+# Save the digest independently before producing any response.
+# Run each job in order. Save one JSON array of {jobId,title,lyrics} or {jobId,error}.
+node scripts/eval/writer-pairs.cjs ballot scripts/eval/writer-dev.json "$DIGEST" runtime/results.json runtime/new-ballot
+node scripts/lyric-ballot.cjs score runtime/new-ballot runtime/votes.json
+```
+
+The planner alternates order and holds request, seed, sampling and prompt fixed within pairs. The runner must record what actually served the job. A job hash detects changed inputs and cannot attest which weights were loaded. Check routing separately before interpreting results. Give a reader only blind.json. Report failed pairs from report.json beside preferences, including both-arm failures. Do not score an empty ballot. Never retry one arm in isolation. The existing blind format removes section labels. Assess structure and formatting separately from this reading.
+
+Use a distinct, private holdout with unrelated themes, references and song families. Compare against the full studio recipe in a separate product test. The paired adapter comparison only isolates a change to one writer. Record copying checks against eligible source material separately. Keep data eligibility, adapter compatibility, inference cost and first-pass acceptance as explicit decisions.

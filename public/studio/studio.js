@@ -1,3 +1,6 @@
+import {audition} from './audition.mjs';
+const player=audition(new Audio());
+window.addEventListener('pagehide',()=>player.stop());
 import {stages,states,notes,returns} from './pipeline.mjs';
 
 const $ = id => document.getElementById(id);
@@ -84,6 +87,7 @@ function trace() {
   for (const s of stages) {
     const pairs = t?s.trace(t,{index:index>queue.length?-1:index,recent:index>queue.length}):[];
     update('data-'+s.id,[t?.id,pairs,t?.cover,s.id==='time'?t?.timings:null],el=>{
+      if (s.id==='time') player.stop();
       if (s.id==='cover' && t?.cover) cover(el,t);
       for (const [label,value] of pairs) {
         if (!value) continue;
@@ -100,11 +104,27 @@ function trace() {
         const groups=returns(t.timings);
         if (!groups.length) return;
         const d=add(el,'details');
-        add(d,'summary','Repeated lines · '+groups.length);
-        add(d,'p','Approximate positions in the recording. A dash means no timing match.','how');
+        const playable = g=>g.starts.filter(Number.isFinite);
+        groups.sort((a,b)=>playable(b).length-playable(a).length);
+        add(d,'summary','Hear repeated lines · '+groups.length);
+        add(d,'p','Each clip starts up to two seconds early. A dash means no timing match. Pause the radio in any other tab first.','how');
+        const status=add(d,'p','','how');
+        status.setAttribute('role','status');
+        d.ontoggle=()=>{ if (!d.open && d.isConnected) player.stop(); };
         for (const g of groups) {
           add(d,'p',g.text,'artifact');
-          add(d,'code',g.starts.map(n=>n===null?'—':Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')).join('  /  '));
+          const buttons=add(d,'div',null,'clips');
+          function clip(label,starts) {
+            const button=add(buttons,'button',label);
+            button.setAttribute('aria-pressed','false');
+            button.onclick=()=>player.play(t.id,starts,button,status);
+          }
+          for (const n of g.starts) {
+            if (n===null) add(buttons,'span','—');
+            else clip('▶ '+Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0'),[n]);
+          }
+          const starts=playable(g);
+          if (starts.length>1) clip('Compare first & last',[starts[0],starts.at(-1)]);
         }
       }
     });

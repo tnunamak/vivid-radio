@@ -32,3 +32,31 @@ test('a repeated line can have unmatched returns, including in other scripts',()
   assert.deepEqual(returns(rows),[{text:'آره',starts:[0,null,35.2]}]);
   assert.deepEqual(returns(null),[]);
 });
+
+import {audition} from './public/studio/audition.mjs';
+test('a comparison is private, bounded and interrupted by changing the selection',async()=>{
+  const audio=Object.assign(new EventTarget(),{play:async()=>{},pause(){this.paused=true},getAttribute(){return this.src}});
+  const player=audition(audio);
+  const button={textContent:'Compare',setAttribute(){}},status={};
+  const play=()=>player.play('0123456789abcdef',[1,42],button,status);
+  play();
+  assert.equal(audio.src,'/audio/0123456789abcdef?replay=1');
+  assert.equal(audio.currentTime,0);
+  audio.currentTime=7;
+  audio.dispatchEvent(new Event('timeupdate'));
+  assert.equal(audio.currentTime,40);
+  audio.currentTime=48;
+  audio.dispatchEvent(new Event('timeupdate'));
+  assert.equal(button.textContent,'Compare');
+  assert.ok(audio.paused);
+  play();play();
+  assert.equal(button.textContent,'Compare');
+  play();player.stop();
+  audio.currentTime=8;
+  audio.dispatchEvent(new Event('timeupdate'));
+  assert.equal(audio.currentTime,8);
+  audio.play=async()=>{throw Error()};
+  play();
+  await Promise.resolve();
+  assert.match(status.textContent,/Could not play/);
+});

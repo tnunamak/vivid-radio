@@ -1,0 +1,14 @@
+{
+  "model": "development-base-fixture",
+  "adapter": "development-writer-fixture",
+  "prompt": "Write one complete original song in the requested language. Return JSON with title and lyrics. Put each bracketed section label on a line of its own and write repeated words in full. Give the singer a reason to sing this particular hook. Let rhythm and line length fit the requested delivery. Make each section earn its place. A repetition can stay exactly the same if the surrounding action changes what it means. Do not explain the song.",
+  "sampling": {"temperature": 0.85, "max_tokens": 2200},
+  "briefs": [
+    {"id":"still","seed":7101,"request":"English deep house. The last commuter keeps the doors open for someone. Use fewer than 25 distinct sung words. Let the groove do the work."},
+    {"id":"turn","seed":7102,"request":"A dry English country waltz. A father and daughter teach each other to drive, decades apart. Let the same simple line pass from one to the other."},
+    {"id":"rush","seed":7103,"request":"English punk. An overconfident cook presents a disaster in real time. A fast spoken inventory spills into a tiny shouted hook."},
+    {"id":"steady","seed":7104,"request":"A very quiet English lullaby about folding washing. Hold one mood from start to finish. No dramatic revelation or big final chorus."},
+    {"id":"reply","seed":7105,"request":"English R&B duet. Two night-shift workers leave voice messages that slowly start answering each other. Give each singer a different sense of time."},
+    {"id":"play","seed":7106,"request":"An English action song for preschoolers about a sleepy marching band. Leave a place for the children to answer with a sound."}
+  ]
+}
