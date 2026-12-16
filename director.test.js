@@ -479,7 +479,10 @@ test("patches need a fresh approval, valid addresses, and a bounded number of re
     },async(_,raw)=>{
       const text=reviewWords(raw)
       if(reads++ && mode==="outage")throw Error("offline")
-      if(reads===2)assert.equal(text,"[Verse]\nFirst line\nReplacement 1\nReplacement 1")
+      if(reads===2){
+        assert.equal(text,"[Verse]\nFirst line\nReplacement 1\nReplacement 1");
+        assert.deepEqual(JSON.parse(raw).repair.changed,[3,4]);
+      }
       return {decision:"revise",focus:"lyrics",edits:[
         {line:3,to:"Replacement "+reads},...(mode==="mismatch"?[{line:99,to:"wrong"}]:[])]}
     }),/lyric|draft/i)
