@@ -1,9 +1,10 @@
 // Presence is per browser. Votes belong to a single airing, even on repeat.
 // A departure can lower the threshold but only a vote can trigger a skip.
-// One active listener is a majority of one: their vote skips at once.
+// A pair can skip alone once per browser per minute. Solo play stays unrestricted.
 function skipVotes(now = Date.now) {
   const active = new Map();
   const votes = new Set();
+  const pairCooldown = new Map();
   let airing;
   function snapshot(current, listener, checkIn = false) {
     const stamp = current && current.id + ":" + current.startedAt;
@@ -19,10 +20,14 @@ function skipVotes(now = Date.now) {
     }
     if (checkIn && typeof listener === "string" && /^[a-z0-9-]{16,64}$/i.test(listener))
       active.set(listener, time);
+    for (const [id, until] of pairCooldown)
+      if (until <= time) pairCooldown.delete(id);
+    const wait = active.size === 2 ? (pairCooldown.get(listener) || time) - time : 0;
     return {
+      ...(wait > 0 ? {retryInSec: Math.ceil(wait / 1000)} : {}),
       listeners: active.size,
       votes: votes.size,
-      needed: Math.floor(active.size / 2) + 1,
+      needed: wait > 0 ? 2 : Math.max(1, Math.min(4, Math.ceil(active.size / 2))),
       voted: votes.has(listener),
     };
   }
@@ -41,7 +46,10 @@ function skipVotes(now = Date.now) {
       return { skipped: false, stale: true };
     votes.add(listener);
     const result = snapshot(current, listener);
-    return { ...result, skipped: result.votes >= result.needed };
+    const skipped = result.votes >= result.needed;
+    if (skipped && result.listeners === 2 && result.votes === 1)
+      pairCooldown.set(listener, now() + 60000);
+    return { ...result, skipped };
   }
   return {
     snapshot,

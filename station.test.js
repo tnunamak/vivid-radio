@@ -177,14 +177,18 @@ test(
         })
       ).json();
     const airing = (await join(listenerA)).current;
-    assert.equal((await join(listenerB)).room.needed, 2);
+    assert.equal((await join(listenerB)).room.needed, 1);
     assert.equal((await vote({ via: "button" })).skipped, false);
     const first = { listener: listenerA, id: airing.id, startedAt: airing.startedAt };
-    assert.equal((await vote(first)).skipped, false);
-    assert.equal((await vote(first)).votes, 1);
-    assert.equal((await read()).current.id, airing.id);
-    assert.equal((await vote({ ...first, listener: listenerB })).skipped, true);
-    assert.notEqual((await read()).current.id, airing.id);
+    assert.equal((await vote(first)).skipped, true);
+    const next = await join(listenerA);
+    assert.notEqual(next.current.id, airing.id);
+    assert.equal(next.room.needed, 2);
+    assert.equal((await join(listenerB)).room.needed, 1);
+    const second = {listener:listenerA,id:next.current.id,startedAt:next.current.startedAt};
+    assert.equal((await vote(second)).skipped, false);
+    assert.equal((await vote(second)).votes, 1);
+    assert.equal((await vote({...second,listener:listenerB})).skipped, true);
     assert.equal((await vote(first)).stale, true);
   },
 );
@@ -264,7 +268,7 @@ test("a refrain can repeat across windows without pulling an unmatched line into
   );
 });
 
-test("skip needs a majority of active browsers for this airing and a playable successor", () => {
+test("skip counts distinct active browsers for this airing and a playable successor", () => {
   let clock = 0;
   const room = require("./skip-votes").skipVotes(() => clock);
   const [a, b, c] = ["a", "b", "c"].map((x) => x.repeat(20));
@@ -279,7 +283,7 @@ test("skip needs a majority of active browsers for this airing and a playable su
   assert.equal(room.snapshot(repeat, a).votes, 0);
   assert.equal(room.vote(repeat, { ...live, listener: a }, true).stale, true);
   room.leave(c);
-  assert.equal(room.snapshot(repeat, a).needed, 2);
+  assert.equal(room.snapshot(repeat, a).needed, 1);
   clock = 26000;
   // a browser throttled past the presence window can still use its own skip button
   assert.equal(room.vote({ ...repeat, id: "other" }, { ...repeat, listener: a }, true).stale, true);
@@ -755,4 +759,46 @@ test("first airing follows broadcast evidence across a skip, saved draft and enc
     assert.equal((await r.skip(lone,s.current)).skipped,true);
     s=await r.read(lone);
   }
+});
+
+test("a capped half-room vote works even when most of the audience is passive", () => {
+  const room = require("./skip-votes").skipVotes(() => 0);
+  const current = {id:"live",startedAt:1};
+  const listeners = Array.from({length:100}, (_,i)=>String(i).padStart(16,"0"));
+  for (const [i,id] of listeners.entries()) {
+    const needed = [1,1,2,2,3,3][i] ?? 4;
+    assert.equal(room.snapshot(current,id,true).needed,needed);
+  }
+  for (const [i,listener] of listeners.slice(0,4).entries()) {
+    const result = room.vote(current,{...current,listener},true);
+    assert.equal(result.skipped,i===3);
+  }
+});
+
+test("a pair shares immediate skips without letting one browser run through the queue",()=>{
+  let now=0;
+  const room=require("./skip-votes").skipVotes(()=>now);
+  const a="a".repeat(20), b="b".repeat(20);
+  const current={id:"live",startedAt:1};
+  const tap=listener=>room.vote(current,{...current,listener},true);
+  room.snapshot(current,b,true);
+  assert.ok(tap(a).skipped);
+  current.startedAt++;
+  room.leave(a);
+  assert.equal(tap(a).skipped,false);
+  assert.equal(tap(a).votes,1);
+  assert.equal(room.snapshot(current,b).needed,1);
+  assert.ok(tap(b).skipped);
+  current.startedAt++;
+  now=59999;
+  room.snapshot(current,b,true);
+  assert.equal(tap(a).skipped,false);
+  now++;
+  assert.equal(room.snapshot(current,a).needed,1);
+  assert.ok(tap(a).skipped);
+  current.startedAt++;
+  room.leave(b);
+  assert.ok(tap(a).skipped);
+  current.startedAt++;
+  assert.ok(tap(a).skipped);
 });

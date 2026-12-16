@@ -148,8 +148,7 @@
   display: none !important;
 }
 #console,
-.sheet-card,
-#vote {
+.sheet-card {
   background: linear-gradient(160deg, #1a2037, #0a1020 56%);
   color: #fff8f0;
   box-shadow: 0 -15px 90px #03061080;
@@ -182,8 +181,7 @@
 #onAir,
 .soft,
 #sheetClose,
-.utilities button,
-#vote button {
+.utilities button {
   border: 0;
   background: none;
   color: #fef6e9;
@@ -233,8 +231,7 @@
 #console .wakesub,
 #console .empty,
 #scoreNotes p,
-#sheetFrom,
-#vote p {
+#sheetFrom {
   font: 400 14px/1.48 system-ui;
   color: #c0c7db;
   letter-spacing: 0;
@@ -447,32 +444,6 @@
 }
 #sheetLyrics .active {
   color: #ffc49c;
-}
-#vote {
-  margin: auto;
-  border-radius: 24px;
-  width: min(90vw, 380px);
-  padding: 24px;
-}
-#vote h2 {
-  font: 650 23px system-ui;
-  letter-spacing: -0.04em;
-  margin: 0;
-}
-#vote::backdrop {
-  background: #020615bf;
-  backdrop-filter: blur(12px);
-}
-#vote div {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 19px;
-}
-#vote #confirmVote {
-  background: #ffdfc3;
-  color: #14172b;
-  padding: 0 18px;
-  border-radius: 50px;
 }
 .startAt {
   display: flex;
@@ -789,7 +760,7 @@ button:disabled { cursor: default; }
   :is(#volume, #castVolume)::-webkit-slider-runnable-track { height: 6px; }
   :is(#volume, #castVolume)::-webkit-slider-thumb { margin-top: calc((6px - var(--thumb)) / 2); }
   #console .mini, #sheetClose { min-width: 44px; min-height: 44px; }
-  #vote button, #console .chip { min-height: 44px; }
+  #console .chip { min-height: 44px; }
   .face button:active, #options:active { transform: scale(0.94); }
 }
 @media (max-width: 380px) {

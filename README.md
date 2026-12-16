@@ -87,8 +87,10 @@ arrangement brief.
 - **Live listening** — mute locally or tap a jellyfish to follow it. Station
   shows what is on air and next in line. History starts a private replay
   with pause and a way back to live radio.
-- **Voting** — a majority of active browser IDs must vote to skip the current
-  airing. One listener can confirm alone. A skip requires a playable successor.
+- **Voting** — One tap registers a vote for the current airing. Half the active
+  browsers (rounded up, capped at four) can skip. Solo skips are unlimited.
+  In a pair, after skipping alone, that browser needs the other listener's
+  support for 60 seconds. A skip requires a playable successor.
   Presence expires after 25 seconds without a live check-in. Votes clear on
   rollover and restart. These are anonymous browser counts, not verified people.
 - **PWA** — installable, background playback, OS media controls.

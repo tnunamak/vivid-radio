@@ -577,7 +577,7 @@
   #console #castStatus a{color:var(--sand);text-decoration:underline}
   #airTV{width:100%;aspect-ratio:16/9}
 </style>
-<link rel="stylesheet" href="/player.css?v=20">
+<link rel="stylesheet" href="/player.css?v=21">
 <link rel="stylesheet" href="/library.css">
 <link rel="stylesheet" href="/crowd.css">
 </head>
@@ -776,7 +776,6 @@
   <footer id="foot">jellyfish jam · a vivid.fish habitat</footer>
 </div>
 
-<dialog id="vote" aria-labelledby="voteTitle"><h2 id="voteTitle">Vote to skip?</h2><p id="voteBody"></p><div><button id="cancelVote">Cancel</button><button id="confirmVote">Vote to skip</button></div></dialog>
 <dialog id="moment" aria-labelledby="momentHeading">
   <header><span id="momentHeading">Share song</span><button id="closeMoment" aria-label="Close">×</button></header>
   <div class="momentRow"><img alt="" id="momentCover"><div><div id="momentTitle"></div><output id="momentTime"></output></div></div>
@@ -1173,10 +1172,10 @@ function render(state) {
   $("modeChip").hidden = mode !== "archive";
   $("send").hidden = !cur;
   const privatePlay = mode === "archive";
-  const solo = (state.room?.needed ?? 1) <= 1;
-  const skipLabel = privatePlay ? "Go live" : solo ? "Skip" : state.room?.voted ? "Voted" : "Vote skip";
+  const immediate = (state.room?.needed ?? 1) <= 1;
+  const skipLabel = privatePlay ? "Go live" : immediate ? "Skip" : (state.room.voted ? "Voted " : "Vote ") + state.room.votes + "/" + state.room.needed;
   $("skipLabel").textContent = skipLabel;
-  $("skipBtn").title = privatePlay ? "Return to live radio" : solo ? "Skip this song" : "Vote to skip for everyone";
+  $("skipBtn").title = privatePlay ? "Return to live radio" : immediate ? (state.room?.listeners > 1 ? "Skip for everyone" : "Skip this song") : "Vote to skip for everyone";
   $("skipBtn").setAttribute("aria-label", $("skipBtn").title);
   const airing = state.current?.firstAir;
   $("onAir").textContent = (state.current?.title || "Waiting for the next song") +
@@ -2083,36 +2082,24 @@ window.addEventListener("keydown", (e) => {
   $("playBtn").click();
 });
 
-let proposed;
-const isSolo = () => (state?.room?.needed ?? 1) <= 1;
-$("skipBtn").onclick = () => {
+$("panelSkip").onclick = () => $("skipBtn").click();
+$("skipBtn").onclick = async () => {
   if (mode === "archive") { setMode("live"); return; }
   if (!state?.current || !state.queue.length) return jamToast("No next song is ready yet.");
-  const solo = isSolo();
-  if (audio.muted || !wantsAudio) return jamToast(solo ? "Listen live to skip." : "Listen live to vote.");
-  const {id,startedAt,title} = state.current;
-  proposed = {id,startedAt,listener};
-  if (solo) return sendSkip();
-  const {votes,needed,voted} = state.room;
-  $("voteTitle").textContent = "Vote to skip?";
-  $("voteBody").textContent = votes+" of "+needed+" votes. A majority ends “"+title+"” for everyone.";
-  $("confirmVote").textContent = voted ? "Already voted" : "Vote to skip";
-  $("confirmVote").disabled=voted && votes<needed;
-  $("vote").showModal();
-};
-$("panelSkip").onclick = () => $("skipBtn").click();
-$("cancelVote").onclick=()=>$("vote").close();
-$("confirmVote").onclick=()=>{ $("vote").close(); sendSkip(); };
-async function sendSkip(){
-  const solo = isSolo();
+  if (audio.muted || !wantsAudio) return jamToast("Listen live to skip.");
+  const {id, startedAt} = state.current;
   try {
-    const r=await fetch("/api/skip",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(proposed)});
-    if(!r.ok)throw Error();
-    const v=await r.json();
-    jamToast(v.stale?"The station changed. Try again if you still want to skip.":v.skipped?(solo?"Skipped":"Skipped for everyone"):v.votes+" of "+v.needed+" votes to skip");
-  } catch {jamToast(solo?"Couldn’t skip. Try again.":"Couldn’t register your vote.");}
+    const r = await fetch("/api/skip", {method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({id,startedAt,listener})});
+    if (!r.ok) throw new Error();
+    const v = await r.json();
+    if (v.stale) jamToast("The station changed. Try again if you still want to skip.");
+    else if (v.skipped) jamToast(state.room?.listeners > 1 ? "Skipped for everyone" : "Skipped");
+    else if (v.retryInSec) jamToast("Vote counted. Skip alone again in " + v.retryInSec + "s.");
+    else jamToast(v.votes+" of "+v.needed+" votes to skip");
+  } catch { jamToast("Couldn’t send your skip. Try again."); }
   fetchState();
-}
+};
 
 /* ------------------------------------------------------------ up next, studio, progress */
 const STUDIO_STAGES = [
@@ -2146,7 +2133,7 @@ function durShort(sec) { sec = Math.round(sec); if (sec < 90) return sec + "s"; 
   return m < 90 ? m + "m" : Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m"; }
 function renderUpNext(st, privatePlay) {
   const q = st.queue || [], v = studioView(st), room = st.room || {};
-  const solo = (room.needed ?? 1) <= 1, pips = Number.isFinite(+v.target) ? Math.min(8, Math.max(0, +v.target)) : 0;
+  const immediate = (room.needed ?? 1) <= 1, pips = Number.isFinite(+v.target) ? Math.min(8, Math.max(0, +v.target)) : 0;
   const box = $("studio");
   box.className = "studio" + (v.bad ? " bad" : "") + (v.stage === "idle" || v.label === "Resting" ? " idle" : "");
   box.replaceChildren();
@@ -2175,15 +2162,17 @@ function renderUpNext(st, privatePlay) {
     p.setAttribute("aria-label", p.title);
     for (let i = 0; i < pips; i++) { const i2 = document.createElement("i"); if (i < v.ready) i2.className = "on"; p.append(i2); }
   }
-  // skip: a lone listener just skips; with company it is a vote
+  // The server decides whether this listener can skip immediately.
   const btn = $("panelSkip"), hint = $("skipHint");
   btn.hidden = privatePlay || !st.current;
-  hint.hidden = btn.hidden || solo;
+  hint.hidden = btn.hidden || room.listeners <= 1;
   if (!btn.hidden) {
     const ready = q.length > 0;
-    btn.disabled = !ready || (!solo && room.voted);
-    btn.textContent = !ready ? "No next song ready yet" : solo ? "Skip this song" : room.voted ? "Voted to skip" : "Vote to skip";
-    hint.textContent = (room.votes || 0) + " of " + room.needed + " votes. A majority of " + room.listeners + " listeners skips for everyone.";
+    btn.disabled = !ready || (!immediate && room.voted && room.votes < room.needed);
+    btn.textContent = !ready ? "No next song ready yet" : immediate ? "Skip this song" : btn.disabled ? "Voted to skip" : "Vote to skip";
+    hint.textContent = immediate ? "Skips for both listeners." : room.retryInSec
+      ? "You can skip alone again in " + room.retryInSec + "s. Both listeners can skip together now."
+      : room.votes + " of " + room.needed + " votes to skip for everyone.";
   }
   // chip under the now-playing line
   const chip = $("nextChip"), next = q[0];
@@ -2273,7 +2262,6 @@ $("nextChip").onclick = () => setConsole(true, false, "live");
 /* ------------------------------------------------------------ dismissal: tap outside closes, nothing leaks to the scene */
 $("scrim").addEventListener("click", e => { e.preventDefault(); setConsole(false); });
 $("sheet").addEventListener("click", e => { if (e.target === $("sheet")) $("sheetClose").click(); });
-$("vote").addEventListener("click", e => { if (e.target === $("vote") && outside(e, $("vote"))) $("cancelVote").click(); });
 $("moment").addEventListener("click", e => { if (e.target === $("moment") && outside(e, $("moment"))) $("closeMoment").click(); });
 function outside(e, el) { const r = el.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; }
 
