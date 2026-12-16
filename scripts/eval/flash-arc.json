@@ -1,0 +1,13 @@
+{
+  "model": "ace-music-v1-flash",
+  "tags": "A bedtime rebellion in three acts. A close female whisper over a very quiet music box alone, then a sudden loud garage rock singalong with a stomping drum kit and fuzz guitars. All the band drops out for a long return to the original soft whisper and music box, ending almost in silence.",
+  "lyrics": "[Verse 1]\nI left my socks on the stairs\nI left my shoes in a tree\nYou can put them to bed\nBut you can't catch me\n\n[Chorus]\nYou can't catch me\nYou can't catch me\nRun down the hall, jump the wall\nYou can't catch me\nYou can't catch me\nNo, you can't catch me\n\n[Outro]\nI left my socks on the stairs\nI left my shoes in a tree\nYou can put them to bed\nBut you can't catch me\n[End]",
+  "annotatedLyrics": "[Verse 1 - Soft Whisper, Music Box Alone]\nI left my socks on the stairs\nI left my shoes in a tree\nYou can put them to bed\nBut you can't catch me\n\n[Chorus - Loud Gang Vocals, Fuzz Guitars, Stomping Drums]\nYou can't catch me\nYou can't catch me\nRun down the hall, jump the wall\nYou can't catch me\nYou can't catch me\nNo, you can't catch me\n\n[Outro - Soft Whisper, Music Box Alone]\nI left my socks on the stairs\nI left my shoes in a tree\nYou can put them to bed\nBut you can't catch me\n[End]",
+  "seeds": [
+    179,
+    307,
+    563
+  ],
+  "duration": 90,
+  "longDuration": 165
+}

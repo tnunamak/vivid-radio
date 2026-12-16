@@ -11,8 +11,8 @@ function auditRecording(meta, pcm, record, fileSha256) {
     if (record.version !== 1) throw Error("Unknown studio evidence version");
     if (record.trackId !== meta.id || record.attempt !== meta.attempt || record.tuningAt !== meta.tuningAt)
       issues.push("identity");
-    const {model, duration, sha256} = record.submitted;
-    if (renderDigest({model, duration, tags:meta.caption, lyrics:meta.lyrics}) !== sha256)
+    const {model, duration, seed, sha256} = record.submitted;
+    if (renderDigest({model, duration, seed, tags:meta.caption, lyrics:meta.lyrics}) !== sha256)
       issues.push("submitted");
     if (!record.observed.master.fileSha256 || !fileSha256) issues.push("missing-file-digest");
     else if (fileSha256 !== record.observed.master.fileSha256) issues.push("audio");
@@ -24,6 +24,8 @@ function auditRecording(meta, pcm, record, fileSha256) {
     id:meta.id, attempt:meta.attempt, title:meta.title,
     evidence: !record ? "legacy-or-missing" : issues.length ? "mismatch" : "verified",
     issues, plan: issues.length ? null : record?.plan ?? null,
+    renderer: issues.length ? null : record?.renderer ?? null,
+    seed: issues.length ? null : record?.submitted.seed ?? null,
     lyrics: lyricEvidence(meta), seconds: +master.duration.toFixed(2),
     interiorSpreadDb: levels.length >= 10 ? +(q(.9)-q(.1)).toFixed(2) : null,
     sameDecode: record ? master.pcmSha256 === record.observed.master.pcmSha256 : null,

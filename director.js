@@ -441,7 +441,10 @@ function prompt(plan, request, recent, seconds, memory) {
               : "Let the reference lead the arrangement, bringing the request into its world.") +
           " Keep the requested feeling audible in the groove, performance and lyric tone without inventing a cause or story. Always respect explicit constraints. Never drift to an unrelated genre or force vocals onto an instrumental.",
     instrumental: plan.instrumental || undefined,
-    seconds,
+    seconds: plan.performanceSeconds ?? seconds,
+    performance: plan.performanceSeconds
+      ? "Shape the whole performance for that duration, including its ending. Preserve the requested vocal density. Describe changes in playing and singing in order in the caption. Name the sung language there for non-English vocals."
+      : undefined,
     recentSounds: plan.influence && !plan.route
       ? recent
           .slice(0, 4)

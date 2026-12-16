@@ -61,21 +61,23 @@ function lyricEvidence({lyrics, timings, timingStats}) {
 
 // Reconstruct the exact body with the immutable caption and lyric from meta.json.
 // The hash also catches later substitutions of those fields.
-function renderDigest({model, tags, lyrics, duration}) {
-  return digest(JSON.stringify({model, tags, lyrics, duration}));
+function renderDigest({model, tags, lyrics, duration, seed}) {
+  return digest(JSON.stringify({model, tags, lyrics, duration, seed}));
 }
 
-function saveEvidence(dir, meta, song, request, master, writer, faded) {
+function saveEvidence(dir, meta, song, request, master, writer, faded, {source, mastering, reported} = {}) {
   try {
     const {intent, chosenIdea, previousAttempt} = song;
     const record = {
       version: 1, trackId: meta.id, attempt: meta.attempt, tuningAt: meta.tuningAt,
       plan: {writer, direction: song.route, voice: song.voice, vocalRole: song.vocalRole,
-        intendedSec: song.duration, previousAttempt, effect: intent?.effect,
+        intendedSec: song.duration, writerSeconds: song.performanceSeconds ?? song.duration,
+        previousAttempt, effect: intent?.effect,
         carry: intent?.carry, change: intent?.change, pitch: intent?.pitch,
         arrangement: chosenIdea?.arrangement, rhythm: chosenIdea?.rhythm},
-      submitted: {model: request.model, duration: request.duration, sha256: renderDigest(request)},
-      observed: {master, faded, lyrics: lyricEvidence(meta)},
+      renderer: {catalog:song.renderer, reported},
+      submitted: {model: request.model, duration: request.duration, seed:request.seed, sha256: renderDigest(request)},
+      observed: {source, master, mastering, faded, lyrics: lyricEvidence(meta)},
     };
     const file = path.join(dir, "studio.json");
     fs.writeFileSync(file + ".tmp", JSON.stringify(record), { mode: 0o600 });

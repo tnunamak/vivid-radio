@@ -84,3 +84,10 @@ test("the offline audit never credits a different recording, lyric or attempt",(
   assert.equal(decoded.sameDecode,false);
   assert.equal(decoded.evidence,"verified");
 });
+
+test("seed zero is part of the recording identity and old unseeded digests still verify", () => {
+  const body = {model:"music", tags:"test", lyrics:"[Instrumental]", duration:180};
+  assert.equal(renderDigest(body), createHash("sha256").update(JSON.stringify(body)).digest("hex"));
+  assert.notEqual(renderDigest({...body,seed:0}), renderDigest(body));
+  assert.notEqual(renderDigest({...body,seed:0}), renderDigest({...body,seed:1}));
+});

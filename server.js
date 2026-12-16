@@ -268,7 +268,24 @@ async function chatJSON(system, user, maxTokens = 2500, cancel) {
   return JSON.parse(m[0]);
 }
 
+// Discover while the writer prepares a draft. A missing catalog must never
+// prevent the existing model alias from making a recording.
+const { identifyRenderer } = require("./renderer-profile");
+async function rendererProfile(cancel) {
+  try {
+    const r = await fetch(CONFIG.gatewayBase + "/v1/models", {
+      signal: within(1500,cancel), headers: {Authorization: "Bearer " + CONFIG.apiKey},
+    });
+    if (r.ok) return identifyRenderer(CONFIG.musicModel, await r.json());
+    await r.body?.cancel();
+  } catch { /* Optional gateway extension. */ }
+}
+
+const usesFlash = profile => profile?.workflow === "audio.generate.ace-music-v1-flash";
+const recordingDuration = seconds => Math.min(600, (seconds || CONFIG.songLenMin) + CONFIG.endingHeadroom);
+
 async function writeSong(directive, targetLen, cancel, recording = null, attempt) {
+  const profile = rendererProfile(cancel);
   const fast = (system, user) => chatJSONFast(system, user, cancel);
   const write = (system, user, maxTokens) => chatJSON(system, user, maxTokens, cancel);
   const pending = state.queue.map(trackInfo).filter(Boolean);
@@ -318,6 +335,11 @@ async function writeSong(directive, targetLen, cancel, recording = null, attempt
   journal.append("brief",tuning,attempt,{direction:plan.route,reading:tuning.sound?.essentials,
     voice:plan.voice,vocalRole:plan.vocalRole,targetSec:targetLen});
   if (!recording) setStage("writing", `writing a song${directive ? ` for "${directive.slice(0, 80)}"` : " in free play"}`);
+  plan.renderer = await profile;
+  // Flash writes the supplied duration into its arrangement plan, even when
+  // the caller intended the last 25 seconds only as room to finish.
+  if (usesFlash(plan.renderer)) plan.performanceSeconds = recordingDuration(targetLen);
+  cancel?.throwIfAborted();
   return compose(plan, directive, recent, targetLen, fast, write, write, reason =>
     journal.append("revision",tuning,attempt,{reason,stage:"writing"}));
 }
@@ -332,7 +354,8 @@ async function renderSong(request, cancel) {
   await checkService(res, "Recording");
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length < 10000) throw new Error("audio response too small");
-  return buf;
+  const model = res.headers.get("x-audio-model");
+  return {bytes:buf, reported: /^[a-z0-9_./:-]{1,160}$/i.test(model || "") ? model : undefined};
 }
 
 // ---------------------------------------------------------------- ffmpeg
@@ -349,7 +372,7 @@ const scores = require("./recording-score");
 const { fileDigest, lyricEvidence, measurePcm, saveEvidence } = require("./studio-evidence");
 async function measure(file, masterId) {
   const pcm = await scores.decode(file);
-  const result = measurePcm(pcm, Boolean(masterId));
+  const result = measurePcm(pcm, true);
   if (masterId) scores.prepare(masterId,file,pcm,result.pcmSha256);
   return result;
 }
@@ -481,32 +504,24 @@ async function makeCover(song, cancel) {
   return null;
 }
 
+const {masterAudio} = require("./mastering");
 async function postProcess(flacPath, id) {
   const mp3Path = path.join(TRACKS_DIR, id, "audio.mp3");
   let duration = 0;
-  let faded = false;
+  let faded = false, source, mastering;
   try {
-    const source = await measure(flacPath);
+    source = await measure(flacPath);
     duration = source.duration;
     const fullRms = source.rms, tailRms = source.tail;
-    if (fullRms > 0.01 && tailRms > fullRms * 0.55) {
-      const fadeLen = Math.min(8, duration * 0.15);
-      await run("ffmpeg", [
-        "-y", "-v", "error", "-i", flacPath,
-        "-af", `afade=t=out:st=${(duration - fadeLen).toFixed(2)}:d=${fadeLen.toFixed(2)},loudnorm=I=-14:TP=-1.5:LRA=11`,
-        "-codec:a", "libmp3lame", "-b:a", "256k", mp3Path,
-      ]);
-      faded = true;
-    } else {
-      await run("ffmpeg", ["-y", "-v", "error", "-i", flacPath,
-        "-af", "loudnorm=I=-14:TP=-1.5:LRA=11",
-        "-codec:a", "libmp3lame", "-b:a", "256k", mp3Path]);
-    }
+    faded = fullRms > 0.01 && tailRms > fullRms * 0.55;
+    const fadeLen = Math.min(8, duration * 0.15);
+    const fade = faded ? `afade=t=out:st=${(duration - fadeLen).toFixed(2)}:d=${fadeLen.toFixed(2)}` : "";
+    mastering = await masterAudio(flacPath, mp3Path, fade);
   } catch (e) {
     console.error("postProcess failed, keeping flac:", e.message || e);
-    return { file: flacPath, ext: "flac", faded: false, duration };
+    return { file: flacPath, ext: "flac", faded: false, duration, source };
   }
-  return { file: mp3Path, ext: "mp3", faded, duration };
+  return { file: mp3Path, ext: "mp3", faded, duration, source, mastering };
 }
 
 // ---------------------------------------------------------------- presence
@@ -888,8 +903,10 @@ async function finishTrack(tuning, song, attempt, cancel) {
   setStage("rendering", `recording "${song.title}"`);
   const request = {
     model: CONFIG.musicModel, tags: song.caption, lyrics: song.lyrics,
-    duration: Math.min(600, (song.duration || CONFIG.songLenMin) + CONFIG.endingHeadroom),
+    duration: recordingDuration(song.duration),
   };
+  if (usesFlash(song.renderer))
+    request.seed = crypto.randomBytes(4).readUInt32LE();
   const media = Promise.all([renderSong(request, cancel), makeCover(song, cancel)]);
   writeAhead(tuning, {...song,attempt});
   const [audio, cover] = await media;
@@ -901,7 +918,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
   const dir = path.join(TRACKS_DIR, id);
   fs.mkdirSync(dir, { recursive: true });
   const flacPath = path.join(dir, "audio.flac");
-  fs.writeFileSync(flacPath, audio);
+  fs.writeFileSync(flacPath, audio.bytes);
 
   if (cover) fs.writeFileSync(path.join(dir, "cover.png"), cover);
   setStage("mastering", `mastering "${song.title}"`);
@@ -968,7 +985,8 @@ async function finishTrack(tuning, song, attempt, cancel) {
   fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify(meta, null, 1));
   if (pp.file !== flacPath) fs.rmSync(flacPath, { force: true });
 
-  const evidence = saveEvidence(dir, meta, song, request, master, CONFIG.llmModel, pp.faded);
+  const evidence = saveEvidence(dir, meta, song, request, master, CONFIG.llmModel, pp.faded,
+    {source:pp.source, mastering:pp.mastering, reported:audio.reported});
   invalidateArchive();
   // Put the new request ahead of the previous programming, in creation order.
   const next = tuning === state.directive && tuning.at

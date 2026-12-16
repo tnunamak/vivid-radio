@@ -13,7 +13,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY --from=score-build /app/runtime/world/core ./runtime/world/core
-COPY song-form.js rotation.js studio-evidence.js recording-score.js server.js studio-log.js catalog.js room.js tv.js director.js music-research.js reference-search.js skip-votes.js lyric-alignment.js moments.js ./
+COPY mastering.js renderer-profile.js song-form.js rotation.js studio-evidence.js recording-score.js server.js studio-log.js catalog.js room.js tv.js director.js music-research.js reference-search.js skip-votes.js lyric-alignment.js moments.js ./
 COPY scripts/eval/recording.cjs ./scripts/eval/recording.cjs
 COPY public ./public
 COPY data ./data

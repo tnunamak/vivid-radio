@@ -42,16 +42,26 @@ test(
     );
     const caption =
       "A plucked violin line gives way to a rumbling bass and a high, surprisingly fragile solo.";
-    let render;
+    let render, writerBrief;
     const chatModels = [];
     const gateway = http.createServer(async (req, res) => {
       let raw = "";
       for await (const chunk of req) raw += chunk;
+      if (req.url.endsWith("/models")) return res.end(JSON.stringify({data:[
+        {id:"next-renderer",azizam_alias:true,azizam_resolves_to:{audio_generate:"ace-music-v1-flash"}},
+        {id:"ace-music-v1-flash",azizam_workflow:true,azizam_workflow_id:"audio.generate.ace-music-v1-flash",
+         azizam_intent:"audio.generate",azizam_backend:"comfyui",azizam_manifest_version:"0.1.0",private:"excluded"},
+      ]}));
       if (req.url.endsWith("/audio/generate")) {
+        res.setHeader("X-Audio-Model","changed-during-draft");
         render = JSON.parse(raw);
         return res.end(source);
       }
-      if (req.url.endsWith("/chat/completions")) chatModels.push(JSON.parse(raw).model);
+      if (req.url.endsWith("/chat/completions")) {
+        const {model,messages} = JSON.parse(raw);
+        chatModels.push(model);
+        if (model === "next-writer" && messages[1].content.includes('"performance":') && !writerBrief) writerBrief = messages[1].content;
+      }
       const song = { intent: {effect:"A private musical intention",pitch:0, extra:"excluded"}, title: "The Night Porter", caption, tags: ["club"], lyrics: "[Instrumental]" };
       res.end(
         JSON.stringify({
@@ -135,14 +145,22 @@ test(
       ["scripts/eval/recording.cjs",path.dirname(evidencePath)]));
     assert.equal(audit.evidence,"verified");
     assert.equal(audit.sameDecode,true);
+    assert.equal(audit.renderer.catalog.resolved,"ace-music-v1-flash");
+    assert.equal(audit.renderer.reported,"changed-during-draft");
+    assert.ok(Number.isInteger(audit.seed) && audit.seed>=0 && audit.seed<2**32);
+    assert.equal(evidence.observed.source.rmsDbfs3s.length,21);
+    assert.notEqual(evidence.observed.source.pcmSha256,evidence.observed.master.pcmSha256);
+    assert.doesNotMatch(JSON.stringify(state),/changed-during-draft|pcmSha256|rmsDbfs3s/);
     assert.equal(evidence.plan.effect,written.effect);
     assert.equal(evidence.plan.writer,"next-writer");
     assert.equal(evidence.observed.lyrics.status,"instrumental-request");
     assert.equal(evidence.observed.lyrics.matchedLines,null);
     assert.equal(evidence.submitted.duration,evidence.plan.intendedSec+25);
+    assert.equal(evidence.plan.writerSeconds, render.duration);
+    assert.ok(writerBrief.includes(`"seconds":${render.duration},`));
     const track = state.queue[0];
     assert.equal(evidence.submitted.sha256,require("./studio-evidence").renderDigest({
-      model:evidence.submitted.model, duration:evidence.submitted.duration, tags:track.caption, lyrics:track.lyrics,
+      model:evidence.submitted.model, duration:evidence.submitted.duration, seed:audit.seed, tags:track.caption, lyrics:track.lyrics,
     }));
     assert.doesNotMatch(JSON.stringify(evidence),/excluded|private request/);
     assert.equal(render.model, "next-renderer");
@@ -340,6 +358,7 @@ async function boot(t, { songs, stateJson, env = {}, respond }) {
   const gateway = http.createServer(async (req, res) => {
     let raw = "";
     for await (const chunk of req) raw += chunk;
+    if(req.url.endsWith("/models")) return res.writeHead(503).end();
     hits.push(req.url);
     if (respond) return respond(req.url, raw, res);
     // never answers well: the point is whether the station asks at all
@@ -583,6 +602,7 @@ test("one draft overlaps a blocked recording and retuning discards both", {timeo
   const r=await boot(t,{songs:[{id:a}],stateJson:{current:{id:a,startedAt:NOW()}},env:{QUEUE_TARGET:"2"},
     respond(url,raw,res){
       if(url.endsWith("/audio/generate")){
+        assert.equal(JSON.parse(raw).seed,undefined);
         if(++renders===1)return; // Only retuning can release this render.
         return res.end(audio);
       }
