@@ -131,8 +131,8 @@ def optimize(model, rows, out, device, checkpoint=None,deadline=None):
 def train(root,out):
     os.environ.update(HF_HUB_OFFLINE='1',UNSLOTH_DISABLE_STATISTICS='1',WANDB_DISABLED='true',
                       TOKENIZERS_PARALLELISM='false')
-    if os.environ.get('CUDA_VISIBLE_DEVICES')!='0':
-        raise ValueError('Pilot is isolated to GPU 0')
+    if os.environ.get('CUDA_VISIBLE_DEVICES') not in ('0','1'):
+        raise ValueError('Pilot requires exactly one GPU')
     from edition import read
     frozen=root/'frozen'
     meta=json.loads((frozen/'manifest.json').read_text())

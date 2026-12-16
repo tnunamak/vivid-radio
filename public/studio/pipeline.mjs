@@ -12,7 +12,7 @@ export const stages = [
     trace:t=>[['Selected direction',t.route],['Vocal role',t.vocalRole]]},
   {id:'write', group:'Make', name:'Write', makes:'Edited song', aliases:['writing'],
     how:'For vocal songs the studio can audition several ideas on paper. A writer develops one into lyrics and recording instructions. An editor can ask for repairs before recording.',
-    trace:t=>[['Written lyrics',t.lyrics]]},
+    trace:t=>[['Writer model',t.writerModel],['Written lyrics',t.lyrics]]},
   {id:'record', group:'Make', name:'Record', makes:'Raw take', aliases:['rendering'],
 
     how:'The music model turns lyrics and a caption into audio. Cover art can run in parallel, and the writer can prepare one extra draft even as the queue fills. That draft waits for an open slot before recording. These instructions describe intent. The performance may differ.',
@@ -46,6 +46,7 @@ function timingReport(stats) {
 }
 
 export const notes = [
+  ['8a07fa9','Keeping a draft ready','The writer can work ahead while the last recording slot fills.'],
   ['6a378d6','Following the words','A second recognizer can cover failed clips. Repairs keep existing highlights in place.'],
   ['987f392','Reading along','The player shows surrounding lyrics in softer type. Only confirmed lines light up.'],
   ['99e4008','Returning to a sound','The writer can revisit an idea without inheriting the last arrangement.'],

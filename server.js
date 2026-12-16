@@ -43,8 +43,11 @@ const CONFIG = {
 
 // A production fingerprint follows a recording through replays and upgrades.
 // Include the station glue conservatively. A UI-only change cannot change it.
+const writers = require("./writer-route");
 const studioVersion = require("./studio-evidence").studioVersion(CONFIG);
-const journal = require("./studio-log").createStudioLog(CONFIG.dataDir, studioVersion);
+const hostedVersion = require("./studio-evidence").studioVersion({...CONFIG,llmModel:"openrouter/"+writers.model,reasoningEffort:"off"});
+const currentShift = () => writers.readShift(CONFIG.dataDir);
+const journal = require("./studio-log").createStudioLog(CONFIG.dataDir, () => currentShift() ? hostedVersion : studioVersion);
 const TRACKS_DIR = path.join(CONFIG.dataDir, "tracks");
 const STATE_FILE = path.join(CONFIG.dataDir, "state.json");
 
@@ -201,17 +204,12 @@ async function checkService(response, service) {
   throw new ServiceFailure(service, response.status);
 }
 
-async function chatJSONFast(system, user, cancel) {
-  const res = await fetch(CONFIG.gatewayBase + "/v1/chat/completions", {
-    signal: within(90000, cancel),
-    method: "POST",
-    headers: { Authorization: "Bearer " + CONFIG.apiKey, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: "fast",
-      messages: [{ role: "system", content: system }, { role: "user", content: user }],
-      stream: false,
-    }),
-  });
+async function chatJSONFast(writer,system, user, cancel) {
+  const res = await writer.request({
+    model: "fast",
+    messages: [{ role: "system", content: system }, { role: "user", content: user }],
+    stream: false,
+  },within(90000,cancel));
   await checkService(res, "Writing");
   const d = await res.json();
   const m = d.choices[0].message.content.match(/\{[\s\S]*\}/) || d.choices[0].message.content.match(/\[[\s\S]*\]/);
@@ -246,7 +244,7 @@ const taste = JSON.parse(fs.readFileSync(path.join(__dirname, "data", "taste.jso
 const styleIndex = JSON.parse(fs.readFileSync(path.join(__dirname, "data", "style-index.json"), "utf8"));
 
 // ---------------------------------------------------------------- gateway
-async function chatJSON(system, user, maxTokens = 2500, cancel) {
+async function chatJSON(writer,system, user, maxTokens = 2500, cancel) {
   const body = {
     model: CONFIG.llmModel,
     messages: [
@@ -257,12 +255,7 @@ async function chatJSON(system, user, maxTokens = 2500, cancel) {
     stream: false,
   };
   if (CONFIG.reasoningEffort) body.reasoning_effort = CONFIG.reasoningEffort;
-  const res = await fetch(CONFIG.gatewayBase + "/v1/chat/completions", {
-    signal: within(90000, cancel),
-    method: "POST",
-    headers: { Authorization: "Bearer " + CONFIG.apiKey, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  const res = await writer.request(body,within(90000,cancel));
   await checkService(res, "Writing");
   const d = await res.json();
   const text = d.choices[0].message.content;
@@ -287,10 +280,10 @@ async function rendererProfile(cancel) {
 const usesFlash = profile => profile?.workflow === "audio.generate.ace-music-v1-flash";
 const recordingDuration = seconds => Math.min(600, (seconds || CONFIG.songLenMin) + CONFIG.endingHeadroom);
 
-async function writeSong(directive, targetLen, cancel, recording = null, attempt) {
+async function writeSong(writer,directive, targetLen, cancel, recording = null, attempt) {
   const profile = rendererProfile(cancel);
-  const fast = (system, user) => chatJSONFast(system, user, cancel);
-  const write = (system, user, maxTokens) => chatJSON(system, user, maxTokens, cancel);
+  const fast = (system, user) => chatJSONFast(writer,system, user, cancel);
+  const write = (system, user, maxTokens) => chatJSON(writer,system, user, maxTokens, cancel);
   const pending = state.queue.map(trackInfo).filter(Boolean);
   const recent = [
     recording && {...recording, directive, tuningAt:state.directive.at},
@@ -770,7 +763,13 @@ async function draft(tuning, cancel, recording) {
   const attempt = crypto.randomBytes(8).toString("hex");
   journal.append("start",tuning,attempt);
   try {
-    const song = await writeSong(tuning.text, targetLen, cancel, recording, attempt);
+    const shift=currentShift();
+    const writer=writers.route(CONFIG,shift);
+    const song = await writeSong(writer,tuning.text, targetLen, cancel, recording, attempt);
+    if (song) {
+      song.writerModel=writer.name;
+      song.producerVersion=shift ? hostedVersion : studioVersion;
+    }
     journal.append(song && !cancel.aborted ? "written" : "discarded", tuning, attempt,
       {title:song?.title,caption:song?.caption,direction:song?.route,
         previousAttempt:song?.previousAttempt, effect:song?.intent?.effect,
@@ -917,7 +916,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
     title: song.title,
     timingMethod: lyricTiming.method,
     caption: song.caption, family: song.family,
-    studioVersion, vocalDirection:song.vocalDirection,
+    studioVersion:song.producerVersion, writerModel:song.writerModel, vocalDirection:song.vocalDirection,
     attempt, route:song.route, vocalRole:song.vocalRole, reading:tuning.sound?.essentials,
     references:song.references,
     libraryTags:song.anchor?.tags, libraryCatalogGenre:song.anchor?.catalogGenre, timingStats,
@@ -937,7 +936,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
   fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify(meta, null, 1));
   if (pp.file !== flacPath) fs.rmSync(flacPath, { force: true });
 
-  const evidence = saveEvidence(dir, meta, song, request, master, CONFIG.llmModel, pp.faded,
+  const evidence = saveEvidence(dir, meta, song, request, master, song.writerModel, pp.faded,
     {source:pp.source, mastering:pp.mastering, reported:audio.reported});
   invalidateArchive();
   // Put the new request ahead of the previous programming, in creation order.
@@ -947,7 +946,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
   else state.queue.splice(next, 0, id);
   const alignment = evidence?.observed.lyrics ?? lyricEvidence(meta);
   const measured = timings?.filter(l=>l.measured);
-  journal.append("queued",tuning,attempt,{trackId:id,title:song.title,
+  journal.append("queued",tuning,attempt,{studioVersion:meta.studioVersion,trackId:id,title:song.title,
     durationSec:meta.durationSec,lyricsLines:alignment.writtenLines,alignment:alignment.status,
     matchedLines:alignment.matchedLines,instrumental:alignment.status === "instrumental-request",
     failedWindows:timingStats.failedWindows,reason:alignment.status === "failed" ? "transcription failed" : undefined,
@@ -1040,7 +1039,7 @@ function upcomingProjection() {
   const backfill = reservePicks(CONFIG.reserveTarget - fresh.length).map((id) => ({ id, reserve: true }));
   return [...fresh, ...backfill];
 }
-function studioReport(now, upcoming) {
+function studioReport(now, upcoming, shift) {
   const ready = upcoming.filter((u) => !u.reserve).length;
   const base = { stage: studio.stage, since: studio.since, detail: studio.detail };
   // the loop re-labels the studio every few seconds; a lapsed audience is visible sooner
@@ -1049,7 +1048,7 @@ function studioReport(now, upcoming) {
       since: studio.stage === "paused" ? studio.since : (lastSeen ? lastSeen + CONFIG.idleGraceMs : now) });
   }
   return {
-    ...base, studioVersion,
+    ...base, studioVersion:shift ? hostedVersion : studioVersion,
     production: {
       activeSec: Math.floor(production.activeMs / 1000), producedSec: production.producedSec,
       completed: production.completed, rejected: production.rejected, failed: production.failed,
@@ -1087,14 +1086,16 @@ app.get("/api/state", (req, res) => {
     firstAir: state.current.firstAir ?? null,
     elapsedSec: (Date.now() - state.current.startedAt) / 1000,
   }) : null;
+  const shift=currentShift();
   res.json({
     serverNow: Date.now(),
     room: room.snapshot(state.current, req.get("X-Jam-Listener"), req.query.preview !== "1"),
     station: {
       name: "Jellyfish Jam",
       musicModel: CONFIG.musicModel,
-      llmModel: CONFIG.llmModel,
-      reasoningEffort: CONFIG.reasoningEffort || null,
+      llmModel: shift ? writers.model : CONFIG.llmModel,
+      hostedUntil: shift?.end,
+      reasoningEffort: shift ? null : CONFIG.reasoningEffort || null,
       songLengths: [CONFIG.songLenMin, CONFIG.songLenMax],
       queueTarget: CONFIG.queueTarget,
       songsReady: state.queue.length,   // fresh studio songs only; see studio and queue[].reserve
@@ -1125,7 +1126,7 @@ app.get("/api/state", (req, res) => {
     audience: audience.report(cur?.id,req.query.preview==="1"?null:listener),
     listeners: listeners.map((l) => ({ name: l.name, songCount: l.songs.length, addedAt: l.addedAt })),
     queue: upcoming.map(({ id, reserve }) => ({ ...trackInfo(id), reserve, encore:reserve && state.likes[id]>=2 && state.history.some(h=>h.id===id && h.airedAt) })),
-    studio: studioReport(now, upcoming),
+    studio: studioReport(now, upcoming, shift),
     history: state.history.filter((h,i,all)=>all.findIndex(other=>other.id===h.id)===i).slice(0, 24).map((h) =>
       Object.assign(trackInfo(h.id) || {}, { airedAt: h.airedAt })).filter((t) => t.id),
     events: state.events.slice(-30),

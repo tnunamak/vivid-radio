@@ -953,3 +953,40 @@ test("common word coincidences fail, but a short response beside a phrase surviv
   assert.deepEqual(repair(old,lines),[old[0],old[1],lines[2]]);
   assert.deepEqual(repair(old,lines.slice(1)),old);
 });
+
+test("an overnight writing shift expires and cannot send gateway credentials to OpenRouter",async t=>{
+  const {route,readShift,model}=require("./writer-route");
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"writer-route-"));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const file=path.join(dir,"writer-shift.json");
+  const start=Date.now(),end=start+60000;
+  const cfg={llmModel:"default",gatewayBase:"http://gateway",apiKey:"local-only"};
+  const shift={start,end,key:"sk-or-test"};
+  fs.writeFileSync(file,JSON.stringify(shift),{mode:0o600});
+  assert.equal(readShift(dir,start-1),undefined);
+  assert.equal(readShift(dir,end),undefined);
+  assert.deepEqual(readShift(dir,start),shift);
+  const hosted=route(cfg,readShift(dir,start));
+  fs.chmodSync(file,0o644);
+  assert.equal(readShift(dir,start),undefined);
+  const local=route(cfg,readShift(dir,end));
+  for(const name of ["default","fast"]){
+    const body={model:name,messages:[],reasoning_effort:"xhigh",stream:false};
+    await hosted.request(body,null,(url,options)=>{
+      assert.equal(url,"https://openrouter.ai/api/v1/chat/completions");
+      assert.equal(options.headers.Authorization,"Bearer "+shift.key);
+      assert.equal(options.redirect,"error");
+      const sent=JSON.parse(options.body);
+      assert.equal(sent.model,model);
+      assert.equal(sent.provider.data_collection,"deny");
+      assert.equal(sent.provider.max_price.completion,0.2);
+      assert.equal(sent.reasoning_effort,undefined);
+    });
+    await local.request(body,null,(url,options)=>{
+      assert.equal(url,"http://gateway/v1/chat/completions");
+      assert.equal(options.headers.Authorization,"Bearer local-only");
+      assert.deepEqual(JSON.parse(options.body),body);
+    });
+  }
+  await assert.rejects(route(cfg,{...shift,end:start-1}).request({}),/ended/);
+});
