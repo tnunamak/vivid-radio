@@ -1019,3 +1019,16 @@ test("Persian recovery rejects ambiguous returns, missing clips and competing li
   unchanged([anchor,line],[{...clip,start:4}]);
   unchanged([anchor,{...line,text:"نترس"}],[{...clip,text:"نترس"}]);
 });
+
+test("a well-attested slow line can span two adjacent clips, never a missing clip",()=>{
+  const {timingFor}=require("./lyric-timing");
+  const song={lyrics:"six clicks then silence then the hallway with the light off"};
+  const first={start:24,end:30,text:"Six clicks, then silence."};
+  const last={start:30,end:36,text:"In the hallway with the light off, I count the"};
+  const line=(a,b)=>timingFor(song,[a,b])[0];
+  assert.deepEqual(line(first,last),{text:song.lyrics,measured:true,start:24,end:34.2});
+  assert.equal(line({...first,start:24,end:28},last).measured,false);
+  assert.equal(line({...first,text:"six clicks then silence"}, {...last,text:"And a thousand strangers with the light off"}).measured,false);
+  assert.equal(timingFor({lyrics:"I'm not waiting up"},[
+    {start:0,end:6,text:"I'm not who you thought I was"},{start:6,end:12,text:"waiting up"}])[0].measured,false);
+});

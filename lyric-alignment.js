@@ -73,7 +73,15 @@ function alignLines(lyrics, segments, confirm = false) {
     if (count === 1 ? !anchored.has(index) : match.length < Math.max(2, Math.ceil(count * 0.5))) continue;
     const start = match[0].start,
       end = match.at(-1).end;
-    if (end <= start || end - start > Math.max(8, count * 0.9)) continue;
+    if (end <= start) continue;
+    if (end - start > Math.max(8, count * 0.9)) {
+      // Slow lines can fill two six-second clips. Require nearly every
+      // written AND heard word, with no hole in the recording between them.
+      if (!confirm || end - start > 12 || count < 8 || match.length < count - 1) continue;
+      const first = heard.indexOf(match[0]), last = heard.indexOf(match.at(-1));
+      if (last - first + 1 > match.length + 1) continue;
+      if (heard.slice(first + 1,last + 1).some((w,i) => w.start - heard[first+i].end > .001)) continue;
+    }
     Object.assign(lines[index], { start: +start.toFixed(2), end: +end.toFixed(2), measured: true });
   }
   if (confirm) {
