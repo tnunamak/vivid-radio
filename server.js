@@ -102,8 +102,8 @@ function emit(kind, text) {
 
 // ---------------------------------------------------------------- listeners
 // Anyone can paste a playlist link (YouTube/Spotify) or a list of songs.
-// We extract real tracks, then run them through the same style-understanding
-// pass so their taste becomes a template source the station can mix in.
+// Keep the submitted credits. Legacy generated tags have no supporting evidence.
+// Only catalog-backed shelves can contribute genres.
 const LISTENERS_FILE = path.join(CONFIG.dataDir, "listeners.json");
 let listeners = [];
 try { listeners = JSON.parse(fs.readFileSync(LISTENERS_FILE, "utf8")); } catch { /* first run */ }
@@ -203,34 +203,16 @@ async function chatJSONFast(system, user, cancel) {
   return JSON.parse(m[0]);
 }
 
-const STYLE_SYSTEM =
-  "You tag songs for a music AI. Given lines of songs, return JSON array of " +
-  '{"title": string, "artist": string, "tags": [3-6 lowercase music style descriptors]} ' +
-  "(genre, mood, instruments, tempo, vocals). Split 'Artist - Title' lines. " +
-  "If a line names one artist with many songs, tag each generically. JSON only.";
-
 async function ingestListener(name, input) {
   const titles = await extractTitles(input);
   if (!titles.length) throw new Error("no tracks found in that input");
   emit("listener", `Indexing ${name}'s taste — ${titles.length} tracks`);
-  const songs = [];
-  for (let i = 0; i < titles.length; i += 40) {
-    const batch = titles.slice(i, i + 40);
-    let tagged;
-    try {
-      tagged = await chatJSONFast(STYLE_SYSTEM, batch.map((t, j) => `${j + 1}. ${t}`).join("\n"));
-    } catch {
-      tagged = batch.map((t) => ({ title: t, artist: "", tags: [] }));
-    }
-    if (!Array.isArray(tagged)) tagged = [tagged];
-    for (const t of tagged) {
-      if (t && t.title) songs.push({
-        title: String(t.title).slice(0, 90),
-        artist: String(t.artist || "").slice(0, 60),
-        tags: Array.isArray(t.tags) ? t.tags.slice(0, 6).map((x) => String(x).toLowerCase()) : [],
-      });
-    }
-  }
+  // Preserve bare titles as such. A missing credit or genre is unknown.
+  const songs = titles.map(line => {
+    const pair = line.match(/^(.+?)\s+[-–—]\s+(.+)$/u);
+    return {artist: (pair?.[1] || "").trim().slice(0,60),
+      title: (pair?.[2] || line).trim().slice(0,90), tags: []};
+  });
   listeners = listeners.filter((l) => l.name.toLowerCase() !== String(name).toLowerCase());
   listeners.push({ name: String(name).slice(0, 40), source: String(input).slice(0, 300), songs, addedAt: Date.now() });
   saveListeners();
@@ -286,7 +268,7 @@ async function writeSong(directive, targetLen, cancel, recording = null, attempt
   ].filter(Boolean).filter((t,i,tracks)=>tracks.findIndex(other=>other.id===t.id)===i);
   for (const track of recent) track.liked = Boolean(state.likes[track.id]);
   const guest = findListener(directive);
-  const references = (guest?.songs || []).map(s => ({...s, source: guest.name + "'s taste"}));
+  const references = (guest?.songs || []).map(s => ({title:s.title, artist:s.artist, tags:guest.source==="quick" ? s.tags : [], source: guest.name + "'s taste"}));
   const tuning = state.directive;
 
   if (directive && !tuning.sound) {
@@ -313,6 +295,13 @@ async function writeSong(directive, targetLen, cancel, recording = null, attempt
   }
   if (tuning !== state.directive) return null;
   const plan = program(styleIndex.songs, recent, directive, references, Math.random, tuning);
+  // Only the selected library credit leaves the server, never a shelf or listener.
+  if (plan.anchor?.artist && plan.anchor.title && process.env.LIBRARY_LOOKUP !== "off") {
+    const [record] = await searchReferences([plan.anchor], cancel);
+    if (tuning !== state.directive) return null;
+    if (record?.genre) plan.anchor = {...plan.anchor,
+      tags:[...new Set([...plan.anchor.tags, record.genre])], catalogGenre:record.genre};
+  }
   journal.append("brief",tuning,attempt,{direction:plan.route,reading:tuning.sound?.essentials});
   if (!recording) setStage("writing", `writing a song${directive ? ` for "${directive.slice(0, 80)}"` : " in free play"}`);
   return compose(plan, directive, recent, targetLen, fast, write, write, reason =>
@@ -930,7 +919,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
     caption: song.caption, family: song.family,
     attempt, route:song.route, reading:tuning.sound?.essentials,
     references:tuning.sound?.records?.map(({artist,title})=>({artist,title})),
-    libraryTags:song.anchor?.tags, timingStats,
+    libraryTags:song.anchor?.tags, libraryCatalogGenre:song.anchor?.catalogGenre, timingStats,
     referenceFamily: song.referenceFamily,
     art: song.art, tuningAt: tuning.at, influence: song.influence,
     tags: song.tags,

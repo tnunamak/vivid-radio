@@ -73,7 +73,7 @@ test(
         LLM_MODEL: "next-writer",
         MUSIC_MODEL: "next-renderer",
         AZIZAM_API_KEY: "fixture",
-        AZIZAM_BASE: "http://127.0.0.1:" + gateway.address().port,
+        LIBRARY_LOOKUP:"off", AZIZAM_BASE: "http://127.0.0.1:" + gateway.address().port,
       },
     });
     t.after(async () => {
@@ -323,7 +323,7 @@ async function boot(t, { songs, stateJson, env = {}, respond }) {
   const child = spawn(process.execPath, ["server.js"], {
     cwd: __dirname,
     env: { ...process.env, DATA_DIR: root, PORT: "0", AZIZAM_API_KEY: "fixture",
-      AZIZAM_BASE: "http://127.0.0.1:" + gateway.address().port, ...env },
+      LIBRARY_LOOKUP:"off", AZIZAM_BASE: "http://127.0.0.1:" + gateway.address().port, ...env },
   });
   t.after(async () => {
     if (child.exitCode === null) { child.kill(); await once(child, "exit"); }
@@ -588,7 +588,11 @@ test("one draft overlaps a blocked recording and retuning discards both", {timeo
 test("a rejected draft reports a safe reason and never reaches recording", {timeout:12000}, async t=>{
   let writes=0;
   const a=idOf(1);
-  const r=await boot(t,{songs:[{id:a}],stateJson:{current:{id:a,startedAt:NOW()}},env:{QUEUE_TARGET:"1"},
+  // Exercise lyric rejection on a vocal draft. Free play can legitimately
+  // select a wordless arrangement before the lyric reviewer ever runs.
+  const directive={text:"a sung ballad",at:NOW(),influence:0,readingVersion:5,
+    sound:{essentials:"a sung ballad",routes:[{brief:"solo singer",voice:"sung"}]}};
+  const r=await boot(t,{songs:[{id:a}],stateJson:{directive,current:{id:a,startedAt:NOW()}},env:{QUEUE_TARGET:"1"},
     respond(url,raw,res){
       const {messages,model}=JSON.parse(raw);
       const reply=model==="fast"?{}:messages[0].content.includes("last songwriter")?
@@ -689,4 +693,19 @@ test("free play keeps neutral reserve order, defers exact duplicates, and never 
     env: { QUEUE_TARGET: "1", RESERVE_TARGET: "2" },
   });
   assert.deepEqual((await only.read(lone)).queue.map((q) => q.id), [x, y]);
+});
+
+test("private Back restarts, then walks aired songs even as the live history moves", () => {
+  const page = fs.readFileSync("public/index.html","utf8");
+  const choose = new Function(page.match(/function previousChoice[\s\S]*?^}/m)[0]+";return previousChoice")();
+  const live={id:"now",startedAt:12}, a={id:"A",airedAt:8}, b={id:"B",airedAt:4};
+  const history=[{id:"unplayed"},a,b];
+  const restart=choose(live, history, 3);
+  assert.deepEqual(restart,[live,a,b]);
+  assert.deepEqual(choose(live, history, 0),[a,b]);
+  const back=choose(live, [live,...history], 0, restart);
+  assert.deepEqual(back,[a,b]);
+  assert.deepEqual(choose(a, [], 0, back),[b]);
+  assert.equal(choose(b, history, 0),null);
+  assert.deepEqual(choose(b, history, 20),[b]);
 });

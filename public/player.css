@@ -82,10 +82,10 @@
   right: 62px;
 }
 .shell .deckpanel .face {
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   align-items: center;
 }
-.face :is(#archiveBtn, #consoleTab, #playBtn, #skipBtn, #send) {
+.face :is(#archiveBtn, #consoleTab, #previousBtn, #playBtn, #skipBtn, #send) {
   position: static;
   grid-column: auto;
   grid-row: 1;
@@ -108,7 +108,7 @@
   letter-spacing: 0;
   text-transform: none;
 }
-.face :is(#archiveBtn, #consoleTab, #playBtn, #skipBtn, #send) svg {
+.face :is(#archiveBtn, #consoleTab, #previousBtn, #playBtn, #skipBtn, #send) svg {
   width: 23px;
   height: 23px;
   margin: 0;
@@ -119,15 +119,16 @@
 .face #consoleTab {
   grid-column: 2;
 }
+.face #previousBtn { grid-column: 3; }
 .face #playBtn {
-  grid-column: 3;
+  grid-column: 4;
   color: #ffbe92;
 }
 .face #skipBtn {
-  grid-column: 4;
+  grid-column: 5;
 }
 .face #send {
-  grid-column: 5;
+  grid-column: 6;
 }
 .face #send[hidden],
 #playBtn svg,
@@ -795,3 +796,6 @@ button:disabled { cursor: default; }
   #nextChip { font-size: 12px; }
   #console .studio { padding: 9px 10px; }
 }
+#sheetFrom details { margin-top: 12px; }
+#sheetFrom summary { cursor: pointer; }
+#sheetFrom a { display:inline-block; color:#ffd2ae; padding:8px 12px 8px 0; }

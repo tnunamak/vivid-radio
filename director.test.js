@@ -658,7 +658,9 @@ test("a library artist hit cannot silence singers or flatten the station", async
 test("inferred library tags alone never require an instrumental, even on exact title",()=>{
   const index=require("./data/style-index.json");
   const i=index.songs.findIndex(t=>t.artist==="thủy"&&t.title==="fairy godmother");
-  assert.ok(i>=0 && !index.songs[i].tags.includes("instrumental") && !index.buckets.instrumental.includes(i));
+  assert.ok(i>=0 && !index.songs[i].tags.includes("instrumental") && !index.buckets.instrumental?.includes(i));
+  assert.deepEqual(index.songs[i].tags,["vocals"]);
+  assert.ok(index.songs.every((t,j)=>j===i||!t.tags.length));
   const bad=[{...index.songs[i],tags:["instrumental","ambient"]}];
   for(const request of ["","thuy","fairy godmother","eric404 and thuy"]) {
     const plan=program(bad,[],request);
@@ -675,4 +677,15 @@ test("a malformed reading can recover, and a wordless intro allows singing later
   });
   assert.equal(calls,2);
   assert.equal(program(songs,[],request,[],random,{sound}).instrumental,false);
+});
+
+test("light touch uses a verified matching track genre and leaves a namesake alone", () => {
+  const track={artist:"Aster",title:"Open",tags:[],source:"Liked Songs"};
+  const sound={tags:["bluegrass"],routes:[{brief:"a new song",voice:"sung"}],
+    records:[{artist:"Aster",title:"Open",genre:"Bluegrass"}]};
+  const plan=s=>program([s],[],"Aster",[],()=>0,{sound});
+  assert.deepEqual(plan(track).anchor.tags,["Bluegrass"]);
+  assert.equal(plan({...track,artist:"Other"}).anchor,undefined);
+  assert.equal(plan({...track,title:"Other"}).anchor,undefined);
+  assert.deepEqual(track.tags,[]);
 });

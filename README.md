@@ -19,8 +19,10 @@ Live: https://jellyfishjam.vivid.fish (alias: https://radio.vivid.fish)
    is missing from the library, only a matching tag can come through.
    In free play the station picks a reference from Tim’s YouTube
    library. It weighs a listener request, guest references and recent likes,
-   and avoids repeating the same records and sounds. The index uses inferred
-   descriptions of songs. It does not analyze the source recordings.
+   and avoids repeating the same records and sounds. The index keeps playlist credits and listener-confirmed attributes.
+   A selected library anchor with an artist and title can get a genre from
+   an exact Apple catalog match (disable with `LIBRARY_LOOKUP=off`).
+   Unknown attributes stay empty. The station does not analyze the source recordings.
 2. **Write the arrangement.** The station remembers the requested sound.
    Each vocal song gets three fresh ideas pairing a sung hook with a musical
    response. The station plans several musical directions per tuning. Each draft
@@ -70,7 +72,7 @@ arrangement brief.
   are creative instructions, not measured ratios of audio.
 - **Listeners' taste** — paste a Spotify username, a Spotify/YouTube playlist
   link, or a plain list of songs (no credentialed APIs — public pages are
-  scraped). Tracks are extracted, style-tagged, and stored; retune with
+  scraped). Track credits are stored without guessing styles; retune with
   "mix in \<name\>'s taste" to blend their shelf into the templates.
 - **Replay and share** — share the song, optionally choose a timestamp or make a 15-second
   portrait film on supported browsers. The last 160 distinct shared recordings
@@ -169,7 +171,7 @@ This is a private listening test. It neither sends feedback nor trains a model.
 ```sh
 vana fetch youtube
 python3 scripts/build_taste.py
-AZIZAM_API_KEY=… python3 scripts/index_styles.py
+python3 scripts/index_styles.py
 ```
 
 Then commit — the station picks the new index up on restart.

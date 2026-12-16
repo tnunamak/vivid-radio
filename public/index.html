@@ -577,7 +577,7 @@
   #console #castStatus a{color:var(--sand);text-decoration:underline}
   #airTV{width:100%;aspect-ratio:16/9}
 </style>
-<link rel="stylesheet" href="/player.css?v=18">
+<link rel="stylesheet" href="/player.css?v=19">
 <link rel="stylesheet" href="/library.css">
 <link rel="stylesheet" href="/crowd.css">
 </head>
@@ -666,6 +666,7 @@
       <section class="deckpanel">
         <div class="face">
 <button class="archbtn" id="archiveBtn" aria-label="Station and history" title="Live station and history"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v6h6M3.8 9a9 9 0 1 1 .4 7M12 7v5l3 2"/></svg><span hidden id="archCount"></span><span>Station</span></button><button class="consoleTab" id="consoleTab" title="Your library" aria-label="Your library" aria-controls="console" aria-expanded="false"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16M9 4v16M14 5l5-1 3 15-5 1zM16 14l5-1"/></svg><span>Library</span></button><button id="send" aria-label="Share song" title="Share song" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 8 5-5 5 5M12 3v12M5 11H3.5v8A2 2 0 0 0 5.5 21h13a2 2 0 0 0 2-2v-8H19"/></svg><span>Share</span></button>
+          <button type="button" id="previousBtn" title="Restart privately · press again for the previous song" aria-label="Restart or play previous song privately"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M5 5v14M19 5 8 12l11 7Z"/></svg><span>Back</span></button>
           <button class="playbtn" id="playBtn" title="Play / pause" aria-label="Play"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path class="resume" fill="currentColor" stroke="none" d="M6 3.8Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z"/><path class="pause" stroke-width="4.1" d="M8 5.5v13M16 5.5v13"/></svg><svg class="speaker" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="soundOn" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="soundOff" d="m16 9 6 6m0-6-6 6"/></svg><span id="playLabel">Mute</span></button>
           <button class="ghost" id="skipBtn" title="Vote to skip" aria-label="Vote to skip"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l11 7-11 7z" fill="currentColor"/><path d="M19 5v14" stroke-width="2.5"/></svg><span id="skipLabel">Vote skip</span></button>
 
@@ -1145,7 +1146,7 @@ function render(state) {
     $("npNote").textContent = cur.note || "";
     const t0 = cur.templates && cur.templates[0];
     $("npFrom").innerHTML = t0
-      ? `grown from <b>${escapeHtml(t0.title)}</b> — ${escapeHtml(t0.artist)} · from “${escapeHtml(t0.source)}”${cur.templates.length > 1 ? ` +${cur.templates.length - 1} more templates` : ""}`
+      ? `Library reference · <b>${escapeHtml(t0.title)}</b> — ${escapeHtml(t0.artist)} · from “${escapeHtml(t0.source)}”${cur.templates.length > 1 ? ` +${cur.templates.length - 1} more templates` : ""}`
       : "";
     // like button
     const lb = $("likeBtn");
@@ -1295,7 +1296,7 @@ function render(state) {
     setCounter($("tubeFaded"), s.stats.faded, "faded");
   }
   $("foot").textContent =
-    `jellyfish jam · ${s.tasteSummary.indexedSongs} songs indexed · ${s.tasteSummary.styleBuckets} style buckets · ` +
+    `jellyfish jam · ${s.tasteSummary.indexedSongs} songs indexed · ` +
     `music by ${s.musicModel}${s.reasoningEffort ? " @ " + s.reasoningEffort : ""} · lyrics by ${s.llmModel}`;
 
   castLoadCurrent(false);
@@ -1315,6 +1316,18 @@ function lyricLineAt(t, time) {
   return -1;
 }
 
+// Session-only observations. Keep listening history off the server.
+const lyricViews = new Map();
+function observeLyrics(t, index, ledge) {
+  if (!t?.id || audio.paused || document.hidden || !$("sheet").hidden || !$("console").hidden ||
+      document.body.classList.contains("immersive")) return;
+  if (!lyricViews.has(t.id)) {
+    if (lyricViews.size >= 80) lyricViews.delete(lyricViews.keys().next().value);
+    lyricViews.set(t.id, new Set());
+  }
+  const seen=lyricViews.get(t.id);
+  if (index>=0 && !seen.has(index) && ledge.getClientRects().length) seen.add(index);
+}
 let lyrCache = { li: -2, track: null };
 let joinedToast = false, joinProbe = false;
 function updateLyrics() {
@@ -1333,6 +1346,7 @@ function updateLyrics() {
     }
 
   }
+  observeLyrics(t,li,ledge);
   // the toast is about JOINING mid-song, not about elapsed listening: probe
   // the playhead once, on the first playing frame, and only if it starts late
   if (!joinProbe && mode === "live" && !audio.paused) {
@@ -1373,9 +1387,43 @@ function openDetail(t) {
   $("sheetNote").textContent = t.note || t.notes || "";
   $("scoreNotes").hidden = !t.caption;
   $("scoreNotes").open = false;
-  $("scoreCaption").textContent = t.caption || "";
-  const from = (t.templates || []).map((x) => `"${x.title}" — ${x.artist} (from "${x.source}")`).join("\n");
-  $("sheetFrom").textContent = from ? "grown from:\n" + from : "";
+  $("scoreCaption").textContent = t.caption ? "Recording prompt · " + t.caption : "";
+  const from = $("sheetFrom");
+  const info = [];
+  if (t.directive) info.push("Requested · " + t.directive);
+  if (t.route) info.push("This song’s direction · " + t.route);
+  if (t.libraryTags?.length) info.push("Library cues given to the writer · " + t.libraryTags.join(", ") +
+    (t.libraryCatalogGenre ? " (Apple genre · " + t.libraryCatalogGenre + ")" : ""));
+  if (t.timings?.length) {
+    const seen = lyricViews.get(t.id);
+    const synced = t.timings.filter(l=>l.measured).length;
+    info.push("Lyrics · " + synced + " of " + t.timings.length + " lines synced" +
+      (seen ? " · " + seen.size + " shown on this screen this session" : "") +
+      (t.timingStats?.failedWindows ? " · " + t.timingStats.failedWindows + " audio windows missed" : ""));
+  }
+  from.textContent = info.join("\n");
+  const refs = new Map();
+  for(const r of t.templates || []) refs.set(r.artist+" "+r.title, "Library · "+r.title+" — "+r.artist);
+  for(const r of t.references || []) if(!refs.has(r.artist+" "+r.title))
+    refs.set(r.artist+" "+r.title, "Catalog · "+r.title+" — "+r.artist);
+  if(refs.size){
+    const details=document.createElement("details"), summary=document.createElement("summary");
+    summary.textContent="Find references ("+refs.size+")";
+    details.append(summary);
+    for(const [term,label] of refs){
+      const row=document.createElement("p");
+      row.textContent=label+"\n";
+      for(const [name,base] of [["Spotify","https://open.spotify.com/search/"],["YouTube Music","https://music.youtube.com/search?q="]]){
+        const link=document.createElement("a");
+        link.href=base+encodeURIComponent(term);
+        link.textContent=name;
+        link.target="_blank"; link.rel="noopener noreferrer";
+        row.append(link,"  ");
+      }
+      details.append(row);
+    }
+    from.append(details);
+  }
   const sl = $("sheetLyrics");
   sl.textContent = "";
   sl.dir = "auto";
@@ -1587,7 +1635,33 @@ function updatePlayBtn() {
 
 }
 
+// Freeze the aired order on the first press. Polls can replace or reorder history.
+let backTrail = null;
+function previousChoice(track, history, seconds, trail) {
+  if (!track) return null;
+  if (!trail || trail[0]?.id !== track.id) {
+    const aired = history.filter(t=>t.airedAt);
+    const index = track.startedAt ? -1 : aired.findIndex(t=>t.id===track.id);
+    trail = [track,...aired.slice(index+1).filter(t=>t.id!==track.id)];
+  }
+  if (seconds >= 3) return trail;
+  return trail.length > 1 ? trail.slice(1) : null;
+}
+function previousTrack() {
+  if(castSession || !$("airTV").hidden) return jamToast("Stop casting to replay privately.");
+  const track=currentTrack();
+  if(!track) return;
+  const seconds=mode==="live" && (audio.paused || playingId!==track.id) ? track.elapsedSec : audio.currentTime;
+  const choice=previousChoice(track,state?.history || [],seconds,backTrail);
+  if(!choice) return jamToast("No earlier song in recent history.");
+  window.jamLibrary?.stop();
+  playArchive(choice[0]);
+  backTrail=choice;
+  jamToast(choice[0]===track ? "Private replay · Back again for previous" : "Private replay · "+choice[0].title);
+}
+$("previousBtn").onclick=previousTrack;
 function setMode(m) {
+  backTrail=null;
   mode = m;
   archiveTrack = m === "archive" ? archiveTrack : null;
   if (m === "live") {
@@ -1598,6 +1672,7 @@ function setMode(m) {
   if (state) render(state);
 }
 function playArchive(t, start = 0) {
+  backTrail=null;
   if(castSession || !$("airTV").hidden)stopCast("Replay on this device");
   if(mode==="live") leaveRoom();
   audio.muted=false;
@@ -2252,6 +2327,7 @@ function setMediaSession(t) {
   ms.setActionHandler("play", () => { wantsAudio = true; slept = false; if(castCtrl){if(castPlayer.isPaused)castCtrl.playOrPause();}else audio.play(); });
   ms.setActionHandler("pause", () => { if(castCtrl){if(!castPlayer.isPaused)castCtrl.playOrPause();}else{wantsAudio=false; audio.pause();} });
   ms.setActionHandler("nexttrack", () => $("skipBtn").click());
+  try { ms.setActionHandler("previoustrack",previousTrack); } catch {}
 }
 
 /* ------------------------------------------------------------ state loop */
