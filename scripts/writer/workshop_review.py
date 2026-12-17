@@ -8,7 +8,7 @@ import sys
 
 from ballots import spans
 from train import sha
-from workshop import REQUESTS
+from workshop import REQUESTS, TOPLINE_SHA
 
 
 def pair(jobs, rows):
@@ -74,11 +74,27 @@ def tally(keys, votes):
     return dict(requests=counts,readers=[dict(Counter(v.values())) for v in (a,b)])
 
 
-def build(dest):
+def against_specialist(plan, rows, other, drafts):
+    if (plan['jobs'] != other['jobs'] or plan['system'] != other['instructions']
+            or plan['source'] != other['source'] or other['weights'] != TOPLINE_SHA
+            or any('hook' in p for j in plan['jobs'] for p in j['pitches'])):
+        raise ValueError('Different specialist task')
+    if any(r['scale']!='topline' for r in drafts):
+        raise ValueError('Expected specialist drafts')
+    pair(plan['jobs'], rows)
+    result = [r for r in rows if r['scale']==0] + [dict(r,scale=1) for r in drafts]
+    pair(plan['jobs'], result)
+    return result
+
+
+def build(dest, specialist=None):
     plan = json.loads((dest/'plan.json').read_text())
     rows = list(map(json.loads,(dest/'drafts.jsonl').read_text().splitlines()))
     if [j['note'] for j in plan['jobs']]!=list(REQUESTS):
         raise ValueError('Changed requests')
+    if specialist:
+        rows = against_specialist(plan, rows, json.loads((specialist/'plan.json').read_text()),
+                                  list(map(json.loads,(specialist/'drafts.jsonl').read_text().splitlines())))
     pairs = pair(plan['jobs'],rows)
     root = dest.parent
     source = root/'frozen/batch.jsonl'
@@ -91,7 +107,7 @@ def build(dest):
         corpus.update(spans(tok.decode([i for i in row['labels'] if i>=0])))
     audit = [dict(seed=r['seed'],scale=r['scale'],finish=r['finish'],seconds=r['seconds'],
                   words=len((r['text'] or '').split()),overlaps=len(spans(r['text']) & corpus)) for r in rows]
-    out = dest/'review'
+    out = (specialist or dest)/'review'
     out.mkdir(mode=0o700)
     (out/'audit.json').write_text(json.dumps(audit))
     for i in (1,2):
@@ -103,8 +119,14 @@ def build(dest):
 if __name__=='__main__':
     os.umask(0o077)
     dest = Path(sys.argv[1])
-    if len(sys.argv)==2:
+    if len(sys.argv)==4 and sys.argv[2]=='--against':
+        build(dest,Path(sys.argv[3]))
+    elif len(sys.argv)==2:
         build(dest)
     else:
         keys = [json.loads((dest/'review'/f'key{i}.json').read_text()) for i in (1,2)]
-        print(json.dumps(tally(keys,[json.loads(Path(p).read_text()) for p in sys.argv[2:]])))
+        result = tally(keys,[json.loads(Path(p).read_text()) for p in sys.argv[2:]])
+        if json.loads((dest/'plan.json').read_text()).get('weights')==TOPLINE_SHA:
+            counts = result['requests']
+            counts['topline'] = counts.pop('adapter',0)
+        print(json.dumps(result))
