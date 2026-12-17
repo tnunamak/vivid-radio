@@ -292,7 +292,12 @@ async function writeSong(writer,directive, targetLen, cancel, recording = null, 
     ...state.history.slice(0, 16).map(h => trackInfo(h.id)),
     ...pending.filter(t => t.tuningAt !== state.directive.at),
   ].filter(Boolean).filter((t,i,tracks)=>tracks.findIndex(other=>other.id===t.id)===i);
-  for (const track of recent) track.liked = Boolean(state.likes[track.id]);
+  for (const track of recent) {
+    track.liked = Boolean(state.likes[track.id]);
+    // The in-flight song already has its intent. Reload only for stored tracks.
+    const premise = !track.intent && journal.premiseFor(track);
+    if (premise) track.intent = {premise};
+  }
   const guest = findListener(directive);
   const references = (guest?.songs || []).map(s => ({title:s.title, artist:s.artist, tags:guest.source==="quick" ? s.tags : [], source: guest.name + "'s taste"}));
   const tuning = state.directive;
@@ -772,7 +777,7 @@ async function draft(tuning, cancel, recording) {
     }
     journal.append(song && !cancel.aborted ? "written" : "discarded", tuning, attempt,
       {title:song?.title,caption:song?.caption,direction:song?.route,
-        previousAttempt:song?.previousAttempt, effect:song?.intent?.effect,
+        previousAttempt:song?.previousAttempt, effect:song?.intent?.effect, premise:song?.intent?.premise,
         carry:song?.intent?.carry, change:song?.intent?.change, pitch:song?.intent?.pitch,
         arrangement:song?.chosenIdea?.arrangement, rhythm:song?.chosenIdea?.rhythm});
     return {song, targetLen, attempt};

@@ -970,3 +970,36 @@ test("a return can carry the musical idea without prescribing the old device aga
     assert.equal(song.previousRouteAttempt,"last");
   }
 });
+
+test("pitchers remember earlier premises without feeding old scenes or creative prompts into the song",async()=>{
+  const request="Quiet country duet in Spanish, no drums";
+  const plan={voice:"sung",vocalDirection:"Two low voices",influence:0,tuningAt:5};
+  const current={directive:request,tuningAt:5,intent:{premise:"Two sisters forget a birthday"}};
+  const recent=[{...current,tuningAt:4,intent:{premise:"unrelated tuning"}},
+    {...current,directive:"other",intent:{premise:"different note"}}, current,
+    ...Array.from({length:8},(_,i)=>({...current,intent:{premise:String(i).repeat(240)}}))];
+  const inputs=[];
+  async function make(draw){
+    return compose(plan,request,recent,180,async(_,body)=>{
+      const ctx=JSON.parse(body);
+      inputs.push(ctx);
+      return {pitches:[null,{hook:"Dime",premise:"z".repeat(250),secret:"unwanted"}]};
+    },async(_,body)=>{
+      assert.doesNotMatch(body,/forget a birthday|recentPremises|sparks|unwanted/);
+      assert.ok(body.includes(request));
+      assert.match(body,/Two low voices/);
+      return {intent:{pitch:0,premise:"  A last goodbye  "},title:"Dime",lyrics:"Dime",
+        caption:"A quiet Spanish country duet for two low voices taking turns, no drums, one muted guitar.",tags:["country"]};
+    },null,undefined,{random:()=>draw});
+  }
+  const song=await make(0);
+  await make(.9999);
+  assert.equal(inputs[0].recentPremises.length,6);
+  assert.equal(inputs[0].recentPremises[0],current.intent.premise);
+  assert.equal(inputs[0].recentPremises[1].length,200);
+  assert.equal(inputs[0].sparks.length,2);
+  assert.notDeepEqual(inputs[0].sparks,inputs[1].sparks);
+  assert.equal(song.intent.premise,"A last goodbye");
+  assert.equal(song.chosenIdea,undefined);
+  assert.deepEqual(song.proposedIdeas,[{hook:"Dime",premise:"z".repeat(200)}]);
+});

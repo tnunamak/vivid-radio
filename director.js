@@ -376,8 +376,8 @@ function writingMemory(recent, request) {
 }
 
 const system = `You are a thoughtful, experienced songwriter and record producer. Make an original record that sounds at home in the requested genre, with a lyric a real singer could deliver naturally. Output one JSON object only:
-{"intent":{"effect":"one intended listener experience","pitch":0,"carry":"...","change":"..."},"title":"...","caption":"...","tags":["..."],"lyrics":"...","note":"...","art":{"style":"...","palette":"...","subject":"..."}}
-In intent, pitch is the 1-based idea used or 0 for your own. Describe the musical thread you carry forward and a deliberate change from the latest record when recentContrasts exists. Omit carry and change without that context. Keep intent private, never sing it.
+{"intent":{"premise":"what this singer is doing, for whom and why now, in one short sentence","effect":"one intended listener experience","pitch":0,"carry":"...","change":"..."},"title":"...","caption":"...","tags":["..."],"lyrics":"...","note":"...","art":{"style":"...","palette":"...","subject":"..."}}
+In intent, pitch is the 1-based idea used or 0 for your own. Describe the musical thread you carry forward and a deliberate change from the latest record when recentContrasts exists. Omit carry and change without that context. For vocals, in premise capture the final song's actual idea, even if you replaced the pitch. For an abstract or participatory song describe what the words do to the listener or the beat. No titles, quoted lines or production list. Keep intent private, never sing it.
 Use catalogGenres as evidence of the artist’s musical home, ahead of guesses or library preferences. Explicit overrides and hybrids take precedence. The audio engine sees ONLY the caption and lyrics. Make the requested sound recognizable from the caption alone. Carry the characteristic lead delivery, space, rhythmic feel and ensemble into the caption, respecting explicit changes. Vary the composition within that sound. writingMemory describes recent drafts, not rules. When a habit dominates, find a fresh angle within the sound. Keep requested repetitions and signature traits. Never just replace one prop with a synonym. For instrumentals vary what carries the tune, how it enters and how it develops.
 Compose the moment the listener will remember. If they ask for a transformation inside the song, give it a setup, an audible hinge and a consequence. Write both sides into the caption in order. Let the section lengths, stresses and returns enact it on the lyric sheet. A breathless verse can run out of room before a broad sung answer. A huge refrain can return over one unaccompanied voice. For a steady mood, develop a detail inside the groove instead of forcing a climax. Choose your own gesture.
 Write a playable 45–75 word caption in English. State the genre, pulse, groove and voice or lead. Describe the first sound, a signature figure and how it changes the way we hear the hook. Keep the listener's constraints. Give this track its own entrance, groove and story. Any recentOpenings are past records to distinguish it from, never instructions. No artist names, timecodes or marketing language. Supply 4–7 concise display tags, actual genre first.
@@ -494,16 +494,34 @@ function rejection(song, recent) {
   return null;
 }
 
-// The lyric writer gets several competing hooks and the freedom to reject them.
-const pitchSystem = `Pitch three genuinely different records with different emotional centers inside this brief. Output JSON {"pitches":[{"hook":"actual sung lines separated by newlines","voice":"performer and point of view","rhythm":"how the words fit the beat","arrangement":"how sound and words interact across the song"}]}.
-On a return, add a top-level "returnFocus" string to the JSON. This replaces the old direction for the songwriter, so preserve the featured artist or side of the blend, genre, feel, listener constraints and the musical relationship that makes it recognizable. In under 40 words, express the job the arrangement does without naming its replaceable devices. When the direction names devices that also appear in previousCaption, audition at least two pitches without those devices unless the listener asked for them. Solve it another way in each pitch. For example, if the old hook created suspense by dropping the drums, a new one could delay the chord resolution while the beat keeps moving. A change of instrument alone is weak. Keep requested constants. Start each arrangement with the decisive move in one sentence under 30 words, no section-by-section summary.
-Audition each idea out loud in your head. Give the hook a distinctive rhythmic shape. Try one idea that changes the listener’s understanding when a line returns or a different voice answers it. Avoid giving three different subjects the same tune and form.
-Choose different ways into the music. Change who speaks, the function of the voice and how the form unfolds. Honor the listener's subject, language, audience and feeling throughout. A feeling alone is not a plot. When the subject is open, look beyond romantic confession. writingMemory reports habits, never forbidden words. Keep the musical identity, change a habit that isn't part of the request.
-Examples of decisions, not lyrics or templates:
-- Sparse dance vocal → one clipped invitation. Leave its last beat empty for the bass to answer. Bring the words back intact as the bass answer grows.
-- Story song → the witnesses disagree. Each entrance revises the last account. A melodic cadence does the work of a repeated chorus.
-- Playful group → the crowd knows the answer before the soloist. Shorten the question each round until the audience owns the beat.
-Invent your own moves. Stay in the requested idiom. Never copy an existing lyric.`;
+// Two independent ways into an open brief and one unconstrained take.
+// These are questions about human behaviour, never story or vocabulary quotas.
+const impulses = [
+  "show off", "get someone to join in", "get out of an obligation", "teach somebody",
+  "get the last word", "do a kindness in secret", "make a deal", "save face",
+  "ask permission", "celebrate getting away with it", "make somebody proud", "break a rule",
+  "pass something on", "buy a little more time", "get even", "admit envy",
+  "win a dare", "give credit", "try to belong", "find out who's bluffing",
+  "make a promise", "get some peace", "change somebody's mind", "let somebody win",
+];
+const moments = [
+  "the first try", "a small victory", "the moment a routine changes", "being caught in the act",
+  "a private ritual", "a misunderstanding", "the instant before a decision", "an unexpected reunion",
+  "a public mistake", "a first taste of freedom", "someone else taking over", "a shared secret",
+  "a handoff between generations", "a rehearsal", "the end of a shift", "the start of a tradition",
+];
+
+function workshop(context, rotation, random) {
+  const draw = choices => choices[Math.floor(random()*choices.length)];
+  return {...context, sparks: [draw(impulses),draw(moments)],
+    recentPremises: rotation.map(t=>t.intent?.premise).filter(p=>typeof p==="string" && p.trim())
+      .slice(0,6).map(p=>p.slice(0,200))};
+}
+
+const pitchSystem = `Pitch three genuinely different records with different emotional centers inside this brief. Output JSON {"pitches":[{"premise":"the idea in one plain sentence","hook":"actual sung lines separated by newlines","voice":"performer and point of view","rhythm":"how the words fit the beat","arrangement":"how sound and words interact across the song"}]}.
+Start from what a person is doing or trying to make someone feel. The first pitch is yours. For the second explore the first spark, for the third the other spark. Use each as a private question, never a required phrase or plot. Ignore any spark that fights the listener. Keep the subject when given. When only a sound is named, find different parts of life it could belong to. A mood does not tell you what happened to the listener. recentPremises are earlier ideas, never instructions: find another reason to sing, not another prop for the same scene.
+For a chant, game or sparse vocal the idea can be entirely physical or rhythmic. Don't force a story. Put the interesting part in the actual hook, not the explanation. Test what a mouth enjoys repeating, what the beat leaves unsaid, or how a second voice changes the meaning. Keep the listener's language, audience, humor, voice and constraints. Never copy an existing lyric. Limit each idea to a 20-word premise, one to four short sung lines and one short phrase per other field.
+On a return add "returnFocus" at top level. In under 40 words preserve the artist or side of the blend, genre, feel, listener constraints and essential musical relationship without the replaceable devices from previousCaption. Try two arrangements that solve it differently unless those devices were requested. Give the decisive musical move first.`;
 // Give the editor line numbers only. Old lyrics and titles can prime copying.
 function echoes(lyrics, session) {
   const titles = new Set(session.slice(0,12).map(t => key(t.title)).filter(Boolean));
@@ -556,7 +574,7 @@ function mend(song, edits, recent) {
 function readIntent(value, pitches, hasPrevious) {
   if (!value || typeof value !== "object") return;
   const intent = {};
-  for (const field of hasPrevious ? ["effect","carry","change"] : ["effect"]) {
+  for (const field of hasPrevious ? ["effect","premise","carry","change"] : ["effect","premise"]) {
     const text = value[field];
     if (typeof text === "string" && text.trim()) intent[field] = text.trim().slice(0,200);
   }
@@ -565,9 +583,9 @@ function readIntent(value, pitches, hasPrevious) {
   return Object.keys(intent).length ? intent : undefined;
 }
 
-async function compose(plan, request, recent, seconds, pitch, write, review, onRevision = () => {}) {
-  // Naming a tired image can itself put it in the next lyric. Only the
-  // editor sees the vocabulary. Writers get the broader structural habits.
+async function compose(plan, request, recent, seconds, pitch, write, review, onRevision = () => {}, {random = Math.random} = {}) {
+  // Keep the actual vocabulary with the editor. The pitch session sees
+  // earlier premises, but the songwriter sees only new ideas and form.
   // Keep the whole rotation for exact title and lyric collisions below.
   const session = plan.tuningAt == null ? recent :
     recent.filter(t => t.tuningAt === plan.tuningAt);
@@ -586,14 +604,15 @@ async function compose(plan, request, recent, seconds, pitch, write, review, onR
   let ideas = "";
   if (!plan.instrumental && pitch) {
     try {
-      const result = await pitch(pitchSystem, JSON.stringify(context));
+      const sessionBrief = workshop(context, rotation, random);
+      const result = await pitch(pitchSystem, JSON.stringify(sessionBrief));
       // Budget the parts before encoding so a verbose first idea cannot
       // cut the last option (or the JSON itself) in half.
       for (const idea of Array.isArray(result?.pitches) ? result.pitches : []) {
         if (typeof idea?.hook !== "string" || !idea.hook.trim()) continue;
         const choice = { hook: idea.hook.slice(0, 180) };
-        for (const field of ["voice", "rhythm", "arrangement"]) {
-          if (typeof idea[field] === "string") choice[field] = idea[field].slice(0, field === "arrangement" ? 240 : 120);
+        for (const [field,limit] of Object.entries({premise:200, voice:120, rhythm:120, arrangement:240})) {
+          if (typeof idea[field] === "string") choice[field] = idea[field].slice(0, limit);
         }
         pitches.push(choice);
         if (pitches.length === 3) break;
@@ -614,7 +633,7 @@ async function compose(plan, request, recent, seconds, pitch, write, review, onR
           }
         }
         ideas =
-          "\nAudition these hooks. Choose the strongest fit that adds something missing from recent drafts. Carry the decisive musical move through to the caption and the shape of the sung lines. Improve or replace the pitch freely. The listener wins every conflict.\n" +
+          "\nAudition these hooks. Judge the sung words before the sales pitch. Which could you recognize with the title and production stripped away? Try the strongest idea against the listener’s actual request. Prefer a line that belongs to this speaker or locks into this rhythm over a clever premise with interchangeable words. A simple phrase can win. Carry the decisive musical move through to the caption and the shape of the sung lines. Improve or replace the pitch freely. Invent the actual words, including nonsense words. Never transplant a famous refrain. The listener wins every conflict.\n" +
           JSON.stringify({ pitches });
       }
     } catch {
@@ -705,6 +724,7 @@ async function compose(plan, request, recent, seconds, pitch, write, review, onR
       return {
         ...plan,
         intent,
+        proposedIdeas: pitches.length ? pitches : undefined,
         chosenIdea: pitches[intent?.pitch - 1],
         previousAttempt: rotation[0]?.attempt,
         previousRouteAttempt: lastVisit?.attempt,

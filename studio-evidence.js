@@ -8,7 +8,7 @@ const digest = data => createHash("sha256").update(data).digest("hex");
 // Separate the producer revision from the evidence JSON schema and gateway
 // resolution. Never include credentials, listeners, the queue or mutable state.
 function studioVersion({musicModel,llmModel,reasoningEffort}, read = name => fs.readFileSync(path.join(__dirname,name))) {
-  const inputs = ["server.js","writer-route.js","director.js","music-research.js","reference-search.js",
+  const inputs = ["server.js","studio-log.js","writer-route.js","director.js","music-research.js","reference-search.js",
     "rotation.js","song-form.js","renderer-profile.js","mastering.js","lyric-alignment.js","lyric-timing.js",
     "data/style-index.json","data/taste.json"];
   const hashes = inputs.map(name => [name,digest(read(name))]);
@@ -83,7 +83,7 @@ function saveEvidence(dir, meta, song, request, master, writer, faded, {source, 
       plan: {writer, vocalDirection:song.vocalDirection, direction: song.route, voice: song.voice, vocalRole: song.vocalRole,
         intendedSec: song.duration, writerSeconds: song.performanceSeconds ?? song.duration,
         previousAttempt, previousRouteAttempt:song.previousRouteAttempt, firstTake:song.firstTake, returnFocus:song.returnFocus,
-        effect: intent?.effect,
+        effect: intent?.effect, premise:intent?.premise, proposedIdeas:song.proposedIdeas,
         carry: intent?.carry, change: intent?.change, pitch: intent?.pitch,
         arrangement: chosenIdea?.arrangement, rhythm: chosenIdea?.rhythm},
       renderer: {catalog:song.renderer, reported},

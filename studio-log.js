@@ -15,7 +15,7 @@ function createStudioLog(dir, studioVersion) {
     const version=fields.studioVersion || (typeof studioVersion==="function" ? studioVersion() : studioVersion);
     const row={at:Date.now(),studioVersion:version,type,tuningAt:tuning.at,request:tuning.text,influence:tuning.influence,attempt};
     for(const key of ["stage","status","reason","voice","vocalRole","targetSec","durationSec",
-      "previousAttempt","effect","carry","change","pitch","arrangement","rhythm",
+      "previousAttempt","premise","effect","carry","change","pitch","arrangement","rhythm",
       "reading","direction","title","trackId","caption","lyricsLines","alignment","matchedLines","measuredSec","instrumental","failedWindows"]) {
       const value=fields[key];
       if(typeof value==="string") row[key]=value.slice(0,1100);
@@ -29,6 +29,12 @@ function createStudioLog(dir, studioVersion) {
       fs.renameSync(file+".tmp",file);
     } catch { console.warn("[studio] could not persist attempt history"); }
   }
-  return {append};
+  // Join only actual records in the rotation, never abandoned drafts.
+  function premiseFor(track) {
+    if (!track.attempt || track.tuningAt == null) return;
+    return rows.findLast(row => row?.type==="written" && row.attempt===track.attempt &&
+      row.tuningAt===track.tuningAt)?.premise;
+  }
+  return {append,premiseFor};
 }
 module.exports={createStudioLog};

@@ -99,6 +99,28 @@ test("studio identity changes with production code and model selection, never li
   const v=studioVersion(options,read);
   assert.equal(v,studioVersion({...options,apiKey:"secret",queueTarget:3},read));
   assert.notEqual(v,studioVersion({...options,llmModel:"new"},read));
-  for(const file of ["director.js","mastering.js","music-research.js"])
+  for(const file of ["director.js","mastering.js","music-research.js","studio-log.js"])
     assert.notEqual(v,studioVersion(options,name=>name===file?"changed":read(name)));
+});
+
+test("only the matching written attempt can supply a private premise after restart",t=>{
+  const fs=require("node:fs");
+  const dir=fs.mkdtempSync(require("node:path").join(require("node:os").tmpdir(),"premise-"));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const {createStudioLog}=require("./studio-log");
+  const journal=createStudioLog(dir,"test");
+  journal.append("written",{at:1},"abc",{premise:"A shared secret"});
+  journal.append("discarded",{at:1},"def",{premise:"Wrong"});
+  const saved=createStudioLog(dir,"test");
+  assert.equal(saved.premiseFor({tuningAt:1,attempt:"abc"}),"A shared secret");
+  assert.equal(saved.premiseFor({tuningAt:2,attempt:"abc"}),undefined);
+  assert.equal(saved.premiseFor({tuningAt:1,attempt:"def"}),undefined);
+  assert.equal(saved.premiseFor({}),undefined);
+  const ideas=[{premise:"A shared secret",hook:"Between us"}];
+  const song={intent:{premise:"A different secret",pitch:0},proposedIdeas:ideas};
+  saveEvidence(dir,{id:"fixture",lyrics:"Our secret"},song,{lyrics:"Our secret"},{},"writer",false);
+  const {plan}=JSON.parse(fs.readFileSync(dir+"/studio.json"));
+  assert.deepEqual(plan.proposedIdeas,ideas);
+  assert.equal(plan.premise,song.intent.premise);
+  assert.equal(plan.pitch,0);
 });
