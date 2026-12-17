@@ -29,10 +29,11 @@ def request(path, data=None):
         return json.load(result)
 
 
-def sample(root, dest, label, adapter):
+def sample(root, dest, label, adapter, *, prompts=None, system=SYSTEM):
     output = dest/(label+'.jsonl')
     existing = list(map(json.loads,output.read_text().splitlines())) if output.exists() else []
-    prompts = [(q, 18000+2*i+j) for i,q in enumerate(REQUESTS) for j in range(2)]
+    if prompts is None:
+        prompts = [(q, 18000+2*i+j) for i,q in enumerate(REQUESTS) for j in range(2)]
     digest = sha(adapter)
     if [(r['prompt'],r['seed']) for r in existing] != prompts[:len(existing)] or any(
             r['digest'] != digest or r['arm'] != label for r in existing):
@@ -66,7 +67,7 @@ def sample(root, dest, label, adapter):
                 raise RuntimeError('Scale mismatch')
             for prompt,seed in prompts[len(existing):]:
                 result = request('v1/chat/completions',dict(messages=[
-                    dict(role='system',content=SYSTEM),dict(role='user',content=prompt)],
+                    dict(role='system',content=system),dict(role='user',content=prompt)],
                     temperature=.85,top_p=.93,max_tokens=1024,cache_prompt=False,
                     seed=seed,chat_template_kwargs=dict(enable_thinking=False)))
                 choice = result['choices'][0]
