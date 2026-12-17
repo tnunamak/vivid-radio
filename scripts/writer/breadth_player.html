@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Three sides · Jellyfish Jam</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10151b;color:#fcf4dc;font:16px/1.5 system-ui;--ink:#ffac7b;--paper:#472932;--ring:#ff7e4b;color-scheme:dark}
+body[data-side="1"]{--ink:#f6cdff;--paper:#42255a;--ring:#ce9be9}
+body[data-side="2"]{--ink:#b7f1cf;--paper:#133c42;--ring:#44c5be}
+main{margin:auto;max-width:970px;padding:32px 5vw 70px}header,nav,.tracks{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header,.small,summary{font:12px/1.6 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.11em}
+header{color:var(--ink);border-bottom:1px solid #fff3;padding-bottom:18px}
+section{display:grid;grid-template-columns:40% 1fr;align-items:center;gap:6%;margin:46px 0}
+figure{margin:0;aspect-ratio:1;position:relative;overflow:hidden;background:var(--paper);color:var(--ink)}
+svg{width:100%;display:block}figcaption{position:absolute;left:7%;top:6%;font:italic 500 clamp(53px,9vw,104px)/.9 Georgia;letter-spacing:-.07em}
+h1{font:500 clamp(38px,5vw,60px)/1 Georgia;margin:12px 0 14px;letter-spacing:-.045em}
+p{color:#c9c9ce;margin:0 0 22px}.small{color:var(--ink)}button,summary{cursor:pointer;color:inherit}
+button{background:none;border:1px solid #fff4;border-radius:26px;padding:10px 16px;font:inherit;min-height:44px}
+button:hover{border-color:var(--ink)}button[aria-pressed=true]{background:var(--ink);color:#15171a;border-color:var(--ink)}
+.tracks button{flex:1}audio{margin-top:20px;width:100%;display:block}nav{justify-content:flex-start;flex-wrap:wrap;padding-top:20px}
+nav button{font-size:14px;flex:auto}details{border-top:1px solid #fff3;padding:16px 0}summary{color:var(--ink);padding:6px 0}pre{font:20px/1.55 Georgia;white-space:pre-wrap;overflow-wrap:anywhere}
+details p{margin:10px 0 0;font-size:15px;max-width:65ch}#credit{color:var(--ink)}
+@media(max-width:680px){main{padding-top:22px}section{display:block;margin:26px 0}figure{width:100%;height:145px;margin-bottom:23px}svg{transform:translateY(-20%)}nav{gap:6px}nav button{font-size:13px;padding:7px 10px}figcaption{font-size:80px;top:16%}header{font-size:10px}}
+</style>
+<main>
+<header><strong>Jellyfish Jam</strong><span>Private pressing · 02</span></header>
+<nav id="sides" aria-label="Song requests"></nav>
+<section>
+<figure aria-hidden="true"><svg viewBox="0 0 320 320"><g id="art"></g></svg><figcaption id="number"></figcaption></figure>
+<div>
+<span class="small" id="now" aria-live="polite"></span><h1 id="title"></h1><p id="request"></p>
+<div class="tracks" id="tracks" role="group" aria-label="Versions of this song"></div>
+<audio id="player" controls preload="metadata"></audio>
+</div>
+</section>
+<details><summary>Lyrics</summary><p>As written. The singer may change or skip words.</p><pre id="lyrics"></pre></details>
+<details><summary>Reveal the writer</summary><p id="credit"></p><p>Each letter stands for one writer within this song. The order changes with each request. All four received the same instructions. No one edited the words. We added section labels for the singer.</p><p>The four takes share a music prompt and seed. Changing the words can also change the melody and delivery. Playback levels are matched within each song.</p></details>
+</main>
+<script>
+const sessions=/*SESSION*/;
+const $=id=>document.getElementById(id), player=$('player');
+const credits={base:'Original Qwen4, no songwriting training added.',first:'One pass through 1,400 songs.',repeat:'Three passes through the same 1,400 songs.',fresh:'One pass through 4,200 different songs.'};
+let side=0,take=0;
+function button(parent,text,choose){
+ const b=document.createElement('button');b.textContent=text;b.onclick=choose;$(parent).append(b);
+}
+sessions.forEach((s,i)=>button('sides',['Country','Soul','Synth pop'][i],()=>select(i,0,true)));
+for(let i=0;i<4;i++)button('tracks','ABCD'[i],()=>select(side,i,true));
+function select(i,j,play){
+ side=i;take=j;
+ const song=sessions[i],item=song.takes[j];
+ document.body.dataset.side=i;
+ $('title').textContent=song.title;$('request').textContent=song.prompt;
+ $('now').textContent='Side '+(i+1)+' / take '+'ABCD'[j];
+ $('number').textContent='0'+(i+1);
+ $('lyrics').textContent=item.words;$('credit').textContent=credits[item.arm];
+ $('art').innerHTML=Array.from({length:39},(_,n)=>{
+  const x=[220,164,218][i],y=[208,188,163][i];
+  return '<ellipse cx="'+x+'" cy="'+y+'" rx="'+(55+3*n)+'" ry="'+(18+2.7*n)+'" transform="rotate('+(n*[3,7,-4][i])+' '+x+' '+y+')" fill="none" stroke="var(--ring)" stroke-width="1.5"/>';
+ }).join('');
+ for(const [id,idx] of [['sides',i],['tracks',j]])Array.from($(id).children).forEach((b,n)=>b.setAttribute('aria-pressed',n===idx?'true':'false'));
+ player.src='data:audio/mpeg;base64,'+item.audio;
+ if(play)player.play().catch(()=>{});
+}
+player.onended=()=>{if(take<3)select(side,take+1,true);else if(side<2)select(side+1,0,true)};
+select(0,0,false);
+</script>
+</html>

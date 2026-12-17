@@ -8,9 +8,17 @@ Write original lyrics people want to hear again. Handle a one-word feeling, a re
 
 The near-term question concerns words. Keep the recording model fixed. A better page still has to survive the editor and the sung performance before the station changes. Keep evaluation affordable without routine owner grading.
 
+## What ends a round of work
+
+Tim sets the experience and can listen whenever he likes. The driver owns method, cost, sequencing and follow-through. A question about loss, a classifier or another model is a question. Change the active goal only when Tim changes it or evidence invalidates the approach. Answer briefly and continue. Ask only for a real decision that cannot be made within the existing authority.
+
+For a creative change, deliver a private browser-playable song, identify who contributed the hook and the rest of the words, and check what survived the recording. Keep an unedited reference when an editor makes a substantial change. An audition can be handpicked if labeled. A claim about the engine needs repeatable results on fresh requests. Do not turn a personal edit into credit for an adapter. No mandatory ballots or automatic station changes.
+
+After listening evidence, choose the earliest failure that mattered to the song. Repair it and play the result. When a run outlasts a turn, leave an actual continuation with a specific decision. A plan alone is not running work.
+
 ## Where to invest
 
-[Reach 01](reach-trial.md) completed 96 drafts. Higher reach narrowed both gaps at 80 words, with uncertain effects and one truncated response. Extra creative direction increased repetition past the human average. Neither passed the expansion rule. Keep broad selection as the reference. Use the saved adapters on fresh requests before spending on larger training. Check whether a phrase returns with purpose and whether it fits the listener's intent.
+[Breadth 01](breadth-trial.md) settled the next training choice for this pool. Use new examples before repeating old ones. Most predictive gain came from the first 1,400 songs. Scaling to 4,200 helped a little, with no reliable improvement yet demonstrated on new writing. Preserve both checkpoints. The larger writer still ignored a direct prohibition in the sung hook. Check whether memorable returns survive a second draw and keep explicit requirements in the regression set. Keep real first drafts and don't let a manual rewrite stand in for engine progress.
 
 Keep two questions separate. Can the writer learn a particular human behavior? Do people prefer the result? The first can be tested without a taste judge. The second needs credible independent preference evidence. [Original songs 01](writer-pilot.md#original-songs-01) is a reserved preference study. Reader qualification is a prerequisite for a preference verdict only.
 
@@ -23,6 +31,7 @@ Keep two questions separate. Can the writer learn a particular human behavior? D
 | Prepared | 5,000 training candidates and 312 each in validation and test. 2,330 artists across these partitions. The training pool has 2.01 million total tokens. | Deliberate quotas stopped collection. Keep artist splits, the test set and frozen records intact. |
 | Initial pilot | 1,495 screened songs, including 93 distinct favorites, one pass. | Proof that local adaptation works. Screening order, length and personal selection affected the sample. |
 | Scaling 01 | Two training seeds. 700 songs, another pass or another 700 songs, sparse prompts and extra passes. 528 generated drafts including base. | Distinct examples helped predict held-out lyrics. No verdict on better originals. |
+| Breadth 01 | Forked after 1,400. Two more passes versus 2,800 new examples. 144 drafts, 12 matched recordings, two selected singles. | Fresh beat repeat and first in validation. No consistent preference verdict. |
 | Reach 01 | 512 artists sampled from the existing pool. Three fresh adapters with one song per artist and identical order. | A limited comparison of one audience signal, not an attempt to learn all dimensions of excellence. |
 
 ## Decisions we should not keep rediscovering
