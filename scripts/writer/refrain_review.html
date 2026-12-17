@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Two takes · Jellyfish Jam</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1150px;background:#0c1a24;color:#fcf4e2;font:16px/1.5 system-ui;padding:26px 4% 130px}
+header,nav{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+header,h2{color:#94dbc8;font:13px monospace;text-transform:uppercase;letter-spacing:.12em}
+h1{font:normal clamp(28px,5vw,46px) Georgia;margin:20px 0 8px}p{color:#bacbd0;margin:0 0 18px}
+main{display:grid;grid-template-columns:1fr 1fr;gap:30px}article{min-width:0;border-top:1px solid #49606a}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:19px/1.5 Georgia}
+footer{position:fixed;bottom:0;left:0;right:0;background:#122834;padding:12px 4%;border-top:1px solid #49606a}
+nav{max-width:1050px;margin:auto}button{font:inherit;cursor:pointer;color:inherit;padding:9px 14px;border:1px solid #5b757f;border-radius:22px;background:transparent}
+button[aria-pressed=true],button:hover{color:#122834;background:#94dbc8}button:disabled{opacity:.4}#save{color:#13242b;background:#ffcc94}
+@media(max-width:700px){main{grid-template-columns:1fr}pre{font-size:18px}button{padding:8px 10px}footer{padding:9px}}
+</style>
+<header><span>Jellyfish Jam · Two takes</span><span id="progress"></span></header>
+<h1 id="note"></h1><p>Which lyric would you set to music? Listen for what the verses add when the refrain returns. Some pairs may be identical.</p>
+<main><article><h2>Take A</h2><pre id="a"></pre></article><article><h2>Take B</h2><pre id="b"></pre></article></main>
+<footer><nav><button id="back">←</button><button data-v="a">A</button><button data-v="b">B</button><button data-v="tie">Tie</button><button data-v="neither">Neither</button><button id="next">→</button><button id="save">Save choices</button></nav></footer>
+<script>
+const cases=/*CASES*/, get=id=>document.getElementById(id), buttons=document.querySelectorAll('[data-v]');
+let i=0, votes={};
+const key='two-takes-'+cases[0].id;
+try{votes=JSON.parse(localStorage.getItem(key)||'{}')}catch{}
+function show(){
+ const c=cases[i];
+ for(const k of ['a','b','note']) get(k).textContent=c[k]||'No text returned';
+ get('progress').textContent=(i+1)+' / '+cases.length+' · '+Object.keys(votes).length+' chosen';
+ get('back').disabled=!i;get('next').disabled=i===cases.length-1;
+ for(const b of buttons)b.setAttribute('aria-pressed',String(votes[c.id]===b.dataset.v));
+}
+function move(step){i+=step;show();scrollTo(0,0)}
+get('back').onclick=()=>move(-1);get('next').onclick=()=>move(1);
+for(const b of buttons)b.onclick=()=>{
+ votes[cases[i].id]=b.dataset.v;
+ try{localStorage.setItem(key,JSON.stringify(votes))}catch{}
+ show();
+};
+get('save').onclick=()=>{
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(votes)],{type:'application/json'}));
+ a.download='choices.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+};
+show();
+</script></html>
