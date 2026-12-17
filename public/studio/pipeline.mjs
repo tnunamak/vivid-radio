@@ -11,7 +11,7 @@ export const stages = [
     how:'The programmer rotates through individual sounds and combinations. On a return it can keep the musical idea and change the arrangement.',
     trace:t=>[['Selected direction',t.route],['Vocal role',t.vocalRole]]},
   {id:'write', group:'Make', name:'Write', makes:'Edited song', aliases:['writing'],
-    how:'For vocal songs the studio can audition several ideas on paper. A writer develops one into lyrics and recording instructions. An editor can ask for repairs before recording.',
+    how:'For vocal songs the studio tries three hooks. One starts freely. Two explore a different motive or moment, if it fits. The studio remembers recent song ideas within this tuning. The writer can use a hook or start again. An editor checks the draft before recording.',
     trace:t=>[['Writer model',t.writerModel],['Written lyrics',t.lyrics]]},
   {id:'record', group:'Make', name:'Record', makes:'Raw take', aliases:['rendering'],
 
@@ -47,6 +47,7 @@ function timingReport(stats) {
 }
 
 export const notes = [
+  ['c3c0bb7','A different reason to sing','The studio remembers recent song ideas and tries different points of view before writing.'],
   ['86c2b69','Holding a slow line','Long sung phrases can continue across adjacent audio clips.'],
   ['42f8f99','Reading Persian lyrics','Longer phrases can survive spacing and spelling differences using the same audio clips.'],
   ['8a07fa9','Keeping a draft ready','The writer can work ahead while the last recording slot fills.'],
