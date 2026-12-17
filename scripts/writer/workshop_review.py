@@ -48,21 +48,44 @@ def blind(pairs, rng):
     return tasks,key
 
 
-def check(key, votes):
+def controls(key, votes):
+    """Expose quality checks and side choices even when neither reader qualifies."""
     if set(votes)!=set(key) or not set(votes.values())<={'left','right','tie','neither'}:
         raise ValueError('Missing or invalid votes')
-    groups = {'main':{},'repeat':{},'damage':{}}
+    main,repeat={},{}
+    damaged=[]
+    sides=Counter()
     for k,item in key.items():
-        v = votes[k]
-        normalized = item['right'] if v=='right' else 1-item['right'] if v=='left' else v
-        if item['kind']=='damage':
-            if normalized!=1:
-                raise ValueError('Failed damage control')
-        else:
-            groups[item['kind']][item['index']] = normalized
-    if sum(groups['main'][i]==v for i,v in groups['repeat'].items())<3:
+        i,kind,right=item['index'],item['kind'],item['right']
+        if right not in (0,1) or kind not in ('main','repeat','damage'):
+            raise ValueError('Invalid ballot key')
+        if kind=='damage':
+            damaged.append(votes[k]==('right' if right else 'left'))
+            continue
+        group=main if kind=='main' else repeat
+        if i in group:
+            raise ValueError('Duplicate comparison')
+        group[i]=(right,votes[k])
+        if kind=='main':
+            sides[votes[k]]+=1
+    if (len(main) not in (17,24) or set(main)!=set(range(len(main))) or len(damaged)!=2
+            or len(repeat)!=4 or any(i not in main or main[i][0]==s for i,(s,_) in repeat.items())):
+        raise ValueError('Missing or malformed controls')
+    reverse={'left':'right','right':'left','neither':'neither','tie':'tie'}
+    consistent=sum(reverse[v]==main[i][1] for i,(_,v) in repeat.items())
+    return dict(undamaged=sum(damaged),consistent=consistent,positions=sides,
+                passed=all(damaged) and consistent>=3)
+
+
+def check(key, votes):
+    report=controls(key,votes)
+    if report['undamaged']!=2:
+        raise ValueError('Failed damage control')
+    if not report['passed']:
         raise ValueError('Inconsistent reversed pairs')
-    return groups['main']
+    return {item['index']:item['right'] if votes[k]=='right' else
+            1-item['right'] if votes[k]=='left' else votes[k]
+            for k,item in key.items() if item['kind']=='main'}
 
 
 def tally(keys, votes):
@@ -157,7 +180,14 @@ if __name__=='__main__':
     else:
         keys = [json.loads((dest/'review'/f'key{i}.json').read_text()) for i in (1,2)]
         votes = [json.loads(Path(p).read_text()) for p in sys.argv[2:]]
+        if len(votes)!=2:
+            raise ValueError('Expected exactly two vote files')
+        diagnostics = [controls(k,v) for k,v in zip(keys,votes)]
+        if not all(d['passed'] for d in diagnostics):
+            print(json.dumps(dict(controls=diagnostics,verdict='excluded')))
+            sys.exit(1)
         result = tally(keys,votes)
+        result['controls'] = diagnostics
         result['bias'] = [preference_bias(json.loads((dest/'review'/f'blind{i}.json').read_text()),k,v)
                           for i,(k,v) in enumerate(zip(keys,votes),1)]
         plan = json.loads((dest/'plan.json').read_text())

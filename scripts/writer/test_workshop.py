@@ -88,3 +88,39 @@ class Workshop(unittest.TestCase):
         self.assertEqual((c['unrelated_hits'],c['unrelated_comparisons']),(1,46))
         with self.assertRaises(ValueError):
             audit(self.jobs,self.jobs,rows+rows)
+
+class ControlIntegrity(unittest.TestCase):
+    def test_missing_or_unswapped_controls_are_invalid(self):
+        from workshop_review import controls
+        _,key=blind([('request','red '*41,'blue '*42)]*24,random.Random(812))
+        def score(k):
+            return controls(k,{i:'right' if item['right'] else 'left' for i,item in k.items()})
+        self.assertTrue(score(key)['passed'])
+        for kind in ('damage','repeat'):
+            with self.assertRaises(ValueError):
+                score({k:r for k,r in key.items() if r['kind']!=kind})
+        repeat=next(r for r in key.values() if r['kind']=='repeat')
+        repeat['right']=1-repeat['right']
+        with self.assertRaises(ValueError):
+            score(key)
+
+    def test_side_picker_gets_no_verdict(self):
+        from workshop_review import controls
+        _,key=blind([('request','red '*41,'blue '*42)]*24,random.Random(812))
+        votes={k:'left' if r['kind']=='damage' and not r['right'] else 'right' for k,r in key.items()}
+        self.assertEqual(controls(key,votes),dict(undamaged=2,consistent=0,positions={'right':24},passed=False))
+        with self.assertRaises(ValueError):
+            check(key,votes)
+
+class Variation(unittest.TestCase):
+    def test_same_writer_control(self):
+        from variation import compare
+        a=dict(prompt='country',finish='stop',text='One two three!\nOne two three\nOh')
+        b=dict(a,text='ONE two three\nStay away')
+        result=compare([(a,a),(a,b),(a,dict(b,finish='length'))])
+        self.assertEqual(result['share_line'],2)
+        self.assertEqual(result['share_repeated_line'],1)
+        self.assertEqual(result['unfinished_or_empty'],1)
+        self.assertEqual(result['median_absolute_word_gap'],1)
+        with self.assertRaises(ValueError):
+            compare([(a,dict(b,prompt='other'))])
