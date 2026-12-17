@@ -48,6 +48,38 @@ def run(root):
     screen_rows(tok,[rows[i] for i in plan['order']],folder/'screen')
 
 
+def reach_tag(row):
+    # Playlist additions have a placeholder zero and no matched recording.
+    if not row.get('recording') or row.get('listeners') is None:
+        return 'reach_unknown'
+    return 'listeners_under_10' if row['listeners']<10 else 'listeners_10_plus'
+
+
+def artist_pairs(rows, grades):
+    """Choose extremes before looking at grades. One comparison per artist."""
+    artists=defaultdict(list)
+    for row in rows:
+        if row.get('artist') and reach_tag(row)!='reach_unknown':
+            artists[row['artist']].append(row)
+    report=defaultdict(Counter)
+    for tracks in artists.values():
+        if len(tracks)<2:
+            continue
+        tracks.sort(key=lambda r:(r['listeners'],r['id']))
+        lo,hi=tracks[0],tracks[-1]
+        if lo['listeners']==hi['listeners']:
+            continue
+        for measure in ('grade','plays','week'):
+            c=report[measure]
+            c['artists']+=1
+            a,b=[grades.get(t['id']) if measure=='grade' else t.get(measure) for t in (lo,hi)]
+            if a is None or b is None:
+                c['missing']+=1
+            else:
+                c['higher' if b>a else 'lower' if b<a else 'tied']+=1
+    return report
+
+
 def report(root):
     folder,plan,rows=prepare(root)
     from tokenizers import Tokenizer
@@ -57,6 +89,7 @@ def report(root):
     groups=defaultdict(Counter)
     repeat=Counter()
     engines=Counter()
+    grades={}
     def score(path,row,text):
         if not path.exists():
             return None
@@ -81,9 +114,11 @@ def report(root):
         ls=[' '.join(l.casefold().split()) for l in text.splitlines() if l.strip()]
         tags=['total','under_100_words' if len(text.split())<100 else '100_to_299_words' if len(text.split())<300 else '300_plus_words',
               'half_or_more_repeated' if len(set(ls))*2<=len(ls) else 'less_repeated',
-              'listeners_under_10' if row['listeners']<10 else 'listeners_10_plus']
+              reach_tag(row)]
         tags.append(tags[1]+'__'+tags[3])
         primary=new if i in missing else old
+        if primary is not None and not primary[2] and not primary[1]['broken']:
+            grades[i]=primary[0]
         for tag in tags:
             c=groups[tag]
             c['pool']+=1
@@ -100,7 +135,8 @@ def report(root):
                     c['usable']+=1
                     for dimension in ('voice','musicality','payoff'):
                         c[dimension+'_exceptional']+=item[dimension]==2
-    return dict(groups=groups,calibration=repeat,engines=engines)
+    return dict(groups=groups,calibration=repeat,engines=engines,
+                by_artist=artist_pairs(rows.values(),grades))
 
 
 if __name__=='__main__':

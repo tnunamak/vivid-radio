@@ -96,3 +96,17 @@ class Order(unittest.TestCase):
         self.assertEqual(preference_bias(cases,key,votes),{'longer':24,'left':12,'right':12})
         with self.assertRaises(ValueError):
             preference_bias(cases[:-1],key,votes)
+
+    def test_reach_is_recorded_not_inferred(self):
+        from coverage import reach_tag, artist_pairs
+        missing=dict(artist='same',id=0,listeners=0)
+        self.assertEqual(reach_tag(missing),'reach_unknown')
+        tracks=[dict(id=i,artist='same',recording=str(i),listeners=i,plays=i*2,week=i if i>1 else None)
+                for i in (1,2,3)]
+        grades={1:6,2:2,3:5}
+        out=artist_pairs([missing]+tracks,grades)
+        self.assertEqual(out['grade'],dict(artists=1,lower=1))
+        self.assertEqual(out['week'],dict(artists=1,missing=1))
+        self.assertEqual(out['plays'],dict(artists=1,higher=1))
+        del grades[1]
+        self.assertEqual(artist_pairs(tracks,grades)['grade']['missing'],1)
