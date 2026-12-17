@@ -21,16 +21,22 @@ if [[ ${1:-} == restore ]]; then restore; exit; fi
 exec 9>pilot.lock
 flock -n 9
 date -Is
-[[ ! -e run-01 && ! -e restore-comfy && ! -e restore-writer && ! -e restore-watchdog ]]
+[[ ! -e restore-comfy && ! -e restore-writer && ! -e restore-watchdog ]]
 export CUDA_VISIBLE_DEVICES=${WRITER_GPU:-0} HF_HUB_OFFLINE=1 TMPDIR="$HOME/.tmp" OMP_NUM_THREADS=4
 export PATH="$root/env/bin:$PATH"
-sha256sum -c pilot.lock.sha256
+if [[ ${1:-} == scale ]]; then
+    [[ $CUDA_VISIBLE_DEVICES == 1 && ! -e scaling-01/3407 && ! -e scaling-01/7229 ]]
+    sha256sum -c scaling-01/inputs.sha256
+else
+    [[ ! -e run-01 ]]
+    sha256sum -c pilot.lock.sha256
+fi
 export WRITER_DEADLINE=${WRITER_DEADLINE:-$(( $(date +%s) + 42600 ))}
 (( WRITER_DEADLINE - $(date +%s) > 900 ))
-python -Bu "$here/train.py" "$root" freeze
+if [[ ${1:-} != scale ]]; then python -Bu "$here/train.py" "$root" freeze; fi
 (( $(df -B1 --output=avail . | tail -1) > 18*1024**3 ))
 if [[ ${1:-} == check ]]; then exit; fi
-[[ ${1:-} == run ]]
+[[ ${1:-} == run || ${1:-} == scale ]]
 trap restore EXIT
 trap 'exit 143' TERM INT
 if [[ $CUDA_VISIBLE_DEVICES == 1 ]]; then
@@ -61,5 +67,13 @@ elif systemctl --user is-active --quiet comfyui.service; then
 fi
 remaining=$((WRITER_DEADLINE - $(date +%s)))
 (( remaining > 300 ))
-timeout -k 90s "${remaining}s" python -Bu "$here/train.py" "$root" "$root/run-01"
+if [[ $1 == scale ]]; then
+    for seed in 3407 7229; do
+        remaining=$((WRITER_DEADLINE - $(date +%s)))
+        (( remaining > 300 ))
+        timeout -k 90s "${remaining}s" python -Bu "$here/scaling.py" "$root" "$seed"
+    done
+else
+    timeout -k 90s "${remaining}s" python -Bu "$here/train.py" "$root" "$root/run-01"
+fi
 date -Is

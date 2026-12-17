@@ -91,6 +91,14 @@ def evaluate(root):
     if any(torch.count_nonzero(v) for k,v in params.items() if 'lora_B' in k):
         raise ValueError('Base arm already adapted')
 
+    paths = {step:run/f'step-{step}'/'adapter_model.safetensors'
+             for step in (256,768,final) if step <= final}
+    compare(model, params, sample, run/'validation.jsonl', paths)
+
+
+def compare(model, params, sample, destination, paths):
+    import torch
+
     def score(row):
         x = torch.tensor([row['input_ids']],device='cuda')
         labels = torch.tensor([row['labels']],device='cuda')
@@ -99,13 +107,10 @@ def evaluate(root):
             raise ValueError('Invalid loss')
         return loss
 
-    with torch.no_grad(), (run/'validation.jsonl').open('x') as output:
-        for step in dict.fromkeys([0,256,768,final]):
-            if step > final:
-                continue
+    with torch.no_grad(), destination.open('x') as output:
+        for step,path in {0:None, **paths}.items():
             digest = None
-            if step:
-                path = run/f'step-{step}'/'adapter_model.safetensors'
+            if path:
                 install(params,path)
                 digest = sha(path)
             losses = [(score(a),score(b)) for a,b in sample]

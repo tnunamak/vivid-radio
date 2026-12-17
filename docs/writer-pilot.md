@@ -106,3 +106,29 @@ Literal case-insensitive substring checks on decoded supervised lyrics found fou
 **Next experiment before large-scale collection.** Use the current screened songs. Freeze two disjoint groups of 700, balanced for quality grade, favorites, length and artist mix. Hold the base, rank, learning rate, optimizer and example ordering policy fixed. For each of two starting seeds, compare continuation on the same 700 reshuffled against a further 700 fresh songs. Save the shared first-pass baseline. In a separate matched arm use exactly the same fresh songs as the fresh-data arm and change only how much help the prompt gives. Include real sparse assignments drawn from verified tags where available and blank or structural prompts elsewhere. Never invent genre labels. Report token differences, avoid training on evaluation prompts, and reserve unseen artists for evaluation. These arms separate repetition, added variety and task match. If a change helps, confirm on a fresh request set with fixed comparisons before making a larger bet.
 
 Use matched output seeds and multiple seeds per request to measure premise recycling. Count one vote per independent request, retain ties and failures, report judge disagreement and audit verbatim reuse. The 16/24 threshold above is exploratory (one-sided fair-coin tail about 7.6% even for one prespecified comparison with no ties). Avoid selecting the best of several runs and claiming confirmation from the same ballots. Compare a lyrics-only writer in its own role with an unchanged downstream director. Evaluate end-to-end records separately.
+
+## Scaling comparison 01, started December 16
+
+The decision is whether to spend the next training budget on more songs, more passes, or better matched assignments. Retain the original pilot. No weights from this experiment automatically enter the station.
+
+Run `scripts/writer/scaling.py runtime/writer prepare` with the pilot interpreter. The frozen pilot digest starts with `6ffa46ad`. The plan drops 95 ordinary rows at regular intervals and pairs adjacent rows sorted by favorite status, grade, artist frequency and token length. A fixed draw assigns the sides. The groups have 548 and 552 artists, 46 and 47 favorites, and 258,343 and 256,164 supervised tokens. Together they cover 899 artists. The groups are song-disjoint, not artist-disjoint. The 48 validation artists remain separate. Leave test sealed.
+
+Use `night.sh scale` only with a fresh private input checksum list in scaling-01, a verified hosted handoff, an absolute deadline and a restoration handler as in the first pilot. Pin the training scripts, plan and three batches. The training seeds are 3407 and 7229. Each changes initialization and row order. Keep the original base, rank 16 and AdamW settings. The five checkpoints per seed are:
+
+| Arm | Training | Contrast |
+| --- | --- | --- |
+| A | 700 songs | Shared first pass |
+| B | A then the same songs reshuffled | B vs A measures another pass |
+| C | A then 700 different songs | C vs B measures variety at matched steps |
+| D | C's exact order and lyric targets with shorter instructions | D vs C measures prompt distribution |
+| E | C then two more shuffled passes over all 1,400 | E vs C measures extended training |
+
+Restore A's parameters and Adam state before continuing C. C and E share the same optimizer trajectory. D starts from the initial weights with fresh optimizer state. All 514,507 supervised tokens match C. Total input falls from 676,190 to 575,883. Half the user messages are empty, the others give the measured tempo where present or request English lyrics. No verified genre labels were present. This tests removing support, not teaching genre recognition.
+
+### Judge the drafts before judging the records
+
+`sample_scaling.py` fixes 24 short requests and two decoding seeds per request across the base and ten adapters. Keep each first answer, including truncation and refusal. The 528 drafts represent 24 request clusters. Verify the adapter readback before each batch. Compare the same request and decoding seed. Flag ten-word overlaps with training and repeated premises across seeds. A match warrants inspection, not an automatic plagiarism claim.
+
+Blind the arm and randomize left/right independently. Ask two independent readers which draft they would actually set to music given the listener note. Permit ties and neither. Ask what earns the choice in the words, hook, rhythm, progression and specificity. Count a request once by sign of net preference across readers and seeds, retaining ties. Report losses and disagreement alongside wins. The primary comparison is C vs B. Treat all other contrasts as exploratory. Require a fresh confirmation set before promotion. A lower validation loss cannot establish a better songwriter. Audition matched recordings of promising differences through the same renderer, including failures and a counterexample, before changing the station.
+
+After both seeds finish, run `scripts/writer/sample_scaling.py runtime/writer` with the pilot interpreter. It can also run earlier and resume at the first missing branch. The base uses the original adapter at zero scale. Require the drafts/complete marker before building the review with `scripts/writer/ballots.py runtime/writer`. Give readers only the blind file. Keep the key and the overlap audit private. Each reader returns a JSON object mapping every case ID to left, right, tie or neither. Pass the key and two ballots as three positional paths to the same script. The original pilot is outside this comparison. Training rows were verified again after decoding the sparse prefixes (700 empty, 631 tempo, 69 English lyrics).

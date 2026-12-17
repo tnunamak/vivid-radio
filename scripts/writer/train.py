@@ -85,10 +85,10 @@ def checkpoint_model(model,out,step,metrics):
     print(json.dumps(metrics),flush=True)
 
 
-def optimize(model, rows, out, device, checkpoint=None,deadline=None):
+def optimize(model, rows, out, device, checkpoint=None,deadline=None, *, optimizer=None, marks=None):
     import torch
     params=[p for p in model.parameters() if p.requires_grad]
-    opt=torch.optim.AdamW(params,lr=1e-4,weight_decay=.01,foreach=False)
+    opt=optimizer if optimizer is not None else torch.optim.AdamW(params,lr=1e-4,weight_decay=.01,foreach=False)
     model.train()
     started=time.monotonic()
     n=0
@@ -121,7 +121,7 @@ def optimize(model, rows, out, device, checkpoint=None,deadline=None):
                 peak_bytes=torch.cuda.max_memory_allocated() if device=='cuda' else None)
             print(json.dumps(metrics),file=log,flush=True)
             recent=(recent+[time.monotonic()-before])[-16:]
-            if save_step(step,len(rows)) or (checkpoint and step%checkpoint==0):
+            if (step in marks if marks is not None else save_step(step,len(rows)) or (checkpoint and step%checkpoint==0)):
                 checkpoint_model(model,out,step,metrics)
                 saved=step
     return dict(reason='exhausted',steps=len(rows),tokens=n)
@@ -143,11 +143,24 @@ def train(root,out):
         raise ValueError('Incomplete batch')
     deadline=int(os.environ['WRITER_DEADLINE'])
     out.mkdir(mode=0o700)
+    model,trainable,stamp=load_model(root,3407)
+    config=dict(data=meta,weights=SHARDS,load_seconds=time.monotonic()-stamp,targets=TARGETS,
+        trainable=sum(trainable.values()),rank=16,lr=.0001,steps=len(rows),code=sha(Path(__file__)))
+    (out/'run.json').write_text(json.dumps(config,indent=2))
+    print(json.dumps(config),flush=True)
+    outcome=optimize(model,rows,out,'cuda',deadline=deadline)
+    (out/'outcome.json').write_text(json.dumps(outcome))
+    if outcome['steps']<64:
+        raise RuntimeError('Partial rehearsal only')
+    (out/'complete').write_text('Technical trial only. No promotion.\n')
+
+
+def load_model(root,seed):
     from unsloth import FastLanguageModel
     import torch
     if torch.cuda.device_count()!=1 or torch.cuda.mem_get_info()[0] < 10*2**30:
         raise RuntimeError('Insufficient free GPU memory for pilot')
-    torch.manual_seed(3407)
+    torch.manual_seed(seed)
     stamp=time.monotonic()
     model,tok=FastLanguageModel.from_pretrained(model_name=str(root/'base'),
         gguf_file='UD-Q4_K_XL/'+next(iter(SHARDS)),gguf_packed=True,offload_layers='auto',
@@ -160,19 +173,11 @@ def train(root,out):
     if not set(TARGETS)<=names:
         raise ValueError('Missing projections '+str(set(TARGETS)-names))
     model=FastLanguageModel.get_peft_model(model,r=16,target_modules=TARGETS,lora_alpha=16,
-        lora_dropout=0,bias='none',use_gradient_checkpointing='unsloth',random_state=3407)
+        lora_dropout=0,bias='none',use_gradient_checkpointing='unsloth',random_state=seed)
     trainable={name:p.numel() for name,p in model.named_parameters() if p.requires_grad}
     if not trainable or any('lora_' not in k or 'experts.' in k for k in trainable):
         raise ValueError('Unexpected trainable tensors')
-    config=dict(data=meta,weights=SHARDS,load_seconds=time.monotonic()-stamp,targets=TARGETS,
-        trainable=sum(trainable.values()),rank=16,lr=.0001,steps=len(rows),code=sha(Path(__file__)))
-    (out/'run.json').write_text(json.dumps(config,indent=2))
-    print(json.dumps(config),flush=True)
-    outcome=optimize(model,rows,out,'cuda',deadline=deadline)
-    (out/'outcome.json').write_text(json.dumps(outcome))
-    if outcome['steps']<64:
-        raise RuntimeError('Partial rehearsal only')
-    (out/'complete').write_text('Technical trial only. No promotion.\n')
+    return model,trainable,stamp
 
 
 if __name__=='__main__':

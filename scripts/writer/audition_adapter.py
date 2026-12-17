@@ -24,10 +24,13 @@ def fuse(qkv, gate):
 
 
 def convert(root, step):
+    convert_snapshot(root, root/'run-01'/f'step-{step}')
+
+
+def convert_snapshot(root, snapshot):
     import numpy as np
     import gguf
     from safetensors import safe_open
-    snapshot = root/'run-01'/f'step-{step}'
     out = snapshot/'audition.gguf'
     if out.exists():
         raise FileExistsError(out)
