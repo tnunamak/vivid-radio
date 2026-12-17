@@ -124,3 +124,23 @@ class Variation(unittest.TestCase):
         self.assertEqual(result['median_absolute_word_gap'],1)
         with self.assertRaises(ValueError):
             compare([(a,dict(b,prompt='other'))])
+
+class ReaderBudget(unittest.TestCase):
+    def test_only_truncation_gets_more_room(self):
+        from local_reader import complete_vote
+        from unittest.mock import Mock
+        ok=dict(finish_reason='stop',message=dict(content='{"vote":"neither","reason":"No hook"}'))
+        cut=dict(finish_reason='length')
+        request=Mock(side_effect=[cut,ok])
+        self.assertEqual(complete_vote(request)['limits'],[320,1024])
+        self.assertEqual([c.args for c in request.call_args_list],[(320,),(1024,)])
+        for result in (ok,dict(finish_reason='error')):
+            request=Mock(return_value=result)
+            if result==ok:
+                self.assertEqual(complete_vote(request)['vote'],'neither')
+            else:
+                with self.assertRaises(ValueError):
+                    complete_vote(request)
+            request.assert_called_once_with(320)
+        with self.assertRaises(ValueError):
+            complete_vote(lambda limit:cut)

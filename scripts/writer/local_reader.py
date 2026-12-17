@@ -28,6 +28,14 @@ def parse(choice):
     return obj
 
 
+def complete_vote(decide):
+    # Only a response cut off by the output limit qualifies for a longer window.
+    choice=decide(320)
+    if choice['finish_reason']=='length':
+        return dict(**parse(decide(1024)),limits=[320,1024])
+    return parse(choice)
+
+
 def read(root, folder, number):
     model,digest = READERS[number]
     path = root/'readers'/(model+'.gguf')
@@ -67,13 +75,15 @@ def read(root, folder, number):
                     raise RuntimeError('Unexpected reviewer')
                 for case in cases[len(records):]:
                     body = {k:case[k] for k in ('request','left','right')}
-                    result=call('v1/chat/completions',dict(temperature=0,seed=3421,max_tokens=320,
-                        response_format=FORMAT,cache_prompt=False,chat_template_kwargs=dict(enable_thinking=False),
-                        messages=[dict(role='system',content=RUBRIC),
-                                  dict(role='user',content=json.dumps(body,ensure_ascii=False))]),port)
-                    if result['model']!=digest or proc.poll() is not None:
-                        raise RuntimeError('Changed reviewer')
-                    row=dict(id=case['id'],reader=identity,**parse(result['choices'][0]))
+                    def decide(limit):
+                        result=call('v1/chat/completions',dict(temperature=0,seed=3421,max_tokens=limit,
+                            response_format=FORMAT,cache_prompt=False,chat_template_kwargs=dict(enable_thinking=False),
+                            messages=[dict(role='system',content=RUBRIC),
+                                      dict(role='user',content=json.dumps(body,ensure_ascii=False))]),port)
+                        if result['model']!=digest or proc.poll() is not None:
+                            raise RuntimeError('Changed reviewer')
+                        return result['choices'][0]
+                    row=dict(id=case['id'],reader=identity,**complete_vote(decide))
                     print(json.dumps(row),file=out,flush=True)
                     records.append(row)
             finally:

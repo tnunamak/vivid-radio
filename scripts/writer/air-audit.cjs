@@ -83,4 +83,4 @@ function rehearsal(file) {
     trace(r[stage],{pitch:r[stage].intent?.pitch,proposedIdeas:r.final.proposedIdeas}))).all]));
 }
 module.exports={audit,record,summarize,rehearsal,trace};
-if (require.main===module || process.argv[1]==='-') console.log(JSON.stringify(process.argv[2]==="--rehearsal"?rehearsal(process.argv[3]):audit(process.argv[2])));
+if (require.main===module || module.id==='[stdin]') console.log(JSON.stringify(process.argv[2]==="--rehearsal"?rehearsal(process.argv[3]):audit(process.argv[2])));

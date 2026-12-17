@@ -37,3 +37,16 @@ test('never attribute an edited master, missing evidence, or a two-word coincide
   meta.lyrics+=' changed';
   assert.equal(record(meta,evidence),'unverified');
 });
+
+test('stdin can run the audit directly or import it without executing the CLI',()=>{
+  const {execFileSync}=require('node:child_process');
+  const {readFileSync}=require('node:fs');
+  const path=require.resolve('./air-audit.cjs');
+  const run=input=>execFileSync(process.execPath,['-'],{input,encoding:'utf8'});
+  assert.equal(run('require('+JSON.stringify(path)+')'),'');
+  const source=readFileSync(path,'utf8');
+  const body='process.argv[2]="--rehearsal"; process.argv[3]="fixture";'+
+    'require("node:fs").readFileSync=()=>JSON.stringify({"new-full":[]});';
+  assert.throws(()=>execFileSync(process.execPath,['-'],{input:body+source,stdio:'pipe'}),
+    /Missing or duplicate trials/);
+});
