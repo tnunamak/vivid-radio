@@ -27,10 +27,11 @@ def read(path):
 def screen(root, source):
     from transformers import AutoTokenizer
     tok=AutoTokenizer.from_pretrained(str(root/'tokenizer'),local_files_only=True)
-    cache=root/'screen'
+    screen_rows(tok, sorted(read(source), key=lambda x:-x['listeners']), root/'screen')
+
+
+def screen_rows(tok, rows, cache):
     cache.mkdir(exist_ok=True)
-    rows=list(read(source))
-    rows.sort(key=lambda x:-x['listeners'])
     stats=Counter()
     for i,row in enumerate(rows):
         path=cache/f"{row['id']}.json"

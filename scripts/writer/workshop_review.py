@@ -24,11 +24,16 @@ def blind(pairs, rng):
         tag = '%016x'%rng.getrandbits(64)
         key[tag] = dict(index=i,kind=kind,right=side)
         tasks.append(dict(id=tag,request=pairs[i][0],left=texts[1-side],right=texts[side]))
-    sides = [0,1]*12
+    n = len(pairs)
+    if n not in (17,24):
+        raise ValueError('Unexpected workshop size')
+    sides = [0,1]*(n//2)
+    if n%2:
+        sides.append(rng.getrandbits(1))
     rng.shuffle(sides)
     for i,(_,base,trained) in enumerate(pairs):
         add(i,sides[i],'main',[base,trained])
-    for i in rng.sample(range(24),4):
+    for i in rng.sample(range(n),4):
         add(i,1-sides[i],'repeat',pairs[i][1:])
     for s in (0,1):
         eligible = [i for i,p in enumerate(pairs) if len(p[s+1].split())>=40]
@@ -65,13 +70,34 @@ def tally(keys, votes):
         raise ValueError('Need two independent readers')
     a,b = [check(k,v) for k,v in zip(keys,votes)]
     counts = Counter()
-    for i in range(24):
+    if set(a)!=set(b) or set(a)!=set(range(len(a))) or len(a) not in (17,24):
+        raise ValueError('Unmatched review cases')
+    for i in a:
         x,y = a[i],b[i]
         if x==y:
             counts[{0:'base',1:'adapter','neither':'neither','tie':'tie'}[x]]+=1
         else:
             counts['disagree']+=1
     return dict(requests=counts,readers=[dict(Counter(v.values())) for v in (a,b)])
+
+
+def preference_bias(cases, key, votes):
+    """Report side and length preferences on the main comparisons only."""
+    check(key,votes)
+    if len(cases)!=len(key) or {c['id'] for c in cases}!=set(key):
+        raise ValueError('Wrong blind cases')
+    count=Counter()
+    for c in cases:
+        k=c['id']
+        if key[k]['kind']!='main':
+            continue
+        choice=votes[k]
+        count[choice]+=1
+        if choice in ('left','right'):
+            other='left' if choice=='right' else 'right'
+            diff=len(c[choice].split())-len(c[other].split())
+            count['longer' if diff>0 else 'shorter' if diff<0 else 'equal_length']+=1
+    return count
 
 
 def against_specialist(plan, rows, other, drafts):
@@ -96,6 +122,11 @@ def build(dest, specialist=None):
         rows = against_specialist(plan, rows, json.loads((specialist/'plan.json').read_text()),
                                   list(map(json.loads,(specialist/'drafts.jsonl').read_text().splitlines())))
     pairs = pair(plan['jobs'],rows)
+    if plan.get('challenger')=='selected':
+        trial = {r['seed'] for r in rows if r['scale']==1 and r['selected'] is not None}
+        if len(trial)!=17:
+            raise ValueError('Changed number of confirmed pitches')
+        pairs = [p for p,j in zip(pairs,plan['jobs']) if j['seed'] in trial]
     root = dest.parent
     source = root/'frozen/batch.jsonl'
     if sha(source)!=json.loads((root/'scaling-01/plan.json').read_text())['source']:
@@ -125,8 +156,16 @@ if __name__=='__main__':
         build(dest)
     else:
         keys = [json.loads((dest/'review'/f'key{i}.json').read_text()) for i in (1,2)]
-        result = tally(keys,[json.loads(Path(p).read_text()) for p in sys.argv[2:]])
-        if json.loads((dest/'plan.json').read_text()).get('weights')==TOPLINE_SHA:
+        votes = [json.loads(Path(p).read_text()) for p in sys.argv[2:]]
+        result = tally(keys,votes)
+        result['bias'] = [preference_bias(json.loads((dest/'review'/f'blind{i}.json').read_text()),k,v)
+                          for i,(k,v) in enumerate(zip(keys,votes),1)]
+        plan = json.loads((dest/'plan.json').read_text())
+        if plan.get('challenger')=='selected':
+            counts = result['requests']
+            counts['selected'] = counts.pop('adapter',0)
+            result['no_selection'] = 7
+        if plan.get('weights')==TOPLINE_SHA:
             counts = result['requests']
             counts['topline'] = counts.pop('adapter',0)
         print(json.dumps(result))
