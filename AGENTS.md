@@ -1,5 +1,11 @@
 # Jellyfish Jam
 
+[The wiki](wiki/README.md) holds what stays true about the product: its
+purpose, principles, words, boundaries and decisions. Read it before you
+change the product. When a change makes a page wrong, fix the page in the
+same commit. Add no markdown outside `wiki/`. `npm test` rejects it. Status
+and plans go in the commit message.
+
 For changes to the visual world, read [the art direction](docs/world.md) and
 [the composition study](docs/composition.md) first. The sea is the reference
 for surprise and spectacle. The Orchard is the reference for calm and intent.

@@ -1,0 +1,121 @@
+# Decisions
+
+Each choice we made, in the order we made it. A decision is never edited, removed or renumbered. To reverse one, add a decision at the end and mark the earlier one superseded. Add a decision only for a choice the owner made or approved. A proposal is not a decision.
+
+## 1. One stream for everyone
+
+Decided 2026-12-12 · Stands
+
+The station plays one song at a time and every listener hears the same position in it. A shared moment is what makes it radio. A playlist would not give us that.
+
+> "I want everybody to get one stream. Everybody should be hearing the same thing at the same time. [...] it needs to be continuous and live" — Tim, 2026-12-12
+
+## 2. The station makes everything it plays
+
+Decided 2026-12-12 · Stands
+
+No song comes from a library of existing music. The station keeps what it makes, and may play its own recordings again.
+
+> "everything needs to be generated on the fly [...] We should save the songs that we create and there should be a history and you should be able to play the history." — Tim, 2026-12-12
+
+## 3. A browser is a listener
+
+Decided 2026-12-12 · Stands
+
+There are no accounts. A browser names itself with a random identity and keeps it. Anyone with the link is in. The cost is that a listener who changes device is a stranger to the station.
+
+## 4. The game comes later
+
+Decided 2026-12-12 · Superseded by [16](#16-three-ways-to-be-here-listen-watch-play)
+
+The world began as something to look at. It was built so that it could grow into a playable world, and that growth was put off.
+
+> "it would be great if the pipeline for the jellyfish visual could eventually be expanded into like a whole playable world, even with input or control from the user almost like it could become a game. Actually it could even become a game where the music is just one feature of the whole game but that's not where we're starting." — Tim, 2026-12-12
+
+## 5. The station is not about its owner's taste
+
+Decided 2026-12-13 · Stands
+
+The owner's collection is a starting bias and nothing more. The station must be able to serve a request far from that collection as well as one near it.
+
+> "this app is not about my taste that just happens to be a default bias for now, it's an app that's meant to truly appeal to everyone like Spotify does, at least, in terms of the highest levels of quality and taste." — Tim, 2026-12-13
+
+## 6. A skip is a vote
+
+Decided 2026-12-14 · Stands
+
+A skip ends the song for everyone, so the room decides it. The votes needed grow with the number of listeners present. A listener who is alone skips at once.
+
+> "what happens if you get a bunch of skips when you are a single listener, you shouldn't have to vote to skip. You should be able to skip." — Tim, 2026-12-14
+
+## 7. The studio rests when nobody is listening
+
+Decided 2026-12-14 · Stands
+
+The studio makes songs for listeners who are present. With nobody tuned in it stops, and it starts again when someone arrives.
+
+> "we don't want the stream to keep going when nobody's here" — Tim, 2026-12-14
+
+## 8. A listener shows a flag only by choice
+
+Decided 2026-12-14 · Stands
+
+A tester asked for a map of where listeners are. We chose against a map. A listener may choose a country flag, and it appears in the room and on their reactions. Other listeners belong inside the world, not on a chart beside it.
+
+> "I don't know if I want to see a map I want to see like the visual experience that we've created" — Tim, 2026-12-14
+
+## 9. Prepare shared musical decisions from the recording
+
+Decided 2026-12-14 · Stands
+
+The station masters a whole recording before it airs. So the world can know the music ahead of the playhead. We score the master once, and the score decides the events that every listener meets. That code runs without a browser, so a passage can be rehearsed and tested. The web player and its renderer stay. New work replaces one responsibility at a time, with a result we can see and a way to turn it off.
+
+## 10. Build no machinery before something needs it
+
+Decided 2026-12-14 · Stands
+
+We deferred a general physics engine, an entity framework, a visual editor and synchronized multiplayer. None was needed for the encounters we were building. Each waits for a named effect that cannot be made without it, or a measured limit. A different renderer or language waits for the same proof.
+
+## 11. The sea is the default world
+
+Decided 2026-12-15 · Stands
+
+The sea is our reference for surprise and spectacle. The Orchard is our reference for calm and intent. Both are kept. A new default must beat both, judged in motion against a real song.
+
+## 12. The world stays one world through a song change
+
+Decided 2026-12-15 · Stands
+
+A new song changes light, motion, scale and relationships together. It does not swap the scene for props that match a genre. If a model ever proposes art direction, it proposes bounded data. The engine in the browser must be able to check that data, replay it and draw it without the model.
+
+## 13. Quality first, then cost and speed
+
+Decided 2026-12-16 · Stands
+
+We raise the quality of the music until it stops rising. Only then do we make it cheaper and faster.
+
+> "I want to hit sort of the quality plateau, and after that we will optimize for cost and speed." — Tim, 2026-12-16
+
+## 14. Learn taste from human work
+
+Decided 2026-12-17 · Stands
+
+The station learns what is good from music people already choose and from listeners. The owner does not grade each result. A method that needs the owner's ear at every step cannot grow past the owner.
+
+> "if our process depends on my taste and expertise rather than learning that from human data, we probably won't get very far" — Tim, 2026-12-17
+
+## 15. The owner's private stations stand apart
+
+Decided 2026-12-18 · Stands
+
+The owner can run private stations and make single songs from one paired browser. Their requests, history and recordings stay out of the public station. Nobody else can join one. Public and private work take turns in the same studio. This is an exception to [one stream for everyone](#1-one-stream-for-everyone) and it is for the owner alone.
+
+## 16. Three ways to be here: listen, watch, play
+
+Decided 2026-12-18 · Stands
+
+The station serves three kinds of attention. Everyone listens. Some also watch a world that is bound to the music. Some also play a game in that world, alone or with the other people on the station.
+
+This opens the design of the game. It does not choose one. Whether play may change what the room hears is an open question, and no decision forbids it.
+
+> "(1) listen to good music (applies to everyone) [...] (2) listen and watch amazing visuals based on the music [...] (3) play a really fun game, by themselves, or with other people who join the station" — Tim, 2026-12-18

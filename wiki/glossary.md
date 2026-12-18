@@ -1,0 +1,68 @@
+# Glossary
+
+One word for one idea. Each word links to the code that defines it. When the code and this page disagree about a name, the test fails. Change one to match the other.
+
+## On the air
+
+| Word | Meaning | Defined in |
+| --- | --- | --- |
+| Station | The one public broadcast. Every listener gets the same answer from it. | [`/api/state`](../server.js) |
+| Tuning | A listener's note about what the station should play. The newest tuning sets the course for everyone. To retune is to send one. | [`/api/retune`](../server.js) |
+| Route | One of the sounds a tuning asks for. The station takes turns so that no requested sound is starved. | [`chooseRoute`](../rotation.js) |
+| Recording | One finished song: the mastered audio and the facts of how it was made. | [`producerVersion`](../server.js) |
+| Airing | One playing of a recording on the shared clock. Its start time is the same for everyone. | [`startedAt`](../server.js) |
+| Queue | Recordings that are finished and waiting to air. | [`queueTarget`](../server.js) |
+| Encore | A recording the room liked that returns to the air. | [`encore`](../server.js) |
+| The Wake | The station's past recordings, shown as a river of jellies that wear their covers. | [`the Wake`](../public/index.html) |
+
+## The room
+
+| Word | Meaning | Defined in |
+| --- | --- | --- |
+| Listener | One browser. It names itself with a random identity that it keeps. | [`jamListener`](../public/index.html) |
+| Room | The listeners who are present, and what they do together. | [`createRoom`](../room.js) |
+| Reaction | A feeling a listener sends to the room at a moment in the song. There is a fixed, small set of kinds. | [`KINDS`](../room.js) |
+| Skip vote | A listener's vote to end the airing. The votes needed grow with the room. | [`skipVotes`](../skip-votes.js) |
+| Like | A listener's mark on a recording. The count is public. | [`/api/likes`](../catalog.js) |
+| Moment | A second of a recording where listeners reacted. The room's moments stay with the recording. | [`momentsFor`](../room.js) |
+| Share | A link to one recording that keeps working after the recording leaves rotation. | [`installMoments`](../moments.js) |
+| Flag | The country a listener chose to show. Nothing shows unless they choose. | [`X-Jam-Country`](../public/index.html) |
+
+## The studio
+
+| Word | Meaning | Defined in |
+| --- | --- | --- |
+| Studio | Everything that turns a tuning into a recording. The studio map names each stage. | [`stages`](../public/studio/pipeline.mjs) |
+| Director | The part that reads a tuning and decides what to make. | [`interpret`](../director.js) |
+| Master | The final audio of a recording. Everything a listener hears or sees comes from it. | [`masterAudio`](../mastering.js) |
+| Evidence | What the studio saves about how a recording was made, so a result can be traced to its cause. | [`saveEvidence`](../studio-evidence.js) |
+| Private station | A station that belongs to the owner alone, apart from the public one. | [`createStations`](../private-stations.js) |
+
+## The music as the world reads it
+
+| Word | Meaning | Defined in |
+| --- | --- | --- |
+| Score | The analysis of a master, made once before the recording airs. | [`Score`](../world/score.mts) |
+| Lift | A sustained change in energy, or a sustained move out of the bass. It is not a chorus label. | [`Lift`](../world/score.mts) |
+| Texture | The character of the sound at a lift: weight, brilliance, attack and contrast. | [`Texture`](../world/phrasing.mts) |
+| Arc | A slow trace of the whole recording, for change that is slower than a lift. | [`readArc`](../world/arc.mts) |
+| Direction | The step from a score and a playback position to a cue. Only audio time positions a shared event. | [`direction`](../world/direction.mts) |
+| Cue | What direction returns: the lift that is near, and how far playback is from it. | [`Cue`](../world/direction.mts) |
+| Music frame | The live reading of the sound at the playhead: bands and hits. It knows the past only. | [`createMusicFrame`](../public/world-clock.js) |
+| Weather | One treatment of the whole world for one song: mood, palette and light. It changes as a slow dissolve. | [`createWeather`](../public/weather.js) |
+
+## The world
+
+| Word | Meaning | Defined in |
+| --- | --- | --- |
+| World | The place a listener flies through. The sea is the default world. | [`createVoyage`](../public/voyage.js) |
+| Orchard | The second world. It is calm and composed where the sea is wild. | [`createSunOrchard`](../public/orchard.js) |
+| Seed | A number that fixes the geography of a world. It never changes what the room hears. | [`seed`](../public/orchard.js) |
+| Landmark | A large fixed thing in the sea that a listener can find again. | [`landmarks`](../public/voyage.js) |
+| Mount | A creature a listener can ride. | [`mounts`](../public/voyage.js) |
+| Pilot | The listener's body in the world: steering, thrust, coasting and contact. | [`createPilot`](../public/pilot.js) |
+| School | The jellyfish that swim with the listener. Each one stands for a past recording or a listener in the room. A recording with more likes swims larger. | [`createSwimmers`](../public/swimmers.js) |
+| Migration | Ribbons of animals that cross the world and part around a pilot. | [`createMigration`](../public/migration.js) |
+| Composition | A plan for a scene made before it is drawn: one focus, a witness of scale, light, shadow and empty space. | [`compose`](../world/composition.mts) |
+| Tier | The level of detail a device draws at. A lower tier draws less and simulates the same. | [`fixedTier`](../public/world.js) |
+| Lab | The offline rehearsal of the world against a real recording, on a controlled clock. | [`world:lab`](../package.json) |

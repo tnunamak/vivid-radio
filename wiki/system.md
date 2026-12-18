@@ -1,0 +1,64 @@
+# System
+
+The shape that holds while the code beneath it changes. For the words, see [the glossary](glossary.md).
+
+## Four parts
+
+- **The station** holds the shared clock, the queue and the tuning. One server process runs it.
+- **The studio** turns a tuning into recordings and keeps ahead of playback.
+- **The room** holds who is present and what they do together.
+- **The world** is drawn in each listener's own browser, from the music and a seed.
+
+## Who owns what
+
+Each owner decides one kind of thing. The last column is the mistake that owner must not make.
+
+| Owner | Decides | Must not |
+| --- | --- | --- |
+| Station | Which recording airs and when. Shared events and votes. | Hold one frame of the scene or one listener's camera |
+| Analysis | The score of a master, made from the final audio | Call a rise in energy a chorus |
+| Direction | From a score and a playback position, a few events with a start and an end | Read the clock on the wall, touch the pilot or draw |
+| Simulation | Positions, velocities and contact, from seeded places and the listener's commands | Use the camera as a force, or let what is drawn decide what exists |
+| View | Framing, animation, detail and how much to draw | Change which event is happening, or decide a song change |
+| Lab | Comparable observations from saved inputs on a controlled clock | Reach the network or keep its own copy of the scene's shaders |
+
+## Three kinds of time
+
+1. **Recording time** is the position in the audio. It places a cue. A pause freezes it. A seek evaluates the destination directly and never replays what was skipped.
+2. **Airing time** names a shared occasion: this recording, started at this instant by the station. Events between listeners are keyed to it. A replay is private.
+3. **Local time** advances the bodies in one browser in fixed steps. It drops time lost to a stall.
+
+A thing that every listener should meet together must be placed by recording time or airing time. Local time is for what belongs to one listener.
+
+## What listeners share
+
+| Shared by everyone | Each listener's own |
+| --- | --- |
+| The recording on the air and the instant it started | Where they are in the world and what they ride |
+| The queue and the tuning | The camera |
+| The score, and so every cue | The living state around them: wakes, signals passing through the school |
+| Who is present, and their reactions, votes and likes | The tier their device draws at |
+| The geography that a seed grows | |
+
+Two listeners hear the same lift at the same instant. They may meet it from different places, and the animals around each of them may answer differently.
+
+The station does not know where any listener is in the world. A listener's browser asks for [`/api/state`](../server.js) on a timer and hears the room on a one-way stream at [`/api/room`](../room.js). It sends tunings, votes, reactions, likes and its presence. It sends nothing about the world. To change that is [a decision](decisions.md#10-build-no-machinery-before-something-needs-it), not a patch.
+
+## What must hold
+
+- Everyone hears the same recording at the same position. The station sets one [`startedAt`](../server.js) for an airing.
+- A hidden page stops drawing. The world checks [`document.hidden`](../public/world.js).
+- A late arrival, a seek or a missed frame needs no catching up. [`direction`](../world/direction.mts) is a function of the score and the audio time alone.
+- Shared musical decisions run without a browser. They live in [the world modules](../world/score.mts) and [`world:test`](../package.json) runs them.
+- A slow device draws less and simulates the same. Lowering a tier removes no neighbour from the school.
+- The seed never changes what the room hears.
+- A listener who leaves can lower the votes a skip needs. Only a vote can cause a skip. See [`skipVotes`](../skip-votes.js).
+- The studio rests when nobody is tuned in. See [`idleGraceMs`](../server.js).
+- A recording carries the facts of how it was made through every replay. See [`producerVersion`](../server.js).
+- Each status the server reports has exactly one home on the studio map. [The map's test](../studio-map.test.mjs) holds this.
+
+## Where to find what this page leaves out
+
+- The stages of the studio, in order: [the studio map](../public/studio/pipeline.mjs).
+- Every number, limit and timeout: the code. This page names the symbol and never the value.
+- How flight, schools and contact work: [the world architecture](../docs/world-architecture.md).
