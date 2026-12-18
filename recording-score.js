@@ -140,6 +140,7 @@ function prepare(id,file,pcm,pcmSha256) {
   if (process.env.WORLD_SCORES !== "0")
     get(id,file,pcm,pcmSha256).catch(error=>console.warn("[jam] score unavailable",error.message));
 }
+const recordingFile = (track,recordDirectory,id) => path.join(recordDirectory(id),track.file);
 function install(app,trackInfo,recordDirectory) {
   app.use("/api/direction-v1",require("express").static(path.join(__dirname,"runtime/world/core")));
   app.get("/api/score/:id", async (req,res)=>{
@@ -150,10 +151,10 @@ function install(app,trackInfo,recordDirectory) {
     try {
       const track=trackInfo(id);
       if (!track) return res.sendStatus(404);
-      const sheet=await get(id,path.join(recordDirectory(id),track.file));
+      const sheet=await get(id,recordingFile(track,recordDirectory,id));
       if (!sheet) return res.status(204).end();
       res.json({id,sheet});
     } catch { res.status(204).end(); }
   });
 }
-module.exports={decode,prepare,install,createScores};
+module.exports={decode,prepare,install,createScores,recordingFile};

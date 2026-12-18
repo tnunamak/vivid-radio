@@ -393,6 +393,18 @@ async function measure(file, masterId) {
 const { normWords, alignLines } = require("./lyric-alignment");
 const lyricTiming = require("./lyric-timing");
 const transcribeTimings = lyricTiming.createTimer({run, gatewayBase:CONFIG.gatewayBase, apiKey:CONFIG.apiKey});
+const pulses = require("./recording-pulse").createRecordingPulse({
+  enabled:process.env.WORLD_PULSE !== "0", gatewayBase:CONFIG.gatewayBase, apiKey:CONFIG.apiKey,
+  // The playing song and the songs about to play come before the rest.
+  list:async (includeArchive,signal)=>({queue:[state.current?.id,...state.queue,...reservePicks(3)].filter(Boolean),
+    ...(includeArchive ? {archive:await allPulseIds(signal)} : {})}),
+  locate:id=>{
+    const track=trackInfo(id);
+    return typeof track?.file==="string" && track.file===path.basename(track.file) &&
+      {file:scores.recordingFile(track,recordDirectory,id),durationSec:track.durationSec};
+  },
+  durationMs:async ({file})=>Math.ceil((await scores.decode(file)).length/16),
+});
 
 /* an independent structural timing signal: vocal onsets read off the audio's own
    energy envelope. STT is one model's ear; onsets are the audio's body. Used to
@@ -984,6 +996,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
   };
   fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify(meta, null, 1));
   if (pp.file !== flacPath) fs.rmSync(flacPath, { force: true });
+  pulses.note(id);
 
   const evidence = saveEvidence(dir, meta, song, request, master, song.writerModel, pp.faded,
     {source:pp.source, mastering:pp.mastering, reported:audio.reported});
@@ -1062,6 +1075,22 @@ function recordDirectory(id) {
   if(fs.existsSync(path.join(active,"meta.json")))return active;
   const saved=path.join(CONFIG.dataDir,"library",id);
   return fs.existsSync(path.join(saved,"meta.json")) ? saved : path.join(CONFIG.dataDir,"shared",id);
+}
+
+// Unlike the reserve, the one background pass includes the full public archive.
+async function allPulseIds(signal) {
+  const entries = new Map();
+  for (const root of [TRACKS_DIR,path.join(CONFIG.dataDir,"library"),path.join(CONFIG.dataDir,"shared")]) {
+    let dir;
+    try {dir=await fs.promises.opendir(root);} catch(error) {if(error.code==="ENOENT")continue;throw error;}
+    for await (const entry of dir) {
+      signal.throwIfAborted();
+      if(!entry.isDirectory()||!/^[a-f0-9]{16}$/.test(entry.name)||entries.has(entry.name))continue;
+      try {entries.set(entry.name,(await fs.promises.stat(path.join(root,entry.name,"meta.json"))).mtimeMs);}
+      catch(error) {if(error.code!=="ENOENT")throw error;}
+    }
+  }
+  return [...entries].sort((a,b)=>b[1]-a[1]).map(([id])=>id);
 }
 
 function trackInfo(id) {
@@ -1541,5 +1570,7 @@ setInterval(() => { if (hasListeners()) advanceTimeline(); }, 1000);
 const server = app.listen(CONFIG.port, () => {
   console.log(`[jam] Jellyfish Jam listening on :${server.address().port}`);
   console.log(`[jam] taste: ${styleIndex.songs.length} indexed songs, ${Object.keys(styleIndex.buckets).length} style buckets`);
+  pulses.note(state.current?.id);
+  pulses.start();
   engineLoop();
 });

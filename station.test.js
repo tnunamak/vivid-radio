@@ -342,11 +342,15 @@ async function boot(t, { songs, stateJson, env = {}, respond }) {
     if (song.mtime) fs.utimesSync(meta, song.mtime / 1000, song.mtime / 1000);
   }
   fs.writeFileSync(path.join(root, "state.json"), JSON.stringify(stateJson));
-  const hits = [];
+  const hits = [], pulseHits = [];
   const gateway = http.createServer(async (req, res) => {
     let raw = "";
     for await (const chunk of req) raw += chunk;
     if(req.url.endsWith("/models")) return res.writeHead(503).end();
+    if(req.url.startsWith("/gateway/v1/")) {
+      pulseHits.push(req.url);
+      return res.end(JSON.stringify({workflows:[]}));
+    }
     hits.push(req.url);
     if (respond) return respond(req.url, raw, res);
     // never answers well: the point is whether the station asks at all
@@ -375,7 +379,7 @@ async function boot(t, { songs, stateJson, env = {}, respond }) {
   const read = (listener, preview = false) => api("/api/state" + (preview ? "?preview=1" : ""), {}, listener);
   const skip = (listener, airing) =>
     api("/api/skip", { method: "POST", body: JSON.stringify({ listener, id: airing.id, startedAt: airing.startedAt }) });
-  return { root, hits, read, skip, api };
+  return { root, hits, pulseHits, read, skip, api };
 }
 const lone = "listener-lone-browser";
 
@@ -507,6 +511,7 @@ test("the studio makes nothing while nobody listens and says why", { timeout: 20
   });
   await delay(1500);
   assert.equal(radio.hits.length, 0);
+  assert.deepEqual(radio.pulseHits, ["/gateway/v1/workflows"], "beat discovery is not making a song and uploads nothing when absent");
   const quiet = await radio.read(lone, true);
   assert.equal(quiet.studio.stage, "paused");
   assert.equal(quiet.studio.ready, 0);

@@ -31,6 +31,9 @@ export const stages = [
       ['Persian phrase matches',t.timings?.filter(l=>l.match==='persian-phrase').length || null],
       ['Original transcription',timingReport(t.timingStats)],
       ['Later repair',t.repairStats ? t.repairStats.added+' lines added · '+timingReport(t.repairStats) : null]]},
+  {id:'pulse', group:'Make', name:'Find the beat', makes:'Optional beat map', parallel:'master',
+    how:'After the master is ready, the station asks the beat finder for beats and bar starts. Older recordings are checked in the background. Playback never waits for a beat map.',
+    trace:()=>[]},
   {id:'queue', group:'Air', name:'Queue', makes:'Play order',
     how:'Fresh songs go first. The studio fills gaps with archive backups, weighing encore votes, tuning and recent airplay.',
     trace:(t,p)=>[['In queue',p.index>0?(t.reserve?'Archive backup':'Fresh')+' · position '+p.index:null]]},
@@ -49,6 +52,7 @@ function timingReport(stats) {
 }
 
 export const notes = [
+  ['The sea','Swimming with the beat','The station saves a beat map against the finished master when it can find one. Nothing changes in the recording itself.'],
   ['Writing','Hosted shifts','During a hosted shift, the public writer uses OpenRouter with zero data retention required. Private stations keep using the local gateway.'],
   ['Artwork','Audio first','A slow cover no longer delays the next song.'],
   ['Studio capacity','Shared recorder','Recordings take turns. The writer, artwork and finishing work can continue while the recorder is busy.'],
