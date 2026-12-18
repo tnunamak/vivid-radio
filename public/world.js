@@ -770,10 +770,26 @@ function mountWorld(player, host = {}) {
   // Bind cues to the media that actually started. Station metadata may
   // already describe the next song while the old source is still playing.
   let live, loading, sounding="", directed=null;
+  let strokeLoad, strokeStep, driveOut, restDrives=null, readingOut;
+  async function setStrokePatch(variant) {
+    try {
+      strokeLoad ??= Promise.all([import("/api/direction-v1/patch.mjs"),import("/api/direction-v1/reading.mjs")]);
+      const [patch,reading]=await strokeLoad;
+      strokeStep=variant==="none"?null:patch.play(variant==="unison"?patch.UNISON:patch.SEA);
+      driveOut=patch.blank();
+      restDrives=patch.REST;
+      readingOut??=reading.blank();
+      return true;
+    } catch {
+      strokeLoad=null; // Missing score assets leave the existing free swim in place.
+      return false;
+    }
+  }
   async function followAudio() {
     const id = new URL(audio.currentSrc || audio.src, location.href).pathname.match(/^\/audio\/([a-f0-9]{16})$/)?.[1] || "";
     sounding=id;
     if (!id || motion.matches || host.direction) return;
+    if(!strokeLoad)void setStrokePatch("sea");
     try {
       loading ??= import("/api/direction-v1/live.mjs");
       const {liveDirection} = await loading;
@@ -821,8 +837,15 @@ function mountWorld(player, host = {}) {
     for(let i=0;i<steps;i++){
       const recorded=host.input?.(tick);
       const signal=recorded?.hits ?? (i===0?hits:{...hits,beat:false});
-      const music=sampleMusic(recorded?airingKey(track):trackKey,recorded?.time??a,dt,playing,reduced,recorded?.bands??bands,signal);
-      updateScene(now-(steps-1-i)*dt*1000,dt,reduced,track,music);
+      const recording=recorded?track?.id||"":sounding;
+      const scoreTime=clock.audioTime(a,recorded?.time,playing,steps,i,dt);
+      const reading=readingOut && playing && !reduced
+        ? (host.reading ? host.reading(recording,scoreTime,readingOut) : live?.reading(recording,scoreTime,readingOut))
+        : null;
+      strokeStep?.(reading??null,dt,driveOut);
+      const drives=reading && strokeStep ? driveOut : restDrives;
+      const music=sampleMusic(recorded?airingKey(track):trackKey,recorded?.time??a,dt,playing,reduced,recorded?.bands??bands,signal,drives,recording);
+      updateScene(now-(steps-1-i)*dt*1000,dt,reduced,track,music,reading?.tap?.phase??null);
       tick++;
     }
     host.beforeDraw?.();
@@ -837,7 +860,7 @@ function mountWorld(player, host = {}) {
     worldFrames++;
     requestWorld();
   }
-  function updateScene(now,dt,reduced,track,music) {
+  function updateScene(now,dt,reduced,track,music,tapPhase) {
     if(!reduced)worldTime+=dt;
     const t=worldTime;
     const {time:a,playing,level:slowLevel}=music;
@@ -921,6 +944,7 @@ function mountWorld(player, host = {}) {
       shoal.size(juvenile,juvenileSize);
     }
     shoal.update(voyage.origin,voyage.velocity,selected,t,step,music,jellyStroke,voyage.hovering?voyage.pilot.aim:null,roomWave,voyage.current);
+    host.stroke?.(selected?shoal.state(selected).phase:null,tapPhase,music.drives?.stroke.lock??0,tick);
     roomWave=false;
     for(const b of shoal.bodies){
       if(!b.swim.active || !b.j.group.visible){b.j.hide();continue;}
@@ -1008,7 +1032,7 @@ function mountWorld(player, host = {}) {
     if(!item)return null;
     return item.slot ? item.label+"#"+item.slot.incarnation : item.body ? item.id : item.label;
   }
-  host.attach?.({ renderer, scene, camera, frame, rt, measurePitch, followAudio,
+  host.attach?.({ renderer, scene, camera, frame, rt, measurePitch, followAudio, setStrokePatch,
     get time(){return worldTime;},
     subject:()=>subject(followed), targets:()=>[...followables,...voyage.mounts]
       .filter(m=>m.j.group.visible && (m.body || m.j.pickable))

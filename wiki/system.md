@@ -18,11 +18,12 @@ Each owner decides one kind of thing. The last column is the mistake that owner 
 | Station | Which recording airs and when. Shared events and votes. | Hold one frame of the scene or one listener's camera |
 | Analysis | The score of a master, made from the final audio | Call a rise in energy a chorus |
 | Direction | From a score and a playback position, a few events with a start and an end | Read the clock on the wall, touch the pilot or draw |
+| Patch | Which parts of a reading tell a body what to do | Invent an event or reach into a body |
 | Simulation | Positions, velocities and contact, from seeded places and the listener's commands | Use the camera as a force, or let what is drawn decide what exists |
 | View | Framing, animation, detail and how much to draw | Change which event is happening, or decide a song change |
 | Lab | Comparable observations from saved inputs on a controlled clock | Reach the network or keep its own copy of the scene's shaders |
 
-The score command can turn a tracker's times into a pulse beside the master. The sidecar holds beat times, bar indexes and the master digest. The score builder reads it when analysing or loading a master, and attaches it only if the digest matches. Analysis runs off the station's main loop. The reader measures steadiness from nearby beats and audible support from nearby hits. Invalid optional tone, pulses or hits cannot take away valid lifts or arc.
+The score command can turn a tracker's times into a pulse beside the master. The sidecar holds beat times, bar indexes and the master digest. The score builder reads it when analysing or loading a master, and attaches it only if the digest matches. Analysis runs off the station's main loop. The reader measures steadiness from nearby beats and audible support from nearby hits. Invalid optional tone, pulses or hits cannot take away valid lifts or arc. A patch puts prepared drives on the music frame; a body reads the named drive, not the score. Without a steady pulse, the bells swim freely.
 
 ## Three kinds of time
 

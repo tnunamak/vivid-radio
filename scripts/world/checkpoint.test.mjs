@@ -35,3 +35,13 @@ test("the first change names pixel and picking differences independently of timi
   assert.deepEqual(differences(a,{...a,gpu:1}),[])
   assert.deepEqual(differences(a,{...a,targets:[{id:"other"}],pixelHash:"f".repeat(64)}),["targets","pixelHash"])
 })
+
+test("a new checkpoint binds the chosen patch while earlier checkpoints still open",()=>{
+  const report=recording()
+  assert.equal(openCheckpoint(report),200)
+  report.summary.patch="sea"
+  report.checkpoint=seal(report,200)
+  assert.equal(openCheckpoint(report),200)
+  report.summary.patch="unison"
+  assert.throws(()=>openCheckpoint(report),/digest mismatch/)
+})

@@ -14,7 +14,7 @@ function observation(sample){
 }
 
 export function seal(report,ms){
-  const {start,seconds,viewport,fps,tier,variant,encounter,warmup,info}=report.summary
+  const {start,seconds,viewport,fps,tier,variant,patch,encounter,warmup,info}=report.summary
   const index=checkpointIndex(ms,fps,seconds)
   const suffix=report.samples.slice(index).map(observation)
   const boundary=suffix[0]
@@ -22,7 +22,7 @@ export function seal(report,ms){
      boundary.cursor!==report.commands.filter(c=>c.atMs<=ms).length ||
      suffix.some(s=>!/^[a-f0-9]{64}$/.test(s.pixelHash) || !s.music))
     throw Error("Incomplete checkpoint")
-  const data={ms,start,seconds,viewport,fps,tier,variant,encounter,warmup,seed:info.seed,
+  const data={ms,start,seconds,viewport,fps,tier,variant,...(patch===undefined?{}:{patch}),encounter,warmup,seed:info.seed,
     sheet:report.sheet,tape:report.tape,commands:report.commands,suffix}
   const digest=createHash("sha256").update(JSON.stringify(data)).digest("hex")
   return {version:1,ms,digest}

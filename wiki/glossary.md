@@ -52,7 +52,10 @@ One word for one idea. Each word links to the code that defines it. When the cod
 | Reading | What the score says at a position in the recording: nearby events and levels relative to that recording. Missing or flat levels are unknown, not silence. Register holds through silence; regular event phase continues at the edges. | [`Reading`](../world/reading.mts) |
 | Direction | The step from a score and a playback position to a cue. Only audio time positions a shared event. | [`direction`](../world/direction.mts) |
 | Cue | What direction returns: the lift that is near, and how far playback is from it. | [`Cue`](../world/direction.mts) |
-| Music frame | The live reading of the sound at the playhead: bands and hits. It knows the past only. | [`createMusicFrame`](../public/world-clock.js) |
+| Music frame | The sound and drives the bodies receive at each step. Live bands and hits know the past only; prepared drives follow recording time. | [`createMusicFrame`](../public/world-clock.js) |
+| Patch | A list of checked links from readings to the drives the bodies publish. | [`Patch`](../world/patch.mts) |
+| Drive | A named handle a body can use, with a rest value when nothing drives it. | [`Drive`](../world/patch.mts) |
+| Cycle | A repeating position in the music used to aim a stroke. It can span a tap or a longer pattern. | [`cycle`](../world/patch.mts) |
 | Weather | One treatment of the whole world for one song: mood, palette and light. It changes as a slow dissolve. | [`createWeather`](../public/weather.js) |
 
 ## The world

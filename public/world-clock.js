@@ -5,6 +5,7 @@ function createWorldClock() {
   let last = NaN, fraction = 0;
   return {
     reset() { last = NaN; fraction = 0; },
+    audioTime:stepAudioTime,
     /** @param {number} nowMs */
     advance(nowMs) {
       if (!Number.isFinite(nowMs)) throw RangeError("Invalid frame time");
@@ -21,6 +22,14 @@ function createWorldClock() {
       return { steps:Math.min(limit,due), dt:1/hz, elapsed, dropped:Math.max(0,due-limit) };
     }
   };
+}
+
+// Preserve the tape's exact audio time. Only a live catch-up step needs
+// backdating from the newest audio sample, and a pause must not rewind it.
+/** @param {number} frameTime @param {number|undefined} recordedTime @param {boolean} playing
+ * @param {number} steps @param {number} index @param {number} dt */
+function stepAudioTime(frameTime,recordedTime,playing,steps,index,dt) {
+  return recordedTime ?? (playing ? frameTime-(steps-1-index)*dt : frameTime);
 }
 
 /**
@@ -40,8 +49,10 @@ function createMusicFrame() {
   }
   /** @param {string} track @param {number} time @param {number} dt
    * @param {boolean} playing @param {boolean} reduced
-   * @param {Bands} bands @param {Hits} hits */
-  return function sample(track,time,dt,playing,reduced,bands,hits) {
+   * @param {Bands} bands @param {Hits} hits
+   * @param {object|null} drives Reused drive data, borrowed until the next tick.
+   * @param {string} recording */
+  return function sample(track,time,dt,playing,reduced,bands,hits,drives=null,recording="") {
     const reset=track!==key || position<0 || time<position || time-position>.4;
     if (reset) {
       key=track;
@@ -82,7 +93,7 @@ function createMusicFrame() {
     mid=smooth(mid,active?bands.pres:0,dt);
     air=smooth(air,active?bands.air:0,dt);
     energy=smooth(energy,active?level:0,dt);
-    return Object.freeze({track,time,playing,reset,beat,count,accent,drop,level,bass,mid,air,energy,
+    return Object.freeze({track,time,playing,drives,recording,reset,beat,count,accent,drop,level,bass,mid,air,energy,
       pulse:beat?1:kick*.8,kick,snare:active?hits.snare:0,
       shimmer:active?hits.shimmer:0,swell:active?hits.swell:0});
   };

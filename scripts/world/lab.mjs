@@ -10,7 +10,8 @@ import { chromium } from "playwright-core"
 import { createHash } from "node:crypto"
 import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
-import { analyze, score } from "../../runtime/world/core/score.mjs"
+import { labPatch, replaySheet } from "./lab-patch.mjs"
+import { createScores } from "../../recording-score.js"
 import { arrange, perform } from "../../runtime/world/core/migration.mjs"
 import { direction, present } from "../../runtime/world/core/direction.mjs"
 
@@ -22,6 +23,7 @@ if(resume && (!process.argv[3] || process.argv.length>5 || REPLAY || CHECKPOINT_
 const replayPath=resume?process.argv[3]:REPLAY
 const replay=replayPath?JSON.parse(readFileSync(replayPath,"utf8")):null
 const saved=resume?replay.summary:null
+const patch=labPatch(process.env.WORLD_PATCH,replay?.summary,resume)
 const [file,startArg="auto",secondsArg="6",size="390x844",variant="directed",tierArg="2",seedArg="17"]=resume
   ? ["--resume",saved.start,saved.seconds,saved.viewport.width+"x"+saved.viewport.height,saved.variant,saved.tier,saved.info.seed]
   : process.argv.slice(2)
@@ -33,14 +35,15 @@ const [width,height]=size.split("x").map(Number), seconds=Number(secondsArg), ti
 if (!file || ![width,height,seconds,tier,seed].every(Number.isSafeInteger) ||
     !/^[0-9]+x[0-9]+$/.test(size) || width<100 || height<100 || width*height>4200000 ||
     seconds<1 || seconds>(process.env.LONG_FLIGHT==="1"?300:60) || tier<0 || tier>3 || !["base","directed","reduced","live","candidate","unscored","shifted"].includes(variant))
-  throw Error("npm run world:lab -- FILE [startSeconds|auto] [1..60 seconds] [390x844] [directed|base|reduced|live|candidate|unscored|shifted] [tier 0..3] [seed]")
+  throw Error("[WORLD_PATCH=sea|unison|none] npm run world:lab -- FILE [startSeconds|auto] [1..60 seconds] [390x844] [directed|base|reduced|live|candidate|unscored|shifted] [tier 0..3] [seed]")
 
 const ff=(args)=>execFileSync("ffmpeg",["-v","error","-nostdin",...args],{maxBuffer:64*1024*1024})
-function analyzeFile(){
-  const raw=ff(["-i",file,"-ac","1","-ar","8000","-f","s16le","-"])
-  return analyze(createHash("sha256").update(raw).digest("hex"),new Int16Array(raw.buffer,raw.byteOffset,raw.length/2))
-}
-const sheet=resume?score(replay.sheet.recording,replay.sheet.durationMs,replay.sheet.lifts,replay.sheet.arc):analyzeFile()
+const raw=resume?null:ff(["-i",file,"-ac","1","-ar","8000","-f","s16le","-"])
+const recording=resume?replay.sheet.recording:createHash("sha256").update(raw).digest("hex")
+// Fresh tapes use the normal score builder, including its optional master-bound pulse.json.
+// A replay keeps the saved score and tape so changing the patch cannot change the inputs.
+const sheet=replay?replaySheet(replay.sheet,recording):await createScores()(recording,file,raw,recording)
+if(!sheet)throw Error("Could not analyze the recording")
 const arc=composeArc(sheet.arc)
 const id=sheet.recording
 const peak=sheet.lifts.reduce((a,b)=>a && a.strength>=b.strength?a:b,null)
@@ -62,7 +65,7 @@ const source=replay?.version===2
 const commands=resume?branchCommands(source,ms,tail?JSON.parse(readFileSync(tail,"utf8")):undefined,context)
   :normalizeCommands(source,context)
 const route=commands.length?createHash("sha256").update(JSON.stringify(commands)).digest("hex").slice(0,8):"guide"
-const pathPrefix=(process.env.WORLD_OUTPUT??"runtime/world")+"/"+(orchard?"orchard-":"")+[id.slice(0,10),Math.round(start*1000),seconds,size,encounter,variant,tier,seed,fps,route,replay?"replay":"record",film?"film":"profile"].join("-")
+const pathPrefix=(process.env.WORLD_OUTPUT??"runtime/world")+"/"+(orchard?"orchard-":"")+[id.slice(0,10),Math.round(start*1000),seconds,size,encounter,variant,patch,tier,seed,fps,route,replay?"replay":"record",film?"film":"profile"].join("-")
 mkdirSync(process.env.WORLD_OUTPUT??"runtime/world",{recursive:true})
 const out=mark===null?pathPrefix:mkdtempSync(pathPrefix+"-at"+ms+"-")
 if(mark===null)mkdirSync(out,{recursive:true})
@@ -121,7 +124,7 @@ try {
     const u=new URL(route.request().url()), path=u.pathname
     if(u.origin!=="https://world.invalid")return route.abort()
     if(path==="/")return route.fulfill({contentType:"text/html",body:html})
-    if(/^\/api\/direction-v1\/(score|direction|live|migration|phrasing|arc|composition)\.mjs$/.test(path))
+    if(/^\/api\/direction-v1\/(score|direction|live|migration|phrasing|arc|composition|pulse|hits|reading|patch)\.mjs$/.test(path))
       return route.fulfill({path:"runtime/world/core/"+path.split("/").pop(),contentType:"text/javascript"})
     if(path==="/api/score/"+id.slice(0,16))return route.fulfill({json:{id:id.slice(0,16),sheet}})
     if(path==="/clip" && clip)return route.fulfill({contentType:"audio/wav",body:clip})
@@ -147,12 +150,23 @@ try {
   if(errors.length)throw Error(errors.join("\n"))
   if(orchard)await page.waitForFunction(()=>!!window.rig,null,{polling:50,timeout:10000})
   if(orchard && !await page.evaluate(()=>!!window.rig?.scene.getObjectByName("orchard haze")))throw Error("Orchard failed to mount")
-  const info=await page.evaluate(async ({sheet,frames,seed,warmup,commands,saved,observe})=>{
+  const info=await page.evaluate(async ({sheet,frames,seed,warmup,commands,saved,observe,patch,orchard})=>{
     const {renderer,rt}=window.rig
     const gl=renderer.getContext(), ext=gl.getExtension("WEBGL_debug_renderer_info")
     renderer.info.autoReset=false
     Object.defineProperty(audio,"paused",{value:false})
     const track={id:sheet.recording.slice(0,16),durationSec:sheet.durationMs/1000,startedAt:1,tags:"",title:""}
+    const strokes=[]
+    if(!orchard){
+      const {reader}=await import("/api/direction-v1/reading.mjs")
+      const read=reader(sheet)
+      labHost.reading=(id,seconds,out)=>id===track.id?read(seconds*1000,out):null
+      labHost.stroke=(phase,tapPhase,lock,tick)=>{
+        if(tick!==strokes.length)throw Error("Missing stroke tick at "+tick)
+        strokes.push({tick,phase,tapPhase,lock})
+      }
+      await rig.setStrokePatch(patch)
+    }
     state={current:track,history:[],queue:[],likes:{}}
     window.dispatchEvent(new CustomEvent("jam:station-state",{detail:state}))
     if(!labHost.direction){
@@ -290,11 +304,11 @@ try {
         })
         queries.forEach(q=>gl.deleteQuery(q))
       }
-      return {samples,tape}
+      return {samples,tape,strokes}
     }
     return {gpu:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):"unknown",target:[rt.width,rt.height],
       browser:navigator.userAgent,timer:!!timer,seed}
-  },{sheet,frames,seed,warmup,commands,saved:replay?.tape,observe:process.env.OBSERVE})
+  },{sheet,frames,seed,warmup,commands,saved:replay?.tape,observe:process.env.OBSERVE,patch,orchard})
   // Warm up from the same tick zero, even at a fractional clip offset.
   const preroll=[]
   for(let i=0;i<warmup;i+=stride)preroll.push(i)
@@ -335,6 +349,10 @@ try {
     }
     const result=await page.evaluate(()=>finishLab())
     const samples=result.samples.slice(preroll.length)
+    // A low film FPS can leave tail input ticks beyond the final simulated
+    // frame. Every tick the simulation did execute must have one observation.
+    if(!orchard && result.strokes.length!==samples.at(-1).tick)throw Error("Incomplete stroke trace")
+    const strokes=result.strokes.slice(warmup)
     for(const [i,s] of samples.entries())if(Math.abs(s.time-frames[i*stride+warmup].time)>.001 || !s.calls || !s.location.every(Number.isFinite))
       throw Error("Clock or render failed at "+i)
     const stats={}
@@ -347,8 +365,8 @@ try {
       const counts=samples.map(s=>s[name])
       resources[name]={first:counts[0],peak:Math.max(...counts),last:counts.at(-1)}
     }
-    const summary={world:orchard?"orchard":"sea",encounter,resources,observed:process.env.OBSERVE,viewport:{width,height},out,info,film,start,seconds,fps,tier,variant,warmup,lifts:sheet.lifts.length,beats:samples.at(-1).beat-samples[0].beat,medianAndP95:stats}
-    const report={version:2,summary,sheet,commands,tape:result.tape,frames:frames.slice(warmup),samples}
+    const summary={world:orchard?"orchard":"sea",encounter,resources,observed:process.env.OBSERVE,viewport:{width,height},out,info,film,start,seconds,fps,tier,variant,patch,warmup,lifts:sheet.lifts.length,beats:samples.at(-1).beat-samples[0].beat,medianAndP95:stats}
+    const report={version:2,summary,sheet,commands,tape:result.tape,frames:frames.slice(warmup),samples,strokes}
     if(mark!==null){
       report.checkpoint=seal(report,ms)
       summary.checkpointMs=ms

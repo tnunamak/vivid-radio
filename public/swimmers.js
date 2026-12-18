@@ -1,11 +1,21 @@
 // Physical state for the nearby school. All coordinates are relative to
 // the last floating origin. A drawing decision never removes a neighbour.
 /** @typedef {{x:number,y:number,z:number}} Point3 */
+/** @typedef {Readonly<import("../world/patch.mjs").DriveFrame>} DriveFrame */
+/** @typedef {{mid:number,drives?:DriveFrame|null,recording?:string,reset?:boolean,beat?:boolean,kick?:number,drop?:boolean}} SwimMusic */
+const STROKE_TURN=2*Math.PI;
+const STROKE_SWITCH_MARGIN=Math.log(1.05);
+// jellyStroke peaks at the patch's landing fraction. The drawing reads
+// phase minus its own .45-radian lag, so add it back to the target.
+/** @param {number} land */
+const strokeLandingAngle=land=>STROKE_TURN*land+.45;
 /** @param {number} capacity */
 function createSwimmers(capacity) {
   const bodies=Array.from({length:capacity},(_,id)=>({
     id, amp:1, age:5, glow:0, seed:id*2.39996, phase:id*2.39996, active:false, radius:1,
-    x:0,y:0,z:0,vx:0,vy:0,vz:0
+    x:0,y:0,z:0,vx:0,vy:0,vz:0, strokeTempo:0,
+    strokeCycle:/** @type {DriveFrame["stroke"]["cycles"][number]["id"]|null} */(null),
+    strokeRecording:/** @type {string|null} */(null)
   }));
   let rider=-1, quiet=10;
   const offset={x:0,y:0,z:0}, last={x:0,y:0,z:0};
@@ -19,7 +29,7 @@ function createSwimmers(capacity) {
   function spawn(id,point,radius){
     const b=body(id);
     if(id===rider)rider=-1;
-    Object.assign(b,{active:true,radius,age:5,glow:0,phase:b.seed,x:point.x,y:point.y,z:point.z,
+    Object.assign(b,{active:true,radius,age:5,glow:0,phase:b.seed,strokeCycle:null,strokeTempo:0,strokeRecording:null,x:point.x,y:point.y,z:point.z,
       vx:.7*Math.cos(b.seed),vy:.4*Math.sin(b.seed),vz:-.72});
   }
   /** @param {number} id */
@@ -46,6 +56,42 @@ function createSwimmers(capacity) {
   }
   /** @param {number} x @param {number} half */
   function wrap(x,half){return x-2*half*Math.floor(.5+x/(2*half));}
+  /** @param {(typeof bodies)[number]} b @param {number} dt @param {SwimMusic} music */
+  function swimPhase(b,dt,music){
+    const base=1.95+.41/(.3+b.radius), mid=1+.2*music.mid;
+    const free=dt*base*mid; // Keep the original arithmetic exactly in rest.
+    const stroke=music.drives?.stroke;
+    if(!dt || !stroke || !(stroke.lock>0) || !stroke.count){b.phase+=free;return;}
+    const recording=music.recording??null;
+    const newRecording=b.strokeRecording!==recording;
+    let cycle=null;
+    for(let i=0;i<stroke.count;i++){
+      const candidate=stroke.cycles[i];
+      if(candidate && candidate.id===b.strokeCycle){cycle=candidate;break;}
+    }
+    const tempoChanged=stroke.tempo>b.strokeTempo*1.1 || stroke.tempo<b.strokeTempo*.9;
+    if(!cycle || newRecording || tempoChanged){
+      const frequency=base*mid/STROKE_TURN;
+      // A small margin beyond the midpoint keeps an old choice from
+      // bouncing to its neighbour when the tap period wobbles.
+      if(newRecording)cycle=null;
+      let best=cycle?Math.abs(Math.log(frequency*cycle.period))-STROKE_SWITCH_MARGIN:Infinity;
+      for(let i=0;i<stroke.count;i++){
+        const candidate=stroke.cycles[i];
+        if(!candidate || candidate===cycle)continue;
+        const distance=Math.abs(Math.log(frequency*candidate.period));
+        if(distance<best){cycle=candidate;best=distance;}
+      }
+      b.strokeCycle=cycle?.id??null;
+      b.strokeTempo=stroke.tempo;
+      b.strokeRecording=recording;
+    }
+    if(!cycle){b.phase+=free;return;}
+    const offset=stroke.spread==="canon" && b.id!==rider ? (b.id%cycle.taps)/cycle.taps : 0;
+    const target=STROKE_TURN*(cycle.phase+offset)+strokeLandingAngle(stroke.land);
+    b.phase+=free+(dt*STROKE_TURN/cycle.period-free)*stroke.lock;
+    b.phase+=wrap(target-b.phase,Math.PI)*(1-Math.exp(-stroke.pull*stroke.lock*dt));
+  }
   // A call runs down the school by proximity. A receiver must recover
   // before it can answer again. Propagation is local, even off screen.
   /** @param {number} dt @param {{reset?:boolean,beat?:boolean,kick?:number,drop?:boolean}} music
@@ -84,7 +130,7 @@ function createSwimmers(capacity) {
     }
   }
   /** @param {Point3} origin @param {Point3} velocity @param {number} t
-   * @param {number} dt @param {{mid:number,reset?:boolean,beat?:boolean,kick?:number,drop?:boolean}} music @param {(phase:number)=>number} stroke
+   * @param {number} dt @param {SwimMusic} music @param {(phase:number)=>number} stroke
    * @param {boolean} audience
    * @param {{wave:Point3 & {w:number},power:number,gather:number}|null} current */
   function step(origin,velocity,t,dt,music,stroke,audience=false,current=null){
@@ -95,7 +141,7 @@ function createSwimmers(capacity) {
     for(const b of bodies){
       if(!b.active)continue;
       b.glow=b.age<1.35?Math.sin(Math.PI*b.age/1.35)**2:0;
-      b.phase+=dt*(1.95+.41/(.3+b.radius))*(1+.2*music.mid);
+      swimPhase(b,dt,music);
       if(b.id===rider){
         b.x=offset.x;b.y=offset.y;b.z=offset.z;
         b.vx=velocity.x;b.vy=velocity.y;b.vz=velocity.z;
@@ -152,7 +198,8 @@ function createSwimmers(capacity) {
       throw Error("Invalid swimmer checkpoint");
     rider=state.rider;quiet=state.quiet;
     Object.assign(offset,state.offset);Object.assign(last,state.last);
-    state.bodies.forEach((b,i)=>Object.assign(body(i),b));
+    state.bodies.forEach((b,i)=>Object.assign(body(i),b,{strokeCycle:b.strokeCycle??null,
+      strokeTempo:b.strokeTempo??0,strokeRecording:b.strokeRecording??null}));
   }
   return {body,spawn,retire,prepare,step,snapshot,restore};
 }
