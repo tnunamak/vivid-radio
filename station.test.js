@@ -1077,3 +1077,13 @@ test("a held cover cannot hold audio off air and attaches to its own track later
   assert.equal((await radio.read(lone)).queue.find(q=>q.id===track.id).cover,"cover.png");
   assert.equal(fs.existsSync(path.join(radio.root,"tracks",a,"cover.png")),false);
 });
+
+test("unsupported taste inputs cannot replace an existing shelf with a fake song", async t => {
+  const {root,api} = await boot(t,{songs:[],stateJson:{}});
+  const add = input => api("/api/listeners",{method:"POST",body:JSON.stringify({name:"test",input})});
+  assert.equal((await add("Artist — Title, Band — Track")).count,2);
+  assert.match((await add("example@example.org")).error,/email/i);
+  assert.match((await add("https://open.spotify.com/playlist/invalid")).error,/no tracks/i);
+  const [shelf] = JSON.parse(fs.readFileSync(path.join(root,"listeners.json"),"utf8"));
+  assert.deepEqual(shelf.songs.map(s=>s.title),["Title","Track"]);
+});

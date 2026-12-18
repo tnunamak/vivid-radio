@@ -168,13 +168,13 @@
       el.stations.append(card);
     }
 
-    const roomLimit = Number.isFinite(state.limit) && state.limit > 0 ? state.limit : 0;
-    el.capacity.textContent = roomLimit && state.stations.length >= roomLimit
-      ? `All ${roomLimit} private slots are in use. Delete one to make room.`
+    const roomLimit = Number.isFinite(state.limit) ? state.limit : 0;
+    el.capacity.textContent = state.stations.length >= roomLimit
+      ? `The studio has no free slots. Try again later or remove a saved station.`
       : roomLimit ? `${roomLimit - state.stations.length} of ${roomLimit} private slots available.`
         : "Your private requests stay outside the shared broadcast.";
-    $("new-station").disabled = Boolean(roomLimit && state.stations.length >= roomLimit);
-    $("new-song").disabled = Boolean(roomLimit && state.stations.length >= roomLimit);
+    $("new-station").disabled = Boolean(state.stations.length >= roomLimit);
+    $("new-song").disabled = Boolean(state.stations.length >= roomLimit);
   }
 
   function renderSelected() {
@@ -460,6 +460,11 @@
   }
 
   function updateFromResponse(data) {
+    state.browserRoom = data.browserRoom;
+    if (state.browserRoom) {
+      el.lock.textContent = "Forget this room";
+      document.querySelector(".privacy-note").textContent = "Only this browser can reopen this room. Clearing cookies loses access. The studio stores up to 24 songs per station and can reclaim rooms after 31 days away. The gateway processes requests. Shared radio keeps playing separately.";
+    }
     state.stations = Array.isArray(data?.stations) ? data.stations : [];
     state.limit = Number(data?.limit) || 0;
     let active = station();
@@ -642,6 +647,7 @@
   }
 
   async function lockRoom() {
+    if (state.browserRoom && !window.confirm("Forget access to this room? You cannot reopen it. To erase recordings now, delete the stations first.")) return;
     el.lock.disabled = true;
     try {
       await privateFetch("/api/private/lock", {method:"POST",body:"{}"});

@@ -1,9 +1,10 @@
-// One owner, no account database. Invitations can only be minted on the server.
+// Existing owner invitations and isolated, passwordless browser rooms.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const express = require('express');
 
+const browser = '__Host-jam-room';
 const cookie = '__Host-jam-owner';
 const digest = value => crypto.createHash('sha256').update(value).digest('hex');
 const random = () => crypto.randomBytes(32).toString('base64url');
@@ -52,34 +53,54 @@ function installPrivate(app, dir, stations) {
     write(session,{hash:digest(token), until:Date.now()+lifetime});
     res.cookie(cookie,token,{...opts,maxAge:lifetime}).sendStatus(204);
   });
-  function paired(req) {
-    const part = (req.get('cookie') || '').split(/;\s*/).find(s=>s.startsWith(cookie+'='));
-    return matches(session,part?.slice(cookie.length+1));
+  function getCookie(req,name) {
+    const parts = (req.get('cookie') || '').split(/;\s*/);
+    return parts.find(s=>s.startsWith(name+'='))?.slice(name.length+1);
   }
+  function room(req) {
+    if (matches(session,getCookie(req,cookie))) return 'owner';
+    const token = getCookie(req,browser);
+    if (token && /^[\w-]{43}$/.test(token)) return digest(token);
+  }
+  app.get('/admin',(_req,res)=>{
+    res.set({'Cache-Control':'private, no-store','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'});
+    res.sendFile(path.join(__dirname,'public/studio/admin.html'));
+  });
+  api.post('/browser',(req,res)=>{
+    if (!room(req)) res.cookie(browser,random(),{...opts,maxAge:lifetime});
+    res.sendStatus(204);
+  });
   app.get('/studio/listen.html',(req,res,next)=>{
     res.set({'Cache-Control':'private, no-store','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'});
-    if (!paired(req)) return res.redirect('/');
+    const current = room(req);
+    if (!current) return res.redirect('/');
+    if (current !== 'owner') res.cookie(browser,getCookie(req,browser),{...opts,maxAge:lifetime});
     next();
   });
   api.use((req,res,next) => {
-    if (!paired(req)) {
+    req.room = room(req);
+    if (!req.room) {
       if (req.path==='/access' && req.method==='GET') return res.json({paired:false});
       return res.sendStatus(403);
     }
     next();
   });
   api.get('/access',(_req,res)=>res.sendStatus(204));
-  api.post('/lock',(_req,res)=>{
+  api.post('/lock',(req,res)=>{
+    if (req.room !== 'owner') return res.clearCookie(browser,opts).sendStatus(204);
     fs.unlinkSync(session);
     res.clearCookie(cookie,opts).sendStatus(204);
   });
-  api.get('/',(_req,res)=>res.json(stations.snapshot()));
-  api.post('/',(req,res)=>res.status(201).json(stations.create(req.body)));
-  api.post('/:id/presence',(req,res)=>{ stations.presence(req.params.id); res.sendStatus(204); });
-  api.post('/:id',(req,res)=>{ stations.retune(req.params.id,req.body); res.sendStatus(204); });
-  api.delete('/:id',(req,res)=>{ stations.remove(req.params.id); res.sendStatus(204); });
+  api.get('/',(req,res)=>{
+    const data=stations.snapshot(req.room);
+    res.json({...data,browserRoom:req.room!=='owner'});
+  });
+  api.post('/',(req,res)=>res.status(201).json(stations.create(req.body,req.room)));
+  api.post('/:id/presence',(req,res)=>{ stations.presence(req.params.id,req.room); res.sendStatus(204); });
+  api.post('/:id',(req,res)=>{ stations.retune(req.params.id,req.body,req.room); res.sendStatus(204); });
+  api.delete('/:id',(req,res)=>{ stations.remove(req.params.id,req.room); res.sendStatus(204); });
   for (const type of ['cover','audio']) api.get('/:id/'+type+'/:track',(req,res)=>{
-    const file = stations.file(req.params.id,req.params.track,type);
+    const file = stations.file(req.params.id,req.params.track,type,req.room);
     if (!file) return res.sendStatus(404);
     res.sendFile(file,{cacheControl:false,lastModified:false,acceptRanges:true});
   });

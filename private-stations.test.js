@@ -308,3 +308,25 @@ test("retuning leaves earlier songs playable outside automatic rotation", async 
     assert.equal(tracks().find(t => t.id === first).current,false);
   } finally { h.close(); }
 });
+
+test("a full studio offers expired browser slots on restart and keeps owner songs", async t => {
+  const h = harness(media(), {limit:2});
+  t.after(()=>h.close());
+  const item = {kind:"song", text:"summer"};
+  h.studio.create(item);
+  const {id} = h.studio.create(item,"guest");
+  const song = await until(()=>h.studio.snapshot("guest").stations[0]?.tracks[0],"guest recording");
+  h.studio.close();
+  let clock = 1_000_000;
+  const next = createStations({dir:h.dir,limit:2,produce:media(),now:()=>clock});
+  t.after(()=>next.close());
+  assert.equal(next.snapshot("other").limit,0);
+  assert.equal(next.snapshot("guest").stations[0].id,id);
+  assert.equal(next.snapshot().stations.length,1);
+  assert.equal(next.file(id,song.id,"audio","other"),null);
+  clock += 32 * 86400_000;
+  assert.equal(next.snapshot("other").limit,1);
+  next.create(item,"other");
+  assert.equal(next.snapshot("guest").stations.length,0);
+  assert.equal(next.snapshot().stations.length,1);
+});

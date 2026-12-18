@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My stations · Jellyfish Jam</title>
+<style>body{background:#081421;color:#eaf2f0;font:1.1rem/1.6 system-ui;margin:18vh auto;padding:1rem;max-width:26rem}h1{font:2.2rem Georgia}a{color:#7fe3d0}</style>
+<h1>My stations</h1><p id="status">Opening this browser’s listening room…</p><a href="/">Back to shared radio</a>
+<script>
+(async()=>{
+  const response=await fetch('/api/private/browser',{method:'POST',headers:{'X-Jam-Private':'1','Content-Type':'application/json'},body:'{}'});
+  if(!response.ok || (await fetch('/api/private/access',{cache:'no-store'})).status!==204) throw Error();
+  location.replace('/studio/listen.html');
+})().catch(()=>{document.getElementById('status').textContent='Could not open your room. Allow cookies for this site and reload to try again.'});
+</script></html>

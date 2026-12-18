@@ -729,13 +729,14 @@
           <button class="ghost" type="submit"><img data-icon="retune" alt="" style="width:32px;height:32px"> turn the station</button>
           <span class="quickmsg" id="quickMsg" role="status"></span>
         </form>
-        <div class="directive-now">paste a playlist link, a Spotify username, or a list of songs. The station learns the style and can mix it in. say “mix in <b>name</b>'s taste” to retune with it.</div>
+        <div class="directive-now">Paste a public Spotify profile, a playlist link or a comma-separated list of songs. The station can mix these references in. Say “mix in <b>name</b>'s taste” to retune with it.</div>
         <div id="listenerList"></div>
         <form class="retune-row" id="listenerForm" style="margin-top:10px">
-          <input type="text" id="listenerName" placeholder="Name (optional)" maxlength="40" style="flex:0 1 110px">
-          <input type="text" id="listenerInput" placeholder="spotify username, playlist link, or songs" maxlength="400">
+          <input type="text" id="listenerName" placeholder="Name" required maxlength="40" style="flex:0 1 110px">
+          <input type="text" id="listenerInput" placeholder="Public profile, playlist link or songs" required maxlength="400">
           <button class="ghost" type="submit"><img data-icon="retune" alt="" style="width:28px;height:28px"> ADD TASTE</button>
         </form>
+        <div class="quickmsg" id="listenerResult" role="status"></div>
       </details>
       <section class="panel" data-view="options">
         <a class="studio-entry" href="/studio/" target="_blank" rel="noopener">Inside the studio ↗<small>Explore the live pipeline and trace a song</small></a>
@@ -1272,7 +1273,7 @@ function render(state) {
       row.className = "track-row";
       row.innerHTML = `<span class="hue" style="color:var(--kelp)"></span><span class="t"><b></b><span></span></span>`;
       row.querySelector("b").textContent = l.name;
-      row.querySelector(".t span").textContent = `${l.songCount} songs indexed — retune with “mix in ${l.name}'s taste”`;
+      row.querySelector(".t span").textContent = `${l.songCount} ${l.songCount === 1 ? 'song' : 'songs'} indexed — retune with “mix in ${l.name}'s taste”`;
       ll.appendChild(row);
     }
   } else {
@@ -2371,13 +2372,21 @@ $("listenerForm").onsubmit = async (e) => {
   const name = $("listenerName").value.trim();
   const input = $("listenerInput").value.trim();
   if (!name || !input) return;
-  await fetch("/api/listeners", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, input }),
-  });
-  $("listenerInput").value = "";
-  fetchState();
+  const status = $("listenerResult"), submit = e.currentTarget.querySelector("button");
+  submit.disabled = true;
+  status.textContent = "Looking for tracks…";
+  try {
+    const res = await fetch("/api/listeners", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, input }),
+    });
+    const data = await res.json();
+    if (!res.ok) { status.textContent = data.error || "No tracks imported."; return; }
+    status.textContent = "Added " + data.count + (data.count === 1 ? " track." : " tracks.");
+    $("listenerInput").value = "";
+    fetchState();
+  } catch { status.textContent = "Could not confirm the import. Check the list and try again."; }
+  finally { submit.disabled = false; }
 };
 
 let retunePending = false;

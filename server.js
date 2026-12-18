@@ -114,6 +114,9 @@ function emit(kind, text) {
 const LISTENERS_FILE = path.join(CONFIG.dataDir, "listeners.json");
 let listeners = [];
 try { listeners = JSON.parse(fs.readFileSync(LISTENERS_FILE, "utf8")); } catch { /* first run */ }
+const emailInput = /[^\s,;@]+@[^\s,;@]+\.[^\s,;@]+/;
+// Ignore old imports that mistook an email address for a track.
+listeners = listeners.filter(l => !(l.songs?.length===1 && l.songs[0].title===l.source && emailInput.test(l.source)));
 function saveListeners() {
   fs.mkdirSync(CONFIG.dataDir, { recursive: true });
   fs.writeFileSync(LISTENERS_FILE, JSON.stringify(listeners, null, 1));
@@ -132,8 +135,8 @@ async function fetchText(url, signal) {
   return res.text();
 }
 
-async function spotifyPlaylistTitles(url) {
-  const html = await fetchText(url);
+async function spotifyPlaylistTitles(id) {
+  const html = await fetchText("https://open.spotify.com/embed/playlist/"+id, AbortSignal.timeout(8000));
   const m = html.match(/<script id="__NEXT_DATA__"[^>]*>(.+?)<\/script>/s);
   if (!m) return [];
   const out = [];
@@ -141,7 +144,7 @@ async function spotifyPlaylistTitles(url) {
     if (n && (n.__typename === "Track" || n.type === "track" || (typeof n.uri === "string" && n.uri.startsWith("spotify:track")))) {
       const title = n.name || n.title;
       if (title) {
-        const artist = (n.artists || []).map((a) => a.name).filter(Boolean).join(", ") || "";
+        const artist = (n.artists || []).map((a) => a.name).filter(Boolean).join(", ") || n.subtitle || "";
         out.push(artist ? `${artist} — ${title}` : title);
       }
     }
@@ -151,22 +154,23 @@ async function spotifyPlaylistTitles(url) {
 
 async function extractTitles(input) {
   const text = String(input || "");
-  // a bare Spotify username: scrape their public profile for playlists
-  if (/^[\w.@-]{2,40}$/.test(text) && !/^\d+$/.test(text)) {
-    try {
-      const html = await fetchText("https://open.spotify.com/user/" + text.replace(/^@/, ""));
-      const links = [...new Set((html.match(/playlist\/[A-Za-z0-9]{22}/g) || []))].slice(0, 3);
-      const titles = [];
-      for (const l of links) {
-        const t = await spotifyPlaylistTitles("https://open.spotify.com/playlist/" + l.slice(9));
-        titles.push(...t);
-        if (titles.length >= 80) break;
-      }
-      if (titles.length) return titles.slice(0, 80);
-    } catch { /* fall through to free text */ }
+  if (emailInput.test(text)) return [];
+  const url = /^https?:\/\//i.test(text) ? new URL(text) : null;
+  const spotify = url?.hostname === "open.spotify.com";
+  const profile = spotify ? url.pathname.match(/^\/(?:intl-[\w-]+\/)?user\/([\w.-]+)\/?$/)?.[1]
+    : text.match(/^@?([\w.-]{2,40})$/)?.[1];
+  if (profile) {
+    const html = await fetchText("https://open.spotify.com/user/" + profile, AbortSignal.timeout(8000));
+    const ids = [...new Set(Array.from(html.matchAll(/playlist\/([A-Za-z0-9]{22})/g),m=>m[1]))].slice(0,3);
+    const lists = await Promise.all(ids.map(id=>spotifyPlaylistTitles(id).catch(()=>[])));
+    return [...new Set(lists.flat())].slice(0,80);
   }
-  if (/youtube\.com|youtu\.be/.test(text)) {
-    const html = await fetchText(text);
+  if (spotify) {
+    const id = url.pathname.match(/^\/(?:intl-[\w-]+\/)?(?:embed\/)?playlist\/([A-Za-z0-9]{22})\/?$/)?.[1];
+    return id ? spotifyPlaylistTitles(id) : [];
+  }
+  if (url && /^(?:(?:www|music|m)\.)?(?:youtube\.com|youtu\.be)$/.test(url.hostname)) {
+    const html = await fetchText(text, AbortSignal.timeout(8000));
     let m = html.match(/ytInitialData\s*=\s*(\{.+?\});\s*<\/script>/s) ||
             html.match(/window\[["']ytInitialData["']\]\s*=\s*(\{.+?\});/s);
     if (m) {
@@ -181,10 +185,7 @@ async function extractTitles(input) {
       if (titles.length) return titles.slice(0, 80);
     }
   }
-  if (/open\.spotify\.com/.test(text)) {
-    const out = await spotifyPlaylistTitles(text);
-    if (out.length) return out;
-  }
+  if (url || /open\.spotify\.com|youtube\.com|youtu\.be/i.test(text)) return [];
   // free text: one song/artist per line, or comma separated
   return text.split(/[\n,;]+/).map((s) => s.trim()).filter((s) => s.length > 2).slice(0, 80);
 }
@@ -232,6 +233,7 @@ async function ingestListener(name, input) {
   listeners.push({ name: String(name).slice(0, 40), source: String(input).slice(0, 300), songs, addedAt: Date.now() });
   saveListeners();
   emit("listener", `${name}'s taste is on the shelf — ${songs.length} songs indexed`);
+  return songs.length;
 }
 
 function findListener(directive) {
@@ -1253,8 +1255,9 @@ app.post("/api/listeners", (req, res) => {
   const name = String(req.body.name || "").trim().slice(0, 40);
   const input = String(req.body.input || "").trim().slice(0, 400);
   if (!name || !input) return res.status(400).json({ error: "name and input required" });
-  ingestListener(name, input).catch((e) => emit("listener", `Could not read ${name}'s list: ${String(e.message || e).slice(0, 120)}`));
-  res.json({ accepted: true });
+  if (emailInput.test(input)) return res.status(400).json({error:"Use a public Spotify profile or playlist link. Email addresses cannot identify a public profile."});
+  ingestListener(name, input).then(count=>res.json({accepted:true,count}))
+    .catch(()=>res.status(422).json({error:"No tracks imported. Try a public playlist link or paste artist – song pairs separated by commas."}));
 });
 
 // quick taste redirect: one artist name or one song title, resolved against

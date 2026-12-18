@@ -1,12 +1,14 @@
 # My stations
 
-Open the one-time link in the browser you listen with. On the shared player open **More → My stations**. A private station keeps making songs while you listen. **Make one song** finishes one request even if you leave. Going back to the shared radio rejoins the same public broadcast as everybody else.
+Open [/admin](https://radio.vivid.fish/admin) once in the browser you listen with. Anyone with this URL can use shared production capacity. Each browser gets its own room. On the shared player open **More → My stations**. A private station keeps making songs while you listen. **Make one song** finishes one request even if you leave. Going back to the shared radio rejoins the same public broadcast as everybody else.
 
 ## Access and storage
 
-Run `scripts/pair-studio.sh` from the operator machine with SSH access to the radio host. It writes a local, owner-readable link to `runtime/pair-studio.md`. On a different deployment run `node private-access.js https://your-origin` inside the server with DATA_DIR set. Treat the link like a password until used. The setup page removes its fragment and exchanges it for a secure browser cookie. One link lasts 15 minutes. One browser stays paired for 30 days or until replacement or lock. Lock revokes access. It does not erase songs. Use Delete for that.
+The browser cookie lasts 30 days from opening the room. Clearing cookies or choosing Forget this room loses access. When capacity runs out, a new request may reclaim browser stations after 31 days of inactivity. The shared limit covers all rooms.
 
-This is one owner's private collection. There are no public joins, per-person accounts or anonymous sessions. Requests and up to 24 recent tracks per station persist on the studio volume. The tab keeps selection and playback history. Media and requests require the owner cookie. They bypass the public archive, sharing, station logs, web research and direct hosted-writing shifts. The configured gateway still processes the content and can have its own routing, logging and retention. Deleting the station removes its working files, without a promise about backups or upstream records.
+For the original owner collection only, run `scripts/pair-studio.sh` from the operator machine with SSH access to the radio host. It writes a local, owner-readable link to `runtime/pair-studio.md`. On a different deployment run `node private-access.js https://your-origin` inside the server with DATA_DIR set. Treat the link like a password until used. The setup page removes its fragment and exchanges it for a secure browser cookie. One link lasts 15 minutes. One browser stays paired for 30 days or until replacement or lock. Lock revokes access. It does not erase songs. Use Delete for that.
+
+An existing owner pairing takes precedence over a browser room. Requests and up to 24 recent tracks per station persist on the studio volume. The tab keeps selection and playback history. Media and requests require the matching room cookie. They bypass the public archive, sharing, station logs, web research and direct hosted-writing shifts. The configured gateway still processes the content and can have its own routing, logging and retention. Deleting the station removes its working files, without a promise about backups or upstream records.
 
 ## Production
 

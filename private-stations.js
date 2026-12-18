@@ -47,7 +47,7 @@ function createStations({ dir, limit, produce, now = Date.now }) {
 
   function persisted(s) {
     return {
-      id: s.id, name: s.name, text: s.text, kind: s.kind, at: s.at,
+      id: s.id, name: s.name, text: s.text, kind: s.kind, at: s.at, room:s.room, touched:s.touched,
       revision: s.revision, attempts: s.attempts, nextDue: s.nextDue,
       cursorAt: s.cursorAt, tracks: s.tracks.filter(validTrack),
     };
@@ -63,6 +63,7 @@ function createStations({ dir, limit, produce, now = Date.now }) {
           typeof item.name !== "string" || typeof item.text !== "string" ||
           !["station", "song"].includes(item.kind) || !Array.isArray(item.tracks)) continue;
       const s = {
+        room:item.room ?? "owner", touched:item.touched || now(),
         id: item.id, name: item.name.slice(0, MAX_NAME), text: item.text.slice(0, MAX_TEXT),
         kind: item.kind, at: Number(item.at) || now(), revision: Number(item.revision) || 0,
         attempts: Number(item.attempts) || 0, nextDue: Number(item.nextDue) || 0,
@@ -97,12 +98,26 @@ function createStations({ dir, limit, produce, now = Date.now }) {
     return active(s, t) && t >= s.nextDue;
   }
 
-  function snapshot() {
+  function owned(id, room) {
+    const station = stations.get(id);
+    return station?.room === room ? station : undefined;
+  }
+
+  function reclaimable(s,room) {
+    return s.room !== "owner" && s.room !== room && !s.job && now() - s.touched > 31 * 86400_000;
+  }
+
+  function snapshot(room="owner") {
     const t = now();
     const eligible = [...stations.values()].filter((s) => canWork(s, t));
+    const mine = [...stations.values()].filter(s => s.room === room);
+    if (room !== "owner" && mine.some(s => t - s.touched >= 86400_000)) {
+      for (const s of mine) s.touched = t;
+      save();
+    }
     return {
-      limit,
-      stations: [...stations.values()].map((s) => {
+      limit: Math.max(mine.length, limit - stations.size + mine.length + [...stations.values()].filter(s => reclaimable(s,room)).length),
+      stations: mine.map((s) => {
         const working = current?.station === s;
         const pressure = eligible.includes(s) && Boolean(current);
         let stage;
@@ -271,7 +286,7 @@ function createStations({ dir, limit, produce, now = Date.now }) {
   const heartbeat = setInterval(safeTick, HEARTBEAT_MS);
   heartbeat.unref?.();
 
-  function create(input) {
+  function create(input, room="owner") {
     if (!input || typeof input !== "object") throw problem(400, "Invalid private session");
     const kind = input.kind;
     if (!(["station", "song"].includes(kind))) throw problem(400, "kind must be station or song");
@@ -279,10 +294,15 @@ function createStations({ dir, limit, produce, now = Date.now }) {
     const name = typeof input.name === "string" ? input.name.trim() : "";
     if (!text || text.length > MAX_TEXT) throw problem(400, `text must be 1–${MAX_TEXT} characters`);
     if (name.length > MAX_NAME) throw problem(400, `name must be at most ${MAX_NAME} characters`);
+    // Reclaim abandoned browser rooms only when a new slot is needed.
+    if (stations.size >= limit) for (const s of stations.values()) {
+      if (reclaimable(s,room))
+        remove(s.id,s.room);
+    }
     if (stations.size >= limit) throw problem(409, "Private session limit reached");
     const id = crypto.randomBytes(8).toString("hex");
     const s = {
-      id, name: name || (kind === "station" ? "Private station" : "Private song"),
+      id, room, touched:now(), name: name || (kind === "station" ? "Private station" : "Private song"),
       text, kind, at: now(), revision: 0, attempts: 0, nextDue: 0, cursorAt: 0,
       tracks: [], lastPresence: 0, job: null, deleted: false,
     };
@@ -292,9 +312,9 @@ function createStations({ dir, limit, produce, now = Date.now }) {
     return { id };
   }
 
-  function retune(id, input) {
+  function retune(id, input, room="owner") {
     if (!ID.test(String(id))) throw problem(404, "Private session not found");
-    const s = stations.get(id);
+    const s = owned(id,room);
     if (!s) throw problem(404, "Private session not found");
     if (s.kind === "song" && s.tracks.length) throw problem(409, "This one-off song is already complete");
     const text = typeof input?.text === "string" ? input.text.trim() : "";
@@ -311,9 +331,9 @@ function createStations({ dir, limit, produce, now = Date.now }) {
     safeTick();
   }
 
-  function remove(id) {
+  function remove(id, room="owner") {
     if (!ID.test(String(id))) throw problem(404, "Private session not found");
-    const s = stations.get(id);
+    const s = owned(id,room);
     if (!s) throw problem(404, "Private session not found");
     s.deleted = true;
     s.revision++;
@@ -323,9 +343,9 @@ function createStations({ dir, limit, produce, now = Date.now }) {
     try { fs.rmSync(stationDir(id), { recursive: true, force: true }); } catch {}
   }
 
-  function presence(id) {
+  function presence(id, room="owner") {
     if (!ID.test(String(id))) return false;
-    const s = stations.get(id);
+    const s = owned(id,room);
     if (!s || s.kind !== "station") return false;
     const t = now();
     const wasActive = active(s, t);
@@ -343,9 +363,9 @@ function createStations({ dir, limit, produce, now = Date.now }) {
     return true;
   }
 
-  function file(id, track, type) {
+  function file(id, track, type, room="owner") {
     if (!ID.test(String(id)) || !ID.test(String(track)) || !["audio", "cover"].includes(type)) return null;
-    const s = stations.get(id);
+    const s = owned(id,room);
     const t = s?.tracks.find((x) => x.id === track);
     if (!t) return null;
     const name = type === "audio" ? "audio.mp3" : "cover.png";
