@@ -27,11 +27,25 @@ def convert(root, step):
     convert_snapshot(root, root/'run-01'/f'step-{step}')
 
 
-def convert_snapshot(root, snapshot):
+def tile_values(values):
+    """Qwen4 35B A3B stores the two sets of 16 value heads consecutively."""
+    if values.shape[0] != 4096:
+        raise ValueError('Expected 32 value heads of width 128')
+    return values.reshape(16, 2, 128, -1).swapaxes(0, 1).reshape(values.shape)
+
+
+def tile_qkv(b):
+    import numpy as np
+    if b.shape[0] != 8192:
+        raise ValueError('Unexpected QKV height')
+    return np.vstack((b[:4096], tile_values(b[4096:])))
+
+
+def convert_snapshot(root, snapshot, *, output=None):
     import numpy as np
     import gguf
     from safetensors import safe_open
-    out = snapshot/'audition.gguf'
+    out = output if output is not None else snapshot/'audition.gguf'
     if out.exists():
         raise FileExistsError(out)
     cfg = json.loads((snapshot/'adapter_config.json').read_text())
@@ -64,8 +78,11 @@ def convert_snapshot(root, snapshot):
 
     for i in range(40):
         if f'{i}.linear_attn.in_proj_z.lora_A.weight' in params:
-            add(i,'attn_qkv_gate',*fuse(get(i,'linear_attn.in_proj_qkv'),get(i,'linear_attn.in_proj_z')))
-            add(i,'ssm_out',*get(i,'linear_attn.out_proj'))
+            q, qb = get(i,'linear_attn.in_proj_qkv')
+            z, zb = get(i,'linear_attn.in_proj_z')
+            add(i,'attn_qkv_gate',*fuse((q, tile_qkv(qb)), (z, tile_values(zb))))
+            a, b = get(i,'linear_attn.out_proj')
+            add(i,'ssm_out',tile_values(a.T).T,b)
         else:
             for p in 'qkvo':
                 add(i,'attn_'+('output' if p=='o' else p),*get(i,'self_attn.'+p+'_proj'))

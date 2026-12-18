@@ -32,8 +32,55 @@ Counts per column are out of 12 except matches. The matched average difference w
 
 **Run integrity.** All three new trainings finished at 1,400 steps on GPU 1. Local inference and the watchdog recovered, with the online station returning to default. During offline CPU decoding the host reported an out-of-memory event and the sampler disconnected after 90 drafts. Resumed with cache disabled and a 25 GiB service limit. The first 90 were byte-identical. All 192 outputs and the base comparison were verified against frozen prompts, adapter digests and seeds. The cache change may affect numerical reproducibility. No private lyrics left the host.
 
-The next model comparison should change the **parent model** before spending on more examples. Use the same forward controls, then listen to an actual radio set, keeping its requested alternatives, production budget and recording model constant. Do not use adherence alone to pick a winner.
+Resolve the head-order mismatch below before comparing parent models or spending on more examples. Use the same forward controls, then listen to an actual radio set, keeping its requested alternatives, production budget and recording model constant. Do not use adherence alone to pick a winner.
 
 ## Private recordings
 
 Open `runtime/writer/latitude-01/audition/Listen.html`. The two comparisons contain the full first takes with no editorial rewrite. Both versions of “Tender but not sad” run about 179 seconds at −16.9 LUFS. Ordered transcript coverage was 94.3% for base and 100% for mixed, including the extreme repetition. Both wedding DJ takes run about 179–180 seconds at −17.5 LUFS. Coverage was 96% and 100% respectively. This checks delivery of words. The recognizer cannot tell whether a lyric is worth singing.
+
+## Repetition diagnosis, December 18
+
+An exploratory reread of the saved first draws found a useful pair of counterexamples. The request numbers below are zero-based in [the frozen set](../scripts/writer/principal_main.py). Both mixed checkpoints failed on both requests. Base and both prior checkpoints passed them. The two training seeds share one decoding seed per request.
+
+- **16, brass band.** Base used 122 different words in 262 words. Prior used 96 in 249 and 82 in 256. Mixed 3407 repeated a single line for 32 lines, using six words in 192. It stopped normally. Mixed 7229 used seven words in 819 across 103 lines and hit the length limit. Both avoided the prohibited word. Testing the ban alone would miss the failure.
+- **12, parking ticket.** Both mixed drafts missed the required word. They used 22 different words in 396 and 20 in 292. Even the passing prior 3407 draft sustained a 16-line repeating pattern. A successful word check can coexist with a loop.
+
+The center and the extreme tell different stories. Across 48 requests per arm, median distinct-line fractions were .851 for base, .714 and .704 for prior, .704 and .675 for mixed. The 1,400 human training targets had median .667. Yet neither the targets nor the base or prior drafts contained a text of at least 150 words with seven or fewer distinct words. Both mixed runs did. Those cutoffs describe case 16 after inspection. They are unsuitable as an independent test. Human songs also included 49 examples of 12 or more consecutive lines cycling with a period of one to four. A blanket ban would penalize some human writing.
+
+To reproduce, use the unplanned base rows from the principal run matching latitude_sample.selected(), all four saved sample files in the same prompt and seed order, and the prior.json targets decoded without special tokens. Apply lyric_evidence.tokens per line, omit empty lines and count distinct tuples divided by line count. Count the longest consecutive run matching the line one to four places back, adding the initial period. Flatten normalized words for vocabulary counts. These are text diagnostics. Display line breaks, length, and differences between prompts can affect them.
+
+**Next discriminating check.** Replay cases 12 and 16, one successful control and one intentional chant with new decoding seeds. First verify token and adapter parity between the original runtime and the exported version. If only the export loops, investigate conversion. If both loop, compare base, prior and mixed at matched decoding settings before changing a sampler. Preserve deliberate refrains. Confirm on fresh requests before drawing a general conclusion. The original decision stands.
+
+### Initial export check (superseded by the head-order check below)
+
+The [Unsloth expert-layout report](https://github.com/unslothai/unsloth/issues/6930) cannot explain these four adapters. All four step-1400 safetensors contained 260 attention factors each, with zero expert tensors. The offline sampler loads a separate GGUF adapter. The published repetition symptom involved a merged Gemma checkpoint.
+
+I checked the saved files independently of the converter. For each of 100 output projections per adapter I drew three standard normal input vectors (NumPy default_rng seed 20261218 reset per file, GGUF file order). I compared the saved GGUF update B(Ax) times alpha/rank to the source update in float64, concatenating QKV and gate results in that order for combined projections. All 400 comparisons passed at absolute and relative tolerance 1e-9. No unmatched tensors remained. This rules out a mismatch in the stored updates under that mapping. It leaves the runtime's interpretation of the combined layout, base quantization, tokenization and sampling open.
+
+### Training instructions and evaluation, December 18
+
+I verified both training file hashes against the saved plan. Across 2,800 rows every label sequence masked a contiguous prefix, then matched the remaining input IDs and ended with the end-of-message token and newline. Each prefix contained the training system instruction and assistant marker. Each recipe supervised the same 465,296 tokens across 1,400 songs, identical song by song. The mixed prefixes included 416 exact-opening instructions. The preparation log recorded no context-length fallback.
+
+Both evaluation manifests specified the same system message. All 48 adapter requests matched the selected base jobs. The observed difference against base therefore stands under those instructions. Training asked only for original lyrics and one sung line per line. Evaluation added a three-minute duration, section spacing, exclusions and creative latitude. We have no result under the shorter instruction. When replaying the failure cases, cross the two system instructions with each writer at the same seeds. Compare each writer's change, since a general benefit from shorter prompts would not establish a training-specific effect. Control the token budget and record unfinished songs. This check cannot establish preference.
+
+### Head-order check, December 18
+
+**Reopen the adapter comparison.** The scores stand for the files heard. They cannot establish how well the learned updates transfer when correctly applied. The earlier raw factor check assumed identical feature order across runtimes. It was blind to this failure.
+
+The installed Unsloth gguf_packed_archs._qwen4exp uses the Transformers qwen35moe mapping for linear attention. The loader splits the fused QKV and gate tensor and groups value heads by key. With 16 key heads, two value heads per key and 128 channels per value head, the file stores even-numbered model heads then odd-numbered heads. The current export concatenates projections without undoing that grouping. This issue is separate from the expert merge report.
+
+[Reproduce the check](../scripts/writer/check_head_order.py) with the pilot Python and the saved adapter directories as arguments. The test uses the installed loader permutation and three random inputs per projection. It compares the source update in training coordinates with the effective update after translating the GGUF input or output. The five directories were breadth-01/first/step-1400, the three latitude-01 step-1400 runs and breadth-01/fresh/step-2800, the contributor pinned by the service.
+
+Each file failed all 30 fused attention and 30 output projection checks. All 40 ordinary attention checks per file passed. In memory, reordering the value and gate rows of B and output columns of A to file order eliminated every discrepancy across the 500 projections. Q and K remained unchanged. The test covers the installed mapping and saved deltas only. It does not run llama.cpp, prove the historical runtime environment identical, or establish an effect on listening quality.
+
+Before another training investment, write separate candidate exports, verify the actual runtime against the training implementation and repeat the failure and positive controls. Keep the original files and live station unchanged during diagnosis.
+
+### Corrected export replay, December 18
+
+Five new files passed the installed training loader's projection checks, including the live contributor checkpoint. Originals remain intact. The [private replay](../scripts/writer/head_trial.py) uses the same llama.cpp binary, system instruction, user prompts, sampling settings and decoding seeds as Latitude. The file check measures adapter contributions in isolation. It cannot establish whole-model parity between the trainer and the serving runtime.
+
+Eight diagnostics per checkpoint, in frozen order 16, 12, 0, 5, 32, 33, 23, 8. Compare both mixed and prior recipes at both training seeds against their original exports and the unmodified parent. These include failures chosen from earlier results. Do not infer a population win rate. The contributor passed the file check only. It is not one of the four replay arms.
+
+First five corrected mixed 3407 draws: 16 still loops (8 distinct words in 224). Case 12 hits the output limit (8 in 695). Case 0 stops normally but still repeats (19 in 150). Case 5 has 38 in 87. Case 32 now hits the limit (2 in 683). The conversion error was real. Repairing it alone did not rescue these examples. Keep new exports out of service and avoid more training on the strength of loss alone.
+
+Run `runtime/writer/env/bin/python -B scripts/writer/head_report.py runtime/writer` to check completed rows and update the private comparison. The first process timed out on the second request under memory pressure. The resume retained the first row, checked the hashes and increased only the HTTP client timeout to 1,800 seconds in the private transport copy. It writes a new comparison after each arm. No changed sampling budget or reroll of completed outputs.
