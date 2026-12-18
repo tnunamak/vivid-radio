@@ -44,6 +44,13 @@ type Source=Readonly<{kind:"cycle",read:ReadSource<Reading>}|
   {kind:"event",read:ReadSource<Near|LiveSignals>,live?:"accent"|"pulse"|"relay",gain?:number,supported?:boolean}|{kind:"level",read:ReadSource<number>}>
 const event=(read:ReadSource<Near>,supported=false)=>Object.freeze({kind:"event",read,supported} as const)
 const level=(read:ReadSource<number>)=>Object.freeze({kind:"level",read} as const)
+// A prepared level runs from the song's quietest to its loudest passage. The
+// bodies were tuned against the live signal it stands in for, so express it in
+// the range that signal covered on real station songs (5th to 95th percentile).
+const standIn=(read:(reading:Reading)=>number|null|undefined,low:number,high:number)=>level(r=>{
+  const value=r?read(r):null
+  return fraction(value)?low+(high-low)*value:null
+})
 const cueLevel=(field:keyof Cue)=>level((_r,_l,c)=>{
   const value=c?.[field]
   return fraction(value)?value:null
@@ -80,6 +87,8 @@ export const SOURCES=Object.freeze({
   air:level(r=>r?.air??null), change:level(r=>r?.change??null), spark:level(r=>r?.spark??null),
   "live.bass":level((_r,l)=>l?.bass??null), "live.mid":level((_r,l)=>l?.mid??null),
   "live.air":level((_r,l)=>l?.air??null), "live.energy":level((_r,l)=>l?.energy??null),
+  "prepared.bass":standIn(r=>r.kickLevel,.26,.93), "prepared.air":standIn(r=>r.airLevel,0,.46),
+  "prepared.energy":standIn(r=>r.level,.29,.65),
 } satisfies Readonly<Record<string,Source>>)
 
 const CYCLE_IDS=["tap","two-taps","bar","two-bars"] as const
@@ -200,6 +209,16 @@ const defaultLevels=legacyLevels.map(row=>{
   const backup=live==="slow"||live==="energy"?"level":live==="air"?"air":live==="bass"?"bass":null
   return backup?{...row,from:[...row.from,backup]}:row
 })
+// The prepared stand-ins follow the song's own range and need no analyser. On
+// six real songs they track the live bass, air and energy (r .83, .71, .72).
+// Presence tracks the live mid band poorly (r .41), and the wiki keeps the live
+// sound for slow atmosphere, so mid, slow and the rest stay live first.
+const PREPARED_FIRST:Readonly<Record<string,keyof typeof SOURCES>>=
+  {bass:"prepared.bass",air:"prepared.air",energy:"prepared.energy"}
+const songLevels=defaultLevels.map(row=>{
+  const first=Object.hasOwn(accents,row.drive)?undefined:PREPARED_FIRST[levels[row.drive]]
+  return first?{...row,from:[first,...row.from.filter(id=>id!=="level")]}:row
+})
 const oldCalm=[stroke,{drive:"front",from:["tap","low","live.beat"]},...ready,{drive:"pace",from:["bass","live.bass"]},
   ...defaultLevels,{drive:"swimmers.relay",from:["tap","low","live.drop"]}]
 const breath={drive:"shoal.breath",from:["cycle"],sizes:["bar"],spread:"unison",land:0,pull:16}
@@ -210,7 +229,7 @@ export const BUSY=check([...oldCalm.map(row=>row.drive==="front"||(landmarks as 
   Object.hasOwn(accents,row.drive)?{...row,duck:LIFT_DUCK}:row),breath,stir,altitude,duck])
 export const CALM=check([stroke,{drive:"front",from:["bar","low","live.beat"],duck:LIFT_DUCK},
   ...landmarks.map(drive=>({drive,from:["bar"],duck:LIFT_DUCK})),{drive:"pace",from:["bass","live.bass"]},
-  ...defaultLevels.filter(row=>!Object.hasOwn(accents,row.drive)),
+  ...songLevels.filter(row=>!Object.hasOwn(accents,row.drive)),
   {drive:"orchard.sap",from:["cue.release"]},
   {drive:"swimmers.relay",from:["tap","low","live.drop"],duck:1},
   {drive:"migration.spacing",from:["density"]},duck])

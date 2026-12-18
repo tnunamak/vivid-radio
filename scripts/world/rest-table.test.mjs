@@ -167,3 +167,24 @@ test("unread water inputs stay out of the table, fallback and shader declaration
   }
   assert.doesNotMatch(voyage,/\bfield\.(?:low|pulse)\b|\buniform[^;]*\b(?:low|pulse)\b/)
 })
+
+test("bass, air and energy follow the song's own range inside the live signal's range; mid stays live",()=>{
+  const read=reader(sheet(full))
+  const song=levels=>ms=>({...read(ms),...levels})
+  const loud=atTime(song({kickLevel:1,airLevel:0,level:.5}),8000)
+  assert.equal(loud["weather.low"].source,"prepared.bass"); near(loud["weather.low"].value,.93,1e-4)
+  assert.equal(loud["weather.air"].source,"prepared.air"); near(loud["weather.air"].value,0,1e-4)
+  assert.equal(loud["weather.energy"].source,"prepared.energy"); near(loud["weather.energy"].value,.47,1e-4)
+  assert.equal(loud["weather.color"].source,"live.mid"); near(loud["weather.color"].value,.3,1e-4)
+  assert.notEqual(loud["dome.energy"].source,"prepared.energy")
+  const quietest=atTime(song({kickLevel:0,airLevel:1,level:0}),8000)
+  near(quietest["weather.low"].value,.26,1e-4); near(quietest["weather.air"].value,.46,1e-4)
+  near(quietest["weather.energy"].value,.29,1e-4)
+  // A score without the band measurement falls back to the sound the page hears.
+  const unmeasured=atTime(song({kickLevel:null,airLevel:null,level:null}),8000)
+  assert.equal(unmeasured["weather.low"].source,"live.bass"); near(unmeasured["weather.low"].value,.32,1e-4)
+  assert.equal(unmeasured["weather.air"].source,"live.air")
+  assert.equal(unmeasured["weather.energy"].source,"live.energy")
+  // The busy table keeps the previous order.
+  assert.equal(atTime(song({kickLevel:1}),8000,patch.BUSY)["weather.low"].source,"live.bass")
+})
