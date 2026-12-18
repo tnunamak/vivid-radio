@@ -50,13 +50,13 @@ def payload(row, arm, i, digest):
                 tags=TAKES[i][1],lyrics=tagged(row['text']))
 
 
-def render(dest, arm, i, row):
+def render(dest, arm, i, row, *, make_request=payload, titles=TAKES):
     prefix = dest/'takes'/f'{i}-{arm}'
     stamp = read(dest/'drafts'/(arm+'.json'))
     if stamp['plan']!=sha(dest/'drafts/plan.json'):
         raise ValueError('Changed plan')
-    data = payload(row,arm,i,stamp['adapter'])
-    manifest = dict(prompt=row['prompt'],title=TAKES[i][0],arm=arm,request=data)
+    data = make_request(row,arm,i,stamp['adapter'])
+    manifest = dict(prompt=row['prompt'],title=titles[i][0],arm=arm,request=data)
     spec = prefix.with_suffix('.json')
     if spec.exists():
         if read(spec)!=manifest:

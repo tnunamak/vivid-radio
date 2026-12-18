@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Side by Side · Jellyfish Jam</title>
+<style>
+*{box-sizing:border-box}body{--accent:#ffb378;--wash:#672340;--back:#1a0e20;background:var(--back);color:#fff3dc;margin:0;font:16px/1.5 system-ui;color-scheme:dark}
+body[data-track="1"]{--accent:#ffd67d;--wash:#205950;--back:#0d2226}
+main{width:min(950px,90vw);margin:4vh auto 80px}header,nav,.options{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header,summary,label,small{font:12px/1.6 ui-monospace,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--accent)}
+header{border-bottom:1px solid #fff3;padding:12px 0 20px}
+section{display:grid;grid-template-columns:42% 1fr;gap:6%;align-items:center;margin:36px 0}
+figure{aspect-ratio:1;position:relative;background:var(--wash);margin:0;overflow:hidden}
+svg{width:100%;height:100%;position:absolute;inset:0}
+h1{font:italic 500 clamp(48px,6vw,78px)/.95 Georgia;margin:0;letter-spacing:-.05em}
+h2{font:400 26px/1.2 Georgia;margin:16px 0}
+p{color:#e3d8d1;margin:18px 0 20px}button{font:inherit;color:inherit;border:1px solid #ffffff42;background:transparent;border-radius:8px;min-height:46px;cursor:pointer;flex:1;padding:8px}
+button[aria-pressed=true]{background:var(--accent);color:#1d1420;border-color:transparent}button:hover{border-color:var(--accent)}
+.options{margin:6px 0 16px}audio{width:100%;margin:6px 0}nav{margin:18px 0}nav button{font:18px Georgia}
+details{border-top:1px solid #fff3;padding:15px 0}summary{cursor:pointer;padding:6px 0}pre{white-space:pre-wrap;font:21px/1.5 Georgia;overflow-wrap:anywhere}strong{font-weight:400;color:var(--accent)}details p{max-width:65ch}
+@media(max-width:710px){section{display:block;margin:22px 0}figure{aspect-ratio:3;margin-bottom:20px}svg{height:300%;top:-100%}main{margin-top:10px}header,summary,label,small{font-size:11px}nav button{font-size:16px}h1{font-size:44px}.options button{font-size:15px}}
+</style>
+<main>
+<header><b>Jellyfish Jam</b><span>Private pressing · 03</span></header>
+<nav id="tracks" aria-label="Choose a subject"></nav>
+<section>
+<figure aria-hidden="true"><svg viewBox="0 0 380 380" fill="none" stroke="var(--accent)" id="cover"></svg></figure>
+<div>
+<h1 id="name"></h1><p id="premise"></p>
+<small>How the lyric moves</small>
+<div class="options" id="directions" role="group" aria-label="Requested song form"></div>
+<small>Writer</small>
+<div class="options" id="writers" role="group" aria-label="Writer"></div>
+<audio controls id="audio" preload="metadata"></audio>
+<div id="status" role="status"></div>
+</div>
+</section>
+<details><summary>Read along</summary><p>Every word is from the first draft. <strong>Color marks lines that have appeared before.</strong> The singer can change or skip words.</p><pre id="lyrics"></pre></details>
+<details><summary>Inside the session</summary><p>Both writers studied the same 4,200 songs in the same order. The new writer also learned descriptions of length and repetition. Both got the same instructions here. “New lines” asks the song to keep developing. “Returning hook” asks for a refrain that keeps coming back.</p><p>Each subject keeps its music direction and seed across all four versions. New words can change the melody and performance. Levels are matched within each subject. The subjects were picked before the drafts were written.</p></details>
+</main>
+<script>
+const sessions=/*SESSION*/;
+const $=id=>document.getElementById(id), audio=$('audio');
+const state=[0,1,0];
+const options=[['tracks',['Disco','Acoustic pop']],['directions',['New lines','Returning hook']],['writers',['New training','Previous training']]];
+options.forEach(([id,labels],axis)=>labels.forEach((s,n)=>{
+ const b=document.createElement('button');b.textContent=s;
+ b.onclick=()=>{state[axis]=n;load(true)};$(id).append(b);
+}));
+function load(play){
+ const [track,direction,writer]=state;
+ const item=sessions[track][writer*2+direction];
+ document.body.dataset.track=track;
+ $('name').textContent=item.title;
+ $('premise').textContent=track?'Dad orders the same breakfast every Saturday so the waitress can practice her English.':'The coat-check girl gets to dance after everyone goes home.';
+ options.forEach(([id],k)=>Array.from($(id).children).forEach((b,n)=>b.setAttribute('aria-pressed',String(n===state[k]))));
+ $('cover').innerHTML=Array.from({length:42},(_,i)=>track?
+  '<path d="M-2 '+(70+i*6)+' Q140 '+(30+i*5)+' 190 '+(148+i*5)+' T390 '+(82+i*6)+'" stroke-width="2"/>':
+  '<ellipse cx="190" cy="190" rx="172" ry="'+(32+i*2)+'" transform="rotate('+i*4.3+' 190 190)" stroke-width="1.4"/>').join('')+
+  '<circle cx="190" cy="190" r="55" fill="var(--accent)"/><circle cx="190" cy="190" r="8" fill="var(--back)"/>';
+ $('lyrics').replaceChildren();
+ for(const [line,back] of item.lines){const span=document.createElement(back?'strong':'span');span.textContent=line+'\n';$('lyrics').append(span)}
+ audio.pause();audio.hidden=!item.audio;
+ $('status').textContent=item.audio?'':'This draft was incomplete and has no take.';
+ if(item.audio){audio.src='data:audio/mpeg;base64,'+item.audio;if(play)audio.play().catch(()=>{})}
+ else audio.removeAttribute('src');
+}
+load(false);
+</script></html>
