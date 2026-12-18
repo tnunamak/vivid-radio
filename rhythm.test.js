@@ -24,7 +24,7 @@ for(const fps of [24,30,60,120]){
       if(hat){data.fill(-55,1,6);data.fill(-24,190,370);}
       const state=sample(t,1/fps);
       if(state.beat)beats.push(t);
-      if(hat)assert.ok(state.shimmer>0);
+      assert.equal(Object.hasOwn(state,"shimmer"),false);
     }
     assert.deepEqual(beats,Array.from({length:17},(_,i)=>(i+1)*.5));
   });

@@ -132,7 +132,7 @@ function createPilot(math,terrain) {
   /** @param {number} t @param {number} dt @param {number} contactBass
    * @param {{axis:FlightVector, aim:FlightRotation, sprint:boolean, thrust:number, radius:number}} command
    * @param {boolean} steering @param {{known:boolean,value:number}} [pace]
-   * @param {{known:boolean,value:number}} [height] */
+   * @param {{known:boolean,value:number,weight?:number}} [height] */
   function step(t,dt,contactBass,command,steering,pace,height) {
     const {axis,aim,sprint,thrust:stroke,radius}=command;
     time=t;
@@ -153,7 +153,7 @@ function createPilot(math,terrain) {
       aimCourse(aim);
       free=true; hovering=false;
     }
-    const guidedHeight=!manual && !steering && !free && !hovering && height?.known ? .7*(height.value-.5) : 0;
+    const guidedHeight=!manual && !steering && !free && !hovering && height ? .7*(height.weight===undefined?(height.known?height.value-.5:0):height.value-.5*height.weight) : 0;
     if(free) forward.copy(course);
     else if(terrain) {
       terrain.guide(origin,destination);

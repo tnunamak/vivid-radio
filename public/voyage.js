@@ -2,7 +2,7 @@
 // A live edge is born at the tick, then advances as it did before the table.
 function pressureFrontBirth(event,dt){
   if(!event?.fresh || !(dt>0))return -1;
-  return event.source==="live.beat"?dt*18:Math.max(0,event.since)/1000*18;
+  return event.source==="live.beat"?dt*18:Math.max(0,event.eventAge??event.since)/1000*18;
 }
 // The school stays in camera-scale coordinates. Sector IDs are absolute so
 // turning back brings the same formations into view, even across a boundary.

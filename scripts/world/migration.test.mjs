@@ -105,7 +105,7 @@ test("place, score and crowd vary independent parts of the same crossing",()=>{
   for(const file of ["choir","crossing"])
     vm.runInNewContext(readFileSync("public/"+file+".js","utf8"),{window})
   const scene=new THREE.Scene(),g=window.createCrossing(THREE,scene)
-  const music={bass:.35,mid:.4,air:.18,shimmer:.3}
+  const music={drives:{}}
   const event={id:"one",age:0,presence:1,variation:.45,prominence:.8,attack:.4,brilliance:.6,
     gather:1,release:0,strength:.75,weight:.38,sails:1,vault:.5}
   const origin=new THREE.Vector3(),velocity=new THREE.Vector3(0,0,-4)

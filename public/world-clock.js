@@ -34,8 +34,57 @@ function stepAudioTime(frameTime,recordedTime,playing,steps,index,dt) {
 
 /**
  * @typedef {{kick:number, low:number, pres:number, air:number}} Bands
- * @typedef {{beat:boolean, kick:number, snare:number, shimmer:number, swell:number}} Hits
+ * @typedef {{beat:boolean, kick:number, snare:number, swell:number}} Hits
  */
+
+// Legacy landmarks used to detect their pulse on visible ticks only. Each
+// fallback drive owns that projection, rather than keeping it in the body.
+/** @param {string} kind */
+function fallbackPulse(kind) {
+  const drive={source:"live.pulse",count:0,fresh:false,since:Infinity,until:Infinity,strength:0};
+  const state={previous:0,last:kind==="palace"?-1e9:kind==="orrery"?-1000:-Infinity,count:0,strength:0};
+  /** @type {{count:number,since:number,strength:number,level:number|undefined}} */
+  const answer={count:0,since:Infinity,strength:0,level:undefined};
+  /** @param {number} time */
+  function sample(time) {
+    const strength=drive.strength;
+    if(kind==="cetacean"||kind==="pollinator") {
+      answer.level=strength;
+      return answer;
+    }
+    const rose=kind==="palace"?strength>.5&&state.previous<=.5:strength>=.5&&state.previous<.5;
+    if(rose&&(kind==="arbor"||time-state.last>.35)) {
+      state.count++;
+      state.strength=kind==="arbor"?1:strength;
+      state.last=time;
+    }
+    state.previous=strength;
+    answer.count=state.count;answer.strength=state.strength;
+    answer.since=Math.max(0,time-state.last)*1000;
+    return answer;
+  }
+  Object.defineProperty(sample,"legacyState",{value:state});
+  Object.defineProperty(drive,"sample",{value:sample});
+  return drive;
+}
+
+// The score table owns its frame as soon as it loads. Copy values, not
+// objects, so a table step cannot change the fallback's cycles.
+/** @param {Record<string,any>} next @param {Record<string,any>} previous
+ * @param {(target:any,source:any)=>void} [carryLandmark] */
+function carryBootDrives(next,previous,carryLandmark) {
+  for(const id of Object.keys(next)){
+    const source=previous[id], target=next[id];
+    if(id==="stroke"||!source)continue;
+    const cycles=target.cycles;
+    Object.assign(target,source);
+    if(cycles){
+      target.cycles=cycles;
+      for(let i=0;i<cycles.length;i++)Object.assign(cycles[i],source.cycles?.[i]);
+    }
+    carryLandmark?.(target,source);
+  }
+}
 
 // The analyser scratch space is mutable. Only this producer reads it.
 // Keep the filtered continuous signals separate from one-tick impulses.
@@ -46,12 +95,14 @@ function createMusicFrame() {
   // The late-loaded score layer may be unavailable. This bridge preserves
   // only the old live inputs until a table can replace them.
   const edge={source:"live.beat",count:0,fresh:false,since:Infinity,until:Infinity,strength:0};
-  const pulse={source:"live.pulse",count:0,fresh:false,since:Infinity,until:Infinity,strength:0};
+  // Private scratch: neither a field of the public frame nor a copy it can leak.
+  const live={time:0,reset:false,playing:false,reduced:false,beat:false,count:0,accent:0,level:0,relay:false,relayCount:0,bass:0,mid:0,air:0,energy:0,pulse:0,kick:0,snare:0,swell:0};
+  const pulses=["palace","orrery","arbor","cetacean","pollinator"].map(fallbackPulse);
   const pace={source:"live.bass",known:true,value:0};
   const relayDrive={source:"live.drop",count:0,fresh:false,since:Infinity,until:Infinity,strength:0};
   const fallback={stroke:{source:null,lock:0,tempo:0,land:0,pull:0,spread:"unison",count:0,
-    cycles:["tap","two-taps","bar","two-bars"].map(id=>({id,phase:0,period:0,taps:0}))},front:edge,palace:pulse,orrery:pulse,
-    arbor:pulse,cetacean:pulse,pollinator:pulse,pace,"swimmers.relay":relayDrive,
+    cycles:["tap","two-taps","bar","two-bars"].map(id=>({id,phase:0,period:0,taps:0}))},front:edge,palace:pulses[0],orrery:pulses[1],
+    arbor:pulses[2],cetacean:pulses[3],pollinator:pulses[4],pace,"swimmers.relay":relayDrive,
     // These three follow only a prepared song, so they rest until the table loads.
     "shoal.breath":{source:null,lock:0,tempo:0,land:0,pull:0,spread:"unison",count:0,
       cycles:["tap","two-taps","bar","two-bars"].map(id=>({id,phase:0,period:0,taps:0}))},
@@ -172,17 +223,25 @@ function createMusicFrame() {
     energy=smooth(energy,active?level:0,dt);
     const relay=drop||(beat&&kick>.78);
     if(relay)relayCount++;
-    const frame={track,time,playing,drives:typeof drives==="function"?null:drives,recording,reset,beat,count,accent,drop,level,reduced,relay,relayCount,bass,mid,air,energy,
-      pulse:beat?1:kick*.8,kick,snare:active?(hits.snare??0):0,
-      shimmer:active?hits.shimmer:0,swell:active?(hits.swell??0):0};
-    if(typeof drives==="function")frame.drives=drives(frame);
+    live.time=time;live.reset=reset;live.playing=playing;live.reduced=reduced;
+    live.beat=beat;live.count=count;live.accent=accent;live.level=level;
+    live.relay=relay;live.relayCount=relayCount;
+    live.bass=bass;live.mid=mid;live.air=air;live.energy=energy;
+    live.pulse=beat?1:kick*.8;live.kick=kick;
+    live.snare=active?(hits.snare??0):0;live.swell=active?(hits.swell??0):0;
+    const frame={track,time,playing,drives:typeof drives==="function"?drives(live):drives,recording,reset,reduced};
     if(!frame.drives) {
-      edge.count=pulse.count=count;edge.fresh=pulse.fresh=beat;
-      edge.since=pulse.since=beat?0:Infinity;
-      edge.strength=accent;pulse.strength=frame.pulse;pace.value=bass;
-      relayDrive.count=relayCount;relayDrive.fresh=relay;relayDrive.since=relay?0:Infinity;relayDrive.strength=Number(relay);
-      const texture=reduced?0:Math.min(1,mid*1.8+air*.6);
-      for(const {key,slot} of bootSlots)slot.value=key==="texture"?texture:frame[/** @type {"bass"|"mid"|"air"|"energy"|"pulse"|"kick"|"swell"|"snare"|"accent"|"level"} */ (key)];
+      edge.count=live.count;edge.fresh=live.beat;
+      edge.since=live.beat?0:Infinity;
+      edge.strength=live.accent;pace.value=live.bass;
+      for(let i=0;i<pulses.length;i++) {
+        const pulse=/** @type {ReturnType<typeof fallbackPulse>} */(pulses[i]);
+        pulse.count=live.count;pulse.fresh=live.beat;
+        pulse.since=edge.since;pulse.strength=live.pulse;
+      }
+      relayDrive.count=live.relayCount;relayDrive.fresh=live.relay;relayDrive.since=live.relay?0:Infinity;relayDrive.strength=Number(live.relay);
+      const texture=live.reduced?0:Math.min(1,live.mid*1.8+live.air*.6);
+      for(const {key,slot} of bootSlots)slot.value=key==="texture"?texture:live[/** @type {"bass"|"mid"|"air"|"energy"|"pulse"|"kick"|"swell"|"snare"|"accent"|"level"} */ (key)];
       frame.drives=fallback;
     }
     return Object.freeze(frame);

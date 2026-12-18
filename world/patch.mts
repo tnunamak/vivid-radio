@@ -1,7 +1,7 @@
 import type {Hit,Near,Reading} from "./reading.mjs"
 
-// A direct drive takes its prepared source as given: it does not ease when the
-// source changes, holds its value while the song is paused, and rests under reduced motion.
+// A direct drive follows its source without smoothing, except as availability
+// changes. It holds during pause and rests under reduced motion.
 export type Drive=Readonly<{kind:"cycle"|"event"|"level",rest:number,direct?:boolean}>
 type Drives=Readonly<Record<string,Drive>>
 const declare=<K extends Drive["kind"]>(kind:K,direct=false)=>Object.freeze({kind,rest:0,direct})
@@ -35,7 +35,7 @@ export const DRIVES=Object.freeze({
 
 export type LiveSignals=Readonly<{
   beat:boolean,count:number,pulse:number,accent:number,kick:number,reset:boolean,bass:number,mid:number,air:number,energy:number,
-  level?:number,swell?:number,snare?:number,relay?:boolean,relayCount?:number,reduced?:boolean,playing?:boolean
+  level?:number,swell?:number,snare?:number,relay?:boolean,relayCount?:number,reduced?:boolean,playing?:boolean,time?:number
 }>
 type ReadSource<T>=(reading:Reading|null,live:LiveSignals|null)=>T|null
 type Source=Readonly<{kind:"cycle",read:ReadSource<Reading>}|
@@ -86,8 +86,12 @@ export type Patch=readonly PatchRow[]
 export type Cycle={id:CycleId,phase:number,period:number,taps:number}
 type Fed={source:string|null}
 type CycleDrive=Fed&{lock:number,tempo:number,land:number,pull:number,spread:Spread,count:number,cycles:Cycle[]}
-type EventDrive=Fed&{since:number,until:number,count:number,fresh:boolean,strength:number}
-type LevelDrive=Fed&{value:number,known:boolean}
+type LandmarkPulse={count:number,since:number,strength:number,level?:number}
+type LegacyLandmark={previous:number,last:number,count:number,strength:number}
+type PollLandmark=((time:number)=>LandmarkPulse)&{legacyState?:LegacyLandmark}
+type EventDrive=Fed&{since:number,until:number,count:number,fresh:boolean,strength:number,
+  eventCount?:number,eventAge?:number,eventStrength?:number,sample?:PollLandmark}
+type LevelDrive=Fed&{value:number,known:boolean,weight?:number}
 type DriveValue=CycleDrive|EventDrive|LevelDrive
 export type DriveFrame<D extends Drives=typeof DRIVES>={[K in keyof D]:
   D[K]["kind"] extends "cycle"?CycleDrive:D[K]["kind"] extends "event"?EventDrive:D[K]["kind"] extends "level"?LevelDrive:DriveValue}
@@ -117,6 +121,17 @@ const sources:Readonly<Record<string,Source>>=SOURCES
 
 /** Check and copy replayable JSON, so editing data cannot mutate a running patch. */
 export function check(patch:unknown,drives:Drives=DRIVES):Patch{
+  if(drives===null||typeof drives!=="object"||
+      ![null,Object.prototype].includes(Object.getPrototypeOf(drives)))
+    throw RangeError("Invalid drive declarations")
+  for(const id of Reflect.ownKeys(drives)){
+    const spec=descriptor(drives,id)?.value
+    if(typeof id!=="string"||spec===null||typeof spec!=="object")throw RangeError("Invalid drive")
+    plain(spec,Object.hasOwn(spec,"direct")?["kind","rest","direct"]:["kind","rest"],"drive")
+    if(!["cycle","event","level"].includes(spec.kind)||!fraction(spec.rest)||
+        (Object.hasOwn(spec,"direct")&&typeof spec.direct!=="boolean")||
+        (spec.kind==="event"&&spec.direct))throw RangeError("Invalid drive")
+  }
   const seen=new Set<string>(), rows:PatchRow[]=[]
   for(const entry of array(patch,"patch",Object.keys(drives).length)){
     const drive=entry&&typeof entry==="object"?descriptor(entry,"drive")?.value:undefined
@@ -124,7 +139,6 @@ export function check(patch:unknown,drives:Drives=DRIVES):Patch{
     if(seen.has(drive))throw RangeError("Duplicate drive "+drive)
     seen.add(drive)
     const spec=drives[drive]!
-    if(!["cycle","event","level"].includes(spec.kind)||!fraction(spec.rest))throw RangeError("Invalid drive")
     const hasDecay=Object.hasOwn(entry as object,"decay")
     const row=plain(entry,spec.kind==="cycle"?["drive","from","sizes","spread","land","pull"]:
       hasDecay?["drive","from","decay"]:["drive","from"],"patch row")
@@ -134,7 +148,10 @@ export function check(patch:unknown,drives:Drives=DRIVES):Patch{
     for(const id of from){
       if(typeof id!=="string"||!Object.hasOwn(sources,id))throw RangeError("Unknown source")
       const source=sources[id]!
-      if(source.kind==="event"&&spec.kind==="level"){converts=true;continue}
+      if(source.kind==="event"&&spec.kind==="level"){
+        if(source.live)throw RangeError("Live events cannot feed levels")
+        converts=true;continue
+      }
       if(source.kind!==spec.kind)throw RangeError("Source and drive kind mismatch")
     }
     const decay=row.decay
@@ -183,6 +200,51 @@ export const UNISON=check([{...stroke,spread:"unison"},...CALM.slice(1)])
 export const PATCHES=Object.freeze({default:DEFAULT,legacy:LEGACY,calm:CALM,unison:UNISON,sea:DEFAULT,none:LEGACY})
 export const patchFor=(name:unknown):Patch=>typeof name==="string"&&Object.hasOwn(PATCHES,name)?PATCHES[name as keyof typeof PATCHES]:DEFAULT
 
+const landmarkProjection=new WeakMap<EventDrive,{legacy:boolean}>()
+function prepareLandmark(id:string,drive:EventDrive):void{
+  const mode={legacy:false}
+  landmarkProjection.set(drive,mode)
+  const old={previous:0,last:id==="palace"?-1e9:-1000,count:0,strength:0}
+  const out:LandmarkPulse={count:0,since:Infinity,strength:0}
+  const sample=(time:number)=>{
+    if(!mode.legacy){
+      out.count=drive.eventCount??0
+      out.since=drive.eventAge??Infinity
+      out.strength=drive.eventStrength??0
+      out.level=out.strength*Math.exp(-.004*out.since)
+      return out
+    }
+    const pulse=drive.strength
+    const crossing=id==="palace"?pulse>.5&&old.previous<=.5:pulse>=.5&&old.previous<.5
+    if((id==="arbor"&&crossing)||((id==="palace"||id==="orrery")&&crossing&&time-old.last>.35)){
+      old.last=time;old.count++;old.strength=id==="arbor"?1:pulse
+    }
+    old.previous=pulse
+    out.count=old.count;out.since=old.count?(time-old.last)*1000:Infinity;out.strength=old.strength
+    out.level=id==="cetacean"||id==="pollinator"?pulse:undefined
+    return out
+  }
+  Object.defineProperty(sample,"legacyState",{value:old})
+  Object.defineProperty(drive,"sample",{value:sample})
+}
+
+// A loading frame can outlive its binder. Copy its observation, not a
+// mutable projection or a pulse object shared with the new frame.
+export function carryLandmark(variant:unknown,target:DriveValue,previous:DriveValue):void{
+  if(!("since" in target)||!("since" in previous))return
+  const into=target.sample?.legacyState,from=previous.sample?.legacyState
+  if(!into)return
+  const count=Math.max(from?.count??0,previous.eventCount??0)
+  if(patchFor(variant)===LEGACY){
+    if(from)Object.assign(into,from)
+    if(count>into.count){into.count=count;into.previous=previous.strength}
+  }else{
+    target.eventCount=count
+    target.eventAge=previous.eventAge??Infinity
+    target.eventStrength=previous.eventStrength??0
+  }
+}
+
 export function blank<D extends Drives=typeof DRIVES>(drives:D=DRIVES as unknown as D):DriveFrame<D>{
   const out:Record<string,DriveValue>=Object.create(null)
   for(const [id,drive] of Object.entries(drives)){
@@ -190,9 +252,16 @@ export function blank<D extends Drives=typeof DRIVES>(drives:D=DRIVES as unknown
       out[id]={source:null,lock:drive.rest,tempo:0,land:0,pull:0,spread:"unison",count:0,
         cycles:CYCLE_IDS.map(id=>({id,phase:0,period:0,taps:0}))}
     }else if(drive.kind==="event"){
-      out[id]={source:null,since:Infinity,until:Infinity,count:0,fresh:false,strength:drive.rest}
+      const frame={source:null,since:Infinity,until:Infinity,count:0,fresh:false,strength:drive.rest}
+      Object.defineProperties(frame,{
+        eventCount:{value:0,writable:true},eventAge:{value:Infinity,writable:true},eventStrength:{value:0,writable:true}
+      })
+      if((landmarks as readonly string[]).includes(id))prepareLandmark(id,frame)
+      out[id]=frame
     }else{
-      out[id]={source:null,value:drive.rest,known:false}
+      const frame={source:null,value:drive.rest,known:false}
+      if(drive.direct)Object.defineProperty(frame,"weight",{value:0,writable:true})
+      out[id]=frame
     }
   }
   return out as DriveFrame<D>
@@ -225,6 +294,7 @@ function put(cycle:Cycle,id:CycleId,phase:number,period:number,taps:number):void
 }
 
 function cycleStep(target:CycleDrive,row:CycleRow|undefined,reading:Reading|null,dt:number,rest:number,barOnly=false,direct=false):void{
+  if(direct&&!reading&&target.lock>rest)return
   target.count=0
   target.tempo=0
   target.land=row?.land??0
@@ -263,52 +333,129 @@ function cycleStep(target:CycleDrive,row:CycleRow|undefined,reading:Reading|null
     ? direct?wanted:target.lock+(wanted-target.lock)*(-Math.expm1(-dt*LOCK_EASE_PER_SECOND)):rest
 }
 
-type Resolved={id:string,spec:Drive,row:PatchRow|undefined,inputs:readonly {name:string,source:Source}[],
-  direct:boolean,bars:boolean,levelEasing:boolean,seen:boolean,decay:number,liveHeight:number,liveAge:number}
+const DIRECT_SECONDS=.25
+const knownTime=(n:number)=>Number.isFinite(n)&&n>=0||n===Infinity
+function validEvent(sample:Near):boolean{
+  return Number.isSafeInteger(sample.count)&&sample.count>=0&&knownTime(sample.since)&&
+    knownTime(sample.until)&&fraction(sample.phase)&&(!("last" in sample)||fraction(sample.last))
+}
+type Input={name:string,source:Source,count:number,valid:boolean,crossed:boolean}
+type Resolved={id:string,spec:Drive,row:PatchRow|undefined,inputs:readonly Input[],
+  direct:boolean,bars:boolean,levelEasing:boolean,seen:boolean,decay:number,morph:number,start:number,startWeight:number,lastEventSource:string|null}
 export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIVES as unknown as D):
   (reading:Reading|null,live:LiveSignals|null,dt:number,out:DriveFrame<D>)=>DriveFrame<D>{
   const rows=new Map(check(patch,drives).map(row=>[row.drive,row]))
+  const legacy=rows.size===LEGACY.length&&LEGACY.every(row=>{
+    const next=rows.get(row.drive)
+    return next?.from.length===1&&next.from[0]===row.from[0]
+  })
   const links:Resolved[]=Object.entries(drives).map(([id,spec])=>{
     const row=rows.get(id)
     const bars=spec.kind==="cycle"&&Boolean(row)&&(row as CycleRow).sizes.every(size=>size==="bar"||size==="two-bars")
-    return {id,spec,row,inputs:row?.from.map(name=>({name,source:sources[name]!}))??[],direct:Boolean(spec.direct),bars,
-      levelEasing:false,seen:false,liveHeight:0,liveAge:Infinity,decay:row&&"decay" in row?row.decay:0}
+    return {id,spec,row,inputs:row?.from.map(name=>({name,source:sources[name]!,count:0,valid:false,crossed:false}))??[],
+      direct:spec.direct===true,bars,levelEasing:false,seen:false,decay:row&&"decay" in row?row.decay:0,morph:1,start:spec.rest,startWeight:0,lastEventSource:null}
   })
+  let clock=0,observedClock=false
   return (reading,live,dt,out)=>{
     const targetFrame=out as Record<string,DriveValue>
     const stepTime=Math.max(0,Number.isFinite(dt)?dt:0)
+    const previousClock=clock
+    clock=Number.isFinite(live?.time)?live!.time!:live?.playing===false?clock:clock+stepTime
+    const audioGap=live?.reset||live?.playing===false?0:observedClock?Math.max(0,clock-previousClock):stepTime
+    observedClock=true
     for(let i=0;i<links.length;i++){
       const link=links[i]!,target=targetFrame[link.id]!,previous=target.source
-      // Prepared envelopes are already eased on the recording clock.
-      if(link.direct&&live?.playing===false&&!live.reduced&&!live.reset)continue
+      const boot=!link.seen&&previous!==null
+      if(link.direct&&link.row&&live?.playing===false&&!live.reduced&&!live.reset)continue
       let name:string|null=null, source:Source|null=null, sample:Reading|Near|LiveSignals|number|null=null
-      for(let j=0;j<link.inputs.length;j++){
-        const candidate=link.inputs[j]!, value=candidate.source.read(link.direct&&live?.reduced?null:reading,live)
+      let crossed=false
+      for(let j=0;j<link.inputs.length&&(!source||link.spec.kind==="event");j++){
+        const candidate=link.inputs[j]!, kind=candidate.source
+        if(link.direct&&live?.reduced)break
+        const value=kind.read(reading,live)
         // A row of whole bars has nothing to follow until the bar length is known.
         if(link.bars&&(!hasBar(reading)||!steady(reading)))continue
-        if(value!==null&&(typeof value!=="number"||Number.isFinite(value))){
-          name=candidate.name;source=candidate.source;sample=value;break
+        let active=value!==null&&(typeof value!=="number"||Number.isFinite(value))
+        if(kind.kind==="event"&&active){
+          if(kind.live){
+            const signal=value as LiveSignals
+            const count=kind.live==="relay"?signal.relayCount??0:signal.count
+            const ringing=kind.live==="relay"?Boolean(signal.relay):signal.beat
+            const strength=kind.live==="accent"?(signal.accent??signal.kick):kind.live==="relay"?Number(ringing):signal.pulse
+            active=Number.isSafeInteger(count)&&count>=0&&fraction(strength)
+            if(active){
+              candidate.crossed=ringing&&(live?.reset||!candidate.valid||count!==candidate.count)
+              candidate.count=count
+            }
+          }else{
+            const event=value as Near
+            active=validEvent(event)
+            if(active){
+              // A newly seen lane must not replay attacks before this tick or a seek.
+              const withinTick=event.count>0&&event.since<=(live?.reset?1e-9:audioGap+1e-9)
+              candidate.crossed=live?.reset||!candidate.valid?withinTick:Number.isFinite(event.since)&&event.count>candidate.count
+              candidate.count=event.count
+            }
+          }
         }
+        if(kind.kind==="event"&&link.spec.kind==="event"){
+          candidate.valid=active
+          if(!active)candidate.crossed=false
+        }
+        if(active&&!source){name=candidate.name;source=kind;sample=value;crossed=candidate.crossed}
       }
       target.source=name
-      if(link.spec.kind==="cycle"){
-        cycleStep(target as CycleDrive,link.row as CycleRow|undefined,sample as Reading|null,stepTime,link.spec.rest,link.bars,link.direct)
+      if(link.direct){
+        const drive=target as LevelDrive|CycleDrive
+        if(!link.row||live?.reduced){link.morph=1;link.start=link.spec.rest;link.startWeight=0}
+        else if(live?.reset||Boolean(previous)!==Boolean(name)){
+          link.morph=0
+          link.start=live?.reset?link.spec.rest:"lock" in drive?drive.lock:drive.value
+          if("lock" in drive){if(live?.reset)drive.lock=link.spec.rest}
+          else link.startWeight=live?.reset?0:drive.weight??0
+        }
+        if("lock" in drive){
+          if(!link.row||live?.reduced)drive.lock=link.spec.rest
+          cycleStep(drive,link.row as CycleRow|undefined,sample as Reading|null,stepTime,link.spec.rest,link.bars,true)
+          if(sample===null){
+            drive.lock=link.spec.rest
+            if(live?.reduced)drive.count=0
+          }
+        }else{
+          drive.value=sample===null?link.spec.rest:sample as number
+          drive.known=sample!==null
+          drive.weight=Number(drive.known)
+        }
+        if(link.morph<1){
+          const wanted="lock" in drive?drive.lock:drive.value
+          link.morph=Math.min(1,link.morph+stepTime/DIRECT_SECONDS)
+          const value=link.start+(wanted-link.start)*link.morph
+          if("lock" in drive)drive.lock=value
+          else{
+            drive.value=value
+            // A centered consumer can ease its neutral point by the same
+            // amount, instead of racing to or jumping away from zero.
+            drive.weight=link.startWeight+(drive.weight!-link.startWeight)*link.morph
+          }
+        }
+        if("lock" in drive&&sample===null&&drive.lock===link.spec.rest)drive.count=0
+      }else if(link.spec.kind==="cycle"){
+        cycleStep(target as CycleDrive,link.row as CycleRow|undefined,sample as Reading|null,stepTime,link.spec.rest)
       }else if(link.spec.kind==="event"){
-        const drive=target as EventDrive
+        const drive=target as EventDrive, mode=landmarkProjection.get(drive)
+        if(mode)mode.legacy=legacy
         drive.fresh=false
         if(source?.kind==="event"&&source.live){
           const signal=sample as LiveSignals
           const ringing=source.live==="relay"?Boolean(signal.relay):signal.beat
-          drive.fresh=(!link.seen&&previous===null||previous===name)&&ringing
+          drive.fresh=legacy?ringing:crossed&&(!boot||live?.reset||drive.count!==(source.live==="relay"?signal.relayCount??0:signal.count))
           drive.since=ringing?0:Infinity
           drive.until=Infinity
           drive.count=source.live==="relay"?signal.relayCount??0:signal.count
-          // Legacy consumers that sample onset strength at their own update
-          // cadence see exactly the old frame's pulse. Front uses the edge.
           drive.strength=source.live==="accent"?(signal.accent??signal.kick):source.live==="relay"?Number(ringing):signal.pulse
         }else if(sample!==null){
           const event=sample as Near
-          drive.fresh=previous===name&&!live?.reset&&event.count>drive.count
+          drive.fresh=crossed&&!boot
           drive.since=event.since*1000
           drive.until=event.until*1000
           drive.count=event.count
@@ -318,33 +465,33 @@ export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIV
           drive.count=0
           drive.strength=link.spec.rest
         }
+        {
+          const age=!link.row||live?.reset||live?.reduced?Infinity:(drive.eventAge??Infinity)+audioGap*1000
+          // Two adjacent sources can describe the same physical hit. Passing
+          // through an already-observed onset must not play it a second time.
+          const newEvent=drive.fresh&&(live?.playing!==false||legacy)&&
+            (legacy?crossed:link.lastEventSource===name||Math.abs(age-drive.since)>1)
+          if(!legacy)drive.fresh=newEvent
+          drive.eventAge=newEvent?drive.since:age
+          drive.eventCount=(drive.eventCount??0)+(newEvent?1:0)
+          if(newEvent){drive.eventStrength=drive.strength;link.lastEventSource=name}
+          else if(!Number.isFinite(age))drive.eventStrength=0
+        }
       }else{
         const drive=target as LevelDrive
         let value=sample===null?link.spec.rest:sample as number
         if(source?.kind==="event"){
-          if(source.live){
-            const signal=sample as LiveSignals
-            if(previous!==name||signal.reset){link.liveHeight=0;link.liveAge=Infinity}
-            if(source.live==="relay"?signal.relay:signal.beat){
-              link.liveAge=0
-              link.liveHeight=source.live==="accent"?within(signal.accent??signal.kick):
-                source.live==="pulse"?within(signal.pulse):1
-            }else link.liveAge+=stepTime
-            value=link.liveHeight*Math.exp(-link.decay*link.liveAge)
-          }else{
-            // Reader ages are seconds; public event drives expose milliseconds.
-            const event=sample as Near
-            value=eventStrength(event)*(source.gain??1)*Math.exp(-link.decay*Math.max(0,event.since))
-          }
+          // Prepared decay uses recording age, even through pause and seek.
+          const event=sample as Near
+          value=eventStrength(event)*(source.gain??1)*Math.exp(-link.decay*event.since)
         }
-        // Do not advance the morph on the switching sample itself. A reset
-        // seeks the prepared envelope by audio age, not by replaying attacks.
-        // A direct drive takes its source as given, so it never morphs.
-        const switched=!link.direct&&(link.seen||previous!==null)&&previous!==name
-        if(switched)link.levelEasing=true
-        if(live?.reset&&!switched)link.levelEasing=false
+        const switched=(link.seen||previous!==null)&&previous!==name
+        if(!link.row||live?.reset)link.levelEasing=false
+        else if(switched)link.levelEasing=true
         if(link.levelEasing){
-          drive.value+=(value-drive.value)*(-Math.expm1(-(switched?0:stepTime)*LEVEL_EASE_PER_SECOND))
+          // Only the first replacement of the already displayed boot frame
+          // holds exactly; subsequent source switches spend this tick's time.
+          drive.value+=(value-drive.value)*(-Math.expm1(-(boot?0:stepTime)*LEVEL_EASE_PER_SECOND))
           if(Math.abs(value-drive.value)<1e-6){drive.value=value;link.levelEasing=false}
         }else drive.value=value
         drive.known=sample!==null

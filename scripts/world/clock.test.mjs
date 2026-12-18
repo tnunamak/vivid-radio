@@ -37,31 +37,37 @@ test("a stalled tab has a bounded recovery and a visibility change never telepor
 test("a tick owns its signals independent of analyser buffers, pauses and other airings",()=>{
   const sample=runtime.createMusicFrame()
   const bands={kick:1,low:.2,pres:.5,air:.6}
-  const hits={beat:true,kick:1,snare:.4,shimmer:.5,swell:.3}
-  const next=(time,key="live/a/1",playing=true,reduced=false)=>sample(key,time,1/60,playing,reduced,bands,hits)
-  const tick=next(1)
+  const hits={beat:true,kick:1,snare:.4,swell:.3}
+  let last
+  const bind=live=>{last={...live};return null}
+  const next=(time,key="live/a/1",playing=true,reduced=false)=>sample(key,time,1/60,playing,reduced,bands,hits,bind)
+  const tick=next(1),signal=last
   hits.beat=false
   hits.kick=0
   bands.kick=0
   assert.ok(Object.isFrozen(tick))
-  assert.equal(tick.beat,true)
-  assert.equal(tick.kick,1)
-  assert.ok(tick.bass>0)
+  assert.equal(signal.beat,true)
+  assert.equal(signal.kick,1)
+  assert.ok(signal.bass>0)
   assert.throws(()=>{tick.count=0})
-  assert.equal(next(1.02).count,1)
+  next(1.02);assert.equal(last.count,1)
   assert.equal(next(1.04).reset,false)
-  assert.equal(next(1.01).count,0)
+  next(1.01);assert.equal(last.count,0)
   assert.equal(next(1.82).reset,true)
   assert.equal(next(1.83,"live/a/2").reset,true)
   hits.beat=true
-  assert.equal(next(1.84,"live/a/2",false).pulse,0)
-  assert.equal(next(1.85,"live/a/2",true,true).count,0)
+  next(1.84,"live/a/2",false);assert.equal(last.pulse,0)
+  next(1.85,"live/a/2",true,true);assert.equal(last.count,0)
 })
 
 test("regular attacks settle, a stronger attack or a rest restores contrast without inventing beats",()=>{
   const sample=runtime.createMusicFrame()
-  const frame=(i,kick,playing=true,reduced=false)=>sample("a",i/60,1/60,playing,reduced,
-    {kick:.45,low:.2,pres:.2,air:.1},{beat:kick>0,kick,snare:0,shimmer:0,swell:0})
+  let signals
+  const bind=live=>{signals={...live};return null}
+  const frame=(i,kick,playing=true,reduced=false)=>{
+    sample("a",i/60,1/60,playing,reduced,{kick:.45,low:.2,pres:.2,air:.1},{beat:kick>0,kick,snare:0,swell:0},bind)
+    return signals
+  }
   const first=frame(0,.8)
   let steady
   for(let i=1;i<=180;i++)steady=frame(i,i%30?0:.8)
@@ -88,19 +94,21 @@ test("one frozen music frame carries freshly computed live drives, including fal
   const {blank,play,LEGACY}=await import("../../runtime/world/core/patch.mjs")
   const legacy=play(LEGACY), out=blank()
   const one=runtime.createMusicFrame(), two=runtime.createMusicFrame()
+  let boot
   const bound=live=>legacy(null,live,1/60,out)
+  const tap=live=>{boot=live;return null}
   for(let i=0;i<600;i++){
     const track=i<400?"a":"b",time=i===280?2:i/60,beat=i%18===0
     const bands={kick:.2+(i%13)/20,pres:.25,air:.3,low:.2}
-    const hits={beat,kick:.07+(i%9)/12,snare:0,shimmer:0,swell:0}
-    const loading=one(track,time,1/60,i%79!==0,false,bands,hits)
+    const hits={beat,kick:.07+(i%9)/12,snare:0,swell:0}
+    const loading=one(track,time,1/60,i%79!==0,false,bands,hits,tap)
     const ready=two(track,time,1/60,i%79!==0,false,bands,hits,bound)
     assert.equal(Object.isFrozen(ready),true)
     assert.equal(ready.drives,out)
-    assert.equal(ready.drives.pace.value,loading.bass)
-    assert.equal(ready.drives.front.fresh,loading.beat)
-    assert.equal(ready.drives.front.strength,loading.accent)
-    assert.equal(ready.drives.palace.strength,loading.pulse)
+    assert.equal(ready.drives.pace.value,boot.bass)
+    assert.equal(ready.drives.front.fresh,boot.beat)
+    assert.equal(ready.drives.front.strength,boot.accent)
+    assert.equal(ready.drives.palace.strength,boot.pulse)
     assert.equal(loading.drives.front.strength,ready.drives.front.strength)
     assert.equal(loading.drives.palace.strength,ready.drives.palace.strength)
     assert.equal(loading.drives.pace.value,ready.drives.pace.value)
@@ -124,11 +132,12 @@ test("prepared bass changes the shape, rather than flattening a varying song int
   const livePace=[],preparedPace=[]
   for(let i=0;i<720;i++){
     const time=i/60
-    const music=sample("synthetic",time,1/60,true,false,{kick:kick(time),pres:.25,air:.3,low:.2},
-      {beat:i%30===0,kick:kick(time),snare:0,shimmer:0,swell:0})
-    const reading=read(time*1000,buffer)
-    legacy(reading,music,1/60,liveOut)
-    fresh(reading,music,1/60,preparedOut)
+    sample("synthetic",time,1/60,true,false,{kick:kick(time),pres:.25,air:.3,low:.2},
+      {beat:i%30===0,kick:kick(time),snare:0,swell:0},live=>{
+        const reading=read(time*1000,buffer)
+        legacy(reading,live,1/60,liveOut)
+        return fresh(reading,live,1/60,preparedOut)
+      })
     if(i>60){livePace.push(liveOut.pace.value);preparedPace.push(preparedOut.pace.value)}
   }
   const describe=xs=>({range:Math.max(...xs)-Math.min(...xs),
@@ -159,15 +168,16 @@ test("synthetic slow levels and attack comparisons keep wide replacements off es
   const buffer=blankReading()
   for(let i=0;i<720;i++){
     const time=i/60, beat=i%30===0
-    const m=browser("fixture",time,1/60,true,false,signal(time),
-      {beat,kick:strength[Math.floor(i/30)]/255*Math.exp(-7*(i%30)/60),swell:0,snare:0,shimmer:0})
-    const r=read(time*1000,buffer)
-    if(i<120)continue
-    for(const [key,[live,prepared]] of Object.entries(pairs)){
-      const p=SOURCES[prepared].read(r,m)
-      samples[key][0].push(SOURCES[live].read(r,m))
-      samples[key][1].push(typeof p==="number"?p:p.last*(SOURCES[prepared].gain??1)*Math.exp(-(key==="accent"?5.5:7)*p.since))
-    }
+    browser("fixture",time,1/60,true,false,signal(time),
+      {beat,kick:strength[Math.floor(i/30)]/255*Math.exp(-7*(i%30)/60),swell:0,snare:0},m=>{
+        const r=read(time*1000,buffer)
+        if(i>=120)for(const [key,[live,prepared]] of Object.entries(pairs)){
+          const p=SOURCES[prepared].read(r,m)
+          samples[key][0].push(SOURCES[live].read(r,m))
+          samples[key][1].push(typeof p==="number"?p:p.last*(SOURCES[prepared].gain??1)*Math.exp(-(key==="accent"?5.5:7)*p.since))
+        }
+        return null
+      })
   }
   const round=n=>+n.toFixed(3)
   const describe=xs=>({range:round(Math.max(...xs)-Math.min(...xs)),
@@ -180,4 +190,45 @@ test("synthetic slow levels and attack comparisons keep wide replacements off es
     if(key==="kick")assert.ok(Math.abs(prepared.range-native.range)<.05)
     if(key==="accent")assert.ok(prepared.travel<native.travel*1.5&&prepared.travel>native.travel*.5)
   }
+})
+
+test("the picture frame and its copies contain no raw music, including at lazy binding",()=>{
+  const sample=runtime.createMusicFrame(),seen=[]
+  const bands={kick:1,low:.2,pres:.5,air:.6},hits={beat:true,kick:1,snare:.4,swell:.3}
+  const bind=signals=>{seen.push(signals);return null}
+  const first=sample("recording",0,1/60,true,false,bands,hits,bind)
+  const second=sample("recording",1/60,1/60,true,false,bands,hits,bind)
+  assert.equal(seen[0],seen[1],"only the private binder scratch is reused")
+  assert.equal(seen[0].time,1/60)
+  assert.equal(seen[0].snare,.4)
+  assert.ok(first!==second&&Object.isFrozen(first)&&Object.isFrozen(second))
+  const expected=["drives","playing","recording","reduced","reset","time","track"]
+  for(const frame of [first,second]){
+    assert.deepEqual(Reflect.ownKeys(frame).sort(),expected)
+    for(const key of ["bass","beat","pulse","count","accent","kick","snare","shimmer","swell","level","relay","live","signals"])
+      assert.equal(Reflect.get({...frame},key),undefined,key)
+    assert.equal(frame.drives["migration.glowAccent"].value,.4)
+  }
+})
+
+test("boot landmark pulses and carried cycle samples cannot alias one another",async()=>{
+  const {blank}=await import("../../runtime/world/core/patch.mjs")
+  const sample=runtime.createMusicFrame()
+  const {drives:boot}=sample("a",0,1/60,true,false,{kick:1,low:.2,pres:.5,air:.6},{beat:true,kick:1,snare:.4,swell:.3})
+  const names=["palace","orrery","arbor","cetacean","pollinator"]
+  assert.equal(new Set(names.map(name=>boot[name])).size,names.length)
+  const palace=boot.palace.sample(12)
+  assert.equal(palace.count,1)
+  assert.equal(palace.since,0)
+  assert.equal(boot.orrery.sample.legacyState.count,0)
+  assert.equal(boot.cetacean.sample(12).level,1)
+  assert.equal(Object.keys(boot.arbor).includes("sample"),false)
+  const next=blank()
+  boot["shoal.breath"].cycles[0].phase=.42
+  runtime.carryBootDrives(next,boot)
+  assert.equal(next["shoal.breath"].cycles[0].phase,.42)
+  assert.notEqual(next["shoal.breath"].cycles,boot["shoal.breath"].cycles)
+  assert.notEqual(next["shoal.breath"].cycles[0],boot["shoal.breath"].cycles[0])
+  next["shoal.breath"].cycles[0].phase=.9
+  assert.equal(boot["shoal.breath"].cycles[0].phase,.42)
 })

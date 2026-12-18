@@ -51,7 +51,7 @@ test("breath peaks on audible bar ground at each tempo, including odd meter",t=>
 
 test("separation uses the bounded breath but yields to the lift gather",()=>{
   const run=play(DEFAULT),out=blank(),read=reader(sheet())
-  run(read(4000),live(),dt,out)
+  for(let i=0;i<16;i++)run(read(4000),live(),dt,out)
   const simulate=(drives,gathering)=>{
     const school=createSwimmers(2)
     school.spawn(0,position,1);school.spawn(1,{x:2.61,y:0,z:0},1)
@@ -138,4 +138,14 @@ test("the lead's offset is small, only changes the guided target, and does not f
     baseline.step(i*dt,dt,0,hands,true)
     assert.deepEqual(aim.snapshot(),baseline.snapshot())
   }
+})
+
+test("the guide keeps the fading centered offset after its register becomes unknown",()=>{
+  const command={axis:new Vector3(),aim:new Quaternion(),sprint:false,thrust:1,radius:1}
+  const make=()=>createPilot(math,{guide:(p,out)=>out.set(p.x,p.y,p.z-9),contact:()=>0})
+  const fading=make(), equivalent=make()
+  fading.step(0,dt,0,command,false,undefined,{known:false,value:.45,weight:.5})
+  equivalent.step(0,dt,0,command,false,undefined,{known:true,value:.7})
+  assert.ok(fading.velocity.y>0,"the guide does not snap to neutral")
+  assert.ok(Math.abs(fading.velocity.y-equivalent.velocity.y)<1e-12)
 })

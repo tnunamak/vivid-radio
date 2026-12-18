@@ -501,7 +501,7 @@
     }
 
     // Per-frame state: the integrated phase, and the last pulse onset.
-    let boil = 0, last = null, prevPulse = 0, prepared = false, onsetT = -1000, onsetS = 0;
+    let boil = 0, last = null, seen = 0, onsetT = -1000, onsetS = 0;
 
     // Encounter cue, a pure function of (age, strength): closes the disc over the sun for
     // age -2.4..0, reveals a hot limb at 0, sends a glint out the hoops, and is exactly
@@ -530,7 +530,7 @@
       const drives = music?.drives;
       const now = Number.isFinite(t) ? t : 0;
       const bass = unit(drives?.["orrery.turbulence"]?.value), mid = unit(drives?.["orrery.color"]?.value), air = unit(drives?.["orrery.sparkle"]?.value);
-      const energy = unit(drives?.["orrery.brightness"]?.value), event = drives?.orrery, pulse = unit(event?.strength);
+      const energy = unit(drives?.["orrery.brightness"]?.value), event = drives?.orrery, hit = event?.sample?.(now) ?? event;
 
       const dt = last === null ? 0 : Math.min(0.1, Math.max(0, now - last));
       last = now;
@@ -538,16 +538,10 @@
       // together. The phase only moves forward, so a change in bass never jumps the scene.
       boil += dt * (0.25 + 0.9 * bass);
 
-      // A rising edge through 0.5 is one onset. The wavefront is ring-shaped, so it
-      // never washes over the whole frame.
-      if(event?.source?.startsWith("live.")){
-        if(!prepared && pulse>=.5 && prevPulse<.5 && now-onsetT>.35){
-          onsetT=now; onsetS=.5+.5*pulse;
-        }
-        prevPulse=pulse; prepared=false;
-      }else if(event?.source){
-        if(event.fresh){onsetT=now-event.since/1000; onsetS=.5+.5*pulse;}
-        prepared=true;
+      // A skipped tick does not restart the wave at the center.
+      if(hit?.count>seen && Number.isFinite(hit.since)){
+        seen=hit.count;
+        onsetT=now-hit.since/1000; onsetS=.5+.5*unit(hit.strength);
       }
 
       U.uTime.value = now;

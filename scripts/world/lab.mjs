@@ -101,7 +101,7 @@ if(replay){
      !Array.isArray(replay.tape) || replay.tape.length!==ticks || replay.tape.some((s,i)=>
        s?.time!==frames[i].time || typeof s.hits?.beat!=="boolean" ||
        ["kick","low","air","pres"].some(k=>!valid(s.bands?.[k])) ||
-       ["kick","snare","swell","shimmer"].some(k=>!valid(s.hits[k]))))
+       ["kick","snare","swell"].some(k=>!valid(s.hits[k]))))
     throw Error("Replay requires the same recording, seed, time range and valid sensor data")
 }
 const read=path=>readFileSync(path,"utf8")

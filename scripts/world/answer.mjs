@@ -20,7 +20,7 @@ try {
     renderer.setRenderTarget(target)
     const rig=createJellyfish(THREE,scene,new THREE.Vector3(0,1,0),createTrail)(1,0x44c6e8,0xff7055,31,true)
     const pose={phase:0,amp:0,vx:0,vy:0,vz:0,glow:0}
-    const music={snare:0,shimmer:0,swell:0}
+    const music={drives:{}}
     function draw(age,reduced=false,reset=false){
       rig.animate(0,1/60,Object.freeze({...pose,age}),music,
         {pressure:0,ripple:0,beatEnv:0,slowLevel:0,reduced,main:true})

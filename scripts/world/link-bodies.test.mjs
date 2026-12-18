@@ -42,7 +42,7 @@ const frame=i=>{
   const pulse=[0,.5,.49,.7,1,.2,.8,0,.5,.5,.9,.4,.51][i%13]
   return {time:i<240?i*dt:i<510?40+(i-240)*dt:(i-510)*dt, track:i<510?"a":"b",
     reset:[0,240,510].includes(i),playing:true,beat:i%31===1||i===240||i===510,pulse,count:i,
-    kick:(i%11)/11,accent:(i%19)/19,snare:0,shimmer:.14,swell:0,bass:(i%31)/32,mid:.35,air:.25,energy:.2}
+    kick:(i%11)/11,accent:(i%19)/19,snare:0,swell:0,bass:(i%31)/32,mid:.35,air:.25,energy:.2}
 }
 
 test("five landmark drives preserve the actual legacy responses across sparse updates, a seek and a new song",()=>{
@@ -87,13 +87,13 @@ test("the five landmarks answer the same prepared event, independent of the live
   const at=reader(score("fixture",16000,[],undefined,{pulse:{beats,bars}}))
   const run=play(DEFAULT),drives=blank()
   const m={...frame(200),beat:false,pulse:.9,reset:false}
-  run(at(3980),m,dt,drives)
+  run(at(3980),{...m,time:3.98},dt,drives)
   for(const rig of bodies)rig.update(3.98,{...m,drives},camera)
   assert.deepEqual(bodies.map(observed).map(x=>x[0]),[0,-1000,0,0,0])
-  run(at(4000),{...m,pulse:0},dt,drives)
+  run(at(4000),{...m,pulse:0,time:4},dt,drives)
   for(const rig of bodies)rig.update(4,{...m,pulse:0,drives},camera)
   assert.deepEqual(bodies.map(observed).map(x=>x[0]),[1,4,1,1,1])
-  run(at(4100),{...m,pulse:1},dt,drives)
+  run(at(4100),{...m,pulse:1,time:4.1},dt,drives)
   for(const rig of bodies)rig.update(4.1,{...m,pulse:1,drives},camera)
   assert.equal(observed(bodies[1])[0],4,"a high live pulse did not create a second prepared event")
   for(const rig of bodies.filter(x=>x.name!=="orrery"))assert.ok(observed(rig)[0]<1)
@@ -158,10 +158,12 @@ test("prepared bass moves the lead across its song range without following every
   const prepared={min:Infinity,max:-Infinity,step:0},live={min:Infinity,max:-Infinity,step:0}
   for(let i=0;i<1200;i++){
     const time=i/60, kick=i%30<5?.85:.24
-    const frame=sample("a",time,dt,true,false,{kick,low:.4,pres:.3,air:.2},
-      {beat:i%30===0,kick,snare:0,shimmer:0,swell:0})
-    run(at(time*1000),frame,dt,drives)
-    take(prepared,drives.pace.value);take(live,frame.bass)
+    sample("a",time,dt,true,false,{kick,low:.4,pres:.3,air:.2},
+      {beat:i%30===0,kick,snare:0,swell:0},signals=>{
+        run(at(time*1000),signals,dt,drives)
+        take(prepared,drives.pace.value);take(live,signals.bass)
+        return drives
+      })
   }
   assert.equal(drives.pace.source,"bass")
   assert.ok(prepared.max-prepared.min>.8,"prepared pace did not collapse to a flat speed")

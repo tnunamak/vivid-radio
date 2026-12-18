@@ -592,7 +592,6 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
   let last = -1;
   let stroke = 0; // tail-beat phase, integrated so music changes never make the tail jump
   let fin = 0;    // fin-flex phase, integrated the same way
-  let pulseAt=-Infinity,pulseStrength=0;
 
   return function update(t, music, cameraLocal, surfacing=0) {
     U.uSurfacing.value = surfacing;
@@ -613,14 +612,8 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
     U.uMid.value = mid;
     U.uAir.value = air;
     U.uEnergy.value = energy;
-    const event=drives?.cetacean;
-    if(event?.source?.startsWith("live.")){
-      U.uPulse.value=unit(event?.strength);
-      pulseAt=-Infinity;
-    }else{
-      if(event?.fresh){pulseAt=t-event.since/1000;pulseStrength=event.strength;}
-      U.uPulse.value=pulseStrength*Math.exp(-4*Math.max(0,t-pulseAt));
-    }
+    const event=drives?.cetacean, hit=event?.sample?.(t) ?? event;
+    U.uPulse.value=hit?.level ?? (Number.isFinite(hit?.since) ? unit(hit?.strength)*Math.exp(-hit.since*.004) : 0);
 
     // Propulsion banks the whole body into each stroke. The head yaws a
     // little toward the viewer, and the nose dips as the tail rises.

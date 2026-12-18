@@ -535,7 +535,6 @@ window.makePollinator = function (THREE, parent, seed = 1) {
   const defaultCam = new THREE.Vector3(0, 0, 24);
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
-  let pulseAt=-Infinity,pulseStrength=0;
   return function update(t, music, cameraLocal) {
     const drives = music?.drives;
     const bass = drives?.["pollinator.turbulence"]?.value || 0, mid = drives?.["pollinator.color"]?.value || 0, air = drives?.["pollinator.sparkle"]?.value || 0;
@@ -545,14 +544,8 @@ window.makePollinator = function (THREE, parent, seed = 1) {
     U.uMid.value = mid;
     U.uAir.value = air;
     U.uEnergy.value = energy;
-    const event=drives?.pollinator;
-    if(event?.source?.startsWith("live.")){
-      U.uPulse.value=event?.strength || 0;
-      pulseAt=-Infinity;
-    }else{
-      if(event?.fresh){pulseAt=t-event.since/1000;pulseStrength=event.strength;}
-      U.uPulse.value=pulseStrength*Math.exp(-4*Math.max(0,t-pulseAt));
-    }
+    const event=drives?.pollinator, hit=event?.sample?.(t) ?? event;
+    U.uPulse.value=hit?.level ?? (Number.isFinite(hit?.since) ? (hit?.strength || 0)*Math.exp(-hit.since*.004) : 0);
 
     // Swim: a slow drift around the origin, with a gentle roll and a head
     // that turns toward the viewer, clamped so the silhouette stays framed.

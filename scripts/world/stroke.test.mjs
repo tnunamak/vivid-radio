@@ -152,6 +152,6 @@ test("catch-up readings are on separate audio times; pauses and recorded tape ar
   assert.equal(stepAudioTime(2,undefined,false,4,0,dt),2)
   assert.equal(stepAudioTime(2,1.2,true,4,0,dt),1.2)
   const sample=createMusicFrame()
-  const bands={kick:0,low:0,pres:0,air:0}, hits={beat:false,kick:0,snare:0,shimmer:0,swell:0}
+  const bands={kick:0,low:0,pres:0,air:0}, hits={beat:false,kick:0,snare:0,swell:0}
   assert.equal(sample("airing/a",2,dt,true,false,bands,hits,REST,"a").drives,REST)
 })

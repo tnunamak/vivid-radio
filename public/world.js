@@ -738,16 +738,14 @@ function mountWorld(player, host = {}) {
   // already describe the next song while the old source is still playing.
   let live, loading, sounding="", directed=null;
   let strokeLoad, strokeStep, driveOut, readingOut, tickReading=null, driveDt=0, previousDrives=null;
-  const bindDrives=frame=>strokeStep?strokeStep(tickReading,frame,driveDt,driveOut):null;
+  const bindDrives=live=>strokeStep?strokeStep(tickReading,live,driveDt,driveOut):null;
   async function setStrokePatch(variant) {
     try {
       strokeLoad ??= Promise.all([import("/api/direction-v1/patch.mjs"),import("/api/direction-v1/reading.mjs")]);
       const [patch,reading]=await strokeLoad;
       strokeStep=patch.play(patch.patchFor(variant));
       const next=patch.blank();
-      if(previousDrives)for(const id of Object.keys(next)){
-        if(id!=="stroke"&&previousDrives[id])Object.assign(next[id],previousDrives[id]);
-      }
+      if(previousDrives)carryBootDrives(next,previousDrives,(target,source)=>patch.carryLandmark?.(variant,target,source));
       driveOut=next;
       readingOut??=reading.blank();
       return true;

@@ -55,7 +55,7 @@ test("surviving Sea drives replay the pinned 13-second legacy trace through seek
     const beat=i%31===1, kick=beat?.93:(i%11)/19
     const bass=(i%29)/33,mid=(i%17)/23,air=(i%13)/16, energy=(i%31)/33,pulse=(i%19)/20
     const frame={time,track,reset,playing:true,beat,kick,bass,mid,air,energy,pulse,count:i,
-      accent:i%137===0&&!beat?undefined:(i%23)/24,drop:i===637,snare:(i%5)/5,shimmer:(i%9)/9,swell:(i%13)/13,
+      accent:i%137===0&&!beat?undefined:(i%23)/24,drop:i===637,snare:(i%5)/5,swell:(i%13)/13,
       level:(i%41)/43,reduced:i%15===4,relay:i===637||(beat&&kick>.78),relayCount:i}
     run(null,frame,dt,drives)
     // Rendering gets only named drives; no raw bands or hits are available.
@@ -80,7 +80,7 @@ test("surviving Sea drives replay the pinned 13-second legacy trace through seek
     r.chase.update({dt:step,t,reduced:i%15===4,first:i===0,free:i%75>60,steering:false,
       turning:false,subject:i%29>25?"whale":null,position:r.voyage.origin,size:.7,
       velocity:r.voyage.velocity,sight:{point:r.visitor,weight:.34},turn:r.voyage.glide*.32,music:m,
-      pitchRoll:.6,look:{yaw:.05,pitch:.1,panX:.18,panY:.2,camDist:9}})
+      look:{yaw:.05,pitch:.1,panX:.18,panY:.2,camDist:9}})
     take("chase",r.chase.snapshot())
     r.event.age=t%5
     r.choir(m,2,r.event,1,1)

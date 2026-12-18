@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import {DRIVES,REST,CALM,DEFAULT,LEGACY,SEA,UNISON,blank,check,patchFor,play} from "../../runtime/world/core/patch.mjs"
+import {DRIVES,REST,CALM,DEFAULT,LEGACY,SEA,UNISON,blank,carryLandmark,check,patchFor,play} from "../../runtime/world/core/patch.mjs"
 import {blank as blankReading,reader} from "../../runtime/world/core/reading.mjs"
 import {score} from "../../runtime/world/core/score.mjs"
 
@@ -203,14 +203,14 @@ test("a level eases across source changes, but legacy passes every filtered band
   sample.bass=.88
   step(sample,live(),1/60,out)
   assert.equal(out.pace.source,"bass")
-  assert.equal(out.pace.value,.22,"a switch starts from the last displayed value")
+  within(out.pace.value,.22+(.88-.22)*(-Math.expm1(-.1)),1e-9)
   step(sample,live(),1/60,out)
   assert.ok(out.pace.value>.22&&out.pace.value<.88)
   for(let i=0;i<300;i++)step(sample,live(),1/60,out)
   assert.equal(out.pace.value,.88)
   step(null,live(),1/60,out)
   assert.equal(out.pace.source,"live.bass")
-  assert.equal(out.pace.value,.88)
+  within(out.pace.value,.88+(.22-.88)*(-Math.expm1(-.1)),1e-9)
   step(null,live(),1/60,out)
   assert.ok(out.pace.value>.22&&out.pace.value<.88)
   for(let tick=0;tick<600;tick++){
@@ -271,19 +271,14 @@ test("a prepared attack decays from its normalized strength at the audio playhea
   assert.equal(out["jellyfish.bellBeat"].value,.42)
   step(null,live({accent:.91}),1/60,out)
   assert.equal(out["jellyfish.bellBeat"].source,"live.accent")
-  assert.equal(out["jellyfish.bellBeat"].value,.42,"switch does not jump")
+  within(out["jellyfish.bellBeat"].value,.42+(.91-.42)*(-Math.expm1(-.1)),1e-9)
   step(null,live({accent:.91}),1/60,out)
   assert.ok(out["jellyfish.bellBeat"].value>.42&&out["jellyfish.bellBeat"].value<.91)
 })
 
-test("an explicitly enabled live event envelope uses the same decay and does not survive reset",()=>{
-  const step=play([{drive:"jellyfish.bellBeat",from:["live.beat"],decay:5}]),out=blank()
-  step(null,live({beat:true,accent:.83}),0,out)
-  assert.equal(out["jellyfish.bellBeat"].value,.83)
-  step(null,live({beat:false}),.2,out)
-  within(out["jellyfish.bellBeat"].value,.83/Math.E,1e-9)
-  step(null,live({beat:false,reset:true}),0,out)
-  assert.equal(out["jellyfish.bellBeat"].value,0)
+test("no live event can turn into a tick-aged level",()=>{
+  for(const from of ["live.beat","live.pulse","live.drop"])
+    assert.throws(()=>check([{drive:"jellyfish.bellBeat",from:[from],decay:5}]),/Live events cannot feed levels/)
 })
 
 test("warming up the score table continues the last boot signal without a new front or level jump",()=>{
@@ -299,4 +294,125 @@ test("warming up the score table continues the last boot signal without a new fr
   assert.equal(current.pace.value,.22)
   next(reading,live(),1/60,current)
   assert.ok(current.pace.value>.22&&current.pace.value<.9)
+})
+
+test("direct links fade on availability, hold across pause, and release the last bar smoothly",()=>{
+  const out=blank(),step=play(DEFAULT),r=song(120,4)(4000)
+  r.stir=.8;r.slowRegister=.9
+  step(null,live({playing:false}),.125,out)
+  step(r,live({playing:false}),.125,out)
+  assert.equal(out["motes.stir"].value,0)
+  step(r,live(),.125,out)
+  within(out["motes.stir"].value,.4)
+  within(out["lead.height"].value-.5*out["lead.height"].weight,.2)
+  within(out["shoal.breath"].lock,.5)
+  step(r,live(),.125,out)
+  within(out["shoal.breath"].lock,1)
+  r.stir=.3
+  step(r,live(),.01,out)
+  assert.equal(out["motes.stir"].value,.3,"no second filter once fed")
+  step(null,live(),.125,out)
+  within(out["motes.stir"].value,.15)
+  assert.equal(out["lead.height"].known,false)
+  within(out["lead.height"].value-.5*out["lead.height"].weight,.2)
+  within(out["shoal.breath"].lock,.5)
+  assert.equal(out["shoal.breath"].cycles[0].id,"bar")
+  assert.equal(out["shoal.breath"].count,1,"the previous bar still carries the release")
+  step(null,live(),.125,out)
+  assert.equal(out["shoal.breath"].lock,0)
+  assert.equal(out["shoal.breath"].count,0)
+})
+
+test("even a direct live level rests under reduced motion; direct events are invalid",()=>{
+  const drives={plain:{kind:"level",rest:.1,direct:true}}, out=blank(drives)
+  const step=play([{drive:"plain",from:["live.bass"]}],drives)
+  step(null,live({bass:.9}),.25,out)
+  assert.deepEqual(out.plain,{source:"live.bass",value:.9,known:true})
+  step(null,live({bass:.8,reduced:true,playing:false}),.125,out)
+  assert.deepEqual(out.plain,{source:null,value:.1,known:false})
+  assert.throws(()=>check([{drive:"plain",from:["tap"]}],{plain:{kind:"event",rest:0,direct:true}}),RangeError)
+})
+
+test("live and prepared events belong to their switching tick and their counts never rewind",()=>{
+  const step=play(DEFAULT),out=blank()
+  step(null,live({count:8,time:1}),.02,out)
+  // This low hit replaces live fallback on the tick where its source first wins.
+  const r=song(120,4)(1990)
+  r.steady=0;r.low=hits(10,100,4)
+  step(r,live({count:8,time:1.02}),.02,out)
+  assert.equal(out.front.fresh,true)
+  assert.equal(out.front.eventAge,10)
+  const first=out.front.eventCount
+  step(null,live({count:1,beat:true,reset:true,time:0}),.02,out)
+  assert.equal(out.front.fresh,true)
+  assert.equal(out.front.eventCount,first+1)
+  step(null,live({count:1,beat:true,time:.02}),.02,out)
+  assert.equal(out.front.fresh,false)
+  assert.equal(out.front.eventCount,first+1)
+  assert.equal(out.front.eventAge,20)
+  step(null,live({count:1,playing:false,time:.02}),.02,out)
+  assert.equal(out.front.eventAge,20)
+  step(null,live({count:1,time:1.02}),.02,out)
+  assert.equal(out.front.eventAge,1020,"dropped renders do not drop recording time")
+})
+
+test("switching between representations of the same onset does not ring twice",()=>{
+  const step=play(DEFAULT),out=blank(),r=blankReading()
+  step(null,live({beat:true,count:1,time:1}),.02,out)
+  r.low=hits(20,100,1)
+  step(r,live({count:1,time:1.02}),.02,out)
+  assert.equal(out.front.source,"low")
+  assert.equal(out.front.fresh,false)
+  assert.equal(out.front.eventCount,1)
+})
+
+test("ordinary level morphs advance through flapping signals and reset on a source switch",()=>{
+  const step=play(DEFAULT),out=blank(),r=song(120,4)(2000)
+  r.bass=.88
+  step(null,live(),.016,out)
+  for(let i=0;i<120;i++)step(i%2?r:null,live(),.016,out)
+  assert.ok(out.pace.value>.4&&out.pace.value<.7)
+  step(null,live({reset:true,bass:.1}),.016,out)
+  assert.equal(out.pace.value,.1)
+})
+
+test("a partial table rests missing drives, validates all declarations, and keeps the known bit",()=>{
+  const drive={kind:"level",rest:.4}
+  for(const bad of [null,{a:null},{a:{...drive,direct:"yes"}},{a:{...drive,extra:false}},
+    {a:drive,b:{kind:"bogus",rest:.3}}])assert.throws(()=>check([],bad),RangeError)
+  const drives={quiet:drive,unlisted:drive},out=blank(drives)
+  const step=play([{drive:"quiet",from:["bass"]}],drives)
+  step(null,live(),1,out)
+  assert.deepEqual(out.quiet,{known:false,source:null,value:.4})
+  const r=blankReading();r.bass=0
+  step(r,live({reset:true}),1,out)
+  assert.deepEqual(out.quiet,{known:true,source:"bass",value:0})
+  assert.deepEqual(out.unlisted,{known:false,source:null,value:.4})
+  assert.equal(patchFor("not-a-table"),DEFAULT)
+})
+
+test("bad event samples are discarded before they can feed edges or decays",()=>{
+  const out=blank(),step=play([{drive:"front",from:["low","live.beat"]},
+    {drive:"jellyfish.bellBeat",from:["low","live.accent"],decay:7}])
+  for(const props of [{since:NaN},{since:-5},{until:-1},{last:NaN},{count:Infinity},{phase:NaN}]){
+    const r=blankReading();r.low={...hits(100,200,1),...props}
+    step(r,live({reset:true}),.02,out)
+    assert.equal(out.front.source,"live.beat")
+    assert.equal(out.front.fresh,false)
+    assert.deepEqual(out["jellyfish.bellBeat"],{known:true,source:"live.accent",value:.17})
+  }
+})
+
+test("lazy handoff copies sampled history, not the old drive or its projector",()=>{
+  const old=blank(),next=blank(),incoming=blank(),legacy=play(JSON.parse(JSON.stringify(LEGACY))),modern=play(DEFAULT)
+  legacy(null,live({pulse:.8,beat:true,count:1,time:1}),.02,old)
+  assert.equal(old.arbor.sample(1).count,1)
+  carryLandmark("legacy",next.arbor,old.arbor)
+  legacy(null,live({pulse:.9,beat:true,count:2,time:1.02}),.02,next)
+  assert.equal(next.arbor.sample(1.02).count,1)
+  assert.notEqual(next.arbor.sample,old.arbor.sample)
+  carryLandmark("default",incoming.arbor,old.arbor)
+  assert.equal(incoming.arbor.sample(1.02).count,1)
+  modern(null,live({pulse:.9,beat:true,count:2,time:1.02}),.02,incoming)
+  assert.equal(incoming.arbor.sample(1.02).count,2)
 })

@@ -670,26 +670,27 @@
     `, ADD), 3);
 
     // Per-frame state: integrated current, integrated lightning phase, and the flash.
-    let flow = 0, light = 0, flash = 0, last = null, prevPulse = 0, prepared = false;
+    let flow = 0, light = 0, flash = 0, last = null, seen = 0;
 
     return function update(t, music, cameraLocal) {
       const drives = music?.drives;
       const now = Number.isFinite(t) ? t : 0;
       const bass = unit(drives?.["arbor.turbulence"]?.value), mid = unit(drives?.["arbor.color"]?.value), air = unit(drives?.["arbor.sparkle"]?.value);
-      const energy = unit(drives?.["arbor.brightness"]?.value), event = drives?.arbor, pulse = unit(event?.strength);
+      const energy = unit(drives?.["arbor.brightness"]?.value), event = drives?.arbor, hit = event?.sample?.(now) ?? event;
 
       const dt = last === null ? 0 : Math.min(0.1, Math.max(0, now - last));
       last = now;
       // Phases only move forward, so a change in bass never makes the tree jump.
       flow += dt * (0.35 + 1.0 * bass);
       light += dt * (0.5 + 1.4 * mid);
-      flash *= Math.exp(-dt * 4);
-      if(event?.source?.startsWith("live.")){
-        if(!prepared && pulse>=.5 && prevPulse<.5) flash=1;
-        prevPulse=pulse; prepared=false;
-      }else if(event?.source){
-        if(event.fresh)flash=pulse*Math.exp(-event.since*.004);
-        prepared=true;
+      if(hit?.level!==undefined) flash=hit.level;
+      else{
+        // The legacy projection retains the original visual-step decay.
+        flash *= Math.exp(-dt * 4);
+        if(hit?.count>seen && Number.isFinite(hit.since)){
+          seen=hit.count;
+          flash=unit(hit.strength)*Math.exp(-hit.since*.004);
+        }
       }
 
       U.uTime.value = now;
