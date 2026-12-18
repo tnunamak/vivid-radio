@@ -25,7 +25,7 @@ test('the map forks for artwork and never invents a cover status',()=>{
   const art=stages.find(s=>s.id==='cover');
   assert.equal(art.parallel,'record');
   assert.equal(art.aliases,undefined);
-  assert.match(readFileSync('server.js','utf8'),/Promise\.all\(\[recordingLane\.run\(cancel,[\s\S]*?return timed\("recordMs", \(\) => renderSong\(request, cancel\)\);\s*}\), timed\("coverMs", \(\) => makeCover\(song, cancel\)\)\]\)/);
+  assert.match(art.how,/without waiting/);
 });
 test('a repeated line can have unmatched returns, including in other scripts',()=>{
   const rows=[{text:'آره',measured:true,start:0},{text:'آره',measured:false,start:20},{text:'Another'},{text:'آره',measured:true,start:35.2}];

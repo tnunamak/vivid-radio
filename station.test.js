@@ -1043,3 +1043,37 @@ test("a well-attested slow line can span two adjacent clips, never a missing cli
   assert.equal(timingFor({lyrics:"I'm not waiting up"},[
     {start:0,end:6,text:"I'm not who you thought I was"},{start:6,end:12,text:"waiting up"}])[0].measured,false);
 });
+
+test("a held cover cannot hold audio off air and attaches to its own track later", {timeout:30000},async t=>{
+  const bytes=execFileSync("ffmpeg",["-v","error","-f","lavfi","-i","sine=frequency=220:duration=65","-f","flac","pipe:1"],{maxBuffer:4e6});
+  const directive={text:"instrumental only",at:NOW(),influence:0,readingVersion:6,
+    sound:{essentials:"waltz",routes:[{brief:"piano",voice:"instrumental"}]}};
+  let image, count=0;
+  const a=idOf(1);
+  const radio=await boot(t,{songs:[{id:a}],stateJson:{directive,current:{id:a,startedAt:NOW()}},
+    env:{QUEUE_TARGET:"1"},respond(url,raw,res){
+      if(url.endsWith("/images/generations")) { image=res; return; }
+      if(url.endsWith("/audio/generate")) return res.end(bytes);
+      const song={title:"Waltz "+(++count),caption:"A very intimate piano and brushed snare waltz with double bass and shimmering tremolo strings.",tags:["waltz"],lyrics:"[Instrumental]"};
+      res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(song)}}]}));
+    }});
+  let track;
+  for(let n=0;n<150&&!track;n++){
+    track=(await radio.read(lone)).queue.find(q=>!q.reserve);
+    if(!track) await delay(100);
+  }
+  assert.ok(image);
+  assert.ok(track,"recording must queue before cover responds");
+  assert.ok(!track.cover);
+  image.end(JSON.stringify({data:[{b64_json:"YWJj"}]}));
+  const file=path.join(radio.root,"tracks",track.id,"cover.png");
+  // A file can exist before the write completes. The API publishes the
+  // cover only after the bytes and updated metadata are both in place.
+  for(let n=0;n<50;n++){
+    if((await radio.read(lone)).queue.find(q=>q.id===track.id)?.cover) break;
+    await delay(50);
+  }
+  assert.equal(fs.readFileSync(file,"utf8"),"abc");
+  assert.equal((await radio.read(lone)).queue.find(q=>q.id===track.id).cover,"cover.png");
+  assert.equal(fs.existsSync(path.join(radio.root,"tracks",a,"cover.png")),false);
+});

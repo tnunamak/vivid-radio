@@ -20,7 +20,7 @@ export const stages = [
     how:'The music model turns lyrics and a caption into audio. Cover art can run in parallel, and the writer can prepare one extra draft even as the queue fills. That draft waits for an open slot before recording. These instructions describe intent. The performance may differ.',
     trace:t=>[['Vocal direction',t.vocalDirection],['Recording caption',t.caption]]},
   {id:'cover', group:'Make', name:'Cover art', makes:'Optional image', parallel:'record',
-    how:'As recording starts, the illustrator gets a subject, palette and technique. Mastering waits for the audio and the artwork attempt to finish. A song can go ahead without an image.',
+    how:'As recording starts, the illustrator gets a subject, palette and technique. Mastering starts on audio arrival without waiting for the image. Late artwork joins its own song, even after playback starts.',
     trace:t=>[['Art direction',[t.art?.subject,t.art?.style,t.art?.palette].filter(Boolean).join(' · ')]]},
   {id:'master', group:'Make', name:'Master', makes:'Final audio', aliases:['mastering'],
     how:'The studio sets gain and prepares the playback file while preserving shifts between quiet and loud passages. It checks duration, signal level and silence before accepting a master.',
@@ -49,6 +49,7 @@ function timingReport(stats) {
 }
 
 export const notes = [
+  ['Artwork','Audio first','A slow cover no longer delays the next song.'],
   ['Studio capacity','Shared recorder','Recordings take turns. The writer, artwork and finishing work can continue while the recorder is busy.'],
   ['Rotation 02','First turns','Requested alternatives play before optional variations and crossovers.'],
   ['Range 01','A second songwriter','An optional lyric specialist drafts alongside the pitch session. The song trace shows exact line matches after editing.'],

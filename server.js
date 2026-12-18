@@ -861,6 +861,28 @@ async function recordTrack(cancel) {
   }
 }
 
+// An image service outage must not create an unbounded queue of artwork.
+let pendingCovers = 0;
+async function optionalCover(song, cancel) {
+  if (pendingCovers >= 2) return null;
+  pendingCovers++;
+  try { return await makeCover(song, cancel); }
+  catch { return null; }
+  finally { pendingCovers--; }
+}
+
+function attachCover(id, attempt, bytes) {
+  const meta = trackInfo(id);
+  if (!bytes || !meta || meta.attempt !== attempt || meta.cover) return false;
+  const dir = recordDirectory(id);
+  const tmp = path.join(dir, "meta.cover.tmp");
+  fs.writeFileSync(path.join(dir, "cover.png"), bytes, {flag:"wx"});
+  fs.writeFileSync(tmp, JSON.stringify({...meta,cover:"cover.png"},null,1));
+  fs.renameSync(tmp,path.join(dir,"meta.json"));
+  invalidateArchive();
+  return true;
+}
+
 async function finishTrack(tuning, song, attempt, cancel) {
   const directive = tuning.text;
   emit("render", `Recording "${song.title}"`);
@@ -878,16 +900,16 @@ async function finishTrack(tuning, song, attempt, cancel) {
     request.seed = crypto.randomBytes(4).readUInt32LE();
   const queuedAt = performance.now();
   if (recordingLane.busy) setStage("waiting", "waiting for the recorder");
-  const media = Promise.all([recordingLane.run(cancel, () => {
+  const art = timed("coverMs", () => optionalCover(song, cancel));
+  const recording = recordingLane.run(cancel, () => {
     setStage("rendering", `recording "${song.title}"`);
     elapsed.recorderWaitMs = Math.round(performance.now() - queuedAt);
     return timed("recordMs", () => renderSong(request, cancel));
-  }), timed("coverMs", () => makeCover(song, cancel))]);
+  });
   writeAhead(tuning, {...song,attempt});
-  const [audio, cover] = await media;
+  const audio = await recording;
   // A late render cannot take the slot the listener just requested.
   if (tuning !== state.directive) return journal.append("discarded",tuning,attempt,{reason:"retuned"});
-  if (cover) emit("cover", `Painting the cover for "${song.title}"`);
 
   const id = crypto.randomBytes(8).toString("hex");
   const dir = path.join(TRACKS_DIR, id);
@@ -895,7 +917,6 @@ async function finishTrack(tuning, song, attempt, cancel) {
   const flacPath = path.join(dir, "audio.flac");
   fs.writeFileSync(flacPath, audio.bytes);
 
-  if (cover) fs.writeFileSync(path.join(dir, "cover.png"), cover);
   setStage("mastering", `mastering "${song.title}"`);
   const pp = await timed("masterMs", () => postProcess(flacPath));
   let master;
@@ -955,7 +976,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
     directive: directive || null,
     templates: song.templates.map((t) => ({ title: t.title, artist: t.artist, source: t.source })),
     file: path.basename(pp.file),
-    cover: cover ? "cover.png" : null,
+    cover: null,
     durationSec: Math.round(pp.duration || 0),
     createdAt: new Date().toISOString(),
   };
@@ -977,6 +998,11 @@ async function finishTrack(tuning, song, attempt, cancel) {
     matchedLines:alignment.matchedLines,instrumental:alignment.status === "instrumental-request",
     failedWindows:timingStats.failedWindows,reason:alignment.status === "failed" ? "transcription failed" : undefined,
     measuredSec:alignment.matchedLines == null ? undefined : Math.round(measured.reduce((n,l)=>n+l.end-l.start,0))});
+  art.then(bytes => {
+    const attached = attachCover(id,attempt,bytes);
+    journal.append("art",tuning,attempt,{trackId:id,studioVersion:meta.studioVersion,
+      coverMs:elapsed.coverMs,status:attached ? "ready" : "unavailable"});
+  }).catch(()=>console.warn("[jam] could not attach cover",id));
   production.completed++;
   production.producedSec += meta.durationSec;
   production.lastIssue = null;
