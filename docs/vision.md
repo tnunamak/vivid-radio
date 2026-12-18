@@ -33,11 +33,11 @@ A practical bound comes from time. If one hour of active studio work yields 66 m
 | Decision | What the next step gets | Where we stand |
 |---|---|---|
 | Understand the request | Verbatim note, explicit promises, optional interpretations and their sources. Leave gaps open. | Live catalog and web research. We do not yet analyze reference recordings. |
-| Program the set | One musical direction, its relationship to recent songs and room to surprise. Vary the singer, premise, rhythm and form when allowed. | Live rotation. Prioritizing quoted alternatives is a private trial. |
+| Program the set | One musical direction, its relationship to recent songs and room to surprise. Vary the singer, premise, rhythm and form when allowed. | Live rotation. Quoted alternatives take their first turns before optional blends. |
 | Write and compose | A lyric, an arrangement, a musical plan and a score that can be revised separately. Either words or a musical phrase can come first. | The live writer takes ideas from a pitch session. A whole-song writer and editable scores work in private trials. |
 | Develop the idea | An original and a proposed change. Preserve explicit promises and the parts that work. Spend another full render only when there is headroom and a reason. | One-line revisions with the original score kept the mix closer in six of six excerpts. Whole takes still change. |
 | Record and schedule | Playable master with version, inputs, attempts, timing evidence and known gaps. Run art and next-song work in parallel where resources permit. | Live. Prefer fresh music, use relevant archive songs for continuity. Count retries in production speed. |
-| Play and learn | A shared clock, private replay, lyrics anchored to singing and a world responsive to the actual sound. Trace a failure back to its first cause. | Live with gaps in lyric coverage. Skips and replays are weak signals about the whole experience. |
+| Play and learn | A shared clock, [private stations and singles](private-stations.md), private replay, lyrics anchored to singing and a world responsive to the actual sound. Trace a failure back to its first cause. | Live with gaps in lyric coverage. Skips and replays are weak signals about the whole experience. |
 
 The durable choice is to keep the request, creative decisions, words, score, performance and evidence separate. A recording engine may accept only words and style. A better one may accept a melody or repair a single phrase. Keep both usable. A score is valuable only where the recording follows it. The ability to keep the same singer or splice an edit seamlessly is still unproven here.
 

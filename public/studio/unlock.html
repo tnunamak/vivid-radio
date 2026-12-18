@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Jellyfish Jam · Pair this browser</title>
+<style>body{background:#0b1622;color:#e7f3f1;font:1.1rem/1.6 system-ui;margin:18vh auto;padding:1rem;max-width:26rem}h1{font:2.2rem Georgia}a{color:#91e8d7}</style>
+<h1>Jellyfish Jam</h1><p id="status">Pairing this browser…</p><a href="/">Back to shared radio</a>
+<script>
+const token = location.hash.slice(1);
+history.replaceState(null,'',location.pathname);
+fetch('/api/private/unlock',{method:'POST',headers:{'X-Jam-Private':'1','Content-Type':'application/json'},body:JSON.stringify({token})})
+  .then(r=>{if (!r.ok) throw Error(); location.replace('/studio/listen.html');})
+  .catch(()=>{document.getElementById('status').textContent='Could not pair. Each setup link works once and expires after 15 minutes.';});
+</script></html>

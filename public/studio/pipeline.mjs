@@ -15,7 +15,7 @@ export const stages = [
     trace:t=>[['Writer model',t.writerModel],['Lyric sketch',t.lyricSketch?.status==='offered' ?
       t.lyricSketch.model+' · '+t.lyricSketch.matched+' distinct lines also in the final lyrics' :
       t.lyricSketch ? 'Regular writer only · '+t.lyricSketch.status : null],['Written lyrics',t.lyrics]]},
-  {id:'record', group:'Make', name:'Record', makes:'Raw take', aliases:['rendering'],
+  {id:'record', group:'Make', name:'Record', makes:'Raw take', aliases:['rendering','waiting'],
 
     how:'The music model turns lyrics and a caption into audio. Cover art can run in parallel, and the writer can prepare one extra draft even as the queue fills. That draft waits for an open slot before recording. These instructions describe intent. The performance may differ.',
     trace:t=>[['Vocal direction',t.vocalDirection],['Recording caption',t.caption]]},
@@ -49,6 +49,7 @@ function timingReport(stats) {
 }
 
 export const notes = [
+  ['Studio capacity','Shared recorder','Recordings take turns. The writer, artwork and finishing work can continue while the recorder is busy.'],
   ['Rotation 02','First turns','Requested alternatives play before optional variations and crossovers.'],
   ['Range 01','A second songwriter','An optional lyric specialist drafts alongside the pitch session. The song trace shows exact line matches after editing.'],
   ['c3c0bb7','A different reason to sing','The studio remembers recent song ideas and tries different points of view before writing.'],

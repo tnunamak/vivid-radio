@@ -352,6 +352,8 @@ async function writeSong(writer,directive, targetLen, cancel, recording = null, 
     journal.append("revision",tuning,attempt,{reason,stage:"writing"}), {sketch});
 }
 
+const recordingLane = require("./render-lane").createRenderLane();
+
 async function renderSong(request, cancel) {
   const res = await fetch(CONFIG.gatewayBase + "/v1/audio/generate", {
     signal: within(300000, cancel),
@@ -427,7 +429,7 @@ const COVER_FALLBACKS = [
   { style: "glitch print, datamosh smear", palette: "cyan, magenta, dead grey", subject: "a face broken into shifted scanline bands" },
 ];
 
-async function makeCover(song, cancel) {
+async function makeCover(song, cancel, quiet=false) {
   const art = song.art || COVER_FALLBACKS[Math.floor(Math.random() * COVER_FALLBACKS.length)];
   const prompt =
     "Original album cover artwork, no text, no lettering, no words. " +
@@ -445,22 +447,22 @@ async function makeCover(song, cancel) {
         headers: { Authorization: "Bearer " + CONFIG.apiKey, "Content-Type": "application/json" },
         body: JSON.stringify({ model, prompt, size: "1024x1024", n: 1 }),
       });
-      if (!res.ok) { console.error("[jam] cover", model, res.status, (await res.text()).slice(0, 120)); continue; }
+      if (!res.ok) { if (quiet) await res.body?.cancel(); else console.error("[jam] cover", model, res.status, (await res.text()).slice(0, 120)); continue; }
       const d = await res.json();
       const b64 = d.data && d.data[0] && (d.data[0].b64_json || d.data[0].base64);
       if (b64) return Buffer.from(b64, "base64");
-      console.error("[jam] cover", model, "no b64 in response:", JSON.stringify(d).slice(0, 160));
+      if (!quiet) console.error("[jam] cover", model, "no b64 in response:", JSON.stringify(d).slice(0, 160));
     } catch (e) {
       if (cancel?.aborted) throw e;
-      console.error("[jam] cover", model, String(e.message || e).slice(0, 120));
+      if (!quiet) console.error("[jam] cover", model, String(e.message || e).slice(0, 120));
     }
   }
   return null;
 }
 
 const {masterAudio} = require("./mastering");
-async function postProcess(flacPath, id) {
-  const mp3Path = path.join(TRACKS_DIR, id, "audio.mp3");
+async function postProcess(flacPath, quiet=false) {
+  const mp3Path = path.join(path.dirname(flacPath), "audio.mp3");
   let duration = 0;
   let faded = false, source, mastering;
   try {
@@ -472,7 +474,7 @@ async function postProcess(flacPath, id) {
     const fade = faded ? `afade=t=out:st=${(duration - fadeLen).toFixed(2)}:d=${fadeLen.toFixed(2)}` : "";
     mastering = await masterAudio(flacPath, mp3Path, fade);
   } catch (e) {
-    console.error("postProcess failed, keeping flac:", e.message || e);
+    if (!quiet) console.error("postProcess failed, keeping flac:", e.message || e);
     return { file: flacPath, ext: "flac", faded: false, duration, source };
   }
   return { file: mp3Path, ext: "mp3", faded, duration, source, mastering };
@@ -862,14 +864,25 @@ async function recordTrack(cancel) {
 async function finishTrack(tuning, song, attempt, cancel) {
   const directive = tuning.text;
   emit("render", `Recording "${song.title}"`);
-  setStage("rendering", `recording "${song.title}"`);
+  const elapsed = {};
+  async function timed(field, action) {
+    const start = performance.now();
+    try { return await action(); }
+    finally { elapsed[field] = Math.round(performance.now() - start); }
+  }
   const request = {
     model: CONFIG.musicModel, tags: song.caption, lyrics: song.lyrics,
     duration: recordingDuration(song.duration),
   };
   if (usesFlash(song.renderer))
     request.seed = crypto.randomBytes(4).readUInt32LE();
-  const media = Promise.all([renderSong(request, cancel), makeCover(song, cancel)]);
+  const queuedAt = performance.now();
+  if (recordingLane.busy) setStage("waiting", "waiting for the recorder");
+  const media = Promise.all([recordingLane.run(cancel, () => {
+    setStage("rendering", `recording "${song.title}"`);
+    elapsed.recorderWaitMs = Math.round(performance.now() - queuedAt);
+    return timed("recordMs", () => renderSong(request, cancel));
+  }), timed("coverMs", () => makeCover(song, cancel))]);
   writeAhead(tuning, {...song,attempt});
   const [audio, cover] = await media;
   // A late render cannot take the slot the listener just requested.
@@ -884,7 +897,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
 
   if (cover) fs.writeFileSync(path.join(dir, "cover.png"), cover);
   setStage("mastering", `mastering "${song.title}"`);
-  const pp = await postProcess(flacPath, id);
+  const pp = await timed("masterMs", () => postProcess(flacPath));
   let master;
   try {
     master = await measure(pp.file, id);
@@ -907,7 +920,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
   if (pp.ext === "mp3" && !/^\[instrumental\]$/i.test(song.lyrics)) {
     setStage("transcribing", `timing the lyrics of "${song.title}"`);
     try {
-      const segments = await transcribeTimings(pp.file, pp.duration, timingStats, song);
+      const segments = await timed("transcribeMs", () => transcribeTimings(pp.file, pp.duration, timingStats, song));
       timings = lyricTiming.timingFor(song, segments);
       emit("stt", timingStats.failedWindows === timingStats.windows ? "Lyric timing unavailable" : timings.some(line => line.measured)
         ? `Matched ${timings.filter(line => line.measured).length} of ${timings.length} lyric lines for "${song.title}"`
@@ -959,7 +972,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
   else state.queue.splice(next, 0, id);
   const alignment = evidence?.observed.lyrics ?? lyricEvidence(meta);
   const measured = timings?.filter(l=>l.measured);
-  journal.append("queued",tuning,attempt,{studioVersion:meta.studioVersion,trackId:id,title:song.title,
+  journal.append("queued",tuning,attempt,{...elapsed,studioVersion:meta.studioVersion,trackId:id,title:song.title,
     durationSec:meta.durationSec,lyricsLines:alignment.writtenLines,alignment:alignment.status,
     matchedLines:alignment.matchedLines,instrumental:alignment.status === "instrumental-request",
     failedWindows:timingStats.failedWindows,reason:alignment.status === "failed" ? "transcription failed" : undefined,
@@ -1029,7 +1042,71 @@ function trackInfo(id) {
   } catch { return null; }
 }
 
+// A private request never enters shared state, web research, hosted writer
+// shifts, the public evidence journal, visual score cache, or archive.
+async function privateTake({station, recent, dir, signal, stage, coverReady, stillWanted}) {
+  const writer = writers.route(CONFIG);
+  const fast = (system,user) => chatJSONFast(writer,system,user,signal);
+  const write = (system,user,n) => chatJSON(writer,system,user,n,signal);
+  const seconds = CONFIG.songLenMin + Math.round(Math.random() * (CONFIG.songLenMax - CONFIG.songLenMin));
+  const profile = rendererProfile(signal);
+  const previous = recent.find(t => t.tuningAt === station.at && t.sound);
+  stage("interpreting");
+  const sound = previous?.sound || await interpret(station.text,[],write).catch(()=>null);
+  signal.throwIfAborted();
+  const plan = program([],recent,station.text,[],Math.random,{at:station.at,influence:0,sound});
+  plan.renderer = await profile;
+  if (usesFlash(plan.renderer)) plan.performanceSeconds = recordingDuration(seconds);
+  stage("writing");
+  const sketch = CONFIG.lyricSketch ? context=>writers.sketch(writer,context,signal) : undefined;
+  const song = await compose(plan,station.text,recent,seconds,fast,write,write,undefined,{sketch});
+  signal.throwIfAborted();
+  const request = {model:CONFIG.musicModel,tags:song.caption,lyrics:song.lyrics,
+    duration:recordingDuration(song.duration)};
+  if (usesFlash(plan.renderer)) request.seed = crypto.randomBytes(4).readUInt32LE();
+  stage("waiting");
+  const audio = await recordingLane.run(signal,()=>{
+    if (!stillWanted()) return null;
+    stage("recording");
+    return renderSong(request,signal);
+  });
+  signal.throwIfAborted();
+  if (!audio) return null;
+  stage("mastering");
+  const flac = path.join(dir,"audio.flac");
+  fs.writeFileSync(flac,audio.bytes,{mode:0o600});
+  const pp = await postProcess(flac,true);
+  if (pp.ext !== "mp3") throw Error("Private master unavailable");
+  fs.unlinkSync(flac);
+  const master = await measure(pp.file);
+  if (master.duration < 60 || master.rms < 0.002 || master.silence > 10)
+    throw Error("Private master failed audio check");
+  signal.throwIfAborted();
+  // Artwork never holds a completed recording off air. Never recreate a
+  // directory if the owner deletes the station while the image is in flight.
+  makeCover(song,AbortSignal.any([signal,AbortSignal.timeout(90000)]),true).then(bytes=>{
+    if (bytes && !signal.aborted) {
+      fs.writeFileSync(path.join(dir,"cover.png"),bytes,{mode:0o600,flag:"wx"});
+      coverReady();
+    }
+  }).catch(()=>{});
+  return {title:song.title, lyrics:song.lyrics, duration:master.duration, cover:false,
+    route:song.route, tuningAt:station.at, sound, family:song.family, caption:song.caption,
+    intent:song.intent, studioVersion, writerModel:writer.name};
+}
+
 const app = express();
+try {
+  const ownerDir = path.resolve(CONFIG.dataDir, "owner");
+  const privateStations = require("./private-stations").createStations({
+    dir: path.join(ownerDir,"stations"), produce:privateTake,
+    limit: Math.max(1, Math.min(24, parseInt(process.env.JAM_PRIVATE_LIMIT,10) || 6))
+  });
+  require("./private-access").installPrivate(app, ownerDir, privateStations);
+} catch {
+  console.error("[jam] Private station storage unavailable");
+  app.use("/api/private",(_req,res)=>res.sendStatus(503));
+}
 app.use(express.json());
 const audience=require("./room").createRoom({app,dir:CONFIG.dataDir,current:()=>state.current,trackInfo});
 const catalog=require("./catalog").installCatalog(app,CONFIG.dataDir,()=>state,trackInfo,recordDirectory,saveState);

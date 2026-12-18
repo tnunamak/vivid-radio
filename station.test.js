@@ -590,7 +590,10 @@ test("one draft overlaps a blocked recording and retuning discards both", {timeo
   const audio=execFileSync("ffmpeg",["-v","error","-f","lavfi","-i","sine=frequency=220:duration=65","-f","flac","pipe:1"],{maxBuffer:4000000});
   let writes=0, renders=0, readings=0, sketches=0;
   const a=idOf(1);
-  const r=await boot(t,{songs:[{id:a}],stateJson:{current:{id:a,startedAt:NOW()}},env:{QUEUE_TARGET:"2"},
+  // Free play can select an instrumental and legitimately skip the sketch.
+  const directive={text:"vocal pop",at:NOW(),influence:0,readingVersion:6,
+    sound:{essentials:"vocal pop",routes:[{brief:"solo singer",voice:"sung"}]}};
+  const r=await boot(t,{songs:[{id:a}],stateJson:{directive,current:{id:a,startedAt:NOW()}},env:{QUEUE_TARGET:"2"},
     respond(url,raw,res){
       if(url.endsWith("/audio/generate")){
         assert.equal(JSON.parse(raw).seed,undefined);
@@ -609,7 +612,8 @@ test("one draft overlaps a blocked recording and retuning discards both", {timeo
         return res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(reading)}}]}));
       }
       const song=model==="fast"?{}:messages[0].content.includes("last songwriter")?{decision:"keep"}:{
-        intent:{carry:"Triple metre",change:"Piano takes over"},title:"Instrumental "+(++writes),tags:["pop"],lyrics:"[Instrumental]",
+        intent:{carry:"Triple metre",change:"Piano takes over"},title:"Instrumental "+(++writes),tags:["pop"],
+        lyrics:writes<=2 ? "Sing a little louder for me tonight "+writes : "[Instrumental]",
         caption:"A slow acoustic waltz, bowed bass, delicate strings, warm piano and an open instrumental melody."};
       res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(song)}}]}));
     }});

@@ -14,7 +14,8 @@ function createStudioLog(dir, studioVersion) {
   function append(type, tuning, attempt, fields={}) {
     const version=fields.studioVersion || (typeof studioVersion==="function" ? studioVersion() : studioVersion);
     const row={at:Date.now(),studioVersion:version,type,tuningAt:tuning.at,request:tuning.text,influence:tuning.influence,attempt};
-    for(const key of ["stage","status","reason","voice","vocalRole","targetSec","durationSec",
+    for(const key of ["recorderWaitMs","recordMs","coverMs","masterMs","transcribeMs",
+      "stage","status","reason","voice","vocalRole","targetSec","durationSec",
       "previousAttempt","premise","effect","carry","change","pitch","arrangement","rhythm",
       "reading","direction","title","trackId","caption","lyricsLines","alignment","matchedLines","measuredSec","instrumental","failedWindows"]) {
       const value=fields[key];

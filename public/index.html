@@ -739,6 +739,12 @@
       </details>
       <section class="panel" data-view="options">
         <a class="studio-entry" href="/studio/" target="_blank" rel="noopener">Inside the studio ↗<small>Explore the live pipeline and trace a song</small></a>
+        <a id="myStations" class="studio-entry" style="display:none" href="/studio/listen.html">My stations ↗<small>Listen privately or make a single song</small></a>
+        <script>
+          fetch("/api/private/access", {cache:"no-store"}).then(r=>{
+            if (r.status === 204) document.getElementById("myStations").style.removeProperty("display");
+          }).catch(()=>{});
+        </script>
         <h2>Listening options</h2>
         <button class="ghost castbtn" id="tvBtn">Cast live TV</button>
         <div id="remoteOptions"></div>
