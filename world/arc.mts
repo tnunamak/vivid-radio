@@ -1,6 +1,6 @@
 // One small sample per half second. Level uses a local noise floor. Colour
 // change uses pitch-class distributions so a gain change alone cannot win.
-export type Slice=readonly [number,number,number,number]
+export type Slice=readonly [number,number,number,number,number,number]
 const unit=(v:number)=>Math.max(0,Math.min(1,v))
 export function trace(pcm:Int16Array):readonly Slice[]{
   const frames:Slice[]=[]
@@ -9,16 +9,19 @@ export function trace(pcm:Int16Array):readonly Slice[]{
   // A Hann-windowed Goertzel bank at 4 octaves of equal-tempered notes.
   const coeff=Array.from({length:48},(_,n)=>2*Math.cos(2*Math.PI*110*2**(n/12)/8000))
   const pitches=new Float64Array(12),previous=new Float64Array(12)
+  let low=0
+  const bassStep=1-Math.exp(-2*Math.PI*150/8000)
   for(let pos=0;pos<pcm.length;pos+=4000){
-    let sum=0,high=0,prev=0,onsets=0,block=0,last=0
+    let sum=0,high=0,prev=0,onsets=0,block=0,last=0,bass=0
     for(let j=pos;j<Math.min(pos+4000,pcm.length);j++){
       const x=pcm[j]!/32768
       sum+=x*x;high+=(x-prev)**2;prev=x;block+=x*x
+      low+=bassStep*(x-low);bass+=low*low
       if(j%400===399){onsets+=Math.max(0,block-last);last=block;block=0}
     }
     const level=unit((10*Math.log10(sum/4000+1e-10)+52)/45)
     pitches.fill(0)
-    let total=0,change=0
+    let total=0,change=0,weighted=0
     if(level>.05){
       for(let n=0;n<coeff.length;n++){
         let a=0,b=0
@@ -29,7 +32,7 @@ export function trace(pcm:Int16Array):readonly Slice[]{
         }
         const power=Math.max(0,a*a+b*b-k*a*b)
         pitches[n%12]!+=power
-        total+=power
+        total+=power;weighted+=n*power
       }
     }
     if(total>0){
@@ -39,14 +42,16 @@ export function trace(pcm:Int16Array):readonly Slice[]{
         previous[j]=weight
       }
     }
-    frames.push([level,unit(Math.sqrt(high/(sum+1e-8))),unit(.5*change),unit(onsets/(sum+1e-8))].map(v=>Math.round(255*v)) as [number,number,number,number])
+    // Register describes where the bank holds energy, not the melody.
+    frames.push([level,unit(Math.sqrt(high/(sum+1e-8))),unit(.5*change),unit(onsets/(sum+1e-8)),
+      unit(bass/(sum+1e-8)),total>0?unit(weighted/(47*total)):0].map(v=>Math.round(255*v)) as [number,number,number,number,number,number])
   }
   return frames
 }
 export function readArc(input:readonly Slice[],ms:number){
   if(!Array.isArray(input)||input.length!==Math.ceil(ms/500))throw RangeError("Invalid musical contour")
-  return Object.freeze(input.map(s=>{
-    if(!Array.isArray(s)||s.length!==4||s.some(v=>!Number.isInteger(v)||v<0||v>255))throw RangeError("Invalid musical slice")
+  return Object.freeze(Array.from(input,s=>{
+    if(!Array.isArray(s)||s.length!==6||[...s].some(v=>!Number.isInteger(v)||v<0||v>255))throw RangeError("Invalid musical slice")
     return Object.freeze([...s]) as Slice
   }))
 }

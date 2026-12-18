@@ -45,7 +45,10 @@ One word for one idea. Each word links to the code that defines it. When the cod
 | Score | The analysis of a master, made once before the recording airs. | [`Score`](../world/score.mts) |
 | Lift | A sustained change in energy, or a sustained move out of the bass. It is not a chorus label. | [`Lift`](../world/score.mts) |
 | Texture | The character of the sound at a lift: weight, brilliance, attack and contrast. | [`Texture`](../world/phrasing.mts) |
-| Arc | A slow trace of the whole recording, for change that is slower than a lift. | [`readArc`](../world/arc.mts) |
+| Arc | A slow trace of the recording's level and sound, including the share in the bass and where the harmonic energy sits. It does not name a melody. | [`readArc`](../world/arc.mts) |
+| Pulse | An outside measurement of the beats and bar starts in a master, with its confidence. | [`Pulse`](../world/pulse.mts) |
+| Hits | Attacks in ranges of sound. A range does not name an instrument. | [`Hits`](../world/hits.mts) |
+| Reading | What the score says at a position in the recording: nearby events and levels relative to that recording. | [`Reading`](../world/reading.mts) |
 | Direction | The step from a score and a playback position to a cue. Only audio time positions a shared event. | [`direction`](../world/direction.mts) |
 | Cue | What direction returns: the lift that is near, and how far playback is from it. | [`Cue`](../world/direction.mts) |
 | Music frame | The live reading of the sound at the playhead: bands and hits. It knows the past only. | [`createMusicFrame`](../public/world-clock.js) |

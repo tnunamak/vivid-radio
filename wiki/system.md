@@ -22,6 +22,8 @@ Each owner decides one kind of thing. The last column is the mistake that owner 
 | View | Framing, animation, detail and how much to draw | Change which event is happening, or decide a song change |
 | Lab | Comparable observations from saved inputs on a controlled clock | Reach the network or keep its own copy of the scene's shaders |
 
+A score may carry a pulse written by an outside tool. The core validates its beats and bar starts. The recording score attaches it only when it names the same master.
+
 ## Three kinds of time
 
 1. **Recording time** is the position in the audio. It places a cue. A pause freezes it. A seek evaluates the destination directly and never replays what was skipped.

@@ -1,13 +1,15 @@
 import {trace,readArc,type Slice} from "./arc.mjs"
 import {texture, readTexture, type Texture} from "./phrasing.mjs"
+import {readPulse,type Pulse} from "./pulse.mjs"
+import {hits,readHits,type Hits} from "./hits.mjs"
 // Analysis is done once, off the render path. A lift is a sustained change
 // in energy or a sustained shift out of the bass register. Neither is a chorus label.
 export type Lift = Readonly<{ atMs: number, strength: number, texture?:Texture }>
 export type Score = Readonly<{
-  version: 1, recording: string, durationMs: number, lifts: readonly Lift[], arc?:readonly Slice[]
+  version: 1, recording: string, durationMs: number, lifts: readonly Lift[], arc?:readonly Slice[], pulse?:Pulse, hits?:Hits
 }>
 
-export function score(recording: string, durationMs: number, lifts: readonly Lift[],arc?:readonly Slice[]): Score {
+export function score(recording: string, durationMs: number, lifts: readonly Lift[],arc?:readonly Slice[],extra?:Readonly<{pulse?:unknown,hits?:unknown}>): Score {
   if (!recording || !Number.isSafeInteger(durationMs) || durationMs <= 0 || durationMs > 3600000)
     throw RangeError("Invalid recording or duration")
   let previous = -Infinity
@@ -18,7 +20,19 @@ export function score(recording: string, durationMs: number, lifts: readonly Lif
     previous = atMs
     return Object.freeze(texture===undefined ? {atMs,strength} : {atMs,strength,texture:readTexture(texture)})
   })
-  return Object.freeze({version:1, recording, durationMs, lifts:Object.freeze(cues),...(arc?{arc:readArc(arc,durationMs)}:{})})
+  return Object.freeze({version:1, recording, durationMs, lifts:Object.freeze(cues),...(arc===undefined?{}:{arc:readArc(arc,durationMs)}),
+    ...(extra?.pulse===undefined?{}:{pulse:readPulse(extra.pulse,durationMs)}),
+    ...(extra?.hits===undefined?{}:{hits:readHits(extra.hits,durationMs)})})
+}
+
+// The sidecar names the master bytes, not the digest of decoded PCM.
+export function attachPulse(sheet:Score,input:unknown,fileDigest:string):Score {
+  if(!input||typeof input!=="object"||Array.isArray(input)||!(/^[a-f0-9]{64}$/.test(fileDigest)))
+    throw RangeError("Invalid pulse sidecar")
+  const fields=input as Record<string,unknown>
+  if(Object.keys(fields).sort().join(",")!=="bars,beats,file,steady"||fields.file!==fileDigest)
+    throw RangeError("Pulse sidecar does not match the recording")
+  return Object.freeze({...sheet,pulse:readPulse(fields,sheet.durationMs)})
 }
 
 export function analyze(recording: string, pcm8k: Int16Array): Score {
@@ -64,5 +78,5 @@ export function analyze(recording: string, pcm8k: Int16Array): Score {
     if (selected.every(other=>Math.abs(other.atMs-cue.atMs)>=8000))
       selected.push({...cue,texture:texture(pcm8k,cue.atMs),strength:Math.min(1,cue.strength/14)})
   }
-  return score(recording, Math.ceil(pcm8k.length/8), selected.sort((a,b)=>a.atMs-b.atMs),trace(pcm8k))
+  return score(recording, Math.ceil(pcm8k.length/8), selected.sort((a,b)=>a.atMs-b.atMs),trace(pcm8k),{hits:hits(pcm8k)})
 }

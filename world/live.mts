@@ -1,4 +1,5 @@
 import {composeArc} from "./arc.mjs"
+import {reader} from "./reading.mjs"
 import {arrange,perform} from "./migration.mjs"
 import {direction, present} from "./direction.mjs"
 import {score, type Score} from "./score.mjs"
@@ -10,6 +11,7 @@ type Load = (id:string) => Promise<Response|null>
 // immediately leaves the world on the live spectrum alone.
 export function liveDirection(load:Load, encounter?:"passage"|"eclipse"|"migration"|null) {
   let arc:ReturnType<typeof composeArc>=null
+  let read:ReturnType<typeof reader>|null=null
   let plan:ReturnType<typeof arrange>|undefined
   let requested="", serial=0, sheet:Score|null=null
   async function select(id:string) {
@@ -18,6 +20,7 @@ export function liveDirection(load:Load, encounter?:"passage"|"eclipse"|"migrati
     sheet=null
     plan=undefined
     arc=null
+    read=null
     const token=++serial
     if (!id) return
     try {
@@ -25,9 +28,14 @@ export function liveDirection(load:Load, encounter?:"passage"|"eclipse"|"migrati
       if (token!==serial || result?.id!==id || result.sheet.version!==1) return
       const {recording,durationMs,lifts}=result.sheet
       if (!/^[a-f0-9]{64}$/.test(recording) || !Array.isArray(lifts) || lifts.length>450) return
-      sheet=score(recording,durationMs,lifts,result.sheet.arc)
-      if(encounter==="migration")arc=composeArc(sheet.arc)
-      if(encounter==="migration")plan=arrange(sheet)
+      const {pulse,hits}=result.sheet
+      if(pulse!==undefined&&(!Array.isArray(pulse?.beats)||pulse.beats.length>6000||!Array.isArray(pulse.bars)||pulse.bars.length>pulse.beats.length))return
+      if(hits!==undefined&&[hits?.low,hits?.mid].some(b=>!b||!Array.isArray(b.at)||b.at.length>8000||!Array.isArray(b.strength)||b.strength.length!==b.at.length))return
+      const candidate=score(recording,durationMs,lifts,result.sheet.arc,{pulse,hits})
+      const reading=reader(candidate)
+      if(encounter==="migration"){arc=composeArc(candidate.arc);plan=arrange(candidate)}
+      sheet=candidate
+      read=reading
     } catch { /* Audio and the real-time detector remain independent. */ }
   }
   function sample(id:string, seconds:number, manual:boolean) {
@@ -41,5 +49,9 @@ export function liveDirection(load:Load, encounter?:"passage"|"eclipse"|"migrati
     if(!sheet||id!==requested||seconds*1000>=sheet.durationMs)return null
     return arc?.(seconds)??null
   }
-  return {select,sample,contour}
+  function reading(id:string,seconds:number){
+    if(!sheet||id!==requested)return null
+    return read?.(seconds*1000)??null
+  }
+  return {select,sample,contour,reading}
 }
