@@ -1,6 +1,10 @@
 # Songwriter working record
 
-**17 December 2026.** Start here for decisions. [Studio](studio.md) owns the listener experience. [Writer pilot](writer-pilot.md) holds experiment details, including historical plans that later evidence superseded. [Experiment procedure](../.agents/skills/songwriting-experiment/SKILL.md) covers how to run a comparison safely.
+[Start with the listener goal and architecture](vision.md).
+
+**18 December 2026.** Start here for decisions. [Studio](studio.md) owns the listener experience. [Writer pilot](writer-pilot.md) holds experiment details, including historical plans that later evidence superseded. [Experiment procedure](../.agents/skills/songwriting-experiment/SKILL.md) covers how to run a comparison safely.
+
+[Principal songwriter architecture and next comparison](principal-songwriter.md) records the December 17 independent review and literal form audit.
 
 ## The goal
 
@@ -18,7 +22,9 @@ After listening evidence, choose the earliest failure that mattered to the song.
 
 ## Where to invest
 
-[Range 01](range-trial.md) favors concrete form directions over another training pass. On new requests, test whether the studio can infer a suitable form from the listener’s own language and fit it into the available music. Do not force exact counts onto open requests. Hold ACE fixed and compare the first drafts and recordings.
+[Latitude 01](latitude.md) did not improve instruction following. Keep the general writer as the reference. Before any further training on this corpus, compare another already capable parent on forward requests. For now, prioritize [station-level interpretation](drive-home.md). An excellent answer to the wrong song brief still gives the wrong station.
+
+[Principal](principal-songwriter.md) isolated a form gain. Studio assembly met all 24 explicit returns, up from seven. The plan alone yielded no aggregate gain before assembly. Keep literal promises separately from optional advice, which can derail both writers.
 
 [Breadth 01](breadth-trial.md) settled the next training choice for this pool. Use new examples before repeating old ones. Most predictive gain came from the first 1,400 songs. Scaling to 4,200 helped a little, with no reliable improvement yet demonstrated on new writing. Preserve both checkpoints. The larger writer still ignored a direct prohibition in the sung hook. Check whether memorable returns survive a second draw and keep explicit requirements in the regression set. Keep real first drafts and don't let a manual rewrite stand in for engine progress.
 
@@ -33,6 +39,8 @@ Keep two questions separate. Can the writer learn a particular human behavior? D
 | Prepared | 5,000 training candidates and 312 each in validation and test. 2,330 artists across these partitions. The training pool has 2.01 million total tokens. | Deliberate quotas stopped collection. Keep artist splits, the test set and frozen records intact. |
 | Initial pilot | 1,495 screened songs, including 93 distinct favorites, one pass. | Proof that local adaptation works. Screening order, length and personal selection affected the sample. |
 | Scaling 01 | Two training seeds. 700 songs, another pass or another 700 songs, sparse prompts and extra passes. 528 generated drafts including base. | Distinct examples helped predict held-out lyrics. No verdict on better originals. |
+| Latitude 01 | Mixed assistance on 1,400 songs, two paired initializations, 192 new drafts. | No advance. |
+| Principal | 384 fresh drafts plus 24 conflicting-hint probes. | Keep exact assembly. No preference verdict. |
 | Range 01 | Same 4,200 targets with and without form labels. 152 drafts plus 48 exploratory drafts and ten recordings. | Labels missed the goal. Explicit directions gave 9/12 contrasts with either writer. No preference result. |
 | Breadth 01 | Forked after 1,400. Two more passes versus 2,800 new examples. 144 drafts, 12 matched recordings, two selected singles. | Fresh beat repeat and first in validation. No consistent preference verdict. |
 | Reach 01 | 512 artists sampled from the existing pool. Three fresh adapters with one song per artist and identical order. | A limited comparison of one audience signal, not an attempt to learn all dimensions of excellence. |

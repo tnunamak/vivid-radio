@@ -8,7 +8,7 @@ export const stages = [
     how:'The director interprets the note once per tuning. It can check credits in Apple’s catalog and look up public references online. Catalog matches establish identity. The musical reading is an interpretation.',
     trace:t=>[['Musical reading',t.reading],['Reference credits',t.references?.map(r=>[r.artist,r.title].filter(Boolean).join(' — ')).join(' · ')]]},
   {id:'direct', group:'Listen', name:'Direct', makes:'One direction',
-    how:'The programmer rotates through individual sounds and combinations. On a return it can keep the musical idea and change the arrangement.',
+    how:'The programmer gives sounds quoted from the request a turn before optional combinations. A blend requested in every song stays together. On a return it can keep the musical idea and change the arrangement.',
     trace:t=>[['Selected direction',t.route],['Vocal role',t.vocalRole]]},
   {id:'write', group:'Make', name:'Write', makes:'Edited song', aliases:['writing'],
     how:'For local vocal drafts, a trained English songwriter can offer a stanza while the studio tries three hooks. One starts freely. Two explore a different motive or moment, if it fits. The studio remembers recent song ideas within this tuning. The writer can use a hook or start again. An editor checks the draft before recording.',
@@ -49,6 +49,7 @@ function timingReport(stats) {
 }
 
 export const notes = [
+  ['Rotation 02','First turns','Requested alternatives play before optional variations and crossovers.'],
   ['Range 01','A second songwriter','An optional lyric specialist drafts alongside the pitch session. The song trace shows exact line matches after editing.'],
   ['c3c0bb7','A different reason to sing','The studio remembers recent song ideas and tries different points of view before writing.'],
   ['86c2b69','Holding a slow line','Long sung phrases can continue across adjacent audio clips.'],

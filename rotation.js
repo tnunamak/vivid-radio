@@ -17,7 +17,10 @@ function chooseRoute(routes, played, random) {
 
   const seen = new Set(history);
   const unused = routes.filter((r) => !seen.has(r.brief));
-  if (unused.length > 0) return pick(unused);
+  if (unused.length > 0) {
+    const requested = unused.filter(r => r.turn);
+    return pick(requested.length ? requested : unused);
+  }
 
   // All seen: most-recent placement index per route (newest-first history).
   let oldest = null;

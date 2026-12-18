@@ -80,3 +80,19 @@ test('case where cooldown-only selection could strand a direction', () => {
   }
   assert.deepEqual(seq, ['b0', 'b1', 'b2', 'b0', 'b1', 'b2', 'b3']);
 });
+
+test('every requested sound gets a turn before extra combinations, which still play', () => {
+  const pool = routes(5);
+  for (const r of pool.slice(0,3)) r.turn = r.brief;
+  for (const draw of [()=>0, ()=>.999999, lcg(34)]) {
+    const heard = [];
+    for (let n=0;n<5;n++) {
+      const picked = chooseRoute(pool, heard, draw);
+      assert.equal(!picked.turn, n>=3);
+      heard.unshift(picked.brief);
+    }
+    assert.equal(new Set(heard).size,5);
+  }
+  assert.equal(chooseRoute(pool.slice(3), [], ()=>0), pool[3]);
+  assert.equal(chooseRoute(pool, ['b3','b1','b0'], ()=>.99), pool[2]);
+});

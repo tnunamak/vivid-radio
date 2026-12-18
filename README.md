@@ -1,5 +1,7 @@
 # Jellyfish Jam 🪼
 
+[What we want the third song to feel like and how we build toward it](docs/vision.md)
+
 An always-on AI radio station for the homelab — **one global stream everyone
 hears at the same moment**, anchored in Tim's real music taste and retuned by
 anyone who tunes in.

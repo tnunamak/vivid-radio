@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Three sides · Jellyfish Jam</title>
+<title>Songwriter · Jellyfish Jam</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#10151b;color:#fcf4dc;font:16px/1.5 system-ui;--ink:#ffac7b;--paper:#472932;--ring:#ff7e4b;color-scheme:dark}
 body[data-side="1"]{--ink:#f6cdff;--paper:#42255a;--ring:#ce9be9}
@@ -34,18 +34,18 @@ details p{margin:10px 0 0;font-size:15px;max-width:65ch}#credit{color:var(--ink)
 </div>
 </section>
 <details><summary>Lyrics</summary><p>As written. The singer may change or skip words.</p><pre id="lyrics"></pre></details>
-<details><summary>Reveal the writer</summary><p id="credit"></p><p>Each letter stands for one writer within this song. The order changes with each request. All four received the same instructions. No one edited the words. We added section labels for the singer.</p><p>The four takes share a music prompt and seed. Changing the words can also change the melody and delivery. Playback levels are matched within each song.</p></details>
+<details><summary>Reveal the writer</summary><p id="credit"></p><p>Each letter stands for one writer within this song. The order changes with each request. All writers received the same instructions. No one edited the words. We added section labels for the singer.</p><p>The takes share a music prompt and seed. Changing the words can also change the melody and delivery. Playback levels are matched within each song.</p></details>
 </main>
 <script>
 const sessions=/*SESSION*/;
 const $=id=>document.getElementById(id), player=$('player');
-const credits={base:'Original Qwen4, no songwriting training added.',first:'One pass through 1,400 songs.',repeat:'Three passes through the same 1,400 songs.',fresh:'One pass through 4,200 different songs.'};
+const credits={mixed:'Qwen4 trained once on 1,400 songs with a mix of brief lengths and supplied openings.',base:'Original Qwen4, no songwriting training added.',first:'One pass through 1,400 songs.',repeat:'Three passes through the same 1,400 songs.',fresh:'One pass through 4,200 different songs.'};
 let side=0,take=0;
 function button(parent,text,choose){
  const b=document.createElement('button');b.textContent=text;b.onclick=choose;$(parent).append(b);
 }
-sessions.forEach((s,i)=>button('sides',['Country','Soul','Synth pop'][i],()=>select(i,0,true)));
-for(let i=0;i<4;i++)button('tracks','ABCD'[i],()=>select(side,i,true));
+sessions.forEach((s,i)=>button('sides',s.label||['Country','Soul','Synth pop'][i],()=>select(i,0,true)));
+for(let i=0;i<sessions[0].takes.length;i++)button('tracks','ABCD'[i],()=>select(side,i,true));
 function select(i,j,play){
  side=i;take=j;
  const song=sessions[i],item=song.takes[j];
@@ -62,7 +62,7 @@ function select(i,j,play){
  player.src='data:audio/mpeg;base64,'+item.audio;
  if(play)player.play().catch(()=>{});
 }
-player.onended=()=>{if(take<3)select(side,take+1,true);else if(side<2)select(side+1,0,true)};
+player.onended=()=>{if(take+1<sessions[side].takes.length)select(side,take+1,true);else if(side+1<sessions.length)select(side+1,0,true)};
 select(0,0,false);
 </script>
 </html>

@@ -1052,3 +1052,57 @@ test("lyric specialist never uses hosted credentials or accepts a truncated or m
   assert.equal((await invoke("[Chorus]\n"+text)).status,"invalid");
   assert.equal((await sketch({local:true,request:async()=>new Response("",{status:503})},context)).status,"unavailable");
 });
+
+test("only quoted listener alternatives get priority, including after a catalog reading", async () => {
+  const initial = {essentials:"two sounds", lookups:[{artist:"Band"}]};
+  const sound = await interpret("Band sometimes quiet sometimes loud",[],async()=>initial,
+    async()=>[{artist:"Band",title:"Track",genre:"Pop"}],
+    async()=>({...initial,routes:[
+      {voice:"sung",brief:"quiet",turn:"quiet"},
+      {voice:"sung",brief:"loud",turn:"loud"},
+      {voice:"sung",brief:"variation",turn:"LOUD"},{voice:"sung",brief:"crossover",turn:"invented"}
+    ]}));
+  const recent=[];
+  for (const expected of ["loud","quiet","crossover","variation"]) {
+    const plan=program([],recent,"Band sometimes quiet sometimes loud",[],()=>.99,{sound,at:7});
+    assert.equal(plan.route,expected);
+    recent.unshift({tuningAt:7,route:plan.route});
+  }
+});
+
+test("the selected listener phrase reaches pitches and writing, with the full tuning intact", async()=>{
+  const note="Sometimes gentle, sometimes loud guitars";
+  const sound={essentials:"two moods",routes:[
+    {brief:"raw guitars",turn:"loud guitars",voice:"sung"},
+    {brief:"hushed",turn:"gentle",voice:"sung"},
+    {brief:"blend",voice:"sung"}
+  ]};
+  const plan=program([],[],note,[],()=>.8,{sound,at:1});
+  const received=[];
+  const draft=require("./songs/dont-make-me-say-it-for-you.json");
+  const song=await compose(plan,note,[],180,async(_,msg)=>{
+    received.push(JSON.parse(msg));return {pitches:[]};
+  },async(_,msg)=>{
+    received.push(JSON.parse(msg));return draft;
+  });
+  assert.equal(song.route,"hushed");
+  assert.equal(received.length,2);
+  for(const input of received){
+    assert.equal(input.listener,note);
+    assert.equal(input.listenerWordsForThisTurn,"gentle");
+  }
+});
+
+test("an unmarked fusion stays eligible and an explicit override wins on every turn", async()=>{
+  const note="Bossa nova fused with industrial in every song, no vocals";
+  const routes=["brushes over machines","metal and syncopated strings","clipped drum samba"]
+    .map(brief=>({brief,voice:"sung",turn:""}));
+  const sound=await interpret(note,[],async()=>({essentials:"fusion",routes}));
+  const recent=[];
+  for(const r of [...routes].reverse()){
+    const plan=program([],recent,note,[],()=>.99,{at:4,sound});
+    assert.equal(plan.route,r.brief);
+    assert.equal(plan.instrumental,true);
+    recent.unshift(plan);
+  }
+});
