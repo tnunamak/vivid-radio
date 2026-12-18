@@ -193,7 +193,7 @@
     const S = {
       key: null, prof: neutral, had: false, age: 0, change: 0,
       bright: .5, arousal: .4, warmth: .5, turn: 0, grit: 0, amount: 0, lift: 0,
-      fastE: 0, slowE: 0, cent: .35, pulse: 0, live: 0, breath: 0,
+      fastE: 0, slowE: 0, cent: .35, live: 0, breath: 0,
       az: 0, el: .2, placed: false, sec: { lift: 0, valence: 0 },
     };
     const sunDir = V3(0, .3, -1);
@@ -225,7 +225,6 @@
         S.fastE = ease(S.fastE, e, 1.4, dt);
         S.slowE = ease(S.slowE, e, 14, dt);
         S.cent = ease(S.cent, centroid, 12, dt);
-        S.pulse = ease(S.pulse, clamp(+m.pulse || 0, 0, 1), 4, dt);
       }
       const known = smooth(6, 30, S.age) * S.live;
       const swell = clamp((S.fastE - S.slowE) * 4, -1, 1) * known;

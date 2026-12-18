@@ -440,7 +440,7 @@ window.makePalace = function (THREE, parent, seed) {
   }
 
   // ---- per-frame --------------------------------------------------------------------
-  let lastP = 0, pT = -1e9, pZ = 0, pAmp = 0;
+  let lastP = 0, prepared = false, pT = -1e9, pZ = 0, pAmp = 0;
   function update(t, music, cameraLocal, passage = null, tier = 2) {
     const m = music || {};
     UNI.uTime.value = t;
@@ -452,9 +452,18 @@ window.makePalace = function (THREE, parent, seed) {
     // Missing fields default to 0, so no passage gives an all-zero cue and exact base colours.
     UNI.uPassage.value.set(passage?.frontZ ?? 0, passage?.halfWidth ?? 0, passage?.power ?? 0, passage?.gather ?? 0);
     // An onset is an event in space: a band of light starts at the camera's depth and travels down the palace.
-    const p = clamp(m.pulse || 0);
-    if (p > .5 && lastP <= .5 && t - pT > .35) { pT = t; pZ = clamp(cameraLocal ? cameraLocal.z : 0, -HALF, HALF); pAmp = p; }
-    lastP = p;
+    const event=m.drives?.palace, p=clamp(event?.strength || 0);
+    if(event?.source?.startsWith("live.")){
+      // A landmark can be inactive between calls. Compatibility uses
+      // the last amplitude this body actually saw, not a global edge.
+      if(!prepared && p>.5 && lastP<=.5 && t-pT>.35){
+        pT=t; pZ=clamp(cameraLocal ? cameraLocal.z : 0,-HALF,HALF); pAmp=p;
+      }
+      lastP=p; prepared=false;
+    }else if(event?.source){
+      if(event.fresh){pT=t-event.since/1000; pZ=clamp(cameraLocal ? cameraLocal.z : 0,-HALF,HALF); pAmp=p;}
+      prepared=true;
+    }
     const age = Math.max(0, t - pT);
     // The passage cue takes over from the camera-depth pulse while it runs.
     UNI.uPresence.value=passage?.presence ?? 0;

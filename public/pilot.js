@@ -131,8 +131,8 @@ function createPilot(math,terrain) {
 
   /** @param {number} t @param {number} dt @param {number} bass
    * @param {{axis:FlightVector, aim:FlightRotation, sprint:boolean, thrust:number, radius:number}} command
-   * @param {boolean} steering */
-  function step(t,dt,bass,command,steering) {
+   * @param {boolean} steering @param {{known:boolean,value:number}} [pace] */
+  function step(t,dt,bass,command,steering,pace) {
     const {axis,aim,sprint,thrust:stroke,radius}=command;
     time=t;
     bodyRadius=radius;
@@ -141,8 +141,10 @@ function createPilot(math,terrain) {
     const manual=axis.lengthSq()>.001;
     const goal=manual?(sprint?1.85:.86):steering?1:0;
     boost+=(goal-boost)*(1-Math.exp(-3.4*dt));
-    const speed=2.77+bass*1.91+boost*7.4;
-    glide+=dt*(1+bass*.36);
+    // Pace owns propulsion; the existing local contact kick still uses bass.
+    const paceBass=pace?pace.value:bass;
+    const speed=2.77+paceBass*1.91+boost*7.4;
+    glide+=dt*(1+paceBass*.36);
     if(manual && dt>0){
       course.copy(axis).clampLength(0,1).applyQuaternion(aim);
       free=true; hovering=false;

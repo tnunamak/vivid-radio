@@ -1,16 +1,21 @@
 import assert from "node:assert/strict"
 import {test} from "node:test"
-import {labPatch,replaySheet} from "./lab-patch.mjs"
+import {labPatch,labPatchNames,replaySheet,snapshotDrives} from "./lab-patch.mjs"
+import {PATCHES} from "../../runtime/world/core/patch.mjs"
 import {reader} from "../../runtime/world/core/reading.mjs"
 
 test("paired replays can change only the patch, while a checkpoint cannot",()=>{
-  assert.equal(labPatch(undefined,undefined,false),"sea")
-  assert.equal(labPatch(undefined,{},false),"none")
+  assert.equal(labPatch(undefined,undefined,false),"default")
+  assert.equal(labPatch(undefined,{},false),"legacy")
   assert.equal(labPatch(undefined,{patch:"unison"},true),"unison")
   assert.equal(labPatch("unison",{patch:"sea"},false),"unison")
   assert.equal(labPatch("none",{patch:"sea"},false),"none")
   assert.throws(()=>labPatch("unison",{patch:"sea"},true),/original patch/)
-  assert.throws(()=>labPatch("random",undefined,false),/WORLD_PATCH/)
+  assert.equal(labPatch("random",undefined,false),"default")
+  assert.equal(labPatch("constructor",undefined,false),"default")
+  assert.equal(labPatch("legacy",{patch:"none"},true),"legacy")
+  for(const name of Object.keys(PATCHES))assert.equal(labPatch(name,undefined,false),name)
+  assert.equal(labPatchNames,Object.keys(PATCHES).join("|"))
 })
 
 test("the saved sheet restores its pulse and rejects another recording",()=>{
@@ -23,4 +28,14 @@ test("the saved sheet restores its pulse and rejects another recording",()=>{
   assert.equal(reader(restored)(750).tap.phase,0)
   assert.throws(()=>replaySheet(saved,"b".repeat(64)),/same recording/)
   assert.throws(()=>replaySheet({...saved,pulse:{...saved.pulse,beats:[750,250]}},recording),RangeError)
+})
+
+test("drive traces capture per-tick source and event edges, not mutable frame references",()=>{
+  const drives={stroke:{source:"cycle"},front:{source:"tap",fresh:true},pace:{source:"bass"},rest:{source:null,fresh:false}}
+  const first=snapshotDrives(drives)
+  drives.front.source="low";drives.front.fresh=false;drives.pace.source="live.bass"
+  const next=snapshotDrives(drives)
+  assert.deepEqual(first,{stroke:{source:"cycle"},front:{source:"tap",fresh:true},pace:{source:"bass"},rest:{source:null,fresh:false}})
+  assert.deepEqual(next,{stroke:{source:"cycle"},front:{source:"low",fresh:false},pace:{source:"live.bass"},rest:{source:null,fresh:false}})
+  assert.throws(()=>snapshotDrives(undefined),/did not provide its drive frame/)
 })

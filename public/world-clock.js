@@ -43,6 +43,13 @@ function createMusicFrame() {
   let key="", position=-1, bass=0, mid=0, air=0, energy=0;
   let typical=.8, lastAttack=-10, accent=0;
   let level=0, prior=0, warm=0, armed=false, lastDrop=-10, count=0;
+  // The late-loaded score layer may be unavailable. This bridge preserves
+  // only the old live inputs until a table can replace them.
+  const edge={source:"live.beat",count:0,fresh:false,since:Infinity,until:Infinity,strength:0};
+  const pulse={source:"live.pulse",count:0,fresh:false,since:Infinity,until:Infinity,strength:0};
+  const pace={source:"live.bass",known:true,value:0};
+  const fallback={stroke:{source:null,lock:0,count:0},front:edge,palace:pulse,orrery:pulse,
+    arbor:pulse,cetacean:pulse,pollinator:pulse,pace};
   /** @param {number} value @param {number} target @param {number} dt */
   function smooth(value,target,dt) {
     return value+(Math.min(1,target)-value)*(1-Math.exp(-dt*(target>value?5:1.65)));
@@ -50,7 +57,7 @@ function createMusicFrame() {
   /** @param {string} track @param {number} time @param {number} dt
    * @param {boolean} playing @param {boolean} reduced
    * @param {Bands} bands @param {Hits} hits
-   * @param {object|null} drives Reused drive data, borrowed until the next tick.
+   * @param {object|((live:import("../world/patch.mts").LiveSignals)=>object|null)|null} drives Reused drive data or the tick binder.
    * @param {string} recording */
   return function sample(track,time,dt,playing,reduced,bands,hits,drives=null,recording="") {
     const reset=track!==key || position<0 || time<position || time-position>.4;
@@ -93,8 +100,16 @@ function createMusicFrame() {
     mid=smooth(mid,active?bands.pres:0,dt);
     air=smooth(air,active?bands.air:0,dt);
     energy=smooth(energy,active?level:0,dt);
-    return Object.freeze({track,time,playing,drives,recording,reset,beat,count,accent,drop,level,bass,mid,air,energy,
+    const frame={track,time,playing,drives:typeof drives==="function"?null:drives,recording,reset,beat,count,accent,drop,level,bass,mid,air,energy,
       pulse:beat?1:kick*.8,kick,snare:active?hits.snare:0,
-      shimmer:active?hits.shimmer:0,swell:active?hits.swell:0});
+      shimmer:active?hits.shimmer:0,swell:active?hits.swell:0};
+    if(typeof drives==="function")frame.drives=drives(frame);
+    if(!frame.drives) {
+      edge.count=pulse.count=count;edge.fresh=pulse.fresh=beat;
+      edge.since=pulse.since=beat?0:Infinity;
+      edge.strength=accent;pulse.strength=frame.pulse;pace.value=bass;
+      frame.drives=fallback;
+    }
+    return Object.freeze(frame);
   };
 }

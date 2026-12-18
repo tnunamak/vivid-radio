@@ -1,3 +1,9 @@
+// The prepared front is already this far from its birthplace at this tick.
+// A live edge is born at the tick, then advances as it did before the table.
+function pressureFrontBirth(event,dt){
+  if(!event?.fresh || !(dt>0))return -1;
+  return event.source==="live.beat"?dt*18:Math.max(0,event.since)/1000*18;
+}
 // The school stays in camera-scale coordinates. Sector IDs are absolute so
 // turning back brings the same formations into view, even across a boundary.
 window.createVoyage = function (THREE, scene) {
@@ -315,17 +321,17 @@ window.createVoyage = function (THREE, scene) {
       score.needsUpdate=true;
       sampleAge=0;
     }
-    const hit=music.beat && dt>0;
-    if(hit){
+    const drive=music.drives?.front, birth=pressureFrontBirth(drive,dt);
+    if(birth>=0){
       slot=(slot+1)%3;
       births[slot].copy(origin).add(pilot.center);
-      fronts[slot].w=0;
-      accents.setComponent(slot,music.accent??music.kick);
+      fronts[slot].w=birth;
+      accents.setComponent(slot,drive.strength);
     }
     for(let i=0;i<3;i++){
       const f=fronts[i];
       if(f.w<0)continue;
-      f.w+=dt*18;
+      if(i!==slot || birth<0)f.w+=dt*18;
       if(f.w>28)f.w=-100;
       f.set(births[i].x-origin.x,births[i].y-origin.y,births[i].z-origin.z,f.w);
     }
@@ -967,7 +973,7 @@ window.createVoyage = function (THREE, scene) {
     soundtrack(dt);
     if(pilot.sun)field.sunlight.value.copy(pilot.sun);
     remember(dt);
-    const manual=flight.step(t,dt,music.bass,pilot,steering);
+    const manual=flight.step(t,dt,music.bass,pilot,steering,music.drives?.pace);
     pilot.contact=flight.impact;
     field.glide.value=flight.glide;
     for(const animal of mounts)if(pilot.mount===animal || animal.departure>0)swim(animal,t,dt);

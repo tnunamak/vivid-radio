@@ -53,8 +53,11 @@ One word for one idea. Each word links to the code that defines it. When the cod
 | Direction | The step from a score and a playback position to a cue. Only audio time positions a shared event. | [`direction`](../world/direction.mts) |
 | Cue | What direction returns: the lift that is near, and how far playback is from it. | [`Cue`](../world/direction.mts) |
 | Music frame | The sound and drives the bodies receive at each step. Live bands and hits know the past only; prepared drives follow recording time. | [`createMusicFrame`](../public/world-clock.js) |
-| Patch | A list of checked links from readings to the drives the bodies publish. | [`Patch`](../world/patch.mts) |
+| Patch | A checked table of links from named sources to the drives the bodies publish. The first available source in a row feeds that drive. | [`Patch`](../world/patch.mts) |
 | Drive | A named handle a body can use, with a rest value when nothing drives it. | [`Drive`](../world/patch.mts) |
+| Source | A named musical signal a patch can use. A source comes from the score reading or the live sound and can be absent. | [The patch](../world/patch.mts) |
+| Event | A moment in the music, such as a tap, an attack or a lift. A drive knows when a new one arrives. | [The patch](../world/patch.mts) |
+| Level | A continuous musical value, such as bass share. An unknown level is not silence. | [The patch](../world/patch.mts) |
 | Cycle | A repeating position in the music used to aim a stroke. It can span a tap or a longer pattern. | [`cycle`](../world/patch.mts) |
 | Weather | One treatment of the whole world for one song: mood, palette and light. It changes as a slow dissolve. | [`createWeather`](../public/weather.js) |
 

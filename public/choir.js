@@ -4,11 +4,12 @@ window.makeChoir = function(THREE,scene){
   const center=new THREE.Vector3(), axis=new THREE.Vector3()
   const shared={
     root:{value:center},course:{value:axis},song:{value:new THREE.Vector4()},
-    phrase:{value:new THREE.Vector4()},bands:{value:new THREE.Vector4()}
+    phrase:{value:new THREE.Vector4()},bands:{value:new THREE.Vector3()}
   }
   const common=`
     uniform vec3 root,course;
-    uniform vec4 song,phrase,bands;
+    uniform vec4 song,phrase;
+    uniform vec3 bands;
     varying vec3 localP,eye;
     varying vec2 surface;
     varying float light,mask,role;
@@ -167,7 +168,7 @@ window.makeChoir = function(THREE,scene){
       center.copy(event.center);axis.copy(event.axis)
       shared.song.value.set(event.variation,event.radius,event.strength,event.attack)
       shared.phrase.value.set(event.age,event.gather,event.release,event.brilliance)
-      shared.bands.value.set(music.bass,music.mid,music.shimmer,music.air)
+      shared.bands.value.set(music.bass,music.mid,music.shimmer)
     }
     sails(sailPower,tier)
     vault(vaultPower,tier)

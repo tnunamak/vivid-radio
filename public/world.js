@@ -770,14 +770,14 @@ function mountWorld(player, host = {}) {
   // Bind cues to the media that actually started. Station metadata may
   // already describe the next song while the old source is still playing.
   let live, loading, sounding="", directed=null;
-  let strokeLoad, strokeStep, driveOut, restDrives=null, readingOut;
+  let strokeLoad, strokeStep, driveOut, readingOut, tickReading=null, driveDt=0;
+  const bindDrives=frame=>strokeStep?strokeStep(tickReading,frame,driveDt,driveOut):null;
   async function setStrokePatch(variant) {
     try {
       strokeLoad ??= Promise.all([import("/api/direction-v1/patch.mjs"),import("/api/direction-v1/reading.mjs")]);
       const [patch,reading]=await strokeLoad;
-      strokeStep=variant==="none"?null:patch.play(variant==="unison"?patch.UNISON:patch.SEA);
+      strokeStep=patch.play(patch.patchFor(variant));
       driveOut=patch.blank();
-      restDrives=patch.REST;
       readingOut??=reading.blank();
       return true;
     } catch {
@@ -789,7 +789,7 @@ function mountWorld(player, host = {}) {
     const id = new URL(audio.currentSrc || audio.src, location.href).pathname.match(/^\/audio\/([a-f0-9]{16})$/)?.[1] || "";
     sounding=id;
     if (!id || motion.matches || host.direction) return;
-    if(!strokeLoad)void setStrokePatch("sea");
+    if(!strokeLoad)void setStrokePatch(new URLSearchParams(location.search).get("patch"));
     try {
       loading ??= import("/api/direction-v1/live.mjs");
       const {liveDirection} = await loading;
@@ -842,9 +842,9 @@ function mountWorld(player, host = {}) {
       const reading=readingOut && playing && !reduced
         ? (host.reading ? host.reading(recording,scoreTime,readingOut) : live?.reading(recording,scoreTime,readingOut))
         : null;
-      strokeStep?.(reading??null,dt,driveOut);
-      const drives=reading && strokeStep ? driveOut : restDrives;
-      const music=sampleMusic(recorded?airingKey(track):trackKey,recorded?.time??a,dt,playing,reduced,recorded?.bands??bands,signal,drives,recording);
+      tickReading=reading??null;
+      driveDt=dt;
+      const music=sampleMusic(recorded?airingKey(track):trackKey,recorded?.time??a,dt,playing,reduced,recorded?.bands??bands,signal,bindDrives,recording);
       updateScene(now-(steps-1-i)*dt*1000,dt,reduced,track,music,reading?.tap?.phase??null);
       tick++;
     }
@@ -944,7 +944,7 @@ function mountWorld(player, host = {}) {
       shoal.size(juvenile,juvenileSize);
     }
     shoal.update(voyage.origin,voyage.velocity,selected,t,step,music,jellyStroke,voyage.hovering?voyage.pilot.aim:null,roomWave,voyage.current);
-    host.stroke?.(selected?shoal.state(selected).phase:null,tapPhase,music.drives?.stroke.lock??0,tick);
+    host.stroke?.(selected?shoal.state(selected).phase:null,tapPhase,music.drives?.stroke.lock??0,tick,music.drives);
     roomWave=false;
     for(const b of shoal.bodies){
       if(!b.swim.active || !b.j.group.visible){b.j.hide();continue;}

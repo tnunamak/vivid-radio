@@ -58,7 +58,7 @@ test("steady sheets acquire lock and re-acquire after seek and recording change"
       for(let frame=0;frame<=60*22;frame++,i++){
         const before=Array.from({length:N},(_,id)=>body.body(id).phase)
         const seconds=start+frame*dt, at=seconds*1000
-        patch(read(at,reading),dt,out)
+        patch(read(at,reading),null,dt,out)
         body.step(origin,velocity,i*dt,dt,{mid:mid(i),recording:second?"replacement":"first",drives:out},jellyStroke)
         for(let id=0;id<N;id++){
           const b=body.body(id), old=before[id]
@@ -92,7 +92,7 @@ test("missing reading, missing pulse and unsteady music retain the old free phas
     for(let i=0;i<600;i++){
       const r=scenario==="missing"?null:read(i*1000*dt,buffer)
       if(scenario==="unsteady")r.steady=0
-      patch(r,dt,out)
+      patch(r,null,dt,out)
       assert.equal(out.stroke.lock,0)
       const m=mid(i)
       body.step(origin,velocity,i*dt,dt,{mid:m,drives:out},jellyStroke)
@@ -108,7 +108,7 @@ test("canon phases cover the taps on a shared bar; unison and the pilot use zero
   for(const patch of [SEA,UNISON]){
     const body=swimmers(()=>1),read=reader(sheet(120)),run=play(patch),out=blank(),buffer=blankReading()
     for(let i=0;i<=240;i++){
-      run(read(i*1000*dt,buffer),dt,out)
+      run(read(i*1000*dt,buffer),null,dt,out)
       body.step(origin,velocity,i*dt,dt,{mid:0,recording:"song",drives:out},jellyStroke)
     }
     const slots=new Set()

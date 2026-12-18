@@ -82,3 +82,54 @@ test("regular attacks settle, a stronger attack or a rest restores contrast with
   assert.equal(frame(302,1,true,true).accent,0)
   assert.equal(frame(0,0).accent,0)
 })
+
+test("one frozen music frame carries freshly computed live drives, including fallback during lazy load",async()=>{
+  const {blank,play,LEGACY}=await import("../../runtime/world/core/patch.mjs")
+  const legacy=play(LEGACY), out=blank()
+  const one=runtime.createMusicFrame(), two=runtime.createMusicFrame()
+  const bound=live=>legacy(null,live,1/60,out)
+  for(let i=0;i<600;i++){
+    const track=i<400?"a":"b",time=i===280?2:i/60,beat=i%18===0
+    const bands={kick:.2+(i%13)/20,pres:.25,air:.3,low:.2}
+    const hits={beat,kick:.07+(i%9)/12,snare:0,shimmer:0,swell:0}
+    const loading=one(track,time,1/60,i%79!==0,false,bands,hits)
+    const ready=two(track,time,1/60,i%79!==0,false,bands,hits,bound)
+    assert.equal(Object.isFrozen(ready),true)
+    assert.equal(ready.drives,out)
+    assert.equal(ready.drives.pace.value,loading.bass)
+    assert.equal(ready.drives.front.fresh,loading.beat)
+    assert.equal(ready.drives.front.strength,loading.accent)
+    assert.equal(ready.drives.palace.strength,loading.pulse)
+    assert.equal(loading.drives.front.strength,ready.drives.front.strength)
+    assert.equal(loading.drives.palace.strength,ready.drives.palace.strength)
+    assert.equal(loading.drives.pace.value,ready.drives.pace.value)
+  }
+})
+
+test("prepared bass changes the shape, rather than flattening a varying song into a constant",async t=>{
+  const {blank,play,DEFAULT,LEGACY}=await import("../../runtime/world/core/patch.mjs")
+  const {blank:blankReading,reader}=await import("../../runtime/world/core/reading.mjs")
+  const {score}=await import("../../runtime/world/core/score.mjs")
+  const kick=t=>.25+.16*Math.sin(t*1.3)+.34*Math.exp(-12*(t%0.5))
+  const arc=Array.from({length:24},()=>[180,100,30,50])
+  const tone=arc.map((_,i)=>[Math.round(255*Array.from({length:30},(_,j)=>kick(i/2+j/60)).reduce((a,b)=>a+b,0)/30),0])
+  const read=reader(score("fixture",12000,[],arc,{tone})), buffer=blankReading()
+  const liveOut=blank(),preparedOut=blank(),legacy=play(LEGACY),fresh=play(DEFAULT),sample=runtime.createMusicFrame()
+  const livePace=[],preparedPace=[]
+  for(let i=0;i<720;i++){
+    const time=i/60
+    const music=sample("synthetic",time,1/60,true,false,{kick:kick(time),pres:.25,air:.3,low:.2},
+      {beat:i%30===0,kick:kick(time),snare:0,shimmer:0,swell:0})
+    const reading=read(time*1000,buffer)
+    legacy(reading,music,1/60,liveOut)
+    fresh(reading,music,1/60,preparedOut)
+    if(i>60){livePace.push(liveOut.pace.value);preparedPace.push(preparedOut.pace.value)}
+  }
+  const describe=xs=>({range:Math.max(...xs)-Math.min(...xs),
+    travel:xs.slice(1).reduce((total,x,i)=>total+Math.abs(x-xs[i]),0)})
+  const prior=describe(livePace),prepared=describe(preparedPace)
+  assert.ok(prepared.range>prior.range,"prepared song range must not collapse")
+  assert.ok(prepared.travel>0,"prepared motion keeps changing")
+  assert.ok(preparedPace.some((value,i)=>Math.abs(value-livePace[i])>.4),"the control catches an accidental live-first row")
+  t.diagnostic("Synthetic bass; live "+JSON.stringify(prior)+", prepared "+JSON.stringify(prepared))
+})

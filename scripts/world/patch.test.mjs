@@ -1,28 +1,28 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import {DRIVES,REST,SEA,UNISON,blank,check,play} from "../../runtime/world/core/patch.mjs"
+import {DRIVES,REST,DEFAULT,LEGACY,SEA,UNISON,blank,check,patchFor,play} from "../../runtime/world/core/patch.mjs"
 import {blank as blankReading,reader} from "../../runtime/world/core/reading.mjs"
 import {score} from "../../runtime/world/core/score.mjs"
 
 const good=SEA[0]
-const edit=(props={},cycle={})=>({...good,...props,cycle:{...good.cycle,...cycle}})
+const edit=(props={})=>({...good,...props})
 test("validate replayable patch data strictly by the published drive",()=>{
   assert.deepEqual(check(JSON.parse(JSON.stringify(SEA)),DRIVES),SEA)
   assert.deepEqual(check(JSON.parse(JSON.stringify(UNISON)),DRIVES),UNISON)
   assert.deepEqual(check([]),[])
   for(const patch of [
     null,{},[edit({drive:"flap"})],[edit({kind:"cycle"})],[good,good],
-    [edit({}, {lane:"beat"})],[edit({}, {shape:"pulse"})],[edit({}, {sizes:[]})],
-    [edit({}, {sizes:["tap","tap"]})],[edit({}, {sizes:["half-bar"]})],
-    [edit({}, {spread:"random"})],[edit({land:-.001})],[edit({land:1.001})],[edit({land:NaN})],
+    [edit({from:["tap"]})],[edit({shape:"pulse"})],[edit({sizes:[]})],
+    [edit({sizes:["tap","tap"]})],[edit({sizes:["half-bar"]})],
+    [edit({spread:"random"})],[edit({land:-.001})],[edit({land:1.001})],[edit({land:NaN})],
     [edit({pull:0})],[edit({pull:Infinity})],[edit({pull:61})],
     [Object.create(good)],[{...good,get land(){throw Error("Must never evaluate getters")}}],
   ]) assert.throws(()=>check(patch),RangeError)
   assert.throws(()=>check([good],{stroke:{kind:"scalar",rest:0}}),RangeError)
-  const changed=edit({}, {sizes:["tap"]})
+  const changed=edit({sizes:["tap"]})
   const step=play([changed])
-  changed.cycle.sizes.push("bar")
-  assert.equal(step(song(120,4)(1000),1,blank()).stroke.count,1)
+  changed.sizes.push("bar")
+  assert.equal(step(song(120,4)(1000),null,1,blank()).stroke.count,1)
 })
 const makePulse=(bpm,meter)=>({beats:Array.from({length:120},(_,i)=>Math.round(i*60000/bpm)),bars:Array.from({length:120/meter},(_,i)=>i*meter)})
 const song=(bpm,meter,pulse=makePulse(bpm,meter))=>reader(score("fixture",120000,[],undefined,{pulse}))
@@ -33,7 +33,7 @@ test("aligned phases are continuous across a beat and a bar in four, three and s
   const readOut=blankReading(),out=blank(),step=play(SEA)
   for(const meter of [4,3,6]){
     const at=song(120,meter)
-    const songAt=ms=>step(at(ms,readOut),1/60,out)
+    const songAt=ms=>step(at(ms,readOut),null,1/60,out)
     const compare=(event,eventKind)=>{
       songAt(event-.125)
       const before=out.stroke.cycles.slice(0,out.stroke.count).map(c=>[c.id,c.phase])
@@ -65,9 +65,9 @@ test("cycle phases stay continuous at pickup downbeats and when the last tracked
     const bars=Array.from({length:4},(_,i)=>pickup+i*meter)
     const at=song(bpm,meter,{beats,bars})
     for(const event of [bars[0],bars.at(-1),bars.at(-1)+meter,bars.at(-1)+2*meter]){
-      const before=step(at(beats[event]-.01,buffer),1/60,out).stroke
+      const before=step(at(beats[event]-.01,buffer),null,1/60,out).stroke
       const phases=before.cycles.slice(0,before.count).map(c=>[c.id,c.phase])
-      const after=step(at(beats[event]+.01,buffer),1/60,out)
+      const after=step(at(beats[event]+.01,buffer),null,1/60,out)
       assert.equal(phases.length,after.stroke.count,"same cycles across the downbeat")
       for(const [id,phase] of phases)
         assert.ok(circular(phase,cycle(after,id).phase)<.001,`discontinuous ${id}: ${bpm}/${meter} pickup ${pickup} event ${event}`)
@@ -77,19 +77,19 @@ test("cycle phases stay continuous at pickup downbeats and when the last tracked
 
 test("timing follows the prepared thinned tap rather than raw beat; no meter adds no cycles",()=>{
   const pulse=makePulse(180,4),at=song(180,4,pulse),out=blank(),step=play(SEA)
-  step(at(pulse.beats[5]),1/60,out)
+  step(at(pulse.beats[5]),null,1/60,out)
   within(cycle(out,"tap").phase,.5)
   within(cycle(out,"tap").period,2/3)
   within(cycle(out,"bar").phase,.25)
   assert.equal(cycle(out,"bar").taps,2)
-  step(at(pulse.beats[6]),1/60,out)
+  step(at(pulse.beats[6]),null,1/60,out)
   assert.equal(cycle(out,"tap").phase,0)
   assert.equal(cycle(out,"bar").phase,.5)
   assert.equal(cycle(out,"two-taps").phase,.5)
-  step(at(pulse.beats[118]),1/60,out)
+  step(at(pulse.beats[118]),null,1/60,out)
   within(cycle(out,"tap").period,2/3,.003)
   assert.equal(cycle(out,"bar").taps,2)
-  step(song(180,4,{...pulse,bars:[]})(4000),1/60,out)
+  step(song(180,4,{...pulse,bars:[]})(4000),null,1/60,out)
   assert.equal(out.stroke.count,1)
   assert.equal(cycle(out,"tap").taps,1)
 })
@@ -98,18 +98,18 @@ test("lock eases; a missing reading, missing tap, or unsteady grid immediately g
   const step=play(SEA),out=blank(),at=song(120,4)
   const on=at(4000)
   assert.equal(on.steady,1)
-  step(on,1/60,out)
+  step(on,null,1/60,out)
   assert.ok(0<out.stroke.lock&&out.stroke.lock<1)
-  for(let i=0;i<120;i++)step(on,1/60,out)
+  for(let i=0;i<120;i++)step(on,null,1/60,out)
   assert.ok(out.stroke.lock>.9999)
   for(const absent of [null,reader(score("none",5000,[]))(4000),{...on,steady:0}]){
-    step(on,1/60,out)
+    step(on,null,1/60,out)
     assert.ok(out.stroke.lock>0)
-    step(absent,1/60,out)
+    step(absent,null,1/60,out)
     assert.equal(out.stroke.lock,REST.stroke.lock)
   }
-  step(on,1/60,out)
-  assert.equal(play([])(on,1/60,out).stroke.lock,0)
+  step(on,null,1/60,out)
+  assert.equal(play([])(on,null,1/60,out).stroke.lock,0)
 })
 
 test("steps reuse the frame, bank and slots even across nulls, meter changes and backward playback",()=>{
@@ -117,10 +117,111 @@ test("steps reuse the frame, bank and slots even across nulls, meter changes and
   const at=song(120,6),at2=song(120,4)
   for(let i=0;i<1000;i++){
     const reading=i%3===0?null:(i%3===1?at:at2)(8000-i)
-    assert.equal(step(reading,1/60,out),out)
+    assert.equal(step(reading,null,1/60,out),out)
     assert.equal(out.stroke,stroke)
     assert.equal(out.stroke.cycles,bank)
     for(let j=0;j<slots.length;j++)assert.equal(bank[j],slots[j])
     assert.equal(out.stroke.spread,"unison")
+  }
+})
+
+const live=(overrides={})=>({beat:false,count:0,reset:false,pulse:.32,accent:.17,kick:.4,bass:.22,mid:.3,air:.31,energy:.4,...overrides})
+const near=(since,until,count)=>({since,until,count,phase:0})
+const hits=(since,until,count,last=.7)=>({...near(since/1000,until/1000,count),last,next:0})
+const named=["palace","orrery","arbor","cetacean","pollinator"]
+
+test("both shipped looks are replayable and extension to a new drive does not change play",()=>{
+  assert.deepEqual(check(JSON.parse(JSON.stringify(DEFAULT))),DEFAULT)
+  assert.deepEqual(check(JSON.parse(JSON.stringify(LEGACY))),LEGACY)
+  assert.equal(patchFor("not-a-table"),DEFAULT)
+  assert.equal(patchFor("legacy"),LEGACY)
+  assert.equal(patchFor("unison"),UNISON)
+  const custom={...DRIVES,echo:{kind:"event",rest:0},glow:{kind:"level",rest:.2},sweep:{kind:"cycle",rest:0}}
+  const rows=[{drive:"echo",from:["mid","live.beat"]},{drive:"glow",from:["register","live.air"]},{...good,drive:"sweep"}]
+  const out=blank(custom), step=play(rows,custom)
+  const reading=song(120,4)(1000)
+  Object.assign(reading,{mid:hits(20,200,2),register:.42})
+  step(reading,live(),1/60,out)
+  assert.deepEqual(out.echo,{source:"mid",since:20,until:200,count:2,fresh:false,strength:.7})
+  assert.equal(out.glow.value,.42)
+  assert.ok(out.sweep.count>0)
+  assert.equal(out.stroke.count,0,"omitted drives stay at rest")
+  for(const row of [
+    {drive:"echo",from:[]},{drive:"echo",from:["mid","mid"]},{drive:"echo",from:["unknown"]},
+    {drive:"echo",from:["bass"]},{drive:"echo",from:["mid"],ease:1},
+    {drive:"glow",from:["register","low"]},{drive:"glow",from:["live.bass"],value:NaN},
+    {drive:"echo",from:["mid",["low"]]},
+    {drive:"echo",from:Object.assign(["mid"],{extra:true})},
+  ])assert.throws(()=>check([row],custom),RangeError)
+})
+
+test("prepared event counts, source switching, lost grids and seeks use the stated fallback",()=>{
+  const out=blank(), step=play(DEFAULT)
+  const frame=live({beat:true,count:1}), sTo=song(120,4)
+  step(null,frame,1/60,out)
+  assert.equal(out.front.source,"live.beat")
+  assert.equal(out.front.fresh,true,"initial no-score live input keeps the old edge")
+  assert.equal(out.front.strength,frame.accent)
+  assert.equal(out.palace.source,"live.pulse")
+  assert.equal(out.palace.strength,frame.pulse)
+  const reading=song(120,4)(1950)
+  reading.low=hits(5,30,3)
+  step(reading,frame,1/60,out)
+  assert.equal(out.front.source,"tap")
+  assert.equal(out.front.fresh,false)
+  const later=song(120,4)(2020)
+  later.low=hits(20,100,4)
+  step(later,frame,1/60,out)
+  assert.equal(out.front.since,20)
+  assert.equal(out.front.fresh,true)
+  for(const key of named){
+    assert.equal(out[key].source,"bar")
+    assert.equal(out[key].fresh,true)
+    assert.equal(out[key].since,20)
+  }
+  step(later,frame,1/60,out)
+  assert.equal(out.front.fresh,false)
+  step({...later,steady:0},frame,1/60,out)
+  assert.deepEqual(out.front,{source:"low",since:20,until:100,count:4,fresh:false,strength:.7})
+  step({...later,steady:0,low:hits(10,100,5)},frame,1/60,out)
+  assert.equal(out.front.fresh,true)
+  step(null,frame,1/60,out)
+  assert.equal(out.front.fresh,false,"returning to live within the same song must not emit an old edge")
+  step(later,frame,1/60,out)
+  step(sTo(200),live({reset:true}),1/60,out)
+  assert.equal(out.front.fresh,false)
+  step(sTo(9600),live({reset:true}),1/60,out)
+  assert.equal(out.front.fresh,false)
+  step(sTo(10500),live(),1/60,out)
+  assert.equal(out.front.fresh,true,"only one observation can be fresh between reported counts")
+})
+
+test("a level eases across source changes, but legacy passes every filtered band unchanged",()=>{
+  const out=blank(),step=play(DEFAULT),old=blank(),legacy=play(LEGACY),sample=song(120,4)(1000)
+  step(null,live(),1/60,out)
+  assert.equal(out.pace.value,.22)
+  sample.bass=.88
+  step(sample,live(),1/60,out)
+  assert.equal(out.pace.source,"bass")
+  assert.ok(out.pace.value>.22&&out.pace.value<.88)
+  for(let i=0;i<300;i++)step(sample,live(),1/60,out)
+  assert.equal(out.pace.value,.88)
+  step(null,live(),1/60,out)
+  assert.equal(out.pace.source,"live.bass")
+  assert.ok(out.pace.value>.22&&out.pace.value<.88)
+  for(let tick=0;tick<600;tick++){
+    const bass=(1+Math.cos(tick*.31))*.24
+    legacy(sample,live({bass,reset:tick===240||tick===400}),1/60,old)
+    assert.equal(old.pace.value,bass)
+    assert.equal(old.stroke.lock,0)
+  }
+})
+
+test("all drive objects are reused across live, prepared, absent, seek and source switches",()=>{
+  const out=blank(),step=play(DEFAULT),held=Object.entries(out),readerOut=blankReading()
+  const at=song(120,4)
+  for(let i=0;i<1000;i++){
+    step(i%3?at(9000-i,readerOut):null,live({count:i,reset:i%7===0}),1/60,out)
+    for(const [id,slot] of held) assert.equal(out[id],slot)
   }
 })

@@ -4,7 +4,7 @@
  * (a THREE.Group whose origin is the star) and returns
  *   update(t, music, cameraLocal, cue = null, tier = 2, variation = 0)
  *   cue {age in [-2.4,4.8), strength 0..1} drives a stateless eclipse encounter; null = rest.
- * t: seconds. music: {bass, mid, air, energy, pulse}, smoothed 0..1.
+ * t: seconds. music: {bass, mid, air, energy, drives}, smoothed 0..1.
  * cameraLocal: THREE.Vector3, camera position relative to parent.
  *
  * Units: photosphere radius 4. Nothing extends past reach 12.
@@ -31,7 +31,7 @@
  *   mid     swells prominences and the corona streamers
  *   air     sparkles the fine ticks and the moon limbs
  *   energy  breathes the overall brightness
- *   pulse   a rising edge (crossing 0.5) emits one wavefront from the core
+ *   orrery  a named event emits one wavefront from the core
  */
 (function () {
   'use strict';
@@ -501,7 +501,7 @@
     }
 
     // Per-frame state: the integrated phase, and the last pulse onset.
-    let boil = 0, last = null, prevPulse = 0, onsetT = -1000, onsetS = 0;
+    let boil = 0, last = null, prevPulse = 0, prepared = false, onsetT = -1000, onsetS = 0;
 
     // Encounter cue, a pure function of (age, strength): closes the disc over the sun for
     // age -2.4..0, reveals a hot limb at 0, sends a glint out the hoops, and is exactly
@@ -530,7 +530,7 @@
       const m = music || {};
       const now = Number.isFinite(t) ? t : 0;
       const bass = unit(m.bass), mid = unit(m.mid), air = unit(m.air);
-      const energy = unit(m.energy), pulse = unit(m.pulse);
+      const energy = unit(m.energy), event = m.drives?.orrery, pulse = unit(event?.strength);
 
       const dt = last === null ? 0 : Math.min(0.1, Math.max(0, now - last));
       last = now;
@@ -540,11 +540,15 @@
 
       // A rising edge through 0.5 is one onset. The wavefront is ring-shaped, so it
       // never washes over the whole frame.
-      if (pulse >= 0.5 && prevPulse < 0.5 && now - onsetT > 0.35) {
-        onsetT = now;
-        onsetS = 0.5 + 0.5 * pulse;
+      if(event?.source?.startsWith("live.")){
+        if(!prepared && pulse>=.5 && prevPulse<.5 && now-onsetT>.35){
+          onsetT=now; onsetS=.5+.5*pulse;
+        }
+        prevPulse=pulse; prepared=false;
+      }else if(event?.source){
+        if(event.fresh){onsetT=now-event.since/1000; onsetS=.5+.5*pulse;}
+        prepared=true;
       }
-      prevPulse = pulse;
 
       U.uTime.value = now;
       U.uBoil.value = boil;

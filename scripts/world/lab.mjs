@@ -10,7 +10,7 @@ import { chromium } from "playwright-core"
 import { createHash } from "node:crypto"
 import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
-import { labPatch, replaySheet } from "./lab-patch.mjs"
+import { labPatch, labPatchNames, replaySheet, snapshotDrives } from "./lab-patch.mjs"
 import { createScores } from "../../recording-score.js"
 import { arrange, perform } from "../../runtime/world/core/migration.mjs"
 import { direction, present } from "../../runtime/world/core/direction.mjs"
@@ -35,7 +35,7 @@ const [width,height]=size.split("x").map(Number), seconds=Number(secondsArg), ti
 if (!file || ![width,height,seconds,tier,seed].every(Number.isSafeInteger) ||
     !/^[0-9]+x[0-9]+$/.test(size) || width<100 || height<100 || width*height>4200000 ||
     seconds<1 || seconds>(process.env.LONG_FLIGHT==="1"?300:60) || tier<0 || tier>3 || !["base","directed","reduced","live","candidate","unscored","shifted"].includes(variant))
-  throw Error("[WORLD_PATCH=sea|unison|none] npm run world:lab -- FILE [startSeconds|auto] [1..60 seconds] [390x844] [directed|base|reduced|live|candidate|unscored|shifted] [tier 0..3] [seed]")
+  throw Error("[WORLD_PATCH="+labPatchNames+"] npm run world:lab -- FILE [startSeconds|auto] [1..60 seconds] [390x844] [directed|base|reduced|live|candidate|unscored|shifted] [tier 0..3] [seed]")
 
 const ff=(args)=>execFileSync("ffmpeg",["-v","error","-nostdin",...args],{maxBuffer:64*1024*1024})
 const raw=resume?null:ff(["-i",file,"-ac","1","-ar","8000","-f","s16le","-"])
@@ -135,7 +135,7 @@ try {
   // The live shell never fetches or instantiates the experimental school.
   if(variant!=="live" && encounter!=="eclipse" && encounter!=="migration")
     await page.addInitScript({path:"public/passage-school.js"})
-  await page.addInitScript({content:`window.dispatchCommand=(${dispatchCommand});window.recordGestures=(${recordGestures})`})
+  await page.addInitScript({content:`window.dispatchCommand=(${dispatchCommand});window.recordGestures=(${recordGestures});window.snapshotDrives=(${snapshotDrives})`})
   await page.addInitScript(({n,tier,variant})=>{
     Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296)
     window.labHost={
@@ -161,9 +161,9 @@ try {
       const {reader}=await import("/api/direction-v1/reading.mjs")
       const read=reader(sheet)
       labHost.reading=(id,seconds,out)=>id===track.id?read(seconds*1000,out):null
-      labHost.stroke=(phase,tapPhase,lock,tick)=>{
+      labHost.stroke=(phase,tapPhase,lock,tick,drives)=>{
         if(tick!==strokes.length)throw Error("Missing stroke tick at "+tick)
-        strokes.push({tick,phase,tapPhase,lock})
+        strokes.push({tick,phase,tapPhase,lock,drives:window.snapshotDrives(drives)})
       }
       await rig.setStrokePatch(patch)
     }

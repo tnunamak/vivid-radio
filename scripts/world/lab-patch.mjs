@@ -1,12 +1,27 @@
 import {score} from "../../runtime/world/core/score.mjs"
+import {PATCHES,patchFor} from "../../runtime/world/core/patch.mjs"
 
-// Reports before patch selection replay the free-swimming sea they recorded.
+export const labPatchNames=Object.keys(PATCHES).join("|")
+const resolved=name=>typeof name==="string"&&Object.hasOwn(PATCHES,name)?name:"default"
+
+// Reports from before patch selection replay the legacy sea they recorded.
 export function labPatch(requested, previous, resume) {
-  const saved=previous && (previous.patch??"none")
-  const selected=requested??saved??"sea"
-  if(!["sea","unison","none"].includes(selected))throw RangeError("WORLD_PATCH must be sea, unison or none")
-  if(resume && selected!==saved)throw Error("A checkpoint resumes with its original patch; use REPLAY for a paired film")
+  const saved=previous?resolved(previous.patch??"legacy"):null
+  const selected=resolved(requested??saved??"default")
+  if(resume && (saved===null || patchFor(selected)!==patchFor(saved)))
+    throw Error("A checkpoint resumes with its original patch; use REPLAY for a paired film")
   return selected
+}
+
+// The simulation reuses its frame and slots. Save only the diagnostic values
+// so a later tick can never change a recorded source or edge.
+export function snapshotDrives(drives){
+  const entries=Object.entries(drives??{})
+  if(!entries.length)throw Error("Lab tick did not provide its drive frame")
+  return Object.fromEntries(entries.map(([name,drive])=>[
+    name,{source:typeof drive?.source==="string"?drive.source:null,
+      ...(typeof drive?.fresh==="boolean"?{fresh:drive.fresh}:{})}
+  ]))
 }
 
 export function replaySheet(saved, recording) {
