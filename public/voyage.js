@@ -10,7 +10,7 @@ window.createVoyage = function (THREE, scene) {
   const V = THREE.Vector3;
   const flight=window.createPilot(THREE);
   const {origin,velocity,brake,resumeTour,toggleHover}=flight;
-  let music = Object.freeze({bass:0,mid:0,air:0,energy:0,pulse:0,count:0});
+  let music = Object.freeze({drives:null});
   const crossing=window.createCrossing?.(THREE,scene);
   const field = {
     tide:{value:crossing?.wave??new THREE.Vector4(0,0,0,-100)},
@@ -65,7 +65,7 @@ window.createVoyage = function (THREE, scene) {
     offset.subVectors(target.position,camera.position).normalize();
     framing.value.set(offset.x,offset.y,offset.z,Math.min(1,.6*sum+.7*quiet));
   }
-  const current={wave:field.tide.value,power:0,gather:0};
+  const current={wave:field.tide.value,power:0,gather:0,gathering:false};
   const smooth = (value,goal,rate,dt) => value+(goal-value)*(1-Math.exp(-rate*dt));
   const wrap = (x,length) => x-length*Math.floor(x/length+.5);
   const seed = n => { const k=Math.sin(n*35.13+7.01)*46131.72; return k-Math.floor(k); };
@@ -309,7 +309,7 @@ window.createVoyage = function (THREE, scene) {
   const accents=new THREE.Vector3();
   field.accents={value:accents};
   field.fronts={value:fronts};
-  field.rhythm={value:new THREE.Vector4()};
+  field.rhythm={value:new THREE.Vector2()};
   let slot=0;
   function soundtrack(dt){
     if(music.reset || dt<=0 || !music.playing){
@@ -335,7 +335,7 @@ window.createVoyage = function (THREE, scene) {
       if(f.w>28)f.w=-100;
       f.set(births[i].x-origin.x,births[i].y-origin.y,births[i].z-origin.z,f.w);
     }
-    field.rhythm.value.set(Math.max(music.kick,pilot.contact),music.snare,music.shimmer,music.swell);
+    field.rhythm.value.set(Math.max((music.drives?.['voyage.wakeKick']?.value??0),pilot.contact),(music.drives?.['voyage.wakeSwell']?.value??0));
   }
   function pressureAt(p,incomingOnly=false){
     if(incomingOnly)return crossing?.pressure(p)??0;
@@ -360,7 +360,7 @@ window.createVoyage = function (THREE, scene) {
       return (1.-.78*clear)*(1.-.68*farBank)*(1.-.52*framing.w);
     }
     uniform vec3 accents;
-    uniform vec4 fronts[3],rhythm,chorus,tide,timbre;
+    uniform vec4 fronts[3],chorus,tide,timbre;uniform vec2 rhythm;
     float tideAt(vec3 p){
       float d=distance(p,tide.xyz)-tide.w;
       return timbre.x*exp(-.089*d*d);
@@ -529,8 +529,8 @@ window.createVoyage = function (THREE, scene) {
     if(!steps)return;
     sampleAge-=steps/24;
     history.copyWithin(4*steps,0,history.length-4*steps);
-    history[0]=255*music.bass;history[1]=255*music.mid;
-    history[2]=255*music.air;history[3]=255*(music.accent??music.pulse);
+    history[0]=255*(music.drives?.['voyage.wakeLow']?.value??0);history[1]=255*(music.drives?.['voyage.wakeVoice']?.value??0);
+    history[2]=255*(music.drives?.['voyage.wakeAir']?.value??0);history[3]=255*(music.drives?.['voyage.wakeAccent']?.value??0);
     for(let i=1;i<steps;i++)history.copyWithin(i*4,0,4);
     score.needsUpdate=true;
   }
@@ -576,7 +576,7 @@ window.createVoyage = function (THREE, scene) {
     vec3 sky=mix(vec3(.09,.42,.71),vec3(1.,.33,.13),key);
     float day=dot(n,sunlight);
     float band=sin(52.*n.y+3.*sin(6.*n.x+clock*.09)+sin(n.z*17.-clock*.12));
-    col=vec3(.014,.018,.062)+sky*(.07+.11*band+.15*rhythm.w+.43*max(0.,day))*smoothstep(-.04,.28,day);
+    col=vec3(.014,.018,.062)+sky*(.07+.11*band+.15*rhythm.y+.43*max(0.,day))*smoothstep(-.04,.28,day);
     col+=sky*pow(max(0.,1.-abs(day)),13.)*.39;
     alpha=.86*glow*(1.-smoothstep(.978,1.,dist));
   `,false,true);
@@ -630,14 +630,15 @@ window.createVoyage = function (THREE, scene) {
     bounds.radius=24;
     field.range.value=smooth(field.range.value,tier===0?62:tier===1?76:89,2,dt);
     let count=0;
+    const charge=(music.drives?.['voyage.outpostCharge']?.value??0);
     for(let j=0;j<siteCount;j++){
       const site=neighbours[j];
       bounds.center.subVectors(site.center,origin);
       const d2=bounds.center.lengthSq();
       if(d2>field.range.value**2)continue;
       let life=gardens.get(site.id)||0;
-      if(d2<32**2 && dt>0 && music.energy>.025 && life<1){
-        life=Math.min(1,life+dt*music.energy*.6*(1-d2/1024));
+      if(d2<32**2 && dt>0 && charge>.025 && life<1){
+        life=Math.min(1,life+dt*charge*.6*(1-d2/1024));
         gardens.set(site.id,life);
         if(gardens.size>128)gardens.delete(gardens.keys().next().value);
       }
@@ -762,7 +763,7 @@ window.createVoyage = function (THREE, scene) {
     p=vec3(cos(a)*radius,sin(a)*radius,size*(track*.092+.105*sail));
     p.yz=spin(.28*sin(turn+track*.22))*p.yz;
     float runner=cos(a-turn*1.7+part*1.57);
-    glow=(.2+.32*life+pow(max(0.,runner),56.)*(1.5+rhythm.y)+fire*1.6)*falloff;
+    glow=(.2+.32*life+pow(max(0.,runner),56.)*1.5+fire*1.6)*falloff;
     st=vec2(u+turn*.014,v);
   `,`
     float edge=pow(abs(2.*v-1.),5.);
@@ -778,7 +779,7 @@ window.createVoyage = function (THREE, scene) {
     p=position*vec3(.036,h,.051)*size;
     p.y+=size*(1.22+h*.5);
     p.xy=spin(a)*p.xy;
-    glow=(.25+.9*accent+fire+rhythm.z*.7)*falloff;
+    glow=(.25+.9*accent+fire)*falloff;
   `,`
     col=mix(vec3(.08,.13,.25),vec3(1.,.68,.26),smoothstep(.64,.95,v))*glow;
     alpha=.97;
@@ -881,9 +882,11 @@ window.createVoyage = function (THREE, scene) {
   // Near field: pinprick stars pulled into a loose spiral by each pulse.
   const count=5600, dustGeo=new THREE.BufferGeometry();
   dustGeo.setAttribute('position',new THREE.BufferAttribute(Float32Array.from({length:count*3},(_,i)=>seed(i)*62-31),3));
+  field.moteStir={value:0};
   const dust=new THREE.Points(dustGeo,new THREE.ShaderMaterial({
     uniforms:field, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
     vertexShader:common+`
+      uniform float moteStir;
       varying float strength, hue;
       void main(){
         vec3 p=mod(position-origin+31.,62.)-31.;
@@ -893,10 +896,11 @@ window.createVoyage = function (THREE, scene) {
         vec3 away=(p-swimmer)/max(.1,distanceToBell);
         p+=away*(1.-smoothstep(.7,5.,distanceToBell))*(rhythm.x*.61-.16-.34*arc.y);
         p+=.39*vec3(sin(clock*.7+p.y),cos(clock*.47+p.z),cos(clock*.6+p.x));
+        if(moteStir>0.)p+=moteStir*.23*vec3(sin(clock*1.07+p.z),cos(clock*.93+p.x),sin(clock*.81+p.y));
         p.xy=spin(.055*wave)*p.xy;
         p+=normalize(p+vec3(.001))*wave*.48;
         vec4 eye=modelViewMatrix*vec4(p,1.);
-        strength=(.25+.75*atmosphere(p))*(1.-smoothstep(21.,30.,length(p)))*smoothstep(.6,3.,-eye.z)*(.28+.4*hue+air*.64+wave*.95+rhythm.z*hue*.52);
+        strength=(.25+.75*atmosphere(p))*(1.-smoothstep(21.,30.,length(p)))*smoothstep(.6,3.,-eye.z)*(.28+.4*hue+air*.64+wave*.95);
         gl_PointSize=clamp((7.+hue*37.+wave*26.)/max(1.,-eye.z),1.3,24.);
         gl_Position=projectionMatrix*eye;
       }`,
@@ -973,22 +977,24 @@ window.createVoyage = function (THREE, scene) {
     soundtrack(dt);
     if(pilot.sun)field.sunlight.value.copy(pilot.sun);
     remember(dt);
-    const manual=flight.step(t,dt,music.bass,pilot,steering,music.drives?.pace);
+    const manual=flight.step(t,dt,(music.drives?.['pilot.contactBass']?.value??0),pilot,steering,music.drives?.pace,music.drives?.["lead.height"]);
     pilot.contact=flight.impact;
     field.glide.value=flight.glide;
     for(const animal of mounts)if(pilot.mount===animal || animal.departure>0)swim(animal,t,dt);
     if(dt>0 && wave>waveAt){waveAt=wave;rippleOrigin.copy(flight.stagedOrigin);}
     field.source.value.subVectors(rippleOrigin,flight.stagedOrigin);
     field.front.value=waveAt<0?-10:(t-waveAt)*8.4;
-    field.clock.value=t;field.low.value=music.bass;field.voice.value=music.mid;
-    field.air.value=music.air;field.pulse.value=music.pulse;
+    field.clock.value=t;field.low.value=(music.drives?.['voyage.waterLow']?.value??0);field.voice.value=(music.drives?.['voyage.waterVoice']?.value??0);
+    field.air.value=(music.drives?.['voyage.waterAir']?.value??0);field.pulse.value=(music.drives?.['voyage.waterPulse']?.value??0);
     orchard.geometry.instanceCount=tier===0?6*96:tier===1?6*144:6*216;
     horizon.visible=tier>0;
+    field.moteStir.value=music.drives?.["motes.stir"]?.value??0;
     dustGeo.setDrawRange(0,tier===0?2600:count);
     streamers.visible=dt>0 && velocity.lengthSq()>.4 && (pilot.following || manual || steering);
     field.wakeSize.value=pilot.mount?pilot.mount.span*.36:1.35;
     const migration=intent?.migration;
     crossing?.update(t,music,tier,migration,origin,velocity,chorus.y*Math.max(0,1-chorus.x/3.6));
+    current.gathering=field.fan.value<0;
     current.power=field.timbre.value.x;current.gather=field.timbre.value.w;
     stage(t,camera,dt,intent,tier);
     for(const [i,body] of landmarks.entries()){
@@ -1004,7 +1010,8 @@ window.createVoyage = function (THREE, scene) {
       flowers.update(origin,pilot.center,field.visitor.value,music,dt,pressureAt);
       bloom?.(t,music,tier,flowers.sites);
     }
-    updateMigration(t,flight.glide,dt,tier,origin,pilot.center,velocity,field.visitor.value,music.bass,flowers?.sites);
+    updateMigration(t,flight.glide,dt,tier,origin,pilot.center,velocity,field.visitor.value,(music.drives?.['flock.flow']?.value??0),flowers?.sites,
+      music.drives?.['migration.finBend']?.value??0,music.drives?.['migration.glowAccent']?.value??0);
     stream(camera,dt,tier);
   }
   // Signed optical depth at the eye. This is the same surface used by

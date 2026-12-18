@@ -149,12 +149,14 @@
     const silk=makeSilk(T,scene,clock);
     function update(t,dt,camera,frame,wave,steering,tier,intent,arc){
       music=frame;stream();
-      flight.step(t,dt,music.bass,pilot,steering);pilot.contact=flight.impact;
+      const drives=frame.drives;
+      const glow=drives?.["orchard.glow"]?.value ?? 0, sap=drives?.["orchard.sap"]?.value || 0;
+      flight.step(t,dt,drives?.["orchard.flight"]?.value ?? 0,pilot,steering);pilot.contact=flight.impact;
       const m=intent?.migration;
       cheer*=Math.exp(-dt*.96);
       release=(m?.release||0)*(m?.prominence||0);
-      travel+=dt*(1+.28*music.bass+.24*(arc?.build||0));
-      clock.value.set(t,music.bass,release+cheer*.55,music.air);
+      travel+=dt*(1+.28*(drives?.["orchard.travel"]?.value ?? 0)+.24*(arc?.build||0));
+      clock.value.set(t,glow,release+cheer*.55,drives?.["orchard.air"]?.value ?? 0);
       visible.length=0;
       for(const b of active.values()){
         const {mesh,base,site:s}=b;
@@ -208,7 +210,7 @@
         }
         b.displacement.copy(b.offset).applyQuaternion(b.inverse).multiplyScalar(1/s.scale);
         const style=b.design;
-        b.mesh.material.uniforms.orchardMood.value.w=clamp(.5*music.bass+.5*release);
+        b.mesh.material.uniforms.orchardMood.value.w=clamp(.5*glow+.5*release);
         const pace=style?.pace??1;
         const trip=travel*pace/8.5+s.phase;
         const cradle=local.subVectors(b.attachment,origin);
@@ -220,7 +222,7 @@
           if(hasPollen(age,trip,pace))h.delivered=t;
         }
         const growth=h.delivered?ease((t-h.delivered)/1.4)*(1-ease((t-h.delivered-4.5)/3.5)):0;
-        b.sap.set(music.kick||0,growth,star.power,s.gold);
+        b.sap.set(sap,growth,star.power,s.gold);
 
         if(b.distance<60){
           calyx.add(cradle,s,style,age,tier);

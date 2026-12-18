@@ -44,7 +44,7 @@ test("wrong recordings, bad scores and unavailable analysis leave live audio in 
 })
 
 
-test("one active worker, eight waiting jobs, shared calls and queued mastering re-decodes",async()=>{
+test("one active worker, eight waiting jobs, shared calls and queued mastering re-decodes",{timeout:20000},async()=>{
   const reads=[]
   const get=createScores(file=>new Promise(resolve=>{reads.push(resolve)}),()=>{})
   const file="package.json"
@@ -57,7 +57,9 @@ test("one active worker, eight waiting jobs, shared calls and queued mastering r
   const pcm=Buffer.alloc(16000), master=get("master",file,pcm)
   // Let all seven metadata reads and the mastering request reach the queue.
   // A later overflow can never jump ahead of requests that are already waiting.
-  await new Promise(resolve=>setTimeout(resolve,30))
+  // Each request reads the disk before it queues. On a busy machine 30 ms was
+  // too short: the overflow request queued and this test waited for ever.
+  await new Promise(resolve=>setTimeout(resolve,400))
   assert.equal(await get("overflow",file),null)
   assert.equal(reads.length,1)
   reads[0](Buffer.alloc(16000))

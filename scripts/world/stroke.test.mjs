@@ -92,10 +92,10 @@ test("missing reading, missing pulse and unsteady music retain the old free phas
     for(let i=0;i<600;i++){
       const r=scenario==="missing"?null:read(i*1000*dt,buffer)
       if(scenario==="unsteady")r.steady=0
-      patch(r,null,dt,out)
-      assert.equal(out.stroke.lock,0)
       const m=mid(i)
-      body.step(origin,velocity,i*dt,dt,{mid:m,drives:out},jellyStroke)
+      patch(r,{mid:m},dt,out)
+      assert.equal(out.stroke.lock,0)
+      body.step(origin,velocity,i*dt,dt,{drives:out},jellyStroke)
       for(let id=0;id<N;id++){
         predicted[id]+=dt*(1.95+.41/(.3+radius(id)))*(1+.2*m)
         assert.equal(body.body(id).phase,predicted[id],scenario+" tick "+i+" swimmer "+id)

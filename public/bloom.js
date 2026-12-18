@@ -55,7 +55,7 @@ window.createBloomField=function(THREE){
       const arrival=Math.min(1,pressure(s.position))
       const feed=Math.min(1,s.visits*.24)
       s.visits=0
-      const intake=music.mid*(1-s.gene)+music.bass*s.gene
+      const intake=(music.drives?.['bloom.vocalIntake']?.value??0)*(1-s.gene)+(music.drives?.['bloom.lowIntake']?.value??0)*s.gene
       s.nectar=THREE.MathUtils.clamp(s.nectar+dt*((.045+.37*intake)*(1-s.nectar)-feed*.58),0,1)
       // Visitors disturb the bud, the passing shoal draws out its colour.
       const excitation=Math.min(1,arrival*.82+near*.78+feed*.52)

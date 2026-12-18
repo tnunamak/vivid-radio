@@ -4,7 +4,7 @@
  * (a THREE.Group whose origin is the star) and returns
  *   update(t, music, cameraLocal, cue = null, tier = 2, variation = 0)
  *   cue {age in [-2.4,4.8), strength 0..1} drives a stateless eclipse encounter; null = rest.
- * t: seconds. music: {bass, mid, air, energy, drives}, smoothed 0..1.
+ * t: seconds. music: named drives, smoothed 0..1.
  * cameraLocal: THREE.Vector3, camera position relative to parent.
  *
  * Units: photosphere radius 4. Nothing extends past reach 12.
@@ -527,10 +527,10 @@
     }
 
     return function update(t, music, cameraLocal, cue = null, tier = 2, variation = 0) {
-      const m = music || {};
+      const drives = music?.drives;
       const now = Number.isFinite(t) ? t : 0;
-      const bass = unit(m.bass), mid = unit(m.mid), air = unit(m.air);
-      const energy = unit(m.energy), event = m.drives?.orrery, pulse = unit(event?.strength);
+      const bass = unit(drives?.["orrery.turbulence"]?.value), mid = unit(drives?.["orrery.color"]?.value), air = unit(drives?.["orrery.sparkle"]?.value);
+      const energy = unit(drives?.["orrery.brightness"]?.value), event = drives?.orrery, pulse = unit(event?.strength);
 
       const dt = last === null ? 0 : Math.min(0.1, Math.max(0, now - last));
       last = now;

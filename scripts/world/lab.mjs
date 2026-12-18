@@ -99,7 +99,7 @@ if(replay){
   const valid=x=>Number.isFinite(x) && x>=0 && x<=1
   if(![1,2].includes(replay.version) || replay.sheet?.recording!==id || replay.summary?.info?.seed!==seed ||
      !Array.isArray(replay.tape) || replay.tape.length!==ticks || replay.tape.some((s,i)=>
-       s?.time!==frames[i].time || !valid(Math.abs(s.pitch)) || typeof s.hits?.beat!=="boolean" ||
+       s?.time!==frames[i].time || typeof s.hits?.beat!=="boolean" ||
        ["kick","low","air","pres"].some(k=>!valid(s.bands?.[k])) ||
        ["kick","snare","swell","shimmer"].some(k=>!valid(s.hits[k]))))
     throw Error("Replay requires the same recording, seed, time range and valid sensor data")
@@ -190,14 +190,12 @@ try {
       // Record before rendering. Every display schedule consumes the exact
       // same tick inputs, including attacks between two displayed frames.
       const meter=createRhythm()
-      let pitch=0
       for(let i=0;i<frames.length;i++){
         await stops[i]
         sampleBands()
         const time=frames[i].time
         const hits=meter.update(analyser,time,1/60,true,track.id)
-        if(i%10===0)pitch=rig.measurePitch()
-        tape.push({time,bands:{...bands},hits:{...hits},pitch})
+        tape.push({time,bands:{...bands},hits:{...hits}})
         await ctx.resume()
       }
       await done
@@ -222,7 +220,6 @@ try {
     }
     // The no-crossing control keeps the same phrase lighting.
     if(!labHost.direction && !document.documentElement.dataset.encounter)labHost.contour=()=>window.intent?.arc
-    labHost.pitch=tick=>tape[tick].pitch
     // A school-only control must leave the city, surface and sky on the
     // original score. The school normally shares the city's uniform objects.
     // Fork just its two cue inputs. The directed take uses the untouched rig.

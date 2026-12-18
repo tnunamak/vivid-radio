@@ -14,7 +14,8 @@ export type Reading={
   low:Hit,mid:Hit,lift:Hit,
   level:number|null,air:number|null,change:number|null,spark:number|null,bass:number|null,register:number|null,
   /** Low and mid hits per second over the preceding two seconds. No upper bound. */
-  density:number
+  density:number,
+  stir:number|null,slowRegister:number|null
 }
 const near=():Near=>({since:Infinity,until:Infinity,phase:0,count:0})
 const hit=():Hit=>({...near(),last:0,next:0})
@@ -27,7 +28,7 @@ const lanes=new WeakMap<ReadingBuffer,Lanes>()
 export function blank():ReadingBuffer {
   const saved={beat:near(),bar:near(),tap:near()}
   const out={...saved,inBar:0,ofBar:0,barOrdinal:0,tempo:0,steady:0,carried:0,low:hit(),mid:hit(),lift:hit(),
-    level:null,air:null,change:null,spark:null,bass:null,register:null,density:0}
+    level:null,air:null,change:null,spark:null,bass:null,register:null,density:0,stir:null,slowRegister:null}
   const buffer=out as ReadingBuffer
   lanes.set(buffer,saved)
   return buffer
@@ -108,6 +109,29 @@ const within=(at:readonly number[],t:number):boolean=>{
 }
 const EMPTY:readonly number[]=[]
 
+const approach=(from:number,to:number,ms:number,scale:number)=>from+(to-from)*(-Math.expm1(-ms/scale))
+// Store the envelope at density changes to keep reads independent of visit history.
+function densityStir(low:readonly number[],mid:readonly number[]){
+  const changes=new Map<number,number>()
+  for(const lane of [low,mid])for(const t of lane){
+    changes.set(t,(changes.get(t)??0)+.5)
+    changes.set(t+2000,(changes.get(t+2000)??0)-.5)
+  }
+  const at=[...changes.keys()].sort((a,b)=>a-b), starts:number[]=[], targets:number[]=[]
+  let count=0,value=0,last=0,target=0
+  for(const t of at){
+    value=approach(value,target,t-last,2000)
+    count+=changes.get(t)!
+    // Usual measured low/mid hit density is about 0.7–4.2 hits/s.
+    target=unit((count-.7)/(4.2-.7))
+    starts.push(value);targets.push(target);last=t
+  }
+  return (ms:number)=>{
+    const i=upperBound(at,ms)-1
+    return i<0?0:approach(starts[i]!,targets[i]!,ms-at[i]!,2000)
+  }
+}
+
 export function reader(sheet:Score):(timeMs:number,out?:ReadingBuffer)=>ReadingBuffer|null {
   const pulse=sheet.pulse,arc=sheet.arc??[],tone=sheet.tone??[],beats=pulse?.beats??EMPTY,bars=pulse?.bars??EMPTY
   const taps=pulse?tapBeats(pulse):EMPTY,barsAt=bars.map(i=>beats[i]!),typical=commonBar(bars)
@@ -151,6 +175,13 @@ export function reader(sheet:Score):(timeMs:number,out?:ReadingBuffer)=>ReadingB
     const min=ranges[band]![0],max=ranges[band]![1]
     return a===undefined||min===max?null:unit((a+((z??a)-a)*f-min)/(max-min))
   }
+  const stir=sheet.hits?densityStir(low,mid):null
+  const height:number[]=[]
+  let y=.5
+  for(let i=0;i<register.length;i++){
+    height.push(y)
+    y=approach(y,normalized(5,register[i],register[i],0)??.5,500,8000)
+  }
   return (t,out=blank())=>{
     if(!Number.isFinite(t)||t<0||t>=sheet.durationMs)return null
     const saved=lanes.get(out)
@@ -180,6 +211,8 @@ export function reader(sheet:Score):(timeMs:number,out?:ReadingBuffer)=>ReadingB
     out.change=normalized(2,a?.[2],z?.[2],f);out.spark=normalized(3,a?.[3],z?.[3],f)
     out.bass=normalized(4,tone[i]?.[0],tone[i+1]?.[0],f)
     out.register=normalized(5,register[i],arc[i]?.[0]?register[i+1]:register[i],f)
+    out.stir=stir?.(t)??null
+    out.slowRegister=out.register===null?null:approach(height[i]??.5,normalized(5,register[i],register[i],0)??.5,t-i*500,8000)
     // A boundary hit belongs to only one adjacent window: (t - 2000, t].
     out.density=(lo-upperBound(low,t-2000)+mi-upperBound(mid,t-2000))/2
     return out

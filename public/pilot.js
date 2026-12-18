@@ -88,8 +88,8 @@ function createPilot(math,terrain) {
   // a circular bore through a cylinder, so the entire tunnel stays usable.
   const contact=new V(), normal=new V(), inverse=new math.Quaternion();
   const rotation=new math.Quaternion(), angles=new math.Euler();
-  /** @param {typeof sites[number]} body @param {number} bass */
-  function deflect(body,bass){
+  /** @param {typeof sites[number]} body @param {number} contactBass */
+  function deflect(body,contactBass){
     const {i:kind,scale,position}=body;
     if(!body.active)return;
     if(scale<.4 || position.lengthSq()>1600)return;
@@ -99,7 +99,7 @@ function createPilot(math,terrain) {
     const radius=(rider!==null?1.9:bodyRadius)/scale;
     let depth;
     if(kind===1){
-      const a=.22*Math.sin(contact.z*.07+time*.06)+bass*.22*Math.sin(contact.z*.11-time*.3);
+      const a=.22*Math.sin(contact.z*.07+time*.06)+contactBass*.22*Math.sin(contact.z*.11-time*.3);
       const x=contact.x-4*Math.cos(a), y=contact.y-4*Math.sin(a);
       const outer=14+radius-Math.hypot(contact.x,contact.y);
       const inner=Math.hypot(x,y)-9.94+radius;
@@ -129,10 +129,11 @@ function createPilot(math,terrain) {
     }
   }
 
-  /** @param {number} t @param {number} dt @param {number} bass
+  /** @param {number} t @param {number} dt @param {number} contactBass
    * @param {{axis:FlightVector, aim:FlightRotation, sprint:boolean, thrust:number, radius:number}} command
-   * @param {boolean} steering @param {{known:boolean,value:number}} [pace] */
-  function step(t,dt,bass,command,steering,pace) {
+   * @param {boolean} steering @param {{known:boolean,value:number}} [pace]
+   * @param {{known:boolean,value:number}} [height] */
+  function step(t,dt,contactBass,command,steering,pace,height) {
     const {axis,aim,sprint,thrust:stroke,radius}=command;
     time=t;
     bodyRadius=radius;
@@ -142,7 +143,7 @@ function createPilot(math,terrain) {
     const goal=manual?(sprint?1.85:.86):steering?1:0;
     boost+=(goal-boost)*(1-Math.exp(-3.4*dt));
     // Pace owns propulsion; the existing local contact kick still uses bass.
-    const paceBass=pace?pace.value:bass;
+    const paceBass=pace?pace.value:contactBass;
     const speed=2.77+paceBass*1.91+boost*7.4;
     glide+=dt*(1+paceBass*.36);
     if(manual && dt>0){
@@ -152,9 +153,11 @@ function createPilot(math,terrain) {
       aimCourse(aim);
       free=true; hovering=false;
     }
+    const guidedHeight=!manual && !steering && !free && !hovering && height?.known ? .7*(height.value-.5) : 0;
     if(free) forward.copy(course);
     else if(terrain) {
       terrain.guide(origin,destination);
+      if(guidedHeight)destination.y+=guidedHeight;
       forward.subVectors(destination,origin).normalize();
     }
     else {
@@ -164,6 +167,7 @@ function createPilot(math,terrain) {
       const d=-origin.z;
       const x=112*Math.round(origin.x/112), y=112*Math.round(origin.y/112);
       destination.set(x+4.6*Math.sin(d*.064),y+2.5-2.5*Math.cos(d*.099),origin.z-9);
+      if(guidedHeight)destination.y+=guidedHeight;
       if(city.active && city.position.z<26 && city.position.z>-34){
         const pull=(1-smoothstep(-city.position.z,6,34))*(1-smoothstep(city.position.z,12,26));
         destination.x+=(origin.x+city.position.x-destination.x)*pull;
@@ -194,7 +198,7 @@ function createPilot(math,terrain) {
     }
     place();
     if(free && dt>0)for(const site of sites){
-      if(site.i===0 || site.i===1 || site.i===3)deflect(site,bass);
+      if(site.i===0 || site.i===1 || site.i===3)deflect(site,contactBass);
     }
     return manual;
   }

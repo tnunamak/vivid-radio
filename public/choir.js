@@ -4,12 +4,12 @@ window.makeChoir = function(THREE,scene){
   const center=new THREE.Vector3(), axis=new THREE.Vector3()
   const shared={
     root:{value:center},course:{value:axis},song:{value:new THREE.Vector4()},
-    phrase:{value:new THREE.Vector4()},bands:{value:new THREE.Vector3()}
+    phrase:{value:new THREE.Vector4()},bands:{value:new THREE.Vector2()}
   }
   const common=`
     uniform vec3 root,course;
     uniform vec4 song,phrase;
-    uniform vec3 bands;
+    uniform vec2 bands;
     varying vec3 localP,eye;
     varying vec2 surface;
     varying float light,mask,role;
@@ -89,7 +89,7 @@ window.makeChoir = function(THREE,scene){
     vec3 pigment=mix(vec3(.014,.022,.082),opal*.42,.28+.23*fold+.36*facing);
     col=pigment+opal*(.31*vein+.16*scales+.23*ripple+.73*rim)*light;
     col+=gold*(iris+keel*(.6+.7*ripple)+border*(.48+.68*light));
-    col+=vec3(.8,1.,1.)*exp(-spot*32.)*(1.+bands.z);
+    col+=vec3(.8,1.,1.)*exp(-spot*32.);
     col*=.88+.27*role;
   `
   const stone=`
@@ -168,7 +168,7 @@ window.makeChoir = function(THREE,scene){
       center.copy(event.center);axis.copy(event.axis)
       shared.song.value.set(event.variation,event.radius,event.strength,event.attack)
       shared.phrase.value.set(event.age,event.gather,event.release,event.brilliance)
-      shared.bands.value.set(music.bass,music.mid,music.shimmer)
+      shared.bands.value.set((music.drives?.['choir.low']?.value??0),(music.drives?.['choir.voice']?.value??0))
     }
     sails(sailPower,tier)
     vault(vaultPower,tier)

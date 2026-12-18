@@ -26,7 +26,12 @@ function rig(window) {
   camera.position.set(0, 2, 12);
   camera.lookAt(0, 1, 0);
   const world = window.createWeather(THREE);
-  const music = {bass: .4, mid: .3, air: .2, energy: .4, pulse: .2};
+  // The weather reads named drives, as the music frame supplies them.
+  const music = {bass: .4, mid: .3, air: .2, energy: .4, pulse: .2,
+    get drives() {
+      return {"weather.energy": {value: this.energy}, "weather.low": {value: this.bass},
+        "weather.color": {value: this.mid}, "weather.air": {value: this.air}};
+    }};
   let t = 0;
   const run = (track, seconds, extra = {}) => {
     for (let i = 0; i < seconds * 30; i++) {

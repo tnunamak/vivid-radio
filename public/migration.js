@@ -13,6 +13,8 @@ window.createMigration = function(THREE,batch,field){
   const bearings=guides.map(()=>new THREE.Vector4());
   field.escorts={value:escorts};
   field.bearings={value:bearings};
+  field.migrationFinBend={value:0};
+  field.migrationGlowAccent={value:0};
   const migration=batch(new THREE.PlaneGeometry(1,1,16,9),36,`
     float pod=floor(i/6.), member=mod(i,6.);
     float seed=hash(pod*39.+17.);
@@ -45,13 +47,13 @@ window.createMigration = function(THREE,batch,field){
     float danger=1.-smoothstep(1.,i<6.?3.6:6.,length(evade));
     center+=evade/max(.08,length(evade))*danger*(i<6.?2.:3.5);
     float flap=sin(glide*2.8+pod-member*.29-tip*1.98+v*.83);
-    float bend=tip*tip*(.48*flap+.22*rhythm.w)+x*.18*sin(phi*2.);
+    float bend=tip*tip*(.48*flap+.22*migrationFinBend)+x*.18*sin(phi*2.);
     vec2 wing=spin(turn*.9)*vec2(x,bend+.13*sin(v*3.14));
     float chord=(v-.5)*(.96-.88*tip)+.14-.48*tip*tip-.92*exp(-tip*26.)*pow(1.-v,3.);
     p=center+(right*wing.x+ahead*chord+top*wing.y)*fadeOut*(i<6.?1.72:1.64-.12*member);
     st=vec2(tip,v);
     key=seed;
-    glow=.4+.84*shock+.26*flap+.48*danger+impact(center)*.7+rhythm.y*.62+.69*abs(turn);
+    glow=.4+.84*shock+.26*flap+.48*danger+impact(center)*.7+migrationGlowAccent*.62+.69*abs(turn);
   `,`
     float edge=pow(v,10.)+pow(1.-v,14.)+.54*pow(u,5.);
     float pores=pow(.5+.5*cos(u*82.+v*4.),9.)*smoothstep(.21,.86,v);
@@ -63,7 +65,7 @@ window.createMigration = function(THREE,batch,field){
     col=silk+tint*(.24*pores+edge*.96+.22*exp(-u*9.)+.3*lace)*(.44+glow);
     col+=vec3(1.,.85,.48)*glint*(.44+glow);
     alpha=.94;
-  `,false,false,"uniform vec4 escorts[6], bearings[6];");
+  `,false,false,"uniform vec4 escorts[6], bearings[6];uniform float migrationFinBend,migrationGlowAccent;");
   // One draw, one pair of steering attributes per group. The wings
   // bank into the group's actual turn and flash their undersides in sequence.
   const flock=batch(new THREE.PlaneGeometry(1,1,4,2),flight.lanes*flight.length*flight.members,`
@@ -95,7 +97,7 @@ window.createMigration = function(THREE,batch,field){
     p=center+size*(span*x+dir*((v-.5)*(.64-.52*abs(x))-.48*abs(x))
       +lift*(.67*wing+.25)*abs(x));
     float glint=pow(max(0.,dot(normalize(cross(span,dir)),sunlight)),6.);
-    glow=passage*(.44+wake*1.7+.56*rhythm.y+.31*wing+.38*s+air*.49+d+alarm*.65+bank*(.45+glint*1.8));
+    glow=passage*(.44+wake*1.7+.56*migrationGlowAccent+.31*wing+.38*s+air*.49+d+alarm*.65+bank*(.45+glint*1.8));
     key=clan+bank*.46;
     // Pass a sung line down the school instead of flashing it in unison.
     float call=exp(-abs(bird/${laneSize}.-arc.w)*8.)*arc.w;
@@ -105,7 +107,7 @@ window.createMigration = function(THREE,batch,field){
     col=mix(metal,vec3(1.25,1.12,.83),fract(key)*1.9)*glow;
     col=mix(col,vec3(1.8,.74,.19)*(.85+glow),v);
     alpha=.76;
-  `,true,false,"attribute vec4 spine, course;attribute float pollen;");
+  `,true,false,"attribute vec4 spine, course;attribute float pollen;uniform float migrationGlowAccent;");
   const cargo=new THREE.InstancedBufferAttribute(flight.pollen,1,false,flight.members);
   flock.geometry.setAttribute("pollen",cargo.setUsage(THREE.DynamicDrawUsage));
   const spine=new THREE.InstancedBufferAttribute(flight.centers,4,false,flight.members);
@@ -113,10 +115,12 @@ window.createMigration = function(THREE,batch,field){
   flock.geometry.setAttribute("spine",spine.setUsage(THREE.DynamicDrawUsage));
   flock.geometry.setAttribute("course",courseData.setUsage(THREE.DynamicDrawUsage));
 
-  return function update(t,glide,dt,tier,origin,leader,velocity,visitor,bass,flowers){
+  return function update(t,glide,dt,tier,origin,leader,velocity,visitor,flow,flowers,finBend=0,glowAccent=0){
+    field.migrationFinBend.value=finBend;
+    field.migrationGlowAccent.value=glowAccent;
     migration.geometry.instanceCount=tier===0?18:36;
     flock.geometry.instanceCount=(tier===0?2:flight.lanes)*laneSize;
-    flight.step(t,glide,dt,origin,leader,velocity,visitor,bass,flowers);
+    flight.step(t,glide,dt,origin,leader,velocity,visitor,flow,flowers);
     for(let i=0;i<guides.length;i++){
       escorts[i].fromArray(flight.centers,4*guides[i]);
       bearings[i].fromArray(flight.headings,4*guides[i]);

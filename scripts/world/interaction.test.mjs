@@ -25,7 +25,7 @@ function run({absent=false,gesture=true}={}){
     school.prepare(selected,flight.origin,dt)
     controls.thrust=.76+.68*stroke(selected<0?0:school.body(selected).phase)
     flight.step(i*dt,dt,.32,controls,false)
-    school.step(flight.origin,flight.velocity,i*dt,dt,{mid:.32,beat:i===9,kick:i===9?1:0},stroke)
+    school.step(flight.origin,flight.velocity,i*dt,dt,{drives:{'swimmers.cruise':{value:.32},'swimmers.relay':{fresh:i===9}}},stroke)
     const f=flight.snapshot()
     trace.push({tick:i,selected,impact:f.impact,collision:f.collision,v:f.velocity,o:f.origin,
       glow:[0,1,2,3].map(k=>school.body(k).glow),vx:[0,1,2,3].map(k=>school.body(k).vx)})

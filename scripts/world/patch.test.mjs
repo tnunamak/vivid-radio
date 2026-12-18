@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import {DRIVES,REST,DEFAULT,LEGACY,SEA,UNISON,blank,check,patchFor,play} from "../../runtime/world/core/patch.mjs"
+import {DRIVES,REST,CALM,DEFAULT,LEGACY,SEA,UNISON,blank,check,patchFor,play} from "../../runtime/world/core/patch.mjs"
 import {blank as blankReading,reader} from "../../runtime/world/core/reading.mjs"
 import {score} from "../../runtime/world/core/score.mjs"
 
@@ -203,11 +203,15 @@ test("a level eases across source changes, but legacy passes every filtered band
   sample.bass=.88
   step(sample,live(),1/60,out)
   assert.equal(out.pace.source,"bass")
+  assert.equal(out.pace.value,.22,"a switch starts from the last displayed value")
+  step(sample,live(),1/60,out)
   assert.ok(out.pace.value>.22&&out.pace.value<.88)
   for(let i=0;i<300;i++)step(sample,live(),1/60,out)
   assert.equal(out.pace.value,.88)
   step(null,live(),1/60,out)
   assert.equal(out.pace.source,"live.bass")
+  assert.equal(out.pace.value,.88)
+  step(null,live(),1/60,out)
   assert.ok(out.pace.value>.22&&out.pace.value<.88)
   for(let tick=0;tick<600;tick++){
     const bass=(1+Math.cos(tick*.31))*.24
@@ -224,4 +228,75 @@ test("all drive objects are reused across live, prepared, absent, seek and sourc
     step(i%3?at(9000-i,readerOut):null,live({count:i,reset:i%7===0}),1/60,out)
     for(const [id,slot] of held) assert.equal(out[id],slot)
   }
+})
+
+test("each shipped patch names every musical meaning; only the default adds the prepared-only links, and only legacy leaves the stroke unwired",()=>{
+  for(const table of [DEFAULT,CALM,UNISON,LEGACY]){
+    const expected=Object.keys(DRIVES).filter(name=>
+      (name!=="stroke"||table!==LEGACY)&&(table===DEFAULT||!DRIVES[name].direct)).sort()
+    assert.deepEqual(table.map(row=>row.drive).sort(),expected)
+  }
+  assert.deepEqual(Object.keys(DRIVES).filter(name=>DRIVES[name].direct).sort(),["lead.height","motes.stir","shoal.breath"])
+})
+
+test("only a bounded positive row decay permits event to level, never other conversions",()=>{
+  const row={drive:"chase.framing",from:["low","live.energy"]}
+  for(const decay of [undefined,0,-1,Infinity,NaN,61,"7"])
+    assert.throws(()=>check([{...row,decay}]),/decay/)
+  assert.throws(()=>check([row]),/decay/)
+  assert.throws(()=>check([{...row,from:["live.energy"],decay:7}]),/decay/)
+  assert.throws(()=>check([{drive:"front",from:["bass"],decay:7}]),/kind/)
+  assert.throws(()=>check([{drive:"front",from:["tap"],decay:7}]),/decay/)
+  assert.throws(()=>check([{...good,decay:7}]),/fields/)
+  assert.equal(check([{...row,decay:7}])[0].decay,7)
+})
+
+test("a prepared attack decays from its normalized strength at the audio playhead, including seeks",()=>{
+  const hit=blankReading(),out=blank()
+  const step=play([{drive:"jellyfish.bellBeat",from:["low","live.accent"],decay:7}])
+  hit.low.until=.1
+  step(hit,live(),1/60,out)
+  assert.equal(out["jellyfish.bellBeat"].value,0,"before first hit")
+  Object.assign(hit.low,{since:0,last:.42,count:1})
+  step(hit,live(),1/60,out)
+  assert.equal(out["jellyfish.bellBeat"].value,.42)
+  hit.low.since=1/7
+  step(hit,live(),1/60,out)
+  within(out["jellyfish.bellBeat"].value,.42/Math.E,1e-9)
+  hit.low.since=2
+  step(hit,live({reset:true}),0,out)
+  within(out["jellyfish.bellBeat"].value,.42*Math.exp(-14),1e-12)
+  hit.low.since=0
+  step(hit,live({reset:true}),0,out)
+  assert.equal(out["jellyfish.bellBeat"].value,.42)
+  step(null,live({accent:.91}),1/60,out)
+  assert.equal(out["jellyfish.bellBeat"].source,"live.accent")
+  assert.equal(out["jellyfish.bellBeat"].value,.42,"switch does not jump")
+  step(null,live({accent:.91}),1/60,out)
+  assert.ok(out["jellyfish.bellBeat"].value>.42&&out["jellyfish.bellBeat"].value<.91)
+})
+
+test("an explicitly enabled live event envelope uses the same decay and does not survive reset",()=>{
+  const step=play([{drive:"jellyfish.bellBeat",from:["live.beat"],decay:5}]),out=blank()
+  step(null,live({beat:true,accent:.83}),0,out)
+  assert.equal(out["jellyfish.bellBeat"].value,.83)
+  step(null,live({beat:false}),.2,out)
+  within(out["jellyfish.bellBeat"].value,.83/Math.E,1e-9)
+  step(null,live({beat:false,reset:true}),0,out)
+  assert.equal(out["jellyfish.bellBeat"].value,0)
+})
+
+test("warming up the score table continues the last boot signal without a new front or level jump",()=>{
+  const fallback=blank(), legacy=play(LEGACY), current=blank(), next=play(DEFAULT)
+  legacy(null,live({beat:false,accent:.2}),1/60,fallback)
+  for(const name of Object.keys(current))if(name!=="stroke")Object.assign(current[name],fallback[name])
+  const reading=song(120,4)(1000)
+  reading.bass=.9
+  next(reading,live({beat:true,accent:.7}),1/60,current)
+  assert.equal(current.front.source,"tap")
+  assert.equal(current.front.fresh,false)
+  assert.equal(current.pace.source,"bass")
+  assert.equal(current.pace.value,.22)
+  next(reading,live(),1/60,current)
+  assert.ok(current.pace.value>.22&&current.pace.value<.9)
 })

@@ -127,3 +127,9 @@ Decided 2026-12-18 · Stands
 Every link between the music and the picture answers to [the rules of sight and sound](perception.md). The rules come from research on how people bind a sound to a sight, and from what the makers of music-driven pictures say works. An independent review checked them against that research before they were adopted. Where a rule is a bet, the station's own songs settle it.
 
 > "Let's maximize the impact of audiovisual perception in Jellyfish Jam, this is extremely important" — Tim, 2026-12-18
+
+## 18. Let attacks move the sea, not flash it
+
+Decided 2026-12-18 · Stands
+
+The picture has one route from the song to each body: a named link in the patch table. Drum attacks no longer flash the fins, choir or dome. A live pitch guess no longer rolls the camera or changes a jellyfish’s hue. The decision applies to both the prepared and live tables. The slow light and audience glow stay.

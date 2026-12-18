@@ -11,7 +11,7 @@ function createChase(THREE, camera, guideEye) {
 
   function update(o) {
     const {dt, t, reduced, first, free, steering, turning, subject, position, size,
-      velocity, sight, turn, energy, pitchRoll, look} = o;
+      velocity, sight, turn, music, look} = o;
     const {yaw, pitch, panX, panY, camDist} = look;
     const followed = subject !== null;
     const whale = subject === "whale", moth = subject === "moth";
@@ -47,7 +47,7 @@ function createChase(THREE, camera, guideEye) {
     previousCenter.copy(position);
     lastTarget = keyOf(subject);
     _focus.lerp(focusGoal, ease);
-    const framing = riding ? (moth ? 1.85 : 2.15) * Math.max(1, .76 / camera.aspect) : followed ? Math.max(.29, size * .84) : 1.31 + cruise * (.31 * Math.sin(turn * .71) + .12 * Math.sin(turn * 1.61) + .29 * attention) + .055 * energy;
+    const framing = riding ? (moth ? 1.85 : 2.15) * Math.max(1, .76 / camera.aspect) : followed ? Math.max(.29, size * .84) : 1.31 + cruise * (.31 * Math.sin(turn * .71) + .12 * Math.sin(turn * 1.61) + .29 * attention) + .055 * (music?.drives?.['chase.framing']?.value ?? 0);
     const distance = camDist * framing * Math.max(1, .45 / camera.aspect);
     const horiz = Math.cos(elevation) * distance;
     camTarget.set(focusGoal.x + Math.sin(ang) * horiz, focusGoal.y + Math.sin(elevation) * distance, focusGoal.z + Math.cos(ang) * horiz);
@@ -55,7 +55,7 @@ function createChase(THREE, camera, guideEye) {
     camera.position.lerp(camTarget, ease);
     camera.up.set(-Math.sin(ang) * Math.sin(elevation), Math.cos(elevation), -Math.cos(ang) * Math.sin(elevation));
     camera.lookAt(_focus);
-    if (!reduced && !followed) camera.rotateZ(.047 * Math.sin(t * .27) + pitchRoll * .023);
+    if (!reduced && !followed) camera.rotateZ(.047 * Math.sin(t * .27));
     return attention;
   }
 

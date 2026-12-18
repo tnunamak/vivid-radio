@@ -97,7 +97,7 @@ window.makeAnemones=function(THREE,scene){
       state.setXYZW(n,s.gene,s.open,s.answer,s.nectar)
       n++
     }
-    uniforms.clock.value=t;uniforms.voice.value=music.mid
+    uniforms.clock.value=t;uniforms.voice.value=(music.drives?.['anemone.voice']?.value??0)
     location.needsUpdate=state.needsUpdate=true
     geo.instanceCount=n*parts;mesh.visible=n>0
   }

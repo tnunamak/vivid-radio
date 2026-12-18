@@ -81,12 +81,12 @@ function mountWorld(player, host = {}) {
   const domeMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
     uniforms: { ...weather.uniforms, ...voyage.shadow.uniforms, uTime: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) },
-      uLamps:{value:voyage.lamps},uHues:{value:voyage.hues},uFraming:voyage.framing, uTide:{value:new THREE.Vector4()}, uTimbre:{value:new THREE.Vector4()}, uTravel: { value:voyage.origin }, uEnergy: { value: 0 }, uBeat: { value: 0 } },
+      uLamps:{value:voyage.lamps},uHues:{value:voyage.hues},uFraming:voyage.framing, uTide:{value:new THREE.Vector4()}, uTimbre:{value:new THREE.Vector4()}, uTravel: { value:voyage.origin }, uEnergy: { value: 0 }, uRoomGlow: { value: 0 } },
     vertexShader: `varying vec3 vDir;
       void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
     fragmentShader: `varying vec3 vDir;
       uniform vec4 uLamps[${voyage.lamps.length}]; uniform vec3 uHues[${voyage.lamps.length}];
-      uniform vec4 uTide,uTimbre,uFraming; uniform vec3 uTravel; uniform float uTime; uniform vec3 uTint; uniform float uEnergy; uniform float uBeat;
+      uniform vec4 uTide,uTimbre,uFraming; uniform vec3 uTravel; uniform float uTime; uniform vec3 uTint; uniform float uEnergy; uniform float uRoomGlow;
       ${voyage.shadow.glsl}
       ${window.vividWeather.glsl.declare}${window.vividWeather.glsl.sky}
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -130,7 +130,7 @@ function mountWorld(player, host = {}) {
           vec2 delta=fract(sp)-.5;
           float r=length(delta);
           float star=(1.-smoothstep(.3,1.3,length(fwidth(sp))))*step(.958+n*.008,h)*(exp(-r*r*175.)+.095*exp(-r*r*13.));
-          col+=mix(vec3(.55,.81,1.),vec3(1.,.8,.49),fract(h*745.))*star*(.65+.3*sin(t*.8+h*411.)+.32*uBeat);
+          col+=mix(vec3(.55,.81,1.),vec3(1.,.8,.49),fract(h*745.))*star*(.65+.3*sin(t*.8+h*411.)+.32*uRoomGlow);
         }
         // The same vault seen from below, inside and beyond. Distant folded
         // terrain silhouettes occlude the stars. The hollow stays open in
@@ -732,52 +732,23 @@ function mountWorld(player, host = {}) {
   let frameId = 0, lost = false, worldTime = 0, worldFrames = 0, tick=0, dropped=0;
   const clock=createWorldClock(), rhythm=createRhythm(), sampleMusic=createMusicFrame();
   let wave=-10;
-  let pitchRoll = 0, pitchTarget = 0, pitchAt = -10, pitchData = null;
   let tapPulse = false;
-
-  // Estimate only periodic signals, at 6 Hz with a capped window and no per-frame
-  // allocations. In mixed music or silence a weak estimate deliberately relaxes.
-  function measurePitch() {
-    const { analyser } = player;
-    if (!analyser || audio.paused || typeof analyser.getFloatTimeDomainData !== "function") return 0;
-    const size = analyser.fftSize;
-    if (!pitchData || pitchData.length !== size) pitchData = new Float32Array(size);
-    analyser.getFloatTimeDomainData(pitchData);
-    const step = 4, rate = player.sr / step, min = Math.floor(rate / 380), max = Math.ceil(rate / 90);
-    const n = Math.min(256, Math.floor(size / step) - max);
-    if (n < 64) return 0;
-    const start = Math.max(0, size - (n + max) * step);
-    let rms = 0;
-    for (let i = 0; i < n; i++) rms += pitchData[start + i * step] ** 2;
-    if (rms / n < .0016) return 0;
-    let best = 0, bestLag = min, previous = 0, before = 0;
-    let chosen = 0;
-    for (let lag = min; lag <= max; lag++) {
-      let xy = 0, xx = 0, yy = 0;
-      for (let i = 0; i < n; i++) {
-        const x = pitchData[start+i*step], y = pitchData[start+(i+lag)*step];
-        xy += x*y; xx += x*x; yy += y*y;
-      }
-      const score = xy / Math.sqrt(Math.max(.000001, xx*yy));
-      if (!chosen && previous > .84 && previous > before && previous >= score) chosen = lag - 1;
-      before = previous; previous = score;
-      if (score > best) { best = score; bestLag = lag; }
-    }
-    if (best < .82) return 0;
-    return clamped(Math.log2((rate / (chosen || bestLag)) / 185), -.88, .88);
-  }
 
   // Bind cues to the media that actually started. Station metadata may
   // already describe the next song while the old source is still playing.
   let live, loading, sounding="", directed=null;
-  let strokeLoad, strokeStep, driveOut, readingOut, tickReading=null, driveDt=0;
+  let strokeLoad, strokeStep, driveOut, readingOut, tickReading=null, driveDt=0, previousDrives=null;
   const bindDrives=frame=>strokeStep?strokeStep(tickReading,frame,driveDt,driveOut):null;
   async function setStrokePatch(variant) {
     try {
       strokeLoad ??= Promise.all([import("/api/direction-v1/patch.mjs"),import("/api/direction-v1/reading.mjs")]);
       const [patch,reading]=await strokeLoad;
       strokeStep=patch.play(patch.patchFor(variant));
-      driveOut=patch.blank();
+      const next=patch.blank();
+      if(previousDrives)for(const id of Object.keys(next)){
+        if(id!=="stroke"&&previousDrives[id])Object.assign(next[id],previousDrives[id]);
+      }
+      driveOut=next;
       readingOut??=reading.blank();
       return true;
     } catch {
@@ -845,6 +816,7 @@ function mountWorld(player, host = {}) {
       tickReading=reading??null;
       driveDt=dt;
       const music=sampleMusic(recorded?airingKey(track):trackKey,recorded?.time??a,dt,playing,reduced,recorded?.bands??bands,signal,bindDrives,recording);
+      previousDrives=music.drives;
       updateScene(now-(steps-1-i)*dt*1000,dt,reduced,track,music,reading?.tap?.phase??null);
       tick++;
     }
@@ -863,22 +835,13 @@ function mountWorld(player, host = {}) {
   function updateScene(now,dt,reduced,track,music,tapPhase) {
     if(!reduced)worldTime+=dt;
     const t=worldTime;
-    const {time:a,playing,level:slowLevel}=music;
-    if(music.reset){
-      pitchRoll=pitchTarget=0;
-      pitchAt=wave=-10;
-    }
-    const beatEnv=music.accent;
+    const {time:a,playing}=music;
+    if(music.reset)wave=-10;
+    const bellBeat=music.drives["jellyfish.bellBeat"].value;
     voyageGlow*=Math.exp(-dt*.38);
     if (reduced || !playing) wave=-10;
     else if (tapPulse) wave=t;
     tapPulse=false;
-    if (t - pitchAt > .165 || reduced || !playing) {
-      pitchAt = t; pitchTarget = reduced || !playing ? 0 : host.pitch?.(tick) ?? measurePitch();
-    }
-    pitchRoll += (pitchTarget - pitchRoll) * (1 - Math.exp(-dt * 1.25));
-
-
 
     const pulseAt = (delay) => {
       const ago = t - wave - delay;
@@ -952,17 +915,17 @@ function mountWorld(player, host = {}) {
       const ripple=pulseAt(j.group.position.length()*.052);
       // Keep the pilot readable. The incoming tide can reach it, but
       // it should not light itself a second time from its own outbound wave.
-      const pressure=main ? Math.max(.62*beatEnv,voyage.pilot.contact,.35*voyage.pressureAt(j.group.position,true)) : voyage.pressureAt(j.group.position);
+      const pressure=main ? Math.max(.62*bellBeat,voyage.pilot.contact,.35*voyage.pressureAt(j.group.position,true)) : voyage.pressureAt(j.group.position);
       j.animate(t+phase, dt, swim, music, {
-        pressure, ripple, beatEnv, illuminate:voyage.illuminate, incident:voyage.incident, pitch:pitchRoll, slowLevel, reduced, main, ready:j===juvenile && juvenileState==="ready"
+        pressure, ripple, illuminate:voyage.illuminate, incident:voyage.incident, reduced, main, ready:j===juvenile && juvenileState==="ready"
       });
     }
 
     domeMat.uniforms.uTime.value = t;
     domeMat.uniforms.uTide.value.copy(voyage.tide);
     domeMat.uniforms.uTimbre.value.copy(voyage.timbre);
-    domeMat.uniforms.uEnergy.value = Math.min(1,slowLevel+voyageGlow*voyage.audienceLight*.10);
-    domeMat.uniforms.uBeat.value = music.shimmer*.84+voyageGlow*voyage.audienceLight*.06;
+    domeMat.uniforms.uEnergy.value = Math.min(1,music.drives["dome.energy"].value+voyageGlow*voyage.audienceLight*.10);
+    domeMat.uniforms.uRoomGlow.value = voyageGlow*voyage.audienceLight*.06;
     look.coast(steering || voyage.free,pts.size>0,reduced,dt);
     const st = domeMat.uniforms.uTint.value, blend = 1 - Math.exp(-dt * 1.45);
     st.x += (.76 + worldTint.r * .24 - st.x) * blend;
@@ -983,7 +946,7 @@ function mountWorld(player, host = {}) {
     lastTarget=targetGroup;
     const attention=chase.update({dt,t,reduced,first:!worldFrames,free:voyage.free,steering,turning,
       subject:followed?.id ?? followed?.slot?.incarnation ?? null,position:targetGroup.position,size,velocity:voyage.velocity,
-      sight:voyage.encounter,turn:voyage.glide*.32,energy:music.energy,pitchRoll,look});
+      sight:voyage.encounter,turn:voyage.glide*.32,music,look});
     // A nearer bell can fill the whole screen when following a tiny swimmer.
     // Let it dissolve only as it crosses the line of sight.
     sightline.set(camera.position,targetGroup.position);
@@ -1032,7 +995,7 @@ function mountWorld(player, host = {}) {
     if(!item)return null;
     return item.slot ? item.label+"#"+item.slot.incarnation : item.body ? item.id : item.label;
   }
-  host.attach?.({ renderer, scene, camera, frame, rt, measurePitch, followAudio, setStrokePatch,
+  host.attach?.({ renderer, scene, camera, frame, rt, followAudio, setStrokePatch,
     get time(){return worldTime;},
     subject:()=>subject(followed), targets:()=>[...followables,...voyage.mounts]
       .filter(m=>m.j.group.visible && (m.body || m.j.pickable))
@@ -1046,7 +1009,7 @@ function mountWorld(player, host = {}) {
     get follow() { return followed?.label || null; },
     get pan() { return [look.panX, look.panY]; },
     get style() { return styleIdx; },
-    get world() { return { region:orchard?"orchard":"sea", direction:directed, answering:shoal.bodies.filter(b=>b.swim.active && b.swim.glow>.1).length, beatCount:voyage.music.count, tick, dropped, velocity:voyage.velocity.toArray(), contact:voyage.pilot.contact, location:voyage.origin.toArray(), travel:voyage.distance, flight:voyage.hovering?"hover":voyage.free?"cruise":"guided", music:{...voyage.music}, archive: archivePool.filter(x => x.j.group.visible).length,
+    get world() { return { region:orchard?"orchard":"sea", direction:directed, answering:shoal.bodies.filter(b=>b.swim.active && b.swim.glow>.1).length, beatCount:sampleMusic.observedBeatCount(), tick, dropped, velocity:voyage.velocity.toArray(), contact:voyage.pilot.contact, location:voyage.origin.toArray(), travel:voyage.distance, flight:voyage.hovering?"hover":voyage.free?"cruise":"guided", music:{...voyage.music}, archive: archivePool.filter(x => x.j.group.visible).length,
       stars: starCount, shelf: motePool.filter(x => x.j.group.visible).length,
       following: followed?.label, crossing, hue: toHue, juvenile: juvenileState, frames: worldFrames, reduced: motion.matches, tier }; },
   };

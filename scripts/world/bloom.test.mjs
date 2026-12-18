@@ -9,7 +9,7 @@ w.window=w
 for(const name of ["bloom","anemone","flock"])
   runInNewContext(readFileSync("public/"+name+".js","utf8"),w)
 const zero=new T.Vector3(), far=new T.Vector3(200,200,200)
-const music={mid:.48,bass:.31},dt=1/60,quiet=()=>0
+const music={drives:{'bloom.vocalIntake':{value:.48},'bloom.lowIntake':{value:.31},'anemone.voice':{value:.48}}},dt=1/60,quiet=()=>0
 const field=()=>w.createBloomField(T)
 function home(g,origin=zero){
   g.update(origin,far,far,music,dt,quiet)

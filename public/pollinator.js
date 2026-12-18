@@ -537,15 +537,15 @@ window.makePollinator = function (THREE, parent, seed = 1) {
 
   let pulseAt=-Infinity,pulseStrength=0;
   return function update(t, music, cameraLocal) {
-    const m = music || {};
-    const bass = m.bass || 0, mid = m.mid || 0, air = m.air || 0;
-    const energy = m.energy || 0;
+    const drives = music?.drives;
+    const bass = drives?.["pollinator.turbulence"]?.value || 0, mid = drives?.["pollinator.color"]?.value || 0, air = drives?.["pollinator.sparkle"]?.value || 0;
+    const energy = drives?.["pollinator.brightness"]?.value || 0;
     U.uT.value = t;
     U.uBass.value = bass;
     U.uMid.value = mid;
     U.uAir.value = air;
     U.uEnergy.value = energy;
-    const event=m.drives?.pollinator;
+    const event=drives?.pollinator;
     if(event?.source?.startsWith("live.")){
       U.uPulse.value=event?.strength || 0;
       pulseAt=-Infinity;

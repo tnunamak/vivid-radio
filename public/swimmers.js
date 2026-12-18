@@ -2,13 +2,19 @@
 // the last floating origin. A drawing decision never removes a neighbour.
 /** @typedef {{x:number,y:number,z:number}} Point3 */
 /** @typedef {Readonly<import("../world/patch.mjs").DriveFrame>} DriveFrame */
-/** @typedef {{mid:number,drives?:DriveFrame|null,recording?:string,reset?:boolean,beat?:boolean,kick?:number,drop?:boolean}} SwimMusic */
+/** @typedef {{drives?:DriveFrame|null,recording?:string,reset?:boolean}} SwimMusic */
 const STROKE_TURN=2*Math.PI;
 const STROKE_SWITCH_MARGIN=Math.log(1.05);
 // jellyStroke peaks at the patch's landing fraction. The drawing reads
 // phase minus its own .45-radian lag, so add it back to the target.
 /** @param {number} land */
 const strokeLandingAngle=land=>STROKE_TURN*land+.45;
+/** @param {DriveFrame["shoal.breath"]} [breath] @param {boolean} [gathering] */
+function shoalSpacing(breath,gathering=false){
+  if(gathering || !breath || !(breath.lock>0))return 0;
+  const bar=breath.cycles[0];
+  return breath.count>0 && bar?.id==="bar" ? .1*breath.lock*(.5+.5*Math.cos(STROKE_TURN*bar.phase)) : 0;
+}
 /** @param {number} capacity */
 function createSwimmers(capacity) {
   const bodies=Array.from({length:capacity},(_,id)=>({
@@ -58,7 +64,7 @@ function createSwimmers(capacity) {
   function wrap(x,half){return x-2*half*Math.floor(.5+x/(2*half));}
   /** @param {(typeof bodies)[number]} b @param {number} dt @param {SwimMusic} music */
   function swimPhase(b,dt,music){
-    const base=1.95+.41/(.3+b.radius), mid=1+.2*music.mid;
+    const base=1.95+.41/(.3+b.radius), mid=1+.2*(music.drives?.['swimmers.cruise']?.value??0);
     const free=dt*base*mid; // Keep the original arithmetic exactly in rest.
     const stroke=music.drives?.stroke;
     if(!dt || !stroke || !(stroke.lock>0) || !stroke.count){b.phase+=free;return;}
@@ -94,7 +100,7 @@ function createSwimmers(capacity) {
   }
   // A call runs down the school by proximity. A receiver must recover
   // before it can answer again. Propagation is local, even off screen.
-  /** @param {number} dt @param {{reset?:boolean,beat?:boolean,kick?:number,drop?:boolean}} music
+  /** @param {number} dt @param {SwimMusic} music
    * @param {boolean} audience */
   function relay(dt,music,audience){
     if(music.reset || !dt){
@@ -110,7 +116,7 @@ function createSwimmers(capacity) {
       const d=b.x*b.x+b.y*b.y+b.z*b.z;
       if(d<nearest){nearest=d;first=b;}
     }
-    if((audience && quiet>1.6) || (quiet>9 && (music.drop || (music.beat && (music.kick??0)>.78)))){
+    if((audience && quiet>1.6) || (quiet>9 && (music.drives?.['swimmers.relay']?.fresh))){
       const source=rider<0 ? first : body(rider);
       if(source){source.age=0;quiet=0;}
     }
@@ -132,7 +138,7 @@ function createSwimmers(capacity) {
   /** @param {Point3} origin @param {Point3} velocity @param {number} t
    * @param {number} dt @param {SwimMusic} music @param {(phase:number)=>number} stroke
    * @param {boolean} audience
-   * @param {{wave:Point3 & {w:number},power:number,gather:number}|null} current */
+   * @param {{wave:Point3 & {w:number},power:number,gather:number,gathering?:boolean}|null} current */
   function step(origin,velocity,t,dt,music,stroke,audience=false,current=null){
     const dx=origin.x-last.x,dy=origin.y-last.y,dz=origin.z-last.z;
     last.x=origin.x;last.y=origin.y;last.z=origin.z;
@@ -169,13 +175,14 @@ function createSwimmers(capacity) {
     }
     // Bounded at 34 animals. Only the rider has right of way.
     if(!dt)return;
+    const space=shoalSpacing(music.drives?.["shoal.breath"],current?.gathering || Boolean(current && current.gather>0));
     for(const a of bodies){
       if(!a.active)continue;
       for(let k=0;k<a.id;k++){
         const b=bodies[k];
         if(!b?.active)continue;
         const x=a.x-b.x,y=a.y-b.y,z=a.z-b.z,d2=x*x+y*y+z*z;
-        const reach=(a.radius+b.radius)*1.24;
+        const reach=(a.radius+b.radius)*1.24*(1+space);
         if(d2>reach*reach)continue;
         const d=Math.sqrt(d2), force=(reach-d)*Math.min(1,dt*6);
         const fx=d<.001?force:x/d*force,fy=d<.001?0:y/d*force,fz=d<.001?0:z/d*force;

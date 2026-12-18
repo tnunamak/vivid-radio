@@ -21,7 +21,7 @@ function step({look,chase,camera},i){
   camera.updateMatrixWorld()
   chase.update({dt,t,reduced:false,first:!i,free:true,steering:true,turning,
     subject:i<115?"whale":null,position:new V(t,2,0),size:1,velocity:new V(1,0,-4),
-    sight:{point:new V(),weight:0},turn:t,energy:.5,pitchRoll:0,look})
+    sight:{point:new V(),weight:0},turn:t,music:{drives:{'chase.framing':{value:.5}}},look})
   return {view:chase.snapshot(),look:look.snapshot()}
 }
 test("restore during a turn preserves the remaining orbit, zoom and handoff",()=>{

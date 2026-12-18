@@ -597,9 +597,9 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
   return function update(t, music, cameraLocal, surfacing=0) {
     U.uSurfacing.value = surfacing;
     rig.renderOrder = surfacing > 0 ? 10 : 0;
-    const m = music || {};
-    const bass = unit(m.bass), mid = unit(m.mid), air = unit(m.air);
-    const energy = unit(m.energy);
+    const drives = music?.drives;
+    const bass = unit(drives?.["cetacean.turbulence"]?.value), mid = unit(drives?.["cetacean.color"]?.value), air = unit(drives?.["cetacean.sparkle"]?.value);
+    const energy = unit(drives?.["cetacean.brightness"]?.value);
     const dt = last < 0 ? 0 : clamp(t - last, 0, 0.1);
     last = t;
 
@@ -613,7 +613,7 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
     U.uMid.value = mid;
     U.uAir.value = air;
     U.uEnergy.value = energy;
-    const event=m.drives?.cetacean;
+    const event=drives?.cetacean;
     if(event?.source?.startsWith("live.")){
       U.uPulse.value=unit(event?.strength);
       pulseAt=-Infinity;

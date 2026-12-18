@@ -202,7 +202,7 @@
     function update(frame) {
       const dt = clamp(+frame.dt || 0, 0, .25), t = +frame.t || 0;
       const reduced = !!frame.reduced, playing = !!frame.playing;
-      const m = frame.music || {};
+      const drives = frame.music?.drives;
       const track = frame.track || null;
 
       const key = keyOf(track);
@@ -218,8 +218,10 @@
 
       // What the speakers are doing. Slow averages only: the light follows
       // sections and phrases, never single beats.
-      const e = clamp(+m.energy || 0, 0, 1);
-      const centroid = ((+m.mid || 0) * .55 + (+m.air || 0)) / ((+m.bass || 0) + (+m.mid || 0) + (+m.air || 0) + .04);
+      const e = clamp(+drives?.["weather.energy"]?.value || 0, 0, 1);
+      const low = +drives?.["weather.low"]?.value || 0, color = +drives?.["weather.color"]?.value || 0;
+      const air = +drives?.["weather.air"]?.value || 0;
+      const centroid = (color * .55 + air) / (low + color + air + .04);
       S.live = ease(S.live, playing ? 1 : 0, 3, dt);
       if (playing) {
         S.fastE = ease(S.fastE, e, 1.4, dt);

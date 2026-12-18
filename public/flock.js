@@ -30,10 +30,10 @@ function createFlockMotion() {
 
   /** @param {number} t @param {number} glide @param {number} dt
    * @param {FlockPoint} origin @param {FlockPoint} leader @param {FlockPoint} speed
-   * @param {FlockPoint} visitor @param {number} bass
+   * @param {FlockPoint} visitor @param {number} flow
    * @param {{position:FlockPoint,size:number,open:number,nectar:number,visits:number,gene:number,visible:boolean}[]} [flowers] */
-  function step(t,glide,dt,origin,leader,speed,visitor,bass,flowers=[]){
-    const rate=.16*(1+bass*.36), decay=Math.exp(-dt*1.65);
+  function step(t,glide,dt,origin,leader,speed,visitor,flow,flowers=[]){
+    const rate=.16*(1+flow*.36), decay=Math.exp(-dt*1.65);
     // First locate the undisplaced spine of each ribbon. When a region
     // recycles over the horizon its new occupants have no old wake.
     for(const g of groups){

@@ -17,8 +17,14 @@ const jellyStroke=vm.runInContext("jellyStroke",runtime)
 
 const dt=1/60, SLOT=1, SIZES=[.8,.6,.5,.45]
 const TURN_FRAMES=50, AFTER=180
-const light={pressure:.3,ripple:.5,beatEnv:.2,slowLevel:.4,ready:false,reduced:false}
-const musicAt=i=>({mid:.5+.3*Math.sin(i*.07),snare:.2+.1*Math.sin(i*.2),shimmer:.3,swell:.1})
+const light={pressure:.3,ripple:.5,ready:false,reduced:false}
+const musicAt=i=>{
+  const mid=.5+.3*Math.sin(i*.07)
+  return {drives:{
+    'swimmers.cruise':{value:mid},'jellyfish.bellBeat':{value:.2},'jellyfish.bellSwell':{value:.1},
+    'jellyfish.songTexture':{value:Math.min(1,mid*1.8)},'jellyfish.slowLevel':{value:.4}
+  }}
+}
 
 function makeWorld({occupied=true}={}){
   const scene=new THREE.Scene(), make=createJellyfish(THREE,scene,new THREE.Vector3(0,1,0),createTrail)

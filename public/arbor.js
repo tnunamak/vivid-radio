@@ -3,7 +3,7 @@
  * window.makeArbor(THREE, parent, seed) builds everything under `parent`, a THREE.Group
  * whose origin is the centre of the tree. It returns
  *   update(t, music, cameraLocal)
- * t: seconds. music: {bass, mid, air, energy, drives}, smoothed 0..1.
+ * t: seconds. music: named drives, smoothed 0..1.
  * cameraLocal: THREE.Vector3, camera position relative to parent.
  *
  * Units: the tree runs from y = -10 (underside of the island) to y = +10 (crown top).
@@ -673,10 +673,10 @@
     let flow = 0, light = 0, flash = 0, last = null, prevPulse = 0, prepared = false;
 
     return function update(t, music, cameraLocal) {
-      const m = music || {};
+      const drives = music?.drives;
       const now = Number.isFinite(t) ? t : 0;
-      const bass = unit(m.bass), mid = unit(m.mid), air = unit(m.air);
-      const energy = unit(m.energy), event = m.drives?.arbor, pulse = unit(event?.strength);
+      const bass = unit(drives?.["arbor.turbulence"]?.value), mid = unit(drives?.["arbor.color"]?.value), air = unit(drives?.["arbor.sparkle"]?.value);
+      const energy = unit(drives?.["arbor.brightness"]?.value), event = drives?.arbor, pulse = unit(event?.strength);
 
       const dt = last === null ? 0 : Math.min(0.1, Math.max(0, now - last));
       last = now;

@@ -442,17 +442,17 @@ window.makePalace = function (THREE, parent, seed) {
   // ---- per-frame --------------------------------------------------------------------
   let lastP = 0, prepared = false, pT = -1e9, pZ = 0, pAmp = 0;
   function update(t, music, cameraLocal, passage = null, tier = 2) {
-    const m = music || {};
+    const drives = music?.drives;
     UNI.uTime.value = t;
-    UNI.uBass.value = clamp(m.bass || 0);
-    UNI.uMid.value = clamp(m.mid || 0);
-    UNI.uAir.value = clamp(m.air || 0);
-    UNI.uEnergy.value = clamp(m.energy || 0);
+    UNI.uBass.value = clamp(drives?.["palace.turbulence"]?.value || 0);
+    UNI.uMid.value = clamp(drives?.["palace.color"]?.value || 0);
+    UNI.uAir.value = clamp(drives?.["palace.sparkle"]?.value || 0);
+    UNI.uEnergy.value = clamp(drives?.["palace.brightness"]?.value || 0);
     if (cameraLocal) UNI.uCam.value.copy(cameraLocal);
     // Missing fields default to 0, so no passage gives an all-zero cue and exact base colours.
     UNI.uPassage.value.set(passage?.frontZ ?? 0, passage?.halfWidth ?? 0, passage?.power ?? 0, passage?.gather ?? 0);
     // An onset is an event in space: a band of light starts at the camera's depth and travels down the palace.
-    const event=m.drives?.palace, p=clamp(event?.strength || 0);
+    const event=drives?.palace, p=clamp(event?.strength || 0);
     if(event?.source?.startsWith("live.")){
       // A landmark can be inactive between calls. Compatibility uses
       // the last amplitude this body actually saw, not a global edge.

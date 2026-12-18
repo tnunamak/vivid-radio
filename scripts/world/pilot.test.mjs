@@ -82,7 +82,7 @@ test("school and pilot resume together inside a jellyfish transfer and a whale p
   const original=make(), dt=1/60
   const controls={axis:new Vector3(0,0,-1),aim:new Quaternion(),sprint:true,thrust:1,radius:1}
   original.flight.origin.set(3.6,10.4,-9)
-  original.school.step(original.flight.origin,original.flight.velocity,0,0,{mid:0},stroke)
+  original.school.step(original.flight.origin,original.flight.velocity,0,0,{},stroke)
   for(let i=0;i<3;i++)original.school.spawn(i,new Vector3(.3*i,0,0),1)
   let replay, contact=false, answered=false
   for(let i=0;i<200;i++){
@@ -92,7 +92,7 @@ test("school and pilot resume together inside a jellyfish transfer and a whale p
       replay.school.restore(clone(original.school.snapshot()))
     }
     const selected=i<8?0:i<90?1:i<145?-1:2
-    const music={mid:.32,beat:i===9,kick:i===9?1:0}
+    const music={drives:{'swimmers.cruise':{value:.32},'swimmers.relay':{fresh:i===9}}}
     for(const {flight,school} of replay?[original,replay]:[original]){
       if(i===90){
         const whale=flight.sites[4]

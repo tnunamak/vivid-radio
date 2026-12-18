@@ -177,13 +177,15 @@ test("weather and choir drop their unused audio slots without changing inputs to
   const event={center:new THREE.Vector3(),axis:new THREE.Vector3(1,0,0),variation:.5,
     radius:16,strength:.8,attack:.8,age:0,gather:.5,release:.2,brilliance:.15}
   const named=Object.fromEntries(Object.keys(a.uniforms).map(key=>[key,()=>a.uniforms[key].value.toArray()]))
+  const run=play(LEGACY), drives=blank()
   for(let i=0;i<=720;i++){
     const m=frame(i), data={t:i*dt,dt,playing:true,track:{id:m.track},progress:m.time/50}
-    a.update({...data,music:m})
-    b.update({...data,music:{...m,pulse:1-m.pulse}})
+    run(null,m,dt,drives)
+    a.update({...data,music:{...m,drives}})
+    b.update({...data,music:{...m,drives,pulse:1-m.pulse}})
     for(const key of Object.keys(named))assert.deepEqual(named[key](),b.uniforms[key].value.toArray())
-    choir({...m,air:(i%25)/25},2,event,1,1)
-    assert.deepEqual(bands.toArray(),[m.bass,m.mid,m.shimmer])
+    choir({...m,drives,air:(i%25)/25},2,event,1,1)
+    assert.deepEqual(bands.toArray(),[m.bass,m.mid])
   }
   assert.equal(Object.hasOwn(a.state,"pulse"),false)
 })

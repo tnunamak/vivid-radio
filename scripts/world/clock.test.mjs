@@ -77,6 +77,7 @@ test("regular attacks settle, a stronger attack or a rest restores contrast with
     prior=tick
   }
   assert.equal(prior.count,8)
+  assert.equal(sample.observedBeatCount(),8)
   assert.ok(frame(300,.8).accent>steady.accent*2)
   assert.equal(frame(301,1,false).accent,0)
   assert.equal(frame(302,1,true,true).accent,0)
@@ -103,6 +104,11 @@ test("one frozen music frame carries freshly computed live drives, including fal
     assert.equal(loading.drives.front.strength,ready.drives.front.strength)
     assert.equal(loading.drives.palace.strength,ready.drives.palace.strength)
     assert.equal(loading.drives.pace.value,ready.drives.pace.value)
+    assert.deepEqual(Object.keys(loading.drives).sort(),Object.keys(ready.drives).sort())
+    for(const id of Object.keys(ready.drives)){
+      const shape=value=>JSON.stringify(value,Object.keys(value).concat(["id","phase","period","taps"]).sort())
+      assert.equal(shape(loading.drives[id]),shape(ready.drives[id]),"legacy drive "+id+" tick "+i)
+    }
   }
 })
 
@@ -132,4 +138,46 @@ test("prepared bass changes the shape, rather than flattening a varying song int
   assert.ok(prepared.travel>0,"prepared motion keeps changing")
   assert.ok(preparedPace.some((value,i)=>Math.abs(value-livePace[i])>.4),"the control catches an accidental live-first row")
   t.diagnostic("Synthetic bass; live "+JSON.stringify(prior)+", prepared "+JSON.stringify(prepared))
+})
+
+test("synthetic slow levels and attack comparisons keep wide replacements off established live paths",async t=>{
+  const {SOURCES}=await import("../../runtime/world/core/patch.mjs")
+  const {blank:blankReading,reader}=await import("../../runtime/world/core/reading.mjs")
+  const {score}=await import("../../runtime/world/core/score.mjs")
+  const kick=time=>.25+.16*Math.sin(time*1.3)+.34*Math.exp(-12*(time%0.5))
+  const air=time=>.21+.08*Math.sin(time*2.1)
+  const signal=time=>({kick:kick(time),low:.2,pres:.25,air:air(time)})
+  const arc=Array.from({length:24},(_,i)=>{
+    const average=key=>Array.from({length:30},(_,j)=>signal(i/2+j/60)[key]).reduce((a,b)=>a+b)/30
+    return [Math.round(255*(average("kick")+average("low")+average("air"))/3),Math.round(255*average("air")),30,0]
+  })
+  const at=Array.from({length:24},(_,i)=>i*500)
+  const strength=Array.from({length:24},(_,i)=>Math.round(255*(.52+.35*(1+Math.sin(i*.7))/2)))
+  const read=reader(score("fixture",12000,[],arc,{hits:{low:{at,strength},mid:{at:[],strength:[]}}})), browser=runtime.createMusicFrame()
+  const pairs={slow:["live.slow","level"],air:["live.air","air"],energy:["live.energy","level"],kick:["live.kick","low"],accent:["live.accent","low.accent"]}
+  const samples=Object.fromEntries(Object.keys(pairs).map(key=>[key,[[],[]]]))
+  const buffer=blankReading()
+  for(let i=0;i<720;i++){
+    const time=i/60, beat=i%30===0
+    const m=browser("fixture",time,1/60,true,false,signal(time),
+      {beat,kick:strength[Math.floor(i/30)]/255*Math.exp(-7*(i%30)/60),swell:0,snare:0,shimmer:0})
+    const r=read(time*1000,buffer)
+    if(i<120)continue
+    for(const [key,[live,prepared]] of Object.entries(pairs)){
+      const p=SOURCES[prepared].read(r,m)
+      samples[key][0].push(SOURCES[live].read(r,m))
+      samples[key][1].push(typeof p==="number"?p:p.last*(SOURCES[prepared].gain??1)*Math.exp(-(key==="accent"?5.5:7)*p.since))
+    }
+  }
+  const round=n=>+n.toFixed(3)
+  const describe=xs=>({range:round(Math.max(...xs)-Math.min(...xs)),
+    travel:round(xs.slice(1).reduce((total,x,i)=>total+Math.abs(x-xs[i]),0))})
+  for(const [key,traces] of Object.entries(samples)){
+    const [native,prepared]=traces.map(describe)
+    t.diagnostic(`${key}: live ${JSON.stringify(native)}; prepared ${JSON.stringify(prepared)}`)
+    assert.ok(prepared.range>0&&native.range>0)
+    if(["slow","air","energy"].includes(key))assert.ok(prepared.range>2*native.range,"normalized score is not a drop-in gain")
+    if(key==="kick")assert.ok(Math.abs(prepared.range-native.range)<.05)
+    if(key==="accent")assert.ok(prepared.travel<native.travel*1.5&&prepared.travel>native.travel*.5)
+  }
 })

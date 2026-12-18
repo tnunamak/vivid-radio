@@ -20,6 +20,8 @@ export function snapshotDrives(drives){
   if(!entries.length)throw Error("Lab tick did not provide its drive frame")
   return Object.fromEntries(entries.map(([name,drive])=>[
     name,{source:typeof drive?.source==="string"?drive.source:null,
+      ...(typeof drive?.value==="number"?{value:drive.value}:{}),
+      ...(typeof drive?.lock==="number"?{value:drive.lock,phase:drive.count?drive.cycles?.[0]?.phase??null:null}:{}),
       ...(typeof drive?.fresh==="boolean"?{fresh:drive.fresh}:{})}
   ]))
 }

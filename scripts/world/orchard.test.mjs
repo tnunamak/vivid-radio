@@ -166,12 +166,16 @@ test("the pilot rides a synthetic terrain guide and stops at its surface",()=>{
   assert.ok(clear.origin.z<-5&&clear.distance>5)
 })
 
+const orchardFrame=(bass,air,kick=0)=>({drives:Object.fromEntries(Object.entries({
+  "orchard.flight":bass,"orchard.travel":bass,"orchard.glow":bass,"orchard.air":air,"orchard.sap":kick,
+}).map(([name,value])=>[name,{value}]))})
+
 test("the actual orchard world runs bounded in a VM, negatives included",()=>{
   const scene=new THREE.Scene()
   const world=window.createSunOrchard(THREE,scene,1234)
   const camera={position:new THREE.Vector3(),
     getWorldDirection:v=>v.set(0,0,-1)}
-  const frame={bass:.4,air:.2}
+  const frame=orchardFrame(.4,.2)
   const run=(from,ticks,intent=null)=>{
     for(let i=0;i<ticks;i++)
       world.update(from+i/30,1/30,camera,frame,null,false,1,intent,null)
@@ -206,7 +210,7 @@ test("a release leaves the tree behind and follows its own light while lesser ri
   const scene=new THREE.Scene(),world=window.createSunOrchard(THREE,scene,17)
   const camera=new THREE.PerspectiveCamera()
   camera.position.set(0,2,12)
-  const frame={bass:.3,air:.17,kick:0}
+  const frame=orchardFrame(.3,.17)
   function run(t,id,prominence){
     for(let i=0;i<120;i++)world.update(t+i/60,1/60,camera,frame,null,false,2,
       {migration:{id,age:i/60,prominence,release:.6}},null)
