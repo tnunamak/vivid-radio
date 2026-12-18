@@ -13,7 +13,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { labPatch, labPatchNames, replaySheet, snapshotDrives } from "./lab-patch.mjs"
 import { createScores } from "../../recording-score.js"
 import { arrange, perform } from "../../runtime/world/core/migration.mjs"
-import { direction, present } from "../../runtime/world/core/direction.mjs"
+import { direction, momentsFor, present } from "../../runtime/world/core/direction.mjs"
 
 const {REPLAY,CHECKPOINT_MS}=process.env
 const resume=process.argv[2]==="--resume"
@@ -46,8 +46,9 @@ const sheet=replay?replaySheet(replay.sheet,recording):await createScores()(reco
 if(!sheet)throw Error("Could not analyze the recording")
 const arc=composeArc(sheet.arc)
 const id=sheet.recording
-const peak=sheet.lifts.reduce((a,b)=>a && a.strength>=b.strength?a:b,null)
-const start=startArg==="auto"?Math.max(0,Math.min((sheet.durationMs/1000)-seconds,(peak?.atMs??2400)/1000-2.4)):Number(startArg)
+const moments=momentsFor(sheet)
+const peak=moments.find(moment=>moment.crest)??moments.reduce((a,b)=>!a||a.strength<b.strength?b:a,null)
+const start=startArg==="auto"?Math.max(0,Math.min((sheet.durationMs/1000)-seconds,(peak?.cueMs??2400)/1000-2.4)):Number(startArg)
 if(!Number.isFinite(start)||start<0||start+seconds>sheet.durationMs/1000)throw RangeError("Clip outside recording")
 const film=process.env.FILM==="1"
 const fps=Number(saved?.fps??process.env.FPS??30)

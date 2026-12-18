@@ -164,3 +164,16 @@ test("an unavailable score retries once after fifteen seconds but never on a cha
     assert.equal(live.reading("c",1),null)
   }
 })
+
+test("the live and rehearsal directions expose identical frozen cue amounts after arbitrary seeks",async()=>{
+  const live=liveDirection(async id=>({id,sheet}),"migration")
+  await live.select("a")
+  const {direction,present}=await import("../../runtime/world/core/direction.mjs")
+  const expected=present(direction(sheet,sheet.recording,4500),{manual:false,reduced:false})
+  const first=live.sample("a",4.5,false)
+  assert.deepEqual(first.cue,expected.cue)
+  assert.ok(Object.isFrozen(first.cue))
+  for(const t of [7.9,0,3,11,1.6,4.5,4,19])live.sample("a",t,false)
+  assert.deepEqual(live.sample("a",4.5,false),first)
+  assert.equal(live.sample("a",12,false),null)
+})

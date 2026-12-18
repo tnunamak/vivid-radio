@@ -7,6 +7,7 @@ import {readFileSync,rmSync,mkdtempSync,writeFileSync} from "node:fs"
 import assert from "node:assert/strict"
 import {analyze} from "../../runtime/world/core/score.mjs"
 import {arrange} from "../../runtime/world/core/migration.mjs"
+import {momentsFor} from "../../runtime/world/core/direction.mjs"
 import {compareRuns} from "./compare.mjs"
 import {measureVisibility} from "./visibility.mjs"
 
@@ -25,7 +26,7 @@ try{
     const sheet=analyze(id,new Int16Array(pcm.buffer,pcm.byteOffset,pcm.length/2))
     const plan=Array.from(arrange(sheet),([atMs,parts])=>({atMs,...parts}))
     const chosen=plan.filter(x=>x.sails||x.vault).sort((a,b)=>b.prominence-a.prominence)[0]
-    const start=Math.max(0,Math.min((sheet.durationMs-6000)/1000,chosen?chosen.atMs/1000-2:0))
+    const start=Math.max(0,Math.min((sheet.durationMs-6000)/1000,chosen?(momentsFor(sheet).find(x=>x.atMs===chosen.atMs)?.cueMs??chosen.atMs)/1000-2:0))
     const [width,height]=i%4<2?[320,512]:[512,320]
     const tier=i%2?2:0,manual=i%3===1
     const tape=dir+"/turn.json"

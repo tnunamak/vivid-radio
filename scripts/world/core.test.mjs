@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import {readFileSync,readdirSync} from "node:fs"
 import ts from "typescript"
 import {score,analyze} from "../../runtime/world/core/score.mjs"
-import {direction,present} from "../../runtime/world/core/direction.mjs"
+import {direction,momentsFor,present} from "../../runtime/world/core/direction.mjs"
 
 const sheet=score("song",25000,[{atMs:4000,strength:.8},{atMs:15100,strength:1}])
 test("a sustained step survives, silence and isolated clicks have no lift",()=>{
@@ -26,7 +26,7 @@ test("the same passage survives frame loss, seeks, joins and repeated playback",
   for(const fps of [12,30,60,144]){
     for(let i=0;i<16*fps;i++)at(i*1000/fps)
     for(const t of [16100,23113,15100,14100,16100]){
-      assert.deepEqual(at(t),t===23113?null:{atMs:15100,age:(t-15100)/1000,strength:1})
+      assert.deepEqual(at(t),t===23113?null:{atMs:15100,cueMs:15100,age:(t-15100)/1000,strength:1,weight:1,crest:true})
     }
   }
   assert.equal(at(19900),null)
@@ -36,11 +36,11 @@ test("the same passage survives frame loss, seeks, joins and repeated playback",
 test("one cause has ordered consequences and cannot seize a manual camera",()=>{
   const view=(t,manual=false,reduced=false)=>present(direction(sheet,"song",t),{manual,reduced})
   assert.ok(view(13900).flock<0 && view(13900).light<0)
-  assert.ok(view(15300).light>0 && view(15300).flock===0)
+  assert.ok(view(15300).light>0 && view(15300).flock<0)
   assert.ok(view(16500).flock>0)
   for(let t=0;t<25000;t+=17){
     assert.equal(view(t,true).lens,0)
-    assert.deepEqual(view(t,false,true),{lens:0,light:0,flock:0,passage:null,eclipse:null})
+    assert.deepEqual(view(t,false,true),{cue:null,lens:0,light:0,flock:0,passage:null,eclipse:null})
     const v=view(t)
     assert.ok(Math.abs(v.light)<=1 && Math.abs(v.lens)<=3 && Math.abs(v.flock)<=1)
   }
@@ -109,9 +109,63 @@ test("a rehearsal varies only one landmark and never takes over live playback",(
       const frame=sample()
       assert.deepEqual({...frame,[encounter]:null},live)
       assert.equal(Boolean(frame[encounter]),Boolean(cue))
-      if(encounter==="eclipse")assert.equal(frame.eclipse,cue)
+      if(encounter==="eclipse")assert.deepEqual(frame.eclipse,cue?{...cue,strength:cue.weight**2}:null)
       assert.deepEqual(sample({manual:true}),{...frame,lens:0})
       assert.deepEqual(sample({reduced:true}),present(null,options))
     }
   }
+})
+
+test("a nearby trusted downbeat wins, then a nearby beat, then the original lift",()=>{
+  const lifts=[{atMs:9900,strength:.8},{atMs:18600,strength:.9},{atMs:28400,strength:.7}]
+  const pulse={beats:Array.from({length:37},(_,i)=>i*1000),bars:Array.from({length:10},(_,i)=>4*i+2).filter(i=>i<37)}
+  const prepared=score("clock",38000,lifts,undefined,{pulse})
+  assert.deepEqual(lifts.map(({atMs})=>direction(prepared,"clock",atMs).cueMs),[10000,18600,28400])
+  const beats={beats:Array.from({length:72},(_,i)=>i*500),bars:Array.from({length:18},(_,i)=>4*i)}
+  const back=score("clock",38000,[{atMs:18600,strength:.8}],undefined,{pulse:beats})
+  assert.equal(direction(back,"clock",18500).age,0)
+  const close=score("clock",38000,[{atMs:9860,strength:.8}],undefined,{pulse})
+  assert.equal(direction(close,"clock",10000).age,0,"bar range extends beyond beat range")
+  const fast={beats:Array.from({length:180},(_,i)=>i*200),bars:Array.from({length:45},(_,i)=>4*i)}
+  const barFirst=score("clock",38000,[{atMs:10270,strength:.8}],undefined,{pulse:fast})
+  assert.equal(direction(barFirst,"clock",10400).age,0,"the trusted bar beats the closer off-bar beat")
+  assert.equal(momentsFor(prepared),momentsFor(prepared),"the plan is prepared once per sheet")
+  const impossible={...prepared,lifts:[{atMs:10000,strength:1},{atMs:17000,strength:1}]}
+  assert.throws(()=>momentsFor(impossible),/cue windows overlap/)
+  const unsupported=score("clock",38000,lifts)
+  assert.deepEqual(lifts.map(({atMs})=>direction(unsupported,"clock",atMs).cueMs),lifts.map(x=>x.atMs))
+})
+
+test("the approach reaches a continuous hand-off and fast answers wait for it to finish",()=>{
+  const at=age=>present(direction(sheet,"song",15100+age),{manual:false,reduced:false})
+  let gather=0
+  for(let ms=-2400;ms<=0;ms++){
+    const value=at(ms).cue.gather
+    assert.ok(value>=gather)
+    gather=value
+  }
+  assert.equal(gather,1)
+  assert.equal(at(0).cue.release,0)
+  assert.equal(at(0).cue.hush,1)
+  assert.equal(at(500).cue.hush,1)
+  assert.equal(at(3000).cue.hush,0)
+  assert.ok(Object.isFrozen(at(500).cue))
+  for(const channel of ["light","flock","lens"])
+    assert.ok(Math.abs(at(-1)[channel]-at(1)[channel])<.05,channel)
+  assert.equal(at(-2401).cue,null)
+  const early=present(direction(sheet,"song",4500),{manual:false,reduced:false})
+  assert.equal(early.cue.peak,0)
+  assert.ok(early.cue.release<at(500).cue.release)
+})
+
+test("only the earliest eligible strongest lift receives the crest and minor budget stays bounded",()=>{
+  const lifts=[{atMs:1000,strength:1},{atMs:10000,strength:.8},{atMs:18000,strength:.8},
+    {atMs:26000,strength:.05},{atMs:34000,strength:1}]
+  const song=score("weights",36000,lifts), select=lift=>direction(song,"weights",lift.atMs)
+  const moments=lifts.map(select)
+  assert.deepEqual(moments.filter(x=>x.crest).map(x=>x.atMs),[10000])
+  assert.deepEqual([moments[0].weight,moments[1].weight,moments[3].weight,moments[4].weight],[.82,1,.24,.82])
+  assert.ok(Math.abs(moments[2].weight-(.72*.8+.12*.35)/(.72+.12*.35))<1e-12)
+  const noCrest=score("none",23000,[{atMs:3000,strength:1},{atMs:11000,strength:.1},{atMs:19000,strength:1}])
+  assert.equal(noCrest.lifts.filter(x=>direction(noCrest,"none",x.atMs).crest).length,0)
 })

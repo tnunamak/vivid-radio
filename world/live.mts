@@ -1,7 +1,7 @@
 import {composeArc} from "./arc.mjs"
 import {reader,type ReadingBuffer} from "./reading.mjs"
 import {arrange,perform} from "./migration.mjs"
-import {direction, present} from "./direction.mjs"
+import {direction, momentsFor, present} from "./direction.mjs"
 import {readScore, type Score} from "./score.mjs"
 
 type Response = {id:string, sheet:Score}
@@ -46,6 +46,7 @@ export function liveDirection(load:Load, encounter?:"passage"|"eclipse"|"migrati
         const {sheet:candidate}=readScore(result.sheet)
         const reading=reader(candidate)
         if(encounter==="migration"){arc=composeArc(candidate.arc);plan=arrange(candidate)}
+        momentsFor(candidate)
         sheet=candidate
         read=reading
       } catch { /* Audio and the real-time detector remain independent. */ }

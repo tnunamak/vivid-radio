@@ -4,26 +4,27 @@ import {readFileSync,writeFileSync,mkdtempSync,rmSync} from "node:fs"
 import {createHash} from "node:crypto"
 import {execFileSync} from "node:child_process"
 import assert from "node:assert/strict"
-import {direction,present} from "../../runtime/world/core/direction.mjs"
+import {direction,momentsFor,present} from "../../runtime/world/core/direction.mjs"
 
 const [path,at,audio]=process.argv.slice(2)
 const lift=Number(at)
 if(!path||!Number.isSafeInteger(lift))throw Error("Supply a lab report captured with OBSERVE=passageSchool and a lift time in ms")
 const {summary,sheet,samples}=JSON.parse(readFileSync(path))
 const {fps,viewport:{width,height},tier}=summary
-assert.ok(sheet.lifts.some(c=>c.atMs===lift),"Unknown musical lift")
+const moment=momentsFor(sheet).find(c=>c.atMs===lift)
+assert.ok(moment,"Unknown musical lift")
 assert.equal(summary.observed,"passageSchool","Capture the palace school with OBSERVE=passageSchool")
 assert.equal(summary.variant,"directed","Use the scored flight for this rehearsal")
 if(audio){
   const pcm=execFileSync("ffmpeg",["-v","error","-threads","2","-i",audio,"-ac","1","-ar","8000","-f","s16le","-"],{maxBuffer:64*1024*1024})
   assert.equal(createHash("sha256").update(pcm).digest("hex"),sheet.recording,"Wrong recording")
 }
-const start=lift/1000-2
+const start=moment.cueMs/1000-2
 const first=samples.findIndex(s=>s.time>=start-1e-6)
 const frames=samples.slice(first,first+7*fps).map(s=>{
   assert.ok(s.subject?.visible,"Record a complete flight through the city")
   const cue=direction(sheet,sheet.recording,s.time*1000)
-  return {...s.subject,fov:s.fov,age:s.time-lift/1000,passage:present(cue,{manual:true,reduced:false,encounter:"passage"}).passage}
+  return {...s.subject,fov:s.fov,age:s.time-moment.cueMs/1000,passage:present(cue,{manual:true,reduced:false,encounter:"passage"}).passage}
 })
 assert.ok(first>=0 && frames.length===7*fps && Math.abs(frames[0].age+2)<1/fps,"Need two seconds before and five after the lift")
 const out=mkdtempSync("runtime/world/isolation-")

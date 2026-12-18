@@ -241,3 +241,25 @@ test("real plans vary the star's silhouette and the number and flight of courier
   assert.ok(shapes.size>=3 && motions.size>=4 && counts.size>=4)
   assert.equal(design(17,site(17,0,0,0),null),null)
 })
+
+test("the selected crown swells before zero and a seek lands in the star's travel",()=>{
+  const scene=new THREE.Scene(),world=window.createSunOrchard(THREE,scene,17)
+  const camera=new THREE.PerspectiveCamera()
+  camera.position.set(0,2,12)
+  const frame=orchardFrame(.3,.17)
+  const cue=(t,age,id="lift")=>world.update(t,0,camera,frame,null,false,2,
+    {migration:{id,age,prominence:1,cueWeight:1,gather:age<0?(1+age/2.4)**2:1,release:0}},null)
+  const displacement=()=>Math.max(0,...scene.children.filter(b=>b.name==="sun bough"&&b.visible)
+    .map(b=>b.material.uniforms.departure.value.length()))
+  cue(9,-1); assert.ok(world.lamps.some(l=>l.w>1))
+  assert.equal(displacement(),0)
+  cue(10,0); assert.equal(displacement(),0)
+  cue(10.025,.025); assert.ok(displacement()>0)
+  cue(11,1); const normal=displacement()
+  const otherScene=new THREE.Scene(),other=window.createSunOrchard(THREE,otherScene,17)
+  other.update(11,0,camera,frame,null,false,2,
+    {migration:{id:"lift",age:1,prominence:1,cueWeight:1,gather:0,release:.5}},null)
+  const seek=Math.max(0,...otherScene.children.filter(b=>b.name==="sun bough"&&b.visible)
+    .map(b=>b.material.uniforms.departure.value.length()))
+  assert.ok(Math.abs(seek-normal)<1e-9 && seek>0)
+})

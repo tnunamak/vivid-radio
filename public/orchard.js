@@ -27,6 +27,7 @@
   }
   const clamp=x=>Math.max(0,Math.min(1,x));
   function ease(u){const x=clamp(u);return x*x*(3-2*x);}
+  const STAR_SPACE=23, STAR_PROMINENCE=.54, STAR_SWELL=.16, STAR_SETTLE=.8;
   function fruit(age){
     // A released star outlives the analysis window. The next bud needs time
     // to mature. Never snap the source back when the musical cue expires.
@@ -135,7 +136,7 @@
     const hues=lamps.map(()=>new V(1,.47,.13));
     const encounter={point:new V(),weight:0},visible=[];
     let music={},previous='',cheer=0,travel=0,release=0;
-    let departing=null;
+    let departing=null, approaching=null;
     // A finite queue of light deposits survives leaving the grove.
     function memory(s){
       if(!history.has(s.id)){
@@ -172,29 +173,40 @@
       visible.sort((a,b)=>a.distance-b.distance);
       // Let small phrases light the foliage. Reserve a full departure
       // for a structural rise with room to breathe.
-      if(m && (m.visitor || m.prominence>=.54) && m.age>=0 && m.age<.65 && m.id!==previous){
-        previous=m.id;
+      approaching=null;
+      if(m && (m.visitor || m.prominence>=STAR_PROMINENCE) && m.id!==previous){
+        const moment=t-m.age;
         let best=-Infinity,winner;
         camera.getWorldDirection(axis);
         for(const b of visible){
           const to=near.subVectors(b.source,camera.position),d=to.length();
-          if(d<8||d>66||t-memory(b.site).lift<23)continue;
+          if(d<8||d>66||moment-memory(b.site).lift<STAR_SPACE)continue;
           const score=to.normalize().dot(axis)-.002*Math.abs(d-30);
           if(score>best){winner=b;best=score;}
         }
+        if(m.age>=0)previous=m.id;
         if(winner && best>.57){
-          const h=memory(winner.site);
-          h.lift=t-m.age;
-          h.direction=velocity.clone().normalize();
-          if(!h.direction.lengthSq())h.direction.copy(axis);
-          departing=winner.site.id;
+          if(m.age<0)approaching=winner.site.id;
+          else{
+            const h=memory(winner.site);
+            h.lift=moment;
+            h.direction=velocity.clone().normalize();
+            if(!h.direction.lengthSq())h.direction.copy(axis);
+            departing=winner.site.id;
+          }
         }
       }
       silk.visible=false;
       let lights=0;
       for(const b of visible){
-        const s=b.site,h=memory(s),age=t-h.lift;
+        const s=b.site,h=memory(s),leaving=Boolean(m && m.id===previous && departing===s.id);
+        // A seek into this cue uses the song's age, not time since the first frame we saw.
+        if(leaving)h.lift=t-m.age;
+        const age=leaving?m.age:t-h.lift;
         const star=fruit(age);
+        const swell=STAR_SWELL*(leaving?(m.cueWeight??1)*(1-ease(age/STAR_SETTLE))
+          :approaching===s.id?(m?.gather??0):0);
+        star.power*=1+swell;
         // Fall through the open end, cross the swim lane, then rise.
         // Compute the path once in world coordinates for mesh, light and wake.
         b.offset.set(0,0,0);

@@ -54,7 +54,7 @@ This is the craft under [the beat is a heartbeat, and the scene still breathes](
 
 ## Rest, and spend on change
 
-An answer that repeats without a pause fades, and a weak one fades fastest. So the steady pulse is the ground and not the event. Let it thin and return with the music, so that its return is felt. Keep the strongest answer rare and give it to the largest change in the song: an entry, a jump in loudness, a surprise, a silence. Scale every answer to the song's own range. Change the scene on the first beat of a bar. Before a large moment, let the approach be the only thing that grows. Thinning the pulse and the quiet approach are bets.
+An answer that repeats without a pause fades, and a weak one fades fastest. So the steady pulse is the ground and not the event. Let it thin and return with the music, so that its return is felt. Keep the strongest answer rare and give it to the largest change in the song: an entry, a jump in loudness, a surprise, a silence. Scale every answer to the song's own range. Prefer the first beat of a bar when it is close to the change. Otherwise use a nearby beat or let the change keep its time. Before a large moment, let the approach be the only thing that grows. Thinning the pulse and the quiet approach are bets.
 
 Ask: where does the picture rest? Is the strongest answer used once, at the song's largest change?
 

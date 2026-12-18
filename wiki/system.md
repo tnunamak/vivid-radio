@@ -27,6 +27,8 @@ The station asks the gateway for a master’s beat after the recording is ready,
 
 A table can leave a drive unlisted. It then rests at its declared value. A level row may take both steady levels and prepared events; a row's decay applies only when an event feeds it, and it uses recording time. An event drive keeps the age and rising count of the last event it emitted, even when it changes source. A landmark coming into view can show the remaining pulse without replaying it. The lift’s gathering gesture has priority over the school's breath, and taking the helm has priority over the music’s effect on height.
 
+Direction uses the nearest trustworthy bar start within reach, then a nearby beat, then the lift's original time. It keeps the lift's identity when the moment moves. The approach keeps growing until that moment and hands off to the release without dropping the picture. The song can have just one crest, or none if no lift is strong enough with room on both sides. Lesser lifts get smaller answers. Both the live picture and the lab use the same gather, release, hush and crest-only peak. Hush lets the quick answers return after the big one, not with it.
+
 ## Three kinds of time
 
 1. **Recording time** is the position in the audio. It places a cue. A pause freezes it. A seek evaluates the destination directly and never replays what was skipped.

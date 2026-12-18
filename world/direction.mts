@@ -1,20 +1,54 @@
 import type {Score} from "./score.mjs"
+import {arrange, APPROACH, AFTER, envelopes} from "./migration.mjs"
+import {steadyBars} from "./reading.mjs"
 
-// Only audio time can position a shared event. A late join, seek or skipped
-// render needs no catch-up loop, trigger queue or accumulated frame delta.
+const BAR_REACH_MS=150, BEAT_REACH_MS=100, MS=1000
+function nearest(times:readonly number[], at:number, reach:number){
+  let lo=0, hi=times.length
+  while(lo<hi){
+    const mid=(lo+hi)>>>1
+    if(times[mid]!<at)lo=mid+1
+    else hi=mid
+  }
+  const before=times[lo-1]??-Infinity, after=times[lo]??Infinity
+  const best=at-before<=after-at?before:after
+  return Math.abs(best-at)<=reach?best:undefined
+}
+
+// The cache is a derivation of a validated, immutable score, never playback history.
+const moments=new WeakMap<Score,readonly Moment[]>()
+type Moment=Readonly<{atMs:number,cueMs:number,strength:number,weight:number,crest:boolean}>
+export function momentsFor(sheet:Score){
+  const found=moments.get(sheet)
+  if(found)return found
+  const {pulse}=sheet, beats=pulse?.beats??[]
+  const bars=pulse?steadyBars(pulse.bars,beats.length).map(i=>beats[i]!):[]
+  const plan=arrange(sheet)
+  const placed=Object.freeze(sheet.lifts.map(({atMs,strength})=>{
+    const voice=plan.get(atMs)!
+    return Object.freeze({atMs,strength,cueMs:nearest(bars,atMs,BAR_REACH_MS)??nearest(beats,atMs,BEAT_REACH_MS)??atMs,
+      weight:voice.cueWeight,crest:voice.visitor})
+  }))
+  for(let i=1;i<placed.length;i++)if(placed[i]!.cueMs-placed[i-1]!.cueMs<(APPROACH+AFTER)*MS)
+    throw RangeError("Snapped cue windows overlap")
+  moments.set(sheet,placed)
+  return placed
+}
+
+// Only audio time positions the moment. The original atMs still names it.
 export function direction(sheet:Score, recording:string, timeMs:number) {
   if (recording!==sheet.recording || !Number.isFinite(timeMs) || timeMs<0)
     throw RangeError("Wrong recording or audio time")
-  let lo=0, hi=sheet.lifts.length
+  const placed=momentsFor(sheet)
+  let lo=0, hi=placed.length
   while (lo<hi) {
     const mid=(lo+hi)>>>1
-    if (sheet.lifts[mid]!.atMs+4800<=timeMs) lo=mid+1
+    if (placed[mid]!.cueMs+AFTER*MS<=timeMs) lo=mid+1
     else hi=mid
   }
-  const cue=sheet.lifts[lo]
-  if (!cue || timeMs>=sheet.durationMs || timeMs<cue.atMs-2400) return null
-  const age=(timeMs-cue.atMs)/1000
-  return Object.freeze({atMs:cue.atMs, age, strength:cue.strength})
+  const cue=placed[lo]
+  if (!cue || timeMs>=sheet.durationMs || timeMs<cue.cueMs-APPROACH*MS) return null
+  return Object.freeze({...cue,age:(timeMs-cue.cueMs)/MS})
 }
 
 export type Cue = ReturnType<typeof direction>
@@ -24,32 +58,33 @@ function ease(x:number) {
   return t*t*(3-2*t)
 }
 
-// Both mouths of the palace share this local coordinate. A listener
-// approaching the other end sees the front coming toward them.
-function passage(age:number,strength:number) {
+const HUSH_HOLD=1, HUSH_RETURN=3, FLOCK_DELAY=.35
+function passage(age:number, weight:number, gather:number) {
   return Object.freeze({
     frontZ:18-10*age, halfWidth:4.5,
-    power:strength*ease(age/.3)*ease((4.8-age)/.9),
-    gather:strength*ease((age+2.4)/2.4)*ease((4.6-age)/.6),
-    shade:ease((age+2.4)/1.5)*ease((4.8-age)/1.4)*Math.sqrt(strength),
-    presence:ease((age+2.4)/.8)*ease((4.8-age)/1.1)
+    power:weight*ease(age/.3)*ease((AFTER-age)/.9),
+    gather,
+    shade:ease((age+APPROACH)/1.5)*ease((AFTER-age)/1.4)*weight,
+    presence:ease((age+APPROACH)/.8)*ease((AFTER-age)/1.1)*weight
   })
 }
 
-// Local presentation policy can't move the event, change its identity,
-// take the controls, or alter a different listener's simulation.
-export function present(cue:Cue, policy:{reduced:boolean, manual:boolean, encounter?:"passage"|"eclipse"|null}) {
-  if (!cue || policy.reduced) return rest
-  const {age,strength}=cue
-  const gather=age<0 ? Math.sin(Math.PI*(age+2.4)/2.4)**2*strength : 0
-  const release=age>0 ? (1-Math.exp(-age*9))*(1-age/4.8)**2*strength : 0
+// Presentation cannot change the event's time or take the controls.
+export function present(moment:Cue, policy:{reduced:boolean, manual:boolean, encounter?:"passage"|"eclipse"|null}) {
+  if (!moment || policy.reduced) return rest
+  const {age,weight=moment.strength,crest}=moment
+  const {gather,release}=envelopes(age,weight)
+  const hush=age<0?gather:weight*(1-ease((age-HUSH_HOLD)/(HUSH_RETURN-HUSH_HOLD)))
+  const cue=Object.freeze({gather,release,hush,peak:crest?release:0})
+  const fan=age<FLOCK_DELAY || age>=AFTER ? 0 : Math.sin(Math.PI*(age-FLOCK_DELAY)/(AFTER-FLOCK_DELAY))**2*weight
   return Object.freeze({
-    // A delayed field reaches the flock after the near light opens.
-    passage:policy.encounter==="passage" ? passage(age,strength) : null,
-    eclipse:policy.encounter==="eclipse" ? cue : null,
+    cue,
+    passage:policy.encounter==="passage" ? passage(age,weight,gather) : null,
+    // Weather takes the square root of eclipse strength; scale its light linearly.
+    eclipse:policy.encounter==="eclipse" ? Object.freeze({...moment,strength:weight**2}) : null,
     light:release-.4*gather,
-    flock:age<0 ? -gather : age<.35 ? 0 : Math.sin(Math.PI*(age-.35)/4.45)**2*strength,
+    flock:fan-gather,
     lens:policy.manual ? 0 : 3*release-2*gather
   })
 }
-const rest=Object.freeze({light:0,flock:0,lens:0,passage:null,eclipse:null})
+const rest=Object.freeze({cue:null,light:0,flock:0,lens:0,passage:null,eclipse:null})
