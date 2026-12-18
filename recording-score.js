@@ -130,9 +130,11 @@ function createScores(read = decode, warn = console.warn, {workerFactory=spawnWo
     drain();
     return task.finally(()=>pending.delete(key));
   }
-  return (id,file,pcm,pcmSha256) => scoreFile(id,file,pcm,pcmSha256).catch(error=>{
+  const get = (id,file,pcm,pcmSha256) => scoreFile(id,file,pcm,pcmSha256).catch(error=>{
     warnOnce(id+"/decode",error);return null;
   });
+  // How many requests wait behind the active one; tests wait on it instead of on time.
+  return Object.defineProperty(get,"waiting",{get:()=>waiting.length});
 }
 
 const get = createScores();
