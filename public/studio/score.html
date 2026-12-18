@@ -20,8 +20,10 @@
   <div class="controls">
     <label><input id="clicks" type="checkbox" disabled> Beat clicks</label>
     <label>Timing offset <input id="offset" type="range" min="-300" max="300" value="0" title="Positive offsets advance the score and clicks"> <output id="offset-value" for="offset">0 ms</output></label>
+    <label><input id="follow-delay" type="checkbox" disabled> Follow the speaker’s delay</label>
+    <output id="reported-delay" for="follow-delay">Browser output delay unavailable.</output>
   </div>
-  <canvas id="lanes" aria-label="Music timeline: beats, bars, band attacks, lifts and levels"></canvas>
+  <canvas id="lanes" aria-label="Music timeline: beats, bars, tap, band attacks, lifts and levels"></canvas>
   <h2>Current reading</h2>
   <pre id="reading">No reading</pre>
 </main>

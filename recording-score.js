@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {createHash} = require("node:crypto");
 const {execFile} = require("node:child_process");
+const {Worker, isMarkedAsUntransferable} = require("node:worker_threads");
 
 function decode(file, rate = 8000) {
   return new Promise((resolve, reject) => {
@@ -14,7 +15,30 @@ function decode(file, rate = 8000) {
 
 // The validator limits how many beat and bar indexes can be useful. Bound the
 // input too, and fingerprint the bytes rather than relying on file timestamps.
-const MAX_PULSE_BYTES = 128 * 1024;
+// At most 6,000 entries in each lane, up to seven decimal digits per
+// time, four per index, plus comma/newline and eight spaces of indentation.
+// The slack covers the object keys, digest, and outer formatting.
+const MAX_PULSE_BYTES = 6000 * ((7 + 10) + (4 + 10)) + 1024;
+const MAX_WAITING = 8;
+
+function analyzeOffThread(raw, digest) {
+  return new Promise((resolve, reject) => {
+    // FFmpeg's output owns its storage. Only copy caller-supplied pooled
+    // buffers, which Node explicitly marks as not transferable.
+    if ((isMarkedAsUntransferable?isMarkedAsUntransferable(raw.buffer):raw.buffer.byteLength===8192))
+      raw=Uint8Array.from(raw);
+    const worker = new Worker(path.join(__dirname,"recording-score-worker.js"),
+      {workerData:{raw,digest},transferList:[raw.buffer]});
+    let result;
+    worker.once("message",message=>{result=message;});
+    worker.once("error",reject);
+    worker.once("exit",code=>{
+      if(code||!result)reject(new Error("Score worker exited without a result ("+code+")"));
+      else if(result.error)reject(new Error(result.error));
+      else resolve(result.sheet);
+    });
+  });
+}
 async function pulseSidecar(file) {
   let handle;
   try {
@@ -47,7 +71,14 @@ function createScores(read = decode, warn = console.warn) {
   // Concurrent listeners share a decode; a changed sidecar must never reuse
   // a cached pulse (including the cached absence of one).
   const cache = new Map(), pending = new Map(), warned = new Set();
-  let rebuilding = false;
+  const waiting = [];
+  let active = false;
+  function drain(){
+    if(active||!waiting.length)return;
+    active=true;
+    const {run,resolve,reject}=waiting.shift();
+    run().then(resolve,reject).finally(()=>{active=false;drain();});
+  }
   function warnOnce(key, error) {
     if (warned.has(key)) return;
     if (warned.size >= 256) warned.delete(warned.values().next().value);
@@ -60,17 +91,10 @@ function createScores(read = decode, warn = console.warn) {
     const key = [id,path.basename(file),size,mtimeMs,sidecar.key].join("/");
     if (cache.has(key)) return cache.get(key);
     if (pending.has(key)) return pending.get(key);
-    if (!pcm && rebuilding) return null;
-    if (!pcm) rebuilding = true;
-    const task = (async () => {
-      const {analyze,attachPulse} = await import("./runtime/world/core/score.mjs");
-      const raw = pcm || await read(file);
-      const digest = pcmSha256 || createHash("sha256").update(raw).digest("hex");
-      // The decoder names little-endian audio explicitly; the host may not.
-      if (raw.length % 2) throw RangeError("Decoder returned incomplete PCM");
-      const samples = new Int16Array(raw.length / 2);
-      for (let i=0;i<samples.length;i++) samples[i]=raw.readInt16LE(i*2);
-      let sheet = analyze(digest,samples);
+    if (waiting.length >= MAX_WAITING) return null;
+    const run = async () => {
+      const {attachPulse} = await import("./runtime/world/core/score.mjs");
+      let sheet = await analyzeOffThread(pcm || await read(file),pcmSha256);
       if (sidecar.error) warnOnce(key,sidecar.error);
       else if (sidecar.raw) {
         try {
@@ -84,10 +108,12 @@ function createScores(read = decode, warn = console.warn) {
       if (cache.size >= 256) cache.delete(cache.keys().next().value);
       cache.set(key,sheet);
       return sheet;
-    })();
+    };
+    const task = new Promise((resolve,reject)=>{waiting.push({run,resolve,reject});});
     pending.set(key,task);
+    drain();
     try { return await task; }
-    finally { pending.delete(key); if (!pcm) rebuilding = false; }
+    finally { pending.delete(key); }
   }
   return async (id,file,pcm,pcmSha256) => {
     try { return await scoreFile(id,file,pcm,pcmSha256); }

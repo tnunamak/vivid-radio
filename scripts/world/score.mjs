@@ -1,14 +1,16 @@
 import {createHash} from "node:crypto"
 import {createReadStream} from "node:fs"
 import {readFile,writeFile} from "node:fs/promises"
-import {resolve} from "node:path"
+import {dirname,join,resolve} from "node:path"
 import {pathToFileURL} from "node:url"
 import recordingScore from "../../recording-score.js"
 import {analyze,attachPulse} from "../../runtime/world/core/score.mjs"
 
+import {fromTimes} from "../../runtime/world/core/pulse.mjs"
+
 const {decode}=recordingScore
 const RATE=22050
-const usage="Usage: npm run world:score -- AUDIO [--pulse PULSE.json] [--click OUT.wav] [--ticks beats|low|mid] [--json]"
+const usage="Usage: npm run world:score -- AUDIO [--pulse PULSE.json | --pulse-from RESULT.json] [--click OUT.wav] [--ticks beats|low|mid] [--json]"
 const names=["level","air","change","spark","bass","register"]
 
 export function scoreArgs(args){
@@ -17,7 +19,7 @@ export function scoreArgs(args){
   const opts={file}
   for(let i=0;i<flags.length;i++){
     const flag=flags[i]
-    if(!["--pulse","--click","--ticks","--json"].includes(flag))throw RangeError("Unknown argument "+flag)
+    if(!["--pulse","--pulse-from","--click","--ticks","--json"].includes(flag))throw RangeError("Unknown argument "+flag)
     const key=flag.slice(2)
     if(key in opts)throw RangeError("Duplicate argument "+flag)
     if(key==="json")opts.json=true
@@ -27,6 +29,7 @@ export function scoreArgs(args){
       opts[key]=value
     }
   }
+  if(opts.pulse&&opts["pulse-from"])throw RangeError("Choose --pulse or --pulse-from, not both")
   if(opts.ticks&&!["beats","low","mid"].includes(opts.ticks))throw RangeError("--ticks must be beats, low or mid")
   if(opts.ticks&&!opts.click)throw RangeError("--ticks requires --click")
   if(opts.click&&resolve(opts.click)===resolve(file))throw RangeError("--click output must not be the input recording")
@@ -70,15 +73,16 @@ function overview(sheet,digest){
   const bpm=!tempi.length?"unknown":(tempi.length%2?tempi[middle]:(tempi[middle-1]+tempi[middle])/2).toFixed(1)+" BPM"
   const ranges=names.map((name,i)=>{
     let lo=255,hi=0
-    for(const slice of sheet.arc??[]){lo=Math.min(lo,slice[i]);hi=Math.max(hi,slice[i])}
-    return name+" "+(sheet.arc?.length?lo+".."+hi:"missing")
+    const slices=i<4?sheet.arc:sheet.tone,band=i<4?i:i-4
+    for(const slice of slices??[]){lo=Math.min(lo,slice[band]);hi=Math.max(hi,slice[band])}
+    return name+" "+(slices?.length?lo+".."+hi:"missing")
   })
   const hit=kind=>{
     const n=sheet.hits?.[kind]?.at.length??0
     return kind+" "+n+" ("+(1000*n/sheet.durationMs).toFixed(2)+"/s)"
   }
   return ["Duration "+(sheet.durationMs/1000).toFixed(3)+" s | lifts "+sheet.lifts.length+" | hits "+hit("low")+", "+hit("mid"),
-    "Arc: "+ranges.join(", "),"Pulse: "+beats.length+" beats | median "+bpm+" | "+(sheet.pulse?.bars.length??0)+" bars | steady "+(sheet.pulse?.steady??"unknown"),
+    "Arc: "+ranges.join(", "),"Pulse: "+beats.length+" beats | median "+bpm+" | "+(sheet.pulse?.bars.length??0)+" bars",
     "Audio SHA-256: "+digest].join("\n")
 }
 
@@ -95,6 +99,14 @@ export async function scoreMain(args){
   for(let i=0;i<pcm.length;i++)pcm[i]=raw.readInt16LE(2*i)
   let sheet=analyze(createHash("sha256").update(raw).digest("hex"),pcm)
   if(opts.pulse)sheet=attachPulse(sheet,JSON.parse(await readFile(opts.pulse,"utf8")),digest)
+  if(opts["pulse-from"]){
+    const {beats,downbeats}=JSON.parse(await readFile(opts["pulse-from"],"utf8"))
+    const pulse={file:digest,...fromTimes(beats,downbeats,sheet.durationMs)}
+    const output=join(dirname(resolve(opts.file)),"pulse.json")
+    if(output===resolve(opts.file))throw RangeError("Cannot replace the input recording")
+    await writeFile(output,JSON.stringify(pulse,null,2)+"\n")
+    sheet=attachPulse(sheet,pulse,digest)
+  }
   if(opts.click)await writeFile(opts.click,clickWav(await decode(opts.file,RATE),tickEvents(sheet,opts.ticks)),{flag:"wx"})
   const summary=overview(sheet,digest)
   if(opts.json){console.error(summary);console.log(JSON.stringify(sheet))}

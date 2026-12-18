@@ -22,7 +22,7 @@ Each owner decides one kind of thing. The last column is the mistake that owner 
 | View | Framing, animation, detail and how much to draw | Change which event is happening, or decide a song change |
 | Lab | Comparable observations from saved inputs on a controlled clock | Reach the network or keep its own copy of the scene's shaders |
 
-A score may carry a pulse written by an outside tool. The core validates its beats and bar starts. The recording score attaches it only when it names the same master.
+The score command can turn a tracker's times into a pulse beside the master. The sidecar holds beat times, bar indexes and the master digest. The score builder reads it when analysing or loading a master, and attaches it only if the digest matches. Analysis runs off the station's main loop. The reader measures steadiness from nearby beats and audible support from nearby hits. Invalid optional tone, pulses or hits cannot take away valid lifts or arc.
 
 ## Three kinds of time
 

@@ -41,16 +41,64 @@ test("wrong recordings, bad scores and unavailable analysis leave live audio in 
   }
 })
 
-test("one shared decode, one archive job at a time, no extra decode on mastering",async()=>{
-  let reads=0, finish
-  const get=createScores(()=>{reads++;return new Promise(resolve=>{finish=resolve})})
-  const file="package.json", raw=Buffer.alloc(16000)
+
+test("one active worker, eight queued jobs, shared calls and no extra mastering decode",async()=>{
+  const reads=[]
+  const get=createScores(file=>new Promise(resolve=>{reads.push(resolve)}),()=>{})
+  const file="package.json"
+  async function until(n){
+    while(reads.length<n)await new Promise(resolve=>setImmediate(resolve))
+  }
   const a=get("a",file), b=get("a",file)
-  assert.equal(await get("other",file),null)
-  const master=await get("master",file,raw)
-  assert.equal(master.durationMs,1000)
-  finish(raw)
+  await until(1)
+  const queued=Array.from({length:7},(_,i)=>get("other"+i,file))
+  const pcm=Buffer.alloc(16000), master=get("master",file,pcm)
+  // Let all seven metadata reads and the mastering request reach the queue.
+  // A later overflow can never jump ahead of requests that are already waiting.
+  await new Promise(resolve=>setTimeout(resolve,30))
+  assert.equal(await get("overflow",file),null)
+  assert.equal(reads.length,1)
+  reads[0](Buffer.alloc(16000))
   assert.deepEqual(await a,await b)
-  assert.deepEqual(await get("a",file),master)
-  assert.equal(reads,1)
+  for(let i=1;i<=7;i++){
+    await until(i+1)
+    assert.equal(reads.length,i+1)
+    reads[i](Buffer.alloc(16000))
+  }
+  const result=await master
+  assert.equal(result.durationMs,1000)
+  assert.equal(pcm.byteLength,0,"the independently owned PCM buffer must transfer, not copy")
+  assert.deepEqual(await get("a",file),result)
+  assert.equal(reads.length,8)
+  assert.ok((await Promise.all(queued)).every(result=>result.durationMs===1000))
+})
+
+test("an unavailable score retries once after fifteen seconds but never on a changed selection",async()=>{
+  for(const failure of [null,new Error("temporary")]){
+    const pending=new Map(),calls=[]
+    const timer={
+      set(callback,ms){assert.equal(ms,15000);pending.set(callback,callback);return callback},
+      clear(handle){pending.delete(handle)}
+    }
+    const live=liveDirection(async id=>{
+      calls.push(id)
+      if(id==="b"||calls.filter(x=>x===id).length>1)return {id,sheet}
+      if(failure instanceof Error)throw failure
+      return failure
+    },null,timer)
+    await live.select("a")
+    assert.equal(live.reading("a",1),null)
+    assert.equal(pending.size,1)
+    const retry=[...pending.values()][0];pending.delete(retry);retry()
+    await Promise.resolve()
+    assert.ok(live.reading("a",1))
+    assert.deepEqual(calls,["a","a"])
+    await live.select("c")
+    const stale=[...pending.values()][0]
+    await live.select("b")
+    assert.equal(pending.size,0)
+    stale()
+    assert.deepEqual(calls,["a","a","c","b"])
+    assert.equal(live.reading("c",1),null)
+  }
 })

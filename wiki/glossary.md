@@ -45,10 +45,11 @@ One word for one idea. Each word links to the code that defines it. When the cod
 | Score | The analysis of a master, made once before the recording airs. | [`Score`](../world/score.mts) |
 | Lift | A sustained change in energy, or a sustained move out of the bass. It is not a chorus label. | [`Lift`](../world/score.mts) |
 | Texture | The character of the sound at a lift: weight, brilliance, attack and contrast. | [`Texture`](../world/phrasing.mts) |
-| Arc | A slow trace of the recording's level and sound, including the share in the bass and where the harmonic energy sits. It does not name a melody. | [`readArc`](../world/arc.mts) |
-| Pulse | An outside measurement of the beats and bar starts in a master, with its confidence. | [`Pulse`](../world/pulse.mts) |
-| Hits | Attacks in ranges of sound. A range does not name an instrument. | [`Hits`](../world/hits.mts) |
-| Reading | What the score says at a position in the recording: nearby events and levels relative to that recording. | [`Reading`](../world/reading.mts) |
+| Arc | A slow trace of the recording's level, air, harmonic change and spark. | [`readArc`](../world/arc.mts) |
+| Tone | Optional slow readings of bass share and harmonic register. Register is not the melody. | [`readTone`](../world/arc.mts) |
+| Pulse | An outside measurement of the beats and bar starts in a master. Steadiness and audible support are separate readings, not stored labels. | [`Pulse`](../world/pulse.mts) |
+| Hits | Attacks below about a hundred and fifty hertz or from about three hundred to three thousand hertz. The analysis cannot hear above four thousand hertz. Strength ranks attacks within one range of one recording, not across ranges or songs. | [`Hits`](../world/hits.mts) |
+| Reading | What the score says at a position in the recording: nearby events and levels relative to that recording. Missing or flat levels are unknown, not silence. Register holds through silence; regular event phase continues at the edges. | [`Reading`](../world/reading.mts) |
 | Direction | The step from a score and a playback position to a cue. Only audio time positions a shared event. | [`direction`](../world/direction.mts) |
 | Cue | What direction returns: the lift that is near, and how far playback is from it. | [`Cue`](../world/direction.mts) |
 | Music frame | The live reading of the sound at the playhead: bands and hits. It knows the past only. | [`createMusicFrame`](../public/world-clock.js) |

@@ -1,69 +1,86 @@
 const bands=["level","air","change","spark","bass","register"]
-const names=["Bars / beats","Low attacks","Mid attacks","Lifts",...bands]
-const back=4000,span=12000
-const identity=x=>x
+const names=["Bars / beats","Tap","Low attacks","Mid attacks","Lifts",...bands]
+const back=4000,span=12000,sliceMs=500,readEveryMs=200,fetchTimeoutMs=10_000
 
-function bound(items,time,at=identity,inclusive=false){
-  let lo=0,hi=items.length
-  while(lo<hi){
-    const i=(lo+hi)>>>1,t=at(items[i])
-    if(t<time||(inclusive&&t===time))lo=i+1
-    else hi=i
-  }
-  return lo
+// All sorting, lane selection and fitting happen at load, not while painting.
+export function plotScore(sheet,taps,curves){
+  const {beats=[],bars=[]}=sheet.pulse??{}
+  const {low,mid}=sheet.hits??{}
+  const lane=(at,index,kind,strength)=>({at,index,kind,strength})
+  return {durationMs:sheet.durationMs,curves,lanes:[
+    lane(beats,0,"beat"),lane(bars.map(i=>beats[i]),0,"bar"),lane(taps,1,"tap"),
+    lane(low?.at??[],2,"low",low?.strength.map(n=>n/255)),
+    lane(mid?.at??[],3,"mid",mid?.strength.map(n=>n/255)),
+    lane(sheet.lifts.map(l=>l.atMs),4,"lift",sheet.lifts.map(l=>l.strength))
+  ]}
+}
+
+const atOrAfter=(items,time,upperBound)=>{
+  const i=upperBound(items,time)
+  return i>0&&items[i-1]===time?i-1:i
 }
 
 // Milliseconds in. Each x is a fraction of the plotted window.
-export function laneMap(sheet,read,timeMs,steps=48){
+export function laneMap(plot,upperBound,timeMs){
   const start=timeMs-back,end=start+span,marks=[],curves=bands.map(()=>[])
-  const add=(items,at,lane,kind,strength=()=>1)=>{
-    for(let i=bound(items,start,at);i<items.length;i++){
-      const t=at(items[i])
-      if(t>end)break
-      marks.push({lane,kind,x:(t-start)/span,strength:strength(items[i],i)})
+  for(const {at,index,kind,strength} of plot.lanes){
+    for(let i=atOrAfter(at,start,upperBound);i<at.length&&at[i]<=end;i++){
+      marks.push({lane:index,kind,x:(at[i]-start)/span,strength:strength?.[i]??1})
     }
   }
-  if(sheet.pulse){
-    add(sheet.pulse.beats,identity,0,"beat")
-    add(sheet.pulse.bars,i=>sheet.pulse.beats[i],0,"bar")
+  const first=Math.max(0,Math.floor(start/sliceMs)),last=Math.min(plot.curves.length-1,Math.ceil(end/sliceMs))
+  for(let i=first;i<=last;i++){
+    const x=(i*sliceMs-start)/span
+    for(let k=0;k<bands.length;k++)curves[k].push({x,value:plot.curves[i][k]})
   }
-  for(const [lane,kind] of [[1,"low"],[2,"mid"]]){
-    const band=sheet.hits?.[kind]
-    if(band)add(band.at,identity,lane,kind,(_,i)=>band.strength[i]/255)
-  }
-  add(sheet.lifts,l=>l.atMs,3,"lift",l=>l.strength)
-  for(let i=0;i<=steps;i++){
-    const x=i/steps,r=read(start+span*x)
-    for(let k=0;k<bands.length;k++)curves[k].push({x,value:r?.[bands[k]]??null})
+  const final=plot.curves.length-1
+  if(last>=0&&last===final&&plot.durationMs>last*sliceMs){
+    const x=(plot.durationMs-start)/span
+    for(let k=0;k<bands.length;k++)curves[k].push({x,value:plot.curves[last][k]})
   }
   return {playhead:back/span,marks,curves}
 }
 
-export function tickWindow(beats,cursor,timeMs,rate,horizon=.14){
-  const first=Math.max(cursor,bound(beats,timeMs-8))
-  return [first,Math.max(first,bound(beats,timeMs+1000*rate*horizon,identity,true))]
+export function tickWindow(beats,upperBound,cursor,timeMs,rate,horizon=.14){
+  const first=Math.max(cursor,atOrAfter(beats,timeMs-8,upperBound))
+  return [first,Math.max(first,upperBound(beats,timeMs+1000*rate*horizon))]
+}
+
+export function dueForReading(now,last){return now-last>=readEveryMs}
+export function fetchScore(id,request=fetch,deadline=AbortSignal.timeout){
+  return request("/api/score/"+id,{signal:deadline(fetchTimeoutMs)})
 }
 
 async function main(){
   const byId=id=>document.getElementById(id)
   const audio=byId("recording"),canvas=byId("lanes"),status=byId("status"),display=byId("reading")
   const offset=byId("offset"),offsetValue=byId("offset-value"),checkbox=byId("clicks"),ctx=canvas.getContext("2d")
+  const follow=byId("follow-delay"),latency=byId("reported-delay")
   const id=new URLSearchParams(location.search).get("id")?.toLowerCase()
   if(!id||!(/^[a-f0-9]{16}$/.test(id)))throw Error("Provide a recording ID in the page URL.")
   audio.src="/audio/"+id+"?replay=1"
-  const [response,{reader},core]=await Promise.all([fetch("/api/score/"+id),
-    import("/api/direction-v1/reading.mjs"),import("/api/direction-v1/score.mjs")])
+  const [response,{reader,tapBeats,upperBound,blank},core,{heardDelay}]=await Promise.all([
+    fetchScore(id),
+    import("/api/direction-v1/reading.mjs"),import("/api/direction-v1/score.mjs"),
+    import("/api/direction-v1/heard.mjs")])
   if(!response.ok||response.status===204)throw Error("This recording does not have a prepared score.")
   const raw=await response.json()
   if(raw.id!==id||raw.sheet?.version!==1)throw Error("This recording does not have a prepared score.")
-  const {recording,durationMs,lifts,arc,pulse,hits}=raw.sheet
+  const {recording,durationMs,lifts,arc,pulse,hits,tone}=raw.sheet
   if(!Array.isArray(lifts)||lifts.length>450)throw Error("Invalid recording score.")
-  const sheet=core.score(recording,durationMs,lifts,arc,{pulse,hits}),read=reader(sheet)
+  const sheet=core.score(recording,durationMs,lifts,arc,{pulse,hits,tone}),read=reader(sheet)
+  const curves=(sheet.arc??[]).map((_,i)=>{
+    const at=read(i*sliceMs)
+    return bands.map(band=>at?.[band]??null)
+  })
+  const plot=plotScore(sheet,sheet.pulse?tapBeats(sheet.pulse):[],curves),out=blank()
   const beats=sheet.pulse?.beats??[],barStarts=new Set(sheet.pulse?.bars??[])
   status.textContent=beats.length?"Score ready.":"Score ready. This recording has no prepared beat grid."
   checkbox.disabled=!beats.length||typeof AudioContext==="undefined"
-  const time=()=>audio.currentTime*1000+Number(offset.value)
-  let synth,cursor=-1
+  follow.disabled=typeof AudioContext==="undefined"
+  let synth,cursor=-1,applied=0,lastFrame
+  // The media clock advances at playbackRate while reported output delay is wall time.
+  const time=()=>1000*(audio.currentTime-applied*audio.playbackRate)+Number(offset.value)
   const sounding=new Set()
   const clearTicks=()=>{
     for(const wave of sounding){try{wave.stop()}catch{/* already stopped */}}
@@ -77,10 +94,17 @@ async function main(){
     try{synth??=new AudioContext();await synth.resume()}
     catch{checkbox.checked=false;status.textContent="The browser could not enable beat clicks."}
   })
+  follow.addEventListener("change",async()=>{
+    clearTicks()
+    if(!follow.checked){applied=0;return}
+    try{synth??=new AudioContext();await synth.resume()}
+    catch{follow.checked=false;latency.value="Browser output delay unavailable."}
+  })
+  const reported=value=>Number.isFinite(value)&&value>=0?value:0
   setInterval(()=>{
     if(!checkbox.checked||synth?.state!=="running"||audio.paused||audio.seeking||audio.ended||audio.readyState<3||audio.playbackRate<=0)return
     const now=time(),rate=audio.playbackRate,start=synth.currentTime
-    const [first,last]=tickWindow(beats,cursor,now,rate)
+    const [first,last]=tickWindow(beats,upperBound,cursor,now,rate)
     cursor=last
     for(let i=first;i<last;i++){
       const at=start+Math.max(.005,(beats[i]-now)/(rate*1000))
@@ -93,17 +117,31 @@ async function main(){
     }
   },25)
 
-  let lastTime,lastWidth,lastHeight
-  const colors={beat:"#74c8ed",bar:"#ffe4a3",low:"#6aebbd",mid:"#ffad80",lift:"#ec9bf5"}
-  function render(){
+  let lastTime,lastWidth,lastHeight,lastRead=-Infinity
+  const colors={beat:"#74c8ed",bar:"#ffe4a3",tap:"#ffee70",low:"#6aebbd",mid:"#ffad80",lift:"#ec9bf5"}
+  function render(frame){
     requestAnimationFrame(render)
-    const width=canvas.clientWidth,height=canvas.clientHeight,now=time()
+    if(follow.checked&&synth?.state==="running"){
+      applied=heardDelay(applied,synth.baseLatency,synth.outputLatency,(frame-(lastFrame??frame))/1000)
+    }
+    lastFrame=frame
+    const now=time()
+    if(dueForReading(frame,lastRead)){
+      lastRead=frame
+      const reading=read(now,out)
+      display.textContent=reading?JSON.stringify(reading,(_,v)=>v===Infinity?"∞":v,2):"No reading at this position."
+      const available=synth?.state==="running"&&(Number.isFinite(synth.baseLatency)||Number.isFinite(synth.outputLatency))
+      latency.value=available
+        ? `Browser reports ${Math.round(1000*(reported(synth.baseLatency)+reported(synth.outputLatency)))} ms, applying ${Math.round(1000*applied)} ms`
+        : "Browser output delay unavailable."
+    }
+    const width=canvas.clientWidth,height=canvas.clientHeight
     if(!ctx||width<1||height<1||(lastTime===now&&lastWidth===width&&lastHeight===height))return
     lastTime=now;lastWidth=width;lastHeight=height
     const dpr=Math.min(devicePixelRatio||1,2),w=Math.round(width*dpr),h=Math.round(height*dpr)
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height)
-    const map=laneMap(sheet,read,now),label=Math.min(112,width/3),row=height/names.length
+    const map=laneMap(plot,upperBound,now),label=Math.min(112,width/3),row=height/names.length
     const xAt=x=>label+x*(width-label)
     ctx.font="12px system-ui"
     names.forEach((name,i)=>{
@@ -115,22 +153,25 @@ async function main(){
       ctx.fillStyle=colors[m.kind]
       ctx.fillRect(xAt(m.x)-1,row*(m.lane+.96)-size,m.kind==="bar"?3:2,size)
     }
+    ctx.save();ctx.beginPath();ctx.rect(label,0,width-label,height);ctx.clip()
     ctx.strokeStyle="#8ad6e9"
     map.curves.forEach((points,i)=>{
-      ctx.beginPath();let drawing=false
+      ctx.beginPath();let previous=null
       for(const p of points){
-        if(p.value===null){drawing=false;continue}
-        const x=xAt(p.x),y=row*(i+4.92-.84*p.value)
-        if(drawing)ctx.lineTo(x,y);else ctx.moveTo(x,y)
-        drawing=true
+        if(p.value===null){previous=null;continue}
+        const x=xAt(p.x),y=row*(i+5.92-.84*p.value)
+        if(previous){
+          const third=(x-previous.x)/3
+          ctx.bezierCurveTo(previous.x+third,previous.y,x-third,y,x,y)
+        }else ctx.moveTo(x,y)
+        previous={x,y}
       }
       ctx.stroke()
     })
     ctx.fillStyle="#fff";ctx.fillRect(xAt(map.playhead),0,1,height)
-    const reading=read(now)
-    display.textContent=reading?JSON.stringify(reading,(_,v)=>v===Infinity?"∞":v,2):"No reading at this position."
+    ctx.restore()
   }
-  render()
+  requestAnimationFrame(render)
 }
 if(typeof document!=="undefined")void main().catch(error=>{
   document.getElementById("status").textContent=error.message||"Could not load the recording score."

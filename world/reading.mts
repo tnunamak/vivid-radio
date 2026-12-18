@@ -1,67 +1,176 @@
 import type {Score} from "./score.mjs"
+import type {Pulse} from "./pulse.mjs"
 
-export type Near=Readonly<{since:number,until:number,phase:number,last:number,next:number}>
-export type Reading=Readonly<{
-  beat:Near|null,bar:Near|null,inBar:number,ofBar:number,tempo:number,
-  low:Near,mid:Near,lift:Near,
-  level:number,air:number,change:number,spark:number,bass:number,register:number,density:number
-}>
-type Lane=Readonly<{at:readonly number[],strengths?:readonly number[]}>
+export type Near={since:number,until:number,phase:number,count:number}
+export type Hit=Near&{last:number,next:number}
+export type Reading={
+  beat:Near|null,bar:Near|null,tap:Near|null,inBar:number,ofBar:number,tempo:number,steady:number,carried:number,
+  low:Hit,mid:Hit,lift:Hit,
+  level:number|null,air:number|null,change:number|null,spark:number|null,bass:number|null,register:number|null,
+  /** Low and mid hits per second over the preceding two seconds. No upper bound. */
+  density:number
+}
+const near=():Near=>({since:Infinity,until:Infinity,phase:0,count:0})
+const hit=():Hit=>({...near(),last:0,next:0})
+type Lanes={beat:Near,bar:Near,tap:Near}
+// An opaque output made by blank preserves its event storage even when a
+// reading without pulse makes the public lanes null.
+declare const outputStorage:unique symbol
+export type ReadingBuffer=Reading&{readonly [outputStorage]:true}
+const lanes=new WeakMap<ReadingBuffer,Lanes>()
+export function blank():ReadingBuffer {
+  const saved={beat:near(),bar:near(),tap:near()}
+  const out={...saved,inBar:0,ofBar:0,tempo:0,steady:0,carried:0,low:hit(),mid:hit(),lift:hit(),
+    level:null,air:null,change:null,spark:null,bass:null,register:null,density:0}
+  const buffer=out as ReadingBuffer
+  lanes.set(buffer,saved)
+  return buffer
+}
 
 // An event at the playhead counts as the previous event.
-function after(sorted:readonly number[],value:number):number {
+export function upperBound(sorted:readonly number[],value:number):number {
   let lo=0,hi=sorted.length
   while(lo<hi){
-    const mid=Math.floor((lo+hi)/2)
+    const mid=(lo+hi)>>>1
     if(sorted[mid]!<=value)lo=mid+1
     else hi=mid
   }
   return lo
 }
-function near(lane:Lane,timeMs:number,i=after(lane.at,timeMs)):Near {
-  const left=i>0,right=i<lane.at.length
-  const since=left?(timeMs-lane.at[i-1]!)/1000:Infinity,until=right?(lane.at[i]!-timeMs)/1000:Infinity
-  return Object.freeze({since,until,phase:left&&right?since/(since+until):0,
-    last:left?(lane.strengths?.[i-1]??1):0,next:right?(lane.strengths?.[i]??1):0})
+const unit=(x:number)=>Math.max(0,Math.min(1,x))
+function nearestGap(at:readonly number[],i:number,fallback=0):number {
+  if(at.length<2)return fallback
+  const j=Math.max(1,Math.min(at.length-1,i))
+  return at[j]!-at[j-1]!
+}
+function fill(out:Near,at:readonly number[],i:number,t:number,regular=false,fallback=0):void {
+  const left=i>0,right=i<at.length
+  const since=left?(t-at[i-1]!)/1000:Infinity,until=right?(at[i]!-t)/1000:Infinity
+  const interval=regular?nearestGap(at,i,fallback)/1000:0
+  out.count=i;out.since=since;out.until=until
+  out.phase=left&&right?since/(since+until):interval>0?unit(left?since/interval:1-until/interval):0
+}
+function fillHit(out:Hit,at:readonly number[],strength:readonly number[],i:number,t:number):void {
+  fill(out,at,i,t)
+  out.last=strength[i-1]??0;out.next=strength[i]??0
 }
 function percentile(sorted:readonly number[],p:number):number {
   if(!sorted.length)return 0
   const x=p*(sorted.length-1),i=Math.floor(x)
   return sorted[i]!+(sorted[Math.ceil(x)]!-sorted[i]!)*(x-i)
 }
+function commonBar(bars:readonly number[]):number {
+  const counts=new Map<number,number>()
+  for(let i=1;i<bars.length;i++){
+    const n=bars[i]!-bars[i-1]!
+    counts.set(n,(counts.get(n)??0)+1)
+  }
+  let chosen=4,n=0
+  for(const [length,count] of counts)
+    if(count>n||(count===n&&length<chosen)){chosen=length;n=count}
+  return chosen
+}
+export function tapBeats(pulse:Pulse):readonly number[] {
+  const {beats,bars}=pulse
+  const tempi=beats.slice(1).map((t,i)=>60000/(t-beats[i]!)).sort((a,b)=>a-b)
+  const median=percentile(tempi,.5)
+  if(median<=170)return beats
+  const length=commonBar(bars)
+  let k=2
+  if(bars.length){
+    while(k<length&&(length%k!==0||median/k>170))k++
+    // A one-beat bar cannot be subdivided; thin the beat grid instead.
+    if(k>=length&&(length<2||median/length>170))
+      return beats.filter((_,i)=>i%2===0)
+  }
+  let b=0
+  return beats.filter((_,i)=>{
+    while(b+1<bars.length&&bars[b+1]!<=i)b++
+    const origin=bars[b]??0
+    return (i-origin)%k===0
+  })
+}
+const interpolate=(at:readonly number[],values:readonly number[],i:number,t:number):number=>
+  i===0?values[0]??0:i===at.length?values[i-1]??0:
+    values[i-1]!+(values[i]!-values[i-1]!)*(t-at[i-1]!)/(at[i]!-at[i-1]!)
+const within=(at:readonly number[],t:number):boolean=>{
+  const i=upperBound(at,t)
+  return (i>0&&t-at[i-1]!<=70)||(i<at.length&&at[i]!-t<=70)
+}
+const EMPTY:readonly number[]=[]
 
-export function reader(sheet:Score):(timeMs:number)=>Reading|null {
-  const pulse=sheet.pulse,arc=sheet.arc??[],beats=pulse?.beats??[],bars=pulse?.bars??[]
-  const beatLane={at:beats},barLane={at:bars.map(i=>beats[i]!)}
-  const low={at:sheet.hits?.low.at??[],strengths:sheet.hits?.low.strength.map(n=>n/255)}
-  const mid={at:sheet.hits?.mid.at??[],strengths:sheet.hits?.mid.strength.map(n=>n/255)}
-  const lift={at:sheet.lifts.map(x=>x.atMs),strengths:sheet.lifts.map(x=>x.strength)}
-  // A positive arc level marks a sounding slice. Fit ranges once, never per frame.
-  const sounding=arc.filter(slice=>slice[0]>0)
-  const ranges=[0,1,2,3,4,5].map(band=>{
-    const values=sounding.map(slice=>slice[band]!).sort((a,b)=>a-b)
+export function reader(sheet:Score):(timeMs:number,out?:ReadingBuffer)=>ReadingBuffer|null {
+  const pulse=sheet.pulse,arc=sheet.arc??[],tone=sheet.tone??[],beats=pulse?.beats??EMPTY,bars=pulse?.bars??EMPTY
+  const taps=pulse?tapBeats(pulse):EMPTY,barsAt=bars.map(i=>beats[i]!),typical=commonBar(bars)
+  const low=sheet.hits?.low.at??EMPTY,loStrength=sheet.hits?.low.strength.map(n=>n/255)??EMPTY
+  const mid=sheet.hits?.mid.at??EMPTY,miStrength=sheet.hits?.mid.strength.map(n=>n/255)??EMPTY
+  const lift=sheet.lifts.map(x=>x.atMs),liStrength=sheet.lifts.map(x=>x.strength)
+  const steady=beats.map((_,i)=>{
+    const first=Math.max(0,i-4),end=Math.min(beats.length-1,i+4),n=end-first
+    if(n<4)return 0
+    const mean=(beats[end]!-beats[first]!)/n
+    let variance=0
+    for(let j=first;j<end;j++)variance+=(beats[j+1]!-beats[j]!-mean)**2
+    return unit((.15-Math.sqrt(variance/n)/mean)/.10)
+  })
+  const hasHit=taps.map(t=>Number(within(low,t)||within(mid,t)))
+  const carried=taps.map((t,i)=>{
+    let l=i-1,r=i+1,sum=hasHit[i]!,n=1
+    while(n<8&&(l>=0||r<taps.length)){
+      if(r>=taps.length||(l>=0&&t-taps[l]!<=taps[r]!-t))sum+=hasHit[l--]!
+      else sum+=hasHit[r++]!
+      n++
+    }
+    return sum/n
+  })
+  // Fit sounding slices once, and carry the last sounding register through silence.
+  const bandValues:number[][]=[[],[],[],[],[],[]],register:(number|undefined)[]=[]
+  let last:number|undefined
+  for(let i=0;i<arc.length;i++){
+    const a=arc[i]!,z=tone[i]
+    if(a[0]>0){
+      for(let band=0;band<4;band++)bandValues[band]!.push(a[band]!)
+      if(z){bandValues[4]!.push(z[0]);bandValues[5]!.push(z[1]);last=z[1]}
+    }
+    register.push(last)
+  }
+  const ranges=bandValues.map(values=>{
+    values.sort((a,b)=>a-b)
     return [percentile(values,.05),percentile(values,.95)] as const
   })
-  return timeMs=>{
-    if(!Number.isFinite(timeMs)||timeMs<0||timeMs>=sheet.durationMs)return null
-    const b=after(beats,timeMs),bar=after(barLane.at,timeMs),lo=after(low.at,timeMs),mi=after(mid.at,timeMs)
-    const x=timeMs/500,i=Math.floor(x),u=x-i,f=u*u*(3-2*u),a=arc[i],z=arc[i+1]??a
-    function levelAt(band:number):number {
-      const [min,max]=ranges[band]!
-      if(a===undefined||z===undefined||min===max)return 0
-      const value=(a[band]!+(z[band]!-a[band]!)*f-min)/(max-min)
-      return Math.max(0,Math.min(1,value))
-    }
-    return Object.freeze({
-      beat:pulse===undefined?null:near(beatLane,timeMs,b),
-      bar:!bars.length?null:near(barLane,timeMs,bar),
-      inBar:bar===0?0:b-1-bars[bar-1]!,
-      ofBar:bar===0||bar===bars.length?0:bars[bar]!-bars[bar-1]!,
-      tempo:b>0&&b<beats.length?60000/(beats[b]!-beats[b-1]!):0,
-      low:near(low,timeMs,lo),mid:near(mid,timeMs,mi),lift:near(lift,timeMs),
-      level:levelAt(0),air:levelAt(1),change:levelAt(2),spark:levelAt(3),bass:levelAt(4),register:levelAt(5),
-      // A boundary hit belongs to only one adjacent window: (timeMs - 2000, timeMs].
-      density:(lo-after(low.at,timeMs-2000)+mi-after(mid.at,timeMs-2000))/2
-    })
+  function normalized(band:number,a:number|undefined,z:number|undefined,f:number):number|null {
+    const min=ranges[band]![0],max=ranges[band]![1]
+    return a===undefined||min===max?null:unit((a+((z??a)-a)*f-min)/(max-min))
+  }
+  return (t,out=blank())=>{
+    if(!Number.isFinite(t)||t<0||t>=sheet.durationMs)return null
+    const saved=lanes.get(out)!
+    const b=upperBound(beats,t),bar=upperBound(barsAt,t),tap=upperBound(taps,t)
+    const lo=upperBound(low,t),mi=upperBound(mid,t),g=nearestGap(beats,b)
+    if(pulse){
+      out.beat=out.beat??saved.beat
+      out.tap=out.tap??saved.tap
+      fill(out.beat,beats,b,t,true,g);fill(out.tap,taps,tap,t,true,g)
+    }else{out.beat=null;out.tap=null}
+    if(bars.length){
+      out.bar=out.bar??saved.bar
+      fill(out.bar,barsAt,bar,t,true,g*typical)
+      const interior=bar>0&&bar<bars.length
+      const length=interior?bars[bar]!-bars[bar-1]!:typical
+      const offset=b-1-bars[Math.max(0,bar-1)]!
+      out.ofBar=length;out.inBar=((offset%length)+length)%length
+    }else{out.bar=null;out.inBar=0;out.ofBar=0}
+    out.tempo=g>0?60000/g:0
+    out.steady=interpolate(beats,steady,b,t);out.carried=interpolate(taps,carried,tap,t)
+    fillHit(out.low,low,loStrength,lo,t);fillHit(out.mid,mid,miStrength,mi,t)
+    fillHit(out.lift,lift,liStrength,upperBound(lift,t),t)
+    const x=t/500,i=Math.floor(x),u=x-i,f=u*u*(3-2*u),a=arc[i],z=arc[i+1]
+    out.level=normalized(0,a?.[0],z?.[0],f);out.air=normalized(1,a?.[1],z?.[1],f)
+    out.change=normalized(2,a?.[2],z?.[2],f);out.spark=normalized(3,a?.[3],z?.[3],f)
+    out.bass=normalized(4,tone[i]?.[0],tone[i+1]?.[0],f)
+    out.register=normalized(5,register[i],arc[i]?.[0]?register[i+1]:register[i],f)
+    // A boundary hit belongs to only one adjacent window: (t - 2000, t].
+    out.density=(lo-upperBound(low,t-2000)+mi-upperBound(mid,t-2000))/2
+    return out
   }
 }

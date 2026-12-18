@@ -11,10 +11,10 @@ test("pitch changes carry information independent of loudness",()=>{
   assert.ok(frames[1][2]<5 && frames[2][2]>230 && frames[3][2]<5)
   assert.deepEqual(readArc(frames,2000),frames)
   assert.throws(()=>readArc(frames,1500))
-  for(const v of [256,-1,NaN,.5,"3"])assert.throws(()=>readArc([[0,v,0,0,0,0]],500))
+  for(const v of [256,-1,NaN,.5,"3"])assert.throws(()=>readArc([[0,v,0,0]],500))
 })
 test("build before the rise, settle afterwards and recover the same phrase on seek",()=>{
-  const read=composeArc(Array.from({length:80},(_,i)=>[i>=30&&i<55?240:40,90,45,25,0,0]))
+  const read=composeArc(Array.from({length:80},(_,i)=>[i>=30&&i<55?240:40,90,45,25]))
   const before=read(12)
   assert.ok(before.build>.8 && before.intimacy>read(20).intimacy)
   assert.ok(read(30).after>.8 && read(39).after===0)
@@ -30,7 +30,7 @@ test("reserve a single crossing for a strong interior crest, allow a quiet song 
 
 test("a late join hears the contour between events and a track change clears it",async()=>{
   const sheet={version:1,recording:"a".repeat(64),durationMs:12000,lifts:[],
-    arc:Array.from({length:24},(_,i)=>[i*10,0,0,0,0,0])}
+    arc:Array.from({length:24},(_,i)=>[i*10,0,0,0])}
   const live=liveDirection(async id=>id==="live"?{id,sheet}:null,"migration")
   await live.select("live")
   assert.equal(live.sample("live",9,false),null)
