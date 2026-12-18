@@ -1,0 +1,18 @@
+backends:
+  jam-songwriter:
+    name: Jellyfish Jam songwriter
+    protocol: openai-compatible
+    enabled: true
+    role: optional
+    managed: false
+    host: 127.0.0.1
+    port: 5278
+    base_path: /v1
+    health_endpoint: /v1/models
+    capabilities: [chat, completions]
+    model_policy_schema_version: 1
+    models:
+      - id: jam-songwriter
+        upstream_model: jam-songwriter
+        model_group: jam-songwriter
+        context_window: 4096

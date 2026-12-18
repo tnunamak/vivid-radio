@@ -25,6 +25,7 @@ const CONFIG = {
   musicModel: process.env.MUSIC_MODEL || "music",
   llmModel: process.env.LLM_MODEL || "default",
   reasoningEffort: process.env.REASONING_EFFORT || "",
+  lyricSketch: process.env.JAM_SONGWRITER !== "off" && (process.env.LLM_MODEL || "default")==="default",
   // real songs have real lengths: every track is 2:30-4:00, varied like radio
   songLenMin: 150, songLenMax: 240,
   // The original renderer generates "up to" a duration and truncates mid-phrase at the cap, so
@@ -341,8 +342,14 @@ async function writeSong(writer,directive, targetLen, cancel, recording = null, 
   // the caller intended the last 25 seconds only as room to finish.
   if (usesFlash(plan.renderer)) plan.performanceSeconds = recordingDuration(targetLen);
   cancel?.throwIfAborted();
+  const sketch = writer.local && CONFIG.lyricSketch ? async context => {
+    const result = await writers.sketch(writer,context,cancel);
+    cancel?.throwIfAborted();
+    journal.append("stanza",tuning,attempt,{status:result.status,lyricsLines:result.lines?.length});
+    return result;
+  } : undefined;
   return compose(plan, directive, recent, targetLen, fast, write, write, reason =>
-    journal.append("revision",tuning,attempt,{reason,stage:"writing"}));
+    journal.append("revision",tuning,attempt,{reason,stage:"writing"}), {sketch});
 }
 
 async function renderSong(request, cancel) {
@@ -922,6 +929,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
     timingMethod: lyricTiming.method,
     caption: song.caption, family: song.family,
     studioVersion:song.producerVersion, writerModel:song.writerModel, vocalDirection:song.vocalDirection,
+    lyricSketch:song.stanza && {model:song.stanza.model,status:song.stanza.status,matched:song.stanza.matched},
     attempt, route:song.route, vocalRole:song.vocalRole, reading:tuning.sound?.essentials,
     references:song.references,
     libraryTags:song.anchor?.tags, libraryCatalogGenre:song.anchor?.catalogGenre, timingStats,

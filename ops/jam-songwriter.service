@@ -1,0 +1,16 @@
+[Unit]
+Description=Jellyfish Jam lyric writer (Breadth 01)
+After=network.target
+
+[Service]
+WorkingDirectory=%h/code/vivid-radio/runtime/writer
+Environment=CUDA_VISIBLE_DEVICES=
+ExecStartPre=/bin/sh -c 'echo "46570141d4d850fb6e21e18b2fe2cd8f43695fe46f49dac5d5282859d1586259  breadth-01/fresh/step-2800/audition.gguf" | sha256sum -c -'
+ExecStart=%h/applications/llamacpp-b12973-qwen4-kernels/bin/llama-server --host 127.0.0.1 --port 5278 -m base/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf --lora breadth-01/fresh/step-2800/audition.gguf --alias jam-songwriter -ngl 0 -t 10 -np 1 -c 4096 --reasoning-budget 0 --no-warmup
+Nice=8
+Restart=on-failure
+RestartSec=20
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

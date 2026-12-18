@@ -588,7 +588,7 @@ test("legacy hearts link once without inflating or taking another listener's cou
 
 test("one draft overlaps a blocked recording and retuning discards both", {timeout:25000}, async t=>{
   const audio=execFileSync("ffmpeg",["-v","error","-f","lavfi","-i","sine=frequency=220:duration=65","-f","flac","pipe:1"],{maxBuffer:4000000});
-  let writes=0, renders=0, readings=0;
+  let writes=0, renders=0, readings=0, sketches=0;
   const a=idOf(1);
   const r=await boot(t,{songs:[{id:a}],stateJson:{current:{id:a,startedAt:NOW()}},env:{QUEUE_TARGET:"2"},
     respond(url,raw,res){
@@ -599,6 +599,11 @@ test("one draft overlaps a blocked recording and retuning discards both", {timeo
       }
       if(!url.endsWith("/chat/completions"))return res.end(JSON.stringify({data:[{b64_json:"YWJj"}]}));
       const {messages,model}=JSON.parse(raw);
+      if(model==="jam-songwriter"){
+        sketches++;
+        res.writeHead(503);
+        return res.end();
+      }
       if(messages[0].content.startsWith("You are a record producer")){
         const reading = ++readings === 1 ? {} : {essentials:"An instrumental waltz",lookups:[],routes:[{brief:"Slow waltz",voice:"instrumental"}]};
         return res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(reading)}}]}));
@@ -619,6 +624,7 @@ test("one draft overlaps a blocked recording and retuning discards both", {timeo
   const held=await until(s=>s.studio.production?.draftReady);
   assert.equal(held.studio.stage,"rendering");
   assert.equal(writes,2);
+  assert.equal(sketches,2);
   assert.equal(renders,1);
   assert.equal(held.studio.production.ratio,null);
   await r.api("/api/retune",{method:"POST",body:JSON.stringify({text:"Instrumental only"})});
@@ -627,6 +633,7 @@ test("one draft overlaps a blocked recording and retuning discards both", {timeo
   assert.equal(readings,2);
   assert.equal(full.directive.sound.essentials,"An instrumental waltz");
   assert.equal(writes,5);
+  assert.equal(sketches,2,"instrumental retune skips the specialist");
   assert.equal(renders,3);
   const log=JSON.parse(fs.readFileSync(path.join(r.root,"studio-log.json")));
   const [first,second]=full.queue.filter(x=>!x.reserve).map(track=>

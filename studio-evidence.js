@@ -7,12 +7,12 @@ const digest = data => createHash("sha256").update(data).digest("hex");
 
 // Separate the producer revision from the evidence JSON schema and gateway
 // resolution. Never include credentials, listeners, the queue or mutable state.
-function studioVersion({musicModel,llmModel,reasoningEffort}, read = name => fs.readFileSync(path.join(__dirname,name))) {
+function studioVersion({musicModel,llmModel,reasoningEffort,lyricSketch}, read = name => fs.readFileSync(path.join(__dirname,name))) {
   const inputs = ["server.js","studio-log.js","writer-route.js","director.js","music-research.js","reference-search.js",
     "rotation.js","song-form.js","renderer-profile.js","mastering.js","lyric-alignment.js","lyric-timing.js",
     "data/style-index.json","data/taste.json"];
   const hashes = inputs.map(name => [name,digest(read(name))]);
-  return "jam-" + digest(JSON.stringify([hashes,musicModel,llmModel,reasoningEffort])).slice(0,16);
+  return "jam-" + digest(JSON.stringify([hashes,musicModel,llmModel,reasoningEffort,lyricSketch])).slice(0,16);
 }
 
 // A decoder upgrade can change samples without changing the retained file.
@@ -80,7 +80,7 @@ function saveEvidence(dir, meta, song, request, master, writer, faded, {source, 
     const {intent, chosenIdea, previousAttempt} = song;
     const record = {
       version: 1, studioVersion:meta.studioVersion, trackId: meta.id, attempt: meta.attempt, tuningAt: meta.tuningAt,
-      plan: {writer, vocalDirection:song.vocalDirection, direction: song.route, voice: song.voice, vocalRole: song.vocalRole,
+      plan: {writer, stanza:song.stanza, vocalDirection:song.vocalDirection, direction: song.route, voice: song.voice, vocalRole: song.vocalRole,
         intendedSec: song.duration, writerSeconds: song.performanceSeconds ?? song.duration,
         previousAttempt, previousRouteAttempt:song.previousRouteAttempt, firstTake:song.firstTake, returnFocus:song.returnFocus,
         effect: intent?.effect, premise:intent?.premise, proposedIdeas:song.proposedIdeas,

@@ -60,3 +60,11 @@ test('a comparison is private, bounded and interrupted by changing the selection
   await Promise.resolve();
   assert.match(status.textContent,/Could not play/);
 });
+
+test('studio shows final line matches separately from a failed sketch and old tracks',()=>{
+ const trace=stages.find(s=>s.id==='write').trace;
+ const value=t=>Object.fromEntries(trace(t))['Lyric sketch'];
+ assert.equal(value({}),null);
+ assert.match(value({lyricSketch:{status:'timeout'}}),/Regular writer only/);
+ assert.match(value({lyricSketch:{model:'jam-songwriter',status:'offered',matched:0}}),/0 distinct/);
+});

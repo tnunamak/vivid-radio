@@ -105,3 +105,11 @@ Keep these decisions separate.
 * If the page works and the take loses it, investigate performance and rendering. Test a ROSVOT-style transcription against isolated singing and a full mix before trusting extracted notes. Avoid training the writer to compensate for a problem downstream.
 
 An overnight pilot is conditional. Verify eligible data, base weights, serving compatibility, station headroom and the held-out comparison first. Separate popularity from craft with matched samples. A short training throughput check answers feasibility only. Promote a writer on original songs that improve under blind comparison and survive recording. A recognizably better draft alone does not settle the product decision.
+
+## Local lyric specialist • December 17
+
+On the default local route, the Breadth 01 fresh adapter offers a stanza alongside the regular hook pitches. The writer may use, adapt or discard it. The editor still checks the whole song. Hosted shifts and instrumental plans skip the specialist. The request has a 25-second deadline. A late, unavailable, truncated or misrouted response leaves the normal writer in charge. Set JAM_SONGWRITER=off to disable the trial. It currently specializes in English and the listener's language takes priority.
+
+The CPU worker runs as the jam-songwriter user service on loopback port 5278. The [unit](../ops/jam-songwriter.service) checks the exact audition adapter before loading. The [registry input](../ops/jam-songwriter.yml) gives Azizam an optional named model. Use Azizam's register_service_from_config.py and safe-restart procedure for recovery. Check the loaded adapter scale, then make a short chat request through the station's gateway. No client uploads weights. Stop the unit when freeing host memory for another training run and restore it afterwards.
+
+Studio → Write reports the number of distinct offered lines also found in the edited sheet after case, accent and punctuation normalization. This is evidence of shared wording only. The private studio.json retains the offered text. A zero can mean a paraphrase or a discarded offer. Check language fidelity, latency, final lyrics and recordings across ordinary requests before expanding this role. The model has no validated preference advantage over unmodified Qwen.

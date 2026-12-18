@@ -1003,3 +1003,52 @@ test("pitchers remember earlier premises without feeding old scenes or creative 
   assert.equal(song.chosenIdea,undefined);
   assert.deepEqual(song.proposedIdeas,[{hook:"Dime",premise:"z".repeat(200)}]);
 });
+
+test("a local stanza overlaps pitching, stays optional, and credits only distinct final lines",async()=>{
+  const plan={voice:"sung",influence:0};
+  const stanza={model:"jam-songwriter",status:"offered",lines:["Carry the moon","Left by the sea"]};
+  let resolve, pitched=false;
+  const sketch=()=>new Promise(r=>{resolve=r});
+  const pitch=async()=>{pitched=true;resolve(stanza);return {pitches:[{hook:"Elsewhere"}]}};
+  const write=async(_,input)=>{
+    assert.ok(pitched);
+    assert.match(input,/optionalStanza/);
+    assert.match(input,/Carry the moon/);
+    return {title:"Carry",lyrics:"[Hook]\nCarry the moon!\nCARRY THE MOON\nI was left by the sea",
+      caption:"An acoustic folk singer plays to a small audience in an old room above the town square.",tags:["folk"]};
+  };
+  const result=await compose(plan,"folk",[],180,pitch,write,null,undefined,{sketch});
+  assert.equal(result.stanza.matched,1);
+  assert.deepEqual(result.proposedIdeas,[{hook:"Elsewhere"}]);
+  for(const instrumental of [true,false]){
+    let calls=0;
+    const song=await compose({instrumental,influence:0},"",[],180,null,async(_,input)=>{
+      assert.doesNotMatch(input,/optionalStanza/);
+      return {title:"Night",lyrics:instrumental?"[Instrumental]":"Stay here",
+        caption:"An acoustic folk guitarist plays to a small audience in an old room above the town square.",tags:["folk"]};
+    },null,undefined,{sketch:async()=>{calls++;throw Error("offline")}});
+    assert.equal(calls,instrumental?0:1);
+    assert.ok(!song.stanza);
+  }
+});
+
+test("lyric specialist never uses hosted credentials or accepts a truncated or misrouted sketch",async()=>{
+  const {sketch}=require("./writer-route");
+  const context={listener:"highlife",vocalRole:"lead",secret:"private"};
+  assert.equal(await sketch({local:false,request:()=>assert.fail()},context),undefined);
+  async function invoke(content,finish_reason="stop",model="jam-songwriter"){
+    return sketch({local:true,request:async(body,signal)=>{
+      assert.equal(body.model,"jam-songwriter");
+      assert.deepEqual(body.stop,["\n\n"]);
+      assert.doesNotMatch(JSON.stringify(body),/private/);
+      assert.ok(signal instanceof AbortSignal);
+      return Response.json({model,choices:[{message:{content},finish_reason}]});
+    }},context);
+  }
+  const text="Summer sun\nShine on";
+  assert.equal((await invoke(text)).status,"offered");
+  assert.equal((await invoke(text,"length")).status,"invalid");
+  assert.equal((await invoke(text,"stop","default")).status,"invalid");
+  assert.equal((await invoke("[Chorus]\n"+text)).status,"invalid");
+  assert.equal((await sketch({local:true,request:async()=>new Response("",{status:503})},context)).status,"unavailable");
+});
