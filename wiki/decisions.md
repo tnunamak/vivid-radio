@@ -119,3 +119,11 @@ The station serves three kinds of attention. Everyone listens. Some also watch a
 This opens the design of the game. It does not choose one. Whether play may change what the room hears is an open question, and no decision forbids it.
 
 > "(1) listen to good music (applies to everyone) [...] (2) listen and watch amazing visuals based on the music [...] (3) play a really fun game, by themselves, or with other people who join the station" — Tim, 2026-12-18
+
+## 17. The picture answers to rules of perception
+
+Decided 2026-12-18 · Stands
+
+Every link between the music and the picture answers to [the rules of sight and sound](perception.md). The rules come from research on how people bind a sound to a sight, and from what the makers of music-driven pictures say works. An independent review checked them against that research before they were adopted. Where a rule is a bet, the station's own songs settle it.
+
+> "Let's maximize the impact of audiovisual perception in Jellyfish Jam, this is extremely important" — Tim, 2026-12-18

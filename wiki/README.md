@@ -6,6 +6,7 @@ What stays true about Jellyfish Jam. Read it before you change the product. When
 | --- | --- |
 | [Product](product.md) | What the station is for and who it serves |
 | [Principles](principles.md) | The taste every change answers to, in the owner's words |
+| [Sight and sound](perception.md) | The rules that make a person feel the music through the picture, with the evidence for each |
 | [Glossary](glossary.md) | Each word we use, tied to the code that defines it |
 | [System](system.md) | Who owns what, what listeners share, and what must hold |
 | [Decisions](decisions.md) | Each choice we made, numbered, with its reason |
@@ -32,13 +33,15 @@ Decisions are different. A decision is never edited, removed or renumbered. To r
 
 Quote the owner inside a quotation block, with the date. A quotation is a record of what was said, so the rules about dates and passing words do not apply inside it.
 
+Put a research finding in a quotation block too, with its source and its strength. A finding is a record of what was measured on people, so it may carry numbers.
+
 ## The rules are tests
 
 [The checker](check.mjs) holds the rules and [the test](../wiki.test.mjs) runs them with `npm test`. Run `node --test wiki.test.mjs` for the wiki alone.
 
 - The home page links every page. Every link resolves.
 - A link whose text is code, such as `createRoom`, must point at a file that contains that text. Rename the symbol and the test names the page to fix.
-- A page has no dates, no measurements and no words that are true for one day. Decisions carry dates. Nothing carries a measurement.
+- A page has no dates, no measurements and no words that are true for one day. Decisions carry dates. Outside a quotation block, nothing carries a measurement.
 - The page count and the length of a page have limits. Merge or cut before you add.
 - Decisions count up from one with no gaps.
 - Markdown outside this folder must be on [the legacy list](legacy.mjs). The list only shrinks.
