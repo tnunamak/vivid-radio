@@ -49,6 +49,7 @@ function timingReport(stats) {
 }
 
 export const notes = [
+  ['Writing','Hosted shifts','During a hosted shift, the public writer uses OpenRouter with zero data retention required. Private stations keep using the local gateway.'],
   ['Artwork','Audio first','A slow cover no longer delays the next song.'],
   ['Studio capacity','Shared recorder','Recordings take turns. The writer, artwork and finishing work can continue while the recorder is busy.'],
   ['Rotation 02','First turns','Requested alternatives play before optional variations and crossovers.'],

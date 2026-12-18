@@ -977,6 +977,11 @@ test("an overnight writing shift expires and cannot send gateway credentials to 
   assert.equal(readShift(dir,start-1),undefined);
   assert.equal(readShift(dir,end),undefined);
   assert.deepEqual(readShift(dir,start),shift);
+  fs.writeFileSync(file,JSON.stringify({start,end,credential:"personal"}));
+  assert.equal(readShift(dir,start,""),undefined);
+  assert.deepEqual(readShift(dir,start,shift.key),shift);
+  assert.equal(readShift(dir,end,shift.key),undefined);
+  fs.writeFileSync(file,JSON.stringify(shift));
   const hosted=route(cfg,readShift(dir,start));
   fs.chmodSync(file,0o644);
   assert.equal(readShift(dir,start),undefined);
@@ -990,6 +995,7 @@ test("an overnight writing shift expires and cannot send gateway credentials to 
       const sent=JSON.parse(options.body);
       assert.equal(sent.model,model);
       assert.equal(sent.provider.data_collection,"deny");
+      assert.equal(sent.provider.zdr,true);
       assert.equal(sent.provider.max_price.completion,0.2);
       assert.equal(sent.reasoning_effort,undefined);
     });
