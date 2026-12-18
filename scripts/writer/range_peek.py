@@ -59,6 +59,8 @@ section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%
 article{min-width:0}audio{display:block;width:100%;margin:16px 0}pre{font:20px/1.5 Georgia;white-space:pre-wrap;overflow-wrap:anywhere}
 p{color:#bbb7c8}a{color:#ffc383;margin-right:1em}nav{margin-bottom:25px}</style>
 <small>Jellyfish Jam　/　Private studio</small><h1>Listening room</h1>"""
+    if (folder/'Dashboard.html').is_file():
+        page += '<nav><a href="Dashboard.html">Training dashboard ↗</a></nav>'
     page += f'<b>{count} of 152 drafts　·　{recordings} of 8 recordings</b>'
     page += '<p>Refresh for new arrivals. Choose a title to read both first drafts. The four featured requests also have audio. Playback levels here are raw.</p>'
     page += '<nav>'+''.join(f'<a href="#s{i}">{label}</a>' for i,label in [(0,'Disco · unfolding'),(1,'Disco · refrain'),(4,'Breakfast · unfolding'),(5,'Breakfast · refrain')])+'</nav>'

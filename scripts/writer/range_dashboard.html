@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Range 01 · Jellyfish Jam</title>
+<style id="offline">
+:root{--background:#12141d;--foreground:#f5f0e4;--muted:#a9afbf;--card:#1c2030;--border:#35394b;--chart-1:#70e1c7;--chart-2:#ffb473;--popover:#313649;--radius:16px;--font-mono:ui-monospace,monospace;--font-sans:system-ui;color-scheme:dark}
+body{background:var(--background);color:var(--foreground);margin:36px auto;width:min(92%,920px)}
+</style>
+<style>
+*{box-sizing:border-box}main{font:15px/1.5 var(--font-sans);color:var(--foreground);font-variant-numeric:tabular-nums}
+header,nav,.row,.legend,.switch,.reading{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header,.row,.reading{justify-content:space-between}header,small,.kicker{font:11px/1.6 var(--font-mono);letter-spacing:.07em;text-transform:uppercase}
+header{padding-bottom:12px;border-bottom:1px solid var(--border)}
+h1,h2,p{margin:0}h1{font:normal clamp(27px,5vw,40px)/1.12 Georgia,serif;letter-spacing:-.035em;margin:19px 0 9px}h2{font-size:16px;font-weight:600}
+p{font-size:14px;opacity:.84;max-width:75ch}nav{margin-top:16px}a,button{font:inherit;color:inherit;cursor:pointer}a{text-decoration:none;font-weight:600;font-size:14px;border:1px solid var(--border);padding:10px 15px;border-radius:25px}
+a:first-child{background:var(--foreground);color:var(--background)}a:hover,button:hover{opacity:.78}
+button{border:none;background:none;padding:0}button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--chart-1);outline-offset:3px}
+.info{font:italic bold 13px Georgia;border:1px solid currentColor;opacity:.72;width:18px;height:18px;border-radius:50%;margin-left:4px;vertical-align:1px}
+#tip{position:fixed;z-index:5;max-width:min(290px,92vw);padding:12px 14px;font:14px/1.45 var(--font-sans);background:var(--popover);color:var(--foreground);border-radius:10px;border:1px solid var(--border);box-shadow:0 8px 24px #0002;pointer-events:none}
+.facts{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:22px 0}
+.facts b{display:block;font-size:24px;letter-spacing:-.04em;font-weight:500}.facts div{font-size:13px}
+section{background:var(--card);border-radius:var(--radius);padding:16px;margin:14px 0}
+.switch{gap:2px;border:1px solid var(--border);border-radius:20px;padding:3px}.switch button{border-radius:18px;padding:6px 11px;font-size:13px}
+button[aria-pressed=true]{background:var(--foreground);color:var(--background)}
+.legend{margin-top:14px;font-size:13px;gap:20px}
+.new,.old{display:inline-flex;gap:6px;align-items:center}.new:before,.old:before{content:"";width:15px;border-top:3px solid var(--chart-1)}.old:before{border-top:3px dashed var(--chart-2)}
+#plot{width:100%;height:190px;display:block;touch-action:pan-y}
+input{display:block;width:100%;margin:4px 0 10px;accent-color:var(--chart-1);cursor:ew-resize}
+.reading{font-size:13px;padding:8px 0;border-top:1px solid var(--border)}.reading b{font-weight:600}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.grid section{margin:0}.grid p{font-size:13px;margin-top:10px}
+.bar{height:7px;border-radius:6px;background:var(--border);overflow:hidden}.bar i{display:block;height:100%;background:var(--chart-1)}.bar.oldbar i{background:var(--chart-2)}
+.score{font-size:14px;margin:12px 0 5px}.score b{font-size:17px}
+details{margin-top:18px;border-top:1px solid var(--border)}summary{padding:14px 0;cursor:pointer;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:12px}td,th{text-align:right;padding:7px 2px;border-bottom:1px solid var(--border)}th:first-child,td:first-child{text-align:left}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.facts{grid-template-columns:1fr 1fr}.reading span:first-child{width:100%}header{font-size:10px}.legend{gap:12px}section{padding:14px}}
+</style>
+<main>
+<header><span>Jellyfish Jam　/　Range 01</span><span>17 Dec 2026 · Complete</span></header>
+<h1>Clearer directions gave both writers more range.</h1>
+<p>We trained two versions of Qwen4 on the same songs. The new one also saw labels for length and repetition. It learned to predict lyrics about as well as the previous writer, but met fewer of our requests for contrasting songs.</p>
+<nav><a href="Listen.html">▶　Compare 8 recordings</a><a href="Peek.html">Read 200 drafts &amp; hear all 10 takes ↗</a></nav>
+<div class="facts">
+<div><b>4,200</b>Songs per run <button data-tip="Each writer saw the same 4,200 songs once, in the same order. The first checkpoint came after 1,400 songs."></button></div>
+<div><b id="minutes"></b>Training time <button data-tip="Time inside the new writer’s two training loops, including warm-up. Loading, validation, drafting and recording are separate."></button></div>
+<div><b id="loss"></b>Final test loss <button data-tip="How surprised the new writer was by real lyrics from artists held out of this training. Lower is better for prediction. There is no score that guarantees a great song."></button></div>
+<div><b id="beats"></b>Lower loss vs. base <button data-tip="For each of 131 held-out artists, we checked whether the new writer predicted lyrics better than the original model before training. This measures prediction, not listener preference."></button></div>
+</div>
+<section>
+<div class="row"><h2>Learning curves <button data-tip="The horizontal axis counts songs the writer trained on. The vertical axis shows prediction error. Choose a view, then move along the chart to inspect a checkpoint."></button></h2>
+<div class="switch" role="group" aria-label="Chart metric"><button id="held">Test loss</button><button id="curve">Training loss</button><button id="ppl">Perplexity</button></div></div>
+<div class="legend"><span class="new">New writer</span><span class="old">Previous writer</span></div>
+<svg id="plot" role="img" aria-label="Prediction error by number of training songs"></svg>
+<input type="range" aria-label="Inspect the learning curve" id="step" min="0">
+<div class="reading"><span id="at"></span><span class="new">New <b id="n"></b></span><span class="old">Previous <b id="o"></b></span></div>
+<p id="note"></p>
+</section>
+<div class="grid">
+<section><small>01　Main test</small><h2>Both directions achieved <button data-tip="Twelve subjects each got two pairs of requests. Both drafts had to meet opposite targets for length or repetition. A failed draft counts against the pair."></button></h2>
+<div id="mainBars"></div><p id="decision"></p></section>
+<section><small>02　Follow-up</small><h2>More specific instructions <button data-tip="We reused six subjects with the same seeds. Instead of asking for a compact lyric, for example, we asked for two four-line verses and a four-line ending. Arrows compare the same 12 pairs before and after."></button></h2>
+<div id="followBars"></div><p>Both writers handled short versus long on every subject. Both got the repetition contrast on half. We still need to try this on new subjects.</p></section>
+</div>
+<details><summary>What counted, and how confident are we?</summary>
+<table><thead><tr><th>Check</th><th>Previous</th><th>New</th></tr></thead><tbody id="checks"></tbody></table>
+<p id="limits"></p><p style="margin-top:10px">We kept the previous writer. The next test is whether concrete instructions work on unfamiliar requests and leave enough room for the singer to finish.</p></details>
+<div id="tip" role="tooltip" hidden></div>
+</main>
+<script>
+const data=/*DATA*/;
+const $=id=>document.getElementById(id), [old,now]=data.runs, fmt=x=>x.toLocaleString('en-US');
+function help(b){
+ b.className='info';b.textContent='i';b.setAttribute('aria-label','Explain '+b.parentElement.firstChild.textContent.trim());
+ const tip=$('tip');
+ function hide(){tip.hidden=true;b.removeAttribute('aria-describedby')}
+ function show(){
+  tip.textContent=b.dataset.tip;tip.hidden=false;b.setAttribute('aria-describedby','tip');
+  const r=b.getBoundingClientRect();
+  tip.style.left=Math.max(6,Math.min(innerWidth-tip.offsetWidth-6,r.left-20))+'px';
+  tip.style.top=(r.top>tip.offsetHeight+12?r.top-tip.offsetHeight-7:r.bottom+7)+'px';
+ }
+ b.onmouseenter=b.onfocus=b.onclick=show;b.onmouseleave=b.onblur=hide;
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('tip').hidden=true});
+document.addEventListener('pointerdown',e=>{if(!e.target.dataset.tip)$('tip').hidden=true});
+window.addEventListener('scroll',()=>$('tip').hidden=true);
+$('minutes').textContent=now.minutes+' min';$('loss').textContent=now.held[2].toFixed(3);$('beats').textContent=now.artists+' / 131';
+const count=(r,k)=>r.main.filter((ok,i)=>ok&&(k===undefined||i%2===k)).length;
+for(const r of [now,old]){
+ for(const follow of [false,true]){
+  const score=follow?r.after:count(r),total=follow?12:24;
+  $(follow?'followBars':'mainBars').innerHTML+='<div class="row score"><span>'+(r===now?'New':'Previous')+'</span><b>'+(follow?r.before+' → ':'')+score+' / '+total+'</b></div><div class="bar '+(r===old?'oldbar':'')+'"><i style="width:'+100*score/total+'%"></i></div>';
+ }
+}
+$('decision').textContent='We wanted at least 12 of 24, six more than the previous writer, and gains on both skills. The new writer missed that bar.';
+for(const [label,fn,tip] of [
+ ['Short and long',r=>count(r,1)+'/12','The compact version had to stay under 180 words and the extended one reach at least 270.'],
+ ['Repetition',r=>count(r,0)+'/12','Count four-word sequences returning at least 16 words later. One draft needed under 15% and the other at least 40%. This can include repeated verses.'],
+ ['Literal instructions',r=>r.literal+'/12','Separate requests with direct wording constraints. These were reused from the earlier study.'],
+ ['Unusable drafts',r=>r.failed+'/76','Incomplete, empty or severely looping drafts in the main run, including the extra checks. Lower is better.'],
+ ['Peak GPU memory',r=>r.peak+' GiB','Highest memory allocation recorded by the trainer. Other software can use additional GPU memory.']
+]) $('checks').innerHTML+='<tr><td>'+label+' <button data-tip="'+tip+'"></button></td><td>'+fn(old)+'</td><td>'+fn(now)+'</td></tr>';
+document.querySelectorAll('[data-tip]').forEach(help);
+$('limits').textContent='The main test used one training seed and 12 subjects. Resampling whole subjects gives a 95% interval of '+data.ci.map(v=>(v>0?'+':'')+(100*v).toFixed(1)).join(' to ')+' percentage points for the new writer’s advantage. That includes zero. Neither test measured which songs people prefer.';
+const slider=$('step'),plot=$('plot');
+let metric='held',xs,series;
+function select(m){
+ metric=m;
+ for(const key of ['held','curve','ppl'])$(key).setAttribute('aria-pressed',String(key===m));
+ series=data.runs.map(r=>m==='ppl'?r.held.map(Math.exp):r[m]);
+ xs=m==='curve'?series[0].map((_,i)=>100*(i+1)):[0,1400,4200];
+ slider.max=xs.length-1;slider.value=slider.max;
+ $('note').textContent={
+ held:'Lower is better. Most of the improvement came in the first 1,400 songs. The two curves overlap on the same 131 unseen artists. Only three checkpoints were measured.',
+ curve:'Lower is better. Each point averages 100 songs in training order. Different songs vary in difficulty, so bumps are expected. Use test loss to check whether learning carries over.',
+ ppl:'Perplexity expresses the same test loss as an effective number of choices for the next word or word fragment. Lower means less surprise. It gives no extra evidence about song quality.'
+ }[m];
+ draw();
+}
+function draw(){
+ const i=Number(slider.value),w=plot.clientWidth,h=190,l=43,max=w-24;
+ const values=series.flat(),floor=Math.min(...values),span=Math.max(...values)-floor||1;
+ const x=v=>l+(max-l)*v/4200,y=v=>148-123*(v-floor)/span;
+ let svg='';
+ for(let j=0;j<=3;j++){
+  const v=floor+j*span/3;
+  svg+='<path d="M'+l+' '+y(v)+'H'+max+'" stroke="var(--border)"/><text x="0" y="'+(y(v)+4)+'">'+v.toFixed(2)+'</text>';
+ }
+ for(const v of [0,1400,4200])svg+='<text x="'+x(v)+'" y="175" text-anchor="middle">'+fmt(v)+'</text>';
+ svg+='<path d="M'+x(xs[i])+' 12V154" stroke="currentColor" opacity=".32"/>';
+ series.forEach((a,k)=>{
+  const color='var(--chart-'+(2-k)+')';
+  svg+='<polyline points="'+a.map((v,j)=>x(xs[j])+','+y(v)).join(' ')+'" fill="none" stroke="'+color+'" stroke-width="'+(k?2.4:4.5)+'" '+(k?'':'stroke-dasharray="6 5"')+'/>';
+  a.forEach((v,j)=>{if(j===i||metric!=='curve')svg+='<circle cx="'+x(xs[j])+'" cy="'+y(v)+'" r="'+((i===j?5:3)+(k?0:3))+'" fill="'+color+'"/>'});
+ });
+ plot.innerHTML='<g fill="currentColor" font-size="11" font-family="var(--font-mono)">'+svg+'</g>';
+ $('at').textContent=metric==='curve'?'Songs '+fmt(xs[i]-99)+'–'+fmt(xs[i]):xs[i]?fmt(xs[i])+' songs':'Before training';
+ $('o').textContent=series[0][i].toFixed(5);$('n').textContent=series[1][i].toFixed(5);
+ slider.setAttribute('aria-valuetext',$('at').textContent+', new '+$('n').textContent+', previous '+$('o').textContent);
+}
+plot.onpointerdown=plot.onpointermove=e=>{
+ if(e.pointerType==='touch'&&e.type==='pointermove')return;
+ const target=(e.clientX-plot.getBoundingClientRect().left-43)/(plot.clientWidth-67)*4200;
+ slider.value=xs.reduce((best,v,i)=>Math.abs(v-target)<Math.abs(xs[best]-target)?i:best,0);draw();
+};
+slider.oninput=draw;
+for(const m of ['held','curve','ppl'])$(m).onclick=()=>select(m);
+select('held');window.addEventListener('resize',draw);
+</script></html>
