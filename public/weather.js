@@ -118,8 +118,7 @@
     const warmth = clamp(.5 + .2 * warmSignal + (seed - .5) * .16, 0, 1);
     const grit = clamp(.4 * count(tags + " " + caption, GRIT), 0, 1);
     const sections = sectionsOf(lyrics);
-    const bar = bpm ? 240 / bpm : 3.2;
-    return { valence, arousal, warmth, grit, seed, bpm, bar, sections };
+    return { valence, arousal, warmth, grit, seed, bpm, sections };
   }
 
   function sectionAt(sections, progress) {
@@ -177,6 +176,9 @@
 
   /* ---------- the state machine ---------- */
 
+  const LONG_SWELL_SECONDS = 13.1;
+  const SHORT_SWELL_SECONDS = 7.3; // Not harmonics; the peaks drift past one another.
+
   function createWeather(THREE) {
     const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
     const V4 = (x, y, z, w) => new THREE.Vector4(x, y, z, w);
@@ -189,7 +191,7 @@
       uWxKey: { value: V3(1, .8, .5) },
       uWxShade: { value: V3(.1, .1, .3) },
     };
-    const neutral = { valence: 0, arousal: .4, warmth: .5, grit: 0, seed: .5, bpm: 0, bar: 3.2, sections: [] };
+    const neutral = { valence: 0, arousal: .4, warmth: .5, grit: 0, seed: .5, bpm: 0, sections: [] };
     const S = {
       key: null, prof: neutral, had: false, age: 0, change: 0,
       bright: .5, arousal: .4, warmth: .5, turn: 0, grit: 0, amount: 0, lift: 0,
@@ -251,12 +253,9 @@
       S.grit = ease(S.grit, S.prof.grit, tau, dt);
       S.lift = ease(S.lift, wantLift, 1.7 * slow, dt);
 
-      // Phrase breathing: four bars per slow swell, locked to the song's
-      // tempo and the audio clock when there is one.
-      const clock = playing && isFinite(frame.time) ? frame.time : t;
-      const phrase = S.prof.bar * 4;
-      const wantBreath = reduced ? 0 : .045 * Math.sin(Math.PI * 2 * clock / phrase) * (.4 + S.arousal)
-        + .015 * Math.sin(Math.PI * 2 * clock / (S.prof.bar * 2));
+      // Atmosphere, not meter: unrelated slow cycles follow the world clock.
+      const wantBreath = reduced ? 0 : .045 * Math.sin(Math.PI * 2 * t / LONG_SWELL_SECONDS) * (.4 + S.arousal)
+        + .015 * Math.sin(Math.PI * 2 * t / SHORT_SWELL_SECONDS);
       S.breath = ease(S.breath, wantBreath, .45, dt);
 
       // The sun keeps to the side of the view a little behind the camera's
@@ -450,17 +449,19 @@
      time, so a seek lands on the right value and nothing lingers. No input from
      the camera, no screen-wide term. Off (0) with no cue and under reduced
      motion. Passage cues carry their own envelope in `shade`; an eclipse cue is
-     the raw {age, strength} and gets the same envelope here. Two overlapping
+     the raw {age, strength} and gets the same envelope here. Migration carries
+     its own presence. Overlapping
      cues combine as a probabilistic OR, so the result never passes 1. */
   const cueEnvelope = (age, strength) => {
     if (!Number.isFinite(age) || !Number.isFinite(strength)) return 0;
     return smooth(-2.4, -.9, age) * smooth(4.8, 3.4, age) * Math.sqrt(clamp(strength, 0, 1));
   };
-  function attention(passage, eclipse, reduced) {
+  function attention(passage, eclipse, reduced, migration) {
     if (reduced) return 0;
     const p = passage && Number.isFinite(passage.shade) ? clamp(passage.shade, 0, 1) : 0;
     const e = eclipse ? cueEnvelope(eclipse.age, eclipse.strength) : 0;
-    return 1 - (1 - p) * (1 - e);
+    const m = Number.isFinite(migration?.presence) ? clamp(migration.presence, 0, 1) : 0;
+    return 1 - (1 - p) * (1 - e) * (1 - m);
   }
 
   window.vividWeather = { profile, sectionAt, sectionsOf, palette, keyOf, glsl, attention };

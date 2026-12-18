@@ -27,7 +27,7 @@
  *   mid     speeds the lightning packets and lifts the blossom light
  *   air     twinkles the lanterns and shimmers the wisteria
  *   energy  brightens the sap, the streaks and the aura
- *   arbor   a named event flashes all the lightning once
+ *   arbor   a named event sends one front from roots to crown
  */
 (function () {
   'use strict';
@@ -36,8 +36,13 @@
   const ROOT_Y = -8.5; // trunk base, buried in the island so its bob never shows a gap
 
   // Shared GLSL: noise, the billboard basis, height, and the one current.
+  const PACKET_TRAVEL_MS = 950; // Almost two beats at 120 BPM.
+  const PACKET_LAND_FRACTION = .15; // Settle over the final part of the crossing.
+  const PACKET_WIDTH = .085;   // Root-to-crown fraction, wider than the ambient spark.
+  const PACKET_GAIN = 2.2;     // Center exceeds the unchanged ambient spark at full strength.
+
   const COMMON = `
-    uniform float uTime, uFlow, uLight, uBass, uMid, uAir, uEnergy, uFlash;
+    uniform float uTime, uFlow, uLight, uBass, uMid, uAir, uEnergy, uClimb, uPacketStrength, uWindTravel;
     uniform vec3 uView;
     float h31(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
     float vnoise(vec3 x){
@@ -98,7 +103,8 @@
     // One uniform table shared by every material. update() writes it once per frame.
     const U = {
       uTime: { value: 0 }, uFlow: { value: 0 }, uLight: { value: 0 }, uBass: { value: 0 },
-      uMid: { value: 0 }, uAir: { value: 0 }, uEnergy: { value: 0 }, uFlash: { value: 0 },
+      uMid: { value: 0 }, uAir: { value: 0 }, uEnergy: { value: 0 }, uClimb: { value: 0 }, uPacketStrength: { value: 0 },
+      uWindTravel: { value: 0 },
       uView: { value: new V(0, 0, 1) },
     };
 
@@ -595,8 +601,10 @@
         float d = abs(vT - q); d = min(d, 1. - d);
         float packet = exp(-d*d*260.);
         float fl = .6 + .4*sin(uTime*(17. + vSeed*9.) + vT*40.);
-        float b = (.08 + .05*fl + packet*1.6)*fl + uFlash*(.7 + .8*vT);
-        vec3 col = mix(vec3(.6,.9,1.6), vec3(1.5,1.6,2.), packet)*b;
+        float gap = (vT - uClimb)/${PACKET_WIDTH};
+        float swept = exp(-gap*gap)*uPacketStrength;
+        float b = (.08 + .05*fl + packet*1.6)*fl + swept*${PACKET_GAIN};
+        vec3 col = mix(vec3(.6,.9,1.6), vec3(1.5,1.6,2.), max(packet,swept))*b;
         gl_FragColor = vec4(col*(1. - .45*abs(vSide)), 1.);
       }
     `, ADD), 6);
@@ -619,7 +627,7 @@
       varying float vFade, vSeed;
       void main(){
         float th = aSt.x + (.15*uTime + .5*uFlow)*aL.y;
-        float y = mod(aSt.z + uTime*(.4 + .5*uEnergy)*(.5 + aL.y), 20.) - 10.;
+        float y = mod(aSt.z + uWindTravel*(.5 + aL.y), 20.) - 10.;
         float rad = aSt.y*(1. + .04*sin(uTime*.3 + aSt.w*6.));
         vec3 C = vec3(rad*cos(th), y, rad*sin(th));
         vec3 T = vec3(-sin(th), 0., cos(th));
@@ -669,29 +677,21 @@
       }
     `, ADD), 3);
 
-    // Per-frame state: integrated current, integrated lightning phase, and the flash.
-    let flow = 0, light = 0, flash = 0, last = null, seen = 0;
+    // Integrated currents keep streaks and ambient lightning continuous.
+    let flow = 0, light = 0, windTravel = 0, last = null;
 
     return function update(t, music, cameraLocal) {
       const drives = music?.drives;
       const now = Number.isFinite(t) ? t : 0;
       const bass = unit(drives?.["arbor.turbulence"]?.value), mid = unit(drives?.["arbor.color"]?.value), air = unit(drives?.["arbor.sparkle"]?.value);
-      const energy = unit(drives?.["arbor.brightness"]?.value), event = drives?.arbor, hit = event?.sample?.(now) ?? event;
+      const energy = unit(drives?.["arbor.brightness"]?.value);
 
       const dt = last === null ? 0 : Math.min(0.1, Math.max(0, now - last));
       last = now;
       // Phases only move forward, so a change in bass never makes the tree jump.
       flow += dt * (0.35 + 1.0 * bass);
       light += dt * (0.5 + 1.4 * mid);
-      if(hit?.level!==undefined) flash=hit.level;
-      else{
-        // The legacy projection retains the original visual-step decay.
-        flash *= Math.exp(-dt * 4);
-        if(hit?.count>seen && Number.isFinite(hit.since)){
-          seen=hit.count;
-          flash=unit(hit.strength)*Math.exp(-hit.since*.004);
-        }
-      }
+      windTravel += dt * (.4 + .5 * energy);
 
       U.uTime.value = now;
       U.uFlow.value = flow;
@@ -700,7 +700,15 @@
       U.uMid.value = mid;
       U.uAir.value = air;
       U.uEnergy.value = energy;
-      U.uFlash.value = flash;
+      U.uWindTravel.value = windTravel;
+      const event = drives?.arbor;
+      const hit = event?.eventCount == null ? (event?.sample?.(now) ?? event) : event;
+      const age = hit?.eventAge ?? hit?.since;
+      const count = hit?.eventCount ?? hit?.count;
+      const travelling = count > 0 && age >= 0 && age <= PACKET_TRAVEL_MS;
+      const travel = travelling ? age / PACKET_TRAVEL_MS : 1;
+      U.uPacketStrength.value = travelling ? unit(hit.eventStrength ?? hit.strength) * Math.min(1, (1 - travel) / PACKET_LAND_FRACTION) : 0;
+      U.uClimb.value = travel;
       if (cameraLocal && cameraLocal.lengthSq() > 1e-9) U.uView.value.copy(cameraLocal).normalize();
     };
   };

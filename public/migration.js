@@ -15,12 +15,18 @@ window.createMigration = function(THREE,batch,field){
   field.bearings={value:bearings};
   field.migrationFinBend={value:0};
   field.migrationGlowAccent={value:0};
+  field.migrationBankSpacing={value:1};
+  field.migrationBankRipple={value:0};
+  const BANK_COMPRESSION=.28; // Preserve at least 72% of the original spacing.
+  const BANK_EASE_SECONDS=1.25;
+  const RIPPLE_SPEEDUP=.45; // Dense passages quicken the decorative ripple, not the route.
+  let density=0,extraRipple=0,lastGlide;
   const migration=batch(new THREE.PlaneGeometry(1,1,16,9),36,`
     float pod=floor(i/6.), member=mod(i,6.);
     float seed=hash(pod*39.+17.);
-    float phi=seed*6.283+glide*(.11+.04*seed)-member*.085;
+    float phi=seed*6.283+glide*(.11+.04*seed)-member*.085*migrationBankSpacing;
     float side=mod(member,2.)*2.-1.;
-    float radius=14.+5.*seed+member*side*.73;
+    float radius=14.+5.*seed+member*side*.73*migrationBankSpacing;
     float rise=2.*phi+pod;
     vec3 center=vec3(radius*cos(phi),5.3*sin(rise),radius*sin(phi));
     center+=vec3(11.*pod,9.*pod,-13.*pod)+vec3(-13.,1.,-14.);
@@ -46,7 +52,7 @@ window.createMigration = function(THREE,batch,field){
     vec3 evade=center-swimmer-driftSpeed*.24;
     float danger=1.-smoothstep(1.,i<6.?3.6:6.,length(evade));
     center+=evade/max(.08,length(evade))*danger*(i<6.?2.:3.5);
-    float flap=sin(glide*2.8+pod-member*.29-tip*1.98+v*.83);
+    float flap=sin(migrationBankRipple*2.8+pod-member*.29-tip*1.98+v*.83);
     float bend=tip*tip*(.48*flap+.22*migrationFinBend)+x*.18*sin(phi*2.);
     vec2 wing=spin(turn*.9)*vec2(x,bend+.13*sin(v*3.14));
     float chord=(v-.5)*(.96-.88*tip)+.14-.48*tip*tip-.92*exp(-tip*26.)*pow(1.-v,3.);
@@ -65,7 +71,7 @@ window.createMigration = function(THREE,batch,field){
     col=silk+tint*(.24*pores+edge*.96+.22*exp(-u*9.)+.3*lace)*(.44+glow);
     col+=vec3(1.,.85,.48)*glint*(.44+glow);
     alpha=.94;
-  `,false,false,"uniform vec4 escorts[6], bearings[6];uniform float migrationFinBend,migrationGlowAccent;");
+  `,false,false,"uniform vec4 escorts[6], bearings[6];uniform float migrationFinBend,migrationGlowAccent;uniform float migrationBankSpacing,migrationBankRipple;");
   // One draw, one pair of steering attributes per group. The wings
   // bank into the group's actual turn and flash their undersides in sequence.
   const flock=batch(new THREE.PlaneGeometry(1,1,4,2),flight.lanes*flight.length*flight.members,`
@@ -74,7 +80,7 @@ window.createMigration = function(THREE,batch,field){
     float alarm=spine.w, bank=course.w;
     float dust=pollen;
     float size=(.045+.155*r*r)*(1.+.32*alarm+.73*dust);
-    float path=bird/${laneSize}.*1.8+glide*.16+clan*2.094;
+    float path=bird/${laneSize}.*1.8+migrationBankRipple*.16+clan*2.094;
     float wing=sin(t*7.+i*53.+alarm*1.8);
     vec3 center=spine.xyz;
     float passage=1.-smoothstep(19.,26.,max(abs(center.x),max(abs(center.y),abs(center.z))));
@@ -82,7 +88,7 @@ window.createMigration = function(THREE,batch,field){
     float spread=.58-.33*arc.x+.27*arc.y+.39*cos(path*5.)+voice*.61+2.65*d;
     vec3 local=vec3(s-.5,w-.5,r-.5);
     local.xy=spin(bank*1.3+alarm*1.9)*local.xy;
-    center+=local*spread*3.2*(1.+fan*.85+.45*alarm);
+    center+=local*spread*migrationBankSpacing*3.2*(1.+fan*.85+.45*alarm);
     vec3 offset=center-swimmer;
     center+=offset/max(.12,length(offset))*(1.-smoothstep(.25,2.6,length(offset)))*1.85;
     vec3 dir=length(course.xyz)>.01 ? normalize(course.xyz) : vec3(0.,0.,-1.);
@@ -107,7 +113,7 @@ window.createMigration = function(THREE,batch,field){
     col=mix(metal,vec3(1.25,1.12,.83),fract(key)*1.9)*glow;
     col=mix(col,vec3(1.8,.74,.19)*(.85+glow),v);
     alpha=.76;
-  `,true,false,"attribute vec4 spine, course;attribute float pollen;uniform float migrationGlowAccent;");
+  `,true,false,"attribute vec4 spine, course;attribute float pollen;uniform float migrationGlowAccent;uniform float migrationBankSpacing,migrationBankRipple;");
   const cargo=new THREE.InstancedBufferAttribute(flight.pollen,1,false,flight.members);
   flock.geometry.setAttribute("pollen",cargo.setUsage(THREE.DynamicDrawUsage));
   const spine=new THREE.InstancedBufferAttribute(flight.centers,4,false,flight.members);
@@ -115,7 +121,14 @@ window.createMigration = function(THREE,batch,field){
   flock.geometry.setAttribute("spine",spine.setUsage(THREE.DynamicDrawUsage));
   flock.geometry.setAttribute("course",courseData.setUsage(THREE.DynamicDrawUsage));
 
-  return function update(t,glide,dt,tier,origin,leader,velocity,visitor,flow,flowers,finBend=0,glowAccent=0){
+  return function update(t,glide,dt,tier,origin,leader,velocity,visitor,flow,flowers,finBend=0,glowAccent=0,spacing=0){
+    const target=Number.isFinite(spacing)?Math.max(0,Math.min(1,spacing)):0;
+    const step=Number.isFinite(dt)?Math.max(0,dt):0;
+    density+=(target-density)*(-Math.expm1(-step/BANK_EASE_SECONDS));
+    if(lastGlide!==undefined)extraRipple+=(glide-lastGlide)*RIPPLE_SPEEDUP*density;
+    lastGlide=glide;
+    field.migrationBankSpacing.value=1-BANK_COMPRESSION*density;
+    field.migrationBankRipple.value=glide+extraRipple;
     field.migrationFinBend.value=finBend;
     field.migrationGlowAccent.value=glowAccent;
     migration.geometry.instanceCount=tier===0?18:36;

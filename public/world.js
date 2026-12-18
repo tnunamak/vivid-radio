@@ -977,7 +977,6 @@ function mountWorld(player, host = {}) {
     postMat.uniforms.uFade.value = reduced ? 1 : THREE.MathUtils.smoothstep(now - switchedAt, 0, 300);
     if (intent) postMat.uniforms.uWxC.value.z += intent.light * .22;
   }
-  function breath(t, hit, ph) { return .034 * Math.sin(t * 2.2 + ph) + .27 * hit; }
   function requestWorld() {
     if (!host.attach && !frameId && !lost && !document.hidden) frameId = requestAnimationFrame(frame);
   }

@@ -6,7 +6,7 @@
    opal, iris and rose glass, botanical veins, eyespots and bioluminescent
    margins. Six draws in total: body, wings, tails, antennae, motes, halo.
    Music drives the wingbeat (bass), travelling ripples (mid), shimmer (air),
-   overall light (energy) and margin flashes (pulse). */
+   overall light (energy) and one travelling margin light (onset). */
 window.makePollinator = function (THREE, parent, seed = 1) {
   // Seeded PRNG (mulberry32) so the same seed always makes the same moth.
   let state = (Math.floor(seed) || 1) >>> 0;
@@ -28,7 +28,8 @@ window.makePollinator = function (THREE, parent, seed = 1) {
     uMid: { value: 0 },
     uAir: { value: 0 },
     uEnergy: { value: 0 },
-    uPulse: { value: 0 },
+    uWingSweep: { value: 0 },
+    uMarginStrength: { value: 0 },
     uSeed: { value: rand() * 100 },
     uCam: { value: new THREE.Vector3(0, 0, 24) },
     // Eyespot centres (x, y, radius) in canonical wing coordinates.
@@ -45,6 +46,9 @@ window.makePollinator = function (THREE, parent, seed = 1) {
   /* ---------- Wings: one mesh, both sides, both wing pairs ---------- */
 
   // Each wing is a fan around its root. Angle runs t0..t1, radius runs 0..1.
+  const MARGIN_TRAVEL_MS = 650; // Around one beat at a common tempo.
+  const MARGIN_LAND_FRACTION = .15; // Settle over the final part of the crossing.
+  const MARGIN_WIDTH = .13;    // Fraction of one wing pair’s lateral span.
   const WINGS = [
     { root: [0.3, 1.7], A: 7.0, asp: 0.5, bias: 0.32, t0: -1.2, t1: 1.3, kind: 0 },
     { root: [0.3, 0.1], A: 5.9, asp: 0.62, bias: -0.42, t0: -1.75, t1: 1.25, kind: 1 },
@@ -56,6 +60,12 @@ window.makePollinator = function (THREE, parent, seed = 1) {
   }
 
   const NS = 56, NR = 30;
+  // Measure the authored scalloped edge once, using the same samples as the mesh.
+  const limits = WINGS.map(w => {
+    const edge = Array.from({length:NS + 1}, (_, i) => wingPoint(w, i / NS, 1)[0]);
+    return new THREE.Vector2(Math.min(...edge), Math.max(...edge));
+  });
+  U.uMarginSpan = { value: limits };
   const wingPos = [], wingSR = [], wingPlane = [], wingSide = [], wingKind = [], wingIdx = [];
   for (const w of WINGS) {
     for (const side of [1, -1]) {
@@ -129,8 +139,9 @@ window.makePollinator = function (THREE, parent, seed = 1) {
       }
     `,
     fragmentShader: `
-      uniform float uT, uMid, uAir, uEnergy, uPulse, uSeed;
+      uniform float uT, uMid, uAir, uEnergy, uWingSweep, uMarginStrength, uSeed;
       uniform vec3 uCam;
+      uniform vec2 uMarginSpan[2];
       uniform vec3 uSpotF[2];
       uniform vec3 uSpotH[2];
       varying vec3 vW;
@@ -216,16 +227,20 @@ window.makePollinator = function (THREE, parent, seed = 1) {
         for (int k = 0; k < 2; k++) {
           vec3 c = vKind < 0.5 ? uSpotF[k] : uSpotH[k];
           vec4 e = eyespot(vPlane, c);
-          col = mix(col, e.rgb * (0.9 + 0.25 * uPulse), e.a);
+          col = mix(col, e.rgb * (0.9 + 0.25 * uEnergy), e.a);
         }
 
         // Gold edging along the margin.
         float edgeG = smoothstep(0.979, 0.988, r) * (1.0 - smoothstep(0.992, 1.0, r));
         col = mix(col, gold, edgeG);
 
-        // Bioluminescent margin: flashes on onsets, beads along each scallop.
+        // One front sweeps both sides of the margin from hinge to tip.
+        vec2 edgeSpan = mix(uMarginSpan[0], uMarginSpan[1], vKind);
+        float span = clamp((vPlane.x - edgeSpan.x) / (edgeSpan.y - edgeSpan.x), 0.0, 1.0);
+        float gap = (span - uWingSweep) / ${MARGIN_WIDTH};
+        float mark = exp(-gap*gap) * uMarginStrength;
         float dots = pow(max(0.0, cos(s * 3.14159 * 2.0 * 34.0)), 12.0);
-        float bio = smoothstep(0.9, 1.0, r) * (0.2 + 0.9 * uPulse + 0.5 * uEnergy) * (0.4 + 0.6 * dots);
+        float bio = smoothstep(0.9, 1.0, r) * (0.2 + 0.9 * mark + 0.5 * uEnergy) * (0.4 + 0.6 * dots);
         col += vec3(0.3, 1.0, 0.82) * bio * 0.9;
 
         // Opal glints that twinkle with the air band.
@@ -271,7 +286,7 @@ window.makePollinator = function (THREE, parent, seed = 1) {
       }
     `,
     fragmentShader: `
-      uniform float uPulse;
+      uniform float uEnergy;
       varying vec3 vW;
       varying vec3 vL;
       void main() {
@@ -282,7 +297,7 @@ window.makePollinator = function (THREE, parent, seed = 1) {
         vec3 col = mix(vec3(0.06, 0.12, 0.30), vec3(0.95, 0.70, 0.30), band * 0.9);
         col = mix(col, vec3(0.30, 0.15, 0.50), smoothstep(0.3, 1.2, vL.y) * (1.0 - abd) * 0.5);
         float lam = 0.5 + 0.5 * abs(dot(N, normalize(vec3(-0.3, 0.5, 0.8))));
-        col = col * lam + vec3(0.6, 0.9, 1.0) * pow(1.0 - abs(N.z), 3.0) * 0.1 * (0.5 + uPulse);
+        col = col * lam + vec3(0.6, 0.9, 1.0) * pow(1.0 - abs(N.z), 3.0) * 0.1 * (0.5 + uEnergy);
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -347,7 +362,7 @@ window.makePollinator = function (THREE, parent, seed = 1) {
       }
     `,
     fragmentShader: `
-      uniform float uT, uAir, uEnergy, uPulse;
+      uniform float uT, uAir, uEnergy;
       varying vec2 vSR;
       varying vec3 vW;
       void main() {
@@ -359,7 +374,7 @@ window.makePollinator = function (THREE, parent, seed = 1) {
         // Gold tip and a faint bioluminescent glow at the end.
         col = mix(col, vec3(1.0, 0.76, 0.32), smoothstep(0.85, 1.0, s) * 0.9);
         col += vec3(0.6, 0.9, 1.0) * pow(abs(t * 2.0 - 1.0), 6.0) * 0.25 * (0.5 + uAir);
-        col += vec3(0.3, 1.0, 0.8) * (uPulse * 0.35 + uEnergy * 0.15) * smoothstep(0.7, 1.0, s);
+        col += vec3(0.3, 1.0, 0.8) * uEnergy * 0.15 * smoothstep(0.7, 1.0, s);
         float a = (0.8 - 0.3 * s) * (1.0 - smoothstep(0.9, 1.0, s));
         gl_FragColor = vec4(col, a);
       }
@@ -459,7 +474,7 @@ window.makePollinator = function (THREE, parent, seed = 1) {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     vertexShader: `
-      uniform float uT, uAir, uPulse, uEnergy;
+      uniform float uT, uAir, uEnergy;
       attribute vec4 aRand;
       varying float vTone;
       varying float vA;
@@ -470,7 +485,7 @@ window.makePollinator = function (THREE, parent, seed = 1) {
         p.y += sin(uT * 0.4 + aRand.x * 9.0) * 0.35;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = (1.4 + 3.2 * aRand.w) * (0.7 + uAir * 1.2 + uPulse * 0.6) * (30.0 / -mv.z);
+        gl_PointSize = (1.4 + 3.2 * aRand.w) * (0.7 + uAir * 1.2 + uEnergy * 0.12) * (30.0 / -mv.z);
         vTone = aRand.x;
         vA = (0.25 + 0.6 * uEnergy) * (0.5 + 0.5 * sin(uT * (1.0 + aRand.z * 2.0) + aRand.y * 9.0));
       }
@@ -506,7 +521,7 @@ window.makePollinator = function (THREE, parent, seed = 1) {
       }
     `,
     fragmentShader: `
-      uniform float uT, uEnergy, uPulse;
+      uniform float uT, uEnergy;
       varying vec2 vUv;
       void main() {
         vec2 p = (vUv - 0.5) * vec2(2.1, 2.1);
@@ -517,7 +532,7 @@ window.makePollinator = function (THREE, parent, seed = 1) {
         float fade = 1.0 - smoothstep(0.45, 1.0, d);
         vec3 c = (mix(vec3(0.85, 0.40, 0.60), vec3(0.30, 0.65, 1.0), smoothstep(0.1, 0.8, d)) * core
           + vec3(1.0, 0.74, 0.30) * ring) * fade;
-        c *= (0.12 + 0.35 * uEnergy + 0.45 * uPulse) * (0.92 + 0.08 * sin(uT * 1.3));
+        c *= (0.12 + 0.35 * uEnergy) * (0.92 + 0.08 * sin(uT * 1.3));
         gl_FragColor = vec4(c, 1.0);
       }
     `,
@@ -544,8 +559,14 @@ window.makePollinator = function (THREE, parent, seed = 1) {
     U.uMid.value = mid;
     U.uAir.value = air;
     U.uEnergy.value = energy;
-    const event=drives?.pollinator, hit=event?.sample?.(t) ?? event;
-    U.uPulse.value=hit?.level ?? (Number.isFinite(hit?.since) ? (hit?.strength || 0)*Math.exp(-hit.since*.004) : 0);
+    const event = drives?.pollinator;
+    const hit = event?.eventCount == null ? (event?.sample?.(t) ?? event) : event;
+    const age = hit?.eventAge ?? hit?.since;
+    const count = hit?.eventCount ?? hit?.count;
+    const travelling = count > 0 && age >= 0 && age <= MARGIN_TRAVEL_MS;
+    const travel = travelling ? age / MARGIN_TRAVEL_MS : 1;
+    U.uMarginStrength.value = travelling ? clamp(hit.eventStrength ?? hit.strength ?? 0, 0, 1) * Math.min(1, (1 - travel) / MARGIN_LAND_FRACTION) : 0;
+    U.uWingSweep.value = travel;
 
     // Swim: a slow drift around the origin, with a gentle roll and a head
     // that turns toward the viewer, clamped so the silhouette stays framed.

@@ -197,7 +197,7 @@ window.createVoyage = function (THREE, scene) {
   // Weight falls to zero before a cell changes or a target passes the eye.
   const encounter={point:new V(),weight:0};
   function stage(t,camera,dt,intent,tier) {
-    let attention=0;
+    let attention=window.vividWeather.attention(null,null,dt===0,crossing?intent?.migration:null);
     encounter.weight=0;
     shadow.uniforms.shadeDepth.value=0;
     for(const [i,body] of landmarks.entries()){
@@ -1011,7 +1011,8 @@ window.createVoyage = function (THREE, scene) {
       bloom?.(t,music,tier,flowers.sites);
     }
     updateMigration(t,flight.glide,dt,tier,origin,pilot.center,velocity,field.visitor.value,(music.drives?.['flock.flow']?.value??0),flowers?.sites,
-      music.drives?.['migration.finBend']?.value??0,music.drives?.['migration.glowAccent']?.value??0);
+      music.drives?.['migration.finBend']?.value??0,music.drives?.['migration.glowAccent']?.value??0,
+      music.drives?.['migration.spacing']?.value??0);
     stream(camera,dt,tier);
   }
   // Signed optical depth at the eye. This is the same surface used by

@@ -33,8 +33,8 @@ function rigs(){
   })
 }
 function observed(rig){
-  const keys={palace:["uPulseAmp","uPulseZ"],orrery:["uOnsetT","uOnsetS"],arbor:["uFlash"],
-    cetacean:["uPulse"],pollinator:["uPulse"]}
+  const keys={palace:["uPulseAmp","uPulseZ"],orrery:["uOnsetT","uOnsetS"],arbor:["uPacketStrength","uClimb"],
+    cetacean:["uRingStrength","uRingHead"],pollinator:["uMarginStrength","uWingSweep"]}
   return keys[rig.name].map(rig.read)
 }
 const hit=(source,strength,fresh=false,since=0)=>({source,strength,fresh,since,until:Infinity,count:0})
@@ -45,9 +45,9 @@ const frame=i=>{
     kick:(i%11)/11,accent:(i%19)/19,snare:0,swell:0,bass:(i%31)/32,mid:.35,air:.25,energy:.2}
 }
 
-test("five landmark drives preserve the actual legacy responses across sparse updates, a seek and a new song",()=>{
-  const bodies=rigs(),run=play(LEGACY),drives=blank()
-  const old={palace:{pulse:0,at:-1e9,z:0,amp:0},orrery:{pulse:0,at:-1000,amp:0},arbor:{pulse:0,flash:0,t:null}}
+test("Palace and Orrery preserve legacy responses across sparse updates, a seek and a new song",()=>{
+  const bodies=rigs().slice(0,2),run=play(LEGACY),drives=blank()
+  const old={palace:{pulse:0,at:-1e9,z:0,amp:0},orrery:{pulse:0,at:-1000,amp:0}}
   for(let i=0;i<=720;i++){
     const t=i*dt, m=frame(i)
     camera.z=8+18*Math.sin(i*.04)
@@ -68,13 +68,6 @@ test("five landmark drives preserve the actual legacy responses across sparse up
           s.pulse=p
           expected=[s.at,s.amp]
           break
-        case "arbor":
-          s.flash*=Math.exp(-4*(s.t===null?0:Math.min(.1,Math.max(0,t-s.t))))
-          if(p>=.5&&s.pulse<.5)s.flash=1
-          s.t=t;s.pulse=p
-          expected=[s.flash]
-          break
-        default: expected=[p]
       }
       assert.deepEqual(observed(rig),expected,`${rig.name} tick ${i}`)
     }
@@ -96,7 +89,21 @@ test("the five landmarks answer the same prepared event, independent of the live
   run(at(4100),{...m,pulse:1,time:4.1},dt,drives)
   for(const rig of bodies)rig.update(4.1,{...m,pulse:1,drives},camera)
   assert.equal(observed(bodies[1])[0],4,"a high live pulse did not create a second prepared event")
-  for(const rig of bodies.filter(x=>x.name!=="orrery"))assert.ok(observed(rig)[0]<1)
+  assert.ok(observed(bodies[0])[0]<1,"the Palace decay is unchanged")
+  for(const [rig,duration,position] of [
+    [bodies[2],950,f=>f],
+    [bodies[3],1400,f=>9.5-19*f],
+    [bodies[4],650,f=>f],
+  ]){
+    const [strength,mark]=observed(rig)
+    assert.equal(strength,1,rig.name+" is still in flight")
+    assert.ok(Math.abs(mark-position(100/duration))<1e-9,rig.name+" follows the same event age")
+  }
+  run(at(11500),{...m,pulse:1,time:11.5,reset:true},dt,drives)
+  for(const rig of bodies.slice(2)){
+    rig.update(11.5,{...m,drives},camera)
+    assert.equal(observed(rig)[0],0,rig.name+" does not replay a skipped event")
+  }
 })
 
 test("lead pace preserves the live bass arithmetic and keeps the old flight trajectory",()=>{

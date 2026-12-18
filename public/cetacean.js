@@ -37,12 +37,16 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
     uAir: { value: 0 },
     uEnergy: { value: 0 },
     uSurfacing: { value: 0 },
-    uPulse: { value: 0 },
+    uRingStrength: { value: 0 },
+    uRingHead: { value: 9.5 },
   };
 
   /* ---------- Anatomy: every part is a parametric sheet ---------- */
 
   const X0 = -9.5, X1 = 9.5, LEN = X1 - X0;
+  const RING_TRAVEL_MS = 1400; // 19 body units in roughly three beats at 120 BPM.
+  const RING_LAND_FRACTION = .15; // Settle over the final part of the crossing.
+  const RING_WIDTH = 1.1;      // Soft radius in body units, about 6% of the length.
   const smooth = (a, b, x) => {
     const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
     return t * t * (3 - 2 * t);
@@ -308,7 +312,7 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
       }
     `,
     fragmentShader: `
-      uniform float uEnergy, uPulse, uSurfacing;
+      uniform float uEnergy, uSurfacing;
       varying vec3 vN, vV;
       varying vec2 vUv;
       ${GLSL_SKIN_LIGHT}
@@ -335,8 +339,8 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
         mark *= ventral * smoothstep(0.35, 0.5, vUv.x) * (1.0 - smoothstep(0.85, 0.95, vUv.x));
         col = mix(col, vec3(0.78, 0.90, 1.0), mark * 0.5);
 
-        // A faint amber haze from the constellation, stronger on a pulse.
-        col += vec3(1.0, 0.62, 0.30) * (0.02 + 0.10 * uPulse) * (1.0 - rim);
+        // A faint ambient amber haze from the constellation.
+        col += vec3(1.0, 0.62, 0.30) * 0.02 * (1.0 - rim);
 
         col += uSurfacing * (vec3(.04,.18,.30) + rim * vec3(.56,.35,.12));
         gl_FragColor = vec4(col, 0.28 + .5*uSurfacing + 0.6 * rim + 0.08 * uEnergy);
@@ -438,7 +442,7 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
 
   // Drift is a smooth field of position, so stars and their lines move together.
   const GLSL_DRIFT = `
-    uniform float uT, uMid, uPulse;
+    uniform float uT, uMid, uRingHead, uRingStrength;
     vec3 drift(vec3 p){
       return 0.12 * uMid * vec3(
         sin(uT * 0.45 + p.x * 0.35),
@@ -447,9 +451,8 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
     }
     // A ring of light travels head to tail on each music pulse.
     float ringAt(vec3 p){
-      float front = 9.5 - mod(uT * 4.5, 19.0);
-      float d = (p.x - front) * 0.9;
-      return exp(-d * d) * uPulse;
+      float d = (p.x - uRingHead) / ${RING_WIDTH};
+      return exp(-d * d) * uRingStrength;
     }
   `;
 
@@ -612,8 +615,14 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
     U.uMid.value = mid;
     U.uAir.value = air;
     U.uEnergy.value = energy;
-    const event=drives?.cetacean, hit=event?.sample?.(t) ?? event;
-    U.uPulse.value=hit?.level ?? (Number.isFinite(hit?.since) ? unit(hit?.strength)*Math.exp(-hit.since*.004) : 0);
+    const event = drives?.cetacean;
+    const hit = event?.eventCount == null ? (event?.sample?.(t) ?? event) : event;
+    const age = hit?.eventAge ?? hit?.since;
+    const count = hit?.eventCount ?? hit?.count;
+    const travelling = count > 0 && age >= 0 && age <= RING_TRAVEL_MS;
+    const travel = travelling ? age / RING_TRAVEL_MS : 1;
+    U.uRingStrength.value = travelling ? unit(hit.eventStrength ?? hit.strength) * Math.min(1, (1 - travel) / RING_LAND_FRACTION) : 0;
+    U.uRingHead.value = X1 - LEN * travel;
 
     // Propulsion banks the whole body into each stroke. The head yaws a
     // little toward the viewer, and the nose dips as the tail rises.

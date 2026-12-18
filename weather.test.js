@@ -199,3 +199,32 @@ test("attention: audience accents yield to a staged cue and recover on its envel
   assert.equal(attention({shade: NaN}, {age: NaN, strength: 1}, false), 0);
   assert.equal(attention(undefined, {age: 1, strength: 2}, false), 1);
 });
+
+test("ambient weather swells keep their periods if the caption guesses a tempo", () => {
+  const window = load();
+  const timed = {id:"test", title:"A sea", caption:"68 BPM"};
+  const plain = {...timed, caption:""};
+  assert.equal(window.vividWeather.profile(timed).bpm,68);
+  assert.equal(window.vividWeather.profile(plain).bpm,0);
+  // Arousal can alter amplitude. Both periods are recovered from the actual
+  // uniform with arousal held constant separately in each rig by a long warmup.
+  for (const track of [timed,plain]) {
+    const r = rig(window);
+    r.run(track,60,{t:0,time:0});
+    for(const t of [1.83,3.65,6.55,9.13,13.1]){
+      r.run(track,10,{t,time:317});
+      const arousal = r.world.uniforms.uWxA.value.y;
+      const want = .045 * Math.sin(2*Math.PI*t/13.1) * (.4+arousal) + .015 * Math.sin(2*Math.PI*t/7.3);
+      assert.ok(Math.abs(r.world.uniforms.uWxC.value.z-want)<5e-5, `${track.caption} at ${t}: got ${r.world.uniforms.uWxC.value.z}, wanted ${want}`);
+    }
+  }
+});
+
+test("migration presence makes room in the audience light but never in reduced motion", () => {
+  const {attention} = load().vividWeather;
+  assert.equal(attention(null,null,false,{presence:.6}),.6);
+  assert.equal(attention(null,null,false,{presence:0}),0);
+  assert.equal(attention(null,null,false,{presence:NaN}),0);
+  assert.equal(attention(null,null,true,{presence:1}),0);
+  assert.equal(attention({shade:.5},null,false,{presence:.6}),.8);
+});

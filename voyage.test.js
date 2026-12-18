@@ -454,3 +454,19 @@ test("light from a passing landmark falls off and leaves no stale reflection",()
   sample(0);
   assert.equal(direction.length()+tint.length(),0);
 });
+
+test("the Sea makes room for the migration before the release peak", () => {
+  const {world,step}=flight();
+  const migration={id:"synthetic/4000",family:"vault",visitor:false,variation:.4,age:-1.4,
+    attack:.4,weight:.5,brilliance:.3,prominence:1,gather:.5,release:0,strength:1,
+    presence:.6,sails:0,vault:1};
+  step();
+  assert.equal(world.audienceLight,1);
+  // A zero release isolates this change from the preexisting release dimmer.
+  step({intent:{migration}});
+  assert.equal(world.audienceLight,.64);
+  step({intent:{migration},dt:0});
+  assert.equal(world.audienceLight,1);
+  step();
+  assert.equal(world.audienceLight,1);
+});
