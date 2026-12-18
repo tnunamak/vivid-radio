@@ -77,8 +77,37 @@ function commonBar(bars:readonly number[]):number {
     if(count>n||(count===n&&length<chosen)){chosen=length;n=count}
   return chosen
 }
+// Trust a bar phase only after three consecutive spans of the usual length.
+// A loud false marker cannot start a short bar or reset fast tap thinning.
+export function steadyBars(bars:readonly number[],beatCount:number):readonly number[] {
+  const length=commonBar(bars)
+  // An already regular report from the first phase origin needs no repair;
+  // in particular, don't turn its quiet tail into a newly reported downbeat.
+  if(bars.length>=4&&bars[0]!<length&&bars.every((bar,i)=>i===0||bar-bars[i-1]! === length))return bars
+  const grid:number[]=[]
+  let next=-1
+  for(let i=0;i+1<bars.length;){
+    const start=i
+    while(i+1<bars.length&&bars[i+1]! - bars[i]! === length)i++
+    if(i-start>=3){
+      const anchor=bars[start]!
+      if(next<0)next=anchor%length
+      else if((anchor-next)%length!==0){
+        for(;next<anchor;next+=length)grid.push(next)
+        if(grid.length&&anchor-grid.at(-1)!<length/2)grid.pop()
+        next=anchor
+      }
+    }
+    i++
+  }
+  if(next>=0)for(;next<beatCount;next+=length)grid.push(next)
+  return grid
+}
+
 export function tapBeats(pulse:Pulse):readonly number[] {
-  const {beats,bars}=pulse
+  return thinTaps(pulse.beats,steadyBars(pulse.bars,pulse.beats.length))
+}
+function thinTaps(beats:readonly number[],bars:readonly number[]):readonly number[] {
   const tempi=beats.slice(1).map((t,i)=>60000/(t-beats[i]!)).sort((a,b)=>a-b)
   const median=percentile(tempi,.5)
   if(!Number.isFinite(median)||median<=170)return beats
@@ -133,8 +162,9 @@ function densityStir(low:readonly number[],mid:readonly number[]){
 }
 
 export function reader(sheet:Score):(timeMs:number,out?:ReadingBuffer)=>ReadingBuffer|null {
-  const pulse=sheet.pulse,arc=sheet.arc??[],tone=sheet.tone??[],beats=pulse?.beats??EMPTY,bars=pulse?.bars??EMPTY
-  const taps=pulse?tapBeats(pulse):EMPTY,barsAt=bars.map(i=>beats[i]!),typical=commonBar(bars)
+  const pulse=sheet.pulse,arc=sheet.arc??[],tone=sheet.tone??[],beats=pulse?.beats??EMPTY
+  const bars=pulse?steadyBars(pulse.bars,beats.length):EMPTY
+  const taps=pulse?thinTaps(beats,bars):EMPTY,barsAt=bars.map(i=>beats[i]!),typical=commonBar(bars)
   const low=sheet.hits?.low.at??EMPTY,loStrength=sheet.hits?.low.strength.map(n=>n/255)??EMPTY
   const mid=sheet.hits?.mid.at??EMPTY,miStrength=sheet.hits?.mid.strength.map(n=>n/255)??EMPTY
   const lift=sheet.lifts.map(x=>x.atMs),liStrength=sheet.lifts.map(x=>x.strength)
