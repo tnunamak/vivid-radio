@@ -66,8 +66,9 @@ test("a sustained shift reanchors where it starts and drops only a too-close out
   }
   assert.equal(at(p.beats[12]).tap.count,tapBeats(p).filter(ms=>ms<=p.beats[12]).length)
   assert.deepEqual(Object.keys(at(p.beats[13])).sort(),
-    "air bar barOrdinal bass beat carried change density inBar level lift low mid ofBar register slowRegister spark steady stir tap tempo".split(" ").sort())
+    "air airLevel bar barOrdinal bass beat carried change density inBar kickLevel level lift low lowLevel mid ofBar presenceLevel register slowRegister spark steady stir tap tempo".split(" ").sort())
   assert.deepEqual(Object.keys(track(p).pulse).sort(),["bars","beats"])
+  for(const key of ["kickLevel","lowLevel","presenceLevel","airLevel"])assert.equal(at(p.beats[13])[key],null)
 })
 
 test("fills holes and rejects isolated openings and endings, even in a fast tape",()=>{

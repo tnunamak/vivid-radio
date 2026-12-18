@@ -1,5 +1,6 @@
 import type {Score} from "./score.mjs"
 import type {Pulse} from "./pulse.mjs"
+import {BAND_DB_PER_BYTE} from "./arc.mjs"
 
 export type Near={since:number,until:number,phase:number,count:number}
 export type Hit=Near&{last:number,next:number}
@@ -15,6 +16,7 @@ export type Reading={
   carried?:number|null,
   low:Hit,mid:Hit,lift:Hit,
   level:number|null,air:number|null,change:number|null,spark:number|null,bass:number|null,register:number|null,
+  kickLevel:number|null,lowLevel:number|null,presenceLevel:number|null,airLevel:number|null,
   /** Low and mid hits per second over the preceding two seconds. No upper bound. */
   density:number,
   stir:number|null,slowRegister:number|null
@@ -31,7 +33,7 @@ export function blank():ReadingBuffer {
   const saved={beat:near(),bar:near(),tap:near()}
   const out={...saved,inBar:0,ofBar:0,barOrdinal:0,tempo:0,steady:0,carried:null,low:hit(),mid:hit(),lift:hit(),
     level:null,air:null,change:null,spark:null,bass:null,register:null,density:0,stir:null,slowRegister:null}
-  const buffer=out as ReadingBuffer
+  const buffer=Object.assign(out,{kickLevel:null,lowLevel:null,presenceLevel:null,airLevel:null}) as ReadingBuffer
   lanes.set(buffer,saved)
   return buffer
 }
@@ -139,6 +141,7 @@ const within=(at:readonly number[],t:number):boolean=>{
   return (i>0&&t-at[i-1]!<=70)||(i<at.length&&at[i]!-t<=70)
 }
 const EMPTY:readonly number[]=[]
+const FULL_BAND_SWING_DB=6
 
 const approach=(from:number,to:number,ms:number,scale:number)=>from+(to-from)*(-Math.expm1(-ms/scale))
 // Store the envelope at density changes to keep reads independent of visit history.
@@ -188,6 +191,19 @@ export function reader(sheet:Score):(timeMs:number,out?:ReadingBuffer)=>ReadingB
     }
     return sum/n
   })
+  // A high-only slice can be audible even when the older, narrower arc is quiet.
+  const bands=sheet.bands
+  const absoluteRanges=bands?[0,1,2,3].map(k=>{
+    const values=bands.flatMap((span,i)=>(arc[i]?.[0]??0)>0||span.some(v=>v>0)?[span[k]!]:[]).sort((a,b)=>a-b)
+    const floor=percentile(values,.05), ceiling=percentile(values,.95)
+    return {floor,ceiling,scale:unit((ceiling-floor)*BAND_DB_PER_BYTE/FULL_BAND_SWING_DB)}
+  }):null
+  function bandLevel(k:number,a:number|undefined,b:number|undefined,f:number):number|null {
+    if(!absoluteRanges||a===undefined)return null
+    const {floor,ceiling,scale}=absoluteRanges[k]!
+    if(ceiling===floor)return .5
+    return .5+(unit((a+((b??a)-a)*f-floor)/(ceiling-floor))-.5)*scale
+  }
   // Fit sounding slices once, and carry the last sounding register through silence.
   const bandValues:number[][]=[[],[],[],[],[],[]],register:(number|undefined)[]=[]
   let last:number|undefined
@@ -239,6 +255,9 @@ export function reader(sheet:Score):(timeMs:number,out?:ReadingBuffer)=>ReadingB
     fillHit(out.low,low,loStrength,lo,t);fillHit(out.mid,mid,miStrength,mi,t)
     fillHit(out.lift,lift,liStrength,upperBound(lift,t),t)
     const x=t/500,i=Math.floor(x),u=x-i,f=u*u*(3-2*u),a=arc[i],z=arc[i+1]
+    const band=bands?.[i], nextBand=bands?.[i+1]
+    out.kickLevel=bandLevel(0,band?.[0],nextBand?.[0],f);out.lowLevel=bandLevel(1,band?.[1],nextBand?.[1],f)
+    out.presenceLevel=bandLevel(2,band?.[2],nextBand?.[2],f);out.airLevel=bandLevel(3,band?.[3],nextBand?.[3],f)
     out.level=normalized(0,a?.[0],z?.[0],f);out.air=normalized(1,a?.[1],z?.[1],f)
     out.change=normalized(2,a?.[2],z?.[2],f);out.spark=normalized(3,a?.[3],z?.[3],f)
     out.bass=normalized(4,tone[i]?.[0],tone[i+1]?.[0],f)

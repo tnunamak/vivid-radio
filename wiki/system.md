@@ -29,6 +29,8 @@ A table can leave a drive unlisted. It then rests at its declared value. A level
 
 Direction uses the nearest trustworthy bar start within reach, then a nearby beat, then the lift's original time. It keeps the lift's identity when the moment moves. The approach keeps growing until that moment and hands off to the release without dropping the picture. The song can have just one crest, or none if no lift is strong enough with room on both sides. Lesser lifts get smaller answers. Both the live picture and the lab use the same gather, release, hush and crest-only peak. Hush lets the quick answers return after the big one, not with it.
 
+The score can also carry absolute levels for the same kick, low, presence and air bands the page hears live. They are different from the older bass and air shares. The band readings use the recording’s own sounding range and keep nearly flat bands nearly still. The separate band measurement cannot change the original score lanes. If it is missing or invalid, the other readings still work.
+
 ## Three kinds of time
 
 1. **Recording time** is the position in the audio. It places a cue. A pause freezes it. A seek evaluates the destination directly and never replays what was skipped.

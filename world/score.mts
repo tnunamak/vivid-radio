@@ -1,4 +1,4 @@
-import {traceBands,readArc,readTone,type Slice,type Tone} from "./arc.mjs"
+import {traceBands,readArc,readTone,readBandLevels,type Slice,type Tone,type BandLevels} from "./arc.mjs"
 import {texture, readTexture, type Texture} from "./phrasing.mjs"
 import {readPulse,type Pulse} from "./pulse.mjs"
 import {hits,readHits,type Hits} from "./hits.mjs"
@@ -6,10 +6,10 @@ import {hits,readHits,type Hits} from "./hits.mjs"
 // in energy or a sustained shift out of the bass register. Neither is a chorus label.
 export type Lift = Readonly<{ atMs: number, strength: number, texture?:Texture }>
 export type Score = Readonly<{
-  version: 1, recording: string, durationMs: number, lifts: readonly Lift[], arc?:readonly Slice[], tone?:readonly Tone[], pulse?:Pulse, hits?:Hits
+  version: 1, recording: string, durationMs: number, lifts: readonly Lift[], arc?:readonly Slice[], tone?:readonly Tone[], pulse?:Pulse, hits?:Hits, bands?:readonly BandLevels[]
 }>
 
-export function score(recording: string, durationMs: number, lifts: readonly Lift[],arc?:readonly Slice[],extra?:Readonly<{pulse?:unknown,hits?:unknown,tone?:unknown}>): Score {
+export function score(recording: string, durationMs: number, lifts: readonly Lift[],arc?:readonly Slice[],extra?:Readonly<{pulse?:unknown,hits?:unknown,tone?:unknown,bands?:unknown}>): Score {
   if (!recording || !Number.isSafeInteger(durationMs) || durationMs <= 0 || durationMs > 3600000)
     throw RangeError("Invalid recording or duration")
   let previous = -Infinity
@@ -23,7 +23,8 @@ export function score(recording: string, durationMs: number, lifts: readonly Lif
   return Object.freeze({version:1, recording, durationMs, lifts:Object.freeze(cues),...(arc===undefined?{}:{arc:readArc(arc,durationMs)}),
     ...(extra?.tone===undefined?{}:{tone:readTone(extra.tone,arc?.length??0)}),
     ...(extra?.pulse===undefined?{}:{pulse:readPulse(extra.pulse,durationMs)}),
-    ...(extra?.hits===undefined?{}:{hits:readHits(extra.hits,durationMs)})})
+    ...(extra?.hits===undefined?{}:{hits:readHits(extra.hits,durationMs)}),
+    ...(extra?.bands===undefined?{}:{bands:readBandLevels(extra.bands,arc?.length??0)})})
 }
 
 /** Parse a public score, keeping valid optional parts independent of each other. */
@@ -32,7 +33,7 @@ export function readScore(input:Score) {
     throw RangeError("Invalid recording score")
   const {recording,durationMs,lifts,arc}=input
   const base=score(recording,durationMs,lifts,arc)
-  const dropped:("pulse"|"hits"|"tone")[]=[]
+  const dropped:("pulse"|"hits"|"tone"|"bands")[]=[]
   function optional<T>(part:typeof dropped[number],read:()=>T):T|undefined {
     if(input[part]===undefined)return undefined
     try{return read()}catch{dropped.push(part);return undefined}
@@ -41,7 +42,12 @@ export function readScore(input:Score) {
   const pulse=optional("pulse",()=>readPulse(input.pulse,durationMs))
   const hits=optional("hits",()=>readHits(input.hits,durationMs))
   const tone=optional("tone",()=>readTone(input.tone,base.arc?.length??0))
-  return {sheet:{...base,pulse,hits,tone},dropped}
+  const bands=optional("bands",()=>readBandLevels(input.bands,base.arc?.length??0))
+  return {sheet:{...base,pulse,hits,tone,...(bands===undefined?{}:{bands})},dropped}
+}
+
+export function attachBandLevels(sheet:Score,bands:unknown):Score {
+  return Object.freeze({...sheet,bands:readBandLevels(bands,sheet.arc?.length??0)})
 }
 
 // The sidecar names the master bytes, not the digest of decoded PCM.

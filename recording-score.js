@@ -23,14 +23,14 @@ const MAX_WAITING = 8;
 
 const spawnWorker = (file,options) => new Worker(file,options);
 const workerLimitMs = 45000;
-function analyzeOffThread(raw, digest, workerFactory, limitMs) {
+function analyzeOffThread(raw, digest, workerFactory, limitMs, bandsDurationMs) {
   return new Promise((resolve, reject) => {
     // FFmpeg's output owns its storage. Only copy caller-supplied pooled
     // buffers, which Node explicitly marks as not transferable.
     if ((isMarkedAsUntransferable?isMarkedAsUntransferable(raw.buffer):raw.buffer.byteLength===8192))
       raw=Uint8Array.from(raw);
     const worker = workerFactory(path.join(__dirname,"recording-score-worker.js"),
-      {workerData:{raw,digest},transferList:[raw.buffer]});
+      {workerData:{raw,digest,bandsDurationMs},transferList:[raw.buffer]});
     let settled=false;
     const timer=setTimeout(()=>finish(new Error("Score worker timed out after "+limitMs+" ms")),limitMs);
     function finish(error,sheet,exited=false){
@@ -45,8 +45,11 @@ function analyzeOffThread(raw, digest, workerFactory, limitMs) {
     }
     worker.once("message",result=>{
       if(result?.error)finish(new Error(result.error));
-      else if(!result?.sheet)finish(new Error("Score worker returned no result"));
-      else finish(null,result.sheet);
+      else {
+        const analysis=bandsDurationMs===undefined?result?.sheet:result?.bands;
+        if(!analysis)finish(new Error("Score worker returned no result"));
+        else finish(null,analysis);
+      }
     });
     worker.once("error",finish);
     worker.once("exit",code=>finish(new Error("Score worker exited without a result ("+code+")"),undefined,true));
@@ -80,7 +83,7 @@ async function fileDigest(file) {
   return hash.digest("hex");
 }
 
-function createScores(read = decode, warn = console.warn, {workerFactory=spawnWorker,limitMs=workerLimitMs}={}) {
+function createScores(read = decode, warn = console.warn, {workerFactory=spawnWorker,limitMs=workerLimitMs,readBands=read===decode?decode:null}={}) {
   // Concurrent listeners share a decode; a changed sidecar must never reuse
   // a cached pulse (including the cached absence of one).
   const cache = new Map(), pending = new Map(), warned = new Set();
@@ -109,8 +112,19 @@ function createScores(read = decode, warn = console.warn, {workerFactory=spawnWo
     // the queued closure nor a suspended caller needs to retain it.
     if(active||waiting.length){pcm=undefined;pcmSha256=undefined;}
     const run = async () => {
-      const {attachPulse} = await import("./runtime/world/core/score.mjs");
+      const {attachPulse,attachBandLevels} = await import("./runtime/world/core/score.mjs");
       let sheet = await analyzeOffThread(pcm || await read(file),pcmSha256,workerFactory,limitMs);
+      if(readBands){
+        try {
+          // Sequential and independent: the original 8 kHz worker has already
+          // finished. Extra PCM never reaches its arc, tone, hits or lift detector.
+          const {BAND_SAMPLE_RATE}=await import("./runtime/world/core/arc.mjs");
+          const bands=await analyzeOffThread(await readBands(file,BAND_SAMPLE_RATE),undefined,workerFactory,limitMs,sheet.durationMs);
+          const after=await fs.promises.stat(file);
+          if(after.size!==size||after.mtimeMs!==mtimeMs)throw RangeError("Recording changed during band analysis");
+          sheet=attachBandLevels(sheet,bands);
+        } catch(error) { warnOnce(key+"/bands",error); }
+      }
       if (sidecar.error) warnOnce(key,sidecar.error);
       else if (sidecar.raw) {
         try {

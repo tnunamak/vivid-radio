@@ -25,6 +25,10 @@ test("the saved sheet restores its pulse and rejects another recording",()=>{
     pulse:{beats:[250,750,1250,1750],bars:[0]}}
   const restored=replaySheet(saved,recording)
   assert.deepEqual(restored,saved)
+  const arc=Array.from({length:5},()=>[10,20,30,40]), bands=arc.map((_,i)=>[35,55,35,10+10*i])
+  const audioLevels=replaySheet({...saved,arc,bands},recording)
+  assert.deepEqual(audioLevels.bands,bands)
+  assert.equal(reader(audioLevels)(2000).airLevel,1)
   assert.equal(reader(restored)(750).tap.phase,0)
   assert.throws(()=>replaySheet(saved,"b".repeat(64)),/same recording/)
   assert.throws(()=>replaySheet({...saved,pulse:{...saved.pulse,beats:[750,250]}},recording),RangeError)

@@ -1,12 +1,12 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import {laneMap,plotScore,tickWindow,dueForReading,fetchScore,scoreStatus,inspectorClock} from "../../public/studio/score-inspector.mjs"
+import {laneMap,plotScore,fitScoreCurves,tickWindow,dueForReading,fetchScore,scoreStatus,inspectorClock} from "../../public/studio/score-inspector.mjs"
 import {readScore,score} from "../../runtime/world/core/score.mjs"
 import {mkdtemp,writeFile,readFile,rm} from "node:fs/promises"
 import {tmpdir} from "node:os"
 import {join} from "node:path"
 import {spawnSync} from "node:child_process"
-import {upperBound} from "../../runtime/world/core/reading.mjs"
+import {reader,upperBound} from "../../runtime/world/core/reading.mjs"
 import {heardDelay} from "../../runtime/world/core/heard.mjs"
 import {scoreArgs,tickEvents,clickWav} from "./score.mjs"
 
@@ -100,16 +100,22 @@ test("the inspector retains score lanes and names only malformed optional parts"
   const recording="a".repeat(64),duration=1000,lifts=[{atMs:200,strength:.5}]
   const arc=[[12,13,14,15],[20,21,22,23]],tone=[[100,101],[102,103]]
   const pulse={beats:[100,600],bars:[0]},hits={low:{at:[200],strength:[128]},mid:{at:[],strength:[]}}
-  const base=score(recording,duration,lifts,arc,{tone,pulse,hits})
-  for(const part of ["pulse","tone","hits"]){
+  const bands=[[10,40,70,80],[40,60,90,40]]
+  const base=score(recording,duration,lifts,arc,{tone,pulse,hits,bands})
+  for(const part of ["pulse","tone","hits","bands"]){
     const got=readScore({...base,[part]:{malformed:true}})
     assert.deepEqual(got.dropped,[part])
     assert.equal(got.sheet[part],undefined)
-    for(const key of ["lifts","arc","pulse","tone","hits"].filter(k=>k!==part))
+    for(const key of ["lifts","arc","pulse","tone","hits","bands"].filter(k=>k!==part))
       assert.deepEqual(got.sheet[key],base[key])
     assert.match(scoreStatus(got.sheet,got.dropped),new RegExp("omitted: "+part))
   }
   assert.deepEqual(readScore(base).dropped,[])
+  const fitted=fitScoreCurves(base,reader(base))
+  assert.deepEqual(fitted[0].slice(6),[0,0,0,1],"band levels are plotted apart from arc and tone")
+  assert.deepEqual(fitted[1].slice(6),[1,1,1,0])
+  const old=score(recording,duration,lifts,arc,{tone,pulse,hits})
+  assert.deepEqual(fitScoreCurves(old,reader(old))[0].slice(6),[null,null,null,null])
   assert.doesNotMatch(scoreStatus(base,[]),/omitted/)
 })
 

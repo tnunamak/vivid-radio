@@ -1,5 +1,14 @@
-const bands=["level","air","change","spark","bass","register"]
-const names=["Bars / beats","Tap","Low attacks","Mid attacks","Lifts",...bands]
+const bands=[["level","Level"],["air","Air share"],["change","Change"],["spark","Spark"],
+  ["bass","Bass share"],["register","Register"],["kickLevel","Kick level"],["lowLevel","Low level"],
+  ["presenceLevel","Presence level"],["airLevel","Air level"]]
+const names=["Bars / beats","Tap","Low attacks","Mid attacks","Lifts",...bands.map(([,name])=>name)]
+
+export function fitScoreCurves(sheet,read){
+  return (sheet.arc??[]).map((_,i)=>{
+    const at=read(i*sliceMs)
+    return bands.map(([band])=>at?.[band]??null)
+  })
+}
 const back=4000,span=12000,sliceMs=500,readEveryMs=200,fetchTimeoutMs=10_000
 
 // All sorting, lane selection and fitting happen at load, not while painting.
@@ -31,12 +40,12 @@ export function laneMap(plot,upperBound,timeMs){
   const first=Math.max(0,Math.floor(start/sliceMs)),last=Math.min(plot.curves.length-1,Math.ceil(end/sliceMs))
   for(let i=first;i<=last;i++){
     const x=(i*sliceMs-start)/span
-    for(let k=0;k<bands.length;k++)curves[k].push({x,value:plot.curves[i][k]})
+    for(let k=0;k<bands.length;k++)curves[k].push({x,value:plot.curves[i][k]??null})
   }
   const final=plot.curves.length-1
   if(last>=0&&last===final&&plot.durationMs>last*sliceMs){
     const x=(plot.durationMs-start)/span
-    for(let k=0;k<bands.length;k++)curves[k].push({x,value:plot.curves[last][k]})
+    for(let k=0;k<bands.length;k++)curves[k].push({x,value:plot.curves[last][k]??null})
   }
   return {playhead:back/span,marks,curves}
 }
@@ -84,10 +93,7 @@ async function main(){
   const raw=await response.json()
   if(raw.id!==id||raw.sheet?.version!==1)throw Error("This recording does not have a prepared score.")
   const {sheet,dropped}=core.readScore(raw.sheet),read=reader(sheet)
-  const curves=(sheet.arc??[]).map((_,i)=>{
-    const at=read(i*sliceMs)
-    return bands.map(band=>at?.[band]??null)
-  })
+  const curves=fitScoreCurves(sheet,read)
   const plot=plotScore(sheet,sheet.pulse?tapBeats(sheet.pulse):[],curves),out=blank()
   const beats=sheet.pulse?.beats??[],barStarts=new Set(sheet.pulse?.bars??[])
   status.textContent=scoreStatus(sheet,dropped)

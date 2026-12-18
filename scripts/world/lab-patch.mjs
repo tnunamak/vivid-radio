@@ -29,6 +29,6 @@ export function snapshotDrives(drives){
 export function replaySheet(saved, recording) {
   if(saved?.version!==1 || saved.recording!==recording)throw Error("Replay requires the same recording")
   return score(saved.recording,saved.durationMs,saved.lifts,saved.arc,{
-    tone:saved.tone,hits:saved.hits,pulse:saved.pulse
+    tone:saved.tone,hits:saved.hits,pulse:saved.pulse,bands:saved.bands
   })
 }

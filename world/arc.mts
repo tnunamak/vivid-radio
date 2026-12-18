@@ -103,3 +103,74 @@ export function composeArc(source:readonly Slice[]|undefined){
       spark:read("spark"),air:read("air"),level:read("level")}
   }
 }
+
+// These are absolute band levels, not the shares in the original arc and tone.
+// One byte on a fixed dBFS scale, far enough below a quiet tone to keep its range.
+export type BandLevels=readonly [number,number,number,number]
+export const BAND_SAMPLE_RATE=24000
+const BAND_FLOOR_DB=-100, BAND_CEILING_DB=0
+export const BAND_DB_PER_BYTE=(BAND_CEILING_DB-BAND_FLOOR_DB)/255
+const AUDIBLE_BANDS=[[35,130],[150,500],[800,3000],[4000,9000]] as const
+const FFT_SIZE=2048, WINDOWS_PER_SLICE=8
+
+/** Hann-windowed, single-sided bin power averaged over each band and slice. */
+export function measureBandLevels(pcm24k:Int16Array):readonly BandLevels[] {
+  const hop=BAND_SAMPLE_RATE/2, binHz=BAND_SAMPLE_RATE/FFT_SIZE
+  const bounds=AUDIBLE_BANDS.map(([lo,hi])=>[Math.max(1,Math.round(lo/binHz)),Math.round(hi/binHz)] as const)
+  const re=new Float64Array(FFT_SIZE),im=new Float64Array(FFT_SIZE)
+  const rotateRe=new Float64Array(FFT_SIZE/2),rotateIm=new Float64Array(FFT_SIZE/2)
+  for(let i=0;i<rotateRe.length;i++){
+    const a=-2*Math.PI*i/FFT_SIZE
+    rotateRe[i]=Math.cos(a);rotateIm[i]=Math.sin(a)
+  }
+  const permute=new Uint16Array(FFT_SIZE)
+  for(let i=1,j=0;i<FFT_SIZE;i++){
+    let bit=FFT_SIZE>>1
+    for(;j&bit;bit>>=1)j^=bit
+    permute[i]=j^=bit
+  }
+  const hann=(n:number)=>Float64Array.from({length:n},(_,i)=>n<3?1:.5-.5*Math.cos(2*Math.PI*i/(n-1)))
+  const fullWindow=hann(FFT_SIZE), norm=(window:Float64Array)=>window.reduce((p,x)=>p+x*x,0)*FFT_SIZE
+  const fullNorm=norm(fullWindow)
+  const sums=new Float64Array(AUDIBLE_BANDS.length), levels:BandLevels[]=[]
+  for(let pos=0;pos<pcm24k.length;pos+=hop){
+    const available=Math.min(hop,pcm24k.length-pos), width=Math.min(FFT_SIZE,available)
+    const window=width===FFT_SIZE?fullWindow:hann(width), powerNorm=window===fullWindow?fullNorm:norm(window)
+    const frames=Math.min(WINDOWS_PER_SLICE,1+Math.floor((available-width)/(FFT_SIZE/2)))
+    sums.fill(0)
+    for(let frame=0;frame<frames;frame++){
+      const at=pos+(frames===1?0:Math.round(frame*(available-width)/(frames-1)))
+      im.fill(0)
+      for(let j=0;j<FFT_SIZE;j++)re[permute[j]!]=j<width?pcm24k[at+j]!*window[j]!/32768:0
+      for(let size=2;size<=FFT_SIZE;size*=2){
+        const half=size/2,step=FFT_SIZE/size
+        for(let off=0;off<FFT_SIZE;off+=size)for(let i=0;i<half;i++){
+          const a=off+i,b=a+half,w=i*step
+          const vr=rotateRe[w]!*re[b]!-rotateIm[w]!*im[b]!
+          const vi=rotateRe[w]!*im[b]!+rotateIm[w]!*re[b]!
+          re[b]=re[a]!-vr;im[b]=im[a]!-vi
+          re[a]=re[a]!+vr;im[a]=im[a]!+vi
+        }
+      }
+      for(let i=0;i<bounds.length;i++){
+        const [first,last]=bounds[i]!
+        let total=0
+        for(let k=first;k<=last;k++)total+=re[k]!**2+im[k]!**2
+        sums[i]=sums[i]!+total
+      }
+    }
+    levels.push(bounds.map(([first,last],i)=>{
+      const power=2*sums[i]!/(powerNorm*frames*(last-first+1))
+      return Math.round(255*unit((10*Math.log10(power)-BAND_FLOOR_DB)/(BAND_CEILING_DB-BAND_FLOOR_DB)))
+    }) as unknown as BandLevels)
+  }
+  return levels
+}
+
+export function readBandLevels(input:unknown,arcLength:number):readonly BandLevels[]{
+  if(!Array.isArray(input)||input.length!==arcLength||!arcLength)throw RangeError("Invalid band levels length")
+  return Object.freeze(Array.from(input,span=>{
+    if(!Array.isArray(span)||span.length!==4||[...span].some(v=>!Number.isInteger(v)||v<0||v>255))throw RangeError("Invalid band level slice")
+    return Object.freeze([...span]) as BandLevels
+  }))
+}
