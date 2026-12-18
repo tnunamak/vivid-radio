@@ -10,8 +10,8 @@ const levels={
   "anemone.voice":"mid","bloom.vocalIntake":"mid","bloom.lowIntake":"bass",
   "choir.low":"bass","choir.voice":"mid","jellyfish.songTexture":"texture",
   "jellyfish.bellSwell":"swell","jellyfish.bellBeat":"accent","jellyfish.slowLevel":"slow",
-  "swimmers.cruise":"mid","voyage.waterLow":"bass","voyage.waterVoice":"mid","voyage.waterAir":"air",
-  "voyage.waterPulse":"pulseLevel","voyage.wakeLow":"bass","voyage.wakeVoice":"mid","voyage.wakeAir":"air",
+  "swimmers.cruise":"mid","voyage.waterVoice":"mid","voyage.waterAir":"air",
+  "voyage.wakeLow":"bass","voyage.wakeVoice":"mid","voyage.wakeAir":"air",
   "voyage.wakeAccent":"wakeAccent","voyage.outpostCharge":"energy",
   "voyage.wakeKick":"kick","voyage.wakeSwell":"swell","pilot.contactBass":"bass","chase.framing":"energy",
   "dome.energy":"slow","flock.flow":"bass","migration.finBend":"swell","migration.glowAccent":"snare",
@@ -30,18 +30,24 @@ export const DRIVES=Object.freeze({
   stroke:declare("cycle"), front:declare("event"), palace:declare("event"), orrery:declare("event"),
   arbor:declare("event"), cetacean:declare("event"), pollinator:declare("event"), pace:declare("level"),
   ...meanings,"swimmers.relay":declare("event"),
-  "shoal.breath":declare("cycle",true), "motes.stir":declare("level",true), "lead.height":declare("level",true)
+  "shoal.breath":declare("cycle",true), "motes.stir":declare("level",true), "lead.height":declare("level",true),
+  "migration.spacing":declare("level",true), "rest.duck":declare("level")
 })
 
 export type LiveSignals=Readonly<{
   beat:boolean,count:number,pulse:number,accent:number,kick:number,reset:boolean,bass:number,mid:number,air:number,energy:number,
   level?:number,swell?:number,snare?:number,relay?:boolean,relayCount?:number,reduced?:boolean,playing?:boolean,time?:number
 }>
-type ReadSource<T>=(reading:Reading|null,live:LiveSignals|null)=>T|null
+export type Cue=Readonly<{gather:number,release:number,hush:number,peak:number}>
+type ReadSource<T>=(reading:Reading|null,live:LiveSignals|null,cue:Cue|null)=>T|null
 type Source=Readonly<{kind:"cycle",read:ReadSource<Reading>}|
-  {kind:"event",read:ReadSource<Near|LiveSignals>,live?:"accent"|"pulse"|"relay",gain?:number}|{kind:"level",read:ReadSource<number>}>
-const event=(read:ReadSource<Near>)=>Object.freeze({kind:"event",read} as const)
+  {kind:"event",read:ReadSource<Near|LiveSignals>,live?:"accent"|"pulse"|"relay",gain?:number,supported?:boolean}|{kind:"level",read:ReadSource<number>}>
+const event=(read:ReadSource<Near>,supported=false)=>Object.freeze({kind:"event",read,supported} as const)
 const level=(read:ReadSource<number>)=>Object.freeze({kind:"level",read} as const)
+const cueLevel=(field:keyof Cue)=>level((_r,_l,c)=>{
+  const value=c?.[field]
+  return fraction(value)?value:null
+})
 const steady=(reading:Reading|null)=>Boolean(reading&&reading.steady>0)
 const hasBar=(reading:Reading|null)=>{
   const bar=reading?.bar
@@ -50,8 +56,8 @@ const hasBar=(reading:Reading|null)=>{
 const hit=(reading:Hit|undefined)=>reading&&(Number.isFinite(reading.since)||Number.isFinite(reading.until))?reading:null
 export const SOURCES=Object.freeze({
   cycle:Object.freeze({kind:"cycle",read:(r:Reading|null)=>r?.tap&&r.beat&&r.tempo>0?r:null} as const),
-  tap:event(r=>steady(r)?r!.tap:null),
-  bar:event(r=>steady(r)?r!.bar:null),
+  tap:event(r=>steady(r)?r!.tap:null,true),
+  bar:event(r=>steady(r)?r!.bar:null,true),
   low:event(r=>hit(r?.low)),
   // Preserve the restrained size of a live accent instead of applying full kick strength.
   "low.accent":Object.freeze({kind:"event",read:(r:Reading|null)=>hit(r?.low),gain:.45} as const),
@@ -67,7 +73,8 @@ export const SOURCES=Object.freeze({
   "live.accent":level((_r,l)=>l?(l.accent??0):null),
   "live.wakeAccent":level((_r,l)=>l?(l.accent??l.pulse):null),
   "live.kick":level((_r,l)=>l?.kick??null),
-  "live.pulseLevel":level((_r,l)=>l?.pulse??null),
+  "cue.gather":cueLevel("gather"), "cue.release":cueLevel("release"),
+  "cue.hush":cueLevel("hush"), "cue.peak":cueLevel("peak"),
   level:level(r=>r?.level??null), bass:level(r=>r?.bass??null), register:level(r=>r?.register??null),
   density:level(r=>r?.stir??null), "register.slow":level(r=>r?.slowRegister??null),
   air:level(r=>r?.air??null), change:level(r=>r?.change??null), spark:level(r=>r?.spark??null),
@@ -78,7 +85,7 @@ export const SOURCES=Object.freeze({
 const CYCLE_IDS=["tap","two-taps","bar","two-bars"] as const
 export type CycleId=typeof CYCLE_IDS[number]
 export type Spread="canon"|"unison"
-type Link=Readonly<{drive:string,from:readonly (keyof typeof SOURCES)[]}>
+type Link=Readonly<{drive:string,from:readonly (keyof typeof SOURCES)[],duck?:number}>
 type CycleRow=Link&Readonly<{sizes:readonly CycleId[],spread:Spread,land:number,pull:number}>
 type DecayRow=Link&Readonly<{decay:number}>
 export type PatchRow=Link|CycleRow|DecayRow
@@ -140,8 +147,13 @@ export function check(patch:unknown,drives:Drives=DRIVES):Patch{
     seen.add(drive)
     const spec=drives[drive]!
     const hasDecay=Object.hasOwn(entry as object,"decay")
-    const row=plain(entry,spec.kind==="cycle"?["drive","from","sizes","spread","land","pull"]:
-      hasDecay?["drive","from","decay"]:["drive","from"],"patch row")
+    const hasDuck=Object.hasOwn(entry as object,"duck")
+    const keys=spec.kind==="cycle"?["drive","from","sizes","spread","land","pull"]:
+      hasDecay?["drive","from","decay"]:["drive","from"]
+    if(hasDuck)keys.push("duck")
+    const row=plain(entry,keys,"patch row")
+    const duck=row.duck
+    if(hasDuck&&(!fraction(duck)||drive==="rest.duck"))throw RangeError("Invalid duck")
     const from=array(row.from,"sources",Object.keys(sources).length)
     if(!from.length||new Set(from).size!==from.length)throw RangeError("Missing or repeated source")
     let converts=false
@@ -157,7 +169,7 @@ export function check(patch:unknown,drives:Drives=DRIVES):Patch{
     const decay=row.decay
     if(converts?typeof decay!=="number"||!Number.isFinite(decay)||decay<=0||decay>60:hasDecay)
       throw RangeError("Invalid event-to-level decay")
-    const link={drive,from:Object.freeze(from.slice()) as Link["from"]}
+    const link={drive,from:Object.freeze(from.slice()) as Link["from"],...(hasDuck?{duck:duck as number}:{})}
     if(spec.kind!=="cycle"){rows.push(Object.freeze(converts?{...link,decay:decay as number}:link));continue}
     const {sizes,spread,land,pull}=row
     const bank=array(sizes,"cycle sizes",CYCLE_IDS.length)
@@ -188,16 +200,26 @@ const defaultLevels=legacyLevels.map(row=>{
   const backup=live==="slow"||live==="energy"?"level":live==="air"?"air":live==="bass"?"bass":null
   return backup?{...row,from:[...row.from,backup]}:row
 })
-export const CALM=check([stroke,{drive:"front",from:["tap","low","live.beat"]},...ready,{drive:"pace",from:["bass","live.bass"]},
-  ...defaultLevels,{drive:"swimmers.relay",from:["tap","low","live.drop"]}])
-export const DEFAULT=check([...CALM,
-  {drive:"shoal.breath",from:["cycle"],sizes:["bar"],spread:"unison",land:0,pull:16},
-  {drive:"motes.stir",from:["density"]},{drive:"lead.height",from:["register.slow"]}])
+const oldCalm=[stroke,{drive:"front",from:["tap","low","live.beat"]},...ready,{drive:"pace",from:["bass","live.bass"]},
+  ...defaultLevels,{drive:"swimmers.relay",from:["tap","low","live.drop"]}]
+const breath={drive:"shoal.breath",from:["cycle"],sizes:["bar"],spread:"unison",land:0,pull:16}
+const stir={drive:"motes.stir",from:["density"]}, altitude={drive:"lead.height",from:["register.slow"]}
+const duck={drive:"rest.duck",from:["cue.hush"]}
+const LIFT_DUCK=.9
+export const BUSY=check([...oldCalm.map(row=>row.drive==="front"||(landmarks as readonly string[]).includes(row.drive)||
+  Object.hasOwn(accents,row.drive)?{...row,duck:LIFT_DUCK}:row),breath,stir,altitude,duck])
+export const CALM=check([stroke,{drive:"front",from:["bar","low","live.beat"],duck:LIFT_DUCK},
+  ...landmarks.map(drive=>({drive,from:["bar"],duck:LIFT_DUCK})),{drive:"pace",from:["bass","live.bass"]},
+  ...defaultLevels.filter(row=>!Object.hasOwn(accents,row.drive)),
+  {drive:"orchard.sap",from:["cue.release"]},
+  {drive:"swimmers.relay",from:["tap","low","live.drop"],duck:1},
+  {drive:"migration.spacing",from:["density"]},duck])
+export const DEFAULT=check([...CALM,{...breath,duck:1},stir,altitude])
 export const LEGACY=check([{drive:"front",from:["live.beat"]},...landmarks.map(drive=>({drive,from:["live.pulse"]})),
   {drive:"pace",from:["live.bass"]},...legacyLevels,{drive:"swimmers.relay",from:["live.drop"]}])
 export const SEA=DEFAULT
-export const UNISON=check([{...stroke,spread:"unison"},...CALM.slice(1)])
-export const PATCHES=Object.freeze({default:DEFAULT,legacy:LEGACY,calm:CALM,unison:UNISON,sea:DEFAULT,none:LEGACY})
+export const UNISON=check([{...stroke,spread:"unison"},...oldCalm.slice(1)])
+export const PATCHES=Object.freeze({default:DEFAULT,busy:BUSY,legacy:LEGACY,calm:CALM,unison:UNISON,sea:DEFAULT,none:LEGACY})
 export const patchFor=(name:unknown):Patch=>typeof name==="string"&&Object.hasOwn(PATCHES,name)?PATCHES[name as keyof typeof PATCHES]:DEFAULT
 
 const landmarkProjection=new WeakMap<EventDrive,{legacy:boolean}>()
@@ -280,6 +302,9 @@ const LOCK_EASE_PER_SECOND=10
 const LEVEL_EASE_PER_SECOND=6
 const turns=(n:number,period:number)=>((n%period)+period)%period
 const within=(x:number)=>Math.max(0,Math.min(1,x))
+const SUPPORT_FLOOR=.125, SUPPORT_RANGE=.375
+const rhythmicSupport=(carried:number|null|undefined):number=>
+  typeof carried==="number"&&Number.isFinite(carried)?within((carried-SUPPORT_FLOOR)/SUPPORT_RANGE):1
 // Hit strengths are normalized by the reader; a timed lane has no weight.
 const eventStrength=(event:Near):number=>"last" in event?within((event as Hit).last):1
 function eventPeriod(event:Near,fallback:number):number{
@@ -293,7 +318,7 @@ function put(cycle:Cycle,id:CycleId,phase:number,period:number,taps:number):void
   cycle.id=id;cycle.phase=phase;cycle.period=period;cycle.taps=taps
 }
 
-function cycleStep(target:CycleDrive,row:CycleRow|undefined,reading:Reading|null,dt:number,rest:number,barOnly=false,direct=false):void{
+function cycleStep(target:CycleDrive,row:CycleRow|undefined,reading:Reading|null,dt:number,rest:number,barOnly=false,direct=false,scale=1):void{
   if(direct&&!reading&&target.lock>rest)return
   target.count=0
   target.tempo=0
@@ -329,8 +354,9 @@ function cycleStep(target:CycleDrive,row:CycleRow|undefined,reading:Reading|null
     }
   }
   const wanted=Number.isFinite(steady)?within(steady):0
+  const supported=wanted*scale
   target.lock=wanted>0&&target.count>0
-    ? direct?wanted:target.lock+(wanted-target.lock)*(-Math.expm1(-dt*LOCK_EASE_PER_SECOND)):rest
+    ? direct?supported:target.lock+(supported-target.lock)*(-Math.expm1(-dt*LOCK_EASE_PER_SECOND)):rest
 }
 
 const DIRECT_SECONDS=.25
@@ -341,38 +367,47 @@ function validEvent(sample:Near):boolean{
 }
 type Input={name:string,source:Source,count:number,valid:boolean,crossed:boolean}
 type Resolved={id:string,spec:Drive,row:PatchRow|undefined,inputs:readonly Input[],
-  direct:boolean,bars:boolean,levelEasing:boolean,seen:boolean,decay:number,morph:number,start:number,startWeight:number,lastEventSource:string|null}
+  direct:boolean,bars:boolean,levelEasing:boolean,seen:boolean,duck:number,decay:number,morph:number,start:number,startWeight:number,unscaled:number,lastEventSource:string|null}
 export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIVES as unknown as D):
-  (reading:Reading|null,live:LiveSignals|null,dt:number,out:DriveFrame<D>)=>DriveFrame<D>{
-  const rows=new Map(check(patch,drives).map(row=>[row.drive,row]))
+  (reading:Reading|null,live:LiveSignals|null,dt:number,out:DriveFrame<D>,cue?:Cue|null)=>DriveFrame<D>{
+  const checked=check(patch,drives)
+  const rows=new Map(checked.map(row=>[row.drive,row]))
   const legacy=rows.size===LEGACY.length&&LEGACY.every(row=>{
     const next=rows.get(row.drive)
     return next?.from.length===1&&next.from[0]===row.from[0]
   })
-  const links:Resolved[]=Object.entries(drives).map(([id,spec])=>{
+  const declared=Object.entries(drives)
+  const duckIndex=declared.findIndex(([id])=>id==="rest.duck")
+  // Resolve the modulator before any consumer, regardless of row order.
+  if(duckIndex>0)declared.unshift(declared.splice(duckIndex,1)[0]!)
+  const links:Resolved[]=declared.map(([id,spec])=>{
     const row=rows.get(id)
     const bars=spec.kind==="cycle"&&Boolean(row)&&(row as CycleRow).sizes.every(size=>size==="bar"||size==="two-bars")
     return {id,spec,row,inputs:row?.from.map(name=>({name,source:sources[name]!,count:0,valid:false,crossed:false}))??[],
-      direct:spec.direct===true,bars,levelEasing:false,seen:false,decay:row&&"decay" in row?row.decay:0,morph:1,start:spec.rest,startWeight:0,lastEventSource:null}
+      direct:spec.direct===true,bars,levelEasing:false,seen:false,duck:row?.duck??0,decay:row&&"decay" in row?row.decay:0,morph:1,start:spec.rest,startWeight:0,unscaled:spec.rest,lastEventSource:null}
   })
   let clock=0,observedClock=false
-  return (reading,live,dt,out)=>{
+  return (reading,live,dt,out,cue=null)=>{
     const targetFrame=out as Record<string,DriveValue>
     const stepTime=Math.max(0,Number.isFinite(dt)?dt:0)
     const previousClock=clock
     clock=Number.isFinite(live?.time)?live!.time!:live?.playing===false?clock:clock+stepTime
     const audioGap=live?.reset||live?.playing===false?0:observedClock?Math.max(0,clock-previousClock):stepTime
     observedClock=true
+    const support=rhythmicSupport(reading?.carried)
+    const useCue=live?.playing===false||live?.reduced?null:cue
+    let restDuck=0
     for(let i=0;i<links.length;i++){
       const link=links[i]!,target=targetFrame[link.id]!,previous=target.source
       const boot=!link.seen&&previous!==null
+      const gain=1-link.duck*restDuck
       if(link.direct&&link.row&&live?.playing===false&&!live.reduced&&!live.reset)continue
       let name:string|null=null, source:Source|null=null, sample:Reading|Near|LiveSignals|number|null=null
       let crossed=false
       for(let j=0;j<link.inputs.length&&(!source||link.spec.kind==="event");j++){
         const candidate=link.inputs[j]!, kind=candidate.source
         if(link.direct&&live?.reduced)break
-        const value=kind.read(reading,live)
+        const value=kind.read(reading,live,useCue)
         // A row of whole bars has nothing to follow until the bar length is known.
         if(link.bars&&(!hasBar(reading)||!steady(reading)))continue
         let active=value!==null&&(typeof value!=="number"||Number.isFinite(value))
@@ -410,13 +445,13 @@ export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIV
         if(!link.row||live?.reduced){link.morph=1;link.start=link.spec.rest;link.startWeight=0}
         else if(live?.reset||Boolean(previous)!==Boolean(name)){
           link.morph=0
-          link.start=live?.reset?link.spec.rest:"lock" in drive?drive.lock:drive.value
+          link.start=live?.reset?link.spec.rest:"lock" in drive?drive.lock:link.seen?link.unscaled:drive.value
           if("lock" in drive){if(live?.reset)drive.lock=link.spec.rest}
           else link.startWeight=live?.reset?0:drive.weight??0
         }
         if("lock" in drive){
           if(!link.row||live?.reduced)drive.lock=link.spec.rest
-          cycleStep(drive,link.row as CycleRow|undefined,sample as Reading|null,stepTime,link.spec.rest,link.bars,true)
+          cycleStep(drive,link.row as CycleRow|undefined,sample as Reading|null,stepTime,link.spec.rest,link.bars,true,support*gain)
           if(sample===null){
             drive.lock=link.spec.rest
             if(live?.reduced)drive.count=0
@@ -439,8 +474,9 @@ export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIV
           }
         }
         if("lock" in drive&&sample===null&&drive.lock===link.spec.rest)drive.count=0
+        if("value" in drive){link.unscaled=drive.value;drive.value*=gain}
       }else if(link.spec.kind==="cycle"){
-        cycleStep(target as CycleDrive,link.row as CycleRow|undefined,sample as Reading|null,stepTime,link.spec.rest)
+        cycleStep(target as CycleDrive,link.row as CycleRow|undefined,sample as Reading|null,stepTime,link.spec.rest,false,false,support*gain)
       }else if(link.spec.kind==="event"){
         const drive=target as EventDrive, mode=landmarkProjection.get(drive)
         if(mode)mode.legacy=legacy
@@ -459,12 +495,13 @@ export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIV
           drive.since=event.since*1000
           drive.until=event.until*1000
           drive.count=event.count
-          drive.strength=eventStrength(event)*(source?.kind==="event"?(source.gain??1):1)
+          drive.strength=eventStrength(event)*(source?.kind==="event"?(source.gain??1)*(source.supported?support:1):1)
         }else{
           drive.since=drive.until=Infinity
           drive.count=0
           drive.strength=link.spec.rest
         }
+        drive.strength*=gain
         {
           const age=!link.row||live?.reset||live?.reduced?Infinity:(drive.eventAge??Infinity)+audioGap*1000
           // Two adjacent sources can describe the same physical hit. Passing
@@ -483,7 +520,7 @@ export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIV
         if(source?.kind==="event"){
           // Prepared decay uses recording age, even through pause and seek.
           const event=sample as Near
-          value=eventStrength(event)*(source.gain??1)*Math.exp(-link.decay*event.since)
+          value=eventStrength(event)*(source.gain??1)*(source.supported?support:1)*Math.exp(-link.decay*event.since)
         }
         const switched=(link.seen||previous!==null)&&previous!==name
         if(!link.row||live?.reset)link.levelEasing=false
@@ -491,11 +528,14 @@ export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIV
         if(link.levelEasing){
           // Only the first replacement of the already displayed boot frame
           // holds exactly; subsequent source switches spend this tick's time.
-          drive.value+=(value-drive.value)*(-Math.expm1(-(boot?0:stepTime)*LEVEL_EASE_PER_SECOND))
-          if(Math.abs(value-drive.value)<1e-6){drive.value=value;link.levelEasing=false}
-        }else drive.value=value
+          const prior=link.seen?link.unscaled:drive.value
+          link.unscaled=prior+(value-prior)*(-Math.expm1(-(boot?0:stepTime)*LEVEL_EASE_PER_SECOND))
+          if(Math.abs(value-link.unscaled)<1e-6){link.unscaled=value;link.levelEasing=false}
+        }else link.unscaled=value
+        drive.value=link.unscaled*gain
         drive.known=sample!==null
       }
+      if(link.id==="rest.duck"&&link.row&&"value" in target)restDuck=within(target.value)
       link.seen=true
     }
     return out

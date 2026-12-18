@@ -89,7 +89,7 @@ test("frequency bands leave distinct traces and an impulse stays at its point of
   const {scene,world,step}=flight();
   const uniforms=scene.children.find(m=>m.material?.uniforms?.score).material.uniforms;
   for(let i=0;i<12;i++)step({bands:{kick:1,pres:0,air:0}});
-  assert.ok(world.music.drives["voyage.waterLow"].value>.8 && !world.music.drives["voyage.waterVoice"].value && !world.music.drives["voyage.waterAir"].value);
+  assert.ok(world.music.drives["voyage.wakeLow"].value>.8 && !world.music.drives["voyage.waterVoice"].value && !world.music.drives["voyage.waterAir"].value);
   const audio=uniforms.score.value.image.data;
   assert.ok(audio[0]>180 && audio[1]===0 && audio[2]===0);
   step({wave:.4});
@@ -290,14 +290,14 @@ test("successive beat fronts spread independently and remain at the place of imp
   for(let i=0;i<22;i++){
     const beat=i===0||i===15;
     world.update(i/30,1/30,camera,sample("a",i/30,1/30,true,false,{kick:.1,low:.5,pres:.2,air:.3},{beat,kick:beat?1:0,snare:.6,swell:.25}),-10,false,2);
-    if(i===0)assert.equal(world.music.drives["voyage.waterPulse"].value,1);
+    if(i===0)assert.equal(world.music.drives.front.fresh,true);
   }
   const fronts=u.fronts.value.filter(f=>f.w>0);
   assert.equal(fronts.length,2);
   assert.ok(fronts[0].w-fronts[1].w>8);
   assert.ok(Math.abs(fronts[0].z+world.origin.z)<.12);
   assert.equal(world.music.drives["migration.glowAccent"].value,.6);
-  assert.equal(world.music.drives["voyage.waterPulse"].value,0);
+  assert.equal(world.music.drives.front.fresh,false);
 });
 
 test("escort rays share the school’s poses across the opening encounter and a tier change",()=>{

@@ -22,7 +22,7 @@ function bytes(scene){
   const flock=scene.children.find(x=>x.geometry?.attributes.spine).geometry.attributes
   const flockBanks=[...flock.spine.array,...flock.course.array]
   const spatial=[...growth,...flockBanks,...uniforms.fronts.value.flatMap(vec)]
-  return [uniforms.low.value,uniforms.voice.value,uniforms.air.value,uniforms.pulse.value,
+  return [uniforms.voice.value,uniforms.air.value,
     vec(uniforms.rhythm.value),[...uniforms.score.value.image.data],spatial]
 }
 function rig(w){
@@ -87,11 +87,12 @@ test("surviving Sea drives replay the pinned 13-second legacy trace through seek
     take("choir",vec(r.choirBands))
   }
   // Pinned before the conversion (a134d15f). The baseline omits only the
-  // discarded flash channels and takes the camera at neutral pitch. Each
-  // trace writes every retained number in frame order without rounding.
+  // discarded flash channels and takes the camera at neutral pitch. The Sea
+  // projection omits the two dead uniform slots, using the original
+  // 0f5c734 frames to pin every retained number without rounding.
   const result=Object.fromEntries(Object.entries(hashes).map(([k,h])=>[k,h.digest("hex")]))
   assert.deepEqual(result,{
-    sea:"8ceed0dfa2f4c5fa380b9178c351bc636085bd01c03be60c9da27a54296055b8",
+    sea:"6cd49771a08b79495d3edd84fc7fa2392eaa9f14424b19c9f8e766a2f05c8599",
     bloom:"99208d403963479d266be5c871f6df7989aa0a1ad00c7df9a3db68fe4f450f98",
     swimmers:"2fd15e69108c4d84efc37e693c7121df4e84c0c5ad5de1a73ffa689fa1f5b3d1",
     jellyfish:"ff208dc1f335eea6eb0b32b0eeda9994a8d133469187ecc70fa21a511c18bb76",

@@ -737,8 +737,9 @@ function mountWorld(player, host = {}) {
   // Bind cues to the media that actually started. Station metadata may
   // already describe the next song while the old source is still playing.
   let live, loading, sounding="", directed=null;
-  let strokeLoad, strokeStep, driveOut, readingOut, tickReading=null, driveDt=0, previousDrives=null;
-  const bindDrives=live=>strokeStep?strokeStep(tickReading,live,driveDt,driveOut):null;
+  const patchCue=createPatchCue();
+  let strokeLoad, strokeStep, driveOut, readingOut, tickReading=null, driveDt=0, previousDrives=null, tickRecording="";
+  const bindDrives=live=>strokeStep?strokeStep(tickReading,live,driveDt,driveOut,patchCue.read(tickRecording,live)):null;
   async function setStrokePatch(variant) {
     try {
       strokeLoad ??= Promise.all([import("/api/direction-v1/patch.mjs"),import("/api/direction-v1/reading.mjs")]);
@@ -812,6 +813,7 @@ function mountWorld(player, host = {}) {
         ? (host.reading ? host.reading(recording,scoreTime,readingOut) : live?.reading(recording,scoreTime,readingOut))
         : null;
       tickReading=reading??null;
+      tickRecording=recording;
       driveDt=dt;
       const music=sampleMusic(recorded?airingKey(track):trackKey,recorded?.time??a,dt,playing,reduced,recorded?.bands??bands,signal,bindDrives,recording);
       previousDrives=music.drives;
@@ -882,6 +884,7 @@ function mountWorld(player, host = {}) {
     const sung=track?.timings?.find(line=>line.measured && a>=line.start && a<line.end);
     const vocal=!reduced && sung ? Math.sin(Math.PI*(a-sung.start)/(sung.end-sung.start)) : 0;
     directed=intent ?? null;
+    patchCue.save(tickRecording,playing&&!reduced?intent?.cue??null:null);
     const fov=58+(manualView ? 0 : intent?.lens ?? 0);
     if (camera.fov!==fov) {
       camera.fov=fov;

@@ -9,9 +9,9 @@ const STROKE_SWITCH_MARGIN=Math.log(1.05);
 // phase minus its own .45-radian lag, so add it back to the target.
 /** @param {number} land */
 const strokeLandingAngle=land=>STROKE_TURN*land+.45;
-/** @param {DriveFrame["shoal.breath"]} [breath] @param {boolean} [gathering] */
-function shoalSpacing(breath,gathering=false){
-  if(gathering || !breath || !(breath.lock>0))return 0;
+/** @param {DriveFrame["shoal.breath"]} [breath] */
+function shoalSpacing(breath){
+  if(!breath || !(breath.lock>0))return 0;
   const bar=breath.cycles[0];
   return breath.count>0 && bar?.id==="bar" ? .1*breath.lock*(.5+.5*Math.cos(STROKE_TURN*bar.phase)) : 0;
 }
@@ -138,7 +138,7 @@ function createSwimmers(capacity) {
   /** @param {Point3} origin @param {Point3} velocity @param {number} t
    * @param {number} dt @param {SwimMusic} music @param {(phase:number)=>number} stroke
    * @param {boolean} audience
-   * @param {{wave:Point3 & {w:number},power:number,gather:number,gathering?:boolean}|null} current */
+   * @param {{wave:Point3 & {w:number},power:number,gather:number}|null} current */
   function step(origin,velocity,t,dt,music,stroke,audience=false,current=null){
     const dx=origin.x-last.x,dy=origin.y-last.y,dz=origin.z-last.z;
     last.x=origin.x;last.y=origin.y;last.z=origin.z;
@@ -175,7 +175,7 @@ function createSwimmers(capacity) {
     }
     // Bounded at 34 animals. Only the rider has right of way.
     if(!dt)return;
-    const space=shoalSpacing(music.drives?.["shoal.breath"],current?.gathering || Boolean(current && current.gather>0));
+    const space=shoalSpacing(music.drives?.["shoal.breath"]);
     for(const a of bodies){
       if(!a.active)continue;
       for(let k=0;k<a.id;k++){

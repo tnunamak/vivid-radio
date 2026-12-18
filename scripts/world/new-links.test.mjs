@@ -27,7 +27,10 @@ function sheet(tempo=120,meter=4,offset=0){
 
 test("breath peaks on audible bar ground at each tempo, including odd meter",t=>{
   for(const tempo of [60,120,180])for(const meter of [3,4]){
-    const fixture=sheet(tempo,meter,137),read=reader(fixture),r=blankReading()
+    const fixture=sheet(tempo,meter,137),r=blankReading()
+    const at=fixture.pulse.beats
+    fixture.hits={low:{at,strength:at.map(()=>224)},mid:{at:[],strength:[]}}
+    const read=reader(fixture)
     const run=play(DEFAULT),out=blank(),bars=fixture.pulse.bars.map(i=>fixture.pulse.beats[i])
     let older=0,old=0,n=0,maximum=0;const offsets=[]
     for(let i=0;i<22*60;i++){
@@ -36,7 +39,6 @@ test("breath peaks on audible bar ground at each tempo, including odd meter",t=>
       const breath=out["shoal.breath"],value=spacing(breath)
       maximum=Math.max(maximum,value)
       assert.ok(value>=0 && value<=.1)
-      assert.equal(spacing(breath,true),0)
       if(ms>3500 && old>older && old>value){
         offsets.push(Math.min(...bars.map(bar=>Math.abs(ms-1000*dt-bar))));n++
       }
@@ -49,16 +51,22 @@ test("breath peaks on audible bar ground at each tempo, including odd meter",t=>
   }
 })
 
-test("separation uses the bounded breath but yields to the lift gather",()=>{
-  const run=play(DEFAULT),out=blank(),read=reader(sheet())
-  for(let i=0;i<16;i++)run(read(4000),live(),dt,out)
+test("separation obeys the table's quieter breath, not a private gather flag",()=>{
+  const read=reader(sheet()),at=read(4000),out=blank(),ducked=blank()
+  at.carried=1
+  const playOpen=play(DEFAULT),playDucked=play(DEFAULT)
+  for(let i=0;i<16;i++){
+    playOpen(at,live(),dt,out)
+    playDucked(at,live(),dt,ducked,{gather:1,hush:1,release:0,peak:0})
+  }
   const simulate=(drives,gathering)=>{
     const school=createSwimmers(2)
     school.spawn(0,position,1);school.spawn(1,{x:2.61,y:0,z:0},1)
     school.step(position,position,0,dt,{mid:0,drives},()=>0,false,{gathering,power:0,gather:0})
     return school.body(1).vx
   }
-  assert.equal(simulate(out,true),simulate(null,false))
+  assert.equal(simulate(ducked,true),simulate(null,false))
+  assert.equal(simulate(out,true),simulate(out,false),"only the drive changes separation")
   assert.ok(simulate(out,false)>simulate(null,false))
 })
 

@@ -1,0 +1,169 @@
+import assert from "node:assert/strict"
+import {createHash} from "node:crypto"
+import test from "node:test"
+import {readFileSync} from "node:fs"
+import {runInNewContext} from "node:vm"
+import * as patch from "../../runtime/world/core/patch.mjs"
+import {reader} from "../../runtime/world/core/reading.mjs"
+
+const {DRIVES,DEFAULT,CALM,LEGACY,UNISON,blank,check,play,patchFor}=patch
+const dt=1/60
+const cue=(hush=1)=>({hush,gather:.25,release:.6,peak:.7})
+const live=(time,more={})=>({time,playing:true,beat:false,count:0,pulse:0,accent:0,kick:0,
+  reset:false,bass:.32,mid:.3,air:.2,energy:.4,...more})
+const beats=Array.from({length:64},(_,i)=>i*500)
+const bars=beats.flatMap((_,i)=>i%4===0?[i]:[])
+const band=(at=[])=>({at,strength:at.map(()=>255)})
+const sheet=(hits,extra={})=>({recording:"a".repeat(64),durationMs:32000,lifts:[],pulse:{beats,bars},hits,...extra})
+const full={low:band(beats),mid:band()}
+const quiet={low:band(),mid:band()}
+const near=(actual,wanted,window=1e-6)=>assert.ok(Math.abs(actual-wanted)<window,actual+" vs "+wanted)
+function atTime(read,ms,binder=DEFAULT,input){
+  const out=blank(), step=play(binder)
+  for(let frame=0;frame<=120;frame++){
+    const t=ms/1000-2+frame*dt
+    step(read(t*1000),live(t),dt,out,input)
+  }
+  return out
+}
+
+test("audible support thins cycles and bar/tap strengths without erasing count or live hits",t=>{
+  const read=reader(sheet(quiet)), at=8000
+  assert.equal(read(at).carried,0)
+  const noDrums=atTime(read,at)
+  near(noDrums.stroke.lock,0); near(noDrums["shoal.breath"].lock,0)
+  assert.equal(noDrums.front.source,"bar")
+  assert.equal(noDrums.front.count,5); near(noDrums.front.strength,0)
+  assert.equal(noDrums["swimmers.relay"].count,17); near(noDrums["swimmers.relay"].strength,0)
+  const partial=atTime(ms=>({...read(ms),carried:.3125}),at)
+  near(partial.stroke.lock,.5); near(partial.front.strength,.5)
+  const noHits=reader(sheet(undefined))
+  assert.equal(noHits(at).carried,null)
+  const unknown=atTime(noHits,at)
+  near(unknown.stroke.lock,1); near(unknown.front.strength,1)
+  const olderReading=atTime(ms=>{
+    const {carried,...rest}=noHits(ms)
+    return rest
+  },at)
+  near(olderReading.stroke.lock,1); near(olderReading.front.strength,1)
+  // Thinning belongs to the pulse sources, so every table that reads them rests alike.
+  const unison=atTime(read,at,UNISON)
+  near(unison.stroke.lock,0); assert.equal(unison.front.source,"tap"); near(unison.front.strength,0)
+  const fallback=atTime(()=>null,at)
+  near(fallback.stroke.lock,0); assert.equal(fallback.front.source,"live.beat")
+  const irregular=beats.map((x,i)=>x+(i%2?170:0))
+  const irregularRead=reader(sheet(full,{pulse:{beats:irregular,bars}}))
+  assert.equal(atTime(irregularRead,at).stroke.lock,0)
+  const noPulse=reader(sheet(full,{pulse:undefined}))
+  const noPulseFrame=atTime(noPulse,at)
+  assert.equal(noPulseFrame.front.source,"low"); near(noPulseFrame.front.strength,1)
+  assert.equal(noPulseFrame.palace.source,null)
+  const after=12500, returning=reader(sheet({low:band(beats.filter(x=>x>=after)),mid:band()}))
+  const out=blank(), step=play(DEFAULT)
+  let restoredAt=Infinity
+  for(let frame=8*60;frame<=14*60;frame++){
+    const time=frame*dt*1000
+    step(returning(time), live(frame*dt), dt, out)
+    if(out.stroke.lock>=.9)restoredAt=Math.min(restoredAt,time)
+  }
+  assert.ok(restoredAt<=after+1000,"stroke returns within two taps")
+  t.diagnostic("synthetic drums return at "+after+" ms; stroke reaches 90% at "+restoredAt.toFixed(1)+" ms")
+})
+
+test("a cue ducks each supported drive kind in the same step but leaves the stroke and slow fields intact",()=>{
+  const read=reader(sheet(full))
+  const dry=atTime(read,8000), wet=atTime(read,8000,DEFAULT,cue())
+  near(wet["rest.duck"].value,1)
+  near(wet.front.strength,.1*dry.front.strength)
+  near(wet.palace.strength,.1*dry.palace.strength)
+  near(wet["shoal.breath"].lock,0)
+  near(wet["swimmers.relay"].strength,0)
+  near(wet.stroke.lock,dry.stroke.lock)
+  near(wet["weather.energy"].value,dry["weather.energy"].value)
+  near(wet["orchard.sap"].value,.6)
+  const first=blank()
+  play(DEFAULT)(read(8000),live(8),dt,first,cue())
+  near(first.front.strength,.1) // Duck must resolve on its first tick.
+  const selected=blank(), readOne=read(8000)
+  play([{drive:"front",from:["bar"],duck:1}])(readOne,live(8),dt,selected,cue())
+  near(selected.front.strength,1)
+  const level=play([{drive:"chase.framing",from:["cue.peak"],duck:.5},{drive:"rest.duck",from:["cue.hush"]}])
+  level(readOne,live(8),dt,selected,cue())
+  near(selected["chase.framing"].value,.35)
+  assert.deepEqual(atTime(read,8000,DEFAULT,null),dry)
+  const fallbackCue=play([{drive:"chase.framing",from:["cue.gather","live.energy"]}])
+  const out=blank()
+  fallbackCue(readOne,live(8),dt,out)
+  near(out["chase.framing"].value,.4)
+  fallbackCue(readOne,live(0,{reset:true}),dt,out,cue())
+  near(out["chase.framing"].value,.25)
+})
+
+test("duck is a bounded row field; self-duck and unknown extra fields cannot enter the table",()=>{
+  for(const duck of [-.01,1.01,Infinity,NaN,"1",null,undefined])
+    assert.throws(()=>check([{drive:"front",from:["bar"],duck}]),RangeError)
+  assert.throws(()=>check([{drive:"rest.duck",from:["cue.hush"],duck:0}]),RangeError)
+  assert.throws(()=>check([{drive:"front",from:["bar"],duck:.5,extra:true}]),RangeError)
+  assert.equal(check([{drive:"front",from:["bar"],duck:0}])[0].duck,0)
+  assert.equal(check([{drive:"chase.framing",from:["low"],decay:7,duck:1}])[0].duck,1)
+})
+
+test("new defaults keep the named fast, bar, cue and rest relationships; busy remains available",()=>{
+  const rows=new Map(DEFAULT.map(row=>[row.drive,row]))
+  const mechanical=DEFAULT.filter(r=>["cycle","event"].includes(DRIVES[r.drive].kind)&&
+    ["tap","low","low.accent","mid","cycle"].includes(r.from[0])).map(r=>r.drive).sort()
+  assert.deepEqual(mechanical,["shoal.breath","stroke","swimmers.relay"])
+  assert.deepEqual(rows.get("front"),{drive:"front",from:["bar","low","live.beat"],duck:.9})
+  for(const drive of ["palace","orrery","arbor","cetacean","pollinator"])
+    assert.deepEqual(rows.get(drive),{drive,from:["bar"],duck:.9})
+  for(const drive of ["jellyfish.bellBeat","voyage.wakeAccent","voyage.wakeKick","migration.glowAccent"])
+    assert.equal(rows.has(drive),false,drive+" rests")
+  assert.deepEqual(rows.get("orchard.sap").from,["cue.release"])
+  assert.deepEqual(rows.get("migration.spacing").from,["density"])
+  assert.ok(DRIVES["migration.spacing"].direct)
+  assert.equal(patchFor("busy"),patch.BUSY)
+  assert.ok(patch.BUSY.some(row=>row.drive==="jellyfish.bellBeat"&&row.duck===.9))
+  assert.equal(patchFor("none"),LEGACY)
+  assert.deepEqual(CALM,DEFAULT.filter(row=>!["shoal.breath","motes.stir","lead.height"].includes(row.drive)))
+})
+
+test("the one-tick cue tail never crosses a reset, recording change, pause or reduced motion",()=>{
+  const make=runInNewContext(readFileSync("public/world-clock.js","utf8")+";createPatchCue")
+  const tail=make(), first=cue(), a=live(1)
+  assert.equal(tail.read("a",a),null)
+  tail.save("a",first)
+  assert.deepEqual({...tail.read("a",a)},first)
+  first.hush=.2
+  assert.equal(tail.read("a",a).hush,1,"a reused direction frame cannot mutate the saved cue")
+  for(const [recording,signal] of [["b",a],["a",live(1,{reset:true})],["a",live(1,{playing:false})],["a",live(1,{reduced:true})]])
+    assert.equal(tail.read(recording,signal),null)
+  tail.save("a",null)
+  assert.equal(tail.read("a",a),null)
+  const runtime=readFileSync("public/world.js","utf8")
+  assert.match(runtime,/strokeStep\(tickReading,live,driveDt,driveOut,patchCue\.read\(tickRecording,live\)\)/)
+  assert.match(runtime,/patchCue\.save\(tickRecording,playing&&!reduced\?intent\?\.cue\?\?null:null\)/)
+})
+
+test("busy matches the pinned old rows plus duck; legacy and unison retain their rows",()=>{
+  const {BUSY}=patch
+  const digest=rows=>createHash("sha256").update(JSON.stringify(rows)).digest("hex")
+  // These hashes come from the clean 0f5c734 rows, projecting out only the two unread uniforms.
+  assert.equal(digest(BUSY.filter(row=>row.drive!=="rest.duck").map(({duck,...row})=>row)),
+    "d64a64502e1b04835e1962d334148e5081ac3ef0a8e798d6582aba178536a187")
+  assert.equal(digest(UNISON),"d54862c2bc1e58f7a3b6383b595a8d094e08fcd9778939e65cad3385e10cc701")
+  assert.equal(digest(LEGACY),"f777dd158bf651077077bf5d48d708e3fda832406ec9c235ebe7900ea2e95c15")
+  const accents=["front","palace","orrery","arbor","cetacean","pollinator","jellyfish.bellBeat",
+    "voyage.wakeAccent","voyage.wakeKick","migration.glowAccent","orchard.sap"]
+  assert.deepEqual(BUSY.filter(row=>row.duck!==undefined).map(row=>row.drive).sort(),accents.sort())
+  assert.ok(BUSY.filter(row=>row.duck!==undefined).every(row=>row.duck===.9))
+})
+
+test("unread water inputs stay out of the table, fallback and shader declarations",()=>{
+  const voyage=readFileSync("public/voyage.js","utf8"),boot=readFileSync("public/world-clock.js","utf8")
+  for(const id of ["voyage.waterLow","voyage.waterPulse"]){
+    assert.equal(Object.hasOwn(DRIVES,id),false)
+    assert.ok(patch.patchFor("busy").every(row=>row.drive!==id))
+    assert.ok(!boot.includes(id))
+  }
+  assert.doesNotMatch(voyage,/\bfield\.(?:low|pulse)\b|\buniform[^;]*\b(?:low|pulse)\b/)
+})

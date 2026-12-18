@@ -86,6 +86,26 @@ function carryBootDrives(next,previous,carryLandmark) {
   }
 }
 
+// Direction is calculated after steering and flight input. Carry only its
+// previous fixed tick, and only within the same uninterrupted recording.
+function createPatchCue() {
+  const cue={gather:0,release:0,hush:0,peak:0};
+  let recording="", present=false;
+  return {
+    /** @param {string} id @param {import("../world/patch.mts").Cue|null} value */
+    save(id,value) {
+      recording=id;present=value!==null;
+      if(value!==null){
+        cue.gather=value.gather;cue.release=value.release;cue.hush=value.hush;cue.peak=value.peak;
+      }
+    },
+    /** @param {string} id @param {import("../world/patch.mts").LiveSignals} live */
+    read(id,live) {
+      return present&&id===recording&&!live.reset&&live.playing&&!live.reduced?cue:null;
+    }
+  };
+}
+
 // The analyser scratch space is mutable. Only this producer reads it.
 // Keep the filtered continuous signals separate from one-tick impulses.
 function createMusicFrame() {
@@ -103,10 +123,11 @@ function createMusicFrame() {
   const fallback={stroke:{source:null,lock:0,tempo:0,land:0,pull:0,spread:"unison",count:0,
     cycles:["tap","two-taps","bar","two-bars"].map(id=>({id,phase:0,period:0,taps:0}))},front:edge,palace:pulses[0],orrery:pulses[1],
     arbor:pulses[2],cetacean:pulses[3],pollinator:pulses[4],pace,"swimmers.relay":relayDrive,
-    // These three follow only a prepared song, so they rest until the table loads.
+    // Prepared-only links and the lift modulator rest until the table loads.
     "shoal.breath":{source:null,lock:0,tempo:0,land:0,pull:0,spread:"unison",count:0,
       cycles:["tap","two-taps","bar","two-bars"].map(id=>({id,phase:0,period:0,taps:0}))},
-    "motes.stir":{source:null,known:false,value:0},"lead.height":{source:null,known:false,value:0}};
+    "motes.stir":{source:null,known:false,value:0},"lead.height":{source:null,known:false,value:0},
+    "migration.spacing":{source:null,known:false,value:0},"rest.duck":{source:null,known:false,value:0}};
   // Deliberately static: these legacy readings are available before import
   // settles, even if score assets never load. A parity test checks every row.
   /** @type {[string,string,string][]} */
@@ -120,10 +141,8 @@ function createMusicFrame() {
     ["jellyfish.bellBeat","accent","accent"],
     ["jellyfish.slowLevel","slow","level"],
     ["swimmers.cruise","mid","mid"],
-    ["voyage.waterLow","bass","bass"],
     ["voyage.waterVoice","mid","mid"],
     ["voyage.waterAir","air","air"],
-    ["voyage.waterPulse","pulseLevel","pulse"],
     ["voyage.wakeLow","bass","bass"],
     ["voyage.wakeVoice","mid","mid"],
     ["voyage.wakeAir","air","air"],

@@ -8,7 +8,7 @@ for (const [file, allowed] of [
   ["public/jellyfish.js", []],
   ["public/chase.js", []], ["public/look.js", []],
   ["public/world.js", ["THREE", "createChase", "createLook", "createVoyage", "createJellyfish", "createTrail", "createShoal",
-    "createStick", "createIdleGuide", "createWorldClock", "createRhythm", "createMusicFrame", "carryBootDrives", "jellyStroke"]]
+    "createStick", "createIdleGuide", "createWorldClock", "createRhythm", "createMusicFrame", "createPatchCue", "carryBootDrives", "jellyStroke"]]
 ]) {
   test(file+" reads only its declared collaborators and browser globals", () => {
     const program=ts.createProgram([file], {allowJs:true, checkJs:true, noEmit:true, types:[], target:ts.ScriptTarget.ESNext})

@@ -15,8 +15,8 @@ window.createVoyage = function (THREE, scene) {
   const field = {
     tide:{value:crossing?.wave??new THREE.Vector4(0,0,0,-100)},
     timbre:{value:crossing?.color??new THREE.Vector4(0,0,0,0)},
-    origin:{value:origin}, clock:{value:0}, low:{value:0}, voice:{value:0},
-    air:{value:0}, pulse:{value:0}, front:{value:-10}, source:{value:new V()},
+    origin:{value:origin}, clock:{value:0}, voice:{value:0},
+    air:{value:0}, front:{value:-10}, source:{value:new V()},
   };
   field.arc={value:new THREE.Vector4()};
   // Read-only staging after the chase pose is final. No winner switch,
@@ -367,7 +367,7 @@ window.createVoyage = function (THREE, scene) {
     }
     uniform float fan;
     uniform sampler2D score;
-    uniform float wakeSize, clock, low, voice, air, pulse, front, glide;
+    uniform float wakeSize, clock, voice, air, front, glide;
     uniform vec3 origin,source,swimmer,visitor,driftSpeed,sunlight;
     float hash(float f){return fract(sin(f*17.13+4.31)*438.435);}
     float impact(vec3 p){float d=length(p-source)-front;float result=max(tideAt(p),exp(-d*d*.17));
@@ -984,8 +984,8 @@ window.createVoyage = function (THREE, scene) {
     if(dt>0 && wave>waveAt){waveAt=wave;rippleOrigin.copy(flight.stagedOrigin);}
     field.source.value.subVectors(rippleOrigin,flight.stagedOrigin);
     field.front.value=waveAt<0?-10:(t-waveAt)*8.4;
-    field.clock.value=t;field.low.value=(music.drives?.['voyage.waterLow']?.value??0);field.voice.value=(music.drives?.['voyage.waterVoice']?.value??0);
-    field.air.value=(music.drives?.['voyage.waterAir']?.value??0);field.pulse.value=(music.drives?.['voyage.waterPulse']?.value??0);
+    field.clock.value=t;field.voice.value=(music.drives?.['voyage.waterVoice']?.value??0);
+    field.air.value=(music.drives?.['voyage.waterAir']?.value??0);
     orchard.geometry.instanceCount=tier===0?6*96:tier===1?6*144:6*216;
     horizon.visible=tier>0;
     field.moteStir.value=music.drives?.["motes.stir"]?.value??0;

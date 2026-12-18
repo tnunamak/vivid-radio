@@ -10,7 +10,9 @@ export type Reading={
   /** Zero at the first tracked bar; carried bars continue the ordinal without changing the tracked event count. */
   barOrdinal:number,
   /** Rate of the beat gap containing the playhead; changes at tracked beats. */
-  tempo:number,steady:number,carried:number,
+  tempo:number,steady:number,
+  /** Share of nearby taps with audible hits; null if the recording has no hit evidence. */
+  carried?:number|null,
   low:Hit,mid:Hit,lift:Hit,
   level:number|null,air:number|null,change:number|null,spark:number|null,bass:number|null,register:number|null,
   /** Low and mid hits per second over the preceding two seconds. No upper bound. */
@@ -27,7 +29,7 @@ export type ReadingBuffer=Reading&{readonly [outputStorage]:true}
 const lanes=new WeakMap<ReadingBuffer,Lanes>()
 export function blank():ReadingBuffer {
   const saved={beat:near(),bar:near(),tap:near()}
-  const out={...saved,inBar:0,ofBar:0,barOrdinal:0,tempo:0,steady:0,carried:0,low:hit(),mid:hit(),lift:hit(),
+  const out={...saved,inBar:0,ofBar:0,barOrdinal:0,tempo:0,steady:0,carried:null,low:hit(),mid:hit(),lift:hit(),
     level:null,air:null,change:null,spark:null,bass:null,register:null,density:0,stir:null,slowRegister:null}
   const buffer=out as ReadingBuffer
   lanes.set(buffer,saved)
@@ -233,7 +235,7 @@ export function reader(sheet:Score):(timeMs:number,out?:ReadingBuffer)=>ReadingB
       out.barOrdinal=Math.max(0,bar-1)+Math.floor(offset/length)
     }else{out.bar=null;out.inBar=0;out.ofBar=0;out.barOrdinal=0}
     out.tempo=g>0?60000/g:0
-    out.steady=interpolate(beats,steady,b,t);out.carried=interpolate(taps,carried,tap,t)
+    out.steady=interpolate(beats,steady,b,t);out.carried=sheet.hits&&taps.length?interpolate(taps,carried,tap,t):null
     fillHit(out.low,low,loStrength,lo,t);fillHit(out.mid,mid,miStrength,mi,t)
     fillHit(out.lift,lift,liStrength,upperBound(lift,t),t)
     const x=t/500,i=Math.floor(x),u=x-i,f=u*u*(3-2*u),a=arc[i],z=arc[i+1]

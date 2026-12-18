@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import {DRIVES,REST,CALM,DEFAULT,LEGACY,SEA,UNISON,blank,carryLandmark,check,patchFor,play} from "../../runtime/world/core/patch.mjs"
+import {DRIVES,REST,BUSY,CALM,DEFAULT,LEGACY,SEA,UNISON,blank,carryLandmark,check,patchFor,play} from "../../runtime/world/core/patch.mjs"
 import {blank as blankReading,reader} from "../../runtime/world/core/reading.mjs"
 import {score} from "../../runtime/world/core/score.mjs"
 
@@ -155,8 +155,8 @@ test("both shipped looks are replayable and extension to a new drive does not ch
   ])assert.throws(()=>check([row],custom),RangeError)
 })
 
-test("prepared event counts, source switching, lost grids and seeks use the stated fallback",()=>{
-  const out=blank(), step=play(DEFAULT)
+test("busy prepared event counts, source switching, lost grids and seeks use the stated fallback",()=>{
+  const out=blank(), step=play(BUSY)
   const frame=live({beat:true,count:1}), sTo=song(120,4)
   step(null,frame,1/60,out)
   assert.equal(out.front.source,"live.beat")
@@ -230,13 +230,17 @@ test("all drive objects are reused across live, prepared, absent, seek and sourc
   }
 })
 
-test("each shipped patch names every musical meaning; only the default adds the prepared-only links, and only legacy leaves the stroke unwired",()=>{
-  for(const table of [DEFAULT,CALM,UNISON,LEGACY]){
-    const expected=Object.keys(DRIVES).filter(name=>
-      (name!=="stroke"||table!==LEGACY)&&(table===DEFAULT||!DRIVES[name].direct)).sort()
+test("each shipped patch names only its chosen meanings and rests omitted ones",()=>{
+  const newAccents=["jellyfish.bellBeat","migration.glowAccent","voyage.wakeAccent","voyage.wakeKick"]
+  const additions=["lead.height","motes.stir","shoal.breath"]
+  const extended=["migration.spacing","rest.duck"]
+  const omissions=new Map([[DEFAULT,newAccents],[CALM,[...newAccents,...additions]],
+    [BUSY,["migration.spacing"]],[UNISON,[...additions,...extended]],[LEGACY,["stroke",...additions,...extended]]])
+  for(const [table,missing] of omissions){
+    const expected=Object.keys(DRIVES).filter(name=>!missing.includes(name)).sort()
     assert.deepEqual(table.map(row=>row.drive).sort(),expected)
   }
-  assert.deepEqual(Object.keys(DRIVES).filter(name=>DRIVES[name].direct).sort(),["lead.height","motes.stir","shoal.breath"])
+  assert.deepEqual(Object.keys(DRIVES).filter(name=>DRIVES[name].direct).sort(),[...additions,"migration.spacing"].sort())
 })
 
 test("only a bounded positive row decay permits event to level, never other conversions",()=>{
@@ -288,7 +292,7 @@ test("warming up the score table continues the last boot signal without a new fr
   const reading=song(120,4)(1000)
   reading.bass=.9
   next(reading,live({beat:true,accent:.7}),1/60,current)
-  assert.equal(current.front.source,"tap")
+  assert.equal(current.front.source,"bar")
   assert.equal(current.front.fresh,false)
   assert.equal(current.pace.source,"bass")
   assert.equal(current.pace.value,.22)
@@ -414,5 +418,5 @@ test("lazy handoff copies sampled history, not the old drive or its projector",(
   carryLandmark("default",incoming.arbor,old.arbor)
   assert.equal(incoming.arbor.sample(1.02).count,1)
   modern(null,live({pulse:.9,beat:true,count:2,time:1.02}),.02,incoming)
-  assert.equal(incoming.arbor.sample(1.02).count,2)
+  assert.equal(incoming.arbor.sample(1.02).count,1,"where no bar exists, the new table does not invent another pulse")
 })
