@@ -4,7 +4,13 @@ import type {Pulse} from "./pulse.mjs"
 export type Near={since:number,until:number,phase:number,count:number}
 export type Hit=Near&{last:number,next:number}
 export type Reading={
-  beat:Near|null,bar:Near|null,tap:Near|null,inBar:number,ofBar:number,tempo:number,steady:number,carried:number,
+  beat:Near|null,bar:Near|null,tap:Near|null,
+  /** Position and length carry the usual bar length across tracked beats outside tracked bars. */
+  inBar:number,ofBar:number,
+  /** Zero at the first tracked bar; carried bars continue the ordinal without changing the tracked event count. */
+  barOrdinal:number,
+  /** Rate of the beat gap containing the playhead; changes at tracked beats. */
+  tempo:number,steady:number,carried:number,
   low:Hit,mid:Hit,lift:Hit,
   level:number|null,air:number|null,change:number|null,spark:number|null,bass:number|null,register:number|null,
   /** Low and mid hits per second over the preceding two seconds. No upper bound. */
@@ -20,7 +26,7 @@ export type ReadingBuffer=Reading&{readonly [outputStorage]:true}
 const lanes=new WeakMap<ReadingBuffer,Lanes>()
 export function blank():ReadingBuffer {
   const saved={beat:near(),bar:near(),tap:near()}
-  const out={...saved,inBar:0,ofBar:0,tempo:0,steady:0,carried:0,low:hit(),mid:hit(),lift:hit(),
+  const out={...saved,inBar:0,ofBar:0,barOrdinal:0,tempo:0,steady:0,carried:0,low:hit(),mid:hit(),lift:hit(),
     level:null,air:null,change:null,spark:null,bass:null,register:null,density:0}
   const buffer=out as ReadingBuffer
   lanes.set(buffer,saved)
@@ -74,15 +80,18 @@ export function tapBeats(pulse:Pulse):readonly number[] {
   const {beats,bars}=pulse
   const tempi=beats.slice(1).map((t,i)=>60000/(t-beats[i]!)).sort((a,b)=>a-b)
   const median=percentile(tempi,.5)
-  if(median<=170)return beats
+  if(!Number.isFinite(median)||median<=170)return beats
   const length=commonBar(bars)
-  let k=2
-  if(bars.length){
-    while(k<length&&(length%k!==0||median/k>170))k++
-    // A one-beat bar cannot be subdivided; thin the beat grid instead.
-    if(k>=length&&(length<2||median/length>170))
-      return beats.filter((_,i)=>i%2===0)
+  let k=1,best=Infinity
+  // Ascending divisors/powers give the fastest option on a tie. Stop
+  // below the range when no bar limits thinning: slower cannot be nearer.
+  for(let candidate=1;bars.length?candidate<=length:candidate<=2*median/60;candidate=bars.length?candidate+1:candidate*2){
+    if(bars.length&&length%candidate)continue
+    const rate=median/candidate, distance=Math.max(1,rate/170,60/rate)
+    if(distance<best){k=candidate;best=distance}
+    if(distance===1)break
   }
+  if(k===1)return beats
   let b=0
   return beats.filter((_,i)=>{
     while(b+1<bars.length&&bars[b+1]!<=i)b++
@@ -144,7 +153,8 @@ export function reader(sheet:Score):(timeMs:number,out?:ReadingBuffer)=>ReadingB
   }
   return (t,out=blank())=>{
     if(!Number.isFinite(t)||t<0||t>=sheet.durationMs)return null
-    const saved=lanes.get(out)!
+    const saved=lanes.get(out)
+    if(!saved)throw TypeError("Reading output must be created with blank()")
     const b=upperBound(beats,t),bar=upperBound(barsAt,t),tap=upperBound(taps,t)
     const lo=upperBound(low,t),mi=upperBound(mid,t),g=nearestGap(beats,b)
     if(pulse){
@@ -159,7 +169,8 @@ export function reader(sheet:Score):(timeMs:number,out?:ReadingBuffer)=>ReadingB
       const length=interior?bars[bar]!-bars[bar-1]!:typical
       const offset=b-1-bars[Math.max(0,bar-1)]!
       out.ofBar=length;out.inBar=((offset%length)+length)%length
-    }else{out.bar=null;out.inBar=0;out.ofBar=0}
+      out.barOrdinal=Math.max(0,bar-1)+Math.floor(offset/length)
+    }else{out.bar=null;out.inBar=0;out.ofBar=0;out.barOrdinal=0}
     out.tempo=g>0?60000/g:0
     out.steady=interpolate(beats,steady,b,t);out.carried=interpolate(taps,carried,tap,t)
     fillHit(out.low,low,loStrength,lo,t);fillHit(out.mid,mid,miStrength,mi,t)

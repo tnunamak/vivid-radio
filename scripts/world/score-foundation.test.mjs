@@ -185,7 +185,7 @@ test("a malformed optional part does not remove unaffected cues, contour or vali
   assert.deepEqual(await render({...fixture,tone:[[1,2]]}),await render({...base,hits,pulse}))
 })
 
-test("taps, edges, count, steadiness, audible support, nulls and reusable reading storage",()=>{
+test("bar position carries meter outside tracked bar starts; event timing and buffers stay reusable",()=>{
   const beats=Array.from({length:12},(_,i)=>100+i*250)
   const pulse={beats,bars:[0,4,8]}
   assert.deepEqual(tapBeats(pulse),beats.filter((_,i)=>i%2===0))
@@ -216,6 +216,23 @@ test("taps, edges, count, steadiness, audible support, nulls and reusable readin
   const say=reader(silent)
   assert.equal(say(1000).register,say(1490).register)
   assert.equal(say(999).register,say(1000).register)
+})
+
+test("fast taps choose the fastest usable bar divisor, or the nearest rate when none fits",()=>{
+  const timed=(bpm,meter,first=0)=>({
+    beats:Array.from({length:24},(_,i)=>i*60000/bpm),
+    bars:meter?Array.from({length:Math.floor((23-first)/meter)+1},(_,i)=>first+i*meter):[]
+  })
+  for(const [bpm,meter,keep,first=0] of [[170,4,1],[180,4,2],[200,3,3],[200,5,1],[400,0,4],[240,6,2],[180,4,2,3]]){
+    const pulse=timed(bpm,meter,first)
+    assert.deepEqual(tapBeats(pulse),pulse.beats.filter((_,i)=>(i-first)%keep===0),`${bpm} bpm / ${meter} beats / pickup ${first}`)
+  }
+})
+
+test("foreign reading storage fails with a useful message",()=>{
+  const read=reader(score(digest,1000,[]))
+  for(const invalid of [{},{...blank()},null])
+    assert.throws(()=>read(500,invalid),/Reading output must be created with blank\(\)/)
 })
 
 test("a quiet concurrent band still hits; a warm-up, DC step and linear fades do not",()=>{

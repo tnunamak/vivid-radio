@@ -51,6 +51,23 @@ export function fetchScore(id,request=fetch,deadline=AbortSignal.timeout){
   return request("/api/score/"+id,{signal:deadline(fetchTimeoutMs)})
 }
 
+export function scoreStatus(sheet,dropped){
+  const base=sheet.pulse?.beats.length?"Score ready.":"Score ready. This recording has no prepared beat grid."
+  return dropped.length?base+" Invalid score parts omitted: "+dropped.join(", ")+".":base
+}
+
+export function inspectorClock(page,audio){
+  let lastFrame
+  const reset=()=>{lastFrame=undefined}
+  page.addEventListener("visibilitychange",reset)
+  audio.addEventListener("playing",reset)
+  return {reset,elapsed(frame){
+    const dt=(frame-(lastFrame??frame))/1000
+    lastFrame=frame
+    return dt
+  }}
+}
+
 async function main(){
   const byId=id=>document.getElementById(id)
   const audio=byId("recording"),canvas=byId("lanes"),status=byId("status"),display=byId("reading")
@@ -66,19 +83,18 @@ async function main(){
   if(!response.ok||response.status===204)throw Error("This recording does not have a prepared score.")
   const raw=await response.json()
   if(raw.id!==id||raw.sheet?.version!==1)throw Error("This recording does not have a prepared score.")
-  const {recording,durationMs,lifts,arc,pulse,hits,tone}=raw.sheet
-  if(!Array.isArray(lifts)||lifts.length>450)throw Error("Invalid recording score.")
-  const sheet=core.score(recording,durationMs,lifts,arc,{pulse,hits,tone}),read=reader(sheet)
+  const {sheet,dropped}=core.readScore(raw.sheet),read=reader(sheet)
   const curves=(sheet.arc??[]).map((_,i)=>{
     const at=read(i*sliceMs)
     return bands.map(band=>at?.[band]??null)
   })
   const plot=plotScore(sheet,sheet.pulse?tapBeats(sheet.pulse):[],curves),out=blank()
   const beats=sheet.pulse?.beats??[],barStarts=new Set(sheet.pulse?.bars??[])
-  status.textContent=beats.length?"Score ready.":"Score ready. This recording has no prepared beat grid."
+  status.textContent=scoreStatus(sheet,dropped)
   checkbox.disabled=!beats.length||typeof AudioContext==="undefined"
   follow.disabled=typeof AudioContext==="undefined"
-  let synth,cursor=-1,applied=0,lastFrame
+  let synth,cursor=-1,applied=0
+  const clock=inspectorClock(document,audio)
   // The media clock advances at playbackRate while reported output delay is wall time.
   const time=()=>1000*(audio.currentTime-applied*audio.playbackRate)+Number(offset.value)
   const sounding=new Set()
@@ -91,13 +107,13 @@ async function main(){
   checkbox.addEventListener("change",async()=>{
     clearTicks()
     if(!checkbox.checked)return
-    try{synth??=new AudioContext();await synth.resume()}
+    try{synth??=new AudioContext();await synth.resume();clock.reset()}
     catch{checkbox.checked=false;status.textContent="The browser could not enable beat clicks."}
   })
   follow.addEventListener("change",async()=>{
     clearTicks()
     if(!follow.checked){applied=0;return}
-    try{synth??=new AudioContext();await synth.resume()}
+    try{synth??=new AudioContext();await synth.resume();clock.reset()}
     catch{follow.checked=false;latency.value="Browser output delay unavailable."}
   })
   const reported=value=>Number.isFinite(value)&&value>=0?value:0
@@ -121,10 +137,10 @@ async function main(){
   const colors={beat:"#74c8ed",bar:"#ffe4a3",tap:"#ffee70",low:"#6aebbd",mid:"#ffad80",lift:"#ec9bf5"}
   function render(frame){
     requestAnimationFrame(render)
+    const elapsed=clock.elapsed(frame)
     if(follow.checked&&synth?.state==="running"){
-      applied=heardDelay(applied,synth.baseLatency,synth.outputLatency,(frame-(lastFrame??frame))/1000)
+      applied=heardDelay(applied,synth.baseLatency,synth.outputLatency,elapsed)
     }
-    lastFrame=frame
     const now=time()
     if(dueForReading(frame,lastRead)){
       lastRead=frame

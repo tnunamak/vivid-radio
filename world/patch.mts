@@ -97,7 +97,7 @@ export function play(patch:unknown):(reading:Reading|null,dt:number,out:DriveFra
       target.lock=DRIVES.stroke.rest
       return out
     }
-    const {tap,bar,beat,steady,tempo,inBar,ofBar}=reading
+    const {tap,bar,beat,steady,tempo,inBar,ofBar,barOrdinal}=reading
     target.tempo=tempo
     const beatPeriod=60/tempo
     // Exactly on the final tap the future interval is absent and its elapsed
@@ -127,7 +127,7 @@ export function play(patch:unknown):(reading:Reading|null,dt:number,out:DriveFra
         }
       }else if(metered&&bar){
         const two=id==="two-bars"
-        const phase=two?(turns(bar.count-1,2)+barFraction)/2:barFraction
+        const phase=two?(turns(barOrdinal,2)+barFraction)/2:barFraction
         put(target.cycles[target.count++]!,id,phase,barPeriod*(two?2:1),tapsPerBar*(two?2:1))
       }
     }

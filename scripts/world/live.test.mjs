@@ -2,6 +2,8 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {liveDirection} from "../../runtime/world/core/live.mjs"
 import {score} from "../../runtime/world/core/score.mjs"
+import {EventEmitter} from "node:events"
+import {spawnSync} from "node:child_process"
 import {createScores} from "../../recording-score.js"
 
 const sheet=score("d".repeat(64),20000,[{atMs:4000,strength:1}])
@@ -42,7 +44,7 @@ test("wrong recordings, bad scores and unavailable analysis leave live audio in 
 })
 
 
-test("one active worker, eight queued jobs, shared calls and no extra mastering decode",async()=>{
+test("one active worker, eight waiting jobs, shared calls and queued mastering re-decodes",async()=>{
   const reads=[]
   const get=createScores(file=>new Promise(resolve=>{reads.push(resolve)}),()=>{})
   const file="package.json"
@@ -65,12 +67,71 @@ test("one active worker, eight queued jobs, shared calls and no extra mastering 
     assert.equal(reads.length,i+1)
     reads[i](Buffer.alloc(16000))
   }
+  await until(9)
+  assert.equal(pcm.byteLength,16000,"the waiting PCM was not transferred")
+  reads[8](Buffer.alloc(16000))
   const result=await master
   assert.equal(result.durationMs,1000)
-  assert.equal(pcm.byteLength,0,"the independently owned PCM buffer must transfer, not copy")
   assert.deepEqual(await get("a",file),result)
-  assert.equal(reads.length,8)
+  assert.equal(reads.length,9)
+  const immediate=Buffer.alloc(16000)
+  assert.deepEqual(await get("idle-master",file,immediate),result)
+  assert.equal(immediate.byteLength,0,"the idle lane transfers its own PCM instead of re-decoding")
+  assert.equal(reads.length,9)
   assert.ok((await Promise.all(queued)).every(result=>result.durationMs===1000))
+})
+
+test("a hung score worker is terminated, and the next recording is served",{timeout:4000},async()=>{
+  const workers=[],warnings=[]
+  const get=createScores(async()=>Buffer.alloc(16000),(_,warning)=>warnings.push(warning),{
+    limitMs:120,
+    workerFactory:()=>{
+      const worker=Object.assign(new EventEmitter(),{stops:0,terminate(){this.stops++;return Promise.resolve(1)}})
+      workers.push(worker)
+      if(workers.length>1)setImmediate(()=>worker.emit("message",{sheet}))
+      return worker
+    }})
+  const first=get("hang","package.json")
+  while(!workers.length)await new Promise(resolve=>setImmediate(resolve))
+  const next=get("next","package.json")
+  const [a,b]=await Promise.all([first,next])
+  assert.equal(a,null)
+  assert.deepEqual(b,sheet)
+  assert.deepEqual(workers.map(w=>w.stops),[1,1],"timeout and successful answer both terminate the worker")
+  assert.deepEqual(warnings,["Score worker timed out after 120 ms"])
+})
+
+test("waiting score jobs release mastering PCM even before the active worker finishes",()=>{
+  // An isolated Node process can force collection without a GC switch on the suite.
+  const child=spawnSync(process.execPath,["--expose-gc","-e",`
+    const assert=require("node:assert/strict"),{EventEmitter}=require("node:events");
+    const {setTimeout:delay}=require("node:timers/promises"),{createScores}=require("./recording-score.js");
+    (async()=>{
+      const workers=[],reads=[],sheet={recording:"fixture",durationMs:1000};
+      const get=createScores(async file=>{reads.push(file);return Buffer.alloc(16000)},()=>{},{
+        limitMs:5000,workerFactory:()=>{
+          const w=Object.assign(new EventEmitter(),{terminate(){}});
+          workers.push(w);
+          if(workers.length>1)setImmediate(()=>w.emit("message",{sheet}));
+          return w;
+        }});
+      const first=get("active","package.json");
+      while(!workers.length)await delay(1);
+      let pcm=Buffer.alloc(16000);
+      const weak=new WeakRef(pcm),pending=get("queued","package.json",pcm,"unused");
+      pcm=null;
+      let released=false;
+      for(let i=0;i<40;i++){
+        await delay(10);global.gc();
+        if(!weak.deref()){released=true;break;}
+      }
+      workers[0].emit("message",{sheet});
+      assert.equal(released,true,"queued promise retained the original PCM");
+      assert.deepEqual(await first,await pending);
+      assert.equal(reads.length,2);
+    })().catch(error=>{console.error(error);process.exit(1)});
+  `],{encoding:"utf8",timeout:8000})
+  assert.equal(child.status,0,child.stderr||child.error?.message)
 })
 
 test("an unavailable score retries once after fifteen seconds but never on a changed selection",async()=>{

@@ -1,10 +1,8 @@
-import {composeArc,readTone} from "./arc.mjs"
+import {composeArc} from "./arc.mjs"
 import {reader,type ReadingBuffer} from "./reading.mjs"
 import {arrange,perform} from "./migration.mjs"
 import {direction, present} from "./direction.mjs"
-import {maxHits,readHits} from "./hits.mjs"
-import {MAX_PULSE_BEATS,readPulse} from "./pulse.mjs"
-import {score, type Score} from "./score.mjs"
+import {readScore, type Score} from "./score.mjs"
 
 type Response = {id:string, sheet:Score}
 type Load = (id:string) => Promise<Response|null>
@@ -12,7 +10,6 @@ type Timer={set:(callback:()=>void,ms:number)=>unknown,clear:(handle:unknown)=>v
 // I/O adapter only: give the deterministic core no dependency on a wall clock.
 declare const setTimeout:Timer["set"],clearTimeout:Timer["clear"]
 const systemTimer:Timer={set:(callback,ms)=>setTimeout(callback,ms),clear:handle=>clearTimeout(handle)}
-function optional<T>(read:()=>T):T|undefined {try{return read()}catch{return undefined}}
 
 // Only the current request may publish. A failed or superseded recording
 // immediately leaves the world on the live spectrum alone.
@@ -46,14 +43,7 @@ export function liveDirection(load:Load, encounter?:"passage"|"eclipse"|"migrati
       }
       if(result.id!==id||result.sheet?.version!==1)return
       try {
-        const {recording,durationMs,lifts}=result.sheet
-        if (!/^[a-f0-9]{64}$/.test(recording) || !Array.isArray(lifts) || lifts.length>450) return
-        const base=score(recording,durationMs,lifts,result.sheet.arc)
-        const {pulse,hits,tone}=result.sheet
-        const safePulse=optional(()=>Array.isArray(pulse?.beats)&&pulse.beats.length<=MAX_PULSE_BEATS&&Array.isArray(pulse.bars)&&pulse.bars.length<=pulse.beats.length?readPulse(pulse,durationMs):undefined)
-        const safeHits=optional(()=>[hits?.low,hits?.mid].every(b=>b&&Array.isArray(b.at)&&b.at.length<=maxHits(durationMs)&&Array.isArray(b.strength)&&b.strength.length===b.at.length)?readHits(hits,durationMs):undefined)
-        const safeTone=optional(()=>readTone(tone,base.arc?.length??0))
-        const candidate={...base,pulse:safePulse,hits:safeHits,tone:safeTone}
+        const {sheet:candidate}=readScore(result.sheet)
         const reading=reader(candidate)
         if(encounter==="migration"){arc=composeArc(candidate.arc);plan=arrange(candidate)}
         sheet=candidate

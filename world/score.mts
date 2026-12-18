@@ -26,6 +26,24 @@ export function score(recording: string, durationMs: number, lifts: readonly Lif
     ...(extra?.hits===undefined?{}:{hits:readHits(extra.hits,durationMs)})})
 }
 
+/** Parse a public score, keeping valid optional parts independent of each other. */
+export function readScore(input:Score) {
+  if(input?.version!==1||typeof input.recording!=="string"||!/^[a-f0-9]{64}$/.test(input.recording)||!Array.isArray(input.lifts)||input.lifts.length>450)
+    throw RangeError("Invalid recording score")
+  const {recording,durationMs,lifts,arc}=input
+  const base=score(recording,durationMs,lifts,arc)
+  const dropped:("pulse"|"hits"|"tone")[]=[]
+  function optional<T>(part:typeof dropped[number],read:()=>T):T|undefined {
+    if(input[part]===undefined)return undefined
+    try{return read()}catch{dropped.push(part);return undefined}
+  }
+  // The part validators bound input sizes before copying them.
+  const pulse=optional("pulse",()=>readPulse(input.pulse,durationMs))
+  const hits=optional("hits",()=>readHits(input.hits,durationMs))
+  const tone=optional("tone",()=>readTone(input.tone,base.arc?.length??0))
+  return {sheet:{...base,pulse,hits,tone},dropped}
+}
+
 // The sidecar names the master bytes, not the digest of decoded PCM.
 export function attachPulse(sheet:Score,input:unknown,fileDigest:string):Score {
   if(!input||typeof input!=="object"||Array.isArray(input)||!(/^[a-f0-9]{64}$/.test(fileDigest)))

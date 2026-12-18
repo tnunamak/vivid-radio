@@ -21,22 +21,35 @@ function decode(file, rate = 8000) {
 const MAX_PULSE_BYTES = 6000 * ((7 + 10) + (4 + 10)) + 1024;
 const MAX_WAITING = 8;
 
-function analyzeOffThread(raw, digest) {
+const spawnWorker = (file,options) => new Worker(file,options);
+const workerLimitMs = 45000;
+function analyzeOffThread(raw, digest, workerFactory, limitMs) {
   return new Promise((resolve, reject) => {
     // FFmpeg's output owns its storage. Only copy caller-supplied pooled
     // buffers, which Node explicitly marks as not transferable.
     if ((isMarkedAsUntransferable?isMarkedAsUntransferable(raw.buffer):raw.buffer.byteLength===8192))
       raw=Uint8Array.from(raw);
-    const worker = new Worker(path.join(__dirname,"recording-score-worker.js"),
+    const worker = workerFactory(path.join(__dirname,"recording-score-worker.js"),
       {workerData:{raw,digest},transferList:[raw.buffer]});
-    let result;
-    worker.once("message",message=>{result=message;});
-    worker.once("error",reject);
-    worker.once("exit",code=>{
-      if(code||!result)reject(new Error("Score worker exited without a result ("+code+")"));
-      else if(result.error)reject(new Error(result.error));
-      else resolve(result.sheet);
+    let settled=false;
+    const timer=setTimeout(()=>finish(new Error("Score worker timed out after "+limitMs+" ms")),limitMs);
+    function finish(error,sheet,exited=false){
+      if(settled)return;
+      settled=true;
+      clearTimeout(timer);
+      if(!exited){
+        try { Promise.resolve(worker.terminate()).catch(()=>{}); } catch { /* already stopping */ }
+      }
+      if(error)reject(error);
+      else resolve(sheet);
+    }
+    worker.once("message",result=>{
+      if(result?.error)finish(new Error(result.error));
+      else if(!result?.sheet)finish(new Error("Score worker returned no result"));
+      else finish(null,result.sheet);
     });
+    worker.once("error",finish);
+    worker.once("exit",code=>finish(new Error("Score worker exited without a result ("+code+")"),undefined,true));
   });
 }
 async function pulseSidecar(file) {
@@ -67,7 +80,7 @@ async function fileDigest(file) {
   return hash.digest("hex");
 }
 
-function createScores(read = decode, warn = console.warn) {
+function createScores(read = decode, warn = console.warn, {workerFactory=spawnWorker,limitMs=workerLimitMs}={}) {
   // Concurrent listeners share a decode; a changed sidecar must never reuse
   // a cached pulse (including the cached absence of one).
   const cache = new Map(), pending = new Map(), warned = new Set();
@@ -92,9 +105,12 @@ function createScores(read = decode, warn = console.warn) {
     if (cache.has(key)) return cache.get(key);
     if (pending.has(key)) return pending.get(key);
     if (waiting.length >= MAX_WAITING) return null;
+    // Keep mastering PCM only when this job takes the idle lane. Neither
+    // the queued closure nor a suspended caller needs to retain it.
+    if(active||waiting.length){pcm=undefined;pcmSha256=undefined;}
     const run = async () => {
       const {attachPulse} = await import("./runtime/world/core/score.mjs");
-      let sheet = await analyzeOffThread(pcm || await read(file),pcmSha256);
+      let sheet = await analyzeOffThread(pcm || await read(file),pcmSha256,workerFactory,limitMs);
       if (sidecar.error) warnOnce(key,sidecar.error);
       else if (sidecar.raw) {
         try {
@@ -112,13 +128,11 @@ function createScores(read = decode, warn = console.warn) {
     const task = new Promise((resolve,reject)=>{waiting.push({run,resolve,reject});});
     pending.set(key,task);
     drain();
-    try { return await task; }
-    finally { pending.delete(key); }
+    return task.finally(()=>pending.delete(key));
   }
-  return async (id,file,pcm,pcmSha256) => {
-    try { return await scoreFile(id,file,pcm,pcmSha256); }
-    catch (error) { warnOnce(id+"/decode",error); return null; }
-  };
+  return (id,file,pcm,pcmSha256) => scoreFile(id,file,pcm,pcmSha256).catch(error=>{
+    warnOnce(id+"/decode",error);return null;
+  });
 }
 
 const get = createScores();

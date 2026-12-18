@@ -58,6 +58,23 @@ test("aligned phases are continuous across a beat and a bar in four, three and s
   }
 })
 
+test("cycle phases stay continuous at pickup downbeats and when the last tracked bar ends",()=>{
+  const step=play(SEA),out=blank(),buffer=blankReading()
+  for(const bpm of [120,180])for(const meter of [4,3,6])for(const pickup of [1,2,3]){
+    const beats=Array.from({length:48},(_,i)=>Math.round(i*60000/bpm))
+    const bars=Array.from({length:4},(_,i)=>pickup+i*meter)
+    const at=song(bpm,meter,{beats,bars})
+    for(const event of [bars[0],bars.at(-1),bars.at(-1)+meter,bars.at(-1)+2*meter]){
+      const before=step(at(beats[event]-.01,buffer),1/60,out).stroke
+      const phases=before.cycles.slice(0,before.count).map(c=>[c.id,c.phase])
+      const after=step(at(beats[event]+.01,buffer),1/60,out)
+      assert.equal(phases.length,after.stroke.count,"same cycles across the downbeat")
+      for(const [id,phase] of phases)
+        assert.ok(circular(phase,cycle(after,id).phase)<.001,`discontinuous ${id}: ${bpm}/${meter} pickup ${pickup} event ${event}`)
+    }
+  }
+})
+
 test("timing follows the prepared thinned tap rather than raw beat; no meter adds no cycles",()=>{
   const pulse=makePulse(180,4),at=song(180,4,pulse),out=blank(),step=play(SEA)
   step(at(pulse.beats[5]),1/60,out)

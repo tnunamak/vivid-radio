@@ -10,7 +10,7 @@ import {fromTimes} from "../../runtime/world/core/pulse.mjs"
 
 const {decode}=recordingScore
 const RATE=22050
-const usage="Usage: npm run world:score -- AUDIO [--pulse PULSE.json | --pulse-from RESULT.json] [--click OUT.wav] [--ticks beats|low|mid] [--json]"
+const usage="Usage: npm run world:score -- AUDIO [--pulse PULSE.json | --pulse-from RESULT.json [--force]] [--click OUT.wav] [--ticks beats|low|mid] [--json]"
 const names=["level","air","change","spark","bass","register"]
 
 export function scoreArgs(args){
@@ -19,10 +19,10 @@ export function scoreArgs(args){
   const opts={file}
   for(let i=0;i<flags.length;i++){
     const flag=flags[i]
-    if(!["--pulse","--pulse-from","--click","--ticks","--json"].includes(flag))throw RangeError("Unknown argument "+flag)
+    if(!["--pulse","--pulse-from","--click","--ticks","--json","--force"].includes(flag))throw RangeError("Unknown argument "+flag)
     const key=flag.slice(2)
     if(key in opts)throw RangeError("Duplicate argument "+flag)
-    if(key==="json")opts.json=true
+    if(key==="json"||key==="force")opts[key]=true
     else{
       const value=flags[++i]
       if(!value||value.startsWith("--"))throw RangeError(flag+" needs a value")
@@ -30,6 +30,7 @@ export function scoreArgs(args){
     }
   }
   if(opts.pulse&&opts["pulse-from"])throw RangeError("Choose --pulse or --pulse-from, not both")
+  if(opts.force&&!opts["pulse-from"])throw RangeError("--force requires --pulse-from")
   if(opts.ticks&&!["beats","low","mid"].includes(opts.ticks))throw RangeError("--ticks must be beats, low or mid")
   if(opts.ticks&&!opts.click)throw RangeError("--ticks requires --click")
   if(opts.click&&resolve(opts.click)===resolve(file))throw RangeError("--click output must not be the input recording")
@@ -104,7 +105,11 @@ export async function scoreMain(args){
     const pulse={file:digest,...fromTimes(beats,downbeats,sheet.durationMs)}
     const output=join(dirname(resolve(opts.file)),"pulse.json")
     if(output===resolve(opts.file))throw RangeError("Cannot replace the input recording")
-    await writeFile(output,JSON.stringify(pulse,null,2)+"\n")
+    try { await writeFile(output,JSON.stringify(pulse,null,2)+"\n",{flag:opts.force?"w":"wx"}) }
+    catch (error) {
+      if(error.code==="EEXIST")throw Error(output+" already exists; use --force to replace it")
+      throw error
+    }
     sheet=attachPulse(sheet,pulse,digest)
   }
   if(opts.click)await writeFile(opts.click,clickWav(await decode(opts.file,RATE),tickEvents(sheet,opts.ticks)),{flag:"wx"})
