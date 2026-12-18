@@ -1,0 +1,5 @@
+version: 1
+general:
+    domain: https://secrets.vivid.fish/api
+secrets-management:
+    project-id: 793396cd-69cf-4c2a-9e05-8663e477704b

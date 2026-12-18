@@ -5,6 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "dev": "infisical run --env dev -- node server.js",
     "taste": "python3 scripts/build_taste.py",
     "index": "python3 scripts/index_styles.py",
     "test": "node --test private-access.test.js private-stations.test.js studio-map.test.mjs wiki.test.mjs room.test.js library.test.js shoal.test.js director.test.js song-form.test.js rotation.test.js mastering.test.js renderer-profile.test.js scripts/eval/arc.test.cjs scripts/eval/writer-pairs.test.cjs studio-evidence.test.js station.test.js tv.test.js voyage.test.js weather.test.js rhythm.test.js scripts/lyric-ballot.test.cjs scripts/eval/score.test.cjs",
