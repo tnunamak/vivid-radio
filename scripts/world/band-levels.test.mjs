@@ -62,7 +62,9 @@ test("missing or malformed band's bytes cannot change an old reading or remove i
   assert.deepEqual(omit(fresh),omit(expect))
   const hash=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex")
   // The old encoded lanes stay byte-for-byte stable; their playhead interpolation changed.
-  assert.equal(hash(original),"a771cd868062657dc2ba5766b35596d9a6bcb5f3dd7fd363b3a9adace78ef1ea")
+  const {steps,...legacyScore}=original
+  assert.equal(hash(legacyScore),"a771cd868062657dc2ba5766b35596d9a6bcb5f3dd7fd363b3a9adace78ef1ea")
+  assert.deepEqual(readScore(original).sheet.steps,steps)
   assert.deepEqual(readScore(enriched).dropped,[])
   assert.deepEqual(readScore(enriched).sheet.bands,valid)
   assert.ok(Object.isFrozen(enriched.bands)&&Object.isFrozen(enriched.bands[0]))

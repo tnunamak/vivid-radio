@@ -1,7 +1,8 @@
 const bands=[["level","Level"],["air","Air share"],["change","Change"],["spark","Spark"],
   ["bass","Bass share"],["register","Register"],["kickLevel","Kick level"],["lowLevel","Low level"],
   ["presenceLevel","Presence level"],["airLevel","Air level"]]
-const names=["Bars / beats","Tap","Low attacks","Mid attacks","Lifts",...bands.map(([,name])=>name)]
+const eventNames=["Bars / beats","Tap","Low attacks","Mid attacks","Lifts","Level rises","Level drops"]
+const names=[...eventNames,...bands.map(([,name])=>name)]
 
 export function fitScoreCurves(sheet,read){
   return (sheet.arc??[]).map((_,i)=>{
@@ -15,12 +16,15 @@ const back=4000,span=12000,sliceMs=500,readEveryMs=200,fetchTimeoutMs=10_000
 export function plotScore(sheet,taps,curves){
   const {beats=[],bars=[]}=sheet.pulse??{}
   const {low,mid}=sheet.hits??{}
+  const {up,down}=sheet.steps??{}
   const lane=(at,index,kind,strength)=>({at,index,kind,strength})
   return {durationMs:sheet.durationMs,curves,lanes:[
     lane(beats,0,"beat"),lane(bars.map(i=>beats[i]),0,"bar"),lane(taps,1,"tap"),
     lane(low?.at??[],2,"low",low?.strength.map(n=>n/255)),
     lane(mid?.at??[],3,"mid",mid?.strength.map(n=>n/255)),
-    lane(sheet.lifts.map(l=>l.atMs),4,"lift",sheet.lifts.map(l=>l.strength))
+    lane(sheet.lifts.map(l=>l.atMs),4,"lift",sheet.lifts.map(l=>l.strength)),
+    lane(up?.at??[],5,"up",up?.size.map(n=>n/255)),
+    lane(down?.at??[],6,"down",down?.size.map(n=>n/255))
   ]}
 }
 
@@ -140,7 +144,7 @@ async function main(){
   },25)
 
   let lastTime,lastWidth,lastHeight,lastRead=-Infinity
-  const colors={beat:"#74c8ed",bar:"#ffe4a3",tap:"#ffee70",low:"#6aebbd",mid:"#ffad80",lift:"#ec9bf5"}
+  const colors={beat:"#74c8ed",bar:"#ffe4a3",tap:"#ffee70",low:"#6aebbd",mid:"#ffad80",lift:"#ec9bf5",up:"#a7eb89",down:"#a99df4"}
   function render(frame){
     requestAnimationFrame(render)
     const elapsed=clock.elapsed(frame)
@@ -181,7 +185,7 @@ async function main(){
       ctx.beginPath();let previous=null
       for(const p of points){
         if(p.value===null){previous=null;continue}
-        const x=xAt(p.x),y=row*(i+5.92-.84*p.value)
+        const x=xAt(p.x),y=row*(i+eventNames.length+.92-.84*p.value)
         if(previous){
           const third=(x-previous.x)/3
           ctx.bezierCurveTo(previous.x+third,previous.y,x-third,y,x,y)

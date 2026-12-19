@@ -138,3 +138,9 @@ test("pulse import will not overwrite a sidecar unless --force is present",async
   assert.deepEqual(JSON.parse(await readFile(sidecar,"utf8")).beats,[100,600,1100,1600])
   assert.throws(()=>scoreArgs([master,"--force"]),/requires --pulse-from/)
 })
+
+test("score inspector puts ups and downs into distinct timed lanes",()=>{
+  const sheet={durationMs:20000,lifts:[],steps:{up:{at:[6000],size:[128]},down:{at:[9000],size:[64]}}}
+  const {marks}=laneMap(plotScore(sheet,[],[]),upperBound,6000)
+  assert.deepEqual(marks,[{lane:5,kind:"up",x:1/3,strength:128/255},{lane:6,kind:"down",x:7/12,strength:64/255}])
+})

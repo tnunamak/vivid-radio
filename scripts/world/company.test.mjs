@@ -330,6 +330,30 @@ test("sound that enters out of a silence lands like a step up from nothing",()=>
   assert.ok(soft[0].at===22000&&soft[0].size>.2&&soft[0].size<.9,JSON.stringify(soft))
   // A sound too faint to count stays with the slow level.
   assert.equal(risesOf(long([...run(40,255),...run(4,0),...run(20,60)])).length,0)
+  // Two seconds before the end, the entry still lands and the picture is open a moment later.
+  const late=long([...run(40,255),...run(4,0),...run(4,255)])
+  assert.deepEqual(risesOf(late),[{at:22000,size:1,to:1}])
+  assert.equal(bind(late)(21990).presence,0)
+  assert.ok(bind(late)(22150).presence>.95)
+  assert.deepEqual(jumps(late),[])
+  // One last half second of sound is too short to call.
+  assert.equal(risesOf(long([...run(40,255),...run(4,0),...run(1,255)])).length,0)
+})
+
+test("an entry keeps its landing when a larger rise follows close behind",()=>{
+  // Silence, two seconds at a lower level, then the full song. The entry and the step are two events.
+  const pair=long([...run(20,255),...run(4,0),...run(4,185),...run(30,255)]), rises=risesOf(pair), at=bind(pair)
+  assert.deepEqual(rises.map(r=>r.at),[12000,14000])
+  // The entry is as large as the sound that entered, not as the rise that follows it.
+  assert.ok(rises[0].size<rises[1].size&&rises[0].to<.6,JSON.stringify(rises))
+  assert.equal(at(11990).presence,0)
+  assert.ok(at(12150).presence>.1,String(at(12150).presence))
+  assert.ok(at(14150).presence>.95)
+  assert.deepEqual(jumps(pair),[])
+  // A faint entry before the rise stays with the slow level, and the rise is still found.
+  assert.deepEqual(risesOf(long([...run(20,255),...run(4,0),...run(4,60),...run(30,255)])).map(r=>r.at),[14000])
+  // Two entries a second apart are one event.
+  assert.equal(risesOf(long([...run(20,255),...run(4,0),...run(1,255),...run(1,0),...run(30,255)])).length,1)
 })
 
 test("the picture never jumps, on close rises or on any song",()=>{
@@ -354,4 +378,42 @@ test("the picture never jumps, on close rises or on any song",()=>{
   }
   // The search covers what it claims to.
   assert.ok(withRises>120&&withSilence>120,withRises+" "+withSilence)
+})
+
+test("measured levels retime a rise before bar and cue placement, with exact old fallback",()=>{
+  const sheet=long([...run(20,150),...run(28,255)],[{atMs:10300,strength:1}])
+  const old=risesOf(sheet)
+  assert.equal(old.length,1)
+  const steps={up:{at:[9490,10230,12000],size:[24,72,255]},down:{at:[9980],size:[255]}}
+  assert.deepEqual(risesOf({...sheet,steps}),[{...old[0],at:10230}])
+  assert.deepEqual(risesOf({...sheet,steps:{...steps,up:{at:[12000],size:[255]}}}),old)
+})
+
+test("measured returns from silence cannot land before their sounding slice",()=>{
+  const sheet={...long([...run(12,0),...run(28,255)]),hits:hits([6170])}
+  assert.equal(risesOf(sheet)[0].at,6170)
+  assert.equal(risesOf({...sheet,steps:{up:{at:[6110],size:[80]},down:{at:[],size:[]}}})[0].at,6110)
+  assert.equal(risesOf({...sheet,steps:{up:{at:[5800,6110],size:[90,80]},down:{at:[],size:[]}}})[0].at,6000)
+})
+
+test("measured steps preserve the ten-millisecond continuity bound across 200 varied scores",()=>{
+  let seed=39
+  const random=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
+  const levels=[0,120,150,180,200,230,255]
+  let changed=0
+  for(let song=0;song<200;song++){
+    const raw=[]
+    while(raw.length<120)raw.push(...run(1+Math.floor(random()*20),levels[Math.floor(random()*levels.length)]))
+    raw.length=120
+    const base=long(raw)
+    const up={at:[],size:[]},down={at:[],size:[]}
+    for(let i=1;i<raw.length;i++) if(raw[i]!==raw[i-1]){
+      const lane=raw[i]>raw[i-1]?up:down
+      lane.at.push(i*500-120+Math.floor(random()*241));lane.size.push(1+Math.floor(random()*255))
+    }
+    const sheet={...base,steps:{up,down}}
+    if(JSON.stringify(risesOf(sheet))!==JSON.stringify(risesOf(base)))changed++
+    assert.deepEqual(jumps(sheet),[],"song "+song+" "+JSON.stringify(raw))
+  }
+  assert.ok(changed>100,"continuity test must exercise changed landings")
 })

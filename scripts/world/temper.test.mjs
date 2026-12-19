@@ -68,6 +68,25 @@ test("a wandering beat, a silent tail and a missing measure do not push a song t
   // One bright measure alone moves the tone a third as far as three that agree.
   const {tone,...top}=song({bright:140}), alone=temper(top).tone
   assert.ok(alone>.6&&alone<.72,String(alone))
+  // However extreme, one measure alone cannot carry the song to an edge.
+  const {tone:dropped,...glare}=song({bright:255})
+  assert.ok(temper(glare).tone<.8,String(temper(glare).tone))
+})
+
+test("beats with long holes, hits in a silent tail and a wrong length do not change a song's character",()=>{
+  const middle=temper(song())
+  // Fast runs of beats with long holes between them are not a fast song.
+  const holes=song(), beats=[]
+  for(let i=0,t=0;i<90;i++){beats.push(t);t+=i%3===2?2500:300}
+  holes.pulse.beats=beats
+  assert.ok(Math.abs(temper(holes).drive-middle.drive)<.01,JSON.stringify(temper(holes)))
+  // Hits found in the silence after a song say nothing about the song.
+  const whole=song(), silent=Array.from({length:slices},()=>[0,0,0,0]), noise=Array.from({length:600},(_,i)=>durationMs+i*100)
+  const tailed={...whole,durationMs:2*durationMs,arc:[...whole.arc,...silent],tone:[...whole.tone,...silent.map(()=>[0,0])],
+    hits:{low:{at:[...whole.hits.low.at,...noise],strength:[...whole.hits.low.strength,...noise.map(()=>200)]},mid:whole.hits.mid}}
+  assert.deepEqual(temper(tailed),middle)
+  // A length that disagrees with the measured slices does not thin the hits.
+  assert.deepEqual(temper({...song(),durationMs:2*durationMs}),middle)
 })
 
 test("the character reaches the picture through the table and stays at rest when it is not linked",()=>{

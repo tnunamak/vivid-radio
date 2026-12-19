@@ -18,26 +18,35 @@ const knownLine=(t:Timing)=>t.measured===true&&Number.isFinite(t.start)&&Number.
 const event=(lane:Near,strength=1):Hit=>({...lane,last:lane.count?strength:0,next:Number.isFinite(lane.until)?strength:0})
 
 export type Rise=Readonly<{at:number,size:number,to:number}>
-const RISE_WINDOW=8, RISE_STEP=.15, RISE_FULL=.6, RISE_APART=8000, RISE_BAR_REACH=750, RISE_CUE_REACH=1000, RISE_EARLY=150, RISE_LEAST_BEFORE=2
-/** Where the song steps up, found in its own level and placed on a bar or on a prepared moment. */
+const RISE_WINDOW=8, RISE_STEP=.15, RISE_FULL=.6, RISE_APART=8000, RISE_BAR_REACH=750, RISE_CUE_REACH=1000, RISE_EARLY=150, RISE_LEAST_BEFORE=2, RISE_STEP_REACH=1000, ENTRY_STEP_EARLY=250, ENTRY_LEAST_AFTER=2, ENTRY_APART=2000
+/** Where the song steps up, found in its own level and timed by a measured step when in reach. */
 export function risesOf(sheet:Score):readonly Rise[]{
   const target=levels(sheet.arc,1,[]).target, sounds=(sheet.arc??[]).map(row=>row[0]>0)
   const mean=(from:number,to:number)=>{let sum=0;for(let i=from;i<to;i++)sum+=target[i]!;return sum/(to-from)}
   const found:{i:number,step:number,to:number,entry:boolean}[]=[]
-  for(let i=1;i+RISE_WINDOW<=target.length;i++){
+  for(let i=1;i+ENTRY_LEAST_AFTER<=target.length;i++){
     // Sound that enters out of a silence steps up from nothing, however loud the music before the silence.
     // Any other step up is measured from music that was sounding.
     const entry=sounds[i]!&&!sounds[i-1]
+    // An entry close to the end is measured on what is left of the song. Any other step needs its whole window.
+    if(!entry&&i+RISE_WINDOW>target.length)continue
     let before=0,heard=0
     for(let j=Math.max(0,i-RISE_WINDOW);j<i;j++)if(sounds[j]){before+=target[j]!;heard++}
     if(!entry&&heard<RISE_LEAST_BEFORE)continue
-    const to=mean(i,i+RISE_WINDOW), step=entry?to:to-before/heard
+    const to=mean(i,Math.min(target.length,i+RISE_WINDOW)), step=entry?to:to-before/heard
     if(step>=RISE_STEP)found.push({i,step,to,entry})
   }
   // The largest step claims its stretch of the song. A slow climb is one rise, not several.
   found.sort((a,b)=>b.step-a.step||a.i-b.i)
   const kept:typeof found=[]
-  for(const f of found)if(kept.every(k=>Math.abs(k.i-f.i)*slice>=RISE_APART))kept.push(f)
+  // An entry is an event of its own. A larger rise soon after it does not take its landing,
+  // and the entry is then as large as the sound before that rise.
+  for(const f of found){
+    if(!kept.every(k=>Math.abs(k.i-f.i)*slice>=(f.entry?ENTRY_APART:RISE_APART)))continue
+    const next=f.entry?Math.min(...kept.filter(k=>k.i>f.i&&k.i<f.i+RISE_WINDOW).map(k=>k.i)):Infinity
+    if(next===Infinity)kept.push(f)
+    else{const to=mean(f.i,next);if(to>=RISE_STEP)kept.push({...f,to,step:to})}
+  }
   const {pulse}=sheet, beats=pulse?.beats??[]
   const bars=pulse?steadyBars(pulse.bars,beats.length).map(i=>beats[i]!):[]
   let cues:number[]=[]
@@ -48,12 +57,26 @@ export function risesOf(sheet:Score):readonly Rise[]{
     return Math.abs(best-at)<=reach?best:undefined
   }
   const struck=sheet.hits?[...sheet.hits.low.at,...sheet.hits.mid.at].sort((a,b)=>a-b):[]
-  // A prepared moment close to the step has its exact time. Otherwise take a bar. With neither, lead the sound a little.
+  // Prepared level steps take precedence; keep the previous timing when no measured step is in reach.
+  const up=sheet.steps?.up
+  const strongestStep=(from:number,to:number)=>{
+    if(!up)return undefined
+    let best:number|undefined, strength=0
+    for(let j=upperBound(up.at,from-1);j<up.at.length&&up.at[j]!<=to;j++){
+      const size=up.size[j]!
+      if(size>strength){strength=size;best=up.at[j]}
+    }
+    return best
+  }
   return kept.map(({i,step,to,entry})=>{
     // An entry lands on its first hit, or where the sound begins.
     if(entry){
-      const first=struck[upperBound(struck,i*slice-1)]
-      return {at:first!==undefined&&first<(i+1)*slice?first:i*slice,size:unit(step/RISE_FULL),to}
+      const start=i*slice,end=(i+1)*slice
+      // Something faint can sound a moment before the entrance proper. The largest climb within a second is the entrance.
+      const measured=strongestStep(start-ENTRY_STEP_EARLY,start+RISE_STEP_REACH)
+      const first=struck[upperBound(struck,start-1)]
+      const at=measured===undefined?(first!==undefined&&first<end?first:start):Math.max(start,measured)
+      return {at,size:unit(step/RISE_FULL),to}
     }
     // The windows say that the song stepped up near here. The sharpest single step says where.
     let edge=i,sharpest=0
@@ -62,7 +85,9 @@ export function risesOf(sheet:Score):readonly Rise[]{
       if(jump>sharpest){sharpest=jump;edge=j}
     }
     if(sharpest<step/3)edge=i
-    const at=edge*slice, placed=near(cues,at,RISE_CUE_REACH)??near(bars,at,RISE_BAR_REACH)??Math.max(0,at-RISE_EARLY)
+    const at=edge*slice, measured=strongestStep(at-RISE_STEP_REACH,at+RISE_STEP_REACH)
+    if(measured!==undefined)return {at:measured,size:unit(step/RISE_FULL),to}
+    const placed=near(cues,at,RISE_CUE_REACH)??near(bars,at,RISE_BAR_REACH)??Math.max(0,at-RISE_EARLY)
     // Out of a silence, the landing waits for the sound.
     return {at:sounds[edge-1]?placed:Math.max(placed,at),size:unit(step/RISE_FULL),to}
   }).sort((a,b)=>a.at-b.at)

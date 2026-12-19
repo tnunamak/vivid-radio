@@ -398,7 +398,6 @@ async function mountWorld(player, host = {}) {
   let waterKey = "", fromHue = 0, toHue = 0, crossing = 1;
   // The character of the song on each side of the crossing wave: how far it is known, its drive and its tone.
   const temperIn=[0,0,0], temperOut=[0,0,0];
-  let temperSong="";
   function reconcile(s) {
     const unique = new Map(), knownListeners = new Map();
     for (const track of Array.isArray(s?.history) ? s.history : []) {
@@ -426,7 +425,7 @@ async function mountWorld(player, host = {}) {
       const tone = (variation - .5) * 2.35;
       toHue = waterKey && Math.abs(tone-fromHue)<.52 ? tone + (tone>0 ? -.95 : .95) : tone;
       crossing = waterKey ? 0 : 1;
-      for(let i=0;i<3;i++)temperOut[i]=temperIn[i];
+      for(let i=0;i<3;i++)temperOut[i]+=(temperIn[i]-temperOut[i])*crossing;
       waterKey = s.current.id;
     }
     leadTone = trackTone(s?.current); lead.tint(leadTone); worldTint.setHex(leadTone);
@@ -1091,10 +1090,12 @@ async function mountWorld(player, host = {}) {
     // How much of the frame the song fills. Most of a song sits near full,
     // so the quiet tenth of a typical song falls most of the way to empty.
     const presence=music.drives["company.presence"];
-    fill=reduced||presence.source==null ? 1 : THREE.MathUtils.smoothstep(presence.value,.3,.95);
+    fill=reduced ? 1 : THREE.MathUtils.smoothstep(presence.value,.3,.95);
     // Where the song steps up, the frame flares past full and settles: a fast start and a slower fade.
     const rise=music.drives["company.rise"];
-    // Only a rise heard as it lands flares. Joining or seeking just after one shows the open frame alone.
+    // Only a rise heard as it lands flares. Joining or seeking just after one shows the open frame alone,
+    // also when that rise was heard before the seek.
+    if(music.reset)flareCount=-1;
     if(rise.fresh){flareSong=tickRecording;flareCount=rise.count;}
     const heard=!reduced&&rise.source!=null&&rise.since>=0&&flareSong===tickRecording&&flareCount===rise.count;
     const bloom=heard ? rise.strength*Math.exp(-rise.since/600) : 0;
@@ -1191,13 +1192,10 @@ async function mountWorld(player, host = {}) {
     // toward turquoise, driving toward violet. Each recording keeps a smaller
     // turn of its own. An arrangement that does not link the character leaves
     // the water as it was.
-    const songDrive=music.drives["company.drive"], songTone=music.drives["company.tone"], settle=1-Math.exp(-dt/2.5);
+    const songDrive=music.drives["company.drive"], songTone=music.drives["company.tone"];
+    // Behind the wave the water takes a new song's character quickly, and never in one frame.
+    const settle=1-Math.exp(-dt/(crossing<1 ? .35 : 2.5));
     const wanted=[songDrive.source==null ? 0 : 1, songDrive.source==null ? 0 : 2*songDrive.value-1, songTone.source==null ? 0 : 2*songTone.value-1];
-    // A new song's character belongs to the water behind the wave. The water ahead keeps the old one.
-    if(temperSong!==tickRecording&&songDrive.source!=null){
-      if(crossing<1)for(let i=0;i<3;i++)temperIn[i]=wanted[i];
-      temperSong=tickRecording;
-    }
     for(let i=0;i<3;i++)temperIn[i]+=(wanted[i]-temperIn[i])*settle;
     const turned=(hue,temper)=>hue*(1-.62*temper[0])+1.5*temper[1];
     voyage.transition(targetGroup.position,crossing,turned(toHue,temperIn));
