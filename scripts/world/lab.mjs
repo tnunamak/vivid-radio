@@ -248,7 +248,7 @@ try {
       const parent=subject.parent
       cameraPose.multiplyMatrices(inverse.copy(parent.matrixWorld).invert(),rig.camera.matrixWorld)
       return {camera:cameraPose.toArray(),visible:parent.visible,
-        time:rig.time,music:{...__jam.world.music}}
+        time:rig.time,music:structuredClone(__jam.world.music)}
     }
     const cameraPose=new THREE.Matrix4(), inverse=new THREE.Matrix4()
     let choirDraws=0
@@ -272,11 +272,13 @@ try {
       if(q){gl.endQuery(timer.TIME_ELAPSED_EXT);queries.push(q)}
       const {calls,triangles,points}=renderer.info.render
       const camera=rig.camera
+      // The picture reuses one drives object every tick. Copy it, or every
+      // sample would show the last tick's music.
       samples.push({airing:track.startedAt,follow:rig.subject(),targets:rig.targets(),pitch:__jam.pitch,dist:__jam.dist,pan:__jam.pan,contact:__jam.world.contact,
         cameraPosition:camera.position.toArray(),cameraQuaternion:camera.quaternion.toArray(),fov:camera.fov,
         update:drawStart-begin,submit:end-drawStart,calls,choirDraws,triangles,points,
         ...renderer.info.memory,programs:renderer.info.programs.length,
-        music:__jam.world.music,answering:__jam.world.answering,beat:__jam.world.beatCount,location:__jam.world.location,time:audio.currentTime,
+        music:structuredClone(__jam.world.music),answering:__jam.world.answering,beat:__jam.world.beatCount,location:__jam.world.location,time:audio.currentTime,
         tick:__jam.world.tick,flight:__jam.world.flight,velocity:__jam.world.velocity,yaw:__jam.yaw})
       if(subject)samples.at(-1).subject=observePose()
       const image=capture?renderer.domElement.toDataURL("image/png").split(",")[1]:null
@@ -287,7 +289,7 @@ try {
         const digest=await crypto.subtle.digest("SHA-256",bytes)
         const pixelHash=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,"0")).join("")
         const sample=samples.at(-1)
-        Object.assign(sample,{cursor,music:__jam.world.music,pixelHash})
+        Object.assign(sample,{cursor,music:structuredClone(__jam.world.music),pixelHash})
         return {image,sample}
       }
       return {image}
