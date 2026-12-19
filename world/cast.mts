@@ -2,13 +2,15 @@ import {ARC_LEVEL_DB_SPAN} from "./arc.mjs"
 import {momentsFor} from "./direction.mjs"
 import {reader,steadyBars,upperBound,type Hit,type Near,type Reading} from "./reading.mjs"
 import type {Score} from "./score.mjs"
+import {temper} from "./temper.mjs"
 
 export type Lead="voice"|"pulse"|"line"|null
 type Timing=Readonly<{start:number,end:number,measured:boolean}>
 type Section=Readonly<{kind:string,start:number,end:number,lift:number}>
 export type Cast={lead:Lead,leadEvent:Hit|null,swell:number|null,presence:number|null,
-  place:Hit|null,placeKind:string|null,placeReturn:boolean,rise:Hit|null}
-const blank=():Cast=>({lead:null,leadEvent:null,swell:null,presence:null,place:null,placeKind:null,placeReturn:false,rise:null})
+  place:Hit|null,placeKind:string|null,placeReturn:boolean,rise:Hit|null,
+  drive:number|null,tone:number|null}
+const blank=():Cast=>({lead:null,leadEvent:null,swell:null,presence:null,place:null,placeKind:null,placeReturn:false,rise:null,drive:null,tone:null})
 const unit=(n:number)=>Math.max(0,Math.min(1,n))
 const ease=(x:number)=>{const t=unit(x);return t*t*(3-2*t)}
 const slice=500, rise=600, release=500, hold=3000
@@ -152,12 +154,13 @@ export function cast(sheet:Score,timings:readonly Timing[]|undefined,sections:re
       lead=want;changed=t;changes.push(t);roles.push(lead)
     }
   }
-  const rises=risesOf(sheet), riseStarts=rises.map(r=>r.at)
+  const rises=risesOf(sheet), riseStarts=rises.map(r=>r.at), character=temper(sheet)
   const presenceAt=breathe(levels(sheet.arc,3000,rises),rises), energyAt=levels(sheet.arc,2000,[])
   return (t,reading,out=blank())=>{
     if(!Number.isFinite(t)||t<0||t>=duration)return null
     const lead=out.lead=roles[upperBound(changes,t)-1]??null
     out.presence=presenceAt(t)
+    out.drive=character.drive;out.tone=character.tone
     out.swell=out.leadEvent=null
     if(lead==="voice"){
       const i=upperBound(starts,t), prior=lines[i-1], next=lines[i]

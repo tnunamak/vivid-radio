@@ -1,7 +1,8 @@
 import {readFile} from "node:fs/promises"
 import {pathToFileURL} from "node:url"
 import timeline from "../../public/section-timeline.js"
-import {cast} from "../../runtime/world/core/cast.mjs"
+import {cast,risesOf} from "../../runtime/world/core/cast.mjs"
+import {temper} from "../../runtime/world/core/temper.mjs"
 import {blank,DEFAULT,play} from "../../runtime/world/core/patch.mjs"
 import {reader,steadyBars} from "../../runtime/world/core/reading.mjs"
 import {readScore} from "../../runtime/world/core/score.mjs"
@@ -44,7 +45,7 @@ export function performanceReport(input,track={}){
   const returns=sections.reduce((n,section)=>n+Number(Boolean(company(section.start*durationMs,null)?.placeReturn)),0)
   return {recording,leadShare:shares,handovers,medianHoldSeconds:atPercentile(holds,.5),
     presence:{p10:atPercentile(presence,.1),p50:atPercentile(presence,.5),p90:atPercentile(presence,.9)},
-    sections:lastPlace,returns,unison}
+    sections:lastPlace,returns,unison,rises:risesOf(sheet).length,temper:temper(sheet)}
 }
 const json=async input=>/^https?:\/\//i.test(input)?fetch(input,{signal:AbortSignal.timeout(10000)}).then(response=>{
   if(!response.ok)throw Error(response.status+" reading "+input)

@@ -471,7 +471,7 @@ async function mountWorld(player, host = {}) {
       ...weather.uniforms,
       radiance:{value:glow.texture}, uTex: { value: rt.texture }, uRes: { value: new THREE.Vector2(2, 2) },
       uArc:{value:new THREE.Vector4()},
-      uFill:{value:1},
+      uFill:{value:1}, uTemper:{value:new THREE.Vector2()},
       uWater: { value: new THREE.Vector3(0,0,1) },
       uSurface: { value: new THREE.Vector3(0,0,0) },
       uLens: { value: styleIdx }, uPrevious: { value: styleIdx }, uFade: { value: 1 },
@@ -480,6 +480,7 @@ async function mountWorld(player, host = {}) {
     fragmentShader: `varying vec2 vUv; uniform sampler2D uTex, radiance; uniform vec2 uRes;
       uniform vec4 uArc;
       uniform float uFill;
+      uniform vec2 uTemper;
       uniform vec3 uWater, uSurface;
       uniform int uLens; uniform int uPrevious; uniform float uFade;
       ${window.vividWeather.glsl.declare}${window.vividWeather.glsl.lens}
@@ -569,6 +570,12 @@ async function mountWorld(player, host = {}) {
         col*=mix(vec3(1.),vec3(.67,.79,1.04),uArc.y);
         col*=mix(vec3(1.),vec3(1.07,.85,.78),uArc.z);
         col+=uArc.w*vec3(.025,.13,.105)*col*(1.-.5*edge);
+        // The song's own character colours the whole of it. A driving song is
+        // more saturated. A bright-toned one is lighter and warmer, a dark one
+        // deeper and cooler.
+        col=mix(vec3(dot(col,vec3(.2126,.7152,.0722))),col,1.+.45*uTemper.x+.15*uTemper.y);
+        col=pow(max(col,vec3(0.)),vec3(1.-.32*uTemper.y-.08*uTemper.x));
+        col*=1.+uTemper.y*vec3(.10,.02,-.11);
         // A quiet passage leaves the swimmer in a pool of light and drains
         // the colour around it. A full passage opens the whole frame.
         // The pool sits on the swimmer, a little below the middle of the frame.
@@ -923,7 +930,7 @@ async function mountWorld(player, host = {}) {
   function airingKey(track) {
     return player.mode+"/"+(track?.id||"")+"/"+(player.mode==="live"?track?.startedAt||0:0);
   }
-  let lastView=null, fill=1;
+  let lastView=null, fill=1, temperLean=0, temperDrive=0, temperTone=0;
   function displayView(reduced,dt,frame=lastView){
     look.coast(stickId!==null||down.size>0,hand.active>0,reduced,dt);
     if(!frame)return;
@@ -1169,14 +1176,24 @@ async function mountWorld(player, host = {}) {
     voyage.compose(camera,targetGroup,arc,intent?.migration,fill);
     dome.position.copy(camera.position);
     crossing = reduced ? 1 : Math.min(1, crossing + dt/3.6);
-    voyage.transition(targetGroup.position,crossing,toHue);
+    // A song's character settles in slowly and turns the water with it: calm
+    // toward turquoise, driving toward violet. Each recording keeps a smaller
+    // turn of its own. An arrangement that does not link the character leaves
+    // the water as it was.
+    const songDrive=music.drives["company.drive"], songTone=music.drives["company.tone"], settle=1-Math.exp(-dt/2.5);
+    temperLean+=((songDrive.source==null ? 0 : 1)-temperLean)*settle;
+    temperDrive+=((songDrive.source==null ? 0 : 2*songDrive.value-1)-temperDrive)*settle;
+    temperTone+=((songTone.source==null ? 0 : 2*songTone.value-1)-temperTone)*settle;
+    const turned=hue=>hue*(1-.62*temperLean)+1.5*temperDrive;
+    voyage.transition(targetGroup.position,crossing,turned(toHue));
     weather.update({track,t,dt,playing,reduced,music,camera,scene,tier,time:scoreTime,
       sectionCues:(host.input?host.castScore:sectionScore)?.id===track?.id?(host.input?host.castScore:sectionScore):null,
       progress:track?.durationSec?scoreTime/track.durationSec:undefined});
     postMat.uniforms.uArc.value.set(arc?.intimacy??0,arc?.build??0,arc?.after??0,
       (intent?.migration?.release??0)*.8+(arc?.harmonic??0)*.28);
     postMat.uniforms.uFill.value=fill;
-    postMat.uniforms.uWater.value.set(fromHue,toHue,crossing);
+    postMat.uniforms.uWater.value.set(turned(fromHue),turned(toHue),crossing);
+    postMat.uniforms.uTemper.value.set(temperDrive,temperTone);
     postMat.uniforms.uSurface.value.set(voyage.depthAt(camera.position,t),t,reduced?0:1);
     postMat.uniforms.uLens.value = styleIdx;
     postMat.uniforms.uPrevious.value = previousStyle;

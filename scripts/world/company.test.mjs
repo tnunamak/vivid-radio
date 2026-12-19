@@ -20,7 +20,7 @@ const bind=(sheet,timings,places)=>{
   const read=reader(sheet), observe=cast(sheet,timings,places)
   return t=>observe(t,read(t))
 }
-const existing=Object.keys(DRIVES).filter(id=>!["soloist.arrive","soloist.swell","company.presence","place.turn","company.rise"].includes(id))
+const existing=Object.keys(DRIVES).filter(id=>!["soloist.arrive","soloist.swell","company.presence","place.turn","company.rise","company.drive","company.tone"].includes(id))
 test("old DEFAULT drives match the exact base across a played recording without a peak",()=>{
   const sheet=input(), read=reader(sheet), at=bind(sheet), out=blank(), step=play(DEFAULT)
   const hash=createHash("sha256")
@@ -233,6 +233,7 @@ test("offline performance reports the same lead, places and presence",()=>{
   assert.equal(report.recording,recording)
   assert.equal(report.sections,2);assert.equal(report.returns,1)
   assert.equal(report.unison,false);assert.equal(report.presence.p50,1)
+  assert.equal(report.rises,0);assert.deepEqual(Object.keys(report.temper),["drive","tone"])
   assert.equal(performanceReport({...sheet,lifts:[{atMs:10000,strength:1}]}).unison,true)
   assert.ok(report.leadShare.voice>.8)
   assert.ok(Math.abs(Object.values(report.leadShare).reduce((a,b)=>a+b,0)-1)<1e-9)
