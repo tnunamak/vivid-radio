@@ -62,6 +62,25 @@ function placePilotContact(pilot,center,id,pass,exploring){
   pilot.exploring=pass?!!pass.current:exploring;
   if(center&&(pass||exploring))pilot.center.copy(center);
 }
+
+// Slow shading must not keep the next input waiting for another expensive
+// frame. A single shader compile or tab switch says little about capacity.
+function createDetailBudget(orchard){
+  let stalls=0,mean=17,frames=0;
+  return function select(tier,elapsed,width){
+    stalls=elapsed>=90?stalls+1:0;
+    if(stalls>=3){
+      frames=0;mean=27;
+      return 0;
+    }
+    if(!(elapsed>0&&elapsed<250))return tier;
+    mean+=(elapsed-mean)*.06;
+    if(++frames<(orchard&&mean>32?36:105))return tier;
+    frames=0;
+    const ceiling=width<700?2:3;
+    return mean>27?Math.max(0,tier-1):mean<19?Math.min(ceiling,tier+1):tier;
+  };
+}
 // The live host uses the browser frame scheduler. The offline lab owns
 // stepping and instrumentation, with the same scene and renderer.
 async function mountWorld(player, host = {}) {
@@ -938,7 +957,8 @@ async function mountWorld(player, host = {}) {
   },{passive:false});
 
   const scales = [.72, 1, 1.35, 1.55], populations = [5, 8, 11, 14];
-  let tier = host.fixedTier ?? (orchard && innerWidth<700 ? 1 : 2), frameMean = 17, budgetFrames = 0;
+  const chooseDetail=createDetailBudget(orchard);
+  let tier = host.fixedTier ?? (orchard && innerWidth<700 ? 1 : 2);
   function resize() {
     const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), scale = scales[tier];
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Math.max(1,scale), Math.sqrt(2400000 / (w*h))));
@@ -1048,14 +1068,9 @@ async function mountWorld(player, host = {}) {
     if (document.hidden || lost) return;
     const {steps,dt,elapsed,dropped:skipped}=clock.advance(now);
     dropped+=skipped;
-    if (host.fixedTier == null && elapsed > 0 && elapsed < 250) {
-      frameMean += (elapsed - frameMean) * .06;
-      if (++budgetFrames >= (orchard && frameMean>32 ? 36 : 105)) {
-        budgetFrames = 0;
-        const ceiling = innerWidth < 700 ? 2 : 3;
-        const next = frameMean > 27 ? Math.max(0, tier - 1) : frameMean < 19 ? Math.min(ceiling, tier + 1) : tier;
-        if (next !== tier) { tier = next; resize(); }
-      }
+    if (host.fixedTier == null) {
+      const next=chooseDetail(tier,elapsed,innerWidth);
+      if(next!==tier){tier=next;resize();}
     }
 
     if(hand.active)handleHand({kind:"tick",t:nowMs()});
