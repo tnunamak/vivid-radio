@@ -28,6 +28,30 @@ function createWaterTap() {
     clear(){last=null;},
   };
 }
+
+// An airing and a recording are different identities. A station can queue
+// the same recording twice, or update its title before the audio switches.
+// Share the validated sheet already used by the world. Only an explicit
+// offline host supplies its own sheet and transport.
+function createRelaySource(player,host,section,airingKey) {
+  const audio=player.audio, bundled="castScore" in host;
+  let source="",sounding="",airing="",current=null;
+  function select(id){
+    const url=audio.currentSrc||audio.src, key=airingKey(player.currentTrack());
+    if(!id||source!==url||airing!==key||sounding!==id)current=null;
+    source=url;sounding=id;airing=key;
+  }
+  function read(){
+    const track=player.currentTrack(), packet=bundled?host.castScore:section();
+    if(!track||!packet?.sheet||packet.id!==track.id)return null;
+    if(!bundled&&(!sounding||track.id!==sounding||airing!==airingKey(track)||
+      (audio.currentSrc||audio.src)!==source||audio.src&&audio.src!==source||player.remotePlayback?.()))return null;
+    if(current?.id!==track.id||current?.sheet.recording!==packet.sheet.recording)
+      current=Object.freeze({id:track.id,sheet:packet.sheet});
+    return current;
+  }
+  return {read,select};
+}
 // The live host uses the browser frame scheduler. The offline lab owns
 // stepping and instrumentation, with the same scene and renderer.
 async function mountWorld(player, host = {}) {
@@ -333,11 +357,25 @@ async function mountWorld(player, host = {}) {
     {j:juvenile,id:"arrival",label:"the arriving jelly"},...archivePool.map((m,i)=>({j:m.j,slot:m,label:"archive jelly "+(i+1)})),
     ...motePool.map((m,i)=>({j:m.j,slot:m,label:"listener jelly "+(i+1)}))];
   const shoal=createShoal(THREE,followables,undefined,lead);
-  const passing=host.relay?createRelaySchool(THREE,scene,followables.slice(0,1+school.length),
-    await import("/api/direction-v1/relay.mjs"),host.relay):null;
-  if(passing){
-    audio.addEventListener("seeking",passing.reset);
-    audio.addEventListener("emptied",passing.reset);
+  const relaySource=host.relay?createRelaySource(player,host,()=>sectionScore,airingKey):null;
+  let passing=null;
+  async function enableRelay(module){
+    if(!relaySource||typeof createRelaySchool!=="function")return false;
+    if(passing)return true;
+    try{
+      const model=module??await import("/api/direction-v1/relay.mjs");
+      if(model.RELAY_RULES!==2||!model.relay||!model.pressTimeMs)return false;
+      if(!passing){
+        passing=createRelaySchool(THREE,scene,followables.slice(0,1+school.length),model,host.relay);
+        audio.addEventListener("seeking",passing.reset);
+        audio.addEventListener("emptied",passing.reset);
+      }
+      return true;
+    }catch{return false;} // A missing game module must leave the sea and audio running.
+  }
+  if(host.relay&&!host.relay.lazy)await enableRelay();
+  function relayInput(){
+    return passing?.enabled()&&player.joined&&!motion.matches&&relaySource.read();
   }
   function releaseFollow(act){
     if(!followed)return;
@@ -845,15 +883,15 @@ async function mountWorld(player, host = {}) {
   // a second finger and the application's own controls cannot also pass.
   function passLight(side,input,event){
     if(audio.paused||audio.seeking||document.hidden||lost||!canFly())return;
-    const score=host.castScore;
-    if(!score||currentTrack()?.id!==score.id||score.sheet.recording!==passing.recording())return;
+    const score=relaySource.read();
+    if(!score||score.sheet.recording!==passing.recording())return;
     const heard=clock.audioTime(audio.currentTime,undefined,true,1,0,0);
     const lag=event.isTrusted?performance.now()-event.timeStamp:0;
     if(passing.press(side,input,heard*1000,lag,audio.playbackRate??1))viewDirty=true;
   }
   canvas.addEventListener("pointerdown",e=>{
     if(!canFly())return;
-    if(passing?.enabled()){
+    if(relayInput()){
       if(e.button===0&&(e.isPrimary!==false||(e.pointerType==="touch"&&host.relay.steeringTouch?.()))){
         const box=canvas.getBoundingClientRect();
         passLight(e.clientX<box.left+box.width/2?"left":"right",pointSample("down",e).pointer,e);
@@ -867,7 +905,7 @@ async function mountWorld(player, host = {}) {
   window.addEventListener("pointerup",e=>handleHand(pointSample("up",e)));
   window.addEventListener("pointercancel",e=>handleHand(pointSample("cancel",e)));
   window.addEventListener("keydown",e=>{
-    if(passing?.enabled()){
+    if(relayInput()){
       if(!canFly()||e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey)return;
       const side=(host.relay.keys?.()??["KeyJ","KeyK"]).indexOf(e.code);
       if(side===0||side===1){
@@ -946,6 +984,7 @@ async function mountWorld(player, host = {}) {
     const id = new URL(audio.currentSrc || audio.src, location.href).pathname.match(/^\/audio\/([a-f0-9]{16})$/)?.[1] || "";
     if (id!==sounding) { sectionScore=null; sectionSelection++; }
     sounding=id;
+    relaySource?.select(id);
     if (!id || motion.matches || host.direction) return;
     if(!strokeLoad)void setStrokePatch(new URLSearchParams(location.search).get("patch"));
     try {
@@ -975,7 +1014,7 @@ async function mountWorld(player, host = {}) {
     } catch { loading=null; } // The spectrum continues to drive the scene.
   }
   audio.addEventListener("playing",followAudio);
-  audio.addEventListener("emptied",()=>{sounding="";sectionScore=null;sectionSelection++;live?.select("");});
+  audio.addEventListener("emptied",()=>{sounding="";sectionScore=null;sectionSelection++;relaySource?.select("");live?.select("");});
   if (!audio.paused) followAudio();
 
   function airingKey(track) {
@@ -1036,7 +1075,7 @@ async function mountWorld(player, host = {}) {
       voiceTimings=timings;
       voiceAt=Array.isArray(timings)?readVoice(timings):null;
     }
-    const sectionInput=(host.input||host.relay?host.castScore:sectionScore);
+    const sectionInput=(host.input||host.relay&&"castScore" in host?host.castScore:sectionScore);
     const castInput=sectionInput?.id===track?.id?sectionInput:null;
     if(buildCast&&(castSource?.sheet!==castInput?.sheet||castTrack!==track?.id||castTimings!==timings||castLyrics!==track?.lyrics)){
       castSource=castInput;castTrack=track?.id;castTimings=timings;castLyrics=track?.lyrics;
@@ -1094,13 +1133,22 @@ async function mountWorld(player, host = {}) {
     const pulseAt = (delay) => {
       return seaWave(t-wave-delay);
     };
+    const pass=passing?.update(player.joined&&!reduced?relaySource.read()?.sheet:null,
+      Math.round(scoreTime*1000),playing&&!audio.seeking,reduced,camera);
+    if(pass&&!lastView?.view.passing){
+      // A held drag or an animal ride belongs to free swimming. Let the
+      // chase ease into the new view without touching the media transport.
+      clearInput();
+      releaseFollow();
+      voyage.resumeTour();
+      look.reset();
+    }
     const manual=readFlight();
     const turning=Number(down.has("ArrowLeft"))-Number(down.has("ArrowRight"))-stickX;
     look.turn(turning,dt);
     // Camera elevation and the over-the-shoulder offset are composition
     // choices. Swimming forward must not slowly steer us into a dive.
     if(followed && (!followed.j.group.visible || (followed.j===juvenile && !juvenileState)))releaseFollow();
-    const pass=passing?.update(castSource?.sheet,Math.round(scoreTime*1000),playing&&!audio.seeking,reduced,camera);
     const selected=pass?pass.member.j:followed?.body?null:followed?.j || lead;
     const step=reduced?0:dt;
     const center=shoal.prepare(selected,voyage.origin,step);
@@ -1300,12 +1348,16 @@ async function mountWorld(player, host = {}) {
     if(!item)return null;
     return item.slot ? item.label+"#"+item.slot.incarnation : item.body ? item.id : item.label;
   }
-  host.attach?.({ renderer, scene, camera, frame, rt, followAudio, setStrokePatch,
-    relay:()=>passing?.visible()??null,relayTimeMs:()=>passing?.time()??0,
+  const rig={renderer,scene,camera,frame,rt,followAudio,setStrokePatch,enableRelay,
+    relayReady:()=>!!passing&&worldFrames>0&&!lost&&!motion.matches&&canvas.isConnected&&!canvas.hidden,
+    relayScore:()=>relaySource?.read()??null,
+    relay:()=>passing&&relaySource.read()?.sheet.recording===passing.recording()?passing.visible():null,
+    relayTimeMs:()=>passing?.time()??0,
     get time(){return worldTime;},
     subject:()=>subject(followed), targets:()=>[...followables,...voyage.mounts]
       .filter(m=>m.j.group.visible && (m.body || m.j.pickable))
-      .map(m=>({id:subject(m),position:m.j.group.position.clone().project(camera).toArray()})) });
+      .map(m=>({id:subject(m),position:m.j.group.position.clone().project(camera).toArray()})) };
+  host.attach?.(rig);
   requestWorld();
   window.__jam = {
     get drawnFrames() { return worldFrames; },
@@ -1319,4 +1371,5 @@ async function mountWorld(player, host = {}) {
       stars: starCount, shelf: motePool.filter(x => x.j.group.visible).length,
       following: followed?.label, crossing, hue: toHue, juvenile: juvenileState, frames: worldFrames, reduced: motion.matches, tier }; },
   };
+  return rig;
 }
