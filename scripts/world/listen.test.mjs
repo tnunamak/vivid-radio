@@ -6,11 +6,11 @@ import {join} from "node:path"
 import {test} from "node:test"
 import {listen} from "./listen.mjs"
 
-test("the private player serves only exact reads of ready, self-contained editions",async t=>{
+async function setup(t,radio){
   await mkdir("runtime/world",{recursive:true})
   const root=await mkdtemp("runtime/world/edition-test-")
   t.after(()=>rm(root,{recursive:true,force:true}))
-  const server=listen(root,0)
+  const server=listen(root,0,radio)
   await once(server,"listening")
   t.after(()=>new Promise(resolve=>server.close(resolve)))
   const {address,port}=server.address()
@@ -18,12 +18,19 @@ test("the private player serves only exact reads of ready, self-contained editio
   function read(path,method="GET",host=address+":"+port){
     return new Promise((resolve,reject)=>{
       request({hostname:address,port,path,method,headers:{Host:host}},async res=>{
-        let text=""
-        for await(const chunk of res)text+=chunk
-        resolve({text,status:res.statusCode,headers:res.headers})
+        try{
+          let text=""
+          for await(const chunk of res)text+=chunk
+          resolve({text,status:res.statusCode,headers:res.headers})
+        }catch(error){reject(error)}
       }).on("error",reject).end()
     })
   }
+  return {port,read,root}
+}
+
+test("the private player serves only exact reads of ready, self-contained editions",async t=>{
+  const {port,root,read}=await setup(t)
   const drive=join(root,"drive.html"),rink=join(root,"stations/rink.html")
   await mkdir(join(root,"stations"))
   assert.equal((await read("/drive")).status,404)
@@ -54,4 +61,35 @@ test("the private player serves only exact reads of ready, self-contained editio
   await rm(rink)
   await mkdir(rink)
   assert.equal((await read("/rink")).status,404)
+})
+
+test("a local radio fixture has its own exact origin, never a fallback to the editions",async t=>{
+  const seen=[]
+  const {root,read,port}=await setup(t,async(req,res)=>{
+    seen.push(req.url)
+    if(req.url==="/radio"){
+      res.writeHead(200,{"Content-Type":"text/plain"})
+      return res.end("radio rehearsal")
+    }
+    if(req.url==="/interrupt")res.write("partial")
+    throw Error("an absent asset must stay private")
+  })
+  const local="localhost:"+port
+  await writeFile(join(root,"drive.html"),"edition")
+  assert.equal((await read("/drive")).text,"edition")
+  assert.equal((await read("/radio")).status,404)
+  for(const host of ["localhost","localhost:"+(port+1),"example.com:"+port])
+    assert.equal((await read("/radio","GET",host)).status,404)
+  assert.deepEqual(seen,[])
+  assert.equal((await read("/radio","GET",local)).text,"radio rehearsal")
+  assert.equal((await read("/drive","GET",local)).status,404)
+  assert.equal((await read("/rink","GET",local)).status,404)
+  assert.deepEqual(seen,["/radio"])
+  const failure=await read("/missing","GET",local)
+  assert.equal(failure.status,404)
+  assert.equal(failure.text,"Missing")
+  assert.equal(failure.headers["access-control-allow-origin"],undefined)
+  await assert.rejects(read("/interrupt","GET",local),/aborted|socket hang up|reset/i)
+  assert.equal((await read("/drive")).text,"edition")
+  assert.equal((await read("/radio","GET",local)).status,200)
 })
