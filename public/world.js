@@ -1026,6 +1026,7 @@ async function mountWorld(player, host = {}) {
     look.coast(stickId!==null||down.size>0,hand.active>0,reduced,dt);
     if(!frame)return;
     const {view,targetGroup,migration,fill=1}=frame;
+    frame.dt=dt;
     chase.update({...view,dt,first:!worldFrames});
     if(view.passing)passing.draw(camera,reduced);
     voyage.compose(camera,targetGroup,migration,fill,schoolFocus);
@@ -1106,6 +1107,12 @@ async function mountWorld(player, host = {}) {
     requestWorld();
   }
   function drawWorld(){
+    // Project only once per displayed pose, after the chase, all hand
+    // movement and visibility changes. Catch-up ticks do no shading work.
+    if(lastView&&voyage.contactLight){
+      camera.updateMatrixWorld();
+      voyage.contactLight(camera,lastView.targetGroup,shoal.bodies,lastView.dt,lastView.view.reduced);
+    }
     host.beforeDraw?.();
     renderer.setRenderTarget(rt);
     renderer.render(scene, camera);
@@ -1280,7 +1287,7 @@ async function mountWorld(player, host = {}) {
     const view={t,reduced,free:voyage.free,steering,turning,passing:pass,
       subject:pass?.member.id ?? followed?.id ?? followed?.slot?.incarnation ?? null,position:targetGroup.position,size,velocity:voyage.velocity,
       sight:voyage.encounter,turn:voyage.glide*.32,music,look};
-    lastView={view,targetGroup,migration:intent?.migration,fill};
+    lastView={view,targetGroup,migration:intent?.migration,fill,dt:viewDt};
     const attention=chase.update({...view,dt:viewDt,first:!worldFrames});
     // A nearer bell can fill the whole screen when following a tiny swimmer.
     // Let it dissolve only as it crosses the line of sight.
@@ -1343,8 +1350,10 @@ async function mountWorld(player, host = {}) {
   });
   canvas.addEventListener("webglcontextlost", () => {
     lost = true; cancelAnimationFrame(frameId); frameId = 0;
+    voyage.dispose?.();
     useFlatWorld();
   }, { once: true });
+  window.addEventListener("pagehide",e=>{if(!e.persisted)voyage.dispose?.();});
   sea.style.display = "none";
   // Slot labels are reused. Never expose the listener key to the lab.
   function subject(item){

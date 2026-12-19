@@ -138,6 +138,10 @@ window.createVoyage = function (THREE, scene, worldSeed=17) {
   });
   const lamps=landmarks.map(()=>new THREE.Vector4(0,0,0,0));
   const hues=landmarks.map(body=>body.hue);
+  const lights={lamps,hues}, contact=window.createContactLight?.(THREE,scene);
+  function contactLight(camera,focus,swimmers,dt,reduced){
+    contact?.update({camera,focus,landmarks,lights,swimmers,dt,reduced,schoolFocus:schoolFocus.value});
+  }
 
   // Animals detach from their home sector during a ride. Their original
   // rig keeps animating, including on the approach and on departure.
@@ -1037,5 +1041,5 @@ window.createVoyage = function (THREE, scene, worldSeed=17) {
       +Math.sin(Math.hypot(x,z)*.66-t*.61)*.21+Math.sin(z*.067+.5)*7;
     return wrap(origin.y+eye.y-h,36);
   }
-  return {compose,framing,lamps,hues,incident,illuminate:flowers?.illuminate,current,tide:field.tide.value,timbre:field.timbre.value,get audienceLight(){return chorus.w;},shadow,pilot,mounts,respond,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,get music(){return music;},encounter,resumeTour,toggleHover,get hovering(){return flight.hovering;},get free(){return flight.free;},get glide(){return flight.glide;}, get distance(){return flight.distance;}};
+  return {compose,contactLight,dispose:contact?.dispose,framing,lamps,hues,incident,illuminate:flowers?.illuminate,current,tide:field.tide.value,timbre:field.timbre.value,get audienceLight(){return chorus.w;},shadow,pilot,mounts,respond,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,get music(){return music;},encounter,resumeTour,toggleHover,get hovering(){return flight.hovering;},get free(){return flight.free;},get glide(){return flight.glide;}, get distance(){return flight.distance;}};
 };
