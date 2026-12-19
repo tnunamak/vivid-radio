@@ -8,16 +8,23 @@ function createRelaySchool(THREE,scene,animals,model,host) {
   const thread=makeCurrent(THREE,scene);
   let score=null, plan=null, state=null, mode="off", ms=0, running=false;
   let pose=null, home=null, origin=null, star=null, marked=null, arrived=null, previous=null, epoch=null, layout;
-  let shown=null, shownAt=0, committedSpare=null;
+  let shown=null, shownAt=0, committedSpare=null, tide=false;
   function reset(){
     state=plan?.initial??null;
+    // The host replays the matching take to just before a practice fork.
+    // A seek can also arrive before a song change has cleared that take.
+    if(plan&&mode==="practice"){
+      const start=host.start?.(), prior=start?.last?.cue;
+      if(prior?.recording===score.recording&&plan.times.includes(prior.atMs)&&
+        plan.ring.includes(start.carrier)&&Math.abs(start.heading)===1)state=start;
+    }
     pose=origin=star=marked=arrived=previous=shown=committedSpare=null;
     places.clear();
     running=false;
     thread.hide();
   }
   function active(){
-    return running&&mode===host.mode()&&epoch===host.epoch?.()&&layout===host.layout?.();
+    return running&&mode===host.mode()&&epoch===host.epoch?.()&&layout===host.layout?.()&&tide===(host.tide?.()===true);
   }
   function visible(){return active()?plan.cue(state,ms):null;}
   function choice(){return plan.trim(state,host.extend?.()!==false);}
@@ -65,11 +72,14 @@ function createRelaySchool(THREE,scene,animals,model,host) {
     const selected=host.mode();
     const generation=host.epoch?.();
     const arrangement=host.layout?.();
-    if(sheet?.recording!==score?.recording||selected!==mode||layout!==arrangement){
+    const courseTide=host.tide?.()===true;
+    if(sheet?.recording!==score?.recording||selected!==mode||layout!==arrangement||tide!==courseTide){
       mode=selected;
       score=sheet;
       layout=arrangement;
-      plan=sheet&&enabled()?model.relay(sheet,layout):null;
+      tide=courseTide;
+      plan=sheet&&enabled()?model.relay(sheet,layout,tide):null;
+      if(tide&&plan?.rules!==3)plan=null;
       reset();
     }else if(generation!==epoch)reset();
     epoch=generation;
@@ -109,16 +119,22 @@ function createRelaySchool(THREE,scene,animals,model,host) {
       const held=action&&!take;
       const alternate=host.extend&&(held?committedSpare:pose.alternate);
       const extended=held?action.extend:state.extend;
+      // Read the actual offered arc, including a skipped sender or an
+      // extension. A committed crossing has already reversed state.heading.
+      const ring=plan.ring, from=ring.indexOf(cue.from);
+      const forward=ring[(from+1)%ring.length]===(near<0?cue.left:cue.right).to?1:-1;
       function place(id,sign,slot,inside){
         const other=school.get(id), far=sign!==near;
-        const tilt=.08*Math.sin(other.index*2.4+member.index);
+        const steps=((ring.indexOf(id)-from)*forward+ring.length)%ring.length;
+        const spread=tide&&far?Math.min(1.5,steps-3):0;
+        const tilt=(tide&&far?.025:.08)*Math.sin(other.index*2.4+member.index);
         // A large home swimming in front of a juvenile looked like the
         // pilot. Hold it farther up the column with room for both tails.
         const larger=THREE.MathUtils.smoothstep(other.j.group.scale.x-member.j.group.scale.x,.25,1);
-        const depth=(inside?-.35:far?-2.3+.65*reach:1+.36*reach)-larger*4.8;
+        const depth=(inside?-.35:far?-2.3+.65*reach:1+.36*reach)-larger*4.8-1.85*spread;
         const room=halfH*camera.aspect*(1-depth/distance)-1.52*other.j.group.scale.x-.2;
-        const span=Math.min(room,halfW*((inside?.52:far?.80:.45)+(far?.08:.22)*larger));
-        const rise=halfH*((inside?.32+tilt*.45:far?.59+tilt:.26+tilt*.55)+(far?.05:.13)*larger);
+        const span=Math.min(room,halfW*((inside?.52:far?.80:.45)+(far?.08:.22)*larger+.13*spread));
+        const rise=halfH*((inside?.32+tilt*.45:far?.59+tilt:.26+tilt*.55)+(far?.05:.13)*larger+.155*spread);
         slot.copy(right).multiplyScalar(sign*span*(1-.10*reach))
           .addScaledVector(up,rise+.68+.4*reach)
           .addScaledVector(back,depth);

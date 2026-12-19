@@ -25,13 +25,75 @@ function setup(aspect=390/844,layout="kelp"){
   })
   const attempts=[], control={mode:"play",epoch:0,home:null,star:null,layout}
   const host={mode:()=>control.mode,epoch:()=>control.epoch,layout:()=>control.layout,extend:()=>control.extend,
-    current:ms=>control.current?.(ms),
+    current:ms=>control.current?.(ms),tide:()=>control.tide,start:()=>control.start?.(),
     home:()=>control.home,star:()=>control.star,attempt:a=>{attempts.push(a);control.home=control.star=null}}
   const session=createRelaySchool(THREE,scene,animals,model,host)
   const current=scene.getObjectByName("living current")
   const update=(ms,score=sheet,playing=true,still=false)=>session.update(score,ms,playing,still,camera)
   return {animals,session,control,current,update,camera,attempts}
 }
+
+test("changing course invalidates the old view even when the same two swimmers are offered",()=>{
+  const {control,session,update,attempts}=setup()
+  update(4160)
+  const before=session.visible()
+  control.tide=true
+  assert.equal(session.visible(),null)
+  assert.ok(!session.press("right","key",4700))
+  update(4520)
+  assert.deepEqual(session.visible(),before)
+  assert.ok(!session.press("right","key",4700,250))
+  assert.ok(session.press("right","key",4700))
+  assert.equal(attempts.length,1)
+})
+
+test("practice recalls the actual swimmer, heading and trim from the chosen start, once per reset",()=>{
+  const {control,session,update}=setup()
+  const plan=model.relay(sheet,control.layout,true)
+  const first=plan.cue(plan.initial,2200), side=first.left.reach==="far"?"left":"right"
+  const start=plan.trim(plan.press(plan.initial,2200,side,"key","play"),false)
+  let reads=0
+  Object.assign(control,{mode:"practice",start:()=>{reads++;return start},tide:true,extend:false})
+  update(4000)
+  const opening=plan.cue(start,4100)
+  assert.deepEqual(session.visible(),opening)
+  for(const t of [4050,4120,4230])update(t)
+  assert.equal(reads,1)
+  assert.ok(session.press("left","key",4700))
+  assert.notEqual(update(4930).member.id,start.carrier)
+  control.epoch++
+  update(4000)
+  assert.deepEqual(session.visible(),opening)
+  assert.equal(reads,2)
+  update(4100,{...sheet,recording:"a".repeat(64)})
+  assert.equal(session.visible().from,"lead")
+  control.mode="play"
+  update(4230)
+  assert.equal(session.visible().from,"lead")
+  assert.equal(reads,3)
+})
+
+test("before a decision a longer gap sends only the long receiver higher and deeper",()=>{
+  const at=[2250,3000,4200]
+  for(const aspect of [320/820,1,16/9]){
+    const forks=at.map(time=>{
+      const {control,session,update,animals}=setup(aspect)
+      control.tide=true
+      const pose=update(time-900,{...sheet,hits:{...sheet.hits,low:{at:[time],strength:[220]}}})
+      const cue=session.visible()
+      const point=path=>pose.places.get(animals.findIndex(({id})=>id===path.to))
+      const far=cue.left.reach==="far"?"left":"right"
+      return {far:point(cue[far]),near:point(cue[far==="left"?"right":"left"])}
+    })
+    for(let i=1;i<forks.length;i++){
+      const a=forks[i-1],b=forks[i]
+      assert.deepEqual(a.near,b.near)
+      assert.ok(b.far.z<a.far.z-1)
+      assert.ok(b.far.y>a.far.y+.7)
+      assert.ok(Math.abs(b.far.x)>Math.abs(a.far.x))
+    }
+  }
+})
 
 test("the hand steers in the plane of the water on heard time, with no uncommanded descent",()=>{
   const {control,camera,update}=setup()
@@ -278,10 +340,11 @@ test("a delayed press still belongs to the fork that was shown, never to an unse
   assert.ok(!session.press("left","touch",2701,501))
 })
 
-test("receivers stay separated and inside the picture before every legal press, after a long pass too",()=>{
+for(const tide of [false,true])test("receivers stay separated and inside the picture after long passes on "+(tide?"varying":"fixed")+" reaches",()=>{
   for(const aspect of [320/820,390/844,1,16/9]){
     for(const still of [true,false]){
-      const {session,update,camera,animals}=setup(aspect)
+      const {session,update,camera,animals,control}=setup(aspect)
+      control.tide=tide
       const sim=createSwimmers(animals.length,0), chase=createChase(THREE,camera,()=>{})
       const pilot=new THREE.Vector3(),velocity=new THREE.Vector3(1.1,.4,-2.7)
       const byId=new Map(animals.map((a,i)=>[a.id,i]))
@@ -308,7 +371,7 @@ test("receivers stay separated and inside the picture before every legal press, 
             const a=animals[byId.get(cue[side].to)]
             const p=a.j.group.position.clone().project(camera)
             const direction=side==="left"?-1:1
-            const details=JSON.stringify({aspect,still,side,ms,p,id:a.id})
+            const details=JSON.stringify({aspect,still,side,ms,p,id:a.id,tide})
             assert.ok(p.x*direction>.21&&p.x*direction<.84,details)
             assert.ok(p.y>-.04&&p.y<.78,details)
             assert.ok(p.z>-1&&p.z<1,details)
@@ -317,7 +380,7 @@ test("receivers stay separated and inside the picture before every legal press, 
           checks++
         }
         if(ms>=beats[cursor]){
-          const wish=cursor%3===0?"near":"far"
+          const wish=(cursor%3===0)!==tide?"near":"far"
           session.press(cue.left.reach===wish?"left":"right","touch",ms)
           cursor++
         }
