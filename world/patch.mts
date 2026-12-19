@@ -37,9 +37,9 @@ export const DRIVES=Object.freeze({
   "swimmers.relay":declare("event","motion",{reportsGain:true}),
   "shoal.breath":declare("cycle","motion",{direct:true}), "motes.stir":declare("level","motion",{direct:true}), "lead.height":declare("level","motion",{direct:true}),
   "soloist.arrive":declare("event","motion",{pulse:true,reportsPart:true}), "soloist.swell":declare("level","motion"),
-  "company.presence":Object.freeze({...declare("level","motion"),rest:1}), "place.turn":declare("event","motion"),
+  "company.presence":Object.freeze({...declare("level","motion",{direct:true}),rest:1}), "place.turn":declare("event","motion"),
   "company.rise":declare("event","motion"),
-  "company.drive":Object.freeze({...declare("level","colour"),rest:.5}), "company.tone":Object.freeze({...declare("level","colour"),rest:.5}),
+  "company.drive":Object.freeze({...declare("level","colour",{direct:true}),rest:.5}), "company.tone":Object.freeze({...declare("level","colour",{direct:true}),rest:.5}),
   "migration.spacing":declare("level","motion",{direct:true}), "rest.duck":declare("level","motion",{duckModulator:true})
 })
 

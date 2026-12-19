@@ -18,14 +18,18 @@ const knownLine=(t:Timing)=>t.measured===true&&Number.isFinite(t.start)&&Number.
 const event=(lane:Near,strength=1):Hit=>({...lane,last:lane.count?strength:0,next:Number.isFinite(lane.until)?strength:0})
 
 export type Rise=Readonly<{at:number,size:number,to:number}>
-const RISE_WINDOW=8, RISE_STEP=.15, RISE_FULL=.6, RISE_APART=8000, RISE_BAR_REACH=750, RISE_CUE_REACH=2500, RISE_EARLY=150
+const RISE_WINDOW=8, RISE_STEP=.15, RISE_FULL=.6, RISE_APART=8000, RISE_BAR_REACH=750, RISE_CUE_REACH=1000, RISE_EARLY=150, RISE_LEAST_BEFORE=2
 /** Where the song steps up, found in its own level and placed on a bar or on a prepared moment. */
 export function risesOf(sheet:Score):readonly Rise[]{
-  const target=levels(sheet.arc,1,[]).target
+  const target=levels(sheet.arc,1,[]).target, sounds=(sheet.arc??[]).map(row=>row[0]>0)
   const mean=(from:number,to:number)=>{let sum=0;for(let i=from;i<to;i++)sum+=target[i]!;return sum/(to-from)}
   const found:{i:number,step:number,to:number}[]=[]
-  for(let i=RISE_WINDOW;i+RISE_WINDOW<=target.length;i++){
-    const to=mean(i,i+RISE_WINDOW), step=to-mean(i-RISE_WINDOW,i)
+  for(let i=RISE_LEAST_BEFORE;i+RISE_WINDOW<=target.length;i++){
+    // A step up is measured from music that was sounding. An entry out of silence is not a rise.
+    let before=0,heard=0
+    for(let j=Math.max(0,i-RISE_WINDOW);j<i;j++)if(sounds[j]){before+=target[j]!;heard++}
+    if(heard<RISE_LEAST_BEFORE)continue
+    const to=mean(i,i+RISE_WINDOW), step=to-before/heard
     if(step>=RISE_STEP)found.push({i,step,to})
   }
   // The largest step claims its stretch of the song. A slow climb is one rise, not several.
@@ -41,34 +45,50 @@ export function risesOf(sheet:Score):readonly Rise[]{
     const best=at-before<=after-at?before:after
     return Math.abs(best-at)<=reach?best:undefined
   }
-  // A prepared moment already has its time. Otherwise take a bar. With neither, lead the sound a little.
+  // A prepared moment close to the step has its exact time. Otherwise take a bar. With neither, lead the sound a little.
   return kept.map(({i,step,to})=>{
-    const at=i*slice
-    return {at:near(cues,at,RISE_CUE_REACH)??near(bars,at,RISE_BAR_REACH)??Math.max(0,at-RISE_EARLY),size:unit(step/RISE_FULL),to}
+    // The windows say that the song stepped up near here. The sharpest single step says where.
+    let edge=i,sharpest=0
+    for(let j=Math.max(1,i-RISE_WINDOW/2);j<=Math.min(target.length-1,i+RISE_WINDOW/2);j++){
+      const jump=target[j]!-target[j-1]!
+      if(jump>sharpest){sharpest=jump;edge=j}
+    }
+    if(sharpest<step/3)edge=i
+    const at=edge*slice, placed=near(cues,at,RISE_CUE_REACH)??near(bars,at,RISE_BAR_REACH)??Math.max(0,at-RISE_EARLY)
+    // Out of a silence, the landing waits for the sound.
+    return {at:sounds[edge-1]?placed:Math.max(placed,at),size:unit(step/RISE_FULL),to}
   }).sort((a,b)=>a.at-b.at)
 }
 const APPROACH_SHORT=1500, APPROACH_LONG=5000, ARRIVE=120, HOLD=1500, HANDBACK=3500
+type Level=((t:number)=>number|null)&{target:readonly number[],ceiling:(t:number)=>number,quietSince:(t:number)=>number}
 /** The picture breathes in before a rise and is open when it lands. Between rises the slow level is untouched. */
-function breathe(base:(t:number)=>number|null,rises:readonly Rise[]){
+function breathe(base:Level,rises:readonly Rise[]){
   const starts=rises.map(r=>r.at)
   const approach=(r:Rise)=>APPROACH_SHORT+(APPROACH_LONG-APPROACH_SHORT)*r.size
-  const pinched=(r:Rise,t:number,value:number)=>value*(1-.7*r.size*ease((t-(r.at-approach(r)))/approach(r)))
+  // One until the approach begins, then down to its deepest at the landing.
+  const drawn=(r:Rise|undefined,t:number)=>r?1-.7*r.size*ease((t-(r.at-approach(r)))/approach(r)):1
+  // Once rise k has landed the picture opens at once, holds, and is handed back to the slow level.
+  // A silence since the landing ends the hold.
+  const before:number[]=[]
+  const settled=(k:number,t:number,value:number)=>{
+    const last=rises[k]
+    if(!last||t>=last.at+HOLD+HANDBACK||base.quietSince(t)>last.at)return value
+    const open=value+Math.max(0,last.to-value)*(1-ease((t-last.at-HOLD)/HANDBACK))
+    return t-last.at<ARRIVE?before[k]!+(open-before[k]!)*ease((t-last.at)/ARRIVE):open
+  }
+  rises.forEach((r,k)=>before.push(settled(k-1,r.at,base(r.at)??0)*drawn(r,r.at)))
   return (t:number)=>{
     const value=base(t)
-    // Silence itself rests, whatever came before it.
-    if(!value||!rises.length)return value
-    const i=upperBound(starts,t), last=rises[i-1], next=rises[i]
-    if(last&&t<last.at+HOLD+HANDBACK){
-      const open=value+Math.max(0,last.to-value)*(1-ease((t-last.at-HOLD)/HANDBACK))
-      const before=pinched(last,last.at,base(last.at)??0)
-      return t-last.at<ARRIVE?before+(open-before)*ease((t-last.at)/ARRIVE):open
-    }
-    return next&&t>=next.at-approach(next)?pinched(next,t,value):value
+    if(value===null||!rises.length)return value
+    const i=upperBound(starts,t)
+    // The next approach works on whatever the last landing left, so two close rises never trade places
+    // with a jump. Silence itself rests, whatever came before it.
+    return Math.min(base.ceiling(t),settled(i-1,t,value)*drawn(rises[i],t))
   }
 }
 
-function levels(arc:Score["arc"],tau:number,rises:readonly Rise[]):((t:number)=>number|null)&{target:readonly number[]}{
-  if(!arc?.length)return Object.assign((_t:number)=>null,{target:[] as number[]})
+function levels(arc:Score["arc"],tau:number,rises:readonly Rise[]):Level{
+  if(!arc?.length)return Object.assign((_t:number)=>null,{target:[] as number[],ceiling:(_t:number)=>1,quietSince:(_t:number)=>-Infinity})
   const raw=arc.map(row=>row[0]), sounding=raw.filter(x=>x>0).sort((a,b)=>a-b)
   const p=(sounding.length-1)*.95, floor=Math.floor(p)
   const loud=(sounding[floor]??0)+(p-floor)*((sounding[Math.ceil(p)]??0)-(sounding[floor]??0))
@@ -92,12 +112,21 @@ function levels(arc:Score["arc"],tau:number,rises:readonly Rise[]):((t:number)=>
     if(raw[i]===0)next=i*slice
     silentAt[i]=next
   }
+  // When the most recent silence ended, for a caller that must not carry anything across it.
+  const quietUntil:number[]=[]
+  let ended=-Infinity
+  for(let i=0;i<raw.length;i++){
+    if(raw[i]===0)ended=(i+1)*slice
+    quietUntil[i]=ended
+  }
+  const at=(t:number)=>Math.min(raw.length-1,Math.max(0,Math.floor(t/slice)))
+  const ceiling=(t:number)=>{const i=at(t);return raw[i]?unit((silentAt[i]!-t)/tau):0}
   return Object.assign((t:number)=>{
-    const i=Math.min(raw.length-1,Math.floor(t/slice))
+    const i=at(t)
     if(!raw[i])return 0
-    const value=values[i]!, elapsed=t-i*slice, untilSilence=silentAt[i]!-t
-    return Math.min(value+(target[i]!-value)*(-Math.expm1(-elapsed/tau)),unit(untilSilence/tau))
-  },{target})
+    const value=values[i]!, elapsed=t-i*slice
+    return Math.min(value+(target[i]!-value)*(-Math.expm1(-elapsed/tau)),ceiling(t))
+  },{target,ceiling,quietSince:(t:number)=>quietUntil[at(t)]!})
 }
 
 /** The company is prepared off the frame clock; queries neither advance nor replay it. */

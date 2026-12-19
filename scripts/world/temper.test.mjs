@@ -48,6 +48,28 @@ test("a score that cannot say leaves the character unknown",()=>{
   assert.ok(Math.abs(read.tone-.5)<.04)
 })
 
+test("a wandering beat, a silent tail and a missing measure do not push a song to an edge",()=>{
+  const middle=temper(song()), none={at:[],strength:[]}
+  // Beat gaps that wander give no tempo. The song stays where its other measures put it.
+  const wandering=song()
+  wandering.pulse.beats=Array.from({length:120},(_,i)=>i*500+(i%2?180:0))
+  assert.ok(Math.abs(temper(wandering).drive-middle.drive)<.04,JSON.stringify(temper(wandering)))
+  // A handful of beats is not a tempo either.
+  const few=song()
+  few.pulse.beats=[0,300,600,900,1200]
+  assert.ok(Math.abs(temper(few).drive-middle.drive)<.04,JSON.stringify(temper(few)))
+  // A minute of silence after the song changes nothing about the song.
+  const whole=song(), silent=Array.from({length:slices},()=>[0,0,0,0])
+  const tailed={...whole,durationMs:2*durationMs,arc:[...whole.arc,...silent],tone:[...whole.tone,...silent.map(()=>[0,0])]}
+  assert.deepEqual(temper(tailed),middle)
+  // A score with no hit and no beat did not look for them. With a beat, no hits is a calm song.
+  assert.equal(temper({...song(),pulse:{beats:[],bars:[]},hits:{low:none,mid:none}}).drive,null)
+  assert.ok(temper({...song(),hits:{low:none,mid:none}}).drive<.25)
+  // One bright measure alone moves the tone a third as far as three that agree.
+  const {tone,...top}=song({bright:140}), alone=temper(top).tone
+  assert.ok(alone>.6&&alone<.72,String(alone))
+})
+
 test("the character reaches the picture through the table and stays at rest when it is not linked",()=>{
   assert.deepEqual([SOURCES["song.drive"].part,SOURCES["song.drive"].rung,SOURCES["song.tone"].part,SOURCES["song.tone"].rung],["song","song","song","song"])
   const sheet=song({beat:400,low:2.8,mid:4,onset:130,bright:30,register:50,bass:190}), want=temper(sheet)

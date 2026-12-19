@@ -8,11 +8,11 @@ import {score} from "../../runtime/world/core/score.mjs"
 
 const variants={default:DEFAULT,calm:CALM,busy:BUSY,legacy:LEGACY,unison:UNISON}
 const want={
-  "default": "ab228896044c7257c891d416853881830b507e09366e5dd05301cca567605e30",
-  "calm": "db4abe08c4e29ed7640a610ff4c1ee4466eb95fe3e93565f36ba95205b370b4f",
-  "busy": "c9f4e260614473defbdf480becd43c4159184115708343dd8b589e31d5b95185",
-  "legacy": "17f53206655a6c842be583a10e1566f4198b0bc43ec6718b7179a5a8b89e5e68",
-  "unison": "308a68d32ed74fea7bd8acecc7f2688b8fbe9037ef9a467749e5a813ad849e56"
+  "default": "9e613003ff9936f2ab69a11e97593616707d17474b782698d51a0f9987cbf01d",
+  "calm": "2fbc80421000b1b2d0118f4d72651d606b30be5533e519726509348a9e768911",
+  "busy": "ed18aa2b08306c573c3bdb58d1f29983633295c0a89fb4c316265aa9b43af776",
+  "legacy": "bfa0203a4ddfb73b725dfe4970eaaab2b0c62b3498dcd2c60235962b97f1f9f2",
+  "unison": "ba14a0011d917d32587cde1aee3e596e585ba8f9d9a72a010611830fdf3ff24c"
 }
 const dt=1/60, duration=26000
 const lyric=[{start:.8,end:3.4,measured:true},{start:3.6,end:5.4,measured:false},

@@ -238,3 +238,98 @@ test("offline performance reports the same lead, places and presence",()=>{
   assert.ok(report.leadShare.voice>.8)
   assert.ok(Math.abs(Object.values(report.leadShare).reduce((a,b)=>a+b,0)-1)<1e-9)
 })
+
+const long=(raw,lifts=[])=>({version:1,recording,durationMs:raw.length*500,lifts,arc:raw.map(x=>[x,1,1,1]),
+  pulse:{beats:raw.map((_,i)=>i*500),bars:raw.flatMap((_,i)=>i%4===0?[i]:[])},hits:hits([])})
+const run=(n,x)=>Array(n).fill(x)
+// The picture may open fast only where a rise lands. It never falls fast and never jumps anywhere else.
+const jumps=sheet=>{
+  const at=bind(sheet), rises=risesOf(sheet), found=[]
+  let was=at(0).presence
+  for(let t=10;t<sheet.durationMs;t+=10){
+    const is=at(t).presence, landing=rises.some(r=>t>=r.at&&t<=r.at+140)
+    if(is-was<-.03||(is-was>.03&&!landing))found.push([t,was,is])
+    was=is
+  }
+  return found
+}
+
+test("a held rise still fades into silence, and silence rests",()=>{
+  const sheet=long([...run(16,180),...run(6,255),...run(26,0)]), at=bind(sheet)
+  assert.equal(risesOf(sheet)[0].at,8000)
+  // The fall toward the silence has already begun when the rise lands, and the open picture follows it down.
+  assert.ok(at(8200).presence>.8)
+  assert.ok(at(9500).presence>.45&&at(9500).presence<.55)
+  assert.deepEqual(jumps(sheet),[])
+  assert.ok(at(10990).presence<.02)
+  assert.equal(at(11000).presence,0)
+  // The same with a prepared moment near the step and a short tail.
+  assert.deepEqual(jumps(long([...run(9,200),...run(9,255),...run(6,0)],[{atMs:7000,strength:1}])),[])
+})
+
+test("a pause holds the picture, and only a rise heard as it lands is new",()=>{
+  const sheet=long([...run(20,255),...run(20,120),...run(20,255),...run(20,120)]), read=reader(sheet), observe=cast(sheet)
+  const rise=risesOf(sheet)[0].at
+  assert.equal(rise,20000)
+  // Paused in a quiet passage, the frame stays as it was, and so does the song's character.
+  const out=blank(), step=play(DEFAULT)
+  for(let t=0;t<=15000;t+=16)step(read(t),live(t,t===0),.016,out,null,null,observe(t,read(t)))
+  const quiet=out["company.presence"].value, drive=out["company.drive"].value
+  assert.ok(quiet<.3,String(quiet))
+  for(let i=0;i<120;i++)step(null,{...live(15000),playing:false},.016,out,null,null,null)
+  assert.equal(out["company.presence"].value,quiet)
+  assert.equal(out["company.drive"].value,drive)
+  // Playing through a rise marks one tick as new. The picture flares on that mark alone.
+  const through=blank(), stepThrough=play(DEFAULT), marks=[]
+  for(let t=rise-320,i=0;i<60;t+=16,i++){
+    stepThrough(read(t),live(t,i===0),.016,through,null,null,observe(t,read(t)))
+    if(through["company.rise"].fresh)marks.push(through["company.rise"].count)
+  }
+  assert.deepEqual(marks,[1])
+  // Joining just after the rise knows of it and marks nothing new.
+  const joined=blank(), stepJoined=play(DEFAULT)
+  for(let t=rise+300,i=0;i<30;t+=16,i++){
+    stepJoined(read(t),live(t,i===0),.016,joined,null,null,observe(t,read(t)))
+    assert.equal(joined["company.rise"].fresh,false)
+  }
+  assert.equal(joined["company.rise"].count,1)
+  assert.ok(joined["company.rise"].since>300)
+})
+
+test("a rise lands where the song steps up",()=>{
+  // A prepared moment far from the step is another event. The landing stays on the step.
+  const far=long([...run(20,200),...run(28,255)],[{atMs:12500,strength:1}])
+  assert.equal(risesOf(far)[0].at,10000)
+  assert.ok(bind(far)(10150).presence>.95)
+  // A close one gives the landing its exact time.
+  const close=risesOf(long([...run(20,200),...run(28,255)],[{atMs:10500,strength:1}]))[0].at
+  assert.ok(close>10000&&close<=11000,String(close))
+  // A step two seconds into the song is found there, not where a full window first fits.
+  assert.equal(risesOf(long([...run(4,150),...run(44,255)]))[0].at,2000)
+  // An entry out of silence is not a rise.
+  assert.equal(risesOf(long([...run(4,0),...run(44,255)])).length,0)
+})
+
+test("the picture never jumps, on close rises or on any song",()=>{
+  // Two rises that end up closer than the first one's hold.
+  const close=long([...run(20,150),...run(16,200),...run(24,255)],[{atMs:12500,strength:1}])
+  assert.ok(risesOf(close).length>=2)
+  assert.deepEqual(jumps(close),[])
+  let seed=7
+  const random=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
+  const levels=[0,120,150,180,200,230,255]
+  let withRises=0, withSilence=0
+  for(let song=0;song<200;song++){
+    const raw=[]
+    while(raw.length<120)raw.push(...run(1+Math.floor(random()*20),levels[Math.floor(random()*levels.length)]))
+    raw.length=120
+    const lifts=[]
+    for(let at=4000+Math.floor(random()*8000);at<58000;at+=8000+Math.floor(random()*14000))lifts.push({atMs:at,strength:.3+.7*random()})
+    let sheet=long(raw,lifts)
+    try{risesOf(sheet);bind(sheet)}catch{sheet=long(raw)}
+    withRises+=Number(risesOf(sheet).length>0);withSilence+=Number(raw.includes(0))
+    assert.deepEqual(jumps(sheet),[],"song "+song+" "+JSON.stringify(raw))
+  }
+  // The search covers what it claims to.
+  assert.ok(withRises>120&&withSilence>120,withRises+" "+withSilence)
+})

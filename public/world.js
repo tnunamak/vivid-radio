@@ -396,6 +396,9 @@ async function mountWorld(player, host = {}) {
   // Every recording has its own water color. Carry the last one forward
   // until a refracting wave from the school reveals the new recording.
   let waterKey = "", fromHue = 0, toHue = 0, crossing = 1;
+  // The character of the song on each side of the crossing wave: how far it is known, its drive and its tone.
+  const temperIn=[0,0,0], temperOut=[0,0,0];
+  let temperSong="";
   function reconcile(s) {
     const unique = new Map(), knownListeners = new Map();
     for (const track of Array.isArray(s?.history) ? s.history : []) {
@@ -423,6 +426,7 @@ async function mountWorld(player, host = {}) {
       const tone = (variation - .5) * 2.35;
       toHue = waterKey && Math.abs(tone-fromHue)<.52 ? tone + (tone>0 ? -.95 : .95) : tone;
       crossing = waterKey ? 0 : 1;
+      for(let i=0;i<3;i++)temperOut[i]=temperIn[i];
       waterKey = s.current.id;
     }
     leadTone = trackTone(s?.current); lead.tint(leadTone); worldTint.setHex(leadTone);
@@ -471,7 +475,7 @@ async function mountWorld(player, host = {}) {
       ...weather.uniforms,
       radiance:{value:glow.texture}, uTex: { value: rt.texture }, uRes: { value: new THREE.Vector2(2, 2) },
       uArc:{value:new THREE.Vector4()},
-      uFill:{value:1}, uTemper:{value:new THREE.Vector2()},
+      uFill:{value:new THREE.Vector2(1,0)}, uTemper:{value:new THREE.Vector4()},
       uWater: { value: new THREE.Vector3(0,0,1) },
       uSurface: { value: new THREE.Vector3(0,0,0) },
       uLens: { value: styleIdx }, uPrevious: { value: styleIdx }, uFade: { value: 1 },
@@ -479,8 +483,8 @@ async function mountWorld(player, host = {}) {
     vertexShader: `varying vec2 vUv;void main(){vUv=uv; gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader: `varying vec2 vUv; uniform sampler2D uTex, radiance; uniform vec2 uRes;
       uniform vec4 uArc;
-      uniform float uFill;
-      uniform vec2 uTemper;
+      uniform vec2 uFill;
+      uniform vec4 uTemper;
       uniform vec3 uWater, uSurface;
       uniform int uLens; uniform int uPrevious; uniform float uFade;
       ${window.vividWeather.glsl.declare}${window.vividWeather.glsl.lens}
@@ -527,6 +531,7 @@ async function mountWorld(player, host = {}) {
       void main(){
         vec2 uv=vUv;
         float shift=uWater.y;
+        vec2 temper=uTemper.xy;
         float lip=0.;
         float foam=0.;
         if(uWater.z<1.){
@@ -537,7 +542,10 @@ async function mountWorld(player, host = {}) {
           float span=length(vec2(.5*uRes.x/uRes.y,.56));
           float front=mix(-.18,span+.24,uWater.z);
           float d=r-front+.018*sin(theta*5.+front*10.)+.011*cos(theta*9.-front*5.);
-          shift=mix(uWater.y,uWater.x,smoothstep(-.12,.12,d));
+          // Ahead of the wave the water keeps the colour and character of the song that is leaving.
+          float ahead=smoothstep(-.12,.12,d);
+          shift=mix(uWater.y,uWater.x,ahead);
+          temper=mix(uTemper.xy,uTemper.zw,ahead);
           lip=exp(-abs(d)*34.);
           foam=exp(-abs(d+.055)*19.)*(.5+.5*cos(130.*d+theta*3.));
           uv=clamp(uv+(vUv-.5)*(.026*lip-.013*foam),vec2(.001),vec2(.999));
@@ -573,15 +581,16 @@ async function mountWorld(player, host = {}) {
         // The song's own character colours the whole of it. A driving song is
         // more saturated. A bright-toned one is lighter and warmer, a dark one
         // deeper and cooler.
-        col=mix(vec3(dot(col,vec3(.2126,.7152,.0722))),col,1.+.45*uTemper.x+.15*uTemper.y);
-        col=pow(max(col,vec3(0.)),vec3(1.-.32*uTemper.y-.08*uTemper.x));
-        col*=1.+uTemper.y*vec3(.10,.02,-.11);
+        col=mix(vec3(dot(col,vec3(.2126,.7152,.0722))),col,1.+.45*max(temper.x,0.)+.28*min(temper.x,0.)+.15*temper.y);
+        col=pow(max(col,vec3(0.)),vec3(1.-.32*temper.y-.08*temper.x));
+        col*=1.+temper.y*vec3(.10,.02,-.11);
         // A quiet passage leaves the swimmer in a pool of light and drains
         // the colour around it. A full passage opens the whole frame.
         // The pool sits on the swimmer, a little below the middle of the frame.
-        float hush=1.-uFill, far=smoothstep(.12,.6,length(vUv-vec2(.5,.37)));
-        col=mix(col,vec3(dot(col,vec3(.2126,.7152,.0722))),hush*(.05+.67*far));
-        col*=1.-hush*(.06+.76*far);
+        // Where the song steps up, the whole frame flares past full, most at the edges.
+        float hush=1.-uFill.x, flare=uFill.y, far=smoothstep(.12,.6,length(vUv-vec2(.5,.37)));
+        col=mix(col,vec3(dot(col,vec3(.2126,.7152,.0722))),hush*(.05+.67*far)-.5*flare*far);
+        col*=1.-hush*(.06+.76*far)+flare*(.3+.36*far);
         // Roll bright energy into a shoulder before the display clips.
         vec3 over=max(vec3(0.),col-.71);
         col=min(col,vec3(.71))+.29*over/(.29+over);
@@ -930,7 +939,7 @@ async function mountWorld(player, host = {}) {
   function airingKey(track) {
     return player.mode+"/"+(track?.id||"")+"/"+(player.mode==="live"?track?.startedAt||0:0);
   }
-  let lastView=null, fill=1, temperLean=0, temperDrive=0, temperTone=0;
+  let lastView=null, fill=1, flareSong="", flareCount=-1;
   function displayView(reduced,dt,frame=lastView){
     look.coast(stickId!==null||down.size>0,hand.active>0,reduced,dt);
     if(!frame)return;
@@ -1085,9 +1094,11 @@ async function mountWorld(player, host = {}) {
     fill=reduced||presence.source==null ? 1 : THREE.MathUtils.smoothstep(presence.value,.3,.95);
     // Where the song steps up, the frame flares past full and settles: a fast start and a slower fade.
     const rise=music.drives["company.rise"];
-    const bloom=reduced||rise.source==null||!(rise.since>=0) ? 0 : rise.strength*Math.exp(-rise.since/600);
-    fill+=.8*bloom;
-    const fov=58+(manualView ? 0 : (intent?.lens ?? 0)-5*(1-Math.min(1,fill))+3*bloom);
+    // Only a rise heard as it lands flares. Joining or seeking just after one shows the open frame alone.
+    if(rise.fresh){flareSong=tickRecording;flareCount=rise.count;}
+    const heard=!reduced&&rise.source!=null&&rise.since>=0&&flareSong===tickRecording&&flareCount===rise.count;
+    const bloom=heard ? rise.strength*Math.exp(-rise.since/600) : 0;
+    const fov=58+(manualView ? 0 : (intent?.lens ?? 0)-5*(1-fill)+3*bloom);
     if (camera.fov!==fov) {
       camera.fov=fov;
       camera.updateProjectionMatrix();
@@ -1181,19 +1192,23 @@ async function mountWorld(player, host = {}) {
     // turn of its own. An arrangement that does not link the character leaves
     // the water as it was.
     const songDrive=music.drives["company.drive"], songTone=music.drives["company.tone"], settle=1-Math.exp(-dt/2.5);
-    temperLean+=((songDrive.source==null ? 0 : 1)-temperLean)*settle;
-    temperDrive+=((songDrive.source==null ? 0 : 2*songDrive.value-1)-temperDrive)*settle;
-    temperTone+=((songTone.source==null ? 0 : 2*songTone.value-1)-temperTone)*settle;
-    const turned=hue=>hue*(1-.62*temperLean)+1.5*temperDrive;
-    voyage.transition(targetGroup.position,crossing,turned(toHue));
+    const wanted=[songDrive.source==null ? 0 : 1, songDrive.source==null ? 0 : 2*songDrive.value-1, songTone.source==null ? 0 : 2*songTone.value-1];
+    // A new song's character belongs to the water behind the wave. The water ahead keeps the old one.
+    if(temperSong!==tickRecording&&songDrive.source!=null){
+      if(crossing<1)for(let i=0;i<3;i++)temperIn[i]=wanted[i];
+      temperSong=tickRecording;
+    }
+    for(let i=0;i<3;i++)temperIn[i]+=(wanted[i]-temperIn[i])*settle;
+    const turned=(hue,temper)=>hue*(1-.62*temper[0])+1.5*temper[1];
+    voyage.transition(targetGroup.position,crossing,turned(toHue,temperIn));
     weather.update({track,t,dt,playing,reduced,music,camera,scene,tier,time:scoreTime,
       sectionCues:(host.input?host.castScore:sectionScore)?.id===track?.id?(host.input?host.castScore:sectionScore):null,
       progress:track?.durationSec?scoreTime/track.durationSec:undefined});
     postMat.uniforms.uArc.value.set(arc?.intimacy??0,arc?.build??0,arc?.after??0,
       (intent?.migration?.release??0)*.8+(arc?.harmonic??0)*.28);
-    postMat.uniforms.uFill.value=fill;
-    postMat.uniforms.uWater.value.set(turned(fromHue),turned(toHue),crossing);
-    postMat.uniforms.uTemper.value.set(temperDrive,temperTone);
+    postMat.uniforms.uFill.value.set(fill,bloom);
+    postMat.uniforms.uWater.value.set(turned(fromHue,crossing<1?temperOut:temperIn),turned(toHue,temperIn),crossing);
+    postMat.uniforms.uTemper.value.set(temperIn[1],temperIn[2],temperOut[1],temperOut[2]);
     postMat.uniforms.uSurface.value.set(voyage.depthAt(camera.position,t),t,reduced?0:1);
     postMat.uniforms.uLens.value = styleIdx;
     postMat.uniforms.uPrevious.value = previousStyle;
