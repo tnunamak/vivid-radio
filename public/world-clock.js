@@ -149,6 +149,8 @@ function createMusicFrame() {
     "place.turn":{source:null,count:0,fresh:false,since:Infinity,until:Infinity,strength:0},
     "company.rise":{source:null,count:0,fresh:false,since:Infinity,until:Infinity,strength:0},
     "company.heartbeat":{source:null,known:false,value:0},
+    "water.arrival":{source:null,count:0,fresh:false,since:Infinity,until:Infinity,strength:0},
+    "water.draw":{source:null,known:false,value:0},"water.register":{source:null,known:false,value:.5},
     "company.drive":{source:null,known:false,value:.5},"company.tone":{source:null,known:false,value:.5}};
   // Deliberately static: these live readings are available before import
   // settles. Orchard release rests until a table can supply it.

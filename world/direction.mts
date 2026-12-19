@@ -1,31 +1,16 @@
 import type {Score} from "./score.mjs"
-import {arrange, APPROACH, AFTER, envelopes} from "./migration.mjs"
-import {liftCues,nearest} from "./reading.mjs"
+import {APPROACH, AFTER, envelopes} from "./migration.mjs"
+import {timedLifts,type Moment} from "./movement.mjs"
 import {risesOf} from "./cast.mjs"
 
-const LAND_REACH_MS=1500, MS=1000
+const MS=1000
 
 // The cache is a derivation of a validated, immutable score, never playback history.
 const moments=new WeakMap<Score,readonly Moment[]>()
-type Moment=Readonly<{atMs:number,cueMs:number,strength:number,weight:number,crest:boolean}>
 export function momentsFor(sheet:Score){
   const found=moments.get(sheet)
   if(found)return found
-  const plan=arrange(sheet), cues=liftCues(sheet), apart=(APPROACH+AFTER)*MS
-  for(let i=1;i<cues.length;i++)if(cues[i]!-cues[i-1]!<apart)throw RangeError("Snapped cue windows overlap")
-  // The director lands with the company. A lift takes the date of the rise the company found within a second and
-  // a half of it, so the camera, the light and the open frame answer the same step in the sound. It keeps its own
-  // cue where there is no such rise, or where the move would run its window into a neighbour's.
-  // The rise is the company's date, measured or placed, so the open frame and the camera never answer two dates.
-  // An older score with no lane of steps keeps its cue.
-  const rises=sheet.steps?risesOf(sheet).map(r=>r.at):[]
-  const placed:Moment[]=[]
-  sheet.lifts.forEach(({atMs,strength},i)=>{
-    const voice=plan.get(atMs)!, rise=nearest(rises,atMs,LAND_REACH_MS)
-    const clear=rise!==undefined&&rise-(placed[i-1]?.cueMs??-Infinity)>=apart&&(cues[i+1]??Infinity)-rise>=apart
-    placed.push(Object.freeze({atMs,strength,cueMs:clear?rise:cues[i]!,weight:voice.cueWeight,crest:voice.visitor}))
-  })
-  Object.freeze(placed)
+  const placed=timedLifts(sheet,sheet.steps?risesOf(sheet):[])
   moments.set(sheet,placed)
   return placed
 }

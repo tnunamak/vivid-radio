@@ -94,7 +94,7 @@ test("a waiting swimmer never comes back through the middle of the picture",()=>
   assert.equal(waiting(createSwimmers),0)
   assert.equal(waiting(createSwimmers,{x:4.6,y:0,z:0}),0)
   // Left to return on the other side as a lone swimmer does, the waiting swimmers cross the edge.
-  assert.ok(waiting(load(source.replace("const bound=company===null?wrap:within;","const bound=wrap;")).createSwimmers)>0)
+  assert.ok(waiting(load(source.replace("const bound=company===null&&waterShown(b)===0?cross:within;","const bound=wrap;")).createSwimmers)>0)
   // The adapter fades a swimmer by the school's own rule, and states no water of its own.
   const adapter=readFileSync("public/shoal.js","utf8")
   assert.ok(adapter.includes("j.range=control?1:sim.shown(b);")&&!adapter.includes("seed%3"))
@@ -107,6 +107,31 @@ test("a waiting swimmer never comes back through the middle of the picture",()=>
     assert.ok(at(half-WATER_EDGE)>0&&at(half-WATER_EDGE)<.3&&at(half-WATER_CLEAR)===1)
   }
   assert.ok(WATER_EDGE>WATER_SHUT&&WATER_EDGE<WATER_FADE&&WATER_CLEAR>=WATER_FADE+WATER_EDGE)
+})
+
+test("a transfer across a water boundary leaves both sides of the crossing invisible",()=>{
+  for(const axis of ["x","y","z"])for(const sign of [-1,1]){
+    const s=createSwimmers(2,0), origin={...zero}
+    s.spawn(0,{...zero,[axis]:16*sign},1)
+    s.spawn(1,zero,1)
+    s.prepare(1,origin,0)
+    const other=s.body(0)
+    assert.ok(shown(other)>0)
+    // Neither a large origin correction nor the first unmeasured frame
+    // should carry a still-visible neighbour to the far side of its box.
+    origin[axis]=-2*sign
+    s.step(origin,zero,0,0,{},()=>0)
+    assert.ok(other[axis]*sign>16)
+    assert.equal(shown(other),0)
+    origin[axis]=-4*sign
+    s.step(origin,zero,0,0,{},()=>0)
+    assert.ok(other[axis]*sign<0)
+    assert.equal(shown(other),0)
+    origin[axis]=-6*sign
+    s.step(origin,zero,0,0,{},()=>0)
+    assert.ok(other[axis]*sign<0)
+    assert.ok(shown(other)>0)
+  }
 })
 
 test("no swimmer jumps where it shows: not when the song lets it go, nor when the view follows another, nor when it follows none",()=>{
@@ -157,13 +182,14 @@ test("the company keeps its form whichever way the followed body goes, and keeps
     "if(going>COMPANY.underWay){way.x=velocity.x/going;way.y=velocity.y/going;way.z=velocity.z/going;}else{way.x=0;way.y=0;way.z=-1;}")
   assert.notEqual(ahead,source)
   assert.ok(atPlace(swim([[8,heard(1),{velocity:{x:4.6,y:0,z:0}}],[6,heard(1),{velocity:zero}]],load(ahead).createSwimmers),song(1),3.2,{right:true})<SCHOOL-1)
-  // A velocity that is no number reaches no swimmer but the followed one.
+  // A velocity that is no number must not poison the next checkpoint.
   for(const bad of [{x:Infinity,y:0,z:0},{x:NaN,y:0,z:-4}]){
     const sim=createSwimmers(4,0)
     for(let i=0;i<4;i++)sim.spawn(i,{x:i,y:0,z:0},1)
     sim.prepare(0,{x:0,y:0,z:0},1/60)
     sim.step({x:0,y:0,z:0},bad,0,1/60,heard(1),()=>.2)
-    for(let i=1;i<4;i++){const b=sim.body(i);assert.ok([b.x,b.y,b.z,b.vx,b.vy,b.vz].every(Number.isFinite))}
+    for(let i=0;i<4;i++){const b=sim.body(i);assert.ok([b.x,b.y,b.z,b.vx,b.vy,b.vz].every(Number.isFinite))}
+    createSwimmers(4,0).restore(sim.snapshot())
   }
   // A checkpoint carries the way the body had, and one from before the company restores to a body that faces ahead.
   const sim=createSwimmers(4,0), origin={x:0,y:0,z:0}
@@ -172,6 +198,11 @@ test("the company keeps its form whichever way the followed body goes, and keeps
   sim.prepare(0,origin,1/60);sim.step(origin,{x:4.6,y:0,z:0},0,1/60,heard(1),()=>.2)
   const kept=sim.snapshot(), again=createSwimmers(4,0)
   assert.deepEqual(JSON.parse(JSON.stringify(kept.heading)),{way:{x:1,y:0,z:0},side:{x:0,z:1}})
+  for(const bad of [{way:zero},{side:{x:0,z:0}},{side:{x:1,z:0}},{way:{x:2,y:0,z:0}}]){
+    const before=again.snapshot()
+    assert.throws(()=>again.restore({...kept,heading:{...kept.heading,...bad}}),/checkpoint/)
+    assert.deepEqual(again.snapshot(),before)
+  }
   again.restore(JSON.parse(JSON.stringify(kept)))
   sim.step(origin,zero,1/60,1/60,heard(1),()=>.2);again.step(origin,zero,1/60,1/60,heard(1),()=>.2)
   assert.deepEqual(again.snapshot(),sim.snapshot())

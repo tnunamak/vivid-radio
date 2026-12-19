@@ -3,6 +3,7 @@ import {test} from "node:test"
 import {labPatch,labPatchNames,replaySheet,snapshotDrives} from "./lab-patch.mjs"
 import {PATCHES} from "../../runtime/world/core/patch.mjs"
 import {reader} from "../../runtime/world/core/reading.mjs"
+import {momentsFor} from "../../runtime/world/core/direction.mjs"
 
 test("paired replays can change only the patch, while a checkpoint cannot",()=>{
   assert.equal(labPatch(undefined,undefined,false),"default")
@@ -32,6 +33,18 @@ test("the saved sheet restores its pulse and rejects another recording",()=>{
   assert.equal(reader(restored)(750).tap.phase,0)
   assert.throws(()=>replaySheet(saved,"b".repeat(64)),/same recording/)
   assert.throws(()=>replaySheet({...saved,pulse:{...saved.pulse,beats:[750,250]}},recording),RangeError)
+})
+
+test("rehearsing a saved take keeps the measured entrance, including its exact landing",()=>{
+  const recording="f".repeat(64)
+  const saved={version:1,recording,durationMs:18000,lifts:[{atMs:9200,strength:1}],
+    arc:Array.from({length:36},(_,i)=>[i<18?0:240,120,45,30]),
+    steps:{up:{at:[9040],size:[48]},down:{at:[16120],size:[9]}}}
+  assert.equal(momentsFor(saved)[0].cueMs,9040)
+  const replay=replaySheet(saved,recording)
+  assert.deepEqual(momentsFor(replay),momentsFor(saved))
+  assert.deepEqual(replay.steps,saved.steps)
+  assert.throws(()=>replaySheet({...saved,steps:{...saved.steps,up:{at:[18000],size:[48]}}},recording),RangeError)
 })
 
 test("drive traces capture per-tick source and event edges, not mutable frame references",()=>{

@@ -124,3 +124,25 @@ test("only the matching written attempt can supply a private premise after resta
   assert.equal(plan.premise,song.intent.premise);
   assert.equal(plan.pitch,0);
 });
+
+test("the station image keeps the optional lyric sketch off and fingerprints the writer in use",()=>{
+  const {readFileSync}=require("node:fs");
+  const image=readFileSync("Dockerfile","utf8").split(/^FROM /m).at(-1);
+  const server=readFileSync("server.js","utf8");
+  const config=server.slice(server.indexOf("const CONFIG ="),server.indexOf("const currentShift ="));
+  const setting=image.match(/\bJAM_SONGWRITER=(\S+)/)?.[1];
+  function producer(env) {
+    return require("node:vm").runInNewContext(config+"\n;({config:CONFIG,studioVersion,hostedVersion})",
+      {process:{env},path:require("node:path"),__dirname,require});
+  }
+  const base=producer({JAM_SONGWRITER:setting});
+  assert.equal(base.config.lyricSketch,false);
+  assert.equal(setting,"off");
+  const trial=producer({JAM_SONGWRITER:"on"});
+  assert.equal(trial.config.lyricSketch,true);
+  assert.equal(base.config.llmModel,trial.config.llmModel);
+  assert.equal(base.config.musicModel,trial.config.musicModel);
+  assert.notEqual(base.studioVersion,trial.studioVersion);
+  assert.equal(base.studioVersion,require("./studio-evidence").studioVersion({...trial.config,lyricSketch:false}));
+  assert.equal(producer({JAM_SONGWRITER:"on",LLM_MODEL:"other"}).config.lyricSketch,false);
+});

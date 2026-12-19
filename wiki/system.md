@@ -62,9 +62,23 @@ Two listeners hear the same lift at the same instant. They may meet it from diff
 
 The station does not know where any listener is in the world. A listener's browser asks for [`/api/state`](../server.js) on a timer and hears the room on a one-way stream at [`/api/room`](../room.js). It sends tunings, votes, reactions, likes and its presence. It sends nothing about the world. To change that is [a decision](decisions.md#10-build-no-machinery-before-something-needs-it), not a patch.
 
+## Personal playback
+
+A request on the live station steers the broadcast. Playing a [Library](../public/library.js) recording changes only what that listener hears. **Go live** rejoins the song at the shared position. A [playlist](../public/collection.js) plays once in the order chosen at Play, skips unavailable songs with a count, then returns to live. Likes, playlist membership and downloads are independent.
+
+Where Downloads is available, the listener chooses which public recordings to keep in this browser or installed app. Clearing storage or eviction can remove them. Private recordings stay out. Offline playback never joins the station. A saved link opens just that recording. An offline playlist plays its downloaded songs in order.
+
+Installing the app changes where it opens and can change which storage it sees. It cannot guarantee background playback. **Cast** sends live sound to a speaker. Direct audio casting needs the sender to hand off the next song. **Cast live TV** sends the live scene with music to a screen.
+
+## Starting from a sound
+
+The [private room](../private-access.js) that opens a draft must still be present at confirmation. Only recordings on the public shelf or in that same room can supply a sound. If one is missing, the whole request waits for a new selection. A playlist cannot grant access to a recording.
+
+The [private station](../private-stations.js) keeps a [small set of musical cues](../sound-seed.js) for this tuning. These come from the recording notes. They describe what the producer asked for. The listener can hear whether the recording delivered it. The new tuning takes no source titles, lyrics, prompts, links or recording IDs. Its note, queue and songs stay out of the shared broadcast.
+
 ## What must hold
 
-- Everyone hears the same recording at the same position. The station sets one [`startedAt`](../server.js) for an airing.
+- Everyone tuned in live hears the same recording at the same position. The station sets one [`startedAt`](../server.js) for an airing.
 - A hidden page stops drawing. The world checks [`document.hidden`](../public/world.js).
 - A late arrival, a seek or a missed frame needs no catching up. [`direction`](../world/direction.mts) is a function of the score and the audio time alone.
 - Shared musical decisions run without a browser. They live in [the world modules](../world/score.mts) and [`world:test`](../package.json) runs them.
@@ -72,6 +86,7 @@ The station does not know where any listener is in the world. A listener's brows
 - The seed never changes what the room hears.
 - A listener who leaves can lower the votes a skip needs. Only a vote can cause a skip. See [`skipVotes`](../skip-votes.js).
 - The studio rests when nobody is tuned in. See [`idleGraceMs`](../server.js).
+- The station image starts with the regular writer. The optional lyric sketch is off by default. Its setting contributes to the [recording’s producer version](../studio-evidence.js).
 - A recording carries the facts of how it was made through every replay. See [`producerVersion`](../server.js).
 - Each status the server reports has exactly one home on the studio map. [The map's test](../studio-map.test.mjs) holds this.
 - A changed script reaches a returning listener on their next load. The page's worker asks the network first and serves its stored copy only without a network or from a failing server. See [`respondWith`](../public/sw.js); [its test](../voyage.test.js) holds this.

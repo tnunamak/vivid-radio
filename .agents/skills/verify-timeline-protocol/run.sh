@@ -59,8 +59,13 @@ source_check "$scratch/server.hold-scratch.js" 1 hold-scratch
 grep -q SOURCE_IDLE_TIME_EATS_SONG "$scratch/source-hold-scratch.log"
 if grep -q SOURCE_TRIM_REMOVES_REFERENCED_MEDIA "$scratch/source-hold-scratch.log"; then exit 1; fi
 rm -- "$scratch/server.hold-scratch.js"
+# The retry handler must report the original missing counter, even when it catches the failure.
+scratch_copy "const completed = production.completed;" "const completed = missingProduction.completed;" "$scratch/server.counter-scratch.js"
+source_check "$scratch/server.counter-scratch.js" 2 counter-scratch
+grep -Fxq "Error: missingProduction is not defined" "$scratch/source-counter-scratch.log"
+rm -- "$scratch/server.counter-scratch.js"
 source_check "$repo/server.js" 0
 if grep -q SOURCE_NEWEST_METADATA_BLOCKS_PLAYABLE_FALLBACK "$scratch/source-none.log"; then exit 1; fi
 if grep -q SOURCE_TRIM_REMOVES_REFERENCED_MEDIA "$scratch/source-none.log"; then exit 1; fi
 if grep -q SOURCE_IDLE_TIME_EATS_SONG "$scratch/source-none.log"; then exit 1; fi
-echo "Source scratch cleared. The trim and idle-hold scratches proved their guards still bite."
+echo "Source scratch cleared. The trim, idle-hold and counter checks caught their intended failures."

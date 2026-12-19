@@ -11,7 +11,7 @@ const load=(filename,symbol)=>runInNewContext(readFileSync("public/"+filename+".
 const createSwimmers=load("swimmers","createSwimmers"),spacing=load("swimmers","shoalSpacing")
 const createPilot=load("pilot","createPilot"),createFrame=load("world-clock","createMusicFrame")
 const math={Vector3,Quaternion,Euler,MathUtils}
-const dt=1/60, position={x:0,y:0,z:0}, keys=["shoal.breath","motes.stir","lead.height"]
+const dt=1/60, position={x:0,y:0,z:0}, keys=["shoal.breath","motes.stir","lead.height","water.arrival","water.draw","water.register"]
 const observe=frame=>Object.fromEntries(Object.entries(snapshotDrives(frame)).filter(([name])=>keys.includes(name)))
 const live=(more={})=>({playing:true,mid:0,bass:0,beat:false,count:0,pulse:0,...more})
 function sheet(tempo=120,meter=4,offset=0){
@@ -93,7 +93,7 @@ test("density and register have score-time envelopes rather than tick memory",()
   assert.equal(out["shoal.breath"].source,null)
 })
 
-test("ten seconds of live fallback, calm, and legacy leave all three additions exactly at rest",()=>{
+test("ten seconds of live fallback, calm, and legacy leave all six additions exactly at rest",()=>{
   assert.deepEqual(DEFAULT.filter(row=>!keys.includes(row.drive)),CALM)
   assert.equal(patchFor("calm"),CALM)
   assert.ok(UNISON.every(row=>!keys.includes(row.drive)))

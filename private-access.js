@@ -31,8 +31,37 @@ function invite(dir) {
   return token;
 }
 
+// Room comparisons outlive a process, independently of invitations and sessions.
+// Publish a complete key once. A second opener must never replace the first.
+function comparisonKey(dir) {
+  const file = path.join(dir,'room-stamp.key');
+  if (!fs.existsSync(file)) {
+    fs.mkdirSync(dir,{recursive:true,mode:0o700});
+    const tmp = file + '.' + random();
+    const fd = fs.openSync(tmp,'wx',0o600);
+    try {
+      fs.writeFileSync(fd,crypto.randomBytes(32));
+      fs.fsyncSync(fd);
+      try {
+        fs.linkSync(tmp,file);
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error;
+      }
+    } finally {
+      fs.closeSync(fd);
+      fs.unlinkSync(tmp);
+    }
+  }
+  const key = fs.readFileSync(file);
+  if (key.length !== 32) throw Error('Invalid private room comparison key');
+  return key;
+}
+
 function installPrivate(app, dir, stations) {
   const api = express.Router();
+  // The stamp only detects room changes. The cookie still determines access.
+  const roomKey = comparisonKey(dir);
+  const stamp = room => crypto.createHmac('sha256',roomKey).update(room).digest('base64url');
   const inviteFile = path.join(dir,'invite.json');
   const session = path.join(dir,'owner.json');
   const opts = {path:'/', httpOnly:true, secure:true, sameSite:'strict'};
@@ -85,7 +114,7 @@ function installPrivate(app, dir, stations) {
     }
     next();
   });
-  api.get('/access',(_req,res)=>res.sendStatus(204));
+  api.get('/access',(req,res)=>res.set('X-Jam-Room',stamp(req.room)).sendStatus(204));
   api.post('/lock',(req,res)=>{
     if (req.room !== 'owner') return res.clearCookie(browser,opts).sendStatus(204);
     fs.unlinkSync(session);
@@ -93,11 +122,17 @@ function installPrivate(app, dir, stations) {
   });
   api.get('/',(req,res)=>{
     const data=stations.snapshot(req.room);
-    res.json({...data,browserRoom:req.room!=='owner'});
+    res.set('X-Jam-Room',stamp(req.room)).json({...data,browserRoom:req.room!=='owner'});
   });
-  api.post('/',(req,res)=>res.status(201).json(stations.create(req.body,req.room)));
+  function sameRoom(req,res,next) {
+    const draft = req.get('X-Jam-Room');
+    if ((req.body?.from !== undefined || draft !== undefined) && draft !== stamp(req.room))
+      return res.status(412).json({error:'Open the request again in the current private room.'});
+    next();
+  }
+  api.post('/',sameRoom,(req,res)=>res.status(201).json(stations.create(req.body,req.room)));
   api.post('/:id/presence',(req,res)=>{ stations.presence(req.params.id,req.room); res.sendStatus(204); });
-  api.post('/:id',(req,res)=>{ stations.retune(req.params.id,req.body,req.room); res.sendStatus(204); });
+  api.post('/:id',sameRoom,(req,res)=>{ stations.retune(req.params.id,req.body,req.room); res.sendStatus(204); });
   api.delete('/:id',(req,res)=>{ stations.remove(req.params.id,req.room); res.sendStatus(204); });
   for (const type of ['cover','audio']) api.get('/:id/'+type+'/:track',(req,res)=>{
     const file = stations.file(req.params.id,req.params.track,type,req.room);
@@ -106,7 +141,7 @@ function installPrivate(app, dir, stations) {
   });
   api.use((err,req,res,next)=>{
     if (res.headersSent) return next(err);
-    const status = [400,404,409,416].includes(err.status) ? err.status : 500;
+    const status = [400,404,409,413,416].includes(err.status) ? err.status : 500;
     res.status(status).json({error:status===409?'Station limit reached. Remove one to make room.':
       status===400?'Check the name and request.':'Private station unavailable.'});
   });

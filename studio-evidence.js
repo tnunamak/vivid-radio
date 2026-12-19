@@ -9,7 +9,7 @@ const digest = data => createHash("sha256").update(data).digest("hex");
 // resolution. Never include credentials, listeners, the queue or mutable state.
 function studioVersion({musicModel,llmModel,reasoningEffort,lyricSketch}, read = name => fs.readFileSync(path.join(__dirname,name))) {
   const inputs = ["server.js","render-lane.js","private-stations.js","studio-log.js","writer-route.js","director.js","music-research.js","reference-search.js",
-    "rotation.js","song-form.js","renderer-profile.js","mastering.js","lyric-alignment.js","lyric-timing.js",
+    "rotation.js","sound-seed.js","song-form.js","renderer-profile.js","mastering.js","lyric-alignment.js","lyric-timing.js",
     "data/style-index.json","data/taste.json"];
   const hashes = inputs.map(name => [name,digest(read(name))]);
   return "jam-" + digest(JSON.stringify([hashes,musicModel,llmModel,reasoningEffort,lyricSketch])).slice(0,16);

@@ -161,3 +161,33 @@ test("control-wheel prevents page zoom and the installed hand module shares the 
   assert.match(source,/import\("\/hand\.js\?v=55"\)/);
   assert.match(readFileSync("public/sw.js","utf8"),/"\/hand\.js\?v=55"/);
 });
+
+test("the water accepts an edge tap after a scrub without stealing a focused range's keys",()=>{
+  const events=new Map(),passes=[]
+  const listen=(name,fn)=>events.set(name,fn)
+  const canvas={addEventListener:listen,getBoundingClientRect:()=>({left:17,width:360})}
+  const audio={currentTime:2.2,paused:false,seeking:false}
+  let modal=false,focused="range",on=true,paired=false
+  const world={audio,document:{querySelector:()=>modal,activeElement:{matches:s=>s==="input[type=range]"?focused==="range":!!focused}},
+    window:{addEventListener:listen},player:{joined:true},$:()=>({hidden:true}),
+    canvas,clock:{audioTime:t=>t},lost:false,viewDirty:false,host:{relay:{steeringTouch:()=>paired}},
+    pointSample:(_kind,e)=>({pointer:e.pointerType}),relayInput:()=>on,
+    relaySource:{read:()=>({sheet:{recording:"known"}})},passing:{recording:()=>"known",
+      press:(side,input)=>{passes.push([side,input]);return true}}}
+  const focus=source.slice(source.indexOf("  function canFly("),source.indexOf("  function eventPoint("))
+  const input=source.slice(source.indexOf("  function passLight("),source.indexOf('  window.addEventListener("keyup"'))
+  runInNewContext(focus+input,world)
+  const tap=(x,primary=true)=>events.get("pointerdown")({type:"pointerdown",target:canvas,clientX:x,pointerType:"touch",button:0,isPrimary:primary})
+  const key=()=>events.get("keydown")({type:"keydown",code:"KeyJ",preventDefault(){}})
+  tap(18);key()
+  assert.deepEqual(passes,[["left","touch"]])
+  modal=true;tap(376);modal=false
+  focused="text";tap(376)
+  focused="range";on=false;tap(376);on=true
+  audio.seeking=true;tap(376);audio.seeking=false
+  tap(376,false)
+  assert.equal(passes.length,1)
+  paired=true;tap(376,false)
+  focused=null;key()
+  assert.deepEqual(passes,[["left","touch"],["right","touch"],["left","key"]])
+})

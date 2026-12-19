@@ -1,0 +1,27 @@
+/* Keep the station's real dock, volume and listening options under the school. */
+body.inGame :is(.shell .brandbar,.shell .porthole,#roomCount,#rising,#lensBtn) { display:none }
+#radioGame {
+  --paper:var(--ivory); --foam:#b2ffe3; --line:#a7cece40; --mist:var(--muted);
+  --edge:clamp(16px,4vw,64px); --gameFloor:calc(var(--dock) + 70px);
+  color:var(--paper); font:16px/1.45 system-ui;
+}
+#radioGame [hidden] { display:none !important }
+#radioGame #gameTop { right:max(64px,var(--edge)) }
+#radioGame #gameTop .right { display:flex; align-items:center; gap:12px }
+:where(#radioGame) :where(#gameTop,#guide) button {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  min-height:44px; background:none; color:inherit; padding:0; border:0;
+  font-family:system-ui; font-weight:550; cursor:pointer;
+}
+#radioGame #guide {
+  margin:0 0 0 auto; width:min(480px,100%); max-width:none; max-height:100%; height:100%;
+  color:var(--paper); background:#071728fa; border:0; padding:0 24px 32px; overscroll-behavior:contain;
+}
+#radioGame #guide::backdrop { background:#03071599 }
+#guide .slim { display:flex; justify-content:space-between; align-items:center; position:sticky; top:0; background:#071728; padding:12px 0 }
+#guide .icon { width:44px }
+#guide .icon svg { width:22px }
+#guide summary { cursor:pointer; padding:14px 0 }
+@media(max-width:430px) and (min-height:546px) {
+  #radioGame #compass { top:calc(env(safe-area-inset-top) + 52px) }
+}

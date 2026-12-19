@@ -33,7 +33,7 @@ function trace(input){
   }
   return frames
 }
-const digest=frames=>createHash("sha256").update(JSON.stringify(frames.map(({drive})=>Object.fromEntries(Object.entries(drive).filter(([id])=>!["company.presence","place.turn","company.rise","company.heartbeat","company.drive","company.tone","soloist.arrive","soloist.swell"].includes(id)))))).digest("hex")
+const digest=frames=>createHash("sha256").update(JSON.stringify(frames.map(({drive})=>Object.fromEntries(Object.entries(drive).filter(([id])=>!["company.presence","place.turn","company.rise","company.heartbeat","company.drive","company.tone","water.arrival","water.draw","water.register","soloist.arrive","soloist.swell"].includes(id)))))).digest("hex")
 const peaks=frames=>frames.filter(({value},i)=>i>0&&i+1<frames.length&&value>.8&&value>=frames[i-1].value&&value>frames[i+1].value)
 const maxStep=frames=>Math.max(...frames.slice(1).map(({value},i)=>Math.abs(value-frames[i].value)))
 

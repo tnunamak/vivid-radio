@@ -21,7 +21,7 @@ const bind=(sheet,timings,places)=>{
   const read=reader(sheet), observe=cast(sheet,timings,places)
   return t=>observe(t,read(t))
 }
-const existing=Object.keys(DRIVES).filter(id=>!["soloist.arrive","soloist.swell","company.presence","place.turn","company.rise","company.heartbeat","company.drive","company.tone","pace"].includes(id))
+const existing=Object.keys(DRIVES).filter(id=>!["soloist.arrive","soloist.swell","company.presence","place.turn","company.rise","company.heartbeat","company.drive","company.tone","water.arrival","water.draw","water.register","pace"].includes(id))
 test("old DEFAULT drives match the exact base across a played recording without a peak",()=>{
   const sheet=input(), read=reader(sheet), at=bind(sheet), out=blank(), step=play(DEFAULT)
   const hash=createHash("sha256")
@@ -601,9 +601,16 @@ const lightOwners=(world,voyage)=>{
     if(from>=0&&to>from)c=c.map(x=>x*light(colour)/Math.max(light(c),1e-5))
     worst=Math.max(worst,Math.abs(light(c)/light(colour)-1))
   }
-  return {steps:steps.length,unknown,worst,
+  // Grain in a nearly black lens can push just the green channel below
+  // zero. A negative light restored through a positive epsilon turns it
+  // into an isolated green spark.
+  const floor=rows.indexOf("col=max(col,vec3(0.));")
+  const shadow=[.002,-.003,.005].map(x=>floor>=0&&floor<from?Math.max(0,x):x)
+  const tint=steps.reduce((c,step)=>step.colour(c),shadow)
+  const shadowPeak=Math.max(...tint.map(x=>x*light(shadow)/Math.max(light(tint),1e-5)))
+  return {steps:steps.length,unknown,worst,shadowPeak,
     dated:/uArc\.value\.set\(arc\?\.build\?\?0,arc\?\.after\?\?0,\(intent\?\.migration\?\.release\?\?0\)\*[\d.]+,\(arc\?\.harmonic\?\?0\)\*[\d.]+\);/.test(world),
-    framed:/function compose\(camera,target,flow,fill=1\)/.test(voyage)&&!/const quiet=[^\n]*arc/.test(voyage)}
+    framed:/function compose\(camera,target,flow,fill=1,schoolFocus=0\)/.test(voyage)&&!/const quiet=[^\n]*arc/.test(voyage)}
 }
 test("the slow contour never changes the light of a pixel, whatever its colour: it only colours it",()=>{
   const world=readFileSync("public/world.js","utf8"), voyage=readFileSync("public/voyage.js","utf8")
@@ -611,8 +618,11 @@ test("the slow contour never changes the light of a pixel, whatever its colour: 
   assert.equal(kept.steps,3)
   assert.deepEqual(kept.unknown,[])
   assert.ok(kept.worst<1e-9,String(kept.worst))
+  assert.ok(kept.shadowPeak<.01,String(kept.shadowPeak))
+  assert.ok(lightOwners(world.replace("col=max(col,vec3(0.));",""),voyage).shadowPeak>.1)
   assert.ok(kept.dated)
   assert.ok(kept.framed)
+  assert.ok(!lightOwners(world,voyage.replace("const quiet=","const quiet=arc.build+")).framed)
   // Broken examples. Without the light given back, a strongly coloured pixel gains or loses more than a tenth.
   const loose=lightOwners(world.replace("col*=kept/max(luminance(col),1e-5);",""),voyage)
   assert.ok(loose.worst>.1,String(loose.worst))
@@ -625,7 +635,7 @@ test("the slow contour never changes the light of a pixel, whatever its colour: 
   assert.equal(after.unknown.length,1)
   const mixed=lightOwners(world.replace("(intent?.migration?.release??0)*.8,(arc?.harmonic??0)*.28","(intent?.migration?.release??0)*.8+(arc?.harmonic??0)*.28,0"),voyage)
   assert.equal(mixed.dated,false)
-  assert.equal(lightOwners(world,voyage.replace("function compose(camera,target,flow,fill=1)","function compose(camera,target,arc,flow,fill=1)")).framed,false)
+  assert.equal(lightOwners(world,voyage.replace("function compose(camera,target,","function compose(camera,target,arc,")).framed,false)
 })
 
 // One mark for each tapped beat: zero is a beat with no low hit, and any other number is the strength of the hit on it.

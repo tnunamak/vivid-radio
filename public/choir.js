@@ -1,15 +1,16 @@
 // One folded sheet topology, two independent populations. Local coordinates
 // are in units of the crossing radius. No camera-facing billboards.
-window.makeChoir = function(THREE,scene){
+window.makeChoir = function(THREE,scene,schoolFocus={value:0}){
   const center=new THREE.Vector3(), axis=new THREE.Vector3()
   const shared={
-    root:{value:center},course:{value:axis},song:{value:new THREE.Vector4()},
+    schoolFocus,root:{value:center},course:{value:axis},song:{value:new THREE.Vector4()},
     phrase:{value:new THREE.Vector4()},bands:{value:new THREE.Vector2()}
   }
   const common=`
     uniform vec3 root,course;
     uniform vec4 song,phrase;
     uniform vec2 bands;
+    uniform float schoolFocus;
     varying vec3 localP,eye;
     varying vec2 surface;
     varying float light,mask,role;
@@ -148,7 +149,7 @@ window.makeChoir = function(THREE,scene){
           vec3 col;
           ${surface}
           float fade=smoothstep(1.,6.,length(eye))*(1.-smoothstep(52.,82.,length(eye)));
-          gl_FragColor=vec4(col,mask*fade);
+          gl_FragColor=vec4(col*(1.-.42*schoolFocus),mask*fade*(1.-.62*schoolFocus));
         }
       `
     })

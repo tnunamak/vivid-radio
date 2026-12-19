@@ -4,6 +4,11 @@ COPY package.json package-lock.json ./
 RUN npm ci --include=dev
 COPY world ./world
 RUN ./node_modules/.bin/tsc -p world
+COPY public ./public
+COPY scripts/radio/assets.mjs scripts/radio/image.mjs ./scripts/radio/
+COPY scripts/session/modules.mjs scripts/session/game.mjs scripts/session/helm.mjs scripts/session/current.mjs scripts/session/course.mjs scripts/session/circuit.mjs scripts/session/memory.mjs scripts/session/game.html scripts/session/game.css ./scripts/session/
+ARG JAM_PLAY_ALONG=1
+RUN node scripts/radio/image.mjs runtime/player "$JAM_PLAY_ALONG"
 
 FROM node:22-alpine
 
@@ -13,13 +18,14 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY --from=score-build /app/runtime/world/core ./runtime/world/core
-COPY private-stations.js private-access.js render-lane.js mastering.js renderer-profile.js song-form.js rotation.js studio-evidence.js recording-score.js recording-score-worker.js recording-pulse.js server.js writer-route.js studio-log.js catalog.js room.js tv.js director.js music-research.js reference-search.js skip-votes.js lyric-alignment.js lyric-timing.js moments.js ./
+COPY private-stations.js sound-seed.js private-access.js render-lane.js mastering.js renderer-profile.js song-form.js rotation.js studio-evidence.js recording-score.js recording-score-worker.js recording-pulse.js server.js writer-route.js studio-log.js catalog.js room.js tv.js director.js music-research.js reference-search.js skip-votes.js lyric-alignment.js lyric-timing.js moments.js ./
 COPY scripts/eval/recording.cjs ./scripts/eval/recording.cjs
-COPY public ./public
+COPY --from=score-build /app/runtime/player ./public
 COPY data ./data
 
 ENV PORT=3000 \
     DATA_DIR=/data \
+    JAM_SONGWRITER=off \
     NODE_ENV=production
 
 VOLUME /data

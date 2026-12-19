@@ -5,9 +5,9 @@ import ts from "typescript"
 // Classic scripts share a global scope in production. Check each in isolation
 // so an accidental read of a player variable fails before the browser run.
 for (const [file, allowed] of [
-  ["public/jellyfish.js", []],
+  ["public/jellyfish.js", []], ["public/relay-school.js", []],
   ["public/chase.js", []], ["public/look.js", []],
-  ["public/world.js", ["THREE", "createChase", "createLook", "createVoyage", "createJellyfish", "createTrail", "createShoal",
+  ["public/world.js", ["THREE", "createRelaySchool", "createChase", "createLook", "createVoyage", "createJellyfish", "createTrail", "createShoal",
     "createStick", "createIdleGuide", "createWorldClock", "createRhythm", "createMusicFrame", "createPatchCue", "carryBootDrives", "jellyStroke"]]
 ]) {
   test(file+" reads only its declared collaborators and browser globals", () => {

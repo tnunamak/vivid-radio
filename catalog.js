@@ -8,11 +8,37 @@ function owner(listener) {
     ? createHash("sha256").update(listener).digest("hex") : null;
 }
 
+// The live start and newest-first history take precedence over older broadcasts
+// saved when a recording left rotation. A retune can also save an unheard song.
+function broadcastLookup({ current, queue, history, lastAir }) {
+  const recent = new Map();
+  const queuedOrSaved = new Set(queue);
+  if (Number.isFinite(current?.startedAt)) recent.set(current.id, current.startedAt);
+  for (const entry of history) {
+    if (entry.savedBeforeAir === true) queuedOrSaved.add(entry.id);
+    if (Number.isFinite(entry.airedAt) && !recent.has(entry.id))
+      recent.set(entry.id, entry.airedAt);
+  }
+  return id => {
+    const at = recent.get(id) ?? lastAir?.[id];
+    if (Number.isFinite(at)) return at;
+    // Null means unplayed. Omit the date when legacy history cannot tell us.
+    return queuedOrSaved.has(id) ? null : undefined;
+  };
+}
+
 // Only the active broadcast needs a short history. The library indexes
 // compact search fields and reads complete lyrics only for the requested page.
 function installCatalog(app,dir,getState,trackInfo,recordDirectory,save) {
   const index=new Map();
   let lastScan=-Infinity;
+  // A saved reference can outlive an archive entry. Check the same public
+  // media as the catalog, even when the search index is still warm.
+  function recording(id) {
+    if (!valid(id)) return null;
+    const t=trackInfo(id);
+    return t?.file && fs.existsSync(path.join(recordDirectory(id),t.file)) ? t : null;
+  }
   function refresh() {
     if(Date.now()-lastScan<15000 && (!getState().current || index.has(getState().current.id)))return;
     lastScan=Date.now();
@@ -21,10 +47,16 @@ function installCatalog(app,dir,getState,trackInfo,recordDirectory,save) {
       if(!fs.existsSync(base))continue;
       for(const id of fs.readdirSync(base)){
         if(!valid(id)||index.has(id))continue;
-        const t=trackInfo(id);
-        if(!t?.file || !fs.existsSync(path.join(recordDirectory(id),t.file)))continue;
-        const text=[t.title,t.tags,t.caption,...(t.templates||[]).map(r=>r.artist)].join(" ").toLowerCase();
-        index.set(id,{id,text,studioVersion:t.studioVersion || "legacy",created:Date.parse(t.createdAt)||fs.statSync(path.join(recordDirectory(id),"meta.json")).mtimeMs});
+        const t=recording(id);
+        if(!t)continue;
+        const credits = [t.templates, t.references].flatMap(items =>
+          Array.isArray(items) ? items.flatMap(r => [r?.artist, r?.title]) : []);
+        const text = [t.title, t.tags, t.caption, t.libraryTags, t.libraryCatalogGenre, ...credits]
+          .join(" ").toLowerCase();
+        const created = Date.parse(t.createdAt);
+        const sortFallback = Number.isFinite(created) ? created
+          : fs.statSync(path.join(recordDirectory(id), "meta.json")).mtimeMs;
+        index.set(id, { id, text, studioVersion: t.studioVersion || "legacy", sortFallback });
       }
     }
   }
@@ -35,21 +67,41 @@ function installCatalog(app,dir,getState,trackInfo,recordDirectory,save) {
   app.get("/api/library",(req,res)=>{
     const s=getState(),q=String(req.query.q||"").trim().toLowerCase().slice(0,200);
     const sort=req.query.sort, liked=new Set(mine(req.get("X-Jam-Listener")));
+    const broadcastAt = broadcastLookup(s);
+    const details = id => ({ id, likeCount: s.likes[id] || 0, liked: liked.has(id), airedAt: broadcastAt(id) });
+
+    // An explicit recording choice survives changes to Recent, the live song
+    // and the queue. Read the public recording directly, including fresh files
+    // not in the search index yet. Missing audio leaves a gap for the caller.
+    if (req.query.ids !== undefined) {
+      const ids = typeof req.query.ids === "string" ? req.query.ids.split(",") : [];
+      if (!ids.length || ids.length > 50 || !ids.every(valid) || new Set(ids).size !== ids.length)
+        return res.status(400).json({ error: "Invalid recording list" });
+      const tracks = ids.flatMap(id => {
+        const t = recording(id);
+        if (t?.id !== id) return [];
+        return [{ ...t, ...details(id) }];
+      });
+      return res.set("Cache-Control","private, no-store").json({ total: tracks.length, tracks });
+    }
     const offset=Math.max(0,parseInt(req.query.offset,10)||0);
     const limit=Math.max(1,Math.min(50,parseInt(req.query.limit,10)||30));
     refresh();
-    const aired=new Map();
-    for(const h of s.history)if(!aired.has(h.id))aired.set(h.id,h.airedAt);
-    const rows=[];
-    for(const {id,text,created,studioVersion} of index.values()){
-      if(req.query.studioVersion && req.query.studioVersion !== studioVersion)continue;
-      if(!text.includes(q) || (sort==="liked" ? !liked.has(id) : id===s.current?.id || s.queue.includes(id)))continue;
-      rows.push({id,likeCount:s.likes[id]||0,liked:liked.has(id),airedAt:aired.get(id)||s.lastAir?.[id]||created});
+    const rows = [];
+    for (const { id, text, sortFallback, studioVersion } of index.values()) {
+      if (req.query.studioVersion && req.query.studioVersion !== studioVersion) continue;
+      if (!text.includes(q)) continue;
+      const visible = sort === "liked" ? liked.has(id) : id !== s.current?.id && !s.queue.includes(id);
+      if (!visible) continue;
+      const row = details(id);
+      row.sortAt = row.airedAt ?? sortFallback;
+      rows.push(row);
     }
-    rows.sort((a,b)=>(sort==="popular" && b.likeCount-a.likeCount)||b.airedAt-a.airedAt||a.id.localeCompare(b.id));
-    const tracks=rows.slice(offset,offset+limit).flatMap(row=>{
-      const t=trackInfo(row.id);
-      return t ? [{...t,...row}] : [];
+    rows.sort((a, b) => (sort === "popular" && b.likeCount - a.likeCount)
+      || b.sortAt - a.sortAt || a.id.localeCompare(b.id));
+    const tracks = rows.slice(offset, offset + limit).flatMap(({ sortAt, ...row }) => {
+      const t = trackInfo(row.id);
+      return t ? [{ ...t, ...row }] : [];
     });
     res.set("Cache-Control","private, no-store").json({total:rows.length,tracks});
   });
@@ -82,6 +134,6 @@ function installCatalog(app,dir,getState,trackInfo,recordDirectory,save) {
     }
     res.json({likes:s.likes[id]||0,liked});
   });
-  return {mine};
+  return {mine,recording};
 }
 module.exports={installCatalog};

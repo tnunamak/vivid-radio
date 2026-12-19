@@ -7,13 +7,15 @@ One word for one idea. Each word links to the code that defines it. When the cod
 | Word | Meaning | Defined in |
 | --- | --- | --- |
 | Station | The one public broadcast. Every listener gets the same answer from it. | [`/api/state`](../server.js) |
-| Tuning | A listener's note about what the station should play. The newest tuning sets the course for everyone. To retune is to send one. | [`/api/retune`](../server.js) |
+| Tuning | A listener's note about what a station should play. Retuning the live station changes the music for everyone tuned in. A private tuning stays in its room. | [`/api/retune`](../server.js) |
 | Route | One of the sounds a tuning asks for. The station takes turns so that no requested sound is starved. | [`chooseRoute`](../rotation.js) |
 | Recording | One finished song: the mastered audio and the facts of how it was made. | [`producerVersion`](../server.js) |
 | Airing | One playing of a recording on the shared clock. Its start time is the same for everyone. | [`startedAt`](../server.js) |
 | Queue | Recordings that are finished and waiting to air. | [`queueTarget`](../server.js) |
 | Encore | A recording the room liked that returns to the air. | [`encore`](../server.js) |
-| The Wake | The station's past recordings, shown as a river of jellies that wear their covers. | [`the Wake`](../public/index.html) |
+| Library | Where a listener searches public recordings, finds likes and plays songs again. | [`jamLibrary`](../public/library.js) |
+| Playlist | An ordered selection of public recordings saved in this browser. Each song appears once. | [`openPlaylists`](../public/collection.js) |
+| Reference list | A named set of song credits a listener can draw on in a shared request. | [`/api/listeners`](../server.js) |
 
 ## The room
 
@@ -36,7 +38,7 @@ One word for one idea. Each word links to the code that defines it. When the cod
 | Director | The part that reads a tuning and decides what to make. | [`interpret`](../director.js) |
 | Master | The final audio of a recording. Everything a listener hears or sees comes from it. | [`masterAudio`](../mastering.js) |
 | Evidence | What the studio saves about how a recording was made, so a result can be traced to its cause. | [`saveEvidence`](../studio-evidence.js) |
-| Private station | A station that belongs to the owner alone, apart from the public one. | [`createStations`](../private-stations.js) |
+| Private station | A station with its own tuning and queue, available only in its private room. | [`createStations`](../private-stations.js) |
 
 ## The music as the world reads it
 

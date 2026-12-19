@@ -75,6 +75,7 @@
     // Snap measured anchors, never estimated starts. A cue may not leap over
     // either neighbor already placed by the lyric timeline.
     for (const {i, seconds} of anchors) {
+      result[i].measured = true;
       const floor = i ? result[i - 1].start : -Infinity;
       const ceiling = result[i + 1]?.start ?? end;
       const within = ms => Number.isFinite(ms) && ms >= 0 && ms / (durationSec * 1000) > floor && ms / (durationSec * 1000) < ceiling;

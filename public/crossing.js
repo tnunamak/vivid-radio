@@ -1,9 +1,9 @@
 // The score owns time. The crossing chooses a place once, before it becomes
 // visible. Turning the camera or switching riders cannot drag it around.
-window.createCrossing = function(THREE,scene){
+window.createCrossing = function(THREE,scene,schoolFocus){
   const V=THREE.Vector3, anchor=new V(), ahead=new V(), lateral=new V()
   const center=new V(), axis=new V()
-  const choir=window.makeChoir?.(THREE,scene)
+  const choir=window.makeChoir?.(THREE,scene,schoolFocus)
   const event={center,axis,radius:0,variation:0,age:0,attack:0,brilliance:0,strength:0,presence:0,gather:0,release:0}
   let id=null, lastAge=-Infinity
   const wave=new THREE.Vector4(), color=new THREE.Vector4()

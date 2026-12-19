@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { soundSeed } = require("./sound-seed");
 
 const ID = /^[a-f0-9]{16}$/;
 const MAX_NAME = 80;
@@ -19,7 +20,7 @@ function problem(status, message) {
   return error;
 }
 
-function createStations({ dir, limit, produce, now = Date.now }) {
+function createStations({ dir, limit, produce, publicTrack = () => null, now = Date.now }) {
   if (typeof dir !== "string" || !dir || typeof produce !== "function") throw new TypeError("dir and produce are required");
   if (!Number.isInteger(limit) || limit < 1) throw new TypeError("limit must be a positive integer");
 
@@ -48,7 +49,7 @@ function createStations({ dir, limit, produce, now = Date.now }) {
   function persisted(s) {
     return {
       id: s.id, name: s.name, text: s.text, kind: s.kind, at: s.at, room:s.room, touched:s.touched,
-      revision: s.revision, attempts: s.attempts, nextDue: s.nextDue,
+      seed: s.seed, revision: s.revision, attempts: s.attempts, nextDue: s.nextDue,
       cursorAt: s.cursorAt, tracks: s.tracks.filter(validTrack),
     };
   }
@@ -65,7 +66,7 @@ function createStations({ dir, limit, produce, now = Date.now }) {
       const s = {
         room:item.room ?? "owner", touched:item.touched || now(),
         id: item.id, name: item.name.slice(0, MAX_NAME), text: item.text.slice(0, MAX_TEXT),
-        kind: item.kind, at: Number(item.at) || now(), revision: Number(item.revision) || 0,
+        kind: item.kind, seed: item.seed, at: Number(item.at) || now(), revision: Number(item.revision) || 0,
         attempts: Number(item.attempts) || 0, nextDue: Number(item.nextDue) || 0,
         cursorAt: Number(item.cursorAt) || 0, tracks: item.tracks.filter(validTrack).slice(-MAX_TRACKS),
         lastPresence: 0, job: null, deleted: false,
@@ -207,8 +208,12 @@ function createStations({ dir, limit, produce, now = Date.now }) {
       // and its tuning immediately before the expensive producer starts.
       if (!stillWanted()) return null;
       return produce({
-        station: { id: picked.id, text: picked.text, kind: picked.kind, at: picked.at },
-        recent: picked.tracks.slice().reverse().slice(0, 8).map((x) => ({ ...x })),
+        station: { id: picked.id, text: picked.text, kind: picked.kind, at: picked.at,
+          ...(picked.seed ? {seed:picked.seed} : {}) },
+        // The workshop keys earlier ideas by listener note. Reconstruct it
+        // only for this revision, without saving the note beside every take.
+        recent: picked.tracks.filter(track => track.revision === revision)
+          .slice(-8).reverse().map(track => ({ ...track, directive: picked.text })),
         dir, id: trackId, signal: controller.signal, stage, coverReady, stillWanted,
       });
     }).then((result) => {
@@ -286,14 +291,42 @@ function createStations({ dir, limit, produce, now = Date.now }) {
   const heartbeat = setInterval(safeTick, HEARTBEAT_MS);
   heartbeat.unref?.();
 
+  // Validate the whole selection before looking up media or changing a
+  // station. A failed lookup must never change the meaning to "free choice".
+  function tuning(input, kind, room) {
+    const from = input?.from;
+    if (input?.text !== undefined && typeof input.text !== "string") throw problem(400,"Invalid text");
+    const text = input?.text?.trim() || (from !== undefined ? "More like this" : "");
+    if (!text || text.length > MAX_TEXT) throw problem(400, `text must be 1–${MAX_TEXT} characters`);
+    if (from === undefined) return {text};
+    if (kind !== "station" || !Array.isArray(from) || !from.length || from.length > 100)
+      throw problem(400,"Select 1–100 recordings");
+    const seen = new Set();
+    for (const ref of from) {
+      if (!ref || typeof ref.track !== "string" || !ID.test(ref.track) ||
+          (Object.hasOwn(ref,"station") && (typeof ref.station !== "string" || !ID.test(ref.station))) ||
+          Object.keys(ref).some(k => k !== "track" && k !== "station")) throw problem(400,"Invalid recording");
+      const key = (ref.station || "") + "/" + ref.track;
+      if (seen.has(key)) throw problem(400,"Duplicate recording");
+      seen.add(key);
+    }
+    const recordings = from.map(({station,track}) => {
+      if (!station) return publicTrack(track);
+      if (!file(station,track,"audio",room)) return null;
+      return owned(station,room).tracks.find(t=>t.id===track);
+    });
+    const seed = recordings.every(Boolean) && soundSeed(recordings);
+    if (!seed) throw problem(404,"Recording unavailable");
+    return {text,seed};
+  }
+
   function create(input, room="owner") {
     if (!input || typeof input !== "object") throw problem(400, "Invalid private session");
     const kind = input.kind;
     if (!(["station", "song"].includes(kind))) throw problem(400, "kind must be station or song");
-    const text = typeof input.text === "string" ? input.text.trim() : "";
     const name = typeof input.name === "string" ? input.name.trim() : "";
-    if (!text || text.length > MAX_TEXT) throw problem(400, `text must be 1–${MAX_TEXT} characters`);
     if (name.length > MAX_NAME) throw problem(400, `name must be at most ${MAX_NAME} characters`);
+    const {text,seed} = tuning(input,kind,room);
     // Reclaim abandoned browser rooms only when a new slot is needed.
     if (stations.size >= limit) for (const s of stations.values()) {
       if (reclaimable(s,room))
@@ -303,7 +336,7 @@ function createStations({ dir, limit, produce, now = Date.now }) {
     const id = crypto.randomBytes(8).toString("hex");
     const s = {
       id, room, touched:now(), name: name || (kind === "station" ? "Private station" : "Private song"),
-      text, kind, at: now(), revision: 0, attempts: 0, nextDue: 0, cursorAt: 0,
+      text, seed, kind, at: now(), revision: 0, attempts: 0, nextDue: 0, cursorAt: 0,
       tracks: [], lastPresence: 0, job: null, deleted: false,
     };
     stations.set(id, s);
@@ -317,9 +350,9 @@ function createStations({ dir, limit, produce, now = Date.now }) {
     const s = owned(id,room);
     if (!s) throw problem(404, "Private session not found");
     if (s.kind === "song" && s.tracks.length) throw problem(409, "This one-off song is already complete");
-    const text = typeof input?.text === "string" ? input.text.trim() : "";
-    if (!text || text.length > MAX_TEXT) throw problem(400, `text must be 1–${MAX_TEXT} characters`);
+    const {text,seed} = tuning(input,s.kind,room);
     s.text = text;
+    s.seed = seed;
     s.at = now();
     s.revision++;
     s.attempts = 0;

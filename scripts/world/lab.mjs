@@ -150,7 +150,7 @@ try {
     }
     window.requestAnimationFrame=()=>1
   },{n:seed,tier,variant})
-  await page.goto("https://world.invalid/"+(orchard ? "?world=orchard&seed="+seed : ""))
+  await page.goto("https://world.invalid/?"+(orchard?"world=orchard&":"")+"seed="+seed)
   if(errors.length)throw Error(errors.join("\n"))
   if(orchard)await page.waitForFunction(()=>!!window.rig,null,{polling:50,timeout:10000})
   if(orchard && !await page.evaluate(()=>!!window.rig?.scene.getObjectByName("orchard haze")))throw Error("Orchard failed to mount")

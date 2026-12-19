@@ -1106,3 +1106,306 @@ test("an unmarked fusion stays eligible and an explicit override wins on every t
     recent.unshift(plan);
   }
 });
+
+test("private ordered returns keep the selected sound and check whose story the lyrics tell", async()=>{
+  const {interpretPrivate} = require("./director");
+  const note = "Alternate choir and solo, starting with choir. A different witness every song.";
+  const voices = ["choir","solo"];
+  const songOrder = {scope:"songs",rule:"alternate",turns:voices,cue:"Alternate",start:"listed"};
+  const distinctViewpoints = "A different witness every song";
+  const choices = [{brief:"layered street choir",turn:voices[0],voice:"sung"},
+    {brief:"one unaccompanied singer",turn:voices[1],voice:"sung"}, {brief:"optional duet",voice:"sung"}];
+  const answer = {routes:choices, essentials:"Switch leads.",songOrder:{...songOrder,extra:"discard"},distinctViewpoints};
+  const sound = await interpretPrivate(note,async (system,payload)=>{
+    assert.deepEqual(JSON.parse(payload),{request:note,references:[]});
+    assert.match(system,/Return JSON \{"songOrder":null,"distinctViewpoints":null,"routes":/);
+    assert.match(system,/always return both/i);
+    return answer;
+  });
+  assert.deepEqual(sound.songOrder,songOrder);
+  assert.equal(sound.distinctViewpoints,distinctViewpoints);
+  let publicPrompt;
+  const publicRead = await interpret(note,[],async(system)=>{ publicPrompt=system; return answer; });
+  assert.doesNotMatch(publicPrompt,/songOrder|distinctViewpoints/);
+  assert.ok(!publicRead.songOrder && !publicRead.distinctViewpoints);
+  const recent = [{tuningAt:2,directive:note,route:choices[1].brief,intent:{premise:"A coach retires"}},
+    {tuningAt:2,directive:note,route:choices[0].brief,intent:{premise:"A child finds the key"}},
+    {tuningAt:1,directive:note,route:choices[0].brief,intent:{premise:"Wrong station"}}];
+  const plan = program([],recent,note,[],()=>.99,{at:2,sound});
+  assert.equal(plan.turn,"choir");
+  assert.equal(program([],recent,note,[],()=>.99,{at:3,sound}).turn,"choir");
+  let reviewed = false;
+  const song = await compose(plan,note,recent,180,async()=>({
+    pitches:[{hook:"I make the keys"}],returnFocus:"Solo snare cadence"
+  }),async (_,input)=>{
+    const context=JSON.parse(input.split("\n")[0]);
+    assert.equal(context.requestedSound,choices[0].brief);
+    assert.doesNotMatch(input,/Solo snare cadence|child finds|coach retires/);
+    return {title:"Copies",intent:{premise:"A locksmith shuts down"},tags:["voices"],
+      caption:"Layered street choir, voices crossing under the last held alto note over a steady handclap.",lyrics:"I make the keys"};
+  },async (system,input)=>{
+    const data=JSON.parse(input);
+    assert.match(system,/viewpoint/i);
+    assert.equal(data.brief.requestedSound,choices[0].brief);
+    assert.deepEqual(data.viewpoint,{request:distinctViewpoints,proposed:"A locksmith shuts down",
+      earlier:["A coach retires","A child finds the key"]});
+    reviewed = true;
+    return {decision:"keep"};
+  });
+  assert.equal(reviewed,true);
+  assert.equal(song.returnFocus,undefined);
+  assert.equal(song.turn,"choir");
+});
+
+test("the private reader keeps a fusion, an example and a gradual change free of turn-taking",async()=>{
+  const {interpretPrivate} = require("./director");
+  for(const note of [
+    "Blend drums and guitar on every song","Try drums and guitar for example",
+    "Go gradually from drums to guitar","Start with the sound of Unlisted Outpost, drums and guitar, no singing"
+  ]){
+    const reply={essentials:"Concert.",routes:[{brief:"one combined sound",voice:"instrumental"}],
+      songOrder:{scope:"songs",rule:"alternate",turns:["drums","guitar"],cue:"Alternate",start:"listed"},
+      distinctViewpoints:"made-up requirement"};
+    const sound=await interpretPrivate(note,async()=>reply);
+    assert.equal(sound.songOrder,undefined);
+    assert.equal(sound.distinctViewpoints,undefined);
+    assert.equal(program([],[],note,[],()=>0,{sound}).route,"one combined sound");
+  }
+});
+
+test("a scheduled open position can still get a fresh arrangement on return",async()=>{
+  const note="A choir every second song. Surprise me in between.";
+  const sound={routes:[{turn:"choir",brief:"Street choir",voice:"sung"},{brief:"Open choice",voice:"sung"}],
+    songOrder:{scope:"songs",rule:"alternate",turns:[null,"choir"],cue:"every second song",start:"listed"}};
+  const recent=sound.routes.map(r=>({tuningAt:2,directive:note,route:r.brief}));
+  const plan=program([],recent,note,[],()=>0,{at:2,sound});
+  assert.equal(plan.turn,undefined);
+  const focus="Two neighbors harmonize over handclaps";
+  const song=await compose(plan,note,recent,180,
+    async()=>({returnFocus:focus,pitches:[{hook:"Another key"}]}),
+    async()=>({title:"Back door",tags:["pop"],caption:"x".repeat(90),lyrics:"Another key"}));
+  assert.equal(song.returnFocus,focus);
+});
+
+test("a negated change of witness never becomes a requirement",async()=>{
+  const {interpretPrivate}=require("./director");
+  const sound=await interpretPrivate("No different witness each song, keep her as the narrator.",async()=>({
+    essentials:"One narrator",distinctViewpoints:"different witness each song"}));
+  assert.equal(sound.distinctViewpoints,undefined);
+});
+
+test("a narrated return needs words even when an optional arrangement suggests no voice", async()=>{
+  const {interpretPrivate}=require("./director");
+  const cue="through a different pair of eyes in every song";
+  const note="Tell this night "+cue+". Alternate bells and piano.";
+  const reply={essentials:"Changing narrators",distinctViewpoints:{cue},
+    routes:[{brief:"Bells on the backbeat",voice:"instrumental",turn:"bells"},
+      {brief:"A hesitant piano",voice:"either",turn:"piano"}],
+    songOrder:{scope:"songs",rule:"alternate",cue:"Alternate",turns:["bells","piano"],start:"listed"}};
+  const sound=await interpretPrivate(note,async()=>reply);
+  assert.equal(sound.distinctViewpoints,cue);
+  for(const recent of [[],[{route:reply.routes[0].brief,tuningAt:1}]]){
+    const plan=program([],recent,note,[],()=>0,{sound,at:1});
+    assert.equal(plan.instrumental,false);
+    assert.equal(plan.voice,"sung");
+    await assert.rejects(compose(plan,note,recent,180,null,async()=>({
+      title:"Words",caption:"x".repeat(90),tags:["keys"],lyrics:"[Instrumental]"
+    })),DraftRejected);
+  }
+  for(const phrase of ["Instrumental only.","No vocals.","Wordless throughout.","Instrumentals only.","No singing or speech."]){
+    const request=note+" "+phrase;
+    const quiet=await interpretPrivate(request,async()=>reply);
+    for(const recent of [[],[{route:reply.routes[0].brief,tuningAt:1}]]){
+      const plan=program([],recent,request,[],()=>0,{sound:quiet,at:1});
+      assert.equal(plan.instrumental,true,phrase);
+      assert.equal(plan.distinctViewpoints,undefined,phrase);
+    }
+  }
+  const spoken=await interpretPrivate(note+" No singing, spoken word only.",async()=>reply);
+  assert.equal(spoken.distinctViewpoints,cue);
+  assert.ok(spoken.routes.every(r=>r.voice==="sung"));
+  const request=note+" Let the bells be instrumental interludes.";
+  const special=await interpretPrivate(request,async()=>({...reply,
+    routes:[{...reply.routes[0],wordlessByRequest:"bells be instrumental interludes"},reply.routes[1]]}));
+  assert.equal(program([],[],request,[],()=>0,{sound:special}).instrumental,true);
+  assert.equal(program([],[],request,[],()=>0,{sound:special}).distinctViewpoints,undefined);
+});
+
+test("a changing narrator gets a stake before the draft, then an independent reading of the final lines", async()=>{
+  const note = "The last ferry. Different witness each song.";
+  const cue = "Different witness each song";
+  const sound = {routes:[{brief:"piano",voice:"sung"}],distinctViewpoints:cue};
+  const assigned = {speaker:"fare collector",action:"lets the final passenger through unpaid"};
+  const read = {speaker:"ticket seller",action:"takes money out of her own jar",line:2,laterLine:6};
+  const plan = program([],[],note,[],random,{at:11,sound});
+  const fixture = {title:"Ten short",tags:["soul"],intent:{pitch:1,premise:"An architect repairs a bridge",effect:"BRIDGE CLAIM"},
+    caption:"A grainy close voice almost whispers with a measured piano, stopping on a held breath before the last line.",
+    lyrics:"\n[Verse 1]\nI held the gate for him\n[Chorus]\nTen short\n[Verse 2]\nI took it from my jar\n[End]\n"};
+  let calls=0;
+  const song = await compose(plan,note,[],155,async(system,input)=>{
+    assert.match(system,/witness/i);
+    assert.deepEqual(JSON.parse(input).earlierWitnesses,[]);
+    return {witness:assigned,pitches:[{premise:"A free ride",hook:"Ten short"}]};
+  },async(system,input)=>{
+    assert.deepEqual(JSON.parse(input.split("\n")[0]).witness,assigned);
+    return fixture;
+  },async(system,input)=>{
+    const data = JSON.parse(input);
+    assert.equal(data.viewpoint.request,cue);
+    assert.doesNotMatch(input,/fare collector|architect|BRIDGE CLAIM/);
+    assert.match(system,/laterLine/);
+    calls++;
+    if (calls===1) return {decision:"revise",focus:"lyrics",direction:"Show the cost",edits:[{line:3,to:"My fingers on the till"}]};
+    assert.equal(data.draft.lyrics[3],"My fingers on the till");
+    return {decision:"keep",witness:{...read,line:3,laterLine:7,extra:"never persisted"}};
+  });
+  assert.equal(calls,2);
+  assert.deepEqual(song.assignedWitness,assigned);
+  assert.deepEqual(song.intent.witness,read);
+  assert.equal(song.intent.premise,fixture.intent.premise);
+  assert.equal(song.lyrics.split("\n")[read.line-1],"My fingers on the till");
+  assert.equal(song.lyrics.split("\n")[read.laterLine-1],"I took it from my jar");
+  const recent=[{...song,directive:note},{...song,directive:"An older note",intent:{witness:{...read,speaker:"SOMEONE ELSE"}}}];
+  const second=program([],recent,note,[],random,{at:11,sound});
+  let sawHistory=false;
+  await compose(second,note,recent,155,async(_,input)=>{
+    assert.deepEqual(JSON.parse(input).earlierWitnesses,[{speaker:read.speaker,action:read.action}]);
+    assert.doesNotMatch(input,/SOMEONE ELSE|My fingers on the till/);
+    sawHistory=true;
+    return {witness:{speaker:"busker",action:"packs up early"},pitches:[]};
+  },async()=>({...fixture,title:"Case closed",lyrics:"My case won't close"}),async(_,input)=>{
+    assert.deepEqual(JSON.parse(input).viewpoint.earlierWitnesses,[{speaker:read.speaker,action:read.action}]);
+    return {decision:"keep"};
+  });
+  assert.equal(sawHistory,true);
+});
+
+test("an inferred speaker cannot cite a heading, a missing line or a repeated hook as new evidence", async()=>{
+  const note = "A new narrator every song";
+  const plan = program([],[],note,[],random,{sound:{distinctViewpoints:note,routes:[{brief:"piano",voice:"sung"}]}});
+  const witness = {speaker:"ferryman",action:"turns back"};
+  const write = async()=>({title:"Stowaway",tags:["folk"],intent:{witness},lyrics:"[Verse]\nOur backs to the shore\n\n[Chorus]\nTurn back\n[Verse 2]\nTurn back",
+    caption:"Bare guitar over a hand drum, with a salt air rasp in a close baritone vocal as the strings rise."});
+  for (const cites of [{line:1},{line:3},{line:8},{line:"2"},{line:5,laterLine:7},{line:2,laterLine:7},{line:5,laterLine:2}]){
+    const song=await compose(plan,note,[],155,async()=>({witness}),write,async()=>({decision:"keep",witness:{...witness,...cites}}));
+    assert.deepEqual(song.assignedWitness,witness);
+    assert.equal(song.intent?.witness,undefined);
+  }
+});
+
+test("a recurring narrator, hybrid, or open station keeps its freedom even if offered a cast", async()=>{
+  const {interpretPrivate}=require("./director");
+  const witness={speaker:"message runner",action:"slips out to the loading dock"};
+  for (const [note,cue] of [
+    ["One singer per song, always the same narrator.","One singer per song"],
+    ["A new point of view each verse. Keep the same speaker across songs.","A new point of view each verse"],
+    ["A different singer every song. One character for the entire record.","A different singer every song"],
+    ["Let the drums and cello tell one story together.",null],
+    ["I feel sad","I feel sad"],
+    ["Anything loose and lovely.",null],
+  ]){
+    const sound=await interpretPrivate(note,async()=>({essentials:"Live rhythm",routes:[{brief:"folk",voice:"sung"}],distinctViewpoints:cue}));
+    const plan=program([],[],note,[],random,{sound});
+    assert.equal(plan.distinctViewpoints,undefined,note);
+    const song=await compose(plan,note,[],144,async(_,input)=>{
+      assert.equal(JSON.parse(input).earlierWitnesses,undefined);
+      return {witness};
+    },async(_,input)=>{
+      assert.equal(JSON.parse(input.split("\n")[0]).witness,undefined);
+      return {title:"Half",tags:["folk"],lyrics:"All the way home",caption:"Wooden drums and cello carry the steady rhythm under one rising melody from the lead singer."};
+    },async(_,input)=>{
+      assert.equal(JSON.parse(input).viewpoint,undefined);
+      return {decision:"keep",witness:{...witness,line:1}};
+    });
+    assert.equal(song.assignedWitness,undefined);
+    assert.equal(song.intent?.witness,undefined);
+  }
+});
+
+test("a station that promises changing witnesses cannot quietly skip the editor", async()=>{
+  const note="Tell each song through a different pair of eyes";
+  const draft={title:"Three cents",tags:["pop"],lyrics:"[Verse]\nI'm three cents short",
+    caption:"An elastic bass with a close, dry, unhurried lead carrying the verse into a bright vocal chorus."};
+  const promise={speaker:"passenger",action:"walks to the end of the line"};
+  const plan=program([],[],note,[],random,{sound:{distinctViewpoints:note,routes:[{brief:"spare",voice:"sung"}]}});
+  const failed=async()=>{throw Error("overloaded")};
+  for (const review of [failed,undefined,async()=>({})]) {
+    let writes=0;
+    await assert.rejects(compose(plan,note,[],150,async()=>({witness:promise}),
+      async()=>{writes++;return draft},review),/witness|viewpoint/i);
+    assert.ok(writes<=1);
+  }
+  let writes=0;
+  await assert.rejects(compose(plan,note,[],150,failed,async()=>{writes++;return draft},async()=>({decision:"keep"})),/witness|viewpoint/i);
+  assert.equal(writes,0);
+  const ordinary=program([],[],"Spare pop",[],random,{sound:{routes:[{brief:"spare",voice:"sung"}]}});
+  assert.equal((await compose(ordinary,"Spare pop",[],150,failed,async()=>draft,failed)).title,draft.title);
+});
+
+test("the editor rereads the cast after a change to production even if the words stay put", async()=>{
+  const note="Hear from a new person in each song";
+  const plan=program([],[],note,[],random,{sound:{distinctViewpoints:note,routes:[{brief:"soul",voice:"sung"}]}});
+  const witness={speaker:"busker",action:"leaves the case open"};
+  let n=0,edits=0;
+  const song=await compose(plan,note,[],155,async()=>({witness}),async()=>({
+    title:"Come back",tags:["soul"],lyrics:"One more dime in my open case",
+    caption:"Steady baritone over the sigh of a harmonica with a very dry electric piano on every offbeat. "+(n++ ? "Play it close.":"Far away.")}),
+    async()=>edits++ ? {decision:"keep",witness:{...witness,line:1}}
+      : {decision:"revise",focus:"production",direction:"Get close up on the voice"});
+  assert.equal(edits,2);
+  assert.equal(song.intent.witness.line,1);
+});
+
+test("the quoted narrator request can arrive in either reply shape and any language",async()=>{
+  const {interpretPrivate}=require("./director");
+  for(const [text,expected] of [
+    ["A different narrator in every song",true],
+    ["Que cada canción la cuente otra persona",true],
+    ["每一首歌都换一个人讲故事",true],
+    ["I need cheering up",false],
+    ["A new speaker each verse",false],
+    ["Every song a different singer, same character",false],
+  ]){
+    for(const value of [text,{cue:text}]){
+      const sound=await interpretPrivate(text,async()=>({essentials:"Vocal music",distinctViewpoints:value}));
+      assert.equal(sound.distinctViewpoints,expected?text:undefined,text);
+    }
+  }
+});
+
+test("a requested change of perspective can replace a mistaken cast instead of patching its hook",async()=>{
+  const note="The bridge closes. A different witness each song.";
+  const cue="A different witness each song";
+  const prior={directive:note,tuningAt:2,route:"Slow soul",title:"My ride",intent:{premise:"A driver takes the long road home"}};
+  const plan=program([],[prior],note,[],()=>0,{at:2,sound:{routes:[{brief:prior.route,voice:"sung"}],distinctViewpoints:cue}});
+  const first={speaker:"late driver",action:"takes a detour"};
+  const other={speaker:"toll collector",action:"waives the last toll"};
+  const caption="Slow soul with close, high harmonies, an unhurried organ figure, and a held breath at the end.";
+  let writes=0,reviews=0;
+  const song=await compose(plan,note,[prior],156,async()=>({witness:first,pitches:[{hook:"Long way home"}]}),
+    async(system,input)=>{
+      const ctx=JSON.parse(input.split("\n")[0]);
+      if(!writes++){
+        assert.deepEqual(ctx.witness,first);
+        return {title:"Further",lyrics:"The long way home",tags:["soul"],caption,intent:{pitch:1}};
+      }
+      assert.equal(ctx.witness,undefined);
+      assert.equal(ctx.requestedSound,prior.route);
+      assert.doesNotMatch(input,/late driver|Long way home/);
+      assert.match(input,/free crossing/);
+      return {title:"The last toll",lyrics:"A coin rolls back\nI lift the gate",tags:["soul"],caption,intent:{pitch:1}};
+    },async(system,input)=>{
+      const payload=JSON.parse(input);
+      assert.deepEqual(payload.recentTitleLines,[]);
+      assert.match(system,/focus "viewpoint"/);
+      if(!reviews++)return {decision:"revise",focus:"viewpoint",direction:"Give the last car a free crossing.",edits:[{line:1,to:"The long road home"}]};
+      assert.equal(payload.draft.lyrics[2],"I lift the gate");
+      return {decision:"keep",witness:{...other,line:1,laterLine:2}};
+    });
+  assert.equal(reviews,2);
+  assert.equal(writes,2);
+  assert.equal(song.chosenIdea,undefined);
+  assert.equal(song.intent.pitch,undefined);
+  assert.deepEqual(song.assignedWitness,first);
+  assert.equal(song.intent.witness.speaker,other.speaker);
+});

@@ -40,7 +40,7 @@
     const total=moments.reduce((n,m)=>n+m.count,0);
     $("momentsTitle").textContent=total?total+" reaction"+(total===1?"":"s")+" · replay privately":"No reactions yet";
     list.replaceChildren();
-    if(!total)list.textContent=mode==="live"?"Tap the smile beside the request box to leave one at the moment you hear it.":"Reactions appear here when people hear this song live.";
+    if(!total)list.textContent=mode==="live"?"Tap the smile on the player to react to the moment you hear.":"Reactions appear here when people hear this song live.";
     for(const m of moments){
       const b=document.createElement("button");
       b.textContent=mmss(m.second)+"　"+icons[m.kind]+"　"+labels[m.kind]+(m.count>1?" × "+m.count:"");
@@ -122,7 +122,7 @@
     b.textContent=symbol;b.setAttribute("aria-label",labels[kind]);
     b.onclick=async e=>{
       closeTray();
-      if(mode!=="live" || !state?.current) {jamToast("Join live to react to this song");return;}
+      if(!listeningLive() || !state?.current) {jamToast("Join live to react to this song");return;}
       const {id,startedAt}=state.current;
       let clientAction;
       try {
@@ -157,28 +157,18 @@
     tray.hidden=false;$("reactNow").setAttribute("aria-expanded","true");
   };
   document.addEventListener("pointerdown",e=>{if(!tray.contains(e.target)&&!$("reactNow").contains(e.target))closeTray();});
-  document.addEventListener("keydown",e=>{if(e.key==="Escape")closeTray();});
+  document.addEventListener("keydown",e=>{
+    if(e.key!=="Escape" || tray.hidden)return;
+    e.preventDefault();
+    closeTray();
+    $("reactNow").focus();
+  });
   $("roomCount").onclick=rail.onclick=showRoom;
   $("closeRoom").onclick=()=>dialog.close();
   dialog.onclick=e=>{if(e.target===dialog) {
     const r=dialog.getBoundingClientRect();
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();
   }};
-  $("nudge").onsubmit=async e=>{
-    e.preventDefault();
-    const input=$("nudgeText"),text=input.value.trim();
-    if(!text || retunePending)return;
-    retunePending=true;
-    const button=$("nudge").querySelector("button");
-    button.disabled=true;
-    input.blur();
-    try{
-      if(await tuneStation(text)){
-        if(input.value.trim()===text)input.value="";
-        jamToast("Request sent · the current song keeps playing");
-      }else jamToast("Couldn’t send your request. Try again.");
-    }finally{retunePending=false;button.disabled=false;}
-  };
   function disconnect(){stream?.close();stream=null;}
   window.addEventListener("pagehide",disconnect);
   function render(st){
@@ -200,14 +190,16 @@
       moments=(a.moments||[]).map(m=>({...m}));
     }
     drawRail();refreshDialog();
-    const connected=live && wantsAudio && !audio.muted && !slept;
+  }
+  function listen(){
+    const connected=listeningLive();
     $("reactNow").disabled=!connected;
-    if(!connected)disconnect();
+    if(!connected){closeTray();disconnect();}
     else if(!stream && window.EventSource){
       stream=new EventSource("/api/room");
       stream.addEventListener("reaction",e=>receive(JSON.parse(e.data)));
     }
   }
-  window.jamCrowd={render};
-  if(state)render(state);
+  window.jamCrowd={render,listen};
+  if(state){render(state);listen();}
 })();

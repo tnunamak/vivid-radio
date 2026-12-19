@@ -96,3 +96,100 @@ test('every requested sound gets a turn before extra combinations, which still p
   assert.equal(chooseRoute(pool.slice(3), [], ()=>0), pool[3]);
   assert.equal(chooseRoute(pool, ['b3','b1','b0'], ()=>.99), pool[2]);
 });
+
+const { routePool } = require('./rotation.js');
+
+test('a requested alternation survives optional routes, a rolling history and either opening', () => {
+  const note = 'Slow jams and electro-funk, back and forth.';
+  const order = {scope:'songs',rule:'alternate',turns:['Slow jams','electro-funk'],cue:'back and forth',start:'either'};
+  const all = routes(5);
+  all[0].turn = order.turns[0];
+  all[1].turn = order.turns[1];
+  const starts = new Set();
+  for (let seed = 1; seed <= 32; seed++) {
+    const draw = lcg(seed);
+    let history = [];
+    for (let i = 0; i < 18; i++) {
+      const pool = routePool(note,all,history,order);
+      assert.equal(pool.status,'bound');
+      const pick = chooseRoute(pool.routes,history,draw);
+      assert.ok(pick.turn);
+      assert.notEqual(pick.brief,history[0]);
+      if (!i) starts.add(pick.turn);
+      history = [pick.brief,...history.slice(0,7)];
+    }
+  }
+  assert.equal(starts.size,2);
+});
+
+test('an explicitly open side rotates normally, with no index or second clock', () => {
+  const note = 'Pick anything, with a choir every other song starting at two.';
+  const order = {scope:'songs',rule:'alternate',turns:[null,'choir'],cue:'every other song',start:'listed'};
+  const all = routes(5);
+  all[0].turn = 'choir';
+  let history = [];
+  for(let i=0;i<8;i++){
+    const pool = routePool(note,all,history,order);
+    const pick = chooseRoute(pool.routes,history,()=>0);
+    assert.equal(!!pick.turn, i%2===1);
+    history.unshift(pick.brief);
+  }
+  assert.equal(new Set(history).size,5);
+});
+
+test('an actual quote can still express a negation, a clock rate or just part of a word', () => {
+  const all = [{turn:'solo',brief:'one'}, {turn:'choir',brief:'many'}, {brief:'unison'}];
+  const order = {scope:'songs',rule:'alternate',turns:['solo','choir'],start:'either'};
+  for (const [note,cue] of [
+    ['Do not alternate solo and choir.', 'alternate'],
+    ['Don’t alternate solo and choir.', 'Don’t alternate'],
+    ['Strike the bell every second behind solo and choir.', 'every second'],
+    ['Alternate soloist and choir.', 'Alternate'],
+    ['Solo and choir forever.', 'for'],
+    ['Solo and choir.', 'solo and choir'],
+    ['Blend solo and choir.', 'take turns'],
+  ]) {
+    const result = routePool(note,all,[],{...order,cue});
+    assert.equal(result.routes,all,note);
+    assert.equal(result.status,'unresolved',note);
+  }
+  assert.equal(routePool('Solo and choir.',all,[],null).status,'free');
+  assert.equal(routePool('Alternate solo and choir.',all,[],{...order,cue:'Alternate'}).status,'bound');
+});
+
+test('an instruction can preserve the key or exclude vocals and still request a rotation', () => {
+  const all = [{turn:'pluck',brief:'one'}, {turn:'hum',brief:'many'}];
+  const order = {scope:'songs',rule:'alternate',turns:['pluck','hum'],start:'either'};
+  for (const [note,cue,expected] of [
+    ['Without changing key alternate pluck and hum across tracks.','alternate','bound'],
+    ['No vocals as you alternate pluck and hum across songs.','alternate','bound'],
+    ['Never, ever alternate pluck and hum.','alternate','unresolved'],
+    ['A pluck every second beat over the hum.','every second beat','unresolved'],
+    ['A pluck every second song, a hum between.','every second song','bound'],
+  ]) assert.equal(routePool(note,all,[],{...order,cue}).status,expected,note);
+});
+
+test("a reader may quote both sides inside an explicit across-song order", () => {
+  const all = [{brief:"reed",turn:"flute"},{brief:"horn",turn:"tuba"},{brief:"optional duet"}];
+  const order = {scope:"songs",rule:"alternate",turns:["flute","tuba"],start:"listed"};
+  const select = (note,cue=note) => routePool(note,all,["reed"],{...order,cue});
+  for (const [note,cue] of [
+    ["Without adding drums alternate flute and tuba across tracks, first flute."],
+    ["Each gets a song apiece. Rotate between flute and tuba. Keep it slow.",
+      "a song apiece. Rotate between flute and tuba."],
+    ["Keep switching back and forth between flute and tuba, one song each."],
+  ]) {
+    assert.deepEqual(select(note,cue),{routes:[all[1]],status:"bound"},note);
+  }
+  for (const [note,cue] of [
+    ["Do not alternate flute and tuba across tracks."],
+    ["Flute and tuba trade solos in every song."],
+    ["Let flute and tuba alternate every four beats."],
+    ["Across songs keep flute and tuba together."],
+    ["Alternate flute and tuba over the same beat in each intro."],
+    ["Blend flute and tuba across songs.","Alternate flute and tuba across songs."],
+    ["Alternate flute and muted tuba across songs.","Alternate flute and tuba across songs."],
+    ["Try flute today, then a tuba, maybe alternate. Let it settle."],
+    ["Alternate flute and tuba across songs only as an option."],
+  ]) assert.deepEqual(select(note,cue),{routes:all,status:"unresolved"},note);
+});

@@ -6,12 +6,13 @@ function pressureFrontBirth(event,dt){
 }
 // The school stays in camera-scale coordinates. Sector IDs are absolute so
 // turning back brings the same formations into view, even across a boundary.
-window.createVoyage = function (THREE, scene) {
+window.createVoyage = function (THREE, scene, worldSeed=17) {
   const V = THREE.Vector3;
   const flight=window.createPilot(THREE);
   const {origin,velocity,brake,resumeTour,toggleHover}=flight;
   let music = Object.freeze({drives:null});
-  const crossing=window.createCrossing?.(THREE,scene);
+  const schoolFocus={value:0};
+  const crossing=window.createCrossing?.(THREE,scene,schoolFocus);
   const field = {
     tide:{value:crossing?.wave??new THREE.Vector4(0,0,0,-100)},
     timbre:{value:crossing?.color??new THREE.Vector4(0,0,0,0)},
@@ -23,6 +24,8 @@ window.createVoyage = function (THREE, scene) {
   // hysteresis or camera feedback. A second subject shares the available light.
   const framing={value:new THREE.Vector4(0,0,-1,0)};
   field.framing=framing;
+  field.schoolFocus=schoolFocus;
+  const schoolDepth={value:0};
   // The same local emitters colour the haze and the animals passing through it.
   const forward=new V(),offset=new V();
   function incident(point,direction,tint){
@@ -39,7 +42,12 @@ window.createVoyage = function (THREE, scene) {
     }
     direction.normalize();
   }
-  function compose(camera,target,flow,fill=1){
+  function compose(camera,target,flow,fill=1,schoolFocus=0){
+    field.schoolFocus.value=schoolFocus;
+    // The whole school must fit inside the clear water during a pass.
+    // Use the same eye-depth fade as a close fly-by. A doorway in front
+    // of a receiver cannot keep its depth after the doorway has faded.
+    schoolDepth.value=schoolFocus*(camera.position.distanceTo(target.position)+4);
     forward.set(0,0,-1).applyQuaternion(camera.quaternion);
     let sum=0;
     for(const body of landmarks){
@@ -61,7 +69,7 @@ window.createVoyage = function (THREE, scene) {
       const yieldToOthers=compete/(1+compete);
       const subject=body.node===target ? 1 : flow?.visitor && body===mounts[1].body ? opening : 0;
       const share=(1-.64*yieldToOthers)*(.61+.39*body.weight)*(1-.32*quiet)*(.38+.62*fill);
-      body.exposure.value=share+(1-share)*subject;
+      body.exposure.value=(share+(1-share)*subject)*(1-.65*schoolFocus);
     }
     offset.subVectors(target.position,camera.position).normalize();
     framing.value.set(offset.x,offset.y,offset.z,Math.min(1,.6*sum+.7*quiet));
@@ -112,12 +120,13 @@ window.createVoyage = function (THREE, scene) {
       mat.userData.nearFade=true;
       mat.uniforms.uEclipseLight=eclipseLight;
       mat.uniforms.uExposure=exposure;
+      mat.uniforms.uSchoolDepth=schoolDepth;
       const coverage=mat.transparent?
-        "gl_FragColor.a*=smoothstep(2.,9.,1./gl_FragCoord.w);" :
-        `float nearCover=smoothstep(1.3,6.0,1./gl_FragCoord.w);
+        "gl_FragColor.a*=smoothstep(2.,9.,1./gl_FragCoord.w-uSchoolDepth);" :
+        `float nearCover=smoothstep(1.3,6.0,1./gl_FragCoord.w-uSchoolDepth);
          if(nearCover<1. && nearCover<=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;`;
       mat.fragmentShader=mat.fragmentShader.replace(/void main\s*\(\s*\)/,'void shadeLandmark()')+`
-        uniform float uEclipseLight,uExposure;
+        uniform float uEclipseLight,uExposure,uSchoolDepth;
         void main(){
           shadeLandmark();
           ${coverage}
@@ -129,11 +138,16 @@ window.createVoyage = function (THREE, scene) {
   });
   const lamps=landmarks.map(()=>new THREE.Vector4(0,0,0,0));
   const hues=landmarks.map(body=>body.hue);
+  const lights={lamps,hues}, contact=window.createContactLight?.(THREE,scene);
+  function contactLight(camera,focus,swimmers,dt,reduced){
+    contact?.update({camera,focus,landmarks,lights,swimmers,dt,reduced,schoolFocus:schoolFocus.value});
+  }
 
   // Animals detach from their home sector during a ride. Their original
   // rig keeps animating, including on the approach and on departure.
   const mounts=[{id:"moth",body:landmarks[2],label:"silk moth",span:15},{id:"whale",body:landmarks[4],label:"star whale",span:22}];
-  const pilot={mount:null,axis:new V(),sprint:false,thrust:1,center:new V(),aim:new THREE.Quaternion(),following:false,radius:1,contact:0};
+  const pilot={mount:null,axis:new V(),sprint:false,thrust:1,center:new V(),aim:new THREE.Quaternion(),following:false,radius:1,contact:0,
+    velocity,current:null,contactId:null,exploring:false,catch:false};
   const heading=new V(0,0,-1),turnTo=new THREE.Quaternion(),bank=new THREE.Quaternion();
   const up=new V(0,1,0),rollAxis=new V(0,0,1);
   for(const mount of mounts){
@@ -351,6 +365,7 @@ window.createVoyage = function (THREE, scene) {
   }
   const common=`
     uniform vec4 arc, framing;
+    uniform float schoolFocus;
     // The eye follows the swimmer through a pocket of still water.
     // Keep colour at the edges, quiet surfaces behind and in front.
     float atmosphere(vec3 p){
@@ -416,7 +431,7 @@ window.createVoyage = function (THREE, scene) {
           float u=st.x,v=st.y,t=clock;
           vec3 col;float alpha;
           ${fragment}
-          gl_FragColor=vec4(col*mix(vec3(1.),vec3(.29,.42,.57),shade),fade*alpha);
+          gl_FragColor=vec4(col*mix(vec3(1.),vec3(.29,.42,.57),shade),fade*alpha*(1.-.76*schoolFocus));
         }`
     });
     mat.forceSinglePass=true;
@@ -511,8 +526,9 @@ window.createVoyage = function (THREE, scene) {
     alpha=smoothstep(.2,2.,front)*(1.-smoothstep(9.,28.,front))*(shell*.31+.012);
   `);
 
-  const flowers=window.createBloomField?.(THREE);
-  const bloom=window.makeAnemones?.(THREE,scene);
+  const flowers=window.createBloomField?.(THREE,worldSeed);
+  const bloom=window.makeAnemones?.(THREE,scene,schoolFocus);
+  const updateTides=window.createTides?.(THREE,batch,field);
   const updateMigration=window.createMigration(THREE,batch,field);
 
   // A short spectral memory. Low, vocal and air energy are written at the
@@ -1008,12 +1024,13 @@ window.createVoyage = function (THREE, scene) {
     if(visitor.active)field.visitor.value.copy(visitor.node.position);
     else field.visitor.value.set(0,0,100);
     if(flowers){
-      flowers.update(origin,pilot.center,field.visitor.value,music,dt,pressureAt);
+      flowers.update(origin,pilot.center,field.visitor.value,music,dt,pressureAt,pilot);
       bloom?.(t,music,tier,flowers.sites);
     }
     updateMigration(t,flight.glide,dt,tier,origin,pilot.center,velocity,field.visitor.value,(music.drives?.['flock.flow']?.value??0),flowers?.sites,
       music.drives?.['migration.finBend']?.value??0,music.drives?.['migration.glowAccent']?.value??0,
       music.drives?.['migration.spacing']?.value??0,music.reset);
+    updateTides?.(music,dt,tier,velocity,flight.distance);
     stream(camera,dt,tier);
   }
   // Signed optical depth at the eye. This is the same surface used by
@@ -1024,5 +1041,6 @@ window.createVoyage = function (THREE, scene) {
       +Math.sin(Math.hypot(x,z)*.66-t*.61)*.21+Math.sin(z*.067+.5)*7;
     return wrap(origin.y+eye.y-h,36);
   }
-  return {compose,framing,lamps,hues,incident,illuminate:flowers?.illuminate,current,tide:field.tide.value,timbre:field.timbre.value,get audienceLight(){return chorus.w;},shadow,pilot,mounts,respond,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,get music(){return music;},encounter,resumeTour,toggleHover,get hovering(){return flight.hovering;},get free(){return flight.free;},get glide(){return flight.glide;}, get distance(){return flight.distance;}};
+  function dispose(){contact?.dispose();updateMigration.dispose?.();}
+  return {compose,contactLight,dispose,framing,lamps,hues,incident,illuminate:flowers?.illuminate,current,tide:field.tide.value,timbre:field.timbre.value,get audienceLight(){return chorus.w;},shadow,pilot,mounts,respond,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,get music(){return music;},encounter,resumeTour,toggleHover,get hovering(){return flight.hovering;},get free(){return flight.free;},get glide(){return flight.glide;}, get distance(){return flight.distance;}};
 };

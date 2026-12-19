@@ -234,15 +234,16 @@ test("each shipped patch names only its chosen meanings and rests omitted ones",
   const newAccents=["jellyfish.bellBeat","migration.glowAccent","voyage.wakeAccent","voyage.wakeKick"]
   const additions=["lead.height","motes.stir","shoal.breath"]
   const extended=["migration.spacing","rest.duck","company.presence","place.turn","company.rise","company.heartbeat","company.drive","company.tone","soloist.arrive","soloist.swell"]
-  const omissions=new Map([[DEFAULT,newAccents],[CALM,[...newAccents,...additions]],
-    [BUSY,["migration.spacing"]],[UNISON,[...additions,...extended]],[LEGACY,["stroke",...additions,...extended]]])
+  const water=["water.arrival","water.draw","water.register"]
+  const omissions=new Map([[DEFAULT,newAccents],[CALM,[...newAccents,...additions,...water]],
+    [BUSY,["migration.spacing",...water]],[UNISON,[...additions,...extended,...water]],[LEGACY,["stroke",...additions,...extended,...water]]])
   for(const [table,missing] of omissions){
     const expected=Object.keys(DRIVES).filter(name=>!missing.includes(name)).sort()
     assert.deepEqual(table.map(row=>row.drive).sort(),expected)
   }
   // The cast has already smoothed what it says of the whole song, so those hold through a pause.
   assert.deepEqual(Object.keys(DRIVES).filter(name=>DRIVES[name].direct).sort(),
-    [...additions,"migration.spacing","company.presence","company.drive","company.tone"].sort())
+    [...additions,"migration.spacing","company.presence","company.drive","company.tone","water.draw","water.register"].sort())
 })
 
 test("only a bounded positive row decay permits event to level, never other conversions",()=>{

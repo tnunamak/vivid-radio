@@ -20,7 +20,7 @@ function crowdFixture(){
   const world={EventSource,crypto:{getRandomValues(bytes){bytes.fill(0xaa);return bytes;}},addEventListener(){},
     dispatchEvent(e){events.push(e);}};
   const context=vm.createContext({window:world,$,mode:"live",state:{current,audience:{moments:[]}},currentTrack:()=>current,
-    joined:true,wantsAudio:true,slept:false,audio:{muted:false,addEventListener(){}},listener:"fixture-listener",
+    joined:true,listeningLive:()=>true,audio:{addEventListener(){}},listener:"fixture-listener",
     EventSource,CustomEvent,getComputedStyle:()=>({opacity:".72"}),matchMedia:()=>({matches:true}),performance:{now:()=>now+=200},setTimeout(){},
     document:{createElement:element,addEventListener(){}},render(){},jamToast(text){before.add(text);},
     fetch(url,req){assert.equal(url,"/api/reactions");posted=JSON.parse(req.body);return own.promise;}});
@@ -69,7 +69,7 @@ test("invalid correlation is refused and the room echoes a valid one without a s
 test("library and skip reflect a press immediately and restore the last confirmed look on refusal",async()=>{
   const page=fs.readFileSync("public/index.html","utf8"),stop=ticks(),heart=ticks(),elements=new Map(),paints=[];
   const $=id=>{if(!elements.has(id))elements.set(id,{disabled:false,dataset:{},click(){return this.onclick();}});return elements.get(id);};
-  const context=vm.createContext({window:{},$,state:{current,queue:["second"],likes:{},myLikes:[]},mode:"live",wantsAudio:true,
+  const context=vm.createContext({window:{},$,state:{current,queue:["second"],likes:{},myLikes:[]},mode:"live",listeningLive:()=>true,
     liked:new Set(),listener:"fixture-listener",LS:{get(){return true;},set(){}},audio:{muted:false},
     AbortSignal,fetch(url){return url==="/api/skip"?stop.promise:heart.promise;},jamToast(){},fetchState(){},
     render(){paints.push(vm.runInContext("heartShown('track')",context));}});
@@ -100,7 +100,7 @@ for(const refusal of [409,429,"network"])
 test("skip and like time out and restore buttons and a late like cannot overwrite a poll",async()=>{
   const page=fs.readFileSync("public/index.html","utf8"),elements=new Map(),requests=[];
   const $=id=>{if(!elements.has(id))elements.set(id,{disabled:false,dataset:{},click(){return this.onclick();}});return elements.get(id);};
-  const context=vm.createContext({window:{},$,state:{serverNow:1,current,queue:["second"],likes:{},myLikes:[]},mode:"live",wantsAudio:true,
+  const context=vm.createContext({window:{},$,state:{serverNow:1,current,queue:["second"],likes:{},myLikes:[]},mode:"live",listeningLive:()=>true,
     liked:new Set(),listener:"fixture-listener",LS:{get(){return true;},set(){}},audio:{muted:false},
     AbortSignal:{timeout:ms=>({ms})},
     fetch(url,req){

@@ -5,13 +5,13 @@ export const stages = [
     how:'A listener can name records, describe a feeling or ask for a change. Without a request the station programs freely.',
     trace:t=>[['Listener note',t.directive]]},
   {id:'read', group:'Listen', name:'Read', makes:'Sound palette', aliases:['interpreting'],
-    how:'The director interprets the note once per tuning. It can check credits in Apple’s catalog and look up public references online. Catalog matches establish identity. The musical reading is an interpretation.',
+    how:'The director interprets the note once per tuning. On the live station it can check public references and credits. A private station can start from the musical tags and production notes of selected recordings. The listener’s words take priority. These clues describe the intended sound.',
     trace:t=>[['Musical reading',t.reading],['Reference credits',t.references?.map(r=>[r.artist,r.title].filter(Boolean).join(' — ')).join(' · ')]]},
   {id:'direct', group:'Listen', name:'Direct', makes:'One direction',
-    how:'The programmer gives sounds quoted from the request a turn before optional combinations. A blend requested in every song stays together. On a return it can keep the musical idea and change the arrangement.',
+    how:'The programmer gives sounds quoted from the request a turn before optional combinations. A blend requested in every song stays together. In a private station, two sounds the listener explicitly asks to alternate can take turns for the full run. On a return it can keep the musical idea and change the arrangement.',
     trace:t=>[['Selected direction',t.route],['Vocal role',t.vocalRole]]},
   {id:'write', group:'Make', name:'Write', makes:'Edited song', aliases:['writing'],
-    how:'For local vocal drafts, a trained English songwriter can offer a stanza while the studio tries three hooks. One starts freely. Two explore a different motive or moment, if it fits. The studio remembers recent song ideas within this tuning. The writer can use a hook or start again. An editor checks the draft before recording.',
+    how:'The regular writer tries three hooks. One starts freely. Two explore a different motive or moment, if it fits. A second songwriter can suggest a stanza for a local vocal draft when enabled. The studio remembers recent ideas from this tuning. Each private station remembers its own completed songs. The writer can use a hook or start again. An editor checks the draft before recording. When a private station calls for different narrators, the studio can choose who has something at stake before writing. The editor reads the lyrics without seeing that choice and can point to lines that reveal the speaker.',
     trace:t=>[['Writer model',t.writerModel],['Lyric sketch',t.lyricSketch?.status==='offered' ?
       t.lyricSketch.model+' · '+t.lyricSketch.matched+' distinct lines also in the final lyrics' :
       t.lyricSketch ? 'Regular writer only · '+t.lyricSketch.status : null],['Written lyrics',t.lyrics]]},
@@ -52,10 +52,15 @@ function timingReport(stats) {
 }
 
 export const notes = [
+  ['Writing','The regular writer','The station now starts with the optional lyric sketch off. Older recordings keep their original writing credits.'],
   ['The sea','Swimming with the beat','The station saves a beat map against the finished master when it can find one. Nothing changes in the recording itself.'],
   ['Writing','Hosted shifts','During a hosted shift, the public writer uses OpenRouter with zero data retention required. Private stations keep using the local gateway.'],
   ['Artwork','Audio first','A slow cover no longer delays the next song.'],
   ['Studio capacity','Shared recorder','Recordings take turns. The writer, artwork and finishing work can continue while the recorder is busy.'],
+  ['Tuning','More like this','Select recordings in a private room. The studio carries musical cues into the next request, leaving the original stories behind. A new note can change the sound.'],
+  ['Writing','Through different eyes','When a listener asks for a new perspective in every song, the studio asks what this person can change. If the draft repeats the last point of view, the editor can ask for a new speaker and hook together.'],
+  ['Writing','Taking turns','A private station can alternate two requested sounds even when the instruction names both in one phrase. Only completed songs advance the order. If the listener asks for a different witness each time, the editor checks the sung words against the earlier stories.'],
+  ['Writing','Private station memory','When a sound comes around again, the writer can see the last arrangement and the ideas from earlier songs in this tuning. Rejected takes never enter that history.'],
   ['Rotation 02','First turns','Requested alternatives play before optional variations and crossovers.'],
   ['Range 01','A second songwriter','An optional lyric specialist drafts alongside the pitch session. The song trace shows exact line matches after editing.'],
   ['c3c0bb7','A different reason to sing','The studio remembers recent song ideas and tries different points of view before writing.'],

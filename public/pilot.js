@@ -133,7 +133,7 @@ function createPilot(math,terrain) {
   }
 
   /** @param {number} t @param {number} dt @param {number} contactBass
-   * @param {{axis:FlightVector, aim:FlightRotation, sprint:boolean, thrust:number, radius:number}} command
+   * @param {{axis:FlightVector, aim:FlightRotation, sprint:boolean, thrust:number, radius:number, current?:FlightPoint|null}} command
    * @param {boolean} steering @param {{known:boolean,value:number}} [pace]
    * @param {{known:boolean,value:number,weight?:number}} [height]
    * @param {{known:boolean,value:number}} [character] how driving the song is, from gentle to driving */
@@ -188,7 +188,12 @@ function createPilot(math,terrain) {
       forward.normalize();
     }
     const thrust=rider!==null ? 1+.12*Math.sin(glide*1.9) : stroke;
-    velocity.lerp(forward.multiplyScalar(hovering?0:speed*thrust),1-Math.exp(-dt*(manual?5.4:3.1)));
+    forward.multiplyScalar(hovering?0:speed*thrust);
+    // A pass rides the guided swim. Change its actual velocity before
+    // contact, with no permanent course or acceleration left on release.
+    const current=command.current;
+    if(current)forward.add(current);
+    velocity.lerp(forward,1-Math.exp(-dt*(current?8:manual?5.4:3.1)));
     incoming.copy(velocity);
     if(rider){
       transfer.copy(approach).multiplyScalar(1-Math.exp(-dt*2.25));
@@ -206,7 +211,7 @@ function createPilot(math,terrain) {
       return manual;
     }
     place();
-    if(free && dt>0)for(const site of sites){
+    if((free||current) && dt>0)for(const site of sites){
       if(site.i===0 || site.i===1 || site.i===3)deflect(site,contactBass);
     }
     return manual;

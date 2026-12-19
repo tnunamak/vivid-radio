@@ -1,16 +1,19 @@
 {
+  "id": "/",
   "name": "Jellyfish Jam",
   "short_name": "Jellyfish Jam",
-  "description": "One live AI radio station for everyone. Follow a jellyfish through a universe shaped by the music, or request the next song.",
+  "description": "Listen together to a live radio station. Download songs to play on this device when you’re offline.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
   "background_color": "#06111b",
   "theme_color": "#06111b",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Downloads", "url": "/downloads.html", "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }] }
   ]
 }

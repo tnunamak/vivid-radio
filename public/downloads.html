@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#06111b">
+  <meta name="referrer" content="no-referrer">
+  <title>Downloads · Jellyfish Jam</title>
+  <link rel="icon" href="/icon-192.png?offline=1">
+  <link rel="stylesheet" href="/downloads.css?offline=1">
+  <script defer src="/downloads.js?offline=1"></script>
+  <script defer src="/collection.js?offline=1"></script>
+  <script defer src="/offline-player.js?offline=1"></script>
+</head>
+<body>
+  <header>
+    <span class="brand"><img src="/icon-192.png?offline=1" width="36" height="36" alt="">Jellyfish Jam</span>
+    <a id="radio" href="/">Live radio <span aria-hidden="true">↗</span></a>
+  </header>
+  <main>
+    <div class="heading">
+      <h1>Downloads</h1>
+      <p id="notice" role="status">Opening songs on this device…</p>
+      <button type="button" id="retry" hidden>Try again</button>
+    </div>
+    <section id="playing" aria-label="On this device" hidden>
+      <img id="cover" alt="" src="/icon-192.png?offline=1">
+      <div class="controls">
+        <h2 id="title"></h2>
+        <p id="sound"></p>
+        <audio id="song" preload="metadata"></audio>
+        <input type="range" id="seek" aria-label="Seek" min="0" max="1" step="0.1" value="0">
+        <div class="times"><span id="elapsed">0:00</span><span id="duration"></span></div>
+        <div class="transport">
+          <button type="button" id="previous" aria-label="Previous song or restart">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h2v16H5zm14 0L8 12l11 8z"/></svg>
+          </button>
+          <button type="button" id="play" aria-label="Play" class="primary">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path class="play" d="M6 3v18l15-9z"/><path class="pause" d="M5 3h5v18H5zm9 0h5v18h-5z"/></svg>
+          </button>
+          <button type="button" id="next" aria-label="Next song">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 4h2v16h-2zM5 4l11 8-11 8z"/></svg>
+          </button>
+        </div>
+        <details id="words" hidden><summary>Lyrics</summary><p id="lyrics"></p></details>
+        <p id="edition"></p>
+      </div>
+    </section>
+    <section id="library" aria-label="Downloaded songs" hidden>
+      <div class="filter">
+        <select id="playlist" aria-label="All downloads or a playlist"></select>
+        <span id="count"></span>
+      </div>
+      <ol id="songs"></ol>
+      <details class="storage">
+        <summary id="space"></summary>
+        <p>Downloads stay in this browser. Clearing site data removes them. Likes and playlists are separate.</p>
+        <button id="persist" type="button" hidden>Ask to keep downloads</button>
+        <p id="retention" role="status">Your browser may clear downloads if space runs low.</p>
+      </details>
+    </section>
+  </main>
+  <dialog id="remove" aria-labelledby="removeTitle" aria-describedby="removeNote">
+    <form method="dialog">
+      <h2 id="removeTitle">Remove download?</h2>
+      <p id="removeNote"></p>
+      <div class="actions">
+        <button value="cancel" autofocus>Cancel</button>
+        <button value="remove">Remove download</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

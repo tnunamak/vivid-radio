@@ -344,6 +344,9 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
         col += vec3(1.0, 0.62, 0.30) * 0.02 * (1.0 - rim);
 
         col += uSurfacing * (vec3(.04,.18,.30) + rim * vec3(.56,.35,.12));
+        // At the crest the water and the light inside the animal flare
+        // together. Preserve the lapis underneath the nacre before bloom.
+        col /= 1. + smoothstep(.25,1.,uSurfacing) * col * vec3(2.4,1.65,.72);
         gl_FragColor = vec4(col, 0.28 + .5*uSurfacing + 0.6 * rim + 0.08 * uEnergy);
       }
     `,
@@ -464,7 +467,7 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     vertexShader: `
-      uniform float uEnergy;
+      uniform float uEnergy, uSurfacing;
       attribute float aPhase, aSize, aTone;
       varying float vB;
       varying float vTone;
@@ -475,7 +478,9 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
         float tw = 0.65 + 0.35 * sin(uT * 2.1 + aPhase * 18.85);
         vB = (0.35 + 0.9 * uEnergy) * tw + 1.6 * ringAt(p);
         vTone = aTone;
-        gl_PointSize = aSize * 180.0 / max(0.1, -mv.z);
+        // As the constellation comes close, keep the stars separate.
+        // Their travelling pulse keeps its intensity and timing.
+        gl_PointSize = aSize * mix(180.,94.,smoothstep(.25,1.,uSurfacing)) / max(0.1, -mv.z);
         gl_Position = projectionMatrix * mv;
       }
     `,

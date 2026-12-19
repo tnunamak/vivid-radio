@@ -12,7 +12,7 @@
     audio: $("audio"), toggle: $("toggle"), previous: $("previous"), next: $("next"),
     seek: $("seek"), elapsed: $("elapsed"), remaining: $("remaining"),
     requestPanel: $("request-panel"), form: $("request-form"),
-    formMode: $("form-mode"), requestHeading: $("request-heading"),
+    formMode: $("form-mode"), requestHeading: $("request-heading"), requestSource: $("request-source"),
     requestName: $("request-name"), requestText: $("request-text"),
     formError: $("form-error"), submit: $("submit-request"),
     toolsActions: document.querySelector(".station-tools-actions"),
@@ -28,7 +28,7 @@
   const state = {
     stations: [], limit: 0, activeId: storedValue(activeKey),
     activeTrackId: "", playingIntent: false, waiting: false,
-    formMode: "", formTarget: "", busy: false,
+    formMode: "", formTarget: "", formSource: null, roomStamp: "", busy: false,
     history: readHistory(), poll: null, presence: null, toast: null,
     viewGeneration: 0, pageVisible: true, accessEnded: false,
   };
@@ -84,17 +84,26 @@
       cache: "no-store",
     }).then(async (response) => {
       if (response.status === 403) {
+        const hadDraft = !!state.formSource;
         clearPrivateView(true, true);
+        showStatus(hadDraft ? "Your private room is locked. This tab cleared the draft for privacy."
+          : "Your private room is locked. Reopen My stations to continue.", "error");
         throw new Error("Private access is locked. Reopen your private room from the studio.");
       }
       if (!response.ok) {
         let detail = "";
         try { detail = (await response.json()).error || ""; } catch {}
-        throw new Error(detail || `The private room returned ${response.status}.`);
+        const error = new Error(detail || `The private room returned ${response.status}.`);
+        error.status = response.status;
+        throw error;
       }
       if (response.status === 204) return null;
       const type = response.headers.get("content-type") || "";
-      return type.includes("application/json") ? response.json() : null;
+      if (!type.includes("application/json")) return null;
+      const data = await response.json();
+      // Bind a choice to the very response that showed us the recording.
+      if (path === "/api/private" && !options.method) data.roomStamp = response.headers.get("X-Jam-Room");
+      return data;
     });
   }
 
@@ -128,7 +137,7 @@
       queued: "In line", starting: "Starting", interpreting: "Reading request",
       writing: "Writing", sketching: "Writing", rendering: "Recording",
       mastering: "Mastering", timing: "Timing lyrics", ready: "Ready",
-      failed: "Needs a retry", retrying: "Retrying", paused: "Waiting",
+      failed: "Needs a retry", retrying: "Retrying", paused: "Waiting", resting: "Saved",
     };
     return labels[stage] || stage.replace(/[-_]+/g, " ");
   }
@@ -144,12 +153,14 @@
   }
 
   function renderStations() {
+    const focus = document.activeElement?.id;
     el.stations.replaceChildren();
     el.stationCount.textContent = String(state.stations.length);
     for (const item of state.stations) {
       const card = button("", "station-card" + (item.id === state.activeId ? " active" : ""), () => activate(item.id), {
         "aria-pressed": item.id === state.activeId ? "true" : "false",
       });
+      card.id = "station-card-" + item.id;
       const art = document.createElement("span");
       art.className = "station-art";
       art.setAttribute("aria-hidden", "true");
@@ -166,6 +177,7 @@
       count.textContent = String(tracksOf(item).length);
       card.append(art, copy, count);
       el.stations.append(card);
+      if (focus === card.id) card.focus({ preventScroll: true });
     }
 
     const roomLimit = Number.isFinite(state.limit) ? state.limit : 0;
@@ -196,27 +208,31 @@
     el.playlistHeading.textContent = item.kind === "song" ? "This song" : "Your songs";
     const tracks = tracksOf(item);
     el.trackCount.textContent = String(tracks.length);
+    const focus = document.activeElement?.id;
     el.tracks.replaceChildren();
     if (!tracks.length) {
       const empty = document.createElement("p");
       empty.className = "empty-list";
-      empty.textContent = item.kind === "song" ? "Your song is being made." : "The first song is being made.";
+      empty.textContent = item.kind === "song" ? "Your song is being made."
+        : item.stage === "resting" && !state.waiting ? "Press Play to make the first song." : "Waiting for the first song.";
       el.tracks.append(empty);
       return;
     }
     const history = historyFor(item.id);
-    for (const track of tracks) {
+    for (const [position, track] of tracks.entries()) {
       const active = track.id === state.activeTrackId;
       const row = button("", "track-row" + (active ? " current" : ""), () => chooseTrack(track.id, true), {
         "aria-pressed": active ? "true" : "false",
       });
+      row.id = "track-play-" + track.id;
       const index = document.createElement("span");
       index.className = "track-index";
       index.textContent = active ? "♫" : "♪";
       const copy = document.createElement("span");
       copy.className = "track-row-copy";
       const title = document.createElement("b");
-      title.textContent = String(track.title || "Untitled song");
+      const duplicate = tracks.some(other => other !== track && other.title === track.title);
+      title.textContent = String(track.title || "Untitled song") + (duplicate ? " · " + (position + 1) : "");
       const meta = document.createElement("small");
       const duration = Number.isFinite(Number(track.duration)) ? formatTime(Number(track.duration)) : "";
       const repeated = history.includes(track.id) && !active;
@@ -226,15 +242,30 @@
       arrow.className = "track-play-indicator";
       arrow.textContent = active && !el.audio.paused ? "Ⅱ" : "▶";
       row.append(index, copy, arrow);
-      el.tracks.append(row);
+      const choice = document.createElement("div");
+      choice.className = "track-choice";
+      choice.append(row);
+      if (state.roomStamp && /^[0-9a-f]{16}$/.test(item.id) && /^[0-9a-f]{16}$/.test(track.id)) {
+        const ref = { station: item.id, track: track.id };
+        const label = title.textContent + (track.current === false ? " · Earlier request" : "");
+        const room = state.roomStamp;
+        const more = button("More like this", "outline-button track-source",
+          () => openForm("station", "", { room, ref, label }), { "aria-label": "More like this · " + label });
+        more.id = "track-source-" + track.id;
+        more.disabled = state.stations.length >= state.limit;
+        choice.append(more);
+      }
+      el.tracks.append(choice);
     }
+    if (focus?.startsWith("track-play-") || focus?.startsWith("track-source-")) $(focus)?.focus({ preventScroll: true });
   }
 
   function updateTrackDisplay(track) {
     if (!track) {
       el.trackKind.textContent = station()?.kind === "song" ? "One song" : "Ready when you are";
-      el.trackTitle.textContent = station() ? "Waiting for the first song" : "Choose a station";
-      el.trackSubtitle.textContent = station()
+      const resting = station()?.stage === "resting" && !state.waiting;
+      el.trackTitle.textContent = resting ? safeName(station()) : station() ? "Waiting for the first song" : "Choose a station";
+      el.trackSubtitle.textContent = resting ? "Press Play to make the first song." : station()
         ? "Your request is in the studio. You can leave this page open."
         : "Your private songs will appear here.";
       el.cover.hidden = true;
@@ -322,6 +353,7 @@
       if (!item) return;
       state.playingIntent = true;
       state.waiting = true;
+      updateTrackDisplay(null);
       showStatus(item.kind === "song" ? "Your song is in the studio. Waiting for it to be ready." : "Listening for the first song.", "waiting");
       if (item.kind === "station") sendPresence();
       return;
@@ -356,7 +388,7 @@
 
   async function activate(id) {
     if (id === state.activeId) {
-      if (el.audio.paused) await startPlayback();
+      if (currentTrack() && el.audio.paused) await startPlayback();
       return;
     }
     if (state.formMode) closeForm();
@@ -365,6 +397,11 @@
     try { sessionStorage.setItem(activeKey, id); } catch {}
     const item = station();
     if (!item) return;
+    if (item.kind === "station" && !rotation(item).length) {
+      showStatus("Press Play to make the first song.");
+      render();
+      return;
+    }
     state.playingIntent = true;
     sourceLatest(true);
     if (!rotation().length) {
@@ -460,10 +497,15 @@
   }
 
   function updateFromResponse(data) {
+    if (state.roomStamp && state.roomStamp !== data.roomStamp) {
+      roomChanged();
+      return;
+    }
+    state.roomStamp = data.roomStamp;
     state.browserRoom = data.browserRoom;
     if (state.browserRoom) {
       el.lock.textContent = "Forget this room";
-      document.querySelector(".privacy-note").textContent = "Only this browser can reopen this room. Clearing cookies loses access. The studio stores up to 24 songs per station and can reclaim rooms after 31 days away. The gateway processes requests. Shared radio keeps playing separately.";
+      document.querySelector(".privacy-note").textContent = "Only this browser can reopen your stations. Clearing cookies loses access. The studio keeps up to 24 songs per station and may reclaim rooms after 31 days away. The gateway processes requests. Shared radio stays the same.";
     }
     state.stations = Array.isArray(data?.stations) ? data.stations : [];
     state.limit = Number(data?.limit) || 0;
@@ -533,23 +575,36 @@
     }).catch(() => {});
   }
 
-  function openForm(mode, target = "") {
+  function explainRetune(retuning) {
+    $("retune-note").hidden = !retuning;
+    if (retuning) el.requestText.setAttribute("aria-describedby", "retune-note");
+    else el.requestText.removeAttribute("aria-describedby");
+  }
+
+  function openForm(mode, target = "", source = null) {
+    if (state.busy || state.accessEnded || (source && source.room !== state.roomStamp)) return;
     state.formMode = mode;
     state.formTarget = target;
+    state.formSource = source;
     el.formError.hidden = true;
     el.formError.textContent = "";
     const retuning = mode === "retune";
+    explainRetune(retuning);
     el.requestPanel.hidden = false;
     $("request-name").parentElement.querySelector("label").hidden = retuning;
     $("request-name").hidden = retuning;
-    el.formMode.textContent = retuning ? "Shape this station again" : mode === "song" ? "One private song" : "A station just for this";
-    el.requestHeading.textContent = retuning ? "What would you like now?" : mode === "song" ? "What should this song be?" : "What should this station sound like?";
-    el.submit.innerHTML = retuning
-      ? "Save new request <span aria-hidden=\"true\">→</span>"
-      : mode === "song" ? "Make one private song <span aria-hidden=\"true\">→</span>"
-        : "Create private station <span aria-hidden=\"true\">→</span>";
+    el.requestSource.hidden = !source;
+    el.requestSource.textContent = source
+      ? `Use the sound of “${source.label}” for a new private station. Playback stays as it is. Press Play on the new station to make its first song.`
+      : "";
+    el.formMode.textContent = source ? "More like this" : retuning ? "Adjust this private station"
+      : mode === "song" ? "One private song" : "New private station";
+    el.requestHeading.textContent = source ? "What would you keep or change?" : retuning ? safeName(station())
+      : mode === "song" ? "What should this song be?" : "What should this station sound like?";
+    el.submit.textContent = source ? "Create private station" : retuning ? "Save new request"
+      : mode === "song" ? "Make one private song" : "Create and play private station";
     el.requestName.value = retuning ? safeName(station()) : "";
-    el.requestText.value = retuning ? station()?.text || "" : "";
+    el.requestText.value = source ? "More like this" : retuning ? station()?.text || "" : "";
     el.submit.disabled = state.busy;
     el.requestPanel.scrollIntoView({behavior:"smooth", block:"nearest"});
     el.requestText.focus({preventScroll:true});
@@ -557,19 +612,46 @@
 
   function closeForm() {
     el.requestPanel.hidden = true;
+    explainRetune(false);
     state.formMode = "";
     state.formTarget = "";
+    state.formSource = null;
+    el.requestSource.textContent = "";
+    el.requestSource.hidden = true;
     el.form.reset();
     el.formError.hidden = true;
   }
 
+  function roomChanged() {
+    // Do not render the next room over the previous listener's choices.
+    // Keep only the listener's unsaved input on this tab for manual recovery.
+    const draft = state.formSource && { name: el.requestName.value, text: el.requestText.value };
+    clearPrivateView(true, true);
+    showStatus("Your private room changed. Reopen My stations to continue.", "error");
+    if (!draft) return;
+    el.requestName.value = draft.name;
+    el.requestText.value = draft.text;
+    el.requestPanel.hidden = false;
+    el.formMode.textContent = "Your edit";
+    el.requestHeading.textContent = "Your private room changed";
+    el.formError.textContent = "Your room changed. This request can’t be sent. Copy any edits you want to keep before you leave.";
+    el.formError.hidden = false;
+    el.submit.disabled = true;
+  }
+
   async function submitForm(event) {
     event.preventDefault();
-    if (state.busy) return;
+    const source = state.formSource, generation = state.viewGeneration;
+    if (state.busy || !state.formMode || source?.sent || state.accessEnded) return;
     const mode = state.formMode;
     const text = el.requestText.value.trim();
     if (!text) {
       el.formError.textContent = "Add a little direction first.";
+      el.formError.hidden = false;
+      return;
+    }
+    if (source && /https?:\/\/|www\./i.test(el.requestName.value + " " + text)) {
+      el.formError.textContent = "Describe the sound in words and leave out links.";
       el.formError.hidden = false;
       return;
     }
@@ -589,12 +671,28 @@
         showToast("The station has a new request.");
       } else {
         const kind = mode === "song" ? "song" : "station";
-        const name = el.requestName.value.trim() || (kind === "song" ? "One private song" : text.slice(0, 42));
+        const name = el.requestName.value.trim() || (source ? "" : kind === "song" ? "One private song" : text.slice(0, 42));
+        const payload = { name, text, kind };
+        const headers = {};
+        if (source) {
+          source.sent = true;
+          payload.from = [source.ref];
+          headers["X-Jam-Room"] = source.room;
+        }
         const created = await privateFetch("/api/private", {
-          method: "POST", body: JSON.stringify({name, text, kind}),
+          method: "POST", headers, body: JSON.stringify(payload),
+          signal: window.AbortSignal?.timeout?.(12000),
         });
+        if (generation !== state.viewGeneration) return;
+        if (source && !/^[a-f0-9]{16}$/.test(created?.id)) throw Error();
         closeForm();
         await refresh();
+        if (generation !== state.viewGeneration) return;
+        if (source) {
+          $("station-card-" + created.id)?.focus();
+          showToast("Station saved. Choose it in My stations and press Play when you’re ready.");
+          return;
+        }
         if (created?.id) {
           const item = state.stations.find((entry) => entry.id === created.id);
           state.activeId = created.id;
@@ -617,11 +715,17 @@
         showToast(kind === "song" ? "Your private song is on its way." : "Your private station is on its way.");
       }
     } catch (error) {
-      el.formError.textContent = error.message || "That request could not be saved.";
+      if (generation !== state.viewGeneration) return;
+      if (source && error.status === 412) { roomChanged(); return; }
+      if (source && (error.status === 400 || error.status === 409)) source.sent = false;
+      el.formError.textContent = source && error.status === 404
+        ? "This recording or its sound details are unavailable. Choose a different song."
+        : source?.sent ? "Couldn’t confirm creation. Check My stations before trying again."
+          : error.message || "That request could not be saved.";
       el.formError.hidden = false;
     } finally {
       state.busy = false;
-      el.submit.disabled = false;
+      el.submit.disabled = state.accessEnded || !!state.formSource?.sent;
     }
   }
 
@@ -668,7 +772,11 @@
   el.next.addEventListener("click", nextTrack);
   $("new-station").addEventListener("click", () => openForm("station"));
   $("new-song").addEventListener("click", () => openForm("song"));
-  $("close-form").addEventListener("click", closeForm);
+  $("close-form").addEventListener("click", () => {
+    const source = state.formSource;
+    closeForm();
+    if (source) $("track-source-" + source.ref.track)?.focus();
+  });
   $("retune-open").addEventListener("click", () => {
     const item = station();
     if (item?.kind === "station") openForm("retune", item.id);
@@ -719,6 +827,7 @@
   function clearPrivateView(clearSelection = false, accessEnded = false) {
     ++refreshNumber;
     state.viewGeneration += 1;
+    state.roomStamp = "";
     state.accessEnded = state.accessEnded || accessEnded;
     state.playingIntent = false;
     state.waiting = false;
@@ -749,8 +858,9 @@
     el.toggle.disabled = true;
     el.previous.disabled = true;
     el.next.disabled = true;
-    $("new-station").disabled = false;
-    $("new-song").disabled = false;
+    $("new-station").disabled = state.accessEnded;
+    $("new-song").disabled = state.accessEnded;
+    el.lock.disabled = state.accessEnded;
     showStatus("Private room closed.", "waiting");
     closeForm();
     stopTimers();
@@ -779,14 +889,15 @@
     const active = station();
     if (active) {
       if (!state.activeTrackId) sourceLatest(false);
-      if (!rotation(active).length) {
+      // Opening a saved station is not a request to produce its first song.
+      // One-off songs have already been explicitly commissioned at creation.
+      if (active.kind === "song" && !rotation(active).length) {
         state.playingIntent = true;
         state.waiting = true;
-        if (active.kind === "station") sendPresence();
       }
       render();
       if (state.waiting) showStatus(`${stationLabel(active)} · Waiting for the first song`, "waiting");
-      else showStatus(tracksOf(active).length ? `${safeName(active)} · Ready to play` : `${stationLabel(active)} · Waiting for the first song`, "waiting");
+      else showStatus(tracksOf(active).length ? `${safeName(active)} · Ready to play` : `${stationLabel(active)} · ${safeName(active)}`);
     }
     startTimers();
   }

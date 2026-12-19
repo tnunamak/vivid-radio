@@ -1,28 +1,28 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Inside the studio · Jellyfish Jam</title>
 <link rel="icon" href="/icon-192.png">
 <link rel="stylesheet" href="./studio.css">
 </head>
 <body>
 <main>
-<header><a href="/" target="_blank" rel="noopener">Jellyfish Jam ↗</a><span>Studio / Signal map</span><span id="sync" role="status">Connecting…</span></header>
-<section class="now">
+<header><a href="/" target="_blank" rel="noopener">Jellyfish Jam ↗</a><span>Inside the studio</span><span id="sync" role="status">Connecting…</span></header>
+<section class="now" aria-label="Live studio">
 <div><div class="label" id="activity">Inside the studio</div><h1 id="headline">From request to radio</h1><div id="detail"></div></div>
 <div id="air"></div>
 </section>
 <nav aria-label="Studio pipeline" id="line"></nav>
 <div class="lanes">
-<a href="#record"><span>In parallel</span><strong>Audio + cover art</strong><small>Both start together. Mastering waits for both attempts.</small></a>
+<a href="#record"><span>In parallel</span><strong>Audio + cover art</strong><small>The music can finish before its cover. Artwork can arrive later.</small></a>
 <a href="#write"><span>Next song</span><strong id="draft">Checking…</strong><small>One extra draft can be ready when the next queue slot opens.</small></a>
 <a href="#broadcast"><span>Broadcast</span><strong id="playout">Checking…</strong><small>The queue feeds the player independently of production.</small></a>
 </div>
 <div id="facts"></div>
-<section id="trace">
+<section id="trace" aria-labelledby="title">
 <div class="select"><div><div class="label" id="place">Song trace</div><h2 id="title">Inside the pipeline</h2><small id="version"></small></div>
-<label>Trace a song<select id="songs" disabled><option>Following live</option></select></label></div>
+<label>Inspect a recording<select id="songs" disabled><option>Following live</option></select></label></div>
 <div id="ledger"></div>
 </section>
 <section id="changes"><h2>What changed</h2></section>

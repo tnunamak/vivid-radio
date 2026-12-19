@@ -128,7 +128,7 @@ test("new defaults keep the named fast, bar, cue and rest relationships; busy re
   assert.equal(patchFor("busy"),patch.BUSY)
   assert.ok(patch.BUSY.some(row=>row.drive==="jellyfish.bellBeat"&&row.duck===.9))
   assert.equal(patchFor("none"),LEGACY)
-  assert.deepEqual(CALM,DEFAULT.filter(row=>!["shoal.breath","motes.stir","lead.height"].includes(row.drive)))
+  assert.deepEqual(CALM,DEFAULT.filter(row=>!["shoal.breath","motes.stir","lead.height","water.arrival","water.draw","water.register"].includes(row.drive)))
 })
 
 test("the one-tick cue tail never crosses a reset, recording change, pause or reduced motion",()=>{

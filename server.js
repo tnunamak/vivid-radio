@@ -9,7 +9,7 @@
  */
 const researchMusic = require("./music-research").createResearch();
 const { searchReferences } = require("./reference-search");
-const { DraftRejected, interpret, program, compose } = require("./director");
+const { DraftRejected, interpret, interpretPrivate, program, compose } = require("./director");
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
@@ -93,6 +93,8 @@ function loadState() {
     state.likes = s.likes && typeof s.likes === "object" ? s.likes : {};
     state.stats = Object.assign({ written: 0, faded: 0, startedAt: Date.now() }, s.stats);
     lastSeen = Number(s.lastSeen) || 0;
+    // The timeline can save again before the first live poll after a restart.
+    if (lastSeen) state.lastSeen = lastSeen;
   } catch { /* first run */ }
 }
 function saveState() {
@@ -711,14 +713,18 @@ function advanceTimeline(now = Date.now(), quiet = false, successor = null) {
   }
   if (changed) {
     if (state.history.length > CONFIG.historyLimit) {
-      /* a trimmed id can still be needed: it may be on air, queued, or a
-         duplicate of a track that aired again from the reserve (history can
-         hold the same id twice); deleting the directory then pulled the media
-         out from under live state */
+      // Replay the trimmed rows oldest first. Only a real broadcast can
+      // replace an earlier date, even if a retune saved the same song later.
+      const trimmed = state.history.splice(CONFIG.historyLimit);
+      for (const { id, airedAt } of trimmed.toReversed()) {
+        if (Number.isFinite(airedAt)) (state.lastAir ||= {})[id] = airedAt;
+      }
+
+      // Moving the media is independent of remembering a broadcast.
       const keep = new Set(state.queue);
       if (state.current) keep.add(state.current.id);
-      const kept = state.history.slice(0, CONFIG.historyLimit).map((h) => h.id);
-      for (const old of state.history.slice(CONFIG.historyLimit).map((h) => h.id)) {
+      const kept = state.history.map((h) => h.id);
+      for (const old of new Set(trimmed.map((h) => h.id))) {
         if (keep.has(old) || kept.includes(old)) continue;
         // The library is on the same volume. Moving a song releases its
         // rotation slot without copying audio or breaking a saved replay.
@@ -726,12 +732,9 @@ function advanceTimeline(now = Date.now(), quiet = false, successor = null) {
         if(!fs.existsSync(src))continue;
         try {
           fs.renameSync(src,path.join(CONFIG.dataDir,"library",old));
-          const last=state.history.find(h=>h.id===old);
-          (state.lastAir ||= {})[old]=last?.airedAt || null;
         } catch(e) { console.warn("[jam] retained in rotation directory", old, e.code); }
         invalidateArchive();
       }
-      state.history = state.history.slice(0, CONFIG.historyLimit);
     }
     saveState();
   }
@@ -1109,9 +1112,10 @@ async function privateTake({station, recent, dir, signal, stage, coverReady, sti
   const profile = rendererProfile(signal);
   const previous = recent.find(t => t.tuningAt === station.at && t.sound);
   stage("interpreting");
-  const sound = previous?.sound || await interpret(station.text,[],write).catch(()=>null);
+  const sound = previous?.sound || await interpretPrivate(station.text,write,station.seed).catch(()=>null);
   signal.throwIfAborted();
-  const plan = program([],recent,station.text,[],Math.random,{at:station.at,influence:0,sound});
+  if (station.seed && !sound) throw new Error("Could not interpret the selected recordings");
+  const plan = program([],recent,station.text,[],Math.random,{at:station.at,influence:0,sound,seed:station.seed});
   plan.renderer = await profile;
   if (usesFlash(plan.renderer)) plan.performanceSeconds = recordingDuration(seconds);
   stage("writing");
@@ -1157,6 +1161,7 @@ try {
   const ownerDir = path.resolve(CONFIG.dataDir, "owner");
   const privateStations = require("./private-stations").createStations({
     dir: path.join(ownerDir,"stations"), produce:privateTake,
+    publicTrack:id=>catalog.recording(id),
     limit: Math.max(1, Math.min(24, parseInt(process.env.JAM_PRIVATE_LIMIT,10) || 6))
   });
   require("./private-access").installPrivate(app, ownerDir, privateStations);
@@ -1396,19 +1401,29 @@ app.post("/api/retune", (req, res) => {
 });
 
 app.post("/api/skip", (req, res) => {
-  markPresent();
-  advanceTimeline();
+  const now = Date.now();
+  // A live return will shift a frozen song's start. A tap for its old
+  // start cannot bring the station back or spend the time it was idle.
+  if (!state.current || (lastSeen && now > lastSeen + CONFIG.idleGraceMs))
+    return res.json({ skipped: false, stale: true });
+
+  const { id, startedAt } = state.current;
+  advanceTimeline(now);
+  // Catch-up can start another song or loop this one in place.
+  if (state.current?.id !== id || state.current.startedAt !== startedAt)
+    return res.json({ skipped: false, stale: true });
+
   const successor = nextUp(); // Choose before the skipped song becomes eligible again.
-  const result = room.vote(state.current, req.body || {}, Boolean(successor));
+  const result = room.vote(state.current, req.body || {}, Boolean(successor), () => markPresent(now));
   if (!result.skipped) {
-    if (result.stale && state.current && !successor) result.reason = "nothing else to play";
+    if (result.stale && !successor) result.reason = "nothing else to play";
     return res.json(result);
   }
-  const t = trackInfo(state.current.id);
-  state.history.unshift({ id: state.current.id, airedAt: state.current.startedAt });
+  const t = trackInfo(id);
+  state.history.unshift({ id, airedAt: startedAt });
   state.current = null;
   emit("skip", t ? `Listeners voted to skip "${t.title}"` : "Listeners voted to skip");
-  advanceTimeline(Date.now(), false, successor);
+  advanceTimeline(now, false, successor);
   res.json({ skipped: true });
 });
 

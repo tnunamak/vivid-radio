@@ -13,7 +13,7 @@ function createChase(THREE, camera, guideEye) {
     const {dt, t, reduced, first, free, steering, turning, subject, position, size,
       velocity, sight, turn, music, look} = o;
     const {yaw, pitch, panX, panY, camDist} = look;
-    const followed = subject !== null;
+    const followed = subject !== null && !o.passing;
     const whale = subject === "whale", moth = subject === "moth";
     const riding = whale || moth;
 
@@ -24,19 +24,20 @@ function createChase(THREE, camera, guideEye) {
     }
     const lean = swimHeading, lift = swimLift;
 
-    const cruiseGoal = free || reduced || followed ? 0 : 1;
+    const cruiseGoal = free || reduced || followed || o.passing ? 0 : 1;
     cruiseMix = first || reduced || followed ? cruiseGoal : cruiseMix + (cruiseGoal - cruiseMix) * (1 - Math.exp(-dt * 1.4));
     const cruise = cruiseMix;
     const point = sight.point;
     const attention = cruise * sight.weight;
     const angleToSubject = Math.atan2(position.x - point.x, Math.max(6, position.z - point.z));
     const shoulder = riding ? (whale ? .83 : 0) : free ? .09 : .28;
-    const ang = yaw + shoulder + cruise * (lean * .68 + .30 * Math.sin(turn * .64)) * (1 - attention) + attention * angleToSubject * .9;
-    const elevation = pitch + (riding ? (moth ? .55 : .38) : .34) + cruise * (.15 * Math.sin(turn * .83) - lift * .48) * (1 - attention)
+    const hand=o.passing?.lean;
+    const ang = yaw + shoulder - (hand?.x??0)*.47 + cruise * (lean * .68 + .30 * Math.sin(turn * .64)) * (1 - attention) + attention * angleToSubject * .9;
+    const elevation = pitch - (hand?.y??0)*.28 + (riding ? (moth ? .55 : .38) : .34) + cruise * (.15 * Math.sin(turn * .83) - lift * .48) * (1 - attention)
       + attention * clamped((6 - point.y) * .026, -.18, .14);
     _right.setFromMatrixColumn(camera.matrix, 0); _up.setFromMatrixColumn(camera.matrix, 1);
     const drift = cruise * 1.18 * Math.sin(turn * .64) * Math.min(1, camDist / 12) * (1 - .85 * attention);
-    focusGoal.copy(position).addScaledVector(_right, panX + drift).addScaledVector(_up, panY + (riding ? 1.25 : .62 * size) + cruise * (1.04 + .83 * Math.sin(turn * .83) + attention * .68));
+    focusGoal.copy(position).addScaledVector(_right, o.passing?0:panX + drift).addScaledVector(_up, o.passing?1.45:panY + (riding ? 1.25 : .62 * size) + cruise * (1.04 + .83 * Math.sin(turn * .83) + attention * .68));
     const ease = first || reduced ? 1 : 1 - Math.exp(-dt * (steering || turning ? 9 : 3.65));
     // Transfer the swimmer's motion exactly. Only ease changes of viewpoint.
     if (keyOf(subject) === lastTarget) {
@@ -48,7 +49,8 @@ function createChase(THREE, camera, guideEye) {
     lastTarget = keyOf(subject);
     _focus.lerp(focusGoal, ease);
     const framing = riding ? (moth ? 1.85 : 2.15) * Math.max(1, .76 / camera.aspect) : followed ? Math.max(.29, size * .84) : 1.31 + cruise * (.31 * Math.sin(turn * .71) + .12 * Math.sin(turn * 1.61) + .29 * attention) + .055 * (music?.drives?.['chase.framing']?.value ?? 0);
-    const distance = camDist * framing * Math.max(1, .45 / camera.aspect);
+    // Frame a pass around the whole group, even when its new carrier is tiny.
+    const distance = o.passing ? o.passing.distance : camDist * framing * Math.max(1, .45 / camera.aspect);
     const horiz = Math.cos(elevation) * distance;
     camTarget.set(focusGoal.x + Math.sin(ang) * horiz, focusGoal.y + Math.sin(elevation) * distance, focusGoal.z + Math.cos(ang) * horiz);
     guideEye(camTarget, cruise * (1 - THREE.MathUtils.smoothstep(Math.abs(yaw) + Math.abs(pitch) + Math.abs(panX) + Math.abs(panY), 0, .42)));

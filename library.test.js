@@ -1,6 +1,107 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { Router } = require("express");
+const { installCatalog } = require("./catalog.js");
 const { createStore, libraryUrl } = require("./public/library.js");
+
+const recordingId = n => String(n).repeat(16);
+
+// Run the registered routes against a small on-disk library without starting the station.
+function catalog(t, state, recordings) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "jam-library-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const directory = id => path.join(root, "tracks", id);
+  const metadata = id => path.join(directory(id), "meta.json");
+  for (const [id, created] of recordings) {
+    fs.mkdirSync(directory(id), { recursive: true });
+    const track = { id, file: "audio.mp3" };
+    if (created != null) track.createdAt = new Date(created).toISOString();
+    fs.writeFileSync(path.join(directory(id), track.file), "");
+    fs.writeFileSync(metadata(id), JSON.stringify(track));
+    fs.utimesSync(metadata(id), 1, 1);
+  }
+  const router = Router();
+  const trackInfo = id => JSON.parse(fs.readFileSync(metadata(id), "utf8"));
+  installCatalog(router, root, () => state, trackInfo, directory, () => {});
+  function request(url, query, body) {
+    let reply;
+    const get = header => header === "X-Jam-Listener" ? "listener-test-browser" : undefined;
+    router({ method: body ? "POST" : "GET", url, get, query, body }, {
+      set() { return this; },
+      json(value) { reply = JSON.parse(JSON.stringify(value)); },
+    }, error => assert.fail(error || url));
+    return reply;
+  }
+  return {
+    read: (query = {}) => request("/api/library", query),
+    like: id => request("/api/likes", {}, { id }),
+  };
+}
+
+test("a retune can save an unheard song without erasing earlier broadcasts of others", t => {
+  const [saved, repeated, retired, legacy] = [1, 2, 3, 4].map(recordingId);
+  const state = {
+    queue: [], likes: {}, lastAir: { [retired]: 20_000, [legacy]: null },
+    history: [
+      { id: saved, airedAt: null, savedBeforeAir: true },
+      { id: repeated, airedAt: null, savedBeforeAir: true },
+      { id: retired, airedAt: null, savedBeforeAir: true },
+      { id: repeated, airedAt: 30_000 }, { id: repeated, airedAt: 10_000 },
+      { id: legacy, airedAt: null },
+    ],
+  };
+  const { read } = catalog(t, state, [[saved, 40_000], [repeated, 500], [retired, 500], [legacy]]);
+  const { tracks } = read();
+  assert.deepEqual(tracks.map(song => [song.id, song.airedAt]), [
+    [saved, null], [repeated, 30_000], [retired, 20_000], [legacy, undefined],
+  ]);
+  assert.deepEqual(tracks[0], {
+    id: saved, file: "audio.mp3", createdAt: new Date(40_000).toISOString(),
+    airedAt: null, liked: false, likeCount: 0,
+  });
+  assert.equal(Object.hasOwn(tracks[3], "airedAt"), false);
+});
+
+test("Liked includes the live song and the queue, and follows a first airing without reindexing", t => {
+  const [live, queued, other] = [1, 2, 3].map(recordingId);
+  const state = {
+    current: { id: live, startedAt: 30_000 }, queue: [queued], likes: {},
+    history: [{ id: other, airedAt: 20_000 }],
+  };
+  const { read, like } = catalog(t, state, [[live, 100], [queued, 200], [other, 300]]);
+  like(live);
+  like(queued);
+  for (const sort of ["recent", "popular"])
+    assert.deepEqual(read({ sort }).tracks.map(song => song.id), [other]);
+  const liked = () => read({ sort: "liked" }).tracks.map(song => [song.id, song.airedAt]);
+  assert.deepEqual(liked(), [[live, 30_000], [queued, null]]);
+  state.history.unshift({ id: live, airedAt: state.current.startedAt });
+  state.current = { id: state.queue.shift(), startedAt: 50_000 };
+  assert.deepEqual(liked(), [[queued, 50_000], [live, 30_000]]);
+});
+
+test("popular pages break ties by recency and recording ID without inventing air dates", t => {
+  const [saved, aired, older, favorite] = [1, 2, 3, 4].map(recordingId);
+  const state = {
+    queue: [], likes: { [saved]: 2, [aired]: 2, [older]: 2, [favorite]: 3 },
+    history: [
+      { id: saved, airedAt: null, savedBeforeAir: true },
+      { id: aired, airedAt: 40_000 }, { id: older, airedAt: 30_000 },
+    ],
+  };
+  const { read } = catalog(t, state, [[saved, 40_000], [aired, 500], [older, 500], [favorite, 200]]);
+  assert.deepEqual(read().tracks.map(song => song.id), [saved, aired, older, favorite]);
+  const first = read({ sort: "popular", limit: 2 });
+  const second = read({ sort: "popular", limit: 2, offset: 2 });
+  assert.equal(first.total, 4);
+  assert.equal(second.total, 4);
+  assert.deepEqual([...first.tracks, ...second.tracks].map(song => [song.id, song.airedAt]), [
+    [favorite, undefined], [saved, null], [aired, 40_000], [older, 30_000],
+  ]);
+});
 
 const mk = (n, extra = {}) => Array.from({ length: n }, (_, i) =>
   ({ id: "t" + i, title: "T" + i, likeCount: i, liked: false, airedAt: 1000 - i, ...extra }));
@@ -25,6 +126,44 @@ function rig(all, opts = {}) {
 
 test("url carries offset, limit, query and sort", () => {
   assert.equal(libraryUrl("a b", "popular", 50), "/api/library?offset=50&limit=50&q=a+b&sort=popular");
+});
+
+test("song details distinguish private playback from the station's air dates and queue", () => {
+  const page = require("node:fs").readFileSync("public/index.html", "utf8");
+  const fields = {};
+  const $ = id => fields[id] ??= { focus() {} };
+  const env = {
+    $, window: {}, document: { createElement: () => ({}), querySelector: () => ({}) },
+    state: { serverNow: 125, current: { id: "live" }, queue: [{ id: "queued" }] }, mode: "live",
+    currentTrack: () => env.archiveTrack, castSession: null, updateLyrics() {},
+    fmtTime: String, fmtDur: () => "2:00",
+  };
+  const airing = page.match(/function stationAiring\(\)[\s\S]*?^}/m)[0];
+  const open = page.match(/function openDetail\([\s\S]*?^}/m)[0];
+  const click = page.match(/^\$\("npTitle"\)\.onclick.*$/m)[0];
+  require("node:vm").runInNewContext(airing + "\n" + open + "\n" + click, env);
+  for (const [track, label] of [
+    [{ id: "live", airedAt: 42 }, "Live now"],
+    [{ id: "queued", airedAt: null }, "in the queue"],
+    [{ id: "saved", airedAt: null }, "saved before airing"],
+    [{ id: "legacy" }, "Air date unknown"],
+    [{ id: "old", airedAt: 0 }, "aired 0"],
+  ]) {
+    env.mode = "live";
+    env.openDetail(track);
+    assert.equal($("sheetMeta").textContent, `${label} · 2:00`);
+    env.mode = "archive";
+    env.archiveTrack = track;
+    $("npTitle").onclick();
+    const station = track.id === "live" ? "On air at 125" : label;
+    assert.equal($("sheetMeta").textContent, `Private replay · ${station} · 2:00`);
+  }
+  env.openDetail(env.state.current);
+  assert.equal($("sheetMeta").textContent, "On air at 125 · 2:00");
+  delete env.state.serverNow;
+  env.archiveTrack = env.state.current;
+  $("npTitle").onclick();
+  assert.equal($("sheetMeta").textContent, "Private replay · Last station update · 2:00");
 });
 
 test("paginates without duplicating rows", async () => {
@@ -104,6 +243,20 @@ test("refresh prepends a newly aired song and keeps loaded rows", async () => {
   assert.equal(store.s.tracks.length, 61);
 });
 
+test("a saved recording that goes live leaves Recent, even on a previously loaded page", async () => {
+  for (const size of [2, 60]) {
+    const all = mk(size);
+    all.at(-1).airedAt = null;
+    const { store } = rig(all);
+    await store.reload();
+    await store.loadMore();
+    const live = all.pop();
+    all.unshift({ id: "just-aired", airedAt: 2000 });
+    await store.refresh(live.id);
+    assert.deepEqual(store.s.tracks, all);
+  }
+});
+
 test("view mounts once, keeps the search box across polls, and draws rows", async () => {
   class N {
     constructor(tag) { this.tag = tag; this.children = []; this.dataset = {}; this.attrs = {}; this.listeners = {};
@@ -123,11 +276,13 @@ test("view mounts once, keeps the search box across polls, and draws rows", asyn
   }
   const host = new N("div"); const doc = { createElement: (t) => new N(t), getElementById: (id) => (id === "history" ? host : null) };
   const all = mk(3);
-  const win = { document: doc, jamListener:"listener-test-browser", fetch: async (_,options) => { assert.equal(options.headers["X-Jam-Listener"],"listener-test-browser"); return { ok: true, json: async () => ({ tracks: all, total: 3 }) }; },
+  all[0].airedAt = null;
+  delete all[1].airedAt;
+  const win = { document: doc, jamListener:"listener-test-browser", fetch: async (_,options) => { assert.equal(options.headers["X-Jam-Listener"],"listener-test-browser"); return { ok: true, json: async () => ({ tracks: structuredClone(all), total: 3 }) }; },
     jamHeart: async () => true, jamReplay() {}, localStorage: { getItem: () => null, setItem() {} } };
   const lib = require("./public/library.js").init(win);
   lib.render({ history: [{ id: "t0" }] });
-  await new Promise((r) => setTimeout(r, 5));
+  await new Promise(resolve => setImmediate(resolve));
   const input = host.children[0];
   assert.equal(host.children[2].tag, "div");
   const list = host.children[3];
@@ -136,5 +291,22 @@ test("view mounts once, keeps the search box across polls, and draws rows", asyn
   lib.render({ history: [{ id: "t0" }] });
   assert.equal(host.children[0], input); assert.equal(list.children[0], firstRow);
   assert.equal(firstRow.parts.title.textContent, "T0");
+  assert.equal(firstRow.parts.sub.textContent, "Not aired yet");
+  assert.equal(list.children[1].parts.sub.textContent, "Air date unknown");
+  const airedAt = Date.UTC(2026, 11, 19, 12);
+  const date = new Date(airedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  all[0] = { ...all[0], airedAt };
+  lib.render({ history: [{ id: "t0", airedAt }] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(list.children[0], firstRow);
+  assert.equal(firstRow.parts.sub.textContent, date);
+
+  // A queued favorite can go live while the listener stays on Liked.
+  all[1] = { ...all[1], liked: true, airedAt: null };
+  const liked = host.querySelector(".lib-sorts").children.find(button => button.textContent === "Liked");
+  await liked.listeners.click();
+  assert.equal(list.children[1].parts.sub.textContent, "Not aired yet");
+  lib.render({ current: { id: "t1", startedAt: airedAt }, history: [{ id: "t0", airedAt }] });
+  assert.equal(list.children[1].parts.sub.textContent, date);
   assert.equal(lib.next(), false);
 });

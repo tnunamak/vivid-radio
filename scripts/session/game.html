@@ -1,0 +1,83 @@
+<div id="gameTop" hidden>
+  <button id="leaveGame" aria-label="Leave the game and keep listening">
+    <svg viewBox="0 0 24 24"><path d="M9 5 2 12l7 7M2 12h19"/></svg>Listen
+  </button>
+  <div class="right">
+    <button id="again" title="Practice this passage" aria-label="Retry this passage">
+      <svg viewBox="0 0 24 24"><path d="M4 10a8.2 8.2 0 1 1 1.7 8M4 4v6h6"/></svg><span>Retry</span>
+    </button>
+    <button id="how" aria-haspopup="dialog">How to play</button>
+  </div>
+</div>
+<section id="game" aria-label="Pass the light" hidden>
+  <div id="compass">
+    <svg viewBox="-64 -64 128 128" aria-hidden="true">
+      <circle class="route" r="46"/>
+      <g id="connections"></g>
+      <g id="swimmers"></g>
+    </svg>
+    <button id="movePearl" hidden aria-label="Move the pearl">Move ✦</button>
+    <div id="courseLine">
+      <span id="goal"></span>
+      <svg id="waves" role="img" hidden></svg>
+    </div>
+    <button id="adjust" hidden></button>
+  </div>
+  <div id="hand">
+    <div class="side" id="handLeft">
+      <kbd id="keyLeft">J</kbd>
+      <svg class="send" viewBox="0 0 42 32" aria-hidden="true"><path d="M34 27Q23 25 9 6"/><path d="M10 18 9 6l12 2"/></svg>
+      <span>Left</span>
+    </div>
+    <div id="pulse" role="img" aria-label="Drag to steer the lit swimmer">
+      <svg viewBox="-58 -58 116 116">
+        <circle class="receiver" r="29"/>
+        <circle class="approach" id="approach" r="50"/>
+        <circle class="heart" id="rudder" r="5"/>
+      </svg>
+      <span id="phase"></span>
+    </div>
+    <div class="side" id="handRight">
+      <kbd id="keyRight">K</kbd>
+      <svg class="send" viewBox="0 0 42 32" aria-hidden="true"><path d="M8 27Q19 25 33 6"/><path d="M32 18 33 6 21 8"/></svg>
+      <span>Right</span>
+    </div>
+  </div>
+  <div id="coach" role="status" aria-atomic="true"></div>
+  <button id="lag" hidden>Delayed input · Try still water</button>
+</section>
+<dialog id="guide" aria-labelledby="gameTitle">
+  <article>
+    <div class="slim">
+      <span id="gameTitle" class="eyebrow">Pass the light</span>
+      <button class="icon" id="closeGuide" aria-label="Close guide"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
+    </div>
+    <h2>Bring the light home</h2>
+    <p id="teaching"></p>
+    <p><strong>Near</strong> goes to the next swimmer. <strong>Far</strong> cuts across the school and turns you around. A precise catch lets you choose a farther swimmer. Use the button on the chart to change your reach before the next pass.</p>
+    <p>The bright dot carries the light. The gold wake under your first swimmer marks home. A miss starts a new route. Let as many accents go by as you like.</p>
+    <p id="sailing"></p>
+    <div class="option">
+      <button id="pearl" aria-pressed="false"><span aria-hidden="true">✦</span> Pearl route</button>
+      <p id="pearlRule">Tap the chart to move the star before you start. Bring its pearl home by the last wave. Longer gaps in the music make taller waves and longer Far passes. You can wait for a better wave.</p>
+    </div>
+    <div class="option" id="rehearse">
+      <button id="practice">Practice this passage</button>
+      <p id="practiceNote">Retry from the approach to your first pass. The song continues unless you choose to go back.</p>
+      <button id="nextChallenge"></button>
+      <button id="changeSchool">Same song, different school</button>
+    </div>
+    <details id="settings">
+      <summary>Controls and motion</summary>
+      <p>Choose a side, then press a letter, number or arrow key. Escape cancels.</p>
+      <div class="keys"><button id="bindLeft"></button><button id="bindRight"></button><button id="defaultKeys">Reset keys</button></div>
+      <p id="binding" role="status"></p>
+      <button id="motion" aria-pressed="false">Still water</button>
+    </details>
+    <details id="journal">
+      <summary>Your routes on this song</summary>
+      <div id="gameHistory"></div>
+      <p id="saveState"></p>
+    </details>
+  </article>
+</dialog>

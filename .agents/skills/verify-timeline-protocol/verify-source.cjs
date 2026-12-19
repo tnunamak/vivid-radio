@@ -4,11 +4,12 @@ const path = require("node:path");
 const vm = require("node:vm");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
+const {DraftRejected} = require("../../../director");
 const src = fs.readFileSync(process.argv[2] || "server.js", "utf8");
 const sourceSha = crypto.createHash("sha256").update(src).digest("hex");
 const mutation = process.argv[3] || "none";
 const expectedSrc = "7be0814234d03fcfa1cde5df1b70e16b08db8983e988489f093eb01c6492fb5b";
-if (!["none","trim-scratch","hold-scratch"].includes(mutation)) throw Error("unknown mode");
+if (!["none","trim-scratch","hold-scratch","counter-scratch"].includes(mutation)) throw Error("unknown mode");
 function extract(name) {
   const re = new RegExp("^(?:async )?function " + name + "\\([\\s\\S]*?^\\}", "m");
   const s = src.match(re);
@@ -26,6 +27,9 @@ const lastSeenDecl = lines(/^let lastSeen = 0;$/m, "lastSeen declaration");
 const hasListenersDecl = lines(/^const hasListeners = .*;$/m, "hasListeners");
 const archiveCacheDecl = lines(/^let archiveCache = .*;$/m, "archive cache");
 lines(/^holdIdleClock\(Date\.now\(\)\);.*\nadvanceTimeline\(\);/m, "boot hold then catch-up");
+const productionDecl = lines(/^const production = .*;$/m, "production counters");
+const statusDecl = lines(/^let generating = .*;\nlet lastError = .*;\nlet lastErrorAt = .*;$/m, "studio status");
+const reservationDecl = lines(/^let inFlight = .*;\nlet writingFor = .*;\nlet generation = .*$/m, "render reservation");
 const GRACE = 90000;
 function create({ cur = null, start = 0, q = [], h = [], disk = {}, target = 2, now = 100000, listen=true, lastSeen = null } = {}) {
   let t = now, timers = {}, retired = [];
@@ -35,9 +39,9 @@ function create({ cur = null, start = 0, q = [], h = [], disk = {}, target = 2, 
     return [entries.get(id), name];
   };
   const state = { current: cur ? {id:cur, startedAt:start} : null, queue:q.slice(), history:h.map((x,i)=>typeof x==="string"?{id:x, airedAt:-i}:x), events:[] };
-  const flight = [], waits=[], saves=[];
+  const flight = [], waits=[], saves=[], retries=[];
   const ctx = {
-    state, path:path.posix, TRACKS_DIR:"/tracks", AbortController,
+    state, path:path.posix, TRACKS_DIR:"/tracks", AbortController, DraftRejected,
     CONFIG:{dataDir:"/data",songLenMin:1, historyLimit:1, queueTarget:target, idleGraceMs:GRACE, archiveScan:50},
     fs:{
       readdirSync:()=>[...entries.keys()],
@@ -47,7 +51,8 @@ function create({ cur = null, start = 0, q = [], h = [], disk = {}, target = 2, 
       renameSync:(p,to)=>{const id=p.split("/").at(-1);assert.equal(to,"/data/library/"+id);retired.push(id);entries.delete(id);},
     },
     Date:class extends Date { static now(){return t;} },
-    emit:()=>{}, saveState:()=>{saves.push(t);}, setStage:()=>{},
+    emit:()=>{}, saveState:()=>{saves.push(t);},
+    setStage(stage, message){ if(stage==="retrying") retries.push(new Error(message)); },
     console:{error:()=>{}, log:()=>{}},
     setInterval:(f,ms)=>{timers[ms]=f;}, setTimeout:(f,ms)=>{waits.push({f,ms});},
     generateTrack:()=>new Promise(resolve=>flight.push({resolve, published:false})),
@@ -61,11 +66,11 @@ function create({ cur = null, start = 0, q = [], h = [], disk = {}, target = 2, 
     lines(/^const STOP_WORDS = .*;$/m,"reserve words"), extract("metaWords"), extract("overlap"),
     extract("reserveMeta"), extract("metaSignature"), extract("tuningProfile"), extract("tuningScore"),
     extract("reservePicks"), extract("dropUnplayableQueue"), extract("nextUp"), advance, repair, clock,
-    "let inFlight=0, generating=false, writingFor=null, generation=null, lastError=null, lastErrorAt=null;", extract("engineLoop"),
-    "globalThis.lab={advanceTimeline,reservePicks,nextUp,holdIdleClock,markPresent,engineLoop,hasListeners,presence:v=>lastSeen=v,lastSeen:()=>lastSeen,inFlight:()=>inFlight,generating:()=>generating};"].join("\n"),
+    productionDecl, statusDecl, reservationDecl, extract("engineLoop"),
+    "globalThis.lab={advanceTimeline,reservePicks,nextUp,holdIdleClock,markPresent,engineLoop,production,hasListeners,presence:v=>lastSeen=v,lastSeen:()=>lastSeen,inFlight:()=>inFlight,generating:()=>generating};"].join("\n"),
     ctx,{filename:"timeline-extracted.cjs"});
   ctx.lab.presence(lastSeen ?? (listen ? t : 0));
-  return {state,entries,timers,retired,flight,waits,saves,...ctx.lab,now:n=>{t=n;}};
+  return {state,entries,timers,retired,flight,waits,saves,retries,...ctx.lab,now:n=>{t=n;}};
 }
 const picks = (xs,n) => n===0?[[]]:picks(xs,n-1).flatMap(q=>xs.map(x=>[x,...q]));
 const playable = (dur=1,mtime=1) => ({playable:true, dur,mtime});
@@ -80,14 +85,27 @@ async function reservations() {
   const q0=["a","b"];
   for (const count of [0,1,2]) for (const listen of [false,true]) for(const order of ["skip-first","release-first"]) {
     const l=create({q:q0.slice(0,count),listen});
-    l.engineLoop(); l.engineLoop();
-    if(order==="release-first"&&l.flight.length){const f=l.flight[0];f.published=true;l.state.queue.push("c");f.resolve(); await new Promise(setImmediate);}
-    const w=l.waits.find(a=>a.ms===3000); if(w)w.f(); await new Promise(setImmediate);
+    const workers=[l.engineLoop(),l.engineLoop()];
+    async function settle() {
+      // A retry is an unexpected failure in this all-success fixture.
+      await Promise.race([...workers,new Promise(setImmediate)]);
+      if(l.retries.length) throw l.retries[0];
+    }
+    function publish(f,id) {
+      f.published=true;
+      l.state.queue.push(id);
+      l.production.completed++;
+      f.resolve();
+    }
+    await settle();
+    assert.equal(l.flight.length,Number(listen&&count<2));
+    if(order==="release-first"&&l.flight.length){publish(l.flight[0],"c"); await settle();}
+    const w=l.waits.find(a=>a.ms===3000); if(w)w.f(); await settle();
     const pending=l.flight.filter(f=>!f.published).length;
     assert(l.state.queue.length+pending<=2,JSON.stringify({count,listen,order}));
     assert(listen||l.flight.length===0);
-    for(const f of l.flight.filter(f=>!f.published)){f.published=true; l.state.queue.push("d"); f.resolve();}
-    await new Promise(setImmediate);
+    for(const f of l.flight.filter(f=>!f.published)) publish(f,"d");
+    await settle();
     assert.equal(l.inFlight(),0);
     assert(l.state.queue.length<=2);
     reservationStates++;
