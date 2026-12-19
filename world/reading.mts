@@ -239,12 +239,21 @@ function densityStir(low:readonly number[],mid:readonly number[]){
   }
 }
 
-export function reader(sheet:Score):(timeMs:number,out?:ReadingBuffer)=>ReadingBuffer|null {
-  const pulse=sheet.pulse,arc=sheet.arc??[],tone=sheet.tone??[],beats=pulse?.beats??EMPTY
+// The same recorded attacks guide the lead's strokes and the player's passes.
+function notesOf(sheet:Score) {
+  const pulse=sheet.pulse,beats=pulse?.beats??EMPTY
   const bars=pulse?steadyBars(pulse.bars,beats.length):EMPTY
-  const taps=pulse?thinTaps(beats,bars):EMPTY,barsAt=bars.map(i=>beats[i]!),typical=commonBar(bars)
+  const taps=pulse?thinTaps(beats,bars):EMPTY
   const low=sheet.hits?.low.at??EMPTY,loStrength=sheet.hits?.low.strength.map(n=>n/255)??EMPTY
   const mid=sheet.hits?.mid.at??EMPTY,miStrength=sheet.hits?.mid.strength.map(n=>n/255)??EMPTY
+  const period=(t:number)=>nearestGap(taps,upperBound(taps,t),LEAD_PERIOD_MS)
+  return {beats,bars,taps,low,loStrength,mid,miStrength,period,leads:leadNotes(low,loStrength,mid,miStrength,period)}
+}
+export function accents(sheet:Score) {return notesOf(sheet).leads}
+
+export function reader(sheet:Score):(timeMs:number,out?:ReadingBuffer)=>ReadingBuffer|null {
+  const {beats,bars,taps,low,loStrength,mid,miStrength,period,leads}=notesOf(sheet)
+  const pulse=sheet.pulse,arc=sheet.arc??[],tone=sheet.tone??[],barsAt=bars.map(i=>beats[i]!),typical=commonBar(bars)
   const lift=sheet.lifts.map(x=>x.atMs),liStrength=sheet.lifts.map(x=>x.strength)
   const steady=beats.map((_,i)=>{
     const first=Math.max(0,i-4),end=Math.min(beats.length-1,i+4),n=end-first
@@ -266,8 +275,6 @@ export function reader(sheet:Score):(timeMs:number,out?:ReadingBuffer)=>ReadingB
   })
   const hasAttacks=low.length+mid.length>0
   const beatPlayed=hasAttacks&&taps.length?playedTaps(taps,hasHit,sheet.durationMs):null
-  const period=(t:number)=>nearestGap(taps,upperBound(taps,t),LEAD_PERIOD_MS)
-  const leads=leadNotes(low,loStrength,mid,miStrength,period)
   const leadAt=leads.map(n=>n.at),leadStrength=leads.map(n=>n.strength)
   const changes=beatPlayed?.changes??EMPTY
   const playedAt=(index:number)=>beatPlayed?(index%2?!beatPlayed.initial:beatPlayed.initial):null
