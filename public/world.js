@@ -52,6 +52,16 @@ function createRelaySource(player,host,section,airingKey) {
   }
   return {read,select};
 }
+
+// The origin has already moved toward the selected swimmer. Pair its
+// remaining offset with its identity before sampling any nearby flowers.
+function placePilotContact(pilot,center,id,pass,exploring){
+  pilot.current=pass?.current??null;
+  pilot.contactId=id;
+  pilot.catch=pass?.contact===true;
+  pilot.exploring=pass?!!pass.current:exploring;
+  if(center&&(pass||exploring))pilot.center.copy(center);
+}
 // The live host uses the browser frame scheduler. The offline lab owns
 // stepping and instrumentation, with the same scene and renderer.
 async function mountWorld(player, host = {}) {
@@ -1168,13 +1178,8 @@ async function mountWorld(player, host = {}) {
     const pilotPhase=selected ? shoal.state(selected).phase : 0;
     voyage.pilot.thrust=.76+.68*jellyStroke(pilotPhase)*shoal.depth(music);
     const steering=manual || flying;
-    // The origin already moved toward the caught bell. Use the remaining
-    // offset now, before contact and the garden sample this tick's pilot.
-    if(pass&&center)voyage.pilot.center.copy(center);
-    voyage.pilot.current=pass?.current??null;
-    voyage.pilot.contactId=selected?shoal.state(selected).id:null;
-    voyage.pilot.catch=pass?.contact===true;
-    voyage.pilot.exploring=pass?!!pass.current:steering||voyage.free;
+    const contactId=!pass&&followed?.slot?"visitor:"+followed.slot.incarnation:selected?shoal.state(selected).id:null;
+    placePilotContact(voyage.pilot,center,contactId,pass,steering||voyage.free);
     // Quiet for 35 s while flying by hand: hand the swim back to the guide.
     // Velocity and camera already ease, so only the look offset needs unwinding.
     const busy=takingView || steering || turning!==0 || hand.active>0 || stickId!==null || down.size>0 || !canFly();
