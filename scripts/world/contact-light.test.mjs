@@ -6,7 +6,7 @@ import * as T from "three"
 
 const w=vm.createContext({})
 w.window=w
-for(const name of ["shoal","jellyfish","anemone"])vm.runInContext(readFileSync("public/"+name+".js","utf8"),w)
+for(const name of ["shoal","jellyfish","anemone","travelling-light","cetacean"])vm.runInContext(readFileSync("public/"+name+".js","utf8"),w)
 vm.runInContext(readFileSync(new URL("../../public/contact-light.js",import.meta.url),"utf8"),w)
 
 function rig(){
@@ -212,8 +212,8 @@ test("a turn moves the footprint with the actual bell, an orbit holds it on the 
   params.dt=0
   update()
   assert.deepEqual(frame,before,"a held pose has no independent clock")
-  source.bell.material.uniforms.uSwim.value=.45+Math.PI*2*.28
-  source.bell.material.uniforms.uAmp.value=1
+  source.animate(1,1/60,{phase:.45+Math.PI*2*.28,amp:1,age:5,glow:0,vx:0,vy:0,vz:0},
+    {drives:{}},{pressure:0,ripple:0,main:true,reduced:false})
   update()
   assert.ok(inBell(point,camera,frame).z>inBell(point,camera,before).z,"stroke narrows the contact")
   assert.throws(()=>close(inBell(point,camera,frame),atRest),/slid off/,"frozen pose")
@@ -315,4 +315,97 @@ test("a brush reaches the moving petals without changing the colony or the pass 
   assert.equal(u.uContactTint.value.w,0)
   contact.dispose()
   assert.deepEqual(compile(mat),base)
+})
+
+test("the visitor can cross the sun without its dust cloud swallowing the guide",()=>{
+  const {scene,source,receiver,params,camera,sun,update}=rig()
+  const node=new T.Group()
+  scene.add(node)
+  const swim=w.makeCetacean(T,node,81)
+  const rigGroup=node.children[0],skin=rigGroup.children[0]
+  const guest={node,radius:19,active:true,exposure:{value:1},hue:new T.Vector3(.09,.55,1),rider:{id:"whale"}}
+  params.landmarks.push(guest)
+  params.swimmers[1].swim.active=false
+  node.position.set(0,4,0)
+  node.scale.setScalar(.5)
+  sun.set(0,1,0)
+  swim(0,{drives:{}},new T.Vector3(0,0,18),1)
+  const position=skin.geometry.attributes.position, read=position.getX
+  let samples=0
+  position.getX=function(i){samples++;return read.call(this,i)}
+  update()
+  assert.ok(samples>0&&samples<=513,"fit once at bounded cost, even on a dense skin")
+  const measured=samples
+  update()
+  assert.equal(samples,measured)
+  delete position.getX
+  const u=optics(source)
+  const hitsSkin=()=>new T.Raycaster(source.group.position,sun).intersectObject(skin,false).length>0
+  assert.ok(hitsSkin())
+  assert.ok(power(source)>.45,"the moving torso intersects the light")
+  const eye=u.uContactEye.value
+  assert.equal(eye.lengthSq(),0,"a distant silhouette never paints the receiver via the eye ray")
+  const frame=u.uContactFromClip.value
+  const point=new T.Vector3(2,1,0)
+  const atRest=inBell(skin.localToWorld(point.clone()),camera,frame)
+  rigGroup.rotation.x+=.35
+  update()
+  close(inBell(skin.localToWorld(point.clone()),camera,frame),atRest)
+  node.position.x=8
+  update()
+  assert.equal(hitsSkin(),false)
+  assert.equal(power(source),0,"the dust radius is wider than the actual animal")
+  node.position.set(0,-4,0)
+  update()
+  assert.equal(hitsSkin(),false)
+  assert.equal(power(source),0,"the animal is below the receiver")
+  sun.negate()
+  update()
+  assert.ok(hitsSkin())
+  assert.ok(power(source)>.4)
+  params.schoolFocus=1
+  update()
+  assert.equal(power(source),0)
+  params.schoolFocus=0
+  skin.visible=false
+  update()
+  assert.equal(power(source),0)
+  skin.visible=true
+  skin.material.visible=false
+  update()
+  assert.equal(power(source),0)
+  skin.material.visible=true
+  guest.rider.id="moth"
+  update()
+  assert.equal(power(source),0,"do not shade across the empty space between wings")
+  guest.rider.id="whale"
+  node.scale.setScalar(0)
+  update()
+  assert.equal(power(source),0)
+  node.scale.setScalar(.5)
+  params.focus=receiver.group
+  update()
+  assert.equal(power(source),0)
+})
+
+test("the shoulder contracts before the moving lip catches up",()=>{
+  const {params,scene,source,update}=rig()
+  const {material}=wall(params,scene)
+  const u=source.bell.material.uniforms
+  // A material with separate deformations exposes the two weights it
+  // actually drew. A rig with a single phase still uses jellyStroke.
+  u.uStroke={value:new T.Vector2(0,0)}
+  update()
+  const lens=compile(material).uniforms
+  const opening=lens.uContactSun.value.w
+  const before=lens.uContactFromClip.value.clone()
+  u.uStroke.value.x=1
+  update()
+  assert.notDeepEqual(lens.uContactFromClip.value,before,"the shoulder changes the width")
+  assert.equal(lens.uContactSun.value.w,opening)
+  const narrow=lens.uContactFromClip.value.clone()
+  u.uStroke.value.y=1
+  update()
+  assert.deepEqual(lens.uContactFromClip.value,narrow)
+  assert.ok(Math.abs(lens.uContactSun.value.w-opening-.1)<1e-8,"the hem moves with the lip")
 })

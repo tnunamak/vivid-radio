@@ -5,6 +5,7 @@ function createRelaySchool(THREE,scene,animals,model,host) {
   const up=new THREE.Vector3(), right=new THREE.Vector3(), back=new THREE.Vector3();
   const places=new Map(), left=new THREE.Vector3(), rightward=new THREE.Vector3(), spare=new THREE.Vector3();
   const flow=new THREE.Vector3(), lean=new THREE.Vector2();
+  const faces=Array.from({length:4},()=>new THREE.Vector3());
   const thread=makeCurrent(THREE,scene);
   let score=null, plan=null, state=null, mode="off", ms=0, running=false;
   let pose=null, home=null, origin=null, star=null, marked=null, previous=null, epoch=null, layout;
@@ -28,7 +29,7 @@ function createRelaySchool(THREE,scene,animals,model,host) {
   function active(){
     return running&&mode===host.mode()&&epoch===host.epoch?.()&&layout===host.layout?.()&&tide===(host.tide?.()===true);
   }
-  function visible(){return active()?plan.cue(state,ms):null;}
+  function visible(){return active()&&shown&&matches(plan.cue(state,ms))?shown:null;}
   function choice(){return plan.trim(state,host.extend?.()!==false);}
   function matches(cue){
     return shown&&cue?.id===shown.id&&cue.left.to===shown.left.to&&cue.right.to===shown.right.to;
@@ -93,9 +94,6 @@ function createRelaySchool(THREE,scene,animals,model,host) {
     state=choice();
     pose=plan.stage(state,ms);
     if(!running)shown=null;
-    else if(pose.cue&&!pose.action&&!matches(pose.cue)&&plan.cue(state,ms)){
-      shown=pose.cue;shownAt=ms;
-    }
     const {action,carrier,landing}=pose;
     const take=landing!==null&&ms>=landing;
     // A trusted press can be delivered just before a slow frame skips
@@ -118,7 +116,7 @@ function createRelaySchool(THREE,scene,animals,model,host) {
       up.set(0,1,0).applyQuaternion(camera.quaternion);
       back.set(0,0,1).applyQuaternion(camera.quaternion);
       const halfH=distance*Math.tan(camera.fov*Math.PI/360);
-      const halfW=halfH*Math.min(camera.aspect,1.12);
+      const halfW=halfH*Math.min(camera.aspect,1.42);
       const near=cue.left.reach==="near"?-1:1;
       const beat=1-Math.min(1,Math.abs(cue.atMs-ms)/model.PREVIEW_MS);
       const reach=reduced?0:beat*beat;
@@ -140,11 +138,18 @@ function createRelaySchool(THREE,scene,animals,model,host) {
         // pilot. Hold it farther up the column with room for both tails.
         const larger=THREE.MathUtils.smoothstep(other.j.group.scale.x-member.j.group.scale.x,.25,1);
         const depth=(inside?-.35:far?-2.3+.65*reach:1+.36*reach)-larger*4.8-1.85*spread;
-        const room=halfH*camera.aspect*(1-depth/distance)-1.52*other.j.group.scale.x-.2;
-        const span=Math.min(room,halfW*((inside?.52:far?.80:.45)+(far?.08:.22)*larger+.13*spread));
-        const rise=halfH*((inside?.32+tilt*.45:far?.59+tilt:.26+tilt*.55)+(far?.05:.13)*larger+.155*spread);
-        slot.copy(right).multiplyScalar(sign*span*(1-.10*reach))
-          .addScaledVector(up,rise+.68+.4*reach)
+        // Space the paths in the receiver's plane. The same angle covers
+        // more water farther from the eye. Leave room for the rim to turn.
+        const plane=1-depth/distance;
+        const room=halfH*camera.aspect*plane*.81-1.20*other.j.group.scale.x;
+        const span=Math.min(room,halfW*plane*(inside?.44+.025*spread:far?.60+.036*spread:.45+.11*larger));
+        // The highest long reach still leaves a band of open water above
+        // the school for the course preview on a narrow phone.
+        const ceiling=halfH*plane*(.535+.25*THREE.MathUtils.smoothstep(camera.aspect,.6,1))-1.18*other.j.group.scale.x;
+        const angle=inside?.16+tilt*.28+.02*spread:far?.45+tilt*.38+.047*spread:.22+tilt*.55+.06*larger;
+        const rise=Math.min(ceiling,halfH*plane*angle);
+        slot.copy(right).multiplyScalar(sign*span*(1-.062*reach))
+          .addScaledVector(up,rise+1.17+.24*reach)
           .addScaledVector(back,depth);
         slot.still=reduced;
         places.set(other.index,slot);
@@ -179,11 +184,40 @@ function createRelaySchool(THREE,scene,animals,model,host) {
       return 1-.21*THREE.MathUtils.smoothstep(j.group.scale.x-school.get(carrier).j.group.scale.x,.25,1);
     return .26;
   }
+  // Only a rendered choice can accept input. A fixed step may describe a
+  // fork the listener never saw. Check actual bells after the last chase
+  // step, including the extra receiver exposed by a precise pass.
+  function inView(camera,id,index,side){
+    const j=school.get(id).j, group=j.group;
+    if(!group.visible||j.pickable===false)return false;
+    const p=faces[index].copy(group.position).applyMatrix4(camera.matrixWorldInverse);
+    const depth=-p.z, size=group.scale.x;
+    if(!(depth>camera.near+size&&depth+size<camera.far))return false;
+    p.applyMatrix4(camera.projectionMatrix);
+    const radius=size*camera.projectionMatrix.elements[5]/depth;
+    if(!(radius>0&&Math.abs(p.y)+radius<1&&Math.abs(p.x)+radius/camera.aspect<1))return false;
+    p.x*=camera.aspect;
+    p.z=radius;
+    if(side&&(side*p.x<=0||side*(p.x-faces[0].x)<=0))return false;
+    for(let i=0;i<index;i++){
+      const other=faces[i];
+      if(Math.hypot(p.x-other.x,p.y-other.y)<=radius+other.z)return false;
+    }
+    return true;
+  }
   function draw(camera,reduced){
     if(!pose)return thread.hide();
     const {cue,action,landing,carrier}=pose;
     const pulse=reduced?0:Math.exp(-Math.max(0,ms-litAt)*.007);
-    if(!cue){
+    let clear=true;
+    if(cue&&!action&&running&&plan.cue(state,ms)){
+      const alternate=host.extend&&pose.alternate;
+      clear=inView(camera,carrier,0,0)&&inView(camera,cue.left.to,1,-1)&&inView(camera,cue.right.to,2,1)&&
+        (!alternate||inView(camera,alternate,3,cue.left.reach==="far"?-1:1));
+      if(!clear)shown=null;
+      else if(!matches(cue)){shown=cue;shownAt=ms;}
+    }
+    if(!cue||!clear){
       const bell=school.get(carrier).j.group;
       return thread.draw(camera,bell,bell,bell,0,0,0,false,2,0,-1,0,null,reduced,pulse);
     }
@@ -292,9 +326,9 @@ function makeCurrent(THREE,scene){
           // A single light nested in the bell. Follow the same bend as
           // the chosen stream and swell at the instant of actual contact.
           float a=uv.x*6.283185, size=mix(first.w,end.w,s);
-          float radius=(.25+.185*size)*(1.+.46*core.y+.07*sin(3.*a));
-          p+=north*(.14*size)+uv.y*radius*(east*cos(a)+north*1.1*sin(a));
-          shade=vec4(.74+core.y,1.,1.,1.);
+          float radius=(.12+.19*size)*(1.+.25*core.y+.09*sin(3.*a));
+          p+=north*(.14*size)+uv.y*radius*(east*.88*cos(a)+north*1.14*sin(a));
+          shade=vec4(.84+core.y,1.,.96,1.);
           fibre=vec2(2.+uv.y,0.);
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
           return;
@@ -315,9 +349,9 @@ function makeCurrent(THREE,scene){
       void main(){
         if(fibre.x>1.5){
           float r=fibre.x-2.;
-          vec3 edge=vec3(.006,.045,.088);
-          vec3 fire=mix(shade.rgb*2.6,edge,smoothstep(.26,.63,r));
-          gl_FragColor=vec4(fire,1.-smoothstep(.63,.99,r));
+          vec3 edge=vec3(.015,.18,.24);
+          vec3 fire=mix(shade.rgb*2.4,edge,smoothstep(.16,.68,r));
+          gl_FragColor=vec4(fire,1.-smoothstep(.37,1.,r));
           return;
         }
         float weight=1.-abs(fibre.x);

@@ -644,6 +644,9 @@ async function mountWorld(player, host = {}) {
         col+=meniscus*vec3(.075,.17,.21);
         col+=vec3(.26,.54,.65)*lip+vec3(.44,.22,.42)*foam;
         col=wxGrade(col,vUv);
+        // Signed grain is valid in the lens, but cannot carry negative
+        // light through the colour-preserving division below.
+        col=max(col,vec3(0.));
         // The slow contour of the song drifts the colour: cooler where louder music is ahead, warmer in the
         // aftermath. It reads half-second levels and looks ahead, so it never changes the light. Presence does
         // that below, on the measured frame. Every pixel keeps the luminance it was given, whatever its colour.
@@ -711,9 +714,12 @@ async function mountWorld(player, host = {}) {
   const noteInput=()=>idle.touch(nowMs()/1000);
   for(const type of ["pointerdown","pointermove","pointerup","pointercancel","wheel","keydown","keyup","touchstart","click"])
     window.addEventListener(type,noteInput,{passive:true,capture:true});
-  function canFly(){
+  function canFly(event){
+    // A range still has focus on the first pointerdown after a scrub.
+    // Only a pass on the canvas leaves that control. Its keys stay local.
+    const waterTap=event?.type==="pointerdown"&&event.target===canvas&&document.activeElement?.matches("input[type=range]");
     return player.joined && $("console").hidden && $("sheet").hidden && !document.querySelector("dialog[open]") &&
-      !document.activeElement?.matches("input,select,textarea,[contenteditable=true]");
+      (waterTap||!document.activeElement?.matches("input,select,textarea,[contenteditable=true]"));
   }
   function eventPoint(e) {
     const pointer=["mouse","pen","touch"].includes(e?.pointerType)?e.pointerType:e?.detail>0?"mouse":"key";
@@ -911,7 +917,7 @@ async function mountWorld(player, host = {}) {
   // Judge the first down against the playing medium. Release, key repeat,
   // a second finger and the application's own controls cannot also pass.
   function passLight(side,input,event){
-    if(audio.paused||audio.seeking||document.hidden||lost||!canFly())return;
+    if(audio.paused||audio.seeking||document.hidden||lost||!canFly(event))return;
     const score=relaySource.read();
     if(!score||score.sheet.recording!==passing.recording())return;
     const heard=clock.audioTime(audio.currentTime,undefined,true,1,0,0);
@@ -919,7 +925,6 @@ async function mountWorld(player, host = {}) {
     if(passing.press(side,input,heard*1000,lag,audio.playbackRate??1))viewDirty=true;
   }
   canvas.addEventListener("pointerdown",e=>{
-    if(!canFly())return;
     if(relayInput()){
       if(e.button===0&&(e.isPrimary!==false||(e.pointerType==="touch"&&host.relay.steeringTouch?.()))){
         const box=canvas.getBoundingClientRect();
@@ -927,6 +932,7 @@ async function mountWorld(player, host = {}) {
       }
       return;
     }
+    if(!canFly())return;
     if(canvas.hasPointerCapture&&!canvas.hasPointerCapture(e.pointerId)&&e.isTrusted)canvas.setPointerCapture(e.pointerId);
     handleHand(pointSample("down",e));
   });
@@ -1058,7 +1064,6 @@ async function mountWorld(player, host = {}) {
     const {view,targetGroup,migration,fill=1}=frame;
     frame.dt=dt;
     chase.update({...view,dt,first:!worldFrames});
-    if(view.passing)passing.draw(camera,reduced);
     voyage.compose(camera,targetGroup,migration,fill,schoolFocus);
     dome.position.copy(camera.position);
     postMat.uniforms.uSurface.value.set(voyage.depthAt(camera.position,worldTime),worldTime,reduced?0:1);
@@ -1134,9 +1139,10 @@ async function mountWorld(player, host = {}) {
   function drawWorld(){
     // Project only once per displayed pose, after the chase, all hand
     // movement and visibility changes. Catch-up ticks do no shading work.
-    if(lastView&&voyage.contactLight){
+    if(lastView&&(voyage.contactLight||lastView.view.passing)){
       camera.updateMatrixWorld();
-      voyage.contactLight(camera,lastView.targetGroup,shoal.bodies,lastView.dt,lastView.view.reduced);
+      if(lastView.view.passing)passing.draw(camera,lastView.view.reduced);
+      voyage.contactLight?.(camera,lastView.targetGroup,shoal.bodies,lastView.dt,lastView.view.reduced);
     }
     host.beforeDraw?.();
     renderer.setRenderTarget(rt);
@@ -1324,7 +1330,6 @@ async function mountWorld(player, host = {}) {
       j.fade((j.range??1)*(riding?alpha*.52:reveal?1-.66*attention:alpha));
     }
 
-    if(pass)passing.draw(camera,reduced);
     const focus=pass?1:0;
     schoolFocus=reduced||!worldFrames?focus:schoolFocus+(focus-schoolFocus)*(-Math.expm1(-dt*5));
     voyage.compose(camera,targetGroup,intent?.migration,fill,schoolFocus);

@@ -601,7 +601,14 @@ const lightOwners=(world,voyage)=>{
     if(from>=0&&to>from)c=c.map(x=>x*light(colour)/Math.max(light(c),1e-5))
     worst=Math.max(worst,Math.abs(light(c)/light(colour)-1))
   }
-  return {steps:steps.length,unknown,worst,
+  // Grain in a nearly black lens can push just the green channel below
+  // zero. A negative light restored through a positive epsilon turns it
+  // into an isolated green spark.
+  const floor=rows.indexOf("col=max(col,vec3(0.));")
+  const shadow=[.002,-.003,.005].map(x=>floor>=0&&floor<from?Math.max(0,x):x)
+  const tint=steps.reduce((c,step)=>step.colour(c),shadow)
+  const shadowPeak=Math.max(...tint.map(x=>x*light(shadow)/Math.max(light(tint),1e-5)))
+  return {steps:steps.length,unknown,worst,shadowPeak,
     dated:/uArc\.value\.set\(arc\?\.build\?\?0,arc\?\.after\?\?0,\(intent\?\.migration\?\.release\?\?0\)\*[\d.]+,\(arc\?\.harmonic\?\?0\)\*[\d.]+\);/.test(world),
     framed:/function compose\(camera,target,flow,fill=1,schoolFocus=0\)/.test(voyage)&&!/const quiet=[^\n]*arc/.test(voyage)}
 }
@@ -611,6 +618,8 @@ test("the slow contour never changes the light of a pixel, whatever its colour: 
   assert.equal(kept.steps,3)
   assert.deepEqual(kept.unknown,[])
   assert.ok(kept.worst<1e-9,String(kept.worst))
+  assert.ok(kept.shadowPeak<.01,String(kept.shadowPeak))
+  assert.ok(lightOwners(world.replace("col=max(col,vec3(0.));",""),voyage).shadowPeak>.1)
   assert.ok(kept.dated)
   assert.ok(kept.framed)
   assert.ok(!lightOwners(world,voyage.replace("const quiet=","const quiet=arc.build+")).framed)

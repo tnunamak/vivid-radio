@@ -29,9 +29,55 @@ function setup(aspect=390/844,layout="kelp"){
     home:()=>control.home,star:()=>control.star,attempt:a=>{attempts.push(a);control.home=control.star=null}}
   const session=createRelaySchool(THREE,scene,animals,model,host)
   const current=scene.getObjectByName("living current")
-  const update=(ms,score=sheet,playing=true,still=false)=>session.update(score,ms,playing,still,camera)
-  return {animals,session,control,current,update,camera,attempts}
+  const step=(ms,score=sheet,playing=true,still=false)=>session.update(score,ms,playing,still,camera)
+  // Model checks use settled receivers. Movement checks below advance the
+  // actual bodies and camera themselves before presenting a frame.
+  function update(ms,score=sheet,playing=true,still=false){
+    const pass=step(ms,score,playing,still)
+    if(!pass)return null
+    pass.member.j.group.position.set(0,0,0)
+    for(const [index,p] of pass.places)animals[index].j.group.position.copy(p)
+    camera.position.set(0,1.45,pass.distance)
+    camera.updateMatrixWorld()
+    session.draw(camera,still)
+    return pass
+  }
+  return {animals,session,control,current,update,step,camera,attempts}
 }
+
+test("a frame must present every choice before it can score, including the shorter adjustment",()=>{
+  const {session,step,update,attempts,camera,animals}=setup()
+  const bell=id=>animals.find(a=>a.id===id).j
+  step(1400)
+  assert.equal(session.visible(),null)
+  assert.ok(!session.press("left","touch",2200),"a simulation tick is not a shown frame")
+  for(const hidden of ["outside","swapped","behind","overlap","hidden","faded"]){
+    update(1760)
+    const cue=session.visible(),a=bell(cue.left.to),b=bell(cue.right.to),p=a.group.position
+    if(hidden==="outside")p.x=-32
+    if(hidden==="swapped")p.x=-p.x
+    if(hidden==="behind")p.z=camera.position.z+2
+    if(hidden==="overlap")p.copy(bell(cue.from).group.position).x=-.01
+    if(hidden==="hidden")b.group.visible=false
+    if(hidden==="faded")a.pickable=false
+    session.draw(camera,false)
+    assert.equal(session.visible(),null,hidden)
+    assert.ok(!session.press("left","touch",2200),hidden)
+    b.group.visible=a.pickable=true
+  }
+  update(2175)
+  assert.ok(!session.press("left","touch",2200,140),"a delayed tap during occlusion cannot use a recovered view")
+  assert.ok(session.press("left","touch",2200))
+  const {places}=update(4100)
+  const cue=session.visible(), far=cue.left.reach==="far"?cue.left:cue.right
+  const other=Array.from(places.keys()).map(i=>animals[i]).find(a=>a.id!==cue.left.to&&a.id!==cue.right.to)
+  other.j.group.position.copy(bell(far.to).group.position)
+  session.draw(camera,false)
+  assert.ok(!session.press("right","key",4700))
+  assert.equal(attempts.length,1)
+  update(4560)
+  assert.ok(session.press("right","key",4700))
+})
 
 test("changing course invalidates the old view even when the same two swimmers are offered",()=>{
   const {control,session,update,attempts}=setup()
@@ -95,6 +141,24 @@ test("before a decision a longer gap sends only the long receiver higher and dee
   }
 })
 
+test("a returning large bell clears the wave preview on a phone",()=>{
+  const {control,session,update,camera,animals}=setup(360/740,"same-school")
+  const times=[2000,4840,7540,10190]
+  const recording={...sheet,hits:{...sheet.hits,low:{at:times,strength:times.map(()=>190)}}}
+  control.tide=true
+  for(const [i,wish] of ["near","far","far"].entries()){
+    update(times[i],recording)
+    const cue=session.visible(),side=cue.left.reach===wish?"left":"right"
+    if(i===2){
+      assert.equal(cue[side].to,"lead")
+      const bell=animals[0].j.group
+      const top=bell.position.clone().add(new THREE.Vector3(0,bell.scale.x,0)).project(camera)
+      assert.ok((1-top.y)*370>166,"the gold bell obscures the last wave")
+    }
+    assert.ok(session.press(side,"touch",times[i]+90))
+  }
+})
+
 test("the hand steers in the plane of the water on heard time, with no uncommanded descent",()=>{
   const {control,camera,update}=setup()
   const sampled=[]
@@ -117,7 +181,7 @@ test("the hand steers in the plane of the water on heard time, with no uncommand
 
 test("the body turns, moves and leads the camera through the same water in both hands",()=>{
   function swim(sign){
-    const {update,camera,animals,control}=setup()
+    const {step:update,camera,animals,control}=setup()
     const flight=createPilot(THREE), chase=createChase(THREE,camera,()=>{})
     const shoal=createShoal(THREE,animals,createSwimmers,animals[0].j)
     const command={axis:new THREE.Vector3(),aim:new THREE.Quaternion(),thrust:1,radius:1}
@@ -372,7 +436,7 @@ test("a busy display still delivers one physical catch if the first update misse
 for(const tide of [false,true])test("receivers stay separated and inside the picture after long passes on "+(tide?"varying":"fixed")+" reaches",()=>{
   for(const aspect of [320/820,390/844,1,16/9]){
     for(const still of [true,false]){
-      const {session,update,camera,animals,control}=setup(aspect)
+      const {session,step:update,camera,animals,control}=setup(aspect)
       control.tide=tide
       const sim=createSwimmers(animals.length,0), chase=createChase(THREE,camera,()=>{})
       const pilot=new THREE.Vector3(),velocity=new THREE.Vector3(1.1,.4,-2.7)
@@ -394,6 +458,7 @@ for(const tide of [false,true])test("receivers stay separated and inside the pic
           size:member.j.group.scale.x,velocity,sight:{point:zero,weight:0},turn:0,free:false,steering:false,
           turning:0,passing:pass,look:{yaw:0,pitch:0,panX:0,panY:0,camDist:12}})
         camera.updateMatrixWorld()
+        session.draw(camera,still)
         const cue=session.visible()
         if(cue&&Math.abs(cue.atMs-ms)<=cue[cue.left.reach==="near"?"left":"right"].windowMs){
           for(const side of ["left","right"]){
@@ -416,5 +481,71 @@ for(const tide of [false,true])test("receivers stay separated and inside the pic
       }
       assert.ok(home>0&&checks>120)
     }
+  }
+})
+
+// A settled fork was clear even when a hard reversal pushed the outside
+// bell through the edge of the display. Start moving before the preview.
+// Check both possible long passes, including the one the player can still
+// choose by shortening the route. A hidden fork cannot count as a pass.
+test("both choices and the alternate stay clear through reversals and late catches",()=>{
+  const times=[2050,4350,7290,11330,13440,15880,18500,22550,24800,28360,30700,33480]
+  const score={...sheet,durationMs:36000,hits:{...sheet.hits,low:{at:times,strength:times.map(()=>180)}}}
+  for(const [aspect,lens,seed] of [[320/820,48,0],[360/740,58,1],[390/844,65,2],[718/452,48,0],[840/360,58,1]]){
+    const {camera,animals,session,control,step,attempts}=setup(aspect,"sweep-"+seed)
+    camera.fov=lens
+    camera.updateProjectionMatrix()
+    const sim=createSwimmers(animals.length,0), chase=createChase(THREE,camera,()=>{})
+    const origin=new THREE.Vector3(),velocity=new THREE.Vector3()
+    const dt=1/60,hand={x:0,y:0,drive:.7},direction=seed%2?1:-1
+    control.current=()=>hand
+    control.tide=true
+    animals.forEach(({j},i)=>sim.spawn(i,{x:Math.sin(i)*(2+i),y:i*.72,z:2-i*1.6},j.group.scale.x))
+    let cursor=0,move=1,adjustments=0
+    for(let frame=0;frame<60*35&&cursor<times.length;frame++){
+      const t=frame*dt,ms=Math.round(t*1000),age=ms-times[cursor]
+      if(age>=-870)move=direction*(-1)**cursor
+      hand.x+=.115*(move*.73-hand.x)
+      hand.y+=.115*(direction*.48*Math.sin(.75*t)-hand.y)
+      const pass=step(ms,score), {member,places}=pass
+      sim.prepare(member.index,origin,dt)
+      velocity.copy(pass.current)
+      velocity.z-=3
+      origin.addScaledVector(velocity,dt)
+      sim.step(origin,velocity,t,dt,{},()=>0,false,null,places)
+      animals.forEach(({j},i)=>{
+        const b=sim.body(i)
+        j.group.position.set(b.x,b.y,b.z)
+      })
+      chase.update({t,dt,reduced:false,first:frame===0,subject:member.id,position:member.j.group.position,
+        size:member.j.group.scale.x,velocity,sight:{point:zero,weight:0},turn:0,free:false,steering:false,
+        turning:0,passing:pass,look:{yaw:0,pitch:0,panX:0,panY:0,camDist:12}})
+      camera.updateMatrixWorld()
+      session.draw(camera,false)
+      if(age< -800)continue
+      const cue=session.visible()
+      assert.equal(cue?.atMs,times[cursor],"lost the fork at "+ms+" on "+aspect)
+      const discs=[]
+      for(const index of [member.index,...places.keys()]){
+        const group=animals[index].j.group,p=group.position.clone().project(camera)
+        const rim=group.position.clone().add(new THREE.Vector3(group.scale.x,0,0).applyQuaternion(camera.quaternion)).project(camera)
+        const radius=Math.abs(rim.x-p.x)*aspect
+        assert.ok((1-Math.abs(p.x))*aspect>radius&&1-Math.abs(p.y)>radius,"a rim crossed the frame")
+        for(const d of discs)
+          assert.ok(Math.hypot((p.x-d.p.x)*aspect,p.y-d.p.y)>d.radius+radius,"two bells crossed")
+        discs.push({p,radius})
+      }
+      if(places.size===3)adjustments++
+      const wish=[2,4].includes(cursor%5)?"near":"far"
+      if(age>=(cursor%3===0?(wish==="near"?192:90):0)){
+        assert.ok(session.press(cue.left.reach===wish?"left":"right","touch",ms))
+        control.extend=(cursor+seed)%4!==2
+        cursor++
+      }
+    }
+    assert.ok(adjustments>100)
+    assert.equal(attempts.length,times.length)
+    assert.ok(attempts.every(e=>e.outcome!=="miss"))
+    assert.ok(attempts.some(e=>e.offsetMs>180))
   }
 })

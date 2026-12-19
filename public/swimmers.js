@@ -350,7 +350,7 @@ function createSwimmers(capacity,leadId=-1) {
       if(receiving){
         const x=offset.x+receiving.x-b.x,y=offset.y+receiving.y-b.y,z=offset.z+receiving.z-b.z;
         const reach=Math.hypot(x,y,z);
-        const share=receiving.still?1:Math.min(-Math.expm1(-dt*10),dt*36/(reach||1));
+        const share=receiving.still?1:Math.min(-Math.expm1(-dt*16),dt*48/(reach||1));
         const speed=dt>0?share/dt:0;
         b.x+=x*share;b.y+=y*share;b.z+=z*share;
         b.vx=velocity.x+x*speed;b.vy=velocity.y+y*speed;b.vz=velocity.z+z*speed;

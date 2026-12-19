@@ -1,6 +1,6 @@
-// Project through a swimmer's bell onto the surfaces already in the scene.
-// Its shell is a soft, open ellipsoid. Evaluate the ray in the bell's frame
-// so the hem, contraction and bank all travel with the animal.
+// Cast light through the swimmer's open bell or the whale's closed torso.
+// Evaluate the ray in the animal's frame so the shadow follows its bank,
+// and shade only the surfaces already in the scene.
 window.createContactLight = function (THREE, scene) {
   const V=THREE.Vector3, M=THREE.Matrix4, smooth=THREE.MathUtils.smoothstep;
   const vertex=`
@@ -100,7 +100,7 @@ window.createContactLight = function (THREE, scene) {
     lens.uContactTint.value.set(tint.x,tint.y,tint.z,strength*source.opacity);
   }
 
-  const inverseBell=new M(),forward=new V(),delta=new V(),ray=new V(),local=new V();
+  const inverseWorld=new M(),forward=new V(),delta=new V(),ray=new V(),local=new V();
   const amber=new V(1,.39,.12);
   const pool=[];
   function emitter(j,camera,lights,index){
@@ -113,15 +113,16 @@ window.createContactLight = function (THREE, scene) {
       lamp:new THREE.Vector4(),eye:new V(),tint:new V()};
     e.j=j;e.center=group.position;e.radius=radius;e.opacity=opacity;
     bell.updateWorldMatrix(true,false);
-    // Average the radial squeeze across the skirt. The projector follows
-    // the same phase and amplitude as the rig, including its solo stroke.
-    const stroke=(window.jellyStroke?.(u.uSwim.value-.45)??0)*u.uAmp.value;
+    // Use the rig's actual shoulder and lip weights when available. In
+    // the original rig a single stroke approximates both deformations.
+    const shape=u.uStroke?.value;
+    const stroke=shape?.x??(window.jellyStroke?.(u.uSwim.value-.45)??0)*u.uAmp.value;
     const width=1-.16*stroke;
-    e.fromWorld.makeScale(1/width,1,1/width).multiply(inverseBell.copy(bell.matrixWorld).invert());
+    e.fromWorld.makeScale(1/width,1,1/width).multiply(inverseWorld.copy(bell.matrixWorld).invert());
     e.fromClip.multiplyMatrices(e.fromWorld,camera.matrixWorld).multiply(camera.projectionMatrixInverse);
     e.eye.copy(camera.position).applyMatrix4(e.fromWorld);
     local.copy(u.uSun.value).transformDirection(e.fromWorld);
-    e.sun.set(local.x,local.y,local.z,Math.cos(bell.geometry.parameters.thetaLength)+.1*stroke);
+    e.sun.set(local.x,local.y,local.z,Math.cos(bell.geometry.parameters.thetaLength)+.1*(shape?.y??stroke));
     e.tint.copy(u.uTint.value).lerp(amber,u.uWarm.value*.72);
 
     // A nearby lamp supplies a second ray. At a change of nearest lamp
@@ -177,6 +178,51 @@ window.createContactLight = function (THREE, scene) {
     return Math.max(score,crosses(source,r,ray.normalize(),d))*source.opacity;
   }
 
+  // Only the whale's solid trunk can interrupt sunlight. The far wider
+  // culling radius includes its wake, stars and long, flexible flukes.
+  const trunk={radius:1,fromClip:new M(),sun:new THREE.Vector4(),
+    lamp:new THREE.Vector4(0,0,0,0),eye:new V()};
+  const toTrunk=new M(),half=new V();
+  let measured=null;
+  function whaleShadow(body,pilot,camera,schoolFocus){
+    if(!body?.active||!body.node.visible||!pilot||schoolFocus>=1)return 0;
+    const rig=body.node.children[0],skin=rig?.children[0];
+    if(!rig?.visible||!skin?.visible||!skin.isMesh||!skin.material?.visible)return 0;
+    const points=skin.geometry.attributes.position;
+    if(!points||points.count<4)return 0;
+    if(measured!==points){
+      // Sample the length of the skin once. Increasing mesh detail must
+      // not stall the first frame in which the visitor is visible.
+      const box=new THREE.Box3(),steps=Math.min(points.count-1,512);
+      for(let i=0;i<=steps;i++){
+        box.expandByPoint(local.fromBufferAttribute(points,Math.round(i*(points.count-1)/steps)));
+      }
+      // The narrow tail stock at -X is about one half-girth long.
+      box.min.x+=(box.max.z-box.min.z)*.5;
+      box.getSize(half).multiplyScalar(.5);
+      if(half.x<=0||half.y<=0||half.z<=0){measured=null;return 0;}
+      measured=points;
+      box.getCenter(local).divide(half).negate();
+      toTrunk.makeScale(1/half.x,1/half.y,1/half.z).setPosition(local);
+    }
+    skin.updateWorldMatrix(true,false);
+    const minor=half.z*skin.matrixWorld.getMaxScaleOnAxis();
+    if(minor<.05)return 0;
+    const depth=local.setFromMatrixPosition(skin.matrixWorld).sub(camera.position).dot(forward);
+    trunk.opacity=body.exposure.value*(1-schoolFocus)*smooth(depth-minor,2,9);
+    if(trunk.opacity<=0)return 0;
+    const frame=inverseWorld.copy(skin.matrixWorld).invert().premultiply(toTrunk);
+    ray.copy(pilot.j.bell.material.uniforms.uSun.value).transformDirection(frame);
+    delta.copy(pilot.center).applyMatrix4(frame).negate();
+    const score=crosses(trunk,pilot.radius/minor,ray,Infinity);
+    if(!score)return 0;
+    trunk.fromClip.multiplyMatrices(frame,camera.matrixWorld).multiply(camera.projectionMatrixInverse);
+    // A closed surface has no open hem. Keep the eye and lamp rays off.
+    trunk.sun.set(ray.x,ray.y,ray.z,-2);
+    trunk.tint=body.hue;
+    return score*trunk.opacity;
+  }
+
   let disposed=false;
   function update({camera,focus,landmarks,lights,swimmers,reduced,schoolFocus=0}){
     if(disposed)return;
@@ -193,9 +239,10 @@ window.createContactLight = function (THREE, scene) {
     }
     // Keep the gold and blue of a pass readable as the school takes focus.
     const strength=1-.78*schoolFocus;
+    const shadow=whaleShadow(landmarks.find(body=>body.rider?.id==="whale"),pilot,camera,schoolFocus);
     for(let i=0;i<count;i++){
       const target=pool[i],j=target.j;
-      let best=0,next=0,source=null;
+      let best=target===pilot?shadow:0,next=0,source=best?trunk:null;
       for(let k=0;k<count;k++){
         if(i===k)continue;
         const score=crossing(pool[k],target,camera);
@@ -230,6 +277,7 @@ window.createContactLight = function (THREE, scene) {
   function dispose(){
     disposed=true;
     for(const binding of surfaces.values())binding.release();
+    measured=null;
     pool.length=0;
   }
   return {update,dispose};
