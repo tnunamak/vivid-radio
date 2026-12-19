@@ -1133,8 +1133,11 @@ async function mountWorld(player, host = {}) {
     const pulseAt = (delay) => {
       return seaWave(t-wave-delay);
     };
-    const pass=passing?.update(player.joined&&!reduced?relaySource.read()?.sheet:null,
-      Math.round(scoreTime*1000),playing&&!audio.seeking,reduced,camera);
+    const active=passing?.enabled()&&player.joined&&!reduced;
+    // One final update puts the light away. A listener who leaves the
+    // game then has the ordinary watch loop, including its native timing.
+    const pass=active||lastView?.view.passing?passing.update(active?relaySource.read()?.sheet:null,
+      Math.round(scoreTime*1000),playing&&!audio.seeking,reduced,camera):null;
     if(pass&&!lastView?.view.passing){
       // A held drag or an animal ride belongs to free swimming. Let the
       // chase ease into the new view without touching the media transport.
