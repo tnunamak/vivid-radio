@@ -2,6 +2,7 @@
    stroke (28% of the cycle) squeezes the bell shut; a slow recovery lets
    it re-open while the body coasts. Pure and smooth (zero slope at both
    ends); the GLSL twin below must stay in step. */
+const SOLO_OPENING=.10;
 function jellyStroke(phase) {
   const u = phase / 6.283185307 - Math.floor(phase / 6.283185307);
   if (u < .28) { const x = Math.sin(u / .28 * 1.5707963); return x * x; }
@@ -279,7 +280,7 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
         bellMat.uniforms.uSong.value.set((music.drives?.['jellyfish.bellBeat']?.value??0),reduced?0:(music.drives?.['jellyfish.songTexture']?.value??0));
         percussion.value.set(pressure,(music.drives?.['jellyfish.bellSwell']?.value??0));
         const level = ready ? .78 : .18 + slowLevel*.32 + pressure*.32 + pose.glow*.26;
-        animateBell(parts, t, dt, reduced ? 0 : ripple*.038, level, reduced, pose);
+        animateBell(parts, t, dt, reduced ? 0 : ripple*.038, level, reduced, pose, reduced ? 0 : (light.soloOpening??0)*SOLO_OPENING);
       }
     };
   }
@@ -295,9 +296,9 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
   const swimQ = new THREE.Quaternion(), swimV = new THREE.Vector3();
   /* swim = { phase (radians), amp 0..1, vx, vy, vz (velocity through the water) }:
      drives the stroke in every shader of the animal and the lagging wake */
-  function animateBell(j, t, dt, pulse, level, reduced, swim) {
+  function animateBell(j, t, dt, pulse, level, reduced, swim, opening) {
     for(const mat of j.arms){mat.uniforms.clock.value=reduced?0:t; mat.uniforms.energy.value=level;}
-    j.bell.scale.set(1 + pulse, .78 * (1 - pulse * .7), 1 + pulse);
+    j.bell.scale.set(1 + pulse + opening, .78 * (1 - pulse * .7), 1 + pulse + opening);
     const live = !!swim && !reduced;
     const stroke = live ? jellyStroke(swim.phase - .45) * swim.amp : 0;
     j.trail.step(j.group.quaternion, dt, live);

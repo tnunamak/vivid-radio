@@ -332,7 +332,7 @@ async function mountWorld(player, host = {}) {
   const followables=[{j:lead,id:"lead",label:"the lead"},...school.map((m,i)=>({j:m.j,id:"school:"+i,label:"schoolmate "+(i+1)})),
     {j:juvenile,id:"arrival",label:"the arriving jelly"},...archivePool.map((m,i)=>({j:m.j,slot:m,label:"archive jelly "+(i+1)})),
     ...motePool.map((m,i)=>({j:m.j,slot:m,label:"listener jelly "+(i+1)}))];
-  const shoal=createShoal(THREE,followables);
+  const shoal=createShoal(THREE,followables,undefined,lead);
   function releaseFollow(act){
     if(!followed)return;
     if(act)sayAct("leave",act);
@@ -1039,7 +1039,7 @@ async function mountWorld(player, host = {}) {
     voyage.pilot.following=!!followed;
     voyage.pilot.radius=selected ? shoal.state(selected).radius : 1;
     const pilotPhase=selected ? shoal.state(selected).phase : 0;
-    voyage.pilot.thrust=.76+.68*jellyStroke(pilotPhase);
+    voyage.pilot.thrust=.76+.68*jellyStroke(pilotPhase)*shoal.depth(music);
     const steering=manual || flying;
     // Quiet for 35 s while flying by hand: hand the swim back to the guide.
     // Velocity and camera already ease, so only the look offset needs unwinding.
@@ -1089,7 +1089,10 @@ async function mountWorld(player, host = {}) {
       juvenileSize+=((juvenileState==="ready"?.50:.23)-juvenileSize)*(1-Math.exp(-dt*3.8));
       shoal.size(juvenile,juvenileSize);
     }
-    shoal.update(voyage.origin,voyage.velocity,selected,t,step,music,jellyStroke,voyage.hovering?voyage.pilot.aim:null,roomWave,voyage.current);
+    const leadHeld=steering||turning!==0||hand.active>0||press?.item?.j===lead;
+    shoal.update(voyage.origin,voyage.velocity,selected,t,step,music,jellyStroke,voyage.hovering?voyage.pilot.aim:null,roomWave,voyage.current,leadHeld);
+    const depth=shoal.depth(music), breath=music.drives?.["soloist.swell"];
+    const soloOpening=!leadHeld&&!reduced&&breath?.source!=null&&Number.isFinite(breath.value) ? Math.max(0,Math.min(1,breath.value)) : 0;
     host.stroke?.(selected?shoal.state(selected).phase:null,tapPhase,music.drives?.stroke.lock??0,tick,music.drives);
     roomWave=false;
     for(const b of shoal.bodies){
@@ -1099,8 +1102,9 @@ async function mountWorld(player, host = {}) {
       // Keep the pilot readable. The incoming tide can reach it, but
       // it should not light itself a second time from its own outbound wave.
       const pressure=main ? Math.max(.62*bellBeat,voyage.pilot.contact,.35*voyage.pressureAt(j.group.position,true)) : voyage.pressureAt(j.group.position);
-      j.animate(t+phase, dt, swim, music, {
-        pressure, ripple, illuminate:voyage.illuminate, incident:voyage.incident, reduced, main, ready:j===juvenile && juvenileState==="ready"
+      j.animate(t+phase, dt, depth===1 ? swim : {...swim,amp:swim.amp*depth}, music, {
+        pressure, ripple, illuminate:voyage.illuminate, incident:voyage.incident, reduced, main, soloOpening:j===lead?soloOpening:0,
+        ready:j===juvenile && juvenileState==="ready"
       });
     }
 

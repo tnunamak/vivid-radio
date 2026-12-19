@@ -5,6 +5,16 @@
 /** @typedef {{drives?:DriveFrame|null,recording?:string,reset?:boolean}} SwimMusic */
 const STROKE_TURN=2*Math.PI;
 const STROKE_SWITCH_MARGIN=Math.log(1.05);
+const STROKE_DEPTH_FLOOR=.55, STROKE_RATE_FLOOR=.75;
+const SOLO_STROKE_SECONDS=.8, SOLO_LANDING_FRACTION=.28;
+/** @param {SwimMusic} music */
+function swimmingPresence(music){
+  const drive=music.drives?.["company.presence"];
+  return !drive || drive.source==null || !Number.isFinite(drive.value) ? 1 : Math.max(0,Math.min(1,drive.value));
+}
+/** @param {SwimMusic} music */
+function swimDepth(music){return STROKE_DEPTH_FLOOR+(1-STROKE_DEPTH_FLOOR)*swimmingPresence(music);}
+
 // jellyStroke peaks at the patch's landing fraction. The drawing reads
 // phase minus its own .45-radian lag, so add it back to the target.
 /** @param {number} land */
@@ -15,8 +25,8 @@ function shoalSpacing(breath){
   const bar=breath.cycles[0];
   return breath.count>0 && bar?.id==="bar" ? .1*breath.lock*(.5+.5*Math.cos(STROKE_TURN*bar.phase)) : 0;
 }
-/** @param {number} capacity */
-function createSwimmers(capacity) {
+/** @param {number} capacity @param {number} [leadId] */
+function createSwimmers(capacity,leadId=-1) {
   const bodies=Array.from({length:capacity},(_,id)=>({
     id, amp:1, age:5, glow:0, seed:id*2.39996, phase:id*2.39996, active:false, radius:1,
     x:0,y:0,z:0,vx:0,vy:0,vz:0, strokeTempo:0, strokePeriod:0,
@@ -24,6 +34,12 @@ function createSwimmers(capacity) {
     strokeRecording:/** @type {string|null} */(null)
   }));
   let rider=-1, quiet=10, relayShade=1, musicRelay=false;
+  let soloClock=0, soloLanding=-Infinity, soloLength=SOLO_STROKE_SECONDS, soloFreeAt=-Infinity, soloRejoining=false;
+  let sectionCount=-1;
+  function resetSolo(){
+    soloLanding=soloFreeAt=-Infinity;
+    soloRejoining=false;
+  }
   const relayFade=.18; // A small answer recedes within a beat, without switching off in one frame.
   const offset={x:0,y:0,z:0}, last={x:0,y:0,z:0};
   /** @param {number} id */
@@ -36,6 +52,7 @@ function createSwimmers(capacity) {
   function spawn(id,point,radius){
     const b=body(id);
     if(id===rider)rider=-1;
+    if(id===leadId)resetSolo();
     Object.assign(b,{active:true,radius,age:5,glow:0,phase:b.seed,strokeCycle:null,strokeTempo:0,strokePeriod:0,strokeRecording:null,x:point.x,y:point.y,z:point.z,
       vx:.7*Math.cos(b.seed),vy:.4*Math.sin(b.seed),vz:-.72});
   }
@@ -63,10 +80,10 @@ function createSwimmers(capacity) {
   }
   /** @param {number} x @param {number} half */
   function wrap(x,half){return x-2*half*Math.floor(.5+x/(2*half));}
-  /** @param {(typeof bodies)[number]} b @param {number} dt @param {SwimMusic} music */
-  function swimPhase(b,dt,music){
+  /** @param {(typeof bodies)[number]} b @param {number} dt @param {SwimMusic} music @param {number} rate */
+  function swimPhase(b,dt,music,rate){
     const base=1.95+.41/(.3+b.radius), mid=1+.2*(music.drives?.['swimmers.cruise']?.value??0);
-    const free=dt*base*mid; // Keep the original arithmetic exactly in rest.
+    const free=dt*base*mid*rate; // With no presence input the original rate is unchanged.
     const stroke=music.drives?.stroke;
     if(stroke?.oneShot!==undefined){
       // Let the current contraction and recovery finish, without starting
@@ -113,6 +130,46 @@ function createSwimmers(capacity) {
     b.phase+=free+(dt*STROKE_TURN/cycle.period-free)*stroke.lock;
     b.phase+=wrap(target-b.phase,Math.PI)*(1-Math.exp(-stroke.pull*stroke.lock*dt));
   }
+  /** @param {(typeof bodies)[number]} b @param {number} dt @param {SwimMusic} music @param {number} rate */
+  function leadPhase(b,dt,music,rate){
+    if(music.reset)resetSolo();
+    if(!(dt>0))return;
+    const event=music.drives?.["soloist.arrive"];
+    const listening=event?.source!=null;
+    if(listening && !music.reset && soloClock>=soloFreeAt){
+      const length=SOLO_STROKE_SECONDS/rate;
+      const soon=event.until/1000;
+      const ago=event.since/1000;
+      const landing=event.fresh && ago>=0 && ago<=dt+1e-6 ? soloClock-ago :
+        soon>=0 && soon<=SOLO_LANDING_FRACTION*length+1e-6 ? soloClock+soon : Infinity;
+      if(Number.isFinite(landing) && landing>=soloLanding+soloLength){
+        soloLanding=landing;soloLength=length;
+        soloFreeAt=landing+(1-SOLO_LANDING_FRACTION)*length;
+      }
+    }
+    if(soloClock<=soloFreeAt && Number.isFinite(soloLanding)){
+      const part=Math.max(0,Math.min(1,SOLO_LANDING_FRACTION+(soloClock-soloLanding)/soloLength));
+      b.phase+=wrap(strokeLandingAngle(part)-b.phase,Math.PI);
+      soloRejoining=true;
+      return;
+    }
+    if(listening && !music.reset){
+      // Neither a repeated nor a crowded-out event starts a second stroke.
+      // Swim forward to the open bell and wait there: a stroke that was
+      // already under way finishes instead of jumping back to its start.
+      const ahead=(strokeLandingAngle(0)-b.phase)%STROKE_TURN, left=ahead<0?ahead+STROKE_TURN:ahead;
+      b.phase+=Math.min(left,dt*rate*(1.95+.41/(.3+b.radius)));
+      soloRejoining=true;
+      return;
+    }
+    const previous=b.phase;
+    swimPhase(b,dt,music,rate);
+    if(soloRejoining && !music.reset){
+      const change=wrap(b.phase-previous,Math.PI), max=dt*rate*(1.95+.41/(.3+b.radius));
+      if(Math.abs(change)>max)b.phase=previous+Math.sign(change)*max;
+      else soloRejoining=false;
+    }
+  }
   // A call runs down the school by proximity. A receiver must recover
   // before it can answer again. Propagation is local, even off screen.
   /** @param {number} dt @param {SwimMusic} music
@@ -121,6 +178,7 @@ function createSwimmers(capacity) {
     if(music.reset || !dt){
       for(const b of bodies){b.age=5;b.glow=0;}
       quiet=10;relayShade=1;musicRelay=false;
+      sectionCount=music.drives?.['place.turn']?.count??-1;
       if(!dt)return;
     }
     quiet+=dt;
@@ -132,8 +190,11 @@ function createSwimmers(capacity) {
       if(d<nearest){nearest=d;first=b;}
     }
     const call=music.drives?.["swimmers.relay"];
+    const place=music.drives?.["place.turn"];
+    const section=!!(!music.reset && place?.source!=null && place.fresh && place.count!==sectionCount);
+    if(section)sectionCount=place.count;
     const hand=audience && quiet>1.6;
-    if(hand || (quiet>9 && call?.fresh && call.strength>0)){
+    if(hand || section || (quiet>9 && call?.fresh && call.strength>0)){
       const source=rider<0 ? first : body(rider);
       if(source){
         source.age=0;quiet=0;musicRelay=!hand;
@@ -164,18 +225,23 @@ function createSwimmers(capacity) {
     const dx=origin.x-last.x,dy=origin.y-last.y,dz=origin.z-last.z;
     last.x=origin.x;last.y=origin.y;last.z=origin.z;
     relay(dt,music,audience);
+    soloClock+=dt;
+    const presence=swimmingPresence(music);
+    const rate=STROKE_RATE_FLOOR+(1-STROKE_RATE_FLOOR)*presence;
+    const depth=STROKE_DEPTH_FLOOR+(1-STROKE_DEPTH_FLOOR)*presence;
     const ease=1-Math.exp(-dt*2.2);
     for(const b of bodies){
       if(!b.active)continue;
       b.glow=b.age<1.35?Math.sin(Math.PI*b.age/1.35)**2*relayShade:0;
-      swimPhase(b,dt,music);
+      if(b.id===leadId && (dt>0 || music.reset) && (music.drives?.['soloist.arrive']?.source!=null || soloRejoining))leadPhase(b,dt,music,rate);
+      else swimPhase(b,dt,music,rate);
       if(b.id===rider){
         b.x=offset.x;b.y=offset.y;b.z=offset.z;
         b.vx=velocity.x;b.vy=velocity.y;b.vz=velocity.z;
         continue;
       }
       const a=b.seed+t*.22+.28*Math.sin(t*.37+b.seed*3);
-      const thrust=.66+.89*stroke(b.phase)+.65*b.glow;
+      const thrust=.66+.89*stroke(b.phase)*depth+.65*b.glow;
       b.vx+=(Math.cos(a)*1.32*thrust-b.vx)*ease;
       b.vy+=(.89*Math.sin(.47*t+b.seed)*thrust-b.vy)*ease;
       b.vz+=((-1.15+Math.sin(a)*1.54)*thrust-b.vz)*ease;
@@ -225,9 +291,10 @@ function createSwimmers(capacity) {
        ![state.offset,state.last].every(p=>[p.x,p.y,p.z].every(Number.isFinite)))
       throw Error("Invalid swimmer checkpoint");
     rider=state.rider;quiet=state.quiet;
+    resetSolo();sectionCount=-1;
     Object.assign(offset,state.offset);Object.assign(last,state.last);
     state.bodies.forEach((b,i)=>Object.assign(body(i),b,{strokeCycle:b.strokeCycle??null,
       strokeTempo:b.strokeTempo??0,strokePeriod:b.strokePeriod??0,strokeRecording:b.strokeRecording??null}));
   }
-  return {body,spawn,retire,prepare,step,snapshot,restore};
+  return {body,spawn,retire,prepare,step,snapshot,restore,depth:swimDepth};
 }

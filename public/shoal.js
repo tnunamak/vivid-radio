@@ -1,9 +1,10 @@
 // Adapter between logical swimmers and their visible rigs. Only orientation,
 // range fade and trailing anatomy live here. Hidden rigs can keep swimming.
-window.createShoal = function(THREE, animals, simulate=createSwimmers) {
+const SOLO_LIFT_RADII=.10;
+window.createShoal = function(THREE, animals, simulate=createSwimmers, lead=null) {
   const up=new THREE.Vector3(0,1,0),dir=new THREE.Vector3(),aim=new THREE.Quaternion();
-  const sim=simulate(animals.length);
   const ids=new Map(animals.map(({j},i)=>[j,i]));
+  const sim=simulate(animals.length,ids.get(lead)??-1);
   const bodies=animals.map(({j},i)=>{
     if(j.group.visible)sim.spawn(i,j.group.position,j.group.scale.x);
     const swim=sim.body(i);
@@ -23,11 +24,14 @@ window.createShoal = function(THREE, animals, simulate=createSwimmers) {
   function prepare(selected,origin,dt){
     sim.prepare(selected ? ids.get(selected) : -1,origin,dt);
   }
-  function update(origin,velocity,selected,t,dt,music,stroke,look,audience,current){
+  function update(origin,velocity,selected,t,dt,music,stroke,look,audience,current,leadHeld=false){
     sim.step(origin,velocity,t,dt,music,stroke,audience,current);
     for(const {j,swim:b} of bodies){
       if(!b.active)continue;
-      j.group.position.set(b.x,b.y,b.z);
+      const swell=music.drives?.["soloist.swell"];
+      const lift=j===lead&&!leadHeld&&dt>0&&swell?.source!=null&&Number.isFinite(swell.value)
+        ? b.radius*SOLO_LIFT_RADII*Math.max(0,Math.min(1,swell.value)) : 0;
+      j.group.position.set(b.x,b.y+lift,b.z);
       const control=j===selected;
       const half=17+5*(b.seed%3);
       j.range=control?1:1-THREE.MathUtils.smoothstep(Math.max(Math.abs(b.x),Math.abs(b.y),Math.abs(b.z)),half-6,half-.5);
@@ -40,7 +44,9 @@ window.createShoal = function(THREE, animals, simulate=createSwimmers) {
       }
     }
   }
-  return {prepare,update,bodies,spawn,retire,size,state};
+  // How deep a stroke is in this passage of the song; the simulation owns the rule.
+  const depth=music=>sim.depth?.(music)??1;
+  return {prepare,update,bodies,spawn,retire,size,state,depth};
 };
 
 // Secondary motion. Each segment of an arm or thread follows the segment above
