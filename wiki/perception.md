@@ -32,7 +32,7 @@ Ask: for each thing that changes on screen, is it answering an event or a level?
 
 ## Motion arrives
 
-The beat and every large moment are shown the same way: something with weight approaches, arrives and settles. The arrival looks like the cause of the sound: a stroke, a bounce, a collision, with a fast start and a slower fade. A flash carries a beat poorly. Show the pulse a person would tap, about two a second. When the music runs much faster or slower, show the level nearest to that.
+The beat and every large moment are shown the same way: something with weight approaches, arrives and settles. The arrival looks like the cause of the sound: a stroke, a bounce, a collision, with a fast start and a slower fade. A flash carries a beat poorly. Show the pulse a person would tap, about two a second. When the music runs much faster or slower, show the level nearest to that. When nobody plays the counted beat, the bell follows a strong note instead. It approaches that note, settles afterward and rests when there is nothing to play.
 
 A light can travel, too. It crosses the whale from head to tail, climbs the Arbor from root to crown, and runs along the moth’s wing edge. When the next mark starts, the one already moving finishes instead of jumping back to the start. A small flock bunches gradually in a busy passage instead of marking every hit. The weather’s slow swells are atmosphere, not a claim about the bar.
 

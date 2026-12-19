@@ -14,6 +14,13 @@ export type Reading={
   tempo:number,steady:number,
   /** Share of nearby taps with audible hits; null if the recording has no hit evidence. */
   carried?:number|null,
+  /** Whether the counted taps have enough audible attacks nearby. */
+  played?:boolean|null,
+  lead?:Hit,
+  /** One isolated landing, if active; null is a prepared rest. Missing retains the old cycle. */
+  oneShot?:{phase:number,atMs:number}|null,
+  /** A deterministic ease-in on the first counted cycle after a handover. */
+  cycleWeight?:number,finishCycle?:boolean,
   low:Hit,mid:Hit,lift:Hit,
   level:number|null,air:number|null,change:number|null,spark:number|null,bass:number|null,register:number|null,
   kickLevel:number|null,lowLevel:number|null,presenceLevel:number|null,airLevel:number|null,
@@ -23,7 +30,7 @@ export type Reading={
 }
 const near=():Near=>({since:Infinity,until:Infinity,phase:0,count:0})
 const hit=():Hit=>({...near(),last:0,next:0})
-type Lanes={beat:Near,bar:Near,tap:Near}
+type Lanes={beat:Near,bar:Near,tap:Near,oneShot:{phase:number,atMs:number}}
 // An opaque output made by blank preserves its event storage even when a
 // reading without pulse makes the public lanes null.
 declare const outputStorage:unique symbol
@@ -32,8 +39,8 @@ const lanes=new WeakMap<ReadingBuffer,Lanes>()
 const recordings=new WeakMap<Reading,string>()
 export const readingRecording=(reading:Reading|null)=>reading?recordings.get(reading):undefined
 export function blank():ReadingBuffer {
-  const saved={beat:near(),bar:near(),tap:near()}
-  const out={...saved,inBar:0,ofBar:0,barOrdinal:0,tempo:0,steady:0,carried:null,low:hit(),mid:hit(),lift:hit(),
+  const saved={beat:near(),bar:near(),tap:near(),oneShot:{phase:0,atMs:0}}
+  const out={beat:saved.beat,bar:saved.bar,tap:saved.tap,inBar:0,ofBar:0,barOrdinal:0,tempo:0,steady:0,carried:null,played:null,lead:hit(),low:hit(),mid:hit(),lift:hit(),
     level:null,air:null,change:null,spark:null,bass:null,register:null,density:0,stir:null,slowRegister:null}
   const buffer=Object.assign(out,{kickLevel:null,lowLevel:null,presenceLevel:null,airLevel:null}) as ReadingBuffer
   lanes.set(buffer,saved)
@@ -142,6 +149,42 @@ const within=(at:readonly number[],t:number):boolean=>{
   const i=upperBound(at,t)
   return (i>0&&t-at[i-1]!<=70)||(i<at.length&&at[i]!-t<=70)
 }
+const PLAYED_WINDOW_MS=8000, PLAYED_HOLD_MS=3000, PLAYED_STEP_MS=250
+const LEAD_PERIOD_MS=450, STROKE_LAND=.28
+function playedTaps(taps:readonly number[],matches:readonly number[],durationMs:number){
+  const changes:number[]=[]
+  let left=0,right=0,count=0,initial=false,playing=false,changed=0
+  for(let t=0;t<durationMs;t+=PLAYED_STEP_MS){
+    while(right<taps.length&&taps[right]!<=t+PLAYED_WINDOW_MS/2)count+=matches[right++]!
+    while(left<right&&taps[left]!<t-PLAYED_WINDOW_MS/2)count-=matches[left++]!
+    const share=right===left?0:count/(right-left)
+    if(t===0){initial=playing=share>=.7;continue}
+    if(t-changed>=PLAYED_HOLD_MS&&(playing?share<=.5:share>=.7)){
+      playing=!playing;changed=t;changes.push(t)
+    }
+  }
+  // A compact deterministic timeline; its search does not depend on the last playhead.
+  return {initial,changes}
+}
+function leadNotes(low:readonly number[],lo:readonly number[],mid:readonly number[],mi:readonly number[],period:(t:number)=>number){
+  const attacks=[...low.map((at,i)=>({at,strength:lo[i]!})),...mid.map((at,i)=>({at,strength:mi[i]!}))]
+    .sort((a,b)=>a.at-b.at||b.strength-a.strength)
+  const lead:{at:number,strength:number,period:number}[]=[]
+  for(let i=0;i<attacks.length;){
+    const first=attacks[i++]!
+    const previous=lead.at(-1)
+    if(previous&&first.at-previous.at<Math.max(previous.period,period(first.at)))continue
+    const end=first.at+period(first.at)
+    let best=first
+    while(i<attacks.length&&attacks[i]!.at<end){
+      const next=attacks[i++]!
+      if(next.strength>best.strength&&(!previous||next.at-previous.at>=Math.max(previous.period,period(next.at))))best=next
+    }
+    lead.push({...best,period:period(best.at)})
+  }
+  return lead
+}
+
 const EMPTY:readonly number[]=[]
 const FULL_BAND_SWING_DB=6
 // The bytes span -100..0 dBFS; retain quiet music but keep very low residual
@@ -201,6 +244,25 @@ export function reader(sheet:Score):(timeMs:number,out?:ReadingBuffer)=>ReadingB
     }
     return sum/n
   })
+  const hasAttacks=low.length+mid.length>0
+  const beatPlayed=hasAttacks&&taps.length?playedTaps(taps,hasHit,sheet.durationMs):null
+  const period=(t:number)=>nearestGap(taps,upperBound(taps,t),LEAD_PERIOD_MS)
+  const leads=leadNotes(low,loStrength,mid,miStrength,period)
+  const leadAt=leads.map(n=>n.at),leadStrength=leads.map(n=>n.strength)
+  const changes=beatPlayed?.changes??EMPTY
+  const playedAt=(index:number)=>beatPlayed?(index%2?!beatPlayed.initial:beatPlayed.initial):null
+  // A swimmer may ride two bars, not just one tap. Reserve its last recovery
+  // before the first isolated note; this is a prepared length, not a clock timer.
+  const finishRoom=(time:number)=>Math.max(period(time),bars.length?2*typical*nearestGap(beats,upperBound(beats,time)):0)
+  const singles=leads.filter(n=>{
+    const i=upperBound(changes,n.at)
+    // Give the last counted stroke and the next one a full tap of room.
+    const previous=changes[i-1]
+    const room=previous===undefined?0:finishRoom(previous)+n.period
+    return playedAt(i)!==true&&n.at-(previous??-Infinity)>=room&&
+      (changes[i]??Infinity)-n.at>=n.period
+  })
+  const singleAt=singles.map(n=>n.at)
   // A high-only slice can be audible even when the older, narrower arc is quiet.
   const bands=sheet.bands
   const absoluteRanges=bands?[0,1,2,3].map(k=>{
@@ -266,6 +328,26 @@ export function reader(sheet:Score):(timeMs:number,out?:ReadingBuffer)=>ReadingB
     }else{out.bar=null;out.inBar=0;out.ofBar=0;out.barOrdinal=0}
     out.tempo=g>0?60000/g:0
     out.steady=interpolate(beats,steady,b,t);out.carried=sheet.hits&&taps.length?interpolate(taps,carried,tap,t):null
+    const passage=upperBound(changes,t)
+    out.played=playedAt(passage)
+    fillHit(out.lead!,leadAt,leadStrength,upperBound(leadAt,t),t)
+    delete out.oneShot
+    delete out.cycleWeight
+    delete out.finishCycle
+    if(hasAttacks&&out.played!==true){
+      const i=upperBound(singleAt,t)
+      const last=singles[i-1], next=singles[i]
+      const note=last&&t-last.at<last.period*(1-STROKE_LAND)?last:
+        next&&next.at-t<=next.period*STROKE_LAND?next:null
+      if(passage>0)out.finishCycle=t-changes[passage-1]!<finishRoom(changes[passage-1]!)
+      if(note){
+        saved.oneShot.phase=STROKE_LAND+(t-note.at)/note.period
+        saved.oneShot.atMs=note.at
+        out.oneShot=saved.oneShot
+      }else out.oneShot=null
+    }else if(out.played&&passage>0){
+      out.cycleWeight=unit((t-changes[passage-1]!)/Math.min(period(t),250))
+    }
     fillHit(out.low,low,loStrength,lo,t);fillHit(out.mid,mid,miStrength,mi,t)
     fillHit(out.lift,lift,liStrength,upperBound(lift,t),t)
     const [i,f]=centeredSlice(t,arc.length),a=arc[i],z=arc[i+1]

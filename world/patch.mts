@@ -60,10 +60,16 @@ const hasBar=(reading:Reading|null)=>{
   const bar=reading?.bar
   return Boolean(reading?.ofBar&&bar&&(bar.count>1||(Number.isFinite(bar.since)&&Number.isFinite(bar.until))))
 }
+const played=(reading:Reading|null)=>reading?.played!==false&&reading?.oneShot===undefined
 const hit=(reading:Hit|undefined)=>reading&&(Number.isFinite(reading.since)||Number.isFinite(reading.until))?reading:null
 export const SOURCES=Object.freeze({
   cycle:Object.freeze({kind:"cycle",read:(r:Reading|null)=>r?.tap&&r.beat&&r.tempo>0?r:null} as const),
   tap:event(r=>steady(r)?r!.tap:null,true),
+  "played.tap":event(r=>played(r)&&steady(r)?r!.tap:null,true),
+  "played.bar":event(r=>played(r)&&steady(r)?r!.bar:null,true),
+  lead:event(r=>r?.oneShot!==undefined?hit(r.lead):null),
+  "played.cycle":Object.freeze({kind:"cycle",read:(r:Reading|null)=>played(r)&&r?.tap&&r.beat&&r.tempo>0?r:null} as const),
+  "lead.stroke":Object.freeze({kind:"cycle",read:(r:Reading|null)=>r?.oneShot!==undefined?r:null} as const),
   bar:event(r=>steady(r)?r!.bar:null,true),
   low:event(r=>hit(r?.low)),
   // Preserve the restrained size of a live accent instead of applying full kick strength.
@@ -103,7 +109,7 @@ export type PatchRow=Link|CycleRow|DecayRow
 export type Patch=readonly PatchRow[]
 export type Cycle={id:CycleId,phase:number,period:number,taps:number}
 type Fed={source:string|null}
-type CycleDrive=Fed&{lock:number,tempo:number,land:number,pull:number,spread:Spread,count:number,cycles:Cycle[]}
+type CycleDrive=Fed&{oneShot?:Reading["oneShot"],finishCycle?:boolean,lock:number,tempo:number,land:number,pull:number,spread:Spread,count:number,cycles:Cycle[]}
 type LandmarkPulse={count:number,since:number,strength:number,level?:number}
 type LegacyLandmark={previous:number,last:number,count:number,strength:number}
 type PollLandmark=((time:number)=>LandmarkPulse)&{legacyState?:LegacyLandmark}
@@ -209,6 +215,7 @@ export function check(patch:unknown,drives:Drives=DRIVES):Patch{
 }
 
 const stroke={drive:"stroke",from:["cycle"],sizes:CYCLE_IDS,spread:"canon",land:.28,pull:16}
+const noteStroke={...stroke,from:["played.cycle","lead.stroke"]}
 const landmarks=["palace","orrery","arbor","cetacean","pollinator"] as const
 const ready=landmarks.map(drive=>({drive,from:["bar","tap","low","live.pulse"]}))
 const legacyLevels=(Object.keys(levels) as Meaning[]).map(drive=>({drive,from:[`live.${levels[drive][0]}`]}))
@@ -244,13 +251,18 @@ const breath={drive:"shoal.breath",from:["cycle"],sizes:["bar"],spread:"unison",
 const stir={drive:"motes.stir",from:["density"]}, altitude={drive:"lead.height",from:["register.slow"]}
 const duck={drive:"rest.duck",from:["cue.hush"]}
 const LIFT_DUCK=.9
-export const BUSY=check([...oldCalm.map(row=>row.drive==="front"||(landmarks as readonly string[]).includes(row.drive)||
+const playedEvents=(row:typeof oldCalm[number])=>{
+  if(row.drive==="stroke")return noteStroke
+  if(!row.from.includes("tap"))return row
+  return {...row,from:row.from.flatMap(name=>name==="tap"?["played.tap","lead"]:name==="bar"?["played.bar"]:[name])}
+}
+export const BUSY=check([...oldCalm.map(playedEvents).map(row=>row.drive==="front"||(landmarks as readonly string[]).includes(row.drive)||
   Object.hasOwn(accents,row.drive)?{...row,duck:LIFT_DUCK}:row),breath,stir,altitude,duck])
-export const CALM=check([stroke,{drive:"front",from:["bar","low","live.beat"],duck:LIFT_DUCK},
-  ...landmarks.map(drive=>({drive,from:["bar"],duck:LIFT_DUCK})),{drive:"pace",from:["bass","live.bass"]},
+export const CALM=check([noteStroke,{drive:"front",from:["played.bar","lead","low","live.beat"],duck:LIFT_DUCK},
+  ...landmarks.map(drive=>({drive,from:["played.bar","lead"],duck:LIFT_DUCK})),{drive:"pace",from:["bass","live.bass"]},
   ...songLevels.filter(row=>!Object.hasOwn(accents,row.drive)),
   {drive:"orchard.sap",from:["cue.release"]},
-  {drive:"swimmers.relay",from:["tap","low","live.drop"],duck:1},
+  {drive:"swimmers.relay",from:["played.tap","lead","low","live.drop"],duck:1},
   {drive:"migration.spacing",from:["density"]},duck])
 export const DEFAULT=check([...CALM,{...breath,duck:1},stir,altitude])
 export const LEGACY=check([{drive:"front",from:["live.beat"]},...landmarks.map(drive=>({drive,from:["live.pulse"]})),
@@ -492,7 +504,7 @@ export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIV
         }
         if(active&&!source){name=candidate.name;source=kind;sample=value;crossed=candidate.crossed}
       }
-      target.source=name
+      target.source=name?.startsWith("played.")?name.slice(7):name
       if(link.direct){
         const drive=target as LevelDrive|CycleDrive
         if(!link.row||live?.reduced){link.morph=1;link.start=link.spec.rest;link.startWeight=0}
@@ -529,7 +541,19 @@ export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIV
         if("lock" in drive&&sample===null&&drive.lock===link.spec.rest)drive.count=0
         if("value" in drive){link.unscaled=drive.value;drive.value*=gain}
       }else if(link.spec.kind==="cycle"){
-        cycleStep(target as CycleDrive,link.row as CycleRow|undefined,sample as Reading|null,stepTime,link.spec.rest,false,false,support*gain)
+        const drive=target as CycleDrive, prepared=sample as Reading|null
+        if(name==="lead.stroke"){
+          cycleStep(drive,link.row as CycleRow|undefined,null,stepTime,link.spec.rest)
+          for(let i=0;i<CYCLE_IDS.length;i++)put(drive.cycles[i]!,CYCLE_IDS[i]!,0,0,0)
+          drive.oneShot=live?.reduced?null:prepared!.oneShot
+          if(prepared?.finishCycle!==undefined)drive.finishCycle=prepared.finishCycle&&!live?.reduced
+          else delete drive.finishCycle
+        }else{
+          delete drive.oneShot
+          delete drive.finishCycle
+          cycleStep(drive,link.row as CycleRow|undefined,prepared,stepTime,link.spec.rest,false,false,
+            support*gain*(name==="played.cycle"?prepared?.cycleWeight??1:1))
+        }
       }else if(link.spec.kind==="event"){
         const drive=target as EventDrive, mode=landmarkProjection.get(drive)
         if(mode)mode.legacy=legacy

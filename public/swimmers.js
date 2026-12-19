@@ -19,7 +19,7 @@ function shoalSpacing(breath){
 function createSwimmers(capacity) {
   const bodies=Array.from({length:capacity},(_,id)=>({
     id, amp:1, age:5, glow:0, seed:id*2.39996, phase:id*2.39996, active:false, radius:1,
-    x:0,y:0,z:0,vx:0,vy:0,vz:0, strokeTempo:0,
+    x:0,y:0,z:0,vx:0,vy:0,vz:0, strokeTempo:0, strokePeriod:0,
     strokeCycle:/** @type {DriveFrame["stroke"]["cycles"][number]["id"]|null} */(null),
     strokeRecording:/** @type {string|null} */(null)
   }));
@@ -36,7 +36,7 @@ function createSwimmers(capacity) {
   function spawn(id,point,radius){
     const b=body(id);
     if(id===rider)rider=-1;
-    Object.assign(b,{active:true,radius,age:5,glow:0,phase:b.seed,strokeCycle:null,strokeTempo:0,strokeRecording:null,x:point.x,y:point.y,z:point.z,
+    Object.assign(b,{active:true,radius,age:5,glow:0,phase:b.seed,strokeCycle:null,strokeTempo:0,strokePeriod:0,strokeRecording:null,x:point.x,y:point.y,z:point.z,
       vx:.7*Math.cos(b.seed),vy:.4*Math.sin(b.seed),vz:-.72});
   }
   /** @param {number} id */
@@ -68,7 +68,20 @@ function createSwimmers(capacity) {
     const base=1.95+.41/(.3+b.radius), mid=1+.2*(music.drives?.['swimmers.cruise']?.value??0);
     const free=dt*base*mid; // Keep the original arithmetic exactly in rest.
     const stroke=music.drives?.stroke;
-    if(!dt || !stroke || !(stroke.lock>0) || !stroke.count){b.phase+=free;return;}
+    if(stroke?.oneShot!==undefined){
+      // Let the current contraction and recovery finish, without starting
+      // another cycle. The reader keeps isolated landings out of this span.
+      if(stroke.finishCycle&&!music.reset&&b.strokePeriod>0){
+        const rest=.45+STROKE_TURN*Math.ceil((b.phase-.45)/STROKE_TURN-1e-10);
+        b.phase=Math.min(rest,b.phase+dt*STROKE_TURN/b.strokePeriod);
+        if(b.phase<rest)return;
+      }
+      b.strokePeriod=0;
+      const phase=STROKE_TURN*(stroke.oneShot?.phase??0)+.45;
+      b.phase+=wrap(phase-b.phase,Math.PI);
+      return;
+    }
+    if(!dt || !stroke || !(stroke.lock>0) || !stroke.count){if(dt)b.strokePeriod=0;b.phase+=free;return;}
     const recording=music.recording??null;
     const newRecording=b.strokeRecording!==recording;
     let cycle=null;
@@ -94,6 +107,7 @@ function createSwimmers(capacity) {
       b.strokeRecording=recording;
     }
     if(!cycle){b.phase+=free;return;}
+    b.strokePeriod=cycle.period;
     const offset=stroke.spread==="canon" && b.id!==rider ? (b.id%cycle.taps)/cycle.taps : 0;
     const target=STROKE_TURN*(cycle.phase+offset)+strokeLandingAngle(stroke.land);
     b.phase+=free+(dt*STROKE_TURN/cycle.period-free)*stroke.lock;
@@ -199,7 +213,7 @@ function createSwimmers(capacity) {
     }
   }
   function snapshot(){
-    return {version:1,rider,quiet,offset:{...offset},last:{...last},bodies:bodies.map(b=>({...b}))};
+    return {version:1,rider,quiet,offset:{...offset},last:{...last},bodies:bodies.map(({strokePeriod,...b})=>({...b,...(strokePeriod>0?{strokePeriod}:{})}))};
   }
   /** @param {ReturnType<typeof snapshot>} state */
   function restore(state){
@@ -213,7 +227,7 @@ function createSwimmers(capacity) {
     rider=state.rider;quiet=state.quiet;
     Object.assign(offset,state.offset);Object.assign(last,state.last);
     state.bodies.forEach((b,i)=>Object.assign(body(i),b,{strokeCycle:b.strokeCycle??null,
-      strokeTempo:b.strokeTempo??0,strokeRecording:b.strokeRecording??null}));
+      strokeTempo:b.strokeTempo??0,strokePeriod:b.strokePeriod??0,strokeRecording:b.strokeRecording??null}));
   }
   return {body,spawn,retire,prepare,step,snapshot,restore};
 }

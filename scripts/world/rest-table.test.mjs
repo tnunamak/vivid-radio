@@ -56,17 +56,19 @@ test("audible support thins cycles and bar/tap strengths without erasing count o
   assert.equal(atTime(irregularRead,at).stroke.lock,0)
   const noPulse=reader(sheet(full,{pulse:undefined}))
   const noPulseFrame=atTime(noPulse,at)
-  assert.equal(noPulseFrame.front.source,"low"); near(noPulseFrame.front.strength,1)
-  assert.equal(noPulseFrame.palace.source,null)
+  assert.equal(noPulseFrame.front.source,"lead"); near(noPulseFrame.front.strength,1)
+  assert.equal(noPulseFrame.palace.source,"lead")
   const after=12500, returning=reader(sheet({low:band(beats.filter(x=>x>=after)),mid:band()}))
   const out=blank(), step=play(DEFAULT)
-  let restoredAt=Infinity
-  for(let frame=8*60;frame<=14*60;frame++){
+  let restoredAt=Infinity, playedAt=Infinity
+  for(let frame=8*60;frame<=17*60;frame++){
     const time=frame*dt*1000
-    step(returning(time), live(frame*dt), dt, out)
+    const reading=returning(time)
+    if(reading.played)playedAt=Math.min(playedAt,time)
+    step(reading, live(frame*dt), dt, out)
     if(out.stroke.lock>=.9)restoredAt=Math.min(restoredAt,time)
   }
-  assert.ok(restoredAt<=after+1000,"stroke returns within two taps")
+  assert.ok(Number.isFinite(playedAt)&&restoredAt<=playedAt+1800,"counted lock returns after the gate and its ordinary support ease")
   t.diagnostic("synthetic drums return at "+after+" ms; stroke reaches 90% at "+restoredAt.toFixed(1)+" ms")
 })
 
@@ -113,11 +115,11 @@ test("duck is a bounded row field; self-duck and unknown extra fields cannot ent
 test("new defaults keep the named fast, bar, cue and rest relationships; busy remains available",()=>{
   const rows=new Map(DEFAULT.map(row=>[row.drive,row]))
   const mechanical=DEFAULT.filter(r=>["cycle","event"].includes(DRIVES[r.drive].kind)&&
-    ["tap","low","low.accent","mid","cycle"].includes(r.from[0])).map(r=>r.drive).sort()
+    ["played.tap","played.cycle","low","low.accent","mid","cycle"].includes(r.from[0])).map(r=>r.drive).sort()
   assert.deepEqual(mechanical,["shoal.breath","stroke","swimmers.relay"])
-  assert.deepEqual(rows.get("front"),{drive:"front",from:["bar","low","live.beat"],duck:.9})
+  assert.deepEqual(rows.get("front"),{drive:"front",from:["played.bar","lead","low","live.beat"],duck:.9})
   for(const drive of ["palace","orrery","arbor","cetacean","pollinator"])
-    assert.deepEqual(rows.get(drive),{drive,from:["bar"],duck:.9})
+    assert.deepEqual(rows.get(drive),{drive,from:["played.bar","lead"],duck:.9})
   for(const drive of ["jellyfish.bellBeat","voyage.wakeAccent","voyage.wakeKick","migration.glowAccent"])
     assert.equal(rows.has(drive),false,drive+" rests")
   assert.deepEqual(rows.get("orchard.sap").from,["cue.release"])
@@ -146,11 +148,11 @@ test("the one-tick cue tail never crosses a reset, recording change, pause or re
   assert.match(runtime,/patchCue\.save\(tickRecording,playing&&!reduced\?intent\?\.cue\?\?null:null\)/)
 })
 
-test("busy matches the pinned old rows plus duck; legacy and unison retain their rows",()=>{
+test("busy adds lead fallback to the pinned old rows; legacy and unison retain their rows",()=>{
   const {BUSY}=patch
   const digest=rows=>createHash("sha256").update(JSON.stringify(rows)).digest("hex")
   // These hashes come from the clean 0f5c734 rows, projecting out only the two unread uniforms.
-  assert.equal(digest(BUSY.filter(row=>row.drive!=="rest.duck").map(({duck,...row})=>row)),
+  assert.equal(digest(BUSY.filter(row=>row.drive!=="rest.duck").map(({duck,...row})=>({...row,from:row.from.filter(id=>id!=="lead"&&id!=="lead.stroke").map(id=>id.replace(/^played\./,""))}))),
     "d64a64502e1b04835e1962d334148e5081ac3ef0a8e798d6582aba178536a187")
   assert.equal(digest(UNISON),"d54862c2bc1e58f7a3b6383b595a8d094e08fcd9778939e65cad3385e10cc701")
   assert.equal(digest(LEGACY),"f777dd158bf651077077bf5d48d708e3fda832406ec9c235ebe7900ea2e95c15")
