@@ -142,7 +142,7 @@ test("the one-tick cue tail never crosses a reset, recording change, pause or re
   tail.save("a",null)
   assert.equal(tail.read("a",a),null)
   const runtime=readFileSync("public/world.js","utf8")
-  assert.match(runtime,/strokeStep\(tickReading,live,driveDt,driveOut,patchCue\.read\(tickRecording,live\)\)/)
+  assert.match(runtime,/strokeStep\(tickReading,live,driveDt,driveOut,patchCue\.read\(tickRecording,live\),tickVoice\)/)
   assert.match(runtime,/patchCue\.save\(tickRecording,playing&&!reduced\?intent\?\.cue\?\?null:null\)/)
 })
 

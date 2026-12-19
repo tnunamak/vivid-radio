@@ -22,6 +22,8 @@ Ask: play a click track. Does each answer land with its click or just before it,
 
 Two kinds of signal reach the picture and each has its own channel. Events carry the timing: a hit, an entry, a change. They move things. Levels carry the mood: loudness, brightness of tone, the feeling of the song. They set colour and light, slowly, measured against the song's own range and not against a fixed scale. When regular events come faster than about four a second, show how dense they are and not each one. The limit is measured. Showing density in its place is a bet.
 
+The patch rejects accents on colour drives and a motion pulse made only of mood levels. Slow changes of speed, shape and position can still follow a level without pretending to mark an instant. The older dense looks keep one named exception: the migration wing and escorts briefly brighten on a snare or mid hit. It is an accent in their light, not the cue that moves them, and the default and calm looks leave it at rest.
+
 Where a property of the sound is shown, follow the pairing people already have. Higher pitch is higher, lighter and sharper. Louder is brighter.
 
 Ask: for each thing that changes on screen, is it answering an event or a level? Can you name the event? Does any level answer pretend to mark a moment?

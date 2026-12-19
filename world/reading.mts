@@ -269,3 +269,41 @@ export function reader(sheet:Score):(timeMs:number,out?:ReadingBuffer)=>ReadingB
     return out
   }
 }
+
+export type VoiceReading={level:number,line:Hit}
+type LyricTiming=Readonly<{start:number,end:number,measured:boolean}>
+
+/** Timed words alone do not prove whether someone sings in an unmeasured gap. */
+export function voiceReader(timings:readonly LyricTiming[]):(time:number)=>VoiceReading|null {
+  const lines:{start:number,end:number,ordinal:number}[]=[]
+  const starts:number[]=[]
+  for(let i=0;i<timings.length;i++){
+    const line=timings[i]!
+    if(line.measured!==true||!Number.isFinite(line.start)||!Number.isFinite(line.end)||line.start<0||line.start>=line.end)continue
+    // Don't repair a contradictory timeline into falsely trusted evidence.
+    if(lines.length&&line.start<lines[lines.length-1]!.end)return ()=>null
+    lines.push({start:line.start,end:line.end,ordinal:i})
+    starts.push(line.start)
+  }
+  const out:VoiceReading={level:0,line:hit()}
+  const rise=.060,fall=.140
+  return time=>{
+    if(!Number.isFinite(time))return null
+    const i=upperBound(starts,time)-1, line=lines[i], next=lines[i+1]
+    if(!line)return null
+    const adjacent=next?.ordinal===line.ordinal+1
+    const sung=time<line.end
+    if(!sung&&!adjacent)return null
+    const age=time-line.start, remaining=line.end-time
+    // Short lines still reach their peak: shorten each edge to its own
+    // side of the line rather than letting the ramps overlap.
+    const span=line.end-line.start, scale=Math.min(1,span/(rise+fall))
+    const edge=sung?Math.min(1,age/(rise*scale),remaining/(fall*scale)):0
+    out.level=edge*edge*(3-2*edge)
+    const until=adjacent?next!.start-time:Infinity
+    out.line.since=age;out.line.until=until;out.line.count=i+1
+    out.line.phase=adjacent?age/(age+until):Math.min(1,age/span)
+    out.line.last=1;out.line.next=adjacent?1:0
+    return out
+  }
+}

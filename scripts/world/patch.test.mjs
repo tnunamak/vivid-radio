@@ -137,10 +137,10 @@ test("both shipped looks are replayable and extension to a new drive does not ch
   assert.equal(patchFor("legacy"),LEGACY)
   assert.equal(patchFor("unison"),UNISON)
   const custom={...DRIVES,echo:{kind:"event",rest:0},glow:{kind:"level",rest:.2},sweep:{kind:"cycle",rest:0}}
-  const rows=[{drive:"echo",from:["mid","live.beat"]},{drive:"glow",from:["register","live.air"]},{...good,drive:"sweep"}]
+  const rows=[{drive:"echo",from:["mid","live.beat"]},{drive:"glow",from:["register.slow","live.air"]},{...good,drive:"sweep"}]
   const out=blank(custom), step=play(rows,custom)
   const reading=song(120,4)(1000)
-  Object.assign(reading,{mid:hits(20,200,2),register:.42})
+  Object.assign(reading,{mid:hits(20,200,2),slowRegister:.42})
   step(reading,live(),1/60,out)
   assert.deepEqual(out.echo,{source:"mid",since:20,until:200,count:2,fresh:false,strength:.7})
   assert.equal(out.glow.value,.42)
@@ -149,7 +149,7 @@ test("both shipped looks are replayable and extension to a new drive does not ch
   for(const row of [
     {drive:"echo",from:[]},{drive:"echo",from:["mid","mid"]},{drive:"echo",from:["unknown"]},
     {drive:"echo",from:["bass"]},{drive:"echo",from:["mid"],ease:1},
-    {drive:"glow",from:["register","low"]},{drive:"glow",from:["live.bass"],value:NaN},
+    {drive:"glow",from:["register.slow","low"]},{drive:"glow",from:["live.bass"],value:NaN},
     {drive:"echo",from:["mid",["low"]]},
     {drive:"echo",from:Object.assign(["mid"],{extra:true})},
   ])assert.throws(()=>check([row],custom),RangeError)

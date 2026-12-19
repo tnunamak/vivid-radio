@@ -79,7 +79,7 @@ test("a call travels neighbour to neighbour, cannot jump a gap, and never steers
     const arrival=[-1,-1,-1,-1],o=point()
     for(let i=0;i<150;i++){
       s.prepare(0,o,dt)
-      s.step(o,point(),i*dt,dt,{drives:{'swimmers.relay':{fresh:!audience && i===0}}},stroke,audience && i===0)
+      s.step(o,point(),i*dt,dt,{drives:{'swimmers.relay':{fresh:!audience && i===0,strength:1}}},stroke,audience && i===0)
       for(let k=0;k<4;k++)if(s.body(k).glow>0 && arrival[k]<0)arrival[k]=i
       assert.equal(s.body(0).vx,0)
     }
@@ -96,7 +96,7 @@ test("music changes and reduced motion clear a response, including pending echoe
     const s=runtime.createSwimmers(2)
     s.spawn(0,point(),1);s.spawn(1,point(4),1)
     s.prepare(0,point(),dt)
-    for(let i=0;i<10;i++)s.step(point(),point(),i*dt,dt,{drives:{'swimmers.relay':{fresh:i===0}}},stroke)
+    for(let i=0;i<10;i++)s.step(point(),point(),i*dt,dt,{drives:{'swimmers.relay':{fresh:i===0,strength:1}}},stroke)
     assert.ok(s.body(0).glow>0)
     s.step(point(),point(),.2,reduced?0:dt,{reset:!reduced},stroke)
     for(let i=0;i<80;i++)s.step(point(),point(),.2+i*dt,dt,{},stroke)

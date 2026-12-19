@@ -92,7 +92,7 @@ test("school and pilot resume together inside a jellyfish transfer and a whale p
       replay.school.restore(clone(original.school.snapshot()))
     }
     const selected=i<8?0:i<90?1:i<145?-1:2
-    const music={drives:{'swimmers.cruise':{value:.32},'swimmers.relay':{fresh:i===9}}}
+    const music={drives:{'swimmers.cruise':{value:.32},'swimmers.relay':{fresh:i===9,strength:1}}}
     for(const {flight,school} of replay?[original,replay]:[original]){
       if(i===90){
         const whale=flight.sites[4]

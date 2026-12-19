@@ -849,7 +849,8 @@ async function mountWorld(player, host = {}) {
   let live, loading, sounding="", directed=null, sectionScore=null, sectionSelection=0;
   const patchCue=createPatchCue();
   let strokeLoad, strokeStep, driveOut, readingOut, tickReading=null, driveDt=0, previousDrives=null, tickRecording="";
-  const bindDrives=live=>strokeStep?strokeStep(tickReading,live,driveDt,driveOut,patchCue.read(tickRecording,live)):null;
+  let heardFilter, readVoice, voiceTimings, voiceAt, tickVoice=null;
+  const bindDrives=live=>strokeStep?strokeStep(tickReading,live,driveDt,driveOut,patchCue.read(tickRecording,live),tickVoice):null;
   async function setStrokePatch(variant) {
     try {
       strokeLoad ??= Promise.all([import("/api/direction-v1/patch.mjs"),import("/api/direction-v1/reading.mjs")]);
@@ -859,6 +860,8 @@ async function mountWorld(player, host = {}) {
       if(previousDrives)carryBootDrives(next,previousDrives,(target,source)=>patch.carryLandmark?.(variant,target,source));
       driveOut=next;
       readingOut??=reading.blank();
+      readVoice=reading.voiceReader;
+      if(!heardFilter&&!host.input)import("/api/direction-v1/heard.mjs").then(module=>{heardFilter=module.heardDelay;}).catch(()=>{});
       return true;
     } catch {
       strokeLoad=null; // Missing score assets leave the existing free swim in place.
@@ -928,6 +931,13 @@ async function mountWorld(player, host = {}) {
     // A live FFT observation describes one instant. Hold its continuous
     // bands across catch-up steps, never copy its attack to another tick.
     const a=audio.currentTime||0;
+    // The local media graph cannot tell us what a remote speaker has played.
+    clock.observeOutput(heardFilter,player.audioContext,playing?elapsed:0,!!host.input||!!player.remotePlayback?.());
+    const timings=track?.timings;
+    if(readVoice&&voiceTimings!==timings){
+      voiceTimings=timings;
+      voiceAt=Array.isArray(timings)?readVoice(timings):null;
+    }
     if (!host.input) sampleBands();
     const hits=host.input?null:rhythm.update(analyser,a,dt*steps,playing && !reduced,trackKey);
     for(let i=0;i<steps;i++){
@@ -939,11 +949,12 @@ async function mountWorld(player, host = {}) {
         ? (host.reading ? host.reading(recording,scoreTime,readingOut) : live?.reading(recording,scoreTime,readingOut))
         : null;
       tickReading=reading??null;
+      tickVoice=playing&&!reduced&&recording&&recording===track?.id?voiceAt?.(scoreTime)??null:null;
       tickRecording=recording;
       driveDt=dt;
       const music=sampleMusic(recorded?airingKey(track):trackKey,recorded?.time??a,dt,playing,reduced,recorded?.bands??bands,signal,bindDrives,recording);
       previousDrives=music.drives;
-      updateScene(now-(steps-1-i)*dt*1000,dt,reduced,track,music,reading?.tap?.phase??null);
+      updateScene(now-(steps-1-i)*dt*1000,dt,reduced,track,music,reading?.tap?.phase??null,scoreTime);
       tick++;
     }
     host.beforeDraw?.();
@@ -958,7 +969,7 @@ async function mountWorld(player, host = {}) {
     worldFrames++;
     requestWorld();
   }
-  function updateScene(now,dt,reduced,track,music,tapPhase) {
+  function updateScene(now,dt,reduced,track,music,tapPhase,scoreTime) {
     if(!reduced)worldTime+=dt;
     const t=worldTime;
     const {time:a,playing}=music;
@@ -1005,9 +1016,9 @@ async function mountWorld(player, host = {}) {
       document.body.classList.toggle("steering",steering);
     const manualView=steering || voyage.free;
     const intent = reduced ? null : host.direction ? host.direction(a)
-      : sounding && sounding===track?.id ? live?.sample(sounding,a,manualView) : null;
+      : sounding && sounding===track?.id ? live?.sample(sounding,scoreTime,manualView) : null;
     const arc=reduced?null:host.contour?host.contour():host.direction?intent?.arc:
-      sounding===track?.id?live?.contour?.(sounding,a):null;
+      sounding===track?.id?live?.contour?.(sounding,scoreTime):null;
     const sung=track?.timings?.find(line=>line.measured && a>=line.start && a<line.end);
     const vocal=!reduced && sung ? Math.sin(Math.PI*(a-sung.start)/(sung.end-sung.start)) : 0;
     directed=intent ?? null;
@@ -1096,9 +1107,9 @@ async function mountWorld(player, host = {}) {
     dome.position.copy(camera.position);
     crossing = reduced ? 1 : Math.min(1, crossing + dt/3.6);
     voyage.transition(targetGroup.position,crossing,toHue);
-    weather.update({track,t,dt,playing,reduced,music,camera,scene,tier,time:a,
+    weather.update({track,t,dt,playing,reduced,music,camera,scene,tier,time:scoreTime,
       sectionCues:sectionScore?.id===track?.id?sectionScore:null,
-      progress:track?.durationSec?a/track.durationSec:undefined});
+      progress:track?.durationSec?scoreTime/track.durationSec:undefined});
     postMat.uniforms.uArc.value.set(arc?.intimacy??0,arc?.build??0,arc?.after??0,
       (intent?.migration?.release??0)*.8+(arc?.harmonic??0)*.28);
     postMat.uniforms.uWater.value.set(fromHue,toHue,crossing);

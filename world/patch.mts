@@ -1,37 +1,37 @@
-import type {Hit,Near,Reading} from "./reading.mjs"
+import type {Hit,Near,Reading,VoiceReading} from "./reading.mjs"
 
 // A direct drive follows its source without smoothing, except as availability
 // changes. It holds during pause and rests under reduced motion.
-export type Drive=Readonly<{kind:"cycle"|"event"|"level",rest:number,direct?:boolean}>
+export type Drive=Readonly<{kind:"cycle"|"event"|"level",rest:number,direct?:boolean,channel?:"motion"|"colour",pulse?:boolean}>
 type Drives=Readonly<Record<string,Drive>>
-const declare=<K extends Drive["kind"]>(kind:K,direct=false)=>Object.freeze({kind,rest:0,direct})
+const declare=<K extends Drive["kind"]>(kind:K,channel:NonNullable<Drive["channel"]>,{direct=false,pulse=false}={})=>Object.freeze({kind,rest:0,direct,channel,pulse})
 // Repeated live measurements still have separately routable artistic meanings.
 const levels={
-  "anemone.voice":"mid","bloom.vocalIntake":"mid","bloom.lowIntake":"bass",
-  "choir.low":"bass","choir.voice":"mid","jellyfish.songTexture":"texture",
-  "jellyfish.bellSwell":"swell","jellyfish.bellBeat":"accent","jellyfish.slowLevel":"slow",
-  "swimmers.cruise":"mid","voyage.waterVoice":"mid","voyage.waterAir":"air",
-  "voyage.wakeLow":"bass","voyage.wakeVoice":"mid","voyage.wakeAir":"air",
-  "voyage.wakeAccent":"wakeAccent","voyage.outpostCharge":"energy",
-  "voyage.wakeKick":"kick","voyage.wakeSwell":"swell","pilot.contactBass":"bass","chase.framing":"energy",
-  "dome.energy":"slow","flock.flow":"bass","migration.finBend":"swell","migration.glowAccent":"snare",
-  "orchard.flight":"bass","orchard.travel":"bass","orchard.glow":"bass","orchard.air":"air","orchard.sap":"kick",
-  "weather.energy":"energy","weather.low":"bass","weather.color":"mid","weather.air":"air",
-  "palace.turbulence":"bass","palace.color":"mid","palace.sparkle":"air","palace.brightness":"energy",
-  "orrery.turbulence":"bass","orrery.color":"mid","orrery.sparkle":"air","orrery.brightness":"energy",
-  "arbor.turbulence":"bass","arbor.color":"mid","arbor.sparkle":"air","arbor.brightness":"energy",
-  "cetacean.turbulence":"bass","cetacean.color":"mid","cetacean.sparkle":"air","cetacean.brightness":"energy",
-  "pollinator.turbulence":"bass","pollinator.color":"mid","pollinator.sparkle":"air","pollinator.brightness":"energy",
+  "anemone.voice":["mid","motion"],"bloom.vocalIntake":["mid","motion"],"bloom.lowIntake":["bass","motion"],
+  "choir.low":["bass","motion"],"choir.voice":["mid","motion"],"jellyfish.songTexture":["texture","colour"],
+  "jellyfish.bellSwell":["swell","motion",true],"jellyfish.bellBeat":["accent","motion",true],"jellyfish.slowLevel":["slow","colour"],
+  "swimmers.cruise":["mid","motion"],"voyage.waterVoice":["mid","motion"],"voyage.waterAir":["air","colour"],
+  "voyage.wakeLow":["bass","motion"],"voyage.wakeVoice":["mid","motion"],"voyage.wakeAir":["air","colour"],
+  "voyage.wakeAccent":["wakeAccent","motion",true],"voyage.outpostCharge":["energy","motion"],
+  "voyage.wakeKick":["kick","motion",true],"voyage.wakeSwell":["swell","motion",true],"pilot.contactBass":["bass","motion"],"chase.framing":["energy","motion"],
+  "dome.energy":["slow","colour"],"flock.flow":["bass","motion"],"migration.finBend":["swell","motion"],"migration.glowAccent":["snare","colour"],
+  "orchard.flight":["bass","motion"],"orchard.travel":["bass","motion"],"orchard.glow":["bass","colour"],"orchard.air":["air","colour"],"orchard.sap":["kick","motion",true],
+  "weather.energy":["energy","motion"],"weather.low":["bass","motion"],"weather.color":["mid","colour"],"weather.air":["air","colour"],
+  "palace.turbulence":["bass","motion"],"palace.color":["mid","colour"],"palace.sparkle":["air","colour"],"palace.brightness":["energy","colour"],
+  "orrery.turbulence":["bass","motion"],"orrery.color":["mid","colour"],"orrery.sparkle":["air","colour"],"orrery.brightness":["energy","colour"],
+  "arbor.turbulence":["bass","motion"],"arbor.color":["mid","colour"],"arbor.sparkle":["air","colour"],"arbor.brightness":["energy","colour"],
+  "cetacean.turbulence":["bass","motion"],"cetacean.color":["mid","colour"],"cetacean.sparkle":["air","colour"],"cetacean.brightness":["energy","colour"],
+  "pollinator.turbulence":["bass","motion"],"pollinator.color":["mid","colour"],"pollinator.sparkle":["air","colour"],"pollinator.brightness":["energy","colour"],
 } as const
 type Meaning=keyof typeof levels
-const meanings=Object.fromEntries(Object.keys(levels).map(name=>[name,declare("level")])) as
+const meanings=Object.fromEntries(Object.entries(levels).map(([name,[,channel,...pulse]])=>[name,declare("level",channel,{pulse:pulse[0]})])) as
   Readonly<Record<Meaning,ReturnType<typeof declare<"level">>>>
 export const DRIVES=Object.freeze({
-  stroke:declare("cycle"), front:declare("event"), palace:declare("event"), orrery:declare("event"),
-  arbor:declare("event"), cetacean:declare("event"), pollinator:declare("event"), pace:declare("level"),
-  ...meanings,"swimmers.relay":declare("event"),
-  "shoal.breath":declare("cycle",true), "motes.stir":declare("level",true), "lead.height":declare("level",true),
-  "migration.spacing":declare("level",true), "rest.duck":declare("level")
+  stroke:declare("cycle","motion"), front:declare("event","motion"), palace:declare("event","motion"), orrery:declare("event","motion"),
+  arbor:declare("event","motion"), cetacean:declare("event","motion"), pollinator:declare("event","motion"), pace:declare("level","motion"),
+  ...meanings,"swimmers.relay":declare("event","motion"),
+  "shoal.breath":declare("cycle","motion",{direct:true}), "motes.stir":declare("level","motion",{direct:true}), "lead.height":declare("level","motion",{direct:true}),
+  "migration.spacing":declare("level","motion",{direct:true}), "rest.duck":declare("level","motion")
 })
 
 export type LiveSignals=Readonly<{
@@ -39,7 +39,7 @@ export type LiveSignals=Readonly<{
   level?:number,swell?:number,snare?:number,relay?:boolean,relayCount?:number,reduced?:boolean,playing?:boolean,time?:number
 }>
 export type Cue=Readonly<{gather:number,release:number,hush:number,peak:number}>
-type ReadSource<T>=(reading:Reading|null,live:LiveSignals|null,cue:Cue|null)=>T|null
+type ReadSource<T>=(reading:Reading|null,live:LiveSignals|null,cue:Cue|null,voice:VoiceReading|null)=>T|null
 type Source=Readonly<{kind:"cycle",read:ReadSource<Reading>}|
   {kind:"event",read:ReadSource<Near|LiveSignals>,live?:"accent"|"pulse"|"relay",gain?:number,supported?:boolean}|{kind:"level",read:ReadSource<number>}>
 const event=(read:ReadSource<Near>,supported=false)=>Object.freeze({kind:"event",read,supported} as const)
@@ -70,6 +70,8 @@ export const SOURCES=Object.freeze({
   "low.accent":Object.freeze({kind:"event",read:(r:Reading|null)=>hit(r?.low),gain:.45} as const),
   mid:event(r=>hit(r?.mid)),
   lift:event(r=>hit(r?.lift)),
+  voice:level((_r,_l,_c,voice)=>voice?.level??null),
+  "voice.line":event((_r,_l,_c,voice)=>voice?.line??null),
   "live.beat":Object.freeze({kind:"event",live:"accent",read:(_r:Reading|null,l:LiveSignals|null)=>l} as const),
   "live.pulse":Object.freeze({kind:"event",live:"pulse",read:(_r:Reading|null,l:LiveSignals|null)=>l} as const),
   "live.drop":Object.freeze({kind:"event",live:"relay",read:(_r:Reading|null,l:LiveSignals|null)=>l} as const),
@@ -82,9 +84,9 @@ export const SOURCES=Object.freeze({
   "live.kick":level((_r,l)=>l?.kick??null),
   "cue.gather":cueLevel("gather"), "cue.release":cueLevel("release"),
   "cue.hush":cueLevel("hush"), "cue.peak":cueLevel("peak"),
-  level:level(r=>r?.level??null), bass:level(r=>r?.bass??null), register:level(r=>r?.register??null),
+  level:level(r=>r?.level??null), bass:level(r=>r?.bass??null),
   density:level(r=>r?.stir??null), "register.slow":level(r=>r?.slowRegister??null),
-  air:level(r=>r?.air??null), change:level(r=>r?.change??null), spark:level(r=>r?.spark??null),
+  air:level(r=>r?.air??null),
   "live.bass":level((_r,l)=>l?.bass??null), "live.mid":level((_r,l)=>l?.mid??null),
   "live.air":level((_r,l)=>l?.air??null), "live.energy":level((_r,l)=>l?.energy??null),
   "prepared.bass":standIn(r=>r.kickLevel,.26,.93), "prepared.air":standIn(r=>r.airLevel,0,.46),
@@ -106,7 +108,7 @@ type LandmarkPulse={count:number,since:number,strength:number,level?:number}
 type LegacyLandmark={previous:number,last:number,count:number,strength:number}
 type PollLandmark=((time:number)=>LandmarkPulse)&{legacyState?:LegacyLandmark}
 type EventDrive=Fed&{since:number,until:number,count:number,fresh:boolean,strength:number,
-  eventCount?:number,eventAge?:number,eventStrength?:number,sample?:PollLandmark}
+  eventCount?:number,eventAge?:number,eventStrength?:number,gain?:number,sample?:PollLandmark}
 type LevelDrive=Fed&{value:number,known:boolean,weight?:number}
 type DriveValue=CycleDrive|EventDrive|LevelDrive
 export type DriveFrame<D extends Drives=typeof DRIVES>={[K in keyof D]:
@@ -135,6 +137,12 @@ function isSize(value:unknown):value is CycleId{
 const fraction=(x:unknown):x is number=>typeof x==="number"&&Number.isFinite(x)&&x>=0&&x<=1
 const sources:Readonly<Record<string,Source>>=SOURCES
 
+// The original migration glow is a brief audio accent in the wing and escort
+// lighting, not a second pulse in their motion. Preserve only those two legacy
+// feeds; the default and calm tables leave this glow accent at rest.
+const migrationGlowFeeds=["mid","live.snare"]
+const accentSources=new Set(["live.accent","live.wakeAccent","live.kick","live.snare",
+  "live.swell","cue.release"])
 /** Check and copy replayable JSON, so editing data cannot mutate a running patch. */
 export function check(patch:unknown,drives:Drives=DRIVES):Patch{
   if(drives===null||typeof drives!=="object"||
@@ -143,9 +151,11 @@ export function check(patch:unknown,drives:Drives=DRIVES):Patch{
   for(const id of Reflect.ownKeys(drives)){
     const spec=descriptor(drives,id)?.value
     if(typeof id!=="string"||spec===null||typeof spec!=="object")throw RangeError("Invalid drive")
-    plain(spec,Object.hasOwn(spec,"direct")?["kind","rest","direct"]:["kind","rest"],"drive")
+    plain(spec,["kind","rest",...["direct","channel","pulse"].filter(key=>Object.hasOwn(spec,key))],"drive")
     if(!["cycle","event","level"].includes(spec.kind)||!fraction(spec.rest)||
         (Object.hasOwn(spec,"direct")&&typeof spec.direct!=="boolean")||
+        (Object.hasOwn(spec,"channel")&&!["motion","colour"].includes(spec.channel))||
+        (Object.hasOwn(spec,"pulse")&&(typeof spec.pulse!=="boolean"||spec.pulse&&spec.channel!=="motion"))||
         (spec.kind==="event"&&spec.direct))throw RangeError("Invalid drive")
   }
   const seen=new Set<string>(), rows:PatchRow[]=[]
@@ -166,16 +176,22 @@ export function check(patch:unknown,drives:Drives=DRIVES):Patch{
     const from=array(row.from,"sources",Object.keys(sources).length)
     if(!from.length||new Set(from).size!==from.length)throw RangeError("Missing or repeated source")
     if(hasDuck&&from.some(id=>id==="cue.hush"||id==="cue.gather"))throw RangeError("Invalid duck: the hush cannot duck itself or its gather")
-    let converts=false
+    let converts=false,hasPulse=false
     for(const id of from){
       if(typeof id!=="string"||!Object.hasOwn(sources,id))throw RangeError("Unknown source")
       const source=sources[id]!
+      const pulse=source.kind!=="level"||accentSources.has(id)
+      hasPulse||=pulse
+      if(spec.channel==="colour"&&pulse&&!(drive==="migration.glowAccent"&&migrationGlowFeeds.includes(id)))
+        throw RangeError("Colour drive cannot read an event or accent: "+drive)
       if(source.kind==="event"&&spec.kind==="level"){
         if(source.live)throw RangeError("Live events cannot feed levels")
         converts=true;continue
       }
       if(source.kind!==spec.kind)throw RangeError("Source and drive kind mismatch")
     }
+    if(spec.channel==="motion"&&spec.pulse&&!hasPulse)
+      throw RangeError("Motion pulse needs an event or accent: "+drive)
     const decay=row.decay
     if(converts?typeof decay!=="number"||!Number.isFinite(decay)||decay<=0||decay>60:hasDecay)
       throw RangeError("Invalid event-to-level decay")
@@ -195,14 +211,14 @@ export function check(patch:unknown,drives:Drives=DRIVES):Patch{
 const stroke={drive:"stroke",from:["cycle"],sizes:CYCLE_IDS,spread:"canon",land:.28,pull:16}
 const landmarks=["palace","orrery","arbor","cetacean","pollinator"] as const
 const ready=landmarks.map(drive=>({drive,from:["bar","tap","low","live.pulse"]}))
-const legacyLevels=(Object.keys(levels) as Meaning[]).map(drive=>({drive,from:[`live.${levels[drive]}`]}))
+const legacyLevels=(Object.keys(levels) as Meaning[]).map(drive=>({drive,from:[`live.${levels[drive][0]}`]}))
 const accents:Partial<Record<Meaning,{source:keyof typeof SOURCES,decay:number}>>={
   "jellyfish.bellBeat":{source:"low.accent",decay:5.5},"voyage.wakeAccent":{source:"low.accent",decay:5.5},
   "migration.glowAccent":{source:"mid",decay:10},
   "voyage.wakeKick":{source:"low",decay:7},"orchard.sap":{source:"low",decay:7},
 }
 const defaultLevels=legacyLevels.map(row=>{
-  const attack=accents[row.drive], live=levels[row.drive]
+  const attack=accents[row.drive], live=levels[row.drive][0]
   if(attack)return {...row,from:[attack.source,...row.from],decay:attack.decay}
   // Prepared tonal lanes are relative, not absolute gains. On the synthetic
   // paired tape their swings are several times larger than the original bands.
@@ -217,7 +233,9 @@ const defaultLevels=legacyLevels.map(row=>{
 const PREPARED_FIRST:Readonly<Record<string,keyof typeof SOURCES>>=
   {bass:"prepared.bass",air:"prepared.air",energy:"prepared.energy"}
 const songLevels=defaultLevels.map(row=>{
-  const first=Object.hasOwn(accents,row.drive)?undefined:PREPARED_FIRST[levels[row.drive]]
+  const first=Object.hasOwn(accents,row.drive)?undefined:PREPARED_FIRST[levels[row.drive][0]]
+  if(row.drive==="anemone.voice"||row.drive==="choir.voice"||row.drive==="bloom.vocalIntake")
+    return {...row,from:["voice","live.mid"]}
   return first?{...row,from:[first,...row.from.filter(id=>id!=="level")]}:row
 })
 const oldCalm=[stroke,{drive:"front",from:["tap","low","live.beat"]},...ready,{drive:"pace",from:["bass","live.bass"]},
@@ -239,6 +257,15 @@ export const LEGACY=check([{drive:"front",from:["live.beat"]},...landmarks.map(d
   {drive:"pace",from:["live.bass"]},...legacyLevels,{drive:"swimmers.relay",from:["live.drop"]}])
 export const SEA=DEFAULT
 export const UNISON=check([{...stroke,spread:"unison"},...oldCalm.slice(1)])
+// For composing or replaying a vocal entrance: shape the plant's reach around
+// line onsets, let a lift launch the wave, and light the destination while the
+// camera gathers toward it. No shipped look selects this table.
+export const VOCAL_ENTRANCE=check([
+  {drive:"anemone.voice",from:["voice.line","live.mid"],decay:4},
+  {drive:"front",from:["lift","live.beat"]},
+  {drive:"chase.framing",from:["cue.gather","live.energy"]},
+  {drive:"voyage.outpostCharge",from:["cue.peak","live.energy"]}
+])
 export const PATCHES=Object.freeze({default:DEFAULT,busy:BUSY,legacy:LEGACY,calm:CALM,unison:UNISON,sea:DEFAULT,none:LEGACY})
 export const patchFor=(name:unknown):Patch=>typeof name==="string"&&Object.hasOwn(PATCHES,name)?PATCHES[name as keyof typeof PATCHES]:DEFAULT
 
@@ -298,6 +325,7 @@ export function blank<D extends Drives=typeof DRIVES>(drives:D=DRIVES as unknown
       Object.defineProperties(frame,{
         eventCount:{value:0,writable:true},eventAge:{value:Infinity,writable:true},eventStrength:{value:0,writable:true}
       })
+      if(id==="swimmers.relay")Object.defineProperty(frame,"gain",{value:1,writable:true})
       if((landmarks as readonly string[]).includes(id))prepareLandmark(id,frame)
       out[id]=frame
     }else{
@@ -389,7 +417,7 @@ type Input={name:string,source:Source,count:number,valid:boolean,crossed:boolean
 type Resolved={id:string,spec:Drive,row:PatchRow|undefined,inputs:readonly Input[],
   direct:boolean,bars:boolean,levelEasing:boolean,seen:boolean,duck:number,decay:number,morph:number,start:number,startWeight:number,unscaled:number,lastEventSource:string|null}
 export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIVES as unknown as D):
-  (reading:Reading|null,live:LiveSignals|null,dt:number,out:DriveFrame<D>,cue?:Cue|null)=>DriveFrame<D>{
+  (reading:Reading|null,live:LiveSignals|null,dt:number,out:DriveFrame<D>,cue?:Cue|null,voice?:VoiceReading|null)=>DriveFrame<D>{
   const checked=check(patch,drives)
   const rows=new Map(checked.map(row=>[row.drive,row]))
   const legacy=rows.size===LEGACY.length&&LEGACY.every(row=>{
@@ -407,7 +435,7 @@ export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIV
       direct:spec.direct===true,bars,levelEasing:false,seen:false,duck:row?.duck??0,decay:row&&"decay" in row?row.decay:0,morph:1,start:spec.rest,startWeight:0,unscaled:spec.rest,lastEventSource:null}
   })
   let clock=0,observedClock=false,support=1
-  return (reading,live,dt,out,cue=null)=>{
+  return (reading,live,dt,out,cue=null,voice=null)=>{
     const targetFrame=out as Record<string,DriveValue>
     const stepTime=Math.max(0,Number.isFinite(dt)?dt:0)
     const previousClock=clock
@@ -430,7 +458,7 @@ export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIV
       for(let j=0;j<link.inputs.length&&(!source||link.spec.kind==="event");j++){
         const candidate=link.inputs[j]!, kind=candidate.source
         if(link.direct&&live?.reduced)break
-        const value=kind.read(reading,live,useCue)
+        const value=kind.read(reading,live,useCue,voice)
         // A row of whole bars has nothing to follow until the bar length is known.
         if(link.bars&&(!hasBar(reading)||!steady(reading)))continue
         let active=value!==null&&(typeof value!=="number"||Number.isFinite(value))
@@ -525,6 +553,7 @@ export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIV
           drive.strength=link.spec.rest
         }
         drive.strength*=gain
+        if(link.id==="swimmers.relay")drive.gain=gain
         {
           const age=!link.row||live?.reset||live?.reduced?Infinity:(drive.eventAge??Infinity)+audioGap*1000
           // Two adjacent sources can describe the same physical hit. Passing

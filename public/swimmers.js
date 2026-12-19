@@ -23,7 +23,8 @@ function createSwimmers(capacity) {
     strokeCycle:/** @type {DriveFrame["stroke"]["cycles"][number]["id"]|null} */(null),
     strokeRecording:/** @type {string|null} */(null)
   }));
-  let rider=-1, quiet=10;
+  let rider=-1, quiet=10, relayShade=1, musicRelay=false;
+  const relayFade=.18; // A small answer recedes within a beat, without switching off in one frame.
   const offset={x:0,y:0,z:0}, last={x:0,y:0,z:0};
   /** @param {number} id */
   function body(id){
@@ -105,7 +106,7 @@ function createSwimmers(capacity) {
   function relay(dt,music,audience){
     if(music.reset || !dt){
       for(const b of bodies){b.age=5;b.glow=0;}
-      quiet=10;
+      quiet=10;relayShade=1;musicRelay=false;
       if(!dt)return;
     }
     quiet+=dt;
@@ -116,10 +117,16 @@ function createSwimmers(capacity) {
       const d=b.x*b.x+b.y*b.y+b.z*b.z;
       if(d<nearest){nearest=d;first=b;}
     }
-    if((audience && quiet>1.6) || (quiet>9 && (music.drives?.['swimmers.relay']?.fresh))){
+    const call=music.drives?.["swimmers.relay"];
+    const hand=audience && quiet>1.6;
+    if(hand || (quiet>9 && call?.fresh && call.strength>0)){
       const source=rider<0 ? first : body(rider);
-      if(source){source.age=0;quiet=0;}
+      if(source){
+        source.age=0;quiet=0;musicRelay=!hand;
+        relayShade=hand?1:call?.gain??1;
+      }
     }
+    if(musicRelay)relayShade+=((call?.gain??1)-relayShade)*(-Math.expm1(-dt/relayFade));
     if(quiet>4.5)return;
     for(const target of bodies){
       if(!target.active || target.age<5 || target.id===rider)continue;
@@ -129,7 +136,7 @@ function createSwimmers(capacity) {
         const d2=x*x+y*y+z*z;
         if(d2>Math.min(49,((from.age-.12)*17)**2))continue;
         target.age=0;
-        const push=2.7/Math.max(.5,Math.sqrt(d2));
+        const push=2.7*relayShade/Math.max(.5,Math.sqrt(d2));
         target.vx+=x*push;target.vy+=y*push;target.vz+=z*push;
         break;
       }
@@ -146,7 +153,7 @@ function createSwimmers(capacity) {
     const ease=1-Math.exp(-dt*2.2);
     for(const b of bodies){
       if(!b.active)continue;
-      b.glow=b.age<1.35?Math.sin(Math.PI*b.age/1.35)**2:0;
+      b.glow=b.age<1.35?Math.sin(Math.PI*b.age/1.35)**2*relayShade:0;
       swimPhase(b,dt,music);
       if(b.id===rider){
         b.x=offset.x;b.y=offset.y;b.z=offset.z;

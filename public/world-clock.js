@@ -2,10 +2,23 @@
 // Music follows the actual audio position independently of local travel.
 function createWorldClock() {
   const hz = 60, limit = 4;
-  let last = NaN, fraction = 0;
+  let last = NaN, fraction = 0, outputDelay = 0;
   return {
-    reset() { last = NaN; fraction = 0; },
-    audioTime:stepAudioTime,
+    reset() { last = NaN; fraction = 0; outputDelay = 0; },
+    /** @param {number} frameTime @param {number|undefined} recordedTime @param {boolean} playing
+     * @param {number} steps @param {number} index @param {number} dt */
+    audioTime(frameTime,recordedTime,playing,steps,index,dt) {
+      return stepAudioTime(frameTime,recordedTime,playing,steps,index,dt,outputDelay);
+    },
+    /** @param {typeof import("../world/heard.mjs").heardDelay|undefined} filter
+     * @param {{baseLatency?:number,outputLatency?:number}|null|undefined} context
+     * @param {number} elapsedMs @param {boolean} external */
+    observeOutput(filter,context,elapsedMs,external) {
+      const latency=context?.outputLatency;
+      // A casting receiver or recorded laboratory clock does not share this audio context.
+      outputDelay=external||!filter||!Number.isFinite(latency)||!(/** @type {number} */(latency)>0)
+        ?0:filter(outputDelay,context?.baseLatency,latency,elapsedMs/1000);
+    },
     /** @param {number} nowMs */
     advance(nowMs) {
       if (!Number.isFinite(nowMs)) throw RangeError("Invalid frame time");
@@ -27,9 +40,11 @@ function createWorldClock() {
 // Preserve the tape's exact audio time. Only a live catch-up step needs
 // backdating from the newest audio sample, and a pause must not rewind it.
 /** @param {number} frameTime @param {number|undefined} recordedTime @param {boolean} playing
- * @param {number} steps @param {number} index @param {number} dt */
-function stepAudioTime(frameTime,recordedTime,playing,steps,index,dt) {
-  return recordedTime ?? (playing ? frameTime-(steps-1-index)*dt : frameTime);
+ * @param {number} steps @param {number} index @param {number} dt @param {number} [delay] */
+function stepAudioTime(frameTime,recordedTime,playing,steps,index,dt,delay=0) {
+  const local=(playing ? frameTime-(steps-1-index)*dt : frameTime);
+  // Do not rewrite legacy no-offset time or the exact position on a tape.
+  return recordedTime ?? (delay>0?Math.max(0,local-delay):local);
 }
 
 /**
