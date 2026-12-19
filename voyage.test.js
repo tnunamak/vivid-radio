@@ -55,6 +55,40 @@ test("offline shell includes every world script before it is needed", () => {
   }
 });
 
+test("a changed script reaches a returning listener on the next load; the stored copy serves only without the network", async () => {
+  const origin = "https://station.test", handlers = {}, stored = new Map();
+  const reply = (body, ok = true) => ({ok, status: ok ? 200 : 502, body, clone() { return this; }});
+  let network;
+  vm.runInNewContext(fs.readFileSync("public/sw.js", "utf8"), {
+    URL, location: {origin}, fetch: req => network(req),
+    self: {addEventListener: (name, fn) => { handlers[name] = fn; }},
+    caches: {
+      open: async () => ({put: async (req, res) => { stored.set(req.url, res); }}),
+      match: async req => stored.get(typeof req === "string" ? origin + req : req.url),
+    },
+  });
+  const ask = path => {
+    let answer = null;
+    handlers.fetch({request: {method: "GET", url: origin + path}, respondWith: reply => { answer = reply; }});
+    return answer;
+  };
+  const script = "/world.js?v=1";
+  stored.set(origin + script, reply("stored"));
+  network = async () => reply("changed");
+  assert.equal((await ask(script)).body, "changed", "the same address must deliver the changed script");
+  await new Promise(setImmediate);
+  assert.equal(stored.get(origin + script).body, "changed", "the stored copy follows the network");
+  network = async () => { throw new TypeError("offline"); };
+  assert.equal((await ask(script)).body, "changed", "no network: the stored copy");
+  network = async () => reply("bad gateway", false);
+  assert.equal((await ask(script)).body, "changed", "a failing server: the stored copy");
+  await new Promise(setImmediate);
+  assert.equal(stored.get(origin + script).body, "changed", "a failure is never stored");
+  assert.equal((await ask("/never-stored.js")).ok, false, "with no stored copy the failure shows");
+  for (const live of ["/api/state", "/audio/0123456789abcdef", "/s/room", "/studio/score.html"])
+    assert.equal(ask(live), null, live + " stays with the network alone");
+});
+
 test("the journey crosses sectors without unbounded scene growth or invalid transforms", () => {
   const {scene,world,step} = flight();
   const objects = () => { let count=0; scene.traverse(()=>count++); return count; };

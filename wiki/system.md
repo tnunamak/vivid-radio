@@ -65,6 +65,7 @@ The station does not know where any listener is in the world. A listener's brows
 - The studio rests when nobody is tuned in. See [`idleGraceMs`](../server.js).
 - A recording carries the facts of how it was made through every replay. See [`producerVersion`](../server.js).
 - Each status the server reports has exactly one home on the studio map. [The map's test](../studio-map.test.mjs) holds this.
+- A changed script reaches a returning listener on their next load. The page's worker asks the network first and serves its stored copy only without a network or from a failing server. See [`respondWith`](../public/sw.js); [its test](../voyage.test.js) holds this.
 
 ## Where to find what this page leaves out
 
