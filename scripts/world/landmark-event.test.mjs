@@ -8,14 +8,15 @@ const names={arbor:"makeArbor",palace:"makePalace",orrery:"makeOrrery",cetacean:
 const sandbox={}
 sandbox.window=sandbox
 const runtime=vm.createContext(sandbox)
-for(const name of Object.keys(names))vm.runInContext(readFileSync(`public/${name}.js`,"utf8"),runtime)
+for(const name of ["travelling-light",...Object.keys(names)])vm.runInContext(readFileSync(`public/${name}.js`,"utf8"),runtime)
 
 function body(name){
   const root=new THREE.Group()
   const update=runtime[names[name]](THREE,root,17)
-  const read=key=>{
+  const read=(key,fallback)=>{
     let value
     root.traverse(o=>{if(o.material?.uniforms?.[key])value=o.material.uniforms[key].value})
+    if (value===undefined && fallback!==undefined) return fallback
     assert.notEqual(value,undefined,key+" missing from "+name)
     return value
   }
@@ -60,7 +61,7 @@ for(const [name, position, strength, duration, start, finish] of [
     const frame={drives:{[name]:event}}
     const distance={
       cetacean:/\(p\.x - uRingHead\) \/ /,
-      arbor:/\(vT - uClimb\)\/[^;]+;\s+float swept = exp\(-gap\*gap\)\*uPacketStrength;/,
+      arbor:/\(vT - uClimb\)\/[^;]+;[\s\S]*?float swept = max\(exp\(-gap\*gap\)\*uPacketStrength,/,
       pollinator:/\(span - uWingSweep\) \/ /,
     }
     let drawsTheMark=false
@@ -72,7 +73,7 @@ for(const [name, position, strength, duration, start, finish] of [
     close(active.read(strength),0)
     active.update(4,frame,cam)
     close(active.read(position),start)
-    close(active.read(strength),.8)
+    close(active.read(strength),0)
     event.eventAge=duration/2 // Position must use the accepted event, not this frame's time or newest candidate.
     active.update(4,frame,cam)
     late.update(400,frame,cam)
@@ -119,7 +120,74 @@ test("the moth's event strength is consumed only at the wing margin",()=>{
       if(src?.includes("uMarginStrength")) users.push(src)
   })
   assert.equal(users.length,1)
-  assert.match(users[0],/float mark = exp\(-gap\*gap\) \* uMarginStrength;/)
+  assert.match(users[0],/float mark = max\(exp\(-gap\*gap\) \* uMarginStrength,.*uOldMarginStrength\);/)
   assert.match(users[0],/float bio = smoothstep\(0\.9, 1\.0, r\).*\bmark\b/)
   assert.match(users[0],/e\.rgb \* \(0\.9 \+ 0\.25 \* uEnergy\)/)
+})
+
+for (const [name,head,peak,tail,trail,duration,start,end,width] of [
+  ["cetacean","uRingHead","uRingStrength","uOldRingHead","uOldRingStrength",1400,9.5,-9.5,1.1],
+  ["arbor","uClimb","uPacketStrength","uOldClimb","uOldPacketStrength",950,0,1,.085],
+  ["pollinator","uWingSweep","uMarginStrength","uOldWingSweep","uOldMarginStrength",650,0,1,.13],
+]) test(name+" keeps each sampled surface point continuous across a second light",()=>{
+  const cam=new THREE.Vector3(1,0,12)
+  // 1.2 seconds is the reported fault (only the whale remains in flight).
+  // Also force overlap on every shorter sweep and sample both sides of it.
+  for (const spacing of [1200, Math.floor(duration*.8)]) {
+    const {update,read}=body(name)
+    const hit={eventCount:1,eventAge:0,eventStrength:.9}
+    const frame={drives:{[name]:hit},time:0,playing:true}
+    const sample=(ms,count,age)=>{
+      frame.time=ms/1000
+      hit.eventCount=count;hit.eventAge=age
+      update(frame.time,frame,cam)
+      const at=(x,pos,strength)=>Math.exp(-(((x-pos)/width)**2))*strength
+      return Array.from({length:101},(_,i)=>{
+        const x=start+(end-start)*i/100
+        return Math.max(at(x,read(head),read(peak)),at(x,read(tail,end),read(trail,0)))
+      })
+    }
+    sample(0,1,0)
+    let last=sample(spacing-1,1,spacing-1)
+    for(let ms=spacing;ms<=spacing+55;ms++){
+      const next=sample(ms,2,ms-spacing)
+      assert.ok(Math.max(...next.map((v,i)=>Math.abs(v-last[i])))<.04,
+          name+" sampled light jumped at "+ms+" ms, spacing "+spacing)
+      last=next
+    }
+    if(spacing+55<duration) assert.ok(read(trail,0)>0,"old mark must still travel")
+  }
+})
+
+test("two travelling fronts hold on pause, keep onset strength, and clear on a reset",()=>{
+  const update=runtime.createTravellingLight(1400)
+  const frame={time:1,playing:true}
+  const event={eventCount:1,eventAge:430,eventStrength:.85}
+  const first=update(event,frame,1)
+  close(first.front.strength,.85)
+  frame.time+=.01;event.eventAge+=10;event.eventStrength=.15
+  assert.equal(update(event,frame,1.01),first)
+  close(first.front.strength,.85)
+  frame.time+=.002;event.eventCount=2;event.eventAge=0
+  update(event,frame,1.012)
+  close(first.behind.strength,.85)
+  close(first.front.strength,0)
+  frame.time+=.03;event.eventAge+=30
+  update(event,frame,1.042)
+  close(first.front.strength,.1)
+  const retained=first.behind.position
+  const advancing=first.front.position
+  frame.playing=false
+  update(event,frame,12)
+  close(first.front.position,advancing)
+  close(first.behind.position,retained)
+  frame.playing=true
+  frame.time+=.001;event.eventCount=3;event.eventAge=0
+  update(event,frame,12.001)
+  assert.ok(first.behind.position>retained,"a third event cannot evict the first front")
+  assert.ok(first.front.position>advancing,"a third event cannot evict the second front")
+  frame.reset=true
+  update(event,frame,12.001)
+  close(first.front.strength,0)
+  close(first.behind.strength,0)
 })

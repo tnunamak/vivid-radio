@@ -58,8 +58,8 @@ One word for one idea. Each word links to the code that defines it. When the cod
 | Cue weight | How much of the picture's answer a lift gets. The crest gets the full answer; the others use a bounded share of the strongest lift's force. This is not the weight of a sound's texture. | [`arrange`](../world/migration.mts) |
 | Hush | How far the quick answers step back. It grows with the approach, holds through the beginning of the release, then fades. | [`present`](../world/direction.mts) |
 | Audible support | Nearby attacks agreeing with the measured taps. Weak support makes a prepared pulse weaker without removing an event. Missing support is unknown, not silence. | [\`carried\`](../world/reading.mts) |
-| Duck | A patch row yielding some of its strength, level or lock to the lift's hush. | [\`rest.duck\`](../world/patch.mts) |
-| Busy | The denser patch for comparison. It preserves the earlier group of answers, with ducking around lifts. | [\`BUSY\`](../world/patch.mts) |
+| Duck | A patch row yielding some of its strength, level or lock to the lift's hush. The hush and gather do not duck themselves. | [\`rest.duck\`](../world/patch.mts) |
+| Busy | The denser patch for comparison. It preserves the earlier answers, ducks fast accents around lifts and thins prepared pulses when nearby attacks fall away. | [\`BUSY\`](../world/patch.mts) |
 | Music frame | The named drives and timing the bodies receive at each step. Raw live bands and hits stay outside this frame. | [`createMusicFrame`](../public/world-clock.js) |
 | Patch | A checked table of links from named sources to the drives the bodies publish. The first available source in a row feeds that drive. | [`Patch`](../world/patch.mts) |
 | Drive | A named handle a body can use, with a rest value when nothing drives it. | [`Drive`](../world/patch.mts) |

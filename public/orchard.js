@@ -28,6 +28,23 @@
   const clamp=x=>Math.max(0,Math.min(1,x));
   function ease(u){const x=clamp(u);return x*x*(3-2*x);}
   const STAR_SPACE=23, STAR_PROMINENCE=.54, STAR_SWELL=.16, STAR_SETTLE=.8;
+  // Select one site for a cue, rather than following the camera across
+  // trees. A disappearing cue or rewind before release clears the latch.
+  function starLatch(){
+    let id,site=null,released=false;
+    const state={approaching:null,departing:null,start:false};
+    return (moment,pick)=>{
+      if(!moment||id!==moment.id||released&&moment.age<0){
+        id=moment?.id;site=null;released=false;
+      }
+      if(moment&&!released&&!site)site=pick()??null;
+      state.start=!!moment&&!released&&moment.age>=0;
+      if(state.start)released=true;
+      state.approaching=released?null:site;
+      state.departing=released?site:null;
+      return state;
+    };
+  }
   function fruit(age){
     // A released star outlives the analysis window. The next bud needs time
     // to mature. Never snap the source back when the musical cue expires.
@@ -50,7 +67,7 @@
       count:Math.min(9,1+plan.elements.filter(e=>e.role==='swarm').length+Math.floor(3*s.phase)),
       motion:flock.behavior,pace:.69+flock.speed,space:plan.negative.fraction};
   }
-  window.orchardPlan={site,fruit,hasPollen,design};
+  window.orchardPlan={site,fruit,hasPollen,design,starLatch};
   window.createSunOrchard=function(T,scene,seed){
     const V=T.Vector3,Q=T.Quaternion;
     const pilot={mount:null,axis:new V(),sprint:false,thrust:1,center:new V(),aim:new Q(),following:false,radius:1,contact:0};
@@ -135,8 +152,8 @@
     const lamps=Array.from({length:4},()=>new T.Vector4());
     const hues=lamps.map(()=>new V(1,.47,.13));
     const encounter={point:new V(),weight:0},visible=[];
-    let music={},previous='',cheer=0,travel=0,release=0;
-    let departing=null, approaching=null;
+    let music={},cheer=0,travel=0,release=0,trailSite=null;
+    const chooseStar=starLatch();
     // A finite queue of light deposits survives leaving the grove.
     function memory(s){
       if(!history.has(s.id)){
@@ -173,36 +190,35 @@
       visible.sort((a,b)=>a.distance-b.distance);
       // Let small phrases light the foliage. Reserve a full departure
       // for a structural rise with room to breathe.
-      approaching=null;
-      if(m && (m.visitor || m.prominence>=STAR_PROMINENCE) && m.id!==previous){
-        const moment=t-m.age;
+      const moment=m&&(m.visitor||m.prominence>=STAR_PROMINENCE)?m:null;
+      const choice=chooseStar(moment,()=>{
+        const arrival=t-m.age;
         let best=-Infinity,winner;
         camera.getWorldDirection(axis);
         for(const b of visible){
-          const to=near.subVectors(b.source,camera.position),d=to.length();
-          if(d<8||d>66||moment-memory(b.site).lift<STAR_SPACE)continue;
+          const to=near.subVectors(b.source,camera.position),d=to.length(), h=memory(b.site);
+          if(d<8||d>66||h.cue!==m.id&&arrival-h.lift<STAR_SPACE)continue;
           const score=to.normalize().dot(axis)-.002*Math.abs(d-30);
           if(score>best){winner=b;best=score;}
         }
-        if(m.age>=0)previous=m.id;
-        if(winner && best>.57){
-          if(m.age<0)approaching=winner.site.id;
-          else{
-            const h=memory(winner.site);
-            h.lift=moment;
-            h.direction=velocity.clone().normalize();
-            if(!h.direction.lengthSq())h.direction.copy(axis);
-            departing=winner.site.id;
-          }
-        }
+        return best>.57?winner.site:null;
+      });
+      const approaching=choice.approaching?.id,departing=choice.departing?.id;
+      if(choice.start&&choice.departing){
+        const h=memory(choice.departing);
+        h.lift=t-m.age;
+        h.cue=m.id;
+        h.direction=velocity.clone().normalize();
+        if(!h.direction.lengthSq())camera.getWorldDirection(h.direction);
+        trailSite=departing;
       }
       silk.visible=false;
       let lights=0;
       for(const b of visible){
-        const s=b.site,h=memory(s),leaving=Boolean(m && m.id===previous && departing===s.id);
+        const s=b.site,h=memory(s),leaving=Boolean(m && departing===s.id);
         // A seek into this cue uses the song's age, not time since the first frame we saw.
         if(leaving)h.lift=t-m.age;
-        const age=leaving?m.age:t-h.lift;
+        const age=leaving||approaching===s.id?m.age:t-h.lift;
         const star=fruit(age);
         const swell=STAR_SWELL*(leaving?(m.cueWeight??1)*(1-ease(age/STAR_SETTLE))
           :approaching===s.id?(m?.gather??0):0);
@@ -217,7 +233,7 @@
           b.offset.y=star.height-1.54*exit+1.8*across;
           b.offset.x+=Math.cos(s.angle)*8*across;
           b.offset.addScaledVector(h.direction,age*4.8*exit);
-          if(departing===s.id)silk.trace(b.source,b.offset,age,s.scale);
+          if(trailSite===s.id)silk.trace(b.source,b.offset,age,s.scale);
           b.source.add(b.offset);
         }
         b.displacement.copy(b.offset).applyQuaternion(b.inverse).multiplyScalar(1/s.scale);
@@ -252,7 +268,7 @@
       }
       for(;lights<lamps.length;lights++)lamps[lights].w=0;
       halo.finish(origin,tier);life.finish();calyx.finish();
-      const released=active.get(departing);
+      const released=active.get(trailSite);
       const watching=released && t-memory(released.site).lift<5 && released.source.z<-3;
       const first=watching?released:visible.find(b=>b.source.z<-6&&b.source.z>-45&&Math.abs(b.source.x)<16&&Math.abs(b.source.y)<18);
       if(first)encounter.point.lerp(first.source,1-Math.exp(-dt*2));

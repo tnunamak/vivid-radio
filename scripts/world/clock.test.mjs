@@ -114,6 +114,12 @@ test("one frozen music frame carries freshly computed live drives, including fal
     assert.equal(loading.drives.pace.value,ready.drives.pace.value)
     assert.deepEqual(Object.keys(loading.drives).sort(),Object.keys(ready.drives).sort())
     for(const id of Object.keys(ready.drives)){
+      if(id==="orchard.sap"){
+        assert.deepEqual({...loading.drives[id]},{source:null,known:false,value:0},"boot sap rests "+i)
+        assert.equal(ready.drives[id].source,"live.kick","explicit legacy sap remains a kick "+i)
+        assert.equal(ready.drives[id].value,boot.kick)
+        continue
+      }
       const shape=value=>JSON.stringify(value,Object.keys(value).concat(["id","phase","period","taps"]).sort())
       assert.equal(shape(loading.drives[id]),shape(ready.drives[id]),"legacy drive "+id+" tick "+i)
     }

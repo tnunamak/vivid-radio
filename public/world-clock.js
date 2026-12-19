@@ -127,9 +127,10 @@ function createMusicFrame() {
     "shoal.breath":{source:null,lock:0,tempo:0,land:0,pull:0,spread:"unison",count:0,
       cycles:["tap","two-taps","bar","two-bars"].map(id=>({id,phase:0,period:0,taps:0}))},
     "motes.stir":{source:null,known:false,value:0},"lead.height":{source:null,known:false,value:0},
-    "migration.spacing":{source:null,known:false,value:0},"rest.duck":{source:null,known:false,value:0}};
-  // Deliberately static: these legacy readings are available before import
-  // settles, even if score assets never load. A parity test checks every row.
+    "migration.spacing":{source:null,known:false,value:0},"rest.duck":{source:null,known:false,value:0},
+    "orchard.sap":{source:null,known:false,value:0}};
+  // Deliberately static: these live readings are available before import
+  // settles. Orchard release rests until a table can supply it.
   /** @type {[string,string,string][]} */
   const bootLevels = [["anemone.voice","mid","mid"],
     ["bloom.vocalIntake","mid","mid"],
@@ -160,7 +161,6 @@ function createMusicFrame() {
     ["orchard.travel","bass","bass"],
     ["orchard.glow","bass","bass"],
     ["orchard.air","air","air"],
-    ["orchard.sap","kick","kick"],
     ["weather.energy","energy","energy"],
     ["weather.low","bass","bass"],
     ["weather.color","mid","mid"],

@@ -30,6 +30,8 @@ window.makePollinator = function (THREE, parent, seed = 1) {
     uEnergy: { value: 0 },
     uWingSweep: { value: 0 },
     uMarginStrength: { value: 0 },
+    uOldWingSweep: { value: 0 },
+    uOldMarginStrength: { value: 0 },
     uSeed: { value: rand() * 100 },
     uCam: { value: new THREE.Vector3(0, 0, 24) },
     // Eyespot centres (x, y, radius) in canonical wing coordinates.
@@ -47,7 +49,6 @@ window.makePollinator = function (THREE, parent, seed = 1) {
 
   // Each wing is a fan around its root. Angle runs t0..t1, radius runs 0..1.
   const MARGIN_TRAVEL_MS = 650; // Around one beat at a common tempo.
-  const MARGIN_LAND_FRACTION = .15; // Settle over the final part of the crossing.
   const MARGIN_WIDTH = .13;    // Fraction of one wing pair’s lateral span.
   const WINGS = [
     { root: [0.3, 1.7], A: 7.0, asp: 0.5, bias: 0.32, t0: -1.2, t1: 1.3, kind: 0 },
@@ -139,7 +140,7 @@ window.makePollinator = function (THREE, parent, seed = 1) {
       }
     `,
     fragmentShader: `
-      uniform float uT, uMid, uAir, uEnergy, uWingSweep, uMarginStrength, uSeed;
+      uniform float uT, uMid, uAir, uEnergy, uWingSweep, uMarginStrength, uOldWingSweep, uOldMarginStrength, uSeed;
       uniform vec3 uCam;
       uniform vec2 uMarginSpan[2];
       uniform vec3 uSpotF[2];
@@ -238,7 +239,8 @@ window.makePollinator = function (THREE, parent, seed = 1) {
         vec2 edgeSpan = mix(uMarginSpan[0], uMarginSpan[1], vKind);
         float span = clamp((vPlane.x - edgeSpan.x) / (edgeSpan.y - edgeSpan.x), 0.0, 1.0);
         float gap = (span - uWingSweep) / ${MARGIN_WIDTH};
-        float mark = exp(-gap*gap) * uMarginStrength;
+        float old = (span - uOldWingSweep) / ${MARGIN_WIDTH};
+        float mark = max(exp(-gap*gap) * uMarginStrength, exp(-old*old) * uOldMarginStrength);
         float dots = pow(max(0.0, cos(s * 3.14159 * 2.0 * 34.0)), 12.0);
         float bio = smoothstep(0.9, 1.0, r) * (0.2 + 0.9 * mark + 0.5 * uEnergy) * (0.4 + 0.6 * dots);
         col += vec3(0.3, 1.0, 0.82) * bio * 0.9;
@@ -550,6 +552,7 @@ window.makePollinator = function (THREE, parent, seed = 1) {
   const defaultCam = new THREE.Vector3(0, 0, 24);
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
+  const travellingLight = window.createTravellingLight(MARGIN_TRAVEL_MS);
   return function update(t, music, cameraLocal) {
     const drives = music?.drives;
     const bass = drives?.["pollinator.turbulence"]?.value || 0, mid = drives?.["pollinator.color"]?.value || 0, air = drives?.["pollinator.sparkle"]?.value || 0;
@@ -559,14 +562,11 @@ window.makePollinator = function (THREE, parent, seed = 1) {
     U.uMid.value = mid;
     U.uAir.value = air;
     U.uEnergy.value = energy;
-    const event = drives?.pollinator;
-    const hit = event?.eventCount == null ? (event?.sample?.(t) ?? event) : event;
-    const age = hit?.eventAge ?? hit?.since;
-    const count = hit?.eventCount ?? hit?.count;
-    const travelling = count > 0 && age >= 0 && age <= MARGIN_TRAVEL_MS;
-    const travel = travelling ? age / MARGIN_TRAVEL_MS : 1;
-    U.uMarginStrength.value = travelling ? clamp(hit.eventStrength ?? hit.strength ?? 0, 0, 1) * Math.min(1, (1 - travel) / MARGIN_LAND_FRACTION) : 0;
-    U.uWingSweep.value = travel;
+    const { front, behind } = travellingLight(drives?.pollinator, music, t);
+    U.uMarginStrength.value = front.strength;
+    U.uWingSweep.value = front.position;
+    U.uOldMarginStrength.value = behind.strength;
+    U.uOldWingSweep.value = behind.position;
 
     // Swim: a slow drift around the origin, with a gentle roll and a head
     // that turns toward the viewer, clamped so the silhouette stays framed.

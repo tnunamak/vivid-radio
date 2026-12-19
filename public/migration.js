@@ -1,5 +1,27 @@
 // The renderer owns species, formation and detail. Both populations
 // consume the same steering state even when the far lane is hidden.
+// Accumulate the base glide and its density-weighted speed-up. For a
+// constant target during a tick this is the exact exponential average.
+window.migrationBank=function(){
+  const BANK_COMPRESSION=.28; // Preserve at least 72% of the original spacing.
+  const BANK_EASE_SECONDS=1.25;
+  const RIPPLE_SPEEDUP=.45; // Dense passages quicken the decorative ripple, not the route.
+  let density=0,ripple=0,lastGlide;
+  const state={spacing:1,ripple:0};
+  return (glide,dt,spacing,reset=false)=>{
+    const target=Number.isFinite(spacing)?Math.max(0,Math.min(1,spacing)):0;
+    const step=Number.isFinite(dt)?Math.max(0,dt):0;
+    const u=step/BANK_EASE_SECONDS, gain=-Math.expm1(-u);
+    const meanWeight=u<1e-4?u*(.5-u/6+u*u/24):1-gain/u;
+    if(lastGlide===undefined)ripple=glide;
+    else if(!reset&&step>0)ripple+=(glide-lastGlide)*(1+RIPPLE_SPEEDUP*(density+(target-density)*meanWeight));
+    lastGlide=glide;
+    density+=(target-density)*gain;
+    state.spacing=1-BANK_COMPRESSION*density;
+    state.ripple=ripple;
+    return state;
+  };
+};
 window.createMigration = function(THREE,batch,field){
   // Rays surf the pressure field in loose family groups. A travelling fold
   // runs down the fin from the leading edge. Each group crosses into view
@@ -17,10 +39,7 @@ window.createMigration = function(THREE,batch,field){
   field.migrationGlowAccent={value:0};
   field.migrationBankSpacing={value:1};
   field.migrationBankRipple={value:0};
-  const BANK_COMPRESSION=.28; // Preserve at least 72% of the original spacing.
-  const BANK_EASE_SECONDS=1.25;
-  const RIPPLE_SPEEDUP=.45; // Dense passages quicken the decorative ripple, not the route.
-  let density=0,extraRipple=0,lastGlide;
+  const bank=window.migrationBank();
   const migration=batch(new THREE.PlaneGeometry(1,1,16,9),36,`
     float pod=floor(i/6.), member=mod(i,6.);
     float seed=hash(pod*39.+17.);
@@ -121,14 +140,10 @@ window.createMigration = function(THREE,batch,field){
   flock.geometry.setAttribute("spine",spine.setUsage(THREE.DynamicDrawUsage));
   flock.geometry.setAttribute("course",courseData.setUsage(THREE.DynamicDrawUsage));
 
-  return function update(t,glide,dt,tier,origin,leader,velocity,visitor,flow,flowers,finBend=0,glowAccent=0,spacing=0){
-    const target=Number.isFinite(spacing)?Math.max(0,Math.min(1,spacing)):0;
-    const step=Number.isFinite(dt)?Math.max(0,dt):0;
-    density+=(target-density)*(-Math.expm1(-step/BANK_EASE_SECONDS));
-    if(lastGlide!==undefined)extraRipple+=(glide-lastGlide)*RIPPLE_SPEEDUP*density;
-    lastGlide=glide;
-    field.migrationBankSpacing.value=1-BANK_COMPRESSION*density;
-    field.migrationBankRipple.value=glide+extraRipple;
+  return function update(t,glide,dt,tier,origin,leader,velocity,visitor,flow,flowers,finBend=0,glowAccent=0,spacing=0,reset=false){
+    const motion=bank(glide,dt,spacing,reset);
+    field.migrationBankSpacing.value=motion.spacing;
+    field.migrationBankRipple.value=motion.ripple;
     field.migrationFinBend.value=finBend;
     field.migrationGlowAccent.value=glowAccent;
     migration.geometry.instanceCount=tier===0?18:36;

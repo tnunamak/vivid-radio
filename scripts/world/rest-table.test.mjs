@@ -103,6 +103,8 @@ test("duck is a bounded row field; self-duck and unknown extra fields cannot ent
   for(const duck of [-.01,1.01,Infinity,NaN,"1",null,undefined])
     assert.throws(()=>check([{drive:"front",from:["bar"],duck}]),RangeError)
   assert.throws(()=>check([{drive:"rest.duck",from:["cue.hush"],duck:0}]),RangeError)
+  for(const source of ["cue.hush","cue.gather"])
+    assert.throws(()=>check([{drive:"chase.framing",from:["live.energy",source],duck:.4}]),/Invalid duck/)
   assert.throws(()=>check([{drive:"front",from:["bar"],duck:.5,extra:true}]),RangeError)
   assert.equal(check([{drive:"front",from:["bar"],duck:0}])[0].duck,0)
   assert.equal(check([{drive:"chase.framing",from:["low"],decay:7,duck:1}])[0].duck,1)
@@ -188,3 +190,58 @@ test("bass, air and energy follow the song's own range inside the live signal's 
   // The busy table keeps the previous order.
   assert.equal(atTime(song({kickLevel:1}),8000,patch.BUSY)["weather.low"].source,"live.bass")
 })
+
+test("rhythmic support approaches its target in elapsed time and resets without borrowing the last song",t=>{
+  const read=reader(sheet(full))
+  for(const hz of [24,60,120]){
+    const out=blank(), step=play(DEFAULT), delta=1/hz
+    const feed=(t,target,more={})=>step({...read(t*1000),carried:.125+.375*target},live(t,more),delta,out)
+    feed(8,0)
+    near(out.front.strength,0)
+    feed(8+delta,1)
+    near(out.front.strength,1-Math.exp(-2*delta))
+    for(let i=2;i<=hz;i++)feed(8+i*delta,1)
+    near(out.front.strength,1-Math.exp(-2))
+    feed(0,.25,{reset:true})
+    near(out.front.strength,.25)
+    feed(delta,1,{playing:false})
+    near(out.front.strength,.25)
+  }
+  const out=blank(), step=play(DEFAULT)
+  let previous=0
+  for(let i=0;i<=300;i++){
+    const t=8+i*dt, wanted=i*dt*.1
+    step({...read(t*1000),carried:.125+.375*wanted},live(t),dt,out)
+    assert.ok(out.front.strength>=previous,"slow drift must not reverse")
+    previous=out.front.strength
+  }
+  assert.ok(.5-previous>.04&&.5-previous<.055,"small measured drift lag: "+(.5-previous))
+  t.diagnostic("support lag at a 0.1-per-second ramp: "+(.5-previous).toFixed(4))
+  const unchanged=blank(), separate=play(DEFAULT)
+  separate({...read(8000),carried:.5},live(8),dt,unchanged)
+  near(unchanged.front.strength,1)
+  step({...read(13000),carried:.3125},live(13),0,out)
+  near(out.front.strength,previous)
+});
+
+test("support does not re-scale a fired mark as the next pulse approaches",()=>{
+  const read=reader(sheet(full)), out=blank(), step=play(DEFAULT)
+  for(let i=-1;i<=30;i++){
+    const t=8+i*dt
+    step({...read(t*1000),carried:i<=0?.5:.125},live(t),dt,out,cue(i<=0?0:.7))
+    if(i===0){assert.equal(out.front.fresh,true); near(out.front.eventStrength,1)}
+    if(i>0){
+      assert.equal(out.front.fresh,false)
+      assert.equal(out.front.eventCount,1)
+      near(out.front.eventStrength,1)
+    }
+  }
+  assert.ok(out.front.strength<.4,"the continuously approaching support still drops")
+});
+
+test("an unloaded patch leaves Orchard sap at its declared rest even on a live kick",()=>{
+  const make=runInNewContext(readFileSync("public/world-clock.js","utf8")+";createMusicFrame")
+  const sample=make(), frame=sample("a",0,dt,true,false,{kick:1,low:.2,pres:.5,air:.6},{beat:true,kick:1,snare:.4,swell:.3})
+  assert.ok(frame.drives["voyage.wakeKick"].value>0,"the fixture exercises raw kick")
+  assert.deepEqual({...frame.drives["orchard.sap"]},{source:null,known:false,value:0})
+});

@@ -1012,7 +1012,7 @@ window.createVoyage = function (THREE, scene) {
     }
     updateMigration(t,flight.glide,dt,tier,origin,pilot.center,velocity,field.visitor.value,(music.drives?.['flock.flow']?.value??0),flowers?.sites,
       music.drives?.['migration.finBend']?.value??0,music.drives?.['migration.glowAccent']?.value??0,
-      music.drives?.['migration.spacing']?.value??0);
+      music.drives?.['migration.spacing']?.value??0,music.reset);
     stream(camera,dt,tier);
   }
   // Signed optical depth at the eye. This is the same surface used by

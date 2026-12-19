@@ -165,6 +165,7 @@ export function check(patch:unknown,drives:Drives=DRIVES):Patch{
     if(hasDuck&&(!fraction(duck)||drive==="rest.duck"))throw RangeError("Invalid duck")
     const from=array(row.from,"sources",Object.keys(sources).length)
     if(!from.length||new Set(from).size!==from.length)throw RangeError("Missing or repeated source")
+    if(hasDuck&&from.some(id=>id==="cue.hush"||id==="cue.gather"))throw RangeError("Invalid duck: the hush cannot duck itself or its gather")
     let converts=false
     for(const id of from){
       if(typeof id!=="string"||!Object.hasOwn(sources,id))throw RangeError("Unknown source")
@@ -321,7 +322,7 @@ const LOCK_EASE_PER_SECOND=10
 const LEVEL_EASE_PER_SECOND=6
 const turns=(n:number,period:number)=>((n%period)+period)%period
 const within=(x:number)=>Math.max(0,Math.min(1,x))
-const SUPPORT_FLOOR=.125, SUPPORT_RANGE=.375
+const SUPPORT_FLOOR=.125, SUPPORT_RANGE=.375, SUPPORT_EASE_PER_SECOND=2
 const rhythmicSupport=(carried:number|null|undefined):number=>
   typeof carried==="number"&&Number.isFinite(carried)?within((carried-SUPPORT_FLOOR)/SUPPORT_RANGE):1
 // Hit strengths are normalized by the reader; a timed lane has no weight.
@@ -405,15 +406,18 @@ export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIV
     return {id,spec,row,inputs:row?.from.map(name=>({name,source:sources[name]!,count:0,valid:false,crossed:false}))??[],
       direct:spec.direct===true,bars,levelEasing:false,seen:false,duck:row?.duck??0,decay:row&&"decay" in row?row.decay:0,morph:1,start:spec.rest,startWeight:0,unscaled:spec.rest,lastEventSource:null}
   })
-  let clock=0,observedClock=false
+  let clock=0,observedClock=false,support=1
   return (reading,live,dt,out,cue=null)=>{
     const targetFrame=out as Record<string,DriveValue>
     const stepTime=Math.max(0,Number.isFinite(dt)?dt:0)
     const previousClock=clock
     clock=Number.isFinite(live?.time)?live!.time!:live?.playing===false?clock:clock+stepTime
     const audioGap=live?.reset||live?.playing===false?0:observedClock?Math.max(0,clock-previousClock):stepTime
+    const wantedSupport=rhythmicSupport(reading?.carried)
+    if(!observedClock||live?.reset)support=wantedSupport
+    else if(live?.playing!==false&&!live?.reduced)
+      support+=(wantedSupport-support)*(-Math.expm1(-stepTime*SUPPORT_EASE_PER_SECOND))
     observedClock=true
-    const support=rhythmicSupport(reading?.carried)
     const useCue=live?.playing===false||live?.reduced?null:cue
     let restDuck=0
     for(let i=0;i<links.length;i++){

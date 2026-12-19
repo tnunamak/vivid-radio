@@ -37,12 +37,11 @@
 
   // Shared GLSL: noise, the billboard basis, height, and the one current.
   const PACKET_TRAVEL_MS = 950; // Almost two beats at 120 BPM.
-  const PACKET_LAND_FRACTION = .15; // Settle over the final part of the crossing.
   const PACKET_WIDTH = .085;   // Root-to-crown fraction, wider than the ambient spark.
   const PACKET_GAIN = 2.2;     // Center exceeds the unchanged ambient spark at full strength.
 
   const COMMON = `
-    uniform float uTime, uFlow, uLight, uBass, uMid, uAir, uEnergy, uClimb, uPacketStrength, uWindTravel;
+    uniform float uTime, uFlow, uLight, uBass, uMid, uAir, uEnergy, uClimb, uPacketStrength, uOldClimb, uOldPacketStrength, uWindTravel;
     uniform vec3 uView;
     float h31(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
     float vnoise(vec3 x){
@@ -104,6 +103,7 @@
     const U = {
       uTime: { value: 0 }, uFlow: { value: 0 }, uLight: { value: 0 }, uBass: { value: 0 },
       uMid: { value: 0 }, uAir: { value: 0 }, uEnergy: { value: 0 }, uClimb: { value: 0 }, uPacketStrength: { value: 0 },
+      uOldClimb: { value: 0 }, uOldPacketStrength: { value: 0 },
       uWindTravel: { value: 0 },
       uView: { value: new V(0, 0, 1) },
     };
@@ -602,7 +602,8 @@
         float packet = exp(-d*d*260.);
         float fl = .6 + .4*sin(uTime*(17. + vSeed*9.) + vT*40.);
         float gap = (vT - uClimb)/${PACKET_WIDTH};
-        float swept = exp(-gap*gap)*uPacketStrength;
+        float old = (vT - uOldClimb)/${PACKET_WIDTH};
+        float swept = max(exp(-gap*gap)*uPacketStrength, exp(-old*old)*uOldPacketStrength);
         float b = (.08 + .05*fl + packet*1.6)*fl + swept*${PACKET_GAIN};
         vec3 col = mix(vec3(.6,.9,1.6), vec3(1.5,1.6,2.), max(packet,swept))*b;
         gl_FragColor = vec4(col*(1. - .45*abs(vSide)), 1.);
@@ -677,6 +678,7 @@
       }
     `, ADD), 3);
 
+    const travellingLight = window.createTravellingLight(PACKET_TRAVEL_MS);
     // Integrated currents keep streaks and ambient lightning continuous.
     let flow = 0, light = 0, windTravel = 0, last = null;
 
@@ -701,14 +703,11 @@
       U.uAir.value = air;
       U.uEnergy.value = energy;
       U.uWindTravel.value = windTravel;
-      const event = drives?.arbor;
-      const hit = event?.eventCount == null ? (event?.sample?.(now) ?? event) : event;
-      const age = hit?.eventAge ?? hit?.since;
-      const count = hit?.eventCount ?? hit?.count;
-      const travelling = count > 0 && age >= 0 && age <= PACKET_TRAVEL_MS;
-      const travel = travelling ? age / PACKET_TRAVEL_MS : 1;
-      U.uPacketStrength.value = travelling ? unit(hit.eventStrength ?? hit.strength) * Math.min(1, (1 - travel) / PACKET_LAND_FRACTION) : 0;
-      U.uClimb.value = travel;
+      const { front, behind } = travellingLight(drives?.arbor, music, now);
+      U.uPacketStrength.value = front.strength;
+      U.uClimb.value = front.position;
+      U.uOldPacketStrength.value = behind.strength;
+      U.uOldClimb.value = behind.position;
       if (cameraLocal && cameraLocal.lengthSq() > 1e-9) U.uView.value.copy(cameraLocal).normalize();
     };
   };

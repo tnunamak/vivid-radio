@@ -10,7 +10,7 @@ import {score} from "../../runtime/world/core/score.mjs"
 const sandbox={}
 sandbox.window=sandbox
 const runtime=vm.createContext(sandbox)
-const modules=["section-timeline","weather","orrery","palace","pollinator","arbor","cetacean","shoal","flock","bloom","anemone",
+const modules=["section-timeline","travelling-light","weather","orrery","palace","pollinator","arbor","cetacean","shoal","flock","bloom","anemone",
   "migration","choir","crossing","pilot","voyage","world-clock"]
 for(const name of modules)vm.runInContext(readFileSync(`public/${name}.js`,"utf8"),runtime)
 const {makePalace,makeOrrery,makeArbor,makeCetacean,makePollinator,createPilot,createVoyage,createWeather,makeChoir}=runtime.window
@@ -85,7 +85,7 @@ test("the five landmarks answer the same prepared event, independent of the live
   assert.deepEqual(bodies.map(observed).map(x=>x[0]),[0,-1000,0,0,0])
   run(at(4000),{...m,pulse:0,time:4},dt,drives)
   for(const rig of bodies)rig.update(4,{...m,pulse:0,drives},camera)
-  assert.deepEqual(bodies.map(observed).map(x=>x[0]),[1,4,1,1,1])
+  assert.deepEqual(bodies.map(observed).map(x=>x[0]),[1,4,0,0,0],"travelling fronts start from zero before reaching full strength")
   run(at(4100),{...m,pulse:1,time:4.1},dt,drives)
   for(const rig of bodies)rig.update(4.1,{...m,pulse:1,drives},camera)
   assert.equal(observed(bodies[1])[0],4,"a high live pulse did not create a second prepared event")

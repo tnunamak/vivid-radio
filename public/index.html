@@ -927,7 +927,7 @@ function drawJelly(g, sprite, x, y, scale, alpha, sway) {
 }
 
 const t0 = performance.now();
-const FLAT_BRIGHTNESS_SECONDS = 1.1;
+const FLAT_BRIGHTNESS_SECONDS = 1.1, FLAT_MAX_STEP_SECONDS = .1;
 let flatBrightness = 0, lastFlatTime;
 function sampleBands() {
   if (analyser && !audio.paused) {
@@ -955,10 +955,10 @@ function frame(now) {
   flatFrameId = 0;
   if (document.hidden) return;
   const t = (now - t0) / 1000;
+  const elapsed = lastFlatTime === undefined ? 0 : Math.min(FLAT_MAX_STEP_SECONDS, Math.max(0, t - lastFlatTime));
+  lastFlatTime = t;
   if (sea.style.display === "none") { drawVU(); requestFlatFrame(); return; }
   sampleBands();
-  const elapsed = lastFlatTime === undefined ? 0 : Math.max(0, t - lastFlatTime);
-  lastFlatTime = t;
   flatBrightness += (bass - flatBrightness) * (-Math.expm1(-elapsed / FLAT_BRIGHTNESS_SECONDS));
 
   const bg = ctx.createLinearGradient(0, 0, 0, H);
@@ -2500,6 +2500,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 <script src="/vendor/three-160.min.js"></script>
 <script src="/orrery.js?v=52"></script>
 <script src="/palace.js?v=52"></script>
+<script src="/travelling-light.js?v=52"></script>
 <script src="/pollinator.js?v=52"></script>
 <script src="/arbor.js?v=52"></script>
 <script src="/cetacean.js?v=52"></script>

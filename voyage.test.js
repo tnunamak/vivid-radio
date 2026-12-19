@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const THREE = require("three");
 
-const modules = ["weather", "orrery", "palace", "pollinator", "arbor", "cetacean", "shoal", "flock", "bloom", "anemone", "migration", "choir", "crossing", "pilot", "voyage"];
+const modules = ["travelling-light", "weather", "orrery", "palace", "pollinator", "arbor", "cetacean", "shoal", "flock", "bloom", "anemone", "migration", "choir", "crossing", "pilot", "voyage"];
 function load(window, name) {
   window.window = window;
   const filename = "public/" + name + ".js";
@@ -42,6 +42,9 @@ test("offline shell includes every world script before it is needed", () => {
   assert.ok(!html.includes("/passage-school.js") && !sw.includes("/passage-school.js"),
     "The rehearsal school must stay out of the listener download");
   const build = html.indexOf("mountWorld(");
+  for (const landmark of ["pollinator", "arbor", "cetacean"]) {
+    assert.ok(html.indexOf('"/travelling-light.js"') < html.indexOf('"/' + landmark + '.js'), landmark + " needs the shared light rule first");
+  }
   const rendererVersion = html.match(/"\/world[.]js[?]v=(\d+)"/)?.[1];
   assert.ok(rendererVersion && html.includes(`"/voyage.js?v=${rendererVersion}"`),
     "Renderer and flight must advance together across a cached upgrade");

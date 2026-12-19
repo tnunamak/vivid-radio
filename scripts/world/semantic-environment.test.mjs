@@ -8,7 +8,7 @@ import {blank,LEGACY,play} from "../../runtime/world/core/patch.mjs"
 const window={}
 window.window=window
 const context=vm.createContext(window)
-for(const module of ["section-timeline","weather","pilot","orchard-tree","orchard-life","orchard-sky","orchard","flock","migration",
+for(const module of ["section-timeline","travelling-light","weather","pilot","orchard-tree","orchard-life","orchard-sky","orchard","flock","migration",
   "palace","orrery","arbor","cetacean","pollinator"])
   vm.runInContext(readFileSync(`public/${module}.js`,"utf8"),context)
 const factories={palace:window.makePalace,orrery:window.makeOrrery,arbor:window.makeArbor,
@@ -18,7 +18,7 @@ const frame=i=>({track:i<600?"first":"second",time:i<240?i*dt:i<600?40+(i-240)*d
   reset:[0,240,600].includes(i),playing:true,count:i,beat:i%24===0||i===600,
   bass:(i%71)/72,mid:(i%51)/52,air:(i%67)/68,energy:(i%83)/84,kick:(i%43)/44,pulse:(i%44)/44,accent:.18})
 const noRaw=drives=>new Proxy({drives},{
-  get(target,key){assert.equal(key,"drives",`raw renderer input ${String(key)}`);return target[key]}
+  get(target,key){assert.ok(["drives","time","reset","reduced","playing"].includes(key),`raw renderer input ${String(key)}`);return target[key]}
 })
 
 function body(factory) {

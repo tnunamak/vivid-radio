@@ -39,13 +39,14 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
     uSurfacing: { value: 0 },
     uRingStrength: { value: 0 },
     uRingHead: { value: 9.5 },
+    uOldRingHead: { value: 9.5 },
+    uOldRingStrength: { value: 0 },
   };
 
   /* ---------- Anatomy: every part is a parametric sheet ---------- */
 
   const X0 = -9.5, X1 = 9.5, LEN = X1 - X0;
   const RING_TRAVEL_MS = 1400; // 19 body units in roughly three beats at 120 BPM.
-  const RING_LAND_FRACTION = .15; // Settle over the final part of the crossing.
   const RING_WIDTH = 1.1;      // Soft radius in body units, about 6% of the length.
   const smooth = (a, b, x) => {
     const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -442,7 +443,7 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
 
   // Drift is a smooth field of position, so stars and their lines move together.
   const GLSL_DRIFT = `
-    uniform float uT, uMid, uRingHead, uRingStrength;
+    uniform float uT, uMid, uRingHead, uRingStrength, uOldRingHead, uOldRingStrength;
     vec3 drift(vec3 p){
       return 0.12 * uMid * vec3(
         sin(uT * 0.45 + p.x * 0.35),
@@ -452,7 +453,8 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
     // A ring of light travels head to tail on each music pulse.
     float ringAt(vec3 p){
       float d = (p.x - uRingHead) / ${RING_WIDTH};
-      return exp(-d * d) * uRingStrength;
+      float old = (p.x - uOldRingHead) / ${RING_WIDTH};
+      return max(exp(-d * d) * uRingStrength, exp(-old * old) * uOldRingStrength);
     }
   `;
 
@@ -596,6 +598,7 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
   let stroke = 0; // tail-beat phase, integrated so music changes never make the tail jump
   let fin = 0;    // fin-flex phase, integrated the same way
 
+  const travellingLight = window.createTravellingLight(RING_TRAVEL_MS);
   return function update(t, music, cameraLocal, surfacing=0) {
     U.uSurfacing.value = surfacing;
     rig.renderOrder = surfacing > 0 ? 10 : 0;
@@ -615,14 +618,11 @@ window.makeCetacean = function (THREE, parent, seed = 1) {
     U.uMid.value = mid;
     U.uAir.value = air;
     U.uEnergy.value = energy;
-    const event = drives?.cetacean;
-    const hit = event?.eventCount == null ? (event?.sample?.(t) ?? event) : event;
-    const age = hit?.eventAge ?? hit?.since;
-    const count = hit?.eventCount ?? hit?.count;
-    const travelling = count > 0 && age >= 0 && age <= RING_TRAVEL_MS;
-    const travel = travelling ? age / RING_TRAVEL_MS : 1;
-    U.uRingStrength.value = travelling ? unit(hit.eventStrength ?? hit.strength) * Math.min(1, (1 - travel) / RING_LAND_FRACTION) : 0;
-    U.uRingHead.value = X1 - LEN * travel;
+    const { front, behind } = travellingLight(drives?.cetacean, music, t);
+    U.uRingStrength.value = front.strength;
+    U.uRingHead.value = X1 - LEN * front.position;
+    U.uOldRingStrength.value = behind.strength;
+    U.uOldRingHead.value = X1 - LEN * behind.position;
 
     // Propulsion banks the whole body into each stroke. The head yaws a
     // little toward the viewer, and the nose dips as the tail rises.
