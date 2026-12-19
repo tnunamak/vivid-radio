@@ -21,7 +21,7 @@ const bind=(sheet,timings,places)=>{
   const read=reader(sheet), observe=cast(sheet,timings,places)
   return t=>observe(t,read(t))
 }
-const existing=Object.keys(DRIVES).filter(id=>!["soloist.arrive","soloist.swell","company.presence","place.turn","company.rise","company.heartbeat","company.drive","company.tone"].includes(id))
+const existing=Object.keys(DRIVES).filter(id=>!["soloist.arrive","soloist.swell","company.presence","place.turn","company.rise","company.heartbeat","company.drive","company.tone","pace"].includes(id))
 test("old DEFAULT drives match the exact base across a played recording without a peak",()=>{
   const sheet=input(), read=reader(sheet), at=bind(sheet), out=blank(), step=play(DEFAULT)
   const hash=createHash("sha256")
@@ -30,7 +30,21 @@ test("old DEFAULT drives match the exact base across a played recording without 
     step(r,live(ms),1/60,out,null,null,at(ms))
     hash.update(JSON.stringify(existing.map(id=>out[id])))
   }
-  assert.equal(hash.digest("hex"),"43ab39fb0b14a8f8cbc4d73de07674d170243f4019eddc5a21475974a61fff15")
+  assert.equal(hash.digest("hex"),"e9e2c4be286dc6ad17c1f7a775fc7a54ce2178ff773fbd933a5661d4e6c69219")
+})
+
+// The pace of the journey left the old drives when it began to follow how full the song is. With and without that
+// change the other old drives hash alike, to the value above.
+test("the journey keeps the pace of how full the song is, and of the low end where the fullness is unknown",()=>{
+  const sheet=input(), read=reader(sheet), at=bind(sheet), out=blank(), step=play(DEFAULT)
+  for(let i=0;i<600;i++){const ms=i*1000/60;step(read(ms),live(ms),1/60,out,null,null,at(ms))}
+  assert.equal(out.pace.source,"presence")
+  assert.ok(Math.abs(out.pace.value-out["company.presence"].value)<.02,out.pace.value+" "+out["company.presence"].value)
+  const bare=blank(), alone=play(DEFAULT)
+  for(let i=0;i<600;i++){const ms=i*1000/60;alone(read(ms),live(ms),1/60,bare,null,null)}
+  assert.ok(["bass","live.bass"].includes(bare.pace.source),String(bare.pace.source))
+  // The low end trails a stop and comes back before the sound does: a journey that kept its pace raced on in silence.
+  assert.equal(DEFAULT.find(row=>row.drive==="pace").from[0],"presence")
 })
 
 test("the singer, played pulse, free notes and silence lead only with evidence",()=>{

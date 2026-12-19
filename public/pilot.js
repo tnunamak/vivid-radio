@@ -1,5 +1,8 @@
 // The movement and contact protocol uses math objects only. The world
 // supplies the same commands whether or not a frame will be drawn.
+// The stride of the journey by the song. `glide` is the speed of the middle song in an empty passage, and `reach` is
+// what a full passage adds. `gentle` and `driving` scale both for the gentlest and the most driving song.
+const STRIDE=Object.freeze({glide:1.6, reach:3.08, gentle:.62, driving:1.38});
 /** @param {FlightMath} math
  * @param {{guide:(p:FlightVector,out:FlightVector)=>void,contact:(p:FlightVector,v:FlightVector,r:number)=>number}} [terrain] */
 function createPilot(math,terrain) {
@@ -132,8 +135,9 @@ function createPilot(math,terrain) {
   /** @param {number} t @param {number} dt @param {number} contactBass
    * @param {{axis:FlightVector, aim:FlightRotation, sprint:boolean, thrust:number, radius:number}} command
    * @param {boolean} steering @param {{known:boolean,value:number}} [pace]
-   * @param {{known:boolean,value:number,weight?:number}} [height] */
-  function step(t,dt,contactBass,command,steering,pace,height) {
+   * @param {{known:boolean,value:number,weight?:number}} [height]
+   * @param {{known:boolean,value:number}} [character] how driving the song is, from gentle to driving */
+  function step(t,dt,contactBass,command,steering,pace,height,character) {
     const {axis,aim,sprint,thrust:stroke,radius}=command;
     time=t;
     bodyRadius=radius;
@@ -144,7 +148,12 @@ function createPilot(math,terrain) {
     boost+=(goal-boost)*(1-Math.exp(-3.4*dt));
     // Pace owns propulsion; the existing local contact kick still uses bass.
     const paceBass=pace?pace.value:contactBass;
-    const speed=2.77+paceBass*1.91+boost*7.4;
+    // A song of known character sets the stride of the journey. A driving song flies and a gentle one drifts, and
+    // either slows to a glide when the song empties. The middle song at its fullest travels as fast as before.
+    const cruise=character?.known&&Number.isFinite(character.value)
+      ? (STRIDE.glide+paceBass*STRIDE.reach)*(STRIDE.gentle+(STRIDE.driving-STRIDE.gentle)*Math.max(0,Math.min(1,character.value)))
+      : 2.77+paceBass*1.91;
+    const speed=cruise+boost*7.4;
     glide+=dt*(1+paceBass*.36);
     if(manual && dt>0){
       course.copy(axis).clampLength(0,1).applyQuaternion(aim);

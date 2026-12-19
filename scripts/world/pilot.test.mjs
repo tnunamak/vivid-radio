@@ -113,3 +113,43 @@ test("school and pilot resume together inside a jellyfish transfer and a whale p
   }
   assert.ok(contact && answered)
 })
+
+// The calmest and the fiercest song once travelled within a tenth of each other's speed, so the journey said nothing
+// of the song's character.
+test("a driving song flies and a gentle one drifts, and a song of unknown character travels as it did",()=>{
+  const source=readFileSync("public/pilot.js","utf8")
+  const cruise=(character,low,make=create)=>{
+    const f=make(math), controls={axis:new Vector3(),aim:new Quaternion(),sprint:false,thrust:1,radius:1}
+    for(let i=0;i<20*60;i++)f.step(i/60,1/60,0,controls,false,{known:true,value:low},undefined,character)
+    return f.velocity.length()
+  }
+  const song=value=>({known:true,value})
+  // The way curves, so a settled speed sits a hair under its aim.
+  const near=(a,b)=>assert.ok(Math.abs(a-b)<.005*b,a+" "+b)
+  // Unknown character, or none given: the old speeds exactly.
+  for(const low of [0,.4,1]){
+    near(cruise(undefined,low),2.77+1.91*low)
+    near(cruise({known:false,value:.9},low),2.77+1.91*low)
+    near(cruise({known:true,value:NaN},low),2.77+1.91*low)
+  }
+  // The middle song at its fullest travels as fast as every song did.
+  near(cruise(song(.5),1),2.77+1.91)
+  // From the gentlest to the most driving song the journey more than doubles its speed, and each step along the way is faster.
+  assert.ok(cruise(song(1),1)>2*cruise(song(0),1))
+  for(const low of [0,.5,1])for(let k=0;k<10;k++)assert.ok(cruise(song((k+1)/10),low)>cruise(song(k/10),low))
+  assert.ok(cruise(song(0),1)>2.5&&cruise(song(1),1)<7)
+  // When the song empties the journey slows to a glide, more than it once did, and never stops.
+  for(const value of [0,.5,1]){
+    const still=cruise(song(value),0), full=cruise(song(value),1)
+    assert.ok(still<.4*full&&still>.9,still+" "+full)
+  }
+  assert.ok(2.77/(2.77+1.91)>.4)
+  // A value out of range is held at the end of the range.
+  near(cruise(song(7),1),cruise(song(1),1))
+  near(cruise(song(-7),1),cruise(song(0),1))
+  // Broken example: the stride the wrong way round makes the gentle song the fast one.
+  const backwards=runInNewContext(source.replace("gentle:.62, driving:1.38","gentle:1.38, driving:.62")+";createPilot")
+  assert.ok(cruise(song(1),1,backwards)<cruise(song(0),1,backwards))
+  // The journey is given the song's character.
+  assert.ok(readFileSync("public/voyage.js","utf8").includes('music.drives?.pace,music.drives?.["lead.height"],music.drives?.["company.drive"]);'))
+})

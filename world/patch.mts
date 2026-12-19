@@ -101,7 +101,7 @@ const playedEvents=(row:typeof oldCalm[number])=>{
 export const BUSY=check([...oldCalm.map(playedEvents).map(row=>row.drive==="front"||(landmarks as readonly string[]).includes(row.drive)||
   Object.hasOwn(accents,row.drive)?{...row,duck:LIFT_DUCK}:row),breath,stir,altitude,duck,...company])
 export const CALM=check([noteStroke,{drive:"front",from:["played.bar","lead","low","live.beat"],duck:LIFT_DUCK},
-  ...landmarks.map(drive=>({drive,from:["played.bar","lead"],duck:LIFT_DUCK})),{drive:"pace",from:["bass","live.bass"]},
+  ...landmarks.map(drive=>({drive,from:["played.bar","lead"],duck:LIFT_DUCK})),{drive:"pace",from:["presence","bass","live.bass"]},
   ...songLevels.filter(row=>!Object.hasOwn(accents,row.drive)),
   {drive:"orchard.sap",from:["cue.release"]},
   {drive:"swimmers.relay",from:["played.tap","lead","low","live.drop"],duck:1},

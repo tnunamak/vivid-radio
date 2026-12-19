@@ -978,7 +978,7 @@ window.createVoyage = function (THREE, scene) {
     soundtrack(dt);
     if(pilot.sun)field.sunlight.value.copy(pilot.sun);
     remember(dt);
-    const manual=flight.step(t,dt,(music.drives?.['pilot.contactBass']?.value??0),pilot,steering,music.drives?.pace,music.drives?.["lead.height"]);
+    const manual=flight.step(t,dt,(music.drives?.['pilot.contactBass']?.value??0),pilot,steering,music.drives?.pace,music.drives?.["lead.height"],music.drives?.["company.drive"]);
     pilot.contact=flight.impact;
     field.glide.value=flight.glide;
     for(const animal of mounts)if(pilot.mount===animal || animal.departure>0)swim(animal,t,dt);
