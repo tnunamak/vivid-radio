@@ -988,6 +988,7 @@ async function mountWorld(player, host = {}) {
     if(!frame)return;
     const {view,targetGroup,migration,fill=1}=frame;
     chase.update({...view,dt,first:!worldFrames});
+    if(view.passing)passing.draw(camera,reduced);
     voyage.compose(camera,targetGroup,migration,fill,schoolFocus);
     dome.position.copy(camera.position);
     postMat.uniforms.uSurface.value.set(voyage.depthAt(camera.position,worldTime),worldTime,reduced?0:1);

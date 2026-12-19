@@ -3,14 +3,14 @@
 function createRelaySchool(THREE,scene,animals,model,host) {
   const school=new Map(animals.map((member,index)=>[member.id,{...member,index}]));
   const up=new THREE.Vector3(), right=new THREE.Vector3(), back=new THREE.Vector3();
-  const places=new Map(), left=new THREE.Vector3(), rightward=new THREE.Vector3();
+  const places=new Map(), left=new THREE.Vector3(), rightward=new THREE.Vector3(), spare=new THREE.Vector3();
   const thread=makeCurrent(THREE,scene);
   let score=null, plan=null, state=null, mode="off", ms=0, running=false;
   let pose=null, home=null, origin=null, star=null, marked=null, arrived=null, previous=null, epoch=null, layout;
-  let shown=null, shownAt=0;
+  let shown=null, shownAt=0, committedSpare=null;
   function reset(){
     state=plan?.initial??null;
-    pose=origin=star=marked=arrived=previous=shown=null;
+    pose=origin=star=marked=arrived=previous=shown=committedSpare=null;
     places.clear();
     running=false;
     thread.hide();
@@ -19,15 +19,25 @@ function createRelaySchool(THREE,scene,animals,model,host) {
     return running&&mode===host.mode()&&epoch===host.epoch?.()&&layout===host.layout?.();
   }
   function visible(){return active()?plan.cue(state,ms):null;}
+  function choice(){return plan.trim(state,host.extend?.()!==false);}
+  function matches(cue){
+    return shown&&cue?.id===shown.id&&cue.left.to===shown.left.to&&cue.right.to===shown.right.to;
+  }
   function press(side,input,heardMs,lagMs,rate){
     const atMs=model.pressTimeMs(heardMs,lagMs,rate);
-    if(atMs===null||!active()||!shown||atMs<shownAt||shown.id!==plan.cue(state,atMs)?.id)return false;
-    const next=plan.press(state,atMs,side,input,mode);
-    if(next===state)return false;
+    if(atMs===null||!active()||!shown||atMs<shownAt)return false;
+    const before=choice();
+    if(!matches(plan.cue(before,atMs)))return false;
+    const next=plan.press(before,atMs,side,input,mode);
+    if(next===before)return false;
     origin=host.home?.()??null;
     marked=host.star?.()??null;
+    committedSpare=pose.alternate;
     state=next;
     shown=null;
+    // A display can arrive before the next fixed step. Acknowledge the
+    // chosen path now, leaving contact and motion on the simulation clock.
+    pose=plan.stage(state,atMs);
     host.attempt(state.last);
     return true;
   }
@@ -51,9 +61,10 @@ function createRelaySchool(THREE,scene,animals,model,host) {
     if(previous!==null&&time<previous-50)reset();
     ms=previous=time;
     running=playing;
+    state=choice();
     pose=plan.stage(state,ms);
     if(!running)shown=null;
-    else if(pose.cue&&!pose.action&&pose.cue.id!==shown?.id&&plan.cue(state,ms)){
+    else if(pose.cue&&!pose.action&&!matches(pose.cue)&&plan.cue(state,ms)){
       shown=pose.cue;shownAt=ms;
     }
     const {action,carrier,landing}=pose;
@@ -77,20 +88,27 @@ function createRelaySchool(THREE,scene,animals,model,host) {
       const near=cue.left.reach==="near"?-1:1;
       const beat=1-Math.min(1,Math.abs(cue.atMs-ms)/model.PREVIEW_MS);
       const reach=reduced?0:beat*beat;
-      for(const side of ["left","right"]){
-        const other=school.get(cue[side].to), sign=side==="left"?-1:1, far=sign!==near;
-        const slot=side==="left"?left:rightward;
+      // A precise pass leaves two swimmers at different depths on the long
+      // side. Trimming redirects the current, never swaps their positions.
+      const held=action&&!take;
+      const alternate=host.extend&&(held?committedSpare:pose.alternate);
+      const extended=held?action.extend:state.extend;
+      function place(id,sign,slot,inside){
+        const other=school.get(id), far=sign!==near;
         const tilt=.08*Math.sin(other.index*2.4+member.index);
-        const depth=far?-2.3+.65*reach:1+.36*reach;
+        const depth=inside?-.35:far?-2.3+.65*reach:1+.36*reach;
         const room=halfH*camera.aspect*(1-depth/distance)-1.74*other.j.group.scale.x-.2;
-        const span=Math.min(room,halfW*(far?.80:.45));
-        const rise=halfH*(far?.59+tilt:.26+tilt*.55);
+        const span=Math.min(room,halfW*(inside?.52:far?.80:.45));
+        const rise=halfH*(inside?.32+tilt*.45:far?.59+tilt:.26+tilt*.55);
         slot.copy(right).multiplyScalar(sign*span*(1-.10*reach))
           .addScaledVector(up,rise+.68+.4*reach)
           .addScaledVector(back,depth);
         slot.still=reduced;
         places.set(other.index,slot);
       }
+      place(cue.left.to,-1,left,near===1&&alternate&&!extended);
+      place(cue.right.to,1,rightward,near===-1&&alternate&&!extended);
+      if(alternate)place(alternate,-near,spare,extended);
     }
     const returned=contact&&home===carrier;
     return {member,places,contact,returned,distance};
@@ -106,6 +124,7 @@ function createRelaySchool(THREE,scene,animals,model,host) {
     if(!cue)return 0;
     const side=school.get(cue.left.to).j===j?"left":school.get(cue.right.to).j===j?"right":null;
     if(!side)return 0;
+    if(action?.outcome==="miss")return .08;
     return .17+.55*Math.exp(-Math.abs(ms-cue.atMs)/210)+(action?.side===side?.36:0);
   }
   function opacity(j){
@@ -121,8 +140,8 @@ function createRelaySchool(THREE,scene,animals,model,host) {
     const side=action?.side==="left"?-1:action?.side==="right"?1:0;
     const returning=cue.left.to===home?-1:cue.right.to===home?1:0;
     const sought=cue.left.to===star?-1:cue.right.to===star?1:0;
-    thread.draw(camera,from,a,b,cue.left.reach==="far"?-1:1,returning,sought,
-      (ms-cue.atMs)/model.PREVIEW_MS,action?(ms-action.atMs)/1000:0,
+    thread.draw(camera,from,a,b,cue.left.reach==="far"?-1:1,returning,sought,!home||home===cue.from,
+      (ms-cue.atMs)/model.PREVIEW_MS,action?Math.max(0,ms-action.atMs)/1000:0,
       landing===null?-1:(ms-landing)/1000,side,action?.outcome,reduced);
   }
   return {visible,press,enabled,reset,update,light,opacity,draw,time:()=>ms,recording:()=>score?.recording};
@@ -142,7 +161,7 @@ function makeCurrent(THREE,scene){
   const uniform=value=>({value});
   const u={
     first:uniform(new THREE.Vector4()),port:uniform(new THREE.Vector4()),starboard:uniform(new THREE.Vector4()),
-    channel:uniform(new THREE.Vector4()),motion:uniform(new THREE.Vector4()),sought:uniform(0),
+    channel:uniform(new THREE.Vector4()),motion:uniform(new THREE.Vector4()),sought:uniform(0),homeAtSource:uniform(0),
     north:uniform(new THREE.Vector3()),east:uniform(new THREE.Vector3())
   };
   const material=new THREE.ShaderMaterial({
@@ -150,7 +169,7 @@ function makeCurrent(THREE,scene){
     vertexShader:`
       attribute float strand;
       uniform vec4 first,port,starboard,channel,motion;
-      uniform float sought;
+      uniform float sought,homeAtSource;
       uniform vec3 north,east;
       varying vec4 shade;
       varying vec2 fibre;
@@ -190,10 +209,13 @@ function makeCurrent(THREE,scene){
           }
           p+=normal*edge*width;
           gate*=smoothstep(.01,.16,s)*(1.-smoothstep(.9,1.,s));
+          if(miss>.5&&chosen>.5)gate*=1.-smoothstep(slide,slide+.18,s);
         }else if(rank<3.5){
+          if(homeAtSource>.5){end=first;home=step(side,-.5);}
           gate*=home;
           float angle=s*6.283185, outer=rank-2.;
-          float size=(1.22+.41*outer+.04*edge)*end.w+.1*edge;
+          float swell=.07*sin(3.*angle+outer+progress*1.4)+.05*sin(angle*5.+outer);
+          float size=(1.22+.41*outer+.04*edge+swell)*end.w+.1*edge;
           vec3 crosswise=cross(east,north);
           p=end.xyz+size*(east*cos(angle)+north*(.63+.18*outer)*sin(angle)
             +crosswise*(.52-.32*outer)*sin(angle));
@@ -212,6 +234,7 @@ function makeCurrent(THREE,scene){
         }
         vec3 ice=vec3(.12,.95,1.),gold=vec3(1.,.61,.14), pearl=vec3(1.,.96,.72);
         vec3 col=mix(ice,gold,max(home,chosen));
+        if(miss>.5&&rank<1.5)col=mix(col,vec3(.52,.32,.78),chosen);
         col=mix(col,pearl,.65*crest+.14*strike);
         float heart=1.+.8*chosen+precise*chosen*.55;
         shade=vec4(col*(.78+.8*crest+.32*chosen),gate*heart*(.90+crest*2.+.38*strike));
@@ -237,13 +260,14 @@ function makeCurrent(THREE,scene){
   mesh.name="living current";
   scene.add(mesh);
   function place(v,group){v.copy(group.position);v.w=group.scale.x;}
-  function draw(camera,from,a,b,far,home,star,age,pressed,landed,side,outcome,reduced){
+  function draw(camera,from,a,b,far,home,star,homeAtSource,age,pressed,landed,side,outcome,reduced){
     mesh.visible=true;
     place(u.first.value,from);place(u.port.value,a);place(u.starboard.value,b);
     u.north.value.set(0,1,0).applyQuaternion(camera.quaternion);
     u.east.value.set(1,0,0).applyQuaternion(camera.quaternion);
     u.channel.value.set(far,home,side,outcome==="miss"?-1:outcome==="precise"?2:outcome==="catch"?1:0);
     u.sought.value=star;
+    u.homeAtSource.value=homeAtSource?1:0;
     u.motion.value.set(age,pressed,landed,reduced?1:0);
   }
   return {draw,hide(){mesh.visible=false;}};

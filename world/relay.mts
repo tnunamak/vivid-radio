@@ -2,15 +2,17 @@ import {accents,upperBound} from "./reading.mjs"
 import type {Score} from "./score.mjs"
 
 export const PREVIEW_MS=1350, RECOVERY_MS=720
+// Bump when the same recording, layout and input tape can give a different route.
+export const RELAY_RULES=2
 const LATE_MS=370, PRECISE_MS=60, NEAR_MS=220, FAR_MS=125
 export type Side="left"|"right"
 type Path=Readonly<{to:string,reach:"near"|"far",windowMs:number}>
 export type Cue=Readonly<{id:string,recording:string,atMs:number,from:string,left:Path,right:Path,preciseMs:number}>
 export type Attempt=Readonly<{
   cue:Cue,mode:"play"|"practice",side:Side,input:"key"|"touch"|"mouse"|"pen",
-  atMs:number,offsetMs:number,outcome:"miss"|"catch"|"precise"
+  atMs:number,offsetMs:number,outcome:"miss"|"catch"|"precise",extend:boolean
 }>
-type State=Readonly<{carrier:string,heading:number,last:Attempt|null}>
+type State=Readonly<{carrier:string,heading:number,last:Attempt|null,extend:boolean}>
 
 /** Recover the media time of a trusted down event from its dispatch lag.
  * Older input is stale. Dropping its correction would turn it into a fresh
@@ -76,19 +78,28 @@ function arrange(layout:string){
  * and reverses travel. A precise catch can reach one swimmer farther. */
 export function relay(sheet:Score,layout:string=sheet.recording){
   const {recording}=sheet, {ring,mix}=arrange(layout), times=relayTimes(sheet)
-  const initial:State=Object.freeze({carrier:"lead",heading:1,last:null})
-  function offer(state:State,atMs:number):Cue{
-    const from=state.carrier, index=ring.indexOf(from)
-    const ahead=(n:number)=>ring[(index+state.heading*n+ring.length)%ring.length]!
-    const near:Path=Object.freeze({to:ahead(1),reach:"near",windowMs:NEAR_MS})
+  const initial:State=Object.freeze({carrier:"lead",heading:1,last:null,extend:true})
+  /** Take back the extra reach, or use it again, before committing the pass. */
+  function trim(state:State,extend:boolean):State{
+    if(state.last?.outcome!=="precise"||state.extend===extend)return state
+    return Object.freeze({...state,extend})
+  }
+  function longTarget(state:State,extend:boolean){
+    const index=ring.indexOf(state.carrier), ahead=(n:number)=>ring[(index+state.heading*n+ring.length)%ring.length]!
     // Never bounce straight back on a cross-school pass. Count the extra
     // reach past any skipped swimmer, so precision still opens a new route.
     let reach=ahead(3)===state.last?.cue.from?4:3
-    if(state.last?.outcome==="precise"){
+    if(extend&&state.last?.outcome==="precise"){
       reach++
       if(ahead(reach)===state.last.cue.from)reach++
     }
-    const far:Path=Object.freeze({to:ahead(reach),reach:"far",windowMs:FAR_MS})
+    return ahead(reach)
+  }
+  function offer(state:State,atMs:number):Cue{
+    const from=state.carrier, index=ring.indexOf(from)
+    const next=ring[(index+state.heading+ring.length)%ring.length]!
+    const near:Path=Object.freeze({to:next,reach:"near",windowMs:NEAR_MS})
+    const far:Path=Object.freeze({to:longTarget(state,state.extend),reach:"far",windowMs:FAR_MS})
     // The order, not the timestamp, controls the side. In practice the same
     // school can accompany a different score without swapping the paths.
     const left=(mix(upperBound(times,atMs)+ring.length)&1)===(state.heading>0?1:0)?near:far
@@ -105,10 +116,10 @@ export function relay(sheet:Score,layout:string=sheet.recording){
     if(!target)return state
     const path=target[side],offsetMs=ms-target.atMs,error=Math.abs(offsetMs)
     const outcome=error<=target.preciseMs?"precise":error<=path.windowMs?"catch":"miss"
-    const last:Attempt=Object.freeze({cue:target,side,mode,input,atMs:ms,offsetMs,outcome})
+    const last:Attempt=Object.freeze({cue:target,side,mode,input,atMs:ms,offsetMs,outcome,extend:state.extend})
     const carrier=outcome==="miss"?state.carrier:path.to
     const heading=outcome!=="miss"&&path.reach==="far"?-state.heading:state.heading
-    return Object.freeze({carrier,heading,last})
+    return Object.freeze({carrier,heading,last,extend:true})
   }
   // The person sees a choice, commits, then sees contact. Keep the old
   // paths until the light lands, even when an early press has been accepted.
@@ -122,7 +133,8 @@ export function relay(sheet:Score,layout:string=sheet.recording){
     const next=times[upperBound(times,ms+PREVIEW_MS)]
     // The receivers may start swimming into view before they show a choice.
     const gather=next!==undefined&&next-ms<PREVIEW_MS+570?offer(state,next):null
-    return {carrier,cue:paths,action,landing,gather}
+    const alternate=state.last?.outcome==="precise"&&(!committed&&paths||gather)?longTarget(state,!state.extend):null
+    return {carrier,cue:paths,action,landing,gather,alternate}
   }
-  return Object.freeze({initial,times,ring:Object.freeze(ring),cue,press,stage})
+  return Object.freeze({rules:RELAY_RULES,layout,initial,times,ring:Object.freeze(ring),cue,press,stage,trim})
 }

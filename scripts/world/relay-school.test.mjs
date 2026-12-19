@@ -22,7 +22,7 @@ function setup(aspect=390/844,layout="kelp"){
     return {id:i?"school:"+(i-1):"lead",j:{group}}
   })
   const attempts=[], control={mode:"play",epoch:0,home:null,star:null,layout}
-  const host={mode:()=>control.mode,epoch:()=>control.epoch,layout:()=>control.layout,
+  const host={mode:()=>control.mode,epoch:()=>control.epoch,layout:()=>control.layout,extend:()=>control.extend,
     home:()=>control.home,star:()=>control.star,attempt:a=>{attempts.push(a);control.home=control.star=null}}
   const session=createRelaySchool(THREE,scene,animals,model,host)
   const current=scene.getObjectByName("living current")
@@ -79,13 +79,15 @@ test("home and the sought bell are different physical signs, captured before the
   const {session,update,control,current,camera,animals}=setup()
   update(1400)
   const cue=session.visible()
+  session.draw(camera,false)
+  assert.equal(current.material.uniforms.homeAtSource.value,1)
   control.home=cue.left.to;control.star=cue.right.to
   update(1500)
   session.draw(camera,false)
   const u=current.material.uniforms
   assert.equal(u.channel.value.y,-1)
   assert.equal(u.sought.value,1)
-  assert.equal(current.geometry.instanceCount,10)
+  assert.equal(u.homeAtSource.value,0)
   assert.equal(session.press("left","mouse",2190),true)
   assert.equal(control.home,null)
   const contact=update(2280)
@@ -102,6 +104,50 @@ test("home and the sought bell are different physical signs, captured before the
   update(3150)
   session.draw(camera,false)
   assert.equal(current.visible,false)
+})
+
+test("trimming a precise pass changes the reachable bell without pulling one across the screen",()=>{
+  const {session,update,control,animals,attempts}=setup()
+  update(1400)
+  session.press("left","touch",2200)
+  update(2350)
+  control.home="lead"
+  const before=update(4170)
+  const cue=session.visible(), long=cue.left.reach==="far"?"left":"right"
+  const slots=Array.from(before.places,([index,p])=>[animals[index].id,p.toArray()])
+  assert.equal(slots.length,3)
+  control.extend=false
+  assert.ok(!session.press(long,"touch",4170),"wait for the new fork to appear")
+  const after=update(4170)
+  const trimmed=session.visible()
+  assert.notEqual(trimmed[long].to,cue[long].to)
+  assert.deepEqual(Array.from(after.places,([index,p])=>[animals[index].id,p.toArray()]).sort(),slots.sort())
+  assert.ok(!session.press(long,"touch",4200,100),"a delayed down on the previous paths cannot select a different one")
+  assert.ok(session.press(long,"touch",4700))
+  assert.equal(attempts[1].cue[long].to,trimmed[long].to)
+  assert.equal(attempts[1].extend,false)
+  assert.equal(update(4900).member.id,trimmed[long].to)
+})
+
+test("a press changes the next display frame before another physics tick, while the carrier waits for contact",()=>{
+  for(const [at,grade] of [[1720,-1],[2110,1],[2200,2]]){
+    const {session,update,camera,current,animals}=setup()
+    update(at)
+    const cue=session.visible()
+    const near=cue.left.reach==="near"?"left":"right"
+    const target=animals.find(({id})=>id===cue[near].to).j
+    const before=session.light(target)
+    session.draw(camera,false)
+    const channel=current.material.uniforms.channel.value
+    assert.equal(channel.w,0)
+    assert.ok(session.press(near,"key",at))
+    session.draw(camera,false)
+    assert.equal(channel.w,grade)
+    assert.equal(channel.z,near==="left"?-1:1)
+    assert.equal(update(at+1).member.id,"lead")
+    if(grade<0)assert.ok(session.light(target)<before)
+    else assert.ok(session.light(target)>before)
+  }
 })
 
 test("early flailing consumes the opportunity, never moving the body or faking a return",()=>{

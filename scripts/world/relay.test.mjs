@@ -44,6 +44,9 @@ test("the school layout can be held steady across music or varied over identical
   const alt={...sheet,recording:"7".repeat(64),hits:{...sheet.hits,low:{...sheet.hits.low,at:beats.map(t=>t+140)}}}
   const a=relay(sheet,"shelf"), b=relay(sheet,"arch"), c=relay(alt,"shelf")
   assert.ok(Object.isFrozen(a.ring))
+  assert.equal(a.rules,2)
+  assert.equal(a.layout,"shelf")
+  assert.equal(relay(sheet).layout,sheet.recording)
   assert.notDeepEqual(a.ring,b.ring)
   assert.deepEqual(a.times,b.times)
   assert.deepEqual(a.ring,c.ring)
@@ -52,6 +55,46 @@ test("the school layout can be held steady across music or varied over identical
   assert.deepEqual(route(a),route(c))
   assert.notDeepEqual(route(a),route(b))
   assert.deepEqual(route(relay(sheet)),route(relay(sheet,sheet.recording)))
+})
+
+test("each committed press records the effective extension needed to reconstruct both offered paths",()=>{
+  const p=relay(sheet,"shelf")
+  let live=p.initial, replay=p.initial, blind=p.initial
+  const trace=[]
+  for(const [i,at] of p.times.entries()){
+    const choice=p.trim(live,i%2===0)
+    const side=sideFor(p.cue(choice,at),i%3?"far":"near")
+    live=p.press(choice,at+(i===5?-375:0),side,"touch","play")
+    const e=live.last
+    assert.equal(e.extend,choice.extend)
+    trace.push(e.extend)
+    replay=p.press(p.trim(replay,e.extend),e.atMs,e.side,e.input,e.mode)
+    blind=p.press(blind,e.atMs,e.side,e.input,e.mode)
+    assert.deepEqual(replay,live)
+    if(i===1)assert.notEqual(blind.carrier,live.carrier)
+  }
+  assert.deepEqual(trace,[true,false,true,false,true,false,true,false,true])
+})
+
+test("precision buys an optional detour, never takes the ordinary long pass away",()=>{
+  const p=relay(sheet), exact=run(p,["near"],0), ordinary=run(p,["near"],80)
+  assert.equal(p.trim(ordinary.state,false),ordinary.state)
+  assert.equal(p.trim(p.initial,false),p.initial)
+  assert.equal(p.trim(exact.state,true),exact.state)
+  const short=p.trim(exact.state,false)
+  assert.equal(short.last,exact.state.last)
+  assert.deepEqual(p.cue(short,beats[1]),ordinary.next)
+  assert.deepEqual(p.cue(p.trim(short,true),beats[1]),exact.next)
+  const side=sideFor(exact.next,"far")
+  assert.equal(p.stage(exact.state,beats[1]).alternate,ordinary.next[side].to)
+  assert.equal(p.stage(short,beats[1]).alternate,exact.next[side].to)
+  for(const state of [short,exact.state]){
+    const choice=p.cue(state,beats[1])[side]
+    const next=p.press(state,beats[1],side,"key","play")
+    assert.equal(next.carrier,choice.to)
+    assert.equal(next.last.cue[side].to,choice.to)
+    assert.equal(p.trim(next,true),next)
+  }
 })
 
 test("quiet phrases have local accents even when the loudest part is much louder",()=>{
@@ -89,7 +132,7 @@ test("the first press commits, a miss returns to its carrier and a precise catch
       for(const [offset,outcome] of [[cue.preciseMs,"precise"],[cue.preciseMs+1,"catch"],
         [cue[side].windowMs,"catch"],[cue[side].windowMs+1,"miss"]]){
         const {last}=attempt(side,sign*offset)
-        assert.deepEqual(last,{cue,side,mode:"practice",input:"touch",atMs:at+sign*offset,offsetMs:sign*offset,outcome})
+        assert.deepEqual(last,{cue,side,mode:"practice",input:"touch",atMs:at+sign*offset,offsetMs:sign*offset,outcome,extend:true})
       }
     }
     assert.equal(attempt(far,sign*cue[near].windowMs).last.outcome,"miss")
