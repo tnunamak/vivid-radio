@@ -110,9 +110,9 @@ test("reader brackets exact and fractional events with count and regular phase a
 test("reader eases percentile-scaled levels and random-access arcing works without a pulse",()=>{
   const {pulse,...rest}=fixture,at=reader(rest)
   assert.equal(at(0).level,0)
-  assert.equal(at(3500).level,1)
+  assert.equal(at(3750).level,1)
   assert.equal(at(125).level,0)
-  assert.ok(Math.abs(at(250).level-(15-13.5)/63)<1e-12)
+  assert.ok(Math.abs(at(500).level-(15-13.5)/63)<1e-12)
   assert.equal(at(1250).spark,null)
   assert.equal(at(750).beat,null)
   assert.equal(at(2750).low.last,64/255)

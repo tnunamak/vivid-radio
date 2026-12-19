@@ -168,9 +168,12 @@ export function measureBandLevels(pcm24k:Int16Array):readonly BandLevels[] {
 }
 
 export function readBandLevels(input:unknown,arcLength:number):readonly BandLevels[]{
-  if(!Array.isArray(input)||input.length!==arcLength||!arcLength)throw RangeError("Invalid band levels length")
-  return Object.freeze(Array.from(input,span=>{
+  if(!Array.isArray(input)||!input.length||!arcLength||Math.abs(input.length-arcLength)>1)throw RangeError("Invalid band levels length")
+  const bands=Array.from(input,span=>{
     if(!Array.isArray(span)||span.length!==4||[...span].some(v=>!Number.isInteger(v)||v<0||v>255))throw RangeError("Invalid band level slice")
     return Object.freeze([...span]) as BandLevels
-  }))
+  })
+  if(bands.length<arcLength)bands.push(bands.at(-1)!)
+  else bands.length=arcLength
+  return Object.freeze(bands)
 }

@@ -177,3 +177,21 @@ test("the live and rehearsal directions expose identical frozen cue amounts afte
   assert.deepEqual(live.sample("a",4.5,false),first)
   assert.equal(live.sample("a",12,false),null)
 })
+
+test("a later fetch adds the band lane without taking the original picture away",async()=>{
+  const pending=new Set(),calls=[]
+  const plain=score("e".repeat(64),1000,[],[[20,0,0,0],[80,0,0,0]])
+  const full={...plain,bands:[[60,60,60,60],[90,90,90,90]]}
+  const live=liveDirection(async id=>{
+    calls.push(id)
+    return {id,sheet:calls.length===1?plain:full}
+  },null,{set(fn,ms){assert.equal(ms,15000);pending.add(fn);return fn},clear:fn=>pending.delete(fn)})
+  await live.select("a")
+  assert.equal(live.reading("a",.75).level,1)
+  assert.equal(live.reading("a",.75).kickLevel,null)
+  assert.equal(pending.size,1)
+  for(const fn of [...pending]){pending.delete(fn);fn()}
+  await Promise.resolve()
+  assert.equal(live.reading("a",.75).kickLevel,1)
+  assert.equal(pending.size,0)
+})

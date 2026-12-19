@@ -42,7 +42,7 @@ const raw=resume?null:ff(["-i",file,"-ac","1","-ar","8000","-f","s16le","-"])
 const recording=resume?replay.sheet.recording:createHash("sha256").update(raw).digest("hex")
 // Fresh tapes use the normal score builder, including its optional master-bound pulse.json.
 // A replay keeps the saved score and tape so changing the patch cannot change the inputs.
-const sheet=replay?replaySheet(replay.sheet,recording):await createScores()(recording,file,raw,recording)
+const sheet=replay?replaySheet(replay.sheet,recording):await createScores(undefined,undefined,{awaitBands:true})(recording,file,raw,recording)
 if(!sheet)throw Error("Could not analyze the recording")
 const arc=composeArc(sheet.arc)
 const id=sheet.recording

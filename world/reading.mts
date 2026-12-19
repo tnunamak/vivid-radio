@@ -29,6 +29,8 @@ type Lanes={beat:Near,bar:Near,tap:Near}
 declare const outputStorage:unique symbol
 export type ReadingBuffer=Reading&{readonly [outputStorage]:true}
 const lanes=new WeakMap<ReadingBuffer,Lanes>()
+const recordings=new WeakMap<Reading,string>()
+export const readingRecording=(reading:Reading|null)=>reading?recordings.get(reading):undefined
 export function blank():ReadingBuffer {
   const saved={beat:near(),bar:near(),tap:near()}
   const out={...saved,inBar:0,ofBar:0,barOrdinal:0,tempo:0,steady:0,carried:null,low:hit(),mid:hit(),lift:hit(),
@@ -142,6 +144,14 @@ const within=(at:readonly number[],t:number):boolean=>{
 }
 const EMPTY:readonly number[]=[]
 const FULL_BAND_SWING_DB=6
+// The bytes span -100..0 dBFS; retain quiet music but keep very low residual
+// hiss out of a band's fitted range, even when another band is sounding.
+const AUDIBLE_BAND_BYTE=Math.ceil(14/BAND_DB_PER_BYTE) // -86 dBFS
+const SLICE_MS=500
+function centeredSlice(t:number,length:number){
+  const x=Math.min(Math.max(0,length-1),Math.max(0,t/SLICE_MS-.5))
+  return [Math.floor(x),x-Math.floor(x)] as const
+}
 
 const approach=(from:number,to:number,ms:number,scale:number)=>from+(to-from)*(-Math.expm1(-ms/scale))
 // Store the envelope at density changes to keep reads independent of visit history.
@@ -194,15 +204,18 @@ export function reader(sheet:Score):(timeMs:number,out?:ReadingBuffer)=>ReadingB
   // A high-only slice can be audible even when the older, narrower arc is quiet.
   const bands=sheet.bands
   const absoluteRanges=bands?[0,1,2,3].map(k=>{
-    const values=bands.flatMap((span,i)=>(arc[i]?.[0]??0)>0||span.some(v=>v>0)?[span[k]!]:[]).sort((a,b)=>a-b)
+    const values=bands.map(span=>span[k]!).filter(value=>value>=AUDIBLE_BAND_BYTE).sort((a,b)=>a-b)
     const floor=percentile(values,.05), ceiling=percentile(values,.95)
-    return {floor,ceiling,scale:unit((ceiling-floor)*BAND_DB_PER_BYTE/FULL_BAND_SWING_DB)}
+    return {audible:values.length>0,floor,ceiling,scale:unit((ceiling-floor)*BAND_DB_PER_BYTE/FULL_BAND_SWING_DB)}
   }):null
   function bandLevel(k:number,a:number|undefined,b:number|undefined,f:number):number|null {
     if(!absoluteRanges||a===undefined)return null
-    const {floor,ceiling,scale}=absoluteRanges[k]!
-    if(ceiling===floor)return .5
-    return .5+(unit((a+((b??a)-a)*f-floor)/(ceiling-floor))-.5)*scale
+    const {audible,floor,ceiling,scale}=absoluteRanges[k]!
+    if(!audible)return null
+    const sample=(v:number)=>v<AUDIBLE_BAND_BYTE?0:ceiling===floor?.5:
+      .5+(unit((v-floor)/(ceiling-floor))-.5)*scale
+    const left=sample(a)
+    return left+(sample(b??a)-left)*f
   }
   // Fit sounding slices once, and carry the last sounding register through silence.
   const bandValues:number[][]=[[],[],[],[],[],[]],register:(number|undefined)[]=[]
@@ -234,6 +247,7 @@ export function reader(sheet:Score):(timeMs:number,out?:ReadingBuffer)=>ReadingB
     if(!Number.isFinite(t)||t<0||t>=sheet.durationMs)return null
     const saved=lanes.get(out)
     if(!saved)throw TypeError("Reading output must be created with blank()")
+    recordings.set(out,sheet.recording)
     const b=upperBound(beats,t),bar=upperBound(barsAt,t),tap=upperBound(taps,t)
     const lo=upperBound(low,t),mi=upperBound(mid,t),g=nearestGap(beats,b)
     if(pulse){
@@ -254,7 +268,7 @@ export function reader(sheet:Score):(timeMs:number,out?:ReadingBuffer)=>ReadingB
     out.steady=interpolate(beats,steady,b,t);out.carried=sheet.hits&&taps.length?interpolate(taps,carried,tap,t):null
     fillHit(out.low,low,loStrength,lo,t);fillHit(out.mid,mid,miStrength,mi,t)
     fillHit(out.lift,lift,liStrength,upperBound(lift,t),t)
-    const x=t/500,i=Math.floor(x),u=x-i,f=u*u*(3-2*u),a=arc[i],z=arc[i+1]
+    const [i,f]=centeredSlice(t,arc.length),a=arc[i],z=arc[i+1]
     const band=bands?.[i], nextBand=bands?.[i+1]
     out.kickLevel=bandLevel(0,band?.[0],nextBand?.[0],f);out.lowLevel=bandLevel(1,band?.[1],nextBand?.[1],f)
     out.presenceLevel=bandLevel(2,band?.[2],nextBand?.[2],f);out.airLevel=bandLevel(3,band?.[3],nextBand?.[3],f)
@@ -263,7 +277,8 @@ export function reader(sheet:Score):(timeMs:number,out?:ReadingBuffer)=>ReadingB
     out.bass=normalized(4,tone[i]?.[0],tone[i+1]?.[0],f)
     out.register=normalized(5,register[i],arc[i]?.[0]?register[i+1]:register[i],f)
     out.stir=stir?.(t)??null
-    out.slowRegister=out.register===null?null:approach(height[i]??.5,normalized(5,register[i],register[i],0)??.5,t-i*500,8000)
+    const h=height[i]??.5
+    out.slowRegister=out.register===null?null:h+((height[i+1]??h)-h)*f
     // A boundary hit belongs to only one adjacent window: (t - 2000, t].
     out.density=(lo-upperBound(low,t-2000)+mi-upperBound(mid,t-2000))/2
     return out

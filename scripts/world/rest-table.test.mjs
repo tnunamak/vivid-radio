@@ -245,3 +245,29 @@ test("an unloaded patch leaves Orchard sap at its declared rest even on a live k
   assert.ok(frame.drives["voyage.wakeKick"].value>0,"the fixture exercises raw kick")
   assert.deepEqual({...frame.drives["orchard.sap"]},{source:null,known:false,value:0})
 });
+
+test("each prepared-first bass, air and energy drive falls through to its own live source",()=>{
+  const kinds={
+    bass:["bloom.lowIntake","choir.low","voyage.wakeLow","pilot.contactBass","flock.flow",
+      "orchard.flight","orchard.travel","orchard.glow","weather.low"],
+    air:["voyage.waterAir","voyage.wakeAir","orchard.air","weather.air"],
+    energy:["voyage.outpostCharge","chase.framing","weather.energy"]
+  }
+  for(const id of ["palace","orrery","arbor","cetacean","pollinator"]){
+    kinds.bass.push(id+".turbulence")
+    kinds.air.push(id+".sparkle")
+    kinds.energy.push(id+".brightness")
+  }
+  const read=reader(sheet(full)), song=levels=>ms=>({...read(ms),...levels})
+  for(const table of [DEFAULT,patch.CALM]){
+    const fed=atTime(song({kickLevel:1,airLevel:0,level:.5}),8000,table)
+    const empty=atTime(song({kickLevel:null,airLevel:null,level:null}),8000,table)
+    for(const [kind,ids] of Object.entries(kinds)){
+      assert.deepEqual(table.filter(row=>row.from[0]==="prepared."+kind).map(row=>row.drive).sort(),ids.sort())
+      for(const id of ids){
+        assert.equal(fed[id].source,"prepared."+kind,id)
+        assert.equal(empty[id].source,"live."+kind,id)
+      }
+    }
+  }
+})

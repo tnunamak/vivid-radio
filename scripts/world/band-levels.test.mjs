@@ -34,7 +34,7 @@ for(const [channel,hz] of tones.entries())test("a 12 dB step at "+hz+" Hz change
   const read=reader(sheetWith(bytes))
   near(read(1000)[keys[channel]],0,.01)
   near(read(6000)[keys[channel]],1,.01)
-  near(read(3750)[keys[channel]],.5,.01)
+  near(read(4000)[keys[channel]],.5,.01)
   for(const k of keys.filter((_,i)=>i!==channel))
     assert.ok(Math.abs(read(6000)[k]-read(1000)[k])<.05,k+" cross-talk")
 })
@@ -61,13 +61,12 @@ test("missing or malformed band's bytes cannot change an old reading or remove i
   const omit=r=>Object.fromEntries(Object.entries(r).filter(([k])=>!keys.includes(k)))
   assert.deepEqual(omit(fresh),omit(expect))
   const hash=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex")
-  // Both values were generated at the pinned base, before the new lane existed.
+  // The old encoded lanes stay byte-for-byte stable; their playhead interpolation changed.
   assert.equal(hash(original),"a771cd868062657dc2ba5766b35596d9a6bcb5f3dd7fd363b3a9adace78ef1ea")
-  assert.equal(hash(omit(expect)),"04768fa3e4341eecc08c60bafbc2301d4c024e7ddba9c8eb7813512121df928c")
   assert.deepEqual(readScore(enriched).dropped,[])
   assert.deepEqual(readScore(enriched).sheet.bands,valid)
   assert.ok(Object.isFrozen(enriched.bands)&&Object.isFrozen(enriched.bands[0]))
-  for(const bad of [valid.slice(1),valid.concat([[80,80,80,80]]),[[0,0,0,0]],
+  for(const bad of [valid.slice(2),valid.concat([[80,80,80,80],[80,80,80,80]]),[[0,0,0,0]],
     ...[-1,256,.5,NaN,"7"].map(value=>[[value,80,80,80],...valid.slice(1)])]){
     assert.throws(()=>sheetWith(bad),/band/i)
     const dropped=readScore({...enriched,bands:bad})
@@ -97,7 +96,7 @@ test("a two-decibel band keeps its readings near the middle, and a constant one 
   }
   assert.ok(read(800).kickLevel<.4)
   assert.ok(read(6500).kickLevel>.6)
-  near(read(3750).kickLevel,.5,.01)
+  near(read(4000).kickLevel,.5,.01)
 })
 
 function wav(samples,rate){
@@ -118,12 +117,14 @@ test("the independent bounded decode preserves original 8 kHz lanes byte for byt
   const baseline=analyze(recording,Int16Array.from({length:base.length/2},(_,i)=>base.readInt16LE(2*i)))
   const get=fromFile.createScores()
   const start=performance.now(), sheet=await get("fixture_on_disk",file,base,recording)
-  const {bands,...surviving}=sheet
-  assert.ok(Array.isArray(bands),"the ordinary score worker emits the optional lane")
+  assert.equal(sheet.bands,undefined,"the original sheet publishes before enrichment")
+  assert.equal(JSON.stringify(sheet),JSON.stringify(baseline))
+  const enriched=await eventually(async()=>{const x=await get("fixture_on_disk",file);return x.bands?x:null})
+  const {bands,...surviving}=enriched
   assert.equal(JSON.stringify(surviving),JSON.stringify(baseline))
   assert.equal(bands.length,baseline.arc.length)
-  assert.ok(reader(sheet)(6000).airLevel>.9)
-  assert.equal(await get("fixture_on_disk",file),sheet,"the extra decode is cached with the score")
+  assert.ok(reader(enriched)(6000).airLevel>.9)
+  assert.equal(await get("fixture_on_disk",file),enriched,"the extra decode is cached with the score")
   t.diagnostic("local 8 s synthetic media: base worker + independent decode and band worker "+(performance.now()-start).toFixed(1)+" ms")
 })
 
@@ -141,6 +142,116 @@ test("failed or unaligned optional decode keeps the ordinary worker result",asyn
     const get=fromFile.createScores(async()=>le(older),(_,message)=>warned.push(message),{readBands})
     const sheet=await get("r091_bad_bands",file,undefined,recording)
     assert.deepEqual(sheet,original)
+    await eventually(()=>warned.length)
     assert.equal(warned.length,1)
   }
+})
+
+async function eventually(check){
+  for(let i=0;i<800;i++){
+    const x=await check()
+    if(x)return x
+    await new Promise(resolve=>setTimeout(resolve,5))
+  }
+  assert.fail("synthetic work did not settle")
+}
+
+test("silence and hiss never set the sounding band range or hide live fallback",()=>{
+  const span=n=>[n,n,n,n], quiet=byteEncoding(-92), music=byteEncoding(-70)
+  const zero=reader(sheetWith(Array.from({length:16},()=>span(0))))
+  const hiss=reader(sheetWith(Array.from({length:16},()=>span(quiet))))
+  assert.deepEqual(view(zero(1000)),[null,null,null,null])
+  assert.deepEqual(view(hiss(1000)),[null,null,null,null])
+  const separated=reader(sheetWith(Array.from({length:16},(_,i)=>span(i<4?quiet:i<12?music:0))))
+  assert.deepEqual(view(separated(1000)),[0,0,0,0])
+  assert.deepEqual(view(separated(4000)),[.5,.5,.5,.5])
+  assert.deepEqual(view(separated(7000)),[0,0,0,0])
+})
+
+test("a one-slice decode boundary is trimmed or held without changing the old lanes",()=>{
+  const bands=Array.from({length:16},(_,i)=>[50+i,60+i,70+i,80+i])
+  const short=sheetWith(bands.slice(0,-1)),long=sheetWith([...bands,[0,0,0,0]])
+  assert.deepEqual(short.bands,[...bands.slice(0,-1),bands.at(-2)])
+  assert.deepEqual(long.bands,bands)
+  for(const result of [short,long])assert.deepEqual(result.arc,original.arc)
+  assert.throws(()=>sheetWith([...bands,[0,0,0,256]]),/band/i)
+})
+
+test("all half-second value lanes are centered and linear on both sides of an interior knot",()=>{
+  const arc=[20,60,100,140,180,220].map(v=>[v,v,v,v]), tone=arc.map(([v])=>[v,v])
+  const read=reader(score(recording,3000,[{atMs:1000,strength:.5}],arc,{tone,bands:arc}))
+  for(const k of ["kickLevel","lowLevel","presenceLevel","airLevel","level","air","change","spark","bass","register","slowRegister"]){
+    near(read(1000)[k],(read(750)[k]+read(1250)[k])/2,1e-9)
+    near(read(1200)[k],read(1250)[k]-.1*(read(1250)[k]-read(750)[k]),1e-9)
+    near(read(1300)[k],read(1250)[k]+.1*(read(1750)[k]-read(1250)[k]),1e-9)
+    assert.equal(read(0)[k],read(250)[k])
+    assert.equal(read(2999)[k],read(2750)[k])
+  }
+  assert.equal(read(999).lift.count,0);assert.equal(read(1000).lift.count,1)
+})
+
+test("optional decode never occupies the regular queue and a failed lane is retried after cooldown",async t=>{
+  const file="package.json",raw=()=>le(older),starts=[]
+  let time=1000, warnings=0
+  const pending=[]
+  const get=fromFile.createScores(async()=>raw(),()=>warnings++,{
+    now:()=>time,readBands:async file=>{starts.push(file);return new Promise((resolve,reject)=>pending.push({resolve,reject}))}
+  })
+  t.after(()=>pending.forEach(x=>x.reject(Error("fixture cleanup"))))
+  const original=await get("one",file)
+  assert.equal(original.bands,undefined)
+  await eventually(()=>pending.length)
+  for(let i=0;i<10;i++)assert.equal((await get("other-"+i,file)).bands,undefined)
+  assert.equal(starts.length,1)
+  pending[0].reject(Error("temporary"))
+  await eventually(()=>warnings)
+  for(let i=0;i<12;i++)await get("one",file)
+  assert.equal(starts.length,1,"polls cannot hammer a broken optional decoder")
+  time+=15000
+  assert.equal((await get("one",file)).bands,undefined)
+  await eventually(()=>pending.length===2)
+  pending[1].resolve(le(spectra(24000,t=>stepped(300,t))))
+  const final=await eventually(async()=>{const s=await get("one",file);return s.bands?s:null})
+  assert.deepEqual(final.arc,original.arc)
+  assert.equal(starts.length,2)
+})
+
+test("an old optional decode cannot poison the cached sheet for rewritten media",async t=>{
+  const dir=await mkdtemp(join(tmpdir(),"jj-band-rewrite-"))
+  t.after(()=>rm(dir,{recursive:true,force:true}))
+  const file=join(dir,"fixture"), oldRaw=le(older), newRaw=le(new Int16Array(8000))
+  await writeFile(file,"old")
+  const jobs=[]
+  let changed=false,warned=0
+  const get=fromFile.createScores(async()=>changed?newRaw.slice():oldRaw.slice(),()=>warned++,{
+    readBands:async()=>new Promise(resolve=>jobs.push(resolve))
+  })
+  const before=await get("changed",file,oldRaw.slice(),recording)
+  assert.equal(before.bands,undefined)
+  await eventually(()=>jobs.length)
+  await writeFile(file,"replacement-wider")
+  changed=true
+  const current=await get("changed",file,newRaw.slice(),recording)
+  assert.equal(current.durationMs,1000)
+  jobs[0](le(spectra(24000,t=>stepped(300,t))))
+  await eventually(()=>warned)
+  assert.equal((await get("changed",file)).bands,undefined)
+  await eventually(()=>jobs.length===2)
+  jobs[1](Buffer.alloc(48000))
+  const latest=await eventually(async()=>{const s=await get("changed",file);return s.bands?s:null})
+  assert.deepEqual(latest.bands,[[0,0,0,0],[0,0,0,0]])
+  assert.equal(latest.durationMs,1000)
+})
+
+test("the first score finishes while a deferred optional decoder is still held",async()=>{
+  let held,seen=false
+  const get=fromFile.createScores(async()=>le(older),()=>{},{
+    readBands:()=>new Promise(resolve=>held=resolve)
+  })
+  const scorePromise=get("cold","package.json").then(s=>{seen=true;return s})
+  await eventually(()=>held)
+  const published=seen
+  held(le(spectra(24000,t=>stepped(60,t))))
+  await scorePromise
+  assert.equal(published,true,"a deferred optional decoder may not delay the base score")
 })

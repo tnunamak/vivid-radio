@@ -29,29 +29,37 @@ export function liveDirection(load:Load, encounter?:"passage"|"eclipse"|"migrati
     read=null
     const token=++serial
     if (!id) return
-    async function attempt(canRetry:boolean){
+    const refetchDelays=[15000,30000,60000]
+    function later(next:number){
+      const ms=refetchDelays[next]
+      if(ms===undefined)return
+      retry=timer.set(()=>{if(token===serial){retry=undefined;void attempt(next+1)}},ms)
+      const handle=retry as {unref?:()=>void}|undefined
+      handle?.unref?.()
+    }
+    async function attempt(attempts:number){
       let result:Response|null
       try{result=await load(id)}catch{result=null}
       if(token!==serial)return
       if(!result){
-        if(canRetry){
-          retry=timer.set(()=>{if(token===serial){retry=undefined;void attempt(false)}},15000)
-          const handle=retry as {unref?:()=>void}|undefined
-          handle?.unref?.()
-        }
+        if(sheet||attempts===0)later(attempts)
         return
       }
-      if(result.id!==id||result.sheet?.version!==1)return
+      if(result.id!==id||result.sheet?.version!==1){if(sheet)later(attempts);return}
       try {
         const {sheet:candidate}=readScore(result.sheet)
+        // An enrichment poll may fail or return the same base again. Keep
+        // the usable original score live until the complete sheet arrives.
+        if(sheet&&!candidate.bands){later(attempts);return}
         const reading=reader(candidate)
         if(encounter==="migration"){arc=composeArc(candidate.arc);plan=arrange(candidate)}
         momentsFor(candidate)
         sheet=candidate
         read=reading
-      } catch { /* Audio and the real-time detector remain independent. */ }
+        if(!candidate.bands&&candidate.arc?.length)later(attempts)
+      } catch { if(sheet)later(attempts) /* Audio and the real-time detector remain independent. */ }
     }
-    await attempt(true)
+    await attempt(0)
   }
   function sample(id:string, seconds:number, manual:boolean) {
     if (!sheet || id!==requested || !Number.isFinite(seconds) || seconds<0) return null

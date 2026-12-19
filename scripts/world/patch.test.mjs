@@ -203,14 +203,14 @@ test("a level eases across source changes, but legacy passes every filtered band
   sample.bass=.88
   step(sample,live(),1/60,out)
   assert.equal(out.pace.source,"bass")
-  within(out.pace.value,.22+(.88-.22)*(-Math.expm1(-.1)),1e-9)
+  within(out.pace.value,.22+(.88-.22)*(1/15),1e-9)
   step(sample,live(),1/60,out)
   assert.ok(out.pace.value>.22&&out.pace.value<.88)
   for(let i=0;i<300;i++)step(sample,live(),1/60,out)
   assert.equal(out.pace.value,.88)
   step(null,live(),1/60,out)
   assert.equal(out.pace.source,"live.bass")
-  within(out.pace.value,.88+(.22-.88)*(-Math.expm1(-.1)),1e-9)
+  within(out.pace.value,.88+(.22-.88)*(1/15),1e-9)
   step(null,live(),1/60,out)
   assert.ok(out.pace.value>.22&&out.pace.value<.88)
   for(let tick=0;tick<600;tick++){
@@ -275,7 +275,7 @@ test("a prepared attack decays from its normalized strength at the audio playhea
   assert.equal(out["jellyfish.bellBeat"].value,.42)
   step(null,live({accent:.91}),1/60,out)
   assert.equal(out["jellyfish.bellBeat"].source,"live.accent")
-  within(out["jellyfish.bellBeat"].value,.42+(.91-.42)*(-Math.expm1(-.1)),1e-9)
+  within(out["jellyfish.bellBeat"].value,.42+(.91-.42)*(1/15),1e-9)
   step(null,live({accent:.91}),1/60,out)
   assert.ok(out["jellyfish.bellBeat"].value>.42&&out["jellyfish.bellBeat"].value<.91)
 })
@@ -419,4 +419,24 @@ test("lazy handoff copies sampled history, not the old drive or its projector",(
   assert.equal(incoming.arbor.sample(1.02).count,1)
   modern(null,live({pulse:.9,beat:true,count:2,time:1.02}),.02,incoming)
   assert.equal(incoming.arbor.sample(1.02).count,1,"where no bar exists, the new table does not invent another pulse")
+})
+
+test("a chase ends within a quarter second and another recording hands off the same prepared source",()=>{
+  const out=blank(),step=play(DEFAULT)
+  const mk=(id,k)=>reader(score(id,1000,[],[[20,0,0,0],[80,0,0,0]],{bands:[[k,k,k,k],[k,k,k,k]]}))
+  const a=mk("a",70), b=mk("b",100)
+  const r=a(500)
+  step(null,live(),.02,out)
+  for(let i=0;i<30;i++){
+    r.kickLevel=i%2
+    step(r,live(),.02,out)
+    if(i>=12)within(out["weather.low"].value,.26+.67*r.kickLevel,1e-12)
+  }
+  const before=out["weather.low"].value
+  const next=b(500);next.kickLevel=.2
+  step(next,live({reset:true}),.02,out)
+  assert.equal(out["weather.low"].source,"prepared.bass")
+  assert.equal(out["weather.low"].value,before)
+  step(next,live(),.25,out)
+  within(out["weather.low"].value,.26+.67*.2,1e-12)
 })

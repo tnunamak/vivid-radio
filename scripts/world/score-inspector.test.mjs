@@ -113,7 +113,7 @@ test("the inspector retains score lanes and names only malformed optional parts"
   assert.deepEqual(readScore(base).dropped,[])
   const fitted=fitScoreCurves(base,reader(base))
   assert.deepEqual(fitted[0].slice(6),[0,0,0,1],"band levels are plotted apart from arc and tone")
-  assert.deepEqual(fitted[1].slice(6),[1,1,1,0])
+  assert.deepEqual(fitted[1].slice(6),[.25,.5,.5,.5])
   const old=score(recording,duration,lifts,arc,{tone,pulse,hits})
   assert.deepEqual(fitScoreCurves(old,reader(old))[0].slice(6),[null,null,null,null])
   assert.doesNotMatch(scoreStatus(base,[]),/omitted/)

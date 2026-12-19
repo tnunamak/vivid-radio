@@ -20,6 +20,7 @@ function decode(file, rate = 8000) {
 // The slack covers the object keys, digest, and outer formatting.
 const MAX_PULSE_BYTES = 6000 * ((7 + 10) + (4 + 10)) + 1024;
 const MAX_WAITING = 8;
+const BAND_RETRY_MS = 15000;
 
 const spawnWorker = (file,options) => new Worker(file,options);
 const workerLimitMs = 45000;
@@ -83,12 +84,12 @@ async function fileDigest(file) {
   return hash.digest("hex");
 }
 
-function createScores(read = decode, warn = console.warn, {workerFactory=spawnWorker,limitMs=workerLimitMs,readBands=read===decode?decode:null}={}) {
+function createScores(read = decode, warn = console.warn, {workerFactory=spawnWorker,limitMs=workerLimitMs,readBands=read===decode?decode:null,now=Date.now,awaitBands=false}={}) {
   // Concurrent listeners share a decode; a changed sidecar must never reuse
   // a cached pulse (including the cached absence of one).
   const cache = new Map(), pending = new Map(), warned = new Set();
   const waiting = [];
-  let active = false;
+  let active = false, bandsActive = false;
   function drain(){
     if(active||!waiting.length)return;
     active=true;
@@ -101,30 +102,41 @@ function createScores(read = decode, warn = console.warn, {workerFactory=spawnWo
     warned.add(key);
     try { warn("[jam] score:",error.message); } catch { /* warnings cannot affect playback */ }
   }
+  // One optional extra decoder, without using any of the original score's
+  // waiting places. Busy requests still receive the sheet and may ask again.
+  function offerBands(key,entry,file,size,mtimeMs){
+    if(!readBands||bandsActive||entry.sheet.bands||entry.retryAt>now())return;
+    bandsActive=true;
+    const original=entry.sheet;
+    entry.bandTask=(async()=>{
+      try {
+        const {BAND_SAMPLE_RATE}=await import("./runtime/world/core/arc.mjs");
+        const {attachBandLevels}=await import("./runtime/world/core/score.mjs");
+        const bands=await analyzeOffThread(await readBands(file,BAND_SAMPLE_RATE),undefined,workerFactory,limitMs,original.durationMs);
+        const after=await fs.promises.stat(file);
+        if(after.size!==size||after.mtimeMs!==mtimeMs)throw RangeError("Recording changed during band analysis");
+        if(cache.get(key)===entry)entry.sheet=attachBandLevels(original,bands);
+      } catch(error) { entry.retryAt=now()+BAND_RETRY_MS;warnOnce(key+"/bands",error); }
+      finally { bandsActive=false; }
+    })();
+  }
   async function scoreFile(id,file,pcm,pcmSha256) {
     const {size,mtimeMs} = await fs.promises.stat(file);
     const sidecar = await pulseSidecar(file);
     const key = [id,path.basename(file),size,mtimeMs,sidecar.key].join("/");
-    if (cache.has(key)) return cache.get(key);
+    const stored=cache.get(key);
+    if(stored){
+      offerBands(key,stored,file,size,mtimeMs);
+      return stored;
+    }
     if (pending.has(key)) return pending.get(key);
     if (waiting.length >= MAX_WAITING) return null;
     // Keep mastering PCM only when this job takes the idle lane. Neither
     // the queued closure nor a suspended caller needs to retain it.
     if(active||waiting.length){pcm=undefined;pcmSha256=undefined;}
     const run = async () => {
-      const {attachPulse,attachBandLevels} = await import("./runtime/world/core/score.mjs");
+      const {attachPulse} = await import("./runtime/world/core/score.mjs");
       let sheet = await analyzeOffThread(pcm || await read(file),pcmSha256,workerFactory,limitMs);
-      if(readBands){
-        try {
-          // Sequential and independent: the original 8 kHz worker has already
-          // finished. Extra PCM never reaches its arc, tone, hits or lift detector.
-          const {BAND_SAMPLE_RATE}=await import("./runtime/world/core/arc.mjs");
-          const bands=await analyzeOffThread(await readBands(file,BAND_SAMPLE_RATE),undefined,workerFactory,limitMs,sheet.durationMs);
-          const after=await fs.promises.stat(file);
-          if(after.size!==size||after.mtimeMs!==mtimeMs)throw RangeError("Recording changed during band analysis");
-          sheet=attachBandLevels(sheet,bands);
-        } catch(error) { warnOnce(key+"/bands",error); }
-      }
       if (sidecar.error) warnOnce(key,sidecar.error);
       else if (sidecar.raw) {
         try {
@@ -136,15 +148,22 @@ function createScores(read = decode, warn = console.warn, {workerFactory=spawnWo
         } catch (error) { warnOnce(key,error); }
       }
       if (cache.size >= 256) cache.delete(cache.keys().next().value);
-      cache.set(key,sheet);
-      return sheet;
+      const entry={sheet,retryAt:0,bandTask:undefined};
+      cache.set(key,entry);
+      offerBands(key,entry,file,size,mtimeMs);
+      return entry;
     };
     const task = new Promise((resolve,reject)=>{waiting.push({run,resolve,reject});});
     pending.set(key,task);
     drain();
     return task.finally(()=>pending.delete(key));
   }
-  const get = (id,file,pcm,pcmSha256) => scoreFile(id,file,pcm,pcmSha256).catch(error=>{
+  const get = (id,file,pcm,pcmSha256) => scoreFile(id,file,pcm,pcmSha256).then(async entry=>{
+    // Offline tapes pin the complete analysis instead of relying on network
+    // timing. The live score route and mastering prewarmer never wait.
+    if(awaitBands&&entry)await entry.bandTask;
+    return entry?.sheet??null;
+  }).catch(error=>{
     warnOnce(id+"/decode",error);return null;
   });
   // How many requests wait behind the active one; tests wait on it instead of on time.

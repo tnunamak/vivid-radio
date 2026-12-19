@@ -1,4 +1,4 @@
-import type {Hit,Near,Reading,VoiceReading} from "./reading.mjs"
+import {readingRecording,type Hit,type Near,type Reading,type VoiceReading} from "./reading.mjs"
 
 // A direct drive follows its source without smoothing, except as availability
 // changes. It holds during pause and rests under reduced motion.
@@ -347,7 +347,7 @@ for(const drive of Object.values(rest)){
 export const REST:Readonly<DriveFrame>=Object.freeze(rest)
 
 const LOCK_EASE_PER_SECOND=10
-const LEVEL_EASE_PER_SECOND=6
+const LEVEL_SWITCH_SECONDS=.25
 const turns=(n:number,period:number)=>((n%period)+period)%period
 const within=(x:number)=>Math.max(0,Math.min(1,x))
 const SUPPORT_FLOOR=.125, SUPPORT_RANGE=.375, SUPPORT_EASE_PER_SECOND=2
@@ -415,7 +415,7 @@ function validEvent(sample:Near):boolean{
 }
 type Input={name:string,source:Source,count:number,valid:boolean,crossed:boolean}
 type Resolved={id:string,spec:Drive,row:PatchRow|undefined,inputs:readonly Input[],
-  direct:boolean,bars:boolean,levelEasing:boolean,seen:boolean,duck:number,decay:number,morph:number,start:number,startWeight:number,unscaled:number,lastEventSource:string|null}
+  direct:boolean,bars:boolean,levelEaseLeft:number,seen:boolean,duck:number,decay:number,morph:number,start:number,startWeight:number,unscaled:number,lastEventSource:string|null}
 export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIVES as unknown as D):
   (reading:Reading|null,live:LiveSignals|null,dt:number,out:DriveFrame<D>,cue?:Cue|null,voice?:VoiceReading|null)=>DriveFrame<D>{
   const checked=check(patch,drives)
@@ -432,10 +432,12 @@ export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIV
     const row=rows.get(id)
     const bars=spec.kind==="cycle"&&Boolean(row)&&(row as CycleRow).sizes.every(size=>size==="bar"||size==="two-bars")
     return {id,spec,row,inputs:row?.from.map(name=>({name,source:sources[name]!,count:0,valid:false,crossed:false}))??[],
-      direct:spec.direct===true,bars,levelEasing:false,seen:false,duck:row?.duck??0,decay:row&&"decay" in row?row.decay:0,morph:1,start:spec.rest,startWeight:0,unscaled:spec.rest,lastEventSource:null}
+      direct:spec.direct===true,bars,levelEaseLeft:0,seen:false,duck:row?.duck??0,decay:row&&"decay" in row?row.decay:0,morph:1,start:spec.rest,startWeight:0,unscaled:spec.rest,lastEventSource:null}
   })
-  let clock=0,observedClock=false,support=1
+  let clock=0,observedClock=false,support=1,recording:string|undefined
   return (reading,live,dt,out,cue=null,voice=null)=>{
+    const nextRecording=readingRecording(reading),songChanged=nextRecording!==undefined&&recording!==undefined&&nextRecording!==recording
+    if(nextRecording!==undefined)recording=nextRecording
     const targetFrame=out as Record<string,DriveValue>
     const stepTime=Math.max(0,Number.isFinite(dt)?dt:0)
     const previousClock=clock
@@ -575,15 +577,16 @@ export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIV
           value=eventStrength(event)*(source.gain??1)*(source.supported?support:1)*Math.exp(-link.decay*event.since)
         }
         const switched=(link.seen||previous!==null)&&previous!==name
-        if(!link.row||live?.reset)link.levelEasing=false
-        else if(switched)link.levelEasing=true
-        if(link.levelEasing){
-          // Only the first replacement of the already displayed boot frame
-          // holds exactly; subsequent source switches spend this tick's time.
+        // Compare recordings, not reset (which is also emitted on seeks).
+        if(!link.row||legacy||(live?.reset&&!songChanged))link.levelEaseLeft=0
+        else if(switched||songChanged&&link.seen&&source?.kind==="level"&&!name?.startsWith("live."))
+          link.levelEaseLeft=LEVEL_SWITCH_SECONDS
+        if(link.levelEaseLeft>0 && !link.direct){
           const prior=link.seen?link.unscaled:drive.value
-          link.unscaled=prior+(value-prior)*(-Math.expm1(-(boot?0:stepTime)*LEVEL_EASE_PER_SECOND))
-          if(Math.abs(value-link.unscaled)<1e-6){link.unscaled=value;link.levelEasing=false}
-        }else link.unscaled=value
+          const spend=boot||live?.reset?0:Math.min(stepTime,link.levelEaseLeft)
+          link.unscaled=spend===link.levelEaseLeft?value:prior+(value-prior)*(spend/link.levelEaseLeft)
+          link.levelEaseLeft-=spend
+        }else {link.unscaled=value;link.levelEaseLeft=0}
         drive.value=link.unscaled*gain
         drive.known=sample!==null
       }
