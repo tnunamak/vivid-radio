@@ -433,6 +433,23 @@ test("measured levels retime a rise before bar and cue placement, with exact old
   assert.deepEqual(risesOf({...sheet,steps:{...steps,up:{at:[12000],size:[255]}}}),old)
 })
 
+test("a rise lands where the song arrives at its level, not on a pickup before it",()=>{
+  const none={at:[],size:[]}
+  // Loud music stops. A quiet pickup sounds for a second and a half, and then the song comes in.
+  const pickup=long([...run(20,255),...run(2,0),...run(3,170),...run(28,255)])
+  assert.deepEqual(risesOf({...pickup,steps:{up:{at:[11100,12520],size:[120,34]},down:{at:[10000],size:[255]}}}).map(r=>r.at),[12520])
+  // With no measured step at the arrival, the entry keeps where its sound begins.
+  assert.deepEqual(risesOf({...pickup,steps:{up:{at:[11100],size:[120]},down:none}}).map(r=>r.at),[11100])
+  // Faint music steps to a first stage for a second, and then to the full sound. The first step is the larger one.
+  const staged=long([...run(20,60),...run(2,180),...run(28,255)])
+  assert.deepEqual(risesOf({...staged,steps:{up:{at:[10100,11020],size:[60,28]},down:none}}).map(r=>r.at),[11020])
+  // A first stage close to the level that follows is the entrance, and a later small step does not take it.
+  const close=long([...run(12,0),...run(2,220),...run(28,255)])
+  assert.deepEqual(risesOf({...close,steps:{up:{at:[6100,7050],size:[100,12]},down:none}}).map(r=>r.at),[6100])
+  // Without the measured steps nothing moves.
+  for(const sheet of [pickup,staged,close])assert.deepEqual(risesOf({...sheet,steps:{up:none,down:none}}),risesOf(sheet))
+})
+
 test("measured returns from silence cannot land before their sounding slice",()=>{
   const sheet={...long([...run(12,0),...run(28,255)]),hits:hits([6170])}
   assert.equal(risesOf(sheet)[0].at,6170)
