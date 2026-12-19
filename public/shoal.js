@@ -33,8 +33,7 @@ window.createShoal = function(THREE, animals, simulate=createSwimmers, lead=null
         ? b.radius*SOLO_LIFT_RADII*Math.max(0,Math.min(1,swell.value)) : 0;
       j.group.position.set(b.x,b.y+lift,b.z);
       const control=j===selected;
-      const half=17+5*(b.seed%3);
-      j.range=control?1:1-THREE.MathUtils.smoothstep(Math.max(Math.abs(b.x),Math.abs(b.y),Math.abs(b.z)),half-6,half-.5);
+      j.range=control?1:sim.shown(b);
       dir.set(b.vx,b.vy,b.vz);
       if(control && look || dir.lengthSq()>.025){
         if(control && look)dir.set(0,0,-1).applyQuaternion(look);

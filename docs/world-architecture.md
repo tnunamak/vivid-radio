@@ -53,7 +53,7 @@ Change anatomy, shading, trail deformation and local light in [the jellyfish rig
 
 A strong onset after a quiet interval or a group reaction can start a local call. A swimmer that receives it lights up, kicks away and passes it to close neighbours. Recovery stops loops. A wide gap stops propagation. The pilot has right of way and reduced motion clears the response. This is a local effect of the shared signal. People who have flown to different positions need not see identical chains.
 
-The school snapshot includes a transfer in progress. Tests round-trip through JSON, compare subsequent contacts and transfer to another swimmer. The caller still owns the origin, velocity, music input and command stream. This checkpoint does not cover terrain, camera, moth, whale or the whole flight. At the current population cap of 34, all-pairs separation has at most 561 pairs. Profile a spatial index before substantially increasing that cap.
+The school snapshot includes a transfer in progress and the way the followed swimmer was last going. It leaves out a neighbour signal in flight and the timing of the lead's solo stroke, so a restore in the middle of either does not replay it. Tests round-trip through JSON, compare subsequent contacts and transfer to another swimmer. The caller still owns the origin, velocity, music input and command stream. This checkpoint does not cover terrain, camera, moth, whale or the whole flight. At the current population cap of 34, all-pairs separation has at most 561 pairs. Profile a spatial index before substantially increasing that cap.
 
 ## The dimensions to scale
 
