@@ -3,6 +3,7 @@
 export type Slice=readonly [number,number,number,number]
 export type Tone=readonly [number,number]
 const unit=(v:number)=>Math.max(0,Math.min(1,v))
+export const ARC_LEVEL_DB_SPAN=45
 export function traceBands(pcm:Int16Array):{arc:readonly Slice[],tone:readonly Tone[]}{
   const arc:Slice[]=[],tone:Tone[]=[]
   const size=1024, window=new Float64Array(size)
@@ -30,7 +31,7 @@ export function traceBands(pcm:Int16Array):{arc:readonly Slice[],tone:readonly T
         onsets+=Math.max(0,block-last*present/400)
       }
     }
-    const level=unit((10*Math.log10(sum/n+1e-10)+52)/45)
+    const level=unit((10*Math.log10(sum/n+1e-10)+52)/ARC_LEVEL_DB_SPAN)
     pitches.fill(0)
     let total=0,change=0,weighted=0
     if(level>.05){

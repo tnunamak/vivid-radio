@@ -143,7 +143,10 @@ function createMusicFrame() {
       cycles:["tap","two-taps","bar","two-bars"].map(id=>({id,phase:0,period:0,taps:0}))},
     "motes.stir":{source:null,known:false,value:0},"lead.height":{source:null,known:false,value:0},
     "migration.spacing":{source:null,known:false,value:0},"rest.duck":{source:null,known:false,value:0},
-    "orchard.sap":{source:null,known:false,value:0}};
+    "orchard.sap":{source:null,known:false,value:0},
+    "soloist.arrive":{source:null,part:null,count:0,fresh:false,since:Infinity,until:Infinity,strength:0},
+    "soloist.swell":{source:null,known:false,value:0},"company.presence":{source:null,known:false,value:1},
+    "place.turn":{source:null,count:0,fresh:false,since:Infinity,until:Infinity,strength:0}};
   // Deliberately static: these live readings are available before import
   // settles. Orchard release rests until a table can supply it.
   /** @type {[string,string,string][]} */

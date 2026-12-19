@@ -856,17 +856,19 @@ async function mountWorld(player, host = {}) {
   const patchCue=createPatchCue();
   let strokeLoad, strokeStep, driveOut, readingOut, tickReading=null, driveDt=0, previousDrives=null, tickRecording="";
   let heardFilter, readVoice, voiceTimings, voiceAt, tickVoice=null;
-  const bindDrives=live=>strokeStep?strokeStep(tickReading,live,driveDt,driveOut,patchCue.read(tickRecording,live),tickVoice):null;
+  let buildCast, castAt, castSource, castTrack, castTimings, castLyrics, tickCast=null;
+  const bindDrives=live=>strokeStep?strokeStep(tickReading,live,driveDt,driveOut,patchCue.read(tickRecording,live),tickVoice,tickCast):null;
   async function setStrokePatch(variant) {
     try {
-      strokeLoad ??= Promise.all([import("/api/direction-v1/patch.mjs"),import("/api/direction-v1/reading.mjs")]);
-      const [patch,reading]=await strokeLoad;
+      strokeLoad ??= Promise.all([import("/api/direction-v1/patch.mjs"),import("/api/direction-v1/reading.mjs"),import("/api/direction-v1/cast.mjs")]);
+      const [patch,reading,company]=await strokeLoad;
       strokeStep=patch.play(patch.patchFor(variant));
       const next=patch.blank();
       if(previousDrives)carryBootDrives(next,previousDrives,(target,source)=>patch.carryLandmark?.(variant,target,source));
       driveOut=next;
       readingOut??=reading.blank();
       readVoice=reading.voiceReader;
+      buildCast=company.cast;
       if(!heardFilter&&!host.input)import("/api/direction-v1/heard.mjs").then(module=>{heardFilter=module.heardDelay;}).catch(()=>{});
       return true;
     } catch {
@@ -897,7 +899,7 @@ async function mountWorld(player, host = {}) {
           try {
             const [{readScore},{steadyBars}]=sectionReader;
             const {sheet}=readScore(result.sheet), pulse=sheet.pulse;
-            sectionScore={id:key,lifts:sheet.lifts,
+            sectionScore={id:key,sheet,lifts:sheet.lifts,
               bars:pulse?steadyBars(pulse.bars,pulse.beats.length).map(i=>pulse.beats[i]):[]};
           } catch { /* Weather keeps its lyric-only timing. */ }
         }
@@ -966,6 +968,12 @@ async function mountWorld(player, host = {}) {
       voiceTimings=timings;
       voiceAt=Array.isArray(timings)?readVoice(timings):null;
     }
+    const sectionInput=(host.input?host.castScore:sectionScore);
+    const castInput=sectionInput?.id===track?.id?sectionInput:null;
+    if(buildCast&&(castSource!==castInput||castTrack!==track?.id||castTimings!==timings||castLyrics!==track?.lyrics)){
+      castSource=castInput;castTrack=track?.id;castTimings=timings;castLyrics=track?.lyrics;
+      castAt=castInput?buildCast(castInput.sheet,timings,window.vividWeather.profile(track,castInput).sections):null;
+    }
     if (!host.input) sampleBands();
     const hits=host.input?null:rhythm.update(analyser,a,dt*steps,playing && !reduced,trackKey);
     for(let i=0;i<steps;i++){
@@ -978,6 +986,7 @@ async function mountWorld(player, host = {}) {
         : null;
       tickReading=reading??null;
       tickVoice=playing&&!reduced&&recording&&recording===track?.id?voiceAt?.(scoreTime)??null:null;
+      tickCast=playing&&!reduced&&recording===castTrack?castAt?.(scoreTime*1000,tickReading)??null:null;
       tickRecording=recording;
       driveDt=dt;
       const music=sampleMusic(recorded?airingKey(track):trackKey,recorded?.time??a,dt,playing,reduced,recorded?.bands??bands,signal,bindDrives,recording);
@@ -1142,7 +1151,7 @@ async function mountWorld(player, host = {}) {
     crossing = reduced ? 1 : Math.min(1, crossing + dt/3.6);
     voyage.transition(targetGroup.position,crossing,toHue);
     weather.update({track,t,dt,playing,reduced,music,camera,scene,tier,time:scoreTime,
-      sectionCues:sectionScore?.id===track?.id?sectionScore:null,
+      sectionCues:(host.input?host.castScore:sectionScore)?.id===track?.id?(host.input?host.castScore:sectionScore):null,
       progress:track?.durationSec?scoreTime/track.durationSec:undefined});
     postMat.uniforms.uArc.value.set(arc?.intimacy??0,arc?.build??0,arc?.after??0,
       (intent?.migration?.release??0)*.8+(arc?.harmonic??0)*.28);

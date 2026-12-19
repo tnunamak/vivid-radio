@@ -1,4 +1,5 @@
 import {readingRecording,type Hit,type Near,type Reading,type VoiceReading} from "./reading.mjs"
+import type {Cast,Lead} from "./cast.mjs"
 
 // A direct drive follows its source without smoothing, except as availability
 // changes. It holds during pause and rests under reduced motion.
@@ -31,6 +32,8 @@ export const DRIVES=Object.freeze({
   arbor:declare("event","motion"), cetacean:declare("event","motion"), pollinator:declare("event","motion"), pace:declare("level","motion"),
   ...meanings,"swimmers.relay":declare("event","motion"),
   "shoal.breath":declare("cycle","motion",{direct:true}), "motes.stir":declare("level","motion",{direct:true}), "lead.height":declare("level","motion",{direct:true}),
+  "soloist.arrive":declare("event","motion",{pulse:true}), "soloist.swell":declare("level","motion"),
+  "company.presence":Object.freeze({...declare("level","motion"),rest:1}), "place.turn":declare("event","motion"),
   "migration.spacing":declare("level","motion",{direct:true}), "rest.duck":declare("level","motion")
 })
 
@@ -39,9 +42,9 @@ export type LiveSignals=Readonly<{
   level?:number,swell?:number,snare?:number,relay?:boolean,relayCount?:number,reduced?:boolean,playing?:boolean,time?:number
 }>
 export type Cue=Readonly<{gather:number,release:number,hush:number,peak:number}>
-type ReadSource<T>=(reading:Reading|null,live:LiveSignals|null,cue:Cue|null,voice:VoiceReading|null)=>T|null
+type ReadSource<T>=(reading:Reading|null,live:LiveSignals|null,cue:Cue|null,voice:VoiceReading|null,company:Cast|null)=>T|null
 type Source=Readonly<{kind:"cycle",read:ReadSource<Reading>}|
-  {kind:"event",read:ReadSource<Near|LiveSignals>,live?:"accent"|"pulse"|"relay",gain?:number,supported?:boolean}|{kind:"level",read:ReadSource<number>}>
+  {kind:"event",read:ReadSource<Near|LiveSignals>,live?:"accent"|"pulse"|"relay",gain?:number,supported?:boolean,signed?:boolean}|{kind:"level",read:ReadSource<number>}>
 const event=(read:ReadSource<Near>,supported=false)=>Object.freeze({kind:"event",read,supported} as const)
 const level=(read:ReadSource<number>)=>Object.freeze({kind:"level",read} as const)
 // A prepared level runs from the song's quietest to its loudest passage. The
@@ -62,7 +65,7 @@ const hasBar=(reading:Reading|null)=>{
 }
 const played=(reading:Reading|null)=>reading?.played!==false&&reading?.oneShot===undefined
 const hit=(reading:Hit|undefined)=>reading&&(Number.isFinite(reading.since)||Number.isFinite(reading.until))?reading:null
-export const SOURCES=Object.freeze({
+const readers=Object.freeze({
   cycle:Object.freeze({kind:"cycle",read:(r:Reading|null)=>r?.tap&&r.beat&&r.tempo>0?r:null} as const),
   tap:event(r=>steady(r)?r!.tap:null,true),
   "played.tap":event(r=>played(r)&&steady(r)?r!.tap:null,true),
@@ -77,6 +80,10 @@ export const SOURCES=Object.freeze({
   mid:event(r=>hit(r?.mid)),
   lift:event(r=>hit(r?.lift)),
   voice:level((_r,_l,_c,voice)=>voice?.level??null),
+  "lead.event":event((_r,_l,_c,_v,cast)=>cast?.leadEvent??null),
+  "lead.swell":level((_r,_l,_c,_v,cast)=>cast?.swell??null),
+  presence:level((_r,_l,_c,_v,cast)=>cast?.presence??null),
+  place:Object.freeze({kind:"event",signed:true,read:(_r:Reading|null,_l:LiveSignals|null,_c:Cue|null,_v:VoiceReading|null,cast:Cast|null)=>cast?.place??null} as const),
   "voice.line":event((_r,_l,_c,voice)=>voice?.line??null),
   "live.beat":Object.freeze({kind:"event",live:"accent",read:(_r:Reading|null,l:LiveSignals|null)=>l} as const),
   "live.pulse":Object.freeze({kind:"event",live:"pulse",read:(_r:Reading|null,l:LiveSignals|null)=>l} as const),
@@ -99,11 +106,35 @@ export const SOURCES=Object.freeze({
   "prepared.energy":standIn(r=>r.level,.29,.65),
 } satisfies Readonly<Record<string,Source>>)
 
+const PARTS=["pulse","low","line","voice","air","song"] as const
+const RUNGS=["note","pulse","bar","phrase","section","song","level"] as const
+type Part=typeof PARTS[number]
+type Rung=typeof RUNGS[number]
+const sourceMusic={
+  cycle:["pulse","pulse"],tap:["pulse","pulse"],"played.tap":["pulse","pulse"],"played.bar":["pulse","bar"],
+  lead:["line","note"],"played.cycle":["pulse","pulse"],"lead.stroke":["line","note"],bar:["pulse","bar"],
+  low:["low","note"],"low.accent":["low","note"],mid:["line","note"],lift:["song","section"],
+  voice:["voice","level"],"voice.line":["voice","phrase"],
+  "lead.event":["song","phrase"],"lead.swell":["song","level"],presence:["song","level"],place:["song","section"],
+  "live.beat":["pulse","pulse"],"live.pulse":["pulse","pulse"],"live.drop":["pulse","pulse"],
+  "live.slow":["song","level"],"live.texture":["air","level"],"live.swell":["song","level"],"live.snare":["pulse","level"],
+  "live.accent":["pulse","level"],"live.wakeAccent":["pulse","level"],"live.kick":["low","level"],
+  "cue.gather":["song","level"],"cue.release":["song","level"],"cue.hush":["song","level"],"cue.peak":["song","level"],
+  level:["song","level"],bass:["low","level"],density:["song","level"],"register.slow":["line","level"],air:["air","level"],
+  "live.bass":["low","level"],"live.mid":["line","level"],"live.air":["air","level"],"live.energy":["song","level"],
+  "prepared.bass":["low","level"],"prepared.air":["air","level"],"prepared.energy":["song","level"]
+} as const satisfies Record<keyof typeof readers,readonly [Part,Rung]>
+type TaggedSource=Source&Readonly<{part:Part,rung:Rung}>
+export const SOURCES=Object.freeze(Object.fromEntries(Object.entries(readers).map(([name,source])=>{
+  const [part,rung]=sourceMusic[name as keyof typeof readers]
+  return [name,Object.freeze({...source,part,rung})]
+})) as Readonly<Record<keyof typeof readers,TaggedSource>>)
+
 const CYCLE_IDS=["tap","two-taps","bar","two-bars"] as const
 export type CycleId=typeof CYCLE_IDS[number]
 export type Spread="canon"|"unison"
 type Link=Readonly<{drive:string,from:readonly (keyof typeof SOURCES)[],duck?:number}>
-type CycleRow=Link&Readonly<{sizes:readonly CycleId[],spread:Spread,land:number,pull:number}>
+type CycleRow=Link&Readonly<{sizes:readonly CycleId[],spread:Spread,land:number,pull:number,unison?:keyof typeof SOURCES}>
 type DecayRow=Link&Readonly<{decay:number}>
 export type PatchRow=Link|CycleRow|DecayRow
 export type Patch=readonly PatchRow[]
@@ -114,7 +145,7 @@ type LandmarkPulse={count:number,since:number,strength:number,level?:number}
 type LegacyLandmark={previous:number,last:number,count:number,strength:number}
 type PollLandmark=((time:number)=>LandmarkPulse)&{legacyState?:LegacyLandmark}
 type EventDrive=Fed&{since:number,until:number,count:number,fresh:boolean,strength:number,
-  eventCount?:number,eventAge?:number,eventStrength?:number,gain?:number,sample?:PollLandmark}
+  part?:Lead,eventCount?:number,eventAge?:number,eventStrength?:number,gain?:number,sample?:PollLandmark}
 type LevelDrive=Fed&{value:number,known:boolean,weight?:number}
 type DriveValue=CycleDrive|EventDrive|LevelDrive
 export type DriveFrame<D extends Drives=typeof DRIVES>={[K in keyof D]:
@@ -141,7 +172,7 @@ function isSize(value:unknown):value is CycleId{
   return typeof value==="string"&&(CYCLE_IDS as readonly string[]).includes(value)
 }
 const fraction=(x:unknown):x is number=>typeof x==="number"&&Number.isFinite(x)&&x>=0&&x<=1
-const sources:Readonly<Record<string,Source>>=SOURCES
+const sources:Readonly<Record<string,TaggedSource>>=SOURCES
 
 // The original migration glow is a brief audio accent in the wing and escort
 // lighting, not a second pulse in their motion. Preserve only those two legacy
@@ -176,6 +207,8 @@ export function check(patch:unknown,drives:Drives=DRIVES):Patch{
     const keys=spec.kind==="cycle"?["drive","from","sizes","spread","land","pull"]:
       hasDecay?["drive","from","decay"]:["drive","from"]
     if(hasDuck)keys.push("duck")
+    const hasUnison=Object.hasOwn(entry as object,"unison")
+    if(hasUnison&&spec.kind==="cycle")keys.push("unison")
     const row=plain(entry,keys,"patch row")
     const duck=row.duck
     if(hasDuck&&(!fraction(duck)||drive==="rest.duck"))throw RangeError("Invalid duck")
@@ -186,6 +219,7 @@ export function check(patch:unknown,drives:Drives=DRIVES):Patch{
     for(const id of from){
       if(typeof id!=="string"||!Object.hasOwn(sources,id))throw RangeError("Unknown source")
       const source=sources[id]!
+      if(!PARTS.includes(source.part)||!RUNGS.includes(source.rung))throw RangeError("Source must name a musical part and rung")
       const pulse=source.kind!=="level"||accentSources.has(id)
       hasPulse||=pulse
       if(spec.channel==="colour"&&pulse&&!(drive==="migration.glowAccent"&&migrationGlowFeeds.includes(id)))
@@ -203,19 +237,28 @@ export function check(patch:unknown,drives:Drives=DRIVES):Patch{
       throw RangeError("Invalid event-to-level decay")
     const link={drive,from:Object.freeze(from.slice()) as Link["from"],...(hasDuck?{duck:duck as number}:{})}
     if(spec.kind!=="cycle"){rows.push(Object.freeze(converts?{...link,decay:decay as number}:link));continue}
-    const {sizes,spread,land,pull}=row
+    const {sizes,spread,land,pull,unison}=row
+    if(hasUnison&&(typeof unison!=="string"||!Object.hasOwn(sources,unison)||sources[unison]?.kind!=="level"||
+       !PARTS.includes(sources[unison]!.part)||!RUNGS.includes(sources[unison]!.rung)))
+      throw RangeError("Cycle unison must use a level source")
     const bank=array(sizes,"cycle sizes",CYCLE_IDS.length)
     if((spread!=="canon"&&spread!=="unison")||!bank.length||
        !bank.every(isSize)||new Set(bank).size!==bank.length)throw RangeError("Invalid cycle")
     if(!fraction(land)||typeof pull!=="number"||!Number.isFinite(pull)||pull<=0||pull>60)
       throw RangeError("Invalid landing or pull")
-    rows.push(Object.freeze({...link,sizes:Object.freeze(bank.slice()),spread,land,pull}))
+    rows.push(Object.freeze({...link,sizes:Object.freeze(bank.slice()),spread,land,pull,...(hasUnison?{unison:unison as keyof typeof SOURCES}:{})}))
   }
   return Object.freeze(rows)
 }
 
 const stroke={drive:"stroke",from:["cycle"],sizes:CYCLE_IDS,spread:"canon",land:.28,pull:16}
-const noteStroke={...stroke,from:["played.cycle","lead.stroke"]}
+const noteStroke={...stroke,from:["played.cycle","lead.stroke"],unison:"cue.peak"}
+const company=[
+  {drive:"soloist.arrive",from:["lead.event","bar","tap"]},
+  {drive:"soloist.swell",from:["lead.swell","live.mid"]},
+  {drive:"company.presence",from:["presence"]},
+  {drive:"place.turn",from:["place"]}
+]
 const landmarks=["palace","orrery","arbor","cetacean","pollinator"] as const
 const ready=landmarks.map(drive=>({drive,from:["bar","tap","low","live.pulse"]}))
 const legacyLevels=(Object.keys(levels) as Meaning[]).map(drive=>({drive,from:[`live.${levels[drive][0]}`]}))
@@ -257,13 +300,13 @@ const playedEvents=(row:typeof oldCalm[number])=>{
   return {...row,from:row.from.flatMap(name=>name==="tap"?["played.tap","lead"]:name==="bar"?["played.bar"]:[name])}
 }
 export const BUSY=check([...oldCalm.map(playedEvents).map(row=>row.drive==="front"||(landmarks as readonly string[]).includes(row.drive)||
-  Object.hasOwn(accents,row.drive)?{...row,duck:LIFT_DUCK}:row),breath,stir,altitude,duck])
+  Object.hasOwn(accents,row.drive)?{...row,duck:LIFT_DUCK}:row),breath,stir,altitude,duck,...company])
 export const CALM=check([noteStroke,{drive:"front",from:["played.bar","lead","low","live.beat"],duck:LIFT_DUCK},
   ...landmarks.map(drive=>({drive,from:["played.bar","lead"],duck:LIFT_DUCK})),{drive:"pace",from:["bass","live.bass"]},
   ...songLevels.filter(row=>!Object.hasOwn(accents,row.drive)),
   {drive:"orchard.sap",from:["cue.release"]},
   {drive:"swimmers.relay",from:["played.tap","lead","low","live.drop"],duck:1},
-  {drive:"migration.spacing",from:["density"]},duck])
+  {drive:"migration.spacing",from:["density"]},duck,...company])
 export const DEFAULT=check([...CALM,{...breath,duck:1},stir,altitude])
 export const LEGACY=check([{drive:"front",from:["live.beat"]},...landmarks.map(drive=>({drive,from:["live.pulse"]})),
   {drive:"pace",from:["live.bass"]},...legacyLevels,{drive:"swimmers.relay",from:["live.drop"]}])
@@ -333,7 +376,8 @@ export function blank<D extends Drives=typeof DRIVES>(drives:D=DRIVES as unknown
       out[id]={source:null,lock:drive.rest,tempo:0,land:0,pull:0,spread:"unison",count:0,
         cycles:CYCLE_IDS.map(id=>({id,phase:0,period:0,taps:0}))}
     }else if(drive.kind==="event"){
-      const frame={source:null,since:Infinity,until:Infinity,count:0,fresh:false,strength:drive.rest}
+      const frame:EventDrive={source:null,since:Infinity,until:Infinity,count:0,fresh:false,strength:drive.rest}
+      if(id==="soloist.arrive")frame.part=null
       Object.defineProperties(frame,{
         eventCount:{value:0,writable:true},eventAge:{value:Infinity,writable:true},eventStrength:{value:0,writable:true}
       })
@@ -366,7 +410,7 @@ const SUPPORT_FLOOR=.125, SUPPORT_RANGE=.375, SUPPORT_EASE_PER_SECOND=2
 const rhythmicSupport=(carried:number|null|undefined):number=>
   typeof carried==="number"&&Number.isFinite(carried)?within((carried-SUPPORT_FLOOR)/SUPPORT_RANGE):1
 // Hit strengths are normalized by the reader; a timed lane has no weight.
-const eventStrength=(event:Near):number=>"last" in event?within((event as Hit).last):1
+const eventStrength=(event:Near,signed=false):number=>"last" in event?signed?(event as Hit).last:within((event as Hit).last):1
 function eventPeriod(event:Near,fallback:number):number{
   const {since,until,phase}=event
   if(Number.isFinite(since)&&Number.isFinite(until)&&since+until>0)return since+until
@@ -420,16 +464,17 @@ function cycleStep(target:CycleDrive,row:CycleRow|undefined,reading:Reading|null
 }
 
 const DIRECT_SECONDS=.25
+const SPREAD_EASE_SECONDS=2
 const knownTime=(n:number)=>Number.isFinite(n)&&n>=0||n===Infinity
-function validEvent(sample:Near):boolean{
+function validEvent(sample:Near,signed=false):boolean{
   return Number.isSafeInteger(sample.count)&&sample.count>=0&&knownTime(sample.since)&&
-    knownTime(sample.until)&&fraction(sample.phase)&&(!("last" in sample)||fraction(sample.last))
+    knownTime(sample.until)&&fraction(sample.phase)&&(!("last" in sample)||(signed?typeof sample.last==="number"&&Math.abs(sample.last)<=1:fraction(sample.last)))
 }
-type Input={name:string,source:Source,count:number,valid:boolean,crossed:boolean}
+type Input={name:string,source:Source,count:number,valid:boolean,crossed:boolean,part?:Lead}
 type Resolved={id:string,spec:Drive,row:PatchRow|undefined,inputs:readonly Input[],
-  direct:boolean,bars:boolean,levelEaseLeft:number,seen:boolean,duck:number,decay:number,morph:number,start:number,startWeight:number,unscaled:number,lastEventSource:string|null}
+  direct:boolean,bars:boolean,levelEaseLeft:number,seen:boolean,duck:number,decay:number,morph:number,start:number,startWeight:number,unscaled:number,lastEventSource:string|null,spread:Spread|null,spreadAge:number}
 export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIVES as unknown as D):
-  (reading:Reading|null,live:LiveSignals|null,dt:number,out:DriveFrame<D>,cue?:Cue|null,voice?:VoiceReading|null)=>DriveFrame<D>{
+  (reading:Reading|null,live:LiveSignals|null,dt:number,out:DriveFrame<D>,cue?:Cue|null,voice?:VoiceReading|null,company?:Cast|null)=>DriveFrame<D>{
   const checked=check(patch,drives)
   const rows=new Map(checked.map(row=>[row.drive,row]))
   const legacy=rows.size===LEGACY.length&&LEGACY.every(row=>{
@@ -444,10 +489,10 @@ export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIV
     const row=rows.get(id)
     const bars=spec.kind==="cycle"&&Boolean(row)&&(row as CycleRow).sizes.every(size=>size==="bar"||size==="two-bars")
     return {id,spec,row,inputs:row?.from.map(name=>({name,source:sources[name]!,count:0,valid:false,crossed:false}))??[],
-      direct:spec.direct===true,bars,levelEaseLeft:0,seen:false,duck:row?.duck??0,decay:row&&"decay" in row?row.decay:0,morph:1,start:spec.rest,startWeight:0,unscaled:spec.rest,lastEventSource:null}
+      direct:spec.direct===true,bars,levelEaseLeft:0,seen:false,duck:row?.duck??0,decay:row&&"decay" in row?row.decay:0,morph:1,start:spec.rest,startWeight:0,unscaled:spec.rest,lastEventSource:null,spread:null,spreadAge:SPREAD_EASE_SECONDS}
   })
   let clock=0,observedClock=false,support=1,recording:string|undefined
-  return (reading,live,dt,out,cue=null,voice=null)=>{
+  return (reading,live,dt,out,cue=null,voice=null,company=null)=>{
     const nextRecording=readingRecording(reading),songChanged=nextRecording!==undefined&&recording!==undefined&&nextRecording!==recording
     if(nextRecording!==undefined)recording=nextRecording
     const targetFrame=out as Record<string,DriveValue>
@@ -472,7 +517,7 @@ export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIV
       for(let j=0;j<link.inputs.length&&(!source||link.spec.kind==="event");j++){
         const candidate=link.inputs[j]!, kind=candidate.source
         if(link.direct&&live?.reduced)break
-        const value=kind.read(reading,live,useCue,voice)
+        const value=kind.read(reading,live,useCue,voice,company)
         // A row of whole bars has nothing to follow until the bar length is known.
         if(link.bars&&(!hasBar(reading)||!steady(reading)))continue
         let active=value!==null&&(typeof value!=="number"||Number.isFinite(value))
@@ -489,11 +534,13 @@ export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIV
             }
           }else{
             const event=value as Near
-            active=validEvent(event)
+            active=validEvent(event,kind.signed)
             if(active){
               // A newly seen lane must not replay attacks before this tick or a seek.
               const withinTick=event.count>0&&event.since<=(live?.reset?1e-9:audioGap+1e-9)
-              candidate.crossed=live?.reset||!candidate.valid?withinTick:Number.isFinite(event.since)&&event.count>candidate.count
+              const part=candidate.name==="lead.event"?company?.lead:undefined
+              candidate.crossed=live?.reset||!candidate.valid||candidate.part!==part?withinTick:Number.isFinite(event.since)&&event.count>candidate.count
+              candidate.part=part
               candidate.count=event.count
             }
           }
@@ -554,9 +601,21 @@ export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIV
           cycleStep(drive,link.row as CycleRow|undefined,prepared,stepTime,link.spec.rest,false,false,
             support*gain*(name==="played.cycle"?prepared?.cycleWeight??1:1))
         }
+        const unison=(link.row as CycleRow|undefined)?.unison, mode=unison?sources[unison]:null
+        if(mode?.kind==="level"){
+          if((mode.read(reading,live,useCue,voice,company)??0)>.5)drive.spread="unison"
+          // The spread itself changes at the cue. Give the swimmer's existing
+          // pull time to acquire the new offset instead of tugging it a full phase.
+          if(live?.reset||songChanged)link.spreadAge=SPREAD_EASE_SECONDS
+          else if(link.spread!==null&&drive.spread!==link.spread)link.spreadAge=0
+          else if(live?.playing!==false)link.spreadAge=Math.min(SPREAD_EASE_SECONDS,link.spreadAge+stepTime)
+          link.spread=drive.spread
+          drive.pull*=(link.spreadAge/SPREAD_EASE_SECONDS)**2
+        }
       }else if(link.spec.kind==="event"){
         const drive=target as EventDrive, mode=landmarkProjection.get(drive)
         if(mode)mode.legacy=legacy
+        if(link.id==="soloist.arrive")drive.part=link.row?company?.lead??null:null
         drive.fresh=false
         if(source?.kind==="event"&&source.live){
           const signal=sample as LiveSignals
@@ -572,7 +631,7 @@ export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIV
           drive.since=event.since*1000
           drive.until=event.until*1000
           drive.count=event.count
-          drive.strength=eventStrength(event)*(source?.kind==="event"?(source.gain??1)*(source.supported?support:1):1)
+          drive.strength=eventStrength(event,source?.kind==="event"&&source.signed)*(source?.kind==="event"?(source.gain??1)*(source.supported?support:1):1)
         }else{
           drive.since=drive.until=Infinity
           drive.count=0
@@ -598,7 +657,7 @@ export function play<D extends Drives=typeof DRIVES>(patch:unknown,drives:D=DRIV
         if(source?.kind==="event"){
           // Prepared decay uses recording age, even through pause and seek.
           const event=sample as Near
-          value=eventStrength(event)*(source.gain??1)*(source.supported?support:1)*Math.exp(-link.decay*event.since)
+          value=eventStrength(event,source.signed)*(source.gain??1)*(source.supported?support:1)*Math.exp(-link.decay*event.since)
         }
         const switched=(link.seen||previous!==null)&&previous!==name
         // Compare recordings, not reset (which is also emitted on seeks).

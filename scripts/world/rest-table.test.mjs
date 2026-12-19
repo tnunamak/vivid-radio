@@ -144,7 +144,7 @@ test("the one-tick cue tail never crosses a reset, recording change, pause or re
   tail.save("a",null)
   assert.equal(tail.read("a",a),null)
   const runtime=readFileSync("public/world.js","utf8")
-  assert.match(runtime,/strokeStep\(tickReading,live,driveDt,driveOut,patchCue\.read\(tickRecording,live\),tickVoice\)/)
+  assert.match(runtime,/strokeStep\(tickReading,live,driveDt,driveOut,patchCue\.read\(tickRecording,live\),tickVoice,tickCast\)/)
   assert.match(runtime,/patchCue\.save\(tickRecording,playing&&!reduced\?intent\?\.cue\?\?null:null\)/)
 })
 
@@ -152,7 +152,7 @@ test("busy adds lead fallback to the pinned old rows; legacy and unison retain t
   const {BUSY}=patch
   const digest=rows=>createHash("sha256").update(JSON.stringify(rows)).digest("hex")
   // These hashes come from the clean 0f5c734 rows, projecting out only the two unread uniforms.
-  assert.equal(digest(BUSY.filter(row=>row.drive!=="rest.duck").map(({duck,...row})=>({...row,from:row.from.filter(id=>id!=="lead"&&id!=="lead.stroke").map(id=>id.replace(/^played\./,""))}))),
+  assert.equal(digest(BUSY.filter(row=>!["rest.duck","company.presence","place.turn","soloist.arrive","soloist.swell"].includes(row.drive)).map(({duck,unison,...row})=>({...row,from:row.from.filter(id=>id!=="lead"&&id!=="lead.stroke").map(id=>id.replace(/^played\./,""))}))),
     "d64a64502e1b04835e1962d334148e5081ac3ef0a8e798d6582aba178536a187")
   assert.equal(digest(UNISON),"d54862c2bc1e58f7a3b6383b595a8d094e08fcd9778939e65cad3385e10cc701")
   assert.equal(digest(LEGACY),"f777dd158bf651077077bf5d48d708e3fda832406ec9c235ebe7900ea2e95c15")

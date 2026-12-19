@@ -18,6 +18,7 @@ Each owner decides one kind of thing. The last column is the mistake that owner 
 | Station | Which recording airs and when. Shared events and votes. | Hold one frame of the scene or one listener's camera |
 | Analysis | The score of a master, made from the final audio | Call a rise in energy a chorus |
 | Direction | From a score and a playback position, a few events with a start and an end | Read the clock on the wall, touch the pilot or draw |
+| Cast | The lead part, its gesture, the scale of the answer and each section arrival | Read the wall clock or choose how a body renders the lead |
 | Patch | Which named source feeds each drive, in order of fallback | Invent an event or reach into a body |
 | Simulation | Positions, velocities and contact, from seeded places and the listener's commands | Use the camera as a force, or let what is drawn decide what exists |
 | View | Framing, animation, detail and how much to draw | Change which event is happening, or decide a song change |

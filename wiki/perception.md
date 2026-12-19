@@ -6,6 +6,14 @@ Each rule gives the rule, a question that settles an argument about a change, an
 
 A rule states the standard, not the state of the code.
 
+## The company
+
+The song has a ladder of time: notes, pulses, bars, phrases, sections and the whole song. Each answer names the time it follows and the part of the sound it serves: pulse, low notes, line, voice, air or the whole song. The soloist follows the leading part, the school makes the texture, and light and weather make the ground. The picture grows and shrinks with the song. A section is a place: mark its start without changing places between starts.
+
+The company is one arrangement written in the table. Another can replace it without a change to a body or to the table. The rules below hold for any arrangement.
+
+> Bet. Measure presence within one song, against its loud point. Nobody has measured a gentle song against a driving one in a way that justifies sizing their pictures against each other.
+
 ## One clock
 
 Every timed answer to the music comes from the prepared score, placed on the time of the sound as the person hears it. A prepared answer can start before its moment and is placed the same for every listener. Its mistakes can be found and fixed before anyone hears the song. An answer taken from the sound as it plays can do none of these. The live sound is for slow atmosphere, and for a song that has no score.
@@ -45,6 +53,8 @@ Ask: with the sound off, can a person tap along to the picture? Can they point t
 > Evidence. Hearing adults tapped to a silent bouncing ball with a clear point of impact nearly as steadily as to tones (a spread of 31.8 ms against 26.4 ms). With a flashing square, 28% of trials failed (Iversen 2015, 22 people). A second lab found the same (Gan 2015). A third found sound still steadier (Hove and Iversen 2013, abstract read). A flash cannot carry a pulse quicker than about 460 ms between events (Repp 2006). Adults tap on their own at about 600 ms between taps, and a model centred on 500 ms fits the tempos people choose. A tone shaped like an impact makes two crossing discs look as if they collide, and the same tone reversed does not (Grassi and Casco 2009, read as a summary; a later paper with 24 people in each experiment repeated it). Viewers accepted a wider span of offsets as in step when the discs looked as if they bounced: 174 ms against 129 ms (Vroomen and Keetels 2020). The brain's response to a sound shrank only when visible motion reliably led up to it (Vroomen and Stekelenburg 2010, abstract read). About eight makers show a thing before it sounds. In eight listeners one brain region was more active in the 15 s before a chill (Salimpoor 2011). The authors fixed that span, they did not measure it, and it concerns the music and not a picture. No study compares a picture that anticipates real music with one that reacts to it. Strength: simple stimuli for motion and cause. The shape of the fade is reasoning from the shape of the sound. The long approach is a bet.
 
 ## Everything answers, one thing leads
+
+The singer leads through a section where a sung line was measured, even where the time of another line is not known. Lyrics alone do not show that anyone sings. Leave room for a long gap that is known to be quiet. Elsewhere, choose the played pulse, or the line when the notes are what can be heard. Let the lead hold instead of making it pass back and forth on every note.
 
 Anything in the world may answer the music. The more of it that does, the more the world belongs to the song. What a person cannot do is read several separate answers at the same moment. So count what asks to be read, not what moves.
 

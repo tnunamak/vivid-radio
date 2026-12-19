@@ -1,0 +1,199 @@
+import assert from "node:assert/strict"
+import {createHash} from "node:crypto"
+import {readFileSync} from "node:fs"
+import test from "node:test"
+import {runInNewContext} from "node:vm"
+import sections from "../../public/section-timeline.js"
+import {reader} from "../../runtime/world/core/reading.mjs"
+import {blank,check,DEFAULT,DRIVES,LEGACY,SOURCES,UNISON,play} from "../../runtime/world/core/patch.mjs"
+import {cast} from "../../runtime/world/core/cast.mjs"
+import {performanceReport} from "./performance.mjs"
+
+const durationMs=24000, recording="a".repeat(64)
+const taps=Array.from({length:48},(_,i)=>i*500)
+const hits=at=>({low:{at,strength:at.map(()=>255)},mid:{at:[],strength:[]}})
+const input=(at=taps, raw=Array(48).fill(210))=>({version:1,recording,durationMs,lifts:[],
+  arc:raw.map(x=>[x,1,1,1]),pulse:{beats:taps,bars:taps.flatMap((_,i)=>i%4===0?[i]:[])},hits:hits(at)})
+const line=(start,end,text)=>({start,end,text,measured:true})
+const live=(ms,reset=false)=>({time:ms/1000,playing:true,reset,beat:false,count:0,pulse:0,bass:.4,mid:.3,air:.2,energy:.4,kick:0,level:.25})
+const bind=(sheet,timings,places)=>{
+  const read=reader(sheet), observe=cast(sheet,timings,places)
+  return t=>observe(t,read(t))
+}
+const existing=Object.keys(DRIVES).filter(id=>!["soloist.arrive","soloist.swell","company.presence","place.turn"].includes(id))
+test("old DEFAULT drives match the exact base across a played recording without a peak",()=>{
+  const sheet=input(), read=reader(sheet), at=bind(sheet), out=blank(), step=play(DEFAULT)
+  const hash=createHash("sha256")
+  for(let i=0;i<1440;i++){
+    const ms=i*1000/60, r=read(ms)
+    step(r,live(ms),1/60,out,null,null,at(ms))
+    hash.update(JSON.stringify(existing.map(id=>out[id])))
+  }
+  assert.equal(hash.digest("hex"),"43ab39fb0b14a8f8cbc4d73de07674d170243f4019eddc5a21475974a61fff15")
+})
+
+test("the singer, played pulse, free notes and silence lead only with evidence",()=>{
+  const off=taps.map(x=>x+180)
+  const at=bind(input([...taps.filter(x=>x<15000),...off.filter(x=>x>=15000&&x<20000)]),[line(2,4,"words"),line(5,7,"more")],[
+    {kind:"verse",start:0,end:1/3,lift:0},{kind:"break",start:1/3,end:1,lift:-.08}
+  ])
+  assert.equal(at(4000).lead,"voice")
+  assert.equal(at(8000).lead,"pulse")
+  assert.equal(at(18000).lead,"line")
+  assert.equal(at(22500).lead,null)
+  assert.equal(at(22500).leadEvent,null)
+  const moves=[]
+  for(let t=0;t<24000;t+=250){const next=at(t).lead;if(next!==moves.at(-1)?.lead)moves.push({t,lead:next})}
+  assert.deepEqual(moves.map(m=>m.lead),["voice","pulse","line",null])
+  assert.equal(moves[1].t,8000)
+  assert.ok(moves.slice(1).every((m,i)=>m.t-moves[i].t>=3000))
+})
+
+test("lyrics alone do not make the singer lead; a measured line does",()=>{
+  const sheet=input(), words="[Verse]\na\nb\n[Chorus]\nc\nd"
+  const unheard=[{text:"a",measured:false},{text:"b",measured:false},{text:"c",measured:false},{text:"d",measured:false}]
+  const silent=bind(sheet,unheard,sections.sectionsOf(words,{timings:unheard,durationSec:24}))
+  for(let ms=500;ms<24000;ms+=500)assert.notEqual(silent(ms).lead,"voice")
+  assert.equal(silent(12000).lead,"pulse")
+  const heard=[line(1,3,"a"),{text:"b",measured:false},{text:"c",measured:false},{text:"d",measured:false}]
+  const places=sections.sectionsOf(words,{timings:heard,durationSec:24}), partly=bind(sheet,heard,places)
+  assert.equal(partly(2000).lead,"voice")
+  assert.equal(partly(places[1].start*24000+4000).lead,"pulse")
+})
+
+test("unknown lyric timing retains voice and falls through to the bar",()=>{
+  const sheet=input(), timings=[line(1,3,"a"),{text:"unmeasured",measured:false},line(9,11,"b")]
+  const bars=[0,2000,4000,6000,8000,10000]
+  const places=sections.sectionsOf("[Verse]\na\nunmeasured\nb",{timings,durationSec:24,cues:{bars}})
+  const at=bind(sheet,timings,places), unknown=at(6000), out=blank()
+  assert.equal(unknown.lead,"voice")
+  assert.equal(unknown.leadEvent,null)
+  assert.equal(unknown.swell,null)
+  play(DEFAULT)(reader(sheet)(6000),live(6000),1/60,out,null,null,unknown)
+  assert.equal(out["soloist.arrive"].source,"bar")
+  assert.equal(out["soloist.arrive"].part,"voice")
+})
+
+test("measured phrase swells before its line and a known long gap hands the lead off",()=>{
+  const sheet=input(), timings=[line(2,5,"a"),line(15,17,"b")]
+  const at=bind(sheet,timings,[{kind:"verse",start:0,end:1,lift:0}])
+  assert.equal(at(1500).lead,"voice")
+  assert.ok(at(1600).swell>at(1500).swell)
+  assert.equal(at(3000).swell,1)
+  assert.ok(at(5250).swell>0)
+  assert.equal(at(5500).lead,"pulse")
+  assert.equal(at(6000).swell,1,"after the phrase the pulse uses the song envelope")
+  assert.equal(at(15000).lead,"voice")
+  const only=bind(sheet,timings)
+  assert.equal(only(1500).lead,"voice")
+  assert.equal(only(8000).lead,"pulse")
+})
+
+test("presence is fixed in decibels within the song and eases onto silence",()=>{
+  const width=255*18/45
+  const quiet=bind(input(taps,Array(48).fill(0)))
+  const at=bind(input(taps,[...Array(18).fill(90),...Array(18).fill(255),...Array(12).fill(0)]))
+  const range=bind(input(taps,[...Array(24).fill(255-width),...Array(24).fill(255)]))
+  assert.equal(quiet(1000).presence,0)
+  assert.equal(bind(input())(10000).presence,1)
+  assert.equal(range(3000).presence,0)
+  assert.ok(range(23000).presence>.96)
+  assert.equal(at(18100).presence,0)
+  const narrow=bind(input(taps,[...Array(24).fill(238),...Array(24).fill(255)]))
+  for(let t=0;t<24000;t+=50)assert.ok(narrow(t).presence>.82)
+  for(let t=50;t<24000;t+=50)assert.ok(Math.abs(at(t).presence-at(t-50).presence)<=50/3000+1e-9)
+  const none=input();delete none.arc
+  assert.equal(bind(none)(500).presence,null)
+  assert.equal(blank()["company.presence"].value,1)
+})
+
+test("section starts emit only once, preserve signed lift, and mark the repeated chorus",()=>{
+  const sheet=input(), read=reader(sheet), at=bind(sheet,[],[
+    {kind:"intro",start:0,end:.25,lift:-.4},{kind:"chorus",start:.25,end:.5,lift:.8},
+    {kind:"verse",start:.5,end:.75,lift:0},{kind:"chorus",start:.75,end:1,lift:.8}
+  ])
+  assert.equal(at(18000).placeReturn,true)
+  assert.equal(at(18000).placeKind,"chorus")
+  assert.equal(at(18000).place.count,4)
+  assert.equal(bind(sheet)(10000).place,null)
+  const out=blank(),step=play(DEFAULT), fired=[]
+  for(let t=0;t<24000;t+=100){
+    step(read(t),live(t),.1,out,null,null,at(t))
+    if(out["place.turn"].fresh)fired.push([t,out["place.turn"].strength])
+  }
+  assert.deepEqual(fired,[[0,-.4],[6000,.8],[12000,0],[18000,.8]])
+})
+
+test("a peak asks the unchanged swimmers for unison without a step jump",()=>{
+  const sheet=input(),read=reader(sheet), out=blank(), step=play(DEFAULT)
+  const rig={window:{}}
+  for(const file of ["swimmers","jellyfish"])runInNewContext(readFileSync("public/"+file+".js","utf8"),rig)
+  const swarm=rig.createSwimmers(3),zero={x:0,y:0,z:0}
+  for(let i=0;i<3;i++)swarm.spawn(i,zero,.1)
+  let normal=0, atSwitch=0, maxDistance=0
+  for(let i=0;i<900;i++){
+    const ms=i*1000/60, peak=i>=300&&i<780?.7:.5
+    step(read(ms),live(ms),1/60,out,{gather:0,hush:0,release:0,peak})
+    assert.equal(out.stroke.spread,peak>.5?"unison":"canon")
+    const before=Array.from({length:3},(_,i)=>swarm.body(i).phase)
+    swarm.step(zero,zero,ms/1000,1/60,{drives:out,recording},rig.jellyStroke)
+    const change=Math.max(...before.map((x,i)=>Math.abs(swarm.body(i).phase-x)))
+    if(i<300)normal=Math.max(normal,change)
+    if(i>=300&&i<420||i>=780)atSwitch=Math.max(atSwitch,change)
+    if(i>=720&&i<780)maxDistance=Math.max(maxDistance,...before.slice(1).map(x=>Math.abs(Math.atan2(Math.sin(x-before[0]),Math.cos(x-before[0])))))
+  }
+  assert.ok(atSwitch<=normal+1e-9,`switch ${atSwitch} normal ${normal}`)
+  assert.ok(maxDistance<.02)
+})
+
+test("seeking reads the same cast as walking through the recording",()=>{
+  const sheet=input(), places=[{kind:"verse",start:0,end:1,lift:.2}]
+  const lyrics=[line(2,6,"a"),line(9,12,"b")], sequential=bind(sheet,lyrics,places), jumping=bind(sheet,lyrics,places)
+  const floor=13750
+  for(let p=0;p<floor;p+=50)sequential(p)
+  jumping(23000);jumping(400)
+  assert.deepEqual(jumping(floor),sequential(floor))
+})
+
+test("another arrangement can replace the company without a change outside the table",()=>{
+  // The low notes lead the big jellyfish; the cast is not asked.
+  const bassLed=check([DEFAULT[0],{drive:"soloist.arrive",from:["low","bar"]},{drive:"soloist.swell",from:["live.mid"]}])
+  const sheet=input(), read=reader(sheet), at=bind(sheet,[line(1,5,"a")],[{kind:"verse",start:0,end:1,lift:0}])
+  const out=blank(), step=play(bassLed)
+  let landed=0
+  for(let i=0;i<600;i++){
+    const ms=i*1000/60
+    step(read(ms),live(ms),1/60,out,null,null,at(ms))
+    if(out["soloist.arrive"].fresh){landed++;assert.equal(out["soloist.arrive"].source,"low")}
+  }
+  assert.ok(landed>10)
+  assert.equal(out["company.presence"].source,null)
+  assert.equal(out["company.presence"].value,1)
+  assert.equal(out["place.turn"].source,null)
+  // An arrangement with no company at all still plays: every company drive stays at rest.
+  const plain=blank(), old=play(LEGACY)
+  for(let i=0;i<600;i++){const ms=i*1000/60;old(read(ms),live(ms),1/60,plain,null,null,at(ms))}
+  for(const id of ["soloist.arrive","soloist.swell","place.turn"])assert.equal(plain[id].source,null)
+  assert.equal(plain["company.presence"].value,1)
+})
+
+test("authored rows must know their musical function and unison is controlled by a level",()=>{
+  for(const source of Object.values(SOURCES)){assert.ok(source.part);assert.ok(source.rung)}
+  assert.throws(()=>check([{...DEFAULT[0],unison:"tap"}]),/level/)
+  assert.throws(()=>check([{...DEFAULT[0],unison:"constructor"}]),/level/)
+  assert.throws(()=>check([{drive:"place.turn",from:["place"],unison:"cue.peak"}]))
+  assert.deepEqual(check(DEFAULT),DEFAULT)
+  assert.ok(!LEGACY.some(row=>row.drive==="soloist.arrive"))
+  assert.ok(!UNISON.some(row=>row.drive==="soloist.arrive"))
+})
+
+test("offline performance reports the same lead, places and presence",()=>{
+  const sheet=input(), report=performanceReport({sheet},{lyrics:"[Chorus]\nwords\n[Chorus]\nagain",
+    timings:[line(1,5,"words"),line(8,12,"again")]})
+  assert.equal(report.recording,recording)
+  assert.equal(report.sections,2);assert.equal(report.returns,1)
+  assert.equal(report.unison,false);assert.equal(report.presence.p50,1)
+  assert.equal(performanceReport({...sheet,lifts:[{atMs:10000,strength:1}]}).unison,true)
+  assert.ok(report.leadShare.voice>.8)
+  assert.ok(Math.abs(Object.values(report.leadShare).reduce((a,b)=>a+b,0)-1)<1e-9)
+})

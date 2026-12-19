@@ -159,8 +159,10 @@ try {
     const track={id:sheet.recording.slice(0,16),durationSec:sheet.durationMs/1000,startedAt:1,tags:"",title:""}
     const strokes=[]
     if(!orchard){
-      const {reader}=await import("/api/direction-v1/reading.mjs")
+      const {reader,steadyBars}=await import("/api/direction-v1/reading.mjs")
       const read=reader(sheet)
+      labHost.castScore={id:track.id,sheet,lifts:sheet.lifts,
+        bars:sheet.pulse?steadyBars(sheet.pulse.bars,sheet.pulse.beats.length).map(i=>sheet.pulse.beats[i]):[]}
       labHost.reading=(id,seconds,out)=>id===track.id?read(seconds*1000,out):null
       labHost.stroke=(phase,tapPhase,lock,tick,drives)=>{
         if(tick!==strokes.length)throw Error("Missing stroke tick at "+tick)

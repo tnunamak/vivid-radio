@@ -19,6 +19,7 @@
     "world:endurance": "npm run world:build --silent && node scripts/world/endurance.mjs",
     "world:expedition": "npm run world:build --silent && node scripts/world/expedition.mjs",
     "world:played": "npm run world:build --silent && node scripts/world/played.mjs",
+    "world:performance": "npm run world:build --silent && node scripts/world/performance.mjs",
     "world:score": "npm run world:build --silent && node scripts/world/score.mjs",
     "world:onset": "npm run world:build --silent && node scripts/world/onset-check.mjs",
     "world:eclipse": "npm run world:build --silent && node scripts/world/eclipse-check.mjs",

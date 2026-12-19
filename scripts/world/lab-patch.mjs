@@ -22,6 +22,9 @@ export function snapshotDrives(drives){
     name,{source:typeof drive?.source==="string"?drive.source:null,
       ...(typeof drive?.value==="number"?{value:drive.value}:{}),
       ...(typeof drive?.lock==="number"?{value:drive.lock,phase:drive.count?drive.cycles?.[0]?.phase??null:null}:{}),
+      ...(Object.hasOwn(drive??{},"part")?{part:drive.part}:{}),
+      ...(name==="stroke"&&typeof drive?.spread==="string"?{spread:drive.spread}:{}),
+      ...(name==="place.turn"&&typeof drive?.count==="number"?{count:drive.count,strength:drive.strength}:{}),
       ...(typeof drive?.fresh==="boolean"?{fresh:drive.fresh}:{})}
   ]))
 }
