@@ -473,7 +473,7 @@ async function mountWorld(player, host = {}) {
     uniforms: {
       ...weather.uniforms,
       radiance:{value:glow.texture}, uTex: { value: rt.texture }, uRes: { value: new THREE.Vector2(2, 2) },
-      uArc:{value:new THREE.Vector3()},
+      uArc:{value:new THREE.Vector4()},
       uFill:{value:new THREE.Vector2(1,0)}, uHalo:{value:new THREE.Vector3(.5,.37,0)}, uTemper:{value:new THREE.Vector4()},
       uWater: { value: new THREE.Vector3(0,0,1) },
       uSurface: { value: new THREE.Vector3(0,0,0) },
@@ -481,7 +481,7 @@ async function mountWorld(player, host = {}) {
     },
     vertexShader: `varying vec2 vUv;void main(){vUv=uv; gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader: `varying vec2 vUv; uniform sampler2D uTex, radiance; uniform vec2 uRes;
-      uniform vec3 uArc;
+      uniform vec4 uArc;
       uniform vec2 uFill;
       uniform vec3 uHalo;
       uniform vec4 uTemper;
@@ -573,10 +573,14 @@ async function mountWorld(player, host = {}) {
         col=wxGrade(col,vUv);
         // The slow contour of the song drifts the colour: cooler where louder music is ahead, warmer in the
         // aftermath. It reads half-second levels and looks ahead, so it never changes the light. Presence does
-        // that below, on the measured frame. Each tint keeps the luminance it was given.
+        // that below, on the measured frame. Every pixel keeps the luminance it was given, whatever its colour.
+        // The release of a moment the director placed is dated by the sound, so it may add light after that.
         float edge=smoothstep(.10,.67,length(vUv-.5));
+        float kept=luminance(col);
         col*=mix(vec3(1.),vec3(.856,1.010,1.329),uArc.x);
         col*=mix(vec3(1.),vec3(1.200,.953,.875),uArc.y);
+        col+=uArc.w*vec3(.025,.13,.105)*col*(1.-.5*edge);
+        col*=kept/max(luminance(col),1e-5);
         col+=uArc.z*vec3(.025,.13,.105)*col*(1.-.5*edge);
         // The lead lights the haze round it by the song's own level, and the kick flares that light.
         // Real darkness stays beyond its reach. A calm song lights turquoise water and a driving one violet.
@@ -1109,8 +1113,10 @@ async function mountWorld(player, host = {}) {
     const bloom=heard ? rise.strength*Math.exp(-rise.since/600) : 0;
     // The kick on the beat pushes the whole frame in at once and lets it settle before the next one.
     // A full-strength kick in the hardest-driving song narrows the lens by this many degrees.
+    // A hand on the view owns it, in a guided flight too: no push while the listener drags, steers or turns.
+    const held=manualView || hand.active>0 || stickId!==null || down.size>0 || turning!==0;
     const HEART_PUSH=1.8, heartbeat=music.drives["company.heartbeat"].value;
-    const fov=58+(manualView ? 0 : (intent?.lens ?? 0)-5*(1-fill)+3*bloom-HEART_PUSH*heartbeat);
+    const fov=58+(manualView ? 0 : (intent?.lens ?? 0)-5*(1-fill)+3*bloom)-(held ? 0 : HEART_PUSH*heartbeat);
     if (camera.fov!==fov) {
       camera.fov=fov;
       camera.updateProjectionMatrix();
@@ -1213,8 +1219,7 @@ async function mountWorld(player, host = {}) {
     weather.update({track,t,dt,playing,reduced,music,camera,scene,tier,time:scoreTime,
       sectionCues:(host.input?host.castScore:sectionScore)?.id===track?.id?(host.input?host.castScore:sectionScore):null,
       progress:track?.durationSec?scoreTime/track.durationSec:undefined});
-    postMat.uniforms.uArc.value.set(arc?.build??0,arc?.after??0,
-      (intent?.migration?.release??0)*.8+(arc?.harmonic??0)*.28);
+    postMat.uniforms.uArc.value.set(arc?.build??0,arc?.after??0,(intent?.migration?.release??0)*.8,(arc?.harmonic??0)*.28);
     postMat.uniforms.uFill.value.set(fill,bloom);
     // The light the lead throws into the water: as much as the song fills the frame, and up to as much again on a kick.
     // It sits on the swimmer wherever the camera puts it, and a swimmer behind the camera lights nothing.

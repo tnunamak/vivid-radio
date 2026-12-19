@@ -30,9 +30,10 @@ export function heartbeatOf(sheet:Score):readonly Beat[]{
   const {pulse,hits,arc}=sheet
   if(!pulse||!hits)return []
   const taps=tapBeats(pulse), {at,strength}=hits.low
+  const sounds=(t:number)=>!arc?.length||arc[Math.max(0,Math.min(arc.length-1,Math.floor(t/slice)))]![0]>0
   const kicks=taps.map(t=>{
     const i=upperBound(at,t), j=t-(at[i-1]??-Infinity)<=(at[i]??Infinity)-t?i-1:i, hit=at[j]
-    return hit!==undefined&&Math.abs(hit-t)<=KICK_REACH?{at:hit,strength:strength[j]!/255}:null
+    return hit!==undefined&&Math.abs(hit-t)<=KICK_REACH&&sounds(hit)?{at:hit,strength:strength[j]!/255}:null
   })
   // The same kick measures stronger where a bass note lands with it. Half of each strength is the usual one around it.
   const steady=kicks.map((kick,i)=>{
@@ -40,7 +41,6 @@ export function heartbeatOf(sheet:Score):readonly Beat[]{
     const near=kicks.slice(Math.max(0,i-2),i+3).flatMap(k=>k?[k.strength]:[]).sort((a,b)=>a-b)
     return (kick.strength+(near[(near.length-1)>>1]!+near[near.length>>1]!)/2)/2
   })
-  const sounds=(t:number)=>!arc?.length||arc[Math.min(arc.length-1,Math.floor(t/slice))]![0]>0
   const beats:Beat[]=[]
   let last=-1
   kicks.forEach((kick,i)=>{

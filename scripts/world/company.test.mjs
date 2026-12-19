@@ -461,6 +461,9 @@ test("the picture stays open until the song stops and closes with it",()=>{
   assert.ok(at(9970).presence>.95,at(9970).presence)
   assert.ok(at(10130).presence<=.05,at(10130).presence)
   assert.equal(at(10500).presence,0)
+  // This close to the silence the picture is cut with the sound and not faded: full a moment before, dark at the silence.
+  assert.ok(at(9981).presence>.95,at(9981).presence)
+  assert.equal(at(10000).presence,0)
   assert.deepEqual(jumps(sheet),[])
   // A silence with no measured stop is still eased into, and a step down far from the stop dates nothing.
   assert.ok(was(9500).presence<.55,was(9500).presence)
@@ -558,25 +561,56 @@ test("measured steps preserve the ten-millisecond continuity bound across 200 va
 
 // The slow contour reads half-second levels and looks ahead of the sound, so it once dimmed the frame two seconds
 // before a stop. It may colour the frame. Only presence, which closes on the measured frame, may change its light.
+// A tint that keeps the light of a grey pixel still changes a coloured one: a red pixel lost a seventh of its light
+// to the tint before a rise. So the frame's own light is measured before the contour colours it and given back after.
 const lightOwners=(world,voyage)=>{
   const post=world.slice(world.indexOf("col=wxGrade(col,vUv);"),world.indexOf("// Roll bright energy into a shoulder"))
-  const tints=[...post.matchAll(/col\*=mix\(vec3\(1\.\),vec3\(([\d.]+),([\d.]+),([\d.]+)\),uArc\.[xy]\);/g)]
-  const scaled=post.split("\n").filter(row=>row.includes("uArc")&&/col\*=/.test(row))
-  return {tints:tints.map(m=>.2126*m[1]+.7152*m[2]+.0722*m[3]),unknown:scaled.length-tints.length,
+  const rows=post.split("\n").map(row=>row.trim()).filter(row=>!row.startsWith("//"))
+  const from=rows.indexOf("float kept=luminance(col);"), to=rows.indexOf("col*=kept/max(luminance(col),1e-5);")
+  const steps=[], unknown=[]
+  rows.forEach((row,i)=>{
+    if(!row.includes("uArc"))return
+    const tint=row.match(/^col\*=mix\(vec3\(1\.\),vec3\(([\d.]+),([\d.]+),([\d.]+)\),uArc\.([xy])\);$/)
+    const glow=row.match(/^col\+=uArc\.([zw])\*vec3\(([\d.]+),([\d.]+),([\d.]+)\)\*col\*\(1\.-\.5\*edge\);$/)
+    const inside=from>=0&&i>from&&i<to
+    if(tint)steps.push({part:tint[4],colour:c=>c.map((x,k)=>x*tint[k+1])})
+    if(glow?.[1]==="w")steps.push({part:"w",colour:c=>c.map((x,k)=>x*(1+Number(glow[k+2])))})
+    // The contour colours only between the two lines. The release of a dated moment adds its light after them.
+    if(!(tint&&inside||glow?.[1]==="w"&&inside||glow?.[1]==="z"&&to>=0&&i>to))unknown.push(row)
+  })
+  const light=c=>.2126*c[0]+.7152*c[1]+.0722*c[2]
+  // The most any pixel's light moves, over strong colours and every mix of the contour's three parts at full strength.
+  let worst=0
+  for(const colour of [[1,0,0],[0,1,0],[0,0,1],[1,1,0],[.2,.5,.9],[.5,.5,.5]])for(let mix=1;mix<8;mix++){
+    const parts=["x","y","w"].filter((_,k)=>mix>>k&1)
+    let c=steps.filter(step=>parts.includes(step.part)).reduce((c,step)=>step.colour(c),colour)
+    if(from>=0&&to>from)c=c.map(x=>x*light(colour)/Math.max(light(c),1e-5))
+    worst=Math.max(worst,Math.abs(light(c)/light(colour)-1))
+  }
+  return {steps:steps.length,unknown,worst,
+    dated:/uArc\.value\.set\(arc\?\.build\?\?0,arc\?\.after\?\?0,\(intent\?\.migration\?\.release\?\?0\)\*[\d.]+,\(arc\?\.harmonic\?\?0\)\*[\d.]+\);/.test(world),
     framed:/function compose\(camera,target,flow,fill=1\)/.test(voyage)&&!/const quiet=[^\n]*arc/.test(voyage)}
 }
-test("the slow contour never changes the light of the frame: it only colours it",()=>{
+test("the slow contour never changes the light of a pixel, whatever its colour: it only colours it",()=>{
   const world=readFileSync("public/world.js","utf8"), voyage=readFileSync("public/voyage.js","utf8")
   const kept=lightOwners(world,voyage)
-  assert.equal(kept.tints.length,2)
-  for(const luminance of kept.tints)assert.ok(Math.abs(luminance-1)<.005,String(luminance))
-  assert.equal(kept.unknown,0)
+  assert.equal(kept.steps,3)
+  assert.deepEqual(kept.unknown,[])
+  assert.ok(kept.worst<1e-9,String(kept.worst))
+  assert.ok(kept.dated)
   assert.ok(kept.framed)
-  // The lines this replaced are caught: an edge dimmed by the contour, a tint that darkens, and a contour passed to the framing.
+  // Broken examples. Without the light given back, a strongly coloured pixel gains or loses more than a tenth.
+  const loose=lightOwners(world.replace("col*=kept/max(luminance(col),1e-5);",""),voyage)
+  assert.ok(loose.worst>.1,String(loose.worst))
+  assert.equal(loose.unknown.length,4)
+  // An edge dimmed by the contour, the contour's own glow added after the light is given back, and the contour
+  // mixed into the dated release are each caught.
   const dimmed=lightOwners(world.replace("col*=mix(vec3(1.),vec3(.856,1.010,1.329),uArc.x);","col*=1.-edge*(.42*uArc.x+.34*uArc.y);"),voyage)
-  assert.equal(dimmed.unknown,1)
-  const dark=lightOwners(world.replace("vec3(.856,1.010,1.329)","vec3(.67,.79,1.04)"),voyage)
-  assert.ok(Math.abs(dark.tints[0]-1)>.2)
+  assert.equal(dimmed.unknown.length,1)
+  const after=lightOwners(world.replace("col+=uArc.z*vec3(.025,.13,.105)","col+=(uArc.z+uArc.w)*vec3(.025,.13,.105)"),voyage)
+  assert.equal(after.unknown.length,1)
+  const mixed=lightOwners(world.replace("(intent?.migration?.release??0)*.8,(arc?.harmonic??0)*.28","(intent?.migration?.release??0)*.8+(arc?.harmonic??0)*.28,0"),voyage)
+  assert.equal(mixed.dated,false)
   assert.equal(lightOwners(world,voyage.replace("function compose(camera,target,flow,fill=1)","function compose(camera,target,arc,flow,fill=1)")).framed,false)
 })
 
@@ -604,6 +638,14 @@ test("the heartbeat is the low hit on the tapped beat: a short hole is carried, 
   const off=beating(run(48,0))
   off.hits.low={at:[250,1060,1540,2000],strength:[255,255,255,255]}
   assert.deepEqual(heartbeatOf(off).map(b=>b.at),[1540,2000])
+  // A low hit measured where the song is silent is no heartbeat, and nothing carries across it.
+  const hushed=Array(48).fill(210); hushed[10]=0
+  const hush=heartbeatOf(beating(run(48,200),hushed)).map(b=>b.at)
+  assert.equal(hush.length,47)
+  assert.ok(hush.includes(4508)&&hush.includes(5508)&&hush.every(t=>Math.abs(t-5000)>100))
+  // A hit dated before the song starts reads the first half second, not one before it.
+  const before=beating(run(48,200)); before.hits.low={at:[-8,508],strength:[255,255]}
+  assert.deepEqual(heartbeatOf(before).map(b=>b.at),[-8,508])
   // No counted beat, or no measured hits: no heartbeat, and the cast says so.
   const {pulse:_p,...free}=beating(marks), {hits:_h,...unheard}=beating(marks)
   assert.deepEqual(heartbeatOf(free),[])
@@ -660,7 +702,7 @@ test("across seeds a heartbeat is a low hit on a beat or a carried beat between 
       const b=beats[i]
       assert.ok(b.strength>0&&b.strength<=1)
       if(i)assert.ok(b.at-beats[i-1].at>=400,"song "+song)
-      if(!b.carried){kicked++;assert.ok(low.includes(b.at));continue}
+      if(!b.carried){kicked++;assert.ok(low.includes(b.at)&&raw[Math.floor(b.at/500)]>0,"song "+song);continue}
       carried++
       const tap=taps.indexOf(b.at)
       assert.ok(tap>0&&marks[tap]===0&&raw[tap]>0,"song "+song)
@@ -679,17 +721,22 @@ test("across seeds a heartbeat is a low hit on a beat or a carried beat between 
 })
 
 // The push belongs to the lens the song moves. A camera in the listener's hand is theirs.
+// A guided flight is the song's too, but not while a finger, a key or the stick is on the view.
 const heartPush=world=>{
-  const lens=world.match(/const fov=58\+\(manualView \? 0 : ([^;]*)\);/)?.[1]??""
-  return {inLens:lens.includes("-HEART_PUSH*heartbeat"),size:Number(world.match(/const HEART_PUSH=([\d.]+)/)?.[1]),
-    elsewhere:world.split("HEART_PUSH").length-1}
+  const held=(world.match(/const held=([^;\n]*);/)?.[1]??"").split(" || ")
+  return {inLens:/const fov=58\+\(manualView \? 0 : [^;]*\)-\(held \? 0 : HEART_PUSH\*heartbeat\);/.test(world),
+    free:["manualView","hand.active>0","stickId!==null","down.size>0","turning!==0"].filter(hand=>!held.includes(hand)),
+    size:Number(world.match(/const HEART_PUSH=([\d.]+)/)?.[1]),elsewhere:world.split("HEART_PUSH").length-1}
 }
 test("the heartbeat pushes the lens the song moves, by a bounded amount, and never a hand-held camera",()=>{
   const world=readFileSync("public/world.js","utf8"), kept=heartPush(world)
   assert.ok(kept.inLens)
+  assert.deepEqual(kept.free,[])
   assert.ok(kept.size>0&&kept.size<=2)
   assert.equal(kept.elsewhere,2)
-  assert.equal(heartPush(world.replace("-HEART_PUSH*heartbeat);",")-HEART_PUSH*heartbeat;")).inLens,false)
+  assert.equal(heartPush(world.replace("-(held ? 0 : HEART_PUSH*heartbeat);","-HEART_PUSH*heartbeat;")).inLens,false)
+  // The gap this closes: only a free flight counted as a hand, so a dragged view in a guided flight was still pushed.
+  assert.deepEqual(heartPush(world.replace(/const held=[^;\n]*;/,"const held=manualView;")).free,["hand.active>0","stickId!==null","down.size>0","turning!==0"])
   assert.ok(heartPush(world.replace(/const HEART_PUSH=[\d.]+/,"const HEART_PUSH=6")).size>2)
 })
 

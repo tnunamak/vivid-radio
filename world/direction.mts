@@ -16,7 +16,8 @@ export function momentsFor(sheet:Score){
   // The director lands with the company. A lift takes the date of the rise the company found within a second and
   // a half of it, so the camera, the light and the open frame answer the same step in the sound. It keeps its own
   // cue where there is no such rise, or where the move would run its window into a neighbour's.
-  // A score without measured steps has no better date than the cue.
+  // The rise is the company's date, measured or placed, so the open frame and the camera never answer two dates.
+  // An older score with no lane of steps keeps its cue.
   const rises=sheet.steps?risesOf(sheet).map(r=>r.at):[]
   const placed:Moment[]=[]
   sheet.lifts.forEach(({atMs,strength},i)=>{
