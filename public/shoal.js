@@ -22,9 +22,9 @@ window.createShoal = function(THREE, animals, simulate=createSwimmers, lead=null
   }
   function retire(j){sim.retire(ids.get(j));}
   function prepare(selected,origin,dt){
-    sim.prepare(selected ? ids.get(selected) : -1,origin,dt);
+    return sim.prepare(selected ? ids.get(selected) : -1,origin,dt);
   }
-  function update(origin,velocity,selected,t,dt,music,stroke,look,audience,current,leadHeld=false,positions=null){
+  function update(origin,velocity,selected,t,dt,music,stroke,look,audience,current,leadHeld=false,positions=null,flow=null){
     sim.step(origin,velocity,t,dt,music,stroke,audience,current,positions);
     for(const {j,swim:b} of bodies){
       if(!b.active)continue;
@@ -38,6 +38,7 @@ window.createShoal = function(THREE, animals, simulate=createSwimmers, lead=null
       // A receiver banks to face the arriving light. Keep the bell and its
       // trailing arms legible, even on a course directly away from the eye.
       if(positions&&(control||positions.has(b.id)))dir.normalize().multiplyScalar(.54).add(up);
+      if(control&&flow)dir.addScaledVector(flow,.086);
       if(control && look || dir.lengthSq()>.025){
         if(control && look)dir.set(0,0,-1).applyQuaternion(look);
         else dir.normalize();

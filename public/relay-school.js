@@ -4,6 +4,7 @@ function createRelaySchool(THREE,scene,animals,model,host) {
   const school=new Map(animals.map((member,index)=>[member.id,{...member,index}]));
   const up=new THREE.Vector3(), right=new THREE.Vector3(), back=new THREE.Vector3();
   const places=new Map(), left=new THREE.Vector3(), rightward=new THREE.Vector3(), spare=new THREE.Vector3();
+  const flow=new THREE.Vector3(), lean=new THREE.Vector2();
   const thread=makeCurrent(THREE,scene);
   let score=null, plan=null, state=null, mode="off", ms=0, running=false;
   let pose=null, home=null, origin=null, star=null, marked=null, arrived=null, previous=null, epoch=null, layout;
@@ -44,6 +45,21 @@ function createRelaySchool(THREE,scene,animals,model,host) {
   function enabled(){
     const next=host.mode();
     return next==="play"||next==="practice";
+  }
+  // Steer across the water in camera space. Pitch and roll frame the
+  // picture, but forward thrust alone must never send the bell diving.
+  function steer(camera,reduced){
+    const hand=running&&!reduced&&host.current?.(ms);
+    if(!hand||!Number.isFinite(hand.x)||!Number.isFinite(hand.y)||!Number.isFinite(hand.drive))return null;
+    lean.set(hand.x,hand.y).clampLength(0,1);
+    const drive=Math.max(0,Math.min(1,hand.drive));
+    if(!lean.lengthSq()&&!drive)return null;
+    right.set(1,0,0).applyQuaternion(camera.quaternion);
+    right.y=0;
+    if(right.lengthSq()<.0001)right.set(1,0,0);
+    right.normalize();
+    return flow.set(6.8*right.x*lean.x+5.4*right.z*drive,6.2*lean.y,
+      6.8*right.z*lean.x-5.4*right.x*drive);
   }
   function update(sheet,time,playing,reduced,camera){
     const selected=host.mode();
@@ -111,7 +127,8 @@ function createRelaySchool(THREE,scene,animals,model,host) {
       if(alternate)place(alternate,-near,spare,extended);
     }
     const returned=contact&&home===carrier;
-    return {member,places,contact,returned,distance};
+    const current=steer(camera,reduced);
+    return {member,places,contact,returned,distance,current,lean:current?lean:null};
   }
   function light(j){
     if(!pose)return 0;

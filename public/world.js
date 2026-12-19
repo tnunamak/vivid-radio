@@ -93,7 +93,7 @@ async function mountWorld(player, host = {}) {
       orchard=false;
     }
   }
-  try { if(!orchard)voyage=createVoyage(THREE,scene); }
+  try { if(!orchard)voyage=createVoyage(THREE,scene,Number(params.get("seed")??17)|0); }
   catch (error) {
     console.error("Unable to build the 3D world",error);
     renderer.dispose();
@@ -854,7 +854,7 @@ async function mountWorld(player, host = {}) {
   canvas.addEventListener("pointerdown",e=>{
     if(!canFly())return;
     if(passing?.enabled()){
-      if(e.button===0&&e.isPrimary!==false){
+      if(e.button===0&&(e.isPrimary!==false||(e.pointerType==="touch"&&host.relay.steeringTouch?.()))){
         const box=canvas.getBoundingClientRect();
         passLight(e.clientX<box.left+box.width/2?"left":"right",pointSample("down",e).pointer,e);
       }
@@ -1103,13 +1103,20 @@ async function mountWorld(player, host = {}) {
     const pass=passing?.update(castSource?.sheet,Math.round(scoreTime*1000),playing&&!audio.seeking,reduced,camera);
     const selected=pass?pass.member.j:followed?.body?null:followed?.j || lead;
     const step=reduced?0:dt;
-    shoal.prepare(selected,voyage.origin,step);
+    const center=shoal.prepare(selected,voyage.origin,step);
     voyage.pilot.aim.setFromEuler(aimAngles.set(-look.pitch,look.yaw,0));
     voyage.pilot.following=!!followed;
     voyage.pilot.radius=selected ? shoal.state(selected).radius : 1;
     const pilotPhase=selected ? shoal.state(selected).phase : 0;
     voyage.pilot.thrust=.76+.68*jellyStroke(pilotPhase)*shoal.depth(music);
     const steering=manual || flying;
+    // The origin already moved toward the caught bell. Use the remaining
+    // offset now, before contact and the garden sample this tick's pilot.
+    if(pass&&center)voyage.pilot.center.copy(center);
+    voyage.pilot.current=pass?.current??null;
+    voyage.pilot.contactId=selected?shoal.state(selected).id:null;
+    voyage.pilot.catch=pass?.contact===true;
+    voyage.pilot.exploring=pass?!!pass.current:steering||voyage.free;
     // Quiet for 35 s while flying by hand: hand the swim back to the guide.
     // Velocity and camera already ease, so only the look offset needs unwinding.
     const busy=takingView || steering || turning!==0 || hand.active>0 || stickId!==null || down.size>0 || !canFly();
@@ -1178,7 +1185,7 @@ async function mountWorld(player, host = {}) {
     const leadHeld=steering||turning!==0||hand.active>0||press?.item?.j===lead;
     if(pass?.returned){wave=t;waveByHand=true;roomWave=true;}
     if(pass?.contact)shoal.state(selected).age=0;
-    shoal.update(voyage.origin,voyage.velocity,selected,t,step,music,jellyStroke,voyage.hovering?voyage.pilot.aim:null,roomWave,voyage.current,leadHeld,pass?.places);
+    shoal.update(voyage.origin,voyage.velocity,selected,t,step,music,jellyStroke,voyage.hovering?voyage.pilot.aim:null,roomWave,voyage.current,leadHeld,pass?.places,pass?.current);
     const depth=shoal.depth(music), breath=music.drives?.["soloist.swell"];
     const soloOpening=!leadHeld&&!reduced&&breath?.source!=null&&Number.isFinite(breath.value) ? Math.max(0,Math.min(1,breath.value)) : 0;
     host.stroke?.(selected?shoal.state(selected).phase:null,tapPhase,music.drives?.stroke.lock??0,tick,music.drives);

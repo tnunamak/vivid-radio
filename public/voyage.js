@@ -6,7 +6,7 @@ function pressureFrontBirth(event,dt){
 }
 // The school stays in camera-scale coordinates. Sector IDs are absolute so
 // turning back brings the same formations into view, even across a boundary.
-window.createVoyage = function (THREE, scene) {
+window.createVoyage = function (THREE, scene, worldSeed=17) {
   const V = THREE.Vector3;
   const flight=window.createPilot(THREE);
   const {origin,velocity,brake,resumeTour,toggleHover}=flight;
@@ -142,7 +142,8 @@ window.createVoyage = function (THREE, scene) {
   // Animals detach from their home sector during a ride. Their original
   // rig keeps animating, including on the approach and on departure.
   const mounts=[{id:"moth",body:landmarks[2],label:"silk moth",span:15},{id:"whale",body:landmarks[4],label:"star whale",span:22}];
-  const pilot={mount:null,axis:new V(),sprint:false,thrust:1,center:new V(),aim:new THREE.Quaternion(),following:false,radius:1,contact:0};
+  const pilot={mount:null,axis:new V(),sprint:false,thrust:1,center:new V(),aim:new THREE.Quaternion(),following:false,radius:1,contact:0,
+    velocity,current:null,contactId:null,exploring:false,catch:false};
   const heading=new V(0,0,-1),turnTo=new THREE.Quaternion(),bank=new THREE.Quaternion();
   const up=new V(0,1,0),rollAxis=new V(0,0,1);
   for(const mount of mounts){
@@ -521,7 +522,7 @@ window.createVoyage = function (THREE, scene) {
     alpha=smoothstep(.2,2.,front)*(1.-smoothstep(9.,28.,front))*(shell*.31+.012);
   `);
 
-  const flowers=window.createBloomField?.(THREE);
+  const flowers=window.createBloomField?.(THREE,worldSeed);
   const bloom=window.makeAnemones?.(THREE,scene,schoolFocus);
   const updateTides=window.createTides?.(THREE,batch,field);
   const updateMigration=window.createMigration(THREE,batch,field);
@@ -1019,7 +1020,7 @@ window.createVoyage = function (THREE, scene) {
     if(visitor.active)field.visitor.value.copy(visitor.node.position);
     else field.visitor.value.set(0,0,100);
     if(flowers){
-      flowers.update(origin,pilot.center,field.visitor.value,music,dt,pressureAt);
+      flowers.update(origin,pilot.center,field.visitor.value,music,dt,pressureAt,pilot);
       bloom?.(t,music,tier,flowers.sites);
     }
     updateMigration(t,flight.glide,dt,tier,origin,pilot.center,velocity,field.visitor.value,(music.drives?.['flock.flow']?.value??0),flowers?.sites,

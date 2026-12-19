@@ -31,8 +31,9 @@ function createChase(THREE, camera, guideEye) {
     const attention = cruise * sight.weight;
     const angleToSubject = Math.atan2(position.x - point.x, Math.max(6, position.z - point.z));
     const shoulder = riding ? (whale ? .83 : 0) : free ? .09 : .28;
-    const ang = yaw + shoulder + cruise * (lean * .68 + .30 * Math.sin(turn * .64)) * (1 - attention) + attention * angleToSubject * .9;
-    const elevation = pitch + (riding ? (moth ? .55 : .38) : .34) + cruise * (.15 * Math.sin(turn * .83) - lift * .48) * (1 - attention)
+    const hand=o.passing?.lean;
+    const ang = yaw + shoulder - (hand?.x??0)*.47 + cruise * (lean * .68 + .30 * Math.sin(turn * .64)) * (1 - attention) + attention * angleToSubject * .9;
+    const elevation = pitch - (hand?.y??0)*.28 + (riding ? (moth ? .55 : .38) : .34) + cruise * (.15 * Math.sin(turn * .83) - lift * .48) * (1 - attention)
       + attention * clamped((6 - point.y) * .026, -.18, .14);
     _right.setFromMatrixColumn(camera.matrix, 0); _up.setFromMatrixColumn(camera.matrix, 1);
     const drift = cruise * 1.18 * Math.sin(turn * .64) * Math.min(1, camDist / 12) * (1 - .85 * attention);

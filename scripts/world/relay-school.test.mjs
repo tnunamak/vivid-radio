@@ -9,6 +9,8 @@ const load=(name,fn)=>runInNewContext(readFileSync("public/"+name+".js","utf8")+
 const createRelaySchool=load("relay-school","createRelaySchool")
 const createSwimmers=load("swimmers","createSwimmers")
 const createChase=load("chase","createChase")
+const createPilot=load("pilot","createPilot")
+const createShoal=runInNewContext(readFileSync("public/shoal.js","utf8")+";window.createShoal",{window:{},createSwimmers})
 const beats=[2200,4700,7000,9300,12150,14470,17800,20300,23350,25900,28710]
 const sheet={version:1,recording:"9".repeat(64),durationMs:30000,lifts:[],
   hits:{low:{at:beats,strength:beats.map(()=>190)},mid:{at:[],strength:[]}}}
@@ -23,12 +25,75 @@ function setup(aspect=390/844,layout="kelp"){
   })
   const attempts=[], control={mode:"play",epoch:0,home:null,star:null,layout}
   const host={mode:()=>control.mode,epoch:()=>control.epoch,layout:()=>control.layout,extend:()=>control.extend,
+    current:ms=>control.current?.(ms),
     home:()=>control.home,star:()=>control.star,attempt:a=>{attempts.push(a);control.home=control.star=null}}
   const session=createRelaySchool(THREE,scene,animals,model,host)
   const current=scene.getObjectByName("living current")
   const update=(ms,score=sheet,playing=true,still=false)=>session.update(score,ms,playing,still,camera)
   return {animals,session,control,current,update,camera,attempts}
 }
+
+test("the hand steers in the plane of the water on heard time, with no uncommanded descent",()=>{
+  const {control,camera,update}=setup()
+  const sampled=[]
+  control.current=ms=>{sampled.push(ms);return {x:.76,y:0,drive:.6}}
+  camera.rotation.set(-.7,.3,.04,"YXZ")
+  const pass=update(1900), right=new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion)
+  assert.deepEqual(sampled,[1900])
+  assert.ok(pass.current.dot(right)>4)
+  assert.equal(pass.current.y,0)
+  assert.equal(update(1950,sheet,true,true).current,null)
+  assert.equal(update(1950,sheet,false).current,null)
+  assert.deepEqual(sampled,[1900])
+  for(const value of [null,{x:NaN,y:0,drive:1},{x:0,y:Infinity,drive:0},{x:0,y:0,drive:0}]){
+    control.current=()=>value
+    assert.equal(update(2000).current,null)
+  }
+  control.current=()=>({x:30,y:-30,drive:30})
+  assert.ok(update(2050).current.length()<10)
+})
+
+test("the body turns, moves and leads the camera through the same water in both hands",()=>{
+  function swim(sign){
+    const {update,camera,animals,control}=setup()
+    const flight=createPilot(THREE), chase=createChase(THREE,camera,()=>{})
+    const shoal=createShoal(THREE,animals,createSwimmers,animals[0].j)
+    const command={axis:new THREE.Vector3(),aim:new THREE.Quaternion(),thrust:1,radius:1}
+    control.current=()=>({x:.78*sign,y:0,drive:.6*Math.abs(sign)})
+    const dt=1/60,up=new THREE.Vector3(0,1,0)
+    for(let i=0;i<90;i++){
+      const t=i*dt,pass=update(Math.round(t*1000)),j=pass.member.j
+      const offset=shoal.prepare(j,flight.origin,dt)
+      command.current=pass.current
+      flight.step(t,dt,.3,command,false)
+      shoal.update(flight.origin,flight.velocity,j,t,dt,{},()=>0,null,false,null,false,pass.places,pass.current)
+      assert.deepEqual(j.group.position.toArray(),[offset.x,offset.y,offset.z])
+      chase.update({t,dt,reduced:false,first:!i,subject:pass.member.id,position:j.group.position,
+        size:1.5,velocity:flight.velocity,sight:{point:zero,weight:0},turn:0,free:false,steering:false,
+        turning:0,passing:pass,look:{yaw:0,pitch:0,panX:0,panY:0,camDist:12}})
+      camera.updateMatrixWorld()
+    }
+    return {x:flight.origin.x, heading:camera.getWorldDirection(new THREE.Vector3()).x,
+      bank:up.applyQuaternion(animals[0].j.group.quaternion).x,travel:flight.distance}
+  }
+  const left=swim(-1),right=swim(1),rest=swim(0)
+  assert.ok(left.x<rest.x-4&&right.x>rest.x+4)
+  assert.ok(left.heading<rest.heading-.18&&right.heading>rest.heading+.18)
+  assert.ok(left.bank<-.32&&right.bank>.32)
+  assert.ok(Math.min(left.travel,right.travel)>rest.travel+3)
+})
+
+test("the origin transfer and the contact centre follow the same swimmer on the landing tick",()=>{
+  const sim=createSwimmers(2,0), origin=new THREE.Vector3(2,0,-5)
+  sim.spawn(0,zero,1)
+  sim.spawn(1,{x:6,y:4,z:-3},1)
+  sim.prepare(0,origin,1/60)
+  const where=sim.prepare(1,origin,1/60)
+  assert.ok(origin.clone().add(where).distanceTo(new THREE.Vector3(8,4,-8))<1e-9)
+  sim.step(origin,zero,1,1/60,{},()=>0)
+  const {x,y,z}=sim.body(1)
+  assert.deepEqual([x,y,z],[where.x,where.y,where.z])
+})
 
 test("only a deliberate first press on the displayed score reports evidence, even across fast mode changes",()=>{
   const {session,update,control,attempts,current,camera}=setup()

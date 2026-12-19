@@ -135,11 +135,13 @@ function createSwimmers(capacity,leadId=-1) {
       }
       rider=selected;
     }
-    if(rider<0 || !dt)return;
+    if(rider<0)return null;
+    if(!dt)return offset;
     const k=1-Math.exp(-dt*3.2);
     const dx=offset.x*k,dy=offset.y*k,dz=offset.z*k;
     origin.x+=dx;origin.y+=dy;origin.z+=dz;
     offset.x-=dx;offset.y-=dy;offset.z-=dz;
+    return offset;
   }
   /** @param {number} x @param {number} half */
   function wrap(x,half){return x-2*half*Math.floor(.5+x/(2*half));}
