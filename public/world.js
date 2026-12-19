@@ -474,7 +474,7 @@ async function mountWorld(player, host = {}) {
       ...weather.uniforms,
       radiance:{value:glow.texture}, uTex: { value: rt.texture }, uRes: { value: new THREE.Vector2(2, 2) },
       uArc:{value:new THREE.Vector3()},
-      uFill:{value:new THREE.Vector2(1,0)}, uTemper:{value:new THREE.Vector4()},
+      uFill:{value:new THREE.Vector2(1,0)}, uHalo:{value:new THREE.Vector3(.5,.37,0)}, uTemper:{value:new THREE.Vector4()},
       uWater: { value: new THREE.Vector3(0,0,1) },
       uSurface: { value: new THREE.Vector3(0,0,0) },
       uLens: { value: styleIdx }, uPrevious: { value: styleIdx }, uFade: { value: 1 },
@@ -483,6 +483,7 @@ async function mountWorld(player, host = {}) {
     fragmentShader: `varying vec2 vUv; uniform sampler2D uTex, radiance; uniform vec2 uRes;
       uniform vec3 uArc;
       uniform vec2 uFill;
+      uniform vec3 uHalo;
       uniform vec4 uTemper;
       uniform vec3 uWater, uSurface;
       uniform int uLens; uniform int uPrevious; uniform float uFade;
@@ -577,6 +578,11 @@ async function mountWorld(player, host = {}) {
         col*=mix(vec3(1.),vec3(.856,1.010,1.329),uArc.x);
         col*=mix(vec3(1.),vec3(1.200,.953,.875),uArc.y);
         col+=uArc.z*vec3(.025,.13,.105)*col*(1.-.5*edge);
+        // The lead lights the haze round it by the song's own level, and the kick flares that light.
+        // Real darkness stays beyond its reach. A calm song lights turquoise water and a driving one violet.
+        vec2 reach=(vUv-uHalo.xy)*vec2(uRes.x/uRes.y,1.);
+        vec3 haze=mix(vec3(.03,.11,.20),vec3(.08,.07,.30),.5+.5*temper.x)*uHalo.z*exp(-dot(reach,reach)/.09);
+        col+=haze*(1.-min(col,vec3(1.)));
         // The song's own character colours the whole of it. A driving song is
         // more saturated. A bright-toned one is lighter and warmer, a dark one
         // deeper and cooler.
@@ -939,6 +945,7 @@ async function mountWorld(player, host = {}) {
   function airingKey(track) {
     return player.mode+"/"+(track?.id||"")+"/"+(player.mode==="live"?track?.startedAt||0:0);
   }
+  const haloAt=new THREE.Vector3();
   let lastView=null, fill=1, flareSong="", flareCount=-1;
   function displayView(reduced,dt,frame=lastView){
     look.coast(stickId!==null||down.size>0,hand.active>0,reduced,dt);
@@ -1209,6 +1216,12 @@ async function mountWorld(player, host = {}) {
     postMat.uniforms.uArc.value.set(arc?.build??0,arc?.after??0,
       (intent?.migration?.release??0)*.8+(arc?.harmonic??0)*.28);
     postMat.uniforms.uFill.value.set(fill,bloom);
+    // The light the lead throws into the water: as much as the song fills the frame, and up to as much again on a kick.
+    // It sits on the swimmer wherever the camera puts it, and a swimmer behind the camera lights nothing.
+    const HALO=1, HALO_BEAT=2;
+    camera.updateMatrixWorld();
+    haloAt.copy(targetGroup.position).project(camera);
+    postMat.uniforms.uHalo.value.set(.5+.5*haloAt.x,.5+.5*haloAt.y,haloAt.z<1 ? HALO*fill*(1+Math.min(1,HALO_BEAT*heartbeat)) : 0);
     postMat.uniforms.uWater.value.set(turned(fromHue,crossing<1?temperOut:temperIn),turned(toHue,temperIn),crossing);
     postMat.uniforms.uTemper.value.set(temperIn[1],temperIn[2],temperOut[1],temperOut[2]);
     postMat.uniforms.uSurface.value.set(voyage.depthAt(camera.position,t),t,reduced?0:1);

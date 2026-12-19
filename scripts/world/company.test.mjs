@@ -565,7 +565,7 @@ const lightOwners=(world,voyage)=>{
   return {tints:tints.map(m=>.2126*m[1]+.7152*m[2]+.0722*m[3]),unknown:scaled.length-tints.length,
     framed:/function compose\(camera,target,flow,fill=1\)/.test(voyage)&&!/const quiet=[^\n]*arc/.test(voyage)}
 }
-test("only presence changes the light of the frame, and the slow contour only colours it",()=>{
+test("the slow contour never changes the light of the frame: it only colours it",()=>{
   const world=readFileSync("public/world.js","utf8"), voyage=readFileSync("public/voyage.js","utf8")
   const kept=lightOwners(world,voyage)
   assert.equal(kept.tints.length,2)
@@ -691,4 +691,34 @@ test("the heartbeat pushes the lens the song moves, by a bounded amount, and nev
   assert.equal(kept.elsewhere,2)
   assert.equal(heartPush(world.replace("-HEART_PUSH*heartbeat);",")-HEART_PUSH*heartbeat;")).inLens,false)
   assert.ok(heartPush(world.replace(/const HEART_PUSH=[\d.]+/,"const HEART_PUSH=6")).size>2)
+})
+
+// The lead lights the haze round it. The light is the song's own level, a kick adds at most as much again,
+// a stop puts it out, and it never reaches the far edge of the frame.
+const leadLight=world=>{
+  const size=world.match(/haloAt\.z<1 \? ([^:]*) : 0\);/)?.[1]??""
+  const number=name=>Number(world.match(new RegExp("\\b"+name+"=([\\d.]+)"))?.[1])
+  const shade=world.match(/vec3 haze=mix\(vec3\(([\d.,]+)\),vec3\(([\d.,]+)\),\.5\+\.5\*temper\.x\)\*uHalo\.z\*exp\(-dot\(reach,reach\)\/([\d.]+)\);/)
+  const light=hue=>{const [r,g,b]=hue.split(",").map(Number);return .2126*r+.7152*g+.0722*b}
+  return {follows:size==="HALO*fill*(1+Math.min(1,HALO_BEAT*heartbeat))",level:number("HALO"),beat:number("HALO_BEAT"),
+    hues:shade?[light(shade[1]),light(shade[2])]:[],farEdge:shade?Math.exp(-.6*.6/Number(shade[3])):1,
+    screened:world.includes("col+=haze*(1.-min(col,vec3(1.)));"),
+    onSwimmer:world.includes("haloAt.copy(targetGroup.position).project(camera);")&&world.includes("vec2 reach=(vUv-uHalo.xy)*vec2(uRes.x/uRes.y,1.);")}
+}
+test("the lead lights the water round it by the song's level, a kick flares it by a bounded amount, and darkness stays beyond",()=>{
+  const world=readFileSync("public/world.js","utf8"), kept=leadLight(world)
+  assert.ok(kept.follows&&kept.screened&&kept.onSwimmer)
+  assert.ok(kept.level>0&&kept.level<=1.2&&kept.beat>0)
+  assert.equal(kept.hues.length,2)
+  // Before the grade, the haze of a full passage is dimmer than a tenth of full white, and a kick adds no more than that again.
+  for(const hue of kept.hues)assert.ok(hue>.05&&hue*kept.level<=.1,String(hue))
+  // Six tenths of the frame's height away from the swimmer, less than a twentieth of the light is left.
+  assert.ok(kept.farEdge<.05,String(kept.farEdge))
+  // Caught: a light that ignores the song, a kick with no ceiling, a glare, a veil over the whole frame, and a light left behind by the swimmer.
+  assert.equal(leadLight(world.replace("HALO*fill*(1+Math.min(1,HALO_BEAT*heartbeat))","HALO*(1+Math.min(1,HALO_BEAT*heartbeat))")).follows,false)
+  assert.equal(leadLight(world.replace("HALO*fill*(1+Math.min(1,HALO_BEAT*heartbeat))","HALO*fill*(1+HALO_BEAT*heartbeat)")).follows,false)
+  assert.ok(leadLight(world.replace("vec3(.08,.07,.30)","vec3(.3,.3,.6)")).hues[1]>.1)
+  assert.ok(leadLight(world.replace("exp(-dot(reach,reach)/.09)","exp(-dot(reach,reach)/.9)")).farEdge>.05)
+  assert.equal(leadLight(world.replace("*exp(-dot(reach,reach)/.09)","")).hues.length,0)
+  assert.equal(leadLight(world.replace("(vUv-uHalo.xy)","(vUv-vec2(.5,.37))")).onSwimmer,false)
 })
