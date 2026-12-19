@@ -18,11 +18,23 @@ const knownLine=(t:Timing)=>t.measured===true&&Number.isFinite(t.start)&&Number.
 const event=(lane:Near,strength=1):Hit=>({...lane,last:lane.count?strength:0,next:Number.isFinite(lane.until)?strength:0})
 
 export type Rise=Readonly<{at:number,size:number,to:number}>
+/** `silence` is where the silence it falls into begins, or null when the music goes on at a lower level. */
+export type Fall=Readonly<{at:number,to:number,silence:number|null}>
+type Lane=NonNullable<Score["steps"]>["up"]
+const strongestIn=(lane:Lane|undefined,from:number,to:number)=>{
+  if(!lane)return undefined
+  let best:number|undefined, strength=0
+  for(let j=upperBound(lane.at,from-1);j<lane.at.length&&lane.at[j]!<=to;j++){
+    const size=lane.size[j]!
+    if(size>strength){strength=size;best=lane.at[j]}
+  }
+  return best
+}
 const RISE_WINDOW=8, RISE_STEP=.15, RISE_FULL=.6, RISE_APART=8000, RISE_BAR_REACH=750, RISE_CUE_REACH=1000, RISE_EARLY=150, RISE_LEAST_BEFORE=2, RISE_STEP_REACH=1000, ENTRY_STEP_EARLY=250, ENTRY_LEAST_AFTER=2, ENTRY_APART=2000,
   RISE_ARRIVED=.4, ARRIVAL_EARLY=150
 /** Where the song steps up, found in its own level and timed by a measured step when in reach. */
 export function risesOf(sheet:Score):readonly Rise[]{
-  const target=levels(sheet.arc,1,[]).target, sounds=(sheet.arc??[]).map(row=>row[0]>0)
+  const target=levels(sheet.arc,1,[],[]).target, sounds=(sheet.arc??[]).map(row=>row[0]>0)
   const mean=(from:number,to:number)=>{let sum=0;for(let i=from;i<to;i++)sum+=target[i]!;return sum/(to-from)}
   const found:{i:number,step:number,to:number,entry:boolean}[]=[]
   for(let i=1;i+ENTRY_LEAST_AFTER<=target.length;i++){
@@ -60,15 +72,7 @@ export function risesOf(sheet:Score):readonly Rise[]{
   const struck=sheet.hits?[...sheet.hits.low.at,...sheet.hits.mid.at].sort((a,b)=>a-b):[]
   // Prepared level steps take precedence; keep the previous timing when no measured step is in reach.
   const up=sheet.steps?.up
-  const strongestStep=(from:number,to:number)=>{
-    if(!up)return undefined
-    let best:number|undefined, strength=0
-    for(let j=upperBound(up.at,from-1);j<up.at.length&&up.at[j]!<=to;j++){
-      const size=up.size[j]!
-      if(size>strength){strength=size;best=up.at[j]}
-    }
-    return best
-  }
+  const strongestStep=(from:number,to:number)=>strongestIn(up,from,to)
   // A pickup, or a first and lower stage, can sound before the song arrives at its level. The landing is the arrival:
   // the measured step inside the first half second that comes close to the loudest of the four seconds ahead.
   // That half second holds the step, because the one before it would be as loud if the step were earlier.
@@ -108,35 +112,88 @@ export function risesOf(sheet:Score):readonly Rise[]{
     return {at:sounds[edge-1]?placed:Math.max(placed,at),size:unit(step/RISE_FULL),to}
   }).sort((a,b)=>a.at-b.at)
 }
+/** Where the song steps down or stops, found in its own level. Only a measured step down dates a fall, so a slow
+ *  fade has none, and neither has a score without measured steps. */
+export function fallsOf(sheet:Score):readonly Fall[]{
+  const down=sheet.steps?.down
+  if(!down?.at.length)return []
+  const target=levels(sheet.arc,1,[],[]).target, sounds=(sheet.arc??[]).map(row=>row[0]>0)
+  const found:{i:number,step:number,to:number,exit:boolean}[]=[]
+  for(let i=1;i<target.length;i++){
+    // Sound that stops falls to nothing. Any other step down is measured against the music that follows it.
+    const exit=!sounds[i]&&sounds[i-1]!
+    if(!exit&&i+RISE_WINDOW>target.length)continue
+    let before=0,heard=0
+    for(let j=Math.max(0,i-RISE_WINDOW);j<i;j++)if(sounds[j]){before+=target[j]!;heard++}
+    if(heard<(exit?1:RISE_LEAST_BEFORE))continue
+    let after=0
+    if(!exit)for(let j=i;j<i+RISE_WINDOW;j++)after+=target[j]!
+    const to=exit?0:after/RISE_WINDOW, step=before/heard-to
+    if(step>=RISE_STEP)found.push({i,step,to,exit})
+  }
+  // The largest step claims its stretch of the song, and a stop is an event of its own.
+  found.sort((a,b)=>b.step-a.step||a.i-b.i)
+  const kept:typeof found=[]
+  for(const f of found)if(kept.every(k=>Math.abs(k.i-f.i)*slice>=(f.exit?ENTRY_APART:RISE_APART)))kept.push(f)
+  return kept.flatMap(({i,step,to,exit}):Fall[]=>{
+    if(exit){
+      // The sound can end a little before its silent half second begins. The picture never outlasts it.
+      const start=i*slice, measured=strongestIn(down,start-RISE_STEP_REACH,start+ENTRY_STEP_EARLY)
+      return measured===undefined?[]:[{at:Math.min(start,measured),to,silence:start}]
+    }
+    let edge=i,sharpest=0
+    for(let j=Math.max(1,i-RISE_WINDOW/2);j<=Math.min(target.length-1,i+RISE_WINDOW/2);j++){
+      const drop=target[j-1]!-target[j]!
+      if(drop>sharpest){sharpest=drop;edge=j}
+    }
+    if(sharpest<step/3)edge=i
+    const measured=strongestIn(down,edge*slice-RISE_STEP_REACH,edge*slice+RISE_STEP_REACH)
+    return measured===undefined?[]:[{at:measured,to,silence:null}]
+  }).sort((a,b)=>a.at-b.at)
+}
 const APPROACH_SHORT=1500, APPROACH_LONG=5000, ARRIVE=120, HOLD=1500, HANDBACK=3500
 type Level=((t:number)=>number|null)&{target:readonly number[],ceiling:(t:number)=>number,quietSince:(t:number)=>number}
-/** The picture breathes in before a rise and is open when it lands. Between rises the slow level is untouched. */
-function breathe(base:Level,rises:readonly Rise[]){
-  const starts=rises.map(r=>r.at)
-  const approach=(r:Rise)=>APPROACH_SHORT+(APPROACH_LONG-APPROACH_SHORT)*r.size
+/** The picture breathes in before a rise and is open when it lands. It stays open until the song falls, and closes
+ *  with the fall. Between these marks the slow level is untouched. */
+function breathe(base:Level,rises:readonly Rise[],falls:readonly Fall[]){
+  const riseAt=rises.map(r=>r.at), fallAt=falls.map(f=>f.at)
+  // The approach is longer for a larger rise. It never starts before the latest fall ahead of the rise:
+  // the picture stays open until the song drops, and draws in after it.
+  const approach=rises.map(r=>{
+    const whole=APPROACH_SHORT+(APPROACH_LONG-APPROACH_SHORT)*r.size, fell=fallAt[upperBound(fallAt,r.at)-1]
+    return fell!==undefined&&fell>r.at-whole?{from:fell,span:Math.max(1,r.at-fell)}:{from:r.at-whole,span:whole}
+  })
   // One until the approach begins, then down to its deepest at the landing.
-  const drawn=(r:Rise|undefined,t:number)=>r?1-.7*r.size*ease((t-(r.at-approach(r)))/approach(r)):1
-  // Once rise k has landed the picture opens at once, holds, and is handed back to the slow level.
-  // A silence since the landing ends the hold.
+  const drawn=(k:number,t:number)=>{
+    const r=rises[k],a=approach[k]
+    return r&&a?1-.7*r.size*ease((t-a.from)/a.span):1
+  }
+  // Every rise opens the picture, and every fall to a lower level closes it. A stop is the ceiling's work.
+  const marks=[...rises.map(r=>({at:r.at,to:r.to,up:true})),
+    ...falls.filter(f=>f.silence===null).map(f=>({at:f.at,to:f.to,up:false}))].sort((a,b)=>a.at-b.at)
+  const markAt=marks.map(m=>m.at)
+  // Once mark k has landed the picture goes there at once, holds, and is handed back to the slow level.
+  // A silence since the mark ends the hold, and so does the next mark.
   const before:number[]=[]
   const settled=(k:number,t:number,value:number)=>{
-    const last=rises[k]
+    const last=marks[k]
     if(!last||t>=last.at+HOLD+HANDBACK||base.quietSince(t)>last.at)return value
-    const open=value+Math.max(0,last.to-value)*(1-ease((t-last.at-HOLD)/HANDBACK))
-    return t-last.at<ARRIVE?before[k]!+(open-before[k]!)*ease((t-last.at)/ARRIVE):open
+    const reach=last.up?Math.max(0,last.to-value):Math.min(0,last.to-value)
+    const held=value+reach*(1-ease((t-last.at-HOLD)/HANDBACK))
+    return t-last.at<ARRIVE?before[k]!+(held-before[k]!)*ease((t-last.at)/ARRIVE):held
   }
-  rises.forEach((r,k)=>before.push(settled(k-1,r.at,base(r.at)??0)*drawn(r,r.at)))
+  // A rise starts from the deepest point of its own approach. A fall starts from whatever is on screen.
+  marks.forEach((m,k)=>before.push(settled(k-1,m.at,base(m.at)??0)*drawn(upperBound(riseAt,m.at)-(m.up?1:0),m.at)))
   return (t:number)=>{
     const value=base(t)
-    if(value===null||!rises.length)return value
-    const i=upperBound(starts,t)
-    // The next approach works on whatever the last landing left, so two close rises never trade places
+    if(value===null||!marks.length)return value
+    // The next approach works on whatever the last mark left, so two close marks never trade places
     // with a jump. Silence itself rests, whatever came before it.
-    return Math.min(base.ceiling(t),settled(i-1,t,value)*drawn(rises[i],t))
+    return Math.min(base.ceiling(t),settled(upperBound(markAt,t)-1,t,value)*drawn(upperBound(riseAt,t),t))
   }
 }
 
-function levels(arc:Score["arc"],tau:number,rises:readonly Rise[]):Level{
+function levels(arc:Score["arc"],tau:number,rises:readonly Rise[],falls:readonly Fall[]):Level{
   if(!arc?.length)return Object.assign((_t:number)=>null,{target:[] as number[],ceiling:(_t:number)=>1,quietSince:(_t:number)=>-Infinity})
   const raw=arc.map(row=>row[0]), sounding=raw.filter(x=>x>0).sort((a,b)=>a-b)
   const p=(sounding.length-1)*.95, floor=Math.floor(p)
@@ -145,11 +202,13 @@ function levels(arc:Score["arc"],tau:number,rises:readonly Rise[]):Level{
   const values:number[]=[]
   // The slow level starts again from where a rise landed, so the open picture does not sag back.
   const landed=new Map(rises.map(r=>[Math.ceil(r.at/slice),r.to]))
+  // It starts again from where a fall left it, too, so the closed picture does not linger.
+  const fell=new Map(falls.filter(f=>f.silence===null).map(f=>[Math.ceil(f.at/slice),f.to]))
   let value=target[0]??0
   for(let i=0;i<target.length;i++){
     const wanted=target[i]!
     if(raw[i]===0)value=0
-    else value=Math.max(value,landed.get(i)??0)
+    else value=Math.min(Math.max(value,landed.get(i)??0),fell.get(i)??Infinity)
     values.push(value)
     value+= (wanted-value)*(-Math.expm1(-slice/tau))
   }
@@ -169,7 +228,15 @@ function levels(arc:Score["arc"],tau:number,rises:readonly Rise[]):Level{
     quietUntil[i]=ended
   }
   const at=(t:number)=>Math.min(raw.length-1,Math.max(0,Math.floor(t/slice)))
-  const ceiling=(t:number)=>{const i=at(t);return raw[i]?unit((silentAt[i]!-t)/tau):0}
+  // A silence with no measured stop is eased into ahead of time. A measured stop is not: the picture stays open
+  // until the sound stops and closes with it.
+  const stops=new Map(falls.flatMap(f=>f.silence===null?[]:[[f.silence,f.at] as const]))
+  const ceiling=(t:number)=>{
+    const i=at(t)
+    if(!raw[i])return 0
+    const stop=stops.get(silentAt[i]!)
+    return stop===undefined?unit((silentAt[i]!-t)/tau):1-ease((t-stop)/ARRIVE)
+  }
   return Object.assign((t:number)=>{
     const i=at(t)
     if(!raw[i])return 0
@@ -233,7 +300,8 @@ export function cast(sheet:Score,timings:readonly Timing[]|undefined,sections:re
     }
   }
   const rises=risesOf(sheet), riseStarts=rises.map(r=>r.at), character=temper(sheet)
-  const presenceAt=breathe(levels(sheet.arc,3000,rises),rises), energyAt=levels(sheet.arc,2000,[])
+  const falls=fallsOf(sheet)
+  const presenceAt=breathe(levels(sheet.arc,3000,rises,falls),rises,falls), energyAt=levels(sheet.arc,2000,[],[])
   return (t,reading,out=blank())=>{
     if(!Number.isFinite(t)||t<0||t>=duration)return null
     const lead=out.lead=roles[upperBound(changes,t)-1]??null

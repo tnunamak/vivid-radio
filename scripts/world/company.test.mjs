@@ -6,7 +6,7 @@ import {runInNewContext} from "node:vm"
 import sections from "../../public/section-timeline.js"
 import {reader} from "../../runtime/world/core/reading.mjs"
 import {blank,check,DEFAULT,DRIVES,LEGACY,SOURCES,UNISON,play} from "../../runtime/world/core/patch.mjs"
-import {cast,risesOf} from "../../runtime/world/core/cast.mjs"
+import {cast,fallsOf,risesOf} from "../../runtime/world/core/cast.mjs"
 import {performanceReport} from "./performance.mjs"
 
 const durationMs=24000, recording="a".repeat(64)
@@ -286,13 +286,14 @@ test("offline performance reports the same lead, places and presence",()=>{
 const long=(raw,lifts=[])=>({version:1,recording,durationMs:raw.length*500,lifts,arc:raw.map(x=>[x,1,1,1]),
   pulse:{beats:raw.map((_,i)=>i*500),bars:raw.flatMap((_,i)=>i%4===0?[i]:[])},hits:hits([])})
 const run=(n,x)=>Array(n).fill(x)
-// The picture may open fast only where a rise lands. It never falls fast and never jumps anywhere else.
+// The picture may open fast only where a rise lands, and close fast only where a measured fall lands.
+// It never jumps anywhere else.
 const jumps=sheet=>{
-  const at=bind(sheet), rises=risesOf(sheet), found=[]
+  const at=bind(sheet), rises=risesOf(sheet), falls=fallsOf(sheet), found=[]
   let was=at(0).presence
   for(let t=10;t<sheet.durationMs;t+=10){
-    const is=at(t).presence, landing=rises.some(r=>t>=r.at&&t<=r.at+140)
-    if(is-was<-.03||(is-was>.03&&!landing))found.push([t,was,is])
+    const is=at(t).presence, landing=rises.some(r=>t>=r.at&&t<=r.at+140), falling=falls.some(f=>t>=f.at&&t<=f.at+140)
+    if((is-was<-.03&&!falling)||(is-was>.03&&!landing))found.push([t,was,is])
     was=is
   }
   return found
@@ -450,6 +451,78 @@ test("a rise lands where the song arrives at its level, not on a pickup before i
   for(const sheet of [pickup,staged,close])assert.deepEqual(risesOf({...sheet,steps:{up:none,down:none}}),risesOf(sheet))
 })
 
+const none={at:[],size:[]}
+const fallen=(sheet,down,up=[])=>({...sheet,steps:{up:{at:up,size:up.map(()=>60)},down:{at:down,size:down.map(()=>60)}}})
+
+test("the picture stays open until the song stops and closes with it",()=>{
+  const plain=long([...run(20,255),...run(8,0)]), sheet=fallen(plain,[9980]), at=bind(sheet), was=bind(plain)
+  assert.deepEqual(fallsOf(sheet),[{at:9980,to:0,silence:10000}])
+  assert.ok(at(9970).presence>.95,at(9970).presence)
+  assert.ok(at(10130).presence<=.05,at(10130).presence)
+  assert.equal(at(10500).presence,0)
+  assert.deepEqual(jumps(sheet),[])
+  // A silence with no measured stop is still eased into, and a step down far from the stop dates nothing.
+  assert.ok(was(9500).presence<.55,was(9500).presence)
+  const far=bind(fallen(plain,[5000]))
+  assert.deepEqual(fallsOf(fallen(plain,[5000])),[])
+  for(const t of [0,4000,8000,9000,9500,9990,10000,12000])assert.equal(far(t).presence,was(t).presence,"at "+t)
+  // A stop measured inside the last sounding half second closes the picture there, within a tenth of a second or so.
+  const early=bind(fallen(plain,[9600]))
+  assert.ok(early(9590).presence>.95,early(9590).presence)
+  assert.ok(early(9640).presence>.5&&early(9640).presence<.95,early(9640).presence)
+  assert.ok(early(9750).presence<=.05,early(9750).presence)
+  // The sound can end a little before its silent half second. The picture never outlasts the sound.
+  assert.deepEqual(fallsOf(fallen(plain,[10200])).map(f=>f.at),[10000])
+  assert.equal(bind(fallen(plain,[10200]))(10000).presence,0)
+})
+
+test("the picture is open until a stop, rests in the silence and opens on the return",()=>{
+  const sheet=fallen(long([...run(20,255),...run(4,0),...run(20,255)]),[9980],[12020]), at=bind(sheet)
+  assert.deepEqual(risesOf(sheet).map(r=>r.at),[12020])
+  // The draw-in for the return does not begin before the stop.
+  for(const t of [5000,8000,9000,9970])assert.ok(at(t).presence>.95,t+" "+at(t).presence)
+  assert.equal(at(11000).presence,0)
+  assert.ok(at(12170).presence>.95,at(12170).presence)
+  assert.deepEqual(jumps(sheet),[])
+})
+
+test("the picture closes on a measured fall to a lower level and stays down",()=>{
+  const plain=long([...run(20,255),...run(30,190)]), sheet=fallen(plain,[10020]), at=bind(sheet), was=bind(plain)
+  const [fall]=fallsOf(sheet)
+  assert.equal(fallsOf(sheet).length,1)
+  assert.equal(fall.at,10020);assert.equal(fall.silence,null)
+  assert.ok(fall.to>.3&&fall.to<.42,fall.to)
+  assert.ok(at(10010).presence>.95)
+  // It closes over about a tenth of a second, not in one frame.
+  assert.ok(at(10060).presence>fall.to+.2&&at(10060).presence<.95,at(10060).presence)
+  assert.ok(at(10170).presence<=fall.to+.05,at(10170).presence)
+  assert.ok(was(10170).presence>.9,"without the measured step the slow level still lingers")
+  for(const t of [11000,13000,16000,20000])assert.ok(Math.abs(at(t).presence-fall.to)<=.05,t+" "+at(t).presence)
+  assert.deepEqual(jumps(sheet),[])
+})
+
+test("a fall soon after a rise ends the rise's hold",()=>{
+  // A second of loud music in a quiet passage. The loud ending sets the song's loud point.
+  const plain=long([...run(20,150),...run(2,255),...run(10,150),...run(20,255)])
+  const rose=fallen(plain,[],[10000]), sheet=fallen(plain,[11000],[10000])
+  assert.equal(risesOf(sheet)[0].at,10000)
+  assert.deepEqual(fallsOf(sheet).map(f=>f.at),[11000])
+  // Without the fall the picture holds open through this moment.
+  assert.ok(bind(rose)(11150).presence>.2,bind(rose)(11150).presence)
+  assert.ok(bind(sheet)(11150).presence<=.05,bind(sheet)(11150).presence)
+  assert.deepEqual(jumps(sheet),[])
+})
+
+test("one stretch of the song has one fall, and a stop keeps its own",()=>{
+  // Two stops a second apart are one event.
+  const twice=fallen(long([...run(20,255),0,255,...run(8,0)]),[9990,10990])
+  assert.deepEqual(fallsOf(twice).map(f=>f.at),[9990])
+  // A stop two seconds after a fall to a lower level is an event of its own.
+  const both=fallen(long([...run(20,255),...run(4,190),...run(8,0)]),[10010,11990])
+  assert.deepEqual(fallsOf(both).map(f=>[f.at,f.silence]),[[10010,null],[11990,12000]])
+  assert.deepEqual(jumps(both),[])
+})
+
 test("measured returns from silence cannot land before their sounding slice",()=>{
   const sheet={...long([...run(12,0),...run(28,255)]),hits:hits([6170])}
   assert.equal(risesOf(sheet)[0].at,6170)
@@ -461,7 +534,7 @@ test("measured steps preserve the ten-millisecond continuity bound across 200 va
   let seed=39
   const random=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
   const levels=[0,120,150,180,200,230,255]
-  let changed=0
+  let changed=0,fell=0,stopped=0
   for(let song=0;song<200;song++){
     const raw=[]
     while(raw.length<120)raw.push(...run(1+Math.floor(random()*20),levels[Math.floor(random()*levels.length)]))
@@ -474,7 +547,10 @@ test("measured steps preserve the ten-millisecond continuity bound across 200 va
     }
     const sheet={...base,steps:{up,down}}
     if(JSON.stringify(risesOf(sheet))!==JSON.stringify(risesOf(base)))changed++
+    const falls=fallsOf(sheet)
+    fell+=Number(falls.some(f=>f.silence===null));stopped+=Number(falls.some(f=>f.silence!==null))
     assert.deepEqual(jumps(sheet),[],"song "+song+" "+JSON.stringify(raw))
   }
   assert.ok(changed>100,"continuity test must exercise changed landings")
+  assert.ok(fell>100&&stopped>100,"continuity test must exercise falls and stops: "+fell+" "+stopped)
 })
