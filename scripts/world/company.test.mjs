@@ -306,8 +306,30 @@ test("a rise lands where the song steps up",()=>{
   assert.ok(close>10000&&close<=11000,String(close))
   // A step two seconds into the song is found there, not where a full window first fits.
   assert.equal(risesOf(long([...run(4,150),...run(44,255)]))[0].at,2000)
-  // An entry out of silence is not a rise.
-  assert.equal(risesOf(long([...run(4,0),...run(44,255)])).length,0)
+})
+
+test("sound that enters out of a silence lands like a step up from nothing",()=>{
+  // Loud, one silent second, loud again. The level is the same on both sides and the entry is still the event.
+  const stop=long([...run(20,255),...run(2,0),...run(26,255)]), at=bind(stop)
+  assert.deepEqual(risesOf(stop),[{at:11000,size:1,to:1}])
+  // The picture closes ahead of the silence, rests in it, and is open a moment after the sound returns.
+  assert.ok(at(9500).presence<.55)
+  assert.equal(at(10500).presence,0)
+  assert.equal(at(10990).presence,0)
+  assert.ok(at(11150).presence>.95,String(at(11150).presence))
+  assert.ok(at(14000).presence>.95)
+  assert.deepEqual(jumps(stop),[])
+  // It lands on the first hit inside that half second, and never before the sound.
+  const struck={...stop,hits:hits([3000,10980,11230,11700])}
+  assert.equal(risesOf(struck)[0].at,11230)
+  assert.deepEqual(jumps(struck),[])
+  // A song that begins after a silent lead-in opens on its first sound. A soft entry opens as far as it is loud.
+  assert.deepEqual(risesOf(long([...run(4,0),...run(44,255)])),[{at:2000,size:1,to:1}])
+  const soft=risesOf(long([...run(40,255),...run(4,0),...run(20,170)]))
+  assert.equal(soft.length,1)
+  assert.ok(soft[0].at===22000&&soft[0].size>.2&&soft[0].size<.9,JSON.stringify(soft))
+  // A sound too faint to count stays with the slow level.
+  assert.equal(risesOf(long([...run(40,255),...run(4,0),...run(20,60)])).length,0)
 })
 
 test("the picture never jumps, on close rises or on any song",()=>{

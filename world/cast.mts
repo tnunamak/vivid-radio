@@ -23,14 +23,16 @@ const RISE_WINDOW=8, RISE_STEP=.15, RISE_FULL=.6, RISE_APART=8000, RISE_BAR_REAC
 export function risesOf(sheet:Score):readonly Rise[]{
   const target=levels(sheet.arc,1,[]).target, sounds=(sheet.arc??[]).map(row=>row[0]>0)
   const mean=(from:number,to:number)=>{let sum=0;for(let i=from;i<to;i++)sum+=target[i]!;return sum/(to-from)}
-  const found:{i:number,step:number,to:number}[]=[]
-  for(let i=RISE_LEAST_BEFORE;i+RISE_WINDOW<=target.length;i++){
-    // A step up is measured from music that was sounding. An entry out of silence is not a rise.
+  const found:{i:number,step:number,to:number,entry:boolean}[]=[]
+  for(let i=1;i+RISE_WINDOW<=target.length;i++){
+    // Sound that enters out of a silence steps up from nothing, however loud the music before the silence.
+    // Any other step up is measured from music that was sounding.
+    const entry=sounds[i]!&&!sounds[i-1]
     let before=0,heard=0
     for(let j=Math.max(0,i-RISE_WINDOW);j<i;j++)if(sounds[j]){before+=target[j]!;heard++}
-    if(heard<RISE_LEAST_BEFORE)continue
-    const to=mean(i,i+RISE_WINDOW), step=to-before/heard
-    if(step>=RISE_STEP)found.push({i,step,to})
+    if(!entry&&heard<RISE_LEAST_BEFORE)continue
+    const to=mean(i,i+RISE_WINDOW), step=entry?to:to-before/heard
+    if(step>=RISE_STEP)found.push({i,step,to,entry})
   }
   // The largest step claims its stretch of the song. A slow climb is one rise, not several.
   found.sort((a,b)=>b.step-a.step||a.i-b.i)
@@ -45,8 +47,14 @@ export function risesOf(sheet:Score):readonly Rise[]{
     const best=at-before<=after-at?before:after
     return Math.abs(best-at)<=reach?best:undefined
   }
+  const struck=sheet.hits?[...sheet.hits.low.at,...sheet.hits.mid.at].sort((a,b)=>a-b):[]
   // A prepared moment close to the step has its exact time. Otherwise take a bar. With neither, lead the sound a little.
-  return kept.map(({i,step,to})=>{
+  return kept.map(({i,step,to,entry})=>{
+    // An entry lands on its first hit, or where the sound begins.
+    if(entry){
+      const first=struck[upperBound(struck,i*slice-1)]
+      return {at:first!==undefined&&first<(i+1)*slice?first:i*slice,size:unit(step/RISE_FULL),to}
+    }
     // The windows say that the song stepped up near here. The sharpest single step says where.
     let edge=i,sharpest=0
     for(let j=Math.max(1,i-RISE_WINDOW/2);j<=Math.min(target.length-1,i+RISE_WINDOW/2);j++){
