@@ -6,7 +6,22 @@ function createRelaySchool(THREE,scene,animals,model,host) {
   const places=new Map(), left=new THREE.Vector3(), rightward=new THREE.Vector3(), spare=new THREE.Vector3();
   const flow=new THREE.Vector3(), lean=new THREE.Vector2();
   const faces=Array.from({length:4},()=>new THREE.Vector3());
-  const thread=makeCurrent(THREE,scene);
+  // The surfacing whale sorts as one transparent group above the distant
+  // school. Keep the occupied bells (including the lanterns inside them)
+  // and their stream together in front of it. Opaque depth still applies.
+  const foreground=11, thread=makeCurrent(THREE,scene,foreground);
+  for(const member of school.values()){
+    member.groups=[];
+    member.j.group.traverse(node=>{
+      if(node.isGroup)member.groups.push({node,order:node.renderOrder});
+    });
+  }
+  function present(carrier){
+    for(const member of school.values()){
+      const active=member.id===carrier||places.has(member.index);
+      for(const {node,order} of member.groups)node.renderOrder=active?foreground:order;
+    }
+  }
   let score=null, plan=null, state=null, mode="off", ms=0, running=false;
   let pose=null, home=null, origin=null, star=null, marked=null, previous=null, epoch=null, layout;
   let pending=null, litAt=-Infinity;
@@ -24,6 +39,7 @@ function createRelaySchool(THREE,scene,animals,model,host) {
     litAt=-Infinity;
     places.clear();
     running=false;
+    present();
     thread.hide();
   }
   function active(){
@@ -89,6 +105,7 @@ function createRelaySchool(THREE,scene,animals,model,host) {
     epoch=generation;
     if(!plan?.times.length)return null;
     if(previous!==null&&time<previous-50)reset();
+    const joining=previous===null;
     ms=previous=time;
     running=playing;
     state=choice();
@@ -151,7 +168,10 @@ function createRelaySchool(THREE,scene,animals,model,host) {
         slot.copy(right).multiplyScalar(sign*span*(1-.062*reach))
           .addScaledVector(up,rise+1.17+.24*reach)
           .addScaledVector(back,depth);
-        slot.still=reduced;
+        // A late join or seek skips the preparatory swim. Start in the
+        // formation already due on this score, even if only one display
+        // frame remains. Subsequent forks gather under their own power.
+        slot.still=reduced||(joining&&!!pose.cue&&!action);
         places.set(other.index,slot);
       }
       place(cue.left.to,-1,left,near===1&&alternate&&!extended);
@@ -208,6 +228,7 @@ function createRelaySchool(THREE,scene,animals,model,host) {
   function draw(camera,reduced){
     if(!pose)return thread.hide();
     const {cue,action,landing,carrier}=pose;
+    present(carrier);
     const pulse=reduced?0:Math.exp(-Math.max(0,ms-litAt)*.007);
     let clear=true;
     if(cue&&!action&&running&&plan.cue(state,ms)){
@@ -236,7 +257,7 @@ function createRelaySchool(THREE,scene,animals,model,host) {
 // The guide is water drawn from bell to bell. A pair of smaller streams
 // describes the long way round. Two open gold wakes cradle home. All
 // paths, their moving crests and the catch share a single transparent mesh.
-function makeCurrent(THREE,scene){
+function makeCurrent(THREE,scene,foreground){
   const sheet=new THREE.PlaneGeometry(1,1,64,1);
   const geo=new THREE.InstancedBufferGeometry();
   geo.index=sheet.index;
@@ -366,7 +387,10 @@ function makeCurrent(THREE,scene){
   mesh.frustumCulled=false;
   mesh.visible=false;
   mesh.name="living current";
-  scene.add(mesh);
+  const layer=new THREE.Group();
+  layer.renderOrder=foreground;
+  layer.add(mesh);
+  scene.add(layer);
   function place(v,group){v.copy(group.position);v.w=group.scale.x;}
   function draw(camera,from,a,b,far,home,star,homeAtSource,age,pressed,landed,side,outcome,reduced,pulse){
     mesh.visible=true;
