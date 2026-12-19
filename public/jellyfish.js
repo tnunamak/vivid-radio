@@ -49,7 +49,7 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
     const bellMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
       uniforms: { visibility, uKey:{value:new THREE.Vector3()}, uSpill:{value:new THREE.Vector3()}, uGarden:{value:new THREE.Vector4()}, uSong:{value:new THREE.Vector2()}, uAnswerAge, uSun:{value:sunDir}, uPercussion:percussion, uLevel: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Vector3().fromArray(new THREE.Color(cA).toArray()) }, uWarm: { value: halo ? 1 : .08 },
-        uSwim: swim.phase, uAmp: swim.amp, uDrag: swim.drag },
+        uSwim: swim.phase, uAmp: swim.amp, uDrag: swim.drag, uCarry:{value:0} },
       vertexShader: `varying vec3 vN; varying vec3 vP; varying vec3 vLocal;
         uniform float uTime;uniform float uLevel;uniform float uSwim;uniform float uAmp;
         ${JSTROKE_GLSL}
@@ -68,7 +68,7 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
       fragmentShader: `varying vec3 vN; varying vec3 vP; varying vec3 vLocal;
         uniform vec3 uSun,uKey,uSpill; uniform vec4 uGarden; ${ANSWER_GLSL}
         uniform vec2 uPercussion; uniform vec2 uSong; uniform float uLevel; uniform float uTime; uniform float uWarm; uniform vec3 uTint; uniform float visibility;
-        uniform float uSwim; uniform float uAmp; uniform vec3 uDrag;
+        uniform float uSwim; uniform float uAmp; uniform vec3 uDrag; uniform float uCarry;
         ${JSTROKE_GLSL}
         void main(){
           vec3 n = normalize(vN); vec3 view = normalize(-vP);
@@ -122,6 +122,7 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
           // The lantern lights first. Fine canals carry the colour to the hem.
           vec3 response=mix(vec3(.14,1.,.83),pearl,lantern);
           c+=response*downBell(h)*(.36+1.25*lantern+2.6*veins+rim*.72+edge*1.18);
+          c+=uCarry*vec3(1.36,.67,.14)*(.27+lantern+.94*veins+1.4*rim+edge);
           vec3 incident=mat3(viewMatrix)*uGarden.xyz;
           float pool=max(0.,dot(n,incident));
           vec3 reflected=mix(vec3(1.,.19,.09),vec3(.16,.96,.68),
@@ -269,6 +270,7 @@ function createJellyfish(THREE, scene, sunDir, createTrail) {
       },
       animate(t, dt, pose, music, light) {
         const { pressure, ripple, ready, reduced } = light;
+        bellMat.uniforms.uCarry.value=light.carrying??0;
         const slowLevel=(music.drives?.['jellyfish.slowLevel']?.value??0);
         uAnswerAge.value = reduced ? 5 : pose.age;
         const key=bellMat.uniforms.uKey.value, spill=bellMat.uniforms.uSpill.value;

@@ -1,6 +1,6 @@
 // Petals and long feeding filaments share a single folded surface. Copy one
 // pose per colony, then use the instance number to grow the individual parts.
-window.makeAnemones=function(THREE,scene){
+window.makeAnemones=function(THREE,scene,schoolFocus={value:0}){
   const parts=24, capacity=12
   const grid=new THREE.PlaneGeometry(1,1,10,16)
   const geo=new THREE.InstancedBufferGeometry()
@@ -10,13 +10,13 @@ window.makeAnemones=function(THREE,scene){
   location.setUsage(THREE.DynamicDrawUsage);state.setUsage(THREE.DynamicDrawUsage)
   geo.setAttribute("place",location);geo.setAttribute("state",state)
   geo.setAttribute("part",new THREE.InstancedBufferAttribute(Float32Array.from({length:capacity*parts},(_,i)=>i%parts),1))
-  const uniforms={clock:{value:0},voice:{value:0}}
+  const uniforms={clock:{value:0},voice:{value:0},schoolFocus}
   const shared=`
     varying vec3 local,eye;
     varying vec2 surface;
     varying vec4 life;
     varying float branch,layer,tip;
-    uniform float clock,voice;
+    uniform float clock,voice,schoolFocus;
     const float tau=6.2831853;
     mat2 rot(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
   `
@@ -83,7 +83,7 @@ window.makeAnemones=function(THREE,scene){
           color=glass*.85+fire*(.23+.4*life.w)+pearl*(bead+runner+pow(v,13.));
           opacity=(1.-smoothstep(.18,1.,u))*(.49+.51*bead);
         }
-        gl_FragColor=vec4(color,clamp(opacity,0.,1.)*smoothstep(.55,2.6,length(eye)));
+        gl_FragColor=vec4(color,clamp(opacity,0.,1.)*smoothstep(.55,2.6,length(eye))*(1.-.65*schoolFocus));
       }`
   })
   const mesh=new THREE.Mesh(geo,material)

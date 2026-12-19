@@ -333,6 +333,12 @@ async function mountWorld(player, host = {}) {
     {j:juvenile,id:"arrival",label:"the arriving jelly"},...archivePool.map((m,i)=>({j:m.j,slot:m,label:"archive jelly "+(i+1)})),
     ...motePool.map((m,i)=>({j:m.j,slot:m,label:"listener jelly "+(i+1)}))];
   const shoal=createShoal(THREE,followables,undefined,lead);
+  const passing=host.relay?createRelaySchool(THREE,scene,followables.slice(0,1+school.length),
+    await import("/api/direction-v1/relay.mjs"),host.relay):null;
+  if(passing){
+    audio.addEventListener("seeking",passing.reset);
+    audio.addEventListener("emptied",passing.reset);
+  }
   function releaseFollow(act){
     if(!followed)return;
     if(act)sayAct("leave",act);
@@ -835,8 +841,25 @@ async function mountWorld(player, host = {}) {
       stick:kind==="down"&&pointer==="touch"&&e.clientX<innerWidth*.4&&e.clientY>innerHeight*.38};
   }
   canvas.addEventListener("contextmenu",e=>e.preventDefault());
+  // Judge the first down against the playing medium. Release, key repeat,
+  // a second finger and the application's own controls cannot also pass.
+  function passLight(side,input,event){
+    if(audio.paused||audio.seeking||document.hidden||lost||!canFly())return;
+    const score=host.castScore;
+    if(!score||currentTrack()?.id!==score.id||score.sheet.recording!==passing.recording())return;
+    const heard=clock.audioTime(audio.currentTime,undefined,true,1,0,0);
+    const lag=event.isTrusted?performance.now()-event.timeStamp:0;
+    if(passing.press(side,input,heard*1000,lag,audio.playbackRate??1))viewDirty=true;
+  }
   canvas.addEventListener("pointerdown",e=>{
     if(!canFly())return;
+    if(passing?.enabled()){
+      if(e.button===0&&e.isPrimary!==false){
+        const box=canvas.getBoundingClientRect();
+        passLight(e.clientX<box.left+box.width/2?"left":"right",pointSample("down",e).pointer,e);
+      }
+      return;
+    }
     if(canvas.hasPointerCapture&&!canvas.hasPointerCapture(e.pointerId)&&e.isTrusted)canvas.setPointerCapture(e.pointerId);
     handleHand(pointSample("down",e));
   });
@@ -844,6 +867,15 @@ async function mountWorld(player, host = {}) {
   window.addEventListener("pointerup",e=>handleHand(pointSample("up",e)));
   window.addEventListener("pointercancel",e=>handleHand(pointSample("cancel",e)));
   window.addEventListener("keydown",e=>{
+    if(passing?.enabled()){
+      if(!canFly()||e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey)return;
+      const side=(host.relay.keys?.()??["KeyJ","KeyK"]).indexOf(e.code);
+      if(side===0||side===1){
+        e.preventDefault();
+        if(!e.repeat)passLight(side?"right":"left","key",e);
+      }
+      return;
+    }
     if(!canFly()||!moves.has(e.code)||e.ctrlKey||e.altKey||e.metaKey)return;
     e.preventDefault();
     if(!e.repeat)handleHand({kind:"key",key:e.code,down:true,t:inputTime(e)});
@@ -950,13 +982,13 @@ async function mountWorld(player, host = {}) {
     return player.mode+"/"+(track?.id||"")+"/"+(player.mode==="live"?track?.startedAt||0:0);
   }
   const haloAt=new THREE.Vector3();
-  let lastView=null, fill=1, flareSong="", flareCount=-1;
+  let lastView=null, fill=1, flareSong="", flareCount=-1, schoolFocus=0;
   function displayView(reduced,dt,frame=lastView){
     look.coast(stickId!==null||down.size>0,hand.active>0,reduced,dt);
     if(!frame)return;
     const {view,targetGroup,migration,fill=1}=frame;
     chase.update({...view,dt,first:!worldFrames});
-    voyage.compose(camera,targetGroup,migration,fill);
+    voyage.compose(camera,targetGroup,migration,fill,schoolFocus);
     dome.position.copy(camera.position);
     postMat.uniforms.uSurface.value.set(voyage.depthAt(camera.position,worldTime),worldTime,reduced?0:1);
   }
@@ -1003,9 +1035,9 @@ async function mountWorld(player, host = {}) {
       voiceTimings=timings;
       voiceAt=Array.isArray(timings)?readVoice(timings):null;
     }
-    const sectionInput=(host.input?host.castScore:sectionScore);
+    const sectionInput=(host.input||host.relay?host.castScore:sectionScore);
     const castInput=sectionInput?.id===track?.id?sectionInput:null;
-    if(buildCast&&(castSource!==castInput||castTrack!==track?.id||castTimings!==timings||castLyrics!==track?.lyrics)){
+    if(buildCast&&(castSource?.sheet!==castInput?.sheet||castTrack!==track?.id||castTimings!==timings||castLyrics!==track?.lyrics)){
       castSource=castInput;castTrack=track?.id;castTimings=timings;castLyrics=track?.lyrics;
       castAt=castInput?buildCast(castInput.sheet,timings,window.vividWeather.profile(track,castInput).sections):null;
     }
@@ -1067,7 +1099,8 @@ async function mountWorld(player, host = {}) {
     // Camera elevation and the over-the-shoulder offset are composition
     // choices. Swimming forward must not slowly steer us into a dive.
     if(followed && (!followed.j.group.visible || (followed.j===juvenile && !juvenileState)))releaseFollow();
-    const selected=followed?.body?null:followed?.j || lead;
+    const pass=passing?.update(castSource?.sheet,Math.round(scoreTime*1000),playing&&!audio.seeking,reduced,camera);
+    const selected=pass?pass.member.j:followed?.body?null:followed?.j || lead;
     const step=reduced?0:dt;
     shoal.prepare(selected,voyage.origin,step);
     voyage.pilot.aim.setFromEuler(aimAngles.set(-look.pitch,look.yaw,0));
@@ -1142,7 +1175,9 @@ async function mountWorld(player, host = {}) {
       shoal.size(juvenile,juvenileSize);
     }
     const leadHeld=steering||turning!==0||hand.active>0||press?.item?.j===lead;
-    shoal.update(voyage.origin,voyage.velocity,selected,t,step,music,jellyStroke,voyage.hovering?voyage.pilot.aim:null,roomWave,voyage.current,leadHeld);
+    if(pass?.returned){wave=t;waveByHand=true;roomWave=true;}
+    if(pass?.contact)shoal.state(selected).age=0;
+    shoal.update(voyage.origin,voyage.velocity,selected,t,step,music,jellyStroke,voyage.hovering?voyage.pilot.aim:null,roomWave,voyage.current,leadHeld,pass?.places);
     const depth=shoal.depth(music), breath=music.drives?.["soloist.swell"];
     const soloOpening=!leadHeld&&!reduced&&breath?.source!=null&&Number.isFinite(breath.value) ? Math.max(0,Math.min(1,breath.value)) : 0;
     host.stroke?.(selected?shoal.state(selected).phase:null,tapPhase,music.drives?.stroke.lock??0,tick,music.drives);
@@ -1155,7 +1190,7 @@ async function mountWorld(player, host = {}) {
       // it should not light itself a second time from its own outbound wave.
       const pressure=main ? Math.max(.62*bellBeat,voyage.pilot.contact,.35*voyage.pressureAt(j.group.position,true)) : voyage.pressureAt(j.group.position);
       j.animate(t+phase, dt, depth===1 ? swim : {...swim,amp:swim.amp*depth}, music, {
-        pressure, ripple, illuminate:voyage.illuminate, incident:voyage.incident, reduced, main, soloOpening:j===lead?soloOpening:0,
+        pressure, ripple, carrying:pass?passing.light(j):0, illuminate:voyage.illuminate, incident:voyage.incident, reduced, main, soloOpening:j===lead?soloOpening:0,
         ready:j===juvenile && juvenileState==="ready"
       });
     }
@@ -1171,8 +1206,8 @@ async function mountWorld(player, host = {}) {
     st.y += (.76 + worldTint.g * .24 - st.y) * blend;
     st.z += (.76 + worldTint.b * .24 - st.z) * blend;
 
-    const targetGroup=followed?.j.group || lead.group;
-    const riding=!!followed?.body;
+    const targetGroup=pass?.member.j.group || followed?.j.group || lead.group;
+    const riding=!pass && !!followed?.body;
     const size=targetGroup.scale.x;
     voyage.pilot.center.copy(targetGroup.position);
     // Keep the guide legible through a foreground transit. Only the two
@@ -1183,8 +1218,8 @@ async function mountWorld(player, host = {}) {
       if(!riding)targetGroup.traverse(o=>{if(o.material)o.material.depthTest=false;});
     }
     lastTarget=targetGroup;
-    const view={t,reduced,free:voyage.free,steering,turning,
-      subject:followed?.id ?? followed?.slot?.incarnation ?? null,position:targetGroup.position,size,velocity:voyage.velocity,
+    const view={t,reduced,free:voyage.free,steering,turning,passing:pass,
+      subject:pass?.member.id ?? followed?.id ?? followed?.slot?.incarnation ?? null,position:targetGroup.position,size,velocity:voyage.velocity,
       sight:voyage.encounter,turn:voyage.glide*.32,music,look};
     lastView={view,targetGroup,migration:intent?.migration,fill};
     const attention=chase.update({...view,dt:viewDt,first:!worldFrames});
@@ -1193,6 +1228,7 @@ async function mountWorld(player, host = {}) {
     sightline.set(camera.position,targetGroup.position);
     for(const {j} of followables){
       if(!j.group.visible)continue;
+      if(pass){j.fade(passing.opacity(j));continue;}
       const pos=j.group.position, radius=j.group.scale.x;
       sightline.closestPointToPoint(pos,true,nearest);
       const alpha=j.group===targetGroup ? 1 :
@@ -1202,7 +1238,10 @@ async function mountWorld(player, host = {}) {
       j.fade((j.range??1)*(riding?alpha*.52:reveal?1-.66*attention:alpha));
     }
 
-    voyage.compose(camera,targetGroup,intent?.migration,fill);
+    if(pass)passing.draw(camera,reduced);
+    const focus=pass?1:0;
+    schoolFocus=reduced||!worldFrames?focus:schoolFocus+(focus-schoolFocus)*(-Math.expm1(-dt*5));
+    voyage.compose(camera,targetGroup,intent?.migration,fill,schoolFocus);
     dome.position.copy(camera.position);
     crossing = reduced ? 1 : Math.min(1, crossing + dt/3.6);
     // A song's character settles in slowly and turns the water with it: calm
@@ -1220,7 +1259,7 @@ async function mountWorld(player, host = {}) {
       sectionCues:(host.input?host.castScore:sectionScore)?.id===track?.id?(host.input?host.castScore:sectionScore):null,
       progress:track?.durationSec?scoreTime/track.durationSec:undefined});
     postMat.uniforms.uArc.value.set(arc?.build??0,arc?.after??0,(intent?.migration?.release??0)*.8,(arc?.harmonic??0)*.28);
-    postMat.uniforms.uFill.value.set(fill,bloom);
+    postMat.uniforms.uFill.value.set(fill+(1-fill)*schoolFocus*.49,bloom*(1-.77*schoolFocus));
     // The light the lead throws into the water: as much as the song fills the frame, and up to as much again on a kick.
     // It sits on the swimmer wherever the camera puts it, and a swimmer behind the camera lights nothing.
     const HALO=1, HALO_BEAT=2;
@@ -1254,6 +1293,7 @@ async function mountWorld(player, host = {}) {
     return item.slot ? item.label+"#"+item.slot.incarnation : item.body ? item.id : item.label;
   }
   host.attach?.({ renderer, scene, camera, frame, rt, followAudio, setStrokePatch,
+    relay:()=>passing?.visible()??null,relayTimeMs:()=>passing?.time()??0,
     get time(){return worldTime;},
     subject:()=>subject(followed), targets:()=>[...followables,...voyage.mounts]
       .filter(m=>m.j.group.visible && (m.body || m.j.pickable))

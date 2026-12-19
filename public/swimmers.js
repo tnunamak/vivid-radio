@@ -293,8 +293,9 @@ function createSwimmers(capacity,leadId=-1) {
   /** @param {Point3} origin @param {Point3} velocity @param {number} t
    * @param {number} dt @param {SwimMusic} music @param {(phase:number)=>number} stroke
    * @param {boolean} audience
-   * @param {{wave:Point3 & {w:number},power:number,gather:number}|null} current */
-  function step(origin,velocity,t,dt,music,stroke,audience=false,current=null){
+   * @param {{wave:Point3 & {w:number},power:number,gather:number}|null} current
+   * @param {ReadonlyMap<number,Point3 & {still:boolean}>|null} positions */
+  function step(origin,velocity,t,dt,music,stroke,audience=false,current=null,positions=null){
     const dx=origin.x-last.x,dy=origin.y-last.y,dz=origin.z-last.z;
     last.x=origin.x;last.y=origin.y;last.z=origin.z;
     relay(dt,music,audience);
@@ -329,6 +330,19 @@ function createSwimmers(capacity,leadId=-1) {
       if(b.id===rider){
         b.x=offset.x;b.y=offset.y;b.z=offset.z;
         b.vx=velocity.x;b.vy=velocity.y;b.vz=velocity.z;
+        continue;
+      }
+      // The two receivers swim to their real places relative to the pilot.
+      // Keep their velocity for the trails, avoidance, and release back into
+      // the school. The carrier still has right of way.
+      const receiving=positions?.get(b.id);
+      if(receiving){
+        const x=offset.x+receiving.x-b.x,y=offset.y+receiving.y-b.y,z=offset.z+receiving.z-b.z;
+        const reach=Math.hypot(x,y,z);
+        const share=receiving.still?1:Math.min(-Math.expm1(-dt*10),dt*36/(reach||1));
+        const speed=dt>0?share/dt:0;
+        b.x+=x*share;b.y+=y*share;b.z+=z*share;
+        b.vx=velocity.x+x*speed;b.vy=velocity.y+y*speed;b.vz=velocity.z+z*speed;
         continue;
       }
       const a=b.seed+t*.22+.28*Math.sin(t*.37+b.seed*3), half=waterOf(b);

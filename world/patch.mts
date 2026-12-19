@@ -38,6 +38,8 @@ export const DRIVES=Object.freeze({
   "shoal.breath":declare("cycle","motion",{direct:true}), "motes.stir":declare("level","motion",{direct:true}), "lead.height":declare("level","motion",{direct:true}),
   "soloist.arrive":declare("event","motion",{pulse:true,reportsPart:true}), "soloist.swell":declare("level","motion"),
   "company.presence":Object.freeze({...declare("level","motion",{direct:true}),rest:1}), "place.turn":declare("event","motion"),
+  "water.arrival":declare("event","motion"),"water.draw":declare("level","motion",{direct:true}),
+  "water.register":Object.freeze({...declare("level","motion",{direct:true}),rest:.5}),
   "company.rise":declare("event","motion"), "company.heartbeat":declare("level","motion",{pulse:true}),
   "company.drive":Object.freeze({...declare("level","colour",{direct:true}),rest:.5}), "company.tone":Object.freeze({...declare("level","colour",{direct:true}),rest:.5}),
   "migration.spacing":declare("level","motion",{direct:true}), "rest.duck":declare("level","motion",{duckModulator:true})
@@ -106,7 +108,9 @@ export const CALM=check([noteStroke,{drive:"front",from:["played.bar","lead","lo
   {drive:"orchard.sap",from:["cue.release"]},
   {drive:"swimmers.relay",from:["played.tap","lead","low","live.drop"],duck:1},
   {drive:"migration.spacing",from:["density"]},duck,...company])
-export const DEFAULT=check([...CALM,{...breath,duck:1},stir,altitude])
+export const DEFAULT=check([...CALM,{...breath,duck:1},stir,altitude,
+  {drive:"water.arrival",from:["movement.arrival"]},{drive:"water.draw",from:["movement.draw"]},
+  {drive:"water.register",from:["movement.register"]}])
 const legacyArrangement:Readonly<{projection:"live"|"prepared",rows:Patch}>=Object.freeze({
   projection:"live",
   rows:check([{drive:"front",from:["live.beat"]},...landmarks.map(drive=>({drive,from:["live.pulse"]})),

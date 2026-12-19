@@ -11,7 +11,8 @@ window.createVoyage = function (THREE, scene) {
   const flight=window.createPilot(THREE);
   const {origin,velocity,brake,resumeTour,toggleHover}=flight;
   let music = Object.freeze({drives:null});
-  const crossing=window.createCrossing?.(THREE,scene);
+  const schoolFocus={value:0};
+  const crossing=window.createCrossing?.(THREE,scene,schoolFocus);
   const field = {
     tide:{value:crossing?.wave??new THREE.Vector4(0,0,0,-100)},
     timbre:{value:crossing?.color??new THREE.Vector4(0,0,0,0)},
@@ -23,6 +24,8 @@ window.createVoyage = function (THREE, scene) {
   // hysteresis or camera feedback. A second subject shares the available light.
   const framing={value:new THREE.Vector4(0,0,-1,0)};
   field.framing=framing;
+  field.schoolFocus=schoolFocus;
+  const schoolDepth={value:0};
   // The same local emitters colour the haze and the animals passing through it.
   const forward=new V(),offset=new V();
   function incident(point,direction,tint){
@@ -39,7 +42,12 @@ window.createVoyage = function (THREE, scene) {
     }
     direction.normalize();
   }
-  function compose(camera,target,flow,fill=1){
+  function compose(camera,target,flow,fill=1,schoolFocus=0){
+    field.schoolFocus.value=schoolFocus;
+    // The whole school must fit inside the clear water during a pass.
+    // Use the same eye-depth fade as a close fly-by. A doorway in front
+    // of a receiver cannot keep its depth after the doorway has faded.
+    schoolDepth.value=schoolFocus*(camera.position.distanceTo(target.position)+4);
     forward.set(0,0,-1).applyQuaternion(camera.quaternion);
     let sum=0;
     for(const body of landmarks){
@@ -61,7 +69,7 @@ window.createVoyage = function (THREE, scene) {
       const yieldToOthers=compete/(1+compete);
       const subject=body.node===target ? 1 : flow?.visitor && body===mounts[1].body ? opening : 0;
       const share=(1-.64*yieldToOthers)*(.61+.39*body.weight)*(1-.32*quiet)*(.38+.62*fill);
-      body.exposure.value=share+(1-share)*subject;
+      body.exposure.value=(share+(1-share)*subject)*(1-.65*schoolFocus);
     }
     offset.subVectors(target.position,camera.position).normalize();
     framing.value.set(offset.x,offset.y,offset.z,Math.min(1,.6*sum+.7*quiet));
@@ -112,12 +120,13 @@ window.createVoyage = function (THREE, scene) {
       mat.userData.nearFade=true;
       mat.uniforms.uEclipseLight=eclipseLight;
       mat.uniforms.uExposure=exposure;
+      mat.uniforms.uSchoolDepth=schoolDepth;
       const coverage=mat.transparent?
-        "gl_FragColor.a*=smoothstep(2.,9.,1./gl_FragCoord.w);" :
-        `float nearCover=smoothstep(1.3,6.0,1./gl_FragCoord.w);
+        "gl_FragColor.a*=smoothstep(2.,9.,1./gl_FragCoord.w-uSchoolDepth);" :
+        `float nearCover=smoothstep(1.3,6.0,1./gl_FragCoord.w-uSchoolDepth);
          if(nearCover<1. && nearCover<=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;`;
       mat.fragmentShader=mat.fragmentShader.replace(/void main\s*\(\s*\)/,'void shadeLandmark()')+`
-        uniform float uEclipseLight,uExposure;
+        uniform float uEclipseLight,uExposure,uSchoolDepth;
         void main(){
           shadeLandmark();
           ${coverage}
@@ -351,6 +360,7 @@ window.createVoyage = function (THREE, scene) {
   }
   const common=`
     uniform vec4 arc, framing;
+    uniform float schoolFocus;
     // The eye follows the swimmer through a pocket of still water.
     // Keep colour at the edges, quiet surfaces behind and in front.
     float atmosphere(vec3 p){
@@ -416,7 +426,7 @@ window.createVoyage = function (THREE, scene) {
           float u=st.x,v=st.y,t=clock;
           vec3 col;float alpha;
           ${fragment}
-          gl_FragColor=vec4(col*mix(vec3(1.),vec3(.29,.42,.57),shade),fade*alpha);
+          gl_FragColor=vec4(col*mix(vec3(1.),vec3(.29,.42,.57),shade),fade*alpha*(1.-.76*schoolFocus));
         }`
     });
     mat.forceSinglePass=true;
@@ -512,7 +522,8 @@ window.createVoyage = function (THREE, scene) {
   `);
 
   const flowers=window.createBloomField?.(THREE);
-  const bloom=window.makeAnemones?.(THREE,scene);
+  const bloom=window.makeAnemones?.(THREE,scene,schoolFocus);
+  const updateTides=window.createTides?.(THREE,batch,field);
   const updateMigration=window.createMigration(THREE,batch,field);
 
   // A short spectral memory. Low, vocal and air energy are written at the
@@ -1014,6 +1025,7 @@ window.createVoyage = function (THREE, scene) {
     updateMigration(t,flight.glide,dt,tier,origin,pilot.center,velocity,field.visitor.value,(music.drives?.['flock.flow']?.value??0),flowers?.sites,
       music.drives?.['migration.finBend']?.value??0,music.drives?.['migration.glowAccent']?.value??0,
       music.drives?.['migration.spacing']?.value??0,music.reset);
+    updateTides?.(music,dt,tier,velocity,flight.distance);
     stream(camera,dt,tier);
   }
   // Signed optical depth at the eye. This is the same surface used by

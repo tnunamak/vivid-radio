@@ -57,7 +57,7 @@ function tape(name,patch){
       step=play(patch);frame=next
     }
     step(read,live,dt,frame,cue,voice,company)
-    const snapshot=Object.entries(frame).filter(([id])=>!["company.rise","company.heartbeat","company.drive","company.tone"].includes(id)).map(([id,v])=>[id,{...v},
+    const snapshot=Object.entries(frame).filter(([id])=>!["company.rise","company.heartbeat","company.drive","company.tone","water.arrival","water.draw","water.register"].includes(id)).map(([id,v])=>[id,{...v},
       [v.eventCount,v.eventAge,v.eventStrength,v.gain,v.weight],typeof v.sample==="function"?{...v.sample(time)}:null])
     hash.update(JSON.stringify(snapshot,hole)+"\n")
   }

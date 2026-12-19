@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import {test} from "node:test"
-import {relay, relayTimes, PREVIEW_MS, RECOVERY_MS} from "../../runtime/world/core/relay.mjs"
+import {relay, relayTimes, pressTimeMs, PREVIEW_MS, RECOVERY_MS} from "../../runtime/world/core/relay.mjs"
 
 const beats=[2000,4400,6850,9400,12100,14300,16900,19300,21700]
 const sheet={
@@ -9,6 +9,15 @@ const sheet={
   hits:{low:{at:beats,strength:beats.map(()=>210)},mid:{at:[2140,2920,3370,5540],strength:[18,36,51,12]}}
 }
 const sideFor=(cue,reach)=>cue.left.reach===reach?"left":"right"
+test("a busy main thread does not move a trusted press across the beat",()=>{
+  for(const lag of [0,17,249,250,251,293,299,359,408,499,500]){
+    for(const rate of [.75,1,1.25,2])assert.equal(pressTimeMs(3400+lag*rate,lag,rate),3400)
+  }
+  assert.equal(pressTimeMs(130.5),131)
+  assert.equal(pressTimeMs(10,80),0)
+  for(const [heard,lag,rate] of [[2000,501,1],[NaN,10,1],[1400,Infinity,1],[1000,7,0]])
+    assert.equal(pressTimeMs(heard,lag,rate),null)
+})
 function run(plan,route,ms=80){
   let state=plan.initial
   const log=route.map((reach,i)=>{
@@ -29,6 +38,20 @@ test("the practice addresses are frozen recorded attacks, with room to read and 
   assert.ok(times.length>6)
   assert.ok(times[0]>=PREVIEW_MS && times.at(-1)+RECOVERY_MS<sheet.durationMs)
   for(let i=1;i<times.length;i++)assert.ok(times[i]-times[i-1]>=PREVIEW_MS+RECOVERY_MS)
+})
+
+test("the school layout can be held steady across music or varied over identical music",()=>{
+  const alt={...sheet,recording:"7".repeat(64),hits:{...sheet.hits,low:{...sheet.hits.low,at:beats.map(t=>t+140)}}}
+  const a=relay(sheet,"shelf"), b=relay(sheet,"arch"), c=relay(alt,"shelf")
+  assert.ok(Object.isFrozen(a.ring))
+  assert.notDeepEqual(a.ring,b.ring)
+  assert.deepEqual(a.times,b.times)
+  assert.deepEqual(a.ring,c.ring)
+  assert.notDeepEqual(a.times,c.times)
+  const route=p=>run(p,["near","far","far","near"]).log.map(({cue})=>[cue.from,cue.left,cue.right])
+  assert.deepEqual(route(a),route(c))
+  assert.notDeepEqual(route(a),route(b))
+  assert.deepEqual(route(relay(sheet)),route(relay(sheet,sheet.recording)))
 })
 
 test("quiet phrases have local accents even when the loudest part is much louder",()=>{
@@ -103,4 +126,36 @@ test("different recordings change the school itself, never award an automatic pa
     arrangements.add(JSON.stringify(route))
   }
   assert.ok(arrangements.size>44)
+})
+
+test("the light stays with its sender until contact, and the visible offered paths match every accepted press",()=>{
+  const p=relay(sheet)
+  let s=p.initial
+  for(const [index,at] of beats.entries()){
+    const side=index%2?"left":"right", preview=p.stage(s,at-800)
+    assert.deepEqual(preview.cue,p.cue(s,at))
+    assert.equal(preview.carrier,preview.cue.from)
+    assert.equal(preview.action,null)
+    const actionTime=at+(index%3===0?-80:index%3===1?30:-500)
+    s=p.press(s,actionTime,side,"key","play")
+    const after=p.stage(s,actionTime)
+    assert.equal(after.carrier,preview.carrier)
+    assert.deepEqual(after.cue,preview.cue)
+    assert.equal(after.action,s.last)
+    const received=p.stage(s,at+280)
+    assert.equal(received.carrier,s.last.outcome==="miss"?preview.carrier:preview.cue[side].to)
+    assert.equal(received.action,s.last)
+    assert.equal(p.stage(s,at+RECOVERY_MS+1).action,null)
+  }
+})
+
+test("a player can intentionally bring the light home via either first path and rehearse the same circuit",()=>{
+  const p=relay(sheet)
+  for(const timing of [0,90]){
+    for(const route of [["near","far","far"],["far","near","near","near"]]){
+      const {state,log}=run(p,route,timing)
+      assert.equal(state.carrier,"lead")
+      assert.equal(new Set(log.map(a=>a.cue.from)).size,route.length)
+    }
+  }
 })

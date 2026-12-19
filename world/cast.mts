@@ -1,15 +1,16 @@
 import {ARC_LEVEL_DB_SPAN} from "./arc.mjs"
 import {liftCues,reader,steadyBars,tapBeats,upperBound,type Hit,type Near,type Reading} from "./reading.mjs"
 import type {Score} from "./score.mjs"
+import {movements,type Movement} from "./movement.mjs"
 import {temper} from "./temper.mjs"
 
 export type Lead="voice"|"pulse"|"line"|null
 type Timing=Readonly<{start:number,end:number,measured:boolean}>
-type Section=Readonly<{kind:string,start:number,end:number,lift:number}>
+type Section=Readonly<{kind:string,start:number,end:number,lift:number,measured?:boolean}>
 export type Cast={lead:Lead,leadEvent:Hit|null,swell:number|null,presence:number|null,
   place:Hit|null,placeKind:string|null,placeReturn:boolean,rise:Hit|null,heartbeat:Hit|null,
-  drive:number|null,tone:number|null}
-const blank=():Cast=>({lead:null,leadEvent:null,swell:null,presence:null,place:null,placeKind:null,placeReturn:false,rise:null,heartbeat:null,drive:null,tone:null})
+  drive:number|null,tone:number|null,movement:Movement|null}
+const blank=():Cast=>({lead:null,leadEvent:null,swell:null,presence:null,place:null,placeKind:null,placeReturn:false,rise:null,heartbeat:null,drive:null,tone:null,movement:null})
 const unit=(n:number)=>Math.max(0,Math.min(1,n))
 const ease=(x:number)=>{const t=unit(x);return t*t*(3-2*t)}
 const slice=500, rise=600, release=500, hold=3000
@@ -335,7 +336,7 @@ export function cast(sheet:Score,timings:readonly Timing[]|undefined,sections:re
     }
   }
   const rises=risesOf(sheet), riseStarts=rises.map(r=>r.at), character=temper(sheet)
-  const falls=fallsOf(sheet)
+  const falls=fallsOf(sheet), movementAt=movements(sheet,places,rises,falls)
   // How hard the heartbeat lands is the song's drive. A song that cannot say is held in the middle.
   const beats=heartbeatOf(sheet), beatAt=beats.map(b=>b.at), push=character.drive??.5
   const riseSize=(i:number)=>rises[i]!.size, beatStrength=(i:number)=>beats[i]!.strength*push
@@ -344,6 +345,7 @@ export function cast(sheet:Score,timings:readonly Timing[]|undefined,sections:re
     if(!Number.isFinite(t)||t<0||t>=duration)return null
     const lead=out.lead=roles[upperBound(changes,t)-1]??null
     out.presence=presenceAt(t)
+    out.movement=movementAt(t)
     out.drive=character.drive;out.tone=character.tone
     out.swell=out.leadEvent=null
     if(lead==="voice"){

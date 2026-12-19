@@ -1,0 +1,250 @@
+// A pass uses the same swimmers, locomotion and light as free swimming.
+// The host owns the session. Only the score model decides what a press did.
+function createRelaySchool(THREE,scene,animals,model,host) {
+  const school=new Map(animals.map((member,index)=>[member.id,{...member,index}]));
+  const up=new THREE.Vector3(), right=new THREE.Vector3(), back=new THREE.Vector3();
+  const places=new Map(), left=new THREE.Vector3(), rightward=new THREE.Vector3();
+  const thread=makeCurrent(THREE,scene);
+  let score=null, plan=null, state=null, mode="off", ms=0, running=false;
+  let pose=null, home=null, origin=null, star=null, marked=null, arrived=null, previous=null, epoch=null, layout;
+  let shown=null, shownAt=0;
+  function reset(){
+    state=plan?.initial??null;
+    pose=origin=star=marked=arrived=previous=shown=null;
+    places.clear();
+    running=false;
+    thread.hide();
+  }
+  function active(){
+    return running&&mode===host.mode()&&epoch===host.epoch?.()&&layout===host.layout?.();
+  }
+  function visible(){return active()?plan.cue(state,ms):null;}
+  function press(side,input,heardMs,lagMs,rate){
+    const atMs=model.pressTimeMs(heardMs,lagMs,rate);
+    if(atMs===null||!active()||!shown||atMs<shownAt||shown.id!==plan.cue(state,atMs)?.id)return false;
+    const next=plan.press(state,atMs,side,input,mode);
+    if(next===state)return false;
+    origin=host.home?.()??null;
+    marked=host.star?.()??null;
+    state=next;
+    shown=null;
+    host.attempt(state.last);
+    return true;
+  }
+  function enabled(){
+    const next=host.mode();
+    return next==="play"||next==="practice";
+  }
+  function update(sheet,time,playing,reduced,camera){
+    const selected=host.mode();
+    const generation=host.epoch?.();
+    const arrangement=host.layout?.();
+    if(sheet?.recording!==score?.recording||selected!==mode||layout!==arrangement){
+      mode=selected;
+      score=sheet;
+      layout=arrangement;
+      plan=sheet&&enabled()?model.relay(sheet,layout):null;
+      reset();
+    }else if(generation!==epoch)reset();
+    epoch=generation;
+    if(!plan?.times.length)return null;
+    if(previous!==null&&time<previous-50)reset();
+    ms=previous=time;
+    running=playing;
+    pose=plan.stage(state,ms);
+    if(!running)shown=null;
+    else if(pose.cue&&!pose.action&&pose.cue.id!==shown?.id&&plan.cue(state,ms)){
+      shown=pose.cue;shownAt=ms;
+    }
+    const {action,carrier,landing}=pose;
+    const take=landing!==null&&ms>=landing;
+    const contact=take&&arrived!==action;
+    if(contact)arrived=action;
+    home=action?origin:host.home?.()??null;
+    star=action?marked:host.star?.()??null;
+    const member=school.get(carrier);
+    places.clear();
+    const distance=14.5*Math.max(1,.62/camera.aspect);
+    const cue=pose.cue&&!take?pose.cue:pose.gather;
+    if(cue){
+      // Mark two places in the water, with a different depth, height and
+      // silhouette for the long side. The animals have to swim there.
+      right.set(1,0,0).applyQuaternion(camera.quaternion);
+      up.set(0,1,0).applyQuaternion(camera.quaternion);
+      back.set(0,0,1).applyQuaternion(camera.quaternion);
+      const halfH=distance*Math.tan(camera.fov*Math.PI/360);
+      const halfW=halfH*Math.min(camera.aspect,1.12);
+      const near=cue.left.reach==="near"?-1:1;
+      const beat=1-Math.min(1,Math.abs(cue.atMs-ms)/model.PREVIEW_MS);
+      const reach=reduced?0:beat*beat;
+      for(const side of ["left","right"]){
+        const other=school.get(cue[side].to), sign=side==="left"?-1:1, far=sign!==near;
+        const slot=side==="left"?left:rightward;
+        const tilt=.08*Math.sin(other.index*2.4+member.index);
+        const depth=far?-2.3+.65*reach:1+.36*reach;
+        const room=halfH*camera.aspect*(1-depth/distance)-1.74*other.j.group.scale.x-.2;
+        const span=Math.min(room,halfW*(far?.80:.45));
+        const rise=halfH*(far?.59+tilt:.26+tilt*.55);
+        slot.copy(right).multiplyScalar(sign*span*(1-.10*reach))
+          .addScaledVector(up,rise+.68+.4*reach)
+          .addScaledVector(back,depth);
+        slot.still=reduced;
+        places.set(other.index,slot);
+      }
+    }
+    const returned=contact&&home===carrier;
+    return {member,places,contact,returned,distance};
+  }
+  function light(j){
+    if(!pose)return 0;
+    const {cue,carrier,action,landing}=pose;
+    if(j===school.get(carrier).j){
+      const age=landing===null?Infinity:ms-landing;
+      const caught=age>=0?Math.exp(-age/300):0;
+      return .62+caught*(action?.outcome==="precise"?1.2:.74);
+    }
+    if(!cue)return 0;
+    const side=school.get(cue.left.to).j===j?"left":school.get(cue.right.to).j===j?"right":null;
+    if(!side)return 0;
+    return .17+.55*Math.exp(-Math.abs(ms-cue.atMs)/210)+(action?.side===side?.36:0);
+  }
+  function opacity(j){
+    const {cue,carrier}=pose;
+    if(j===school.get(carrier).j)return 1;
+    return cue&&(j===school.get(cue.left.to).j||j===school.get(cue.right.to).j||j===school.get(cue.from).j)?1:.26;
+  }
+  function draw(camera,reduced){
+    if(!pose?.cue)return thread.hide();
+    const {cue,action,landing}=pose;
+    const from=school.get(cue.from).j.group;
+    const a=school.get(cue.left.to).j.group,b=school.get(cue.right.to).j.group;
+    const side=action?.side==="left"?-1:action?.side==="right"?1:0;
+    const returning=cue.left.to===home?-1:cue.right.to===home?1:0;
+    const sought=cue.left.to===star?-1:cue.right.to===star?1:0;
+    thread.draw(camera,from,a,b,cue.left.reach==="far"?-1:1,returning,sought,
+      (ms-cue.atMs)/model.PREVIEW_MS,action?(ms-action.atMs)/1000:0,
+      landing===null?-1:(ms-landing)/1000,side,action?.outcome,reduced);
+  }
+  return {visible,press,enabled,reset,update,light,opacity,draw,time:()=>ms,recording:()=>score?.recording};
+}
+
+// The guide is water drawn from bell to bell. A pair of smaller streams
+// describes the long way round, two returning curls belong to home. All
+// paths, their moving crests and the catch share a single transparent mesh.
+function makeCurrent(THREE,scene){
+  const sheet=new THREE.PlaneGeometry(1,1,64,1);
+  const geo=new THREE.InstancedBufferGeometry();
+  geo.index=sheet.index;
+  geo.setAttribute("position",sheet.attributes.position);
+  geo.setAttribute("uv",sheet.attributes.uv);
+  geo.setAttribute("strand",new THREE.InstancedBufferAttribute(new Float32Array([0,1,2,3,4,5,6,7,8,9]),1));
+  geo.instanceCount=10;
+  const uniform=value=>({value});
+  const u={
+    first:uniform(new THREE.Vector4()),port:uniform(new THREE.Vector4()),starboard:uniform(new THREE.Vector4()),
+    channel:uniform(new THREE.Vector4()),motion:uniform(new THREE.Vector4()),sought:uniform(0),
+    north:uniform(new THREE.Vector3()),east:uniform(new THREE.Vector3())
+  };
+  const material=new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:u,
+    vertexShader:`
+      attribute float strand;
+      uniform vec4 first,port,starboard,channel,motion;
+      uniform float sought;
+      uniform vec3 north,east;
+      varying vec4 shade;
+      varying vec2 fibre;
+      void main(){
+        float s=uv.x, edge=uv.y*2.-1.;
+        float side=mod(strand,2.)*2.-1., rank=floor(strand*.5);
+        vec4 end=side<0.?port:starboard;
+        float distant=step(.5,side*channel.x);
+        float home=step(.5,side*channel.y);
+        float chosen=step(.5,side*channel.z);
+        float miss=step(channel.w,-.5), precise=step(1.5,channel.w);
+        float age=motion.x, pressAge=motion.y, landAge=motion.z;
+        float still=motion.w;
+        float progress=clamp(1.+age,0.,1.);
+        float take=step(.5,abs(channel.z));
+        float strike=exp(-abs(age)*18.);
+        float arrive=smoothstep(-1.,-.77,age);
+        float release=1.-smoothstep(.015,.35,age);
+        if(take>.5)release=mix(1.-smoothstep(0.,.18,pressAge),miss>.5?
+          1.-smoothstep(.22,.62,pressAge):1.-smoothstep(.06,.36,landAge),chosen);
+        float slide=mix(progress,step(-.12,age),still);
+        if(miss>.5)slide*=1.-smoothstep(.02,.49,pressAge);
+        float crest=exp(-pow(abs(s-slide)*15.,2.));
+        float gate=arrive*release;
+        float len=length(end.xyz-first.xyz);
+        vec3 p=mix(first.xyz,end.xyz,s);
+        vec3 normal=north*side*.45-east*.65;
+        float arch=sin(s*3.141593), wave=sin(6.283185*(s*2.-progress*.68)+side);
+        p+=north*arch*(.12+.17*distant)*len;
+        p+=normal*arch*(.12*wave+.23*side);
+        float width=.17+.28*crest;
+        if(rank<1.5){
+          if(rank>.5){
+            p+=normal*arch*(.72+.2*wave);
+            gate*=distant*.89;
+            width*=.71;
+          }
+          p+=normal*edge*width;
+          gate*=smoothstep(.01,.16,s)*(1.-smoothstep(.9,1.,s));
+        }else if(rank<3.5){
+          gate*=home;
+          float angle=s*6.283185, outer=rank-2.;
+          float size=(1.22+.41*outer+.04*edge)*end.w+.1*edge;
+          vec3 crosswise=cross(east,north);
+          p=end.xyz+size*(east*cos(angle)+north*(.63+.18*outer)*sin(angle)
+            +crosswise*(.52-.32*outer)*sin(angle));
+          p+=north*end.w*(.20+.1*cos(3.*angle));
+          crest=.48+.3*sin(3.*angle+side);
+        }else{
+          // A four-lobed pearl stays on the crown of the sought bell.
+          gate*=step(.5,sought*side);
+          float angle=s*6.283185;
+          float ray=.26+.78*pow(.5+.5*cos(angle*4.),5.);
+          float r=(end.w+.26)*ray*uv.y;
+          p=end.xyz+east*cos(angle)*r+north*(sin(angle)*r+.57*end.w)
+            +cross(east,north)*(.83*end.w+.1);
+          crest=1.;
+          edge=uv.y*.8;
+        }
+        vec3 ice=vec3(.12,.95,1.),gold=vec3(1.,.61,.14), pearl=vec3(1.,.96,.72);
+        vec3 col=mix(ice,gold,max(home,chosen));
+        col=mix(col,pearl,.65*crest+.14*strike);
+        float heart=1.+.8*chosen+precise*chosen*.55;
+        shade=vec4(col*(.78+.8*crest+.32*chosen),gate*heart*(.90+crest*2.+.38*strike));
+        fibre=vec2(edge,s);
+        gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+      }
+    `,
+    fragmentShader:`
+      varying vec4 shade;
+      varying vec2 fibre;
+      void main(){
+        float weight=1.-abs(fibre.x);
+        vec3 silk=mix(vec3(.003,.013,.044),shade.rgb,smoothstep(.24,.75,weight));
+        gl_FragColor=vec4(silk,min(.99,shade.a)*smoothstep(.01,.48,weight));
+      }
+    `
+  });
+  const mesh=new THREE.Mesh(geo,material);
+  material.forceSinglePass=true;
+  mesh.renderOrder=5;
+  mesh.frustumCulled=false;
+  mesh.visible=false;
+  mesh.name="living current";
+  scene.add(mesh);
+  function place(v,group){v.copy(group.position);v.w=group.scale.x;}
+  function draw(camera,from,a,b,far,home,star,age,pressed,landed,side,outcome,reduced){
+    mesh.visible=true;
+    place(u.first.value,from);place(u.port.value,a);place(u.starboard.value,b);
+    u.north.value.set(0,1,0).applyQuaternion(camera.quaternion);
+    u.east.value.set(1,0,0).applyQuaternion(camera.quaternion);
+    u.channel.value.set(far,home,side,outcome==="miss"?-1:outcome==="precise"?2:outcome==="catch"?1:0);
+    u.sought.value=star;
+    u.motion.value.set(age,pressed,landed,reduced?1:0);
+  }
+  return {draw,hide(){mesh.visible=false;}};
+}
