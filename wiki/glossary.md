@@ -69,12 +69,12 @@ One word for one idea. Each word links to the code that defines it. When the cod
 | Duck | A patch row yielding some of its strength, level or lock to the lift's hush. The hush and gather do not duck themselves. | [\`rest.duck\`](../world/patch.mts) |
 | Busy | The denser patch for comparison. It preserves the earlier answers, ducks fast accents around lifts and thins prepared pulses when nearby attacks fall away. | [\`BUSY\`](../world/patch.mts) |
 | Music frame | The named drives and timing the bodies receive at each step. Raw live bands and hits stay outside this frame. | [`createMusicFrame`](../public/world-clock.js) |
-| Patch | A checked table of links from named sources to the drives the bodies publish. The first available source in a row feeds that drive. | [`Patch`](../world/patch.mts) |
-| Drive | A named handle a body can use, with a rest value when nothing drives it. | [`Drive`](../world/patch.mts) |
-| Source | A named musical signal a patch can use. A source comes from the score reading, the cue or the live sound and can be absent. | [The patch](../world/patch.mts) |
-| Event | A moment in the music, such as a tap, an attack or a lift. The drive carries a rising count and the age of the last one it emitted. | [The patch](../world/patch.mts) |
-| Level | A continuous musical value, such as bass share. A missing reading is unknown. Without an available source, a drive holds its declared rest value. | [The patch](../world/patch.mts) |
-| Cycle | A repeating position in the music used to aim a stroke or let the school breathe. It can span a tap or a longer pattern. | [`cycle`](../world/patch.mts) |
+| Patch | A checked table of links from named sources to the drives the bodies publish. The first available source in a row feeds that drive. | [`Patch`](../world/table.mts) |
+| Drive | A named handle a body can use, with a rest value when nothing drives it. | [`Drive`](../world/table.mts) |
+| Source | A named musical signal a patch can use. A source can come from the score, live sound, a cue or a game, and can be absent. | [The patch](../world/table.mts) |
+| Event | A moment in the music, such as a tap, an attack or a lift. The drive carries a rising count and the age of the last one it emitted. | [The patch](../world/table.mts) |
+| Level | A continuous musical value, such as bass share. A missing reading is unknown. Without an available source, a drive holds its declared rest value. | [The patch](../world/table.mts) |
+| Cycle | A repeating position in the music used to aim a stroke or let the school breathe. It can span a tap or a longer pattern. | [`cycle`](../world/table.mts) |
 | Weather | One treatment of the whole world for one song: mood, palette and light. It changes as a slow dissolve. | [`createWeather`](../public/weather.js) |
 
 ## The world
