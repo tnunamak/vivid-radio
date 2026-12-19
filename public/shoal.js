@@ -114,6 +114,5 @@ window.createIdleGuide = function(delay=35) {
     fired=true;
     return true;
   }
-  const warning=(t,engaged)=>engaged&&!fired&&t-last>=delay-4&&t-last<delay;
-  return {touch,update,warning};
+  return {touch,update};
 };

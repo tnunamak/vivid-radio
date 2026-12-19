@@ -601,13 +601,7 @@ async function mountWorld(player, host = {}) {
   document.body.append(riderFlash,lamp,stick);
   let stickId=null,stickX=0,stickZ=0,wasMoving=false;
   const pivot=createStick({radius:46}), idle=createIdleGuide(35), projected=new THREE.Vector3();
-  const handbackCue=document.createElement("div");
-  handbackCue.textContent="The guide will take over soon. Move to keep steering.";
-  handbackCue.setAttribute("role","status");
-  handbackCue.style.cssText="position:fixed;z-index:44;bottom:calc(var(--dock,32px) + 90px);left:50%;transform:translateX(-50%);width:max-content;max-width:85vw;padding:.5rem .8rem;border-radius:1rem;background:#021326e6;color:#d6fff9;pointer-events:none;text-align:center";
-  handbackCue.hidden=true;
-  document.body.append(handbackCue);
-  const noteInput=()=>{idle.touch(nowMs()/1000);handbackCue.hidden=true;};
+  const noteInput=()=>idle.touch(nowMs()/1000);
   for(const type of ["pointerdown","pointermove","pointerup","pointercancel","wheel","keydown","keyup","touchstart","click"])
     window.addEventListener(type,noteInput,{passive:true,capture:true});
   function canFly(){
@@ -1044,7 +1038,6 @@ async function mountWorld(player, host = {}) {
     takingView=false;
     const resumed=idle.update(now/1000,busy,voyage.free);
     if(resumed)voyage.resumeTour();
-    if(!host.input)handbackCue.hidden=busy||!idle.warning(now/1000,voyage.free);
     look.handback(resumed,busy,viewDt);
     // A turn in place changes the swimmer's heading as well as the camera.
     if(turning && !manual)voyage.brake();

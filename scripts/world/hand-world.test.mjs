@@ -149,19 +149,6 @@ test("zero-step displays draw an active or gliding view, not an idle or host vie
   assert.deepEqual(run(1,true,()=>null),["request"]);
 });
 
-test("an idle flight warns before handback and any input clears the warning",()=>{
-  const code=readFileSync("public/shoal.js","utf8"),window={};
-  runInNewContext(code,{window});
-  const guide=window.createIdleGuide(35);
-  guide.touch(0);
-  assert.equal(guide.warning(30,true),false);
-  assert.equal(guide.warning(31,true),true);
-  guide.touch(34);
-  assert.equal(guide.warning(35,true),false);
-  assert.equal(guide.update(35,false,true),false);
-  assert.equal(guide.update(69,false,true),true);
-});
-
 test("control-wheel prevents page zoom and the installed hand module shares the shell version",()=>{
   const code=source.slice(source.indexOf('  canvas.addEventListener("wheel"'),source.indexOf('  const scales'));
   const seen=[];
