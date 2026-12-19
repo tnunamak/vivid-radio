@@ -145,6 +145,14 @@ function createSwimmers(capacity,leadId=-1) {
   }
   /** @param {number} x @param {number} half */
   function wrap(x,half){return x-2*half*Math.floor(.5+x/(2*half));}
+  // Even a large change of origin must emerge in the dark band. A normal
+  // stroke uses its full displacement and does not pause at the crossing.
+  /** @param {number} x @param {number} half */
+  function cross(x,half){
+    if(x>=half)return Math.min(x-2*half,-half+WATER_SHUT);
+    if(x< -half)return Math.max(x+2*half,half-WATER_SHUT);
+    return x;
+  }
   /** @param {number} x @param {number} half */
   function within(x,half){return Math.max(-half,Math.min(half,x));}
   /** @param {(typeof bodies)[number]} b @param {number} dt @param {SwimMusic} music @param {number} rate @param {number} [wanted] strokes a second to prefer over the body's own */
@@ -331,7 +339,8 @@ function createSwimmers(capacity,leadId=-1) {
       else swimPhase(b,dt,music,rate);
       if(b.id===rider){
         b.x=offset.x;b.y=offset.y;b.z=offset.z;
-        b.vx=velocity.x;b.vy=velocity.y;b.vz=velocity.z;
+        if(Number.isFinite(going)){b.vx=velocity.x;b.vy=velocity.y;b.vz=velocity.z;}
+        else b.vx=b.vy=b.vz=0;
         continue;
       }
       // The two receivers swim to their real places relative to the pilot.
@@ -380,7 +389,7 @@ function createSwimmers(capacity,leadId=-1) {
       }
       // A swimmer on its own returns on the other side of its water. One the company holds stays in it: at the edge it
       // has faded, and it must not cross to come back through the middle. A swimmer let go at the edge crosses unseen.
-      const bound=company===null?wrap:within;
+      const bound=company===null&&waterShown(b)===0?cross:within;
       b.x=bound(b.x-dx+b.vx*dt,half);
       b.y=bound(b.y-dy+b.vy*dt,half);
       b.z=bound(b.z-dz+b.vz*dt,half);
@@ -410,13 +419,22 @@ function createSwimmers(capacity,leadId=-1) {
   }
   /** @param {ReturnType<typeof snapshot>} state */
   function restore(state){
+    const heading=state.heading;
+    // At the pole the horizontal side is retained. Its dot product with
+    // the direction can then be at most the width of the upright cone.
+    if(heading){
+      const w=heading.way,s=heading.side;
+      if(![w?.x,w?.y,w?.z,s?.x,s?.z].every(Number.isFinite) ||
+        Math.abs(Math.hypot(w.x,w.y,w.z)-1)>1e-8 || Math.abs(Math.hypot(s.x,s.z)-1)>1e-8 ||
+        Math.abs(w.x*s.x+w.z*s.z)>(Math.hypot(w.x,w.z)>COMPANY.upright?1e-8:COMPANY.upright))
+        throw Error("Invalid swimmer checkpoint heading");
+    }
     if(state.version!==1 || !Number.isFinite(state.quiet) || state.bodies.length!==capacity ||
        !(state.rider===-1 || state.bodies[state.rider]?.active) ||
        state.bodies.some((b,i)=>b.id!==i || b.seed!==body(i).seed || typeof b.active!=="boolean" ||
          b.amp!==1 || !(b.age>=0 && b.age<=5) || !(b.glow>=0 && b.glow<=1) ||
          !(b.radius>0) || ![b.x,b.y,b.z,b.vx,b.vy,b.vz,b.phase,b.radius].every(Number.isFinite)) ||
-       ![state.offset,state.last].every(p=>[p.x,p.y,p.z].every(Number.isFinite)) ||
-       state.heading && ![state.heading.way.x,state.heading.way.y,state.heading.way.z,state.heading.side.x,state.heading.side.z].every(Number.isFinite))
+       ![state.offset,state.last].every(p=>[p.x,p.y,p.z].every(Number.isFinite)))
       throw Error("Invalid swimmer checkpoint");
     Object.assign(way,state.heading?.way??{x:0,y:0,z:-1});Object.assign(side,state.heading?.side??{x:1,z:0});
     rider=state.rider;quiet=state.quiet;
