@@ -95,7 +95,9 @@ test("one short answer starts inside the listener and its audio path never enter
   assert.deepEqual(r.paths,[["noise","filter"],["filter","gain"],["gain","destination"]])
   assert.equal(r.nodes[1].type,"bandpass")
   assert(r.nodes[0].buffer.data.every(x=>Math.abs(x)<=1))
-  const [[gain,start],[tail,end]]=r.nodes[2].gain.writes
+  const [[floor,start],[gain,peak],[tail,end]]=r.nodes[2].gain.writes
+  assert.equal(floor,gain*.01)
+  assert.ok(peak-start>=.002 && peak-start<=.003)
   assert.equal(gain,.084)
   assert.equal(start,r.ctx.currentTime)
   assert.equal(tail,gain*.01)
@@ -158,4 +160,25 @@ test("the page hands back its one post-gesture analyser context and caches the a
   assert.deepEqual(links,[["music",run.readAnalyser()],["analyser",destination]])
   assert.match(html,/<script src="\/answer\.js(?:\?v=\d+)?"><\/script>[\s\S]*?jamAnswer\?\.install\([\s\S]*?getContext:\s*ensureAnalyser/)
   assert.match(read("public/sw.js"),/"\/answer\.js(?:\?v=\d+)?"/)
+})
+
+test("fast press cannot swallow the outcome, but an outcome flood remains bounded",()=>{
+  const r=rig(),{install}=load()
+  install(r.opts)
+  r.send(act("press"))
+  r.time(5);r.send(act("choose"));r.send(act("refuse",1,false))
+  assert.equal(r.starts.length,2)
+  assert.equal(r.nodes.filter(x=>x.name==="filter").at(-1).frequency.writes[0][0],930)
+})
+
+test("suspended context with an asynchronous resume does not enqueue an answer",()=>{
+  const r=rig(),{install}=load()
+  let resumes=0
+  r.ctx.state="suspended"
+  r.ctx.resume=()=>{resumes++;return Promise.resolve()}
+  install(r.opts)
+  r.send(act("contact"))
+  assert.equal(resumes,1)
+  assert.equal(r.starts.length,0)
+  assert.deepEqual(r.pulses,[12])
 })

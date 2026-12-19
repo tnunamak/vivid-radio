@@ -12,7 +12,7 @@ function emitSeaAct(target,kind,weight,act={},ok=true) {
     x:Number.isFinite(act.x)?act.x:null,y:Number.isFinite(act.y)?act.y:null}}));
 }
 
-// Decide on release, using what the player actually hit on each release.
+// An empty press pair resets only once both gestures were recognised as taps.
 function seaWave(age,strength=1) {
   return age>=0&&age<.42?strength*Math.sin(age/.42*Math.PI):0;
 }
@@ -54,10 +54,10 @@ async function mountWorld(player, host = {}) {
   }
   if (!window.THREE || !canvas || !window.createVoyage || !window.createLook || !window.createChase) { useFlatWorld(); return; }
   let handApi;
-  try { handApi=host.handApi??await import("/hand.js"); }
+  try { handApi=host.handApi??await import("/hand.js?v=55"); }
   catch { useFlatWorld(); return; }
   const {createHand,nearestCreature}=handApi;
-  const sayAct=(kind,weight,act,ok)=>emitSeaAct(window,kind,weight,act,ok);
+  const sayAct=(kind,act,ok,weight=window.jamAnswer?.weightFor?.(kind))=>emitSeaAct(window,kind,weight,act,ok);
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "low-power" }); }
   catch { useFlatWorld(); return; }
   const updateLensLabel = () => {
@@ -73,7 +73,7 @@ async function mountWorld(player, host = {}) {
     switchedAt = now;
     updateLensLabel();
     try { localStorage.setItem("jj-lens-v2", STYLES[styleIdx]); } catch {}
-    sayAct("lens",.45,eventPoint(e));
+    sayAct("lens",eventPoint(e));
     requestWorld();
   };
 
@@ -335,7 +335,7 @@ async function mountWorld(player, host = {}) {
   const shoal=createShoal(THREE,followables);
   function releaseFollow(act){
     if(!followed)return;
-    if(act)sayAct("leave",.4,act);
+    if(act)sayAct("leave",act);
     voyage.mountAnimal(null);
     followed=null;
     window.dispatchEvent(new CustomEvent("jam:follow",{detail:{active:false}}));
@@ -343,12 +343,13 @@ async function mountWorld(player, host = {}) {
   function followJelly(item,act){
     if(followed===item)return releaseFollow(act);
     followed=item;
-    sayAct("choose",.75,act);
+    sayAct("choose",act);
     voyage.mountAnimal(item.body?item:null);
     tapPulse=true;
     $("release").textContent=(item.body ? item.label+" · " : "")+"Exit follow ×";
     voyage.resumeTour();
     look.reset();
+    viewDirty=true;
     window.dispatchEvent(new CustomEvent("jam:follow",{detail:{active:true,label:item.label}}));
   }
   window.addEventListener("jam:release",e=>releaseFollow(eventPoint(e)));
@@ -581,7 +582,7 @@ async function mountWorld(player, host = {}) {
   const hand=createHand(), waterTap=createWaterTap();
   const down=new Set(), aimAngles=new THREE.Euler(0,0,0,"YXZ");
   const moves=new Set(["KeyW","KeyA","KeyS","KeyD","KeyQ","KeyE","ShiftLeft","ShiftRight","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","KeyR"]);
-  let flying=false, aiming=false, takingView=false, explainedCoast=false, explainedRest=false, pinchLens=false;
+  let flying=false, aiming=false, takingView=false, explainedCoast=false, explainedRest=false, viewDirty=false;
   let steeringAct={pointer:"key"}, press=null, lastContact=0;
   const stick=document.createElement("div");
   stick.style.cssText="position:fixed;z-index:46;pointer-events:none;border:1px solid #d6fff999;border-radius:50%;width:94px;height:94px;background:#02132640;box-shadow:inset 0 0 20px #7aeede22";
@@ -600,8 +601,14 @@ async function mountWorld(player, host = {}) {
   document.body.append(riderFlash,lamp,stick);
   let stickId=null,stickX=0,stickZ=0,wasMoving=false;
   const pivot=createStick({radius:46}), idle=createIdleGuide(35), projected=new THREE.Vector3();
-  const noteInput=()=>idle.touch(nowMs()/1000);
-  for(const type of ["pointerdown","pointermove","pointerup","wheel","keydown","touchstart"])
+  const handbackCue=document.createElement("div");
+  handbackCue.textContent="The guide will take over soon. Move to keep steering.";
+  handbackCue.setAttribute("role","status");
+  handbackCue.style.cssText="position:fixed;z-index:44;bottom:calc(var(--dock,32px) + 90px);left:50%;transform:translateX(-50%);width:max-content;max-width:85vw;padding:.5rem .8rem;border-radius:1rem;background:#021326e6;color:#d6fff9;pointer-events:none;text-align:center";
+  handbackCue.hidden=true;
+  document.body.append(handbackCue);
+  const noteInput=()=>{idle.touch(nowMs()/1000);handbackCue.hidden=true;};
+  for(const type of ["pointerdown","pointermove","pointerup","pointercancel","wheel","keydown","keyup","touchstart","click"])
     window.addEventListener(type,noteInput,{passive:true,capture:true});
   function canFly(){
     return player.joined && $("console").hidden && $("sheet").hidden && !document.querySelector("dialog[open]") &&
@@ -612,11 +619,12 @@ async function mountWorld(player, host = {}) {
     return {pointer,x:pointer==="key"?null:e?.clientX,y:pointer==="key"?null:e?.clientY};
   }
   function resetFlight(act){
+    viewDirty=true;
     down.clear();
-    releaseFollow(act);
+    releaseFollow();
     voyage.resumeTour();
     look.reset();
-    sayAct("reset",.6,act);
+    sayAct("reset",act);
   }
   function restStick(){
     stickId=null;
@@ -672,7 +680,6 @@ async function mountWorld(player, host = {}) {
       if(!explainedRest){
         explainedRest=true;
         jamToast("Steering is off while Reduce Motion is on.");
-        sayAct("refuse",.4,act,false);
       }
       return false;
     }
@@ -680,9 +687,9 @@ async function mountWorld(player, host = {}) {
     return true;
   }
   function clearInput(){
-    hand.sample({kind:"reset",t:nowMs()});
+    handleHand({kind:"reset",t:nowMs()});
     restStick(); clearPress(); waterTap.clear(); down.clear();
-    flying=aiming=pinchLens=false;
+    flying=aiming=false;
     look.stop();
   }
   window.addEventListener("blur",clearInput);
@@ -711,28 +718,30 @@ async function mountWorld(player, host = {}) {
             showPress(act);
           }
           takingView=true;
-          sayAct("press",.25,act);
+          sayAct("press",act);
           break;
         case "hold-progress":
           if(press?.id===act.pointerId)showPress(press,act.progress);
           break;
         case "hold":
           clearPress();
-          if(acceptSteering(act)){flying=true;sayAct("fly",.8,act);}
+          if(acceptSteering(act)){flying=true;sayAct("fly",act);}
+          else sayAct("refuse",act,false);
           break;
         case "tap": {
+          const item=press?.id===act.pointerId?press.item:hitCreature(act);
           clearPress();
-          if(!canFly()){waterTap.clear();break;}
-          const item=hitCreature(act);
-          if(document.body.classList.contains("immersive")){waterTap.clear();setImmersive(false);break;}
+          if(!canFly()){waterTap.clear();sayAct("refuse",act,false);break;}
+          if(document.body.classList.contains("immersive")){waterTap.clear();setImmersive(false);sayAct("leave",act);break;}
           const intent=waterTap.finish(item,act.t);
           if(intent==="reset")resetFlight(act);
           else if(intent==="creature")followJelly(item,act);
-          else {pendingHandWave=true;voyage.toggleHover();sayAct("tap",1,act);}
+          else {pendingHandWave=true;voyage.toggleHover();sayAct("tap",act);}
           break;
         }
         case "pinch-start":
-          clearPress(); look.takeover(); flying=pinchLens=false;
+          clearPress(); look.takeover(); flying=false;
+          for(const outcome of act.outcomes??[])sayAct("pinch",outcome);
           break;
         case "rebase":
           clearPress();
@@ -740,16 +749,17 @@ async function mountWorld(player, host = {}) {
         case "drag":
           clearPress(); takingView=aiming=true;
           look.drag(act.dx,act.dy);
+          if(act.outcome)sayAct("orbit",act);
           if(followed&&!voyage.free&&stickId===null)voyage.brake();
           break;
         case "pinch":
           takingView=true;
           look.pinch(1,act.scale,act.dx,act.dy);
-          if(!pinchLens&&act.scale!==1){pinchLens=true;sayAct("lens",.45,act);}
           break;
         case "stick": {
           clearPress();
-          if(!acceptSteering(act))break;
+          if(!acceptSteering(act)){if(act.outcome)sayAct("refuse",act,false);break;}
+          if(act.outcome)sayAct("fly",act);
           if(stickId===null){stickId=act.pointerId;pivot.begin(act.startX,act.startY);stick.hidden=false;}
           const r=pivot.move(act.x,act.y);
           stickX=r.x;stickZ=r.z;
@@ -759,6 +769,7 @@ async function mountWorld(player, host = {}) {
           break;
         }
         case "release":
+          if(act.outcome)sayAct("refuse",act,false);
           if(act.gesture!=="tap")waterTap.clear();
           if(press?.id===act.pointerId)clearPress();
           if(stickId===act.pointerId)restStick();
@@ -772,12 +783,13 @@ async function mountWorld(player, host = {}) {
           }
           break;
         case "cancel":
+          if(act.outcome)sayAct("refuse",act,false);
           if(press?.id===act.pointerId)clearPress();
           if(stickId===act.pointerId)restStick();
           flying=false; waterTap.clear(); look.stop();
           break;
         case "wheel":
-          takingView=true; look.wheel(act.dy); sayAct("lens",.45,act);
+          takingView=true; look.wheel(act.dy); sayAct("lens",act);
           break;
         case "key":
           if(!act.down){down.delete(act.key);break;}
@@ -812,7 +824,7 @@ async function mountWorld(player, host = {}) {
     if(moves.has(e.code))handleHand({kind:"key",key:e.code,down:false,t:inputTime(e)});
   });
   canvas.addEventListener("wheel",e=>{
-    if(!canFly()||e.ctrlKey)return;
+    if(!canFly())return;
     e.preventDefault();
     handleHand({kind:"wheel",...eventPoint(e),pointer:"mouse",dy:e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1),t:inputTime(e)});
   },{passive:false});
@@ -907,6 +919,16 @@ async function mountWorld(player, host = {}) {
   function airingKey(track) {
     return player.mode+"/"+(track?.id||"")+"/"+(player.mode==="live"?track?.startedAt||0:0);
   }
+  let lastView=null;
+  function displayView(reduced,dt,frame=lastView){
+    look.coast(stickId!==null||down.size>0,hand.active>0,reduced,dt);
+    if(!frame)return;
+    const {view,targetGroup,arc,migration}=frame;
+    chase.update({...view,dt,first:!worldFrames});
+    voyage.compose(camera,targetGroup,arc,migration);
+    dome.position.copy(camera.position);
+    postMat.uniforms.uSurface.value.set(voyage.depthAt(camera.position,worldTime),worldTime,reduced?0:1);
+  }
   function frame(now) {
     frameId = 0;
     if (document.hidden || lost) return;
@@ -923,8 +945,20 @@ async function mountWorld(player, host = {}) {
     }
 
     if(hand.active)handleHand({kind:"tick",t:nowMs()});
-    if (!steps) {requestWorld();return;}
-    const reduced=motion.matches, track=currentTrack();
+    const reduced=motion.matches;
+    const handFrame=!host.input&&(viewDirty||hand.active>0||look.gliding);
+    const displayDt=Math.min(elapsed/1000,dt*4);
+    if (!steps) {
+      if(handFrame&&lastView){
+        look.handback(false,takingView||hand.active>0,displayDt);
+        displayView(reduced,displayDt);
+        drawWorld();
+        viewDirty=false;
+      }
+      requestWorld();
+      return;
+    }
+    const track=currentTrack();
     const trackKey=airingKey(track);
     const { analyser } = player;
     const playing=!audio.paused && (!!analyser || !!host.input);
@@ -954,9 +988,14 @@ async function mountWorld(player, host = {}) {
       driveDt=dt;
       const music=sampleMusic(recorded?airingKey(track):trackKey,recorded?.time??a,dt,playing,reduced,recorded?.bands??bands,signal,bindDrives,recording);
       previousDrives=music.drives;
-      updateScene(now-(steps-1-i)*dt*1000,dt,reduced,track,music,reading?.tap?.phase??null,scoreTime);
+      updateScene(now-(steps-1-i)*dt*1000,dt,reduced,track,music,reading?.tap?.phase??null,scoreTime,handFrame?displayDt/steps:dt);
       tick++;
     }
+    drawWorld();
+    viewDirty=false;
+    requestWorld();
+  }
+  function drawWorld(){
     host.beforeDraw?.();
     renderer.setRenderTarget(rt);
     renderer.render(scene, camera);
@@ -967,9 +1006,8 @@ async function mountWorld(player, host = {}) {
     if (!worldFrames) window.jamFilmReady = true;
     if (window.drawJamFilm) window.drawJamFilm(canvas);
     worldFrames++;
-    requestWorld();
   }
-  function updateScene(now,dt,reduced,track,music,tapPhase,scoreTime) {
+  function updateScene(now,dt,reduced,track,music,tapPhase,scoreTime,viewDt) {
     if(!reduced)worldTime+=dt;
     const t=worldTime;
     const {time:a,playing}=music;
@@ -1006,7 +1044,8 @@ async function mountWorld(player, host = {}) {
     takingView=false;
     const resumed=idle.update(now/1000,busy,voyage.free);
     if(resumed)voyage.resumeTour();
-    look.handback(resumed,busy,dt);
+    if(!host.input)handbackCue.hidden=busy||!idle.warning(now/1000,voyage.free);
+    look.handback(resumed,busy,viewDt);
     // A turn in place changes the swimmer's heading as well as the camera.
     if(turning && !manual)voyage.brake();
     if(voyage.free && !manual && !flying && (turning || aiming))
@@ -1030,7 +1069,7 @@ async function mountWorld(player, host = {}) {
     }
     voyage.update(t,step,camera,music,wave,flying,tier,intent,arc,vocal);
     const contact=voyage.pilot.contact;
-    if(step>0&&contact>lastContact*Math.exp(-step*4)+1e-6)sayAct("contact",contact,{pointer:steeringAct.pointer});
+    if(step>0&&contact>lastContact*Math.exp(-step*4)+1e-6)sayAct("contact",{pointer:steeringAct.pointer},true,contact);
     lastContact=contact;
 
     for(const item of archivePool){
@@ -1068,7 +1107,7 @@ async function mountWorld(player, host = {}) {
     domeMat.uniforms.uTimbre.value.copy(voyage.timbre);
     domeMat.uniforms.uEnergy.value = Math.min(1,music.drives["dome.energy"].value+voyageGlow*voyage.audienceLight*.10);
     domeMat.uniforms.uRoomGlow.value = voyageGlow*voyage.audienceLight*.06;
-    look.coast(stickId!==null||down.size>0,hand.active>0,reduced,dt);
+    look.coast(stickId!==null||down.size>0,hand.active>0,reduced,viewDt);
     const st = domeMat.uniforms.uTint.value, blend = 1 - Math.exp(-dt * 1.45);
     st.x += (.76 + worldTint.r * .24 - st.x) * blend;
     st.y += (.76 + worldTint.g * .24 - st.y) * blend;
@@ -1086,9 +1125,11 @@ async function mountWorld(player, host = {}) {
       if(!riding)targetGroup.traverse(o=>{if(o.material)o.material.depthTest=false;});
     }
     lastTarget=targetGroup;
-    const attention=chase.update({dt,t,reduced,first:!worldFrames,free:voyage.free,steering,turning,
+    const view={t,reduced,free:voyage.free,steering,turning,
       subject:followed?.id ?? followed?.slot?.incarnation ?? null,position:targetGroup.position,size,velocity:voyage.velocity,
-      sight:voyage.encounter,turn:voyage.glide*.32,music,look});
+      sight:voyage.encounter,turn:voyage.glide*.32,music,look};
+    lastView={view,targetGroup,arc,migration:intent?.migration};
+    const attention=chase.update({...view,dt:viewDt,first:!worldFrames});
     // A nearer bell can fill the whole screen when following a tiny swimmer.
     // Let it dissolve only as it crosses the line of sight.
     sightline.set(camera.position,targetGroup.position);

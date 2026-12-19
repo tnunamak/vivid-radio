@@ -652,7 +652,7 @@
         <div class="face">
 <button class="archbtn" id="archiveBtn" aria-label="Station and history" title="Live station and history"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v6h6M3.8 9a9 9 0 1 1 .4 7M12 7v5l3 2"/></svg><span hidden id="archCount"></span><span>Station</span></button><button class="consoleTab" id="consoleTab" title="Your library" aria-label="Your library" aria-controls="console" aria-expanded="false"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16M9 4v16M14 5l5-1 3 15-5 1zM16 14l5-1"/></svg><span>Library</span></button><button id="send" aria-label="Share song" title="Share song" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 8 5-5 5 5M12 3v12M5 11H3.5v8A2 2 0 0 0 5.5 21h13a2 2 0 0 0 2-2v-8H19"/></svg><span>Share</span></button>
           <button type="button" id="previousBtn" title="Restart privately · press again for the previous song" aria-label="Restart or play previous song privately"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M5 5v14M19 5 8 12l11 7Z"/></svg><span>Back</span></button>
-          <button class="playbtn" id="playBtn" title="Play / pause" aria-label="Play"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path class="resume" fill="currentColor" stroke="none" d="M6 3.8Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z"/><path class="pause" stroke-width="4.1" d="M8 5.5v13M16 5.5v13"/></svg><svg class="speaker" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="soundOn" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="soundOff" d="m16 9 6 6m0-6-6 6"/></svg><span id="playLabel">Mute</span></button>
+          <button class="playbtn" id="playBtn" title="Play" aria-label="Play"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path class="resume" fill="currentColor" stroke="none" d="M6 3.8Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z"/><path class="pause" stroke-width="4.1" d="M8 5.5v13M16 5.5v13"/></svg><svg class="speaker" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="soundOn" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="soundOff" d="m16 9 6 6m0-6-6 6"/></svg><span id="playLabel">Play</span></button>
           <button class="ghost" id="skipBtn" title="Vote to skip" aria-label="Vote to skip"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l11 7-11 7z" fill="currentColor"/><path d="M19 5v14" stroke-width="2.5"/></svg><span id="skipLabel">Vote skip</span></button>
 
 
@@ -2111,6 +2111,7 @@ window.addEventListener("keydown", (e) => {
   $("playBtn").click();
 });
 
+const stationActionTimeoutMs=4000;
 let skipPending=false;
 $("panelSkip").onclick = () => $("skipBtn").click();
 $("skipBtn").onclick = async () => {
@@ -2125,7 +2126,7 @@ $("skipBtn").onclick = async () => {
   for(const button of buttons){button.dataset.pressed="true";button.disabled=true;}
   try {
     const r = await fetch("/api/skip", {method:"POST", headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({id,startedAt,listener})});
+      body:JSON.stringify({id,startedAt,listener}),signal:AbortSignal.timeout(stationActionTimeoutMs)});
     if (!r.ok) throw new Error();
     const v = await r.json();
     if (v.stale) jamToast("The station changed. Try again if you still want to skip.");
@@ -2324,17 +2325,21 @@ function like(id){return window.jamHeart({id}, !liked.has(id));}
 window.jamReplay=(track,start=0)=>{setConsole(false);playArchive(track,start);};
 window.jamHeart=async function({id},on){
   if(heartPending.has(id))return false;
+  const requestState=state, stateVersion=requestState?.serverNow;
   heartPending.set(id,on);
   if(state)render(state);
   try{
     const r=await fetch("/api/likes",{method:"POST",headers:{"Content-Type":"application/json","X-Jam-Listener":listener},
-      body:JSON.stringify({id,liked:on})});
+      body:JSON.stringify({id,liked:on}),signal:AbortSignal.timeout(stationActionTimeoutMs)});
     if(!r.ok)throw Error();
     const result=await r.json();
     heartVersion++;
     if(on)liked.add(id);else liked.delete(id);
     LS.set("liked",[...liked]);
-    if(state){state.likes[id]=result.likes;state.myLikes=[...liked];}
+    if(state){
+      if(state===requestState&&state.serverNow===stateVersion)state.likes[id]=result.likes;
+      state.myLikes=[...liked];
+    }
     return true;
   }catch{
     jamToast("Couldn’t update your library. Try again.");
@@ -2519,7 +2524,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 </dialog>
 <div id="rising" aria-hidden="true"></div>
 <script src="/library.js"></script>
-<script src="/answer.js?v=53"></script>
+<script src="/answer.js?v=55"></script>
 <script>
 window.jamAnswer?.install({
   target: window, getContext: ensureAnalyser, state: () => ({volume: audio.volume, muted: audio.muted}),
@@ -2527,7 +2532,7 @@ window.jamAnswer?.install({
   canResume: () => navigator.userActivation?.isActive ?? hasAudioGesture,
 });
 </script>
-<script src="/crowd.js?v=53"></script>
+<script src="/crowd.js?v=55"></script>
 <script src="/moments.js?v=45"></script>
 <script src="/vendor/three-160.min.js"></script>
 <script src="/orrery.js?v=52"></script>
@@ -2541,7 +2546,7 @@ window.jamAnswer?.install({
 <script src="/world-clock.js?v=54"></script>
 <script src="/rhythm.js?v=52"></script>
 <script src="/swimmers.js?v=54"></script>
-<script src="/shoal.js?v=31"></script>
+<script src="/shoal.js?v=55"></script>
 <script src="/flock.js?v=52"></script>
 <script src="/bloom.js?v=52"></script>
 <script src="/anemone.js?v=52"></script>
@@ -2549,15 +2554,16 @@ window.jamAnswer?.install({
 <script src="/crossing.js?v=34"></script>
 <script src="/migration.js?v=53"></script>
 <script src="/pilot.js?v=52"></script>
-<script src="/voyage.js?v=54"></script>
+<script src="/voyage.js?v=55"></script>
 <script src="/jellyfish.js?v=52"></script>
-<script src="/look.js?v=53"></script>
+<script src="/look.js?v=55"></script>
 <script src="/chase.js?v=52"></script>
 <script src="/orchard-sky.js?v=39"></script>
 <script src="/orchard-tree.js?v=39"></script>
 <script src="/orchard-life.js?v=39"></script>
 <script src="/orchard.js?v=53"></script>
-<script src="/world.js?v=54"></script>
+<link rel="modulepreload" href="/hand.js?v=55">
+<script src="/world.js?v=55"></script>
 <script>
 async function startWorld() {
   if (new URLSearchParams(location.search).get("world") === "orchard") {

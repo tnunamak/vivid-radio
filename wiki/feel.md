@@ -8,7 +8,7 @@ A rule states the standard, not the state of the code. The first four rules can 
 
 ## The next frame
 
-When a person acts, the picture changes on the next frame. The answer starts when the finger goes down, not when it lifts. A thing that is held stays under the hand: smooth what follows the held thing, never the held thing. A small delay that stays the same is better than a delay that changes.
+When a person acts, the picture changes on the next frame. The answer starts when the finger goes down, not when it lifts. A held or gliding view can draw between simulation steps; a resting view does not. A thing that is held stays under the hand: smooth what follows the held thing, never the held thing. A small delay that stays the same is better than a delay that changes.
 
 Ask: play a recorded press. Is the first changed frame the next one? Does a held thing sit under the finger at every frame?
 
@@ -38,7 +38,7 @@ Check it: [`takeover`](../public/look.js) and the [coast and handback tape](../s
 
 ## What the person meant
 
-Where an act is judged on its timing or its aim, judge the intent. A press that comes a little early is kept. One that comes a little late is forgiven. A touch near a thing lands on it. An act made in time with the music counts for the nearest beat. The picture answers on the next frame, and the sound of the act may wait for the beat.
+Where an act is judged on its timing or its aim, judge the intent. A press that comes a little early is kept. One that comes a little late is forgiven. A touch near a thing lands on it. The first point decides a tap, and a nearly finished hold does not turn into a tap on release. An act made in time with the music counts for the nearest beat. The picture answers on the next frame, and the sound of the act may wait for the beat.
 
 Ask: for each judged act, how early, how late and how far off can it be and still count? Does a test hold that window?
 
@@ -48,7 +48,7 @@ Check it: [`nearestCreature`](../public/hand.js) and the [reach and tap tape](..
 
 ## Say it twice, in proportion
 
-An act that matters is confirmed in two channels on the same frame, and one of them is sound. The size of the answer follows the weight of the act and whether it succeeded. No answer may hide its cause. Past a moderate amount, more answer makes play worse. This world is calm. The tools of action games, the shake, the freeze and the flash, do not belong in it. Use easing, a sound in time and a small second motion.
+An act that matters is confirmed in two channels on the same frame, and one of them is sound. The size of the answer follows the weight of the act and whether it succeeded. No answer may hide its cause. A pending room reaction can show a local spark, but it only reports success after a room confirmation. Past a moderate amount, more answer makes play worse. This world is calm. The tools of action games, the shake, the freeze and the flash, do not belong in it. Use easing, a sound in time and a small second motion.
 
 Ask: does each act have its sight and its sound on one frame? Is the largest answer kept for the largest act? Can a viewer still see what caused it?
 

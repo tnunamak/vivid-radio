@@ -27,6 +27,7 @@ function createLook() {
   }
 
   return {
+    get gliding() { return coastLeft>0 || wheelTarget!==null || settling; },
     get yaw() { return yaw; },
     get pitch() { return pitch; },
     get camDist() { return camDist; },

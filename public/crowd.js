@@ -82,8 +82,8 @@
     else moments.push({second:e.second,kind:e.kind,count:1});
     drawRail();
     const local=ownActions.get(e.clientAction);
-    if(!ownReply && !(local && e.id===local.id && e.startedAt===local.startedAt && e.kind===local.kind))
-      floatReaction(e);
+    if(local && e.id===local.id && e.startedAt===local.startedAt && e.kind===local.kind)local.confirm();
+    else if(!ownReply)floatReaction(e);
   }
   let replaySecond=-1;
   audio.addEventListener("timeupdate",()=>{
@@ -105,7 +105,16 @@
     if(e.group)spark.classList.add("together");
     $("rising").append(spark);
     setTimeout(()=>spark.remove(),2600);
+    if(!immediate)chorus(e);
+    return spark;
+  }
+  function chorus(e){
     if(!reduced.matches)window.dispatchEvent(new CustomEvent("jam:chorus",{detail:e}));
+  }
+  function withdraw(spark){
+    // Fade only its opacity. The original rise keeps its position and speed.
+    spark.animate?.([{opacity:getComputedStyle(spark).opacity},{opacity:0}],{duration:150,fill:"forwards"});
+    setTimeout(()=>spark.remove(),150);
   }
   function closeTray(){tray.hidden=true;$("reactNow").setAttribute("aria-expanded","false");}
   for(const [kind,symbol] of Object.entries(icons)){
@@ -120,20 +129,26 @@
         const random=window.crypto?.getRandomValues(new Uint8Array(16));
         if(random) clientAction=Array.from(random,b=>b.toString(16).padStart(2,"0")).join("");
       } catch { /* On a restricted page the POST still de-duplicates its own response. */ }
-      if(clientAction) {
-        ownActions.set(clientAction,{id,startedAt,kind});
-        if(ownActions.size>reactionHistory)ownActions.delete(ownActions.keys().next().value);
-      }
-      floatReaction({kind},true);
+      const spark=floatReaction({kind},true);
       const fromKey=e?.detail===0;
       const pointer=fromKey?"key":(["touch","pen","mouse"].includes(e?.pointerType)?e.pointerType:"mouse");
-      window.dispatchEvent(new CustomEvent("jam:act",{detail:{kind:"tap",weight:.3,ok:true,pointer,
+      const emit=(kind,ok)=>window.dispatchEvent(new CustomEvent("jam:act",{detail:{kind,
+        weight:window.jamAnswer?.weightFor?.(kind)??0,ok,pointer,
         x:fromKey?null:e?.clientX??null,y:fromKey?null:e?.clientY??null}}));
+      let answered=false;
+      const confirm=()=>{if(!answered){answered=true;chorus({kind});emit("react",true);}};
+      const refuse=message=>{if(!answered){answered=true;withdraw(spark);emit("refuse",false);jamToast(message);}};
+      if(clientAction) {
+        ownActions.set(clientAction,{id,startedAt,kind,confirm});
+        if(ownActions.size>reactionHistory)ownActions.delete(ownActions.keys().next().value);
+      }
+      emit("press",true);
       try{
         const r=await fetch("/api/reactions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({listener,id,startedAt,kind,clientAction})});
-        if(!r.ok){jamToast(r.status===429?"Give it a beat":"Join live to react to this song");return;}
+        if(!r.ok){refuse(r.status===429?"Give it a beat":"Join live to react to this song");return;}
         receive(await r.json(),true);
-      }catch{jamToast("Couldn’t send that reaction.");}
+        confirm();
+      }catch{refuse("Couldn’t confirm that reaction.");}
     };
     tray.append(b);
   }

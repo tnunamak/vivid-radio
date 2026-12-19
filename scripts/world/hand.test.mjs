@@ -103,11 +103,46 @@ test('left stick keeps the other finger available to aim; reset discards both',(
   assert.equal(h.active,0);assert.deepEqual(point(h,'up',70,84,30,2),[]);
 });
 
-test('wheel and keyboard remain timed acts, cursorless keys and browser zoom are untouched',()=>{
+test('wheel and keyboard remain timed acts, control-wheel pinch uses the same zoom, and key chords remain untouched',()=>{
   const h=createHand();
-  assert.deepEqual(h.sample({kind:'wheel',t:10,dy:20,ctrlKey:true}),[]);
+  assert.equal(h.sample({kind:'wheel',t:10,dy:20,ctrlKey:true})[0].dy,20);
   assert.deepEqual(h.sample({kind:'wheel',t:10,dy:20,x:4,y:7}),[{kind:'wheel',pointer:'mouse',x:4,y:7,t:10,dy:20}]);
   assert.deepEqual(h.sample({kind:'key',t:20,key:'KeyW',down:true,metaKey:true}),[]);
   assert.deepEqual(h.sample({kind:'key',t:30,key:'KeyW',down:false,ctrlKey:true}),
     [{kind:'key',pointer:'key',x:null,y:null,t:30,key:'KeyW',down:false}]);
+});
+
+test('the exact press coordinates win over a short release slide, and a nearly full hold is forgiven',()=>{
+  const h=createHand();
+  point(h,'down',0,10,20);
+  assert.deepEqual(point(h,'up',349,19,20).map(a=>[a.kind,a.x]),[['tap',10],['release',19]]);
+  point(h,'down',400,10,20);
+  assert.deepEqual(kinds(point(h,'up',750,10,20)),['hold','release']);
+});
+
+test('seeded pointer streams give each press exactly one outcome before its next press',()=>{
+  let rng=0x31415926;
+  const next=n=>{rng=(Math.imul(rng,1664525)+1013904223)>>>0;return (rng>>>8)%n;};
+  for(let seed=0;seed<72;seed++){
+    const h=createHand(), outstanding=new Set();
+    const consume=acts=>{
+      for(const a of acts){
+        if(a.kind==='press'){
+          assert(!outstanding.has(a.pointerId),'the prior press lacked an outcome');
+          outstanding.add(a.pointerId);
+        }
+        for(const end of [...(a.outcomes??[]),...(a.outcome?[a]:[])])
+          assert(outstanding.delete(end.pointerId),'unpaired or duplicate outcome');
+      }
+    };
+    let t=0;
+    for(let i=0;i<180;i++){
+      t+=next(60);
+      const k=['down','up','move','move','cancel','tick','down'][next(7)];
+      const id=next(3)+1;
+      consume(point(h,k,t,next(60),next(60),id,['touch','pen','mouse'][next(3)],{stick:next(2)===0}));
+    }
+    consume(h.sample({kind:'reset',t:t+1}));
+    assert.equal(outstanding.size,0);
+  }
 });

@@ -38,14 +38,14 @@ function effects(commands,mode={}) {
   const calls=[], item=mode.item??null
   const sample=()=>commands.shift()??[]
   const no=()=>{}, record=(kind,...args)=>calls.push([kind,...args])
-  const context={hand:{sample,active:1},press:null,takingView:false,aiming:false,
+  const context={hand:{sample,active:1},press:null,viewDirty:false,takingView:false,aiming:false,
     stickId:null,flying:false,pinchLens:false,explainedCoast:true,pendingHandWave:false,
     look:{takeover:()=>record("takeover"),drag:(...a)=>record("drag",...a),pinch:(...a)=>record("pinch",...a),
       releaseDrag:(...a)=>record("releaseDrag",...a),releasePinch:(...a)=>record("releasePinch",...a),stop:no},
     voyage:{toggleHover:()=>record("hover")},followed:null,
-    document:{body:{classList:{contains:()=>false}}},canFly:()=>true,acceptSteering:()=>!mode.reduced,
-    waterTap:createWaterTap(),hitCreature:()=>item,showPress:(_act,progress=0)=>record("wave",seaWave(.21,.25+.75*progress)),
-    clearPress:()=>record("clear"),sayAct:(kind,weight,act)=>record(kind,weight,act.pointer,act.x,act.y),
+    document:{body:{classList:{contains:()=>!!mode.immersive}}},canFly:()=>!mode.blocked,acceptSteering:()=>!mode.reduced&&!mode.blocked,setImmersive:on=>record("immersive",on),
+    waterTap:createWaterTap(),hitCreature:a=>mode.hit?mode.hit(a):item,showPress:(_act,progress=0)=>record("wave",seaWave(.21,.25+.75*progress)),
+    clearPress:()=>record("clear"),sayAct:(kind,act,ok=true)=>record(kind,act.pointer,act.x,act.y,ok),
     resetFlight:act=>record("reset",act.t),followJelly:(_item,act)=>record("choose",act.t),restStick:no,
   }
   const fn=runInNewContext(source.slice(source.indexOf("  function handleHand("),source.indexOf("  const inputTime"))+";handleHand",context)
@@ -56,7 +56,7 @@ test("a recognised press starts the quarter-wave and picks the creature before r
   const item={j:{id:"fixture bell"}}
   const rig=effects([[{kind:"press",...point}],[{kind:"hold-progress",...point,progress:.5}],[{kind:"tap",...point,t:90}]],{item})
   rig.step()
-  assert.deepEqual(rig.calls,[["takeover"],["wave",.25],["press",.25,"touch",140,211]])
+  assert.deepEqual(rig.calls,[["takeover"],["wave",.25],["press","touch",140,211,true]])
   rig.step()
   assert.deepEqual(rig.calls.at(-1),["wave",.625])
   rig.step()
@@ -69,7 +69,7 @@ test("world tap dispatches its full wave, then resets only on the second empty r
     [{kind:"press",...empty(100)}],[{kind:"tap",...empty(150)}]])
   rig.step(); rig.step(); rig.step()
   assert.deepEqual(rig.calls.filter(([kind])=>kind==="reset"),[])
-  assert.deepEqual(rig.calls.find(([kind])=>kind==="tap"),["tap",1,"touch",140,211])
+  assert.deepEqual(rig.calls.find(([kind])=>kind==="tap"),["tap","touch",140,211,true])
   assert.equal(rig.wave(),true)
   rig.step()
   assert.deepEqual(rig.calls.at(-1),["reset",150])
@@ -92,7 +92,7 @@ test("reduced steering refuses every attempt and explains it once through the ex
   assert.equal(accept(point),false)
   assert.equal(accept({...point,t:390}),false)
   assert.deepEqual(notices,["Steering is off while Reduce Motion is on."])
-  assert.deepEqual(acts,[["refuse",.4,point,false]])
+  assert.deepEqual(acts,[],"recognition, not the explanatory helper, owns the outcome")
   reduced=false
   assert.equal(accept(point),true)
 })
@@ -108,3 +108,69 @@ test("a direct creature ray takes precedence over nearby touch projection",()=>{
   assert.equal(hit(point),target)
   assert.deepEqual(calls,["camera","ray"])
 })
+
+test("the world uses the stored down hit and answers immersive, refused and acquired gestures exactly once",()=>{
+  const tap={...point,kind:"tap",x:149,t:70};
+  const water=effects([[{...point,kind:"press"}],[tap]],{hit:a=>a.x===149?{}:null});
+  water.step();water.step();
+  assert.equal(water.calls.at(-1)[0],"tap");
+  for(const [mode,commands,expected] of [
+    [{blocked:true},[tap],["refuse","touch",149,211,false]],
+    [{immersive:true},[tap],["leave","touch",149,211,true]],
+    [{reduced:true},[{...point,kind:"hold"}],["refuse","touch",140,211,false]],
+  ]){
+    const rig=effects([[{...point,kind:"press"}],commands],mode);
+    rig.step();rig.step();
+    assert.deepEqual(rig.calls.at(-1),expected);
+  }
+  const orbit=effects([[{...point,kind:"press"}],[{...point,kind:"drag",dx:15,dy:5,outcome:true}],
+    [{...point,kind:"drag",dx:5,dy:3}]]);
+  orbit.step();orbit.step();orbit.step();
+  assert.deepEqual(orbit.calls.filter(c=>c[0]==="orbit"),[["orbit","touch",140,211,true]]);
+  const pinch=effects([[{...point,kind:"press"}],[{...point,kind:"pinch-start",outcomes:[point,{...point,pointerId:8}]}]]);
+  pinch.step();pinch.step();
+  assert.equal(pinch.calls.filter(c=>c[0]==="pinch").length,2);
+});
+
+test("zero-step displays draw an active or gliding view, not an idle or host view",()=>{
+  const body=source.slice(source.indexOf("  function frame(now)"),source.indexOf("  function drawWorld()"));
+  const run=(handActive,gliding,hostInput)=>{
+    const calls=[];
+    const state={frameId:1,document:{hidden:false},lost:false,clock:{advance:()=>({steps:0,dt:1/60,elapsed:8,dropped:0})},
+      dropped:0,nowMs:()=>8,host:{fixedTier:0,input:hostInput},hand:{active:handActive},handleHand(){},motion:{matches:false},
+      viewDirty:false,look:{gliding,handback(){}},lastView:{},takingView:false,
+      drawWorld:()=>calls.push("draw"),displayView:(_reduced,dt)=>calls.push(dt),requestWorld:()=>calls.push("request")};
+    runInNewContext(body+";frame(8)",state);
+    return calls;
+  };
+  assert.deepEqual(run(1,false,null),[.008,"draw","request"]);
+  assert.deepEqual(run(0,true,null),[.008,"draw","request"]);
+  assert.deepEqual(run(0,false,null),["request"]);
+  assert.deepEqual(run(1,true,()=>null),["request"]);
+});
+
+test("an idle flight warns before handback and any input clears the warning",()=>{
+  const code=readFileSync("public/shoal.js","utf8"),window={};
+  runInNewContext(code,{window});
+  const guide=window.createIdleGuide(35);
+  guide.touch(0);
+  assert.equal(guide.warning(30,true),false);
+  assert.equal(guide.warning(31,true),true);
+  guide.touch(34);
+  assert.equal(guide.warning(35,true),false);
+  assert.equal(guide.update(35,false,true),false);
+  assert.equal(guide.update(69,false,true),true);
+});
+
+test("control-wheel prevents page zoom and the installed hand module shares the shell version",()=>{
+  const code=source.slice(source.indexOf('  canvas.addEventListener("wheel"'),source.indexOf('  const scales'));
+  const seen=[];
+  const canvas={addEventListener:(kind,fn,opt)=>{
+    assert.equal(kind,"wheel");assert.equal(opt.passive,false);
+    fn({ctrlKey:true,deltaY:6,deltaMode:0,preventDefault:()=>seen.push("prevented")});
+  }};
+  runInNewContext(code,{canvas,canFly:()=>true,handleHand:a=>seen.push(a.dy),eventPoint:()=>({}),inputTime:()=>1});
+  assert.deepEqual(seen,["prevented",6]);
+  assert.match(source,/import\("\/hand\.js\?v=55"\)/);
+  assert.match(readFileSync("public/sw.js","utf8"),/"\/hand\.js\?v=55"/);
+});

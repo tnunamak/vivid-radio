@@ -121,10 +121,10 @@ test("the page and cached shell serve the same clock and relay, and the cue read
   const html=readFileSync("public/index.html","utf8"), sw=readFileSync("public/sw.js","utf8")
   const world=readFileSync("public/world.js","utf8")
   for(const file of ["world","world-clock","swimmers","voyage"]){
-    assert.ok(html.includes(`/${file}.js?v=54`),file)
-    assert.ok(sw.includes(`/${file}.js?v=54`),file)
+    const address=html.match(new RegExp(`/${file}\\.js\\?v=\\d+`))?.[0]
+    assert.ok(address,file)
+    assert.ok(sw.includes(`"${address}"`),file)
   }
-  assert.match(sw,/const CACHE = "jj-shell-v54"/)
   assert.match(html,/get audioContext\(\) \{ return audioContext; \},\s*remotePlayback/)
   assert.match(world,/clock\.observeOutput\(heardFilter,player\.audioContext,playing\?elapsed:0,!!host\.input\|\|!!player\.remotePlayback/)
   assert.match(world,/const scoreTime=clock\.audioTime\(a,recorded\?\.time,playing,steps,i,dt\)/)

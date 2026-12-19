@@ -1,6 +1,6 @@
 // Coordinates are client pixels; timestamps are milliseconds supplied by the caller.
 // The reader owns recognition, not selection, motion, or rendering.
-const HOLD_MS = 390, SPEED_WINDOW_MS = 80, MAX_SPEED = 2400, REACH_PX = 24;
+const HOLD_MS = 390, HOLD_FORGIVENESS_MS = 40, SPEED_WINDOW_MS = 80, MAX_SPEED = 2400, REACH_PX = 24;
 const slop = pointer => pointer === 'touch' ? 10 : 4;
 const samplePoint = ({x,y,t}) => ({x,y,t});
 const isPoint = ({x,y,t}) => Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(t);
@@ -52,19 +52,23 @@ export function createHand() {
   const points=new Map();
   let pinch=null;
   const act = (kind,p,t,extra={}) => ({kind,pointer:p.pointer,pointerId:p.id,x:p.x,y:p.y,t,...extra});
-  function decision(p,t,acts) {
+  function complete(p,act) {
+    if (!p.answered) {p.answered=true;act.outcome=true;}
+    return act;
+  }
+  function decision(p,t,acts,release=false) {
     if (p.mode!=='press' || t<p.from.t) return;
     const progress=Math.min(1,(t-p.from.t)/HOLD_MS);
-    if (progress>=1) {
+    if (progress>=1 || release && t-p.from.t>=HOLD_MS-HOLD_FORGIVENESS_MS) {
       p.mode='hold';
-      acts.push(act('hold',p,t,{progress:1}));
+      acts.push(complete(p,act('hold',p,t,{progress:1})));
     } else if (progress!==p.progress) {
       p.progress=progress;
       acts.push(act('hold-progress',p,t,{progress}));
     }
   }
   function reset(t) {
-    const acts=[...points.values()].map(p=>act('cancel',p,t));
+    const acts=[...points.values()].map(p=>complete(p,act('cancel',p,t)));
     points.clear();pinch=null;
     return acts;
   }
@@ -102,9 +106,9 @@ export function createHand() {
       p.mode=p.stick?'stick':'drag';mx=x;my=y;
     }
     if (p.mode==='stick') {
-      if (mx||my) acts.push(act('stick',p,s.t,{startX:p.from.x,startY:p.from.y,dx:mx,dy:my}));
+      if (mx||my) acts.push(complete(p,act('stick',p,s.t,{startX:p.from.x,startY:p.from.y,dx:mx,dy:my})));
     } else if (p.mode==='drag'||p.mode==='hold') {
-      if (mx||my) acts.push(act('drag',p,s.t,{dx:mx,dy:my,...dragRates(p,s.t)}));
+      if (mx||my) acts.push(complete(p,act('drag',p,s.t,{dx:mx,dy:my,...dragRates(p,s.t)})));
     }
   }
 
@@ -116,7 +120,7 @@ export function createHand() {
       if (!pinch && points.size===1) decision(points.values().next().value,s.t,acts);
       return acts;
     }
-    if (s.kind==='wheel') return s.ctrlKey||!Number.isFinite(s.dy)?[]:
+    if (s.kind==='wheel') return !Number.isFinite(s.dy)?[]:
       [{kind:'wheel',pointer:s.pointer??'mouse',x:s.x??null,y:s.y??null,t:s.t,dy:s.dy}];
     if (s.kind==='key') return typeof s.key!=='string'||typeof s.down!=='boolean'||
       s.down&&(s.ctrlKey||s.altKey||s.metaKey)?[]:
@@ -133,7 +137,9 @@ export function createHand() {
         first.mode=next.mode='pinch';
         const position=pair(first,next);
         pinch={a:first,b:next,started:s.t,last:position};
-        acts.push(act('pinch-start',next,s.t,{x:position.x,y:position.y}));
+        const outcomes=[first,next].filter(p=>!p.answered)
+          .map(p=>complete(p,act('pinch',p,s.t)));
+        acts.push(act('pinch-start',next,s.t,{x:position.x,y:position.y,outcomes}));
       }
       return acts;
     }
@@ -157,9 +163,10 @@ export function createHand() {
       acts.push(act('rebase',other,s.t));
       return acts;
     }
-    if (p.mode==='press' && s.t-p.from.t>=HOLD_MS) decision(p,s.t,acts);
-    if (p.mode==='press') acts.push(act('tap',p,s.t));
-    acts.push(act('release',p,s.t,{gesture:p.mode==='press'?'tap':p.mode,...(p.mode==='drag'?dragRates(p,s.t):{})}));
+    if (p.mode==='press' && s.t-p.from.t>=HOLD_MS-HOLD_FORGIVENESS_MS) decision(p,s.t,acts,true);
+    if (p.mode==='press') acts.push(complete(p,act('tap',p,s.t,{x:p.from.x,y:p.from.y})));
+    const release=act('release',p,s.t,{gesture:p.mode==='press'?'tap':p.mode,...(p.mode==='drag'?dragRates(p,s.t):{})});
+    acts.push(complete(p,release));
     points.delete(id);
     return acts;
   }
