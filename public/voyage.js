@@ -39,7 +39,7 @@ window.createVoyage = function (THREE, scene) {
     }
     direction.normalize();
   }
-  function compose(camera,target,arc,flow){
+  function compose(camera,target,arc,flow,fill=1){
     forward.set(0,0,-1).applyQuaternion(camera.quaternion);
     let sum=0;
     for(const body of landmarks){
@@ -59,7 +59,7 @@ window.createVoyage = function (THREE, scene) {
       const compete=sum-body.weight;
       const yieldToOthers=compete/(1+compete);
       const subject=body.node===target ? 1 : flow?.visitor && body===mounts[1].body ? opening : 0;
-      const share=(1-.64*yieldToOthers)*(.61+.39*body.weight)*(1-.32*quiet);
+      const share=(1-.64*yieldToOthers)*(.61+.39*body.weight)*(1-.32*quiet)*(.38+.62*fill);
       body.exposure.value=share+(1-share)*subject;
     }
     offset.subVectors(target.position,camera.position).normalize();

@@ -471,6 +471,7 @@ async function mountWorld(player, host = {}) {
       ...weather.uniforms,
       radiance:{value:glow.texture}, uTex: { value: rt.texture }, uRes: { value: new THREE.Vector2(2, 2) },
       uArc:{value:new THREE.Vector4()},
+      uFill:{value:1},
       uWater: { value: new THREE.Vector3(0,0,1) },
       uSurface: { value: new THREE.Vector3(0,0,0) },
       uLens: { value: styleIdx }, uPrevious: { value: styleIdx }, uFade: { value: 1 },
@@ -478,6 +479,7 @@ async function mountWorld(player, host = {}) {
     vertexShader: `varying vec2 vUv;void main(){vUv=uv; gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader: `varying vec2 vUv; uniform sampler2D uTex, radiance; uniform vec2 uRes;
       uniform vec4 uArc;
+      uniform float uFill;
       uniform vec3 uWater, uSurface;
       uniform int uLens; uniform int uPrevious; uniform float uFade;
       ${window.vividWeather.glsl.declare}${window.vividWeather.glsl.lens}
@@ -567,6 +569,12 @@ async function mountWorld(player, host = {}) {
         col*=mix(vec3(1.),vec3(.67,.79,1.04),uArc.y);
         col*=mix(vec3(1.),vec3(1.07,.85,.78),uArc.z);
         col+=uArc.w*vec3(.025,.13,.105)*col*(1.-.5*edge);
+        // A quiet passage leaves the swimmer in a pool of light and drains
+        // the colour around it. A full passage opens the whole frame.
+        // The pool sits on the swimmer, a little below the middle of the frame.
+        float hush=1.-uFill, far=smoothstep(.12,.6,length(vUv-vec2(.5,.37)));
+        col=mix(col,vec3(dot(col,vec3(.2126,.7152,.0722))),hush*(.05+.67*far));
+        col*=1.-hush*(.06+.76*far);
         // Roll bright energy into a shoulder before the display clips.
         vec3 over=max(vec3(0.),col-.71);
         col=min(col,vec3(.71))+.29*over/(.29+over);
@@ -915,13 +923,13 @@ async function mountWorld(player, host = {}) {
   function airingKey(track) {
     return player.mode+"/"+(track?.id||"")+"/"+(player.mode==="live"?track?.startedAt||0:0);
   }
-  let lastView=null;
+  let lastView=null, fill=1;
   function displayView(reduced,dt,frame=lastView){
     look.coast(stickId!==null||down.size>0,hand.active>0,reduced,dt);
     if(!frame)return;
-    const {view,targetGroup,arc,migration}=frame;
+    const {view,targetGroup,arc,migration,fill=1}=frame;
     chase.update({...view,dt,first:!worldFrames});
-    voyage.compose(camera,targetGroup,arc,migration);
+    voyage.compose(camera,targetGroup,arc,migration,fill);
     dome.position.copy(camera.position);
     postMat.uniforms.uSurface.value.set(voyage.depthAt(camera.position,worldTime),worldTime,reduced?0:1);
   }
@@ -1064,7 +1072,11 @@ async function mountWorld(player, host = {}) {
     const vocal=!reduced && sung ? Math.sin(Math.PI*(a-sung.start)/(sung.end-sung.start)) : 0;
     directed=intent ?? null;
     patchCue.save(tickRecording,playing&&!reduced?intent?.cue??null:null);
-    const fov=58+(manualView ? 0 : intent?.lens ?? 0);
+    // How much of the frame the song fills. Most of a song sits near full,
+    // so the quiet tenth of a typical song falls most of the way to empty.
+    const presence=music.drives["company.presence"];
+    fill=reduced||presence.source==null ? 1 : THREE.MathUtils.smoothstep(presence.value,.3,.95);
+    const fov=58+(manualView ? 0 : (intent?.lens ?? 0)-5*(1-fill));
     if (camera.fov!==fov) {
       camera.fov=fov;
       camera.updateProjectionMatrix();
@@ -1134,7 +1146,7 @@ async function mountWorld(player, host = {}) {
     const view={t,reduced,free:voyage.free,steering,turning,
       subject:followed?.id ?? followed?.slot?.incarnation ?? null,position:targetGroup.position,size,velocity:voyage.velocity,
       sight:voyage.encounter,turn:voyage.glide*.32,music,look};
-    lastView={view,targetGroup,arc,migration:intent?.migration};
+    lastView={view,targetGroup,arc,migration:intent?.migration,fill};
     const attention=chase.update({...view,dt:viewDt,first:!worldFrames});
     // A nearer bell can fill the whole screen when following a tiny swimmer.
     // Let it dissolve only as it crosses the line of sight.
@@ -1150,7 +1162,7 @@ async function mountWorld(player, host = {}) {
       j.fade((j.range??1)*(riding?alpha*.52:reveal?1-.66*attention:alpha));
     }
 
-    voyage.compose(camera,targetGroup,arc,intent?.migration);
+    voyage.compose(camera,targetGroup,arc,intent?.migration,fill);
     dome.position.copy(camera.position);
     crossing = reduced ? 1 : Math.min(1, crossing + dt/3.6);
     voyage.transition(targetGroup.position,crossing,toHue);
@@ -1159,6 +1171,7 @@ async function mountWorld(player, host = {}) {
       progress:track?.durationSec?scoreTime/track.durationSec:undefined});
     postMat.uniforms.uArc.value.set(arc?.intimacy??0,arc?.build??0,arc?.after??0,
       (intent?.migration?.release??0)*.8+(arc?.harmonic??0)*.28);
+    postMat.uniforms.uFill.value=fill;
     postMat.uniforms.uWater.value.set(fromHue,toHue,crossing);
     postMat.uniforms.uSurface.value.set(voyage.depthAt(camera.position,t),t,reduced?0:1);
     postMat.uniforms.uLens.value = styleIdx;

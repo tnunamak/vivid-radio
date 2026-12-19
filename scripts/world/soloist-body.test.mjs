@@ -71,13 +71,13 @@ test("a crowded event is skipped and losing a source does not cut a stroke",()=>
 
 test("quiet presence respects the depth and free-rate floors",()=>{
   const quiet={"company.presence":{source:"presence",value:0}}
-  assert.equal(world.swimDepth({drives:quiet}),.55)
+  assert.equal(world.swimDepth({drives:quiet}),.35)
   assert.equal(world.swimDepth({drives:{"company.presence":{source:"presence",value:1}}}),1)
   const a=school(),b=school()
   for(let i=0;i<60;i++){tick(a,i,quiet);tick(b,i)}
   for(const id of [0,1]){
     const original=b.body(id).phase-b.body(id).seed
-    assert.ok(Math.abs((a.body(id).phase-a.body(id).seed)/original-.75)<1e-12)
+    assert.ok(Math.abs((a.body(id).phase-a.body(id).seed)/original-.6)<1e-12)
   }
 })
 

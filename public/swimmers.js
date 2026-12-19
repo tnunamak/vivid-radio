@@ -5,7 +5,7 @@
 /** @typedef {{drives?:DriveFrame|null,recording?:string,reset?:boolean}} SwimMusic */
 const STROKE_TURN=2*Math.PI;
 const STROKE_SWITCH_MARGIN=Math.log(1.05);
-const STROKE_DEPTH_FLOOR=.55, STROKE_RATE_FLOOR=.75;
+const STROKE_DEPTH_FLOOR=.35, STROKE_RATE_FLOOR=.6;
 const SOLO_STROKE_SECONDS=.8, SOLO_LANDING_FRACTION=.28;
 /** @param {SwimMusic} music */
 function swimmingPresence(music){

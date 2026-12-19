@@ -125,7 +125,7 @@ try {
     const u=new URL(route.request().url()), path=u.pathname
     if(u.origin!=="https://world.invalid")return route.abort()
     if(path==="/")return route.fulfill({contentType:"text/html",body:html})
-    if(/^\/api\/direction-v1\/(score|direction|live|migration|phrasing|arc|composition|pulse|hits|reading|patch)\.mjs$/.test(path))
+    if(/^\/api\/direction-v1\/[a-z]+\.mjs$/.test(path))
       return route.fulfill({path:"runtime/world/core/"+path.split("/").pop(),contentType:"text/javascript"})
     if(path==="/api/score/"+id.slice(0,16))return route.fulfill({json:{id:id.slice(0,16),sheet}})
     if(path==="/clip" && clip)return route.fulfill({contentType:"audio/wav",body:clip})
@@ -168,7 +168,7 @@ try {
         if(tick!==strokes.length)throw Error("Missing stroke tick at "+tick)
         strokes.push({tick,phase,tapPhase,lock,drives:window.snapshotDrives(drives)})
       }
-      await rig.setStrokePatch(patch)
+      if(!await rig.setStrokePatch(patch))throw Error("The score modules did not load, so nothing would follow the song")
     }
     state={current:track,history:[],queue:[],likes:{}}
     window.dispatchEvent(new CustomEvent("jam:station-state",{detail:state}))
