@@ -92,6 +92,26 @@ function commonBar(bars:readonly number[]):number {
 }
 // Trust a bar phase only after three consecutive spans of the usual length.
 // A loud false marker cannot start a short bar or reset fast tap thinning.
+/** The time in a sorted list nearest to a time, when it is within reach. The earlier one wins a tie. */
+export function nearest(times:readonly number[],at:number,reach:number):number|undefined {
+  let lo=0, hi=times.length
+  while(lo<hi){
+    const mid=(lo+hi)>>>1
+    if(times[mid]!<at)lo=mid+1
+    else hi=mid
+  }
+  const before=times[lo-1]??-Infinity, after=times[lo]??Infinity
+  const best=at-before<=after-at?before:after
+  return Math.abs(best-at)<=reach?best:undefined
+}
+const LIFT_BAR_REACH=150, LIFT_BEAT_REACH=100
+/** Where each lift is cued when nothing more is known of it: on the bar nearest it, else the nearest beat,
+ *  else where the detector heard it. */
+export function liftCues(sheet:Score):readonly number[] {
+  const beats=sheet.pulse?.beats??[]
+  const bars=sheet.pulse?steadyBars(sheet.pulse.bars,beats.length).map(i=>beats[i]!):[]
+  return sheet.lifts.map(({atMs})=>nearest(bars,atMs,LIFT_BAR_REACH)??nearest(beats,atMs,LIFT_BEAT_REACH)??atMs)
+}
 export function steadyBars(bars:readonly number[],beatCount:number):readonly number[] {
   const length=commonBar(bars)
   // An already regular report from the first phase origin needs no repair;

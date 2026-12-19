@@ -4,6 +4,7 @@ import {readFileSync,readdirSync} from "node:fs"
 import ts from "typescript"
 import {score,analyze} from "../../runtime/world/core/score.mjs"
 import {direction,momentsFor,present} from "../../runtime/world/core/direction.mjs"
+import {risesOf} from "../../runtime/world/core/cast.mjs"
 
 const sheet=score("song",25000,[{atMs:4000,strength:.8},{atMs:15100,strength:1}])
 test("a sustained step survives, silence and isolated clicks have no lift",()=>{
@@ -134,6 +135,30 @@ test("a nearby trusted downbeat wins, then a nearby beat, then the original lift
   assert.throws(()=>momentsFor(impossible),/cue windows overlap/)
   const unsupported=score("clock",38000,lifts)
   assert.deepEqual(lifts.map(({atMs})=>direction(unsupported,"clock",atMs).cueMs),lifts.map(x=>x.atMs))
+})
+
+test("the director lands on the rise the company found, not on the pickup before it",()=>{
+  // Loud music stops at ten seconds. A quiet pickup sounds from eleven, and the song comes in at 12.52 s.
+  const run=(n,x)=>Array(n).fill(x), level=[...run(20,255),...run(2,0),...run(3,170),...run(55,255)]
+  const beats=level.map((_,i)=>i*500), lifts=[{atMs:11500,strength:1},{atMs:30000,strength:.6}]
+  const sheet=steps=>score("clock",40000,lifts,level.map(x=>[x,1,1,1]),{pulse:{beats,bars:beats.flatMap((_,i)=>i%4===0?[i]:[])},steps})
+  const measured=sheet({up:{at:[11100,12520],size:[120,34]},down:{at:[10000],size:[255]}})
+  assert.deepEqual(risesOf(measured).map(r=>r.at),[12520])
+  // The moment keeps its name and takes the rise's date. A lift with no rise near it keeps its bar.
+  assert.deepEqual(momentsFor(measured).map(m=>[m.atMs,m.cueMs]),[[11500,12520],[30000,30000]])
+  assert.equal(direction(measured,"clock",12520).age,0)
+  assert.ok(direction(measured,"clock",11500).age<-1,"the pickup is still the approach")
+  // Without measured steps the director keeps the cue it had.
+  assert.deepEqual(momentsFor(sheet(undefined)).map(m=>m.cueMs),[11500,30000])
+  // A rise too far from the lift is another moment.
+  const far=score("clock",40000,[{atMs:10000,strength:1}],level.map(x=>[x,1,1,1]),{steps:{up:{at:[11100,12520],size:[120,34]},down:{at:[10000],size:[255]}}})
+  assert.deepEqual(momentsFor(far).map(m=>m.cueMs),[10000])
+  // The move never runs one window into the next.
+  const tight=score("clock",40000,[{atMs:11500,strength:1},{atMs:19500,strength:1}],level.map(x=>[x,1,1,1]),{steps:{up:{at:[11100,12520],size:[120,34]},down:{at:[10000],size:[255]}}})
+  assert.deepEqual(momentsFor(tight).map(m=>m.cueMs),[11500,19500])
+  const behind=score("clock",40000,[{atMs:4000,strength:1},{atMs:12300,strength:1}],level.map(x=>[x,1,1,1]),{steps:{up:{at:[11100],size:[120]},down:{at:[],size:[]}}})
+  assert.deepEqual(risesOf(behind).map(r=>r.at),[11100])
+  assert.deepEqual(momentsFor(behind).map(m=>m.cueMs),[4000,12300])
 })
 
 test("the approach reaches a continuous hand-off and fast answers wait for it to finish",()=>{

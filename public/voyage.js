@@ -39,7 +39,7 @@ window.createVoyage = function (THREE, scene) {
     }
     direction.normalize();
   }
-  function compose(camera,target,arc,flow,fill=1){
+  function compose(camera,target,flow,fill=1){
     forward.set(0,0,-1).applyQuaternion(camera.quaternion);
     let sum=0;
     for(const body of landmarks){
@@ -54,7 +54,8 @@ window.createVoyage = function (THREE, scene) {
       sum+=body.weight;
     }
     const opening=flow?.presence??0;
-    const quiet=Math.min(1,.62*(arc?.intimacy??0)+.65*(arc?.build??0)+.8*opening);
+    // A frame the song does not fill, or a visitor arriving, quiets everything but the subject.
+    const quiet=Math.min(1,(1-fill)*(1-fill)+.8*opening);
     for(const body of landmarks){
       const compete=sum-body.weight;
       const yieldToOthers=compete/(1+compete);

@@ -463,17 +463,18 @@ test("staging shares light, leaves a ridden animal lit and never changes its pos
   moth.body.node.position.set(0,0,30);
   moth.body.node.scale.setScalar(1);
   const origin=world.origin.clone(),pose=lamp.node.position.clone();
-  world.compose(camera,target,null,null);
+  world.compose(camera,target,null);
   const alone=lamp.exposure.value;
   moth.body.node.position.set(1,0,-8);
-  world.compose(camera,target,null,null);
+  world.compose(camera,target,null);
   assert.ok(lamp.exposure.value<alone);
   const shared=lamp.exposure.value;
-  world.compose(camera,target,{intimacy:1,build:.6},null);
+  // A frame the song does not fill gives the other bodies less of the light.
+  world.compose(camera,target,null,.4);
   assert.ok(lamp.exposure.value<shared);
-  world.compose(camera,lamp.node,null,null);
+  world.compose(camera,lamp.node,null,.4);
   assert.equal(lamp.exposure.value,1);
-  world.compose(camera,target,null,null);
+  world.compose(camera,target,null);
   assert.equal(lamp.exposure.value,shared);
   assert.deepEqual(lamp.node.position,pose);
   assert.deepEqual(world.origin,origin);

@@ -554,3 +554,27 @@ test("measured steps preserve the ten-millisecond continuity bound across 200 va
   assert.ok(changed>100,"continuity test must exercise changed landings")
   assert.ok(fell>100&&stopped>100,"continuity test must exercise falls and stops: "+fell+" "+stopped)
 })
+
+// The slow contour reads half-second levels and looks ahead of the sound, so it once dimmed the frame two seconds
+// before a stop. It may colour the frame. Only presence, which closes on the measured frame, may change its light.
+const lightOwners=(world,voyage)=>{
+  const post=world.slice(world.indexOf("col=wxGrade(col,vUv);"),world.indexOf("// Roll bright energy into a shoulder"))
+  const tints=[...post.matchAll(/col\*=mix\(vec3\(1\.\),vec3\(([\d.]+),([\d.]+),([\d.]+)\),uArc\.[xy]\);/g)]
+  const scaled=post.split("\n").filter(row=>row.includes("uArc")&&/col\*=/.test(row))
+  return {tints:tints.map(m=>.2126*m[1]+.7152*m[2]+.0722*m[3]),unknown:scaled.length-tints.length,
+    framed:/function compose\(camera,target,flow,fill=1\)/.test(voyage)&&!/const quiet=[^\n]*arc/.test(voyage)}
+}
+test("only presence changes the light of the frame, and the slow contour only colours it",()=>{
+  const world=readFileSync("public/world.js","utf8"), voyage=readFileSync("public/voyage.js","utf8")
+  const kept=lightOwners(world,voyage)
+  assert.equal(kept.tints.length,2)
+  for(const luminance of kept.tints)assert.ok(Math.abs(luminance-1)<.005,String(luminance))
+  assert.equal(kept.unknown,0)
+  assert.ok(kept.framed)
+  // The lines this replaced are caught: an edge dimmed by the contour, a tint that darkens, and a contour passed to the framing.
+  const dimmed=lightOwners(world.replace("col*=mix(vec3(1.),vec3(.856,1.010,1.329),uArc.x);","col*=1.-edge*(.42*uArc.x+.34*uArc.y);"),voyage)
+  assert.equal(dimmed.unknown,1)
+  const dark=lightOwners(world.replace("vec3(.856,1.010,1.329)","vec3(.67,.79,1.04)"),voyage)
+  assert.ok(Math.abs(dark.tints[0]-1)>.2)
+  assert.equal(lightOwners(world,voyage.replace("function compose(camera,target,flow,fill=1)","function compose(camera,target,arc,flow,fill=1)")).framed,false)
+})

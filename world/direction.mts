@@ -1,19 +1,9 @@
 import type {Score} from "./score.mjs"
 import {arrange, APPROACH, AFTER, envelopes} from "./migration.mjs"
-import {steadyBars} from "./reading.mjs"
+import {liftCues,nearest} from "./reading.mjs"
+import {risesOf} from "./cast.mjs"
 
-const BAR_REACH_MS=150, BEAT_REACH_MS=100, MS=1000
-function nearest(times:readonly number[], at:number, reach:number){
-  let lo=0, hi=times.length
-  while(lo<hi){
-    const mid=(lo+hi)>>>1
-    if(times[mid]!<at)lo=mid+1
-    else hi=mid
-  }
-  const before=times[lo-1]??-Infinity, after=times[lo]??Infinity
-  const best=at-before<=after-at?before:after
-  return Math.abs(best-at)<=reach?best:undefined
-}
+const LAND_REACH_MS=1500, MS=1000
 
 // The cache is a derivation of a validated, immutable score, never playback history.
 const moments=new WeakMap<Score,readonly Moment[]>()
@@ -21,16 +11,20 @@ type Moment=Readonly<{atMs:number,cueMs:number,strength:number,weight:number,cre
 export function momentsFor(sheet:Score){
   const found=moments.get(sheet)
   if(found)return found
-  const {pulse}=sheet, beats=pulse?.beats??[]
-  const bars=pulse?steadyBars(pulse.bars,beats.length).map(i=>beats[i]!):[]
-  const plan=arrange(sheet)
-  const placed=Object.freeze(sheet.lifts.map(({atMs,strength})=>{
-    const voice=plan.get(atMs)!
-    return Object.freeze({atMs,strength,cueMs:nearest(bars,atMs,BAR_REACH_MS)??nearest(beats,atMs,BEAT_REACH_MS)??atMs,
-      weight:voice.cueWeight,crest:voice.visitor})
-  }))
-  for(let i=1;i<placed.length;i++)if(placed[i]!.cueMs-placed[i-1]!.cueMs<(APPROACH+AFTER)*MS)
-    throw RangeError("Snapped cue windows overlap")
+  const plan=arrange(sheet), cues=liftCues(sheet), apart=(APPROACH+AFTER)*MS
+  for(let i=1;i<cues.length;i++)if(cues[i]!-cues[i-1]!<apart)throw RangeError("Snapped cue windows overlap")
+  // The director lands with the company. A lift takes the date of the rise the company found within a second and
+  // a half of it, so the camera, the light and the open frame answer the same step in the sound. It keeps its own
+  // cue where there is no such rise, or where the move would run its window into a neighbour's.
+  // A score without measured steps has no better date than the cue.
+  const rises=sheet.steps?risesOf(sheet).map(r=>r.at):[]
+  const placed:Moment[]=[]
+  sheet.lifts.forEach(({atMs,strength},i)=>{
+    const voice=plan.get(atMs)!, rise=nearest(rises,atMs,LAND_REACH_MS)
+    const clear=rise!==undefined&&rise-(placed[i-1]?.cueMs??-Infinity)>=apart&&(cues[i+1]??Infinity)-rise>=apart
+    placed.push(Object.freeze({atMs,strength,cueMs:clear?rise:cues[i]!,weight:voice.cueWeight,crest:voice.visitor}))
+  })
+  Object.freeze(placed)
   moments.set(sheet,placed)
   return placed
 }

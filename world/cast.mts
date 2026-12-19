@@ -1,6 +1,5 @@
 import {ARC_LEVEL_DB_SPAN} from "./arc.mjs"
-import {momentsFor} from "./direction.mjs"
-import {reader,steadyBars,upperBound,type Hit,type Near,type Reading} from "./reading.mjs"
+import {liftCues,reader,steadyBars,upperBound,type Hit,type Near,type Reading} from "./reading.mjs"
 import type {Score} from "./score.mjs"
 import {temper} from "./temper.mjs"
 
@@ -62,8 +61,7 @@ export function risesOf(sheet:Score):readonly Rise[]{
   }
   const {pulse}=sheet, beats=pulse?.beats??[]
   const bars=pulse?steadyBars(pulse.bars,beats.length).map(i=>beats[i]!):[]
-  let cues:number[]=[]
-  try{cues=momentsFor(sheet).map(m=>m.cueMs)}catch{/* A score whose moments cannot be placed still has its rises. */}
+  const cues=liftCues(sheet)
   const near=(times:readonly number[],at:number,reach:number)=>{
     const i=upperBound(times,at), before=times[i-1]??-Infinity, after=times[i]??Infinity
     const best=at-before<=after-at?before:after

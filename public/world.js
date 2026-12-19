@@ -473,7 +473,7 @@ async function mountWorld(player, host = {}) {
     uniforms: {
       ...weather.uniforms,
       radiance:{value:glow.texture}, uTex: { value: rt.texture }, uRes: { value: new THREE.Vector2(2, 2) },
-      uArc:{value:new THREE.Vector4()},
+      uArc:{value:new THREE.Vector3()},
       uFill:{value:new THREE.Vector2(1,0)}, uTemper:{value:new THREE.Vector4()},
       uWater: { value: new THREE.Vector3(0,0,1) },
       uSurface: { value: new THREE.Vector3(0,0,0) },
@@ -481,7 +481,7 @@ async function mountWorld(player, host = {}) {
     },
     vertexShader: `varying vec2 vUv;void main(){vUv=uv; gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader: `varying vec2 vUv; uniform sampler2D uTex, radiance; uniform vec2 uRes;
-      uniform vec4 uArc;
+      uniform vec3 uArc;
       uniform vec2 uFill;
       uniform vec4 uTemper;
       uniform vec3 uWater, uSurface;
@@ -570,13 +570,13 @@ async function mountWorld(player, host = {}) {
         col+=meniscus*vec3(.075,.17,.21);
         col+=vec3(.26,.54,.65)*lip+vec3(.44,.22,.42)*foam;
         col=wxGrade(col,vUv);
-        // Pull peripheral light down ahead of a rise. Preserve the
-        // swimmer and let the warmth drift out again in the aftermath.
+        // The slow contour of the song drifts the colour: cooler where louder music is ahead, warmer in the
+        // aftermath. It reads half-second levels and looks ahead, so it never changes the light. Presence does
+        // that below, on the measured frame. Each tint keeps the luminance it was given.
         float edge=smoothstep(.10,.67,length(vUv-.5));
-        col*=1.-edge*(.42*uArc.x+.34*uArc.y+.24*uArc.z);
-        col*=mix(vec3(1.),vec3(.67,.79,1.04),uArc.y);
-        col*=mix(vec3(1.),vec3(1.07,.85,.78),uArc.z);
-        col+=uArc.w*vec3(.025,.13,.105)*col*(1.-.5*edge);
+        col*=mix(vec3(1.),vec3(.856,1.010,1.329),uArc.x);
+        col*=mix(vec3(1.),vec3(1.200,.953,.875),uArc.y);
+        col+=uArc.z*vec3(.025,.13,.105)*col*(1.-.5*edge);
         // The song's own character colours the whole of it. A driving song is
         // more saturated. A bright-toned one is lighter and warmer, a dark one
         // deeper and cooler.
@@ -587,9 +587,10 @@ async function mountWorld(player, host = {}) {
         // the colour around it. A full passage opens the whole frame.
         // The pool sits on the swimmer, a little below the middle of the frame.
         // Where the song steps up, the whole frame flares past full, most at the edges.
+        // A stop is darker again than a quiet passage: the last of the light goes with the sound.
         float hush=1.-uFill.x, flare=uFill.y, far=smoothstep(.12,.6,length(vUv-vec2(.5,.37)));
         col=mix(col,vec3(dot(col,vec3(.2126,.7152,.0722))),hush*(.05+.67*far)-.5*flare*far);
-        col*=1.-hush*(.06+.76*far)+flare*(.3+.36*far);
+        col*=(1.-hush*(.06+.76*far))*(1.-.35*hush*hush*hush)+flare*(.3+.36*far);
         // Roll bright energy into a shoulder before the display clips.
         vec3 over=max(vec3(0.),col-.71);
         col=min(col,vec3(.71))+.29*over/(.29+over);
@@ -942,9 +943,9 @@ async function mountWorld(player, host = {}) {
   function displayView(reduced,dt,frame=lastView){
     look.coast(stickId!==null||down.size>0,hand.active>0,reduced,dt);
     if(!frame)return;
-    const {view,targetGroup,arc,migration,fill=1}=frame;
+    const {view,targetGroup,migration,fill=1}=frame;
     chase.update({...view,dt,first:!worldFrames});
-    voyage.compose(camera,targetGroup,arc,migration,fill);
+    voyage.compose(camera,targetGroup,migration,fill);
     dome.position.copy(camera.position);
     postMat.uniforms.uSurface.value.set(voyage.depthAt(camera.position,worldTime),worldTime,reduced?0:1);
   }
@@ -1169,7 +1170,7 @@ async function mountWorld(player, host = {}) {
     const view={t,reduced,free:voyage.free,steering,turning,
       subject:followed?.id ?? followed?.slot?.incarnation ?? null,position:targetGroup.position,size,velocity:voyage.velocity,
       sight:voyage.encounter,turn:voyage.glide*.32,music,look};
-    lastView={view,targetGroup,arc,migration:intent?.migration,fill};
+    lastView={view,targetGroup,migration:intent?.migration,fill};
     const attention=chase.update({...view,dt:viewDt,first:!worldFrames});
     // A nearer bell can fill the whole screen when following a tiny swimmer.
     // Let it dissolve only as it crosses the line of sight.
@@ -1185,7 +1186,7 @@ async function mountWorld(player, host = {}) {
       j.fade((j.range??1)*(riding?alpha*.52:reveal?1-.66*attention:alpha));
     }
 
-    voyage.compose(camera,targetGroup,arc,intent?.migration,fill);
+    voyage.compose(camera,targetGroup,intent?.migration,fill);
     dome.position.copy(camera.position);
     crossing = reduced ? 1 : Math.min(1, crossing + dt/3.6);
     // A song's character settles in slowly and turns the water with it: calm
@@ -1202,7 +1203,7 @@ async function mountWorld(player, host = {}) {
     weather.update({track,t,dt,playing,reduced,music,camera,scene,tier,time:scoreTime,
       sectionCues:(host.input?host.castScore:sectionScore)?.id===track?.id?(host.input?host.castScore:sectionScore):null,
       progress:track?.durationSec?scoreTime/track.durationSec:undefined});
-    postMat.uniforms.uArc.value.set(arc?.intimacy??0,arc?.build??0,arc?.after??0,
+    postMat.uniforms.uArc.value.set(arc?.build??0,arc?.after??0,
       (intent?.migration?.release??0)*.8+(arc?.harmonic??0)*.28);
     postMat.uniforms.uFill.value.set(fill,bloom);
     postMat.uniforms.uWater.value.set(turned(fromHue,crossing<1?temperOut:temperIn),turned(toHue,temperIn),crossing);
