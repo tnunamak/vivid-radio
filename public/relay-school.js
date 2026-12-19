@@ -7,7 +7,8 @@ function createRelaySchool(THREE,scene,animals,model,host) {
   const flow=new THREE.Vector3(), lean=new THREE.Vector2();
   const thread=makeCurrent(THREE,scene);
   let score=null, plan=null, state=null, mode="off", ms=0, running=false;
-  let pose=null, home=null, origin=null, star=null, marked=null, arrived=null, previous=null, epoch=null, layout;
+  let pose=null, home=null, origin=null, star=null, marked=null, previous=null, epoch=null, layout;
+  let pending=null, litAt=-Infinity;
   let shown=null, shownAt=0, committedSpare=null, tide=false;
   function reset(){
     state=plan?.initial??null;
@@ -18,7 +19,8 @@ function createRelaySchool(THREE,scene,animals,model,host) {
       if(prior?.recording===score.recording&&plan.times.includes(prior.atMs)&&
         plan.ring.includes(start.carrier)&&Math.abs(start.heading)===1)state=start;
     }
-    pose=origin=star=marked=arrived=previous=shown=committedSpare=null;
+    pose=origin=star=marked=pending=previous=shown=committedSpare=null;
+    litAt=-Infinity;
     places.clear();
     running=false;
     thread.hide();
@@ -46,6 +48,7 @@ function createRelaySchool(THREE,scene,animals,model,host) {
     // A display can arrive before the next fixed step. Acknowledge the
     // chosen path now, leaving contact and motion on the simulation clock.
     pose=plan.stage(state,atMs);
+    pending=pose.landing;
     host.attempt(state.last);
     return true;
   }
@@ -95,8 +98,13 @@ function createRelaySchool(THREE,scene,animals,model,host) {
     }
     const {action,carrier,landing}=pose;
     const take=landing!==null&&ms>=landing;
-    const contact=take&&arrived!==action;
-    if(contact)arrived=action;
+    // A trusted press can be delivered just before a slow frame skips
+    // the end of the old fork. Let the new carrier answer once without
+    // replaying the offer, or inventing a contact on a practice reset.
+    const landed=pending!==null&&ms>=pending;
+    const contact=landed&&ms-pending<=model.RECOVERY_MS&&carrier===state.carrier;
+    if(landed)pending=null;
+    if(contact)litAt=ms;
     home=action?origin:host.home?.()??null;
     star=action?marked:host.star?.()??null;
     const member=school.get(carrier);
@@ -145,17 +153,16 @@ function createRelaySchool(THREE,scene,animals,model,host) {
       place(cue.right.to,1,rightward,near===-1&&alternate&&!extended);
       if(alternate)place(alternate,-near,spare,extended);
     }
-    const returned=contact&&home===carrier;
+    const returned=contact&&origin===carrier;
     const current=steer(camera,reduced);
     return {member,places,contact,returned,distance,current,lean:current?lean:null};
   }
   function light(j){
     if(!pose)return 0;
-    const {cue,carrier,action,landing}=pose;
+    const {cue,carrier,action}=pose;
     if(j===school.get(carrier).j){
-      const age=landing===null?Infinity:ms-landing;
-      const caught=age>=0?Math.exp(-age/300):0;
-      return .72+caught*(action?.outcome==="precise"?1.2:.74);
+      const caught=Math.exp(-Math.max(0,ms-litAt)/300);
+      return .72+caught*(state.last?.outcome==="precise"?1.2:.74);
     }
     if(!cue)return 0;
     const side=school.get(cue.left.to).j===j?"left":school.get(cue.right.to).j===j?"right":null;
@@ -175,9 +182,10 @@ function createRelaySchool(THREE,scene,animals,model,host) {
   function draw(camera,reduced){
     if(!pose)return thread.hide();
     const {cue,action,landing,carrier}=pose;
+    const pulse=reduced?0:Math.exp(-Math.max(0,ms-litAt)*.007);
     if(!cue){
       const bell=school.get(carrier).j.group;
-      return thread.draw(camera,bell,bell,bell,0,0,0,false,2,0,-1,0,null,reduced);
+      return thread.draw(camera,bell,bell,bell,0,0,0,false,2,0,-1,0,null,reduced,pulse);
     }
     const from=school.get(cue.from).j.group;
     const a=school.get(cue.left.to).j.group,b=school.get(cue.right.to).j.group;
@@ -186,13 +194,13 @@ function createRelaySchool(THREE,scene,animals,model,host) {
     const sought=cue.left.to===star?-1:cue.right.to===star?1:0;
     thread.draw(camera,from,a,b,cue.left.reach==="far"?-1:1,returning,sought,!home||home===cue.from,
       (ms-cue.atMs)/model.PREVIEW_MS,action?Math.max(0,ms-action.atMs)/1000:0,
-      landing===null?-1:(ms-landing)/1000,side,action?.outcome,reduced);
+      landing===null?-1:(ms-landing)/1000,side,action?.outcome,reduced,pulse);
   }
   return {visible,press,enabled,reset,update,light,opacity,draw,time:()=>ms,recording:()=>score?.recording};
 }
 
 // The guide is water drawn from bell to bell. A pair of smaller streams
-// describes the long way round, two returning curls belong to home. All
+// describes the long way round. Two open gold wakes cradle home. All
 // paths, their moving crests and the catch share a single transparent mesh.
 function makeCurrent(THREE,scene){
   const sheet=new THREE.PlaneGeometry(1,1,64,1);
@@ -258,15 +266,18 @@ function makeCurrent(THREE,scene){
           if(miss>.5&&chosen>.5)gate*=1.-smoothstep(slide,slide+.18,s);
         }else if(rank<3.5){
           if(homeAtSource>.5){end=first;home=step(side,-.5);}
-          gate*=home*.68;
-          float angle=s*6.283185, outer=rank-2.;
-          float swell=.07*sin(3.*angle+outer+progress*1.4)+.05*sin(angle*5.+outer);
-          float size=(1.09+.265*outer+.027*edge+swell*.8)*end.w+.061*edge;
-          vec3 crosswise=cross(east,north);
-          p=end.xyz+size*(east*cos(angle)+north*(.63+.18*outer)*sin(angle)
-            +crosswise*(.52-.32*outer)*sin(angle));
-          p+=north*end.w*(.20+.1*cos(3.*angle));
-          crest=.23+.21*sin(3.*angle+side);
+          // The timing cue closes. Home never does. Its two short, open
+          // wakes stay a fixed distance apart, even at the accent.
+          float x=s*2.-1., lower=rank-2., arc=x*x;
+          float span=end.w*(1.11-.21*lower)+.17-.045*lower;
+          float drop=end.w*(.79+.25*lower-.38*arc)+.074+.12*lower;
+          float lip=(.052+.045*end.w)*(1.-.52*arc);
+          p=end.xyz+east*x*span+north*(lip*edge-drop)
+            +cross(east,north)*end.w*(.88-.37*arc);
+          shade=vec4(1.3,.68,.13,gate*home*.94*(1.-smoothstep(.82,1.,abs(x))));
+          fibre=vec2(edge,s);
+          gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+          return;
         }else if(rank<4.5){
           // A four-lobed pearl stays on the crown of the sought bell.
           gate*=step(.5,sought*side);
@@ -281,8 +292,8 @@ function makeCurrent(THREE,scene){
           // A single light nested in the bell. Follow the same bend as
           // the chosen stream and swell at the instant of actual contact.
           float a=uv.x*6.283185, size=mix(first.w,end.w,s);
-          float radius=(.23+.185*size)*(1.+.46*core.y+.055*sin(3.*a));
-          p+=north*(.14*size)+uv.y*radius*(east*cos(a)+north*sin(a));
+          float radius=(.25+.185*size)*(1.+.46*core.y+.07*sin(3.*a));
+          p+=north*(.14*size)+uv.y*radius*(east*cos(a)+north*1.1*sin(a));
           shade=vec4(.74+core.y,1.,1.,1.);
           fibre=vec2(2.+uv.y,0.);
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
@@ -304,9 +315,8 @@ function makeCurrent(THREE,scene){
       void main(){
         if(fibre.x>1.5){
           float r=fibre.x-2.;
-          vec3 edge=vec3(.012,.085,.13);
-          vec3 fire=mix(edge,vec3(2.65,3.1,2.67),1.-smoothstep(.27,.49,r));
-          fire+=shade.rgb*(.57+.24*shade.r)*exp(-180.*(r-.66)*(r-.66));
+          vec3 edge=vec3(.006,.045,.088);
+          vec3 fire=mix(shade.rgb*2.6,edge,smoothstep(.26,.63,r));
           gl_FragColor=vec4(fire,1.-smoothstep(.63,.99,r));
           return;
         }
@@ -324,7 +334,7 @@ function makeCurrent(THREE,scene){
   mesh.name="living current";
   scene.add(mesh);
   function place(v,group){v.copy(group.position);v.w=group.scale.x;}
-  function draw(camera,from,a,b,far,home,star,homeAtSource,age,pressed,landed,side,outcome,reduced){
+  function draw(camera,from,a,b,far,home,star,homeAtSource,age,pressed,landed,side,outcome,reduced,pulse){
     mesh.visible=true;
     place(u.first.value,from);place(u.port.value,a);place(u.starboard.value,b);
     u.north.value.set(0,1,0).applyQuaternion(camera.quaternion);
@@ -336,8 +346,7 @@ function makeCurrent(THREE,scene){
     const missed=outcome==="miss";
     const progress=missed?(pressed>=.32?0:.34*Math.sin(Math.PI*pressed/.32)):
       !outcome?0:landed>=0?1:pressed/Math.max(.09,pressed-landed);
-    const flash=landed>=0?Math.exp(-landed*7):0;
-    u.core.value.set(reduced?Math.floor(progress):progress,reduced?0:flash);
+    u.core.value.set(reduced?Math.floor(progress):progress,pulse);
   }
   return {draw,hide(){mesh.visible=false;}};
 }

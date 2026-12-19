@@ -340,6 +340,35 @@ test("a delayed press still belongs to the fork that was shown, never to an unse
   assert.ok(!session.press("left","touch",2701,501))
 })
 
+test("a busy display still delivers one physical catch if the first update misses the old fork",()=>{
+  for(const reset of [false,true]){
+    const {session,update,control,current,camera,attempts}=setup()
+    update(1650)
+    const cue=session.visible()
+    const side=cue.left.reach==="near"?"left":"right"
+    control.home=cue[side].to
+    update(2350)
+    assert.ok(session.press(side,"touch",2900,500))
+    assert.equal(attempts[0].atMs,2400)
+    assert.equal(attempts[0].outcome,"catch")
+    if(reset)control.epoch++
+    const result=update(3030)
+    assert.equal(result.member.id,reset?"lead":cue[side].to)
+    assert.equal(result.contact,!reset)
+    assert.equal(result.returned,!reset)
+    session.draw(camera,false)
+    const u=current.material.uniforms
+    assert.equal(u.motion.value.x,2,"a late receipt must not reopen a closed fork")
+    assert.equal(u.core.value.y,reset?0:1)
+    assert.equal(update(3047).contact,false)
+    assert.equal(attempts.length,1)
+  }
+  const {session,update}=setup()
+  update(1550)
+  assert.ok(session.press("right","key",2200))
+  assert.equal(update(4500).contact,false,"a long interruption must not manufacture a new arrival")
+})
+
 for(const tide of [false,true])test("receivers stay separated and inside the picture after long passes on "+(tide?"varying":"fixed")+" reaches",()=>{
   for(const aspect of [320/820,390/844,1,16/9]){
     for(const still of [true,false]){
