@@ -7,6 +7,7 @@ What stays true about Jellyfish Jam. Read it before you change the product. When
 | [Product](product.md) | What the station is for and who it serves |
 | [Principles](principles.md) | The taste every change answers to, in the owner's words |
 | [Sight and sound](perception.md) | The rules that make a person feel the music through the picture, with the evidence for each |
+| [Hand and answer](feel.md) | The rules for how the world answers a person who acts on it, with the evidence for each |
 | [Glossary](glossary.md) | Each word we use, tied to the code that defines it |
 | [System](system.md) | Who owns what, what listeners share, and what must hold |
 | [Decisions](decisions.md) | Each choice we made, numbered, with its reason |

@@ -64,7 +64,7 @@ Ask: where does the picture rest? Is the strongest answer used once, at the song
 
 ## A player's hand shows at once
 
-This rule is for the game. When a person acts, the picture answers within a tenth of a second. The sound of the act may wait for the beat. The picture may not.
+This rule is for the game. When a person acts, the picture answers within a tenth of a second. The sound of the act may wait for the beat. The picture may not. [Hand and answer](feel.md) holds the full standard for the hand.
 
 Ask: is the picture's answer on screen within a tenth of a second of the input?
 
