@@ -1041,5 +1041,6 @@ window.createVoyage = function (THREE, scene, worldSeed=17) {
       +Math.sin(Math.hypot(x,z)*.66-t*.61)*.21+Math.sin(z*.067+.5)*7;
     return wrap(origin.y+eye.y-h,36);
   }
-  return {compose,contactLight,dispose:contact?.dispose,framing,lamps,hues,incident,illuminate:flowers?.illuminate,current,tide:field.tide.value,timbre:field.timbre.value,get audienceLight(){return chorus.w;},shadow,pilot,mounts,respond,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,get music(){return music;},encounter,resumeTour,toggleHover,get hovering(){return flight.hovering;},get free(){return flight.free;},get glide(){return flight.glide;}, get distance(){return flight.distance;}};
+  function dispose(){contact?.dispose();updateMigration.dispose?.();}
+  return {compose,contactLight,dispose,framing,lamps,hues,incident,illuminate:flowers?.illuminate,current,tide:field.tide.value,timbre:field.timbre.value,get audienceLight(){return chorus.w;},shadow,pilot,mounts,respond,pressureAt,pickAnimal,mountAnimal,brake,aimCourse,update,guideEye,transition,depthAt,origin,velocity,get music(){return music;},encounter,resumeTour,toggleHover,get hovering(){return flight.hovering;},get free(){return flight.free;},get glide(){return flight.glide;}, get distance(){return flight.distance;}};
 };

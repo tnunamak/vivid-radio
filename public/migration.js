@@ -30,9 +30,11 @@ function migrationSkin(THREE,batch){
   const sides=8, stride=24;
   // Six escorts plus four parents with up to two young. Eight oars use
   // more joints than a single pair of longer sails.
-  const capacity=18*(22+8*8+2*14);
+  const adult=22+8*8+2*14, young=12+8*5+2*9;
+  const capacity=10*adult+8*young;
   const strips=new THREE.InstancedInterleavedBuffer(new Float32Array(capacity*stride),stride);
   strips.setUsage(THREE.DynamicDrawUsage);
+  const upload={start:0,count:0};
   const grid=new THREE.PlaneGeometry(1,1,sides,1);
   const {position,uv}=grid.attributes;
   for(let i=0;i<position.count;i++){
@@ -284,22 +286,29 @@ function migrationSkin(THREE,batch){
       // roll out from under its wings, later than the parent's opening.
       parent.copy(center);across.copy(right);vertical.copy(up);aft.copy(back);
       const brood=low?1:1+(seed&1);
+      // Dense music tightens the shelter. The release still spreads the
+      // young to the same full reach, even in the busiest passage.
+      const reach=size*(motion.spacing+(1-motion.spacing)*Math.min(1,peel));
       for(let j=0;j<brood;j++){
         const side=j?1:-1;
         const angle=beat*.63+j+peel*1.68;
         center.copy(parent)
-          .addScaledVector(across,side*size*((kind===HOOD?.49:.32)+.09*sin(angle)+1.06*peel-.12*gather))
-          .addScaledVector(vertical,size*(-.25+.11*cos(angle)+.82*peel))
-          .addScaledVector(aft,size*(.16+.11*cos(angle*.8)-.46*peel));
+          .addScaledVector(across,side*reach*((kind===HOOD?.49:.32)+.09*sin(angle)+1.06*peel-.12*gather))
+          .addScaledVector(vertical,reach*(-.25+.11*cos(angle)+.82*peel))
+          .addScaledVector(aft,reach*(.16+.11*cos(angle*.8)-.46*peel));
         back.copy(aft).addScaledVector(across,-side*(.2*cos(angle)+.6*peel));
         orient(f.bank+side*(.32*sin(angle)+.92*peel));
         grow(seed,kind,size*(j?.24:.31),beat*1.46+j,peel,gather,true);
       }
     }
     mesh.geometry.instanceCount=count;
+    // WebGL clears the ranges after drawing. A catch-up tick replaces the
+    // same prefix in place, even when a tier change shortened the draw.
+    upload.count=count*stride;
+    strips.updateRanges[0]=upload;
     strips.needsUpdate=true;
   }
-  return draw;
+  return {mesh,draw};
 }
 
 window.createMigration = function(THREE,batch,field){
@@ -314,7 +323,7 @@ window.createMigration = function(THREE,batch,field){
   field.migrationGlowAccent={value:0};
   field.migrationBankSpacing={value:1};
   field.migrationBankRipple={value:0};
-  const draw=migrationSkin(THREE,batch);
+  const skin=migrationSkin(THREE,batch);
 
   // The small fry have a solid belly, two pectorals and a forked tail.
   // Twelve share a flow sample, including the pollen from flower visits.
@@ -373,7 +382,7 @@ window.createMigration = function(THREE,batch,field){
   flock.geometry.setAttribute("spine",spine.setUsage(THREE.DynamicDrawUsage));
   flock.geometry.setAttribute("course",courseData.setUsage(THREE.DynamicDrawUsage));
 
-  return function update(t,glide,dt,tier,origin,leader,velocity,visitor,flow,flowers,finBend=0,glowAccent=0,spacing=0,reset=false){
+  function update(t,glide,dt,tier,origin,leader,velocity,visitor,flow,flowers,finBend=0,glowAccent=0,spacing=0,reset=false){
     const motion=bank(glide,dt,spacing,reset);
     field.migrationBankSpacing.value=motion.spacing;
     field.migrationBankRipple.value=motion.ripple;
@@ -384,8 +393,18 @@ window.createMigration = function(THREE,batch,field){
       escorts[i].fromArray(flight.centers,4*guides[i]);
       bearings[i].fromArray(flight.headings,4*guides[i]);
     }
-    draw(flight,guides,escorts,bearings,motion,field,tier===0);
+    skin.draw(flight,guides,escorts,bearings,motion,field,tier===0);
     flock.geometry.instanceCount=(tier===0?2:flight.lanes)*laneSize;
     spine.needsUpdate=courseData.needsUpdate=cargo.needsUpdate=true;
+  }
+  const meshes=[skin.mesh,flock];
+  update.dispose=()=>{
+    for(const mesh of meshes){
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+    meshes.length=0;
   };
+  return update;
 };

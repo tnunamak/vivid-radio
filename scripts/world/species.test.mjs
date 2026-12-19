@@ -55,20 +55,21 @@ test("resident routes change with the district, even after removing orientation,
 })
 
 function scene(){
-  const draws=[]
+  const stage=new THREE.Scene(), draws=stage.children
   const tide=new THREE.Vector4(0,0,0,-100), color=new THREE.Vector4(0,0,0,0)
   const field={tide:{value:tide},timbre:{value:color}}
-  const update=w.createMigration(THREE,(grid,count,vertex,fragment)=>{
+  const update=w.createMigration(THREE,(grid,count)=>{
     const geometry=new THREE.InstancedBufferGeometry()
     geometry.attributes=grid.attributes
     geometry.index=grid.index
-    const mesh={geometry,vertex,fragment}
-    draws.push(mesh)
+    geometry.instanceCount=count
+    const mesh=new THREE.Mesh(geometry,new THREE.ShaderMaterial())
+    stage.add(mesh)
     return mesh
   },field)
   const [large,small]=draws
-  return {tide,color,draws,large,small,step(origin=zero,t=0,tier=2,delta=dt,reset=false){
-    update(t,t,delta,tier,origin,far,zero,far,0,undefined,0,0,0,reset)
+  return {tide,color,draws,large,small,dispose:update.dispose,step(origin=zero,t=0,tier=2,delta=dt,reset=false,density=0){
+    update(t,t,delta,tier,origin,far,zero,far,0,undefined,0,0,density,reset)
     return large.geometry
   }}
 }
@@ -185,6 +186,27 @@ test("the wave opens a parent, then releases its young and lets them return",()=
   assert.deepEqual(after,quiet)
 })
 
+test("the young shelter closer in a dense passage, then ease back out on the same course",()=>{
+  // Hold the glide coordinate fixed so that the faster strokes under
+  // dense music cannot masquerade as a change in family spacing.
+  for(const tier of [0,2]){
+    const rig=scene()
+    const gap=(g,index)=>animal(g).nose.distanceTo(animal(g,index).nose)
+    const normal=rig.step(zero,0,tier), hero=animal(normal)
+    const young=tier?[7,8]:[7]
+    const gaps=young.map(i=>gap(normal,i))
+    for(const density of [1,0]){
+      for(let frame=0;frame<45;frame++)rig.step(zero,0,tier,1/15,false,density)
+      const g=rig.large.geometry
+      assert.deepEqual(animal(g),hero)
+      for(const [n,i] of young.entries()){
+        const ratio=gap(g,i)/gaps[n]
+        assert.ok(density?ratio<.89:ratio>.95,`tier ${tier} young ${i} density ${density} gap ${ratio}`)
+      }
+    }
+  }
+})
+
 test("two reusable batches, an unchanged course and less detail on phones",t=>{
   const rig=scene()
   const g=rig.step(), strips=g.attributes.startRing.data
@@ -216,6 +238,28 @@ test("two reusable batches, an unchanged course and less detail on phones",t=>{
   const still=animal(rig.step(zero,0,2,0))
   for(let i=0;i<10;i++)rig.step(zero,0,2,0)
   assert.deepEqual(animal(g),still)
+})
+
+test("catch-up ticks upload only the active joints once and the two batches retire together",()=>{
+  const rig=scene(), g=rig.step()
+  const strips=g.attributes.startRing.data
+  const upload=strips.updateRanges[0]
+  for(const tier of [2,0,2]){
+    strips.clearUpdateRanges()
+    for(const origin of districts.slice(0,3))rig.step(origin,1,tier)
+    assert.equal(strips.updateRanges.length,1)
+    assert.equal(strips.updateRanges[0],upload)
+    assert.equal(upload.start,0)
+    assert.equal(upload.count,g.instanceCount*strips.stride)
+  }
+  const retired=[]
+  for(const mesh of rig.draws)for(const resource of [mesh.geometry,mesh.material])
+    resource.addEventListener("dispose",()=>retired.push(resource))
+  rig.dispose()
+  rig.dispose()
+  assert.equal(rig.draws.length,0)
+  assert.equal(retired.length,4)
+  assert.equal(new Set(retired).size,4)
 })
 
 test("a nursery fades before a slot changes hands and reappears on return",()=>{
