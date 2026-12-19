@@ -12,6 +12,8 @@ When a person acts, the picture changes on the next frame. The answer starts whe
 
 Ask: play a recorded press. Is the first changed frame the next one? Does a held thing sit under the finger at every frame?
 
+Check it: [`handleHand`](../public/world.js) and the [press effect tape](../scripts/world/hand-world.test.mjs).
+
 > Evidence. People noticed delay while dragging on a touch screen at 2.4 to 11.4 ms, 6 ms on average, and while tapping at about 24 to 69 ms (Ng 2012; Jota 2013; Deber 2015; read through later papers). Dragging got worse above about 25 ms. For a button on a phone, sight felt simultaneous with the press from 30 to 85 ms, sound from 20 to 70 ms and touch from 5 to 50 ms (Kaaresoja 2014). Delay that switched among 0, 33 and 66 ms harmed flow in a shooting game, and the authors advise that games "should prioritize constant latency, even if that entails artificially adding latency" (Halbhuber 2022, 264 people). A second study found no loss of performance from 50 ms of added variation (Schmid 2023, 28 people). A web page cannot show a change sooner than its next frame. Strength: several lab studies on touch screens, most read at second hand. None used a web page.
 
 ## The same at every speed
@@ -19,6 +21,8 @@ Ask: play a recorded press. Is the first changed frame the next one? Does a held
 Motion is a function of the time that has passed, never of the number of frames drawn. One act gives one motion on a slow phone and on a fast screen. After a stall the picture catches up without a jump.
 
 Ask: play one recorded input at three frame rates, and once more across a stall. Is the path the same each time?
+
+Check it: [`createLook`](../public/look.js) and the [timed view tape](../scripts/world/look-time.test.mjs).
 
 > Evidence. A smoothing step applied once per frame settles in 0.728 s on a screen that draws 60 frames a second and in 0.182 s on one that draws 240 (arithmetic). A step computed from the time that has passed closes the same share of the gap in the same time on both. Games that step a simulation by frame time get "a slightly different 'feel' depending on framerate" (Fiedler, read through summaries). Strength: mathematics and standard practice.
 
@@ -28,6 +32,8 @@ Nothing the hand starts locks the hand out. A motion in flight can be caught, tu
 
 Ask: reverse an act a quarter, a half and three quarters of the way through. Does the position or the speed jump? Was the new input taken on that frame?
 
+Check it: [`takeover`](../public/look.js) and the [coast and handback tape](../scripts/world/look-time.test.mjs).
+
 > Evidence. The makers of one phone system: "Animations must be redirectable mid-flight and must never block input", and a released thing carries the finger's speed into its rest (Apple 2018, read through summaries). An animator on the wind-up before a move: "Too long and the move will feel unresponsive, removing agency from the player" (Cooper 2019). Strength: makers of shipped systems. No study isolates it.
 
 ## What the person meant
@@ -35,6 +41,8 @@ Ask: reverse an act a quarter, a half and three quarters of the way through. Doe
 Where an act is judged on its timing or its aim, judge the intent. A press that comes a little early is kept. One that comes a little late is forgiven. A touch near a thing lands on it. An act made in time with the music counts for the nearest beat. The picture answers on the next frame, and the sound of the act may wait for the beat.
 
 Ask: for each judged act, how early, how late and how far off can it be and still count? Does a test hold that window?
+
+Check it: [`nearestCreature`](../public/hand.js) and the [reach and tap tape](../scripts/world/hand.test.mjs).
 
 > Evidence. One platform game forgives a jump for 0.1 s after the ledge and nudges a near miss of a corner by 4 px. Its maker lists ten such aids and says "I don't think we invented any of these" (Thorson 2020; constants from the published source, read through summaries). One rhythm game counts an input for the nearest beat, up to half a beat early or late (community record). The maker of another: "The magic that happened is quantization. Even if a player wasn't great at matching their interactions with the beat, quantization would synch the rhythms of play and make you feel good" (Mizuguchi 2016). A third scores the breadth of the swing and not its timing. People notice a change in the delay of the sound of their own act at 27 to 77 ms, depending on the delay already present (Schmid 2024, 37 people). Strength: makers of shipped games. No study isolates any one window. No study tests snapping to the beat against felt control.
 

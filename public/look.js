@@ -1,16 +1,30 @@
-/* ------------------------------------------------------------ the abyss:
-   camera view intent. Holds yaw, pitch, distance and pan, their orbit
-   velocities, and the settle-back flag. The caller decides what a gesture
-   or a steering input means and passes in plain numbers; this module only
-   applies the transforms. No DOM or global state. */
+/* Camera view intent. Gesture positions are applied immediately; released
+   velocities are per second. No DOM, clock or global state. */
 function createLook() {
   const TAU = Math.PI * 2;
   const clamped = (v, min, max) => Math.min(max, Math.max(min, v));
   const wrapAngle = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
+  const yawPerPixel = .005, pitchPerPixel = .004, panPerPixelAtDistance = .0016;
+  const minDist = 3.2, maxDist = 46, maxPan = 24;
+  const logMin = Math.log(minDist), logMax = Math.log(maxDist);
+  const wheelPerPixel = .0013, wheelEaseRate = 12;
+  // Keep the previous nominal 60 Hz feel, expressed once as a continuous rate.
+  const coastRate = -60 * Math.log(.94), coastSeconds = 2.5;
+  const maxLogZoomSpeed = 4; // guard the release near coincident fingers; never smooth the held lens
 
   let yaw = 0, pitch = 0, camDist = 12, panX = 0, panY = 0;
-  let yawVel = 0, pitchVel = 0;
-  let settling = false;
+  let yawVel = 0, pitchVel = 0, panXVel = 0, panYVel = 0, zoomVel = 0, coastLeft = 0;
+  let pinchAnchor = null, wheelTarget = null, settling = false;
+
+  function stopCoast() {
+    yawVel = pitchVel = panXVel = panYVel = zoomVel = coastLeft = 0;
+  }
+
+  function takeover() {
+    stopCoast();
+    pinchAnchor = wheelTarget = null;
+    settling = false;
+  }
 
   return {
     get yaw() { return yaw; },
@@ -19,53 +33,81 @@ function createLook() {
     get panX() { return panX; },
     get panY() { return panY; },
 
-    /* back to the default view; the settling flag is left as it is */
+    /* Back to the default view; the settling flag is left as it is. */
     reset() {
-      yaw = pitch = yawVel = pitchVel = panX = panY = 0;
+      yaw = pitch = panX = panY = 0;
       camDist = 12;
+      stopCoast();
+      pinchAnchor = wheelTarget = null;
     },
 
-    /* stop orbit inertia only */
-    stop() {
-      yawVel = pitchVel = 0;
-    },
+    stop: stopCoast,
+    takeover,
 
-    /* deltaPixels is already normalized to pixels by the caller */
+    /* Wheel is a step in log distance. Accumulate its pixels before easing. */
     wheel(deltaPixels) {
-      camDist = clamped(camDist * Math.exp(clamped(deltaPixels, -300, 300) * .0013), 3.2, 46);
+      if (!Number.isFinite(deltaPixels)) return;
+      wheelTarget = clamped((wheelTarget ?? Math.log(camDist)) + deltaPixels * wheelPerPixel, logMin, logMax);
+      pinchAnchor = null;
+      zoomVel = 0;
+      settling = false;
     },
 
-    /* one-pointer orbit: change angles and remember the velocity */
+    /* One pointer writes the view exactly on the drag sample; it never infers speed. */
     drag(dx, dy) {
-      yaw -= dx * 0.005;
-      pitch += dy * 0.004;
-      yawVel = -dx * 0.005;
-      pitchVel = dy * 0.004;
-      pitch = wrapAngle(pitch);
+      takeover();
+      yaw -= dx * yawPerPixel;
+      pitch = wrapAngle(pitch + dy * pitchPerPixel);
     },
 
-    /* two-pointer zoom and pan. Zoom only when both distances are positive. */
+    releaseDrag(vx, vy) {
+      // A surviving finger lifted without moving must not eat a pinch release.
+      yawVel = -vx * yawPerPixel;
+      pitchVel = vy * pitchPerPixel;
+      if (yawVel || pitchVel) coastLeft = coastSeconds;
+    },
+
+    /* Use the zoom at pickup for the whole midpoint translation. Scaling
+       each step by the changing lens would make the path depend on which
+       finger moved first, even when their final midpoint/spacing agree. */
     pinch(previousDistance, newDistance, dx, dy) {
+      stopCoast();
+      wheelTarget = null;
+      settling = false;
+      const anchor = pinchAnchor ??= { distance: camDist, x: panX, y: panY, logSpacing: 0, dx: 0, dy: 0 };
       if (previousDistance > 0 && newDistance > 0)
-        camDist = Math.max(3.2, Math.min(46, camDist * (previousDistance / newDistance)));
-      const k = camDist * 0.0016;
-      panX = Math.max(-24, Math.min(24, panX - dx * k));
-      panY = Math.max(-24, Math.min(24, panY + dy * k));
+        anchor.logSpacing += Math.log(newDistance) - Math.log(previousDistance);
+      anchor.dx += dx;
+      anchor.dy += dy;
+      const scale = anchor.distance * panPerPixelAtDistance;
+      camDist = clamped(anchor.distance * Math.exp(-anchor.logSpacing), minDist, maxDist);
+      panX = clamped(anchor.x - anchor.dx * scale, -maxPan, maxPan);
+      panY = clamped(anchor.y + anchor.dy * scale, -maxPan, maxPan);
     },
 
-    /* turning is the signed keyboard or stick input */
+    releasePinch(vx, vy, logSpacingPerSecond) {
+      const scale = (pinchAnchor?.distance ?? camDist) * panPerPixelAtDistance;
+      pinchAnchor = null;
+      panXVel = -vx * scale;
+      panYVel = vy * scale;
+      zoomVel = -clamped(logSpacingPerSecond, -maxLogZoomSpeed, maxLogZoomSpeed);
+      if (panXVel || panYVel || zoomVel) coastLeft = coastSeconds;
+    },
+
     turn(turning, dt) {
-      if (turning) yaw += turning * dt * 1.95;
+      if (turning) {
+        stopCoast();
+        settling = false;
+        yaw += turning * dt * 1.95;
+      }
     },
 
-    /* resumed: the idle guide just took over (caller runs its own resume).
-       busy: any input is active. Eases the view back to the default
-       once input has been quiet. */
+    /* The idle guide eases back only until the next input. */
     handback(resumed, busy, dt) {
       if (resumed) settling = true;
       if (busy) settling = false;
       if (settling) {
-        const k = 1 - Math.exp(-dt * .9);
+        const k = -Math.expm1(-dt * .9);
         yaw = wrapAngle(yaw);
         yaw -= yaw * k; pitch -= pitch * k; panX -= panX * k; panY -= panY * k;
         if (Math.abs(yaw) + Math.abs(pitch) + Math.abs(panX) + Math.abs(panY) < .004) {
@@ -75,34 +117,50 @@ function createLook() {
       }
     },
 
-    /* steeringOrFree: steering by hand or free swimming, which cancels inertia.
-       hasPointers: a pointer is down. reduced: reduced motion is on.
-       Otherwise the view keeps gliding and the velocity decays. */
-    coast(steeringOrFree, hasPointers, reduced, dt) {
-      if (steeringOrFree) yawVel = pitchVel = 0;
-      if (!hasPointers && !reduced) {
-        yaw += yawVel * dt * 60;
-        pitch += pitchVel * dt * 60;
-        pitch = wrapAngle(pitch);
-        const decay = Math.pow(.94, dt * 60);
+    /* Free flight is not steering. Integrate velocity under the exponential
+       analytically, not as the starting speed sampled once for this frame. */
+    coast(steering, hasPointers, reduced, dt) {
+      if (steering || reduced) stopCoast();
+      if (hasPointers || !(dt > 0) || !Number.isFinite(dt)) return;
+      if (coastLeft > 0) {
+        const elapsed = Math.min(coastLeft, dt);
+        const travel = -Math.expm1(-coastRate * elapsed) / coastRate;
+        const decay = Math.exp(-coastRate * elapsed);
+        yaw += yawVel * travel;
+        pitch = wrapAngle(pitch + pitchVel * travel);
+        const x = panX + panXVel * travel, y = panY + panYVel * travel;
+        panX = clamped(x, -maxPan, maxPan);
+        panY = clamped(y, -maxPan, maxPan);
+        const logDistance = Math.log(camDist) + zoomVel * travel;
+        if (zoomVel) camDist = clamped(Math.exp(clamped(logDistance, logMin, logMax)), minDist, maxDist);
         yawVel *= decay;
         pitchVel *= decay;
+        panXVel = x === panX ? panXVel * decay : 0;
+        panYVel = y === panY ? panYVel * decay : 0;
+        zoomVel = logDistance >= logMin && logDistance <= logMax ? zoomVel * decay : 0;
+        coastLeft -= elapsed;
+        if (coastLeft === 0) stopCoast();
+      }
+      if (wheelTarget !== null) {
+        const current = Math.log(camDist);
+        const next = wheelTarget + (current - wheelTarget) * Math.exp(-wheelEaseRate * dt);
+        const arrived = reduced || Math.abs(wheelTarget - next) < 1e-9;
+        camDist = clamped(Math.exp(arrived ? wheelTarget : next), minDist, maxDist);
+        if (arrived) wheelTarget = null;
       }
     },
 
     snapshot() {
-      return { yaw, pitch, camDist, panX, panY, yawVel, pitchVel, settling };
+      return { yaw, pitch, camDist, panX, panY, yawVel, pitchVel, panXVel, panYVel, zoomVel, coastLeft, pinchAnchor: pinchAnchor && { ...pinchAnchor }, wheelTarget, settling };
     },
 
     restore(copy) {
-      yaw = copy.yaw;
-      pitch = copy.pitch;
-      camDist = copy.camDist;
-      panX = copy.panX;
-      panY = copy.panY;
-      yawVel = copy.yawVel;
-      pitchVel = copy.pitchVel;
-      settling = copy.settling;
+      yaw = copy.yaw; pitch = copy.pitch; camDist = copy.camDist; panX = copy.panX; panY = copy.panY;
+      const legacy = copy.coastLeft === undefined;
+      yawVel = copy.yawVel * (legacy ? 60 : 1); pitchVel = copy.pitchVel * (legacy ? 60 : 1);
+      panXVel = copy.panXVel ?? 0; panYVel = copy.panYVel ?? 0; zoomVel = copy.zoomVel ?? 0;
+      coastLeft = copy.coastLeft ?? ((yawVel || pitchVel) ? coastSeconds : 0);
+      pinchAnchor = copy.pinchAnchor ? { ...copy.pinchAnchor } : null; wheelTarget = copy.wheelTarget ?? null; settling = copy.settling;
     },
   };
 }
