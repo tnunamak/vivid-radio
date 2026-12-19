@@ -92,7 +92,7 @@ One word for one idea. Each word links to the code that defines it. When the cod
 | Landmark | A large fixed thing in the sea that a listener can find again. | [`landmarks`](../public/voyage.js) |
 | Mount | A creature a listener can ride. | [`mounts`](../public/voyage.js) |
 | Pilot | The listener's body in the world: steering, thrust, coasting and contact. | [`createPilot`](../public/pilot.js) |
-| School | The jellyfish that swim with the listener. Each one stands for a past recording, or for a person whose playlist was added to the station's taste. A recording with more likes swims larger. | [`createSwimmers`](../public/swimmers.js) |
+| School | The jellyfish that swim with the listener. Each one stands for a past recording, or for a person whose playlist was added to the station's taste. A recording with more likes swims larger. By presence, more of it keeps the lead company as the song fills, and each song gives every swimmer a new place. | [`createSwimmers`](../public/swimmers.js) |
 | Migration | Ribbons of animals that cross the world and part around a pilot. | [`createMigration`](../public/migration.js) |
 | Composition | A plan for a scene made before it is drawn: one focus, a witness of scale, light, shadow and empty space. | [`compose`](../world/composition.mts) |
 | Tier | The level of detail a device draws at. A lower tier draws less and simulates the same. | [`fixedTier`](../public/world.js) |

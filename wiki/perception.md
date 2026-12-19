@@ -8,11 +8,15 @@ A rule states the standard, not the state of the code.
 
 ## The company
 
-The song has a ladder of time: notes, pulses, bars, phrases, sections and the whole song. Each answer names the time it follows and the part of the sound it serves: pulse, low notes, line, voice, air or the whole song. The soloist follows the leading part, the school makes the texture, and light and weather make the ground. The picture grows and shrinks with the song. Before the song steps up, the picture draws in, and it is open when the step lands. It stays open until the song drops or stops, and closes with the drop. A hard stop is a cut: the picture never outlasts the sound. The lead lights the water round it by the same measure, so a full passage is never an empty dark frame, wherever the journey is. The light ends before the far edge of the frame, and a stop puts it out. A section is a place: mark its start without changing places between starts.
+The song has a ladder of time: notes, pulses, bars, phrases, sections and the whole song. Each answer names the time it follows and the part of the sound it serves: pulse, low notes, line, voice, air or the whole song. The soloist follows the leading part, the school makes the texture, and light and weather make the ground. The picture grows and shrinks with the song. Before the song steps up, the picture draws in, and it is open when the step lands. It stays open until the song drops or stops, and closes with the drop. A hard stop is a cut: the picture never outlasts the sound. The lead lights the water round it by the same measure, so a full passage is never an empty dark frame, wherever the journey is. The light ends before the far edge of the frame, and a stop puts it out. The school keeps the lead company by that measure too. The fuller the song, the more of the school swims at the lead's side, where a view that follows the lead looks, and the rest wait at the edge of sight. It comes fast and leaves slowly, so a short stop does not scatter it and the rise after it has a company to land on. Each song gives every swimmer a place of its own, and a calm song keeps the places wider apart. A section is a place: mark its start without changing places between starts.
 
 The company is one arrangement written in the table. Another can replace it without a change to a body or to the table. The rules below hold for any arrangement.
 
 > Bet. Measure presence within one song, against its loud point. Nobody has measured a gentle song against a driving one in a way that justifies sizing their pictures against each other.
+>
+> Measured on 144 of the station's songs: a song is nearly full about half of its time and thin about a tenth of it. So the last of the school comes only at the fullest tenth, and the school thins through the quieter third. Before the school kept company, two swimmers were near the lead on average and their number had no relation to the song. Bet: nobody has watched the school gather at full frame rate, so its speeds are untested by eye.
+
+[`in a full passage the whole school is at its places with the lead, and in a thin one it waits far out`](../scripts/world/school.test.mjs) holds the school to the song.
 
 ## One clock
 

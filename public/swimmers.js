@@ -10,9 +10,50 @@ const SOLO_STROKE_SECONDS=.8, SOLO_LANDING_FRACTION=.28;
 // Strokes a second of the pulse a person would tap. The lead takes the counted cycle nearest to it.
 const TAP_RATE=1.8;
 /** @param {SwimMusic} music */
-function swimmingPresence(music){
+function songPresence(music){
   const drive=music.drives?.["company.presence"];
-  return !drive || drive.source==null || !Number.isFinite(drive.value) ? 1 : Math.max(0,Math.min(1,drive.value));
+  return !drive || drive.source==null || !Number.isFinite(drive.value) ? null : Math.max(0,Math.min(1,drive.value));
+}
+/** @param {SwimMusic} music */
+function swimmingPresence(music){return songPresence(music)??1;}
+
+// The school keeps the body it follows company, by how full the song is. Each swimmer has a place of its own in the
+// picture of a view that follows that body from behind: clear of the body, inside the frame, nearer or deeper than it.
+// So no swimmer hides behind the body it keeps company. The fuller the song, the more swimmers are at their places. The others wait on the same line at the edge of their water, where they fade. They come fast
+// and leave slowly, so a short stop does not scatter the company and a rise finds it there. Every song arranges the
+// places anew, and a calm song keeps them looser.
+// `back` is how far behind the body the view sits. `clear`, `wide` and `high` are measured at the body's own depth.
+const COMPANY=Object.freeze({back:12, clear:2.6, wide:4.2, high:6.2, behind:4, ahead:15, loose:.8, firstJoins:.35, lastJoins:.85, join:.15,
+  gather:7, drift:1.4, keep:1.2});
+// Each swimmer has water of its own size round the origin. It fades over the last lengths before the edge, and returns
+// on the other side. A place in the company lies inside the fade by the room a swimmer wanders, and a waiting swimmer
+// stays inside the edge by that room.
+const WATER_FADE=6, WATER_EDGE=2, WATER_CLEAR=WATER_FADE+WATER_EDGE;
+/** @param {{seed:number}} b */
+function waterOf(b){return 17+5*(b.seed%3);}
+/** A whole number that belongs to the recording. @param {string|null|undefined} recording */
+function songNumber(recording){
+  let h=2166136261;
+  for(let i=0;i<(recording?.length??0);i++)h=Math.imul(h^/** @type {string} */(recording).charCodeAt(i),16777619);
+  return h>>>0;
+}
+/** @param {number} a @param {number} b */
+function mixed(a,b){
+  let h=Math.imul(a^0x9e3779b9,0x85ebca6b)^b;
+  h=Math.imul(h^h>>>15,0x2c1b3c6d);h=Math.imul(h^h>>>12,0x297a2d39);
+  return (h^h>>>15)>>>0;
+}
+/** Where swimmer `id` keeps company in this song: along the way, to the side and above, and the fullness at which it joins.
+ * Four dice of the swimmer and the song decide it, so no two songs line the school up alike.
+ * @param {number} id @param {number} song @param {number} loose */
+function companyPlace(id,song,loose){
+  const own=mixed(id+1,song), dice=/** @param {number} k */k=>mixed(own,k)/4294967296;
+  const along=-COMPANY.behind+(COMPANY.ahead+COMPANY.behind)*dice(1);
+  // The same point of the picture is farther from the way the deeper it lies.
+  const turn=STROKE_TURN*dice(3), edge=1/Math.hypot(Math.cos(turn)/COMPANY.wide,Math.sin(turn)/COMPANY.high);
+  const aside=(COMPANY.clear+(edge-COMPANY.clear)*dice(2))*(COMPANY.back+along)/COMPANY.back;
+  return {along:along*loose,aside:Math.cos(turn)*aside*loose,above:Math.sin(turn)*aside*loose,
+    joins:COMPANY.firstJoins+(COMPANY.lastJoins-COMPANY.firstJoins)*dice(4)};
 }
 /** @param {SwimMusic} music */
 function swimDepth(music){return STROKE_DEPTH_FLOOR+(1-STROKE_DEPTH_FLOOR)*swimmingPresence(music);}
@@ -38,6 +79,9 @@ function createSwimmers(capacity,leadId=-1) {
   let rider=-1, quiet=10, relayShade=1, musicRelay=false;
   let soloClock=0, soloLanding=-Infinity, soloLength=SOLO_STROKE_SECONDS, soloFreeAt=-Infinity, soloRejoining=false;
   let sectionCount=-1;
+  /** @type {ReturnType<typeof companyPlace>[]} */
+  let places=[];
+  let placedFor=/** @type {string|null|undefined} */(undefined), placedLoose=0;
   function resetSolo(){
     soloLanding=soloFreeAt=-Infinity;
     soloRejoining=false;
@@ -82,6 +126,8 @@ function createSwimmers(capacity,leadId=-1) {
   }
   /** @param {number} x @param {number} half */
   function wrap(x,half){return x-2*half*Math.floor(.5+x/(2*half));}
+  /** @param {number} x @param {number} half */
+  function within(x,half){return Math.max(-half,Math.min(half,x));}
   /** @param {(typeof bodies)[number]} b @param {number} dt @param {SwimMusic} music @param {number} rate @param {number} [wanted] strokes a second to prefer over the body's own */
   function swimPhase(b,dt,music,rate,wanted){
     const base=1.95+.41/(.3+b.radius), mid=1+.2*(music.drives?.['swimmers.cruise']?.value??0);
@@ -240,6 +286,17 @@ function createSwimmers(capacity,leadId=-1) {
     const rate=STROKE_RATE_FLOOR+(1-STROKE_RATE_FLOOR)*presence;
     const depth=STROKE_DEPTH_FLOOR+(1-STROKE_DEPTH_FLOOR)*presence;
     const ease=1-Math.exp(-dt*2.2);
+    // The company's frame: the way the followed body is going, the side of that, and above it. A body at rest faces ahead.
+    const company=rider<0?null:songPresence(music), character=music.drives?.["company.drive"];
+    const loose=1+COMPANY.loose*(1-(character?.source!=null&&Number.isFinite(character.value)?Math.max(0,Math.min(1,character.value)):.5));
+    if(company!==null && (placedFor!==(music.recording??null) || placedLoose!==loose)){
+      placedFor=music.recording??null;placedLoose=loose;
+      const song=songNumber(placedFor);
+      places=bodies.map(b=>companyPlace(b.id,song,loose));
+    }
+    const wayLength=Math.hypot(velocity.x,velocity.y,velocity.z-.5)||1, wx=velocity.x/wayLength,wy=velocity.y/wayLength,wz=(velocity.z-.5)/wayLength;
+    const level=Math.hypot(wx,wz), sx=level>1e-3?-wz/level:1, sz=level>1e-3?wx/level:0;
+    const ux=-sz*wy, uy=sz*wx-sx*wz, uz=sx*wy;
     for(const b of bodies){
       if(!b.active)continue;
       b.glow=b.age<1.35?Math.sin(Math.PI*b.age/1.35)**2*relayShade:0;
@@ -250,11 +307,27 @@ function createSwimmers(capacity,leadId=-1) {
         b.vx=velocity.x;b.vy=velocity.y;b.vz=velocity.z;
         continue;
       }
-      const a=b.seed+t*.22+.28*Math.sin(t*.37+b.seed*3);
+      const a=b.seed+t*.22+.28*Math.sin(t*.37+b.seed*3), half=waterOf(b);
       const thrust=.66+.89*stroke(b.phase)*depth+.65*b.glow;
-      b.vx+=(Math.cos(a)*1.32*thrust-b.vx)*ease;
-      b.vy+=(.89*Math.sin(.47*t+b.seed)*thrust-b.vy)*ease;
-      b.vz+=((-1.15+Math.sin(a)*1.54)*thrust-b.vz)*ease;
+      let keepX=0,keepY=0,keepZ=0;
+      const place=places[b.id];
+      if(company!==null && place){
+        const joined=Math.max(0,Math.min(1,(company-place.joins)/COMPANY.join));
+        let px=sx*place.aside+ux*place.above+wx*place.along, py=uy*place.above+wy*place.along, pz=sz*place.aside+uz*place.above+wz*place.along;
+        // Its place lies in the clear part of its own water. A swimmer that has not joined waits on the same line at the
+        // edge of that water, where it fades.
+        const edge=Math.max(Math.abs(px),Math.abs(py),Math.abs(pz)), waits=(half-WATER_EDGE)/edge, near=Math.min(1,(half-WATER_CLEAR)/edge);
+        const out=waits+(near-waits)*joined*joined*(3-2*joined);
+        px*=out;py*=out;pz*=out;
+        const x=offset.x+px-b.x,y=offset.y+py-b.y,z=offset.z+pz-b.z, gap=Math.hypot(x,y,z)||1;
+        // A swimmer the song has called comes fast. One it has let go drifts out.
+        const speed=Math.min(COMPANY.drift+(COMPANY.gather-COMPANY.drift)*joined,gap*COMPANY.keep)/gap;
+        // It travels with the body it follows, and closes on its place beside that.
+        keepX=velocity.x+x*speed;keepY=velocity.y+y*speed;keepZ=velocity.z+z*speed;
+      }
+      b.vx+=(Math.cos(a)*1.32*thrust+keepX-b.vx)*ease;
+      b.vy+=(.89*Math.sin(.47*t+b.seed)*thrust+keepY-b.vy)*ease;
+      b.vz+=((-1.15+Math.sin(a)*1.54)*thrust+keepZ-b.vz)*ease;
       // Move into a current, then ride its expanding edge. A larger bell
       // takes longer to turn. Only the unpiloted animals receive this force.
       if(current && current.power>0){
@@ -265,10 +338,12 @@ function createSwimmers(capacity,leadId=-1) {
         const impulse=(push-gather*2.2)*dt/(Math.max(1,r)*(.6+.4*b.radius));
         b.vx+=x*impulse;b.vy+=y*impulse;b.vz+=z*impulse;
       }
-      const half=17+5*(b.seed%3);
-      b.x=wrap(b.x-dx+b.vx*dt,half);
-      b.y=wrap(b.y-dy+b.vy*dt,half);
-      b.z=wrap(b.z-dz+b.vz*dt,half);
+      // A swimmer on its own returns on the other side of its water. One the company holds stays in it: at the edge it
+      // has faded, and it must not cross to come back through the middle.
+      const bound=company===null?wrap:within;
+      b.x=bound(b.x-dx+b.vx*dt,half);
+      b.y=bound(b.y-dy+b.vy*dt,half);
+      b.z=bound(b.z-dz+b.vz*dt,half);
     }
     // Bounded at 34 animals. Only the rider has right of way.
     if(!dt)return;

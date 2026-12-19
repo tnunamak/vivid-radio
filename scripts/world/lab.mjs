@@ -51,6 +51,9 @@ const peak=moments.find(moment=>moment.crest)??moments.reduce((a,b)=>!a||a.stren
 const start=startArg==="auto"?Math.max(0,Math.min((sheet.durationMs/1000)-seconds,(peak?.cueMs??2400)/1000-2.4)):Number(startArg)
 if(!Number.isFinite(start)||start<0||start+seconds>sheet.durationMs/1000)throw RangeError("Clip outside recording")
 const film=process.env.FILM==="1"
+// The live station fills the school with one jellyfish for each archived song, up to fourteen. A bare render has none.
+const archive=Number(process.env.ARCHIVE??0)
+if(!Number.isInteger(archive) || archive<0 || archive>14)throw Error("ARCHIVE is a whole number from 0 to 14")
 const fps=Number(saved?.fps??process.env.FPS??30)
 if (![15,20,30,60].includes(fps)) throw RangeError("FPS must divide 60 and be at least 15")
 if(CHECKPOINT_MS && !/^\d+$/.test(CHECKPOINT_MS))throw Error("CHECKPOINT_MS must be integer milliseconds")
@@ -151,7 +154,7 @@ try {
   if(errors.length)throw Error(errors.join("\n"))
   if(orchard)await page.waitForFunction(()=>!!window.rig,null,{polling:50,timeout:10000})
   if(orchard && !await page.evaluate(()=>!!window.rig?.scene.getObjectByName("orchard haze")))throw Error("Orchard failed to mount")
-  const info=await page.evaluate(async ({sheet,frames,seed,warmup,commands,saved,observe,patch,orchard})=>{
+  const info=await page.evaluate(async ({sheet,frames,seed,warmup,commands,saved,observe,patch,orchard,archive})=>{
     const {renderer,rt}=window.rig
     const gl=renderer.getContext(), ext=gl.getExtension("WEBGL_debug_renderer_info")
     renderer.info.autoReset=false
@@ -170,7 +173,7 @@ try {
       }
       if(!await rig.setStrokePatch(patch))throw Error("The score modules did not load, so nothing would follow the song")
     }
-    state={current:track,history:[],queue:[],likes:{}}
+    state={current:track,history:Array.from({length:archive},(_,i)=>({id:(i+1).toString(16).padStart(16,"0"),tags:""})),queue:[],likes:{}}
     window.dispatchEvent(new CustomEvent("jam:station-state",{detail:state}))
     if(!labHost.direction){
       Object.defineProperty(audio,"currentSrc",{value:"https://world.invalid/audio/"+track.id})
@@ -310,7 +313,7 @@ try {
     }
     return {gpu:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):"unknown",target:[rt.width,rt.height],
       browser:navigator.userAgent,timer:!!timer,seed}
-  },{sheet,frames,seed,warmup,commands,saved:replay?.tape,observe:process.env.OBSERVE,patch,orchard})
+  },{sheet,frames,seed,warmup,commands,saved:replay?.tape,observe:process.env.OBSERVE,patch,orchard,archive})
   // Warm up from the same tick zero, even at a fractional clip offset.
   const preroll=[]
   for(let i=0;i<warmup;i+=stride)preroll.push(i)
@@ -367,7 +370,7 @@ try {
       const counts=samples.map(s=>s[name])
       resources[name]={first:counts[0],peak:Math.max(...counts),last:counts.at(-1)}
     }
-    const summary={world:orchard?"orchard":"sea",encounter,resources,observed:process.env.OBSERVE,viewport:{width,height},out,info,film,start,seconds,fps,tier,variant,patch,warmup,lifts:sheet.lifts.length,beats:samples.at(-1).beat-samples[0].beat,medianAndP95:stats}
+    const summary={world:orchard?"orchard":"sea",encounter,resources,observed:process.env.OBSERVE,viewport:{width,height},out,info,film,archive,start,seconds,fps,tier,variant,patch,warmup,lifts:sheet.lifts.length,beats:samples.at(-1).beat-samples[0].beat,medianAndP95:stats}
     const report={version:2,summary,sheet,commands,tape:result.tape,frames:frames.slice(warmup),samples,strokes}
     if(mark!==null){
       report.checkpoint=seal(report,ms)

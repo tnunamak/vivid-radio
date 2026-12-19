@@ -14,7 +14,7 @@ function route(width,height){
   const tap=(ms,x,y)=>[pointer(ms,"down",x,y),pointer(ms+40,"up",x,y)]
   return [
     {atMs:0,type:"station",archive:1,airing:1},
-    ...tap(160,0,.62),...tap(735,-.08,.5),
+    ...tap(160,0,.62),...tap(735,-.048,.465),
     {atMs:1200,type:"station",archive:2,airing:2},
     {atMs:1350,type:"reaction",kind:"wow",group:true},
     pointer(1500,"down",.1,.35),pointer(1600,"move",.21,.44),pointer(1720,"up",.21,.44),
