@@ -8,8 +8,10 @@ window.makeAnemones=function(THREE,scene,schoolFocus={value:0}){
   const location=new THREE.InstancedBufferAttribute(new Float32Array(capacity*4),4,false,parts)
   const state=new THREE.InstancedBufferAttribute(new Float32Array(capacity*4),4,false,parts)
   const crown=new THREE.InstancedBufferAttribute(new Float32Array(capacity*4),4,false,parts)
-  for(const attr of [location,state,crown])attr.setUsage(THREE.DynamicDrawUsage)
+  const approach=new THREE.InstancedBufferAttribute(new Float32Array(capacity),1,false,parts)
+  for(const attr of [location,state,crown,approach])attr.setUsage(THREE.DynamicDrawUsage)
   geo.setAttribute("place",location);geo.setAttribute("state",state);geo.setAttribute("crown",crown)
+  geo.setAttribute("approach",approach)
   geo.setAttribute("part",new THREE.InstancedBufferAttribute(Float32Array.from({length:capacity*parts},(_,i)=>i%parts),1))
   const uniforms={clock:{value:0},voice:{value:0},schoolFocus}
   const shared=`
@@ -25,7 +27,7 @@ window.makeAnemones=function(THREE,scene,schoolFocus={value:0}){
     uniforms,side:THREE.DoubleSide,forceSinglePass:true,transparent:true,depthWrite:false,
     vertexShader:shared+`
       attribute vec4 place,state,crown;
-      attribute float part;
+      attribute float part,approach;
       void main(){
         float gene=state.x, bloom=state.y, reply=state.z;
         float u=uv.x*2.-1., v=uv.y;
@@ -38,9 +40,11 @@ window.makeAnemones=function(THREE,scene,schoolFocus={value:0}){
         float span=length(crown.xyz), split=smoothstep(.25,1.4,span);
         float fold=smoothstep(0.,.28,span)*(1.-split);
         float curl=.5+.5*sin(3.*a+clock*.44+gene*8.);
-        float reach=(.67+.34*curl)*mix(1.,.72-.12*fold,layer);
+        float fan=approach*(1.-layer);
+        float reach=(.67+.34*curl)*mix(1.+.28*fan,.72-.12*fold,layer);
         float tipFold=sin(v*3.14159);
         float angle=.24+bloom*(1.47+.35*gene)-layer*(.48+.72*fold-.4*split)+.18*curl+.08*(8.-petals);
+        angle=mix(angle,1.4,fan*.56);
         float bend=v*(angle+.52*tipFold)+reply*.27*v;
         float width=(.21+.27*gene)*pow(max(0.,tipFold),.72)*(.58+.42*bloom)*8./petals;
         float r=.06*smoothstep(0.,.12,v)+reach*v*sin(bend)+width*u*u*.29;
@@ -72,7 +76,9 @@ window.makeAnemones=function(THREE,scene,schoolFocus={value:0}){
         // crossing their sightline yield without dimming its entire colony.
         vec2 screen=gl_Position.xy/max(.01,gl_Position.w);
         float lane=abs(screen.y+.14-.8*abs(screen.x));
-        passFade=1.-.9*schoolFocus*(1.-smoothstep(.28,.64,lane));
+        float fork=(1.-.65*schoolFocus)*(1.-.9*schoolFocus);
+        float outside=1.-(.65-.61*approach)*schoolFocus;
+        passFade=mix(fork,outside,smoothstep(.28,.64-.19*approach,lane));
       }`,
     fragmentShader:shared+`
       void main(){
@@ -102,7 +108,7 @@ window.makeAnemones=function(THREE,scene,schoolFocus={value:0}){
           color=glass*.85+fire*(.23+.4*life.w)+pearl*(bead+runner+pow(v,13.));
           opacity=(1.-smoothstep(.18,1.,u))*(.49+.51*bead);
         }
-        gl_FragColor=vec4(color,clamp(opacity,0.,1.)*smoothstep(.55,2.6,length(eye))*(1.-.65*schoolFocus)*passFade);
+        gl_FragColor=vec4(color,clamp(opacity,0.,1.)*smoothstep(.55,2.6,length(eye))*passFade);
       }`
   })
   const mesh=new THREE.Mesh(geo,material)
@@ -116,6 +122,7 @@ window.makeAnemones=function(THREE,scene,schoolFocus={value:0}){
       location.setXYZW(n,s.position.x,s.position.y,s.position.z,s.size)
       state.setXYZW(n,s.gene,s.open,s.answer,s.nectar)
       crown.setXYZW(n,s.bud?.x??0,s.bud?.y??0,s.bud?.z??0,s.petals??8)
+      approach.setX(n,s.approach??0)
       n++
     }
     if(music.playing!==false && !music.reduced){
@@ -123,7 +130,7 @@ window.makeAnemones=function(THREE,scene,schoolFocus={value:0}){
       uniforms.voice.value=music.drives?.['anemone.voice']?.value??0
     }
     previous=t
-    location.needsUpdate=state.needsUpdate=crown.needsUpdate=true
+    location.needsUpdate=state.needsUpdate=crown.needsUpdate=approach.needsUpdate=true
     geo.instanceCount=n*parts;mesh.visible=n>0
   }
 }

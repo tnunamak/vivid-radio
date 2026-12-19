@@ -6,7 +6,7 @@ import * as T from "three"
 
 const w=vm.createContext({})
 w.window=w
-for(const name of ["shoal","jellyfish"])vm.runInContext(readFileSync("public/"+name+".js","utf8"),w)
+for(const name of ["shoal","jellyfish","anemone"])vm.runInContext(readFileSync("public/"+name+".js","utf8"),w)
 vm.runInContext(readFileSync(new URL("../../public/contact-light.js",import.meta.url),"utf8"),w)
 
 function rig(){
@@ -279,4 +279,40 @@ test("the budget stays at one projector per surface and no extra draws at full s
   contact.dispose()
   update()
   assert.equal(optics(source).uContactTint,undefined)
+})
+
+test("a brush reaches the moving petals without changing the colony or the pass lane",()=>{
+  const {scene,camera,source,params,update,contact}=rig()
+  // The field is built after the contact pass. It draws many colonies
+  // from one mesh, each with its own folded petals in the vertex shader.
+  const focus={value:0},grow=w.makeAnemones(T,scene,focus)
+  const mesh=scene.getObjectByName("windflowers"), mat=mesh.material
+  const colony={visible:true,size:1.6,position:new T.Vector3(-3,0,0),
+    gene:.27,open:.71,answer:.6,nectar:.8,bud:new T.Vector3(.4,0,0),petals:9}
+  grow(1,{playing:true},2,[colony])
+  const geo=mesh.geometry,place=geo.attributes.place,base=compile(mat)
+  const initial=place.array.slice(),instances=geo.instanceCount
+  update()
+  const shader=compile(mat),u=shader.uniforms
+  const full=u.uContactTint?.value.w
+  assert.ok(full>.8,"the approaching bell can shade the petal")
+  assert.equal(u.schoolFocus,focus)
+  assert.ok(shader.vertexShader.includes(base.vertexShader.replace("void main()","void contactVertex()")))
+  assert.ok(shader.fragmentShader.includes(base.fragmentShader.replace("void main()","void contactShade()")))
+  assert.deepEqual(place.array,initial)
+  assert.equal(mesh.geometry,geo)
+  assert.equal(geo.instanceCount,instances)
+  // At the mouth of the flower the folded point equals its instance centre.
+  const mouth=()=>inBell(new T.Vector3().fromBufferAttribute(place,0),camera,u.uContactFromClip.value)
+  close(mouth(),new T.Vector4(-3,0,0,1))
+  source.group.position.y=.78
+  params.schoolFocus=focus.value=1
+  update()
+  close(mouth(),new T.Vector4(-3,-1,0,1))
+  assert.ok(u.uContactTint.value.w<full*.4)
+  grow(2,{playing:true},2,[])
+  update()
+  assert.equal(u.uContactTint.value.w,0)
+  contact.dispose()
+  assert.deepEqual(compile(mat),base)
 })

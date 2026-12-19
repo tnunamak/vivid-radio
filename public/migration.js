@@ -151,7 +151,7 @@ function migrationSkin(THREE,batch){
     const d=1+sx*sx, a=w/Math.sqrt(d), b=h/Math.sqrt(d*(d+sy*sy));
     section(part,q,x,y,z,a,0,-sx*a,-sx*sy*b,d*b,-sy*b);
   }
-  function grow(seed,kind,size,beat,open,gather,low){
+  function grow(seed,kind,size,beat,open,gather,low,buds=0){
     const reach=(seed&255)/255, spread=((seed>>>8)&255)/255;
     const curl=((seed>>>16)&255)/255;
     const hood=kind===HOOD, oar=kind===OAR;
@@ -161,6 +161,10 @@ function migrationSkin(THREE,batch){
     const pump=hood?.5+.5*cos(phase):0;
     length=hood?.78+.34*pump:oar?1.25+reach:.8+.39*reach;
     girth=(hood?.273-.054*pump:oar?.102:.155)*(.82+.36*spread);
+    // The last buds become new oar pairs or hood lobes. While they are
+    // growing, the head is rounder and the long rudder is still short.
+    length*=1-(oar?.14:.09)*buds;
+    girth*=1+.14*buds;
     wave=oar?7+2.6*curl:4;
     kick=(oar?.21+.12*reach:.07)*(1+.4*open);
     pitch=hood?.041:oar?.063:.105;
@@ -171,12 +175,14 @@ function migrationSkin(THREE,batch){
       spine(0,q,xAt(q),yAt(q),zAt(q),r,r*(hood?1.08:oar?1.24:.8),dx(q),dy(q));
     }
 
-    const lobes=hood?5+seed%4:oar?6+2*(seed%2):reach<.38?4:2;
+    const lobes=hood?Math.max(4,5+seed%4-buds):
+      oar?Math.max(4,6+2*(seed%2-buds)):reach<.38&&!buds?4:2;
     for(let j=0;j<lobes;j++){
       const row=j>>1, side=j%2?1:-1;
       const root=hood?.23:oar?.21+(.155+.034*curl)*row:.38+.37*row;
       const width=hood?.78+curl*.68:oar?.31+.49*spread:.87+spread*.81;
-      const fin=width*(oar?1-row*.14:kind===SAIL&&row?.53:1);
+      // Young paddlers carry their weight on fewer, broader blades.
+      const fin=width*(oar?(1-row*.14)*(1+.23*buds):kind===SAIL&&row?.53:1);
       const startX=xAt(root), startY=yAt(root), startZ=zAt(root);
       for(let i=0;i<=fins;i++){
         const q=.5*(i/fins+sin(i/fins*Math.PI*.5)), tip=q*q, arch=Math.sqrt(1-tip);
@@ -208,7 +214,8 @@ function migrationSkin(THREE,batch){
     }
     // Continue the backbone's tangent into the two streamers. The fork
     // widens after the attachment, then swells into a pair of light organs.
-    const root=.91, threads=hood?1:2, tail=.48+.81*curl+.42*(1-spread);
+    const root=.91, threads=hood||(kind===SAIL&&buds)?1:2;
+    const tail=(.48+.81*curl+.42*(1-spread))*(1-.22*buds);
     const rate=3.25+1.34*curl;
     // Shorter bodies fan out into paired rudders. Their plane rotates
     // from a horizontal scull to a nearly vertical, opposing stroke.
@@ -298,7 +305,7 @@ function migrationSkin(THREE,batch){
           .addScaledVector(aft,reach*(.16+.11*cos(angle*.8)-.46*peel));
         back.copy(aft).addScaledVector(across,-side*(.2*cos(angle)+.6*peel));
         orient(f.bank+side*(.32*sin(angle)+.92*peel));
-        grow(seed,kind,size*(j?.24:.31),beat*1.46+j,peel,gather,true);
+        grow(seed,kind,size*(j?.24:.31),beat*(1.46+.18*j)+j,peel,gather,true,j+1);
       }
     }
     mesh.geometry.instanceCount=count;

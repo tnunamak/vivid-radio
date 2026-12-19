@@ -210,6 +210,12 @@ window.createContactLight = function (THREE, scene) {
         if(part.isMesh&&part.material.uniforms?.uTrail)receive(part.material,target,strength*.86);
       }
     }
+    // Windflowers share one instanced mesh. Its final clip coordinates
+    // already include each opening petal, bud and trailing filament.
+    const petals=scene.children.find(child=>child.name==="windflowers");
+    if(petals?.visible&&petals.material?.isShaderMaterial&&petals.material.blending===THREE.NormalBlending){
+      receive(petals.material,pilot,strength);
+    }
     for(const body of landmarks){
       if(!body.active||!body.node.visible)continue;
       const range=pilot?body.node.position.distanceTo(pilot.center)-body.radius*body.node.scale.x:Infinity;

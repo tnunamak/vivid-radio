@@ -60,6 +60,33 @@ test("the swimmer brushes a real crown, the played bar divides it on that side, 
     assert.equal(crossing({who}).splitAt,null)
 })
 
+test("a reachable flower fans out before contact without claiming a stroke",()=>{
+  const scene=new T.Scene(), draw=sea.makeAnemones(T,scene,{value:1})
+  const fan=scene.getObjectByName("windflowers").geometry.attributes.approach
+  const stroke={playing:true,drives:{front:{fresh:true,strength:1}}}
+  function approach(who,x){
+    const field=garden(), site=home(field), origin=site.position.clone().add(new V(x,0,12))
+    for(let i=0;i<36;i++){
+      origin.addScaledVector(who.velocity,1/60)
+      field.update(origin,zero,away,stroke,1/60,still,who)
+    }
+    assert.equal(site.brush,0)
+    assert.equal(site.bond,null)
+    draw(.6,stroke,0,field.sites)
+    const index=field.sites.filter(s=>s.visible&&s.size>=.035).indexOf(site)
+    const opening=fan.getX(index)
+    field.update(away,zero,away,{playing:false},1/60,still,who)
+    assert.ok(field.sites.every(s=>!s.visible||!s.approach),"no fan left on a recycled slot")
+    return opening
+  }
+  assert.ok(approach(pilot,2)>.95)
+  assert.equal(approach(pilot,5),0)
+  assert.equal(approach({...pilot,exploring:false},2),0)
+  assert.equal(approach({...pilot,velocity:new V(0,0,9)},2),0)
+  assert.ok(approach({...pilot,radius:1.52},4)>.85)
+  assert.ok(approach({...pilot,radius:.4},4)<.1)
+})
+
 test("the same bell draws its daughter closer after a long absence, a new song and a recycled slot",()=>{
   const {field,center}=crossing()
   const scene=new T.Scene(), focus={value:0}, draw=sea.makeAnemones(T,scene,focus)

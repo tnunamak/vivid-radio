@@ -13,7 +13,7 @@ window.createBloomField=function(THREE,worldSeed=17){
   const sites=Array.from({length:12},()=>({
     position:new V(),visible:false,x:Infinity,y:0,z:0,gene:0,size:0,
     radius:0,open:0,answer:0,nectar:0,visits:0,
-    petals:0,bud:new V(),side:new V(),brush:0,guest:null,bond:null,split:0
+    petals:0,bud:new V(),side:new V(),brush:0,guest:null,bond:null,split:0,approach:0
   }))
   const smooth=THREE.MathUtils.smoothstep
   function gene(x,y,z,trait){
@@ -44,7 +44,7 @@ window.createBloomField=function(THREE,worldSeed=17){
         s.petals=5+Math.floor(7*gene(x,y,z,94))
         s.key=x+","+y+","+z
         s.bond=colonies.get(s.key)??null
-        s.brush=0;s.guest=null
+        s.brush=s.approach=0;s.guest=null
         s.side.set(0,0,0);s.bud.set(0,0,0)
         if(s.bond)s.bud.copy(s.bond.stem)
         s.answer=s.visits=s.open=0
@@ -61,15 +61,26 @@ window.createBloomField=function(THREE,worldSeed=17){
   // catch is itself a scored landing, but must be inside this same crown.
   function divide(s,player,distance,stroke,intake,dt){
     const id=player?.contactId
+    const v=player?.velocity, core=.56*s.size+(player?.radius??0)
+    // Fan the outer petals into the oncoming current. A projected brush
+    // can open the fan, but only the bell itself can leave a wake.
+    let fan=0
+    if(!s.bond && id!=null && player.exploring && v?.lengthSq()>.01){
+      const ahead=Math.min(1.7,-toBell.dot(v)/v.lengthSq())
+      if(ahead>0){
+        const closest=tip.copy(toBell).addScaledVector(v,ahead).length()
+        fan=1-smooth(closest,core-.6,core+1)
+      }
+    }
+    s.approach+=(fan-s.approach)*(1-Math.exp(-dt*7))
     if(!s.bond){
       const touch=id!=null && s.size>.1 && (player.exploring||player.catch) &&
-        distance<=.56*s.size+player.radius
+        distance<=core
       if(s.guest!==id)s.brush=0
       if(touch){
         if(!s.brush){
           s.guest=id
           s.side.copy(toBell)
-          const v=player.velocity
           if(v?.lengthSq()>.01)s.side.projectOnPlane(v)
           // A pass straight through the heart has no preferred side.
           if(s.side.lengthSq()<.01){
@@ -115,7 +126,7 @@ window.createBloomField=function(THREE,worldSeed=17){
       // fill the same reservoir that migrating swimmers can empty.
       const intake=voice*(1-s.gene)+low*s.gene
       const other=voice*s.gene+low*(1-s.gene)
-      if(music.reset||music.reduced)s.brush=0
+      if(music.reset||music.reduced)s.brush=s.approach=0
       else if(dt>0 && music.playing!==false){
         const distance=toBell.subVectors(pilot,s.position).length()
         divide(s,player,distance,stroke,other,dt)

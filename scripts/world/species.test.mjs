@@ -155,6 +155,22 @@ function joined({rings}){
   }
   return true
 }
+test("the young share their parent's markings before the last fins or fork have grown",()=>{
+  const rig=scene()
+  const organs=a=>a.rings.slice(1).map(r=>r.part)
+  for(const origin of districts){
+    const g=rig.step(origin,0,0)
+    const adult=animal(g), child=animal(g,7)
+    // Same detail, before any release. A shortened adult or a different
+    // stroke still has exactly the same appendages and fails this check.
+    assert.equal(child.ink,adult.ink)
+    assert.ok(joined(child))
+    const buds=organs(child)
+    assert.ok(buds.length<organs(adult).length)
+    assert.ok(buds.includes(1)&&buds.includes(2))
+  }
+})
+
 test("a close pass finds the roots inside the body throughout the stroke",()=>{
   const rig=scene()
   for(const [i,origin] of districts.entries()){
