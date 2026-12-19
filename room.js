@@ -153,8 +153,10 @@ function createRoom({ app, dir, current, trackInfo, now = Date.now }) {
   }
 
   function react(body, t) {
-    const { listener, id, startedAt, kind } = body || {};
+    const { listener, id, startedAt, kind, clientAction } = body || {};
     if (typeof listener!=="string" || !LISTENER.test(listener) || !KINDS.has(kind) || typeof id!=="string" || !TRACK.test(id) || !Number.isFinite(startedAt))
+      return { status: 400, error: "invalid reaction" };
+    if (clientAction !== undefined && (typeof clientAction !== "string" || !/^[a-f0-9]{32}$/.test(clientAction)))
       return { status: 400, error: "invalid reaction" };
     sweep(t);
     const peer = peers.get(listener);
@@ -183,7 +185,9 @@ function createRoom({ app, dir, current, trackInfo, now = Date.now }) {
     if (group) burst.waved = true;
 
     bump(id, second, kind, t);
-    const event = { seq: ++seq, id, startedAt: live.startedAt, second, kind, group };
+    // This per-press value only joins an optimistic spark to its live echo. It is never part of the saved song reaction.
+    const event = { seq: ++seq, id, startedAt: live.startedAt, second, kind, group,
+      ...(clientAction === undefined ? {} : {clientAction}) };
     if (peer.country) event.country = peer.country;
     peer.done.set(slot, event);
     publish(event);

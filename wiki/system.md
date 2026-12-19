@@ -31,6 +31,8 @@ Direction uses the nearest trustworthy bar start within reach, then a nearby bea
 
 The score can also carry absolute levels for the same kick, low, presence and air bands the page hears live. They are different from the older bass and air shares. The band readings use the recording’s own sounding range and keep nearly flat bands nearly still. The separate band measurement cannot change the original score lanes. If it is missing or invalid, the other readings still work. The default patch takes the mood's bass, air and loudness from the score first, so each follows the song's own range. It places them in the range the live signal covers, because the bodies were tuned there, and falls back to the live sound when the score lacks them. The mid band and the slow level still come from the live sound. The busy patch keeps the live sound first throughout.
 
+The hand announces an act with one event. A [single table](../public/answer.js) chooses its sound and touch. The touch sound goes to the speakers without passing through the music analyser.
+
 ## Three kinds of time
 
 1. **Recording time** is the position in the audio. It places a cue. A pause freezes it. A seek evaluates the destination directly and never replays what was skipped.

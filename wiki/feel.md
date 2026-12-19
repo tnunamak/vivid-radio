@@ -52,6 +52,8 @@ An act that matters is confirmed in two channels on the same frame, and one of t
 
 Ask: does each act have its sight and its sound on one frame? Is the largest answer kept for the largest act? Can a viewer still see what caused it?
 
+The [answer table](../public/answer.js) and its [test](../scripts/world/answer.test.mjs) keep the sound and touch in proportion.
+
 > Evidence. One action game in four versions, from no added feedback to extreme: "both None and Extreme amounts of juiciness lead to significantly decreased play time, significantly decreased player experience, significantly decreased intrinsic motivation, and significantly decreased performance relative to both Medium and High" (Kao 2020, 3,018 people). In a second study, louder feedback lowered the feeling of competence, and feedback tied to success helped (Kao 2024, 1,699 people, registered in advance). Added effects reliably made two games look better and only sometimes made players feel more able (Hicks 2019, 72 people). A maker calls sound "the most cost effective thing you can add" and shows two discs that seem to bounce only when a sound plays at their contact (Purho 2012). Strength: one large study and one registered study for the amount. Both used action games. That the calm versions carry over is an inference from what makers of calm games do.
 
 ## The toy first

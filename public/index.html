@@ -576,6 +576,7 @@
   #airTV[hidden]{display:none}
   #console #castStatus a{color:var(--sand);text-decoration:underline}
   #airTV{width:100%;aspect-ratio:16/9}
+  #skipBtn[data-pressed], #panelSkip[data-pressed] { opacity: .7; transform: scale(.98); }
 </style>
 <link rel="stylesheet" href="/player.css?v=25">
 <link rel="stylesheet" href="/library.css">
@@ -880,11 +881,16 @@ function jellySprite(color, size) {
 let hero = null, smalls = [];
 const sunk = [];
 let bass = 0, analyser = null, freqData = null, sr = 44100;
+let audioContext = null, hasAudioGesture = false;
+for (const type of ["pointerdown", "keydown", "click"]) {
+  window.addEventListener(type, event => { if(event.isTrusted) hasAudioGesture = true; }, true);
+}
 const bands = { kick: 0, low: 0, pres: 0, air: 0 };
 function ensureAnalyser() {
-  if (analyser) return;
+  if (audioContext) return audioContext;
+  if (!hasAudioGesture && !navigator.userActivation?.hasBeenActive) return null;
   try {
-    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const ac = audioContext = new (window.AudioContext || window.webkitAudioContext)();
     const src = ac.createMediaElementSource(audio);
     analyser = ac.createAnalyser();
     analyser.fftSize = 2048;
@@ -893,6 +899,7 @@ function ensureAnalyser() {
     freqData = new Uint8Array(analyser.frequencyBinCount);
     src.connect(analyser); analyser.connect(ac.destination);
   } catch { /* idle breathing only */ }
+  return audioContext;
 }
 
 function syncCreatures(state) {
@@ -1150,9 +1157,10 @@ function render(state) {
     const lb = $("likeBtn");
     lb.hidden = false;
     $("likeCount").textContent = (state.likes && state.likes[cur.id]) || "";
-    lb.classList.toggle("liked", liked.has(cur.id));
-    lb.setAttribute("aria-pressed", String(liked.has(cur.id)));
-    lb.setAttribute("aria-label",liked.has(cur.id)?"Unlike this song":"Like this song");
+    const isHeartShown=heartShown(cur.id);
+    lb.classList.toggle("liked",isHeartShown);
+    lb.setAttribute("aria-pressed",String(isHeartShown));
+    lb.setAttribute("aria-label",isHeartShown?"Unlike this song":"Like this song");
     lb.disabled = heartPending.has(cur.id);
     lb.onclick = () => like(cur.id);
   } else {
@@ -1619,8 +1627,10 @@ function renderQueue(tracks) {
     row.querySelector(".t span").textContent=(t.encore?"Encore · ":t.reserve?"Backup · ":"")+(t.tags||"");
     const heart=row.querySelector("button");
     heart.textContent="♥ "+(state.likes[t.id]||0);
-    heart.setAttribute("aria-label",liked.has(t.id)?"Unlike this song":"Like this song");
-    heart.setAttribute("aria-pressed",String(liked.has(t.id)));
+    const isHeartShown=heartShown(t.id);
+    heart.setAttribute("aria-label",isHeartShown?"Unlike this song":"Like this song");
+    heart.setAttribute("aria-pressed",String(isHeartShown));
+    heart.disabled=heartPending.has(t.id);
     heart.onclick=()=>like(t.id);
     row.lastChild.onclick=()=>openDetail(t);
     el.append(row);
@@ -2101,12 +2111,18 @@ window.addEventListener("keydown", (e) => {
   $("playBtn").click();
 });
 
+let skipPending=false;
 $("panelSkip").onclick = () => $("skipBtn").click();
 $("skipBtn").onclick = async () => {
+  if(skipPending)return;
   if (mode === "archive") { setMode("live"); return; }
   if (!state?.current || !state.queue.length) return jamToast("No next song is ready yet.");
   if (audio.muted || !wantsAudio) return jamToast("Listen live to skip.");
   const {id, startedAt} = state.current;
+  const buttons=[$("panelSkip"),$("skipBtn")];
+  const wasDisabled=buttons.map(button=>button.disabled);
+  skipPending=true;
+  for(const button of buttons){button.dataset.pressed="true";button.disabled=true;}
   try {
     const r = await fetch("/api/skip", {method:"POST", headers:{"Content-Type":"application/json"},
       body:JSON.stringify({id,startedAt,listener})});
@@ -2117,6 +2133,11 @@ $("skipBtn").onclick = async () => {
     else if (v.retryInSec) jamToast("Vote counted. Skip alone again in " + v.retryInSec + "s.");
     else jamToast(v.votes+" of "+v.needed+" votes to skip");
   } catch { jamToast("Couldn’t send your skip. Try again."); }
+  finally {
+    skipPending=false;
+    for(const [i,button] of buttons.entries()){delete button.dataset.pressed;button.disabled=wasDisabled[i];}
+    if(state)render(state);
+  }
   fetchState();
 };
 
@@ -2187,8 +2208,9 @@ function renderUpNext(st, privatePlay) {
   hint.hidden = btn.hidden || room.listeners <= 1;
   if (!btn.hidden) {
     const ready = q.length > 0;
-    btn.disabled = !ready || (!immediate && room.voted && room.votes < room.needed);
-    btn.textContent = !ready ? "No next song ready yet" : immediate ? "Skip this song" : btn.disabled ? "Voted to skip" : "Vote to skip";
+    const voted=!immediate && room.voted && room.votes < room.needed;
+    btn.disabled = skipPending || !ready || voted;
+    btn.textContent = !ready ? "No next song ready yet" : immediate ? "Skip this song" : voted ? "Voted to skip" : "Vote to skip";
     hint.textContent = immediate ? "Skips for both listeners." : room.retryInSec
       ? "You can skip alone again in " + room.retryInSec + "s. Both listeners can skip together now."
       : room.votes + " of " + room.needed + " votes to skip for everyone.";
@@ -2284,7 +2306,8 @@ $("sheet").addEventListener("click", e => { if (e.target === $("sheet")) $("shee
 $("moment").addEventListener("click", e => { if (e.target === $("moment") && outside(e, $("moment"))) $("closeMoment").click(); });
 function outside(e, el) { const r = el.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; }
 
-const heartPending=new Set();
+const heartPending=new Map();
+const heartShown=id=>heartPending.get(id)??liked.has(id);
 let heartVersion=0;
 const linkedHearts=(async()=>{
   if(LS.get("linkedHearts",false))return true;
@@ -2301,7 +2324,8 @@ function like(id){return window.jamHeart({id}, !liked.has(id));}
 window.jamReplay=(track,start=0)=>{setConsole(false);playArchive(track,start);};
 window.jamHeart=async function({id},on){
   if(heartPending.has(id))return false;
-  heartPending.add(id);
+  heartPending.set(id,on);
+  if(state)render(state);
   try{
     const r=await fetch("/api/likes",{method:"POST",headers:{"Content-Type":"application/json","X-Jam-Listener":listener},
       body:JSON.stringify({id,liked:on})});
@@ -2495,18 +2519,26 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 </dialog>
 <div id="rising" aria-hidden="true"></div>
 <script src="/library.js"></script>
-<script src="/crowd.js"></script>
+<script src="/answer.js?v=53"></script>
+<script>
+window.jamAnswer?.install({
+  target: window, getContext: ensureAnalyser, state: () => ({volume: audio.volume, muted: audio.muted}),
+  prefs: LS, search: location.search, nav: navigator,
+  canResume: () => navigator.userActivation?.isActive ?? hasAudioGesture,
+});
+</script>
+<script src="/crowd.js?v=53"></script>
 <script src="/moments.js?v=45"></script>
 <script src="/vendor/three-160.min.js"></script>
 <script src="/orrery.js?v=52"></script>
 <script src="/palace.js?v=52"></script>
-<script src="/travelling-light.js?v=52"></script>
-<script src="/pollinator.js?v=52"></script>
-<script src="/arbor.js?v=52"></script>
-<script src="/cetacean.js?v=52"></script>
+<script src="/travelling-light.js?v=53"></script>
+<script src="/pollinator.js?v=53"></script>
+<script src="/arbor.js?v=53"></script>
+<script src="/cetacean.js?v=53"></script>
 <script src="/section-timeline.js?v=52"></script>
 <script src="/weather.js?v=52"></script>
-<script src="/world-clock.js?v=52"></script>
+<script src="/world-clock.js?v=53"></script>
 <script src="/rhythm.js?v=52"></script>
 <script src="/swimmers.js?v=52"></script>
 <script src="/shoal.js?v=31"></script>
@@ -2515,17 +2547,17 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 <script src="/anemone.js?v=52"></script>
 <script src="/choir.js?v=52"></script>
 <script src="/crossing.js?v=34"></script>
-<script src="/migration.js?v=52"></script>
+<script src="/migration.js?v=53"></script>
 <script src="/pilot.js?v=52"></script>
-<script src="/voyage.js?v=52"></script>
+<script src="/voyage.js?v=53"></script>
 <script src="/jellyfish.js?v=52"></script>
-<script src="/look.js"></script>
+<script src="/look.js?v=53"></script>
 <script src="/chase.js?v=52"></script>
 <script src="/orchard-sky.js?v=39"></script>
 <script src="/orchard-tree.js?v=39"></script>
 <script src="/orchard-life.js?v=39"></script>
-<script src="/orchard.js?v=52"></script>
-<script src="/world.js?v=52"></script>
+<script src="/orchard.js?v=53"></script>
+<script src="/world.js?v=53"></script>
 <script>
 async function startWorld() {
   if (new URLSearchParams(location.search).get("world") === "orchard") {

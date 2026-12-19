@@ -6,7 +6,8 @@
   const dialog=$("roomDialog"),tray=$("reactions"),rail=$("momentRail");
   const reduced=matchMedia("(prefers-reduced-motion: reduce)");
   let stream,airing="",moments=[],lastRail="",lastEvent=0;
-  const seen=new Set();
+  const seen=new Set(),ownActions=new Map();
+  const reactionHistory=180;
   function flag(code){
     return /^[A-Z]{2}$/.test(code)?String.fromCodePoint(...Array.from(code,c=>127397+c.charCodeAt(0))):"";
   }
@@ -70,17 +71,19 @@
     }
     refreshDialog();
   }
-  function receive(e){
+  function receive(e,ownReply=false){
     if(!icons[e.kind] || mode!=="live" || e.id!==state?.current?.id || e.startedAt!==state.current.startedAt)return;
     const key=[e.seq,e.second,e.kind].join("/");
     if(seen.has(key))return;
     seen.add(key);
-    if(seen.size>180)seen.delete(seen.values().next().value);
+    if(seen.size>reactionHistory)seen.delete(seen.values().next().value);
     const m=moments.find(m=>m.second===e.second && m.kind===e.kind);
     if(m)m.count++;
     else moments.push({second:e.second,kind:e.kind,count:1});
     drawRail();
-    floatReaction(e);
+    const local=ownActions.get(e.clientAction);
+    if(!ownReply && !(local && e.id===local.id && e.startedAt===local.startedAt && e.kind===local.kind))
+      floatReaction(e);
   }
   let replaySecond=-1;
   audio.addEventListener("timeupdate",()=>{
@@ -90,10 +93,12 @@
     replaySecond=second;
     for(const m of moments)if(m.second===second)floatReaction(m);
   });
-  function floatReaction(e){
-    const now=performance.now();
-    if(now-lastEvent<170 && !e.group)return;
-    lastEvent=now;
+  function floatReaction(e,immediate=false){
+    if(!immediate) {
+      const now=performance.now();
+      if(now-lastEvent<170 && !e.group)return;
+      lastEvent=now;
+    }
     const spark=document.createElement("span");
     spark.textContent=icons[e.kind]+flag(e.country);
     spark.style.setProperty("--drift",(Math.random()*65-46)+"px");
@@ -106,13 +111,28 @@
   for(const [kind,symbol] of Object.entries(icons)){
     const b=document.createElement("button");
     b.textContent=symbol;b.setAttribute("aria-label",labels[kind]);
-    b.onclick=async()=>{
+    b.onclick=async e=>{
       closeTray();
+      if(mode!=="live" || !state?.current) {jamToast("Join live to react to this song");return;}
       const {id,startedAt}=state.current;
+      let clientAction;
+      try {
+        const random=window.crypto?.getRandomValues(new Uint8Array(16));
+        if(random) clientAction=Array.from(random,b=>b.toString(16).padStart(2,"0")).join("");
+      } catch { /* On a restricted page the POST still de-duplicates its own response. */ }
+      if(clientAction) {
+        ownActions.set(clientAction,{id,startedAt,kind});
+        if(ownActions.size>reactionHistory)ownActions.delete(ownActions.keys().next().value);
+      }
+      floatReaction({kind},true);
+      const fromKey=e?.detail===0;
+      const pointer=fromKey?"key":(["touch","pen","mouse"].includes(e?.pointerType)?e.pointerType:"mouse");
+      window.dispatchEvent(new CustomEvent("jam:act",{detail:{kind:"tap",weight:.3,ok:true,pointer,
+        x:fromKey?null:e?.clientX??null,y:fromKey?null:e?.clientY??null}}));
       try{
-        const r=await fetch("/api/reactions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({listener,id,startedAt,kind})});
+        const r=await fetch("/api/reactions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({listener,id,startedAt,kind,clientAction})});
         if(!r.ok){jamToast(r.status===429?"Give it a beat":"Join live to react to this song");return;}
-        receive(await r.json());
+        receive(await r.json(),true);
       }catch{jamToast("Couldn’t send that reaction.");}
     };
     tray.append(b);
