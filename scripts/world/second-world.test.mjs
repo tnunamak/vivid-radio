@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import test from "node:test"
 import {DRIVES, PATCHES} from "../../runtime/world/core/patch.mjs"
-import {blank,check,play} from "../../runtime/world/core/table.mjs"
+import {SOURCES,blank,check,play} from "../../runtime/world/core/table.mjs"
 import {reader} from "../../runtime/world/core/reading.mjs"
 import {score} from "../../runtime/world/core/score.mjs"
 
@@ -144,4 +144,23 @@ test("a body that appears part way through a song joins in step and disturbs not
       }
     }
   }
+})
+
+test("a rule that knows only a source's kind, part and rung can link a body to any of them",()=>{
+  // The rule never reads a source's name. It asks for a part of the music at a rung and takes what is there.
+  const offered=Object.entries(SOURCES).map(([name,{kind,part,rung}])=>({name,kind,part,rung}))
+  const wants=new Map()
+  for(const s of offered)wants.set(s.part+"/"+s.rung+"/"+s.kind,[...(wants.get(s.part+"/"+s.rung+"/"+s.kind)??[]),s.name])
+  for(const part of ["pulse","low","line","voice","air","song"])
+    assert.ok(offered.some(s=>s.part===part),"nothing offers the "+part)
+  let index=0
+  for(const [want,from] of wants){
+    const kind=want.split("/")[2], id="asked."+index++
+    const drives={[id]:{kind,rest:0,channel:"motion"}}
+    const row=kind==="cycle"?{drive:id,from,sizes:["tap"],spread:"unison",land:.28,pull:16}:{drive:id,from}
+    const step=play(check([row],drives),drives), frame=blank(drives)
+    for(let i=0;i<300;i++){const s=2+i*dt;step(read(s*1000),live(s,i===0),dt,frame,null,null,moving(s*1000))}
+    for(const value of Object.values(frame[id]))if(typeof value==="number")assert.ok(!Number.isNaN(value),want)
+  }
+  assert.ok(wants.size>=15)
 })
