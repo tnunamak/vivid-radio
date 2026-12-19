@@ -38,7 +38,7 @@ export const DRIVES=Object.freeze({
   "shoal.breath":declare("cycle","motion",{direct:true}), "motes.stir":declare("level","motion",{direct:true}), "lead.height":declare("level","motion",{direct:true}),
   "soloist.arrive":declare("event","motion",{pulse:true,reportsPart:true}), "soloist.swell":declare("level","motion"),
   "company.presence":Object.freeze({...declare("level","motion",{direct:true}),rest:1}), "place.turn":declare("event","motion"),
-  "company.rise":declare("event","motion"),
+  "company.rise":declare("event","motion"), "company.heartbeat":declare("level","motion",{pulse:true}),
   "company.drive":Object.freeze({...declare("level","colour",{direct:true}),rest:.5}), "company.tone":Object.freeze({...declare("level","colour",{direct:true}),rest:.5}),
   "migration.spacing":declare("level","motion",{direct:true}), "rest.duck":declare("level","motion",{duckModulator:true})
 })
@@ -54,6 +54,8 @@ const company=[
   {drive:"company.presence",from:["presence"]},
   {drive:"place.turn",from:["place"]},
   {drive:"company.rise",from:["rise"]},
+  // The kick on the beat pushes the frame at once and lets go before the next one.
+  {drive:"company.heartbeat",from:["heartbeat"],decay:7},
   {drive:"company.drive",from:["song.drive"]},{drive:"company.tone",from:["song.tone"]}
 ]
 const landmarks=["palace","orrery","arbor","cetacean","pollinator"] as const

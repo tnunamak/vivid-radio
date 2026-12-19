@@ -1100,7 +1100,10 @@ async function mountWorld(player, host = {}) {
     if(rise.fresh){flareSong=tickRecording;flareCount=rise.count;}
     const heard=!reduced&&rise.source!=null&&rise.since>=0&&flareSong===tickRecording&&flareCount===rise.count;
     const bloom=heard ? rise.strength*Math.exp(-rise.since/600) : 0;
-    const fov=58+(manualView ? 0 : (intent?.lens ?? 0)-5*(1-fill)+3*bloom);
+    // The kick on the beat pushes the whole frame in at once and lets it settle before the next one.
+    // A full-strength kick in the hardest-driving song narrows the lens by this many degrees.
+    const HEART_PUSH=1.8, heartbeat=music.drives["company.heartbeat"].value;
+    const fov=58+(manualView ? 0 : (intent?.lens ?? 0)-5*(1-fill)+3*bloom-HEART_PUSH*heartbeat);
     if (camera.fov!==fov) {
       camera.fov=fov;
       camera.updateProjectionMatrix();

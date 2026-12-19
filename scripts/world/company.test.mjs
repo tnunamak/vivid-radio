@@ -6,7 +6,8 @@ import {runInNewContext} from "node:vm"
 import sections from "../../public/section-timeline.js"
 import {reader} from "../../runtime/world/core/reading.mjs"
 import {blank,check,DEFAULT,DRIVES,LEGACY,SOURCES,UNISON,play} from "../../runtime/world/core/patch.mjs"
-import {cast,fallsOf,risesOf} from "../../runtime/world/core/cast.mjs"
+import {cast,fallsOf,heartbeatOf,risesOf} from "../../runtime/world/core/cast.mjs"
+import {temper} from "../../runtime/world/core/temper.mjs"
 import {performanceReport} from "./performance.mjs"
 
 const durationMs=24000, recording="a".repeat(64)
@@ -20,7 +21,7 @@ const bind=(sheet,timings,places)=>{
   const read=reader(sheet), observe=cast(sheet,timings,places)
   return t=>observe(t,read(t))
 }
-const existing=Object.keys(DRIVES).filter(id=>!["soloist.arrive","soloist.swell","company.presence","place.turn","company.rise","company.drive","company.tone"].includes(id))
+const existing=Object.keys(DRIVES).filter(id=>!["soloist.arrive","soloist.swell","company.presence","place.turn","company.rise","company.heartbeat","company.drive","company.tone"].includes(id))
 test("old DEFAULT drives match the exact base across a played recording without a peak",()=>{
   const sheet=input(), read=reader(sheet), at=bind(sheet), out=blank(), step=play(DEFAULT)
   const hash=createHash("sha256")
@@ -577,4 +578,117 @@ test("only presence changes the light of the frame, and the slow contour only co
   const dark=lightOwners(world.replace("vec3(.856,1.010,1.329)","vec3(.67,.79,1.04)"),voyage)
   assert.ok(Math.abs(dark.tints[0]-1)>.2)
   assert.equal(lightOwners(world,voyage.replace("function compose(camera,target,flow,fill=1)","function compose(camera,target,arc,flow,fill=1)")).framed,false)
+})
+
+// One mark for each tapped beat: zero is a beat with no low hit, and any other number is the strength of the hit on it.
+// The hit lands a few milliseconds after its tap, as a measured one does.
+const beating=(marks,raw=Array(48).fill(210))=>{
+  const at=[],strength=[]
+  marks.forEach((mark,i)=>{if(mark){at.push(taps[i]+8);strength.push(mark)}})
+  return {...input(at,raw),hits:{low:{at,strength},mid:{at:[],strength:[]}}}
+}
+test("the heartbeat is the low hit on the tapped beat: a short hole is carried, a long one and a silence rest",()=>{
+  // Eight kicks, two empty beats, six kicks, three empty beats, five kicks, two empty beats in a silence, the rest kicked.
+  const marks=[...run(8,200),0,0,...run(6,200),0,0,0,...run(5,200),0,0,...run(22,200)]
+  const raw=Array(48).fill(210); raw[24]=raw[25]=0
+  const beats=heartbeatOf(beating(marks,raw)), at=beats.map(b=>b.at)
+  // A kick is dated by the hit, a carried beat by the tap.
+  assert.deepEqual(at.slice(0,11),[8,508,1008,1508,2008,2508,3008,3508,4000,4500,5008])
+  assert.deepEqual(beats.slice(7,11).map(b=>b.carried),[false,true,true,false])
+  assert.ok(beats.slice(8,10).every(b=>Math.abs(b.strength-.5*200/255)<1e-9))
+  assert.ok(beats.filter(b=>!b.carried).every(b=>Math.abs(b.strength-200/255)<1e-9))
+  // Three empty beats are a rest, and so are two in a silence.
+  for(const tap of [16,17,18,24,25])assert.ok(at.every(t=>Math.abs(t-taps[tap])>100),"tap "+tap)
+  assert.equal(beats.filter(b=>b.carried).length,2)
+  // A low hit between two beats is not a heartbeat, nor is one more than a twentieth of a second from its beat.
+  const off=beating(run(48,0))
+  off.hits.low={at:[250,1060,1540,2000],strength:[255,255,255,255]}
+  assert.deepEqual(heartbeatOf(off).map(b=>b.at),[1540,2000])
+  // No counted beat, or no measured hits: no heartbeat, and the cast says so.
+  const {pulse:_p,...free}=beating(marks), {hits:_h,...unheard}=beating(marks)
+  assert.deepEqual(heartbeatOf(free),[])
+  assert.deepEqual(heartbeatOf(unheard),[])
+  assert.equal(bind(unheard)(3000).heartbeat,null)
+})
+test("a beat keeps half of its own strength and takes half from the beats around it, and a change of level stays sharp",()=>{
+  const one=heartbeatOf(beating([...run(4,100),250,...run(43,100)]))
+  assert.ok(Math.abs(one[4].strength-(250+100)/2/255)<1e-9)
+  assert.ok(Math.abs(one[3].strength-100/255)<1e-9)
+  // Three beats in a row at a new strength are a level of their own.
+  const three=heartbeatOf(beating([...run(4,100),...run(3,250),...run(41,100)]))
+  assert.ok(Math.abs(three[5].strength-250/255)<1e-9)
+  // A soft kick that becomes a full one: the last soft beat is still soft and the first full one is full.
+  const step=heartbeatOf(beating([...run(16,40),...run(32,240)]))
+  assert.ok(Math.abs(step[15].strength-40/255)<1e-9)
+  assert.ok(Math.abs(step[16].strength-240/255)<1e-9)
+})
+test("the heartbeat reaches the frame sized by the song's drive, lets go before the next beat and follows the recording",()=>{
+  const sheet=beating([...run(16,255),...run(8,0),...run(24,255)]), read=reader(sheet), at=bind(sheet)
+  const drive=temper(sheet).drive
+  assert.ok(drive>0&&drive<1)
+  const out=blank(), step=play(DEFAULT)
+  const value=ms=>{step(read(ms),live(ms),1/60,out,null,null,at(ms));return out["company.heartbeat"].value}
+  // Just after the kick it is the song's drive, and it has let go by the next one.
+  assert.ok(Math.abs(value(2009)-drive*Math.exp(-7*.001))<1e-6)
+  assert.ok(Math.abs(value(2208)-drive*Math.exp(-7*.2))<1e-6)
+  assert.ok(value(2500)<.04*drive)
+  // The kick drops out for eight beats: nothing pushes. It comes back with the first kick, at once.
+  for(const ms of [9000,10000,11900,12007])assert.ok(value(ms)<.005,String(ms))
+  assert.ok(Math.abs(value(12009)-drive*Math.exp(-7*.001))<1e-6)
+  // A seek back gives what that moment gave the first time.
+  assert.ok(Math.abs(value(2208)-drive*Math.exp(-7*.2))<1e-6)
+  assert.equal(out["company.heartbeat"].source,"heartbeat")
+  // An arrangement without the company leaves it at rest, and so does a song with no kick on its beat.
+  const plain=blank(), old=play(UNISON)
+  old(read(2009),live(2009),1/60,plain,null,null,at(2009))
+  assert.equal(plain["company.heartbeat"].value,0)
+  const still=beating(run(48,0)), quiet=blank(), again=play(DEFAULT)
+  again(reader(still)(2009),live(2009),1/60,quiet,null,null,bind(still)(2009))
+  assert.equal(quiet["company.heartbeat"].value,0)
+})
+test("across seeds a heartbeat is a low hit on a beat or a carried beat between two, in order and never in silence",()=>{
+  let seed=11
+  const random=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
+  let kicked=0,carried=0,rests=0
+  for(let song=0;song<200;song++){
+    const marks=[],raw=[]
+    while(marks.length<48)marks.push(...run(1+Math.floor(random()*6),random()<.4?0:1+Math.floor(random()*255)))
+    while(raw.length<48)raw.push(...run(1+Math.floor(random()*10),random()<.15?0:210))
+    marks.length=raw.length=48
+    const sheet=beating(marks,raw), beats=heartbeatOf(sheet), low=sheet.hits.low.at
+    for(let i=0;i<beats.length;i++){
+      const b=beats[i]
+      assert.ok(b.strength>0&&b.strength<=1)
+      if(i)assert.ok(b.at-beats[i-1].at>=400,"song "+song)
+      if(!b.carried){kicked++;assert.ok(low.includes(b.at));continue}
+      carried++
+      const tap=taps.indexOf(b.at)
+      assert.ok(tap>0&&marks[tap]===0&&raw[tap]>0,"song "+song)
+      // Carried only inside a hole of one or two beats with a kick on each side.
+      const before=marks.slice(0,tap).map(Boolean).lastIndexOf(true), after=marks.findIndex((m,j)=>j>tap&&m)
+      assert.ok(before>=0&&after>0&&after-before-1<=2,"song "+song)
+    }
+    rests+=marks.filter((m,i)=>!m&&beats.every(b=>b.at!==taps[i])).length
+    const at=bind(sheet)
+    for(let t=0;t<24000;t+=331){
+      const beat=at(t).heartbeat
+      assert.ok(beat===null||beat.last>=0&&beat.last<=1&&beat.next>=0&&beat.next<=1)
+    }
+  }
+  assert.ok(kicked>1000&&carried>100&&rests>500,[kicked,carried,rests].join(" "))
+})
+
+// The push belongs to the lens the song moves. A camera in the listener's hand is theirs.
+const heartPush=world=>{
+  const lens=world.match(/const fov=58\+\(manualView \? 0 : ([^;]*)\);/)?.[1]??""
+  return {inLens:lens.includes("-HEART_PUSH*heartbeat"),size:Number(world.match(/const HEART_PUSH=([\d.]+)/)?.[1]),
+    elsewhere:world.split("HEART_PUSH").length-1}
+}
+test("the heartbeat pushes the lens the song moves, by a bounded amount, and never a hand-held camera",()=>{
+  const world=readFileSync("public/world.js","utf8"), kept=heartPush(world)
+  assert.ok(kept.inLens)
+  assert.ok(kept.size>0&&kept.size<=2)
+  assert.equal(kept.elsewhere,2)
+  assert.equal(heartPush(world.replace("-HEART_PUSH*heartbeat);",")-HEART_PUSH*heartbeat;")).inLens,false)
+  assert.ok(heartPush(world.replace(/const HEART_PUSH=[\d.]+/,"const HEART_PUSH=6")).size>2)
 })

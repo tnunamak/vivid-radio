@@ -1,5 +1,5 @@
 import {ARC_LEVEL_DB_SPAN} from "./arc.mjs"
-import {liftCues,reader,steadyBars,upperBound,type Hit,type Near,type Reading} from "./reading.mjs"
+import {liftCues,reader,steadyBars,tapBeats,upperBound,type Hit,type Near,type Reading} from "./reading.mjs"
 import type {Score} from "./score.mjs"
 import {temper} from "./temper.mjs"
 
@@ -7,14 +7,51 @@ export type Lead="voice"|"pulse"|"line"|null
 type Timing=Readonly<{start:number,end:number,measured:boolean}>
 type Section=Readonly<{kind:string,start:number,end:number,lift:number}>
 export type Cast={lead:Lead,leadEvent:Hit|null,swell:number|null,presence:number|null,
-  place:Hit|null,placeKind:string|null,placeReturn:boolean,rise:Hit|null,
+  place:Hit|null,placeKind:string|null,placeReturn:boolean,rise:Hit|null,heartbeat:Hit|null,
   drive:number|null,tone:number|null}
-const blank=():Cast=>({lead:null,leadEvent:null,swell:null,presence:null,place:null,placeKind:null,placeReturn:false,rise:null,drive:null,tone:null})
+const blank=():Cast=>({lead:null,leadEvent:null,swell:null,presence:null,place:null,placeKind:null,placeReturn:false,rise:null,heartbeat:null,drive:null,tone:null})
 const unit=(n:number)=>Math.max(0,Math.min(1,n))
 const ease=(x:number)=>{const t=unit(x);return t*t*(3-2*t)}
 const slice=500, rise=600, release=500, hold=3000
 const knownLine=(t:Timing)=>t.measured===true&&Number.isFinite(t.start)&&Number.isFinite(t.end)&&t.end>t.start&&t.start>=0
 const event=(lane:Near,strength=1):Hit=>({...lane,last:lane.count?strength:0,next:Number.isFinite(lane.until)?strength:0})
+/** The dated event before a time and the one after it. */
+const around=(at:readonly number[],t:number,strength:(i:number)=>number):Hit=>{
+  const k=upperBound(at,t), since=k>0?(t-at[k-1]!)/1000:Infinity, until=k<at.length?(at[k]!-t)/1000:Infinity
+  return {since,until,phase:Number.isFinite(since+until)?unit(since/(since+until)):0,count:k,last:k>0?strength(k-1):0,next:k<at.length?strength(k):0}
+}
+
+export type Beat=Readonly<{at:number,strength:number,carried:boolean}>
+const KICK_REACH=50, CARRY_TAPS=2, CARRY=.5
+/** The song's heartbeat: the low hit that lands on a tapped beat, at its strength within this song. A beat or two
+ *  without one, between two that have one, is carried at half strength, so a running beat does not stumble.
+ *  A longer gap is a rest. So is a beat in silence. */
+export function heartbeatOf(sheet:Score):readonly Beat[]{
+  const {pulse,hits,arc}=sheet
+  if(!pulse||!hits)return []
+  const taps=tapBeats(pulse), {at,strength}=hits.low
+  const kicks=taps.map(t=>{
+    const i=upperBound(at,t), j=t-(at[i-1]??-Infinity)<=(at[i]??Infinity)-t?i-1:i, hit=at[j]
+    return hit!==undefined&&Math.abs(hit-t)<=KICK_REACH?{at:hit,strength:strength[j]!/255}:null
+  })
+  // The same kick measures stronger where a bass note lands with it. Half of each strength is the usual one around it.
+  const steady=kicks.map((kick,i)=>{
+    if(!kick)return 0
+    const near=kicks.slice(Math.max(0,i-2),i+3).flatMap(k=>k?[k.strength]:[]).sort((a,b)=>a-b)
+    return (kick.strength+(near[(near.length-1)>>1]!+near[near.length>>1]!)/2)/2
+  })
+  const sounds=(t:number)=>!arc?.length||arc[Math.min(arc.length-1,Math.floor(t/slice))]![0]>0
+  const beats:Beat[]=[]
+  let last=-1
+  kicks.forEach((kick,i)=>{
+    if(!kick)return
+    if(last>=0&&i-last-1<=CARRY_TAPS)for(let j=last+1;j<i;j++)
+      if(sounds(taps[j]!))beats.push({at:taps[j]!,strength:CARRY*Math.min(steady[last]!,steady[i]!),carried:true})
+    beats.push({at:kick.at,strength:steady[i]!,carried:false})
+    last=i
+  })
+  return beats
+}
 
 export type Rise=Readonly<{at:number,size:number,to:number}>
 /** `silence` is where the silence it falls into begins, or null when the music goes on at a lower level. */
@@ -299,6 +336,9 @@ export function cast(sheet:Score,timings:readonly Timing[]|undefined,sections:re
   }
   const rises=risesOf(sheet), riseStarts=rises.map(r=>r.at), character=temper(sheet)
   const falls=fallsOf(sheet)
+  // How hard the heartbeat lands is the song's drive. A song that cannot say is held in the middle.
+  const beats=heartbeatOf(sheet), beatAt=beats.map(b=>b.at), push=character.drive??.5
+  const riseSize=(i:number)=>rises[i]!.size, beatStrength=(i:number)=>beats[i]!.strength*push
   const presenceAt=breathe(levels(sheet.arc,3000,rises,falls),rises,falls), energyAt=levels(sheet.arc,2000,[],[])
   return (t,reading,out=blank())=>{
     if(!Number.isFinite(t)||t<0||t>=duration)return null
@@ -334,10 +374,8 @@ export function cast(sheet:Score,timings:readonly Timing[]|undefined,sections:re
     const since=p?(t-p.start)/1000:Infinity,until=n?(n.start-t)/1000:Infinity
     out.place=places.length?{since,until,phase:Number.isFinite(since+until)?unit(since/(since+until)):0,
       count:i,last:p?.lift??0,next:n?.lift??0}:null
-    const k=upperBound(riseStarts,t), was=rises[k-1], will=rises[k]
-    const landedFor=was?(t-was.at)/1000:Infinity, landsIn=will?(will.at-t)/1000:Infinity
-    out.rise=rises.length?{since:landedFor,until:landsIn,phase:Number.isFinite(landedFor+landsIn)?unit(landedFor/(landedFor+landsIn)):0,
-      count:k,last:was?.size??0,next:will?.size??0}:null
+    out.rise=rises.length?around(riseStarts,t,riseSize):null
+    out.heartbeat=beats.length?around(beatAt,t,beatStrength):null
     out.placeKind=p?.kind??null
     out.placeReturn=returns[i-1]??false
     return out

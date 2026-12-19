@@ -233,7 +233,7 @@ test("all drive objects are reused across live, prepared, absent, seek and sourc
 test("each shipped patch names only its chosen meanings and rests omitted ones",()=>{
   const newAccents=["jellyfish.bellBeat","migration.glowAccent","voyage.wakeAccent","voyage.wakeKick"]
   const additions=["lead.height","motes.stir","shoal.breath"]
-  const extended=["migration.spacing","rest.duck","company.presence","place.turn","company.rise","company.drive","company.tone","soloist.arrive","soloist.swell"]
+  const extended=["migration.spacing","rest.duck","company.presence","place.turn","company.rise","company.heartbeat","company.drive","company.tone","soloist.arrive","soloist.swell"]
   const omissions=new Map([[DEFAULT,newAccents],[CALM,[...newAccents,...additions]],
     [BUSY,["migration.spacing"]],[UNISON,[...additions,...extended]],[LEGACY,["stroke",...additions,...extended]]])
   for(const [table,missing] of omissions){
