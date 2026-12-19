@@ -9,6 +9,69 @@ const sheet={
   hits:{low:{at:beats,strength:beats.map(()=>210)},mid:{at:[2140,2920,3370,5540],strength:[18,36,51,12]}}
 }
 const sideFor=(cue,reach)=>cue.left.reach===reach?"left":"right"
+function passage(gaps){
+  let ms=0
+  const at=gaps.map(gap=>ms+=gap)
+  return {...sheet,durationMs:ms+1000,hits:{low:{at,strength:at.map(()=>200)},mid:{at:[],strength:[]}}}
+}
+
+test("the optional long pass reads the previous gap in playable accents and the ordinary school stays fixed",()=>{
+  const score=passage([1750,2499,2500,3499,3500,5100])
+  const plain=relay(score,"shelf"), tide=relay(score,"shelf",true)
+  assert.equal(plain.rules,2)
+  assert.equal(plain.spans,undefined)
+  assert.equal(tide.rules,3)
+  assert.ok(Object.isFrozen(tide.spans))
+  assert.deepEqual(tide.spans,[2,2,3,3,4,4])
+  assert.deepEqual(plain.ring,tide.ring)
+  assert.deepEqual(plain.times,tide.times)
+  for(const [i,at] of plain.times.entries()){
+    const a=plain.cue(plain.initial,at), b=tide.cue(tide.initial,at)
+    const near=sideFor(a,"near"), far=sideFor(a,"far")
+    assert.deepEqual(a[near],b[near])
+    assert.equal(plain.ring.indexOf(a[far].to),3)
+    assert.equal(tide.ring.indexOf(b[far].to),tide.spans[i])
+    assert.deepEqual(tide.stage(tide.initial,at-PREVIEW_MS-50).gather,b)
+    assert.deepEqual(tide.stage(tide.initial,at-600).cue,b)
+  }
+})
+
+test("identical first offers can require opposite openings to visit the same swimmer and get home",()=>{
+  const slow=relay(passage([3000,3000,3000,3000]),"shelf",true)
+  const close=relay(passage([3000,2200,2200,3000]),"shelf",true)
+  assert.deepEqual(slow.cue(slow.initial,3000),close.cue(close.initial,3000))
+  function openings(p){
+    const found=new Set()
+    function visit(s,i,first,called){
+      if(i===p.times.length)return
+      if(first)visit(s,i+1,first,called)
+      for(const side of ["left","right"]){
+        const next=p.press(s,p.times[i]+90,side,"key","practice")
+        const opening=first??next.last.cue[side].reach
+        if(next.carrier!=="lead")visit(next,i+1,opening,called||next.carrier===p.ring[4])
+        else if(called)found.add(opening)
+      }
+    }
+    visit(p.initial,0,null,false)
+    return [...found]
+  }
+  assert.deepEqual(openings(slow),["near"])
+  assert.deepEqual(openings(close),["far"])
+})
+
+test("a crossing can skip the sender and keep a distinct precision option as the current changes",()=>{
+  for(const first of [2100,3000,4000])for(const gap of [2100,3000,4000]){
+    const p=relay(passage([first,gap]),"shelf",true)
+    const state=run(p,["far"],0).state, at=p.times[1]
+    const crossed=p.cue(state,at), side=sideFor(crossed,"far")
+    const trimmed=p.trim(state,false), normal=p.cue(trimmed,at)
+    assert.equal(new Set(["lead",state.carrier,normal[side].to,crossed[side].to]).size,4)
+    assert.equal(p.stage(state,at-PREVIEW_MS-100).alternate,normal[side].to)
+    assert.equal(p.stage(trimmed,at-300).alternate,crossed[side].to)
+    assert.deepEqual(p.stage(state,at-300).cue,crossed)
+  }
+})
+
 test("a busy main thread does not move a trusted press across the beat",()=>{
   for(const lag of [0,17,249,250,251,293,299,359,408,499,500]){
     for(const rate of [.75,1,1.25,2])assert.equal(pressTimeMs(3400+lag*rate,lag,rate),3400)
