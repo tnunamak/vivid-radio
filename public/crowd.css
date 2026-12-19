@@ -7,7 +7,6 @@
 }
 #roomCount {position:fixed;right:18px;top:calc(env(safe-area-inset-top) + 65px);z-index:45;padding:8px 13px;font:550 12px/18px system-ui;max-width:49vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #roomCount::before {content:"";display:inline-block;width:6px;height:6px;background:#96f2d9;border-radius:50%;box-shadow:0 0 9px #7df7cc;margin:0 8px 2px 0}
-#remoteHome:has(#castRemote:not([hidden])) ~ #roomCount {top:calc(159px + env(safe-area-inset-top))}
 #crowdBar {display:flex;align-items:center;gap:10px;position:relative;margin:0 4px 16px}
 #nudge {display:flex;flex:1;min-width:0;align-items:center;padding:0 4px 0 15px;height:44px;margin:0}
 #nudge:focus-within {border-color:#9be9dd;background:#0b1524ed}

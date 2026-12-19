@@ -573,11 +573,11 @@
   .np-state:has(#modeChip:not([hidden])) {display:flex;position:absolute;bottom:calc(100% + 12px);left:4px}
   @media(max-width:360px){.shell .brandbar .brand{font-size:21px}.shell .brandbar{left:13px}}
   #console #tvBtn{width:100%;font-size:16px;min-height:46px}
-  #console #stopCast[hidden],#airTV[hidden]{display:none}
+  #airTV[hidden]{display:none}
   #console #castStatus a{color:var(--sand);text-decoration:underline}
   #airTV{width:100%;aspect-ratio:16/9}
 </style>
-<link rel="stylesheet" href="/player.css?v=24">
+<link rel="stylesheet" href="/player.css?v=25">
 <link rel="stylesheet" href="/library.css">
 <link rel="stylesheet" href="/crowd.css">
 </head>
@@ -592,24 +592,6 @@
     <span id="airTitle"></span></div>
 </div>
 <div class="shell">
-<div id="remoteHome">
-  <section id="castRemote" aria-label="Cast controls" hidden>
-    <div class="remote-name">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 8V4h18v15h-7M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h1"/></svg>
-      <span id="castDevice"></span>
-    </div>
-    <button id="stopCast" type="button">Stop casting</button>
-    <div class="remote-sound">
-      <button id="castMute" type="button" aria-label="Mute receiver" aria-pressed="false">
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="waves" d="M16 9q3 3 0 6M19 6q6 6 0 12"/><path class="silent" d="m16 10 5 5m0-5-5 5"/>
-        </svg>
-      </button>
-      <input id="castVolume" type="range" min="0" max="100" step="1" aria-label="Receiver volume">
-      <output id="castLevel" for="castVolume"></output>
-    </div>
-  </section>
-</div>
 <button id="options" aria-label="Listening options" title="Listening options">•••</button>
 
   <button id="roomCount" type="button" aria-haspopup="dialog" hidden></button>
@@ -748,10 +730,9 @@
         </script>
         <h2>Listening options</h2>
         <button class="ghost castbtn" id="tvBtn">Cast live TV</button>
-        <div id="remoteOptions"></div>
         <p id="castStatus" role="status">Music and visuals on your TV. You can also open <a href="/tv">TV mode</a> in a browser.</p>
         <video id="airTV" controls playsinline hidden></video>
-        <div class="utilities"><button class="ghost castbtn" id="castBtn" title="Cast to a TV or speaker" aria-label="cast to a TV or speaker"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8V5q0-1 1-1h16q1 0 1 1v14q0 1-1 1h-5M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.1"/></svg><span>Cast audio</span></button><button class="ghost" id="sleepBtn" title="Sleep timer: off" aria-label="sleep timer: off"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M19.8 15.2A8.9 8.9 0 0 1 8.9 3.5a9 9 0 1 0 10.9 11.7Z"/><path d="M17 3v5m-2.5-2.5h5"/></svg><span id="sleepLbl"></span><span>Sleep timer</span></button></div>
+        <div class="utilities"><button class="ghost castbtn" id="castBtn" title="Cast to a TV or speaker" aria-label="cast to a TV or speaker"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8V5q0-1 1-1h16q1 0 1 1v14q0 1-1 1h-5M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.1"/></svg><span id="castLabel">Cast audio</span></button><button class="ghost" id="sleepBtn" title="Sleep timer: off" aria-label="sleep timer: off"><svg width="24" height="24" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M19.8 15.2A8.9 8.9 0 0 1 8.9 3.5a9 9 0 1 0 10.9 11.7Z"/><path d="M17 3v5m-2.5-2.5h5"/></svg><span id="sleepLbl"></span><span>Sleep timer</span></button></div>
         <p>Sleep stops playback on this device after 30, 60 or 90 minutes. Tap again to change the time.</p>
         <button class="ghost" id="immerse">Hide player and watch</button>
         <p>Tap once to bring the player back.</p>
@@ -1782,58 +1763,20 @@ let castContext=null, castSession=null, castPlayer=null, castCtrl=null;
 let castKind="audio", castTrackId=null, castPending=null, castGeneration=0, castRequested=false;
 let lastCastSeek=0;
 const castStatus=message=>{ $("castStatus").textContent=message; };
-let volumeWrite=0;
-function syncReceiverVolume(){
-  if(!castSession || volumeWrite)return;
-  const volume=castSession.getVolume(), muted=castSession.isMute();
-  const available=Number.isFinite(volume) && volume>=0;
-  $("castVolume").disabled=!available;
-  $("castVolume").value=available?Math.round(volume*100):0;
-  $("castVolume").style.setProperty?.("--fill",$("castVolume").value+"%");
-  $("castLevel").textContent=available?$("castVolume").value+"%":"—";
-  $("castMute").setAttribute("aria-pressed",String(muted));
-  $("castMute").setAttribute("aria-label",muted?"Unmute receiver":"Mute receiver");
-}
-let volumeSerial=0;
-async function changeReceiverVolume(mute){
-  const session=castSession;
-  if(!session)return;
-  const id=volumeWrite=++volumeSerial;
-  try{
-    if(mute)await session.setMute(!session.isMute());
-    else{
-      const level=Number($("castVolume").value)/100;
-      $("castLevel").textContent=Math.round(level*100)+"%";
-      await session.setVolume(level);
-      if(volumeWrite===id && level>0 && session.isMute())await session.setMute(false);
-    }
-  }catch{
-    if(volumeWrite===id)jamToast("Use the receiver’s volume controls.");
-  }finally{
-    if(volumeWrite===id){volumeWrite=0;syncReceiverVolume();}
-  }
-}
-$("castVolume").oninput=()=>{$("castVolume").style.setProperty?.("--fill",$("castVolume").value+"%");changeReceiverVolume(false);};
-$("castMute").onclick=()=>changeReceiverVolume(true);
 function castUI(){
-  const remote=$("castRemote");
-  remote.hidden=!castSession && $("airTV").hidden;
-  $("castDevice").textContent=castSession?.getCastDevice()?.friendlyName || "AirPlay";
-  $("castRemote").classList.toggle("native-airplay",!castSession);
-  $("castVolume").disabled=!castSession;
-  $("castMute").disabled=!castSession;
-  if(castSession)syncReceiverVolume();
-  else $("castLevel").textContent="";
-  $("castBtn").classList.toggle("casting",!!castSession && castKind==="audio");
-  $("tvBtn").classList.toggle("casting",!!castSession && castKind==="tv");
+  const audioOut=!!castSession && castKind==="audio";
+  const tvOut=(!!castSession && castKind==="tv") || !$("airTV").hidden;
+  // Casting adds no controls. Each button names what it will do next.
+  $("castBtn").classList.toggle("casting",audioOut);
+  $("tvBtn").classList.toggle("casting",tvOut);
+  $("castLabel").textContent=audioOut?"Stop casting":"Cast audio";
+  $("tvBtn").textContent=tvOut?"Stop live TV":"Cast live TV";
+  $("volume").hidden=audioOut||tvOut;
   updatePlayBtn();
 }
 function releaseCast(message){
   ++castGeneration;
   const wasRemote=!!castCtrl;
-  volumeWrite=0;
-  if(castSession && cast.framework.SessionEventType?.VOLUME_CHANGED)
-    castSession.removeEventListener(cast.framework.SessionEventType.VOLUME_CHANGED,syncReceiverVolume);
   castSession=castPlayer=castCtrl=castPending=castTrackId=null;
   castRequested=false;
   castStatus(message);
@@ -1855,12 +1798,16 @@ function stopCast(message="Playing on this device"){
     if(wantsAudio && !slept)alignLive(true);
   }
   if(connected){
-    try{castContext.endSession(true);}
+    // Free this device whatever the receiver answers. A receiver that cannot
+    // be told stops when its song ends: only this page sends it the next one.
+    // The context's method is endCurrentSession; the session's is endSession.
+    try{castContext.endCurrentSession(true);}
     catch{
-      const problem="Couldn’t stop casting. Try again or use the device’s Cast menu.";
-      castStatus(problem);
-      jamToast(problem);
-      return;
+      try{connected.endSession(true);}
+      catch{
+        message="Stopped here. If the speaker still plays, stop it at the speaker.";
+        jamToast(message);
+      }
     }
   }
   if(castSession===connected)releaseCast(message);
@@ -1874,8 +1821,6 @@ function connectPlayer(){
     active.addEventListener(cast.framework.RemotePlayerEventType.IS_PAUSED_CHANGED,()=>{
       if(active===castCtrl)updatePlayBtn();
     });
-    if(cast.framework.SessionEventType?.VOLUME_CHANGED)
-      castSession.addEventListener(cast.framework.SessionEventType.VOLUME_CHANGED,syncReceiverVolume);
   }
   audio.pause();
   castUI();
@@ -1900,7 +1845,7 @@ function joinReceiver(session){
       fetchState();
     }
     connectPlayer();
-    castStatus("Connected · "+$("castDevice").textContent);
+    castStatus("Connected · "+(session.getCastDevice()?.friendlyName || "device"));
     return;
   }
   castUI();
@@ -1968,12 +1913,17 @@ async function castLoadCurrent(force){
     castTrackId=id;
     castPending=null;
     connectPlayer();
-    if(!$("console").hidden && $("remoteOptions").contains($("castRemote")))setConsole(false);
     castStatus((tv?"Live TV":"Audio")+" · "+device);
   }catch(e){
     if(generation!==castGeneration)return;
     const msg=tv?"TV didn’t start. Choose a video-capable TV or open /tv on it.":"Speaker didn’t start. Try Cast audio again.";
     console.warn("Cast playback failed",e?.message||e?.code);
+    castPending=null;
+    if(castCtrl && !tv){
+      // The speaker was playing. Keep it, and try again on the next station update.
+      castStatus("Reconnecting to the speaker…");
+      return;
+    }
     stopCast(msg);
     jamToast(msg);
   }
@@ -2002,6 +1952,7 @@ window.addEventListener("jam:cast-ready",readyCast);
 window.addEventListener("load",readyCast,{once:true});
 window.__castState=()=>({sdk:!!window.cast?.framework,session:!!castSession,kind:castKind,loading:!!castPending,playing:!!castCtrl});
 function chooseCast(kind){
+  if(!castSession && kind==="tv" && !$("airTV").hidden){stopCast();return;}
   if(castSession){
     if(castKind===kind && castCtrl){stopCast();return;}
     if(castKind===kind && castPending){stopCast("Connection canceled");return;}
@@ -2045,7 +1996,6 @@ function chooseCast(kind){
 }
 $("tvBtn").onclick=()=>chooseCast("tv");
 $("castBtn").onclick=()=>chooseCast("audio");
-$("stopCast").onclick=()=>stopCast();
 
 /* ------------------------------------------------------------ sleep timer */
 const SLEEPS = [0, 30, 60, 90];
@@ -2075,7 +2025,6 @@ function setConsole(open, restoreFocus = false, view = "live") {
   const drawer = $("console");
   drawer.hidden = !open;
   $("scrim").hidden = !open;
-  $(open && view==="options"?"remoteOptions":"remoteHome").append($("castRemote"));
   $("consoleTab").setAttribute("aria-expanded", String(open && view==="history"));
   if (restoreFocus) $("archiveBtn").focus({preventScroll:true});
   if (!open) return;
@@ -2518,7 +2467,6 @@ fetchState();
 setInterval(() => { if (joined && (wantsAudio || castSession) && !slept && mode === "live") fetchState(); }, 4000);
 setInterval(() => {
   if (mode === "live" && !audio.paused) alignLive(false);
-  if(castSession)syncReceiverVolume();
   /* drift on the receiver: correct by reloading at the server position,
      bounded to one correction per 30s so a disagreeing receiver clock
      cannot turn into a re-seek loop */

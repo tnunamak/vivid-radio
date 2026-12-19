@@ -554,73 +554,8 @@ body:is(.steering, .immersive) :is(.shell, #lensBtn) {
   }
 }
 
-/* One receiver panel moves into Listening options when the drawer opens. */
-#castRemote[hidden] { display:none }
-#castRemote {
-  display:grid;
-  grid-template-columns:minmax(0,1fr) auto;
-  align-items:center;
-  gap:0 10px;
-  padding:5px 12px 0;
-  background:#081225e8;
-  border:1px solid #b9dfef36;
-  border-radius:20px;
-  box-shadow:0 6px 24px #01061840;
-  color:#f9f7ef;
-  font:550 14px/1.2 system-ui;
-  pointer-events:auto;
-}
-#remoteHome #castRemote {
-  position:fixed;
-  top:calc(59px + env(safe-area-inset-top));
-  left:50%;
-  transform:translateX(-50%);
-  width:min(420px,calc(100vw - 28px));
-  z-index:46;
-}
-#remoteOptions #castRemote { margin-top:12px }
-.shell:has(#castRemote:not([hidden])) #volume { display:none }
-#remoteHome:has(#castRemote:not([hidden])) ~ .brandbar #release {
-  top:calc(160px + env(safe-area-inset-top));
-}
-#castRemote :is(.remote-name,.remote-sound) {
-  display:flex;
-  align-items:center;
-  gap:9px;
-  min-width:0;
-}
-#castRemote .remote-name { color:#9be8de }
-.remote-name svg { flex:none }
-#castDevice { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
-#castRemote .remote-sound { grid-column:1/-1; margin-left:-9px }
-#castRemote button {
-  display:grid;
-  place-items:center;
-  background:transparent;
-  border:0;
-  padding:0;
-  color:inherit;
-  text-transform:none;
-  font:600 13px system-ui;
-  min-height:44px;
-  cursor:pointer;
-}
-#castRemote #stopCast { color:#ffceb4 }
-#castMute { flex:0 0 44px }
-#castMute[aria-pressed=true] .waves,#castMute[aria-pressed=false] .silent { display:none }
-#castVolume {
-  min-width:0;
-  flex:1;
-  margin:0;
-  padding:0;
-  height:44px;
-  background:none;
-  border:0;
-  accent-color:#9be8de;
-  cursor:pointer;
-}
-#castLevel { min-width:42px; text-align:right; font-variant-numeric:tabular-nums }
-#castRemote.native-airplay .remote-sound { display:none }
+/* Casting hides this device's volume: it no longer sets what is heard. */
+#volume[hidden] { display:none }
 
 /* ---- Up next, studio and progress ---- */
 .shell .porthole { bottom: calc(var(--dock) + 118px); }
@@ -717,7 +652,7 @@ body:is(.steering, .immersive) :is(.shell, #lensBtn) {
 #scrim[hidden] { display: none; }
 
 /* ---- Volume: one slider for this device and for a cast receiver ---- */
-:is(#volume, #castVolume) {
+#volume {
   --fill: 50%;
   --thumb: 16px;
   --accent: #ffc39c;
@@ -732,15 +667,14 @@ body:is(.steering, .immersive) :is(.shell, #lensBtn) {
   touch-action: pan-y;
   accent-color: var(--accent);
 }
-#castVolume { --accent: #9be8de; }
-:is(#volume, #castVolume)::-webkit-slider-runnable-track {
+#volume::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 4px;
   background: linear-gradient(90deg, var(--accent) var(--fill), #ffffff30 var(--fill));
 }
-:is(#volume, #castVolume)::-moz-range-track { height: 4px; border-radius: 4px; background: #ffffff30; }
-:is(#volume, #castVolume)::-moz-range-progress { height: 4px; border-radius: 4px; background: var(--accent); }
-:is(#volume, #castVolume)::-webkit-slider-thumb {
+#volume::-moz-range-track { height: 4px; border-radius: 4px; background: #ffffff30; }
+#volume::-moz-range-progress { height: 4px; border-radius: 4px; background: var(--accent); }
+#volume::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: var(--thumb);
   height: var(--thumb);
@@ -751,7 +685,7 @@ body:is(.steering, .immersive) :is(.shell, #lensBtn) {
   box-shadow: 0 1px 6px #0009, 0 0 0 4px #ffffff00;
   transition: box-shadow 0.15s;
 }
-:is(#volume, #castVolume)::-moz-range-thumb {
+#volume::-moz-range-thumb {
   width: var(--thumb);
   height: var(--thumb);
   border: 0;
@@ -759,11 +693,10 @@ body:is(.steering, .immersive) :is(.shell, #lensBtn) {
   background: #fff8ee;
   box-shadow: 0 1px 6px #0009;
 }
-:is(#volume, #castVolume):focus-visible { outline: none; }
-:is(#volume, #castVolume):focus-visible::-webkit-slider-thumb { box-shadow: 0 1px 6px #0009, 0 0 0 4px #ffc39c80; }
-:is(#volume, #castVolume):focus-visible::-moz-range-thumb { box-shadow: 0 1px 6px #0009, 0 0 0 4px #ffc39c80; }
-:is(#volume, #castVolume):disabled { opacity: 0.4; cursor: default; }
-#castVolume:disabled::-webkit-slider-runnable-track { background: #ffffff30; }
+#volume:focus-visible { outline: none; }
+#volume:focus-visible::-webkit-slider-thumb { box-shadow: 0 1px 6px #0009, 0 0 0 4px #ffc39c80; }
+#volume:focus-visible::-moz-range-thumb { box-shadow: 0 1px 6px #0009, 0 0 0 4px #ffc39c80; }
+#volume:disabled { opacity: 0.4; cursor: default; }
 
 /* ---- Pointer-appropriate controls ---- */
 :is(button, [role="button"], summary, select, .track-row.clickable, #scrim) { cursor: pointer; }
@@ -778,12 +711,12 @@ button:disabled { cursor: default; }
   .face button:not(#playBtn):hover { background: #ffffff10; }
   #console nav button:hover, #consoleClose:hover { color: #fff; }
   #console .track-row:hover { background: #ffffff0a; }
-  :is(#volume, #castVolume):hover::-webkit-slider-thumb { box-shadow: 0 1px 6px #0009, 0 0 0 5px #ffffff22; }
+  #volume:hover::-webkit-slider-thumb { box-shadow: 0 1px 6px #0009, 0 0 0 5px #ffffff22; }
 }
 @media (pointer: coarse) {
-  :is(#volume, #castVolume) { --thumb: 24px; touch-action: none; }
-  :is(#volume, #castVolume)::-webkit-slider-runnable-track { height: 6px; }
-  :is(#volume, #castVolume)::-webkit-slider-thumb { margin-top: calc((6px - var(--thumb)) / 2); }
+  #volume { --thumb: 24px; touch-action: none; }
+  #volume::-webkit-slider-runnable-track { height: 6px; }
+  #volume::-webkit-slider-thumb { margin-top: calc((6px - var(--thumb)) / 2); }
   #console .mini, #sheetClose { min-width: 44px; min-height: 44px; }
   #console .chip { min-height: 44px; }
   .face button:active, #options:active { transform: scale(0.94); }
