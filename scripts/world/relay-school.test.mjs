@@ -168,7 +168,31 @@ test("home and the sought bell are different physical signs, captured before the
   assert.equal(update(2300).returned,false)
   update(3150)
   session.draw(camera,false)
-  assert.equal(current.visible,false)
+  assert.ok(current.visible,"the carrier keeps the light during the gap")
+  assert.equal(u.motion.value.x,2,"both offered currents have subsided")
+  assert.equal(u.first.value.w,contact.member.j.group.scale.x)
+})
+
+test("the white core crosses the chosen path once, recoils on a miss and rests inside one real bell",()=>{
+  for(const [press,won] of [[2110,true],[2200,true],[1660,false]]){
+    const {session,update,current,camera}=setup()
+    const pose=update(press)
+    pose.member.j.group.position.set(1,2,3)
+    const u=current.material.uniforms
+    session.draw(camera,false)
+    assert.equal(u.core.value.x,0)
+    const side=session.visible().left.reach==="near"?"left":"right"
+    session.press(side,"key",press)
+    const at=ms=>{update(ms);session.draw(camera,false);return u.core.value.x}
+    assert.ok(at(press+45)>0&&u.core.value.x<1)
+    if(won)assert.equal(at(press+90),1)
+    else assert.equal(at(press+360),0)
+    assert.equal(at(3100),0)
+    assert.equal(current.geometry.instanceCount,11)
+    assert.equal(current.visible,true)
+    session.reset()
+    assert.equal(current.visible,false)
+  }
 })
 
 test("trimming a precise pass changes the reachable bell without pulling one across the screen",()=>{

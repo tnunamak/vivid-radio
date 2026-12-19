@@ -112,10 +112,13 @@ function createRelaySchool(THREE,scene,animals,model,host) {
       function place(id,sign,slot,inside){
         const other=school.get(id), far=sign!==near;
         const tilt=.08*Math.sin(other.index*2.4+member.index);
-        const depth=inside?-.35:far?-2.3+.65*reach:1+.36*reach;
-        const room=halfH*camera.aspect*(1-depth/distance)-1.74*other.j.group.scale.x-.2;
-        const span=Math.min(room,halfW*(inside?.52:far?.80:.45));
-        const rise=halfH*(inside?.32+tilt*.45:far?.59+tilt:.26+tilt*.55);
+        // A large home swimming in front of a juvenile looked like the
+        // pilot. Hold it farther up the column with room for both tails.
+        const larger=THREE.MathUtils.smoothstep(other.j.group.scale.x-member.j.group.scale.x,.25,1);
+        const depth=(inside?-.35:far?-2.3+.65*reach:1+.36*reach)-larger*4.8;
+        const room=halfH*camera.aspect*(1-depth/distance)-1.52*other.j.group.scale.x-.2;
+        const span=Math.min(room,halfW*((inside?.52:far?.80:.45)+(far?.08:.22)*larger));
+        const rise=halfH*((inside?.32+tilt*.45:far?.59+tilt:.26+tilt*.55)+(far?.05:.13)*larger);
         slot.copy(right).multiplyScalar(sign*span*(1-.10*reach))
           .addScaledVector(up,rise+.68+.4*reach)
           .addScaledVector(back,depth);
@@ -136,22 +139,30 @@ function createRelaySchool(THREE,scene,animals,model,host) {
     if(j===school.get(carrier).j){
       const age=landing===null?Infinity:ms-landing;
       const caught=age>=0?Math.exp(-age/300):0;
-      return .62+caught*(action?.outcome==="precise"?1.2:.74);
+      return .72+caught*(action?.outcome==="precise"?1.2:.74);
     }
     if(!cue)return 0;
     const side=school.get(cue.left.to).j===j?"left":school.get(cue.right.to).j===j?"right":null;
     if(!side)return 0;
     if(action?.outcome==="miss")return .08;
-    return .17+.55*Math.exp(-Math.abs(ms-cue.atMs)/210)+(action?.side===side?.36:0);
+    return .08+.32*Math.exp(-Math.abs(ms-cue.atMs)/210)+(action?.side===side?.36:0);
   }
   function opacity(j){
-    const {cue,carrier}=pose;
+    const {cue,carrier,landing}=pose;
     if(j===school.get(carrier).j)return 1;
-    return cue&&(j===school.get(cue.left.to).j||j===school.get(cue.right.to).j||j===school.get(cue.from).j)?1:.26;
+    if(!cue)return .26;
+    if(landing!==null&&ms>=landing)return .26+.74*Math.exp(-(ms-landing)/195);
+    if(j===school.get(cue.left.to).j||j===school.get(cue.right.to).j)
+      return 1-.21*THREE.MathUtils.smoothstep(j.group.scale.x-school.get(carrier).j.group.scale.x,.25,1);
+    return .26;
   }
   function draw(camera,reduced){
-    if(!pose?.cue)return thread.hide();
-    const {cue,action,landing}=pose;
+    if(!pose)return thread.hide();
+    const {cue,action,landing,carrier}=pose;
+    if(!cue){
+      const bell=school.get(carrier).j.group;
+      return thread.draw(camera,bell,bell,bell,0,0,0,false,2,0,-1,0,null,reduced);
+    }
     const from=school.get(cue.from).j.group;
     const a=school.get(cue.left.to).j.group,b=school.get(cue.right.to).j.group;
     const side=action?.side==="left"?-1:action?.side==="right"?1:0;
@@ -173,13 +184,13 @@ function makeCurrent(THREE,scene){
   geo.index=sheet.index;
   geo.setAttribute("position",sheet.attributes.position);
   geo.setAttribute("uv",sheet.attributes.uv);
-  geo.setAttribute("strand",new THREE.InstancedBufferAttribute(new Float32Array([0,1,2,3,4,5,6,7,8,9]),1));
-  geo.instanceCount=10;
+  geo.setAttribute("strand",new THREE.InstancedBufferAttribute(new Float32Array([0,1,2,3,4,5,6,7,8,9,10]),1));
+  geo.instanceCount=11;
   const uniform=value=>({value});
   const u={
     first:uniform(new THREE.Vector4()),port:uniform(new THREE.Vector4()),starboard:uniform(new THREE.Vector4()),
     channel:uniform(new THREE.Vector4()),motion:uniform(new THREE.Vector4()),sought:uniform(0),homeAtSource:uniform(0),
-    north:uniform(new THREE.Vector3()),east:uniform(new THREE.Vector3())
+    north:uniform(new THREE.Vector3()),east:uniform(new THREE.Vector3()),core:uniform(new THREE.Vector2())
   };
   const material=new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:u,
@@ -188,11 +199,13 @@ function makeCurrent(THREE,scene){
       uniform vec4 first,port,starboard,channel,motion;
       uniform float sought,homeAtSource;
       uniform vec3 north,east;
+      uniform vec2 core;
       varying vec4 shade;
       varying vec2 fibre;
       void main(){
         float s=uv.x, edge=uv.y*2.-1.;
         float side=mod(strand,2.)*2.-1., rank=floor(strand*.5);
+        if(rank>4.5){s=core.x;side=channel.z<0.?-1.:1.;}
         vec4 end=side<0.?port:starboard;
         float distant=step(.5,side*channel.x);
         float home=step(.5,side*channel.y);
@@ -229,16 +242,16 @@ function makeCurrent(THREE,scene){
           if(miss>.5&&chosen>.5)gate*=1.-smoothstep(slide,slide+.18,s);
         }else if(rank<3.5){
           if(homeAtSource>.5){end=first;home=step(side,-.5);}
-          gate*=home;
+          gate*=home*.68;
           float angle=s*6.283185, outer=rank-2.;
           float swell=.07*sin(3.*angle+outer+progress*1.4)+.05*sin(angle*5.+outer);
-          float size=(1.22+.41*outer+.04*edge+swell)*end.w+.1*edge;
+          float size=(1.09+.265*outer+.027*edge+swell*.8)*end.w+.061*edge;
           vec3 crosswise=cross(east,north);
           p=end.xyz+size*(east*cos(angle)+north*(.63+.18*outer)*sin(angle)
             +crosswise*(.52-.32*outer)*sin(angle));
           p+=north*end.w*(.20+.1*cos(3.*angle));
-          crest=.48+.3*sin(3.*angle+side);
-        }else{
+          crest=.23+.21*sin(3.*angle+side);
+        }else if(rank<4.5){
           // A four-lobed pearl stays on the crown of the sought bell.
           gate*=step(.5,sought*side);
           float angle=s*6.283185;
@@ -248,6 +261,16 @@ function makeCurrent(THREE,scene){
             +cross(east,north)*(.83*end.w+.1);
           crest=1.;
           edge=uv.y*.8;
+        }else{
+          // A single light nested in the bell. Follow the same bend as
+          // the chosen stream and swell at the instant of actual contact.
+          float a=uv.x*6.283185, size=mix(first.w,end.w,s);
+          float radius=(.23+.185*size)*(1.+.46*core.y+.055*sin(3.*a));
+          p+=north*(.14*size)+uv.y*radius*(east*cos(a)+north*sin(a));
+          shade=vec4(.74+core.y,1.,1.,1.);
+          fibre=vec2(2.+uv.y,0.);
+          gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+          return;
         }
         vec3 ice=vec3(.12,.95,1.),gold=vec3(1.,.61,.14), pearl=vec3(1.,.96,.72);
         vec3 col=mix(ice,gold,max(home,chosen));
@@ -263,6 +286,14 @@ function makeCurrent(THREE,scene){
       varying vec4 shade;
       varying vec2 fibre;
       void main(){
+        if(fibre.x>1.5){
+          float r=fibre.x-2.;
+          vec3 edge=vec3(.012,.085,.13);
+          vec3 fire=mix(edge,vec3(2.65,3.1,2.67),1.-smoothstep(.27,.49,r));
+          fire+=shade.rgb*(.57+.24*shade.r)*exp(-180.*(r-.66)*(r-.66));
+          gl_FragColor=vec4(fire,1.-smoothstep(.63,.99,r));
+          return;
+        }
         float weight=1.-abs(fibre.x);
         vec3 silk=mix(vec3(.003,.013,.044),shade.rgb,smoothstep(.24,.75,weight));
         gl_FragColor=vec4(silk,min(.99,shade.a)*smoothstep(.01,.48,weight));
@@ -286,6 +317,11 @@ function makeCurrent(THREE,scene){
     u.sought.value=star;
     u.homeAtSource.value=homeAtSource?1:0;
     u.motion.value.set(age,pressed,landed,reduced?1:0);
+    const missed=outcome==="miss";
+    const progress=missed?(pressed>=.32?0:.34*Math.sin(Math.PI*pressed/.32)):
+      !outcome?0:landed>=0?1:pressed/Math.max(.09,pressed-landed);
+    const flash=landed>=0?Math.exp(-landed*7):0;
+    u.core.value.set(reduced?Math.floor(progress):progress,reduced?0:flash);
   }
   return {draw,hide(){mesh.visible=false;}};
 }
