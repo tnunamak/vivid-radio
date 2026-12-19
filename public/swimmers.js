@@ -7,6 +7,8 @@ const STROKE_TURN=2*Math.PI;
 const STROKE_SWITCH_MARGIN=Math.log(1.05);
 const STROKE_DEPTH_FLOOR=.35, STROKE_RATE_FLOOR=.6;
 const SOLO_STROKE_SECONDS=.8, SOLO_LANDING_FRACTION=.28;
+// Strokes a second of the pulse a person would tap. The lead takes the counted cycle nearest to it.
+const TAP_RATE=1.8;
 /** @param {SwimMusic} music */
 function swimmingPresence(music){
   const drive=music.drives?.["company.presence"];
@@ -80,8 +82,8 @@ function createSwimmers(capacity,leadId=-1) {
   }
   /** @param {number} x @param {number} half */
   function wrap(x,half){return x-2*half*Math.floor(.5+x/(2*half));}
-  /** @param {(typeof bodies)[number]} b @param {number} dt @param {SwimMusic} music @param {number} rate */
-  function swimPhase(b,dt,music,rate){
+  /** @param {(typeof bodies)[number]} b @param {number} dt @param {SwimMusic} music @param {number} rate @param {number} [wanted] strokes a second to prefer over the body's own */
+  function swimPhase(b,dt,music,rate,wanted){
     const base=1.95+.41/(.3+b.radius), mid=1+.2*(music.drives?.['swimmers.cruise']?.value??0);
     const free=dt*base*mid*rate; // With no presence input the original rate is unchanged.
     const stroke=music.drives?.stroke;
@@ -107,8 +109,9 @@ function createSwimmers(capacity,leadId=-1) {
       if(candidate && candidate.id===b.strokeCycle){cycle=candidate;break;}
     }
     const tempoChanged=stroke.tempo>b.strokeTempo*1.1 || stroke.tempo<b.strokeTempo*.9;
-    if(!cycle || newRecording || tempoChanged){
-      const frequency=base*mid/STROKE_TURN;
+    // The lead's wanted rate changes with who leads, so it weighs its choice on every tick.
+    if(!cycle || newRecording || tempoChanged || b.id===leadId){
+      const frequency=wanted??base*mid/STROKE_TURN;
       // A small margin beyond the midpoint keeps an old choice from
       // bouncing to its neighbour when the tap period wobbles.
       if(newRecording)cycle=null;
@@ -135,6 +138,13 @@ function createSwimmers(capacity,leadId=-1) {
     if(music.reset)resetSolo();
     if(!(dt>0))return;
     const event=music.drives?.["soloist.arrive"];
+    if(event?.source!=null && event.part==="pulse" && !music.reset){
+      // The played beat leads. The lead body is the one place that carries it at the rate a person would tap,
+      // on the same counted cycle as the school, which keeps the slower rates of its sizes.
+      soloLanding=-Infinity;soloFreeAt=-Infinity;soloRejoining=false;
+      swimPhase(b,dt,music,rate,TAP_RATE);
+      return;
+    }
     const listening=event?.source!=null;
     if(listening && !music.reset && soloClock>=soloFreeAt){
       const length=SOLO_STROKE_SECONDS/rate;

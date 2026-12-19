@@ -149,6 +149,50 @@ test("a peak asks the unchanged swimmers for unison without a step jump",()=>{
   assert.ok(maxDistance<.02)
 })
 
+test("when the played beat leads, the lead body carries the beat a person would tap",()=>{
+  const rig={window:{}}
+  for(const file of ["swimmers","jellyfish"])runInNewContext(readFileSync("public/"+file+".js","utf8"),rig)
+  const zero={x:0,y:0,z:0}, turn=2*Math.PI, landing=turn*.28+.45
+  // Eight seconds on a counted cycle. Returns how many strokes each body made and how far the lead was from a
+  // closed bell at each tap once it had settled.
+  const swim=(tap,part)=>{
+    const swarm=rig.createSwimmers(3,0)
+    for(let i=0;i<3;i++)swarm.spawn(i,zero,.1)
+    const start=Array.from({length:3},(_,i)=>swarm.body(i).phase)
+    let off=0
+    for(let i=1;i<=480;i++){
+      const t=i/60, cycle=(id,taps)=>({id,taps,period:tap*taps,phase:(t%(tap*taps))/(tap*taps)})
+      const drives={stroke:{source:"cycle",lock:1,tempo:60/tap,land:.28,pull:16,spread:"canon",count:4,
+        cycles:[cycle("tap",1),cycle("two-taps",2),cycle("bar",4),cycle("two-bars",8)]},
+        "soloist.arrive":{source:part?"lead.event":null,part,since:Infinity,until:Infinity,count:0,fresh:false,strength:1}}
+      swarm.step(zero,zero,t,1/60,{drives,recording},rig.jellyStroke)
+      const stroke=tap*(part==="pulse"&&tap<.4?2:1)
+      if(t>3&&t%stroke<1/60){
+        const d=swarm.body(0).phase-landing-turn*(t%stroke)/stroke
+        off=Math.max(off,Math.abs(Math.atan2(Math.sin(d),Math.cos(d))))
+      }
+    }
+    return {strokes:start.map((p,i)=>(swarm.body(i).phase-p)/turn),off}
+  }
+  // At 130 beats a minute the tap is the beat. The lead strokes on each one and closes on it.
+  const house=swim(.46,"pulse")
+  assert.ok(Math.abs(house.strokes[0]-8/.46)<1.2,JSON.stringify(house))
+  assert.ok(house.off<.2,String(house.off))
+  // The rest of the school keeps the slower cycles of its sizes.
+  assert.ok(house.strokes[1]<6&&house.strokes[2]<6,JSON.stringify(house))
+  // At 170 the beat is too quick to tap, and the lead takes every second one.
+  const fast=swim(.353,"pulse")
+  assert.ok(Math.abs(fast.strokes[0]-8/.706)<1.2,JSON.stringify(fast))
+  assert.ok(fast.off<.2,String(fast.off))
+  // A slow beat is taken as it is.
+  assert.ok(Math.abs(swim(.8,"pulse").strokes[0]-10)<1.2)
+  // When the voice or the line leads, the lead body waits for its notes and does not count beats.
+  assert.ok(swim(.46,"voice").strokes[0]<3)
+  assert.ok(swim(.46,"line").strokes[0]<3)
+  // With no company linked the lead swims as the school does.
+  assert.ok(swim(.46,null).strokes[0]<6)
+})
+
 test("seeking reads the same cast as walking through the recording",()=>{
   const sheet=input(), places=[{kind:"verse",start:0,end:1,lift:.2}]
   const lyrics=[line(2,6,"a"),line(9,12,"b")], sequential=bind(sheet,lyrics,places), jumping=bind(sheet,lyrics,places)
