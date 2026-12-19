@@ -6,7 +6,7 @@ import {runInNewContext} from "node:vm"
 import sections from "../../public/section-timeline.js"
 import {reader} from "../../runtime/world/core/reading.mjs"
 import {blank,check,DEFAULT,DRIVES,LEGACY,SOURCES,UNISON,play} from "../../runtime/world/core/patch.mjs"
-import {cast} from "../../runtime/world/core/cast.mjs"
+import {cast,risesOf} from "../../runtime/world/core/cast.mjs"
 import {performanceReport} from "./performance.mjs"
 
 const durationMs=24000, recording="a".repeat(64)
@@ -20,7 +20,7 @@ const bind=(sheet,timings,places)=>{
   const read=reader(sheet), observe=cast(sheet,timings,places)
   return t=>observe(t,read(t))
 }
-const existing=Object.keys(DRIVES).filter(id=>!["soloist.arrive","soloist.swell","company.presence","place.turn"].includes(id))
+const existing=Object.keys(DRIVES).filter(id=>!["soloist.arrive","soloist.swell","company.presence","place.turn","company.rise"].includes(id))
 test("old DEFAULT drives match the exact base across a played recording without a peak",()=>{
   const sheet=input(), read=reader(sheet), at=bind(sheet), out=blank(), step=play(DEFAULT)
   const hash=createHash("sha256")
@@ -99,9 +99,12 @@ test("presence is fixed in decibels within the song and eases onto silence",()=>
   assert.equal(range(3000).presence,0)
   assert.ok(range(23000).presence>.96)
   assert.equal(at(18100).presence,0)
-  const narrow=bind(input(taps,[...Array(24).fill(238),...Array(24).fill(255)]))
-  for(let t=0;t<24000;t+=50)assert.ok(narrow(t).presence>.82)
-  for(let t=50;t<24000;t+=50)assert.ok(Math.abs(at(t).presence-at(t-50).presence)<=50/3000+1e-9)
+  const narrow=bind(input(taps,[...Array(24).fill(245),...Array(24).fill(255)]))
+  for(let t=0;t<24000;t+=50)assert.ok(narrow(t).presence>.88)
+  // Away from a rise the level only eases: after the landing, onto silence, and through a fall.
+  for(let t=9100;t<24000;t+=50)assert.ok(Math.abs(at(t).presence-at(t-50).presence)<=50/3000+1e-9)
+  const fall=bind(input(taps,[...Array(24).fill(255),...Array(24).fill(120)]))
+  for(let t=50;t<24000;t+=50)assert.ok(Math.abs(fall(t).presence-fall(t-50).presence)<=50/3000+1e-9)
   const none=input();delete none.arc
   assert.equal(bind(none)(500).presence,null)
   assert.equal(blank()["company.presence"].value,1)
@@ -185,6 +188,43 @@ test("authored rows must know their musical function and unison is controlled by
   assert.deepEqual(check(DEFAULT),DEFAULT)
   assert.ok(!LEGACY.some(row=>row.drive==="soloist.arrive"))
   assert.ok(!UNISON.some(row=>row.drive==="soloist.arrive"))
+})
+
+test("the picture breathes in before the song steps up and is open when it lands",()=>{
+  const sheet=input(taps,[...Array(24).fill(200),...Array(24).fill(255)])
+  const rises=risesOf(sheet), at=bind(sheet), plain=at(4000).presence
+  assert.equal(rises.length,1)
+  assert.equal(rises[0].at,12000)
+  assert.ok(rises[0].size>.85)
+  // The breath in only ever falls, and takes more than half of the picture away.
+  for(let t=4050;t<12000;t+=50)assert.ok(at(t).presence<=at(t-50).presence+1e-9,"approach "+t)
+  assert.ok(at(11900).presence<plain*.55)
+  // It is open within a sixth of a second of the landing and does not sag back.
+  for(let t=12150;t<24000;t+=50)assert.ok(at(t).presence>.95,"open "+t)
+  assert.equal(at(11000).rise.count,0)
+  assert.ok(Math.abs(at(11000).rise.until-1)<1e-9)
+  assert.equal(at(11000).rise.next,rises[0].size)
+  assert.equal(at(12500).rise.count,1)
+  assert.ok(Math.abs(at(12500).rise.since-.5)<1e-9)
+  // A small step is a small breath. A steady song and a fall have none.
+  const small=input(taps,[...Array(24).fill(238),...Array(24).fill(255)])
+  assert.ok(risesOf(small)[0].size<.3)
+  assert.ok(bind(small)(11900).presence>.65)
+  assert.equal(risesOf(input()).length,0)
+  assert.equal(risesOf(input(taps,[...Array(24).fill(255),...Array(24).fill(120)])).length,0)
+  // With no counted bar near, the picture leads the sound a little instead of trailing it.
+  const {pulse,...loose}=sheet
+  assert.equal(risesOf(loose)[0].at,11850)
+  // The table carries the landing as one event, sized by the step.
+  const step=play(DEFAULT), frame=blank(), read=reader(sheet), observe=cast(sheet)
+  const fired=[]
+  for(let t=0;t<24000;t+=1000/60){
+    step(read(t),live(t,t===0),1/60,frame,null,null,observe(t,read(t)))
+    if(frame["company.rise"].fresh)fired.push([Math.round(t),frame["company.rise"].strength])
+  }
+  assert.equal(fired.length,1)
+  assert.ok(Math.abs(fired[0][0]-12000)<=17)
+  assert.equal(fired[0][1],rises[0].size)
 })
 
 test("offline performance reports the same lead, places and presence",()=>{

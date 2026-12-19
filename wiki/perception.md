@@ -8,7 +8,7 @@ A rule states the standard, not the state of the code.
 
 ## The company
 
-The song has a ladder of time: notes, pulses, bars, phrases, sections and the whole song. Each answer names the time it follows and the part of the sound it serves: pulse, low notes, line, voice, air or the whole song. The soloist follows the leading part, the school makes the texture, and light and weather make the ground. The picture grows and shrinks with the song. A section is a place: mark its start without changing places between starts.
+The song has a ladder of time: notes, pulses, bars, phrases, sections and the whole song. Each answer names the time it follows and the part of the sound it serves: pulse, low notes, line, voice, air or the whole song. The soloist follows the leading part, the school makes the texture, and light and weather make the ground. The picture grows and shrinks with the song. Before the song steps up, the picture draws in, and it is open when the step lands. A section is a place: mark its start without changing places between starts.
 
 The company is one arrangement written in the table. Another can replace it without a change to a body or to the table. The rules below hold for any arrangement.
 

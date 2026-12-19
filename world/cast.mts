@@ -1,30 +1,84 @@
 import {ARC_LEVEL_DB_SPAN} from "./arc.mjs"
-import {reader,upperBound,type Hit,type Near,type Reading} from "./reading.mjs"
+import {momentsFor} from "./direction.mjs"
+import {reader,steadyBars,upperBound,type Hit,type Near,type Reading} from "./reading.mjs"
 import type {Score} from "./score.mjs"
 
 export type Lead="voice"|"pulse"|"line"|null
 type Timing=Readonly<{start:number,end:number,measured:boolean}>
 type Section=Readonly<{kind:string,start:number,end:number,lift:number}>
 export type Cast={lead:Lead,leadEvent:Hit|null,swell:number|null,presence:number|null,
-  place:Hit|null,placeKind:string|null,placeReturn:boolean}
-const blank=():Cast=>({lead:null,leadEvent:null,swell:null,presence:null,place:null,placeKind:null,placeReturn:false})
+  place:Hit|null,placeKind:string|null,placeReturn:boolean,rise:Hit|null}
+const blank=():Cast=>({lead:null,leadEvent:null,swell:null,presence:null,place:null,placeKind:null,placeReturn:false,rise:null})
 const unit=(n:number)=>Math.max(0,Math.min(1,n))
 const ease=(x:number)=>{const t=unit(x);return t*t*(3-2*t)}
 const slice=500, rise=600, release=500, hold=3000
 const knownLine=(t:Timing)=>t.measured===true&&Number.isFinite(t.start)&&Number.isFinite(t.end)&&t.end>t.start&&t.start>=0
 const event=(lane:Near,strength=1):Hit=>({...lane,last:lane.count?strength:0,next:Number.isFinite(lane.until)?strength:0})
 
-function levels(arc:Score["arc"],tau:number){
-  if(!arc?.length)return (_t:number)=>null
+export type Rise=Readonly<{at:number,size:number,to:number}>
+const RISE_WINDOW=8, RISE_STEP=.15, RISE_FULL=.6, RISE_APART=8000, RISE_BAR_REACH=750, RISE_CUE_REACH=2500, RISE_EARLY=150
+/** Where the song steps up, found in its own level and placed on a bar or on a prepared moment. */
+export function risesOf(sheet:Score):readonly Rise[]{
+  const target=levels(sheet.arc,1,[]).target
+  const mean=(from:number,to:number)=>{let sum=0;for(let i=from;i<to;i++)sum+=target[i]!;return sum/(to-from)}
+  const found:{i:number,step:number,to:number}[]=[]
+  for(let i=RISE_WINDOW;i+RISE_WINDOW<=target.length;i++){
+    const to=mean(i,i+RISE_WINDOW), step=to-mean(i-RISE_WINDOW,i)
+    if(step>=RISE_STEP)found.push({i,step,to})
+  }
+  // The largest step claims its stretch of the song. A slow climb is one rise, not several.
+  found.sort((a,b)=>b.step-a.step||a.i-b.i)
+  const kept:typeof found=[]
+  for(const f of found)if(kept.every(k=>Math.abs(k.i-f.i)*slice>=RISE_APART))kept.push(f)
+  const {pulse}=sheet, beats=pulse?.beats??[]
+  const bars=pulse?steadyBars(pulse.bars,beats.length).map(i=>beats[i]!):[]
+  let cues:number[]=[]
+  try{cues=momentsFor(sheet).map(m=>m.cueMs)}catch{/* A score whose moments cannot be placed still has its rises. */}
+  const near=(times:readonly number[],at:number,reach:number)=>{
+    const i=upperBound(times,at), before=times[i-1]??-Infinity, after=times[i]??Infinity
+    const best=at-before<=after-at?before:after
+    return Math.abs(best-at)<=reach?best:undefined
+  }
+  // A prepared moment already has its time. Otherwise take a bar. With neither, lead the sound a little.
+  return kept.map(({i,step,to})=>{
+    const at=i*slice
+    return {at:near(cues,at,RISE_CUE_REACH)??near(bars,at,RISE_BAR_REACH)??Math.max(0,at-RISE_EARLY),size:unit(step/RISE_FULL),to}
+  }).sort((a,b)=>a.at-b.at)
+}
+const APPROACH_SHORT=1500, APPROACH_LONG=5000, ARRIVE=120, HOLD=1500, HANDBACK=3500
+/** The picture breathes in before a rise and is open when it lands. Between rises the slow level is untouched. */
+function breathe(base:(t:number)=>number|null,rises:readonly Rise[]){
+  const starts=rises.map(r=>r.at)
+  const approach=(r:Rise)=>APPROACH_SHORT+(APPROACH_LONG-APPROACH_SHORT)*r.size
+  const pinched=(r:Rise,t:number,value:number)=>value*(1-.7*r.size*ease((t-(r.at-approach(r)))/approach(r)))
+  return (t:number)=>{
+    const value=base(t)
+    // Silence itself rests, whatever came before it.
+    if(!value||!rises.length)return value
+    const i=upperBound(starts,t), last=rises[i-1], next=rises[i]
+    if(last&&t<last.at+HOLD+HANDBACK){
+      const open=value+Math.max(0,last.to-value)*(1-ease((t-last.at-HOLD)/HANDBACK))
+      const before=pinched(last,last.at,base(last.at)??0)
+      return t-last.at<ARRIVE?before+(open-before)*ease((t-last.at)/ARRIVE):open
+    }
+    return next&&t>=next.at-approach(next)?pinched(next,t,value):value
+  }
+}
+
+function levels(arc:Score["arc"],tau:number,rises:readonly Rise[]):((t:number)=>number|null)&{target:readonly number[]}{
+  if(!arc?.length)return Object.assign((_t:number)=>null,{target:[] as number[]})
   const raw=arc.map(row=>row[0]), sounding=raw.filter(x=>x>0).sort((a,b)=>a-b)
   const p=(sounding.length-1)*.95, floor=Math.floor(p)
   const loud=(sounding[floor]??0)+(p-floor)*((sounding[Math.ceil(p)]??0)-(sounding[floor]??0))
   const target=raw.map(x=>x?unit(1-(loud-x)*ARC_LEVEL_DB_SPAN/(255*18)):0)
   const values:number[]=[]
+  // The slow level starts again from where a rise landed, so the open picture does not sag back.
+  const landed=new Map(rises.map(r=>[Math.ceil(r.at/slice),r.to]))
   let value=target[0]??0
   for(let i=0;i<target.length;i++){
     const wanted=target[i]!
     if(raw[i]===0)value=0
+    else value=Math.max(value,landed.get(i)??0)
     values.push(value)
     value+= (wanted-value)*(-Math.expm1(-slice/tau))
   }
@@ -36,12 +90,12 @@ function levels(arc:Score["arc"],tau:number){
     if(raw[i]===0)next=i*slice
     silentAt[i]=next
   }
-  return (t:number)=>{
+  return Object.assign((t:number)=>{
     const i=Math.min(raw.length-1,Math.floor(t/slice))
     if(!raw[i])return 0
     const value=values[i]!, elapsed=t-i*slice, untilSilence=silentAt[i]!-t
     return Math.min(value+(target[i]!-value)*(-Math.expm1(-elapsed/tau)),unit(untilSilence/tau))
-  }
+  },{target})
 }
 
 /** The company is prepared off the frame clock; queries neither advance nor replay it. */
@@ -98,7 +152,8 @@ export function cast(sheet:Score,timings:readonly Timing[]|undefined,sections:re
       lead=want;changed=t;changes.push(t);roles.push(lead)
     }
   }
-  const presenceAt=levels(sheet.arc,3000), energyAt=levels(sheet.arc,2000)
+  const rises=risesOf(sheet), riseStarts=rises.map(r=>r.at)
+  const presenceAt=breathe(levels(sheet.arc,3000,rises),rises), energyAt=levels(sheet.arc,2000,[])
   return (t,reading,out=blank())=>{
     if(!Number.isFinite(t)||t<0||t>=duration)return null
     const lead=out.lead=roles[upperBound(changes,t)-1]??null
@@ -132,6 +187,10 @@ export function cast(sheet:Score,timings:readonly Timing[]|undefined,sections:re
     const since=p?(t-p.start)/1000:Infinity,until=n?(n.start-t)/1000:Infinity
     out.place=places.length?{since,until,phase:Number.isFinite(since+until)?unit(since/(since+until)):0,
       count:i,last:p?.lift??0,next:n?.lift??0}:null
+    const k=upperBound(riseStarts,t), was=rises[k-1], will=rises[k]
+    const landedFor=was?(t-was.at)/1000:Infinity, landsIn=will?(will.at-t)/1000:Infinity
+    out.rise=rises.length?{since:landedFor,until:landsIn,phase:Number.isFinite(landedFor+landsIn)?unit(landedFor/(landedFor+landsIn)):0,
+      count:k,last:was?.size??0,next:will?.size??0}:null
     out.placeKind=p?.kind??null
     out.placeReturn=returns[i-1]??false
     return out

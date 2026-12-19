@@ -1076,7 +1076,11 @@ async function mountWorld(player, host = {}) {
     // so the quiet tenth of a typical song falls most of the way to empty.
     const presence=music.drives["company.presence"];
     fill=reduced||presence.source==null ? 1 : THREE.MathUtils.smoothstep(presence.value,.3,.95);
-    const fov=58+(manualView ? 0 : (intent?.lens ?? 0)-5*(1-fill));
+    // Where the song steps up, the frame flares past full and settles: a fast start and a slower fade.
+    const rise=music.drives["company.rise"];
+    const bloom=reduced||rise.source==null||!(rise.since>=0) ? 0 : rise.strength*Math.exp(-rise.since/600);
+    fill+=.8*bloom;
+    const fov=58+(manualView ? 0 : (intent?.lens ?? 0)-5*(1-Math.min(1,fill))+3*bloom);
     if (camera.fov!==fov) {
       camera.fov=fov;
       camera.updateProjectionMatrix();

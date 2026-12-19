@@ -38,6 +38,7 @@ export const DRIVES=Object.freeze({
   "shoal.breath":declare("cycle","motion",{direct:true}), "motes.stir":declare("level","motion",{direct:true}), "lead.height":declare("level","motion",{direct:true}),
   "soloist.arrive":declare("event","motion",{pulse:true,reportsPart:true}), "soloist.swell":declare("level","motion"),
   "company.presence":Object.freeze({...declare("level","motion"),rest:1}), "place.turn":declare("event","motion"),
+  "company.rise":declare("event","motion"),
   "migration.spacing":declare("level","motion",{direct:true}), "rest.duck":declare("level","motion",{duckModulator:true})
 })
 
@@ -50,7 +51,8 @@ const company=[
   {drive:"soloist.arrive",from:["lead.event","bar","tap"]},
   {drive:"soloist.swell",from:["lead.swell","live.mid"]},
   {drive:"company.presence",from:["presence"]},
-  {drive:"place.turn",from:["place"]}
+  {drive:"place.turn",from:["place"]},
+  {drive:"company.rise",from:["rise"]}
 ]
 const landmarks=["palace","orrery","arbor","cetacean","pollinator"] as const
 const ready=landmarks.map(drive=>({drive,from:["bar","tap","low","live.pulse"]}))
