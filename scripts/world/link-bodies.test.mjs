@@ -10,7 +10,7 @@ import {score} from "../../runtime/world/core/score.mjs"
 const sandbox={}
 sandbox.window=sandbox
 const runtime=vm.createContext(sandbox)
-const modules=["weather","orrery","palace","pollinator","arbor","cetacean","shoal","flock","bloom","anemone",
+const modules=["section-timeline","weather","orrery","palace","pollinator","arbor","cetacean","shoal","flock","bloom","anemone",
   "migration","choir","crossing","pilot","voyage","world-clock"]
 for(const name of modules)vm.runInContext(readFileSync(`public/${name}.js`,"utf8"),runtime)
 const {makePalace,makeOrrery,makeArbor,makeCetacean,makePollinator,createPilot,createVoyage,createWeather,makeChoir}=runtime.window

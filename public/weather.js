@@ -58,44 +58,13 @@
     return Array.isArray(value) ? value.join(" ") : String(value == null ? "" : value);
   }
 
-  function sectionKind(name) {
-    const n = name.toLowerCase();
-    if (/chorus|hook|refrain/.test(n)) return "chorus";
-    if (/bridge|breakdown|drop|solo|middle/.test(n)) return "bridge";
-    if (/outro|coda|end/.test(n)) return "outro";
-    if (/intro/.test(n)) return "intro";
-    return "verse";
-  }
-  const SECTION_LIFT = { intro: -.35, verse: 0, chorus: .8, bridge: -.2, outro: -.45 };
-
-  /* Lyrics headers like [Verse 1] and [Chorus] give a timeline: each
-     section lasts in proportion to its lines. Choruses open the light and
-     bridges and outros close it; each section also tints by its own words. */
-  function sectionsOf(lyrics) {
-    const lines = String(lyrics || "").split("\n");
-    const out = [];
-    let current = null;
-    for (const raw of lines) {
-      const line = raw.trim();
-      if (!line) continue;
-      const header = line.match(/^\[(.+)\]$/);
-      if (header) { current = { kind: sectionKind(header[1]), text: [], lines: 0 }; out.push(current); continue; }
-      if (!current) { current = { kind: "verse", text: [], lines: 0 }; out.push(current); }
-      current.text.push(line); current.lines++;
-    }
-    const total = out.reduce((n, s) => n + Math.max(1, s.lines), 0) || 1;
-    let at = .06;
-    return out.map((s) => {
-      const span = .89 * Math.max(1, s.lines) / total;
-      const part = { kind: s.kind, start: at, end: at + span, lift: SECTION_LIFT[s.kind], valence: wordScore(words(s.text.join(" "))) * 2.2 };
-      at += span;
-      return part;
-    });
+  function sectionsOf(lyrics, timing = {}) {
+    return window.vividSections.sectionsOf(lyrics, {...timing, tint: text => wordScore(words(text)) * 2.2});
   }
 
   /* The pure reading of one track. Unknown tracks read as middling, never
      as an error. */
-  function profile(track) {
+  function profile(track, sectionCues) {
     const tags = textOf(track && track.tags).toLowerCase();
     const caption = textOf(track && track.caption).toLowerCase();
     const title = textOf(track && track.title).toLowerCase();
@@ -117,7 +86,7 @@
     const warmSignal = count(tags + " " + caption, WARM) - count(tags + " " + caption, COOL);
     const warmth = clamp(.5 + .2 * warmSignal + (seed - .5) * .16, 0, 1);
     const grit = clamp(.4 * count(tags + " " + caption, GRIT), 0, 1);
-    const sections = sectionsOf(lyrics);
+    const sections = sectionsOf(lyrics, {timings: track?.timings, durationSec: track?.durationSec, cues: sectionCues});
     return { valence, arousal, warmth, grit, seed, bpm, sections };
   }
 
@@ -193,7 +162,7 @@
     };
     const neutral = { valence: 0, arousal: .4, warmth: .5, grit: 0, seed: .5, bpm: 0, sections: [] };
     const S = {
-      key: null, prof: neutral, had: false, age: 0, change: 0,
+      key: null, prof: neutral, sectionCues: null, had: false, age: 0, change: 0,
       bright: .5, arousal: .4, warmth: .5, turn: 0, grit: 0, amount: 0, lift: 0,
       fastE: 0, slowE: 0, cent: .35, live: 0, breath: 0,
       az: 0, el: .2, placed: false, sec: { lift: 0, valence: 0 },
@@ -207,12 +176,17 @@
       const drives = frame.music?.drives;
       const track = frame.track || null;
 
-      const key = keyOf(track);
+      const key = keyOf(track), cues = frame.sectionCues ?? null;
       if (key !== S.key) {
         if (S.had && track) S.change = 1;
-        S.key = key; S.prof = track ? profile(track) : neutral;
+        S.key = key; S.sectionCues = cues; S.prof = track ? profile(track, cues) : neutral;
         S.age = 0; S.had = S.had || !!track;
         S.slowE = S.fastE;
+      } else if (track && cues !== S.sectionCues) {
+        // A score may arrive after the song starts. Its boundaries can refine
+        // the profile without starting a new dissolve or resetting envelopes.
+        S.sectionCues = cues;
+        S.prof = profile(track, cues);
       }
       const slow = reduced ? 1.5 : 1;
       if (playing) S.age += dt;

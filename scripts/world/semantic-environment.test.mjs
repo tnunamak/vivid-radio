@@ -8,7 +8,7 @@ import {blank,LEGACY,play} from "../../runtime/world/core/patch.mjs"
 const window={}
 window.window=window
 const context=vm.createContext(window)
-for(const module of ["weather","pilot","orchard-tree","orchard-life","orchard-sky","orchard","flock","migration",
+for(const module of ["section-timeline","weather","pilot","orchard-tree","orchard-life","orchard-sky","orchard","flock","migration",
   "palace","orrery","arbor","cetacean","pollinator"])
   vm.runInContext(readFileSync(`public/${module}.js`,"utf8"),context)
 const factories={palace:window.makePalace,orrery:window.makeOrrery,arbor:window.makeArbor,

@@ -45,7 +45,9 @@ test("offline shell includes every world script before it is needed", () => {
   const rendererVersion = html.match(/"\/world[.]js[?]v=(\d+)"/)?.[1];
   assert.ok(rendererVersion && html.includes(`"/voyage.js?v=${rendererVersion}"`),
     "Renderer and flight must advance together across a cached upgrade");
-  for (const name of [...modules,"rhythm","world-clock","swimmers","jellyfish","orchard-sky","orchard-tree","orchard-life","orchard","world"]) {
+  assert.ok(html.indexOf("/section-timeline.js") < html.indexOf("/weather.js"),
+    "Weather must load the section timeline first");
+  for (const name of [...modules,"section-timeline","weather","rhythm","world-clock","swimmers","jellyfish","orchard-sky","orchard-tree","orchard-life","orchard","world"]) {
     const path = html.match(new RegExp(`"/${name}[.]js(?:[?]v=[0-9]+)?"`))?.[0];
     assert.ok(path, name);
     assert.ok(html.includes(path) && html.indexOf(path) < build, path);

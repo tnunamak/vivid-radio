@@ -8,7 +8,7 @@ import {blank,LEGACY,play} from "../../runtime/world/core/patch.mjs"
 
 const newRuntime=()=>{
   const w={};w.window=w
-  for(const file of ["weather","orrery","palace","pollinator","arbor","cetacean","shoal","flock","bloom",
+  for(const file of ["section-timeline","weather","orrery","palace","pollinator","arbor","cetacean","shoal","flock","bloom",
     "anemone","migration","choir","crossing","pilot","voyage","swimmers","jellyfish","chase"])
     vm.runInNewContext(readFileSync("public/"+file+".js","utf8"),w)
   return w

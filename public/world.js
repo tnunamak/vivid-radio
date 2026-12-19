@@ -736,7 +736,7 @@ function mountWorld(player, host = {}) {
 
   // Bind cues to the media that actually started. Station metadata may
   // already describe the next song while the old source is still playing.
-  let live, loading, sounding="", directed=null;
+  let live, loading, sounding="", directed=null, sectionScore=null, sectionSelection=0;
   const patchCue=createPatchCue();
   let strokeLoad, strokeStep, driveOut, readingOut, tickReading=null, driveDt=0, previousDrives=null, tickRecording="";
   const bindDrives=live=>strokeStep?strokeStep(tickReading,live,driveDt,driveOut,patchCue.read(tickRecording,live)):null;
@@ -757,23 +757,38 @@ function mountWorld(player, host = {}) {
   }
   async function followAudio() {
     const id = new URL(audio.currentSrc || audio.src, location.href).pathname.match(/^\/audio\/([a-f0-9]{16})$/)?.[1] || "";
+    if (id!==sounding) { sectionScore=null; sectionSelection++; }
     sounding=id;
     if (!id || motion.matches || host.direction) return;
     if(!strokeLoad)void setStrokePatch(new URLSearchParams(location.search).get("patch"));
     try {
-      loading ??= import("/api/direction-v1/live.mjs");
-      const {liveDirection} = await loading;
+      loading ??= Promise.all([
+        import("/api/direction-v1/live.mjs"),
+        Promise.all([import("/api/direction-v1/score.mjs"), import("/api/direction-v1/reading.mjs")]).catch(() => null),
+      ]);
+      const [{liveDirection}, sectionReader] = await loading;
       if (sounding!==id) return;
       const selected=document.documentElement.dataset.encounter;
       live ??= liveDirection(async key=>{
+        const selection=sectionSelection;
         const res=await fetch("/api/score/"+key,{signal:AbortSignal.timeout(10000)});
-        return res.status===200 ? res.json() : null;
+        if (res.status!==200) return null;
+        const result=await res.json();
+        if (selection===sectionSelection && sounding===key && result?.id===key && sectionReader) {
+          try {
+            const [{readScore},{steadyBars}]=sectionReader;
+            const {sheet}=readScore(result.sheet), pulse=sheet.pulse;
+            sectionScore={id:key,lifts:sheet.lifts,
+              bars:pulse?steadyBars(pulse.bars,pulse.beats.length).map(i=>pulse.beats[i]):[]};
+          } catch { /* Weather keeps its lyric-only timing. */ }
+        }
+        return result;
       },selected==="migration" || selected==="eclipse" || (selected==="passage" && window.makePassageSchool) ? selected : null);
       await live.select(id);
     } catch { loading=null; } // The spectrum continues to drive the scene.
   }
   audio.addEventListener("playing",followAudio);
-  audio.addEventListener("emptied",()=>{sounding="";live?.select("");});
+  audio.addEventListener("emptied",()=>{sounding="";sectionScore=null;sectionSelection++;live?.select("");});
   if (!audio.paused) followAudio();
 
   function airingKey(track) {
@@ -967,6 +982,7 @@ function mountWorld(player, host = {}) {
     crossing = reduced ? 1 : Math.min(1, crossing + dt/3.6);
     voyage.transition(targetGroup.position,crossing,toHue);
     weather.update({track,t,dt,playing,reduced,music,camera,scene,tier,time:a,
+      sectionCues:sectionScore?.id===track?.id?sectionScore:null,
       progress:track?.durationSec?a/track.durationSec:undefined});
     postMat.uniforms.uArc.value.set(arc?.intimacy??0,arc?.build??0,arc?.after??0,
       (intent?.migration?.release??0)*.8+(arc?.harmonic??0)*.28);

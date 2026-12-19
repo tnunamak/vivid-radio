@@ -6,7 +6,9 @@ const THREE = require("three");
 
 function load() {
   const window = {};
-  vm.runInNewContext(fs.readFileSync("public/weather.js", "utf8"), {window}, {filename: "public/weather.js"});
+  const context = vm.createContext({window});
+  for (const file of ["public/section-timeline.js", "public/weather.js"])
+    vm.runInContext(fs.readFileSync(file, "utf8"), context, {filename: file});
   return window;
 }
 const songs = Object.fromEntries(fs.readdirSync("songs").filter((f) => f.endsWith(".json"))
@@ -227,4 +229,124 @@ test("migration presence makes room in the audience light but never in reduced m
   assert.equal(attention(null,null,false,{presence:NaN}),0);
   assert.equal(attention(null,null,true,{presence:1}),0);
   assert.equal(attention({shade:.5},null,false,{presence:.6}),.8);
+});
+
+test("all four songs keep each old estimate start when no body line is measured", () => {
+  const {profile} = load().vividWeather;
+  assert.equal(Object.keys(songs).length, 4);
+  for (const song of Object.values(songs)) {
+    const groups = [];
+    let current;
+    for (const line of song.lyrics.split("\n").map(raw => raw.trim()).filter(Boolean)) {
+      if (/^\[.+\]$/.test(line)) { groups.push(0); current = groups.length - 1; }
+      else { if (current === undefined) { groups.push(0); current = 0; } groups[current]++; }
+    }
+    const weights = groups.map(n => Math.max(1, n));
+    const total = weights.reduce((n, value) => n + value, 0);
+    let at = .06;
+    const expected = weights.map(n => { const start = at; at += .89*n/total; return start; });
+    assert.deepEqual(Array.from(profile(song).sections, s => s.start), expected, song.title);
+  }
+});
+
+test("section names are deliberate and a chorus keeps exactly its first look", () => {
+  const {sectionsOf} = load().vividWeather;
+  const lyrics = "[Unknown]\nnight\n[Intro]\nnight\n[Verse 1]\nnight\n[Odd note]\nsun\n[Pre-Chorus 2]\nlift\n" +
+    "[Chorus]\ngolden sunshine\n[Final Chorus-3]\nnight shadows\n[Hook]\ncry\n[Bridge]\nrain\n" +
+    "[Break]\n[Instrumental Break]\n[Instrumental]\n[Drop]\n[Chops]\n[End]";
+  const sections=sectionsOf(lyrics);
+  assert.deepEqual(Array.from(sections,s=>s.kind),
+    ["verse","intro","verse","verse","pre-chorus","chorus","chorus","chorus","bridge","break","break","break","break","break","outro"]);
+  assert.deepEqual(Array.from(sections.slice(5,8),s=>[s.lift,s.valence]), Array.from({length:3},()=>[.8, .4 * 2.2]));
+  for (const [kind,lift] of [["intro",-.35],["verse",0],["chorus",.8],["bridge",-.2],["outro",-.45]])
+    assert.equal(sections.find(s=>s.kind===kind).lift,lift);
+  assert.ok(sections[4].lift > sections[2].lift && sections[4].lift < sections[5].lift);
+  assert.notEqual(sections[9].lift,sections[2].lift);
+  assert.deepEqual(Array.from(sectionsOf("[Instrumental]"),s=>[s.start,s.end,s.lift,s.valence]),[[.06,.95,0,0]]);
+});
+
+test("only exact measured body lines anchor; other starts keep their local line proportions", () => {
+  const {sectionsOf}= require("./public/section-timeline.js");
+  const lyrics="[Intro]\na\nb\n[Verse 1]\nc\nd\n[Pre-Chorus]\ne\n[Chorus]\nf\ng\n[Outro]\nh";
+  const timings=Array.from("abcdefgh",(text,i)=>({text,measured:[0,2,4,5,6].includes(i),start:[10,11,20,22,18,60,65,70][i]}));
+  const sections=sectionsOf(lyrics,{timings,durationSec:100});
+  assert.deepEqual(sections.map(s=>s.start).filter((_,i)=>i!==2&&i!==4),[.1,.2,.6]);
+  assert.ok(Math.abs(sections[2].start-(.2+.4*2/3))<1e-12,"rejected backwards measurement uses local proportions");
+  assert.ok(Math.abs(sections[4].start-(.6+.35*2/3))<1e-12,"unmeasured tail uses the old endpoint");
+  const unordered=[...timings];[unordered[0],unordered[1]]=[unordered[1],unordered[0]];
+  assert.deepEqual(sectionsOf(lyrics,{timings:unordered,durationSec:100}),sectionsOf(lyrics));
+  assert.deepEqual(sectionsOf(lyrics,{timings:timings.map(t=>({...t,measured:false})),durationSec:100,
+    cues:{lifts:[{atMs:20000}],bars:[0,2000]}}),sectionsOf(lyrics));
+});
+
+test("a valid lift leads, otherwise only the previous trusted nearby bar may move an anchor", () => {
+  const {sectionsOf}=require("./public/section-timeline.js");
+  const lyrics="[Verse]\na\n[Chorus]\nb\n[Break]\n[Bridge]\nc";
+  const timings=[{text:"a",measured:true,start:10},{text:"b",measured:true,start:30},{text:"c",measured:true,start:40}];
+  const run=cues=>sectionsOf(lyrics,{timings,durationSec:100,cues}).map(s=>s.start);
+  assert.deepEqual(run({lifts:[{atMs:27999},{atMs:28000},{atMs:36000},{atMs:36001}],bars:[28000,29000,31000]}).slice(0,2),[.1,.28]);
+  // 36s is within the lift window, but would cross the unanchored break at 35s.
+  assert.deepEqual(run({lifts:[{atMs:36000}],bars:[24000,28000,32000]}),[.1,.28,.35,.4]);
+  assert.deepEqual(run({lifts:[{atMs:36000}],bars:[21000,23000,25000]}),[.1,.3,.35,.4]);
+  assert.equal(run({lifts:[{atMs:37999},{atMs:38001}]}).at(-1),.38001,
+    "the following measured anchor independently uses its own early window");
+});
+
+test("one recording keeps its section targets at a different airing and does not rebuild every frame", () => {
+  const win=load(), {profile}=win.vividWeather;
+  const a={...happy,durationSec:100,timings:[{text:"Sunshine on my face, we dance all morning",measured:true,start:12},
+    {text:"Love is in the sky, we fly, we are free",measured:false,start:null},{text:"Shine, shine, golden light, we smile forever",measured:true,start:52}]};
+  const cues={lifts:[{atMs:50000}],bars:[]};
+  assert.deepEqual(profile(a,cues).sections,profile({...a,startedAt:12345,index:81},cues).sections);
+  const {world,run}=rig(win);
+  run(a,1,{progress:.5});
+  const old=world.state.prof.sections, age=world.state.age;
+  run(a,1,{progress:.5,sectionCues:cues});
+  const prepared=world.state.prof.sections;
+  assert.notEqual(prepared,old);
+  assert.equal(prepared[1].start,.5);
+  assert.equal(world.state.change,0);
+  assert.ok(world.state.age>age);
+  run(a,1,{progress:.5,sectionCues:cues});
+  assert.equal(world.state.prof.sections,prepared);
+});
+
+test("dense and sparse full song forms follow measured starts with local proportional estimates", () => {
+  const {sectionsOf}=require("./public/section-timeline.js");
+  const dense=[["Intro",null],["Instrumental",null],["Verse 1",36],["Pre-Chorus",60],["Chorus",81],
+    ["Verse 2",108],["Pre-Chorus",138],["Chorus",153.6],["Bridge",180],["Final Chorus",204],["End",null]];
+  const sparse=[["Verse",12],["Pre-Chorus",null],["Chorus",null],["Verse",88],["Pre-Chorus",104.4],
+    ["Chorus",null],["Bridge",null],["Chorus",164],["Outro",null],["End",null]];
+  for (const [form,duration] of [[dense,255],[sparse,212]]) {
+    const lyrics=form.map(([kind],i)=>"["+kind+"]\nfixture line "+i).join("\n");
+    const timings=form.map(([,start],i)=>({text:"fixture line "+i,measured:start!==null,start}));
+    const timeline=sectionsOf(lyrics,{timings,durationSec:duration});
+    const measured=form.flatMap(([,start],i)=>start===null?[]:[[i,start]]);
+    assert.equal(timeline.length,form.length);
+    assert.equal(timeline.at(-1).end, .95);
+    for (const [i,start] of measured) assert.equal(timeline[i].start,start/duration);
+    for (let i=1;i<timeline.length;i++) {
+      assert.equal(timeline[i-1].end,timeline[i].start);
+      assert.ok(timeline[i-1].start<timeline[i].start);
+    }
+    if(form===dense) assert.ok(Math.abs(timeline[1].start-(.06+(36/255-.06)/2))<1e-12);
+    else assert.ok(Math.abs(timeline[1].start-(12+(88-12)/3)/212)<1e-12);
+    const snapped=sectionsOf(lyrics,{timings,durationSec:duration,cues:{lifts:[{atMs:(measured[1][1]+3)*1000}]}});
+    const snappedIndex=measured[1][0];
+    assert.equal(snapped[snappedIndex].start,(measured[1][1]+3)/duration);
+    for (let i=0;i<timeline.length;i++) if(i!==snappedIndex) assert.equal(snapped[i].start,timeline[i].start);
+    const late=sectionsOf(lyrics,{timings,durationSec:duration,cues:{lifts:[{atMs:(measured[1][1]+7)*1000}]}});
+    assert.deepEqual(late,timeline);
+  }
+});
+
+test("a measured line after an unmeasured first line cannot anchor or snap its section", () => {
+  const {sectionsOf}=require("./public/section-timeline.js");
+  const lyrics="[Verse]\na\n[Pre-Chorus]\nb\nc\n[Chorus]\nd";
+  const timings=[{text:"a",measured:true,start:10},{text:"b",measured:false,start:20},
+    {text:"c",measured:true,start:45},{text:"d",measured:true,start:60}];
+  const result=sectionsOf(lyrics,{timings,durationSec:100,cues:{lifts:[{atMs:46000}],bars:[42000,44000,46000,48000]}});
+  assert.equal(result[0].start,.1);
+  assert.equal(result[2].start,.6);
+  assert.ok(Math.abs(result[1].start-(.1 + .5/3))<1e-12,"estimated first-line start must not move to a later measured line or cue");
 });
