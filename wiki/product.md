@@ -10,9 +10,9 @@ The listener is tuning a station. A request can apply to the whole run, to each 
 
 In a private station, “mix the two sounds in every song” and “go back and forth” have different consequences. The first keeps the sounds together. The second gives each sound a turn, even for someone arriving later. Only accepted songs advance the order. An open turn leaves room to surprise the listener. If each song should tell the same story through different eyes, the words must show who is speaking. What can this person do, know or lose that the last one could not? A duet can still tell one person’s story. A listener can also ask to stay with the same character as the music changes.
 
-## More like this
+## Start a station
 
-In the Library, start with a public recording or a whole playlist. In My stations, start with a recording from that private room. **More like this** opens a draft. Edit the request and confirm to save a private station. The song you are listening to keeps playing.
+In the Library or from the song that is playing, start with a public recording, a playlist, Liked music or the songs you have heard. In My stations, start with a recording from that private room. **Start a station** opens a draft. Edit the request and confirm to save a private station. The song you are listening to keeps playing.
 
 Opening the draft or looking at the empty station makes no music. Press **Play** to start it. **Create and play** and **Make one song** ask the studio to start directly.
 

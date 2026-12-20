@@ -106,7 +106,7 @@ The station learns what is good from music people already choose and from listen
 
 ## 15. The owner's private stations stand apart
 
-Decided 2026-12-18 · Stands
+Decided 2026-12-18 · Superseded by [19](#19-any-listener-can-have-a-private-room)
 
 The owner can run private stations and make single songs from one paired browser. Their requests, history and recordings stay out of the public station. Nobody else can join one. Public and private work take turns in the same studio. This is an exception to [one stream for everyone](#1-one-stream-for-everyone) and it is for the owner alone.
 
@@ -133,3 +133,11 @@ Every link between the music and the picture answers to [the rules of sight and 
 Decided 2026-12-18 · Stands
 
 The picture has one route from the song to each body: a named link in the patch table. Drum attacks no longer flash the fins, choir or dome. A live pitch guess no longer rolls the camera or changes a jellyfish’s hue. The decision applies to both the prepared and live tables. The slow light and audience glow stay.
+
+## 19. Any listener can have a private room
+
+Decided 2026-12-19 · Stands
+
+Each browser can open its own private room when its listener confirms a station. A room's requests, history and recordings stay out of the public station and out of every other room. Nobody joins another browser's room, and a room never reads the owner's collection. The owner's paired collection stays apart and takes precedence in the browser that holds it. Public and private work still take turns in the same studio. This remains an exception to [one stream for everyone](#1-one-stream-for-everyone). The owner published it in the signed release dd278a8, whose message reads:
+
+> "They can also make playlists, download public recordings for offline listening and start a private station from a sound they like." — release dd278a8, 2026-12-19

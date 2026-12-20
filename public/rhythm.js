@@ -60,3 +60,36 @@ window.createRhythm = function() {
   }
   return {update};
 };
+
+// The same envelope from a prepared score instead of a live spectrum. Only an
+// attack that has just passed counts; a seek or a new song starts quiet.
+window.createScoreRhythm = function() {
+  const env={beat:false,kick:0,snare:0,swell:0,strength:0};
+  let low=-1,mid=-1,track;
+  function rest(bands,dt){
+    env.kick=env.snare=env.swell=env.strength=0;
+    if(bands)for(const k of ["kick","low","pres","air"])bands[k]*=Math.exp(-dt*3);
+    return env;
+  }
+  function update(reading,dt,playing,id,bands){
+    env.beat=false;
+    if(!playing||!reading){low=mid=-1;return rest(bands,dt);}
+    const fresh=track!==id||low<0;
+    track=id;
+    if(!fresh&&reading.low.count===low+1&&reading.low.since<.15){
+      env.beat=true;
+      env.strength=Math.min(1,.52+.48*(reading.low.last||0));
+      env.kick=env.strength;
+    }else env.kick*=Math.exp(-dt*7);
+    if(!fresh&&reading.mid.count===mid+1&&reading.mid.since<.15)env.snare=Math.max(env.snare,Math.min(1,reading.mid.last||0));
+    else env.snare*=Math.exp(-dt*10);
+    low=reading.low.count;mid=reading.mid.count;
+    env.swell+=((reading.level??0)-env.swell)*(1-Math.exp(-dt*1.35));
+    if(bands){
+      bands.kick=reading.kickLevel??0;bands.low=reading.lowLevel??0;
+      bands.pres=reading.presenceLevel??0;bands.air=reading.airLevel??0;
+    }
+    return env;
+  }
+  return {update};
+};

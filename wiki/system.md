@@ -40,6 +40,14 @@ The score can also carry absolute levels for the same kick, low, presence and ai
 
 The hand announces an act with one event. A [single table](../public/answer.js) chooses its sound and touch. The touch sound goes to the speakers without passing through the music analyser.
 
+## One player
+
+The page plays every song through one long-lived audio element. Listening builds no audio graph; only filming a moment does, because a graph cannot be taken back for the page. Without a graph, what a patch calls the live sound is read from the score's band levels at the element's position, so the world and the game keep their timing. With no score the world rests and the music plays on.
+
+The [playback core](../public/playback.js) keeps what the listener wants apart from what the element does. Each load has its own generation, so a late event from an earlier song cannot end or start the next. A pause the listener did not ask for shows as interrupted. The page resumes it only when the system also reported an audio interruption at that moment, as a call does, and that interruption ends within two minutes. A lost headset reports none, so the song never comes back on the speaker by itself. Pause or Stop cancels a pending resume. A stall gets a bounded series of retries, then asks the listener. In a private queue, a song that cannot play, such as a removed or missing recording or one still stalled after those retries, gives way to the next one while the listener wants sound. That happens at most once around the queue, and never falls back to the live station. The lock screen mirrors what the element does, never what is wanted. One tab sounds at a time, the offline player included.
+
+When a live song ends, the page starts the station's next recording at once from the last state it read, and the next read confirms it. A stale read waits for the station instead. A private queue plays, repeats and shuffles in the browser; its next song waits on nothing but its audio. A row plays that exact entry. On the live station, adding a song only builds a waiting queue: the station keeps playing until the listener starts the queue. A single replay, such as Back or a song from history, plays beside a waiting queue and never starts, reorders or empties it. A reopened page offers to resume a public queue where it stopped and plays nothing until asked. Only a tab where the listener acted on the queue updates that offer, and it stores only each song’s ID, title, length, a few tags and whether it has a cover. A resumed song asks the public catalog for its words and notes after it starts; until they arrive it is not called instrumental. Going live from the listener’s own queue clears the offer. Only audible seconds count as heard.
+
 ## Three kinds of time
 
 1. **Recording time** is the position in the audio. It places a cue. The live score and lyric links read behind the media clock by the local audio context’s estimated output delay, when available. A cast receiver, missing delay information and a recorded lab tape use no estimated correction. A pause freezes the position. A seek evaluates the destination directly and never replays what was skipped.
@@ -66,13 +74,15 @@ The station does not know where any listener is in the world. A listener's brows
 
 A request on the live station steers the broadcast. Playing a [Library](../public/library.js) recording changes only what that listener hears. **Go live** rejoins the song at the shared position. A [playlist](../public/collection.js) plays once in the order chosen at Play, skips unavailable songs with a count, then returns to live. Likes, playlist membership and downloads are independent.
 
-Where Downloads is available, the listener chooses which public recordings to keep in this browser or installed app. Clearing storage or eviction can remove them. Private recordings stay out. Offline playback never joins the station. A saved link opens just that recording. An offline playlist plays its downloaded songs in order.
+A heart is enough to put a recording in **Liked music**, newest first. The station owns the likes; the browser keeps a copy so a cold offline start shows the same list. The list of heard songs holds only recordings the player reports as audibly heard, never browsing or a preview, and it stays in this browser. Each collection can be played, shuffled, searched, saved as a playlist where it is not one, and used to start a station.
+
+Where Downloads is available, the listener chooses which public recordings to keep in this browser or installed app, one at a time or by keeping a collection offline. One copy serves every reason, and the song says why it is here. A song the listener downloaded or kept is never released automatically. Only the shelf of heard songs rolls. Stopping a collection asks whether to keep or free the copies that only it was keeping, after checking every other reason. Automatic copies stay within the listener's limit, wait for a connection the browser names as unmetered or for a one-off consent that covers only the songs waiting then, run one tab at a time and only while the app is open. See [`createKeeper`](../public/downloads.js). Clearing storage or eviction can remove them. A song the listener removes while a rule wants it stays off this device until they choose Download for it. Only the two Remove confirmations record that choice; shelf rotation and clearing unfinished copies never do. Private recordings stay out. Offline playback never joins the station. A saved link opens just that recording. An offline playlist plays its downloaded songs in order.
 
 Installing the app changes where it opens and can change which storage it sees. It cannot guarantee background playback. **Cast** sends live sound to a speaker. Direct audio casting needs the sender to hand off the next song. **Cast live TV** sends the live scene with music to a screen.
 
 ## Starting from a sound
 
-The [private room](../private-access.js) that opens a draft must still be present at confirmation. Only recordings on the public shelf or in that same room can supply a sound. If one is missing, the whole request waits for a new selection. A playlist cannot grant access to a recording.
+**Start a station** is offered on any public recording, playlist and collection, and on a song in the open private room. A browser without a private room gets one only when the listener confirms the station. The [private room](../private-access.js) that opens a draft must still be present at confirmation. Only recordings on the public shelf or in that same room can supply a sound. If one is missing, the whole request waits for a new selection. A playlist cannot grant access to a recording.
 
 The [private station](../private-stations.js) keeps a [small set of musical cues](../sound-seed.js) for this tuning. These come from the recording notes. They describe what the producer asked for. The listener can hear whether the recording delivered it. The new tuning takes no source titles, lyrics, prompts, links or recording IDs. Its note, queue and songs stay out of the shared broadcast.
 
@@ -88,6 +98,8 @@ The [private station](../private-stations.js) keeps a [small set of musical cues
 - The studio rests when nobody is tuned in. See [`idleGraceMs`](../server.js).
 - The station image starts with the regular writer. The optional lyric sketch is off by default. Its setting contributes to the [recording’s producer version](../studio-evidence.js).
 - A recording carries the facts of how it was made through every replay. See [`producerVersion`](../server.js).
+- A published asset key names one set of bytes, and a cache name holds one release. [The key record](../asset-keys.json) lists them and [its test](../assets.test.mjs) holds this.
+- The page carries the styles of its first screen, so a stale or missing stylesheet still shows a working player. [The same test](../assets.test.mjs) holds this.
 - Each status the server reports has exactly one home on the studio map. [The map's test](../studio-map.test.mjs) holds this.
 - A changed script reaches a returning listener on their next load. The page's worker asks the network first and serves its stored copy only without a network or from a failing server. See [`respondWith`](../public/sw.js); [its test](../voyage.test.js) holds this.
 

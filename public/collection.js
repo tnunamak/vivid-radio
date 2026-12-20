@@ -8,13 +8,18 @@
   const storageError = "Playlists need browser storage. Allow it and reopen the library.";
   const changed = "Your playlists changed in another tab. Reopen the playlist and try again.";
 
+  // Every collection belongs to the listener this browser already keeps.
+  function listenerKey(win, name) {
+    const listener = JSON.parse(win.localStorage.getItem("jj.listener"));
+    if (typeof listener !== "string" || !/^[a-z0-9-]{16,64}$/i.test(listener)
+        || (win.jamListener && listener !== win.jamListener)) throw Error();
+    return "jj." + name + ".v1." + listener;
+  }
+
   function read(win) {
     let key, raw;
     try {
-      const listener = JSON.parse(win.localStorage.getItem("jj.listener"));
-      if (typeof listener !== "string" || !/^[a-z0-9-]{16,64}$/i.test(listener)
-          || (win.jamListener && listener !== win.jamListener)) throw Error();
-      key = "jj.playlists.v1." + listener;
+      key = listenerKey(win, "playlists");
       raw = win.localStorage.getItem(key);
     } catch { throw Error(storageError); }
     try {
@@ -26,6 +31,107 @@
         || new Set(lists.map(p => p.id)).size !== lists.length) throw Error();
       return { key, raw, lists };
     } catch { throw Error("Couldn’t read your playlists. The saved data is unchanged."); }
+  }
+
+  // Small listener-scoped records. A damaged or blocked record reads as its
+  // default and is never overwritten by a read.
+  function load(win, name, check, fallback) {
+    try {
+      const raw = win.localStorage.getItem(listenerKey(win, name));
+      if (raw === null) return fallback();
+      const value = JSON.parse(raw);
+      return check(value) ? value : fallback();
+    } catch { return fallback(); }
+  }
+  function store(win, name, value) {
+    try { win.localStorage.setItem(listenerKey(win, name), JSON.stringify(value)); return true; }
+    catch { return false; }
+  }
+
+  // Offline rules are opt-in, one switch each. Nothing here holds audio.
+  const SHELVES = [10, 25, 50], LIMITS = [250, 500, 1000, 2000, 5000];
+  const defaults = () => ({ liked: false, lists: [], recent: false, shelf: 25, limitMB: 1000, mobile: false });
+  function offlineRules(win = root) {
+    const saved = load(win, "offline", value => value && typeof value === "object" && !Array.isArray(value), defaults);
+    const rules = defaults();
+    if (typeof saved.liked === "boolean") rules.liked = saved.liked;
+    if (typeof saved.recent === "boolean") rules.recent = saved.recent;
+    if (typeof saved.mobile === "boolean") rules.mobile = saved.mobile;
+    if (Array.isArray(saved.lists)) rules.lists = [...new Set(saved.lists.filter(id => typeof id === "string" && /^[a-f0-9]{32}$/.test(id)))];
+    if (SHELVES.includes(saved.shelf)) rules.shelf = saved.shelf;
+    if (LIMITS.includes(saved.limitMB)) rules.limitMB = saved.limitMB;
+    return rules;
+  }
+  function setOfflineRules(win, change) {
+    const rules = { ...offlineRules(win), ...change };
+    if (!store(win, "offline", rules)) throw Error("Couldn’t save this setting. Check browser storage.");
+    return offlineRules(win);
+  }
+
+  // A song the listener deliberately removed from this device stays off it
+  // until they press Download for it. Only the two Remove confirmations add
+  // one. Recent-shelf rotation and cleanup of unfinished copies never do.
+  const SKIPS = 500;
+  function skippedOffline(win = root) {
+    return load(win, "offline-skip", value => Array.isArray(value) && value.every(validId), () => []);
+  }
+  function skipOffline(win, id, on) {
+    if (!validId(id)) return false;
+    const before = skippedOffline(win), list = before.filter(x => x !== id);
+    if (on) list.unshift(id);
+    else if (list.length === before.length) return true;
+    return store(win, "offline-skip", list.slice(0, SKIPS));
+  }
+  // Whether a switched-on rule would download this song again, from what
+  // this browser last knew. The library passes a fresher list of likes.
+  function wantedOffline(win, id, likedIds = liked(win) || []) {
+    const r = offlineRules(win);
+    return (r.liked && likedIds.includes(id)) ||
+      playlists(win).some(list => r.lists.includes(list.id) && list.ids.includes(id)) ||
+      (r.recent && heard(win).slice(0, r.shelf).some(item => item.id === id));
+  }
+
+  // Likes are owned by the station. This copy lets a cold offline launch
+  // show Liked music in the order the listener liked it.
+  function liked(win = root) {
+    return load(win, "liked", value => Array.isArray(value) && value.every(validId), () => null);
+  }
+  function rememberLiked(win, ids) {
+    if (!Array.isArray(ids)) return false;
+    const clean = [...new Set(ids.filter(validId))];
+    const before = liked(win);
+    if ((before || []).length === clean.length && clean.every((id, i) => id === before[i])) return false;
+    return store(win, "liked", clean);
+  }
+
+  // Only the player reports a song as heard, after real audible playback.
+  // Browsing, previews and private-room songs never reach this list.
+  const HEARD = 100, seen = new Set();
+  function heard(win = root) {
+    return load(win, "heard", value => Array.isArray(value) &&
+      value.every(item => validId(item?.id) && Number.isFinite(item.at)), () => []);
+  }
+  function heardEnough(seconds, duration) {
+    if (!Number.isFinite(seconds) || seconds <= 0) return false;
+    const whole = Number.isFinite(duration) && duration > 0 ? duration : Infinity;
+    return seconds >= Math.min(30, whole / 2);
+  }
+  function noteHeard(win, track, evidence = {}, now = Date.now()) {
+    if (!publicTrack(track) || !heardEnough(evidence.seconds, track.durationSec)) return false;
+    const occurrence = typeof evidence.occurrence === "string" ? evidence.occurrence : track.id + "@" + now;
+    if (seen.has(occurrence)) return false;
+    const list = heard(win).filter(item => item.id !== track.id);
+    list.unshift({ id: track.id, at: now });
+    if (!store(win, "heard", list.slice(0, HEARD))) return false;
+    seen.add(occurrence);
+    return true;
+  }
+  function forgetHeard(win) { return store(win, "heard", []); }
+  function restoreHeard(win, items) {
+    const now = heard(win), known = new Set(now.map(item => item.id));
+    const merged = [...now, ...items.filter(item => validId(item?.id) && Number.isFinite(item.at) && !known.has(item.id))]
+      .sort((a, b) => b.at - a.at).slice(0, HEARD);
+    return store(win, "heard", merged);
   }
 
   // The standalone offline player can read order without starting the radio.
@@ -64,32 +170,66 @@
       if (list.ids.includes(track)) throw Error("Already in this playlist.");
       list.ids.push(track);
     }
+    function newId() {
+      // Use the same browser API as the listener id, including on LAN radio.
+      const bytes = win.crypto.getRandomValues(new Uint8Array(16));
+      return Array.from(bytes, x => x.toString(16).padStart(2, "0")).join("");
+    }
     return {
       get lists() { return saved.lists; },
       create(name, track) {
         return edit(null, (_, lists) => {
-          // Use the same browser API as the listener id, including on LAN radio.
-          const bytes = win.crypto.getRandomValues(new Uint8Array(16));
-          const id = Array.from(bytes, x => x.toString(16).padStart(2, "0")).join("");
-          const list = { id, name: nameFor(name), ids: [] };
+          const list = { id: newId(), name: nameFor(name), ids: [] };
           if (track !== undefined) append(list, track);
+          lists.push(list);
+          return list;
+        });
+      },
+      // One action turns a set of songs into an ordinary playlist.
+      createFrom(name, ids) {
+        const tracks = [...new Set((ids || []).filter(validId))];
+        if (!tracks.length) throw Error("There are no songs to save yet.");
+        return edit(null, (_, lists) => {
+          const list = { id: newId(), name: nameFor(name), ids: tracks };
           lists.push(list);
           return list;
         });
       },
       rename: (id, name) => edit(id, list => { list.name = nameFor(name, id); }),
       add: (id, track) => edit(id, list => append(list, track)),
+      // A checklist toggles membership and reports the new state.
+      toggle: (id, track) => edit(id, list => {
+        if (!validId(track)) throw Error("This recording can’t be added.");
+        const at = list.ids.indexOf(track);
+        if (at < 0) list.ids.push(track); else list.ids.splice(at, 1);
+        return at < 0;
+      }),
       move: (id, index, by) => edit(id, ({ ids }) => {
-        if (!Number.isInteger(index) || ![1, -1].includes(by) ||
+        if (!Number.isInteger(index) || !Number.isInteger(by) || !by ||
             index < 0 || index >= ids.length || index + by < 0 || index + by >= ids.length)
           throw Error("Can’t move this song any farther.");
-        [ids[index], ids[index + by]] = [ids[index + by], ids[index]];
+        ids.splice(index + by, 0, ...ids.splice(index, 1));
       }),
       remove: (id, index) => edit(id, ({ ids }) => {
         if (!Number.isInteger(index) || index < 0 || index >= ids.length) throw Error(changed);
-        ids.splice(index, 1);
+        return ids.splice(index, 1)[0];
       }),
-      drop: id => edit(id, (list, lists) => { lists.splice(lists.indexOf(list), 1); }),
+      // Undo puts a removed song back where it was.
+      insert: (id, index, track) => edit(id, list => {
+        if (list.ids.includes(track)) return;
+        if (!validId(track) && typeof track !== "string") throw Error(changed);
+        list.ids.splice(Math.max(0, Math.min(index, list.ids.length)), 0, track);
+      }),
+      drop: id => edit(id, (list, lists) => {
+        const index = lists.indexOf(list);
+        lists.splice(index, 1);
+        return { list: { ...list, ids: [...list.ids] }, index };
+      }),
+      restore: ({ list, index }) => edit(null, (_, lists) => {
+        if (lists.some(p => p.id === list.id)) return;
+        lists.splice(Math.max(0, Math.min(index, lists.length)), 0,
+          { id: list.id, name: nameFor(list.name), ids: [...list.ids] });
+      }),
     };
   }
 
@@ -114,7 +254,9 @@
     412: "Your private room changed. Reopen this request to start again.",
   };
 
-  async function room(win) {
+  // A browser without a private room gets one only when the listener
+  // confirms a station. Reading access never creates anything.
+  async function access(win) {
     if (win.navigator?.onLine === false) throw Error(offline);
     let response;
     try {
@@ -123,8 +265,28 @@
       });
     } catch { throw Error("Couldn’t reach your private room. Check your connection."); }
     const stamp = response.status === 204 && response.headers?.get("X-Jam-Room");
+    if (stamp) return stamp;
+    if (response.status === 200) {
+      const body = typeof response.json === "function" ? await response.json().catch(() => null) : null;
+      if (body?.paired === false) return null;
+    }
+    throw Error(denied[403]);
+  }
+  async function room(win) {
+    const stamp = await access(win);
     if (!stamp) throw Error(denied[403]);
     return stamp;
+  }
+  async function openRoom(win) {
+    let response;
+    try {
+      response = await win.fetch("/api/private/browser", {
+        method: "POST", credentials: "same-origin", cache: "no-store", signal: win.AbortSignal?.timeout?.(12000),
+        headers: { "Content-Type": "application/json", "X-Jam-Private": "1" }, body: "{}",
+      });
+    } catch { throw Error("Couldn’t reach your private room. Check your connection."); }
+    if (response.status !== 204) throw Error("Couldn’t open a private room in this browser. Try again.");
+    return room(win);
   }
 
   // Freeze only recording references and the room precondition at draft open.
@@ -142,13 +304,16 @@
       seen.add(key);
       return ref.station ? { station: ref.station, track: ref.track } : { track: ref.track };
     });
-    const stamp = await room(win);
-    return async function submit(name, text) {
+    let stamp = await access(win);
+    // A private song can only come from the room that already holds it.
+    if (!stamp && from.some(ref => ref.station)) throw Error(denied[403]);
+    async function submit(name, text) {
       if (submit.sent) throw Error("This request was already sent.");
       if (win.navigator?.onLine === false) throw Error(offline);
       name = name.trim(); text = text.trim();
       if (name.length > 80 || text.length > 1000) throw Error(denied[400]);
       if (/https?:\/\/|www\./i.test(name + " " + text)) throw Error("Describe the sound in words and leave out links.");
+      if (!stamp) stamp = await openRoom(win);
       submit.sent = true;
       let response;
       try {
@@ -162,10 +327,15 @@
       const result = await response.json().catch(() => null);
       if (!validId(result?.id)) throw Error(unconfirmed);
       return result.id;
-    };
+    }
+    submit.newRoom = !stamp;
+    return submit;
   }
 
-  const api = { playlists, openPlaylists, lookup, room, stationDraft, validId, publicTrack };
+  const api = {
+    playlists, openPlaylists, lookup, room, stationDraft, validId, publicTrack,
+    offlineRules, setOfflineRules, skippedOffline, skipOffline, wantedOffline, liked, rememberLiked, heard, heardEnough, noteHeard, forgetHeard, restoreHeard,
+  };
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.jamCollection = api;
 })(typeof window !== "undefined" ? window : null);

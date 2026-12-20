@@ -136,7 +136,7 @@ test("touch vibration is optional, absent for other pointers, and never awaited"
   }
 })
 
-test("the page hands back its one post-gesture analyser context and caches the answer script",()=>{
+test("a film builds the one post-gesture analyser context and the answer sound never touches the music",()=>{
   const html=read("public/index.html")
   const slice=html.slice(html.indexOf("let bass = 0, analyser"),html.indexOf("function syncCreatures"))
   const listeners=new Map(), links=[]
@@ -158,7 +158,13 @@ test("the page hands back its one post-gesture analyser context and caches the a
   assert.equal(run.ensure(),run.ensure())
   assert.equal(made,1)
   assert.deepEqual(links,[["music",run.readAnalyser()],["analyser",destination]])
-  assert.match(html,/<script src="\/answer\.js(?:\?v=\d+)?"><\/script>[\s\S]*?jamAnswer\?\.install\([\s\S]*?getContext:\s*ensureAnalyser/)
+  assert.match(html,/<script src="\/answer\.js(?:\?v=\d+)?"><\/script>[\s\S]*?jamAnswer\?\.install\([\s\S]*?getContext:\s*effectsContext/)
+  // Listening must not build the graph: only the film capture may call it.
+  const calls=[...html.matchAll(/ensureAnalyser\(/g)].length
+  assert.equal(calls,1,"index.html only defines ensureAnalyser; it never calls it")
+  assert.match(read("public/moments.js"),/film\.onclick[\s\S]*?ensureAnalyser\(\)/)
+  const effects=html.slice(html.indexOf("function effectsContext"),html.indexOf("window.jamAnswer?.install"))
+  assert.doesNotMatch(effects,/createMediaElementSource|audio\b/,"the reaction sound has no path to the music")
   assert.match(read("public/sw.js"),/"\/answer\.js(?:\?v=\d+)?"/)
 })
 

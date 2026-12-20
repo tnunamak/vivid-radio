@@ -162,7 +162,10 @@ window.jamPanels = (() => {
     const playing = selected.id === track?.id;
     $("sheetTrace").hidden = ![state?.current, ...(state?.queue || []), ...(state?.history || [])]
       .some(item => item?.id === selected.id);
-    $("sheetMore").hidden = $("myStations").hidden || !selected.id || !window.jamLibrary?.moreLike;
+    // Anyone may start a personal station. The library asks before creating one.
+    let station = false;
+    try { station = !!selected.id && !!window.jamLibrary?.canStartStation?.(selected); } catch { station = false; }
+    $("sheetMore").hidden = !station;
     $("jumpSong").hidden = playing || !track;
     if (!playing) {
       $("oops").hidden = true;
@@ -222,7 +225,7 @@ window.jamPanels = (() => {
   $("sheetMore").onclick = () => {
     const record = selected;
     panel(true, false, "history");
-    window.jamLibrary.moreLike(record);
+    (window.jamLibrary.startStation || window.jamLibrary.moreLike)(record, {from:"song"});
   };
 
   $("panelBack").onclick = () => {

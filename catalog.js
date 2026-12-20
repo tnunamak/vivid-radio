@@ -60,6 +60,10 @@ function installCatalog(app,dir,getState,trackInfo,recordDirectory,save) {
       }
     }
   }
+  // The public file's size lets the Library estimate a download honestly.
+  function bytes(id,t){
+    try { return fs.statSync(path.join(recordDirectory(id),t.file)).size; } catch { return null; }
+  }
   function mine(listener){
     const key=owner(listener);
     return key ? getState().hearts?.[key] || [] : [];
@@ -80,7 +84,7 @@ function installCatalog(app,dir,getState,trackInfo,recordDirectory,save) {
       const tracks = ids.flatMap(id => {
         const t = recording(id);
         if (t?.id !== id) return [];
-        return [{ ...t, ...details(id) }];
+        return [{ ...t, ...details(id), bytes: bytes(id, t) }];
       });
       return res.set("Cache-Control","private, no-store").json({ total: tracks.length, tracks });
     }
@@ -101,7 +105,7 @@ function installCatalog(app,dir,getState,trackInfo,recordDirectory,save) {
       || b.sortAt - a.sortAt || a.id.localeCompare(b.id));
     const tracks = rows.slice(offset, offset + limit).flatMap(({ sortAt, ...row }) => {
       const t = trackInfo(row.id);
-      return t ? [{ ...t, ...row }] : [];
+      return t ? [{ ...t, ...row, bytes: bytes(row.id, t) }] : [];
     });
     res.set("Cache-Control","private, no-store").json({total:rows.length,tracks});
   });

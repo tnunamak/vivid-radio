@@ -98,7 +98,7 @@ test("catalog and list import keep different effects even when a request is alre
   assert.equal($("directiveInput").maxLength, 300);
 });
 
-function listener({rehearsal=false, access=204, mode="live", online=true}={}) {
+function listener({rehearsal=false, access=204, mode="live", online=true, canStart=true}={}) {
   const nodes = new Map(), fetches = [], saves = [], seeds = [];
   const document = {documentElement:{hasAttribute:() => rehearsal}, querySelectorAll:() => []};
   function $(id) {
@@ -112,7 +112,7 @@ function listener({rehearsal=false, access=204, mode="live", online=true}={}) {
   }
   const state = {current:{id:"a", title:"First", lyrics:"First line"},history:[]};
   const window = Object.assign(new EventTarget(), {
-    jamLibrary:{render() {}, actions:t => saves.push(t), moreLike:t => seeds.push(t)},
+    jamLibrary:{render() {}, actions:t => saves.push(t), canStartStation:() => canStart, startStation:t => seeds.push(t)},
   });
   const audio = Object.assign($("audio"), {volume:.9, muted:false});
   vm.runInNewContext(panels, {
@@ -126,7 +126,7 @@ function listener({rehearsal=false, access=204, mode="live", online=true}={}) {
     song:t => window.jamPanels.song(t, () => {})};
 }
 
-test("a change on air never redirects Save or More like this to the next recording", async () => {
+test("a change on air never redirects Save or Start a station to the next recording", async () => {
   const {window, $, state, saves, seeds, song} = listener();
   const first = state.current;
   await Promise.resolve();
@@ -148,6 +148,16 @@ test("a change on air never redirects Save or More like this to the next recordi
   assert.deepEqual(seeds, [first]);
   song(state.current);
   assert.equal($("wordsBtn").hidden, true);
+});
+
+test("an unpaired browser is still offered Start a station when the library allows it", async () => {
+  const {state, $, song, seeds} = listener({access:200});
+  await Promise.resolve();
+  song(state.current);
+  assert.equal($("myStations").hidden, true);
+  assert.equal($("sheetMore").hidden, false);
+  $("sheetMore").onclick();
+  assert.deepEqual(seeds, [state.current]);
 });
 
 test("a song opened in Station returns to its caller and Settings closes to its own button", () => {
@@ -175,11 +185,11 @@ test("a song opened in Station returns to its caller and Settings closes to its 
 
 test("unpaired and sealed listeners can save and read a song without a private-room prompt", async () => {
   for (const rehearsal of [false,true]) {
-    const {state, $, song, fetches} = listener({rehearsal,access:200});
+    const {state, $, song, fetches} = listener({rehearsal,access:200,canStart:false});
     await Promise.resolve();
     song(state.current);
     assert.equal($("myStations").hidden, true);
-    assert.equal($("sheetMore").hidden, true);
+    assert.equal($("sheetMore").hidden, true, "the library decides who may start a station");
     assert.equal($("sheetSave").hidden, false);
     assert.deepEqual(fetches, rehearsal ? [] : ["/api/private/access"]);
   }

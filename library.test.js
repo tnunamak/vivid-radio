@@ -60,7 +60,7 @@ test("a retune can save an unheard song without erasing earlier broadcasts of ot
   ]);
   assert.deepEqual(tracks[0], {
     id: saved, file: "audio.mp3", createdAt: new Date(40_000).toISOString(),
-    airedAt: null, liked: false, likeCount: 0,
+    airedAt: null, liked: false, likeCount: 0, bytes: 0,
   });
   assert.equal(Object.hasOwn(tracks[3], "airedAt"), false);
 });
@@ -301,12 +301,14 @@ test("view mounts once, keeps the search box across polls, and draws rows", asyn
   assert.equal(list.children[0], firstRow);
   assert.equal(firstRow.parts.sub.textContent, date);
 
-  // A queued favorite can go live while the listener stays on Liked.
-  all[1] = { ...all[1], liked: true, airedAt: null };
-  const liked = host.querySelector(".lib-sorts").children.find(button => button.textContent === "Liked");
-  await liked.listeners.click();
-  assert.equal(list.children[1].parts.sub.textContent, "Not aired yet");
-  lib.render({ current: { id: "t1", startedAt: airedAt }, history: [{ id: "t0", airedAt }] });
-  assert.equal(list.children[1].parts.sub.textContent, date);
+  // Liked is a collection of its own now, not a sort of these results.
+  assert.equal(host.querySelector(".lib-sorts").children.some(button => button.textContent === "Liked"), false);
   assert.equal(lib.next(), false);
+});
+
+test("library rows carry the public file size for an honest download estimate", t => {
+  const id = recordingId(1);
+  const lib = catalog(t, { current: null, queue: [], history: [], likes: {}, hearts: {} }, [[id, 1]]);
+  assert.equal(lib.read({ ids: id }).tracks[0].bytes, 0);
+  assert.equal(lib.read({}).tracks[0].bytes, 0);
 });

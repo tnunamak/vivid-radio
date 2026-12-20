@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/downloads.css?offline=1">
   <script defer src="/downloads.js?offline=1"></script>
   <script defer src="/collection.js?offline=1"></script>
+  <script defer src="/playback.js?offline=1"></script>
   <script defer src="/offline-player.js?offline=1"></script>
 </head>
 <body>
@@ -48,13 +49,15 @@
     </section>
     <section id="library" aria-label="Downloaded songs" hidden>
       <div class="filter">
-        <select id="playlist" aria-label="All downloads or a playlist"></select>
+        <select id="playlist" aria-label="All downloads, Liked music, Recently heard or a playlist"></select>
         <span id="count"></span>
       </div>
+      <input type="search" id="find" placeholder="Find a download" aria-label="Find a download" autocomplete="off" hidden>
+      <p id="empty" role="status" hidden></p>
       <ol id="songs"></ol>
       <details class="storage">
         <summary id="space"></summary>
-        <p>Downloads stay in this browser. Clearing site data removes them. Likes and playlists are separate.</p>
+        <p>Downloads stay in this browser. Clearing site data removes them. Removing a download keeps the song in your likes and playlists.</p>
         <button id="persist" type="button" hidden>Ask to keep downloads</button>
         <p id="retention" role="status">Your browser may clear downloads if space runs low.</p>
       </details>

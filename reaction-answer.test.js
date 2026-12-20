@@ -131,7 +131,8 @@ test("the play control starts as Play and describes live mute and private pause 
   const page=fs.readFileSync("public/index.html","utf8"),elements=new Map();
   assert.match(page,/<button[^>]*id="playBtn"[^>]*title="Play" aria-label="Play"[^>]*>[^]*?<span id="playLabel">Play<\/span>/);
   const $=id=>{if(!elements.has(id))elements.set(id,{setAttribute(k,v){this[k]=v;}});return elements.get(id);};
-  const run=vm.createContext({$,castCtrl:null,mode:"live",audio:{paused:false,muted:false},state:{},slept:false});
+  const run=vm.createContext({$,castCtrl:null,mode:"live",audio:{paused:false,muted:false},state:{},slept:false,
+    joined:true,wantsAudio:true,engine:{state:()=>({observed:"playing",reason:"live"})},publishPlayback(){}});
   const code=page.slice(page.indexOf("function updatePlayBtn()"),page.indexOf("// Freeze the aired order"));
   vm.runInContext(code,run);
   const cases=[["live",false,false,"Mute"],["live",false,true,"Unmute"],["live",true,false,"Play"],

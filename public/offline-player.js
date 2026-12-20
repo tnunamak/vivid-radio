@@ -3,8 +3,16 @@
 (() => {
   "use strict";
   const get = id => document.getElementById(id);
-  const audio = get("song"), seek = get("seek"), filter = get("playlist");
+  const audio = get("song"), seek = get("seek"), filter = get("playlist"), find = get("find");
   const downloads = window.jamDownloads, session = navigator.mediaSession;
+  // The shared playback core, when this worker installed it. Local files
+  // never stall on the network, so only these parts apply here: the audio
+  // session for media playback, and one sounding tab across both players.
+  const PB = window.jamPlayback;
+  PB?.configureAudioSession(navigator);
+  const ownership = PB?.createOwnership({ Channel: window.BroadcastChannel, onYield: () => {
+    if (!audio.paused) { audio.pause(); notice("Paused because another Jellyfish Jam tab is playing"); }
+  } });
   const icon = "/icon-192.png?offline=1";
   const format = t => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
   let shared = /^\/s\/([a-f0-9]{16})$/.exec(location.pathname)?.[1];
@@ -147,6 +155,7 @@
   get("cover").onerror = () => { if (get("cover").getAttribute("src") !== icon) get("cover").src = icon; };
   audio.onplaying = () => {
     if (!current) return;
+    ownership?.claim();
     notice("Playing on this device");
     if (session && window.MediaMetadata) {
       try {
@@ -167,10 +176,18 @@
 
   function confirmRemoval(track) {
     const dialog = get("remove");
+    const shelf = window.jamCollection;
+    const wanted = !!shelf?.wantedOffline?.(window, track.id);
     dialog.returnValue = "cancel";
-    get("removeNote").textContent = "“" + track.title + "” will be removed from this device. Your likes and playlists stay the same.";
+    get("removeNote").textContent = "“" + track.title + "” will be removed from this device. Your likes and playlists stay the same." +
+      (wanted ? " It won’t download again automatically. To get it back, choose Download on the song in the library." : "");
     dialog.onclose = async () => {
       if (dialog.returnValue !== "remove") return;
+      // Remember the choice first, so a library tab can't fetch it in between.
+      if (wanted && !shelf.skipOffline(window, track.id, true)) {
+        notice("Couldn’t save this choice, so the download stays. Check browser storage.", true);
+        return;
+      }
       try {
         await downloads.remove(track.id);
         notice("Download removed.");
@@ -178,17 +195,38 @@
     };
     dialog.showModal();
   }
+  // Liked music and Recently heard come from what this browser last knew.
+  // Each list keeps its own order and shows how much of it is here.
+  function collections() {
+    const shelf = window.jamCollection;
+    const liked = shelf?.liked?.() || [], heard = (shelf?.heard?.() || []).map(item => item.id);
+    return [
+      ...(liked.length ? [{ id: "liked", name: "Liked music", ids: liked }] : []),
+      ...(heard.length ? [{ id: "recent", name: "Recently heard", ids: heard }] : []),
+      ...(shelf?.playlists() || []),
+    ];
+  }
   function drawList() {
     const selected = filter.value;
-    const lists = window.jamCollection?.playlists() || [];
+    const lists = collections();
     filter.replaceChildren(new Option("All downloads", ""));
     for (const list of lists) filter.add(new Option(list.name, list.id));
     const list = lists.find(item => item.id === selected);
     filter.value = list?.id || "";
     const ids = list ? list.ids : [...files.keys()];
-    visible = ids.filter(id => files.has(id));
-    get("count").textContent = list ? visible.length + " of " + ids.length + " downloaded" :
+    const term = find.value.trim().toLowerCase();
+    const here = ids.filter(id => files.has(id));
+    visible = here.filter(id => {
+      const {track} = files.get(id);
+      return !term || (track.title + " " + (track.tags || "")).toLowerCase().includes(term);
+    });
+    get("count").textContent = term ? visible.length + " of " + here.length + " shown"
+      : list ? here.length + " of " + ids.length + " on this device" :
       ids.length + (ids.length === 1 ? " song" : " songs");
+    get("empty").textContent = term && !visible.length ? "Nothing here matches “" + find.value.trim() + "”."
+      : list && !here.length ? "None of “" + list.name + "” is on this device yet. Download it from the library when you’re online." : "";
+    get("empty").hidden = !get("empty").textContent;
+    find.hidden = here.length < 8 && !term;
     const rows = document.createDocumentFragment();
     const titles = new Map();
     for (const id of visible) {
@@ -196,7 +234,7 @@
       titles.set(title, (titles.get(title) || 0) + 1);
     }
     for (const id of visible) {
-      const {track} = files.get(id);
+      const {track, keep} = files.get(id);
       const item = document.createElement("li"), button = document.createElement("button");
       button.className = "track";
       button.dataset.id = id;
@@ -204,7 +242,8 @@
       const sub = document.createElement("span");
       const edition = titles.get(track.title) > 1 ? id.slice(-4) : "";
       button.dataset.title = edition ? track.title + " " + edition : track.title;
-      sub.textContent = [format(track.durationSec), track.tags?.split(",")[0], edition].filter(Boolean).join(" · ");
+      sub.textContent = [format(track.durationSec), track.tags?.split(",")[0], edition,
+        keep === false ? "Saved automatically" : ""].filter(Boolean).join(" · ");
       button.append(sub);
       button.onclick = () => {
         queue = visible.slice();
@@ -228,7 +267,7 @@
     try {
       const rows = await downloads.files();
       if (request !== revision) return;
-      files = new Map(rows.map(row => [row.track.id, row]));
+      files = new Map(rows.map(row => [row.track.id, {...row, keep: row.keep !== false}]));
       get("retry").hidden = true;
       get("library").hidden = !files.size;
       if (current && files.get(current.id)?.track.downloadedAt !== current.downloadedAt) clear();
@@ -259,8 +298,9 @@
   }
 
   filter.onchange = drawList;
+  find.oninput = drawList;
   window.addEventListener("storage", event => {
-    if (!event.key || event.key === "jj.listener" || event.key.startsWith("jj.playlists.")) drawList();
+    if (!event.key || event.key === "jj.listener" || /^jj\.(playlists|liked|heard)\./.test(event.key)) drawList();
   });
   get("retry").onclick = refresh;
   get("radio").onclick = event => {

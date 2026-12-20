@@ -26,10 +26,10 @@
       else address.searchParams.delete("t");
     }
     if (address) status.textContent = "The link plays a private replay.";
-    // Film captures the live analyser, so only offer it for the track that
-    // is actually playing; a non-current share must never film another song.
+    // Film captures the song that is actually playing; a non-current share
+    // must never film another song. Filming is the only use of Web Audio.
     film.hidden =
-      !format || !window.jamFilmReady || !analyser || track.durationSec - time() < 16 || !!castSession ||
+      !format || !window.jamFilmReady || track.durationSec - time() < 16 || !!castSession ||
       track.id !== currentTrack()?.id;
   }
   startAt.onchange = cue.oninput = showCue;
@@ -154,7 +154,9 @@
   }
 
   film.onclick = async () => {
-    if (!track || !format || !analyser || recorder || castSession || currentTrack()?.id !== track.id) return;
+    if (!track || !format || recorder || castSession || currentTrack()?.id !== track.id) return;
+    // The first film routes this page's sound through a graph until it closes.
+    if (!ensureAnalyser() || !analyser) return (status.textContent = "Film isn’t available in this browser.");
     const record = track,
       begin = time();
     const canvas = document.createElement("canvas");
@@ -191,7 +193,7 @@
         const type = recorder.mimeType;
         done();
         if (cancelled || record !== track || !parts.length) return;
-        audio.pause();
+        engine.pause("film");
         wantsAudio = false;
         if (videoURL) URL.revokeObjectURL(videoURL);
         videoURL = URL.createObjectURL(new Blob(parts, { type }));

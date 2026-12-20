@@ -335,12 +335,38 @@ async function library(t, options = {}) {
   const ui = drawer(), db = catalog(t), local = options.local || browser();
   ui.doc.documentElement = { dataset: options.rehearsal ? { rehearsal: "" } : {} };
   const downloaded = options.downloaded || new Map(), listeners = {};
-  const posts = [], replays = [], hearts = [], reads = [];
+  const engineCalls = [];
+  let jamDownloads;
+  if (options.engine) {
+    // The real download engine and rules, over an in-memory database.
+    const box = { Blob, MessageChannel, Response, AbortSignal, AbortController, URL, setTimeout, clearTimeout, module: { exports: {} } };
+    require("node:vm").runInNewContext(fs.readFileSync("public/downloads.js", "utf8"), box);
+    const m = box.module.exports, records = options.engine.records;
+    const store = async (op, value) => {
+      if (op === "getAll") return [...records.values()];
+      if (op === "get") return records.get(value);
+      if (op === "put") records.set(value.track.id, value);
+      if (op === "delete") records.delete(value);
+    };
+    const fetch = async (url, request) => {
+      engineCalls.push([url, request]);
+      if (url.startsWith("/api/library?ids=")) {
+        const reply = db.read({ ids: url.slice("/api/library?ids=".length) });
+        return Response.json(reply.body, { status: reply.status });
+      }
+      if (url.startsWith("/audio/")) return new Response("12345678", { headers: { "Content-Type": "audio/mpeg", "Content-Length": "8" } });
+      return new Response(null, { status: 404 });
+    };
+    jamDownloads = Object.assign(m.createDownloads({ store, fetch, ready: async () => {}, check: async () => {} }),
+      { plan: m.plan, network: m.network, createKeeper: m.createKeeper });
+  }
+  const posts = [], replays = [], hearts = [], reads = [], rooms = [];
+  let paired = !options.unpaired;
   const setDownloads = new Set();
   const win = {
     ...local.win, document: ui.doc,
     addEventListener(type, callback) { listeners[type] = callback; },
-    jamDownloads: {
+    jamDownloads: jamDownloads || {
       subscribe(fn) { setDownloads.add(fn); },
       list: async () => [...downloaded.values()].map(t => ({ id: t.id, title: t.title, tags: t.tags })),
       async save(t) {
@@ -353,15 +379,20 @@ async function library(t, options = {}) {
     jamReplay(song) { replays.push(song.id); },
     async jamHeart(song, on) { hearts.push([song.id, on]); return true; },
     async fetch(url, request) {
+      if (request.method === "POST" && url === "/api/private/browser") {
+        rooms.push(request);
+        paired = true;
+        return { status: 204 };
+      }
       if (request.method === "POST") {
         assert.equal(url, "/api/private");
         posts.push(request);
         return { status: options.status || 201, json: async () => ({ id: c }) };
       }
       reads.push(url);
-      if (url === "/api/private/access") return {
-        status: options.unpaired ? 200 : 204, headers: { get: () => "bound-room" },
-      };
+      if (url === "/api/private/access") return paired ? {
+        status: 204, headers: { get: () => "bound-room" },
+      } : { status: 200, headers: { get: () => null }, json: async () => ({ paired: false }) };
       assert.ok(url.startsWith("/api/library?"));
       assert.equal(request.headers["X-Jam-Listener"], listener);
       if (options.failCatalog) throw Error("offline");
@@ -375,9 +406,12 @@ async function library(t, options = {}) {
     require("node:vm").runInNewContext(fs.readFileSync("public/" + script + ".js", "utf8"), context);
   }
   const lib = win.jamLibrary;
-  lib.render({ ...db.state, myLikes: options.liked || [] });
+  if (options.player) win.jamPlayer = options.player;
+  const first = options.stateless ? {} : { ...db.state, myLikes: options.liked || [] };
+  if (options.closed) lib.observe(first);
+  else lib.render(first);
   await new Promise(resolve => setImmediate(resolve));
-  return { ...ui, ...db, win, lib, local, posts, reads, replays, hearts, downloaded, listeners };
+  return { ...ui, ...db, win, lib, local, posts, reads, replays, hearts, downloaded, listeners, rooms, engineCalls };
 }
 
 test("find two identically titled recordings, save to one list, edit, reload, play and return to live", async t => {
@@ -407,6 +441,8 @@ test("find two identically titled recordings, save to one list, edit, reload, pl
   lib.add(ui.songs.get(b)); // the same entry point as the now-playing sheet
   await click("Sunday");
   assert.deepEqual(collection.playlists(win)[0].ids, [a, b]);
+  assert.equal(get("Sunday").attrs["aria-pressed"], "true");
+  await click("Done");
   await click("Playlists");
   await click(".lib-item");
   await click("Edit playlist");
@@ -442,13 +478,13 @@ test("private generation requires the final button, preserves the note and never
   assert.equal(root.querySelector("textarea").value, "More like this");
   await click("Back");
   assert.deepEqual(posts, []);
-  await click("Playlists"); await click(".lib-item"); await click("More like this");
+  await click("Playlists"); await click(".lib-item"); await click("Start a station");
   assert.deepEqual(posts, []);
   const note = root.querySelector("textarea");
   note.value = "Slower. Keep the drums.";
   lib.render({ myLikes: [a], likes: { [a]: 1 }, current: songs.get(c) });
   assert.equal(root.querySelector("textarea"), note);
-  const accept = get("Create private station");
+  const accept = get("Create station");
   await accept.click();
   assert.equal(posts.length, 1);
   assert.deepEqual(JSON.parse(posts[0].body), {
@@ -459,15 +495,28 @@ test("private generation requires the final button, preserves the note and never
   assert.deepEqual(replays, []);
 });
 
-test("a changed or missing private room never quietly sends a new request", async t => {
+test("a browser without a private room sees Start a station and gets a room only on Create", async t => {
   const unpaired = await library(t, { unpaired: true });
+  assert.equal(unpaired.lib.canStartStation(unpaired.songs.get(a)), true);
+  assert.equal(unpaired.lib.canStartStation({ id: a, station: c }), false);
   await unpaired.click(".lib-options");
-  assert.equal(unpaired.root.querySelector(".lib-station"), undefined);
+  await unpaired.click("Start a station");
+  assert.match(unpaired.get(".lib-editor").text, /sets up My stations/);
+  assert.deepEqual(unpaired.rooms, []);
+  assert.deepEqual(unpaired.posts, []);
+  await unpaired.click("Create station");
+  assert.deepEqual(unpaired.rooms.map(r => r.headers["X-Jam-Private"]), ["1"]);
+  assert.equal(unpaired.posts.length, 1);
+  assert.equal(unpaired.posts[0].headers["X-Jam-Room"], "bound-room");
+  assert.deepEqual(unpaired.replays, []);
+});
+
+test("a changed private room never quietly sends a new request", async t => {
   const ui = await library(t, { status: 412 });
-  await ui.click(".lib-options"); await ui.click("More like this");
-  await ui.click("Create private station");
+  await ui.click(".lib-options"); await ui.click("Start a station");
+  await ui.click("Create station");
   assert.match(ui.get(".lib-editor").text, /room changed/i);
-  assert.equal(ui.get("Create private station").disabled, true);
+  assert.equal(ui.get("Create station").disabled, true);
   assert.equal(ui.posts.length, 1);
 });
 
@@ -521,15 +570,15 @@ test("removing an unavailable or valid song updates the exact order and restores
   source.add(list.id, id(999));
   source.add(list.id, a);
   await click("Playlists"); await click(".lib-item");
-  assert.equal(get("More like this").disabled, true);
+  assert.equal(get("Start a station").disabled, true);
   assert.equal(root.all(".lib-play")[1].disabled, true);
   await click("Edit playlist");
   await root.all("button").filter(b => b.text === "Remove")[1].click();
   await click("Done editing");
-  assert.equal(get("More like this").disabled, false);
+  assert.equal(get("Start a station").disabled, false);
   await click("Edit playlist"); await click("Remove"); await click("Done editing");
-  assert.equal(get("More like this").disabled, false);
-  await click("More like this"); await click("Create private station");
+  assert.equal(get("Start a station").disabled, false);
+  await click("Start a station"); await click("Create station");
   assert.deepEqual(JSON.parse(posts[0].body).from, [{ track: a }]);
   await click("Back");
   await click("Edit playlist"); await click("Delete");
@@ -590,7 +639,7 @@ test("the playlist editor excludes private records, a scoped draft never drops i
   assert.match(ui.get(".lib-editor").text, /public recording/);
   assert.deepEqual(collection.playlists(ui.win), []);
   await ui.lib.moreLike(track);
-  await ui.click("Create private station");
+  await ui.click("Create station");
   assert.deepEqual(JSON.parse(ui.posts[0].body).from, [{ track: a, station: c }]);
   assert.doesNotMatch(ui.posts[0].body, /From this room|Unsent/);
   assert.ok(ui.reads.every(url => !url.startsWith("/api/private") || url === "/api/private/access"));
@@ -631,7 +680,7 @@ test("saving from details while the destination list is open keeps its editor cu
   const { win, lib, songs, root, get, click } = await library(t);
   collection.openPlaylists(win).create("One", b);
   await click("Playlists"); await click(".lib-item");
-  lib.add(songs.get(a)); await click("One");
+  lib.add(songs.get(a)); await click("One"); await click("Done");
   assert.equal(root.all(".lib-play").length, 2);
   await click("Edit playlist"); await click("Rename");
   get(".lib-input").value = "Still mine";
@@ -753,9 +802,9 @@ test("the distinguishing label follows the selected version into the save and st
   await ui.click("Add to playlist");
   assert.ok(ui.get(".lib-copy").text.includes(chosen));
   await ui.click("Back"); await ui.root.all(".lib-options")[1].click();
-  await ui.click("More like this");
+  await ui.click("Start a station");
   assert.ok(ui.get(".lib-source").text.includes(chosen));
-  await ui.click("Create private station");
+  await ui.click("Create station");
   assert.deepEqual(JSON.parse(ui.posts[0].body).from, [{ track: a }]);
   assert.ok(!ui.posts[0].body.includes("Echo"));
 });
@@ -801,4 +850,340 @@ test("two versions with equal short ids still have distinct option labels", asyn
   await ui.click("Playlists"); await ui.click(".lib-item");
   const labels = ui.root.all(".lib-options").map(b => b.attrs["aria-label"]);
   assert.equal(new Set(labels).size, 2);
+});
+
+/* ------------------------------------------- Liked music and offline rules */
+// Add public recordings to the fixture catalog so a list can be long.
+function addSongs(ui, from, n) {
+  const ids = [];
+  for (let k = 0; k < n; k++) {
+    const key = id(from + k), song = { id: key, title: "Song " + (from + k), file: "audio.mp3", durationSec: 90, tags: "glass" };
+    ui.songs.set(key, song);
+    fs.mkdirSync(ui.directory(key), { recursive: true });
+    fs.writeFileSync(path.join(ui.directory(key), "audio.mp3"), "");
+    fs.writeFileSync(path.join(ui.directory(key), "meta.json"), JSON.stringify(song));
+    ids.push(key);
+  }
+  return ids;
+}
+const plain = value => JSON.parse(JSON.stringify(value));
+
+test("56 hearts, a never-opened Library and a hearted live song reach Liked music and its offline copies", async t => {
+  const local = browser(), records = new Map();
+  const ui = await library(t, { local, closed: true, engine: { records } });
+  assert.equal(ui.root.children.length, 0, "the Library panel was never drawn");
+  const older = addSongs(ui, 100, 55);
+  collection.setOfflineRules(ui.win, { liked: true });
+  ui.win.navigator.connection = { type: "wifi" };
+  // The live song is hearted from Now Playing: the page sends only {id}.
+  const hearts = [c, ...older];
+  ui.lib.observe({ current: { id: c, startedAt: 9000 }, queue: [d], likes: { [c]: 1 }, myLikes: hearts });
+  await ui.lib.keeper.run();
+  assert.deepEqual([...records.keys()].sort(), [...hearts].sort());
+  assert.ok([...records.values()].every(row => row.keep === false && plain(row.via)[0] === "liked"));
+  const batches = ui.reads.filter(url => url.includes("?ids=")).map(url => new URL(url, "http://x").searchParams.get("ids").split(","));
+  assert.ok(batches.every(batch => batch.length <= 50) && batches.flat().length >= 56, "lookups are batched, none truncated");
+  for (const [url, request] of ui.engineCalls) {
+    assert.ok(!url.startsWith("/audio/") || url.endsWith("?replay=1"), "a download never counts as presence: " + url);
+    assert.equal(request.credentials, "omit");
+  }
+  assert.ok(ui.reads.every(url => !url.startsWith("/api/state")));
+  // The song rolls over, a later heart fails (the station's list is unchanged), nothing is lost.
+  ui.lib.observe({ current: { id: d, startedAt: 12000 }, history: [{ id: c, airedAt: 9000 }], myLikes: hearts, likes: {} });
+  await ui.lib.keeper.run();
+  assert.equal(records.size, 56);
+  // Unliking one song leaves its copy until the listener frees it.
+  ui.lib.observe({ myLikes: hearts.filter(x => x !== older[3]), likes: {} });
+  await ui.lib.keeper.run();
+  assert.equal(records.has(older[3]), true);
+  assert.deepEqual(plain(ui.lib.keeper.state.loose), [older[3]]);
+  // A cold offline start finds the same Liked music, newest first, ready to play.
+  assert.equal(collection.liked(local.win)[0], c);
+  const offline = await library(t, { local, engine: { records }, stateless: true });
+  offline.win.navigator.onLine = false;
+  offline.listeners.offline();
+  await offline.click("Liked music");
+  const rows = offline.root.all(".lib-play");
+  assert.equal(rows.length, 55);
+  assert.ok(rows.every(b => !b.disabled));
+  assert.match(offline.get(".lib-copy").text, /55 on this device/);
+});
+
+test("Liked music, a playlist and search results hand the whole order to the page's player", async t => {
+  const queued = [];
+  let waiting = false;
+  const player = {
+    playQueue(tracks, options) { queued.push([tracks.map(t => t.id), plain(options)]); return true; },
+    playNext(track) { queued.push(["next", track.id]); return true; },
+    enqueue(track) { queued.push(["add", track.id]); return true; },
+    queue: () => ({ items: [], waiting }),
+    showQueue() { queued.push(["show"]); return true; },
+  };
+  const ui = await library(t, { liked: [b, a], player });
+  await ui.click("Liked music");
+  assert.equal(ui.get(".lib-heading").text, "Liked music");
+  await ui.click("Play");
+  await ui.click("Shuffle");
+  await ui.root.all(".lib-play")[1].click();
+  assert.deepEqual(queued, [
+    [[b, a], { start: 0, shuffle: false, context: { kind: "liked", id: "liked", title: "Liked music" } }],
+    [[b, a], { start: 0, shuffle: true, context: { kind: "liked", id: "liked", title: "Liked music" } }],
+    [[b, a], { start: 1, shuffle: false, context: { kind: "liked", id: "liked", title: "Liked music" } }],
+  ]);
+  await ui.root.all(".lib-options")[0].click();
+  await ui.click("Play next"); await ui.click("Add to queue");
+  assert.deepEqual(queued.slice(3), [["next", b], ["add", b]]);
+  assert.match(ui.get(".lib-notice").text, /Added to the queue/);
+  // On the live station the same sheet only builds a waiting queue and says so.
+  waiting = true;
+  await ui.click("Back");
+  await ui.root.all(".lib-options")[0].click();
+  assert.equal(ui.root.all("button").some(x => x.text === "Play next"), false, "no promise to play next on live");
+  await ui.click("Add to your queue");
+  assert.match(ui.get(".lib-notice").text, /Added to your queue\. The live station keeps playing until you start it/);
+  await ui.click("Put first in your queue");
+  assert.match(ui.get(".lib-notice").text, /First in your queue/);
+  await ui.click("See your queue");
+  assert.deepEqual(queued.slice(5), [["add", b], ["next", b], ["show"]]);
+  assert.deepEqual(ui.replays, [], "the old replay path is not used beside the player");
+  // The player follows its own queue. The Library marks what it reports
+  // and never advances it.
+  await ui.click("Back");
+  ui.listeners["jam:playback"]({ detail: { mode: "private", desired: "playing", observed: "playing", track: ui.songs.get(a) } });
+  assert.match(ui.root.all(".lib-row").find(r => r.classList.contains("lib-playing"))?.text || "", /bossa nova/);
+  assert.equal(ui.lib.next(), false);
+  ui.listeners["jam:playback"]({ detail: { mode: "live", desired: "playing", observed: "playing", track: ui.songs.get(c) } });
+  assert.equal(ui.root.all(".lib-row").some(r => r.classList.contains("lib-playing")), false);
+});
+
+test("only real listening fills Recently heard, which saves as an ordinary playlist and clears with undo", async t => {
+  const ui = await library(t);
+  const song = ui.songs.get(a);
+  assert.equal(ui.lib.heard(song, { seconds: 10, occurrence: "live:1" }), false, "a preview is not a listen");
+  assert.equal(ui.lib.heard({ ...song, station: c }, { seconds: 60, occurrence: "p:1" }), false);
+  assert.equal(ui.lib.heard(song, { seconds: 31, occurrence: "live:1" }), true);
+  assert.equal(ui.lib.heard(song, { seconds: 80, occurrence: "live:1" }), false, "one occurrence counts once");
+  assert.equal(ui.lib.heard(ui.songs.get(b), { seconds: 45, occurrence: "q:7" }), true);
+  assert.equal(collection.heardEnough(20, 30), true, "half of a short song is enough");
+  await ui.click("Recently heard");
+  assert.deepEqual(ui.root.all(".lib-play").map(r => r.querySelector("b").text.startsWith("Echo")), [true, true]);
+  await ui.click("Save as playlist");
+  const [saved] = collection.playlists(ui.win);
+  assert.deepEqual(saved.ids, [b, a]);
+  assert.match(saved.name, /^Heard on /);
+  assert.equal(ui.get(".lib-heading").text, saved.name);
+  await ui.click("All playlists"); await ui.click("Back to library");
+  await ui.click("Recently heard"); await ui.click("Clear");
+  assert.equal(ui.root.querySelector(".lib-play"), undefined);
+  assert.match(ui.get(".lib-copy").text, /Browsing and previews don’t count/);
+  await ui.click("Undo");
+  assert.equal(ui.root.all(".lib-play").length, 2);
+  assert.deepEqual(collection.playlists(ui.win)[0].ids, [b, a], "clearing never touched the saved playlist");
+});
+
+test("playlist edits are reversible: a removed song and a deleted playlist come back with Undo", async t => {
+  const ui = await library(t);
+  const shelf = collection.openPlaylists(ui.win);
+  const list = shelf.create("Mine", a);
+  shelf.add(list.id, b); shelf.add(list.id, d);
+  await ui.click("Playlists"); await ui.click(".lib-item");
+  await ui.click("Edit playlist");
+  await ui.root.all("button").filter(x => x.text === "Remove")[1].click();
+  assert.deepEqual(collection.playlists(ui.win)[0].ids, [a, d]);
+  await ui.click("Undo");
+  assert.deepEqual(collection.playlists(ui.win)[0].ids, [a, b, d]);
+  assert.equal(ui.root.all(".lib-play").length, 3);
+  await ui.click("Delete"); await ui.click("Delete playlist");
+  assert.deepEqual(collection.playlists(ui.win), []);
+  await ui.click("Undo");
+  assert.deepEqual(plain(collection.playlists(ui.win)), [{ id: list.id, name: "Mine", ids: [a, b, d] }]);
+  assert.equal(ui.get(".lib-heading").text, "Mine");
+});
+
+test("Add to playlist is a checklist that includes Liked music and toggles membership both ways", async t => {
+  const ui = await library(t);
+  const shelf = collection.openPlaylists(ui.win);
+  const one = shelf.create("One", a), two = shelf.create("Two");
+  await ui.root.all(".lib-options")[1].click();
+  await ui.click("Add to playlist");
+  assert.equal(ui.get("One").attrs["aria-pressed"], "true");
+  assert.equal(ui.get("Two").attrs["aria-pressed"], "false");
+  await ui.click("Liked music");
+  assert.deepEqual(ui.hearts, [[a, true]]);
+  assert.equal(ui.get("Liked music").attrs["aria-pressed"], "true");
+  await ui.click("Two"); await ui.click("One");
+  assert.deepEqual(plain(collection.playlists(ui.win).map(p => [p.id, p.ids])), [[one.id, []], [two.id, [a]]]);
+  assert.match(ui.get(".lib-editor").text, /Removed from “One”/);
+  await ui.click("Done");
+  assert.deepEqual(ui.posts, []);
+});
+
+test("stopping a rule asks whether to keep its copies, and freeing checks every other reason first", async t => {
+  const local = browser(), records = new Map();
+  const ui = await library(t, { local, engine: { records }, liked: [a, b] });
+  ui.win.navigator.connection = { type: "wifi" };
+  const list = collection.openPlaylists(ui.win).create("Road", b);
+  collection.setOfflineRules(ui.win, { liked: true, lists: [list.id] });
+  await ui.lib.keeper.run();
+  assert.deepEqual([...records.keys()].sort(), [a, b].sort());
+  await ui.click("Downloads");
+  assert.match(ui.get(".lib-sync").text, /Up to date/);
+  assert.match(ui.get(".lib-space").text, /2 songs/);
+  await ui.root.all(".lib-check").find(x => x.text === "Liked music").click();
+  assert.match(ui.get(".lib-editor").text, /1 song .* only because of this/);
+  await ui.click("Stop and free 1 MB");
+  assert.deepEqual([...records.keys()], [b], "the song in a kept playlist stays");
+  assert.equal(collection.offlineRules(ui.win).liked, false);
+  // Stopping the playlist and keeping its copy protects it.
+  await ui.root.all(".lib-check").find(x => x.text === "Road").click();
+  await ui.click("Stop and keep these songs");
+  assert.equal(records.get(b).keep, true);
+  assert.deepEqual(collection.offlineRules(ui.win).lists, []);
+});
+
+test("a song saved by a rule says why, and Keep protects it from the rolling recent shelf", async t => {
+  const local = browser(), records = new Map();
+  const ui = await library(t, { local, engine: { records } });
+  ui.win.navigator.connection = { type: "wifi" };
+  collection.setOfflineRules(ui.win, { recent: true, shelf: 10 });
+  ui.lib.heard(ui.songs.get(a), { seconds: 60, occurrence: "one" });
+  await ui.lib.keeper.run();
+  assert.equal(records.get(a).keep, false);
+  await ui.click("Recently heard");
+  await ui.click(".lib-options");
+  assert.match(ui.get(".lib-why").text, /On this device · Recently heard/);
+  await ui.click("Keep on this device");
+  assert.equal(records.get(a).keep, true);
+  assert.match(ui.get(".lib-why").text, /Kept by you · Recently heard/);
+  assert.equal(ui.root.querySelector(".lib-keep"), undefined);
+  // Ten more songs push it off the shelf. It stays because it is kept.
+  for (const key of addSongs(ui, 200, 10)) ui.lib.heard(ui.songs.get(key), { seconds: 60, occurrence: key });
+  await ui.lib.keeper.run();
+  assert.equal(records.has(a), true);
+  const first = id(200);
+  for (const key of addSongs(ui, 300, 10)) ui.lib.heard(ui.songs.get(key), { seconds: 60, occurrence: key });
+  await ui.lib.keeper.run();
+  assert.equal(records.has(first), false, "an unkept recent copy rolls off");
+  assert.equal(records.size, 11);
+});
+
+test("a removed liked song stays off this device after reopening until an explicit Download", async t => {
+  const local = browser(), records = new Map();
+  const ui = await library(t, { local, engine: { records }, liked: [a, b] });
+  ui.win.navigator.connection = { type: "wifi" };
+  const list = collection.openPlaylists(ui.win).create("Road", c);
+  collection.setOfflineRules(ui.win, { liked: true, lists: [list.id] });
+  await ui.lib.keeper.run();
+  assert.deepEqual([...records.keys()].sort(), [a, b, c].sort());
+  await ui.click("Liked music");
+  await ui.click(".lib-options");
+  await ui.click("Remove download");
+  assert.match(ui.get(".lib-editor").text, /won’t download again on this device unless you press Download/);
+  await ui.click("Remove from this device");
+  const removed = [a, b].find(key => !records.has(key)), other = removed === a ? b : a;
+  assert.ok(removed, "one liked song was removed");
+  assert.deepEqual(plain(collection.skippedOffline(ui.win)), [removed]);
+  // Reopen the library: the rule runs and transfers nothing.
+  const again = await library(t, { local, engine: { records }, liked: [a, b] });
+  again.win.navigator.connection = { type: "wifi" };
+  await again.lib.keeper.run();
+  assert.equal(again.engineCalls.filter(([url]) => url.startsWith("/audio/")).length, 0, "no data transfer");
+  assert.equal(records.has(removed), false);
+  assert.ok(records.has(other) && records.has(c), "other liked and playlist copies stay");
+  assert.equal(collection.offlineRules(again.win).liked, true, "the rule stays on");
+  assert.deepEqual(plain(collection.openPlaylists(again.win).lists[0].ids), [c], "playlists are unchanged");
+  assert.deepEqual(again.hearts, [], "likes are unchanged");
+  // The song's options say why, and Download is the undo.
+  await again.click("Liked music");
+  const row = again.root.all(".lib-row").find(r => r.text.includes(again.songs.get(removed).title));
+  await row.all(".lib-options")[0].click();
+  assert.match(again.get(".lib-why").text, /You removed this .* Download brings it back/);
+  await again.click("Download");
+  assert.equal(records.get(removed).keep, true);
+  assert.deepEqual(plain(collection.skippedOffline(again.win)), []);
+});
+
+test("rotation and cleanup never add a removal, and a failed save of the choice keeps the copy", async t => {
+  const local = browser(), records = new Map();
+  const ui = await library(t, { local, engine: { records } });
+  ui.win.navigator.connection = { type: "wifi" };
+  collection.setOfflineRules(ui.win, { recent: true, shelf: 10 });
+  for (const key of addSongs(ui, 400, 11)) ui.lib.heard(ui.songs.get(key), { seconds: 60, occurrence: key });
+  await ui.lib.keeper.run();
+  await ui.lib.keeper.run();
+  assert.equal(records.size, 10, "the oldest copy rolled off the shelf");
+  assert.deepEqual(plain(collection.skippedOffline(ui.win)), [], "rotation is not a removal");
+  // A choice recorded while a copy still exists (another tab, mid-save)
+  // never makes rotation release it.
+  const still = [...records.keys()][0];
+  collection.skipOffline(ui.win, still, true);
+  await ui.lib.keeper.run();
+  assert.equal(records.has(still), true);
+  collection.skipOffline(ui.win, still, false);
+  // A refused write never removes a song a rule would fetch again.
+  const setItem = local.win.localStorage.setItem;
+  local.win.localStorage.setItem = (key, value) => { if (key.startsWith("jj.offline-skip.")) throw Error("full"); return setItem.call(local.win.localStorage, key, value); };
+  await ui.click("Recently heard");
+  await ui.click(".lib-options");
+  await ui.click("Remove download");
+  await ui.click("Remove from this device");
+  assert.equal(records.size, 10);
+  assert.match(ui.get(".lib-editor").text, /Couldn’t save this choice, so the download stays/);
+  local.win.localStorage.setItem = setItem;
+});
+
+test("an unconfirmed connection shows why automatic saving waits and offers one Download now", async t => {
+  const local = browser(), records = new Map();
+  const ui = await library(t, { local, engine: { records }, liked: [a] });
+  collection.setOfflineRules(ui.win, { liked: true });
+  await ui.click("Downloads");
+  await ui.lib.keeper.run();
+  assert.match(ui.get(".lib-sync").text, /doesn’t say whether you’re on Wi-Fi · 1 song waiting/);
+  assert.equal(records.size, 0);
+  await ui.click("Download now");
+  await ui.lib.keeper.run();
+  assert.equal(records.size, 1);
+  assert.match(ui.get(".lib-sync").text, /Up to date/);
+});
+
+test("offline rules are opt-in, sanitized and never overwritten by a damaged read", () => {
+  const { win, data } = browser();
+  assert.deepEqual(plain(collection.offlineRules(win)), { liked: false, lists: [], recent: false, shelf: 25, limitMB: 1000, mobile: false });
+  collection.setOfflineRules(win, { liked: true, shelf: 10, lists: ["a".repeat(32), "../x"] });
+  const rules = collection.offlineRules(win);
+  assert.equal(rules.liked, true);
+  assert.equal(rules.shelf, 10);
+  assert.deepEqual(plain(rules.lists), ["a".repeat(32)]);
+  const key = [...data.keys()].find(k => k.startsWith("jj.offline."));
+  data.set(key, JSON.stringify({ liked: "yes", shelf: 7, limitMB: -1, mobile: 1 }));
+  assert.deepEqual(plain(collection.offlineRules(win)), { liked: false, lists: [], recent: false, shelf: 25, limitMB: 1000, mobile: false });
+  data.set(key, "{broken");
+  assert.equal(collection.offlineRules(win).liked, false);
+  assert.equal(data.get(key), "{broken");
+  data.set("jj.listener", JSON.stringify("another-listener-22"));
+  assert.equal(collection.offlineRules(win).liked, false, "rules belong to one listener");
+});
+
+test("playlist shortcuts toggle, move to any place, put back and copy without touching hearts", () => {
+  const { win, data } = browser();
+  const shelf = collection.openPlaylists(win);
+  const list = shelf.create("One", a);
+  assert.equal(shelf.toggle(list.id, b), true);
+  assert.equal(shelf.toggle(list.id, a), false);
+  assert.equal(shelf.toggle(list.id, a), true);
+  shelf.add(list.id, c);
+  shelf.move(list.id, 2, -2);
+  assert.deepEqual(collection.playlists(win)[0].ids, [c, b, a]);
+  const gone = shelf.remove(list.id, 1);
+  assert.equal(gone, b);
+  shelf.insert(list.id, 1, gone);
+  shelf.insert(list.id, 1, gone);
+  assert.deepEqual(collection.playlists(win)[0].ids, [c, b, a]);
+  const copy = shelf.createFrom("Copy", [a, a, "broken", d]);
+  assert.deepEqual(copy.ids, [a, d]);
+  assert.throws(() => shelf.createFrom("Empty", ["broken"]), /no songs/);
+  const dropped = shelf.drop(list.id);
+  shelf.restore(dropped); shelf.restore(dropped);
+  assert.deepEqual(collection.playlists(win).map(p => p.name), ["One", "Copy"]);
+  assert.ok([...data.keys()].every(k => !k.startsWith("jj.liked.")), "no heart state was written");
 });

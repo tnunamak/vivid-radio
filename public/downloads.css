@@ -115,3 +115,8 @@ dialog::backdrop { background: #02070cc0 }
   #playing { width: 100%; margin: 0 }
   #cover { width: min(26vh, 9rem); margin: 0 auto .75rem }
 }
+
+#find { display: block; width: 100%; box-sizing: border-box; margin: .25rem 0 .5rem; padding: .6rem .75rem;
+  border: 1px solid color-mix(in srgb, var(--mist) 40%, transparent); border-radius: .6rem; background: transparent; font: inherit }
+#find[hidden], #empty[hidden] { display: none }
+#empty { color: var(--mist); font-size: .875rem }

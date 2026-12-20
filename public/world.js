@@ -986,7 +986,7 @@ async function mountWorld(player, host = {}) {
 
   camera.position.set(0, 1.3, 12);
   let frameId = 0, lost = false, worldTime = 0, worldFrames = 0, tick=0, dropped=0;
-  const clock=createWorldClock(), rhythm=createRhythm(), sampleMusic=createMusicFrame();
+  const clock=createWorldClock(), rhythm=createRhythm(), scoreRhythm=createScoreRhythm(), sampleMusic=createMusicFrame();
   let wave=-10, waveByHand=false, pendingHandWave=false;
   let tapPulse = false;
 
@@ -994,7 +994,7 @@ async function mountWorld(player, host = {}) {
   // already describe the next song while the old source is still playing.
   let live, loading, sounding="", directed=null, sectionScore=null, sectionSelection=0;
   const patchCue=createPatchCue();
-  let strokeLoad, strokeStep, driveOut, readingOut, tickReading=null, driveDt=0, previousDrives=null, tickRecording="";
+  let strokeLoad, strokeStep, driveOut, readingOut, frameReadingOut, tickReading=null, driveDt=0, previousDrives=null, tickRecording="";
   let heardFilter, readVoice, voiceTimings, voiceAt, tickVoice=null;
   let buildCast, castAt, castSource, castTrack, castTimings, castLyrics, tickCast=null;
   const bindDrives=live=>strokeStep?strokeStep(tickReading,live,driveDt,driveOut,patchCue.read(tickRecording,live),tickVoice,tickCast):null;
@@ -1007,6 +1007,7 @@ async function mountWorld(player, host = {}) {
       if(previousDrives)carryBootDrives(next,previousDrives,(target,source)=>patch.carryLandmark?.(variant,target,source));
       driveOut=next;
       readingOut??=reading.blank();
+      frameReadingOut??=reading.blank();
       readVoice=reading.voiceReader;
       buildCast=company.cast;
       if(!heardFilter&&!host.input)import("/api/direction-v1/heard.mjs").then(module=>{heardFilter=module.heardDelay;}).catch(()=>{});
@@ -1095,7 +1096,10 @@ async function mountWorld(player, host = {}) {
     const track=currentTrack();
     const trackKey=airingKey(track);
     const { analyser } = player;
-    const playing=!audio.paused && (!!analyser || !!host.input);
+    // Without a film graph the recording's score stands in for the spectrum:
+    // the same four bands and attacks, read at the element's own clock.
+    const playing=!audio.paused;
+    const scoreFed=!host.input&&!analyser;
     // A live FFT observation describes one instant. Hold its continuous
     // bands across catch-up steps, never copy its attack to another tick.
     const a=audio.currentTime||0;
@@ -1112,8 +1116,12 @@ async function mountWorld(player, host = {}) {
       castSource=castInput;castTrack=track?.id;castTimings=timings;castLyrics=track?.lyrics;
       castAt=castInput?buildCast(castInput.sheet,timings,window.vividWeather.profile(track,castInput).sections):null;
     }
-    if (!host.input) sampleBands();
-    const hits=host.input?null:rhythm.update(analyser,a,dt*steps,playing && !reduced,trackKey);
+    const frameReading=scoreFed&&playing&&!reduced&&frameReadingOut&&sounding===track?.id
+      ? live?.reading(sounding,a,frameReadingOut)??null : null;
+    if (!host.input && !scoreFed) sampleBands();
+    const hits=host.input?null:scoreFed
+      ? scoreRhythm.update(frameReading,dt*steps,playing && !reduced,trackKey,bands)
+      : rhythm.update(analyser,a,dt*steps,playing && !reduced,trackKey);
     for(let i=0;i<steps;i++){
       const recorded=host.input?.(tick);
       const signal=recorded?.hits ?? (i===0?hits:{...hits,beat:false});
@@ -1366,8 +1374,9 @@ async function mountWorld(player, host = {}) {
     if (intent) postMat.uniforms.uWxC.value.z += intent.light * .22;
   }
   function requestWorld() {
-    if (!host.attach && !frameId && !lost && !document.hidden) frameId = requestAnimationFrame(frame);
+    if (!host.attach && !frameId && !lost && !document.hidden && !player.resting?.()) frameId = requestAnimationFrame(frame);
   }
+  window.addEventListener("jam:world-wake", () => { clock.reset(); requestWorld(); });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { cancelAnimationFrame(frameId); frameId = 0; }
     clock.reset();

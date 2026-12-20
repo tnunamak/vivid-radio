@@ -1,12 +1,18 @@
 /* Classic script after the player, downloads.js and collection.js.
-   Contract with the page: window.jamLibrary.render(state) on each poll,
-   window.jamHeart(track, likedBoolean) -> Promise<boolean>,
-   window.jamReplay(track) starts private playback,
-   window.jamLibrary.next() -> false when the player should return to live,
-   .actions(track), .add(track) and .moreLike(track) open the chosen controls. */
+   Contract with the page: window.jamLibrary.render(state) while the Library
+   is open and .observe(state) on every poll, window.jamHeart(track, liked)
+   -> Promise<boolean>. With window.jamPlayer the queue belongs to the player:
+   jamPlayer.playQueue(tracks, {start, shuffle, context}); .playNext and
+   .enqueue only add, and while .queue().waiting the list waits for an explicit
+   start that .showQueue() offers. Without it,
+   window.jamReplay(track) starts private playback and
+   window.jamLibrary.next() -> false when the player should return to live.
+   .actions(track), .add(track), .startStation(track) open the chosen controls;
+   .canStartStation(track) says whether to show that entry, and
+   .heard(track, {seconds, occurrence}) reports audible listening. */
 (function (root) {
   "use strict";
-  const PAGE = 50, SORTS = [["recent", "Recent"], ["popular", "Popular"], ["liked", "Liked"]];
+  const PAGE = 50, SORTS = [["recent", "Recent"], ["popular", "Popular"]];
 
   function libraryUrl(q, sort, offset) {
     const p = new URLSearchParams({ offset: String(offset), limit: String(PAGE), q, sort });
@@ -84,6 +90,7 @@
     }
 
     function play(track, remaining = null) {
+      if (io.queue) return playSequence([track]);
       if (io.replay(track) === false) return false;
       s.playback = { track, remaining }; emit();
       return true;
@@ -91,14 +98,36 @@
 
     // An explicit list plays once in the order chosen at Play. Searching,
     // unliking a song or editing the list can't replace the running queue.
-    function playSequence(tracks, start = 0) {
+    // With the page's player, the order is handed over whole and the player
+    // owns every boundary after that.
+    function playSequence(tracks, start = 0, options = {}) {
       if (!tracks[start]) return false;
-      return play(tracks[start], tracks.slice(start + 1));
+      if (io.queue) {
+        const list = tracks.slice();
+        if (io.queue(list, { start, shuffle: !!options.shuffle, context: options.context || null }) === false) return false;
+        s.playback = { track: list[start], remaining: null, external: true }; emit();
+        return true;
+      }
+      let order = tracks.slice(start);
+      if (options.shuffle) order = shuffle(tracks.slice(), io.random);
+      if (io.replay(order[0]) === false) return false;
+      s.playback = { track: order[0], remaining: order.slice(1) }; emit();
+      return true;
     }
     function stop() { s.playback = null; emit(); }
 
+    // Follow what the player says is playing privately, so the row matches.
+    function follow(state) {
+      if (!io.queue || !state) return;
+      const track = state.mode === "private" && state.desired !== "stopped" ? state.track : null;
+      if ((track?.id ?? null) === s.playingId) return;
+      s.playback = track ? { track, remaining: null, external: true } : null;
+      emit();
+    }
+
     function next() {
       const playback = s.playback;
+      if (playback?.external) return false;
       if (playback?.remaining) {
         while (playback.remaining.length) {
           const track = playback.remaining.shift();
@@ -132,8 +161,16 @@
       setQuery: (q) => (q === s.q ? null : query({ q })),
       setSort: (sort) => (sort === s.sort ? null : query({ sort })),
       loadMore: () => (s.loading || !hasMore() ? null : fetchPage(s.tracks.length)),
-      reload: () => query({}), refresh, like, play, playSequence, stop, next, setMix, hasMore, find,
+      reload: () => query({}), refresh, like, play, playSequence, stop, next, follow, setMix, hasMore, find,
     };
+  }
+
+  function shuffle(list, random = Math.random) {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    return list;
   }
 
   /* ----------------------------------------------------------- view */
@@ -147,9 +184,20 @@
     const rehearsal = "rehearsal" in (doc.documentElement?.dataset || {});
     const downloads = rehearsal ? null : win.jamDownloads;
     const s = store.s, rows = new Map(), chips = {}, pendingLikes = new Set(), transfers = new Set();
-    let host, input, bar, catalog, controls, sounds, mixBtn, nowBar, list, status, more, notice;
-    let page = null, editor = null, timer, votes, canCreate = false;
-    let saved = new Map(), downloadError = "", downloadRead;
+    let host, input, bar, catalog, controls, sounds, mixBtn, nowBar, list, status, more, notice, shelf = {};
+    let page = null, editor = null, timer, votes, canCreate = false, undo = null;
+    let saved = new Map(), downloadError = "", downloadRead, damaged = [];
+    // Liked music follows the station's list of hearts, newest first. A
+    // remembered copy covers a cold or offline start until the next poll.
+    let likedIds = collection?.liked(win) || [], likedFresh = false;
+    let locks;
+    try { locks = win.navigator?.locks; } catch { /* each tab then works alone */ }
+    const keeper = downloads?.createKeeper ? downloads.createKeeper({
+      downloads, wants, locks, network: override => downloads.network(win.navigator, rules(), override),
+      busy: () => ["buffering", "preparing"].includes(playerState?.observed) && playerState?.desired === "playing",
+    }) : null;
+    let playerState = null, started = false;
+    const rules = () => collection.offlineRules(win);
     const airTimes = new Map();
     const online = () => win.navigator?.onLine !== false;
     const canPlay = t => !t.missing && (online() || saved.has(t.id));
@@ -180,9 +228,17 @@
       node.appendChild(input);
       return { node, input };
     }
-    function inform(text) {
+    // A notice can carry one Undo for the change it reports.
+    function inform(text, reverse) {
+      notice.replaceChildren();
       notice.textContent = text;
       notice.hidden = !text;
+      undo = reverse || null;
+      if (reverse) notice.appendChild(button("Undo", () => { const fn = undo; undo = null; inform(""); fn(); }, "quiet lib-undo"));
+    }
+    function size(bytes) {
+      if (!Number.isFinite(bytes) || bytes <= 0) return "0 MB";
+      return bytes >= 1e9 ? (bytes / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(bytes / 1e6)) + " MB";
     }
 
     function mount(h) {
@@ -213,14 +269,21 @@
       }
       mixBtn = button("Mix", () => store.setMix(!s.mix), "lib-mix");
       mixBtn.title = "Keep playing these results privately";
-      catalog.append(seg, mixBtn);
       sounds = el("div", "lib-sounds");
       if (collection) {
+        // The listener's own collections come first and stay one tap away.
         const nav = el("div", "lib-nav");
-        nav.appendChild(button("Playlists", playlists, "quiet lib-playlists"));
-        if (downloads) nav.appendChild(button("Downloads", openDownloads, "quiet lib-downloads"));
-        catalog.append(nav, sounds);
-      }
+        nav.setAttribute("role", "group"); nav.setAttribute("aria-label", "Your music");
+        shelf.liked = button("Liked music", () => openList("liked"), "quiet lib-shelf lib-liked");
+        shelf.playlists = button("Playlists", playlists, "quiet lib-shelf lib-playlists");
+        shelf.recent = button("Recently heard", () => openList("recent"), "quiet lib-shelf lib-recent");
+        nav.append(shelf.liked, shelf.playlists, shelf.recent);
+        if (downloads) {
+          shelf.downloads = button("Downloads", openDownloads, "quiet lib-shelf lib-downloads");
+          nav.appendChild(shelf.downloads);
+        }
+        catalog.append(nav, seg, mixBtn, sounds);
+      } else catalog.append(seg, mixBtn);
       controls = el("div", "lib-controls");
       notice = el("div", "lib-notice"); notice.hidden = true; notice.setAttribute("role", "status");
       bar.append(catalog, controls, notice);
@@ -239,20 +302,21 @@
       if (collection) {
         checkAccess();
         if (downloads) {
-          downloads.subscribe(refreshDownloads);
+          if (!started) downloads.subscribe(refreshDownloads);
           refreshDownloads();
+          keeper?.subscribe(() => { if (page?.kind === "downloads" && !editor) drawStorage(); drawShelf(); });
         }
         win.addEventListener("focus", checkAccess);
         win.addEventListener("online", reconnect);
         win.addEventListener("offline", () => {
           canCreate = false;
-          if (page?.kind === "playlist") page.loading = false;
+          if (page?.ids) page.loading = false;
           draw();
         });
         win.addEventListener("storage", e => {
           if (!page || (e.key && e.key !== "jj.listener" && !e.key.startsWith("jj.playlists."))) return;
           if (page.kind === "playlist" || page.kind === "playlists") {
-            playlists();
+            if (page.kind === "playlist") openPlaylist(page.id); else playlists();
             inform("Your playlists changed in another tab.");
           }
         });
@@ -268,35 +332,140 @@
 
     function reconnect() {
       checkAccess();
-      if (!editor && page?.kind === "playlist") openPlaylist(page.id);
+      if (!editor && page?.ids) refreshPage();
       if (s.error) store.reload();
     }
 
     function refreshDownloads() {
-      const read = downloadRead = downloads.list().then(items => {
+      const read = downloadRead = (downloads.inventory ? downloads.inventory().then(stock => {
+        damaged = stock.damaged;
+        return stock.files.map(row => ({ ...row.track, keep: row.keep !== false, via: row.via || [] }));
+      }) : downloads.list()).then(items => {
         if (read !== downloadRead) return;
-        saved = new Map(items.filter(publicTrack).map(t => [t.id, { ...t }]));
+        saved = new Map(items.filter(publicTrack).map(t => [t.id, { ...t, keep: t.keep !== false }]));
         downloadError = "";
       }).catch(() => {
         if (read !== downloadRead) return;
         downloadError = "Couldn’t check downloads on this device.";
-      }).finally(draw);
+      }).finally(() => { if (page?.kind === "downloads" && !editor) drawStorage(); draw(); });
       return read;
     }
 
+    /* ------------------------------------------------ offline rules */
+    const heardIds = () => collection.heard(win).map(item => item.id);
+    // Why a copy is on this device, from the rules as they are now.
+    function reasons(id, r = rules()) {
+      const out = [];
+      if (r.liked && likedIds.includes(id)) out.push("liked");
+      for (const list of collection.playlists(win))
+        if (r.lists.includes(list.id) && list.ids.includes(id)) out.push("list:" + list.id);
+      if (r.recent && heardIds().slice(0, r.shelf).includes(id)) out.push("recent");
+      return out;
+    }
+    function reasonText(reason) {
+      if (reason === "liked") return "Liked";
+      if (reason === "recent") return "Recently heard";
+      const list = collection.playlists(win).find(p => "list:" + p.id === reason);
+      return list ? "In “" + list.name + "”" : "";
+    }
+    function whySaved(t) {
+      const copy = saved.get(t.id);
+      if (!copy) return reasons(t.id).length && collection.skippedOffline(win).includes(t.id)
+        ? "You removed this from this device, so it won’t download automatically. Download brings it back." : "";
+      const parts = [copy.keep ? "Kept by you" : "", ...reasons(t.id).map(reasonText)].filter(Boolean);
+      return "On this device · " + (parts.length ? parts.join(" · ") : "No longer in a kept collection");
+    }
+
+    // The keeper asks what the switched-on rules want, most durable first:
+    // chosen playlists in order, then likes newest first, then the recent shelf.
+    async function wants() {
+      const r = rules(), limitBytes = r.limitMB * 1e6;
+      const active = r.liked || r.recent || r.lists.length > 0;
+      if (!active) return { active, items: [], limitBytes, settled: false };
+      if (!online()) return { active, items: [], limitBytes, settled: false, reason: "Waiting for a connection" };
+      const items = [];
+      for (const list of collection.playlists(win))
+        if (r.lists.includes(list.id)) for (const id of list.ids) items.push({ id, reasons: ["list:" + list.id] });
+      if (r.liked) for (const id of likedIds) items.push({ id, reasons: ["liked"] });
+      if (r.recent) for (const id of heardIds().slice(0, r.shelf)) items.push({ id, reasons: ["recent"] });
+      // A song the listener removed is not fetched again. A copy that is
+      // still here keeps its reasons, so rotation and limits are unchanged.
+      const skip = new Set(collection.skippedOffline(win));
+      for (let i = items.length - 1; i >= 0; i--) if (skip.has(items[i].id) && !saved.has(items[i].id)) items.splice(i, 1);
+      const missing = [...new Set(items.map(item => item.id))].filter(id => collection.validId(id) && !saved.has(id));
+      let tracks = new Map();
+      if (missing.length) {
+        try { tracks = await collection.lookup(missing, fetchLibrary); }
+        catch { return { active, items: [], limitBytes, settled: false, reason: "Couldn’t reach the library" }; }
+      }
+      return {
+        active, limitBytes,
+        items: items.filter(item => saved.has(item.id) || tracks.has(item.id))
+          .map(item => ({ ...item, track: tracks.get(item.id) || saved.get(item.id) })),
+        // A song is released from the recent shelf only when every other
+        // reason to keep it is known.
+        settled: !r.liked || likedFresh,
+      };
+    }
+
+    function ruleOf(kind, id) {
+      const r = rules();
+      return kind === "liked" ? r.liked : kind === "recent" ? r.recent : r.lists.includes(id);
+    }
+    // Starting a rule saves future songs. Stopping one asks what to do with
+    // the copies only that rule was keeping.
+    function setRule(kind, id, on, after) {
+      const change = r => kind === "liked" ? { liked: on } : kind === "recent" ? { recent: on }
+        : { lists: on ? [...r.lists, id] : r.lists.filter(x => x !== id) };
+      const apply = () => {
+        try { collection.setOfflineRules(win, change(rules())); }
+        catch (error) { inform(error.message); return false; }
+        keeper?.kick(0);
+        return true;
+      };
+      if (on) { if (apply()) after?.(); return; }
+      const reason = kind === "list" ? "list:" + id : kind;
+      const only = [...saved.values()].filter(t => !t.keep && reasons(t.id).every(x => x === reason) && reasons(t.id).length);
+      if (!only.length) { if (apply()) after?.(); return; }
+      const bytes = only.reduce((n, t) => n + (t.bytes || 0), 0);
+      const name = kind === "liked" ? "Liked music" : kind === "recent" ? "Recently heard" : reasonText(reason).slice(3);
+      const view = edit("Stop keeping " + name + " offline?");
+      view.body.append(el("p", "lib-copy", "New songs won’t download. " + count(only.length) + " (" + size(bytes) +
+        ") are on this device only because of this. Other songs stay."),
+      button("Stop and keep these songs", async () => {
+        // Protect first, so no cleanup in any tab can release them in between.
+        let failed = 0;
+        for (const t of only) { try { await downloads.mark(t.id, true); } catch { failed++; } }
+        if (failed) { view.message.textContent = "Couldn’t keep " + count(failed) + ". Nothing was stopped."; return; }
+        if (!apply()) return;
+        back(); after?.(); inform("Stopped. " + count(only.length) + " kept on this device.");
+      }, "primary"),
+      button("Stop and free " + size(bytes), async () => {
+        if (!apply()) return;
+        let left = 0;
+        // A Keep pressed meanwhile, here or in another tab, wins.
+        for (const t of only) { try { await downloads.release(t.id); } catch { left++; } }
+        back(); after?.();
+        inform(left ? "Stopped. Couldn’t remove " + count(left) + ". Try again from Downloads." : "Stopped and freed " + size(bytes) + ".");
+      }, "quiet lib-delete"));
+    }
+
+    /* ------------------------------------------------- navigation */
     function selected() {
       if (!page) return s.tracks;
       if (page.kind === "downloads") return [...saved.values()];
-      if (page.kind !== "playlist" || page.loading) return [];
-      return page.list.ids.map(id =>
-        (online() && page.tracks.get(id)) || saved.get(id) || { id, missing: true });
+      if (!page.ids || page.loading) return [];
+      const term = page.term?.toLowerCase() || "";
+      return page.ids().map(id => (online() && page.tracks.get(id)) || saved.get(id) || { id, missing: true })
+        .filter(t => !term || (titleOf(t) + " " + (t.tags || "")).toLowerCase().includes(term));
     }
 
     function back() {
       if (!editor) return;
-      const { panel, origin } = editor;
+      const { panel, origin, dirty } = editor;
       editor = null;
       panel.remove();
+      if (dirty && page?.ids) refreshPage();
       draw();
       if (origin?.isConnected && !origin.closest("[hidden]")) origin.focus();
       else (page ? controls.querySelector("button") : input)?.focus();
@@ -347,21 +516,48 @@
       input.focus();
     }
 
+    /* ------------------------------------------------- song sheet */
     function songMenu(t, description) {
       if (!publicTrack(t)) {
         edit("Save").message.textContent = "Only a public recording can be saved here.";
         return;
       }
-      const { body } = edit(choiceLabel(t));
+      const view = edit(choiceLabel(t)), { body } = view;
       description ||= [tags(t)[0], t.durationSec ? fmt.dur(t.durationSec) : ""].filter(Boolean).join(" · ");
-      body.append(el("p", "lib-copy", description), button("Add to playlist", () => add(t)));
+      body.append(el("p", "lib-copy", description));
+      view.why = el("p", "lib-copy lib-why");
+      body.appendChild(view.why);
+      const actions = el("div", "lib-actions");
+      const player = win.jamPlayer;
+      if (player?.playNext && !rehearsal) {
+        // On the live station the queue waits for an explicit start.
+        const waiting = () => { try { return player.queue?.().waiting !== false; } catch { return true; } };
+        const queued = (ok, done) => {
+          view.message.replaceChildren();
+          view.message.textContent = "";
+          if (!ok) { view.message.textContent = "Can’t play this song now."; return; }
+          if (!waiting()) { view.message.textContent = done; return; }
+          view.message.append(el("span", "", (done === "Plays next." ? "First in your queue. " : "Added to your queue. ") +
+            "The live station keeps playing until you start it. "));
+          if (player.showQueue) view.message.append(button("See your queue", () => player.showQueue(), "quiet lib-queue"));
+        };
+        const live = waiting();
+        actions.append(button(live ? "Put first in your queue" : "Play next", () => {
+          queued(canPlay(t) && player.playNext(t) !== false, "Plays next.");
+        }), button(live ? "Add to your queue" : "Add to queue", () => {
+          queued(canPlay(t) && player.enqueue(t) !== false, "Added to the queue.");
+        }));
+      }
+      actions.appendChild(button("Add to playlist", () => add(t)));
+      view.station = button("Start a station", () => startStation(t), "quiet lib-station");
+      actions.appendChild(view.station);
       if (downloads) {
         const action = button("", () => saved.has(t.id) ? confirmRemoval(t) : transfer(t, false), "quiet lib-download");
-        editor.transfer = { action, track: t };
-        body.appendChild(action);
+        const keep = button("Keep on this device", () => protect(t), "quiet lib-keep");
+        view.transfer = { action, keep, track: t };
+        actions.append(keep, action);
       }
-      editor.station = button("More like this", () => moreLike(t), "quiet lib-station");
-      body.appendChild(editor.station);
+      body.appendChild(actions);
       const sounds = el("div", "lib-sounds");
       const terms = tags(t);
       for (const term of terms) sounds.appendChild(button(term, () => search(term), "lib-chip"));
@@ -380,14 +576,33 @@
 
     function confirmRemoval(track) {
       const view = edit("Remove this download?");
+      const kept = reasons(track.id).length > 0;
       const confirm = button("Remove from this device", async () => {
         confirm.disabled = true;
+        if (kept && !collection.skipOffline(win, track.id, true)) {
+          view.message.textContent = "Couldn’t save this choice, so the download stays. Check browser storage.";
+          confirm.disabled = false;
+          return;
+        }
         await transfer(track, true);
         if (view === editor && !saved.has(track.id)) {
           back(); inform("Download removed.");
         } else confirm.disabled = false;
       }, "quiet lib-delete");
-      view.body.append(el("p", "lib-copy", "Removing “" + titleOf(track) + "” won’t change your likes or playlists."), confirm);
+      view.body.append(el("p", "lib-copy", "Removing “" + titleOf(track) + "” won’t change your likes or playlists." +
+        (kept ? " A collection you keep offline includes it. It won’t download again on this device unless you press Download." : "")), confirm);
+    }
+
+    async function protect(track) {
+      const view = editor;
+      try {
+        await downloads.mark(track.id, true);
+        await refreshDownloads();
+        if (editor === view) view.message.textContent = "Kept. It stays on this device until you remove it.";
+      } catch (error) {
+        if (editor === view) view.message.textContent = error.message || "Couldn’t keep this download.";
+      }
+      draw();
     }
 
     async function transfer(track, remove) {
@@ -399,7 +614,10 @@
       try {
         const before = downloadRead;
         if (remove) await downloads.remove(track.id);
-        else await downloads.save(track);
+        else {
+          await downloads.save(track);
+          collection.skipOffline(win, track.id, false);
+        }
         // A committed change already notifies subscribers. An idempotent save
         // can finish without a notification, so check in that case only.
         await (downloadRead === before ? refreshDownloads() : downloadRead);
@@ -413,21 +631,27 @@
       }
     }
 
+    /* ------------------------------------------------- playlists */
     function playlists() {
       go({ kind: "playlists", title: "Playlists" });
       let source;
       try { source = collection.openPlaylists(win); }
       catch (error) { inform(error.message); return; }
-      controls.append(el("p", "lib-copy", downloads
-        ? "Saved in this browser. Download songs separately for offline listening." : "Saved in this browser."),
+      controls.append(el("p", "lib-copy", "Saved in this browser."),
         button("New playlist", () => namePlaylist(source), "primary"));
+      const liked = button("", () => openList("liked"), "quiet lib-collection");
+      liked.append(el("b", "", "Liked music"), el("span", "", count(likedIds.length)));
+      controls.appendChild(liked);
       for (const p of source.lists) {
         const item = button("", () => openPlaylist(p.id), "quiet lib-item");
-        item.append(el("b", "", p.name), el("span", "", count(p.ids.length)));
+        const offline = ruleOf("list", p.id) ? " · Kept offline" : "";
+        item.append(el("b", "", p.name), el("span", "", count(p.ids.length) + offline));
         controls.appendChild(item);
       }
     }
 
+    // A checklist: each playlist shows whether it holds the song, and a tap
+    // adds or removes it. Nothing closes until Done.
     function add(t) {
       if (!publicTrack(t)) {
         edit("Add to playlist").message.textContent = "Only a public recording can be added here.";
@@ -438,17 +662,36 @@
       let source;
       try { source = collection.openPlaylists(win); }
       catch (error) { view.message.textContent = error.message; return; }
-      for (const p of source.lists) {
-        const contains = p.ids.includes(t.id);
-        const option = button(p.name + (contains ? " · Added" : ""), () => {
-          try { source.add(p.id, t.id); }
-          catch (error) { view.message.textContent = error.message; return; }
-          added(p.name);
-        }, "quiet lib-item");
-        option.disabled = contains;
-        view.body.appendChild(option);
+      const group = el("div", "lib-checks");
+      group.setAttribute("role", "group"); group.setAttribute("aria-label", "Playlists");
+      if (typeof t.liked === "boolean" && !rehearsal) {
+        const heart = button("Liked music", async () => {
+          if (!online()) { view.message.textContent = "Reconnect to change Liked music."; return; }
+          heart.disabled = true;
+          await toggleLike(t);
+          heart.disabled = false;
+          heart.setAttribute("aria-pressed", String(!!t.liked));
+          view.message.textContent = t.liked ? "Added to Liked music." : "Removed from Liked music.";
+        }, "quiet lib-check");
+        heart.setAttribute("aria-pressed", String(!!t.liked));
+        group.appendChild(heart);
       }
+      for (const p of source.lists) {
+        const option = button(p.name, () => {
+          let on;
+          try { on = source.toggle(p.id, t.id); }
+          catch (error) { view.message.textContent = error.message; return; }
+          option.setAttribute("aria-pressed", String(on));
+          view.dirty = true;
+          view.message.textContent = (on ? "Added to “" : "Removed from “") + p.name + "”.";
+          keeper?.kick();
+        }, "quiet lib-check");
+        option.setAttribute("aria-pressed", String(p.ids.includes(t.id)));
+        group.appendChild(option);
+      }
+      view.body.appendChild(group);
       namePlaylist(source, null, t);
+      if (source.lists.length) view.body.appendChild(button("Done", back, "quiet lib-done"));
     }
 
     function added(name) {
@@ -458,6 +701,7 @@
       if (page?.kind === "playlist") openPlaylist(page.id);
       else if (page?.kind === "playlists") playlists();
       inform("Added to “" + name + "”.");
+      keeper?.kick();
     }
 
     function namePlaylist(source, list, track) {
@@ -486,17 +730,24 @@
       const view = edit("Delete “" + list.name + "”?");
       view.body.append(el("p", "lib-copy", "Your likes and downloads will stay."),
         button("Delete playlist", () => {
-          try { source.drop(list.id); }
+          let dropped;
+          try { dropped = source.drop(list.id); }
           catch (error) { view.message.textContent = error.message; return; }
           playlists();
+          inform("Deleted “" + list.name + "”.", () => {
+            source.restore(dropped);
+            openPlaylist(list.id);
+            inform("Restored “" + list.name + "”.");
+          });
         }, "quiet lib-delete"));
     }
 
     function changeOrder(index, by) {
       const { source, id } = page;
+      let removed;
       try {
         if (by) source.move(id, index, by);
-        else source.remove(id, index);
+        else removed = source.remove(id, index);
       } catch (error) { inform(error.message); return; }
       page.list = source.lists.find(p => p.id === id);
       draw();
@@ -504,60 +755,272 @@
       const part = by < 0 ? "up" : by > 0 ? "down" : "remove";
       const control = target?.parts[part];
       (control && !control.disabled ? control : page.edit).focus();
-      if (!by) inform("Removed from this playlist.");
+      if (!by) {
+        const shown = page;
+        inform("Removed from this playlist.", () => {
+          try { source.insert(id, index, removed); }
+          catch (error) { inform(error.message); return; }
+          if (page !== shown) return;
+          page.list = source.lists.find(p => p.id === id);
+          draw();
+          inform("Put back.");
+        });
+        keeper?.kick();
+      }
     }
 
-    function openDownloads() {
-      go({ kind: "downloads", title: "Downloads" });
-      const link = el("a", "quiet lib-offline", "Open offline player");
-      link.href = "/downloads.html";
-      controls.appendChild(link);
-      refreshDownloads();
-    }
+    /* ------------------------------------------- collection pages */
+    const LISTS = {
+      liked: { title: "Liked music", empty: "Tap ♡ on any song. It joins Liked music right away." },
+      recent: { title: "Recently heard", empty: "Songs you listen to will appear here, kept only in this browser. Browsing and previews don’t count." },
+    };
+    function openPlaylist(id) { return openList("playlist", id); }
 
-    async function openPlaylist(id) {
-      let source;
-      try { source = collection.openPlaylists(win); }
-      catch (error) { inform(error.message); return; }
-      const list = source.lists.find(p => p.id === id);
-      if (!list) { playlists(); inform("That playlist is no longer here."); return; }
-      const current = { kind: "playlist", title: list.name, source, id, list, tracks: new Map(), loading: true };
+    async function openList(kind, id) {
+      let source, list;
+      if (kind === "playlist") {
+        try { source = collection.openPlaylists(win); }
+        catch (error) { inform(error.message); return; }
+        list = source.lists.find(p => p.id === id);
+        if (!list) { playlists(); inform("That playlist is no longer here."); return; }
+      }
+      const current = { kind, id, source, list, title: list ? list.name : LISTS[kind].title, tracks: new Map(), loading: true, term: "" };
+      current.ids = () => kind === "playlist" ? current.list.ids : kind === "liked" ? likedIds : heardIds();
       go(current);
       const actions = el("div", "lib-actions");
-      current.play = button("Play playlist", () => store.playSequence(selected().filter(canPlay)), "primary");
-      current.station = button("More like this", () => {
-        const { name, ids } = current.list;
-        compose(name + " · " + count(ids.length), ids.map(track => ({ track })));
+      const context = () => ({ kind, id: id || kind, title: current.title });
+      current.play = button("Play", () => playAll(false), "primary");
+      current.shuffle = button("Shuffle", () => playAll(true), "quiet lib-shuffle");
+      function playAll(shuffled) {
+        if (!store.playSequence(selected().filter(canPlay), 0, { shuffle: shuffled, context: context() }))
+          inform("Couldn’t start playback here.");
+      }
+      current.station = button("Start a station", () => {
+        const ids = current.seeds();
+        compose(current.title + " · " + count(ids.length), ids.map(track => ({ track })));
       }, "quiet lib-station");
-      current.edit = button("Edit playlist", () => { current.editing = !current.editing; draw(); });
-      current.rename = button("Rename", () => namePlaylist(source, current.list));
-      current.drop = button("Delete", () => deletePlaylist(current), "quiet lib-delete");
+      current.offline = button("Keep offline", () => {
+        const on = !ruleOf(kind, id);
+        setRule(kind === "playlist" ? "list" : kind, id, on, () => draw());
+        draw();
+      }, "quiet lib-offline-rule");
+      actions.append(current.play, current.shuffle, current.station);
+      if (downloads) actions.appendChild(current.offline);
+      if (kind === "playlist") {
+        current.edit = button("Edit playlist", () => { current.editing = !current.editing; draw(); });
+        current.rename = button("Rename", () => namePlaylist(current.source, current.list));
+        current.drop = button("Delete", () => deletePlaylist(current), "quiet lib-delete");
+        actions.append(current.edit, current.rename, current.drop);
+      } else if (kind === "recent") {
+        current.keep = button("Save as playlist", () => saveRecent(current));
+        current.clear = button("Clear", () => {
+          const before = collection.heard(win);
+          if (!collection.forgetHeard(win)) { inform("Couldn’t clear. Check browser storage."); return; }
+          draw();
+          inform("Cleared recently heard. Downloads stay.", () => { collection.restoreHeard(win, before); draw(); });
+        }, "quiet lib-delete");
+        actions.append(current.keep, current.clear);
+      }
       current.detail = el("p", "lib-copy");
-      actions.append(current.play, current.station, current.edit, current.rename, current.drop);
-      controls.append(current.detail, actions);
+      current.find = el("input", "lib-search lib-find");
+      current.find.type = "search"; current.find.placeholder = "Find in " + current.title;
+      current.find.setAttribute("aria-label", "Find in " + current.title);
+      current.find.addEventListener("input", () => { current.term = current.find.value.trim(); draw(); });
+      controls.append(current.detail, actions, current.find);
       draw();
-      if (online()) {
-        try { current.tracks = await collection.lookup(list.ids, fetchLibrary); }
-        catch { current.failed = true; }
+      await refreshPage(current);
+    }
+
+    // Look up only the songs this page has not resolved yet.
+    async function refreshPage(current = page) {
+      if (!current?.ids) return;
+      // Another editor may have changed this playlist. Read it again first.
+      if (current.kind === "playlist") {
+        try {
+          current.source = collection.openPlaylists(win);
+          current.list = current.source.lists.find(p => p.id === current.id) || current.list;
+        } catch (error) { inform(error.message); }
+        if (page === current && !editor) draw();
+      }
+      const want = current.ids().filter(id => collection.validId(id) && !current.tracks.has(id));
+      if (online() && want.length) {
+        try {
+          const found = await collection.lookup(want, fetchLibrary);
+          for (const [key, track] of found) current.tracks.set(key, track);
+          current.failed = false;
+        } catch { current.failed = true; }
       }
       if (page !== current) return;
       current.loading = false;
       draw();
     }
 
-    function moreLike(track) {
-      if (rehearsal) return;
+    function saveRecent(current) {
+      let source;
+      try { source = collection.openPlaylists(win); }
+      catch (error) { inform(error.message); return; }
+      const day = new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" });
+      const names = new Set(source.lists.map(p => p.name.toLowerCase()));
+      let name = "Heard on " + day;
+      for (let n = 2; names.has(name.toLowerCase()); n++) name = "Heard on " + day + " (" + n + ")";
+      let made;
+      try { made = source.createFrom(name, selected().filter(t => !t.missing).map(t => t.id)); }
+      catch (error) { inform(error.message); return; }
+      openPlaylist(made.id);
+      inform("Saved " + count(made.ids.length) + " as “" + name + "”.");
+    }
+
+    /* ------------------------------------------- downloads and storage */
+    function openDownloads() {
+      go({ kind: "downloads", title: "Downloads" });
+      const view = page;
+      view.sync = el("p", "lib-copy lib-sync");
+      view.progress = el("progress", "lib-progress");
+      view.progress.hidden = true;
+      const queue = el("div", "lib-actions");
+      view.pause = button("Pause", () => state().paused ? keeper.resume() : keeper.pause());
+      view.now = button("Download now", () => keeper.now(), "quiet");
+      view.retry = button("Try again", () => keeper.retry(), "quiet");
+      queue.append(view.pause, view.now, view.retry);
+      view.space = el("p", "lib-copy lib-space");
+      const heading = el("h4", "", "Keep offline automatically");
+      view.rules = el("div", "lib-checks lib-rules");
+      view.rules.setAttribute("role", "group"); view.rules.setAttribute("aria-label", "Keep offline automatically");
+      const r = rules();
+      const limit = select("Automatic downloads can use up to", [250, 500, 1000, 2000, 5000].map(mb => [mb, size(mb * 1e6)]), r.limitMB,
+        value => { collection.setOfflineRules(win, { limitMB: value }); keeper.kick(0); });
+      const shelfSize = select("Recently heard keeps the last", [10, 25, 50].map(n => [n, count(n)]), r.shelf,
+        value => { collection.setOfflineRules(win, { shelf: value }); keeper.kick(0); });
+      view.mobile = button("Use mobile data", () => {
+        collection.setOfflineRules(win, { mobile: !rules().mobile }); keeper.kick(0); drawStorage();
+      }, "quiet lib-check");
+      view.loose = button("", freeLoose, "quiet lib-delete");
+      view.damaged = button("", clearDamaged, "quiet lib-delete");
+      const fine = el("p", "lib-copy lib-fine", "Downloads stay in this browser and only update while Jellyfish Jam is open. " +
+        "Clearing site data removes them. Likes and playlists are separate.");
+      view.persist = button("Ask the browser to keep downloads", persist, "quiet");
+      view.persist.hidden = true;
+      const link = el("a", "quiet lib-offline", "Open offline player");
+      link.href = "/downloads.html";
+      controls.append(view.sync, view.progress, queue, view.space, heading, view.rules, limit, shelfSize,
+        view.mobile, view.loose, view.damaged, fine, view.persist, link);
+      win.navigator?.storage?.persisted?.().then(granted => { view.persist.hidden = !!granted || !win.navigator.storage.persist; })
+        .catch(() => {});
+      // The browser's allowance is an estimate for the whole site, not the phone's free space.
+      win.navigator?.storage?.estimate?.().then(e => {
+        if (page === view && e?.quota) view.space.title = "The browser allows this site about " + size(e.quota) + ".";
+      }).catch(() => {});
+      drawStorage();
+      refreshDownloads();
+    }
+    const state = () => keeper?.state || {};
+
+    function select(label, options, value, change) {
+      const node = el("label", "lib-field", label);
+      const input = el("select", "lib-input");
+      for (const [key, text] of options) {
+        const option = el("option", "", text);
+        option.value = String(key);
+        input.appendChild(option);
+      }
+      input.value = String(value);
+      input.addEventListener("change", () => {
+        try { change(Number(input.value)); } catch (error) { inform(error.message); }
+      });
+      node.appendChild(input);
+      return node;
+    }
+
+    function drawStorage() {
+      const view = page;
+      if (view?.kind !== "downloads" || !keeper) return;
+      const k = state(), r = rules();
+      const rulesOn = r.liked || r.recent || r.lists.length;
+      const current = k.current;
+      view.sync.textContent = !rulesOn ? "Nothing downloads automatically. Choose a collection below."
+        : k.status === "saving" && current ? "Downloading “" + current.title + "” · " + (k.done + 1) + " of " + k.total +
+          (current.total ? " · " + Math.floor(100 * current.received / current.total) + "%" : "")
+        : k.status === "waiting" ? k.reason + (k.total ? " · " + count(k.total) + " waiting" : "")
+        : k.status === "paused" ? "Paused" + (k.total ? " · " + count(k.total) + " waiting" : "")
+        : k.status === "limit" ? count(k.over) + " won’t fit in your limit. Raise it or keep fewer collections."
+        : k.status === "failed" ? "Some songs couldn’t download."
+        : k.status === "error" ? k.reason
+        : "Up to date.";
+      view.progress.hidden = !(k.status === "saving" && current?.total);
+      if (!view.progress.hidden) { view.progress.max = current.total; view.progress.value = current.received; }
+      view.pause.hidden = !rulesOn || !["saving", "waiting", "paused"].includes(k.status);
+      view.pause.textContent = k.paused ? "Resume" : "Pause";
+      view.now.hidden = !(k.status === "waiting" && k.canOverride);
+      view.retry.hidden = k.status !== "failed";
+      const songs = [...saved.values()], bytes = songs.reduce((n, t) => n + (t.bytes || 0), 0);
+      const automatic = songs.filter(t => !t.keep).reduce((n, t) => n + (t.bytes || 0), 0);
+      view.space.textContent = count(songs.length) + " · " + size(bytes) + " on this device" +
+        (automatic ? " · " + size(automatic) + " of " + size(r.limitMB * 1e6) + " automatic" : "") +
+        (k.pendingBytes && k.total ? " · about " + size(k.pendingBytes) + " to go" + (k.unknown ? " (some sizes unknown)" : "") : "");
+      const toggles = [["liked", null, "Liked music", count(likedIds.length)],
+        ["recent", null, "Recently heard", "Songs you actually listen to, last " + count(r.shelf)],
+        ...collection.playlists(win).map(p => ["list", p.id, p.name, count(p.ids.length)])];
+      // Rebuild the switches only when they change, so progress never
+      // steals keyboard focus.
+      const signature = JSON.stringify([toggles, r]);
+      if (view.rules.dataset.signature !== signature) {
+        view.rules.dataset.signature = signature;
+        view.rules.replaceChildren(...toggles.map(([kind, id, label, detail]) => {
+          const on = kind === "list" ? r.lists.includes(id) : r[kind];
+          const b = button(label, () => setRule(kind, id, !on, drawStorage), "quiet lib-check");
+          b.setAttribute("aria-pressed", String(!!on));
+          b.title = detail;
+          return b;
+        }));
+      }
+      view.mobile.setAttribute("aria-pressed", String(r.mobile));
+      const loose = songs.filter(t => !t.keep && !reasons(t.id).length);
+      view.loose.hidden = !loose.length;
+      view.loose.textContent = "Free " + size(loose.reduce((n, t) => n + (t.bytes || 0), 0)) + " · " +
+        count(loose.length) + " no longer in a kept collection";
+      view.damaged.hidden = !damaged.length;
+      view.damaged.textContent = "Remove " + count(damaged.length) + " that didn’t finish";
+    }
+
+    async function freeLoose() {
+      const loose = [...saved.values()].filter(t => !t.keep && !reasons(t.id).length);
+      for (const t of loose) { try { await downloads.release(t.id); } catch { /* shown on the next read */ } }
+      inform("Freed " + count(loose.length) + ".");
+    }
+    async function clearDamaged() {
+      for (const id of damaged) { try { await downloads.remove(id); } catch { /* shown on the next read */ } }
+      refreshDownloads();
+    }
+    async function persist() {
+      try {
+        const granted = await win.navigator.storage.persist();
+        inform(granted ? "The browser agreed to keep your downloads unless you clear them."
+          : "The browser didn’t agree. It may clear downloads if space runs low.");
+        page.persist.hidden = granted;
+      } catch { inform("This browser can’t promise to keep downloads."); }
+    }
+
+    /* ------------------------------------------------- stations */
+    // Any listener can start a personal station from a public song. A song
+    // from a private room needs that room to be open in this browser.
+    function canStartStation(track) {
+      if (rehearsal || !collection || !online() || !collection.validId(track?.id)) return false;
+      return publicTrack(track) || (collection.validId(track.station) && canCreate);
+    }
+
+    function startStation(track) {
+      if (rehearsal) return false;
       if (!collection.validId(track?.id) || (!publicTrack(track) && !collection.validId(track.station))) {
-        edit("More like this").message.textContent = "This recording is unavailable.";
-        return;
+        edit("Start a station").message.textContent = "This recording is unavailable.";
+        return false;
       }
       const ref = { track: track.id };
       if ("station" in track) ref.station = track.station;
-      return compose(choiceLabel(track), [ref]);
+      return compose(choiceLabel(track), [ref]).then(() => true);
     }
 
     async function compose(label, refs) {
-      const view = edit("More like this");
+      const view = edit("Start a station");
       view.message.textContent = "Checking your private room…";
       let submit;
       try { submit = await collection.stationDraft(win, refs); }
@@ -568,7 +1031,7 @@
       const note = field("What would you keep or change?", "More like this", "textarea");
       const link = el("a", "quiet", "Open My stations");
       link.href = "/studio/listen.html";
-      const accept = button("Create private station", async () => {
+      const accept = button("Create station", async () => {
         if (accept.disabled || editor !== view) return;
         accept.disabled = true;
         view.message.textContent = "Creating your station…";
@@ -588,7 +1051,9 @@
         }
       }, "primary lib-create");
       view.body.append(el("p", "lib-source", label),
-        el("p", "lib-copy", "Use this sound for a new station in your private room. Shared radio stays the same."),
+        el("p", "lib-copy", "A personal station grows from this sound. Only you hear it, and the song playing now keeps going. " +
+          "To change what everyone hears, send a request to the live station instead."),
+        ...(submit.newRoom ? [el("p", "lib-copy lib-fine", "Creating it also sets up My stations in this browser.")] : []),
         name.node, note.node, accept);
     }
 
@@ -601,8 +1066,12 @@
       const txt = el("span", "lib-info"); txt.append(title, sub);
       const play = button("", () => {
         if (!canPlay(row.track)) return;
-        if (page) store.playSequence(selected().slice(row.index).filter(canPlay));
-        else if (online()) store.play(row.track);
+        const context = page ? { kind: page.kind, id: page.id || page.kind, title: page.title }
+          : { kind: "search", id: s.q || s.sort, title: s.q ? "“" + s.q + "”" : "Library" };
+        if (page || (s.mix && win.jamPlayer)) {
+          const tracks = (page ? selected() : s.tracks).filter(canPlay);
+          store.playSequence(tracks, Math.max(0, tracks.indexOf(row.track)), { context });
+        } else if (online()) store.play(row.track);
         else store.playSequence([row.track]);
       }, "lib-play");
       play.append(img, txt);
@@ -646,7 +1115,8 @@
       if (collection && !publicTrack(t)) t.missing = true;
       syncRecording(t);
       const sig = [t.title, t.tags, t.durationSec, t.liked, t.likeCount, t.airedAt, playing, editing,
-        t.missing, version, downloaded, online(), pendingLikes.has(t.id), index, page?.list?.ids.length].join("|");
+        t.missing, version, downloaded && saved.get(t.id).keep, online(), pendingLikes.has(t.id), index,
+        page?.list?.ids.length].join("|");
       if (row.dataset.sig === sig) return;
       row.dataset.sig = sig;
       row.classList.toggle("lib-playing", playing);
@@ -657,7 +1127,7 @@
       title.textContent = label;
       sub.textContent = t.missing ? (!online() || page?.failed ? "No download on this device" : "Recording unavailable")
         : [tags(t)[0], playing ? "Private replay" : fmt.when(t), t.durationSec ? fmt.dur(t.durationSec) : "",
-          downloaded ? "Downloaded" : ""].filter(Boolean).join(" · ");
+          downloaded ? (saved.get(t.id).keep ? "Downloaded" : "Saved offline") : ""].filter(Boolean).join(" · ");
       play.disabled = !canPlay(t) || editing;
       play.setAttribute("aria-label", "Play privately · " + label + " · " + sub.textContent);
       heart.hidden = t.missing || editing;
@@ -680,31 +1150,76 @@
     }
 
     function drawEditor() {
-      if (editor.station) editor.station.hidden = !canCreate || !online();
+      if (editor.station) editor.station.hidden = !canStartStation(editor.transfer?.track || editor.track);
+      if (editor.why) {
+        editor.why.textContent = editor.transfer ? whySaved(editor.transfer.track) : "";
+        editor.why.hidden = !editor.why.textContent;
+      }
       if (editor.transfer) {
-        const { action, track } = editor.transfer;
-        const remove = saved.has(track.id), busy = transfers.has(track.id);
-        action.disabled = busy || (!online() && !remove);
-        action.textContent = busy ? "Updating download…" : remove ? "Remove download" : "Download";
+        const { action, keep, track } = editor.transfer;
+        const copy = saved.get(track.id), busy = transfers.has(track.id);
+        action.disabled = busy || (!online() && !copy);
+        action.textContent = busy ? "Updating download…" : copy ? "Remove download" : "Download";
+        keep.hidden = !copy || copy.keep;
       }
     }
 
-    function drawPlaylist(tracks) {
+    function drawCollection(tracks) {
       if (!page.play) return;
-      const n = page.list.ids.length, available = tracks.filter(canPlay).length;
-      const offline = !online() || page.failed;
-      page.detail.textContent = page.loading ? "Opening playlist…" : !n ? "Add songs from the options beside each title."
-        : available < n ? count(available) + " available · " + (n - available) + (offline ? " without a download" : " unavailable")
-        : count(n) + " · Plays once in order";
-      page.play.hidden = !!page.editing;
-      page.play.disabled = !available;
-      page.play.textContent = available < n ? "Play available songs" : "Play playlist";
-      page.edit.textContent = page.editing ? "Done editing" : "Edit playlist";
-      page.rename.hidden = page.drop.hidden = !page.editing;
-      page.station.hidden = !!page.editing || !canCreate || offline || !n;
-      page.station.disabled = n > 100 || page.list.ids.some(id => !page.tracks.has(id));
-      if (!page.station.hidden && page.station.disabled && !page.loading)
+      const n = page.ids().length, available = tracks.filter(canPlay).length, shown = tracks.length;
+      const offline = !online() || page.failed, filtered = !!page.term;
+      const local = page.ids().filter(id => saved.has(id)).length;
+      const keeping = downloads && ruleOf(page.kind === "playlist" ? "list" : page.kind, page.id);
+      const k = state();
+      page.detail.textContent = page.loading ? "Opening…"
+        : !n ? (page.kind === "playlist" ? "Add songs with Add to playlist beside any song." : LISTS[page.kind].empty)
+        : [filtered ? shown + " of " + count(n) : available < n ? count(available) + " available · " + (n - available) +
+            (offline ? " without a download" : " unavailable") : count(n),
+          duration(tracks),
+          local ? local + " on this device" : "",
+          keeping && local < n && !offline ? (k.status === "waiting" || k.status === "paused" ? k.reason
+            : k.status === "limit" ? "Some won’t fit your download limit" : "Downloading the rest") : "",
+        ].filter(Boolean).join(" · ");
+      const editing = !!page.editing;
+      page.play.hidden = page.shuffle.hidden = editing || !n;
+      page.play.disabled = page.shuffle.disabled = !available;
+      page.play.textContent = available < shown ? "Play available songs" : page.kind === "playlist" ? "Play playlist" : "Play";
+      page.offline.hidden = editing || !n || rehearsal;
+      page.offline.setAttribute("aria-pressed", String(!!keeping));
+      page.offline.textContent = keeping ? "Kept offline" : "Keep offline";
+      if (page.edit) {
+        page.edit.textContent = editing ? "Done editing" : "Edit playlist";
+        page.rename.hidden = page.drop.hidden = !editing;
+      }
+      if (page.keep) page.keep.hidden = page.clear.hidden = !n;
+      page.find.hidden = n < 8 && !page.term;
+      const seeds = tracks.filter(t => !t.missing && page.tracks.has(t.id));
+      page.seeds = () => (page.kind === "playlist" ? page.list.ids : seeds.slice(0, 100).map(t => t.id));
+      page.station.hidden = editing || !n || !online() || rehearsal || !collection;
+      page.station.disabled = page.kind === "playlist" ? n > 100 || page.list.ids.some(id => !page.tracks.has(id)) : !seeds.length;
+      if (!page.station.hidden && page.station.disabled && !page.loading && page.kind === "playlist")
         page.detail.textContent += n > 100 ? " · A station takes up to 100 songs." : " · A station needs every original song.";
+    }
+    function duration(tracks) {
+      const seconds = tracks.reduce((n, t) => n + (Number.isFinite(t.durationSec) ? t.durationSec : 0), 0);
+      if (seconds < 60) return "";
+      const minutes = Math.round(seconds / 60);
+      return minutes < 60 ? minutes + " min" : Math.floor(minutes / 60) + " h " + (minutes % 60) + " min";
+    }
+
+    function drawShelf() {
+      if (!shelf.liked) return;
+      const counts = {
+        liked: likedIds.length, playlists: collection.playlists(win).length,
+        recent: collection.heard(win).length, downloads: saved.size,
+      };
+      for (const [key, b] of Object.entries(shelf)) {
+        const n = counts[key];
+        b.setAttribute("data-count", n ? String(n) : "");
+        const busy = key === "downloads" && state().status === "saving" ? ", downloading" : "";
+        b.setAttribute("aria-label", b.textContent + (n ? ", " + n : "") + busy);
+      }
+      shelf.downloads?.classList.toggle("lib-busy", state().status === "saving");
     }
 
     function draw() {
@@ -727,7 +1242,8 @@
       if (playing) nowBar.textContent = (s.mix && !playing.remaining ? "Personal mix · " : "Private replay · ") + titleOf(playing.track);
 
       const tracks = selected();
-      if (page?.kind === "playlist") drawPlaylist(tracks);
+      if (page?.ids) drawCollection(tracks);
+      drawShelf();
       if (collection && !page) {
         const terms = s.q ? [] : [...new Set(tracks.map(t => tags(t)[0]).filter(Boolean))].slice(0, 4);
         if (sounds.dataset.terms !== JSON.stringify(terms)) {
@@ -755,8 +1271,9 @@
       list.classList.toggle("lib-stale", !page && s.loading && s.loaded);
 
       let message = "";
-      if (page?.kind === "downloads") message = downloadError || (!tracks.length ? "Download a song from its options to listen offline." : "");
+      if (page?.kind === "downloads") message = downloadError || (!tracks.length ? "Download a song from its options, or keep a collection offline above." : "");
       else if (page?.failed) message = "Couldn’t reach the library. Only downloads can play.";
+      else if (page?.ids && page.term && !tracks.length && !page.loading) message = "Nothing here matches “" + page.term + "”.";
       else if (!page) {
         if (s.error) message = "Couldn’t reach the library." + (downloads ? " You can still open your downloads." : "");
         else if (!s.loaded) message = "Opening the library…";
@@ -789,7 +1306,10 @@
     // time. Refresh its facts without ever changing playlist membership.
     function update(state) {
       if (!state) return;
-      if (state.myLikes) votes = { mine: new Set(state.myLikes), counts: state.likes || {} };
+      if (state.myLikes) {
+        votes = { mine: new Set(state.myLikes), counts: state.likes || {} };
+        observe(state);
+      }
       airTimes.clear();
       if (state.current) airTimes.set(state.current.id, state.current.startedAt);
       for (const t of state.history || []) if (!airTimes.has(t.id)) airTimes.set(t.id, t.airedAt);
@@ -799,8 +1319,55 @@
       if (changed) draw();
     }
 
+    // Every poll, open or not: keep Liked music in step with the station.
+    function observe(state) {
+      if (!Array.isArray(state?.myLikes)) return;
+      const ids = state.myLikes.filter(collection.validId);
+      const same = likedFresh && ids.length === likedIds.length && ids.every((id, i) => id === likedIds[i]);
+      likedFresh = true;
+      if (same) return;
+      likedIds = ids;
+      collection.rememberLiked(win, ids);
+      keeper?.kick();
+      if (page?.kind === "liked" && !editor) refreshPage();
+      else if (host && !editor) draw();
+    }
+
+    function heard(track, evidence) {
+      if (rehearsal || !collection?.noteHeard(win, track, evidence)) return false;
+      if (rules().recent) keeper?.kick();
+      if (page?.kind === "recent" && !editor) refreshPage();
+      else if (host && !editor) drawShelf();
+      return true;
+    }
+
+    function following(state) {
+      playerState = state;
+      store.follow(state);
+      if (state?.observed === "playing") keeper?.kick(10000);
+    }
+
+    // Downloads and rules start with the page, not with the Library panel.
+    function start() {
+      if (!downloads || rehearsal || !keeper || started) return;
+      started = true;
+      downloads.subscribe(refreshDownloads);
+      // A visitor with no rules gets no local database from page load.
+      const r = rules();
+      if (r.liked || r.recent || r.lists.length) refreshDownloads().finally(() => keeper.kick(4000));
+      win.addEventListener("online", () => keeper.kick(0));
+      win.addEventListener("offline", () => keeper.kick(0));
+      win.navigator?.connection?.addEventListener?.("change", () => keeper.kick(0));
+      win.addEventListener("storage", e => {
+        if (!e.key || e.key.startsWith("jj.playlists.") || e.key.startsWith("jj.offline.") || e.key.startsWith("jj.heard.")) keeper.kick();
+      });
+    }
+
     store.subscribe(draw);
-    return { mount, draw, update, canPlay, actions: songMenu, add, moreLike, isMounted: () => !!host };
+    return {
+      mount, draw, update, observe, heard, following, start, canPlay, actions: songMenu, add,
+      startStation, canStartStation, keeper, isMounted: () => !!host,
+    };
   }
 
   /* ---------------------------------------------------------- wiring */
@@ -830,21 +1397,29 @@
       heart: (t, on) => win.jamHeart(t, on),
       replay: t => win.jamReplay(t),
       canPlay: t => view.canPlay(t),
+      // The page's player, when it has one, owns the queue from Play onward.
+      get queue() {
+        const player = win.jamPlayer;
+        return typeof player?.playQueue === "function" ? (tracks, options) => player.playQueue(tracks, options) : undefined;
+      },
     });
     const view = createView(store, win, fetchLibrary);
-    let lastHead = null, lastLikes;
+    let lastHead = null;
+    // The drawer draws inside the Library panel. A shortcut from elsewhere
+    // mounts it first, and it never touches playback.
+    function ready() {
+      const host = win.document.getElementById("history");
+      if (!host) return false;
+      if (!view.isMounted() || !host.classList.contains("lib")) {
+        view.mount(host); view.draw(); store.reload();
+      }
+      return true;
+    }
+    win.addEventListener?.("jam:playback", event => view.following(event.detail));
+    view.start();
     return {
       render(state) {
-        const host = win.document.getElementById("history");
-        if (!host) return;
-        if (!view.isMounted() || !host.classList.contains("lib")) {
-          view.mount(host); view.draw(); store.reload();
-        }
-        if (state?.myLikes) {
-          const signature = state.myLikes.join(",");
-          if (lastLikes !== undefined && lastLikes !== signature && store.s.sort === "liked") store.reload();
-          lastLikes = signature;
-        }
+        if (!ready()) return;
         view.update(state);
         const head = state?.history?.[0];
         if (head && (head.id !== lastHead?.id || head.airedAt !== lastHead?.airedAt)) {
@@ -852,7 +1427,16 @@
           lastHead = head;
         }
       },
-      stop: store.stop, next: store.next, actions: view.actions, add: view.add, moreLike: view.moreLike,
+      observe: state => view.observe(state),
+      heard: (track, evidence) => view.heard(track, evidence),
+      canStartStation: track => view.canStartStation(track),
+      startStation: track => ready() && view.startStation(track),
+      moreLike: track => ready() && view.startStation(track),
+      actions: (track, description) => ready() && view.actions(track, description),
+      add: track => ready() && view.add(track),
+      // The automatic download queue, for the page and for checks.
+      keeper: view.keeper,
+      stop: store.stop, next: store.next,
     };
   }
 

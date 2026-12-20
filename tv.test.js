@@ -44,11 +44,14 @@ function gate() {
   const promise = new Promise((yes,no)=>{resolve=yes;reject=no;});
   return {promise,resolve,reject};
 }
-function radio({volume=90}={}) {
+function radio({volume=90,storage=new Map()}={}) {
   const controls = new Map(), actions = {}, intervals = new Map(), events = {};
+  // Elements deliver events to both on-properties and listeners, as a browser does.
   const element = () => ({
-    hidden:true, paused:true, options:[], dataset:{}, classList:{add(){},toggle(){}},
-    style:{setProperty(){}}, addEventListener(){}, appendChild(){}, append(){}, focus(){},
+    hidden:true, paused:true, options:[], dataset:{}, classList:{add(){},toggle(){}}, listeners:{},
+    style:{setProperty(){}}, addEventListener(type,fn){(this.listeners[type]??=[]).push(fn);},
+    dispatch(type){this["on"+type]?.({type});for(const fn of this.listeners[type]||[])fn({type});},
+    appendChild(){}, append(){}, focus(){},
     replaceChildren(){}, setAttribute(){}, removeAttribute(){}, click(){return this.onclick();},
     querySelector:()=>element(),get lastChild(){return element();},getContext:()=>({setTransform(){}}),
   });
@@ -56,8 +59,8 @@ function radio({volume=90}={}) {
     if (!controls.has(id)) controls.set(id,element());
     return controls.get(id);
   };
-  const p = { $, controls, actions, intervals, timers:new Map(), subscriptions:0,
-    plays:[], pauses:0, toggles:0, loads:[], reads:[], seeks:[], votes:[], now:43000,
+  const p = { $, controls, actions, storage, intervals, timers:new Map(), subscriptions:0,
+    plays:[], pauses:0, toggles:0, loads:[], reads:[], seeks:[], votes:[], lookups:[], now:43000,
     current:{id:"a",title:"A",startedAt:1000,durationSec:180}, awake:true };
   const graph=p.graph={state:"running",sampleRate:48000,resumes:0,
     createMediaElementSource:()=>({connect(){}}),createAnalyser:()=>({frequencyBinCount:1024,connect(){}}),
@@ -73,11 +76,12 @@ function radio({volume=90}={}) {
   audio.muted=false;
   audio.play=async()=>{
     p.plays.push(src);
-    audio.paused=false;audio.onplay();
+    audio.paused=false;audio.dispatch("play");
     if(p.play)await p.play.promise;
   };
-  audio.pause=()=>{ p.pauses++;audio.paused=true;audio.onpause(); };
-  p.metadata=()=>{ audio.readyState=4;audio.duration=180;audio.onloadedmetadata();if(!audio.paused)audio.onplaying?.(); };
+  audio.pause=()=>{ p.pauses++;audio.paused=true;audio.dispatch("pause"); };
+  audio.getAttribute=name=>name==="src"?src:null;
+  p.metadata=()=>{ audio.readyState=4;audio.duration=180;audio.dispatch("loadedmetadata");if(!audio.paused)audio.dispatch("playing"); };
   let connected, media, sessionChanged, pauseChanged;
   const session = {
     getCastDevice:()=>({friendlyName:"Speaker"}),getMediaSession:()=>media,
@@ -106,9 +110,10 @@ function radio({volume=90}={}) {
   };
   const documentEvents={};
   const env = p.window = {
+    jamPlayback:require("./public/playback.js"),
     AudioContext:class {constructor(){return graph;}},
     requestAnimationFrame(){},cancelAnimationFrame(){},
-    localStorage:{getItem:key=>key==='jj.volume'?JSON.stringify(volume):null,setItem(){}},
+    localStorage:{getItem:key=>key==='jj.volume'?JSON.stringify(volume):storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)},
     document:{hidden:true,body:{classList:{contains:()=>false}},getElementById:$,createElement:element,querySelector:()=>null,
       querySelectorAll:()=>[],addEventListener(name,fn){(documentEvents[name]??=[]).push(fn);}},
     innerWidth:360,innerHeight:800,devicePixelRatio:1,performance,matchMedia:()=>({matches:true}),
@@ -120,6 +125,11 @@ function radio({volume=90}={}) {
     navigator:{userActivation:{hasBeenActive:true},mediaSession:{setActionHandler(name,fn){actions[name]=fn;}}},MediaMetadata:class {constructor(data){Object.assign(this,data);}},
     async fetch(path,options){
       if(path==="/api/leave")return {ok:true};
+      if(path.startsWith("/api/library?ids=")){
+        p.lookups.push(path);
+        if(!p.catalog)throw TypeError("Failed to fetch");
+        return p.catalog(path);
+      }
       if(path==="/api/skip"){
         p.votes.push(JSON.parse(options.body));
         return {ok:true,json:async()=>({skipped:true})};
@@ -268,7 +278,7 @@ test("player joins once after a held preview, and cannot revive the preview with
 });
 test("player waits on one poll at the end and accepts another airing of the same song",async()=>{
   const p=await tuned();
-  p.read=gate();p.audio.ended=p.audio.paused=true;p.audio.onended();
+  p.read=gate();p.audio.ended=p.audio.paused=true;p.audio.dispatch("ended");
   for(const ms of [450,450,4000,450]){await settle();p.intervals.get(ms)?.();}
   await settle();
   assert.equal(p.reads.length,1);
@@ -387,8 +397,8 @@ test("player sends both page and lock-screen controls to the AirPlay TV element"
   p.actions.pause();p.$("tvBtn").click();await settle();
   assert.deepEqual(p.plays,[]);assert.ok(video.paused);
 });
-test("player recovers a suspended audio graph from Play without restarting the recording",async()=>{
-  const p=await tuned();
+test("player with a film graph recovers a suspended audio graph from Play without restarting the recording",async()=>{
+  const p=await tuned();p.window.ensureAnalyser();
   p.graph.state="suspended";p.actions.play();
   assert.equal(p.graph.resumes,1,"resume during the play action");
   await settle();
@@ -398,6 +408,17 @@ test("player recovers a suspended audio graph from Play without restarting the r
   p.blockResume=false;p.$("playBtn").click();
   assert.equal(p.graph.state,"running");assert.ok(!p.audio.muted);
   assert.deepEqual(p.plays,[]);
+});
+test("listening, pausing, returning and replaying never route the music through Web Audio",async()=>{
+  const p=await tuned();
+  let built=0;
+  p.window.AudioContext=class {constructor(){built++;return p.graph;}};
+  p.actions.pause();p.actions.play();p.metadata();
+  p.audio.paused=true;p.show();await settle();p.metadata();
+  p.window.jamReplay({id:"0123456789abcdef",durationSec:100});p.metadata();
+  p.audio.ended=p.audio.paused=true;p.audio.dispatch("ended");await settle();
+  assert.equal(built,0);
+  assert.notEqual(p.$("liveWord").textContent,"TAP PLAY FOR SOUND");
 });
 test("player treats a saved zero volume as muted and only raises it on explicit Unmute",async()=>{
   const p=radio({volume:0});await settle();p.$("tune").click();await settle();
@@ -409,9 +430,9 @@ test("player treats a saved zero volume as muted and only raises it on explicit 
   assert.ok(p.audio.volume>0);assert.ok(!p.audio.muted);
   assert.equal(p.reads.at(-1).path,"/api/state");
 });
-test("player recovers an interrupted tab once, even if an older poll finishes later",async()=>{
+test("player with a film graph recovers an interrupted tab once, even if an older poll finishes later",async()=>{
   for(const event of ["show","restore"]){
-    const p=await tuned();
+    const p=await tuned();p.window.ensureAnalyser();
     p.read=gate();const pending=p.window.fetchState();await settle();
     const stale=p.read;p.read=null;
     p.now=243000;p.current={id:"b",startedAt:181000,durationSec:180};
@@ -478,7 +499,7 @@ test("player advances a private queue and stays private at its end without a liv
   }};
   p.window.jamReplay({id,durationSec:100});
   p.window.navigator.onLine=false;
-  for(let i=0;i<2;i++){p.audio.ended=p.audio.paused=true;p.audio.onended();await settle();}
+  for(let i=0;i<2;i++){p.audio.ended=p.audio.paused=true;p.audio.dispatch("ended");await settle();}
   assert.deepEqual(p.plays,["/audio/"+id+"?replay=1","/audio/"+next+"?replay=1"]);
   assert.equal(p.reads.length,0);assert.equal(stops,0);
   assert.equal(p.window.currentTrack().id,next);
@@ -584,9 +605,9 @@ test("player preserves the local mute through OS Play, a remote round trip and a
   assert.ok(p.audio.muted);assert.equal(p.$("playLabel").textContent,"Unmute");
   p.$("playBtn").click();assert.ok(!p.audio.muted);
 });
-test("player waits for the current airing before making a suspended element audible",async()=>{
+test("player with a film graph waits for the current airing before making a suspended element audible",async()=>{
   for(const event of ["show","restore","playBtn","OS Play","slider"]){
-    const p=await tuned();
+    const p=await tuned();p.window.ensureAnalyser();
     p.now=243000;p.current={id:"b",title:"B",startedAt:181000,durationSec:180};
     p.graph.state="interrupted";p.read=gate();
     const audible=[];
@@ -608,8 +629,8 @@ test("player waits for the current airing before making a suspended element audi
     assert.deepEqual(p.plays,["/audio/b"],event);assert.equal(p.audio.currentTime,62);
   }
 });
-test("player offers a recovery gesture and no presence if the audio destination stays suspended",async()=>{
-  const p=await tuned(),room=installCrowd(p);
+test("player with a film graph offers a recovery gesture and no presence if the audio destination stays suspended",async()=>{
+  const p=await tuned(),room=installCrowd(p);p.window.ensureAnalyser();
   p.graph.state="suspended";p.blockResume=true;
   p.show();await settle();
   assert.equal(p.$("playLabel").textContent,"Play");room(false);
@@ -692,7 +713,7 @@ test("player rejects private replay on a wireless element before a queue can cla
   assert.equal(p.window.jamReplay({id:"x"}),false);
   assert.deepEqual(p.plays,[]);assert.equal(p.window.currentTrack().id,"a");
   p.audio.webkitCurrentPlaybackTargetIsWireless=false;
-  assert.equal(p.window.jamReplay({id:"x"}),undefined);
+  assert.equal(p.window.jamReplay({id:"x"}),true);
   assert.deepEqual(p.plays,["/audio/x?replay=1"]);
 });
 test("player can start a selected speaker after a held, muted pause without starting the phone",async()=>{
@@ -720,9 +741,9 @@ test("player sends presence as soon as a muted phone hands off to a playing spea
   p.receiver("PAUSED");p.reads.length=0;p.receiver("PLAYING");await settle();
   assert.equal(p.reads.at(-1)?.path,"/api/state");
 });
-test("player handles a delayed sound unlock after a held preview without overruling Pause",async()=>{
+test("player with a film graph handles a delayed sound unlock after a held preview without overruling Pause",async()=>{
   for(const pause of [false,true]){
-    const p=await tuned(),unlock=gate();
+    const p=await tuned(),unlock=gate();p.window.ensureAnalyser();
     p.now=243000;p.current={id:"b",startedAt:181000,durationSec:180};p.awake=false;
     p.graph.state="suspended";
     p.graph.resume=async()=>{await unlock.promise;p.graph.state="running";p.graph.onstatechange();};
@@ -752,7 +773,7 @@ test("player rejects a late picker or archive end after the sleep deadline even 
     p.plays.length=0;p.$("sleepBtn").click();p.now+=1800001;
     p.current={id:"b",startedAt:p.now-9000,durationSec:180};
     if(event==="picker")p.picker.resolve();
-    else {p.audio.ended=p.audio.paused=true;p.audio.onended();}
+    else {p.audio.ended=p.audio.paused=true;p.audio.dispatch("ended");}
     await settle();
     assert.equal(p.loads.length,0,event);assert.equal(advances,0,event);
     assert.deepEqual(p.plays,[],event);
@@ -924,4 +945,167 @@ test("the listener's visible Cast button names the action through a paused repla
   await visible("Stop casting");
   button.click();await settle();
   await visible("Cast audio");
+});
+
+/* ------------------------------------------------------------ native playback core */
+const songs=["0123456789abcdef","123456789abcdef0","23456789abcdef01"].map((id,i)=>({id,title:"Song "+i,durationSec:100}));
+test("the next airing starts from the ended event without waiting for the station, then the read confirms it",async()=>{
+  const p=await tuned();
+  p.now=1000+180000-2000;p.queue=[{id:"b",title:"B",durationSec:200}];await p.window.fetchState();
+  p.now+=2300;p.reads.length=0;p.read=gate();
+  p.audio.ended=p.audio.paused=true;p.audio.dispatch("ended");
+  assert.deepEqual(p.plays,["/audio/b"],"the successor starts inside the ended event");
+  assert.equal(p.window.currentTrack().id,"b");
+  assert.equal(p.actions.nexttrack!==undefined,true);
+  p.audio.dispatch("ended");
+  assert.deepEqual(p.plays,["/audio/b"],"a repeated ended event advances once");
+  p.current={id:"b",title:"B",startedAt:p.now,durationSec:200};p.queue=[];
+  p.read.resolve();await settle();p.metadata();
+  assert.deepEqual(p.plays,["/audio/b"],"the confirmation does not reload the song");
+  assert.ok(p.audio.currentTime<1);
+});
+test("the station's read replaces a successor it did not choose",async()=>{
+  const p=await tuned();
+  p.now=1000+180000-2000;p.queue=[{id:"b",title:"B",durationSec:200}];await p.window.fetchState();
+  p.now+=2300;p.plays.length=0;
+  p.audio.ended=p.audio.paused=true;p.audio.dispatch("ended");
+  p.current={id:"z",title:"Z",startedAt:p.now-2000,durationSec:200};p.queue=[];
+  await settle();await p.window.fetchState();p.metadata();
+  assert.deepEqual(p.plays,["/audio/b","/audio/z"]);
+  assert.equal(p.audio.currentTime,2);
+});
+test("a stale snapshot waits for the station at the boundary",async()=>{
+  const p=await tuned();
+  p.now=1000+180000-2000;p.queue=[{id:"b",title:"B",durationSec:200}];await p.window.fetchState();
+  // Two missed polls make the snapshot stale: the next song may have changed.
+  p.now+=11000;p.plays.length=0;p.reads.length=0;
+  p.audio.ended=p.audio.paused=true;p.audio.dispatch("ended");
+  assert.deepEqual(p.plays,[]);
+  await settle();assert.equal(p.reads.at(-1)?.path,"/api/state");
+});
+test("a pause the page did not ask for is shown as interrupted and is not resumed on return",async()=>{
+  const p=await tuned(),room=installCrowd(p);
+  p.audio.paused=true;p.audio.dispatch("pause");
+  assert.equal(p.$("playLabel").textContent,"Play");
+  assert.equal(p.$("playbackNote").textContent,"Paused by your device");
+  room(false);
+  p.plays.length=0;p.show();await settle();
+  assert.deepEqual(p.plays,[],"a headset unplug never restarts on the speaker");
+  p.$("playBtn").click();
+  assert.deepEqual(p.plays,["/audio/a"]);
+});
+test("the system's own resume after an interruption is adopted as the listener's play",async()=>{
+  const p=await tuned();
+  p.audio.paused=true;p.audio.dispatch("pause");p.reads.length=0;
+  p.audio.paused=false;p.audio.dispatch("play");await settle();
+  assert.equal(p.$("playLabel").textContent,"Mute");
+  assert.equal(p.reads.at(-1)?.path,"/api/state");
+});
+test("a private queue advances inside the ended event, repeats one on its own end and keeps Next",async()=>{
+  const p=await tuned();let legacy=0;
+  p.window.jamLibrary={stop(){},next(){legacy++;return false;}};
+  assert.equal(p.window.jamPlayer.playQueue(songs,{start:0,context:{kind:"playlist",title:"Mix"}}),true);
+  p.reads.length=0;
+  p.audio.ended=p.audio.paused=true;p.audio.dispatch("ended");
+  assert.deepEqual(p.plays,["/audio/"+songs[0].id+"?replay=1","/audio/"+songs[1].id+"?replay=1"]);
+  assert.equal(p.reads.length,0,"no network wait at a private boundary");
+  p.window.jamPlayer.setRepeat("one");
+  p.audio.ended=p.audio.paused=true;p.audio.dispatch("ended");
+  assert.equal(p.plays.at(-1),"/audio/"+songs[1].id+"?replay=1");
+  assert.equal(p.plays.length,3);
+  p.actions.nexttrack();
+  assert.equal(p.plays.at(-1),"/audio/"+songs[2].id+"?replay=1","Next leaves a repeated song");
+  assert.equal(legacy,0);
+  assert.equal(p.actions.seekto!==undefined,true,"a private song can seek from the lock screen");
+});
+test("live mode offers no lock-screen seek; a replay does",async()=>{
+  const p=await tuned();
+  assert.equal(p.actions.seekto,null);
+  p.window.jamPlayer.playQueue([songs[0]]);
+  assert.equal(typeof p.actions.seekto,"function");
+  p.$("modeChip").click();
+  assert.equal(p.actions.seekto,null);
+});
+test("a reopened page offers its private queue paused at the saved place",async()=>{
+  const first=await tuned();
+  first.window.jamPlayer.playQueue(songs,{start:1});first.metadata();
+  first.audio.currentTime=37;first.audio.paused=true;first.audio.dispatch("pause");
+  const p=radio({storage:first.storage});await settle();
+  assert.equal(p.$("resumeSession").hidden,false);
+  assert.match(p.$("resumeSession").textContent,/Song 1 at 0:37/);
+  assert.deepEqual(p.plays,[],"no sound before a gesture");
+  p.$("resumeSession").click();p.metadata();
+  assert.deepEqual(p.plays,["/audio/"+songs[1].id+"?replay=1"]);
+  assert.equal(p.audio.currentTime,37);
+  assert.equal(p.window.jamPlayer.queue().items.length,3);
+});
+test("listening evidence counts only audible seconds of one occurrence",async()=>{
+  const p=await tuned();const heard=[];
+  p.window.jamLibrary={heard:(track,info)=>heard.push([track.id,info.seconds,info.key])};
+  p.window.jamPlayer.playQueue([songs[0]]);p.metadata();
+  const tick=t=>{p.audio.currentTime=t;p.audio.dispatch("timeupdate");};
+  for(let t=1;t<=40;t+=.5)tick(t);
+  p.audio.muted=true;for(let t=40.5;t<=60;t+=.5)tick(t);
+  p.audio.muted=false;p.actions.pause();
+  assert.equal(heard.length,2);
+  assert.equal(heard[0][1],30);
+  assert.equal(heard.at(-1)[1],39);
+  assert.equal(heard.at(-1)[2],heard[0][2]);
+});
+test("a replay beside a waiting queue follows heard history and never starts, arms or empties the queue",async()=>{
+  const p=await tuned();
+  p.window.jamPlayer.enqueue(songs[0]);p.window.jamPlayer.enqueue(songs[1]);
+  const waiting=()=>{const q=p.window.jamPlayer.queue();return [q.waiting,...q.items.map(i=>i.track.id)];};
+  const before=[true,songs[0].id,songs[1].id];
+  assert.deepEqual(waiting(),before);
+  p.$("previousBtn").click();p.metadata();
+  assert.equal(p.plays.at(-1),"/audio/a?replay=1","the first Back replays the live song privately");
+  assert.deepEqual(waiting(),before);
+  p.$("previousBtn").click();p.metadata();
+  assert.equal(p.plays.at(-1),"/audio/c?replay=1","Back again follows heard history");
+  assert.deepEqual(waiting(),before);
+  p.actions.nexttrack?.();p.window.jamPlayer.next();
+  p.audio.ended=p.audio.paused=true;p.audio.dispatch("ended");
+  for(let i=0;i<4;i++)await settle();
+  assert.equal(p.window.jamPlayer.state().mode,"live","the replay's end returns to live");
+  assert.deepEqual(waiting(),before,"Next, the handset, the end and going live leave the queue waiting");
+  assert.equal(p.plays.some(url=>songs.some(s=>url.includes(s.id))),false,"nothing in the waiting queue starts by itself");
+  assert.equal(p.$("queueStart").hidden,false);
+  p.$("queueStart").click();
+  assert.equal(p.plays.at(-1),"/audio/"+songs[0].id+"?replay=1","Play your queue starts it");
+  assert.equal(p.window.jamPlayer.queue().waiting,false);
+});
+test("a resumed song keeps its cover and tags and gets its words from the catalog after the gesture",async()=>{
+  const full=songs.map((s,i)=>({...s,tags:"bossa nova, brushed drums",cover:"cover.png",lyrics:"Line "+i,note:"Private note"}));
+  const first=await tuned();
+  first.window.jamPlayer.playQueue([full[0],full[1],full[0]]);first.metadata();
+  const stored=first.storage.get("jj.session");
+  assert.doesNotMatch(stored,/Line|Private note/,"the stored copy has no words or notes");
+  assert.equal(JSON.parse(stored).queue.seq[0].track.tags,"bossa nova, brushed drums");
+  const p=radio({storage:first.storage});await settle();
+  const answers=[];p.catalog=()=>{const g=gate();answers.push(g);return g.promise;};
+  const reply=record=>({ok:true,json:async()=>({total:1,tracks:[record]})});
+  p.$("resumeSession").click();
+  assert.deepEqual(p.plays,["/audio/"+full[0].id+"?replay=1"],"sound starts inside the gesture");
+  assert.equal(p.$("npCover").hidden,false,"the cover survives the restart");
+  p.$("sheetLyrics").children=[];p.$("npTitle").click();p.$("sheet").hidden=false;
+  assert.notEqual(p.$("sheetLyrics").textContent,"(instrumental)","words not yet known are not called instrumental");
+  p.window.jamPlayer.next();p.metadata();p.$("npTitle").click();
+  answers[0].resolve(reply(full[0]));await settle();await settle();
+  assert.equal(p.$("sheetLyrics").textContent,"","a late answer for the previous song leaves this one alone");
+  answers[1].reject(TypeError("Failed to fetch"));await settle();await settle();
+  assert.equal(p.$("sheetLyrics").textContent,"","an unreachable catalog is not an instrumental");
+  assert.equal(p.audio.paused,false,"playback never waits for the catalog");
+  p.window.jamPlayer.next();p.metadata();p.$("npTitle").click();await settle();
+  assert.equal(p.$("sheetLyrics").textContent,"Line 0","a repeated song reuses the first answer");
+  assert.equal(p.lookups.length,2);
+  p.window.jamPlayer.previous();p.metadata();p.$("npTitle").click();
+  assert.equal(p.lookups.length,3,"a failed lookup is tried again when the song returns");
+  answers[2].resolve(reply({...full[1],private:true,station:"x"}));await settle();await settle();
+  assert.equal(p.$("sheetLyrics").textContent,"Line 1");
+  assert.equal(p.window.jamPlayer.state().track.private,undefined,"only public detail fields are taken");
+  p.window.jamPlayer.pause();
+  const again=p.storage.get("jj.session");
+  assert.doesNotMatch(again,/Line|Private note/,"words fetched for the screen are never stored");
+  assert.equal(JSON.parse(again).queue.seq.length,3,"catalog detail never makes a public queue unsaveable");
 });

@@ -230,3 +230,443 @@ test("a disabled optional Web Locks API cannot prevent opening the local library
   vm.runInNewContext(read("downloads.js"), browser);
   assert.equal(typeof browser.jamDownloads.list, "function");
 });
+
+/* ---------------------------------------------------- automatic rules */
+// Values made inside the script's own context compare by content.
+const same = (actual, expected, message) => assert.deepEqual(JSON.parse(JSON.stringify(actual)), expected, message);
+const engine = () => {
+  const context = { Blob, MessageChannel, Response, AbortSignal, AbortController, URL, setTimeout, clearTimeout, module:{exports:{}} };
+  vm.runInNewContext(read("downloads.js"), context);
+  return context.module.exports;
+};
+const key = n => n.toString(16).padStart(16, "0");
+const row = (n, extra = {}) => ({ track:{ id:key(n), title:"S"+n, durationSec:60, bytes:10, downloadedAt:n }, audio:new Blob(["x".repeat(10)], {type:"audio/mpeg"}), ...extra });
+
+test("the plan keeps lists before likes before the recent shelf, merges reasons and respects the limit", () => {
+  const { plan } = engine();
+  const wants = [
+    { id:key(1), track:{ id:key(1), bytes:40 }, reasons:["list:a"] },
+    { id:key(2), track:{ id:key(2), bytes:40 }, reasons:["list:a"] },
+    { id:key(1), track:{ id:key(1), bytes:40 }, reasons:["liked"] },
+    { id:key(3), track:{ id:key(3), bytes:40 }, reasons:["liked"] },
+    { id:key(4), track:{ id:key(4), durationSec:10 }, reasons:["recent"] },
+  ];
+  const result = plan({ rows:[], wants, limitBytes:100, settled:true });
+  same(result.save.map(w => w.id), [key(1), key(2)]);
+  same(result.save[0].reasons, ["list:a", "liked"]);
+  same(result.over, [key(3), key(4)]);
+  const roomy = plan({ rows:[], wants, limitBytes:1e9, settled:true });
+  assert.equal(roomy.unknown, 1, "a song without a known size is counted as approximate");
+  assert.ok(roomy.pending > 120);
+});
+
+test("only an unprotected copy from the recent shelf rolls off, and only when every reason is known", () => {
+  const { plan } = engine();
+  const rows = [
+    row(1, { keep:false, via:["recent"] }),            // rolled off the shelf
+    row(2, { keep:false, via:["recent", "liked"] }),    // also saved for a like
+    row(3, { keep:false, via:["liked"] }),              // unliked: waits for the listener
+    row(4, { keep:true, via:["recent"] }),              // the listener pressed Keep
+    row(5, { via:undefined }),                          // saved before rules existed
+    row(6, { keep:false, via:["recent"] }),             // still on the shelf
+  ];
+  const wants = [{ id:key(6), track:{ id:key(6) }, reasons:["recent"] }];
+  const settled = plan({ rows, wants, limitBytes:1e9, settled:true });
+  same(settled.roll, [key(1)]);
+  same(settled.loose, [key(2), key(3)]);
+  const unsure = plan({ rows, wants, limitBytes:1e9, settled:false });
+  same(unsure.roll, []);
+  same(unsure.loose, [key(1), key(2), key(3)]);
+  // Existing automatic copies already use their share of the limit.
+  const full = plan({ rows, wants:[...wants, { id:key(9), track:{ id:key(9), bytes:5 }, reasons:["recent"] }], limitBytes:12, settled:true });
+  same(full.over, [key(9)]);
+});
+
+test("automatic saving waits for a connection the browser names as unmetered or the listener allows", () => {
+  const { network } = engine();
+  assert.equal(network({ onLine:false }).ok, false);
+  same(network({ connection:{ type:"wifi" } }), { ok:true });
+  same(network({ connection:{ type:"ethernet" } }), { ok:true });
+  assert.match(network({ connection:{ type:"cellular" } }).reason, /Wi-Fi/);
+  assert.equal(network({ connection:{ type:"cellular" } }, { mobile:true }).ok, true);
+  const unknown = network({});
+  assert.equal(unknown.ok, false);
+  assert.equal(unknown.override, true);
+  assert.match(unknown.reason, /doesn’t say/);
+  assert.equal(network({}, {}, true).ok, true, "a one-off Download now");
+  assert.match(network({ connection:{ type:"wifi", saveData:true } }).reason, /Data Saver/);
+  assert.equal(network({ connection:{ type:"wifi", saveData:true } }, {}, true).ok, true);
+});
+
+function keeperFixture(options = {}) {
+  const { createDownloads, createKeeper } = engine();
+  const records = new Map(), calls = [];
+  let pulls = 0;
+  const tracks = new Map(Array.from({ length: 6 }, (_, n) => [key(n + 1), { ...track, id:key(n + 1), title:"Song " + (n + 1) }]));
+  const store = async (op, value) => {
+    if (op === "getAll") return [...records.values()];
+    if (op === "get") return records.get(value);
+    if (op === "put") records.set(value.track.id, value);
+    if (op === "delete") records.delete(value);
+  };
+  const fetch = async (url, opts) => {
+    calls.push([url, opts]);
+    const id = /[a-f0-9]{16}/.exec(url)?.[0];
+    if (url.startsWith("/api/library?ids=")) return Response.json({ tracks:[{ ...tracks.get(id), ...(options.cover ? { cover:"c.png" } : {}) }] });
+    if (url.startsWith("/cover/")) return new Response("12345", { headers:{ "Content-Type":"image/png" } });
+    if (options.fail?.has(id)) throw TypeError("network");
+    if (options.counted) return new Response(new ReadableStream({ pull(c) { pulls++; c.enqueue(new TextEncoder().encode("12345678")); c.close(); } }, { highWaterMark:0 }),
+      { headers:{ "Content-Type":"audio/mpeg", "Content-Length":"8" } });
+    if (options.slow && url.startsWith("/audio/")) {
+      let pull = 0;
+      return new Response(new ReadableStream({
+        async pull(c) {
+          await new Promise(r => setTimeout(r, 5));
+          if (pull++ < 4) c.enqueue(new TextEncoder().encode("12")); else c.close();
+        },
+      }), { headers:{ "Content-Type":"audio/mpeg", "Content-Length":"8" } });
+    }
+    return fakeAudio();
+  };
+  const downloads = createDownloads({ store, fetch, ready:async () => {}, check:async () => {} });
+  const wanted = { items:[], active:true, limitBytes:1e9, settled:true };
+  const net = { ok:true };
+  const states = [];
+  const keeper = createKeeper({ downloads, wants:async () => wanted, network:override => override ? { ok:true } : net,
+    busy:() => !!options.busy?.() });
+  keeper.subscribe(s => states.push({ status:s.status, current:s.current && { ...s.current } }));
+  const want = (n, reasons = ["liked"]) => ({ id:key(n), track:tracks.get(key(n)), reasons });
+  return { keeper, records, calls, wanted, net, states, want, downloads, pulls:() => pulls };
+}
+
+test("the keeper saves one song at a time in priority order, reports progress and records why", async () => {
+  const f = keeperFixture({ slow:true });
+  f.wanted.items = [f.want(2, ["list:x"]), f.want(1)];
+  await f.keeper.run();
+  same([...f.records.keys()], [key(2), key(1)]);
+  same(f.records.get(key(2)).via, ["list:x"]);
+  assert.equal(f.records.get(key(2)).keep, false);
+  const progress = f.states.filter(s => s.status === "saving" && s.current?.total).map(s => s.current.received);
+  assert.ok(progress.includes(8) && progress.some(n => n > 0 && n < 8), "partial progress is visible");
+  for (const [url, opts] of f.calls) {
+    assert.match(url, /^\/(api\/library\?ids=|audio\/[a-f0-9]{16}\?replay=1$|cover\/)/);
+    assert.equal(opts.credentials, "omit");
+  }
+  assert.equal(f.keeper.state.status, "ready");
+  // A song the listener already downloaded is not fetched again and stays theirs.
+  await f.downloads.save(f.want(3).track);
+  f.wanted.items.push(f.want(3));
+  const before = f.calls.length;
+  await f.keeper.run();
+  assert.equal(f.calls.length, before);
+  assert.equal(f.records.get(key(3)).keep, true);
+});
+
+test("Download now covers exactly the songs waiting when it was pressed, and ends with them or with Pause", async () => {
+  const f = keeperFixture({ fail:new Set([key(2)]) });
+  f.net.ok = false; f.net.reason = "Waiting for Wi-Fi"; f.net.override = true;
+  f.wanted.items = [f.want(1), f.want(2)];
+  await f.keeper.run();
+  assert.equal(f.keeper.state.status, "waiting");
+  assert.equal(f.keeper.state.canOverride, true);
+  assert.equal(f.calls.length, 0);
+  f.keeper.now();
+  f.wanted.items.push(f.want(3)); // liked after the consent
+  await f.keeper.run();
+  same([...f.records.keys()], [key(1)]);
+  assert.equal(f.keeper.failures()[0].id, key(2), "a consented song that fails does not pass its consent on");
+  assert.equal(f.keeper.state.status, "waiting", "a later song never rides earlier consent");
+  assert.equal(f.calls.some(([url]) => url.includes(key(3))), false);
+  // Pause withdraws consent that was not used yet.
+  f.keeper.now();
+  f.keeper.pause();
+  f.keeper.resume();
+  await f.keeper.run();
+  assert.equal(f.records.has(key(3)), false);
+});
+
+test("retained automatic copies count toward the limit, and real bytes are checked before commit", async () => {
+  const { plan } = engine();
+  const retained = { track:{ id:key(1), bytes:90 }, audio:{ size:90 }, keep:false, via:["liked"] };
+  const result = plan({ rows:[retained], wants:[{ id:key(2), track:{ id:key(2), bytes:30 }, reasons:["liked"] }], limitBytes:100, settled:true });
+  same(result.over, [key(2)]);
+  same(result.loose, [key(1)]);
+  assert.equal(result.automatic, 90);
+});
+
+test("a song that proves too big waits for space with its real size and is never fetched twice", async () => {
+  // The catalog says 5 bytes. The audio is 8 and the cover 5, the limit 12.
+  const f = keeperFixture({ cover:true });
+  f.wanted.limitBytes = 12;
+  f.wanted.items = [{ ...f.want(1), track:{ ...f.want(1).track, bytes:5 } }];
+  const audio = () => f.calls.filter(([url]) => url.startsWith("/audio/")).length;
+  await f.keeper.run();
+  assert.equal(f.records.size, 0);
+  assert.equal(audio(), 1);
+  assert.equal(f.keeper.state.status, "limit");
+  same(f.keeper.failures(), [], "not a failure: it is waiting for space");
+  await f.keeper.run(); await f.keeper.run();
+  assert.equal(audio(), 1, "the same cap never fetches it again");
+  f.wanted.limitBytes = 15;
+  await f.keeper.run();
+  assert.equal(f.records.size, 1, "new space lets it in without Try again");
+  assert.equal(audio(), 2);
+  // A trustworthy length that can't fit stops before the body is read.
+  const g = keeperFixture({ counted:true });
+  g.wanted.limitBytes = 6;
+  g.wanted.items = [{ ...g.want(1), track:{ ...g.want(1).track, bytes:2 } }];
+  await g.keeper.run();
+  assert.equal(g.pulls(), 0);
+  assert.equal(g.records.size, 0);
+  assert.equal(g.keeper.state.status, "limit");
+});
+
+test("the keeper reports why it can't check, and one tab at a time does automatic work", async () => {
+  const f = keeperFixture();
+  f.wanted.reason = "Waiting for a connection";
+  f.wanted.items = [f.want(1)];
+  await f.keeper.run();
+  assert.equal(f.keeper.state.status, "waiting");
+  assert.equal(f.keeper.state.reason, "Waiting for a connection");
+  const { createKeeper } = engine();
+  let asked = 0;
+  const other = createKeeper({ downloads:f.downloads, wants:async () => { asked++; return { active:true, items:[f.want(1)], limitBytes:1e9 }; },
+    network:() => ({ ok:true }), locks:{ request:async (name, options, fn) => { assert.equal(name, "jj-keeper"); assert.equal(options.ifAvailable, true); return fn(null); } } });
+  await other.run();
+  assert.equal(asked, 0);
+  assert.match(other.state.reason, /another Jellyfish Jam tab/);
+  assert.equal(f.records.size, 0);
+});
+
+test("a Keep pressed after a stale plan but before cleanup wins, in this or another tab", async () => {
+  const f = keeperFixture();
+  f.records.set(key(1), row(1, { keep:false, via:["recent"] }));
+  const { createKeeper } = engine();
+  const stale = { ...f.downloads, files:async () => {
+    const rows = await f.downloads.files();
+    await f.downloads.mark(key(1), true); // another tab presses Keep now
+    return rows;
+  } };
+  const keeper = createKeeper({ downloads:stale, wants:async () => ({ active:true, items:[], limitBytes:1e9, settled:true }), network:() => ({ ok:true }) });
+  await keeper.run();
+  assert.equal(f.records.has(key(1)), true);
+  assert.equal(f.records.get(key(1)).keep, true);
+  assert.equal(await f.downloads.release(key(1)), false);
+});
+
+test("pause stops mid-transfer without a partial copy, and resume finishes it", async () => {
+  const f = keeperFixture({ slow:true });
+  f.wanted.items = [f.want(1)];
+  const running = f.keeper.run();
+  while (!f.keeper.state.current?.received) await new Promise(r => setTimeout(r, 2));
+  f.keeper.pause();
+  await running;
+  assert.equal(f.records.size, 0);
+  assert.equal(f.keeper.state.status, "paused");
+  await f.keeper.run();
+  assert.equal(f.records.size, 0, "a paused queue stays paused");
+  f.keeper.state.paused = false;
+  await f.keeper.run();
+  assert.equal(f.records.size, 1);
+  assert.equal(await f.records.get(key(1)).audio.text(), "12121212");
+});
+
+test("failures retry a bounded number of times, music loading holds the queue, and Try again resets", async () => {
+  let busy = true;
+  const fail = new Set([key(1)]);
+  const f = keeperFixture({ fail, busy:() => busy });
+  f.wanted.items = [f.want(1), f.want(2)];
+  await f.keeper.run();
+  assert.equal(f.keeper.state.status, "waiting");
+  assert.match(f.keeper.state.reason, /music loads/);
+  busy = false;
+  await f.keeper.run();
+  same([...f.records.keys()], [key(2)]);
+  assert.equal(f.keeper.failures()[0].tries, 1);
+  await f.keeper.run(); await f.keeper.run(); await f.keeper.run();
+  assert.equal(f.keeper.failures()[0].tries, 3);
+  assert.equal(f.keeper.state.status, "failed");
+  const audio = f.calls.filter(([url]) => url === "/audio/" + key(1) + "?replay=1").length;
+  assert.equal(audio, 3);
+  fail.clear();
+  f.keeper.retry();
+  await f.keeper.run();
+  assert.equal(f.records.size, 2);
+});
+
+test("the keeper releases only rolled-off recent copies and never a kept or older download", async () => {
+  const f = keeperFixture();
+  f.records.set(key(1), row(1, { keep:false, via:["recent"] }));
+  f.records.set(key(2), row(2, { keep:true, via:["recent"] }));
+  f.records.set(key(3), row(3));
+  f.records.set(key(4), row(4, { keep:false, via:["liked"] }));
+  await f.keeper.run();
+  same([...f.records.keys()].sort(), [key(2), key(3), key(4)]);
+  same(f.keeper.state.loose, [key(4)]);
+  f.wanted.active = false;
+  f.records.set(key(5), row(5, { keep:false, via:["recent"] }));
+  await f.keeper.run();
+  assert.equal(f.records.has(key(5)), true, "with every rule off nothing is released");
+});
+
+test("an explicit Download protects a copy a rule saved, and Keep can be undone without a transfer", async () => {
+  const f = keeperFixture();
+  f.wanted.items = [f.want(1)];
+  await f.keeper.run();
+  assert.equal(f.records.get(key(1)).keep, false);
+  const calls = f.calls.length;
+  await f.downloads.save(f.want(1).track);
+  assert.equal(f.records.get(key(1)).keep, true);
+  await f.downloads.mark(key(1), false);
+  assert.equal(f.records.get(key(1)).keep, false);
+  assert.equal(f.calls.length, calls);
+  const [listed] = await f.downloads.list();
+  assert.equal(listed.keep, false);
+  same(listed.via, ["liked"]);
+  f.records.set(key(9), { ...row(9), audio:new Blob(["short"], { type:"audio/mpeg" }) });
+  const stock = await f.downloads.inventory();
+  same(stock.damaged, [key(9)], "a copy whose bytes don't match is counted, never played");
+  assert.equal(stock.files.length, 1);
+});
+
+/* ---------------------------------------------- the cold offline player */
+function offlinePage(rows, storage, extra = {}) {
+  const nodes = new Map();
+  class Node {
+    constructor(tag) {
+      this.tag = tag; this.children = []; this.attrs = {}; this.dataset = {}; this.style = { setProperty() {} };
+      this.textContent = ""; this.hidden = false; this.value = ""; this.options = [];
+      this.classList = { toggle() {} };
+    }
+    append(...n) { this.children.push(...n); }
+    add(option) { this.options.push(option); }
+    replaceChildren(...n) {
+      this.children = [];
+      this.options = [];
+      for (const c of n) if (c.children && c.tag === "#fragment") this.children.push(...c.children); else if (c.tag === "option") this.options.push(c); else this.children.push(c);
+    }
+    setAttribute(k, v) { this.attrs[k] = String(v); }
+    removeAttribute(k) { delete this.attrs[k]; }
+    toggleAttribute(k, on) { if (on) this.attrs[k] = ""; else delete this.attrs[k]; }
+    getAttribute(k) { return this.attrs[k] ?? null; }
+    querySelectorAll() { return this.children.flatMap(li => li.children.filter(c => c.className === "track")); }
+    addEventListener() {}
+    pause() { this.paused = true; } load() {} play() { this.paused = false; return Promise.resolve(); }
+    showModal() {}
+  }
+  const get = id => { if (!nodes.has(id)) nodes.set(id, new Node(id)); return nodes.get(id); };
+  const select = get("playlist");
+  Object.defineProperty(select, "value", {
+    get() { return this._value ?? ""; },
+    set(v) { this._value = this.options.some(o => o.value === v) ? v : ""; },
+  });
+  const document = {
+    hidden: false, getElementById: get, addEventListener() {},
+    createElement: tag => new Node(tag), createDocumentFragment: () => new Node("#fragment"),
+  };
+  function Option(text, value) { const o = new Node("option"); o.textContent = text; o.value = value; return o; }
+  const win = {
+    document, Option, location: { pathname: "/downloads.html", search: "" }, navigator: extra.navigator || {}, URLSearchParams,
+    URL: { createObjectURL: () => "blob:x", revokeObjectURL() {} }, addEventListener() {},
+    localStorage: storage,
+    jamDownloads: { files: async () => rows, subscribe() {}, remove: extra.remove || (async () => {}) },
+    BroadcastChannel: extra.Channel,
+  };
+  win.window = win;
+  vm.runInNewContext(read("collection.js"), win);
+  if (extra.playback) vm.runInNewContext(read("playback.js"), win);
+  vm.runInNewContext(read("offline-player.js"), win);
+  const titles = () => get("songs").children.map(li => li.children[0].textContent);
+  return { get, select, titles, win };
+}
+
+test("a cold offline launch lists Liked music and Recently heard in their own order and can search", async () => {
+  const listener = "offline-listener-001";
+  const data = new Map([["jj.listener", JSON.stringify(listener)]]);
+  const storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) };
+  const ids = [1, 2, 3, 4].map(n => n.toString(16).padStart(16, "0"));
+  data.set("jj.liked.v1." + listener, JSON.stringify([ids[2], ids[0], "f".repeat(16)]));
+  data.set("jj.heard.v1." + listener, JSON.stringify([{ id: ids[3], at: 2 }]));
+  const rows = ids.map((key, n) => ({
+    track: { id: key, title: ["Glass", "Tide", "Ember", "Moth"][n], durationSec: 60, bytes: 1, downloadedAt: n, tags: "dub" },
+    audio: new Blob(["x"], { type: "audio/mpeg" }), keep: n !== 3 ? undefined : false,
+  }));
+  const page = offlinePage(rows, storage);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(page.select.options.map(o => o.textContent), ["All downloads", "Liked music", "Recently heard"]);
+  page.select.value = "liked";
+  page.select.onchange();
+  assert.deepEqual(page.titles(), ["Ember", "Glass"]);
+  assert.equal(page.get("count").textContent, "2 of 3 on this device");
+  page.select.value = "recent";
+  page.select.onchange();
+  assert.deepEqual(page.titles(), ["Moth"]);
+  assert.match(page.get("songs").children[0].children[0].children[0].textContent, /Saved automatically/);
+  page.select.value = "";
+  page.select.onchange();
+  page.get("find").value = "ti";
+  page.get("find").oninput();
+  assert.deepEqual(page.titles(), ["Tide"]);
+  page.get("find").value = "zzz";
+  page.get("find").oninput();
+  assert.match(page.get("empty").textContent, /Nothing here matches/);
+  assert.equal(page.get("playing").hidden, false, "a song is ready, nothing plays by itself");
+});
+
+test("removing a download offline remembers the choice first, only when a rule would fetch it again", async () => {
+  const listener = "offline-listener-002";
+  const data = new Map([["jj.listener", JSON.stringify(listener)]]);
+  const storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) };
+  const ids = [1, 2].map(n => n.toString(16).padStart(16, "0"));
+  data.set("jj.liked.v1." + listener, JSON.stringify([ids[0]]));
+  data.set("jj.offline.v1." + listener, JSON.stringify({ liked: true }));
+  const rows = ids.map((key, n) => ({
+    track: { id: key, title: ["Glass", "Tide"][n], durationSec: 60, bytes: 1, downloadedAt: n },
+    audio: new Blob(["x"], { type: "audio/mpeg" }), keep: false,
+  }));
+  const order = [];
+  const skips = () => JSON.parse(data.get("jj.offline-skip.v1." + listener) || "[]");
+  const page = offlinePage(rows, storage, { remove: async id => order.push(["remove", id, skips().slice()]) });
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const removeButton = title => page.get("songs").children.find(li => li.children[0].dataset.title === title).children[1];
+  const dialog = page.get("remove");
+  removeButton("Glass").onclick();
+  assert.match(page.get("removeNote").textContent, /won’t download again automatically.*Download on the song in the library/);
+  dialog.returnValue = "remove";
+  await dialog.onclose();
+  assert.deepEqual(order, [["remove", ids[0], [ids[0]]]], "the choice is saved before the copy goes");
+  removeButton("Tide").onclick();
+  assert.doesNotMatch(page.get("removeNote").textContent, /won’t download again/);
+  dialog.returnValue = "remove";
+  await dialog.onclose();
+  assert.deepEqual(skips(), [ids[0]], "a song no rule wants needs no exception");
+  // Cancel removes nothing.
+  removeButton("Glass").onclick();
+  dialog.returnValue = "cancel";
+  await dialog.onclose();
+  assert.equal(order.length, 2);
+});
+
+test("offline playback uses the shared audio session and gives up sound to another tab", async () => {
+  const listener = "offline-listener-003";
+  const data = new Map([["jj.listener", JSON.stringify(listener)]]);
+  const storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) };
+  const channels = [];
+  class Channel { constructor(name) { this.name = name; channels.push(this); } postMessage(data) { this.sent = data; } close() {} }
+  const rows = [{ track: { id: "1".padStart(16, "0"), title: "Glass", durationSec: 60, bytes: 1, downloadedAt: 1 },
+    audio: new Blob(["x"], { type: "audio/mpeg" }) }];
+  const navigator = { audioSession: { type: "auto" } };
+  const page = offlinePage(rows, storage, { Channel, playback: true, navigator });
+  assert.equal(navigator.audioSession.type, "playback");
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const audio = page.get("song");
+  assert.notEqual(audio.paused, false, "a reopened page never starts sound by itself");
+  assert.equal(channels.length, 1);
+  assert.equal(channels[0].name, "jj-playback", "the same channel as the radio page");
+  page.get("play").onclick();
+  audio.onplaying();
+  assert.equal(channels[0].sent.type, "claim");
+  channels[0].onmessage({ data: { type: "claim", id: "radio-tab" } });
+  assert.equal(audio.paused, true);
+  assert.match(page.get("notice").textContent, /another Jellyfish Jam tab/);
+});

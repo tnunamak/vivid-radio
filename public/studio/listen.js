@@ -249,8 +249,8 @@
         const ref = { station: item.id, track: track.id };
         const label = title.textContent + (track.current === false ? " · Earlier request" : "");
         const room = state.roomStamp;
-        const more = button("More like this", "outline-button track-source",
-          () => openForm("station", "", { room, ref, label }), { "aria-label": "More like this · " + label });
+        const more = button("Start a station", "outline-button track-source",
+          () => openForm("station", "", { room, ref, label }), { "aria-label": "Start a station from " + label });
         more.id = "track-source-" + track.id;
         more.disabled = state.stations.length >= state.limit;
         choice.append(more);
@@ -595,13 +595,13 @@
     $("request-name").hidden = retuning;
     el.requestSource.hidden = !source;
     el.requestSource.textContent = source
-      ? `Use the sound of “${source.label}” for a new private station. Playback stays as it is. Press Play on the new station to make its first song.`
+      ? `A new station grows from the sound of “${source.label}”. This station keeps its own request and songs, and playback stays as it is. Press Play on the new station to make its first song.`
       : "";
-    el.formMode.textContent = source ? "More like this" : retuning ? "Adjust this private station"
+    el.formMode.textContent = source ? "Start a station" : retuning ? "Adjust this private station"
       : mode === "song" ? "One private song" : "New private station";
     el.requestHeading.textContent = source ? "What would you keep or change?" : retuning ? safeName(station())
       : mode === "song" ? "What should this song be?" : "What should this station sound like?";
-    el.submit.textContent = source ? "Create private station" : retuning ? "Save new request"
+    el.submit.textContent = source ? "Create station" : retuning ? "Save new request"
       : mode === "song" ? "Make one private song" : "Create and play private station";
     el.requestName.value = retuning ? safeName(station()) : "";
     el.requestText.value = source ? "More like this" : retuning ? station()?.text || "" : "";
