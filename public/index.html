@@ -1503,7 +1503,7 @@ const engine = PB.createEngine(audio, {
   journal,
   configureAudioSession: () => PB.configureAudioSession(navigator),
   // A reload after a stall rejoins the live clock, or keeps a replay's place.
-  positionFor: () => mode === "live" ? livePosition() ?? 0 : audio.currentTime,
+  positionFor: () => mode === "live" ? livePosition() ?? 0 : placeOf(),
   onEnded: songEnded,
   onNeedsGesture: snapshot => {
     if (snapshot.generation !== engine.generation || skipUnplayable.gen === snapshot.generation) return;
@@ -1591,6 +1591,8 @@ audio.addEventListener("play", () => {
   // handler, or the end of a call. That is the listener's request too.
   if (!wantsAudio && joined && !slept && output() === audio && engine.key) {
     journal.note("adopt", { by: "system" });
+    // The element may hold a later song that never played. Go back to the place.
+    if (mode === "archive" && lost?.open) return resumePlayback();
     requestPlayback();
     if (mode === "live") { alignLive(true); fetchState(); }
   }
@@ -1648,6 +1650,7 @@ function playbackNote() {
   if (!wantsAudio && observed === "interrupted") return "Paused by your device";
   if (!wantsAudio && reason === "other-tab") return "Playing in another tab";
   if (!wantsAudio && reason === "stalled") return "The music stopped loading";
+  if (!wantsAudio && lost?.open) return "Couldn’t reach this song · tap Play to continue at " + fmtDur(lost.at);
   if (wantsAudio && observed === "buffering") return reason === "stalled" ? "Reconnecting…" : "Loading…";
   if (wantsAudio && observed === "error") return "This song can’t play here";
   return "";
@@ -1692,15 +1695,15 @@ function previousTrack() {
   if(!track) return;
   // Inside a private queue, Back restarts the song, then steps back in the queue.
   if (mode === "archive" && privateKey && privateQueue.length > 1) {
-    if (audio.currentTime >= 3 || privateQueue.index <= 0 && privateQueue.repeat !== "all") {
-      engine.seek(0);
+    if (replayPosition() >= 3 || privateQueue.index <= 0 && privateQueue.repeat !== "all") {
+      if (lost?.open) seekPrivate(track, 0); else engine.seek(0);
       if (audio.paused) resumePlayback();
       return;
     }
     const entry = privateQueue.back();
     if (entry) return playEntry(entry);
   }
-  const seconds=mode==="live" && (audio.paused || playingId!==track.id) ? track.elapsedSec : audio.currentTime;
+  const seconds=mode==="live" && (audio.paused || playingId!==track.id) ? track.elapsedSec : mode === "archive" ? replayPosition() : audio.currentTime;
   const choice=previousChoice(track,state?.history || [],seconds,backTrail);
   if(!choice) return jamToast("No earlier song in recent history.");
   window.jamLibrary?.stop();
@@ -1712,6 +1715,7 @@ $("previousBtn").onclick=previousTrack;
 function leaveReplay() {
   // Leaving the listener's own queue ends it. A queue still waiting stays.
   if (privateKey) privateQueue.replace([]);
+  lost = null;
   backTrail = archiveTrack = pendingSeek = privateKey = null;
   mode = "live";
   castUI();
@@ -1729,12 +1733,15 @@ function goLive() {
 // Beside a queue that waits on live, a single replay plays outside it, with no
 // queue key: the queue stays waiting until the listener starts it.
 let besideReplays = 0;
-function playArchive(t, start = 0, entry = null) {
+function playArchive(t, start = 0, entry = null, keepLost = false) {
   if (audio.webkitCurrentPlaybackTargetIsWireless) {
     jamToast("Stop AirPlay to replay privately.");
     return false;
   }
   backTrail=null;
+  // Only a try at the interrupted song itself, or a fallback while it is
+  // pending, keeps the place; any other choice starts fresh.
+  if (!keepLost) { lost = null; failedInRow = 0; }
   if (!entry && (queuePlaying() || !privateQueue.length)) entry = privateQueue.replace([t]);
   if(mode==="live") leaveRoom();
   provisionalId = null;
@@ -1754,8 +1761,8 @@ function playArchive(t, start = 0, entry = null) {
   keepSession();
   return true;
 }
-function playEntry(entry, start = 0) {
-  return entry ? playArchive(entry.track, start, entry) : false;
+function playEntry(entry, start = 0, keepLost = false) {
+  return entry ? playArchive(entry.track, start, entry, keepLost) : false;
 }
 // auto: the song ended by itself. Repeat one only repeats that case.
 function privateNext(auto = false) {
@@ -1792,6 +1799,8 @@ function wakeSound() {
 function pausePlayback(by = "user") {
   const wasPlaying = wantsAudio;
   wantsAudio = false;
+  // A later song still loading after a failure never became the place.
+  if (mode === "archive" && lost?.open && (privateKey || engine.key) !== lost.key) returnToLost();
   interruption.clear();
   castPicker = null;
   flushHeard();
@@ -1823,7 +1832,14 @@ function resumePlayback() {
   if (!castSession && output() === audio && !localMuted()) wakeSound();
   requestPlayback();
   if (mode === "archive" && !castSession) {
-    if (!engine.key && archiveTrack) playArchive(archiveTrack, pendingSeek ?? 0, privateKey ? privateQueue.current() : null);
+    // A failed element does not fetch again on play(). Ask for the song that
+    // was lost, at the place it was lost.
+    // That request is the one try: if it fails, the page asks again.
+    if (lost?.open && returnToLost()) {
+      lost.exhausted = true;
+      playArchive(archiveTrack, lost.at, privateKey ? privateQueue.current() : null, true);
+    }
+    else if (!engine.key && archiveTrack) playArchive(archiveTrack, pendingSeek ?? 0, privateKey ? privateQueue.current() : null);
     else if (audio.paused || engine.state().observed === "error") engine.play("user");
     return;
   }
@@ -1896,8 +1912,8 @@ function sessionActions() {
   if (mode === "archive") {
     if (queuePlaying() && privateQueue.upcoming(1).length) actions.nexttrack = () => privateNext(false);
     actions.seekto = e => seekPrivate(currentTrack(), e.seekTime);
-    actions.seekbackward = e => seekPrivate(currentTrack(), audio.currentTime - (e.seekOffset || 10));
-    actions.seekforward = e => seekPrivate(currentTrack(), audio.currentTime + (e.seekOffset || 10));
+    actions.seekbackward = e => seekPrivate(currentTrack(), replayPosition() - (e.seekOffset || 10));
+    actions.seekforward = e => seekPrivate(currentTrack(), replayPosition() + (e.seekOffset || 10));
   } else actions.nexttrack = () => $("skipBtn").click();
   const signature = Object.keys(actions).join();
   if (sessionActions.last !== signature) { sessionActions.last = signature; systemSession.handlers(actions); }
@@ -1914,36 +1930,101 @@ function setMediaSession(t) {
 function updateSessionPosition(force = false) {
   if (output() !== audio) return;
   const cur = currentTrack();
-  const duration = mode === "archive" ? audio.duration : cur?.durationSec;
-  const position = mode === "archive" ? audio.currentTime : livePosition();
+  const duration = mode === "archive" && !lost?.open ? audio.duration : cur?.durationSec;
+  const position = mode === "archive" ? replayPosition() : livePosition();
   systemSession.position({ duration, position: position ?? NaN, rate: audio.playbackRate || 1 }, force);
 }
 for (const type of ["seeked", "ratechange", "playing", "pause"]) audio.addEventListener(type, () => updateSessionPosition(true));
 
 /* ------------------------------------------------------------ one tab, one sound */
+// A tab that wants sound yields even while its song is loading, stalled or
+// failed, so a pending retry or fallback cannot take the sound back.
 const ownership = PB.createOwnership({ Channel: window.BroadcastChannel, onYield: () => {
-  if (output() !== audio || !wantsAudio || audio.paused || localMuted()) return;
+  if (output() !== audio || !wantsAudio || localMuted()) return;
   sessionOwned = false; // the tab that now sounds keeps the offer
   pausePlayback("other-tab");
   jamToast("Playing in another tab.");
 } });
 // A private song that cannot play (removed, missing offline, undecodable or
 // still stalled after recovery) gives way to the next one while the listener
-// wants sound: at most one pass through the queue, and never back to live.
+// wants sound. The first failure remembers the song and its place. A network
+// loss in the middle of a song gets one more try there. A run of failures is
+// short and never goes back to live. When nothing plays, the page returns to
+// the song that was interrupted and waits to be asked, so a tunnel never
+// costs the listener their place or the queue.
 let failedInRow = 0;
+const MAX_FAILED_RUN = 4;
+let lost = null; // { key, at, open, retried, exhausted }
+// The last real position of the occurrence the element holds. A reload or a
+// failed source reads 0 until metadata arrives; this does not. A new
+// occurrence starts from its own offset, never from the previous song's.
+let held = { key: null, at: 0 };
+function placeOf() {
+  if (held.key !== engine.key) held = { key: engine.key, at: 0 };
+  if (audio.readyState >= 1) held.at = audio.currentTime || 0;
+  else if (pendingSeek !== null) held.at = pendingSeek;
+  return held.at;
+}
+// A failed source may be a different song from the one shown to the listener.
+function replayPosition() {
+  return lost?.open && lost.key === (privateKey || engine.key) ? lost.at : placeOf();
+}
+function placeNow() { return Math.max(0, Math.floor(placeOf())); }
+// One incident runs until a song plays again. The same song failing again soon
+// after its own retry is the same incident, not a new chance to retry.
+function noteLost() {
+  const key = privateKey || engine.key, at = placeNow();
+  if (!key) return;
+  if (lost?.open) return;
+  if (lost && lost.key === key && at < lost.at + 15) { lost.open = true; lost.at = at; return; }
+  lost = { key, at, open: true, retried: false, exhausted: false };
+}
+// Back to the interrupted occurrence, if it is still there. Nothing loads.
+function returnToLost() {
+  if (!lost) return false;
+  if (privateKey) {
+    const entry = privateQueue.select(lost.key);
+    if (!entry) { lost = null; return false; }
+    archiveTrack = entry.track; privateKey = entry.key;
+  }
+  pendingSeek = lost.at;
+  setMediaSession(archiveTrack);
+  if (state) render(state);
+  renderPrivateQueue();
+  return true;
+}
 function skipUnplayable(s) {
-  if (s.observed === "playing") { failedInRow = 0; return; }
-  if (s.observed !== "error" || skipUnplayable.gen === s.generation) return;
-  if (mode !== "archive" || !wantsAudio || output() !== audio || castSession) return;
-  skipUnplayable.gen = s.generation;
-  setTimeout(() => {
-    if (engine.generation !== s.generation || mode !== "archive" || !wantsAudio) return;
-    failedInRow++;
-    const next = queuePlaying() && failedInRow < privateQueue.length ? privateQueue.advance() : null;
-    if (next) { jamToast("Skipped a song that can’t play here."); playEntry(next); return; }
+  if (s.observed === "playing") {
     failedInRow = 0;
+    if (lost) {
+      if (lost.key === (privateKey || engine.key)) lost.open = false; else lost = null;
+      saveSession(); // the place is now where the sound is
+    }
+    return;
+  }
+  if (s.observed !== "error" || skipUnplayable.gen === s.generation) return;
+  if (mode !== "archive" || output() !== audio || castSession) return;
+  skipUnplayable.gen = s.generation;
+  noteLost();
+  if (!wantsAudio) return;
+  const networkLoss = audio.error?.code === 2;
+  setTimeout(() => {
+    if (engine.generation !== s.generation || mode !== "archive" || !wantsAudio || !lost) return;
+    // Only the interrupted occurrence returns to its offset, once, and only
+    // until the listener has been asked.
+    if (networkLoss && s.key === lost.key && lost.at > 0 && !lost.retried && !lost.exhausted) {
+      lost.retried = true;
+      playArchive(archiveTrack, lost.at, privateKey ? privateQueue.current() : null, true);
+      return;
+    }
+    failedInRow++;
+    const next = !lost.exhausted && queuePlaying() && failedInRow < Math.min(privateQueue.length, MAX_FAILED_RUN)
+      ? privateQueue.advance() : null;
+    if (next) { jamToast("Skipped a song that can’t play here."); playEntry(next, 0, true); return; }
+    failedInRow = 0;
+    if (returnToLost()) lost.exhausted = true;
     pausePlayback("unplayable");
-    jamToast(queuePlaying() && privateQueue.length > 1 ? "None of the next songs can play here now." : "This song can’t play here now.");
+    jamToast(lost?.open ? "Couldn’t reach this song. Tap Play to try again where you left off." : "This song can’t play here now.");
   }, 0);
 }
 skipUnplayable.gen = -1;
@@ -1984,7 +2065,8 @@ function playbackState() {
     observed: output() === audio ? s.observed : "remote", reason: s.reason,
     mode: mode === "archive" ? "private" : "live", track: currentTrack(),
     key: mode === "archive" ? privateKey || engine.key : playingId && "live:" + playingId,
-    position: s.position, duration: s.duration,
+    position: mode === "archive" ? replayPosition() : s.position,
+    duration: s.duration,
     revision: privateQueue.revision, repeat: privateQueue.repeat, shuffle: privateQueue.shuffle,
   };
 }
@@ -2154,9 +2236,12 @@ function saveSession() {
   queue.seq = queue.seq.map(e => ({ key: e.key, track: compactTrack(e.track) }));
   queue.context = typeof queue.context?.title === "string" ? { title: queue.context.title.slice(0, 80) } : null;
   const waiting = !queuePlaying();
+  // While nothing has played since a failure, the interrupted song is the place.
+  const at = !waiting && lost?.open ? queue.seq.findIndex(e => e.key === lost.key) : -1;
+  if (at >= 0) queue.pos = at;
   return PB.writeSession(sessionStorageArea, SESSION_KEY, {
-    mode: "private", queue, key: privateQueue.current()?.key ?? null, waiting,
-    position: waiting ? 0 : Math.max(0, Math.floor(audio.currentTime || pendingSeek || 0)),
+    mode: "private", queue, key: at >= 0 ? lost.key : privateQueue.current()?.key ?? null, waiting,
+    position: waiting ? 0 : at >= 0 ? lost.at : placeNow(),
     wanted: wantsAudio && !waiting,
   });
 }
@@ -2731,7 +2816,16 @@ function seekPrivate(track, seconds) {
     window.jamLibrary?.stop();
     playArchive(track,at);
   } else if (track.id===archiveTrack?.id) {
-    if(audio.readyState) audio.currentTime=at;
+    if (lost?.open && lost.key === (privateKey || engine.key)) {
+      lost.at = at;
+      // A retry can already have metadata while still waiting for sound.
+      if (wantsAudio && engine.key === lost.key && audio.readyState >= 1 && !audio.error) {
+        pendingSeek = null;
+        audio.currentTime = at;
+      } else pendingSeek = at;
+      saveSession();
+      updateSessionPosition(true);
+    } else if(audio.readyState) audio.currentTime=at;
     else pendingSeek=at;
   }
   tickClocks();
@@ -2782,7 +2876,7 @@ seek.oninput=()=>{if(!drag)seekPrivate(currentTrack(),seek.valueAsNumber);};
 function tickClocks() {
   const cur = typeof currentTrack === "function" ? currentTrack() : null;
   const duration = cur?.durationSec || 0;
-  const position = mode==="live" && cur?.startedAt ? (serverNow()-cur.startedAt)/1000 : pendingSeek ?? audio.currentTime;
+  const position = mode==="live" && cur?.startedAt ? (serverNow()-cur.startedAt)/1000 : pendingSeek ?? (mode==="archive" ? replayPosition() : audio.currentTime);
   const left = duration ? duration-position : null;
   seek.disabled = !duration || remotePlayback();
   if(seek.disabled && drag) { finishSeek(false); return; }

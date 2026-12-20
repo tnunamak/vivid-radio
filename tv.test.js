@@ -59,7 +59,7 @@ function radio({volume=90,storage=new Map()}={}) {
     if (!controls.has(id)) controls.set(id,element());
     return controls.get(id);
   };
-  const p = { $, controls, actions, storage, intervals, timers:new Map(), subscriptions:0,
+  const p = { $, controls, actions, storage, intervals, timers:new Map(), subscriptions:0, claims:[],
     plays:[], pauses:0, toggles:0, loads:[], reads:[], seeks:[], votes:[], lookups:[], now:43000,
     current:{id:"a",title:"A",startedAt:1000,durationSec:180}, awake:true };
   const graph=p.graph={state:"running",sampleRate:48000,resumes:0,
@@ -70,11 +70,13 @@ function radio({volume=90,storage=new Map()}={}) {
   const audio = p.audio = $("audio");
   let src, position=0;
   Object.defineProperties(audio,{
-    src:{get:()=>src,set(value){src=value;position=0;audio.readyState=0;audio.ended=false;}},
+    src:{get:()=>src,set(value){src=value;position=0;audio.readyState=0;audio.ended=false;audio.error=null;}},
     currentTime:{get:()=>position,set(value){p.seeks.push(value);position=value;}},
   });
   audio.muted=false;
   audio.play=async()=>{
+    // A failed element does not fetch again on play(); only a new src does.
+    if(audio.error){const failure=Error("no supported source");failure.name="NotSupportedError";throw failure;}
     p.plays.push(src);
     audio.paused=false;audio.dispatch("play");
     if(p.play)await p.play.promise;
@@ -111,6 +113,8 @@ function radio({volume=90,storage=new Map()}={}) {
   const documentEvents={};
   const env = p.window = {
     jamPlayback:require("./public/playback.js"),
+    // Each page gets its own channel. A test delivers another tab's claim through p.channel.
+    BroadcastChannel:class {constructor(){p.channel=this;}postMessage(data){p.claims.push(data);}close(){}},
     AudioContext:class {constructor(){return graph;}},
     requestAnimationFrame(){},cancelAnimationFrame(){},
     localStorage:{getItem:key=>key==='jj.volume'?JSON.stringify(volume):storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)},
@@ -166,6 +170,7 @@ function radio({volume=90,storage=new Map()}={}) {
   env.window=env;
   p.show=()=>{env.document.hidden=false;for(const fn of documentEvents.visibilitychange)fn();};
   p.restore=()=>{env.document.hidden=false;events.pageshow?.({persisted:true});};
+  p.hide=()=>events.pagehide?.({persisted:true});
   player.runInNewContext(env);
   return p;
 }
@@ -1108,4 +1113,318 @@ test("a resumed song keeps its cover and tags and gets its words from the catalo
   const again=p.storage.get("jj.session");
   assert.doesNotMatch(again,/Line|Private note/,"words fetched for the screen are never stored");
   assert.equal(JSON.parse(again).queue.seq.length,3,"catalog detail never makes a public queue unsaveable");
+});
+
+// A tunnel or a dead zone: the element reports an error. Browsers answer a lost
+// connection with code 2 mid-song and code 4 when a source cannot be fetched.
+const lose=async(p,code)=>{
+  p.audio.error={code};p.audio.dispatch("error");
+  p.timers.get(0)?.();p.timers.delete(0);await settle();
+};
+const urlOf=song=>"/audio/"+song.id+"?replay=1";
+async function dropped(onLine){
+  const p=await tuned();p.window.navigator.onLine=onLine;
+  p.window.jamPlayer.playQueue(songs);p.metadata();
+  p.audio.currentTime=37;
+  return p;
+}
+for(const onLine of [true,false])test("a dead zone leaves the interrupted song at its place, with the recovery offered (online "+onLine+")",async()=>{
+  const p=await dropped(onLine),key=p.window.jamPlayer.state().key;
+  await lose(p,2);
+  assert.deepEqual(p.plays.slice(-2),[urlOf(songs[0]),urlOf(songs[0])],"a network loss gets one more try at the same song");
+  await lose(p,4);
+  assert.equal(p.plays.at(-1),urlOf(songs[1]),"a song that cannot load gives way to the next");
+  p.hide();
+  const mid=JSON.parse(p.storage.get("jj.session"));
+  assert.equal(mid.queue.pos,0,"the stored place is the interrupted song while the successors are tried");
+  assert.equal(mid.position,37);
+  await lose(p,4);await lose(p,4);
+  assert.deepEqual(p.plays.slice(-3),[urlOf(songs[0]),urlOf(songs[1]),urlOf(songs[2])],"each later song is tried once");
+  const state=p.window.jamPlayer.state();
+  assert.equal(state.track.id,songs[0].id);assert.equal(state.key,key,"the same occurrence, not a copy");
+  assert.equal(state.desired,"paused");
+  assert.equal(p.$("npTitle").textContent,"Song 0","the screen names the song that was interrupted");
+  assert.equal(p.$("playLabel").textContent,"Play");
+  assert.match(p.$("playbackNote").textContent,/tap Play.*0:37/i);
+  const saved=JSON.parse(p.storage.get("jj.session"));
+  assert.equal(saved.queue.pos,0);assert.equal(saved.position,37);
+  const again=radio({storage:p.storage});await settle();
+  assert.match(again.$("resumeSession").textContent,/Song 0 at 0:37/,"a reopened page offers the lost place");
+  const tries=p.plays.length;
+  p.$("playBtn").click();
+  assert.equal(p.plays.length,tries+1,"Play asks for the song again");
+  assert.equal(p.plays.at(-1),urlOf(songs[0]));
+  p.metadata();assert.equal(p.audio.currentTime,37,"and returns to the lost place");
+  assert.equal(p.$("playbackNote").textContent,"");
+  p.audio.error=null;p.audio.dispatch("playing");
+  assert.equal(p.window.jamPlayer.state().observed,"playing");
+});
+test("a saved later song still plays after a network loss, and a dead file gives way to a playable one",async()=>{
+  const p=await dropped(false);
+  await lose(p,2);await lose(p,2);
+  assert.equal(p.plays.at(-1),urlOf(songs[1]));p.metadata();
+  assert.equal(p.window.jamPlayer.state().track.id,songs[1].id);
+  assert.equal(p.window.jamPlayer.state().desired,"playing");
+  assert.equal(JSON.parse(p.storage.get("jj.session")).queue.pos,1,"a fallback that plays is where the queue is");
+  const q=await tuned();
+  q.window.jamPlayer.playQueue(songs);
+  await lose(q,4);
+  assert.equal(q.plays.length,2,"a file that never loaded is not tried twice");
+  assert.equal(q.plays.at(-1),urlOf(songs[1]));q.metadata();
+  assert.equal(q.window.jamPlayer.state().track.id,songs[1].id);
+});
+test("a manual pause while the fallback is pending keeps the song, and Play comes back to it",async()=>{
+  const p=await dropped(true),before=p.plays.length;
+  p.audio.error={code:4};p.audio.dispatch("error");
+  p.actions.pause();
+  p.timers.get(0)?.();await settle();
+  assert.equal(p.plays.length,before,"no fallback sounds after Pause");
+  const saved=JSON.parse(p.storage.get("jj.session"));
+  assert.equal(saved.queue.pos,0);assert.equal(saved.position,37);
+  p.$("playBtn").click();
+  assert.equal(p.plays.length,before+1,"Play fetches the failed song again");
+  assert.equal(p.plays.at(-1),urlOf(songs[0]));p.metadata();
+  assert.equal(p.audio.currentTime,37);
+});
+test("a failed Play does not walk the queue again, and Next or a new queue cancels a pending fallback",async()=>{
+  const p=await dropped(true);
+  await lose(p,4);await lose(p,4);await lose(p,4);
+  const after=p.plays.length;
+  p.$("playBtn").click();await lose(p,4);
+  assert.equal(p.plays.length,after+1,"one more try, not a new pass through the queue");
+  assert.equal(p.window.jamPlayer.state().track.id,songs[0].id);
+  assert.equal(p.window.jamPlayer.state().desired,"paused");
+  const q=await dropped(true);
+  q.audio.error={code:4};q.audio.dispatch("error");
+  q.window.jamPlayer.next();
+  const before=q.plays.length;
+  q.timers.get(0)?.();await settle();
+  assert.equal(q.plays.length,before,"the old failure cannot start another song");
+  const r=await dropped(true);
+  r.audio.error={code:2};r.audio.dispatch("error");
+  r.window.jamPlayer.playQueue([songs[2]]);const now=r.plays.length;
+  r.timers.get(0)?.();await settle();
+  assert.equal(r.plays.length,now,"a new queue is not retried or skipped by the old failure");
+});
+test("a mid-song network loss is retried once at the same place, and a loss soon after is not retried again",async()=>{
+  const p=await dropped(true);
+  await lose(p,2);
+  assert.equal(p.plays.length,2);assert.equal(p.plays.at(-1),urlOf(songs[0]));
+  p.metadata();assert.equal(p.audio.currentTime,37,"the retry returns to the lost place");
+  assert.equal(p.window.jamPlayer.state().observed,"playing");
+  p.audio.currentTime=40;
+  await lose(p,2);
+  assert.equal(p.plays.at(-1),urlOf(songs[1]),"the same incident does not loop on one song");
+  assert.equal(p.plays.length,3);
+  p.metadata();p.audio.currentTime=10;p.audio.dispatch("timeupdate");
+  assert.equal(JSON.parse(p.storage.get("jj.session")).queue.pos,1);
+});
+
+// The failure follows the occurrence that was interrupted, never the song that
+// happens to be loading when the next failure arrives.
+const eight=Array.from({length:8},(_,i)=>({id:i.toString(16).repeat(16),title:"Song "+i,durationSec:160}));
+const saved=p=>JSON.parse(p.storage.get("jj.session"));
+const claim=p=>p.channel.onmessage({data:{type:"claim",id:"other-tab",kind:"audio"}});
+async function reopened(){
+  const first=await tuned();
+  first.window.jamPlayer.playQueue(eight);first.metadata();
+  first.audio.currentTime=37;first.audio.dispatch("timeupdate");first.window.jamPlayer.pause();
+  const p=radio({storage:first.storage});await settle();
+  p.$("resumeSession").click();
+  assert.deepEqual(p.plays,[urlOf(eight[0])]);
+  return p;
+}
+test("a resumed song that fails before it loads never lends its place to the next song",async()=>{
+  const p=await reopened();
+  await lose(p,4);
+  assert.equal(p.plays.at(-1),urlOf(eight[1]));
+  assert.equal(p.window.jamPlayer.state().track.id,eight[1].id);
+  assert.equal(p.window.jamPlayer.state().position,0,"the song that loads shows its own place");
+  assert.deepEqual([saved(p).queue.pos,saved(p).position],[0,37],"the place stays with the interrupted song");
+  await lose(p,2);
+  assert.deepEqual(p.plays,[urlOf(eight[0]),urlOf(eight[1]),urlOf(eight[2])],"a loss on a later song is not a retry of it at another song's offset");
+  p.metadata();
+  assert.equal(p.audio.currentTime,0,"a successor starts at its beginning");
+  assert.equal(p.window.jamPlayer.state().track.id,eight[2].id);
+  p.hide();
+  assert.deepEqual([saved(p).queue.pos,saved(p).position],[2,0],"only a successor that plays becomes the place");
+});
+test("after a short run of failures, Play asks for the interrupted song once and nothing more",async()=>{
+  const p=await reopened();
+  for(let i=0;i<4;i++)await lose(p,4);
+  assert.deepEqual(p.plays,eight.slice(0,4).map(urlOf),"a run of failures is capped and never scans the whole queue");
+  assert.equal(p.window.jamPlayer.state().track.id,eight[0].id);
+  assert.equal(p.window.jamPlayer.state().desired,"paused");
+  p.$("playBtn").click();
+  assert.equal(p.plays.at(-1),urlOf(eight[0]));
+  const tries=p.plays.length;
+  await lose(p,2);
+  assert.equal(p.plays.length,tries,"a failed Play does not reload again by itself");
+  assert.equal(p.window.jamPlayer.state().desired,"paused");
+  assert.equal(p.$("npTitle").textContent,"Song 0");
+  assert.match(p.$("playbackNote").textContent,/0:37/);
+  p.$("playBtn").click();
+  assert.equal(p.plays.length,tries+1,"each Play is one request");
+  p.metadata();assert.equal(p.audio.currentTime,37);
+});
+test("another tab's claim cancels a pending fallback or retry even while the failed song is paused",async()=>{
+  const p=await dropped(true);p.audio.dispatch("timeupdate");
+  const before=p.plays.length;
+  p.audio.error={code:2};p.audio.paused=true;p.audio.dispatch("error");p.audio.dispatch("pause");
+  const offer=p.storage.get("jj.session");
+  claim(p);
+  p.timers.get(0)?.();await settle();
+  assert.equal(p.plays.length,before,"the old failure does not take the sound back");
+  assert.equal(p.window.jamPlayer.state().desired,"paused");
+  assert.equal(p.$("playbackNote").textContent,"Playing in another tab");
+  p.storage.set("jj.session","from the other tab");p.hide();
+  assert.equal(p.storage.get("jj.session"),"from the other tab","the tab that sounds keeps the offer");
+  assert.notEqual(offer,undefined);
+  p.$("playBtn").click();
+  assert.equal(p.plays.at(-1),urlOf(songs[0]),"Play here returns to the interrupted song");
+  p.metadata();assert.equal(p.audio.currentTime,37);
+  const q=await dropped(true);
+  await lose(q,2);
+  assert.equal(q.plays.at(-1),urlOf(songs[0]),"the retry is in flight");
+  claim(q);
+  assert.equal(q.window.jamPlayer.state().desired,"paused","a retry that has not sounded yet still yields");
+  const now=q.plays.length;
+  await lose(q,4);
+  assert.equal(q.plays.length,now,"its late failure starts nothing");
+  q.audio.error=null;q.metadata();
+  assert.equal(q.audio.paused,true,"and a late load stays silent");
+  assert.equal(q.window.jamPlayer.state().desired,"paused");
+});
+test("Pause while a later song is loading shows the interrupted song and its place again",async()=>{
+  const p=await dropped(true);p.audio.dispatch("timeupdate");
+  await lose(p,4);
+  assert.equal(p.plays.at(-1),urlOf(songs[1]));
+  p.$("playBtn").click();
+  assert.equal(p.window.jamPlayer.state().desired,"paused");
+  assert.equal(p.$("npTitle").textContent,"Song 0","the title names the place Play goes back to");
+  assert.equal(p.window.jamPlayer.state().track.id,songs[0].id);
+  assert.equal(p.window.jamPlayer.state().position,37);
+  assert.match(p.$("playbackNote").textContent,/0:37/);
+  p.hide();assert.deepEqual([saved(p).queue.pos,saved(p).position],[0,37]);
+  const n=p.plays.length;
+  await lose(p,2);
+  assert.equal(p.plays.length,n,"an error after Pause stays inert");
+  p.$("playBtn").click();
+  assert.equal(p.plays.at(-1),urlOf(songs[0]));
+  const asked=p.plays.length;
+  await lose(p,2);
+  assert.equal(p.plays.length,asked,"Play after Pause is the one try: no retry and no second walk");
+  assert.equal(p.$("npTitle").textContent,"Song 0");
+  p.$("playBtn").click();p.metadata();
+  assert.equal(p.audio.currentTime,37);
+  const q=await dropped(true);q.audio.dispatch("timeupdate");
+  await lose(q,4);q.actions.pause();
+  q.audio.dispatch("play");
+  assert.equal(q.plays.at(-1),urlOf(songs[0]),"a headset Play returns to the place, not to the song that never played");
+  q.metadata();assert.equal(q.audio.currentTime,37);
+});
+test("a stall that reloads keeps the song's last real place, through a seek back, a pagehide and failures",async t=>{
+  const real=Date.now;let clock=real();Date.now=()=>clock;t.after(()=>{Date.now=real;});
+  // The page checks every three seconds; a fallback runs on the next turn.
+  const checks=async(page,n)=>{for(let i=0;i<n;i++){clock+=3000;page.intervals.get(3000)();page.timers.get(0)?.();page.timers.delete(0);await settle();}};
+  const check=n=>checks(p,n);
+  const p=await tuned();
+  p.window.jamPlayer.playQueue(eight);p.metadata();
+  p.audio.currentTime=37;p.audio.dispatch("timeupdate");
+  await check(6);
+  assert.equal(p.plays.filter(u=>u===urlOf(eight[0])).length,3,"wait, play again, then one reload");
+  assert.equal(p.audio.currentTime,0,"the reload has no metadata yet");
+  assert.equal(p.window.jamPlayer.state().position,37);
+  p.intervals.get(1000)();assert.equal(p.$("seek").value,37,"the seek bar keeps the place during the reload");
+  p.hide();assert.deepEqual([saved(p).queue.pos,saved(p).position],[0,37],"a pagehide during the reload keeps the place");
+  await check(2);
+  assert.equal(p.plays.filter(u=>u===urlOf(eight[0])).length,4,"the second reload");
+  p.metadata();assert.equal(p.audio.currentTime,37,"the second reload also returns to the place");
+  p.audio.currentTime=10;p.audio.dispatch("timeupdate");
+  await check(6);
+  assert.equal(p.plays.at(-1),urlOf(eight[1]),"with both reloads spent, the stall gives way to the next song");
+  p.hide();assert.deepEqual([saved(p).queue.pos,saved(p).position],[0,10],"a seek back is the place");
+  for(let i=0;i<3;i++)await lose(p,4);
+  assert.equal(p.window.jamPlayer.state().track.id,eight[0].id);
+  assert.equal(p.window.jamPlayer.state().position,10);
+  assert.deepEqual([saved(p).queue.pos,saved(p).position],[0,10]);
+  const q=await tuned();
+  q.window.jamPlayer.playQueue(eight);q.metadata();q.audio.currentTime=37;q.audio.dispatch("timeupdate");
+  const quiet=n=>checks(q,n);
+  await quiet(14);
+  assert.equal(q.plays.at(-1),urlOf(eight[1]),"after the reloads, an error-free stall gives way to the next song");
+  q.hide();assert.deepEqual([saved(q).queue.pos,saved(q).position],[0,37]);
+  q.metadata();q.audio.currentTime=5;q.audio.dispatch("timeupdate");
+  await quiet(6);
+  q.hide();assert.deepEqual([saved(q).queue.pos,saved(q).position],[1,5],"no place carries over from the earlier song");
+});
+// The element under a failure may hold another song's source and position, so
+// the listener's choice of place is the place.
+test("a place chosen after a recovered retry survives the next drop, by seek or by Back",async()=>{
+  for(const [choose,at] of [[p=>p.actions.seekto({seekTime:7}),7],[p=>p.actions.previoustrack(),0]]){
+    const p=await dropped(true);p.audio.dispatch("timeupdate");
+    await lose(p,2);p.metadata();
+    assert.equal(p.audio.currentTime,37,"the retry recovers at the lost place");
+    choose(p);p.audio.dispatch("timeupdate");
+    for(let i=0;i<4;i++)await lose(p,4);
+    assert.equal(p.window.jamPlayer.state().track.id,songs[0].id);
+    assert.equal(p.window.jamPlayer.state().position,at,"the new drop keeps the chosen place");
+    p.hide();assert.deepEqual([saved(p).queue.pos,saved(p).position],[0,at]);
+    p.$("playBtn").click();assert.equal(p.plays.at(-1),urlOf(songs[0]));
+    p.metadata();assert.equal(p.audio.currentTime,at);
+  }
+});
+test("a place chosen on the failed song's screen is shown, saved and played",async()=>{
+  const cases=[["scrub",p=>p.actions.seekto({seekTime:120}),120],["device back",p=>p.actions.seekbackward({seekOffset:10}),27],
+    ["device forward",p=>p.actions.seekforward({seekOffset:10}),47],["Back",p=>p.actions.previoustrack(),0]];
+  for(const [name,choose,at] of cases){
+    const p=await tuned();p.window.jamPlayer.playQueue(eight);p.metadata();
+    p.audio.currentTime=37;p.audio.dispatch("timeupdate");
+    for(const code of [2,4,4,4,4])await lose(p,code);
+    assert.equal(p.window.jamPlayer.state().desired,"paused");
+    assert.equal(p.window.jamPlayer.state().position,37);
+    const tries=p.plays.length,lock=[];
+    p.window.navigator.mediaSession.setPositionState=s=>lock.push(s);
+    choose(p);
+    assert.equal(p.window.jamPlayer.state().position,at,name+" is the place on screen");
+    assert.deepEqual([lock.at(-1)?.position,lock.at(-1)?.duration],[at,160],name+" is the place on the lock screen");
+    p.hide();assert.deepEqual([saved(p).queue.pos,saved(p).position],[0,at],name+" is the stored place");
+    if(p.window.jamPlayer.state().desired!=="playing")p.$("playBtn").click();
+    assert.equal(p.plays.length,tries+1,name+": one request");
+    assert.equal(p.plays.at(-1),urlOf(eight[0]));
+    if(name==="scrub"){
+      await lose(p,2);
+      assert.equal(p.plays.length,tries+1,"a failed Play still does not retry or walk");
+      assert.equal(p.window.jamPlayer.state().position,at);
+      assert.match(p.$("playbackNote").textContent,/2:00/);
+      p.$("playBtn").click();
+    }
+    p.metadata();assert.equal(p.audio.currentTime,at,name+" plays from the chosen place");
+  }
+});
+test("a seek during retry buffering moves the audio and does not leave the bar stuck",async()=>{
+  for(const manual of [false,true]){
+    const p=await dropped(true);
+    await lose(p,2);
+    if(manual){
+      for(let i=0;i<3;i++)await lose(p,4);
+      assert.equal(p.window.jamPlayer.state().desired,"paused");
+      p.$("playBtn").click();
+    }
+    // Split metadata and playing. There can be a long wait between them.
+    p.audio.readyState=1;p.audio.duration=180;p.audio.dispatch("loadedmetadata");
+    assert.equal(p.audio.currentTime,37);
+    const tries=p.plays.length;
+    p.actions.seekto({seekTime:70});
+    assert.equal(p.audio.currentTime,70,"the listener moved the thumb while buffering");
+    p.actions.seekbackward({seekOffset:10});
+    assert.equal(p.audio.currentTime,60);
+    p.hide();assert.equal(saved(p).position,60);
+    p.audio.readyState=4;p.audio.dispatch("playing");
+    p.audio.currentTime=62;p.audio.dispatch("timeupdate");p.intervals.get(1000)();
+    assert.equal(Number(p.$("seek").value),62,"the bar advances after the seek");
+    assert.equal(p.window.jamPlayer.state().position,62);
+    p.hide();assert.equal(saved(p).position,62);
+    assert.equal(p.plays.length,tries,"no duplicate request for a buffered seek");
+  }
 });
