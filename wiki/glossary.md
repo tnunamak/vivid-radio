@@ -95,6 +95,9 @@ One word for one idea. Each word links to the code that defines it. When the cod
 | Mount | A creature a listener can ride. | [`mounts`](../public/voyage.js) |
 | Pilot | The listener's body in the world: steering, thrust, coasting and contact. | [`createPilot`](../public/pilot.js) |
 | School | The jellyfish that swim with the listener. Each one stands for a past recording, or for a person whose playlist was added to the station's taste. A recording with more likes swims larger. By presence, more of it keeps the followed swimmer company as the song fills, and each song gives every swimmer a new place. | [`createSwimmers`](../public/swimmers.js) |
+| Tidepool | A floating pocket of water where you can free a jelly. Each pool keeps its shape and currents when you return. | [`gardenFor`](../public/tide-gardens.mjs) |
+| Glow | The light a swimmer has left to spend in a pool. Longer pulls spend more. Waiting costs nothing. | [`pull`](../public/tide-round.mjs) |
+| Your school | Your record of the jellies you freed on this device. Some swim alongside you. They do not represent listeners or recordings. | [`createTideLog`](../public/tide-log.mjs) |
 | Migration | Ribbons of animals that cross the world and part around a pilot. | [`createMigration`](../public/migration.js) |
 | Composition | A plan for a scene made before it is drawn: one focus, a witness of scale, light, shadow and empty space. | [`compose`](../world/composition.mts) |
 | Tier | The level of detail a device draws at. A lower tier draws less and simulates the same. | [`fixedTier`](../public/world.js) |

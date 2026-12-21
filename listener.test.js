@@ -310,9 +310,9 @@ test("opening Station during replay asks for one fresh preview without starting 
   assert.equal(ui.stationAiring(), "On air");
 });
 
-test("reduced motion omits the physical game while leaving listening available", () => {
+test("reduced motion keeps the turn-based tidepool available", () => {
   const css = readFileSync("public/player.css", "utf8");
   const reduced = css.match(/@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/);
   assert.ok(reduced, "No reduced motion rules");
-  assert.match(reduced[1], /(?:^|})\s*#playAlong\s*\{\s*display:\s*none\s*;?\s*\}/);
+  assert.doesNotMatch(reduced[1], /(?:^|})\s*#playAlong\s*\{\s*display:\s*none\s*;?\s*\}/);
 });

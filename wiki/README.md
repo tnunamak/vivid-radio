@@ -4,7 +4,7 @@ What stays true about Jellyfish Jam. Read it before you change the product. When
 
 | Page | Holds |
 | --- | --- |
-| [Product](product.md) | What the station is for, who it serves and [how to play](product.md#play-by-ear) |
+| [Product](product.md) | What the station is for, who it serves and [how to play](product.md#tidepool) |
 | [Principles](principles.md) | The owner's standards, including [how to build from rules](principles.md#build-the-rule-first) and [how to test for skill](principles.md#watch-for-skill) |
 | [Sight and sound](perception.md) | The rules that make a person feel the music through the picture, with the evidence for each |
 | [Hand and answer](feel.md) | The rules for how the world answers a person who acts on it, with the evidence for each |

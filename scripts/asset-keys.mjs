@@ -32,7 +32,17 @@ export function current(base = root) {
   const worker = readFileSync(path.join(base, "public/sw.js"), "utf8")
   const {keys, cache, shell} = references(html, worker)
   const bytes = key => { const file = fileFor(key, base); return file ? sha(readFileSync(file)) : "pinned" }
-  const entries = Object.fromEntries(keys.map(key => [key, bytes(key)]))
+  // Lazy modules don't belong in the install list. Follow their local,
+  // versioned imports and styles separately so they can't go stale either.
+  const lazy = new Set()
+  for (const [,key] of html.matchAll(/\bimport\(["'](\/[\w.-]+\.mjs\?v=\d+)["']\)/g)) lazy.add(key)
+  for (const parent of lazy) {
+    if (!parent.includes(".mjs?")) continue
+    const source = readFileSync(fileFor(parent,base), "utf8")
+    for (const [,key] of source.matchAll(/["']\.?(\/[\w.-]+\.(?:mjs|css)\?v=\d+)["']/g))
+      lazy.add(key)
+  }
+  const entries = Object.fromEntries([...keys,...lazy].map(key => [key, bytes(key)]))
   // One worker cache name holds one set of shell bytes, versioned or not.
   const digest = sha(shell.map(key => key + "\t" + bytes(key)).sort().join("\n"))
   return {entries, cache, digest}
@@ -43,7 +53,7 @@ export function check(manifest, now) {
   for (const [key, hash] of Object.entries(now.entries)) {
     const known = manifest.keys?.[key]
     if (!known) problems.push(`${key} is not recorded. Run node scripts/asset-keys.mjs`)
-    else if (known !== hash) problems.push(`${key} names different bytes than it did. Bump its ?v= in index.html and sw.js`)
+    else if (known !== hash) problems.push(`${key} names different bytes than it did. Bump its ?v= in the files that reference it`)
   }
   const recorded = manifest.caches?.[now.cache]
   if (!recorded) problems.push(`${now.cache} is not recorded. Run node scripts/asset-keys.mjs`)

@@ -84,7 +84,7 @@ async function downloadFromLibrary(page, origin, offline) {
   await button("Remove download").waitFor()
   await button("Back").click()
   await offline(async () => {
-    await button("Downloads").click()
+    await button("Downloads, 1").click()
     await page.getByRole("heading",{name:"Downloads"}).waitFor()
     const rows = page.locator(".lib-list .lib-row")
     assert.equal(await rows.count(), 1)
@@ -167,7 +167,7 @@ export async function coldPlayer(page, fixture, origin) {
   assert.equal(await page.title(), "Downloads · Jellyfish Jam")
   assert.ok(await page.evaluate(() => !navigator.onLine && song.paused && song.src.startsWith("blob:")))
   await page.selectOption("#playlist",{label:"Drive"})
-  assert.equal(await page.textContent("#count"), "2 of 3 downloaded")
+  assert.equal(await page.textContent("#count"), "2 of 3 on this device")
   assert.deepEqual(await page.locator(".track").evaluateAll(rows => rows.map(row => row.dataset.id)), ids)
 
   await page.locator(".track").first().click()

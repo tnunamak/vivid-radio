@@ -44,23 +44,23 @@ Keep one owner for each fact. The station owns air time. The studio owns the rec
 | --- | --- | --- |
 | Studio | The listener's words, the tuning and what has already played | The next song can explore a different side of the note. A night shift can be the occasion for a station, the subject of a song, or both. |
 | World | The recording, a seed and the state of the creatures | A change in the music changes how a school moves together. A change in seed changes the space it can cross. |
-| Play | The audible cue, visible opportunities and earlier choices | The last catch changes who can be reached next. The player can see a safe route and discover a bolder one. |
+| Play | The visible opportunities and earlier choices | Where the swimmer stops changes the next shot. The player can see a safe route and discover a bolder one. |
 
-Keep the rule separate from its presentation. Replay the same inputs without drawing a frame. The same decisions must follow. Let the picture and controls read that result. A faster display, a different palette or a saved best must never change a catch.
+Keep the rule separate from its presentation. Replay the same inputs without drawing a frame. The same decisions must follow. Let the picture and controls read that result. A faster display, a different palette or a saved best must never change a shot.
 
 Change one input and show the consequence. Swap songs, start late, lose a cue, repeat a request, miss a turn. Check that a safe path remains, that another path can matter, and that play can fall quiet while the music continues. A handpicked moment is a test case. The rule must work on material its maker did not pick.
 
 ## Watch for skill
 
-When testing [play by ear](product.md#play-by-ear), name the choice it creates, the information the player needs and a situation in which each option is worth taking. Remove it if the same choice works just as well without it.
+When testing [Tidepool](product.md#tidepool), name the choice it creates, the information the player needs and a situation in which each option is worth taking. Remove it if the same choice works just as well without it.
 
 | Question | What to try |
 | --- | --- |
 | Can a newcomer learn by doing? | Watch a first try without coaching. After a miss, can the player see what to try next? Offer a quick retry without repeating a mastered passage. |
-| Does a choice matter later? | Replay the same approach with two different actions. Find the next opportunity each opens or costs. Try holding still, tapping constantly and always making the longest pass. |
+| Does a choice matter later? | Replay the same approach with two different actions. Find the next opportunity each opens or costs. Try holding still, tapping constantly and always making the strongest shot. |
 | Can practice travel? | Keep abilities fixed. Try a familiar passage, then change the recording and the layout separately. Look for a learned response to the new conditions. |
-| Is the world fair? | Make the opportunity visible before the action. Resolve it from timing and position. Check touch and keyboard, slower frames, a late join and a lost connection. |
-| Can everyone read the answer? | Reduce motion, flashes and sound effects. Hide colour. A reach, a catch, a miss and a recovery must still look different. No extra effect gets to cover the song. |
+| Is the world fair? | Make the opportunity visible before the action. Resolve it from the same position and input on every display. Check touch and keyboard, slower frames, a late join and a lost connection. |
+| Can everyone read the answer? | Reduce motion, flashes and sound effects. Hide colour. A pull, a catch, a miss and a recovery must still look different. No extra effect gets to cover the song. |
 | Is there a reason to return? | Hide scores and rewards. Look for a voluntary retry, a new route or a technique someone wants to share. Ask what they wanted to do differently. Time spent listening can be time away from the screen. |
 
 Keep the first attempt and the comparison. A replay can prove the rules held. Only a person can tell us why they tried again. Leave untested judgments open, and fix an unreadable or unfair action before adding more content.

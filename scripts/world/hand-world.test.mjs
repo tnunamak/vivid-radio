@@ -98,15 +98,19 @@ test("reduced steering refuses every attempt and explains it once through the ex
 })
 
 test("a direct creature ray takes precedence over nearby touch projection",()=>{
-  const target={j:{group:{visible:true}},body:true}, calls=[]
+  const target={j:{group:{visible:true}},body:true}, calls=[], host={}
   const hit=runInNewContext(source.slice(source.indexOf("  function hitCreature("),source.indexOf("  function acceptSteering("))+";hitCreature",{
-    canvas:{getBoundingClientRect:()=>({width:200,height:300,left:0,top:0})},
+    host,canvas:{getBoundingClientRect:()=>({width:200,height:300,left:0,top:-28})},
     camera:{updateMatrixWorld:()=>calls.push("camera")},pointerNdc:{set:()=>{}},
     raycaster:{setFromCamera:()=>calls.push("ray"),intersectObjects:()=>[]},followables:[],
     voyage:{pickAnimal:()=>target},nearestCreature:()=>assert.fail("direct ray must win before proximity"),
   })
   assert.equal(hit(point),target)
   assert.deepEqual(calls,["camera","ray"])
+  host.tide={hit:(x,y)=>x===point.x && y===point.y+28}
+  assert.equal(hit(point),host.tide)
+  assert.deepEqual(calls,["camera","ray"])
+  assert.equal(hit({...point,x:0}),target)
 })
 
 test("the world uses the stored down hit and answers immersive, refused and acquired gestures exactly once",()=>{

@@ -23,6 +23,7 @@ Each owner decides one kind of thing. The last column is the mistake that owner 
 
 A world supplies its drive list and arrangement. A game can supply named sources that read the player's actions alongside the song. Neither changes the [table engine](../world/table.mts).
 | Simulation | Positions, velocities and contact, from seeded places and the listener's commands | Use the camera as a force, or let what is drawn decide what exists |
+| [Tidepool](product.md#tidepool) | A numbered garden, a sequence of launches and the best local swims | Change the broadcast, the room, the camera's route or another listener’s school |
 | View | Framing, animation, detail and how much to draw | Change which event is happening, or decide a song change |
 | Lab | Comparable observations from saved inputs on a controlled clock | Reach the network or keep its own copy of the scene's shaders |
 

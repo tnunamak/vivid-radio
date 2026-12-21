@@ -1,7 +1,7 @@
 // Build a fresh public directory. The station still serves its ordinary
-// index, shared links and audio. Only the Play along button loads the game.
+// index, shared links and audio. The optional glass has a lazy game inside.
 import {cpSync, mkdirSync, writeFileSync} from "node:fs"
-import {join} from "node:path"
+import {basename,join} from "node:path"
 import {radioAssets} from "./assets.mjs"
 
 const [output, enabled] = process.argv.slice(2)
@@ -9,7 +9,10 @@ if (!output || !["0", "1"].includes(enabled))
   throw Error("Expected a new output directory and JAM_PLAY_ALONG=1 or 0")
 
 mkdirSync(output)
-cpSync(new URL("../../public/", import.meta.url), output, {recursive:true})
+cpSync(new URL("../../public/", import.meta.url), output, {
+  recursive:true,
+  filter:path => enabled === "1" || !basename(path).startsWith("tide-"),
+})
 if (enabled === "1") {
   const assets = radioAssets()
   mkdirSync(join(output, "session"))

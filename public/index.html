@@ -266,7 +266,7 @@ body:is(.immersive,.steering) :is(.shell,#rising) { visibility:hidden }
 #jamToast { font:550 14px/1.4 var(--font)!important;border:0!important }
 body:has(.reading-pane:not([hidden])) #jamToast { top:var(--mast)!important }
 </style>
-<link rel="stylesheet" href="/player.css?v=26">
+<link rel="stylesheet" href="/player.css?v=27">
 <link rel="stylesheet" href="/library.css">
 <link rel="stylesheet" href="/crowd.css">
 <!-- radio modules -->
@@ -315,9 +315,9 @@ body:has(.reading-pane:not([hidden])) #jamToast { top:var(--mast)!important }
   <header class="brandbar">
     <svg class="wordmark" viewBox="-3 3 396 78" role="img" aria-label="Jellyfish Jam"><use href="#jamName"/></svg>
     <button type="button" id="release" hidden>Exit follow</button>
-    <button type="button" id="playAlong" title="Pass the light to the beat" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="15.5" r="3"/><circle cx="18.5" cy="8.5" r="3"/><path d="M5 9q2-6 8-5m6 11q-2 6-8 5m-3-6 8-4"/></svg>
-      Play along
+    <button type="button" id="playAlong" title="Tidepool · Free the jelly" aria-haspopup="dialog" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h8q3 0 4 4l1.5 7q.5 5-4 2l-2-2h-7l-2 2q-4.5 3-4-2L4 9q1-4 4-4Z"/><path d="M6.5 10.5h4m-2-2v4m6.5-1h.1m2.4-2h.1"/></svg>
+      <span>Play game</span>
     </button>
     <button type="button" id="nextChip" hidden><span>Next</span><b id="nextTitle"></b></button>
     <div id="crowdBar" data-service hidden>
@@ -2666,7 +2666,7 @@ $("immerse").onclick=()=>{
   jamToast("Tap once to bring the player back");
 };
 window.addEventListener("keydown",e=>{
-  if(e.key==="Escape")setImmersive(false);
+  if(e.key==="Escape" && !document.querySelector("dialog[open]"))setImmersive(false);
 });
 $("consoleClose").onclick = () => setConsole(false,true);
 $("clearSound").onclick=async()=>{await tuneStation("");};
@@ -3199,7 +3199,7 @@ window.jamAnswer?.install({
 <script src="/pilot.js?v=75"></script>
 <script src="/tides.js?v=78"></script>
 <script src="/contact-light.js?v=80"></script>
-<script src="/voyage.js?v=83"></script>
+<script src="/voyage.js?v=84"></script>
 <script src="/jellyfish.js?v=80"></script>
 <script src="/look.js?v=55"></script>
 <script src="/chase.js?v=75"></script>
@@ -3209,27 +3209,8 @@ window.jamAnswer?.install({
 <script src="/orchard.js?v=53"></script>
 <link rel="modulepreload" href="/hand.js?v=55">
 <script src="/relay-school.js?v=82"></script>
-<script src="/world.js?v=83"></script>
+<script src="/world.js?v=84"></script>
 <script>
-// A context with no inputs reports the device's output delay for the game's
-// timing. It carries no music, and closes when the game ends or the page hides.
-let latencyProbe = null;
-function openLatencyProbe() {
-  if (audioContext || latencyProbe) return;
-  try { latencyProbe = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" }); }
-  catch { latencyProbe = null; return; }
-  const close = () => {
-    if (document.body.classList.contains("inGame") && !document.hidden) return;
-    watch.disconnect();
-    document.removeEventListener("visibilitychange", close);
-    latencyProbe?.close?.().catch(() => {});
-    latencyProbe = null;
-  };
-  const watch = new MutationObserver(close);
-  watch.observe(document.body, { attributes: true, attributeFilter: ["class"] });
-  document.addEventListener("visibilitychange", close);
-  setTimeout(close, 15000); // never left open if the game did not start
-}
 async function startWorld(host) {
   if (new URLSearchParams(location.search).get("world") === "orchard") {
     try {
@@ -3247,30 +3228,46 @@ async function startWorld(host) {
     get sr() { return sr; },
     get mode() { return mode; },
     get analyser() { return analyser; },
-    // Play along reads output latency from the film graph, or from a silent
-    // probe that exists only while the game is open.
-    get audioContext() { return audioContext || latencyProbe; },
+    get audioContext() { return audioContext; },
     remotePlayback, resting: () => document.body.classList.contains("drive"),
+    diving(busy) {
+      const button = $("playAlong");
+      if (!button) return;
+      const label = button.querySelector?.("span");
+      if (!label) return;
+      label.textContent = busy ? "Diving…" : "Play game";
+      if (busy) button.setAttribute("aria-busy","true");
+      else button.removeAttribute("aria-busy");
+    },
+    gameAudio: () => castPicker || castPending || remotePlayback() ? null : playAction(),
   };
   const play = !host && !tvPage && $("radioModules") && $("playAlong");
-  if (play) host = {relay:{lazy:true, mode:()=>"off"}};
+  if (play) host = {};
   const rig = await mountWorld(player, host);
-  if (!play || !rig?.enableRelay) return;
+  if (!play) return;
   play.hidden = false;
-  let enter;
+  // Load the drifting glass only after joining. Loading the game itself is
+  // a separate decision made by swimming to it or selecting Play game.
+  let loading;
+  const discover = () => loading ??= import("/tide-visit.mjs?v=84")
+    .then(({createTideVisit}) => host.tide = createTideVisit(player, rig))
+    .catch(() => { loading = null; });
   play.onclick = async () => {
-    if (remotePlayback()) return jamToast("Stop casting to play along on this device.");
-    const recording = rig.relayScore();
-    if (!recording || audio.paused || audio.seeking || audio.muted) return jamToast("Play along isn’t ready for this song.");
-    openLatencyProbe();
-    play.disabled = true;
+    if (play.getAttribute?.("aria-busy")) return;
+    player.diving(true);
     try {
-      enter ??= (await import("/radio-host.mjs")).createRadioSession(player, host, rig);
-      await enter(recording);
-    } catch {
-      jamToast("Play along is unavailable. The music will keep going.");
-    } finally { play.disabled = false; }
+      const visit = await discover();
+      if (visit) await visit.visit();
+      else jamToast("Couldn’t reach this tidepool. Reopen the page when connected.");
+    } finally { player.diving(false); }
   };
+  function joinedWorld() {
+    if (!player.joined) return;
+    window.removeEventListener("jam:playback", joinedWorld);
+    discover();
+  }
+  window.addEventListener("jam:playback", joinedWorld);
+  joinedWorld();
 }
 startWorld(/* world host */);
 </script>

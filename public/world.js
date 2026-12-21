@@ -718,7 +718,7 @@ async function mountWorld(player, host = {}) {
     // A range still has focus on the first pointerdown after a scrub.
     // Only a pass on the canvas leaves that control. Its keys stay local.
     const waterTap=event?.type==="pointerdown"&&event.target===canvas&&document.activeElement?.matches("input[type=range]");
-    return player.joined && $("console").hidden && $("sheet").hidden && !document.querySelector("dialog[open]") &&
+    return player.joined && !host.tide?.approaching && $("console").hidden && $("sheet").hidden && !document.querySelector("dialog[open]") &&
       (waterTap||!document.activeElement?.matches("input,select,textarea,[contenteditable=true]"));
   }
   function eventPoint(e) {
@@ -763,6 +763,7 @@ async function mountWorld(player, host = {}) {
   function hitCreature(act) {
     const rect=canvas.getBoundingClientRect();
     if(!rect.width||!rect.height)return null;
+    if(host.tide?.hit(act.x-rect.left,act.y-rect.top))return host.tide;
     camera.updateMatrixWorld();
     pointerNdc.set(((act.x-rect.left)/rect.width)*2-1,-((act.y-rect.top)/rect.height)*2+1);
     raycaster.setFromCamera(pointerNdc,camera);
@@ -831,6 +832,11 @@ async function mountWorld(player, host = {}) {
           if(press?.id===act.pointerId)showPress(press,act.progress);
           break;
         case "hold":
+          if (press?.id===act.pointerId && press.item?.visit && canFly()) {
+            const pool=press.item;
+            clearPress(); waterTap.clear(); pool.visit(act);
+            break;
+          }
           clearPress();
           if(acceptSteering(act)){flying=true;sayAct("fly",act);}
           else sayAct("refuse",act,false);
@@ -839,6 +845,7 @@ async function mountWorld(player, host = {}) {
           const item=press?.id===act.pointerId?press.item:hitCreature(act);
           clearPress();
           if(!canFly()){waterTap.clear();sayAct("refuse",act,false);break;}
+          if(item?.visit){waterTap.clear();item.visit(act);break;}
           if(document.body.classList.contains("immersive")){waterTap.clear();setImmersive(false);sayAct("leave",act);break;}
           const intent=waterTap.finish(item,act.t);
           if(intent==="reset")resetFlight(act);
@@ -1072,6 +1079,7 @@ async function mountWorld(player, host = {}) {
   function frame(now) {
     frameId = 0;
     if (document.hidden || lost) return;
+    if (host.tide?.playing) { clock.reset(); return; }
     const {steps,dt,elapsed,dropped:skipped}=clock.advance(now);
     dropped+=skipped;
     if (host.fixedTier == null) {
@@ -1153,8 +1161,13 @@ async function mountWorld(player, host = {}) {
       voyage.contactLight?.(camera,lastView.targetGroup,shoal.bodies,lastView.dt,lastView.view.reduced);
     }
     host.beforeDraw?.();
+    const eye=host.tide?.frame({
+      time:worldTime,origin:voyage.origin,center:voyage.pilot.center,velocity:voyage.velocity,aim:voyage.pilot.aim,
+      free:voyage.free,steering:!!lastView?.view.steering,reduced:motion.matches,
+      pulse:previousDrives?.["company.heartbeat"]?.value??0,width:innerWidth,height:innerHeight
+    });
     renderer.setRenderTarget(rt);
-    renderer.render(scene, camera);
+    renderer.render(scene, eye??camera);
     renderer.setRenderTarget(glow);
     renderer.render(lightScene,postCam);
     renderer.setRenderTarget(null);
@@ -1384,6 +1397,7 @@ async function mountWorld(player, host = {}) {
   });
   canvas.addEventListener("webglcontextlost", () => {
     lost = true; cancelAnimationFrame(frameId); frameId = 0;
+    host.tide?.loseWorld();
     voyage.dispose?.();
     useFlatWorld();
   }, { once: true });
@@ -1394,7 +1408,14 @@ async function mountWorld(player, host = {}) {
     if(!item)return null;
     return item.slot ? item.label+"#"+item.slot.incarnation : item.body ? item.id : item.label;
   }
-  const rig={renderer,scene,camera,frame,rt,followAudio,setStrokePatch,enableRelay,
+  const rig={renderer,scene,camera,frame,rt,followAudio,setStrokePatch,enableRelay,clearInput,
+    // A pool can be visited on a quiet or unscored song. This only lights
+    // the membrane. Neither physics nor input depends on the station clock.
+    tidePulse(){
+      if(motion.matches||audio.paused||!frameReadingOut||sounding!==currentTrack()?.id)return 0;
+      const low=live?.reading(sounding,audio.currentTime,frameReadingOut)?.low;
+      return low?.since>=0 ? Math.exp(-6*low.since) : 0;
+    },
     relayReady:()=>!!passing&&worldFrames>0&&!lost&&!motion.matches&&canvas.isConnected&&!canvas.hidden,
     relayScore:()=>relaySource?.read()??null,
     relay:()=>passing&&relaySource.read()?.sheet.recording===passing.recording()?passing.visible():null,
@@ -1406,6 +1427,7 @@ async function mountWorld(player, host = {}) {
   host.attach?.(rig);
   requestWorld();
   window.__jam = {
+    get tidepool() { return host.tide?.snapshot()??null; },
     get drawnFrames() { return worldFrames; },
     get dist() { return look.camDist; },
     get yaw() { return look.yaw; },

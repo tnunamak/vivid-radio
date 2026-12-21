@@ -30,7 +30,7 @@ test("the release includes the game and can ship the original listener unchanged
   assert.equal(extras.length, 8)
   for (const mode of ["0", "1"]) {
     const dir = build(mode)
-    const expected = mode === "1" ? original.concat(extras).sort() : original
+    const expected = mode === "1" ? original.concat(extras).sort() : original.filter(name=>!name.startsWith("tide-"))
     assert.deepEqual(files(dir), expected)
     for (const name of expected) {
       const asset = mode === "1" && assets.get(name === "index.html" ? "/" : "/" + name)
@@ -42,7 +42,23 @@ test("the release includes the game and can ship the original listener unchanged
   assert.throws(() => build("typo"), /Command failed/)
 })
 
-test("a first listen needs no game request, even if play is unavailable", async t => {
+test("the assembled listener can resolve all the glass, game and journal imports", t => {
+  const root = stage(t)("1")
+  const seen = new Set()
+  function visit(name) {
+    if (seen.has(name)) return
+    seen.add(name)
+    const text=readFileSync(join(root,name),"utf8")
+    for (const [,relative] of text.matchAll(/["'](?:\.\/|\/)(tide-[\w-]+\.(?:mjs|css))\?v=84["']/g))
+      visit(relative)
+  }
+  visit("index.html")
+  for (const file of readdirSync(root).filter(n=>n.startsWith("tide-"))) assert.ok(seen.has(file),file)
+  for (const file of ["tide-visit.mjs","tide-game.css","tide-round.mjs","tide-game.mjs","tide-pool.mjs"])
+    assert.ok(seen.has(file),file)
+})
+
+test("before joining, a listener needs no game code even when that code is unavailable", async t => {
   const build = stage(t)
   for (const mode of ["0", "1"]) {
     const html = readFileSync(join(build(mode), "index.html"), "utf8")
@@ -55,7 +71,9 @@ test("a first listen needs no game request, even if play is unavailable", async 
       const audio = {paused:false, currentTime:37}
       const messages = []
       let host
-      const env = {tvPage, $:key=>controls[key], audio, analyser:{}, location:{search:""}, URLSearchParams,
+      const listeners = new Map()
+      const window = {addEventListener:(key,cb)=>listeners.set(key,cb)}
+      const env = {tvPage, window, joined:false, $:key=>controls[key], audio, analyser:{}, location:{search:""}, URLSearchParams,
         sea:{}, setImmersive(){}, jamToast:message=>messages.push(message), currentTrack(){}, sampleBands(){}, bands:{},
         remotePlayback:()=>false, mountWorld(player, options) {
           assert.equal(player.audio,audio)
@@ -69,10 +87,13 @@ test("a first listen needs no game request, even if play is unavailable", async 
         assert.equal(host,undefined)
         assert.equal(playAlong.onclick,undefined)
       } else {
-        assert.equal(host.relay.lazy,true)
-        assert.equal(host.relay.mode(),"off")
+        assert.equal(host.relay, undefined)
+        assert.equal(typeof listeners.get("jam:playback"),"function")
+        assert.equal(host.tide,undefined)
+        assert.equal(typeof playAlong.onclick,"function")
+        // A missing optional module (no dynamic loader in this VM) leaves music alone.
         await playAlong.onclick()
-        assert.match(messages.pop(),/isn’t ready/)
+        assert.match(messages.pop(),/Couldn’t reach this tidepool/)
       }
       assert.deepEqual(audio, {paused:false, currentTime:37})
     }

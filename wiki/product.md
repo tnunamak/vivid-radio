@@ -28,19 +28,19 @@ One person moves between these freely. Each one includes the one before it.
 2. **Watch.** The world is bound to the music as it plays. The music is the cause of what moves. See [the principles](principles.md#the-music-is-the-lifeblood-of-the-world).
 3. **Play.** A game inside the same world, alone or with the other people on the station.
 
-Listening needs no installation. **Play along** lets a listener join or leave the game without changing the broadcast or anyone else’s view. See [the decision](decisions.md#16-three-ways-to-be-here-listen-watch-play).
+Listening needs no installation. You can leave a floating pool alone and keep watching. Entering one leaves the broadcast and everyone else’s view alone. See [the decision](decisions.md#16-three-ways-to-be-here-listen-watch-play).
 
-## Play by ear
+## Tidepool
 
-The game gives you a reason to listen more closely. You can put it down in the middle of a phrase and keep the whole song.
+A small jelly swims inside a drifting pocket of glass. Swim up to the glass or tap it to dive in. **Play game** takes you there directly, even if your screen cannot draw the world.
 
-Picture a pulse passing between jellyfish. Hear an accent coming, see who can catch it, choose a swimmer and send it. The swimmer that catches the pulse sends it on the next pass. A miss brings the pulse back. The music carries on.
+Free the jelly by gathering every gold star before its glow runs out. Take as long as you like to aim. Tap a star to swim towards it. Hold to see the first part of the path. Rings mark the stars you'll catch along it. For a stronger or gentler shot, pull away from the target and release. On a keyboard, use the square brackets to pick a star, the arrows to aim and Enter to swim.
 
-- **First catch.** Let the school show the motion. Make a nearby catch easy to read and forgiving to try. Answer the hand immediately. Make the landing clear when the sound arrives.
-- **A crossing.** A short pass buys control in a crowded passage. Reaching farther can put the pulse on the right side of the school for a change in the music. Let the player see that choice before committing. A quiet passage gives room to recover.
-- **Another song.** Let the player try a passage again in private, take another route or try the same technique on an unfamiliar recording. The player gets better at hearing an opening, reading movement and setting up a later catch. The swimmers keep the same abilities.
+A short pull saves glow. A longer one can bank off a flower or the rim and take several stars at once. A swirl bends the path. The jelly starts its next shot where the last one ended. Sometimes passing up a star puts the whole group within reach.
 
-Watching earns no catches. Leaving costs no progress. Nobody has to play to hear a song, unlock a place or keep a streak alive. Private practice leaves the shared clock alone. In company, give each person a useful decision and a way to decline. One person's action must never take over another person's view or music.
+Free a jelly and it joins **Your school**. Your last three jellies swim alongside you when you go back outside. You can revisit a pool to improve your fewest shots or longest chain. If you run out of glow, you can retry with extra. A regular finish takes priority in the record book.
+
+**Listen** returns to the music at any time. The song keeps playing through a visit. This browser remembers your unfinished pool when it can save locally. You can practise an earlier one without losing that swim. The music moves the water. It sets no deadline for your shot.
 
 Use the [rules for making the game](principles.md#build-the-rule-first) to judge a change. Look for a decision the player can see, a skill they can practice and a way to test both with a new listener.
 

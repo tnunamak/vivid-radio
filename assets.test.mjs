@@ -28,6 +28,19 @@ test("the worker's lists match the page's versioned imports", () => {
   assert.ok(shell.includes("/playback.js"), "the offline player can load the playback core")
 })
 
+test("the optional glass has pinned bytes through the last lazy import but costs no shell downloads", () => {
+  const keys = Object.keys(current().entries)
+  const {shell} = references(html, readFileSync("public/sw.js", "utf8"))
+  for (const name of ["visit.mjs","game.css","game.mjs","pool.mjs","log.mjs","drift.mjs"]) {
+    const key = keys.find(k => k.startsWith("/tide-" + name + "?v="))
+    assert.ok(key, name)
+    assert.ok(!shell.includes(key), name)
+  }
+  const key = keys.find(k => k.startsWith("/tide-pool.mjs?"))
+  const stale = {...current(), entries:{[key]:"f".repeat(64)}}
+  assert.match(check(manifest,stale).join("\n"), /tide-pool\.mjs.*names different bytes/)
+})
+
 test("the first screen is styled by the HTML itself, before any stylesheet can fail", () => {
   const style = html.indexOf('<style id="firstScreen">'), link = html.indexOf('<link rel="stylesheet"')
   assert.ok(style > 0 && style < link, "inline first-screen rules come before every stylesheet")

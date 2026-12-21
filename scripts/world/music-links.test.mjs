@@ -125,8 +125,9 @@ test("the page and cached shell serve the same clock and relay, and the cue read
     assert.ok(address,file)
     assert.ok(sw.includes(`"${address}"`),file)
   }
-  // Output latency comes from a film graph or the game's silent probe; the music is never routed for it.
-  assert.match(html,/get audioContext\(\) \{ return audioContext \|\| latencyProbe; \},\s*remotePlayback/)
+  // Only a film owns an audio graph. A pool uses fixed physical steps.
+  assert.match(html,/get audioContext\(\) \{ return audioContext; \},\s*remotePlayback/)
+  assert.doesNotMatch(html,/latencyProbe/)
   assert.match(world,/clock\.observeOutput\(heardFilter,player\.audioContext,playing\?elapsed:0,!!host\.input\|\|!!player\.remotePlayback/)
   assert.match(world,/const scoreTime=clock\.audioTime\(a,recorded\?\.time,playing,steps,i,dt\)/)
   for(const call of ["live?.reading(recording,scoreTime","live?.sample(sounding,scoreTime","voiceAt?.(scoreTime)","scene,tier,time:scoreTime"]){
