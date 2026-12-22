@@ -121,3 +121,20 @@ test("every ending has a reason and a next goal", () => {
 test("the game never reaches for the song", () => {
   for (const f of ["game", "life", "sea", "hands", "sound", "rules", "rivals"]) assert.doesNotMatch(readFileSync("public/last-light/" + f + ".mjs", "utf8"), /<audio|getElementById|querySelector\("audio|jamReplay|\.pause\(\)/, f);
 });
+
+test("a new finger steers when the first has left, and only then", async t => {
+  const on = {}, was = { matchMedia: globalThis.matchMedia, addEventListener: globalThis.addEventListener };
+  globalThis.matchMedia = () => ({ matches: true }); globalThis.addEventListener = () => {};
+  t.after(() => Object.assign(globalThis, was));
+  const { createHands } = await import("./public/last-light/hands.mjs");
+  const el = { addEventListener: (n, f) => { on[n] = f; }, getBoundingClientRect: () => ({ left: 0, top: 0 }) };
+  const hands = createHands(el, { place: () => [0, 0], near: () => true });
+  const touch = (kind, pointerId, x, timeStamp) => on["pointer" + kind]({ target: el, preventDefault() {}, pointerType: "touch", pointerId, clientX: x, clientY: 0, timeStamp });
+  const read = () => { const { x, hold, burst } = hands.read(); return [x, hold, burst]; };
+  touch("down", 1, 50, 0); assert.deepEqual(read(), [50, true, false]);
+  touch("down", 2, 90, 300); assert.deepEqual(read(), [50, true, true]);
+  touch("up", 1, 50, 600); assert.deepEqual(read(), [50, false, false]);
+  touch("down", 3, 70, 900); assert.deepEqual(read(), [70, true, false]);
+  touch("cancel", 3, 70, 950); assert.equal(read()[1], false);
+  touch("down", 4, 30, 1200); assert.deepEqual(read(), [30, true, false]);
+});

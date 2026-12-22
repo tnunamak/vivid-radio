@@ -12,8 +12,8 @@ export function createHands(el, { place, near }) {
       e.preventDefault(); el.setPointerCapture?.(e.pointerId); const p = at(e);
       if (e.pointerType === "touch") {
         kind = "touch";
-        // A second finger is always a dash. The first keeps its grip.
-        if (fingers.size) { dash = true; fingers.set(e.pointerId, { extra: true }); return; }
+        // Beside a finger that steers, another is always a dash.
+        if ([...fingers.values()].some(f => f.p)) { dash = true; fingers.set(e.pointerId, { extra: true }); return; }
         fingers.set(e.pointerId, { p, t: e.timeStamp, holds: near(...p) }); touchAim = null;
       } else { kind = "mouse"; mouse = p; if (e.button === 2) dash = true; else { down = e.timeStamp; input.held = true; } }
     },

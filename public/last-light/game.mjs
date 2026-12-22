@@ -109,7 +109,9 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
     const ms = Math.min(100, now - last); last = now; render(ms / 1000); ease(ms);
   }
   function render(dt, still = false) {
-    clock += dt; entering = Math.min(1, entering + dt / (motion.matches ? .01 : 1.5));
+    // A result due in a moment waits while the listener is paused.
+    if (mode !== "paused") clock += dt;
+    entering = Math.min(1, entering + dt / (motion.matches ? .01 : 1.5));
     const live = !still && (mode === "playing" || mode === "watching" || mode === "over" || mode === "home"), me = match.jellies[hero];
     if (live) {
       const raw = mode === "playing" ? hands.read() : null, k = view ? view.w / box.clientWidth : 1;
