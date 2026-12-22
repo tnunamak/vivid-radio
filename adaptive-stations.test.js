@@ -55,6 +55,18 @@ test("personal coverage rejects loose words and accepts separate credits or soun
     .map(row=>row.track.id),[fakeId(2)]);
 });
 
+test("a station from a fully described song finds its relatives, nearest first",()=>{
+  const slow={tags:["neo-soul","r&b","slow jam"],caption:"A hushed female vocal sits close over electric piano, brushes and upright bass. Intimate, minimal, mid-tempo, with a soft choir in the last chorus and long rests between lines."};
+  const library=[
+    {id:fakeId(1),tags:["r&b","soul"],caption:"Electric piano and upright bass under a close female vocal, intimate and sparse with brushes on the snare and a wordless hook."},
+    {id:fakeId(2),tags:["neo-soul"],caption:"A tenor and a choir trade lines over electric piano. Minimal drums, handclaps, a bright horn line and a long fade."},
+    {id:fakeId(3),tags:["metal","hard rock"],caption:"Distorted electric guitar, galloping kick and a shouted chorus over a half-time breakdown."},
+    {id:fakeId(4),tags:["techno"],caption:"Four on the floor kick, hypnotic synth arpeggio and percussion that opens slowly."},
+    ...Array.from({length:12},(_,i)=>({id:fakeId(i+5),tags:"folk, acoustic guitar",caption:"Strummed and plain."}))
+  ];
+  const {soundSeed}=require("./sound-seed");
+  assert.deepEqual(indexLibrary(library)({text:"More like this",seed:soundSeed([slow])}).map(row=>row.track.id),[fakeId(1),fakeId(2)]);
+});
 test("live reserve's original score still favors the exact tuning and uses capped overlap",()=>{
   const profile={at:4,text:"persian pop",tagWords:metaWords("Persian pop"),
     captionWords:metaWords("Persian pop"),families:new Set(["Persian pop"])};
@@ -348,4 +360,15 @@ test("a disk that cannot be measured makes nothing new and erases nothing",async
   await settle();
   assert.equal(h.takes(),0);
   assert.equal(h.studio.snapshot("me").stations[0].tracks.length,2);
+});
+test("a take its listener walked away from does not change the pace",async()=>{
+  let clock=0;
+  const lane=createRenderLane({now:()=>clock}), pace=lane.ratio, away=new AbortController();
+  const left=lane.run(away.signal,async()=>{clock+=30_000;away.abort();throw Error("left");},{programme:"private:a",seconds:180});
+  await assert.rejects(left);
+  assert.equal(lane.ratio,pace);
+  await lane.run(new AbortController().signal,async()=>{clock+=90_000;return {};},{programme:"private:a",seconds:180});
+  assert.equal(lane.ratio,2);
+  await assert.rejects(lane.run(new AbortController().signal,async()=>{clock+=90_000;throw Error("broken");},{programme:"private:a",seconds:180}));
+  assert.equal(lane.ratio,1);
 });

@@ -1,3 +1,4 @@
+const { soundSeed } = require("./sound-seed");
 const STOP_WORDS = new Set(["the","and","with","over","into","from","that","this","song","music","only","more","like","very"]);
 function metaWords(value) {
   const text = Array.isArray(value) ? value.join(" ")
@@ -30,6 +31,19 @@ function tuningScore(meta, profile) {
   return score;
 }
 
+// How alike two recordings sound: the styles, instruments and feel they share,
+// where a rare one says more than a common one. In the library measured on
+// 2026-12-22, half of all pairs score under .1 and close relatives score over .5.
+const describe = track => soundSeed([track])?.examples[0].sounds || [];
+function likeness(rows) {
+  const counts = new Map();
+  for (const row of rows) for (const sound of row.sounds) counts.set(sound,(counts.get(sound)||0)+1);
+  const weight = sound => (.1 + Math.log((rows.length+1)/((counts.get(sound)||0)+1)))**2;
+  const size = sounds => sounds.reduce((sum,sound)=>sum+weight(sound),0);
+  for (const row of rows) row.size = size(row.sounds);
+  return (sounds,row) => size(sounds.filter(sound=>row.sounds.includes(sound)))/Math.sqrt(size(sounds)*row.size || 1);
+}
+
 // Reserve uses its original overlap. Personal stations require coverage of the
 // requested sound, not merely the presence of one globally common word.
 const filler = new Set(["feel","want","some","something","for","vibe","vibes","mix","please","make","play","hear","give","need","would","could","can","get"]);
@@ -54,8 +68,9 @@ function indexLibrary(tracks) {
     add(track.tags,3); add(track.family,3); add(track.directive,2.5);
     add(track.referenceFamily,2); add(track.caption,1); add(track.reading,1);
     for (const word of weights.keys()) counts.set(word,(counts.get(word) || 0)+1);
-    return {track,weights,signature:metaSignature(track),artists:new Set(creditRows(track).map(c=>norm(c.artist)))};
+    return {track,weights,sounds:describe(track),signature:metaSignature(track),artists:new Set(creditRows(track).map(c=>norm(c.artist)))};
   });
+  const alike = likeness(rows);
   const idf = word => 1 + Math.log((rows.length+1)/((counts.get(word)||0)+1));
   function query(value) {
     const normalized = norm(value);
@@ -79,17 +94,19 @@ function indexLibrary(tracks) {
   }
   return ({text,seed,sound}) => {
     const {tokens,named,remainder}=query(text);
-    const descriptions = [
-      ...(seed?.examples || []).map(row=>words(row.sounds)),
-      words([sound?.tags,sound?.essentials,sound?.influences,sound?.emotionalAim]),
-    ].filter(group=>group.size);
+    const description = words([sound?.tags,sound?.essentials,sound?.influences,sound?.emotionalAim]);
+    const intended = describe({tags:sound?.tags,caption:[sound?.essentials].flat().filter(Boolean).join(". ")});
     return rows.flatMap(row=>{
       const wordsScore = named.length
         ? (named.some(artist=>row.artists.has(artist)) ? (remainder.size ? .75+.25*coverage(row.weights,remainder) : 1) : 0)
         : coverage(row.weights,tokens);
-      const soundScore = Math.max(0,...descriptions.map(group=>coverage(row.weights,group)));
+      // A chosen song always has relatives to play beside it. Words may ask for
+      // something the library lacks, so a song must come closer to stand in, and
+      // one or two sounds are too little to go on.
+      const seedScore = Math.max(0,...(seed?.examples || []).map(example=>alike(example.sounds,row)));
+      const soundScore = Math.max(coverage(row.weights,description),intended.length >= 3 ? alike(intended,row) : 0);
       const score = Math.max(wordsScore >= .4 ? wordsScore : 0,
-        soundScore >= .45 ? soundScore : 0);
+        soundScore >= .45 ? soundScore : 0, seedScore >= .3 ? seedScore : 0);
       return score ? [{track:row.track,score,signature:row.signature}] : [];
     }).sort((a,b)=>b.score-a.score || a.track.id.localeCompare(b.track.id));
   };

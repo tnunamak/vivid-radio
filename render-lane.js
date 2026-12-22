@@ -34,7 +34,8 @@ function createRenderLane({now=()=>performance.now()}={}) {
       return value;
     }).finally(()=>{
       const elapsed=now()-at;
-      if (elapsed>0 && (job.seconds>0 || job.observe)) {
+      // A take its listener walked away from says nothing about the pace.
+      if (elapsed>0 && !job.signal.aborted && (job.seconds>0 || job.observe)) {
         row.busyMs=elapsed;
         takes.push(row);
         if(takes.length>20) takes.shift();
