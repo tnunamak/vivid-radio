@@ -94,6 +94,9 @@ function indexLibrary(tracks) {
   }
   return ({text,seed,sound}) => {
     const {tokens,named,remainder}=query(text);
+    // A saved station comes from a file, so its cues may be damaged.
+    const cues = (Array.isArray(seed?.examples) ? seed.examples : []).map(example=>
+      [...new Set(Array.isArray(example?.sounds) ? example.sounds.filter(sound=>typeof sound==="string") : [])]);
     const description = words([sound?.tags,sound?.essentials,sound?.influences,sound?.emotionalAim]);
     const intended = describe({tags:sound?.tags,caption:[sound?.essentials].flat().filter(Boolean).join(". ")});
     return rows.flatMap(row=>{
@@ -103,7 +106,7 @@ function indexLibrary(tracks) {
       // A chosen song always has relatives to play beside it. Words may ask for
       // something the library lacks, so a song must come closer to stand in, and
       // one or two sounds are too little to go on.
-      const seedScore = Math.max(0,...(seed?.examples || []).map(example=>alike(example.sounds,row)));
+      const seedScore = Math.max(0,...cues.map(sounds=>alike(sounds,row)));
       const soundScore = Math.max(coverage(row.weights,description),intended.length >= 3 ? alike(intended,row) : 0);
       const score = Math.max(wordsScore >= .4 ? wordsScore : 0,
         soundScore >= .45 ? soundScore : 0, seedScore >= .3 ? seedScore : 0);

@@ -372,3 +372,11 @@ test("a take its listener walked away from does not change the pace",async()=>{
   await assert.rejects(lane.run(new AbortController().signal,async()=>{clock+=90_000;throw Error("broken");},{programme:"private:a",seconds:180}));
   assert.equal(lane.ratio,1);
 });
+test("a damaged saved cue finds nothing and breaks nothing",()=>{
+  const match=indexLibrary([{id:fakeId(1),tags:"piano"},{id:fakeId(2),tags:"techno"}]);
+  for(const seed of [{},{examples:"x"},{examples:[null,{},{sounds:"piano"},{sounds:[1,null]}]}])
+    assert.deepEqual(match({text:"More like this",seed}),[]);
+  const [row]=match({text:"More like this",seed:{examples:[{sounds:["piano","piano",7]}]}});
+  assert.equal(row.track.id,fakeId(1));
+  assert.ok(row.score<=1.0000001);
+});
