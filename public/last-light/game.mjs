@@ -34,12 +34,13 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
     sea?.resize(Math.max(2, Math.round(w * most * scale)), Math.max(2, Math.round(h * most * scale)));
     return [w, h];
   }
-  // The picture gives way before the motion does.
+  // The picture gives way before the motion does. The next frame takes the new
+  // size as it draws, because a canvas is blank from a resize until then.
   function ease(ms) {
     slowness += (ms - slowness) * .05; frames++;
     if (frames < 45) return;
-    if (slowness > 21 && scale > .45) { scale *= .86; frames = 0; size(); }
-    else if (slowness < 12 && scale < 1) { scale = Math.min(1, scale * 1.08); frames = -120; size(); }
+    if (slowness > 21 && scale > .45) { scale *= .86; frames = 0; }
+    else if (slowness < 12 && scale < 1) { scale = Math.min(1, scale * 1.08); frames = -120; }
   }
   const say = text => { spoken.textContent = text; };
   function news(text, mine) {
@@ -51,6 +52,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
 
   function watch(events) {
     life.saw(events);
+    if (mode === "home") return;
     for (const e of events) {
       const mine = e.slot === hero;
       if (e.kind === "eat" && mine) play("eat");
@@ -76,7 +78,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
   function words() {
     if (lesson) { count.textContent = ""; tideText.textContent = "First swim · " + (Math.min(lesson.step + 1, lesson.steps)) + " of " + lesson.steps; tell.textContent = lesson.text(hands.kind); tell.hidden = false; return; }
     const { tide } = match, n = match.alive + (match.alive === 1 ? " light left" : " lights left"); if (count.textContent !== n) count.textContent = n;
-    const s = Math.ceil(tide.left), t = match.winner ? "" : tide.phase === "close" ? "The dark is closing" : tide.phase === "wait" ? "Dark in " + s + " s" : "No safe water";
+    const s = Math.ceil(tide.left), t = match.winner || !match.time ? "" : tide.phase === "close" ? "The dark is closing" : tide.phase === "wait" ? "Dark in " + s + " s" : "No safe water";
     if (tideText.textContent !== t) tideText.textContent = t;
     tideText.classList.toggle("now", tide.phase !== "wait");
     if (clock > told && !tell.hidden) tell.hidden = true;
@@ -88,7 +90,8 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
 
   function advance(input) {
     const inputs = rivals.map(r => r?.think());
-    inputs[hero] = match.jellies[hero].out ? null : input;
+    // Behind the title a match plays itself.
+    if (mode !== "home") inputs[hero] = match.jellies[hero].out ? null : input;
     life.before();
     const events = [...match.step(inputs)];
     watch(events);
@@ -100,7 +103,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
   }
   function render(dt, still = false) {
     clock += dt; entering = Math.min(1, entering + dt / (motion.matches ? .01 : 1.5));
-    const live = !still && (mode === "playing" || mode === "watching" || mode === "over"), me = match.jellies[hero];
+    const live = !still && (mode === "playing" || mode === "watching" || mode === "over" || mode === "home"), me = match.jellies[hero];
     if (live) {
       const raw = mode === "playing" ? hands.read() : null, k = view ? view.w / box.clientWidth : 1;
       // One press is one dash, on the next step there is, however many that is.
@@ -121,14 +124,14 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
   }
 
   /* ------------------------------------------------ the cards */
-  function show(kind, ...parts) { card.className = "ll-card ll-" + kind; card.replaceChildren(...parts); card.hidden = false; box.dataset.card = kind; card.querySelector("button")?.focus({ preventScroll: true }); }
+  function show(kind, ...parts) { card.className = "ll-card"; card.replaceChildren(...parts); card.hidden = false; box.dataset.card = kind; card.querySelector("button")?.focus({ preventScroll: true }); }
   function hide() { card.hidden = true; card.replaceChildren(); delete box.dataset.card; canvas.focus({ preventScroll: true }); }
   const row = (...b) => { const r = el("div", "ll-row"); r.append(...b.filter(Boolean)); return r; };
   function sail(m, enter = 0) {
     match = m; life = createLife(match, hero, { calm: motion.matches }); view = null; owed = 0; entering = enter; ended = 0; told = 0; tell.hidden = true; feed.replaceChildren(); showHand(); hands.drop(); dash = false;
   }
   function home() {
-    mode = "home"; lesson = null; sail(createMatch({ seed: (Math.random() * 1e9) | 0 }), 0); rivals = [];
+    mode = "home"; lesson = null; hero = 0; const s = (Math.random() * 1e9) | 0, m = createMatch({ seed: s }); rivals = fillRivals(m, { seed: s, level: .7 }); sail(m, .6);
     const title = el("h2", "ll-title", "Last Light"), r = record.read();
     const first = !r.swum, about = el("p", "", "Twenty-four jellies. The dark closes in. Be the last one lit.");
     const small = el("small", "", r.matches ? "Best " + ordinal(r.best) + (r.wins ? " · " + r.wins + (r.wins === 1 ? " win" : " wins") : "") + " · rivals at level " + record.rank() : "You swim against 23 computer rivals. A match takes about two and a half minutes.");
@@ -175,7 +178,11 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
   }
   function close() { if (box.open) box.close(); }
 
-  box.addEventListener("cancel", e => { e.preventDefault(); if (mode === "playing" || mode === "watching") pause(); else if (mode === "paused") card.resume(); else close(); });
+  const escape = e => { e.preventDefault(); if (mode === "playing" || mode === "watching") pause(); else if (mode === "paused") card.resume(); else close(); };
+  // A browser lets a page refuse only one close request in a row, so the key is
+  // answered before it becomes one. A phone's Back still arrives as "cancel".
+  box.addEventListener("keydown", e => { if (e.key === "Escape") escape(e); });
+  box.addEventListener("cancel", escape);
   box.addEventListener("close", () => { cancelAnimationFrame(raf); raf = 0; mode = "closed"; hands?.dispose(); hands = null; sea?.dispose(); sea = null; onClose(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
   window.addEventListener("blur", () => { if (!lesson) pause(); });
@@ -195,9 +202,9 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
     fast(seconds, bot) {
       cancelAnimationFrame(raf); entering = 1; const real = sea; sea = { begin() {}, sprite() {}, ribbon() {}, draw() {}, resize() {}, mark: 0 };
       for (let i = 0; i < seconds / STEP && mode === "playing"; i++) { advance(bot?.think() || null); if (i % 2) render(STEP * 2, true); }
-      sea = real; render(STEP, true);
+      sea = real; render(STEP, true); last = performance.now(); raf = requestAnimationFrame(frame);
     },
-    get match() { return match; }, get hero() { return hero; }, begin, school,
+    get match() { return match; }, get hero() { return hero; }, get lesson() { return lesson; }, begin, school,
   };
   return api;
 }

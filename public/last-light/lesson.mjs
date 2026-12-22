@@ -14,6 +14,13 @@ const words = {
 
 export function createLesson(seed = 5) {
   const match = createMatch({ seed, rules: SAFE }), me = match.jellies[0];
+  // Begin in open water near the middle, far from the dark.
+  let best = -1e9;
+  for (let i = 0; i < 60; i++) {
+    const a = i * 2.4, d = i * 5, x = Math.cos(a) * d, y = Math.sin(a) * d;
+    const room = Math.min(...match.bodies.map(b => b === me ? 1e9 : Math.hypot(b.x - x, b.y - y) - b.r));
+    if (Math.min(room, 110) > best) { best = Math.min(room, 110); me.x = x; me.y = y; }
+  }
   // The others only drift. They are dim, so one good throw is enough.
   for (const j of match.jellies.slice(1)) j.light = 20;
   let step = 0, since = 0, eaten = 0, held = 0, swung = 0, dashes = 0, done = false, struck = false;
