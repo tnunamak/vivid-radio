@@ -292,3 +292,34 @@ test("a change that cannot be saved changes nothing",t=>{
   const after=h.studio.snapshot("me").stations[0];
   assert.deepEqual([after.text,after.name,after.tracks],[before.text,before.name,before.tracks]);
 });
+test("a disk that others filled stops new songs before the radio runs out",async t=>{
+  let free=400, clock=2000;
+  const h=studioWith(t,{spareBytes:500,freeBytes:()=>free,now:()=>clock}), heard=h.ids.map(id=>({id,station:h.S}));
+  assert.equal(h.studio.presence(h.S,"me",{heard}).studio.full,true);
+  await settle();
+  assert.equal(h.takes(),0);
+  assert.equal(h.studio.snapshot("me").kept.length,2);
+  free=600;clock+=70_000;
+  assert.equal(h.studio.presence(h.S,"me").studio.full,false);
+  await settle();
+  assert.equal(h.takes(),1);
+});
+test("a restart clears a removed station, but nothing beside a list it cannot read",t=>{
+  const h=studioWith(t), file=path.join(h.dir,"private-stations.json"), gone=path.join(h.dir,"private-stations","9".repeat(16));
+  h.studio.close();
+  const open=()=>createStations({dir:h.dir,timers:false,produce:async()=>null}).close();
+  const list=JSON.parse(fs.readFileSync(file,"utf8"));
+  fs.mkdirSync(gone);
+  fs.writeFileSync(file,JSON.stringify({...list,stations:[...list.stations,{id:"9".repeat(16)}]}));
+  open();assert.equal(fs.existsSync(gone),true);
+  fs.rmSync(file);
+  open();assert.equal(fs.existsSync(gone),true);
+  fs.writeFileSync(file,JSON.stringify(list));
+  open();assert.equal(fs.existsSync(gone),false);
+  assert.deepEqual(fs.readdirSync(path.join(h.dir,"private-stations",h.S)).sort(),h.ids);
+});
+test("a like is on disk before the heart fills",t=>{
+  const h=studioWith(t,{kept:false}), sync=t.mock.method(fs,"fsyncSync");
+  h.studio.keep(h.S,{track:h.ids[0],keep:true},"me");
+  assert.equal(sync.mock.callCount(),2);
+});

@@ -67,10 +67,23 @@
 
   function createController({ client, queue, player, changed = () => {}, clock = root || globalThis, beat = 12000, waitBeat = 4000, undoMs = 7000 }) {
     let station = null, studio = null, stations = [], kept = [], next = null, dry = false;
-    let timer = 0, turn = 0, reading = 0, loaded = false, sounded = null, spot = null, removing = new Map();
+    let timer = 0, turn = 0, reading = 0, wish = 0, loaded = false, sounded = null, spot = null, removing = new Map();
+    let over = null, passing = false;
     const heard = new Map(), supplied = new Set();
     const active = () => !!station && queue.context?.station === station.id;
     const tracks = () => queue.view().items.slice(queue.index + 1);
+
+    // Where the sound comes from: live radio, or one lineup of the queue.
+    function source() { const now = player.now(); return now && (now.live ? "live" : "queue " + queue.view().lineup); }
+    // Exactly what the listener has on, paused or not. A request that takes a
+    // moment may start sound only if this is still so when the answer comes.
+    function place() { const now = player.now(); return now && [source(), now.live || queue.current()?.key, now.live || now.track.id, now.live || player.listening()].join(); }
+    function request() {
+      const mine = ++wish, at = place(), latest = () => mine === wish;
+      // From silence, live radio may start first, to open the sound in the tap.
+      return { latest, still: () => latest() && (at === place() || (!at && player.now()?.live)) };
+    }
+    function forgetNext() { if (next) { next = null; turn++; } }
 
     // What the station lined up may change until it plays. What the listener
     // queued goes first and is never touched.
@@ -101,7 +114,7 @@
       if (first) begin(s, first, !!seed && same(seed, now?.track));
       // Nothing in the library suits it. Whatever plays keeps playing, and the
       // station takes over at the end of a song.
-      else { next = s; if (!now) player.toLive(); player.say("Making its first song. This keeps playing until it’s ready."); tick(); }
+      else { next = s; passing = false; if (!now) player.toLive(); over = source(); player.say("Making its first song. This keeps playing until it’s ready."); tick(); }
       changed();
     }
     async function tick() {
@@ -110,7 +123,7 @@
       if (!s) { if (station) { station = null; changed(); } return; }
       const mine = ++turn, sent = [...heard.values()];
       // A paused listener does not hold a place in the studio.
-      if (next || dry || player.listening()) try {
+      if (next || player.listening()) try {
         const now = !next && !dry ? player.now()?.track : null;
         const reply = await client.presence(s.id, { ...(now ? { playing: ref(now) } : {}), ...(sent.length ? { heard: sent.slice(-50) } : {}) });
         if (mine !== turn) return;
@@ -120,11 +133,11 @@
         if (next) {
           next = reply.station;
           // The music ran out while the first song was being made.
-          if (dry && next.upNext.length) begin(next, next.upNext[0]);
+          if (dry && player.listening() && next.upNext.length) begin(next, next.upNext[0]);
         }
         else if (active()) {
           station = reply.station; fill(station.upNext);
-          if (dry && tracks().length) { dry = false; player.take(queue.advance(), false, 0); }
+          if (dry && player.listening() && tracks().length) { dry = false; player.take(queue.advance(), false, 0); }
         }
         changed();
       } catch (error) {
@@ -143,17 +156,35 @@
       return data;
     }
     async function create(body, seed) {
-      const before = player.now(), reply = await client.create(body);
+      const asked = request(), reply = await client.create(body);
       stations = [reply.station, ...stations.filter(s => s.id !== reply.id)];
       if (body.kind === "song") { studio = reply.studio; changed(); player.say("Making your song. It’ll be in Stations when it’s ready."); return reply; }
+      // The listener chose something else meanwhile. That choice stands.
+      if (!asked.still()) {
+        changed();
+        if (asked.latest()) player.say(reply.station.name + " is in Stations", { label: "Play", run: () => { api.play(reply.id).catch(e => player.say(e.message)); } });
+        return reply;
+      }
+      const before = player.now() && { ...player.now(), queue: queue.view(), station: api.station };
       open(reply, seed);
       if (seed) player.say("Station started", { label: "Undo", run: () => { undo(reply.id, before); } });
       return reply;
     }
+    // Takes back one new station. What the listener chose since then plays on.
     async function undo(id, before) {
       const playing = active() && station.id === id;
-      stations = stations.filter(s => s.id !== id); station = next = null; clock.clearTimeout(timer); turn++;
-      if (playing) { if (before && !before.live) player.take(queue.replace([before.track]), same(before.track, player.now()?.track), before.position); else player.toLive(); }
+      stations = stations.filter(s => s.id !== id);
+      if (next?.id === id) forgetNext();
+      if (playing) {
+        station = null; supplied.clear();
+        if (before && !before.live) {
+          const { items, index, repeat, context } = before.queue, kept = items[index] && same(items[index].track, before.track);
+          const entry = kept ? queue.replace(items.map(e => e.track), index, { repeat, context }) : queue.replace([before.track]);
+          station = kept ? before.station : null;
+          player.take(entry, same(before.track, player.now()?.track), before.position);
+          tick();
+        } else player.toLive();
+      }
       changed();
       try { await client.remove(id); } catch { /* It stays in the list on the next visit. */ }
     }
@@ -166,17 +197,18 @@
       fromSongs: (ids, title) => create({ kind: "station", from: ids.map(track => ({ track })), name: "More like " + nameFromWords(title, 60) }),
       fromWords: (text, kind = "station") => create({ kind, text: text.trim(), name: nameFromWords(text) }),
       async play(id) {
-        const s = (await load())?.stations.find(s => s.id === id);
+        const asked = request(), s = (await load())?.stations.find(s => s.id === id);
+        if (!asked.still()) return;
         if (!s) throw Error("That station is gone.");
-        if (active() && station.id === id) return;
+        if (active() && station.id === id) return forgetNext();
         if (s.kind === "song") return api.playSong(s.tracks[0], s.name);
         open({ station: s });
       },
-      playSong(track, title) { next = station = null; player.take(queue.replace([track], 0, { repeat: "off", context: title ? { title } : null }), false, 0); changed(); },
+      playSong(track, title) { wish++; forgetNext(); station = null; player.take(queue.replace([track], 0, { repeat: "off", context: title ? { title } : null }), false, 0); changed(); },
       // Called when a song ends. True: the station decides what comes next.
       ended() {
         if (next?.upNext?.length) { begin(next, next.upNext[0]); changed(); return true; }
-        if (!active() || tracks().length) return false;
+        if (!active() || tracks().length) { passing = !!next && !tracks().length; return false; }
         dry = true; tick(); changed(); return true;
       },
       skip() {
@@ -188,7 +220,10 @@
       },
       // The page calls this on every change of song, pause or resume.
       moved() {
-        const now = player.now()?.track;
+        const now = player.now()?.track, from = source();
+        // A waiting station takes over from what was playing when it was asked
+        // for, or from what followed by itself. A new choice ends the wait.
+        if (next && from && from !== over) { if (over && !passing) { forgetNext(); changed(); } over = from; passing = false; }
         if (active() && now && !same(now, sounded)) heard.set((now.station || "") + now.id, ref(now));
         const here = now && (now.station || "") + now.id + player.listening(), was = spot;
         sounded = now; spot = here;
@@ -214,7 +249,7 @@
         if (!s) return;
         stations = stations.filter(o => o.id !== id);
         if (playing) { station = null; player.toLive(); }
-        if (next?.id === id) next = null;
+        if (next?.id === id) forgetNext();
         const wait = clock.setTimeout(async () => { try { await client.remove(id); } catch (e) { player.say(e.message); } removing.delete(id); load().catch(() => {}); }, undoMs);
         removing.set(id, wait);
         player.say("Deleted " + s.name, { label: "Undo", run() { clock.clearTimeout(wait); removing.delete(id); load().catch(() => {}); } });

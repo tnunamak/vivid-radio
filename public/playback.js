@@ -32,7 +32,7 @@
   function createQueue(options = {}) {
     const random = options.random || Math.random;
     const tracks = new Map();
-    let seq = [], base = [], pos = -1, repeat = "off", shuffle = false, revision = 0, context = null;
+    let seq = [], base = [], pos = -1, repeat = "off", shuffle = false, revision = 0, lineup = 0, context = null;
 
     function changed() { revision++; }
     function entry(key) { return key && tracks.has(key) ? { key, track: tracks.get(key) } : null; }
@@ -47,7 +47,7 @@
     function replace(list, start = 0, opts = {}) {
       const usable = (Array.isArray(list) ? list : []).filter(validTrack);
       const first = Math.max(0, Math.min(usable.length - 1, Number.isInteger(start) ? start : 0));
-      tracks.clear();
+      tracks.clear(); lineup++;
       base = usable.map(admit);
       context = opts.context ?? null;
       if (opts.repeat && REPEATS.includes(opts.repeat)) repeat = opts.repeat;
@@ -211,7 +211,7 @@
     function view() {
       return {
         items: seq.map(key => ({ key, track: tracks.get(key) })), index: pos,
-        repeat, shuffle, revision, context,
+        repeat, shuffle, revision, lineup, context,
       };
     }
     return {

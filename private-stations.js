@@ -54,8 +54,16 @@ function programme(privateRows, libraryRows, heard, playing, limit=3, playable=(
   return result;
 }
 
+// The disk is shared with the radio. What it really has left counts, whatever
+// this file believes it has used.
+function freeOn(folder) {
+  const {bavail,bsize}=fs.statfsSync(folder);
+  return bavail*bsize;
+}
+
 function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playable=()=>true,
-  live=()=>false,lane=createRenderLane(),maxBytes=10*1024**3,maxStations=2000,now=Date.now,timers=true}) {
+  live=()=>false,lane=createRenderLane(),maxBytes=10*1024**3,maxStations=2000,now=Date.now,timers=true,
+  spareBytes=5*1024**3,freeBytes=freeOn}) {
   if(!dir || typeof produce!=="function") throw new TypeError("dir and produce are required");
   const root=path.resolve(dir), mediaRoot=path.join(root,"private-stations");
   const stateFile=path.join(root,"private-stations.json");
@@ -63,7 +71,7 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
   fs.mkdirSync(mediaRoot,{recursive:true,mode:0o700});
   try { fs.chmodSync(root,0o700); fs.chmodSync(mediaRoot,0o700); } catch {}
   const stations=new Map(), rooms=new Map(), jobs=new Set();
-  let serial=0,closed=false,kick=null,used=0,nextTrim=0;
+  let serial=0,closed=false,kick=null,used=0,nextTrim=0,intact=true,space=null,spaceAt=0;
   function browser(room) {
     if(!rooms.has(room)) rooms.set(room,{heard:new Map(),presence:null,joined:0,station:null,playing:null});
     return rooms.get(room);
@@ -72,18 +80,20 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
     return t && ID.test(t.id) && typeof t.title==="string" && Number.isFinite(t.duration) &&
       t.duration>0 && t.duration<=3600 && typeof t.cover==="boolean" && typeof t.lyrics==="string";
   }
-  if(fs.existsSync(stateFile)) {
+  const listed=fs.existsSync(stateFile);
+  if(listed) {
     const doc=JSON.parse(fs.readFileSync(stateFile,"utf8"));
     if(doc?.version!==1 || !Array.isArray(doc.stations)) throw Error("Invalid private station state");
     for(const row of doc.stations) {
       if(!row || !ID.test(row.id) || stations.has(row.id) || typeof row.name!=="string" ||
-        typeof row.text!=="string" || !["station","song"].includes(row.kind) || !Array.isArray(row.tracks)) continue;
+        typeof row.text!=="string" || !["station","song"].includes(row.kind) || !Array.isArray(row.tracks)) {intact=false;continue;}
       const room=typeof row.room==="string" ? row.room : "owner";
       stations.set(row.id,{id:row.id,room,name:row.name.slice(0,MAX_NAME),text:row.text.slice(0,MAX_TEXT),
         kind:row.kind,seed:row.seed,sound:row.sound,at:Number(row.at)||now(),touched:Number(row.touched)||now(),
         revision:Number(row.revision)||0,tracks:row.tracks.filter(validTrack),job:null,
         attempts:row.kind==="song" && !row.tracks.length ? Number(row.attempts)||0 : 0,
         nextDue:0,jobStage:"",gone:row.gone===true});
+      if(stations.get(row.id).tracks.length!==row.tracks.length) intact=false;
       browser(room);
     }
     for(const row of Array.isArray(doc.heard) ? doc.heard : []) {
@@ -149,10 +159,18 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
     return {served,wanting,candidates,streams,freshEvery:Math.max(1,Math.ceil(streams/ratio))};
   }
 
+  // Room for a new take: inside the budget, with space to spare on the disk.
+  function crowded(t=now()) {
+    if(space===null || t-spaceAt>=10_000 || t<spaceAt) {
+      spaceAt=t;
+      try {space=freeBytes(mediaRoot);} catch {space=Infinity;}
+    }
+    return used>budget || space<spareBytes;
+  }
   function studioView(room,id,t=now()) {
     const {served,candidates,streams,freshEvery}=studio(t);
     const request=candidates.get(room);
-    return {streams,freshEvery,full:Boolean(request && (used>budget ||
+    return {streams,freshEvery,full:Boolean(request && (crowded(t) ||
       (id==null || id===request.id || rooms.get(room)?.station===id) && !served.includes(request)))};
   }
 
@@ -205,7 +223,7 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
       sum+fs.statSync(path.join(dir,part.name)).size,0);} catch {return 0;}
   }
   function trim() {
-    const t=now(), dropped=[];
+    const t=now(), dropped=[], short=spareBytes-(space??Infinity);
     const safe=(s,track)=>!track.kept && !isUnheard(s,track) &&
       !(active(rooms.get(s.room),t) && rooms.get(s.room).playing?.key===heardKey(track.id,s.id));
     const drop=(s,track)=>{s.tracks=s.tracks.filter(x=>x!==track);dropped.push([s,track]);};
@@ -224,17 +242,20 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
       if(s.room!=="owner" && (safe(s,track) || idle(s,track))) victims.push({s,track,bytes,late:!safe(s,track)});
     }
     victims.sort((a,b)=>a.late-b.late || a.s.touched-b.s.touched || (a.track.createdAt||0)-(b.track.createdAt||0));
+    // A disk that others filled gives back only what these songs hold.
+    const goal=Math.min(budget,short>0 ? total-short : Infinity);
     for(const {s,track,bytes} of victims) {
-      if(total<=budget) break;
+      if(total<=goal) break;
       drop(s,track);total-=bytes;
     }
     used=total;
     return dropped;
   }
-  function saveTrimmed() {
-    const dropped=trim();
-    try {save(dropped.length>0);}
+  function saveTrimmed(lasting=false) {
+    const before=used, dropped=trim();
+    try {save(lasting || dropped.length>0);}
     catch(error) {
+      used=before;
       for(const [s,track] of dropped) {s.tracks.push(track);s.tracks.sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));}
       throw error;
     }
@@ -254,11 +275,11 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
       if(job.s.kind==="station" && !liveFor(job.s,t)) job.controller.abort();
     }
     // A full disk makes nothing new. Stations go on with songs from the library.
-    if(used>budget) {
+    if(crowded(t)) {
       if(t<nextTrim) return;
       nextTrim=t+60_000;
       try {saveTrimmed();} catch {return;}
-      if(used>budget) return;
+      if(crowded(t)) return;
     }
     // Leave the recorder to its current choice; prepare only ahead of private demand.
     while(!lane.privateWaiting && ![...jobs].some(job=>job.stage==="waiting") &&
@@ -328,10 +349,13 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
     });
   }
 
-  // A take cut off by a restart leaves files that no list names.
+  // A take or a removal cut off by a restart leaves files that no list names.
+  // If part of the list could not be read, its files stay for a person to see.
+  if(intact && listed) for(const name of fs.readdirSync(mediaRoot)) if(ID.test(name) && !stations.has(name))
+    try {fs.rmSync(path.join(mediaRoot,name),{recursive:true,force:true});} catch {}
   for(const s of stations.values()) {
     let names=[];try {names=fs.readdirSync(stationDir(s.id));} catch {}
-    for(const id of names) if(ID.test(id) && !s.tracks.some(track=>track.id===id)) removeTrackFiles(s,id);
+    for(const id of names) if(intact && ID.test(id) && !s.tracks.some(track=>track.id===id)) removeTrackFiles(s,id);
     for(const track of s.tracks) used+=sizeOf(s,track);
   }
 
@@ -510,7 +534,9 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
       throw problem(429,"Remove something you saved before keeping another song.");
     if(Boolean(track.kept)===input.keep) return;
     track.kept=input.keep;track.keptAt=input.keep?now():undefined;
-    s.touched=now();saveTrimmed();
+    s.touched=now();
+    // A liked song must outlast a power cut.
+    saveTrimmed(true);
     if(s.gone && !s.tracks.some(track=>track.kept)) {stations.delete(id);save(true);try{fs.rmSync(stationDir(id),{recursive:true,force:true});}catch{}}
   }
 
