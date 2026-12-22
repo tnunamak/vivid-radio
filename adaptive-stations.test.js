@@ -245,3 +245,50 @@ test("songs a listener liked outlive the station they came from",async()=>{
     assert.equal(fs.existsSync(path.join(dir,"private-stations",S)),false);
   } finally {studio.close();fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+function studioWith(t,options={}) {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"station-safe-"));
+  const S="5".repeat(16), ids=["a","b"].map(c=>c.repeat(16));
+  fs.writeFileSync(path.join(dir,"private-stations.json"),JSON.stringify({version:1,stations:[
+    {id:S,room:"me",kind:"station",name:"Quiet",text:"piano",touched:1000,tracks:ids.map(id=>(
+      {id,title:"Song",duration:120,cover:false,lyrics:"",revision:0,kept:options.kept??true}))}]}));
+  for(const id of [...ids,"c".repeat(16)]) {
+    fs.mkdirSync(path.join(dir,"private-stations",S,id),{recursive:true});
+    fs.writeFileSync(path.join(dir,"private-stations",S,id,"audio.mp3"),"x".repeat(100));
+  }
+  let takes=0;
+  const studio=createStations({dir,timers:false,produce:async()=>{takes++;return null;},...options});
+  t.after(()=>{studio.close();fs.rmSync(dir,{recursive:true,force:true});});
+  return {studio,dir,S,ids,takes:()=>takes};
+}
+const settle=()=>new Promise(resolve=>setTimeout(resolve,10));
+
+test("a full disk makes nothing new and keeps every liked song",async t=>{
+  const full=studioWith(t,{maxBytes:150,now:()=>2000}), heard=full.ids.map(id=>({id,station:full.S}));
+  assert.equal(full.studio.presence(full.S,"me",{heard}).studio.full,true);
+  await settle();
+  assert.equal(full.takes(),0);
+  assert.equal(full.studio.snapshot("me").kept.length,2);
+  const roomy=studioWith(t,{maxBytes:250,now:()=>2000});
+  assert.equal(roomy.studio.presence(roomy.S,"me",{heard}).studio.full,false);
+  await settle();
+  assert.equal(roomy.takes(),1);
+});
+test("an abandoned guest's unheard songs make way when the disk is full",async t=>{
+  const h=studioWith(t,{maxBytes:150,kept:false,now:()=>200_000_000});
+  const mine=h.studio.create({text:"drums"},"other").id;
+  h.studio.presence(mine,"other");await settle();
+  assert.equal(h.studio.snapshot("me").stations[0].tracks.length,1);
+  assert.ok(h.takes()>0);
+});
+test("a restart clears a take it cut off, and nothing that is listed",t=>{
+  const h=studioWith(t);
+  assert.deepEqual(fs.readdirSync(path.join(h.dir,"private-stations",h.S)).sort(),h.ids);
+});
+test("a change that cannot be saved changes nothing",t=>{
+  const h=studioWith(t), before=h.studio.snapshot("me").stations[0];
+  t.mock.method(fs,"renameSync",()=>{throw Error("disk");});
+  assert.throws(()=>h.studio.retune(h.S,{text:"drums",name:"Loud"},"me"),/disk/);
+  const after=h.studio.snapshot("me").stations[0];
+  assert.deepEqual([after.text,after.name,after.tracks],[before.text,before.name,before.tracks]);
+});

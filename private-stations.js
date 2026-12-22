@@ -63,7 +63,7 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
   fs.mkdirSync(mediaRoot,{recursive:true,mode:0o700});
   try { fs.chmodSync(root,0o700); fs.chmodSync(mediaRoot,0o700); } catch {}
   const stations=new Map(), rooms=new Map(), jobs=new Set();
-  let serial=0,closed=false,kick=null;
+  let serial=0,closed=false,kick=null,used=0,nextTrim=0;
   function browser(room) {
     if(!rooms.has(room)) rooms.set(room,{heard:new Map(),presence:null,joined:0,station:null,playing:null});
     return rooms.get(room);
@@ -94,7 +94,9 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
     }
   }
 
-  function save() {
+  // Before media is erased the list must be on disk. Otherwise a power cut
+  // could bring back a list of missing songs. Other saves need not wait.
+  function save(erasing=false) {
     const tmp=stateFile+"."+process.pid+"."+crypto.randomBytes(5).toString("hex")+".tmp";
     const body=JSON.stringify({version:1,stations:[...stations.values()].map(s=>({
       id:s.id,room:s.room,name:s.name,text:s.text,kind:s.kind,at:s.at,touched:s.touched,
@@ -102,7 +104,14 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
       tracks:s.tracks.filter(validTrack),
     })),heard:[...rooms].filter(([,r])=>r.heard.size)
       .map(([room,r])=>({room,entries:[...r.heard]}))});
-    try {fs.writeFileSync(tmp,body,{mode:0o600,flag:"wx"});fs.renameSync(tmp,stateFile);}
+    try {
+      const out=fs.openSync(tmp,"wx",0o600);
+      try {fs.writeFileSync(out,body);if(erasing) fs.fsyncSync(out);} finally {fs.closeSync(out);}
+      fs.renameSync(tmp,stateFile);
+      if(!erasing) return;
+      const folder=fs.openSync(root,"r");
+      try {fs.fsyncSync(folder);} finally {fs.closeSync(folder);}
+    }
     catch(error) {try{fs.rmSync(tmp,{force:true});}catch{}throw error;}
   }
 
@@ -143,8 +152,8 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
   function studioView(room,id,t=now()) {
     const {served,candidates,streams,freshEvery}=studio(t);
     const request=candidates.get(room);
-    return {streams,freshEvery,full:Boolean(request &&
-      (id==null || id===request.id || rooms.get(room)?.station===id) && !served.includes(request))};
+    return {streams,freshEvery,full:Boolean(request && (used>budget ||
+      (id==null || id===request.id || rooms.get(room)?.station===id) && !served.includes(request)))};
   }
 
   function entry(track,station=null) {
@@ -206,21 +215,25 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
       drop(s,victim);
     }
     let total=0;
+    // Heard songs go first. A guest who has been away for a day then gives up
+    // unheard ones, so that abandoned stations cannot stop the studio.
+    const idle=(s,track)=>!track.kept && !liveFor(s,t) && !s.job && t-s.touched>86_400_000;
     const victims=[];
     for(const s of stations.values()) for(const track of s.tracks) {
       const bytes=sizeOf(s,track);total+=bytes;
-      if(s.room!=="owner" && safe(s,track)) victims.push({s,track,bytes});
+      if(s.room!=="owner" && (safe(s,track) || idle(s,track))) victims.push({s,track,bytes,late:!safe(s,track)});
     }
-    victims.sort((a,b)=>a.s.touched-b.s.touched || (a.track.createdAt||0)-(b.track.createdAt||0));
+    victims.sort((a,b)=>a.late-b.late || a.s.touched-b.s.touched || (a.track.createdAt||0)-(b.track.createdAt||0));
     for(const {s,track,bytes} of victims) {
       if(total<=budget) break;
       drop(s,track);total-=bytes;
     }
+    used=total;
     return dropped;
   }
   function saveTrimmed() {
     const dropped=trim();
-    try {save();}
+    try {save(dropped.length>0);}
     catch(error) {
       for(const [s,track] of dropped) {s.tracks.push(track);s.tracks.sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));}
       throw error;
@@ -239,6 +252,13 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
       // Losing presence or switching to another station withdraws the draft.
       // A quota change is checked before recording; don't interrupt a take for it.
       if(job.s.kind==="station" && !liveFor(job.s,t)) job.controller.abort();
+    }
+    // A full disk makes nothing new. Stations go on with songs from the library.
+    if(used>budget) {
+      if(t<nextTrim) return;
+      nextTrim=t+60_000;
+      try {saveTrimmed();} catch {return;}
+      if(used>budget) return;
     }
     // Leave the recorder to its current choice; prepare only ahead of private demand.
     while(!lane.privateWaiting && ![...jobs].some(job=>job.stage==="waiting") &&
@@ -308,6 +328,13 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
     });
   }
 
+  // A take cut off by a restart leaves files that no list names.
+  for(const s of stations.values()) {
+    let names=[];try {names=fs.readdirSync(stationDir(s.id));} catch {}
+    for(const id of names) if(ID.test(id) && !s.tracks.some(track=>track.id===id)) removeTrackFiles(s,id);
+    for(const track of s.tracks) used+=sizeOf(s,track);
+  }
+
   const heartbeat=timers?setInterval(tick,1000):null;
   heartbeat?.unref?.();
 
@@ -368,11 +395,21 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
     const id=crypto.randomBytes(8).toString("hex"), t=now();
     const s={id,room,name:name||(kind==="station"?"Personal station":"Personal song"),
       text,seed,kind,at:t,touched:t,revision:0,attempts:0,nextDue:0,job:null,tracks:[]};
-    browser(room);
+    browser(room);forget();
     stations.set(id,s);
     try {save();} catch(error){stations.delete(id);throw error;}
     tick();
     return {id,station:view(s),studio:studioView(room,id)};
+  }
+
+  // A browser with nothing saved is remembered only while there is space.
+  function forget() {
+    if(rooms.size<=maxStations) return;
+    const kept=new Set([...stations.values()].map(s=>s.room));
+    for(const [room,r] of rooms) {
+      if(rooms.size<=maxStations) return;
+      if(!kept.has(room) && !active(r)) rooms.delete(room);
+    }
   }
 
   function getOwned(id,room) {
@@ -393,14 +430,18 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
     const changing=input?.text!==undefined || input?.from!==undefined;
     const name=stationName(input?.name);
     if(!changing && !name) throw problem(400,"Enter a new name or request.");
+    const {job,...before}=s;
     if(changing) {
       if(s.kind==="song" && s.tracks.length) throw problem(409,"This song is already finished.");
       const {text,seed}=tuning(input,s.kind,room);
-      s.text=text;s.seed=seed;s.sound=undefined;s.at=now();s.revision++;
-      s.attempts=0;s.nextDue=0;s.jobStage="";s.job?.controller.abort();
+      Object.assign(s,{text,seed,sound:undefined,at:now(),revision:s.revision+1,attempts:0,nextDue:0,jobStage:""});
     }
     if(name) s.name=name;
-    s.touched=now();save();tick();
+    s.touched=now();
+    // A change that was not saved did not happen, and its song goes on.
+    try {save();} catch(error){Object.assign(s,before);throw error;}
+    if(changing) job?.controller.abort();
+    tick();
     return {station:view(s),studio:studioView(room,id)};
   }
 
@@ -408,7 +449,7 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
     const s=getOwned(id,room), r=rooms.get(room);
     const before=s.tracks, liked=before.filter(track=>track.kept);
     if(liked.length) {s.gone=true;s.tracks=liked;} else stations.delete(id);
-    try {save();} catch(error){s.gone=false;s.tracks=before;stations.set(id,s);throw error;}
+    try {save(true);} catch(error){s.gone=false;s.tracks=before;stations.set(id,s);throw error;}
     s.job?.controller.abort();
     if(r?.station===id) {r.station=null;r.playing=null;r.presence=null;}
     if(liked.length) {for(const track of before) if(!track.kept) removeTrackFiles(s,track.id);}
@@ -470,7 +511,7 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
     if(Boolean(track.kept)===input.keep) return;
     track.kept=input.keep;track.keptAt=input.keep?now():undefined;
     s.touched=now();saveTrimmed();
-    if(s.gone && !s.tracks.some(track=>track.kept)) {stations.delete(id);save();try{fs.rmSync(stationDir(id),{recursive:true,force:true});}catch{}}
+    if(s.gone && !s.tracks.some(track=>track.kept)) {stations.delete(id);save(true);try{fs.rmSync(stationDir(id),{recursive:true,force:true});}catch{}}
   }
 
   function file(id,track,type,room="owner") {
