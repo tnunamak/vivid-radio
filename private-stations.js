@@ -54,6 +54,9 @@ function programme(privateRows, libraryRows, heard, playing, limit=3, playable=(
   return result;
 }
 
+// A saved list that could only be read in part, set aside for a person.
+const UNREAD=/^private-stations\.unread-\d+\.json$/;
+
 // The disk is shared with the radio. What it really has left counts, whatever
 // this file believes it has used.
 function freeOn(folder) {
@@ -71,7 +74,7 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
   fs.mkdirSync(mediaRoot,{recursive:true,mode:0o700});
   try { fs.chmodSync(root,0o700); fs.chmodSync(mediaRoot,0o700); } catch {}
   const stations=new Map(), rooms=new Map(), jobs=new Set();
-  let serial=0,closed=false,kick=null,used=0,nextTrim=0,intact=true,space=null,spaceAt=0;
+  let serial=0,closed=false,kick=null,used=0,nextTrim=0,intact=!fs.readdirSync(root).some(name=>UNREAD.test(name)),setAside=true,space=null,spaceAt=0;
   function browser(room) {
     if(!rooms.has(room)) rooms.set(room,{heard:new Map(),presence:null,joined:0,station:null,playing:null});
     return rooms.get(room);
@@ -86,14 +89,14 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
     if(doc?.version!==1 || !Array.isArray(doc.stations)) throw Error("Invalid private station state");
     for(const row of doc.stations) {
       if(!row || !ID.test(row.id) || stations.has(row.id) || typeof row.name!=="string" ||
-        typeof row.text!=="string" || !["station","song"].includes(row.kind) || !Array.isArray(row.tracks)) {intact=false;continue;}
+        typeof row.text!=="string" || !["station","song"].includes(row.kind) || !Array.isArray(row.tracks)) {intact=setAside=false;continue;}
       const room=typeof row.room==="string" ? row.room : "owner";
       stations.set(row.id,{id:row.id,room,name:row.name.slice(0,MAX_NAME),text:row.text.slice(0,MAX_TEXT),
         kind:row.kind,seed:row.seed,sound:row.sound,at:Number(row.at)||now(),touched:Number(row.touched)||now(),
         revision:Number(row.revision)||0,tracks:row.tracks.filter(validTrack),job:null,
         attempts:row.kind==="song" && !row.tracks.length ? Number(row.attempts)||0 : 0,
         nextDue:0,jobStage:"",gone:row.gone===true});
-      if(stations.get(row.id).tracks.length!==row.tracks.length) intact=false;
+      if(stations.get(row.id).tracks.length!==row.tracks.length) intact=setAside=false;
       browser(room);
     }
     for(const row of Array.isArray(doc.heard) ? doc.heard : []) {
@@ -107,6 +110,12 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
   // Before media is erased the list must be on disk. Otherwise a power cut
   // could bring back a list of missing songs. Other saves need not wait.
   function save(erasing=false) {
+    // Part of the list could not be read. Keep the original beside the new one,
+    // so that a person can still find those songs. Until then none are erased.
+    if(!setAside) {
+      fs.copyFileSync(stateFile,path.join(root,"private-stations.unread-"+now()+".json"));
+      setAside=true;
+    }
     const tmp=stateFile+"."+process.pid+"."+crypto.randomBytes(5).toString("hex")+".tmp";
     const body=JSON.stringify({version:1,stations:[...stations.values()].map(s=>({
       id:s.id,room:s.room,name:s.name,text:s.text,kind:s.kind,at:s.at,touched:s.touched,
@@ -163,9 +172,10 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
   function crowded(t=now()) {
     if(space===null || t-spaceAt>=10_000 || t<spaceAt) {
       spaceAt=t;
-      try {space=freeBytes(mediaRoot);} catch {space=Infinity;}
+      try {space=freeBytes(mediaRoot);} catch {space=NaN;}
     }
-    return used>budget || space<spareBytes;
+    // Space that cannot be read is not space.
+    return used>budget || !(space>=spareBytes);
   }
   function studioView(room,id,t=now()) {
     const {served,candidates,streams,freshEvery}=studio(t);

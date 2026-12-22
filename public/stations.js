@@ -156,11 +156,12 @@
       return data;
     }
     async function create(body, seed) {
-      const asked = request(), reply = await client.create(body);
+      const asked = request(), sounding = !!seed && same(seed, player.now()?.track), reply = await client.create(body);
       stations = [reply.station, ...stations.filter(s => s.id !== reply.id)];
       if (body.kind === "song") { studio = reply.studio; changed(); player.say("Making your song. It’ll be in Stations when it’s ready."); return reply; }
-      // The listener chose something else meanwhile. That choice stands.
-      if (!asked.still()) {
+      // The listener chose something else meanwhile, or the song it starts from
+      // is over. What plays now stands.
+      if (!asked.still() || (sounding && !same(seed, player.now()?.track))) {
         changed();
         if (asked.latest()) player.say(reply.station.name + " is in Stations", { label: "Play", run: () => { api.play(reply.id).catch(e => player.say(e.message)); } });
         return reply;

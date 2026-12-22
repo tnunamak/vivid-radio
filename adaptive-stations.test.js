@@ -323,3 +323,29 @@ test("a like is on disk before the heart fills",t=>{
   h.studio.keep(h.S,{track:h.ids[0],keep:true},"me");
   assert.equal(sync.mock.callCount(),2);
 });
+test("songs beside an unreadable entry survive later changes and restarts",t=>{
+  const h=studioWith(t), file=path.join(h.dir,"private-stations.json"), lost=path.join(h.dir,"private-stations","9".repeat(16));
+  h.studio.close();
+  const list=JSON.parse(fs.readFileSync(file,"utf8"));
+  list.stations.push({id:"9".repeat(16),name:"Damaged"});
+  list.stations[0].tracks.push({id:"c".repeat(16),title:"No length"});
+  fs.mkdirSync(lost);fs.writeFileSync(file,JSON.stringify(list));
+  for(const name of ["Once","Twice"]) {
+    const studio=createStations({dir:h.dir,timers:false,produce:async()=>null});
+    studio.retune(h.S,{name},"me");studio.close();
+  }
+  const aside=fs.readdirSync(h.dir).filter(name=>name.includes("unread"));
+  assert.equal(aside.length,1);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(h.dir,aside[0]),"utf8")),list);
+  assert.equal(fs.existsSync(lost),true);
+  fs.rmSync(path.join(h.dir,aside[0]));
+  createStations({dir:h.dir,timers:false,produce:async()=>null}).close();
+  assert.equal(fs.existsSync(lost),false);
+});
+test("a disk that cannot be measured makes nothing new and erases nothing",async t=>{
+  const h=studioWith(t,{kept:false,now:()=>200_000_000,freeBytes(){throw Error("unknown");}});
+  assert.equal(h.studio.presence(h.S,"me",{heard:h.ids.map(id=>({id,station:h.S}))}).studio.full,true);
+  await settle();
+  assert.equal(h.takes(),0);
+  assert.equal(h.studio.snapshot("me").stations[0].tracks.length,2);
+});

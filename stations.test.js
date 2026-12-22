@@ -298,3 +298,12 @@ test("a station that ran dry stays silent while the listener is paused", async (
   x.resume(); await settle();
   assert.deepEqual(x.log.loads, ["a", "n1"]);
 });
+
+test("a song that is over does not come back when its station answers late", async () => {
+  const x = setup({ now: { track: song("air"), live: true, position: 200 } });
+  const asked = x.ctl.fromSong(song("air"));
+  x.player.now().track = song("next"); x.ctl.moved();
+  await asked; await settle();
+  assert.deepEqual([x.log.loads, x.ctl.active, x.player.now().track.id], [[], false, "next"]);
+  assert.equal(x.log.said.at(-1).action.label, "Play");
+});
