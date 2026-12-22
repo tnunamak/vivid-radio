@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const {createHash} = require("node:crypto");
+const {indexLibrary} = require("./library-match");
 
 const valid = id => typeof id==="string" && /^[a-f0-9]{16}$/.test(id);
 function owner(listener) {
@@ -31,7 +32,7 @@ function broadcastLookup({ current, queue, history, lastAir }) {
 // compact search fields and reads complete lyrics only for the requested page.
 function installCatalog(app,dir,getState,trackInfo,recordDirectory,save) {
   const index=new Map();
-  let lastScan=-Infinity;
+  let lastScan=-Infinity, privateMatch=null;
   // A saved reference can outlive an archive entry. Check the same public
   // media as the catalog, even when the search index is still warm.
   function recording(id) {
@@ -42,11 +43,14 @@ function installCatalog(app,dir,getState,trackInfo,recordDirectory,save) {
   function refresh() {
     if(Date.now()-lastScan<15000 && (!getState().current || index.has(getState().current.id)))return;
     lastScan=Date.now();
+    const present=new Set();
     for(const folder of ["library","tracks","shared"]){
       const base=path.join(dir,folder);
       if(!fs.existsSync(base))continue;
       for(const id of fs.readdirSync(base)){
-        if(!valid(id)||index.has(id))continue;
+        if(!valid(id))continue;
+        present.add(id);
+        if(index.has(id))continue;
         const t=recording(id);
         if(!t)continue;
         const credits = [t.templates, t.references].flatMap(items =>
@@ -56,10 +60,21 @@ function installCatalog(app,dir,getState,trackInfo,recordDirectory,save) {
         const created = Date.parse(t.createdAt);
         const sortFallback = Number.isFinite(created) ? created
           : fs.statSync(path.join(recordDirectory(id), "meta.json")).mtimeMs;
-        index.set(id, { id, text, studioVersion: t.studioVersion || "legacy", sortFallback });
+        const {title,durationSec,cover,tags,caption,reading,family,referenceFamily,directive,templates,references,file}=t;
+        const song={id,title,durationSec,cover,tags,caption,reading,family,referenceFamily,directive,templates,references,file};
+        index.set(id, { id, text, studioVersion: t.studioVersion || "legacy", sortFallback, song });
+        privateMatch=null;
       }
     }
+    for(const id of index.keys()) if(!present.has(id)) {index.delete(id);privateMatch=null;}
   }
+  function match(profile) {
+    refresh();
+    privateMatch ||= indexLibrary([...index.values()].map(row=>row.song).filter(song=>
+      typeof song.title==="string" && Number.isFinite(song.durationSec) && song.durationSec>0));
+    return privateMatch(profile);
+  }
+  const playable = track => fs.existsSync(path.join(recordDirectory(track.id),track.file));
   // The public file's size lets the Library estimate a download honestly.
   function bytes(id,t){
     try { return fs.statSync(path.join(recordDirectory(id),t.file)).size; } catch { return null; }
@@ -138,6 +153,6 @@ function installCatalog(app,dir,getState,trackInfo,recordDirectory,save) {
     }
     res.json({likes:s.likes[id]||0,liked});
   });
-  return {mine,recording};
+  return {mine,recording,match,playable};
 }
 module.exports={installCatalog};

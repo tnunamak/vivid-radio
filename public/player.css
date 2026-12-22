@@ -62,7 +62,6 @@
 .row-link small { display:block;margin-top:3px;font-weight:450 }
 #onAir { font-size:22px;font-weight:630;line-height:1.2;letter-spacing:-.028em;justify-content:flex-start }
 #toLive { display:flex;margin-top:12px }
-#myStations { margin-top:5px;padding-bottom:0 }
 #stationSound,#directiveNow { color:var(--paper);white-space:pre-line }
 #upNextHead { margin-bottom:10px }
 #queue { font-size:15px;color:var(--mist) }
@@ -422,3 +421,37 @@ body.drive #driveExit:not([hidden]) {
 .tide-hint::after { content:""; position:absolute; inset:-8px -4px }
 body:is(.drive,.immersive,.steering) .tide-hint,
 body:has(dialog[open],.reading-pane:not([hidden]),#console:not([hidden]),#sheet:not([hidden])) .tide-hint { visibility:hidden }
+
+/* Stations. Live radio is one row among the listener's own. */
+#stationList, #madeForYou ul { list-style:none;margin:12px 0 0;padding:0 }
+#wordsMore { padding-left:8px }
+#wordsMore button { color:var(--foam);font-weight:560 }
+.station-row { position:relative;display:flex;align-items:center;gap:4px }
+.station-play { flex:1;min-width:0;justify-content:flex-start;gap:13px;padding:7px 0;text-align:left;border-radius:10px }
+.station-play>span:last-child { min-width:0;flex:1 }
+.station-play :is(b,small) { display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+.station-play b { font-size:16px;font-weight:615;line-height:1.3 }
+.station-play small { margin-top:2px;font-weight:440 }
+.station-art { position:relative;flex:none;width:52px;height:52px;border-radius:9px;overflow:hidden;display:grid;place-items:center;color:#ffffffd9 }
+.station-art img { position:absolute;inset:0;width:100%;height:100%;object-fit:cover }
+.station-art svg { width:24px;height:24px }
+.station-row[data-playing] b { color:var(--foam) }
+.station-row[data-playing] .station-art::after {
+  content:"";position:absolute;inset:0;background:#06111b8c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23a7f3da' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M7 10v4m5-8v12m5-10v8'/%3E%3C/svg%3E") center/27px no-repeat;
+}
+.station-new { flex:none;padding:3px 8px;border-radius:20px;background:#a7f3da24;color:var(--foam);font-size:12px;font-weight:680 }
+.station-more { flex:none;width:44px }
+.station-more svg { width:22px;height:22px }
+.station-edit { padding:4px 0 16px 65px }
+.reading-pane .station-edit>label { display:block;margin-top:10px }
+.station-ideas { display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 4px }
+.station-ideas button { min-height:36px;padding:0 13px;border-radius:30px;background:#b0d7e11c;font-size:14px;font-weight:540 }
+.station-edit .actions { margin-top:14px }
+#studioSentence:not(:empty) { margin:10px 0 0;color:var(--mist);font-size:14px }
+#privateQueue.own { margin-top:12px }
+#privateQueue.own .queue-row .quiet { background:none;box-shadow:none;color:var(--mist);font-weight:500;min-width:0;padding-inline:8px }
+#privateQueue.own .queue-modes, #privateQueue.own #queueNote:empty { display:none }
+#liveRadio { margin-top:22px;padding-top:21px;border-top:1px solid var(--line) }
+.reading-pane .words input { border:0;background:none;margin:0;min-height:50px;padding:0 0 0 20px }
+@media (max-width:420px) { .station-edit { padding-left:0 } }
+

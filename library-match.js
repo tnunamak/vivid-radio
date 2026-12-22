@@ -1,0 +1,98 @@
+const STOP_WORDS = new Set(["the","and","with","over","into","from","that","this","song","music","only","more","like","very"]);
+function metaWords(value) {
+  const text = Array.isArray(value) ? value.join(" ")
+    : String(value || "");
+  return new Set(text.toLowerCase().normalize("NFKD").replace(/\p{M}/gu,"").split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length >= 3 && !STOP_WORDS.has(w)));
+}
+function overlap(a, b) {
+  let hits = 0;
+  for (const w of a) if (b.has(w)) hits++;
+  return hits;
+}
+// An exact loop is the same caption and tag set airing again, whatever the id.
+function metaSignature(meta) {
+  if (!meta) return null;
+  const caption = String(meta.caption || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const tags = [...metaWords(meta.tags)].sort().join(" ");
+  return caption ? caption + "|" + tags : null; // tags alone are not an exact loop
+}
+function tuningScore(meta, profile) {
+  if (!meta || !profile) return 0;
+  let score = 0;
+  if (profile.at && meta.tuningAt === profile.at) score += 100;
+  else if (String(meta.directive || "").toLowerCase().trim() === profile.text) score += 60;
+  else score += Math.min(16, 4 * overlap(metaWords(meta.directive), profile.tagWords));
+  if (meta.family && profile.families.has(meta.family)) score += 20;
+  if (meta.referenceFamily && profile.families.has(meta.referenceFamily)) score += 20;
+  score += Math.min(40, 10 * overlap(metaWords(meta.tags), profile.tagWords));
+  score += Math.min(24, 4 * overlap(metaWords(meta.caption), profile.captionWords));
+  return score;
+}
+
+// Reserve uses its original overlap. Personal stations require coverage of the
+// requested sound, not merely the presence of one globally common word.
+const filler = new Set(["feel","want","some","something","for","vibe","vibes","mix","please","make","play","hear","give","need","would","could","can","get"]);
+const words = value => new Set([...metaWords(value)].filter(word => !filler.has(word)));
+const norm = value => String(value || "").toLowerCase().normalize("NFKD")
+  .replace(/\p{M}/gu,"").replace(/[^\p{L}\p{N}]+/gu," ").trim();
+const creditRows = track => [track.templates, track.references]
+  .flatMap(rows => Array.isArray(rows) ? rows : []).filter(Boolean);
+
+function indexLibrary(tracks) {
+  const counts = new Map(), artists = new Map();
+  const rows = tracks.map(track => {
+    const weights = new Map();
+    const add = (value, weight) => {
+      for (const word of words(value)) weights.set(word,Math.max(weight,weights.get(word) || 0));
+    };
+    for (const credit of creditRows(track)) {
+      add([credit.artist,credit.title],4);
+      const artist = norm(credit.artist);
+      if (artist) artists.set(artist,words(artist));
+    }
+    add(track.tags,3); add(track.family,3); add(track.directive,2.5);
+    add(track.referenceFamily,2); add(track.caption,1); add(track.reading,1);
+    for (const word of weights.keys()) counts.set(word,(counts.get(word) || 0)+1);
+    return {track,weights,signature:metaSignature(track),artists:new Set(creditRows(track).map(c=>norm(c.artist)))};
+  });
+  const idf = word => 1 + Math.log((rows.length+1)/((counts.get(word)||0)+1));
+  function query(value) {
+    const normalized = norm(value);
+    const tokens = words(normalized);
+    // A deliberately named group of artists is an OR over whole credit
+    // phrases, not a bag of names that each song must partially satisfy.
+    const named = [...artists].filter(([phrase,tokens]) => tokens.size && (" "+normalized+" ").includes(" "+phrase+" "))
+      .map(([phrase])=>phrase).sort((a,b)=>b.length-a.length)
+      .filter((phrase,i,all)=>!all.slice(0,i).some(other=>(" "+other+" ").includes(" "+phrase+" ")));
+    const remainder = words(named.reduce((rest,phrase)=>rest.replaceAll(" "+phrase+" "," "), " "+normalized+" "));
+    return {tokens,named,remainder};
+  }
+  function coverage(weights,tokens) {
+    let hits=0, available=0;
+    for (const token of tokens) {
+      const weight=idf(token);
+      available+=4*weight;
+      hits+=(weights.get(token)||0)*weight;
+    }
+    return available ? hits/available : 0;
+  }
+  return ({text,seed,sound}) => {
+    const {tokens,named,remainder}=query(text);
+    const descriptions = [
+      ...(seed?.examples || []).map(row=>words(row.sounds)),
+      words([sound?.tags,sound?.essentials,sound?.influences,sound?.emotionalAim]),
+    ].filter(group=>group.size);
+    return rows.flatMap(row=>{
+      const wordsScore = named.length
+        ? (named.some(artist=>row.artists.has(artist)) ? (remainder.size ? .75+.25*coverage(row.weights,remainder) : 1) : 0)
+        : coverage(row.weights,tokens);
+      const soundScore = Math.max(0,...descriptions.map(group=>coverage(row.weights,group)));
+      const score = Math.max(wordsScore >= .4 ? wordsScore : 0,
+        soundScore >= .45 ? soundScore : 0);
+      return score ? [{track:row.track,score,signature:row.signature}] : [];
+    }).sort((a,b)=>b.score-a.score || a.track.id.localeCompare(b.track.id));
+  };
+}
+
+module.exports={metaWords,metaSignature,tuningScore,indexLibrary};

@@ -85,9 +85,13 @@ Installing the app changes where it opens and can change which storage it sees. 
 
 ## Starting from a sound
 
-**Start a station** is offered on any public recording, playlist and collection, and on a song in the open private room. A browser without a private room gets one only when the listener confirms the station. The [private room](../private-access.js) that opens a draft must still be present at confirmation. Only recordings on the public shelf or in that same room can supply a sound. If one is missing, the whole request waits for a new selection. A playlist cannot grant access to a recording.
+**Start a station** is offered on any public recording, playlist and collection, and on a song made for one of the listener's own stations. One tap starts it, with **Undo**. A personal station is [the player's own queue](../public/stations.js), kept topped up by [the studio](../private-stations.js). Playing anything else ends it. A new station that has no song yet leaves the current music alone and takes over when a song ends.
 
-The [private station](../private-stations.js) keeps a [small set of musical cues](../sound-seed.js) for this tuning. These come from the recording notes. They describe what the producer asked for. The listener can hear whether the recording delivered it. The new tuning takes no source titles, lyrics, prompts, links or recording IDs. Its note, queue and songs stay out of the shared broadcast.
+The first station gives the browser a [private room](../private-access.js), held by a cookie. Only that room can list its stations, play their songs or start another station from one. A deleted station takes its songs with it, except those the listener liked. A recording that is neither public nor in that room is refused, and a playlist cannot grant access to one. The operator can link one browser to the original collection with [a one-use link](../scripts/pair-studio.sh).
+
+The station keeps a [small set of musical cues](../sound-seed.js). These come from the recording notes. They describe what the producer asked for. The listener can hear whether the recording delivered it. The new station takes no source titles, lyrics, prompts, links or recording IDs. Its words, queue and songs stay out of the shared broadcast.
+
+The live station and personal stations share [one recorder](../render-lane.js) and take turns. Only a listener who is hearing their station holds a turn, so a paused or closed tab costs nothing. [Library songs that suit the words](../library-match.js) fill the time between new ones.
 
 ## What must hold
 

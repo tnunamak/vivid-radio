@@ -127,6 +127,14 @@ body:is(.immersive,.steering) :is(.shell,#rising) { visibility:hidden }
 }
 .listen { display:inline-flex;gap:12px;align-items:center }
 .listen svg { width:21px;height:21px }
+/* One line of words starts a station, on the opening screen and in the panel. */
+.words { display:flex;align-items:center;width:100%;border:1px solid var(--line);border-radius:60px;background:#06111b9c }
+.words:focus-within { border-color:var(--foam) }
+.words input { flex:1;min-width:0;height:50px;padding:0 0 0 20px;background:none;border:0;outline:0;font-size:16px }
+.words input::placeholder { color:var(--mist);opacity:1 }
+.words button { width:50px;height:50px;border-radius:50%;color:var(--foam) }
+.welcome .words { max-width:340px;margin-top:6px;backdrop-filter:blur(12px) }
+#resumeSession { min-height:46px;padding:0 20px;border-radius:50px;color:var(--foam);max-width:100% }
 .offline { min-height:44px;display:inline-flex;align-items:center;padding:0 12px;color:var(--mist);font-size:14px;text-decoration:none }
 
 /* Navigation stays off the transport. */
@@ -164,6 +172,9 @@ body:is(.immersive,.steering) :is(.shell,#rising) { visibility:hidden }
 .source { display:flex;align-items:center;gap:9px }
 #liveWord { font-size:11px;font-weight:720;letter-spacing:.105em;color:var(--foam) }
 #liveWord::before { content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:7px;vertical-align:1px;background:currentColor }
+.source { min-width:0 }
+#liveWord.own { letter-spacing:0;font-size:13px;font-weight:620;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+#liveWord.own::before { display:none }
 .player:has(#modeChip:not([hidden])) #liveWord { color:var(--sun) }
 .player:has(#modeChip:not([hidden])) #skipBtn,
 .player:has(#modeChip:not([hidden])) #liveWord::before { display:none }
@@ -202,6 +213,14 @@ body:is(.immersive,.steering) :is(.shell,#rising) { visibility:hidden }
 #skipBtn[aria-label^="Vote"] #skipLabel { position:absolute;top:calc(50% + 14px) }
 
 .devices,.outputs { display:contents }
+/* A phone has volume keys. That space starts a station instead. */
+@media(max-width:719px) {
+  .song-tools { display:contents!important }
+  #lyricsBtn { grid-area:words;justify-self:start }
+  #npStation { grid-area:level;justify-self:end }
+  .player .level { display:none }
+}
+@media(max-width:350px) { #npStation { min-width:44px } #npStation span { display:none } }
 #send { display:none }
 .song-tools { grid-area:words;justify-self:start;display:flex;gap:2px;align-items:center }
 #lyricsBtn,#castBtn,#npStation {
@@ -266,7 +285,7 @@ body:is(.immersive,.steering) :is(.shell,#rising) { visibility:hidden }
 #jamToast { font:550 14px/1.4 var(--font)!important;border:0!important }
 body:has(.reading-pane:not([hidden])) #jamToast { top:var(--mast)!important }
 </style>
-<link rel="stylesheet" href="/player.css?v=27">
+<link rel="stylesheet" href="/player.css?v=28">
 <link rel="stylesheet" href="/library.css">
 <link rel="stylesheet" href="/crowd.css">
 <!-- radio modules -->
@@ -306,7 +325,11 @@ body:has(.reading-pane:not([hidden])) #jamToast { top:var(--mast)!important }
     <button type="button" id="tune" aria-describedby="airTitle">
       <span class="listen"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" stroke="none" d="M4 2.8q0-1.2 1.1-.6L17 9.3q1 .7 0 1.4L5.1 17.8Q4 18.4 4 17.2Z"/></svg>Listen live</span>
     </button>
-    <button type="button" id="resumeSession" class="offline" hidden></button>
+    <button type="button" id="resumeSession" hidden></button>
+    <form id="openingWords" class="words" data-service>
+      <input type="text" placeholder="Or name an artist, song or mood" aria-label="Start your own station from an artist, song or mood" autocomplete="off" enterkeyhint="go" maxlength="1000">
+      <button aria-label="Start this station"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#chevron"/></svg></button>
+    </form>
     <a class="offline" href="/downloads.html" data-service>Offline player</a>
   </div>
 </section>
@@ -327,7 +350,7 @@ body:has(.reading-pane:not([hidden])) #jamToast { top:var(--mast)!important }
     <nav aria-label="Discover music">
       <button id="archiveBtn" type="button" data-tab="live" aria-controls="console" aria-expanded="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M7.7 7.7a6 6 0 0 0 0 8.6m8.6 0a6 6 0 0 0 0-8.6M4.6 4.6a10.5 10.5 0 0 0 0 14.8m14.8 0a10.5 10.5 0 0 0 0-14.8"/></svg>
-        Station
+        Stations
       </button>
       <button id="consoleTab" type="button" data-tab="history" aria-controls="console" aria-expanded="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v16M8 4v16M13 5l5-1 3 15-5 1zM15.7 14l4.1-.8"/></svg>
@@ -378,7 +401,7 @@ body:has(.reading-pane:not([hidden])) #jamToast { top:var(--mast)!important }
           <span id="lyrNext" dir="auto" hidden></span>
         </span>
       </button>
-      <button id="npStation" type="button" title="Make a personal station from this song. The live station doesn’t change." hidden>
+      <button id="npStation" type="button" title="Start your own station from this song. The music keeps playing." hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M7.7 7.7a6 6 0 0 0 0 8.6m8.6 0a6 6 0 0 0 0-8.6M4.6 4.6a10.5 10.5 0 0 0 0 14.8m14.8 0a10.5 10.5 0 0 0 0-14.8"/></svg>
         <span>Start a station</span>
       </button>
@@ -402,11 +425,23 @@ body:has(.reading-pane:not([hidden])) #jamToast { top:var(--mast)!important }
   <div id="scrim" hidden></div>
   <aside id="console" class="reading-pane" aria-labelledby="panelName" hidden>
     <div class="reading-head">
-      <button id="panelBack" type="button" aria-label="Back to Station" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arrowBack"/></svg></button>
-      <h2 id="panelName" tabindex="-1">Station</h2>
+      <button id="panelBack" type="button" aria-label="Back to Stations" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arrowBack"/></svg></button>
+      <h2 id="panelName" tabindex="-1">Stations</h2>
       <button id="consoleClose" class="close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#xMark"/></svg></button>
     </div>
     <section data-view="live" hidden>
+      <div data-service>
+        <form id="stationWords" class="words">
+          <input type="text" placeholder="Artist, song or mood" aria-label="Start a station from an artist, song or mood" autocomplete="off" enterkeyhint="go" maxlength="1000">
+          <button aria-label="Start this station"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#chevron"/></svg></button>
+        </form>
+        <div id="wordsMore" hidden><button type="button" id="oneSong">Make just one song instead</button></div>
+      </div>
+      <ul id="stationList" data-service></ul>
+      <p id="studioSentence" class="fine" role="status"></p>
+      <div id="stationQueue"></div>
+      <div id="madeForYou" class="section" hidden><h3>Liked, from your stations</h3><ul></ul></div>
+      <div id="liveRadio">
       <div class="pair">
         <h3 id="stationAiring">On air</h3>
         <button id="roomCount" type="button" aria-haspopup="dialog" data-service hidden></button>
@@ -419,13 +454,9 @@ body:has(.reading-pane:not([hidden])) #jamToast { top:var(--mast)!important }
         <button id="momentRail" type="button" aria-label="Reactions along this song" aria-haspopup="dialog" hidden></button>
       </div>
       <div class="section" data-service>
-        <h3>Station sound</h3>
+        <h3>Live radio’s sound</h3>
         <p id="stationSound"></p>
         <button class="primary" id="requestBtn" type="button" data-tab="request">Request a sound</button>
-        <a id="myStations" class="row-link" hidden href="/studio/listen.html">
-          <span>My stations<small>Make songs and listen in your private room</small></span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#chevron"/></svg>
-        </a>
       </div>
       <div class="section" id="privateQueue" hidden>
         <div class="pair"><h3 id="privateHead" tabindex="-1">Your queue</h3>
@@ -447,6 +478,7 @@ body:has(.reading-pane:not([hidden])) #jamToast { top:var(--mast)!important }
         <div class="pair"><h3>Studio</h3><a href="/studio/" target="_blank" rel="noopener">Inside the studio</a></div>
         <div id="studio" class="studio"></div>
         <details><summary>Station activity</summary><div id="feed"></div></details>
+      </div>
       </div>
     </section>
 
@@ -581,7 +613,7 @@ body:has(.reading-pane:not([hidden])) #jamToast { top:var(--mast)!important }
       <div class="actions">
         <button id="sheetSave" type="button" class="primary" hidden>Save</button>
         <button id="sheetShare" type="button" class="quiet" data-service hidden>Share song</button>
-        <button id="sheetMore" type="button" class="quiet" data-service hidden title="Make a personal station from this song. The live station doesn’t change.">Start a station</button>
+        <button id="sheetMore" type="button" class="quiet" data-service hidden title="Start your own station from this song. The music keeps playing.">Start a station</button>
       </div>
       <p id="sheetNote" dir="auto"></p>
       <details id="scoreNotes" hidden>
@@ -998,18 +1030,18 @@ function render(state) {
     $("npTitle").setAttribute("aria-label", "Song details · " + cur.title);
     $("airTitle").textContent = shared && !joined ? shared.title : cur.title;
     const cov = $("npCover");
-    if (cur.cover) { cov.src = "/cover/" + cur.id; cov.hidden = false; } else { cov.hidden = true; }
+    if (cur.cover) { cov.src = cur.station ? window.jamStations.coverUrl(cur) : "/cover/" + cur.id; cov.hidden = false; } else { cov.hidden = true; }
     updateLyrics();
     // like button
     const lb = $("likeBtn");
     lb.hidden = false;
     $("likeCount").textContent = (state.likes && state.likes[cur.id]) || "";
-    const isHeartShown=heartShown(cur.id);
+    const isHeartShown=cur.station ? !!window.jamStation?.isKept(cur) : heartShown(cur.id);
     lb.classList.toggle("liked",isHeartShown);
     lb.setAttribute("aria-pressed",String(isHeartShown));
     lb.setAttribute("aria-label",isHeartShown?"Unlike this song":"Like this song");
     lb.disabled = heartPending.has(cur.id);
-    lb.onclick = () => like(cur.id);
+    lb.onclick = () => cur.station ? window.jamHeart(cur) : like(cur.id);
   } else {
     $("npTitle").textContent = s.generating ? "Making the next song…" : "Waiting for the next song";
     $("npTitle").removeAttribute("aria-label");
@@ -1019,13 +1051,14 @@ function render(state) {
     $("npBar").style.width = "0%";
   }
 
-  $("modeChip").hidden = mode !== "archive";
-  $("send").hidden = !cur;
+  const own = !!window.jamStation?.active;
+  $("modeChip").hidden = mode !== "archive" || own;
+  $("send").hidden = !cur || !!cur.station;
   const privatePlay = mode === "archive";
   const immediate = (state.room?.needed ?? 1) <= 1;
-  const skipLabel = privatePlay ? "Go live" : immediate ? "Skip" : (state.room.voted ? "Voted " : "Vote ") + state.room.votes + "/" + state.room.needed;
+  const skipLabel = own ? "Skip" : privatePlay ? "Go live" : immediate ? "Skip" : (state.room.voted ? "Voted " : "Vote ") + state.room.votes + "/" + state.room.needed;
   $("skipLabel").textContent = skipLabel;
-  $("skipBtn").title = privatePlay ? "Return to live radio" : immediate ? (state.room?.listeners > 1 ? "Skip for everyone" : "Skip this song") : "Vote to skip for everyone";
+  $("skipBtn").title = own ? "Skip this song" : privatePlay ? "Return to live radio" : immediate ? (state.room?.listeners > 1 ? "Skip for everyone" : "Skip this song") : "Vote to skip for everyone";
   $("skipBtn").setAttribute("aria-label", $("skipBtn").title);
   const airing = state.current?.firstAir;
   $("stationAiring").textContent = stationAiring();
@@ -1036,6 +1069,7 @@ function render(state) {
   $("clearSound").hidden = !state.directive?.text;
   $("stationSound").textContent = state.directive?.text ? "Requested sound · "+state.directive.text : "Free play · The studio draws from the station collection.";
   $("toLive").hidden = !privatePlay;
+  $("liveRadio").hidden = own;
 
   const d = state.directive;
   const influence = $("influence");
@@ -1240,7 +1274,7 @@ const DETAIL_FIELDS = ["tags", "cover", "lyrics", "timings", "timingStats", "not
   "studioVersion", "vocalDirection", "route", "libraryTags", "libraryCatalogGenre", "templates", "references", "airedAt"];
 const catalogDetail = new Map(); // id -> one lookup, shared by repeats of the song; a failure is forgotten
 function fillDetail(t) {
-  if (!t?.partial || !/^[a-f0-9]{16}$/.test(t.id)) return;
+  if (!t?.partial || t.station || !/^[a-f0-9]{16}$/.test(t.id)) return;
   let lookup = catalogDetail.get(t.id);
   if (!lookup) {
     lookup = fetch("/api/library?ids=" + t.id, { cache: "no-store" })
@@ -1263,10 +1297,10 @@ function openDetail(t) {
   if (t.partial) fillDetail(t);
   const share = window.jamShareSong;
   $("sheetTrace").href = "/studio/?song="+encodeURIComponent(t.id);
-  $("sheetShare").hidden = typeof share !== "function" || !t.id;
+  $("sheetShare").hidden = typeof share !== "function" || !t.id || !!t.station;
   $("sheetShare").onclick = typeof share === "function" ? () => share(t) : null;
   const oops = $("oops");
-  oops.hidden = currentTrack()?.id !== t.id || (castSession && castKind==="tv");
+  oops.hidden = !!t.station || currentTrack()?.id !== t.id || (castSession && castKind==="tv");
   oops.disabled = false;
   oops.textContent = "Report an audio glitch";
   oops.onclick = async function markGlitch() {
@@ -1297,13 +1331,14 @@ function openDetail(t) {
   function describeSong() {
     const replay = mode === "archive" && currentTrack();
     const liveLabel = replay ? stationAiring() : "Live now";
+    if (t.station) return $("sheetMeta").textContent = "Made for " + (window.jamStation?.stations.find(s => s.id === t.station)?.name || "your station") + " · " + fmtDur(t.durationSec);
     const record = state?.history?.find(item => item.id === t.id) || t;
     const when = t.id === state?.current?.id ? liveLabel
       : Number.isFinite(record.airedAt) ? "aired " + fmtTime(record.airedAt)
       : state?.queue?.some(item => item.id === t.id) ? "in the queue"
       : record.airedAt === null ? "saved before airing" : "Air date unknown";
     $("sheetMeta").textContent =
-      ((replay && t.id === replay.id) ? "Private replay · " : "") + when + " · " + fmtDur(t.durationSec);
+      ((replay && t.id === replay.id) ? (window.jamStation?.name || "Private replay") + " · " : "") + when + " · " + fmtDur(t.durationSec);
   }
   describeSong();
   const tags = $("sheetTags");
@@ -1380,7 +1415,7 @@ function openDetail(t) {
   }
   openDetailId = t.id;
   const sc = $("sheetCover");
-  if (t.cover) { sc.src = "/cover/" + t.id; sc.hidden = false; } else { sc.hidden = true; }
+  if (t.cover) { sc.src = window.jamStations.coverUrl(t); sc.hidden = false; } else { sc.hidden = true; }
   window.jamPanels?.song(t, describeSong);
 }
 let openDetailId = null;
@@ -1605,6 +1640,7 @@ async function songEnded() {
   flushHeard();
   if (!audio.ended || !wantsAudio || sleeping() || output() !== audio) return;
   if (mode === "archive") {
+    if (window.jamStation?.ended()) return;
     if (privateNext(true)) return;
     if (window.jamLibrary?.next()) return; // a library that predates the queue
     // A saved replay can finish with no station. Probe without presence,
@@ -1616,6 +1652,7 @@ async function songEnded() {
     else { wantsAudio = false; engine.release("ended"); updatePlayBtn(); }
     return;
   }
+  if (window.jamStation?.ended()) return;
   if (startSuccessor()) { fetchState(); return; }
   // Only another airing can restart an ended file. Share the ordinary poll
   // while the station crosses the boundary, even if a reply is slow.
@@ -1632,9 +1669,11 @@ function updatePlayBtn() {
   b.setAttribute("aria-label",label);
   const premiere = state?.current?.firstAir === true;
   const muted = output() === audio && localMuted();
-  $("liveWord").title = mode==="archive" ? "Only you hear this replay" :
+  const own = globalThis.jamStation?.name;
+  $("liveWord").classList?.toggle("own", !!own);
+  $("liveWord").title = own ? "Only you hear this station" : mode==="archive" ? "Only you hear this replay" :
     premiere ? "First airing on the shared station" : "Everyone hears the same live song";
-  $("liveWord").textContent = mode==="archive" ? "PRIVATE REPLAY" : slept ? "SLEEP TIMER ENDED" :
+  $("liveWord").textContent = own ? own + (currentTrack()?.fresh ? " · New" : "") : mode==="archive" ? "PRIVATE REPLAY" : slept ? "SLEEP TIMER ENDED" :
     !muted && soundBlocked() && !audio.paused ? "TAP PLAY FOR SOUND" :
     (premiere ? "LIVE · PREMIERE" : muted ? "LIVE" : "LIVE RADIO") + (muted ? " · MUTED" : "");
   const note = playbackNote();
@@ -1752,7 +1791,7 @@ function playArchive(t, start = 0, entry = null, keepLost = false) {
   pendingSeek = start;
   if (!localMuted()) wakeSound();
   beginHeard(t, key);
-  engine.load({ key, url: "/audio/" + t.id + "?replay=1", why: "replay" });
+  engine.load({ key, url: t.station ? window.jamStations.audioUrl(t) : "/audio/" + t.id + "?replay=1", why: "replay" });
   if (t.partial) fillDetail(t);
   setMediaSession(t);
   castUI();
@@ -1760,6 +1799,19 @@ function playArchive(t, start = 0, entry = null, keepLost = false) {
   renderPrivateQueue();
   keepSession();
   return true;
+}
+// The live song that sounds now becomes the first song of a private queue.
+// The listener hears no gap: the same element keeps playing the same file.
+function keepSounding(entry) {
+  if (mode === "live") leaveRoom();
+  provisionalId = playingId = lost = backTrail = pendingSeek = null;
+  mode = "archive"; archiveTrack = entry.track; privateKey = entry.key;
+  engine.adopt(entry.key);
+  setMediaSession(entry.track);
+  castUI();
+  if (state) render(state);
+  renderPrivateQueue();
+  keepSession();
 }
 function playEntry(entry, start = 0, keepLost = false) {
   return entry ? playArchive(entry.track, start, entry, keepLost) : false;
@@ -1919,8 +1971,8 @@ function sessionActions() {
   if (sessionActions.last !== signature) { sessionActions.last = signature; systemSession.handlers(actions); }
 }
 function setMediaSession(t) {
-  systemSession.metadata({ title: t.title, artist: "Jellyfish Jam", album: mode === "archive" ? "Private replay" : "Live radio" }, [
-    { src: "/cover/" + t.id, sizes: "1024x1024", type: "image/png" },
+  systemSession.metadata({ title: t.title, artist: "Jellyfish Jam", album: window.jamStation?.name || (mode === "archive" ? "Private replay" : "Live radio") }, [
+    { src: t.station ? window.jamStations.coverUrl(t) || "/icon-512.png" : "/cover/" + t.id, sizes: "1024x1024", type: "image/png" },
     { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
     { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
   ]);
@@ -2145,15 +2197,17 @@ function renderPrivateQueue() {
   const view = privateQueue.view();
   const box = $("privateQueue");
   const waiting = !queuePlaying();
+  const own = !!view.context?.station;
   box.hidden = view.items.length < 1;
+  box.classList.toggle("own", own);
   $("shuffleBtn").setAttribute("aria-pressed", String(view.shuffle));
   $("repeatBtn").textContent = REPEAT_LABELS[view.repeat];
   $("repeatBtn").dataset.repeat = view.repeat;
   const songs = view.items.length === 1 ? "1 song" : view.items.length + " songs";
-  $("privateHead").textContent = waiting ? "Your queue · " + songs + " waiting"
+  $("privateHead").textContent = own ? "Up next" : waiting ? "Your queue · " + songs + " waiting"
     : view.context?.title ? "Your queue · " + view.context.title : "Your queue";
   $("queueStart").hidden = !waiting;
-  $("queueNote").textContent = waiting
+  $("queueNote").textContent = own ? (view.index + 1 < view.items.length ? "" : "Your next song is being made.") : waiting
     ? "Only you will hear these. The live station keeps playing until you start your queue."
     : "Only you hear these songs. The live station keeps playing.";
   const signature = view.revision + "|" + privateKey + "|" + waiting;
@@ -2162,13 +2216,19 @@ function renderPrivateQueue() {
   const list = $("privateList");
   list.replaceChildren();
   view.items.forEach(({ key, track }, i) => {
+    if (own && i <= view.index) return;
     const row = document.createElement("li");
     row.className = "queue-row" + (key === privateKey ? " current" : "");
     const song = document.createElement("button");
     song.type = "button"; song.className = "queue-song";
     song.innerHTML = "<span><b></b><small></small></span>";
     song.querySelector("b").textContent = track.title || "Untitled";
-    song.querySelector("small").textContent = key === privateKey ? "Playing" : i < view.index ? "Played" : "";
+    song.querySelector("small").textContent = key === privateKey ? "Playing" : i < view.index ? "Played" : own && track.fresh ? "New" : "";
+    if (own && track.cover) {
+      const art = document.createElement("img");
+      art.alt = ""; art.src = window.jamStations.coverUrl(track); art.onerror = () => art.remove();
+      song.prepend(art);
+    }
     if (key === privateKey) song.setAttribute("aria-current", "true");
     if (waiting) song.setAttribute("aria-label", "Start your queue at " + (track.title || "this song"));
     song.onclick = () => { if (key !== privateKey) startPrivateQueue(key); };
@@ -2187,7 +2247,7 @@ function renderPrivateQueue() {
       remove.type = "button"; remove.className = "quiet"; remove.textContent = "Remove";
       remove.setAttribute("aria-label", "Remove " + (track.title || "song") + " from your queue");
       remove.onclick = () => { privateQueue.remove(key); renderPrivateQueue(); sessionActions(); keepSession(); };
-      row.append(up, remove);
+      if (own) row.append(remove); else row.append(up, remove);
     }
     list.append(row);
   });
@@ -2197,14 +2257,12 @@ function renderPrivateQueue() {
 function showStationEntry() {
   const track = currentTrack();
   let ok = false;
-  try { ok = !!track && !!window.jamLibrary?.canStartStation?.(track); } catch { ok = false; }
+  try { ok = !!track && !window.jamStation?.active && !!window.jamLibrary?.canStartStation?.(track); } catch { ok = false; }
   $("npStation").hidden = !ok;
 }
 $("npStation").onclick = () => {
   const track = currentTrack();
-  if (!track || !window.jamLibrary?.startStation) return;
-  setConsole(true, false, "history");
-  window.jamLibrary.startStation(track, { from: "now-playing" });
+  if (track) window.jamLibrary?.startStation?.(track);
 };
 
 /* ------------------------------------------------------------ restore after a restart */
@@ -2230,6 +2288,9 @@ function compactTrack(t) {
 }
 function saveSession() {
   if (!sessionOwned) return false;
+  const station = window.jamStation?.snapshot();
+  if (station && archiveTrack) return PB.writeSession(sessionStorageArea, SESSION_KEY, { mode: "station", station, position: placeNow(),
+    track: { ...compactTrack(archiveTrack), ...(archiveTrack.station ? { station: archiveTrack.station } : {}) } });
   if (!privateQueue.length) return PB.writeSession(sessionStorageArea, SESSION_KEY, { mode: "live", position: 0 });
   const queue = privateQueue.snapshot();
   if (!queue.seq.every(e => publicTrack(e.track))) return false;
@@ -2267,6 +2328,17 @@ if (savedSession?.mode === "private") {
       $("playBtn").focus({ preventScroll: true });
     };
   }
+}
+if (savedSession?.mode === "station" && savedSession.station?.id && savedSession.track?.id) {
+  $("resumeSession").textContent = "Play " + String(savedSession.station.name).slice(0, 80);
+  $("resumeSession").hidden = false;
+  $("resumeSession").onclick = () => {
+    $("resumeSession").hidden = true;
+    joined = sessionOwned = true;
+    $("tune").style.display = "none";
+    window.jamStation.resume(savedSession);
+    $("playBtn").focus({ preventScroll: true });
+  };
 }
 window.addEventListener("pagehide", () => { flushHeard(); saveSession(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) { flushHeard(); saveSession(); } });
@@ -2538,7 +2610,7 @@ async function castLoadCurrent(force) {
   }
 }
 let toastTimer = 0;
-function jamToast(msg) {
+function jamToast(msg, action) {
   let el = $("jamToast");
   if (!el) {
     el = document.createElement("div");
@@ -2550,9 +2622,17 @@ function jamToast(msg) {
     document.body.appendChild(el);
   }
   el.textContent = msg;
+  el.style.pointerEvents = action ? "auto" : "none";
+  if (action) {
+    const button = document.createElement("button");
+    button.type = "button"; button.textContent = action.label;
+    button.style.cssText = "min-height:44px;margin:-10px -8px -10px 10px;padding:0 10px;color:var(--foam)";
+    button.onclick = () => { el.hidden = true; action.run(); };
+    el.append(button);
+  }
   el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, 4200);
+  toastTimer = setTimeout(() => { el.hidden = true; }, action ? 7000 : 4200);
 }
 
 function readyCast(){
@@ -2562,6 +2642,7 @@ window.addEventListener("jam:cast-ready",readyCast);
 window.addEventListener("load",readyCast,{once:true});
 window.__castState=()=>({sdk:!!window.cast?.framework,session:!!castSession,kind:castKind,loading:!!castPending,playing:!!castCtrl && receiverState()==="PLAYING"});
 function chooseCast(kind) {
+  if (window.jamStation?.active) return jamToast("Casting plays live radio. Your own stations stay on this device for now.");
   if (!castSession && kind==="tv" && !$("airTV").hidden) { stopCast(); return; }
   if (castSession) {
     if (castKind === kind) { stopCast(castPending ? "Connection canceled" : undefined); return; }
@@ -2694,6 +2775,7 @@ let skipPending=false;
 $("panelSkip").onclick = () => $("skipBtn").click();
 $("skipBtn").onclick = async () => {
   if(skipPending)return;
+  if (globalThis.jamStation?.skip()) return;
   if (mode === "archive") { goLive(); return; }
   if (!state?.current || !state.queue.length) return jamToast("No next song is ready yet.");
   if (!listeningLive()) return jamToast("Listen live to skip.");
@@ -2908,7 +2990,9 @@ const linkedHearts=(async()=>{
 })().catch(()=>false);
 function like(id){return window.jamHeart({id}, !liked.has(id));}
 window.jamReplay=(track,start=0)=>{setConsole(false);return playArchive(track,start);};
-window.jamHeart=async function({id},on){
+window.jamHeart=async function(track,on){
+  if (track.station) return window.jamStation.heart(track,on).then(()=>true,error=>{ jamToast(error.message); return false; });
+  const {id}=track;
   if(heartPending.has(id))return false;
   const requestState=state, stateVersion=requestState?.serverNow;
   heartPending.set(id,on);
@@ -2999,19 +3083,6 @@ async function tuneStation(text) {
 }
 
 /* ------------------------------------------------------------ media session (real player behaviour) */
-function setMediaSession(t) {
-  if (!("mediaSession" in navigator) || !window.MediaMetadata) return;
-  navigator.mediaSession.metadata = new MediaMetadata({
-    title: t.title,
-    artist: "Jellyfish Jam — vivid.fish live radio",
-    album: "Jellyfish Jam",
-    artwork: [
-      { src: "/cover/" + t.id, sizes: "1024x1024", type: "image/png" },
-      { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
-      { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
-    ],
-  });
-}
 if ("mediaSession" in navigator) {
   const ms = navigator.mediaSession;
   for(const [action,handler] of Object.entries({
@@ -3158,8 +3229,10 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js", {up
 <div id="rising" aria-hidden="true"></div>
 <script src="/downloads.js"></script>
 <script src="/collection.js"></script>
+<script src="/stations.js"></script>
 <script src="/library.js"></script>
 <script src="/listener.js"></script>
+<script src="/station-panel.js"></script>
 <script src="/answer.js?v=55"></script>
 <script>
 // A reaction sound uses its own small context. The music never enters it.

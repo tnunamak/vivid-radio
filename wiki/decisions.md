@@ -141,3 +141,11 @@ Decided 2026-12-19 · Stands
 Each browser can open its own private room when its listener confirms a station. A room's requests, history and recordings stay out of the public station and out of every other room. Nobody joins another browser's room, and a room never reads the owner's collection. The owner's paired collection stays apart and takes precedence in the browser that holds it. Public and private work still take turns in the same studio. This remains an exception to [one stream for everyone](#1-one-stream-for-everyone). The owner published it in the signed release dd278a8, whose message reads:
 
 > "They can also make playlists, download public recordings for offline listening and start a private station from a sound they like." — release dd278a8, 2026-12-19
+
+## 20. Stations are part of the player and share the studio
+
+Decided 2026-12-21 · Stands
+
+A personal station plays in the main player, open to every listener, with no separate page or access link. There is no fixed number of stations. The studio shares new songs between everyone listening, and the library fills the rest with songs that suit each station and that its listener has not heard. A room's requests and recordings stay private, as [decision 19](#19-any-listener-can-have-a-private-room) says.
+
+> "I don't want it admin gated get it into the product in the very most ideally designed way as if Spotify or apple or YouTube were building this in their own self hosted product variant or something, and make it properly adaptive." — Tim, 2026-12-21

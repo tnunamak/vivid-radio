@@ -70,7 +70,7 @@ function installPrivate(app, dir, stations) {
       'X-Content-Type-Options':'nosniff'});
     if (!['HEAD','GET'].includes(req.method) && (req.get('X-Jam-Private') !== '1' ||
         !req.is('application/json') || (req.get('Sec-Fetch-Site') && req.get('Sec-Fetch-Site')!=='same-origin'))) {
-      return res.sendStatus(403);
+      return res.status(403).json({error:'This request could not be opened.'});
     }
     next();
   });
@@ -93,24 +93,22 @@ function installPrivate(app, dir, stations) {
   }
   app.get('/admin',(_req,res)=>{
     res.set({'Cache-Control':'private, no-store','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'});
-    res.sendFile(path.join(__dirname,'public/studio/admin.html'));
+    res.redirect(302,'/#stations');
   });
   api.post('/browser',(req,res)=>{
     if (!room(req)) res.cookie(browser,random(),{...opts,maxAge:lifetime});
     res.sendStatus(204);
   });
-  app.get('/studio/listen.html',(req,res,next)=>{
+  app.get('/studio/listen.html',(_req,res)=>{
     res.set({'Cache-Control':'private, no-store','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'});
-    const current = room(req);
-    if (!current) return res.redirect('/');
-    if (current !== 'owner') res.cookie(browser,getCookie(req,browser),{...opts,maxAge:lifetime});
-    next();
+    res.redirect(302,'/#stations');
   });
   api.use((req,res,next) => {
     req.room = room(req);
     if (!req.room) {
+      if (req.path==='/' && ['GET','HEAD','POST'].includes(req.method)) return next();
       if (req.path==='/access' && req.method==='GET') return res.json({paired:false});
-      return res.sendStatus(403);
+      return res.status(403).json({error:'Open a personal station first.'});
     }
     next();
   });
@@ -121,29 +119,43 @@ function installPrivate(app, dir, stations) {
     res.clearCookie(cookie,opts).sendStatus(204);
   });
   api.get('/',(req,res)=>{
-    const data=stations.snapshot(req.room);
+    const data=stations.snapshot(req.room??null);
+    if (!req.room) return res.json(data);
     res.set('X-Jam-Room',stamp(req.room)).json({...data,browserRoom:req.room!=='owner'});
   });
   function sameRoom(req,res,next) {
-    const draft = req.get('X-Jam-Room');
-    if ((req.body?.from !== undefined || draft !== undefined) && draft !== stamp(req.room))
-      return res.status(412).json({error:'Open the request again in the current private room.'});
+    const draft=req.get('X-Jam-Room');
+    const privateReference=Array.isArray(req.body?.from) && req.body.from.some(ref=>ref?.station!==undefined);
+    if ((privateReference || draft!==undefined) && (!req.room || draft!==stamp(req.room)))
+      return res.status(412).json({error:'Open the request again before using that recording.'});
     next();
   }
-  api.post('/',sameRoom,(req,res)=>res.status(201).json(stations.create(req.body,req.room)));
-  api.post('/:id/presence',(req,res)=>{ stations.presence(req.params.id,req.room); res.sendStatus(204); });
-  api.post('/:id',sameRoom,(req,res)=>{ stations.retune(req.params.id,req.body,req.room); res.sendStatus(204); });
-  api.delete('/:id',(req,res)=>{ stations.remove(req.params.id,req.room); res.sendStatus(204); });
+  api.post('/',sameRoom,(req,res)=>{
+    if(req.room) return res.status(201).set('X-Jam-Room',stamp(req.room)).json(stations.create(req.body,req.room));
+    const key=random(), opened=digest(key);
+    const result=stations.create(req.body,opened);
+    res.cookie(browser,key,{...opts,maxAge:lifetime}).set('X-Jam-Room',stamp(opened)).status(201).json(result);
+  });
+  api.post('/:id/presence',(req,res)=>{
+    const result=stations.presence(req.params.id,req.room,req.body||{});
+    if(!result) return res.status(404).json({error:'This station is not available.'});
+    res.json(result);
+  });
+  api.post('/:id/keep',(req,res)=>{stations.keep(req.params.id,req.body,req.room);res.sendStatus(204);});
+  api.post('/:id',sameRoom,(req,res)=>res.json(stations.retune(req.params.id,req.body,req.room)));
+  api.delete('/:id',(req,res)=>{stations.remove(req.params.id,req.room);res.sendStatus(204);});
   for (const type of ['cover','audio']) api.get('/:id/'+type+'/:track',(req,res)=>{
     const file = stations.file(req.params.id,req.params.track,type,req.room);
-    if (!file) return res.sendStatus(404);
+    if (!file) return res.status(404).json({error:'This recording is not available.'});
     res.sendFile(file,{cacheControl:false,lastModified:false,acceptRanges:true});
   });
   api.use((err,req,res,next)=>{
     if (res.headersSent) return next(err);
-    const status = [400,404,409,413,416].includes(err.status) ? err.status : 500;
-    res.status(status).json({error:status===409?'Station limit reached. Remove one to make room.':
-      status===400?'Check the name and request.':'Private station unavailable.'});
+    const status=[400,403,404,409,412,413,416,429].includes(err.status)?err.status:500;
+    const message=status===413?'That request is too long.':
+      status===400 && err.type?'Check the name and request.':
+        status===500?'This station is not available right now.':err.message;
+    res.status(status).json({error:message});
   });
   app.use('/api/private',api);
 }

@@ -27,7 +27,6 @@ export const legacy = {
   'docs/studio.md': 'living',
   'docs/studio-programming.md': 'living',
   'docs/songwriter.md': 'living',
-  'docs/private-stations.md': 'living',
   'docs/tv.md': 'living',
   'design-dot.md': 'record',
   'design-muse.md': 'record',

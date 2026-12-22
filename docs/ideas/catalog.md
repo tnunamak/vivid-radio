@@ -539,7 +539,7 @@ Counts: 32 open, 3 deferred, 13 partial, 1 unknown, 24 shipped, 0 rejected or su
 - **No incognito launches for ordinary users** — Tim does not want any user to be able to start incognito stations; for now, access depends on knowing the URL. _open · Tim · ex363_
 - **Keep the Chinese-language station content and add personal listening** — Tim does not want to remove content some listeners like, and he wants to hear his own music too. _open · Tim · ex363_
 - **Spotify-style listener profiles** — The agent's summary of Tim's earlier words said these could come later; no reason is recorded. _deferred · agent · ex2_
-- **Public joins, per-person accounts or anonymous sessions** — Rejected: this is one owner's private collection, so there are no public joins, per-person accounts or anonymous sessions. _rejected · doc · docs/private-stations.md, Access and storage_
+- **Public joins, per-person accounts or anonymous sessions** — Rejected: this is one owner's private collection, so there are no public joins, per-person accounts or anonymous sessions. _rejected · doc · wiki/system.md, Starting from a sound_
 - **Spotify and YouTube Music links for real references** — Tim suggested links for real songs and artists and said it could wait; the ex179 reply reports Spotify and YouTube Music reference searches in song details. _shipped · Tim · ex174, ex179_
 
 ## Station tuning and listener requests
@@ -661,7 +661,7 @@ Rows in: 129 · rows out: 102 · open 42 · partial 10 · unknown 6 · rejected 
 - **Start a station from a song, artist or playlist** — Start a station from a song, artist, mashup or playlist, as in Spotify and YouTube Music radio. Not reported as built. _open · Tim · ex160_
 - **Experimental station changes stay private** — Station changes under experiment stay out of the public station. No decision on whether or when to ship them is recorded. _open · agent · ex336_
 - **Personal mix from the library** — A Mix toggle plays the next song in the current list privately; replays are marked "Private, only you". _shipped · agent · ex67, ex68, ex70_
-- **Private stations and singles** — A private station keeps making songs while you listen: a one-time link pairs your browser, a request finishes even if you leave, and going back to shared radio rejoins the public broadcast. Linked from the Play and learn row. _shipped · doc · vision.md, private-stations.md My stations_
+- **Private stations and singles** — Type an artist, a song or a mood, or tap Start a station on anything playing. The station keeps making songs while you listen, and Go live rejoins the public broadcast. _shipped · doc · wiki/product.md Your stations_
 
 ### Writing, casting and occasion requests
 
@@ -1022,7 +1022,7 @@ Whole area (217 input rows, 188 output rows): open 84 · deferred 11 · partial 
 
 ### Lyric timing and karaoke display
 
-- **Private playback with synchronised lyrics** — Private playback has no synchronised lyrics yet. _open · doc · docs/private-stations.md (Production)_
+- **Private playback with synchronised lyrics** — Private playback has no synchronised lyrics yet. _open · doc · wiki/system.md, Starting from a sound_
 - **Karaoke sweep in the track tint** — The current lyric is swept word by word. The sweep is shipped; the tint is not confirmed. _partial · doc · design-muse.md §3_
 - **Lyric ledge with "Not synced yet" label** — The ledge shows the current line and its neighbours, and highlights words only where timing exists. Without timing it should say "Not synced yet" and show the full text. The label is not confirmed. _partial · doc · design-dot.md (Where everything lives)_
 - **Karaoke lyrics with word timing** — Tim asked for word-by-word timing from speech-to-text timestamps. Audio is sliced and transcribed, written lines are aligned to the sung segments, and the plate shows the current line live. _shipped · doc · thread 1 pos 868, PRD Round 4_
@@ -1374,7 +1374,7 @@ Whole area (217 input rows, 188 output rows): open 84 · deferred 11 · partial 
 
 ### Studio pipeline, throughput and economics
 
-- **Throughput bound: delivered seconds per active second** — Tracks production throughput against listening: how fast songs are made compared with how fast they play. An hour of studio work that yields 66 minutes of usable songs gives a bound; measure from arbitrary join points, through a full rotation and a return, across retunes and fallbacks. The next capacity check is delivered seconds per active second and replay frequency with both sides active. _open · doc · ex143, docs vision.md (Where the limit comes from), docs private-stations.md (Production)_
+- **Throughput bound: delivered seconds per active second** — Tracks production throughput against listening: how fast songs are made compared with how fast they play. An hour of studio work that yields 66 minutes of usable songs gives a bound; measure from arbitrary join points, through a full rotation and a return, across retunes and fallbacks. The next capacity check is delivered seconds per active second and replay frequency with both sides active. _open · doc · ex143, docs vision.md (Where the limit comes from), wiki/system.md_
 - **Change-cost baseline and break-even estimate, measured through matched trials** — The plan promised a measured baseline of development cost, but none was recorded, and the audit found no evidence of actual savings or break-even. Matched trials were proposed to measure it. _open · agent · ex118, ex122_
 - **Observability: every attempt, rejection, delay and airing** — Private studio records link decisions, attempts, revisions and recordings, but the journal ends at queue admission today. Planned: join by attempt, track and airing to compute duplicate title concepts, hook reuse, retries, stage latency, fresh playable seconds per active second, skip losses and archive share. Export aggregates only. _open · doc · ex181, ex185, docs studio-programming (Parallel work)_
 - **Add on-air, skip, loop and active-interval events to the journal** — Needed before claiming exact historical latency or reserve share. _open · doc · docs studio-programming (Parallel work)_
@@ -1622,10 +1622,10 @@ Whole area (217 input rows, 188 output rows): open 84 · deferred 11 · partial 
 
 ### Private stations
 
-- **Pairing link through scripts/pair-studio.sh** — The link lasts 15 minutes and pairs a browser for 30 days. Lock revokes access and does not erase songs. _shipped · doc · docs/private-stations.md, Access and storage_
-- **Private station item limit set by JAM_PRIVATE_LIMIT** — The saved item limit is six, including singles, and can be set from 1 to 24. _shipped · doc · docs/private-stations.md, Production_
-- **Presence expires after 45 seconds for private browsers** — A browser that stops sending presence expires after 45 seconds. Queued work rechecks presence before it starts. _shipped · doc · docs/private-stations.md, Production_
-- **Shared and private work in one FIFO recorder** — Each side may have one recording outstanding. Covers arrive asynchronously. _shipped · doc · docs/private-stations.md, Production_
+- **Pairing link through scripts/pair-studio.sh** — The link lasts 15 minutes and pairs a browser for 30 days. Lock revokes access and does not erase songs. _shipped · doc · wiki/system.md, Starting from a sound_
+- **Private station item limit set by JAM_PRIVATE_LIMIT** — The saved item limit is six, including singles, and can be set from 1 to 24. _shipped · doc · wiki/system.md, Starting from a sound_
+- **Presence expires after 45 seconds for private browsers** — A browser that stops sending presence expires after 45 seconds. Queued work rechecks presence before it starts. _shipped · doc · wiki/system.md, Starting from a sound_
+- **Shared and private work in one FIFO recorder** — Each side may have one recording outstanding. Covers arrive asynchronously. _shipped · doc · wiki/system.md, Starting from a sound_
 
 ### Replay, determinism and checkpoints
 

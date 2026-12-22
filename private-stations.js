@@ -1,295 +1,315 @@
-// Private stations have their own clocks and media trees. They never enter the
-// shared state, queue, or archive.
+// Private media and listening history never enter the public station or catalog.
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { soundSeed } = require("./sound-seed");
+const { metaWords, metaSignature } = require("./library-match");
+const { createRenderLane } = require("./render-lane");
 
 const ID = /^[a-f0-9]{16}$/;
-const MAX_NAME = 80;
-const MAX_TEXT = 1_000;
-const MAX_TRACKS = 24;
-const ACTIVE_MS = 45_000;
-const HEARTBEAT_MS = 1_000;
-const MAX_ATTEMPTS = 3;
-const RECENT_FIELDS = ["route", "tuningAt", "sound", "family", "caption", "intent", "studioVersion", "writerModel"];
+const MAX_NAME = 80, MAX_TEXT = 1000, MAX_TRACKS = 24, MAX_SAVED = 200;
+const ACTIVE_MS = 45_000, MAX_HEARD = 3000, MAX_ATTEMPTS = 3;
+const RECENT_FIELDS = ["route","tuningAt","sound","family","caption","intent","studioVersion","writerModel","tags"];
+const heardKey = (id,station) => (station || "") + "/" + id;
+const problem = (status,message) => Object.assign(new Error(message),{status});
 
-function problem(status, message) {
-  const error = new Error(message);
-  error.status = status;
-  return error;
+function near(a,b) {
+  if(!a || !b) return false;
+  if(a.signature && a.signature===b.signature) return true;
+  const x=metaWords(a.track.caption), y=metaWords(b.track.caption);
+  if(x.size<6 || y.size<6) return false;
+  let common=0;
+  for(const w of x) if(y.has(w)) common++;
+  return common/(x.size+y.size-common)>=.82;
 }
 
-function createStations({ dir, limit, produce, publicTrack = () => null, now = Date.now }) {
-  if (typeof dir !== "string" || !dir || typeof produce !== "function") throw new TypeError("dir and produce are required");
-  if (!Number.isInteger(limit) || limit < 1) throw new TypeError("limit must be a positive integer");
+function programme(privateRows, libraryRows, heard, playing, limit=3, playable=()=>true) {
+  const privateNow=privateRows.filter(row=>row.current);
+  const unseen=row=>!row.track.heardAt && !heard.has(row.key);
+  const oldest=(a,b)=>(heard.get(a.key)??a.track.heardAt??0)-(heard.get(b.key)??b.track.heardAt??0);
+  const eligible = [
+    ...privateNow.filter(unseen), ...libraryRows.filter(unseen),
+    ...privateNow.filter(row=>!unseen(row)).sort(oldest),
+    ...libraryRows.filter(row=>!unseen(row)).sort(oldest),
+  ].filter(row=>row.key!==playing?.key);
+  const result=[], used=new Set(), missing=new Set();
+  const available=row=>{
+    if(!row.library) return true;
+    if(missing.has(row.key)) return false;
+    if(playable(row.track)) return true;
+    missing.add(row.key);return false;
+  };
+  // Never the same sound twice in a row if anything else suits, but a similar
+  // song nobody has heard still beats a repeat, and either beats silence.
+  const pick=rows=>rows.find(row=>(!row.library || !near(row,prior)) && available(row)) || rows.find(available);
+  let prior=playing;
+  while(result.length<limit) {
+    const left=eligible.filter(row=>!used.has(row.key));
+    const row=pick(left.filter(unseen)) || pick(left.filter(row=>!unseen(row)));
+    if(!row) break;
+    used.add(row.key);
+    result.push(row);
+    prior=row;
+  }
+  return result;
+}
 
-  const root = path.resolve(dir);
-  const mediaRoot = path.join(root, "private-stations");
-  const stateFile = path.join(root, "private-stations.json");
-  fs.mkdirSync(mediaRoot, { recursive: true, mode: 0o700 });
-  try { fs.chmodSync(root, 0o700); } catch {}
-  try { fs.chmodSync(mediaRoot, 0o700); } catch {}
+function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playable=()=>true,
+  live=()=>false,lane=createRenderLane(),maxBytes=10*1024**3,maxStations=2000,now=Date.now,timers=true}) {
+  if(!dir || typeof produce!=="function") throw new TypeError("dir and produce are required");
+  const root=path.resolve(dir), mediaRoot=path.join(root,"private-stations");
+  const stateFile=path.join(root,"private-stations.json");
+  const budget=Number.isFinite(maxBytes) && maxBytes>=0 ? maxBytes : 10*1024**3;
+  fs.mkdirSync(mediaRoot,{recursive:true,mode:0o700});
+  try { fs.chmodSync(root,0o700); fs.chmodSync(mediaRoot,0o700); } catch {}
+  const stations=new Map(), rooms=new Map(), jobs=new Set();
+  let serial=0,closed=false,kick=null;
+  function browser(room) {
+    if(!rooms.has(room)) rooms.set(room,{heard:new Map(),presence:null,joined:0,station:null,playing:null});
+    return rooms.get(room);
+  }
+  function validTrack(t) {
+    return t && ID.test(t.id) && typeof t.title==="string" && Number.isFinite(t.duration) &&
+      t.duration>0 && t.duration<=3600 && typeof t.cover==="boolean" && typeof t.lyrics==="string";
+  }
+  if(fs.existsSync(stateFile)) {
+    const doc=JSON.parse(fs.readFileSync(stateFile,"utf8"));
+    if(doc?.version!==1 || !Array.isArray(doc.stations)) throw Error("Invalid private station state");
+    for(const row of doc.stations) {
+      if(!row || !ID.test(row.id) || stations.has(row.id) || typeof row.name!=="string" ||
+        typeof row.text!=="string" || !["station","song"].includes(row.kind) || !Array.isArray(row.tracks)) continue;
+      const room=typeof row.room==="string" ? row.room : "owner";
+      stations.set(row.id,{id:row.id,room,name:row.name.slice(0,MAX_NAME),text:row.text.slice(0,MAX_TEXT),
+        kind:row.kind,seed:row.seed,sound:row.sound,at:Number(row.at)||now(),touched:Number(row.touched)||now(),
+        revision:Number(row.revision)||0,tracks:row.tracks.filter(validTrack),job:null,
+        attempts:row.kind==="song" && !row.tracks.length ? Number(row.attempts)||0 : 0,
+        nextDue:0,jobStage:"",gone:row.gone===true});
+      browser(room);
+    }
+    for(const row of Array.isArray(doc.heard) ? doc.heard : []) {
+      const state=rooms.get(row?.room);
+      if(!state || !Array.isArray(row.entries)) continue;
+      state.heard=new Map(row.entries.slice(-MAX_HEARD).filter(entry=>Array.isArray(entry) &&
+        /^(?:[a-f0-9]{16})?\/[a-f0-9]{16}$/.test(entry[0]) && Number.isFinite(entry[1])));
+    }
+  }
 
   function save() {
-    fs.mkdirSync(root, { recursive: true, mode: 0o700 });
-    const tmp = `${stateFile}.${process.pid}.${crypto.randomBytes(5).toString("hex")}.tmp`;
-    const body = JSON.stringify({ version: 1, stations: [...stations.values()].map(persisted) });
-    fs.writeFileSync(tmp, body, { mode: 0o600, flag: "wx" });
-    try { fs.renameSync(tmp, stateFile); }
-    catch (error) { try { fs.rmSync(tmp, { force: true }); } catch {} throw error; }
+    const tmp=stateFile+"."+process.pid+"."+crypto.randomBytes(5).toString("hex")+".tmp";
+    const body=JSON.stringify({version:1,stations:[...stations.values()].map(s=>({
+      id:s.id,room:s.room,name:s.name,text:s.text,kind:s.kind,at:s.at,touched:s.touched,
+      seed:s.seed,sound:s.sound,revision:s.revision,attempts:s.attempts,nextDue:s.nextDue,...(s.gone?{gone:true}:{}),
+      tracks:s.tracks.filter(validTrack),
+    })),heard:[...rooms].filter(([,r])=>r.heard.size)
+      .map(([room,r])=>({room,entries:[...r.heard]}))});
+    try {fs.writeFileSync(tmp,body,{mode:0o600,flag:"wx"});fs.renameSync(tmp,stateFile);}
+    catch(error) {try{fs.rmSync(tmp,{force:true});}catch{}throw error;}
   }
 
-  function validTrack(t) {
-    return t && ID.test(t.id) && typeof t.title === "string" &&
-      Number.isFinite(t.duration) && t.duration > 0 && t.duration <= 3600 &&
-      typeof t.cover === "boolean" && typeof t.lyrics === "string";
-  }
+  const stationDir=id=>path.join(mediaRoot,id);
+  const trackDir=(id,track)=>path.join(stationDir(id),track);
+  const active=(r,t=now())=>r?.presence!=null && t-r.presence<=ACTIVE_MS;
+  const programmeId=room=>"private:"+room;
+  const owned=(id,room)=>stations.get(id)?.room===room ? stations.get(id) : undefined;
+  // A deleted station stays only as the shelf for songs its listener liked.
+  const open=s=>s && !s.gone;
+  const alive=(s,revision)=>!closed && stations.get(s.id)===s && s.revision===revision;
+  const liveFor=(s,t)=>{const r=rooms.get(s.room);return active(r,t) && r.station===s.id;};
+  const isUnfinished=s=>open(s) && s.kind==="song" && !s.tracks.length && s.attempts<MAX_ATTEMPTS;
+  const isUnheard=(s,t)=>!t.heardAt && !browser(s.room).heard.has(heardKey(t.id,s.id));
+  const ready=s=>s.tracks.filter(t=>t.revision===s.revision && isUnheard(s,t)).length;
 
-  function persisted(s) {
-    return {
-      id: s.id, name: s.name, text: s.text, kind: s.kind, at: s.at, room:s.room, touched:s.touched,
-      seed: s.seed, revision: s.revision, attempts: s.attempts, nextDue: s.nextDue,
-      cursorAt: s.cursorAt, tracks: s.tracks.filter(validTrack),
-    };
-  }
-
-  function load() {
-    if (!fs.existsSync(stateFile)) return new Map();
-    const doc = JSON.parse(fs.readFileSync(stateFile, "utf8"));
-    if (!doc || doc.version !== 1 || !Array.isArray(doc.stations)) throw new Error("Invalid private station state");
-    const loaded = new Map();
-    for (const item of doc.stations) {
-      if (!item || !ID.test(item.id) || loaded.has(item.id) ||
-          typeof item.name !== "string" || typeof item.text !== "string" ||
-          !["station", "song"].includes(item.kind) || !Array.isArray(item.tracks)) continue;
-      const s = {
-        room:item.room ?? "owner", touched:item.touched || now(),
-        id: item.id, name: item.name.slice(0, MAX_NAME), text: item.text.slice(0, MAX_TEXT),
-        kind: item.kind, seed: item.seed, at: Number(item.at) || now(), revision: Number(item.revision) || 0,
-        attempts: Number(item.attempts) || 0, nextDue: Number(item.nextDue) || 0,
-        cursorAt: Number(item.cursorAt) || 0, tracks: item.tracks.filter(validTrack).slice(-MAX_TRACKS),
-        lastPresence: 0, job: null, deleted: false,
-      };
-      // A recovered station waits for a new browser heartbeat. One-off jobs
-      // with a completed song remain complete; only unfinished jobs resume.
-      s.attempts = s.kind === "song" && !s.tracks.length ? s.attempts : 0;
-      if (s.kind === "song" && s.tracks.length) s.nextDue = Infinity;
-      else s.nextDue = 0;
-      loaded.set(s.id, s);
+  function studio(t=now()) {
+    const candidates=new Map();
+    for(const s of stations.values()) if((s.kind==="station" && liveFor(s,t)) || isUnfinished(s)) {
+      const r=rooms.get(s.room), other=candidates.get(s.room);
+      // A one-off queued by the same listener uses that listener's turn.
+      if(!other || s.kind==="song") candidates.set(s.room,s);
+      if(!r) browser(s.room);
     }
-    return loaded;
+    const living=Boolean(live(t)), wanting=candidates.size+Number(living);
+    const raw=lane.ratio;
+    const ratio=Number.isFinite(raw) && raw>0 ? raw : (raw===0 ? 1/6 : 1.45);
+    // Keep a single recovery turn even after an unusually slow sample.
+    const size=Math.max(1,Math.floor(6*ratio));
+    const served=[...candidates.values()].sort((a,b)=>{
+      const joined=s=>active(rooms.get(s.room),t) ? rooms.get(s.room).joined : s.at;
+      return joined(a)-joined(b) || a.id.localeCompare(b.id);
+    }).slice(0,Math.max(0,size-Number(living)));
+    const streams=served.length+Number(living);
+    return {served,wanting,candidates,streams,freshEvery:Math.max(1,Math.ceil(streams/ratio))};
   }
 
-  const stations = load();
-  let closed = false;
-  let pumping = false;
-  let lastServed = null;
-  let current = null;
-  let retryTimer = null;
-
-  const stationDir = (id) => path.join(mediaRoot, id);
-  const trackDir = (id, track) => path.join(stationDir(id), track);
-  const alive = (s, revision = s.revision) => !closed && !s.deleted && stations.get(s.id) === s && s.revision === revision;
-  const active = (s, t = now()) => s.lastPresence > 0 && t - s.lastPresence <= ACTIVE_MS;
-
-  function canWork(s, t = now()) {
-    if (s.deleted || s.job || s.attempts >= MAX_ATTEMPTS) return false;
-    if (s.kind === "song") return s.tracks.length === 0 && t >= s.nextDue;
-    return active(s, t) && t >= s.nextDue;
+  function studioView(room,id,t=now()) {
+    const {served,candidates,streams,freshEvery}=studio(t);
+    const request=candidates.get(room);
+    return {streams,freshEvery,full:Boolean(request &&
+      (id==null || id===request.id || rooms.get(room)?.station===id) && !served.includes(request))};
   }
 
-  function owned(id, room) {
-    const station = stations.get(id);
-    return station?.room === room ? station : undefined;
+  function entry(track,station=null) {
+    return {track,key:heardKey(track.id,station?.id),station:station?.id,
+      current:station ? track.revision===station.revision : false,
+      library:!station,signature:metaSignature(track)};
   }
-
-  function reclaimable(s,room) {
-    return s.room !== "owner" && s.room !== room && !s.job && now() - s.touched > 31 * 86400_000;
+  function item(row,heard) {
+    const t=row.track;
+    return {id:t.id,title:t.title,durationSec:t.durationSec??t.duration,cover:Boolean(t.cover),
+      ...(t.tags!=null?{tags:t.tags}:{}),...(typeof t.lyrics==="string"?{lyrics:t.lyrics}:{}),
+      ...(row.station?{station:row.station,kept:Boolean(t.kept)}:{}),
+      fresh:Boolean(row.station && !t.heardAt && !heard.has(row.key))};
+  }
+  function view(s,t=now()) {
+    const r=browser(s.room);
+    const privateRows=s.tracks.slice().reverse().map(track=>entry(track,s));
+    const publicRows=library({text:s.text,seed:s.seed,sound:s.sound}).map(row=>({
+      ...row,key:heardKey(row.track.id),library:true,
+    }));
+    // Check files only as a track becomes a real candidate, not every metadata
+    // file in the catalog. The cached ranking itself contains public data only.
+    const played=r.playing;
+    const upNext=programme(privateRows,publicRows,r.heard,active(r,t)?played:null,3,playable).map(row=>item(row,r.heard));
+    const stage=s.job?.stage || (s.jobStage==="retrying" && t<s.nextDue ? "retrying" :
+      s.attempts>=MAX_ATTEMPTS ? "failed" : s.kind==="song" && s.tracks.length ? "ready" :
+        liveFor(s,t) ? (upNext.length?"playing":"waiting") : "resting");
+    return {id:s.id,name:s.name,text:s.text,kind:s.kind,stage,
+      making:Boolean(s.job) || !upNext.length,
+      upNext,tracks:privateRows.map(row=>({...item(row,r.heard),current:row.current})),touched:s.touched};
   }
 
   function snapshot(room="owner") {
-    const t = now();
-    const eligible = [...stations.values()].filter((s) => canWork(s, t));
-    const mine = [...stations.values()].filter(s => s.room === room);
-    if (room !== "owner" && mine.some(s => t - s.touched >= 86400_000)) {
-      for (const s of mine) s.touched = t;
-      save();
-    }
-    return {
-      limit: Math.max(mine.length, limit - stations.size + mine.length + [...stations.values()].filter(s => reclaimable(s,room)).length),
-      stations: mine.map((s) => {
-        const working = current?.station === s;
-        const pressure = eligible.includes(s) && Boolean(current);
-        let stage;
-        if (working) stage = s.job.stage || "recording";
-        else if (pressure) stage = "waiting";
-        else if (s.jobStage === "retrying" && s.nextDue > t) stage = "retrying";
-        else if (s.attempts >= MAX_ATTEMPTS) stage = "failed";
-        else if (s.kind === "song" && s.tracks.length) stage = "ready";
-        else if (!s.tracks.length && (s.kind === "song" || active(s, t))) stage = "waiting";
-        else if (s.tracks.length && active(s, t)) stage = "playing";
-        else stage = "resting";
-        return {
-          id: s.id, name: s.name, text: s.text, kind: s.kind, stage,
-          pressure: pressure || Boolean(working && s.job.stage === "waiting"),
-          tracks: s.tracks.slice().reverse().map((track) => ({
-            id: track.id, title: track.title, duration: track.duration,
-            cover: track.cover, lyrics: track.lyrics, current: track.revision === s.revision,
-          })),
-        };
-      }),
-    };
+    const t=now(), mine=room==null?[]:[...stations.values()].filter(s=>s.room===room);
+    const heard=rooms.get(room)?.heard || new Map();
+    return {stations:mine.filter(open).map(s=>view(s,t)),
+      kept:mine.flatMap(s=>s.tracks.filter(track=>track.kept).map(track=>entry(track,s)))
+        .sort((a,b)=>(b.track.keptAt||0)-(a.track.keptAt||0)).map(row=>item(row,heard)),
+      studio:studioView(room,null,t)};
   }
 
-  function removeTrackFiles(s, id) {
-    try { fs.rmSync(trackDir(s.id, id), { recursive: true, force: true }); } catch {}
-    if (s.deleted || stations.get(s.id) !== s) {
-      try { fs.rmSync(stationDir(s.id), { recursive: true, force: true }); } catch {}
+  function removeTrackFiles(s,id) {
+    try {fs.rmSync(trackDir(s.id,id),{recursive:true,force:true});} catch {}
+    if(!stations.has(s.id)) try {fs.rmSync(stationDir(s.id),{recursive:true,force:true});} catch {}
+  }
+  function sizeOf(s,track) {
+    const dir=trackDir(s.id,track.id);
+    try {return fs.readdirSync(dir,{withFileTypes:true}).filter(f=>f.isFile()).reduce((sum,part)=>
+      sum+fs.statSync(path.join(dir,part.name)).size,0);} catch {return 0;}
+  }
+  function trim() {
+    const t=now(), dropped=[];
+    const safe=(s,track)=>!track.kept && !isUnheard(s,track) &&
+      !(active(rooms.get(s.room),t) && rooms.get(s.room).playing?.key===heardKey(track.id,s.id));
+    const drop=(s,track)=>{s.tracks=s.tracks.filter(x=>x!==track);dropped.push([s,track]);};
+    for(const s of stations.values()) while(s.tracks.length>MAX_TRACKS) {
+      const victim=s.tracks.find(track=>safe(s,track));
+      if(!victim) break;
+      drop(s,victim);
     }
+    let total=0;
+    const victims=[];
+    for(const s of stations.values()) for(const track of s.tracks) {
+      const bytes=sizeOf(s,track);total+=bytes;
+      if(s.room!=="owner" && safe(s,track)) victims.push({s,track,bytes});
+    }
+    victims.sort((a,b)=>a.s.touched-b.s.touched || (a.track.createdAt||0)-(b.track.createdAt||0));
+    for(const {s,track,bytes} of victims) {
+      if(total<=budget) break;
+      drop(s,track);total-=bytes;
+    }
+    return dropped;
+  }
+  function saveTrimmed() {
+    const dropped=trim();
+    try {save();}
+    catch(error) {
+      for(const [s,track] of dropped) {s.tracks.push(track);s.tracks.sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));}
+      throw error;
+    }
+    for(const [s,track] of dropped) removeTrackFiles(s,track.id);
   }
 
+  function schedule() {
+    if(closed || !timers || kick) return;
+    kick=setTimeout(()=>{kick=null;tick();},25);kick.unref?.();
+  }
   function tick() {
-    if (closed || pumping) return;
-    const t = now();
-    const ordered = [...stations.values()];
-    if (!ordered.length) return;
-    const eligible = ordered.filter((s) => canWork(s, t));
-    if (!eligible.length) return;
-    // Rotate the starting point after each job so long-lived sessions share
-    // the private renderer fairly.
-    let start = lastServed ? ordered.findIndex((s) => s.id === lastServed) + 1 : 0;
-    if (start < 0 || start >= ordered.length) start = 0;
-    const picked = ordered.slice(start).concat(ordered.slice(0, start)).find((s) => eligible.includes(s));
-    if (!picked) return;
-    lastServed = picked.id;
-    pumping = true;
-    const revision = picked.revision;
-    const trackId = crypto.randomBytes(8).toString("hex");
-    const controller = new AbortController();
-    const job = { station: picked, revision, id: trackId, controller, coverReady: false };
-    picked.job = job;
-    picked.jobStage = "recording";
-    current = job;
-    const dir = trackDir(picked.id, trackId);
-    try {
-      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-      save();
-    } catch (error) {
-      picked.job = null;
-      current = null;
-      pumping = false;
-      picked.attempts = MAX_ATTEMPTS;
-      picked.jobStage = "failed";
-      picked.lastFailure = String(error?.message || error).slice(0, 240);
-      try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
-      try { save(); } catch {}
-      return;
+    if(closed) return;
+    const t=now(), view=studio(t);
+    for(const job of jobs) {
+      // Losing presence or switching to another station withdraws the draft.
+      // A quota change is checked before recording; don't interrupt a take for it.
+      if(job.s.kind==="station" && !liveFor(job.s,t)) job.controller.abort();
     }
-    const coverReady = () => {
-      job.coverReady = true;
-      if (!alive(picked, revision)) return;
-      const track = picked.tracks.find((x) => x.id === trackId);
-      if (track && !track.cover) {
-        track.cover = true;
-        try { save(); } catch (error) { picked.lastFailure = String(error?.message || error).slice(0, 240); }
-      }
-    };
-    const stage = (value) => {
-      if (!alive(picked, revision)) return;
-      job.stage = String(value || "recording").slice(0, 80);
-    };
-    const stillWanted = () => alive(picked, revision) &&
-      (picked.kind === "song" || active(picked));
-    const previous = picked.tracks.at(-1);
-    const scheduledStart = picked.kind === "song" ? t : Math.max(t, picked.cursorAt || t);
-    Promise.resolve().then(() => {
-      // A request can sit behind another private recording. Recheck activity
-      // and its tuning immediately before the expensive producer starts.
-      if (!stillWanted()) return null;
+    // Leave the recorder to its current choice; prepare only ahead of private demand.
+    while(!lane.privateWaiting && ![...jobs].some(job=>job.stage==="waiting") &&
+      [...jobs].filter(job=>!["recording","mastering"].includes(job.stage)).length<3) {
+      const eligible=view.served.filter(s=>!s.job && s.attempts<MAX_ATTEMPTS && t>=s.nextDue &&
+        (s.kind==="song" ? !s.tracks.length : ready(s)<2));
+      const choice=lane.choose(eligible.map(s=>({s,programme:programmeId(s.room),ready:()=>ready(s)})))[0];
+      if(!choice) break;
+      start(choice.s);
+    }
+  }
+
+  function start(s) {
+    const revision=s.revision, id=crypto.randomBytes(8).toString("hex");
+    const dir=trackDir(s.id,id), controller=new AbortController();
+    const job={s,controller,stage:"interpreting",coverReady:false};
+    s.job=job;jobs.add(job);
+    const current=()=>alive(s,revision) && !controller.signal.aborted;
+    const stillWanted=()=>current() && studio().served.includes(s);
+    Promise.resolve().then(()=>{
+      if(!stillWanted()) return null;
+      fs.mkdirSync(dir,{recursive:true,mode:0o700});
       return produce({
-        station: { id: picked.id, text: picked.text, kind: picked.kind, at: picked.at,
-          ...(picked.seed ? {seed:picked.seed} : {}) },
-        // The workshop keys earlier ideas by listener note. Reconstruct it
-        // only for this revision, without saving the note beside every take.
-        recent: picked.tracks.filter(track => track.revision === revision)
-          .slice(-8).reverse().map(track => ({ ...track, directive: picked.text })),
-        dir, id: trackId, signal: controller.signal, stage, coverReady, stillWanted,
+        station:{id:s.id,text:s.text,kind:s.kind,at:s.at,seed:s.seed,sound:s.sound},
+        recent:s.tracks.filter(track=>track.revision===revision).slice(-8).reverse()
+          .map(track=>({...track,directive:s.text})),
+        dir,id,signal:controller.signal,programme:programmeId(s.room),ready:()=>ready(s),
+        stage:value=>{if(current()){job.stage=String(value||"recording").slice(0,80);schedule();}},
+        acceptSound:sound=>{if(current()){s.sound=sound;save();}},
+        shedArtwork:()=>studio().wanting>=3,
+        coverReady:()=>{
+          job.coverReady=true;
+          if(!current()) return;
+          const track=s.tracks.find(track=>track.id===id);
+          if(track && !track.cover) {track.cover=true;try{saveTrimmed();}catch{}}
+        },
+        stillWanted,
       });
-    }).then((result) => {
-      if (!alive(picked, revision)) { removeTrackFiles(picked, trackId); return; }
-      if (result === null) { removeTrackFiles(picked, trackId); return; }
-      const title = typeof result?.title === "string" ? result.title.slice(0, 160) : "";
-      const duration = Number(result?.duration);
-      if (!title || !Number.isFinite(duration) || duration <= 0 || duration > 3600 ||
-          !fs.existsSync(path.join(dir, "audio.mp3"))) throw new Error("Private recording was incomplete");
-      const track = {
-        id: trackId, title, duration, cover: Boolean(result.cover || job.coverReady || fs.existsSync(path.join(dir, "cover.png"))),
-        lyrics: typeof result.lyrics === "string" ? result.lyrics.slice(0, 80_000) : "",
-        revision, scheduledStart, createdAt: now(),
-      };
-      for (const key of RECENT_FIELDS) {
-        if (result[key] !== undefined) track[key] = JSON.parse(JSON.stringify(result[key]));
+    }).then(result=>{
+      if(!current() || (s.kind==="station" && !liveFor(s,now())) || result===null) {
+        controller.abort();removeTrackFiles(s,id);return;
       }
-      if (track.tuningAt === undefined) track.tuningAt = picked.at;
-      picked.tracks.push(track);
-      while (picked.tracks.length > MAX_TRACKS) removeTrackFiles(picked, picked.tracks.shift().id);
-      if (picked.kind === "song") {
-        picked.nextDue = Infinity;
-      } else {
-        // Fill the one-song buffer as soon as the first song is ready. Later
-        // songs follow the projected playback clock, so production keeps one
-        // track ahead without running at full speed while nobody is listening.
-        const completedAt = now();
-        const start = previous
-          ? Math.max(scheduledStart, picked.cursorAt || completedAt, completedAt)
-          : completedAt;
-        track.scheduledStart = start;
-        picked.cursorAt = start + duration * 1_000;
-        picked.nextDue = start;
-      }
-      picked.attempts = 0;
-      picked.jobStage = "";
-      save();
-    }).catch((error) => {
-      if (!alive(picked, revision)) { removeTrackFiles(picked, trackId); return; }
-      removeTrackFiles(picked, trackId);
-      picked.tracks = picked.tracks.filter((track) => track.id !== trackId);
-      picked.attempts++;
-      picked.nextDue = now() + Math.min(30_000, 1_000 * 2 ** picked.attempts);
-      picked.jobStage = picked.attempts >= MAX_ATTEMPTS ? "failed" : "retrying";
-      picked.lastFailure = String(error?.message || error).slice(0, 240);
-      try { save(); } catch {}
-    }).finally(() => {
-      if (picked.job === job) picked.job = null;
-      if (current === job) current = null;
-      pumping = false;
-      if (!closed) {
-        retryTimer = setTimeout(safeTick, 25);
-        retryTimer.unref?.();
-      }
+      const title=typeof result?.title==="string"?result.title.slice(0,160):"";
+      const duration=Number(result?.duration);
+      if(!title || !Number.isFinite(duration) || duration<=0 || duration>3600 ||
+        !fs.existsSync(path.join(dir,"audio.mp3"))) throw Error("Private recording was incomplete");
+      const completedAt=now();
+      const track={id,title,duration,cover:Boolean(result.cover||job.coverReady||fs.existsSync(path.join(dir,"cover.png"))),
+        lyrics:typeof result.lyrics==="string"?result.lyrics.slice(0,80000):"",
+        revision,createdAt:completedAt,scheduledStart:completedAt};
+      for(const key of RECENT_FIELDS) if(result[key]!==undefined) track[key]=result[key];
+      track.tuningAt??=s.at;
+      s.tracks.push(track);s.attempts=0;s.nextDue=0;s.jobStage="";
+      saveTrimmed();
+    }).catch(()=>{
+      const wanted=current();
+      controller.abort();removeTrackFiles(s,id);
+      if(!wanted) return;
+      s.tracks=s.tracks.filter(track=>track.id!==id);
+      s.attempts++;
+      s.nextDue=now()+Math.min(30_000,1000*2**s.attempts);
+      s.jobStage=s.attempts>=MAX_ATTEMPTS?"failed":"retrying";
+      try{save();}catch{}
+    }).finally(()=>{
+      if(s.job===job) s.job=null;
+      jobs.delete(job);schedule();
     });
   }
 
-  function safeTick() {
-    try { tick(); }
-    catch (error) {
-      if (current) {
-        const s = current.station;
-        current.controller.abort();
-        s.job = null;
-        s.attempts = MAX_ATTEMPTS;
-        s.jobStage = "failed";
-        s.lastFailure = String(error?.message || error).slice(0, 240);
-        current = null;
-      }
-      pumping = false;
-      try { save(); } catch {}
-    }
-  }
-
-  const heartbeat = setInterval(safeTick, HEARTBEAT_MS);
-  heartbeat.unref?.();
+  const heartbeat=timers?setInterval(tick,1000):null;
+  heartbeat?.unref?.();
 
   // Validate the whole selection before looking up media or changing a
   // station. A failed lookup must never change the meaning to "free choice".
@@ -320,101 +340,152 @@ function createStations({ dir, limit, produce, publicTrack = () => null, now = D
     return {text,seed};
   }
 
-  function create(input, room="owner") {
-    if (!input || typeof input !== "object") throw problem(400, "Invalid private session");
-    const kind = input.kind;
-    if (!(["station", "song"].includes(kind))) throw problem(400, "kind must be station or song");
-    const name = typeof input.name === "string" ? input.name.trim() : "";
-    if (name.length > MAX_NAME) throw problem(400, `name must be at most ${MAX_NAME} characters`);
-    const {text,seed} = tuning(input,kind,room);
-    // Reclaim abandoned browser rooms only when a new slot is needed.
-    if (stations.size >= limit) for (const s of stations.values()) {
-      if (reclaimable(s,room))
-        remove(s.id,s.room);
+  function savedCount(room) {
+    return [...stations.values()].filter(s=>s.room===room)
+      .reduce((n,s)=>n+Number(open(s))+s.tracks.filter(track=>track.kept).length,0);
+  }
+
+  // Anyone can start a station, so the saved list needs an end. The longest
+  // untouched guest station goes first. Nothing kept or playing ever does.
+  function makeRoom() {
+    if(stations.size<maxStations) return;
+    const spare=[...stations.values()].filter(s=>s.room!=="owner" && !liveFor(s,now()) && !s.job &&
+      !s.tracks.some(track=>track.kept)).sort((a,b)=>a.touched-b.touched)[0];
+    if(!spare) throw problem(429,"The studio cannot hold another station right now.");
+    remove(spare.id,spare.room);
+  }
+
+  function create(input,room="owner") {
+    if(!input || typeof input!=="object" || Array.isArray(input)) throw problem(400,"Check the name and request.");
+    const kind=input.kind??"station";
+    if(!["station","song"].includes(kind)) throw problem(400,"Choose a station or a song.");
+    const name=stationName(input.name);
+    const {text,seed}=tuning(input,kind,room);
+    if(savedCount(room)>=MAX_SAVED) throw problem(429,"Remove something you saved before adding another station.");
+    if(kind==="song" && [...stations.values()].some(s=>s.room===room && s.kind==="song" && !s.tracks.length))
+      throw problem(429,"Finish or remove your other song request first.");
+    makeRoom();
+    const id=crypto.randomBytes(8).toString("hex"), t=now();
+    const s={id,room,name:name||(kind==="station"?"Personal station":"Personal song"),
+      text,seed,kind,at:t,touched:t,revision:0,attempts:0,nextDue:0,job:null,tracks:[]};
+    browser(room);
+    stations.set(id,s);
+    try {save();} catch(error){stations.delete(id);throw error;}
+    tick();
+    return {id,station:view(s),studio:studioView(room,id)};
+  }
+
+  function getOwned(id,room) {
+    const s=ID.test(String(id)) && owned(id,room);
+    if(!open(s)) throw problem(404,"This station is not available.");
+    return s;
+  }
+
+  function stationName(name) {
+    if(name===undefined) return "";
+    if(typeof name!=="string" || !name.trim() || name.trim().length>MAX_NAME)
+      throw problem(400,"Choose a name from 1 to 80 characters.");
+    return name.trim();
+  }
+
+  function retune(id,input,room="owner") {
+    const s=getOwned(id,room);
+    const changing=input?.text!==undefined || input?.from!==undefined;
+    const name=stationName(input?.name);
+    if(!changing && !name) throw problem(400,"Enter a new name or request.");
+    if(changing) {
+      if(s.kind==="song" && s.tracks.length) throw problem(409,"This song is already finished.");
+      const {text,seed}=tuning(input,s.kind,room);
+      s.text=text;s.seed=seed;s.sound=undefined;s.at=now();s.revision++;
+      s.attempts=0;s.nextDue=0;s.jobStage="";s.job?.controller.abort();
     }
-    if (stations.size >= limit) throw problem(409, "Private session limit reached");
-    const id = crypto.randomBytes(8).toString("hex");
-    const s = {
-      id, room, touched:now(), name: name || (kind === "station" ? "Private station" : "Private song"),
-      text, seed, kind, at: now(), revision: 0, attempts: 0, nextDue: 0, cursorAt: 0,
-      tracks: [], lastPresence: 0, job: null, deleted: false,
-    };
-    stations.set(id, s);
-    save();
-    safeTick();
-    return { id };
+    if(name) s.name=name;
+    s.touched=now();save();tick();
+    return {station:view(s),studio:studioView(room,id)};
   }
 
-  function retune(id, input, room="owner") {
-    if (!ID.test(String(id))) throw problem(404, "Private session not found");
-    const s = owned(id,room);
-    if (!s) throw problem(404, "Private session not found");
-    if (s.kind === "song" && s.tracks.length) throw problem(409, "This one-off song is already complete");
-    const {text,seed} = tuning(input,s.kind,room);
-    s.text = text;
-    s.seed = seed;
-    s.at = now();
-    s.revision++;
-    s.attempts = 0;
-    s.nextDue = 0;
-    s.cursorAt = 0;
-    if (s.job) s.job.controller.abort();
-    s.stage = active(s) ? "waiting" : "resting";
-    save();
-    safeTick();
-  }
-
-  function remove(id, room="owner") {
-    if (!ID.test(String(id))) throw problem(404, "Private session not found");
-    const s = owned(id,room);
-    if (!s) throw problem(404, "Private session not found");
-    s.deleted = true;
-    s.revision++;
+  function remove(id,room="owner") {
+    const s=getOwned(id,room), r=rooms.get(room);
+    const before=s.tracks, liked=before.filter(track=>track.kept);
+    if(liked.length) {s.gone=true;s.tracks=liked;} else stations.delete(id);
+    try {save();} catch(error){s.gone=false;s.tracks=before;stations.set(id,s);throw error;}
     s.job?.controller.abort();
-    stations.delete(id);
-    save();
-    try { fs.rmSync(stationDir(id), { recursive: true, force: true }); } catch {}
+    if(r?.station===id) {r.station=null;r.playing=null;r.presence=null;}
+    if(liked.length) {for(const track of before) if(!track.kept) removeTrackFiles(s,track.id);}
+    else try{fs.rmSync(stationDir(id),{recursive:true,force:true});}catch{}
+    tick();
   }
 
-  function presence(id, room="owner") {
-    if (!ID.test(String(id))) return false;
-    const s = owned(id,room);
-    if (!s || s.kind !== "station") return false;
-    const t = now();
-    const wasActive = active(s, t);
-    s.lastPresence = t;
-    if (!wasActive) {
-      s.attempts = 0;
-      if (s.tracks.length) {
-        const last = s.tracks.at(-1);
-        s.cursorAt = t + last.duration * 1_000;
-        s.nextDue = t;
-      } else s.nextDue = t;
+  function selected(ref,room) {
+    if(!ref || typeof ref.id!=="string" || !ID.test(ref.id) ||
+      (ref.station!==undefined && (typeof ref.station!=="string" || !ID.test(ref.station))))
+      throw problem(400,"Choose a recording.");
+    if(ref.station) {
+      const s=owned(ref.station,room), track=s?.tracks.find(track=>track.id===ref.id);
+      return track?entry(track,s):null;
     }
-    if (s.stage === "resting") s.stage = "waiting";
-    safeTick();
-    return true;
+    const track=publicTrack(ref.id);
+    return track?entry(track):null;
   }
 
-  function file(id, track, type, room="owner") {
-    if (!ID.test(String(id)) || !ID.test(String(track)) || !["audio", "cover"].includes(type)) return null;
-    const s = owned(id,room);
-    const t = s?.tracks.find((x) => x.id === track);
-    if (!t) return null;
-    const name = type === "audio" ? "audio.mp3" : "cover.png";
-    const full = path.join(trackDir(id, track), name);
-    return fs.existsSync(full) ? full : null;
+  function presence(id,room="owner",input={}) {
+    const s=ID.test(String(id)) && owned(id,room);
+    if(!open(s)) return false;
+    const r=browser(room),t=now();
+    const playing=input.playing===undefined?undefined:selected(input.playing,room);
+    const heard=input.heard===undefined?[]:input.heard;
+    if(!Array.isArray(heard) || heard.length>200) throw problem(400,"Send a shorter list of recordings.");
+    // A song can be deleted while it plays or before it is reported. That says
+    // nothing about this station, which goes on.
+    const rows=heard.map(ref=>selected(ref,room));
+    const resumed=!liveFor(s,t), joined=!active(r,t);
+    if(joined) {r.joined=t;r.playing=null;}
+    if(resumed && s.kind==="station") {s.attempts=0;s.nextDue=0;s.jobStage="";}
+    let changed=false;
+    const remember=(row,again=false)=>{
+      if(!row || (!again && r.heard.has(row.key))) return;
+      r.heard.delete(row.key);r.heard.set(row.key,t);changed=true;
+      if(row.station) row.track.heardAt=Math.max(1,t);
+    };
+    for(const row of rows) remember(row);
+    remember(playing,Boolean(playing && r.playing?.key!==playing.key));
+    while(r.heard.size>MAX_HEARD) r.heard.delete(r.heard.keys().next().value);
+    if(r.station!==id) r.playing=null;
+    if(playing!==undefined) r.playing=playing;
+    r.station=id;r.presence=t;
+    if(changed || t-s.touched>=60_000) {s.touched=t;saveTrimmed();}
+    tick();
+    return {station:view(s),studio:studioView(room,id)};
+  }
+
+  function keep(id,input,room="owner") {
+    const s=ID.test(String(id)) && owned(id,room);
+    if(!s) throw problem(404,"This station is not available.");
+    if(typeof input?.track!=="string" || !ID.test(input.track) || typeof input.keep!=="boolean")
+      throw problem(400,"Choose whether to keep this recording.");
+    const track=s.tracks.find(t=>t.id===input.track);
+    if(!track) throw problem(404,"This recording is not available.");
+    if(input.keep && !track.kept && savedCount(room)>=MAX_SAVED)
+      throw problem(429,"Remove something you saved before keeping another song.");
+    if(Boolean(track.kept)===input.keep) return;
+    track.kept=input.keep;track.keptAt=input.keep?now():undefined;
+    s.touched=now();saveTrimmed();
+    if(s.gone && !s.tracks.some(track=>track.kept)) {stations.delete(id);save();try{fs.rmSync(stationDir(id),{recursive:true,force:true});}catch{}}
+  }
+
+  function file(id,track,type,room="owner") {
+    if(!ID.test(String(id)) || !ID.test(String(track)) || !["audio","cover"].includes(type)) return null;
+    if(!owned(id,room)?.tracks.some(row=>row.id===track)) return null;
+    const name=type==="audio"?"audio.mp3":"cover.png", full=path.join(trackDir(id,track),name);
+    return fs.existsSync(full)?full:null;
   }
 
   function close() {
-    if (closed) return;
-    closed = true;
-    clearInterval(heartbeat);
-    if (retryTimer) clearTimeout(retryTimer);
-    current?.controller.abort();
+    closed=true;
+    clearInterval(heartbeat);clearTimeout(kick);
+    for(const {controller} of jobs) controller.abort();
   }
-
-  return { snapshot, create, retune, remove, presence, file, close };
+  return {snapshot,create,retune,remove,presence,keep,file,tick,close};
 }
 
-module.exports = { createStations };
+module.exports = {createStations,programme};

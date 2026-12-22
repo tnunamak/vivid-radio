@@ -8,6 +8,6 @@
 const token = location.hash.slice(1);
 history.replaceState(null,'',location.pathname);
 fetch('/api/private/unlock',{method:'POST',headers:{'X-Jam-Private':'1','Content-Type':'application/json'},body:JSON.stringify({token})})
-  .then(r=>{if (!r.ok) throw Error(); location.replace('/studio/listen.html');})
+  .then(r=>{if (!r.ok) throw Error(); location.replace('/#stations');})
   .catch(()=>{document.getElementById('status').textContent='Could not pair. Each setup link works once and expires after 15 minutes.';});
 </script></html>

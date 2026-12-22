@@ -23,7 +23,7 @@ test("the public player keeps one shared request and exposes listening independe
   assert.doesNotMatch(html + crowd, /id="(?:nudge|quickForm)"|\$\("(?:nudge|quickQ)"\)/);
   assert.match(request, /id="retuneForm"[\s\S]+id="catalogMode"/);
   assert.match(request, /id="listenerForm"/);
-  assert.match(between('<section class="welcome"', "</section>"), /<\/button>\s*<a [^>]*href="\/downloads\.html"/);
+  assert.match(between('<section class="welcome"', "</section>"), /id="openingWords"[\s\S]*<\/form>\s*<a [^>]*href="\/downloads\.html"/);
   assert.match(html, /src="\/downloads\.js"[\s\S]*src="\/collection\.js"[\s\S]*src="\/library\.js"[\s\S]*src="\/listener\.js"/);
   assert.doesNotMatch(html, /renderConstell\b|id="constell"|the Wake/);
   assert.match(html, /window\.jamReplay=/);
@@ -98,7 +98,7 @@ test("catalog and list import keep different effects even when a request is alre
   assert.equal($("directiveInput").maxLength, 300);
 });
 
-function listener({rehearsal=false, access=204, mode="live", online=true, canStart=true}={}) {
+function listener({rehearsal=false, mode="live", online=true, canStart=true}={}) {
   const nodes = new Map(), fetches = [], saves = [], seeds = [];
   const document = {documentElement:{hasAttribute:() => rehearsal}, querySelectorAll:() => []};
   function $(id) {
@@ -120,7 +120,7 @@ function listener({rehearsal=false, access=204, mode="live", online=true, canSta
     updateLyrics() {}, fmtDur:String, queueMicrotask, mode, joined:true, REDUCED:true,
     navigator:{onLine:online}, pollState:() => fetches.push("station preview"),
     MutationObserver:class { observe() {} },
-    fetch:async url => { fetches.push(url); return {status:access}; },
+    fetch:async url => { fetches.push(url); return {status:204}; },
   });
   return {window, document, $, state, saves, seeds, fetches, panel:window.jamPanels.panel,
     song:t => window.jamPanels.song(t, () => {})};
@@ -150,11 +150,10 @@ test("a change on air never redirects Save or Start a station to the next record
   assert.equal($("wordsBtn").hidden, true);
 });
 
-test("an unpaired browser is still offered Start a station when the library allows it", async () => {
-  const {state, $, song, seeds} = listener({access:200});
+test("any browser is offered Start a station when the library allows it", async () => {
+  const {state, $, song, seeds} = listener();
   await Promise.resolve();
   song(state.current);
-  assert.equal($("myStations").hidden, true);
   assert.equal($("sheetMore").hidden, false);
   $("sheetMore").onclick();
   assert.deepEqual(seeds, [state.current]);
@@ -183,15 +182,14 @@ test("a song opened in Station returns to its caller and Settings closes to its 
   assert.equal(document.activeElement, $("options"));
 });
 
-test("unpaired and sealed listeners can save and read a song without a private-room prompt", async () => {
+test("a listener can save and read a song without the page asking about a private room", async () => {
   for (const rehearsal of [false,true]) {
-    const {state, $, song, fetches} = listener({rehearsal,access:200,canStart:false});
+    const {state, $, song, fetches} = listener({rehearsal,canStart:false});
     await Promise.resolve();
     song(state.current);
-    assert.equal($("myStations").hidden, true);
     assert.equal($("sheetMore").hidden, true, "the library decides who may start a station");
     assert.equal($("sheetSave").hidden, false);
-    assert.deepEqual(fetches, rehearsal ? [] : ["/api/private/access"]);
+    assert.deepEqual(fetches, []);
   }
 });
 
@@ -295,13 +293,13 @@ test("live studio progress belongs to its own request and cannot overwrite the e
 test("opening Station during replay asks for one fresh preview without starting the shared station", () => {
   const {panel, fetches} = listener({mode:"archive"});
   panel(true, false, "history");
-  assert.deepEqual(fetches, ["/api/private/access"]);
+  assert.deepEqual(fetches, []);
   panel(true);
-  assert.deepEqual(fetches, ["/api/private/access", "station preview"]);
+  assert.deepEqual(fetches, ["station preview"]);
   for (const setup of [{mode:"live"}, {mode:"archive", online:false}]) {
     const p = listener(setup);
     p.panel(true);
-    assert.deepEqual(p.fetches, ["/api/private/access"]);
+    assert.deepEqual(p.fetches, []);
   }
   const ui = {mode:"archive", state:{serverNow:125}, fmtTime:t => "time " + t};
   vm.runInNewContext(between("function stationAiring()", "function render(state)"), ui);

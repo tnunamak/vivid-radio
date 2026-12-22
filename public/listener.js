@@ -4,7 +4,7 @@ window.jamPanels = (() => {
   "use strict";
   const drawer = $("console"), sheet = $("sheet"), reader = $("songReader");
   const views = {
-    live: ["Station", $("archiveBtn")], request: ["Request a sound", $("archiveBtn")],
+    live: ["Stations", $("archiveBtn")], request: ["Request a sound", $("archiveBtn")],
     history: ["Library", $("consoleTab")], options: ["Settings", $("options")],
   };
   const rehearsal = document.documentElement.hasAttribute("data-rehearsal");
@@ -135,7 +135,7 @@ window.jamPanels = (() => {
     sheet.hidden = false;
     $("sheetClose").setAttribute("aria-label", previous ? "Back to " + views[previous.view][0] : "Close song");
     $("sheetClose").classList.toggle("back", !!previous);
-    $("sheetSave").hidden = !track.id || !window.jamLibrary?.actions;
+    $("sheetSave").hidden = !track.id || !!track.station || !window.jamLibrary?.actions;
     $("wordsBtn").hidden = !hasWords(track);
     $("scoreNotes").hidden = !($("scoreCaption").textContent || $("sheetFrom").textContent);
     showLines(false);
@@ -153,7 +153,7 @@ window.jamPanels = (() => {
     if (!joined) {
       const art = $("airCover");
       art.hidden = !track?.cover;
-      if (track?.cover) art.src = "/cover/" + track.id;
+      if (track?.cover) art.src = window.jamStations.coverUrl(track);
     }
     $("lyricsBtn").hidden = !hasWords(track);
     $("npTitle").disabled = !track;
@@ -162,7 +162,7 @@ window.jamPanels = (() => {
     const playing = selected.id === track?.id;
     $("sheetTrace").hidden = ![state?.current, ...(state?.queue || []), ...(state?.history || [])]
       .some(item => item?.id === selected.id);
-    // Anyone may start a personal station. The library asks before creating one.
+    // Anyone may start a station from any song.
     let station = false;
     try { station = !!selected.id && !!window.jamLibrary?.canStartStation?.(selected); } catch { station = false; }
     $("sheetMore").hidden = !station;
@@ -224,8 +224,8 @@ window.jamPanels = (() => {
   };
   $("sheetMore").onclick = () => {
     const record = selected;
-    panel(true, false, "history");
-    (window.jamLibrary.startStation || window.jamLibrary.moreLike)(record, {from:"song"});
+    closeSong();
+    window.jamLibrary.startStation(record);
   };
 
   $("panelBack").onclick = () => {
@@ -243,11 +243,6 @@ window.jamPanels = (() => {
     };
   }
 
-  // Pairing is checked again by the Library before a private station can be created.
-  if (!rehearsal) fetch("/api/private/access", {cache:"no-store"}).then(response => {
-    $("myStations").hidden = response.status !== 204;
-    refreshSong();
-  }).catch(() => {});
   window.addEventListener("jam:station-state", () => queueMicrotask(refreshSong));
 
   refreshSong();

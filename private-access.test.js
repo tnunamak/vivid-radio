@@ -31,6 +31,7 @@ test('a private room and its draft survive a restart without granting access to 
         url:'/api/private'+url, method:body?'POST':'GET', headers,
         get:express.request.get, is:express.request.is,
       });
+      Object.defineProperty(req,'path',{get(){return this.url.split('?')[0];}});
       const result = {status:200};
       router(req, {
         set(k,v) {if (k==='X-Jam-Room') result.stamp=v; return this;},
@@ -55,7 +56,7 @@ test('a private room and its draft survive a restart without granting access to 
   assert.equal((await restarted('/access',owner)).stamp,paired);
   assert.equal((await restarted('/unlock','',{token})).status,403);
   const draft = {kind:'station',text:'Keep the brushes',from:[{track:'song'}]};
-  assert.equal((await restarted('','',draft,stamp)).status,403);
+  assert.equal((await restarted('','',draft,stamp)).status,412);
   assert.equal((await restarted('',peer,draft,stamp)).status,412);
   assert.equal((await restarted('',browser,draft,paired)).status,412);
   assert.notEqual((await boot(path.join(root,'elsewhere'))('/access',browser)).stamp,stamp);
@@ -66,7 +67,9 @@ test('a private room and its draft survive a restart without granting access to 
   assert.notEqual(creates[0].room,stamp);
   assert.ok(!browser.includes(stamp));
   const renewed = (await restarted('/unlock','',{token:invite(dir)})).cookie;
-  assert.equal((await restarted('',owner)).status,403);
+  const oldOwner = await restarted('',owner);
+  assert.equal(oldOwner.status,200);
+  assert.equal(oldOwner.stamp,undefined);
   assert.equal((await boot(dir)('/access',renewed)).stamp,paired);
 
   const key = path.join(dir,'room-stamp.key');
@@ -93,7 +96,7 @@ test('a failed first write does not publish a partial room key or consume an inv
   assert.deepEqual(fs.readFileSync(path.join(dir,'invite.json')),invitation);
 });
 
-test('one recorder, FIFO with cancelled waiters and failed renders releasing the lane',async()=>{
+test('one recorder drops cancelled waiters and releases after a failed render',async()=>{
   const lane = createRenderLane();
   const calls = [];
   const start = (n,controller=new AbortController())=>lane.run(controller.signal,async()=>{
@@ -150,7 +153,10 @@ test('a paired browser can make a song without affecting the shared station', {t
   const url='http://127.0.0.1:'+String(line).match(/listening on :(\d+)/)[1];
   let cookie='';
   const api=(p='',method='GET',body={},headers={})=>fetch(url+'/api/private'+p,{method,headers:{cookie,'X-Jam-Private':'1','Content-Type':'application/json',...headers},body:method==='GET'?undefined:JSON.stringify(body)});
-  assert.equal((await api('?admin=1')).status,403);
+  const unopened=await api('?admin=1');
+  assert.equal(unopened.status,200);
+  assert.equal(unopened.headers.get('set-cookie'),null);
+  assert.deepEqual(await unopened.json(),{stations:[],kept:[],studio:{streams:0,freshEvery:1,full:false}});
   const room=()=>fetch(url+'/studio/listen.html?admin=1',{headers:{cookie},redirect:'manual'});
   assert.equal((await room()).status,302);
   assert.equal((await api('/access')).status,200);
@@ -166,7 +172,7 @@ test('a paired browser can make a song without affecting the shared station', {t
   assert.match(roomStamp,/^[\w-]{43}$/);
   assert.ok(!cookie.includes(roomStamp));
   assert.equal((await api()).headers.get('X-Jam-Room'),roomStamp);
-  assert.equal((await room()).status,200);
+  assert.equal((await room()).headers.get('location'),'/#stations');
   assert.equal((await api('/unlock','POST',{token})).status,403);
   const song={kind:'song',name:'Only here',text:'An instrumental about purple marmalade'};
   assert.equal((await api('','POST',song,{'X-Jam-Private':''})).status,403);
@@ -187,7 +193,8 @@ test('a paired browser can make a song without affecting the shared station', {t
   const made=await api('','POST',more,draft);
   assert.equal(made.status,201);
   const created=await made.json();
-  assert.deepEqual(Object.keys(created),['id']);
+  assert.deepEqual(Object.keys(created),['id','station','studio']);
+  assert.equal(created.station.id,created.id);
   assert.equal((await api('/'+created.id,'DELETE')).status,204);
   // The public shelf and the private media tree have disjoint lookups.
   assert.equal((await api('','POST',{...more,from:[{track}]},draft)).status,404);
@@ -204,7 +211,9 @@ test('a paired browser can make a song without affecting the shared station', {t
   const mixedId=(await mixed.json()).id;
   assert.equal((await api('/'+mixedId,'POST',mix,{'X-Jam-Room':'stale'})).status,412);
   assert.equal(renders,1);
-  assert.equal((await api('/'+mixedId+'/presence','POST')).status,204);
+  const presence=await api('/'+mixedId+'/presence','POST');
+  assert.equal(presence.status,200);
+  assert.equal((await presence.json()).station.id,mixedId);
   for(let n=0;n<60 && renders===1;n++) await delay(50);
   assert.equal(renders,2,errors.slice(-300));
   assert.equal(reads[0].request,mix.text);
@@ -235,13 +244,16 @@ test('a paired browser can make a song without affecting the shared station', {t
   assert.doesNotMatch(JSON.stringify(shared),/marmalade|Indigo/);
   const owner=cookie;
   cookie='';
-  const admin=await fetch(url+'/admin');
-  assert.equal(admin.status,200);
-  const start=await api('/browser','POST');
-  assert.equal(start.status,204);
+  const admin=await fetch(url+'/admin',{redirect:'manual'});
+  assert.equal(admin.status,302);
+  assert.equal(admin.headers.get('location'),'/#stations');
+  const start=await api('','POST',{text:'A new browser station'});
+  assert.equal(start.status,201);
   cookie=start.headers.get('set-cookie').split(';')[0];
-  assert.equal((await room()).status,200);
-  assert.deepEqual((await (await api()).json()).stations,[]);
+  assert.equal((await room()).status,302);
+  const initial=await start.json();
+  assert.equal((await (await api()).json()).stations[0].id,initial.id);
+  assert.equal((await api('/'+initial.id,'DELETE')).status,204);
   const secondStamp=(await api('/access')).headers.get('X-Jam-Room');
   assert.ok(secondStamp && secondStamp !== roomStamp);
   assert.equal((await api('','POST',more,draft)).status,412);
@@ -259,5 +271,5 @@ test('a paired browser can make a song without affecting the shared station', {t
   assert.equal((await api('/'+id,'DELETE')).status,204);
   assert.equal((await api(media)).status,404);
   assert.equal((await api('/lock','POST')).status,204);
-  assert.equal((await api()).status,403);
+  assert.deepEqual((await (await api()).json()).stations,[]);
 });

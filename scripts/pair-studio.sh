@@ -12,7 +12,7 @@ url=$(ssh "${JAM_HOST:-root@192.168.1.8}" 'set -eu
   docker exec "$1" node private-access.js')
 [[ "$url" =~ ^https://radio\.vivid\.fish/studio/unlock\.html#[a-zA-Z0-9_-]{43}$ ]]
 {
-  printf '# [Open My stations](%s)\n\n' "$url"
+  printf '# [Open your stations](%s)\n\n' "$url"
   printf 'One use. Expires at %s. Only open this on your own browser. Pairing replaces the previously paired browser.\n' "$(date -d '+15 minutes' '+%H:%M %Z')"
 } > "$file"
 mv "$file" runtime/pair-studio.md

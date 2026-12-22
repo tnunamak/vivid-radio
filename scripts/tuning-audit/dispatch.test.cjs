@@ -85,7 +85,7 @@ async function capture({note, initial, refined, rows=[], write=draft, verdict, p
   });
   await assert.rejects(async () => {
     if (privateRoom)
-      return server.privateTake({station:tuning,recent:previous,signal,stage:noop,stillWanted:() => true});
+      return server.privateTake({station:tuning,recent:previous,signal,stage:noop,stillWanted:() => true,acceptSound:noop,ready:() => 0,shedArtwork:() => false});
     const song = await server.writeSong({local:true},note,155,signal);
     return server.finishTrack(tuning,song,"attempt",signal);
   }, err => err === stop);
@@ -339,7 +339,9 @@ test("private dispatch retries the unspent side across restart and resets on a s
   assert.equal(station.snapshot().stations[0].stage,"retrying");
   for (let i=0; i<2; i++) {
     open();
-    station.presence(id);
+    // The second visit has heard the first song, so one more is wanted.
+    const played = i ? station.snapshot().stations[0].upNext.slice(0,1).map(t => ({id:t.id,station:id})) : [];
+    station.presence(id,"owner",{heard:played});
     await flush();
   }
   station.retune(id,{text:note});

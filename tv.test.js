@@ -112,7 +112,7 @@ function radio({volume=90,storage=new Map()}={}) {
   };
   const documentEvents={};
   const env = p.window = {
-    jamPlayback:require("./public/playback.js"),
+    jamPlayback:require("./public/playback.js"), jamStations:require("./public/stations.js"),
     // Each page gets its own channel. A test delivers another tab's claim through p.channel.
     BroadcastChannel:class {constructor(){p.channel=this;}postMessage(data){p.claims.push(data);}close(){}},
     AudioContext:class {constructor(){return graph;}},

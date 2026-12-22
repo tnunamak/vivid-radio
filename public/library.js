@@ -185,7 +185,7 @@
     const downloads = rehearsal ? null : win.jamDownloads;
     const s = store.s, rows = new Map(), chips = {}, pendingLikes = new Set(), transfers = new Set();
     let host, input, bar, catalog, controls, sounds, mixBtn, nowBar, list, status, more, notice, shelf = {};
-    let page = null, editor = null, timer, votes, canCreate = false, undo = null;
+    let page = null, editor = null, timer, votes, undo = null;
     let saved = new Map(), downloadError = "", downloadRead, damaged = [];
     // Liked music follows the station's list of hearts, newest first. A
     // remembered copy covers a cold or offline start until the next poll.
@@ -300,16 +300,13 @@
       }
       host.append(input, bar, nowBar, list, status, more);
       if (collection) {
-        checkAccess();
         if (downloads) {
           if (!started) downloads.subscribe(refreshDownloads);
           refreshDownloads();
           keeper?.subscribe(() => { if (page?.kind === "downloads" && !editor) drawStorage(); drawShelf(); });
         }
-        win.addEventListener("focus", checkAccess);
         win.addEventListener("online", reconnect);
         win.addEventListener("offline", () => {
-          canCreate = false;
           if (page?.ids) page.loading = false;
           draw();
         });
@@ -323,15 +320,8 @@
       }
     }
 
-    async function checkAccess() {
-      if (rehearsal) return;
-      try { await collection.room(win); canCreate = true; }
-      catch { canCreate = false; }
-      draw();
-    }
-
     function reconnect() {
-      checkAccess();
+      draw();
       if (!editor && page?.ids) refreshPage();
       if (s.error) store.reload();
     }
@@ -797,7 +787,7 @@
       }
       current.station = button("Start a station", () => {
         const ids = current.seeds();
-        compose(current.title + " · " + count(ids.length), ids.map(track => ({ track })));
+        win.jamStation?.fromSongs(ids.slice(0, 100), current.title);
       }, "quiet lib-station");
       current.offline = button("Keep offline", () => {
         const on = !ruleOf(kind, id);
@@ -1001,60 +991,17 @@
     }
 
     /* ------------------------------------------------- stations */
-    // Any listener can start a personal station from a public song. A song
-    // from a private room needs that room to be open in this browser.
+    // One tap. The player keeps its music going and the station grows from here.
+    // A private song that has lost its station is never taken for a public one.
     function canStartStation(track) {
-      if (rehearsal || !collection || !online() || !collection.validId(track?.id)) return false;
-      return publicTrack(track) || (collection.validId(track.station) && canCreate);
+      const whole = collection?.publicTrack(track) || collection?.validId(track?.station);
+      return !!win.jamStation && !rehearsal && online() && !!collection?.validId(track?.id) && whole;
     }
-
     function startStation(track) {
-      if (rehearsal) return false;
-      if (!collection.validId(track?.id) || (!publicTrack(track) && !collection.validId(track.station))) {
-        edit("Start a station").message.textContent = "This recording is unavailable.";
-        return false;
-      }
-      const ref = { track: track.id };
-      if ("station" in track) ref.station = track.station;
-      return compose(choiceLabel(track), [ref]).then(() => true);
-    }
-
-    async function compose(label, refs) {
-      const view = edit("Start a station");
-      view.message.textContent = "Checking your private room…";
-      let submit;
-      try { submit = await collection.stationDraft(win, refs); }
-      catch (error) { view.message.textContent = error.message; return; }
-      if (editor !== view) return;
-      view.message.textContent = "";
-      const name = field("Station name (optional)", "");
-      const note = field("What would you keep or change?", "More like this", "textarea");
-      const link = el("a", "quiet", "Open My stations");
-      link.href = "/studio/listen.html";
-      const accept = button("Create station", async () => {
-        if (accept.disabled || editor !== view) return;
-        accept.disabled = true;
-        view.message.textContent = "Creating your station…";
-        try {
-          const id = await submit(name.input.value, note.input.value);
-          if (editor !== view) return;
-          link.addEventListener("click", () => {
-            try { win.sessionStorage.setItem("jj-private-active", id); } catch { /* choose it in My stations */ }
-          });
-          view.body.replaceChildren(link);
-          view.message.textContent = "Station saved. Open My stations and press Play to make the first song.";
-          link.focus();
-        } catch (error) {
-          view.message.textContent = error.message;
-          if (submit.sent) view.body.appendChild(link);
-          else accept.disabled = false;
-        }
-      }, "primary lib-create");
-      view.body.append(el("p", "lib-source", label),
-        el("p", "lib-copy", "A personal station grows from this sound. Only you hear it, and the song playing now keeps going. " +
-          "To change what everyone hears, send a request to the live station instead."),
-        ...(submit.newRoom ? [el("p", "lib-copy lib-fine", "Creating it also sets up My stations in this browser.")] : []),
-        name.node, note.node, accept);
+      if (!canStartStation(track)) return false;
+      back();
+      win.jamStation.fromSong(track);
+      return true;
     }
 
     // Keep one row per recording across polls, including a changed like,

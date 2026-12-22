@@ -165,68 +165,6 @@ test("a long playlist is resolved by id, never by result position, title or brok
   assert.equal(tracks.size, 51);
 });
 
-function room(status = 201) {
-  const calls = [];
-  const win = { navigator: { onLine: true }, fetch: async (url, options) => {
-    calls.push({ url, ...options });
-    if (url === "/api/private/access")
-      return { status: 204, headers: { get: key => key === "X-Jam-Room" ? "draft-room" : null } };
-    assert.equal(url, "/api/private");
-    return { status, json: async () => ({ id: d }) };
-  } };
-  return { win, calls };
-}
-
-test("a draft is inert until confirmation, freezes exact refs and sends only editable text", async () => {
-  const { win, calls } = room();
-  const refs = [{ track: b }, { station: c, track: a }];
-  const submit = await collection.stationDraft(win, refs);
-  assert.deepEqual(calls.map(c => c.url), ["/api/private/access"]);
-  refs[0].track = d;
-  const result = submit("  Slower  ", "Keep the rhythm, no vocals");
-  await assert.rejects(submit("Other", ""), /already/i);
-  assert.equal(await result, d);
-  assert.equal(calls.length, 2);
-  const call = calls[1];
-  assert.equal(call.method, "POST");
-  assert.deepEqual(call.headers, {
-    "Content-Type": "application/json", "X-Jam-Private": "1", "X-Jam-Room": "draft-room",
-  });
-  assert.deepEqual(JSON.parse(call.body), {
-    kind: "station", name: "Slower", text: "Keep the rhythm, no vocals",
-    from: [{ track: b }, { station: c, track: a }],
-  });
-  await assert.rejects(submit("Again", ""), /already/i);
-  assert.equal(calls.length, 2);
-});
-
-test("offline, missing room, invalid references and stale drafts cannot create a station", async () => {
-  const { win, calls } = room();
-  for (const refs of [[], [{ track: "broken" }], [{ station: "", track: a }],
-    [{ track: a }, { track: a }], [{ track: b, caption: "do not send" }],
-    Array.from({ length: 101 }, (_, n) => ({ track: id(n) }))]) {
-    await assert.rejects(collection.stationDraft(win, refs));
-  }
-  assert.equal(calls.length, 0);
-  const submit = await collection.stationDraft(win, [{ track: a }]);
-  await assert.rejects(submit("Name", "https://example.invalid/song"), /link/i);
-  await assert.rejects(submit("x".repeat(81), ""));
-  await assert.rejects(submit("", "x".repeat(1001)));
-  win.navigator.onLine = false;
-  await assert.rejects(submit("", ""), /online/i);
-  await assert.rejects(collection.stationDraft(win, [{ track: a }]), /online/i);
-  assert.equal(calls.length, 1);
-  win.navigator.onLine = true;
-  win.fetch = async () => ({ status: 204, headers: { get: () => null } });
-  await assert.rejects(collection.stationDraft(win, [{ track: a }]), /room/i);
-  for (const [code, message] of [[403, /room/i], [404, /sound/i], [409, /full/i], [412, /changed/i]]) {
-    const denied = room(code);
-    const send = await collection.stationDraft(denied.win, [{ track: a }]);
-    await assert.rejects(send("", ""), message);
-    assert.equal(denied.calls.length, 2);
-  }
-});
-
 test("playlist replay keeps the order chosen at Play and hands back to the current broadcast exactly once", async () => {
   const songs = [a, b, c].map(id => ({ id, title: "Echo" }));
   const heard = [];
@@ -360,8 +298,7 @@ async function library(t, options = {}) {
     jamDownloads = Object.assign(m.createDownloads({ store, fetch, ready: async () => {}, check: async () => {} }),
       { plan: m.plan, network: m.network, createKeeper: m.createKeeper });
   }
-  const posts = [], replays = [], hearts = [], reads = [], rooms = [];
-  let paired = !options.unpaired;
+  const posts = [], replays = [], hearts = [], reads = [], starts = [];
   const setDownloads = new Set();
   const win = {
     ...local.win, document: ui.doc,
@@ -377,22 +314,18 @@ async function library(t, options = {}) {
       async remove(id) { downloaded.delete(id); setDownloads.forEach(fn => fn()); },
     },
     jamReplay(song) { replays.push(song.id); },
+    jamStation: {
+      async fromSong(song) { starts.push(song); },
+      async fromSongs(ids, title) { starts.push([[...ids], title]); },
+    },
     async jamHeart(song, on) { hearts.push([song.id, on]); return true; },
     async fetch(url, request) {
-      if (request.method === "POST" && url === "/api/private/browser") {
-        rooms.push(request);
-        paired = true;
-        return { status: 204 };
-      }
       if (request.method === "POST") {
         assert.equal(url, "/api/private");
         posts.push(request);
         return { status: options.status || 201, json: async () => ({ id: c }) };
       }
       reads.push(url);
-      if (url === "/api/private/access") return paired ? {
-        status: 204, headers: { get: () => "bound-room" },
-      } : { status: 200, headers: { get: () => null }, json: async () => ({ paired: false }) };
       assert.ok(url.startsWith("/api/library?"));
       assert.equal(request.headers["X-Jam-Listener"], listener);
       if (options.failCatalog) throw Error("offline");
@@ -411,7 +344,7 @@ async function library(t, options = {}) {
   if (options.closed) lib.observe(first);
   else lib.render(first);
   await new Promise(resolve => setImmediate(resolve));
-  return { ...ui, ...db, win, lib, local, posts, reads, replays, hearts, downloaded, listeners, rooms, engineCalls };
+  return { ...ui, ...db, win, lib, local, posts, reads, replays, hearts, downloaded, listeners, starts, engineCalls };
 }
 
 test("find two identically titled recordings, save to one list, edit, reload, play and return to live", async t => {
@@ -469,57 +402,6 @@ test("find two identically titled recordings, save to one list, edit, reload, pl
   assert.deepEqual(again.posts, []);
 });
 
-test("private generation requires the final button, preserves the note and never retunes or starts playing", async t => {
-  const { win, lib, root, get, click, posts, replays, songs } = await library(t);
-  const source = collection.openPlaylists(win);
-  const list = source.create("Keep this name local", b);
-  source.add(list.id, a);
-  await lib.moreLike({ ...songs.get(b), directive: "Never send this", url: "https://example.invalid" });
-  assert.equal(root.querySelector("textarea").value, "More like this");
-  await click("Back");
-  assert.deepEqual(posts, []);
-  await click("Playlists"); await click(".lib-item"); await click("Start a station");
-  assert.deepEqual(posts, []);
-  const note = root.querySelector("textarea");
-  note.value = "Slower. Keep the drums.";
-  lib.render({ myLikes: [a], likes: { [a]: 1 }, current: songs.get(c) });
-  assert.equal(root.querySelector("textarea"), note);
-  const accept = get("Create station");
-  await accept.click();
-  assert.equal(posts.length, 1);
-  assert.deepEqual(JSON.parse(posts[0].body), {
-    kind: "station", name: "", text: note.value, from: [{ track: b }, { track: a }],
-  });
-  assert.equal(posts[0].headers["X-Jam-Room"], "bound-room");
-  assert.equal(root.querySelector("a").href, "/studio/listen.html");
-  assert.deepEqual(replays, []);
-});
-
-test("a browser without a private room sees Start a station and gets a room only on Create", async t => {
-  const unpaired = await library(t, { unpaired: true });
-  assert.equal(unpaired.lib.canStartStation(unpaired.songs.get(a)), true);
-  assert.equal(unpaired.lib.canStartStation({ id: a, station: c }), false);
-  await unpaired.click(".lib-options");
-  await unpaired.click("Start a station");
-  assert.match(unpaired.get(".lib-editor").text, /sets up My stations/);
-  assert.deepEqual(unpaired.rooms, []);
-  assert.deepEqual(unpaired.posts, []);
-  await unpaired.click("Create station");
-  assert.deepEqual(unpaired.rooms.map(r => r.headers["X-Jam-Private"]), ["1"]);
-  assert.equal(unpaired.posts.length, 1);
-  assert.equal(unpaired.posts[0].headers["X-Jam-Room"], "bound-room");
-  assert.deepEqual(unpaired.replays, []);
-});
-
-test("a changed private room never quietly sends a new request", async t => {
-  const ui = await library(t, { status: 412 });
-  await ui.click(".lib-options"); await ui.click("Start a station");
-  await ui.click("Create station");
-  assert.match(ui.get(".lib-editor").text, /room changed/i);
-  assert.equal(ui.get("Create station").disabled, true);
-  assert.equal(ui.posts.length, 1);
-});
-
 test("downloads stay independent of likes and playlist edits and remain playable after a failed lookup", async t => {
   const ui = await library(t);
   const { lib, root, get, win, local, click, downloaded } = ui;
@@ -564,7 +446,7 @@ test("a failed download remains retryable without marking the song saved", async
 });
 
 test("removing an unavailable or valid song updates the exact order and restores whole-list creation", async t => {
-  const { win, root, get, click, posts } = await library(t);
+  const { win, root, get, click, starts } = await library(t);
   const source = collection.openPlaylists(win);
   const list = source.create("Archive", b);
   source.add(list.id, id(999));
@@ -578,9 +460,8 @@ test("removing an unavailable or valid song updates the exact order and restores
   assert.equal(get("Start a station").disabled, false);
   await click("Edit playlist"); await click("Remove"); await click("Done editing");
   assert.equal(get("Start a station").disabled, false);
-  await click("Start a station"); await click("Create station");
-  assert.deepEqual(JSON.parse(posts[0].body).from, [{ track: a }]);
-  await click("Back");
+  await click("Start a station");
+  assert.deepEqual(starts, [[[a], list.name]]);
   await click("Edit playlist"); await click("Delete");
   assert.equal(collection.playlists(win).length, 1);
   await click("Delete playlist");
@@ -632,17 +513,14 @@ test("a blocked store does not disable catalog replay or silently invent a saved
   assert.equal(local.writes(), 0);
 });
 
-test("the playlist editor excludes private records, a scoped draft never drops its station id", async t => {
+test("the playlist editor excludes private records, a private song still starts a station", async t => {
   const ui = await library(t);
   const track = { id: a, station: c, title: "From this room", caption: "Unsent", lyrics: "Unsent" };
   ui.lib.add(track);
   assert.match(ui.get(".lib-editor").text, /public recording/);
   assert.deepEqual(collection.playlists(ui.win), []);
-  await ui.lib.moreLike(track);
-  await ui.click("Create station");
-  assert.deepEqual(JSON.parse(ui.posts[0].body).from, [{ track: a, station: c }]);
-  assert.doesNotMatch(ui.posts[0].body, /From this room|Unsent/);
-  assert.ok(ui.reads.every(url => !url.startsWith("/api/private") || url === "/api/private/access"));
+  assert.equal(ui.lib.startStation(track), true);
+  assert.deepEqual(ui.starts, [track]);
 });
 
 test("the details Save action offers playlists and downloads without starting playback", async t => {
@@ -700,17 +578,6 @@ test("a playlist follows a previously queued first airing without retuning or di
   assert.match(root.querySelector(".lib-meta").text, new RegExp(date));
   assert.equal(root.querySelector(".lib-heart").attrs["aria-pressed"], "true");
   assert.deepEqual(posts, []);
-});
-
-test("a lost station response cannot automatically create a second station", async () => {
-  const { win, calls } = room();
-  const send = await collection.stationDraft(win, [{ track: a }]);
-  let attempts = 0;
-  win.fetch = async () => { attempts++; throw Error("lost response"); };
-  await assert.rejects(send("One", "Edited once"), /Check My stations/);
-  await assert.rejects(send("One", "Edited once"), /already sent/);
-  assert.equal(attempts, 1);
-  assert.equal(calls.length, 1);
 });
 
 test("an unreadable id stays removable without entering a request or a media path", async t => {
@@ -785,15 +652,13 @@ test("a private song missing its station cannot be reinterpreted as a public rec
   const ui = await library(t);
   const reads = ui.reads.length;
   for (const scope of [{ private: true }, { room: c }, { station: "" }]) {
-    await ui.lib.moreLike({ id: a, ...scope });
-    assert.equal(ui.root.querySelector("textarea"), undefined);
-    assert.match(ui.get(".lib-editor").text, /unavailable/);
+    assert.equal(ui.lib.startStation({ id: a, ...scope }), false);
   }
   assert.equal(ui.reads.length, reads);
-  assert.deepEqual(ui.posts, []);
+  assert.deepEqual(ui.starts, []);
 });
 
-test("the distinguishing label follows the selected version into the save and studio editors", async t => {
+test("the distinguishing label follows the selected version into the save editor, and starts its own station", async t => {
   const ui = await library(t);
   const chosen = ui.root.all(".lib-play")[1].querySelector("b").text;
   assert.notEqual(chosen, "Echo");
@@ -803,10 +668,8 @@ test("the distinguishing label follows the selected version into the save and st
   assert.ok(ui.get(".lib-copy").text.includes(chosen));
   await ui.click("Back"); await ui.root.all(".lib-options")[1].click();
   await ui.click("Start a station");
-  assert.ok(ui.get(".lib-source").text.includes(chosen));
-  await ui.click("Create station");
-  assert.deepEqual(JSON.parse(ui.posts[0].body).from, [{ track: a }]);
-  assert.ok(!ui.posts[0].body.includes("Echo"));
+  assert.deepEqual(ui.starts.map(t => t.id), [a]);
+  assert.deepEqual(ui.posts, []);
 });
 
 test("loss of connectivity during a stalled lookup immediately releases the downloaded songs", async t => {

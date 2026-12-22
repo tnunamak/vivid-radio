@@ -357,6 +357,7 @@ async function writeSong(writer,directive, targetLen, cancel, recording = null, 
 }
 
 const recordingLane = require("./render-lane").createRenderLane();
+const {metaWords,metaSignature,tuningScore} = require("./library-match");
 
 async function renderSong(request, cancel) {
   const res = await fetch(CONFIG.gatewayBase + "/v1/audio/generate", {
@@ -556,25 +557,7 @@ function reserveMeta(id) {
   }
   return cache.get(id);
 }
-const STOP_WORDS = new Set(["the","and","with","over","into","from","that","this","song","music","only","more","like","very"]);
-function metaWords(value) {
-  const text = Array.isArray(value) ? value.join(" ")
-    : String(value || "");
-  return new Set(text.toLowerCase().normalize("NFKD").replace(/\p{M}/gu,"").split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w.length >= 3 && !STOP_WORDS.has(w)));
-}
-function overlap(a, b) {
-  let hits = 0;
-  for (const w of a) if (b.has(w)) hits++;
-  return hits;
-}
-// An exact loop is the same caption and tag set airing again, whatever the id.
-function metaSignature(meta) {
-  if (!meta) return null;
-  const caption = String(meta.caption || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  const tags = [...metaWords(meta.tags)].sort().join(" ");
-  return caption ? caption + "|" + tags : null; // tags alone are not an exact loop
-}
+
 function tuningProfile() {
   const tuning = state.directive;
   if (!tuning?.text) return null; // free play: no preference at all
@@ -609,18 +592,7 @@ function tuningProfile() {
   }
   return profile;
 }
-function tuningScore(meta, profile) {
-  if (!meta || !profile) return 0;
-  let score = 0;
-  if (profile.at && meta.tuningAt === profile.at) score += 100;
-  else if (String(meta.directive || "").toLowerCase().trim() === profile.text) score += 60;
-  else score += Math.min(16, 4 * overlap(metaWords(meta.directive), profile.tagWords));
-  if (meta.family && profile.families.has(meta.family)) score += 20;
-  if (meta.referenceFamily && profile.families.has(meta.referenceFamily)) score += 20;
-  score += Math.min(40, 10 * overlap(metaWords(meta.tags), profile.tagWords));
-  score += Math.min(24, 4 * overlap(metaWords(meta.caption), profile.captionWords));
-  return score;
-}
+
 // Stable sorts preserve newest-first disk order among never-aired ties.
 function reservePicks(n) {
   if (n <= 0) return [];
@@ -918,11 +890,12 @@ async function finishTrack(tuning, song, attempt, cancel) {
   const queuedAt = performance.now();
   if (recordingLane.busy) setStage("waiting", "waiting for the recorder");
   const art = timed("coverMs", () => optionalCover(song, cancel));
+  let recordedSeconds;
   const recording = recordingLane.run(cancel, () => {
     setStage("rendering", `recording "${song.title}"`);
     elapsed.recorderWaitMs = Math.round(performance.now() - queuedAt);
     return timed("recordMs", () => renderSong(request, cancel));
-  });
+  }, {programme:"live",ready:()=>state.queue.length,observe:set=>{recordedSeconds=set;}});
   writeAhead(tuning, {...song,attempt});
   const audio = await recording;
   // A late render cannot take the slot the listener just requested.
@@ -940,6 +913,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
   try {
     master = await measure(pp.file, id);
     pp.duration = master.duration;
+    recordedSeconds?.(master.duration);
     master.fileSha256 = await fileDigest(pp.file).catch(() => null);
     if (master.duration < 60 || master.rms < 0.002 || master.silence > 10)
       throw Error("Master failed audio check: " + JSON.stringify(master));
@@ -1104,7 +1078,7 @@ function trackInfo(id) {
 
 // A private request never enters shared state, web research, hosted writer
 // shifts, the public evidence journal, visual score cache, or archive.
-async function privateTake({station, recent, dir, signal, stage, coverReady, stillWanted}) {
+async function privateTake({station, recent, dir, signal, stage, coverReady, stillWanted, acceptSound, programme, ready, shedArtwork}) {
   const writer = writers.route(CONFIG);
   const fast = (system,user) => chatJSONFast(writer,system,user,signal);
   const write = (system,user,n) => chatJSON(writer,system,user,n,signal);
@@ -1112,9 +1086,10 @@ async function privateTake({station, recent, dir, signal, stage, coverReady, sti
   const profile = rendererProfile(signal);
   const previous = recent.find(t => t.tuningAt === station.at && t.sound);
   stage("interpreting");
-  const sound = previous?.sound || await interpretPrivate(station.text,write,station.seed).catch(()=>null);
+  const sound = station.sound || previous?.sound || await interpretPrivate(station.text,write,station.seed).catch(()=>null);
   signal.throwIfAborted();
   if (station.seed && !sound) throw new Error("Could not interpret the selected recordings");
+  if (sound) acceptSound(sound);
   const plan = program([],recent,station.text,[],Math.random,{at:station.at,influence:0,sound,seed:station.seed});
   plan.renderer = await profile;
   if (usesFlash(plan.renderer)) plan.performanceSeconds = recordingDuration(seconds);
@@ -1126,11 +1101,12 @@ async function privateTake({station, recent, dir, signal, stage, coverReady, sti
     duration:recordingDuration(song.duration)};
   if (usesFlash(plan.renderer)) request.seed = crypto.randomBytes(4).readUInt32LE();
   stage("waiting");
+  let recordedSeconds;
   const audio = await recordingLane.run(signal,()=>{
     if (!stillWanted()) return null;
     stage("recording");
     return renderSong(request,signal);
-  });
+  }, {programme,ready,wanted:stillWanted,observe:set=>{recordedSeconds=set;}});
   signal.throwIfAborted();
   if (!audio) return null;
   stage("mastering");
@@ -1140,12 +1116,13 @@ async function privateTake({station, recent, dir, signal, stage, coverReady, sti
   if (pp.ext !== "mp3") throw Error("Private master unavailable");
   fs.unlinkSync(flac);
   const master = await measure(pp.file);
+  recordedSeconds?.(master.duration);
   if (master.duration < 60 || master.rms < 0.002 || master.silence > 10)
     throw Error("Private master failed audio check");
   signal.throwIfAborted();
   // Artwork never holds a completed recording off air. Never recreate a
   // directory if the owner deletes the station while the image is in flight.
-  makeCover(song,AbortSignal.any([signal,AbortSignal.timeout(90000)]),true).then(bytes=>{
+  if (!shedArtwork()) makeCover(song,AbortSignal.any([signal,AbortSignal.timeout(90000)]),true).then(bytes=>{
     if (bytes && !signal.aborted) {
       fs.writeFileSync(path.join(dir,"cover.png"),bytes,{mode:0o600,flag:"wx"});
       coverReady();
@@ -1160,9 +1137,11 @@ const app = express();
 try {
   const ownerDir = path.resolve(CONFIG.dataDir, "owner");
   const privateStations = require("./private-stations").createStations({
-    dir: path.join(ownerDir,"stations"), produce:privateTake,
-    publicTrack:id=>catalog.recording(id),
-    limit: Math.max(1, Math.min(24, parseInt(process.env.JAM_PRIVATE_LIMIT,10) || 6))
+    dir: path.join(ownerDir,"stations"), produce:privateTake, lane:recordingLane,
+    live:t=>lastSeen>0 && t-lastSeen<=45_000,
+    publicTrack:id=>catalog.recording(id), library:profile=>catalog.match(profile),
+    playable:track=>catalog.playable(track),
+    maxBytes:Number(process.env.JAM_PRIVATE_GB ?? 10)*1024**3,
   });
   require("./private-access").installPrivate(app, ownerDir, privateStations);
 } catch {

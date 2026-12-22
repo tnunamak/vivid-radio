@@ -1,0 +1,220 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const S = require("./public/stations.js");
+const { createQueue } = require("./public/playback.js");
+
+const song = (id, extra = {}) => ({ id, title: "Song " + id, ...extra });
+const fresh = id => song(id, { station: "s1", fresh: true });
+const station = (id, upNext = [], extra = {}) => ({ id, name: "Station " + id, text: "warm synths",
+  kind: "station", stage: "ready", upNext, tracks: [], touched: 1, ...extra });
+const ids = queue => queue.view().items.slice(queue.index + 1).map(e => e.track.id);
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+// The studio's API, the page's player and a clock, around the real queue.
+function setup({ stations = [], made = station("s1", [song("a"), song("b"), song("c")]), now = null } = {}) {
+  const calls = [], data = { stations, kept: [], studio: { streams: 1, freshEvery: 1, full: false }, made, fail: 0 };
+  const reply = (status, body) => ({ status, ok: status < 300, headers: { get: () => null }, json: async () => structuredClone(body) });
+  async function fetch(path, { method, body, headers }) {
+    body = body && JSON.parse(body); calls.push({ method, path, body });
+    if (method !== "GET") assert.equal(headers["X-Jam-Private"], "1");
+    if (data.fail) { if (data.fail === "network") throw Error("offline"); return reply(data.fail, { error: "No." }); }
+    const [, id, action] = path.match(/^\/api\/private(?:\/([^/]+))?(?:\/(\w+))?$/), s = data.stations.find(s => s.id === id);
+    if (method === "GET") return reply(200, data);
+    if (!id) { data.stations.unshift({ ...data.made, name: body.name || data.made.name, kind: body.kind }); return reply(201, { id: data.made.id, station: data.stations[0], studio: data.studio }); }
+    if (!s) return reply(404, { error: "That station is gone." });
+    if (method === "DELETE") { data.stations = data.stations.filter(o => o !== s); return reply(204); }
+    if (action === "keep") return reply(204);
+    if (!action) Object.assign(s, body);
+    return reply(200, { station: s, studio: data.studio });
+  }
+  const timers = new Map(); let n = 0;
+  const clock = { setTimeout(f, ms) { timers.set(++n, { f, ms }); return n; }, clearTimeout(id) { timers.delete(id); } };
+  const run = async ms => { for (const [id, t] of [...timers]) if (t.ms === ms) { timers.delete(id); await t.f(); } await settle(); };
+  const queue = createQueue(), log = { loads: [], said: [], live: 0 };
+  let heard = now, on = true;
+  const player = {
+    now: () => heard, listening: () => on, say: (text, action) => log.said.push({ text, action }),
+    toLive() { log.live++; heard = { track: song("air"), live: true, position: 9 }; },
+    take(entry, keep, position = 0) { heard = { track: entry.track, live: false, position }; if (!keep) log.loads.push(entry.track.id); },
+  };
+  const ctl = S.createController({ client: S.createClient(fetch), queue, player, clock });
+  // What the page does when the sounding song ends.
+  const end = async () => { if (!ctl.ended() && queue.index + 1 < queue.length) player.take(queue.advance()); ctl.moved(); await settle(); };
+  return { ctl, queue, log, data, calls, end, run, player, pause() { on = false; ctl.moved(); }, sent: path => calls.filter(c => c.path.endsWith(path)) };
+}
+
+test("a station from the song on air keeps that song sounding", async () => {
+  const x = setup({ now: { track: song("air"), live: true, position: 40 } });
+  await x.ctl.fromSong(song("air")); await settle();
+  assert.deepEqual(x.log.loads, []);
+  assert.equal(x.ctl.active, true);
+  assert.equal(x.ctl.name, "More like Song air");
+  assert.deepEqual(ids(x.queue), ["a", "b", "c"]);
+  assert.deepEqual(x.calls[0].body.from, [{ track: "air" }]);
+});
+
+test("a station from another song plays that song first", async () => {
+  const x = setup({ now: { track: song("air"), live: true, position: 40 } });
+  await x.ctl.fromSong(song("old")); await settle();
+  assert.deepEqual(x.log.loads, ["old"]);
+});
+
+test("a station from words plays at once and is named at a word boundary", async () => {
+  const x = setup();
+  await x.ctl.fromWords("slow warm synths with a voice that sounds far away"); await settle();
+  assert.deepEqual(x.log.loads, ["a"]);
+  assert.equal(x.ctl.name, "Slow warm synths with a voice that");
+});
+
+test("with nothing suitable, the music goes on until the first song is ready", async () => {
+  const x = setup({ made: station("s1"), now: { track: song("air"), live: true, position: 3 } });
+  await x.ctl.fromWords("death metal"); await settle();
+  assert.equal(x.ctl.active, false);
+  assert.equal(x.ctl.waiting.id, "s1");
+  assert.deepEqual([x.log.loads, x.log.live], [[], 0]);
+  x.data.stations[0].upNext = [fresh("n1")];
+  await x.run(4000);
+  assert.deepEqual(x.log.loads, [], "a song is not cut off");
+  await x.end();
+  assert.deepEqual(x.log.loads, ["n1"]);
+  assert.equal(x.ctl.active, true);
+});
+
+test("a new station that must wait leaves the old one playing", async () => {
+  const x = setup();
+  await x.ctl.fromWords("warm"); await settle();
+  x.data.made = station("s2");
+  await x.ctl.fromWords("death metal"); await settle();
+  assert.equal(x.ctl.station.id, "s1");
+  assert.equal(x.ctl.waiting.id, "s2");
+  await x.end();
+  assert.deepEqual(x.log.loads, ["a", "b"]);
+});
+
+test("a fresh song goes ahead of library songs, never ahead of the listener's own choice", async () => {
+  const x = setup();
+  await x.ctl.fromWords("warm"); await settle();
+  x.queue.playNext(song("mine"));
+  x.data.stations[0].upNext = [fresh("n1"), song("a"), song("b")];
+  await x.run(12000);
+  assert.deepEqual(ids(x.queue), ["mine", "n1", "b", "c"]);
+  assert.deepEqual(x.log.loads, ["a"], "the playing song is untouched");
+});
+
+test("a lost reply keeps the queue playing, and heard songs are reported once it returns", async () => {
+  const x = setup();
+  await x.ctl.fromWords("warm"); x.ctl.moved(); await settle();
+  x.data.fail = "network";
+  await x.end(); await x.end();
+  assert.deepEqual(x.log.loads, ["a", "b", "c"]);
+  x.data.fail = 0; const before = x.calls.length;
+  await x.run(12000);
+  assert.deepEqual(x.calls[before].body.heard.map(t => t.id), ["b", "c"]);
+  await x.run(12000);
+  assert.equal(x.calls.at(-1).body.heard, undefined);
+});
+
+test("a station that runs dry waits, then plays the next song by itself", async () => {
+  const x = setup({ made: station("s1", [song("a")]) });
+  await x.ctl.fromWords("warm"); await settle();
+  x.data.stations[0].upNext = [];
+  await x.end();
+  assert.equal(x.ctl.dry, true);
+  x.data.stations[0].upNext = [fresh("n1")];
+  await x.run(4000);
+  assert.deepEqual(x.log.loads, ["a", "n1"]);
+  assert.equal(x.ctl.dry, false);
+});
+
+test("a paused listener does not hold a place in the studio", async () => {
+  const x = setup();
+  await x.ctl.fromWords("warm"); await settle();
+  x.pause(); await settle();
+  const before = x.sent("/presence").length;
+  await x.run(12000); await x.run(12000);
+  assert.equal(x.sent("/presence").length, before);
+});
+
+test("playing anything else ends the station", async () => {
+  const x = setup();
+  await x.ctl.fromWords("warm"); await settle();
+  x.player.take(x.queue.replace([song("other")])); x.ctl.moved(); await settle();
+  assert.equal(x.ctl.active, false);
+  assert.equal(x.ctl.snapshot(), null);
+  const before = x.calls.length;
+  await x.run(12000);
+  assert.equal(x.calls.length, before);
+});
+
+test("undo removes a new station and leaves the song alone", async () => {
+  const x = setup({ now: { track: song("old"), live: false, position: 61 } });
+  await x.ctl.fromSong(song("old")); await settle();
+  x.log.said.at(-1).action.run(); await settle();
+  assert.equal(x.ctl.active, false);
+  assert.deepEqual([x.log.loads, x.log.live, x.data.stations], [[], 0, []]);
+  assert.equal(x.player.now().position, 61);
+});
+
+test("a new sound drops the songs lined up for the old one; a new name does not", async () => {
+  const x = setup();
+  await x.ctl.fromWords("warm"); await settle();
+  await x.ctl.change("s1", { name: "Evening" }); await settle();
+  assert.equal(x.queue.context.title, "Evening");
+  assert.deepEqual(ids(x.queue), ["b", "c"]);
+  x.data.stations[0].upNext = [song("x"), song("y")];
+  await x.ctl.change("s1", { text: "colder" }); await settle();
+  assert.deepEqual(ids(x.queue), ["x", "y"]);
+  assert.deepEqual(x.log.loads, ["a"]);
+});
+
+test("a deleted station can be brought back until the studio is told", async () => {
+  const x = setup();
+  await x.ctl.fromWords("warm"); await settle();
+  x.ctl.remove("s1");
+  assert.equal(x.log.live, 1);
+  assert.equal(x.calls.some(c => c.method === "DELETE"), false);
+  x.log.said.at(-1).action.run(); await settle();
+  assert.equal(x.ctl.stations.length, 1);
+  x.ctl.remove("s1"); await x.run(7000);
+  assert.equal(x.calls.some(c => c.method === "DELETE"), true);
+  assert.equal(x.ctl.stations.length, 0);
+});
+
+test("a heart on a private song stays in the studio's private list", async () => {
+  const x = setup({ made: station("s1", [fresh("n1")]) });
+  await x.ctl.fromWords("warm"); await x.ctl.load();
+  const t = x.queue.current().track;
+  assert.equal(await x.ctl.heart(t), true);
+  assert.deepEqual(x.sent("/keep")[0].body, { track: "n1", keep: true });
+  assert.equal(x.ctl.isKept(t), true);
+  assert.equal(await x.ctl.heart(t), false);
+  assert.equal(x.ctl.kept.length, 0);
+});
+
+test("one song is made without touching what plays", async () => {
+  const x = setup({ made: station("s1"), now: { track: song("air"), live: true, position: 3 } });
+  await x.ctl.fromWords("a song about rain", "song"); await settle();
+  assert.deepEqual([x.log.loads, x.log.live, x.ctl.active, x.ctl.waiting], [[], 0, false, null]);
+});
+
+test("a reload offers the station back at the same place", async () => {
+  const x = setup({ stations: [station("s1", [song("b"), song("c")])] });
+  x.ctl.resume({ station: { id: "s1", name: "Station s1" }, track: song("a"), position: 33 }); await settle();
+  assert.equal(x.player.now().position, 33);
+  assert.deepEqual(ids(x.queue), ["b", "c"]);
+});
+
+test("a station removed elsewhere lets its queued songs finish", async () => {
+  const x = setup();
+  await x.ctl.fromWords("warm"); await settle();
+  x.data.stations = [];
+  await x.run(12000);
+  assert.equal(x.ctl.active, false);
+  assert.deepEqual(ids(x.queue), ["b", "c"]);
+});
+
+test("the studio sentence is silent when every song is new", () => {
+  assert.equal(S.studioSentence({ streams: 1, freshEvery: 1, full: false }), "");
+  assert.match(S.studioSentence({ streams: 4, freshEvery: 3.1, full: false }), /4 stations right now, so about 1 song in 3 is brand new/);
+  assert.match(S.studioSentence({ streams: 9, freshEvery: 9, full: true }), /busy/);
+});

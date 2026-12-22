@@ -165,6 +165,8 @@
       changed();
       return { removed: true, current: wasCurrent };
     }
+    // A new name for the same list. Songs, order and place stay.
+    function retitle(value) { context = value; changed(); }
     function setRepeat(mode) {
       if (!REPEATS.includes(mode) || mode === repeat) return false;
       repeat = mode; changed(); return true;
@@ -213,7 +215,7 @@
       };
     }
     return {
-      replace, current, upcoming, advance, back, playNext, add, select, move, lead, remove,
+      replace, current, upcoming, advance, back, playNext, add, select, move, lead, remove, retitle,
       setRepeat, setShuffle, snapshot, restore, view,
       get revision() { return revision; }, get repeat() { return repeat; },
       get shuffle() { return shuffle; }, get length() { return seq.length; },
@@ -334,6 +336,8 @@
       if (play) attemptPlay(gen, why);
       return gen;
     }
+    // The sound already playing becomes another occurrence. Nothing reloads.
+    function adopt(key) { if (source) source.key = key; }
     function play(by = "user") {
       desired = "playing"; desiredBy = by;
       options.configureAudioSession?.();
@@ -450,7 +454,7 @@
     }
 
     return {
-      load, play, pause, release, stop, seek, check, journal,
+      load, adopt, play, pause, release, stop, seek, check, journal,
       state: snapshot,
       subscribe(f) { listeners.add(f); return () => listeners.delete(f); },
       isCurrent: gen => gen === generation,

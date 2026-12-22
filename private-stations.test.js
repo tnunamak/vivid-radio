@@ -95,7 +95,7 @@ test("bad recording references reject the whole request before admission, with n
   assert.throws(() => create([{track:"dddddddddddddddd"}]),{status:404});
   assert.equal(h.studio.snapshot().stations.length,0);
   create([{track}]);
-  assert.throws(() => create([{track}]),{status:409});
+  assert.notEqual(create([{track}]).id,create([{track}]).id);
 });
 
 function media({ title = "A private song", duration = 120, lyrics = "A line" } = {}) {
@@ -134,59 +134,46 @@ test("one-off jobs produce one private track, persist metadata and survive resta
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test("private jobs serialize fairly and waiting stations report pressure", async () => {
-  const gate = deferred();
-  const order = [];
-  const h = harness(async ({ station, dir }) => {
-    order.push(station.id);
-    if (order.length === 1) await gate.promise;
-    fs.writeFileSync(path.join(dir, "audio.mp3"), "audio");
-    return { title: station.text, duration: 120, lyrics: "line" };
+test("only the most recently present station in a room prepares a new song", async t=>{
+  const held=deferred(), jobs=[];
+  const h=harness(async job=>{
+    jobs.push(job);
+    if(jobs.length===1) {await held.promise;if(!job.stillWanted())return null;}
+    return media()(job);
   });
-  try {
-    const a = h.studio.create({ text: "first", kind: "station" }).id;
-    h.studio.presence(a);
-    await until(() => order.length === 1, "first private job");
-    const b = h.studio.create({ text: "second", kind: "station" }).id;
-    h.studio.presence(b);
-    const snapshot = h.studio.snapshot();
-    assert.equal(snapshot.stations.find((s) => s.id === b).pressure, true);
-    assert.equal(order.length, 1, "only one private producer runs at a time");
-    const before = fs.readFileSync(path.join(h.dir, "private-stations.json"), "utf8");
-    h.studio.presence(b);
-    assert.equal(fs.readFileSync(path.join(h.dir, "private-stations.json"), "utf8"), before,
-      "presence heartbeats do not write persistence");
-    gate.resolve();
-    await until(() => order.length >= 2, "round-robin station");
-    assert.deepEqual(order.slice(0, 2), [a, b]);
-  } finally { h.close(); }
+  t.after(h.close);
+  const a=h.studio.create({text:"first"}).id,b=h.studio.create({text:"second"}).id;
+  h.studio.presence(a);
+  await until(()=>jobs.length===1);
+  h.studio.presence(b);
+  await until(()=>jobs.some(job=>job.station.id===b));
+  const saved=fs.readFileSync(path.join(h.dir,"private-stations.json"),"utf8");
+  h.studio.presence(b);
+  assert.equal(fs.readFileSync(path.join(h.dir,"private-stations.json"),"utf8"),saved);
+  assert.equal(jobs[0].stillWanted(),false);
+  held.resolve();
+  await until(()=>!fs.existsSync(jobs[0].dir));
+  assert.equal(h.studio.snapshot().stations.find(s=>s.id===a).tracks.length,0);
 });
 
-test("a station fills one ahead immediately, then follows playback pace and presence expiry", async () => {
-  let calls = 0;
-  const h = harness(async ({ dir }) => {
-    calls++;
-    fs.writeFileSync(path.join(dir, "audio.mp3"), "audio");
-    return { title: `Track ${calls}`, duration: 10, lyrics: "line" };
-  });
-  try {
-    const id = h.studio.create({ text: "one radio station", kind: "station" }).id;
-    h.studio.presence(id);
-    await until(() => calls === 2, "one track ahead");
-    assert.equal(h.studio.snapshot().stations[0].tracks.length, 2);
-    h.setTime(1_000_000 + 9_999);
-    h.studio.presence(id);
-    await wait(40);
-    assert.equal(calls, 2, "the second track starts at the first track's projected end");
-    h.setTime(1_000_000 + 10_000);
-    h.studio.presence(id);
-    await until(() => calls === 3, "third track starts one track ahead");
-    h.setTime(1_000_000 + 55_001);
-    await wait(1_100);
-    assert.equal(calls, 3, "expired browser presence stops generation");
-    h.studio.presence(id);
-    await until(() => calls === 4, "station resumes on listener presence");
-  } finally { h.close(); }
+test("a station buffers two unheard songs, refills on playback, then stops on lost presence", async t=>{
+  let calls=0;
+  const h=harness(async job=>{calls++;return media()(job);});
+  t.after(h.close);
+  const {id}=h.studio.create({text:"radio station"});
+  const station=()=>h.studio.snapshot().stations[0];
+  h.studio.presence(id);
+  await until(()=>station().tracks.length===2);
+  const first=station().upNext[0];
+  for(const t of [1001000,1002000]) {h.setTime(t);h.studio.presence(id);}
+  assert.equal(calls,2,"heartbeats alone do not consume fresh recordings");
+  h.studio.presence(id,"owner",{playing:{id:first.id,station:id}});
+  await until(()=>station().tracks.length===3);
+  assert.ok(!station().upNext.some(item=>item.id===first.id));
+  assert.equal(station().tracks.find(item=>item.id===first.id).fresh,false);
+  h.setTime(1047001);h.studio.tick();
+  assert.equal(station().stage,"resting");
+  assert.equal(calls,3);
 });
 
 test("a long first recording starts its playback clock at completion", async () => {
@@ -217,7 +204,7 @@ test("a long first recording starts its playback clock at completion", async () 
   } finally { h.close(); }
 });
 
-test("a queued private recording rechecks presence at FIFO start and cleans up a declined job", async () => {
+test("a queued private recording rechecks presence before recording and cleans up a declined job", async () => {
   const gate = deferred();
   let firstJob;
   let calls = 0;
@@ -327,34 +314,29 @@ test("generation failures back off, stop after three attempts and retry on a fre
   } finally { h.close(); }
 });
 
-test("track retention is bounded and validates identifiers and session limits", async () => {
-  let calls = 0;
-  const h = harness(async ({ dir }) => {
-    calls++;
-    fs.writeFileSync(path.join(dir, "audio.mp3"), "audio");
-    return { title: `Song ${calls}`, duration: 10, lyrics: "line" };
-  }, { limit: 1 });
-  try {
-    assert.throws(() => h.studio.create({ text: "", kind: "station" }), { status: 400 });
-    const id = h.studio.create({ text: "allowed", kind: "station" }).id;
-    assert.throws(() => h.studio.create({ text: "over limit", kind: "song" }), { status: 409 });
-    assert.equal(h.studio.presence("../escape"), false);
-    assert.equal(h.studio.file(id, "../escape", "audio"), null);
-    h.studio.presence(id);
-    await until(() => calls >= 2, "initial buffered tracks");
-    const first = h.studio.snapshot().stations[0].tracks.at(-1).id;
-    while (calls < 26) {
-      await wait(35);
-      const target = calls + 1;
-      h.setTime(1_000_000 + (calls - 1) * 10_000);
-      h.studio.presence(id);
-      await until(() => calls >= target, "track generation");
-      await until(() => h.studio.snapshot().stations[0].tracks[0]?.title === `Song ${target}`, "new retained track");
-    }
-    const trackIds = h.studio.snapshot().stations[0].tracks.map((track) => track.id);
-    assert.equal(trackIds.length, 24);
-    assert.equal(h.studio.file(id, first, "audio"), null, "evicted media is removed with its row");
-  } finally { h.close(); }
+test("retention preserves kept and unheard cuts and evicts older heard files", async t=>{
+  const h=harness(media());t.after(h.close);
+  assert.throws(()=>h.studio.create({text:""}),{status:400});
+  const {id}=h.studio.create({text:"station"});
+  assert.equal(h.studio.presence("../escape"),false);
+  assert.equal(h.studio.file(id,"../escape","audio"),null);
+  h.studio.presence(id);
+  const station=()=>h.studio.snapshot().stations[0];
+  await until(()=>station().tracks.length===2);
+  const kept=station().upNext[0].id;
+  h.studio.keep(id,{track:kept,keep:true});
+  const oldest=station().upNext[1].id;
+  const heard=new Set();
+  for(let n=0;n<28;n++){
+    const cut=await until(()=>station().tracks.slice().reverse().find(item=>item.fresh&&!heard.has(item.id)));
+    heard.add(cut.id);
+    h.setTime(1_000_000+n*1000);
+    h.studio.presence(id,"owner",{playing:{id:cut.id,station:id}});
+  }
+  assert.equal(station().tracks.length,24);
+  assert.ok(h.studio.file(id,kept,"audio"));
+  assert.equal(h.studio.file(id,oldest,"audio"),null);
+  assert.deepEqual(h.studio.snapshot().kept.map(item=>item.id),[kept]);
 });
 
 test("retuning leaves earlier songs playable outside automatic rotation", async () => {
@@ -374,26 +356,24 @@ test("retuning leaves earlier songs playable outside automatic rotation", async 
   } finally { h.close(); }
 });
 
-test("a full studio offers expired browser slots on restart and keeps owner songs", async t => {
-  const h = harness(media(), {limit:2});
-  t.after(()=>h.close());
-  const item = {kind:"song", text:"summer"};
+test("seven saved stations do not evict old rooms; only a second unfinished one-off is refused", async t=>{
+  const held=deferred();
+  const h=harness(async job=>{await held.promise;return media()(job);});
+  t.after(h.close);
+  for(let n=0;n<7;n++)h.studio.create({text:"station "+n},"guest");
+  const item={kind:"song",text:"summer"};
   h.studio.create(item);
-  const {id} = h.studio.create(item,"guest");
-  const song = await until(()=>h.studio.snapshot("guest").stations[0]?.tracks[0],"guest recording");
+  assert.throws(()=>h.studio.create(item),{status:429});
+  const {id}=h.studio.create(item,"guest");
+  held.resolve();
+  const song=await until(()=>h.studio.snapshot("guest").stations.find(s=>s.id===id).tracks[0]);
   h.studio.close();
-  let clock = 1_000_000;
-  const next = createStations({dir:h.dir,limit:2,produce:media(),now:()=>clock});
-  t.after(()=>next.close());
-  assert.equal(next.snapshot("other").limit,0);
-  assert.equal(next.snapshot("guest").stations[0].id,id);
-  assert.equal(next.snapshot().stations.length,1);
-  assert.equal(next.file(id,song.id,"audio","other"),null);
-  clock += 32 * 86400_000;
-  assert.equal(next.snapshot("other").limit,1);
-  next.create(item,"other");
-  assert.equal(next.snapshot("guest").stations.length,0);
-  assert.equal(next.snapshot().stations.length,1);
+  const restarted=createStations({dir:h.dir,produce:media(),now:()=>1_000_000+32*86400_000});
+  t.after(()=>restarted.close());
+  restarted.create({text:"new station"},"other");
+  assert.equal(restarted.snapshot("guest").stations.length,8);
+  assert.equal(restarted.snapshot().stations.length,1);
+  assert.equal(restarted.file(id,song.id,"audio","other"),null);
 });
 
 test("the private writer remembers accepted cuts on a return, even after a rejected take and a restart", async () => {
@@ -438,7 +418,7 @@ test("the private writer remembers accepted cuts on a return, even after a rejec
     await until(() => current().tracks.length === 2, "retry entered queue");
     studio.close();
     studio = open();
-    studio.presence(id);
+    studio.presence(id,"owner",{heard:[{id:current().tracks.at(-1).id,station:id}]});
     await until(() => current().tracks.length === 3, "first route returned");
     assert.deepEqual(sessions.map(x => x.requestedSound), ["Slow jam", "Electro-funk", "Electro-funk", "Slow jam"]);
     assert.deepEqual(sessions.map(x => x.recentPremises), [[], ["Guard"], ["Guard"], ["DJ", "Guard"]]);
@@ -547,7 +527,7 @@ test("a failed narrator review spends no turn and a duet can return without a cl
     studio.close();
     studio=open();
     assert.equal(state().stage,"resting");
-    studio.presence(id);
+    studio.presence(id,"owner",{heard:[{id:state().tracks.at(-1).id,station:id}]});
     await until(()=>state().tracks.length===3,"return to first sound");
     assert.deepEqual(sessions.map(s=>s.turn),["strings","house","house","strings"]);
     assert.deepEqual(sessions.map(s=>s.earlierWitnesses),[[],[witnesses[0]],[witnesses[0]],[witnesses[0]]]);

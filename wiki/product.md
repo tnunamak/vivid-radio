@@ -10,15 +10,15 @@ The listener is tuning a station. A request can apply to the whole run, to each 
 
 In a private station, “mix the two sounds in every song” and “go back and forth” have different consequences. The first keeps the sounds together. The second gives each sound a turn, even for someone arriving later. Only accepted songs advance the order. An open turn leaves room to surprise the listener. If each song should tell the same story through different eyes, the words must show who is speaking. What can this person do, know or lose that the last one could not? A duet can still tell one person’s story. A listener can also ask to stay with the same character as the music changes.
 
-## Start a station
+## Your stations
 
-In the Library or from the song that is playing, start with a public recording, a playlist, Liked music or the songs you have heard. In My stations, start with a recording from that private room. **Start a station** opens a draft. Edit the request and confirm to save a private station. The song you are listening to keeps playing.
+Type an artist, a song or a mood, or tap **Start a station** on anything you hear. Music starts at once, in the same player and the same world. There is no form to fill in. Starting from the song that is playing keeps that song going and carries on from there.
 
-Opening the draft or looking at the empty station makes no music. Press **Play** to start it. **Create and play** and **Make one song** ask the studio to start directly.
+Only you hear a personal station. Skip is instant and yours alone. The live station keeps playing for everyone else, and **Go live** takes you back to it.
 
-The studio takes musical clues from the selection. A listener who likes the groove can ask for a different voice, a new story or no words at all. Their note takes priority.
+The studio makes new songs for a station while you listen. When many people listen at once, the studio shares its time between them. Each station then plays fewer new songs and more from the library: songs that suit the request and that you have not heard. The player says so in plain words. It never turns a listener away and never loops while something suitable is unheard. If nothing in the library suits a request, what you were hearing continues until the first new song is ready.
 
-The live station keeps playing for everyone else. A plain retune starts from the new words alone. To carry a sound forward, choose the recordings again.
+A heart on a song made for your station keeps it. You can change a station's sound, rename it or delete it. A plain change of sound starts from the new words alone. A listener who likes the groove of a song can ask for a different voice, a new story or no words at all. Their note takes priority.
 
 ## Three ways to be here
 
@@ -51,4 +51,4 @@ Anyone with the link. There is nothing to install and [nothing to sign up for](d
 ## What it is not
 
 - A player for music that already exists. [The station makes what it plays](decisions.md#2-the-station-makes-everything-it-plays).
-- A personalized live feed. [Everyone on the live station shares the broadcast](decisions.md#1-one-stream-for-everyone). [Private stations](decisions.md#15-the-owners-private-stations-stand-apart) have their own queues.
+- A personalized live feed. [Everyone on the live station shares the broadcast](decisions.md#1-one-stream-for-everyone). [Personal stations](decisions.md#20-stations-are-part-of-the-player-and-share-the-studio) have their own queues.
