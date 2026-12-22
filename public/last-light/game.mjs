@@ -1,19 +1,26 @@
 // Last Light, as a place in the page: one dialog that holds the sea, the few
 // words on top of it, and the cards between matches. The song is not ours. It
 // plays on through all of this, and nothing here can stop it.
-import { STEP, createMatch } from "./rules.mjs";
-import { fillRivals } from "./rivals.mjs";
-import { GIFTS, ICONS } from "./gifts.mjs";
-import { createSea } from "./sea.mjs";
-import { createLife } from "./life.mjs";
-import { createHands } from "./hands.mjs";
-import { createSound } from "./sound.mjs";
-import { createLesson } from "./lesson.mjs";
-import { NAMES, createRecord, cause, advice, ordinal, nextGoal } from "./record.mjs";
+import { STEP, createMatch } from "./rules.mjs?v=1";
+import { fillRivals } from "./rivals.mjs?v=1";
+import { GIFTS, ICONS } from "./gifts.mjs?v=1";
+import { createSea } from "./sea.mjs?v=1";
+import { createLife } from "./life.mjs?v=1";
+import { createHands } from "./hands.mjs?v=1";
+import { createSound } from "./sound.mjs?v=1";
+import { createLesson } from "./lesson.mjs?v=1";
+import { NAMES, createRecord, cause, advice, ordinal, nextGoal } from "./record.mjs?v=1";
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const icon = id => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICONS[id] + '"/></svg>';
 const button = (text, cls, run) => { const b = el("button", cls, text); b.type = "button"; b.onclick = run; return b; };
+
+let styled = null;
+const style = () => styled ??= new Promise((done, fail) => {
+  const link = document.createElement("link"); link.rel = "stylesheet"; link.href = new URL("./game.css?v=1", import.meta.url).href;
+  link.onload = done; link.onerror = () => { link.remove(); styled = null; fail(Error("The game’s style is unavailable")); };
+  document.head.append(link);
+});
 
 export function createLastLight({ storage, effects = () => null, volume = () => 0, pulse = () => 0, onClose = () => {}, seed } = {}) {
   const record = createRecord(storage), motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -188,8 +195,9 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
   window.addEventListener("blur", () => { if (!lesson) pause(); });
   const api = {
     get open() { return box.open; }, get mode() { return mode; },
-    show() {
+    async show() {
       if (box.open) return;
+      await style();
       // A canvas that gave its picture back cannot draw again, so each visit has its own.
       canvas?.remove(); canvas = el("canvas"); canvas.tabIndex = 0; canvas.setAttribute("aria-label", "The sea");
       const mine = canvas; mine.addEventListener("webglcontextlost", e => { e.preventDefault(); if (box.open && canvas === mine) close(); });

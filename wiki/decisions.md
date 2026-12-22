@@ -149,3 +149,11 @@ Decided 2026-12-21 · Stands
 A personal station plays in the main player, open to every listener, with no separate page or access link. There is no fixed number of stations. The studio shares new songs between everyone listening, and the library fills the rest with songs that suit each station and that its listener has not heard. A room's requests and recordings stay private, as [decision 19](#19-any-listener-can-have-a-private-room) says.
 
 > "I don't want it admin gated get it into the product in the very most ideally designed way as if Spotify or apple or YouTube were building this in their own self hosted product variant or something, and make it properly adaptive." — Tim, 2026-12-21
+
+## 21. The game is a match for the last light
+
+Decided 2026-12-21 · Stands
+
+The game is a battle royale built on one physical verb: hold to grab, let go to throw. It replaces the tidepool puzzle, which was turn-based and shallow. A match is short, ends with one winner and starts again at once. Rivals are played by the computer until enough people play together, and the game always says so. The game has its own picture and its own rules, apart from the world, so either can fail without the other. It never touches the song.
+
+> "make it some kind of battle royale extremely engaging and, like rocket League, a mix of fast snap decision making/athletic mental computations and careful strategy. Forget everything that has already been done [...] Needs to be beautiful and deep yet simple and easy to learn for very basic starters." — Tim, 2026-12-21

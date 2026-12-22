@@ -1,6 +1,6 @@
 // Rivals see what a player on a wide screen sees, react late and aim imperfectly.
 // A style is a set of appetites, not a different body. Nobody gets extra light.
-import { random, impact, loss, thrown, STEP } from "./rules.mjs";
+import { random, impact, loss, thrown, STEP } from "./rules.mjs?v=1";
 
 export const STYLES = {
   hunter:  { ram: .7,  stone: 1.1, grab: .7,  eat: 1, pearl: .8, fear: .9 },

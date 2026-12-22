@@ -35,12 +35,13 @@ export function current(base = root) {
   // Lazy modules don't belong in the install list. Follow their local,
   // versioned imports and styles separately so they can't go stale either.
   const lazy = new Set()
-  for (const [,key] of html.matchAll(/\bimport\(["'](\/[\w.-]+\.mjs\?v=\d+)["']\)/g)) lazy.add(key)
+  for (const [,key] of html.matchAll(/\bimport\(["'](\/[\w./-]+\.mjs\?v=\d+)["']\)/g)) lazy.add(key)
   for (const parent of lazy) {
     if (!parent.includes(".mjs?")) continue
     const source = readFileSync(fileFor(parent,base), "utf8")
-    for (const [,key] of source.matchAll(/["']\.?(\/[\w.-]+\.(?:mjs|css)\?v=\d+)["']/g))
-      lazy.add(key)
+    // "./part.mjs" lies beside the module that names it.
+    for (const [,dot,key] of source.matchAll(/["'](\.?)(\/[\w./-]+\.(?:mjs|css)\?v=\d+)["']/g))
+      lazy.add(dot ? path.posix.dirname(parent) + key : key)
   }
   const entries = Object.fromEntries([...keys,...lazy].map(key => [key, bytes(key)]))
   // One worker cache name holds one set of shell bytes, versioned or not.

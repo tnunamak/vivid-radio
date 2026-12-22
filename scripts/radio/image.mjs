@@ -1,5 +1,5 @@
 // Build a fresh public directory. The station still serves its ordinary
-// index, shared links and audio. The optional glass has a lazy game inside.
+// index, shared links and audio. The optional game loads only when a listener opens it.
 import {cpSync, mkdirSync, writeFileSync} from "node:fs"
 import {basename,join} from "node:path"
 import {radioAssets} from "./assets.mjs"
@@ -11,7 +11,7 @@ if (!output || !["0", "1"].includes(enabled))
 mkdirSync(output)
 cpSync(new URL("../../public/", import.meta.url), output, {
   recursive:true,
-  filter:path => enabled === "1" || !basename(path).startsWith("tide-"),
+  filter:path => enabled === "1" || basename(path) !== "last-light",
 })
 if (enabled === "1") {
   const assets = radioAssets()

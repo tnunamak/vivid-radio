@@ -1,7 +1,7 @@
 // Last Light. The whole game, with no drawing, clock or network in it.
 // One verb: hold to grab, let go to throw. Mass decides what a grab does.
 // The same seed and the same inputs always give the same match.
-import { GIFTS, bend } from "./gifts.mjs";
+import { GIFTS, bend } from "./gifts.mjs?v=1";
 export const STEP = 1 / 60;
 export const RULES = {
   players: 24, radius: 2600,

@@ -30,7 +30,7 @@ test("the release includes the game and can ship the original listener unchanged
   assert.equal(extras.length, 8)
   for (const mode of ["0", "1"]) {
     const dir = build(mode)
-    const expected = mode === "1" ? original.concat(extras).sort() : original.filter(name=>!name.startsWith("tide-"))
+    const expected = mode === "1" ? original.concat(extras).sort() : original.filter(name=>!name.startsWith("last-light"))
     assert.deepEqual(files(dir), expected)
     for (const name of expected) {
       const asset = mode === "1" && assets.get(name === "index.html" ? "/" : "/" + name)
@@ -42,20 +42,16 @@ test("the release includes the game and can ship the original listener unchanged
   assert.throws(() => build("typo"), /Command failed/)
 })
 
-test("the assembled listener can resolve all the glass, game and journal imports", t => {
-  const root = stage(t)("1")
-  const seen = new Set()
+test("the assembled listener can reach every part of the game from the page", t => {
+  const root = stage(t)("1"), seen = new Set()
   function visit(name) {
     if (seen.has(name)) return
     seen.add(name)
-    const text=readFileSync(join(root,name),"utf8")
-    for (const [,relative] of text.matchAll(/["'](?:\.\/|\/)(tide-[\w-]+\.(?:mjs|css))\?v=84["']/g))
-      visit(relative)
+    for (const [,part] of readFileSync(join(root,"last-light",name),"utf8").matchAll(/["']\.\/([\w-]+\.(?:mjs|css))\?v=\d+["']/g)) visit(part)
   }
-  visit("index.html")
-  for (const file of readdirSync(root).filter(n=>n.startsWith("tide-"))) assert.ok(seen.has(file),file)
-  for (const file of ["tide-visit.mjs","tide-game.css","tide-round.mjs","tide-game.mjs","tide-pool.mjs"])
-    assert.ok(seen.has(file),file)
+  assert.match(readFileSync(join(root,"index.html"),"utf8"), /import\("\/last-light\/game\.mjs\?v=\d+"\)/)
+  visit("game.mjs")
+  assert.deepEqual([...seen].sort(), readdirSync(join(root,"last-light")).sort())
 })
 
 test("before joining, a listener needs no game code even when that code is unavailable", async t => {
@@ -88,12 +84,11 @@ test("before joining, a listener needs no game code even when that code is unava
         assert.equal(playAlong.onclick,undefined)
       } else {
         assert.equal(host.relay, undefined)
-        assert.equal(typeof listeners.get("jam:playback"),"function")
-        assert.equal(host.tide,undefined)
+        assert.equal(host.playing(),false)
         assert.equal(typeof playAlong.onclick,"function")
         // A missing optional module (no dynamic loader in this VM) leaves music alone.
         await playAlong.onclick()
-        assert.match(messages.pop(),/Couldn’t reach this tidepool/)
+        assert.match(messages.pop(),/Couldn’t open the game/)
       }
       assert.deepEqual(audio, {paused:false, currentTime:37})
     }

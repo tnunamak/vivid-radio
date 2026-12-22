@@ -44,7 +44,7 @@ Keep one owner for each fact. The station owns air time. The studio owns the rec
 | --- | --- | --- |
 | Studio | The listener's words, the tuning and what has already played | The next song can explore a different side of the note. A night shift can be the occasion for a station, the subject of a song, or both. |
 | World | The recording, a seed and the state of the creatures | A change in the music changes how a school moves together. A change in seed changes the space it can cross. |
-| Play | The visible opportunities and earlier choices | Where the swimmer stops changes the next shot. The player can see a safe route and discover a bolder one. |
+| Play | A seed, the rules and what each jelly does | Where a swing ends decides what is in reach next. The player can see a safe way through and discover a bolder one. |
 
 Keep the rule separate from its presentation. Replay the same inputs without drawing a frame. The same decisions must follow. Let the picture and controls read that result. A faster display, a different palette or a saved best must never change a shot.
 
@@ -52,7 +52,7 @@ Change one input and show the consequence. Swap songs, start late, lose a cue, r
 
 ## Watch for skill
 
-When testing [Tidepool](product.md#tidepool), name the choice it creates, the information the player needs and a situation in which each option is worth taking. Remove it if the same choice works just as well without it.
+When testing [Last Light](product.md#last-light), name the choice it creates, the information the player needs and a situation in which each option is worth taking. Remove it if the same choice works just as well without it.
 
 | Question | What to try |
 | --- | --- |

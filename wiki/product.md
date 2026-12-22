@@ -26,23 +26,28 @@ One person moves between these freely. Each one includes the one before it.
 
 1. **Listen.** Open it and do something else. This is everyone. It must cost the device almost nothing when nobody is looking. A [hidden page stops drawing](system.md#what-must-hold).
 2. **Watch.** The world is bound to the music as it plays. The music is the cause of what moves. See [the principles](principles.md#the-music-is-the-lifeblood-of-the-world).
-3. **Play.** A game inside the same world, alone or with the other people on the station.
+3. **Play.** A game in the same sea, with the song playing on.
 
-Listening needs no installation. You can leave a floating pool alone and keep watching. Entering one leaves the broadcast and everyone else’s view alone. See [the decision](decisions.md#16-three-ways-to-be-here-listen-watch-play).
+Listening needs no installation. The game opens only when you choose it, and it leaves the broadcast and everyone else’s view alone. See [the decision](decisions.md#16-three-ways-to-be-here-listen-watch-play).
 
-## Tidepool
+## Last Light
 
-A small jelly swims inside a drifting pocket of glass. Swim up to the glass or tap it to dive in. **Play game** takes you there directly, even if your screen cannot draw the world.
+**Play game** opens Last Light. You are one of a crowd of glowing jellies, and the dark is closing in. Be the last one lit. The other jellies are played by the computer, and the game says so.
 
-Free the jelly by gathering every gold star before its glow runs out. Take as long as you like to aim. Tap a star to swim towards it. Hold to see the first part of the path. Rings mark the stars you'll catch along it. For a stronger or gentler shot, pull away from the target and release. On a keyboard, use the square brackets to pick a star, the arrows to aim and Enter to swim.
+You learn it by doing it. A first swim asks for one act at a time and moves on when you have done it.
 
-A short pull saves glow. A longer one can bank off a flower or the rim and take several stars at once. A swirl bends the path. The jelly starts its next shot where the last one ended. Sometimes passing up a star puts the whole group within reach.
+- **Swim** towards wherever you point.
+- **Hold** to grab the thing that lights up. A coral is an anchor to swing round. A stone is a weapon to spin. A rival can be thrown as well.
+- **Let go** to throw. It flies where you point, and the swing decides how fast.
+- **Tap** to dash. A dash costs a little light and slips you off a rival's line.
 
-Free a jelly and it joins **Your school**. Your last three jellies swim alongside you when you go back outside. You can revisit a pool to improve your fewest shots or longest chain. If you run out of glow, you can retry with extra. A regular finish takes priority in the record book.
+Speed is what hurts. A stone or a jelly glows hot when it is fast enough. Your light is your health, your weight and your reach in the dark at once. A bright jelly hits harder. It is also easier to see, and it leaks light that others can eat. Whoever lands a hit drinks a share of the light it spills.
 
-**Listen** returns to the music at any time. The song keeps playing through a visit. This browser remembers your unfinished pool when it can save locally. You can practise an earlier one without losing that swim. The music moves the water. It sets no deadline for your shot.
+Pods hold gifts. Each one changes how you move and has a price, and you can carry only a few. The dotted ring shows the next safe water before the dark moves, so there is always a choice between one more fight and a better place.
 
-Use the [rules for making the game](principles.md#build-the-rule-first) to judge a change. Look for a decision the player can see, a skill they can practice and a way to test both with a new listener.
+When it ends, one line says why, one says what to try, and **Play again** starts at once. Rivals grow a little better after a good match and a little easier after a poor one. The song never stops, and the game makes no sound that covers it.
+
+Use the [rules for making the game](principles.md#build-the-rule-first) to judge a change. Look for a decision the player can see, a skill they can practice and a way to test both with a new player.
 
 ## Who it is for
 

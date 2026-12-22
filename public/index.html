@@ -285,7 +285,7 @@ body:is(.immersive,.steering) :is(.shell,#rising) { visibility:hidden }
 #jamToast { font:550 14px/1.4 var(--font)!important;border:0!important }
 body:has(.reading-pane:not([hidden])) #jamToast { top:var(--mast)!important }
 </style>
-<link rel="stylesheet" href="/player.css?v=28">
+<link rel="stylesheet" href="/player.css?v=29">
 <link rel="stylesheet" href="/library.css">
 <link rel="stylesheet" href="/crowd.css">
 <!-- radio modules -->
@@ -338,7 +338,7 @@ body:has(.reading-pane:not([hidden])) #jamToast { top:var(--mast)!important }
   <header class="brandbar">
     <svg class="wordmark" viewBox="-3 3 396 78" role="img" aria-label="Jellyfish Jam"><use href="#jamName"/></svg>
     <button type="button" id="release" hidden>Exit follow</button>
-    <button type="button" id="playAlong" title="Tidepool · Free the jelly" aria-haspopup="dialog" hidden>
+    <button type="button" id="playAlong" title="Last Light" aria-haspopup="dialog" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h8q3 0 4 4l1.5 7q.5 5-4 2l-2-2h-7l-2 2q-4.5 3-4-2L4 9q1-4 4-4Z"/><path d="M6.5 10.5h4m-2-2v4m6.5-1h.1m2.4-2h.1"/></svg>
       <span>Play game</span>
     </button>
@@ -3272,7 +3272,7 @@ window.jamAnswer?.install({
 <script src="/pilot.js?v=75"></script>
 <script src="/tides.js?v=78"></script>
 <script src="/contact-light.js?v=80"></script>
-<script src="/voyage.js?v=84"></script>
+<script src="/voyage.js?v=85"></script>
 <script src="/jellyfish.js?v=80"></script>
 <script src="/look.js?v=55"></script>
 <script src="/chase.js?v=75"></script>
@@ -3282,7 +3282,7 @@ window.jamAnswer?.install({
 <script src="/orchard.js?v=53"></script>
 <link rel="modulepreload" href="/hand.js?v=55">
 <script src="/relay-school.js?v=82"></script>
-<script src="/world.js?v=84"></script>
+<script src="/world.js?v=85"></script>
 <script>
 async function startWorld(host) {
   if (new URLSearchParams(location.search).get("world") === "orchard") {
@@ -3303,44 +3303,29 @@ async function startWorld(host) {
     get analyser() { return analyser; },
     get audioContext() { return audioContext; },
     remotePlayback, resting: () => document.body.classList.contains("drive"),
-    diving(busy) {
-      const button = $("playAlong");
-      if (!button) return;
-      const label = button.querySelector?.("span");
-      if (!label) return;
-      label.textContent = busy ? "Diving…" : "Play game";
-      if (busy) button.setAttribute("aria-busy","true");
-      else button.removeAttribute("aria-busy");
-    },
-    gameAudio: () => castPicker || castPending || remotePlayback() ? null : playAction(),
   };
   const play = !host && !tvPage && $("radioModules") && $("playAlong");
-  if (play) host = {};
-  const rig = await mountWorld(player, host);
-  if (!play) return;
-  play.hidden = false;
-  // Load the drifting glass only after joining. Loading the game itself is
-  // a separate decision made by swimming to it or selecting Play game.
-  let loading;
-  const discover = () => loading ??= import("/tide-visit.mjs?v=84")
-    .then(({createTideVisit}) => host.tide = createTideVisit(player, rig))
-    .catch(() => { loading = null; });
-  play.onclick = async () => {
-    if (play.getAttribute?.("aria-busy")) return;
-    player.diving(true);
-    try {
-      const visit = await discover();
-      if (visit) await visit.visit();
-      else jamToast("Couldn’t reach this tidepool. Reopen the page when connected.");
-    } finally { player.diving(false); }
-  };
-  function joinedWorld() {
-    if (!player.joined) return;
-    window.removeEventListener("jam:playback", joinedWorld);
-    discover();
+  let rig = null, game = null, opening = false;
+  if (play) {
+    // The game has its own picture, so it opens even where the world cannot.
+    // While it is open the world rests. The song belongs to neither.
+    host = {playing: () => !!game?.open};
+    play.hidden = false;
+    play.onclick = async () => {
+      if (opening || game?.open) return;
+      opening = true;
+      try {
+        game ??= (await import("/last-light/game.mjs?v=1")).createLastLight({
+          storage: window.localStorage, effects: effectsContext, volume: () => audio.muted ? 0 : audio.volume,
+          pulse: () => rig?.lowPulse?.() ?? 0,
+          onClose: () => window.dispatchEvent(new Event("jam:world-wake")),
+        });
+        await game.show();
+      } catch { jamToast("Couldn’t open the game. Try again when connected."); }
+      finally { opening = false; }
+    };
   }
-  window.addEventListener("jam:playback", joinedWorld);
-  joinedWorld();
+  rig = await mountWorld(player, host);
 }
 startWorld(/* world host */);
 </script>

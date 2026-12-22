@@ -411,17 +411,6 @@ body.drive #driveExit:not([hidden]) {
   padding:0 16px;border:1px solid var(--line);border-radius:22px;color:var(--paper);font-size:15px;
 }
 
-/* Positioned in the same plane as the world canvas. The glass takes the tap. */
-.tide-hint {
-  position:fixed; left:0; top:calc(-1 * var(--lift)); z-index:2; min-height:28px;
-  color:#e0fff0; background:#072334bd; border:1px solid #a3efd047;
-  padding:4px 12px; border-radius:100px; font-size:13px; font-weight:640;
-  white-space:nowrap; box-shadow:0 2px 20px #001a294d;
-}
-.tide-hint::after { content:""; position:absolute; inset:-8px -4px }
-body:is(.drive,.immersive,.steering) .tide-hint,
-body:has(dialog[open],.reading-pane:not([hidden]),#console:not([hidden]),#sheet:not([hidden])) .tide-hint { visibility:hidden }
-
 /* Stations. Live radio is one row among the listener's own. */
 #stationList, #madeForYou ul { list-style:none;margin:12px 0 0;padding:0 }
 #wordsMore { padding-left:8px }

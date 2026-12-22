@@ -27,7 +27,8 @@ function lazyFiles(directory) {
         lazy.set(prefix + file.name, readFileSync(join(folder, file.name)))
     }
   }
-  add(directory, "/", /^(?:(?:tide-[\w-]+|radio-host)\.(?:mjs|css))$/)
+  add(directory, "/", /^radio-host\.(?:mjs|css)$/)
+  add(join(directory, "last-light"), "/last-light/", /^[\w-]+\.(?:mjs|css)$/)
   add(join(directory, "session"), "/session/", /^[\w-]+\.(?:mjs|css|html)$/)
   return lazy
 }
@@ -186,8 +187,8 @@ async function checkLazy(page, version) {
   // not claim that the production button evaluated the module graph.
   const assets = new Map(version.lazy)
   for (const text of [version.html, ...version.lazy.values()]) {
-    for (const match of text.toString().matchAll(/(?:\/|\.\/)(tide-[\w-]+\.(?:mjs|css)\?v=\d+)/g)) {
-      const url = "/" + match[1], path = url.split("?")[0]
+    for (const match of text.toString().matchAll(/(?:\/last-light\/|\.\/)([\w-]+\.(?:mjs|css)\?v=\d+)["\']/g)) {
+      const url = "/last-light/" + match[1], path = url.split("?")[0]
       const bytes = version.files.get(url) ?? version.lazy.get(path)
       assert.ok(bytes, version.cache + " references missing " + url)
       assets.set(url, bytes)
