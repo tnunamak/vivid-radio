@@ -292,5 +292,5 @@ test("one neighbour opens on you, and the others wait for it", () => {
     }
     if (at !== null) { met++; soon.push(at); } assert.equal(other, 0, "nobody else grabs you before the opening throw");
   }
-  assert.ok(met >= 9, "an opening throw comes in most seas, " + met + " of 12"); soon.sort((a, b) => a - b); assert.ok(soon[soon.length >> 1] < 7, "and it comes soon");
+  assert.ok(met >= 10, "an opening throw comes in most seas, " + met + " of 12"); soon.sort((a, b) => a - b); assert.ok(soon[soon.length >> 1] < 7, "and it comes soon");
 });

@@ -24,7 +24,7 @@ export function createRival(match, slot, { style = "hunter", skill = .5, seed = 
   const home = () => { const { tide } = match; return tide.to && (tide.phase === "close" || tide.left < 8) ? tide.to : tide; };
   const inside = (x, y) => { const h = home(); return h.r - len(x - h.x, y - h.y); };
   // Nobody attacks without a pause. The better the rival, the shorter the breath.
-  const breathe = () => { if (care?.first === slot) { care.first = -1; care.until = match.time + 1.5; calmer = match.time + 10; } calm = match.time + (1.1 - .5 * skill) * (1 + rnd() * 1.6) * (.6 + want.patience * .6); plan = null; };
+  const breathe = () => { if (care?.first === slot && plan?.foe?.slot === care.slot) { care.first = -1; care.until = match.time + 1.5; calmer = match.time + 10; } calm = match.time + (1.1 - .5 * skill) * (1 + rnd() * 1.6) * (.6 + want.patience * .6); plan = null; };
   const far = b => len(b.x - me.x, b.y - me.y);
   // Where a rival will be when a throw at this speed gets there.
   function lead(foe, from, speed) {
@@ -39,7 +39,7 @@ export function createRival(match, slot, { style = "hunter", skill = .5, seed = 
   }
   // A crowd on one player is no fun and no contest. At most a few go for you at once.
   const opens = () => care && care.first === slot && match.time < care.until;
-  const allowed = f => !care || f.slot !== care.slot || opens() || me.lastHurt === f.slot || match.time >= Math.max(care.until, calmer) && (care.on.has(slot) || care.on.size < care.most());
+  const allowed = f => !care || f.slot !== care.slot || opens() || match.time >= care.until && (match.time >= calmer || me.lastHurt === f.slot) && (care.on.has(slot) || care.on.size < care.most());
 
   function choose() {
     const foes = [], stones = [], corals = [], loose = []; let pearl = null, pod = null;
@@ -56,14 +56,14 @@ export function createRival(match, slot, { style = "hunter", skill = .5, seed = 
     const room = inside(me.x, me.y), h = home(), options = [];
     const add = (score, kind, more = {}) => options.push({ score: score * (1 + (rnd() - .5) * .5), kind, ...more });
     if (room < 110) add(room < 0 ? 9 : 2 + (110 - room) / 60, "go", { x: h.x, y: h.y, corals });
-    if (me.line?.kind === "stone") for (const [f, d] of foes) if (allowed(f)) add((opens() && f.slot === care.slot ? 40 : 3) * (1.3 - d / SIGHT) * (f.guardUntil > match.time ? .4 : 1), "throw", { foe: f });
+    if (me.line?.kind === "stone") for (const [f, d] of foes) if (allowed(f) && (!opens() || f.slot === care.slot)) add((opens() && f.slot === care.slot ? 40 : 3) * (1.3 - d / SIGHT) * (f.guardUntil > match.time ? .4 : 1), "throw", { foe: f });
     if (me.line?.kind === "stone" && !foes.length) add(1, "go", { x: h.x, y: h.y, corals });
     if (opens()) { const f = match.jellies[care.slot]; if (far(f) > SIGHT * .7) add(20, "go", { x: f.x, y: f.y, corals: [] }); }
     if (pearl) add(2 * want.pearl * (1 - pearl[1] / 900) * (1.5 - me.light / 160), "pearl", { b: pearl[0] });
     if (pod) add((me.gifts.length < R.slots ? 2 : .12) * want.bloom * (1 - pod[1] / 1000), "pod", { b: pod[0] });
     for (const [f] of loose) if (allowed(f)) add(2.6 * (.4 + skill), "wrestle", { foe: f });
     for (const [f, d] of foes) {
-      if (!allowed(f) || match.time < calm && !opens()) continue;
+      if (!allowed(f) || (opens() ? f.slot !== care.slot : match.time < calm)) continue;
       const near = 1 - d / SIGHT, weak = f.light < 26 ? .6 : 0, edge = Math.min(1.4, .5 + me.light / 100);
       let s = null, best = 1e9; for (const [b, ds] of stones) { const c = ds + len(b.x - f.x, b.y - f.y) * .4; if (ds < 420 && c < best) { best = c; s = b; } }
       if (s && opens() && f.slot === care.slot) add(40, "arm", { b: s, foe: f });
