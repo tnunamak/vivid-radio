@@ -8,10 +8,10 @@ import { FEATS, GLOWS, createFeats } from "./feats.mjs?v=4";
 import { GIFTS, ICONS, PAIRS, pairsOf } from "./gifts.mjs?v=4";
 import { createSea } from "./sea.mjs?v=4";
 import { createLife, HEAT, css, guestHue } from "./life.mjs?v=4";
-import { createHands } from "./hands.mjs?v=4";
+import { createHands, createPresses } from "./hands.mjs?v=4";
 import { createSound } from "./sound.mjs?v=4";
 import { createLesson, words as WORDS } from "./lesson.mjs?v=4";
-import { cue, learned, patience, WAITS, ENOUGH, RULEBOOK } from "./teach.mjs?v=4";
+import { cue, learned, createPatience, WAITS, ENOUGH, RULEBOOK } from "./teach.mjs?v=4";
 import { createRecord, cause, advice, ordinal, nextGoal, today, story } from "./record.mjs?v=4";
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -37,7 +37,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
   grip.append(el("i"), el("span")); base.append(el("i")); grip.hidden = base.hidden = true; box.append(names, floats, base, grip, top, tell, hand, card, spoken); document.body.append(box);
 
   let canvas, sea, hands, match, life, lesson, rivals = [], play = createSound(effects, () => volume() * LOUD[record.read().sound]), hero = 0, view = null;
-  let warned = null, wasWarm = 0, gather = 0, raf = 0, last = 0, owed = 0, mode = "closed", clock = 0, entering = 1, scale = 1, slowness = 0, frames = 0, told = 0, ended = 0, dash = false, tapped = false, dropped = false, gripped = false, kept = false, ending = { by: -1, how: "" }, guests = [], mine4 = [], daily = null, feats = null, tally = null, small = false;
+  let warned = null, wasWarm = 0, gather = 0, raf = 0, last = 0, owed = 0, mode = "closed", clock = 0, entering = 1, scale = 1, slowness = 0, frames = 0, told = 0, ended = 0, presses = createPresses(), patient = createPatience(), kept = false, ending = { by: -1, how: "" }, guests = [], mine4 = [], daily = null, feats = null, tally = null, small = false;
   const nameOf = slot => slot === hero ? "You" : guests[slot]?.name || "A jelly";
 
   function size() {
@@ -151,11 +151,6 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
     if (hands.stick) { const { from, p } = hands.stick, dx = p[0] - from[0], dy = p[1] - from[1], d = Math.hypot(dx, dy) || 1, k = Math.min(1, 58 / d); base.style.transform = "translate(" + from[0] + "px," + from[1] + "px)"; base.firstChild.style.transform = "translate(" + dx * k + "px," + dy * k + "px)"; }
   }
 
-  let waited = null;
-  function waiting(me) {
-    const k = patience(match, me, record.read().did); if (k === 1) return 1;
-    const b = match.incoming(me, .85)?.body; if (b && b !== waited) { waited = b; record.did("wait", WAITS); } return k;
-  }
   function advance(input) {
     const inputs = rivals.map(r => r?.think());
     // Behind the title a match plays itself.
@@ -189,9 +184,9 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
       // One press is one dash, on the next step there is, however many that is.
       // After a pause you still hold what you held, until you press again.
       if (kept && (raw?.hold || !me.line)) kept = false; if (kept) raw.hold = true;
-      dash ||= !!raw?.burst; tapped ||= !!raw?.tap; dropped ||= !!raw?.cancel; gripped ||= !!raw?.hold;
-      if (entering >= .75) owed += dt * life.pace(dt) * (lesson ? lesson.slow : mode === "playing" && !daily ? waiting(me) : 1);
-      for (let i = 0; owed >= STEP && i < 7; i++) { owed -= STEP; advance(raw && { x: raw.x * k, y: raw.y * k, sx: raw.sx === undefined ? undefined : raw.sx * k, sy: raw.sy === undefined ? undefined : raw.sy * k, hold: gripped, burst: dash, tap: tapped, cancel: dropped }); dash = tapped = dropped = false; gripped = !!raw?.hold; }
+      presses.take(raw);
+      if (entering >= .75) owed += dt * life.pace(dt) * (lesson ? lesson.slow : mode === "playing" && !daily ? patient(match, me, record.read().did, () => record.did("wait", WAITS)) : 1);
+      for (let i = 0; owed >= STEP && i < 7; i++) { owed -= STEP; advance(presses.next(raw, k)); }
       if (owed > STEP) owed = 0;
     }
     view = life.draw(sea, { dt: live || still ? dt : 0, alpha: owed / STEP, size: size(), pulse: Math.min(1.6, pulse() + gather * gather * .5 + match.swelling * .8), gather, aim: me.aim, target: mode === "playing" && !me.out && !me.line ? match.target(me) : null, entering });
@@ -207,7 +202,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
   const row = (...b) => { const r = el("div", "ll-row"); r.append(...b.filter(Boolean)); return r; };
   function sail(m, enter = 0) {
     small = Math.min(innerWidth, innerHeight) < 520;
-    match = m; life = createLife(match, hero, { calm: motion.matches, glow: record.glow().hue, guests, rivals: mine4, first: rivals?.first ?? -1, small, tall: innerHeight > innerWidth * 1.2 }); view = null; owed = 0; entering = enter; ended = 0; told = 0; tell.hidden = true; feed.replaceChildren(); showHand(); showFour(); hands.drop(); box.querySelectorAll('.ll-toast').forEach(t => t.remove()); kept = dash = tapped = gripped = false;
+    match = m; life = createLife(match, hero, { calm: motion.matches, glow: record.glow().hue, guests, rivals: mine4, first: rivals?.first ?? -1, small, tall: innerHeight > innerWidth * 1.2 }); view = null; owed = 0; entering = enter; ended = 0; told = 0; tell.hidden = true; feed.replaceChildren(); showHand(); showFour(); hands.drop(); box.querySelectorAll('.ll-toast').forEach(t => t.remove()); kept = false; presses.clear(); patient = createPatience();
   }
   // The song comes first for many. The game can speak softly, or not at all.
   function speaker() {
@@ -277,7 +272,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
   }
   function pause() {
     if (mode !== "playing" && mode !== "watching") return;
-    const was = mode; mode = "paused"; hands.drop(); dash = tapped = gripped = false; owed = 0; kept = !!match.jellies[hero].line;
+    const was = mode; mode = "paused"; hands.drop(); presses.rest(); owed = 0; kept = !!match.jellies[hero].line && !presses.cancelled;
     const resume = () => { mode = was; hide(); last = performance.now(); };
     const menu = () => show("pause", el("h2", "", "Paused"), row(button("Resume", "primary", resume), button("How to play", "quiet", () => how(menu)), speaker(), button("Leave", "quiet", close)));
     menu();

@@ -9,7 +9,7 @@ export function createHands(el, { place, button = () => null, pads = () => navig
   const keys = new Set();
   const touch = matchMedia("(pointer: coarse)").matches, home = touch ? "touch" : "keys"; // where a lost pad leaves you: at rest
   let kind = touch ? "touch" : "mouse", mouse = null, down = 0, pressed = false, dash = false, padDash = false;
-  let stick = null, thumb = null, tap = false, fresh = false, side = 0, cancel = false, lifted = -1e9, moused = -1e9, keyed = -1e9;
+  let stick = null, thumb = null, tap = false, fresh = false, side = 0, cancel = false, padHold = false, lifted = -1e9, moused = -1e9, keyed = -1e9;
   const at = e => { const b = el.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
   const on = {
     pointerdown(e) {
@@ -47,13 +47,13 @@ export function createHands(el, { place, button = () => null, pads = () => navig
         else if (stick?.id === e.pointerId) { if (!stick.moved && e.timeStamp - stick.t < TAP) dash = true; stick = null; lifted = e.timeStamp; }
       } else if (e.button !== 2) { if (pressed && e.timeStamp - down < TAP) dash = tap = true; pressed = false; }
     },
-    pointercancel(e) { if (thumb?.id === e.pointerId) thumb = null; if (stick?.id === e.pointerId) { stick = null; lifted = e.timeStamp; } if (e.pointerType !== "touch") pressed = false; },
+    // Taken away by the system, not let go. What was held is put down, never thrown.
+    pointercancel(e) { if (thumb?.id === e.pointerId || (e.pointerType !== "touch" && pressed)) cancel = true; if (thumb?.id === e.pointerId) thumb = null; if (stick?.id === e.pointerId) { stick = null; lifted = e.timeStamp; } if (e.pointerType !== "touch") pressed = false; },
     lostpointercapture(e) { on.pointercancel(e); },
     contextmenu(e) { e.preventDefault(); },
   };
   const move = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
-  const swimming = () => [...keys].some(k => move[k]);
-  const holds = ["Space", "KeyJ", "Enter"], dashes = ["ShiftLeft", "ShiftRight", "KeyK"];
+  const holds = ["Space", "KeyJ", "Enter"], swimming = () => [...keys].some(k => move[k]), holding = () => holds.some(k => keys.has(k)), dashes = ["ShiftLeft", "ShiftRight", "KeyK"];
   function keydown(e) {
     if (e.ctrlKey || e.metaKey || e.altKey || (!move[e.code] && !holds.includes(e.code) && !dashes.includes(e.code))) return;
     if (document.activeElement && document.activeElement !== el && document.activeElement.matches?.("button,a,input")) return;
@@ -79,10 +79,10 @@ export function createHands(el, { place, button = () => null, pads = () => navig
         const [ax = 0, ay = 0, bx = 0, by = 0] = pad.axes, l = Math.hypot(ax, ay), r = Math.hypot(bx, by), a = [0, 5, 7].some(i => pad.buttons[i]?.pressed), b = [1, 2, 4, 6].some(i => pad.buttons[i]?.pressed);
         const start = kind === "pad" ? .25 : .5;
         // Drift is not a hand. Taking over needs a real push, and never from fingers already at work.
-        if (!stick && !thumb && !pressed && !swimming() && (l > start || r > start || a || b)) kind = "pad";
+        if (!stick && !thumb && !pressed && !swimming() && !holding() && (l > start || r > start || a || b)) kind = "pad";
         if (kind === "pad") { if (r > .35) { x = bx * REACH; y = by * REACH; sx = l > .25 ? ax * REACH : 0; sy = l > .25 ? ay * REACH : 0; } else if (l > .25) { x = ax * REACH; y = ay * REACH; } else still(); hold = a; if (b && !padDash) dash = true; }
-        padDash = b;
-      } else if (kind === "pad") { kind = home; still(); padDash = false; }
+        padDash = b; padHold = kind === "pad" && a;
+      } else if (kind === "pad") { kind = home; still(); cancel ||= padHold; padDash = padHold = false; }
       if (kind === "keys" || kind === "both") {
         let kx = 0, ky = 0; for (const c of keys) if (move[c]) { kx += move[c][0]; ky += move[c][1]; }
         const l = Math.hypot(kx, ky);
@@ -95,10 +95,30 @@ export function createHands(el, { place, button = () => null, pads = () => navig
         else if (!stick) still();
       }
       // A tap quicker than one frame still counts as a press, so it can still catch.
-      hold ||= pressed || fresh || !!thumb || holds.some(k => keys.has(k));
+      hold ||= pressed || fresh || !!thumb || holding();
       input.x = x; input.y = y; input.sx = sx; input.sy = sy; input.hold = hold; input.burst = dash; input.tap = tap; input.cancel = cancel; dash = tap = fresh = cancel = false;
       return input;
     },
     dispose() { for (const [n, f] of Object.entries(on)) el.removeEventListener(n, f); removeEventListener("keydown", keydown); removeEventListener("keyup", keyup); removeEventListener("blur", drop); },
+  };
+}
+// The screen and the sea keep different time. A press between two steps waits for the
+// next one, and happens once, on that step and no other.
+export function createPresses() {
+  let hold = false, burst = false, tap = false, cancel = false;
+  const scaled = (v, k) => v === undefined ? undefined : v * k;
+  return {
+    get cancelled() { return cancel; },
+    take(raw) {
+      // A hand that turned out to be steering takes back the press it was mistaken for.
+      if (raw?.cancel) { cancel = true; hold = false; }
+      hold ||= !!raw?.hold; burst ||= !!raw?.burst; tap ||= !!raw?.tap;
+    },
+    next(raw, k = 1) {
+      const input = raw && { x: raw.x * k, y: raw.y * k, sx: scaled(raw.sx, k), sy: scaled(raw.sy, k), hold, burst, tap, cancel };
+      burst = tap = cancel = false; hold = !!raw?.hold; return input;
+    },
+    // Over a pause only a cancel is remembered, so that what it lets go of is not thrown.
+    rest() { hold = burst = tap = false; }, clear() { hold = burst = tap = cancel = false; },
   };
 }

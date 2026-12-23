@@ -2,7 +2,7 @@
 // never when a text has been read. It runs on the real rules in a small sea.
 import { createMatch, warmth } from "./rules.mjs?v=4";
 
-const SAFE = { players: 4, radius: 900, corals: 14, stones: 14, motes: 90, reef: "open", blooms: 0, bloomsEach: 0, pearls: [], start: 70,
+const SAFE = { players: 4, radius: 1200, corals: 25, stones: 25, motes: 160, reef: "open", blooms: 0, bloomsEach: 0, pearls: [], start: 70,
   tides: [[1e9, 1, 1]], drain: 0, tired: 5 };
 
 export const words = {
@@ -59,6 +59,15 @@ export function createLesson(seed = 5) {
     const x = me.x - j.x, y = me.y - j.y, d = len(x, y) || 1, want = step === 5 || step === 2 ? 210 + i * 30 : 340 + i * 40, go = d > want + 40 ? 130 : 0;
     return { x: x / d * go, y: y / d * go, hold: false, burst: false };
   } });
+  // There is no way out of the lesson. The water comes with you, and what falls behind
+  // is met again ahead, well out of sight.
+  function follow() {
+    const { tide } = match, x = me.x - tide.x, y = me.y - tide.y, d = len(x, y), leash = 200; if (d <= leash) return;
+    tide.x += x / d * (d - leash); tide.y += y / d * (d - leash);
+    const round = b => { const bx = b.x - tide.x, by = b.y - tide.y, far = len(bx, by); if (far > R.radius) { b.x = tide.x - bx / far * (R.radius - 20); b.y = tide.y - by / far * (R.radius - 20); } };
+    for (const b of match.bodies) if (b.kind !== "jelly" && b.kind !== "pod" && !b.holder && !b.hot) round(b);
+    match.motes.forEach(round);
+  }
   function grow() { const { tide } = match, d = len(tide.x - me.x, tide.y - me.y) || 1; match.bloom(me.x + (tide.x - me.x) / d * 270, me.y + (tide.y - me.y) / d * 270); }
   return {
     match, others,
@@ -71,7 +80,7 @@ export function createLesson(seed = 5) {
     // Called after every step of the match with what just happened.
     watch(events, dt) {
       if (done) return false;
-      since += dt;
+      since += dt; follow();
       for (const e of events) {
         if (e.kind === "eat" && e.slot === 0) eaten++;
         if (e.kind === "catch" && e.slot === 0) caught++;

@@ -164,7 +164,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
   for (let i = 0; i < R.players; i++) {
     const j = body("jelly", seats[i].x, seats[i].y, size(R.start), mass(R.start));
     Object.assign(j, { slot: i, light: R.start, aim: [0, 0], hold: false, line: null, burstAt: -9,
-      spin: 1, wound: 0, fast: 0, caught: 0, parried: false, ready: false, eager: null, eagerUntil: 0, wants: null, to: [0, 0], wornUntil: 0, emptyUntil: 0, dazedUntil: 0, steadyUntil: 0, guardUntil: 0, moonAt: 0,
+      spin: 1, wound: 0, fast: 0, caught: 0, parried: false, ready: false, eager: null, eagerFor: "", eagerUntil: 0, wants: null, to: [0, 0], wornUntil: 0, emptyUntil: 0, dazedUntil: 0, steadyUntil: 0, guardUntil: 0, moonAt: 0,
       shed: 0, place: 0, outs: 0, catches: 0, clean: 0, latchedAt: 0, dealt: 0, out: false, dark: 0, grazeAt: 0, blockedAt: -99, lastHurt: -1,
       gifts: [...(gifts[i] || [])], k: null, assist: undefined });
     j.k = bend(j.gifts); weigh(j); jellies.push(j);
@@ -215,6 +215,8 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
   const dazed = j => j.dazedUntil > time;
   const dashing = j => time - j.burstAt < R.bursting;
   const untouchable = j => j.k.ghost && time - j.burstAt < j.k.ghost;
+  // The same stone thrown again is another throw.
+  const flight = b => b.id + ":" + Math.max(b.thrownAt || 0, b.burstAt || 0);
   // Something about to hit you, and how many seconds away it is.
   function incoming(j, within = 1) {
     let best = null, soon = within;
@@ -230,7 +232,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
       const t = Math.max(0, near - Math.sqrt((r * r - miss) / vv));
       if (t < soon) { soon = t; best = b; }
     }
-    return best && { body: best, in: soon };
+    return best && { body: best, in: soon, flight: flight(best) };
   }
   // The same function lights up the thing a press would grab, so the choice
   // is always visible before it is made.
@@ -263,7 +265,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
     // Pressed a blink too soon and still holding: it counts when it gets there, and it
     // comes before anything that happens to lie in reach.
     const soon = incoming(j, .9), near = R.catch * j.k.catch + R.eager;
-    if (soon && soon.in < near && time >= j.emptyUntil) { j.eager = soon.body; j.eagerUntil = time + near + .1; j.emptyUntil = time + R.whiff; return say("miss", { slot: j.slot, why: "early", near: true }); }
+    if (soon && soon.in < near && time >= j.emptyUntil) { j.eager = soon.body; j.eagerFor = soon.flight; j.eagerUntil = time + near + .1; j.emptyUntil = time + R.whiff; return say("miss", { slot: j.slot, why: "early", near: true }); }
     // Held too long, your arms need a moment. A catch is still yours.
     if (j.wornUntil > time) return say("miss", { slot: j.slot, why: "worn" });
     const b = target(j);
@@ -279,7 +281,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
   // coral you were making for. A gift, a pearl or a rival always takes a fresh press.
   function reaching(j) {
     if (dazed(j)) return;
-    if (j.eager && (time > j.eagerUntil || j.eager.gone || j.eager.holder)) j.eager = null;
+    if (j.eager && (time > j.eagerUntil || j.eager.gone || j.eager.holder || flight(j.eager) !== j.eagerFor || !(j.eager.hot || (j.eager.kind === "jelly" && dashing(j.eager))))) j.eager = null;
     if (j.eager) { const hot = incoming(j, R.catch * j.k.catch); if (hot && hot.body === j.eager) { j.eager = null; seize(j, hot); } return; }
     if (j.wornUntil > time) return;
     const b = target(j); if (b && (b.kind === "stone" || b === j.wants)) latch(j, b);
@@ -650,6 +652,8 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
         else if (input.hold && j.ready && !j.line) { reaching(j); if (j.line) j.ready = false; }
         const flick = input.tap && input.burst && !j.parried;
         if (!input.hold && j.hold && j.line) { if (flick) drop(j, "tap"); else letGo(j); }
+        // An open hand is waiting for nothing.
+        if (!input.hold) j.eager = null;
         j.hold = !!input.hold;
         // A tap that caught something has done its work. It never dashes as well.
         // Any other tap is a dash, and what it brushed in passing stays where it was.

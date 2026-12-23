@@ -18,7 +18,9 @@ export function cue(match, me, done = {}, words = {}, only = null) {
   const { R } = match, fresh = id => only ? only.includes(id) : !(done[id] >= ENOUGH), b = me.line;
   if (me.holder) return { id: "dash", text: "Dash to slip free", now: true };
   if (!b) {
-    const hot = me.dazedUntil <= match.time && match.incoming(me, .85), again = me.emptyUntil > match.time && !me.eager;
+    const hot = me.dazedUntil <= match.time && match.incoming(me, .85), again = me.emptyUntil > match.time;
+    // Pressed a blink early, it will still be caught. All there is to do is not let go.
+    if (hot && me.eager) return fresh("catch") ? { id: "catch", text: "Keep holding", now: true } : null;
     if (hot) return fresh("catch") ? !again && hot.in <= R.catch * me.k.catch ? { id: "catch", text: "Press now", now: true } : { id: "catch", text: "Wait" } : null;
     // A dash that lands is how a rival is caught hold of, and nobody finds that alone.
     if ((fresh("dash") || fresh("wrestle")) && (only || !(done.wrestle >= 2)) && me.light > 20 && match.time - me.burstAt > R.burstRest) {
@@ -45,6 +47,15 @@ export const SLOW = .4, WAITS = 14;
 export function patience(match, me, done = {}) {
   if (me.out || (done.catch || 0) >= ENOUGH || (me.line && me.line.kind !== "stone") || (done.wait || 0) >= WAITS || me.dazedUntil > match.time) return 1;
   return match.incoming(me, .62) ? SLOW : 1;
+}
+// Counts each throw it slowed for, once, however many are in the water together.
+export function createPatience() {
+  const seen = new Set();
+  return (match, me, done, spend) => {
+    const k = patience(match, me, done), id = k < 1 && match.incoming(me, .62).flight;
+    if (id && !seen.has(id)) { seen.add(id); spend(); }
+    return k;
+  };
 }
 // Everything there is to know, in the order you meet it. One line each.
 export const RULEBOOK = words => [
