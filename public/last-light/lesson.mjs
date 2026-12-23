@@ -84,7 +84,11 @@ export function createLesson(seed = 5) {
       hot = me.line && me.line.kind !== "coral" ? Math.max(hot, warmth(me.wound, R, me.k.most)) : 0;
       // Nobody can fail here, and nobody goes dark.
       for (const j of match.jellies) if (j.light < 45) j.light = 45;
-      if (step === steps.length - 1 && !given && !match.bodies.some(b => b.kind === "pod" && !b.gone)) grow();
+      if (step === steps.length - 1 && !given) {
+        // Swim off, and the gifts grow again in front of you.
+        const pods = match.bodies.filter(b => b.kind === "pod" && !b.gone);
+        if (!pods.some(b => len(b.x - me.x, b.y - me.y) < 720)) { for (const b of pods) b.gone = true; grow(); }
+      }
       if (!steps[step].met()) return false;
       step++; since = 0; wait = 30; struck = caught = returned = flown = dazed = 0;
       done = step >= steps.length;

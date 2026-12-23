@@ -164,7 +164,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
   for (let i = 0; i < R.players; i++) {
     const j = body("jelly", seats[i].x, seats[i].y, size(R.start), mass(R.start));
     Object.assign(j, { slot: i, light: R.start, aim: [0, 0], hold: false, line: null, burstAt: -9,
-      spin: 1, wound: 0, fast: 0, caught: 0, parried: false, ready: false, eager: null, to: [0, 0], wornUntil: 0, emptyUntil: 0, dazedUntil: 0, steadyUntil: 0, guardUntil: 0, moonAt: 0,
+      spin: 1, wound: 0, fast: 0, caught: 0, parried: false, ready: false, eager: null, eagerUntil: 0, wants: null, to: [0, 0], wornUntil: 0, emptyUntil: 0, dazedUntil: 0, steadyUntil: 0, guardUntil: 0, moonAt: 0,
       shed: 0, place: 0, outs: 0, catches: 0, clean: 0, latchedAt: 0, dealt: 0, out: false, dark: 0, grazeAt: 0, blockedAt: -99, lastHurt: -1,
       gifts: [...(gifts[i] || [])], k: null, assist: undefined });
     j.k = bend(j.gifts); weigh(j); jellies.push(j);
@@ -234,10 +234,10 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
   }
   // The same function lights up the thing a press would grab, so the choice
   // is always visible before it is made.
-  function target(j) {
+  function target(j, stretch = 1) {
     const [ax, ay] = j.aim, far = len(ax, ay);
     if (!far) return null;
-    const ux = ax / far, uy = ay / far, reach = R.reach * j.k.reach, d = Math.min(far, reach);
+    const ux = ax / far, uy = ay / far, reach = R.reach * j.k.reach * stretch, d = Math.min(far, reach);
     let best = null, score = Infinity;
     for (const b of bodies) {
       if (b === j || b.gone || b.holder) continue;
@@ -260,23 +260,29 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
     if (dazed(j)) return;
     const hot = incoming(j, R.catch * j.k.catch);
     if (hot) return time >= j.emptyUntil ? seize(j, hot) : say("miss", { slot: j.slot, why: "late" });
+    // Pressed a blink too soon and still holding: it counts when it gets there, and it
+    // comes before anything that happens to lie in reach.
+    const soon = incoming(j, .9), near = R.catch * j.k.catch + R.eager;
+    if (soon && soon.in < near && time >= j.emptyUntil) { j.eager = soon.body; j.eagerUntil = time + near + .1; j.emptyUntil = time + R.whiff; return say("miss", { slot: j.slot, why: "early", near: true }); }
     // Held too long, your arms need a moment. A catch is still yours.
     if (j.wornUntil > time) return say("miss", { slot: j.slot, why: "worn" });
     const b = target(j);
     if (!b) {
-      const soon = incoming(j, .9); if (time >= j.emptyUntil) j.emptyUntil = time + R.whiff;
-      // Pressed a blink too soon and still holding: it counts when it gets there.
-      j.eager = soon && soon.in < R.catch * j.k.catch + R.eager ? soon.body : null;
-      return say("miss", { slot: j.slot, why: soon ? "early" : "empty", near: !!j.eager });
+      if (time >= j.emptyUntil) j.emptyUntil = time + R.whiff;
+      // What you were plainly going for, though it is not in reach yet.
+      const ahead = target(j, 2); j.wants = ahead?.kind === "coral" ? ahead : null;
+      return say("miss", { slot: j.slot, why: soon ? "early" : "empty" });
     }
     latch(j, b);
   }
-  // Holding on with an empty hand takes the first thing that comes into reach.
+  // Holding on with an empty hand takes the first stone that comes into reach, or the
+  // coral you were making for. A gift, a pearl or a rival always takes a fresh press.
   function reaching(j) {
-    if (dazed(j) || j.wornUntil > time) return;
-    const hot = j.eager && incoming(j, R.catch * j.k.catch);
-    if (hot && hot.body === j.eager) { j.eager = null; return seize(j, hot); }
-    const b = target(j); if (b) latch(j, b);
+    if (dazed(j)) return;
+    if (j.eager && (time > j.eagerUntil || j.eager.gone || j.eager.holder)) j.eager = null;
+    if (j.eager) { const hot = incoming(j, R.catch * j.k.catch); if (hot && hot.body === j.eager) { j.eager = null; seize(j, hot); } return; }
+    if (j.wornUntil > time) return;
+    const b = target(j); if (b && (b.kind === "stone" || b === j.wants)) latch(j, b);
   }
   function latch(j, b) {
     const dx = b.x - j.x, dy = b.y - j.y, vx = j.vx - b.vx, vy = j.vy - b.vy, side = dx * vy - dy * vx;
@@ -332,7 +338,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
       on.vx = go.x; on.vy = go.y; on.by = j.slot; on.hot = go.heat > 0; on.heat = go.heat; on.thrownAt = time; on.back = 0; on.struck = null; on.volley = 0; on.prey = null; on.pierce = false;
       if (self) { on.past = b; on.comet = !!j.k.meteor && go.heat > 0; if (on.comet) { on.vx *= j.k.meteor; on.vy *= j.k.meteor; } }
       if (!self) { const recoil = go.speed * .12 * Math.min(1.5, b.m / j.m); j.vx -= go.x / go.speed * recoil; j.vy -= go.y / go.speed * recoil; }
-      if (!self && go.heat) { b.split = !!j.k.splinter && b.kind === "stone"; b.seeks = j.k.seeker || 0; b.pierce = !!j.k.pierce && !!j.caught; b.returns = j.k.returns && b.kind === "stone" ? j : null; b.comet = !!j.k.comet; b.arcs = j.k.arc || 0; b.jumps = j.k.jumps || 1; b.kin = j.k; }
+      if (!self && go.heat) { b.split = !!j.k.splinter && b.kind === "stone"; b.seeks = j.k.seeker || 0; b.pierce = !!j.k.pierce && !!j.caught; b.returns = j.k.returns && b.kind === "stone" ? j : null; b.comet = !!j.k.comet; b.arcs = j.k.arc || 0; b.jumps = j.k.jumps || 1; b.kin = j.k; b.hurl = b.kind === "stone" ? j.k.hurl : 1; }
       if (go.how === "clean") j.clean++;
       if (b.kind === "jelly") { b.steadyUntil = time + R.steady; b.dazedUntil = time + (go.heat ? .55 : .15); }
     }
@@ -344,7 +350,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
       if (b === j || b.gone || !b.w || b.holder === j) continue;
       const dx = b.x - j.x, dy = b.y - j.y, g = len(dx, dy);
       if (g > wide + b.r || !g) continue;
-      if (b.hot && b.by !== j.slot && !b.holder) { const s = Math.max(R.stone[1], len(b.vx, b.vy)); b.vx = dx / g * s; b.vy = dy / g * s; b.by = j.slot; b.struck = null; b.back = 0; b.returns = null; if (b.kind !== "jelly") continue; }
+      if (b.hot && b.by !== j.slot && !b.holder) { const s = Math.max(R.stone[1], len(b.vx, b.vy)); b.vx = dx / g * s; b.vy = dy / g * s; b.by = j.slot; b.hurl = 1; b.struck = null; b.back = 0; b.returns = null; if (b.kind !== "jelly") continue; }
       const p = 420 * (1 - g / (wide + 105)) * Math.min(1.2, b.w); b.vx += dx / g * p; b.vy += dy / g * p;
       if (b.kind === "jelly") daze(b, j, .7);
     }
@@ -435,7 +441,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
   function strike(b, j, nx, ny) {
     // b is hot and has met j. nx, ny point from j towards b.
     if (b.struck?.includes(j)) return false;
-    const speed = len(b.vx, b.vy), by = b.by, lost = hurt(j, b, loss(speed, R) * (b.holder ? R.brush : b.kind === "stone" && by >= 0 ? jellies[by].k.hurl : 1), by, nx, ny);
+    const speed = len(b.vx, b.vy), by = b.by, lost = hurt(j, b, loss(speed, R) * (b.holder ? R.brush : b.hurl || 1), by, nx, ny);
     (b.struck ||= []).push(j);
     if (lost && b.arcs && by >= 0) {
       let at = j, power = lost * .75; const met = [j];
@@ -453,7 +459,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
     for (const side of [-1, 1]) {
       const c = Math.cos(side * .24), s = Math.sin(side * .24), n = body("stone", b.x, b.y, b.r * .7, b.m * .5);
       n.vx = b.vx * c - b.vy * s; n.vy = b.vx * s + b.vy * c;
-      Object.assign(n, { by: b.by, hot: true, heat: b.heat, thrownAt: b.thrownAt, look: b.look, sinks: time + 4, seeks: k.shardSeek ? b.seeks : 0, comet: !!k.shardBurn, arcs: k.shardArc ? b.arcs : 0, returns: null, shard: true, volley: b.volley });
+      Object.assign(n, { by: b.by, hot: true, heat: b.heat, thrownAt: b.thrownAt, look: b.look, sinks: time + 4, seeks: k.shardSeek ? b.seeks : 0, comet: !!k.shardBurn, arcs: k.shardArc ? b.arcs : 0, returns: null, shard: true, hurl: b.hurl, volley: b.volley });
     }
     say("splinter", { x: b.x, y: b.y });
   }
@@ -599,8 +605,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
       const a = Math.atan2(b.vy, b.vx), away = f => len(f.x - b.x, f.y - b.y);
       const ahead = f => !f.out && f.slot !== b.by && !b.struck?.includes(f) && away(f) < 520 && Math.abs(turn(Math.atan2(f.y - b.y, f.x - b.x) - a)) < 1.3;
       // Each piece of a swarm goes for somebody else, while there is somebody else.
-      const taken = b.volley ? bodies.filter(o => o !== b && o.volley === b.volley).map(o => o.prey) : [];
-      if (!b.prey || !ahead(b.prey)) { const all = jellies.filter(ahead).sort((p, q) => away(p) - away(q)); b.prey = all.find(f => !taken.includes(f)) || all[0] || null; }
+      if (!b.prey || !ahead(b.prey)) { const taken = b.volley ? bodies.filter(o => o !== b && o.hot && o.volley === b.volley).map(o => o.prey) : [], all = jellies.filter(ahead).sort((p, q) => away(p) - away(q)); b.prey = all.find(f => !taken.includes(f)) || all[0] || null; }
       const best = b.prey, near = best && away(best);
       if (best) { const t = near / (len(b.vx, b.vy) || 1); steer(b, { x: best.x + best.vx * t * .7, y: best.y + best.vy * t * .7 }, b.seeks); }
     }
@@ -638,7 +643,9 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
         j.aim[0] = input.x; j.aim[1] = input.y;
         // Most hands swim where they point. Two sticks, or keys and a mouse, can part the two.
         j.to[0] = input.sx ?? input.x; j.to[1] = input.sy ?? input.y;
-        if (input.hold && !j.hold) { j.eager = null; j.ready = true; press(j); if (j.line) j.ready = false; }
+        // The hand turned out to be steering. What it brushed is let be, not thrown.
+        if (input.cancel) { j.ready = false; if (j.line) drop(j, "tap"); }
+        if (input.hold && !j.hold) { j.eager = j.wants = null; j.ready = true; press(j); if (j.line) j.ready = false; }
         // Once it has held something, a hand has to open before it can close again.
         else if (input.hold && j.ready && !j.line) { reaching(j); if (j.line) j.ready = false; }
         const flick = input.tap && input.burst && !j.parried;

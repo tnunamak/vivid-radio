@@ -5,10 +5,11 @@
 // choose a scheme: whatever you reach for is the one that works.
 const TAP = 190, REACH = 420, STICK = 58, DEAD = 7, FAR = 84, BACK = 2500, REST = 4000;
 export function createHands(el, { place, button = () => null, pads = () => navigator.getGamepads?.() || [] }) {
-  const input = { x: 0, y: 0, sx: undefined, sy: undefined, hold: false, burst: false, tap: false };
+  const input = { x: 0, y: 0, sx: undefined, sy: undefined, hold: false, burst: false, tap: false, cancel: false };
   const keys = new Set();
-  let kind = matchMedia("(pointer: coarse)").matches ? "touch" : "mouse", mouse = null, down = 0, pressed = false, dash = false, padDash = false;
-  let stick = null, thumb = null, tap = false, fresh = false, side = 0, lifted = -1e9, moused = -1e9, keyed = -1e9;
+  const touch = matchMedia("(pointer: coarse)").matches, home = touch ? "touch" : "keys"; // where a lost pad leaves you: at rest
+  let kind = touch ? "touch" : "mouse", mouse = null, down = 0, pressed = false, dash = false, padDash = false;
+  let stick = null, thumb = null, tap = false, fresh = false, side = 0, cancel = false, lifted = -1e9, moused = -1e9, keyed = -1e9;
   const at = e => { const b = el.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
   const on = {
     pointerdown(e) {
@@ -25,13 +26,15 @@ export function createHands(el, { place, button = () => null, pads = () => navig
     },
     pointermove(e) {
       if (e.pointerType !== "touch") {
-        mouse = at(e); if (!e.movementX && !e.movementY) return; moused = e.timeStamp;
+        // A brushed trackpad does not interrupt a thumb, or a pad at rest in the hand.
+        mouse = at(e); const far = Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0); if (!far || stick || thumb || ((kind === "touch" || kind === "pad") && far < 4)) return;
+        moused = e.timeStamp;
         // A nudged mouse never takes the keys out of your hands. It joins them.
         if (kind !== "keys" && kind !== "both") kind = "mouse"; else if (kind === "keys" && ["KeyW", "KeyA", "KeyS", "KeyD"].some(k => keys.has(k))) kind = "both"; else if (e.timeStamp - keyed > REST && !swimming()) kind = "mouse";
         return;
       }
       // Taken for the hand, but it pushes like a thumb that steers. So it steers.
-      if (thumb?.id === e.pointerId && !stick) { const p = at(e); if (Math.hypot(p[0] - thumb.from[0], p[1] - thumb.from[1]) > (thumb.other ? 34 : 62)) { stick = { id: e.pointerId, from: thumb.from, p, t: thumb.t, moved: true }; side = p[0] / (el.clientWidth || 1) > .5 ? 1 : -1; thumb = null; fresh = false; } return; }
+      if (thumb?.id === e.pointerId && !stick) { const p = at(e); if (Math.hypot(p[0] - thumb.from[0], p[1] - thumb.from[1]) > (thumb.other ? 34 : 62)) { stick = { id: e.pointerId, from: thumb.from, p, t: thumb.t, moved: true }; side = p[0] / (el.clientWidth || 1) > .5 ? 1 : -1; thumb = null; fresh = false; cancel = true; } return; }
       if (stick?.id !== e.pointerId) return;
       const p = stick.p = at(e), x = p[0] - stick.from[0], y = p[1] - stick.from[1], d = Math.hypot(x, y);
       if (d > DEAD) stick.moved = true;
@@ -59,7 +62,7 @@ export function createHands(el, { place, button = () => null, pads = () => navig
     if (dashes.includes(e.code)) dash = true;
     keys.add(e.code);
   }
-  const keyup = e => { if (move[e.code]) keyed = e.timeStamp; keys.delete(e.code); }, drop = () => { keys.clear(); stick = thumb = null; pressed = dash = tap = fresh = false; };
+  const keyup = e => { if (move[e.code]) keyed = e.timeStamp; keys.delete(e.code); }, drop = () => { keys.clear(); stick = thumb = null; pressed = dash = tap = fresh = cancel = false; };
   for (const [n, f] of Object.entries(on)) el.addEventListener(n, f);
   addEventListener("keydown", keydown); addEventListener("keyup", keyup); addEventListener("blur", drop);
   return {
@@ -74,10 +77,12 @@ export function createHands(el, { place, button = () => null, pads = () => navig
       const pad = [...pads()].find(p => p?.connected);
       if (pad) {
         const [ax = 0, ay = 0, bx = 0, by = 0] = pad.axes, l = Math.hypot(ax, ay), r = Math.hypot(bx, by), a = [0, 5, 7].some(i => pad.buttons[i]?.pressed), b = [1, 2, 4, 6].some(i => pad.buttons[i]?.pressed);
-        if (l > .25 || r > .35 || a || b) kind = "pad";
+        const start = kind === "pad" ? .25 : .5;
+        // Drift is not a hand. Taking over needs a real push, and never from fingers already at work.
+        if (!stick && !thumb && !pressed && !swimming() && (l > start || r > start || a || b)) kind = "pad";
         if (kind === "pad") { if (r > .35) { x = bx * REACH; y = by * REACH; sx = l > .25 ? ax * REACH : 0; sy = l > .25 ? ay * REACH : 0; } else if (l > .25) { x = ax * REACH; y = ay * REACH; } else still(); hold = a; if (b && !padDash) dash = true; }
         padDash = b;
-      }
+      } else if (kind === "pad") { kind = home; still(); padDash = false; }
       if (kind === "keys" || kind === "both") {
         let kx = 0, ky = 0; for (const c of keys) if (move[c]) { kx += move[c][0]; ky += move[c][1]; }
         const l = Math.hypot(kx, ky);
@@ -91,7 +96,7 @@ export function createHands(el, { place, button = () => null, pads = () => navig
       }
       // A tap quicker than one frame still counts as a press, so it can still catch.
       hold ||= pressed || fresh || !!thumb || holds.some(k => keys.has(k));
-      input.x = x; input.y = y; input.sx = sx; input.sy = sy; input.hold = hold; input.burst = dash; input.tap = tap; dash = tap = fresh = false;
+      input.x = x; input.y = y; input.sx = sx; input.sy = sy; input.hold = hold; input.burst = dash; input.tap = tap; input.cancel = cancel; dash = tap = fresh = cancel = false;
       return input;
     },
     dispose() { for (const [n, f] of Object.entries(on)) el.removeEventListener(n, f); removeEventListener("keydown", keydown); removeEventListener("keyup", keyup); removeEventListener("blur", drop); },

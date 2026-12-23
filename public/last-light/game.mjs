@@ -11,7 +11,7 @@ import { createLife, HEAT, css, guestHue } from "./life.mjs?v=4";
 import { createHands } from "./hands.mjs?v=4";
 import { createSound } from "./sound.mjs?v=4";
 import { createLesson, words as WORDS } from "./lesson.mjs?v=4";
-import { cue, learned, patience, ENOUGH, RULEBOOK } from "./teach.mjs?v=4";
+import { cue, learned, patience, WAITS, ENOUGH, RULEBOOK } from "./teach.mjs?v=4";
 import { createRecord, cause, advice, ordinal, nextGoal, today, story } from "./record.mjs?v=4";
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -37,7 +37,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
   grip.append(el("i"), el("span")); base.append(el("i")); grip.hidden = base.hidden = true; box.append(names, floats, base, grip, top, tell, hand, card, spoken); document.body.append(box);
 
   let canvas, sea, hands, match, life, lesson, rivals = [], play = createSound(effects, () => volume() * LOUD[record.read().sound]), hero = 0, view = null;
-  let warned = null, wasWarm = 0, gather = 0, raf = 0, last = 0, owed = 0, mode = "closed", clock = 0, entering = 1, scale = 1, slowness = 0, frames = 0, told = 0, ended = 0, dash = false, tapped = false, gripped = false, kept = false, ending = { by: -1, how: "" }, guests = [], mine4 = [], daily = null, feats = null, tally = null, small = false;
+  let warned = null, wasWarm = 0, gather = 0, raf = 0, last = 0, owed = 0, mode = "closed", clock = 0, entering = 1, scale = 1, slowness = 0, frames = 0, told = 0, ended = 0, dash = false, tapped = false, dropped = false, gripped = false, kept = false, ending = { by: -1, how: "" }, guests = [], mine4 = [], daily = null, feats = null, tally = null, small = false;
   const nameOf = slot => slot === hero ? "You" : guests[slot]?.name || "A jelly";
 
   function size() {
@@ -121,7 +121,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
     box.querySelectorAll(".ll-toast").forEach((o, i, all) => { if (o !== t && all.length > 1) o.remove(); }); setTimeout(() => t.remove(), 3600);
   }
   function words() {
-    if (lesson) { count.textContent = ""; tideText.textContent = "First swim · " + (Math.min(lesson.step + 1, lesson.steps)) + " of " + lesson.steps; const read = view?.choice && GIFTS[view.choice.gift]; tell.textContent = read && lesson.step === lesson.steps - 1 ? read.name + ". " + read.does + "." : lesson.text(hands.kind); tell.hidden = false; return; }
+    if (lesson) { count.textContent = ""; tideText.textContent = "First swim · " + (Math.min(lesson.step + 1, lesson.steps)) + " of " + lesson.steps; const read = view?.choice && GIFTS[view.choice.gift]; const t = read && lesson.step === lesson.steps - 1 ? read.name + ". " + read.does + "." : lesson.text(hands.kind); if (tell.textContent !== t) tell.textContent = t; tell.hidden = false; return; }
     const { tide } = match, n = match.alive + (match.alive === 1 ? " light left" : " lights left"); if (count.textContent !== n) count.textContent = n;
     const s = Math.ceil(tide.left), t = match.winner || !match.time ? "" : match.alive === 2 && tide.phase !== "close" ? "The last two" : tide.phase === "close" ? "The dark is closing" : tide.phase === "wait" ? "Dark in " + s + " s" : "No safe water";
     if (tideText.textContent !== t) tideText.textContent = t;
@@ -151,6 +151,11 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
     if (hands.stick) { const { from, p } = hands.stick, dx = p[0] - from[0], dy = p[1] - from[1], d = Math.hypot(dx, dy) || 1, k = Math.min(1, 58 / d); base.style.transform = "translate(" + from[0] + "px," + from[1] + "px)"; base.firstChild.style.transform = "translate(" + dx * k + "px," + dy * k + "px)"; }
   }
 
+  let waited = null;
+  function waiting(me) {
+    const k = patience(match, me, record.read().did); if (k === 1) return 1;
+    const b = match.incoming(me, .85)?.body; if (b && b !== waited) { waited = b; record.did("wait", WAITS); } return k;
+  }
   function advance(input) {
     const inputs = rivals.map(r => r?.think());
     // Behind the title a match plays itself.
@@ -184,9 +189,9 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
       // One press is one dash, on the next step there is, however many that is.
       // After a pause you still hold what you held, until you press again.
       if (kept && (raw?.hold || !me.line)) kept = false; if (kept) raw.hold = true;
-      dash ||= !!raw?.burst; tapped ||= !!raw?.tap; gripped ||= !!raw?.hold;
-      if (entering >= .75) owed += dt * life.pace(dt) * (lesson ? lesson.slow : mode === "playing" && !daily ? patience(match, me, record.read().did) : 1);
-      for (let i = 0; owed >= STEP && i < 7; i++) { owed -= STEP; advance(raw && { x: raw.x * k, y: raw.y * k, sx: raw.sx === undefined ? undefined : raw.sx * k, sy: raw.sy === undefined ? undefined : raw.sy * k, hold: gripped, burst: dash, tap: tapped }); dash = tapped = false; gripped = !!raw?.hold; }
+      dash ||= !!raw?.burst; tapped ||= !!raw?.tap; dropped ||= !!raw?.cancel; gripped ||= !!raw?.hold;
+      if (entering >= .75) owed += dt * life.pace(dt) * (lesson ? lesson.slow : mode === "playing" && !daily ? waiting(me) : 1);
+      for (let i = 0; owed >= STEP && i < 7; i++) { owed -= STEP; advance(raw && { x: raw.x * k, y: raw.y * k, sx: raw.sx === undefined ? undefined : raw.sx * k, sy: raw.sy === undefined ? undefined : raw.sy * k, hold: gripped, burst: dash, tap: tapped, cancel: dropped }); dash = tapped = dropped = false; gripped = !!raw?.hold; }
       if (owed > STEP) owed = 0;
     }
     view = life.draw(sea, { dt: live || still ? dt : 0, alpha: owed / STEP, size: size(), pulse: Math.min(1.6, pulse() + gather * gather * .5 + match.swelling * .8), gather, aim: me.aim, target: mode === "playing" && !me.out && !me.line ? match.target(me) : null, entering });

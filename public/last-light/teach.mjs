@@ -18,8 +18,8 @@ export function cue(match, me, done = {}, words = {}, only = null) {
   const { R } = match, fresh = id => only ? only.includes(id) : !(done[id] >= ENOUGH), b = me.line;
   if (me.holder) return { id: "dash", text: "Dash to slip free", now: true };
   if (!b) {
-    const hot = me.dazedUntil <= match.time && match.incoming(me, .85);
-    if (hot) return fresh("catch") ? hot.in <= R.catch * me.k.catch + R.eager * .7 ? { id: "catch", text: "Press now", now: true } : { id: "catch", text: "Wait" } : null;
+    const hot = me.dazedUntil <= match.time && match.incoming(me, .85), again = me.emptyUntil > match.time && !me.eager;
+    if (hot) return fresh("catch") ? !again && hot.in <= R.catch * me.k.catch ? { id: "catch", text: "Press now", now: true } : { id: "catch", text: "Wait" } : null;
     // A dash that lands is how a rival is caught hold of, and nobody finds that alone.
     if ((fresh("dash") || fresh("wrestle")) && (only || !(done.wrestle >= 2)) && me.light > 20 && match.time - me.burstAt > R.burstRest) {
       const [ax, ay] = me.aim, far = Math.hypot(ax, ay) || 1;
@@ -40,9 +40,10 @@ export function cue(match, me, done = {}, words = {}, only = null) {
   return release(me, R, match.jellies).mark ? { id, text: "Let go", now: true } : { id, text: "Point at a rival" };
 }
 // Words are slower than stones. For the first few catches of a life the sea waits a little.
-export const SLOW = .4;
+// It offers this often, caught or not, so nobody can live in slow motion.
+export const SLOW = .4, WAITS = 14;
 export function patience(match, me, done = {}) {
-  if (me.out || (done.catch || 0) >= ENOUGH || (me.line && me.line.kind !== "stone") || me.dazedUntil > match.time) return 1;
+  if (me.out || (done.catch || 0) >= ENOUGH || (me.line && me.line.kind !== "stone") || (done.wait || 0) >= WAITS || me.dazedUntil > match.time) return 1;
   return match.incoming(me, .62) ? SLOW : 1;
 }
 // Everything there is to know, in the order you meet it. One line each.
