@@ -97,7 +97,9 @@ One word for one idea. Each word links to the code that defines it. When the cod
 | School | The jellyfish that swim with the listener. Each one stands for a past recording, or for a person whose playlist was added to the station's taste. A recording with more likes swims larger. By presence, more of it keeps the followed swimmer company as the song fills, and each song gives every swimmer a new place. | [`createSwimmers`](../public/swimmers.js) |
 | Last Light | The game. A crowd of jellies, a closing dark, one left lit. | [`createLastLight`](../public/last-light/game.mjs) |
 | Light | A jelly's health, weight and visibility in Last Light, all at once. | [`heft`](../public/last-light/rules.mjs) |
-| Gift | A change to how a jelly moves in Last Light, with a price. Pods carry them. | [`GIFTS`](../public/last-light/gifts.mjs) |
+| Gift | A change to one moment of play in Last Light. Three grow together in a bloom, and you take one. | [`GIFTS`](../public/last-light/gifts.mjs) |
+| Heat | How long something has been whirled in Last Light: cold, warm, hot, white hot. It sets speed and harm. | [`warmth`](../public/last-light/rules.mjs) |
+| Pair | Two gifts that add a third effect when one jelly holds both. | [`PAIRS`](../public/last-light/gifts.mjs) |
 | Rival | A jelly in Last Light played by the computer. It sees and reacts like a player and gets no extra light. | [`createRival`](../public/last-light/rivals.mjs) |
 | Migration | Ribbons of animals that cross the world and part around a pilot. | [`createMigration`](../public/migration.js) |
 | Composition | A plan for a scene made before it is drawn: one focus, a witness of scale, light, shadow and empty space. | [`compose`](../world/composition.mts) |

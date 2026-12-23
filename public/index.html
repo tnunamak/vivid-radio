@@ -3315,8 +3315,8 @@ async function startWorld(host) {
       if (opening || game?.open) return;
       opening = true;
       try {
-        game ??= (await import("/last-light/game.mjs?v=1")).createLastLight({
-          storage: window.localStorage, effects: effectsContext, volume: () => audio.muted ? 0 : audio.volume,
+        game ??= (await import("/last-light/game.mjs?v=2")).createLastLight({
+          storage: (() => { try { return window.localStorage; } catch { return null; } })(), effects: effectsContext, volume: () => audio.muted ? 0 : audio.volume,
           pulse: () => rig?.lowPulse?.() ?? 0,
           onClose: () => window.dispatchEvent(new Event("jam:world-wake")),
         });
@@ -3326,6 +3326,8 @@ async function startWorld(host) {
     };
   }
   rig = await mountWorld(player, host);
+  // A shared sea opens on the game.
+  if (play && location.hash === "#last-light") { history.replaceState(null, "", location.pathname + location.search); play.click(); }
 }
 startWorld(/* world host */);
 </script>

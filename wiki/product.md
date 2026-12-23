@@ -37,15 +37,20 @@ Listening needs no installation. The game opens only when you choose it, and it 
 You learn it by doing it. A first swim asks for one act at a time and moves on when you have done it.
 
 - **Swim** towards wherever you point.
-- **Hold** to grab the thing that lights up. A coral is an anchor to swing round. A stone is a weapon to spin. A rival can be thrown as well.
-- **Let go** to throw. It flies where you point, and the swing decides how fast.
-- **Tap** to dash. A dash costs a little light and slips you off a rival's line.
+- **Hold** to whirl what lights up. It gets hotter the longer you hold, until your arms tire. Hold a coral and it is you who whirls.
+- **Let go** to send it where you point. Let go as the whirl already points there and it flies faster.
+- **Press** just before something hot arrives and you catch it. Let go and it goes back, faster each time.
+- **Tap** to dash. A dash costs a little light. It dodges, slips you off a rival's line and knocks a rival loose.
 
-Speed is what hurts. A stone or a jelly glows hot when it is fast enough. Your light is your health, your weight and your reach in the dark at once. A bright jelly hits harder. It is also easier to see, and it leaks light that others can eat. Whoever lands a hit drinks a share of the light it spills.
+One rule explains every danger: what glows hot hurts, and nothing else does. The three answers beat each other. A dash beats a wind-up, a catch beats a dash, and full hands cannot catch. Your light is your health, your weight and your reach in the dark at once.
 
-Pods hold gifts. Each one changes how you move and has a price, and you can carry only a few. The dotted ring shows the next safe water before the dark moves, so there is always a choice between one more fight and a better place.
+Gifts grow three together. You read what each does as you come close, take one, and the others close. You can carry three. Some two gifts make a third thing together, and the bloom says so before you choose. The dotted ring shows the next safe water before the dark moves, so there is always a choice between one more fight and a better place. No two seas have the same shape for long.
 
-When it ends, one line says why, one says what to try, and **Play again** starts at once. Rivals grow a little better after a good match and a little easier after a poor one. The song never stops, and the game makes no sound that covers it.
+The last stretch is charged: every hit takes more, and nobody is left a last flicker. So a match ends with a throw and not with the clock. If you win, the dark runs.
+
+Four rivals of your own give you something to beat long before the end. Whoever put you out comes back next time. When it ends, one line says why, one says what to try, and **Play again** starts at once. Rivals grow a little better after a good match and a little easier after a poor one, and the page shows their level. The **daily sea** is the same for everyone until midnight, and its result can be shared. Feats and pairs open new glows and never any power.
+
+The song never stops, and the game makes no sound that covers it.
 
 Use the [rules for making the game](principles.md#build-the-rule-first) to judge a change. Look for a decision the player can see, a skill they can practice and a way to test both with a new player.
 

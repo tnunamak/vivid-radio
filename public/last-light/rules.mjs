@@ -1,21 +1,33 @@
 // Last Light. The whole game, with no drawing, clock or network in it.
-// One verb: hold to grab, let go to throw. Mass decides what a grab does.
+// Hold: a line catches something and whirls it, hotter and hotter.
+// Let go: it flies where you point. Whatever glows hurts. Nothing else does.
+// Press as something hot arrives and you catch it, ready to send back.
+// Hold a coral and it is you who whirls, and you who flies.
 // The same seed and the same inputs always give the same match.
-import { GIFTS, bend } from "./gifts.mjs?v=1";
+import { GIFTS, bend, pairsOf } from "./gifts.mjs?v=2";
 export const STEP = 1 / 60;
 export const RULES = {
-  players: 24, radius: 2600,
-  start: 60, most: 240, bright: 95, leak: .05, last: 22,
-  swim: 330, drag: .55, wall: .0011, top: 980,
-  reach: 340, reel: 95, near: 46, heave: 3200, cone: .75,
-  burst: 330, burstCost: 4, burstRest: .34, slip: .8, grip: 1.5, tug: 1.2, taut: .42,
-  // Swimming flat out is not enough to hurt. Swing, throw or burst on top of speed.
-  bite: 400, stone: 1.22, toss: 240, steer: 1.25, spill: .1, guard: .8, steal: .4,
-  drain: 6, corals: 130, stones: 60, motes: 330,
+  players: 24, radius: 2800,
+  start: 60, most: 200, bright: 110, leak: .05, last: 24,
+  swim: 420, drag: .9, wall: .0008, top: 1250,
+  reach: 330, reel: 620,
+  // The whirl: seconds held until warm, hot and white hot, and the speed at each.
+  heat: [0, .38, .95, 1.7], stone: [260, 560, 740, 930], self: [300, 520, 680, 850],
+  tired: 3.1, grip: 1.5, orbit: 46, swing: 120,
+  // Letting go as the whirl already points there is clean, and faster.
+  clean: .42, cleanly: 1.17, against: 1.9, clumsy: .82, assist: .12,
+  cool: 380, hotDrag: .25, hotWall: .0006,
+  catch: .33, sharp: .14, whiff: .34, rally: 1.09,
+  bite: 1, bitten: .12, brush: .5, worn: 1.1, guard: .9, steal: .42, prize: 18, lose: .7, daze: .75, steady: 2.2,
+  burst: 430, burstCost: 4, burstRest: .42, bursting: .3, shove: 420,
+  drain: 6, corals: 120, stones: 84, motes: 240,
   // seconds: wait, then close to this share of the first radius
-  tides: [[26, 14, .68], [20, 12, .44], [16, 11, .25], [12, 10, .12], [8, 12, .0]],
-  pearls: [34, 82], pearlLight: 70, pearlFeed: 11,
-  pods: 30, podsEach: 5, slots: 3,
+  tides: [[26, 14, .68], [18, 12, .44], [15, 11, .27], [14, 10, .16], [28, 8, .1], [12, 10, 0]],
+  // By the end every hit counts for more, and nobody is left a last flicker.
+  // So matches end with a throw, not with the clock.
+  charged: 3, charge: 1.25, charging: .03, chargeMost: 3,
+  pearls: [38, 86], pearlLight: 70, pearlFeed: 11,
+  blooms: 6, bloomsEach: 2, slots: 3,
 };
 
 export function random(seed) {
@@ -27,48 +39,80 @@ export function random(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const size = light => 13 + 1.15 * Math.sqrt(light);
-const mass = light => .5 + .105 * Math.sqrt(light);
+// Every sea has a shape, so where to swim is a new question each time.
+// Each returns [x, y, size] in the order the reef should grow.
+const ring = (r, n, gaps, turn, size) => Array.from({ length: n }, (_, i) => i / n).filter(t => Math.abs(((t * gaps) % 1) - .5) > .17).map(t => [Math.cos(t * 6.283 + turn) * r, Math.sin(t * 6.283 + turn) * r, size(t)]);
+export const REEFS = [
+  { id: "open", name: "Open reef", grow: () => [] },
+  { id: "giants", name: "The Giants", grow: (rnd, R) => { const a = rnd() * 6.283; return [[0, 0, 150], ...Array.from({ length: 9 }, (_, i) => { const d = i < 4 ? .36 : .7, t = a + (i < 4 ? i / 4 : (i - 4) / 5 + .1) * 6.283; return [Math.cos(t) * R * d, Math.sin(t) * R * d, 95 + rnd() * 45]; })]; } },
+  { id: "rings", name: "The Rings", grow: (rnd, R) => [.2, .44, .69].flatMap((d, i) => ring(R * d, 12 + i * 15, 3 + i, rnd() * 6.283, () => 34 + rnd() * 26)) },
+  { id: "spiral", name: "The Spiral", grow: (rnd, R) => { const a = rnd() * 6.283, way = rnd() < .5 ? 1 : -1; return [0, 1].flatMap(arm => Array.from({ length: 34 }, (_, i) => { const t = (i + 2) / 36, th = a + arm * 3.1416 + way * t ** .7 * 7.4; return [Math.cos(th) * R * t * .95, Math.sin(th) * R * t * .95, 28 + t * 34 + rnd() * 10]; })); } },
+  { id: "rivers", name: "The Rivers", grow: (rnd, R) => { const a = rnd() * 3.1416, c = Math.cos(a), s = Math.sin(a), bend = 180 + rnd() * 160, ph = rnd() * 6.283; return [-.62, -.2, .22, .64].flatMap((o, k) => Array.from({ length: 21 }, (_, i) => { const u = (i / 20 - .5) * 1.9 * R, v = o * R + Math.sin(u / 620 + ph) * bend; return (i + k * 3) % 7 === 0 ? null : [u * c - v * s, u * s + v * c, 34 + rnd() * 26]; }).filter(Boolean)); } },
+  { id: "isles", name: "The Isles", grow: (rnd, R) => { const a = rnd() * 6.283; return [[0, 0], ...Array.from({ length: 7 }, (_, i) => { const d = i % 2 ? .4 : .72, t = a + i / 7 * 6.283; return [Math.cos(t) * R * d, Math.sin(t) * R * d]; })].flatMap(([x, y]) => [[x, y, 78], ...Array.from({ length: 9 }, () => { const t = rnd() * 6.283, d = 190 + rnd() * 190; return [x + Math.cos(t) * d, y + Math.sin(t) * d, 28 + rnd() * 22]; })]); } },
+];
+const size = light => 17 + 1.2 * Math.sqrt(light);
+const mass = light => .6 + .09 * Math.sqrt(light);
 export const heft = { size, mass };
+const len = Math.hypot, turn = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-// The one collision rule. Each side is hurt by the speed the other brought.
-export function impact(a, b, nx, ny) {
-  const ta = a.vx * nx + a.vy * ny, tb = -(b.vx * nx + b.vy * ny), close = ta + tb;
-  if (close <= 0) return null;
-  const weight = (x, y) => Math.min(1.7, Math.max(.6, Math.sqrt((x.m === Infinity ? y.m : x.m) / y.m)));
-  const pa = Math.max(0, Math.min(close, tb)), pb = Math.max(0, Math.min(close, ta));
-  return { close, a: pa > pb * .55 ? pa * weight(b, a) : 0, b: pb > pa * .55 ? pb * weight(a, b) : 0 };
+// How hot a whirl is after this many seconds: 0 cold, 1 warm, 2 hot, 3 white hot.
+export function warmth(wound, R, most = 3) {
+  let t = 0; while (t < most && wound >= R.heat[t + 1]) t++;
+  return t;
 }
-// Letting go sends a thing where you point. The swing decides how fast, and
-// how far round it can still be turned. The dotted line draws the same answer.
-export function thrown(j, b, [ax, ay], R) {
-  const s = Math.hypot(b.vx, b.vy), far = Math.hypot(ax, ay);
-  if (!far) return [b.vx, b.vy];
-  const near = far < 150, x = near ? ax : j.x + ax - b.x, y = near ? ay : j.y + ay - b.y, want = Math.atan2(y, x);
-  const from = s > 60 ? Math.atan2(b.vy, b.vx) : want, off = Math.atan2(Math.sin(want - from), Math.cos(want - from));
-  const to = from + Math.max(-R.steer, Math.min(R.steer, off)), speed = Math.max(s, R.toss);
-  return [Math.cos(to) * speed, Math.sin(to) * speed];
+export function pace(wound, table, R, most = 3) {
+  const t = warmth(wound, R, most);
+  if (t >= most) return table[most];
+  return table[t] + (table[t + 1] - table[t]) * (wound - R.heat[t]) / (R.heat[t + 1] - R.heat[t]);
 }
-export const loss = (push, R) => push < R.bite ? 0 : (push - R.bite) * R.spill + 5;
+// What one hot thing takes, by how fast it was going.
+export const loss = (speed, R) => R.bite + Math.max(0, speed - R.cool) * R.bitten;
+
+// Where letting go now would send what you hold, how fast, and how well timed.
+// The dotted line draws the same answer.
+export function release(j, R, foes) {
+  const b = j.line, self = b.kind === "coral", from = self ? j : b;
+  const [ax, ay] = j.aim, far = len(ax, ay), near = !self && far > 1 && far < 130;
+  const x = self || near ? ax : j.x + ax - b.x, y = self || near ? ay : j.y + ay - b.y;
+  const dx = b.x - j.x, dy = b.y - j.y, side = (self ? -1 : 1) * j.spin;
+  const along = Math.atan2(dx * side, -dy * side);
+  let to = far ? Math.atan2(y, x) : along;
+  const off = Math.abs(turn(to - along)), heat = warmth(j.wound, R, j.k.most);
+  const how = !heat ? "cold" : off < R.clean ? "clean" : off > R.against ? "clumsy" : "fair";
+  let speed = Math.max(j.fast, pace(j.wound, self ? R.self : R.stone, R, j.k.most));
+  speed = Math.min(R.top, speed * (how === "clean" ? R.cleanly : how === "clumsy" ? R.clumsy : 1));
+  // A throw that nearly points at a rival bends to meet it.
+  let mark = null, best = j.assist ?? R.assist;
+  if (heat && foes) for (const f of foes) {
+    if (f === j || f === b || f.out) continue;
+    const t = Math.min(1, len(f.x - from.x, f.y - from.y) / speed), fx = f.x + f.vx * t * .8 - from.x, fy = f.y + f.vy * t * .8 - from.y, d = len(fx, fy);
+    if (d > 760) continue;
+    const miss = Math.abs(turn(Math.atan2(fy, fx) - to)) - f.r / Math.max(60, d);
+    if (miss < best) { best = miss; mark = [f, Math.atan2(fy, fx)]; }
+  }
+  if (mark) to = mark[1];
+  return { x: Math.cos(to) * speed, y: Math.sin(to) * speed, speed, heat, how, mark: mark?.[0] || null };
+}
 
 export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] } = {}) {
   const R = { ...RULES, ...change };
   if (players) R.players = players;
   const rnd = random(seed);
-  const jellies = [], bodies = [], motes = [], events = [];
-  let id = 0, time = 0, alive = R.players, winner = null;
+  const jellies = [], bodies = [], motes = [], burns = [], events = [];
+  let id = 0, time = 0, chargedAt = -1, alive = R.players, winner = null;
   const tide = { x: 0, y: 0, r: R.radius, from: null, to: null, stage: -1, phase: "wait", left: 0 };
+  const say = (kind, detail) => events.push({ kind, time, ...detail });
 
   const disc = (r, inner = 0) => {
     const a = rnd() * Math.PI * 2, d = Math.sqrt(inner * inner + rnd() * (r * r - inner * inner));
     return [Math.cos(a) * d, Math.sin(a) * d];
   };
-  function place(r, gap, tries = 30) {
+  function place(r, gap, tries = 30, cx = 0, cy = 0) {
     let best = null, room = -1;
     for (let i = 0; i < tries; i++) {
-      const [x, y] = disc(r);
+      let [x, y] = disc(r); x += cx; y += cy;
       let free = Infinity;
-      for (const b of bodies) free = Math.min(free, Math.hypot(b.x - x, b.y - y) - b.r);
+      for (const b of bodies) if (!b.gone) free = Math.min(free, len(b.x - x, b.y - y) - b.r);
       if (free > room) { room = free; best = [x, y]; }
       if (free > gap) break;
     }
@@ -76,28 +120,33 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
   }
   function body(kind, x, y, r, m) {
     const b = { id: id++, kind, x, y, vx: 0, vy: 0, r, m, w: m === Infinity ? 0 : 1 / m, gone: false,
-      by: -1, byUntil: 0 };
+      by: -1, hot: false, rally: 0, thrownAt: -9, holder: null };
     bodies.push(b);
     return b;
   }
-  // Everyone starts on a wide ring, equally far from the middle and each other,
-  // with a coral to swing on and a stone to throw already in reach.
+
+  /* ------------------------------------------------ the first sea */
+  // Everyone starts on a wide ring, equally far from the middle and each other, with
+  // a stone, a coral and a bloom of three gifts already within a moment's swim.
   const seats = Array.from({ length: R.players }, (_, i) => {
     const a = (i + .5) / R.players * Math.PI * 2, d = R.radius * (.8 - .24 * (i % 2));
     return { x: Math.cos(a) * d, y: Math.sin(a) * d, a };
   });
   for (const s of seats) {
-    const turn = s.a + (rnd() < .5 ? 1 : -1) * (1.7 + rnd() * .5);
-    s.stone = [s.x + Math.cos(turn) * 165, s.y + Math.sin(turn) * 165];
-    body("coral", s.x - Math.cos(turn) * 200, s.y - Math.sin(turn) * 200, 30 + rnd() * 14, Infinity).look = rnd();
+    const way = s.a + (rnd() < .5 ? 1 : -1) * (1.7 + rnd() * .4);
+    s.stone = [s.x + Math.cos(way) * 190, s.y + Math.sin(way) * 190];
+    body("coral", s.x - Math.cos(way) * 230, s.y - Math.sin(way) * 230, 30 + rnd() * 14, Infinity).look = rnd();
   }
-  // Open water round each seat, so nobody is hemmed in at the start.
-  for (const s of seats) s.keep = body("seat", s.x, s.y, 120, 1);
-  for (let i = R.players; i < R.corals; i++) {
-    const r = 24 + rnd() * rnd() * 46, [x, y] = place(R.radius * .98, 120);
+  const land = R.reef ?? REEFS[Math.floor(rnd() * REEFS.length)].id;
+  const kept = seats.map(s => body("seat", s.x, s.y, 130, 1)).concat(seats.map(s => body("seat", s.x - Math.cos(s.a) * 300, s.y - Math.sin(s.a) * 300, 125, 1)));
+  // A shaped sea grows its reef along the shape, and scatters the rest.
+  const shape = REEFS.find(f => f.id === land)?.grow(rnd, R.radius) || [];
+  for (const [x, y, r] of shape) if (len(x, y) < R.radius * .97 && bodies.length < R.corals * 1.25 && bodies.every(b => len(b.x - x, b.y - y) > b.r + r + 58)) body("coral", x, y, r, Infinity).look = rnd();
+  for (let i = bodies.filter(b => b.kind === "coral").length; i < R.corals * (shape.length ? .9 : 1); i++) {
+    const r = 24 + rnd() * rnd() * 46, [x, y] = place(R.radius * .98, 130);
     body("coral", x, y, r, Infinity).look = rnd();
   }
-  for (const s of seats) bodies.splice(bodies.indexOf(s.keep), 1);
+  for (const s of kept) bodies.splice(bodies.indexOf(s), 1);
   // Coral never moves, so each patch of sea remembers the coral that can touch it.
   const reef = new Map(), cell = v => Math.floor(v / 160) + 2048;
   for (const c of bodies) {
@@ -106,218 +155,389 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
       const key = x * 4096 + y; if (!reef.has(key)) reef.set(key, []); reef.get(key).push(c);
     }
   }
-  for (let i = 0; i < R.stones; i++) {
-    const r = i < R.players ? 19 : 15 + rnd() * 13, [x, y] = seats[i]?.stone || place(R.radius * .92, 50);
-    body("stone", x, y, r, (r / 20) ** 2 * 1.5).look = rnd();
-  }
+  function stone(x, y, r = 16 + rnd() * 8) { const b = body("stone", x, y, r, (r / 20) ** 2 * 1.3); b.look = rnd(); return b; }
+  for (let i = 0; i < R.stones; i++) stone(...(seats[i]?.stone || place(R.radius * .92, 60)));
   for (let i = 0; i < R.players; i++) {
     const j = body("jelly", seats[i].x, seats[i].y, size(R.start), mass(R.start));
-    Object.assign(j, { slot: i, light: R.start, aim: [0, 0], hold: false, line: null, rest: 0, burstAt: -9,
-      slipUntil: 0, guardUntil: 0, shed: 0, place: 0, outs: 0, held: false, latchedAt: 0, dealt: 0, out: false, dark: 0,
-      gifts: [...(gifts[i] || [])], k: null, letGoAt: -9, best: 0 });
+    Object.assign(j, { slot: i, light: R.start, aim: [0, 0], hold: false, line: null, burstAt: -9,
+      spin: 1, wound: 0, fast: 0, caught: 0, parried: false, wornUntil: 0, emptyUntil: 0, dazedUntil: 0, steadyUntil: 0, guardUntil: 0, moonAt: 0,
+      shed: 0, place: 0, outs: 0, catches: 0, clean: 0, latchedAt: 0, dealt: 0, out: false, dark: 0, grazeAt: 0, blockedAt: -99, lastHurt: -1,
+      gifts: [...(gifts[i] || [])], k: null, assist: undefined });
     j.k = bend(j.gifts); weigh(j); jellies.push(j);
   }
   for (let i = 0; i < R.motes; i++) mote(...disc(R.radius * .96), 0, 0, 2);
-  function mote(x, y, vx, vy, light, wait = 0) {
-    motes.push({ x, y, vx, vy, light, at: time + wait, id: id++ });
-  }
+  function mote(x, y, vx, vy, light, wait = 0) { motes.push({ x, y, vx, vy, light, at: time + wait, id: id++ }); }
+
   // A bag deals every gift once before any repeats, so a match is never all one thing.
-  let bag = [];
-  function pod(x, y, gift) {
-    if (!gift) {
-      if (!bag.length) { bag = Object.keys(GIFTS); for (let i = bag.length - 1; i > 0; i--) { const k = Math.floor(rnd() * (i + 1)); [bag[i], bag[k]] = [bag[k], bag[i]]; } }
-      gift = bag.pop();
-    }
-    const b = body("pod", x, y, 15, .35);
-    b.gift = gift; b.at = time + .7;
+  let bag = [], blooms = 0;
+  function deal(not) {
+    if (bag.length < 3) { const all = Object.keys(GIFTS).filter(g => !bag.includes(g)); for (let i = all.length - 1; i > 0; i--) { const k = Math.floor(rnd() * (i + 1)); [all[i], all[k]] = [all[k], all[i]]; } bag = [...all, ...bag]; }
+    for (let i = bag.length - 1; i >= 0; i--) if (!not.includes(bag[i])) return bag.splice(i, 1)[0];
+    return bag.pop();
+  }
+  function pod(x, y, gift, bloom = -1) {
+    const b = body("pod", x, y, 16, .35);
+    b.gift = gift; b.at = time + .5; b.bloom = bloom;
     return b;
   }
-  for (let i = 0; i < R.pods; i++) pod(...place(R.radius * .9, 90));
+  // Three gifts grow together. Take one and the other two close.
+  function bloom(x, y) {
+    const n = blooms++, a = rnd() * 6.28, had = [];
+    for (let i = 0; i < 3; i++) { const g = deal(had); had.push(g); pod(x + Math.cos(a + i * 2.094) * 82, y + Math.sin(a + i * 2.094) * 82, g, n); }
+    say("bloom", { x, y });
+  }
+  if (R.blooms) { for (const s of seats) bloom(s.x - Math.cos(s.a) * 300, s.y - Math.sin(s.a) * 300); for (let i = 0; i < R.blooms; i++) bloom(...place(R.radius * .4, 150)); }
   function take(j, b) {
     if (b.gone || b.at > time || j.gifts.includes(b.gift)) return;
+    // With full hands a gift is only swapped on purpose, by taking hold of it.
+    if (j.gifts.length >= R.slots && j.line !== b) return;
     b.gone = true;
-    for (const l of jellies) if (l.line === b) letGo(l, "taken");
-    j.gifts.push(b.gift);
-    // A fourth gift pushes the oldest one back into the sea.
-    if (j.gifts.length > R.slots) drop(j, j.gifts.shift());
-    j.k = bend(j.gifts); weigh(j);
+    if (b.bloom >= 0) for (const o of bodies) if (o.bloom === b.bloom && !o.gone) { o.gone = true; if (o.holder) drop(o.holder, "gone"); say("wither", { x: o.x, y: o.y, gift: o.gift }); }
+    if (b.holder) drop(b.holder, "taken");
+    const before = [...j.gifts]; j.gifts.push(b.gift);
+    if (j.gifts.length > R.slots) scatterGift(j, j.gifts.shift());
+    const had = pairsOf(before); j.k = bend(j.gifts); weigh(j);
     say("gift", { slot: j.slot, gift: b.gift, x: b.x, y: b.y });
+    for (const pair of pairsOf(j.gifts)) if (!had.includes(pair)) say("pair", { slot: j.slot, pair });
   }
-  function drop(j, gift) {
+  function scatterGift(j, gift) {
     const a = rnd() * Math.PI * 2, b = pod(j.x + Math.cos(a) * 30, j.y + Math.sin(a) * 30, gift);
-    b.vx = j.vx * .3 + Math.cos(a) * 190; b.vy = j.vy * .3 + Math.sin(a) * 190; b.at = time + 1.1;
+    b.vx = j.vx * .3 + Math.cos(a) * 190; b.vy = j.vy * .3 + Math.sin(a) * 190; b.at = time + 1.1; b.sinks = time + 13;
   }
-  const say = (kind, detail) => events.push({ kind, time, ...detail });
-
   function weigh(j) { j.r = size(j.light); j.m = mass(j.light) * j.k.mass; j.w = 1 / j.m; }
+  function feed(j, light) { j.light = Math.min(R.most, j.light + light); weigh(j); }
 
+  /* ------------------------------------------------ hold */
+  const dazed = j => j.dazedUntil > time;
+  const dashing = j => time - j.burstAt < R.bursting;
+  const untouchable = j => j.k.ghost && time - j.burstAt < j.k.ghost;
+  // Something about to hit you, and how many seconds away it is.
+  function incoming(j, within = 1) {
+    let best = null, soon = within;
+    for (const b of bodies) {
+      if (b === j || b.gone || b.holder || !(b.hot || (b.kind === "jelly" && dashing(b)))) continue;
+      if (b.by === j.slot && !(b.back > 0)) continue;
+      const x = b.x - j.x, y = b.y - j.y, vx = b.vx - j.vx, vy = b.vy - j.vy, vv = vx * vx + vy * vy;
+      if (vv < 32000) continue;
+      const near = -(x * vx + y * vy) / vv, r = b.r + j.r + 26 * j.k.catch;
+      if (near < -.03) continue;
+      const mx = x + vx * near, my = y + vy * near, miss = mx * mx + my * my;
+      if (miss > r * r) continue;
+      const t = Math.max(0, near - Math.sqrt((r * r - miss) / vv));
+      if (t < soon) { soon = t; best = b; }
+    }
+    return best && { body: best, in: soon };
+  }
   // The same function lights up the thing a press would grab, so the choice
   // is always visible before it is made.
   function target(j) {
-    const [ax, ay] = j.aim, far = Math.hypot(ax, ay);
+    const [ax, ay] = j.aim, far = len(ax, ay);
     if (!far) return null;
     const ux = ax / far, uy = ay / far, reach = R.reach * j.k.reach, d = Math.min(far, reach);
     let best = null, score = Infinity;
     for (const b of bodies) {
-      if (b === j || b.gone || b.slipUntil > time) continue;
-      const dx = b.x - j.x, dy = b.y - j.y, gap = Math.hypot(dx, dy);
-      if (gap - b.r > reach || gap < 1 || (b.kind === "pod" && j.gifts.includes(b.gift))) continue;
-      const turn = Math.acos(Math.max(-1, Math.min(1, (dx * ux + dy * uy) / gap)));
-      if (turn > R.cone + b.r / gap) continue;
-      const s = Math.max(0, Math.hypot(dx - ux * d, dy - uy * d) - b.r) + turn * 90;
+      if (b === j || b.gone || b.holder) continue;
+      // A rival can only be held while dazed. Awake, it has to be caught.
+      if (b.kind === "jelly" && !(b.dazedUntil > time && b.steadyUntil <= time)) continue;
+      if (b.kind === "pod" && j.gifts.includes(b.gift)) continue;
+      // Hot things are only ever caught, never picked out of the water early.
+      if (b.hot) continue;
+      const dx = b.x - j.x, dy = b.y - j.y, gap = len(dx, dy);
+      if (gap - b.r > reach || gap < 1) continue;
+      const off = Math.acos(Math.max(-1, Math.min(1, (dx * ux + dy * uy) / gap)));
+      if (off > .8 + b.r / gap) continue;
+      const s = Math.max(0, len(dx - ux * d, dy - uy * d) - b.r) + off * 90 - (b.kind === "jelly" ? 90 : b.kind === "pearl" ? 40 : 0);
       if (s < score) { score = s; best = b; }
     }
     return best;
   }
-  function letGo(j, why) {
+  function press(j) {
+    j.parried = false;
+    if (dazed(j)) return;
+    const hot = incoming(j, R.catch * j.k.catch);
+    if (hot) return time >= j.emptyUntil ? seize(j, hot) : say("miss", { slot: j.slot, why: "late" });
+    // Held too long, your arms need a moment. A catch is still yours.
+    if (j.wornUntil > time) return say("miss", { slot: j.slot, why: "worn" });
+    const b = target(j);
+    if (!b) { if (time >= j.emptyUntil) j.emptyUntil = time + R.whiff; return say("miss", { slot: j.slot, why: incoming(j, .9) ? "early" : "empty" }); }
+    const dx = b.x - j.x, dy = b.y - j.y, vx = j.vx - b.vx, vy = j.vy - b.vy, side = dx * vy - dy * vx;
+    j.line = b; if (b.kind !== "coral") b.holder = j;
+    j.latchedAt = time; j.rest = len(dx, dy); j.caught = 0;
+    if (b.kind === "coral") {
+      // Whatever speed you bring to a coral, you keep.
+      j.spin = Math.abs(side) > 40 * j.rest ? -Math.sign(side) : j.aim[0] * -dy + j.aim[1] * dx > 0 ? -1 : 1;
+      j.fast = Math.min(R.self[3], Math.abs(side) / j.rest); j.wound = since(j.fast * .97, R.self, j.k.most);
+    } else { j.spin = j.aim[0] * -dy + j.aim[1] * dx > 0 ? 1 : -1; j.fast = 0; j.wound = j.k.warm ? R.heat[1] : 0; }
+    if (b.kind === "jelly") { b.hot = false; if (b.line) drop(b, "held"); }
+    // Already warm in the hand, even the quickest tap is a throw.
+    j.parried = b.kind !== "pod" && b.kind !== "pearl" && warmth(j.wound, R, j.k.most) > 0;
+    say("grab", { slot: j.slot, target: b.id, on: b.kind });
+  }
+  function since(speed, table, most) {
+    let t = 0; while (t < most && speed >= table[t + 1]) t++;
+    return t >= most ? R.heat[most] : R.heat[t] + Math.max(0, speed - table[t]) / (table[t + 1] - table[t]) * (R.heat[t + 1] - R.heat[t]);
+  }
+  // Caught. It keeps its speed, and gains a little each time it changes hands.
+  function seize(j, { body: b, in: when }) {
+    const from = b.kind === "jelly" && !b.hot ? b.slot : b.by, speed = Math.max(R.stone[1], len(b.vx - j.vx * .3, b.vy - j.vy * .3)), own = b.by === j.slot, sharp = when < R.sharp * j.k.catch || (own && !!j.k.echo);
+    const dx = b.x - j.x, dy = b.y - j.y;
+    j.parried = true; j.line = b; b.holder = j; j.latchedAt = time; j.rest = len(dx, dy); j.caught = time;
+    j.spin = dx * (b.vy - j.vy) - dy * (b.vx - j.vx) > 0 ? 1 : -1;
+    b.rally++; j.catches++;
+    j.fast = Math.min(R.top, speed * (sharp ? R.rally * 1.06 : R.rally));
+    if (own && j.k.juggle) j.fast = Math.max(j.fast, R.stone[3]);
+    j.wound = Math.max(R.heat[1], since(j.fast, R.stone, j.k.most));
+    b.hot = false; b.back = 0; b.by = j.slot; j.guardUntil = Math.max(j.guardUntil, time + .2);
+    if (b.kind === "jelly") { b.dazedUntil = time + .5; if (b.line) drop(b, "held"); }
+    // Light comes from a rival's throw. Your own gives you nothing you did not have.
+    if (j.k.mirror && !own) feed(j, j.k.mirror);
+    if (j.k.moon && !own) j.moonAt = Math.min(j.moonAt, Math.max(time + .6, j.blockedAt + 26));
+    say("catch", { slot: j.slot, from, target: b.id, on: b.kind, sharp, rally: b.rally, speed: j.fast, x: b.x, y: b.y });
+  }
+
+  /* ------------------------------------------------ let go */
+  function drop(j, why) {
     const b = j.line;
     if (!b) return;
-    j.line = null; j.letGoAt = time;
-    if (b.kind !== "coral") { b.by = j.slot; b.byUntil = time + 2.5; b.split = j.k.splinter && b.kind === "stone"; }
-    if (why === "chose" && (b.kind === "stone" || b.kind === "jelly")) [b.vx, b.vy] = thrown(j, b, j.aim, R);
-    if (j.k.whip && why === "chose") {
-      const on = b.kind === "coral" ? j : b, s = Math.hypot(on.vx, on.vy);
-      if (s > 160) { on.vx *= j.k.whip; on.vy *= j.k.whip; }
-    }
-    say("release", { slot: j.slot, target: b.id, on: b.kind, why, speed: Math.hypot(b.vx, b.vy) });
+    j.line = null; if (b.holder === j) b.holder = null;
+    if (b.kind === "jelly") b.steadyUntil = time + R.steady;
+    say("release", { slot: j.slot, target: b.id, on: b.kind, why, how: "cold", heat: 0, speed: 0 });
   }
-  function burst(j) {
-    const [ax, ay] = j.aim, d = Math.hypot(ax, ay);
-    const free = j.k.flow && time - j.letGoAt < j.k.flow, cost = free ? 0 : R.burstCost * j.k.burstCost;
-    if (!d || time - j.burstAt < R.burstRest || j.light <= cost + 1) return;
-    j.light -= cost; j.burstAt = time; if (free) j.letGoAt = -9; weigh(j);
-    j.vx += ax / d * R.burst * j.k.burst; j.vy += ay / d * R.burst * j.k.burst;
-    if (j.k.backwash) for (const b of bodies) {
-      const dx = b.x - j.x, dy = b.y - j.y, g = Math.hypot(dx, dy);
-      if (b === j || b.gone || !b.w || g > 190 || !g || (dx * ax + dy * ay) / (g * d) > -.25) continue;
-      const p = j.k.backwash * (1 - g / 260) * Math.min(1.3, b.w);
-      b.vx += dx / g * p; b.vy += dy / g * p; b.by = j.slot; b.byUntil = time + 2;
+  function letGo(j) {
+    const b = j.line;
+    if (!b) return;
+    if (b.kind === "pod" || b.kind === "pearl") return drop(j, "chose");
+    const go = release(j, R, jellies), self = b.kind === "coral", on = self ? j : b;
+    j.line = null; if (b.holder === j) b.holder = null;
+    if (go.heat || !self) {
+      on.vx = go.x; on.vy = go.y; on.by = j.slot; on.hot = go.heat > 0; on.heat = go.heat; on.thrownAt = time; on.back = 0; on.struck = null;
+      if (self) { on.past = b; on.comet = !!j.k.meteor && go.heat > 0; if (on.comet) { on.vx *= j.k.meteor; on.vy *= j.k.meteor; } }
+      if (!self) { const recoil = go.speed * .12 * Math.min(1.5, b.m / j.m); j.vx -= go.x / go.speed * recoil; j.vy -= go.y / go.speed * recoil; }
+      if (!self && go.heat) { b.split = !!j.k.splinter && b.kind === "stone"; b.seeks = (j.k.seeker || 0) * (j.k.trueAim && j.caught ? 2.2 : 1); b.returns = j.k.returns && b.kind === "stone" ? j : null; b.comet = !!j.k.comet; b.arcs = j.k.arc || 0; b.jumps = j.k.jumps || 1; b.kin = j.k; }
+      if (go.how === "clean") j.clean++;
+      if (b.kind === "jelly") { b.steadyUntil = time + R.steady; b.dazedUntil = time + (go.heat ? .55 : .15); }
     }
-    // A burst also slips any line that holds you.
-    for (const k of jellies) if (k.line === j) { letGo(k, "slipped"); j.slipUntil = time + R.slip; }
-    if (cost) for (let i = 0; i < 3; i++) mote(j.x - ax / d * j.r, j.y - ay / d * j.r, -ax / d * 90 + (rnd() - .5) * 120, -ay / d * 90 + (rnd() - .5) * 120, R.burstCost / 6, .5);
-    say("burst", { slot: j.slot });
+    say("release", { slot: j.slot, target: b.id, on: b.kind, why: "chose", how: go.how, heat: go.heat, speed: go.speed, caught: j.caught > 0, rally: b.rally || 0 });
   }
-  function scatter(j, light, vx, vy) {
-    const n = Math.max(3, Math.min(26, Math.round(light / 3.2)));
+  // Everything near is thrown outwards. What was flying at you flies away, and is yours.
+  function ripple(j, wide) {
+    for (const b of bodies) {
+      if (b === j || b.gone || !b.w || b.holder === j) continue;
+      const dx = b.x - j.x, dy = b.y - j.y, g = len(dx, dy);
+      if (g > wide + b.r || !g) continue;
+      if (b.hot && b.by !== j.slot && !b.holder) { const s = Math.max(R.stone[1], len(b.vx, b.vy)); b.vx = dx / g * s; b.vy = dy / g * s; b.by = j.slot; b.struck = null; b.back = 0; b.returns = null; if (b.kind !== "jelly") continue; }
+      const p = 420 * (1 - g / (wide + 105)) * Math.min(1.2, b.w); b.vx += dx / g * p; b.vy += dy / g * p;
+      if (b.kind === "jelly") daze(b, j, .7);
+    }
+    say("ripple", { slot: j.slot, x: j.x, y: j.y, r: wide });
+  }
+  function burst(j, tap) {
+    const [ax, ay] = j.aim, d = len(ax, ay), cost = j.k.light ? 0 : R.burstCost;
+    if (!d || time - j.burstAt < (j.k.rest || R.burstRest) || j.light <= cost + 1) return say("refused", { slot: j.slot, poor: j.light <= cost + 1 });
+    const held = j.holder;
+    // Held fast, a dash is how you slip the line. It takes a moment to come.
+    if (held) { if (time - held.latchedAt < .3) return; drop(held, "slipped"); j.dazedUntil = 0; }
+    else if (dazed(j)) return;
+    // The press that began this tap was the dash, not a missed catch.
+    if (tap) j.emptyUntil = 0;
+    j.light -= cost; j.burstAt = time; j.drunk = null; weigh(j);
+    if (j.line?.kind === "coral") letGo(j);
+    // A dash always goes where it points, whatever you were doing before.
+    const along = Math.max(0, (j.vx * ax + j.vy * ay) / d), speed = Math.min(R.top, along + R.burst);
+    j.vx = ax / d * speed + (j.vx - ax / d * along) * .25; j.vy = ay / d * speed + (j.vy - ay / d * along) * .25;
+    if (j.k.ripple) ripple(j, j.k.ripple);
+    if (cost) for (let i = 0; i < 2; i++) mote(j.x - ax / d * j.r, j.y - ay / d * j.r, -ax / d * 90 + (rnd() - .5) * 120, -ay / d * 90 + (rnd() - .5) * 120, R.burstCost / 4, .5);
+    say("burst", { slot: j.slot, slipped: !!held });
+  }
+  // Dazed: whatever you held falls, and for a moment you can be taken hold of.
+  function daze(j, by, seconds = R.daze) {
+    if (j.steadyUntil > time || j.out || j.guardUntil > time || untouchable(j)) return false;
+    const had = j.line; if (had) drop(j, "knocked");
+    j.hot = false; j.dazedUntil = time + seconds; j.lastBy = by.slot; j.lastByAt = time;
+    say("daze", { slot: j.slot, by: by.slot, lost: had && had.kind !== "coral" ? had.kind : null, x: j.x, y: j.y });
+    return true;
+  }
+
+  /* ------------------------------------------------ being hit */
+  function scatter(j, light, vx, vy, to = null) {
+    const n = Math.max(3, Math.min(24, Math.round(light / 3)));
     for (let i = 0; i < n; i++) {
-      const a = rnd() * Math.PI * 2, s = 60 + rnd() * 230;
-      mote(j.x, j.y, vx * .35 + Math.cos(a) * s, vy * .35 + Math.sin(a) * s, light / n, .3);
+      const a = rnd() * Math.PI * 2, s = 60 + rnd() * 240;
+      mote(j.x, j.y, vx * .35 + Math.cos(a) * s, vy * .35 + Math.sin(a) * s, light / n, .3); if (to) motes[motes.length - 1].to = to;
     }
   }
   function out(j, by, how) {
-    if (j.out) return;
+    if (j.out || winner) return;
     if (j.k.ember) {
       j.light = j.k.ember; j.gifts = j.gifts.filter(g => g !== "ember"); j.k = bend(j.gifts); weigh(j);
-      j.guardUntil = time + 1.6; for (const k of jellies) if (k.line === j) letGo(k, "slipped");
+      j.guardUntil = time + 1.2; j.dazedUntil = 0; if (j.holder) drop(j.holder, "slipped");
       return say("ember", { slot: j.slot, x: j.x, y: j.y });
     }
-    letGo(j, "out");
-    for (const g of j.gifts) drop(j, g);
-    for (const k of jellies) if (k.line === j) letGo(k, "out");
+    if (j.line) drop(j, "out"); if (j.holder) drop(j.holder, "out");
+    // Two gifts are left for whoever gets there. They soon sink.
+    for (const g of j.gifts.slice(-2)) scatterGift(j, g);
     j.out = j.gone = true; j.place = alive--; j.outAt = time;
-    if (by >= 0 && by !== j.slot) jellies[by].outs++;
-    say("out", { slot: j.slot, by, how, place: j.place, x: j.x, y: j.y });
-    if (alive === 1) {
-      winner = jellies.find(k => !k.out); winner.place = 1;
-      say("win", { slot: winner.slot });
-    }
+    // Putting out a rival is worth the risk: the last of their light is yours.
+    if (by >= 0 && by !== j.slot) { jellies[by].outs++; if (!jellies[by].out) { feed(jellies[by], R.prize); say("steal", { slot: by, from: j.slot, light: R.prize }); } }
+    say("out", { slot: j.slot, by: by === j.slot ? -1 : by, how, place: j.place, x: j.x, y: j.y });
+    if (alive === 2) say("duel", { slots: jellies.filter(k => !k.out).map(k => k.slot) });
+    if (alive === 1) { winner = jellies.find(k => !k.out); winner.place = 1; say("win", { slot: winner.slot }); }
   }
-  // A thrown jelly is its thrower's weapon until it recovers.
-  function blame(b) { return b.byUntil > time ? b.by : b.kind === "jelly" ? b.slot : -1; }
-  function hurt(j, from, push, nx, ny) {
-    // push: the closing speed the other body brought, scaled by its weight.
-    if (push < R.bite || j.guardUntil > time) return 0;
-    let lost = loss(push, R) * j.k.frail;
-    // A hit never puts out a bright jelly. It leaves a last flicker to escape with.
-    if (j.light > R.last) lost = Math.min(lost, j.light - 5);
-    const by = from.kind === "coral" ? j.by : blame(from) === j.slot && from.kind === "jelly" ? from.slot : blame(from);
-    j.guardUntil = time + R.guard;
-    if (by >= 0 && by !== j.slot) jellies[by].dealt += Math.min(lost, j.light);
-    if (j.line) letGo(j, "hit");
-    say("hit", { slot: j.slot, by, lost, push, with: from.kind, x: j.x + nx * j.r, y: j.y + ny * j.r });
+  const charge = () => chargedAt < 0 ? 1 : Math.min(R.chargeMost, R.charge + (time - chargedAt) * R.charging);
+  // A graze takes light and nothing else. It never shields you from what comes next.
+  function graze(j, kind, lost, by) {
+    // Once someone has won, nothing more can happen to them.
+    if (winner || j.guardUntil > time || j.out || untouchable(j) || j.grazeAt > time) return;
+    j.grazeAt = time + .4; lost = Math.min(j.light, lost * charge()); j.light -= lost; j.lastHurt = by;
+    say("hit", { slot: j.slot, by, lost, with: kind, rally: 0, x: j.x, y: j.y, graze: true });
+    if (by >= 0 && !jellies[by].out) { jellies[by].dealt += lost; if (kind === "drink") { feed(jellies[by], lost); say("steal", { slot: by, from: j.slot, light: lost }); } }
+    if (j.light <= .01) { j.light = 0; out(j, by, kind); } else weigh(j);
+  }
+  function hurt(j, from, lost, by, nx, ny) {
+    if (winner || j.guardUntil > time || j.out || untouchable(j)) return 0;
+    if (j.k.moon && time >= j.moonAt) { j.moonAt = Infinity; j.blockedAt = time; j.guardUntil = time + .35; if (j.k.mend) feed(j, j.k.mend); say("moon", { slot: j.slot, x: j.x + nx * j.r, y: j.y + ny * j.r }); if (j.k.eclipse) ripple(j, j.k.ripple); return 0; }
+    lost *= j.k.frail * charge();
+    // One hit never puts out a bright jelly. It leaves a last flicker to escape with.
+    if (j.light > R.last && tide.stage < R.charged) lost = Math.min(lost, j.light - 8);
+    lost = Math.min(lost, j.light);
+    j.guardUntil = time + R.guard; j.dazedUntil = Math.max(j.dazedUntil, time + .28); j.hot = false; j.lastHurt = by;
+    const full = !!j.line && j.line.kind !== "coral";
+    if (j.line) drop(j, "hit"); if (j.holder) drop(j.holder, "hit");
+    const thief = by >= 0 && by !== j.slot && !jellies[by].out ? jellies[by] : null;
+    say("hit", { slot: j.slot, by, lost, full, with: from.kind, rally: from.rally || 0, x: j.x + nx * j.r, y: j.y + ny * j.r });
     // Whoever landed it drinks a share at once. The rest is anyone's.
-    const spilled = Math.min(lost, j.light) * .92, thief = by >= 0 && by !== j.slot && !jellies[by].out ? jellies[by] : null;
-    if (thief) { thief.light = Math.min(R.most, thief.light + spilled * R.steal); weigh(thief); say("steal", { slot: by, from: j.slot, light: spilled * R.steal }); }
-    scatter(j, spilled * (thief ? 1 - R.steal : 1), j.vx, j.vy);
-    if (from.split) splinter(from);
-    if (lost >= j.light) { j.light = 0; out(j, by, from.kind); } else { j.light -= lost; weigh(j); }
+    const share = thief ? thief.k.steal || R.steal : 0;
+    if (thief) { thief.dealt += lost; feed(thief, lost * share); say("steal", { slot: by, from: j.slot, light: lost * share }); }
+    scatter(j, lost * (1 - share) * R.lose, j.vx, j.vy, thief?.k.gather ? thief : null);
+    j.light -= lost;
+    if (j.light <= .01) { j.light = 0; out(j, by, from.kind); } else weigh(j);
     return lost;
+  }
+  function strike(b, j, nx, ny) {
+    // b is hot and has met j. nx, ny point from j towards b.
+    if (b.struck?.includes(j)) return false;
+    const speed = len(b.vx, b.vy), by = b.by, lost = hurt(j, b, loss(speed, R) * (b.holder ? R.brush : 1), by, nx, ny);
+    (b.struck ||= []).push(j);
+    if (lost && b.arcs && by >= 0) {
+      let at = j, power = lost * .75; const met = [j];
+      for (let i = 0; i < (b.jumps || 1); i++) {
+        const next = jellies.filter(k => !k.out && !met.includes(k) && k.slot !== by && len(k.x - at.x, k.y - at.y) < b.arcs).sort((a, c) => len(a.x - at.x, a.y - at.y) - len(c.x - at.x, c.y - at.y))[0];
+        if (!next) break;
+        say("arc", { x: at.x, y: at.y, to: [next.x, next.y] }); hurt(next, { kind: "arc" }, power, by, nx, ny); met.push(next); at = next; power *= .75;
+      }
+    }
+    return true;
   }
   // The pieces fly on in a fan. They sink out of play after a few seconds.
   function splinter(b) {
-    b.split = false;
+    b.split = false; const kin = [b], k = b.kin || {};
     for (const side of [-1, 1]) {
-      const c = Math.cos(side * .5), s = Math.sin(side * .5), n = body("stone", b.x, b.y, b.r * .62, b.m * .45);
-      n.vx = (b.vx * c - b.vy * s) * 1.1; n.vy = (b.vx * s + b.vy * c) * 1.1; n.x += n.vx * .03; n.y += n.vy * .03;
-      n.by = b.by; n.byUntil = time + 2; n.look = b.look; n.sinks = time + 5;
+      const c = Math.cos(side * .24), s = Math.sin(side * .24), n = body("stone", b.x, b.y, b.r * .7, b.m * .5);
+      n.vx = b.vx * c - b.vy * s; n.vy = b.vx * s + b.vy * c;
+      Object.assign(n, { by: b.by, hot: true, heat: b.heat, thrownAt: b.thrownAt, look: b.look, sinks: time + 4, seeks: k.shardSeek ? b.seeks : 0, comet: !!k.shardBurn, arcs: k.shardArc ? b.arcs : 0, returns: null, shard: true }); kin.push(n);
     }
     say("splinter", { x: b.x, y: b.y });
   }
   function collide(a, b) {
+    if (a.holder === b || b.holder === a) { const p = a.kind === "pod" ? a : b.kind === "pod" ? b : null; if (p) take(p === a ? b : a, p); return; }
     if (a.kind === "pod" || b.kind === "pod") {
       const p = a.kind === "pod" ? a : b, j = p === a ? b : a;
       if (j.kind === "jelly") take(j, p);
-      if (j.kind !== "coral" || p.gone) return;
+      return;
     }
-    const dx = b.x - a.x, dy = b.y - a.y, gap = Math.hypot(dx, dy), low = a.r + b.r;
+    const dx = b.x - a.x, dy = b.y - a.y, gap = len(dx, dy), low = a.r + b.r;
     if (gap >= low || !gap) return;
-    const nx = dx / gap, ny = dy / gap, w = a.w + b.w;
-    if (!w) return;
+    const stoneLike = a.kind === "coral" || b.kind === "coral";
+    if (stoneLike) {
+      const j = a.kind === "coral" ? b : a, c = j === a ? b : a;
+      // Whirling, you pass over coral. So does whatever you whirl, and you slip past the one you left.
+      if (j.line === c || j.line?.kind === "coral" || (j.holder && j.kind !== "pearl") || (j.past === c && time - j.thrownAt < .5)) return;
+    }
+    const nx = dx / gap, ny = dy / gap;
+    // Something hot against someone.
+    const hits = (h, j, sx, sy) => j.kind === "jelly" && glowing(h) && holderOf(h) !== j && !(h.by === j.slot && h !== j.line) && !untouchable(j);
+    if (a.kind === "jelly" && untouchable(a) || b.kind === "jelly" && untouchable(b)) {
+      const [g, o] = a.kind === "jelly" && untouchable(a) ? [a, b] : [b, a];
+      if (o.kind === "jelly" && g.drunk !== o && gapped(a, b)) { g.drunk = o; if (g.k.drink) graze(o, "drink", g.k.drink, g.slot); if (!o.out) daze(o, g); }
+      return;
+    }
+    if (a.kind === "jelly" && b.kind === "jelly" && glowing(a) && glowing(b)) {
+      // Two hot rivals meet: the faster one wins, and a near tie is a clash that hurts nobody.
+      const sa = len(a.vx, a.vy), sb = len(b.vx, b.vy);
+      if (Math.abs(sa - sb) < .16 * Math.max(sa, sb)) { say("clash", { a: a.slot, b: b.slot, x: a.x + nx * a.r, y: a.y + ny * a.r }); a.hot = b.hot = false; }
+      else if (sa > sb) { b.hot = false; strike(a, b, -nx, -ny); } else { a.hot = false; strike(b, a, nx, ny); }
+    } else if (hits(a, b)) { sting(a, b, -nx, -ny); } else if (hits(b, a)) { sting(b, a, nx, ny); }
+    else if (a.kind === "jelly" && b.kind === "jelly") shove(a, b, nx, ny);
+    if (a.gone || b.gone) return;
+    const w = a.w + b.w; if (!w) return;
     const fix = (low - gap) / w;
     a.x -= nx * fix * a.w; a.y -= ny * fix * a.w; b.x += nx * fix * b.w; b.y += ny * fix * b.w;
-    const met = impact(a, b, nx, ny);
-    if (!met) return;
-    const { close } = met, e = a.kind === "coral" || b.kind === "coral" ? .82 : .62, p = (1 + e) * close / w;
+    const close = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+    if (close <= 0) return;
+    // Someone flung into coral is hurt by it. Your own flight only bounces.
+    if (stoneLike) {
+      const j = a.kind === "coral" ? b : a, side = j === a ? 1 : -1;
+      if (j.kind === "jelly" && j.hot && j.by !== j.slot) { j.hot = false; hurt(j, { kind: "coral" }, loss(close, R) * 1.1, j.by, nx * side, ny * side); if (j.gone) return; }
+      if (j.returns && j.kind === "stone") j.returns = null;
+    } else {
+      // Two stones meeting: a whirled one guards whoever holds it.
+      if (a.kind === "stone" && b.kind === "stone" && (glowing(a) || glowing(b))) { say("clash", { x: a.x + nx * a.r, y: a.y + ny * a.r }); for (const s of [a, b]) { s.hot = false; s.returns = null; if (s.holder) { const h = s.holder; h.fast *= .6; h.wound = Math.min(h.wound, R.heat[1] * .5); } } }
+    }
+    const e = stoneLike ? .9 : .7, p = (1 + e) * close / w;
     a.vx -= nx * p * a.w; a.vy -= ny * p * a.w; b.vx += nx * p * b.w; b.vy += ny * p * b.w;
-    if (close > 90) say("knock", { a: a.id, b: b.id, x: a.x + nx * a.r, y: a.y + ny * a.r, close });
-    // Your own speed never hurts you, unless somebody threw you: then coral does.
-    const flung = (x, y) => x.kind === "jelly" && y.kind === "coral" && x.byUntil > time && x.by !== x.slot;
-    if (flung(a, b)) return hurt(a, b, close * .9, nx, ny);
-    if (flung(b, a)) return hurt(b, a, close * .9, -nx, -ny);
-    // Stones are hard: they hurt at speeds a soft bell would not.
-    if (a.kind === "jelly" && !(a.line === b && b.kind !== "jelly")) hurt(a, b, met.a * (b.kind === "stone" ? R.stone : 1), nx, ny);
-    if (b.kind === "jelly" && !(b.line === a && a.kind !== "jelly")) hurt(b, a, met.b * (a.kind === "stone" ? R.stone : 1), -nx, -ny);
+    if (close > 120) say("knock", { a: a.id, b: b.id, x: a.x + nx * a.r, y: a.y + ny * a.r, close, coral: stoneLike });
   }
-  function pull(j) {
+  const gapped = (a, b) => len(b.x - a.x, b.y - a.y) < a.r + b.r;
+  const holderOf = b => b.holder;
+  // What glows is what hurts: anything flying hot, and anything whirled past warm.
+  function glowing(b) { return b.hot || !!(b.holder && b.kind !== "pod" && b.kind !== "pearl" && warmth(b.holder.wound, R, b.holder.k.most) > 0) || !!(b.kind === "jelly" && b.line?.kind === "coral" && warmth(b.wound, R, b.k.most) > 1); }
+  function sting(h, j, nx, ny) {
+    if (h.holder) h.by = h.holder.slot; else if (h.kind === "jelly" && !h.hot) h.by = h.slot;
+    const kept = h.struck; if (h.holder || (h.kind === "jelly" && !h.hot)) h.struck = null;
+    const landed = strike(h, j, nx, ny);
+    if (h.holder) { h.struck = kept; if (landed) { const o = h.holder; o.fast *= .55; o.wound *= .4; } }
+    else if (landed && h.kind === "jelly" && h.by !== h.slot) hurt(h, j, loss(len(h.vx, h.vy), R) * .6, h.by, -nx, -ny);
+  }
+  // A dash into a rival takes no light. It knocks loose whatever they were doing.
+  function shove(a, b, nx, ny) {
+    const da = dashing(a) && !dazed(a) && a.vx * nx + a.vy * ny > 180, db = dashing(b) && !dazed(b) && -(b.vx * nx + b.vy * ny) > 180;
+    if (da === db) return;
+    const [x, y, sx, sy] = da ? [a, b, nx, ny] : [b, a, -nx, -ny];
+    if (daze(y, x)) { y.vx += sx * R.shove * y.w; y.vy += sy * R.shove * y.w; x.burstAt -= .12; }
+  }
+
+  /* ------------------------------------------------ the line */
+  function whirl(j) {
     const b = j.line;
     if (!b) return;
-    if (b.gone) return letGo(j, "gone");
-    const dx = b.x - j.x, dy = b.y - j.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d;
-    if (d > R.reach * j.k.reach * 1.6) return letGo(j, "snapped");
-    // A rival can only be held long enough to throw.
-    if (b.kind === "jelly" && time - j.latchedAt > R.grip * j.k.grip) return letGo(j, "tired");
-    // Two lines on one stone cannot last either. It slips free of both.
-    if (b.kind === "stone" || b.kind === "pod") {
-      if (jellies.some(k => k !== j && k.line === b)) {
-        b.tugged = (b.tugged || 0) + STEP / 2;
-        if (b.tugged > R.tug) { b.tugged = 0; b.slipUntil = time + R.slip; for (const k of jellies) if (k.line === b) letGo(k, "slipped"); return; }
-      } else b.tugged = 0;
+    if (b.gone) return drop(j, "gone");
+    const dx = b.x - j.x, dy = b.y - j.y, d = len(dx, dy) || 1, nx = dx / d, ny = dy / d;
+    if (b.kind === "pod" || b.kind === "pearl") {
+      // These trail behind on a slack line. A gift is drawn right in.
+      const gap = b.kind === "pod" ? 0 : j.r + b.r + 46; j.rest = Math.max(gap, j.rest - R.reel * (b.kind === "pod" ? 1.3 : .4) * STEP);
+      if (d > j.rest) { const v = (d - j.rest) * 14, k = 1 - Math.exp(-STEP * 16); b.vx += (j.vx - nx * v - b.vx) * k; b.vy += (j.vy - ny * v - b.vy) * k; }
+      return;
     }
-    if (b.kind === "jelly") {
-      if (j.k.leech && b.light > 6) { const f = j.k.leech * STEP; b.light -= f; j.light = Math.min(R.most, j.light + f); weigh(b); weigh(j); }
-      if (b.k.barbs && j.light > 6) { j.light -= b.k.barbs * STEP; weigh(j); }
+    j.wound += STEP * j.k.wind;
+    const self = b.kind === "coral", held = time - j.latchedAt;
+    // Nothing can be held for ever. A rival works free sooner than a stone.
+    if (held > (b.kind === "jelly" ? R.grip * j.k.grip : R.tired)) { say("tired", { slot: j.slot, on: b.kind }); if (b.kind !== "jelly") j.wornUntil = time + R.worn; return self ? letGo(j) : drop(j, "tired"); }
+    const speed = Math.max(j.fast, pace(j.wound, self ? R.self : R.stone, R, j.k.most)), tx = -ny * j.spin, ty = nx * j.spin;
+    if (self) {
+      const ring = Math.max(b.r + j.r + 26, Math.min(b.r + R.swing, d)); j.rest += (ring - j.rest) * (1 - Math.exp(-STEP * 7));
+      const pull = (d - j.rest) * 10, k = 1 - Math.exp(-STEP * 20), wx = -tx * speed + nx * (pull + 0), wy = -ty * speed + ny * (pull + 0);
+      j.vx += (wx - j.vx) * k; j.vy += (wy - j.vy) * k;
+      // Round a ring the straight step drifts outwards. Bring it back in.
+      j.vx += nx * speed * speed / Math.max(40, d) * STEP; j.vy += ny * speed * speed / Math.max(40, d) * STEP;
+      return;
     }
-    // Reeling gives speed only until the line is short. Another swing needs another grab.
-    const low = Math.max(R.near + b.r, j.reeled * R.taut), reel = j.rest > low ? R.reel * j.k.reel * (b.kind === "pod" ? 4 : 1) : 0;
-    j.rest = Math.max(low, j.rest - reel * STEP);
-    if (b.w) {
-      // Heave what you hold towards where you point. It pushes back on you.
-      const [ax, ay] = j.aim, l = Math.hypot(ax, ay);
-      if (l) {
-        const side = ax / l * -ny + ay / l * nx, f = b.kind === "pod" ? 0 : R.heave * j.k.heave * Math.sqrt(j.m) * side * STEP;
-        b.vx += -ny * f * b.w; b.vy += nx * f * b.w;
-        j.vx -= -ny * f * j.w * .55; j.vy -= nx * f * j.w * .55;
-      }
-    }
-    if (d <= j.rest) return;
-    const w = j.w + b.w, over = (d - j.rest) / w * .5;
-    j.x += nx * over * j.w; j.y += ny * over * j.w; b.x -= nx * over * b.w; b.y -= ny * over * b.w;
-    const apart = (b.vx - j.vx) * nx + (b.vy - j.vy) * ny + reel;
-    if (apart > 0) {
-      const p = apart / w;
-      j.vx += nx * p * j.w; j.vy += ny * p * j.w; b.vx -= nx * p * b.w; b.vy -= ny * p * b.w;
-    }
+    const ring = j.r + b.r + R.orbit; j.rest = Math.max(ring, j.rest - R.reel * STEP);
+    // The held thing is carried round with you, so your own swimming never upsets it.
+    const fast = d > ring * 1.7 ? Math.min(speed, 240) : speed, w = fast / d, a = Math.atan2(dy, dx) + j.spin * w * STEP, r = d + (j.rest - d) * (1 - Math.exp(-STEP * 22));
+    const x = j.x + j.vx * STEP + Math.cos(a) * r, y = j.y + j.vy * STEP + Math.sin(a) * r;
+    b.vx = (x - b.x) / STEP; b.vy = (y - b.y) / STEP;
+    // Its weight leans on you as it goes round.
+    const lean = fast * .5 * Math.min(1.2, b.m / j.m) * STEP; j.vx += nx * lean; j.vy += ny * lean;
   }
   function tides() {
     if (tide.stage < 0 || (tide.phase === "close" && tide.left <= 0)) {
@@ -328,7 +548,15 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
       tide.to = { x: tide.x + ox, y: tide.y + oy, r };
       tide.from = { x: tide.x, y: tide.y, r: tide.r };
       tide.phase = "wait"; tide.left = next[0];
-      if (tide.stage && tide.to.r > 0) for (let i = 0; i < R.podsEach; i++) { const [px, py] = disc(tide.to.r * .85); pod(tide.to.x + px, tide.to.y + py); }
+      if (tide.stage && tide.to.r > 0) {
+        for (let i = 0; i < R.bloomsEach; i++) bloom(...place(tide.to.r * .75, 120, 12, tide.to.x, tide.to.y));
+        // What the dark has kept sinks away, so the last fights are fought in clear water.
+        if (tide.stage >= 2) for (const b of bodies) if ((b.kind === "stone" || b.kind === "pod") && !b.gone && !b.holder && !b.hot && len(b.x - tide.x, b.y - tide.y) > tide.r + 60) b.sinks ||= time + 2;
+        // Stones wash back in, so there is always something to throw.
+        const there = bodies.filter(b => b.kind === "stone" && !b.gone && len(b.x - tide.to.x, b.y - tide.to.y) < tide.to.r).length;
+        for (let i = there; i < 7 + tide.to.r / 60; i++) stone(...place(tide.to.r * .9, 60, 8, tide.to.x, tide.to.y));
+      }
+      if (tide.stage === R.charged) { chargedAt = time; say("charged", {}); }
       say("tide", { stage: tide.stage, ...tide.to });
     } else if (tide.phase === "wait" && tide.left <= 0) {
       tide.phase = "close"; tide.left = R.tides[tide.stage][1]; say("closing", { stage: tide.stage });
@@ -339,15 +567,38 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
       tide.x = from.x + (to.x - from.x) * t; tide.y = from.y + (to.y - from.y) * t; tide.r = from.r + (to.r - from.r) * t;
     }
   }
+  function fly(b) {
+    if (b.split && time - b.thrownAt > .13) splinter(b);
+    // Seekers bend towards the nearest rival ahead of them.
+    if (b.seeks && time - b.thrownAt > .08) {
+      let best = null, near = 520; const a = Math.atan2(b.vy, b.vx);
+      for (const f of jellies) { if (f.out || f.slot === b.by) continue; const d = len(f.x - b.x, f.y - b.y); if (d < near && Math.abs(turn(Math.atan2(f.y - b.y, f.x - b.x) - a)) < 1.3) { near = d; best = f; } }
+      if (best) { const t = near / (len(b.vx, b.vy) || 1); steer(b, { x: best.x + best.vx * t * .7, y: best.y + best.vy * t * .7 }, b.seeks); }
+    }
+    if (b.returns) {
+      const j = b.returns, s = len(b.vx, b.vy);
+      if (j.out) b.returns = null;
+      else if (!b.back && (s < 520 || time - b.thrownAt > .5)) { b.back = 1; b.struck = null; }
+      if (b.back) { steer(b, j, 9); const want = 780, k = want / (len(b.vx, b.vy) || 1); if (k > 1) { b.vx *= 1 + (k - 1) * .2; b.vy *= 1 + (k - 1) * .2; } if (time - b.thrownAt > 2.2) { b.returns = null; b.back = 0; } }
+    }
+    if (b.comet && time > (b.burnAt || 0)) { b.burnAt = time + .07; burns.push({ x: b.x, y: b.y, r: b.r + 8, by: b.by, until: time + (b.kind === "jelly" ? 1 : 1.8), id: id++ }); }
+  }
+  function steer(b, to, rate) {
+    const s = len(b.vx, b.vy), a = Math.atan2(b.vy, b.vx), d = turn(Math.atan2(to.y - b.y, to.x - b.x) - a), n = a + Math.max(-rate * STEP, Math.min(rate * STEP, d));
+    b.vx = Math.cos(n) * s; b.vy = Math.sin(n) * s;
+  }
   let pearls = 0, tick = 0;
+
+  /* ------------------------------------------------ one step */
   // inputs[slot] = {x, y, hold, burst}: x and y point from the jelly.
   function step(inputs) {
-    events.length = 0;
+    if (tick || time) events.length = 0;
     if (winner) { time += STEP; return events; }
     time += STEP; tick++; tides();
+    if (tick % 30 === 0) for (let i = bodies.length - 1; i >= 0; i--) if (bodies[i].gone && bodies[i].kind !== "jelly") bodies.splice(i, 1);
     if (pearls < R.pearls.length && time >= R.pearls[pearls]) {
       pearls++;
-      const [ox, oy] = disc(tide.to.r * .6), b = body("pearl", tide.to.x + ox, tide.to.y + oy, 21, 2.1);
+      const [ox, oy] = disc(tide.to.r * .6), b = body("pearl", tide.to.x + ox, tide.to.y + oy, 24, 2.1);
       b.light = R.pearlLight; say("pearl", { x: b.x, y: b.y });
     }
     for (const j of jellies) {
@@ -355,22 +606,20 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
       const input = inputs[j.slot];
       if (input) {
         j.aim[0] = input.x; j.aim[1] = input.y;
-        if (input.hold && !j.hold) {
-          const b = target(j);
-          if (b) {
-            j.line = b; j.rest = j.reeled = Math.hypot(b.x - j.x, b.y - j.y); j.latchedAt = time;
-            say("grab", { slot: j.slot, target: b.id, on: b.kind });
-          } else say("miss", { slot: j.slot });
-        }
-        if (!input.hold && j.hold) letGo(j, "chose");
+        if (input.hold && !j.hold) press(j);
+        const flick = input.tap && input.burst && !j.parried;
+        if (!input.hold && j.hold && j.line) { if (flick) drop(j, "tap"); else letGo(j); }
         j.hold = !!input.hold;
-        if (input.burst) burst(j);
+        // A tap that caught something has done its work. It never dashes as well.
+        // Any other tap is a dash, and what it brushed in passing stays where it was.
+        if (flick && j.line) drop(j, "tap");
+        if (input.burst && !(input.tap && j.parried)) burst(j, !!input.tap);
       }
-      const [ax, ay] = j.aim, d = Math.hypot(ax, ay), lazy = Math.min(1, d / 60);
-      if (d) { const f = R.swim * j.k.swim * lazy * STEP / Math.sqrt(j.m); j.vx += ax / d * f; j.vy += ay / d * f; }
-      if (Math.hypot(j.x - tide.x, j.y - tide.y) > tide.r) {
+      const [ax, ay] = j.aim, d = len(ax, ay), lazy = Math.min(1, d / 60), busy = j.line ? j.line.kind === "coral" ? 0 : .7 : 1;
+      if (d && !dazed(j) && !j.holder) { const f = R.swim * j.k.swim * lazy * busy * STEP / Math.sqrt(j.m); j.vx += ax / d * f; j.vy += ay / d * f; }
+      if (len(j.x - tide.x, j.y - tide.y) > tide.r) {
         j.dark += STEP; j.light -= R.drain * (1 + tide.stage * .45) * STEP;
-        if (j.light <= 0) { j.light = 0; out(j, j.byUntil > time ? j.by : -1, "dark"); if (winner) return events; continue; }
+        if (j.light <= 0) { j.light = 0; out(j, time - (j.lastByAt ?? -9) < 3 ? j.lastBy : -1, "dark"); if (winner) return events; continue; }
         weigh(j);
       } else j.dark = 0;
       // Too much light leaks out behind you, for anyone to follow and eat.
@@ -380,20 +629,32 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
         if (j.shed > 2) { j.shed -= 2; mote(j.x, j.y, 0, 0, 2, 1.2); }
       }
     }
-    for (const j of jellies) if (!j.out) pull(j);
+    for (const j of jellies) if (!j.out) whirl(j);
     for (const b of bodies) {
       if (b.gone || !b.w) continue;
-      const s = Math.hypot(b.vx, b.vy), k = Math.max(0, 1 - (R.drag + s * R.wall) * STEP), cap = s > R.top ? R.top / s : 1;
-      b.vx *= k * cap; b.vy *= k * cap; b.x += b.vx * STEP; b.y += b.vy * STEP;
-      if (b.sinks && b.sinks < time) { b.gone = true; for (const j of jellies) if (j.line === b) letGo(j, "gone"); continue; }
-      if (b.kind === "pearl") {
-        const holders = jellies.filter(j => j.line === b);
-        for (const j of holders) {
-          const fed = Math.min(b.light, R.pearlFeed * STEP / holders.length);
-          b.light -= fed; j.light = Math.min(R.most, j.light + fed); weigh(j);
-        }
-        if (b.light <= .01) { b.gone = true; say("drained", { x: b.x, y: b.y }); }
+      const s = len(b.vx, b.vy);
+      if (b.hot) {
+        fly(b);
+        if (b.kind === "jelly" && b.by !== b.slot) { b.lastBy = b.by; b.lastByAt = time; }
+        if (s < R.cool) { b.hot = false; b.returns = null; b.back = 0; b.rally = 0; }
       }
+      const free = !b.holder && !(b.line?.kind === "coral");
+      if (free) {
+        const k = b.hot ? 1 - (R.hotDrag + s * R.hotWall) * STEP : Math.max(0, 1 - ((b.kind === "jelly" ? R.drag : 1.5) + s * R.wall) * STEP), cap = s > R.top ? R.top / s : 1;
+        b.vx *= k * cap; b.vy *= k * cap;
+      }
+      b.x += b.vx * STEP; b.y += b.vy * STEP;
+      if (b.sinks && b.sinks < time && !b.holder) { b.gone = true; continue; }
+      if (b.kind === "pearl" && b.holder) {
+        const j = b.holder, fed = Math.min(b.light, R.pearlFeed * STEP);
+        b.light -= fed; feed(j, fed);
+        if (b.light <= .01) { drop(j, "gone"); b.gone = true; say("drained", { x: b.x, y: b.y, slot: j.slot }); }
+      }
+    }
+    for (let i = burns.length - 1; i >= 0; i--) {
+      const f = burns[i]; if (f.until < time) { burns.splice(i, 1); continue; }
+      for (const j of jellies) if (!j.out && j.slot !== f.by && len(j.x - f.x, j.y - f.y) < j.r + f.r) graze(j, "burn", 8, f.by);
+      if (winner) return events;
     }
     const touch = (a, b) => {
       const low = a.r + b.r, dx = b.x - a.x, dy = b.y - a.y;
@@ -404,28 +665,28 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
       const a = loose[i];
       for (const c of reef.get(cell(a.x) * 4096 + cell(a.y)) || []) { if (a.gone) break; touch(a, c); }
       for (let k = i + 1; k < loose.length && !a.gone; k++) if (!loose[k].gone) touch(a, loose[k]);
+      if (winner) return events;
     }
     for (let i = motes.length - 1; i >= 0; i--) {
       const m = motes[i];
       if (m.vx || m.vy) { m.x += m.vx * STEP; m.y += m.vy * STEP; m.vx *= .965; m.vy *= .965; if (Math.abs(m.vx) + Math.abs(m.vy) < 2) m.vx = m.vy = 0; }
       // Resting motes are looked at every third step. Moving ones always.
+      if (m.to && m.at <= time && !m.to.out) { const dx = m.to.x - m.x, dy = m.to.y - m.y, g = len(dx, dy) || 1; m.vx += dx / g * 60; m.vy += dy / g * 60; }
       if (m.at > time || (!m.vx && !m.vy && (m.id + tick) % 3)) continue;
       for (const j of jellies) {
-        const dx = j.x - m.x;
-        const wide = j.k.lantern ? 175 : 90;
+        const dx = j.x - m.x, wide = j.k.lantern ? 200 : 95;
         if (dx > wide || dx < -wide || j.out) continue;
-        const dy = j.y - m.y, d = dx * dx + dy * dy, near = j.r + 46 * (j.k.lantern || 1);
+        const dy = j.y - m.y, d = dx * dx + dy * dy, near = j.r + 52 * (j.k.lantern || 1);
         if (d > near * near) continue;
         if (d < (j.r + 7) ** 2) {
-          j.light = Math.min(R.most, j.light + m.light); weigh(j);
-          say("eat", { slot: j.slot, light: m.light, x: m.x, y: m.y });
+          feed(j, m.light); say("eat", { slot: j.slot, light: m.light, x: m.x, y: m.y });
           motes[i] = motes[motes.length - 1]; motes.pop(); break;
         }
-        const g = Math.sqrt(d); m.vx += dx / g * 26; m.vy += dy / g * 26; break;
+        const g = Math.sqrt(d); m.vx += dx / g * 30; m.vy += dy / g * 30; break;
       }
     }
     return events;
   }
-  return { R, bodies, jellies, motes, tide, step, target,
+  return { R, reef: land, get charge() { return charge(); }, bodies, jellies, motes, burns, tide, step, target, incoming, glowing, dashing,
     get time() { return time; }, get alive() { return alive; }, get winner() { return winner; } };
 }

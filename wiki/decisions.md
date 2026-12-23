@@ -154,6 +154,8 @@ A personal station plays in the main player, open to every listener, with no sep
 
 Decided 2026-12-21 · Stands
 
-The game is a battle royale built on one physical verb: hold to grab, let go to throw. It replaces the tidepool puzzle, which was turn-based and shallow. A match is short, ends with one winner and starts again at once. Rivals are played by the computer until enough people play together, and the game always says so. The game has its own picture and its own rules, apart from the world, so either can fail without the other. It never touches the song.
+The game is a battle royale built on one physical verb: hold to whirl, let go to throw, press at the last moment to catch. It replaces the tidepool puzzle, which was turn-based and shallow. A match is short, ends with one winner and starts again at once. Rivals are played by the computer until enough people play together, and the game always says so. The game has its own picture and its own rules, apart from the world, so either can fail without the other. It never touches the song.
+
+A match has to be won by a hit. When the closing dark decided the last places, the best move was to eat and wait, so the end is charged instead. No trick that needs no thought may beat fair play. [A script](../scripts/last-light/tricks.mjs) plays such tricks with human hands and says how they place. Nothing a player earns makes them stronger.
 
 > "make it some kind of battle royale extremely engaging and, like rocket League, a mix of fast snap decision making/athletic mental computations and careful strategy. Forget everything that has already been done [...] Needs to be beautiful and deep yet simple and easy to learn for very basic starters." — Tim, 2026-12-21

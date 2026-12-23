@@ -1,44 +1,73 @@
-// Gifts bend the one verb. Each has a price, and none is only a bigger number.
+// Gifts bend one moment of play each: the grab, the whirl, the flight, the hit,
+// the catch or the dash. Two that bend different moments always combine.
 // `k` multiplies a jelly's own numbers. Flags name behaviour in rules.mjs.
 export const GIFTS = {
-  longarm:  { name: "Long arm",    does: "Reach much further",               cost: "Reels in slowly",        k: { reach: 1.4, reel: .65 } },
-  winch:    { name: "Winch",       does: "Reels in hard: tight, fast swings", cost: "Shorter reach",          k: { reel: 2, reach: .95 } },
-  sling:    { name: "Heavy sling", does: "Spins stones and rivals faster",   cost: "Swims slowly",           k: { heave: 1.4, swim: .82 } },
-  anchor:   { name: "Anchor",      does: "Heavy: hits harder, hard to throw", cost: "Slow to turn",          k: { mass: 1.16, swim: .84 } },
-  feather:  { name: "Feather",     does: "Swims a third faster",             cost: "Hits hurt you more",     k: { swim: 1.32, frail: 1.12 } },
-  whip:     { name: "Whip",        does: "Letting go adds speed",            cost: "Slightly shorter reach", whip: 1.25, k: { reach: .95 } },
-  flow:     { name: "Flow",        does: "Dash free just after letting go",  cost: "Other dashes cost more", flow: .45, k: { burstCost: 1.6 } },
-  backwash: { name: "Backwash",    does: "Dashing shoves what is behind you", cost: "Shorter dash",          backwash: 420, k: { burst: .95 } },
-  leech:    { name: "Leech line",  does: "Your line drinks a rival's light", cost: "Your grip tires sooner", leech: 5, k: { grip: .75 } },
-  barbs:    { name: "Barbs",       does: "Holding you hurts them",           cost: "Your own reach is shorter", barbs: 14, k: { reach: .92 } },
-  lantern:  { name: "Lantern",     does: "Light drifts to you from afar",    cost: "Rivals notice you sooner", lantern: 1.45 },
-  splinter: { name: "Splinter",    does: "Your thrown stones burst in three", cost: "Stones reel in slowly", splinter: true, k: { reel: .93 } },
-  ember:    { name: "Second light", does: "Come back once from the dark",    cost: "Uses itself up",         ember: 26 },
+  longarm:  { name: "Long arm",     when: "grab",   does: "Grab things from much further",          k: { reach: 1.45 } },
+  quick:    { name: "Quick hands",  when: "whirl",  does: "Things heat up twice as fast",           cost: "Never white hot", most: 2, k: { wind: 2 } },
+  splinter: { name: "Splinter",     when: "flight", does: "Your throws split into three",           splinter: true },
+  seeker:   { name: "Seeker",       when: "flight", does: "Your throws curve towards rivals",       seeker: 3.2 },
+  return:   { name: "Return",       when: "flight", does: "Your throws come back. Catch them hotter", returns: true },
+  arc:      { name: "Lightning",    when: "hit",    does: "Your hits jump to another rival",        arc: 420 },
+  thirst:   { name: "Thirst",       when: "hit",    does: "Drink much more light from a hit",       steal: .6 },
+  comet:    { name: "Comet",        when: "flight", does: "Hot flight leaves a trail that burns",   comet: true },
+  mirror:   { name: "Mirror",       when: "catch",  does: "Easier catches. A rival’s throw heals you", mirror: 9, k: { catch: 1.6 } },
+  ripple:   { name: "Ripple",       when: "dash",   does: "Dashing flings everything away from you", ripple: 235 },
+  ghost:    { name: "Ghost",        when: "dash",   does: "Dash through anything, and stun who you pass", ghost: .34 },
+  moon:     { name: "Moon",         when: "body",   does: "Your moon blocks a hit. Catching a rival’s throw regrows it", moon: true },
+  feather:  { name: "Feather",      when: "body",   does: "Swim faster, and dash for nothing",      light: true, k: { swim: 1.3 } },
+  lantern:  { name: "Lantern",      when: "body",   does: "Light drifts to you from afar",          lantern: 1.7 },
+  ember:    { name: "Second light", when: "body",   does: "Come back once from the dark",           cost: "Then it is spent", ember: 20 },
 };
-const PLAIN = { reach: 1, reel: 1, heave: 1, swim: 1, mass: 1, frail: 1, burst: 1, burstCost: 1, grip: 1 };
+// Some two gifts do a third thing together. Each pair adds one rule you can see
+// happen, so the next gift is chosen for the ones already in hand.
+export const PAIRS = {
+  storm:     { name: "Storm",      of: ["splinter", "arc"],    does: "Every piece carries lightning",       k: { shardArc: true } },
+  swarm:     { name: "Swarm",      of: ["splinter", "seeker"], does: "Every piece hunts",                   k: { shardSeek: true } },
+  firework:  { name: "Firework",   of: ["splinter", "comet"],  does: "Every piece burns the sea behind it", k: { shardBurn: true } },
+  juggler:   { name: "Juggler",    of: ["return", "quick"],    does: "Catch your own throw and it is white hot", k: { juggle: true } },
+  echo:      { name: "Echo",       of: ["return", "mirror"],   does: "Catch your own throw and it is always perfect", k: { echo: true } },
+  hunter:    { name: "Hunter",     of: ["seeker", "mirror"],   does: "What you catch and return turns harder to hit",         k: { trueAim: true } },
+  chain:     { name: "Chain",      of: ["arc", "longarm"],     does: "Lightning jumps twice",               k: { jumps: 2 } },
+  meteor:    { name: "Meteor",     of: ["comet", "feather"],   does: "You burn a trail too, and fly faster", k: { meteor: 1.08 } },
+  whip:      { name: "Whip",       of: ["longarm", "quick"],   does: "Stones and rivals are warm as you grab them",       k: { warm: true } },
+  harpoon:   { name: "Harpoon",    of: ["longarm", "ripple"],  does: "Hold a rival twice as long",          k: { grip: 2 } },
+  bulwark:   { name: "Bulwark",    of: ["mirror", "moon"],     does: "A blocked hit heals you",             k: { mend: 8 } },
+  eclipse:   { name: "Eclipse",    of: ["moon", "ripple"],     does: "A blocked hit bursts outwards",       k: { eclipse: true } },
+  vampire:   { name: "Vampire",    of: ["thirst", "ghost"],    does: "Dash through a rival to drink from them", k: { drink: 11 } },
+  harvest:   { name: "Harvest",    of: ["thirst", "lantern"],  does: "Light you spill flies to you",        k: { gather: true } },
+  slip:      { name: "Slipstream", of: ["ghost", "feather"],   does: "Dash again almost at once",                  k: { rest: .24 } },
+  phoenix:   { name: "Phoenix",    of: ["ember", "lantern"],   does: "Your second light is twice as bright", k: { ember: 50 } },
+};
+export const pairsOf = gifts => Object.keys(PAIRS).filter(p => PAIRS[p].of.every(g => gifts.includes(g)));
+// The pair this gift would complete with the ones already held.
+export const makes = (gift, held) => Object.keys(PAIRS).find(p => PAIRS[p].of.includes(gift) && PAIRS[p].of.some(g => g !== gift && held.includes(g))) || null;
+const PLAIN = { reach: 1, wind: 1, swim: 1, mass: 1, frail: 1, catch: 1, grip: 1 };
 export function bend(gifts) {
-  const k = { ...PLAIN };
+  const k = { ...PLAIN, most: 3 };
   for (const id of gifts) {
-    const { k: mult = {}, name, does, cost, ...flags } = GIFTS[id];
+    const { k: mult = {}, name, does, cost, when, ...flags } = GIFTS[id];
     for (const [n, v] of Object.entries(mult)) k[n] *= v;
     Object.assign(k, flags);
   }
+  for (const id of pairsOf(gifts)) Object.assign(k, PAIRS[id].k);
   return k;
 }
 
-// One drawing for each, used on the pod, in the hand and on the card.
+// One drawing for each, used on the bloom, in the hand and on the card.
 export const ICONS = {
   longarm: "M4 20 15 9M15 9a3 3 0 1 1 3 3",
-  winch: "M12 12a2 2 0 1 1 2 2 5 5 0 1 1 3-7M4 20l5-5",
-  sling: "M5 20A12 12 0 0 1 14 7M17 2.6a3 3 0 1 0 .1 0",
-  anchor: "M12 8v12M12 3.4a2.3 2.3 0 1 0 .1 0M5 13a7 7 0 0 0 14 0M8.5 11h7",
-  feather: "M5 19 17 7M8 16c-1-6 4-11 11-11 0 7-5 12-11 11",
-  whip: "M4 18c4 2 5-3 8-6s5-2 8-7M15.5 5H20v4.5",
-  flow: "M3 9c3-3 6-3 9 0s6 3 9 0M3 15c3-3 6-3 9 0s6 3 9 0",
-  backwash: "M21 12H10M14 8l-4 4 4 4M6 5c-3 4.5-3 9.500 0 14",
-  leech: "M12 4c4 5 6 7 6 10a6 6 0 0 1-12 0c0-3 2-5 6-10",
-  barbs: "M12 3v18M3 12h18M6 6l12 12M18 6 6 18",
-  lantern: "M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0M12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21",
+  quick: "M13 3 6 13h5l-1 8 8-11h-5l1-7",
   splinter: "M12 21v-8M12 13 5 4M12 13l7-9M12 13V3",
+  seeker: "M4 19c2-9 7-12 13-12M13 3l4.500 4L13 11M4 19h.1",
+  return: "M5 10h9a5 5 0 0 1 0 10H9M9 5l-5 5 5 5",
+  arc: "M3 8l5 4 3-6 3 11 3-7 4 3",
+  thirst: "M12 4c4 5 6 7 6 10a6 6 0 0 1-12 0c0-3 2-5 6-10",
+  comet: "M15 9a3 3 0 1 0 .1 0M12 12 3 21M10 9 4 15M15 14l-6 6",
+  mirror: "M12 3a9 9 0 0 0 0 18M12 3v18M16 7l4 0M16 12h5M16 17h4",
+  ripple: "M12 10a2 2 0 1 0 .1 0M7 7a7 7 0 0 0 0 10M17 7a7 7 0 0 1 0 10M4 4a11 11 0 0 0 0 16M20 4a11 11 0 0 1 0 16",
+  ghost: "M6 20V11a6 6 0 0 1 12 0v9l-3-2.500-3 2.500-3-2.500zM10 11h.1M14 11h.1",
+  moon: "M12 9a3 3 0 1 0 .1 0M4 15c-2 5 10 3 15-3s2-8-3-6M20 6h.1",
+  feather: "M5 19 17 7M8 16c-1-6 4-11 11-11 0 7-5 12-11 11",
+  lantern: "M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0M12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21",
   ember: "M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 1-3-1-6 1-10",
 };

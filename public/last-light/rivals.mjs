@@ -1,236 +1,182 @@
 // Rivals see what a player on a wide screen sees, react late and aim imperfectly.
-// A style is a set of appetites, not a different body. Nobody gets extra light.
-import { random, impact, loss, thrown, STEP } from "./rules.mjs?v=1";
+// They play by the same rules with the same body. A style is a set of appetites.
+import { makes } from "./gifts.mjs?v=2";
+import { random, release, warmth, STEP } from "./rules.mjs?v=2";
 
 export const STYLES = {
-  hunter:  { ram: .7,  stone: 1.1, grab: .7,  eat: 1, pearl: .8, fear: .9 },
-  slinger: { ram: .4,  stone: 1.7, grab: .7, eat: .7, pearl: .8, fear: .9 },
-  wrestler:{ ram: .4,  stone: .8, grab: 1.4, eat: 1, pearl: .9, fear: .7 },
-  grazer:  { ram: .3,  stone: .6, grab: .4,  eat: 1.4, pearl: 1, fear: 1.3 },
-  gambler: { ram: .6,  stone: .9, grab: .8,  eat: .9, pearl: 2, fear: .8 },
+  hunter:  { sling: 1.15, comet: 1,   shove: .9,  eat: .9, bloom: 1,   pearl: .8, fear: .7, patience: .5 },
+  slinger: { sling: 1.7,  comet: .4,  shove: .5,  eat: .8, bloom: 1,   pearl: .7, fear: 1,  patience: .9 },
+  comet:   { sling: .5,   comet: 2,   shove: .8,  eat: .9, bloom: .9,  pearl: .8, fear: .7, patience: .6 },
+  brawler: { sling: .8,   comet: .6,  shove: 2,   eat: .9, bloom: .9,  pearl: 1,  fear: .5, patience: .2 },
+  grazer:  { sling: .7,   comet: .4,  shove: .4,  eat: 1.6, bloom: 1.2, pearl: 1, fear: 1.5, patience: .8 },
+  gambler: { sling: .9,   comet: .8,  shove: .9,  eat: .7, bloom: 1.5, pearl: 2,  fear: .6, patience: 1 },
 };
-const SIGHT = 620;
-const len = Math.hypot;
+const SIGHT = 640, len = Math.hypot, turn = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-export function createRival(match, slot, { style = "hunter", skill = .5, seed = 1 } = {}) {
+export function createRival(match, slot, { style = "hunter", skill = .5, seed = 1, care = null } = {}) {
   const me = match.jellies[slot], R = match.R, want = STYLES[style] || style, rnd = random(seed * 7919 + slot * 104729);
   const input = { x: 0, y: 0, hold: false, burst: false };
-  let next = rnd() * .4, plan = null, since = 0, wander = rnd() * 6.28;
-  const slow = .34 - .24 * skill, shake = .34 * (1 - skill) ** 1.4 + .015;
+  me.assist = .02;
+  let next = rnd() * .5, calm = 1.5 + rnd() * 3, plan = null, wander = rnd() * 6.28, seen = null, answer = null, reach = 0;
+  const slow = .3 - .2 * skill, shake = .3 * (1 - skill) ** 1.3 + .012, bell = () => (rnd() + rnd() + rnd() - 1.5) * .82;
 
-  const aim = (x, y, exact = false) => {
-    const d = len(x, y) || 1, a = exact ? 0 : (rnd() - .5) * 2 * shake, c = Math.cos(a), s = Math.sin(a);
-    input.x = (x * c - y * s); input.y = (x * s + y * c);
-    return d;
-  };
-  const inside = (x, y, slack = 0) => {
-    const { tide } = match, safe = tide.to && (tide.phase === "close" || tide.left < 7) ? tide.to : tide;
-    return safe.r - slack - len(x - safe.x, y - safe.y);
-  };
-  // Reach out for a chosen body: point at it, press, and check what was caught.
-  function grab(b) { input.x = b.x - me.x; input.y = b.y - me.y; return match.target(Object.assign(me, { aim: [input.x, input.y] })) === b; }
-  function will(b, foe, wide) {
-    // Would letting go now carry what I hold into the rival?
-    const [tx, ty] = thrown(me, b, [input.x, input.y], R), dx = foe.x - b.x, dy = foe.y - b.y, vx = tx - foe.vx, vy = ty - foe.vy, s = len(vx, vy);
-    if (s * (b.kind === "stone" ? R.stone : 1) < R.bite * (.8 + .4 * skill)) return false;
-    const t = (dx * vx + dy * vy) / (s * s);
-    return t > 0 && t < .9 && Math.abs(dx * vy - dy * vx) / s < b.r + foe.r * wide;
+  const aim = (x, y, exact = false) => { const a = exact ? 0 : bell() * shake, c = Math.cos(a), s = Math.sin(a); input.x = x * c - y * s; input.y = x * s + y * c; };
+  const home = () => { const { tide } = match; return tide.to && (tide.phase === "close" || tide.left < 8) ? tide.to : tide; };
+  const inside = (x, y) => { const h = home(); return h.r - len(x - h.x, y - h.y); };
+  // Nobody attacks without a pause. The better the rival, the shorter the breath.
+  const breathe = () => { calm = match.time + (1.1 - .5 * skill) * (1 + rnd() * 1.6) * (.6 + want.patience * .6); plan = null; };
+  const far = b => len(b.x - me.x, b.y - me.y);
+  // Where a rival will be when a throw at this speed gets there.
+  function lead(foe, from, speed) {
+    let t = 0; for (let i = 0; i < 2; i++) t = len(foe.x + foe.vx * t - from.x, foe.y + foe.vy * t - from.y) / speed;
+    t *= .25 + .7 * skill; return [foe.x + foe.vx * t - me.x, foe.y + foe.vy * t - me.y];
   }
+  // Point at a chosen thing, and press only if that is what would be caught.
+  function grab(b) {
+    aim(b.x - me.x, b.y - me.y, true); me.aim[0] = input.x; me.aim[1] = input.y;
+    if (me.hold || me.emptyUntil > match.time) { input.hold = false; return false; }
+    return input.hold = match.target(me) === b;
+  }
+  // A crowd on one player is no fun and no contest. At most a few go for you at once.
+  const allowed = f => !care || f.slot !== care.slot || care.on.has(slot) || care.on.size < care.most();
+
   function choose() {
-    const foes = [], stones = [], corals = [];
-    let pearl = null, pod = null;
-    const reach = R.reach * me.k.reach;
+    const foes = [], stones = [], corals = [], loose = []; let pearl = null, pod = null;
     for (const b of match.bodies) {
       if (b === me || b.gone) continue;
-      const d = len(b.x - me.x, b.y - me.y);
-      if (d > SIGHT * (b.k?.lantern ? 1.25 : 1) + b.r) continue;
-      if (b.kind === "pod") { if (!me.gifts.includes(b.gift) && inside(b.x, b.y) > 30 && (!pod || d < pod[1])) pod = [b, d]; }
-      else if (b.kind === "jelly") foes.push([b, d]); else if (b.kind === "stone") stones.push([b, d]);
-      else if (b.kind === "coral") corals.push([b, d]); else pearl = [b, d];
+      const d = far(b); if (d > SIGHT + b.r) continue;
+      if (b.kind === "coral") corals.push([b, d]);
+      else if (b.kind === "jelly") { foes.push([b, d]); if (b.dazedUntil > match.time + .12 && b.steadyUntil <= match.time && !b.holder && d < reach) loose.push([b, d]); }
+      else if (b.holder && b.holder !== me) continue;
+      else if (b.kind === "pod") { if (!me.gifts.includes(b.gift) && inside(b.x, b.y) > 20) { const v = d * (makes(b.gift, me.gifts) ? 1 - .5 * skill : 1); if (!pod || v < pod[2]) pod = [b, d, v]; } }
+      else if (b.kind === "stone") { if (!b.hot) stones.push([b, d]); }
+      else if (b.kind === "pearl") pearl = [b, d];
     }
-    const room = inside(me.x, me.y), options = [];
-    const add = (score, kind, more = {}) => options.push({ score: score * (1 + (rnd() - .5) * .5 * (1 - skill)), kind, ...more });
-    const { tide } = match, home = tide.to && (tide.phase === "close" || tide.left < 7) ? tide.to : tide;
-    if (room < 90) add(room < 0 ? 9 : 2.5 + (90 - room) / 60, "go", { x: home.x, y: home.y });
-    if (pearl) add(2.1 * want.pearl * (1 - pearl[1] / 900) * (1.4 - me.light / 200), "pearl", { b: pearl[0] });
-    // Early gifts matter most. A full hand is only worth changing on a whim.
-    if (pod) add((me.gifts.length < R.slots ? 1.35 : .25) * (1 - pod[1] / 900), "pod", { b: pod[0] });
+    const room = inside(me.x, me.y), h = home(), options = [];
+    const add = (score, kind, more = {}) => options.push({ score: score * (1 + (rnd() - .5) * .5), kind, ...more });
+    if (room < 110) add(room < 0 ? 9 : 2 + (110 - room) / 60, "go", { x: h.x, y: h.y, corals });
+    if (me.line?.kind === "stone") for (const [f, d] of foes) if (allowed(f)) add(3 * (1.3 - d / SIGHT) * (f.guardUntil > match.time ? .4 : 1), "throw", { foe: f });
+    if (me.line?.kind === "stone" && !foes.length) add(1, "go", { x: h.x, y: h.y, corals });
+    if (pearl) add(2 * want.pearl * (1 - pearl[1] / 900) * (1.5 - me.light / 160), "pearl", { b: pearl[0] });
+    if (pod) add((me.gifts.length < R.slots ? 2 : .12) * want.bloom * (1 - pod[1] / 1000), "pod", { b: pod[0] });
+    for (const [f] of loose) if (allowed(f)) add(2.6 * (.4 + skill), "wrestle", { foe: f });
     for (const [f, d] of foes) {
-      const near = 1 - d / SIGHT, edge = Math.min(1.8, Math.sqrt(me.light / Math.max(12, f.light))), busy = f.line ? .25 : 0, weak = f.light < 30 ? .5 : 0;
-      add((.55 + near + busy + weak) * want.ram * edge * (me.light > 18 ? 1 : .3), "ram", { b: f });
-      if (d < reach + f.r) add((.6 + near + weak) * want.grab * Math.min(1.5, me.m / f.m), "wrestle", { b: f });
-      for (const [s, ds] of stones) if (ds < reach + s.r && d < 520)
-        add((.75 + near * .7 + busy + weak) * want.stone * (1.1 - ds / 700), "sling", { b: s, foe: f });
-      if (f.light > me.light * 1.8) add(near * want.fear * (f.light / me.light - 1) * .8, "flee", { b: f });
+      if (!allowed(f) || match.time < calm) continue;
+      const near = 1 - d / SIGHT, weak = f.light < 26 ? .6 : 0, edge = Math.min(1.4, .5 + me.light / 100);
+      let s = null, best = 1e9; for (const [b, ds] of stones) { const c = ds + len(b.x - f.x, b.y - f.y) * .4; if (ds < 420 && c < best) { best = c; s = b; } }
+      if (s) add((.75 + near * .7 + weak) * want.sling * edge * (1.15 - far(s) / 500), "arm", { b: s, foe: f });
+      let c = null, bc = 1e9; for (const [b, dc] of corals) { const v = dc + len(b.x - f.x, b.y - f.y) * .5; if (dc < reach + b.r + 60 && dc > b.r + 30 && v < bc) { bc = v; c = b; } }
+      if (c && d < 560) add((.6 + near * .6 + weak) * want.comet * edge, "comet", { b: c, foe: f });
+      const busy = f.line && f.line.kind !== "coral";
+      if (d < 260 && me.light > 14 && f.steadyUntil <= match.time) add((.2 + near * .5 + (busy ? .9 * skill : 0)) * want.shove, "shove", { foe: f });
+      if (me.light < 30 && d < 380) add(near * want.fear * (1.6 - me.light / 40), "flee", { foe: f, corals });
     }
-    let best = null, most = 0;
-    for (const m of match.motes) {
-      const d = len(m.x - me.x, m.y - me.y);
-      if (d > 430 || inside(m.x, m.y) < 20) continue;
-      const v = m.light / (60 + d);
-      if (v > most) { most = v; best = m; }
-    }
-    if (best) add((.35 + most * 26) * want.eat * (me.light < 40 ? 1.7 : 1), "eat", { m: best });
-    if (!wander || rnd() < .2) wander = rnd() * 6.28;
-    add(.3, "go", { x: home.x + Math.cos(wander) * home.r * .5, y: home.y + Math.sin(wander) * home.r * .5 });
+    let bite = null, most = 0;
+    for (const m of match.motes) { const d = len(m.x - me.x, m.y - me.y); if (d > 420 || inside(m.x, m.y) < 20) continue; const v = m.light / (60 + d); if (v > most) { most = v; bite = m; } }
+    if (bite) add((.35 + most * 26) * want.eat * (me.light < 40 ? 1.8 : 1), "eat", { m: bite });
+    if (rnd() < .2) wander = rnd() * 6.28;
+    add(.32, "go", { x: h.x + Math.cos(wander) * h.r * .5, y: h.y + Math.sin(wander) * h.r * .5, corals });
     options.sort((a, b) => b.score - a.score);
-    return { ...options[0], corals, at: match.time };
+    const p = options[0]; p.at = match.time; p.heat = 1 + (rnd() < .35 + .5 * want.patience ? 1 : 0) + (rnd() < want.patience * skill * .6 ? 1 : 0);
+    p.heat = Math.min(p.heat, me.k.most);
+    if (care) { if (p.foe?.slot === care.slot) care.on.add(slot); else care.on.delete(slot); }
+    return p;
   }
-  // Cross distance by swinging, when a coral lies ahead and off to one side.
-  function travel(x, y, corals) {
+  // Let go of a coral when the whirl points the right way, or as near as this hand can tell.
+  function fling(x, y, heat) {
+    aim(x, y, true); me.aim[0] = input.x; me.aim[1] = input.y; input.hold = true;
+    const go = release(me, R); if (go.heat < heat) return false;
+    const late = match.time - me.latchedAt > 2.4, ready = go.how === "clean" || late || rnd() > .55 + skill * .43;
+    if (ready) { aim(x, y); input.hold = false; } return ready;
+  }
+  function travel(x, y, corals = []) {
     const dx = x - me.x, dy = y - me.y, d = len(dx, dy);
-    if (me.line?.kind === "coral") {
-      const v = len(me.vx, me.vy), on = (me.vx * dx + me.vy * dy) / (v * d || 1);
-      input.hold = !(on > .9 - .2 * (1 - skill) && v > 200 || match.time - since > 1.5);
-      return aim(dx, dy);
-    }
+    if (me.line?.kind === "coral") return fling(dx, dy, 1);
     input.hold = false;
-    if (d > 260 && skill > .15) for (const [c, cd] of corals) {
+    if (d > 420 && skill > .12 && !me.line) for (const [c, cd] of corals) {
       const cx = c.x - me.x, cy = c.y - me.y, on = (cx * dx + cy * dy) / (cd * d);
-      if (cd < R.reach * me.k.reach && cd > c.r + 70 && on > .35 && on < .93 && grab(c)) { input.hold = true; since = match.time; return; }
+      if (cd < reach && cd > c.r + 40 && on > .3 && grab(c)) return;
     }
-    aim(dx, dy);
-  }
-  // Imagine one move for a moment ahead, by the same rules, and say what it is worth.
-  // Winning is outliving. A good player hits when it is cheap, not whenever it can.
-  const greed = 1 - .45 * skill;
-  const DT = STEP * 3;
-  function imagine(near, move, horizon) {
-    const a = { x: me.x, y: me.y, vx: me.vx, vy: me.vy, m: me.m, r: me.r };
-    const all = near.map(b => ({ b, kind: b.kind, x: b.x, y: b.y, vx: b.vx, vy: b.vy, m: b.m, w: b.w, r: b.r, light: b.light }));
-    const l = len(move.x, move.y) || 1, ux = move.x / l, uy = move.y / l;
-    let worth = 0, held = move.line && all.find(o => o.b === move.line), rest = held ? (me.line === move.line ? me.rest : len(held.x - a.x, held.y - a.y)) : 0;
-    const free = me.k.flow && match.time - me.letGoAt < me.k.flow;
-    if (move.burst) { a.vx += ux * R.burst * me.k.burst; a.vy += uy * R.burst * me.k.burst; worth -= (free ? .3 : R.burstCost * me.k.burstCost) * (me.light < 30 ? 2.4 : 1.5) * (.5 + .5 * skill); }
-    if (me.line && !move.line && me.line.w) { const o = all.find(o => o.b === me.line); if (o) [o.vx, o.vy] = thrown(me, me.line, [move.x, move.y], R); }
-    const swim = R.swim * me.k.swim, reel = R.reel * me.k.reel;
-    for (let t = 0; t < horizon; t += DT) {
-      const fade = 1 - t / horizon * .45;
-      a.vx += ux * swim * DT / Math.sqrt(a.m); a.vy += uy * swim * DT / Math.sqrt(a.m);
-      if (held) {
-        const dx = held.x - a.x, dy = held.y - a.y, d = len(dx, dy) || 1, nx = dx / d, ny = dy / d, w = 1 / a.m + held.w;
-        if (held.w) {
-          const f = R.heave * me.k.heave * Math.sqrt(a.m) * (-ux * ny + uy * nx) * DT;
-          held.vx -= ny * f * held.w; held.vy += nx * f * held.w; a.vx += ny * f / a.m * .55; a.vy -= nx * f / a.m * .55;
-        }
-        rest = Math.max(R.near + held.r, rest - reel * DT);
-        const apart = (held.vx - a.vx) * nx + (held.vy - a.vy) * ny + reel;
-        if (d >= rest && apart > 0) { const p = apart / w; a.vx += nx * p / a.m; a.vy += ny * p / a.m; held.vx -= nx * p * held.w; held.vy -= ny * p * held.w; }
-      }
-      a.x += a.vx * DT; a.y += a.vy * DT;
-      for (const o of all) { o.x += o.vx * DT; o.y += o.vy * DT; }
-      for (const o of all) {
-        if (o.done) continue;
-        const dx = o.x - a.x, dy = o.y - a.y, d = len(dx, dy);
-        if (d < o.r + a.r && d) {
-          const nx = dx / d, ny = dy / d, met = impact(a, o, nx, ny);
-          if (!met) continue;
-          if (o.kind !== "coral") o.done = true;
-          if (!(held === o && o.kind !== "jelly")) worth -= value(loss(met.a * (o.kind === "stone" ? R.stone : 1), R), me.light) * 1.25 * fade;
-          if (o.kind === "jelly") worth += value(loss(met.b, R), o.light) * fade * greed;
-          const p = 1.7 * met.close / (1 / a.m + o.w);
-          a.vx -= nx * p / a.m; a.vy -= ny * p / a.m; o.vx += nx * p * o.w; o.vy += ny * p * o.w;
-        }
-        if (o.kind === "stone" && len(o.vx, o.vy) > 220) for (const f of all) if (f.kind === "jelly" && !f.done && f !== o) {
-          const ex = f.x - o.x, ey = f.y - o.y, e = len(ex, ey);
-          if (e < f.r + o.r) { const met = impact(o, f, ex / e, ey / e); f.done = true; if (met) worth += value(loss(met.b * R.stone, R), f.light) * fade * greed * (held === o || o.b.by === slot ? 1 : 0); }
-        }
-      }
-    }
-    const edge = inside(a.x, a.y); if (edge < 0) worth -= Math.min(20, -edge * .08 + 4);
-    return worth;
-  }
-  const value = (lost, has) => !lost ? 0 : lost >= has ? has + 25 : lost;
-  // A good player keeps the plan, but looks for a better move right now.
-  function consider() {
-    if (skill < .2) return;
-    const near = match.bodies.filter(b => b !== me && !b.gone && len(b.x - me.x, b.y - me.y) < 430);
-    if (!near.some(b => b.kind === "jelly")) return;
-    const horizon = .35 + .5 * skill, turns = 4 + Math.round(skill * 6), moves = [], start = rnd() * 6.28, hold = input.hold && me.line;
-    const now = { ...input, line: hold || null };
-    for (let i = 0; i < turns; i++) {
-      const a = start + i / turns * Math.PI * 2, x = Math.cos(a) * 200, y = Math.sin(a) * 200;
-      if (me.light > 14) moves.push({ x, y, burst: true, hold: false });
-      if (hold) moves.push({ x, y, hold: true, line: me.line }); else moves.push({ x, y, hold: false });
-    }
-    if (hold) moves.push({ ...now, hold: false, line: null });
-    let best = null, top = imagine(near, now, horizon) + 3.5 + 4 * (1 - skill);
-    for (const m of moves) { const v = imagine(near, m, horizon) + (rnd() - .5) * 8 * (1 - skill); if (v > top) { top = v; best = m; } }
-    if (best) { aim(best.x, best.y); input.hold = best.hold; input.burst = !!best.burst; }
+    if (me.line && rnd() < .1) return; aim(dx, dy);
   }
   function decide() {
-      const grabbed = match.jellies.some(j => j.line === me);
-      if (grabbed && me.light > 20 && rnd() < .12 + skill * .35) {
-        const k = match.jellies.find(j => j.line === me); aim(me.x - k.x, me.y - k.y); input.burst = true; return input;
-      }
-      const stale = !plan || match.time - plan.at > (me.line ? 2.6 : 1.1) || plan.b?.gone || plan.foe?.gone;
-      if (stale) { if (me.line && me.line.kind !== "coral") input.hold = false; plan = choose(); }
-      const p = plan, foe = p.foe || p.b;
-      if (p.kind === "go") travel(p.x, p.y, p.corals);
-      else if (p.kind === "eat") {
-        input.hold = false; aim(p.m.x - me.x, p.m.y - me.y);
-        if (len(p.m.x - me.x, p.m.y - me.y) < me.r + 20) plan = null;
-      } else if (p.kind === "flee") {
-        input.hold = false;
-        const dx = me.x - p.b.x, dy = me.y - p.b.y, home = match.tide; travel(me.x + dx * 3 + (home.x - me.x) * .6, me.y + dy * 3 + (home.y - me.y) * .6, p.corals);
-      } else if (p.kind === "pod") {
-        if (me.line === p.b) { input.hold = true; aim(p.b.x - me.x, p.b.y - me.y); }
-        else if (len(p.b.x - me.x, p.b.y - me.y) < R.reach * me.k.reach && grab(p.b)) input.hold = !me.hold;
-        else travel(p.b.x, p.b.y, p.corals);
-      } else if (p.kind === "pearl") {
-        if (me.line === p.b) { input.hold = true; aim(match.tide.x - me.x, match.tide.y - me.y); p.at = match.time; }
-        else if (len(p.b.x - me.x, p.b.y - me.y) < R.reach * me.k.reach && grab(p.b)) input.hold = !me.hold;
-        else travel(p.b.x, p.b.y, p.corals);
-      } else if (p.kind === "ram") {
-        const d = len(foe.x - me.x, foe.y - me.y), v = len(me.vx, me.vy), t = Math.min(.8, d / Math.max(220, v)) * skill;
-        const x = foe.x + foe.vx * t - me.x, y = foe.y + foe.vy * t - me.y;
-        if (d > 300) travel(foe.x + foe.vx * t, foe.y + foe.vy * t, p.corals);
-        else {
-          input.hold = false; aim(x, y);
-          const on = v ? (me.vx * x + me.vy * y) / (v * len(x, y)) : 0;
-          // A good rival strikes only when it brings more speed than it meets.
-          const nx = x / len(x, y), ny = y / len(x, y), mine = me.vx * nx + me.vy * ny + R.burst * .9, theirs = -(foe.vx * nx + foe.vy * ny);
-          const fair = mine * Math.sqrt(me.m / foe.m) > R.bite + 60 * skill && mine > theirs * (1 + skill);
-          if (d < 230 - 90 * skill + v * .2 && me.light > 24 && (on > .5 || v < 120) && (fair || rnd() > .5 + skill)) input.burst = true;
-          else if (!fair && rnd() < skill * .3) plan = null;
-        }
-      } else if (p.kind === "sling" || p.kind === "wrestle") {
-        const b = p.b;
-        if (me.line === b) {
-          input.hold = true;
-          let prey = p.foe;
-          if (p.kind === "wrestle") {
-            // Throw them at the dark, or at whatever solid thing or rival is close.
-            const { tide } = match, out = len(b.x - tide.x, b.y - tide.y) || 1;
-            prey = match.jellies.find(j => !j.out && j !== me && j !== b && len(j.x - b.x, j.y - b.y) < 330);
-            if (!prey) {
-              aim((b.x - tide.x) / out * 200, (b.y - tide.y) / out * 200);
-              const v = len(b.vx, b.vy);
-              if (v > 330 && (b.vx * (b.x - tide.x) + b.vy * (b.y - tide.y)) / (v * out) > .8) { input.hold = false; plan = null; }
-              else if (me.m > b.m * .8 && len(me.x - b.x, me.y - b.y) < 130 && me.light > 24) { aim(b.x - me.x, b.y - me.y); input.hold = false; input.burst = true; plan = null; }
-              return input;
-            }
-          }
-          const t = .3 * skill; aim(prey.x + prey.vx * t - me.x, prey.y + prey.vy * t - me.y);
-          if (will(b, prey, .4 + (1 - skill))) { input.hold = false; plan = null; }
-        } else if (me.hold) { input.hold = false; if (rnd() < .3) plan = null; }
-        else if (len(b.x - me.x, b.y - me.y) < R.reach * me.k.reach + b.r && grab(b)) input.hold = true;
-        else { input.hold = false; aim(b.x - me.x, b.y - me.y); if (rnd() < .15) plan = null; }
-      }
+    reach = R.reach * me.k.reach;
+    if (me.holder) { aim(me.x - me.holder.x, me.y - me.holder.y); if (me.light > 8 && rnd() < .18 + skill * .5) input.burst = true; input.hold = false; return; }
+    if (me.dazedUntil > match.time) { input.hold = false; return; }
+    const p0 = plan, stale = !p0 || match.time - p0.at > (me.line ? 3 : 1.2) || p0.b?.gone || p0.foe?.out || (p0.kind === "arm" && p0.b.holder && p0.b.holder !== me);
+    if (stale) plan = choose();
+    // Something already in hand, by plan or by a catch, is for throwing.
+    if (me.line?.kind === "stone" && !["throw", "arm"].includes(plan.kind)) plan = choose();
+    if (me.line?.kind === "jelly" && plan.kind !== "wrestle") plan = { kind: "wrestle", foe: me.line, at: match.time };
+    const p = plan, { foe } = p;
+    if (p.kind === "go") travel(p.x, p.y, p.corals);
+    else if (p.kind === "eat") { input.hold = false; aim(p.m.x - me.x, p.m.y - me.y); if (len(p.m.x - me.x, p.m.y - me.y) < me.r + 20) plan = null; }
+    else if (p.kind === "flee") { const h = home(), dx = me.x - foe.x, dy = me.y - foe.y; travel(me.x + dx * 3 + (h.x - me.x) * .5, me.y + dy * 3 + (h.y - me.y) * .5, p.corals); }
+    else if (p.kind === "pod" || p.kind === "pearl") {
+      const b = p.b, d = far(b);
+      if (me.line === b) { input.hold = true; if (p.kind === "pearl") { p.at = match.time; const h = home(); aim(h.x - me.x, h.y - me.y); } }
+      else if (d > (p.kind === "pearl" ? 70 : 30) && d < reach * (.5 + rnd() * .5) && (me.gifts.length >= R.slots || p.kind === "pearl" || rnd() < .3)) grab(b);
+      else { input.hold = false; aim(b.x - me.x, b.y - me.y); }
+    } else if (p.kind === "arm" || p.kind === "throw") {
+      const b = p.b || me.line;
+      if (me.line && me.line.kind === "stone") {
+        input.hold = true;
+        const d = far(foe), heat = warmth(me.wound, R, me.k.most), [x, y] = lead(foe, me.line, [300, 520, 700, 880][Math.max(1, heat)]);
+        aim(x, y); me.aim[0] = input.x; me.aim[1] = input.y;
+        const go = release(me, R, null), range = [0, 280, 470, 720][heat] + me.r, held = match.time - me.latchedAt;
+        const catching = foe.k && !foe.line && rnd() < skill * .3 && held < 2;
+        if (heat && d < range && !catching && (heat >= p.heat || d < 130 || me.caught) && (go.how === "clean" || rnd() > .35 + skill * .5 || held > 2.5)) { input.hold = false; breathe(); }
+        else if (held > 2.8) { input.hold = false; breathe(); }
+      } else if (me.line) input.hold = false;
+      else if (!b || b.gone) plan = null;
+      else if (far(b) < reach * .9 + b.r) { if (!grab(b) && !me.hold && rnd() < .25) plan = null; }
+      else { input.hold = false; aim(b.x - me.x, b.y - me.y); }
+    } else if (p.kind === "comet") {
+      if (me.line === p.b) { const [x, y] = lead(foe, me, 620); if (fling(x, y, Math.min(2, p.heat))) breathe(); }
+      else if (me.line) input.hold = false;
+      else if (far(p.b) < reach + p.b.r) { if (!grab(p.b) && !me.hold && rnd() < .3) plan = null; } else { input.hold = false; aim(p.b.x - me.x, p.b.y - me.y); }
+    } else if (p.kind === "shove") {
+      input.hold = false; const d = far(foe), [x, y] = lead(foe, me, 560); aim(x, y);
+      if (d < 150 + 50 * skill && match.time - me.burstAt > (me.k.rest || R.burstRest)) { input.burst = true; breathe(); }
+      else if (match.time - p.at > .9) plan = null;
+    } else if (p.kind === "wrestle") {
+      if (me.line === foe) {
+        input.hold = true; const h = home(), heat = warmth(me.wound, R, me.k.most);
+        // Throw them at a rival, a coral, or the dark: whichever is close.
+        let best = null, near = 420; for (const b of match.bodies) if (!b.gone && b !== me && b !== foe && (b.kind === "coral" || b.kind === "jelly")) { const d = len(b.x - foe.x, b.y - foe.y); if (d < near) { near = d; best = b; } }
+        const d = len(foe.x - h.x, foe.y - h.y) || 1; if (best) aim(best.x - me.x, best.y - me.y); else aim((foe.x - h.x) / d * 300, (foe.y - h.y) / d * 300);
+        if (heat >= Math.min(2, p.heat || 1) || match.time - me.latchedAt > 1.2) { input.hold = false; breathe(); }
+      } else if (!grab(foe) && !me.hold) plan = null;
+    }
+  }
+  // Catching is a reflex, not a plan. One look, one answer, timed by hand.
+  function reflex() {
+    const hot = me.line || me.dazedUntil > match.time ? null : match.incoming(me, .62);
+    if (!hot) { if (answer && match.time > answer.until) answer = seen = null; return false; }
+    if (hot.body !== seen) {
+      seen = hot.body; const r = rnd(), able = hot.in > .1 + .12 * (1 - skill);
+      const how = !able ? "none" : r < .05 + .62 * skill ** 1.3 ? "catch" : r < .3 + .6 * skill ? "dash" : "none";
+      answer = { how, at: match.time + Math.max(0, hot.in - (how === "catch" ? .15 : .3)) + bell() * (.02 + .2 * (1 - skill)), until: match.time + 1 };
+    }
+    if (!answer || answer.how === "none" || match.time < answer.at) { if (answer?.how === "catch") input.hold = false; return answer?.how === "catch"; }
+    if (answer.how === "catch") { if (me.hold) { input.hold = false; return true; } input.hold = true; plan = null; next = match.time + .12; }
+    else { const b = hot.body, side = (me.x - b.x) * b.vy - (me.y - b.y) * b.vx < 0 ? 1 : -1; input.x = -b.vy * side; input.y = b.vx * side; input.burst = true; next = match.time + .25; }
+    answer = { how: "none", until: match.time + .5 }; return true;
   }
   return {
-    style, skill, get doing() { return plan?.kind || "none"; },
+    style, skill, get doing() { return plan?.kind || "none"; }, get foe() { return plan?.foe ?? null; },
     think() {
       input.burst = false;
-      if (me.out || match.time < next) return input;
-      next = match.time + slow * (.7 + rnd() * .6) * (me.line ? .5 : 1);
-      decide(); consider();
-      return input;
+      if (me.out) { care?.on.delete(slot); return input; }
+      if (reflex() || match.time < next) return input;
+      next = match.time + slow * (.7 + rnd() * .6) * (me.line ? .35 : 1);
+      decide(); return input;
     },
   };
 }
-export function fillRivals(match, { seed = 1, human = -1, level = .5, spread = .3 } = {}) {
+export function fillRivals(match, { seed = 1, human = -1, level = .5, spread = .3, guests = null } = {}) {
   const rnd = random(seed ^ 0x9e3779b9), names = Object.keys(STYLES);
-  return match.jellies.map((_, slot) => slot === human ? null : createRival(match, slot, {
-    style: names[Math.floor(rnd() * names.length)], skill: Math.max(0, Math.min(1, level + (rnd() - .5) * 2 * spread)), seed }));
+  const care = human < 0 ? null : { slot: human, on: new Set(), most: () => match.alive <= 3 ? 3 : level < .25 ? 1 : 2 };
+  return match.jellies.map((_, slot) => slot === human ? null : createRival(match, slot, { seed, care,
+    style: guests?.[slot]?.style || names[Math.floor(rnd() * names.length)], skill: guests?.[slot]?.skill ?? Math.max(0, Math.min(1, level + (rnd() - .5) * 2 * spread)) }));
 }
