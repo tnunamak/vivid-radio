@@ -3272,7 +3272,7 @@ window.jamAnswer?.install({
 <script src="/pilot.js?v=75"></script>
 <script src="/tides.js?v=78"></script>
 <script src="/contact-light.js?v=80"></script>
-<script src="/voyage.js?v=85"></script>
+<script src="/voyage.js?v=86"></script>
 <script src="/jellyfish.js?v=80"></script>
 <script src="/look.js?v=55"></script>
 <script src="/chase.js?v=75"></script>
@@ -3282,7 +3282,7 @@ window.jamAnswer?.install({
 <script src="/orchard.js?v=53"></script>
 <link rel="modulepreload" href="/hand.js?v=55">
 <script src="/relay-school.js?v=82"></script>
-<script src="/world.js?v=85"></script>
+<script src="/world.js?v=86"></script>
 <script>
 async function startWorld(host) {
   if (new URLSearchParams(location.search).get("world") === "orchard") {
@@ -3315,9 +3315,9 @@ async function startWorld(host) {
       if (opening || game?.open) return;
       opening = true;
       try {
-        game ??= (await import("/last-light/game.mjs?v=3")).createLastLight({
+        game ??= (await import("/last-light/game.mjs?v=4")).createLastLight({
           storage: (() => { try { return window.localStorage; } catch { return null; } })(), effects: effectsContext, volume: () => audio.muted ? 0 : audio.volume,
-          pulse: () => rig?.lowPulse?.() ?? 0,
+          pulse: () => rig?.lowPulse?.() ?? 0, lift: () => rig?.lift?.() ?? null,
           onClose: () => window.dispatchEvent(new Event("jam:world-wake")),
         });
         await game.show();

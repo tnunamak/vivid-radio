@@ -33,7 +33,8 @@ export function createPupil(lesson, seed = 1) {
       } else if (lesson.step === 4) {
         if (me.line?.kind === "coral") { if (warmth(me.wound, match.R) && rnd() < .5) input.hold = false; }
         else if (me.line) input.hold = false; else { const b = near("coral"); to(b); input.hold = !input.hold && lit("coral"); }
-      } else { input.hold = false; const foe = near("jelly"); to(foe, .1); if (len(foe.x - me.x, foe.y - me.y) < 190) input.burst = true; }
+      } else if (lesson.step === 6) { input.hold = false; const g = near("pod"); if (g) to(g); }
+      else { input.hold = false; const foe = near("jelly"); to(foe, .1); if (len(foe.x - me.x, foe.y - me.y) < 190) input.burst = true; }
       return input;
     },
   };

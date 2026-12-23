@@ -12,17 +12,19 @@ const plain = all.flatMap((a, i) => all.slice(i + 1).map(b => [a, b])).filter(p 
 if (!isMainThread && workerData?.gifts) {
   const { from, to, pairs } = workerData, rows = [];
   for (let i = from; i < to; i++) {
-    const rnd = random(i * 31 + 7), shift = Math.floor(rnd() * 24);
+    const rnd = random(i * 31 + 7), seats = Array.from({ length: 24 }, (_, s) => s);
+    // Shuffled every match, or a gift would always meet the same neighbours first.
+    for (let a = 23; a > 0; a--) { const b = Math.floor(rnd() * (a + 1)); [seats[a], seats[b]] = [seats[b], seats[a]]; }
     const cast = Array.from({ length: 24 }, (_, s) => {
-      const at = (s + shift) % 24, gifts = pairs ? at < named.length ? named[at] : plain[Math.floor(rnd() * plain.length)] : at < all.length ? [all[at]] : [];
+      const at = seats[s], gifts = pairs ? at < named.length ? named[at] : plain[Math.floor(rnd() * plain.length)] : at < all.length ? [all[at]] : [];
       return { style: names[Math.floor(rnd() * names.length)], skill: .6, gifts };
     });
     const r = play(9000 + i, cast, { blooms: 0, bloomsEach: 0 });
-    cast.forEach((c, s) => rows.push([pairs && (s + shift) % 24 >= named.length ? "no pair" : c.gifts.join("+") || "none", r.places[s], +(r.winner === s)]));
+    cast.forEach((c, s) => rows.push([pairs && seats[s] >= named.length ? "no pair" : c.gifts.join("+") || "none", r.places[s], +(r.winner === s)]));
   }
   parentPort.postMessage(rows);
 } else if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const n = +process.argv[2] || 120, pairs = process.argv[3] === "pairs", threads = 5, size = Math.ceil(n / threads);
+  const n = +process.argv[2] || 120, pairs = process.argv[3] === "pairs", threads = 10, size = Math.ceil(n / threads);
   const rows = (await Promise.all(Array.from({ length: threads }, (_, t) => new Promise((ok, no) => {
     const w = new Worker(fileURLToPath(import.meta.url), { workerData: { gifts: true, pairs, from: t * size, to: (t + 1) * size } });
     w.on("message", ok); w.on("error", no);

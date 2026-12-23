@@ -100,6 +100,8 @@ One word for one idea. Each word links to the code that defines it. When the cod
 | Gift | A change to one moment of play in Last Light. Three grow together in a bloom, and you take one. | [`GIFTS`](../public/last-light/gifts.mjs) |
 | Heat | How long something has been whirled in Last Light: cold, warm, hot, white hot. It sets speed and harm. | [`warmth`](../public/last-light/rules.mjs) |
 | Pair | Two gifts that add a third effect when one jelly holds both. | [`PAIRS`](../public/last-light/gifts.mjs) |
+| Cue | The word beside your jelly in Last Light that names the next move while it can be made. | [`cue`](../public/last-light/teach.mjs) |
+| Swell | Five seconds in Last Light, set off by a lift in the song, when whirls heat faster. | [`createMatch`](../public/last-light/rules.mjs) |
 | Rival | A jelly in Last Light played by the computer. It sees and reacts like a player and gets no extra light. | [`createRival`](../public/last-light/rivals.mjs) |
 | Migration | Ribbons of animals that cross the world and part around a pilot. | [`createMigration`](../public/migration.js) |
 | Composition | A plan for a scene made before it is drawn: one focus, a witness of scale, light, shadow and empty space. | [`compose`](../world/composition.mts) |

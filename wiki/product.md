@@ -42,17 +42,23 @@ You learn it by doing it. A first swim asks for one act at a time and moves on w
 - **Press** just before something hot arrives and you catch it. Let go and it goes back, faster each time.
 - **Tap** to dash. A dash costs a little light. It dodges, slips you off a rival's line and knocks a rival loose.
 
+Every hand you bring works, and you never choose a scheme. A mouse or one thumb swims where it points. Keys with a mouse, or two sticks, swim one way and throw another. Empty hands turn quickly, and carrying something makes you slow to turn.
+
+Beside your jelly, a word names the next move just as it works, until you have made that move a few times. Your first few catches come in slow motion. **How to play** has all of it on one page.
+
 One rule explains every danger: what glows hot hurts, and nothing else does. The three answers beat each other. A dash beats a wind-up, a catch beats a dash, and full hands cannot catch. Your light is your health, your weight and your reach in the dark at once.
 
 Gifts grow three together. You read what each does as you come close, take one, and the others close. You can carry three. Some two gifts make a third thing together, and the bloom says so before you choose. The dotted ring shows the next safe water before the dark moves, so there is always a choice between one more fight and a better place. No two seas have the same shape for long.
 
 A match opens with one named neighbour winding up to throw at you. The others wait for that throw, and hits start soft and reach full weight in twenty seconds, so nobody starts in an empty sea or goes out before they have played.
 
+When the song lifts, everything heats up faster for five seconds, for everyone. The sea gathers before it comes. The daily sea leaves this out, because its sea is the same for all. Once your rivals have grown, one of them may read you: it says which habit it has noticed, and stops falling for it.
+
 The last stretch is charged: every hit takes more, and nobody is left a last flicker. So a match ends with a throw and not with the clock. If you win, the dark runs.
 
 Four rivals of your own give you something to beat long before the end. Whoever put you out comes back next time. When it ends, one line says why, one says what to try, and **Play again** starts at once. Rivals grow a little better after a good match and a little easier after a poor one, and the page shows their level. The **daily sea** is the same for everyone until midnight, and its result can be shared. Feats and pairs open new glows and never any power.
 
-The song never stops, and the game makes no sound that covers it.
+The song moves the game, and the game never moves the song. It never stops, and the game makes no sound that covers it.
 
 Use the [rules for making the game](principles.md#build-the-rule-first) to judge a change. Look for a decision the player can see, a skill they can practice and a way to test both with a new player.
 

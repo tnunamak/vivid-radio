@@ -14,7 +14,7 @@ export function play(seed, cast, rules = {}) {
   while (!match.winner && match.time < 400) {
     const inputs = rivals.map(r => r.think());
     for (const e of match.step(inputs)) {
-      add(kinds, e.kind);
+      add(kinds, e.graze ? "graze" : e.kind);
       if (e.kind === "hit") { add(hits, e.with); if (e.by >= 0) gave[e.by] += e.lost; }
       if (e.kind === "grab") { add(grabs, e.on); if (e.on === "jelly") held[match.bodies.find(b => b.id === e.target).slot]++; }
       if (e.kind === "release" && e.why === "chose" && e.on !== "pod" && e.on !== "pearl") { add(aims, e.how); add(heats, e.on + e.heat); }

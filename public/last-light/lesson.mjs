@@ -1,13 +1,14 @@
 // The first swim. Each step asks for one act and moves on when the act happens,
 // never when a text has been read. It runs on the real rules in a small sea.
-import { createMatch, warmth } from "./rules.mjs?v=3";
+import { createMatch, warmth } from "./rules.mjs?v=4";
 
 const SAFE = { players: 4, radius: 900, corals: 14, stones: 14, motes: 90, reef: "open", blooms: 0, bloomsEach: 0, pearls: [], start: 70,
   tides: [[1e9, 1, 1]], drain: 0, tired: 5 };
 
-const words = {
+export const words = {
   mouse: { swim: "Point where you want to swim.", hold: "Hold the button", go: "let go", press: "Press", dash: "Click once to dash" },
   touch: { swim: "Put a thumb down and push.", hold: "Hold with your other thumb", go: "let go", press: "Press", dash: "Tap once to dash" },
+  both: { swim: "Swim with W A S D. Point with the mouse.", hold: "Hold the button", go: "let go", press: "Press", dash: "Press Shift to dash" },
   keys: { swim: "Swim with the arrow keys.", hold: "Hold Space", go: "let go", press: "Press Space", dash: "Press Shift to dash" },
   pad: { swim: "Swim with the stick.", hold: "Hold A", go: "let go", press: "Press A", dash: "Press B to dash" },
 };
@@ -23,7 +24,7 @@ export function createLesson(seed = 5) {
     if (Math.min(room, 110) > best) { best = Math.min(room, 110); me.x = x; me.y = y; }
   }
   const partner = match.jellies[1];
-  let step = 0, since = 0, eaten = 0, done = false, struck = 0, caught = 0, returned = 0, flown = 0, dazed = 0, hot = 0;
+  let step = 0, since = 0, eaten = 0, done = false, struck = 0, caught = 0, returned = 0, flown = 0, dazed = 0, hot = 0, given = 0;
   const steps = [
     { say: k => words[k].swim + " Eat the small lights.", met: () => eaten >= 4 },
     { say: k => words[k].hold + " to grab a stone. Watch it heat up.", met: () => hot >= 2, slow: "Swim close to a stone. When it lights up, grab it and keep holding." },
@@ -31,6 +32,7 @@ export function createLesson(seed = 5) {
     { say: k => words[k].press + " as the ring turns blue to catch it. Let go to send it back.", met: () => returned > 0, slow: "Wait for the ring to turn blue, then press. Let go to send it back." },
     { say: k => words[k].hold + " on a coral, then " + words[k].go + " to fly.", met: () => flown > 0, slow: "Swim close to a coral and hold. Let go when you are swinging the way you point." },
     { say: k => words[k].dash + " into a jelly. It drops what it holds.", met: () => dazed > 0, slow: "A dash costs a little light. It knocks a rival loose, or gets you out of the way." },
+    { say: () => "Green rings are gifts. Read them, then swim into one.", met: () => given > 0, slow: "A gift changes how you play for the whole match. Take one of the three." },
   ];
   const near = (from, kind, not) => match.bodies.filter(b => b.kind === kind && b !== not && !b.gone && !b.holder).sort((a, b) => len(a.x - from.x, a.y - from.y) - len(b.x - from.x, b.y - from.y))[0];
   // The others drift. One of them throws, slowly and plainly, when it is time to catch.
@@ -52,11 +54,16 @@ export function createLesson(seed = 5) {
   }
   const others = match.jellies.map((j, i) => j === me ? null : { think() {
     if (step === 3 && j === partner) return throwing();
+    // Nobody takes your first gift from under you.
+    if (step === 6) { const x = me.x - j.x, y = me.y - j.y, d = len(x, y) || 1, go = d < 620 ? -300 : 0; return { x: x / d * go, y: y / d * go, hold: false, burst: false }; }
     const x = me.x - j.x, y = me.y - j.y, d = len(x, y) || 1, want = step === 5 || step === 2 ? 210 + i * 30 : 340 + i * 40, go = d > want + 40 ? 130 : 0;
     return { x: x / d * go, y: y / d * go, hold: false, burst: false };
   } });
+  function grow() { const { tide } = match, d = len(tide.x - me.x, tide.y - me.y) || 1; match.bloom(me.x + (tide.x - me.x) / d * 270, me.y + (tide.y - me.y) / d * 270); }
   return {
     match, others,
+    // The only moves worth naming just now. Anything else on the screen would talk over it.
+    get only() { return [[], ["grab", "throw"], ["grab", "throw"], ["catch"], ["fly"], ["dash", "wrestle"], []][step] || []; },
     get step() { return step; }, get steps() { return steps.length; }, get done() { return done; },
     // The first thing to catch comes in slowly.
     get slow() { return step === 3 && !me.line && match.incoming(me, .55) ? .4 : 1; },
@@ -70,15 +77,19 @@ export function createLesson(seed = 5) {
         if (e.kind === "catch" && e.slot === 0) caught++;
         if (e.kind === "release" && e.slot === 0 && e.caught && e.heat) returned++;
         if (e.kind === "hit" && e.by === 0) struck++;
+        if (e.kind === "gift" && e.slot === 0) given++;
         if (e.kind === "daze" && e.by === 0) dazed++;
         if (e.kind === "release" && e.slot === 0 && e.on === "coral" && e.why === "chose" && e.heat) flown++;
       }
       hot = me.line && me.line.kind !== "coral" ? Math.max(hot, warmth(me.wound, R, me.k.most)) : 0;
       // Nobody can fail here, and nobody goes dark.
       for (const j of match.jellies) if (j.light < 45) j.light = 45;
+      if (step === steps.length - 1 && !given && !match.bodies.some(b => b.kind === "pod" && !b.gone)) grow();
       if (!steps[step].met()) return false;
       step++; since = 0; wait = 30; struck = caught = returned = flown = dazed = 0;
       done = step >= steps.length;
+      // The last thing to learn grows where you are already heading.
+      if (step === steps.length - 1) grow();
       return true;
     },
   };

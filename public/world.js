@@ -1408,6 +1408,12 @@ async function mountWorld(player, host = {}) {
       const low=live?.reading(sounding,audio.currentTime,frameReadingOut)?.low;
       return low?.since>=0 ? Math.exp(-6*low.since) : 0;
     },
+    // How long since the song last lifted, and how long until it lifts again.
+    lift(){
+      if(audio.paused||!frameReadingOut||sounding!==currentTrack()?.id)return null;
+      const lift=live?.reading(sounding,audio.currentTime,frameReadingOut)?.lift;
+      return lift?{since:lift.since,until:lift.until}:null;
+    },
     relayReady:()=>!!passing&&worldFrames>0&&!lost&&!motion.matches&&canvas.isConnected&&!canvas.hidden,
     relayScore:()=>relaySource?.read()??null,
     relay:()=>passing&&relaySource.read()?.sheet.recording===passing.recording()?passing.visible():null,

@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createMatch, REEFS, loss, pace, warmth, RULES, STEP } from "./public/last-light/rules.mjs";
+import { createMatch, REEFS, loss, pace, release, warmth, RULES, STEP } from "./public/last-light/rules.mjs";
 import { createRival, fillRivals, STYLES } from "./public/last-light/rivals.mjs";
 import { GIFTS, ICONS, PAIRS, bend, makes, pairsOf } from "./public/last-light/gifts.mjs";
 import { CAST, HABIT, invite } from "./public/last-light/cast.mjs";
 import { FEATS, GLOWS, createFeats } from "./public/last-light/feats.mjs";
-import { createLesson } from "./public/last-light/lesson.mjs";
+import { createLesson, words as WORDS } from "./public/last-light/lesson.mjs";
+import { cue, learned, ENOUGH, RULEBOOK } from "./public/last-light/teach.mjs";
 import { createRecord, cause, advice, ordinal, nextGoal, today, story } from "./public/last-light/record.mjs";
 import { lead } from "./scripts/last-light/pupil.mjs";
 import { play, run } from "./scripts/last-light/arena.mjs";
@@ -50,7 +51,7 @@ test("nobody waits long for something to happen, and nobody is hit without a bre
   assert.ok(gaps[Math.floor(gaps.length * .9)] < 9, "nine in ten gaps under " + gaps[Math.floor(gaps.length * .9)]);
   assert.ok(first[first.length >> 1] > 4 && first[first.length >> 1] < 16, "first fight at " + first[first.length >> 1]);
   const hits = matches.reduce((s, m) => s + m.kinds.hit, 0), lived = matches.reduce((s, m) => s + m.lived.reduce((a, b) => a + b, 0), 0) / 60;
-  assert.ok(hits / lived < 9, hits / lived + " hits a minute");
+  const grazes = matches.reduce((s, m) => s + (m.kinds.graze || 0), 0); assert.ok(hits / lived < 9, hits / lived + " hits a minute"); assert.ok(grazes / lived < 3, grazes / lived + " grazes a minute");
 });
 
 test("a match is won by a hit, not by waiting for the dark", () => {
@@ -293,4 +294,136 @@ test("one neighbour opens on you, and the others wait for it", () => {
     if (at !== null) { met++; soon.push(at); } assert.equal(other, 0, "nobody else grabs you before the opening throw");
   }
   assert.ok(met >= 10, "an opening throw comes in most seas, " + met + " of 12"); soon.sort((a, b) => a - b); assert.ok(soon[soon.length >> 1] < 7, "and it comes soon");
+});
+
+// Every promise on a gift is played out, not read from the table it is written in.
+// Splinter once put out its own pieces for a whole release while its numbers looked right.
+const PLAYED = (() => {
+  const sea = (gifts, players = 3, stones = 1) => { const w = water(players, stones, { young: 1 }), a = w.m.jellies[0]; w.m.bodies.filter(b => b.kind === "coral").forEach((c, i) => at(c, -2400, -2000 + i * 300)); w.m.jellies.forEach((j, i) => at(j, i ? 5000 + i * 900 : 0, 0)); a.gifts = [...gifts]; a.k = bend(gifts); return w; };
+  // Whirl a stone and throw it along (x, y). Watch what follows.
+  const toss = (gifts, { foes = [[330, 0]], x = foes[0]?.[0] ?? 600, y = foes[0]?.[1] ?? 0, held = 75, after = 90, then = () => null, players = 3 } = {}) => {
+    const { m, stones: [s] } = sea(gifts, Math.max(players, foes.length + 1)), [a] = m.jellies, seen = []; at(s, 70, 0); a.assist = 0;
+    foes.forEach(([fx, fy], i) => at(m.jellies[i + 1], fx, fy)); let burns = 0, near = 1e9;
+    let gone = 0; const to = () => [x - a.x, y - a.y];
+    for (let i = 0; i < 400 && (!gone || i < gone + after); i++) {
+      if (!gone) at(a, 0, 0);
+      if (!gone && i >= held && release(a, m.R).how === "clean") gone = i;
+      const e = m.step([gone ? then(m, i - gone, a, s) || (i === gone ? open(...to()) : open(0, 0)) : hold(...(i < 5 ? [70, 0] : to()))]); seen.push(...e.map(v => ({ ...v, at: i })));
+      burns = Math.max(burns, m.burns.length); if (gone && i > gone + 30) near = Math.min(near, Math.hypot(s.x - a.x, s.y - a.y));
+    }
+    return { m, a, s, seen, burns, near, hits: seen.filter(e => e.kind === "hit" && e.by === 0 && !e.graze) };
+  };
+  // A rival's stone comes straight at you.
+  const meet = (gifts, act, { light = 60, steps = 60, speed = 800 } = {}) => {
+    const { m, stones: [s] } = sea(gifts, 3), [a] = m.jellies, seen = []; a.light = light; at(s, 330, 0); s.vx = -speed; s.hot = true; s.by = 1; s.heat = 1;
+    for (let i = 0; i < steps; i++) seen.push(...m.step([act(m, i, a, s)]).map(v => ({ ...v, at: i }))); return { m, a, s, seen, hits: seen.filter(e => e.kind === "hit" && e.slot === 0) };
+  };
+  const still = () => open(0, 0), dash = (x, y = 0) => ({ x, y, hold: false, burst: true });
+  return { sea, toss, meet, still, dash };
+})();
+const KEPT = {
+  longarm: ({ sea }, g) => { const { m, stones: [s] } = sea(g); at(s, 440, 0); m.step([hold(440, 0)]); return !!m.jellies[0].line; },
+  quick: ({ sea }, g) => { const { m, stones: [s] } = sea(g); at(s, 70, 0); for (let i = 0; i < 32; i++) m.step([hold(70, 0)]); return warmth(m.jellies[0].wound, m.R, m.jellies[0].k.most) === 2; },
+  splinter: ({ toss }, g) => new Set(toss(g, { foes: [[520, 0], [520, 95], [520, -95]] }).hits.map(h => h.slot)).size >= 2,
+  seeker: ({ toss }, g) => toss(g, { foes: [[420, 130]], y: 0 }).hits.length > 0,
+  return: ({ toss }, g) => toss(g, { foes: [], after: 130 }).near < 60,
+  arc: ({ toss }, g) => new Set(toss(g, { foes: [[330, 0], [420, 260]] }).hits.map(h => h.slot)).size === 2,
+  thirst: ({ toss }, g) => { const r = toss(g), h = r.hits[0]; return !!h && r.seen.find(e => e.kind === "steal").light > h.lost * .55; },
+  comet: ({ toss }, g) => toss(g, { foes: [] }).burns > 3,
+  mirror: ({ meet }, g) => { const r = meet(g, (m, i, a) => (m.incoming(a, .5) ? hold(300, 0) : open(300, 0)), { steps: 60 }); return r.seen.some(e => e.kind === "catch") && r.a.light > 65; },
+  ripple: ({ meet, dash }, g) => { const r = meet(g, (m, i) => i === 8 ? dash(0, 300) : open(0, 0), { steps: 30 }); return r.s.by === 0 && r.s.vx > 0; },
+  ghost: ({ meet, dash, sea }, g) => { const r = meet(g, (m, i, a) => { const h = m.incoming(a, .16); return h ? dash(300) : open(0, 0); }, { steps: 45 }); const { m } = sea(g), [a, b] = m.jellies; at(b, 80, 0); let stunned = false; for (let i = 0; i < 20; i++) { m.step([i ? open(300, 0) : dash(300)]); stunned ||= b.dazedUntil > m.time; } return !r.hits.length && stunned && a.x > b.x; },
+  moon: ({ meet, still }, g) => { const r = meet(g, still); return !r.hits.length && r.seen.some(e => e.kind === "moon"); },
+  feather: ({ sea, dash }, g) => { const { m } = sea(g), [a] = m.jellies; m.step([dash(300)]); for (let i = 0; i < 60; i++) m.step([open(300, 0)]); return a.light >= 60; },
+  lantern: ({ sea }, g) => { const { m } = sea(g), [a] = m.jellies, was = a.light; m.motes.push({ x: 105, y: 0, vx: 0, vy: 0, light: 5, at: 0, id: 1 }); for (let i = 0; i < 90; i++) m.step([open(0, 0)]); return a.light > was; },
+  ember: ({ meet, still }, g) => { const r = meet(g, still, { light: 1 }); return !r.a.out && r.seen.some(e => e.kind === "ember"); },
+  storm: ({ toss }, g) => { const r = toss(g, { foes: [[560, 100], [640, 330]], y: 0 }); return r.seen.some(e => e.kind === "arc"); },
+  swarm: ({ toss }, g) => new Set(toss(g, { foes: [[480, 0], [540, 190], [540, -190]] }).hits.map(h => h.slot)).size === 3,
+  firework: ({ toss }, g) => { const r = toss(g, { foes: [], after: 24 }), ys = r.m.burns.map(b => b.y); return Math.max(...ys) - Math.min(...ys) > 60; },
+  juggler: ({ toss }, g) => { const r = toss(g, { foes: [], held: 24, after: 130, then: (m, i, a) => i > 20 && m.incoming(a, .3) ? hold(600, 0) : null }); return r.seen.some(e => e.kind === "catch" && e.speed >= 930); },
+  echo: ({ toss }, g) => { const r = toss(g, { foes: [], after: 130, then: (m, i, a) => i > 20 && (m.incoming(a, .3)?.in ?? 0) > .2 ? hold(600, 0) : null }); return r.seen.some(e => e.kind === "catch" && e.sharp); },
+  hunter: ({ sea }, g) => { const { m, stones: [s] } = sea(g), [a, b, c] = m.jellies; at(b, 450, 0); at(c, 700, 160); a.assist = 0; at(s, 330, 0); Object.assign(s, { vx: -800, hot: true, by: 1, heat: 1 }); let got = false; const hit = new Set(); for (let i = 0; i < 150; i++) for (const v of m.step([!got && m.incoming(a, .3) ? hold(600, 0) : open(600, 0)])) { if (v.kind === "catch") got = true; if (v.kind === "hit" && v.by === 0) hit.add(v.slot); } return hit.size === 2; },
+  chain: ({ toss }, g) => new Set(toss(g, { foes: [[330, 0], [420, 260], [420, 600]] }).hits.map(h => h.slot)).size === 3,
+  meteor: ({ sea }, g) => { const { m } = sea(g), [a] = m.jellies, c = m.bodies.find(b => b.kind === "coral") || null; if (!c) return null; at(c, 120, 0); for (let i = 0; i < 90; i++) m.step([i < 70 ? hold(120, 0) : open(0, -600)]); return m.burns.length > 3; },
+  whip: ({ sea }, g) => { const { m, stones: [s] } = sea(g); at(s, 90, 0); m.step([hold(90, 0)]); m.step([hold(90, 0)]); return warmth(m.jellies[0].wound, m.R, 3) >= 1; },
+  harpoon: ({ sea }, g) => { const { m } = sea(g), [a, b] = m.jellies; at(b, 120, 0); b.dazedUntil = 9; m.step([hold(120, 0)]); for (let i = 0; i < 60 * 2.4; i++) m.step([hold(120, 0)]); return a.line === b; },
+  bulwark: ({ meet, still }, g) => meet(g, still).a.light > 60,
+  eclipse: ({ meet, still }, g) => meet(g, still).seen.some(e => e.kind === "ripple"),
+  vampire: ({ sea, dash }, g) => { const { m } = sea(g), [a, b] = m.jellies; at(b, 80, 0); const was = a.light; for (let i = 0; i < 20; i++) m.step([i ? open(300, 0) : dash(300)]); return b.light < 60 && a.light > was - 4; },
+  harvest: ({ toss }, g) => { const r = toss(g, { after: 200, then: (m, i) => i ? open(-300, 0) : null }); return r.a.light > 60 + r.hits[0]?.lost * .8; },
+  slip: ({ sea, dash }, g) => { const { m } = sea(g); let n = 0; for (let i = 0; i < 24; i++) n += m.step([i % 2 ? open(300, 0) : dash(300)]).filter(e => e.kind === "burst").length; return n >= 2; },
+  phoenix: ({ meet, still }, g) => meet(g, still, { light: 1 }).a.light >= 40,
+};
+test("every gift and every pair does what its words say, and play without it does not", () => {
+  const wrong = [];
+  for (const id of [...Object.keys(GIFTS), ...Object.keys(PAIRS)]) {
+    const gifts = PAIRS[id]?.of || [id], fewer = PAIRS[id] ? PAIRS[id].of.map(g => [g]) : [[]];
+    if (!KEPT[id](PLAYED, gifts)) wrong.push(id + " does not do it"); for (const f of fewer) if (KEPT[id](PLAYED, f)) wrong.push(id + " needs nothing but " + (f[0] || "bare hands"));
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test("holding on takes the first thing in reach, once, and a blink too soon still catches", () => {
+  const { m, stones: [s, t] } = water(2, 2), [a] = m.jellies; at(a, 0, 0); at(s, 700, 0); at(t, 700, 60);
+  let grabs = 0, i = 0; for (; i < 400 && !a.line; i++) grabs += m.step([hold(700, 0)]).filter(e => e.kind === "grab").length;
+  assert.ok(a.line, "swam up to it with the button already down"); for (let k = 0; k < 60 * 6; k++) grabs += m.step([hold(700, 0)]).filter(e => e.kind === "grab").length;
+  assert.equal(grabs, 1, "and the hand must open before it closes again");
+  for (const [soon, wins] of [[.42, true], [.6, false]]) {
+    const w = water(2, 1), [b] = w.m.jellies, r = w.stones[0]; at(b, 0, 0); thrownAt(w.m, r, 1, 520, 0, -800, 0); let pressed = false, got = null;
+    for (let k = 0; k < 90; k++) { const h = w.m.incoming(b, 1); pressed ||= !!h && h.in < soon; for (const e of w.m.step([pressed ? hold(0, 0) : open(0, 0)])) if (e.slot === 0 && (e.kind === "catch" || e.kind === "hit")) got ||= e; }
+    assert.equal(got?.kind === "catch", wins, "pressed " + soon + " s before"); if (wins) assert.equal(got.sharp, false, "but it is never a perfect one");
+  }
+});
+test("keys and a mouse, or two sticks, swim one way and throw another", async t => {
+  const on = {}, win = {}, was = { matchMedia: globalThis.matchMedia, addEventListener: globalThis.addEventListener, document: globalThis.document };
+  globalThis.matchMedia = () => ({ matches: false }); globalThis.addEventListener = (n, f) => { win[n] = f; }; globalThis.document = { activeElement: null }; t.after(() => Object.assign(globalThis, was));
+  const { createHands } = await import("./public/last-light/hands.mjs"), el = { clientWidth: 1000, addEventListener: (n, f) => { on[n] = f; }, getBoundingClientRect: () => ({ left: 0, top: 0 }) }; let pads = [];
+  const hands = createHands(el, { place: () => [500, 400], pads: () => pads }), move = (x, y, timeStamp) => on.pointermove({ pointerType: "mouse", clientX: x, clientY: y, movementX: 1, movementY: 0, timeStamp }), key = (code, timeStamp, n = "keydown") => win[n]({ code, timeStamp, preventDefault() {} });
+  move(800, 400, 0); let i = hands.read(); assert.deepEqual([i.x, i.y, i.sx], [300, 0, undefined], "a mouse alone swims where it points");
+  key("KeyA", 100); i = hands.read(); assert.deepEqual([hands.kind, i.x, i.sx, i.sy], ["both", 300, -420, 0]);
+  for (let k = 0; k < 20; k++) { move(800 + k, 400, 120 + k); assert.equal(hands.read().sx, -420, "a moving mouse never takes the keys away"); }
+  key("KeyA", 200, "keyup"); i = hands.read(); assert.deepEqual([i.sx, i.sy], [0, 0], "let go of the keys and you coast");
+  move(200, 400, 9000); i = hands.read(); assert.deepEqual([hands.kind, i.sx], ["mouse", undefined], "leave the keys and the mouse swims again");
+  pads = [{ connected: true, axes: [-1, 0, 0, 1], buttons: [] }]; i = hands.read(); assert.deepEqual([i.x, i.y, i.sx, i.sy], [0, 420, -420, 0]);
+  const { m, stones: [s] } = water(2, 1), [a] = m.jellies; at(a, 0, 0); at(s, 60, 0); let e;
+  for (let k = 0; k < 120 && !e; k++) e = m.step([{ x: k < 5 ? 60 : 0, y: k < 5 ? 0 : -400, sx: -400, sy: 0, hold: k < 70, burst: false }]).find(v => v.kind === "release");
+  assert.ok(a.vx < -80 && s.vy < -300, "it swam left and threw up");
+});
+test("a thumb that misses the button still acts, and one that pushes steers", async t => {
+  const on = {}, was = { matchMedia: globalThis.matchMedia, addEventListener: globalThis.addEventListener }; globalThis.matchMedia = () => ({ matches: true }); globalThis.addEventListener = () => {}; t.after(() => Object.assign(globalThis, was));
+  const { createHands } = await import("./public/last-light/hands.mjs"), el = { clientWidth: 390, addEventListener: (n, f) => { on[n] = f; }, getBoundingClientRect: () => ({ left: 0, top: 0 }) };
+  const hands = createHands(el, { place: () => [0, 0], pads: () => [] }), touch = (n, pointerId, x, y, timeStamp) => on["pointer" + n]({ target: el, preventDefault() {}, pointerType: "touch", pointerId, clientX: x, clientY: y, timeStamp });
+  touch("down", 1, 80, 600, 0); touch("move", 1, 130, 600, 50); assert.equal(hands.side, -1); touch("up", 1, 130, 600, 900);
+  touch("down", 2, 300, 420, 1400); assert.equal(hands.read().hold, true, "the other thumb acts though the first has lifted"); touch("up", 2, 300, 420, 1500); assert.equal(hands.read().burst, true);
+  touch("down", 3, 300, 420, 1600); touch("move", 3, 340, 420, 1650); const i = hands.read(); assert.deepEqual([i.hold, i.x > 200, hands.side], [false, true, 1], "pushed, it steers, and the button changes sides"); touch("up", 3, 340, 420, 2000);
+  touch("down", 4, 300, 420, 9000); assert.equal(hands.read().hold, false, "after a rest any touch steers");
+});
+test("each move is named when it can be made, and no longer once it is known", () => {
+  const { m, stones: [s] } = water(3, 1), [a, b] = m.jellies; at(a, 0, 0); at(b, 0, -330); at(s, 70, 0); const said = [], did = {};
+  const go = input => { const c = cue(m, a, did); if (c && c.text !== said.at(-1)) said.push(c.text); for (const e of m.step([input])) { const id = learned(e, 0); if (id) did[id] = (did[id] || 0) + 1; } return c; };
+  a.aim = [70, 0]; for (let i = 0; i < 200 && !did.throw; i++) { const c = go(hold(i < 40 ? 200 : 0, i < 40 ? 0 : -330)); if (c?.now && c.id === "throw") go(open(0, -330)); }
+  assert.deepEqual(said.slice(0, 4), ["Hold to grab", "Keep holding", "Point at a rival", "Let go"]); assert.equal(did.throw, 1);
+  at(a, 0, 0); at(b, 900, 900); a.dazedUntil = 0; thrownAt(m, s, 1, 700, 0, -800, 0); said.length = 0; for (let i = 0; i < 60 && !did.catch; i++) { const c = go(open(0, 0)); if (c?.now) go(hold(0, 0)); }
+  assert.deepEqual(said, ["Wait", "Press now"]); assert.equal(did.catch, 1, "doing what it says works");
+  const known = Object.fromEntries(["grab", "throw", "catch", "fly", "wrestle", "dash"].map(k => [k, ENOUGH])); thrownAt(m, s, 1, 200, 0, -800, 0); a.line = null; assert.equal(cue(m, a, known), null);
+  for (const w of Object.values(WORDS)) { const book = RULEBOOK(w); assert.equal(book.length, 8); for (const [, text] of book) assert.ok(text.length < 130 && !text.includes("undefined"), text); }
+});
+test("a small ring never closes on coral, and a crowded sea never stops the match", () => {
+  for (let s = 0; s < 60; s++) {
+    const m = createMatch({ seed: s, rules: { reef: ["giants", "isles", "rings"][s % 3], tides: RULES.tides.map(([, , r]) => [.05, .05, r]), blooms: 0, motes: 0 } });
+    for (let i = 0; i < 50 && !m.winner; i++) { for (const j of m.jellies) j.light = 150; m.step([]); const { to } = m.tide; if (m.tide.stage >= 3 && to.r > 0) assert.ok(m.bodies.every(b => b.kind !== "coral" || len(b.x - to.x, b.y - to.y) > b.r - 20), "seed " + s); }
+  }
+});
+test("when the song lifts everything heats faster, for everyone, and the match alone never does it", () => {
+  const heat = lift => { const { m, stones: [s, t] } = water(2, 2), [a, b] = m.jellies; at(a, 0, 0); at(s, 70, 0); at(b, 900, 0); at(t, 970, 0); if (lift) m.swell(); let said = 0; for (let i = 0; i < 60; i++) said += m.step([hold(70, 0), hold(70, 0)]).filter(e => e.kind === "swell").length; return [a.wound, b.wound, said]; };
+  const plain = heat(false), swelled = heat(true); assert.ok(swelled[0] > plain[0] * 1.5 && Math.abs(swelled[0] - swelled[1]) < 1e-9); assert.deepEqual([plain[2], swelled[2]], [0, 1]);
+  const { m } = water(2); let n = 0; for (let i = 0; i < 60 * 13; i++) { m.swell(); n += m.step([]).filter(e => e.kind === "swell").length; } assert.equal(n, 2, "never twice within twelve seconds");
+});
+test("a rival reads what you keep doing, once, and says which", () => {
+  const thrown = heat => ({ kind: "release", slot: 0, on: "stone", why: "chose", heat, caught: false }), caught = { kind: "catch", slot: 0, from: 3 };
+  for (const [events, habit] of [[[thrown(2), thrown(3), thrown(2)], "long"], [[caught, caught, caught, caught], "catch"], [[thrown(1), thrown(1), thrown(2), caught], null]]) {
+    const m = createMatch({ seed: 4 }), rivals = fillRivals(m, { seed: 4, human: 0, level: .5 }); assert.equal(rivals.read(events, [1, 2]), null, "not in the first seconds");
+    while (m.time < 25) { for (const j of m.jellies) j.light = 90; m.step([]); } at(m.jellies[1], m.jellies[0].x + 300, m.jellies[0].y);
+    const read = rivals.read([], [1, 2]); assert.equal(read?.habit ?? null, habit); if (habit) { assert.equal(read.slot, 1); assert.equal(rivals.read(events, [1, 2]), null); }
+  }
 });

@@ -1,7 +1,7 @@
 // Rivals see what a player on a wide screen sees, react late and aim imperfectly.
 // They play by the same rules with the same body. A style is a set of appetites.
-import { makes } from "./gifts.mjs?v=3";
-import { random, release, warmth, STEP } from "./rules.mjs?v=3";
+import { makes } from "./gifts.mjs?v=4";
+import { random, release, warmth, STEP } from "./rules.mjs?v=4";
 
 export const STYLES = {
   hunter:  { sling: 1.15, comet: 1,   shove: .9,  eat: .9, bloom: 1,   pearl: .8, fear: .7, patience: .5 },
@@ -24,7 +24,7 @@ export function createRival(match, slot, { style = "hunter", skill = .5, seed = 
   const home = () => { const { tide } = match; return tide.to && (tide.phase === "close" || tide.left < 8) ? tide.to : tide; };
   const inside = (x, y) => { const h = home(); return h.r - len(x - h.x, y - h.y); };
   // Nobody attacks without a pause. The better the rival, the shorter the breath.
-  const breathe = () => { if (care?.first === slot && plan?.foe?.slot === care.slot) { care.first = -1; care.until = match.time + 1.5; calmer = match.time + 10; } calm = match.time + (1.1 - .5 * skill) * (1 + rnd() * 1.6) * (.6 + want.patience * .6); plan = null; };
+  const breathe = () => { if (care?.first === slot && plan?.foe?.slot === care.slot) { care.first = -1; care.until = match.time + 1.5; calmer = match.time + 10; } calm = match.time + (1.5 - .6 * skill) * (1 + rnd() * 1.6) * (.6 + want.patience * .6); plan = null; };
   const far = b => len(b.x - me.x, b.y - me.y);
   // Where a rival will be when a throw at this speed gets there.
   function lead(foe, from, speed) {
@@ -38,6 +38,8 @@ export function createRival(match, slot, { style = "hunter", skill = .5, seed = 
     return input.hold = match.target(me) === b;
   }
   // A crowd on one player is no fun and no contest. At most a few go for you at once.
+  // The rival that has read you answers the thing you always do.
+  const reads = habit => care?.reads?.slot === slot && care.reads.habit === habit && match.time < care.reads.until;
   const opens = () => care && care.first === slot && match.time < care.until;
   const allowed = f => !care || f.slot !== care.slot || opens() || match.time >= care.until && (match.time >= calmer || me.lastHurt === f.slot) && (care.on.has(slot) || care.on.size < care.most());
 
@@ -71,6 +73,7 @@ export function createRival(match, slot, { style = "hunter", skill = .5, seed = 
       let c = null, bc = 1e9; for (const [b, dc] of corals) { const v = dc + len(b.x - f.x, b.y - f.y) * .5; if (dc < reach + b.r + 60 && dc > b.r + 30 && v < bc) { bc = v; c = b; } }
       if (c && d < 560) add((.6 + near * .6 + weak) * want.comet * edge, "comet", { b: c, foe: f });
       const busy = f.line && f.line.kind !== "coral";
+      if (reads("long") && f.slot === care.slot && f.line?.kind === "stone" && f.wound > .45 && d < 330 && me.light > 14) add(12, "shove", { foe: f });
       if (d < 260 && me.light > 14 && f.steadyUntil <= match.time) add((.2 + near * .5 + (busy ? .9 * skill : 0)) * want.shove, "shove", { foe: f });
       if (me.light < 30 && d < 380) add(near * want.fear * (1.6 - me.light / 40), "flee", { foe: f, corals });
     }
@@ -127,7 +130,7 @@ export function createRival(match, slot, { style = "hunter", skill = .5, seed = 
         const d = far(foe), heat = warmth(me.wound, R, me.k.most), [x, y] = lead(foe, me.line, [300, 520, 700, 880][Math.max(1, heat)]);
         aim(x, y); me.aim[0] = input.x; me.aim[1] = input.y;
         const go = release(me, R, null), range = [0, 280, 470, 720][heat] + me.r, held = match.time - me.latchedAt;
-        const catching = foe.k && !foe.line && rnd() < skill * .3 && held < 2;
+        const catching = foe.k && !foe.line && held < 2 && (reads("catch") && foe.slot === care.slot && foe.emptyUntil <= match.time || rnd() < skill * .3);
         if (opens() && match.time < care.from) return;
         if (heat && d < range && !catching && (heat >= p.heat || d < 130 || me.caught) && (go.how === "clean" || rnd() > .35 + skill * .5 || held > 2.5)) { input.hold = false; breathe(); }
         else if (held > 2.8) { input.hold = false; breathe(); }
@@ -192,5 +195,21 @@ export function fillRivals(match, { seed = 1, human = -1, level = .5, spread = .
   const care = human < 0 ? null : { slot: human, first: (human + (rnd() < .5 ? 1 : match.jellies.length - 1)) % match.jellies.length, from: 4 - 1.5 * level, until: 9, on: new Set(), most: () => match.alive <= 3 ? 3 : level < .25 || match.time < 20 ? 1 : 2 };
   const all = match.jellies.map((_, slot) => slot === human ? null : createRival(match, slot, { seed, care,
     style: guests?.[slot]?.style || names[Math.floor(rnd() * names.length)], skill: guests?.[slot]?.skill ?? Math.max(0, Math.min(1, level + (rnd() - .5) * 2 * spread)) }));
-  all.first = care ? care.first : -1; return all;
+  all.first = care ? care.first : -1;
+  // One of `near` learns what the player keeps doing, once a match. It gets no
+  // stronger and sees nothing hidden. It only stops falling for the same thing.
+  const lately = { long: [], catch: 0, quick: 0 };
+  all.read = (events, near) => {
+    if (!care) return null;
+    for (const e of events) if (e.slot === human) {
+      if (e.kind === "release" && e.on === "stone" && e.why === "chose" && e.heat) { lately.long.push(e.heat > 1 && !e.caught); if (lately.long.length > 4) lately.long.shift(); }
+      if (e.kind === "catch" && e.from !== human) lately.catch++;
+    }
+    if (care.reads || match.time < 24 || level < .2 || match.alive < 4) return null;
+    const habit = lately.long.filter(Boolean).length >= 3 ? "long" : lately.catch >= 4 ? "catch" : null; if (!habit) return null;
+    const me = match.jellies[human], close = near.map(s => match.jellies[s]).filter(j => j && !j.out && len(j.x - me.x, j.y - me.y) < 900).sort((a, b) => len(a.x - me.x, a.y - me.y) - len(b.x - me.x, b.y - me.y))[0];
+    if (!close) return null;
+    return care.reads = { slot: close.slot, habit, until: match.time + 45 };
+  };
+  return all;
 }

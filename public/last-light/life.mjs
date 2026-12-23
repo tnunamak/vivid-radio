@@ -1,8 +1,8 @@
 // Turns a match into something to look at: who trails what, what flies off,
 // where the eye should be. It reads the match and never changes it.
-import { ICONS } from "./gifts.mjs?v=3";
-import { makes, PAIRS, GIFTS } from "./gifts.mjs?v=3";
-import { STEP, release, warmth } from "./rules.mjs?v=3";
+import { ICONS } from "./gifts.mjs?v=4";
+import { makes, PAIRS, GIFTS } from "./gifts.mjs?v=4";
+import { STEP, release, warmth } from "./rules.mjs?v=4";
 
 const GLYPH = Object.fromEntries(Object.keys(ICONS).map((g, i) => [g, i]));
 export const GOLD = [1.35, .82, .3];
@@ -47,7 +47,7 @@ export function createLife(match, hero, { calm = false, glow = GOLD, guests = []
     for (const e of events) {
       const mine = e.slot === hero, look = looks[e.slot], j = match.jellies[e.slot];
       if (e.kind === "eat") { look.flash = Math.max(look.flash, .3); if (near(e.x, e.y) > .2) bit(e.x, e.y, 0, 0, .22, 14, look.hue); }
-      else if (e.kind === "burst") { look.kick = 1; look.beat = .0; const l = len(...j.aim) || 1; if (near(j.x, j.y)) { spray(j.x - j.aim[0] / l * j.r, j.y - j.aim[1] / l * j.r, 9, 150, look.hue, .5, 7, -j.aim[0] / l * 220, -j.aim[1] / l * 220); wave(j.x, j.y, mine ? 5 : 3, 420); } }
+      else if (e.kind === "burst") { look.kick = 1; look.beat = .0; const go = len(...j.to) > 1 ? j.to : j.aim; const l = len(...go) || 1; if (near(j.x, j.y)) { spray(j.x - go[0] / l * j.r, j.y - go[1] / l * j.r, 9, 150, look.hue, .5, 7, -go[0] / l * 220, -go[1] / l * 220); wave(j.x, j.y, mine ? 5 : 3, 420); } }
       else if (e.kind === "grab") { if (near(j.x, j.y)) { const b = match.bodies.find(b => b.id === e.target); if (b) { const d = len(b.x - j.x, b.y - j.y) || 1; spray(b.x - (b.x - j.x) / d * b.r, b.y - (b.y - j.y) / d * b.r, 6, 110, LINE, .35, 6); } } }
       else if (e.kind === "release" && e.why === "chose" && e.heat) {
         look.kick = .7; const b = e.on === "coral" ? j : match.bodies.find(b => b.id === e.target);
@@ -67,6 +67,7 @@ export function createLife(match, hero, { calm = false, glow = GOLD, guests = []
       else if (e.kind === "refused") { if (mine && e.poor) float(j.x, j.y - 34, "Too little light", "bad"); }
       else if (e.kind === "ripple") { if (near(e.x, e.y)) { wave(e.x, e.y, 18, 760); spray(e.x, e.y, 16, e.r * 2.6, LINE, .4, 8); } }
       else if (e.kind === "pair") { look.flash = 1; if (near(j.x, j.y)) { spray(j.x, j.y, 34, 340, GIFT, .9, 11); wave(j.x, j.y, 16, 640); } }
+      else if (e.kind === "swell") { wave(cam.x, cam.y, 34, 1700); for (const l of looks) l.flash = Math.max(l.flash, .5); }
       else if (e.kind === "win") { if (mine) { dawn = .001; slow = Math.max(slow, .25); look.flash = 1; wave(j.x, j.y, 30, 1500); } }
       else if (e.kind === "duel") { if (!me().out) slow = Math.max(slow, .16); for (const s of e.slots) looks[s].flash = 1; }
       else if (e.kind === "clash") { if (near(e.x, e.y)) { spray(e.x, e.y, 16, 520, [1.6, 1.5, 1.2], .35, 9); wave(e.x, e.y, 9, 640); } }

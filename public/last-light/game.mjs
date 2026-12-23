@@ -1,17 +1,18 @@
 // Last Light, as a place in the page: one dialog that holds the sea, the few
 // words on top of it, and the cards between matches. The song is not ours. It
 // plays on through all of this, and nothing here can stop it.
-import { STEP, REEFS, createMatch, random, warmth } from "./rules.mjs?v=3";
-import { fillRivals } from "./rivals.mjs?v=3";
-import { invite, HABIT } from "./cast.mjs?v=3";
-import { FEATS, GLOWS, createFeats } from "./feats.mjs?v=3";
-import { GIFTS, ICONS, PAIRS, pairsOf } from "./gifts.mjs?v=3";
-import { createSea } from "./sea.mjs?v=3";
-import { createLife, HEAT, css, guestHue } from "./life.mjs?v=3";
-import { createHands } from "./hands.mjs?v=3";
-import { createSound } from "./sound.mjs?v=3";
-import { createLesson } from "./lesson.mjs?v=3";
-import { createRecord, cause, advice, ordinal, nextGoal, today, story } from "./record.mjs?v=3";
+import { STEP, REEFS, createMatch, random, warmth } from "./rules.mjs?v=4";
+import { fillRivals } from "./rivals.mjs?v=4";
+import { invite, HABIT } from "./cast.mjs?v=4";
+import { FEATS, GLOWS, createFeats } from "./feats.mjs?v=4";
+import { GIFTS, ICONS, PAIRS, pairsOf } from "./gifts.mjs?v=4";
+import { createSea } from "./sea.mjs?v=4";
+import { createLife, HEAT, css, guestHue } from "./life.mjs?v=4";
+import { createHands } from "./hands.mjs?v=4";
+import { createSound } from "./sound.mjs?v=4";
+import { createLesson, words as WORDS } from "./lesson.mjs?v=4";
+import { cue, learned, patience, ENOUGH, RULEBOOK } from "./teach.mjs?v=4";
+import { createRecord, cause, advice, ordinal, nextGoal, today, story } from "./record.mjs?v=4";
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const icon = id => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICONS[id] + '"/></svg>';
@@ -20,12 +21,12 @@ const button = (text, cls, run) => { const b = el("button", cls, text); b.type =
 const LOUD = { full: 1, soft: .4, off: 0 };
 let styled = null;
 const style = () => styled ??= new Promise((done, fail) => {
-  const link = document.createElement("link"); link.rel = "stylesheet"; link.href = new URL("./game.css?v=3", import.meta.url).href;
+  const link = document.createElement("link"); link.rel = "stylesheet"; link.href = new URL("./game.css?v=4", import.meta.url).href;
   link.onload = done; link.onerror = () => { link.remove(); styled = null; fail(Error("The game’s style is unavailable")); };
   document.head.append(link);
 });
 
-export function createLastLight({ storage, effects = () => null, volume = () => 0, pulse = () => 0, onClose = () => {}, seed } = {}) {
+export function createLastLight({ storage, effects = () => null, volume = () => 0, pulse = () => 0, lift = () => null, onClose = () => {}, seed } = {}) {
   const record = createRecord(storage), motion = matchMedia("(prefers-reduced-motion: reduce)");
   const box = el("dialog", "ll"), top = el("div", "ll-top"), count = el("div", "ll-count"), tideText = el("div", "ll-tide"),
     feed = el("div", "ll-feed"), hand = el("div", "ll-hand"), tell = el("p", "ll-tell"), floats = el("div", "ll-floats"), names = el("div", "ll-names"), four = el("div", "ll-four"), grip = el("div", "ll-grip"), base = el("div", "ll-stick"), card = el("section", "ll-card"), spoken = el("div", "ll-spoken");
@@ -36,7 +37,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
   grip.append(el("i"), el("span")); base.append(el("i")); grip.hidden = base.hidden = true; box.append(names, floats, base, grip, top, tell, hand, card, spoken); document.body.append(box);
 
   let canvas, sea, hands, match, life, lesson, rivals = [], play = createSound(effects, () => volume() * LOUD[record.read().sound]), hero = 0, view = null;
-  let warned = null, wasWarm = 0, raf = 0, last = 0, owed = 0, mode = "closed", clock = 0, entering = 1, scale = 1, slowness = 0, frames = 0, told = 0, ended = 0, dash = false, tapped = false, gripped = false, kept = false, ending = { by: -1, how: "" }, guests = [], mine4 = [], daily = null, feats = null, tally = null, small = false;
+  let warned = null, wasWarm = 0, gather = 0, raf = 0, last = 0, owed = 0, mode = "closed", clock = 0, entering = 1, scale = 1, slowness = 0, frames = 0, told = 0, ended = 0, dash = false, tapped = false, gripped = false, kept = false, ending = { by: -1, how: "" }, guests = [], mine4 = [], daily = null, feats = null, tally = null, small = false;
   const nameOf = slot => slot === hero ? "You" : guests[slot]?.name || "A jelly";
 
   function size() {
@@ -69,6 +70,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
   function watch(events) {
     life.saw(events);
     if (mode === "home") return;
+    if (mode === "playing") for (const e of events) { const id = learned(e, hero); if (id) record.did(id, ENOUGH); }
     if (tally) for (const e of events) {
       if (e.kind === "catch" && (e.slot === hero || e.from === hero)) tally.rally = Math.max(tally.rally, e.rally);
       if (e.kind === "out" && e.by === hero) tally.put.push(e.slot);
@@ -86,6 +88,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
       else if (e.kind === "ripple" && e.slot === hero) play("ripple");
       else if (e.kind === "pair" && mine) { play("pair"); showHand(); const p = PAIRS[e.pair], first = record.pair(e.pair); message(p.name + ". " + p.does + ".", 3.2); if (first) news("New pair: " + p.name, true); }
       else if (e.kind === "charged" && !lesson) { play("charged"); if (!match.jellies[hero].out) message("The sea is charged. Every hit hurts more.", 3.6); }
+      else if (e.kind === "swell" && !lesson) coach("swell", "The song lifts. For a moment everything heats up faster.");
       else if (e.kind === "duel" && !lesson) { play("duel"); const foe = e.slots.find(s => s !== hero); if (e.slots.includes(hero)) message("Two lights left. You and " + nameOf(foe) + ".", 4); }
       else if (e.kind === "release" && mine && e.why === "chose") play("release", e.speed, e.heat, e.how);
       else if (e.kind === "catch" && (mine || e.from === hero)) { play("catch", e.rally, e.sharp, mine); if (mine) buzz(e.sharp ? 22 : 14); }
@@ -93,7 +96,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
       else if (e.kind === "moon" && mine || e.kind === "clash" && near(e)) play("block");
       else if (e.kind === "burst" && mine) play("burst");
       else if (e.kind === "hit" && e.graze) { if (mine) { play("graze"); coach("burn", "That trail burns. Go round it."); } }
-      else if (e.kind === "hit" && mine) { play("take", Math.min(1, e.lost / 45)); buzz(38); if (e.full) coach("full", "Full hands cannot catch. Let go, or dash."); }
+      else if (e.kind === "hit" && mine) { play("take", Math.min(1, e.lost / 45)); buzz(38); if (e.full) coach("full", "Full hands cannot catch. Let go, or dash."); else coach("light", "Light is your life. Eat the small lights to win it back."); }
       else if (e.kind === "hit" && e.by === hero) play("give", Math.min(1, e.lost / 45));
       else if (e.kind === "gift" && mine) { play("gift"); showHand(); const g = GIFTS[e.gift]; if (!events.some(o => o.kind === "pair" && o.slot === hero)) message(g.name + ". " + g.does + "." + (g.cost ? " " + g.cost + "." : ""), 2.6); }
       else if (e.kind === "ember" && mine) { play("gift"); showHand(); message("Your second light is spent.", 3); }
@@ -118,7 +121,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
     box.querySelectorAll(".ll-toast").forEach((o, i, all) => { if (o !== t && all.length > 1) o.remove(); }); setTimeout(() => t.remove(), 3600);
   }
   function words() {
-    if (lesson) { count.textContent = ""; tideText.textContent = "First swim · " + (Math.min(lesson.step + 1, lesson.steps)) + " of " + lesson.steps; tell.textContent = lesson.text(hands.kind); tell.hidden = false; return; }
+    if (lesson) { count.textContent = ""; tideText.textContent = "First swim · " + (Math.min(lesson.step + 1, lesson.steps)) + " of " + lesson.steps; const read = view?.choice && GIFTS[view.choice.gift]; tell.textContent = read && lesson.step === lesson.steps - 1 ? read.name + ". " + read.does + "." : lesson.text(hands.kind); tell.hidden = false; return; }
     const { tide } = match, n = match.alive + (match.alive === 1 ? " light left" : " lights left"); if (count.textContent !== n) count.textContent = n;
     const s = Math.ceil(tide.left), t = match.winner || !match.time ? "" : match.alive === 2 && tide.phase !== "close" ? "The last two" : tide.phase === "close" ? "The dark is closing" : tide.phase === "wait" ? "Dark in " + s + " s" : "No safe water";
     if (tideText.textContent !== t) tideText.textContent = t;
@@ -129,15 +132,17 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
       const held = match.jellies[hero].gifts, full = held.length >= match.R.slots, t = full ? "Hold to swap " + GIFTS[held[0]].name + " for " + g.name + ". " + g.does + "." : pick.pair ? PAIRS[pick.pair].name + ". " + PAIRS[pick.pair].does + "." : g.name + ". " + g.does + "." + (g.cost ? " " + g.cost + "." : "") + (record.read().matches < 3 ? " Take one and the others close." : "");
       if (tell.textContent !== t) tell.textContent = t; tell.hidden = false; tell.classList.add("offer");
     } else { if (clock > told && !tell.hidden) tell.hidden = true; tell.classList.remove("offer"); }
+    if (!lesson && mode === "playing" && clock > told && match.time > 11 && match.time < 20 && !match.jellies[hero].gifts.length) coach("gift", "Green rings hold gifts. The green arrow points to one. Take it.");
     if (match.jellies[hero].dark > .4) coach("dark", "The dark drinks your light. Follow the arrows.");
   }
   function numbers() {
     const list = view.floats; while (floats.children.length < list.length) floats.append(el("span"));
     [...floats.children].forEach((s, i) => { const f = list[i]; s.hidden = !f; if (!f) return; const [x, y] = view.toScreen(f.x, f.y); s.textContent = f.text; if (s.className !== f.look) s.className = f.look; s.style.transform = "translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px)"; s.style.opacity = String(Math.min(1, (.9 - f.age) * 3)); });
-    const tags = view.labels; while (names.children.length < tags.length) names.append(el("span"));
-    [...names.children].forEach((s, i) => { const f = tags[i]; s.hidden = !f; if (!f) return; const [x, y] = view.toScreen(f.x, f.y); if (s.textContent !== f.text) { s.textContent = f.text; s.style.color = css(f.hue); } s.style.transform = "translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px) translate(-50%,-100%)"; });
+    const me_ = match.jellies[hero], next = mode === "playing" && !(hands?.kind === "touch" && !hands.stick && !match.time) ? cue(match, me_, record.read().did, WORDS[hands?.kind], lesson?.only) : null;
+    const tags = next ? [...view.labels, { x: me_.x, y: me_.y + me_.r + (small ? 104 : 92), text: next.text, hue: next.now ? [.9, 1.9, 1.8] : [.95, .95, .95], look: next.now ? "cue now" : "cue" }] : view.labels; while (names.children.length < tags.length) names.append(el("span"));
+    [...names.children].forEach((s, i) => { const f = tags[i]; s.hidden = !f; if (!f) return; const [x, y] = view.toScreen(f.x, f.y); if (s.className !== (f.look || "")) s.className = f.look || ""; if (s.textContent !== f.text) s.textContent = f.text; const c = css(f.hue); if (s.dataset.c !== c) { s.dataset.c = c; s.style.color = c; } s.style.transform = "translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px) translate(-50%,-100%)"; });
     // On glass: where the pointing thumb is, and what the other one would do now.
-    const glass = hands?.kind === "touch" && mode === "playing"; grip.hidden = !glass; base.hidden = !(glass && hands.stick);
+    const glass = hands?.kind === "touch" && mode === "playing"; grip.hidden = !glass; grip.classList.toggle("left", hands?.side === 1); base.hidden = !(glass && hands.stick);
     if (!glass) return;
     const me = match.jellies[hero], hot = !me.line && match.incoming(me, match.R.catch * me.k.catch), aimed = !me.line && !hot && match.target(me), t = me.line && !["pod", "pearl"].includes(me.line.kind) ? warmth(me.wound, match.R, me.k.most) : 0;
     const word = hot ? "Catch" : me.line ? me.line.kind === "coral" ? "Fly" : t || me.line.kind === "stone" ? "Throw" : "Hold" : aimed ? "Grab" : "Hold", look = hot ? "catch" : me.line ? "busy" : aimed ? "ready" : "";
@@ -158,6 +163,8 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
     match.jellies[hero].assist = mode === "home" ? .02 : hands?.assist;
     const events = [...match.step(inputs)];
     watch(events);
+    const read = mode === "playing" && !lesson && !j.out && rivals.read?.(events, mine4);
+    if (read) { message(nameOf(read.slot) + (read.habit === "long" ? " has read you. You hold long, so it will dash at you." : " has read you. You catch, so it waits until your hands are full."), 4.5); play("warn", 0); }
     if (lesson?.watch(events, STEP)) { play(lesson.done ? "win" : "pearl"); if (lesson.done) lessonDone(); else say(lesson.text(hands.kind)); }
   }
   function frame(now) {
@@ -169,17 +176,20 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
     if (mode !== "paused") clock += dt;
     entering = Math.min(1, entering + dt / (motion.matches ? .01 : 1.5));
     const live = !still && (mode === "playing" || mode === "watching" || mode === "over" || mode === "home"), me = match.jellies[hero];
+    // The song moves the sea. The daily sea is the same for everyone, so there it only shines.
+    const song = mode === "playing" && !lesson ? lift() : null; gather = song && song.until < 3 && match.time > 8 ? 1 - song.until / 3 : 0;
+    if (song && song.since < .25 && match.time > 8 && !daily) match.swell();
     if (live) {
       const raw = mode === "playing" ? hands.read() : null, k = view ? view.w / box.clientWidth : 1;
       // One press is one dash, on the next step there is, however many that is.
       // After a pause you still hold what you held, until you press again.
       if (kept && (raw?.hold || !me.line)) kept = false; if (kept) raw.hold = true;
       dash ||= !!raw?.burst; tapped ||= !!raw?.tap; gripped ||= !!raw?.hold;
-      if (entering >= .75) owed += dt * life.pace(dt) * (lesson?.slow ?? 1);
-      for (let i = 0; owed >= STEP && i < 7; i++) { owed -= STEP; advance(raw && { x: raw.x * k, y: raw.y * k, hold: gripped, burst: dash, tap: tapped }); dash = tapped = false; gripped = !!raw?.hold; }
+      if (entering >= .75) owed += dt * life.pace(dt) * (lesson ? lesson.slow : mode === "playing" && !daily ? patience(match, me, record.read().did) : 1);
+      for (let i = 0; owed >= STEP && i < 7; i++) { owed -= STEP; advance(raw && { x: raw.x * k, y: raw.y * k, sx: raw.sx === undefined ? undefined : raw.sx * k, sy: raw.sy === undefined ? undefined : raw.sy * k, hold: gripped, burst: dash, tap: tapped }); dash = tapped = false; gripped = !!raw?.hold; }
       if (owed > STEP) owed = 0;
     }
-    view = life.draw(sea, { dt: live || still ? dt : 0, alpha: owed / STEP, size: size(), pulse: pulse(), aim: me.aim, target: mode === "playing" && !me.out && !me.line ? match.target(me) : null, entering });
+    view = life.draw(sea, { dt: live || still ? dt : 0, alpha: owed / STEP, size: size(), pulse: Math.min(1.6, pulse() + gather * gather * .5 + match.swelling * .8), gather, aim: me.aim, target: mode === "playing" && !me.out && !me.line ? match.target(me) : null, entering });
     words(); numbers();
     if (ended && clock > ended) { ended = 0; over(); }
   }
@@ -204,12 +214,12 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
     const title = el("h2", "ll-title", "Last Light"), r = record.read();
     const first = !r.swum, about = el("p", "", "Twenty-four jellies. The dark closes in. Be the last one lit.");
     const small = el("small", "", r.matches ? "Best " + ordinal(r.best) + (r.wins ? " · " + r.wins + (r.wins === 1 ? " win" : " wins") : "") + " · rivals at level " + record.rank() : "You swim against 23 computer rivals. A match takes about two and a half minutes.");
-    show("home", title, about, row(button("Play", "primary", () => first ? school() : begin()), first ? button("Leave", "quiet", close) : button("Daily sea", "quiet", () => begin(today()))), ...(first ? [] : [row(button("Feats", "quiet", showFeats), button("Practice", "quiet", school), button("Leave", "quiet", close))]), small);
+    show("home", title, about, row(button("Play", "primary", () => first ? school() : begin()), first ? button("Leave", "quiet", close) : button("Daily sea", "quiet", () => begin(today()))), ...(first ? [] : [row(button("Feats", "quiet", showFeats), button("How to play", "quiet", () => how(home)), button("Leave", "quiet", close))]), small);
   }
   function school() { lesson = createLesson(); feats = tally = null; guests = []; mine4 = []; rivals = lesson.others; mode = "playing"; sail(lesson.match, .3); box.dataset.lesson = ""; hide(); say(lesson.text(hands.kind)); }
   function lessonDone() {
     record.swum(); mode = "between"; tell.hidden = true;
-    show("lesson", el("h2", "", "You have the hands for it."), el("p", "", "Now 23 rivals, and a sea that shrinks. Swim to the bloom in front of you and take one gift of three."), row(button("Start a match", "primary", () => begin()), button("Leave", "quiet", close)));
+    show("lesson", el("h2", "", "You have the hands for it."), el("p", "", "Now 23 rivals, and a sea that shrinks. One of them throws first, so be ready to catch. Then take a gift from the green rings ahead of you."), row(button("Start a match", "primary", () => begin()), button("Leave", "quiet", close)));
   }
   function begin(day = null) {
     if (lesson) record.swum();
@@ -256,11 +266,16 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
     for (const f of FEATS) { const li = el("li", r.feats.includes(f.id) ? "done" : ""); li.append(el("b", "", f.name), el("span", "", f.how)); all.append(li); }
     show("feats", el("h2", "", r.feats.length + " of " + FEATS.length + " feats"), el("p", "", "Every second feat opens a new glow."), wear, all, el("h3", "", r.pairs.length + " of " + Object.keys(PAIRS).length + " pairs found"), pairs, row(button("Done", "primary", home)));
   }
+  function how(back) {
+    const list = el("dl", "ll-how"); for (const [name, text] of RULEBOOK(WORDS[hands?.kind] || WORDS.mouse)) list.append(el("dt", "", name), el("dd", "", text));
+    show("how", el("h2", "", "How to play"), list, row(button("Done", "primary", back), back === home ? button("Practice", "quiet", school) : null));
+  }
   function pause() {
     if (mode !== "playing" && mode !== "watching") return;
     const was = mode; mode = "paused"; hands.drop(); dash = tapped = gripped = false; owed = 0; kept = !!match.jellies[hero].line;
     const resume = () => { mode = was; hide(); last = performance.now(); };
-    show("pause", el("h2", "", "Paused"), row(button("Resume", "primary", resume), speaker(), button("Leave", "quiet", close)), el("small", "", "Hold to whirl. Let go to throw or fly. Press at the last moment to catch. Tap empty water to dash. What glows hurts."));
+    const menu = () => show("pause", el("h2", "", "Paused"), row(button("Resume", "primary", resume), button("How to play", "quiet", () => how(menu)), speaker(), button("Leave", "quiet", close)));
+    menu();
     card.resume = resume;
   }
   function close() { if (box.open) box.close(); }

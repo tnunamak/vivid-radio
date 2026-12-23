@@ -1,12 +1,12 @@
 // What the game remembers on this device, and what it says after a match.
-import { PAIRS } from "./gifts.mjs?v=3";
-import { FEATS, GLOWS } from "./feats.mjs?v=3";
+import { PAIRS } from "./gifts.mjs?v=4";
+import { FEATS, GLOWS } from "./feats.mjs?v=4";
 const KEY = "jj.last-light";
 export function ordinal(n) {
   const t = n % 100;
   return n + (t > 10 && t < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
 }
-const blank = () => ({ level: .12, best: 0, matches: 0, wins: 0, outs: 0, swum: false, grudge: "", glow: 0, sound: "full", rally: 0, streak: 0, feats: [], pairs: [], tips: {}, day: { id: "", tries: 0, place: 0, outs: 0 }, versus: {} });
+const blank = () => ({ level: .12, best: 0, matches: 0, wins: 0, outs: 0, swum: false, grudge: "", glow: 0, sound: "full", rally: 0, streak: 0, feats: [], pairs: [], tips: {}, did: {}, day: { id: "", tries: 0, place: 0, outs: 0 }, versus: {} });
 export function createRecord(storage) {
   let now = blank();
   try {
@@ -16,7 +16,7 @@ export function createRecord(storage) {
     // Half a record is worse than none: each part is kept only if it makes sense.
     const count = v => Number.isInteger(v) && v >= 0 ? v : 0; for (const k of ["best", "matches", "wins", "outs", "rally", "streak", "glow"]) now[k] = count(now[k]);
     now.day = { id: typeof now.day.id === "string" ? now.day.id : "", tries: count(now.day.tries), place: count(now.day.place), outs: count(now.day.outs) };
-    now.tips = Object.fromEntries(Object.entries(now.tips).map(([k, v]) => [k, count(v)])); now.pairs = now.pairs.filter(p => typeof p === "string" && Object.hasOwn(PAIRS, p));
+    for (const k of ["tips", "did"]) now[k] = Object.fromEntries(Object.entries(now[k]).map(([n, v]) => [n, count(v)])); now.pairs = now.pairs.filter(p => typeof p === "string" && Object.hasOwn(PAIRS, p));
     now.versus = Object.fromEntries(Object.entries(now.versus).filter(([, v]) => Array.isArray(v) && v.length === 2 && v.every(n => count(n) === n)));
     now.feats = now.feats.filter(id => FEATS.some(f => f.id === id));
   } catch { now = blank(); /* A broken or closed store starts fresh. */ }
@@ -31,6 +31,8 @@ export function createRecord(storage) {
     pair(id) { if (now.pairs.includes(id)) return false; now.pairs.push(id); keep(); return true; },
     // Each tip is said twice at most, then never again.
     tip(id) { const n = now.tips[id] || 0; if (n >= 2) return false; now.tips[id] = n + 1; keep(); return true; },
+    // How often each move has been made, for as long as it still matters.
+    did(id, enough) { const n = now.did[id] || 0; if (n >= enough) return; now.did[id] = n + 1; keep(); },
     // One sea a day, the same for everyone. Try it as often as you like.
     daily({ id }, { place, outs, rally = 0 }) {
       const d = now.day.id === id ? now.day : now.day = { id, tries: 0, place: 0, outs: 0 }; d.tries++;

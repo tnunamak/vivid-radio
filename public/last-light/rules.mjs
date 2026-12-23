@@ -4,12 +4,12 @@
 // Press as something hot arrives and you catch it, ready to send back.
 // Hold a coral and it is you who whirls, and you who flies.
 // The same seed and the same inputs always give the same match.
-import { GIFTS, bend, pairsOf } from "./gifts.mjs?v=3";
+import { GIFTS, bend, pairsOf } from "./gifts.mjs?v=4";
 export const STEP = 1 / 60;
 export const RULES = {
   players: 24, radius: 2800,
   start: 60, most: 200, bright: 110, leak: .05, last: 24,
-  swim: 420, drag: .9, wall: .0008, top: 1250,
+  swim: 420, nimble: 2, laden: .2, drag: .9, wall: .0008, top: 1250,
   reach: 330, reel: 620,
   // The whirl: seconds held until warm, hot and white hot, and the speed at each.
   heat: [0, .38, .95, 1.7], stone: [260, 560, 740, 930], self: [300, 520, 680, 850],
@@ -17,8 +17,8 @@ export const RULES = {
   // Letting go as the whirl already points there is clean, and faster.
   clean: .42, cleanly: 1.17, against: 1.9, clumsy: .82, assist: .12,
   cool: 380, hotDrag: .25, hotWall: .0006,
-  catch: .33, sharp: .14, whiff: .34, rally: 1.09,
-  bite: 1, bitten: .12, brush: .5, worn: 1.1, guard: .9, steal: .42, prize: 18, lose: .7, daze: .75, steady: 2.2,
+  catch: .33, sharp: .14, whiff: .34, eager: .12, rally: 1.09,
+  bite: 1, bitten: .107, brush: .5, worn: 1.1, guard: .9, steal: .42, prize: 18, lose: .7, daze: .75, steady: 2.2,
   burst: 430, burstCost: 4, burstRest: .42, bursting: .3, shove: 420,
   drain: 6, corals: 120, stones: 84, motes: 240,
   // seconds: wait, then close to this share of the first radius
@@ -28,6 +28,8 @@ export const RULES = {
   // The first seconds are for finding your hands: hits grow to full weight by `ripe`.
   young: .55, ripe: 20,
   charged: 3, charge: 1.4, charging: .045, chargeMost: 3,
+  // While the song lifts, whatever is whirled heats this much faster, for everyone.
+  swell: 5, swelling: 1.7,
   pearls: [38, 86], pearlLight: 70, pearlFeed: 11,
   blooms: 6, bloomsEach: 2, slots: 3,
 };
@@ -101,7 +103,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
   if (players) R.players = players;
   const rnd = random(seed);
   const jellies = [], bodies = [], motes = [], burns = [], events = [];
-  let id = 0, time = 0, chargedAt = -1, alive = R.players, winner = null;
+  let id = 0, time = 0, chargedAt = -1, swellAt = -99, lifting = false, alive = R.players, winner = null;
   const tide = { x: 0, y: 0, r: R.radius, from: null, to: null, stage: -1, phase: "wait", left: 0 };
   const say = (kind, detail) => events.push({ kind, time, ...detail });
 
@@ -110,7 +112,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
     return [Math.cos(a) * d, Math.sin(a) * d];
   };
   function place(r, gap, tries = 30, cx = 0, cy = 0) {
-    let best = null, room = -1;
+    let best = null, room = -Infinity;
     for (let i = 0; i < tries; i++) {
       let [x, y] = disc(r); x += cx; y += cy;
       let free = Infinity;
@@ -162,7 +164,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
   for (let i = 0; i < R.players; i++) {
     const j = body("jelly", seats[i].x, seats[i].y, size(R.start), mass(R.start));
     Object.assign(j, { slot: i, light: R.start, aim: [0, 0], hold: false, line: null, burstAt: -9,
-      spin: 1, wound: 0, fast: 0, caught: 0, parried: false, wornUntil: 0, emptyUntil: 0, dazedUntil: 0, steadyUntil: 0, guardUntil: 0, moonAt: 0,
+      spin: 1, wound: 0, fast: 0, caught: 0, parried: false, ready: false, eager: null, to: [0, 0], wornUntil: 0, emptyUntil: 0, dazedUntil: 0, steadyUntil: 0, guardUntil: 0, moonAt: 0,
       shed: 0, place: 0, outs: 0, catches: 0, clean: 0, latchedAt: 0, dealt: 0, out: false, dark: 0, grazeAt: 0, blockedAt: -99, lastHurt: -1,
       gifts: [...(gifts[i] || [])], k: null, assist: undefined });
     j.k = bend(j.gifts); weigh(j); jellies.push(j);
@@ -261,7 +263,22 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
     // Held too long, your arms need a moment. A catch is still yours.
     if (j.wornUntil > time) return say("miss", { slot: j.slot, why: "worn" });
     const b = target(j);
-    if (!b) { if (time >= j.emptyUntil) j.emptyUntil = time + R.whiff; return say("miss", { slot: j.slot, why: incoming(j, .9) ? "early" : "empty" }); }
+    if (!b) {
+      const soon = incoming(j, .9); if (time >= j.emptyUntil) j.emptyUntil = time + R.whiff;
+      // Pressed a blink too soon and still holding: it counts when it gets there.
+      j.eager = soon && soon.in < R.catch * j.k.catch + R.eager ? soon.body : null;
+      return say("miss", { slot: j.slot, why: soon ? "early" : "empty", near: !!j.eager });
+    }
+    latch(j, b);
+  }
+  // Holding on with an empty hand takes the first thing that comes into reach.
+  function reaching(j) {
+    if (dazed(j) || j.wornUntil > time) return;
+    const hot = j.eager && incoming(j, R.catch * j.k.catch);
+    if (hot && hot.body === j.eager) { j.eager = null; return seize(j, hot); }
+    const b = target(j); if (b) latch(j, b);
+  }
+  function latch(j, b) {
     const dx = b.x - j.x, dy = b.y - j.y, vx = j.vx - b.vx, vy = j.vy - b.vy, side = dx * vy - dy * vx;
     j.line = b; if (b.kind !== "coral") b.holder = j;
     j.latchedAt = time; j.rest = len(dx, dy); j.caught = 0;
@@ -293,7 +310,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
     if (b.kind === "jelly") { b.dazedUntil = time + .5; if (b.line) drop(b, "held"); }
     // Light comes from a rival's throw. Your own gives you nothing you did not have.
     if (j.k.mirror && !own) feed(j, j.k.mirror);
-    if (j.k.moon && !own) j.moonAt = Math.min(j.moonAt, Math.max(time + .6, j.blockedAt + 26));
+    if (j.k.moon && !own) j.moonAt = Math.min(j.moonAt, Math.max(time + .6, j.blockedAt + 34));
     say("catch", { slot: j.slot, from, target: b.id, on: b.kind, sharp, rally: b.rally, speed: j.fast, x: b.x, y: b.y });
   }
 
@@ -312,10 +329,10 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
     const go = release(j, R, jellies), self = b.kind === "coral", on = self ? j : b;
     j.line = null; if (b.holder === j) b.holder = null;
     if (go.heat || !self) {
-      on.vx = go.x; on.vy = go.y; on.by = j.slot; on.hot = go.heat > 0; on.heat = go.heat; on.thrownAt = time; on.back = 0; on.struck = null;
+      on.vx = go.x; on.vy = go.y; on.by = j.slot; on.hot = go.heat > 0; on.heat = go.heat; on.thrownAt = time; on.back = 0; on.struck = null; on.volley = 0; on.prey = null; on.pierce = false;
       if (self) { on.past = b; on.comet = !!j.k.meteor && go.heat > 0; if (on.comet) { on.vx *= j.k.meteor; on.vy *= j.k.meteor; } }
       if (!self) { const recoil = go.speed * .12 * Math.min(1.5, b.m / j.m); j.vx -= go.x / go.speed * recoil; j.vy -= go.y / go.speed * recoil; }
-      if (!self && go.heat) { b.split = !!j.k.splinter && b.kind === "stone"; b.seeks = (j.k.seeker || 0) * (j.k.trueAim && j.caught ? 2.2 : 1); b.returns = j.k.returns && b.kind === "stone" ? j : null; b.comet = !!j.k.comet; b.arcs = j.k.arc || 0; b.jumps = j.k.jumps || 1; b.kin = j.k; }
+      if (!self && go.heat) { b.split = !!j.k.splinter && b.kind === "stone"; b.seeks = j.k.seeker || 0; b.pierce = !!j.k.pierce && !!j.caught; b.returns = j.k.returns && b.kind === "stone" ? j : null; b.comet = !!j.k.comet; b.arcs = j.k.arc || 0; b.jumps = j.k.jumps || 1; b.kin = j.k; }
       if (go.how === "clean") j.clean++;
       if (b.kind === "jelly") { b.steadyUntil = time + R.steady; b.dazedUntil = time + (go.heat ? .55 : .15); }
     }
@@ -334,7 +351,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
     say("ripple", { slot: j.slot, x: j.x, y: j.y, r: wide });
   }
   function burst(j, tap) {
-    const [ax, ay] = j.aim, d = len(ax, ay), cost = j.k.light ? 0 : R.burstCost;
+    const moving = len(...j.to) > 1, [ax, ay] = moving ? j.to : j.aim, d = len(ax, ay), cost = j.k.light ? 0 : R.burstCost;
     if (!d || time - j.burstAt < (j.k.rest || R.burstRest) || j.light <= cost + 1) return say("refused", { slot: j.slot, poor: j.light <= cost + 1 });
     const held = j.holder;
     // Held fast, a dash is how you slip the line. It takes a moment to come.
@@ -418,7 +435,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
   function strike(b, j, nx, ny) {
     // b is hot and has met j. nx, ny point from j towards b.
     if (b.struck?.includes(j)) return false;
-    const speed = len(b.vx, b.vy), by = b.by, lost = hurt(j, b, loss(speed, R) * (b.holder ? R.brush : 1), by, nx, ny);
+    const speed = len(b.vx, b.vy), by = b.by, lost = hurt(j, b, loss(speed, R) * (b.holder ? R.brush : b.kind === "stone" && by >= 0 ? jellies[by].k.hurl : 1), by, nx, ny);
     (b.struck ||= []).push(j);
     if (lost && b.arcs && by >= 0) {
       let at = j, power = lost * .75; const met = [j];
@@ -432,11 +449,11 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
   }
   // The pieces fly on in a fan. They sink out of play after a few seconds.
   function splinter(b) {
-    b.split = false; const kin = [b], k = b.kin || {};
+    b.split = false; b.volley = id++; const k = b.kin || {};
     for (const side of [-1, 1]) {
       const c = Math.cos(side * .24), s = Math.sin(side * .24), n = body("stone", b.x, b.y, b.r * .7, b.m * .5);
       n.vx = b.vx * c - b.vy * s; n.vy = b.vx * s + b.vy * c;
-      Object.assign(n, { by: b.by, hot: true, heat: b.heat, thrownAt: b.thrownAt, look: b.look, sinks: time + 4, seeks: k.shardSeek ? b.seeks : 0, comet: !!k.shardBurn, arcs: k.shardArc ? b.arcs : 0, returns: null, shard: true }); kin.push(n);
+      Object.assign(n, { by: b.by, hot: true, heat: b.heat, thrownAt: b.thrownAt, look: b.look, sinks: time + 4, seeks: k.shardSeek ? b.seeks : 0, comet: !!k.shardBurn, arcs: k.shardArc ? b.arcs : 0, returns: null, shard: true, volley: b.volley });
     }
     say("splinter", { x: b.x, y: b.y });
   }
@@ -455,6 +472,8 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
       // Whirling, you pass over coral. So does whatever you whirl, and you slip past the one you left.
       if (j.line === c || j.line?.kind === "coral" || (j.holder && j.kind !== "pearl") || (j.past === c && time - j.thrownAt < .5)) return;
     }
+    // Pieces of one throw leave from the same spot. They pass each other by.
+    if (a.volley && a.volley === b.volley) return;
     const nx = dx / gap, ny = dy / gap;
     // Something hot against someone.
     const hits = (h, j, sx, sy) => j.kind === "jelly" && glowing(h) && holderOf(h) !== j && !(h.by === j.slot && h !== j.line) && !untouchable(j);
@@ -471,6 +490,8 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
     } else if (hits(a, b)) { sting(a, b, -nx, -ny); } else if (hits(b, a)) { sting(b, a, nx, ny); }
     else if (a.kind === "jelly" && b.kind === "jelly") shove(a, b, nx, ny);
     if (a.gone || b.gone) return;
+    // A hunter's return goes on through whoever it has hit.
+    if (a.pierce && a.hot && a.struck?.includes(b) || b.pierce && b.hot && b.struck?.includes(a)) return;
     const w = a.w + b.w; if (!w) return;
     const fix = (low - gap) / w;
     a.x -= nx * fix * a.w; a.y -= ny * fix * a.w; b.x += nx * fix * b.w; b.y += ny * fix * b.w;
@@ -520,7 +541,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
       if (d > j.rest) { const v = (d - j.rest) * 14, k = 1 - Math.exp(-STEP * 16); b.vx += (j.vx - nx * v - b.vx) * k; b.vy += (j.vy - ny * v - b.vy) * k; }
       return;
     }
-    j.wound += STEP * j.k.wind;
+    j.wound += STEP * j.k.wind * (time - swellAt < R.swell ? R.swelling : 1);
     const self = b.kind === "coral", held = time - j.latchedAt;
     // Nothing can be held for ever. A rival works free sooner than a stone.
     if (held > (b.kind === "jelly" ? R.grip * j.k.grip : R.tired)) { say("tired", { slot: j.slot, on: b.kind }); if (b.kind !== "jelly") j.wornUntil = time + R.worn; return self ? letGo(j) : drop(j, "tired"); }
@@ -546,7 +567,9 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
       tide.stage++;
       const next = R.tides[tide.stage];
       if (!next) { tide.phase = "done"; tide.left = Infinity; return; }
-      const r = R.radius * next[2], room = Math.max(0, tide.r - r) * .8, [ox, oy] = disc(room);
+      const r = R.radius * next[2], room = Math.max(0, tide.r - r) * .8, clear = p => Math.min(...bodies.filter(b => b.kind === "coral").map(b => len(b.x - tide.x - p[0], b.y - tide.y - p[1]) - b.r), 400);
+      // The last rings close on open water, never on the back of a giant.
+      const [ox, oy] = Array.from({ length: tide.stage < 3 ? 1 : 10 }, () => disc(room)).reduce((a, b) => clear(b) > clear(a) ? b : a);
       tide.to = { x: tide.x + ox, y: tide.y + oy, r };
       tide.from = { x: tide.x, y: tide.y, r: tide.r };
       tide.phase = "wait"; tide.left = next[0];
@@ -573,8 +596,12 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
     if (b.split && time - b.thrownAt > .13) splinter(b);
     // Seekers bend towards the nearest rival ahead of them.
     if (b.seeks && time - b.thrownAt > .08) {
-      let best = null, near = 520; const a = Math.atan2(b.vy, b.vx);
-      for (const f of jellies) { if (f.out || f.slot === b.by) continue; const d = len(f.x - b.x, f.y - b.y); if (d < near && Math.abs(turn(Math.atan2(f.y - b.y, f.x - b.x) - a)) < 1.3) { near = d; best = f; } }
+      const a = Math.atan2(b.vy, b.vx), away = f => len(f.x - b.x, f.y - b.y);
+      const ahead = f => !f.out && f.slot !== b.by && !b.struck?.includes(f) && away(f) < 520 && Math.abs(turn(Math.atan2(f.y - b.y, f.x - b.x) - a)) < 1.3;
+      // Each piece of a swarm goes for somebody else, while there is somebody else.
+      const taken = b.volley ? bodies.filter(o => o !== b && o.volley === b.volley).map(o => o.prey) : [];
+      if (!b.prey || !ahead(b.prey)) { const all = jellies.filter(ahead).sort((p, q) => away(p) - away(q)); b.prey = all.find(f => !taken.includes(f)) || all[0] || null; }
+      const best = b.prey, near = best && away(best);
       if (best) { const t = near / (len(b.vx, b.vy) || 1); steer(b, { x: best.x + best.vx * t * .7, y: best.y + best.vy * t * .7 }, b.seeks); }
     }
     if (b.returns) {
@@ -583,7 +610,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
       else if (!b.back && (s < 520 || time - b.thrownAt > .5)) { b.back = 1; b.struck = null; }
       if (b.back) { steer(b, j, 9); const want = 780, k = want / (len(b.vx, b.vy) || 1); if (k > 1) { b.vx *= 1 + (k - 1) * .2; b.vy *= 1 + (k - 1) * .2; } if (time - b.thrownAt > 2.2) { b.returns = null; b.back = 0; } }
     }
-    if (b.comet && time > (b.burnAt || 0)) { b.burnAt = time + .07; burns.push({ x: b.x, y: b.y, r: b.r + 8, by: b.by, until: time + (b.kind === "jelly" ? 1 : 1.8), id: id++ }); }
+    if (b.comet && time > (b.burnAt || 0)) { b.burnAt = time + .07; burns.push({ x: b.x, y: b.y, r: b.r + 8, by: b.by, until: time + (b.kind === "jelly" ? 1 : 1.3), id: id++ }); }
   }
   function steer(b, to, rate) {
     const s = len(b.vx, b.vy), a = Math.atan2(b.vy, b.vx), d = turn(Math.atan2(to.y - b.y, to.x - b.x) - a), n = a + Math.max(-rate * STEP, Math.min(rate * STEP, d));
@@ -597,6 +624,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
     if (tick || time) events.length = 0;
     if (winner) { time += STEP; return events; }
     time += STEP; tick++; tides();
+    if (lifting) { lifting = false; swellAt = time; say("swell", {}); }
     if (tick % 30 === 0) for (let i = bodies.length - 1; i >= 0; i--) if (bodies[i].gone && bodies[i].kind !== "jelly") bodies.splice(i, 1);
     if (pearls < R.pearls.length && time >= R.pearls[pearls]) {
       pearls++;
@@ -608,7 +636,11 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
       const input = inputs[j.slot];
       if (input) {
         j.aim[0] = input.x; j.aim[1] = input.y;
-        if (input.hold && !j.hold) press(j);
+        // Most hands swim where they point. Two sticks, or keys and a mouse, can part the two.
+        j.to[0] = input.sx ?? input.x; j.to[1] = input.sy ?? input.y;
+        if (input.hold && !j.hold) { j.eager = null; j.ready = true; press(j); if (j.line) j.ready = false; }
+        // Once it has held something, a hand has to open before it can close again.
+        else if (input.hold && j.ready && !j.line) { reaching(j); if (j.line) j.ready = false; }
         const flick = input.tap && input.burst && !j.parried;
         if (!input.hold && j.hold && j.line) { if (flick) drop(j, "tap"); else letGo(j); }
         j.hold = !!input.hold;
@@ -617,8 +649,17 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
         if (flick && j.line) drop(j, "tap");
         if (input.burst && !(input.tap && j.parried)) burst(j, !!input.tap);
       }
-      const [ax, ay] = j.aim, d = len(ax, ay), lazy = Math.min(1, d / 60), busy = j.line ? j.line.kind === "coral" ? 0 : .7 : 1;
-      if (d && !dazed(j) && !j.holder) { const f = R.swim * j.k.swim * lazy * busy * STEP / Math.sqrt(j.m); j.vx += ax / d * f; j.vy += ay / d * f; }
+      const [ax, ay] = j.to, d = len(ax, ay), lazy = Math.min(1, d / 60), busy = j.line ? j.line.kind === "coral" ? 0 : .7 : 1;
+      if (d && !dazed(j) && !j.holder) {
+        // Water should answer at once to empty hands. Carrying something, you are slow to turn.
+        // Whatever is not yet going your way is pushed harder,
+        // so a turn is quick while the top speed stays what it was.
+        const ux = ax / d, uy = ay / d, push = R.swim * j.k.swim * lazy * busy / Math.sqrt(j.m), along = j.vx * ux + j.vy * uy;
+        const top = (Math.sqrt(R.drag * R.drag + 4 * R.wall * push) - R.drag) / (2 * R.wall), quick = j.hot ? 0 : j.line ? R.laden : R.nimble, late = quick * Math.max(0, Math.min(2, 1 - along / (top + 1)));
+        // What is left of the old way fades, so you go where you point and not past it.
+        const fade = quick * R.drag * STEP, px = j.vx - ux * along, py = j.vy - uy * along;
+        j.vx += ux * push * (1 + late) * STEP - px * fade; j.vy += uy * push * (1 + late) * STEP - py * fade;
+      } else if (!d && !j.hot && !dazed(j) && !j.holder && j.line?.kind !== "coral") { j.vx *= 1 - R.nimble * R.drag * STEP; j.vy *= 1 - R.nimble * R.drag * STEP; }
       if (len(j.x - tide.x, j.y - tide.y) > tide.r) {
         j.dark += STEP; j.light -= R.drain * (1 + tide.stage * .45) * STEP;
         if (j.light <= 0) { j.light = 0; out(j, time - (j.lastByAt ?? -9) < 3 ? j.lastBy : -1, "dark"); if (winner) return events; continue; }
@@ -689,6 +730,8 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
     }
     return events;
   }
-  return { R, reef: land, get charge() { return charge(); }, bodies, jellies, motes, burns, tide, step, target, incoming, glowing, dashing,
+  // The world outside says when. Never twice within twelve seconds.
+  function swell() { if (!winner && time - swellAt > 12) lifting = true; }
+  return { R, reef: land, swell, bloom, get swelling() { return time - swellAt < R.swell ? 1 - (time - swellAt) / R.swell : 0; }, get charge() { return charge(); }, bodies, jellies, motes, burns, tide, step, target, incoming, glowing, dashing,
     get time() { return time; }, get alive() { return alive; }, get winner() { return winner; } };
 }
