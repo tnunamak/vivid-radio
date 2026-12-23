@@ -64,11 +64,12 @@ export function createLesson(seed = 5) {
   function follow() {
     const { tide } = match, x = me.x - tide.x, y = me.y - tide.y, d = len(x, y), leash = 200; if (d <= leash) return;
     tide.x += x / d * (d - leash); tide.y += y / d * (d - leash);
-    const round = b => { const bx = b.x - tide.x, by = b.y - tide.y, far = len(bx, by); if (far > R.radius) { b.x = tide.x - bx / far * (R.radius - 20); b.y = tide.y - by / far * (R.radius - 20); } };
-    for (const b of match.bodies) if (b.kind !== "jelly" && b.kind !== "pod" && !b.holder && !b.hot) round(b);
+    const round = b => { const bx = b.x - tide.x, by = b.y - tide.y, far = len(bx, by); if (far <= R.radius) return; const nx = tide.x - bx / far * (R.radius - 20), ny = tide.y - by / far * (R.radius - 20); if (b.kind === "coral") match.replant(b, nx, ny); else { b.x = nx; b.y = ny; } };
+    for (const b of match.bodies) if (b.kind !== "jelly" && b.kind !== "pod" && !b.holder && !b.hot && !match.jellies.some(j => j.line === b)) round(b);
     match.motes.forEach(round);
   }
-  function grow() { const { tide } = match, d = len(tide.x - me.x, tide.y - me.y) || 1; match.bloom(me.x + (tide.x - me.x) / d * 270, me.y + (tide.y - me.y) / d * 270); }
+  // Ahead of you and a little below, where no words lie over them.
+  function grow() { const side = me.vx < 0 ? -1 : 1; match.bloom(me.x + side * 170, me.y + 210); }
   return {
     match, others,
     // The only moves worth naming just now. Anything else on the screen would talk over it.

@@ -20,7 +20,7 @@ export function cue(match, me, done = {}, words = {}, only = null) {
   if (!b) {
     const hot = me.dazedUntil <= match.time && match.incoming(me, .85), again = me.emptyUntil > match.time;
     // Pressed a blink early, it will still be caught. All there is to do is not let go.
-    if (hot && me.eager) return fresh("catch") ? { id: "catch", text: "Keep holding", now: true } : null;
+    if (hot && me.eager && hot.flight === me.eagerFor) return fresh("catch") ? { id: "catch", text: "Keep holding", now: true } : null;
     if (hot) return fresh("catch") ? !again && hot.in <= R.catch * me.k.catch ? { id: "catch", text: "Press now", now: true } : { id: "catch", text: "Wait" } : null;
     // A dash that lands is how a rival is caught hold of, and nobody finds that alone.
     if ((fresh("dash") || fresh("wrestle")) && (only || !(done.wrestle >= 2)) && me.light > 20 && match.time - me.burstAt > R.burstRest) {
@@ -30,11 +30,14 @@ export function cue(match, me, done = {}, words = {}, only = null) {
     const t = match.target(me); if (!t) return null;
     if (t.kind === "jelly") return fresh("wrestle") ? { id: "wrestle", text: "Stunned. Hold to grab it", now: true } : null;
     if (t.kind === "stone") return fresh("grab") ? { id: "grab", text: "Hold to grab" } : null;
+    if (t.kind === "coral" && only?.includes("grab")) return { id: "coral", text: "That is coral. Find a stone" };
     if (t.kind === "coral") return fresh("fly") && (only || !fresh("throw")) ? { id: "fly", text: "Hold to swing" } : null;
     return null;
   }
   // Whoever holds something cannot catch, and nobody guesses that.
   if (b.kind === "stone" && fresh("catch")) { const hot = match.incoming(me, .85); if (hot && hot.in > .3) return { id: "free", text: "Let go to free your hands", now: true }; }
+  // A lesson about something else says so at once, and not after a minute of swinging.
+  if (b.kind === "coral" && only && !only.includes("fly")) return only.length ? { id: "coral", text: only.includes("grab") ? "That is coral. Let go" : "Let go of the coral", now: true } : null;
   if (b.kind === "coral") return !fresh("fly") ? null : warmth(me.wound, R, me.k.most) && release(me, R).how === "clean" ? { id: "fly", text: "Let go to fly", now: true } : { id: "fly", text: "Point where to fly" };
   if (b.kind !== "stone" && b.kind !== "jelly") return null;
   const id = b.kind === "stone" ? "throw" : "wrestle"; if (!fresh(id)) return null;

@@ -48,7 +48,7 @@ export function createHands(el, { place, button = () => null, pads = () => navig
       } else if (e.button !== 2) { if (pressed && e.timeStamp - down < TAP) dash = tap = true; pressed = false; }
     },
     // Taken away by the system, not let go. What was held is put down, never thrown.
-    pointercancel(e) { if (thumb?.id === e.pointerId || (e.pointerType !== "touch" && pressed)) cancel = true; if (thumb?.id === e.pointerId) thumb = null; if (stick?.id === e.pointerId) { stick = null; lifted = e.timeStamp; } if (e.pointerType !== "touch") pressed = false; },
+    pointercancel(e) { if (thumb?.id === e.pointerId || (e.pointerType !== "touch" && pressed)) { cancel = true; fresh = false; } if (thumb?.id === e.pointerId) thumb = null; if (stick?.id === e.pointerId) { stick = null; lifted = e.timeStamp; } if (e.pointerType !== "touch") pressed = false; },
     lostpointercapture(e) { on.pointercancel(e); },
     contextmenu(e) { e.preventDefault(); },
   };

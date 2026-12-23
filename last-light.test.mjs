@@ -474,6 +474,10 @@ test("a press between two steps happens once, and a thumb that steers takes its 
   // The system takes the touch away, or the pad goes flat, with a hot stone in hand.
   const lost = { touch() { touch("cancel", 2, 300, 400, clock + 900); }, pad() { pads = []; } };
   for (const how of ["touch", "pad"]) { const { m, stones: [r] } = water(2, 1), [a] = m.jellies, presses = createPresses(); at(a, 0, 0); if (how === "pad") pads = [{ connected: true, axes: [0, 0], buttons: [{ pressed: true }] }]; else second(); hands.read(); at(r, 70, 0); for (let i = 0; i < 40; i++) m.step([hold(70, 0)]); assert.ok(a.line); lost[how](); frame(m, presses, 1); assert.ok(!a.line && !r.hot, how); assert.equal(hands.read().cancel, false); }
+  // Taken away before the sea ever saw it, a press never happened.
+  for (const type of ["touch", "mouse"]) for (const flying of [false, true]) { const { m, stones: [r] } = water(2, 1), [a] = m.jellies, presses = createPresses(); at(a, 0, 0); if (flying) thrownAt(m, r, 1, 200, 0, -800, 0); else at(r, 70, 0); clock += 9000; if (type === "touch") second(); else on.pointerdown({ target: el, preventDefault() {}, pointerType: "mouse", pointerId: 9, button: 0, clientX: 70, clientY: 0, timeStamp: clock }); on.pointercancel({ pointerType: type, pointerId: type === "touch" ? 2 : 9, timeStamp: clock + 610 }); const e = [...frame(m, presses, 2), ...frame(m, presses, 1)]; assert.ok(!e.some(x => ["grab", "catch", "release"].includes(x.kind)), type + flying); }
+  // Let go in the usual way, the browser also reports the capture as lost. That is still a throw.
+  { clock += 9000; second(); hands.read(); touch("up", 2, 300, 400, clock + 900); on.lostpointercapture({ pointerType: "touch", pointerId: 2, timeStamp: clock + 901 }); assert.equal(hands.read().cancel, false); }
   // A key that holds is a hand at work too.
   on.keydown({ code: "Space", preventDefault() {}, timeStamp: clock }); pads = [{ connected: true, axes: [1, 0], buttons: [] }]; hands.read(); assert.notEqual(hands.kind, "pad"); on.keyup({ code: "Space", timeStamp: clock });
 });
@@ -486,4 +490,16 @@ test("slow motion counts throws, not stones, and an early press is told to hold 
 });
 test("nobody can swim out of the lesson", () => {
   for (const [x, y] of [[420, 0], [-300, 300], [0, -420]]) { const l = createLesson(), { match: m } = l, me = m.jellies[0]; for (let i = 0; i < 60 * 12; i++) { l.watch(m.step([{ ...open(x, y), burst: i % 60 === 0 }, ...l.others.slice(1).map(o => o.think())]), STEP); if (i % 30 === 0) { assert.ok(len(me.x - m.tide.x, me.y - m.tide.y) < m.tide.r - 900, "the dark stays out of sight"); assert.ok(m.bodies.some(b => b.kind === "stone" && len(b.x - me.x, b.y - me.y) < 700), "and there is always a stone"); } } }
+});
+test("a lesson about stones says so when you reach for coral", () => {
+  const { m, coral } = water(2), [a] = m.jellies; at(a, 0, 0); at(coral, 120, 0); m.step([open(120, 0)]);
+  assert.equal(cue(m, a, {}, {}, ["grab", "throw"]).text, "That is coral. Find a stone"); assert.equal(cue(m, a, {}, {}, ["fly"]).text, "Hold to swing");
+  m.step([hold(120, 0)]); assert.equal(a.line, coral); assert.equal(cue(m, a, {}, {}, ["grab", "throw"]).text, "That is coral. Let go"); assert.equal(cue(m, a, {}, {}, ["catch"]).text, "Let go of the coral"); assert.equal(cue(m, a, {}, {}, []), null);
+});
+test("coral set down elsewhere is solid there, and leaves nothing behind", () => {
+  const met = (x, move) => { const { m, coral } = water(2), [a] = m.jellies; at(a, 0, 0); m.replant(coral, 300, 0); if (move) m.replant(coral, -900, 500); at(a, x, 0, 400, 0); for (let i = 0; i < 60; i++) m.step([open(400, 0)]); return a.x; };
+  assert.ok(met(100, false) < 300, "it stops you"); assert.ok(met(100, true) > 340, "and the water it left is open");
+  // In the lesson, wherever you have swum, the coral you see is the coral you touch.
+  const l = createLesson(), { match: m } = l, me = m.jellies[0]; for (let i = 0; i < 60 * 9; i++) l.watch(m.step([open(420, 0), ...l.others.slice(1).map(o => o.think())]), STEP);
+  let tried = 0; for (const c of m.bodies.filter(b => b.kind === "coral")) { for (const b of m.bodies) if (b.kind !== "coral") b.x = b === me ? b.x : c.x + 9000; at(me, c.x - c.r - me.r - 30, c.y, 500, 0); for (let i = 0; i < 20; i++) m.step([{ ...open(400, 0), sy: 0 }]); assert.ok(len(me.x - c.x, me.y - c.y) > c.r + me.r - 12, "solid"); tried++; } assert.ok(tried > 20);
 });

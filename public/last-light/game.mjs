@@ -287,7 +287,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
   box.addEventListener("cancel", escape);
   box.addEventListener("close", () => { cancelAnimationFrame(raf); raf = 0; mode = "closed"; hands?.dispose(); hands = null; sea?.dispose(); sea = null; onClose(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
-  window.addEventListener("blur", () => { if (!lesson) pause(); });
+  window.addEventListener("blur", () => pause());
   const api = {
     get open() { return box.open; }, get mode() { return mode; },
     async show() {

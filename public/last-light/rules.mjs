@@ -153,12 +153,15 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
   for (const s of kept) bodies.splice(bodies.indexOf(s), 1);
   // Coral never moves, so each patch of sea remembers the coral that can touch it.
   const reef = new Map(), cell = v => Math.floor(v / 160) + 2048;
-  for (const c of bodies) {
-    const far = c.r + size(R.most) + 8;
-    for (let x = cell(c.x - far); x <= cell(c.x + far); x++) for (let y = cell(c.y - far); y <= cell(c.y + far); y++) {
-      const key = x * 4096 + y; if (!reef.has(key)) reef.set(key, []); reef.get(key).push(c);
-    }
-  }
+  const cells = c => {
+    const far = c.r + size(R.most) + 8, all = [];
+    for (let x = cell(c.x - far); x <= cell(c.x + far); x++) for (let y = cell(c.y - far); y <= cell(c.y + far); y++) all.push(x * 4096 + y);
+    return all;
+  };
+  const settle = c => { for (const key of cells(c)) { if (!reef.has(key)) reef.set(key, []); reef.get(key).push(c); } };
+  for (const c of bodies) settle(c);
+  // Only a sea that travels with its swimmer, as the lesson does, may set coral down elsewhere.
+  function replant(c, x, y) { for (const key of cells(c)) { const at = reef.get(key); at.splice(at.indexOf(c), 1); } c.x = x; c.y = y; settle(c); }
   function stone(x, y, r = 16 + rnd() * 8) { const b = body("stone", x, y, r, (r / 20) ** 2 * 1.3); b.look = rnd(); return b; }
   for (let i = 0; i < R.stones; i++) stone(...(seats[i]?.stone || place(R.radius * .92, 60)));
   for (let i = 0; i < R.players; i++) {
@@ -743,6 +746,6 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
   }
   // The world outside says when. Never twice within twelve seconds.
   function swell() { if (!winner && time - swellAt > 12) lifting = true; }
-  return { R, reef: land, swell, bloom, get swelling() { return time - swellAt < R.swell ? 1 - (time - swellAt) / R.swell : 0; }, get charge() { return charge(); }, bodies, jellies, motes, burns, tide, step, target, incoming, glowing, dashing,
+  return { R, reef: land, swell, bloom, replant, get swelling() { return time - swellAt < R.swell ? 1 - (time - swellAt) / R.swell : 0; }, get charge() { return charge(); }, bodies, jellies, motes, burns, tide, step, target, incoming, glowing, dashing,
     get time() { return time; }, get alive() { return alive; }, get winner() { return winner; } };
 }
