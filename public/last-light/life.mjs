@@ -1,8 +1,8 @@
 // Turns a match into something to look at: who trails what, what flies off,
 // where the eye should be. It reads the match and never changes it.
-import { ICONS } from "./gifts.mjs?v=2";
-import { makes, PAIRS, GIFTS } from "./gifts.mjs?v=2";
-import { STEP, release, warmth } from "./rules.mjs?v=2";
+import { ICONS } from "./gifts.mjs?v=3";
+import { makes, PAIRS, GIFTS } from "./gifts.mjs?v=3";
+import { STEP, release, warmth } from "./rules.mjs?v=3";
 
 const GLYPH = Object.fromEntries(Object.keys(ICONS).map((g, i) => [g, i]));
 export const GOLD = [1.35, .82, .3];
@@ -16,7 +16,7 @@ const len = Math.hypot;
 export const HUE_COUNT = HUES.length;
 export const css = hue => "rgb(" + hue.map(c => Math.round(255 * Math.min(1, c / 1.35) ** .55)).join() + ")";
 export const guestHue = g => HUES[g.hue % HUES.length];
-export function createLife(match, hero, { calm = false, glow = GOLD, guests = [], rivals = [], small = false, tall = false } = {}) {
+export function createLife(match, hero, { calm = false, glow = GOLD, guests = [], rivals = [], first = -1, small = false, tall = false } = {}) {
   const looks = match.jellies.map((j, i) => ({
     hue: i === hero ? glow || GOLD : guests[i] ? guestHue(guests[i]) : HUES[(i * 5 + 3) % HUES.length], turn: Math.random() * 6.28, beat: Math.random(), rate: 1, kick: 0, light: j.light,
     arms: Array.from({ length: 6 }, (_, k) => ({ off: (k - 2.5) / 2.5, long: 7 + (k % 2) * 3, at: null })), flash: 0,
@@ -24,7 +24,7 @@ export function createLife(match, hero, { calm = false, glow = GOLD, guests = []
   const bits = [], waves = [], floats = [], bolts = [];
   const float = (x, y, text, look = "") => floats.push({ x, y, text, look, age: 0 });
   const cam = { x: match.jellies[hero].x, y: match.jellies[hero].y, zoom: 1, shake: 0, watch: hero };
-  let dawn = 0, dusted = 0, time = 0, hurt = 0, slow = 0, fade = 0;
+  let duo = null, dawn = 0, dusted = 0, time = 0, hurt = 0, slow = 0, fade = 0;
   const R = match.R, me = () => match.jellies[hero];
   const mix = (b, a) => [(b.px ?? b.x) + (b.x - (b.px ?? b.x)) * a, (b.py ?? b.y) + (b.y - (b.py ?? b.y)) * a];
   // How hot a thing looks is exactly how hot it is.
@@ -55,6 +55,7 @@ export function createLife(match, hero, { calm = false, glow = GOLD, guests = []
         if (mine) { cam.shake = Math.min(1, cam.shake + .06 * e.heat); if (e.how === "clean") { float(b.x, b.y - 24, "Clean", "good"); slow = Math.max(slow, .02 * e.heat); } }
       }
       else if (e.kind === "catch") {
+        if (e.rally > 1 && (mine || e.from === hero)) { duo = { other: mine ? e.from : e.slot, until: time + 1.3 }; wave(e.x, e.y, 10 + e.rally * 5, 800); }
         look.flash = 1; look.kick = 1;
         if (near(e.x, e.y)) { spray(e.x, e.y, 14, 380, HEAT[0], .5, 9); wave(e.x, e.y, 14, 700); }
         if (mine) { slow = Math.max(slow, .09 + Math.min(.09, e.speed / 9000)); cam.shake = Math.min(1, cam.shake + .28); float(j.x, j.y - 40, e.rally > 1 ? "Rally ×" + e.rally : e.sharp ? "Perfect catch" : "Caught", "catch"); }
@@ -111,6 +112,8 @@ export function createLife(match, hero, { calm = false, glow = GOLD, guests = []
     // With two left, the sea makes room for both.
     const last = match.alive === 2 && cam.watch === hero ? match.jellies.find(j => !j.out && j.slot !== hero) : null, apart = last ? len(last.x - seen.x, last.y - seen.y) : 0;
     if (last && apart < 900) { cam.x += ((sx + last.x) / 2 - cam.x) * k * .35; cam.y += ((sy + last.y) / 2 - cam.y) * k * .35; }
+    // A rally is a duel in the middle of everything. The sea leans in on the two of you.
+    const pair = duo && duo.until > time && cam.watch === hero && match.jellies[duo.other]; if (pair && !pair.out && !last && !calm) { const g = len(pair.x - seen.x, pair.y - seen.y); if (g < 700) { cam.x += ((sx + pair.x) / 2 - cam.x) * k * .3; cam.y += ((sy + pair.y) / 2 - cam.y) * k * .3; cam.zoom += (.9 + g / 3000 - cam.zoom) * k * .25; } }
     cam.zoom += ((last && apart < 900 ? .12 + apart / 2600 : 0) + (calm ? 1 : 1 + fast / 6200 + (seen.line ? .03 : 0)) - cam.zoom) * (1 - Math.exp(-dt * 2.2));
     // Everyone sees the same amount of sea, whatever the shape of the screen.
     const unit = Math.sqrt(cw * ch / (small ? 1210 * 770 : 1300 * 790)), open = 1 + (1 - ease(0, 1, entering)) * (R.radius / 640), w = cw / unit * cam.zoom * open, h = ch / unit * cam.zoom * open;
@@ -191,7 +194,7 @@ export function createLife(match, hero, { calm = false, glow = GOLD, guests = []
         const many = a.at.length; sea.ribbon(a.at.map(([px, py], i) => [px, py, (1 - i / many) * j.r * .19 + 1.2, (1 - i / many) * (.5 + .5 * hot + .35 * l.flash)]), hot > .3 ? [1.3, 1.1, .9] : l.hue);
       }
       if (hot) { trail(j, x, y, hot, HEAT[tier(j)], dt); spikes(j, x, y); }
-      if (guests[j.slot] && !me.out && (rivals.includes(j.slot) || j.slot === me.lastHurt || match.alive <= 4 || j.holder === me || me.holder === j)) labels.push({ x, y: y - j.r - 9, text: guests[j.slot].name, hue: l.hue });
+      if (guests[j.slot] && !me.out && (rivals.includes(j.slot) || (j.slot === first && match.time < 9) || j.slot === me.lastHurt || match.alive <= 4 || j.holder === me || me.holder === j)) labels.push({ x, y: y - j.r - 9, text: guests[j.slot].name, hue: l.hue });
       if (j.line && !j.line.gone) {
         const b = j.line, [bx, by] = mix(b, alpha), dx = bx - x, dy = by - y, d = len(dx, dy) || 1, slack = clamp((j.rest - d) / 60), pts = [], left = (b.kind === "jelly" ? R.grip * j.k.grip : b.kind === "pearl" || b.kind === "pod" ? 1e9 : R.tired) - match.time + j.latchedAt, tired = clamp(1 - left / .7);
         for (let i = 0; i <= 14; i++) { const t = i / 14, bow = Math.sin(t * 3.1416) * slack * 22 + Math.sin(t * 25 - time * 26) * 1.6 * (1 - slack); pts.push([x + dx / d * j.r * .8 + (dx - dx / d * (b.r * .85 + j.r * .8)) * t - dy / d * bow, y + dy / d * j.r * .8 + (dy - dy / d * (b.r * .85 + j.r * .8)) * t + dx / d * bow, 3.6 - slack * 1.2, (.85 - tired * .35) * (tired > .1 ? .6 + .4 * Math.sin(time * 40) : 1)]); }
@@ -228,7 +231,7 @@ export function createLife(match, hero, { calm = false, glow = GOLD, guests = []
     return { ...v, toScreen: (x, y) => [((x - v.x) / w + .5) * cw, ((y - v.y) / h + .5) * ch], toSea: (x, y) => [v.x + (x / cw - .5) * w, v.y + (y / ch - .5) * h], floats, out, labels, choice };
   }
   // Danger has a shape as well as a colour: whatever would hurt you wears teeth.
-  function spikes(b, x, y) { if (b.slot !== hero && b.by !== hero && b.holder !== me()) sea_.sprite(6, x, y, b.r * 1.42, -time * 5, .13, 7, 1, HEAT[tier(b)], .85); }
+  function spikes(b, x, y) { if (b.slot !== hero && b.by !== hero && b.holder !== me()) sea_.sprite(6, x, y, b.r * 1.42, -time * 5, .13, 3 + 2 * tier(b), 1, HEAT[tier(b)], .85); }
   // A small arrow round you, towards something worth knowing about that is out of sight.
   function pip(sea, me, x, y, tx, ty, hue, size = 1) {
     const a = Math.atan2(ty - y, tx - x), c = Math.cos(a), s = Math.sin(a), g = me.r + 74, w = 8 * size;

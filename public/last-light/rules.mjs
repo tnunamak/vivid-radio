@@ -4,7 +4,7 @@
 // Press as something hot arrives and you catch it, ready to send back.
 // Hold a coral and it is you who whirls, and you who flies.
 // The same seed and the same inputs always give the same match.
-import { GIFTS, bend, pairsOf } from "./gifts.mjs?v=2";
+import { GIFTS, bend, pairsOf } from "./gifts.mjs?v=3";
 export const STEP = 1 / 60;
 export const RULES = {
   players: 24, radius: 2800,
@@ -25,7 +25,9 @@ export const RULES = {
   tides: [[26, 14, .68], [18, 12, .44], [15, 11, .27], [14, 10, .16], [28, 8, .1], [12, 10, 0]],
   // By the end every hit counts for more, and nobody is left a last flicker.
   // So matches end with a throw, not with the clock.
-  charged: 3, charge: 1.25, charging: .03, chargeMost: 3,
+  // The first seconds are for finding your hands: hits grow to full weight by `ripe`.
+  young: .55, ripe: 20,
+  charged: 3, charge: 1.4, charging: .045, chargeMost: 3,
   pearls: [38, 86], pearlLight: 70, pearlFeed: 11,
   blooms: 6, bloomsEach: 2, slots: 3,
 };
@@ -383,7 +385,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
     if (alive === 2) say("duel", { slots: jellies.filter(k => !k.out).map(k => k.slot) });
     if (alive === 1) { winner = jellies.find(k => !k.out); winner.place = 1; say("win", { slot: winner.slot }); }
   }
-  const charge = () => chargedAt < 0 ? 1 : Math.min(R.chargeMost, R.charge + (time - chargedAt) * R.charging);
+  const charge = () => chargedAt < 0 ? Math.min(1, R.young + (1 - R.young) * time / R.ripe) : Math.min(R.chargeMost, R.charge + (time - chargedAt) * R.charging);
   // A graze takes light and nothing else. It never shields you from what comes next.
   function graze(j, kind, lost, by) {
     // Once someone has won, nothing more can happen to them.

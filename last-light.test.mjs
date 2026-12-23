@@ -279,3 +279,18 @@ test("one thumb points from wherever it lands, the other holds, lets go and taps
   touch("down", 4, 310, 690, 1200); assert.equal(read()[2], true, "alone, the button is the hand"); touch("cancel", 4, 310, 690, 1300); assert.equal(read()[2], false);
   touch("down", 5, 60, 600, 1500); touch("up", 5, 60, 600, 1600); assert.equal(read()[3], true, "a lone tap dashes too");
 });
+test("one neighbour opens on you, and the others wait for it", () => {
+  let met = 0; const soon = [];
+  for (let s = 0; s < 12; s++) {
+    const m = createMatch({ seed: 300 + s }), rivals = fillRivals(m, { seed: s, human: 0, level: .4 }), first = rivals.first; let at = null, other = 0;
+    assert.ok(first === 1 || first === m.R.players - 1, "the opener starts beside you");
+    while (m.time < 9 && at === null) {
+      const before = m.jellies[first].line;
+      m.step(rivals.map(r => r?.think()));
+      if (before?.kind === "stone" && !m.jellies[first].line && before.hot && before.by === first) at = m.time;
+      for (const b of m.bodies) if (b.kind === "jelly" && b.holder && b.slot === 0 && b.holder.slot !== first) other++;
+    }
+    if (at !== null) { met++; soon.push(at); } assert.equal(other, 0, "nobody else grabs you before the opening throw");
+  }
+  assert.ok(met >= 9, "an opening throw comes in most seas, " + met + " of 12"); soon.sort((a, b) => a - b); assert.ok(soon[soon.length >> 1] < 7, "and it comes soon");
+});

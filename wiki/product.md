@@ -46,6 +46,8 @@ One rule explains every danger: what glows hot hurts, and nothing else does. The
 
 Gifts grow three together. You read what each does as you come close, take one, and the others close. You can carry three. Some two gifts make a third thing together, and the bloom says so before you choose. The dotted ring shows the next safe water before the dark moves, so there is always a choice between one more fight and a better place. No two seas have the same shape for long.
 
+A match opens with one named neighbour winding up to throw at you. The others wait for that throw, and hits start soft and reach full weight in twenty seconds, so nobody starts in an empty sea or goes out before they have played.
+
 The last stretch is charged: every hit takes more, and nobody is left a last flicker. So a match ends with a throw and not with the clock. If you win, the dark runs.
 
 Four rivals of your own give you something to beat long before the end. Whoever put you out comes back next time. When it ends, one line says why, one says what to try, and **Play again** starts at once. Rivals grow a little better after a good match and a little easier after a poor one, and the page shows their level. The **daily sea** is the same for everyone until midnight, and its result can be shared. Feats and pairs open new glows and never any power.

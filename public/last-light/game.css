@@ -46,7 +46,6 @@
 .ll-stick { position:absolute;left:0;top:0;width:0;height:0;pointer-events:none }
 .ll-stick::before { content:"";position:absolute;left:-58px;top:-58px;width:116px;height:116px;border-radius:50%;border:1.5px solid #cfe4ea3d;box-sizing:border-box }
 .ll-stick i { position:absolute;left:-23px;top:-23px;width:46px;height:46px;border-radius:50%;background:#cfe4ea47 }
-.ll-rivalry { font-weight:600 }
 .ll-card h3 { margin:22px 0 0;font-size:22px;font-weight:680;letter-spacing:-.02em }
 .ll-glows { display:flex;flex-wrap:wrap;justify-content:center;gap:4px;max-width:480px }
 .ll-glow { display:grid;place-items:center;border-radius:50% }
@@ -61,6 +60,7 @@
 .ll-card p { margin:0;max-width:44ch;font-size:18px;line-height:1.45;text-wrap:balance }
 .ll-card small { max-width:46ch;font-size:15px;line-height:1.5;color:var(--mist,#b5c3c9);text-wrap:balance }
 .ll-facts { font-variant-numeric:tabular-nums;color:var(--mist,#b5c3c9) }
+.ll-tip { color:var(--mist,#b5c3c9) }
 .ll-next { color:var(--sun,#ffc29c);font-weight:620 }
 .ll-row { display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:14px 0 8px }
 .ll-row button { padding:0 20px;font-size:17px;font-weight:620;border-radius:999px }
@@ -74,3 +74,6 @@
 @media (max-width:560px) { .ll-gift { flex-direction:column;gap:3px;font-size:12.5px } .ll-hand { gap:22px } .ll-tell { top:max(20%,152px) } .ll-toast { top:auto;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 76px);left:16px;transform:none;align-items:flex-start;text-align:left;max-width:54vw } }
 .ll-row + .ll-row { margin-top:-8px }
 @media (max-height:460px) { .ll-tell { top:12% } .ll-card { gap:7px } .ll-row { margin:6px 0 } }
+
+/* A line of advice has to read over anything the sea puts behind it. */
+.ll-tell:not(:empty) { padding:.7em 1.6em;margin-top:-.7em;background:radial-gradient(closest-side,rgb(7 13 27 / .82) 45%,transparent) }

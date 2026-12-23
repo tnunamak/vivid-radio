@@ -1,17 +1,17 @@
 // Last Light, as a place in the page: one dialog that holds the sea, the few
 // words on top of it, and the cards between matches. The song is not ours. It
 // plays on through all of this, and nothing here can stop it.
-import { STEP, REEFS, createMatch, random, warmth } from "./rules.mjs?v=2";
-import { fillRivals } from "./rivals.mjs?v=2";
-import { invite, HABIT } from "./cast.mjs?v=2";
-import { FEATS, GLOWS, createFeats } from "./feats.mjs?v=2";
-import { GIFTS, ICONS, PAIRS, pairsOf } from "./gifts.mjs?v=2";
-import { createSea } from "./sea.mjs?v=2";
-import { createLife, HEAT, css, guestHue } from "./life.mjs?v=2";
-import { createHands } from "./hands.mjs?v=2";
-import { createSound } from "./sound.mjs?v=2";
-import { createLesson } from "./lesson.mjs?v=2";
-import { createRecord, cause, advice, ordinal, nextGoal, today, story } from "./record.mjs?v=2";
+import { STEP, REEFS, createMatch, random, warmth } from "./rules.mjs?v=3";
+import { fillRivals } from "./rivals.mjs?v=3";
+import { invite, HABIT } from "./cast.mjs?v=3";
+import { FEATS, GLOWS, createFeats } from "./feats.mjs?v=3";
+import { GIFTS, ICONS, PAIRS, pairsOf } from "./gifts.mjs?v=3";
+import { createSea } from "./sea.mjs?v=3";
+import { createLife, HEAT, css, guestHue } from "./life.mjs?v=3";
+import { createHands } from "./hands.mjs?v=3";
+import { createSound } from "./sound.mjs?v=3";
+import { createLesson } from "./lesson.mjs?v=3";
+import { createRecord, cause, advice, ordinal, nextGoal, today, story } from "./record.mjs?v=3";
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const icon = id => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICONS[id] + '"/></svg>';
@@ -20,7 +20,7 @@ const button = (text, cls, run) => { const b = el("button", cls, text); b.type =
 const LOUD = { full: 1, soft: .4, off: 0 };
 let styled = null;
 const style = () => styled ??= new Promise((done, fail) => {
-  const link = document.createElement("link"); link.rel = "stylesheet"; link.href = new URL("./game.css?v=2", import.meta.url).href;
+  const link = document.createElement("link"); link.rel = "stylesheet"; link.href = new URL("./game.css?v=3", import.meta.url).href;
   link.onload = done; link.onerror = () => { link.remove(); styled = null; fail(Error("The game’s style is unavailable")); };
   document.head.append(link);
 });
@@ -73,7 +73,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
       if (e.kind === "catch" && (e.slot === hero || e.from === hero)) tally.rally = Math.max(tally.rally, e.rally);
       if (e.kind === "out" && e.by === hero) tally.put.push(e.slot);
       if (e.kind === "miss" && e.slot === hero && e.why === "early") tally.early = e.time;
-      if (e.kind === "hit" && e.slot === hero && !e.graze) { tally.full = e.full; tally.rushed = e.time - tally.early < 1; }
+      if (e.kind === "hit" && e.slot === hero && !e.graze) { tally.full = e.full; tally.rushed = e.time - tally.early < 1 ? e.time - tally.early : 0; }
     }
     for (const f of feats?.watch(events) || []) { const glow = record.feat(f.id); play("feat"); toast(f.name, glow ? "New glow: " + glow.name : f.how); }
     for (const e of events) {
@@ -192,7 +192,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
   const row = (...b) => { const r = el("div", "ll-row"); r.append(...b.filter(Boolean)); return r; };
   function sail(m, enter = 0) {
     small = Math.min(innerWidth, innerHeight) < 520;
-    match = m; life = createLife(match, hero, { calm: motion.matches, glow: record.glow().hue, guests, rivals: mine4, small, tall: innerHeight > innerWidth * 1.2 }); view = null; owed = 0; entering = enter; ended = 0; told = 0; tell.hidden = true; feed.replaceChildren(); showHand(); showFour(); hands.drop(); box.querySelectorAll('.ll-toast').forEach(t => t.remove()); kept = dash = tapped = gripped = false;
+    match = m; life = createLife(match, hero, { calm: motion.matches, glow: record.glow().hue, guests, rivals: mine4, first: rivals?.first ?? -1, small, tall: innerHeight > innerWidth * 1.2 }); view = null; owed = 0; entering = enter; ended = 0; told = 0; tell.hidden = true; feed.replaceChildren(); showHand(); showFour(); hands.drop(); box.querySelectorAll('.ll-toast').forEach(t => t.remove()); kept = dash = tapped = gripped = false;
   }
   // The song comes first for many. The game can speak softly, or not at all.
   function speaker() {
@@ -219,8 +219,8 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
     const was = record.read(), grudge = was.grudge, party = invite(random(s ^ 0x51ed), { players: m.R.players, human: hero, level, spread: .2, grudge: day ? "" : grudge });
     guests = party.guests; mine4 = party.rivals; const old = guests.find(g => g?.name === grudge)?.slot ?? -1;
     rivals = fillRivals(m, { seed: s, human: hero, level, guests });
-    feats = createFeats(m, hero, { had: was.feats, rivals: mine4, grudge: old }); tally = { rally: 0, put: [], early: -9, full: false, rushed: false };
-    mode = "playing"; sail(m, 0); hide(); play("tide"); const land = REEFS.find(r => r.id === m.reef)?.name; message(day ? "The daily sea. The same for everyone until midnight." : old >= 0 ? grudge + " put you out last time. " + grudge + " " + HABIT[guests[old].style] + "." : was.matches ? land + "." : "Swim to the bloom ahead and take a gift.", 4); say("Match started. 24 lights.");
+    feats = createFeats(m, hero, { had: was.feats, rivals: mine4, grudge: old }); tally = { rally: 0, put: [], early: -9, full: false, rushed: 0 };
+    mode = "playing"; sail(m, 0); hide(); play("tide"); const land = REEFS.find(r => r.id === m.reef)?.name; message(day ? "The daily sea. The same for everyone until midnight." : old >= 0 ? grudge + " put you out last time. " + grudge + " " + HABIT[guests[old].style] + "." : was.matches ? land + ". " + nameOf(rivals.first) + " throws first." : nameOf(rivals.first) + " throws first. Catch it, or dash.", 4); say("Match started. 24 lights.");
   }
   function over() {
     if (mode === "between" || mode === "home" || lesson) return;
@@ -234,17 +234,16 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
     mode = "over";
     const won = result.place === 1, head = el("h2", "", won ? "Last light" : ordinal(result.place) + " of " + result.of);
     const why = el("p", "", won ? "You outlasted all " + (result.of - 1) + " of them." : cause(result));
-    const beat = mine4.filter(x => { const j = match.jellies[x]; return j.out && j.place > result.place; }).map(nameOf), lost = mine4.map(nameOf).filter(n => !beat.includes(n));
-    const list = l => l.length < 2 ? l[0] || "" : l.slice(0, -1).join(", ") + " and " + l.at(-1);
-    const rivalry = el("p", "ll-rivalry", beat.length === 4 ? "You outlasted all four of your rivals." : beat.length ? "You outlasted " + list(beat) + ". " + list(lost) + " got away." : "All four of your rivals got away.");
-    const v = change.versus, facts = el("p", "ll-facts", [result.outs ? "Put out " + result.outs : "", result.catches ? result.catches + (result.catches === 1 ? " catch" : " catches") : "", change.rally ? "Longest rally yet: " + result.rally : result.rally > 1 ? "Rally of " + result.rally : "", v ? result.by + " " + v[1] + ", you " + v[0] : "", change.best ? "Your best yet" : ""].filter(Boolean).join(" · "));
-    const day = change.day, next = el("p", "ll-next", day ? "Daily sea, try " + change.tries + ". Best " + ordinal(change.top.place) + (change.top.outs ? ", " + change.top.outs + " put out" : "") + "." : change.up ? "Rivals are now level " + record.rank() + "." : nextGoal(record.read(), result)), tip = won ? null : el("small", "", advice(result));
+    const beat = mine4.filter(x => { const j = match.jellies[x]; return j.out && j.place > result.place; }).map(nameOf);
+    // One reason and one thing to try. A wall of names is not why anyone plays again.
+    const v = change.versus, facts = el("small", "ll-facts", [beat.length ? "Outlasted " + (beat.length === 4 ? "all four rivals" : beat.length + " of your 4 rivals") : "", result.outs ? "Put out " + result.outs : "", result.catches ? result.catches + (result.catches === 1 ? " catch" : " catches") : "", change.rally ? "Longest rally yet: " + result.rally : result.rally > 1 ? "Rally of " + result.rally : "", v ? result.by + " " + v[1] + ", you " + v[0] : "", change.best ? "Your best yet" : ""].filter(Boolean).join(" · "));
+    const day = change.day, next = el("p", "ll-next", day ? "Daily sea, try " + change.tries + ". Best " + ordinal(change.top.place) + (change.top.outs ? ", " + change.top.outs + " put out" : "") + "." : change.up ? "Rivals are now level " + record.rank() + "." : nextGoal(record.read(), result)), tip = won ? null : el("p", "ll-tip", advice(result));
     const go = button("Play again", "primary", () => begin(day)), send = day && button("Share", "quiet", async () => {
       const text = story(day, result, change); try { if (navigator.share && matchMedia("(pointer: coarse)").matches) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); send.textContent = "Copied"; } } catch { /* Changing your mind is fine. */ }
     });
     // A press meant for the sea must not start the next match.
     go.disabled = true; setTimeout(() => { go.disabled = false; if (!card.hidden && box.open) go.focus({ preventScroll: true }); }, 450);
-    show("over", ...[head, why, rivalry, facts.textContent ? facts : null, next, row(go, send, ...(won || match.winner ? [] : [button("Watch the end", "quiet", () => { if (match.winner) return again(null); mode = "watching"; hide(); })]), button("Leave", "quiet", close)), tip].filter(Boolean));
+    show("over", ...[head, why, tip, next, row(go, send, ...(won || match.winner ? [] : [button("Watch the end", "quiet", () => { if (match.winner) return again(null); mode = "watching"; hide(); })]), button("Leave", "quiet", close)), facts.textContent ? facts : null].filter(Boolean));
     say(head.textContent + ". " + why.textContent);
   }
   function showFeats() {

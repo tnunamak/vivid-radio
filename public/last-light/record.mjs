@@ -1,6 +1,6 @@
 // What the game remembers on this device, and what it says after a match.
-import { PAIRS } from "./gifts.mjs?v=2";
-import { FEATS, GLOWS } from "./feats.mjs?v=2";
+import { PAIRS } from "./gifts.mjs?v=3";
+import { FEATS, GLOWS } from "./feats.mjs?v=3";
 const KEY = "jj.last-light";
 export function ordinal(n) {
   const t = n % 100;
@@ -79,7 +79,7 @@ export function advice({ how, seconds, outs, catches, full, rushed }) {
   if (how === "dark") return "Move before the dark does. The dotted ring shows the next safe water.";
   if (how === "burn") return "A comet’s trail burns for a moment. Go round it.";
   if (how === "coral") return "Caught on a line? A dash slips it.";
-  if (rushed) return "You pressed too early. Wait until the ring turns blue.";
+  if (rushed) return "You pressed " + rushed.toFixed(1) + " s before it hit. Wait until the ring turns blue.";
   if (full) return "Your hands were full, so you could not catch it. Let go sooner, or dash.";
   if (!catches) return "Empty hands can catch. Press when the ring around you turns blue.";
   if (seconds < 40) return "Take a gift from the nearest bloom before you pick a fight.";

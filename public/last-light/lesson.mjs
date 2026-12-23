@@ -1,6 +1,6 @@
 // The first swim. Each step asks for one act and moves on when the act happens,
 // never when a text has been read. It runs on the real rules in a small sea.
-import { createMatch, warmth } from "./rules.mjs?v=2";
+import { createMatch, warmth } from "./rules.mjs?v=3";
 
 const SAFE = { players: 4, radius: 900, corals: 14, stones: 14, motes: 90, reef: "open", blooms: 0, bloomsEach: 0, pearls: [], start: 70,
   tides: [[1e9, 1, 1]], drain: 0, tired: 5 };
