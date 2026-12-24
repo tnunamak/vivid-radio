@@ -341,6 +341,8 @@ const after = {
   hand, bot: hand({}), pick: (s, ask) => best(s, ask),
   players: {
     planner: { pick: (s, ask) => best(s, ask) }, careless: { pick: (s, ask, r) => r.int(ask.cards.length) }, greedy: { hold: 3, pick: (s, ask) => best(s, ask) }, timid: { hold: .2, pick: (s, ask) => best(s, ask) },
+    "always wait": { plan: "wait", pick: (s, ask) => best(s, ask) }, "wait long": { plan: "wait", nerve: 150, pick: (s, ask) => best(s, ask) }, "wait to the last": { plan: "flick", nerve: 95, pick: (s, ask) => best(s, ask) },
+    glutton: { hold: 10, pick: (s, ask) => best(s, ask) }, "never lets go": { hold: 1e9, pick: (s, ask) => best(s, ask) },
     "always flick": { plan: "flick", pick: (s, ask) => best(s, ask) }, "always pull back": { plan: "pull back", pick: (s, ask) => best(s, ask) }, "always carry on": { plan: "carry on", pick: (s, ask) => best(s, ask) }, "always middle": { plan: "middle", pick: (s, ask) => best(s, ask) }, "any plan": { plan: "random", pick: (s, ask) => best(s, ask) },
     "only waiters": { pick: love("waiter", "school") }, "only bikes": { pick: love("cyclist", "wall") }, "only twins": { pick: love("twin", "push") }, "only doubles": { pick: love("balloon", "strong") }, "only tricks": { pick: love("push", "wall", "again", "back") },
   },
@@ -384,7 +386,7 @@ function hand(wish) {
       else if (wish.plan === "pull back") { const way = s.x > 200 ? -1 : 1; plan = [way, .6, -way]; }
       else if (wish.plan === "carry on") { const way = s.x > 200 ? -1 : 1; plan = [way, .6, way]; }
       else if (wish.plan === "middle") plan = Math.abs(s.x - 200) < 20 ? [0, 0, m.r() < .5 ? -1 : 1] : [s.x > 200 ? -1 : 1, Math.min(.85, Math.abs(s.x - 200) / 180), m.r() < .5 ? -1 : 1];
-      else { let top = -99; for (const p of PLANS) { if (m.r() < slack * .5) continue; const q = tryOut(s, 0, p), v = q.falls - q.hurt * 14 + m.r() * slack * 9; if (v > top) { top = v; plan = p; } } }
+      else { let top = -99; for (const p of PLANS) { if (wish.plan === "wait" && p[0]) continue; if (m.r() < slack * .5) continue; const q = tryOut(s, 0, p), v = q.falls - q.hurt * 14 + m.r() * slack * 9; if (v > top) { top = v; plan = p; } } }
       if (plan) { const [way, time, snap] = plan, off = () => (m.r() - .5) * slack; if (time) slide(way * 145 * time * (1 + off() * .5), time * (1 + off() * .3)); slide(snap * (69 + off() * 40), .125); m.look = 14; return { down: true, x: m.fx, y: 690 }; }
     }
     // Nobody to fool. Edge out of the way of those who are not looking.
