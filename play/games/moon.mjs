@@ -44,7 +44,7 @@ export const meetAt = w => 1 - w.u / 2;
 // Where two waves already running will next go through each other.
 export const nextMeet = (a, b) => { const p = a.u < b.u ? a : b, q = p === a ? b : a; return p.u < 1 && q.u >= 1 && p.u < 2 - q.u ? (high(p) + high(q)) / 2 : q.u < 1 || p.u >= 1 ? q.u < 1 ? 1 - (q.u - p.u) / 2 : (q.u - p.u) / 2 : (q.u - p.u) / 2; };
 // The side it falls on. Waves on opposite sides only cancel.
-const sideAt = ([a, b]) => { const p = a.u < b.u ? a : b, q = p === a ? b : a; return p.u < 1 && q.u >= 1 && p.u < 2 - q.u ? p.side : q.u < 1 ? p.side : q.side; };
+const sideAt = ([a, b]) => { const p = a.u < b.u ? a : b, q = p === a ? b : a; return p.u < 1 && q.u >= 1 && p.u < 2 - q.u ? p.side : q.u < 1 ? p.side : -p.side; };
 function dusk(s, n) {
   s.night = n; s.law = s.next; s.goal = goalOf(s, n); s.got = 0; s.meter = 0; s.pulls = 0;
   s.most = s.hearts = s.law === "two" || s.level >= 4 ? 2 : PULLS; s.held = has(s, "knot");
@@ -130,7 +130,7 @@ function snap(s, w) {
   const free = s.night === 1 && s.free > 0; if (free) s.free--; else s.hearts--;
   s.word = { t: s.t, big: lost ? "lost " + fmt(lost) : "missed it", small: free ? "that one was free" : "flick as it reaches your thumb", tint: "#ff9a88" };
   s.snapped = { t: s.t, x: tenth(s.x) }; quiet(s); s.stop = .09; s.wait = .55; s.emit("snap", { x: s.x, y: FOOT, lost });
-  if (s.hearts <= 0) s.end("The string snapped with " + fmt(lost) + " in the moon. " + fmt(s.goal - s.got) + " short on night " + s.night + ".");
+  if (s.hearts <= 0) s.end((lost ? "The string snapped with " + fmt(lost) + " in the moon. Night " : "You missed the wave. Night ") + s.night + " was " + fmt(s.goal - s.got) + " short.");
 }
 // Letting go cracks the string like a whip. Do it as a wave strikes the moon and it pays double.
 function release(s) {
@@ -147,7 +147,7 @@ function release(s) {
 
 // The shape of the whole string at one height. `back` looks a little into the past.
 export function shape(s, h, back = 0) {
-  let x = mix(s.x, 200, Math.min(1, h * 1.15 + .0));
+  let x = 0;
   for (const w of s.waves) {
     const u = w.u - back * 2 / s.T; if (u < 0) continue; const at = u < 1 ? u : 2 - u, side = u < 1 ? w.side : -w.side, way = u < 1 ? 1 : -1, d = (h - at) * way, wide = .115;
     const tall = tallOf(w);
@@ -155,7 +155,8 @@ export function shape(s, h, back = 0) {
     // The string shivers behind a big wave.
     else if (d < 0 && d > -.4) x += side * tall * .16 * Math.sin((d + wide) * 44) * (1 + d / .4);
   }
-  const end = Math.min(1, Math.min(h, 1 - h) * 9); return clamp(200 + (x - 200) * (h > .5 ? end : 1), 12, 388);
+  // It is held at both ends: by the moon, and by a thumb.
+  const end = Math.min(1, Math.min(h, 1 - h) * 9); return clamp(mix(s.x, 200, Math.min(1, h * 1.2)) + x * end, 12, 388);
 }
 
 const HOT = ["#46b8ff", "#4fffd2", "#b6ff5c", "#ffd23d", "#ff8a3d", "#ff4d7a", "#ffffff"];
