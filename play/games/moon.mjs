@@ -127,9 +127,9 @@ export function shape(s, h, back = 0) {
     else if (d < 0 && d > -.4) x += side * tall * .16 * Math.sin((d + wide) * 44) * (1 + d / .4);
   }
   // It is held at both ends: by the moon, and by a thumb.
-  const end = Math.min(1, Math.min(h, 1 - h) * 9); const d = mix(s.x, 200, Math.min(1, h * 1.2)) + x * end - 200;
+  const end = Math.min(1, Math.min(h, 1 - h) * 9); const rest = mix(s.x, 200, Math.min(1, h * 1.2)), d = rest + x * end - 200;
   // It bends less and less towards the edge of the screen, so a big wave keeps its round top.
-  return 200 + d / Math.sqrt(1 + d * d / 36100);
+  return mix(rest, 200 + d / Math.sqrt(1 + d * d / 36100), end);
 }
 
 const HOT = ["#46b8ff", "#4fffd2", "#b6ff5c", "#ffd23d", "#ff8a3d", "#ff4d7a", "#c86bff"];
