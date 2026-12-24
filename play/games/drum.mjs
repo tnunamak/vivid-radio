@@ -163,6 +163,7 @@ function hurt(s, q, n, x, y, ash) {
   const dealt = Math.min(n, q.hp); q.hp -= dealt; q.hit = s.t;
   if (q.hp > 0) { if (q.kind === "eye") s.emit("ouch", { x: s.g.x + q.x, y: s.g.y + q.y, left: q.hp / q.max }); return dealt; }
   crumble(s, q, x, y, ash); s.cut = true;
+  if (q.kind === "eye") s.rate = Math.min(s.rate, .4); // A breath to see it go out.
   if (q.kind === "fuse") {
     const fx = s.g.x + q.x, fy = s.g.y + q.y; s.emit("blast", { x: fx, y: fy });
     for (const o of s.g.stones.slice()) if (o && o !== q && Math.hypot(o.x - q.x, o.y - q.y) < 62) hurt(s, o, Math.ceil(BITE[s.hot] * 2) + 1, fx, fy);
@@ -250,7 +251,7 @@ const room = s => s.level >= 5 ? SLOTS - 1 : SLOTS;
 export const goes = s => s.hand.length < room(s) ? "" : s.hand.includes("glass") ? "glass" : s.hand[0];
 function draft(s) {
   const pool = (s.stage === 1 ? EASY : Object.keys(PIECES)).map(id => ({ ...PIECES[id], id }));
-  offer(s, { title: s.stage + 1 === STAGES ? "The last giant" : "Giant " + (s.stage + 1) + " of " + STAGES, line: LAWS[s.next.law] ?? "", cards: deal(s, pool).map(q => cardOf(s, q.id)), extra: s.stage > 2 ? [{ id: "skip", name: "Keep my marbles" }] : [] });
+  offer(s, { title: s.stage + 1 === STAGES ? "The last giant" : "Giant " + (s.stage + 1) + " of " + STAGES, line: LAWS[s.next.law] ?? "", cards: deal(s, pool).map(q => cardOf(s, q.id)), extra: s.stage > 2 ? [{ id: "skip", name: "Keep my marbles" }] : [], see: true });
 }
 function enter(s, n) {
   s.stage = n; const law = s.next.law; s.met = [...s.met, law].slice(-3); build(s, n); s.g.law = law; s.done = 0; s.note = n + " of " + STAGES; s.emit("giant", { n });
@@ -291,6 +292,8 @@ const FX = {
   tink(k, e) { k.sound("note", 17, .16, .3); k.ring(e.x, Y0, 30, "#ffd0d4", 3, .3); k.burst(e.x, Y0, "#ff5a6a", { n: 8, speed: 170, size: 3, dir: -Math.PI / 2, wide: 2 }); },
   tear(k, e) { k.sound("bad"); k.sound("swish", 1); k.burst(e.x, Y0 + 70, "#ff7a5a", { n: 26, speed: 240, size: 5, pull: 700, dir: Math.PI / 2, wide: 2.4 }); k.say(200, Y0 - 50, e.thorn ? "THORN!" : "TORN", "#ff8a78", 36); if (e.was > 1) k.say(200, Y0 - 16, "\u00d7" + e.was + " lost", "#ffc0b4", 20); k.shake(12); k.flash("#ff3a2a", .2); k.buzz(90); },
   giant(k) { k.sound("string", -8, 1); k.sound("string", -3, .8); k.shake(5); },
+  offer(k) { k.sound("chord", [7, 12], .06, .08); },
+  chosen(k) { k.sound("chord", [9, 14, 17], .08, .05); k.buzz(14); },
   crush(k) { k.sound("bad"); k.shake(16); k.flash("#ff3a2a", .4); k.buzz(200); },
 };
 const GLOW = ["#ffd9a0", "#ffc25e", "#ff9a3c", "#ff6a3a", "#ff4f8a", "#c98cff", "#d8fbff"];
@@ -542,7 +545,7 @@ function draw(g, s) {
 // One number: what this throw has brought down so far.
 function number(g, s) {
   const age = s.t - s.hauled; if (!s.haul || age > 1.3) return;
-  const y = clamp((bottom(s.g) + Y0) / 2, 380, 500), k = 1 + Math.max(0, .12 - age) * 1.6; g.globalAlpha = clamp((1.3 - age) * 2, 0, 1) * .92;
+  const y = s.done ? 236 : clamp((bottom(s.g) + Y0) / 2, 380, 500), k = 1 + Math.max(0, .12 - age) * 1.6; g.globalAlpha = clamp((1.3 - age) * 2, 0, 1) * .92;
   text(g, "+" + s.haul.toLocaleString("en-US"), CX, y, Math.min(76, 34 + 8 * Math.log(s.haul) / 1.6) * k, GLOW[s.hot], "center", 900); g.globalAlpha = 1;
 }
 function thorn(g, s, q) { glow(g, q.x, q.y, 46, "#ff3a4a", .8); g.save(); g.translate(q.x, q.y); g.rotate(s.real * 5); g.beginPath(); for (let k = 0; k < 16; k++) { const a = k / 16 * TAU, r = k % 2 ? 8 : 19; g[k ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fillStyle = "#ff4a5a"; g.fill(); disc(g, 0, 0, 6, "#3a0612"); g.restore(); }
