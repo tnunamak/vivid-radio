@@ -97,9 +97,11 @@ The live station and personal stations share [one recorder](../render-lane.js) a
 
 The [game lab](../play/index.html) is a separate page of small phone games made to find out which ones feel good. It shares nothing with the station and is not part of its image, so a trial game can never reach a listener.
 
-- A game is rules, a picture, answers to events and a simulated player, in one file. [`advance`](../play/kit/run.mjs) runs the rules at one fixed step, so the same seed and the same finger give the same match.
-- A person, a simulated player and an agent all play through the same finger. [`createSession`](../play/agent.mjs) lets an agent play without a screen, save a moment and try several futures from it.
-- An original stays only if playing well pays, playing badly ends, and [no mindless habit](../play/kit/tricks.mjs) such as fast tapping comes near good play. [The test](../play/play.test.mjs) plays every game to check. It cannot say whether a game is fun; only a person can.
+- There is one lab and three thin ways into it. [The desk](../play/kit/desk.mjs) holds every command: the [phone page](../play/app.mjs), the [command line and an agent](../play/agent.mjs) only pass commands on. Anything only the page could do would be a bug, and [the test](../play/play.test.mjs) looks for it.
+- A game is rules, a picture, answers to events and a list of gestures worth trying, in one file. [`advance`](../play/kit/run.mjs) runs the rules at one fixed step, so the same seed and the same finger give the same match. [A browser with real touches](../play/page.test.mjs) and the bare rules must end on the same [`mark`](../play/kit/session.mjs).
+- One [simulated player](../play/kit/mind.mjs) plays every game. It copies the match, tries gestures in the copy and picks the best, so it needs no strategy written for it. Making it look less far or shake more tells which skill a game rewards; [`screen.mjs`](../play/screen.mjs) prints that.
+- A game names the [numbers that shape it](../play/kit/run.mjs) with their limits, and nothing else can be changed from outside.
+- An original stays only if playing well pays, playing badly ends, and [no mindless habit](../play/kit/tricks.mjs) such as fast tapping comes near good play. It cannot say whether a game is fun; only a person can.
 - [The server](../play/serve.mjs) keeps each match as a seed and a finger, so a run that felt wrong can be played again exactly.
 
 ## What must hold

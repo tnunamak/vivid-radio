@@ -4,7 +4,7 @@ const glows = new Map(), skies = new Map();
 export function sky(g, s, ...colors) {
   const key = colors.join() + s.H; let f = skies.get(key);
   if (!f) { f = g.createLinearGradient(0, 0, 0, s.H); colors.forEach((c, i) => f.addColorStop(i / (colors.length - 1), c)); if (skies.size > 40) skies.clear(); skies.set(key, f); }
-  g.fillStyle = f; g.fillRect(-60, -60, s.W + 120, s.H + 120);
+  g.fillStyle = f; g.fillRect(-260, -260, s.W + 520, s.H + 520);
 }
 function lamp(color) {
   let c = glows.get(color); if (c) return c;

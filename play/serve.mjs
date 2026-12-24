@@ -5,7 +5,7 @@ import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".webp": "image/webp", ".png": "image/png", ".webmanifest": "application/manifest+json" }, ROOT = fileURLToPath(new URL(".", import.meta.url)), OPEN = /^(index\.html|app\.(css|mjs)|manifest\.webmanifest|(kit|games)\/[a-z]+\.mjs|art\/[a-z]+\.(webp|png))$/, LIMIT = 2e6;
+const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".webp": "image/webp", ".png": "image/png", ".json": "application/json", ".webmanifest": "application/manifest+json" }, ROOT = fileURLToPath(new URL(".", import.meta.url)), OPEN = /^(index\.html|app\.(css|mjs)|manifest\.webmanifest|(kit|games)\/[a-z]+\.mjs|art\/[a-z]+\.(webp|png)|demos\/[a-z]+\.json)$/, LIMIT = 2e6;
 export function createLab({ data = join(homedir(), ".local/share/game-lab") } = {}) {
   return createServer(async (req, res) => {
     const send = (code, body = "", head = {}) => { res.writeHead(code, { "x-content-type-options": "nosniff", ...head }); res.end(req.method === "HEAD" ? undefined : body); };

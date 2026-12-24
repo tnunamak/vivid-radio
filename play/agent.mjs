@@ -1,24 +1,56 @@
-// The same games without a screen, for an agent. One JSON command a line, one JSON answer back.
-//   echo '{"do":"start","game":"echo","seed":7}' | node agent.mjs
-// Commands: games, start, tap, drag, hold, wait, state, save, load, bot, replay.
+// The lab without a screen. One JSON command a line, one JSON answer back.
+//   printf '{"do":"open","game":"echo"}\n{"do":"start","seed":7}\n' | node agent.mjs
+// Everything the page can do is here, because both ask the same desk. What only this has is
+// time in your own hands: a phone's clock runs by itself, and here you say how much passes.
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { STEP, begin, advance, clone, createInput, finger, random, replay, simulate } from "./kit/run.mjs";
+import { COMMANDS, createDesk } from "./kit/desk.mjs";
+import { play } from "./kit/mind.mjs";
+import { replay } from "./kit/session.mjs";
 import { load } from "./games/index.mjs";
-const SKIP = new Set(["trail", "cuts", "ghosts", "shoves", "loops", "path", "cam", "rand", "ys", "deck"]);
-export const view = s => JSON.parse(JSON.stringify(s, (k, v) => SKIP.has(k) ? undefined : typeof v === "number" ? Math.round(v * 100) / 100 : v));
-export async function createSession() {
-  const games = Object.fromEntries((await load()).map(g => [g.id, g])); let game, s, input, saves = new Map(), events = [];
-  const need = () => { if (!s) throw new Error("Start a game first."); }, one = () => { advance(game, s, input); for (const e of s.fx) events.push(e.kind); s.fx.length = 0; }, pass = ms => { for (let n = Math.round(ms / 1000 / STEP); n > 0 && !s.over; n--) one(); }, tell = () => { const seen = events; events = []; return { game: game.id, events: seen, state: view(s) }; }, put = (type, x, y) => input.queue.push({ type, x, y });
-  const start = (id, seed = 1, H = 760) => { if (!Object.hasOwn(games, id)) throw new Error("No game called " + id + "."); game = games[id]; s = begin(game, seed, H); s.fx.length = 0; input = createInput(); events = []; };
+
+const EXTRA = {
+  help: "This list.", wait: "Let time pass. { ms }", tap: "Touch and lift. { x, y, ms? }", drag: "Slide along a path. { path: [[x, y], ...], ms?, lift? }",
+  save: "Remember this moment.", load: "Go back to one. { id }", bot: "Watch a simulated player. { game, seed?, skill? }", replay: "Play a recorded match again. { play }",
+};
+export async function createAgent(options) {
+  const games = await load(), desk = createDesk(games, options), saves = [];
+  let heard = [];
+  const session = () => { if (!desk.match) throw new Error("Start a game first."); return desk.match; };
+  const pass = seconds => { heard.push(...session().pass(seconds)); desk.settle(); };
+  const tell = () => { const events = heard; heard = []; return { ...desk.do("look"), heard: events }; };
+  const touch = (type, x, y) => desk.do("touch", { type, x, y });
   const does = {
-    games: () => Object.values(games).map(({ id, name, how, tip }) => ({ id, name, how, tip })), start: c => { start(c.game, c.seed, c.H); return tell(); }, state: () => { need(); return tell(); }, wait: c => { need(); pass(c.ms ?? 100); return tell(); },
-    tap: c => { need(); put("down", c.x, c.y); pass(c.ms ?? 50); put("up", c.x, c.y); pass(20); return tell(); }, hold: c => { need(); put(input.down ? "move" : "down", c.x, c.y); pass(c.ms ?? 100); if (c.release) { put("up", c.x, c.y); pass(20); } return tell(); },
-    drag: c => { need(); const p = c.path, each = (c.ms ?? 150) / Math.max(1, p.length - 1); put(input.down ? "move" : "down", ...p[0]); one(); for (let i = 1; i < p.length; i++) { const steps = Math.max(1, Math.round(each / 1000 / STEP)); for (let n = 1; n <= steps && !s.over; n++) { put("move", p[i - 1][0] + (p[i][0] - p[i - 1][0]) * n / steps, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * n / steps); one(); } } if (c.release !== false) { put("up", ...p.at(-1)); pass(20); } return tell(); },
-    // Save and load let an agent try several futures from one moment.
-    save: () => { need(); const id = saves.size + 1; saves.set(id, { game, s: clone(s), input: structuredClone(input) }); return { saved: id }; }, load: c => { const k = saves.get(c.id); if (!k) throw new Error("No such save."); game = k.game; s = clone(k.s); input = structuredClone(k.input); events = []; return tell(); },
-    bot: c => { start(c.game, c.seed); s = simulate(game, c.seed ?? 1, c.skill ?? .7, { seconds: c.seconds }); return tell(); }, replay: c => { start(c.play.game, c.play.seed, c.play.H); s = replay(game, c.play); return tell(); },
+    help: () => ({ ...COMMANDS, ...EXTRA }),
+    wait({ ms = 100 }) { pass(ms / 1000); return tell(); },
+    tap({ x, y, ms = 50 }) { touch("down", x, y); pass(ms / 1000); if (desk.screen === "play") touch("up", x, y); pass(.02); return tell(); },
+    drag({ path, ms = 150, lift = true }) {
+      const { input } = session(), steps = Math.max(1, Math.round(ms / 1000 * 120));
+      touch(input.down ? "move" : "down", ...path[0]); pass(1 / 120);
+      for (let n = 1; n <= steps && desk.screen === "play"; n++) {
+        const at = n / steps * (path.length - 1), i = Math.min(path.length - 2, Math.floor(at)), f = at - i, a = path[i], b = path[i + 1] ?? a;
+        touch("move", a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f); pass(1 / 120);
+      }
+      if (lift && desk.screen === "play") { touch("up", ...path.at(-1)); pass(.02); }
+      return tell();
+    },
+    save() { saves.push({ game: desk.game, screen: desk.screen, last: desk.last, match: session(), kept: session().save() }); return { saved: saves.length }; },
+    load({ id }) { const kept = saves[id - 1]; if (!kept) throw new Error("No such save."); Object.assign(desk, { game: kept.game, screen: kept.screen, last: kept.last, match: kept.match }); kept.match.load(kept.kept); heard = []; return tell(); },
+    bot({ game, seed = 1, skill = .7 }) { const found = games.find(g => g.id === game); if (!found) throw new Error("No game called " + game + "."); return play(found, { seed, skill }).record(); },
+    replay({ play: played }) { return replay(games.find(g => g.id === played.game), played).record(); },
   };
-  return c => { if (!c || !Object.hasOwn(does, c.do)) throw new Error("Use one of: " + Object.keys(does).join(", ") + "."); return does[c.do](c); };
+  return command => {
+    const { do: name, ...more } = command ?? {};
+    if (Object.hasOwn(does, name)) return does[name](more);
+    if (!Object.hasOwn(COMMANDS, name)) throw new Error("Use one of: " + Object.keys(does.help()).join(", ") + ".");
+    return desk.do(name, more) ?? tell();
+  };
 }
-if (process.argv[1] === fileURLToPath(import.meta.url)) { const act = await createSession(); for await (const l of createInterface({ input: process.stdin })) { if (!l.trim()) continue; let out; try { out = act(JSON.parse(l)); } catch (e) { out = { error: e.message }; } console.log(JSON.stringify(out)); } }
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const act = await createAgent();
+  for await (const line of createInterface({ input: process.stdin })) {
+    if (!line.trim()) continue;
+    let answer; try { answer = act(JSON.parse(line)); } catch (e) { answer = { error: e.message }; }
+    console.log(JSON.stringify(answer));
+  }
+}

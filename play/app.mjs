@@ -1,61 +1,108 @@
-import { ORIGINALS, CLASSICS, load } from "./games/index.mjs";
-import { createMatch, fieldHeight } from "./kit/match.mjs";
+// The lab on a phone. It shows what the desk says and passes on what a thumb does.
+// It decides nothing: every button is one of the desk's commands.
+import { ORIGINALS, EARLIER, CLASSICS, load } from "./games/index.mjs";
+import { FEELINGS, createDesk } from "./kit/desk.mjs";
+import { createLens } from "./kit/lens.mjs";
+import { createMatch } from "./kit/match.mjs";
+import { H, W, clamp } from "./kit/run.mjs";
 import { createSound } from "./kit/sound.mjs";
-const $ = q => document.querySelector(q), stage = $("#stage"), field = $("#field"), g = field.getContext("2d", { alpha: false }), sound = createSound(), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const keep = { get(k, d) { try { return JSON.parse(localStorage.getItem("lab:" + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem("lab:" + k, JSON.stringify(v)); } catch { /* Private windows forget. */ } } };
-const games = await load(), byId = Object.fromEntries(games.map(q => [q.id, q])), order = games.map(q => q.id);
-let muted = keep.get("muted", false); sound.on(!muted);
-let game = null, match = null, mode = "home", H = 760, scale = 1, sharp = Math.min(2, devicePixelRatio || 1), log = null, seed = 0, shown = {}, began = 0, last = 0, slow = 0, finger = null, sent = null;
 
-function home() {
-  mode = "home"; match = null; stage.hidden = true; $("#home").hidden = false; document.title = "Game Lab"; $("#count").textContent = ORIGINALS.length + " new games. Tap one and say how it feels.";
-  for (const [at, ids] of [["#originals", ORIGINALS], ["#classics", CLASSICS]]) $(at).replaceChildren(...ids.map(id => {
-    const q = byId[id], b = document.createElement("button"), best = keep.get("best:" + id, 0), feel = keep.get("feel:" + id); b.className = "card"; b.dataset.game = id; b.style.setProperty("--tint", q.tint);
-    b.innerHTML = '<img alt="" src="art/' + id + '.webp"><div><strong></strong><span></span></div>'; b.querySelector("strong").textContent = q.name; b.querySelector("span").textContent = q.kin || q.how;
-    if (best || feel) { const e = document.createElement("em"); e.textContent = feel === "hooked" ? "Hooked · " + best : "Best " + best; if (feel === "hooked") e.className = feel; b.append(e); } b.onclick = () => open(id); return b;
-  }));
-}
-function open(id, push = true) {
-  game = byId[id]; if (!game) return home(); if (push) history.pushState({ id }, "", "#" + id); document.title = game.name; $("#home").hidden = true; stage.hidden = false; size(); mode = "title"; sound.on(false); match = createMatch(game, { seed: 1 + Math.random() * 1e6 | 0, H, bot: .9, calm });
-  $("#title strong").textContent = game.name; $("#title .how").textContent = game.how; const best = keep.get("best:" + id, 0); $("#title small").textContent = best ? "Your best is " + best : ""; show("title"); $("#hint").className = ""; scrollTo(0, 0);
-}
-const show = what => { for (const k of ["title", "over", "pause"]) $("#" + k).hidden = k !== what; $("#hud").hidden = what === "title" || what === "over"; if (what) $("#hint").className = ""; };
-function start() {
-  seed = 1 + Math.floor(Math.random() * 2 ** 30); log = []; log.pending = []; sound.on(!muted); sound.ready(); match = createMatch(game, { seed, H, sound, calm, log }); match.juice.touch = true; mode = "play"; began = performance.now(); shown = {}; sent = null; finger = null; show(""); hud();
-  const n = keep.get("plays:" + game.id, 0); keep.set("plays:" + game.id, n + 1); $("#hint").textContent = game.how; $("#hint").className = n < 3 && !game.calm ? "on" : ""; 
-}
-function finish() {
-  mode = "over"; finger = null; const s = match.s, score = Math.round(s.score), old = keep.get("best:" + game.id, 0); if (score > old) keep.set("best:" + game.id, score);
-  $("#over .why").textContent = s.why; $("#over .big").textContent = score; $("#over .best").textContent = score > old ? old ? "New best! It was " + old + "." : "First score on the board." : !old ? "" : "Best " + old + (old - score < old * .12 ? ". So close." : ""); $("#over .tip").textContent = game.tip; const feel = keep.get("feel:" + game.id); for (const b of document.querySelectorAll("[data-feel]")) b.classList.toggle("on", b.dataset.feel === feel);
-  show("over"); sent = { game: game.id, seed, H, ticks: s.tick, score, why: s.why, secs: Math.round(s.real), log: log.length < 60000 ? Array.from(log) : null }; tell("play", sent);
-}
+const $ = q => document.querySelector(q), all = q => document.querySelectorAll(q);
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, sound = createSound();
+const keep = {
+  get(name) { try { return JSON.parse(localStorage.getItem("lab:" + name)) ?? undefined; } catch { return undefined; } },
+  set(name, value) { try { localStorage.setItem("lab:" + name, JSON.stringify(value)); } catch { /* Private windows forget. */ } },
+};
 const tell = (kind, body) => fetch("api/" + kind, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => {});
-function pause() { if (mode !== "play") return; mode = "pause"; lift(); $("#pause .tip").textContent = game.how + " " + game.tip; $(".mute").textContent = muted ? "Sound off" : "Sound on"; show("pause"); }
-function resume() { mode = "play"; show(""); }
-function hud() {
-  const s = match.s, put = (k, v, f) => { if (shown[k] !== v) { shown[k] = v; f(v); } };
+const games = await load();
+const desk = createDesk(games, { keep, tell, begin(game, options) { const match = createMatch(game, { ...options, sound, calm }); match.juice.touch = true; return match; } });
+
+// The picture is drawn once and then shown through the lens. A phone without one sees it plain.
+const field = $("#field"), stage = $("#stage"), picture = document.createElement("canvas"), g = picture.getContext("2d", { alpha: false });
+let lens = null; try { lens = createLens(field); } catch { /* The plain picture is still a game. */ }
+const plain = lens ? null : field.getContext("2d", { alpha: false });
+let scale = 1, left = 0, above = 0, sharp = Math.min(2, devicePixelRatio || 1), demo = null, shown = {}, last = 0, slow = 0, began = 0, thumb = null, ended = 0;
+
+function size() {
+  const w = innerWidth, h = innerHeight; scale = Math.min(w / W, h / H);
+  const wide = Math.min(w, W * scale * 1.3); left = (wide / scale - W) / 2; above = Math.max(0, (h / scale - H) / 2);
+  field.style.width = wide + "px"; field.style.height = h + "px"; field.style.left = (w - wide) / 2 + "px";
+  picture.width = Math.round(wide * sharp); picture.height = Math.round(h * sharp);
+  stage.style.setProperty("--w", W * scale + "px"); stage.style.setProperty("--top", above * scale * .5 + "px");
+}
+const at = e => [(e.clientX - field.offsetLeft) / scale - left, e.clientY / scale - above];
+
+function card(it, tint) {
+  const b = document.createElement("button"); b.className = "card"; b.dataset.game = it.id; b.style.setProperty("--tint", tint);
+  b.innerHTML = '<img alt="" src="art/' + it.id + '.webp"><div><strong></strong><span></span></div>';
+  b.querySelector("strong").textContent = it.name; b.querySelector("span").textContent = it.kin || it.how;
+  if (it.best || it.feel) { const e = document.createElement("em"); e.textContent = it.feel === "hooked" ? "Hooked · " + it.best : "Best " + it.best; if (it.feel === "hooked") e.className = "hooked"; b.append(e); }
+  b.onclick = () => go("open", { game: it.id }); return b;
+}
+async function rehearse(game) {
+  demo = null; const tape = await fetch("demos/" + game.id + ".json").then(r => r.ok ? r.json() : null, () => null);
+  const again = () => { if (desk.screen === "title" && desk.game === game) demo = tape ? createMatch(game, { recording: tape, calm: true }) : createMatch(game, { seed: 5, calm }); }; again(); if (demo) demo.again = again;
+}
+
+// Everything a button does passes through here, and the page is then redrawn from the desk.
+function go(name, more, { push = true } = {}) {
+  const was = desk.screen; let answer; try { answer = desk.do(name, more); } catch { return; }
+  if (name === "open" || name === "next") { history[was === "home" && push ? "pushState" : "replaceState"](null, "", "#" + desk.game.id); rehearse(desk.game); scrollTo(0, 0); }
+  if (name === "start") { sound.on(!desk.muted); sound.ready(); shown = {}; thumb = null; began = performance.now(); demo = null; $("#hint").textContent = desk.game.how; $("#hint").className = !desk.game.calm && desk.do("games").find(q => q.id === desk.game.id).plays < 4 ? "on" : ""; }
+  if (name === "mute") sound.on(!desk.muted);
+  show(); return answer;
+}
+function show() {
+  const { screen, game } = desk, sheet = { title: "title", over: "over", pause: "pause" }[screen]; stage.hidden = screen === "home"; $("#home").hidden = screen !== "home"; document.title = game?.name ?? "Game Lab";
+  if (screen !== "play") { $("#hint").className = ""; sound.band(null); }
+  for (const id of ["title", "over", "pause"]) $("#" + id).hidden = id !== sheet; $("#hud").hidden = screen !== "play" && screen !== "pause";
+  const list = desk.do("games"), mine = game && list.find(q => q.id === game.id);
+  if (screen === "home") {
+    sound.on(false); $("#count").textContent = ORIGINALS.length + " new games. Tap one and say how it feels."; const tints = Object.fromEntries(games.map(q => [q.id, q.tint]));
+    for (const [spot, ids] of [["#originals", ORIGINALS], ["#earlier", EARLIER], ["#classics", CLASSICS]]) $(spot).replaceChildren(...ids.map(id => card(list.find(q => q.id === id), tints[id])));
+  }
+  if (screen === "title") { size(); $("#title strong").textContent = mine.name; $("#title .how").textContent = mine.how; $("#title small").textContent = mine.best ? "Your best is " + mine.best : ""; }
+  if (screen === "over") {
+    const { score, beat, why } = desk.last; $("#over .why").textContent = why; $("#over .big").textContent = score; $("#over .tip").textContent = mine.tip;
+    $("#over .best").textContent = score > beat ? beat ? "New best! It was " + beat + "." : "First score on the board." : !beat ? "" : "Best " + beat + (beat - score < beat * .12 ? ". So close." : "");
+  }
+  if (screen === "pause") { $("#pause .tip").textContent = mine.how + " " + mine.tip; $(".mute").textContent = desk.muted ? "Sound off" : "Sound on"; }
+  for (const b of all("[data-feel]")) b.classList.toggle("on", b.dataset.feel === mine?.feel);
+}
+function hud(s) {
+  const put = (name, v, f) => { if (shown[name] !== v) { shown[name] = v; f(v); } };
   put("score", Math.round(s.score), v => { $("#score").textContent = v; if (!calm && v) $("#score").animate([{ transform: "scale(1.16)" }, { transform: "scale(1)" }], { duration: 160, easing: "ease-out" }); });
-  put("note", s.note || "", v => { $("#note").textContent = v; }); put("hearts", s.most ? s.hearts + "/" + s.most : "", v => { $("#hearts").innerHTML = v ? "♥".repeat(Math.max(0, s.hearts)) + "<s>" + "♥".repeat(Math.max(0, s.most - s.hearts)) + "</s>" : ""; });
-  put("bar", s.meter == null ? -1 : Math.round(s.meter * 200) / 200, v => { $("#bar").style.visibility = v < 0 ? "hidden" : ""; $("#bar i").style.transform = "scaleX(" + Math.max(0, v) + ")"; $("#bar").className = v < .25 && !game.calm ? "low" : ""; });
+  put("note", s.note || "", v => { $("#note").textContent = v; });
+  put("hearts", s.most ? s.hearts + "/" + s.most : "", v => { $("#hearts").innerHTML = v ? "♥".repeat(Math.max(0, s.hearts)) + "<s>" + "♥".repeat(Math.max(0, s.most - s.hearts)) + "</s>" : ""; });
+  put("bar", s.meter == null ? -1 : Math.round(s.meter * 200) / 200, v => { $("#bar").style.visibility = v < 0 ? "hidden" : ""; $("#bar i").style.transform = "scaleX(" + clamp(v, 0, 1) + ")"; $("#bar").className = v < .25 && !desk.game.calm ? "low" : ""; });
 }
-function size() { const w = innerWidth, h = innerHeight; const wide = Math.min(w, h * 400 / 640); scale = wide / 400; H = fieldHeight(wide, h); if (H * scale > h + 1) scale = h / H; stage.style.setProperty("--w", 400 * scale + "px"); field.style.width = 400 * scale + "px"; field.style.height = H * scale + "px"; field.width = Math.round(400 * scale * sharp); field.height = Math.round(H * scale * sharp); }
 function frame(now) {
-  requestAnimationFrame(frame); const dt = Math.min(.1, (now - last) / 1000); last = now; if (!match || mode === "home" || mode === "pause" || document.hidden) return;
+  requestAnimationFrame(frame); const dt = Math.min(.1, (now - last) / 1000); last = now; if (document.hidden) return;
+  const match = desk.match ?? demo; if (!match || desk.screen === "home" || desk.screen === "pause") return;
   // A phone that cannot keep up gets fewer pixels, never fewer frames.
-  slow = slow * .95 + dt * .05; if (slow > .021 && sharp > 1 && now - began > 2500) { sharp = Math.max(1, sharp - .25); slow = .012; const was = H; size(); H = was; }
-  match.run(dt); if (mode === "play" && match.s.real - (shown.woke ??= match.s.woke ? match.s.real : undefined) > 3) $("#hint").className = ""; const k = field.width / 400; g.setTransform(k, 0, 0, k, 0, 0); match.draw(g); if (mode !== "title") hud();
-  if (mode === "title" && match.s.over && match.s.since > .6) match = createMatch(game, { seed: match.s.tick, H, bot: .9, calm }); if (mode === "play" && match.s.over && match.s.since > .85) finish();
+  slow = slow * .95 + dt * .05; if (slow > .021 && sharp > 1 && now - began > 2500) { sharp = Math.max(1, sharp - .25); slow = .012; size(); }
+  match.run(dt); const { s } = match, k = scale * sharp;
+  g.setTransform(k, 0, 0, k, left * k, above * k); match.draw(g);
+  if (lens) lens.show(picture, { split: calm ? 0 : match.juice.force * .02, time: match.juice.time, bloom: match.game.bloom ?? .22 }); else { if (field.width !== picture.width || field.height !== picture.height) { field.width = picture.width; field.height = picture.height; } plain.drawImage(picture, 0, 0); }
+  if (desk.screen === "play") { hud(s); sound.band(match.game.music, s.woke && !s.over ? s.heat ?? .35 : null); if (s.woke) { shown.woke ??= s.real; if (s.real - shown.woke > 3) $("#hint").className = ""; } if (s.over && s.since > .85 && desk.settle()) show(); }
+  if (desk.screen === "title" && match.finished && (ended += dt) > .8) { ended = 0; match.again?.(); }
 }
-const at = e => { const r = field.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 400, (e.clientY - r.top) / r.height * match.s.H]; }, lift = () => { if (finger == null) return; finger = null; match.push("cancel", match.input.x, match.input.y); };
-field.addEventListener("pointerdown", e => { if (mode !== "play" || finger != null) return; e.preventDefault(); sound.ready(); finger = e.pointerId; try { field.setPointerCapture(finger); } catch { /* A finished pointer has nothing to hold. */ } match.push("down", ...at(e)); });
-field.addEventListener("pointermove", e => { if (e.pointerId !== finger || mode !== "play") return; const l = e.getCoalescedEvents?.() || []; for (const q of l.length ? l : [e]) match.push("move", ...at(q)); });
-field.addEventListener("pointerup", e => { if (e.pointerId !== finger) return; finger = null; if (mode === "play") match.push("up", ...at(e)); }); field.addEventListener("pointercancel", e => { if (e.pointerId === finger) lift(); });
-for (const n of ["contextmenu", "touchmove"]) stage.addEventListener(n, e => e.preventDefault(), { passive: false });
-$("#title").onclick = start; $("#leave").onclick = pause; $("#over .again").onclick = start; $("#pause .again").onclick = resume; $(".restart").onclick = start; for (const b of document.querySelectorAll(".home")) b.onclick = () => history.back(); $(".next").onclick = () => { const id = order[(order.indexOf(game.id) + 1) % order.length]; history.replaceState({ id }, "", "#" + id); open(id, false); };
-$(".mute").onclick = () => { muted = !muted; keep.set("muted", muted); sound.on(!muted); $(".mute").textContent = muted ? "Sound off" : "Sound on"; };
-for (const b of document.querySelectorAll("[data-feel]")) b.onclick = () => { keep.set("feel:" + game.id, b.dataset.feel); for (const q of document.querySelectorAll("[data-feel]")) q.classList.toggle("on", q === b); tell("feel", { game: game.id, feel: b.dataset.feel, score: sent?.score, plays: keep.get("plays:" + game.id, 0) }); };
-addEventListener("popstate", () => { const id = location.hash.slice(1); if (id && byId[id]) open(id, false); else home(); }); document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
-addEventListener("resize", () => { if (mode === "title") { size(); match = createMatch(game, { seed: 3, H, bot: .9, calm }); } else if (match) { const was = H; size(); if (mode === "play" || mode === "pause") H = was; const w = Math.min(innerWidth, innerHeight * 400 / H); field.style.width = w + "px"; field.style.height = w * H / 400 + "px"; field.height = Math.round(field.width * H / 400); } });
-addEventListener("keydown", e => { if (e.key === "Escape") mode === "pause" ? resume() : pause(); });
-home(); if (byId[location.hash.slice(1)]) { const id = location.hash.slice(1); history.replaceState(null, "", location.pathname + location.search); open(id); } requestAnimationFrame(frame);
-globalThis.lab = { get match() { return match; }, get mode() { return mode; } };
+
+const lift = () => { if (thumb == null) return; thumb = null; if (desk.screen === "play") go("touch", { type: "cancel" }); };
+const send = (type, e) => { const [x, y] = at(e); try { desk.do("touch", { type, x, y }); } catch { /* The match just ended. */ } };
+field.addEventListener("pointerdown", e => { if (desk.screen !== "play" || thumb != null) return; e.preventDefault(); sound.ready(); thumb = e.pointerId; try { field.setPointerCapture(thumb); } catch { /* A finished pointer has nothing to hold. */ } send("down", e); });
+field.addEventListener("pointermove", e => { if (e.pointerId !== thumb || desk.screen !== "play") return; const more = e.getCoalescedEvents?.() || []; for (const q of more.length ? more : [e]) send("move", q); });
+field.addEventListener("pointerup", e => { if (e.pointerId !== thumb) return; thumb = null; if (desk.screen === "play") send("up", e); });
+field.addEventListener("pointercancel", e => { if (e.pointerId === thumb) lift(); });
+for (const kind of ["contextmenu", "touchmove"]) stage.addEventListener(kind, e => e.preventDefault(), { passive: false });
+for (const [q, name, more] of [["#title", "start"], ["#leave", "pause"], ["#over .again", "start"], ["#pause .again", "resume"], [".restart", "start"], [".next", "next"], [".mute", "mute"], ...FEELINGS.map(feel => ["[data-feel=" + feel + "]", "rate", { feel }])]) $(q).onclick = () => go(name, more);
+for (const b of all(".home")) b.onclick = () => history.state === null && history.length > 1 && location.hash ? history.back() : go("home");
+addEventListener("popstate", () => { const id = location.hash.slice(1); games.some(q => q.id === id) ? go("open", { game: id }, { push: false }) : go("home"); });
+const pause = () => { if (desk.screen === "play") { thumb = null; go("pause"); } };
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+addEventListener("resize", size);
+addEventListener("keydown", e => { if (e.key === "Escape") desk.screen === "pause" ? go("resume") : pause(); });
+size(); show();
+const asked = location.hash.slice(1); if (games.some(q => q.id === asked)) { history.replaceState(null, "", location.pathname + location.search); go("open", { game: asked }); }
+requestAnimationFrame(frame);
+globalThis.lab = { desk, go };

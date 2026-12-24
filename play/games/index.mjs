@@ -1,4 +1,6 @@
-// The order people meet them in. `kin` marks a famous game rebuilt to compare against.
-export const ORIGINALS = ["leap", "swing", "rally", "riposte", "flush", "flick", "echo", "shoal"];
+// The order people meet them in. EARLIER is the first round; CLASSICS are famous games rebuilt to
+// compare against.
+export const ORIGINALS = ["moon"];
+export const EARLIER = ["leap", "rally", "riposte", "flush", "flick", "echo"];
 export const CLASSICS = ["hills", "merge", "blocks"];
-export const load = async (ids = [...ORIGINALS, ...CLASSICS]) => (await Promise.all(ids.map(id => import("./" + id + ".mjs")))).map(m => m.default);
+export const load = async (ids = [...ORIGINALS, ...EARLIER, ...CLASSICS]) => (await Promise.all(ids.map(id => import("./" + id + ".mjs")))).map(m => m.default);

@@ -1,0 +1,38 @@
+// The phone page and the bare rules must be the same game. Real touches in a real browser
+// play each one, and the match they made must come out the same with no browser at all.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { load } from "./games/index.mjs";
+import { replay } from "./kit/session.mjs";
+import { createLab } from "./serve.mjs";
+
+const { chromium } = createRequire(import.meta.url)("playwright-core"), browserAt = process.env.CHROME || chromium.executablePath();
+const only = process.env.GAMES?.split(","), games = await load(only), shots = process.env.SHOTS;
+test("every game on the phone page", { skip: !existsSync(browserAt) && "no browser here", concurrency: 3 }, async t => {
+  const data = await mkdtemp(join(tmpdir(), "lab-page-")), lab = createLab({ data }); await new Promise(r => lab.listen(0, "127.0.0.1", r));
+  const browser = await chromium.launch({ executablePath: browserAt }), url = "http://127.0.0.1:" + lab.address().port + "/";
+  t.after(async () => { await browser.close(); lab.close(); await rm(data, { recursive: true }); });
+  await Promise.all(games.map(game => t.test(game.name, async () => {
+    const context = await browser.newContext({ viewport: { width: 412, height: 785 }, hasTouch: true, isMobile: true }), page = await context.newPage(), wrong = []; page.setDefaultTimeout(30000);
+    page.on("pageerror", e => wrong.push(e.message)); page.on("console", m => m.type() === "error" && wrong.push(m.text())); page.on("response", r => r.status() >= 400 && wrong.push(r.status() + " " + r.url()));
+    const screen = () => page.evaluate(() => lab.desk.screen), shoot = name => shots && page.screenshot({ path: join(shots, game.id + "-" + name + ".png") });
+    await page.goto(url); await page.tap('[data-game="' + game.id + '"]'); assert.equal(await screen(), "title"); await page.waitForTimeout(900); await shoot("title");
+    await page.tap("#title"); assert.equal(await screen(), "play"); await page.waitForTimeout(700); assert.equal(await page.evaluate(() => lab.desk.match.s.woke), false, "it began before anyone touched it"); await shoot("start");
+    const hand = await context.newCDPSession(page), touch = (type, x, y) => hand.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+    for (let n = 0, until = Date.now() + 6000; Date.now() < until && await screen() === "play"; n++) {
+      const x = 60 + n * 97 % 300, y = 260 + n * 61 % 380, way = n % 2 ? 1 : -1; await touch("touchStart", x, y);
+      for (let k = 1; k < 5; k++) await touch("touchMove", x + k * 16 * way, y - k * 18); await touch("touchEnd"); await page.waitForTimeout(50);
+    }
+    if (await screen() === "play") { await shoot("play"); await page.tap("#leave"); assert.equal(await screen(), "pause"); await shoot("pause"); await page.tap("#pause .again"); assert.equal(await screen(), "play"); }
+    const played = await page.evaluate(() => (lab.desk.last ?? lab.desk.match.session.record())), again = replay(game, played);
+    assert.equal(again.record().mark, played.mark, "the page and the rules played different games"); assert.equal(Math.round(again.s.score), played.score);
+    await page.evaluate(() => lab.desk.match?.s.end("Test")); await page.waitForFunction(() => lab.desk.screen === "over", null, { timeout: 40000 }); await shoot("over");
+    await page.tap("[data-feel=hooked]"); await page.tap("#over .again"); assert.equal(await screen(), "play"); assert.deepEqual(wrong, []); await context.close();
+  })));
+  const kept = (await readFile(join(data, "play.jsonl"), "utf8")).trim().split("\n").map(JSON.parse); assert.equal(new Set(kept.map(k => k.game)).size, games.length); assert.equal((await readFile(join(data, "feel.jsonl"), "utf8")).trim().split("\n").length, games.length);
+});
