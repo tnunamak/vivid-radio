@@ -3,7 +3,8 @@
 import { clamp, dist } from "../kit/run.mjs";
 import { sky, glow, disc, ball, eyes, spikes, line } from "../kit/ink.mjs";
 const G = 1050, PULL = 7.4, TOP = 1000, R = 15;
-const launch = i => { let x = (i.sx - i.x) * PULL, y = (i.sy - i.y) * PULL; const v = Math.hypot(x, y); if (v > TOP) { x *= TOP / v; y *= TOP / v; } return { x, y, v: Math.min(v, TOP) }; };
+// Each wall in a row since the last lantern gives a weaker leap, so walls save you but never carry you.
+const launch = (i, tired = 0) => { let x = (i.sx - i.x) * PULL, y = (i.sy - i.y) * PULL; const v = Math.hypot(x, y); if (v > TOP) { x *= TOP / v; y *= TOP / v; } const k = .6 ** tired; return { x: x * k, y: y * k, v: Math.min(v, TOP) }; };
 function grow(s) {
   while (s.made > s.cam.y - 500) {
     const h = -s.made, hard = Math.min(1, h / 14000); s.made -= s.r.in(92, 124) + hard * 34; const x = s.r.in(46, 354), kind = s.r() < .1 + hard * .16 && h > 900 ? "shell" : "puff";
@@ -14,18 +15,18 @@ function grow(s) {
 }
 export default {
   id: "leap", name: "Leap", how: "Pull back and let go. Hit a lantern and you can leap again.", tip: "Every lantern gives your leap back. Never touch a wall and the chain keeps growing.", tint: "#e0567c",
-  begin(s) { Object.assign(s, { x: 200, y: -40, vx: 0, vy: 0, ready: true, stuck: 0, chain: 0, dark: 330, things: [], made: -40, high: 0, extra: 0, aim: null, turn: 0, squash: 0, trail: [] }); s.floor = 0; s.cam.y = -s.H * .72; s.things.push({ kind: "puff", x: 200, y: -230, x0: 200, r: 20, sway: 0, p: 0 }); s.made = -230; grow(s); },
+  begin(s) { Object.assign(s, { x: 200, y: -40, vx: 0, vy: 0, ready: true, stuck: 0, chain: 0, dark: 330, things: [], made: -40, high: 0, extra: 0, aim: null, walls: 0, turn: 0, squash: 0, trail: [] }); s.floor = 0; s.cam.y = -s.H * .72; s.things.push({ kind: "puff", x: 200, y: -230, x0: 200, r: 20, sway: 0, p: 0 }); s.made = -230; grow(s); },
   step(s, i, dt) {
     if (i.pressed) s.aim = true;
-    const v = launch(i); s.pull = i.down && s.aim ? v : null;
+    if (!i.down && !i.released) s.aim = null; const v = launch(i, Math.max(0, s.walls - 1)); s.pull = i.down && s.aim ? v : null;
     s.rate = i.down && s.aim && s.ready && !s.stuck && v.v > 30 ? .13 : 1;
     if (i.released) { if (s.aim && s.ready && v.v > 130) { s.vx = v.x; s.vy = v.y; s.ready = false; s.stuck = 0; s.floor = null; s.rate = 1; s.squash = 1; s.emit("leap", { x: s.x, y: s.y, vx: v.x, vy: v.y }); } s.aim = null; }
     const real = 1 / 120, climbed = -s.high / 10; if (s.high < -480) s.dark -= (46 + Math.min(74, climbed / 22)) * real; s.dark = Math.min(s.dark, s.cam.y + s.H + 210);
     // The ground holds until you have really left it, so the first tries are free.
-    if (s.floor === null && s.high > -480 && s.vy > 0 && s.y > -R) { s.floor = 0; s.ready = true; s.stuck = 0; s.chain = 0; s.emit("wall", { x: s.x, y: s.y }); }
+    if (s.floor === null && s.high > -480 && s.vy > 0 && s.y > -R) { s.floor = 0; s.ready = true; s.stuck = 0; s.chain = 0; s.walls = 0; s.emit("wall", { x: s.x, y: s.y }); }
     if (s.floor !== null) { s.y = s.floor - R; s.vx = s.vy = 0; }
     else if (s.stuck) { s.y += 26 * dt; }
-    else { s.vy += G * dt; s.vx *= 1 - .25 * dt; s.x += s.vx * dt; s.y += s.vy * dt; if (s.x < R || s.x > s.W - R) { s.stuck = s.x < R ? -1 : 1; s.x = clamp(s.x, R, s.W - R); s.vx = s.vy = 0; if (s.chain > 2) s.emit("lost", { x: s.x, y: s.y, n: s.chain }); s.chain = 0; s.ready = true; s.emit("wall", { x: s.x, y: s.y }); } }
+    else { s.vy += G * dt; s.vx *= 1 - .25 * dt; s.x += s.vx * dt; s.y += s.vy * dt; if (s.x < R || s.x > s.W - R) { s.stuck = s.x < R ? -1 : 1; s.x = clamp(s.x, R, s.W - R); s.vx = s.vy = 0; if (s.chain > 2) s.emit("lost", { x: s.x, y: s.y, n: s.chain }); s.chain = 0; s.walls++; s.ready = true; s.emit("wall", { x: s.x, y: s.y }); } }
     s.squash *= Math.exp(-6 * dt); s.trail.push({ x: s.x, y: s.y }); if (s.trail.length > 26) s.trail.shift();
     for (const t of s.things) {
       if (t.sway) t.x = clamp(t.x0 + Math.sin(s.t * 1.3 + t.p) * t.sway, 26, 374);
@@ -33,7 +34,7 @@ export default {
       if (t.kind === "pearl") { t.gone = true; s.extra += 5; s.emit("pearl", { x: t.x, y: t.y }); continue; }
       if (t.kind === "thorn") { if (s.t < (s.hurt || 0)) continue; s.hurt = s.t + .7; const d = dist(t, s) || 1; s.vx = (s.x - t.x) / d * 420; s.vy = Math.max(180, (s.y - t.y) / d * 420); s.chain = 0; s.ready = true; s.stop = .1; s.emit("ouch", { x: t.x, y: t.y }); continue; }
       const speed = Math.hypot(s.vx, s.vy); if (t.kind === "shell" && speed < 520) { s.ready = true; const d = dist(t, s) || 1; s.vx = (s.x - t.x) / d * 340; s.vy = (s.y - t.y) / d * 340; s.x = t.x + (s.x - t.x) / d * (t.r + R + 1); s.y = t.y + (s.y - t.y) / d * (t.r + R + 1); s.emit("clank", { x: t.x, y: t.y }); continue; }
-      t.gone = true; s.chain++; s.ready = true; const gain = s.chain * (t.kind === "shell" ? 6 : 2); s.extra += gain; s.vy = Math.min(s.vy * .35, -300); s.vx *= .6; s.stop = .045; s.emit("pop", { x: t.x, y: t.y, n: s.chain, gain, shell: t.kind === "shell" });
+      t.gone = true; s.walls = 0; s.chain++; s.ready = true; const gain = s.chain * (t.kind === "shell" ? 6 : 2); s.extra += gain; s.vy = Math.min(s.vy * .35, -300); s.vx *= .6; s.stop = .045; s.emit("pop", { x: t.x, y: t.y, n: s.chain, gain, shell: t.kind === "shell" });
     }
     s.things = s.things.filter(t => !t.gone && t.y < s.dark + 80); s.high = Math.min(s.high, s.y); s.score = Math.floor(-Math.min(0, s.high + 40) / 10) + s.extra;
     const to = Math.min(s.y - s.H * .56, s.cam.y); s.cam.y += (to - s.cam.y) * (1 - Math.exp(-7 * real)); grow(s);

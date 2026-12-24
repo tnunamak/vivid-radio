@@ -39,14 +39,14 @@ function strike(s, b, dx, dy) {
 }
 export default {
   id: "rally", name: "Front Wall", how: "Swipe through the ball, at a tile.", tip: "Swipe as the white ring meets the ball. Then it goes exactly where you point.", tint: "#ff6f3c",
-  begin(s) { Object.assign(s, { balls: [], tiles: [], hearts: 3, most: 3, wall: 0, pace: 560, rally: 0, sweets: 0, next: 1, slide: 0, wait: .7, path: [], fresh: 0 }); wall(s); },
+  begin(s) { Object.assign(s, { balls: [], tiles: [], hearts: 3, most: 3, wall: 0, pace: 560, rally: 0, sweets: 0, next: 1, slide: 0, wait: .7, path: [], fresh: 0, spent: false }); wall(s); },
   step(s, i, dt) {
     if (!s.balls.length && (s.wait -= dt) <= 0) serve(s);
     s.slide = drift(s, s.t);
-    if (i.pressed) s.path = []; for (const p of i.trail) s.path.push({ x: p.x, y: p.y, t: s.real }); while (s.path.length > 2 && s.real - s.path[0].t > .09) s.path.shift();
-    if ((i.down || i.released) && s.path.length > 1 && i.trail.length) {
+    if (i.pressed) { s.path = []; s.spent = false; } for (const p of i.trail) s.path.push({ x: p.x, y: p.y, t: s.real }); while (s.path.length > 2 && s.real - s.path[0].t > .09) s.path.shift();
+    if (!s.spent && (i.down || i.released) && s.path.length > 1 && i.trail.length) {
       const a = s.path[0], z = s.path.at(-1), dx = z.x - a.x, dy = z.y - a.y, L = Math.hypot(dx, dy);
-      if (L > 22 && dy < L * .35) { let best = null; for (const b of s.balls) if (b.vz < 0 && b.z < NEAR) { const p = see(s, b.x, b.y, Math.max(0, b.z)), u = clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / (L * L), 0, 1), d = Math.hypot(p.x - a.x - dx * u, p.y - a.y - dy * u); if (d < 62 && (!best || b.z < best.z)) best = b; } if (best) { strike(s, best, dx, Math.min(dy, -8)); s.path = []; } }
+      if (L > 22 && dy < L * .35) { let best = null; for (const b of s.balls) if (b.vz < 0 && b.z < NEAR) { const p = see(s, b.x, b.y, Math.max(0, b.z)), u = clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / (L * L), 0, 1), d = Math.hypot(p.x - a.x - dx * u, p.y - a.y - dy * u); if (d < 62 && (!best || b.z < best.z)) best = b; } if (best) { strike(s, best, dx, Math.min(dy, -8)); s.path = []; s.spent = true; } }
     }
     for (const b of s.balls) {
       b.vy -= G * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;

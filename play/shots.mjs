@@ -5,7 +5,7 @@ import { createLab } from "./serve.mjs";
 import { ORIGINALS, CLASSICS } from "./games/index.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright-core"), [mode = "sheet", ...some] = process.argv.slice(2), ids = some.length ? some : [...ORIGINALS, ...CLASSICS], out = process.env.OUT || (mode === "art" ? new URL("art/", import.meta.url).pathname : process.env.HOME + "/.tmp/lab-shots/"); await mkdir(out, { recursive: true });
 const lab = createLab({ data: out }); await new Promise(r => lab.listen(0, "127.0.0.1", r)); const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined }), page = await browser.newPage({ viewport: { width: 1200, height: 900 } }); page.on("pageerror", e => console.error(e.message)); await page.goto("http://127.0.0.1:" + lab.address().port + "/index.html");
-const MOMENT = { rally: 23, flick: 45, echo: 48, leap: 14, lasso: 26, riposte: 21, shoal: 38, swing: 16, flush: 20, hills: 20, merge: 60, blocks: 14 };
+const MOMENT = { rally: 23, flick: 45, echo: 48, leap: 14, riposte: 21, shoal: 38, swing: 16, flush: 20, hills: 20, merge: 60, blocks: 14 };
 for (const id of ids) {
   const url = await page.evaluate(async ({ id, mode, T }) => {
     const { default: game } = await import("./games/" + id + ".mjs"), { createMatch } = await import("./kit/match.mjs"), H = mode === "art" ? 640 : 860, frames = mode === "art" ? [T] : [1.6, T * .5, T], w = mode === "art" ? 400 : 300, c = document.createElement("canvas"), g = c.getContext("2d"), k = w / 400; c.width = w * frames.length; c.height = Math.round((mode === "art" ? 547 : H) * k);

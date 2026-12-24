@@ -18,7 +18,7 @@ export const clone = s => attach(structuredClone(s));
 export const createInput = () => ({ x: W / 2, y: 400, sx: 0, sy: 0, down: false, pressed: false, released: false, trail: [], queue: [], held: 0 });
 export function begin(game, seed, H = 760) {
   // rate slows time for the rules; stop freezes them for a blow. Real time still passes.
-  const s = attach({ W, H, top: 92, t: 0, real: 0, tick: 0, rate: 1, stop: 0, score: 0, over: false, why: "", since: 0, cam: { x: 0, y: 0, z: 1 }, rand: seed | 0 });
+  const s = attach({ W, H, top: 92, t: 0, real: 0, tick: 0, rate: 1, stop: 0, score: 0, over: false, why: "", since: 0, woke: false, cam: { x: 0, y: 0, z: 1 }, rand: seed | 0 });
   game.begin(s); return s;
 }
 // One tick of real time. At most one press or release is taken per tick, in order, so a
@@ -26,12 +26,16 @@ export function begin(game, seed, H = 760) {
 export function advance(game, s, input) {
   s.real += STEP; s.tick++;
   if (s.over) { s.since += STEP; input.queue.length = 0; input.down = false; return; }
+  // Nothing moves until the first touch, so nobody loses while still reading.
+  if (!s.woke) { if (!input.queue.some(e => e.type === "down" || e.type === "wake")) { input.queue.length = 0; return; } s.woke = true; }
   if (s.stop > 0) { s.stop -= STEP; return; }
   input.pressed = input.released = false; input.trail.length = 0;
   while (input.queue.length) {
-    const e = input.queue.shift(); e.x = input.x = Math.round(e.x * 10) / 10; e.y = input.y = Math.round(e.y * 10) / 10; if (input.down) input.trail.push({ x: e.x, y: e.y });
+    const e = input.queue.shift(); if (e.type === "wake") continue; e.x = input.x = Math.round(e.x * 10) / 10; e.y = input.y = Math.round(e.y * 10) / 10; if (input.down) input.trail.push({ x: e.x, y: e.y });
     if (e.type === "down") { input.down = input.pressed = true; input.sx = e.x; input.sy = e.y; input.held = 0; input.trail.push({ x: e.x, y: e.y }); break; }
     if (e.type === "up") { if (!input.down) continue; input.down = false; input.released = true; break; }
+    // The phone took the finger away. It was not a decision, so nothing is let go.
+    if (e.type === "cancel") { if (!input.down) continue; input.down = false; break; }
   }
   if (input.down) input.held += STEP;
   const dt = STEP * s.rate; s.t += dt; game.step(s, input, dt);
@@ -43,17 +47,18 @@ export function finger(input, want) {
   else if (!want.down && input.down) input.queue.push({ type: "up", x: want.x ?? input.x, y: want.y ?? input.y });
   else if (input.x !== want.x || input.y !== want.y) input.queue.push({ type: "move", x: want.x ?? input.x, y: want.y ?? input.y });
 }
-export function simulate(game, seed, skill, { seconds = 240, H = 760, each, log } = {}) {
+export function simulate(game, seed, skill, { seconds = 240, H = 760, each, log, hand = game.bot } = {}) {
   const s = begin(game, seed, H), input = createInput(), mind = { skill, r: random(seed * 7 + 1) };
+  input.queue.push({ type: "wake", x: input.x, y: input.y }); mind.n = 0;
   for (let n = seconds / STEP; n > 0 && !s.over; n--) {
-    if (s.stop <= 0) finger(input, game.bot(s, mind)); if (log && s.stop <= 0) for (const e of input.queue) log.push([s.tick, e.type[0], Math.round(e.x * 10) / 10, Math.round(e.y * 10) / 10]);
+    if (s.stop <= 0) { finger(input, hand(s, mind)); mind.n++; } if (log && s.stop <= 0) for (const e of input.queue) log.push([s.tick, e.type[0], Math.round(e.x * 10) / 10, Math.round(e.y * 10) / 10]);
     advance(game, s, input); each?.(s, input); s.fx.length = 0;
   }
   return s;
 }
 // The same seed and the same finger give the same match, on any machine.
 export function replay(game, { seed, H, log, ticks }) {
-  const s = begin(game, seed, H), input = createInput(), kinds = { d: "down", u: "up", m: "move" };
+  const s = begin(game, seed, H), input = createInput(), kinds = { d: "down", u: "up", m: "move", c: "cancel", w: "wake" };
   for (let i = 0; s.tick < ticks; ) { while (i < log.length && log[i][0] <= s.tick) { const [, k, x, y] = log[i++]; input.queue.push({ type: kinds[k], x, y }); } advance(game, s, input); s.fx.length = 0; }
   return s;
 }

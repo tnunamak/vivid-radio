@@ -4,6 +4,7 @@ import { STEP, W, begin, advance, createInput, finger, random, clamp } from "./r
 import { createJuice } from "./juice.mjs";
 export function createMatch(game, { seed, H = 760, sound = { play() {} }, bot = null, calm = false, log = null }) {
   const s = begin(game, seed, H), input = createInput(), mind = { skill: bot, r: random(seed * 7 + 1) }, juice = createJuice(sound, { calm }); let owed = 0, mark = 0;
+  if (bot != null) input.queue.push({ type: "wake", x: input.x, y: input.y });
   const tick = () => {
     if (bot != null && s.stop <= 0 && !s.over) finger(input, game.bot(s, mind));
     if (log && !s.over && s.stop <= 0) for (; mark < log.pending.length; mark++) { const e = log.pending[mark]; log.push([s.tick, e.type[0], Math.round(e.x * 10) / 10, Math.round(e.y * 10) / 10]); }

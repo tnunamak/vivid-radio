@@ -13,13 +13,13 @@ function grow(s) {
 const pick = s => { let best = null; for (const a of s.stars) { const dx = a.x - s.x, dy = a.y - s.y, d = Math.hypot(dx, dy); if (d > REACH || dx < -40 || dy > -40) continue; const v = Math.abs(dx - 130) + Math.abs(dy + 190) * .4; if (!best || v < best.v) best = { a, v }; } return best?.a; };
 export default {
   id: "swing", name: "Slingstar", how: "Hold to swing. Let go to fly.", tip: "Let go while you are rising. The longer you hold, the faster you leave.", tint: "#3d6bff", zoom: .62,
-  begin(s) { Object.assign(s, { x: 0, y: 330, vx: 330, vy: -120, star: null, rope: 0, stars: [], thorns: [], pearls: [], made: 120, lastY: 330, next: 1, dark: -1000, chain: 0, gems: 0, trail: [], far: 0, held: 0 }); s.stars.push({ x: 150, y: 250, id: 0 }); s.made = 150; s.lastY = 300; grow(s); s.cam = { x: -180, y: -40, z: .62 }; },
+  begin(s) { Object.assign(s, { x: 0, y: 330, vx: 330, vy: -120, star: null, rope: 0, stars: [], thorns: [], pearls: [], made: 120, lastY: 330, next: 1, dark: -1000, chain: 0, gems: 0, trail: [], far: 0, held: 0, again: 0 }); s.stars.push({ x: 150, y: 250, id: 0 }); s.made = 150; s.lastY = 300; grow(s); s.cam = { x: -180, y: -40, z: .62 }; },
   step(s, i, dt) {
     if (i.pressed) { s.want = true; s.emit("reach", {}); } if (!i.down) s.want = false;
-    if (s.want && !s.star) { const a = pick(s); if (a) { s.star = a; s.rope = Math.max(110, dist(a, s)); s.held = 0; s.emit("grab", { x: a.x, y: a.y }); } }
+    if (s.want && !s.star && s.t > s.again) { const a = pick(s); if (a) { s.star = a; s.rope = Math.max(110, dist(a, s)); s.held = 0; s.emit("grab", { x: a.x, y: a.y }); } }
     // Over the top of a star the line slips, so a swing always sends you on.
     if (s.star && s.y < s.star.y - 14) { s.want = false; s.slip = true; }
-    if (s.star && (!i.down || s.slip)) { s.slip = false; const v = Math.hypot(s.vx, s.vy), up = Math.atan2(-s.vy, s.vx), clean = s.held > .12 && up > .35 && up < 1.1; if (clean) { s.chain++; const k = Math.min(1.16, 1.07 + s.chain * .01); if (v < 1150) { s.vx *= k; s.vy *= k; } } else { if (s.chain > 2) s.emit("lost", { x: s.x, y: s.y }); s.chain = 0; } if (clean) s.gems += s.chain; s.emit("free", { x: s.x, y: s.y, clean, n: s.chain, v }); s.star = null; }
+    if (s.star && (!i.down || s.slip)) { s.slip = false; const v = Math.hypot(s.vx, s.vy), up = Math.atan2(-s.vy, s.vx), clean = s.held > .12 && up > .35 && up < 1.1; if (clean) { s.chain++; const k = Math.min(1.16, 1.07 + s.chain * .01); if (v < 1150) { s.vx *= k; s.vy *= k; } } else { if (s.chain > 2) s.emit("lost", { x: s.x, y: s.y }); s.chain = 0; } if (clean) s.gems += Math.min(30, s.chain * 3); s.emit("free", { x: s.x, y: s.y, clean, n: s.chain, v }); s.star = null; s.again = s.t + .25; }
     s.vy += G * dt; const drag = Math.exp(-(.05 + Math.max(0, Math.hypot(s.vx, s.vy) - 820) * .0012) * dt); s.vx *= drag; s.vy *= drag; s.x += s.vx * dt; s.y += s.vy * dt;
     if (s.star) {
       s.held += dt; const a = s.star, dx = s.x - a.x, dy = s.y - a.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d, was = s.rope; s.rope = s.rope > 165 ? Math.max(165, s.rope - 130 * dt) : s.rope;

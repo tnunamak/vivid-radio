@@ -46,10 +46,10 @@ function frame(now) {
   match.run(dt); const k = field.width / 400; g.setTransform(k, 0, 0, k, 0, 0); match.draw(g); if (mode !== "title") hud();
   if (mode === "title" && match.s.over && match.s.since > .6) match = createMatch(game, { seed: match.s.tick, H, bot: .9, calm }); if (mode === "play" && match.s.over && match.s.since > .85) finish();
 }
-const at = e => { const r = field.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 400, (e.clientY - r.top) / r.height * match.s.H]; }, lift = () => { if (finger == null) return; finger = null; match.push("up", match.input.x, match.input.y); };
+const at = e => { const r = field.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 400, (e.clientY - r.top) / r.height * match.s.H]; }, lift = () => { if (finger == null) return; finger = null; match.push("cancel", match.input.x, match.input.y); };
 field.addEventListener("pointerdown", e => { if (mode !== "play" || finger != null) return; e.preventDefault(); sound.ready(); finger = e.pointerId; try { field.setPointerCapture(finger); } catch { /* A finished pointer has nothing to hold. */ } match.push("down", ...at(e)); });
 field.addEventListener("pointermove", e => { if (e.pointerId !== finger || mode !== "play") return; const l = e.getCoalescedEvents?.() || []; for (const q of l.length ? l : [e]) match.push("move", ...at(q)); });
-for (const n of ["pointerup", "pointercancel"]) field.addEventListener(n, e => { if (e.pointerId !== finger) return; finger = null; if (mode === "play") match.push("up", ...at(e)); });
+field.addEventListener("pointerup", e => { if (e.pointerId !== finger) return; finger = null; if (mode === "play") match.push("up", ...at(e)); }); field.addEventListener("pointercancel", e => { if (e.pointerId === finger) lift(); });
 for (const n of ["contextmenu", "touchmove"]) stage.addEventListener(n, e => e.preventDefault(), { passive: false });
 $("#title").onclick = start; $("#leave").onclick = pause; $("#over .again").onclick = start; $("#pause .again").onclick = resume; $(".restart").onclick = start; for (const b of document.querySelectorAll(".home")) b.onclick = () => history.back(); $(".next").onclick = () => { const id = order[(order.indexOf(game.id) + 1) % order.length]; history.replaceState({ id }, "", "#" + id); open(id, false); };
 $(".mute").onclick = () => { muted = !muted; keep.set("muted", muted); sound.on(!muted); $(".mute").textContent = muted ? "Sound off" : "Sound on"; };
