@@ -13,7 +13,8 @@ const keep = {
   get(name) { try { return JSON.parse(localStorage.getItem("lab:" + name)) ?? undefined; } catch { return undefined; } },
   set(name, value) { try { localStorage.setItem("lab:" + name, JSON.stringify(value)); } catch { /* Private windows forget. */ } },
 };
-const tell = (kind, body) => fetch("api/" + kind, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => {});
+// How smoothly this phone drew the match goes with it, since nothing else can tell us.
+const tell = (kind, body) => fetch("api/" + kind, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(kind === "play" ? { ...body, fps: Math.round(drawn / (spent || 1)), jolts, sharp } : body) }).catch(() => {});
 const games = await load();
 const desk = createDesk(games, { keep, tell, begin(game, options) { const match = createMatch(game, { ...options, sound, calm }); match.juice.touch = true; return match; } });
 
@@ -21,7 +22,7 @@ const desk = createDesk(games, { keep, tell, begin(game, options) { const match 
 const field = $("#field"), stage = $("#stage"), picture = document.createElement("canvas"), g = picture.getContext("2d", { alpha: false });
 let lens = null; try { lens = createLens(field); } catch { /* The plain picture is still a game. */ }
 const plain = lens ? null : field.getContext("2d", { alpha: false });
-let scale = 1, left = 0, above = 0, sharp = Math.min(2, devicePixelRatio || 1), demo = null, shown = {}, last = 0, slow = 0, began = 0, thumb = null, ended = 0;
+let scale = 1, left = 0, above = 0, sharp = Math.min(2, devicePixelRatio || 1), demo = null, shown = {}, last = 0, slow = 0, began = 0, thumb = null, ended = 0, drawn = 0, spent = 0, jolts = 0;
 
 function size() {
   const w = innerWidth, h = innerHeight; scale = Math.min(w / W, h / H);
@@ -48,7 +49,7 @@ async function rehearse(game) {
 function go(name, more, { push = true } = {}) {
   const was = desk.screen; let answer; try { answer = desk.do(name, more); } catch { return; }
   if (name === "open" || name === "next") { history[was === "home" && push ? "pushState" : "replaceState"](null, "", "#" + desk.game.id); rehearse(desk.game); scrollTo(0, 0); }
-  if (name === "start") { sound.on(!desk.muted); sound.ready(); shown = {}; thumb = null; began = performance.now(); demo = null; $("#hint").textContent = desk.game.taught ? "" : desk.game.how; // Some pictures say it themselves.
+  if (name === "start") { sound.on(!desk.muted); sound.ready(); shown = {}; thumb = null; began = performance.now(); drawn = spent = jolts = 0; demo = null; $("#hint").textContent = desk.game.taught ? "" : desk.game.how; // Some pictures say it themselves.
     $("#hint").className = !desk.game.calm && desk.do("games").find(q => q.id === desk.game.id).plays < 4 ? "on" : ""; }
   if (name === "mute") sound.on(!desk.muted);
   show(); return answer;
@@ -82,6 +83,7 @@ function frame(now) {
   const match = desk.match ?? demo; if (!match || desk.screen === "home" || desk.screen === "pause") return;
   // A phone that cannot keep up gets fewer pixels, never fewer frames.
   slow = slow * .95 + dt * .05; if (slow > .021 && sharp > 1 && now - began > 2500) { sharp = Math.max(1, sharp - .25); slow = .012; size(); }
+  if (desk.screen === "play") { drawn++; spent += dt; if (dt > .034) jolts++; }
   match.run(dt); const { s } = match, k = scale * sharp;
   g.setTransform(k, 0, 0, k, left * k, above * k); match.draw(g);
   if (lens) lens.show(picture, { split: calm ? 0 : match.juice.force * .02, time: match.juice.time, bloom: match.game.bloom ?? .22 }); else { if (field.width !== picture.width || field.height !== picture.height) { field.width = picture.width; field.height = picture.height; } plain.drawImage(picture, 0, 0); }

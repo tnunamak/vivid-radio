@@ -3,7 +3,7 @@
 //   node shots.mjs film game [event or seconds] [skill] [step]
 // record   keeps a match for the title screen.   sheet   five moments of it.   art   its cover.
 // film     fifteen frames in a row from just before an event, such as the first "star".
-// cost     how long one frame takes to draw next to the others, before a phone finds out.
+// cost     how much work one frame is to draw next to the others, before a phone finds out.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { load, ORIGINALS, EARLIER, CLASSICS } from "./games/index.mjs";
@@ -41,13 +41,26 @@ if (mode === "record") {
       const answer = await page.evaluate(async ({ id, mode, shot }) => {
         const [{ default: game }, { createMatch }, { createLens }] = await Promise.all([import("/games/" + id + ".mjs"), import("/kit/match.mjs"), import("/kit/lens.mjs")]), { tape, at, wide, tall, above, across } = shot;
         const k = wide / 400, high = Math.round(tall * k), make = (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h }), sheet = make(wide * Math.min(across, at.length), high * Math.ceil(at.length / across)), picture = make(wide, high), glass = make(1, 1), g = picture.getContext("2d", { willReadFrequently: mode === "cost" }), lens = mode === "cost" ? null : createLens(glass), match = createMatch(game, { recording: tape });
-        if (mode === "cost") { const times = []; while (!match.finished) { for (let n = 0; n < 30 && !match.finished; n++) match.run(1 / 60); g.setTransform(k, 0, 0, k, 0, 0); const t = performance.now(); match.draw(g); g.getImageData(0, 0, 1, 1); times.push(performance.now() - t); } times.sort((a, b) => a - b); return { usual: times[times.length >> 1], worst: times[Math.floor(times.length * .95)] }; }
+        if (mode === "cost") {
+          // The clock depends on what else this machine is doing. The count of strokes, new blends and screens of paint does not.
+          const times = [], work = { ops: [], blends: [], screens: [] }, count = { ops: 0, blends: 0, area: 0 }, size = () => { const m = g.getTransform(); return Math.abs(m.a * m.d - m.b * m.c); };
+          const wrap = (name, tally) => { const real = g[name].bind(g); g[name] = (...a) => { tally(a); return real(...a); }; };
+          for (const name of ["fill", "stroke", "fillText", "clip"]) wrap(name, () => count.ops++);
+          for (const name of ["createRadialGradient", "createLinearGradient"]) wrap(name, () => count.blends++);
+          const paint = (w, h) => { count.ops++; count.area += Math.min(Math.abs(w * h) * size(), wide * high); }; wrap("fillRect", a => paint(a[2], a[3])); wrap("drawImage", a => a.length > 5 ? paint(a[7], a[8]) : paint(a[3] ?? a[0].width, a[4] ?? a[0].height));
+          while (!match.finished) {
+            for (let n = 0; n < 30 && !match.finished; n++) match.run(1 / 60);
+            g.setTransform(k, 0, 0, k, 0, 0); count.ops = count.blends = count.area = 0; const t = performance.now(); match.draw(g); g.getImageData(0, 0, 1, 1); times.push(performance.now() - t);
+            work.ops.push(count.ops); work.blends.push(count.blends); work.screens.push(count.area / wide / high);
+          }
+          const at = (list, q) => list.sort((a, b) => a - b)[Math.floor(list.length * q)]; return { usual: at(times, .5), ...Object.fromEntries(Object.entries(work).flatMap(([name, list]) => [[name, at(list, .5)], [name + "Worst", at(list, .95)]])) };
+        }
         for (let i = 0; i < at.length; i++) { while (match.s.tick < at[i] && !match.finished) match.run(1 / 60); g.setTransform(k, 0, 0, k, 0, -above * k); match.draw(g); if (lens) lens.show(picture, { bloom: game.bloom ?? .22, split: match.juice.force * .02 }); sheet.getContext("2d").drawImage(lens ? glass : picture, i % across * wide, Math.floor(i / across) * high); }
         return sheet.toDataURL(mode === "art" ? "image/webp" : "image/png", .84);
       }, { id, mode, shot: await shoot(id) });
       await page.close(); if (mode === "cost") costs.push([id, answer]); else await writeFile(out + id + (film ? "-film" : "") + (mode === "art" ? ".webp" : ".png"), Buffer.from(answer.split(",")[1], "base64"));
     };
     // Time them one at a time, or they slow each other down.
-    if (mode === "cost") { for (const id of ids) await draw(id); for (const [id, c] of costs.sort((a, b) => b[1].usual - a[1].usual)) console.log(id.padEnd(9), "usual", c.usual.toFixed(1), "ms  worst", c.worst.toFixed(1), "ms"); } else { await Promise.all(ids.map(draw)); console.log(out); }
+    if (mode === "cost") { for (const id of ids) await draw(id); for (const [id, c] of costs.sort((a, b) => b[1].ops - a[1].ops)) console.log(id.padEnd(9), c.usual.toFixed(0).padStart(4), "ms here | strokes", c.ops, "worst", c.opsWorst, "| new blends", c.blends, "worst", c.blendsWorst, "| screens painted", c.screens.toFixed(1), "worst", c.screensWorst.toFixed(1)); } else { await Promise.all(ids.map(draw)); console.log(out); }
   } finally { await browser.close(); lab.close(); }
 }

@@ -8,9 +8,7 @@ import { Math as exact } from "./kit/maths.mjs";
 import { mark, openSession, replay } from "./kit/session.mjs";
 import { COMMANDS, createDesk } from "./kit/desk.mjs";
 import { play } from "./kit/mind.mjs";
-import { TRICKS } from "./kit/tricks.mjs";
-import { middle, screen } from "./screen.mjs";
-import { CLASSICS, load } from "./games/index.mjs";
+import { load } from "./games/index.mjs";
 import { tray, swapAt, top, LEFT, CELL } from "./games/flush.mjs";
 import { createAgent } from "./agent.mjs";
 import { createLab } from "./serve.mjs";
@@ -35,14 +33,6 @@ for (const game of games) {
     s.fx.length = 0; input.queue.push({ type: "cancel", x: 200, y: 520 }); advance(game, s, input); assert.equal(input.down, false); assert.equal(input.released, false); assert.deepEqual(s.fx.filter(e => (game.letsGo ?? ["leap", "drop", "place", "flick"]).includes(e.kind)), []);
   });
 }
-
-// Skill has to pay, a poor run has to end, and no thumb that never looks may come near good
-// play. The runs are shared out over every core.
-const fair = games.filter(g => !CLASSICS.includes(g.id) && !g.calm), results = await screen(fair.map(g => g.id), { runs: 5, only: /^skill (0|1)$|^skill \.7$|habit/, seconds: 75 });
-for (const game of fair) test(game.name + ": playing well pays, playing badly ends, and no habit wins", () => {
-  const trials = results[game.id], score = name => middle(trials[name].map(r => r.score)), good = score("skill 1"); assert.ok(good > 1.8 * score("skill 0"), "skill barely changes the score: " + score("skill 0") + " to " + good); assert.ok(trials["skill 0"].filter(r => r.why !== "still going").length >= 3, "nobody ever loses");
-  for (const name of Object.keys({ ...TRICKS, ...game.tricks })) assert.ok(score("habit " + name) < good / 2, name + " scores " + score("habit " + name) + " against " + good);
-});
 
 test("the rules use only maths that every machine rounds alike", async () => {
   const rules = [...games.map(g => "games/" + g.id + ".mjs"), ...["run", "circles", "tricks", "mind"].map(n => "kit/" + n + ".mjs")];

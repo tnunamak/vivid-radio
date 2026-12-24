@@ -46,5 +46,5 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
     await page.evaluate(() => lab.desk.match?.s.end("Test")); await page.waitForFunction(() => lab.desk.screen === "over", null, { timeout: 40000 }); await shoot("over");
     await page.tap("[data-feel=hooked]"); await page.tap("#over .again"); assert.equal(await screen(), "play"); assert.deepEqual(wrong, []); await context.close();
   })));
-  const kept = (await readFile(join(data, "play.jsonl"), "utf8")).trim().split("\n").map(JSON.parse); assert.equal(new Set(kept.map(k => k.game)).size, games.length); assert.deepEqual(games.map(g => g.id).filter(id => !kept.some(k => k.game === id && k.same)), [], "the server could not play these again to the same end"); assert.equal((await readFile(join(data, "feel.jsonl"), "utf8")).trim().split("\n").length, games.length);
+  const kept = (await readFile(join(data, "play.jsonl"), "utf8")).trim().split("\n").map(JSON.parse); assert.equal(new Set(kept.map(k => k.game)).size, games.length); assert.ok(kept.some(k => k.fps > 0)); assert.deepEqual(games.map(g => g.id).filter(id => !kept.some(k => k.game === id && k.same)), [], "the server could not play these again to the same end"); assert.equal((await readFile(join(data, "feel.jsonl"), "utf8")).trim().split("\n").length, games.length);
 });
