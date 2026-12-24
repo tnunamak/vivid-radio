@@ -22,6 +22,9 @@ test("a crash on the lit bead makes both waves grow and moves the light, any oth
   const crash = h => { const q = open(); flick(q); q.s.lit = 2; q.s.then = 0; down(q, h); flick(q); until(q, s => s.flares.length); return q.s; };
   const lit = crash(.5), other = crash(.8), bare = crash(.65); assert.deepEqual([lit.pot, lit.size, lit.lit], [10, 2, 0]); assert.deepEqual([other.pot, other.size, other.lit], [10, 1, 2]); assert.deepEqual([bare.pot, bare.size], [0, 1]);
 });
+test("a bead that has just rung pays nothing until another one rings", () => {
+  const q = open(); flick(q); q.s.lit = 0; const pots = []; for (const h of [.5, .5, .2, .5]) { q.s.lit = 4; down(q, h); flick(q); until(q, s => s.crash?.done); pots.push(q.s.pot); until(q, s => s.hold); } assert.deepEqual(pots, [10, 10, 20, 30]);
+});
 test("a wave twice as big pays four times", () => { const q = open(); q.s.size = 6; q.s.lit = 4; flick(q); down(q, .5); flick(q); until(q, s => s.flares.length); assert.equal(q.s.pot, 360); });
 test("hold on too long and the string snaps with everything in it", () => {
   const q = open(); q.s.free = 0; flick(q); q.s.pot = 90; const heard = until(q, s => s.snapped); assert.equal(heard.find(e => e.kind === "snap").lost, 90); assert.deepEqual([q.s.pot, q.s.hearts, q.s.hold], [0, 2, 2]);
