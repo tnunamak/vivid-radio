@@ -81,9 +81,9 @@ function show() {
   if (screen === "title") { size(); $("#title strong").textContent = mine.name; $("#title .how").textContent = mine.how; $("#title small").textContent = mine.best ? "Your best is " + mine.best : ""; }
   for (const q of ["#over .feel", "#over .next", "#over .best"]) $(q).hidden = !!desk.turn; $("#over .onward").hidden = $("#pause .enough").hidden = !desk.turn;
   $("#title em").textContent = mine?.waiting ? "Carry on" : "Tap to play"; // A stray tap must never throw a run away.
-  $("#more").hidden = screen !== "title" || !(mine.level || mine.waiting); $("#title").classList.toggle("long", !$("#more").hidden);
+  $("#fresh").hidden = !mine?.waiting; $("#more").hidden = screen !== "title" || !(mine.level || mine.waiting); $("#title").classList.toggle("long", !$("#more").hidden);
   if (!$("#more").hidden) {
-    rung ??= mine.level; $("#fresh").hidden = !mine.waiting; $("#rung").hidden = !mine.level; $("#less").disabled = rung < 1; $("#harder").disabled = rung >= mine.level;
+    rung ??= mine.level; $("#rung").hidden = !mine.level; $("#less").disabled = rung < 1; $("#harder").disabled = rung >= mine.level;
     $("#rung p").textContent = rung ? "Level " + (rung + 1) + ". " + mine.ladder[rung - 1] : "Level 1. The way it began.";
   }
   if (screen === "over") {
