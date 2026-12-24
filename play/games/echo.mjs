@@ -25,7 +25,7 @@ export const CHARMS = {
   ember: { name: "Ember", tint: "#ff8a5a", line: "A flame that dies or dives leaves its light behind.", late: true },
   spark: { name: "Spark", tint: "#ffe98a", line: "Every pass wakes all the dark lights.", late: true },
 };
-const LAWS = { few: "Only two past yous fit here.", fast: "The flame burns fast here.", shy: "Its heart opens only half the time.", whole: "It heals. One dive must break it." };
+const LAWS = { few: "Only two past yous fit here.", fast: "The flame burns fast here.", whole: "It heals. One dive must break it." };
 const has = (s, id) => s.charms.includes(id);
 
 // ---- The beasts. Each moves the same way every loop, so what you did lands again. ----
@@ -34,12 +34,19 @@ const KINDS = {
   jelly: { sky: ["#08263f", "#0b4a63", "#0a2f4c"], tint: "#5fc8e8", heart: () => ({ x: 200, y: 196 }), lights(ph) { const l = [{ x: 44, y: 138 }, { x: 356, y: 138 }]; for (let j = 0; j < 4; j++) for (let m = 0; m < 3; m++) l.push({ x: 74 + 84 * j + (12 + 13 * m) * turn(ph, j * .13 - m * .16), y: 368 + m * 128 + (j % 2) * 34 }); return l; } },
   star: { sky: ["#2a1240", "#4a2360", "#241340"], tint: "#e08cff", heart: () => ({ x: 200, y: 404 }), lights(ph) { const l = [[48, 140], [352, 140], [48, 690], [352, 690]].map(([x, y]) => ({ x, y })); for (let j = 0; j < 5; j++) for (const d of [104, 172]) { const a = (j + ph) / 5 * TAU - TAU / 4; l.push({ x: 200 + Math.cos(a) * d, y: 404 + Math.sin(a) * d * 1.18 }); } return l; } },
   ray: { sky: ["#0a2d2c", "#12594f", "#0a3336"], tint: "#69e0b0", heart: () => ({ x: 200, y: 286 }), lights(ph) { const l = []; for (const side of [-1, 1]) for (const d of [84, 128, 168]) l.push({ x: 200 + side * d, y: 306 + d * .25 + d * .62 * turn(ph, d * -.0009) }); for (let k = 0; k < 5; k++) l.push({ x: 200 + (18 + 24 * k) * turn(ph, -k * .12), y: 420 + 68 * k }); l.push({ x: 52, y: 146 }, { x: 348, y: 146 }); return l; } },
-  crown: { sky: ["#3a1424", "#6a2a3a", "#331428"], tint: "#ff9f8a", heart: () => ({ x: 200, y: 404 }), lights(ph) { const l = []; for (let k = 0; k < 12; k++) { const odd = k % 2, a = k / 12 * TAU + .22 * turn(ph, odd * .5), d = 122 + (odd ? 40 : 0) + 42 * turn(ph, odd * .5); l.push({ x: clamp(200 + Math.cos(a) * d, 26, 374), y: 404 + Math.sin(a) * d * 1.45 }); } return l; } },
+  crown: { sky: ["#3a1424", "#6a2a3a", "#331428"], tint: "#ff9f8a", heart: () => ({ x: 200, y: 404 }), lights(ph) { const l = []; for (let k = 0; k < 12; k++) { const odd = k % 2, a = k / 12 * TAU, d = 122 + odd * 30 + 46 * turn(ph); l.push({ x: clamp(200 + Math.cos(a) * d, 26, 374), y: 404 + Math.sin(a) * d * 1.45 }); } return l; } },
   eel: { sky: ["#10203a", "#1c3a6a", "#101d3c"], tint: "#7fa8ff", heart: ph => eel(ph), lights(ph) { const l = []; for (let k = 0; k < 13; k++) l.push(eel(ph - .075 - k * .056)); return l; } },
 };
-const PLAN = ["jelly", "star", "ray", "crown", "eel", "jelly", "star", "crown", "ray", "eel"];
+const PLAN = ["jelly", "crown", "ray", "star", "eel", "jelly", "ray", "crown", "star", "eel"];
 const spots = s => KINDS[s.kind].lights(s.at / s.L), heartOf = (s, at = s.at) => KINDS[s.kind].heart(at / s.L);
-const open = (s, at = s.at) => s.law !== "shy" || at / s.L > .5;
+// ---- What sets three of them apart. The jelly is plain, and the eel's heart swims. ----
+// The crown breathes: its teeth shut over the heart while its points are drawn in.
+export const open = (s, at = s.at) => s.kind !== "crown" || turn(at / s.L) > 0;
+// The ray turns a shield towards the flame, a little slower than a flame can move.
+const SHIELD = 82, COVER = 1.25, TURN = 3.4, bend = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+export const shielded = (s, p, h = heartOf(s)) => s.kind === "ray" && Math.abs(bend(Math.atan2(p.y - h.y, p.x - h.x), s.face)) < COVER;
+// The star's arms pull their lights in when you come near. They only ring for who you were.
+const FOLD = 58, folds = (s, k) => s.kind === "star" && k > 3, folded = (s, p, k) => folds(s, k) && dist(s, p) < FOLD;
 
 // Where one of you is at a moment of the loop.
 export function path(q, at) { const n = q.way.length / 2, a = ((at / EVERY) % n + n) % n, i = Math.floor(a), f = a - i, j = (i + 1) % n; return { x: q.way[i * 2] + (q.way[j * 2] - q.way[i * 2]) * f, y: q.way[i * 2 + 1] + (q.way[j * 2 + 1] - q.way[i * 2 + 1]) * f }; }
@@ -74,7 +81,7 @@ function handTo(s, q, from, steps = 1) {
 function ringLight(s, list, k, mine, by = 1) {
   const one = j => { s.base += (1 + s.passes) * by; s.dark[j] = DARK; s.emit("light", { ...list[j], n: 3 + Math.round((740 - list[j].y) / 62) + (j % 2), mine }); }; one(k);
   if (!has(s, "bloom")) return;
-  let next = -1, near = 220; for (let j = 0; j < list.length; j++) if (!s.dark[j]) { const d = dist(list[j], list[k]); if (d < near) { near = d; next = j; } } if (next >= 0) one(next);
+  let next = -1, near = 220; for (let j = 0; j < list.length; j++) if (!s.dark[j] && !folded(s, list[j], j)) { const d = dist(list[j], list[k]); if (d < near) { near = d; next = j; } } if (next >= 0) one(next);
 }
 function join(s, way) {
   // Someone who hardly swam has nowhere to carry it, and sleeps.
@@ -94,12 +101,12 @@ function crash(s, q, x, y) {
 }
 function arrive(s, n) {
   s.stage = n; s.kind = PLAN[n - 1]; s.law = n === BEASTS ? "whole" : s.next; s.full = s.left = Math.round(HEALTH[n - 1] * (s.level >= 1 ? 1.35 : 1));
-  s.time = s.limit = TIME + 6 * (n - 1) - (s.level >= 3 ? 12 : 0); s.dark = spots(s).map(() => 0); s.came = s.t; s.safe = Math.max(s.safe, .8); s.dives = 0; s.clear = false; light(s, s.kept); s.kept = 0; trim(s);
+  s.time = s.limit = TIME + 6 * (n - 1) - (s.level >= 3 ? 12 : 0); s.dark = spots(s).map(() => 0); s.came = s.t; s.safe = Math.max(s.safe, .8); s.dives = 0; s.clear = false; s.face = TAU / 4; light(s, s.kept); s.kept = 0; trim(s);
   for (const q of s.past) q.fresh = true; s.note = n + " of " + BEASTS; if (s.law) s.said = { str: LAWS[s.law], t: s.t, color: "#ffffff" }; s.emit("arrive", { n });
 }
 const boss = (s, n) => n === BEASTS || n > 3 && n % 2 === 0 || s.level >= 4 && n > 2;
 function draft(s) {
-  const n = s.stage + 1; s.next = boss(s, n) ? n === BEASTS ? "whole" : s.r.pick(["few", "fast", "shy"].filter(q => q !== s.law)) : "";
+  const n = s.stage + 1; s.next = boss(s, n) ? n === BEASTS ? "whole" : s.r.pick(["few", "fast"].filter(q => q !== s.law)) : "";
   const pool = Object.entries(CHARMS).filter(([id, q]) => !has(s, id) && (!q.late || n > 3 || s.level)), drop = s.charms.length >= SLOTS ? CHARMS[s.charms[0]].name : "";
   const cards = deal(s, pool.map(([id, q]) => ({ id, name: q.name, line: q.line, tint: q.tint, tag: drop && "drops " + drop })), s.level >= 5 ? 2 : 3);
   offer(s, { title: "Beast " + n + ": " + fmt(HEALTH[n - 1] * (s.level >= 1 ? 1.35 : 1)), line: s.next ? LAWS[s.next] : "", cards, extra: drop || s.hearts < s.most ? [{ id: "skip", name: s.hearts < s.most ? "Take a heart instead" : "Keep my four" }] : [] });
@@ -115,8 +122,10 @@ function diving(s, dt) {
   const d = s.dive, h = heartOf(s); d.t += dt; s.time = Math.max(0, s.time - dt);
   while (d.hit < d.n && d.t >= .2 + d.hit * d.gap) { const was = d.total; d.total = Math.round(d.base * times(d.hit)); d.hit++; s.emit("blow", { ...h, n: d.hit, of: d.n, total: d.total, breaks: d.total >= s.left && was < s.left }); }
   if (d.hit < d.n || d.t < .2 + d.n * d.gap + .16) return;
-  s.dive = null; s.score += d.total; const dead = d.total >= s.left, over = d.total >= s.full * 2 && s.dives === 1; s.best = Math.max(s.best, d.total);
+  s.dive = null; const dead = d.total >= s.left, over = d.total >= s.full * 2 && s.dives === 1, had = Math.min(d.total, s.left); s.best = Math.max(s.best, d.total);
   if (!dead) { const whole = s.law === "whole"; s.said = { str: whole ? "Short by " + fmt(s.left - d.total) + ". It heals." : fmt(s.left - d.total) + " to go", t: s.t, color: "#ffffff" }; if (!whole) s.left -= d.total; s.emit("short", h); } else s.left = 0;
+  // More than it had left earns nothing, and a full clock pays three times what an empty one does.
+  if (dead || s.law !== "whole") s.score += Math.round(had * (1 + 2 * s.time / s.limit));
   const kept = has(s, "ember") ? d.base : 0; light(s, kept); s.kept = dead ? kept : 0; for (const q of s.past) q.fresh = true;
   s.safe = .8; s.clear = false; s.x = clamp(h.x, 60, 340); s.y = Math.min(h.y + 110, s.H - 60); s.tx = s.x; s.ty = s.y; s.vx = s.vy = 0;
   if (dead) { s.beaten = s.stage; s.hearts = Math.min(s.most, s.hearts + 1); if (over && s.hearts < 5) { s.hearts++; s.most = Math.max(s.most, s.hearts); s.emit("heal", h); } s.emit("broken", { ...h, over, total: d.total }); if (s.stage === BEASTS) { s.win("Ten beasts down, and every blow was you."); return; } s.done = .42; }
@@ -128,7 +137,7 @@ export default {
   ladder: ["Beasts are a third tougher.", "You have two hearts.", "Beasts leave sooner.", "Every second beast has a rule.", "Only two cards to choose from.", "You see less of where you will swim."],
   music: { bpm: 100, root: -3 }, cover: .8, demo: .7,
   begin(s) {
-    Object.assign(s, { x: 200, y: s.H * .72, vx: 0, vy: 0, tx: 200, ty: s.H * .72, px: 0, py: 0, at: 0, L: LOOP, run: 0, way: [], past: [], count: 0, who: -1, base: 0, passes: 0, fuse: 1, hop: null, relayed: false, kept: 0, hearts: s.level >= 2 ? 2 : 3, most: s.level >= 2 ? 2 : 3, safe: 0, charms: [], next: "", law: "", grace: true, dive: null, done: 0, said: null, beaten: 0, best: 0, clear: false, meter: 1, heat: .2 });
+    Object.assign(s, { x: 200, y: s.H * .72, vx: 0, vy: 0, tx: 200, ty: s.H * .72, px: 0, py: 0, at: 0, L: LOOP, run: 0, way: [], past: [], count: 0, who: -1, base: 0, passes: 0, fuse: 1, hop: null, relayed: false, kept: 0, hearts: s.level >= 2 ? 2 : 3, most: s.level >= 2 ? 2 : 3, safe: 0, charms: [], next: "", law: "", grace: true, dive: null, done: 0, said: null, beaten: 0, best: 0, face: TAU / 4, clear: false, meter: 1, heat: .2 });
     s.way = Array.from({ length: LOOP / EVERY * 2 }, (_, i) => i % 2 ? Math.round(s.y) : 200); arrive(s, 1); s.fx.length = 0;
     // Someone is already swimming, so the first pass can come at once.
     join(s, Array.from({ length: LOOP / EVERY * 2 }, (_, i) => { const a = (i >> 1) / (LOOP / EVERY) * TAU; return Math.round(i % 2 ? 470 - 120 * Math.cos(a) : 200 + 125 * Math.sin(a * 2)); })); s.past[0].fresh = false;
@@ -141,12 +150,17 @@ export default {
     else if (s.dive) { diving(s, dt); if (s.dive || s.over) return; }
     // The body follows the thumb as fast as a body can.
     const e = 1 - Math.exp(-26 * dt), ox = s.x, oy = s.y; let dx = (s.tx - s.x) * e, dy = (s.ty - s.y) * e; const far = Math.hypot(dx, dy), can = 860 * dt; if (far > can) { dx *= can / far; dy *= can / far; }
-    s.x += dx; s.y += dy; s.vx = (s.x - ox) / dt; s.vy = (s.y - oy) / dt;
+    s.x += dx; s.y += dy;
+    if (s.kind === "ray") {
+      const h = heartOf(s), q = holder(s), f = q ? path(q, s.at) : s, by = bend(Math.atan2(f.y - h.y, f.x - h.x), s.face); s.face += clamp(by, -TURN * dt, TURN * dt);
+      const d = dist(s, h); if (d < SHIELD && dist({ x: ox, y: oy }, h) >= SHIELD - 1 && shielded(s, s, h)) { s.x = h.x + (s.x - h.x) / (d || 1) * SHIELD; s.y = h.y + (s.y - h.y) / (d || 1) * SHIELD; }
+    }
+    s.vx = (s.x - ox) / dt; s.vy = (s.y - oy) / dt;
     if (s.at % EVERY === 0) { const k = s.at / EVERY; s.way[k * 2] = Math.round(s.x); s.way[k * 2 + 1] = Math.round(s.y); }
     if (s.done > 0) return;
     if (++s.run >= s.L && s.at % EVERY === 0) { s.run = 0; join(s, closed(s.way, s.at / EVERY + 1)); s.emit("split", { x: s.x, y: s.y, n: s.past.length, hue: s.past.at(-1).hue }); if (s.count === 2) s.said = { str: "That was you.", t: s.t, color: "#ffffff" }; }
     const you = { x: s.x, y: s.y }, list = spots(s), near = reach(s), hit = touch(s), keeper = holder(s), him = keeper && path(keeper, s.at);
-    for (let k = 0; k < list.length; k++) if (!s.dark[k]) {
+    for (let k = 0; k < list.length; k++) if (!s.dark[k] && !folded(s, list[k], k)) {
       const p = list[k]; if (dist(you, p) < R + 16) ringLight(s, list, k, true); else if (him && dist(him, p) < R * wide(s) + 14) ringLight(s, list, k, false, has(s, "wick") ? 3 : 1);
       else if (him && has(s, "thread")) { const lx = him.x - s.x, ly = him.y - s.y, f = clamp(((p.x - s.x) * lx + (p.y - s.y) * ly) / (lx * lx + ly * ly || 1), 0, 1); if (Math.hypot(s.x + lx * f - p.x, s.y + ly * f - p.y) < 11) ringLight(s, list, k, false, 2); }
     }
@@ -178,7 +192,7 @@ export default {
   players: {
     planner: { pick: weigh }, careless: { nerve: 3, pick: (s, ask, r) => r.int(ask.cards.length) },
     greedy: { over: 2, nerve: 99, pick: weigh }, timid: { nerve: 2, pick: weigh },
-    waits: { waits: true, pick: weigh }, "only lights": { pick: favour(["bloom", "thread", "spark", "ember"]) }, "only passes": { nerve: 9, pick: favour(["again", "relay", "twin", "graze"]) },
+    waits: { waits: true, pick: weigh }, "last ten seconds": { waits: true, late: 10, pick: weigh }, "every beast alike": { alike: true, pick: weigh }, "only lights": { pick: favour(["bloom", "thread", "spark", "ember"]) }, "only passes": { nerve: 9, pick: favour(["again", "relay", "twin", "graze"]) },
     "only safe": { pick: favour(["wick", "giant", "ember", "graze"]) }, "only small dives": { nerve: 3, pick: favour(["ember", "bloom", "spark", "thread"]) },
   },
   tally: s => ({ jars: s.beaten, best: s.best }),
@@ -190,7 +204,7 @@ export default {
     const hurt = s.dive?.hit ? Math.max(0, 1 - (s.dive.t - .2 - (s.dive.hit - 1) * s.dive.gap) * 5) : 0, swell = (.6 + .4 * grown) * (1 + hurt * .09);
     if (!dead) {
       g.save(); g.translate(h.x + (enough && !s.dive ? Math.sin(s.real * 60) * 1.6 : 0), h.y); g.scale(swell, swell); g.translate(-h.x, -h.y); g.globalAlpha = grown; beast(g, s, K, ph, h, list, beat); g.restore(); g.globalAlpha = 1;
-      list.forEach((p, k) => { const d = s.dark[k]; if (d) disc(g, p.x, p.y, 3 + 4 * (1 - d / DARK), "#ffffff38"); else { glow(g, p.x, p.y, 24, CREAM, .5); disc(g, p.x, p.y, 7.5 + beat, CREAM); } });
+      list.forEach((p, k) => { const d = s.dark[k]; if (d) disc(g, p.x, p.y, 3 + 4 * (1 - d / DARK), "#ffffff38"); else { const f = folds(s, k) ? clamp((dist(s, p) - FOLD + 14) / 60, 0, 1) : 1; if (folds(s, k)) ring(g, p.x, p.y, 12, K.tint, 3); glow(g, p.x, p.y, 24 * f + 1, CREAM, .5); disc(g, p.x, p.y, 2 + (5.5 + beat) * f, CREAM); } });
       if (!s.dive) heart(g, s, h, can, enough, beat, s.base && dist(keeperAt(s), h) < 125);
     }
     if (s.dive) { flock(g, s, h); return badges(g, s); }
@@ -237,6 +251,8 @@ function heart(g, s, h, can, enough, beat, crowded) {
   if (on) glow(g, h.x, h.y, enough ? 120 : 76, enough ? GOLD : "#ff7f9e", enough ? .7 : .4); disc(g, h.x, h.y, r, !on ? "#00000066" : enough ? "#c98a14" : "#a8324f");
   // The rim is what it has left. The gold on it is what a dive would take now.
   const all = s.left / s.full, take = Math.min(1, can / s.left) * all; for (const [to, col] of [[all, "#ffffff5c"], [take, GOLD]]) if (to > 0) { g.beginPath(); g.arc(h.x, h.y, r + 8, -TAU / 4, -TAU / 4 + TAU * to); g.strokeStyle = col; g.lineWidth = 7; g.lineCap = "round"; g.stroke(); }
+  if (s.kind === "crown") { const out = HEART + 14, tip = 6 + 44 * clamp(.5 + turn(s.at / s.L) * 1.6, 0, 1); g.fillStyle = "#ffb4a4"; for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, w = .5; g.beginPath(); g.moveTo(h.x + Math.cos(a - w) * out, h.y + Math.sin(a - w) * out); g.lineTo(h.x + Math.cos(a) * Math.min(tip, out - 2), h.y + Math.sin(a) * Math.min(tip, out - 2)); g.lineTo(h.x + Math.cos(a + w) * out, h.y + Math.sin(a + w) * out); g.closePath(); g.fill(); } }
+  if (s.kind === "ray") { const q = SHIELD - R; for (const [w, col] of [[17, "#0a3336"], [11, "#c9ffe6"]]) { g.beginPath(); g.arc(h.x, h.y, q, s.face - COVER, s.face + COVER); g.lineWidth = w; g.lineCap = "round"; g.strokeStyle = col; g.stroke(); } const e = { x: h.x + Math.cos(s.face) * q, y: h.y + Math.sin(s.face) * q }; disc(g, e.x, e.y, 15, "#c9ffe6"); eyes(g, e.x, e.y, 15, Math.cos(s.face), Math.sin(s.face)); }
   // One number at a time: near the heart, only the flame's.
   if (crowded) return; const str = fmt(s.left); text(g, str, h.x, h.y + 1, str.length > 5 ? 17 : str.length > 3 ? 20 : 25, on ? "#ffffffcc" : "#ffffff66");
 }
@@ -303,15 +319,21 @@ export function hand(wish = {}) {
       m.wait = 4 + Math.round((1 - skill) * 22 + m.r() * 4); const v = 340 + skill * 260, list = spots(s), h = heartOf(s), can = worth(s), mine = s.who === -1, left = s.passes ? s.fuse * burns(s, !mine) : 9, home = dist(s, h) / v + .25;
       let goal = null, dives = false;
       if (wish.blind) dives = mine && s.base > 0 && open(s) && can >= s.left;
-      else if (!mine) { const p = meet(s, holder(s), v, left + .5); goal = p ?? path(holder(s), s.at + 40); }
+      else if (!mine) { const p = meet(s, holder(s), v, left + .5); goal = p ?? path(holder(s), s.at + 40);
+        // Under the star, he gathers best alone: keep off him, and catch him late.
+        if (s.kind === "star" && !wish.alike && left > (p ? p.t : 1) + .7) { const f = path(holder(s), s.at + 40), a = Math.atan2(s.y - f.y, s.x - f.x); goal = { x: clamp(f.x + Math.cos(a) * 130, 20, 380), y: clamp(f.y + Math.sin(a) * 130, 110, s.H - 40) }; } }
       else if (s.base) {
         const full = can >= s.left * (wish.over ?? 1), stop = s.passes >= (wish.nerve ?? 5 + s.stage) && s.law !== "whole"; dives = full || stop;
+        // The crown: be there as the teeth open, and pass once more rather than wait.
+        if (dives && !wish.alike && !open(s, s.at + home * 120)) dives = false;
         if (!dives) { let best = null; for (const q of s.past) if (ready(s, q)) { const p = meet(s, q, v, Math.min(3, left), 0); if (p && (!best || p.t < best.t)) best = p; } if (best && s.base >= (s.passes ? 0 : 8)) goal = best; else if (s.passes && left < home + .9 && can > s.left * .08) dives = true; }
         if (dives && !open(s) && left > .6) dives = false;
       }
       if (wish.waits && s.time > (wish.late ?? -1)) dives = false;
       if (dives) goal = heartOf(s, s.at + 18);
-      if (!goal) { let near = 1e9; list.forEach((p, k) => { if (s.dark[k] > .25) return; const d = dist(p, s) + m.r() * (1 - skill) * 90; if (d < near) { near = d; goal = p; } }); goal ??= { x: 60, y: 420 }; }
+      // The ray: round the shield, whichever way is shorter.
+      if (dives && !wish.alike && shielded(s, s, h)) { const a = Math.atan2(s.y - h.y, s.x - h.x), side = bend(a, s.face) >= 0 ? 1 : -1; goal = { x: h.x + Math.cos(a + side * .9) * (SHIELD + 14), y: h.y + Math.sin(a + side * .9) * (SHIELD + 14) }; }
+      if (!goal) { let near = 1e9; list.forEach((p, k) => { if (s.dark[k] > .25 || folds(s, k)) return; const d = dist(p, s) + m.r() * (1 - skill) * 90; if (d < near) { near = d; goal = p; } }); goal ??= { x: 60, y: 420 }; }
       const wobble = (1 - skill) * 16; goal = { x: goal.x + m.r.in(-wobble, wobble), y: goal.y + m.r.in(-wobble, wobble) };
       let best = null;
       for (let k = 0; k <= 32; k++) {
@@ -332,6 +354,6 @@ export function hand(wish = {}) {
 function favour(ids) { return (s, ask) => { for (const id of ids) { const i = ask.cards.findIndex(c => c.id === id); if (i >= 0) return i; } return ask.extra.length ? ask.cards.length : 0; }; }
 const LOVE = { thread: 7, bloom: 7, twin: 7, wick: 7, giant: 5, graze: 6, relay: 6, again: 7, ember: 7, spark: 6 };
 function weigh(s, ask) {
-  const gain = id => { let v = LOVE[id]; if (s.next === "few") v += { again: 3, twin: 3, relay: -3 }[id] ?? 0; if (s.next === "fast") v += { wick: 5, ember: 2 }[id] ?? 0; if (s.next === "shy") v += { wick: 2, ember: 2 }[id] ?? 0; if (id === "spark") v += (has(s, "bloom") + has(s, "thread")) * 2; if (id === "relay") v += has(s, "twin") * 2; if (id === "wick" || id === "ember") v += has(s, "thread") * 2; return v; };
+  const gain = id => { let v = LOVE[id]; if (s.next === "few") v += { again: 3, twin: 3, relay: -3 }[id] ?? 0; if (s.next === "fast") v += { wick: 5, ember: 2 }[id] ?? 0; if (id === "spark") v += (has(s, "bloom") + has(s, "thread")) * 2; if (id === "relay") v += has(s, "twin") * 2; if (id === "wick" || id === "ember") v += has(s, "thread") * 2; return v; };
   const v = ask.cards.map(c => gain(c.id)), top = v.indexOf(Math.max(...v)); if (ask.extra.length && (s.hearts === 1 && s.charms.length > 1 || s.charms.length >= SLOTS && v[top] <= gain(s.charms[0]))) return ask.cards.length; return top;
 }

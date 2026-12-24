@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import echo, { LOOP, EVERY, burnt, closed, path, times, worth } from "./echo.mjs";
+import echo, { LOOP, EVERY, burnt, closed, open, path, shielded, times, worth } from "./echo.mjs";
 import { play } from "../kit/mind.mjs";
 import { openSession } from "../kit/session.mjs";
 
@@ -52,4 +52,27 @@ test("a beast broken as the clock runs out is a win, even to the exact point", (
 test("a player who never dives gets at least a tenth less far", () => {
   const far = wish => { let sum = 0; for (const seed of [5, 102, 199]) sum += play(echo, { seed, skill: .7, seconds: 240, hand: echo.hand(wish), pick: echo.pick }).s.beaten; return sum; };
   const active = far({}), waits = far({ waits: true }); assert.ok(waits <= active * .9, `${waits} against ${active}`);
+});
+
+// Light k of the star, one tick from now.
+function starLight(s, k) { const j = (k - 4) >> 1, d = (k - 4) % 2 ? 172 : 104, a = (j + (s.at + 1) / LOOP) / 5 * 6.283185307 - 6.283185307 / 4; return { x: 200 + Math.cos(a) * d, y: 404 + Math.sin(a) * d * 1.18 }; }
+// A beast of one kind with the flame in your hands, and nobody else in the water.
+function face(kind, at = 0) { const q = openSession(echo, { seed: 2 }); swim(q, 30); const { s } = q; Object.assign(s, { kind, at, past: [], base: 40, passes: 4, fuse: 1, who: -1, clear: true, safe: 9, time: 60, left: 1e6, full: 1e6 }); s.dark = s.dark.map(() => 9); return q; }
+const put = (s, x, y) => { s.x = s.tx = x; s.y = s.ty = y; };
+
+test("the crown only lets you in while its teeth are open", () => {
+  for (const at of [40, 150, 250, 330, 430, 540]) { const q = face("crown", at); put(q.s, 200, 404); q.tick(); assert.equal(!!q.s.dive, open(q.s), "at " + at); }
+  assert.equal(open(face("crown", 150).s), true); assert.equal(open(face("crown", 430).s), false);
+});
+test("the ray shuts you out on the side the flame is on, and is late to turn when it crosses over", () => {
+  const cross = side => { const q = face("ray"), { s } = q; put(s, 200, 450); for (let n = 0; n < 200; n++) q.tick(); assert.ok(shielded(s, s)); put(s, 200, 286 + side * 95); s.ty = 286; for (let n = 0; n < 40 && !s.dive; n++) q.tick(); return !!s.dive; };
+  assert.equal(cross(1), false, "straight in from where it burns"); assert.equal(cross(-1), true, "caught on the far side");
+});
+test("the star's arm lights ring for a past self and never for you", () => {
+  const ringing = mine => { const q = face("star"), { s } = q, k = 7, p = starLight(s, k); s.dark = s.dark.map((_, j) => j === k ? 0 : 9); if (mine) put(s, p.x, p.y); else { put(s, 40, 720); s.past = [{ way: Array.from({ length: LOOP / EVERY * 2 }, (_, i) => i % 2 ? p.y : p.x), id: 77, hue: 0, carried: 1, near: 99 }]; s.who = 77; s.hop = { t: s.t, x: 0, y: 0 }; } return q.tick().filter(e => e.kind === "light").length; };
+  assert.equal(ringing(true), 0); assert.equal(ringing(false), 1);
+});
+test("the same blow pays less the later it lands, and nothing for more than the beast had", () => {
+  const pays = (time, left) => { const q = face("jelly"), { s } = q; s.left = s.full = left; s.time = time; s.score = 0; put(s, 200, 196); q.tick(); q.pass(1.6); return s.score; };
+  assert.ok(pays(9, 300) <= pays(25, 300) * .9); assert.ok(pays(50, 300) <= 900); assert.equal(pays(50, 300) < pays(50, 400), true);
 });
