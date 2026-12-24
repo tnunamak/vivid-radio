@@ -9,14 +9,18 @@ const REACH = 420, STICK = 58, DEAD = 7, FAR = 84, REST = 4000;
 const AIM = 20, BACK = 12, ROUND = 66, SLIP = 70, ROLL = 16;
 const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export function createHands(el, { place, dashAt = () => null, lefty = () => false, pads = () => navigator.getGamepads?.() || [] }) {
-  const input = { x: 0, y: 0, sx: undefined, sy: undefined, hold: false, burst: false, cancel: false, auto: false, near: false, loose: false };
+  const input = { x: 0, y: 0, sx: undefined, sy: undefined, hold: false, burst: false, auto: false, near: false, edges: [] };
   const keys = new Set();
   const touch = matchMedia("(pointer: coarse)").matches, home = touch ? "touch" : "keys"; // where a lost pad leaves you: at rest
-  let kind = touch ? "touch" : "mouse", mouse = null, pressed = false, dash = false, padDash = false;
-  let stick = null, thumb = null, loose = null, fresh = false, cancel = false, padHold = false, face = [1, 0], moused = -1e9, keyed = -1e9;
+  let kind = touch ? "touch" : "mouse", mouse = null, pressed = false, dash = false, padDash = false, edges = [];
+  let stick = null, thumb = null, padHold = false, face = [1, 0], moused = -1e9, keyed = -1e9;
   const at = e => { const b = el.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
   // Which way a slid thumb points, or null while it aims at nothing.
   const slide = (t, p = t.p) => { const d = apart(p, t.from); return t.aimed && d > BACK ? [(p[0] - t.from[0]) / d * REACH, (p[1] - t.from[1]) / d * REACH] : null; };
+  // Every time the hand closes or opens is written down in order, so that no press is
+  // lost between two frames, however quick, and none runs into the one before it.
+  const level = () => pressed || !!thumb || padHold || holding();
+  const change = (act, more) => { const was = level(); act(); if (level() !== was) edges.push({ hold: !was, ...more }); };
   const on = {
     pointerdown(e) {
       if (e.target !== el) return;
@@ -26,8 +30,8 @@ export function createHands(el, { place, dashAt = () => null, lefty = () => fals
         // The side decides, and always the same way, so a thumb is never taken for the other one.
         if (p[0] < (el.clientWidth || 1) / 2 !== lefty()) stick ??= { id: e.pointerId, from: p, p, moved: false };
         else if (b && apart(p, b) < b[2]) dash = true;
-        else if (!thumb) { thumb = { id: e.pointerId, from: p, p, aimed: false, path: [[e.timeStamp, p]] }; fresh = true; loose = null; }
-      } else { moused = e.timeStamp; kind = kind === "both" || (kind === "keys" && e.timeStamp - keyed < REST) ? "both" : "mouse"; mouse = p; if (e.button === 2) dash = true; else pressed = fresh = true; }
+        else if (!thumb) change(() => { thumb = { id: e.pointerId, from: p, p, aimed: false, path: [[e.timeStamp, p]] }; });
+      } else { moused = e.timeStamp; kind = kind === "both" || (kind === "keys" && e.timeStamp - keyed < REST) ? "both" : "mouse"; mouse = p; if (e.button === 2) dash = true; else change(() => { pressed = true; }); }
     },
     pointermove(e) {
       if (e.pointerType !== "touch") {
@@ -46,18 +50,17 @@ export function createHands(el, { place, dashAt = () => null, lefty = () => fals
       if (d > most) t.from = [p[0] - (p[0] - t.from[0]) / d * most, p[1] - (p[1] - t.from[1]) / d * most];
     },
     pointerup(e) {
-      if (e.pointerType !== "touch") { if (e.button !== 2) pressed = false; return; }
+      if (e.pointerType !== "touch") { if (e.button !== 2) change(() => { pressed = false; }); return; }
       if (stick?.id === e.pointerId) stick = null;
       if (thumb?.id !== e.pointerId) return;
       // A thumb rolls as it leaves. Unless it was really moving, what counts is where it was.
       const was = thumb.path.findLast(([t]) => e.timeStamp - t >= SLIP)?.[1] || thumb.path[0][1], p = apart(was, thumb.p) < ROLL ? was : thumb.p;
       if (thumb.aimed && e.timeStamp - thumb.since < SLIP && apart(p, thumb.from) <= AIM) thumb.aimed = false;
       // Slid out and back to the middle: you thought better of it.
-      if (thumb.aimed && !(loose = slide(thumb, p))) cancel = true;
-      thumb = null;
+      const aim = slide(thumb, p), cancel = thumb.aimed && !aim; change(() => { thumb = null; }, { aim, cancel });
     },
     // Taken away by the system, not let go. What was held is put down, never thrown.
-    pointercancel(e) { if (thumb?.id === e.pointerId || (e.pointerType !== "touch" && pressed)) { cancel = true; fresh = false; } if (thumb?.id === e.pointerId) thumb = null; if (stick?.id === e.pointerId) stick = null; if (e.pointerType !== "touch") pressed = false; },
+    pointercancel(e) { if (stick?.id === e.pointerId) stick = null; change(() => { if (thumb?.id === e.pointerId) thumb = null; if (e.pointerType !== "touch") pressed = false; }, { cancel: true }); },
     lostpointercapture(e) { on.pointercancel(e); },
     contextmenu(e) { e.preventDefault(); },
   };
@@ -69,9 +72,9 @@ export function createHands(el, { place, dashAt = () => null, lefty = () => fals
     e.preventDefault(); if (e.repeat) return;
     if (move[e.code]) { keyed = e.timeStamp; if (kind !== "both") kind = mouse && e.code.startsWith("Key") && e.timeStamp - moused < REST ? "both" : "keys"; }
     if (dashes.includes(e.code)) dash = true;
-    keys.add(e.code);
+    change(() => keys.add(e.code));
   }
-  const keyup = e => { if (move[e.code]) keyed = e.timeStamp; keys.delete(e.code); }, drop = () => { keys.clear(); stick = thumb = loose = null; pressed = dash = fresh = cancel = false; };
+  const keyup = e => { if (move[e.code]) keyed = e.timeStamp; change(() => keys.delete(e.code)); }, drop = () => { keys.clear(); stick = thumb = null; pressed = dash = padHold = false; edges = []; };
   for (const [n, f] of Object.entries(on)) el.addEventListener(n, f);
   addEventListener("keydown", keydown); addEventListener("keyup", keyup); addEventListener("blur", drop);
   return {
@@ -81,7 +84,7 @@ export function createHands(el, { place, dashAt = () => null, lefty = () => fals
     // How much a throw may bend to meet a rival. A thumb needs more help than a mouse.
     get assist() { return kind === "mouse" || kind === "both" ? .1 : .2; },
     read() {
-      let x = input.x, y = input.y, hold = false, sx, sy, auto = false;
+      let x = input.x, y = input.y, sx, sy, auto = false;
       const still = () => { const d = Math.hypot(x, y) || 1; x /= d; y /= d; };
       const pad = [...pads()].find(p => p?.connected);
       if (pad) {
@@ -89,9 +92,9 @@ export function createHands(el, { place, dashAt = () => null, lefty = () => fals
         const start = kind === "pad" ? .25 : .5;
         // Drift is not a hand. Taking over needs a real push, and never from fingers already at work.
         if (!stick && !thumb && !pressed && !swimming() && !holding() && (l > start || r > start || a || b)) kind = "pad";
-        if (kind === "pad") { if (r > .35) { x = bx * REACH; y = by * REACH; sx = l > .25 ? ax * REACH : 0; sy = l > .25 ? ay * REACH : 0; } else { auto = true; if (l > .25) { x = ax * REACH; y = ay * REACH; } else still(); } hold = a; if (b && !padDash) dash = true; }
-        padDash = b; padHold = kind === "pad" && a;
-      } else if (kind === "pad") { kind = home; still(); cancel ||= padHold; padDash = padHold = false; }
+        if (kind === "pad") { if (r > .35) { x = bx * REACH; y = by * REACH; sx = l > .25 ? ax * REACH : 0; sy = l > .25 ? ay * REACH : 0; } else { auto = true; if (l > .25) { x = ax * REACH; y = ay * REACH; } else still(); } if (b && !padDash) dash = true; }
+        padDash = b; change(() => { padHold = kind === "pad" && a; });
+      } else if (kind === "pad") { kind = home; still(); padDash = false; change(() => { padHold = false; }, { cancel: true }); }
       if (kind === "keys" || kind === "both") {
         let kx = 0, ky = 0; for (const c of keys) if (move[c]) { kx += move[c][0]; ky += move[c][1]; }
         const l = Math.hypot(kx, ky);
@@ -100,38 +103,39 @@ export function createHands(el, { place, dashAt = () => null, lefty = () => fals
       } else if (kind === "mouse" && mouse) { const [hx, hy] = place(); x = mouse[0] - hx; y = mouse[1] - hy; }
       else if (kind === "touch") {
         // Lift the thumb and you coast, still facing the way you swam.
-        const d = stick?.moved ? apart(stick.p, stick.from) || 1 : 0, k = Math.min(1, d / STICK) * REACH, aim = loose || (thumb && slide(thumb));
-        if (d) { face = [(stick.p[0] - stick.from[0]) / d, (stick.p[1] - stick.from[1]) / d]; }
-        if (aim) { [x, y] = aim; sx = face[0] * k; sy = face[1] * k; } else { auto = true; [x, y] = d ? [face[0] * k, face[1] * k] : face; if (stick && !d) x = y = 0; }
+        const d = stick?.moved ? apart(stick.p, stick.from) : 0, k = Math.min(1, d / STICK) * REACH, aim = thumb && slide(thumb);
+        if (d > 1) face = [(stick.p[0] - stick.from[0]) / d, (stick.p[1] - stick.from[1]) / d];
+        // Even at rest you face somewhere, or a dash would have nowhere to go.
+        if (aim) { [x, y] = aim; sx = face[0] * k; sy = face[1] * k; } else { auto = true; x = face[0] * Math.max(1, k); y = face[1] * Math.max(1, k); }
       }
-      // A press quicker than one frame still counts, so it can still catch.
-      hold ||= pressed || fresh || !!thumb || holding();
-      Object.assign(input, { x, y, sx, sy, hold, burst: dash, cancel, auto, near: kind !== "mouse" && kind !== "both", loose: !!loose }); dash = fresh = cancel = false; loose = null;
+      Object.assign(input, { x, y, sx, sy, hold: level(), burst: dash, auto, near: kind !== "mouse" && kind !== "both", edges }); dash = false; edges = [];
       return input;
     },
     dispose() { for (const [n, f] of Object.entries(on)) el.removeEventListener(n, f); removeEventListener("keydown", keydown); removeEventListener("keyup", keyup); removeEventListener("blur", drop); },
   };
 }
-// The screen and the sea keep different time. A press between two steps waits for the
-// next one, and happens once, on that step and no other.
+// The screen and the sea keep different time. Presses wait in line for the steps of the
+// sea, one for each, so each happens once and in order, with the aim it was let go with.
 export function createPresses() {
-  let hold = false, burst = false, cancel = false, aimed = null;
+  let line = [], burst = false;
   const scaled = (v, k) => v === undefined ? undefined : v * k;
   return {
-    get cancelled() { return cancel; },
+    get cancelled() { return line.some(e => e.cancel); },
     take(raw) {
-      // A press the system took back never happened.
-      if (raw?.cancel) { cancel = true; hold = false; }
-      hold ||= !!raw?.hold; burst ||= !!raw?.burst;
-      // The aim you let go with is kept for the step that throws.
-      if (raw?.loose) aimed = [raw.x, raw.y]; else if (raw?.hold) aimed = null;
+      burst ||= !!raw?.burst;
+      // Taken away before the sea saw it, a press never happened.
+      for (const e of raw?.edges || []) if (e.cancel && line.at(-1)?.hold) line.pop(); else line.push(e);
     },
     next(raw, k = 1) {
-      const input = raw && { x: raw.x * k, y: raw.y * k, sx: scaled(raw.sx, k), sy: scaled(raw.sy, k), hold, burst, cancel, auto: raw.auto, near: raw.near };
-      if (input && aimed && !hold) { input.sx ??= input.x; input.sy ??= input.y; input.x = aimed[0] * k; input.y = aimed[1] * k; input.auto = false; aimed = null; }
-      burst = cancel = false; hold = !!raw?.hold; return input;
+      if (!raw) return raw;
+      const e = line.shift(), input = { x: raw.x * k, y: raw.y * k, sx: scaled(raw.sx, k), sy: scaled(raw.sy, k), hold: e ? e.hold : raw.hold, burst, cancel: !!e?.cancel, auto: raw.auto, near: raw.near };
+      if (e && !e.hold && e.aim !== undefined) {
+        input.sx ??= input.x; input.sy ??= input.y; input.auto = !e.aim;
+        [input.x, input.y] = e.aim ? [e.aim[0] * k, e.aim[1] * k] : [input.sx, input.sy];
+      }
+      burst = false; return input;
     },
     // Over a pause only a cancel is remembered, so that what it lets go of is not thrown.
-    rest() { hold = burst = false; aimed = null; }, clear() { hold = burst = cancel = false; aimed = null; },
+    rest() { line = line.filter(e => e.cancel).slice(-1); burst = false; }, clear() { line = []; burst = false; },
   };
 }

@@ -197,7 +197,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
       const raw = mode === "playing" ? hands.read() : null, k = view ? view.w / box.clientWidth : 1;
       // One press is one dash, on the next step there is, however many that is.
       // After a pause you still hold what you held, until you press again.
-      if (kept && (raw?.hold || !me.line)) kept = false; if (kept) raw.hold = true;
+      if (kept && (raw?.hold || raw?.edges.length || !me.line)) kept = false; if (kept) raw.hold = true;
       presses.take(raw);
       if (entering >= .75) owed += dt * life.pace(dt) * (lesson ? lesson.slow : mode === "playing" && !daily ? patient(match, me, record.read().did, () => record.did("wait", WAITS)) : 1);
       for (let i = 0; owed >= STEP && i < 7; i++) { owed -= STEP; advance(presses.next(raw, k)); }
@@ -297,8 +297,8 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
   }
   function pause() {
     if (mode !== "playing" && mode !== "watching") return;
-    const was = mode; mode = "paused"; hands.drop(); presses.rest(); owed = 0; kept = !!match.jellies[hero].line && !presses.cancelled;
-    const resume = () => { mode = was; hide(); last = performance.now(); };
+    const was = mode; mode = "paused"; presses.take(hands.read()); hands.drop(); presses.rest(); owed = 0; kept = !!match.jellies[hero].line && !presses.cancelled;
+    const resume = () => { hands.read(); mode = was; hide(); last = performance.now(); }; // What was pressed over the pause was not meant for the sea.
     const menu = () => show("pause", el("h2", "", "Paused"), row(button("Resume", "primary", resume), button("How to play", "quiet", () => how(menu)), speaker(), hands.kind === "touch" ? sides() : null, button("Leave", "quiet", close)));
     menu();
     card.resume = resume;
