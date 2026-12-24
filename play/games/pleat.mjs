@@ -485,7 +485,8 @@ function rehearse(s, pieces, stage) {
     const at = n < 2 ? stage : Math.min(STAGES.length - 1, stage + 2), from = stage;
     stage = at;
     const w = { r: random(911 + n * 313 + stage), level: s.level, laws: s.laws, pieces, ids: 1, sore: s.sore }; layout(w, stage); w.goal = 100000;
-    while (w.folds < w.most && w.th.some(q => q.k === "frog")) {
+    // The last fold saves but does not score, so what a piece is worth is judged without it.
+    while (w.folds < w.most - 1 && w.th.some(q => q.k === "frog")) {
       const d = ponder(boardFor(w), 2, { wide: 4, fan: 6, then: 3 }); if (!d) break;
       const b = beat(boardOf(w), crease(...d)).b; Object.assign(w, { th: b.th, folds: b.folds, last: b.last, got: b.got, queen: b.queen, calm: b.calm, coming: [] });
       if (b.heron) { w.heron = b.heron; if (b.heron.struck) mark(w); }
@@ -891,7 +892,7 @@ const FX = {
   grow(k, e) { k.sound("note", 9, .14, .3); splashes(k, e, "#9ff5e8", 8); },
   fade(k, e) { k.sound("drop", -8, .14); splashes(k, e, "#5a6a90", 8); },
   arrive(k, e) { k.sound(e.what === "wasp" ? "tick" : "pluck", e.what === "wasp" ? .12 : 11, .08); k.ring(e.x, e.y, 34, e.what === "wasp" ? "#ff6a7a" : "#eaff90", 2, .4); },
-  gather(k) { k.sound("chord", [12, 16, 19, 24], .12, .09); k.say(200, 330, "Last fold: they gather!", "#eaff90", 26); k.buzz(20, 30, 20); },
+  gather(k) { k.sound("chord", [12, 16, 19, 24], .12, .09); k.say(200, 330, "Gathered! Each worth ×" + SWELL, "#eaff90", 26); k.buzz(20, 30, 20); },
   carp(k, e) { k.sound("chord", [0, 4, 7, 12, 16, 19], .1, .05); k.sound("thud", 1); k.sound("swish", 1); k.shake(12); k.flash("#ffd080", .18); splashes(k, e, "#bffaf0", 30); k.say(200, 330, "THE CARP!", "#ffe9b0", 44); k.buzz(40, 30, 60); },
   cleared(k, e) { k.sound("chord", [5, 9, 12, 16, 19], .13, .1); k.flash("#fff2c0", .16); for (let i = 0; i < 4; i++) k.burst(70 + i * 87, 500, "#eaff90", { n: 14, speed: 240, size: 5, dir: -Math.PI / 2, wide: 1.4, pull: 300, life: 1.2 }); k.buzz(30, 40, 60); },
   pond(k) { k.sound("swish", .5); k.sound("chord", [7, 11], .08, .09); },
