@@ -13,3 +13,14 @@ test("with no strikes left, the run moves on without a finger", () => {
   assert.equal(q.s.banks, 1, "the pot went in by itself");
   assert.equal(q.s.got, 500);
 });
+
+test("after the first jar gold goes in only through a mouth", () => {
+  const q = openSession(lead, { seed: 3 }); q.send("wake");
+  for (let i = 0; i < 12; i++) q.tick();
+  Object.assign(q.s, { jar: 2, mouths: [], goal: 2000, strikes: 0, pot: 500, chips: 500, pours: 2 });
+  Object.assign(q.s.ball, { x: 200, y: 420, vx: 0, vy: 300 }); q.send("down", 200, 690);
+  for (let i = 0; i < 240 && q.s.pours === 2; i++) q.tick();
+  assert.equal(q.s.pours, 1, "the miss spent a pour");
+  assert.equal(q.s.got, 0, "nothing went in");
+  assert.equal(q.s.pot, 500, "the pot stayed");
+});
