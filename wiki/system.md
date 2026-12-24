@@ -99,7 +99,7 @@ The [game lab](../play/index.html) is a separate page of small phone games made 
 
 - A game is rules, a picture, answers to events and a simulated player, in one file. [`advance`](../play/kit/run.mjs) runs the rules at one fixed step, so the same seed and the same finger give the same match.
 - A person, a simulated player and an agent all play through the same finger. [`createSession`](../play/agent.mjs) lets an agent play without a screen, save a moment and try several futures from it.
-- An original stays only if playing well pays and playing badly ends. [The test](../play/play.test.mjs) plays every game to check. It cannot say whether a game is fun; only a person can.
+- An original stays only if playing well pays, playing badly ends, and [no mindless habit](../play/kit/tricks.mjs) such as fast tapping comes near good play. [The test](../play/play.test.mjs) plays every game to check. It cannot say whether a game is fun; only a person can.
 - [The server](../play/serve.mjs) keeps each match as a seed and a finger, so a run that felt wrong can be played again exactly.
 
 ## What must hold

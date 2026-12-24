@@ -22,7 +22,7 @@ function open(id, push = true) {
 const show = what => { for (const k of ["title", "over", "pause"]) $("#" + k).hidden = k !== what; $("#hud").hidden = what === "title" || what === "over"; if (what) $("#hint").className = ""; };
 function start() {
   seed = 1 + Math.floor(Math.random() * 2 ** 30); log = []; log.pending = []; sound.on(!muted); sound.ready(); match = createMatch(game, { seed, H, sound, calm, log }); match.juice.touch = true; mode = "play"; began = performance.now(); shown = {}; sent = null; finger = null; show(""); hud();
-  const n = keep.get("plays:" + game.id, 0); keep.set("plays:" + game.id, n + 1); $("#hint").textContent = game.how; $("#hint").className = n < 3 && !game.calm ? "on" : ""; setTimeout(() => { $("#hint").className = ""; }, 4200);
+  const n = keep.get("plays:" + game.id, 0); keep.set("plays:" + game.id, n + 1); $("#hint").textContent = game.how; $("#hint").className = n < 3 && !game.calm ? "on" : ""; 
 }
 function finish() {
   mode = "over"; finger = null; const s = match.s, score = Math.round(s.score), old = keep.get("best:" + game.id, 0); if (score > old) keep.set("best:" + game.id, score);
@@ -43,7 +43,7 @@ function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(.1, (now - last) / 1000); last = now; if (!match || mode === "home" || mode === "pause" || document.hidden) return;
   // A phone that cannot keep up gets fewer pixels, never fewer frames.
   slow = slow * .95 + dt * .05; if (slow > .021 && sharp > 1 && now - began > 2500) { sharp = Math.max(1, sharp - .25); slow = .012; const was = H; size(); H = was; }
-  match.run(dt); const k = field.width / 400; g.setTransform(k, 0, 0, k, 0, 0); match.draw(g); if (mode !== "title") hud();
+  match.run(dt); if (mode === "play" && match.s.real - (shown.woke ??= match.s.woke ? match.s.real : undefined) > 3) $("#hint").className = ""; const k = field.width / 400; g.setTransform(k, 0, 0, k, 0, 0); match.draw(g); if (mode !== "title") hud();
   if (mode === "title" && match.s.over && match.s.since > .6) match = createMatch(game, { seed: match.s.tick, H, bot: .9, calm }); if (mode === "play" && match.s.over && match.s.since > .85) finish();
 }
 const at = e => { const r = field.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 400, (e.clientY - r.top) / r.height * match.s.H]; }, lift = () => { if (finger == null) return; finger = null; match.push("cancel", match.input.x, match.input.y); };
