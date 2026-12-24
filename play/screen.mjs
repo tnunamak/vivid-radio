@@ -60,7 +60,8 @@ if (!isMainThread) {
   const games = {};
   parentPort.on("message", async job => { const game = games[job.id] ??= (await load([job.id]))[0]; parentPort.postMessage({ job, result: trial(game, job.name, job.run, job) }); });
 } else if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  setPriority(10); const args = process.argv.slice(2), take = name => { const i = args.indexOf("--" + name); return i < 0 ? undefined : args.splice(i, 2)[1]; };
+  try { setPriority(10); } catch { /* Already lower than that. */ }
+  const args = process.argv.slice(2), take = name => { const i = args.indexOf("--" + name); return i < 0 ? undefined : args.splice(i, 2)[1]; };
   const runs = +(take("runs") ?? 12), only = take("only"), changes = take("tune"), tune = changes && Object.fromEntries(changes.split(",").map(q => q.split("=")).map(([name, v]) => [name, +v]));
   console.log(report(await screen(args.length ? args : undefined, { runs, tune, only: only && new RegExp(only) })));
 }

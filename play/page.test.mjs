@@ -11,6 +11,8 @@ import { load } from "./games/index.mjs";
 import { replay } from "./kit/session.mjs";
 import { createLab } from "./serve.mjs";
 
+// If the runner is stopped, stop too. Otherwise the browser plays on with nobody watching.
+const runner = process.ppid; setInterval(() => { if (process.ppid !== runner) process.exit(1); }, 1000).unref();
 const { chromium } = createRequire(import.meta.url)("playwright-core"), browserAt = process.env.CHROME || chromium.executablePath();
 const only = process.env.GAMES?.split(","), games = await load(only), shots = process.env.SHOTS;
 test("every game on the phone page", { skip: !existsSync(browserAt) && "no browser here", concurrency: 3 }, async t => {
