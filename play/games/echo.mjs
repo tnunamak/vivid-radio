@@ -8,7 +8,7 @@ import { ball, box, disc, eyes, glow, line, ring, sky, text } from "../kit/ink.m
 import { deal, offer } from "../kit/journey.mjs";
 
 export const LOOP = 576, EVERY = 6; // ticks: a loop is 4.8 s, written down twenty times a second
-const R = 13, TOUCH = 21, REACH = 31, GLIDE = 17, SLOTS = 4, BEASTS = 10, HEART = 34, DARK = 1.5, HOLD = .4, CARRY = .8;
+const R = 13, TOUCH = 21, REACH = 31, GLIDE = 17, SLOTS = 4, BEASTS = 10, HEART = 34, DARK = 1.5, HOLD = .4, CARRY = .8, MERCY = .35;
 const HUES = ["#ff9f6b", "#ffd45c", "#7fe3a1", "#5fd3f0", "#9aa4ff", "#e08cff", "#ff86b5", "#c8f06a"];
 export const HEALTH = [80, 500, 1500, 3500, 8000, 15000, 26000, 42000, 65000, 100000];
 const TIME = 60, CREW = [2, 3, 3, 4, 4, 5], CREAM = "#fff3c4", GOLD = "#ffd45c";
@@ -129,6 +129,8 @@ export default {
   begin(s) {
     Object.assign(s, { x: 200, y: s.H * .72, vx: 0, vy: 0, tx: 200, ty: s.H * .72, px: 0, py: 0, at: 0, L: LOOP, run: 0, way: [], past: [], count: 0, who: -1, base: 0, passes: 0, fuse: 1, hop: null, kept: 0, hearts: s.level >= 2 ? 2 : 3, most: s.level >= 2 ? 2 : 3, safe: 0, charms: [], next: "", law: "", grace: true, dive: null, done: 0, said: null, beaten: 0, best: 0, clear: false, meter: 1, heat: .2 });
     s.way = Array.from({ length: LOOP / EVERY * 2 }, (_, i) => i % 2 ? Math.round(s.y) : 200); arrive(s, 1); s.fx.length = 0;
+    // Someone is already swimming, so the first pass can come at once.
+    join(s, Array.from({ length: LOOP / EVERY * 2 }, (_, i) => { const a = (i >> 1) / (LOOP / EVERY) * TAU; return Math.round(i % 2 ? 470 - 120 * Math.cos(a) : 200 + 125 * Math.sin(a * 2)); })); s.past[0].fresh = false;
   },
   step(s, i, dt) {
     if (i.pressed) { s.px = i.x; s.py = i.y; }
@@ -141,7 +143,7 @@ export default {
     s.x += dx; s.y += dy; s.vx = (s.x - ox) / dt; s.vy = (s.y - oy) / dt;
     if (s.at % EVERY === 0) { const k = s.at / EVERY; s.way[k * 2] = Math.round(s.x); s.way[k * 2 + 1] = Math.round(s.y); }
     if (s.done > 0) return;
-    if (++s.run >= s.L && s.at % EVERY === 0) { s.run = 0; join(s, closed(s.way, s.at / EVERY + 1)); s.emit("split", { x: s.x, y: s.y, n: s.past.length, hue: s.past.at(-1).hue }); if (s.count === 1) s.said = { str: "That was you. Touch him.", t: s.t, color: "#ffffff" }; }
+    if (++s.run >= s.L && s.at % EVERY === 0) { s.run = 0; join(s, closed(s.way, s.at / EVERY + 1)); s.emit("split", { x: s.x, y: s.y, n: s.past.length, hue: s.past.at(-1).hue }); if (s.count === 2) s.said = { str: "That was you.", t: s.t, color: "#ffffff" }; }
     const you = { x: s.x, y: s.y }, list = spots(s), near = reach(s), hit = touch(s), keeper = holder(s), him = keeper && path(keeper, s.at);
     for (let k = 0; k < list.length; k++) if (!s.dark[k]) {
       const p = list[k]; if (dist(you, p) < R + 16) ringLight(s, list, k, true); else if (him && dist(him, p) < R * wide(s) + 14) ringLight(s, list, k, false);
@@ -153,7 +155,7 @@ export default {
         // He carries it a moment, then gives it back at a touch, and is burnt from then on.
         if (d < near && s.t - s.hop.t > CARRY) handTo(s, null, p);
       } else if (burnt(s, q)) {
-        if (s.safe) continue; if (d < hit) { crash(s, q, (p.x + s.x) / 2, (p.y + s.y) / 2); return; }
+        if (s.safe || s.t - (s.hop?.t ?? -9) < MERCY) continue; if (d < hit) { crash(s, q, (p.x + s.x) / 2, (p.y + s.y) / 2); return; }
         if (has(s, "graze") && s.passes) { if (d < near + 16) q.near = Math.min(q.near, d); else if (q.near < 99) { q.near = 99; s.passes++; s.fuse = 1; s.emit("graze", { ...p, n: s.passes }); } }
       } else if (s.who === -1 && !q.asleep && d < near && s.base && s.t - (s.hop?.t ?? -9) > HOLD) { handTo(s, q, { ...you, you: true }); }
     }
@@ -205,7 +207,7 @@ export default {
     g.beginPath(); g.arc(s.x, s.y, 21, -TAU / 4, -TAU / 4 + TAU * clamp(s.run / s.L, 0, 1)); g.strokeStyle = c; g.lineWidth = 3; g.lineCap = "round"; g.stroke();
     if (s.base && !dead) flame(g, s, at, can, enough);
     const said = s.said, age = said ? s.t - said.t : 9; if (said && age < 2.2) { g.globalAlpha = clamp((2.2 - age) * 3, 0, 1); text(g, said.str, 201, 121, 20, "#0008"); text(g, said.str, 200, 119, 20, said.color); g.globalAlpha = 1; }
-    else if (s.stage < 3 && enough && mine && !dead) text(g, "Dive into the heart", 200, 119, 20, GOLD); else if (s.stage === 1 && !mine) text(g, "Catch him", 200, 119, 20, GOLD);
+    else if (s.stage < 3 && enough && mine && !dead) text(g, "Dive into the heart", 200, 119, 20, GOLD); else if (s.stage === 1 && !dead && s.base) text(g, mine ? s.past.some(q => ready(s, q)) ? "Touch him to pass the flame" : "" : "Now catch him", 200, 119, 20, GOLD);
     badges(g, s);
   },
   card(g, it, x, y, r) { picture(g, it.id, x, y, r); },

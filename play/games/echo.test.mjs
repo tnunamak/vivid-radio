@@ -14,19 +14,19 @@ test("a closed loop never jumps, and is what you swam until its last moments", (
 });
 test("after one loop there are two of you, and the other does what you did", () => {
   const q = openSession(echo, { seed: 2 }), seen = []; for (let n = 0; n < 420; n++) { swim(q, 1); seen[q.s.at] = { x: q.s.x, y: q.s.y }; }
-  const heard = swim(q, 200); assert.ok(heard.some(e => e.kind === "split")); assert.equal(q.s.past.length, 1);
-  for (const at of [60, 180, 300]) { const p = path(q.s.past[0], at); assert.ok(Math.hypot(p.x - seen[at].x, p.y - seen[at].y) < 9, "at " + at); }
+  const heard = swim(q, 200); assert.ok(heard.some(e => e.kind === "split")); assert.equal(q.s.past.length, 2);
+  for (const at of [60, 180, 300]) { const p = path(q.s.past[1], at); assert.ok(Math.hypot(p.x - seen[at].x, p.y - seen[at].y) < 9, "at " + at); }
 });
 // Put the player on top of a past self, and see what comes of it.
 function meet(q, him) { const { s } = q, p = path(him, s.at + 1); s.x = s.tx = p.x; s.y = s.ty = p.y; s.safe = 0; return q.tick(); }
 
 test("a past self takes the flame, gives it back, and is burnt from then on", () => {
-  const q = openSession(echo, { seed: 2 }); swim(q, 700); const { s } = q, him = s.past[0]; him.fresh = false; s.base = 10; s.who = -1; s.passes = 0; s.time = 60;
+  const q = openSession(echo, { seed: 2 }); swim(q, 700); const { s } = q, him = s.past[1]; s.past = [him]; him.fresh = false; s.base = 10; s.who = -1; s.passes = 0; s.time = 60;
   assert.ok(meet(q, him).some(e => e.kind === "pass")); assert.equal(s.who, him.id); assert.equal(s.passes, 1);
   for (let n = 0; n < 60; n++) meet(q, him); assert.equal(s.who, him.id, "he carries it a moment first");
   let n = 0; while (s.who !== -1 && n++ < 80) meet(q, him); assert.equal(s.passes, 2); assert.equal(worth(s), s.base * times(2));
   for (let k = 0; k < 40; k++) meet(q, him); assert.equal(s.hearts, 3); assert.ok(him.fresh, "he cannot burn you before you have got clear");
-  him.fresh = false; assert.ok(burnt(s, him)); s.grace = true; assert.ok(meet(q, him).some(e => e.kind === "crash")); assert.equal(s.hearts, 3, "the first is free"); assert.equal(s.passes, 0); assert.equal(s.past.length, 0);
+  him.fresh = false; s.hop.t = -9; assert.ok(burnt(s, him)); s.grace = true; assert.ok(meet(q, him).some(e => e.kind === "crash")); assert.equal(s.hearts, 3, "the first is free"); assert.equal(s.passes, 0); assert.equal(s.past.length, 0);
 });
 test("a dive replays every pass, and the last beast heals", () => {
   const q = openSession(echo, { seed: 2 }); swim(q, 700); const { s } = q, into = passes => { s.who = -1; s.base = 10; s.passes = passes; s.clear = true; s.x = s.tx = 200; s.y = s.ty = 196; q.tick(); assert.ok(s.dive); q.pass(1.4); };
