@@ -284,7 +284,7 @@ function wardrobe(g, s) {
 
 export default {
   id: "swallow", name: "Swallow Me", how: "Swim to your finger. Get eaten, nose first.", tip: "Two skins of one kind side by side count triple. Wait for the one you need.", tint: "#06283f",
-  music: { root: -5, bpm: 84 }, bloom: .75, cover: .5, demo: 1, unseen: ["k", "ox", "oy", "ids", "was"],
+  music: { root: -5, bpm: 84 }, bloom: .75, cover: .5, demo: 1, taught: true, unseen: ["k", "ox", "oy", "ids", "was"],
   tune: { drain: [.06, .02, .16], crumb: [.05, .01, .1], near: [340, 260, 600], swell: [25, 10, 80], cone: [.58, .35, 1.3], warn: [.55, .3, 1], lunge: [260, 160, 380], home: [.4, .1, 1], tide: [1, 0, 3] },
   begin(s) {
     Object.assign(s, { skins: [], depth: 0, sea: 0, deck: [1, 2, 3, 4, 5], h: -Math.PI / 2, v: 0, cs: [], moons: [], ids: 1, glow: 1, meter: 1, spare: true, safe: 0, sw: 9, st: 0, got: 0, was: null, ox: 0, oy: 0, bites: 0, bit: -9, snacks: 0, dodges: 0, swallows: 0, bitten: 0, faded: 0, slipped: 0, lure: 0, low: false, heat: .15, note: "" });
