@@ -10,19 +10,19 @@ import { deal, offer } from "../kit/journey.mjs";
 export const LOOP = 576, EVERY = 6; // ticks: a loop is 4.8 s, written down twenty times a second
 const R = 13, TOUCH = 21, REACH = 31, GLIDE = 17, SLOTS = 4, BEASTS = 10, HEART = 34, DARK = 1.5, HOLD = .4, CARRY = .8, MERCY = .35;
 const HUES = ["#ff9f6b", "#ffd45c", "#7fe3a1", "#5fd3f0", "#9aa4ff", "#e08cff", "#ff86b5", "#c8f06a"];
-export const HEALTH = [80, 500, 1500, 3500, 8000, 15000, 26000, 42000, 65000, 100000];
+export const HEALTH = [80, 600, 2400, 7000, 18000, 40000, 80000, 150000, 260000, 400000];
 const TIME = 60, CREW = [2, 3, 3, 4, 4, 5], CREAM = "#fff3c4", GOLD = "#ffd45c";
 
 export const CHARMS = {
-  thread: { name: "Thread", tint: "#8fe8ff", line: "A thread ties you to the flame. Lights it sweeps ring." },
+  thread: { name: "Thread", tint: "#8fe8ff", line: "A thread ties you to the flame. Lights it sweeps count double." },
   bloom: { name: "Bloom", tint: "#ffd45c", line: "A light that rings sets off the one nearest it." },
   twin: { name: "Twin", tint: "#ff9fd0", line: "The newest you has a mirror twin." },
-  wick: { name: "Slow wick", tint: "#ffb27a", line: "The flame lasts twice as long in a past you's hands." },
+  wick: { name: "Slow wick", tint: "#ffb27a", line: "In a past you's hands it burns slowly, and lights count triple." },
   giant: { name: "Giants", tint: "#a8f08a", line: "Past yous are huge: easy to reach, easy to hit." },
   graze: { name: "Graze", tint: "#ff7f9e", line: "Brush past a burnt you: it counts as a pass." },
-  relay: { name: "Relay", tint: "#7fb0ff", line: "Past yous pass the flame to each other when they meet.", late: true },
-  again: { name: "Again", tint: "#c7a6ff", line: "Every past you can carry the flame twice.", late: true },
-  ember: { name: "Ember", tint: "#ff8a5a", line: "A flame that dies or dives leaves half its light behind.", late: true },
+  relay: { name: "Relay", tint: "#7fb0ff", line: "Once a hold, a past you can pass it to another he meets.", late: true },
+  again: { name: "Again", tint: "#c7a6ff", line: "Every past you can carry it twice, but it burns faster.", late: true },
+  ember: { name: "Ember", tint: "#ff8a5a", line: "A flame that dies or dives leaves its light behind.", late: true },
   spark: { name: "Spark", tint: "#ffe98a", line: "Every pass wakes all the dark lights.", late: true },
 };
 const LAWS = { few: "Only two past yous fit here.", fast: "The flame burns fast here.", shy: "Its heart opens only half the time.", whole: "It heals. One dive must break it." };
@@ -57,7 +57,7 @@ const wide = s => has(s, "giant") ? 1.55 : 1, reach = s => REACH + (has(s, "gian
 // The first pass adds one to the multiplier, the second two, the third three.
 export const times = n => 1 + n * (n + 1) / 2;
 export const worth = s => Math.round(s.base * times(s.passes));
-export const burns = (s, held) => Math.max(1.6, 4.4 - .28 * s.passes) * (s.law === "fast" ? .7 : 1) * (held && has(s, "wick") ? 2 : 1);
+export const burns = (s, held) => Math.max(1.6, 4.4 - .28 * s.passes) * (s.law === "fast" ? .7 : 1) * (has(s, "again") ? .75 : 1) * (held && has(s, "wick") ? 2 : 1);
 const holder = s => s.past.find(q => q.id === s.who);
 // Who could take it from you now.
 export const ready = (s, q) => !q.fresh && !q.asleep && q.id !== s.who && q.carried < (has(s, "again") ? 2 : 1);
@@ -67,12 +67,12 @@ function light(s, base = 0) { s.who = -1; s.base = base; s.passes = 0; s.fuse = 
 function handTo(s, q, from, steps = 1) {
   // Whoever lets go of it cannot burn you before you have had time to see it and get clear.
   const was = holder(s); if (was) { was.fresh = true; was.born = s.t; }
-  s.passes += steps; s.who = q ? q.id : -1; if (q) q.carried++; s.fuse = 1; s.hop = { x: from.x, y: from.y, t: s.t };
+  s.passes += steps; s.who = q ? q.id : -1; if (q) q.carried++; s.fuse = 1; s.relayed = false; s.hop = { x: from.x, y: from.y, t: s.t };
   if (has(s, "spark")) s.dark = s.dark.map(v => Math.min(v, .25));
   const p = q ? path(q, s.at) : s; s.emit("pass", { x: p.x, y: p.y, n: s.passes, hue: q ? q.hue : -1, mine: !q || !!from.you });
 }
-function ringLight(s, list, k, mine) {
-  const one = j => { s.base += 1 + s.passes; s.dark[j] = DARK; s.emit("light", { ...list[j], n: 3 + Math.round((740 - list[j].y) / 62) + (j % 2), mine }); }; one(k);
+function ringLight(s, list, k, mine, worth = 1) {
+  const one = j => { s.base += (1 + s.passes) * worth; s.dark[j] = DARK; s.emit("light", { ...list[j], n: 3 + Math.round((740 - list[j].y) / 62) + (j % 2), mine }); }; one(k);
   if (!has(s, "bloom")) return;
   let next = -1, near = 220; for (let j = 0; j < list.length; j++) if (!s.dark[j]) { const d = dist(list[j], list[k]); if (d < near) { near = d; next = j; } } if (next >= 0) one(next);
 }
@@ -94,7 +94,7 @@ function crash(s, q, x, y) {
 }
 function arrive(s, n) {
   s.stage = n; s.kind = PLAN[n - 1]; s.law = n === BEASTS ? "whole" : s.next; s.full = s.left = Math.round(HEALTH[n - 1] * (s.level >= 1 ? 1.35 : 1));
-  s.time = s.limit = s.level >= 3 ? TIME - 12 : TIME; s.dark = spots(s).map(() => 0); s.came = s.t; s.safe = Math.max(s.safe, .8); s.dives = 0; s.clear = false; light(s, s.kept); s.kept = 0; trim(s);
+  s.time = s.limit = TIME + 6 * (n - 1) - (s.level >= 3 ? 12 : 0); s.dark = spots(s).map(() => 0); s.came = s.t; s.safe = Math.max(s.safe, .8); s.dives = 0; s.clear = false; light(s, s.kept); s.kept = 0; trim(s);
   for (const q of s.past) q.fresh = true; s.note = n + " of " + BEASTS; if (s.law) s.said = { str: LAWS[s.law], t: s.t, color: "#ffffff" }; s.emit("arrive", { n });
 }
 const boss = (s, n) => n === BEASTS || n > 3 && n % 2 === 0 || s.level >= 4 && n > 2;
@@ -117,7 +117,7 @@ function diving(s, dt) {
   if (d.hit < d.n || d.t < .2 + d.n * d.gap + .16) return;
   s.dive = null; s.score += d.total; const dead = d.total >= s.left, over = d.total >= s.full * 2 && s.dives === 1; s.best = Math.max(s.best, d.total);
   if (!dead) { const whole = s.law === "whole"; s.said = { str: whole ? "Short by " + fmt(s.left - d.total) + ". It heals." : fmt(s.left - d.total) + " to go", t: s.t, color: "#ffffff" }; if (!whole) s.left -= d.total; s.emit("short", h); } else s.left = 0;
-  const kept = has(s, "ember") ? Math.floor(d.base / 2) : 0; light(s, kept); s.kept = dead ? kept : 0; for (const q of s.past) q.fresh = true;
+  const kept = has(s, "ember") ? d.base : 0; light(s, kept); s.kept = dead ? kept : 0; for (const q of s.past) q.fresh = true;
   s.safe = .8; s.clear = false; s.x = clamp(h.x, 60, 340); s.y = Math.min(h.y + 110, s.H - 60); s.tx = s.x; s.ty = s.y; s.vx = s.vy = 0;
   if (dead) { s.beaten = s.stage; s.hearts = Math.min(s.most, s.hearts + 1); if (over && s.hearts < 5) { s.hearts++; s.most = Math.max(s.most, s.hearts); s.emit("heal", h); } s.emit("broken", { ...h, over, total: d.total }); if (s.stage === BEASTS) { s.win("Ten beasts down, and every blow was you."); return; } s.done = .42; }
   else if (s.time <= 0) s.end("It got away with " + fmt(s.left) + " of " + fmt(s.full) + " left.");
@@ -128,7 +128,7 @@ export default {
   ladder: ["Beasts are a third tougher.", "You have two hearts.", "Beasts leave sooner.", "Every second beast has a rule.", "Only two cards to choose from.", "You see less of where you will swim."],
   music: { bpm: 100, root: -3 }, cover: .8, demo: .7,
   begin(s) {
-    Object.assign(s, { x: 200, y: s.H * .72, vx: 0, vy: 0, tx: 200, ty: s.H * .72, px: 0, py: 0, at: 0, L: LOOP, run: 0, way: [], past: [], count: 0, who: -1, base: 0, passes: 0, fuse: 1, hop: null, kept: 0, hearts: s.level >= 2 ? 2 : 3, most: s.level >= 2 ? 2 : 3, safe: 0, charms: [], next: "", law: "", grace: true, dive: null, done: 0, said: null, beaten: 0, best: 0, clear: false, meter: 1, heat: .2 });
+    Object.assign(s, { x: 200, y: s.H * .72, vx: 0, vy: 0, tx: 200, ty: s.H * .72, px: 0, py: 0, at: 0, L: LOOP, run: 0, way: [], past: [], count: 0, who: -1, base: 0, passes: 0, fuse: 1, hop: null, relayed: false, kept: 0, hearts: s.level >= 2 ? 2 : 3, most: s.level >= 2 ? 2 : 3, safe: 0, charms: [], next: "", law: "", grace: true, dive: null, done: 0, said: null, beaten: 0, best: 0, clear: false, meter: 1, heat: .2 });
     s.way = Array.from({ length: LOOP / EVERY * 2 }, (_, i) => i % 2 ? Math.round(s.y) : 200); arrive(s, 1); s.fx.length = 0;
     // Someone is already swimming, so the first pass can come at once.
     join(s, Array.from({ length: LOOP / EVERY * 2 }, (_, i) => { const a = (i >> 1) / (LOOP / EVERY) * TAU; return Math.round(i % 2 ? 470 - 120 * Math.cos(a) : 200 + 125 * Math.sin(a * 2)); })); s.past[0].fresh = false;
@@ -147,8 +147,8 @@ export default {
     if (++s.run >= s.L && s.at % EVERY === 0) { s.run = 0; join(s, closed(s.way, s.at / EVERY + 1)); s.emit("split", { x: s.x, y: s.y, n: s.past.length, hue: s.past.at(-1).hue }); if (s.count === 2) s.said = { str: "That was you.", t: s.t, color: "#ffffff" }; }
     const you = { x: s.x, y: s.y }, list = spots(s), near = reach(s), hit = touch(s), keeper = holder(s), him = keeper && path(keeper, s.at);
     for (let k = 0; k < list.length; k++) if (!s.dark[k]) {
-      const p = list[k]; if (dist(you, p) < R + 16) ringLight(s, list, k, true); else if (him && dist(him, p) < R * wide(s) + 14) ringLight(s, list, k, false);
-      else if (him && has(s, "thread")) { const lx = him.x - s.x, ly = him.y - s.y, f = clamp(((p.x - s.x) * lx + (p.y - s.y) * ly) / (lx * lx + ly * ly || 1), 0, 1); if (Math.hypot(s.x + lx * f - p.x, s.y + ly * f - p.y) < 11) ringLight(s, list, k, false); }
+      const p = list[k]; if (dist(you, p) < R + 16) ringLight(s, list, k, true); else if (him && dist(him, p) < R * wide(s) + 14) ringLight(s, list, k, false, has(s, "wick") ? 3 : 1);
+      else if (him && has(s, "thread")) { const lx = him.x - s.x, ly = him.y - s.y, f = clamp(((p.x - s.x) * lx + (p.y - s.y) * ly) / (lx * lx + ly * ly || 1), 0, 1); if (Math.hypot(s.x + lx * f - p.x, s.y + ly * f - p.y) < 11) ringLight(s, list, k, false, 2); }
     }
     for (const q of s.past.slice()) {
       const p = path(q, s.at), d = dist(p, you); if (q.fresh) { if (d > near + 14 && s.t - q.born > .45) q.fresh = false; continue; }
@@ -160,9 +160,9 @@ export default {
         if (has(s, "graze") && s.passes) { if (d < near + 16) q.near = Math.min(q.near, d); else if (q.near < 99) { q.near = 99; s.passes++; s.fuse = 1; s.emit("graze", { ...p, n: s.passes }); } }
       } else if (s.who === -1 && !q.asleep && d < near && s.base && s.t - (s.hop?.t ?? -9) > HOLD) { handTo(s, q, { ...you, you: true }); }
     }
-    if (has(s, "relay")) { const q = holder(s); if (q) { const p = path(q, s.at); if (s.t - s.hop.t > .4) for (const o of s.past) if (ready(s, o) && dist(path(o, s.at), p) < REACH) { handTo(s, o, p); break; } } }
+    if (has(s, "relay") && !s.relayed) { const q = holder(s); if (q) { const p = path(q, s.at); if (s.t - s.hop.t > .4) for (const o of s.past) if (ready(s, o) && dist(path(o, s.at), p) < REACH) { handTo(s, o, p); s.relayed = true; break; } } }
     // A flame that has been passed burns whoever holds it.
-    if (s.passes && (s.fuse -= dt / burns(s, s.who !== -1)) <= 0) { const p = holder(s) ? path(holder(s), s.at) : you; s.emit("out", { ...p, lost: worth(s) }); light(s, has(s, "ember") ? Math.floor(s.base / 2) : 0); }
+    if (s.passes && (s.fuse -= dt / burns(s, s.who !== -1)) <= 0) { const p = holder(s) ? path(holder(s), s.at) : you; s.emit("out", { ...p, lost: worth(s) }); light(s, has(s, "ember") ? s.base : 0); }
     // A heart that comes up under you is not a dive. You have to have been outside it.
     const h = heartOf(s), off = dist(you, h); if (off > HEART + 26) s.clear = true;
     if (s.who === -1 && s.base && s.clear && open(s) && off < HEART) { dive(s); return; }
@@ -177,7 +177,7 @@ export default {
   players: {
     planner: { pick: weigh }, careless: { nerve: 3, pick: (s, ask, r) => r.int(ask.cards.length) },
     greedy: { over: 2, nerve: 99, pick: weigh }, timid: { nerve: 2, pick: weigh },
-    "only lights": { pick: favour(["bloom", "thread", "spark", "ember"]) }, "only passes": { nerve: 9, pick: favour(["again", "relay", "twin", "graze"]) },
+    waits: { waits: true, pick: weigh }, "only lights": { pick: favour(["bloom", "thread", "spark", "ember"]) }, "only passes": { nerve: 9, pick: favour(["again", "relay", "twin", "graze"]) },
     "only safe": { pick: favour(["wick", "giant", "ember", "graze"]) }, "only small dives": { nerve: 3, pick: favour(["ember", "bloom", "spark", "thread"]) },
   },
   tally: s => ({ jars: s.beaten, best: s.best }),
@@ -304,10 +304,11 @@ export function hand(wish = {}) {
       if (wish.blind) dives = mine && s.base > 0 && open(s) && can >= s.left;
       else if (!mine) { const p = meet(s, holder(s), v, left + .5); goal = p ?? path(holder(s), s.at + 40); }
       else if (s.base) {
-        const full = can >= s.left * (wish.over ?? 1), stop = s.passes >= (wish.nerve ?? 7) && s.law !== "whole"; dives = full || stop;
+        const full = can >= s.left * (wish.over ?? 1), stop = s.passes >= (wish.nerve ?? 5 + s.stage) && s.law !== "whole"; dives = full || stop;
         if (!dives) { let best = null; for (const q of s.past) if (ready(s, q)) { const p = meet(s, q, v, Math.min(3, left), 0); if (p && (!best || p.t < best.t)) best = p; } if (best && s.base >= (s.passes ? 0 : 8)) goal = best; else if (s.passes && left < home + .9 && can > s.left * .08) dives = true; }
         if (dives && !open(s) && left > .6) dives = false;
       }
+      if (wish.waits && s.time > (wish.late ?? -1)) dives = false;
       if (dives) goal = heartOf(s, s.at + 18);
       if (!goal) { let near = 1e9; list.forEach((p, k) => { if (s.dark[k] > .25) return; const d = dist(p, s) + m.r() * (1 - skill) * 90; if (d < near) { near = d; goal = p; } }); goal ??= { x: 60, y: 420 }; }
       const wobble = (1 - skill) * 16; goal = { x: goal.x + m.r.in(-wobble, wobble), y: goal.y + m.r.in(-wobble, wobble) };
@@ -328,8 +329,8 @@ export function hand(wish = {}) {
   };
 }
 function favour(ids) { return (s, ask) => { for (const id of ids) { const i = ask.cards.findIndex(c => c.id === id); if (i >= 0) return i; } return ask.extra.length ? ask.cards.length : 0; }; }
-const LOVE = { thread: 7, bloom: 7, twin: 7, wick: 5, giant: 5, graze: 6, relay: 7, again: 8, ember: 5, spark: 6 };
+const LOVE = { thread: 7, bloom: 7, twin: 7, wick: 7, giant: 5, graze: 6, relay: 6, again: 7, ember: 7, spark: 6 };
 function weigh(s, ask) {
-  const gain = id => { let v = LOVE[id]; if (s.next === "few") v += { again: 3, twin: 3, relay: -3 }[id] ?? 0; if (s.next === "fast") v += { wick: 5, ember: 2 }[id] ?? 0; if (s.next === "shy") v += { wick: 2, ember: 2 }[id] ?? 0; if (id === "spark") v += (has(s, "bloom") + has(s, "thread")) * 2; if (id === "relay") v += has(s, "twin") * 2; return v; };
+  const gain = id => { let v = LOVE[id]; if (s.next === "few") v += { again: 3, twin: 3, relay: -3 }[id] ?? 0; if (s.next === "fast") v += { wick: 5, ember: 2 }[id] ?? 0; if (s.next === "shy") v += { wick: 2, ember: 2 }[id] ?? 0; if (id === "spark") v += (has(s, "bloom") + has(s, "thread")) * 2; if (id === "relay") v += has(s, "twin") * 2; if (id === "wick" || id === "ember") v += has(s, "thread") * 2; return v; };
   const v = ask.cards.map(c => gain(c.id)), top = v.indexOf(Math.max(...v)); if (ask.extra.length && (s.hearts === 1 && s.charms.length > 1 || s.charms.length >= SLOTS && v[top] <= gain(s.charms[0]))) return ask.cards.length; return top;
 }
