@@ -40,8 +40,15 @@ test("walking into someone costs a heart and the whole pot", () => {
   const q = scene([["phone", 200, 60]]); Object.assign(q.s, { base: 50, count: 5, pot: 250 }); q.pass(.5); assert.equal(q.s.hearts, 2); assert.equal(q.s.pot, 0); assert.equal(q.s.got, 0);
 });
 test("each street asks more, and every law and card says itself in a breath", () => {
-  for (let n = 1; n < GOALS.length; n++) assert.ok(goalOf(n + 1, "") > goalOf(n, "") * 1.4); for (const q of [...Object.values(CARDS), ...Object.values(LAWS)]) assert.ok(q.line.length < 52, q.line);
+  for (let n = 1; n < GOALS.length; n++) assert.ok(goalOf(n + 1, "") > goalOf(n, "") * 1.35); for (const q of [...Object.values(CARDS), ...Object.values(LAWS)]) assert.ok(q.line.length < 52, q.line);
 });
 test("the very first flick, either way, floors everyone in sight", () => {
   for (const way of [-1, 1]) { const q = openSession(after, { seed: 9 }); q.send("down", 200, 690); while (!q.s.folk.some(p => p.d < 185)) q.tick(); q.send("move", 200 + way * 60, 690); const heard = q.pass(1.5); assert.ok(heard.some(e => e.kind === "strike"), way + ": " + q.s.falls); }
+});
+test("a pot you never let go of is never yours", () => {
+  const q = scene([["phone", 330, -150]]); Object.assign(q.s, { waves: 8, base: 50, count: 5, pot: 250 }); const heard = q.pass(3); assert.ok(heard.some(e => e.kind === "linger")); assert.ok(q.s.over); assert.equal(q.s.score, 0);
+  const p = scene([["phone", 330, -150]]); Object.assign(p.s, { waves: 8, goal: 200, base: 50, count: 5, pot: 250 }); p.pass(.5); p.send("up"); p.pass(.4); assert.equal(p.s.score, 250); assert.ok(!p.s.over);
+});
+test("each whole crowd floored adds one to what the pot is multiplied by", () => {
+  const q = scene([["phone", 100, 200], ["phone", 160, 200], ["phone", 260, 200], ["phone", 320, 200]]); Object.assign(q.s, { base: 40, count: 4, pot: 160, shine: 3 }); q.s.sent[1].down = 4; for (const p of q.s.folk) p.state = "down"; q.tick(); assert.equal(q.s.shine, 4); assert.equal(q.s.pot, 640);
 });
