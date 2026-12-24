@@ -226,6 +226,8 @@ function plans(s, wish, shaky, r) {
   const list = marks(s), free = list.filter(q => q.left > 0 && !(wish.safe && q.id > GOLD)), kills = through(s, s.force).n > 0;
   // With enough to fell him, a slow blow and a mark still open may be worth a second man.
   const more = wish.full && s.hearts > 1 && s.blow.pace !== FAST && free.some(q => through(s, s.force * pays(s, spot(q), s.blow).m).n > through(s, s.force).n);
+  // The lazy one: the same spot on every blow, whatever comes, and a slash as soon as that spot is used.
+  if (wish.at) return { aim: () => ({ id: GOLD, from: wish.at, to: wish.at }), cut: () => kills || !(under(list, wish.at)?.left > 0) };
   if (!wish.order) { const t = think(s, shaky, wish); return { aim: t.aim, cut: () => !free.length || (wish.full ? (kills && !more) || (s.force > start(s) * 1.5 && !free.some(q => odds(list, q, s.blow.long, shaky).hit[list.indexOf(q)] > .6)) : t.cut()) }; }
   const way = { up: q => q[0], down: q => q[q.length - 1], any: q => q[r.int(q.length)], mid: q => q[Math.floor(q.length / 2)] }[wish.order];
   return { aim: () => free.length ? way(free) : list[1], cut: () => !free.length || kills || (wish.any && s.chain >= wish.any) };
@@ -259,6 +261,7 @@ const players = {
   careless: { order: "any", pick: (s, ask, r) => r.int(ask.cards.length) },
   "early to late": { order: "up", pick: wise }, "always the latest": { order: "down", pick: wise }, "middle first": { order: "mid", pick: wise },
   timid: { safe: true, order: "down", pick: (s, ask) => named(ask, ["dawn", "look", "opener", "whet", "drink", "scar"]) },
+  "one safe spot": { at: .45, pick: wise }, "one late spot": { at: .9, pick: wise },
   "slash at once": { any: 1, order: "down", pick: (s, ask, r) => r.int(ask.cards.length) },
   "only red": only("twice", "hair", "quick", "look"), "only cuts": only("follow", "whet", "opener", "twice"), "only sets": only("full", "dawn", "opener"), "only quick": only("whet", "opener", "quick", "roof"), "only edge": only("stand", "blood", "same", "quick"), "only safe": only("drink", "look", "scar", "dawn"),
 };
