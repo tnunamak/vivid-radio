@@ -259,7 +259,8 @@ export default {
     if (i.pressed) s.grip = i.x - s.x; s.x = i.down ? clamp(i.x - s.grip, 60, 340) : s.x + (200 - s.x) * Math.min(1, dt * 9);
     if (i.down && (i.x - s.grip < 60 || i.x - s.grip > 340)) s.grip = i.x - s.x;
     if (i.down && s.armed && s.wait <= 0 && Math.abs(s.went) >= 14 && Math.abs(s.vx) > 240) { s.armed = false; flick(s, Math.sign(s.went)); }
-    if (i.released && s.wait <= 0) { release(s); if (s.over || s.done > 0) return; }
+    // Many people flick and lift in one go. That is still a flick, and the wave runs on.
+    if (i.released && s.wait <= 0 && s.t - (s.flicked?.t ?? -9) > (s.night === 1 ? .3 : .12)) { release(s); if (s.over || s.done > 0) return; }
     // A string nobody plays goes cold.
     s.cold = s.waves.length ? 0 : s.cold + dt * s.k.drain; if (s.cold >= 1) { s.end("The string went cold."); return; }
     const was = s.waves.map(high), before = s.waves.slice(), way = before.map(w => w.u < 1 ? 1 : -1);

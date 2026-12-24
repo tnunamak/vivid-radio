@@ -30,6 +30,9 @@ test("two waves meeting on a bead pay their sizes multiplied, and off it nothing
   const run = off => { const q = open(); q.s.met = 9; const [a, b] = [{ u: 1.3, side: 1, size: 7, ghost: false, n: 1 }, { u: .3, side: -1, size: 5, ghost: false, n: 2 }]; b.u = 2 - a.u - 2 * (.7 - SPOTS[2]) + off; q.s.waves = [a, b]; return until(q, s => s.flares.length).filter(e => e.kind === "crest"); };
   assert.equal(run(0)[0].much, 350); assert.equal(run(.25).length, 0);
 });
+test("a thumb that lifts as it flicks still sends the wave, and a quiet lift lets go", () => {
+  const q = open(); flick(q); q.send("up", q.input.x, 690); q.pass(.3); assert.equal(q.s.waves.length, 1); q.send("down", 200, 690); q.pass(.1); q.send("up", 200, 690); q.tick(); assert.equal(q.s.waves.length, 0); assert.ok(q.s.got > 0);
+});
 test("letting go keeps the moon, and double as a wave strikes it", () => {
   const drop = when => { const q = open(); flick(q); until(q, when); const { pot } = q.s; q.send("up", q.input.x, 690); q.tick(); return q.s.got / pot; };
   assert.equal(drop(s => s.waves[0].u > .5), 1); assert.equal(drop(s => s.waves[0].u > .985), 2);
