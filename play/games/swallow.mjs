@@ -47,10 +47,10 @@ export const PEARLS = {
 };
 // What a sea is worth: every payoff and every goal grows with it, so the numbers run away.
 export const TIER = [1, 2, 3, 5, 8, 12, 20];
-export const GOALS = [4000, 70000, 300000, 850000, 1300000, 3600000];
+export const GOALS = [4000, 80000, 450000, 1500000, 2600000, 8000000];
 // The chain is the multiplier on everything you are paid. Swallowing, slipping a charge and
 // making one mouth eat another each add to it; a bite halves it.
-export const CHAIN = 20;
+export const CHAIN = 50;
 const link = (s, n = 1) => { s.chain = Math.min(CHAIN, s.chain + n); };
 const snap = s => { if (s.chain < 2) return; const was = s.chain; s.chain = Math.ceil(s.chain / 2); s.emit("snapped", { was, now: s.chain }); };
 export const pays = (s, c) => food(s, c) * worthOf(s, c) * s.chain * TIER[s.depth];
@@ -404,7 +404,7 @@ function chart(g, s) {
   }
   // The chain swells each time it grows.
   if (s.chain > 1) {
-    const hot = clamp(s.chain / CHAIN, 0, 1), col = hot > .6 ? "#ff6fd8" : hot > .3 ? "#ffab4a" : "#ffe27a", size = 24 + 26 * hot;
+    const hot = clamp(s.chain / 30, 0, 1), col = hot > .6 ? "#ff6fd8" : hot > .3 ? "#ffab4a" : "#ffe27a", size = 24 + 26 * hot;
     glow(g, 200, 140, size * 1.5, col, .25 + .35 * hot); text(g, "×" + s.chain, 200, 140, size * (1 + .04 * Math.sin(s.real * (4 + 10 * hot))), col);
   }
 }
@@ -510,7 +510,7 @@ function plan() {
 }
 export default {
   id: "swallow", name: "Swallow Me", how: "Swim to your finger. Get eaten, nose first.", tip: "Stand between two mouths and slip aside. One eats the other: a richer meal.", tint: "#06283f",
-  music: { root: -5, bpm: 84 }, bloom: .75, cover: .5, demo: 1, taught: true, unseen: ["k", "ox", "oy", "ids", "was", "offered", "chose"],
+  music: { root: -5, bpm: 84 }, bloom: .75, cover: .212, demo: 1, taught: true, unseen: ["k", "ox", "oy", "ids", "was", "offered", "chose"],
   ladder: ["With 9 food or more, your light burns faster.", "A bite tears off two skins.", "A charge that misses turns round for one more.", "You can hold two pearls, not three.", "The Vast wants four kinds of skin."],
   tune: { drain: [.085, .012, .2], near: [340, 260, 600], swell: [40, 10, 80], cone: [.6, .35, 1.3], warn: [.55, .3, 1], lunge: [285, 160, 380], home: [.4, .1, 1] },
   begin(s) {
