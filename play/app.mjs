@@ -127,7 +127,7 @@ $("#over .onward").onclick = () => { const { played, side } = desk.do("look").ch
 // The same button plays a version and then chooses it, so a double tap must not answer.
 for (const b of all("[data-side]")) b.onclick = () => { if (performance.now() - asked < 450) return; const { side } = b.dataset; if (desk.do("look").choose.played.length < 2) go("open", { side }); else { go("prefer", { side }); go("choose"); } };
 const fresh = () => go("start", rung == null ? {} : { level: rung });
-$("#title").onclick = () => { if ($("#fresh").hidden) fresh(); else { go("carry"); show(); } };
+$("#title").onclick = () => { if ($("#fresh").hidden) fresh(); else { go("carry"); show(); if (desk.screen === "title") $("#title small").textContent = "That run was from an older version of this game."; } };
 $("#fresh").onclick = fresh;
 $("#less").onclick = () => { rung--; show(); }; $("#harder").onclick = () => { rung++; show(); };
 for (const b of all(".home")) b.onclick = () => history.state === null && history.length > 1 && location.hash ? history.back() : go("home");

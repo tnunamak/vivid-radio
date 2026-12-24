@@ -664,7 +664,7 @@ function choosing(g, s) {
   const q = s.placing, move = q.id === "move";
   text(g, move ? q.from < 0 ? "Tap the piece to move" : "Tap where it goes" : "Tap a spot for the " + PIECES[q.id].name, 200, 208, 20, "#fff", "center", 900);
   for (let i = 0; i < 8; i++) {
-    const [x, y] = SOCKETS[i], on = s.aim === i, beat = .5 + .5 * Math.sin(s.real * 5 + i);
+    const [x, y] = SOCKETS[i], on = s.aim === i, beat = beatOf(s, 5);
     if (move && q.from === i) ring(g, x, y, PR + 9, "#ffffff", 4);
     else if (move && q.from < 0 && !s.pegs[i]) continue;
     else { g.setLineDash([6, 5]); ring(g, x, y, PR + 8, on ? "#ffffff" : "#ffffff" + (beat > .5 ? "90" : "60"), on ? 4 : 2); g.setLineDash([]); }
@@ -680,8 +680,9 @@ function teach(g, s) {
   const say = (a, c) => text(g, a, 200, 724, 16, c);
   if (s.jar === 1) {
     // The first jar is one long ride: nothing asks for a pour until a pour would fill it.
-    if (s.pot >= s.goal - s.got) say("Now hold, and hit anything.", "#b9d4ff");
-    else if (!s.banks) say("Finger up: it bounces.", "#ffb59a");
+    if (s.heavy && s.pot > 0) say("Lead: the next hit pours it in.", "#b9d4ff");
+    else if (s.pot >= s.goal - s.got) say("Enough! Now hold.", "#b9d4ff");
+    else if (!s.banks) say("Finger up: it bounces and gathers gold.", "#ffb59a");
     else say("Hold in mid air to steer.", "#b9d4ff");
   } else if (s.banks < 1) say(allow(s, s.law) + " pours a jar now.", "#ffd45e");
 }

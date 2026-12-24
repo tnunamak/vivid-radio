@@ -1,9 +1,9 @@
 // Two versions of one game, for a person to play blind and choose between. To add a pair, put
 // the other rules in this folder as <game>-<name>.mjs and add a line here. A name without a
-// dash is the game as it stands in ../games. Give each file a name never used before, because
+// dash is the game as it stands in ../games, so use one only while that game is not changing. Give each file a name never used before, because
 // a pair is asked about once and the records know it by these names.
 export const PAIRS = [
-  ["lead", "lead-early"],
+  ["lead-clear", "lead-early"],
 ];
 export const gameOf = name => name.split("-")[0];
 export const rules = async name => (await import(name.includes("-") ? "./" + name + ".mjs" : "../games/" + name + ".mjs")).default;

@@ -52,7 +52,8 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
   const dropped = record => { if (record) report({ ...record, quit: true, log: desk.turn ? record.log : null }); };
   const unfinished = () => { const q = session(); return q?.s.woke && !q.s.over ? q.record() : null; };
   // However somebody leaves, a long run waits for them and a short one is over.
-  const leave = () => { if (waits()) putDown(); else dropped(unfinished()); };
+  // A match that ended as they left still counts.
+  const leave = () => { if (!desk.last && session()?.s.over) { desk.screen = "play"; desk.settle(); } if (waits()) putDown(); else dropped(unfinished()); };
   const forget = () => { if (waits()) keep.set("run:" + own(), null); };
   const show = (game, turn) => { desk.game = game; desk.turn = turn; desk.match = null; desk.last = null; desk.screen = "title"; };
 
@@ -72,7 +73,6 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
     },
     // Coming here out of a match means it was enough to judge by. Leaving any other way does not.
     choose() {
-      if (desk.turn && !desk.last && session()?.s.over) { desk.screen = "play"; desk.settle(); }
       const q = desk.turn && unfinished(); if (q) { had(); dropped(q); forget(); } else leave();
       desk.game = desk.match = desk.last = desk.turn = null; desk.screen = "choose"; return choosing();
     },
