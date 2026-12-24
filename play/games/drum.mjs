@@ -64,7 +64,7 @@ const SHAPES = [
 // How tough a stone is, how much its eyes take between them, and how fast it comes down.
 const spec = n => ({
   shape: [0, 1, 2, 1, 2, 2, 1, 3][n - 1], stone: [8, 18, 34, 60, 95, 140, 200, 280][n - 1],
-  eyes: [260, 2200, 7000, 13000, 22000, 33000, 45000, 60000][n - 1], fall: [4, 8, 11, 11.5, 12, 12.5, 13, 14][n - 1],
+  eyes: [260, 2200, 8500, 18000, 30000, 43000, 56000, 70000][n - 1], fall: [4, 9, 13.5, 15, 16, 16.5, 17, 18][n - 1],
 });
 const homeX = (c, r) => CX + (c - 6) * PITCH + (r % 2 ? PITCH / 2 : 0) - PITCH / 4;
 const around = i => { const r = Math.floor(i / COLS), c = i % COLS, d = r % 2 ? 0 : -1; return [[r, c - 1], [r, c + 1], [r - 1, c + d], [r - 1, c + d + 1], [r + 1, c + d], [r + 1, c + d + 1]].filter(([a, b]) => a >= 0 && b >= 0 && b < COLS).map(([a, b]) => a * COLS + b); };
@@ -85,7 +85,7 @@ function build(s, n) {
   for (const e of eyes) { e.hp = e.max = Math.round(q.eyes / eyes.length); for (const k of around(e.i)) if (at[k] >= 0) { stones[at[k]].gone = true; at[k] = at[e.i]; } }
   // One golden rock is worth digging for: it weighs whatever makes the load perfect.
   const plain = stones.filter(q => !q.gone && q.kind === "stone"); if (n > 1) for (let k = 0; k < (n > 4 ? 2 : 1); k++) { const q = s.r.pick(plain); q.kind = "gold"; q.dark = false; }
-  s.g = { stones: stones.map(({ gone, ...q }) => gone ? null : q), at, y: -rows * ROW - 60, home: TOP + 14, x: 0, v: 0, fall: q.fall * (s.level >= 1 ? 1.2 : 1), low: 0, rows, born: s.t, here: false, law };
+  s.g = { stones: stones.map(({ gone, ...q }) => gone ? null : q), at, y: -rows * ROW - 60, home: TOP + 14 + 9 * Math.min(5, n - 1), x: 0, v: 0, fall: q.fall * (s.level >= 1 ? 1.2 : 1), low: 0, rows, born: s.t, here: false, law };
   measure(s.g);
 }
 const measure = g => { g.low = 0; for (const q of g.stones) if (q) g.low = Math.max(g.low, q.y + (q.kind === "eye" ? EYE : STONE)); };
@@ -107,13 +107,17 @@ export function weigh(s, held) {
   return load;
 }
 export function power(s, held) {
-  const load = weigh(s, held), most = limit(s), perfect = load === most; let sum = 0, light = 0;
+  const load = weigh(s, held), most = limit(s), perfect = held.length > 0 && load === most; let sum = 0, light = 0;
   held.forEach((q, n) => { const w = q.w === 9 && has(s, "nine") ? 12 : q.w; if (q.kind === "gold") { const before = weigh(s, held.slice(0, n)); sum += Math.max(0, most - before); } else sum += w; if (q.w === 2 && q.kind !== "gold") light++; });
   let hit = sum * sum + (has(s, "pebble") ? light * 150 : 0);
-  if (perfect) hit *= 3 + (has(s, "streak") ? Math.min(6, s.streak * 2) : 0);
-  if (has(s, "twins") && held.some((q, n) => n && q.kind !== "gold" && held[n - 1].kind !== "gold" && q.w === held[n - 1].w)) hit *= 2;
-  if (has(s, "echo") && s.throws % 3 === 2) hit *= 3;
-  return hit;
+  return hit * times(s, held, perfect);
+}
+// How many times over it hits: shown beside the load as soon as it is more than once.
+export function times(s, held, perfect = held.length > 0 && weigh(s, held) === limit(s)) {
+  let k = perfect ? 3 + (has(s, "streak") ? Math.min(6, s.streak * 2) : 0) : 1;
+  if (has(s, "twins") && held.some((q, n) => n && q.kind !== "gold" && held[n - 1].kind !== "gold" && q.w === held[n - 1].w)) k *= 2;
+  if (has(s, "echo") && s.throws % 3 === 2) k *= 3;
+  return k;
 }
 
 // ---- Rocks on their way down, one after another, each in a lane of its own. ----
@@ -148,7 +152,7 @@ function blow(s, b) {
   for (const { o, d } of broken) if (!loose.includes(o)) o.at = s.t + .01 + Math.max(0, d) * .0024;
   shed(s, loose.map(o => ({ x: g.x + o.x, y: g.y + o.y, w: o.w, kind: o.kind, dark: o.dark, v: o.v })));
   for (const o of loose) if (!o.crumb) { s.broke++; drop(g, o); s.emit("stone", { x: g.x + o.x, y: g.y + o.y, n: s.broke, w: o.w }); }
-  g.v = -Math.min(170, 12 + 1100 * b.p / spec(s.stage).eyes); s.cut = true; s.score += b.p; s.top = Math.max(s.top, b.p);
+  g.v = -Math.min(170, 12 + 1700 * b.p / spec(s.stage).eyes); s.cut = true; s.score += b.p; s.top = Math.max(s.top, b.p);
   s.shown = { p: b.p, t: s.t, x: clamp(b.x, 120, 280), perfect: b.perfect };
   if (b.perfect || b.p > 1000) s.rate = .3;
   s.emit("blow", { x: g.x + x, y: g.y + y, p: b.p, perfect: b.perfect, n: b.streak, big: clamp(Math.log(b.p / 20) / 6, 0, 1) });
@@ -185,7 +189,7 @@ function letGo(s) {
   if (!s.held.length) { s.emit("slack", { x: p.x }); return; }
   const load = weigh(s, s.held), perfect = load === limit(s), hit = power(s, s.held);
   s.streak = perfect ? s.streak + 1 : 0; s.perfects += perfect; s.throws++; s.balls.push({ x: p.x, y: Y0 + 10, p: hit, perfect, streak: s.streak, r: 12 + load * .6 }); s.held = [];
-  s.emit("throw", { x: p.x, load, perfect, near: load / limit(s) });
+  s.emit("throw", { x: p.x, load, perfect, near: load / limit(s), short: limit(s) - load });
 }
 
 // ---- Between giants. ----
@@ -212,9 +216,9 @@ const FX = {
   slack(k) { k.sound("pluck", -9, .08); },
   // The fuller the skin, the higher it sings.
   catch(k, e) { k.sound("thud", .15 + e.w * .06); k.sound("string", -4 + Math.round(e.near * 14), .5 + e.near * .4); k.ring(e.x, Y0 + 30, 36 + e.w * 3, TINT[e.w], 4, .25); k.burst(e.x, Y0 + 20, TINT[e.w], { n: 5 + e.w, speed: 150, size: 3.5, pull: 400, life: .35, dir: -Math.PI / 2, wide: 2 }); k.shake(e.w * .5); k.buzz(6 + e.w * 2); },
-  perfect(k, e) { k.sound("chord", [5, 9, 12, 17, 21], .14, .03); k.sound("thud", .8); k.flash("#fff6d8", .22); k.ring(e.x, Y0 + 30, 170, "#ffffff", 10, .45); k.burst(e.x, Y0 + 20, "#fff0b0", { n: 34, speed: 380, size: 5, life: .6 }); k.shake(8); k.buzz(30, 30, 60); },
+  perfect(k, e) { k.sound("chord", [5, 9, 12, 17, 21], .14, .03); k.sound("thud", .8); k.say(e.x, Y0 - 92, e.load + "!", "#fff6c8", 50); k.flash("#fff6d8", .22); k.ring(e.x, Y0 + 30, 170, "#ffffff", 10, .45); k.burst(e.x, Y0 + 20, "#fff0b0", { n: 34, speed: 380, size: 5, life: .6 }); k.shake(8); k.buzz(30, 30, 60); },
   patch(k, e) { k.sound("chord", [3, 8], .1, .05); k.say(e.x, Y0 - 60, "PATCHED", "#ff9ab8", 26); },
-  throw(k, e) { k.sound("thud", .3 + e.near * .7); k.sound("swish", e.near); k.burst(e.x, Y0, e.perfect ? "#ffffff" : "#ffc25e", { n: Math.round(8 + e.near * 20), speed: 200 + e.near * 260, size: 4, pull: 500, life: .45, dir: -Math.PI / 2, wide: 2 }); k.ring(e.x, Y0, 60 + e.near * 100, "#ffd9a0", 3 + e.near * 5, .35); k.shake(2 + e.near * 5); k.buzz(10 + e.near * 24); },
+  throw(k, e) { k.sound("thud", .3 + e.near * .7); k.sound("swish", e.near); k.burst(e.x, Y0, e.perfect ? "#ffffff" : "#ffc25e", { n: Math.round(8 + e.near * 20), speed: 200 + e.near * 260, size: 4, pull: 500, life: .45, dir: -Math.PI / 2, wide: 2 }); k.ring(e.x, Y0, 60 + e.near * 100, "#ffd9a0", 3 + e.near * 5, .35); k.shake(2 + e.near * 5); k.buzz(10 + e.near * 24); if (e.short === 1) k.say(e.x, Y0 - 70, "1 SHORT", "#ffd9a0", 24); },
   blow(k, e) {
     k.sound("thud", .5 + e.big * .5); k.burst(e.x, e.y, e.perfect ? "#fffbe0" : "#ffb04a", { n: Math.round(12 + e.big * 40), speed: 220 + e.big * 380, size: 4 + e.big * 4, life: .7 }); k.ring(e.x, e.y, 50 + e.big * 170, e.perfect ? "#ffffff" : "#ffd07a", 5 + e.big * 9, .3 + e.big * .3); k.shake(3 + e.big * 14); k.buzz(20 + e.big * 60);
     if (e.perfect) { k.sound("chord", [0, 5, 9, 12, 17].map(n => n + Math.min(7, e.n)), .13, .04); k.flash("#fff2c0", .2 + e.big * .2); }
@@ -250,7 +254,7 @@ export default {
   },
   chosen(s, id) {
     if (id !== "skip") { const out = goes(s); if (out) s.hand.splice(0, 1); s.hand.push(id); }
-    enter(s, s.stage + 1); s.rate = .5;
+    enter(s, s.stage + 1); s.rate = .5; s.shown = null;
   },
   step(s, i, dt) {
     const { g } = s; s.rate = Math.min(1, s.rate + dt * 2.4);
@@ -379,6 +383,7 @@ const PICKS = {
 
 // ---- The picture. ----
 const SKINS = [["#5b5480", "#8a80b4", "#2b2646"], ["#3f6b78", "#74a8ae", "#1b3440"], ["#7a4a5c", "#b57a88", "#38202e"], ["#4a6a4e", "#86ab82", "#1f3324"], ["#7a6240", "#bb9b68", "#372a1a"], ["#48588c", "#7e94cc", "#1f2746"], ["#6b4a86", "#a67fc6", "#302040"], ["#3c3c4c", "#7a7a92", "#17171f"]];
+const SKIES = [["#090714", "#150e2a", "#2a1a42", "#140a1e"], ["#03101a", "#07283a", "#12485a", "#0a1420"], ["#16060f", "#34101f", "#5a1e34", "#1c0912"], ["#04130c", "#0b2c1e", "#1e4c34", "#0a160f"], ["#170c04", "#38200a", "#5e3a14", "#1c1008"], ["#040818", "#0a1a44", "#1c3a7c", "#0a1024"], ["#12041a", "#300c44", "#561c70", "#160820"], ["#0a0000", "#2a0404", "#5a0c0c", "#160404"]], IRIS = ["#c8761e", "#1e9ab0", "#c23a6a", "#3a9a4a", "#c8541e", "#3a62d0", "#9a3ad0", "#d01818"];
 const plates = new Map();
 // A stone is drawn once in each of its few looks and then only copied.
 function plate(key, size, paint) {
@@ -425,7 +430,7 @@ function eye(g, x, y, e, it, s) {
   disc(g, x, y, r + 1, "#120a18"); glow(g, x, y, r * 2.6, left < .35 ? "#ff6a3a" : "#ffd45e", .5 + .3 * hurt);
   g.save(); g.translate(x, y); g.beginPath(); g.ellipse(0, 0, r * .9, r * (.8 - hurt * .55), 0, 0, TAU); g.fillStyle = hurt > .4 ? "#ffffff" : left < .35 ? "#ffb27a" : "#ffe9a8"; g.fill(); g.clip();
   const dx = it.x - x, dy = it.y - y, d = Math.hypot(dx, dy) || 1, px = dx / d * r * .32, py = dy / d * r * .28;
-  disc(g, px, py, r * .46, left < .35 ? "#c8321e" : "#c8761e"); disc(g, px, py, r * .27, "#1a0a10"); disc(g, px - r * .16, py - r * .18, r * .1, "#fff");
+  disc(g, px, py, r * .46, left < .35 ? "#c8321e" : IRIS[s.stage - 1]); disc(g, px, py, r * .27, "#1a0a10"); disc(g, px - r * .16, py - r * .18, r * .1, "#fff");
   g.restore();
   // How much of it is left, around the rim.
   g.beginPath(); g.arc(x, y, r - 1, -Math.PI / 2, -Math.PI / 2 + TAU * left); g.strokeStyle = left < .35 ? "#ff6a3a" : "#ffd45e"; g.lineWidth = 3.5; g.lineCap = "butt"; g.stroke();
@@ -449,7 +454,8 @@ function load(g, s) {
   s.held.forEach((q, n) => { const a = n - (s.held.length - 1) / 2; rock(g, s, q, x + a * 17, y + 6 - Math.abs(a) * 5, .74, false); });
   const by = y - 42, r = 31; disc(g, x, by, r + 3, "#160c22e8"); ring(g, x, by, r, "#ffffff2c", 6);
   g.beginPath(); g.arc(x, by, r, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, w / most)); g.strokeStyle = c; g.lineWidth = 6; g.lineCap = "butt"; g.stroke();
-  text(g, String(w), x, by + 1, full ? 36 + 3 * Math.sin(s.real * 14) : 33, c, "center", 900);
+  const told = s.stage < 3 && !full; text(g, String(w), x, by + (told ? -4 : 1), full ? 36 + 3 * Math.sin(s.real * 14) : told ? 29 : 33, c, "center", 900); if (told) text(g, "of " + most, x, by + 16, 13, "#ffffffb0", "center", 800);
+  const k = times(s, s.held); if (k > 1) text(g, "\u00d7" + k, x + (x > 290 ? -58 : 58), by, 26 + Math.min(10, k), "#ffe98a", "center", 900);
 }
 function balls(g, s) {
   for (const b of s.balls) { const c = b.perfect ? "#ffffff" : "#ffb04a"; g.save(); g.globalCompositeOperation = "lighter"; g.fillStyle = c; g.globalAlpha = .45; g.beginPath(); g.moveTo(b.x - b.r, b.y); g.lineTo(b.x, b.y + 150 + b.r * 3); g.lineTo(b.x + b.r, b.y); g.fill(); g.restore(); glow(g, b.x, b.y, b.r * 3.4, c, .9); disc(g, b.x, b.y, b.r, b.perfect ? "#fffbe8" : "#ffd89a"); }
@@ -480,7 +486,7 @@ function drawn(s, x) {
 }
 function draw(g, s) {
   const w = weigh(s, s.held);
-  sky(g, s, "#090714", "#150e2a", "#2a1a42", "#140a1e"); glow(g, 200, 470, 320, w ? warmth(s, w) : "#54307a", .22 + w * .008);
+  sky(g, s, ...SKIES[s.stage - 1]); glow(g, 200, 470, 320, w ? warmth(s, w) : "#54307a", .22 + w * .008);
   for (let i = 0; i < 40; i++) { g.globalAlpha = .1 + .12 * Math.sin(s.real * 1.1 + i * 2.4); disc(g, (i * 97.3) % 400, 100 + (i * i * 13.7) % 430, i % 6 ? 1 : 1.8, "#ffe6c0"); }
   g.globalAlpha = 1; giant(g, s); drum(g, s); aim(g, s); rocks(g, s); load(g, s); balls(g, s); number(g, s); charms(g, s); teach(g, s);
 }
