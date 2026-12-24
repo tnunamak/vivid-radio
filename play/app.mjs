@@ -66,13 +66,14 @@ function show() {
     for (const [spot, ids] of [["#originals", ORIGINALS], ["#earlier", EARLIER], ["#classics", CLASSICS]]) $(spot).replaceChildren(...ids.map(id => card(list.find(q => q.id === id), tints[id])));
   }
   if (screen === "title") { size(); $("#title strong").textContent = mine.name; $("#title .how").textContent = mine.how; $("#title small").textContent = mine.best ? "Your best is " + mine.best : ""; }
+  $("#title em").textContent = mine?.waiting ? "Carry on" : "Tap to play"; // A stray tap must never throw a run away.
   $("#more").hidden = screen !== "title" || !(mine.level || mine.waiting); $("#title").classList.toggle("long", !$("#more").hidden);
   if (!$("#more").hidden) {
-    rung ??= mine.level; $("#carry").hidden = !mine.waiting; $("#rung").hidden = !mine.level; $("#less").disabled = rung < 1; $("#harder").disabled = rung >= mine.level;
+    rung ??= mine.level; $("#fresh").hidden = !mine.waiting; $("#rung").hidden = !mine.level; $("#less").disabled = rung < 1; $("#harder").disabled = rung >= mine.level;
     $("#rung p").textContent = rung ? "Level " + (rung + 1) + ". " + mine.ladder[rung - 1] : "Level 1. The way it began.";
   }
   if (screen === "over") {
-    const { score, beat, why, climbed, level } = desk.last; $("#over .why").textContent = why + (climbed ? " Level " + (level + 2) + " is open: " + mine.ladder[level] : ""); $("#over .big").textContent = score; $("#over .tip").textContent = mine.tip;
+    const { score, beat, why, climbed, level } = desk.last; $("#over .why").textContent = why + (climbed ? " Level " + (level + 2) + " is open: " + mine.ladder[level] : ""); $("#over .big").textContent = score; $("#over .again").textContent = climbed ? "Play level " + (level + 2) : "Play again"; $("#over .tip").textContent = mine.tip;
     $("#over .best").textContent = score > beat ? beat ? "New best! It was " + beat + "." : "First score on the board." : !beat ? "" : "Best " + beat + (beat - score < beat * .12 ? ". So close." : "");
   }
   if (screen === "pause") { $("#pause .tip").textContent = mine.how + " " + mine.tip; $(".mute").textContent = desk.muted ? "Sound off" : "Sound on"; }
@@ -106,8 +107,9 @@ field.addEventListener("pointerup", e => { if (e.pointerId !== thumb) return; th
 field.addEventListener("pointercancel", e => { if (e.pointerId === thumb) lift(); });
 for (const kind of ["contextmenu", "touchmove"]) stage.addEventListener(kind, e => e.preventDefault(), { passive: false });
 for (const [q, name, more] of [["#leave", "pause"], ["#over .again", "start"], ["#pause .again", "resume"], [".restart", "start"], [".next", "next"], [".mute", "mute"], ...FEELINGS.map(feel => ["[data-feel=" + feel + "]", "rate", { feel }])]) $(q).onclick = () => go(name, more);
-$("#title").onclick = () => go("start", rung == null ? {} : { level: rung });
-$("#carry").onclick = () => { go("carry"); show(); };
+const fresh = () => go("start", rung == null ? {} : { level: rung });
+$("#title").onclick = () => { if ($("#fresh").hidden) fresh(); else { go("carry"); show(); } };
+$("#fresh").onclick = fresh;
 $("#less").onclick = () => { rung--; show(); }; $("#harder").onclick = () => { rung++; show(); };
 for (const b of all(".home")) b.onclick = () => history.state === null && history.length > 1 && location.hash ? history.back() : go("home");
 addEventListener("popstate", () => { const id = location.hash.slice(1); games.some(q => q.id === id) ? go("open", { game: id }, { push: false }) : go("home"); });

@@ -35,6 +35,8 @@ export function replay(game, play, each) {
     for (; i < play.log.length && play.log[i][0] <= session.s.tick; i++) { const [, letter, x, y] = play.log[i]; session.send(WORD[letter], x, y); }
     const heard = session.tick(); each?.(session, heard);
   }
+  // What was done after the last tick is still waiting for the next one.
+  for (const [tick, letter, x, y] of play.log) if (tick >= play.ticks) session.send(WORD[letter], x, y);
   return session;
 }
 

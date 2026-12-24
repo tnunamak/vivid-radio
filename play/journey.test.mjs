@@ -51,6 +51,13 @@ test("winning opens the next level, and a run put down can be picked up", () => 
   const later = createDesk([toy], { keep: new Map(JSON.parse(JSON.stringify([...keep]))) }); assert.ok(later.do("open", { game: "toy" }).waiting);
   later.do("carry"); assert.equal(later.match.record().mark, was); assert.equal(later.match.s.score, 4);
   desk.do("resume"); finish(); assert.equal(desk.last.climbed, true); assert.equal(desk.do("games")[0].level, 1); assert.equal(desk.do("games")[0].waiting, false);
-  desk.do("start"); assert.equal(desk.match.s.level, 0, "again is the same level"); desk.do("home"); desk.do("open", { game: "toy" }); desk.do("start"); assert.equal(desk.match.s.level, 1);
-  keep.set("run:toy", { ...desk.match.record(), mark: "0" }); desk.do("home"); desk.do("open", { game: "toy" }); assert.throws(() => desk.do("carry"), /older rules/);
+  desk.do("start"); assert.equal(desk.match.s.level, 1, "again is the level that just opened"); desk.do("start", { level: 0 }); desk.do("start"); assert.equal(desk.match.s.level, 0, "again is otherwise the same level"); desk.do("home"); desk.do("open", { game: "toy" }); desk.do("start"); assert.equal(desk.match.s.level, 1);
+  desk.do("home"); keep.set("run:toy", { ...desk.match?.record(), seed: 1, ticks: 1, log: [], mark: "0" }); desk.do("open", { game: "toy" }); assert.throws(() => desk.do("carry"), /older rules/);
+});
+test("leaving any way keeps a long run, and lets go of the finger that was on the glass", () => {
+  for (const way of [desk => desk.do("home"), desk => desk.do("next"), desk => { desk.do("pause"); desk.do("home"); }]) {
+    const keep = new Map(), desk = createDesk([toy], { keep }); desk.do("open", { game: "toy" }); desk.do("start", { seed: 5 });
+    desk.do("touch", { type: "down", x: 200, y: 700 }); desk.match.pass(.3); assert.ok(desk.match.input.down); way(desk);
+    desk.do("open", { game: "toy" }); desk.do("carry"); assert.equal(desk.match.s.score, 1); desk.match.tick(); assert.equal(desk.match.input.down, false);
+  }
 });

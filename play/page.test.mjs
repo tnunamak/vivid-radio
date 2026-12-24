@@ -52,5 +52,13 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
     if (shots) await page.screenshot({ path: join(shots, "pair.png") });
     await page.tap("#pair button:last-child"); assert.equal(await page.evaluate(() => lab.desk.game.id + lab.desk.screen), two[1] + "title"); await page.evaluate(() => lab.go("home")); assert.equal(await page.isVisible("#pair"), false); await context.close();
   });
+  const long = games.find(g => g.ladder);
+  if (long) await t.test("the phone's Back button keeps a long run, and one tap carries it on", async () => {
+    const context = await browser.newContext({ viewport: { width: 412, height: 785 }, hasTouch: true, isMobile: true }), page = await context.newPage(); await page.goto(url);
+    await page.tap('[data-game="' + long.id + '"]'); await page.tap("#title"); const seed = await page.evaluate(() => { lab.desk.do("touch", { type: "down", x: 200, y: 600 }); return lab.desk.match.session.seed; });
+    await page.waitForFunction(() => lab.desk.match.s.woke); await page.goBack(); await page.waitForSelector("#home:not([hidden])");
+    await page.tap('[data-game="' + long.id + '"]'); assert.equal(await page.textContent("#title em"), "Carry on"); if (shots) await page.screenshot({ path: join(shots, "carry.png") });
+    await page.tap("#title"); assert.equal(await page.evaluate(() => lab.desk.match.session.seed), seed); await context.close();
+  });
   const kept = (await readFile(join(data, "play.jsonl"), "utf8")).trim().split("\n").map(JSON.parse); assert.equal(new Set(kept.map(k => k.game)).size, games.length); assert.ok(kept.some(k => k.fps > 0)); assert.deepEqual(games.map(g => g.id).filter(id => !kept.some(k => k.game === id && k.same)), [], "the server could not play these again to the same end"); assert.equal((await readFile(join(data, "feel.jsonl"), "utf8")).trim().split("\n").length, games.length + (games.length > 1 ? 1 : 0));
 });
