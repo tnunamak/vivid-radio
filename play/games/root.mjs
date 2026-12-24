@@ -16,9 +16,10 @@ const KEEP = { x: 12, y: 672, w: 124, h: 76 };
 export const THINGS = [["radish", 10, "pull"], ["boot", 20, "stone"], ["turnip", 50, "pull"], ["gnome", 120, "eyes"], ["chest", 300, "stone"], ["pig", 750, "nest"], ["piano", 1800, "pull"], ["cow", 4200, "nest"], ["carriage", 10000, "stone"], ["cottage", 24000, "eyes"], ["mammoth", 60000, "pull"], ["hippo", 150000, "nest"], ["ship", 360000, "stone"], ["church", 900000, "eyes"], ["whale", 2200000, "nest"], ["castle", 5500000, "pull"], ["dragon", 13000000, "nest"], ["volcano", 32000000, "stone"], ["moon", 80000000, "eyes"]].map(([id, kg, job]) => ({ id, kg, job }));
 const LAST = THINGS.length - 1, FIRST = [0, 1, 3, 4, 6, 7, 9, 10, 12];
 export const fmt = n => n >= 1e6 ? (n / 1e6).toFixed(n < 1e7 ? 2 : 1) + "M" : String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ",");
-export const GOALS = [80, 2000, 11000, 28000, 170000, 420000, 2500000, 6500000, 0];
+export const GOALS = [80, 2500, 15000, 38000, 220000, 550000, 3500000, 9000000, 0];
 // Every further two and a half times the goal is another root to pull.
 export const MORE = 2.5, rootsFor = (got, goal) => { let n = 0; for (let v = goal * MORE; v <= got && n < 9; v *= MORE) n++; return n; };
+const TELLS = { pull: "pulls hard", stone: "will kick one lot of stones", nest: "will eat one lot of wasps", eyes: "will scare the eyes once" };
 const banner = (s, str, color = "#fff", size = 30) => { s.big = { str, color, size, at: s.t }; };
 export const an = id => (/^[aeiou]/.test(id) ? "An " : "A ") + id;
 const top = s => s.line.length ? THINGS[s.line.at(-1)].id : "";
@@ -28,21 +29,21 @@ export const power = s => s.line.reduce((n, tier) => n + (THINGS[tier].job === "
 export const speedOf = (s, p = s.thing.paths[s.thing.at]) => s.thing.end ? 44 + power(s) * 7 : Math.min(250, 122 - s.thing.k * 5 + power(s) * 11 - (p?.heft ?? 0) * 13);
 export const strong = (s, p) => speedOf(s, p) * .96 >= BREAK;
 export const holdOf = (s, p = s.thing.paths[s.thing.at]) => (.2 + s.thing.k * .07 + (p?.heft ?? 0) * .12) / (1 + power(s) * .05);
-export const climb = s => (14 + s.thing.k * 4 + s.stage * 2.6) * (s.level >= 3 ? 1.25 : 1);
+export const climb = s => (14 + s.thing.k * 4 + s.stage * 2.9) * (s.level >= 3 ? 1.2 : 1);
 export const answer = (line, job) => line.findIndex(tier => THINGS[tier].job === job);
 // The other gardener pulls too: a breath, a warning, a heave.
 export const heave = T => { const c = T.age % 2.7; return !T.end ? 0 : c > 2 ? 2 : c > 1.4 ? 1 : 0; };
 
 // ---- What lies under the lawn ----
 function bury(s) {
-  const k = s.k, n = s.stage, end = n === STAGES && k === LONG - 2, deep = Math.min(205, 80 + k * 42);
+  const k = s.k, n = s.stage, end = n === STAGES && k === LONG - 1, deep = Math.min(205, 80 + k * 42);
   s.v = 0; s.anchor = true; s.stuck = false;
   if (end) { s.thing = { k, deep: 230, d: 230, at: 0, end, loose: 1, age: 0, pulls: 0, hurt: 0, paths: [{ tier: LAST, side: 0, R: 62, list: [], heft: 0 }] }; return; }
   const from = FIRST[n - 1] + k, near = [from, from + 1, from + 2, from - 1, from - 2, from - 3].filter(t => t >= 0 && t <= LAST && !s.line.includes(t));
   const pair = [near.splice(0, 1)[0], near.splice(s.r.int(Math.min(2, near.length)), 1)[0]].sort((a, b) => a - b), flip = s.r() < .5;
   const kinds = ["stone", ...(n > 1 ? ["nest"] : []), ...(n > 2 ? ["eyes"] : [])], shut = kinds.length > 2 ? s.r.int(3) : 9, ways = kinds.filter((_, i) => i !== shut), turn = s.r.int(2);
   const extra = s.r() < (s.level >= 1 ? .75 : .45) ? 1 : 0, under = i => {
-    const kind = ways[(i + turn) % ways.length], count = k ? Math.min(3, 1 + (k > 2 ? 1 : 0) + (n > 1 || k > 1 ? extra : 0)) : 0;
+    const kind = ways[(i + turn) % ways.length], count = k > (n > 1 ? 0 : 1) ? Math.min(3, 1 + (k > 2 ? 1 : 0) + (n > 1 || k > 1 ? extra : 0)) : 0;
     return Array.from({ length: count }, (_, j) => ({ kind, q: Math.round((deep - 16) * (count - j - .45) / count) + 14, crack: 0, gone: false, mad: 0 }));
   };
   const paths = pair.map((tier, i) => ({ tier, side: (i > 0) === flip ? -1 : 1, R: Math.min(56, 27 + k * 3 + tier * 1.1), list: under(i), heft: tier - pair[0] }));
@@ -89,7 +90,7 @@ function pop(s) {
   const T = s.thing, p = T.paths[T.at], kg = THINGS[p.tier].kg;
   if (T.end) { s.popAt = s.t; s.score += Math.max(s.pot, 1000) * 2; s.emit("pop", { R: 80, k: 9, tier: LAST }); s.win("You pulled up the gardener from the other side of the world."); return; }
   const near = s.gap < 26, was = strong(s); s.shown = s.pot; s.pot += kg; s.line.push(p.tier); s.k++; s.popAt = s.t; s.deepest = Math.max(s.deepest, p.tier); s.stop = T.k > 3 ? .1 : .06; s.gap = Math.min(FAR, s.gap + 50);
-  banner(s, near ? "JUST IN TIME" : an(THINGS[p.tier].id) + "!", near ? "#9fffe0" : "#ffffff", 30); s.emit("pop", { R: p.R, k: T.k, tier: p.tier, kg, near });
+  banner(s, near ? "JUST IN TIME" : an(THINGS[p.tier].id) + "!", near ? "#9fffe0" : "#ffffff", 30); const job = THINGS[p.tier].job; if (!s.met.includes(job)) { s.met.push(job); s.big.sub = TELLS[job]; } s.emit("pop", { R: p.R, k: T.k, tier: p.tier, kg, near });
   if (!was && strong(s)) s.emit("strong", {});
   if (s.k >= LONG && s.stage < STAGES) { s.pot = Math.round(s.pot * 1.5); banner(s, "THE WHOLE ROOT!", "#ffe68a", 38); s.emit("whole", {}); s.home = .7; } else if (s.stage === 1 && s.pot + s.got >= s.goal) s.home = .55;
   bury(s); s.slack = .3;
@@ -152,9 +153,9 @@ export const FORKS = {
 function hand(wish) {
   return (s, m) => {
     const skill = m.skill ?? .7, lag = Math.round(10 + (1 - skill) * 38), T = s.thing, now = s.roots + "." + T.k, idle = { down: false, x: 235, y: 560 };
-    m.seen ??= []; m.seen.push([T.d, s.v, s.roots + "." + T.k]); if (m.seen.length > 60) m.seen.shift();
+    m.seen ??= []; m.seen.push([T.d, s.v, s.roots + "." + T.k, s.stuck]); if (m.seen.length > 60) m.seen.shift();
     if (m.n % 40 === 0) m.off = (m.r() * 2 - 1) * (1 - skill) * .2;
-    const [d, v, k] = m.seen[Math.max(0, m.seen.length - 1 - lag)];
+    const [d, v, k, stuck] = m.seen[Math.max(0, m.seen.length - 1 - lag)];
     if (s.done > 0 || s.over || s.home > 0) return idle;
     if (m.keep > 0) { m.keep--; return { down: m.keep < 26 && m.keep > 8, x: KEEP.x + 60, y: KEEP.y + 36 }; }
     if (k !== now || s.wait > 0 || s.slack > 0) return idle;
@@ -167,7 +168,7 @@ function hand(wish) {
     }
     const p = T.paths[m.go] ?? T.paths[0], nest = p.list.find(f => !f.gone && f.kind === "nest" && f.q - BAND < d + 1 && !(answer(s.line, "nest") >= 0 && !wish.save)); let go = 1;
     if (nest && d - nest.q - BAND < Math.max(0, v) * (.14 + lag / 120) + 5) go = .3 * Math.min(1, 122 / speedOf(s));
-    if (heave(T)) go = .1; if (++m.held < 14) return idle; if (!s.touch) return { ...idle, down: true, y: 540 };
+    if (heave(T)) go = .1; if (stuck) m.tug = 26; if (m.tug > 0 && !nest) { m.tug--; if (skill > .5 && m.held % 40 < 15) go = 0; } if (++m.held < 14) return idle; if (!s.touch) return { ...idle, down: true, y: 540 };
     const P = clamp(GRIP + go * (1 - GRIP) + m.off, 0, 1), far = 8 + P * REACH, a = p.side * .7;
     return { down: true, x: tenth(235 + Math.sin(a) * far), y: tenth(540 + Math.cos(a) * far) };
   };
@@ -183,7 +184,7 @@ export default {
   music: { root: -5, bpm: 92 }, bloom: .4, cover: .6, crop: 92, demo: .7, taught: true, unseen: ["big", "gone", "popAt", "gotAt", "creak", "ax", "ay", "did", "fell", "anchor"],
   ladder: ["There is more in the way.", "Wasps wake sooner.", "The eyes climb faster.", "You start with two roots, not three.", "Every mistake costs two from the line."],
   begin(s) {
-    Object.assign(s, { stage: 0, goal: 0, got: 0, pot: 0, shown: 0, best: 0, deepest: 0, line: [], k: 0, P: 0, v: 0, gap: FAR, slack: 0, wait: 0, home: 0, done: 0, stuck: false, thing: null, popAt: -9, gotAt: -9, creak: 0, load: 0, big: null, gone: null, did: null, fell: null, ax: 0, ay: 0, lean: 1, anchor: false, tug: false, eased: false, farm: [], touch: false, onKeep: false, roots: 0, kept: 0, fallen: 0, helped: 0, hearts: s.level >= 4 ? 2 : 3, most: 6, heat: .2 });
+    Object.assign(s, { stage: 0, goal: 0, got: 0, pot: 0, shown: 0, best: 0, deepest: 0, line: [], k: 0, P: 0, v: 0, gap: FAR, slack: 0, wait: 0, home: 0, done: 0, stuck: false, thing: null, popAt: -9, gotAt: -9, creak: 0, load: 0, big: null, gone: null, did: null, fell: null, ax: 0, ay: 0, lean: 1, anchor: false, tug: false, eased: false, farm: [], touch: false, onKeep: false, roots: 0, kept: 0, fallen: 0, helped: 0, met: [], hearts: s.level >= 4 ? 2 : 3, most: 6, heat: .2 });
     field(s, 1); s.big = null;
   },
   step(s, i, dt) {
@@ -228,7 +229,7 @@ export default {
       k.burst(HOLE, SOIL, "#7a5236", { n: 24 + n * 7, speed: 330 + n * 40, size: 7 + n, dir: -1.57, wide: 2.3, pull: 800, life: 1 }); k.burst(HOLE, SOIL, "#6fe08a", { n: 10 + n * 2, speed: 300, size: 4, dir: -1.57, wide: 2, pull: 500, life: .8 });
       k.ring(HOLE, SOIL, 70 + n * 18, "#fff6c8", 6, .35); k.shake(6 + n * 1.6); k.flash("#fff0c0", .08 + n * .025); if (e.near) { k.sound("chord", [12, 16, 19], .1, .05); k.flash("#90ffe0", .25); } k.buzz(25 + n * 6);
     },
-    strong(k) { k.sound("chord", [0, 7, 12], .1, .03); k.say(236, 226, "Strong enough to break stone", "#ffe9a0", 18); k.ring(260, SOIL - 30, 110, "#ff8a70", 6, .4); },
+    strong(k) { k.sound("chord", [0, 7, 12], .1, .03); k.say(342, 236, "STRONG!", "#ffb09a", 18); k.ring(260, SOIL - 30, 110, "#ff8a70", 6, .4); },
     whole(k) { k.sound("chord", [0, 4, 7, 12, 16, 19], .12, .07); k.flash("#fff2c0", .4); k.shake(12); k.buzz(40, 40, 80); },
     keep(k, e) { k.sound("chord", [3, 5, 7, 10, 12, 15].slice(0, 2 + e.n), .1, .06); k.sound("swish", .8); for (let i = 0; i < 4; i++) k.burst(210 + i * 50, SOIL - 20, "#ffe27a", { n: 9, speed: 240, size: 4.5, pull: 500, life: .8 }); k.shake(5); k.buzz(20, 30, 20); },
     filled(k) { k.sound("chord", [7, 10, 12, 15, 19], .11, .07); k.flash("#fff2c0", .3); for (let x = 40; x < 400; x += 80) k.burst(x, 106, "#ffe27a", { n: 10, speed: 220, size: 4, pull: 400, life: .9 }); k.buzz(30, 40, 50); },
@@ -371,8 +372,8 @@ function board(g, s) {
     if (full) { const n = rootsFor(s.got + pot, s.goal); let next = s.goal; for (let k = 0; k <= n; k++) next *= MORE; box(g, 22, 100, Math.max(13, 356 * clamp((s.got + pot - next / MORE) / (next - next / MORE), 0, 1)), 13, 6.5, "#ff8fb0"); text(g, "+" + (n + 1) + (n ? " roots at " : " root at ") + fmt(next), 378, 126, 14, "#ffc0d0", "right", 800); } else text(g, fmt(s.goal) + " kg", 378, 126, 14, "#ffffffc0", "right", 800);
   } else { const h = heave(s.thing); text(g, s.thing.end ? ["PULL!", "EASE OFF...", "HE PULLS BACK!"][h] : "Somebody has hold of the other end", 200, 110, s.thing.end ? 22 : 16, ["#cfe8ff", "#ffd060", "#ff8a70"][h], "center", 900); }
   if (show > 0) { const w = 1 + .28 * Math.sin(clamp((now - s.popAt) / .3, 0, 1) * Math.PI); g.save(); g.translate(200, 146); const size = Math.min(56, 34 + s.line.length * 5); g.scale(w, w); text(g, fmt(show), 2, 3, size, "#0008", "center", 900); text(g, fmt(show), 0, 0, size, "#fff6d0", "center", 900); g.restore(); }
-  const b = s.big, age = b ? now - b.at : 9;
-  if (age < 1.05) { const p = age < .1 ? .6 + age * 5 : age < .18 ? 1.1 - (age - .1) : 1; g.save(); g.globalAlpha = age > .8 ? (1.05 - age) / .25 : 1; g.translate(200, 192); g.scale(p, p); g.font = "900 " + b.size + "px ui-rounded, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 7; g.strokeStyle = "#0c0820e0"; const wide = g.measureText(b.str).width; if (wide > 370) g.scale(370 / wide, 370 / wide); g.strokeText(b.str, 0, 0); g.fillStyle = b.color; g.fillText(b.str, 0, 0); g.restore(); }
+  const b = s.big, age = b ? (now - b.at) * (b.sub ? .6 : 1) : 9;
+  if (age < 1.05) { const p = age < .1 ? .6 + age * 5 : age < .18 ? 1.1 - (age - .1) : 1; g.save(); g.globalAlpha = age > .8 ? (1.05 - age) / .25 : 1; g.translate(200, 192); g.scale(p, p); g.font = "900 " + b.size + "px ui-rounded, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 7; g.strokeStyle = "#0c0820e0"; const wide = g.measureText(b.str).width; if (wide > 370) g.scale(370 / wide, 370 / wide); g.strokeText(b.str, 0, 0); g.fillStyle = b.color; g.fillText(b.str, 0, 0); if (b.sub) { g.lineWidth = 5; g.font = "800 16px ui-rounded, system-ui, sans-serif"; g.strokeText(b.sub, 0, 25); g.fillStyle = "#ffe9a0"; g.fillText(b.sub, 0, 25); } g.restore(); }
 }
 function button(g, s) {
   if (!s.pot || !s.goal || s.done || s.over || s.home > 0) return; const full = s.got + s.pot >= s.goal, beat = .5 + .5 * Math.sin(s.real * 8), { x, y, w, h } = KEEP, on = s.onKeep ? .94 : full ? 1 + beat * .03 : 1;
