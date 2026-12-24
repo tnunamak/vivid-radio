@@ -2,7 +2,8 @@
 //   node shots.mjs record|sheet|art|cost [game ...]
 //   node shots.mjs film game [event or seconds] [skill] [step]
 // record   keeps a match for the title screen.   sheet   five moments of it.   art   its cover.
-// film     fifteen frames in a row from just before an event, such as the first "star".
+// film     fifteen frames in a row from just before an event, such as the first "star", or
+//          the last ones of a match that was over by then.
 // cost     how much work one frame is to draw next to the others, before a phone finds out.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -17,10 +18,10 @@ async function shoot(id) {
     const tape = JSON.parse(await readFile(here("demos/" + id + ".json"))), [game] = await load([id]), art = mode === "art";
     return { tape, at: (art ? [game.cover ?? .7] : [.04, .2, .42, .64, .86]).map(p => p * tape.ticks), wide: art ? 400 : 300, tall: art ? 547 : 760, above: art ? game.crop ?? 106 : 0, across: 5 };
   }
-  const [, what = "0", skill = "1", step = ".12"] = some, [game] = await load(ids), heard = [], session = play(game, { seed: 3, skill: +skill, seconds: 80, each: (q, list) => { for (const e of list) heard.push([e.kind, q.s.tick]); } });
+  const [, what = "0", skill = "1", step = ".12"] = some, [game] = await load(ids), heard = [], who = game.players?.planner, session = play(game, { seed: 3, skill: +skill, ...(who && { hand: game.hand?.(who) ?? null, pick: who.pick ?? null }), seconds: game.ladder ? 900 : 80, each: (q, list) => { for (const e of list) heard.push([e.kind, q.s.tick]); } });
   const named = heard.filter(([kind]) => kind === what), from = Number.isFinite(+what) ? +what * 120 : named[named.length >> 1]?.[1] - 36;
   if (!(from >= 0) && !named.length) throw new Error("It has " + [...new Set(heard.map(([kind]) => kind))].join(", ") + ".");
-  return { tape: session.record(), at: Array.from({ length: 15 }, (_, n) => Math.max(0, from) + n * step * 120), wide: 300, tall: 760, above: 0, across: 5 };
+  return { tape: session.record(), at: Array.from({ length: 15 }, (_, n) => Math.max(0, Math.min(from, session.s.tick - 15 * step * 120)) + n * step * 120), wide: 300, tall: 760, above: 0, across: 5 };
 }
 
 if (mode === "record") {
@@ -32,7 +33,7 @@ if (mode === "record") {
     await writeFile(here("demos/" + game.id + ".json"), JSON.stringify(best.record)); console.log(game.id, best.record.score, best.record.ticks / 120 | 0, "s");
   }
 } else {
-  const { chromium } = createRequire(import.meta.url)("playwright-core"), out = mode === "art" ? here("art/").pathname : process.env.HOME + "/.tmp/lab-shots/"; await mkdir(out, { recursive: true });
+  const { chromium } = createRequire(import.meta.url)("playwright-core"), out = mode === "art" ? here("art/").pathname : (process.env.SHOTS || process.env.HOME + "/.tmp/lab-shots") + "/"; await mkdir(out, { recursive: true });
   const lab = createLab({ data: out }); await new Promise(r => lab.listen(0, "127.0.0.1", r));
   const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   try {
