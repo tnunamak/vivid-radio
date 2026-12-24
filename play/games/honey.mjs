@@ -2,13 +2,14 @@
 // hangs, necks into pearls, and falls as drops a little over one and a half times as wide as
 // the rope was there. Hungry things below want the drop that fits, so one pull that slows and
 // quickens over the right heads can feed every one of them, and that is what pays.
+import { Math } from "../kit/maths.mjs";
 import { TAU, clamp, mix, tenth } from "../kit/run.mjs";
 import { disc, eyes, glow, line, ring, sky, text } from "../kit/ink.mjs";
 
 // Honey leaves the finger at a steady rate, so width follows speed: area times speed is POUR.
 const POUR = 62000, THIN = 10, FAT = 38, CAP = 520000, FLOOR = 744, TOP = 104, FALL = 1000, LONG = 3, REACH = 9;
 const widthAt = v => clamp(Math.sqrt(4 * POUR / (Math.PI * Math.max(1, v))), THIN, FAT);
-const across = vol => Math.cbrt(6 * vol / Math.PI), volume = d => Math.PI * d ** 3 / 6;
+const across = vol => Math.cbrt(6 * vol / Math.PI), volume = d => Math.PI * Math.pow(d, 3) / 6;
 // The four sizes of mouth, and who has them.
 const KINDS = [{ d: 22, body: 28, color: "#ff9ac1", dark: "#b0487a" }, { d: 32, body: 34, color: "#7fe3b0", dark: "#2f8f74" }, { d: 44, body: 43, color: "#9db1ff", dark: "#4a57b5" }, { d: 58, body: 56, color: "#e2a6ff", dark: "#7b45a8" }];
 
@@ -342,7 +343,7 @@ function backdrop(g, s) {
 // When everyone has eaten, the whole meadow flowers at once under a turning sun.
 function bloom(g, s) {
   const t = s.t - s.feastAt; if (t > 2.2 || t < 0) return;
-  const fade = clamp((2.2 - t) / .8, 0, 1), open = 1 - (1 - clamp(t / .5, 0, 1)) ** 3;
+  const fade = clamp((2.2 - t) / .8, 0, 1), open = 1 - Math.pow((1 - clamp(t / .5, 0, 1)), 3);
   g.save(); g.globalCompositeOperation = "lighter"; g.globalAlpha = .16 * fade; g.fillStyle = "#ffc43d";
   for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + t * .25; g.beginPath(); g.moveTo(200, 330); g.arc(200, 330, 560 * open, a, a + .22); g.closePath(); g.fill(); }
   g.restore();

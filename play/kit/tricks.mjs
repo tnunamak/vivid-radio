@@ -1,5 +1,6 @@
 // Hands that never look at the screen. A game one of these can win is broken, whatever a
 // good player scores in it, because sooner or later a person's thumb finds the same trick.
+import { Math } from "./maths.mjs";
 import { TAU } from "./run.mjs";
 const sway = p => { p %= 1; return p < .5 ? p * 2 : 2 - p * 2; };
 const mash = (on, off) => (s, m) => ({ down: m.n % (on + off) < on, x: 200, y: 500 });

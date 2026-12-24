@@ -4,6 +4,7 @@
 // wound out in circles. Haul at the wrong thing and you watch it redden, split and break.
 // Pull one out whole and it slithers up out of the earth, the clods fly, something grows in
 // the hole, and the sleepers below turn over.
+import { Math } from "../kit/maths.mjs";
 import { TAU, clamp, tenth } from "../kit/run.mjs";
 import { disc, eyes, glow, line, ring, sky, text } from "../kit/ink.mjs";
 
@@ -75,15 +76,18 @@ function lose(s, bed, why) {
   if (s.hearts <= 0) s.end(why);
 }
 
+// A bud pays once, a flower twice and a seed clock three times, so every weed asks whether to
+// take it now or trust yourself to be back in time.
+const PALE = .42, CLOCK = .7, pays = w => w.ripe < PALE ? 1 : w.ripe < CLOCK ? 2 : 3;
 function win(s, w) {
   const long = cm(w.list); s.streak++;
-  const mult = 1 + Math.min(4, s.streak - 1) * .25, gain = Math.round((long * 2 + 10) * mult);
+  const mult = 1 + Math.min(4, s.streak - 1) * .25, times = pays(w), gain = Math.round((long * 2 + 10) * mult * times);
   s.score += gain; s.stop = .08;
   for (const j of w.list) j.free = true;
   leave(s, w, true, gain); s.wait[w.slot] = s.t + 1.5; s.wake = s.t;
   s.blooms.push({ x: Math.round(w.x + s.r.in(-26, 26)), kind: w.kind, t: s.t, size: tenth(.75 + Math.min(.9, long / 110)) });
   if (s.blooms.length > 14) s.blooms.shift();
-  s.emit("whole", { x: w.x, y: SOIL, long, gain, streak: s.streak });
+  s.emit("whole", { x: w.x, y: SOIL, long, gain, times, streak: s.streak });
 }
 function freed(s, w, j, hearty) {
   j.free = true; j.strain = 0; j.load = 0; s.pops++; s.chain = s.t - s.lastPop < 1.1 ? s.chain + 1 : 1; s.lastPop = s.t; s.stop = .035; s.learned[w.kind] = true;
@@ -159,7 +163,7 @@ function snap(s, w, j) {
 }
 
 export default {
-  id: "root", name: "Whole Root", how: "Take a weed. Each kind wants a different hand.", tip: "A half-worked root stays loose while you go and save another.", tint: "#123528",
+  id: "root", name: "Whole Root", how: "Pull weeds out whole. A riper weed pays more, until it seeds.", tip: "Work a root loose, leave it, and come back when its flower pays double.", tint: "#123528",
   music: { root: -5, bpm: 76 }, bloom: .62, cover: .5, demo: 1, unseen: ["k", "flights", "made", "ax", "ay", "blooms", "learned", "fx0", "fy0", "vx", "vy", "head", "side", "turnX", "clicked"],
   tune: { work: [.55, .2, 1.5], creep: [.07, 0, .5], ripen: [1.3, .4, 2.5], wind: [.17, .06, .4] },
   begin(s) {
@@ -218,7 +222,7 @@ export default {
       k.sound("gulp", 1); k.sound("thud", 1); k.sound("chord", [3, 5, 7, 10, 12, 15], .1, .07); k.shake(10 + Math.min(5, e.long / 20)); k.flash("#d8ffb8", .14);
       for (let i = 0; i < 2; i++) k.ring(e.x, e.y, 50 + i * 50, ["#f4ffd0", "#9dffb0"][i], 5 - i * 2, .3 + i * .12);
       k.burst(e.x, e.y, "#6e4a2c", { n: 34, speed: 420, size: 9, dir: -Math.PI / 2, wide: 2.3, pull: 800, life: 1 }); k.burst(e.x, e.y, "#d9ff9a", { n: 10 + Math.min(20, e.long / 3), speed: 330, size: 4, life: .9 });
-      k.say(200, 140, e.long + " cm", "#f4ffd6", 30 + Math.min(14, e.long / 8)); k.say(200, 176, "+" + e.gain, "#ffe68a", 20); k.buzz(30, 40, 60);
+      k.say(200, 140, e.long + " cm", "#f4ffd6", 30 + Math.min(14, e.long / 8)); k.say(200, 180, (e.times > 1 ? "×" + e.times + "  " : "") + "+" + e.gain, "#ffe68a", 18 + e.times * 5); if (e.times > 2) k.sound("chord", [15, 17, 19], .08, .05); k.buzz(30, 40, 60);
     },
     seed(k, e) { k.sound("swish", 1); for (let i = 0; i < 4; i++) k.burst(e.x + (e.to - e.x) * i / 3, e.y - 14 * Math.sin(i), "#f4f0ff", { n: 12, speed: 90, size: 3.5, life: 1.1 }); },
     torn(k, e) { k.sound("bad"); k.sound("thud", 1); k.shake(14); k.flash("#ff2f6a", .28); k.burst(e.x, e.y, "#ff8fc0", { n: 22, speed: 220, size: 6, pull: 240, life: 1.1 }); k.buzz(90); },
@@ -247,7 +251,7 @@ export default {
     }
     return list;
   },
-  worth: s => s.hearts * 45 + s.weeds.reduce((sum, w) => sum + w.list.reduce((n, j) => n + j.len / 5 * (j.free ? 1.3 : .9 * j.loose / j.grip) - j.strain * 9, 0) - w.ripe ** 3 * 34, 0) - s.stumps.length * 12 + (s.over ? 60 : 0),
+  worth: s => s.hearts * 45 + s.weeds.reduce((sum, w) => sum + w.list.reduce((n, j) => n + j.len / 5 * (j.free ? 1.3 : .9 * j.loose / j.grip) - j.strain * 9, 0) - Math.pow(w.ripe, 3) * 34, 0) - s.stumps.length * 12 + (s.over ? 60 : 0),
   tricks: {
     "rock in place": (s, m) => ({ down: m.n % 400 > 8, x: SLOTS[Math.floor(m.n / 400) % 3] + (m.n % 400 < 24 ? 0 : 34 * Math.sin(m.n / 9)), y: m.n % 400 < 24 ? 420 : 320 }),
     "rock gently": (s, m) => ({ down: m.n % 600 > 8, x: SLOTS[Math.floor(m.n / 600) % 3] + (m.n % 600 < 24 ? 0 : 20 * Math.sin(m.n / 8)), y: m.n % 600 < 24 ? 420 : 345 }),
@@ -297,7 +301,7 @@ function along(f, n, a) {
 }
 function extraction(g, s, f) {
   const age = s.t - f.t, life = f.whole ? 1.8 : .7; if (age > life || !f.list.length) return;
-  const up = f.whole ? drawnOut(f, s.t) : f.long * Math.min(1, age / .25), squash = Math.min(1, 165 / f.long), toss = f.whole ? clamp((age - SLITHER) / .4, 0, 1) : 0, rise = 1 - (1 - toss) ** 3, lean = (200 - f.x) / 200 || .2;
+  const up = f.whole ? drawnOut(f, s.t) : f.long * Math.min(1, age / .25), squash = Math.min(1, 165 / f.long), toss = f.whole ? clamp((age - SLITHER) / .4, 0, 1) : 0, rise = 1 - Math.pow(1 - toss, 3), lean = (200 - f.x) / 200 || .2;
   const where = (n, a) => {
     if (a > up) return along(f, n, a - up);
     // Above ground it whips like an eel.
@@ -349,7 +353,7 @@ function hole(g, s, f) {
 // Where a weed came out clean, something better grows, and stays for the rest of the night.
 function bloom(g, s, b) {
   const grow = clamp((s.t - b.t - .7) / 1.6, 0, 1); if (!grow) return;
-  const k = b.size * (1 - (1 - grow) ** 3), sway = Math.sin(s.real * 1.2 + b.x) * 2.5 * k, x = b.x, y = SOIL - 1;
+  const k = b.size * (1 - Math.pow(1 - grow, 3)), sway = Math.sin(s.real * 1.2 + b.x) * 2.5 * k, x = b.x, y = SOIL - 1;
   if (b.kind === "sprig") { for (const [dx, h, r] of [[-9, 14, 7], [4, 24, 10], [15, 10, 5]]) { line(g, [{ x: x + dx * k, y }, { x: x + dx * k + sway * .3, y: y - h * k }], "#bfe9ff", 2.5 * k); glow(g, x + dx * k, y - h * k, r * 3 * k, "#6fe8ff", .6); g.beginPath(); g.ellipse(x + dx * k + sway * .3, y - h * k, r * k, r * .65 * k, 0, Math.PI, TAU); g.fillStyle = "#8ff0ff"; g.fill(); } }
   else if (b.kind === "tap") { for (let i = -3; i <= 3; i++) { const h = (46 - Math.abs(i) * 7) * k; curve(g, { x, y }, { x: x + i * 11 * k + sway, y: y - h }, -i * .05, "#4fd08a", 3 * k); for (let n = 1; n < 4; n++) leaf(g, x + (i * 11 * k + sway) * n / 4, y - h * n / 4, -Math.PI / 2 + i * .7, 9 * k, "#4fd08a"); } }
   else if (b.kind === "fork") { for (const [dx, h] of [[-13, 36], [2, 52], [16, 30]]) { curve(g, { x, y }, { x: x + dx * k + sway, y: y - h * k }, dx * .012, "#4a9a6a", 2.4); const bx = x + dx * k + sway, by = y - h * k; glow(g, bx, by + 3, 20 * k, "#8f8fff", .7); g.beginPath(); g.moveTo(bx - 7 * k, by + 10 * k); g.quadraticCurveTo(bx - 6 * k, by - 5 * k, bx, by - 3 * k); g.quadraticCurveTo(bx + 6 * k, by - 5 * k, bx + 7 * k, by + 10 * k); g.closePath(); g.fillStyle = "#aab4ff"; g.fill(); } }
@@ -476,11 +480,11 @@ function paint(g, s, input) {
     // Each kind shows what it is above ground too.
     if (q.kind === "screw") { g.beginPath(); for (let i = 0; i <= 26; i++) { const a = i / 26 * 2.4 * TAU, d = 3 + i * .55; g.lineTo(tx + Math.cos(a * q.curl) * d, ty - 4 + Math.sin(a * q.curl) * d * .8); } g.strokeStyle = "#b9f08a"; g.lineWidth = 2.5; g.stroke(); }
     if (q.kind === "sprig") for (let i = 0; i < 9; i++) { const a = -Math.PI / 2 + (i - 4) * .36 + Math.sin(t * 3 + i + q.id) * .06, ex = tx + Math.cos(a) * 25, ey = ty + Math.sin(a) * 25; line(g, [{ x: tx, y: ty }, { x: ex, y: ey }], "#dfffd099", 1.2); disc(g, ex, ey, 2, "#f4ffe8"); }
-    if (r < .42) { disc(g, hx, ty, 6 + r * 6, "#86d86e"); disc(g, hx, ty - 3, 3, "#ffe36a"); }
-    else if (r < .7) { glow(g, hx, ty, 24, "#ffd23a", .5); for (let i = 0; i < 10; i++) leaf(g, hx, ty, i / 10 * TAU, 13, "#ffd447"); disc(g, hx, ty, 5, "#ff9a2a"); }
+    if (r < PALE) { disc(g, hx, ty, 6 + r * 6, "#86d86e"); disc(g, hx, ty - 3, 3, "#ffe36a"); }
+    else if (r < CLOCK) { glow(g, hx, ty, 24, "#ffd23a", .5); for (let i = 0; i < 10; i++) leaf(g, hx, ty, i / 10 * TAU, 13, "#ffd447"); disc(g, hx, ty, 5, "#ff9a2a"); }
     else { const pr = 11 + (r - .7) * 26; glow(g, hx, ty, pr * 2.4, r > .85 ? "#ff8a8a" : "#e8e4ff", .5); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU + i % 2 * .2, x = hx + Math.cos(a) * pr, y = ty + Math.sin(a) * pr; line(g, [{ x: hx, y: ty }, { x, y }], "#ffffff88", 1); disc(g, x, y, 2.2, "#ffffff"); } disc(g, hx, ty, 4, "#b9a8d8"); }
     // How long it has before it seeds.
-    if (r > .42) { g.beginPath(); g.arc(hx, ty, 24, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - r)); g.strokeStyle = r > .8 ? "#ff6a6a" : "#ffffff77"; g.lineWidth = 2.5; g.stroke(); }
+    if (r > PALE) { const n = pays(q), y = ty - 44 - 5 * Math.abs(Math.sin(t * (n * 2))); text(g, "×" + n, hx + 1, y + 2, 14 + n * 4, "#000a"); text(g, "×" + n, hx, y, 14 + n * 4, n > 2 ? "#ffffff" : "#ffd447"); g.beginPath(); g.arc(hx, ty, 24, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - r)); g.strokeStyle = r > .8 ? "#ff6a6a" : "#ffffff77"; g.lineWidth = 2.5; g.stroke(); }
   }
 
   // What you have just pulled out. The night holds its breath while a whole one comes up.

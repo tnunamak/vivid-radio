@@ -3,6 +3,7 @@
 // cut is hardly ever down the middle, and the best one leaves every single child gloating.
 // The surprise is in the children: a birthday girl who has to win, a baby who wants the
 // littlest, twins who only watch each other, a sneeze that spins the whole table.
+import { Math } from "../kit/maths.mjs";
 import { clamp, mix, tenth, TAU } from "../kit/run.mjs";
 import { disc, glow, ring, sky } from "../kit/ink.mjs";
 
@@ -209,7 +210,8 @@ function judge(s) {
     s.score += gain; if (best) { s.golden++; if (s.hearts < s.most && s.golden % 3 === 0) { s.hearts++; s.emit("heal"); } }
     s.best = best; s.emit(best ? "gloat" : "happy", { gain });
   } else {
-    s.streak = 0; s.best = false; s.hearts--; s.stop = .12; s.score += base; s.emit("tears", { who: m.map((v, i) => v < s.pass ? i : -1).filter(i => i >= 0), n: s.kids.length, gain: base });
+    // The first two parties are for learning whose face means what.
+    const spared = s.round <= 2; s.streak = 0; s.best = false; if (!spared) s.hearts--; s.stop = .12; s.score += base; s.emit("tears", { who: m.map((v, i) => v < s.pass ? i : -1).filter(i => i >= 0), n: s.kids.length, gain: base, spared });
   }
 }
 
@@ -248,7 +250,7 @@ export default {
           }
         }
       }
-    } else if (s.clock > (s.best ? 2.4 : 2)) {
+    } else if (s.clock > (s.best ? 1.8 : 1.6) || (i.pressed && s.clock > .55)) { // A tap hurries the next cake in.
       if (s.hearts <= 0) s.end("The party ended in tears."); else party(s);
     }
     // Faces.
@@ -367,7 +369,7 @@ export default {
       for (const c of HUES) k.burst(200, 432, c, { n: 24, speed: 420, size: 6, life: 1, pull: 300 });
       k.say(200, 214, "NOBODY CRIES!", "#fff3a8", 21); k.say(200, 250, "+" + e.gain, "#ffffff", 32);
     },
-    tears(k, e) { k.sound("bad"); k.sound("gulp", .1); k.shake(11); k.flash("#4a7dff", .18); for (const i of e.who) { const [x, y] = SEATS[e.n][i]; k.burst(x, y, "#9fdcff", { n: 26, speed: 260, size: 5, pull: 500, life: .9 }); k.ring(x, y, 90, "#9fdcff", 5, .5); } if (e.gain) k.say(200, 232, "+" + e.gain, "#cfeaff", 22); k.buzz(80); },
+    tears(k, e) { k.sound("bad"); k.sound("gulp", .1); k.shake(11); k.flash("#4a7dff", .18); for (const i of e.who) { const [x, y] = SEATS[e.n][i]; k.burst(x, y, "#9fdcff", { n: 26, speed: 260, size: 5, pull: 500, life: .9 }); k.ring(x, y, 90, "#9fdcff", 5, .5); } if (e.gain) k.say(200, 232, "+" + e.gain, "#cfeaff", 22); if (e.spared) k.say(200, 262, "they forgive you", "#ffd7ee", 18); k.buzz(80); },
     heal(k) { k.say(200, 200, "♥", "#ff8fa3", 36); k.sound("chord", [7, 11, 14], .08, .09); },
   },
   // A straight line across the table. A person slides the knife about and watches the faces

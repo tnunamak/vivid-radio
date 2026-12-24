@@ -1,5 +1,6 @@
 // A duel in one thumb. The arrow says which way, the ring says when. Answer enough
 // blows cleanly and the guard breaks; then it is your turn.
+import { Math } from "../kit/maths.mjs";
 import { clamp, TAU, mix } from "../kit/run.mjs";
 import { sky, glow, disc, ring, line, eyes } from "../kit/ink.mjs";
 export const CLEAN = .075, FAIR = .17;

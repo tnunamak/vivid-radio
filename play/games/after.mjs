@@ -1,6 +1,7 @@
 // The pavement shuffle, made into a sport. Everyone coming your way reads which way you are
 // stepping and politely goes the other way, until they are close enough to have made up their
 // mind. So a slow lean moves the crowd and a quick step moves you, and the game is in the order.
+import { Math } from "../kit/maths.mjs";
 import { clamp, mix, tenth, TAU } from "../kit/run.mjs";
 import { disc, glow, ring, eyes, text } from "../kit/ink.mjs";
 
@@ -68,7 +69,7 @@ function spill(s, x, d, n) {
 }
 
 export default {
-  id: "after", name: "After You", how: "Slide sideways. They watch your step and go the other way.", tip: "A slow lean moves the whole street. A quick step moves only you.", tint: "#7a3b2e",
+  id: "after", taught: true, name: "After You", how: "Slide sideways. They watch your step and go the other way.", tip: "A slow lean moves the whole street. A quick step moves only you.", tint: "#7a3b2e",
   music: { root: 2, bpm: 104 }, bloom: .12, cover: .6, demo: 1, unseen: ["k"],
   tune: { look: [300, 200, 380], commit: [90, 50, 150], drift: [82, 40, 130], walk: [108, 70, 160] },
   begin(s) {

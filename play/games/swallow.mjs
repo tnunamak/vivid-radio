@@ -3,6 +3,7 @@
 // pulls back and yesterday's giants are snacks. Caught from the side, you are only chewed.
 // Skip a size and everything you are given from then on is worth more, until something chews
 // you. So a strong player is always carrying something to lose, under a tide that keeps rising.
+import { Math } from "../kit/maths.mjs";
 import { TAU, clamp, mix, tenth } from "../kit/run.mjs";
 import { disc, glow, line, ring, sky, text } from "../kit/ink.mjs";
 
@@ -20,7 +21,8 @@ const wrap = a => a - TAU * Math.floor((a + Math.PI) / TAU);
 const turn = (from, to, most) => from + clamp(wrap(to - from), -most, most);
 // The longer you last, the faster your light goes and the harder they charge.
 const tide = s => s.k.tide * Math.max(0, s.t - 45) / 90;
-const radius = (s, tier) => R * G ** (tier - s.me);
+const away = q => q.x < -10 || q.x > 410 || q.y < 92 || q.y > 770; // off the edge of the screen
+const radius = (s, tier) => R * Math.pow(G, tier - s.me);
 const skin = (s, tier) => SKINS[(tier + s.sea * 2) % SKINS.length];
 
 // Is a mouth and my own nose pointing at each other?
@@ -51,11 +53,11 @@ function shift(s, dx, dy) {
 }
 // Down it goes. You are that creature now, where it was, facing as it faced.
 function swallow(s, c) {
-  const jump = c.tier - s.me, scale = G ** -jump, from = { x: c.x, y: c.y }, off = Math.abs(wrap(s.h - c.h - Math.PI));
+  const jump = c.tier - s.me, scale = Math.pow(G, -jump), from = { x: c.x, y: c.y }, off = Math.abs(wrap(s.h - c.h - Math.PI));
   s.cs = s.cs.filter(q => q !== c);
   shift(s, -from.x, -from.y);
   for (const q of s.cs) { q.x *= scale; q.y *= scale; if (q.tier > c.tier && q.state !== "swim") { q.state = "rest"; q.at = 0; } }
-  s.me = c.tier; s.h = c.h; s.was = { x: from.x, y: from.y, jump, z: G ** jump, tier: s.me - jump }; s.sw = 0; s.safe = 2; s.glow = 1; s.bites = 0;
+  s.me = c.tier; s.h = c.h; s.was = { x: from.x, y: from.y, jump, z: Math.pow(G, jump), tier: s.me - jump }; s.sw = 0; s.safe = 2; s.glow = 1; s.bites = 0;
   // Everything too small to see any more is let go.
   s.cs = s.cs.filter(q => q.tier >= s.me - 2);
   // A skip raises the stake first, so the skip itself is already worth the new number.
@@ -67,7 +69,7 @@ function swallow(s, c) {
   s.emit("gulp", { x: HOME.x + from.x, y: HOME.y + from.y, gain, jump, straight, dare: s.dare, me: s.me, sea: s.sea, name: NAMES[s.me] });
 }
 function moonrise(s) {
-  s.sea++; const gain = 150 * s.sea * s.dare; s.score += gain; s.me = 0; s.cs = []; s.moon = null; s.glow = 1; s.safe = 1.5; s.sw = 0; s.was = { x: 0, y: 0, jump: 2, z: G ** 3, moon: true };
+  s.sea++; const gain = 150 * s.sea * s.dare; s.score += gain; s.me = 0; s.cs = []; s.moon = null; s.glow = 1; s.safe = 1.5; s.sw = 0; s.was = { x: 0, y: 0, jump: 2, z: Math.pow(G, 3), moon: true };
   if (s.hearts < s.most) s.hearts++;
   born(s, 1, 250, -Math.PI / 2, Math.PI / 2);
   s.stop = .3; s.rate = .25; s.emit("moon", { gain, sea: s.sea });
@@ -272,16 +274,16 @@ export default {
     }
     g.globalAlpha = 1;
     // The pull back: everything shrinks toward you.
-    const p = clamp(s.sw / PULL, 0, 1), ease = p < .3 ? 0 : 1 - (1 - (p - .3) / .7) ** 3, was = s.was;
+    const p = clamp(s.sw / PULL, 0, 1), ease = p < .3 ? 0 : 1 - Math.pow(1 - (p - .3) / .7, 3), was = s.was;
     // The camera leans in for the meal, then lets go of everything.
-    const punch = was && !was.moon ? 1 + .55 * Math.sin(clamp(s.sw / .66, 0, 1) * Math.PI) : 1, z = (was ? Math.exp(Math.log(was.z) * (1 - ease)) : 1) * punch, glide = was ? (1 - clamp(s.sw / .34, 0, 1)) ** 2 : 0;
+    const punch = was && !was.moon ? 1 + .55 * Math.sin(clamp(s.sw / .66, 0, 1) * Math.PI) : 1, z = (was ? Math.exp(Math.log(was.z) * (1 - ease)) : 1) * punch, glide = was ? Math.pow((1 - clamp(s.sw / .34, 0, 1)), 2) : 0;
     g.save(); g.translate(HOME.x + (was?.x ?? 0) * glide, HOME.y + (was?.y ?? 0) * glide); g.scale(z, z); g.translate(-HOME.x, -HOME.y);
     if (s.moon) {
       const m = at(s, s.moon);
       glow(g, m.x, m.y, 270, "#9fc4ff", .42); glow(g, m.x, m.y, 150, "#fff0c0", .55);
       const disc0 = g.createRadialGradient(m.x - 22, m.y - 24, 8, m.x, m.y, 92); disc0.addColorStop(0, "#fffdf0"); disc0.addColorStop(.7, "#f3e3ac"); disc0.addColorStop(1, "#c9b97e");
       // The moon lies on the water in slices that never hold still.
-      for (let i = -10; i <= 10; i++) { const y = i * 9, half = Math.sqrt(Math.max(0, 1 - (y / 94) ** 2)) * 104 * (1 + .14 * Math.sin(i * 2.3 + s.real * 3.1)), wob = Math.sin(s.real * 2.6 + i * .9) * (3 + Math.abs(i) * 1.2); if (half < 4) continue; g.fillStyle = disc0; g.save(); g.translate(wob, 0); g.beginPath(); g.ellipse(m.x, m.y + y, half, 3.9, 0, 0, TAU); g.fill(); g.restore(); }
+      for (let i = -10; i <= 10; i++) { const y = i * 9, half = Math.sqrt(Math.max(0, 1 - Math.pow(y / 94, 2))) * 104 * (1 + .14 * Math.sin(i * 2.3 + s.real * 3.1)), wob = Math.sin(s.real * 2.6 + i * .9) * (3 + Math.abs(i) * 1.2); if (half < 4) continue; g.fillStyle = disc0; g.save(); g.translate(wob, 0); g.beginPath(); g.ellipse(m.x, m.y + y, half, 3.9, 0, 0, TAU); g.fill(); g.restore(); }
       g.globalAlpha = .34; for (const [x, y, q] of [[-30, -22, 17], [26, 14, 23], [-12, 40, 11], [34, -36, 9]]) disc(g, m.x + x + Math.sin(s.real * 2.6 + y / 10) * 5, m.y + y, q, "#a8925a"); g.globalAlpha = 1;
       for (let i = 0; i < 3; i++) { const q = (s.real * .4 + i / 3) % 1; g.globalAlpha = (1 - q) * .55; g.beginPath(); g.ellipse(m.x, m.y, 100 + q * 100, 100 + q * 100, 0, 0, TAU); g.strokeStyle = "#ffeeb8"; g.lineWidth = 2; g.stroke(); } g.globalAlpha = 1;
     }
@@ -329,13 +331,14 @@ export default {
     }
     // The prize rides on the giant: what a skip would make everything worth.
     if (s.sw > PULL) for (const c of hunters) if (c.tier - s.me > 1) {
-      const q = at(s, c), x = clamp(q.x, 34, 366), y = clamp(q.y - radius(s, c.tier) - 16, 112, 730), beat = 1 + .08 * Math.sin(s.real * 5);
+      const q = at(s, c); if (away(q)) continue;
+      const x = clamp(q.x, 34, 366), y = clamp(q.y - radius(s, c.tier) - 16, 112, 730), beat = 1 + .08 * Math.sin(s.real * 5);
       glow(g, x, y, 30 * beat, "#ffc21f", .75); text(g, "×" + (s.dare + 1), x + 1, y + 2, 25 * beat, "#000a"); text(g, "×" + (s.dare + 1), x, y, 25 * beat, "#ffe27a");
     }
     g.restore();
     // The moon swallows the whole sea: it closes round you as a ring of light and draws shut.
     if (was?.moon && s.sw < 1.5) {
-      const q = clamp(s.sw / 1.5, 0, 1), big = 520 * (1 - q) ** 2 + 24, fade = 1 - q ** 3;
+      const q = clamp(s.sw / 1.5, 0, 1), big = 520 * Math.pow(1 - q, 2) + 24, fade = 1 - Math.pow(q, 3);
       const hole = g.createRadialGradient(HOME.x, HOME.y, big * .55, HOME.x, HOME.y, big + 90);
       hole.addColorStop(0, "rgba(255,246,200,0)"); hole.addColorStop(.35, "rgba(255,240,180," + .95 * fade + ")"); hole.addColorStop(.6, "rgba(190,170,110," + .6 * fade + ")"); hole.addColorStop(1, "rgba(2,6,20," + .92 * fade + ")");
       g.fillStyle = hole; g.fillRect(-60, -60, 520, 880);
@@ -351,7 +354,7 @@ export default {
     // What is coming from off the edge of the screen.
     const marks = hunters.map(c => ({ ...at(s, c), big: c.tier - s.me > 1, giant: c.tier - s.me > 1, col: c.tier - s.me > 1 ? "#ffd23c" : skin(s, c.tier)[1] })).concat(s.moon ? [{ ...at(s, s.moon), big: true, col: "#fff1c0" }] : []);
     for (const q of marks) {
-      if (q.x > -10 && q.x < 410 && q.y > 92 && q.y < 770) continue;
+      if (!away(q)) continue;
       const x = clamp(q.x, 13, 387), y = clamp(q.y, 104, 746), a = Math.atan2(q.y - y, q.x - x), size = q.big ? 11 : 6;
       glow(g, x, y, size * 3, q.col, .7); g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(size, 0); g.lineTo(-size * .7, -size * .8); g.lineTo(-size * .7, size * .8); g.closePath(); g.fillStyle = q.col; g.fill(); g.restore();
       if (q.giant) { const lx = clamp(x - Math.cos(a) * 26, 22, 378), ly = clamp(y - Math.sin(a) * 26, 108, 736); text(g, "×" + (s.dare + 1), lx, ly, 17, "#ffe27a"); }

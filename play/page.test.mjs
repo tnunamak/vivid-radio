@@ -19,6 +19,15 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
   const data = await mkdtemp(join(tmpdir(), "lab-page-")), lab = createLab({ data }); await new Promise(r => lab.listen(0, "127.0.0.1", r));
   const browser = await chromium.launch({ executablePath: browserAt }), url = "http://127.0.0.1:" + lab.address().port + "/";
   t.after(async () => { await browser.close(); lab.close(); await rm(data, { recursive: true }); });
+  await t.test("every demo ends the same here as with no browser", async () => {
+    const page = await browser.newPage(); await page.goto(url);
+    for (const game of games) {
+      const demo = JSON.parse(await readFile(new URL("demos/" + game.id + ".json", import.meta.url), "utf8"));
+      const there = await page.evaluate(async ([id, demo]) => { const { load } = await import("/games/index.mjs"), { replay } = await import("/kit/session.mjs"), [game] = await load([id]); return replay(game, demo).record().mark; }, [game.id, demo]);
+      assert.equal(there, replay(game, demo).record().mark, game.name);
+    }
+    await page.close();
+  });
   await Promise.all(games.map(game => t.test(game.name, async () => {
     const context = await browser.newContext({ viewport: { width: 412, height: 785 }, hasTouch: true, isMobile: true }), page = await context.newPage(), wrong = []; page.setDefaultTimeout(30000);
     page.on("pageerror", e => wrong.push(e.message)); page.on("console", m => m.type() === "error" && wrong.push(m.text())); page.on("response", r => r.status() >= 400 && wrong.push(r.status() + " " + r.url()));
@@ -33,8 +42,9 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
     if (await screen() === "play") { await shoot("play"); await page.tap("#leave"); assert.equal(await screen(), "pause"); await shoot("pause"); await page.tap("#pause .again"); assert.equal(await screen(), "play"); }
     const played = await page.evaluate(() => (lab.desk.last ?? lab.desk.match.session.record())), again = replay(game, played);
     assert.equal(again.record().mark, played.mark, "the page and the rules played different games"); assert.equal(Math.round(again.s.score), played.score);
+    await page.evaluate(body => fetch("api/play", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), played);
     await page.evaluate(() => lab.desk.match?.s.end("Test")); await page.waitForFunction(() => lab.desk.screen === "over", null, { timeout: 40000 }); await shoot("over");
     await page.tap("[data-feel=hooked]"); await page.tap("#over .again"); assert.equal(await screen(), "play"); assert.deepEqual(wrong, []); await context.close();
   })));
-  const kept = (await readFile(join(data, "play.jsonl"), "utf8")).trim().split("\n").map(JSON.parse); assert.equal(new Set(kept.map(k => k.game)).size, games.length); assert.equal((await readFile(join(data, "feel.jsonl"), "utf8")).trim().split("\n").length, games.length);
+  const kept = (await readFile(join(data, "play.jsonl"), "utf8")).trim().split("\n").map(JSON.parse); assert.equal(new Set(kept.map(k => k.game)).size, games.length); assert.deepEqual(games.map(g => g.id).filter(id => !kept.some(k => k.game === id && k.same)), [], "the server could not play these again to the same end"); assert.equal((await readFile(join(data, "feel.jsonl"), "utf8")).trim().split("\n").length, games.length);
 });

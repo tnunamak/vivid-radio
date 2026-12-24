@@ -1,5 +1,6 @@
 // The song is a loop. Whatever you swim in one loop, you swim again in every loop after,
 // so the crowd you dodge and the tune you hear are both you.
+import { Math } from "../kit/maths.mjs";
 import { clamp, dist } from "../kit/run.mjs";
 import { sky, glow, disc, ball, eyes, ring, line } from "../kit/ink.mjs";
 export const LOOP = 576, BEAT = 72, EVERY = 6; // ticks: 4.8 s, eight beats of .6 s

@@ -4,6 +4,7 @@ import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { advance, begin, clone, createInput, tuned } from "./kit/run.mjs";
+import { Math as exact } from "./kit/maths.mjs";
 import { mark, openSession, replay } from "./kit/session.mjs";
 import { COMMANDS, createDesk } from "./kit/desk.mjs";
 import { play } from "./kit/mind.mjs";
@@ -43,6 +44,14 @@ for (const game of fair) test(game.name + ": playing well pays, playing badly en
   for (const name of Object.keys({ ...TRICKS, ...game.tricks })) assert.ok(score("habit " + name) < good / 2, name + " scores " + score("habit " + name) + " against " + good);
 });
 
+test("the rules use only maths that every machine rounds alike", async () => {
+  const rules = [...games.map(g => "games/" + g.id + ".mjs"), ...["run", "circles", "tricks", "mind"].map(n => "kit/" + n + ".mjs")];
+  const strays = text => { const code = text.replace(/\/\/.*$/gm, ""); return [/\*\*/.test(code) && "**", /\bMath\./.test(code) && !/import \{ Math \} from "\.{1,2}\/(kit\/)?maths\.mjs"/.test(code) && "the browser's Math", /globalThis|Date\.now|performance\.now/.test(code) && "the outside world"].filter(Boolean); };
+  for (const file of rules) assert.deepEqual(strays(await read(file)), [], file); assert.deepEqual(strays("const a = Math.sin(1) ** 2;"), ["**", "the browser's Math"]);
+  let h = 0; for (let n = 1; n < 4000; n++) { const x = n * .37 - 700; for (const v of [exact.sin(x), exact.cos(x), exact.atan2(x, n - 2000.5), exact.exp(x / 40), exact.log(n / 7), exact.pow(n / 9, 1.45), exact.hypot(x, n), exact.tan(x), exact.cbrt(x)]) for (const c of String(v)) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193); }
+  assert.equal(h, 1860034835);
+  for (const [name, ...at] of [["sin", 2.5], ["cos", -9], ["atan2", -3, -4], ["exp", -2.2], ["log", 9], ["pow", 1.3, 2.6], ["cbrt", -5]]) assert.ok(Math.abs(exact[name](...at) - Math[name](...at)) < 1e-14, name);
+});
 test("only a game's own numbers can be changed, and only as far as it allows", () => {
   const game = { name: "Test", tune: { weight: [2, 1, 3] } }; assert.deepEqual(tuned(game), { weight: 2 }); assert.deepEqual(tuned(game, { weight: 3 }), { weight: 3 }); assert.throws(() => tuned(game, { weight: 4 }), /goes from/); assert.throws(() => tuned(game, { colour: 1 }), /no number/);
   const moon = games.find(g => g.id === "moon"), dark = openSession(moon, { tune: { drain: .15 } }); dark.send("down", 200, 600); dark.pass(12); assert.equal(dark.s.over, true); assert.equal(replay(moon, dark.record()).record().mark, dark.record().mark);

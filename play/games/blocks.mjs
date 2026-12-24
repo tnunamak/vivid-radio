@@ -1,4 +1,5 @@
 // The eight-by-eight block puzzle, rebuilt to compare against.
+import { Math } from "../kit/maths.mjs";
 import { clamp } from "../kit/run.mjs";
 import { sky, box, text } from "../kit/ink.mjs";
 const N = 8, CELL = 45, LEFT = 20, HUES = ["#ff6b6b", "#ffa94d", "#ffd43b", "#51cf66", "#22b8cf", "#5c7cfa", "#cc5de8"];

@@ -2,6 +2,7 @@
 // it as a wave, turns over at the moon, and comes back down on the other side. A wave going
 // up shines blue and a wave coming home shines rose. Stars beside the string ring as it
 // brushes them, and each one sings the next note of one long song.
+import { Math } from "../kit/maths.mjs";
 import { clamp, mix, tenth } from "../kit/run.mjs";
 import { disc, glow, line, ring, sky } from "../kit/ink.mjs";
 

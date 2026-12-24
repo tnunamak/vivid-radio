@@ -1,5 +1,6 @@
 // Take hold of one, aim it, let go. Whatever it hits flies too, so the crowd is the danger
 // and the crowd is the ammunition. Three shots; a shot that knocks three on comes back.
+import { Math } from "../kit/maths.mjs";
 import { clamp, dist, TAU } from "../kit/run.mjs";
 import { sky, glow, disc, ball, eyes, spikes, ring, line } from "../kit/ink.mjs";
 const KINDS = { imp: { r: 17, v: 34, m: 1, hp: 1, color: "#ff8f5a" }, dart: { r: 13, v: 92, m: .7, hp: 1, color: "#ffd84f" }, hulk: { r: 31, v: 24, m: 4, hp: 3, color: "#a77bff" }, bomb: { r: 18, v: 34, m: 1.2, hp: 1, color: "#ff3d6e" }, burr: { r: 18, v: 36, m: 1.2, hp: 1, color: "#5dd3c4" } };

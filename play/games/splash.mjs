@@ -3,6 +3,7 @@
 // on across the water, and every jelly it runs through wakes and sings.
 // Dew falls from the leaves now and then, so one tap can already make light: the first dew
 // lands across the pond from the first tap, and the two rings meet over a bed of sleepers.
+import { Math } from "../kit/maths.mjs";
 import { TAU, clamp, tenth } from "../kit/run.mjs";
 import { tap, rest } from "../kit/mind.mjs";
 import { disc, eyes, glow, line, ring, sky, text } from "../kit/ink.mjs";
@@ -295,7 +296,7 @@ export default {
     }
     if (!s.drops && !s.over) text(g, "no drops left", 200, 84, 12, "#ff8f7a");
     if (!s.dewAt && !input.down) {
-      g.globalAlpha = .75 + .25 * Math.sin(s.real * 4); text(g, "tap the water", 200, 612, 15, "#dff6ff"); ring(g, 200, 576, 16 + 5 * Math.sin(s.real * 4), "#dff6ff", 2); g.globalAlpha = 1;
+      g.globalAlpha = .75 + .25 * Math.sin(s.real * 4); ring(g, 200, 576, 16 + 5 * Math.sin(s.real * 4), "#dff6ff", 2); g.globalAlpha = 1;
     }
   },
   fx: {

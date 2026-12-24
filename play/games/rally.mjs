@@ -1,5 +1,6 @@
 // A ball court seen from where you stand. The ball comes at you; swipe through it at a
 // tile. Meet it as the ring closes and it goes exactly where you pointed, and harder.
+import { Math } from "../kit/maths.mjs";
 import { clamp, dist, TAU } from "../kit/run.mjs";
 import { sky, glow, disc, ring, line, box, text, ball as orb } from "../kit/ink.mjs";
 const F = 620, D = 520, WIDE = 180, EYE = 300, G = 900, COLS = 5, ROWS = 4, TW = 72, TH = 84, LOW = 150, BR = 21, NEAR = 250;

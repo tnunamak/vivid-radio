@@ -1,10 +1,11 @@
 // Pull back and let go, in the air, as often as you can earn it. Time crawls while
 // you aim but the dark below does not, so a slow choice is paid for in height.
+import { Math } from "../kit/maths.mjs";
 import { clamp, dist } from "../kit/run.mjs";
 import { sky, glow, disc, ball, eyes, spikes, line } from "../kit/ink.mjs";
 const G = 1050, PULL = 7.4, TOP = 1000, R = 15;
 // Each wall in a row since the last lantern gives a weaker leap, so walls save you but never carry you.
-const launch = (i, tired = 0) => { let x = (i.sx - i.x) * PULL, y = (i.sy - i.y) * PULL; const v = Math.hypot(x, y); if (v > TOP) { x *= TOP / v; y *= TOP / v; } const k = .6 ** tired; return { x: x * k, y: y * k, v: Math.min(v, TOP) }; };
+const launch = (i, tired = 0) => { let x = (i.sx - i.x) * PULL, y = (i.sy - i.y) * PULL; const v = Math.hypot(x, y); if (v > TOP) { x *= TOP / v; y *= TOP / v; } const k = Math.pow(.6, tired); return { x: x * k, y: y * k, v: Math.min(v, TOP) }; };
 function grow(s) {
   while (s.made > s.cam.y - 500) {
     const h = -s.made, hard = Math.min(1, h / 14000); s.made -= s.r.in(92, 124) + hard * 34; const x = s.r.in(46, 354), kind = s.r() < .1 + hard * .16 && h > 900 ? "shell" : "puff";

@@ -48,7 +48,8 @@ async function rehearse(game) {
 function go(name, more, { push = true } = {}) {
   const was = desk.screen; let answer; try { answer = desk.do(name, more); } catch { return; }
   if (name === "open" || name === "next") { history[was === "home" && push ? "pushState" : "replaceState"](null, "", "#" + desk.game.id); rehearse(desk.game); scrollTo(0, 0); }
-  if (name === "start") { sound.on(!desk.muted); sound.ready(); shown = {}; thumb = null; began = performance.now(); demo = null; $("#hint").textContent = desk.game.how; $("#hint").className = !desk.game.calm && desk.do("games").find(q => q.id === desk.game.id).plays < 4 ? "on" : ""; }
+  if (name === "start") { sound.on(!desk.muted); sound.ready(); shown = {}; thumb = null; began = performance.now(); demo = null; $("#hint").textContent = desk.game.taught ? "" : desk.game.how; // Some pictures say it themselves.
+    $("#hint").className = !desk.game.calm && desk.do("games").find(q => q.id === desk.game.id).plays < 4 ? "on" : ""; }
   if (name === "mute") sound.on(!desk.muted);
   show(); return answer;
 }

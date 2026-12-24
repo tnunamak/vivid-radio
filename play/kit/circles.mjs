@@ -1,4 +1,5 @@
 // Soft round bodies that fall, push and settle. Positions first, then speed from where they moved.
+import { Math } from "./maths.mjs";
 export function settle(list, dt, { left = 0, right = 400, floor = 760, gravity = 1500, passes = 6, bounce = .12, drag = .4, touch } = {}) {
   for (const c of list) { c.px = c.x; c.py = c.y; if (c.fixed) continue; c.vy += gravity * dt; const d = Math.exp(-drag * dt); c.vx *= d; c.vy *= d; c.x += c.vx * dt; c.y += c.vy * dt; }
   for (let p = 0; p < passes; p++) {

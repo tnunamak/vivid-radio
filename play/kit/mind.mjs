@@ -2,6 +2,7 @@
 // gestures in the copy, looks a little way ahead, and does the one that turned out best.
 // A game only lists the gestures worth trying. Making the player look less far, consider
 // less, or shake more tells us which kind of skill the game rewards.
+import { Math } from "./maths.mjs";
 import { STEP, TAU, advance, clamp, clone, finger, random } from "./run.mjs";
 import { openSession } from "./session.mjs";
 

@@ -3,6 +3,7 @@
 // the other side. Be down again when they land and the skin catches them soundlessly. Each
 // bell rung pays one more than the last and plays the next note of a tune, until a marble
 // smacks a slack skin and the tune starts over.
+import { Math } from "../kit/maths.mjs";
 import { clamp, tenth, TAU } from "../kit/run.mjs";
 import { disc, glow, line, ring, sky, text } from "../kit/ink.mjs";
 
@@ -21,7 +22,7 @@ const ROOTS = [0, 3, 4, 2];
 function shape(x, px) {
   const u = x < px ? (x - CX + RX) / (px - CX + RX) : (CX + RX - x) / (CX + RX - px);
   // Round at the bottom and soft at the rim, the way a loaded trampoline hangs.
-  return u <= 0 ? 0 : u >= 1 ? 1 : (1 - Math.cos(Math.PI * u ** 1.25)) / 2;
+  return u <= 0 ? 0 : u >= 1 ? 1 : (1 - Math.cos(Math.PI * Math.pow(u, 1.25))) / 2;
 }
 const sag = (s, x) => s.press ? DIP * s.press.d * shape(x, s.press.x) : 0;
 const depthAt = y => clamp((y - THUMB - Y0) / DIP, .16, 1);
@@ -107,6 +108,8 @@ export default {
         // Coming down on the brass hoop kicks a marble back in, with a ping.
         if (m.vh < 0 && m.h <= 0 && m.h > -14 && !out && far > RX - R) { m.vh = -m.vh * .5 + 60; m.vx = -Math.sign(m.x - CX) * (50 + Math.abs(m.vx) * .4); m.h = 1; s.emit("hoop", { x: m.x }); continue; }
         if (m.vh < 0 && m.h <= floor) {
+          // While the first bells hang, the hoop throws everything back. Nobody loses what they have not learnt to keep.
+          if (out && !s.round) { m.x = CX + Math.sign(m.x - CX) * (RX - R); m.vx = -Math.sign(m.x - CX) * 130; m.vh = 260; m.h = 1; s.emit("hoop", { x: m.x }); continue; }
           if (out) { if (m.h < -10) { list.splice(n, 1); broke(s, m.x); s.emit("lost", { x: m.x }); } continue; }
           const hit = -m.vh;
           m.h = floor;
@@ -151,7 +154,7 @@ export default {
         s.emit("chime", { bonus, bells: s.bells.map(b => ({ x: b.x, h: b.h })) }); hang(s); break;
       }
     }
-    s.meter -= dt * s.k.drain * (1 + (s.t / 42) ** 2);
+    s.meter -= dt * s.k.drain * (1 + Math.pow(s.t / 42, 2));
     if (!list.length) s.end("Every marble went over the rim.");
     else if (s.meter <= 0) { s.meter = 0; s.end("The lamps went out before the bells were done."); }
     s.note = "";
@@ -290,7 +293,7 @@ function drawn(s, x) {
 }
 function drum(g, s) {
   const depth = x => drawn(s, x);
-  const half = x => RY * Math.sqrt(Math.max(0, 1 - ((x - CX) / RX) ** 2));
+  const half = x => RY * Math.sqrt(Math.max(0, 1 - Math.pow((x - CX) / RX, 2)));
   const xs = []; for (let i = 0; i <= 36; i++) xs.push(CX - RX * Math.cos(i / 36 * Math.PI));
   if (s.press) xs.push(s.press.x), xs.sort((a, c) => a - c);
   const at = (x, f) => Y0 + f * half(x) + depth(x) * (f < 0 ? 1 + f * .55 : 1);

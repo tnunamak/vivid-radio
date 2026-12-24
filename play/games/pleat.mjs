@@ -3,6 +3,7 @@
 // comes down mirrored on the far side. A frog that meets a firefly eats it. A frog that
 // meets a wasp is stung. Three mouthfuls in one fold wake the great carp under the sheet,
 // which leaps out and swallows every wasp, then sleeps a while before it can again. Then the sheet springs flat, and all drifts on.
+import { Math } from "../kit/maths.mjs";
 import { TAU, clamp, mix, tenth } from "../kit/run.mjs";
 import { disc, glow, line, ring, sky, eyes } from "../kit/ink.mjs";
 
@@ -193,7 +194,7 @@ function water(g, s) {
     g.strokeStyle = "#8ff5e01c"; g.lineWidth = 2; g.stroke();
   }
   // The moon, lying on the water, broken by the ripples.
-  for (let i = -13; i <= 13; i++) { const h = Math.sqrt(1 - (i / 13.6) ** 2) * 25, sway = Math.sin(s.real * 1.5 + i * .55) * (1.5 + Math.abs(i) * .12); g.fillStyle = i % 5 === 2 ? "#e9fff855" : "#eefff6b0"; g.fillRect(312 - h + sway, 180 + i * 2, h * 2, i % 3 ? 2.1 : .8); }
+  for (let i = -13; i <= 13; i++) { const h = Math.sqrt(1 - Math.pow(i / 13.6, 2)) * 25, sway = Math.sin(s.real * 1.5 + i * .55) * (1.5 + Math.abs(i) * .12); g.fillStyle = i % 5 === 2 ? "#e9fff855" : "#eefff6b0"; g.fillRect(312 - h + sway, 180 + i * 2, h * 2, i % 3 ? 2.1 : .8); }
   // Little fish shadows going about their business.
   for (let i = 0; i < 3; i++) { const t = s.real * (.09 + i * .03) + i * 2.3, x = 200 + Math.sin(t) * 150, y = 260 + i * 170 + Math.sin(t * 2.3) * 40, a = Math.atan2(Math.cos(t * 2.3) * 92, Math.cos(t) * 150); g.save(); g.translate(x, y); g.rotate(a); oval(g, 0, 0, 16, 5.5, 0, "#03243a66"); oval(g, -19, Math.sin(s.real * 6 + i) * 3, 7, 3, Math.sin(s.real * 6 + i) * .4, "#03243a66"); g.restore(); }
 }
@@ -211,7 +212,7 @@ function leap(g, s) {
   const c = s.carp; if (!c) return;
   const u = clamp(c.t / LEAP, 0, 1), dim = Math.min(1, c.t * 9, (1 - u) * 4);
   g.globalAlpha = .62 * dim; g.fillStyle = "#04031a"; g.fillRect(-20, -20, 440, 800); g.globalAlpha = 1;
-  const at = v => { const high = Math.sin(clamp(v, 0, 1) * Math.PI); return { x: mix(c.x, 200, high) + c.dir * (v - .5) * 330, y: mix(c.y + 230, 330, high ** .7) }; };
+  const at = v => { const high = Math.sin(clamp(v, 0, 1) * Math.PI); return { x: mix(c.x, 200, high) + c.dir * (v - .5) * 330, y: mix(c.y + 230, 330, Math.pow(high, .7)) }; };
   const p = at(u), q = at(u + .02), a = Math.atan2(q.y - p.y, q.x - p.x), size = 1.05 + .1 * Math.min(4, c.n - 3) + .55 * Math.sin(u * Math.PI);
   // Water torn up behind it, and gold light off its back.
   for (let i = 1; i < 26; i++) { const v = u - i * .017; if (v < 0) break; const w = at(v), spread = i * 2.4; g.globalAlpha = (1 - i / 26) * dim; disc(g, w.x + Math.sin(i * 7.3) * spread, w.y + Math.cos(i * 4.1) * spread + i * i * .14, 5 - i * .14, i % 3 ? "#bffaf0" : "#ffe9a0"); }
@@ -339,7 +340,7 @@ export default {
       else if (f.phase === "open" && f.t >= OPEN) s.fold = null;
     }
     // Dusk comes on faster the longer the night has gone.
-    if (!s.over) { s.meter = Math.max(0, s.meter - dt * s.k.drain * (1 + s.t / 40 + (s.t / 55) ** 3)); if (s.meter <= 0) s.end("The frogs went hungry and slipped away."); }
+    if (!s.over) { s.meter = Math.max(0, s.meter - dt * s.k.drain * (1 + s.t / 40 + Math.pow(s.t / 55, 3))); if (s.meter <= 0) s.end("The frogs went hungry and slipped away."); }
     s.heat = clamp(.18 + s.t / 150 + s.glory * .35, 0, 1);
   },
   draw(g, s) {
@@ -348,7 +349,7 @@ export default {
     let turn = 0, lift = 0;
     if (shape) {
       if (f.phase === "drag") { turn = 1; lift = .55 + .45 * Math.max(0, 1 - f.t * 7); }
-      else if (f.phase === "slap") { turn = 1; lift = .55 * (1 - (f.t / SLAP) ** 2); }
+      else if (f.phase === "slap") { turn = 1; lift = .55 * (1 - Math.pow(f.t / SLAP, 2)); }
       else if (f.phase === "hold") { turn = 1; lift = Math.sin(f.t / HOLD * Math.PI) * .08; }
       else { const p = f.t / OPEN; turn = 1 - p * p * (3 - 2 * p); lift = Math.sin(p * Math.PI); }
     }

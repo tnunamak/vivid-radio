@@ -1,5 +1,6 @@
 // The one-button glider, rebuilt to compare against. Hold to fold and dive down a
 // slope, let go to fly off the next one. Night comes from behind.
+import { Math } from "../kit/maths.mjs";
 import { clamp, mix } from "../kit/run.mjs";
 import { sky, glow, disc, ball, eyes, line } from "../kit/ink.mjs";
 const STEPX = 10, LAND = [["#ffcf6b", "#f0893e", "#ffe0a3", "#fff3d6"], ["#7fd6a4", "#2f9a7f", "#bfe9d8", "#fff6d9"], ["#ff9ab0", "#c94f86", "#ffd0c2", "#fff0dd"], ["#8fb8ff", "#4a61d1", "#c9d5ff", "#f6e7ff"]];

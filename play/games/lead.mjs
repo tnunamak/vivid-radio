@@ -2,6 +2,7 @@
 // livelier at every hit, a cloud of gold gathering round it. Hold and the whole jar is lead:
 // cold, heavy, and the next thing the ball strikes takes the gold and pours it into the jar.
 // Fill the jar to the brim and it bursts. Too lively and the ball leaves by the open top.
+import { Math } from "../kit/maths.mjs";
 import { clamp, tenth, STEP, TAU } from "../kit/run.mjs";
 import { disc, glow, line, ring, text } from "../kit/ink.mjs";
 
@@ -51,7 +52,7 @@ function fill(s) {
     s.pegs = pegs;
   }
   for (const p of s.pegs) { p.born = born; p.lit = false; p.rung = -9; }
-  s.goal = Math.round(12 * 1.33 ** s.jar + s.jar * 5) * 10; s.got = 0;
+  s.goal = Math.round(12 * Math.pow(1.33, s.jar) + s.jar * 5) * 10; s.got = 0;
 }
 
 function serve(s) {
@@ -91,7 +92,7 @@ function struck(s, h) {
 }
 
 export default {
-  id: "lead", name: "Rubber or Lead", how: "Let go: it bounces up gold. Hold: lead, and pour it in.", tip: "Hold in mid air to pull it down, then let go before it lands. That costs nothing.", tint: "#4a1410",
+  id: "lead", taught: true, name: "Rubber or Lead", how: "Let go: it bounces up gold. Hold: lead, and pour it in.", tip: "Hold in mid air to pull it down, then let go before it lands. That costs nothing.", tint: "#4a1410",
   music: { root: -5, bpm: 96 }, bloom: .22, cover: .66, demo: 1, unseen: ["sq", "trail", "hits", "turnAt", "broke", "k"],
   tune: { gravity: [700, 500, 1300], sink: [1300, 600, 2600], liven: [1.1, 1.03, 1.25], deaden: [.6, .35, .8], drain: [.03, .01, .1] },
   begin(s) {
@@ -162,7 +163,7 @@ export default {
       k.sound("bad"); k.shake(14); k.buzz(80); k.flash(e.how === "out" ? "#ff5a3a" : "#203050", .3);
       k.burst(e.x, e.y, e.how === "out" ? "#ff9a70" : "#8090a8", { n: 40, speed: e.how === "out" ? 340 : 120, size: 6, pull: e.how === "out" ? 500 : -60, life: .9 });
       if (e.pot) k.burst(e.x, e.y, "#ffd45e", { n: 30, speed: 260, size: 4, pull: 600, life: 1 });
-      k.say(200, 250, e.how === "out" ? "OUT!" : "DEAD", "#ffffff", 44); if (e.pot) k.say(200, 296, "lost " + e.pot, "#ff9a88", 24);
+      k.say(200, 250, e.how === "out" ? "OUT!" : "SPLAT!", "#ffffff", 44); if (e.pot) k.say(200, 296, "lost " + e.pot, "#ff9a88", 24);
     },
     serve(k, e) { k.sound("drop", 7); k.ring(e.x, e.y, 40, "#ffffff", 3, .3); },
     heal(k) { k.say(200, 232, "♥", "#ff8fa3", 34); },
@@ -280,7 +281,7 @@ function wall(g, s, ax, ay, bx, by, m) {
   const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy), nx = dy / len, ny = -dx / len;
   for (let i = 1; i <= 24; i++) {
     const u = i / 24, x = ax + dx * u, y = ay + dy * u; let push = 0;
-    for (const h of s.hits) { const age = s.t - h.t; if (h.what >= 0 || h.lead || age > .5) continue; const d = Math.abs((h.x - ax) * ny - (h.y - ay) * nx); if (d > 8) continue; const far = Math.hypot(h.x - x, h.y - y); push += Math.min(18, h.v / 45) * Math.exp(-far * far / 2400) * Math.cos(age * 34) * (1 - age / .5) ** 2; }
+    for (const h of s.hits) { const age = s.t - h.t; if (h.what >= 0 || h.lead || age > .5) continue; const d = Math.abs((h.x - ax) * ny - (h.y - ay) * nx); if (d > 8) continue; const far = Math.hypot(h.x - x, h.y - y); push += Math.min(18, h.v / 45) * Math.exp(-far * far / 2400) * Math.cos(age * 34) * Math.pow(1 - age / .5, 2); }
     const slack = push * (1 - m) * Math.min(1, u * 5, (1 - u) * 5);
     g.lineTo(x - nx * slack, y - ny * slack);
   }

@@ -1,4 +1,5 @@
 // The clock every game runs on. No page, no sound: the same touches always give the same match.
+import { Math } from "./maths.mjs";
 export const W = 400, H = 760, STEP = 1 / 120, TAU = Math.PI * 2;
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const mix = (a, b, t) => a + (b - a) * t;

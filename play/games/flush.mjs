@@ -1,5 +1,6 @@
 // Poker that you build like a wall. Five in a row or a column is a hand; it pays and
 // clears. One card that finishes both at once pays twice.
+import { Math } from "../kit/maths.mjs";
 import { clamp, mix } from "../kit/run.mjs";
 import { sky, glow, disc, box, text, ring } from "../kit/ink.mjs";
 export const N = 5, CELL = 70, GAP = 4, LEFT = (400 - N * CELL) / 2, SUITS = ["#ff5f6d", "#ffc53d", "#3fd49a", "#5aa9ff"], INK = ["#7d1020", "#6d4400", "#06503a", "#0b3a78"];
@@ -21,7 +22,7 @@ export function preview(s, k, card) {
   let times = all.length === 2 ? h.cross ? 3 : 2 : 1; const boost = (h.early && !s.hands ? 2 : 1) * (h.ladder ? 1 + s.hands * .25 : 1); return { hands: all, times, total: Math.round(all.reduce((a, b) => a + b.pay, 0) * times * boost) };
 }
 const draw = s => { if (!s.deck.length) { const out = new Set([...s.grid, ...s.hand].filter(Boolean).map(c => c.id)); s.deck = Array.from({ length: 36 }, (_, id) => ({ id, s: id % 4, v: (id >> 2) + 1 })).filter(c => !out.has(c.id)); for (let i = s.deck.length - 1; i > 0; i--) { const j = s.r.int(i + 1);[s.deck[i], s.deck[j]] = [s.deck[j], s.deck[i]]; } } return s.deck.pop(); };
-export const target = n => Math.round([6, 20, 40, 66, 96][n] ?? 96 * 1.34 ** (n - 4)) * 10;
+export const target = n => Math.round([6, 20, 40, 66, 96][n] ?? 96 * Math.pow(1.34, n - 4)) * 10;
 function round(s) { s.need = target(s.round); s.got = 0; s.left = 16 + (s.has.extra ? 3 : 0); s.swaps = 2 + (s.has.swap ? 2 : 0); s.hands = 0; s.hand = [0, 1, 2].map(() => draw(s)); s.phase = "play"; s.emit("round", { n: s.round + 1, need: s.need }); }
 function offer(s) { s.phase = "pick"; s.shown = s.real; const pool = Object.keys(CHARMS).filter(k => !s.has[k]); s.offer = []; while (s.offer.length < 3 && pool.length) s.offer.push(pool.splice(s.r.int(pool.length), 1)[0]); if (!s.offer.length) { s.round++; round(s); } }
 export const cardAt = (s, n) => ({ x: 200, y: s.H * .36 + n * 112 });
@@ -64,7 +65,7 @@ export default {
     if (m.go) { const q = m.go; if (++q.n < 14) { const u = q.n / 13; return { down: true, x: mix(q.a.x, q.b.x, u), y: mix(q.a.y, q.b.y, u) }; } m.go = null; m.rest = Math.round(20 + m.r() * 40); return { down: false }; } if ((m.rest = (m.rest || 0) - 1) > 0) return { down: false };
     if (s.phase === "pick") { if (s.real - s.shown < .5) return { down: false }; const c = cardAt(s, m.r.int(s.offer.length)); m.rest = 2; if (m.tapped) { m.tapped = false; return { down: false }; } m.tapped = true; return { down: true, x: c.x, y: c.y }; } m.tapped = false; if (s.phase !== "play") return { down: false };
     // Values each square by the hands it finishes now and the ones it could still become.
-    let best = null; const could = l => { const c = l.filter(Boolean); if (!c.length) return 0; const suit = [0, 0, 0, 0], vals = {}; for (const q of c) { suit[q.s]++; vals[q.v] = (vals[q.v] || 0) + 1; } const f = Math.max(...suit) === c.length ? c.length ** 2 * 7 : 0, k = Object.values(vals).reduce((a, n) => a + (n > 1 ? n ** 3 * 5 : 0), 0), vs = c.map(q => q.v), span = Math.max(...vs) - Math.min(...vs), r = Object.keys(vals).length === c.length && span < 5 ? c.length ** 2 * 3.4 : 0; return Math.max(f, r) + k + c.length * 2; };
+    let best = null; const could = l => { const c = l.filter(Boolean); if (!c.length) return 0; const suit = [0, 0, 0, 0], vals = {}; for (const q of c) { suit[q.s]++; vals[q.v] = (vals[q.v] || 0) + 1; } const f = Math.max(...suit) === c.length ? Math.pow(c.length, 2) * 7 : 0, k = Object.values(vals).reduce((a, n) => a + (n > 1 ? Math.pow(n, 3) * 5 : 0), 0), vs = c.map(q => q.v), span = Math.max(...vs) - Math.min(...vs), r = Object.keys(vals).length === c.length && span < 5 ? Math.pow(c.length, 2) * 3.4 : 0; return Math.max(f, r) + k + c.length * 2; };
     for (let n = 0; n < 3; n++) for (let k = 0; k < 25; k++) { if (s.grid[k] || !s.hand[n]) continue; let v = m.r() * (1 - m.skill) * 160; const p = preview(s, k, s.hand[n]); v += p.total * 1.1 * Math.min(1, m.skill * 2); if (p.hands.length && p.total < 40 && s.left > 3) v -= 30 * m.skill; for (const l of lines(k)) { const c = l.map(q => s.grid[q]); if (c.filter(Boolean).length < 4) v += (could([...c, s.hand[n]]) - could(c)) * m.skill; } if (!best || v > best.v) best = { v, n, k }; }
     if (!best) return { down: false }; if (m.skill > .5 && best.v < 24 && s.swaps && s.left < 9) { const w = swapAt(s); m.rest = 8; m.go = { n: 12, a: w, b: w }; return { down: true, ...w }; } const a = tray(s, best.n), b = where(s, best.k); m.go = { n: 0, a, b: { x: b.x, y: b.y + Math.min(74, (a.y - b.y) * .375) } }; const lift = q => Math.min(74, Math.max(0, a.y - q) * .6); for (let q = 0; q < 200 && cellAt(s, b.x, m.go.b.y - lift(m.go.b.y)) !== best.k; q++) m.go.b.y = b.y + q; return { down: true, ...a };
   },
