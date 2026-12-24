@@ -1,17 +1,15 @@
-// A drum skin stretched like a trampoline, a handful of glass marbles on it, and a stone thing
-// with glowing eyes coming down to crush it. Pull the skin and let go: the handful flies up and
-// breaks stones off. Whatever falls while the skin is held down is caught, and flies with the
-// next throw. A caught load strains the skin. Let go at the last moment and everything is hotter
-// than before; a moment later the skin tears.
+// A drum skin that holds twenty-one and no more. A stone giant with glowing eyes comes down on
+// it, shedding rocks that weigh 2, 5 or 9. Slide the hollow under the ones you want and out of
+// the way of the rest, then let go: the load flies up and hits as hard as its weight times
+// itself. Exactly twenty-one hits three times as hard. One more and the skin tears.
 import { Math } from "../kit/maths.mjs";
 import { clamp, tenth, TAU } from "../kit/run.mjs";
 import { disc, glow, line, ring, sky, text } from "../kit/ink.mjs";
 import { deal, offer } from "../kit/journey.mjs";
 
-const CX = 200, Y0 = 560, RX = 180, RY = 42, DIP = 112, THUMB = 34, R = 11, LUMP = 8, LEFT = 10, RIGHT = 390, TOP = 98;
-export const HOT = .8, SLOTS = 5, STAGES = 8, MOST = 72;
-// What each hot throw in a row makes of the next one: how deep it bites, and what stones pay.
-export const BITE = [1, 2, 3, 5, 8, 12, 17], PAYS = [1, 2, 4, 8, 16, 32, 64];
+const CX = 200, Y0 = 560, RX = 180, RY = 42, DIP = 104, TOP = 98, LOW = 56, HIGH = 344;
+export const STAGES = 8, SLOTS = 4, HOLDS = 21, CUP = 44, WEIGHTS = [2, 5, 9];
+const FALL = 270, GAP = .52, FLY = 1700, MOST = 9;
 const TUNE = [
   5, 7, 8, 10, 9, 8, 7, 8, 5, 7, 8, 10, 12, 11, 10, 10,
   13, 12, 10, 8, 10, 9, 7, 7, 8, 10, 9, 7, 8, 7, 6, 5,
@@ -21,32 +19,32 @@ const TUNE = [
 const ROOTS = [0, 3, 4, 2];
 
 export const PIECES = {
-  cannon: { name: "Cannonball", tint: "#aebbd6", line: "Bites three times as deep. Its weight tears the skin sooner." },
-  spark: { name: "Firework", tint: "#ff6fae", line: "Its first hit bursts into six sparks." },
-  bounce: { name: "Bouncer", tint: "#7be36a", line: "Leaps from stone to stone, five hits before it falls." },
-  ember: { name: "Ember", tint: "#ff8a4a", line: "Sets stone alight. The fire spreads, but burnt stone falls as ash." },
-  drill: { name: "Drill", tint: "#4fe3ff", line: "Goes straight through and strikes all in its way." },
-  magnet: { name: "Magnet", tint: "#ff5a6a", line: "Falling stones follow it, so they all land together." },
-  ram: { name: "Ram", tint: "#ffd45e", line: "Every hit shoves the giant back up." },
-  moon: { name: "Moon", tint: "#e8ecff", line: "Falls last. Catching it lets the skin rest by half." },
-  kiln: { name: "Kiln", tint: "#ff9a3c", line: "Five caught stones bake into one boulder that bites like ten." },
-  echo: { name: "Echo", tint: "#b48cff", line: "Copies the marble that struck last." },
+  strong: { name: "Thick skin", tint: "#ffb27a", line: "The skin holds 3 more. So does the perfect load." },
+  pebble: { name: "Pebbles", tint: "#8fdcff", line: "Every 2 you throw adds 150 to the hit." },
+  twins: { name: "Twins", tint: "#7be36a", line: "Catch two alike in a row and the throw hits twice as hard." },
+  first: { name: "Feather", tint: "#f4f0ff", line: "The first rock you catch weighs nothing, but still hits." },
+  patch: { name: "Patch", tint: "#ff8aa8", line: "Once on each giant, one too many counts as a perfect load." },
+  drill: { name: "Drill", tint: "#4fe3ff", line: "Your throw goes straight for the nearest eye." },
+  echo: { name: "Third time", tint: "#b48cff", line: "Every third throw hits three times as hard." },
+  moon: { name: "Moon", tint: "#dfe6ff", line: "Rocks fall a third slower." },
+  nine: { name: "Hollow nines", tint: "#c98cff", line: "A 9 weighs 8, but hits like 12." },
+  streak: { name: "Hot hand", tint: "#ff7a4a", line: "Each perfect load in a row hits harder than the last." },
 };
-const EASY = ["cannon", "spark", "bounce", "ember", "drill"];
-// The night's own rule. Each is told before the marble for it is chosen.
+const EASY = ["strong", "pebble", "twins", "moon", "drill", "nine"];
+// Each giant's own rule. It is told before the choice that prepares for it.
 export const LAWS = {
-  thorns: "It drops thorns. Never catch one.",
-  iron: "Iron below. Go round by the walls.",
+  thorns: "It drops red thorns. Catch one and the skin tears.",
+  heavy: "It is full of nines.",
   sway: "It swings from side to side.",
-  mend: "It mends itself. Break it fast.",
-  fuses: "Red stones blow up.",
+  dark: "Some of its rocks hide their weight.",
+  haste: "Its rocks fall faster.",
 };
 export const LADDER = [
   "Giants come down a fifth faster.",
-  "The skin tears sooner.",
+  "The skin holds one less.",
   "Every giant drops thorns.",
-  "A torn skin costs a stage of heat even to marbles.",
-  "Only four marbles.",
+  "A torn skin lets the giant drop much closer.",
+  "Only three slots.",
 ];
 
 // ---- The giant. Bricks in rows, every second row half a brick along, held up by its eyes. ----
@@ -60,15 +58,19 @@ const SHAPES = [
   // tall and armed
   [["ooo.ooooo.ooo", "ooooooooooooo", ".ooooooooooo.", "..oooo0oooo..", ".ooooooooooo.", "ooooooooooooo", "ooo.ooooo.ooo", ".o...ooo...o."],
    ["...ooooooo...", "..oooooooooo.", ".oo0ooooo0oo.", ".oooooooooooo", "ooooooooooooo", ".oooooooooooo", "..o.oo.oo.oo.", "..o..o..o..o."]],
-  // the great ones
+  // the great one
   [["ooooooooooooo", "ooooooooooooo", "oo0ooooooo0oo", "ooooooooooooo", "ooooooooooooo", ".ooooo0ooooo.", ".oooooooooooo", "..ooooooooo..", "...oooooo...."]],
 ];
+// How tough a stone is, how much its eyes take between them, and how fast it comes down.
 const spec = n => ({
-  shape: [0, 1, 2, 1, 2, 2, 1, 3][n - 1], hp: [1, 1, 2, 3, 4, 6, 8, 10][n - 1],
-  eye: [5, 9, 16, 26, 40, 60, 85, 110][n - 1], fall: [5, 7, 8, 8.5, 9, 9.5, 10, 10.5][n - 1],
+  shape: [0, 1, 2, 1, 2, 2, 1, 3][n - 1], stone: [8, 18, 34, 60, 95, 140, 200, 280][n - 1],
+  eyes: [260, 2200, 7000, 13000, 22000, 33000, 45000, 60000][n - 1], fall: [4, 8, 11, 11.5, 12, 12.5, 13, 14][n - 1],
 });
 const homeX = (c, r) => CX + (c - 6) * PITCH + (r % 2 ? PITCH / 2 : 0) - PITCH / 4;
 const around = i => { const r = Math.floor(i / COLS), c = i % COLS, d = r % 2 ? 0 : -1; return [[r, c - 1], [r, c + 1], [r - 1, c + d], [r - 1, c + d + 1], [r + 1, c + d], [r + 1, c + d + 1]].filter(([a, b]) => a >= 0 && b >= 0 && b < COLS).map(([a, b]) => a * COLS + b); };
+const has = (s, id) => s.hand.includes(id);
+export const limit = s => HOLDS + (has(s, "strong") ? 3 : 0) - (s.level >= 2 ? 1 : 0);
+const speed = s => FALL * (has(s, "moon") ? .67 : 1) * (s.g?.law === "haste" ? 1.35 : 1);
 
 function build(s, n) {
   const q = spec(n), law = s.next.law, map = s.r.pick(SHAPES[q.shape]), flip = s.r() < .5, rows = map.length, stones = [], at = Array(rows * COLS).fill(-1);
@@ -76,99 +78,85 @@ function build(s, n) {
     // An odd row is half a brick along, so a mirrored one ends a brick sooner.
     const from = flip ? COLS - 1 - c - (r % 2) : c, mark = map[r][from] ?? "."; if (mark === ".") continue;
     at[r * COLS + c] = stones.length;
-    stones.push({ x: tenth(homeX(c, r)), y: r * ROW, hp: q.hp, max: q.hp, kind: mark === "0" ? "eye" : "stone", i: r * COLS + c, hit: -9, burn: 0, fuel: 0, v: (r * 7 + c * 3) % 4 });
+    const u = s.r(), w = law === "heavy" ? (u < .25 ? 2 : u < .5 ? 5 : 9) : u < .4 ? 2 : u < .78 ? 5 : 9;
+    stones.push({ x: tenth(homeX(c, r)), y: r * ROW, w, hp: q.stone, max: q.stone, kind: mark === "0" ? "eye" : "stone", dark: law === "dark" && s.r() < .4, i: r * COLS + c, hit: -9, v: (r * 7 + c * 3) % 4 });
   }
-  for (const e of stones) if (e.kind === "eye") { e.hp = e.max = q.eye; for (const k of around(e.i)) if (at[k] >= 0) { stones[at[k]].gone = true; at[k] = at[e.i]; } }
-  const plain = stones.filter(q => !q.gone && q.kind === "stone"), under = plain.filter(q => q.i / COLS >= rows - 4 && !around(q.i).some(k => k > q.i + 1 && at[k] >= 0));
-  if (law === "iron" || n === STAGES) for (const q of under) { q.kind = "iron"; q.hp = q.max = q.max * 5; }
-  const fuses = law === "fuses" ? 6 : n > 1 ? 2 : 0;
-  for (let k = 0; k < fuses; k++) { const q = s.r.pick(plain); if (q.kind === "stone") q.kind = "fuse"; }
-  s.g = { stones: stones.map(({ gone, ...q }) => gone ? null : q), at, y: -rows * ROW - 60, home: TOP + 14, x: 0, v: 0, fall: q.fall * (s.level >= 1 ? 1.2 : 1), low: 0, rows, born: s.t, n: 0, thorn: s.t + 4, mend: s.t + 6 };
-  s.g.n = s.g.stones.filter(Boolean).length; s.g.all = s.g.n; measure(s.g);
+  const eyes = stones.filter(e => e.kind === "eye");
+  for (const e of eyes) { e.hp = e.max = Math.round(q.eyes / eyes.length); for (const k of around(e.i)) if (at[k] >= 0) { stones[at[k]].gone = true; at[k] = at[e.i]; } }
+  // One golden rock is worth digging for: it weighs whatever makes the load perfect.
+  const plain = stones.filter(q => !q.gone && q.kind === "stone"); if (n > 1) for (let k = 0; k < (n > 4 ? 2 : 1); k++) { const q = s.r.pick(plain); q.kind = "gold"; q.dark = false; }
+  s.g = { stones: stones.map(({ gone, ...q }) => gone ? null : q), at, y: -rows * ROW - 60, home: TOP + 14, x: 0, v: 0, fall: q.fall * (s.level >= 1 ? 1.2 : 1), low: 0, rows, born: s.t, here: false, law };
+  measure(s.g);
 }
-const measure = g => { g.low = 0; g.n = 0; for (const q of g.stones) if (q) { g.n++; g.low = Math.max(g.low, q.y + (q.kind === "eye" ? EYE : STONE)); } };
+const measure = g => { g.low = 0; for (const q of g.stones) if (q) g.low = Math.max(g.low, q.y + (q.kind === "eye" ? EYE : STONE)); };
 export const eyesOf = g => g.stones.filter(q => q?.kind === "eye");
 const bottom = g => g.y + g.low;
-// The brick a ball of size r at x, y is touching, if any: the one it is deepest in.
-function touching(g, x, y, r) {
-  const row = Math.round((y - g.y) / ROW); if (row < -1 || row > g.rows) return -1;
-  let best = -1, deep = 0;
-  for (let a = Math.max(0, row - 1); a <= Math.min(g.rows - 1, row + 1); a++) {
-    const c = Math.round((x - g.x - homeX(0, a)) / PITCH);
-    for (let b = Math.max(0, c - 1); b <= Math.min(COLS - 1, c + 1); b++) {
-      const n = g.at[a * COLS + b]; if (n < 0) continue;
-      const q = g.stones[n], d = (q.kind === "eye" ? EYE : STONE) + r - Math.hypot(x - g.x - q.x, y - g.y - q.y); if (d > deep) { deep = d; best = n; }
-    }
-  }
+// The stone a throw from x meets: the lowest one above it, or the nearest there is.
+export function targetAt(s, x) {
+  const { g } = s; let best = null;
+  if (has(s, "drill")) { for (const q of eyesOf(g)) if (!best || Math.abs(g.x + q.x - x) < Math.abs(g.x + best.x - x)) best = q; return best; }
+  for (const q of g.stones) if (q && Math.abs(g.x + q.x - x) < (q.kind === "eye" ? EYE : STONE) + 1 && (!best || q.y > best.y)) best = q;
+  if (!best) for (const q of g.stones) if (q && (!best || Math.abs(g.x + q.x - x) - q.y * .2 < Math.abs(g.x + best.x - x) - best.y * .2)) best = q;
   return best;
 }
 
-// ---- The skin. ----
-function shape(x, px) {
-  const u = x < px ? (x - CX + RX) / (px - CX + RX) : (CX + RX - x) / (CX + RX - px);
-  // Round at the bottom and soft at the rim, the way a loaded trampoline hangs.
-  return u <= 0 ? 0 : u >= 1 ? 1 : (1 - Math.cos(Math.PI * Math.pow(u, 1.25))) / 2;
+// ---- The load. What it weighs, and what it would hit for if it were thrown now. ----
+export function weigh(s, held) {
+  let load = 0; const most = limit(s);
+  held.forEach((q, n) => { load += q.kind === "gold" ? Math.max(0, most - load) : q.kind === "patch" ? 0 : n === 0 && has(s, "first") ? 0 : q.w === 9 && has(s, "nine") ? 8 : q.w; });
+  return load;
 }
-const sag = (s, x) => s.press ? DIP * s.press.d * (1 + s.strain * .16) * shape(x, s.press.x) : 0;
-const placeAt = x => clamp(x, CX - RX + 46, CX + RX - 46);
-// Pull from low on the glass, or from anywhere downward: either way the skin follows.
-const depthAt = i => clamp(Math.max((i.y - THUMB - Y0) / DIP, (i.y - i.sy) / 90), .2, 1);
-// Away from the thumb, through the middle of the drum, as a sling throws.
-export function launch(s, px, d) {
-  const lean = (CX - px) / 118, v = (680 + 560 * clamp(d, 0, 1)) * (1 + s.hot * .04), l = Math.hypot(lean, 1);
-  return { vx: v * lean / l, vy: -v / l };
-}
-const UP = 420, DOWN = 980;
-function drift(b, dt) {
-  b.vy += (b.vy < 0 ? UP : b.slow ? DOWN * .55 : DOWN) * dt; b.x += b.vx * dt; b.y += b.vy * dt;
-  if (b.x < LEFT + b.r) { b.x = LEFT + b.r; b.vx = Math.abs(b.vx) * .92; return 1; }
-  if (b.x > RIGHT - b.r) { b.x = RIGHT - b.r; b.vx = -Math.abs(b.vx) * .92; return 1; }
-  if (b.y < TOP + b.r && b.vy < 0) { b.y = TOP + b.r; b.vy = -b.vy * .5; return 1; }
-  return 0;
-}
-// The road ahead, for the dots under the thumb and for a simulated player: the same flight.
-export function foresee(s, px, d) {
-  const v = launch(s, px, d), b = { x: px, y: Y0 + DIP * d - R, vx: v.vx, vy: v.vy, r: R }, road = [];
-  for (let n = 0; n < 130; n++) {
-    drift(b, 1 / 90); if (n % 3 === 0) road.push({ x: b.x, y: b.y });
-    const hit = touching(s.g, b.x, b.y, R); if (hit >= 0) return { road, hit, x: b.x, y: b.y };
-    if (b.vy > 0 && b.y > Y0) break;
-  }
-  return { road, hit: -1, x: b.x, y: b.y };
+export function power(s, held) {
+  const load = weigh(s, held), most = limit(s), perfect = load === most; let sum = 0, light = 0;
+  held.forEach((q, n) => { const w = q.w === 9 && has(s, "nine") ? 12 : q.w; if (q.kind === "gold") { const before = weigh(s, held.slice(0, n)); sum += Math.max(0, most - before); } else sum += w; if (q.w === 2 && q.kind !== "gold") light++; });
+  let hit = sum * sum + (has(s, "pebble") ? light * 150 : 0);
+  if (perfect) hit *= 3 + (has(s, "streak") ? Math.min(6, s.streak * 2) : 0);
+  if (has(s, "twins") && held.some((q, n) => n && q.kind !== "gold" && held[n - 1].kind !== "gold" && q.w === held[n - 1].w)) hit *= 2;
+  if (has(s, "echo") && s.throws % 3 === 2) hit *= 3;
+  return hit;
 }
 
-const isMarble = b => b.k !== "stone" && b.k !== "chip" && b.k !== "boulder";
-const weightOf = b => b.k === "cannon" ? 10 : b.k === "boulder" ? 5 : 1;
-export const holds = (s, id) => s.bodies.reduce((n, b) => n + (b.k === id ? 1 : 0), 0);
-const marble = (k, x, y = Y0 - R, st = "on") => ({ k, x: tenth(x), y, vx: 0, vy: 0, r: R, st, bite: 0, hits: 0, as: k, slow: k === "moon" });
-// How long the skin can hold a load that has fallen into it.
-export function holdsFor(s) {
-  let load = 0; for (const b of s.bodies) if (b.st === "on") load += weightOf(b);
-  return (1.5 - .055 * (s.stage - 1)) * (s.level >= 2 ? .82 : 1) / (1 + Math.min(load, 50) / 90);
+// ---- Rocks on their way down, one after another, each in a lane of its own. ----
+function shed(s, list) {
+  let from = s.t + .22; for (const l of s.rocks) if (l.st !== "off") from = Math.max(from, l.off + GAP);
+  const thorny = s.g.law === "thorns" || s.level >= 3 && s.stage > 1;
+  list.forEach((q, n) => {
+    let lane = q.lane ?? 0; for (let k = 0; !q.lane && k < 12; k++) { lane = clamp(q.x + s.r.in(-120, 120), 62, 338); if (Math.abs(lane - s.lane) > 82) break; if (k === 11) lane = s.lane > CX ? s.lane - 100 : s.lane + 100; }
+    s.lane = lane = tenth(lane);
+    s.rocks.push({ st: "hang", kind: q.kind ?? "stone", w: q.w, dark: !!q.dark, x: tenth(q.x), y: tenth(q.y), hx: q.x - s.g.x, hy: q.y - s.g.y, free: !!q.free, lane, off: tenth((from + n * GAP) * 10) / 10, vx: 0, vy: 0, v: q.v ?? 0 });
+  });
+  if (thorny && list.length > 2) { const l = s.rocks.at(-1 - s.r.int(3)); if (l.kind === "stone") { l.kind = "thorn"; l.w = 99; l.dark = false; } }
 }
+// When a rock will be at the skin, as well as anyone can tell by looking.
+export const due = (s, l) => l.st === "off" ? 1e9 : (l.st === "hang" ? Math.max(s.t, l.off) : s.t) + Math.max(0, Y0 - 12 - l.y) / speed(s);
 
-// ---- Breaking things. ----
-function crumble(s, q, x, y, ash) {
-  s.g.stones[s.g.stones.indexOf(q)] = null; for (let n = 0; n < s.g.at.length; n++) if (s.g.at[n] >= 0 && !s.g.stones[s.g.at[n]]) s.g.at[n] = -1;
-  const pay = (q.kind === "eye" ? 20 : 5) * q.max * PAYS[s.hot]; s.score += pay; s.haul += pay; s.hauled = s.t; s.broke++;
-  const px = s.g.x + q.x, py = s.g.y + q.y;
-  s.emit(q.kind === "eye" ? "eye" : "stone", { x: px, y: py, n: s.broke, pay, ash: !!ash, heat: s.hot });
-  if (ash || q.kind === "fuse" || q.kind === "eye") return;
-  if (s.bodies.length >= MOST) return;
-  // Where it flies depends on where it was struck and on nothing else.
-  s.bodies.push({ k: "stone", x: tenth(px), y: tenth(py), vx: tenth(clamp((px - x) * 5, -110, 110) + (q.v - 1.5) * 16), vy: 30 + q.v * 22, r: LUMP, st: "down", bite: 0, hits: 0, v: q.v });
-}
-function hurt(s, q, n, x, y, ash) {
-  if (q.hp <= 0) return 0;
-  const dealt = Math.min(n, q.hp); q.hp -= dealt; q.hit = s.t;
-  if (q.hp > 0) { if (q.kind === "eye") s.emit("ouch", { x: s.g.x + q.x, y: s.g.y + q.y, left: q.hp / q.max }); return dealt; }
-  crumble(s, q, x, y, ash); s.cut = true;
-  if (q.kind === "eye") s.rate = Math.min(s.rate, .4); // A breath to see it go out.
-  if (q.kind === "fuse") {
-    const fx = s.g.x + q.x, fy = s.g.y + q.y; s.emit("blast", { x: fx, y: fy });
-    for (const o of s.g.stones.slice()) if (o && o !== q && Math.hypot(o.x - q.x, o.y - q.y) < 62) hurt(s, o, Math.ceil(BITE[s.hot] * 2) + 1, fx, fy);
+// ---- Hitting it. ----
+function blow(s, b) {
+  const { g } = s, q = targetAt(s, b.x); if (!q) return;
+  const x = q.x, y = q.y, order = g.stones.filter(Boolean).map(o => ({ o, d: Math.max(0, Math.hypot(o.x - x, (o.y - y) * .8) - (o.kind === "eye" ? EYE : 0)) + (o === q ? -99 : 0) })).sort((a, c) => a.d - c.d || a.o.i - c.o.i);
+  let left = b.p; const broken = [], loose = [];
+  for (const { o, d } of order) {
+    if (left <= 0) break; if (o.at) continue;
+    if (o.kind === "eye") { const dealt = Math.min(left, o.hp); o.hp -= dealt; left -= dealt; o.hit = s.t; if (o.hp <= 0) broken.push({ o, d }); else s.emit("ouch", { x: g.x + o.x, y: g.y + o.y, left: o.hp / o.max }); continue; }
+    if (left < o.hp) break; left -= o.hp; broken.push({ o, d });
   }
-  return dealt;
+  // The nearest of them fall as rocks to catch. However weak the blow, a few are shaken loose.
+  const room = MOST - s.rocks.filter(l => l.st !== "off").length;
+  for (const { o } of broken) if (o.kind !== "eye" && loose.length < Math.min(7, room)) loose.push(o);
+  for (const { o } of order) if (o.kind !== "eye" && !o.at && loose.length < Math.min(5, room) && !loose.includes(o)) loose.push(o);
+  while (loose.length < Math.min(5, room)) { const e = s.r.pick(eyesOf(g)); loose.push({ x: e.x, y: e.y + EYE, w: s.r.pick(WEIGHTS), kind: "stone", v: 0, crumb: true }); }
+  for (const { o, d } of broken) if (!loose.includes(o)) o.at = s.t + .01 + Math.max(0, d) * .0024;
+  shed(s, loose.map(o => ({ x: g.x + o.x, y: g.y + o.y, w: o.w, kind: o.kind, dark: o.dark, v: o.v })));
+  for (const o of loose) if (!o.crumb) { s.broke++; drop(g, o); s.emit("stone", { x: g.x + o.x, y: g.y + o.y, n: s.broke, w: o.w }); }
+  g.v = -Math.min(170, 12 + 1100 * b.p / spec(s.stage).eyes); s.cut = true; s.score += b.p; s.top = Math.max(s.top, b.p);
+  s.shown = { p: b.p, t: s.t, x: clamp(b.x, 120, 280), perfect: b.perfect };
+  if (b.perfect || b.p > 1000) s.rate = .3;
+  s.emit("blow", { x: g.x + x, y: g.y + y, p: b.p, perfect: b.perfect, n: b.streak, big: clamp(Math.log(b.p / 20) / 6, 0, 1) });
+}
+const drop = (g, o) => { const n = g.stones.indexOf(o); if (n < 0) return; g.stones[n] = null; for (let k = 0; k < g.at.length; k++) if (g.at[k] === n) g.at[k] = -1; };
+function crumble(s, o) {
+  const { g } = s; drop(g, o); s.broke++; s.cut = true;
+  s.emit(o.kind === "eye" ? "eye" : "stone", { x: g.x + o.x, y: g.y + o.y, n: s.broke, w: o.w }); if (o.kind === "eye") s.rate = Math.min(s.rate, .4);
 }
 // Stone that no longer hangs from an eye comes down, all at once.
 function letFall(s) {
@@ -177,287 +165,219 @@ function letFall(s) {
   const seen = new Set(next);
   while (next.length) { const i = next.pop(), n = g.at[i] ?? -1; if (n < 0) continue; held.add(n); for (const k of around(i)) if (!seen.has(k)) { seen.add(k); next.push(k); } }
   const loose = g.stones.filter((q, n) => q && !held.has(n));
-  if (loose.length) { for (const q of loose) crumble(s, q, g.x + q.x, g.y + q.y - 20); s.emit("slide", { n: loose.length, x: g.x + loose[0].x, y: g.y + loose[0].y }); }
+  if (loose.length) { for (const q of loose) crumble(s, q); s.emit("slide", { n: loose.length }); }
   measure(g);
 }
-function strike(s, b, n) {
-  const { g } = s, q = g.stones[n], qx = g.x + q.x, qy = g.y + q.y, as = b.as, burn = as === "ember", size = q.kind === "eye" ? EYE : STONE;
-  const first = !b.hits++, d = Math.hypot(b.x - qx, b.y - qy) || 1, nx = (b.x - qx) / d, ny = (b.y - qy) / d, power = Math.max(1, b.bite);
-  if (as === "drill") { if (b.last === n) return; b.last = n; hurt(s, q, Math.ceil(power * .7), b.x, b.y); g.v -= 2; return; }
-  if (burn && q.kind !== "eye") { q.burn = Math.max(q.burn, s.t + .3); q.fuel = 4 + s.hot; }
-  const dealt = hurt(s, q, power, b.x, b.y, burn);
-  g.v -= Math.min(9, 1.6 + dealt * 1.2 / q.max) + (as === "ram" ? 34 : 0);
-  if (isMarble(b)) s.struck = as;
-  if (as === "ram") s.emit("ram", { x: b.x, y: b.y });
-  if (as === "spark" && first) {
-    s.emit("fizz", { x: b.x, y: b.y });
-    for (let k = 0; k < 6 && s.bodies.length < MOST + 12; k++) { const a = (k + .5) / 6 * TAU; s.bodies.push({ k: "chip", x: b.x, y: b.y, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, r: 5, st: "up", bite: BITE[s.hot], hits: 0, as: "chip", life: s.t + .5 }); }
-  }
-  b.bite = Math.max(0, power - dealt);
-  if (!isMarble(b)) { if (b.bite <= 0) b.dead = true; return; }
-  if (b.bite > 0) { b.vx *= .94; b.vy *= .94; return; }
-  // A marble comes back. What a bouncer comes back with is another go.
-  const lively = as === "bounce" && b.hits < 5, v = Math.max(Math.hypot(b.vx, b.vy) * (lively ? .9 : .45), lively ? 620 : 190), into = b.vx * nx + b.vy * ny;
-  b.x = qx + nx * (size + b.r + .5); b.y = qy + ny * (size + b.r + .5);
-  if (into < 0) { b.vx -= 2 * into * nx; b.vy -= 2 * into * ny; }
-  const l = Math.hypot(b.vx, b.vy) || 1; b.vx *= v / l; b.vy *= v / l; b.bite = 1;
-  if (lively) {
-    b.bite = BITE[s.hot]; let to = null, far = 1e9;
-    for (const o of g.stones) if (o) { const e = Math.hypot(g.x + o.x - b.x, g.y + o.y - b.y) - (o.kind === "eye" ? 90 : 0) + (o === q ? 300 : 0); if (e > 30 && e < far) { far = e; to = o; } }
-    if (to) { const dx = g.x + to.x - b.x, dy = g.y + to.y - b.y, e = Math.hypot(dx, dy) || 1; b.vx = dx / e * 620; b.vy = dy / e * 620; b.free = to.i; }
-  }
+function tear(s, why) {
+  const most = limit(s), over = weigh(s, s.held) - most;
+  s.emit("tear", { x: s.press.x, over, thorn: why === "thorn" }); s.tears++; s.torn = s.t + 1; s.held = []; s.press = null; s.streak = 0; if (s.level >= 4) s.g.v += 90;
 }
-function tear(s, thorn) {
-  let lost = 0; for (const b of s.bodies) if (b.st === "on") { if (isMarble(b)) { b.st = "away"; b.back = tenth(s.t + 1); } else { b.dead = true; lost++; } }
-  s.emit("tear", { x: s.press.x, lost, was: PAYS[s.hot], thorn: !!thorn }); s.tears++; s.torn = s.t; s.hot = 0; s.strain = 0; s.press = null; s.fell = false;
+function grab(s, l) {
+  if (l.kind === "thorn") { l.st = "gone"; tear(s, "thorn"); return; }
+  l.st = "gone"; s.held.push({ w: l.w, kind: l.kind }); s.caught++;
+  const most = limit(s); let load = weigh(s, s.held);
+  if (load > most && has(s, "patch") && s.patched !== s.stage) { s.patched = s.stage; s.held.at(-1).kind = "gold"; load = weigh(s, s.held); s.emit("patch", { x: s.press.x }); }
+  if (load > most) { tear(s); return; }
+  s.emit(load === most ? "perfect" : "catch", { x: s.press.x, load, w: l.w, near: load / most });
 }
-function throwAll(s) {
-  const p = s.press, v = launch(s, p.x, p.d), on = s.bodies.filter(b => b.st === "on"), hot = s.strain >= HOT && p.d > .55 && s.fell;
-  s.press = null; s.boom = { x: p.x, d: p.d, t: s.t, hot };
-  if (!on.length) { s.emit("throw", { x: p.x, d: p.d, n: 0, heat: s.hot, hot: false }); return; }
-  if (hot) { s.hot = Math.min(6, s.hot + 1); s.close = s.strain > .955; }
-  const lumps = on.filter(b => b.k === "stone");
-  for (let k = holds(s, "kiln"); k > 0; k--) while (lumps.length >= 5) { const five = lumps.splice(0, 5); five[0].k = "boulder"; five[0].r = 14; for (const b of five.slice(1)) b.dead = true; }
-  for (const b of on) if (!b.dead) {
-    const off = b.x - p.x, near = 1 - Math.min(.16, Math.abs(off) / 700);
-    b.vx = v.vx * near + off * 1.1; b.vy = v.vy * near; b.st = "up"; b.hits = 0; b.last = -1; b.as = b.k;
-    if (b.k === "echo") { const it = s.struck && s.struck !== "echo" ? s.struck : s.bodies.find(q => isMarble(q) && q.k !== "echo" && q.k !== "glass")?.k; b.as = it ?? "glass"; }
-    b.bite = BITE[s.hot] * (b.as === "cannon" ? 3 : b.k === "boulder" ? 10 : 1);
-  }
-  s.haul = 0; s.throws++; s.strain = 0; s.fell = false; s.creaked = 0;
-  s.emit("throw", { x: p.x, d: p.d, n: on.length, heat: s.hot, hot, close: hot && s.close });
-}
-function land(s, b, floor) {
-  if (s.press) {
-    b.st = "on"; b.y = floor - b.r; s.press.v += Math.min(1.4, b.vy * .0012); b.vx *= .25; b.vy = 0; s.fell = true; s.caught++;
-    if (b.k === "moon") { s.strain *= .5; s.emit("rest", { x: b.x }); }
-    s.emit("catch", { x: b.x, y: floor, big: isMarble(b) }); return;
-  }
-  if (isMarble(b)) {
-    // A slack skin is a shallow bowl: a missed marble hops back to the middle, and is colder.
-    if (b.vy > 200) { b.y = floor - b.r; b.vy = -b.vy * .34; b.vx = b.vx * .3 - (b.x - CX) * .5; if (b.hits) { b.hits = 0; if (s.hot) { s.hot--; s.emit("cool", { x: b.x, heat: s.hot }); } } s.emit("smack", { x: b.x }); }
-    else { b.st = "on"; b.y = floor - b.r; b.vy = 0; b.vx *= .3; }
-  } else { b.dead = true; s.emit("dust", { x: b.x }); }
+function letGo(s) {
+  const p = s.press; s.press = null; s.sprung = { x: p.x, t: s.t, d: p.d };
+  if (!s.held.length) { s.emit("slack", { x: p.x }); return; }
+  const load = weigh(s, s.held), perfect = load === limit(s), hit = power(s, s.held);
+  s.streak = perfect ? s.streak + 1 : 0; s.perfects += perfect; s.throws++; s.balls.push({ x: p.x, y: Y0 + 10, p: hit, perfect, streak: s.streak, r: 12 + load * .6 }); s.held = [];
+  s.emit("throw", { x: p.x, load, perfect, near: load / limit(s) });
 }
 
 // ---- Between giants. ----
 function foretell(s) {
-  const n = s.stage + 1, pool = n < 3 ? ["fuses"] : Object.keys(LAWS).filter(q => q !== s.g.law && !s.met.includes(q) && (n > 4 || q !== "mend"));
-  s.next = { law: n > STAGES ? "" : s.r.pick(pool.length ? pool : ["thorns", "iron", "sway"]) };
+  const n = s.stage + 1, pool = n < 3 ? ["sway"] : Object.keys(LAWS).filter(q => !s.met.includes(q));
+  s.next = { law: n > STAGES ? "" : n === 2 ? "" : s.r.pick(pool.length ? pool : ["thorns", "dark"]) };
 }
-const cardOf = (s, id) => { const out = goes(s); return { id, name: PIECES[id].name, line: PIECES[id].line, tint: PIECES[id].tint, tag: out ? "for " + (out === "glass" ? "Glass" : PIECES[out].name) : "" }; };
 const room = s => s.level >= 5 ? SLOTS - 1 : SLOTS;
-// Which marble makes way: nobody, while there is room, then glass, then the one held longest.
-export const goes = s => s.hand.length < room(s) ? "" : s.hand.includes("glass") ? "glass" : s.hand[0];
+// Which charm makes way once the slots are full: the one held longest.
+export const goes = s => s.hand.length < room(s) ? "" : s.hand[0];
+const cardOf = (s, id) => { const out = goes(s); return { id, ...PIECES[id], tag: out ? "for " + PIECES[out].name : "" }; };
 function draft(s) {
-  const pool = (s.stage === 1 ? EASY : Object.keys(PIECES)).map(id => ({ ...PIECES[id], id }));
-  offer(s, { title: s.stage + 1 === STAGES ? "The last giant" : "Giant " + (s.stage + 1) + " of " + STAGES, line: LAWS[s.next.law] ?? "", cards: deal(s, pool).map(q => cardOf(s, q.id)), extra: s.stage > 2 ? [{ id: "skip", name: "Keep my marbles" }] : [], see: true });
+  const pool = (s.stage === 1 ? EASY : Object.keys(PIECES)).filter(id => !has(s, id)).map(id => ({ id }));
+  offer(s, { title: s.stage + 1 === STAGES ? "The last giant" : "Giant " + (s.stage + 1) + " of " + STAGES, line: LAWS[s.next.law] ?? "", cards: deal(s, pool).map(q => cardOf(s, q.id)), extra: goes(s) ? [{ id: "skip", name: "Keep what I have" }] : [], see: true });
 }
-function enter(s, n) {
-  s.stage = n; const law = s.next.law; s.met = [...s.met, law].slice(-3); build(s, n); s.g.law = law; s.done = 0; s.note = n + " of " + STAGES; s.emit("giant", { n });
-}
+function enter(s, n) { s.stage = n; s.met = [...s.met, s.next.law].slice(-4); build(s, n); s.done = 0; s.note = n + " of " + STAGES; s.emit("giant", { n }); }
 
-// ---- What it looks and sounds like. ----
+// ---- What it sounds and feels like. ----
+const WARM = ["#ffe0b0", "#ffd07a", "#ffb04a", "#ff8a3a", "#ff5f4a"], TINT = { 2: "#7fd8ff", 5: "#ffc04a", 9: "#c78bff" };
+const warmth = (s, load) => WARM[clamp(Math.floor(load / limit(s) * 5), 0, 4)], tintOf = q => q.kind === "gold" ? "#fff1a0" : q.kind === "thorn" ? "#ff4a5a" : q.dark ? "#9aa0b4" : TINT[q.w];
+const count = n => Math.round(n).toLocaleString("en-US");
 const FX = {
   press(k, e) { k.sound("thud", .1); k.ring(e.x, Y0, 34, "#ffe2b8", 2, .25); k.buzz(6); },
-  // Four creaks, each higher than the last, and on the fourth it is ready.
-  creak(k, e) { if (e.n < 4) { k.sound("string", 1 + e.n * 2, .35 + e.n * .15); k.buzz(4 + e.n * 4); } else { k.sound("chord", [12, 14, 17], .1, .015); k.ring(e.x, Y0 + 60, 120, "#ffffff", 7, .3); k.buzz(30); } },
-  throw(k, e) {
-    k.sound("thud", .2 + e.d * .7); k.sound("swish", e.d); if (!e.n) return;
-    k.sound("drop", Math.round(e.d * 8) + e.heat, .14);
-    const c = GLOW[e.heat]; k.burst(e.x, Y0 + 10, c, { n: Math.round(8 + e.d * 14 + e.heat * 5), speed: 160 + e.d * 240 + e.heat * 50, size: 3 + e.heat * .5, pull: 500, life: .45, dir: -Math.PI / 2, wide: 2 });
-    k.ring(e.x, Y0, 60 + e.d * 90 + e.heat * 20, c, 3 + e.d * 4, .35); k.shake(e.d * 4 + e.heat * 1.6); k.buzz(10 + e.d * 24);
-    if (e.hot) { k.sound("chord", [5 + e.heat, 9 + e.heat, 12 + e.heat], .1, .03); k.say(e.x, Y0 + 104, (e.close ? "BY A THREAD \u00d7" : "\u00d7") + PAYS[e.heat], c, e.close ? 28 : 34 + e.heat * 3); if (e.heat >= 4) k.flash(c, .1 + e.heat * .03); }
+  slack(k) { k.sound("pluck", -9, .08); },
+  // The fuller the skin, the higher it sings.
+  catch(k, e) { k.sound("thud", .15 + e.w * .06); k.sound("string", -4 + Math.round(e.near * 14), .5 + e.near * .4); k.ring(e.x, Y0 + 30, 36 + e.w * 3, TINT[e.w], 4, .25); k.burst(e.x, Y0 + 20, TINT[e.w], { n: 5 + e.w, speed: 150, size: 3.5, pull: 400, life: .35, dir: -Math.PI / 2, wide: 2 }); k.shake(e.w * .5); k.buzz(6 + e.w * 2); },
+  perfect(k, e) { k.sound("chord", [5, 9, 12, 17, 21], .14, .03); k.sound("thud", .8); k.flash("#fff6d8", .22); k.ring(e.x, Y0 + 30, 170, "#ffffff", 10, .45); k.burst(e.x, Y0 + 20, "#fff0b0", { n: 34, speed: 380, size: 5, life: .6 }); k.shake(8); k.buzz(30, 30, 60); },
+  patch(k, e) { k.sound("chord", [3, 8], .1, .05); k.say(e.x, Y0 - 60, "PATCHED", "#ff9ab8", 26); },
+  throw(k, e) { k.sound("thud", .3 + e.near * .7); k.sound("swish", e.near); k.burst(e.x, Y0, e.perfect ? "#ffffff" : "#ffc25e", { n: Math.round(8 + e.near * 20), speed: 200 + e.near * 260, size: 4, pull: 500, life: .45, dir: -Math.PI / 2, wide: 2 }); k.ring(e.x, Y0, 60 + e.near * 100, "#ffd9a0", 3 + e.near * 5, .35); k.shake(2 + e.near * 5); k.buzz(10 + e.near * 24); },
+  blow(k, e) {
+    k.sound("thud", .5 + e.big * .5); k.burst(e.x, e.y, e.perfect ? "#fffbe0" : "#ffb04a", { n: Math.round(12 + e.big * 40), speed: 220 + e.big * 380, size: 4 + e.big * 4, life: .7 }); k.ring(e.x, e.y, 50 + e.big * 170, e.perfect ? "#ffffff" : "#ffd07a", 5 + e.big * 9, .3 + e.big * .3); k.shake(3 + e.big * 14); k.buzz(20 + e.big * 60);
+    if (e.perfect) { k.sound("chord", [0, 5, 9, 12, 17].map(n => n + Math.min(7, e.n)), .13, .04); k.flash("#fff2c0", .2 + e.big * .2); }
   },
-  catch(k, e) { k.sound("thud", e.big ? .28 : .08); if (e.big) k.sound("tick", .07); k.ring(e.x, e.y, e.big ? 26 : 14, "#bfe8ff", 2, .2); k.buzz(e.big ? 10 : 4); },
-  smack(k, e) { k.sound("pluck", -9, .16); k.burst(e.x, Y0, "#e8c9a0", { n: 6, speed: 90, size: 3, pull: 300 }); k.buzz(15); },
-  cool(k, e) { k.sound("note", -3, .2, .5); k.say(e.x, Y0 - 40, "dropped: \u00d7" + PAYS[e.heat], "#9fb0d8", 20); },
-  dust(k, e) { k.sound("tick", .05); k.burst(e.x, Y0, "#8d84a8", { n: 4, speed: 80, size: 3, pull: 200, life: .35 }); },
+  smack(k, e) { k.sound("tick", .05); k.burst(e.x, Y0, "#a89cc0", { n: 4, speed: 100, size: 3, pull: 300, life: .35 }); },
   stone(k, e) {
-    const note = TUNE[(e.n - 1) % TUNE.length]; k.sound("note", note, .16, .5); k.sound("snap", .25);
+    k.sound("note", TUNE[(e.n - 1) % TUNE.length], .13, .5); if (e.n % 3 === 0) k.sound("snap", .2);
     if (e.n % 8 === 1) { const bar = ROOTS[Math.floor(e.n / 8) % 4]; k.sound("chord", [bar - 5, bar, bar + 2], .05, .02); }
-    k.burst(e.x, e.y, e.ash ? "#ff7a3a" : GLOW[e.heat], { n: 4 + e.heat, speed: 150 + e.heat * 25, size: 3.5, pull: 260, life: .45 }); k.shake(2 + e.heat * .7); k.buzz(6);
+    k.burst(e.x, e.y, TINT[e.w] ?? "#ffd9a0", { n: 4, speed: 170, size: 3.5, pull: 260, life: .45 });
   },
   ouch(k, e) { k.sound("string", -4 + Math.round((1 - e.left) * 8), .9); k.ring(e.x, e.y, 46, "#fff3b0", 4, .25); k.shake(4); },
   eye(k, e) { k.sound("chord", [0, 5, 7, 10, 12, 15], .1, .03); k.sound("thud", 1); k.burst(e.x, e.y, "#fff0a0", { n: 44, speed: 420, size: 6, life: .8 }); k.ring(e.x, e.y, 150, "#fff3b0", 10, .5); k.flash("#fff0c0", .25); k.shake(13); k.buzz(40, 30, 40); },
-  blast(k, e) { k.sound("thud", 1); k.burst(e.x, e.y, "#ff6a4a", { n: 26, speed: 360, size: 6 }); k.ring(e.x, e.y, 74, "#ffb08a", 8, .35); k.shake(8); k.buzz(25); },
   slide(k, e) { if (e.n > 3) { k.sound("bad"); k.shake(4 + Math.min(8, e.n * .4)); } },
   fall(k, e) { k.sound("chord", [0, 5, 7, 9, 10, 12, 14, 17], .1, .05); k.flash("#fff0c8", .4); k.shake(16); k.ring(e.x, e.y, 260, "#ffe9a8", 14, .8); k.buzz(60, 40, 80); },
-  ram(k, e) { k.sound("thud", .9); k.ring(e.x, e.y, 60, "#ffd45e", 7, .3); },
-  fizz(k, e) { k.sound("snap", .9); k.burst(e.x, e.y, "#ff9ac8", { n: 12, speed: 260, size: 4 }); },
-  rest(k, e) { k.sound("chord", [7, 12], .08, .05); k.ring(e.x, Y0 + 40, 70, "#e8ecff", 5, .4); },
-  mend(k, e) { k.sound("tick", .04); k.ring(e.x, e.y, 24, "#9dffcf", 3, .3); },
-  thorn(k, e) { k.sound("string", -6, 1); k.ring(e.x, e.y, 50, "#ff4a5a", 5, .4); k.buzz(20); },
-  snap(k, e) { k.sound("snap", 1); k.burst(e.x, e.y, "#ff5a6a", { n: 18, speed: 260, size: 4 }); },
-  tink(k, e) { k.sound("note", 17, .16, .3); k.ring(e.x, Y0, 30, "#ffd0d4", 3, .3); k.burst(e.x, Y0, "#ff5a6a", { n: 8, speed: 170, size: 3, dir: -Math.PI / 2, wide: 2 }); },
-  tear(k, e) { k.sound("bad"); k.sound("swish", 1); k.burst(e.x, Y0 + 70, "#ff7a5a", { n: 26, speed: 240, size: 5, pull: 700, dir: Math.PI / 2, wide: 2.4 }); k.say(200, Y0 - 50, e.thorn ? "THORN!" : "TORN", "#ff8a78", 36); if (e.was > 1) k.say(200, Y0 - 16, "\u00d7" + e.was + " lost", "#ffc0b4", 20); k.shake(12); k.flash("#ff3a2a", .2); k.buzz(90); },
-  giant(k) { k.sound("string", -8, 1); k.sound("string", -3, .8); k.shake(5); },
+  tear(k, e) { k.sound("bad"); k.sound("swish", 1); k.burst(e.x, Y0 + 60, "#ff7a5a", { n: 30, speed: 260, size: 5, pull: 700, dir: Math.PI / 2, wide: 2.4 }); k.say(200, Y0 - 74, e.thorn ? "THORN!" : "TORN", "#ff8a78", 38); if (!e.thorn) k.say(200, Y0 - 38, e.over + " too heavy", "#ffd0c4", 20); k.shake(12); k.flash("#ff3a2a", .2); k.buzz(90); },
   offer(k) { k.sound("chord", [7, 12], .06, .08); },
   chosen(k) { k.sound("chord", [9, 14, 17], .08, .05); k.buzz(14); },
+  giant(k) { k.sound("string", -8, 1); k.sound("string", -3, .8); k.shake(5); },
   crush(k) { k.sound("bad"); k.shake(16); k.flash("#ff3a2a", .4); k.buzz(200); },
 };
-const GLOW = ["#ffd9a0", "#ffc25e", "#ff9a3c", "#ff6a3a", "#ff4f8a", "#c98cff", "#d8fbff"];
-
 
 export default {
-  id: "drum", name: "Drumskin", how: "Pull the skin down and let go. Be down again when it falls.", tip: "The skin glows white just before it tears. Let go then.", tint: "#2a1a3c",
-  music: { root: 0, bpm: 104 }, bloom: .46, cover: .6, demo: .7, taught: true, letsGo: ["throw"], unseen: ["k", "boom", "met", "dealt"], ladder: LADDER,
+  id: "drum", name: "Drumskin", how: "Slide to catch rocks. Let go to throw. Over 21 it tears.", tip: "Exactly 21 hits three times as hard. Under it, heavier is much better.", tint: "#2a1a3c",
+  music: { root: 0, bpm: 104 }, bloom: .46, cover: .6, demo: .7, taught: true, letsGo: ["throw"], unseen: ["k", "sprung", "met", "dealt", "next"], ladder: LADDER,
   tune: {},
   begin(s) {
-    Object.assign(s, { bodies: [], hand: ["glass", "glass", "glass"], g: null, stage: 0, next: { law: "" }, met: [], press: null, boom: null, strain: 0, fell: false, creaked: 0, hot: 0, heat: .15, thorn: null, haul: 0, hauled: -9, broke: 0, throws: 0, caught: 0, tears: 0, torn: -9, struck: "", cut: false, done: 0, close: false, meter: 1 });
-    enter(s, 1); s.g.y = s.g.home;
-    [160, 200, 240].forEach(x => s.bodies.push(marble("glass", x)));
+    Object.assign(s, { hand: [], held: [], rocks: [], balls: [], g: null, stage: 0, next: { law: "" }, met: [], press: null, sprung: null, torn: -9, patched: 0, streak: 0, throws: 0, perfects: 0, caught: 0, tears: 0, broke: 0, top: 0, shown: null, lane: 200, cut: false, done: 0, meter: 1, heat: .15 });
+    enter(s, 1); s.g.y = s.g.home; s.g.here = true;
+    // The first four make twenty-one, for whoever simply follows them. The fifth is one too many.
+    const low = s.g.stones.filter(q => q?.kind === "stone").sort((a, b) => b.y - a.y || a.x - b.x), lanes = [200, 118, 236, 140, 270, 170, 90];
+    [5, 9, 2, 5, 9, 2, 5].forEach((w, n) => { const q = low[(n * 5) % 14]; q.w = w; shed(s, [{ x: q.x, y: s.g.y + q.y, w, v: q.v, lane: lanes[n] }]); drop(s.g, q); });
+    measure(s.g);
   },
   chosen(s, id) {
-    if (id !== "skip") {
-      const out = goes(s); let b = null;
-      if (out) { s.hand.splice(s.hand.indexOf(out), 1); b = s.bodies.find(q => q.k === out); }
-      s.hand.push(id);
-      if (b) { b.k = b.as = id; b.slow = id === "moon"; } else s.bodies.push({ ...marble(id, CX, 300, "up"), vy: -120 });
-    }
-    enter(s, s.stage + 1); s.rate = .4;
+    if (id !== "skip") { const out = goes(s); if (out) s.hand.splice(0, 1); s.hand.push(id); }
+    enter(s, s.stage + 1); s.rate = .5;
   },
   step(s, i, dt) {
-    const { g } = s; s.rate = Math.min(1, s.rate + dt * 1.6);
-    if (i.pressed) { s.press = { x: tenth(placeAt(i.x)), d: 0, v: 0 }; s.strain = 0; s.creaked = 0; s.emit("press", { x: s.press.x }); }
-    const p = s.press;
-    if (p && i.down) {
-      p.x = tenth(placeAt(i.x)); p.v += (depthAt(i) - p.d) * 620 * dt; p.v *= Math.exp(-22 * dt); p.d = clamp(p.d + p.v * dt, 0, 1.2);
-      if (s.fell) {
-        s.strain += dt / holdsFor(s) * (.4 + .6 * Math.min(1, p.d));
-        const step = s.strain >= HOT ? 4 : Math.floor(s.strain / HOT * 4); if (step > s.creaked) { s.creaked = step; s.emit("creak", { x: p.x, n: step }); }
-        if (s.strain >= 1) tear(s);
-      }
-    } else if (p && i.released) throwAll(s);
-    else if (p) { s.press = null; s.strain = 0; s.fell = false; } // The phone took the finger away.
+    const { g } = s; s.rate = Math.min(1, s.rate + dt * 2.4);
+    if (i.pressed && s.t >= s.torn) { s.press = { x: tenth(clamp(i.x, LOW, HIGH)), d: 0 }; s.emit("press", { x: s.press.x }); }
+    else if (i.down && !s.press && s.t >= s.torn && s.tears) s.press = { x: tenth(clamp(i.x, LOW, HIGH)), d: 0 }; // Still holding when the skin is whole again.
+    if (s.press) {
+      const p = s.press;
+      if (i.down) { p.x = tenth(clamp(i.x, LOW, HIGH)); p.d += (.42 + .58 * Math.min(1, weigh(s, s.held) / limit(s)) - p.d) * Math.min(1, dt * 16); }
+      else if (i.released) letGo(s); else s.press = null; // The phone took the finger away; the load stays.
+    }
 
     // The giant comes down, and blows push it back.
-    const low = bottom(g);
-    if (g.y < g.home && !g.here) { g.y += Math.max(60, (g.home - g.y) * 5) * dt; if (g.y >= g.home) { g.y = g.home; g.here = true; } }
-    else if (!s.done && s.throws) { g.here = true; g.v += (g.fall - g.v) * Math.min(1, dt * 3.2); g.y = Math.max(g.home - 26, g.y + g.v * (low > Y0 - 6 ? .7 : 1) * dt); }
+    if (!g.here) { g.y += Math.max(70, (g.home - g.y) * 6) * dt; if (g.y >= g.home) { g.y = g.home; g.here = true; } }
+    else if (!s.done) { g.v += (g.fall - g.v) * Math.min(1, dt * 4); g.y = Math.max(g.home - 20, g.y + g.v * dt); }
     if (g.law === "sway") g.x = tenth(Math.min(1, (s.t - g.born) / 3) * 34 * Math.sin((s.t - g.born) * .9));
-    for (const q of g.stones.slice()) if (q && q.fuel > 0 && s.t > q.burn) {
-      q.burn = s.t + .26; hurt(s, q, Math.max(1, Math.ceil(q.max * .5)), g.x + q.x, g.y + q.y, true); q.fuel--;
-      const near = around(q.i).map(k => g.stones[g.at[k] ?? -1]).filter(o => o && o.kind !== "eye" && o.fuel <= 0); if (near.length && q.fuel > 0) { const o = near[(q.v + q.fuel) % near.length]; o.fuel = q.fuel; o.burn = s.t + .26; }
-    }
-    if (g.law === "mend" && s.t > g.mend && !s.done) {
-      g.mend = s.t + 1.1; let to = -1, far = 1e9;
-      for (let k = 0; k < g.at.length; k++) if (g.at[k] < 0 && around(k).some(o => g.at[o] >= 0)) { const r = Math.floor(k / COLS), x = homeX(k % COLS, r), y = r * ROW, d = Math.min(...eyesOf(g).map(e => Math.hypot(e.x - x, e.y - y))); if (d < far) { far = d; to = k; } }
-      if (to >= 0 && g.n < g.all) { const r = Math.floor(to / COLS); g.at[to] = g.stones.length; g.stones.push({ x: tenth(homeX(to % COLS, r)), y: r * ROW, hp: spec(s.stage).hp, max: spec(s.stage).hp, kind: "stone", i: to, hit: -9, burn: 0, fuel: 0, v: to % 4, grown: s.t }); measure(g); s.emit("mend", { x: g.x + homeX(to % COLS, r), y: g.y + r * ROW }); }
-    }
-    if ((g.law === "thorns" || s.level >= 3 && s.stage > 1) && s.t > g.thorn && !s.done && g.here) { g.thorn = s.t + s.r.in(3.4, 5.2); const e = s.r.pick(eyesOf(g)); if (e) { s.thorn = { x: g.x + e.x, y: g.y + e.y, vx: tenth(clamp(s.r.in(110, 290) - e.x - g.x, -90, 90) * .9) }; s.emit("thorn", { x: s.thorn.x, y: s.thorn.y }); } }
-    if (s.thorn) {
-      const q = s.thorn; q.y += 250 * dt; q.x = clamp(q.x + q.vx * dt, 40, 360);
-      const by = s.bodies.find(b => b.st === "up" && b.vy < 0 && Math.hypot(b.x - q.x, b.y - q.y) < b.r + 15);
-      if (by) { s.thorn = null; s.score += 25 * PAYS[s.hot]; s.emit("snap", { x: q.x, y: q.y }); }
-      else if (q.y > Y0 + sag(s, q.x) - 10) { s.thorn = null; if (s.press) tear(s, true); else s.emit("tink", { x: q.x }); }
-    }
+    for (const o of g.stones.slice()) if (o?.at && s.t >= o.at) crumble(s, o); else if (o?.kind === "eye" && o.hp <= 0 && !o.at) o.at = s.t;
 
-    // Falling stones lean toward a falling magnet.
-    const pulls = s.bodies.filter(b => b.k === "magnet" && b.st !== "away");
-    for (const b of s.bodies) {
-      if (b.st === "away") { if (s.t >= b.back) { b.st = "up"; b.x = b.x < CX ? 60 : 340; b.y = Y0 - 230; b.vx = b.x < CX ? 60 : -60; b.vy = 0; b.hits = 0; b.bite = 1; } continue; }
-      if (b.st === "on") {
-        if (p && s.press) { const dx = p.x - b.x; b.vx += Math.sign(dx) * 1500 * (.3 + p.d) * Math.min(1, Math.abs(dx) / 14) * dt; }
-        b.vx *= Math.exp(-(s.press ? 7 : 2.5) * dt); b.x = clamp(b.x + b.vx * dt, CX - RX + b.r + 4, CX + RX - b.r - 4); b.y += 700 * dt; continue;
-      }
-      if (b.st === "down" && pulls.length) { const m = pulls[0]; b.vx += clamp((m.x - b.x) * 9, -900, 900) * dt; if (m.y > b.y) b.vy += 1100 * dt; else if (m.st === "up") b.vy -= Math.min(500, b.vy * 2) * dt; }
-      const wall = drift(b, dt); if (wall && b.k === "chip") b.dead = true;
-      if (b.st === "up") {
-        if (b.life && s.t > b.life) { b.dead = true; continue; }
-        const n = touching(g, b.x, b.y, b.r); if (n >= 0) strike(s, b, n);
-      }
-      if (b.vy > 0) { const floor = Y0 + sag(s, b.x); if (b.y > floor - b.r) land(s, b, floor); }
-    }
-    if (s.cut) { s.cut = false; letFall(s); if (!eyesOf(g).length && !s.done) { for (const q of g.stones.slice()) if (q) crumble(s, q, g.x + q.x, g.y + q.y - 20); s.done = s.t; s.rate = .3; s.thorn = null; s.emit("fall", { n: s.stage, haul: s.haul, x: CX, y: g.y + 90 }); } }
-    if (s.bodies.some(b => b.dead)) s.bodies = s.bodies.filter(b => !b.dead);
-    pile(s);
+    for (const b of s.balls) { b.y -= FLY * dt; const q = targetAt(s, b.x); if (q) b.x += (g.x + q.x - b.x) * Math.min(1, dt * 14); if (!q || b.y <= g.y + q.y + STONE) { b.hit = true; if (q && !s.done) blow(s, b); } }
+    if (s.balls.some(b => b.hit)) s.balls = s.balls.filter(b => !b.hit);
 
+    const v = speed(s);
+    for (const l of s.rocks) {
+      if (l.st === "off") { l.vy += 900 * dt; l.x += l.vx * dt; l.y += l.vy * dt; if (l.y > 900) l.st = "gone"; continue; }
+      if (l.st === "gone") continue;
+      if (l.st === "hang") { if (!l.free) { l.x = g.x + l.hx; l.y = g.y + l.hy; } if (s.t >= l.off) l.st = "fall"; else continue; }
+      l.y += v * dt; l.x += (l.lane - l.x) * Math.min(1, dt * 9);
+      if (l.y >= Y0 - 12) {
+        if (s.press && s.t >= s.torn && Math.abs(l.x - s.press.x) < CUP) grab(s, l);
+        else { l.st = "off"; const from = s.press?.x ?? CX; l.vx = (l.x < from ? -1 : 1) * 150; l.vy = -230; s.emit("smack", { x: l.x }); }
+      }
+    }
+    if (s.rocks.some(l => l.st === "gone")) s.rocks = s.rocks.filter(l => l.st !== "gone");
+    // Nothing is ever still: a giant left alone keeps shedding.
+    if (!s.done && !s.balls.length && s.rocks.filter(l => l.st !== "off").length < 2) shed(s, crumbs(s));
+
+    if (s.cut) { s.cut = false; letFall(s); }
+    if (!s.done && !eyesOf(g).length) {
+      // The last of it hangs over the cards, and is the first load for the next giant.
+      const rest = g.stones.filter(Boolean).sort((a, b) => b.y - a.y || a.x - b.x); s.rocks = s.rocks.filter(l => l.st === "off");
+      const keep = (rest.length > 6 ? rest : [0, 1, 2, 3, 4, 5].map(n => ({ x: 60 + n * 56, y: 40 + (n % 3) * 26, w: WEIGHTS[(n * 2 + s.stage) % 3], v: n, kind: "stone" }))).slice(0, 6);
+      for (const q of rest) crumble(s, q); s.cut = false; g.law = ""; shed(s, keep.map(q => ({ ...q, x: g.x + q.x, y: g.y + q.y, kind: q.kind === "gold" ? "gold" : "stone", free: true })));
+      s.done = s.t; s.rate = .35; s.score += Math.round(s.score * .1); s.emit("fall", { n: s.stage, x: CX, y: g.y + 90 });
+    }
     if (s.done) {
       if (s.stage === STAGES) { if (s.t - s.done > .9) s.win("You broke all eight giants."); }
-      else if (s.t - s.done > .16) { s.press = null; s.strain = 0; s.fell = false; foretell(s); draft(s); }
-    } else if (bottom(g) > Y0 + 40) {
-      const e = eyesOf(g), left = e.reduce((a, q) => a + q.hp / q.max, 0); s.emit("crush", {});
-      s.end("Giant " + s.stage + " came through. " + (e.length > 1 ? e.length + " eyes were left." : "Its last eye had " + Math.ceil(left * 100) + "% left."));
+      else if (s.t - s.done > .16) { s.press = null; foretell(s); draft(s); }
+    } else if (bottom(g) > Y0 - 4) {
+      const e = eyesOf(g), left = e.reduce((a, q) => a + q.hp, 0) / spec(s.stage).eyes; s.emit("crush", {});
+      s.end("Giant " + s.stage + " came through. " + (weigh(s, s.held) ? "You were holding " + weigh(s, s.held) + ". " : "") + "It had " + Math.max(1, Math.ceil(left * 100)) + "% left.");
     }
-    s.meter = clamp((Y0 - bottom(g)) / 230, 0, 1); s.heat = clamp(.15 + s.hot * .15, 0, 1);
+    s.meter = clamp((Y0 - 4 - bottom(g)) / 250, 0, 1); s.heat = clamp(.15 + weigh(s, s.held) / limit(s) * .5 + s.streak * .1 + (1 - s.meter) * .2, 0, 1);
   },
   draw,
-  card(g, it, x, y, r) { g.translate(x, y); g.scale(r / 15, r / 15); look(g, it.id, 0, 0, 11, 0); },
+  card(g, it, x, y, r) { g.translate(x, y); g.scale(r / 15, r / 15); charm(g, it.id); },
   fx: FX,
-  hand, tally: s => ({ stages: s.won ? STAGES : s.stage - 1, hot: s.hot, tears: s.tears }), build: s => s.hand.filter(k => k !== "glass"),
-  bot: (s, m) => (m.play ??= hand({ greed: .9 }))(s, m), pick: (s, ask, r) => PICKS.planner(s, ask, r),
+  hand, tally: s => ({ stages: s.won ? STAGES : s.stage - 1, perfects: s.perfects, tears: s.tears, top: s.top }), build: s => s.hand.slice(),
+  bot: (s, m) => (m.play ??= hand({ look: 5 }))(s, m), pick: (s, ask, r) => PICKS.planner(s, ask, r),
   players: {
-    planner: { greed: .9, pick: (s, ask, r) => PICKS.planner(s, ask, r) },
-    careless: { greed: .9, blind: true, pick: (s, ask, r) => r.int(ask.cards.length) },
-    timid: { greed: .5, pick: (s, ask, r) => PICKS.planner(s, ask, r) },
-    greedy: { greed: .97, pick: (s, ask, r) => PICKS.planner(s, ask, r) },
-    ...Object.fromEntries(["cannon", "spark", "bounce", "ember", "drill", "ram", "kiln", "moon"].map(id => ["only " + id, { greed: .9, pick: (s, ask, r) => { const n = ask.cards.findIndex(q => q.id === id); return n >= 0 ? n : r.int(ask.cards.length); } }])),
+    planner: { look: 5, pick: (s, ask, r) => PICKS.planner(s, ask, r) },
+    careless: { most: 15, pick: (s, ask, r) => r.int(ask.cards.length) },
+    timid: { most: 10, pick: (s, ask, r) => PICKS.planner(s, ask, r) },
+    greedy: { most: 20, pick: (s, ask, r) => PICKS.planner(s, ask, r) },
+    ...Object.fromEntries([14, 16, 17, 18, 21].map(n => ["throw at " + n, { most: n, pick: (s, ask, r) => PICKS.planner(s, ask, r) }])),
+    "random cards": { look: 5, pick: (s, ask, r) => r.int(ask.cards.length) },
+    ...Object.fromEntries(Object.keys(PIECES).map(id => ["only " + id, { look: 5, pick: (s, ask, r) => { const n = ask.cards.findIndex(q => q.id === id); return n >= 0 ? n : ask.extra.length && has(s, id) ? ask.cards.length : r.int(ask.cards.length); } }])),
   },
   tricks: {
-    "hold in the middle": (s, m) => ({ down: m.n % 200 < 170, x: CX, y: 700 }),
-    "pump the middle": (s, m) => ({ down: m.n % 150 > 14, x: CX, y: 690 }),
-    "pump both sides": (s, m) => ({ down: m.n % 200 > 14, x: Math.floor(m.n / 200) % 2 ? 130 : 270, y: 690 }),
-    "sweep and pump": (s, m) => ({ down: m.n % 170 > 12, x: CX + 100 * Math.sin(m.n / 331), y: 690 }),
-    "quick taps": (s, m) => ({ down: m.n % 70 < 14, x: CX + (Math.floor(m.n / 70) % 2 ? 60 : -60), y: 690 }),
+    "still, throw at 15": (s, m) => still(s, m, CX, 15), "still, throw at 18": (s, m) => still(s, m, CX, 18), "still, throw anything": (s, m) => still(s, m, CX, 1),
+    "still on the left": (s, m) => still(s, m, 130, 14), "still on the right": (s, m) => still(s, m, 270, 14),
+    "pump the middle": (s, m) => ({ down: m.n % 300 > 14, x: CX, y: 690 }),
+    "sweep and pump": (s, m) => ({ down: m.n % 330 > 12, x: CX + 120 * Math.sin(m.n / 131), y: 690 }),
   },
 };
+// A giant with nothing cracked still drops a crumb or two.
+function crumbs(s) { const e = eyesOf(s.g); if (!e.length) return []; return [0, 1, 2].map(() => { const q = s.r.pick(e); return { x: s.g.x + q.x, y: s.g.y + q.y + EYE, w: s.r.pick(WEIGHTS), v: 1 }; }); }
+function still(s, m, x, most) { if (m.wait > 0) { m.wait--; return { down: false }; } if (s.press && weigh(s, s.held) >= most) { m.wait = 8; return { down: false }; } return { down: true, x, y: 700 }; }
 
-// Lumps and marbles lie in a heap in the hollow, never inside each other.
-function pile(s) {
-  const on = s.bodies.filter(b => b.st === "on").sort((a, b) => a.x - b.x);
-  for (let n = 0; n < 2; n++) for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) {
-    const a = on[i], b = on[j], R2 = a.r + b.r, dx = b.x - a.x; if (dx > R2 + 4) break;
-    const dy = b.y - a.y, d = Math.hypot(dx, dy) || .1; if (d >= R2) continue;
-    const k = (R2 - d) / 2 / d, ex = (dx || .1) * k, ey = dy * k; a.x -= ex; b.x += ex; a.y -= ey; b.y += ey;
-  }
-  for (const b of on) { b.x = clamp(b.x, CX - RX + b.r + 4, CX + RX - b.r - 4); const floor = Y0 + sag(s, b.x) - b.r; if (b.y > floor || !s.press && b.y > floor - 3) b.y = floor; if (!s.press && b.y < floor) b.y = Math.min(floor, b.y + 6); }
-}
-
-// ---- Simulated players: one pair of hands, different nerve and different wishes. ----
-const lands = (s, b) => { const h = Y0 - b.y, v = -b.vy, a = v > 0 ? UP : DOWN; return v > 0 ? v / a + Math.sqrt(2 * Math.max(0, h + v * v / 2 / a) / DOWN) : (v + Math.sqrt(v * v + 2 * DOWN * Math.max(0, h))) / DOWN; };
+// ---- Simulated players: the same thumb, which cannot jump, looking further ahead or less far. ----
+const THUMB = 750;
 function hand(wish) {
   return (s, m) => {
-    const skill = m.skill ?? .7, slip = 1 - skill, on = s.bodies.filter(b => b.st === "on").length;
-    let soon = 9; for (const b of s.bodies) if ((b.st === "down" || b.st === "up") && b.vy > -200) soon = Math.min(soon, lands(s, b));
-    const thorn = s.thorn ? (Y0 - s.thorn.y) / 250 : 9;
-    if (!s.press) {
-      m.held = 0; if (m.wait > 0) { m.wait--; return { down: false }; }
-      if (thorn < .25 || !(soon < .3 || on && soon > .5)) return { down: false };
-      let best = null;
-      for (let x = 66; x <= 334; x += 19) {
-        const f = foresee(s, x, .95), q = s.g.stones[f.hit]; let v = -6 + m.r() * (4 + 14 * slip);
-        if (q) { const eye = Math.min(...eyesOf(s.g).map(e => Math.hypot(e.x - q.x, e.y - q.y))); v = q.kind === "eye" ? 14 : q.kind === "fuse" ? 9 : q.kind === "iron" ? -2 : 6 - eye / 30; v += m.r() * (3 + 14 * slip); }
-        if (!best || v > best.v) best = { v, x };
-      }
-      m.at = wish.blind ? 66 + m.r() * 268 : best.x + (m.r() - .5) * 24 * slip;
-      // A hot moment is aimed for, and missed by as much as a thumb misses.
-      m.nerve = wish.greed + (m.r() + m.r() - 1) * (.05 + .34 * slip); m.deep = 0;
-      return { down: true, x: m.at, y: 700 };
-    }
-    m.held++;
-    const quick = Math.round(6 + 22 * slip);
-    if (thorn < .2 + .1 * skill && on) { m.wait = 44; return { down: false }; }
-    if (thorn < .2) { m.wait = 44; return { down: false }; }
-    if (on && !s.fell && soon > .6 && m.held > quick + 14) { m.wait = 4; return { down: false }; }
-    if (s.fell && s.strain >= m.nerve) { m.wait = 3; return { down: false }; }
-    return { down: true, x: m.at, y: 700 };
+    const skill = m.skill ?? .7, slip = 1 - skill; m.x ??= CX;
+    if (m.wait > 0) { m.wait--; return { down: false }; }
+    if (!(m.think > 0)) { m.think = Math.round(120 * (.08 + slip * .2)); m.plan = (wish.look ? ahead : fixed)(s, m.x, wish); m.off = (m.r() + m.r() - 1) * (4 + 34 * slip); }
+    m.think--;
+    if (m.plan.go) { m.think = 0; if (s.press && s.held.length) { m.wait = 6; return { down: false }; } }
+    const to = clamp(m.plan.x + m.off, LOW, HIGH), d = to - m.x; m.x += Math.sign(d) * Math.min(Math.abs(d), THUMB / 120);
+    return { down: true, x: m.x, y: 700 };
   };
 }
+const coming = s => s.rocks.filter(l => l.st !== "off").map(l => ({ x: l.lane, at: due(s, l), kind: l.kind, w: l.dark ? 5 : l.w })).sort((a, b) => a.at - b.at);
+const bad = (s, held, l) => l.kind === "thorn" || weigh(s, [...held, l]) > limit(s);
+const clear = (s, x, l) => l && Math.abs(l.x - x) < CUP + 10 ? (x > l.x ? l.x + CUP + 24 : l.x - CUP - 24) : x;
+const inside = x => x < LOW || x > HIGH;
+const dodge = (s, x, l) => { let to = clear(s, x, l); if (inside(to)) to = x > l.x ? l.x - CUP - 24 : l.x + CUP + 24; return to; };
+// Takes whatever comes next and still fits, and throws at a number it never changes.
+function fixed(s, x, wish) {
+  const list = coming(s); if (s.held.length && weigh(s, s.held) >= Math.min(wish.most, limit(s))) return { x, go: true };
+  const to = list.find(l => !bad(s, s.held, l) && l.at - s.t > (Math.abs(l.x - x) - CUP * .7) / THUMB);
+  const first = list[0]; if (!to) return first && first.at - s.t < .5 ? { x: dodge(s, x, first), go: s.held.length > 0 } : { x, go: s.held.length > 0 };
+  return { x: first !== to && first.at < to.at ? dodge(s, to.x, first) : to.x, go: false };
+}
+// Weighs every way of taking and leaving the next few, by what each second of it earns.
+function ahead(s, x, wish) {
+  const list = coming(s).slice(0, wish.look); let best = { v: 0, x, go: false };
+  const walk = (i, held, at, t, first) => {
+    if (held.length) { const v = power(s, held) / (Math.max(0, t - s.t) + .75); if (v > best.v) best = { v, x: first ?? x, go: first == null }; }
+    for (let k = i; k < list.length; k++) { const l = list[k]; if (bad(s, held, l) || l.at - t < (Math.abs(l.x - at) - CUP * .7) / THUMB) continue; walk(k + 1, [...held, l], l.x, l.at, first ?? l.x); }
+  };
+  walk(0, s.held, x, s.t, null); const l = list[0];
+  if (!best.go && l && l.at - s.t < .4 && Math.abs(l.x - best.x) > 1 && bad(s, s.held, l)) best.x = dodge(s, best.x, l);
+  else if (!best.go && l && l.x !== best.x && l.at - s.t < .3) best.x = dodge(s, best.x, l);
+  return best;
+}
 const PICKS = {
-  // What a marble would add to this hand, on the giant that is coming.
+  // What a charm would add to the ones already held, on the giant that is coming.
   planner(s, ask, r) {
-    const has = id => s.hand.filter(q => q === id).length, law = s.next.law, hits = has("bounce"), out = goes(s);
-    const value = id => ({
-      cannon: 5 + (law === "iron" ? 3 : 0) + has("moon") - has("cannon") * 1.5, spark: 5 + has("echo") - (law === "iron" ? 1 : 0), bounce: 5.5 + has("ember") + has("ram"),
-      ember: 4.5 + hits + (law === "iron" ? 2 : 0) + (law === "mend" ? 1 : 0) - has("kiln") * 3 - has("ember") * 2, drill: 5 + (law === "iron" ? 1 : 0), magnet: 4 + has("kiln") * 2 + has("cannon") - has("magnet") * 5,
-      ram: 4 + s.stage * .3 + hits - has("ram"), moon: 4 + has("cannon") * 1.5 + has("kiln") - has("moon") * 2, kiln: 5 + s.stage * .3 + has("magnet") * 2 - has("ember") * 3 - has("kiln") * 4, echo: 3.5 + s.hand.filter(q => q !== "glass").length * .4,
+    const law = s.next.law, worth = id => ({
+      strong: 5, pebble: 6 - s.stage * .3 - (law === "heavy" ? 2 : 0), twins: 7 + (law === "heavy" && has(s, "nine") ? 1.5 : 0), first: 5, patch: 4.5, drill: 4.8,
+      echo: 6.3, moon: 4.6 + (law === "haste" ? 2 : 0), nine: 6.2 + (law === "heavy" ? 2.5 : 0) + (has(s, "twins") ? 1 : 0), streak: 6 + (has(s, "patch") || has(s, "first") ? 1 : 0),
     })[id] ?? 0;
-    const scores = ask.cards.map(q => value(q.id) + r() * .5), best = scores.indexOf(Math.max(...scores));
-    return ask.extra.length && out && out !== "glass" && scores[best] < value(out) - .5 ? ask.cards.length : best;
+    const scores = ask.cards.map(q => worth(q.id) + r() * .5), best = scores.indexOf(Math.max(...scores)), out = goes(s);
+    return ask.extra.length && out && scores[best] < worth(out) ? ask.cards.length : best;
   },
 };
 
+// ---- The picture. ----
 const SKINS = [["#5b5480", "#8a80b4", "#2b2646"], ["#3f6b78", "#74a8ae", "#1b3440"], ["#7a4a5c", "#b57a88", "#38202e"], ["#4a6a4e", "#86ab82", "#1f3324"], ["#7a6240", "#bb9b68", "#372a1a"], ["#48588c", "#7e94cc", "#1f2746"], ["#6b4a86", "#a67fc6", "#302040"], ["#3c3c4c", "#7a7a92", "#17171f"]];
 const plates = new Map();
 // A stone is drawn once in each of its few looks and then only copied.
@@ -466,32 +386,38 @@ function plate(key, size, paint) {
   c = document.createElement("canvas"); c.width = c.height = size * 6; const g = c.getContext("2d"); g.scale(3, 3); g.translate(size, size); paint(g); plates.set(key, c); return c;
 }
 const put = (g, c, x, y, size, k = 1) => g.drawImage(c, x - size * k, y - size * k, size * 2 * k, size * 2 * k);
-function block(kind, v, skin, worn) {
-  return plate([kind, v, skin, worn].join(), 18, g => {
-    const [mid, lit, dark] = kind === "iron" ? ["#59616f", "#aab6c8", "#20242c"] : kind === "fuse" ? ["#a8323a", "#ff7a6a", "#46101a"] : SKINS[skin], pts = [];
+const ROCK = { 2: ["#3f7f9c", "#8fdcff", "#173546"], 5: ["#a8742a", "#ffd07a", "#45290c"], 9: ["#7048a4", "#cf9dff", "#2a1746"], gold: ["#ffd84a", "#fffbd8", "#a06a10"], thorn: ["#c02838", "#ff7a80", "#4a0814"], dark: ["#4c5064", "#888ea6", "#1e202c"] };
+const lookOf = q => q.kind === "gold" ? "gold" : q.kind === "thorn" ? "thorn" : q.dark ? "dark" : q.w;
+// In the giant a stone shows only its colour. On its way down it is bigger and says its weight.
+function block(kind, v, worn) {
+  return plate([kind, v, worn].join(), 18, g => {
+    const [mid, lit, dark] = ROCK[kind], pts = [];
     for (let k = 0; k < 6; k++) { const a = (k + .5) / 6 * TAU, r = 14.6 + ((v * 7 + k * 5) % 5 - 2) * .45; pts.push({ x: Math.cos(a) * r, y: Math.sin(a) * r }); }
     const path = q => { g.beginPath(); pts.forEach((p, k) => k ? g.lineTo(p.x * q, p.y * q) : g.moveTo(p.x * q, p.y * q)); g.closePath(); };
-    g.lineJoin = "round"; path(1); g.fillStyle = dark; g.fill(); path(.88); const f = g.createLinearGradient(-6, -13, 6, 13); f.addColorStop(0, lit); f.addColorStop(.45, mid); f.addColorStop(1, dark); g.fillStyle = f; g.fill();
+    g.lineJoin = "round"; path(1); g.fillStyle = dark; g.fill(); path(.88); const f = g.createLinearGradient(-6, -13, 6, 13); f.addColorStop(0, lit); f.addColorStop(.5, mid); f.addColorStop(1, dark); g.fillStyle = f; g.fill();
     g.globalAlpha = .5; path(.62); g.fillStyle = mid; g.fill(); g.globalAlpha = 1;
-    if (kind === "iron") for (const [x, y] of [[-6, -4], [6, -4], [0, 7]]) disc(g, x, y, 1.8, "#dfe8f4");
-    if (kind === "fuse") { disc(g, 0, 0, 5.4, "#ffd06a"); disc(g, 0, 0, 2.8, "#fff6d8"); }
-    if (worn) { g.strokeStyle = worn > 1 ? "#ffcf8a" : "#ffcf8a99"; g.lineWidth = worn > 1 ? 2 : 1.3; g.beginPath(); g.moveTo(-9, -5); g.lineTo(-2, -1); g.lineTo(-4, 6); g.moveTo(-2, -1); g.lineTo(6, -7); if (worn > 1) { g.moveTo(-1, 0); g.lineTo(8, 5); } g.stroke(); }
+    if (worn) { g.strokeStyle = "#fff0c8aa"; g.lineWidth = 1.6; g.beginPath(); g.moveTo(-9, -5); g.lineTo(-2, -1); g.lineTo(-4, 6); g.moveTo(-2, -1); g.lineTo(6, -7); g.stroke(); }
   });
 }
+const sizeOf = q => q.kind === "gold" ? 21 : q.kind === "thorn" ? 20 : { 2: 15, 5: 19, 9: 25 }[q.w];
+function rock(g, s, q, x, y, k = 1, say = true) {
+  const r = sizeOf(q) * k; if (q.kind === "thorn") { thorn(g, s, x, y, r); return; }
+  put(g, block(lookOf(q), q.v ?? 0, 0), x, y, 18, r / 14.6);
+  if (!say) return; const word = q.kind === "gold" ? "\u2605" : q.dark ? "?" : String(q.w);
+  g.lineWidth = 4; g.strokeStyle = "#140a1ecc"; g.lineJoin = "round"; g.font = "900 " + Math.round(r * 1.2) + "px ui-rounded, 'SF Pro Rounded', Nunito, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.strokeText(word, x, y + 1); text(g, word, x, y + 1, Math.round(r * 1.2), "#fff", "center", 900);
+}
+function thorn(g, s, x, y, r) { glow(g, x, y, r * 2.2, "#ff3a4a", .7); g.save(); g.translate(x, y); g.rotate(s.real * 4); g.beginPath(); for (let k = 0; k < 16; k++) { const a = k / 16 * TAU, q = k % 2 ? r * .5 : r * 1.1; g[k ? "lineTo" : "moveTo"](Math.cos(a) * q, Math.sin(a) * q); } g.closePath(); g.fillStyle = "#ff4a5a"; g.fill(); disc(g, 0, 0, r * .34, "#3a0612"); g.restore(); }
 function giant(g, s) {
-  const { g: q } = s, skin = s.stage - 1, near = clamp((bottom(q) - (Y0 - 110)) / 110, 0, 1);
+  const { g: q } = s, near = clamp((bottom(q) - (Y0 - 120)) / 110, 0, 1), skin = SKINS[s.stage - 1];
   if (near > 0) glow(g, CX, bottom(q), 240, "#ff3a2a", near * (.4 + .2 * Math.sin(s.real * 9)));
-  glow(g, CX + q.x, q.y + q.low / 2, 230, SKINS[skin][1], .28);
+  glow(g, CX + q.x, q.y + q.low / 2, 240, skin[1], .34);
   for (const o of q.stones) {
-    if (!o || o.kind === "eye") continue;
-    const x = q.x + o.x, y = q.y + o.y, age = s.t - o.hit, jolt = age < .15 ? (1 - age / .15) * -4 : 0, grow = o.grown != null ? clamp((s.t - o.grown) * 5, .2, 1) : 1;
-    put(g, block(o.kind, o.v, skin, o.hp >= o.max ? 0 : o.hp > o.max / 2 ? 1 : 2), x, y + jolt, 18, grow);
-    if (age < .1) glow(g, x, y, 24, "#ffffff", 1 - age / .1);
-    if (o.fuel > 0) glow(g, x, y - 4, 24 + 4 * Math.sin(s.real * 20 + o.i), "#ff7a2a", .95);
-    if (o.kind === "fuse") glow(g, x, y, 24, "#ff5a4a", .4 + .25 * Math.sin(s.real * 5));
+    if (!o || o.kind === "eye") continue; const x = q.x + o.x, y = q.y + o.y;
+    put(g, block(lookOf(o), o.v, o.at ? 1 : 0), x, y, 18, .98); if (o.at) glow(g, x, y, 26, "#ffffff", .8);
+    if (o.kind === "gold") glow(g, x, y, 28, "#ffe27a", .5 + .3 * Math.sin(s.real * 5));
   }
-  // It watches the hottest thing in the air.
-  const it = s.bodies.find(b => b.st === "up" && isMarble(b)) ?? s.bodies.find(b => isMarble(b)) ?? { x: CX, y: Y0 };
+  // It watches the load.
+  const it = s.balls[0] ?? { x: s.press?.x ?? CX, y: Y0 };
   for (const e of q.stones) if (e?.kind === "eye") eye(g, q.x + e.x, q.y + e.y, e, it, s);
 }
 function eye(g, x, y, e, it, s) {
@@ -504,76 +430,70 @@ function eye(g, x, y, e, it, s) {
   // How much of it is left, around the rim.
   g.beginPath(); g.arc(x, y, r - 1, -Math.PI / 2, -Math.PI / 2 + TAU * left); g.strokeStyle = left < .35 ? "#ff6a3a" : "#ffd45e"; g.lineWidth = 3.5; g.lineCap = "butt"; g.stroke();
 }
-// Each marble has its own look, on the skin, in the air and on its card.
-function look(g, k, x, y, r, real) {
-  const c = PIECES[k]?.tint ?? "#7fd0ff"; disc(g, x, y, r + 1.3, "#1a0a14cc"); disc(g, x, y, r, c);
-  g.lineCap = "round"; g.strokeStyle = "#1a0f22"; g.fillStyle = "#1a0f22"; g.lineWidth = r * .2;
-  if (k === "cannon") { disc(g, x, y, r, "#3c4458"); disc(g, x - r * .2, y - r * .2, r * .62, "#5d6880"); }
-  if (k === "spark") for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI + .3; line(g, [{ x: x - Math.cos(a) * r * .6, y: y - Math.sin(a) * r * .6 }, { x: x + Math.cos(a) * r * .6, y: y + Math.sin(a) * r * .6 }], "#fff", r * .18); }
-  if (k === "bounce") line(g, [{ x: x - r * .6, y: y + r * .4 }, { x: x - r * .2, y: y - r * .45 }, { x: x + r * .2, y: y + r * .4 }, { x: x + r * .6, y: y - r * .45 }], "#12401a", r * .2);
-  if (k === "ember") { disc(g, x, y + r * .15, r * .62, "#ffd45e"); disc(g, x, y + r * .3, r * .34, "#fff6d0"); }
-  if (k === "drill") { g.beginPath(); g.moveTo(x, y - r * .8); g.lineTo(x + r * .55, y + r * .5); g.lineTo(x - r * .55, y + r * .5); g.closePath(); g.fillStyle = "#0d4a5c"; g.fill(); }
-  if (k === "magnet") { g.beginPath(); g.arc(x, y + r * .1, r * .42, 0, Math.PI, true); g.strokeStyle = "#fff"; g.lineWidth = r * .3; g.lineCap = "butt"; g.stroke(); }
-  if (k === "ram") { g.beginPath(); g.moveTo(x, y - r * .65); g.lineTo(x + r * .6, y); g.lineTo(x + r * .24, y); g.lineTo(x + r * .24, y + r * .6); g.lineTo(x - r * .24, y + r * .6); g.lineTo(x - r * .24, y); g.lineTo(x - r * .6, y); g.closePath(); g.fillStyle = "#6a3c08"; g.fill(); }
-  if (k === "moon") { disc(g, x + r * .28, y - r * .1, r * .74, "#8f98c8"); }
-  if (k === "kiln") { disc(g, x, y, r * .66, "#7a2a10"); disc(g, x, y + r * .1, r * .4, "#ffd45e"); }
-  if (k === "echo") { ring(g, x, y, r * .3, "#fff", r * .14); ring(g, x, y, r * .62, "#ffffffaa", r * .12); }
-  disc(g, x - r * .36, y - r * .42, r * .24, "#ffffffcc");
-}
-function body(g, s, b) {
-  if (b.st === "away") return;
-  const y = b.st === "up" && b.vy < 0 && b.y > Y0 - 20 ? Math.min(b.y, Y0 + drawn(s, b.x) - b.r) : b.y, c = GLOW[s.hot];
-  if (b.st === "up") {
-    glow(g, b.x, y, b.r * (2.2 + s.hot * .22), c, .5 + s.hot * .06);
-    if (Math.hypot(b.vx, b.vy) > 200) { g.save(); g.globalCompositeOperation = "lighter"; g.strokeStyle = isMarble(b) ? PIECES[b.k]?.tint ?? "#7fd0ff" : c; g.lineCap = "round"; g.globalAlpha = .3; g.lineWidth = b.r * 1.3; g.beginPath(); g.moveTo(b.x, y); g.lineTo(b.x - b.vx * (.04 + s.hot * .006), y - b.vy * (.04 + s.hot * .006)); g.stroke(); g.restore(); }
+function rocks(g, s) {
+  const live = s.rocks.filter(l => l.st !== "off").sort((a, b) => a.off - b.off);
+  // Where each of the next few will come down, and how soon.
+  live.forEach((l, n) => { if (l.st !== "fall") return; const near = clamp(1 - (Y0 - l.y) / 300, .15, 1); g.globalAlpha = near * .8; g.beginPath(); g.ellipse(l.lane, Y0, sizeOf(l) * (1.9 - near * .8), sizeOf(l) * .42 * (1.9 - near * .8), 0, 0, TAU); g.strokeStyle = tintOf(l); g.lineWidth = 3; g.stroke(); g.globalAlpha = 1; });
+  for (const l of s.rocks) if (l.st === "off") { g.globalAlpha = clamp((760 - l.y) / 160, 0, .8); rock(g, s, l, l.x, l.y, .8, false); g.globalAlpha = 1; }
+  for (let n = live.length - 1; n >= 0; n--) {
+    const l = live[n], wait = l.off - s.t, shake = l.st === "hang" && wait < .5 ? Math.sin(s.real * 60 + n) * 2 : 0;
+    if (l.st === "fall") { const c = tintOf(l); g.save(); g.globalCompositeOperation = "lighter"; g.globalAlpha = .22; g.fillStyle = c; g.beginPath(); g.moveTo(l.x - sizeOf(l) * .7, l.y); g.lineTo(l.x, l.y - 70); g.lineTo(l.x + sizeOf(l) * .7, l.y); g.fill(); g.restore(); glow(g, l.x, l.y, sizeOf(l) * 1.8, c, .35); }
+    rock(g, s, l, l.x + shake, l.y, l.st === "hang" ? (n < 3 ? .86 : .72) : 1, l.st === "fall" || n < 4);
   }
-  if (b.k === "chip") { disc(g, b.x, y, b.r, "#ffd0e4"); return; }
-  if (isMarble(b)) { look(g, b.k, b.x, y, b.r); return; }
-  const near = b.st === "on" ? s.strain : 0;
-  put(g, block("stone", b.v ?? 0, s.stage - 1, 0), b.x, y, 18, b.r / 13); if (b.st !== "up" && (s.hot || near)) glow(g, b.x, y, b.r * 1.9, c, .12 + s.hot * .07 + near * .3);
 }
-function draw(g, s) {
-  sky(g, s, "#090714", "#150e2a", "#2a1a42", "#140a1e");
-  glow(g, 200, 470, 320, s.hot ? GLOW[s.hot] : "#54307a", .3 + s.hot * .05);
-  for (let i = 0; i < 40; i++) { g.globalAlpha = .1 + .12 * Math.sin(s.real * 1.1 + i * 2.4); disc(g, (i * 97.3) % 400, 100 + (i * i * 13.7) % 430, i % 6 ? 1 : 1.8, "#ffe6c0"); }
-  g.globalAlpha = 1;
-  number(g, s); giant(g, s); drum(g, s); if (s.press && !s.over) aim(g, s);
-  for (const b of s.bodies) body(g, s, b);
-  if (s.thorn) thorn(g, s, s.thorn);
-  teach(g, s);
+// What is in the hollow: the rocks in a heap, and one number for all of them.
+function load(g, s) {
+  if (!s.held.length || s.over) return;
+  const p = s.press, w = weigh(s, s.held), most = limit(s), full = w === most, x = p?.x ?? s.sprung?.x ?? CX, y = Y0 + (p ? drawn(s, x) : 0) - 16, c = full ? "#ffffff" : warmth(s, w);
+  glow(g, x, y, 60 + w * 3, c, full ? .9 : .25 + w / most * .4);
+  s.held.forEach((q, n) => { const a = n - (s.held.length - 1) / 2; rock(g, s, q, x + a * 17, y + 6 - Math.abs(a) * 5, .74, false); });
+  const by = y - 42, r = 31; disc(g, x, by, r + 3, "#160c22e8"); ring(g, x, by, r, "#ffffff2c", 6);
+  g.beginPath(); g.arc(x, by, r, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, w / most)); g.strokeStyle = c; g.lineWidth = 6; g.lineCap = "butt"; g.stroke();
+  text(g, String(w), x, by + 1, full ? 36 + 3 * Math.sin(s.real * 14) : 33, c, "center", 900);
 }
-// One number: what this throw has brought down so far.
+function balls(g, s) {
+  for (const b of s.balls) { const c = b.perfect ? "#ffffff" : "#ffb04a"; g.save(); g.globalCompositeOperation = "lighter"; g.fillStyle = c; g.globalAlpha = .45; g.beginPath(); g.moveTo(b.x - b.r, b.y); g.lineTo(b.x, b.y + 150 + b.r * 3); g.lineTo(b.x + b.r, b.y); g.fill(); g.restore(); glow(g, b.x, b.y, b.r * 3.4, c, .9); disc(g, b.x, b.y, b.r, b.perfect ? "#fffbe8" : "#ffd89a"); }
+}
+// One number: what that throw hit for.
 function number(g, s) {
-  const age = s.t - s.hauled; if (!s.haul || age > 1.3) return;
-  const y = s.done ? 236 : clamp((bottom(s.g) + Y0) / 2, 380, 500), k = 1 + Math.max(0, .12 - age) * 1.6; g.globalAlpha = clamp((1.3 - age) * 2, 0, 1) * .92;
-  text(g, "+" + s.haul.toLocaleString("en-US"), CX, y, Math.min(76, 34 + 8 * Math.log(s.haul) / 1.6) * k, GLOW[s.hot], "center", 900); g.globalAlpha = 1;
+  const q = s.shown; if (!q) return; const age = s.t - q.t; if (age > 1.1) return;
+  const size = Math.min(92, 26 + 9.5 * Math.log(q.p)), k = 1 + Math.max(0, .14 - age) * 3; g.globalAlpha = clamp((1.1 - age) * 3, 0, 1);
+  g.save(); g.translate(q.x, Math.min(330, s.g.y + 110) - age * 24); g.scale(k, k); g.font = "900 " + size + "px ui-rounded, 'SF Pro Rounded', Nunito, system-ui, sans-serif"; const wide = g.measureText(count(q.p)).width, fit = Math.min(1, 340 / wide); g.scale(fit, fit); g.lineWidth = 10; g.strokeStyle = "#1a0a20"; g.lineJoin = "round"; g.textAlign = "center"; g.textBaseline = "middle"; g.strokeText(count(q.p), CX - q.x, 0); text(g, count(q.p), CX - q.x, 0, size, q.perfect ? "#fff7c8" : "#ffc25e", "center", 900); g.restore(); g.globalAlpha = 1;
 }
-function thorn(g, s, q) { glow(g, q.x, q.y, 46, "#ff3a4a", .8); g.save(); g.translate(q.x, q.y); g.rotate(s.real * 5); g.beginPath(); for (let k = 0; k < 16; k++) { const a = k / 16 * TAU, r = k % 2 ? 8 : 19; g[k ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fillStyle = "#ff4a5a"; g.fill(); disc(g, 0, 0, 6, "#3a0612"); g.restore(); }
-// Where the middle of the handful will strike as things stand.
 function aim(g, s) {
-  const p = s.press; if (!s.bodies.some(b => b.st === "on")) return;
-  const f = foresee(s, p.x, p.d), run = Math.floor(s.real * 30) % 2;
-  f.road.forEach((q, i) => { if (q.y < Y0 - 6 && i % 2 === run) { g.globalAlpha = .85; disc(g, q.x, q.y, 3.6, "#fff6dc"); } }); g.globalAlpha = 1;
-  if (f.hit >= 0) { const q = s.g.stones[f.hit]; ring(g, s.g.x + q.x, s.g.y + q.y, q.kind === "eye" ? EYE + 6 : 19, "#ffffff", 3); }
+  const p = s.press; if (!p || !s.held.length) return; const q = targetAt(s, p.x); if (!q) return;
+  const tx = s.g.x + q.x, ty = s.g.y + q.y, from = Y0 - 100, r = q.kind === "eye" ? EYE + 6 : 19;
+  for (let n = 0; n < 12; n++) { const u = ((n + s.real * 2.4) % 12) / 12, y = from + (ty + r - from) * u; if (y < from) disc(g, p.x + (tx - p.x) * u * u, y, 2.6, "#fff6dc99"); }
+  ring(g, tx, ty, r, "#ffffff", 2.5);
 }
-// The nearer to tearing, the tighter the ring and the whiter the skin.
-function strainRing(g, s) {
-  const p = s.press; if (!p || !s.fell) return;
-  const hot = s.strain >= HOT, y = Y0 + sag(s, p.x) - 22, r = 58 + 74 * Math.max(0, 1 - s.strain / HOT);
-  if (hot) { glow(g, p.x, y, 150, "#ffffff", .8); ring(g, p.x, y, 58 + 4 * Math.sin(s.real * 60), "#ffffff", 7); }
-  else { g.globalAlpha = .35 + s.strain * .6; ring(g, p.x, y, r, GLOW[Math.min(6, s.hot + 1)], 3 + s.strain * 3); g.globalAlpha = .5; ring(g, p.x, y, 58, "#ffffff", 1.5); g.globalAlpha = 1; }
-}
-// A pale fingertip shows the pull, once.
+// A pale fingertip follows the first rocks, once, and then lets go.
 function teach(g, s) {
-  if (s.over || s.throws || s.press) return;
-  const p = (s.real * .7) % 1, y = Y0 + 14 + Math.min(1, p * 1.7) * 96, x = CX;
-  g.globalAlpha = p > .75 ? (1 - p) * 4 : .9; glow(g, x, y, 46, "#ffffff", .35); disc(g, x, y, 17, "#ffffff66"); ring(g, x, y, 17, "#ffffff", 2.5); g.globalAlpha = 1;
+  if (s.over || s.throws || s.ask) return; const full = weigh(s, s.held) >= 16;
+  if (s.press && !full) return; const l = s.rocks.find(q => q.st !== "off"), u = (s.real * .9) % 1;
+  const x = full && s.press ? s.press.x : l?.lane ?? CX, y = full ? 716 - u * 60 : 700; g.globalAlpha = full ? 1 - u : .9; glow(g, x, y, 46, "#ffffff", .35); disc(g, x, y, 17, "#ffffff66"); ring(g, x, y, 17 + (full ? u * 16 : 0), "#ffffff", 2.5); g.globalAlpha = 1;
 }
+const shape = (x, px) => { const u = x < px ? (x - CX + RX) / (px - CX + RX) : (CX + RX - x) / (CX + RX - px), q = clamp(1 - Math.abs(x - px) / 92, 0, 1); return u <= 0 ? 0 : .3 * Math.min(1, u) + .7 * q * q * (3 - 2 * q); };
 // The skin as it is drawn: after a release it springs past flat and rings down.
 function drawn(s, x) {
-  if (s.press) return sag(s, x);
-  const b = s.boom, age = b ? s.t - b.t : 9;
-  return age < .9 ? -DIP * .62 * b.d * shape(x, b.x) * Math.cos(age * 27) * Math.exp(-age * 7.5) : 0;
+  if (s.press) return DIP * s.press.d * shape(x, s.press.x);
+  const b = s.sprung, age = b ? s.t - b.t : 9; return age < .9 ? -DIP * .62 * b.d * shape(x, b.x) * Math.cos(age * 27) * Math.exp(-age * 7.5) : 0;
+}
+function draw(g, s) {
+  const w = weigh(s, s.held);
+  sky(g, s, "#090714", "#150e2a", "#2a1a42", "#140a1e"); glow(g, 200, 470, 320, w ? warmth(s, w) : "#54307a", .22 + w * .008);
+  for (let i = 0; i < 40; i++) { g.globalAlpha = .1 + .12 * Math.sin(s.real * 1.1 + i * 2.4); disc(g, (i * 97.3) % 400, 100 + (i * i * 13.7) % 430, i % 6 ? 1 : 1.8, "#ffe6c0"); }
+  g.globalAlpha = 1; giant(g, s); drum(g, s); aim(g, s); rocks(g, s); load(g, s); balls(g, s); number(g, s); charms(g, s); teach(g, s);
+}
+// The charms at work, small, on the shell of the drum.
+function charms(g, s) { s.hand.forEach((id, n) => { const x = CX + (n - (s.hand.length - 1) / 2) * 40; g.save(); g.translate(x, s.H - 34); charm(g, id); g.restore(); }); }
+function charm(g, id) {
+  const c = PIECES[id]?.tint ?? "#fff", say = (word, size = 13) => text(g, word, 0, 1, size, "#1a0f22", "center", 900);
+  disc(g, 0, 0, 14, "#1a0a14cc"); disc(g, 0, 0, 12.6, c); g.strokeStyle = "#1a0f22"; g.fillStyle = "#1a0f22"; g.lineCap = g.lineJoin = "round"; g.lineWidth = 2.2;
+  if (id === "strong") say("+3"); if (id === "pebble") say("2", 16); if (id === "nine") say("9", 16); if (id === "echo") say("3\u00d7"); if (id === "twins") { disc(g, -4.2, 0, 4, "#12401a"); disc(g, 4.2, 0, 4, "#12401a"); }
+  if (id === "first") line(g, [{ x: -5, y: 6 }, { x: -1, y: 0 }, { x: 5, y: -6 }], "#5a4a8a", 3.4);
+  if (id === "patch") { g.strokeRect(-5, -5, 10, 10); line(g, [{ x: -7.5, y: 0 }, { x: -3, y: 0 }], "#1a0f22", 2); line(g, [{ x: 3, y: 0 }, { x: 7.5, y: 0 }], "#1a0f22", 2); }
+  if (id === "drill") { g.beginPath(); g.moveTo(0, -8); g.lineTo(5.5, 5); g.lineTo(-5.5, 5); g.closePath(); g.fill(); }
+  if (id === "moon") disc(g, 4, -1.5, 9, "#8f98c8"); if (id === "streak") { g.beginPath(); g.moveTo(0, -8); g.quadraticCurveTo(8, 0, 4, 6); g.quadraticCurveTo(0, 9, -4, 6); g.quadraticCurveTo(-8, 0, 0, -8); g.fill(); }
 }
 function drum(g, s) {
   const depth = x => drawn(s, x);
@@ -594,16 +514,16 @@ function drum(g, s) {
   xs.forEach((x, i) => i ? g.lineTo(x, at(x, -1)) : g.moveTo(x, at(x, -1)));
   for (let i = xs.length - 1; i >= 0; i--) g.lineTo(xs[i], at(xs[i], 1));
   g.closePath();
-  const low = s.press ? s.press.d : 0, hide = g.createLinearGradient(0, Y0 - RY, 0, Y0 + RY + DIP * low); const white = s.press && s.strain >= HOT; hide.addColorStop(0, white ? "#ffd9a0" : "#6d4440"); hide.addColorStop(.35, white ? "#fff0d0" : "#b08568"); hide.addColorStop(.75, white ? "#ffffff" : "#d8b48a"); hide.addColorStop(1, white ? "#ffd9a0" : "#8a5c4c"); g.fillStyle = hide; g.fill();
+  const low = s.press ? s.press.d : 0, hide = g.createLinearGradient(0, Y0 - RY, 0, Y0 + RY + DIP * low); const full = weigh(s, s.held), white = s.press && full === limit(s); hide.addColorStop(0, white ? "#ffd9a0" : "#6d4440"); hide.addColorStop(.35, white ? "#fff0d0" : "#b08568"); hide.addColorStop(.75, white ? "#ffffff" : "#d8b48a"); hide.addColorStop(1, white ? "#ffd9a0" : "#8a5c4c"); g.fillStyle = hide; g.fill();
   g.save(); g.clip();
   if (s.press) glow(g, s.press.x, at(s.press.x, 0), 120, "#3a0416", .75 * s.press.d, false);
   g.strokeStyle = "#fff0d455"; g.lineWidth = 1.1;
   // Straight threads on a flat skin, so any bend is a slope.
   for (const f of [-.66, -.33, 0, .33, .66]) { g.beginPath(); xs.forEach((x, i) => i ? g.lineTo(x, at(x, f)) : g.moveTo(x, at(x, f))); g.stroke(); }
   for (let x = CX - RX + 30; x < CX + RX; x += 30) { g.beginPath(); g.moveTo(x, at(x, -1)); g.lineTo(x, at(x, 0)); g.lineTo(x, at(x, 1)); g.stroke(); }
-  g.restore(); strainRing(g, s);
+  g.restore();
   g.lineCap = g.lineJoin = "round";
-  g.beginPath(); xs.forEach((x, i) => i ? g.lineTo(x, at(x, 1)) : g.moveTo(x, at(x, 1))); g.strokeStyle = s.hot ? GLOW[s.hot] : "#e8b86a"; g.lineWidth = 6 + s.hot * .5; g.stroke();
+  g.beginPath(); xs.forEach((x, i) => i ? g.lineTo(x, at(x, 1)) : g.moveTo(x, at(x, 1))); g.strokeStyle = full ? warmth(s, full) : "#e8b86a"; g.lineWidth = 6 + full * .12; g.stroke();
   g.beginPath(); xs.forEach((x, i) => i ? g.lineTo(x, at(x, -1)) : g.moveTo(x, at(x, -1))); g.strokeStyle = "#e8b86a99"; g.lineWidth = 4; g.stroke();
   for (const side of [-1, 1]) { disc(g, CX + side * (RX + 2), Y0, 10, "#8a5a24"); disc(g, CX + side * (RX + 2), Y0, 6.5, "#ffd88a"); }
 }

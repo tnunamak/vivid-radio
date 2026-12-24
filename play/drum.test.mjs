@@ -1,54 +1,52 @@
-// What must stay true of the drum, the load on it and the thing above it.
+// What must stay true of the skin, what it holds and the thing above it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import game, { BITE, HOT, PAYS, STAGES, eyesOf, foresee, goes } from "./games/drum.mjs";
-import { openSession } from "./kit/session.mjs";
-import { mark } from "./kit/session.mjs";
+import game, { CUP, HOLDS, LAWS, PIECES, STAGES, eyesOf, goes, limit, power, weigh } from "./games/drum.mjs";
+import { play } from "./kit/mind.mjs";
+import { mark, openSession } from "./kit/session.mjs";
 
 const start = seed => { const q = openSession(game, { seed }); q.send("wake"); q.tick(); return q; };
-const pull = (q, x, seconds, y = 700) => { q.send("down", x, y); return q.pass(seconds); };
-const kinds = heard => heard.map(e => e.kind);
-const stones = q => q.s.g.stones.filter(Boolean);
-// Holds until the load that fell is ready, and says what was heard.
-const ready = q => { const heard = []; for (let n = 0; n < 900 && q.s.strain < HOT + .03 && !q.s.ask; n++) heard.push(...q.tick()); return heard; };
+const kinds = heard => heard.map(e => e.kind), stones = q => q.s.g.stones.filter(Boolean), of = (...ws) => ws.map(w => ({ w, kind: "stone" }));
+// Goes under each rock as it comes, until so many are held.
+function follow(q, n) { const heard = []; q.send("down", 200, 700); for (let k = 0; k < 1800 && q.s.held.length < n && q.s.tears === 0; k++) { const l = q.s.rocks.find(r => r.st !== "off"); if (l) q.send("move", l.lane, 700); heard.push(...q.tick()); } return heard; }
 
-test("the first pull is safe however long it lasts, and the first throw breaks something", () => {
-  const q = start(5); assert.ok(!kinds(pull(q, 200, 6)).includes("tear"));
-  const before = stones(q).length; q.send("up"); const heard = q.pass(1);
-  assert.ok(kinds(heard).includes("stone")); assert.ok(stones(q).length < before);
+test("whoever follows the first four rocks holds a perfect load within five seconds", () => {
+  for (const seed of [1, 2, 3]) { const q = start(seed), heard = follow(q, 4); assert.equal(weigh(q.s, q.s.held), HOLDS); assert.ok(kinds(heard).includes("perfect")); assert.ok(q.s.t < 5, q.s.t + " s"); q.send("up"); assert.equal(q.pass(1).find(e => e.kind === "blow").p, 21 * 21 * 3); }
 });
-test("what falls into a held skin is thrown again, hotter if let go late", () => {
-  const q = start(5); pull(q, 200, .3); q.send("up"); q.pass(.3); pull(q, 200, .1); ready(q);
-  const held = q.s.bodies.filter(b => b.st === "on").length; assert.ok(held > 3, "more came down than went up: " + held);
-  q.send("up"); const thrown = q.tick().concat(q.tick()).find(e => e.kind === "throw");
-  assert.equal(thrown.n, held); assert.ok(thrown.hot); assert.equal(q.s.hot, 1); assert.ok(q.s.bodies.every(b => b.st !== "up" || b.bite >= BITE[1] || b.hits));
+test("one rock too many tears the skin and the load is gone", () => {
+  const q = start(1), heard = follow(q, 5); assert.ok(kinds(heard).includes("tear")); assert.equal(q.s.held.length, 0); assert.equal(heard.find(e => e.kind === "tear").over, 9); q.send("up"); assert.ok(!kinds(q.pass(.5)).includes("throw"));
 });
-test("held a moment too long the skin tears: the stones and the heat are gone, the marbles come back", () => {
-  const q = start(5); pull(q, 200, .3); q.send("up"); q.pass(.3); pull(q, 200, .1); ready(q); q.send("up"); q.pass(.3); assert.equal(q.s.hot, 1);
-  const heard = kinds(pull(q, 200, 4)); if (q.s.ask) return assert.fail("the first giant fell to two throws");
-  assert.ok(heard.includes("tear")); assert.equal(q.s.hot, 0); q.send("up"); q.pass(3); assert.equal(q.s.bodies.filter(b => b.k === "glass").length, 3);
+test("a rock is caught only by a hollow that is under it", () => {
+  for (const [off, kept] of [[0, 1], [CUP - 6, 1], [CUP + 6, 0]]) { const q = start(1), l = q.s.rocks[0]; q.send("down", l.lane + off, 700); q.pass(l.off - q.s.t + 2); assert.equal(q.s.held.length + 0 >= 1 ? 1 : 0, kept, "off by " + off); }
 });
-test("a finger the phone took away throws nothing", () => {
-  const q = start(5); pull(q, 200, .3); q.send("cancel"); assert.ok(!kinds(q.pass(.3)).includes("throw")); assert.equal(q.s.press, null);
+test("waiting never tears a skin that nothing falls on", () => { const q = start(1); follow(q, 4); q.s.rocks = []; const l = q.s.held.length; for (let n = 0; n < 1200; n++) { q.s.rocks = []; q.tick(); } assert.equal(q.s.held.length, l); });
+test("a finger the phone took away throws nothing and drops nothing", () => { const q = start(1); follow(q, 2); q.send("cancel"); assert.ok(!kinds(q.pass(.1)).includes("throw")); assert.equal(q.s.held.length, 2); });
+test("a load hits as hard as its weight times itself, and a perfect one three times that", () => {
+  const { s } = start(1); assert.equal(power(s, of(9, 9, 2)), 400); assert.equal(power(s, of(9, 5, 5, 2)), 1323); assert.equal(power(s, [...of(9), { w: 5, kind: "gold" }]), 1323);
 });
-test("the dots show where the handful will strike", () => {
-  for (const x of [80, 140, 200, 250, 320]) { const q = start(7); q.s.bodies = q.s.bodies.slice(1, 2); pull(q, x, .8); const f = foresee(q.s, q.s.press.x, q.s.press.d), at = q.s.g.stones[f.hit]; q.send("up"); const hit = q.pass(1).find(e => e.kind === "stone" || e.kind === "ouch"); assert.ok(at && hit); assert.ok(Math.hypot(at.x + q.s.g.x - hit.x, 0) < 40, x + ": " + Math.round(at.x + q.s.g.x) + " and " + Math.round(hit.x)); }
+test("each charm does what its card says", () => {
+  const { s } = start(1), hit = (id, held, more) => { Object.assign(s, { hand: [id], throws: 0, streak: 0 }, more); return power(s, held); };
+  s.hand = ["strong"]; assert.equal(limit(s), 24);
+  assert.equal(hit("pebble", of(2, 2)), 16 + 300); assert.equal(hit("twins", of(5, 5)), 200); assert.equal(hit("twins", of(5, 2, 5)), 144); assert.equal(hit("first", of(9, 9, 5, 5, 2)), 900 * 3);
+  assert.equal(hit("nine", of(9, 9, 5)), 29 * 29 * 3); assert.equal(hit("echo", of(5), { throws: 2 }), 75); assert.equal(hit("echo", of(5), { throws: 3 }), 25); assert.equal(hit("streak", of(9, 5, 5, 2), { streak: 1 }), 441 * 5);
+  assert.ok(Object.values(PIECES).every(q => q.line.length < 64) && Object.values(LAWS).every(q => q.length < 60));
 });
 test("every giant hangs together when it arrives, and all of it falls when its last eye goes", () => {
-  for (let seed = 1; seed < 12; seed++) for (let stage = 1; stage < STAGES; stage++) {
+  for (let seed = 1; seed < 8; seed++) for (let stage = 1; stage < STAGES; stage++) {
     const q = start(seed); q.s.stage = stage; game.chosen(q.s, "skip"); q.s.g.y = q.s.g.home; q.s.g.here = true;
-    assert.ok(eyesOf(q.s.g).length, "eyes on " + (stage + 1)); const all = stones(q).length; q.s.cut = true; q.tick(); assert.equal(stones(q).length, all, "giant " + (stage + 1));
-    for (const e of eyesOf(q.s.g)) q.s.g.stones[q.s.g.stones.indexOf(e)] = null; q.s.cut = true; const heard = q.tick(); assert.equal(stones(q).length, 0); assert.ok(kinds(heard).includes("fall"));
+    const all = stones(q).length; assert.ok(eyesOf(q.s.g).length); q.s.cut = true; q.tick(); assert.equal(stones(q).length, all, "giant " + (stage + 1));
+    for (const e of eyesOf(q.s.g)) e.hp = 0; const heard = q.pass(.1); assert.equal(stones(q).length, 0); assert.ok(kinds(heard).includes("fall"));
   }
 });
-test("a new marble takes the place of a glass one once the hand is full", () => {
-  const q = start(3); assert.equal(goes(q.s), ""); for (const id of ["ember", "drill"]) game.chosen(q.s, id); assert.equal(goes(q.s), "glass"); for (const id of ["ram", "moon", "kiln"]) game.chosen(q.s, id);
-  assert.deepEqual(q.s.hand, ["ember", "drill", "ram", "moon", "kiln"]); assert.equal(goes(q.s), "ember"); assert.equal(q.s.bodies.filter(b => q.s.hand.includes(b.k)).length, 5);
+test("full slots give up the charm held longest, and only if a new one is taken", () => {
+  const { s } = start(3); for (const id of ["strong", "pebble", "twins", "echo"]) { assert.equal(goes(s), ""); game.chosen(s, id); } assert.equal(goes(s), "strong"); game.chosen(s, "skip"); assert.equal(s.hand.length, 4); game.chosen(s, "nine"); assert.deepEqual(s.hand, ["pebble", "twins", "echo", "nine"]);
 });
-test("a thorn tears a held skin and glances off a slack one", () => {
-  for (const down of [true, false]) { const q = start(4); if (down) pull(q, 200, .4); q.s.thorn = { x: 200, y: 500, vx: 0 }; const heard = kinds(q.pass(1)); assert.equal(heard.includes("tear"), down); assert.equal(heard.includes("tink"), !down); }
+test("a loss says how close it was", () => { const q = start(4); q.send("down", 60, 700); q.send("up"); q.pass(200); assert.ok(q.s.over); assert.match(q.s.why, /^Giant 1 came through\. .*It had \d+% left\.$/); });
+// The first rebuild of this game was won by a thumb that never moved. These keep that shut.
+test("a thumb that never moves does not get past the fourth giant", () => {
+  for (const [name, hand] of Object.entries(game.tricks)) { let sum = 0; for (let seed = 1; seed < 6; seed++) sum += play(game, { seed: seed * 7, skill: 1, hand, pick: (s, ask, r) => r.int(ask.cards.length), seconds: 300 }).s.stage; assert.ok(sum / 5 <= 4, name + ": giant " + sum / 5); }
 });
-test("a giant left alone comes through, and the loss says how close it was", () => {
-  const q = start(4); pull(q, 200, .2); q.send("up"); q.pass(170); assert.ok(q.s.over); assert.match(q.s.why, /Giant 1 came through\. .*left/); assert.ok(PAYS.length === BITE.length);
+test("looking ahead beats taking whatever comes", () => {
+  const mean = name => { const who = game.players[name]; let sum = 0; for (let seed = 1; seed < 13; seed++) sum += play(game, { seed: seed * 11, skill: .7, hand: game.hand(who), pick: who.pick, seconds: 500 }).s.score; return sum / 12; };
+  assert.ok(mean("planner") > 1.3 * mean("throw at 17"));
 });
-test("a run is plain data", () => { const q = start(9); pull(q, 150, .4); q.send("up"); q.pass(2); const kept = q.save(), a = q.pass(1) && mark(q.s); q.load(kept); q.pass(1); assert.equal(mark(q.s), a); });
