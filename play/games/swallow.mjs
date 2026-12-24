@@ -542,7 +542,7 @@ export default {
   begin(s) {
     Object.assign(s, { skins: [], pearls: [], chose: [], offered: [], depth: 0, sea: "open", deck: [1, 2, 3, 4, 5], h: -Math.PI / 2, v: 0, cs: [], moons: [], ids: 1, glow: 1, meter: 1, safe: 0, sw: 9, st: 0, got: 0, food: 0, before: 0, jumped: -9, was: null, ox: 0, oy: 0, bites: 0, bit: -9, swallows: 0, dots: 0, cooked: 0, own: 0, doubles: 0, chain: 1, lull: 0, keen: 0, bitten: 0, slipped: 0, shrugged: 0, hurt: -9, biter: "", refused: -9, dashing: 0, rested: 0, low: false, heat: .15, note: "" });
     // The first mouth comes straight down to meet you, and will not be refused.
-    born(s, [1], 250, -Math.PI / 2, Math.PI / 2);
+    born(s, [s.r.pick(s.deck)], 250, -Math.PI / 2, Math.PI / 2);
     for (let i = 0; i < 7; i++) dot(s, s.r.in(70, 300), s.r() * TAU);
   },
   step(s, i, dt) {
