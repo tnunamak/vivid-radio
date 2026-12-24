@@ -8,7 +8,7 @@ import { clamp, mix, tenth, TAU, advance, clone, createInput } from "../kit/run.
 import { disc, glow, ring, eyes, text, box } from "../kit/ink.mjs";
 import { deal, offer } from "../kit/journey.mjs";
 
-const PY = 586, LEFT = 40, RIGHT = 360, FAR = 540, BIG = 1.25, LITTER = 18, STREETS = 9, PULL = 1.25, ROW = 62, HIT = 130, SNAP = 330, DRIFT = .8, LED = 130;
+const PY = 586, LEFT = 40, RIGHT = 360, FAR = 540, BIG = 1.25, LITTER = 18, STREETS = 9, PULL = 1.25, ROW = 62, HIT = 130, SNAP = 330, DRIFT = .8, LED = 170;
 // r is how wide a body is. A watcher dives when you step; everyone else only walks, and is a pin.
 export const KINDS = {
   walker: { watch: true, r: 21, sp: 60, coats: ["#e8503e", "#d9416b", "#d8662c", "#c23f5c"] },
@@ -54,6 +54,15 @@ export const LAWS = {
 const PAY = [1, 2, 4, 8, 16, 32, 64, 128, 256];
 export const GOALS = [1500, 10000, 48000, 180000, 560000, 1600000, 5000000, 13000000, 50000000];
 const CROWD = [5, 7, 9, 11, 13, 15, 17, 19, 26];
+// Three streets with a front row of their own, either way round. Twins: only one snap brings both ends
+// together. The strongman: he needs everybody thrown at him from far off. The cyclist: hit him into his
+// own wall and he comes back through all the rest.
+export const SETS = {
+  4: { name: "Twins' street", row: [["walker", 92], ["phone", 164], ["phone", 236], ["twin", 308]] },
+  6: { name: "Strongman's street", row: [["walker", 56], ["walker", 128], ["phone", 200], ["strong", 272]] },
+  8: { name: "Cyclists' street", row: [["cyclist", 56], ["walker", 128], ["phone", 200], ["phone", 272]] },
+};
+const nameOf = (n, law) => LAWS[law]?.name ?? SETS[n]?.name ?? "Street " + n;
 const lawed = (s, n) => n === STREETS || n > 2 && n % 2 === 1 || s.level >= 3 && n > 1;
 export const goalOf = (n, law) => { const g = GOALS[n - 1] * (LAWS[law]?.ease ?? 1), unit = g < 1000 ? 10 : g < 1e4 ? 100 : g < 1e5 ? 1000 : g < 1e6 ? 10000 : g < 1e7 ? 100000 : 1000000; return Math.round(g / unit) * unit; };
 export const fmt = n => n < 100000 ? String(Math.round(n)) : n < 1e6 ? Math.floor(n / 1000) + "k" : (n / 1e6).toFixed(n < 1e7 ? 2 : 1) + "M";
@@ -92,6 +101,7 @@ function send(s) {
   }
   const cols = s.law === "narrow" ? 3 : 5, gap = s.law === "narrow" ? 72 : 72, mid = 200, wide = Math.min(cols, 4), rows = Math.ceil(n / (wide - .4)); let left = n, first = true;
   for (let r = 0; r < rows && left > 0; r++) {
+    if (first && !s.law && SETS[s.street]) { const flip = s.r() < .5; for (const [kind, x] of SETS[s.street].row) person(s, kind, flip ? 400 - x : x, FAR, w); left -= 4; first = false; continue; }
     const spots = Array.from({ length: cols - (r % 2) }, (_, c) => mid + (c - (cols - 1 - r % 2) / 2) * gap), here = Math.min(left, Math.max(1, wide - (s.r() < .4 ? 1 : 0)), spots.length); left -= here;
     // Somebody is always walking straight at you.
     const at = []; if (first) { at.push(spots.splice(spots.reduce((b, x, i) => Math.abs(x - s.x) < Math.abs(spots[b] - s.x) ? i : b, 0), 1)[0]); }
@@ -150,10 +160,10 @@ function feint(s, way) {
   for (const q of s.folk) {
     if (q.state === "down" && has(s, "back") && speedOf(q) > 90 && q.vx * way > 0) { q.vx = -q.vx * 1.15; continue; }
     if (q.state !== "look" || q.d < -10) continue;
-    // Snap back and they go on the way they were going, which clears your own path. Snap onward and they
-    // are caught on the wrong foot: they cross the whole street, but whoever is ahead of you still is.
-    const far = first ? .8 : Math.min(1, Math.abs(q.led) / LED), wrong = far > .3 && q.led * like(s, q) * way > 0; divers++; led = Math.max(led, far * (wrong ? 1.5 : 1));
-    floor(s, q, -way * like(s, q) * mix(200, s.k.dive, far) * (wrong ? 1.6 : .9), s.r.in(-26, 26));
+    // Equally hard either way. A full lead takes half the street, so where you stand settles which way
+    // you can lead them, and where the others stand settles which way to snap.
+    const far = first ? .8 : Math.min(1, Math.abs(q.led) / LED); divers++; led = Math.max(led, far);
+    floor(s, q, -way * like(s, q) * mix(180, s.k.dive, far), s.r.in(-26, 26));
   }
   if (divers && led > .5) s.leads++;
   s.emit("feint", { x: s.x, way, n: divers, led });
@@ -185,13 +195,13 @@ function begin(s, n) {
   s.street = n; s.law = s.nextLaw; if (s.law) s.seen.push(s.law); if (s.seen.length > 5) s.seen.shift();
   s.goal = goalOf(n, s.law); s.got = 0; s.waves = 0; s.sent = {}; s.folk = s.folk.filter(q => q.state === "down"); for (const q of s.folk) q.wave = 0;
   s.pack = []; s.next = s.odo + (n === 1 ? 0 : 20); s.done = 0; s.lift = 0; empty(s); s.burst = 0; s.rate = 1; s.note = "street " + n + " of " + STREETS;
-  if (n > 1) { word(s, s.law ? LAWS[s.law].name : "Street " + n, "#ffffff", 34); s.emit("street", { n, law: s.law }); }
+  if (n > 1) { word(s, nameOf(n, s.law), "#ffffff", 34); s.emit("street", { n, law: s.law }); }
   foresee(s);
 }
 const cardOf = id => ({ id, name: CARDS[id].name, line: CARDS[id].line, tint: CARDS[id].tint, tag: CARDS[id].trick ? "trick" : "" });
 function draft(s) {
   const n = s.street + 1, pool = Object.keys(CARDS).filter(id => (s.street > 1 || SIMPLE.includes(id)) && !(CARDS[id].trick && (has(s, id) || s.tricks.length >= POCKETS)));
-  offer(s, { title: s.nextLaw ? LAWS[s.nextLaw].name : "Street " + n, line: (s.nextLaw ? LAWS[s.nextLaw].line + " " : s.more ? "Choose twice. " : "") + "Goal " + fmt(goalOf(n, s.nextLaw)) + ".", cards: deal(s, pool.map(cardOf), s.level >= 2 ? 2 : 3) });
+  offer(s, { title: nameOf(n, s.nextLaw), line: (s.nextLaw ? LAWS[s.nextLaw].line + " " : s.more ? "Choose twice. " : "") + "Goal " + fmt(goalOf(n, s.nextLaw)) + ".", cards: deal(s, pool.map(cardOf), s.level >= 2 ? 2 : 3) });
 }
 
 const LADDER = ["Two hearts instead of three.", "Only two cards to choose from.", "Every street has a law.", "They need leading twice as far.", "Everyone walks faster.", "Hearts never come back."];
@@ -199,7 +209,7 @@ const LADDER = ["Two hearts instead of three.", "Only two cards to choose from."
 const after = {
   id: "after", taught: true, name: "After You", how: "Lead them slowly. Then twitch, and they all dive.", tip: "The further you lead them, the harder they jump. Lift your thumb to keep the pot.", tint: "#7a3b2e",
   music: { root: 2, bpm: 112 }, bloom: .14, cover: .6, demo: 1, unseen: ["k", "litter"], ladder: LADDER,
-  tune: { look: [310, 200, 400], dive: [760, 400, 900], drag: [2.3, 1, 4], walk: [104, 70, 170] },
+  tune: { look: [310, 200, 400], dive: [860, 400, 1000], drag: [2.3, 1, 4], walk: [104, 70, 170] },
   begin(s) {
     const hearts = s.level >= 1 ? 2 : 3;
     Object.assign(s, { x: 200, ix: 200, tx: 200, vx: 0, lean: 0, armed: true, way: 0, wait: 0, odo: 0, folk: [], made: 0, waves: 0, sent: {}, next: 0, litter: [], pack: [], town: [...Array(7).fill("walker"), ...Array(5).fill("phone")], tricks: [], picks: [], seen: [], street: 0, law: "", nextLaw: "", goal: 0, got: 0, pot: 0, base: 0, count: 0, falls: 0, shine: 1, full: false, enough: 0, burst: 0, lift: 0, leads: 0, more: 0, best: 0, tips: 0, tipped: false, fooled: false, hat: -9, done: 0, safe: 0, hearts, most: hearts, meter: 0, heat: .25, word: null, note: "" });
@@ -218,7 +228,7 @@ const after = {
     const thumb = i.down ? i.x - s.ix : 0; if (i.down) s.ix = i.x;
     s.lean += (thumb / dt - s.lean) * Math.min(1, dt * 22); s.wait = Math.max(0, s.wait - dt); const quick = Math.abs(s.lean), way = Math.sign(s.lean);
     s.tx = clamp(s.tx + thumb * PULL * (quick > SNAP ? .3 : 1), sideL(s) - 6, sideR(s) + 6);
-    if (i.released) s.lift = .0001;
+    if (i.released) s.lift = quick > SNAP * .7 ? 0 : .0001; // A flick that runs off the glass is not a letting go.
     const was = s.x; s.x += clamp((s.tx - s.x) * 20 * dt, -460 * dt, 460 * dt); s.vx = (s.x - was) / dt;
     if (quick < 140) s.armed = true;
     if (quick > SNAP && s.wait <= 0 && (s.armed || way !== s.way)) { s.armed = false; s.wait = .14; feint(s, way); }
@@ -238,7 +248,7 @@ const after = {
       if (q.state === "down") {
         q.fall += dt; q.x += q.vx * dt; q.d += q.vd * dt; q.a += q.vx * dt * .035;
         q.glide = Math.max(0, q.glide - dt); if (!q.glide) { q.vx *= drag; q.vd *= drag; }
-        if (q.x < L || q.x > R) { q.x = clamp(q.x, L, R); const hard = Math.abs(q.vx) > 160; q.vx *= has(s, "wall") && Math.abs(q.vx) < 700 ? -1.15 : -.45; if (hard) s.emit("wall", { x: q.x, y: PY - q.d, bounce: has(s, "wall") }); }
+        if (q.x < L || q.x > R) { q.x = clamp(q.x, L, R); const hard = Math.abs(q.vx) > 160; q.vx *= has(s, "wall") ? -Math.min(1.15, Math.max(1, 800 / Math.abs(q.vx))) : -.45; if (hard) s.emit("wall", { x: q.x, y: PY - q.d, bounce: has(s, "wall") }); }
         continue;
       }
       q.step += dt * q.sp * run * .13;
@@ -262,7 +272,7 @@ const after = {
         break;
       }
     }
-    for (const [id, w] of Object.entries(s.sent)) if (!w.struck && w.n >= 4 && w.down >= w.n && s.pot > 0) { w.struck = true; if (!s.full) s.shine++; s.pot = potOf(s); s.burst += 3; word(s, "STRIKE x" + s.shine, "#fff2a0", 56); s.emit("strike", { n: +id }); }
+    for (const [id, w] of Object.entries(s.sent)) if (!w.struck && w.n >= 4 && w.down >= w.n && (s.pot > 0 || !moving)) { if (!s.pot) { w.struck = true; continue; }  w.struck = true; if (!s.full) s.shine++; s.pot = potOf(s); s.burst += 3; word(s, "STRIKE x" + s.shine, "#fff2a0", 56); s.emit("strike", { n: +id }); }
 
     if (!s.enough && s.pot && s.got + s.pot >= s.goal) { s.enough = s.waves; s.emit("enough", { x: s.x }); }
     // Anyone still on their feet can walk into you. The fallen you simply step over.
@@ -359,7 +369,7 @@ const after = {
     planner: { pick: (s, ask) => best(s, ask) }, careless: { pick: (s, ask, r) => r.int(ask.cards.length) }, "banks at once": { hold: 1, pick: (s, ask) => best(s, ask) }, greedy: { hold: 3, pick: (s, ask) => best(s, ask) }, timid: { hold: .2, pick: (s, ask) => best(s, ask) },
     "always wait": { plan: "wait", pick: (s, ask) => best(s, ask) }, "wait long": { plan: "wait", nerve: 150, pick: (s, ask) => best(s, ask) }, "wait to the last": { plan: "flick", nerve: 95, pick: (s, ask) => best(s, ask) },
     glutton: { hold: 10, pick: (s, ask) => best(s, ask) }, "never lets go": { hold: 1e9, pick: (s, ask) => best(s, ask) },
-    "always flick": { plan: "flick", pick: (s, ask) => best(s, ask) }, "always pull back": { plan: "pull back", pick: (s, ask) => best(s, ask) }, "always carry on": { plan: "carry on", pick: (s, ask) => best(s, ask) }, "always middle": { plan: "middle", pick: (s, ask) => best(s, ask) }, "any plan": { plan: "random", pick: (s, ask) => best(s, ask) },
+    "thumb length onward": { plan: "thumb length", hold: 1, pick: (s, ask) => best(s, ask) }, "always flick": { plan: "flick", pick: (s, ask) => best(s, ask) }, "always pull back": { plan: "pull back", pick: (s, ask) => best(s, ask) }, "always carry on": { plan: "carry on", pick: (s, ask) => best(s, ask) }, "always middle": { plan: "middle", pick: (s, ask) => best(s, ask) }, "any plan": { plan: "random", pick: (s, ask) => best(s, ask) },
     "only waiters": { pick: love("waiter", "school") }, "only bikes": { pick: love("cyclist", "wall") }, "only twins": { pick: love("twin", "push") }, "only doubles": { pick: love("balloon", "strong") }, "only tricks": { pick: love("push", "wall", "again", "back") },
   },
   tricks: {
@@ -373,11 +383,12 @@ export default after;
 
 // ---- Simulated players: one thumb, a few times a second, a little late. They differ in how they
 // choose a plan: lead this way for so long, then twitch that way. ----
+const SLIDE = 200;
 const PLANS = [-1, 1].flatMap(snap => [[0, 0, snap], [0, .6, snap], ...[-1, 1].flatMap(way => [.3, .6, .85].map(time => [way, time, snap]))]);
 function tryOut(s, x, [way, time, snap]) {
   const c = clone(s), input = createInput(), was = c.count, hearts = c.hearts; Object.assign(input, { down: true, x: 200, y: 690 }); c.ix = 200; c.lean = 0; c.fx.length = 0;
   const lead = Math.round(time * 120), end = lead + 150; let fx = 200;
-  for (let n = 0; n < end && !c.over && !c.done; n++) { fx += n < lead ? way * 145 / 120 : n < lead + 15 ? snap * 4.6 : 0; if (n < lead + 15) input.queue.push({ type: "move", x: fx, y: 690 }); advance(after, c, input); c.fx.length = 0; }
+  for (let n = 0; n < end && !c.over && !c.done; n++) { fx += n < lead ? way * SLIDE / 120 : n < lead + 15 ? snap * 4.6 : 0; if (n < lead + 15) input.queue.push({ type: "move", x: fx, y: 690 }); advance(after, c, input); c.fx.length = 0; }
   return { falls: Math.max(0, c.count - was), hurt: hearts - c.hearts };
 }
 export { PLANS, tryOut };
@@ -406,15 +417,16 @@ function hand(wish) {
     const slide = (dx, time) => { const n = Math.max(1, Math.round(time * 120)); m.go.push({ v: dx / n, n }); };
     const near = Math.min(999, ...eyes.map(q => q.d));
     if (s.pot && !busy && (wish.hold ? s.pot >= need * wish.hold : s.pot >= need && !stay(s)) && !(near < 110)) { m.up = 34; return { down: false }; }
-    if (near < (wish.nerve ?? 235) && !busy) {
+    if (near < (wish.nerve ?? 290) && !busy) {
       let plan;
       if (wish.plan === "random") plan = PLANS[m.r.int(PLANS.length)];
       else if (wish.plan === "flick") plan = [0, 0, m.r() < .5 ? -1 : 1];
       else if (wish.plan === "pull back") { const way = s.x > 200 ? -1 : 1; plan = [way, .6, -way]; }
+      else if (wish.plan === "thumb length") { m.side = -(m.side ?? 1); plan = [m.side, .52, m.side]; }
       else if (wish.plan === "carry on") { const way = s.x > 200 ? -1 : 1; plan = [way, .6, way]; }
-      else if (wish.plan === "middle") plan = Math.abs(s.x - 200) < 20 ? [0, 0, m.r() < .5 ? -1 : 1] : [s.x > 200 ? -1 : 1, Math.min(.85, Math.abs(s.x - 200) / 180), m.r() < .5 ? -1 : 1];
+      else if (wish.plan === "middle") plan = Math.abs(s.x - 200) < 20 ? [0, 0, m.r() < .5 ? -1 : 1] : [s.x > 200 ? -1 : 1, Math.min(.85, Math.abs(s.x - 200) / 250), m.r() < .5 ? -1 : 1];
       else { let top = -99; for (const p of PLANS) { if (wish.plan === "wait" && p[0]) continue; if (m.r() < slack * .5) continue; const q = tryOut(s, 0, p), v = q.falls - q.hurt * 14 + m.r() * slack * 9; if (v > top) { top = v; plan = p; } } }
-      if (plan) { const [way, time, snap] = plan, off = () => (m.r() - .5) * slack; if (time) slide(way * 145 * time * (1 + off() * .5), time * (1 + off() * .3)); slide(snap * (69 + off() * 40), .125); m.look = 14; return { down: true, x: m.fx, y: 690 }; }
+      if (plan) { const [way, time, snap] = plan, off = () => (m.r() - .5) * slack; if (time) slide(way * SLIDE * time * (1 + off() * .5), time * (1 + off() * .3)); slide(snap * (69 + off() * 40), .125); m.look = 14; return { down: true, x: m.fx, y: 690 }; }
     }
     // Nobody to fool. Edge out of the way of those who are not looking.
     if (threat(s.x, eyes) > 0) { let best = null; for (let x = sideL(s); x <= sideR(s); x += 16) { const v = threat(x, eyes) + Math.abs(x - s.x) * .35; if (!best || v < best.v) best = { v, x }; } const dx = best.x - s.x, worst = Math.min(...up.filter(q => Math.abs(q.x - s.x) < KINDS[q.kind].r + 13).map(q => q.d)); if (Math.abs(dx) > 5) slide(dx / PULL, worst < 95 ? Math.abs(dx) / 350 : Math.abs(dx) / 165); }
@@ -445,7 +457,7 @@ function shadow(g, x, y, step, k) {
 function figure(g, q, x, y, k, meX, s) {
   const kind = KINDS[q.kind], coat = kind.coats[q.coat % kind.coats.length], down = q.state === "down", swing = down ? 0 : Math.sin(q.step), real = s?.real ?? 0, ripe = q.state === "look" && Math.abs(q.led ?? 0) > 50, size = kind.r / 21 * k;
   const up = down ? Math.sin(clamp(q.fall / .32, 0, 1) * Math.PI) * .3 : ripe ? Math.abs(Math.sin(real * 14 + q.id)) * .07 : 0;
-  g.save(); g.translate(x, y); g.scale(size * (1 + up), size * (1 + up)); if (down) g.rotate(q.a); else if (q.led) g.rotate(-q.led / 130 * .3);
+  g.save(); g.translate(x, y); g.scale(size * (1 + up), size * (1 + up)); if (down) g.rotate(q.a); else if (q.led) g.rotate(-q.led / LED * .3);
   if (q.kind === "cyclist") { g.fillStyle = "#1c1424"; box(g, -3.5, -31, 7, 22, 3.5, "#1c1424"); box(g, -3.5, 14, 7, 22, 3.5, "#1c1424"); g.fillStyle = "#e8e8f0"; g.fillRect(-15, 14, 30, 3.5); }
   // Feet, then arms: flung wide when they fall.
   if (down) { for (const side of [-1, 1]) { oval(g, side * 9, 21 + Math.sin(real * 15 + side) * 3, 5, 7.5, "#2a1a30", side * .4); g.beginPath(); g.moveTo(side * 12, -4); g.lineTo(side * 27, -15 + Math.sin(real * 13 + side) * 4); g.strokeStyle = coat; g.lineWidth = 8; g.lineCap = "round"; g.stroke(); disc(g, side * 27, -15, 4, "#f8c89e"); } }
@@ -504,7 +516,12 @@ function board(g, s) {
   if (!s.pot) { text(g, fmt(need) + " to go", 200, 116, 20, "#ffe9c8"); return; }
   const kick = clamp(s.burst * .05, 0, .3), beat = done ? Math.sin(s.real * 12) * .04 : 0, size = Math.min(76, 38 + Math.log(s.pot) * 4.2);
   g.save(); g.translate(200, 128); g.scale(1 + kick + beat, 1 + kick + beat); big(g, fmt(s.pot), 0, 0, size, done ? "#ffe27a" : "#ffffff", 9); g.restore();
-  big(g, !done ? fmt(need) + " to go" : s.got + s.pot >= s.goal * MORE ? "FULL, two cards" : "two cards at " + fmt(s.goal * MORE - s.got), 200, 174, 17, done ? "#ffe27a" : "#ffe9c8", 5);
+  big(g, !done ? fmt(need) + " to go" : s.got + s.pot >= s.goal * MORE ? (s.street < STREETS ? "FULL, two cards" : "FULL") : s.street === STREETS ? "enough" : "two cards at " + fmt(s.goal * MORE - s.got), 200, 174, 17, done ? "#ffe27a" : "#ffe9c8", 5);
+}
+// Lead them where there is room to walk, then snap away from where most of the others stand.
+export function hint(s) {
+  const up = s.folk.filter(q => q.state !== "down" && q.d > 0 && q.d < 400), eyes = up.filter(q => q.state === "look"), mid = eyes.reduce((sum, q) => sum + q.x, 0) / (eyes.length || 1), side = up.reduce((sum, q) => sum + (KINDS[q.kind].watch ? 0 : Math.sign(q.x - mid)), 0);
+  return [s.x > 200 ? -1 : 1, side >= 0 ? -1 : 1];
 }
 function teach(g, s) {
   if (s.ask || s.over) return;
@@ -512,8 +529,8 @@ function teach(g, s) {
   if (!s.fooled) {
     const go = s.folk.some(q => q.state === "look" && q.d < 190), t = s.real % 1.1; thumb(200 + (go ? clamp((t - .35) * 8, 0, 1) * 90 : 0), 690, .95);
     if (go) { arrows(g, 236, 690, 1, "#ffffff", 6); arrows(g, 164, 690, -1, "#ffffff", 6); big(g, "NOW", 200, 640, 34, "#ffe27a"); }
-  } else if (!s.tipped && s.pot && s.burst < 1.2) { const t = s.real % 1, up = clamp((t - .3) * 4, 0, 1); thumb(200, 700 - up * 26, 1 - up * .6); big(g, "LET GO TO KEEP IT", 200, 650, 22, "#ffe27a", 6); }
-  else if (s.leads < 2 && s.street < 4 && s.folk.some(q => q.state === "look") && s.burst < 1) { const t = s.real % 1.5, x = t < .9 ? t / .9 * 80 : t < 1.05 ? 80 - (t - .9) / .15 * 130 : -50; thumb(200 + x, 690, .8); big(g, t < .9 ? "slowly" : "SNAP", 200, 645, t < .9 ? 22 : 34, t < .9 ? "#ffffff" : "#ffe27a", 6); }
+  } else if (!s.tipped && s.enough && s.burst < 1.2) { const t = s.real % 1, up = clamp((t - .3) * 4, 0, 1); thumb(200, 700 - up * 26, 1 - up * .6); big(g, "LET GO TO KEEP IT", 200, 650, 22, "#ffe27a", 6); }
+  else if (s.leads < 2 && s.street < 4 && s.folk.some(q => q.state === "look") && s.burst < 1) { const t = s.real % 1.5, [lead, snap] = hint(s), x = t < .9 ? lead * t / .9 * 80 : lead * 80 + snap * Math.min(1, (t - .9) / .15) * 90; thumb(200 + x, 690, .8); big(g, t < .9 ? "slowly" : "SNAP", 200, 645, t < .9 ? 22 : 34, t < .9 ? "#ffffff" : "#ffe27a", 6); }
   g.globalAlpha = 1;
 }
 function news(g, s) {

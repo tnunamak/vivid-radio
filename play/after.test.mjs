@@ -1,7 +1,7 @@
 // The rules that make After You a game of leading people astray.
 import test from "node:test";
 import assert from "node:assert/strict";
-import after, { CARDS, GOALS, LAWS, goalOf, hurry, stay } from "./games/after.mjs";
+import after, { CARDS, GOALS, LAWS, SETS, goalOf, hint, hurry, stay } from "./games/after.mjs";
 import { openSession } from "./kit/session.mjs";
 
 // A quiet street with only the people named: [kind, x, d].
@@ -62,4 +62,29 @@ test("each whole crowd floored adds one to what the pot is multiplied by", () =>
 });
 test("a full pot holds no more, however many you floor, and letting go pays exactly that", () => {
   const q = scene([["walker", 200, 300], ["phone", 200, 380]]); Object.assign(q.s, { goal: 100, base: 50, count: 6, pot: 300 }); lead(q, 60, .4); snap(q, -1); assert.ok(q.s.full); assert.equal(q.s.pot, 300); q.send("up"); q.pass(.4); assert.equal(q.s.score, 300);
+});
+test("in slow motion a slide is still a slide, and a flick is still a flick", () => {
+  const q = scene([["walker", 200, 300]]); q.pass(.05); Object.assign(q.s, { burst: 60, rate: .42 }); for (let n = 1; n <= 48; n++) { q.send("move", 200 + n * 1.25, 690); q.tick(); }
+  assert.ok(q.s.rate < .6); assert.equal(q.s.folk[0].state, "look"); for (let n = 1; n <= 15; n++) { q.send("move", 260 + n * 5, 690); q.tick(); } assert.equal(q.s.folk[0].state, "down");
+});
+const jump = (x, dx, way) => { const q = scene([["walker", 200, 300]]); q.s.x = q.s.tx = x; lead(q, dx); q.send("move", q.thumb + way * 60, 690); let top = 0; for (let k = 0; k < 40; k++) { q.tick(); top = Math.max(top, Math.abs(q.s.folk[0].vx)); } return top; };
+test("both snaps are equally hard, and by a wall there is only room to lead one way", () => {
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 40, a + " " + b); near(jump(200, 100, 1), jump(200, 100, -1)); assert.ok(jump(330, -140, 1) > jump(330, 140, 1) * 1.6);
+});
+// How many fall when you lead a row dx to one side and snap that way. Nobody can hurt you here.
+const bowl = (row, dx, way, street) => { const q = scene(row.map(([kind, x]) => [kind, x, 300]), { street }); q.s.safe = 99; lead(q, dx); snap(q, way); return q.s.count * q.s.count * q.s.shine; };
+const both = (row, street = 2) => [-1, 1].map(way => Math.max(bowl(row, -130, way, street), bowl(row, 130, way, street)));
+test("three later streets each turn round what the best snap is", () => {
+  const said = {}; for (const [n, { row }] of Object.entries(SETS)) { said[n] = both(row, +n); said[n + " turned round"] = both(row.map(([k, x]) => [k, 400 - x]), +n); } said.plain = both([["walker", 92], ["phone", 164], ["phone", 236], ["phone", 308]]); console.log("snap left, snap right:", JSON.stringify(said));
+  assert.ok(said.plain[0] > said.plain[1] * 2); assert.ok(said[4][0] > said[4][1] * 2); assert.ok(said[6][0] > said[6][1] * 2); assert.ok(said[8][1] > said[8][0] * 1.5, "the cyclist is hit away from the phones");
+  for (const n of [4, 6, 8]) assert.ok((said[n][0] > said[n][1]) !== (said[n + " turned round"][0] > said[n + " turned round"][1]));
+});
+test("the moving thumb on the screen shows the better snap", () => {
+  for (const flip of [false, true]) { const row = [["walker", 92], ["phone", 164], ["phone", 236], ["phone", 308]].map(([k, x]) => [k, flip ? 400 - x : x]), q = scene(row.map(([k, x]) => [k, x, 300])); q.pass(.05); const [way, snapped] = hint(q.s), falls = both(row); assert.equal(snapped, falls[0] > falls[1] ? -1 : 1); assert.ok(bowl(row, way * 130, snapped, 2) > bowl(row, way * 130, -snapped, 2)); }
+});
+test("a flick that runs off the glass keeps the pot in play", () => {
+  const q = scene([["phone", 330, -150]]); Object.assign(q.s, { base: 50, count: 5, pot: 250 }); for (let n = 1; n <= 12; n++) { q.send("move", 200 + n * 6, 690); q.tick(); } q.send("up"); q.pass(.6); assert.equal(q.s.pot, 250); q.send("down", 200, 690); q.pass(.2); q.send("up"); q.pass(.5); assert.equal(q.s.got, 250);
+});
+test("a crowd floored for nothing does not pay later", () => {
+  const q = scene([["phone", 100, 100], ["phone", 160, 100], ["phone", 260, 100], ["phone", 320, 100]]); for (const p of q.s.folk) p.state = "down"; q.s.sent[1].down = 4; q.tick(); Object.assign(q.s, { base: 40, count: 4, pot: 160 }); q.tick(); assert.equal(q.s.shine, 1);
 });
