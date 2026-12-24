@@ -171,7 +171,7 @@ function wounded(s) {
 const TRICK = id => ({ id, name: TRICKS[id].name, line: TRICKS[id].line, tint: TRICKS[id].tint });
 function draft(s) {
   const foe = FOES[s.line[s.at]], pool = Object.keys(TRICKS).filter(id => !has(s, id) && (s.drafts > 1 || TRICKS[id].first)).map(TRICK);
-  s.drafts++; offer(s, { title: foe.name, line: foe.line + " " + comma(s.hp) + " to fell.", cards: deal(s, pool) });
+  s.drafts++; offer(s, { title: foe.name, line: foe.line, cards: deal(s, pool) });
 }
 
 // One flick a touch, so lifting a thumb never strikes twice.
@@ -465,7 +465,7 @@ export default {
     else {
       // The cut goes through the picture itself, and the two halves slide apart.
       const a = s.gash.a + (turn % 2 ? .5 : 0), dx = Math.cos(a), dy = Math.sin(a), nx = -dy, ny = dx, e = 1 - Math.pow(1 - clamp((part - .06) / .7, 0, 1), 3), wide = 10 + 74 * e;
-      g.fillStyle = "#fff6d8"; g.fillRect(-60, -60, 520, s.H + 120);
+      g.fillStyle = part < .2 ? "#fff6d8" : "#2a0b20"; g.fillRect(-60, -60, 520, s.H + 120); if (part >= .2 && part < .5) { g.globalAlpha = 1 - (part - .2) / .3; g.fillStyle = "#fff6d8"; g.fillRect(-60, -60, 520, s.H + 120); g.globalAlpha = 1; }
       for (const side of [-1, 1]) {
         g.save(); g.beginPath(); const ox = 200 + nx * side * wide * .5, oy = 440 + ny * side * wide * .5, far = 900; g.moveTo(ox - dx * far, oy - dy * far); g.lineTo(ox + dx * far, oy + dy * far); g.lineTo(ox + dx * far + nx * side * far, oy + dy * far + ny * side * far); g.lineTo(ox - dx * far + nx * side * far, oy - dy * far + ny * side * far); g.closePath(); g.clip();
         g.translate(nx * side * wide * .5 + dx * side * 34 * e, ny * side * wide * .5 + dy * side * 34 * e); scene(g, s, 0, s.gash.men[turn]); g.restore();
@@ -488,7 +488,7 @@ export default {
       const c = MARK[e.mark].hue, big = e.mark >= RED, w = [.3, .35, .6, 1, 1.2][e.mark];
       k.sound("snap", .5 + w * .5); k.sound("note", [2, 5, 9, 14, 19][e.mark], .22, .5); k.burst(e.x, e.y, c, { n: 10 + Math.round(w * 32), speed: 280 + 460 * w, size: 3 + 3 * w, dir: a, wide: 2.4, pull: 500 }); k.ring(e.x, e.y, 60 + 120 * w, c, 3 + 7 * w, .3); k.shake(3 + 9 * w); k.buzz(big ? 26 : 10);
       k.say(e.x, e.y - 34, "\u00d7" + Math.round(e.up), c, 26 + 14 * w);
-      if (big) { k.sound("thud", .8); k.sound("chord", [9, 12, 14], .06, .03); k.burst(e.x, e.y, "#fff", { n: 22, speed: 800, size: 3, life: .3 }); } if (e.mark === HAIR || e.u > .96) k.flash("#fff", .45);
+      if (big) { k.sound("thud", .8); k.sound("chord", [9, 12, 14], .06, .03); k.burst(e.x, e.y, "#fff", { n: 22, speed: 800, size: 3, life: .3 }); } if (e.mark === HAIR || e.u > .96) { k.flash("#fff", .45); k.say(200, 250, "BY A HAIR", "#fff", 36); }
       if (e.fresh) { k.sound("chord", [7, 12, 16], .09, .04); k.ring(200, 440, 240, "#ffe27a", 8, .45); }
     },
     wrong(k, e) { k.sound("bad"); k.say(200, 250, e.all ? "Wrong side: all lost" : "Wrong side: halved", "#ff9aa6", 24); k.shake(6); k.buzz(30); },
