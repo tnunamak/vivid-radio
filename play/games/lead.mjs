@@ -1,13 +1,13 @@
 // A ball in an open glass jar, and a jar you build yourself. Let go and the jar is rubber:
 // every piece the ball strikes gathers gold, and the ball grows livelier. Hold and it is lead:
-// the next thing struck pours that gold in. Every piece has one face for each. Eight jars,
+// the next thing struck pours that gold in. Every piece has one face for each. Twelve jars,
 // a goal for each, a few pours and a few strikes, and one new piece between jars.
 import { Math } from "../kit/maths.mjs";
 import { clamp, tenth, STEP, TAU } from "../kit/run.mjs";
 import { disc, glow, line, ring, text, box } from "../kit/ink.mjs";
 import { deal, offer } from "../kit/journey.mjs";
 
-const L = 34, R = 366, DEEP = 634, LOW = 566, BALL = 15, PR = 24, CRAWL = 140, POP = 560, JARS = 8, TOP = 176, CUT = 232;
+const L = 34, R = 366, DEEP = 634, LOW = 566, BALL = 15, PR = 24, CRAWL = 140, POP = 560, JARS = 12, TOP = 176, CUT = 232;
 const SLOPE = (() => { const dx = 200 - L, dy = DEEP - LOW, d = Math.hypot(dx, dy); return [{ x: L, y: LOW, nx: dy / d, ny: -dx / d }, { x: R, y: LOW, nx: -dy / d, ny: -dx / d }]; })();
 // Where a piece can stand. The ball passes between any two of them, and each has neighbours.
 export const SOCKETS = [[128, 282], [272, 282], [200, 356], [92, 412], [308, 412], [200, 476], [124, 532], [276, 532]];
@@ -28,15 +28,15 @@ export const PIECES = {
   flint: { name: "Flint", tint: "#ff5a2a", line: "A fast ball here: +1 multiplier.", late: true },
 };
 const LAWS = {
-  twice: "Only two pours.",
+  twice: "Only three pours.",
   once: "Each piece pays only twice in a pot.",
   low: "The jar is cut low. Easy to fly out.",
   dregs: "A pour under a quarter of the goal is lost.",
-  short: "Only 20 strikes.",
+  short: "Only 40 strikes.",
   frost: "The multiplier stops at 2.",
 };
-export const GOALS = [40, 90, 150, 250, 400, 600, 900, 1300];
-const BOSS = n => n === 3 || n === 6 || n === JARS;
+export const GOALS = [80, 160, 260, 380, 520, 680, 860, 1060, 1300, 1600, 1950, 2350];
+const BOSS = n => n % 3 === 0;
 const rimOf = s => s.law === "low" || s.level >= 1 && s.jar % 2 === 0 ? CUT : TOP;
 
 // How much a strike is worth for its speed. This is what rubber buys.
@@ -121,8 +121,8 @@ function serve(s) {
 }
 const spill = s => { s.pot = s.chips = s.streak = 0; s.mult = 1 + s.carry; s.boost = false; s.drip = 0; s.last = -1; s.rate = 1; for (const p of s.pegs) if (p) p.paid = 0; };
 // The first jar is for learning the two faces: it never runs out of pours.
-const allow = (s, law) => s.jar === 1 ? 99 : law === "twice" ? 2 : s.level >= 5 ? 3 : 4;
-const patience = (s, law) => law === "short" ? 20 : s.level >= 4 ? 26 : 32;
+const allow = (s, law) => s.jar === 1 ? 99 : law === "twice" ? 3 : s.level >= 5 ? 5 : 6;
+const patience = (s, law) => law === "short" ? 40 : s.level >= 4 ? 52 : 64;
 const goalOf = (s, n) => GOALS[n - 1];
 
 function startJar(s, n) {
@@ -181,7 +181,7 @@ function filled(s) {
   if (s.pours >= 2 && s.jar > 1) { s.rerolls++; s.emit("spare", { n: s.pours }); }
   if (BOSS(s.jar) && s.hearts < s.most) { s.hearts++; s.emit("heal"); }
   s.emit("filled", { n: s.jar });
-  if (s.jar === JARS) { s.score += 500; s.win("You filled all eight jars."); return; }
+  if (s.jar === JARS) { s.score += 500; s.win("You filled all twelve jars."); return; }
   foresee(s); s.done = 1.1; s.wait = 0; s.rate = 1;
 }
 
@@ -260,7 +260,7 @@ const TURNS = [0, 7, 14, 24, 36, 55, 80, 115];
 function reads(s, wish, m, shake, slip) {
   // A new player tries only a tap or a long press and does not wait for a fat pot.
   const skill = m.skill ?? .7, turns = skill < .2 ? [0, 24, 80] : skill < .5 ? [0, 14, 36, 80] : TURNS, patience = .45 + .55 * Math.min(1, skill / .7);
-  const need = s.goal - s.got, fair = need / Math.max(1, Math.min(4, s.pours));
+  const need = s.goal - s.got, fair = need / Math.max(1, Math.min(6, s.pours));
   let best = null;
   for (const lead of turns) {
     const q = looking(s, lead, 0, 200), over = lead && q.what === -3 ? looking(s, lead + slip, 0, 200) : null;
@@ -314,7 +314,7 @@ function hand(wish) {
 // the multiplier climbs, and what the pours can make of it. It sees no future.
 const OFTEN = [1, 1, 1.1, .7, .7, 1, 1.1, 1.1];
 export function weigh(pegs, law, level = 0) {
-  const pours = law === "twice" ? 2 : level >= 5 ? 3 : 4, strikes = law === "short" ? 20 : level >= 4 ? 26 : 32;
+  const pours = law === "twice" ? 3 : level >= 5 ? 5 : 6, strikes = law === "short" ? 40 : level >= 4 ? 52 : 64;
   const own = i => { const p = pegs[i]; return !p ? [0, 0] : p.id === "bumper" ? [12, 0] : p.id === "bell" ? [0, 1] : p.id === "pearl" ? [p.n + 10, 0] : p.id === "purse" ? [20, 0] : p.id === "gem" ? [6, 0] : p.id === "crucible" ? [1, 0] : p.id === "flint" ? [8, .45] : p.id === "siphon" ? [6, 0] : p.id === "spring" ? [11, 0] : [4, 0]; };
   let w = 0, chips = 0, mult = 0, has = {};
   for (let i = 0; i < 8; i++) {
@@ -352,7 +352,7 @@ const named = (ask, ids) => { for (const id of ids) { const i = ask.cards.findIn
 const otherSpot = (s, r, id) => { const free = SOCKETS.map((_, i) => i).filter(i => !s.pegs[i]), rest = SOCKETS.map((_, i) => i).filter(i => s.pegs[i]?.id !== id); return free.length ? free[r.int(free.length)] : rest.length ? rest[r.int(rest.length)] : r.int(8); };
 const WISH = {
   planner: {
-    hold: 2.3, tripled: 3,
+    hold: 3.5, tripled: 3,
     pick(s, ask) {
       const values = ask.cards.map(c => worthAt(s, c.id, bestSpot(s, c.id))), top = values.indexOf(Math.max(...values)), now = weigh(s.pegs, s.next.law, s.level);
       const move = find(ask, "move"), swap = bestSwap(s);
@@ -375,9 +375,9 @@ export default {
   id: "lead", taught: true, name: "Rubber or Lead", how: "Let go: it bounces up gold. Hold: lead, and pour it in.", tip: "Hold in mid air to steer it, then let go before it lands. That costs nothing.", tint: "#4a1410",
   music: { root: -5, bpm: 96 }, bloom: .22, cover: .72, crop: 150, demo: 1, unseen: ["sq", "trail", "hits", "turnAt", "broke", "k", "aim"],
   tune: { gravity: [700, 500, 1300], sink: [1300, 600, 2600], liven: [1.1, 1.03, 1.25], deaden: [.6, .35, .8] },
-  ladder: ["Every second jar is cut low.", "Only two cards to choose from.", "Every jar has a law.", "26 strikes instead of 32.", "Three pours instead of four.", "No moving a piece."],
+  ladder: ["Every second jar is cut low.", "Only two cards to choose from.", "Every jar has a law.", "52 strikes instead of 64.", "Five pours instead of six.", "No moving a piece."],
   begin(s) {
-    Object.assign(s, { jar: 0, law: "", next: { law: "" }, goal: 0, got: 0, pot: 0, chips: 0, mult: 1, carry: 0, boost: false, drip: 0, last: -1, streak: 0, pours: 0, strikes: 0, hitsMax: 32, pegs: Array(8).fill(null), rim: TOP, heavy: false, turnAt: -9, broke: -9, banks: 0, biggest: 0, rerolls: 0, hits: [], meter: 1, hearts: 3, most: 3, heat: .2, done: 0, placing: null, aim: -1 });
+    Object.assign(s, { jar: 0, law: "", next: { law: "" }, goal: 0, got: 0, pot: 0, chips: 0, mult: 1, carry: 0, boost: false, drip: 0, last: -1, streak: 0, pours: 0, strikes: 0, hitsMax: 64, pegs: Array(8).fill(null), rim: TOP, heavy: false, turnAt: -9, broke: -9, banks: 0, biggest: 0, rerolls: 0, hits: [], meter: 1, hearts: 3, most: 3, heat: .2, done: 0, placing: null, aim: -1 });
     for (const i of [0, 1, 5]) s.pegs[i] = stand("bumper");
     startJar(s, 1);
   },
@@ -478,7 +478,7 @@ export default {
     lift(k, e) { k.sound("tick", .2); k.ring(e.x, e.y, 40, "#ffffff", 3, .25); },
     set(k, e) { k.sound("thud", .5); k.sound("chord", [7, 12], .08, .05); k.ring(e.x, e.y, 70, "#ffffff", 5, .35); k.burst(e.x, e.y, "#ffffff", { n: 18, speed: 220, size: 3.4 }); k.buzz(20); },
     jar(k, e, s) { k.sound("chord", BOSS(e.n) ? [0, 3, 7, 10] : [7, 12], .09, .06); k.say(200, 236, "JAR " + e.n, "#ffffff", 34); if (s?.law) k.sound("bad"); },
-    filled(k, e, s) { k.sound("chord", [3, 7, 10, 12, 15, 19], .11, .07); k.sound("snap", 1); k.sound("thud", .8); k.flash("#fff2c0", .45); k.shake(16); k.say(200, 330, e.n === JARS ? "ALL EIGHT!" : "FULL!", "#ffe27a", 48); const rim = s?.rim ?? TOP; for (const x of [L, R]) for (let y = rim + 70; y < LOW; y += 72) k.burst(x, y, "#ffe9a8", { n: 9, speed: 300, size: 4, pull: 500, life: .9 }); k.buzz(40, 40, 60); },
+    filled(k, e, s) { k.sound("chord", [3, 7, 10, 12, 15, 19], .11, .07); k.sound("snap", 1); k.sound("thud", .8); k.flash("#fff2c0", .45); k.shake(16); k.say(200, 330, e.n === JARS ? "ALL TWELVE!" : "FULL!", "#ffe27a", 48); const rim = s?.rim ?? TOP; for (const x of [L, R]) for (let y = rim + 70; y < LOW; y += 72) k.burst(x, y, "#ffe9a8", { n: 9, speed: 300, size: 4, pull: 500, life: .9 }); k.buzz(40, 40, 60); },
   },
 };
 
