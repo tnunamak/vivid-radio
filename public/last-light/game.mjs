@@ -38,7 +38,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
   grip.append(el("i"), el("b"), el("span")); dashing.append(el("span", "", "Dash")); base.append(el("i"), el("span", "", "Swim")); grip.hidden = base.hidden = dashing.hidden = true; box.append(names, floats, base, grip, dashing, top, tell, hand, card, spoken); document.body.append(box);
 
   let canvas, sea, hands, match, life, lesson, rivals = [], play = createSound(effects, () => volume() * LOUD[record.read().sound]), hero = 0, view = null;
-  let warned = null, wasWarm = 0, gather = 0, raf = 0, last = 0, owed = 0, mode = "closed", clock = 0, entering = 1, scale = 1, slowness = 0, frames = 0, told = 0, ended = 0, presses = createPresses(), patient = createPatience(), ending = { by: -1, how: "" }, guests = [], mine4 = [], daily = null, stage = null, feats = null, tally = null, small = false;
+  let warned = null, wasWarm = 0, gather = 0, raf = 0, last = 0, owed = 0, mode = "closed", clock = 0, entering = 1, scale = 1, slowness = 0, frames = 0, told = 0, ended = 0, presses = createPresses(), patient = createPatience(), ending = { by: -1, how: "" }, shown = [], guests = [], mine4 = [], daily = null, stage = null, feats = null, tally = null, small = false;
   // What you have been shown so far, and the words for the hands you are using.
   const met = id => !!daily || knows(lesson ? 0 : stage ? PATH.indexOf(stage) + 1 : LAST, id);
   const only = () => lesson ? lesson.only : ["grab", "throw", "catch", "aim", ...(met("dash") ? ["dash", "wrestle"] : []), ...(met("fly") ? ["fly"] : [])];
@@ -254,7 +254,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
   }
   function over() {
     if (mode === "between" || mode === "home" || lesson) return;
-    if (mode === "watching") return again(null);
+    if (mode === "watching") return again(...shown);
     const me = match.jellies[hero], result = { place: me.out ? me.place : 1, of: match.R.players, outs: me.outs, seconds: me.out ? me.outAt : match.time, by: me.out && ending.by >= 0 ? nameOf(ending.by) : "", who: me.out && ending.by >= 0 ? nameOf(ending.by) : "", how: me.out ? ending.how : "won", catches: me.catches, rally: tally.rally, put: tally.put.map(nameOf), full: tally.full, rushed: tally.rushed };
     // The small seas are for learning. They count for nothing but the next step.
     const small = !!stage?.players; if (stage) record.learn(record.read().path + 1);
@@ -263,20 +263,20 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
     again(record.add(result), result);
   }
   function again(change, result) {
-    if (!change) { mode = "over"; return show("over", el("h2", "", nameOf(match.winner?.slot ?? 0) + " was the last light"), row(button(stage && nextOn(record.read().path) ? "Next match" : "Play again", "primary", () => begin(daily)), button("Leave", "quiet", close))); }
-    mode = "over";
+    // Shown again, with the winner, if you stay and watch the end.
+    mode = "over"; shown = [change, result];
     const won = result.place === 1, head = el("h2", "", won ? "Last light" : ordinal(result.place) + " of " + result.of);
     const why = el("p", "", won ? "You outlasted all " + (result.of - 1) + " of them." : cause(result));
     const beat = mine4.filter(x => { const j = match.jellies[x]; return j.out && j.place > result.place; }).map(nameOf);
     // One reason and one thing to try. A wall of names is not why anyone plays again.
-    const v = change.versus, facts = el("small", "ll-facts", [beat.length ? "Outlasted " + (beat.length === 4 ? "all four rivals" : beat.length + " of your 4 rivals") : "", result.outs ? "Put out " + result.outs : "", result.catches ? result.catches + (result.catches === 1 ? " catch" : " catches") : "", change.rally ? "Longest rally yet: " + result.rally : result.rally > 1 ? "Rally of " + result.rally : "", v ? result.by + " " + v[1] + ", you " + v[0] : "", change.best ? "Your best yet" : ""].filter(Boolean).join(" · "));
+    const v = change.versus, facts = el("small", "ll-facts", [!won && match.winner ? nameOf(match.winner.slot) + " was the last light" : "", beat.length ? "Outlasted " + (beat.length === 4 ? "all four rivals" : beat.length + " of your 4 rivals") : "", result.outs ? "Put out " + result.outs : "", result.catches ? result.catches + (result.catches === 1 ? " catch" : " catches") : "", change.rally ? "Longest rally yet: " + result.rally : result.rally > 1 ? "Rally of " + result.rally : "", v ? result.by + " " + v[1] + ", you " + v[0] : "", change.best ? "Your best yet" : ""].filter(Boolean).join(" · "));
     const day = change.day, on = nextOn(record.read().path), next = el("p", "ll-next", stage ? on ? "Next: " + on.name.toLowerCase() + "." : "That is everything. The whole sea is yours." : day ? "Daily sea, try " + change.tries + ". Best " + ordinal(change.top.place) + (change.top.outs ? ", " + change.top.outs + " put out" : "") + "." : change.up ? "Rivals are now level " + record.rank() + "." : nextGoal(record.read(), result)), tip = won ? null : el("p", "ll-tip", advice(result, met));
     const go = button(stage && on ? "Next match" : "Play again", "primary", () => begin(day)), send = day && button("Share", "quiet", async () => {
       const text = story(day, result, change); try { if (navigator.share && matchMedia("(pointer: coarse)").matches) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); send.textContent = "Copied"; } } catch { /* Changing your mind is fine. */ }
     });
     // A press meant for the sea must not start the next match.
     go.disabled = true; setTimeout(() => { go.disabled = false; if (!card.hidden && box.open) go.focus({ preventScroll: true }); }, 450);
-    show("over", ...[head, why, tip, next, row(go, send, ...(won || match.winner ? [] : [button("Watch the end", "quiet", () => { if (match.winner) return again(null); mode = "watching"; hide(); })]), button("Leave", "quiet", close)), facts.textContent ? facts : null].filter(Boolean));
+    show("over", ...[head, why, tip, next, row(go, send, ...(won || match.winner ? [] : [button("Watch the end", "quiet", () => { if (match.winner) return again(change, result); mode = "watching"; hide(); })]), button("Leave", "quiet", close)), facts.textContent ? facts : null].filter(Boolean));
     say(head.textContent + ". " + why.textContent);
   }
   function showFeats() {

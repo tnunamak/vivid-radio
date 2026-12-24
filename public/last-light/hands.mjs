@@ -12,7 +12,7 @@ export function createHands(el, { place, dashAt = () => null, lefty = () => fals
   const input = { x: 0, y: 0, sx: undefined, sy: undefined, hold: false, burst: false, auto: false, near: false, edges: [] };
   const keys = new Set();
   const touch = matchMedia("(pointer: coarse)").matches, home = touch ? "touch" : "keys"; // where a lost pad leaves you: at rest
-  let kind = touch ? "touch" : "mouse", mouse = null, pressed = false, dash = false, padDash = false, edges = [];
+  let kind = touch ? "touch" : "mouse", mouse = null, pressed = false, clicked = false, right = false, dash = false, padDash = false, edges = [];
   let stick = null, thumb = null, padHold = false, face = [1, 0], moused = -1e9, keyed = -1e9;
   const at = e => { const b = el.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
   // Which way a slid thumb points, or null while it aims at nothing.
@@ -22,6 +22,9 @@ export function createHands(el, { place, dashAt = () => null, lefty = () => fals
   // one before it, and moving on after you let go never bends a throw.
   const level = () => pressed || !!thumb || padHold || holding();
   const change = (act, more) => { const was = level(); act(); if (level() !== was) { const { x, y, auto } = look(); edges.push({ hold: !was, x, y, auto, ...more }); } };
+  // A second mouse button arrives as a move, not as a press of its own. So the buttons
+  // are read from every event, once a press has landed here.
+  const buttons = e => { const r = !!(e.buttons & 2); if (r && !right) dash = true; right = r; change(() => { pressed = !!(e.buttons & ~2); }); };
   const on = {
     pointerdown(e) {
       if (e.target !== el) return;
@@ -32,12 +35,12 @@ export function createHands(el, { place, dashAt = () => null, lefty = () => fals
         if (p[0] < (el.clientWidth || 1) / 2 !== lefty()) stick ??= { id: e.pointerId, from: p, p, moved: false };
         else if (b && apart(p, b) < b[2]) dash = true;
         else if (!thumb) change(() => { thumb = { id: e.pointerId, from: p, p, aimed: false, path: [[e.timeStamp, p]] }; });
-      } else { moused = e.timeStamp; kind = kind === "both" || (kind === "keys" && e.timeStamp - keyed < REST) ? "both" : "mouse"; mouse = p; if (e.button === 2) dash = true; else change(() => { pressed = true; }); }
+      } else { moused = e.timeStamp; kind = kind === "both" || (kind === "keys" && e.timeStamp - keyed < REST) ? "both" : "mouse"; mouse = p; clicked = true; buttons(e); }
     },
     pointermove(e) {
       if (e.pointerType !== "touch") {
         // A brushed trackpad does not interrupt a thumb, or a pad at rest in the hand.
-        mouse = at(e); const far = Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0); if (!far || stick || thumb || ((kind === "touch" || kind === "pad") && far < 4)) return;
+        mouse = at(e); if (clicked) buttons(e); const far = Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0); if (!far || stick || thumb || ((kind === "touch" || kind === "pad") && far < 4)) return;
         moused = e.timeStamp;
         // A nudged mouse never takes the keys out of your hands. It joins them.
         if (kind !== "keys" && kind !== "both") kind = "mouse"; else if (kind === "keys" && ["KeyW", "KeyA", "KeyS", "KeyD"].some(k => keys.has(k))) kind = "both"; else if (e.timeStamp - keyed > REST && !swimming()) kind = "mouse";
@@ -51,7 +54,7 @@ export function createHands(el, { place, dashAt = () => null, lefty = () => fals
       if (d > most) t.from = [p[0] - (p[0] - t.from[0]) / d * most, p[1] - (p[1] - t.from[1]) / d * most];
     },
     pointerup(e) {
-      if (e.pointerType !== "touch") { if (mouse) mouse = at(e); if (e.button !== 2) change(() => { pressed = false; }); return; }
+      if (e.pointerType !== "touch") { if (clicked) { mouse = at(e); buttons(e); } clicked = false; return; }
       if (stick?.id === e.pointerId) stick = null;
       if (thumb?.id !== e.pointerId) return;
       // A thumb rolls as it leaves. Unless it was really moving, what counts is where it was.
@@ -61,7 +64,7 @@ export function createHands(el, { place, dashAt = () => null, lefty = () => fals
       const aim = slide(thumb, p), cancel = thumb.aimed && !aim; change(() => { thumb = null; }, { ...aim && { x: aim[0], y: aim[1], auto: false }, cancel });
     },
     // Taken away by the system, not let go. What was held is put down, never thrown.
-    pointercancel(e) { if (stick?.id === e.pointerId) stick = null; change(() => { if (thumb?.id === e.pointerId) thumb = null; if (e.pointerType !== "touch") pressed = false; }, { cancel: true }); },
+    pointercancel(e) { if (stick?.id === e.pointerId) stick = null; change(() => { if (thumb?.id === e.pointerId) thumb = null; if (e.pointerType !== "touch") pressed = clicked = right = false; }, { cancel: true }); },
     lostpointercapture(e) { on.pointercancel(e); },
     contextmenu(e) { e.preventDefault(); },
   };
@@ -75,7 +78,7 @@ export function createHands(el, { place, dashAt = () => null, lefty = () => fals
     if (dashes.includes(e.code)) dash = true;
     change(() => keys.add(e.code));
   }
-  const keyup = e => { if (move[e.code]) keyed = e.timeStamp; change(() => keys.delete(e.code)); }, drop = () => { keys.clear(); stick = thumb = null; pressed = dash = padHold = false; edges = []; };
+  const keyup = e => { if (move[e.code]) keyed = e.timeStamp; change(() => keys.delete(e.code)); }, drop = () => { keys.clear(); stick = thumb = null; pressed = clicked = right = dash = padHold = false; edges = []; };
   function padNow() {
     const pad = [...pads()].find(p => p?.connected); if (!pad) return null;
     const [ax = 0, ay = 0, bx = 0, by = 0] = pad.axes, down = i => pad.buttons[i]?.pressed;
