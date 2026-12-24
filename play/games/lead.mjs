@@ -223,13 +223,16 @@ function struck(s, h) {
     s.emit("dull", { x: h.x, y: h.y, v: h.was });
     if (s.pot > 0) { pour(s, h); return; }
   } else {
+    // With no strikes left the pot cannot grow, so the next thing hit takes it. Waiting for a
+    // finger there could go on for ever, the ball bouncing straight up and down.
+    if (!s.strikes && s.pot > 0 && s.pours > 0) { pour(s, h); return; }
     if (p) s.streak++;
     if (p && s.strikes > 0) {
       s.strikes--; s.meter = s.strikes / s.hitsMax;
       let n = 0;
       strike(s, h.what, h.v, false, (i, chips, mult, rung, fresh, all) => { s.pegs[i].rung = s.t; paid(s, i, rung ? h.what : -1); s.emit("ring", { x: SOCKETS[i][0], y: SOCKETS[i][1], nx: h.nx, ny: h.ny, v: h.v, chips, mult, rung, fresh, id: s.pegs[i].id, from: rung ? h.what : -1, order: n++ }); if (all) jackpot(s, i); });
       s.pot = potOf(s);
-      if (!s.strikes) { banner(s, "foot", "no strikes left: pour it", "#ff9a88", 20); s.emit("last"); }
+      if (!s.strikes) { banner(s, "foot", "last strike: next hit pours", "#ff9a88", 20); s.emit("last"); }
     } else s.emit("knock", { x: h.x, y: h.y, v: h.v });
   }
   dry(s);
