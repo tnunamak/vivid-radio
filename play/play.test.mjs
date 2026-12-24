@@ -9,6 +9,7 @@ import { mark, openSession, replay } from "./kit/session.mjs";
 import { COMMANDS, createDesk } from "./kit/desk.mjs";
 import { play } from "./kit/mind.mjs";
 import { load } from "./games/index.mjs";
+import { PAIRS } from "./versions/pairs.mjs";
 import { tray, swapAt, top, LEFT, CELL } from "./games/flush.mjs";
 import { createAgent } from "./agent.mjs";
 import { createLab } from "./serve.mjs";
@@ -35,7 +36,7 @@ for (const game of games) {
 }
 
 test("the rules use only maths that every machine rounds alike", async () => {
-  const rules = [...games.map(g => "games/" + g.id + ".mjs"), ...["run", "circles", "tricks", "mind"].map(n => "kit/" + n + ".mjs")];
+  const rules = [...games.map(g => "games/" + g.id + ".mjs"), ...PAIRS.flat().filter(name => name.includes("-")).map(name => "versions/" + name + ".mjs"), ...["run", "circles", "tricks", "mind"].map(n => "kit/" + n + ".mjs")];
   const strays = text => { const code = text.replace(/\/\/.*$/gm, ""); return [/\*\*/.test(code) && "**", /\bMath\./.test(code) && !/import \{ Math \} from "\.{1,2}\/(kit\/)?maths\.mjs"/.test(code) && "the browser's Math", /globalThis|Date\.now|performance\.now/.test(code) && "the outside world"].filter(Boolean); };
   for (const file of rules) assert.deepEqual(strays(await read(file)), [], file); assert.deepEqual(strays("const a = Math.sin(1) ** 2;"), ["**", "the browser's Math"]);
   let h = 0; for (let n = 1; n < 4000; n++) { const x = n * .37 - 700; for (const v of [exact.sin(x), exact.cos(x), exact.atan2(x, n - 2000.5), exact.exp(x / 40), exact.log(n / 7), exact.pow(n / 9, 1.45), exact.hypot(x, n), exact.tan(x), exact.cbrt(x)]) for (const c of String(v)) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193); }
@@ -48,8 +49,8 @@ test("only a game's own numbers can be changed, and only as far as it allows", (
 });
 test("whatever the page can do, an agent can do", async () => {
   // The page may only reach the lab through commands, so there is nothing it alone can do.
-  const page = await read("app.mjs"), used = new Set([...page.matchAll(/\bdesk\.(?!mjs)(\w+)/g)].map(m => m[1])); assert.deepEqual([...used].filter(name => !["do", "settle", "screen", "game", "match", "last", "muted"].includes(name)), []);
-  assert.doesNotMatch(page, /desk\.(screen|game|match|last|muted)\s*=[^=]/); assert.doesNotMatch(page, /\.(s|input)\.\w+\s*=[^=]/);
+  const page = await read("app.mjs"), used = new Set([...page.matchAll(/\bdesk\.(?!mjs)(\w+)/g)].map(m => m[1])); assert.deepEqual([...used].filter(name => !["do", "settle", "screen", "game", "match", "last", "turn", "muted"].includes(name)), []);
+  assert.doesNotMatch(page, /desk\.(screen|game|match|last|turn|muted)\s*=[^=]/); assert.doesNotMatch(page, /\.(s|input)\.\w+\s*=[^=]/);
   const act = await createAgent(), known = act({ do: "help" }); for (const name of Object.keys(COMMANDS)) assert.ok(known[name], name);
   const kept = [], agent = await createAgent({ tell: (kind, body) => kept.push([kind, body.game]) }); agent({ do: "open", game: "moon" }); agent({ do: "start", seed: 4 }); agent({ do: "touch", type: "down", x: 200, y: 400 }); agent({ do: "wait", ms: 100 }); agent({ do: "pause" }); assert.throws(() => agent({ do: "touch", type: "move", x: 1, y: 1 }), /showing pause/); agent({ do: "resume" });
   for (let n = 0; n < 400 && agent({ do: "look" }).screen === "play"; n++) agent({ do: "wait", ms: 500 }); const end = agent({ do: "look" }); assert.equal(end.screen, "over"); assert.ok(end.last.why.length > 8); agent({ do: "rate", feel: "fine" }); assert.deepEqual(kept, [["play", "moon"], ["feel", "moon"]]); assert.equal(agent({ do: "games" }).find(g => g.id === "moon").feel, "fine"); agent({ do: "next" }); assert.equal(agent({ do: "look" }).screen, "title");
@@ -67,7 +68,7 @@ test("Full House: a tapped card waits for a tapped square, and a lost finger swa
 });
 test("the server hands out the games, keeps plays, and nothing else", async t => {
   const data = await mkdtemp(join(tmpdir(), "lab-")), lab = createLab({ data }); await new Promise(r => lab.listen(0, "127.0.0.1", r)); t.after(async () => { lab.close(); await rm(data, { recursive: true }); }); const url = "http://127.0.0.1:" + lab.address().port + "/", post = (kind, body, type = "application/json") => fetch(url + "api/" + kind, { method: "POST", headers: { "content-type": type }, body });
-  assert.equal((await fetch(url)).status, 200); for (const g of games) for (const file of ["games/" + g.id + ".mjs", "art/" + g.id + ".webp", "demos/" + g.id + ".json"]) assert.equal((await fetch(url + file)).status, 200, file); for (const p of ["serve.mjs", "agent.mjs", "..%2fpackage.json", "games/..%2fserve.mjs", "%"]) assert.ok((await fetch(url + p)).status >= 400, p);
-  assert.equal((await post("play", JSON.stringify({ game: "leap", score: 4 }))).status, 204); assert.equal((await post("play", JSON.stringify({ game: "../x" }))).status, 400); assert.equal((await post("play", "{}", "text/plain")).status, 405); assert.equal((await post("play", "{")).status, 400); assert.equal(JSON.parse(await readFile(join(data, "play.jsonl"), "utf8")).score, 4); await assert.rejects(stat(join(data, "feel.jsonl")));
+  assert.equal((await fetch(url)).status, 200); for (const g of games) for (const file of ["games/" + g.id + ".mjs", "art/" + g.id + ".webp", "demos/" + g.id + ".json"]) assert.equal((await fetch(url + file)).status, 200, file); for (const file of ["pairs", ...PAIRS.flat().filter(name => name.includes("-"))]) assert.equal((await fetch(url + "versions/" + file + ".mjs")).status, 200, file); for (const p of ["versions/lead-early.json", "serve.mjs", "agent.mjs", "..%2fpackage.json", "games/..%2fserve.mjs", "%"]) assert.ok((await fetch(url + p)).status >= 400, p);
+  assert.equal((await post("play", JSON.stringify({ game: "leap", score: 4 }))).status, 204); assert.equal((await post("play", JSON.stringify({ game: "../x" }))).status, 400); assert.equal((await post("play", "{}", "text/plain")).status, 405); assert.equal((await post("play", "{")).status, 400); assert.equal(JSON.parse(await readFile(join(data, "play.jsonl"), "utf8")).score, 4); for (const version of ["lead-gone", "moon", "../lead", ["lead"]]) assert.equal((await post("play", JSON.stringify({ game: "lead", version }))).status, 400, String(version)); await assert.rejects(stat(join(data, "feel.jsonl")));
 });
 test("every demo and cover belongs to a game", async () => { const ids = games.map(g => g.id).sort(); for (const [dir, end] of [["demos", ".json"], ["art", ".webp"]]) assert.deepEqual((await readdir(new URL(dir, import.meta.url))).filter(f => f.endsWith(end)).map(f => f.slice(0, -end.length)).sort(), ids); });
