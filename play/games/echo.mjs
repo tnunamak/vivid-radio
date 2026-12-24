@@ -32,7 +32,7 @@ const turn = (ph, k = 0) => Math.sin((ph + k) * TAU), eel = u => ({ x: 200 + 118
 const KINDS = {
   jelly: { sky: ["#08263f", "#0b4a63", "#0a2f4c"], tint: "#5fc8e8", heart: () => ({ x: 200, y: 196 }), lights(ph) { const l = [{ x: 44, y: 138 }, { x: 356, y: 138 }]; for (let j = 0; j < 4; j++) for (let m = 0; m < 3; m++) l.push({ x: 74 + 84 * j + (12 + 13 * m) * turn(ph, j * .13 - m * .16), y: 368 + m * 128 + (j % 2) * 34 }); return l; } },
   star: { sky: ["#2a1240", "#4a2360", "#241340"], tint: "#e08cff", heart: () => ({ x: 200, y: 404 }), lights(ph) { const l = [[48, 140], [352, 140], [48, 690], [352, 690]].map(([x, y]) => ({ x, y })); for (let j = 0; j < 5; j++) for (const d of [104, 172]) { const a = (j + ph) / 5 * TAU - TAU / 4; l.push({ x: 200 + Math.cos(a) * d, y: 404 + Math.sin(a) * d * 1.18 }); } return l; } },
-  ray: { sky: ["#0a2d2c", "#12594f", "#0a3336"], tint: "#69e0b0", heart: () => ({ x: 200, y: 286 }), lights(ph) { const l = []; for (const side of [-1, 1]) for (const d of [84, 128, 168]) l.push({ x: 200 + side * d, y: 306 + d * .25 + d * .62 * turn(ph, d * -.0009) }); for (let k = 0; k < 5; k++) l.push({ x: 200 + (18 + 24 * k) * turn(ph, -k * .12), y: 420 + 68 * k }); l.push({ x: 120, y: 132 }, { x: 280, y: 132 }); return l; } },
+  ray: { sky: ["#0a2d2c", "#12594f", "#0a3336"], tint: "#69e0b0", heart: () => ({ x: 200, y: 286 }), lights(ph) { const l = []; for (const side of [-1, 1]) for (const d of [84, 128, 168]) l.push({ x: 200 + side * d, y: 306 + d * .25 + d * .62 * turn(ph, d * -.0009) }); for (let k = 0; k < 5; k++) l.push({ x: 200 + (18 + 24 * k) * turn(ph, -k * .12), y: 420 + 68 * k }); l.push({ x: 52, y: 146 }, { x: 348, y: 146 }); return l; } },
   crown: { sky: ["#3a1424", "#6a2a3a", "#331428"], tint: "#ff9f8a", heart: () => ({ x: 200, y: 404 }), lights(ph) { const l = []; for (let k = 0; k < 12; k++) { const odd = k % 2, a = k / 12 * TAU + .22 * turn(ph, odd * .5), d = 122 + (odd ? 40 : 0) + 42 * turn(ph, odd * .5); l.push({ x: clamp(200 + Math.cos(a) * d, 26, 374), y: 404 + Math.sin(a) * d * 1.45 }); } return l; } },
   eel: { sky: ["#10203a", "#1c3a6a", "#101d3c"], tint: "#7fa8ff", heart: ph => eel(ph), lights(ph) { const l = []; for (let k = 0; k < 13; k++) l.push(eel(ph - .075 - k * .056)); return l; } },
 };
@@ -122,7 +122,7 @@ export default {
     if (i.pressed) { s.px = i.x; s.py = i.y; }
     if (i.down) { s.tx = clamp(s.tx + (i.x - s.px) * 1.35, 16, 384); s.ty = clamp(s.ty + (i.y - s.py) * 1.35, s.top + 6, s.H - 20); s.px = i.x; s.py = i.y; }
     s.at = (s.at + 1) % s.L; s.safe = Math.max(0, s.safe - dt); s.heat = clamp(.2 + many(s) * .1, 0, 1); s.dark = s.dark.map(v => Math.max(0, v - dt));
-    if (s.done > 0) { if ((s.done -= dt) <= 0) { s.done = 0; draft(s); } }
+    if (s.done > 0) { if ((s.done -= dt) <= 0) { s.done = 0; draft(s); return; } }
     else if (s.dive) { diving(s, dt); if (s.dive || s.over) return; }
     // The body follows the thumb as fast as a body can.
     const e = 1 - Math.exp(-26 * dt), ox = s.x, oy = s.y; let dx = (s.tx - s.x) * e, dy = (s.ty - s.y) * e; const far = Math.hypot(dx, dy), can = 860 * dt; if (far > can) { dx *= can / far; dy *= can / far; }
@@ -175,7 +175,7 @@ export default {
     const K = KINDS[s.kind], ph = s.at / s.L, list = spots(s), h = heartOf(s), n = many(s), can = worth(s), enough = can >= s.left, grown = clamp((s.t - s.came) * 3, 0, 1), dead = !!s.done || s.won;
     sky(g, s, ...K.sky);
     const beat = Math.max(0, 1 - (s.at % 72) / 40);
-    if (!dead) { g.save(); g.translate(h.x, h.y); g.scale(.6 + .4 * grown, .6 + .4 * grown); g.translate(-h.x, -h.y); g.globalAlpha = grown; beast(g, s, K, ph, h, list, beat); g.restore(); g.globalAlpha = 1; }
+    if (!dead) { const hurt = s.dive?.hit ? Math.max(0, 1 - (s.dive.t - .2 - (s.dive.hit - 1) * s.dive.gap) * 5) : 0, swell = (.6 + .4 * grown) * (1 + hurt * .09); g.save(); g.translate(h.x + (enough && !s.dive ? Math.sin(s.real * 60) * 1.6 : 0), h.y); g.scale(swell, swell); g.translate(-h.x, -h.y); g.globalAlpha = grown; beast(g, s, K, ph, h, list, beat); g.restore(); g.globalAlpha = 1; }
     if (!dead) list.forEach((p, k) => {
       const d = s.dark[k];
       if (d) { const f = 1 - d / DARK, sting = s.law === "dark" && s.armed[k]; if (sting) { glow(g, p.x, p.y, 24, "#ff3355", .5); disc(g, p.x, p.y, 9, "#5a1230"); ring(g, p.x, p.y, 10, "#ff5a78", 2.5); } else disc(g, p.x, p.y, 3 + 5 * f, "#ffffff40"); }

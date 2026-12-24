@@ -25,3 +25,7 @@ test("a dive is worth what is ready times how many of you there are, and the las
   s.x = s.tx = 200; s.y = s.ty = 196; q.tick(); assert.ok(s.dive); q.pass(1.2); assert.equal(s.left, 860); assert.equal(s.past.length, 1);
   s.law = "whole"; s.power = 70; s.clear = true; s.x = s.tx = 200; s.y = s.ty = 196; q.tick(); q.pass(1.2); assert.equal(s.left, 860);
 });
+test("a beast broken by the last dive as the clock runs out is a win, not a loss", () => {
+  const q = openSession(echo, { seed: 9 }); swim(q, 700); const { s } = q; s.time = .02; s.power = 900; const heard = q.pass(3);
+  assert.ok(heard.some(e => e.kind === "broken")); assert.ok(heard.some(e => e.kind === "offer")); assert.equal(s.over, false); assert.equal(s.beaten, 1);
+});
