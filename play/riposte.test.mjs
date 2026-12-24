@@ -1,7 +1,8 @@
-// Riposte's own promises: what a parry pays, how far a cut goes, and that no blow is unfair.
+// Riposte's own promises: what a mark pays, that it pays once, how far a cut goes, and that no
+// blow is unfair.
 import test from "node:test";
 import assert from "node:assert/strict";
-import game, { BASE, HEALTH, LINE, TRICKS, WAYS, pays, reach, through, whenAt } from "./games/riposte.mjs";
+import game, { BASE, FOES, HEALTH, LINE, TRICKS, WAYS, marks, pays, reach, through, whenAt } from "./games/riposte.mjs";
 import { begin } from "./kit/run.mjs";
 import { openSession } from "./kit/session.mjs";
 import { mark } from "./kit/session.mjs";
@@ -11,37 +12,48 @@ const fresh = more => Object.assign(begin(game, 5), more);
 const flick = (q, a, x = 200, y = 540) => { q.send("down", x, y); q.tick(); q.send("move", x + Math.cos(a) * 30, y + Math.sin(a) * 30); q.tick(); q.send("up"); q.tick(); };
 const until = (q, test, most = 4000) => { while (!test(q.s) && most--) q.tick(); assert.ok(most > 0, "never came"); };
 
-test("a later parry always pays more, and every trick has a blow it pays on", () => {
-  for (const tricks of [[], ["wrist"], ["razor"], ["taunt", "unbroken"]]) { let last = 0; for (let u = .05; u <= 1; u += .05) { const { m } = pays(fresh({ tricks, chain: 4 }), u, 0); assert.ok(m >= last, tricks + " " + u); last = m; } }
-  const plain = (more, u, way) => pays(fresh({ ...more, tricks: [] }), u, way).m, paying = { roof: [{}, .9, 2], door: [{ last: -1 }, .9, 0], swing: [{ last: 1 }, .9, 0], razor: [{}, .9, 0], wrist: [{}, .4, 0], taunt: [{}, .9, 0], unbroken: [{ chain: 5 }, .9, 0], bell: [{ chain: 2 }, .9, 0], last: [{ hearts: 1 }, .9, 0] };
-  for (const [id, [more, u, way]] of Object.entries(paying)) { const q = pays(fresh({ ...more, tricks: [id] }), u, way); assert.ok(q.m > plain(more, u, way) && q.fired.includes(id), id); }
-  assert.equal(pays(fresh({ tricks: ["razor"] }), .7, 0).m, 1); assert.equal(pays(fresh({ tricks: ["roof"] }), .9, 0).fired.length, 0);
+const slow = { way: 0, pace: 0 }, spots = { 0: .2, 1: .45, 2: .7, 3: .9, 4: .97 };
+test("each mark works once, a later one pays more, and a cut brings them all back", () => {
+  const s = fresh(); assert.deepEqual([.2, .45, .7, .9, 1].map(u => pays(s, u, slow).m), [1, 2, 3, 4, 4]);
+  s.used = [0, 0, 1, 0, 0]; assert.deepEqual(pays(s, .7, slow), { m: 1, mark: 2, spent: true, fired: [] }); assert.equal(pays(s, .9, slow).m, 4);
+  const q = openSession(game, { seed: 3 }), x = q.s; q.send("wake"); x.lesson = 9; until(q, () => x.phase === "strike"); x.hp = 1e6; x.used = [0, 1, 1, 1, 0]; x.force = 240; x.phase = "reel"; x.pt = 0; x.open = true; flick(q, Math.PI / 2);
+  assert.equal(x.hp, 1e6 - 240); assert.equal(x.force, BASE); assert.deepEqual(x.used, [0, 0, 0, 0, 0]); assert.equal(x.at, 0);
+});
+test("every trick that promises a bigger block gives one", () => {
+  const plain = pays(fresh(), .9, slow).m, get = (id, u, blow = slow, used = [0, 0, 0, 0, 0]) => pays(fresh({ tricks: [id], used }), u, blow);
+  assert.equal(get("dawn", .2).m, 2); assert.equal(get("hair", .97).m, 6); assert.equal(get("quick", .9, { way: 0, pace: 2 }).m, plain * 2); assert.equal(get("full", .9, slow, [0, 1, 1, 0, 0]).m, plain * 2); assert.equal(get("twice", .9, slow, [0, 0, 0, 1, 0]).m, plain); assert.equal(get("roof", .9, { way: 2, pace: 0 }).stays, true); assert.equal(Object.keys(TRICKS).length, 12);
 });
 test("a cut goes on through the line, and stops at a man who cannot be passed", () => {
-  const s = fresh(); assert.deepEqual(through(s, 50), { n: 0, at: 0, hp: 10 }); assert.deepEqual(through(s, 60), { n: 1, at: 1, hp: HEALTH[1] });
+  const s = fresh(); assert.deepEqual(through(s, 50), { n: 0, at: 0, hp: 10, harm: 50 }); assert.deepEqual(through(s, 60), { n: 1, at: 1, hp: HEALTH[1], harm: 60 });
   assert.equal(through(s, HEALTH[0] + HEALTH[1] + 7).hp, HEALTH[2] - 7); assert.equal(through(s, 1e12).at, 3); assert.equal(through(fresh({ at: 9, hp: HEALTH[9] }), 1e12).at, LINE);
 });
-test("the first two blows wait for the finger, and the first man waits to be cut", () => {
-  const q = openSession(game, { seed: 2 }); q.send("wake"); q.pass(20); assert.equal(q.s.hearts, 3); assert.equal(q.s.held, true);
-  flick(q, WAYS[q.s.blow.way]); assert.ok(q.s.force > BASE * 2); until(q, s => s.held); flick(q, WAYS[q.s.blow.way]); assert.ok(q.s.gold); q.pass(20); assert.equal(q.s.held, true);
-  flick(q, Math.PI / 2); assert.equal(q.s.at, 1); assert.ok(q.s.score >= 60); until(q, s => s.ask);
+test("the first man falls to any two blocks, wherever they land", () => {
+  for (const wait of [0, 60, 90, 200]) {
+    const q = openSession(game, { seed: 2 }), { s } = q; q.send("wake"); for (let n = 0; n < 2; n++) { until(q, () => s.phase === "strike" || s.held); for (let j = 0; j < wait; j++) q.tick(); flick(q, WAYS[s.blow.way]); }
+    assert.ok(s.gold, "force " + s.force + " after waiting " + wait); q.pass(20); assert.equal(s.held, true); assert.equal(s.hearts, 3); flick(q, Math.PI / 2); assert.equal(s.at, 1); until(q, () => s.ask);
+  }
 });
 test("every blow shows its side for half a second before it lands, however angry he is", () => {
   let least = 9; for (const at of [1, 3, 6, 9]) for (const level of [0, 6]) for (let seed = 1; seed < 12; seed++) {
-    const q = openSession(game, { seed, level }), { s } = q; q.send("wake"); s.lesson = 9; s.at = at; s.hp = 1e15; s.tricks = ["taunt"]; let seen = 0, id = 0;
-    for (let n = 0; n < 6000 && !s.over; n++) { q.tick(); s.hearts = 3; s.fury = Math.min(s.fury, 14); const b = s.blow; if (b && b.id !== id && s.phase === "wind") { id = b.id; const shows = b.lies ? whenAt(b, 1) - whenAt(b, .3) : b.ready + whenAt(b, 1); least = Math.min(least, shows); seen++; } if (s.phase === "strike" && s.pt > .1 && n % 3 === 0) { s.phase = "reel"; s.pt = 0; s.fury++; s.quick = n % 2 > 0; } }
+    const q = openSession(game, { seed, level }), { s } = q; q.send("wake"); s.lesson = 9; s.at = at; s.hp = 1e15; let seen = 0, id = 0;
+    for (let n = 0; n < 6000 && !s.over; n++) { q.tick(); s.hearts = 3; const b = s.blow; if (b && b.id !== id && s.phase === "wind") { id = b.id; least = Math.min(least, b.lies ? whenAt(b, 1) - whenAt(b, .3) : b.ready + whenAt(b, 1)); seen++; } if (s.phase === "strike" && s.pt > .1 && n % 3 === 0) { s.phase = "reel"; s.pt = 0; s.fury++; s.flow = n % 2 > 0; } }
     assert.ok(seen > 10);
   }
   assert.ok(least >= .5, "only " + least);
 });
+test("fitting the mark to the speed of the blow clearly beats any fixed order, and safe blocks rarely win", () => {
+  const total = name => { const w = game.players[name]; let sum = 0, won = 0; for (let n = 0; n < 16; n++) { const { s } = play(game, { seed: n * 97 + 5, skill: .7, hand: game.hand(w), pick: w.pick, seconds: 300 }); sum += s.score; won += s.won ? 1 : 0; } return { sum, won }; };
+  const fit = total("planner").sum; for (const name of ["early to late", "always the latest", "middle first"]) assert.ok(fit > total(name).sum * 1.2, name + " " + fit / total(name).sum);
+  assert.ok(total("timid").won <= 3);
+});
 test("a blow never goes backwards, and the time to any point is where it is", () => { for (const b of [{ long: .7, stall: 0 }, { long: .8, stall: .6 }]) for (const u of [.1, .39, .5, .8, 1]) assert.ok(Math.abs(reach(b, whenAt(b, u)) - u) < 1e-9); });
-test("a wrong flick costs half, a miss costs a heart and the force, and the end says how close it was", () => {
-  const q = openSession(game, { seed: 4 }), { s } = q; q.send("wake"); s.lesson = 9; until(q, () => s.phase === "strike"); s.force = 1000; s.blow.way = 0; s.blow.lies = false; flick(q, 0); assert.equal(s.force, 500); assert.equal(s.hearts, 3);
-  until(q, () => s.phase === "hurt"); assert.equal(s.hearts, 2); assert.equal(s.force, BASE); until(q, () => s.over); assert.match(s.why, /got you\. You were 50 short/);
+test("a wrong flick costs half, a wound costs a heart and the force, and the end says what did it", () => {
+  const q = openSession(game, { seed: 4 }), { s } = q; q.send("wake"); s.lesson = 9; until(q, () => s.phase === "strike"); s.force = 1000; s.blow.way = 0; s.blow.lies = false; flick(q, 0); assert.equal(s.force, 500); assert.equal(s.hearts, 3); s.used = [0, 1, 0, 0, 0];
+  until(q, () => s.phase === "hurt"); assert.equal(s.hearts, 2); assert.equal(s.force, BASE); assert.deepEqual(s.used, [0, 0, 0, 0, 0]); until(q, () => s.over); assert.match(s.why, /^The Pupil.s .*blow from (the left|above|the right) got you\. He had 60 left\. You held 10\.$/);
 });
 test("the picture never changes the match, and draws every moment of a run", () => {
   const none = new Proxy(function () {}, { get: (_, k) => k === Symbol.toPrimitive ? () => 1 : none, set: () => true, apply: () => none }); globalThis.document = { createElement: () => ({ getContext: () => none }) };
   const said = []; const g = new Proxy({}, { get: (_, k) => k === "fillText" ? (t, x, y) => said.push([t, x, y]) : k === "globalAlpha" ? 1 : none, set: () => true }); let n = 0;
   play(game, { seed: 5, skill: .7, hand: game.hand(game.players.planner), pick: game.pick, seconds: 60, each: q => { if (n++ % 9 || q.s.ask) return; const was = mark(q.s); game.draw(g, q.s, q.input); assert.equal(mark(q.s), was); } });
-  delete globalThis.document; assert.ok(said.length > 100); for (const [t] of said) assert.doesNotMatch(String(t), /NaN|undefined|Infinity/); assert.equal(Object.keys(TRICKS).length, 14);
+  delete globalThis.document; assert.ok(said.length > 100); for (const [t] of said) assert.doesNotMatch(String(t), /NaN|undefined|Infinity/); assert.ok(Object.values(FOES).every(f => f.mix.length === 3 && marks(fresh()).length === 3));
 });
