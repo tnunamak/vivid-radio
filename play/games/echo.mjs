@@ -83,8 +83,9 @@ function join(s, way) {
   if (has(s, "twin")) s.past = s.past.filter(q => !q.twin || q.id === s.who); add(way, false); if (has(s, "twin")) add(way.map((v, n) => n % 2 ? v : 400 - v), true);
   trim(s);
 }
-// The oldest makes room, but never while he has the flame.
-function trim(s) { while (s.past.length > crew(s)) { const old = s.past.find(q => q.id !== s.who); s.past.splice(s.past.indexOf(old), 1); s.emit("leave", { ...path(old, s.at), hue: old.hue }); } }
+// Whoever swims most like the newest makes room, so you stay spread out. Never the one with the flame.
+const apart = (a, b) => { let d = 0; for (let k = 0; k < a.way.length; k += 8) d += Math.min(200, Math.hypot(a.way[k] - b.way[k], a.way[k + 1] - b.way[k + 1])); return d; };
+function trim(s) { while (s.past.length > crew(s)) { const last = s.past.at(-1); let old = null, least = 1e9; for (const q of s.past) if (q !== last && q.id !== s.who) { const d = q.asleep ? 0 : apart(q, last); if (d < least) { least = d; old = q; } } old ??= last; s.past.splice(s.past.indexOf(old), 1); s.emit("leave", { ...path(old, s.at), hue: old.hue }); } }
 function crash(s, q, x, y) {
   const lost = worth(s), free = s.grace; s.grace = false; if (!free) s.hearts--;
   s.emit("crash", { x, y, lost: s.passes ? lost : 0, hue: q.hue }); if (free) s.said = { str: "He is burnt. That one was free.", t: s.t, color: "#ffb3bf" };
@@ -189,11 +190,12 @@ export default {
     if (!dead) {
       g.save(); g.translate(h.x + (enough && !s.dive ? Math.sin(s.real * 60) * 1.6 : 0), h.y); g.scale(swell, swell); g.translate(-h.x, -h.y); g.globalAlpha = grown; beast(g, s, K, ph, h, list, beat); g.restore(); g.globalAlpha = 1;
       list.forEach((p, k) => { const d = s.dark[k]; if (d) disc(g, p.x, p.y, 3 + 4 * (1 - d / DARK), "#ffffff38"); else { glow(g, p.x, p.y, 24, CREAM, .5); disc(g, p.x, p.y, 7.5 + beat, CREAM); } });
-      if (!s.dive) heart(g, s, h, can, enough, beat);
+      if (!s.dive) heart(g, s, h, can, enough, beat, s.base && dist(keeperAt(s), h) < 125);
     }
     if (s.dive) { flock(g, s, h); return badges(g, s); }
     const you = { x: s.x, y: s.y }, size = wide(s), ahead = s.level >= 6 ? 5 : 8, keeper = holder(s), at = keeper ? path(keeper, s.at) : you;
     if (keeper) { line(g, [you, at], has(s, "thread") ? "#8fe8ffcc" : "#ffd45c3c", has(s, "thread") ? 4 : 3); }
+    if (s.base && !dead) flame(g, s, at);
     for (const q of s.past) {
       const p = path(q, s.at), c = HUES[q.hue], z = path(q, s.at + 12), lit = q === keeper, coal = burnt(s, q);
       if (q.fresh || q.asleep) { g.globalAlpha = q.fresh ? .4 : .2; disc(g, p.x, p.y, R * size, q.fresh ? c : "#9fb3c8"); eyes(g, p.x, p.y, R * size, z.x - p.x, z.y - p.y, { shut: q.asleep }); g.globalAlpha = 1; continue; }
@@ -205,7 +207,7 @@ export default {
     if (!s.safe || s.real * 12 % 2 < 1.3) { g.save(); g.translate(s.x, s.y); g.rotate(a); g.scale(q, 1 / q); g.rotate(-a); ball(g, 0, 0, R * 1.2, "#fff"); eyes(g, 0, 0, R * 1.2, s.vx, s.vy); g.restore(); }
     // The loop fills up round you. When it closes, you come apart in two.
     g.beginPath(); g.arc(s.x, s.y, 21, -TAU / 4, -TAU / 4 + TAU * clamp(s.run / s.L, 0, 1)); g.strokeStyle = c; g.lineWidth = 3; g.lineCap = "round"; g.stroke();
-    if (s.base && !dead) flame(g, s, at, can, enough);
+    if (s.base && !dead) price(g, s, at, can, enough);
     const said = s.said, age = said ? s.t - said.t : 9; if (said && age < 2.2) { g.globalAlpha = clamp((2.2 - age) * 3, 0, 1); text(g, said.str, 201, 121, 20, "#0008"); text(g, said.str, 200, 119, 20, said.color); g.globalAlpha = 1; }
     else if (s.stage < 3 && enough && mine && !dead) text(g, "Dive into the heart", 200, 119, 20, GOLD); else if (s.stage === 1 && !dead && s.base) text(g, mine ? s.past.some(q => ready(s, q)) ? "Touch him to pass the flame" : "" : "Now catch him", 200, 119, 20, GOLD);
     badges(g, s);
@@ -217,8 +219,8 @@ export default {
     out(k, e) { k.sound("bad"); k.burst(e.x, e.y, "#8a94a8", { n: 22, speed: 150, size: 8 }); k.say(e.x, e.y - 30, "Burnt out", "#c8d2e6", 25); k.buzz(40); },
     graze(k, e) { k.say(e.x, e.y - 60, "Close!", "#ffb0c4", 26); k.sound("chord", [e.n + 3, e.n + 5], .09, .03); k.burst(e.x, e.y, "#ff7f9e", { n: 24, speed: 280 }); },
     split(k, e) { k.sound("chord", [e.n, e.n + 2], .07, .03); k.ring(e.x, e.y, 80, HUES[e.hue], 5, .4); }, leave(k, e) { k.burst(e.x, e.y, HUES[e.hue], { n: 8, speed: 120 }); },
-    crash(k, e) { k.sound("bad"); k.shake(16); k.flash("#ff4365", .4); k.burst(e.x, e.y, "#fff", { n: 26, speed: 400, size: 7 }); k.burst(e.x, e.y, HUES[e.hue], { n: 22, speed: 300 }); if (e.lost) k.say(200, 330, "\u2212" + fmt(e.lost), "#ff9db0", 50); k.buzz(90); },
-    dive(k) { k.sound("swish", 1); }, heal(k, e) { k.sound("chord", [9, 12, 14], .08, .05); k.say(e.x, e.y + 110, "Twice over: a heart", "#ffb3bf", 25); },
+    crash(k, e) { k.sound("bad"); k.shake(16); k.flash("#ff4365", .4); k.burst(e.x, e.y, "#fff", { n: 26, speed: 400, size: 7 }); k.burst(e.x, e.y, HUES[e.hue], { n: 22, speed: 300 }); if (e.lost) k.say(200, 585, "\u2212" + fmt(e.lost), "#ff9db0", 50); k.buzz(90); },
+    offer(k) { k.sound("swish", .5); }, dive(k) { k.sound("swish", 1); }, heal(k, e) { k.sound("chord", [9, 12, 14], .08, .05); k.say(e.x, e.y + 110, "Twice over: a heart", "#ffb3bf", 25); },
     blow(k, e) { const f = e.n / e.of; k.sound("thud", .35 + f * .65); k.sound("note", 3 + e.n, .22); k.shake(4 + f * 11); k.ring(e.x, e.y, 90 + e.n * 34, HUES[e.n % HUES.length], 9, .5); k.burst(e.x, e.y, HUES[e.n % HUES.length], { n: 14, speed: 420, size: 7 }); k.buzz(10 + e.n * 3); if (e.breaks) { k.flash("#fff", .5); k.sound("snap", 1); } },
     short(k, e) { k.sound("bad"); k.ring(e.x, e.y, 120, "#fff", 4); },
     broken(k, e) { k.sound("chord", [5, 7, 9, 12, 14, 17], .12, .05); k.sound("thud", 1); k.flash("#fff", .8); k.shake(16); for (let i = 0; i < 6; i++) { k.ring(e.x, e.y, 160 + i * 90, HUES[i], 12, .5 + i * .1); k.burst(e.x, e.y, HUES[i], { n: 22, speed: 300 + i * 150, size: 9, life: .9 }); } k.buzz(60, 30, 90); },
@@ -228,20 +230,25 @@ export default {
 
 // ---- Pictures ----
 function body(g, p, r, c, dx, dy) { ball(g, p.x, p.y, r, c); eyes(g, p.x, p.y, r, dx, dy); }
-function heart(g, s, h, can, enough, beat) {
+const keeperAt = s => { const q = holder(s); return q ? path(q, s.at) : s; };
+function heart(g, s, h, can, enough, beat, crowded) {
   const on = open(s), r = HEART + (enough ? 5 : 2) * beat;
   if (on) glow(g, h.x, h.y, enough ? 120 : 76, enough ? GOLD : "#ff7f9e", enough ? .7 : .4); disc(g, h.x, h.y, r, !on ? "#00000066" : enough ? "#c98a14" : "#a8324f");
   // The rim is what it has left. The gold on it is what a dive would take now.
   const all = s.left / s.full, take = Math.min(1, can / s.left) * all; for (const [to, col] of [[all, "#ffffff5c"], [take, GOLD]]) if (to > 0) { g.beginPath(); g.arc(h.x, h.y, r + 8, -TAU / 4, -TAU / 4 + TAU * to); g.strokeStyle = col; g.lineWidth = 7; g.lineCap = "round"; g.stroke(); }
-  const str = fmt(s.left); text(g, str, h.x, h.y + 1, str.length > 5 ? 17 : str.length > 3 ? 20 : 25, on ? "#ffffffcc" : "#ffffff66");
+  // One number at a time: near the heart, only the flame's.
+  if (crowded) return; const str = fmt(s.left); text(g, str, h.x, h.y + 1, str.length > 5 ? 17 : str.length > 3 ? 20 : 25, on ? "#ffffffcc" : "#ffffff66");
 }
-// The one bright thing on the screen, and the one big number.
-function flame(g, s, p, can, enough) {
+// The one bright thing on the screen. It burns behind the bodies, so you can tell them apart.
+function flame(g, s, p) {
   const n = s.passes, r = 20 + Math.min(16, n * 1.7), low = n && s.fuse < .35, t = s.real;
   glow(g, p.x, p.y, 74 + n * 7, low ? "#ff4a3a" : "#ffb63c", .85);
   for (const [k, c] of [[1, "#ff7a2c"], [.7, "#ffc94a"], [.42, "#fffbe6"]]) { const q = r * k; g.globalAlpha = .82; g.beginPath(); for (let i = 0; i <= 6; i++) { const x = p.x + (i / 3 - 1) * q * .85, y = p.y - 12 - (i % 2 ? q * (1.5 + .35 * Math.sin(t * 17 + i * 2.1)) : q * .55) * (1 - Math.abs(i / 3 - 1) * .5); g[i ? "lineTo" : "moveTo"](x, y); } g.quadraticCurveTo(p.x + q * .7, p.y - 6, p.x, p.y - 6); g.quadraticCurveTo(p.x - q * .7, p.y - 6, p.x - q * .85, p.y - 12); g.fillStyle = c; g.fill(); } g.globalAlpha = 1;
   if (n) { ring(g, p.x, p.y, 28, "#00000066", 6); g.beginPath(); g.arc(p.x, p.y, 28, -TAU / 4, -TAU / 4 + TAU * clamp(s.fuse, 0, 1)); g.strokeStyle = low ? "#ff5a48" : "#fff0b8"; g.lineWidth = 6; g.lineCap = "round"; g.stroke(); }
-  const fresh = Math.max(0, 1 - (s.t - (s.hop?.t ?? -9)) * 5), z = (24 + Math.min(26, n * 2.8)) * (1 + fresh * .45), str = fmt(can), x = clamp(p.x, 20 + str.length * z * .3, 380 - str.length * z * .3), y = p.y < 175 ? p.y + 56 : p.y - 62 - n * 1.5; text(g, str, x + 2, y + 3, z, "#000a", "center", 900); text(g, str, x, y, z, enough ? GOLD : "#fff", "center", 900);
+}
+// The one big number.
+function price(g, s, p, can, enough) {
+  const n = s.passes, fresh = Math.max(0, 1 - (s.t - (s.hop?.t ?? -9)) * 5), z = (24 + Math.min(26, n * 2.8)) * (1 + fresh * .45), str = fmt(can), x = clamp(p.x, 20 + str.length * z * .3, 380 - str.length * z * .3), y = p.y < 175 ? p.y + 56 : p.y - 62 - n * 1.5; text(g, str, x + 2, y + 3, z, "#000a", "center", 900); text(g, str, x, y, z, enough ? GOLD : "#fff", "center", 900);
 }
 function badges(g, s) { s.charms.forEach((id, k) => { g.save(); g.globalAlpha = .7; picture(g, id, 200 + (k - (s.charms.length - 1) / 2) * 34, s.H - 16, 10); g.restore(); }); g.globalAlpha = 1; }
 function flock(g, s, h) {
