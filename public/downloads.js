@@ -103,7 +103,8 @@
 
   // Read the body in pieces so a listener can see progress and pause. The
   // song is only a song when every byte the server promised has arrived.
-  async function body(response, progress, signal) {
+  // A transfer that goes quiet is abandoned, so it can't hold up the queue.
+  async function body(response, progress, signal, quietMs) {
     const total = Number(response.headers.get("Content-Length")) || 0;
     const type = (response.headers.get("Content-Type") || "").split(";")[0].trim();
     if (!response.body?.getReader || !progress) return response.blob();
@@ -112,7 +113,13 @@
     progress(0, total);
     for (;;) {
       if (signal?.aborted) { reader.cancel().catch(() => {}); throw signal.reason || Error("aborted"); }
-      const { done, value } = await reader.read();
+      let quiet = false;
+      const timer = setTimeout(() => { quiet = true; reader.cancel().catch(() => {}); }, quietMs);
+      let chunk;
+      try { chunk = await reader.read(); }
+      finally { clearTimeout(timer); }
+      if (quiet) throw Error("stalled");
+      const { done, value } = chunk;
       if (done) break;
       parts.push(value);
       received += value.byteLength;
@@ -145,7 +152,7 @@
         response.body?.cancel?.().catch(() => {});
         throw new LimitError(promised);
       }
-      const audio = await body(response, progress, signal);
+      const audio = await body(response, progress, signal, io.quietMs ?? 60000);
       const length = response.headers.get("Content-Length");
       if (!audioType(audio.type) || !audio.size ||
           (length !== null && !response.headers.has("Content-Encoding") && Number(length) !== audio.size))
@@ -338,25 +345,26 @@
     return Math.round(seconds * 120000);
   }
 
-  // Automatic saving uses only a connection the browser says is unmetered,
-  // or one the listener allowed. A one-off override covers the current queue.
+  // Automatic saving waits only when the browser says the connection is
+  // metered. Many browsers, and Android behind some VPNs, can't say. There,
+  // switching Keep offline on is the listener's answer. A one-off override
+  // covers the current queue.
   function network(nav, rules = {}, override = false) {
     if (nav?.onLine === false) return {ok:false, reason:"Waiting for a connection"};
     const connection = nav?.connection;
     if (connection?.saveData && !override) return {ok:false, reason:"Data Saver is on", override:true};
-    const type = connection?.type;
-    if (type === "wifi" || type === "ethernet") return {ok:true};
-    if (rules.mobile || override) return {ok:true};
-    if (type === "cellular") return {ok:false, reason:"Waiting for Wi-Fi", override:true};
-    return {ok:false, reason:"This browser doesn’t say whether you’re on Wi-Fi", override:true};
+    if (!rules.mobile && !override && ["cellular", "bluetooth", "wimax"].includes(connection?.type))
+      return {ok:false, reason:"Waiting for Wi-Fi", override:true};
+    return {ok:true};
   }
 
   // One automatic transfer at a time, never during a pause, a Data Saver
   // hold, an unconfirmed connection or while the music is still loading.
   function createKeeper(io) {
     const listeners = new Set(), failed = new Map();
-    const state = {status:"off", reason:"", current:null, done:0, total:0, over:0, roll:0, loose:[], paused:false, override:false};
+    const state = {status:"off", reason:"", current:null, done:0, total:0, over:0, roll:0, loose:[], paused:false, override:false, retrying:false};
     let active = null, again = false, controller = null, timer = 0, consent = new Set(), waiting = [];
+    let later = 0, unreached = false;
     const sizes = new Map(); // verified sizes of songs that did not fit
     const emit = () => listeners.forEach(fn => { try { fn(state); } catch { /* observers stay optional */ } });
     function set(change) { Object.assign(state, change); emit(); }
@@ -385,10 +393,20 @@
           else set({status:"waiting", reason:"Downloading in another Jellyfish Jam tab", current:null, canOverride:false});
         });
         else await loop();
+        // A dropped transfer or an unreachable library is tried again on its
+        // own, a bounded number of times for each song.
+        clearTimeout(later);
+        const retrying = unreached || [...skip].some(id => failed.get(id)?.tries < 3);
+        if (retrying) {
+          later = setTimeout(() => run().catch(() => {}), io.retryMs ?? 30000);
+          later?.unref?.();
+        }
+        set({retrying});
       } catch { set({status:"error", reason:"Couldn’t check downloads on this device.", current:null}); }
     }
     async function pass(skip) {
       const wants = await io.wants();
+      unreached = !!wants.retry;
       if (!wants.active) { consent.clear(); set({status:"off", reason:"", current:null, done:0, total:0, over:0}); return; }
       if (wants.reason) { set({status:"waiting", reason:wants.reason, current:null, canOverride:false}); return; }
       let rows;
@@ -456,6 +474,8 @@
       subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
       pause() { state.paused = true; consent.clear(); controller?.abort(); set({status:"paused", reason:"Paused", override:false}); },
       resume() { state.paused = false; kick(0); },
+      // Switching a rule on asks for everything now, whatever stopped before.
+      start() { failed.clear(); state.paused = false; kick(0); },
       // An explicit one-off answer to an unconfirmed or metered connection,
       // for exactly the songs waiting now.
       now() { consent = new Set(waiting); state.override = consent.size > 0; state.paused = false; kick(0); },

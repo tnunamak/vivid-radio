@@ -282,18 +282,20 @@ test("only an unprotected copy from the recent shelf rolls off, and only when ev
   same(full.over, [key(9)]);
 });
 
-test("automatic saving waits for a connection the browser names as unmetered or the listener allows", () => {
+test("automatic saving waits only for a connection the browser names as metered", () => {
   const { network } = engine();
   assert.equal(network({ onLine:false }).ok, false);
   same(network({ connection:{ type:"wifi" } }), { ok:true });
   same(network({ connection:{ type:"ethernet" } }), { ok:true });
   assert.match(network({ connection:{ type:"cellular" } }).reason, /Wi-Fi/);
   assert.equal(network({ connection:{ type:"cellular" } }, { mobile:true }).ok, true);
-  const unknown = network({});
-  assert.equal(unknown.ok, false);
-  assert.equal(unknown.override, true);
-  assert.match(unknown.reason, /doesn’t say/);
-  assert.equal(network({}, {}, true).ok, true, "a one-off Download now");
+  // Keep offline is the listener's answer where the browser can't say.
+  for (const nav of [{}, { connection:{} }, ...["unknown", "other", "none"].map(type => ({ connection:{ type } }))])
+    same(network(nav), { ok:true });
+  for (const type of ["cellular", "bluetooth", "wimax"])
+    assert.equal(network({ connection:{ type } }).override, true, type);
+  assert.equal(network({ connection:{ type:"cellular" } }, {}, true).ok, true, "a one-off Download now");
+  assert.match(network({ connection:{ saveData:true } }).reason, /Data Saver/);
   assert.match(network({ connection:{ type:"wifi", saveData:true } }).reason, /Data Saver/);
   assert.equal(network({ connection:{ type:"wifi", saveData:true } }, {}, true).ok, true);
 });
@@ -527,6 +529,30 @@ test("an explicit Download protects a copy a rule saved, and Keep can be undone 
   const stock = await f.downloads.inventory();
   same(stock.damaged, [key(9)], "a copy whose bytes don't match is counted, never played");
   assert.equal(stock.files.length, 1);
+});
+
+test("a transfer that goes quiet is abandoned and tried again without being asked", async () => {
+  const { createDownloads, createKeeper } = engine();
+  const records = new Map();
+  let transfers = 0;
+  const downloads = createDownloads({
+    store:async (op, value) => op === "getAll" ? [...records.values()] : op === "get" ? records.get(value) : records.set(value.track.id, value),
+    fetch:async url => {
+      if (url.startsWith("/api/library")) return Response.json({ tracks:[track] });
+      if (transfers++ === 0) return new Response(new ReadableStream({ pull:() => new Promise(() => {}) }),
+        { headers:{ "Content-Type":"audio/mpeg", "Content-Length":"8" } });
+      return fakeAudio();
+    },
+    ready:async () => {}, check:async () => {}, quietMs:20,
+  });
+  const keeper = createKeeper({ downloads, retryMs:20, network:() => ({ ok:true }),
+    wants:async () => ({ active:true, items:[{ id:track.id, track, reasons:["liked"] }], limitBytes:1e9, settled:true }) });
+  await keeper.run();
+  assert.equal(keeper.state.status, "failed");
+  assert.equal(keeper.state.retrying, true);
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.equal(records.size, 1);
+  assert.equal(keeper.state.status, "ready");
 });
 
 /* ---------------------------------------------- the cold offline player */

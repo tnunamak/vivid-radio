@@ -303,7 +303,11 @@
         if (downloads) {
           if (!started) downloads.subscribe(refreshDownloads);
           refreshDownloads();
-          keeper?.subscribe(() => { if (page?.kind === "downloads" && !editor) drawStorage(); drawShelf(); });
+          keeper?.subscribe(() => {
+            if (page?.kind === "downloads" && !editor) drawStorage();
+            else if (page?.play && !editor) draw();
+            drawShelf();
+          });
         }
         win.addEventListener("online", reconnect);
         win.addEventListener("offline", () => {
@@ -386,7 +390,7 @@
       let tracks = new Map();
       if (missing.length) {
         try { tracks = await collection.lookup(missing, fetchLibrary); }
-        catch { return { active, items: [], limitBytes, settled: false, reason: "Couldn’t reach the library" }; }
+        catch { return { active, items: [], limitBytes, settled: false, reason: "Couldn’t reach the library", retry: true }; }
       }
       return {
         active, limitBytes,
@@ -410,7 +414,8 @@
       const apply = () => {
         try { collection.setOfflineRules(win, change(rules())); }
         catch (error) { inform(error.message); return false; }
-        keeper?.kick(0);
+        if (on) keeper?.start();
+        else keeper?.kick(0);
         return true;
       };
       if (on) { if (apply()) after?.(); return; }
@@ -812,11 +817,19 @@
         actions.append(current.keep, current.clear);
       }
       current.detail = el("p", "lib-copy");
+      current.queue = el("p", "lib-copy lib-queue");
+      current.queue.setAttribute("role", "status");
+      current.act = button("", () => {
+        if (state().status === "waiting") keeper.now();
+        else if (state().status === "paused") keeper.resume();
+        else keeper.retry();
+      }, "quiet lib-queue-action");
+      current.queue.hidden = current.act.hidden = true;
       current.find = el("input", "lib-search lib-find");
       current.find.type = "search"; current.find.placeholder = "Find in " + current.title;
       current.find.setAttribute("aria-label", "Find in " + current.title);
       current.find.addEventListener("input", () => { current.term = current.find.value.trim(); draw(); });
-      controls.append(current.detail, actions, current.find);
+      controls.append(current.detail, actions, current.queue, current.act, current.find);
       draw();
       await refreshPage(current);
     }
@@ -887,6 +900,7 @@
       view.loose = button("", freeLoose, "quiet lib-delete");
       view.damaged = button("", clearDamaged, "quiet lib-delete");
       const fine = el("p", "lib-copy lib-fine", "Downloads stay in this browser and only update while Jellyfish Jam is open. " +
+        "Kept collections wait for Wi-Fi when this browser says you’re on mobile data. If it can’t tell, they download on any connection. " +
         "Clearing site data removes them. Likes and playlists are separate.");
       view.persist = button("Ask the browser to keep downloads", persist, "quiet");
       view.persist.hidden = true;
@@ -921,6 +935,40 @@
       return node;
     }
 
+    // What automatic saving is doing, in words. Empty when nothing is left.
+    function queueText(k) {
+      const current = k.current, left = k.total ? " · " + count(k.total) + " waiting" : "";
+      if (k.status === "saving") return current ? "Downloading “" + current.title + "” · " + (k.done + 1) + " of " + k.total +
+        (current.total ? " · " + Math.floor(100 * current.received / current.total) + "%" : "") : "Downloading";
+      if (k.status === "waiting") return k.reason + left;
+      if (k.status === "paused") return "Paused" + left;
+      if (k.status === "limit") return count(k.over) + " won’t fit in your limit. Raise it or keep fewer collections.";
+      if (k.status === "failed") {
+        const why = keeper.failures().at(-1)?.message;
+        return count(k.failed) + " couldn’t download." + (why ? " " + why : "") + (k.retrying ? " Trying again shortly." : "");
+      }
+      return k.status === "error" ? k.reason : "";
+    }
+
+    // A kept collection says on its own page why songs are still missing, and
+    // offers the one thing that moves them.
+    function drawQueue(missing) {
+      const k = state();
+      let text = "", action = "";
+      if (missing.length) {
+        const skipped = new Set(collection.skippedOffline(win));
+        const removed = missing.filter(id => skipped.has(id)).length;
+        text = queueText(k) || (removed < missing.length && k.status === "off" ? "Starting downloads" : "");
+        if (removed) text += (text ? " · " : "") + count(removed) + " you removed from this device won’t download again unless you press Download";
+        action = k.status === "waiting" && k.canOverride ? "Download now" : k.status === "failed" ? "Try again"
+          : k.status === "paused" ? "Resume" : "";
+      }
+      page.queue.hidden = !text;
+      page.queue.textContent = text;
+      page.act.hidden = !action;
+      page.act.textContent = action;
+    }
+
     function drawStorage() {
       const view = page;
       if (view?.kind !== "downloads" || !keeper) return;
@@ -928,14 +976,7 @@
       const rulesOn = r.liked || r.recent || r.lists.length;
       const current = k.current;
       view.sync.textContent = !rulesOn ? "Nothing downloads automatically. Choose a collection below."
-        : k.status === "saving" && current ? "Downloading “" + current.title + "” · " + (k.done + 1) + " of " + k.total +
-          (current.total ? " · " + Math.floor(100 * current.received / current.total) + "%" : "")
-        : k.status === "waiting" ? k.reason + (k.total ? " · " + count(k.total) + " waiting" : "")
-        : k.status === "paused" ? "Paused" + (k.total ? " · " + count(k.total) + " waiting" : "")
-        : k.status === "limit" ? count(k.over) + " won’t fit in your limit. Raise it or keep fewer collections."
-        : k.status === "failed" ? "Some songs couldn’t download."
-        : k.status === "error" ? k.reason
-        : "Up to date.";
+        : queueText(k) || "Up to date.";
       view.progress.hidden = !(k.status === "saving" && current?.total);
       if (!view.progress.hidden) { view.progress.max = current.total; view.progress.value = current.received; }
       view.pause.hidden = !rulesOn || !["saving", "waiting", "paused"].includes(k.status);
@@ -1117,15 +1158,12 @@
       const offline = !online() || page.failed, filtered = !!page.term;
       const local = page.ids().filter(id => saved.has(id)).length;
       const keeping = downloads && ruleOf(page.kind === "playlist" ? "list" : page.kind, page.id);
-      const k = state();
       page.detail.textContent = page.loading ? "Opening…"
         : !n ? (page.kind === "playlist" ? "Add songs with Add to playlist beside any song." : LISTS[page.kind].empty)
         : [filtered ? shown + " of " + count(n) : available < n ? count(available) + " available · " + (n - available) +
             (offline ? " without a download" : " unavailable") : count(n),
           duration(tracks),
           local ? local + " on this device" : "",
-          keeping && local < n && !offline ? (k.status === "waiting" || k.status === "paused" ? k.reason
-            : k.status === "limit" ? "Some won’t fit your download limit" : "Downloading the rest") : "",
         ].filter(Boolean).join(" · ");
       const editing = !!page.editing;
       page.play.hidden = page.shuffle.hidden = editing || !n;
@@ -1134,6 +1172,7 @@
       page.offline.hidden = editing || !n || rehearsal;
       page.offline.setAttribute("aria-pressed", String(!!keeping));
       page.offline.textContent = keeping ? "Kept offline" : "Keep offline";
+      drawQueue(keeping && !offline && !page.loading ? page.ids().filter(id => !saved.has(id)) : []);
       if (page.edit) {
         page.edit.textContent = editing ? "Done editing" : "Edit playlist";
         page.rename.hidden = page.drop.hidden = !editing;
@@ -1304,6 +1343,8 @@
       if (r.liked || r.recent || r.lists.length) refreshDownloads().finally(() => keeper.kick(4000));
       win.addEventListener("online", () => keeper.kick(0));
       win.addEventListener("offline", () => keeper.kick(0));
+      // A locked phone or background tab drops transfers. Pick up on return.
+      doc.addEventListener?.("visibilitychange", () => { if (!doc.hidden) keeper.kick(1000); });
       win.navigator?.connection?.addEventListener?.("change", () => keeper.kick(0));
       win.addEventListener("storage", e => {
         if (!e.key || e.key.startsWith("jj.playlists.") || e.key.startsWith("jj.offline.") || e.key.startsWith("jj.heard.")) keeper.kick();
