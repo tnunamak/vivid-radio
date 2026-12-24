@@ -20,7 +20,7 @@ export const PIECES = {
   gem: { name: "Gem", tint: "#5fe6e0", line: "40 gold, 3 times a jar. Pour in: 40 more." },
   siphon: { name: "Siphon", tint: "#9fc4ff", line: "Copies a third of the pot into the jar." },
   purse: { name: "Purse", tint: "#d9a066", line: "Gold for every strike already in the pot." },
-  spring: { name: "Spring", tint: "#7be36a", line: "Flings the ball hard. Next strike is double." },
+  spring: { name: "Spring", tint: "#7be36a", line: "Flings the ball hard. Next strike is triple." },
   crucible: { name: "Crucible", tint: "#ff9a3c", line: "Little gold. Pour in: pot x3, once a jar.", late: true },
   fuse: { name: "Fuse", tint: "#ffe84a", line: "Once a pot: strikes its neighbours. Pour in: again.", late: true },
   mirror: { name: "Mirror", tint: "#a8d8ff", line: "Repeats the last piece. Pour in: half the pot stays.", late: true },
@@ -85,8 +85,9 @@ export function strike(t, i, v, rung, heard) {
   else if (p.id === "pearl") { chips = p.n; p.n += 1; }
   else if (p.id === "gem") { if (p.used < 3) { p.used++; chips = 40; } }
   else if (p.id === "crucible") chips = gold;
-  else if (p.id === "flint") { chips = gold * 2; if (v > 780) mult = 1; }
-  if (p.id !== "spring" && t.boost) { chips *= 2; t.boost = false; }
+  else if (p.id === "magnet") chips = gold * 2;
+  else if (p.id === "flint") { if (v > 780) mult = 1; }
+  if (p.id !== "spring" && t.boost) { chips *= 3; t.boost = false; }
   if (p.id === "spring") t.boost = true;
   if (p.id === "siphon") { t.drip = (t.drip ?? 0) + Math.floor((t.chips + chips) * t.mult / 3); }
   t.chips += chips; t.mult = Math.min(t.law === "frost" ? 2 : 99, t.mult + mult);
