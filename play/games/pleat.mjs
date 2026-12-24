@@ -13,15 +13,17 @@ export const REACH = { meal: 30, sting: 28, pair: 30, frogs: 28, stone: 34, big:
 export const CARP = 5;
 // How many links of a chain the preview shows. The rest is for the pond to tell.
 export const PEEK = 3;
+// What a firefly is worth on the last fold, once it has swollen.
+export const SWELL = 6;
 export const STAGES = [
   { goal: 140, folds: 7, lights: 7, wasps: 0, most: 0, every: 0 },
-  { goal: 90, folds: 11, lights: 9, wasps: 1, most: 2, every: 4 },
-  { goal: 170, folds: 11, lights: 10, wasps: 1, most: 2, every: 4 },
-  { goal: 250, folds: 11, lights: 10, wasps: 2, most: 3, every: 3 },
-  { goal: 310, folds: 11, lights: 11, wasps: 2, most: 4, every: 3 },
-  { goal: 390, folds: 12, lights: 11, wasps: 2, most: 4, every: 3 },
-  { goal: 450, folds: 12, lights: 12, wasps: 3, most: 6, every: 2 },
-  { goal: 390, folds: 13, lights: 11, wasps: 1, most: 4, every: 3 },
+  { goal: 100, folds: 11, lights: 9, wasps: 1, most: 2, every: 4 },
+  { goal: 240, folds: 11, lights: 10, wasps: 1, most: 2, every: 4 },
+  { goal: 350, folds: 11, lights: 10, wasps: 2, most: 3, every: 3 },
+  { goal: 420, folds: 11, lights: 11, wasps: 2, most: 4, every: 3 },
+  { goal: 530, folds: 12, lights: 11, wasps: 2, most: 4, every: 3 },
+  { goal: 610, folds: 12, lights: 12, wasps: 3, most: 6, every: 2 },
+  { goal: 530, folds: 13, lights: 11, wasps: 1, most: 4, every: 3 },
 ];
 // Each pond between the second and the last has its own night, shuffled every run and told before
 // the draft, so no piece is right everywhere. `ease` scales the goal to what the night allows.
@@ -46,7 +48,7 @@ export const PIECES = [
   { id: "stones", name: "Stones", line: "Two stones on each pond. A wasp crushed on one counts as a catch of 4.", tint: "#b9c3d8" },
   { id: "hot", name: "Burning crease", line: "Wasps the crease runs through burn, and count as catches of 3.", tint: "#ff8a4a" },
   { id: "trout", name: "Trout", line: "A wasp you drop in the water counts as a catch of 3.", tint: "#7fd8ff" },
-  { id: "still", name: "Held breath", line: "After a fold with no catch, the next catch pays double.", tint: "#c9b6ff" },
+  { id: "still", name: "Held breath", line: "After a fold with no catch, the next catch pays double. The gathering breaks it.", tint: "#c9b6ff" },
   { id: "carp", name: "The carp", line: "The carp wakes for 4 catches, not 5.", tint: "#ff9a55" },
   { id: "nest", name: "Nest", line: "An extra firefly every second fold. Wasps come sooner.", tint: "#d8ff5c" },
   { id: "spawn", name: "Fourth frog", line: "A fourth frog on every pond. Lone fireflies pay double.", tint: "#6fe05c" },
@@ -118,8 +120,8 @@ function touch(b, out) {
   // until there is none: one good catch can run across the whole pond.
   const eat = (f, q, from) => {
     q.gone = true; f.fed = (f.fed || 0) + 1;
-    if (b.law === "murk" && q.n < 2) out.dim++;
-    const v = b.law === "murk" && q.n < 2 ? 0 : worthOf(b, q.n) + (has(b, "spawn") && q.n === 1 ? b.rich : 0);
+    if (b.law === "murk" && q.n < 2 && !q.swell) out.dim++;
+    const dim = b.law === "murk" && q.n < 2 && !q.swell, v = dim ? 0 : (worthOf(b, q.n) + (has(b, "spawn") && q.n === 1 ? b.rich : 0)) * (q.swell ? SWELL : 1);
     out.meals.push({ x: f.x, y: f.y, fx: q.x, fy: q.y, v, n: q.n, by: f.id, from });
     if (has(b, "glutton") && f.fed >= 3 && f.n < 2) { f.n = 2; out.ev.push({ kind: "bull", x: f.x, y: f.y }); }
   };
@@ -200,6 +202,8 @@ export function beat(b, c) {
   next.calm = m === 0;
   if (m >= (has(b, "carp") ? 4 : CARP)) { out.carp = true; out.gain *= 2; next.th = next.th.filter(q => q.k !== "wasp"); }
   next.got = b.got + out.gain;
+  // The gathering stirs the pond: no breath held before it counts on the last fold.
+  if (out.gathered) next.calm = false;
   next.queen = next.th.some(q => q.k === "queen");
   return out;
 }
@@ -261,8 +265,8 @@ export function layout(s, stage) {
 export const nextLaw = (s, stage) => s.laws[stage] || (s.level > 3 ? "heron" : "");
 const goalOf = (s, stage) => 10 * (stage + 1) * Math.round(STAGES[stage].goal * (LAWS[s.laws[stage]]?.ease ?? 1));
 
-// Dawn does not come quietly: before the last fold the fireflies that are left draw together, each
-// to within a short hop of the next, so one good leap can still run through all of them.
+// Dawn does not come quietly: before the last fold the fireflies that are left swell and draw
+// together, each to within a short hop of the next, so one great leap can still win the pond.
 export function gather(th, gap = 56) {
   const left = th.filter(q => q.k === "light").sort((a, b) => a.y - b.y || a.x - b.x), was = left.map(q => ({ id: q.id, x: q.x, y: q.y }));
   let from = left.shift();
@@ -272,6 +276,7 @@ export function gather(th, gap = 56) {
     if (d > gap) { q.x = tenth(from.x + (q.x - from.x) * gap / d); q.y = tenth(from.y + (q.y - from.y) * gap / d); }
     from = q;
   }
+  for (const q of th) if (q.k === "light") q.swell = true;
   return was;
 }
 
@@ -571,6 +576,7 @@ function frogBody(g, s, f, x, y, mood = "") {
   g.restore();
 }
 function flyBody(g, s, q, x, y) {
+  if (q.swell) { glow(g, x, y, 40, "#ffe45c", .7 + .2 * Math.sin(s.real * 7 + q.id)); ring(g, x, y, 15 + Math.sin(s.real * 7 + q.id) * 1.5, "#fff3a0", 2); }
   const n = q.n, bob = Math.sin(s.real * 5 + q.id * 2.3) * 1.6, beat = Math.sin(s.real * 40 + q.id * 4);
   if (n > 1) {
     // Joined fireflies make a lantern, and it says how many are in it.
@@ -881,7 +887,7 @@ const FX = {
   grow(k, e) { k.sound("note", 9, .14, .3); splashes(k, e, "#9ff5e8", 8); },
   fade(k, e) { k.sound("drop", -8, .14); splashes(k, e, "#5a6a90", 8); },
   arrive(k, e) { k.sound(e.what === "wasp" ? "tick" : "pluck", e.what === "wasp" ? .12 : 11, .08); k.ring(e.x, e.y, 34, e.what === "wasp" ? "#ff6a7a" : "#eaff90", 2, .4); },
-  gather(k) { k.sound("chord", [12, 16, 19, 24], .12, .09); k.say(200, 330, "The fireflies gather!", "#eaff90", 28); k.buzz(20, 30, 20); },
+  gather(k) { k.sound("chord", [12, 16, 19, 24], .12, .09); k.say(200, 330, "Last fold: they gather!", "#eaff90", 26); k.buzz(20, 30, 20); },
   carp(k, e) { k.sound("chord", [0, 4, 7, 12, 16, 19], .1, .05); k.sound("thud", 1); k.sound("swish", 1); k.shake(12); k.flash("#ffd080", .18); splashes(k, e, "#bffaf0", 30); k.say(200, 330, "THE CARP!", "#ffe9b0", 44); k.buzz(40, 30, 60); },
   cleared(k, e) { k.sound("chord", [5, 9, 12, 16, 19], .13, .1); k.flash("#fff2c0", .16); for (let i = 0; i < 4; i++) k.burst(70 + i * 87, 500, "#eaff90", { n: 14, speed: 240, size: 5, dir: -Math.PI / 2, wide: 1.4, pull: 300, life: 1.2 }); k.buzz(30, 40, 60); },
   pond(k) { k.sound("swish", .5); k.sound("chord", [7, 11], .08, .09); },
