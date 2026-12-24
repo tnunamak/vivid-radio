@@ -55,6 +55,8 @@ const link = (s, n = 1) => { s.chain = Math.min(CHAIN, s.chain + n); };
 const snap = s => { if (s.chain < 2) return; const was = s.chain; s.chain = 1; s.emit("snapped", { was }); };
 // A double you made yourself pays this much more than one that swam by.
 export const MADE = 4;
+// What this sea has been paid, and where it stood before, so the bar can be seen to jump.
+const paid = (s, gain) => { if (s.t - s.jumped > 1.2) s.before = s.got; s.got += gain; s.jumped = s.t; };
 export const pays = (s, c) => food(s, c) * worthOf(s, c) * s.chain * TIER[s.depth] * (c.made ? MADE : 1);
 // How far forward the mouth is, in radii, and how wide it can gape.
 const SNOUT = [1, 1.35, 1.05, 1.25, .95, 1.55], GAPE = [.6, .6, 1, .65, .85, .95];
@@ -148,7 +150,7 @@ function swallow(s, c) {
   // Nose to nose, dead straight: the one for a steady hand.
   const straight = s.swallows > 0 && off < .18, gain = Math.round(ate * worth * s.chain * TIER[s.depth] * (c.made ? MADE : 1) * (straight ? 1.5 : 1));
   const chain = s.chain; if (c.made) link(s, 4); if (straight) link(s);
-  s.score += gain; s.got += gain; s.swallows++; s.stop = .16; s.rate = .3; s.shrugged = 0;
+  s.score += gain; paid(s, gain); s.swallows++; s.stop = .16; s.rate = .3; s.shrugged = 0;
   s.glow = Math.min(1, s.glow + (c.kinds.length === 1 ? .2 : s.sea === "deep" ? 1 : .6));
   // The two boss seas punish a habit, and never refuse you.
   s.food = has(s, "stomach") ? Math.floor(s.food / 2) : 0;
@@ -171,7 +173,7 @@ function rise(s) {
   s.cs = s.cs.filter(c => !c.kinds[0]); s.emit("rise");
 }
 function moonrise(s, moon) {
-  const gain = Math.round(goal(s) / 4); s.score += gain; s.depth++; s.sea = moon.law; s.cs = []; s.moons = []; s.safe = 2; s.sw = 0; s.st = 0; s.got = 0; s.shrugged = 0; s.glow = Math.min(1, s.glow + .35);
+  const gain = Math.round(goal(s) / 4); s.score += gain; s.depth++; s.sea = moon.law; s.cs = []; s.moons = []; s.safe = 2; s.sw = 0; s.st = 0; s.got = 0; s.before = 0; s.shrugged = 0; s.glow = Math.min(1, s.glow + .35);
   s.pearls.push(moon.pearl); s.chose.push(moon.pearl); while (s.pearls.length > slots(s)) s.pearls.shift();
   s.was = { x: 0, y: 0, jump: 1, z: G * G, moon: true }; s.stop = .3; s.rate = .25;
   if (s.sea === "vast") { const v = born(s, [5], 430, -Math.PI / 2, Math.PI / 2); v.vast = true; v.y = -470; v.cool = 4; }
@@ -201,7 +203,7 @@ function eats(s, a) {
     o.gone = true; a.kinds = [...o.kinds, ...a.kinds].slice(has(s, "three") ? -3 : -2);
     a.state = "gulp"; a.at = 0; a.run = 0; a.again = false; s.cooked++; link(s, 4); a.made = true; a.sated = 5; s.glow = Math.min(1, s.glow + .3);
     // Setting one on another pays on the spot, before you even go down it.
-    const gain = food(s, a) * 60 * s.chain * TIER[s.depth]; s.score += gain; s.got += gain; s.stop = .1; s.rate = .5;
+    const gain = food(s, a) * 60 * s.chain * TIER[s.depth]; s.score += gain; paid(s, gain); s.stop = .1; s.rate = .5;
     s.emit("feast", { x: HOME.x + o.x, y: HOME.y + o.y, gain, ate: top(o), by: top(a), n: a.kinds.length });
     if (!s.moons.length && goal(s) && s.got >= goal(s)) rise(s);
     return;
@@ -397,8 +399,12 @@ function chart(g, s) {
   if (!s.swallows) return;
   for (let i = 0; i < SEAS_IN_ALL; i++) { const x = 164 + i * 12, boss = FIXED[i]; if (i <= s.depth) disc(g, x, 100, 4, boss ? "#ff9db0" : "#ffe27a"); else ring(g, x, 100, boss ? 4.5 : 3, boss ? "#ff9db0" : "#ffffff60", 1.5); }
   if (s.sea !== "vast") {
-    const part = clamp(s.got / goal(s), 0, 1);
-    g.fillStyle = "#ffffff20"; g.fillRect(100, 111, 200, 4); g.fillStyle = "#ffe27a"; g.fillRect(100, 111, 200 * part, 4);
+    // How far this sea is paid. The newest part flies in white, then settles to gold.
+    const need = goal(s), age = s.t - s.jumped, part = clamp(s.got / need, 0, 1), old = age < 1.2 ? clamp(s.before / need, 0, 1) : part, shown = mix(old, part, clamp(age / .35, 0, 1));
+    g.fillStyle = "#ffffff2e"; g.beginPath(); g.roundRect(40, 108, 320, 18, 9); g.fill();
+    g.save(); g.clip(); g.fillStyle = "#e0b93a"; g.fillRect(40, 108, 320 * old, 18); if (shown > old) { g.fillStyle = "#ffffff"; g.fillRect(40 + 320 * old, 108, 320 * (shown - old), 18); } g.restore();
+    if (age < .6 && shown > old) glow(g, 40 + 320 * shown, 117, 34, "#fff2b0", 1 - age / .6);
+    g.fillStyle = "#050a1ecc"; g.beginPath(); g.roundRect(144, 109, 112, 16, 8); g.fill(); text(g, short(Math.min(s.got, need)) + " / " + short(need), 200, 117, 13, "#ffffff");
   } else {
     // The terms, ticked off as you meet them.
     const kinds = new Set(s.skins).size, need = kindsNeeded(s), a = s.food >= 4, b = kinds >= need;
@@ -408,7 +414,7 @@ function chart(g, s) {
   // The chain swells each time it grows.
   if (s.chain > 1) {
     const hot = clamp(s.chain / 30, 0, 1), col = hot > .6 ? "#ff6fd8" : hot > .3 ? "#ffab4a" : "#ffe27a", size = 24 + 26 * hot;
-    glow(g, 200, 140, size * 1.5, col, .25 + .35 * hot); text(g, "×" + s.chain, 200, 140, size * (1 + .04 * Math.sin(s.real * (4 + 10 * hot))), col);
+    glow(g, 200, 148, size * 1.5, col, .25 + .35 * hot); text(g, "×" + s.chain, 200, 150, size * (1 + .04 * Math.sin(s.real * (4 + 10 * hot))), col);
   }
 }
 // One short line when something new matters, and never two.
@@ -520,7 +526,7 @@ export default {
   ladder: ["With 9 food or more, your light burns faster.", "A bite tears off two skins.", "A charge that misses turns round in every sea.", "You can hold two pearls, not three.", "The Vast wants four kinds of skin."],
   tune: { drain: [.085, .012, .2], near: [340, 260, 600], swell: [40, 10, 80], cone: [.6, .35, 1.3], warn: [.55, .3, 1], lunge: [285, 160, 380], home: [.4, .1, 1] },
   begin(s) {
-    Object.assign(s, { skins: [], pearls: [], chose: [], offered: [], depth: 0, sea: "open", deck: [1, 2, 3, 4, 5], h: -Math.PI / 2, v: 0, cs: [], moons: [], ids: 1, glow: 1, meter: 1, safe: 0, sw: 9, st: 0, got: 0, food: 0, was: null, ox: 0, oy: 0, bites: 0, bit: -9, swallows: 0, dots: 0, cooked: 0, doubles: 0, chain: 1, lull: 0, keen: 0, bitten: 0, slipped: 0, shrugged: 0, hurt: -9, biter: "", refused: -9, dashing: 0, rested: 0, low: false, heat: .15, note: "" });
+    Object.assign(s, { skins: [], pearls: [], chose: [], offered: [], depth: 0, sea: "open", deck: [1, 2, 3, 4, 5], h: -Math.PI / 2, v: 0, cs: [], moons: [], ids: 1, glow: 1, meter: 1, safe: 0, sw: 9, st: 0, got: 0, food: 0, before: 0, jumped: -9, was: null, ox: 0, oy: 0, bites: 0, bit: -9, swallows: 0, dots: 0, cooked: 0, doubles: 0, chain: 1, lull: 0, keen: 0, bitten: 0, slipped: 0, shrugged: 0, hurt: -9, biter: "", refused: -9, dashing: 0, rested: 0, low: false, heat: .15, note: "" });
     // The first mouth comes straight down to meet you, and will not be refused.
     born(s, [1], 250, -Math.PI / 2, Math.PI / 2);
     for (let i = 0; i < 7; i++) dot(s, s.r.in(70, 300), s.r() * TAU);
@@ -702,7 +708,7 @@ export default {
     shrug(k) { k.sound("thud", 1); k.sound("snap", .5); k.shake(8); k.ring(HOME.x, HOME.y, 90, "#6fe08a", 6, .4); k.say(HOME.x, HOME.y - 54, "shrugged off", "#8dffb0", 22); },
     emptied(k) { k.sound("drop", -5, .3); k.shake(6); k.burst(HOME.x, HOME.y, "#ff6a86", { n: 20, speed: 200, size: 3.5 }); },
     // The multiplier breaks where you can see it.
-    snapped(k, e) { k.sound("snap", 1); k.sound("drop", -10, .4); k.shake(18); k.flash("#ff2452", .3); k.burst(200, 146, "#ffab4a", { n: 20 + e.was * 2, speed: 380, size: 6, life: 1.1 }); k.ring(200, 146, 120, "#ff6a86", 7, .5); k.say(200, 214, "×" + e.was + " broken", "#ff6a86", 38); k.buzz(90, 50, 90); },
+    snapped(k, e) { k.sound("snap", 1); k.sound("drop", -10, .4); k.shake(18); k.flash("#ff2452", .3); k.burst(200, 150, "#ffab4a", { n: 20 + e.was * 2, speed: 380, size: 6, life: 1.1 }); k.ring(200, 150, 120, "#ff6a86", 7, .5); k.say(200, 214, "×" + e.was + " broken", "#ff6a86", 38); k.buzz(90, 50, 90); },
     spit(k, e) { k.sound("drop", -4, .3); k.shake(5); k.say(HOME.x, HOME.y - 54, e.why, "#ff9db0", 20); },
     rise(k) { k.sound("chord", [0, 7, 12, 16], .14, .08);  },
     gulp(k, e) {
