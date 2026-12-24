@@ -43,10 +43,22 @@ test("full slots give up the charm held longest, and only if a new one is taken"
 });
 test("a loss says how close it was", () => { const q = start(4); q.send("down", 60, 700); q.send("up"); q.pass(200); assert.ok(q.s.over); assert.match(q.s.why, /^Giant 1 came through\. .*It had \d+% left\.$/); });
 // The first rebuild of this game was won by a thumb that never moved. These keep that shut.
-test("a thumb that never moves does not get past the fourth giant", () => {
-  for (const [name, hand] of Object.entries(game.tricks)) { let sum = 0; for (let seed = 1; seed < 6; seed++) sum += play(game, { seed: seed * 7, skill: 1, hand, pick: (s, ask, r) => r.int(ask.cards.length), seconds: 300 }).s.stage; assert.ok(sum / 5 <= 4, name + ": giant " + sum / 5); }
+test("no two rocks in a row come down where one still thumb could catch both", () => {
+  for (let seed = 1; seed < 9; seed++) {
+    const q = start(seed), lanes = [];
+    for (let n = 0; n < 120 * 25 && !q.s.over; n++) { q.tick(); for (const r of q.s.rocks) if (!r.told) { r.told = true; lanes.push(r.lane); } }
+    assert.ok(lanes.length > 20); const both = lanes.slice(1).filter((x, n) => Math.abs(x - lanes[n]) < CUP * 1.8).length; assert.ok(both <= lanes.length * .05, both + " of " + lanes.length);
+  }
 });
-test("looking ahead beats taking whatever comes", () => {
-  const mean = name => { const who = game.players[name]; let sum = 0; for (let seed = 1; seed < 13; seed++) sum += play(game, { seed: seed * 11, skill: .7, hand: game.hand(who), pick: who.pick, seconds: 500 }).s.score; return sum / 12; };
-  assert.ok(mean("planner") > 1.3 * mean("throw at 17"));
+const runs = (hand, pick, seeds, skill) => Array.from({ length: seeds }, (_, n) => play(game, { seed: (n + 1) * 11, skill, hand: typeof hand === "function" ? hand : game.hand(hand), pick, seconds: 400 }).s), mean = (list, f) => list.reduce((a, s) => a + f(s), 0) / list.length;
+const random = (s, ask, r) => r.int(ask.cards.length), best = game.players.planner.pick;
+let thinker; const thinks = () => thinker ??= mean(runs(game.players.planner, best, 12, .7), s => s.score);
+test("a thumb that never moves ends at the third giant or thereabouts", () => {
+  for (const [name, hand] of Object.entries(game.tricks)) if (/still|pump/.test(name)) { const got = runs(hand, random, 5, 1); assert.ok(mean(got, s => s.stage) <= 4 && !got.some(s => s.won), name + ": giant " + mean(got, s => s.stage)); }
+});
+test("moving without reading the numbers earns less than half of what thinking does", () => {
+  for (const [name, hand] of Object.entries(game.tricks)) if (/every rock|side to side/.test(name)) assert.ok(mean(runs(hand, best, 5, 1), s => s.score) < .5 * thinks(), name);
+});
+test("looking ahead beats every number a player could always throw at by a tenth or more", () => {
+  for (const most of [15, 18, 21]) { const got = mean(runs({ most }, best, 12, 1), s => s.score); assert.ok(thinks() > 1.1 * got, "throw at " + most + ": " + Math.round(got) + " against " + Math.round(thinks())); }
 });
