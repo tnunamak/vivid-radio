@@ -33,8 +33,8 @@ export function createThumbs(match, slot, { seed = 1, aims = false, catches = .4
   } };
 }
 export function game(seed, at, hand = {}, level = .12, rules = {}) {
-  const stage = PATH[at], m = createMatch({ seed, players: stage?.players, rules: { ...stage?.rules, ...rules } }), hero = seed % m.R.players; m.jellies[hero].takes = stage?.takes || null; m.jellies[hero].assist = .2;
-  const { guests } = invite(random(seed), { players: m.R.players, human: hero, level, spread: .2, styles: stage?.styles }), rivals = fillRivals(m, { seed, human: hero, level, guests, calm: stage?.calm }), me = createThumbs(m, hero, { seed, ...hand }), o = { thrown: 0, landed: 0, caught: 0, took: 0, first: null };
+  const stage = PATH[at], m = createMatch({ seed, players: stage?.players, rules: { ...stage?.rules, ...rules } }), hero = seed % m.R.players; m.jellies[hero].assist = .2;
+  const { guests } = invite(random(seed), { players: m.R.players, human: hero, level, spread: .2, styles: stage?.styles }), rivals = fillRivals(m, { seed, human: hero, level, guests }), me = createThumbs(m, hero, { seed, ...hand }), o = { thrown: 0, landed: 0, caught: 0, took: 0, first: null };
   while (!m.winner && m.time < 300) {
     const i = rivals.map(r => r?.think()); i[hero] = m.jellies[hero].out ? null : me.think();
     for (const e of m.step(i)) { if (e.slot === hero && e.kind === "release" && e.why === "chose" && e.heat) o.thrown++; if (e.kind === "hit" && e.by === hero && !e.graze) { o.landed++; o.first ??= m.time; } if (e.kind === "catch" && e.slot === hero) o.caught++; if (e.kind === "hit" && e.slot === hero) o.took++; }

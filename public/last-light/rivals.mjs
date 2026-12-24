@@ -13,10 +13,12 @@ export const STYLES = {
 };
 const SIGHT = 640, len = Math.hypot, turn = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-export function createRival(match, slot, { style = "hunter", skill = .5, seed = 1, care = null, calm: never = [] } = {}) {
+export function createRival(match, slot, { style = "hunter", skill = .5, seed = 1, care = null } = {}) {
   const me = match.jellies[slot], R = match.R, want = STYLES[style] || style, rnd = random(seed * 7919 + slot * 104729);
   const input = { x: 0, y: 0, hold: false, burst: false };
   me.assist = .02;
+  // Nobody plans a move this sea leaves out.
+  const may = kind => !R.takes || R.takes.includes(kind), moves = { comet: may("coral"), wrestle: may("jelly"), shove: R.dashes, pod: may("pod"), pearl: may("pearl") };
   let calmer = 0, next = rnd() * .5, calm = 1.5 + rnd() * 3, plan = null, wander = rnd() * 6.28, seen = null, answer = null, reach = 0;
   const slow = .3 - .2 * skill, shake = .3 * (1 - skill) ** 1.3 + .012, bell = () => (rnd() + rnd() + rnd() - 1.5) * .82;
 
@@ -56,7 +58,7 @@ export function createRival(match, slot, { style = "hunter", skill = .5, seed = 
       else if (b.kind === "pearl") pearl = [b, d];
     }
     const room = inside(me.x, me.y), h = home(), options = [];
-    const add = (score, kind, more = {}) => never.includes(kind) || options.push({ score: score * (1 + (rnd() - .5) * .5), kind, ...more });
+    const add = (score, kind, more = {}) => moves[kind] === false || options.push({ score: score * (1 + (rnd() - .5) * .5), kind, ...more });
     if (room < 110) add(room < 0 ? 9 : 2 + (110 - room) / 60, "go", { x: h.x, y: h.y, corals });
     if (me.line?.kind === "stone") for (const [f, d] of foes) if (allowed(f) && (!opens() || f.slot === care.slot)) add((opens() && f.slot === care.slot ? 40 : 3) * (1.3 - d / SIGHT) * (f.guardUntil > match.time ? .4 : 1), "throw", { foe: f });
     if (me.line?.kind === "stone" && !foes.length) add(1, "go", { x: h.x, y: h.y, corals });
@@ -107,7 +109,7 @@ export function createRival(match, slot, { style = "hunter", skill = .5, seed = 
   }
   function decide() {
     reach = R.reach * me.k.reach;
-    if (me.holder) { aim(me.x - me.holder.x, me.y - me.holder.y); if (me.light > 8 && rnd() < .18 + skill * .5) input.burst = true; input.hold = false; return; }
+    if (me.holder) { aim(me.x - me.holder.x, me.y - me.holder.y); if (R.dashes && me.light > 8 && rnd() < .18 + skill * .5) input.burst = true; input.hold = false; return; }
     if (me.dazedUntil > match.time) { input.hold = false; return; }
     const p0 = plan, stale = !p0 || match.time - p0.at > (me.line ? 3 : 1.2) || p0.b?.gone || p0.foe?.out || (p0.kind === "arm" && p0.b.holder && p0.b.holder !== me);
     if (stale) plan = choose();
@@ -164,7 +166,7 @@ export function createRival(match, slot, { style = "hunter", skill = .5, seed = 
       seen = hot.body; const r = rnd(), able = hot.in > .1 + .12 * (1 - skill);
       // A return dares you to return it. The longer a rally runs, the keener both are to keep it.
       const nerve = Math.min(.5, hot.body.rally * .28) * Math.min(1, .25 + skill);
-      const how = !able ? "none" : r < .05 + .62 * skill ** 1.3 + nerve ? "catch" : r < .3 + .6 * skill + nerve ? "dash" : "none";
+      const how = !able ? "none" : r < .05 + .62 * skill ** 1.3 + nerve ? "catch" : r < .3 + .6 * skill + nerve && R.dashes ? "dash" : "none";
       answer = { how, at: match.time + Math.max(0, hot.in - (how === "catch" ? .15 : .3)) + bell() * (.02 + .2 * (1 - skill)), until: match.time + 1 };
     }
     if (!answer || answer.how === "none" || match.time < answer.at) { if (answer?.how === "catch") input.hold = false; return answer?.how === "catch"; }
@@ -188,12 +190,12 @@ export function createRival(match, slot, { style = "hunter", skill = .5, seed = 
     },
   };
 }
-export function fillRivals(match, { seed = 1, human = -1, level = .5, spread = .3, guests = null, calm = [] } = {}) {
+export function fillRivals(match, { seed = 1, human = -1, level = .5, spread = .3, guests = null } = {}) {
   const rnd = random(seed ^ 0x9e3779b9), names = Object.keys(STYLES);
   // One neighbour opens on you with a throw you can see coming. The others wait for it,
   // so nobody starts in an empty sea or under three rivals at once.
   const care = human < 0 ? null : { slot: human, first: (human + (rnd() < .5 ? 1 : match.jellies.length - 1)) % match.jellies.length, from: 4 - 1.5 * level, until: 9, on: new Set(), most: () => match.alive <= 3 ? 3 : level < .25 || match.time < 20 ? 1 : 2 };
-  const all = match.jellies.map((_, slot) => slot === human ? null : createRival(match, slot, { seed, care, calm,
+  const all = match.jellies.map((_, slot) => slot === human ? null : createRival(match, slot, { seed, care,
     style: guests?.[slot]?.style || names[Math.floor(rnd() * names.length)], skill: guests?.[slot]?.skill ?? Math.max(0, Math.min(1, level + (rnd() - .5) * 2 * spread)) }));
   all.first = care ? care.first : -1;
   // One of `near` learns what the player keeps doing, once a match. It gets no

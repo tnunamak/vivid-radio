@@ -295,7 +295,7 @@ test("the hand throws by itself, a slide aims it, and a slide back puts it down"
 test("thumbs take the closest stone whichever way it lies, and coral only when swum at", () => {
   const { m, stones: [s], coral } = water(2, 1), [a] = m.jellies, thumb = more => ({ x: 300, y: 0, hold: false, burst: false, auto: true, near: true, ...more }); at(a, 0, 0); at(s, -150, 40); m.replant(coral, 1500, 0); m.step([thumb()]);
   assert.equal(m.target(a), s, "behind you is close enough"); at(s, -900, 0); m.replant(coral, -160, 0); assert.equal(m.target(a), null); m.step([thumb({ x: -300 })]); assert.equal(m.target(a), coral);
-  a.takes = ["stone"]; assert.equal(m.target(a), null, "and not before you have met it");
+  m.R.takes = ["stone"]; assert.equal(m.target(a), null, "and not before you have met it");
 });
 test("aiming for yourself lands what the sea cannot", () => {
   const lands = auto => { let n = 0; for (let k = 0; k < 16; k++) {
@@ -307,7 +307,9 @@ test("aiming for yourself lands what the sea cannot", () => {
 test("the way in adds one thing a match, and a beginner gets better at each", () => {
   const known = []; let at_ = 1; for (const p of PATH) { assert.equal(next(at_), p); assert.ok(!knows(at_ - 1, p.id) && knows(at_, p.id)); known.push(p.id); at_++; } assert.equal(at_, LAST); assert.equal(next(LAST), null); assert.equal(next(0), null); assert.deepEqual(known, ["throw", "dash", "gifts", "fly"]);
   for (const at of [0, 1]) { const g = Array.from({ length: 6 }, (_, i) => game(900 + i, at, { slow: 4, catches: .15 })); assert.ok(g.every(x => x.time < 160 && x.thrown > 4), "short, and full of throws"); assert.ok(g.reduce((a, x) => a + x.place, 0) / 6 < g[0].of * .6, "a slow beginner does well in match " + (at + 1)); }
-  const calm = createMatch({ seed: 5, players: 8, rules: PATH[0].rules }), rivals = fillRivals(calm, { seed: 5, human: 0, level: .6, calm: PATH[0].calm }); let odd = 0; while (!calm.winner && calm.time < 60) odd += calm.step(rivals.map(r => r?.think())).filter(e => (e.kind === "grab" && e.on === "jelly") || e.kind === "gift").length; assert.equal(odd, 0, "nobody uses on you what you have not met");
+  // Nobody does what you have not met: not a rival, and not a stray Shift.
+  for (const [n, p] of PATH.entries()) { const seen = new Set(); for (const seed of [5, 6, 7]) { const m = createMatch({ seed, players: p.players, rules: p.rules }), rivals = fillRivals(m, { seed, human: 0, level: .6 }); while (!m.winner && m.time < (p.players ? 50 : 14)) for (const e of m.step(rivals.map((r, i) => r?.think() || { ...open(1, 0), burst: true, hold: m.time % .7 < .35 }))) { if (e.kind === "burst") seen.add("dash"); if (e.kind === "grab") seen.add(e.on); if (e.kind === "gift") seen.add("gifts"); } }
+    assert.equal(seen.has("dash"), knows(n + 1, "dash"), p.id); assert.equal(seen.has("coral"), knows(n + 1, "fly"), p.id); assert.ok(knows(n + 1, "dash") || !seen.has("jelly"), p.id); assert.ok(knows(n + 1, "gifts") || !seen.has("gifts"), p.id); assert.ok(seen.has("stone")); }
 });
 test("what the game asks for fits in eight words, for every hand", () => {
   const short = x => assert.ok(x.replace(/W A S D/, "WASD").split(/\s+/).length <= 8, x);
@@ -453,6 +455,9 @@ test("no press is ever lost, however quick, on any hand and at any frame rate", 
   // A pad in the hand while a key is touched keeps its hold. Pulled out, it lets go, throws nothing, and the next press works.
   { const { m, stones: [r] } = water(2, 1), [a] = m.jellies; presses.clear(); hands.drop(); at(a, 0, 0); at(r, 70, 0); g.pads.push({ connected: true, axes: [0, 0], buttons: [{ pressed: true }] }); for (let i = 0; i < 40; i++) frame(m); assert.equal(a.line, r);
     key("keydown", "ArrowRight", 8e5); frame(m); assert.equal(a.line, r); g.pads.length = 0; frame(m); assert.ok(!a.line && !r.hot); key("keyup", "ArrowRight", 8e5 + 9); at(a, 0, 0); at(r, 70, 0); Object.assign(r, { vx: 0, vy: 0 }); for (let i = 0; i < 30; i++) frame(m); at(r, a.x + 60, a.y); key("keydown", "Space", 9e5); assert.ok(frame(m).some(e => e.kind === "grab")); key("keyup", "Space", 9e5 + 9); frame(m); }
+  // Held over a pause: still held. A touch taken away before the sea saw it puts it down, and never throws it.
+  for (const taken of [true, false]) { const { m, stones: [r] } = water(2, 1), [a] = m.jellies; presses.clear(); hands.drop(); at(a, 0, 0); at(r, 70, 0); touch("down", 2, 300, 600, 1e6); for (let i = 0; i < 40; i++) frame(m); assert.equal(a.line, r); presses.take(hands.read()); hands.drop(); presses.rest(true); hands.read(); for (let i = 0; i < 5; i++) frame(m); assert.equal(a.line, r);
+    touch("down", 4, 300, 600, 1e6 + 5000); if (taken) touch("cancel", 4, 300, 600, 1e6 + 5005); frame(m); assert.equal(a.line === r, !taken); assert.ok(!r.hot); if (!taken) { touch("up", 4, 300, 600, 1e6 + 5900); frame(m); assert.ok(r.hot); } }
   // A thumb back at the middle still faces somewhere, so a dash has somewhere to go.
   { const { m } = water(2), [a] = m.jellies; presses.clear(); hands.drop(); at(a, 0, 0); touch("down", 1, 80, 600, 0); touch("move", 1, 130, 600, 10); frame(m); touch("move", 1, 80, 600, 20); frame(m); const raw = hands.read(); assert.ok(raw.x > .9); presses.take({ ...raw, burst: true }); assert.ok(m.step([presses.next(raw)]).some(e => e.kind === "burst")); assert.ok(a.vx > 300); }
 });

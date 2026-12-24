@@ -38,7 +38,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
   grip.append(el("i"), el("b"), el("span")); dashing.append(el("span", "", "Dash")); base.append(el("i"), el("span", "", "Swim")); grip.hidden = base.hidden = dashing.hidden = true; box.append(names, floats, base, grip, dashing, top, tell, hand, card, spoken); document.body.append(box);
 
   let canvas, sea, hands, match, life, lesson, rivals = [], play = createSound(effects, () => volume() * LOUD[record.read().sound]), hero = 0, view = null;
-  let warned = null, wasWarm = 0, gather = 0, raf = 0, last = 0, owed = 0, mode = "closed", clock = 0, entering = 1, scale = 1, slowness = 0, frames = 0, told = 0, ended = 0, presses = createPresses(), patient = createPatience(), kept = false, ending = { by: -1, how: "" }, guests = [], mine4 = [], daily = null, stage = null, feats = null, tally = null, small = false;
+  let warned = null, wasWarm = 0, gather = 0, raf = 0, last = 0, owed = 0, mode = "closed", clock = 0, entering = 1, scale = 1, slowness = 0, frames = 0, told = 0, ended = 0, presses = createPresses(), patient = createPatience(), ending = { by: -1, how: "" }, guests = [], mine4 = [], daily = null, stage = null, feats = null, tally = null, small = false;
   // What you have been shown so far, and the words for the hands you are using.
   const met = id => !!daily || knows(lesson ? 0 : stage ? PATH.indexOf(stage) + 1 : LAST, id);
   const only = () => lesson ? lesson.only : ["grab", "throw", "catch", "aim", ...(met("dash") ? ["dash", "wrestle"] : []), ...(met("fly") ? ["fly"] : [])];
@@ -196,9 +196,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
     if (live) {
       const raw = mode === "playing" ? hands.read() : null, k = view ? view.w / box.clientWidth : 1;
       // One press is one dash, on the next step there is, however many that is.
-      // After a pause you still hold what you held, until you press again.
-      if (kept && (raw?.hold || raw?.edges.length || !me.line)) kept = false; if (kept) raw.hold = true;
-      presses.take(raw);
+      presses.take(raw, !!me.line);
       if (entering >= .75) owed += dt * life.pace(dt) * (lesson ? lesson.slow : mode === "playing" && !daily ? patient(match, me, record.read().did, () => record.did("wait", WAITS)) : 1);
       for (let i = 0; owed >= STEP && i < 7; i++) { owed -= STEP; advance(presses.next(raw, k)); }
       if (owed > STEP) owed = 0;
@@ -216,7 +214,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
   const row = (...b) => { const r = el("div", "ll-row"); r.append(...b.filter(Boolean)); return r; };
   function sail(m, enter = 0) {
     small = Math.min(innerWidth, innerHeight) < 520;
-    match = m; life = createLife(match, hero, { calm: motion.matches, glow: record.glow().hue, guests, rivals: mine4, first: rivals?.first ?? -1, small, tall: innerHeight > innerWidth * 1.2 }); view = null; owed = 0; entering = enter; ended = 0; told = 0; tell.hidden = true; feed.replaceChildren(); showHand(); showFour(); hands.drop(); box.querySelectorAll('.ll-toast').forEach(t => t.remove()); kept = false; presses.clear(); patient = createPatience();
+    match = m; life = createLife(match, hero, { calm: motion.matches, glow: record.glow().hue, guests, rivals: mine4, first: rivals?.first ?? -1, small, tall: innerHeight > innerWidth * 1.2 }); view = null; owed = 0; entering = enter; ended = 0; told = 0; tell.hidden = true; feed.replaceChildren(); showHand(); showFour(); hands.drop(); box.querySelectorAll('.ll-toast').forEach(t => t.remove()); presses.clear(); patient = createPatience();
   }
   // The song comes first for many. The game can speak softly, or not at all.
   function speaker() {
@@ -247,10 +245,10 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
     // The way in adds one thing a match. The daily sea is whole, for everyone.
     daily = day; stage = day ? null : nextOn(record.read().path);
     const s = day ? day.seed : seed ?? (Math.random() * 1e9) | 0, level = day ? .5 : stage?.players ? Math.min(.15, record.level()) : record.level(); hero = 0;
-    const m = createMatch({ seed: s, players: stage?.players, rules: stage?.rules }); hero = s % m.R.players; m.jellies[hero].takes = stage?.takes || null;
+    const m = createMatch({ seed: s, players: stage?.players, rules: stage?.rules }); hero = s % m.R.players;
     const was = record.read(), grudge = was.grudge, party = invite(random(s ^ 0x51ed), { players: m.R.players, human: hero, level, spread: .2, grudge: day || stage?.players ? "" : grudge, styles: stage?.styles });
     guests = party.guests; mine4 = party.rivals; const old = guests.find(g => g?.name === grudge)?.slot ?? -1;
-    rivals = fillRivals(m, { seed: s, human: hero, level, guests, calm: stage?.calm });
+    rivals = fillRivals(m, { seed: s, human: hero, level, guests });
     feats = createFeats(m, hero, { had: was.feats, rivals: mine4, grudge: old }); tally = { rally: 0, put: [], early: -9, full: false, rushed: 0 };
     mode = "playing"; sail(m, 0); hide(); play("tide"); const land = REEFS.find(r => r.id === m.reef)?.name; message(stage?.tell ? stage.tell : stage ? nameOf(rivals.first) + " throws first. Get ready to catch." : day ? "The daily sea. The same for everyone until midnight." : old >= 0 ? grudge + " put you out last time. " + grudge + " " + HABIT[guests[old].style] + "." : was.matches ? land + ". " + nameOf(rivals.first) + " throws first." : nameOf(rivals.first) + " throws first. Catch it, or dash.", 4); say("Match started. " + m.alive + " lights.");
   }
@@ -265,7 +263,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
     again(record.add(result), result);
   }
   function again(change, result) {
-    if (!change) { mode = "over"; return show("over", el("h2", "", nameOf(match.winner?.slot ?? 0) + " was the last light"), row(button("Play again", "primary", () => begin()), button("Leave", "quiet", close))); }
+    if (!change) { mode = "over"; return show("over", el("h2", "", nameOf(match.winner?.slot ?? 0) + " was the last light"), row(button(stage && nextOn(record.read().path) ? "Next match" : "Play again", "primary", () => begin(daily)), button("Leave", "quiet", close))); }
     mode = "over";
     const won = result.place === 1, head = el("h2", "", won ? "Last light" : ordinal(result.place) + " of " + result.of);
     const why = el("p", "", won ? "You outlasted all " + (result.of - 1) + " of them." : cause(result));
@@ -297,7 +295,7 @@ export function createLastLight({ storage, effects = () => null, volume = () => 
   }
   function pause() {
     if (mode !== "playing" && mode !== "watching") return;
-    const was = mode; mode = "paused"; presses.take(hands.read()); hands.drop(); presses.rest(); owed = 0; kept = !!match.jellies[hero].line && !presses.cancelled;
+    const was = mode; mode = "paused"; presses.take(hands.read()); hands.drop(); presses.rest(!!match.jellies[hero].line); owed = 0;
     const resume = () => { hands.read(); mode = was; hide(); last = performance.now(); }; // What was pressed over the pause was not meant for the sea.
     const menu = () => show("pause", el("h2", "", "Paused"), row(button("Resume", "primary", resume), button("How to play", "quiet", () => how(menu)), speaker(), hands.kind === "touch" ? sides() : null, button("Leave", "quiet", close)));
     menu();

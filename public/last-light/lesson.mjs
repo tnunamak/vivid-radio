@@ -18,7 +18,7 @@ export const wordsFor = (kind, lefty = false) => { const w = words[kind] || word
 const len = Math.hypot;
 
 export function createLesson(seed = 5) {
-  const match = createMatch({ seed, rules: SAFE }), me = match.jellies[0], R = match.R;
+  const match = createMatch({ seed, rules: { ...SAFE, takes: ["stone"], dashes: false } }), me = match.jellies[0], R = match.R;
   // Begin in open water near the middle, far from the dark.
   let best = -1e9;
   for (let i = 0; i < 60; i++) {
@@ -28,7 +28,6 @@ export function createLesson(seed = 5) {
   }
   const partner = match.jellies[1];
   let step = 0, eaten = 0, swum = 0, done = false, struck = 0, returned = 0;
-  me.takes = ["stone"]; // Coral and the rest wait for a later match.
   // Eight words at most, and always about what to do this moment.
   const holding = (w, then) => !me.line ? w.grab || w.hold + " near a stone." : !warmth(me.wound, R) ? "Keep holding. It heats up." : then;
   const steps = [

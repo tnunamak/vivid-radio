@@ -22,6 +22,9 @@ export const RULES = {
   cool: 380, hotDrag: .25, hotWall: .0006,
   catch: .33, sharp: .14, whiff: .34, eager: .12, rally: 1.09,
   bite: 1, bitten: .107, brush: .5, worn: 1.1, guard: .9, steal: .42, prize: 18, lose: .7, daze: .75, steady: 2.2,
+  // What may be taken hold of (null is everything), and whether anyone can dash. The small
+  // seas of the way in leave moves out, for you and your rivals alike.
+  takes: null, dashes: true,
   burst: 430, burstCost: 4, burstRest: .42, bursting: .3, shove: 420,
   drain: 6, corals: 120, stones: 84, motes: 240,
   // seconds: wait, then close to this share of the first radius
@@ -175,7 +178,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
     Object.assign(j, { slot: i, light: R.start, aim: [0, 0], hold: false, line: null, burstAt: -9,
       spin: 1, wound: 0, fast: 0, caught: 0, ready: false, eager: null, eagerFor: "", eagerUntil: 0, wants: null, to: [0, 0], wornUntil: 0, emptyUntil: 0, dazedUntil: 0, steadyUntil: 0, guardUntil: 0, moonAt: 0,
       shed: 0, place: 0, outs: 0, catches: 0, clean: 0, latchedAt: 0, dealt: 0, out: false, dark: 0, grazeAt: 0, blockedAt: -99, lastHurt: -1,
-      gifts: [...(gifts[i] || [])], k: null, assist: undefined, auto: false, near: false, foe: null, from: -1, tappedAt: -9, takes: null });
+      gifts: [...(gifts[i] || [])], k: null, assist: undefined, auto: false, near: false, foe: null, from: -1, tappedAt: -9 });
     j.k = bend(j.gifts); weigh(j); jellies.push(j);
   }
   for (let i = 0; i < R.motes; i++) mote(...disc(R.radius * .96), 0, 0, 2);
@@ -251,7 +254,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
     const ux = ax / (far || 1), uy = ay / (far || 1), reach = R.reach * j.k.reach * stretch, d = Math.min(far, reach);
     let best = null, score = Infinity;
     for (const b of bodies) {
-      if (b === j || b.gone || b.holder || (j.takes && !j.takes.includes(b.kind))) continue;
+      if (b === j || b.gone || b.holder || (R.takes && !R.takes.includes(b.kind))) continue;
       // A rival can only be held while dazed. Awake, it has to be caught.
       if (b.kind === "jelly" && !(b.dazedUntil > time && b.steadyUntil <= time)) continue;
       if (b.kind === "pod" && j.gifts.includes(b.gift)) continue;
@@ -685,7 +688,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
         // An open hand is waiting for nothing.
         if (!input.hold) j.eager = null;
         j.hold = !!input.hold;
-        if (input.burst) burst(j);
+        if (input.burst && R.dashes) burst(j);
       }
       const [ax, ay] = j.to, d = len(ax, ay), lazy = Math.min(1, d / 60), busy = j.line ? j.line.kind === "coral" ? 0 : .7 : 1;
       if (d && !dazed(j) && !j.holder) {

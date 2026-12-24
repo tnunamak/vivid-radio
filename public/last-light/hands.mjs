@@ -128,22 +128,27 @@ export function createHands(el, { place, dashAt = () => null, lefty = () => fals
 // The screen and the sea keep different time. Presses wait in line for the steps of the
 // sea, one for each, so each happens once and in order, pointed as it was made.
 export function createPresses() {
-  let line = [], burst = false;
+  let line = [], burst = false, kept = false;
   const scaled = (v, k) => v === undefined ? undefined : v * k;
   return {
     get cancelled() { return line.some(e => e.cancel); },
-    take(raw) {
-      burst ||= !!raw?.burst;
-      // Taken away before the sea saw it, a press never happened.
-      for (const e of raw?.edges || []) if (e.cancel && line.at(-1)?.hold) line.pop(); else line.push(e);
+    take(raw, holding = true) {
+      burst ||= !!raw?.burst; if (!holding) kept = false;
+      // Taken away before the sea saw it, a press never happened. If something was still in
+      // the hand from before a pause, that is put down.
+      for (const e of raw?.edges || []) { const unseen = e.cancel && line.at(-1)?.hold; if (unseen) line.pop(); if (!unseen || (kept && !line.length)) line.push(e); }
     },
     next(raw, k = 1) {
       if (!raw) return raw;
-      const e = line.shift(), input = { x: raw.x * k, y: raw.y * k, sx: scaled(raw.sx, k), sy: scaled(raw.sy, k), hold: e ? e.hold : raw.hold, burst, cancel: !!e?.cancel, auto: raw.auto, near: raw.near };
+      const e = line.shift(); if (e) kept = false;
+      const input = { x: raw.x * k, y: raw.y * k, sx: scaled(raw.sx, k), sy: scaled(raw.sy, k), hold: e ? e.hold : kept || raw.hold, burst, cancel: !!e?.cancel, auto: raw.auto, near: raw.near };
       if (e) { input.sx ??= input.x; input.sy ??= input.y; input.x = e.x * k; input.y = e.y * k; input.auto = e.auto; }
+      // A dash goes the way you steer as it happens. A direction and a dash seldom land at
+      // the same instant, and the one that lands last is the one that was meant.
       burst = false; return input;
     },
-    // Over a pause only a cancel is remembered, so that what it lets go of is not thrown.
-    rest() { line = line.filter(e => e.cancel).slice(-1); burst = false; }, clear() { line = []; burst = false; },
+    // After a pause you still hold what you held, until you press again. Only a cancel is
+    // remembered over it, so that what it lets go of is not thrown.
+    rest(holding = false) { line = line.filter(e => e.cancel).slice(-1); burst = false; kept = holding && !line.length; }, clear() { line = []; burst = kept = false; },
   };
 }
