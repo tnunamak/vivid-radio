@@ -26,7 +26,7 @@ test("a load hits as hard as its weight times itself, and a perfect one three ti
 });
 test("each charm does what its card says", () => {
   const { s } = start(1), hit = (id, held, more) => { Object.assign(s, { hand: [id], throws: 0, streak: 0 }, more); return power(s, held); };
-  s.hand = ["strong"]; assert.equal(limit(s), 24);
+  s.hand = ["strong"]; assert.equal(limit(s), 25);
   assert.equal(hit("pebble", of(2, 2)), 16 + 300); assert.equal(hit("twins", of(5, 5)), 200); assert.equal(hit("twins", of(5, 2, 5)), 144); assert.equal(hit("first", of(9, 9, 5, 5, 2)), 900 * 3);
   assert.equal(hit("nine", of(9, 9, 5)), 29 * 29 * 3); assert.equal(hit("echo", of(5), { throws: 2 }), 75); assert.equal(hit("echo", of(5), { throws: 3 }), 25); assert.equal(hit("streak", of(9, 5, 5, 2), { streak: 1 }), 441 * 5);
   assert.ok(Object.values(PIECES).every(q => q.line.length < 64) && Object.values(LAWS).every(q => q.length < 60));
