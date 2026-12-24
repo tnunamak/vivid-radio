@@ -15,14 +15,14 @@ export const SOCKETS = [[128, 282], [272, 282], [200, 356], [92, 412], [308, 412
 export const PIECES = {
   // The table starts as eight of these. The rest take their places.
   bumper: { name: "Bumper", tint: "#ff6a78", line: "Double gold." },
-  bell: { name: "Bell", tint: "#ffd45e", line: "+4 multiplier. Pour in: the next pot keeps up to +16." },
-  pearl: { name: "Pearl", tint: "#f2eee4", line: "Grows by 6 every strike, and stays grown all run." },
-  spring: { name: "Spring", tint: "#7be36a", line: "Flings the ball hard. Next strike is triple." },
-  crown: { name: "Crown", tint: "#ffb020", line: "Pays big. Each crown makes ALL LIT worth 3 more." },
-  lantern: { name: "Lantern", tint: "#ff8a5a", line: "Never goes out: one less to light. Pots start at +2." },
-  boom: { name: "Boom", tint: "#ff5a7a", line: "Pour in: the whole table goes off. Once a jar.", late: true },
-  crucible: { name: "Crucible", tint: "#ff9a3c", line: "Pour in: pot x3, once a jar.", late: true },
-  mirror: { name: "Mirror", tint: "#a8d8ff", line: "Repeats the last piece. Pour in: half the pot stays.", late: true },
+  bell: { name: "Bell", tint: "#ffd45e", line: "+4 mult. Pour in: keep it." },
+  pearl: { name: "Pearl", tint: "#f2eee4", line: "Grows every strike, all run." },
+  spring: { name: "Spring", tint: "#7be36a", line: "Flings hard. Next strike x3." },
+  crown: { name: "Crown", tint: "#ffb020", line: "Pays big. ALL LIT pays more." },
+  lantern: { name: "Lantern", tint: "#ff8a5a", line: "Always lit. Pots start at +2." },
+  boom: { name: "Boom", tint: "#ff5a7a", line: "Pour in: every piece fires.", late: true },
+  crucible: { name: "Crucible", tint: "#ff9a3c", line: "Pour in: pot x3, once.", late: true },
+  mirror: { name: "Mirror", tint: "#a8d8ff", line: "Copies the last. Pour: keep half.", late: true },
 };
 const LAWS = {
   twice: "Only four pours.",
@@ -154,7 +154,7 @@ function draft(s) {
   const n = s.jar + 1, pool = (n <= 2 && !s.wins ? SIMPLE : OFFERED).map(cardOf);
   const cards = deal(s, pool, s.level >= 2 ? 2 : 3);
   const extra = [s.level >= 6 ? null : { id: "move", name: "Move a piece", line: "instead of a new one" }, s.rerolls ? { id: "reroll", name: "New cards", line: s.rerolls + " saved" } : { id: "skip", name: "Keep my jar" }].filter(Boolean);
-  offer(s, { title: "Jar " + n + ": fill " + fmt(goalOf(s, n)), line: s.next.law ? LAWS[s.next.law] : "Pick a piece for your jar.", cards, extra, see: true });
+  offer(s, { title: "Jar " + n + ": fill " + fmt(goalOf(s, n)), line: s.next.law ? LAWS[s.next.law] : "Pick a piece.", cards, extra, see: true });
 }
 
 // How long until it leaves the jar on this flight, if nobody holds? Nothing if it will not.
@@ -411,7 +411,7 @@ const players = { ...WISH, "only bells": only("bell"), "only pearls": only("pear
 
 export default {
   id: "lead", taught: true, name: "Rubber or Lead", how: "Let go: it bounces up gold. Hold: lead, and pour it in.", tip: "Hold in mid air to steer it, then let go before it lands. That costs nothing.", tint: "#4a1410",
-  music: { root: -5, bpm: 96 }, bloom: .22, cover: .72, crop: 150, demo: 1, unseen: ["sq", "trail", "hits", "turnAt", "broke", "shatter", "k", "aim"],
+  music: { root: -5, bpm: 96 }, bloom: .12, cover: .72, crop: 150, demo: 1, unseen: ["sq", "trail", "hits", "turnAt", "broke", "shatter", "k", "aim"],
   tune: { gravity: [700, 500, 1300], sink: [2200, 600, 3200], liven: [1.1, 1.03, 1.25], deaden: [.6, .35, .8] },
   ladder: ["Every second jar is cut low.", "Only two cards to choose from.", "Every jar has a law.", "90 strikes instead of 110.", "Six pours instead of eight.", "No moving a piece."],
   begin(s) {
@@ -480,63 +480,68 @@ export default {
   draw(g, s) {
     const b = s.ball, speed = Math.hypot(b.vx, b.vy), hot = clamp((speed - 260) / 760, 0, 1), heavy = s.heavy, flying = !s.wait && !s.over && !s.placing && !s.done && !s.ask;
     // How far the jar has turned to lead. It takes a tenth of a second, so the eye feels it go.
-    const m = heavy ? clamp((s.t - s.turnAt) / .09 + .25, 0, 1) : 1 - clamp((s.t - s.turnAt) / .12 + .2, 0, 1);
+    // Asked for calm, the room stays as it is and only the ball turns.
+    const m = calm() ? 0 : heavy ? clamp((s.t - s.turnAt) / .09 + .25, 0, 1) : 1 - clamp((s.t - s.turnAt) / .12 + .2, 0, 1);
+    // While the ball is leaving there is one thing to read, and everything else steps back.
+    const warned = flying && s.doom && !s.heavy;
     room(g, s, m);
     if (s.ask) { plan(g, s); shards(g, s); return; }
     jarPath(g, s); g.closePath(); g.fillStyle = m > .5 ? "#7fb4ff0c" : "#ffb08a0e"; g.fill();
     if (!s.placing) gold(g, s);
-    pieces(g, s, m);
-    if (flying) paths(g, s);
+    pieces(g, s, m, warned ? .25 : 1);
+    if (flying) paths(g, s, warned);
     if (flying) wake(g, s, hot, m);
     glass(g, s, m);
     if (s.placing) { choosing(g, s); return; }
-    if (flying || s.done) sphere(g, s, hot, speed);
     shards(g, s);
-    board(g, s);
-    teach(g, s);
-    news(g, s);
-    if (flying && s.doom && !s.heavy) {
-      const beat = .5 + .5 * Math.sin(s.real * 22);
-      glow(g, 200, s.rim, 190, "#ff3020", .3 + .25 * beat);
-      const word = s.late ? "TOO LATE" : "HOLD!", left = clamp((s.due - s.real) / warnOf(s), 0, 1);
-      text(g, word, 202, s.rim + 42, 40, "#2a0604", "center", 900); text(g, word, 200, s.rim + 39, 40, s.late ? "#c8a0a0" : beat > .5 ? "#ffffff" : "#ff8a6a", "center", 900);
+    board(g, s, warned);
+    if (warned) {
+      // Far below the ball and its way out, and above the thumb.
+      const beat = beatOf(s, 22), y = b.y < s.rim + 250 ? 500 : 600, str = s.late ? "TOO LATE" : "HOLD!", left = clamp((s.due - s.real) / warnOf(s), 0, 1);
+      glow(g, 200, s.rim, 170, "#ff3020", .22 + .12 * beat);
+      word(g, str, 200, y, 48, s.late ? "#c8a0a0" : beat >= .5 ? "#ffffff" : "#ff8a6a");
       // What is left of the time to do it in.
-      if (!s.late) { box(g, 140, s.rim + 64, 120, 8, 4, "#2a0604c0"); box(g, 140, s.rim + 64, Math.max(8, 120 * left), 8, 4, "#ffffff"); }
+      if (!s.late) { box(g, 130, y + 32, 140, 10, 5, "#2a0604c0"); box(g, 130, y + 32, Math.max(10, 140 * left), 10, 5, "#ffffff"); }
+    } else {
+      pulses(g, s);
+      potline(g, s);
+      if (!news(g, s)) teach(g, s);
     }
+    if (flying || s.done) sphere(g, s, hot, speed);
   },
   fx: {
     turn(k, e) { if (e.heavy) { k.sound("thud", .12); k.ring(e.x, e.y, 44, "#b9d4ff", 4, .18); k.buzz(12); } else { k.sound("drop", 9, .08); k.ring(e.x, e.y, 48, "#ff8a5a", 3, .26); k.buzz(4); } },
     ring(k, e, s) {
       const info = PIECES[e.id], note = clamp(Math.round((e.v - 180) / 85) + (s ? Math.min(6, s.streak >> 1) : 0), 0, 14);
-      if (e.rung) { k.sound("pluck", note + 3 + e.order * 2, .12); k.ring(e.x, e.y, 34, info.tint, 3, .3); }
+      if (e.rung) k.sound("pluck", note + 3 + e.order * 2, .12);
       else k.sound("note", note, .14 + Math.min(.16, e.v / 5000), .28);
-      k.burst(e.x, e.y, info.tint, { n: 5 + Math.min(14, e.chips), speed: e.v * .34, size: 3.6, dir: Math.atan2(e.ny, e.nx), wide: e.rung ? 6.28 : 2.6, pull: 500, life: .42 });
-      if (e.mult > 1) { k.sound("chord", [10, 14], .05, .05); k.ring(e.x, e.y, 52, "#ffd45e", 5, .35); }
+      if (!e.rung) k.burst(e.x, e.y, info.tint, { n: 4, speed: e.v * .24, size: 2.4, dir: Math.atan2(e.ny, e.nx), wide: 2.6, pull: 500, life: .3 });
+      if (e.mult > 1) k.sound("chord", [10, 14], .05, .05);
       if (e.id === "spring" && !e.rung) { k.sound("swish", .9); k.shake(3); }
-      if (e.fresh) { k.ring(e.x, e.y, 46, "#ffe27a", 4, .3); k.sound("pluck", note + 5, .09); }
+      if (e.fresh) k.sound("pluck", note + 5, .09);
       if (e.v > 850) k.shake((e.v - 750) / 80); k.buzz(e.rung ? 3 : 7);
     },
     allLit(k, e) {
       const big = Math.min(4, e.shine / 4);
       k.sound("chord", [7, 10, 12, 15, 17, 19, 22], .12, .045); k.sound("snap", 1); k.sound("thud", .7);
-      for (const [x, y] of SOCKETS) k.burst(x, y, "#ffe27a", { n: 7 + big * 3, speed: 210, size: 3.6, pull: 300, life: .7 });
-      k.ring(200, 400, 240, "#ffe27a", 9, .6); k.flash("#ffc040", .3); k.shake(9 + big * 3); k.buzz(30, 20, 40);
+      for (const [x, y] of SOCKETS) k.burst(x, y, "#c89028", { n: 3 + big, speed: 180, size: 2.8, pull: 300, life: .5 });
+      k.ring(200, 400, 240, "#ffe27a", 6, .5); k.flash("#ffc040", .16); k.shake(9 + big * 3); k.buzz(30, 20, 40);
     },
     boom(k, e) {
       k.sound("thud", 1); k.sound("snap", 1); k.sound("chord", [0, 7, 12, 19], .09, .06);
-      k.ring(e.x, e.y, 300, "#ff5a7a", 12, .5); k.flash("#ff8060", .4); k.shake(18); k.buzz(60);
-      for (const [x, y] of SOCKETS) k.burst(x, y, "#ffc060", { n: 14, speed: 320, size: 4.5, pull: 400, life: .7 });
+      k.ring(e.x, e.y, 300, "#ff5a7a", 8, .45); k.flash("#ff8060", .2); k.shake(18); k.buzz(60);
+      for (const [x, y] of SOCKETS) k.burst(x, y, "#c87828", { n: 6, speed: 280, size: 3.2, pull: 400, life: .5 });
     },
-    knock(k, e) { k.sound("note", clamp(Math.round((e.v - 250) / 110), 0, 8), .06, .18); k.burst(e.x, e.y, "#ffc090", { n: 4, speed: e.v * .2, size: 2.6, pull: 500, life: .3 }); },
+    knock(k, e) { k.sound("note", clamp(Math.round((e.v - 250) / 110), 0, 8), .06, .18); k.burst(e.x, e.y, "#c87850", { n: 3, speed: e.v * .2, size: 2, pull: 500, life: .25 }); },
     last(k) { k.sound("tick", .2); },
-    dull(k, e) { k.sound("thud", clamp(e.v / 800, .2, 1)); k.burst(e.x, e.y, "#a8bedc", { n: 8 + Math.round(e.v / 90), speed: 90 + e.v * .2, size: 3.4, pull: 900, life: .4 }); k.shake(2 + e.v / 130); k.buzz(14); },
+    dull(k, e) { k.sound("thud", clamp(e.v / 800, .2, 1)); k.burst(e.x, e.y, "#6a80a8", { n: 6, speed: 90 + e.v * .2, size: 2.6, pull: 900, life: .3 }); k.shake(2 + e.v / 130); k.buzz(14); },
     bank(k, e, s) {
       if (e.lost) { k.sound("bad"); return; }
       k.sound("chord", e.big ? [5, 7, 9, 10, 12, 14] : [5, 9, 12], e.big ? .09 : .065, .055); k.sound("gulp", e.big ? .9 : .4);
       if (e.id) k.sound("snap", 1);
       // The gold leaves the ball and falls into what is already there.
-      k.burst(e.x, e.y, "#ffd45e", { n: e.big ? 60 : 24, speed: e.big ? 300 : 180, size: e.big ? 6 : 4.5, pull: 1100, life: .9 });
-      k.ring(e.x, e.y, e.big ? 130 : 60, "#ffe9a8", e.big ? 9 : 4, .45); if (e.big) { k.flash("#ffd890", .26); k.shake(9); } k.buzz(e.big ? 34 : 16);
+      k.burst(e.x, e.y, "#d89820", { n: e.big ? 24 : 10, speed: e.big ? 280 : 180, size: e.big ? 4.5 : 3.2, pull: 1100, life: .7 });
+      k.ring(e.x, e.y, e.big ? 110 : 56, "#d8b060", e.big ? 5 : 3, .4); if (e.big) { k.flash("#ffd890", .14); k.shake(9); } k.buzz(e.big ? 34 : 16);
     },
     skim(k, e) { k.sound("drop", 14, .2); k.sound("tick", .12); k.ring(e.x, e.rim, 60, "#ffffff", 3, .4); k.burst(e.x, e.rim, "#ffffff", { n: 14, speed: 200, size: 3, pull: 500 }); k.buzz(10, 30, 10); },
     lost(k, e) {
@@ -552,11 +557,14 @@ export default {
     lift(k, e) { k.sound("tick", .2); k.ring(e.x, e.y, 40, "#ffffff", 3, .25); },
     set(k, e) { k.sound("thud", .5); k.sound("chord", [7, 12], .08, .05); k.ring(e.x, e.y, 70, "#ffffff", 5, .35); k.burst(e.x, e.y, "#ffffff", { n: 18, speed: 220, size: 3.4 }); k.buzz(20); },
     jar(k, e, s) { k.sound("chord", BOSS(e.n) ? [0, 3, 7, 10] : [7, 12], .09, .06); if (s?.law) k.sound("bad"); },
-    filled(k, e, s) { k.sound("chord", [3, 7, 10, 12, 15, 19], .11, .07); k.sound("snap", 1); k.sound("thud", .8); k.flash("#fff2c0", .45); k.shake(16); const rim = s?.rim ?? TOP; for (const x of [L, R]) for (let y = rim + 70; y < LOW; y += 72) k.burst(x, y, "#ffe9a8", { n: 9, speed: 300, size: 4, pull: 500, life: .9 }); k.buzz(40, 40, 60); },
+    filled(k, e, s) { k.sound("chord", [3, 7, 10, 12, 15, 19], .11, .07); k.sound("snap", 1); k.sound("thud", .8); k.flash("#fff2c0", .22); k.shake(16); const rim = s?.rim ?? TOP; for (const x of [L, R]) for (let y = rim + 70; y < LOW; y += 72) k.burst(x, y, "#c89838", { n: 4, speed: 300, size: 3, pull: 500, life: .7 }); k.buzz(40, 40, 60); },
   },
 };
 
 // ---- The picture. ----
+// A finger on the glass must not make the whole screen flash for someone who asked for calm.
+const calm = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches; // Drawing only.
+const beatOf = (s, rate) => calm() ? .5 : .5 + .5 * Math.sin(s.real * rate);
 const DARK = { bumper: "#5a1220", bell: "#5c3c08", pearl: "#4a3f4c", spring: "#14461a", crown: "#5c3a04", lantern: "#5c2008", boom: "#560a1c", crucible: "#5c2606", mirror: "#1a3a58" };
 function sign(g, id, q, color) {
   const path = pts => { g.beginPath(); pts.forEach(([x, y], i) => g[i ? "lineTo" : "moveTo"](x * q, y * q)); g.closePath(); g.fillStyle = color; g.fill(); };
@@ -573,67 +581,63 @@ function sign(g, id, q, color) {
 }
 // A piece is a soft round sweet while the jar is rubber and a plate of iron while it is lead.
 // Its colour and its sign stay, so it is the same thing in both.
-function star(g, q, color) { g.beginPath(); for (let k = 0; k < 10; k++) { const a = k / 10 * TAU - Math.PI / 2, d = k % 2 ? q * .45 : q; g.lineTo(Math.cos(a) * d, Math.sin(a) * d); } g.closePath(); g.fillStyle = color; g.fill(); }
 function piece(g, id, x, y, r, m, { rung = 0, count = null, spent = false, lit = false } = {}) {
   const info = PIECES[id];
   g.save(); g.translate(x, y);
-  if (rung || lit) glow(g, 0, 0, r * (1.7 + rung), lit ? "#ffb020" : info.tint, .28 + rung * .5);
+  if (rung) glow(g, 0, 0, r * (1.7 + rung), info.tint, rung * .5);
   const shape = q => { g.beginPath(); if (m < .5) g.arc(0, 0, q, 0, TAU); else { for (let k = 0; k < 8; k++) { const a = (k + .5) / 8 * TAU; g.lineTo(Math.cos(a) * q * 1.07, Math.sin(a) * q * 1.07); } g.closePath(); } };
   shape(r + 3); g.fillStyle = "#07040ac0"; g.fill();
   // A plain bumper is a sweet with nothing on it: unlit red, lit gold, the whole table to fill.
   const plain = id === "bumper";
-  let fill = m > .5 ? (plain ? (lit ? "#9a6a18" : "#6a2740") : "#2b364c") : DARK[id];
-  if (plain && m < .5) { fill = g.createRadialGradient(-r * .4, -r * .5, 1, 0, 0, r * 1.1); const [a, b, c] = lit ? ["#fff2c0", "#e88a14", "#7a3004"] : ["#ffc0b8", "#c0304c", "#4a0c24"]; fill.addColorStop(0, a); fill.addColorStop(.45, b); fill.addColorStop(1, c); }
-  shape(r); g.fillStyle = fill; g.fill(); g.strokeStyle = lit ? "#ffe27a" : plain ? (m < .5 ? "#ffffff50" : "#e0788e") : info.tint; g.lineWidth = (lit ? 3.5 : 2.5) + rung * 2; g.stroke();
-  if (m < .5) { g.beginPath(); g.ellipse(-r * .3, -r * .55, r * .3, r * .14, -.5, 0, TAU); g.fillStyle = "#ffffff55"; g.fill(); }
-  g.save(); g.scale(1 + rung * .18, 1 + rung * .18); if (spent) g.globalAlpha *= .3; if (!plain) sign(g, id, r * .92, info.tint); else if (m >= .5 && !lit) disc(g, 0, 0, r * .28, "#e0788e"); g.restore();
-  if (lit) { if (plain) star(g, r * .55, "#fff8dc"); else { g.save(); g.translate(r * .72, -r * .72); star(g, 11, "#0b0710"); star(g, 8.5, "#ffe27a"); g.restore(); } }
+  let fill = m > .5 ? (plain ? (lit ? "#8a5a14" : "#5a2036") : "#2b364c") : DARK[id];
+  if (plain && m < .5) { fill = g.createRadialGradient(-r * .4, -r * .5, 1, 0, 0, r * 1.1); const [a, b, c] = lit ? ["#d8a040", "#9a5c0c", "#4a2402"] : ["#b86a70", "#80203a", "#340a1a"]; fill.addColorStop(0, a); fill.addColorStop(.45, b); fill.addColorStop(1, c); }
+  shape(r); g.fillStyle = fill; g.fill(); g.strokeStyle = lit ? "#e8b848" : plain ? (m < .5 ? "#ffffff30" : "#a85a6e") : info.tint; g.lineWidth = (lit ? 3 : 2) + rung * 3; g.stroke();
+  g.save(); g.scale(1 + rung * .18, 1 + rung * .18); g.globalAlpha *= spent ? .3 : rung ? 1 : .78; if (!plain) sign(g, id, r * .92, info.tint); g.restore();
   if (count != null) { const q = count > 99 ? 14 : 11; disc(g, r * .72, r * .7, q, "#0b0710"); ring(g, r * .72, r * .7, q, info.tint, 1.5); text(g, count, r * .72, r * .72, 13, "#fff"); }
   g.restore();
 }
-const countOf = p => p.id === "pearl" ? p.n : null;
-function pieces(g, s, m) {
+function pieces(g, s, m, dim) {
   for (let i = 0; i < 8; i++) {
     const p = s.pegs[i], [x, y] = SOCKETS[i];
     if (!p) { ring(g, x, y, 5, "#ffffff18", 2); continue; }
     const rung = clamp(1 - (s.t - p.rung) / .34, 0, 1);
     const spent = (p.id === "boom" || p.id === "crucible") && p.used > 0;
     const fall = s.jar > 1 && !s.placing ? 1 - clamp((s.t - s.broke - i * .03) / .2, 0, 1) : 0;
-    g.globalAlpha = 1 - fall; piece(g, p.id, x, y - fall * fall * 90, PR, m, { rung, count: countOf(p), spent, lit: !s.placing && s.lit[i] }); g.globalAlpha = 1;
-    if (p.id === "spring") { const side = x < 200 ? .42 : x > 200 ? -.42 : 0, d = Math.hypot(side, 1), ux = side / d, uy = -1 / d; line(g, [{ x: x + ux * 29, y: y + uy * 29 }, { x: x + ux * 46, y: y + uy * 46 }], "#7be36a90", 3); }
+    g.globalAlpha = (1 - fall) * dim; piece(g, p.id, x, y - fall * fall * 90, PR, m, { rung: dim < 1 ? 0 : rung, spent, lit: !s.placing && s.lit[i] }); g.globalAlpha = 1;
   }
 }
-// Is there big news across this height just now?
-const busy = (s, y) => Object.entries(s.says).some(([row, w]) => s.t - w.at < 1.1 && y > ROWS[row] - w.size * .6 - 24 && y < ROWS[row] + (w.sub ? 66 : w.size * .6 + 24));
-// A payment is seen, not read: the piece flashes, and its gold flies to the ball. A piece set
-// off by another shows the spark that did it. The only number is the pot on the ball.
+// The piece that paid lights up, and nothing else does. A piece set off by another shows the
+// spark that did it.
 function pulses(g, s) {
   for (let i = 0; i < 8; i++) {
-    const p = s.pegs[i]; if (!p) continue; const age = s.t + s.since - p.addAt; if (!(age < .36) || p.addAt < 0) continue;
-    const [x, y] = SOCKETS[i], tint = p.id === "bumper" ? "#ffd45e" : PIECES[p.id].tint, k = age / .36;
-    g.globalAlpha = 1 - k; ring(g, x, y, PR + 6 + k * 22, tint, 5 * (1 - k) + 1);
-    if (p.id === "bell") ring(g, x, y, PR + 16 + k * 36, tint, 3);
-    if (p.from >= 0 && p.from !== i && age < .24) { const [a, b] = SOCKETS[p.from]; g.globalAlpha = 1 - age / .24; line(g, [{ x: a, y: b }, { x, y }], tint, 6); line(g, [{ x: a, y: b }, { x, y }], "#ffffff", 2); }
-    if (!s.wait && age < .3) { const u = age / .3; g.globalAlpha = 1; for (let n = 0; n < 3; n++) { const v = clamp(u * 1.25 - n * .12, 0, 1); disc(g, x + (s.ball.x - x) * v * v, y + (s.ball.y - y) * v * v - Math.sin(v * Math.PI) * 30, 5 - n, n ? "#ffd45e" : "#fff8dc"); } }
+    const p = s.pegs[i]; if (!p) continue; const age = s.t + s.since - p.addAt; if (!(age < .3) || p.addAt < 0) continue;
+    const [x, y] = SOCKETS[i], tint = p.id === "bumper" ? "#ffd45e" : PIECES[p.id].tint, k = age / .3;
+    g.globalAlpha = 1 - k; ring(g, x, y, PR + 4 + k * 12, tint, 4 * (1 - k) + 1);
+    if (p.from >= 0 && p.from !== i && age < .2) { const [a, b] = SOCKETS[p.from]; g.globalAlpha = .7 * (1 - age / .2); line(g, [{ x: a, y: b }, { x, y }], tint, 3); }
     g.globalAlpha = 1;
   }
   // One socket left to light: it calls for the ball.
   const dark = s.lit.map((v, i) => v ? -1 : i).filter(i => i >= 0);
-  if (dark.length === 1 && s.pegs[dark[0]] && !s.wait && !s.done) { const [x, y] = SOCKETS[dark[0]], beat = .5 + .5 * Math.sin(s.real * 12); glow(g, x, y, 60, "#ffe27a", .35 + .35 * beat); ring(g, x, y, PR + 7 + beat * 6, "#fff6c0", 3); }
+  if (dark.length === 1 && s.pegs[dark[0]] && !s.wait && !s.done) { const [x, y] = SOCKETS[dark[0]]; ring(g, x, y, PR + 7 + beatOf(s, 12) * 4, "#fff6c0", 3); }
 }
+// Words have two places and no others: a great moment in the middle of the jar, and one line
+// under it. Nothing is ever printed on the ball. The newest line wins.
+function word(g, str, x, y, size, color) {
+  g.font = "900 " + size + "px ui-rounded, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 6; g.strokeStyle = "#1a0806e0"; g.strokeText(str, x, y); g.fillStyle = color; g.fillText(str, x, y);
+}
+const fresh = (s, w, long) => w && s.t + s.since - w.at < long;
 function news(g, s) {
-  pulses(g, s);
+  let line = null;
   for (const [row, w] of Object.entries(s.says)) {
-    const age = s.t + s.since - w.at; if (!(age < 1.1)) continue;
-    const pop = age < .1 ? .7 + age * 4.5 : age < .2 ? 1.15 - (age - .1) * 1.5 : 1;
-    g.save(); g.globalAlpha = age > .8 ? (1.1 - age) / .3 : 1; g.translate(200, ROWS[row]); g.scale(pop, pop);
-    g.font = "900 " + w.size + "px ui-rounded, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 7; g.strokeStyle = "#1a0806e0"; g.strokeText(w.str, 0, 0); g.fillStyle = w.color; g.fillText(w.str, 0, 0);
-    if (w.sub) { g.font = "900 24px ui-rounded, system-ui, sans-serif"; const at = w.size * .5 + 16; g.strokeText(w.sub, 0, at); g.fillStyle = "#ffd45e"; g.fillText(w.sub, 0, at); }
-    g.restore();
+    if (row === "pour" || !fresh(s, w, 1.1)) continue;
+    if (w.size >= 40) { word(g, w.str, 200, 340, w.size, w.color); if (w.sub) word(g, w.sub, 200, 380, 22, "#ffd45e"); }
+    else if (!line || w.at >= line.at) line = w;
   }
+  if (line) word(g, line.sub ? line.str + " " + line.sub : line.str, 200, 724, 18, line.color);
+  return !!line;
 }
 // What must be done, and what is left to do it with.
-function board(g, s) {
+function board(g, s, quiet) {
   const full = s.got >= s.goal;
   text(g, "gold", 34, 108, 13, "#ffdf9a", "left", 700);
   g.font = "900 34px ui-rounded, system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "middle"; g.fillStyle = full ? "#fff6c0" : "#ffd45e"; g.fillText(fmt(s.got), 34, 134);
@@ -643,7 +647,7 @@ function board(g, s) {
   if (most < 9) for (let i = 0; i < most; i++) drop(g, 258 + (i - (most - 1) / 2) * 11, 136, i < s.pours ? "#b9d4ff" : "#ffffff20");
   text(g, "strikes", 366, 108, 13, "#ffb59a", "right", 700);
   text(g, s.strikes, 366, 134, 30, s.strikes <= 6 ? "#ff6a50" : "#fff", "right", 900);
-  if (s.law) { box(g, 60, 154, 280, 22, 11, "#ff5a3a30"); text(g, LAWS[s.law], 200, 166, 13, "#ffd9cc", "center", 800); }
+  if (s.law && !quiet) { box(g, 60, 154, 280, 22, 11, "#ff5a3a30"); text(g, LAWS[s.law], 200, 166, 13, "#ffd9cc", "center", 800); }
 }
 function drop(g, x, y, fill) { g.beginPath(); g.moveTo(x, y - 10); g.quadraticCurveTo(x + 9, y + 2, x + 6, y + 6); g.arc(x, y + 3, 6.7, .45, Math.PI - .45); g.quadraticCurveTo(x - 9, y + 2, x, y - 10); g.fillStyle = fill; g.fill(); }
 // Choosing: the jar you have, above the three cards.
@@ -673,13 +677,13 @@ function choosing(g, s) {
 // The first jar is the whole lesson, one line at a time.
 function teach(g, s) {
   if (s.jar > 2 || s.wait || s.over || s.done) return;
-  const say = (a, c, b) => { text(g, a, 200, 686, 16, c); if (b) text(g, b, 200, 712, 14, "#ffffffb0", "center", 700); };
+  const say = (a, c) => text(g, a, 200, 724, 16, c);
   if (s.jar === 1) {
     // The first jar is one long ride: nothing asks for a pour until a pour would fill it.
-    if (s.pot >= s.goal - s.got) say("Now hold: it turns to lead.", "#b9d4ff", "The next thing it hits pours it all in.");
-    else if (!s.banks) say("Finger up: it bounces.", "#ffb59a", "Light all eight and the pot doubles.");
-    else say("Hold in mid air to steer it.", "#b9d4ff", "Let go before it lands. That costs nothing.");
-  } else if (s.banks < 1) say("Now you only get " + allow(s, s.law) + " pours a jar.", "#ffd45e", "Fill it in one pour and win back a ball.");
+    if (s.pot >= s.goal - s.got) say("Now hold, and hit anything.", "#b9d4ff");
+    else if (!s.banks) say("Finger up: it bounces.", "#ffb59a");
+    else say("Hold in mid air to steer.", "#b9d4ff");
+  } else if (s.banks < 1) say(allow(s, s.law) + " pours a jar now.", "#ffd45e");
 }
 const HEAT = [[196, 30, 60], [240, 48, 52], [255, 104, 34], [255, 188, 56], [255, 248, 214]];
 function heatColor(h) {
@@ -698,8 +702,8 @@ function room(g, s, m) {
   // Each of the two airs is painted once; turning is only a matter of which sheet lies on top.
   if (m < 1) g.drawImage(air("warm", ["#0c0408", "#24080f", "#43140f", "#14060a"], "#7a2418"), 0, 0, 400, 760);
   if (m > 0) { g.globalAlpha = m; g.drawImage(air("cold", ["#02050b", "#07111f", "#122640", "#060b14"], "#24466e"), 0, 0, 400, 760); g.globalAlpha = 1; }
-  if (m < .5) for (let i = 0; i < 34; i++) { const y = 660 - ((s.real * (16 + i % 5 * 7) + i * 71) % 560), x = (i * 97.3) % 392 + 4 + Math.sin(s.real * 1.3 + i) * 9; g.globalAlpha = .5 * Math.min(1, (y - 110) / 200); disc(g, x, y, i % 4 ? 1.3 : 2.4, "#ff9a50"); }
-  else for (let i = 0; i < 34; i++) { const y = 110 + ((s.real * (520 + i % 5 * 90) + i * 131) % 540), x = (i * 97.3) % 392 + 4; g.globalAlpha = .1 + (i % 4) * .045; g.fillStyle = "#b9d4ff"; g.fillRect(x, y, i % 5 ? 1.2 : 2, 22 + i % 3 * 12); }
+  if (m < .5) for (let i = 0; i < 14; i++) { const y = 660 - ((s.real * (16 + i % 5 * 7) + i * 71) % 560), x = (i * 97.3) % 392 + 4 + Math.sin(s.real * 1.3 + i) * 9; g.globalAlpha = .28 * Math.min(1, (y - 110) / 200); disc(g, x, y, i % 4 ? 1.3 : 2.4, "#ff9a50"); }
+  else for (let i = 0; i < 16; i++) { const y = 110 + ((s.real * (520 + i % 5 * 90) + i * 131) % 540), x = (i * 97.3) % 392 + 4; g.globalAlpha = .08 + (i % 4) * .025; g.fillStyle = "#b9d4ff"; g.fillRect(x, y, i % 5 ? 1.2 : 2, 22 + i % 3 * 12); }
   g.globalAlpha = 1;
   g.fillStyle = m > .5 ? "#0e141f" : "#22100e"; g.fillRect(-20, 648, 440, 160); g.fillStyle = m > .5 ? "#39547a" : "#8a4228"; g.fillRect(-20, 648, 440, 3);
 }
@@ -713,14 +717,14 @@ function gold(g, s) {
   g.save(); jarPath(g, s); g.closePath(); g.clip();
   if (s.got) {
     g.beginPath(); g.moveTo(L, DEEP + 10); for (let x = L; x <= R; x += 16) g.lineTo(x, top + wave(x)); g.lineTo(R, top + wave(R)); g.lineTo(R, DEEP + 10); g.closePath();
-    g.fillStyle = "#7a440c30"; g.fill();
-    g.beginPath(); for (let x = L; x <= R; x += 16) g[x === L ? "moveTo" : "lineTo"](x, top + wave(x)); g.strokeStyle = "#ffe9a0"; g.lineWidth = 2.5; g.stroke();
-    for (let i = 0; i < 9; i++) { const y = DEEP - ((s.real * (10 + i % 4 * 6) + i * 47) % Math.max(20, DEEP - top)); g.globalAlpha = .5; disc(g, L + 20 + (i * 83) % 292, y, 1.5 + i % 3, "#ffe9a0"); } g.globalAlpha = 1;
+    const molten = g.createLinearGradient(0, top, 0, DEEP); molten.addColorStop(0, "#d88a10c8"); molten.addColorStop(.25, "#a8620ac0"); molten.addColorStop(1, "#6a3404c0"); g.fillStyle = molten; g.fill();
+    g.beginPath(); for (let x = L; x <= R; x += 16) g[x === L ? "moveTo" : "lineTo"](x, top + wave(x)); g.strokeStyle = "#ffe27a"; g.lineWidth = 4; g.stroke();
+    for (let i = 0; i < 4; i++) { const y = DEEP - ((s.real * (10 + i % 4 * 6) + i * 47) % Math.max(20, DEEP - top)); g.globalAlpha = .25; disc(g, L + 20 + (i * 83) % 292, y, 1.5 + i % 3, "#ffe9a0"); } g.globalAlpha = 1;
   }
   if (s.pot > 0 && !s.wait) {
-    const brim = s.got + s.pot >= s.goal, beat = .5 + .5 * Math.sin(s.real * (brim ? 12 : 4));
-    g.globalAlpha = brim ? .7 + .3 * beat : .45; g.setLineDash([9, 7]); g.lineDashOffset = -s.real * 24; line(g, [{ x: L, y: would }, { x: R, y: would }], brim ? "#fff6c0" : "#ffd45e", brim ? 4 : 2); g.setLineDash([]); g.globalAlpha = 1;
-    if (brim) glow(g, 200, BRIM, 190, "#ffc040", .2 + .2 * beat);
+    const brim = s.got + s.pot >= s.goal, beat = beatOf(s, brim ? 12 : 4);
+    g.globalAlpha = brim ? .9 : .28; g.setLineDash([9, 7]); g.lineDashOffset = -s.real * 24; line(g, [{ x: L, y: would }, { x: R, y: would }], brim ? "#fff6c0" : "#ffd45e", brim ? 4 : 2); g.setLineDash([]); g.globalAlpha = 1;
+    if (brim) glow(g, 200, BRIM, 190, "#ffc040", .14 + .1 * beat);
   }
   g.restore();
   // The brim: reach it and the jar is full.
@@ -735,47 +739,39 @@ function wake(g, s, hot, m) {
     for (let i = 0; i < n; i++) { const p = pts[Math.max(0, i - 1)], q = pts[Math.min(n - 1, i + 1)], dx = p[0] - q[0], dy = p[1] - q[1], d = Math.hypot(dx, dy) || 1, w = wide * (1 - i / n); left.push([pts[i][0] - dy / d * w, pts[i][1] + dx / d * w]); right.push([pts[i][0] + dy / d * w, pts[i][1] - dx / d * w]); }
     g.beginPath(); left.concat(right.reverse()).forEach((p, i) => g[i ? "lineTo" : "moveTo"](p[0], p[1])); g.closePath(); g.globalAlpha = a; g.fillStyle = color; g.fill();
   };
-  if (heavy) { ribbon(BALL, "#6f98d8", .3); ribbon(BALL * .35, "#dbe8ff", .35); }
-  else {
-    ribbon(BALL * (.95 + hot * .35), heatColor(hot * .3), .26 + hot * .1); ribbon(BALL * .65, heatColor(hot * .6), .3); ribbon(BALL * .24, heatColor(.3 + hot * .6), .5);
-    // Past a certain heat it throws sparks.
-    if (hot > .35) for (let i = 2; i < n; i += 2) { const j = i * 3.7 + Math.floor(s.real * 20); g.globalAlpha = (1 - i / n) * hot; disc(g, pts[i][0] + Math.sin(j) * 17, pts[i][1] + Math.cos(j * 1.7) * 17, 2.2, "#ffd9a0"); }
-  }
+  if (heavy) ribbon(BALL * .7, "#6f98d8", .24);
+  else { ribbon(BALL * .8, heatColor(hot * .3), .2); ribbon(BALL * .35, heatColor(hot * .5), .26); }
   g.restore(); g.globalAlpha = 1;
 }
 function sphere(g, s, hot, speed) {
   const b = s.ball, heavy = s.heavy, skin = heavy ? "#7f93ab" : heatColor(hot), r = BALL + 3;
-  if (heavy) { glow(g, b.x, b.y, 62, "#4f7ec8", .5); g.globalAlpha = .55; for (const [dx, len] of [[-11, 34], [0, 54], [11, 30]]) line(g, [{ x: b.x + dx, y: b.y - r }, { x: b.x + dx, y: b.y - r - len }], "#b9d4ff", 2); g.globalAlpha = 1; }
-  else { glow(g, b.x, b.y, 56 + hot * 34, skin, .42 + hot * .14); }
-  disc(g, b.x, b.y, r + 13, "#07020470"); disc(g, b.x, b.y, r + 4, "#1a0604e0"); ring(g, b.x, b.y, r + 3, "#ffffff", 2);
+  glow(g, b.x, b.y, heavy ? 50 : 46, heavy ? "#7fb0ff" : skin, .34);
+  disc(g, b.x, b.y, r + 7, "#0a0200"); ring(g, b.x, b.y, r + 2.5, "#ffffff", 2.5);
   const age = s.t - s.sq.t, squash = age < .17 ? s.sq.a * (heavy ? .7 : 1) * Math.cos(age / .17 * Math.PI * 1.5) * (1 - age / .17) : 0;
   const stretch = squash || heavy ? 0 : clamp(speed / 4200, 0, .24);
   g.save(); g.translate(b.x, b.y);
   const a = squash ? Math.atan2(s.sq.ny, s.sq.nx) : Math.atan2(b.vy, b.vx), along = 1 - squash + stretch;
   g.rotate(a); g.scale(along, 1 / along); g.rotate(-a);
   const f = g.createRadialGradient(-6, -7, 1, 0, 0, r + 1);
-  if (heavy) { f.addColorStop(0, "#eef5ff"); f.addColorStop(.28, "#8ea3bf"); f.addColorStop(.75, "#39465c"); f.addColorStop(1, "#141a26"); }
-  else { f.addColorStop(0, "#ffffff"); f.addColorStop(.3 + hot * .3, skin); f.addColorStop(1, heatColor(hot * .5)); }
+  // The brightest thing on the table, whatever it is made of.
+  if (heavy) { f.addColorStop(0, "#ffffff"); f.addColorStop(.55, "#d4e4ff"); f.addColorStop(1, "#6f8ec4"); }
+  else { f.addColorStop(0, "#ffffff"); f.addColorStop(.6, "#fffbee"); f.addColorStop(1, heatColor(hot * .7)); }
   disc(g, 0, 0, r, f); ring(g, 0, 0, r, heavy ? "#c4d8f6" : "#ffffffb0", heavy ? 2.5 : 1.5);
   if (heavy) for (const [x, y, q] of [[5, 4, 2.4], [-7, 6, 1.8], [8, -6, 1.5]]) disc(g, x, y, q, "#121824");
   g.restore();
-  if (s.pot <= 0) return;
-  // The pot is a swarm of gold that follows the ball, and its worth rides on top.
-  const motes = Math.min(40, Math.round(Math.sqrt(s.pot) * .9));
-  for (let i = 0; i < motes; i++) { const q = s.real * (2.2 + i % 4 * .5) + i * 2.399, d = r + 8 + (i % 5) * 4.5; disc(g, b.x + Math.cos(q) * d, b.y + Math.sin(q) * d * .82, 1.6 + (i % 3) * .7, i % 4 ? "#ffd45e" : "#fff4c0"); }
-  
-  // The one big number. It swells as the pot nears what the jar still needs, and a ring round
-  // the ball closes with it: whole and white means a pour now fills the jar.
-  const need = Math.max(1, s.goal - s.got), part = clamp(s.pot / need, 0, 1), fills = part >= 1, beat = .5 + .5 * Math.sin(s.real * 14);
-  g.beginPath(); g.arc(b.x, b.y, r + 9, -Math.PI / 2, -Math.PI / 2 + TAU * part); g.strokeStyle = fills ? "#ffffff" : "#ffd45e"; g.lineWidth = fills ? 6 + beat * 3 : 4.5; g.stroke();
-  if (fills) glow(g, b.x, b.y, 90, "#ffe27a", .35 + .3 * beat);
-  const size = Math.round(24 + 26 * part + (fills ? beat * 4 : 0)), above = b.y - 36 - size * .5, under = b.y + 44 + size * .5, mult = s.mult * s.shine, word = fmt(s.pot);
-  let y = b.y < 270 || busy(s, above) && !busy(s, under) ? under : above; while (y < 560 && busy(s, y)) y += 22; // Never on top of a word.
-  g.font = "900 " + size + "px ui-rounded, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 7; g.strokeStyle = "#1a0806e0";
-  const half = g.measureText(word).width / 2, x = clamp(b.x, 40 + half, 326 - half);
-  g.strokeText(word, x, y); g.fillStyle = fills ? "#ffffff" : "#ffe69a"; g.fillText(word, x, y);
-  if (mult > 1) { const big = mult >= 100 ? 17 : 14; disc(g, x + half + big + 3, y - size * .25, big, s.shine > 1 ? "#fff6c0" : "#ffd45e"); text(g, "×" + mult, x + half + big + 3, y - size * .25 + .5, 13, "#3a1808", "center", 900); }
-  if (fills) text(g, "FILLS IT", x, y + (y > b.y ? 1 : -1) * (size * .5 + 10), 15, "#ffffff", "center", 900);
+}
+// The pot has one place and one size, under the jar, where the ball never goes. The bar under
+// it is how near a pour would come to filling the jar.
+function potline(g, s) {
+  const won = s.says.pour;
+  if (fresh(s, won, .8)) { word(g, won.str, 200, 676, 34, won.color); return; }
+  if (s.pot <= 0 || s.wait || s.done) return;
+  const need = Math.max(1, s.goal - s.got), part = clamp(s.pot / need, 0, 1), fills = part >= 1, mult = s.mult * s.shine, str = fmt(s.pot);
+  g.font = "900 36px ui-rounded, system-ui, sans-serif"; const half = g.measureText(str).width / 2;
+  word(g, str, 200, 674, 36, fills ? "#ffffff" : "#ffe69a");
+  if (mult > 1) { disc(g, 222 + half, 674, 17, s.shine > 1 ? "#fff6c0" : "#ffd45e"); text(g, "\u00d7" + mult, 222 + half, 674.5, 13, "#3a1808", "center", 900); }
+  if (fills) text(g, "FILLS IT", 200, 700, 15, "#ffffff", "center", 900);
+  else { box(g, 140, 697, 120, 6, 3, "#ffffff20"); box(g, 140, 697, Math.max(6, 120 * part), 6, 3, "#ffd45e"); }
 }
 function jarPath(g, s) {
   g.beginPath(); g.moveTo(L, s.rim); g.lineTo(L, LOW); g.lineTo(200, DEEP); g.lineTo(R, LOW); g.lineTo(R, s.rim);
@@ -803,13 +799,12 @@ function glass(g, s, m) {
   // The line a ball must not cross, and it wakes as the ball climbs toward it.
   const OUT = s.rim - BALL, near = s.wait || s.placing ? 0 : clamp((s.rim + 190 - s.ball.y) / 190, 0, 1) * (s.ball.vy < 0 ? 1 : .4);
   g.setLineDash([4, 8]); g.strokeStyle = near > .45 ? "#ff6a50" : "#ffffff"; g.globalAlpha = .22 + near * .75; g.lineWidth = 2 + near * 2; g.beginPath(); g.moveTo(L + 12, OUT); g.lineTo(R - 12, OUT); g.stroke(); g.setLineDash([]);
-  if (near > .5) glow(g, s.ball.x, OUT, 80 * near, "#ff5030", near * .5);
   g.restore();
 }
 // The old jar, in pieces. It goes by the real clock, so it keeps falling behind the cards.
 function shards(g, s) {
   const age = s.real - s.shatter; if (!(age < .9)) return;
-  g.globalAlpha = 1 - age / .9;
+  g.globalAlpha = .55 * (1 - age / .9);
   for (let i = 0; i < 30; i++) {
     const side = i % 2 ? R : L, y = s.rim + 20 + (i * 67) % 390, vx = (side === L ? -1 : 1) * (20 + i * 29 % 110) + (i % 5 - 2) * 40, x = side + vx * age, py = y - (60 + i * 17 % 130) * age + 620 * age * age, a = age * (3 + i % 5) * (i % 2 ? 1 : -1), q = 10 + i % 4 * 6;
     g.beginPath(); g.moveTo(x + Math.cos(a) * q, py + Math.sin(a) * q); g.lineTo(x + Math.cos(a + 2.3) * q * .7, py + Math.sin(a + 2.3) * q * .7); g.lineTo(x + Math.cos(a + 4) * q * .5, py + Math.sin(a + 4) * q * .5); g.closePath(); g.fillStyle = "#d8ecff90"; g.fill(); g.strokeStyle = "#ffffff"; g.lineWidth = 1.2; g.stroke();
@@ -819,7 +814,7 @@ function shards(g, s) {
 // Where it will go. The bright road is what happens if the finger stays as it is; the faint
 // one is the other choice. A number is what that strike adds, a drop is what a pour would
 // bank, a cross means it leaves the jar there.
-function paths(g, s) {
+function paths(g, s, warned) {
   const OUT = s.rim - BALL;
   const walk = (heavy, hits) => {
     const b = { ...s.ball }, dots = [], marks = []; let out = false;
@@ -831,19 +826,19 @@ function paths(g, s) {
     }
     return { dots, marks, out };
   };
-  for (const heavy of [!s.heavy, s.heavy]) {
-    const mine = heavy === s.heavy, { dots, marks, out } = walk(heavy, mine ? heavy ? 1 : 3 : 1), c = heavy ? "#b9d4ff" : "#ffc090";
-    for (let i = 1; i < dots.length; i++) { const [x, y, n] = dots[i]; g.globalAlpha = mine ? [.95, .55, .3][n] ?? .3 : .42; disc(g, x, y, mine ? [4, 3, 2.3][n] ?? 2 : 2.2, c); }
-    for (let i = 0; i < marks.length; i++) { const h = marks[i]; g.globalAlpha = mine ? 1 - i * .28 : .5; ring(g, h.x, h.y, mine ? 9 : 7, c, mine ? 2.5 : 1.8); }
+  for (const heavy of warned ? [s.heavy] : [!s.heavy, s.heavy]) {
+    const mine = heavy === s.heavy, { dots, marks, out } = walk(heavy, mine ? heavy ? 1 : 3 : 1), c = heavy ? "#9ab8e8" : "#e89870";
+    for (let i = 1; i < dots.length; i++) { const [x, y, n] = dots[i]; g.globalAlpha = mine ? [.75, .4, .2][n] ?? .2 : .25; disc(g, x, y, mine ? [3.2, 2.4, 2][n] ?? 2 : 1.8, c); }
+    for (let i = 0; i < marks.length; i++) { const h = marks[i]; g.globalAlpha = mine ? .7 - i * .22 : .3; ring(g, h.x, h.y, mine ? 9 : 7, c, mine ? 2.5 : 1.8); }
     g.globalAlpha = 1;
     const h = marks[0];
     // The next piece it will light stands out before it gets there.
-    if (mine && !heavy && h && h.what >= 0 && !s.lit[h.what]) { const [x, y] = SOCKETS[h.what]; ring(g, x, y, PR + 5, "#07020490", 7); ring(g, x, y, PR + 5, "#ffffff", 2.5); }
+    if (mine && !warned && !heavy && h && h.what >= 0 && !s.lit[h.what]) { const [x, y] = SOCKETS[h.what]; ring(g, x, y, PR + 5, "#07020490", 7); ring(g, x, y, PR + 5, "#ffffff", 2.5); }
     // Where the first lead hit would pour the gold: a fat bright drop if that fills the jar.
-    if (h && heavy && s.pot > 0 && s.pours > 0) {
+    if (!warned && h && heavy && s.pot > 0 && s.pours > 0) {
       const q = pourOf(s, h.what, h.v), lost = s.law === "dregs" && q.pot < s.goal / 4, fills = !lost && q.pot >= s.goal - s.got;
-      g.save(); g.translate(h.x, h.y - 8); if (fills) { const k = 1.7 + .25 * Math.sin(s.real * 14); g.scale(k, k); glow(g, 0, 0, 26, "#ffe27a", .8); }
-      g.globalAlpha = mine ? 1 : .85; drop(g, 0, 0, lost ? "#8a94a8" : fills ? "#ffffff" : "#ffd45e"); g.restore(); g.globalAlpha = 1;
+      g.save(); g.translate(h.x, h.y - 8); if (fills) { const k = 1.45 + .5 * beatOf(s, 14); g.scale(k, k); glow(g, 0, 0, 26, "#ffe27a", .8); }
+      g.globalAlpha = mine ? 1 : .45; drop(g, 0, 0, lost ? "#8a94a8" : fills ? "#ffffff" : "#ffd45e"); g.restore(); g.globalAlpha = 1;
     }
     if (out) { const [x] = dots.at(-1); g.globalAlpha = mine ? 1 : .45; for (const [w, col] of mine ? [[9, "#2a0806"], [5, "#ff4a34"]] : [[2.5, "#ff4a34"]]) { line(g, [{ x: x - 9, y: OUT - 9 }, { x: x + 9, y: OUT + 9 }], col, w); line(g, [{ x: x + 9, y: OUT - 9 }, { x: x - 9, y: OUT + 9 }], col, w); } }
     g.globalAlpha = 1;
