@@ -1,482 +1,767 @@
-// The pond is a sheet of paper floating in the night. Take hold of it anywhere and put that
-// spot somewhere else: it folds along the line half way between, and whatever was lifted
-// comes down mirrored on the far side. A frog that meets a firefly eats it. A frog that
-// meets a wasp is stung. Three mouthfuls in one fold wake the great carp under the sheet,
-// which leaps out and swallows every wasp, then sleeps a while before it can again. Then the sheet springs flat, and all drifts on.
+// The pond is a sheet of paper. Take hold of it anywhere and put that spot somewhere else: it
+// folds along the line half way between, and whatever was lifted lands mirrored on the far side
+// and stays there. What touches, meets. Then the world takes one beat: the wasps fly the way
+// their arrows said, and what was due arrives. Then it is still until you fold again.
 import { Math } from "../kit/maths.mjs";
 import { TAU, clamp, mix, tenth } from "../kit/run.mjs";
-import { disc, glow, line, ring, sky, eyes } from "../kit/ink.mjs";
+import { deal, offer } from "../kit/journey.mjs";
+import { box, disc, glow, line, ring, text, eyes } from "../kit/ink.mjs";
 
-const L = 8, R = 392, T = 96, B = 752, CUT = 26;
-const SHEET = [[L + CUT, T], [R - CUT, T], [R, T + CUT], [R, B - CUT], [R - CUT, B], [L + CUT, B], [L, B - CUT], [L, T + CUT]];
-const NAP = 1.1, LEAP = 1.35, REST = 14, EAT = 27, STING = 25, CLASH = 26, SHORT = 34, SLAP = .09, HOLD = .16, OPEN = .2;
-const GARDEN = [[26, 150, 21, 2], [52, 132, 11, 4], [372, 414, 13, 1], [380, 444, 20, 3.6], [30, 718, 15, 5], [62, 736, 20, .6], [356, 726, 12, 2.4], [20, 396, 10, .3], [240, 116, 9, 3]];
-const POND = { x0: 40, x1: 360, y0: 134, y1: 712 };
+export const L = 10, R = 390, T = 140, B = 750;
+const SHORT = 30, FLAP = .26, BEAT = .34, LEAP = 1.3, MID = (T + B) / 2;
+export const REACH = { meal: 30, sting: 28, pair: 30, frogs: 28, stone: 34, big: 12 };
+export const STAGES = [
+  { goal: 8, folds: 7, lights: 3, wasps: 0, most: 0, every: 0 },
+  { goal: 20, folds: 8, lights: 4, wasps: 1, most: 2, every: 4 },
+  { goal: 30, folds: 8, lights: 4, wasps: 1, most: 2, every: 4, law: "heron" },
+  { goal: 44, folds: 8, lights: 4, wasps: 2, most: 3, every: 3 },
+  { goal: 60, folds: 8, lights: 4, wasps: 2, most: 4, every: 3 },
+  { goal: 64, folds: 9, lights: 5, wasps: 2, most: 4, every: 3, law: "stiff" },
+  { goal: 96, folds: 9, lights: 5, wasps: 3, most: 6, every: 2 },
+  { goal: 84, folds: 10, lights: 5, wasps: 1, most: 4, every: 3, law: "queen" },
+];
+export const LAWS = {
+  heron: ["The heron", "Every second fold it takes all in the marked ring."],
+  stiff: ["Stiff paper", "Only the smaller part of the sheet will lift."],
+  queen: ["The wasp queen", "Fold her off the paper into the water. Twice."],
+};
+export const PIECES = [
+  { id: "lantern", name: "Lantern", line: "Joined fireflies pay more: 2 pays 6, 3 pays 13.", tint: "#ffd75e" },
+  { id: "chorus", name: "Chorus", line: "Every catch after the first in one fold: +5 light.", tint: "#ff8fb0" },
+  { id: "stones", name: "Stones", line: "Two stones on each pond. A wasp crushed on one pays 6.", tint: "#b9c3d8" },
+  { id: "hot", name: "Burning crease", line: "Wasps the crease runs through burn, and pay 5.", tint: "#ff8a4a" },
+  { id: "trout", name: "Trout", line: "A wasp you drop in the water is worth 6 light.", tint: "#7fd8ff" },
+  { id: "still", name: "Held breath", line: "After a fold with no catch, the next catch pays +4.", tint: "#c9b6ff" },
+  { id: "carp", name: "The carp", line: "3 catches in one fold: double light, no wasps left.", tint: "#ff9a55" },
+  { id: "nest", name: "Nest", line: "An extra firefly every second fold. Wasps come sooner.", tint: "#d8ff5c" },
+  { id: "spawn", name: "Fourth frog", line: "A fourth frog on every pond. Each catch pays +1.", tint: "#6fe05c" },
+  { id: "hop", name: "Hopping", line: "After each fold, frogs hop at the nearest firefly. Catches pay +2.", tint: "#9dff9a" },
+  { id: "dew", name: "Dew", line: "A firefly left 3 folds grows by one.", tint: "#9ff5e8" },
+  { id: "glutton", name: "Glutton", line: "A frog that eats twice grows huge: it eats wasps, and +2 a catch.", tint: "#b4e04a" },
+];
+const SLOTS = 3;
+export const LADDER = [
+  "Wasps fly much further each beat.",
+  "A firefly left alone for five folds goes out.",
+  "The heron hunts every pond.",
+  "A stung frog misses the next pond too.",
+  "Paper remembers: no fold may run the same way as the last.",
+  "Fireflies drift along their arrows each beat.",
+];
 
-// The crease lies half way between where the sheet was taken and where it was put.
-function crease(f) {
-  const dx = f.bx - f.ax, dy = f.by - f.ay, len = Math.hypot(dx, dy) || 1;
-  return { mx: (f.ax + f.bx) / 2, my: (f.ay + f.by) / 2, nx: dx / len, ny: dy / len, len };
-}
-const side = (c, p) => (p.x - c.mx) * c.nx + (p.y - c.my) * c.ny;
-// turn goes from 0 (flat) to 1 (folded right over).
-function over(c, p, turn = 1) { const d = side(c, p), k = (1 - Math.cos(turn * Math.PI)) * d; return { x: p.x - k * c.nx, y: p.y - k * c.ny }; }
+/* The rules of one fold. Pure: a board and a crease in, the next board and what happened out.
+   The game, the preview under the thumb and every simulated player call this one. */
 
-// Who would meet if the sheet came down now. Only things on opposite sides can touch.
-function meetings(s, c, slack = 0) {
-  const list = [], try_ = (a, b, reach, kind) => {
-    const da = side(c, a), db = side(c, b); if (da * db >= 0) return;
-    const m = over(c, a), gap = Math.hypot(m.x - b.x, m.y - b.y); if (gap > reach + slack) return;
-    const stay = da > 0 ? a : b, lifted = da > 0 ? b : a;
-    list.push({ kind, a, b, stay, lifted, gap });
-  };
-  for (const frog of s.frogs) {
-    // A frog that has just eaten is asleep, and takes nothing more until it wakes.
-    if (frog.full <= 0) for (const q of s.flies) if (s.t >= q.born) try_(frog, q, EAT, "meal");
-    for (const w of s.wasps) if (s.t >= w.born) try_(frog, w, STING, "sting");
-  }
-  for (let i = 0; i < s.wasps.length; i++) for (let j = i + 1; j < s.wasps.length; j++) if (s.t >= s.wasps[i].born && s.t >= s.wasps[j].born) try_(s.wasps[i], s.wasps[j], CLASH, "clash");
-  return list;
+export function crease(ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
+  return { mx: (ax + bx) / 2, my: (ay + by) / 2, nx: dx / len, ny: dy / len, len };
 }
-const hungerOf = list => { const seen = new Set(); let n = 0; for (const m of list) if (m.kind === "meal" && !seen.has(m.b.id)) { seen.add(m.b.id); n += m.b.gold ? 2 : 1; } return n; };
-
-// Room to appear: away from frogs' mouths and from each other's stings.
-function place(s, far) {
-  let best = null;
-  for (let i = 0; i < 8; i++) {
-    const p = { x: s.r.in(POND.x0, POND.x1), y: s.r.in(POND.y0 + 20, POND.y1) };
-    const d = Math.min(999, ...far.map(q => Math.hypot(q.x - p.x, q.y - p.y)));
-    if (!best || d > best.d) best = { ...p, d }; if (d > 84) break;
-  }
-  return best;
-}
-function fly(s, at, wait = 0) {
-  let p = at;
-  // Fireflies like company: half of them come out beside one already there.
-  if (!p && s.flies.length && s.r() < .45) { const q = s.r.pick(s.flies), a = s.r() * TAU; p = { x: clamp(q.x + Math.cos(a) * 34, POND.x0, POND.x1), y: clamp(q.y + Math.sin(a) * 34, POND.y0, POND.y1) }; }
-  p ??= place(s, [...s.frogs, ...s.flies]);
-  const gold = !at && s.t > 16 && s.t - s.gilt > 17 && s.r() < .3; if (gold) s.gilt = s.t;
-  s.flies.push({ id: s.ids++, x: tenth(p.x), y: tenth(p.y), a: s.r() * TAU, v: gold ? 25 : s.r.in(8, 16), gold, born: s.t + wait, seed: s.r() * 9 });
-}
-function wasp(s) {
-  const p = place(s, [...s.frogs, ...s.wasps]);
-  s.wasps.push({ id: s.ids++, x: tenth(p.x), y: tenth(p.y), vx: 0, vy: 0, born: s.t + 1.1, seed: s.r() * 9 });
-  s.emit("buzzin", { x: p.x, y: p.y });
-}
-// A school of three arrives together. A mouth set down in the middle of them takes all three;
-// one aimed at any single firefly takes only that one.
-function school(s) {
-  const p = place(s, [...s.frogs, ...s.flies]), a = s.r() * TAU, turn = s.r() * TAU, v = s.r.in(9, 13), seed = s.r() * 9;
-  for (let n = 0; n < 3; n++) s.flies.push({ id: s.ids++, x: tenth(clamp(p.x + Math.cos(turn + n * TAU / 3) * 21, POND.x0, POND.x1)), y: tenth(clamp(p.y + Math.sin(turn + n * TAU / 3) * 21, POND.y0, POND.y1)), a, v, gold: false, born: s.t + n * .12, seed: seed + n * .06 });
-  s.emit("school", { x: p.x, y: p.y });
-}
-const frog = (s, x, y) => s.frogs.push({ id: s.ids++, x, y, tx: x, ty: y, from: null, hop: 0, next: s.t + s.r.in(5, 9), full: 0, dazed: 0, born: s.t });
-
-function drift(s, dt) {
-  const speed = 1 + Math.min(1.1, s.t / 100);
-  for (const q of s.flies) {
-    q.a += Math.sin(s.t * .9 + q.seed * 7) * dt * 1.3;
-    let vx = Math.cos(q.a) * q.v * speed, vy = Math.sin(q.a) * q.v * speed;
-    for (const o of s.flies) if (o !== q) { const dx = o.x - q.x, dy = o.y - q.y, d = Math.hypot(dx, dy); if (d < 19 && d > 0) { vx -= dx / d * 9; vy -= dy / d * 9; } }
-    q.x += vx * dt; q.y += vy * dt;
-    if (q.x < POND.x0 || q.x > POND.x1) { q.a = Math.PI - q.a; q.x = clamp(q.x, POND.x0, POND.x1); }
-    if (q.y < POND.y0 || q.y > POND.y1) { q.a = -q.a; q.y = clamp(q.y, POND.y0, POND.y1); }
-  }
-  // A wasp goes where the fireflies are, which is where you want to fold.
-  for (const w of s.wasps) {
-    if (s.t < w.born) continue;
-    let near = null; for (const q of s.flies) { const d = Math.hypot(q.x - w.x, q.y - w.y); if (d > 30 && (!near || d < near.d)) near = { q, d }; }
-    let ax = Math.sin(s.t * 1.3 + w.seed * 5) * 26, ay = Math.cos(s.t * 1.7 + w.seed * 3) * 26;
-    if (near) { ax += (near.q.x - w.x) / near.d * 20 * speed; ay += (near.q.y - w.y) / near.d * 20 * speed; }
-    for (const o of s.wasps) if (o !== w) { const d = Math.hypot(o.x - w.x, o.y - w.y); if (d < 70 && d > 0) { ax -= (o.x - w.x) / d * 30; ay -= (o.y - w.y) / d * 30; } }
-    const e = 1 - Math.exp(-1.5 * dt); w.vx += (ax - w.vx) * e; w.vy += (ay - w.vy) * e;
-    w.x = clamp(w.x + w.vx * dt, POND.x0, POND.x1); w.y = clamp(w.y + w.vy * dt, POND.y0, POND.y1);
-  }
-  for (const f of s.frogs) {
-    f.full = Math.max(0, f.full - dt); f.dazed = Math.max(0, f.dazed - dt);
-    if (f.from) { f.hop += dt / .42; const t = Math.min(1, f.hop); f.x = mix(f.from.x, f.tx, t); f.y = mix(f.from.y, f.ty, t); if (t >= 1) { f.from = null; s.emit("plop", { x: f.x, y: f.y }); } }
-    else if (s.t > f.next && s.fold?.phase !== "slap") { const a = s.r() * TAU, far = s.r.in(50, 110); f.from = { x: f.x, y: f.y }; f.tx = clamp(f.x + Math.cos(a) * far, 56, 344); f.ty = clamp(f.y + Math.sin(a) * far, 170, 680); f.hop = 0; f.next = s.t + s.r.in(6, 11); s.emit("hop", { x: f.x, y: f.y }); }
-  }
-}
-
-function land(s) {
-  const f = s.fold, c = crease(f), list = meetings(s, c);
-  f.phase = "hold"; f.t = 0; s.folds++;
-  const eaten = new Set(), gone = new Set(), stung = new Set(); let n = 0, at = [];
-  for (const m of list) {
-    if (m.kind === "meal" && !eaten.has(m.b.id)) { eaten.add(m.b.id); const worth = m.b.gold ? 2 : 1; n += worth; m.a.full = NAP; at.push({ x: m.stay.x, y: m.stay.y }); s.emit("meal", { x: m.stay.x, y: m.stay.y, i: n, gold: m.b.gold }); }
-    if (m.kind === "clash" && !gone.has(m.a.id) && !gone.has(m.b.id)) { gone.add(m.a.id); gone.add(m.b.id); s.score += 10; s.emit("clash", { x: m.stay.x, y: m.stay.y }); }
-  }
-  for (const m of list) if (m.kind === "sting" && !gone.has(m.b.id) && !stung.size) { gone.add(m.b.id); stung.add(m.a.id); m.a.dazed = 1.6; s.hearts--; s.stop = .14; s.emit("sting", { x: m.stay.x, y: m.stay.y }); }
-  s.flies = s.flies.filter(q => !eaten.has(q.id)); s.wasps = s.wasps.filter(w => !gone.has(w.id));
-  for (const m of list) if (m.kind === "meal" && eaten.has(m.b.id)) s.tongues.push({ x: Math.round(m.stay.x), y: Math.round(m.stay.y), tx: Math.round(over(c, m.lifted).x), ty: Math.round(over(c, m.lifted).y), t: s.t });
-  s.tongues = s.tongues.slice(-6);
-  const x = at.reduce((t, p) => t + p.x, 0) / (at.length || 1), y = at.reduce((t, p) => t + p.y, 0) / (at.length || 1);
-  if (n) {
-    let woke = false;
-    const gain = 10 * n * n; s.score += gain; s.meals += n; s.best = Math.max(s.best, n); s.meter = Math.min(1, s.meter + s.k.meal * n * (n + 1) / 2);
-    if (n > 1) { s.stop = Math.max(s.stop, .05 + .035 * n); s.glory = 1; }
-    if (n >= 3 && s.rest <= 0) { woke = true; s.rest = REST; s.carp = { t: 0, x: Math.round(clamp(x, 60, 340)), y: Math.round(clamp(y, 250, 650)), n, dir: x > 200 ? -1 : 1, prey: [] }; s.stop = .3; s.leaps++; }
-    s.emit("feast", { x, y, n, gain, woke });
-  } else if (!gone.size) { s.meter = Math.max(0, s.meter - s.k.waste * clamp((s.t - 8) / 30, .15, 1)); s.emit("empty", { x: c.mx, y: c.my }); }
-  s.emit("slap", { x: clamp(c.mx, 20, 380), y: clamp(c.my, 110, 740), n, nx: c.nx, ny: c.ny });
-  if (s.hearts <= 0) s.end("The third sting was one too many.");
-}
-
-/* What follows only draws. */
-
-function cut(c, keep) {
+export const side = (c, p) => (p.x - c.mx) * c.nx + (p.y - c.my) * c.ny;
+export function over(c, p, turn = 1) { const d = side(c, p), k = (1 - Math.cos(turn * Math.PI)) * d; return { x: p.x - k * c.nx, y: p.y - k * c.ny }; }
+const SHEET = [{ x: L, y: T }, { x: R, y: T }, { x: R, y: B }, { x: L, y: B }];
+export function cut(c, keep) {
   const out = [];
-  for (let i = 0; i < SHEET.length; i++) {
-    const [ax, ay] = SHEET[i], [bx, by] = SHEET[(i + 1) % SHEET.length];
-    const da = ((ax - c.mx) * c.nx + (ay - c.my) * c.ny) * keep, db = ((bx - c.mx) * c.nx + (by - c.my) * c.ny) * keep;
-    if (da >= 0) out.push({ x: ax, y: ay });
-    if (da >= 0 !== db >= 0) { const t = da / (da - db); out.push({ x: ax + (bx - ax) * t, y: ay + (by - ay) * t }); }
+  for (let i = 0; i < 4; i++) {
+    const a = SHEET[i], b = SHEET[(i + 1) % 4], da = side(c, a) * keep, db = side(c, b) * keep;
+    if (da >= 0) out.push({ x: a.x, y: a.y });
+    if (da >= 0 !== db >= 0) { const t = da / (da - db); out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }); }
   }
   return out;
 }
-function path(g, pts) { g.beginPath(); pts.forEach((p, i) => g[i ? "lineTo" : "moveTo"](p.x, p.y)); g.closePath(); }
-const oval = (g, x, y, rx, ry, a, fill) => { g.beginPath(); g.ellipse(x, y, rx, ry, a, 0, TAU); g.fillStyle = fill; g.fill(); };
+const area = pts => Math.abs(pts.reduce((t, p, i) => { const q = pts[(i + 1) % pts.length]; return t + p.x * q.y - q.x * p.y; }, 0)) / 2;
 
-// Things that never move are painted once and laid down like stickers: a phone has better
-// uses for its time than the same gradient sixty times a second.
+// Why this crease cannot be made, or nothing.
+export function refused(b, c) {
+  if (b.law === "stiff" && area(cut(c, -1)) > area(cut(c, 1)) * 1.04) return "Too stiff: lift the smaller part";
+  if (b.lv > 4 && b.last && Math.abs(c.nx * b.last.ny - c.ny * b.last.nx) < .26) return "The paper remembers that fold";
+  return "";
+}
+const has = (b, id) => b.pieces.includes(id);
+export const worthOf = (b, n) => n * n + (has(b, "lantern") && n > 1 ? 2 * (n - 1) : 0);
+const near = (a, p, r) => { const dx = a.x - p.x, dy = a.y - p.y; return dx * dx + dy * dy <= r * r; };
+const mealReach = (b, f) => REACH.meal + (f.n > 1 ? REACH.big : 0);
+const stingReach = f => REACH.sting + (f.n > 1 ? REACH.big : 0);
+export const waspStep = b => b.lv > 0 ? 104 : 80;
+
+// Everything that is touching, meets. `by` says what brought them together.
+function touch(b, out) {
+  const th = b.th, gone = x => x.gone = true, live = k => th.filter(q => q.k === k && !q.gone);
+  for (const st of live("stone")) for (const q of th) if (!q.gone && (q.k === "wasp" || q.k === "light") && near(st, q, REACH.stone)) { gone(q); out.ev.push({ kind: "crush", what: q.k, x: st.x, y: st.y }); if (q.k === "wasp") { out.kills++; out.bonus += 6; } }
+  const wasps = live("wasp");
+  for (let i = 0; i < wasps.length; i++) for (let j = i + 1; j < wasps.length; j++) { const a = wasps[i], c = wasps[j]; if (a.gone || c.gone || !near(a, c, REACH.pair)) continue; gone(a); gone(c); out.kills += 2; out.ev.push({ kind: "fight", x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 }); }
+  for (const f of live("frog")) for (const q of th) {
+    if (f.gone || q.gone || (q.k !== "wasp" && q.k !== "queen") || !near(f, q, stingReach(f))) continue;
+    if (f.n > 1 && q.k === "wasp") { gone(q); out.kills++; out.meals.push({ x: f.x, y: f.y, v: 2, wasp: true }); }
+    else { gone(f); out.stung++; out.ev.push({ kind: "sting", x: f.x, y: f.y }); }
+  }
+  const frogs = live("frog");
+  for (let i = 0; i < frogs.length; i++) for (let j = i + 1; j < frogs.length; j++) { const a = frogs[i], c = frogs[j]; if (a.gone || c.gone || !near(a, c, REACH.frogs)) continue; gone(c); a.n = Math.min(3, a.n + c.n); out.ev.push({ kind: "bull", x: a.x, y: a.y }); }
+  const lights = live("light");
+  for (let i = 0; i < lights.length; i++) for (let j = i + 1; j < lights.length; j++) { const a = lights[i], c = lights[j]; if (a.gone || c.gone || !near(a, c, REACH.pair)) continue; gone(c); a.n = Math.min(9, a.n + c.n); a.age = 0; out.ev.push({ kind: "join", x: a.x, y: a.y, n: a.n }); }
+  for (const q of live("light")) {
+    let by = null, d = 0; for (const f of th) if (f.k === "frog" && !f.gone && near(f, q, mealReach(b, f))) { const e = Math.hypot(f.x - q.x, f.y - q.y); if (!by || e < d) { by = f; d = e; } }
+    if (!by) continue; gone(q); by.fed = (by.fed || 0) + 1;
+    out.meals.push({ x: by.x, y: by.y, fx: q.x, fy: q.y, v: worthOf(b, q.n) + (has(b, "glutton") && by.n > 1 ? 2 : 0) + (has(b, "spawn") ? 1 : 0), n: q.n });
+    if (has(b, "glutton") && by.fed >= 2 && by.n < 2) { by.n = 2; out.ev.push({ kind: "bull", x: by.x, y: by.y }); }
+  }
+  for (const q of live("light")) for (const w of th) if (!q.gone && !w.gone && (w.k === "wasp" || w.k === "queen") && near(w, q, REACH.sting)) { gone(q); out.ev.push({ kind: "robbed", x: q.x, y: q.y }); }
+}
+
+// Where a wasp means to go: the nearest firefly, or frog small enough to sting.
+export function aim(b, w, step = waspStep(b)) {
+  let best = null, d = 1e9;
+  for (const q of b.th) if (!q.gone && (q.k === "light" || (q.k === "frog" && q.n < 2))) { const e = Math.hypot(q.x - w.x, q.y - w.y); if (e < d) { d = e; best = q; } }
+  if (!best) return { x: w.x, y: w.y };
+  const far = Math.min(d, w.k === "queen" ? step * .6 : step) / (d || 1);
+  return { x: tenth(w.x + (best.x - w.x) * far), y: tenth(w.y + (best.y - w.y) * far) };
+}
+const drifted = q => ({ x: tenth(clamp(q.x + Math.cos(q.a) * 30, L + 16, R - 16)), y: tenth(clamp(q.y + Math.sin(q.a) * 30, T + 16, B - 16)) });
+
+export function beat(b, c) {
+  const th = b.th.map(q => ({ ...q })), next = { ...b, th, coming: b.coming, folds: b.folds + 1, last: c && { nx: c.nx, ny: c.ny }, heron: b.heron && { ...b.heron } };
+  const out = { b: next, ev: [], meals: [], kills: 0, stung: 0, drowned: 0, gain: 0, bonus: 0, carp: false, held: false, steps: [] };
+  // The fold. What was lifted lands mirrored, and stays.
+  if (c) for (const q of th) {
+    if (q.k === "stone") continue;
+    const d = side(c, q);
+    if (has(b, "hot") && q.k === "wasp" && Math.abs(d) < 30) { q.gone = true; out.ev.push({ kind: "burn", what: q.k, x: q.x, y: q.y }); out.kills++; out.bonus += 5; continue; }
+    if (d >= 0) continue;
+    q.x = tenth(q.x - 2 * d * c.nx); q.y = tenth(q.y - 2 * d * c.ny); q.age = 0;
+    if (q.x >= L && q.x <= R && q.y >= T && q.y <= B) continue;
+    out.ev.push({ kind: "splash", what: q.k, x: clamp(q.x, L, R), y: clamp(q.y, T, B) });
+    // A frog swims back to the edge. Everything else is gone.
+    if (q.k === "frog") { q.x = clamp(q.x, L + 22, R - 22); q.y = clamp(q.y, T + 22, B - 22); continue; }
+    if (q.k === "queen" && q.n > 1) { q.n--; q.x = 200; q.y = MID; out.ev.push({ kind: "rise", x: q.x, y: q.y }); continue; }
+    q.gone = true; out.drowned++;
+    if (q.k !== "light") { out.kills++; if (has(b, "trout")) out.bonus += 6; }
+  }
+  touch(next, out);
+  {
+    if (has(b, "hop")) for (const f of th) if (f.k === "frog" && !f.gone) { let best = null, d = 1e9; for (const q of th) if (q.k === "light" && !q.gone) { const e = Math.hypot(q.x - f.x, q.y - f.y); if (e < d) { d = e; best = q; } } if (!best) continue; const far = Math.min(d, 34) / (d || 1); const to = { x: tenth(f.x + (best.x - f.x) * far), y: tenth(f.y + (best.y - f.y) * far) }; out.steps.push({ id: f.id, k: f.k, x: f.x, y: f.y, tx: to.x, ty: to.y }); f.x = to.x; f.y = to.y; }
+    // The wasps all fly at once, the way they would have been drawn.
+    const to = th.map(w => (w.k === "wasp" || w.k === "queen") && !w.gone ? aim(next, w) : null);
+    th.forEach((w, i) => { if (to[i]) { out.steps.push({ id: w.id, k: w.k, x: w.x, y: w.y, tx: to[i].x, ty: to[i].y }); w.x = to[i].x; w.y = to[i].y; } });
+    if (b.lv > 5) for (const q of th) if (q.k === "light" && !q.gone) { const p = drifted(q); out.steps.push({ id: q.id, k: q.k, x: q.x, y: q.y, tx: p.x, ty: p.y }); q.x = p.x; q.y = p.y; }
+    touch(next, out);
+  }
+  // What was promised arrives, even into an open mouth.
+  for (const q of b.coming) th.push({ ...q, age: 0 });
+  next.coming = [];
+  touch(next, out);
+  const h = next.heron;
+  if (h && --h.in <= 0) {
+    out.ev.push({ kind: "heron", x: h.x, y: h.y });
+    for (const q of th) if (!q.gone && q.k !== "stone" && q.k !== "queen" && near(h, q, h.r)) { q.gone = true; out.ev.push({ kind: "taken", what: q.k, x: q.x, y: q.y }); if (q.k === "frog") out.stung++; if (q.k === "wasp") out.kills++; }
+    h.struck = true;
+  }
+  for (const q of th) if (q.k === "light" && !q.gone) {
+    q.age = (q.age || 0) + 1;
+    if (has(b, "dew") && q.age >= 3) { q.age = 0; q.n = Math.min(9, q.n + 1); out.ev.push({ kind: "grow", x: q.x, y: q.y }); }
+    else if (b.lv > 1 && q.age >= 5) { q.gone = true; out.ev.push({ kind: "fade", x: q.x, y: q.y }); }
+  }
+  next.th = th.filter(q => !q.gone);
+  const m = out.meals.length;
+  out.gain = out.meals.reduce((t, q) => t + q.v, 0) * m + (has(b, "chorus") && m > 1 ? 5 * (m - 1) : 0);
+  out.held = has(b, "still") && b.calm && m > 0; if (out.held) out.gain += 4;
+  next.calm = m === 0; out.gain += out.bonus + (has(b, "hop") ? 2 * m : 0);
+  if (has(b, "carp") && m >= 3) { out.carp = true; out.gain *= 2; next.th = next.th.filter(q => q.k !== "wasp"); }
+  next.got = b.got + out.gain;
+  next.queen = next.th.some(q => q.k === "queen");
+  return out;
+}
+export const cleared = b => b.got >= b.goal && !b.queen;
+export const boardOf = s => ({ th: s.th, coming: s.coming, pieces: s.pieces, law: s.law, lv: s.level, folds: s.folds, last: s.last, heron: s.heron, got: s.got, goal: s.goal, queen: s.queen, calm: s.calm });
+
+/* Laying out a pond, and what arrives next. Chance is always drawn before it is faced. */
+
+function spot(s, away, gap, y0 = T + 34, y1 = B - 34) {
+  let best = null;
+  for (let i = 0; i < 14; i++) {
+    const p = { x: tenth(s.r.in(L + 30, R - 30)), y: tenth(s.r.in(y0, y1)) };
+    let d = 999; for (const q of away) d = Math.min(d, Math.hypot(q.x - p.x, q.y - p.y) - (q.k === "frog" ? 0 : gap / 3));
+    if (!best || d > best.d) best = { ...p, d }; if (d > gap) break;
+  }
+  return { x: best.x, y: best.y };
+}
+const thing = (s, k, p, more) => ({ id: s.ids++, k, x: p.x, y: p.y, n: 1, a: tenth(s.r() * TAU), ...more });
+export function promise(s) {
+  const st = STAGES[s.stage], count = k => s.th.filter(q => q.k === k).length + s.coming.filter(q => q.k === k).length;
+  const nest = s.pieces.includes("nest");
+  for (let i = count("light"), n = 0; i < 6 && n < (nest && s.folds % 2 === 0 ? 2 : 1); i++, n++) {
+    // Fireflies like company: some come out close to one that is already there.
+    const mates = s.th.filter(q => q.k === "light");
+    let p = spot(s, [...s.th, ...s.coming], 84);
+    if (mates.length && s.r() < .35) { const q = s.r.pick(mates), a = s.r() * TAU; p = { x: tenth(clamp(q.x + Math.cos(a) * 62, L + 30, R - 30)), y: tenth(clamp(q.y + Math.sin(a) * 62, T + 34, B - 34)) }; }
+    s.coming.push(thing(s, "light", p));
+  }
+  const every = st.every && st.every - (nest ? 1 : 0);
+  if (every && (s.folds + 1) % every === 0 && count("wasp") < st.most) s.coming.push(thing(s, "wasp", spot(s, s.th.filter(q => q.k === "frog"), 190)));
+  if (s.law === "queen" && s.queen && (s.folds + 1) % 3 === 0 && count("wasp") < st.most) { const q = s.th.find(x => x.k === "queen"); s.coming.push(thing(s, "wasp", { x: clamp(q.x + 44, L + 20, R - 20), y: q.y })); }
+}
+function mark(s) {
+  const frogs = s.th.filter(q => q.k === "frog"), some = s.th.filter(q => q.k === "frog" || q.k === "light"), q = some.length ? s.r.pick(some) : frogs[0] ?? { x: 200, y: MID };
+  s.heron = { x: tenth(clamp(q.x + s.r.in(-30, 30), L + 50, R - 50)), y: tenth(clamp(q.y + s.r.in(-30, 30), T + 50, B - 50)), r: 80, in: 2 };
+}
+export function layout(s, stage) {
+  const st = STAGES[stage], down = s.level > 3 ? s.sore : 0;
+  Object.assign(s, { stage, th: [], coming: [], folds: 0, most: st.folds, goal: st.goal, got: 0, last: null, calm: false, law: st.law ?? "", heron: null, queen: false, sore: 0, phase: "still", pt: 0, view: null, lost: "" });
+  if (s.pieces.includes("stones")) for (let i = 0; i < 2; i++) s.th.push(thing(s, "stone", spot(s, s.th, 150, T + 120, B - 120)));
+  if (stage === 0) {
+    // The first pond teaches: one easy catch, then two at once for whoever looks.
+    for (const [x, y] of [[118, 610], [286, 330], [110, 300]]) s.th.push(thing(s, "frog", { x, y }));
+    for (const [x, y] of [[282, 600], [190, 430], [318, 190]]) s.th.push(thing(s, "light", { x, y }));
+  } else {
+    for (let i = 0; i < Math.max(2, 3 + (s.pieces.includes("spawn") ? 1 : 0) - down); i++) s.th.push(thing(s, "frog", spot(s, s.th, 120, T + 70, B - 70)));
+    for (let i = 0; i < st.lights; i++) s.th.push(thing(s, "light", spot(s, s.th, 90)));
+    for (let i = 0; i < st.wasps; i++) s.th.push(thing(s, "wasp", spot(s, s.th.filter(q => q.k === "frog"), 210)));
+    if (s.law === "queen") { s.th.push(thing(s, "queen", spot(s, s.th.filter(q => q.k === "frog"), 220), { n: 2 })); s.queen = true; }
+  }
+  if (s.law === "heron" || (s.level > 2 && stage > 0)) mark(s);
+  promise(s);
+}
+export const nextLaw = (s, stage) => STAGES[stage].law ?? (s.level > 2 ? "heron" : "");
+
+// The fold is made. What was previewed is what happens.
+export function make(s, c) {
+  const out = beat(boardOf(s), c), b = out.b;
+  s.was = s.th.map(q => ({ id: q.id, k: q.k, x: q.x, y: q.y, n: q.n }));
+  Object.assign(s, { th: b.th, folds: b.folds, last: b.last, got: b.got, queen: b.queen, calm: b.calm, coming: [] });
+  const quick = s.t - s.since0 < 5; s.flame = quick ? Math.min(5, s.flame + 1) : 0;
+  s.score += out.gain * 10 + (out.gain ? s.flame * 3 : 0);
+  s.best = Math.max(s.best, out.meals.length);
+  s.meals += out.meals.length; s.kills += out.kills;
+  if (b.heron) { s.heron = { ...b.heron }; if (b.heron.struck) mark(s); }
+  s.sore += out.stung;
+  for (const e of out.ev) s.emit(e.kind, e);
+  out.meals.forEach((m, i) => s.emit("meal", { ...m, i: i + 1 }));
+  for (const q of out.b.th) if (!s.was.some(o => o.id === q.id)) s.emit("arrive", { x: q.x, y: q.y, what: q.k });
+  if (out.meals.length) s.caught = true;
+  if (out.meals.length || out.gain) { const at = out.meals[0] ?? { x: 200, y: 400 }; s.emit("feast", { x: at.x, y: at.y, n: out.meals.length, gain: out.gain }); if (out.meals.length >= 2) s.stop = .05 + .05 * out.meals.length; }
+  if (out.carp) { const at = out.meals[0]; s.emit("carp", { x: at.x, y: at.y }); s.stop = .3; s.leap = { t: 0, x: clamp(at.x, 60, 340), y: clamp(at.y, 250, 640), dir: at.x > 200 ? -1 : 1 }; }
+  s.tongues = out.meals.filter(m => m.fx != null).map(m => ({ x: m.x, y: m.y, tx: m.fx, ty: m.fy, t: s.t }));
+  s.went = out.steps; s.words = out.meals.length > 1 ? out.meals.length : 0;
+  s.slap = c; s.phase = "beat"; s.pt = 0;
+  if (out.stung && !b.th.some(q => q.k === "frog")) s.lost = out.ev.some(e => e.kind === "taken" && e.what === "frog") ? "The heron took your last frog." : "A wasp stung your last frog.";
+}
+
+// After the beat has been seen: is the pond won, or is it dawn?
+function settle(s) {
+  s.phase = "still"; s.since0 = s.t;
+  if (cleared(s)) {
+    const spare = s.most - s.folds; s.score += 40 + spare * 25; s.spare = spare; s.phase = "won"; s.pt = 0; s.emit("cleared", { spare });
+    return;
+  }
+  if (s.lost) return s.end(s.lost);
+  if (!s.th.some(q => q.k === "frog")) return s.end("A wasp stung your last frog.");
+  if (s.folds >= s.most) return s.end(s.got >= s.goal ? "Dawn came with the queen still alive." : "Dawn came " + (s.goal - s.got) + " light short.");
+  promise(s);
+}
+
+const card = id => PIECES.find(p => p.id === id);
+export function draft(s) {
+  const stage = s.stage + 1, st = STAGES[stage], law = nextLaw(s, stage);
+  // The first offers hold only the simple pieces.
+  const simple = ["lantern", "chorus", "stones", "spawn", "trout", "nest", "dew"], pool = PIECES.filter(p => !s.pieces.includes(p.id) && (stage > 2 || simple.includes(p.id)));
+  offer(s, { title: "Pond " + (stage + 1) + " of " + STAGES.length, line: "Gather " + st.goal + " light in " + st.folds + " folds." + (law ? " " + LAWS[law][0] + ": " + LAWS[law][1] : ""), cards: deal(s, pool).map(p => ({ ...p, tag: law ? "" : "" })), extra: [{ id: "none", name: s.pieces.length ? "Keep what I have" : "Take nothing" }] });
+}
+export function choose(s, id, ask) {
+  if (ask.drop) {
+    if (id !== "none") s.pieces[s.pieces.indexOf(id)] = ask.drop;
+    return advance(s);
+  }
+  if (id === "none") return advance(s);
+  s.taken.push(id);
+  if (s.pieces.length < SLOTS) { s.pieces.push(id); return advance(s); }
+  offer(s, { title: "No room", line: "Three pieces at most. Which one goes, to make room for " + card(id).name + "?", drop: id, cards: s.pieces.map(card), extra: [{ id: "none", name: "Keep my three" }] });
+}
+function advance(s) { layout(s, s.stage + 1); s.since0 = s.t; s.emit("pond"); }
+
+/* The touch. */
+
+const made = f => Math.hypot(f.bx - f.ax, f.by - f.ay) >= SHORT;
+// A nearly-right fold is eased the last few units into place.
+function ease(s, f) {
+  const c = crease(f.ax, f.ay, f.bx, f.by);
+  let best = null;
+  for (const a of s.th) {
+    if (a.k === "stone" || side(c, a) >= 0) continue;
+    const m = over(c, a);
+    for (const q of [...s.th, ...s.coming]) {
+      if (q === a || side(c, q) < 0 && q.k !== "stone") continue;
+      const want = (a.k === "frog" && q.k === "light") || (a.k === "light" && (q.k === "frog" || q.k === "light")); if (!want) continue;
+      const d = Math.hypot(m.x - q.x, m.y - q.y); if (d < 52 && (!best || d < best.d)) best = { d, ex: q.x - m.x, ey: q.y - m.y };
+    }
+  }
+  if (best) { const k = Math.min(.8, 8 / (best.d || 1)); f.bx = tenth(f.bx + best.ex * k); f.by = tenth(f.by + best.ey * k); }
+}
+function hold(s, i, dt) {
+  if (i.pressed && (s.phase === "beat" || s.phase === "flap")) { if (s.phase === "flap") make(s, s.slap); settle(s); if (s.over || s.phase === "won") return; }
+  if (s.phase === "still") {
+    if (i.pressed) { s.fold = { ax: i.sx, ay: i.sy, bx: i.x, by: i.y, lit: 0, red: false, rustle: 0, px: i.x, py: i.y }; s.emit("grab", { x: i.x, y: i.y }); }
+    const f = s.fold;
+    if (!f) return;
+    f.bx = i.x; f.by = i.y;
+    f.rustle += Math.hypot(i.x - f.px, i.y - f.py); f.px = i.x; f.py = i.y;
+    if (f.rustle > 46) { f.rustle = 0; s.emit("rustle", { x: i.x, y: i.y }); }
+    s.view = null;
+    if (made(f)) {
+      ease(s, f);
+      const c = crease(f.ax, f.ay, f.bx, f.by), no = refused(boardOf(s), c);
+      if (no) s.view = { no };
+      else {
+        const out = beat(boardOf(s), c), n = out.meals.length, red = out.stung > 0;
+        s.view = { no: "", meals: out.meals.map(m => ({ x: m.x, y: m.y, v: m.v, fx: m.fx ?? null, fy: m.fy ?? null })), ev: out.ev, gain: out.gain, red, carp: out.carp, steps: out.steps, held: out.held, enough: out.b.got >= s.goal && !out.b.queen };
+        if (n > f.lit) s.emit("lit", { n }); if (red && !f.red) s.emit("warn"); f.lit = n; f.red = red;
+      }
+    } else { f.lit = 0; f.red = false; }
+    if (!i.down) {
+      if (i.released && made(f) && s.view && !s.view.no) { s.slap = crease(f.ax, f.ay, f.bx, f.by); s.phase = "flap"; s.pt = 0; }
+      else { s.emit("letgo", { x: i.x, y: i.y }); s.view = null; }
+      s.fold = null;
+    }
+  }
+}
+
+function step(s, i, dt) {
+  if (s.leap && (s.leap.t += dt) > LEAP) s.leap = null;
+  if (s.phase === "flap") { if ((s.pt += dt) >= FLAP) make(s, s.slap); }
+  else if (s.phase === "beat") { if ((s.pt += dt) >= BEAT) settle(s); }
+  else if (s.phase === "won") {
+    if ((s.pt += dt) >= 1.3) { if (s.stage === STAGES.length - 1) s.win("All eight ponds, and the queen under the water."); else { s.phase = "still"; draft(s); } return; }
+  }
+  if (!s.over && s.phase !== "won") hold(s, i, dt);
+  s.meter = clamp(s.got / s.goal, 0, 1); s.note = "Pond " + (s.stage + 1) + " of " + STAGES.length;
+  s.heat = clamp(.12 + s.stage * .08, 0, 1);
+}
+
+/* Simulated players. They try folds on copies of the board, with no sight of what is not yet shown. */
+
+const drag = (ax, ay, bx, by) => [tenth(ax), tenth(ay), tenth(bx), tenth(by)];
+// A drag that makes the crease through (mx,my) square to (nx,ny), lifting the side behind it.
+function along(mx, my, nx, ny) {
+  let h = 70; for (const k of [-1, 1]) { const x = mx + nx * h * k, y = my + ny * h * k; if (x < 6 || x > 394 || y < 96 || y > 756) h = 30; }
+  return drag(mx - nx * h, my - ny * h, mx + nx * h, my + ny * h);
+}
+// Every way worth trying to fold this board: anything onto anything else, and a fan of creases.
+export function folds(b, fan = 12) {
+  const list = [], marks = [...b.th, ...b.coming];
+  for (const a of b.th) if (a.k !== "stone") for (const q of marks) if (q !== a && Math.hypot(q.x - a.x, q.y - a.y) > SHORT && !(a.k === "frog" && q.k === "wasp")) list.push(drag(a.x, a.y, q.x, q.y));
+  for (let n = 0; fan && n < fan; n++) {
+    const t = n / fan * TAU, nx = Math.cos(t), ny = Math.sin(t);
+    for (let k = -3; k <= 3; k++) { const d = k * 62; list.push(along(clamp(200 + nx * d, 30, 370), clamp(MID + ny * d * 1.3, 150, 720), nx, ny)); }
+  }
+  return list;
+}
+export function value(b, out) {
+  const frogs = b.th.filter(q => q.k === "frog"), wasps = b.th.filter(q => q.k === "wasp" || q.k === "queen"), lights = b.th.filter(q => q.k === "light");
+  let v = Math.min(b.got, b.goal) * 22 + Math.max(0, b.got - b.goal) * 3;
+  if (cleared(b)) return v + 3000 + (30 - b.folds) * 100;
+  if (!frogs.length) return -9000;
+  if (b.calm && b.pieces.includes("still")) v += 40;
+  v += frogs.length * 70 + frogs.reduce((t, f) => t + (f.n - 1) * 25, 0);
+  for (const q of lights) v += worthOf(b, q.n) * 9;
+  for (const w of wasps) {
+    v -= w.k === "queen" ? 0 : 14;
+    const to = aim(b, w); let d = 999; for (const f of frogs) if (f.n < 2) d = Math.min(d, Math.hypot(f.x - to.x, f.y - to.y)); if (d < REACH.sting + 6) v -= 45;
+  }
+  if (b.law === "queen") v += !b.queen ? 1100 : b.th.some(x => x.k === "queen" && x.n < 2) ? 450 : 0;
+  if (b.queen) { const q = b.th.find(x => x.k === "queen"); v -= Math.min(q.x - L, R - q.x, q.y - T, B - q.y) * .9; }
+  if (b.heron && b.heron.in === 1) for (const q of b.th) if (near(b.heron, q, b.heron.r)) v -= q.k === "frog" ? 60 : q.k === "light" ? 8 * worthOf(b, q.n) : q.k === "wasp" ? -20 : 0;
+  // Lights within one hop of a mouth are as good as half eaten.
+  for (const q of lights) { let d = 999; for (const f of frogs) d = Math.min(d, Math.hypot(f.x - q.x, f.y - q.y)); v -= d * .03; }
+  return v;
+}
+// Looks `deep` folds ahead, keeping only the few most promising at each.
+export function ponder(board, deep = 2, { wide = 8, fan = 12, then = 6 } = {}) {
+  let layer = [];
+  for (const d of folds(board, fan)) {
+    const c = crease(...d); if (refused(board, c)) continue;
+    const out = beat(board, c); layer.push({ first: d, b: out.b, v: value(out.b, out) + out.gain * 2 });
+  }
+  layer.sort((a, b) => b.v - a.v);
+  let best = layer[0];
+  for (let n = 1; n < deep && best && !cleared(best.b); n++) {
+    const further = [];
+    for (const node of layer.slice(0, n === 1 ? wide : Math.ceil(wide / 2))) {
+      if (cleared(node.b) || node.b.folds >= board.most) { further.push(node); continue; }
+      let top = null;
+      for (const d of folds(node.b, then)) {
+        const c = crease(...d); if (refused(node.b, c)) continue;
+        const out = beat(node.b, c), v = value(out.b, out) + out.gain * 2;
+        if (!top || v > top.v) top = { first: node.first, b: out.b, v };
+      }
+      if (top) further.push(top);
+    }
+    further.sort((a, b) => b.v - a.v); layer = further.length ? further : layer; best = layer[0];
+  }
+  return best?.first ?? null;
+}
+export const boardFor = s => ({ ...boardOf(s), most: s.most });
+
+// What a thoughtful player would take, from what lies ahead and what is already in hand.
+function judge(s, ask, id) {
+  if (ask.drop) return id === "none" ? .5 : worth(s, ask.drop, s.stage + 1) - worth(s, id, s.stage + 1);
+  if (id === "none") return .5;
+  if (s.pieces.length < SLOTS) return 100 + worth(s, id, s.stage + 1);
+  return worth(s, id, s.stage + 1) - Math.min(...s.pieces.map(p => worth(s, p, s.stage + 1))) - 4;
+}
+// How much more light each piece brought on each kind of pond, measured with ~/.tmp/lab/pleat/d3.mjs.
+//                  early heron stiff wasps queen
+const GAINS = {
+  lantern: [6, 9, 18, 8, 8], chorus: [8, 6, 4, 10, 13], stones: [11, 11, 6, 24, 20], hot: [8, 6, 18, 26, 15],
+  trout: [11, 2, -6, 25, 28], still: [14, 7, -2, 12, 11], carp: [6, 6, 21, 6, 8], nest: [13, 4, 0, 21, 14],
+  spawn: [7, 3, -12, 11, 13], hop: [3, 2, -12, 12, 9], dew: [8, 1, 34, 7, 3], glutton: [16, 14, 8, 19, 24],
+};
+const PAIRS = [["lantern", "dew", 10], ["nest", "carp", 8], ["nest", "chorus", 8], ["spawn", "chorus", 8], ["hop", "chorus", 5], ["stones", "trout", -6], ["stones", "hot", -6], ["hot", "trout", -8], ["glutton", "trout", -5], ["lantern", "spawn", -6], ["lantern", "hop", -6]];
+// A card is worth what it adds to the pond that is coming, and a little for the ones after.
+function worth(s, id, stage) {
+  const law = nextLaw(s, stage), at = law === "heron" ? 1 : law === "stiff" ? 2 : law === "queen" ? 4 : stage < 4 ? 0 : 3, g = GAINS[id];
+  let v = g[at] * 2 + g[3] + g[4] * .5;
+  for (const [a, b, more] of PAIRS) if ((a === id && s.pieces.includes(b)) || (b === id && s.pieces.includes(a))) v += more * 2;
+  return v;
+}
+const bySum = score => (s, ask) => { const all = [...ask.cards, ...ask.extra]; let best = 0, top = -1e9; all.forEach((c, i) => { const v = score(s, ask, c.id); if (v > top) { top = v; best = i; } }); return best; };
+const loving = list => bySum((s, ask, id) => { const at = list.indexOf(id), rank = at < 0 ? 0 : 10 - at; if (ask.drop) { const held = list.indexOf(id); return id === "none" ? .5 : list.includes(ask.drop) && held < 0 ? 5 : -1; } return id === "none" ? .1 : rank; });
+const careless = (s, ask, r) => r.int(ask.cards.length);
+
+// A person's way of holding it: look, decide, drag. A little late and a little loose.
+function hand(who, shake = 4) {
+  return (s, m) => {
+    if (s.phase !== "still") return { down: false };
+    if (m.turn !== s.stage * 100 + s.folds) { m.turn = s.stage * 100 + s.folds; const d = ponder(boardFor(s), who.deep ?? 2, who.look) ?? drag(100, 600, 200, 400); m.drag = d.map(v => v + m.r.in(-shake, shake)); m.k = 0; }
+    const k = m.k++, [ax, ay, bx, by] = m.drag;
+    if (k < 36) return { down: false, x: ax, y: ay };
+    const u = clamp((k - 36) / 36, 0, 1);
+    if (k < 90) return { down: true, x: mix(ax, bx, u), y: mix(ay, by, u) };
+    if (k > 140) m.turn = -1;
+    return { down: false, x: bx, y: by };
+  };
+}
+export const PLAYERS = {
+  planner: { deep: 2, pick: bySum(judge) },
+  careless: { deep: 2, pick: careless },
+  greedy: { deep: 1, pick: bySum(judge) },
+  timid: { deep: 2, pick: loving(["stones", "still", "hot", "spawn", "glutton"]) },
+  "only lanterns": { deep: 2, pick: loving(["lantern", "dew", "still"]) },
+  "only feast": { deep: 2, pick: loving(["carp", "nest", "chorus"]) },
+  "only hunters": { deep: 2, pick: loving(["trout", "hot", "stones"]) },
+  "only frogs": { deep: 2, pick: loving(["spawn", "glutton", "hop"]) },
+};
+
+
+/* What follows only draws and sounds. */
+
 const stickers = new Map();
+// Things that never move are painted once and laid down like stickers.
 function sticker(name, w, h, paint) {
   let c = stickers.get(name);
   if (!c) { c = document.createElement("canvas"); c.width = w * 2; c.height = h * 2; const g = c.getContext("2d"); g.scale(2, 2); paint(g); stickers.set(name, c); }
   return c;
 }
-const koi = () => sticker("koi", 340, 160, g => {
-  g.translate(188, 80);
-  g.beginPath(); g.moveTo(110, 0); g.bezierCurveTo(70, -52, -40, -44, -100, 0); g.bezierCurveTo(-40, 44, 70, 52, 110, 0); g.fillStyle = "#e8622c"; g.fill();
-  oval(g, 30, -10, 34, 20, .3, "#fff0dc"); oval(g, -38, 12, 24, 15, -.4, "#fff0dc"); oval(g, 40, 46, 30, 11, .8, "#ff9a55cc"); oval(g, 40, -46, 30, 11, -.8, "#ff9a55cc");
-  for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(-60 + i * 14, (i % 3 - 1) * 14, 12, -1.1, 1.1); g.strokeStyle = "#a8381c66"; g.lineWidth = 2; g.stroke(); }
-  for (const y of [-17, 17]) { disc(g, 82, y, 8, "#ffe9a0"); disc(g, 84, y, 5, "#160b20"); disc(g, 86, y - 2, 1.6, "#fff"); }
+function path(g, pts) { g.beginPath(); pts.forEach((p, i) => g[i ? "lineTo" : "moveTo"](p.x, p.y)); g.closePath(); }
+const oval = (g, x, y, rx, ry, a, fill) => { g.beginPath(); g.ellipse(x, y, rx, ry, a, 0, TAU); g.fillStyle = fill; g.fill(); };
+function words(g, str, x, y, size, color, weight = 900) {
+  g.font = weight + " " + size + "px ui-rounded, 'SF Pro Rounded', Nunito, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.lineJoin = "round"; g.lineWidth = Math.max(4, size / 5); g.strokeStyle = "#041a2acc"; g.strokeText(str, x, y); g.fillStyle = color; g.fillText(str, x, y);
+}
+const night = () => sticker("night", 400, 760, g => {
+  const f = g.createLinearGradient(0, 0, 0, 760); ["#03030f", "#0b0826", "#1a0f3a", "#08061c"].forEach((c, i) => f.addColorStop(i / 3, c)); g.fillStyle = f; g.fillRect(0, 0, 400, 760);
+  for (let i = 0; i < 80; i++) disc(g, (i * 97.31) % 400, (i * i * 13.7 + i * 71) % 760, i % 9 ? .8 : 1.6, "#dfe6ff88");
 });
-function carp(g, x, y, a, size, wag, alpha = 1) {
-  g.save(); g.translate(x, y); g.rotate(a); g.scale(size, size); g.globalAlpha = alpha;
-  g.beginPath(); g.moveTo(-92, wag * .4); g.quadraticCurveTo(-150, wag - 56, -178, wag - 34); g.quadraticCurveTo(-140, wag, -178, wag + 38); g.quadraticCurveTo(-150, wag + 56, -92, wag * .4); g.fillStyle = "#ff9a55"; g.fill();
-  g.drawImage(koi(), -188, -80, 340, 160); g.restore();
-}
-function night(g, s) {
-  g.drawImage(sticker("night", 400, 760, g => {
-    const f = g.createLinearGradient(0, 0, 0, 760); ["#03030f", "#0b0826", "#1a0f3a", "#08061c"].forEach((c, i) => f.addColorStop(i / 3, c)); g.fillStyle = f; g.fillRect(0, 0, 400, 760);
-    for (let i = 0; i < 90; i++) disc(g, (i * 97.31) % 400, (i * i * 13.7 + i * 71) % 760, i % 9 ? .9 : 1.8, "#dfe6ff99");
-  }), 0, 0, 400, 760);
-  // Something very large swims underneath, and only a lifted sheet shows it whole.
-  if (!s.carp) { const q = swim(s); glow(g, q.x, q.y, 170, "#ff7a3d", s.rest > 0 ? .12 : .34); carp(g, q.x, q.y, q.a, 1, Math.sin(s.real * 1.6) * 20); }
-}
-function swim(s) { const a = s.real * .13; return { x: 200 + Math.cos(a) * 120, y: 420 + Math.sin(a * 2) * 190, a: Math.atan2(Math.cos(a * 2) * 380, -Math.sin(a) * 120) }; }
-
-const pondSticker = () => sticker("pond", 400, 680, g => {
-  g.translate(0, -T + 12);
-  const f = g.createLinearGradient(0, T, 90, B); f.addColorStop(0, "#14707a"); f.addColorStop(.5, "#0c4a63"); f.addColorStop(1, "#0a2b50"); g.fillStyle = f; g.fillRect(0, T - 12, 400, 680);
-  for (let i = 0; i < 11; i++) {
-    const y = T + 30 + i * 62; g.beginPath(); g.moveTo(-10, y);
-    for (let x = -10; x <= 420; x += 43) g.quadraticCurveTo(x + 21, y + Math.sin(x * .031 + i * 2.1) * 26, x + 43, y + Math.sin(x * .017 + i) * 12);
-    g.strokeStyle = "#5fe0d014"; g.lineWidth = i % 3 ? 2 : 9; g.stroke();
+const pondSticker = () => sticker("pond", R - L, B - T, g => {
+  g.translate(-L, -T);
+  const f = g.createLinearGradient(0, T, 90, B); f.addColorStop(0, "#12606e"); f.addColorStop(.5, "#0b415b"); f.addColorStop(1, "#092647"); g.fillStyle = f; g.fillRect(L, T, R - L, B - T);
+  for (let i = 0; i < 10; i++) {
+    const y = T + 34 + i * 62; g.beginPath(); g.moveTo(-10, y);
+    for (let x = -10; x <= 420; x += 43) g.quadraticCurveTo(x + 21, y + Math.sin(x * .031 + i * 2.1) * 24, x + 43, y + Math.sin(x * .017 + i) * 12);
+    g.strokeStyle = "#5fe0d012"; g.lineWidth = i % 3 ? 2 : 9; g.stroke();
   }
-  glow(g, 312, 180, 96, "#bfe9ff", .3);
-  // Small pads and lotus along the banks. They are only there to be pretty.
-  for (const [x, y, r, a] of GARDEN) {
-    g.beginPath(); g.ellipse(x, y, r, r * .82, 0, a, a + TAU - .5); g.lineTo(x, y); g.fillStyle = "#14604f"; g.fill();
-    if (r > 17) { for (let k = 0; k < 7; k++) { const t = k / 7 * TAU + a; oval(g, x + Math.cos(t) * 7, y + Math.sin(t) * 6, 8, 3.6, t, "#d97bb4"); } for (let k = 0; k < 5; k++) { const t = k / 5 * TAU; oval(g, x + Math.cos(t) * 3.5, y + Math.sin(t) * 3.5, 5, 2.6, t, "#ffc4de"); } disc(g, x, y, 2.6, "#ffe27a"); }
-  }
+  glow(g, 316, 214, 96, "#bfe9ff", .28); for (let i = -11; i <= 11; i++) { const h = Math.sqrt(1 - Math.pow(i / 11.6, 2)) * 22; g.fillStyle = "#eefff640"; g.fillRect(316 - h + Math.sin(i) * 3, 214 + i * 2.1, h * 2, 1.4); }
 });
-function water(g, s) {
-  g.drawImage(pondSticker(), 0, T - 12, 400, 680);
-  // The carp's shadow passes under the paper, and its lantern of a back shows faintly through.
-  // Awake and waiting it burns through bright; asleep it is barely a shape.
-  if (!s.carp) { const q = swim(s), ready = s.rest <= 0, beat = .5 + .5 * Math.sin(s.real * 3); if (ready) glow(g, q.x, q.y, 120 + beat * 20, "#ff9a3d", .3 + beat * .12); carp(g, q.x, q.y, q.a, .8, Math.sin(s.real * (ready ? 2.6 : .9)) * 20, ready ? .34 + beat * .08 : .08); }
-  for (let i = 0; i < 4; i++) {
-    const y = T + 80 + i * 170 + Math.sin(s.real * .4 + i) * 16; g.beginPath(); g.moveTo(-10, y);
-    for (let x = -10; x <= 420; x += 86) g.quadraticCurveTo(x + 43, y + Math.sin(x * .031 + s.real * .8 + i * 2.1) * 30, x + 86, y + Math.sin(x * .017 - s.real * .5 + i) * 12);
-    g.strokeStyle = "#8ff5e01c"; g.lineWidth = 2; g.stroke();
-  }
-  // The moon, lying on the water, broken by the ripples.
-  for (let i = -13; i <= 13; i++) { const h = Math.sqrt(1 - Math.pow(i / 13.6, 2)) * 25, sway = Math.sin(s.real * 1.5 + i * .55) * (1.5 + Math.abs(i) * .12); g.fillStyle = i % 5 === 2 ? "#e9fff855" : "#eefff6b0"; g.fillRect(312 - h + sway, 180 + i * 2, h * 2, i % 3 ? 2.1 : .8); }
-  // Little fish shadows going about their business.
-  for (let i = 0; i < 3; i++) { const t = s.real * (.09 + i * .03) + i * 2.3, x = 200 + Math.sin(t) * 150, y = 260 + i * 170 + Math.sin(t * 2.3) * 40, a = Math.atan2(Math.cos(t * 2.3) * 92, Math.cos(t) * 150); g.save(); g.translate(x, y); g.rotate(a); oval(g, 0, 0, 16, 5.5, 0, "#03243a66"); oval(g, -19, Math.sin(s.real * 6 + i) * 3, 7, 3, Math.sin(s.real * 6 + i) * .4, "#03243a66"); g.restore(); }
-}
-// A frog's tongue, out and back.
-function tongues(g, s) {
-  for (const q of s.tongues) {
-    const p = (s.t - q.t) / .28; if (p < 0 || p > 1) continue;
-    const reach = Math.sin(Math.min(1, p * 1.15) * Math.PI), dx = q.tx - q.x, dy = q.ty - q.y, far = Math.max(1, (Math.hypot(dx, dy) + 30) / (Math.hypot(dx, dy) || 1)), x = q.x + dx * far * reach, y = q.y + dy * far * reach - 14 * reach;
-    line(g, [{ x: q.x, y: q.y - 4 }, { x, y }], "#ff7fa0", 6); disc(g, x, y, 7, "#ff9ab4"); glow(g, x, y, 24, "#fff6a0", .8);
-  }
-}
-// The leap. It comes up out of the pond at the meal, turns over across the whole night, and
-// goes back under. Every wasp goes into its mouth on the way.
-function leap(g, s) {
-  const c = s.carp; if (!c) return;
-  const u = clamp(c.t / LEAP, 0, 1), dim = Math.min(1, c.t * 9, (1 - u) * 4);
-  g.globalAlpha = .62 * dim; g.fillStyle = "#04031a"; g.fillRect(-20, -20, 440, 800); g.globalAlpha = 1;
-  const at = v => { const high = Math.sin(clamp(v, 0, 1) * Math.PI); return { x: mix(c.x, 200, high) + c.dir * (v - .5) * 330, y: mix(c.y + 230, 330, Math.pow(high, .7)) }; };
-  const p = at(u), q = at(u + .02), a = Math.atan2(q.y - p.y, q.x - p.x), size = 1.05 + .1 * Math.min(4, c.n - 3) + .55 * Math.sin(u * Math.PI);
-  // Water torn up behind it, and gold light off its back.
-  for (let i = 1; i < 26; i++) { const v = u - i * .017; if (v < 0) break; const w = at(v), spread = i * 2.4; g.globalAlpha = (1 - i / 26) * dim; disc(g, w.x + Math.sin(i * 7.3) * spread, w.y + Math.cos(i * 4.1) * spread + i * i * .14, 5 - i * .14, i % 3 ? "#bffaf0" : "#ffe9a0"); }
-  g.globalAlpha = 1;
-  glow(g, p.x, p.y, 210 * size * .7, "#ff9a40", .55 * dim);
-  carp(g, p.x, p.y, a, size, Math.sin(c.t * 22) * 28);
-  const mouth = { x: p.x + Math.cos(a) * 112 * size, y: p.y + Math.sin(a) * 112 * size };
-  for (const w of c.prey) { const k = clamp((c.t - LEAP * .42) / .22, 0, 1); if (k >= 1) continue; const x = mix(w.x, mouth.x, k * k), y = mix(w.y, mouth.y, k * k); line(g, [{ x: w.x, y: w.y }, { x, y }], "#ffe9a080", 3); g.save(); g.translate(x, y); g.rotate(k * 9); g.scale(1 - k * .5, 1 - k * .5); waspBody(g, s, { x: 0, y: 0, vx: 1, vy: 0, born: 0, seed: 1 }, 0, 0); g.restore(); }
-  for (const v of [0, 1]) { const age = v ? c.t - LEAP * .86 : c.t; if (age < 0 || age > .5) continue; const w = at(v ? .9 : .08); g.globalAlpha = 1 - age / .5; for (let i = 0; i < 3; i++) ring(g, w.x, clamp(w.y, 0, 752), 20 + age * (220 + i * 90), "#d9fff8", 5 - i); g.globalAlpha = 1; }
-}
-
-function pad(g, x, y, a) {
+function lilypad(g, x, y, a) {
   g.save(); g.translate(x, y + 5); g.rotate(a);
-  g.beginPath(); g.ellipse(3, 8, 35, 31, 0, .35, TAU - .1); g.lineTo(3, 8); g.fillStyle = "#04222c80"; g.fill();
-  g.beginPath(); g.ellipse(0, 0, 35, 31, 0, .35, TAU - .1); g.lineTo(0, 0); g.closePath(); g.fillStyle = "#1f8a5b"; g.fill(); g.strokeStyle = "#63d392"; g.lineWidth = 1.6; g.stroke();
-  for (let i = 1; i < 7; i++) line(g, [{ x: 0, y: 0 }, { x: Math.cos(i * .93) * 30, y: Math.sin(i * .93) * 26 }], "#63d39250", 1.2);
+  g.beginPath(); g.ellipse(0, 0, 31, 27, 0, .35, TAU - .1); g.lineTo(0, 0); g.closePath(); g.fillStyle = "#1c7a54"; g.fill(); g.strokeStyle = "#63d39299"; g.lineWidth = 1.4; g.stroke();
   g.restore();
 }
-function frogBody(g, s, f, x, y, look) {
-  const up = f.from ? Math.sin(Math.min(1, f.hop) * Math.PI) : 0, crouch = !f.from && f.next - s.t < .5 ? .16 : 0;
-  const r = 19 * (1 + up * .35 + Math.min(.26, f.full * .12)), breathe = Math.sin(s.real * 2.6 + f.id) * .04;
-  g.save(); g.translate(x, y - up * 22); g.scale(1 + crouch + breathe, 1 - crouch - breathe);
+function frogBody(g, s, f, x, y, mood = "") {
+  const huge = f.n > 1, r = huge ? 25 : 18, breathe = Math.sin(s.real * 2.4 + f.id) * .035, skin = mood === "sting" ? "#c9b64a" : huge ? "#b4e04a" : "#6fe05c";
+  g.save(); g.translate(x, y); g.scale(1 + breathe, 1 - breathe);
   for (const k of [-1, 1]) { oval(g, k * r * .92, r * .42, r * .5, r * .3, k * .5, "#3fae45"); oval(g, k * r * .62, r * .86, r * .34, r * .17, -k * .3, "#57c94f"); }
-  oval(g, 0, 0, r, r * .92, 0, f.dazed ? "#c9b64a" : "#6fe05c"); oval(g, 0, r * .3, r * .66, r * .46, 0, "#e9ff9e");
-  for (const k of [-1, 1]) disc(g, k * r * .46, -r * .66, r * .36, f.dazed ? "#c9b64a" : "#6fe05c");
-  eyes(g, 0, -r * .7, r * 1.35, look.x, look.y, { shut: f.full > 0 || f.dazed > 0 });
+  oval(g, 0, 0, r, r * .92, 0, skin); oval(g, 0, r * .3, r * .66, r * .46, 0, "#e9ff9e");
+  for (const k of [-1, 1]) disc(g, k * r * .46, -r * .66, r * .36, skin);
+  let look = null, d = 1e9; for (const q of s.th) if (q.k === "light") { const e = Math.hypot(q.x - x, q.y - y); if (e < d) { d = e; look = q; } }
+  eyes(g, 0, -r * .7, r * 1.35, look ? look.x - x : 0, look ? look.y - y : -1, { shut: mood === "sting" || mood === "fed" });
   g.beginPath(); g.arc(0, -r * .1, r * .42, .15 * Math.PI, .85 * Math.PI); g.strokeStyle = "#1c5c2a"; g.lineWidth = 2; g.lineCap = "round"; g.stroke();
-  if (f.dazed) { oval(g, r * .7, -r * .15, 6, 6, 0, "#ff6a7a"); for (let i = 0; i < 3; i++) { const a = s.real * 7 + i * 2.1; disc(g, Math.cos(a) * r, -r * 1.3 + Math.sin(a) * 5, 2.4, "#fff6a0"); } }
-  if (f.full > 0 && !f.dazed) {
-    // A full belly: the ring runs down as it wakes.
-    g.beginPath(); g.arc(0, 0, r + 7, -Math.PI / 2, -Math.PI / 2 + f.full / NAP * TAU); g.strokeStyle = "#e9ff9ecc"; g.lineWidth = 3; g.stroke();
-    g.font = "900 13px ui-rounded, system-ui, sans-serif"; g.textAlign = "center"; g.fillStyle = "#eaffd8"; g.fillText("z", r * .9, -r * 1.2 - Math.sin(s.real * 3) * 2); g.fillText("z", r * 1.3, -r * 1.55);
-  }
   g.restore();
 }
 function flyBody(g, s, q, x, y) {
-  const on = clamp((s.t - q.born) / .4 + 1, 0, 1); if (s.t < q.born - .4) return;
-  const bob = Math.sin(s.real * 5 + q.seed) * 1.6, beat = Math.sin(s.real * 46 + q.seed * 4), c = q.gold ? "#ffb627" : "#d8ff5c";
-  g.globalAlpha = on;
-  glow(g, x, y + bob, q.gold ? 40 : 25, c, .8 + .2 * Math.sin(s.real * 3 + q.seed));
-  for (const k of [-1, 1]) { oval(g, x + k * (q.gold ? 11 : 7), y - 4 + bob, q.gold ? 11 : 6.5, 2.6 + beat * 1.4, k * -.5, "#e8fbffb0"); if (q.gold) oval(g, x + k * 9, y + 2 + bob, 9, 2.4 - beat, k * .35, "#e8fbff90"); }
-  oval(g, x, y + bob, q.gold ? 4.6 : 4.4, q.gold ? 9 : 6, 0, "#24301c"); disc(g, x, y + 4 + bob, q.gold ? 4.4 : 3.6, c); disc(g, x, y + 4 + bob, 1.6, "#ffffff");
-  g.globalAlpha = 1;
+  const n = q.n, bob = Math.sin(s.real * 5 + q.id * 2.3) * 1.6, beat = Math.sin(s.real * 40 + q.id * 4);
+  if (n > 1) {
+    // Joined fireflies make a lantern, and it says how many are in it.
+    const r = 9 + Math.min(5, n) * 1.8;
+    glow(g, x, y + bob, 30 + n * 7, "#ffc23a", .7 + .15 * Math.sin(s.real * 3 + q.id));
+    for (const k of [-1, 1]) oval(g, x + k * (r + 3), y - 6 + bob, 8, 3 + beat * 1.6, k * -.5, "#e8fbffb0");
+    disc(g, x, y + bob, r, "#ffd45a"); ring(g, x, y + bob, r, "#fff3c0", 2); words(g, "" + n, x, y + bob + 1, 16, "#3a2400");
+    return;
+  }
+  glow(g, x, y + bob, 24, "#d8ff5c", .75 + .2 * Math.sin(s.real * 3 + q.id));
+  for (const k of [-1, 1]) oval(g, x + k * 8, y - 4 + bob, 7, 2.8 + beat * 1.4, k * -.5, "#e8fbffc0");
+  oval(g, x, y + bob, 4.8, 6.5, 0, "#24301c"); disc(g, x, y + 4 + bob, 4.4, "#d8ff5c"); disc(g, x, y + 4 + bob, 1.8, "#ffffff");
 }
-function waspBody(g, s, w, x, y) {
-  const wait = w.born - s.t;
-  if (wait > 0) { ring(g, x, y, 10 + wait * 26, "#ff5a4a", 2); g.globalAlpha = .4; }
-  const a = Math.atan2(w.vy, w.vx) || 0, beat = Math.sin(s.real * 60 + w.seed);
-  glow(g, x, y, 34, "#ff2f3f", .75);
-  g.save(); g.translate(x, y); g.rotate(a);
+function waspBody(g, s, w, x, y, a = 0) {
+  const queen = w.k === "queen", size = queen ? 1.75 : 1.05, beat = Math.sin(s.real * 55 + w.id);
+  glow(g, x, y, queen ? 56 : 30, "#ff2f3f", .7);
+  g.save(); g.translate(x, y); g.rotate(a); g.scale(size, size);
   for (const k of [-1, 1]) oval(g, -2, k * 11, 6, 10 + beat * 2, k * -.6, "#ffe3e3a8");
   oval(g, -6, 0, 12, 8.5, 0, "#ffab24"); for (const u of [-10, -4]) oval(g, u, 0, 2.2, 8 - (u < -8) * 2, 0, "#220a16");
   g.beginPath(); g.moveTo(-17, -3); g.lineTo(-26, 0); g.lineTo(-17, 3); g.fillStyle = "#220a16"; g.fill();
   disc(g, 8, 0, 6.8, "#220a16"); disc(g, 11, -3, 2.1, "#ff4a4a"); disc(g, 11, 3, 2.1, "#ff4a4a");
-  g.restore(); g.globalAlpha = 1;
+  g.restore();
+  if (queen) { g.beginPath(); g.moveTo(x - 12, y - 24); for (const [u, v] of [[-13, -36], [-5, -29], [0, -40], [5, -29], [13, -36], [12, -24]]) g.lineTo(x + u, y + v); g.closePath(); g.fillStyle = "#ffd75e"; g.fill(); for (let i = 0; i < w.n; i++) disc(g, x - 7 + i * 14 + (w.n < 2 ? 7 : 0), y + 34, 4.5, "#ff5668"); }
 }
-// What the lifted side will print where it comes down: ink on the back of the paper.
-function ink(g, kind, x, y) {
-  if (kind === "frog") { const c = "#0d5c3dd9"; oval(g, x, y, 19, 17.5, 0, c); for (const k of [-1, 1]) { disc(g, x + k * 9, y - 13, 7.5, c); disc(g, x + k * 9, y - 13, 3, "#e9fff4"); oval(g, x + k * 18, y + 8, 9, 5.5, k * .5, c); } }
-  else if (kind === "fly") { disc(g, x, y, 11, "#10305ab0"); for (const k of [-1, 1]) oval(g, x + k * 8, y - 4, 7.5, 3.6, k * -.5, "#10305ad0"); disc(g, x, y + 2, 4.6, "#eaff70"); ring(g, x, y, 11, "#eaff7099", 1.4); }
-  else { g.beginPath(); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, r = i % 2 ? 9 : 19; g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } g.closePath(); g.fillStyle = "#c51f3ee0"; g.fill(); disc(g, x, y, 4, "#35060f"); }
+function stoneBody(g, x, y) {
+  oval(g, x + 3, y + 8, 27, 20, 0, "#02101a80"); oval(g, x, y, 25, 21, -.2, "#8f9ab0"); oval(g, x - 6, y - 7, 12, 8, -.4, "#c4cde0");
+  oval(g, x + 8, y + 7, 7, 5, .3, "#6c768c");
 }
+function body(g, s, q, x, y, a, mood) {
+  if (q.k === "frog") frogBody(g, s, q, x, y, mood); else if (q.k === "light") flyBody(g, s, q, x, y); else if (q.k === "stone") stoneBody(g, x, y); else waspBody(g, s, q, x, y, a);
+}
+// Where a wasp will be after this fold: a dotted flight and an arrowhead.
+function flight(g, s, a, b, color) {
+  const d = Math.hypot(b.x - a.x, b.y - a.y); if (d < 6) return;
+  const ux = (b.x - a.x) / d, uy = (b.y - a.y) / d;
+  g.setLineDash([3, 7]); g.lineDashOffset = -s.real * 24; line(g, [{ x: a.x + ux * Math.min(16, d / 2), y: a.y + uy * Math.min(16, d / 2) }, b], color, 3); g.setLineDash([]);
+  g.beginPath(); g.moveTo(b.x + ux * 8, b.y + uy * 8); g.lineTo(b.x - ux * 5 - uy * 7, b.y - uy * 5 + ux * 7); g.lineTo(b.x - ux * 5 + uy * 7, b.y - uy * 5 - ux * 7); g.closePath(); g.fillStyle = color; g.fill();
+}
+const heading = (s, w) => { const to = aim(s, w, 60); return Math.atan2(to.y - w.y, to.x - w.x); };
+function status(g, s) {
+  // How much light, against how much is wanted, and how many folds are left before dawn.
+  const x = L, y = 100, got = Math.min(1, s.got / s.goal), more = s.view && !s.view.no ? Math.min(1, (s.got + s.view.gain) / s.goal) : got;
+  box(g, x, y, 222, 30, 15, "#101a36");
+  if (more > got) { box(g, x, y, Math.max(30, 222 * more), 30, 15, "#7d7040"); }
+  if (got > 0) box(g, x, y, Math.max(30, 222 * got), 30, 15, "#e8b92e");
+  words(g, "light " + s.got + " / " + s.goal, x + 111, y + 15, 17, "#fff");
+  const left = s.most - s.folds - (s.phase === "flap" ? 1 : 0);
+  // Dawn creeps up the right hand side: one mark a fold.
+  for (let i = 0; i < s.most; i++) { const px = 242 + i * Math.min(15, 146 / s.most); disc(g, px + 4, y + 8, 4.5, i < left ? "#b7c6ff" : "#2a3358"); }
+  words(g, left === 1 ? "last fold!" : left + " folds to dawn", 314, y + 24, 14, left <= 2 ? "#ff9aa5" : "#b7c6ff", 800);
+}
+function held(g, s) {
+  s.pieces.forEach((id, i) => { const x = 36 + i * 36, y = B - 26; disc(g, x, y, 16, "#08142acc"); ring(g, x, y, 16, card(id).tint, 1.5); g.save(); drawCard(g, card(id), x, y, 12, s); g.restore(); });
+}
+function hints(g, s) {
+  let text = "", more = "";
+  if (s.stage === 0 && !s.caught) { text = "Grab the paper."; more = "Fold a firefly onto a frog."; }
+  else if (s.stage === 0 && s.folds < 2) { text = "Two catches in one fold"; more = "pay double."; }
+  else if (s.stage === 0 && s.folds < 4) { text = "Pale rings show"; more = "where the next firefly comes."; }
+  else if (s.stage === 1 && s.folds < 2) { text = "Wasps fly along the dots."; more = "Keep frogs out of their way."; }
+  else if (s.law && s.folds < 2) { text = LAWS[s.law][0]; more = LAWS[s.law][1]; }
+  if (!text) return;
+  const y = s.stage === 0 ? 706 : 168;
+  words(g, text, 200, y - 12, 18, "#fff6d0"); words(g, more, 200, y + 12, s.law ? 13 : 16, "#dfe9ff", 800);
+}
+function draw(g, s) {
+  g.drawImage(night(), 0, 0, 400, 760);
+  const f = s.fold, v = s.view && !s.view.no ? s.view : null, sliding = s.phase === "flap";
+  const shape = f && s.view ? crease(f.ax, f.ay, f.bx, f.by) : sliding ? s.slap : null;
+  const turn = sliding ? Math.min(1, s.pt / FLAP) : 1, lift = sliding ? Math.sin(Math.min(1, s.pt / FLAP) * Math.PI) : .55;
+  const no = f && s.view && s.view.no;
+  g.drawImage(pondSticker(), L, T, R - L, B - T);
+  for (let i = 0; i < 3; i++) { const y = T + 110 + i * 190 + Math.sin(s.real * .4 + i) * 14; g.beginPath(); g.moveTo(L, y); for (let x = L; x <= R - 80; x += 95) g.quadraticCurveTo(x + 47, y + Math.sin(x * .03 + s.real * .8 + i * 2) * 26, x + 95, y + Math.sin(x * .017 - s.real * .5 + i) * 10); g.strokeStyle = "#8ff5e018"; g.lineWidth = 2; g.stroke(); }
+  g.strokeStyle = "#9ff5e888"; g.lineWidth = 2; g.strokeRect(L, T, R - L, B - T);
+  const flying = s.phase === "beat" ? Math.min(1, s.pt / BEAT) : 1;
+  const live = q => shape && !no && q.k !== "stone" && side(shape, q) < 0;
+  // What is on its way: a pale ring where it will arrive after this fold.
+  for (const q of s.coming) {
+    const beat = 1 + Math.sin(s.real * 4 + q.id) * .12; g.setLineDash([4, 5]); ring(g, q.x, q.y, (q.k === "wasp" ? 19 : 14) * beat, q.k === "wasp" ? "#ff6a7acc" : "#e8ff9ecc", 2); g.setLineDash([]);
+    disc(g, q.x, q.y, 3.5, q.k === "wasp" ? "#ff6a7a" : "#e8ff9e");
+  }
+  if (s.heron) {
+    const h = s.heron, soon = h.in <= 1; glow(g, h.x, h.y, h.r * 1.2, "#ff6a7a", soon ? .2 : .08); g.setLineDash([10, 8]); g.lineDashOffset = s.real * 12; ring(g, h.x, h.y, h.r, soon ? "#ff6a7a" : "#c9a6b6aa", soon ? 4 : 2); g.setLineDash([]);
+    words(g, soon ? "heron strikes after this fold" : "heron in 2 folds", clamp(h.x, 100, 300), h.y - h.r - 11 < 152 ? h.y + h.r + 12 : h.y - h.r - 11, 13, soon ? "#ffb0b8" : "#d8c0cc", 800);
+  }
+  for (const q of s.th) if (q.k === "frog" && !live(q) && s.phase !== "beat") lilypad(g, q.x, q.y, q.id * 1.7);
 
-export default {
-  id: "pleat", name: "Pleat", how: "Drag the pond to fold it. Land frogs on fireflies.", tip: "Three mouthfuls in one fold wake the carp, and it eats every wasp. Then it sleeps.", tint: "#0e5566",
-  music: { root: 2, bpm: 84 }, bloom: .3, cover: .66, demo: 1, unseen: ["rand", "k", "tongues"],
-  tune: { drain: [.028, .012, .12], meal: [.082, .04, .3], waste: [.038, 0, .15] },
-  begin(s) {
-    Object.assign(s, { frogs: [], flies: [], wasps: [], ids: 1, fold: null, folds: 0, meals: 0, best: 0, glory: 0, gilt: 0, more: 0, school: 5, carp: null, rest: 0, leaps: 0, tongues: [], meter: .9, hearts: 3, most: 3, heat: .2 });
-    // The first pond has an easy fold in it, and a finer one for whoever looks.
-    frog(s, 118, 560); frog(s, 290, 300);
-    for (const [x, y] of [[268, 540], [112, 280], [200, 424], [320, 650]]) fly(s, { x, y });
-  },
-  step(s, i, dt) {
-    s.glory = Math.max(0, s.glory - dt * .8);
-    drift(s, dt);
-    // Never a bare pond: single flies keep coming, and every few breaths a whole school.
-    if (s.flies.length < 7 && (s.more -= dt) < 0) { fly(s, null, .2); s.more = s.flies.length < 4 ? .35 : .9; }
-    if ((s.school -= dt) < 0) { if (s.flies.length <= 9) { school(s); s.school = 6.5; } else s.school = 1; }
-    if (s.rest > 0 && (s.rest -= dt) <= 0) s.emit("stir");
-    if (s.carp) {
-      s.carp.t += dt;
-      // Half way through its leap the carp takes every wasp off the pond.
-      if (!s.carp.ate && s.carp.t > LEAP * .42) {
-        s.carp.ate = true;
-        for (const w of s.wasps) { s.score += 15; s.carp.prey.push({ x: Math.round(w.x), y: Math.round(w.y) }); s.emit("swallow", { x: w.x, y: w.y }); }
-        s.wasps = []; s.sting = 3; s.school = Math.min(s.school, .5); s.emit("splash", { x: s.carp.x, y: s.carp.y });
-      }
-      if (s.carp.t > LEAP) s.carp = null;
-    }
-    if (s.frogs.length < (s.t > 45 ? 4 : 3) && s.t > 9) { const p = place(s, [...s.frogs, ...s.flies, ...s.wasps]); frog(s, clamp(p.x, 56, 344), clamp(p.y, 170, 680)); s.emit("plop", p); }
-    if (s.wasps.length < (s.t > 90 ? 7 : s.t > 70 ? 6 : s.t > 48 ? 5 : s.t > 30 ? 4 : s.t > 18 ? 3 : s.t > 7 ? 2 : 0)) { if ((s.sting = (s.sting ?? 0) - dt) < 0) { wasp(s); s.sting = 3; } }
-
-    if (i.pressed) {
-      if (s.fold?.phase === "slap") land(s);
-      s.fold = { ax: i.sx, ay: i.sy, bx: i.x, by: i.y, phase: "drag", t: 0, lit: 0, red: false, rustle: 0, px: i.x, py: i.y };
-      s.emit("grab", { x: i.x, y: i.y });
-    }
-    const f = s.fold;
-    if (f?.phase === "drag") {
-      f.t += dt; f.bx = i.x; f.by = i.y;
-      f.rustle += Math.hypot(i.x - f.px, i.y - f.py); f.px = i.x; f.py = i.y;
-      if (f.rustle > 46) { f.rustle = 0; s.emit("rustle", { x: i.x, y: i.y }); }
-      const big = Math.hypot(f.bx - f.ax, f.by - f.ay) >= SHORT;
-      if (big) {
-        // A nearly-right fold is eased the last few units into place.
-        let c = crease(f), near = null;
-        const close = meetings(s, c, 14).filter(m => m.kind === "meal");
-        for (const m of close) if (!near || m.gap < near.gap) near = m;
-        // With several mouthfuls in reach it is eased toward the middle of them.
-        if (near) { let ex = 0, ey = 0, many = 0; for (const m of close) if (m.a === near.a || m.stay === near.stay) { const to = over(c, m.lifted); ex += m.stay.x - to.x; ey += m.stay.y - to.y; many++; } ex /= many; ey /= many; const d = Math.hypot(ex, ey), k = d > 0 ? Math.min(.8, 7 / d) : 0; f.bx += ex * k; f.by += ey * k; c = crease(f); }
-        const list = meetings(s, c), n = hungerOf(list), red = list.some(m => m.kind === "sting");
-        if (n > f.lit) s.emit("lit", { n }); if (red && !f.red) s.emit("warn");
-        f.lit = n; f.red = red; s.note = n > 2 ? (s.rest > 0 ? "×" + n + " = " + 10 * n * n : "×" + n + " wakes the carp") : n > 1 ? "×2 = 40" : "";
-      } else { f.lit = 0; f.red = false; s.note = ""; }
-      if (!i.down) {
-        if (i.released && big && !s.over) { f.phase = "slap"; f.t = 0; }
-        else { s.fold = null; s.emit("letgo", { x: i.x, y: i.y }); }
-        s.note = "";
-      }
-    } else if (f) {
-      f.t += dt;
-      if (f.phase === "slap" && f.t >= SLAP) land(s);
-      else if (f.phase === "hold" && f.t >= HOLD) { f.phase = "open"; f.t = 0; s.emit("spring"); }
-      else if (f.phase === "open" && f.t >= OPEN) s.fold = null;
-    }
-    // Dusk comes on faster the longer the night has gone.
-    if (!s.over) { s.meter = Math.max(0, s.meter - dt * s.k.drain * (1 + s.t / 40 + Math.pow(s.t / 55, 3))); if (s.meter <= 0) s.end("The frogs went hungry and slipped away."); }
-    s.heat = clamp(.18 + s.t / 150 + s.glory * .35, 0, 1);
-  },
-  draw(g, s) {
-    night(g, s);
-    const f = s.fold, shape = f && Math.hypot(f.bx - f.ax, f.by - f.ay) >= SHORT ? crease(f) : null;
-    let turn = 0, lift = 0;
-    if (shape) {
-      if (f.phase === "drag") { turn = 1; lift = .55 + .45 * Math.max(0, 1 - f.t * 7); }
-      else if (f.phase === "slap") { turn = 1; lift = .55 * (1 - Math.pow(f.t / SLAP, 2)); }
-      else if (f.phase === "hold") { turn = 1; lift = Math.sin(f.t / HOLD * Math.PI) * .08; }
-      else { const p = f.t / OPEN; turn = 1 - p * p * (3 - 2 * p); lift = Math.sin(p * Math.PI); }
-    }
-    const whole = SHEET.map(([x, y]) => ({ x, y })), stay = shape ? cut(shape, 1) : whole, flap = shape ? cut(shape, -1) : [];
-    const lifted = p => shape && side(shape, p) < 0;
-    // The sheet lies on the night, so it casts a shadow of its own.
-    g.save(); g.translate(0, 9); path(g, stay); g.fillStyle = "#0009"; g.fill(); g.restore();
-    g.save(); path(g, stay); g.clip(); water(g, s);
-    for (const q of s.frogs) if (!q.from && !lifted(q)) pad(g, q.x, q.y, q.id * 1.7);
-    g.restore(); path(g, stay); g.strokeStyle = "#9ff5e8aa"; g.lineWidth = 2.5; g.lineJoin = "round"; g.stroke();
-
-    if (shape && flap.length > 2) {
-      const turned = flap.map(p => over(shape, p, turn)), far = Math.max(60, ...flap.map(p => -side(shape, p))), c = shape;
-      if (lift > 0) { g.save(); g.translate(lift * 14, lift * 22); path(g, turned); g.fillStyle = "rgba(1,6,20,.4)"; g.fill(); g.restore(); }
+  if (shape && !no) {
+    const flap = cut(shape, -1), c = shape;
+    if (flap.length > 2) {
+      const turned = flap.map(p => over(c, p, turn)), far = Math.max(60, ...flap.map(p => -side(c, p)));
+      // Where the paper is lifted from, the night shows through.
+      path(g, flap); g.fillStyle = "#04031a99"; g.fill(); g.setLineDash([4, 6]); g.strokeStyle = "#8fd9d055"; g.lineWidth = 1.5; g.stroke(); g.setLineDash([]);
+      g.save(); g.translate(lift * 12, lift * 20); path(g, turned); g.fillStyle = "rgba(1,6,20,.4)"; g.fill(); g.restore();
       const reach = far * Math.max(.25, Math.abs(Math.cos(turn * Math.PI))), dir = turn > .5 ? 1 : -1;
       const paper = g.createLinearGradient(c.mx, c.my, c.mx + c.nx * reach * dir, c.my + c.ny * reach * dir);
-      if (turn > .5) { paper.addColorStop(0, "#2f7480"); paper.addColorStop(Math.min(.2, 22 / reach), "#d5f3e4"); paper.addColorStop(Math.min(.45, 80 / reach), "#8fc9c0"); paper.addColorStop(1, "#579ca6"); }
+      if (turn > .5) { paper.addColorStop(0, "#2f7480"); paper.addColorStop(Math.min(.2, 22 / reach), "#c9ecdd"); paper.addColorStop(Math.min(.45, 80 / reach), "#86c0b8"); paper.addColorStop(1, "#4f929c"); }
       else { paper.addColorStop(0, "#1c7f86"); paper.addColorStop(.15, "#2a9a9a"); paper.addColorStop(1, "#0d3f5c"); }
-      path(g, turned); g.fillStyle = paper; g.globalAlpha = turn > .5 ? .7 : .93; g.fill(); g.globalAlpha = 1; g.strokeStyle = f.red ? "#ff4d63" : "#e8fff8"; g.lineWidth = f.red ? 4 : 2; g.stroke();
-      if (turn > .5) {
-        g.save(); path(g, turned); g.clip();
-        // Faint folds and fibres, so it reads as paper.
-        for (let n = 1; n < 9; n++) { const u = n * far / 8; line(g, [{ x: c.mx + c.nx * u - c.ny * 600, y: c.my + c.ny * u + c.nx * 600 }, { x: c.mx + c.nx * u + c.ny * 600, y: c.my + c.ny * u - c.nx * 600 }], "#ffffff24", 1); }
-        // Printed waves, the other face of the pond.
-        for (let n = 0; n < 16; n++) { const x = (n * 67 + 23) % 400, y = T + (n * 97) % (B - T); g.beginPath(); g.arc(x, y, 13, Math.PI * 1.1, Math.PI * 1.9); g.strokeStyle = "#0f5a6a38"; g.lineWidth = 2; g.stroke(); }
-        g.restore();
-      }
-      // The crease catches the moon.
-      const ends = flap.filter(p => Math.abs(side(c, p)) < .5); if (ends.length >= 2) { line(g, ends.slice(0, 2), "#ffffff", 3); for (const p of ends.slice(0, 2)) glow(g, p.x, p.y, 34, "#dffff6", .7); g.save(); g.globalCompositeOperation = "lighter"; line(g, ends.slice(0, 2), "#8ff5e040", 13); g.restore(); }
+      path(g, turned); g.fillStyle = paper; g.globalAlpha = turn > .5 ? .5 : .93; g.fill(); g.globalAlpha = 1; g.strokeStyle = v?.red ? "#ff4d63" : "#e8fff8"; g.lineWidth = v?.red ? 3.5 : 2; g.stroke();
+      const ends = flap.filter(p => Math.abs(side(c, p)) < .5); if (ends.length >= 2) { line(g, ends.slice(0, 2), "#ffffff", 3); g.save(); g.globalCompositeOperation = "lighter"; line(g, ends.slice(0, 2), "#8ff5e040", 13); g.restore(); }
+      if (s.pieces.includes("hot") && ends.length >= 2) line(g, ends.slice(0, 2), "#ff9a3dcc", 5);
     }
+  }
 
-    // Who stays is drawn over the paper, so it can be seen through it.
-    let near = null; const lookAt = q => { let best = null; for (const o of s.flies) { const d = Math.hypot(o.x - q.x, o.y - q.y); if (!best || d < best.d) best = { d, x: o.x - q.x, y: o.y - q.y }; } return best ?? { x: 0, y: -1 }; };
-    const faded = p => { g.globalAlpha = 1; if (!lifted(p)) return p; return null; };
-    for (const q of s.frogs) if (faded(q)) frogBody(g, s, q, q.x, q.y, lookAt(q));
-    for (const q of s.flies) if (faded(q)) flyBody(g, s, q, q.x, q.y);
-    for (const q of s.wasps) if (faded(q)) waspBody(g, s, q, q.x, q.y);
-    if (shape) {
-      // Who is lifted rides the flap. It is drawn whole where it will come down, with the arc
-      // it will travel, so nothing has to be imagined.
-      for (const [list, kind] of [[s.flies, "fly"], [s.wasps, "wasp"], [s.frogs, "frog"]]) for (const q of list) {
-        if (!lifted(q) || s.t < q.born - .4) continue;
-        const p = over(shape, q, turn);
-        if (f.phase === "drag") {
-          g.globalAlpha = .5; ring(g, q.x, q.y, kind === "frog" ? 20 : 9, "#bfeee6", 1.5);
-          const bow = Math.min(70, Math.hypot(p.x - q.x, p.y - q.y) * .25);
-          g.globalAlpha = kind === "fly" ? .4 : .95; g.setLineDash([1, 8]); g.lineDashOffset = -s.real * 30; g.beginPath(); g.moveTo(q.x, q.y); g.quadraticCurveTo((q.x + p.x) / 2, (q.y + p.y) / 2 - bow * 2, p.x, p.y); g.strokeStyle = kind === "wasp" ? "#ff5a6a" : kind === "frog" ? "#b4ff8a" : "#f4ffb0"; g.lineWidth = kind === "fly" ? 2.5 : 4.5; g.lineCap = "round"; g.stroke(); g.setLineDash([]);
-          g.globalAlpha = 1; disc(g, p.x, p.y, kind === "frog" ? 24 : kind === "wasp" ? 17 : 10, "#04202c80");
-        }
-        if (kind === "frog") frogBody(g, s, q, p.x, p.y, { x: 0, y: -1 }); else if (kind === "fly") flyBody(g, s, q, p.x, p.y); else waspBody(g, s, q, p.x, p.y);
-      }
+  // Everything on the paper. What is lifted rides the flap to where it will come down.
+  const fed = new Set(), stung = new Set();
+  if (v) { for (const m of v.meals) fed.add(m.x + ":" + m.y); for (const e of v.ev) if (e.kind === "sting") stung.add(e.x + ":" + e.y); }
+  const order = { stone: 0, frog: 1, light: 2, wasp: 3, queen: 4 };
+  for (const q of [...s.th].sort((a, b) => order[a.k] - order[b.k])) {
+    let x = q.x, y = q.y;
+    if (s.phase === "beat") {
+      const w = s.went.find(o => o.id === q.id);
+      if (w) { x = mix(w.x, q.x, flying); y = mix(w.y, q.y, flying); }
     }
-    tongues(g, s);
-    if (shape && f.phase === "drag") {
-      let meals = 0; const seen = new Set();
-      for (const m of meetings(s, shape, 26)) {
-        const to = over(shape, m.lifted), at = m.stay, on = m.gap <= (m.kind === "meal" ? EAT : m.kind === "sting" ? STING : CLASH), color = m.kind === "sting" ? "#ff3552" : m.kind === "clash" ? "#c58bff" : "#ffe45c";
-        if (!on) { if (m.kind === "meal") { g.setLineDash([3, 5]); line(g, [to, at], "#ffe45ccc", 2); g.setLineDash([]); ring(g, at.x, at.y, 24, "#ffe45c66", 1.5); } continue; }
-        // Big enough to show round a thumb.
-        const beat = Math.sin(s.real * 14) * 3; ring(g, at.x, at.y, 33 + beat, "#04202ccc", 8); ring(g, at.x, at.y, 33 + beat, color, 4);
-        for (let k = 0; k < 8; k++) { const a = k / 8 * TAU + s.real * 2; const ray = [{ x: at.x + Math.cos(a) * 40, y: at.y + Math.sin(a) * 40 }, { x: at.x + Math.cos(a) * (51 + beat * 2), y: at.y + Math.sin(a) * (51 + beat * 2) }]; line(g, ray, "#04202ccc", 6); line(g, ray, color, 3); }
-        if (m.kind === "meal" && !seen.has(m.b.id)) { seen.add(m.b.id); meals += m.b.gold ? 2 : 1; near = at; }
-      }
-      if (meals > 1 && near) { const y = near.y > 190 ? near.y - 66 : near.y + 66, x = clamp(near.x, 44, 356); g.font = "900 " + (24 + meals * 5) + "px ui-rounded, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineWidth = 6; g.strokeStyle = "#06283a"; g.strokeText("×" + meals, x, y); g.fillStyle = "#ffe45c"; g.fillText("×" + meals, x, y); }
+    if (live(q)) {
+      const p = over(shape, q, turn);
+      if (!sliding) { g.setLineDash([2, 7]); g.lineDashOffset = -s.real * 24; line(g, [q, p], q.k === "wasp" || q.k === "queen" ? "#ff8a9488" : "#eaffd066", 2); g.setLineDash([]); g.globalAlpha = .25; body(g, s, q, q.x, q.y, 0); g.globalAlpha = 1; }
+      x = p.x; y = p.y;
+      // Off the paper is in the water: a frog swims back to the edge, anything else sinks.
+      if (turn === 1 && (x < L || x > R || y < T || y > B)) { if (q.k === "frog") { x = clamp(x, L + 22, R - 22); y = clamp(y, T + 22, B - 22); } else { x = clamp(x, L + 6, R - 6); y = clamp(y, T + 6, B - 6); g.globalAlpha = .35; } }
     }
-    // Where the thumb took hold.
-    if (f?.phase === "drag") { ring(g, f.ax, f.ay, 11, "#ffffffcc", 2); disc(g, f.ax, f.ay, 3, "#fff"); g.setLineDash([2, 9]); line(g, [{ x: f.ax, y: f.ay }, { x: f.bx, y: f.by }], "#ffffff70", 2.5); g.setLineDash([]); ring(g, f.bx, f.by, 30, "#ffffff80", 2); }
-    // Before the first fold, a light shows the way: take this, put it there.
-    if (!s.folds && !f) {
-      const t = (s.real * .7) % 1.4, p = Math.min(1, t), a = s.flies[0], b = s.frogs[0];
-      if (a && b) { const u = p * p * (3 - 2 * p), x = mix(a.x, b.x, u), y = mix(a.y, b.y, u); g.setLineDash([2, 10]); line(g, [a, b], "#ffffff55", 3); g.setLineDash([]); ring(g, a.x, a.y, 20, "#ffffffaa", 2); glow(g, x, y, 34, "#ffffff", .8); disc(g, x, y, 9, "#ffffffcc"); }
+    const at = tenth(x) + ":" + tenth(y), born = s.phase === "beat" && s.was && !s.was.some(o => o.id === q.id);
+    if (born) { ring(g, x, y, 40 * (1 - flying) + 12, "#ffffff", 2); g.globalAlpha = flying; }
+    body(g, s, q, x, y, q.k === "wasp" || q.k === "queen" ? heading(s, q) : 0, stung.has(at) ? "sting" : fed.has(at) ? "fed" : "");
+    g.globalAlpha = 1;
+  }
+
+  // Where each wasp will fly: at rest, if the sheet stayed as it is; under the thumb, after the fold.
+  if (s.phase === "still") {
+    if (v) for (const w of v.steps) flight(g, s, { x: w.x, y: w.y }, { x: w.tx, y: w.ty }, w.k === "frog" ? "#b4ff8a" : "#ff6a7a");
+    else if (!f) for (const w of s.th) if (w.k === "wasp" || w.k === "queen") flight(g, s, w, aim(s, w), "#ff6a7acc");
+  }
+  if (v && f) {
+    // What this fold will do, said before the thumb lets go.
+    const beat = Math.sin(s.real * 12) * 2.5;
+    for (const m of v.meals) {
+      ring(g, m.x, m.y, 30 + beat, "#04202ccc", 7); ring(g, m.x, m.y, 30 + beat, "#ffe45c", 3.5);
+      if (m.fx != null) line(g, [{ x: m.x, y: m.y }, { x: m.fx, y: m.fy }], "#ff9ab4", 3);
     }
-    // Three or more in hand: the carp stirs right under the meal, before the thumb has let go.
-    if (shape && f.phase === "drag" && f.lit > 2 && s.rest <= 0 && near) { const beat = .5 + .5 * Math.sin(s.real * 11); glow(g, near.x, near.y, 150 + beat * 30, "#ff9a30", .4 + beat * .2); g.globalAlpha = .5 + beat * .3; ring(g, near.x, near.y, 70 + beat * 8, "#ffc060", 3); ring(g, near.x, near.y, 96 + beat * 14, "#ffc06080", 2); g.globalAlpha = 1; }
-    leap(g, s);
+    const said = new Set();
+    for (const e of v.ev) {
+      if (e.kind === "sting" || e.kind === "taken" && e.what === "frog") { ring(g, e.x, e.y, 30 + beat, "#ff3552", 5); words(g, e.kind === "sting" ? "stung!" : "taken!", e.x, e.y - 40, 17, "#ff8a96"); }
+      else if (e.kind === "splash" && e.what !== "frog") { ring(g, e.x, e.y, 14 + beat, e.what === "light" ? "#ff9aa5" : "#8fd8ff", 3); if (!said.has(e.what)) { said.add(e.what); words(g, e.what === "light" ? "lost" : "drowns", clamp(e.x, 44, 356), clamp(e.y + (e.y < 200 ? 28 : -26), 150, 736), 14, e.what === "light" ? "#ff9aa5" : "#bfeaff"); } }
+      else if (e.kind === "join") { ring(g, e.x, e.y, 24 + beat, "#ffd75e", 3); words(g, "join: " + e.n, e.x, e.y - 34, 15, "#ffd75e"); }
+      else if (e.kind === "bull") { ring(g, e.x, e.y, 34 + beat, "#b4e04a", 3); words(g, "huge!", e.x, e.y - 42, 15, "#d8ff7a"); }
+      else if (e.kind === "robbed") { ring(g, e.x, e.y, 18, "#ff9aa5", 3); words(g, "wasp takes it", clamp(e.x, 60, 340), e.y - 26, 13, "#ff9aa5"); }
+      else if (e.kind === "fight" || e.kind === "burn" || e.kind === "crush") { ring(g, e.x, e.y, 20 + beat, "#c58bff", 3); words(g, e.kind === "fight" ? "both fall" : e.kind === "burn" ? "burns" : "crushed", e.x, e.y - 28, 14, "#e4c6ff"); }
+    }
+    if (v.gain) {
+      const at = v.meals[0] ?? { x: 200, y: 420 }, y = at.y > 220 ? at.y - 66 : at.y + 62, x = clamp(at.x, 70, 330), m = v.meals.length;
+      words(g, "+" + v.gain + (m > 1 ? "  ×" + m : ""), x, y, 24 + Math.min(4, m) * 4, "#ffe45c");
+      if (v.carp) words(g, "the carp!", x, y - 30, 20, "#ffbf80"); else if (v.enough) words(g, "enough!", x, y - 30, 20, "#b4ff8a");
+    }
+  }
+  if (no) words(g, no, 200, clamp(f.by - 60, 180, 700), 16, "#ff9aa5");
+  if (f) { ring(g, f.ax, f.ay, 11, "#ffffffcc", 2); disc(g, f.ax, f.ay, 3, "#fff"); g.setLineDash([2, 9]); line(g, [{ x: f.ax, y: f.ay }, { x: f.bx, y: f.by }], "#ffffff55", 2.5); g.setLineDash([]); ring(g, f.bx, f.by, 30, "#ffffff70", 2); }
+  for (const q of s.tongues) {
+    const p = (s.t - q.t) / .3; if (p < 0 || p > 1) continue;
+    const k = Math.sin(Math.min(1, p * 1.15) * Math.PI), x = mix(q.x, q.tx, k), y = mix(q.y, q.ty, k) - 10 * k;
+    line(g, [{ x: q.x, y: q.y - 4 }, { x, y }], "#ff7fa0", 6); disc(g, x, y, 7, "#ff9ab4"); glow(g, x, y, 24, "#fff6a0", .8);
+  }
+  if (!s.ask) { status(g, s); held(g, s); }
+  if (!f && s.phase === "still") hints(g, s);
+  // The very first fold is shown by a light that goes from the firefly to the frog.
+  if (!s.caught && s.stage === 0 && !f && s.phase === "still") {
+    const a = s.th.find(q => q.k === "light"), b = s.th.find(q => q.k === "frog");
+    if (a && b) { const t = (s.real * .7) % 1.4, p = Math.min(1, t), u = p * p * (3 - 2 * p), x = mix(a.x, b.x, u), y = mix(a.y, b.y, u); g.setLineDash([2, 10]); line(g, [a, b], "#ffffff55", 3); g.setLineDash([]); ring(g, a.x, a.y, 22, "#ffffffaa", 2); glow(g, x, y, 34, "#ffffff", .8); disc(g, x, y, 9, "#ffffffcc"); }
+  }
+  if (s.phase === "beat" && s.words) words(g, s.words === 2 ? "DOUBLE" : s.words === 3 ? "TRIPLE" : "FEAST ×" + s.words, 200, 176, 30 + s.words * 4, "#ffe45c");
+  if (s.phase === "won") {
+    const k = Math.min(1, s.pt * 5); g.globalAlpha = k * .55; g.fillStyle = "#04031a"; g.fillRect(L, T, R - L, B - T); g.globalAlpha = k;
+    words(g, "Pond " + (s.stage + 1) + " fed", 200, 380, 34, "#fff6d0"); words(g, s.spare ? s.spare + (s.spare === 1 ? " fold" : " folds") + " to spare: +" + s.spare * 25 : "Just before dawn", 200, 424, 18, "#b7c6ff"); g.globalAlpha = 1;
+  }
+  leap(g, s);
+}
+const koi = () => sticker("koi", 340, 160, g => {
+  g.translate(188, 80);
+  g.beginPath(); g.moveTo(110, 0); g.bezierCurveTo(70, -52, -40, -44, -100, 0); g.bezierCurveTo(-40, 44, 70, 52, 110, 0); g.fillStyle = "#e8622c"; g.fill();
+  oval(g, 30, -10, 34, 20, .3, "#fff0dc"); oval(g, -38, 12, 24, 15, -.4, "#fff0dc"); oval(g, 40, 46, 30, 11, .8, "#ff9a55cc"); oval(g, 40, -46, 30, 11, -.8, "#ff9a55cc");
+  for (const y of [-17, 17]) { disc(g, 82, y, 8, "#ffe9a0"); disc(g, 84, y, 5, "#160b20"); disc(g, 86, y - 2, 1.6, "#fff"); }
+});
+function carp(g, x, y, a, size, wag) {
+  g.save(); g.translate(x, y); g.rotate(a); g.scale(size, size);
+  g.beginPath(); g.moveTo(-92, wag * .4); g.quadraticCurveTo(-150, wag - 56, -178, wag - 34); g.quadraticCurveTo(-140, wag, -178, wag + 38); g.quadraticCurveTo(-150, wag + 56, -92, wag * .4); g.fillStyle = "#ff9a55"; g.fill();
+  g.drawImage(koi(), -188, -80, 340, 160); g.restore();
+}
+// The leap: out of the pond at the meal, over across the whole night, and back under.
+function leap(g, s) {
+  const c = s.leap; if (!c) return;
+  const u = clamp(c.t / LEAP, 0, 1), dim = Math.min(1, c.t * 9, (1 - u) * 4);
+  g.globalAlpha = .55 * dim; g.fillStyle = "#04031a"; g.fillRect(-20, -20, 440, 800); g.globalAlpha = 1;
+  const at = v => { const high = Math.sin(clamp(v, 0, 1) * Math.PI); return { x: mix(c.x, 200, high) + c.dir * (v - .5) * 330, y: mix(c.y + 230, 330, Math.pow(high, .7)) }; };
+  const p = at(u), q = at(u + .02), a = Math.atan2(q.y - p.y, q.x - p.x), size = 1.1 + .55 * Math.sin(u * Math.PI);
+  for (let i = 1; i < 22; i++) { const v = u - i * .018; if (v < 0) break; const w = at(v), spread = i * 2.4; g.globalAlpha = (1 - i / 22) * dim; disc(g, w.x + Math.sin(i * 7.3) * spread, w.y + Math.cos(i * 4.1) * spread + i * i * .14, 5 - i * .16, i % 3 ? "#bffaf0" : "#ffe9a0"); }
+  g.globalAlpha = 1; glow(g, p.x, p.y, 150 * size, "#ff9a40", .55 * dim); carp(g, p.x, p.y, a, size, Math.sin(c.t * 22) * 28);
+}
+function drawCard(g, it, x, y, r, s) {
+  const k = r / 30;
+  g.save(); g.translate(x, y); g.scale(k, k);
+  const fly = (a, b, n = 1) => flyBody(g, s, { n, id: 3 }, a, b), frog = (a, b, n = 1) => frogBody(g, { ...s, th: [] }, { n, id: 2 }, a, b), wasp = (a, b) => waspBody(g, s, { k: "wasp", id: 4, n: 1 }, a, b, -.5);
+  if (it.id === "lantern") fly(0, 0, 3);
+  else if (it.id === "chorus") { fly(-14, 6); fly(14, 6); fly(0, -13); }
+  else if (it.id === "stones") stoneBody(g, 0, 0);
+  else if (it.id === "hot") { line(g, [{ x: -24, y: 22 }, { x: 24, y: -22 }], "#ff8a4a", 7); glow(g, 0, 0, 34, "#ff7a3a", .8); wasp(8, 8); }
+  else if (it.id === "trout") { oval(g, -2, 4, 20, 10, -.2, "#7fd8ff"); g.beginPath(); g.moveTo(-18, 6); g.lineTo(-30, -4); g.lineTo(-30, 18); g.closePath(); g.fillStyle = "#7fd8ff"; g.fill(); disc(g, 11, 0, 3, "#06233a"); wasp(16, -16); }
+  else if (it.id === "still") { for (let i = 0; i < 2; i++) box(g, -13 + i * 17, -18, 9, 36, 4, "#c9b6ff"); }
+  else if (it.id === "carp") { g.scale(.2, .2); carp(g, 10, 0, -.5, 1, 14); }
+  else if (it.id === "nest") { for (let i = 0; i < 3; i++) oval(g, 0, 14 + i * 4 - 4, 26 - i * 4, 8, 0, "#8a6a3a"); fly(-9, -2); fly(10, 0); }
+  else if (it.id === "spawn") { frog(-11, 8); frog(12, -8); }
+  else if (it.id === "hop") { frog(8, 6); g.setLineDash([3, 5]); g.beginPath(); g.moveTo(-28, 16); g.quadraticCurveTo(-14, -32, 4, -14); g.strokeStyle = "#dfffd0"; g.lineWidth = 3; g.stroke(); g.setLineDash([]); }
+  else if (it.id === "dew") { g.beginPath(); g.moveTo(0, -24); g.quadraticCurveTo(22, 6, 0, 18); g.quadraticCurveTo(-22, 6, 0, -24); g.fillStyle = "#9ff5e8"; g.fill(); fly(0, 2); }
+  else if (it.id === "glutton") frog(0, 2, 2);
+  g.restore();
+}
+const splashes = (k, e, color, n = 12) => { k.burst(e.x, e.y, color, { n, speed: 200, size: 4 }); k.ring(e.x, e.y, 42, color, 3, .4); };
+const FX = {
+  grab(k, e) { k.sound("swish", .15); k.ring(e.x, e.y, 30, "#ffffff", 3, .25); k.buzz(5); },
+  rustle(k) { k.sound("swish", .05); },
+  letgo(k, e) { k.sound("drop", 2, .08); k.ring(e.x, e.y, 34, "#9ff5e8", 2, .4); },
+  lit(k, e) { if (e.n > 1) k.sound("chord", [e.n * 2 + 1, e.n * 2 + 3, e.n * 2 + 6].slice(0, Math.min(3, e.n)), .11, .03); else k.sound("pluck", 7, .12); k.buzz(6 * e.n); },
+  warn(k) { k.sound("thud", .1); k.buzz(18, 30, 18); },
+  meal(k, e) { k.sound("note", 4 + e.i * 3, .24, .4); k.sound("gulp", .2 + e.i * .2); splashes(k, e, "#eaff70", 8 + e.i * 6); k.say(e.x, e.y - 28, "+" + e.v, "#eaffc0", 18); k.shake(2 + e.i * 2); },
+  feast(k, e) {
+    if (e.n > 1) { k.sound("chord", [5, 7, 9, 12, 14, 17].slice(0, e.n + 1), .11, .07); k.flash("#fff2a0", .06 + .05 * e.n); k.ring(e.x, e.y, 80 + e.n * 40, "#ffe45c", 7, .6); k.burst(e.x, e.y, "#fff3a0", { n: e.n * 14, speed: 280 + e.n * 50, size: 6, life: .8 }); k.shake(4 + e.n * 3); k.buzz(20, 40, 30); }
+    if (e.n > 1) k.say(200, 262, "+" + e.gain, "#ffe45c", 26 + Math.min(4, e.n) * 7);
   },
-  fx: {
-    grab(k, e) { k.sound("swish", .15); k.ring(e.x, e.y, 30, "#ffffff", 3, .25); k.buzz(5); },
-    rustle(k) { k.sound("swish", .05); },
-    letgo(k, e) { k.sound("drop", 2, .08); k.ring(e.x, e.y, 34, "#9ff5e8", 2, .4); },
-    lit(k, e) { if (e.n > 1) k.sound("chord", [e.n * 2 + 1, e.n * 2 + 3, e.n * 2 + 6].slice(0, Math.min(3, e.n)), .11, .03); else k.sound("pluck", 7, .12); k.buzz(6 * e.n); },
-    warn(k) { k.sound("thud", .1); k.buzz(18, 30, 18); },
-    slap(k, e) {
-      k.sound("thud", .25 + Math.min(.7, e.n * .22)); k.sound("snap", .35); k.shake(2.5 + e.n * 2); k.buzz(12);
-      // Spray flies off both sides of the crease.
-      for (let i = -3; i <= 3; i++) { const x = e.x - e.ny * i * 46, y = e.y + e.nx * i * 46; k.burst(x, y, "#bffaf0", { n: 3, speed: 110, size: 2.8, life: .5 }); if (i % 2 === 0) k.ring(x, y, 28, "#d9fff8", 1.6, .45); }
-    },
-    meal(k, e) { k.sound("note", 4 + e.i * 2, .24, .4); k.sound("gulp", .2 + e.i * .2); k.burst(e.x, e.y, e.gold ? "#ffb627" : "#d8ff5c", { n: 14, speed: 230, size: 5 }); k.ring(e.x, e.y, 46, "#fff6b0", 4); },
-    stir(k) { k.sound("drop", 0, .14); k.sound("chord", [5, 12], .05, .12); },
-    school(k, e) { k.sound("chord", [12, 14, 16], .03, .07); k.ring(e.x, e.y, 44, "#eaff90", 2, .6); },
-    swallow(k, e) { k.sound("gulp", .9); k.say(e.x, e.y, "+15", "#ffd9a0", 20); k.buzz(20); },
-    splash(k, e) { k.sound("chord", [0, 4, 7, 12, 16, 19], .09, .05); k.sound("thud", 1); k.sound("swish", 1); k.shake(10); k.flash("#ffd080", .16); for (let i = 0; i < 4; i++) k.burst(40 + i * 107, 730, "#bffaf0", { n: 9, speed: 260, size: 5, dir: -Math.PI / 2, wide: 1.2, pull: 500, life: 1 }); k.buzz(40, 30, 60); },
-    feast(k, e) {
-      k.say(e.x, e.y - 34, "+" + e.gain, e.n > 1 ? "#ffe45c" : "#ffffff", 20 + e.n * 8);
-      if (e.n >= 2) { k.sound("chord", [5, 7, 9, 12, 14].slice(0, e.n + 1), .1, .07); k.flash("#fff2a0", .08 + .05 * e.n); k.ring(e.x, e.y, 90 + e.n * 40, "#ffe45c", 7, .6); k.burst(e.x, e.y, "#fff3a0", { n: e.n * 16, speed: 300 + e.n * 50, size: 6, life: .8 }); k.buzz(20, 40, 30); }
-      if (e.n >= 3) { k.say(200, 150, e.woke ? "THE CARP!" : e.n >= 5 ? "GLUTTONY" : "FEAST", "#ffe9b0", 40); k.shake(12); k.sound("chord", [5, 9, 12, 17, 21], .08, .11); }
-    },
-    clash(k, e) { k.sound("snap", .9); k.sound("chord", [6, 11], .12, .05); k.burst(e.x, e.y, "#d9a8ff", { n: 30, speed: 330, size: 5 }); k.ring(e.x, e.y, 70, "#c58bff", 5); k.say(e.x, e.y - 28, "+10", "#e4c6ff", 24); },
-    sting(k, e) { k.sound("bad"); k.shake(14); k.flash("#ff2f48", .38); k.burst(e.x, e.y, "#ff5668", { n: 24, speed: 310, size: 6 }); k.say(e.x, e.y - 30, "Stung!", "#ff9aa5", 26); k.buzz(80); },
-    empty(k, e) { k.sound("drop", 1, .1); k.ring(clamp(e.x, 40, 360), clamp(e.y, 120, 720), 60, "#9ff5e8", 2, .5); },
-    spring(k) { k.sound("swish", .5); },
-    hop(k, e) { k.sound("drop", 6, .05); k.ring(e.x, e.y, 34, "#9ff5e8", 1.5, .4); },
-    plop(k, e) { k.sound("drop", 3, .08); k.ring(e.x, e.y, 46, "#c8fff4", 2, .55); },
-    buzzin(k) { k.sound("tick", .1); },
+  sting(k, e) { k.sound("bad"); k.shake(14); k.flash("#ff2f48", .3); splashes(k, e, "#ff5668", 24); k.say(e.x, e.y - 30, "Stung!", "#ff9aa5", 26); k.buzz(80); },
+  splash(k, e) { k.sound("drop", e.what === "frog" ? 3 : -2, .24); splashes(k, e, "#bffaf0", 16); if (e.what !== "frog" && e.what !== "light") k.sound("thud", .4); },
+  rise(k, e) { k.sound("bad"); k.shake(12); splashes(k, e, "#ff5668", 30); k.say(200, 330, "She rises again. Once more!", "#ffb0b8", 22); },
+  burn(k, e) { k.sound("snap", .5); splashes(k, e, "#ff9a3d", 16); },
+  crush(k, e) { k.sound("thud", .8); splashes(k, e, "#c9d2e6", 16); k.shake(5); },
+  fight(k, e) { k.sound("snap", .9); k.sound("chord", [6, 11], .12, .05); splashes(k, e, "#d9a8ff", 26); },
+  join(k, e) { k.sound("chord", [e.n + 6, e.n + 9, e.n + 13], .12, .06); splashes(k, e, "#ffd75e", 10 + e.n * 3); k.say(e.x, e.y - 30, "lantern " + e.n, "#ffe27a", 18); },
+  bull(k, e) { k.sound("gulp", .9); k.sound("thud", .5); splashes(k, e, "#b4e04a", 20); k.say(e.x, e.y - 36, "huge", "#d8ff7a", 20); },
+  robbed(k, e) { k.sound("drop", -6, .2); splashes(k, e, "#ff9aa5", 10); },
+  heron(k, e) { k.sound("swish", 1); k.sound("thud", .9); k.shake(10); for (let i = 0; i < 3; i++) k.ring(e.x, e.y, 70 + i * 22, "#ffd0d8", 5 - i, .5); k.say(e.x, e.y, "HERON", "#ffd0d8", 30); },
+  taken(k, e) { splashes(k, e, "#ff9aa5", 14); },
+  grow(k, e) { k.sound("note", 9, .14, .3); splashes(k, e, "#9ff5e8", 8); },
+  fade(k, e) { k.sound("drop", -8, .14); splashes(k, e, "#5a6a90", 8); },
+  arrive(k, e) { k.sound(e.what === "wasp" ? "tick" : "pluck", e.what === "wasp" ? .12 : 11, .08); k.ring(e.x, e.y, 34, e.what === "wasp" ? "#ff6a7a" : "#eaff90", 2, .4); },
+  carp(k, e) { k.sound("chord", [0, 4, 7, 12, 16, 19], .1, .05); k.sound("thud", 1); k.sound("swish", 1); k.shake(12); k.flash("#ffd080", .18); splashes(k, e, "#bffaf0", 30); k.say(200, 180, "THE CARP!", "#ffe9b0", 40); k.buzz(40, 30, 60); },
+  cleared(k, e) { k.sound("chord", [5, 9, 12, 16, 19], .13, .1); k.flash("#fff2c0", .16); for (let i = 0; i < 4; i++) k.burst(70 + i * 87, 500, "#eaff90", { n: 14, speed: 240, size: 5, dir: -Math.PI / 2, wide: 1.4, pull: 300, life: 1.2 }); k.buzz(30, 40, 60); },
+  pond(k) { k.sound("swish", .5); k.sound("chord", [7, 11], .08, .09); },
+  offer(k) { k.sound("chord", [7, 12], .06, .08); },
+  chosen(k) { k.sound("chord", [9, 14, 17], .08, .05); k.buzz(14); },
+
+};
+
+export default {
+  id: "pleat", name: "Fold", how: "Fold the pond. Land fireflies on frogs.", tip: "Two catches in one fold pay double. Join fireflies first for a bigger mouthful.", tint: "#0e5566",
+  music: { root: 2, bpm: 84 }, bloom: .3, cover: .5, demo: 1, unseen: ["rand", "k", "tongues", "was", "went"],
+  ladder: LADDER,
+  begin(s) {
+    Object.assign(s, { pieces: [], taken: [], ids: 1, fold: null, flame: 0, since0: 0, meals: 0, kills: 0, best: 0, spare: 0, sore: 0, was: null, slap: null, tongues: [], went: [], words: 0, leap: null, caught: false, meter: 0, heat: .12 });
+    layout(s, 0);
   },
-  // Take any one thing and put it on any other, or anywhere at all, or wait.
+  step, draw,
+  chosen: choose,
+  card: drawCard,
+  tally: s => ({ pond: s.stage + 1 + (s.won ? 1 : 0), meals: s.meals, kills: s.kills, folds: s.folds }),
+  players: PLAYERS, hand,
   moves(s, input, r) {
-    const drag = (a, b) => ({ path: [[0, a.x, a.y], [.2, b.x, b.y], [.24, b.x, b.y]], lift: true });
-    const pairs = [];
-    for (const q of s.frogs) for (const o of [...s.flies, ...s.wasps]) pairs.push(r() < .5 ? [q, o] : [o, q]);
-    for (let i = 0; i < s.wasps.length; i++) for (let j = i + 1; j < s.wasps.length; j++) pairs.push([s.wasps[i], s.wasps[j]]);
-    // The middle of a bunch of fireflies is as natural a place to aim at as any one of them.
-    const bunches = [];
-    for (const q of s.flies) { const mates = s.flies.filter(o => Math.hypot(o.x - q.x, o.y - q.y) < 46); if (mates.length > 2) bunches.push({ x: mates.reduce((t, o) => t + o.x, 0) / mates.length, y: mates.reduce((t, o) => t + o.y, 0) / mates.length }); }
-    const list = [];
-    for (let i = 0; i < 6 && bunches.length; i++) { const q = r.pick(bunches), f = r.pick(s.frogs); list.push(r() < .5 ? drag(f, q) : drag(q, f)); }
-    while (pairs.length && list.length < 26) list.push(drag(...pairs.splice(r.int(pairs.length), 1)[0]));
-    for (let i = 0; i < 8; i++) list.push(drag({ x: r.in(20, 380), y: r.in(120, 730) }, { x: r.in(20, 380), y: r.in(120, 730) }));
-    for (const time of [.12, .2, .3, .4, .55, .7, .85, 1]) list.push({ path: [[time, null, null]], lift: true });
+    if (s.phase !== "still") return [{ path: [[.2, null, null]], lift: true }];
+    const all = folds(boardFor(s), 8), list = [];
+    while (all.length && list.length < 24) { const [ax, ay, bx, by] = all.splice(r.int(all.length), 1)[0]; list.push({ path: [[0, ax, ay], [.3, bx, by], [.34, bx, by]], lift: true }); }
     return list;
   },
-  worth: s => s.meter * 90 + s.hearts * 35,
-  tricks: {
-    // Folds from a corner or an edge, again and again, without a glance.
-    "fold corners": (s, m) => { const k = m.n % 50, n = Math.floor(m.n / 50) % 4, ax = n % 2 ? 380 : 20, ay = n < 2 ? 120 : 730, q = Math.min(1, k / 24); return { down: k < 30, x: mix(ax, 200, q), y: mix(ay, 420, q) }; },
-    "fold in half": (s, m) => { const k = m.n % 50, n = Math.floor(m.n / 50) % 4, a = [[20, 420], [200, 730], [380, 420], [200, 120]][n], q = Math.min(1, k / 24); return { down: k < 30, x: mix(a[0], 400 - a[0], q), y: mix(a[1], 844 - a[1], q) }; },
-    // Puts a firefly on a frog without looking at anything else.
-    "first fly to first frog": (s, m) => { const k = m.n % 40; if (!k) { m.a = s.flies[0] && { x: s.flies[0].x, y: s.flies[0].y }; m.b = s.frogs[Math.floor(m.n / 40) % s.frogs.length]; m.b = m.b && { x: m.b.x, y: m.b.y }; } if (!m.a || !m.b) return { down: false }; const q = Math.min(1, k / 20); return { down: k < 25, x: mix(m.a.x, m.b.x, q), y: mix(m.a.y, m.b.y, q) }; },
-  },
+  worth: s => s.got / s.goal * 300 + s.stage * 500 + s.th.filter(q => q.k === "frog").length * 40 - (s.most - s.folds < 0 ? 100 : 0),
+  fx: FX,
 };
