@@ -53,7 +53,7 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
   const unfinished = () => { const q = session(); return q?.s.woke && !q.s.over ? q.record() : null; };
   // However somebody leaves, a long run waits for them and a short one is over.
   // A match that ended as they left still counts.
-  const leave = () => { if (!desk.last && session()?.s.over) { desk.screen = "play"; desk.settle(); } if (waits()) putDown(); else dropped(unfinished()); };
+  const leave = () => { desk.settle(); if (waits()) putDown(); else dropped(unfinished()); };
   const forget = () => { if (waits()) keep.set("run:" + own(), null); };
   const show = (game, turn) => { desk.game = game; desk.turn = turn; desk.match = null; desk.last = null; desk.screen = "title"; };
 
@@ -92,7 +92,7 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
       desk.match = match; desk.last = null; desk.screen = "play"; return does.look();
     },
     touch({ type, x, y }) { need(["play"]); session().send(type, x, y); },
-    pause() { need(["play"]); putDown(); desk.screen = "pause"; },
+    pause() { need(["play"]); if (desk.settle()) return; putDown(); desk.screen = "pause"; },
     resume() { need(["pause"]); desk.screen = "play"; },
     rate({ feel }) {
       if (desk.turn) throw new Error("Choose between the two instead."); if (!desk.game || !FEELINGS.includes(feel)) throw new Error("Say " + FEELINGS.join(", ") + ".");

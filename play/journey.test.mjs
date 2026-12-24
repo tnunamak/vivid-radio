@@ -55,10 +55,11 @@ test("winning opens the next level, and a run put down can be picked up", () => 
   desk.do("home"); keep.set("run:toy", { ...desk.match?.record(), seed: 1, ticks: 1, log: [], mark: "0" }); desk.do("open", { game: "toy" }); assert.throws(() => desk.do("carry"), /older rules/);
 });
 test("a run that ends just as somebody leaves still counts", () => {
-  for (const way of ["home", "next", "choose"]) {
+  for (const way of ["home", "next", "choose", "pause"]) {
     const keep = new Map(), told = [], desk = createDesk([toy], { keep, tell: (kind, body) => told.push(body) }); desk.do("open", { game: "toy" }); desk.do("start", { seed: 5 });
     desk.do("touch", { type: "down", x: 200, y: 700 }); desk.match.pass(.3); desk.do("pause"); assert.ok(keep.get("run:toy")); desk.do("resume");
     desk.match.s.score = 50; desk.match.s.win("Won."); desk.do(way);
+    if (way === "pause") assert.equal(desk.screen, "over", "a finished run shows how it ended, so Restart cannot throw it away");
     const [it] = desk.do("games"); assert.deepEqual([it.best, it.level, it.waiting, told.length, !!told[0].quit], [50, 1, false, 1, false], way);
   }
 });
