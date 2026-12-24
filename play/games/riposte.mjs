@@ -239,7 +239,7 @@ const players = {
 
 // The blade is a stick in space: it starts out to one side and swings round towards the eye.
 const EYE = { x: 200, y: 430, f: 300 };
-const place = (x, y, z) => { const k = 1 / (1 - Math.min(z, 215) / EYE.f); return { x: EYE.x + (x - EYE.x) * k, y: EYE.y + (y - EYE.y) * k + z * .42, k }; };
+const place = (x, y, z) => { const k = 1 / (1 - Math.min(z, 215) / EYE.f); return { x: EYE.x + (x - EYE.x) * k, y: EYE.y + (y - EYE.y) * k + z * .85, k }; };
 function hold(u, way) { const a = WAYS[way], e = 1 - Math.pow(1 - u, 1.35), out = mix(74, 66, e); return { x: 200 + Math.cos(a) * out, y: 404 + Math.sin(a) * out * .92, z: 46 * e, turn: mix(-.12, 1.95, e), a }; }
 function along(h, far) { return place(h.x + Math.cos(h.a) * Math.cos(h.turn) * far, h.y + Math.sin(h.a) * Math.cos(h.turn) * far, h.z + Math.sin(h.turn) * far); }
 function blade(s, u, way) { return along(hold(u, way), 118); }
