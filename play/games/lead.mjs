@@ -3,7 +3,7 @@
 // the next thing struck pours that gold in. Every piece has one face for each. Twelve jars,
 // a goal for each, a few pours and a few strikes, and one new piece between jars.
 import { Math } from "../kit/maths.mjs";
-import { clamp, tenth, STEP, TAU } from "../kit/run.mjs";
+import { clamp, tenth, STEP, TAU, random } from "../kit/run.mjs";
 import { disc, glow, line, ring, text, box } from "../kit/ink.mjs";
 import { deal, offer } from "../kit/journey.mjs";
 
@@ -35,7 +35,7 @@ const LAWS = {
   short: "Only 40 strikes.",
   frost: "The multiplier stops at 2.",
 };
-export const GOALS = [80, 160, 260, 380, 520, 680, 860, 1060, 1300, 1600, 1950, 2350];
+export const GOALS = [300, 700, 1300, 2200, 3500, 5500, 8500, 13000, 19000, 28000, 42000, 64000];
 const BOSS = n => n % 3 === 0;
 const rimOf = s => s.law === "low" || s.level >= 1 && s.jar % 2 === 0 ? CUT : TOP;
 
@@ -71,6 +71,12 @@ export function fly(b, heavy, s, dt) {
   return hit;
 }
 
+// A copy of the pot and the table, for thinking with: a pour, a preview, a simulated player.
+export const table = s => ({ pegs: s.pegs.map(q => q && { ...q }), chips: s.chips, mult: s.mult, shine: s.shine, lit: s.lit.slice(), last: s.last, law: s.law, streak: s.streak, boost: s.boost, drip: 0, pot: s.pot });
+export const potOf = t => t.chips * t.mult * t.shine;
+// Numbers get silly late in a run, and a phone has to hold them.
+export const fmt = n => n < 100000 ? String(n) : n < 1e6 ? Math.round(n / 1000) + "k" : (n / 1e6).toFixed(n < 1e7 ? 2 : 1) + "M";
+
 // What a strike on the piece in socket i does to the pot. `t` is anything holding the pot:
 // the match itself, or a copy a planner is thinking with. Pieces act on each other only by
 // striking each other: `rung` is a strike that came from a neighbour, and rings no further.
@@ -89,9 +95,14 @@ export function strike(t, i, v, rung, heard) {
   else if (p.id === "flint") { if (v > 780) mult = 1; }
   if (p.id !== "spring" && t.boost) { chips *= 3; t.boost = false; }
   if (p.id === "spring") t.boost = true;
-  if (p.id === "siphon") { t.drip = (t.drip ?? 0) + Math.floor((t.chips + chips) * t.mult / 3); }
-  t.chips += chips; t.mult = Math.min(t.law === "frost" ? 2 : 99, t.mult + mult);
-  heard?.(i, chips, mult, rung);
+  if (p.id === "siphon") { t.drip = (t.drip ?? 0) + Math.floor((t.chips + chips) * t.mult * t.shine / 3); }
+  // Every piece newly lit is one more on the multiplier. Light all eight and the whole pot
+  // doubles, the lights go out, and they can be lit again for another doubling.
+  const fresh = !t.lit[i]; let all = false;
+  if (fresh) { t.lit[i] = true; mult++; }
+  t.chips += chips; t.mult += mult;
+  if (fresh && t.lit.every(Boolean)) { all = true; t.shine = Math.min(64, t.shine * 2); t.lit.fill(false); }
+  heard?.(i, chips, mult, rung, fresh, all);
   if (rung) return;
   if (p.id === "fuse" && p.paid === 1) for (const j of NEAR[i]) if (t.pegs[j] && t.pegs[j].id !== "fuse") strike(t, j, v, true, heard);
   if (p.id === "mirror" && t.last >= 0 && t.pegs[t.last] && t.pegs[t.last].id !== "mirror") strike(t, t.last, v, true, heard);
@@ -100,10 +111,10 @@ export function strike(t, i, v, rung, heard) {
 // What a pour into this thing would bank, and what else it would do. It works on a copy of the
 // pot, so the faint path can promise exactly what will happen.
 export function pourOf(s, what, v = 700) {
-  const p = what >= 0 ? s.pegs[what] : null, t = { pegs: s.pegs.map(q => q && { ...q }), chips: s.chips, mult: s.mult, last: s.last, law: s.law, streak: s.streak, boost: s.boost, drip: 0 };
+  const p = what >= 0 ? s.pegs[what] : null, t = table(s);
   const out = { pot: s.pot, keep: 0, carry: s.carry, used: null, struck: [] };
-  if (p?.id === "fuse") { for (const j of NEAR[what]) if (t.pegs[j] && t.pegs[j].id !== "fuse") strike(t, j, v, true, (i, chips, mult) => out.struck.push({ i, chips, mult })); out.pot = t.chips * t.mult + t.drip; out.used = t.pegs; }
-  if (p?.id === "gem" && p.used < 3) { out.pot += 40 * s.mult; t.pegs[what].used++; out.used = t.pegs; }
+  if (p?.id === "fuse") { for (const j of NEAR[what]) if (t.pegs[j] && t.pegs[j].id !== "fuse") strike(t, j, v, true, (i, chips, mult, rung, fresh, all) => out.struck.push({ i, chips, mult, all })); out.pot = potOf(t) + t.drip; out.used = t.pegs; }
+  if (p?.id === "gem" && p.used < 3) { out.pot += 40 * s.mult * s.shine; t.pegs[what].used++; out.used = t.pegs; }
   if (p?.id === "crucible" && !p.used) { out.pot *= 3; t.pegs[what].used = 1; out.used = t.pegs; }
   if (p?.id === "magnet") out.pot = Math.round(out.pot * 1.5);
   if (p?.id === "bell") out.carry = Math.min(2, t.mult - 1);
@@ -119,7 +130,7 @@ function serve(s) {
   s.ball = { x: tenth(200 + left * s.r.in(20, 120)), y: s.rim + 40, vx: tenth(-left * s.r.in(30, 120)), vy: 0 };
   s.trail = []; s.wait = 0; s.slow = 0; s.sq = { t: -9, nx: 0, ny: -1, a: 0 };
 }
-const spill = s => { s.pot = s.chips = s.streak = 0; s.mult = 1 + s.carry; s.boost = false; s.drip = 0; s.last = -1; s.rate = 1; for (const p of s.pegs) if (p) p.paid = 0; };
+const spill = s => { s.pot = s.chips = s.streak = 0; s.mult = 1 + s.carry; s.shine = 1; s.lit.fill(false); s.boost = false; s.drip = 0; s.last = -1; s.rate = 1; for (const p of s.pegs) if (p) p.paid = 0; };
 // The first jar is for learning the two faces: it never runs out of pours.
 const allow = (s, law) => s.jar === 1 ? 99 : law === "twice" ? 3 : s.level >= 5 ? 5 : 6;
 const patience = (s, law) => law === "short" ? 40 : s.level >= 4 ? 52 : 64;
@@ -145,7 +156,7 @@ function draft(s) {
   const n = s.jar + 1, pool = (n <= 2 && !s.wins ? SIMPLE : Object.keys(PIECES)).map(cardOf);
   const cards = deal(s, pool, s.level >= 2 ? 2 : 3);
   const extra = [s.level >= 6 ? null : { id: "move", name: "Move a piece", line: "instead of a new one" }, s.rerolls ? { id: "reroll", name: "New cards", line: s.rerolls + " saved" } : { id: "skip", name: "Keep my jar" }].filter(Boolean);
-  offer(s, { title: "Jar " + n + ": fill " + goalOf(s, n), line: s.next.law ? LAWS[s.next.law] : "Pick a piece for your jar.", cards, extra, see: true });
+  offer(s, { title: "Jar " + n + ": fill " + fmt(goalOf(s, n)), line: s.next.law ? LAWS[s.next.law] : "Pick a piece for your jar.", cards, extra, see: true });
 }
 
 function lose(s) {
@@ -156,7 +167,7 @@ function lose(s) {
 // Nothing left to gather and nothing to pour: the jar cannot be filled.
 function dry(s) {
   if (s.got >= s.goal || s.over) return;
-  const short = "jar " + s.jar + ", " + (s.goal - s.got) + " short.";
+  const short = "jar " + s.jar + ", " + fmt(s.goal - s.got) + " short.";
   if (!s.pours) s.end("You ran out of pours on " + short);
   else if (!s.strikes && !s.pot) s.end("You ran out of strikes on " + short);
 }
@@ -165,7 +176,7 @@ function pour(s, h) {
   const q = pourOf(s, h.what, h.v), id = h.what >= 0 ? s.pegs[h.what].id : null;
   s.pours--;
   if (q.used) s.pegs = q.used;
-  for (const n of q.struck) s.emit("ring", { x: SOCKETS[n.i][0], y: SOCKETS[n.i][1], nx: h.nx, ny: h.ny, v: h.v, chips: n.chips, mult: n.mult, rung: true, id: s.pegs[n.i].id, order: 1 });
+  for (const n of q.struck) { s.emit("ring", { x: SOCKETS[n.i][0], y: SOCKETS[n.i][1], nx: h.nx, ny: h.ny, v: h.v, chips: n.chips, mult: n.mult, rung: true, id: s.pegs[n.i].id, order: 1 }); if (n.all) jackpot(s, n.i); }
   const lost = s.law === "dregs" && q.pot < s.goal / 4, got = lost ? 0 : q.pot;
   s.score += Math.max(0, Math.min(got, s.goal - s.got)); s.got += got; s.banks++; s.biggest = Math.max(s.biggest, got);
   s.emit("bank", { x: h.x, y: h.y, pot: got, lost, id: got > s.pot ? id : null, big: got >= s.goal * .5 });
@@ -173,7 +184,7 @@ function pour(s, h) {
   // A pour takes the life out of the ball: it comes off softly and starts again.
   const soft = clamp(speed, 300, 420) / (speed || 1); if (speed < 1) s.ball.vy = -300; else { s.ball.vx *= soft; s.ball.vy *= soft; }
   s.carry = q.carry; spill(s);
-  if (q.keep) { s.chips = q.keep; s.pot = s.chips * s.mult; }
+  if (q.keep) { s.chips = q.keep; s.pot = potOf(s); }
   if (s.got >= s.goal) filled(s); else dry(s);
 }
 function filled(s) {
@@ -184,6 +195,8 @@ function filled(s) {
   if (s.jar === JARS) { s.score += 500; s.win("You filled all twelve jars."); return; }
   foresee(s); s.done = 1.1; s.wait = 0; s.rate = 1;
 }
+
+const jackpot = (s, i) => s.emit("allLit", { x: SOCKETS[i][0], y: SOCKETS[i][1], shine: s.shine });
 
 function struck(s, h) {
   const heavy = s.heavy;
@@ -200,8 +213,8 @@ function struck(s, h) {
     if (p && s.strikes > 0) {
       s.strikes--; s.meter = s.strikes / s.hitsMax;
       let n = 0;
-      strike(s, h.what, h.v, false, (i, chips, mult, rung) => { s.pegs[i].rung = s.t; s.emit("ring", { x: SOCKETS[i][0], y: SOCKETS[i][1], nx: h.nx, ny: h.ny, v: h.v, chips, mult, rung, id: s.pegs[i].id, from: rung ? h.what : -1, order: n++ }); });
-      s.pot = s.chips * s.mult;
+      strike(s, h.what, h.v, false, (i, chips, mult, rung, fresh, all) => { s.pegs[i].rung = s.t; s.emit("ring", { x: SOCKETS[i][0], y: SOCKETS[i][1], nx: h.nx, ny: h.ny, v: h.v, chips, mult, rung, fresh, id: s.pegs[i].id, from: rung ? h.what : -1, order: n++ }); if (all) jackpot(s, i); });
+      s.pot = potOf(s);
       if (s.drip) {
         const got = s.drip; s.drip = 0; s.score += Math.max(0, Math.min(got, s.goal - s.got)); s.got += got;
         s.emit("drip", { x: SOCKETS[h.what][0], y: SOCKETS[h.what][1], pot: got });
@@ -235,19 +248,19 @@ function place(s, i) {
 // The hand looks a short way down both faint roads, as a person reads them, and chooses when
 // to turn. It thinks a few times a second and lets go a little early or late.
 function looking(s, lead, from, most) {
-  const b = { ...s.ball }, t = { pegs: s.pegs.map(p => p && { ...p }), chips: s.chips, mult: s.mult, last: s.last, drip: 0, boost: s.boost, law: s.law, streak: s.streak, pot: s.pot };
+  const b = { ...s.ball }, t = table(s);
   const q = { gain: 0, out: false, dead: false, poured: 0, keep: 0, carry: 0, what: -3, at: 0 };
   let strikes = s.strikes, pieces = 0;
   for (let n = 0; n < most; n++) {
     const heavy = n >= from && n < from + lead, h1 = fly(b, heavy, s, STEP / 2), h2 = fly(b, heavy, s, STEP / 2), h = h1 || h2;
     if (h) {
       if (heavy) {
-        if (t.chips > 0) { t.pot = t.chips * t.mult; const w = pourOf(t, h.what, h.v); q.poured = w.pot; q.keep = w.keep; q.carry = w.carry; q.what = h.what; q.at = n; break; }
+        if (t.chips > 0) { t.pot = potOf(t); const w = pourOf(t, h.what, h.v); q.poured = w.pot; q.keep = w.keep; q.carry = w.carry; q.what = h.what; q.at = n; break; }
       } else {
         if (h.what >= 0) t.streak++;
         if (h.what >= 0 && strikes > 0) {
-          strikes--; const was = t.chips * t.mult, m = t.mult; strike(t, h.what, h.v, false);
-          q.gain += (t.chips * t.mult - was + (t.drip ?? 0) * 1.3 + (t.mult - m) * 12) * (pieces ? .6 : 1); t.drip = 0;
+          strikes--; const was = potOf(t); strike(t, h.what, h.v, false);
+          q.gain += (potOf(t) - was + (t.drip ?? 0) * 1.3) * (pieces ? .6 : 1) * 30 / Math.max(60, s.goal / 8); t.drip = 0;
           if (++pieces >= 2 && !lead) break;
         }
       }
@@ -315,29 +328,31 @@ function hand(wish) {
 const OFTEN = [1, 1, 1.1, .7, .7, 1, 1.1, 1.1];
 export function weigh(pegs, law, level = 0) {
   const pours = law === "twice" ? 3 : level >= 5 ? 5 : 6, strikes = law === "short" ? 40 : level >= 4 ? 52 : 64;
-  const own = i => { const p = pegs[i]; return !p ? [0, 0] : p.id === "bumper" ? [12, 0] : p.id === "bell" ? [0, 1] : p.id === "pearl" ? [p.n + 10, 0] : p.id === "purse" ? [20, 0] : p.id === "gem" ? [6, 0] : p.id === "crucible" ? [1, 0] : p.id === "flint" ? [8, .45] : p.id === "siphon" ? [6, 0] : p.id === "spring" ? [11, 0] : [4, 0]; };
-  let w = 0, chips = 0, mult = 0, has = {};
-  for (let i = 0; i < 8; i++) {
-    const p = pegs[i]; if (!p) continue;
-    let [c, m] = own(i); has[p.id] = (has[p.id] ?? 0) + 1;
-    if (p.id === "fuse") for (const j of NEAR[i]) if (pegs[j] && pegs[j].id !== "fuse") { const [a, b] = own(j); c += a * .45; m += b * .45; }
-    if (p.id === "mirror") { const others = pegs.map((q, j) => q && q.id !== "mirror" ? own(j) : null).filter(Boolean); if (others.length) { c += others.reduce((t, q) => t + q[0], 0) / others.length; m += others.reduce((t, q) => t + q[1], 0) / others.length; } }
-    w += OFTEN[i]; chips += c * OFTEN[i]; mult += m * OFTEN[i];
+  const stood = pegs.map((p, i) => p ? i : -1).filter(i => i >= 0), all = stood.reduce((a, i) => a + OFTEN[i], 0);
+  if (!stood.length) return 0;
+  const L = Math.max(1, Math.round(strikes * .8 / pours)), r = random(11);
+  let total = 0;
+  for (let trial = 0; trial < 5; trial++) {
+    let own = pegs.map(p => p && { ...p, used: 0, paid: 0 }), carry = 0, keep = 0;
+    for (let n = 0; n < pours; n++) {
+      for (const p of own) if (p) p.paid = 0;
+      const t = { pegs: own, chips: keep, mult: 1 + carry, shine: 1, lit: Array(8).fill(false), last: -1, law, streak: 0, boost: false, drip: 0, carry };
+      for (let k = 0; k < L; k++) {
+        let at = r() * all, i = stood[0];
+        for (const j of stood) { at -= OFTEN[j]; if (at <= 0) { i = j; break; } }
+        t.streak++; strike(t, i, 560 + r() * 320, false);
+      }
+      t.pot = potOf(t) + t.drip;
+      // The pour it would pick: what it banks now, and what it leaves for the next pot.
+      const worth = q => q.pot + q.keep * 2 + q.carry * L * 6;
+      let best = pourOf(t, -1);
+      for (const i of stood) { const q = pourOf(t, i); if (worth(q) > worth(best) || q.used && q.pot >= best.pot) best = q; }
+      total += best.pot; carry = best.carry; keep = best.keep; if (best.used) own = best.used;
+    }
   }
-  if (!w) return 0;
-  chips /= w; mult /= w;
-    let L = strikes / pours;
-  if (law === "once") L = Math.min(L, 2 * Object.values(has).reduce((a, b) => a + b, 0));
-  const up = 1 + Math.min(law === "frost" ? 1 : 99, mult * L * .6);
-  const made = Math.min(pours, strikes / Math.max(1, L));
-  let total = chips * L * up * made + (has.gem ?? 0) * 75 * up;
-  if (has.crucible) total *= 1 + 1.5 / pours;
-  if (has.siphon) total *= pours <= 2 ? 1.5 : 1.2;
-  if (has.magnet && (has.crucible || has.bell)) total *= 1.12;
-  if (has.bell) total *= 1.08;
-  // Room to stay alive.
-  const wild = (has.spring ?? 0) * .07 + (law === "low" ? .2 : 0) - (has.siphon ?? 0) * .05;
-  return total * (1 - Math.max(0, wild) * .7);
+  // A spring throws the ball about, and a low jar loses it.
+  const wild = stood.filter(i => pegs[i].id === "spring").length * .05 + (law === "low" ? .15 : 0);
+  return total / 5 * (1 - wild * .7);
 }
 const after = (s, id, i) => s.pegs.map((p, j) => j === i ? p?.id === id ? p : stand(id) : p);
 const worthAt = (s, id, i) => weigh(after(s, id, i), s.next.law, s.level) + (id === "pearl" ? (JARS - s.jar) * 3 : 0);
@@ -377,8 +392,8 @@ export default {
   tune: { gravity: [700, 500, 1300], sink: [1300, 600, 2600], liven: [1.1, 1.03, 1.25], deaden: [.6, .35, .8] },
   ladder: ["Every second jar is cut low.", "Only two cards to choose from.", "Every jar has a law.", "52 strikes instead of 64.", "Five pours instead of six.", "No moving a piece."],
   begin(s) {
-    Object.assign(s, { jar: 0, law: "", next: { law: "" }, goal: 0, got: 0, pot: 0, chips: 0, mult: 1, carry: 0, boost: false, drip: 0, last: -1, streak: 0, pours: 0, strikes: 0, hitsMax: 64, pegs: Array(8).fill(null), rim: TOP, heavy: false, turnAt: -9, broke: -9, banks: 0, biggest: 0, rerolls: 0, hits: [], meter: 1, hearts: 3, most: 3, heat: .2, done: 0, placing: null, aim: -1 });
-    for (const i of [0, 1, 5]) s.pegs[i] = stand("bumper");
+    Object.assign(s, { jar: 0, law: "", next: { law: "" }, goal: 0, got: 0, pot: 0, chips: 0, mult: 1, shine: 1, lit: Array(8).fill(false), carry: 0, boost: false, drip: 0, last: -1, streak: 0, pours: 0, strikes: 0, hitsMax: 64, pegs: Array(8).fill(null), rim: TOP, heavy: false, turnAt: -9, broke: -9, banks: 0, biggest: 0, rerolls: 0, hits: [], meter: 1, hearts: 3, most: 3, heat: .2, done: 0, placing: null, aim: -1 });
+    s.pegs = SOCKETS.map(() => stand("bumper"));
     startJar(s, 1);
   },
   step(s, i, dt) {
@@ -444,23 +459,31 @@ export default {
       else k.sound("note", note, .14 + Math.min(.16, e.v / 5000), .28);
       k.burst(e.x, e.y, info.tint, { n: 5 + Math.min(14, e.chips), speed: e.v * .34, size: 3.6, dir: Math.atan2(e.ny, e.nx), wide: e.rung ? 6.28 : 2.6, pull: 500, life: .42 });
       if (e.chips > 0) k.say(e.x + (e.rung ? 14 : 0), e.y - 28 - e.order * 4, "+" + e.chips, "#ffe69a", Math.min(30, 15 + e.chips / 2.4));
-      if (e.mult) { k.sound("chord", [10, 14], .05, .05); k.say(e.x, e.y + 58, "x" + (s?.mult ?? 2), "#ffd45e", 24); k.ring(e.x, e.y, 52, "#ffd45e", 5, .35); }
+      if (e.mult > 1) { k.sound("chord", [10, 14], .05, .05); k.ring(e.x, e.y, 52, "#ffd45e", 5, .35); }
       if (e.id === "gem" && e.chips > 20) { k.sound("chord", [12, 16, 19], .05, .04); k.shake(3); }
       if (e.id === "spring" && !e.rung) { k.sound("swish", .9); k.shake(3); }
       if (e.id === "fuse" && !e.rung) { k.sound("snap", .8); k.shake(4); }
+      if (e.fresh) { k.ring(e.x, e.y, 46, "#ffe27a", 4, .3); k.sound("pluck", note + 5, .09); }
       if (e.v > 850) k.shake((e.v - 750) / 80); k.buzz(e.rung ? 3 : 7);
     },
-    drip(k, e) { k.sound("gulp", .3); k.say(e.x, e.y + 36, "banked " + e.pot, "#cfe0ff", 20); k.burst(e.x, e.y, "#ffd45e", { n: 12, speed: 90, size: 3.4, pull: 900, life: .7 }); },
+    allLit(k, e) {
+      const big = Math.log2(e.shine);
+      k.sound("chord", [7, 10, 12, 15, 17, 19, 22], .12, .045); k.sound("snap", 1); k.sound("thud", .7);
+      k.say(200, 372, "ALL LIT", "#fff2a0", 46); k.say(200, 414, "pot x" + e.shine, "#ffd45e", 30);
+      for (const [x, y] of SOCKETS) k.burst(x, y, "#ffe27a", { n: 7 + big * 3, speed: 210, size: 3.6, pull: 300, life: .7 });
+      k.ring(200, 400, 240, "#ffe27a", 9, .6); k.flash("#ffc040", .3); k.shake(9 + big * 3); k.buzz(30, 20, 40);
+    },
+    drip(k, e) { k.sound("gulp", .3); k.say(e.x, e.y + 36, "banked " + fmt(e.pot), "#cfe0ff", 20); k.burst(e.x, e.y, "#ffd45e", { n: 12, speed: 90, size: 3.4, pull: 900, life: .7 }); },
     knock(k, e) { k.sound("note", clamp(Math.round((e.v - 250) / 110), 0, 8), .06, .18); k.burst(e.x, e.y, "#ffc090", { n: 4, speed: e.v * .2, size: 2.6, pull: 500, life: .3 }); },
     last(k) { k.sound("tick", .2); k.say(200, 250, "no strikes left: pour it", "#ff9a88", 20); },
     dull(k, e) { k.sound("thud", clamp(e.v / 800, .2, 1)); k.burst(e.x, e.y, "#a8bedc", { n: 8 + Math.round(e.v / 90), speed: 90 + e.v * .2, size: 3.4, pull: 900, life: .4 }); k.shake(2 + e.v / 130); k.buzz(14); },
     bank(k, e, s) {
       if (e.lost) { k.sound("bad"); k.say(e.x, e.y - 30, "too small: lost", "#c0c8d8", 22); return; }
       k.sound("chord", e.big ? [5, 7, 9, 10, 12, 14] : [5, 9, 12], e.big ? .09 : .065, .055); k.sound("gulp", e.big ? .9 : .4);
-      k.say(clamp(e.x, 90, 310), e.y - 30, "+" + e.pot, "#fff0c0", e.big ? 46 : Math.min(34, 20 + e.pot / 12));
+      k.say(clamp(e.x, 90, 310), e.y - 30, "+" + fmt(e.pot), "#fff0c0", e.big ? 48 : 26);
       if (e.id) { k.say(clamp(e.x, 90, 310), e.y + 34, e.id === "crucible" ? "TRIPLED" : "RICHER", PIECES[e.id].tint, 24); k.sound("snap", 1); }
       // The gold leaves the ball and falls into what is already there.
-      k.burst(e.x, e.y, "#ffd45e", { n: Math.min(60, 10 + e.pot / 4), speed: e.big ? 300 : 180, size: e.big ? 6 : 4.5, pull: 1100, life: .9 });
+      k.burst(e.x, e.y, "#ffd45e", { n: e.big ? 60 : 24, speed: e.big ? 300 : 180, size: e.big ? 6 : 4.5, pull: 1100, life: .9 });
       k.ring(e.x, e.y, e.big ? 130 : 60, "#ffe9a8", e.big ? 9 : 4, .45); if (e.big) { k.flash("#ffd890", .26); k.shake(9); } k.buzz(e.big ? 34 : 16);
     },
     skim(k, e) { k.sound("drop", 14, .2); k.sound("tick", .12); k.say(e.x, e.y + 44, "CLOSE!", "#ffffff", 26); k.ring(e.x, e.rim, 60, "#ffffff", 3, .4); k.burst(e.x, e.rim, "#ffffff", { n: 14, speed: 200, size: 3, pull: 500 }); k.buzz(10, 30, 10); },
@@ -468,7 +491,7 @@ export default {
       k.sound("bad"); k.shake(14); k.buzz(80); k.flash("#ff5a3a", .3);
       k.burst(e.x, e.y, "#ff9a70", { n: 40, speed: 340, size: 6, pull: 500, life: .9 });
       if (e.pot) k.burst(e.x, e.y, "#ffd45e", { n: 30, speed: 260, size: 4, pull: 600, life: 1 });
-      k.say(200, 240, "OUT!", "#ffffff", 44); if (e.pot) k.say(200, 290, "lost " + e.pot, "#ff9a88", 24);
+      k.say(200, 240, "OUT!", "#ffffff", 44); if (e.pot) k.say(200, 290, "lost " + fmt(e.pot), "#ff9a88", 24);
     },
     serve(k, e) { k.sound("drop", 7); k.ring(e.x, e.y, 40, "#ffffff", 3, .3); },
     heal(k) { k.say(200, 232, "one more ball", "#ff8fa3", 24); },
@@ -502,15 +525,21 @@ function sign(g, id, q, color) {
 }
 // A piece is a soft round sweet while the jar is rubber and a plate of iron while it is lead.
 // Its colour and its sign stay, so it is the same thing in both.
-function piece(g, id, x, y, r, m, { rung = 0, count = null, spent = false } = {}) {
+function star(g, q, color) { g.beginPath(); for (let k = 0; k < 10; k++) { const a = k / 10 * TAU - Math.PI / 2, d = k % 2 ? q * .45 : q; g.lineTo(Math.cos(a) * d, Math.sin(a) * d); } g.closePath(); g.fillStyle = color; g.fill(); }
+function piece(g, id, x, y, r, m, { rung = 0, count = null, spent = false, lit = false } = {}) {
   const info = PIECES[id];
   g.save(); g.translate(x, y);
-  if (rung) glow(g, 0, 0, r * (1.7 + rung), info.tint, .2 + rung * .5);
+  if (rung || lit) glow(g, 0, 0, r * (1.7 + rung), lit ? "#ffb020" : info.tint, .28 + rung * .5);
   const shape = q => { g.beginPath(); if (m < .5) g.arc(0, 0, q, 0, TAU); else { for (let k = 0; k < 8; k++) { const a = (k + .5) / 8 * TAU; g.lineTo(Math.cos(a) * q * 1.07, Math.sin(a) * q * 1.07); } g.closePath(); } };
   shape(r + 3); g.fillStyle = "#07040ac0"; g.fill();
-  shape(r); g.fillStyle = m > .5 ? "#2b364c" : DARK[id]; g.fill(); g.strokeStyle = info.tint; g.lineWidth = 2.5 + rung * 2; g.stroke();
+  // A plain bumper is a sweet with nothing on it: unlit red, lit gold, the whole table to fill.
+  const plain = id === "bumper";
+  let fill = m > .5 ? "#2b364c" : DARK[id];
+  if (plain && m < .5) { fill = g.createRadialGradient(-r * .4, -r * .5, 1, 0, 0, r * 1.1); const [a, b, c] = lit ? ["#fff2c0", "#e88a14", "#7a3004"] : ["#ffc0b8", "#c0304c", "#4a0c24"]; fill.addColorStop(0, a); fill.addColorStop(.45, b); fill.addColorStop(1, c); }
+  shape(r); g.fillStyle = fill; g.fill(); g.strokeStyle = lit ? "#ffe27a" : plain ? "#ffffff50" : info.tint; g.lineWidth = (lit ? 3.5 : 2.5) + rung * 2; g.stroke();
   if (m < .5) { g.beginPath(); g.ellipse(-r * .3, -r * .55, r * .3, r * .14, -.5, 0, TAU); g.fillStyle = "#ffffff55"; g.fill(); }
-  g.save(); g.scale(1 + rung * .18, 1 + rung * .18); if (spent) g.globalAlpha *= .3; sign(g, id, r * .92, info.tint); g.restore();
+  g.save(); g.scale(1 + rung * .18, 1 + rung * .18); if (spent) g.globalAlpha *= .3; if (!plain) sign(g, id, r * .92, info.tint); g.restore();
+  if (lit) { if (plain) star(g, r * .55, "#fff8dc"); else { g.save(); g.translate(r * .72, -r * .72); star(g, 11, "#0b0710"); star(g, 8.5, "#ffe27a"); g.restore(); } }
   if (count != null) { disc(g, r * .72, r * .7, 11, "#0b0710"); ring(g, r * .72, r * .7, 11, info.tint, 1.5); text(g, count, r * .72, r * .72, 13, "#fff"); }
   g.restore();
 }
@@ -524,7 +553,7 @@ function pieces(g, s, m) {
   for (let i = 0; i < 8; i++) {
     const p = s.pegs[i]; if (!p) continue; const [x, y] = SOCKETS[i], rung = clamp(1 - (s.t - p.rung) / .34, 0, 1);
     const spent = p.id === "gem" && p.used >= 3 || p.id === "crucible" && p.used > 0 || s.law === "once" && p.paid >= 2;
-    piece(g, p.id, x, y, PR, m, { rung, count: countOf(p), spent });
+    piece(g, p.id, x, y, PR, m, { rung, count: countOf(p), spent, lit: !s.placing && s.lit[i] });
     if (p.id === "spring") { const side = x < 200 ? .42 : x > 200 ? -.42 : 0, d = Math.hypot(side, 1), ux = side / d, uy = -1 / d; line(g, [{ x: x + ux * 29, y: y + uy * 29 }, { x: x + ux * 46, y: y + uy * 46 }], "#7be36a90", 3); }
     if (p.id === "magnet" && s.heavy) { g.globalAlpha = .5; for (let k = 0; k < 2; k++) ring(g, x, y, 190 - ((s.real * 130 + k * 80) % 160), "#c08cff30", 2); g.globalAlpha = 1; }
   }
@@ -533,8 +562,8 @@ function pieces(g, s, m) {
 function board(g, s) {
   const full = s.got >= s.goal;
   text(g, "gold", 34, 108, 13, "#ffdf9a", "left", 700);
-  g.font = "900 34px ui-rounded, system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "middle"; g.fillStyle = full ? "#fff6c0" : "#ffd45e"; g.fillText(s.got, 34, 134);
-  const w = g.measureText(s.got).width; text(g, "/ " + s.goal, 40 + w, 137, 18, "#ffffffb0", "left", 800);
+  g.font = "900 34px ui-rounded, system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "middle"; g.fillStyle = full ? "#fff6c0" : "#ffd45e"; g.fillText(fmt(s.got), 34, 134);
+  const w = g.measureText(fmt(s.got)).width; text(g, "/ " + fmt(s.goal), 40 + w, 137, 18, "#ffffffb0", "left", 800);
   const most = allow(s, s.law);
   if (most < 9) text(g, "pours", 250, 108, 13, "#b9d4ff", "center", 700);
   if (most < 9) for (let i = 0; i < most; i++) drop(g, 250 + (i - (most - 1) / 2) * 17, 136, i < s.pours ? "#b9d4ff" : "#ffffff20");
@@ -564,7 +593,7 @@ function choosing(g, s) {
     if (on && !move) piece(g, q.id, x, y, PR, 0);
   }
   if (!move && NEAR[s.aim] && (q.id === "fuse" || s.pegs.some(p => p?.id === "fuse"))) for (const j of NEAR[s.aim]) if (s.pegs[j]) line(g, [{ x: SOCKETS[s.aim][0], y: SOCKETS[s.aim][1] }, { x: SOCKETS[j][0], y: SOCKETS[j][1] }], "#ffe84a", 3);
-  text(g, "Jar " + (s.jar + 1) + ": fill " + goalOf(s, s.jar + 1), 200, 668, 18, "#ffd45e", "center", 900);
+  text(g, "Jar " + (s.jar + 1) + ": fill " + fmt(goalOf(s, s.jar + 1)), 200, 668, 18, "#ffd45e", "center", 900);
   if (s.next.law) text(g, LAWS[s.next.law], 200, 694, 15, "#ffd9cc");
   if (!move) text(g, PIECES[q.id].line, 200, 724, 13, "#cfd6f4", "center", 700);
 }
@@ -573,7 +602,7 @@ function teach(g, s) {
   if (s.jar > 2 || s.wait || s.over || s.done) return;
   const say = (a, c, b) => { text(g, a, 200, 686, 16, c); if (b) text(g, b, 200, 712, 14, "#ffffffb0", "center", 700); };
   if (s.jar === 1) {
-    if (!s.banks && s.pot < 16) say("Finger up: it bounces.", "#ffb59a", "Every piece it strikes gives gold.");
+    if (!s.banks && s.pot < 16) say("Finger up: it bounces.", "#ffb59a", "Light all eight and the pot doubles.");
     else if (!s.banks) say("Hold: it turns to lead.", "#b9d4ff", "The next thing it hits pours the gold in.");
     else say("Hold in mid air to steer it.", "#b9d4ff", "Let go before it lands. That costs nothing.");
   } else if (s.banks < 1) say("Now you only get " + allow(s, s.law) + " pours a jar.", "#ffd45e", "Let the pot grow. It flies faster, and can fly out.");
@@ -658,12 +687,12 @@ function sphere(g, s, hot, speed) {
   g.restore();
   if (s.pot <= 0) return;
   // The pot is a swarm of gold that follows the ball, and its worth rides on top.
-  const motes = Math.min(30, Math.round(Math.sqrt(s.pot) * 1.1));
+  const motes = Math.min(40, Math.round(Math.sqrt(s.pot) * .9));
   for (let i = 0; i < motes; i++) { const q = s.real * (2.2 + i % 4 * .5) + i * 2.399, d = r + 8 + (i % 5) * 4.5; disc(g, b.x + Math.cos(q) * d, b.y + Math.sin(q) * d * .82, 1.6 + (i % 3) * .7, i % 4 ? "#ffd45e" : "#fff4c0"); }
   
-  const size = Math.min(34, 17 + Math.sqrt(s.pot) * .5), y = b.y < 270 ? b.y + 48 + size * .4 : b.y - 40 - size * .5, x = clamp(b.x, 56, 344), mult = s.mult;
-  g.font = "900 " + Math.round(size) + "px ui-rounded, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 6; g.strokeStyle = "#1a0806d0"; g.strokeText(s.pot, x, y); g.fillStyle = "#ffe69a"; g.fillText(s.pot, x, y);
-  if (mult > 1) { const w = g.measureText(s.pot).width / 2 + 16; disc(g, x + w, y - size * .3, 12, "#ffd45e"); text(g, "×" + mult, x + w, y - size * .3 + .5, 13, "#3a1808", "center", 900); }
+  const size = Math.min(34, 17 + Math.sqrt(s.pot) * .5), y = b.y < 270 ? b.y + 48 + size * .4 : b.y - 40 - size * .5, x = clamp(b.x, 56, 344), mult = s.mult * s.shine, word = fmt(s.pot);
+  g.font = "900 " + Math.round(size) + "px ui-rounded, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 6; g.strokeStyle = "#1a0806d0"; g.strokeText(word, x, y); g.fillStyle = "#ffe69a"; g.fillText(word, x, y);
+  if (mult > 1) { const big = mult >= 100 ? 17 : 14, w = g.measureText(word).width / 2 + big + 4; disc(g, x + w, y - size * .3, big, s.shine > 1 ? "#fff6c0" : "#ffd45e"); text(g, "×" + mult, x + w, y - size * .3 + .5, 13, "#3a1808", "center", 900); }
 }
 function jarPath(g, s) {
   g.beginPath(); g.moveTo(L, s.rim); g.lineTo(L, LOW); g.lineTo(200, DEEP); g.lineTo(R, LOW); g.lineTo(R, s.rim);
@@ -719,13 +748,13 @@ function paths(g, s) {
     const h = marks[0];
     if (h) {
       if (!heavy && h.what >= 0 && s.strikes > 0) {
-        const t = { pegs: s.pegs.map(p => p && { ...p }), chips: s.chips, mult: s.mult, last: s.last, law: s.law, streak: s.streak + 1, boost: s.boost, drip: 0 };
-        strike(t, h.what, h.v, false); const add = t.chips * t.mult - s.pot, up = t.mult - s.mult, [x, y] = SOCKETS[h.what];
-        const word = [add > 0 ? "+" + add : "", up ? "x" + t.mult : "", t.drip ? "bank " + t.drip : ""].filter(Boolean).join("  ");
+        const t = table(s); t.streak++; let all = false;
+        strike(t, h.what, h.v, false, (...e) => { all ||= e[5]; }); const add = potOf(t) - s.pot, [x, y] = SOCKETS[h.what];
+        const word = [all ? "ALL LIT" : "", add > 0 ? "+" + fmt(add) : "", t.drip ? "bank " + fmt(t.drip) : ""].filter(Boolean).join("  ");
         if (word) { g.globalAlpha = mine ? 1 : .75; tag(g, word, x, clear(x, y - 40), "#ffe69a"); g.globalAlpha = 1; }
       }
       // Where the first lead hit would pour the gold, and how much.
-      if (heavy && s.pot > 0 && s.pours > 0) { const q = pourOf(s, h.what, h.v), lost = s.law === "dregs" && q.pot < s.goal / 4; g.globalAlpha = mine ? 1 : .8; drop(g, h.x, h.y - 8, lost ? "#8a94a8" : "#ffd45e"); tag(g, lost ? "too small" : q.pot, h.x, clear(h.x, h.y - 30), lost ? "#c0c8d8" : "#ffd45e"); g.globalAlpha = 1; }
+      if (heavy && s.pot > 0 && s.pours > 0) { const q = pourOf(s, h.what, h.v), lost = s.law === "dregs" && q.pot < s.goal / 4; g.globalAlpha = mine ? 1 : .8; drop(g, h.x, h.y - 8, lost ? "#8a94a8" : "#ffd45e"); tag(g, lost ? "too small" : fmt(q.pot), h.x, clear(h.x, h.y - 30), lost ? "#c0c8d8" : "#ffd45e"); g.globalAlpha = 1; }
     }
     if (out) { const [x] = dots.at(-1); g.globalAlpha = mine ? 1 : .45; for (const [w, col] of mine ? [[9, "#2a0806"], [5, "#ff4a34"]] : [[2.5, "#ff4a34"]]) { line(g, [{ x: x - 9, y: OUT - 9 }, { x: x + 9, y: OUT + 9 }], col, w); line(g, [{ x: x + 9, y: OUT - 9 }, { x: x - 9, y: OUT + 9 }], col, w); } }
     g.globalAlpha = 1;
