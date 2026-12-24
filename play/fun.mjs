@@ -5,6 +5,7 @@
 // longest  the most runs in one sitting, the nearest thing to "I can't stop".
 // back     sittings after the first one, at least two hours later.
 // beat     games it was chosen over, and lost to, when somebody was asked which to play again.
+// A release is checked by saving a record for a game called "check", which is left out.
 // quit     runs walked away from, and how far in people usually were.
 import { readFile } from "node:fs/promises";
 import { isMainThread } from "node:worker_threads";
@@ -29,6 +30,6 @@ export function fun(plays, feels = []) {
 
 if (isMainThread && process.argv[1] === fileURLToPath(import.meta.url)) {
   const [plays, feels] = process.argv.slice(2), i = process.argv.indexOf("--since"), since = i < 0 ? 0 : Date.parse(process.argv[i + 1]);
-  const read = async file => (await readFile(file, "utf8")).split("\n").filter(Boolean).map(line => JSON.parse(line)).filter(q => Date.parse(q.at) >= since);
+  const read = async file => (await readFile(file, "utf8")).split("\n").filter(Boolean).map(line => JSON.parse(line)).filter(q => q.game !== "check" && Date.parse(q.at) >= since);
   for (const g of fun(await read(plays), feels && !feels.startsWith("--") ? await read(feels) : [])) console.log(g.game.padEnd(9), String(g.feel ?? "unsaid").padEnd(7), "again " + Math.round(g.again * 100) + "%", " longest " + g.longest, " back " + g.back, " beat " + g.beat + " lost " + g.lost, " runs " + g.runs, " " + g.minutes + " min", g.quits ? " quit " + g.quits + ", usually at " + g.quitAt + " s" : "");
 }

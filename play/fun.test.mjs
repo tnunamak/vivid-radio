@@ -21,9 +21,10 @@ test("A run walked away from is reported once, and one that may be carried on is
 });
 test("Being chosen over another game counts, and each pair is asked about once", () => {
   assert.deepEqual(fun([run("cake", 60, 60), run("cake", 130, 60), run("moon", 20000, 60)], [{ game: "moon", feel: "again", over: "cake", at: at(3) }]).map(g => [g.game, g.beat, g.lost]), [["moon", 1, 0], ["cake", 0, 1]]);
-  let over; const match = () => ({ game: {}, s: { woke: true, get over() { return over; } }, input: {}, send() {}, record: () => ({ score: 1, log: [] }) }), told = [], desk = createDesk([{ id: "one" }, { id: "two" }], { tell: (kind, q) => told.push(q), begin: match });
+  let over; const match = () => ({ game: {}, s: { woke: true, get over() { return over; } }, input: {}, send() {}, record: () => ({ score: 1, log: [] }) }), told = [], keep = new Map(), fresh = () => createDesk([{ id: "one" }, { id: "two" }], { keep, tell: (kind, q) => told.push(q), begin: match }); let desk = fresh();
   const finish = game => { over = false; desk.do("open", { game }); desk.do("start"); over = true; desk.settle(); };
   finish("one"); finish("one"); assert.equal(desk.do("look").pair, undefined); finish("two"); assert.deepEqual(desk.do("look").pair, ["one", "two"]);
+  desk = fresh(); assert.equal(desk.do("look").pair, undefined); finish("one"); finish("two");
   assert.throws(() => desk.do("prefer", { game: "six" })); desk.do("prefer", { game: "two" }); assert.deepEqual(told.at(-1), { game: "two", feel: "again", over: "one" });
   assert.equal(desk.do("look").pair, undefined); finish("two"); finish("one"); assert.equal(desk.do("look").pair, undefined);
 });

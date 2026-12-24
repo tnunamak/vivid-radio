@@ -32,7 +32,9 @@ export function createDesk(games, { keep = new Map(), tell = () => {}, begin = (
   const forget = () => { if (desk.game.ladder) keep.set("run:" + desk.game.id, null); };
 
   // The two games to choose between, once two have been played that were never put together.
-  const pair = () => { const two = recall("recent", []); return two.length === 2 && two.every(id => byId[id]) && !recall("asked", []).includes(two.slice().sort().join(" ")) ? two : null; };
+  // Not kept, because an answer about "right now" means nothing days later.
+  let recent = [];
+  const pair = () => { const two = recent; return two.length === 2 && !recall("asked", []).includes(two.slice().sort().join(" ")) ? two : null; };
 
   const does = {
     games: () => games.map(card),
@@ -63,7 +65,7 @@ export function createDesk(games, { keep = new Map(), tell = () => {}, begin = (
     // Choosing between two is easier and truer than giving either a mark.
     prefer({ game }) {
       const two = pair(); if (!two?.includes(game)) throw new Error("Choose one of the two you played last.");
-      keep.set("asked", [...recall("asked", []).slice(-99), two.slice().sort().join(" ")]); keep.set("recent", []);
+      keep.set("asked", [...recall("asked", []).slice(-99), two.slice().sort().join(" ")]); recent = [];
       tell("feel", { game, feel: "again", over: two.find(id => id !== game) });
     },
     mute() { desk.muted = !desk.muted; keep.set("muted", desk.muted); return { muted: desk.muted }; },
@@ -78,7 +80,7 @@ export function createDesk(games, { keep = new Map(), tell = () => {}, begin = (
     if (desk.screen !== "play" || !session().s.over) return false;
     const id = desk.game.id, record = session().record(), beat = recall("best:" + id, 0), best = Math.max(beat, record.score);
     if (best > beat) keep.set("best:" + id, best); forget();
-    keep.set("recent", [...recall("recent", []).filter(q => q !== id), id].slice(-2));
+    recent = [...recent.filter(q => q !== id), id].slice(-2);
     const climbed = record.won && record.level === recall("level:" + id, 0) && record.level < desk.game.ladder.length; if (climbed) keep.set("level:" + id, record.level + 1);
     desk.last = { ...record, beat, best, climbed: !!climbed }; desk.screen = "over";
     tell("play", { ...record, log: record.log.length < 40000 ? record.log : null });
