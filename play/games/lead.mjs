@@ -32,13 +32,13 @@ const LAWS = {
   dregs: "A pour under a quarter of the goal is lost.",
   short: "Only 40 strikes.",
 };
-export const GOALS = [300, 700, 1300, 2200, 3500, 5500, 8500, 13000, 19000, 28000, 42000, 64000];
+export const GOALS = [300, 700, 1200, 2000, 3000, 4500, 6500, 9000, 13000, 19000, 28000, 42000];
 const BOSS = n => n % 3 === 0;
 const rimOf = s => s.law === "low" || s.level >= 1 && s.jar % 2 === 0 ? CUT : TOP;
 
 // How much a strike is worth for its speed. This is what rubber buys.
 export const worthOf = v => clamp(Math.round((v - 180) / 140), 1, 8);
-const topSpeed = streak => Math.min(1150, 730 + streak * 22);
+const topSpeed = streak => Math.min(1000, 730 + streak * 14);
 
 // One tick of flight. The faint path ahead is this same function run on a copy.
 export function fly(b, heavy, s, dt) {
