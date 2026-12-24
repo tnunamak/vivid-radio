@@ -1,4 +1,4 @@
-// The rules that make After You a game of nerve.
+// The rules that make After You a game of leading people astray.
 import test from "node:test";
 import assert from "node:assert/strict";
 import after, { CARDS, GOALS, LAWS, goalOf } from "./games/after.mjs";
@@ -8,36 +8,36 @@ import { openSession } from "./kit/session.mjs";
 function scene(people, { street = 2, tricks = [], law = "" } = {}) {
   const q = openSession(after, { seed: 5 }), { s } = q; q.send("down", 200, 690); q.tick();
   Object.assign(s, { folk: [], street, law, tricks, goal: 1e6, next: 1e9, fooled: true, waves: 1, sent: { 1: { n: people.length, down: 0, struck: false } } });
-  s.folk = people.map(([kind, x, d], id) => ({ id, kind, x, d, vx: 0, vd: 0, state: "walk", hop: 0, wave: 1, sp: 60, left: kind === "strong" ? 3 : 1, coat: 0, hair: 0, step: 0, counted: 0, ripe: false, passed: false, fall: 0, a: 0, bow: 0, glide: 0, hurt: -9, dove: false }));
+  s.folk = people.map(([kind, x, d], id) => ({ id, kind, x, d, vx: 0, vd: 0, state: "walk", led: 0, from: x, wave: 1, sp: 60, left: kind === "strong" ? 3 : 1, coat: 0, hair: 0, step: 0, counted: 0, passed: false, fall: 0, a: 0, glide: 0, hurt: -9 }));
   return q;
 }
-const twitch = (q, way) => { q.send("move", 200 + way * 60, 690); return q.pass(1.2); };
-const wait = (q, d) => { while (q.s.folk[0].d > d) q.tick(); };
 
-test("they dive away from your step, and a twin dives with it", () => {
-  for (const way of [-1, 1]) {
-    const q = scene([["walker", 200, 200], ["twin", 200, 330]]); wait(q, 120); const twin = q.s.folk[1]; twin.d = 150; q.tick(); q.tick(); twitch(q, way);
-    assert.ok((q.s.folk[0].x - 200) * way < -40); assert.ok((twin.x - 200) * way > 40);
-  }
+// Slides the thumb slowly so that you walk dx to one side.
+const lead = (q, dx, secs = .8) => { const n = Math.round(secs * 120), at = q.thumb ?? 200; for (let k = 1; k <= n; k++) { q.send("move", at + dx / 1.25 * k / n, 690); q.tick(); } q.thumb = at + dx / 1.25; };
+const snap = (q, way) => { q.send("move", (q.thumb ?? 200) + way * 60, 690); return q.pass(1.2); };
+
+test("those who watch walk where you walk, a twin goes the other way, and nobody else cares", () => {
+  const q = scene([["walker", 200, 290], ["twin", 200, 225], ["phone", 330, 290]]); lead(q, -80); const [walker, twin, phone] = q.s.folk;
+  assert.equal(walker.state, "look"); assert.ok(walker.x < 150); assert.ok(twin.x > 250); assert.equal(phone.x, 330);
 });
-test("the closer they come, the further they fly", () => {
-  const far = [180, 120, 60].map(d => { const q = scene([["walker", 300, 240]]); wait(q, d); twitch(q, 1); return 300 - q.s.folk[0].x; }); assert.ok(far[0] < far[1] && far[1] < far[2], far.join());
+test("a quick thumb is a lie: they dive the other way and your feet hardly move", () => {
+  for (const way of [-1, 1]) { const q = scene([["walker", 200, 200], ["twin", 200, 270]]); q.pass(.05); snap(q, way); assert.ok((q.s.folk[0].x - 200) * way < -40); assert.ok((q.s.folk[1].x - 200) * way > 40); assert.ok(Math.abs(q.s.x - 200) < 30, String(q.s.x)); }
 });
-test("a step taken too soon is only hopped aside from, and is not believed again", () => {
-  const q = scene([["walker", 300, 270]]); q.pass(.05); twitch(q, 1); assert.equal(q.s.folk[0].state, "wise"); const x = q.s.folk[0].x; q.send("move", 200, 690); q.pass(.3); assert.equal(q.s.folk[0].x, x);
+test("the further you lead them, the further they fly", () => {
+  const flown = [0, 60, 130].map(dx => { const q = scene([["walker", 200, 300]]); lead(q, dx); const from = q.s.folk[0].x; snap(q, 1); return from - q.s.folk[0].x; }); assert.ok(flown[0] < flown[1] && flown[1] < flown[2], flown.join());
 });
-test("a slow lean fools nobody", () => {
-  const q = scene([["walker", 330, 260]]); for (let n = 0; n < 60; n++) { q.send("move", 200 - n * .8, 690); q.tick(); } assert.equal(q.s.folk[0].state, "look"); assert.ok(q.s.x < 160);
+test("people led together bunch up and do not walk through each other", () => {
+  const q = scene([["walker", 200, 300], ["phone", 100, 300]]); lead(q, -140); const [a, b] = q.s.folk; assert.equal(b.x, 100); assert.ok(a.x - b.x > 40 && a.x - b.x < 60, String(a.x));
+  const p = scene([["walker", 200, 300], ["phone", 130, 300]], { tricks: ["push"] }); lead(p, -120); assert.ok(p.s.folk[1].x < 110);
 });
-test("letting go keeps the pot, and holding on until it burns out loses it", () => {
-  const crowd = [["walker", 130, 200], ["phone", 200, 205], ["phone", 270, 210]], kept = scene(crowd); wait(kept, 100); twitch(kept, -1); const { pot } = kept.s; assert.ok(pot >= 40); kept.send("up"); kept.pass(.5); assert.equal(kept.s.got, pot); assert.equal(kept.s.pot, 0);
-  const greedy = scene(crowd); wait(greedy, 100); twitch(greedy, -1); const heard = greedy.pass(4); assert.ok(heard.some(e => e.kind === "fizzle")); assert.equal(greedy.s.got, 0);
+test("letting go keeps the pot", () => {
+  const q = scene([["walker", 130, 200], ["phone", 200, 205], ["phone", 270, 210]]); q.pass(.1); snap(q, -1); const { pot } = q.s; assert.ok(pot >= 40, String(pot)); q.send("up"); q.pass(.5); assert.equal(q.s.got, pot); assert.equal(q.s.pot, 0);
 });
 test("a finger the phone took away keeps nothing", () => {
-  const q = scene([["walker", 130, 200], ["phone", 200, 205]]); wait(q, 100); twitch(q, -1); const { pot } = q.s; assert.ok(pot); q.send("cancel"); q.pass(.6); assert.equal(q.s.got, 0); assert.equal(q.s.pot, pot);
+  const q = scene([["walker", 130, 200], ["phone", 200, 205]]); q.pass(.1); snap(q, -1); const { pot } = q.s; assert.ok(pot); q.send("cancel"); q.pass(.6); assert.equal(q.s.got, 0); assert.equal(q.s.pot, pot);
 });
 test("walking into someone costs a heart and the whole pot", () => {
-  const q = scene([["phone", 200, 60]]); Object.assign(q.s, { base: 50, count: 5, pot: 250, fuse: 1 }); q.pass(.5); assert.equal(q.s.hearts, 2); assert.equal(q.s.pot, 0); assert.equal(q.s.got, 0);
+  const q = scene([["phone", 200, 60]]); Object.assign(q.s, { base: 50, count: 5, pot: 250 }); q.pass(.5); assert.equal(q.s.hearts, 2); assert.equal(q.s.pot, 0); assert.equal(q.s.got, 0);
 });
 test("each street asks more, and every law and card says itself in a breath", () => {
   for (let n = 1; n < GOALS.length; n++) assert.ok(goalOf(n + 1, "") > goalOf(n, "") * 1.4); for (const q of [...Object.values(CARDS), ...Object.values(LAWS)]) assert.ok(q.line.length < 52, q.line);
