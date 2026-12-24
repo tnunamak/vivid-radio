@@ -122,7 +122,7 @@ function wind(s) {
   const way = teach ? s.lesson ? 4 : 0 : aims(r, foe, s.last); let pace = teach ? SLOW : weighed(r, foe.mix);
   const lies = !teach && r() < Math.max(foe.feint ?? 0, s.level >= 1 && s.at ? .18 : 0), hangs = !lies && pace !== FAST && r() < (foe.stall ?? 0), h = haste(s);
   if (lies) pace = EVEN;
-  const long = Math.max(lies ? 1 : .26, LONG[pace] * h), ready = Math.max(.18, READY[pace] * h * (s.flow ? .6 : 1), REACT - long);
+  const long = Math.max(lies ? 1 : .26, LONG[pace] * h), ready = Math.max(s.open ? .34 : .18, READY[pace] * h * (s.flow ? .6 : 1), REACT - long);
   let shown = way; if (lies) do shown = r.int(5); while (sideOf(shown) === sideOf(way));
   s.blow = { way, shown, lies, pace, long, ready, stall: hangs ? r.in(.3, .7) : 0, id: s.next++ };
   s.phase = "wind"; s.pt = 0; s.on = -1; s.emit("wind", { way: shown, pace });
@@ -232,7 +232,8 @@ function hand(wish) {
     if (m.go) { const g = m.go; if (++g.n < 6) return { down: true, x: g.x + Math.cos(g.a) * g.n * 11, y: g.y + Math.sin(g.a) * g.n * 11 }; m.go = null; m.rest = 4; return { down: false }; }
     if (m.rest > 0) { m.rest--; return { down: false }; }
     // The last look before a cut is at the blow already on its way: he may cut to be rid of it.
-    if (s.open && s.phase === "wind") { if (m.seen !== s.blow.id) { m.seen = s.blow.id; m.will = plans(s, wish, shaky, m.r).cut(); m.at = s.real + slow * .75 + Math.abs(bell4(m.r)) * .02; } if ((m.will || s.held) && s.real >= m.at) { m.will = false; return flick(m, Math.PI / 2); } }
+    if (s.open && s.phase === "reel" && m.sure !== s.next) { m.sure = s.next; m.will = !marks(s).some(q => q.left > 0); m.at = s.real + slow; m.seen = m.will ? s.next : -1; }
+    if (s.open && (s.phase === "wind" || m.will)) { if (s.phase === "wind" && m.seen !== s.blow.id) { m.seen = s.blow.id; m.will = plans(s, wish, shaky, m.r).cut(); m.at = s.real + slow * .75 + Math.abs(bell4(m.r)) * .02; } if ((m.will || s.held) && s.real >= m.at) { m.will = false; return flick(m, Math.PI / 2); } }
     if (s.phase !== "strike") return { down: false };
     const b = s.blow; if (m.id !== b.id) { m.id = b.id; m.cool = 0; m.when = whenAt(b, spot(plans(s, wish, shaky, m.r).aim())) - .02 + bell4(m.r) * shaky * (b.stall ? 1.3 : 1); m.miss = m.r() < (1 - skill) * .025; m.fooled = b.lies && m.r() < (1 - skill) * .3; }
     const seen = b.lies ? whenAt(b, SWAP) + slow : slow - b.ready;
