@@ -27,7 +27,7 @@ export const SEAS = {
   thin: { loves: 3, name: "Thin water", rule: "no dots. Moray pays four times" },
   deep: { loves: 1, name: "The deep", rule: "light burns fast. Lantern pays double" },
   truce: { loves: 2, name: "The truce", rule: "no mouth eats another. Angler pays double" },
-  picky: { name: "Picky water", rule: "swallowed with over 6 dots: chain halves", boss: true },
+  picky: { name: "Picky water", rule: "a 7th dot empties you", boss: true },
   sour: { name: "Sour water", rule: "a double burns you and halves your chain", boss: true },
   vast: { name: "The Vast", rule: "it wants 4 dots and three kinds", boss: true },
 };
@@ -47,7 +47,7 @@ export const PEARLS = {
 };
 // What a sea is worth: every payoff and every goal grows with it, so the numbers run away.
 export const TIER = [1, 2, 3, 5, 8, 12, 20];
-export const GOALS = [2000, 20000, 95000, 320000, 950000, 2600000];
+export const GOALS = [2500, 28000, 125000, 420000, 1200000, 3000000];
 // The chain is the multiplier on everything you are paid. Swallowing, slipping a charge and
 // making one mouth eat another each add to it; a bite halves it.
 export const CHAIN = 20;
@@ -147,7 +147,6 @@ function swallow(s, c) {
   s.glow = Math.min(1, s.glow + (c.kinds.length === 1 ? .2 : s.sea === "deep" ? 1 : .6));
   // The two boss seas punish a habit, and never refuse you.
   if (s.sea === "sour" && c.kinds.length > 1) { s.glow = Math.max(.05, s.glow - .8); snap(s); s.emit("poison"); }
-  if (s.sea === "picky" && s.food > 6) { snap(s); s.emit("poison"); }
   s.food = has(s, "stomach") ? Math.floor(s.food / 2) : 0;
   if (c.kinds.length > 1) { s.doubles++; if (has(s, "warm")) s.glow = Math.min(1, s.glow + .25); }
   // Whatever it had been chasing scatters: a shoal to feed on, for as long as you dare.
@@ -197,7 +196,10 @@ function eats(s, a) {
     if (Math.hypot(o.x - m.x, o.y - m.y) > r * .8 + radius(a) * .34 || (o.x - a.x) * fx + (o.y - a.y) * fy <= 0) continue;
     o.gone = true; a.kinds = [...o.kinds, ...a.kinds].slice(has(s, "three") ? -3 : -2);
     a.state = "gulp"; a.at = 0; a.run = 0; a.again = false; s.cooked++; link(s, 2); s.glow = Math.min(1, s.glow + .3);
-    s.emit("feast", { x: HOME.x + o.x, y: HOME.y + o.y, ate: top(o), by: top(a), n: a.kinds.length });
+    // Setting one on another pays on the spot, before you even go down it.
+    const gain = food(s, a) * 30 * s.chain * TIER[s.depth]; s.score += gain; s.got += gain; s.stop = .1; s.rate = .5;
+    s.emit("feast", { x: HOME.x + o.x, y: HOME.y + o.y, gain, ate: top(o), by: top(a), n: a.kinds.length });
+    if (!s.moons.length && goal(s) && s.got >= goal(s)) rise(s);
     return;
   }
 }
@@ -251,6 +253,7 @@ function meet(s, c) {
   if (!c.kinds[0]) {
     if (d > R + r * .7 + powers(s.skins)[4] * 11) return false;
     s.bites = s.t - s.bit < 1.4 ? s.bites + 1 : 1; s.bit = s.t; if (s.food < 9 && s.swallows) s.food++; s.dots++;
+    if (s.sea === "picky" && s.food > 6) { s.food = 0; s.emit("emptied"); }
     s.glow = Math.min(1, s.glow + (s.sea === "deep" || s.sea === "feast" ? .08 : .03));
     s.emit("snack", { x: HOME.x + c.x, y: HOME.y + c.y, n: s.bites, food: food(s) }); c.gone = true; return false;
   }
@@ -376,7 +379,7 @@ function wardrobe(g, s) {
     if (s.skins[i + 1] === k) line(g, [{ x: x + 20, y }, { x: x + 25, y }], "#ffe27a", 5);
     creature(g, x + (k > 2 ? 4 : 0), y, 0, k, k === 4 ? 7.5 : k === 5 || k === 3 ? 7 : 9, s.real * 3, SKINS[k], null, false, full && !i && !has(s, "clasp") ? .5 : 1);
   }
-  disc(g, 278, y, 4, "#bff4ff"); text(g, String(food(s)), 298, y, 26, s.sea === "picky" && s.food > 6 || s.level > 0 && food(s) >= 9 ? "#ff8da3" : "#ffffff");
+  disc(g, 278, y, 4, "#bff4ff"); text(g, String(food(s)), 298, y, 26, s.sea === "picky" && s.food >= 6 || s.level > 0 && food(s) >= 9 ? "#ff8da3" : "#ffffff");
   // The whale's shrugs, as shields.
   const left = Math.ceil(p[5] / 2) - s.shrugged;
   for (let i = 0; i < left; i++) ring(g, 334 + i * 15, y, 6, "#6fe08a", 2.5);
@@ -455,9 +458,10 @@ function moonwords(g, s, moon) {
   line(g, [{ x: x - 60, y: y + 62 }, { x: x + 60, y: y + 62 }], "#ffffff30", 1);
   const pearl = PEARLS[moon.pearl], worn = s.skins.includes(pearl.kind);
   text(g, pearl.name, x, y + 77, 16, "#ffe27a");
+  // The skin that wakes it: bright if you wear it now.
+  glow(g, x, y + 138, worn ? 26 : 12, SKINS[pearl.kind][1], worn ? .7 : .2); creature(g, x + (pearl.kind > 2 ? 4 : 0), y + 138, 0, pearl.kind, 9, s.real * 3, SKINS[pearl.kind], null, false, worn ? 1 : .4);
   words(g, pearl.line, x, y + 97, 170, 13, "#ffe9b0", "center", 2, 700);
-  text(g, worn ? "awake: you wear " + SHORT[pearl.kind] : "needs " + SHORT[pearl.kind], x, y + 132, 13, worn ? "#8dffb0" : SKINS[pearl.kind][1]);
-  if (s.pearls.length >= slots(s)) text(g, "drops " + PEARLS[s.pearls[0]].name, x, y + 150, 13, "#ff9db0");
+  if (s.pearls.length >= slots(s)) text(g, "− " + PEARLS[s.pearls[0]].name, x, y + 156, 13, "#ff9db0");
 }
 // The thing at the bottom of the sea.
 function vastBody(g, s, c, open, lit) {
@@ -481,9 +485,9 @@ function plan() {
     // How to play depends on what is awake: Glutton grazes, Hunger rushes, the rest set doubles up.
     feed: s => {
       const n = wears(s, "fast") || s.sea === "thin" ? 0 : wears(s, "glut") ? 6 : 1;
-      return s.sea === "picky" ? Math.min(n, 5) : s.glow < .45 || s.st > 55 ? Math.min(n, 1) : n;
+      return s.sea === "picky" ? Math.min(n, 3) : s.glow < .45 || s.st > 55 ? Math.min(n, 1) : n;
     },
-    lures: s => s.glow > .6 && !["vast", "sour"].includes(s.sea),
+    lures: s => s.glow > .6 && !["vast", "sour", "truce"].includes(s.sea),
     // A pearl is worth most when you already wear its skin, and the next sea lets it work.
     moon: (s, m) => {
       const q = PEARLS[m.pearl], worn = s.skins.filter(k => k === q.kind).length;
@@ -630,7 +634,7 @@ export default {
     if (s.sw > PULL && s.swallows) for (const c of hunters) {
       const q = at(c); if (away(q) || c.vast || Math.hypot(c.x, c.y) > 330) continue;
       const r = radius(c), x = clamp(q.x, 60, 340), y = clamp(q.y + r + 18, 176, 642), twice = c.kinds.includes(SEAS[s.sea].loves);
-      const bad = s.sea === "sour" && c.kinds.length > 1 || s.sea === "picky" && s.food > 6;
+      const bad = s.sea === "sour" && c.kinds.length > 1;
       text(g, "+" + short(pays(s, c)), x, y, c.kinds.length > 1 || twice ? 19 : 15, bad ? "#ff6a86" : twice || c.kinds.length > 1 ? "#ffe27a" : SKINS[top(c)][1]);
     }
     g.restore();
@@ -673,12 +677,13 @@ export default {
     // One mouth goes down another: the best moment that is not yours.
     feast(k, e) {
       k.sound("gulp", 1); k.sound("thud", .8); k.sound("chord", [e.ate * 2, e.by * 2 + 4, e.by * 2 + 9], .12, .08); k.shake(9);
-      k.burst(e.x, e.y, SKINS[e.ate][1], { n: 26, speed: 260, size: 5, life: .8 }); k.ring(e.x, e.y, 110, "#ffe27a", 5, .55); k.ring(e.x, e.y, 60, SKINS[e.ate][1], 4, .35); k.say(e.x, e.y - 50, "+2", "#ffe27a", 36); k.buzz(25, 30, 45);
+      k.burst(e.x, e.y, SKINS[e.ate][1], { n: 26, speed: 260, size: 5, life: .8 }); k.ring(e.x, e.y, 110, "#ffe27a", 5, .55); k.ring(e.x, e.y, 60, SKINS[e.ate][1], 4, .35); k.say(clamp(e.x, 80, 320), clamp(e.y - 50, 190, 640), "+" + e.gain, "#ffe27a", Math.min(56, 18 + 6 * String(e.gain).length)); k.flash("#ffe27a", .12); k.burst(e.x, e.y, "#ffe27a", { n: 30, speed: 420, size: 3.5, life: .8 }); k.ring(e.x, e.y, 200, "#ffe27a", 4, .7); k.buzz(25, 30, 45);
     },
     chew(k, e) { k.sound("bad"); k.sound("snap", 1); k.shake(14); k.flash("#ff2452", .38); k.burst(e.x, e.y, "#ff6a86", { n: 30, speed: 300, size: 5 }); k.buzz(60, 40, 60); },
     peel(k, e) { k.sound("snap", 1); k.burst(HOME.x, HOME.y, SKINS[e.skin][1], { n: 34, speed: 260, size: 5, life: .9 }); if (e.skin) k.say(HOME.x, HOME.y - 54, KINDS[e.skin].name + " torn off", "#ff8da3", 22); else k.say(HOME.x, HOME.y - 54, "bitten", "#ff8da3", 22); },
     shrug(k) { k.sound("thud", 1); k.sound("snap", .5); k.shake(8); k.ring(HOME.x, HOME.y, 90, "#6fe08a", 6, .4); k.say(HOME.x, HOME.y - 54, "shrugged off", "#8dffb0", 22); },
     poison(k) { k.sound("bad"); k.shake(10); k.flash("#7dff4a", .3); k.buzz(60, 40, 60); },
+    emptied(k) { k.sound("drop", -5, .3); k.shake(6); k.burst(HOME.x, HOME.y, "#ff6a86", { n: 20, speed: 200, size: 3.5 }); },
     snapped(k, e) { k.sound("snap", 1); k.sound("drop", -6, .25); k.shake(10); k.burst(200, 140, "#ff6a86", { n: 8 + e.was * 2, speed: 240, size: 4, life: .8 }); k.say(200, 172, "×" + e.was + " → ×" + e.now, "#ff8da3", 24); },
     spit(k, e) { k.sound("drop", -4, .3); k.shake(5); k.say(HOME.x, HOME.y - 54, e.why, "#ff9db0", 20); },
     rise(k) { k.sound("chord", [0, 7, 12, 16], .14, .08);  },
