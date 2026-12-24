@@ -25,7 +25,7 @@ test("every trick that promises a bigger block gives one", () => {
 });
 test("a cut goes on through the line, and stops at a man who cannot be passed", () => {
   const s = fresh(); assert.deepEqual(through(s, 50), { n: 0, at: 0, hp: 10, harm: 50 }); assert.deepEqual(through(s, 60), { n: 1, at: 1, hp: HEALTH[1], harm: 60 });
-  assert.equal(through(s, HEALTH[0] + HEALTH[1] + 7).hp, HEALTH[2] - 7); assert.equal(through(s, 1e12).at, 3); assert.equal(through(fresh({ at: 9, hp: HEALTH[9] }), 1e12).at, LINE);
+  assert.equal(through(s, HEALTH[0] + HEALTH[1] + 7).hp, HEALTH[2] - 7); assert.equal(through(s, 1e12).at, 4); assert.equal(through(fresh({ at: 9, hp: HEALTH[9] }), 1e12).at, LINE);
 });
 test("the first man falls to any two blocks, wherever they land", () => {
   for (const wait of [0, 60, 90, 200]) {

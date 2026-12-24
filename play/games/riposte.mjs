@@ -13,10 +13,10 @@ import { deal, offer } from "../kit/journey.mjs";
 export const WAYS = [Math.PI, -Math.PI * .75, -Math.PI / 2, -Math.PI / 4, 0];
 const LEFT = -1, ABOVE = 0, RIGHT = 1, sideOf = way => way < 2 ? LEFT : way > 2 ? RIGHT : ABOVE;
 export const LINE = 10, BASE = 10;
-export const HEALTH = [60, 250, 900, 3000, 9000, 25000, 80000, 160000, 300000, 900000];
-const bossAt = n => n === 3 || n === 6 || n === 9;
+export const HEALTH = [60, 240, 700, 1800, 14000, 40000, 70000, 130000, 220000, 1000000];
+const bossAt = n => n === 4 || n === 9;
 const REACT = .52; // No blow, however fast, shows its side for less than this before it lands.
-const GRACE = .035, OPEN = .24, SWAP = .3, STALL = .22;
+const GRACE = .035, OPEN = .24, FALL = .27, SWAP = .3, STALL = .22;
 const SLOW = 0, EVEN = 1, FAST = 2, LONG = [1.3, .8, .34], READY = [.5, .42, .38], NEAR = .045;
 
 // The marks on the path of his blade. The first and the last are only there with a card.
@@ -119,8 +119,9 @@ function wind(s) {
   const foe = FOES[s.line[s.at]], r = s.r, teach = s.lesson < 2;
   if (s.run <= 0) s.run = foe.run ? foe.run[0] + r.int(foe.run[1] - foe.run[0] + 1) : 1;
   // The first two blows of all come from two sides, so the rule is seen and not guessed.
-  const way = teach ? s.lesson ? 4 : 0 : aims(r, foe, s.last), pace = teach ? SLOW : weighed(r, foe.mix);
+  const way = teach ? s.lesson ? 4 : 0 : aims(r, foe, s.last); let pace = teach ? SLOW : weighed(r, foe.mix);
   const lies = !teach && r() < Math.max(foe.feint ?? 0, s.level >= 1 && s.at ? .18 : 0), hangs = !lies && pace !== FAST && r() < (foe.stall ?? 0), h = haste(s);
+  if (lies) pace = EVEN;
   const long = Math.max(lies ? 1 : .26, LONG[pace] * h), ready = Math.max(.18, READY[pace] * h * (s.flow ? .6 : 1), REACT - long);
   let shown = way; if (lies) do shown = r.int(5); while (sideOf(shown) === sideOf(way));
   s.blow = { way, shown, lies, pace, long, ready, stall: hangs ? r.in(.3, .7) : 0, id: s.next++ };
@@ -137,7 +138,7 @@ export function through(s, force) {
 function cut(s, a) {
   const was = s.at, q = through(s, s.force), force = s.force, who = s.line[was];
   s.score += Math.round(q.harm) * Math.max(1, q.n); s.most1 = Math.max(s.most1, force); s.hp = q.hp; s.at = q.at; s.lesson = 9; s.open = false;
-  s.gash = { a, t: s.real, n: q.n, who }; s.stop = q.n ? .16 : .07; s.meter = s.at < LINE ? s.hp / healthOf(s, s.at) : 0; s.whet++;
+  s.gash = { a, t: s.real, n: q.n, who, men: s.line.slice(was, was + q.n) }; s.falls = 1; s.stop = q.n ? .16 : .07; s.meter = s.at < LINE ? s.hp / healthOf(s, s.at) : 0; s.whet++;
   s.emit("cut", { a, force, fell: q.n, hp: s.hp });
   if (!q.n) { clear(s); if (has(s, "follow")) { s.force = Math.max(s.force, Math.round(force / 6)); s.gold = s.force >= s.hp; } s.chain = 0; s.flow = false; s.run = 0; wind(s); return; }
   const back = (q.n > 1 && s.level < 4 ? q.n - 1 : 0) + (has(s, "drink") && s.clean ? 1 : 0), heal = Math.min(back, s.most - s.hearts);
@@ -217,7 +218,9 @@ function think(s, shaky, wish) {
 // Which mark to go for, and whether to cut now, for each kind of wish.
 function plans(s, wish, shaky, r) {
   const list = marks(s), free = list.filter(q => q.left > 0 && !(wish.safe && q.id > GOLD)), kills = through(s, s.force).n > 0;
-  if (!wish.order) { const t = think(s, shaky, wish); return { aim: t.aim, cut: () => !free.length || (wish.full ? kills : t.cut()) }; }
+  // With enough to fell him, a slow blow and a mark still open may be worth a second man.
+  const more = wish.full && s.hearts > 1 && s.blow.pace !== FAST && free.some(q => through(s, s.force * pays(s, spot(q), s.blow).m).n > through(s, s.force).n);
+  if (!wish.order) { const t = think(s, shaky, wish); return { aim: t.aim, cut: () => !free.length || (wish.full ? (kills && !more) || (s.force > start(s) * 1.5 && !free.some(q => odds(list, q, s.blow.long, shaky).hit[list.indexOf(q)] > .6)) : t.cut()) }; }
   const way = { up: q => q[0], down: q => q[q.length - 1], any: q => q[r.int(q.length)], mid: q => q[Math.floor(q.length / 2)] }[wish.order];
   return { aim: () => free.length ? way(free) : list[1], cut: () => !free.length || kills || (wish.any && s.chain >= wish.any) };
 }
@@ -239,7 +242,7 @@ function hand(wish) {
 }
 function outlook(s, tricks) {
   const foe = FOES[s.line[s.at]], fast = foe.mix[FAST] / foe.mix.reduce((a, b) => a + b, 0);
-  return Math.log(yields(s, tricks)) + (tricks.includes("look") ? .75 : 0) + (tricks.includes("drink") ? .7 : 0) + (tricks.includes("scar") ? .3 : 0) - (tricks.includes("hair") ? .5 + fast * .5 : 0) + (tricks.includes("quick") ? fast * .4 : 0);
+  return Math.log(yields(s, tricks)) + (tricks.includes("look") ? .75 : 0) + (tricks.includes("drink") ? .7 : 0) + (tricks.includes("scar") ? .3 : 0) - (tricks.includes("hair") ? 1.2 + fast * .5 : 0) + (tricks.includes("quick") ? .6 + fast * .4 : 0) + (tricks.includes("follow") ? .3 : 0) + (tricks.includes("whet") ? .3 : 0);
 }
 const named = (ask, ids) => { for (const id of ids) { const i = ask.cards.findIndex(q => q.id === id); if (i >= 0) return i; } return 0; };
 const wise = (s, ask) => { const values = ask.cards.map(c => outlook(s, [...s.tricks, c.id])); return values.indexOf(Math.max(...values)); };
@@ -260,7 +263,7 @@ const players = {
 const curve = (a, b, c, e) => (1 - e) * (1 - e) * a + 2 * e * (1 - e) * b + e * e * c;
 function hold(u, way) {
   const a = WAYS[way], cx = Math.cos(a), cy = Math.sin(a), e = u * (.82 + .18 * u), up = way === 2;
-  return { x: 200 + cx * mix(70, 62, e) + (up ? 16 : 0), y: 410 + cy * mix(78, 24, e), tx: up ? curve(208, 292, 212, e) : curve(200 + cx * 158, 200 + cx * 208, 200 + cx * 26, e), ty: up ? curve(222, 336, 600, e) : curve(352 + cy * 172, 494 + cy * 110, 604, e), k: 1 + 2.1 * e * e };
+  return { x: 200 + cx * mix(70, 62, e) + (up ? 16 : 0), y: 410 + cy * mix(78, 24, e), tx: up ? curve(210, 316, 214, e) : curve(200 + cx * 162, 200 + cx * 232, 200 + cx * 34, e), ty: up ? curve(222, 372, 652, e) : curve(352 + cy * 172, 524 + cy * 120, 656, e), k: 1 + 3.4 * e * e };
 }
 const lerp = (h, q, p) => ({ x: mix(h.x, q.x, p), y: mix(h.y, q.y, p), tx: mix(h.tx, q.tx, p), ty: mix(h.ty, q.ty, p), k: mix(h.k, q.k, p) });
 const along = (h, p) => ({ x: mix(h.x, h.tx, p), y: mix(h.y, h.ty, p) });
@@ -276,18 +279,23 @@ function sword(g, h, color) {
   shape(g, [[a.x, a.y], [b.x, b.y], [c.x, c.y], [b.x - nx * wb, b.y - ny * wb], [a.x - nx * wa, a.y - ny * wa]], "#ffffff80");
   const q = along(h, .04); line(g, [{ x: q.x + nx * 13, y: q.y + ny * 13 }, { x: q.x - nx * 13, y: q.y - ny * 13 }], "#160816", 7);
 }
-function band(from, to, way, inner) {
-  const out = [], back = [], n = 7; for (let j = 0; j <= n; j++) { const h = hold(mix(from, to, j / n), way), q = along(h, inner); out.push([h.tx, h.ty]); back.unshift([q.x, q.y]); }
+const swept = (from, to, way, inner) => { const out = [], back = []; for (let j = 0; j <= 7; j++) { const h = hold(mix(from, to, j / 7), way), q = along(h, inner); out.push([h.tx, h.ty]); back.unshift([q.x, q.y]); } return [...out, ...back]; };
+// A piece of the road the end of his blade runs down. It widens as it nears you.
+const road = (u, way) => along(hold(u, way), .86);
+function band(from, to, way, more) {
+  const out = [], back = []; for (let j = 0; j <= 6; j++) { const u = mix(from, to, j / 6), q = road(u, way), a = road(u - .02, way), b = road(u + .02, way), d = Math.hypot(b.x - a.x, b.y - a.y) || 1, w = 15 + 17 * u + more, nx = -(b.y - a.y) / d * w, ny = (b.x - a.x) / d * w; out.push([q.x + nx, q.y + ny]); back.unshift([q.x - nx, q.y - ny]); }
   return [...out, ...back];
 }
 // The marks on the path. One that still works is bright and says what it pays; a used one is a
 // dark gap. The one his blade is in now swells.
 function path(g, list, way, u, show) {
   for (const q of list) {
-    const live = q.left > 0, inside = u >= q.from && (u < q.to || q.to === 1), past = u >= q.to && q.to < 1, pts = band(q.from + .012, q.to - .012, way, .56), mid = along(hold((q.from + q.to) / 2, way), .79);
-    g.globalAlpha = show * (live ? inside ? .95 : past ? .12 : .5 : .55); shape(g, pts, live ? q.hue : "#12060f");
-    if (!live) { g.globalAlpha = show * .5; g.beginPath(); pts.forEach(([x, y], n) => g[n ? "lineTo" : "moveTo"](x, y)); g.closePath(); g.strokeStyle = q.hue; g.lineWidth = 1.5; g.stroke(); }
-    if (live && !past) { g.globalAlpha = show; const size = (q.id >= RED ? 24 : 21) + (inside ? 6 : 0), t = "\u00d7" + q.pay; text(g, t, mid.x, mid.y, size, "#1a0814", "center", 900); if (q.left > 1) disc(g, mid.x + size * .8, mid.y - size * .5, 5, "#1a0814"); }
+    const live = q.left > 0, inside = u >= q.from && (u < q.to || q.to === 1), past = u >= q.to && q.to < 1, pts = band(q.from + .012, q.to - .012, way, inside ? 6 : 0), mid = road((q.from + q.to) / 2, way);
+    g.beginPath(); pts.forEach(([x, y], n) => g[n ? "lineTo" : "moveTo"](x, y)); g.closePath(); g.lineJoin = "round";
+    g.globalAlpha = show * (past ? .2 : live ? inside ? 1 : .82 : .7); g.fillStyle = live ? q.hue : "#12060f"; g.fill();
+    g.globalAlpha = show * (past ? .15 : live ? .9 : .45); g.strokeStyle = live ? "#160816" : q.hue; g.lineWidth = live ? 3 : 1.5; g.stroke();
+    if (!live || past) continue;
+    g.globalAlpha = show; const size = (q.id === DAWN ? 17 : q.id === HAIR ? 19 : 24) + (inside ? 8 : 0), ink = q.id === RED ? "#fff" : "#1a0814"; text(g, "\u00d7" + q.pay, mid.x, mid.y, size, ink, "center", 900); if (q.left > 1) for (const d of [-6, 6]) disc(g, mid.x + d, mid.y + size * .75, 3.5, ink);
   }
   g.globalAlpha = 1;
 }
@@ -336,14 +344,15 @@ function stance(s) {
 }
 // The men still waiting, on the ridge. Those the blade in your hand would also reach are lit.
 function ridge(g, s, reached) {
+  const busy = s.phase === "wind" || s.phase === "strike";
   for (let j = Math.min(4, LINE - 1 - s.at); j >= 1; j--) {
     const at = s.at + j, foe = FOES[s.line[at]], side = j % 2 ? -1 : 1, x = 200 + side * (j < 3 ? 142 : 88) , k = (j < 3 ? .3 : .22) * (bossAt(at) ? 1.25 : 1), lit = reached > j;
     if (lit) glow(g, x, 560, 74, "#ffd45e", .9);
-    g.save(); g.translate(x, 616 + Math.sin(s.world * 1.7 + j) * 2); g.scale(k, k); g.translate(-200, -712); man(g, lit ? { ...foe, hue: "#ffe27a" } : foe, { ink: lit ? "#5a2408" : "#1c0a22" }); g.restore();
+    g.save(); g.globalAlpha = lit || !busy ? 1 : .4; g.translate(x, 616 + Math.sin(s.world * 1.7 + j) * 2); g.scale(k, k); g.translate(-200, -712); man(g, lit ? { ...foe, hue: "#ffe27a" } : foe, { ink: lit ? "#5a2408" : "#1c0a22" }); g.restore();
   }
 }
 function scene(g, s, reached, dead) {
-  const [a, b, c, sun] = HOURS[s.at >= 9 ? 3 : Math.floor(s.at / 3)], st = dead ? null : stance(s), u = st?.u ?? 0; sky(g, s, a, b, c);
+  const [a, b, c, sun] = HOURS[s.at < 4 ? 0 : s.at < 7 ? 1 : s.at < 9 ? 2 : 3], st = dead ? null : stance(s), u = st?.u ?? 0; sky(g, s, a, b, c);
   if (u) { g.globalAlpha = .6 * u * u; g.fillStyle = "#0a0208"; g.fillRect(-60, -60, 520, s.H + 120); g.globalAlpha = 1; }
   glow(g, 200, 372, 300, sun, .5); disc(g, 200, 372, 138 + 8 * u, u >= .85 ? "#ff6a4a" : sun);
   g.fillStyle = "#1d0a1c"; g.beginPath(); g.moveTo(-60, s.H + 40); for (let x = -60; x <= 460; x += 20) g.lineTo(x, 612 + Math.sin(x * .03) * 7); g.lineTo(460, s.H + 40); g.fill();
@@ -358,7 +367,7 @@ function scene(g, s, reached, dead) {
   const list = marks(s), lit = under(list, u), swing = s.phase === "strike" || s.phase === "wind"; st.color = u && lit ? lit.left > 0 ? lit.hue : "#8b7f92" : "#ffffff";
   man(g, foe, { ...st, h: null });
   if (swing && st.way >= 0) path(g, list, st.way, u, s.phase === "wind" ? clamp(s.pt / .12, 0, 1) : 1);
-  if (u > .02) { g.globalAlpha = .4; shape(g, band(Math.max(0, u - .17), u, st.way, .5), st.color); g.globalAlpha = 1; }
+  if (u > .02) { g.globalAlpha = .4; shape(g, swept(Math.max(0, u - .17), u, st.way, .5), st.color); g.globalAlpha = 1; }
   arms(g, foe, st);
   // He is open. When there is enough to fell him, the line to cut along is gold.
   if (s.open) { const gold = s.gold, beat = .5 + .5 * Math.sin(s.real * 20); g.globalAlpha = gold ? .75 + .25 * beat : .3; if (gold) glow(g, 200, 480, 190, "#ffc040", .7); line(g, [{ x: 200, y: 290 }, { x: 200, y: 690 }], gold ? "#ffe27a" : "#ffffff", gold ? 7 : 3); g.globalAlpha = 1; }
@@ -380,7 +389,7 @@ function number(g, s, u) {
   const list = marks(s), q = u ? pays(s, u, s.blow, list) : null, lit = u ? under(list, u) : null, n = Math.round(s.force * (q?.m ?? 1)), kills = through(s, n).n, wide = comma(n).length, since = s.met ? s.real - s.met.t : 9, pop = Math.exp(-since * 11), size = Math.min(330 / (wide * .56), 42 + 6 * Math.log(n / 10 + 1)) * (1 + .3 * pop + (q?.m > 1 ? .1 : 0)), lost = s.real - s.lostAt < .5;
   const color = lost ? "#ff5a6a" : q?.spent ? "#a99db0" : kills ? "#ffe27a" : q?.m > 1 ? lit.hue : "#fff", jolt = u > .85 && q.m > 1 ? Math.sin(s.real * 90) * 2 : 0;
   text(g, comma(n), 202 + jolt, 134, size, "#0008", "center", 900); text(g, comma(n), 200 + jolt, 131, size, color, "center", 900);
-  text(g, kills > 1 ? "fells " + kills : kills ? "enough to fell him" : comma(s.hp) + " to fell", 200, 178, 16, kills ? "#ffe27a" : "#ffffffc8");
+  text(g, kills > 1 ? "fells " + kills : kills ? "enough to fell him" : comma(s.hp) + " to fell", 200, 131 + size * .4 + 20, 16, kills ? "#ffe27a" : "#ffffffc8");
 }
 // The tricks you hold. One that paid swells for a moment, so a big number has a reason.
 function held(g, s) { s.tricks.forEach((id, n) => { const on = s.fired.includes(id) && s.met ? Math.exp(-(s.real - s.met.t) * 3) : 0, x = 28 + n * 38, y = s.H - 26 - 14 * on; g.globalAlpha = .55 + .45 * on; glyph(g, id, x, y, 14 + 7 * on); g.globalAlpha = 1; }); }
@@ -410,16 +419,16 @@ export default {
   music: { root: -3, bpm: 112 }, bloom: .24, demo: 1, cover: .5, crop: 96, ladder: LADDER, unseen: ["met", "gash", "finger", "world"],
   tune: { health: [1, .4, 3], pace: [1, .7, 1.5] },
   begin(s) {
-    const early = ["hasty", "mule", "dancer", "tower"], some = list => list.splice(s.r.int(list.length), 1)[0], a = some(early), b = some(early), rest = [...early, "drunk", "storm"];
-    const line = ["pupil", a, b, "liar", some(rest), some(rest), "still", some(rest), some(rest), "master"];
-    Object.assign(s, { line, at: 0, hp: 0, max: 0, force: BASE, used: [0, 0, 0, 0, 0], on: -1, whet: 0, tricks: [], most: s.level >= 5 ? 2 : 3, hearts: s.level >= 5 ? 2 : 3, lesson: 0, held: false, next: 1, chain: 0, fury: 0, last: null, run: 0, flow: false, open: false, gold: false, clean: true, fired: [], drafts: 0, most1: 0, numb: 0, hurt: 0, lostAt: -9, world: 0, met: null, gash: null, finger: null });
+    const some = list => list.splice(s.r.int(list.length), 1)[0], early = ["hasty", "mule", "dancer", "tower"], a = some(early), b = some(early), c = some(early), rest = [...early, "drunk", "storm", "still"];
+    const line = ["pupil", a, b, c, "liar", some(rest), some(rest), some(rest), some(rest), "master"];
+    Object.assign(s, { line, at: 0, hp: 0, max: 0, force: BASE, used: [0, 0, 0, 0, 0], on: -1, whet: 0, tricks: [], most: s.level >= 5 ? 2 : 3, hearts: s.level >= 5 ? 2 : 3, lesson: 0, held: false, next: 1, chain: 0, fury: 0, last: null, run: 0, flow: false, open: false, gold: false, clean: true, fired: [], drafts: 0, most1: 0, numb: 0, hurt: 0, lostAt: -9, world: 0, met: null, gash: null, falls: 0, finger: null });
     s.hp = healthOf(s, 0);
     come(s);
   },
   step(s, i, dt) {
     const u = now(s); s.world += dt * (u > .5 ? mix(1, .08, (u - .5) * 2) : 1); s.hurt *= Math.exp(-6 * dt); s.numb = Math.max(0, s.numb - dt);
     const act = flicked(s, i), down = act && apart(act.a, Math.PI / 2) < .72; s.held = false;
-    if (s.phase === "dead") { if ((s.pt += dt) > .42) draft(s); return; }
+    if (s.phase === "dead") { if ((s.pt += dt) > FALL * s.falls && s.falls < s.gash.n) s.emit("fall", { n: ++s.falls, a: s.gash.a }); if (s.pt > FALL * s.gash.n + .15) draft(s); return; }
     if (s.phase === "come" || s.phase === "hurt") { if ((s.pt += dt) > (s.phase === "come" ? s.at ? .42 : .2 : .5)) wind(s); return; }
     if (s.open && down) { cut(s, act.a); return; }
     if (s.phase === "reel") { if ((s.pt += dt) > (s.open ? OPEN : .1)) wind(s); return; }
@@ -449,22 +458,22 @@ export default {
   tally: s => ({ jars: s.at, biggest: s.most1 }), build: s => s.tricks,
   card(g, it, x, y, r) { glyph(g, it.id, x, y, r); },
   draw(g, s) {
-    const age = s.gash ? s.real - s.gash.t : 9, split = s.gash?.n && age < 1.1, u = s.over && !s.won ? 1 : now(s);
+    const age = s.gash ? s.real - s.gash.t : 9, turn = s.gash?.n ? Math.min(s.gash.n - 1, Math.floor(age / FALL)) : 0, part = age - turn * FALL, split = s.gash?.n && age < FALL * s.gash.n + .83, u = s.over && !s.won ? 1 : now(s);
     const reached = s.at < LINE && s.phase !== "dead" ? through(s, s.force * (u ? pays(s, u, s.blow).m : 1)).n : 0;
     if (!split) scene(g, s, reached, null);
     else {
       // The cut goes through the picture itself, and the two halves slide apart.
-      const a = s.gash.a, dx = Math.cos(a), dy = Math.sin(a), nx = -dy, ny = dx, e = 1 - Math.pow(1 - clamp((age - .1) / .8, 0, 1), 3), wide = 10 + 74 * e;
+      const a = s.gash.a + (turn % 2 ? .5 : 0), dx = Math.cos(a), dy = Math.sin(a), nx = -dy, ny = dx, e = 1 - Math.pow(1 - clamp((part - .06) / .7, 0, 1), 3), wide = 10 + 74 * e;
       g.fillStyle = "#fff6d8"; g.fillRect(-60, -60, 520, s.H + 120);
       for (const side of [-1, 1]) {
         g.save(); g.beginPath(); const ox = 200 + nx * side * wide * .5, oy = 440 + ny * side * wide * .5, far = 900; g.moveTo(ox - dx * far, oy - dy * far); g.lineTo(ox + dx * far, oy + dy * far); g.lineTo(ox + dx * far + nx * side * far, oy + dy * far + ny * side * far); g.lineTo(ox - dx * far + nx * side * far, oy - dy * far + ny * side * far); g.closePath(); g.clip();
-        g.translate(nx * side * wide * .5 + dx * side * 34 * e, ny * side * wide * .5 + dy * side * 34 * e); scene(g, s, 0, s.gash.who); g.restore();
+        g.translate(nx * side * wide * .5 + dx * side * 34 * e, ny * side * wide * .5 + dy * side * 34 * e); scene(g, s, 0, s.gash.men[turn]); g.restore();
       }
     }
-    if (s.gash && age < .24) { const p = age / .24, a = s.gash.a, dx = Math.cos(a), dy = Math.sin(a), w = (1 - p) * 40; shape(g, [[200 - dx * 560, 440 - dy * 560], [200 - dy * w, 440 + dx * w], [200 + dx * 560, 440 + dy * 560], [200 + dy * w, 440 - dx * w]], "#fff"); }
+    if (s.gash && part < .2) { const p = part / .2, a = s.gash.a + (turn % 2 ? .5 : 0), dx = Math.cos(a), dy = Math.sin(a), w = (1 - p) * 40; shape(g, [[200 - dx * 560, 440 - dy * 560], [200 - dy * w, 440 + dx * w], [200 + dx * 560, 440 + dy * 560], [200 + dy * w, 440 - dx * w]], "#fff"); }
     if (s.ask || split) return;
     mine(g, s, u); number(g, s, u); held(g, s);
-    if (s.lesson < 2 && (s.phase === "wind" || s.phase === "strike")) ghost(g, s, 200, 600, WAYS[s.blow.way], 130);
+    if (s.lesson < 2 && (s.phase === "wind" || s.phase === "strike")) ghost(g, s, 200, 702, WAYS[s.blow.way], 130);
     else if (s.held && s.open) ghost(g, s, 262, 420, Math.PI / 2, 190);
     if (s.hurt > .04) { g.globalAlpha = s.hurt * .5; g.fillStyle = "#ff1838"; g.fillRect(-60, -60, 520, s.H + 120); g.globalAlpha = 1; }
   },
@@ -488,6 +497,7 @@ export default {
       if (!e.fell) k.sound("chord", [5, 9, 14], .07, .03);
       k.say(200, e.fell ? 440 : 250, comma(e.force), e.fell ? "#ffd45e" : "#fff", e.fell ? Math.min(74, 560 / comma(e.force).length) : 34);
     },
+    fall(k, e) { k.sound("snap", 1); k.sound("thud", 1); k.sound("chord", [3 + e.n * 3, 8 + e.n * 3, 12 + e.n * 3], .12, .02); k.shake(14 + e.n * 3); k.flash("#fff", .5); k.buzz(50); k.burst(200, 440, "#ffe27a", { n: 40, speed: 760, size: 6, life: .7, pull: 500 }); },
     heal(k, e) { k.sound("chord", [12, 16], .08, .08); k.say(200, 520, "\u2665".repeat(e.n), "#ff8fa3", 40); },
     ouch(k, e) { k.sound("bad"); k.sound("thud", 1); k.shake(16); k.buzz(120); k.burst(200, 131, "#ff5a6a", { n: 26, speed: 300, size: 6, pull: 900 }); k.say(200, 250, "Too late", "#ff9aa6", 30); },
   },
