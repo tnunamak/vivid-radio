@@ -12,7 +12,7 @@ const SHORT = 30, FLAP = .26, BEAT = .34, LEAP = 1.3, MID = (T + B) / 2;
 export const REACH = { meal: 30, sting: 28, pair: 30, frogs: 28, stone: 34, big: 12, leap: 74 };
 export const CARP = 5;
 export const STAGES = [
-  { goal: 70, folds: 7, lights: 7, wasps: 0, most: 0, every: 0 },
+  { goal: 40, folds: 7, lights: 7, wasps: 0, most: 0, every: 0 },
   { goal: 90, folds: 11, lights: 9, wasps: 1, most: 2, every: 4 },
   { goal: 140, folds: 11, lights: 10, wasps: 1, most: 2, every: 4 },
   { goal: 200, folds: 11, lights: 10, wasps: 2, most: 3, every: 3 },
@@ -642,7 +642,7 @@ function draw(g, s) {
   g.drawImage(pondSticker(), L, T, R - L, B - T);
   for (let i = 0; i < 3; i++) { const y = T + 110 + i * 190 + Math.sin(s.real * .4 + i) * 14; g.beginPath(); g.moveTo(L, y); for (let x = L; x <= R - 80; x += 95) g.quadraticCurveTo(x + 47, y + Math.sin(x * .03 + s.real * .8 + i * 2) * 26, x + 95, y + Math.sin(x * .017 - s.real * .5 + i) * 10); g.strokeStyle = "#8ff5e018"; g.lineWidth = 2; g.stroke(); }
   g.strokeStyle = "#9ff5e888"; g.lineWidth = 2; g.strokeRect(L, T, R - L, B - T);
-  //under
+  under(g, s);
   const flying = s.phase === "beat" ? Math.min(1, s.pt / BEAT) : 1;
   const live = q => shape && !no && q.k !== "stone" && side(shape, q) < 0;
   // What is on its way: a pale ring where it will arrive after this fold.
@@ -729,7 +729,7 @@ function draw(g, s) {
     if (v.gain) {
       const at = v.meals[0] ?? { x: 200, y: 420 }, y = at.y > 220 ? at.y - 66 : at.y + 62, x = clamp(at.x, 70, 330), m = v.meals.length;
       words(g, "+" + v.gain.toLocaleString("en-US"), x, y, 24 + Math.min(8, m) * 3, "#ffe45c");
-      if (v.carp) words(g, "the carp!", x, y - 30, 20, "#ffbf80"); else if (v.enough) words(g, "enough!", x, y - 30, 20, "#b4ff8a");
+      if (v.carp) words(g, "the carp!", x, y - 42, 20, "#ffbf80"); else if (v.enough) words(g, "enough!", x, y - 42, 20, "#b4ff8a");
     }
   }
   if (no) words(g, no, 200, clamp(f.by - 60, 180, 700), 16, "#ff9aa5");
@@ -836,7 +836,7 @@ const FX = {
 
 export default {
   id: "pleat", name: "Fold", how: "Fold the pond. Land fireflies on frogs.", tip: "A frog that catches leaps on to the next firefly. Each catch in a row counts for more.", tint: "#0e5566",
-  music: { root: 2, bpm: 84 }, bloom: .3, cover: .935, demo: 1, unseen: ["rand", "k", "tongues", "was", "went"],
+  music: { root: 2, bpm: 84 }, bloom: .3, cover: .798, demo: 1, unseen: ["rand", "k", "tongues", "was", "went"],
   ladder: LADDER,
   begin(s) {
     Object.assign(s, { pieces: [], taken: [], turns: 0, chain: null, owed: 0, ids: 1, fold: null, meals: 0, kills: 0, robbed: 0, spare: 0, sore: 0, was: null, slap: null, tongues: [], went: [], words: 0, leap: null, caught: false, meter: 0, heat: .12 });
