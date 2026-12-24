@@ -1,7 +1,8 @@
 // The pond is a sheet of paper. Take hold of it anywhere and put that spot somewhere else: it
 // folds along the line half way between, and whatever was lifted lands mirrored on the far side.
-// The paper stays shut. Fold it again and the count of catches carries on; tap to open it and keep
-// the light. A sting loses it all, and paper left alone springs open for half. After each fold the
+// The paper stays shut. Fold it again and the count of catches carries on; tap to open it, keep
+// the light and get a fresh pond. The night is counted in folds and a fresh pond costs three of
+// them, so the question each time is whether the next fold is worth more on this pile or not. A sting loses the pile, and paper left alone springs open for half. After each fold the
 // wasps fly the way their arrows said and a new one slips in where its ring showed.
 import { Math } from "../kit/maths.mjs";
 import { TAU, clamp, mix, random, tenth } from "../kit/run.mjs";
@@ -12,18 +13,20 @@ export const L = 10, R = 390, T = 140, B = 750;
 const SHORT = 30, FLAP = .26, BEAT = .34, OPEN = .42, LEAP = 1.3, MID = (T + B) / 2;
 export const REACH = { meal: 30, sting: 28, pair: 30, frogs: 28, stone: 34, big: 12, leap: 74 };
 // How many folds the paper takes before it must open, how long it waits for the next one, how much
-// longer while a finger is already on it, and how long a run of catches wakes the carp.
-export const DEPTH = 3, SPRING = 3, GRACE = 1.5, CARP = 8, POCKETS = 4, WASPS = 6;
-// `goal` is in catches' worth: a run of n catches is worth n(n+1)/2.
+// longer while a finger is already on it, how many folds a night holds, what a fresh pond costs of them, how long a run of catches wakes the carp.
+export const DEPTH = 3, SPRING = 3, GRACE = 1.5, CARP = 8, NIGHT = 24, FRESH = 3, WASPS = 6;
+// `goal` is in catches' worth: a run of n catches is worth n(n+1)/2. Set on paper: a short-sighted
+// player banked about 500 a night in pleat.test.mjs, so the late ponds ask for more than that until
+// their night eases it. No full run has measured them yet.
 export const STAGES = [
-  { goal: 70, lights: 16, wasps: 0 },
-  { goal: 100, lights: 16, wasps: 1 },
-  { goal: 140, lights: 16, wasps: 1 },
-  { goal: 200, lights: 17, wasps: 1 },
-  { goal: 270, lights: 17, wasps: 2 },
-  { goal: 360, lights: 18, wasps: 2 },
-  { goal: 450, lights: 18, wasps: 2 },
-  { goal: 400, lights: 18, wasps: 1 },
+  { goal: 80, lights: 16, wasps: 0 },
+  { goal: 180, lights: 16, wasps: 1 },
+  { goal: 280, lights: 16, wasps: 1 },
+  { goal: 380, lights: 17, wasps: 1 },
+  { goal: 480, lights: 17, wasps: 2 },
+  { goal: 560, lights: 18, wasps: 2 },
+  { goal: 640, lights: 18, wasps: 2 },
+  { goal: 500, lights: 18, wasps: 1 },
 ];
 // Each pond between the second and the last has its own night, shuffled every run and told before
 // the draft, so no piece is right everywhere. `ease` scales the goal to what the night allows.
@@ -46,8 +49,8 @@ export const PIECES = [
   { id: "slow", name: "Damp paper", line: "The paper waits 5 seconds before it springs open.", tint: "#9ff5e8" },
   { id: "deep", name: "Fine paper", line: "The paper takes a fourth fold before it must open.", tint: "#c9b6ff" },
   { id: "tough", name: "Waxed paper", line: "A sting still keeps half the light you hold.", tint: "#ffd75e" },
-  { id: "spare", name: "Spare night", line: "One more opening on every pond.", tint: "#d8ff5c" },
-  { id: "stones", name: "Stones", line: "Two stones on each pond. A wasp crushed on one counts as a catch.", tint: "#b9c3d8" },
+  { id: "spare", name: "Long night", line: "Six more folds every night.", tint: "#d8ff5c" },
+  { id: "stones", name: "Stones", line: "Two stones on each pond. A wasp you fold onto one counts as a catch.", tint: "#b9c3d8" },
   { id: "hot", name: "Burning crease", line: "Wasps the crease runs through burn, and count as catches.", tint: "#ff8a4a" },
   { id: "trout", name: "Trout", line: "A wasp you drop in the water counts as a catch.", tint: "#7fd8ff" },
   { id: "spawn", name: "Fourth frog", line: "A fourth frog on every pond.", tint: "#6fe05c" },
@@ -58,7 +61,7 @@ const SLOTS = 3;
 export const LADDER = [
   "Wasps fly much further each fold.",
   "The paper springs open a second sooner.",
-  "One opening fewer on each pond.",
+  "Every night is four folds shorter.",
   "The heron hunts every pond.",
   "A stung frog stays gone for the whole pond.",
   "Paper that springs open by itself pays nothing.",
@@ -189,6 +192,9 @@ export function beat(b, c) {
     if (q.k !== "light") { out.kills++; if (has(b, "trout")) out.meals.push({ x: clamp(q.x, L + 10, R - 10), y: clamp(q.y, T + 10, B - 10), v: b.rich, wasp: true }); }
   }
   touch(next, out);
+  // Only what the fold itself does counts. A wasp that flies into a stone or a huge frog afterwards
+  // is gone, but it is no catch: an empty fold never adds to the count.
+  const made = out.meals.length;
   // The wasps all fly at once, the way they would have been drawn.
   const to = th.map(w => hunter(w) && !w.gone ? aim(next, w) : null);
   th.forEach((w, i) => { if (to[i]) { out.steps.push({ id: w.id, k: w.k, x: w.x, y: w.y, tx: to[i].x, ty: to[i].y }); w.x = to[i].x; w.y = to[i].y; } });
@@ -203,6 +209,7 @@ export function beat(b, c) {
     for (const q of th) if (!q.gone && q.k !== "stone" && q.k !== "queen" && near(h, q, h.r)) { q.gone = true; out.ev.push({ kind: "taken", what: q.k, x: q.x, y: q.y }); if (q.k === "frog") out.stung++; if (q.k === "wasp") out.kills++; }
     h.struck = true;
   }
+  out.meals.length = made;
   next.th = th.filter(q => !q.gone);
   // The count carries on through every fold until the paper opens: the k-th catch counts k times.
   const start = was.count + (flat && has(b, "chorus") ? 2 : 0);
@@ -211,7 +218,8 @@ export function beat(b, c) {
   shut.count = out.meals.length ? start + out.meals.length : was.count;
   shut.held = was.held + out.gain;
   next.queen = next.th.some(q => q.k === "queen");
-  out.end = out.stung ? "sting" : shut.depth >= depthOf(b) ? "full" : "";
+  next.left = b.left - 1;
+  out.end = out.stung ? "sting" : shut.depth >= depthOf(b) || next.left <= 0 ? "full" : "";
   return out;
 }
 // What the light in the shut paper is worth if it opens now, and why it opens.
@@ -230,10 +238,10 @@ export function opened(b, how = "tap") {
     if (q.k === "frog" && (n || b.lv < 5)) th.push({ ...q }); else if (n) th.push({ ...q, n: n.n });
   }
   for (const q of now.values()) if (q.k === "wasp") th.push({ id: q.id, k: q.k, n: 1, ...(q.home ?? { x: q.x, y: q.y }) });
-  return { ...b, th, shut: null, got: b.got + pays(b, how), pockets: b.pockets - 1, queen: th.some(q => q.k === "queen") };
+  return { ...b, th, shut: null, got: b.got + pays(b, how), left: Math.max(0, b.left - FRESH), queen: th.some(q => q.k === "queen") };
 }
 export const cleared = b => !b.shut && b.got >= b.goal && !b.queen;
-export const boardOf = s => ({ rich: 10 * (s.stage + 1), th: s.th, coming: s.coming, pieces: s.pieces, law: s.law, lv: s.level, shut: s.shut, pockets: s.pockets, heron: s.heron, got: s.got, goal: s.goal, queen: s.queen });
+export const boardOf = s => ({ rich: 10 * (s.stage + 1), th: s.th, coming: s.coming, pieces: s.pieces, law: s.law, lv: s.level, shut: s.shut, left: s.left, heron: s.heron, got: s.got, goal: s.goal, queen: s.queen });
 export const boardFor = s => boardOf(s);
 
 /* Laying out a pond, and what arrives next. Chance is always drawn before it is faced. */
@@ -269,11 +277,11 @@ function mark(s) {
   const some = s.th.filter(q => q.k === "frog" || q.k === "light"), q = some.length ? s.r.pick(some) : { x: 200, y: MID };
   s.heron = { x: tenth(clamp(q.x + s.r.in(-30, 30), L + 50, R - 50)), y: tenth(clamp(q.y + s.r.in(-30, 30), T + 50, B - 50)), r: 80, in: 2 };
 }
-export const pocketsOf = s => POCKETS + (s.pieces.includes("spare") ? 1 : 0) - (s.level > 2 ? 1 : 0);
+export const nightOf = s => NIGHT + (s.pieces.includes("spare") ? 6 : 0) - (s.level > 2 ? 4 : 0);
 export function layout(s, stage) {
   const st = STAGES[stage], law = s.laws[stage];
   Object.assign(s, { stage, th: [], coming: [], shut: null, got: 0, law, heron: null, queen: false, phase: "still", pt: 0, view: null, lost: "" });
-  s.pockets = s.most = pocketsOf(s);
+  s.left = s.most = nightOf(s);
   s.goal = goalOf(s, stage);
   if (s.pieces.includes("stones")) for (let i = 0; i < 2; i++) s.th.push(thing(s, "stone", spot(s, s.th, 150, T + 120, B - 120)));
   if (stage === 0) {
@@ -296,7 +304,7 @@ export const goalOf = (s, stage) => 10 * (stage + 1) * Math.round(STAGES[stage].
 export function make(s, c) {
   const out = beat(boardOf(s), c), b = out.b;
   s.was = s.th.map(q => ({ id: q.id, k: q.k, x: q.x, y: q.y, n: q.n }));
-  Object.assign(s, { th: b.th, shut: b.shut, queen: b.queen, coming: [] });
+  Object.assign(s, { th: b.th, shut: b.shut, queen: b.queen, left: b.left, coming: [] });
   s.meals += out.meals.length; s.kills += out.kills; s.robbed += out.ev.filter(e => e.kind === "robbed" || e.kind === "taken" && e.what === "light").length;
   if (b.heron) { s.heron = { ...b.heron }; if (b.heron.struck) mark(s); }
   for (const e of out.ev) s.emit(e.kind, e);
@@ -317,7 +325,7 @@ export function release(s, how) {
   if (!s.shut) return;
   const before = s.shut, got = s.got, b = opened(boardOf(s), how), paid = b.got - got;
   s.flew = s.th.map(q => ({ id: q.id, x: q.x, y: q.y }));
-  Object.assign(s, { th: b.th, shut: null, got: b.got, pockets: b.pockets, queen: b.queen, coming: [], view: null, fold: null, chain: null });
+  Object.assign(s, { th: b.th, shut: null, got: b.got, left: b.left, queen: b.queen, coming: [], view: null, fold: null, chain: null });
   s.score += paid; s.phase = "open"; s.pt = 0; s.stillAt = s.t; s.was = null; s.went = [];
   s.paid = { how, paid, held: before.held, count: before.count };
   s.emit("open", s.paid);
@@ -328,14 +336,14 @@ export function release(s, how) {
 function settle(s) {
   s.phase = "still";
   if (cleared(boardOf(s))) {
-    s.spare = s.pockets; s.score += (40 + s.spare * 60) * 10 * (s.stage + 1); s.phase = "won"; s.pt = 0; s.emit("cleared", { spare: s.spare });
+    s.spare = s.left; s.score += (40 + s.spare * 20) * 10 * (s.stage + 1); s.phase = "won"; s.pt = 0; s.emit("cleared", { spare: s.spare });
     return;
   }
   // A lost run ends on how close it came and the best it managed: the reason to go again.
   const proud = s.longest > 2 ? "; your best count was " + s.longest + "." : ".";
   const over = why => s.end(why.slice(0, -1) + proud);
   if (s.lost) return over(s.lost);
-  if (s.pockets <= 0) return over(s.got >= s.goal ? "Dawn came with the queen still alive." : "Dawn came " + (s.goal - s.got).toLocaleString("en-US") + " light short.");
+  if (s.left <= 0) return over(s.got >= s.goal ? "Dawn came with the queen still alive." : "Dawn came " + (s.goal - s.got).toLocaleString("en-US") + " light short.");
   const n = s.th.length;
   refill(s); promise(s);
   for (const q of s.th.slice(n)) s.emit("arrive", { x: q.x, y: q.y, what: q.k });
@@ -346,7 +354,7 @@ export function draft(s) {
   const stage = s.stage + 1, law = nextLaw(s, stage);
   // The first offers hold only the simple pieces.
   const simple = ["chorus", "slow", "deep", "tough", "spare", "stones", "spawn"], pool = PIECES.filter(p => !s.pieces.includes(p.id) && (stage > 2 || simple.includes(p.id)));
-  offer(s, { title: "Pond " + (stage + 1) + " of " + STAGES.length, line: "Gather " + goalOf(s, stage).toLocaleString("en-US") + " light in " + pocketsOf(s) + " openings." + (law ? " " + LAWS[law].name + ": " + LAWS[law].line : ""), cards: deal(s, pool), extra: [{ id: "none", name: s.pieces.length ? "Keep what I have" : "Take nothing" }] });
+  offer(s, { title: "Pond " + (stage + 1) + " of " + STAGES.length, line: "Gather " + goalOf(s, stage).toLocaleString("en-US") + " light in " + nightOf(s) + " folds." + (law ? " " + LAWS[law].name + ": " + LAWS[law].line : ""), cards: deal(s, pool), extra: [{ id: "none", name: s.pieces.length ? "Keep what I have" : "Take nothing" }] });
 }
 export function choose(s, id, ask) {
   if (ask.drop) {
@@ -468,13 +476,16 @@ export function folds(b, fan = 12) {
   }
   return list;
 }
+// What a fold still in hand is worth: about what a night brings in for each fold of it.
+export const RATE = 22;
 // How good a board is, counted in catches' worth.
 export function value(b) {
   const frogs = b.th.filter(q => q.k === "frog"), wasps = b.th.filter(hunter), lights = b.th.filter(q => q.k === "light");
   const held = b.shut?.held ?? 0, have = (b.got + held) / b.rich;
-  if (b.got + held >= b.goal && !b.queen) return 3000 + b.pockets * 100 + have;
+  if (b.got + held >= b.goal && !b.queen) return 3000 + b.left * 100 + have;
   if (!frogs.length) return -9000;
-  let v = have + frogs.length * 40 + frogs.reduce((t, f) => t + (f.n - 1) * 8, 0) - wasps.length * 3;
+  // A shut pile still has its fresh pond to pay for, whenever it is opened.
+  let v = have + Math.max(0, b.left - (b.shut ? FRESH : 0)) * RATE + frogs.length * 40 + frogs.reduce((t, f) => t + (f.n - 1) * 8, 0) - wasps.length * 3;
   if (b.law === "queen") v += !b.queen ? 300 : b.th.some(x => x.k === "queen" && x.n < 2) ? 120 : 0;
   if (b.queen) { const q = b.th.find(x => x.k === "queen"); v -= Math.min(q.x - L, R - q.x, q.y - T, B - q.y) * .2; }
   if (b.shut) {
@@ -515,7 +526,7 @@ function rehearse(s, pieces, stage) {
     const at = n < 2 ? stage : Math.min(STAGES.length - 1, stage + 2);
     const w = { r: random(911 + n * 313 + at), level: s.level, laws: s.laws, pieces, ids: 1 }; layout(w, at);
     let b = { ...boardOf(w), goal: 1e9 };
-    while (b.pockets > 0 && b.th.some(q => q.k === "frog")) {
+    while (b.left > 0 && b.th.some(q => q.k === "frog")) {
       const d = ponder(b, 1); if (!d) break;
       if (d === "tap") b = opened(b, "tap");
       else { const o = beat(b, crease(...d)); b = o.end ? opened(o.b, o.end) : o.b; }
@@ -543,7 +554,7 @@ const careless = (s, ask, r) => r.int(ask.cards.length);
 function hand(who, shake = 4) {
   return (s, m) => {
     if (s.phase !== "still") return { down: false };
-    const turn = s.turns * 10 + s.pockets + s.stage * 100000;
+    const turn = s.turns * 10 + s.left + s.stage * 100000;
     if (m.turn !== turn) { m.turn = turn; const d = ponder(boardOf(s), who.deep ?? 2, who.look) ?? drag(100, 600, 200, 400); m.drag = d === "tap" ? d : d.map(v => v + m.r.in(-shake, shake)); m.k = 0; }
     const k = m.k++;
     if (m.drag === "tap") { if (k > 80) m.turn = -1; return { down: k > 20 && k < 30, x: 200, y: 600 }; }
@@ -667,9 +678,10 @@ function status(g, s) {
   } else words(g, coins(s.got) + " / " + coins(s.goal) + " light", x + 111, y + 15, 17, "#fff");
   // The paper springs open when this runs out.
   if (s.shut && s.phase === "still") { const u = clamp(s.spring / springOf(boardOf(s)), 0, 1), low = s.spring < 1; box(g, x, y + 33, Math.max(5, 222 * u), 5, 2.5, low && Math.sin(s.real * 20) > 0 ? "#ffffff" : low ? "#ff6a7a" : "#9ff5e8"); }
-  // Openings left before dawn, one paper lantern each.
-  for (let i = 0; i < s.most; i++) { const px = 250 + i * 26; disc(g, px + 4, y + 8, 7.5, i < s.pockets ? "#b7c6ff" : "#2a3358"); if (s.shut && i === s.pockets - 1) ring(g, px + 4, y + 8, 11, "#ffe45c", 2); }
-  words(g, s.pockets === 1 ? "last opening!" : s.pockets + " openings", 310, y + 26, 14, s.pockets <= 1 ? "#ff9aa5" : "#b7c6ff", 800);
+  // Folds left before dawn.
+  words(g, "" + s.left, 268, y + 15, 30, s.left <= 2 ? "#ff9aa5" : "#dfe6ff");
+  words(g, s.left === 1 ? "last fold!" : "folds left", 335, y + (s.shut ? 8 : 16), 15, s.left <= 2 ? "#ff9aa5" : "#b7c6ff", 800);
+  if (s.shut) words(g, "opening: " + FRESH, 335, y + 27, 13, "#b7c6ff", 800);
 }
 function held(g, s) {
   s.pieces.forEach((id, i) => { const x = 30 + i * 30, y = B - 18; g.globalAlpha = .6; disc(g, x, y, 16, "#08142acc"); ring(g, x, y, 16, card(id).tint, 1.5); g.save(); drawCard(g, card(id), x, y, 9, s); g.restore(); g.globalAlpha = 1; });
@@ -677,10 +689,10 @@ function held(g, s) {
 function hints(g, s) {
   let text = "", more = "";
   if (s.stage === 0 && !s.caught) { text = "Grab the paper."; more = "Fold a firefly onto a frog."; }
-  else if (s.stage === 0 && s.shut) { text = "Fold again: the count goes on."; more = "Tap to open and keep the light."; }
+  else if (s.stage === 0 && s.shut) { text = "Fold again: the count goes on."; more = "Tap to keep it: a fresh pond costs " + FRESH + "."; }
   else if (s.stage === 0) { text = "Each catch counts for more."; more = "A shut paper springs open for half."; }
-  else if (s.stage === 1 && s.pockets === s.most) { text = "Wasps slip in at the red rings."; more = "A sting loses the light you hold."; }
-  else if (s.law && s.pockets === s.most && !s.shut) { text = LAWS[s.law].name; more = LAWS[s.law].line; }
+  else if (s.stage === 1 && s.left === s.most) { text = "Wasps slip in at the red rings."; more = "A sting loses the light you hold."; }
+  else if (s.law && s.left === s.most && !s.shut) { text = LAWS[s.law].name; more = LAWS[s.law].line; }
   if (!text) return;
   const y = 712;
   words(g, text, 200, y - 12, 18, "#fff6d0"); words(g, more, 200, y + 12, s.law ? 13 : 16, "#dfe9ff", 800);
@@ -880,7 +892,7 @@ function draw(g, s) {
   leap(g, s);
   if (won) {
     g.globalAlpha = won;
-    words(g, "Pond " + (s.stage + 1) + " fed", 200, 380, 34, "#fff6d0"); words(g, s.spare ? s.spare + (s.spare === 1 ? " opening" : " openings") + " to spare: +" + coins(s.spare * 600 * (s.stage + 1)) : "Just before dawn", 200, 424, 18, "#b7c6ff"); g.globalAlpha = 1;
+    words(g, "Pond " + (s.stage + 1) + " fed", 200, 380, 34, "#fff6d0"); words(g, s.spare ? s.spare + (s.spare === 1 ? " fold" : " folds") + " to spare: +" + coins(s.spare * 200 * (s.stage + 1)) : "Just before dawn", 200, 424, 18, "#b7c6ff"); g.globalAlpha = 1;
   }
 }
 const koi = () => sticker("koi", 340, 160, g => {
@@ -960,7 +972,7 @@ const FX = {
 };
 
 export default {
-  id: "pleat", name: "Fold", how: "Fold the pond. Land fireflies on frogs.", tip: "Keep folding and the count climbs. Tap to keep the light before the paper springs open.", tint: "#0e5566",
+  id: "pleat", name: "Fold", how: "Fold the pond. Land fireflies on frogs.", tip: "Folding on makes each catch count for more. A fresh pond costs three folds.", tint: "#0e5566",
   music: { root: 2, bpm: 84 }, bloom: .3, cover: .798, demo: 1, unseen: ["rand", "k", "tongues", "was", "went", "flew"],
   ladder: LADDER,
   begin(s) {
@@ -971,7 +983,7 @@ export default {
   step, draw,
   chosen: choose,
   card: drawCard,
-  tally: s => ({ pond: s.stage + 1, meals: s.meals, kills: s.kills, openings: s.pockets, turns: s.turns }),
+  tally: s => ({ pond: s.stage + 1, meals: s.meals, kills: s.kills, folds: s.left, turns: s.turns }),
   build: s => [...s.pieces],
   players: PLAYERS, hand,
   // Folds made by habit, without a look at the pond.
@@ -987,6 +999,6 @@ export default {
     if (s.shut) list.push({ path: [[0, 200, 600], [.08, 200, 600]], lift: true });
     return list;
   },
-  worth: s => (s.got + (s.shut?.held ?? 0) * .8) / s.goal * 300 + s.stage * 500 + s.th.filter(q => q.k === "frog").length * 40 + s.pockets * 20,
+  worth: s => (s.got + (s.shut?.held ?? 0) * .8) / s.goal * 300 + s.stage * 500 + s.th.filter(q => q.k === "frog").length * 40 + Math.max(0, s.left - (s.shut ? FRESH : 0)) * RATE * 10 * (s.stage + 1) / s.goal * 300,
   fx: FX,
 };
