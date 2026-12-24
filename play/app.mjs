@@ -58,7 +58,7 @@ function show() {
   for (const id of ["title", "over", "pause"]) $("#" + id).hidden = id !== sheet; $("#hud").hidden = screen !== "play" && screen !== "pause";
   const list = desk.do("games"), mine = game && list.find(q => q.id === game.id);
   if (screen === "home") {
-    sound.on(false); $("#count").textContent = ORIGINALS.length + " new games. Tap one and say how it feels."; const tints = Object.fromEntries(games.map(q => [q.id, q.tint]));
+    sound.on(false); $("#count").textContent = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"][ORIGINALS.length] + " new games. Tap one and say how it feels."; const tints = Object.fromEntries(games.map(q => [q.id, q.tint]));
     for (const [spot, ids] of [["#originals", ORIGINALS], ["#earlier", EARLIER], ["#classics", CLASSICS]]) $(spot).replaceChildren(...ids.map(id => card(list.find(q => q.id === id), tints[id])));
   }
   if (screen === "title") { size(); $("#title strong").textContent = mine.name; $("#title .how").textContent = mine.how; $("#title small").textContent = mine.best ? "Your best is " + mine.best : ""; }

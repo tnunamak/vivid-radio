@@ -1,13 +1,14 @@
 // The pond is a sheet of paper floating in the night. Take hold of it anywhere and put that
 // spot somewhere else: it folds along the line half way between, and whatever was lifted
 // comes down mirrored on the far side. A frog that meets a firefly eats it. A frog that
-// meets a wasp is stung. Then the sheet springs flat, and everything drifts on.
+// meets a wasp is stung. Three mouthfuls in one fold wake the great carp under the sheet,
+// which leaps out and swallows every wasp, then sleeps a while before it can again. Then the sheet springs flat, and all drifts on.
 import { TAU, clamp, mix, tenth } from "../kit/run.mjs";
 import { disc, glow, line, ring, sky, eyes } from "../kit/ink.mjs";
 
 const L = 8, R = 392, T = 96, B = 752, CUT = 26;
 const SHEET = [[L + CUT, T], [R - CUT, T], [R, T + CUT], [R, B - CUT], [R - CUT, B], [L + CUT, B], [L, B - CUT], [L, T + CUT]];
-const NAP = 3.4, EAT = 21, STING = 25, CLASH = 26, SHORT = 34, SLAP = .09, HOLD = .16, OPEN = .2;
+const NAP = 1.1, LEAP = 1.35, REST = 14, EAT = 27, STING = 25, CLASH = 26, SHORT = 34, SLAP = .09, HOLD = .16, OPEN = .2;
 const GARDEN = [[26, 150, 21, 2], [52, 132, 11, 4], [372, 414, 13, 1], [380, 444, 20, 3.6], [30, 718, 15, 5], [62, 736, 20, .6], [356, 726, 12, 2.4], [20, 396, 10, .3], [240, 116, 9, 3]];
 const POND = { x0: 40, x1: 360, y0: 134, y1: 712 };
 
@@ -61,6 +62,13 @@ function wasp(s) {
   s.wasps.push({ id: s.ids++, x: tenth(p.x), y: tenth(p.y), vx: 0, vy: 0, born: s.t + 1.1, seed: s.r() * 9 });
   s.emit("buzzin", { x: p.x, y: p.y });
 }
+// A school of three arrives together. A mouth set down in the middle of them takes all three;
+// one aimed at any single firefly takes only that one.
+function school(s) {
+  const p = place(s, [...s.frogs, ...s.flies]), a = s.r() * TAU, turn = s.r() * TAU, v = s.r.in(9, 13), seed = s.r() * 9;
+  for (let n = 0; n < 3; n++) s.flies.push({ id: s.ids++, x: tenth(clamp(p.x + Math.cos(turn + n * TAU / 3) * 21, POND.x0, POND.x1)), y: tenth(clamp(p.y + Math.sin(turn + n * TAU / 3) * 21, POND.y0, POND.y1)), a, v, gold: false, born: s.t + n * .12, seed: seed + n * .06 });
+  s.emit("school", { x: p.x, y: p.y });
+}
 const frog = (s, x, y) => s.frogs.push({ id: s.ids++, x, y, tx: x, ty: y, from: null, hop: 0, next: s.t + s.r.in(5, 9), full: 0, dazed: 0, born: s.t });
 
 function drift(s, dt) {
@@ -68,7 +76,7 @@ function drift(s, dt) {
   for (const q of s.flies) {
     q.a += Math.sin(s.t * .9 + q.seed * 7) * dt * 1.3;
     let vx = Math.cos(q.a) * q.v * speed, vy = Math.sin(q.a) * q.v * speed;
-    for (const o of s.flies) if (o !== q) { const dx = o.x - q.x, dy = o.y - q.y, d = Math.hypot(dx, dy); if (d < 24 && d > 0) { vx -= dx / d * 14; vy -= dy / d * 14; } else if (d < 90) { vx += dx / d * 3; vy += dy / d * 3; } }
+    for (const o of s.flies) if (o !== q) { const dx = o.x - q.x, dy = o.y - q.y, d = Math.hypot(dx, dy); if (d < 19 && d > 0) { vx -= dx / d * 9; vy -= dy / d * 9; } }
     q.x += vx * dt; q.y += vy * dt;
     if (q.x < POND.x0 || q.x > POND.x1) { q.a = Math.PI - q.a; q.x = clamp(q.x, POND.x0, POND.x1); }
     if (q.y < POND.y0 || q.y > POND.y1) { q.a = -q.a; q.y = clamp(q.y, POND.y0, POND.y1); }
@@ -100,11 +108,15 @@ function land(s) {
   }
   for (const m of list) if (m.kind === "sting" && !gone.has(m.b.id) && !stung.size) { gone.add(m.b.id); stung.add(m.a.id); m.a.dazed = 1.6; s.hearts--; s.stop = .14; s.emit("sting", { x: m.stay.x, y: m.stay.y }); }
   s.flies = s.flies.filter(q => !eaten.has(q.id)); s.wasps = s.wasps.filter(w => !gone.has(w.id));
+  for (const m of list) if (m.kind === "meal" && eaten.has(m.b.id)) s.tongues.push({ x: Math.round(m.stay.x), y: Math.round(m.stay.y), tx: Math.round(over(c, m.lifted).x), ty: Math.round(over(c, m.lifted).y), t: s.t });
+  s.tongues = s.tongues.slice(-6);
   const x = at.reduce((t, p) => t + p.x, 0) / (at.length || 1), y = at.reduce((t, p) => t + p.y, 0) / (at.length || 1);
   if (n) {
-    const gain = 10 * n * n; s.score += gain; s.meals += n; s.best = Math.max(s.best, n); s.meter = Math.min(1, s.meter + s.k.meal * n * n);
+    let woke = false;
+    const gain = 10 * n * n; s.score += gain; s.meals += n; s.best = Math.max(s.best, n); s.meter = Math.min(1, s.meter + s.k.meal * n * (n + 1) / 2);
     if (n > 1) { s.stop = Math.max(s.stop, .05 + .035 * n); s.glory = 1; }
-    s.emit("feast", { x, y, n, gain });
+    if (n >= 3 && s.rest <= 0) { woke = true; s.rest = REST; s.carp = { t: 0, x: Math.round(clamp(x, 60, 340)), y: Math.round(clamp(y, 250, 650)), n, dir: x > 200 ? -1 : 1, prey: [] }; s.stop = .3; s.leaps++; }
+    s.emit("feast", { x, y, n, gain, woke });
   } else if (!gone.size) { s.meter = Math.max(0, s.meter - s.k.waste * clamp((s.t - 8) / 30, .15, 1)); s.emit("empty", { x: c.mx, y: c.my }); }
   s.emit("slap", { x: clamp(c.mx, 20, 380), y: clamp(c.my, 110, 740), n, nx: c.nx, ny: c.ny });
   if (s.hearts <= 0) s.end("The third sting was one too many.");
@@ -125,40 +137,90 @@ function cut(c, keep) {
 function path(g, pts) { g.beginPath(); pts.forEach((p, i) => g[i ? "lineTo" : "moveTo"](p.x, p.y)); g.closePath(); }
 const oval = (g, x, y, rx, ry, a, fill) => { g.beginPath(); g.ellipse(x, y, rx, ry, a, 0, TAU); g.fillStyle = fill; g.fill(); };
 
-function night(g, s) {
-  sky(g, s, "#03030f", "#0b0826", "#1a0f3a", "#08061c");
-  for (let i = 0; i < 90; i++) { const x = (i * 97.31) % 400, y = (i * i * 13.7 + i * 71) % 760; g.globalAlpha = .35 + .35 * Math.sin(s.real * 1.7 + i); disc(g, x, y, i % 9 ? .9 : 1.8, "#dfe6ff"); }
-  g.globalAlpha = 1;
-  // Something very large swims underneath, and only a lifted sheet shows it.
-  const a = s.real * .13, x = 200 + Math.cos(a) * 120, y = 420 + Math.sin(a * 2) * 190, dir = Math.atan2(Math.cos(a * 2) * 380, -Math.sin(a) * 120);
-  g.save(); g.translate(x, y); g.rotate(dir);
-  glow(g, 0, 0, 190, "#ff7a3d", .3);
-  const wag = Math.sin(s.real * 1.6) * 20;
-  g.beginPath(); g.moveTo(110, 0); g.bezierCurveTo(70, -52, -40, -44, -100, wag * .4); g.bezierCurveTo(-40, 44, 70, 52, 110, 0); g.fillStyle = "#e8622c"; g.fill();
-  g.beginPath(); g.moveTo(-92, wag * .4); g.quadraticCurveTo(-150, wag - 56, -178, wag - 34); g.quadraticCurveTo(-140, wag, -178, wag + 38); g.quadraticCurveTo(-150, wag + 56, -92, wag * .4); g.fillStyle = "#ff9a55cc"; g.fill();
-  oval(g, 30, -10, 34, 20, .3, "#fff0dc"); oval(g, -38, 12, 24, 15, -.4, "#fff0dc"); oval(g, 40, 46, 30, 11, .8, "#ff9a5599"); oval(g, 40, -46, 30, 11, -.8, "#ff9a5599");
-  disc(g, 84, -17, 6, "#160b20"); disc(g, 84, 17, 6, "#160b20"); g.restore();
+// Things that never move are painted once and laid down like stickers: a phone has better
+// uses for its time than the same gradient sixty times a second.
+const stickers = new Map();
+function sticker(name, w, h, paint) {
+  let c = stickers.get(name);
+  if (!c) { c = document.createElement("canvas"); c.width = w * 2; c.height = h * 2; const g = c.getContext("2d"); g.scale(2, 2); paint(g); stickers.set(name, c); }
+  return c;
 }
+const koi = () => sticker("koi", 340, 160, g => {
+  g.translate(188, 80);
+  g.beginPath(); g.moveTo(110, 0); g.bezierCurveTo(70, -52, -40, -44, -100, 0); g.bezierCurveTo(-40, 44, 70, 52, 110, 0); g.fillStyle = "#e8622c"; g.fill();
+  oval(g, 30, -10, 34, 20, .3, "#fff0dc"); oval(g, -38, 12, 24, 15, -.4, "#fff0dc"); oval(g, 40, 46, 30, 11, .8, "#ff9a55cc"); oval(g, 40, -46, 30, 11, -.8, "#ff9a55cc");
+  for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(-60 + i * 14, (i % 3 - 1) * 14, 12, -1.1, 1.1); g.strokeStyle = "#a8381c66"; g.lineWidth = 2; g.stroke(); }
+  for (const y of [-17, 17]) { disc(g, 82, y, 8, "#ffe9a0"); disc(g, 84, y, 5, "#160b20"); disc(g, 86, y - 2, 1.6, "#fff"); }
+});
+function carp(g, x, y, a, size, wag, alpha = 1) {
+  g.save(); g.translate(x, y); g.rotate(a); g.scale(size, size); g.globalAlpha = alpha;
+  g.beginPath(); g.moveTo(-92, wag * .4); g.quadraticCurveTo(-150, wag - 56, -178, wag - 34); g.quadraticCurveTo(-140, wag, -178, wag + 38); g.quadraticCurveTo(-150, wag + 56, -92, wag * .4); g.fillStyle = "#ff9a55"; g.fill();
+  g.drawImage(koi(), -188, -80, 340, 160); g.restore();
+}
+function night(g, s) {
+  g.drawImage(sticker("night", 400, 760, g => {
+    const f = g.createLinearGradient(0, 0, 0, 760); ["#03030f", "#0b0826", "#1a0f3a", "#08061c"].forEach((c, i) => f.addColorStop(i / 3, c)); g.fillStyle = f; g.fillRect(0, 0, 400, 760);
+    for (let i = 0; i < 90; i++) disc(g, (i * 97.31) % 400, (i * i * 13.7 + i * 71) % 760, i % 9 ? .9 : 1.8, "#dfe6ff99");
+  }), 0, 0, 400, 760);
+  // Something very large swims underneath, and only a lifted sheet shows it whole.
+  if (!s.carp) { const q = swim(s); glow(g, q.x, q.y, 170, "#ff7a3d", s.rest > 0 ? .12 : .34); carp(g, q.x, q.y, q.a, 1, Math.sin(s.real * 1.6) * 20); }
+}
+function swim(s) { const a = s.real * .13; return { x: 200 + Math.cos(a) * 120, y: 420 + Math.sin(a * 2) * 190, a: Math.atan2(Math.cos(a * 2) * 380, -Math.sin(a) * 120) }; }
 
-function water(g, s) {
-  const f = g.createLinearGradient(0, T, 90, B); f.addColorStop(0, "#14707a"); f.addColorStop(.5, "#0c4a63"); f.addColorStop(1, "#0a2b50"); g.fillStyle = f; g.fillRect(-20, T - 20, 440, B - T + 40);
-  g.save(); g.globalCompositeOperation = "lighter";
+const pondSticker = () => sticker("pond", 400, 680, g => {
+  g.translate(0, -T + 12);
+  const f = g.createLinearGradient(0, T, 90, B); f.addColorStop(0, "#14707a"); f.addColorStop(.5, "#0c4a63"); f.addColorStop(1, "#0a2b50"); g.fillStyle = f; g.fillRect(0, T - 12, 400, 680);
   for (let i = 0; i < 11; i++) {
-    const y = T + 30 + i * 62 + Math.sin(s.real * .4 + i) * 12; g.beginPath(); g.moveTo(-10, y);
-    for (let x = -10; x <= 420; x += 43) g.quadraticCurveTo(x + 21, y + Math.sin(x * .031 + s.real * .8 + i * 2.1) * 26, x + 43, y + Math.sin(x * .017 - s.real * .5 + i) * 12);
-    g.strokeStyle = "#5fe0d0"; g.globalAlpha = .055; g.lineWidth = i % 3 ? 2 : 9; g.stroke();
+    const y = T + 30 + i * 62; g.beginPath(); g.moveTo(-10, y);
+    for (let x = -10; x <= 420; x += 43) g.quadraticCurveTo(x + 21, y + Math.sin(x * .031 + i * 2.1) * 26, x + 43, y + Math.sin(x * .017 + i) * 12);
+    g.strokeStyle = "#5fe0d014"; g.lineWidth = i % 3 ? 2 : 9; g.stroke();
   }
-  g.restore();
-  // The moon, lying on the water, broken by the ripples.
-  glow(g, 312, 180, 96, "#bfe9ff", .3); for (let i = -13; i <= 13; i++) { const h = Math.sqrt(1 - (i / 13.6) ** 2) * 25, sway = Math.sin(s.real * 1.5 + i * .55) * (1.5 + Math.abs(i) * .12); g.fillStyle = i % 5 === 2 ? "#e9fff855" : "#eefff6b0"; g.fillRect(312 - h + sway, 180 + i * 2, h * 2, i % 3 ? 2.1 : .8); }
-  disc(g, 304, 172, 5, "#a9d8d855"); disc(g, 320, 188, 3.5, "#a9d8d855");
+  glow(g, 312, 180, 96, "#bfe9ff", .3);
   // Small pads and lotus along the banks. They are only there to be pretty.
   for (const [x, y, r, a] of GARDEN) {
     g.beginPath(); g.ellipse(x, y, r, r * .82, 0, a, a + TAU - .5); g.lineTo(x, y); g.fillStyle = "#14604f"; g.fill();
-    if (r > 17) { const open = 1 + Math.sin(s.real * .9 + x) * .06; for (let k = 0; k < 7; k++) { const t = k / 7 * TAU + a; oval(g, x + Math.cos(t) * 7 * open, y + Math.sin(t) * 6 * open, 8, 3.6, t, "#d97bb4"); } for (let k = 0; k < 5; k++) { const t = k / 5 * TAU; oval(g, x + Math.cos(t) * 3.5, y + Math.sin(t) * 3.5, 5, 2.6, t, "#ffc4de"); } disc(g, x, y, 2.6, "#ffe27a"); }
+    if (r > 17) { for (let k = 0; k < 7; k++) { const t = k / 7 * TAU + a; oval(g, x + Math.cos(t) * 7, y + Math.sin(t) * 6, 8, 3.6, t, "#d97bb4"); } for (let k = 0; k < 5; k++) { const t = k / 5 * TAU; oval(g, x + Math.cos(t) * 3.5, y + Math.sin(t) * 3.5, 5, 2.6, t, "#ffc4de"); } disc(g, x, y, 2.6, "#ffe27a"); }
   }
+});
+function water(g, s) {
+  g.drawImage(pondSticker(), 0, T - 12, 400, 680);
+  // The carp's shadow passes under the paper, and its lantern of a back shows faintly through.
+  // Awake and waiting it burns through bright; asleep it is barely a shape.
+  if (!s.carp) { const q = swim(s), ready = s.rest <= 0, beat = .5 + .5 * Math.sin(s.real * 3); if (ready) glow(g, q.x, q.y, 120 + beat * 20, "#ff9a3d", .3 + beat * .12); carp(g, q.x, q.y, q.a, .8, Math.sin(s.real * (ready ? 2.6 : .9)) * 20, ready ? .34 + beat * .08 : .08); }
+  for (let i = 0; i < 4; i++) {
+    const y = T + 80 + i * 170 + Math.sin(s.real * .4 + i) * 16; g.beginPath(); g.moveTo(-10, y);
+    for (let x = -10; x <= 420; x += 86) g.quadraticCurveTo(x + 43, y + Math.sin(x * .031 + s.real * .8 + i * 2.1) * 30, x + 86, y + Math.sin(x * .017 - s.real * .5 + i) * 12);
+    g.strokeStyle = "#8ff5e01c"; g.lineWidth = 2; g.stroke();
+  }
+  // The moon, lying on the water, broken by the ripples.
+  for (let i = -13; i <= 13; i++) { const h = Math.sqrt(1 - (i / 13.6) ** 2) * 25, sway = Math.sin(s.real * 1.5 + i * .55) * (1.5 + Math.abs(i) * .12); g.fillStyle = i % 5 === 2 ? "#e9fff855" : "#eefff6b0"; g.fillRect(312 - h + sway, 180 + i * 2, h * 2, i % 3 ? 2.1 : .8); }
   // Little fish shadows going about their business.
   for (let i = 0; i < 3; i++) { const t = s.real * (.09 + i * .03) + i * 2.3, x = 200 + Math.sin(t) * 150, y = 260 + i * 170 + Math.sin(t * 2.3) * 40, a = Math.atan2(Math.cos(t * 2.3) * 92, Math.cos(t) * 150); g.save(); g.translate(x, y); g.rotate(a); oval(g, 0, 0, 16, 5.5, 0, "#03243a66"); oval(g, -19, Math.sin(s.real * 6 + i) * 3, 7, 3, Math.sin(s.real * 6 + i) * .4, "#03243a66"); g.restore(); }
+}
+// A frog's tongue, out and back.
+function tongues(g, s) {
+  for (const q of s.tongues) {
+    const p = (s.t - q.t) / .28; if (p < 0 || p > 1) continue;
+    const reach = Math.sin(Math.min(1, p * 1.15) * Math.PI), dx = q.tx - q.x, dy = q.ty - q.y, far = Math.max(1, (Math.hypot(dx, dy) + 30) / (Math.hypot(dx, dy) || 1)), x = q.x + dx * far * reach, y = q.y + dy * far * reach - 14 * reach;
+    line(g, [{ x: q.x, y: q.y - 4 }, { x, y }], "#ff7fa0", 6); disc(g, x, y, 7, "#ff9ab4"); glow(g, x, y, 24, "#fff6a0", .8);
+  }
+}
+// The leap. It comes up out of the pond at the meal, turns over across the whole night, and
+// goes back under. Every wasp goes into its mouth on the way.
+function leap(g, s) {
+  const c = s.carp; if (!c) return;
+  const u = clamp(c.t / LEAP, 0, 1), dim = Math.min(1, c.t * 9, (1 - u) * 4);
+  g.globalAlpha = .62 * dim; g.fillStyle = "#04031a"; g.fillRect(-20, -20, 440, 800); g.globalAlpha = 1;
+  const at = v => { const high = Math.sin(clamp(v, 0, 1) * Math.PI); return { x: mix(c.x, 200, high) + c.dir * (v - .5) * 330, y: mix(c.y + 230, 330, high ** .7) }; };
+  const p = at(u), q = at(u + .02), a = Math.atan2(q.y - p.y, q.x - p.x), size = 1.05 + .1 * Math.min(4, c.n - 3) + .55 * Math.sin(u * Math.PI);
+  // Water torn up behind it, and gold light off its back.
+  for (let i = 1; i < 26; i++) { const v = u - i * .017; if (v < 0) break; const w = at(v), spread = i * 2.4; g.globalAlpha = (1 - i / 26) * dim; disc(g, w.x + Math.sin(i * 7.3) * spread, w.y + Math.cos(i * 4.1) * spread + i * i * .14, 5 - i * .14, i % 3 ? "#bffaf0" : "#ffe9a0"); }
+  g.globalAlpha = 1;
+  glow(g, p.x, p.y, 210 * size * .7, "#ff9a40", .55 * dim);
+  carp(g, p.x, p.y, a, size, Math.sin(c.t * 22) * 28);
+  const mouth = { x: p.x + Math.cos(a) * 112 * size, y: p.y + Math.sin(a) * 112 * size };
+  for (const w of c.prey) { const k = clamp((c.t - LEAP * .42) / .22, 0, 1); if (k >= 1) continue; const x = mix(w.x, mouth.x, k * k), y = mix(w.y, mouth.y, k * k); line(g, [{ x: w.x, y: w.y }, { x, y }], "#ffe9a080", 3); g.save(); g.translate(x, y); g.rotate(k * 9); g.scale(1 - k * .5, 1 - k * .5); waspBody(g, s, { x: 0, y: 0, vx: 1, vy: 0, born: 0, seed: 1 }, 0, 0); g.restore(); }
+  for (const v of [0, 1]) { const age = v ? c.t - LEAP * .86 : c.t; if (age < 0 || age > .5) continue; const w = at(v ? .9 : .08); g.globalAlpha = 1 - age / .5; for (let i = 0; i < 3; i++) ring(g, w.x, clamp(w.y, 0, 752), 20 + age * (220 + i * 90), "#d9fff8", 5 - i); g.globalAlpha = 1; }
 }
 
 function pad(g, x, y, a) {
@@ -214,11 +276,11 @@ function ink(g, kind, x, y) {
 }
 
 export default {
-  id: "pleat", name: "Pleat", how: "Drag the pond to fold it. Land frogs on fireflies.", tip: "One fold can feed two frogs at once. Fold a wasp onto a wasp and both leave.", tint: "#0e5566",
-  music: { root: 2, bpm: 84 }, bloom: .3, cover: .66, demo: 1, unseen: ["rand", "k"],
-  tune: { drain: [.026, .012, .12], meal: [.085, .04, .3], waste: [.038, 0, .15] },
+  id: "pleat", name: "Pleat", how: "Drag the pond to fold it. Land frogs on fireflies.", tip: "Three mouthfuls in one fold wake the carp, and it eats every wasp. Then it sleeps.", tint: "#0e5566",
+  music: { root: 2, bpm: 84 }, bloom: .3, cover: .66, demo: 1, unseen: ["rand", "k", "tongues"],
+  tune: { drain: [.028, .012, .12], meal: [.082, .04, .3], waste: [.038, 0, .15] },
   begin(s) {
-    Object.assign(s, { frogs: [], flies: [], wasps: [], ids: 1, fold: null, folds: 0, meals: 0, best: 0, glory: 0, gilt: 0, more: 0, meter: .9, hearts: 3, most: 3, heat: .2 });
+    Object.assign(s, { frogs: [], flies: [], wasps: [], ids: 1, fold: null, folds: 0, meals: 0, best: 0, glory: 0, gilt: 0, more: 0, school: 5, carp: null, rest: 0, leaps: 0, tongues: [], meter: .9, hearts: 3, most: 3, heat: .2 });
     // The first pond has an easy fold in it, and a finer one for whoever looks.
     frog(s, 118, 560); frog(s, 290, 300);
     for (const [x, y] of [[268, 540], [112, 280], [200, 424], [320, 650]]) fly(s, { x, y });
@@ -226,10 +288,22 @@ export default {
   step(s, i, dt) {
     s.glory = Math.max(0, s.glory - dt * .8);
     drift(s, dt);
-    // Sooner or later the pond fills: more flies, a third frog, and more wasps.
-    if (s.flies.length < (s.t > 40 ? 8 : 7) && (s.more -= dt) < 0) { fly(s, null, .2); s.more = s.flies.length < 4 ? .4 : 1.25; }
-    if (s.frogs.length < 3 && s.t > 20) { const p = place(s, [...s.frogs, ...s.flies, ...s.wasps]); frog(s, clamp(p.x, 56, 344), clamp(p.y, 170, 680)); s.emit("plop", p); }
-    if (s.wasps.length < (s.t > 80 ? 5 : s.t > 48 ? 4 : s.t > 24 ? 3 : s.t > 8 ? 2 : 0)) { if ((s.sting = (s.sting ?? 0) - dt) < 0) { wasp(s); s.sting = 3; } }
+    // Never a bare pond: single flies keep coming, and every few breaths a whole school.
+    if (s.flies.length < 7 && (s.more -= dt) < 0) { fly(s, null, .2); s.more = s.flies.length < 4 ? .35 : .9; }
+    if ((s.school -= dt) < 0) { if (s.flies.length <= 9) { school(s); s.school = 6.5; } else s.school = 1; }
+    if (s.rest > 0 && (s.rest -= dt) <= 0) s.emit("stir");
+    if (s.carp) {
+      s.carp.t += dt;
+      // Half way through its leap the carp takes every wasp off the pond.
+      if (!s.carp.ate && s.carp.t > LEAP * .42) {
+        s.carp.ate = true;
+        for (const w of s.wasps) { s.score += 15; s.carp.prey.push({ x: Math.round(w.x), y: Math.round(w.y) }); s.emit("swallow", { x: w.x, y: w.y }); }
+        s.wasps = []; s.sting = 3; s.school = Math.min(s.school, .5); s.emit("splash", { x: s.carp.x, y: s.carp.y });
+      }
+      if (s.carp.t > LEAP) s.carp = null;
+    }
+    if (s.frogs.length < (s.t > 45 ? 4 : 3) && s.t > 9) { const p = place(s, [...s.frogs, ...s.flies, ...s.wasps]); frog(s, clamp(p.x, 56, 344), clamp(p.y, 170, 680)); s.emit("plop", p); }
+    if (s.wasps.length < (s.t > 90 ? 7 : s.t > 70 ? 6 : s.t > 48 ? 5 : s.t > 30 ? 4 : s.t > 18 ? 3 : s.t > 7 ? 2 : 0)) { if ((s.sting = (s.sting ?? 0) - dt) < 0) { wasp(s); s.sting = 3; } }
 
     if (i.pressed) {
       if (s.fold?.phase === "slap") land(s);
@@ -245,11 +319,13 @@ export default {
       if (big) {
         // A nearly-right fold is eased the last few units into place.
         let c = crease(f), near = null;
-        for (const m of meetings(s, c, 14)) if (m.kind === "meal" && (!near || m.gap < near.gap)) near = m;
-        if (near) { const to = over(c, near.lifted), ex = near.stay.x - to.x, ey = near.stay.y - to.y, d = Math.hypot(ex, ey), k = d > 0 ? Math.min(.8, 7 / d) : 0; f.bx += ex * k; f.by += ey * k; c = crease(f); }
+        const close = meetings(s, c, 14).filter(m => m.kind === "meal");
+        for (const m of close) if (!near || m.gap < near.gap) near = m;
+        // With several mouthfuls in reach it is eased toward the middle of them.
+        if (near) { let ex = 0, ey = 0, many = 0; for (const m of close) if (m.a === near.a || m.stay === near.stay) { const to = over(c, m.lifted); ex += m.stay.x - to.x; ey += m.stay.y - to.y; many++; } ex /= many; ey /= many; const d = Math.hypot(ex, ey), k = d > 0 ? Math.min(.8, 7 / d) : 0; f.bx += ex * k; f.by += ey * k; c = crease(f); }
         const list = meetings(s, c), n = hungerOf(list), red = list.some(m => m.kind === "sting");
         if (n > f.lit) s.emit("lit", { n }); if (red && !f.red) s.emit("warn");
-        f.lit = n; f.red = red; s.note = n > 1 ? n + " meals = " + 10 * n * n : "";
+        f.lit = n; f.red = red; s.note = n > 2 ? (s.rest > 0 ? "×" + n + " = " + 10 * n * n : "×" + n + " wakes the carp") : n > 1 ? "×2 = 40" : "";
       } else { f.lit = 0; f.red = false; s.note = ""; }
       if (!i.down) {
         if (i.released && big && !s.over) { f.phase = "slap"; f.t = 0; }
@@ -263,7 +339,7 @@ export default {
       else if (f.phase === "open" && f.t >= OPEN) s.fold = null;
     }
     // Dusk comes on faster the longer the night has gone.
-    if (!s.over) { s.meter = Math.max(0, s.meter - dt * s.k.drain * (1 + s.t / 36)); if (s.meter <= 0) s.end("The frogs went hungry and slipped away."); }
+    if (!s.over) { s.meter = Math.max(0, s.meter - dt * s.k.drain * (1 + s.t / 40 + (s.t / 55) ** 3)); if (s.meter <= 0) s.end("The frogs went hungry and slipped away."); }
     s.heat = clamp(.18 + s.t / 150 + s.glory * .35, 0, 1);
   },
   draw(g, s) {
@@ -286,18 +362,18 @@ export default {
 
     if (shape && flap.length > 2) {
       const turned = flap.map(p => over(shape, p, turn)), far = Math.max(60, ...flap.map(p => -side(shape, p))), c = shape;
-      for (let n = 1; n <= 4; n++) { g.save(); g.translate(lift * n * 4.5, lift * n * 7); path(g, turned); g.fillStyle = "rgba(1,6,20,.14)"; g.fill(); g.restore(); }
+      if (lift > 0) { g.save(); g.translate(lift * 14, lift * 22); path(g, turned); g.fillStyle = "rgba(1,6,20,.4)"; g.fill(); g.restore(); }
       const reach = far * Math.max(.25, Math.abs(Math.cos(turn * Math.PI))), dir = turn > .5 ? 1 : -1;
       const paper = g.createLinearGradient(c.mx, c.my, c.mx + c.nx * reach * dir, c.my + c.ny * reach * dir);
       if (turn > .5) { paper.addColorStop(0, "#2f7480"); paper.addColorStop(Math.min(.2, 22 / reach), "#d5f3e4"); paper.addColorStop(Math.min(.45, 80 / reach), "#8fc9c0"); paper.addColorStop(1, "#579ca6"); }
       else { paper.addColorStop(0, "#1c7f86"); paper.addColorStop(.15, "#2a9a9a"); paper.addColorStop(1, "#0d3f5c"); }
-      path(g, turned); g.fillStyle = paper; g.globalAlpha = .93; g.fill(); g.globalAlpha = 1; g.strokeStyle = f.red ? "#ff4d63" : "#e8fff8"; g.lineWidth = f.red ? 4 : 2; g.stroke();
+      path(g, turned); g.fillStyle = paper; g.globalAlpha = turn > .5 ? .7 : .93; g.fill(); g.globalAlpha = 1; g.strokeStyle = f.red ? "#ff4d63" : "#e8fff8"; g.lineWidth = f.red ? 4 : 2; g.stroke();
       if (turn > .5) {
         g.save(); path(g, turned); g.clip();
         // Faint folds and fibres, so it reads as paper.
         for (let n = 1; n < 9; n++) { const u = n * far / 8; line(g, [{ x: c.mx + c.nx * u - c.ny * 600, y: c.my + c.ny * u + c.nx * 600 }, { x: c.mx + c.nx * u + c.ny * 600, y: c.my + c.ny * u - c.nx * 600 }], "#ffffff24", 1); }
         // Printed waves, the other face of the pond.
-        for (let n = 0; n < 40; n++) { const x = (n * 67 + 23) % 400, y = T + (n * 97) % (B - T); g.beginPath(); g.arc(x, y, 13, Math.PI * 1.1, Math.PI * 1.9); g.strokeStyle = "#0f5a6a38"; g.lineWidth = 2; g.stroke(); }
+        for (let n = 0; n < 16; n++) { const x = (n * 67 + 23) % 400, y = T + (n * 97) % (B - T); g.beginPath(); g.arc(x, y, 13, Math.PI * 1.1, Math.PI * 1.9); g.strokeStyle = "#0f5a6a38"; g.lineWidth = 2; g.stroke(); }
         g.restore();
       }
       // The crease catches the moon.
@@ -311,14 +387,21 @@ export default {
     for (const q of s.flies) if (faded(q)) flyBody(g, s, q, q.x, q.y);
     for (const q of s.wasps) if (faded(q)) waspBody(g, s, q, q.x, q.y);
     if (shape) {
-      // Who is lifted rides the flap, printed where it will land.
-      for (const [list, kind] of [[s.frogs, "frog"], [s.flies, "fly"], [s.wasps, "wasp"]]) for (const q of list) {
+      // Who is lifted rides the flap. It is drawn whole where it will come down, with the arc
+      // it will travel, so nothing has to be imagined.
+      for (const [list, kind] of [[s.flies, "fly"], [s.wasps, "wasp"], [s.frogs, "frog"]]) for (const q of list) {
         if (!lifted(q) || s.t < q.born - .4) continue;
         const p = over(shape, q, turn);
-        if (f.phase !== "open") { g.globalAlpha = .28; ring(g, q.x, q.y, kind === "frog" ? 18 : 9, "#bfeee6", 1.5); g.globalAlpha = 1; ink(g, kind, p.x, p.y); }
-        else if (kind === "frog") frogBody(g, s, q, p.x, p.y, { x: 0, y: -1 }); else if (kind === "fly") flyBody(g, s, q, p.x, p.y); else waspBody(g, s, q, p.x, p.y);
+        if (f.phase === "drag") {
+          g.globalAlpha = .5; ring(g, q.x, q.y, kind === "frog" ? 20 : 9, "#bfeee6", 1.5);
+          const bow = Math.min(70, Math.hypot(p.x - q.x, p.y - q.y) * .25);
+          g.globalAlpha = kind === "fly" ? .4 : .95; g.setLineDash([1, 8]); g.lineDashOffset = -s.real * 30; g.beginPath(); g.moveTo(q.x, q.y); g.quadraticCurveTo((q.x + p.x) / 2, (q.y + p.y) / 2 - bow * 2, p.x, p.y); g.strokeStyle = kind === "wasp" ? "#ff5a6a" : kind === "frog" ? "#b4ff8a" : "#f4ffb0"; g.lineWidth = kind === "fly" ? 2.5 : 4.5; g.lineCap = "round"; g.stroke(); g.setLineDash([]);
+          g.globalAlpha = 1; disc(g, p.x, p.y, kind === "frog" ? 24 : kind === "wasp" ? 17 : 10, "#04202c80");
+        }
+        if (kind === "frog") frogBody(g, s, q, p.x, p.y, { x: 0, y: -1 }); else if (kind === "fly") flyBody(g, s, q, p.x, p.y); else waspBody(g, s, q, p.x, p.y);
       }
     }
+    tongues(g, s);
     if (shape && f.phase === "drag") {
       let meals = 0; const seen = new Set();
       for (const m of meetings(s, shape, 26)) {
@@ -338,7 +421,9 @@ export default {
       const t = (s.real * .7) % 1.4, p = Math.min(1, t), a = s.flies[0], b = s.frogs[0];
       if (a && b) { const u = p * p * (3 - 2 * p), x = mix(a.x, b.x, u), y = mix(a.y, b.y, u); g.setLineDash([2, 10]); line(g, [a, b], "#ffffff55", 3); g.setLineDash([]); ring(g, a.x, a.y, 20, "#ffffffaa", 2); glow(g, x, y, 34, "#ffffff", .8); disc(g, x, y, 9, "#ffffffcc"); }
     }
-    if (s.glory > 0) glow(g, 200, 420, 420, "#ffe9a0", s.glory * .14);
+    // Three or more in hand: the carp stirs right under the meal, before the thumb has let go.
+    if (shape && f.phase === "drag" && f.lit > 2 && s.rest <= 0 && near) { const beat = .5 + .5 * Math.sin(s.real * 11); glow(g, near.x, near.y, 150 + beat * 30, "#ff9a30", .4 + beat * .2); g.globalAlpha = .5 + beat * .3; ring(g, near.x, near.y, 70 + beat * 8, "#ffc060", 3); ring(g, near.x, near.y, 96 + beat * 14, "#ffc06080", 2); g.globalAlpha = 1; }
+    leap(g, s);
   },
   fx: {
     grab(k, e) { k.sound("swish", .15); k.ring(e.x, e.y, 30, "#ffffff", 3, .25); k.buzz(5); },
@@ -352,10 +437,14 @@ export default {
       for (let i = -3; i <= 3; i++) { const x = e.x - e.ny * i * 46, y = e.y + e.nx * i * 46; k.burst(x, y, "#bffaf0", { n: 3, speed: 110, size: 2.8, life: .5 }); if (i % 2 === 0) k.ring(x, y, 28, "#d9fff8", 1.6, .45); }
     },
     meal(k, e) { k.sound("note", 4 + e.i * 2, .24, .4); k.sound("gulp", .2 + e.i * .2); k.burst(e.x, e.y, e.gold ? "#ffb627" : "#d8ff5c", { n: 14, speed: 230, size: 5 }); k.ring(e.x, e.y, 46, "#fff6b0", 4); },
+    stir(k) { k.sound("drop", 0, .14); k.sound("chord", [5, 12], .05, .12); },
+    school(k, e) { k.sound("chord", [12, 14, 16], .03, .07); k.ring(e.x, e.y, 44, "#eaff90", 2, .6); },
+    swallow(k, e) { k.sound("gulp", .9); k.say(e.x, e.y, "+15", "#ffd9a0", 20); k.buzz(20); },
+    splash(k, e) { k.sound("chord", [0, 4, 7, 12, 16, 19], .09, .05); k.sound("thud", 1); k.sound("swish", 1); k.shake(10); k.flash("#ffd080", .16); for (let i = 0; i < 4; i++) k.burst(40 + i * 107, 730, "#bffaf0", { n: 9, speed: 260, size: 5, dir: -Math.PI / 2, wide: 1.2, pull: 500, life: 1 }); k.buzz(40, 30, 60); },
     feast(k, e) {
       k.say(e.x, e.y - 34, "+" + e.gain, e.n > 1 ? "#ffe45c" : "#ffffff", 20 + e.n * 8);
       if (e.n >= 2) { k.sound("chord", [5, 7, 9, 12, 14].slice(0, e.n + 1), .1, .07); k.flash("#fff2a0", .08 + .05 * e.n); k.ring(e.x, e.y, 90 + e.n * 40, "#ffe45c", 7, .6); k.burst(e.x, e.y, "#fff3a0", { n: e.n * 16, speed: 300 + e.n * 50, size: 6, life: .8 }); k.buzz(20, 40, 30); }
-      if (e.n >= 3) { k.say(200, 250, e.n >= 4 ? "GLUTTONY" : "FEAST", "#fff6c8", 40); k.shake(12); }
+      if (e.n >= 3) { k.say(200, 150, e.woke ? "THE CARP!" : e.n >= 5 ? "GLUTTONY" : "FEAST", "#ffe9b0", 40); k.shake(12); k.sound("chord", [5, 9, 12, 17, 21], .08, .11); }
     },
     clash(k, e) { k.sound("snap", .9); k.sound("chord", [6, 11], .12, .05); k.burst(e.x, e.y, "#d9a8ff", { n: 30, speed: 330, size: 5 }); k.ring(e.x, e.y, 70, "#c58bff", 5); k.say(e.x, e.y - 28, "+10", "#e4c6ff", 24); },
     sting(k, e) { k.sound("bad"); k.shake(14); k.flash("#ff2f48", .38); k.burst(e.x, e.y, "#ff5668", { n: 24, speed: 310, size: 6 }); k.say(e.x, e.y - 30, "Stung!", "#ff9aa5", 26); k.buzz(80); },
@@ -371,7 +460,11 @@ export default {
     const pairs = [];
     for (const q of s.frogs) for (const o of [...s.flies, ...s.wasps]) pairs.push(r() < .5 ? [q, o] : [o, q]);
     for (let i = 0; i < s.wasps.length; i++) for (let j = i + 1; j < s.wasps.length; j++) pairs.push([s.wasps[i], s.wasps[j]]);
+    // The middle of a bunch of fireflies is as natural a place to aim at as any one of them.
+    const bunches = [];
+    for (const q of s.flies) { const mates = s.flies.filter(o => Math.hypot(o.x - q.x, o.y - q.y) < 46); if (mates.length > 2) bunches.push({ x: mates.reduce((t, o) => t + o.x, 0) / mates.length, y: mates.reduce((t, o) => t + o.y, 0) / mates.length }); }
     const list = [];
+    for (let i = 0; i < 6 && bunches.length; i++) { const q = r.pick(bunches), f = r.pick(s.frogs); list.push(r() < .5 ? drag(f, q) : drag(q, f)); }
     while (pairs.length && list.length < 26) list.push(drag(...pairs.splice(r.int(pairs.length), 1)[0]));
     for (let i = 0; i < 8; i++) list.push(drag({ x: r.in(20, 380), y: r.in(120, 730) }, { x: r.in(20, 380), y: r.in(120, 730) }));
     for (const time of [.12, .2, .3, .4, .55, .7, .85, 1]) list.push({ path: [[time, null, null]], lift: true });

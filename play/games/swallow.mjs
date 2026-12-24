@@ -1,6 +1,8 @@
 // You are a small light in a deep sea, and getting eaten is how you win. Meet a bigger
 // mouth head-on and you go down whole and become the thing that swallowed you; the camera
 // pulls back and yesterday's giants are snacks. Caught from the side, you are only chewed.
+// Skip a size and everything you are given from then on is worth more, until something chews
+// you. So a strong player is always carrying something to lose, under a tide that keeps rising.
 import { TAU, clamp, mix, tenth } from "../kit/run.mjs";
 import { disc, glow, line, ring, sky, text } from "../kit/ink.mjs";
 
@@ -16,6 +18,8 @@ const SKINS = [
 ];
 const wrap = a => a - TAU * Math.floor((a + Math.PI) / TAU);
 const turn = (from, to, most) => from + clamp(wrap(to - from), -most, most);
+// The longer you last, the faster your light goes and the harder they charge.
+const tide = s => s.k.tide * Math.max(0, s.t - 45) / 90;
 const radius = (s, tier) => R * G ** (tier - s.me);
 const skin = (s, tier) => SKINS[(tier + s.sea * 2) % SKINS.length];
 
@@ -47,27 +51,30 @@ function shift(s, dx, dy) {
 }
 // Down it goes. You are that creature now, where it was, facing as it faced.
 function swallow(s, c) {
-  const jump = c.tier - s.me, scale = G ** -jump, from = { x: c.x, y: c.y };
+  const jump = c.tier - s.me, scale = G ** -jump, from = { x: c.x, y: c.y }, off = Math.abs(wrap(s.h - c.h - Math.PI));
   s.cs = s.cs.filter(q => q !== c);
   shift(s, -from.x, -from.y);
   for (const q of s.cs) { q.x *= scale; q.y *= scale; if (q.tier > c.tier && q.state !== "swim") { q.state = "rest"; q.at = 0; } }
   s.me = c.tier; s.h = c.h; s.was = { x: from.x, y: from.y, jump, z: G ** jump, tier: s.me - jump }; s.sw = 0; s.safe = 2; s.glow = 1; s.bites = 0;
   // Everything too small to see any more is let go.
   s.cs = s.cs.filter(q => q.tier >= s.me - 2);
-  const gain = (10 * (s.sea * TOPS + s.me)) * (jump > 1 ? 3 : 1); s.score += gain; s.swallows++;
-  if (jump > 1) s.skips++;
+  // A skip raises the stake first, so the skip itself is already worth the new number.
+  if (jump > 1) { s.skips++; s.dare++; }
+  // Nose to nose, dead straight: the one for a steady hand.
+  const straight = off < .16; if (straight) s.glow = 1;
+  const gain = Math.round(10 * (s.sea * TOPS + s.me) * (jump > 1 ? 3 : 1) * s.dare * (straight ? 1.5 : 1)); s.score += gain; s.swallows++;
   s.stop = .16; s.rate = .3;
-  s.emit("gulp", { x: HOME.x + from.x, y: HOME.y + from.y, gain, jump, me: s.me, sea: s.sea, name: NAMES[s.me] });
+  s.emit("gulp", { x: HOME.x + from.x, y: HOME.y + from.y, gain, jump, straight, dare: s.dare, me: s.me, sea: s.sea, name: NAMES[s.me] });
 }
 function moonrise(s) {
-  s.sea++; const gain = 150 * s.sea; s.score += gain; s.me = 0; s.cs = []; s.moon = null; s.glow = 1; s.safe = 1.5; s.sw = 0; s.was = { x: 0, y: 0, jump: 2, z: G ** 3, moon: true };
+  s.sea++; const gain = 150 * s.sea * s.dare; s.score += gain; s.me = 0; s.cs = []; s.moon = null; s.glow = 1; s.safe = 1.5; s.sw = 0; s.was = { x: 0, y: 0, jump: 2, z: G ** 3, moon: true };
   if (s.hearts < s.most) s.hearts++;
   born(s, 1, 250, -Math.PI / 2, Math.PI / 2);
   s.stop = .3; s.rate = .25; s.emit("moon", { gain, sea: s.sea });
 }
 
 function swim(s, c, dt, hunters) {
-  const r = radius(s, c.tier), d = Math.hypot(c.x, c.y), at = Math.atan2(-c.y, -c.x), pace = 1 + s.sea * .2;
+  const r = radius(s, c.tier), d = Math.hypot(c.x, c.y), at = Math.atan2(-c.y, -c.x), pace = 1 + s.sea * .2 + tide(s) * .22;
   let v = 24;
   c.at += dt; c.cool -= dt; c.ph += dt * (c.state === "lunge" ? 14 : 4);
   if (c.tier > s.me) {
@@ -105,9 +112,9 @@ function meet(s, c) {
     if (front && lined(s, c)) { swallow(s, c); return true; }
     if (front && c.state === "lunge" && s.safe <= 0 && near < R * .55 + r * .32) {
       s.hearts--; s.safe = 4; s.glow = Math.max(.05, s.glow - .08); for (const q of s.cs) if (q.tier > s.me) { q.state = "rest"; q.at = 0; q.cool = 5; }
-      s.stop = .14; s.bites = 0;
+      s.stop = .14; s.bites = 0; const lost = s.dare; s.dare = 1;
       const a = Math.atan2(m.y, m.x); shift(s, Math.cos(a) * 46, Math.sin(a) * 46); s.h = c.h + 1.2 * Math.sign(wrap(s.h - c.h) || 1);
-      s.emit("chew", { x: HOME.x + Math.cos(a) * 14, y: HOME.y + Math.sin(a) * 14 });
+      s.emit("chew", { x: HOME.x + Math.cos(a) * 14, y: HOME.y + Math.sin(a) * 14, lost });
       if (s.hearts <= 0) s.end("Chewed from the side: meet the mouth nose first.");
       return false;
     }
@@ -123,6 +130,21 @@ function meet(s, c) {
 
 const at = (s, c) => ({ x: HOME.x + c.x, y: HOME.y + c.y });
 
+let pool = null, painted = "";
+function water(s, deep) {
+  const stamp = deep[0] + (s.real * 10 | 0) + ":" + (s.ox * .1 | 0);
+  if (!pool) { pool = document.createElement("canvas"); pool.width = 115; pool.height = 205; }
+  if (stamp === painted) return pool;
+  painted = stamp;
+  const g = pool.getContext("2d"); g.setTransform(.25, 0, 0, .25, 7.5, 7.5); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
+  const sea = g.createLinearGradient(0, 0, 0, 760); sea.addColorStop(0, deep[2]); sea.addColorStop(.5, deep[1]); sea.addColorStop(1, deep[0]);
+  g.fillStyle = sea; g.fillRect(-30, -30, 460, 820);
+  // Light from very far above.
+  g.globalCompositeOperation = "lighter"; g.globalAlpha = .13;
+  const ray = g.createLinearGradient(0, 0, 0, 640); ray.addColorStop(0, "#2c7fb8"); ray.addColorStop(1, "rgba(20,70,110,0)"); g.fillStyle = ray;
+  for (let i = 0; i < 4; i++) { const x = 40 + i * 118 + Math.sin(s.real * .23 + i * 2) * 40 + (s.ox * .03) % 60; g.beginPath(); g.moveTo(x - 14, -20); g.lineTo(x + 18, -20); g.lineTo(x + 130, 700); g.lineTo(x + 30, 700); g.closePath(); g.fill(); }
+  return pool;
+}
 // Every creature is drawn facing right, at any size.
 function body(g, sp, r, ph, [deep, rim, light], a = 1) {
   const wag = Math.sin(ph);
@@ -177,6 +199,8 @@ function maw(g, sp, r, open, lit) {
   if (open > .25 && r > 14) for (const side of [-1, 1]) for (let i = 0; i < 3; i++) { const x = tip - r * (.08 + i * .2), y = side * wide * (.93 - i * .13); g.beginPath(); g.moveTo(x, y); g.lineTo(x - r * .1, y - side * r * .2 * open); g.lineTo(x - r * .17, y - side * r * .01); g.closePath(); g.fillStyle = lit ? "#fffdf0" : "#e8f4ff"; g.fill(); }
 }
 function creature(g, x, y, h, sp, r, ph, colors, open = null, lit = false, a = 1) {
+  const m = g.getTransform(), sx = m.a * x + m.c * y + m.e, sy = m.b * x + m.d * y + m.f, far = r * 3.4 * Math.hypot(m.a, m.b);
+  if (sx < -far || sy < -far || sx > g.canvas.width + far || sy > g.canvas.height + far) return;
   g.save(); g.translate(x, y); g.rotate(h); g.globalAlpha *= a;
   if (Math.cos(h) < 0) g.scale(1, -1);
   body(g, sp, r, ph, colors, a); if (open != null) maw(g, sp, r, open, lit);
@@ -184,11 +208,11 @@ function creature(g, x, y, h, sp, r, ph, colors, open = null, lit = false, a = 1
 }
 
 export default {
-  id: "swallow", name: "Swallow Me", how: "Swim to your finger. Be eaten nose first.", tip: "Skip a size: slip past the hunter and give yourself to the giant for triple.", tint: "#06283f",
+  id: "swallow", name: "Swallow Me", how: "Swim to your finger. Be eaten nose first.", tip: "Skip to the giant: all you are given after is worth more, until you are chewed.", tint: "#06283f",
   music: { root: -5, bpm: 84 }, bloom: .75, cover: .5, demo: 1, unseen: ["k", "ox", "oy", "ids", "was"],
-  tune: { drain: [.074, .03, .16], cone: [.68, .35, 1.3], warn: [.42, .2, .9], lunge: [220, 140, 340], cap: [150, 60, 240] },
+  tune: { drain: [.074, .03, .16], cone: [.68, .35, 1.3], warn: [.42, .2, .9], lunge: [220, 140, 340], tide: [1, 0, 3] },
   begin(s) {
-    Object.assign(s, { me: 0, sea: 0, h: -Math.PI / 2, v: 0, cs: [], moon: null, ids: 1, glow: 1, meter: 1, hearts: 3, most: 3, safe: 0, sw: 9, was: null, ox: 0, oy: 0, bites: 0, bit: -9, swallows: 0, skips: 0, low: false, heat: .15, note: NAMES[0] });
+    Object.assign(s, { me: 0, sea: 0, h: -Math.PI / 2, v: 0, cs: [], moon: null, ids: 1, glow: 1, meter: 1, hearts: 3, most: 3, safe: 0, sw: 9, was: null, ox: 0, oy: 0, bites: 0, bit: -9, swallows: 0, skips: 0, dare: 1, low: false, heat: .15, note: NAMES[0] });
     // The first mouth comes straight down to meet you.
     born(s, 1, 190, -Math.PI / 2, Math.PI / 2); s.cs[0].cool = 0; s.cs[0].sense = 1.3;
     born(s, 2, 300, -2.5, 0);
@@ -218,20 +242,17 @@ export default {
       if (d < 86 && s.sw > .6) moonrise(s);
     }
     stock(s);
-    if (s.sw > 1) s.glow -= dt * s.k.drain * (1 + s.sea * .22);
+    if (s.sw > 1) s.glow -= dt * s.k.drain * (1 + s.sea * .22 + tide(s));
     if (s.glow < .28 && !s.low) { s.low = true; s.emit("faint"); } else if (s.glow > .4) s.low = false;
     if (s.glow <= 0) { s.glow = 0; s.end("Your light went out before anything ate you."); }
-    if (s.t >= s.k.cap) s.end("The tide turned and carried you home, " + s.swallows + " swallows deep.");
-    s.meter = s.glow; s.note = NAMES[s.me] + (s.sea ? " · sea " + (s.sea + 1) : "");
+    s.meter = s.glow; s.note = NAMES[s.me] + (s.sea ? " · sea " + (s.sea + 1) : "") + (s.dare > 1 ? " · ×" + s.dare : "");
     s.heat = clamp(.15 + s.me * .13 + s.sea * .2 + (hunters ? .15 : 0), 0, 1);
   },
   draw(g, s) {
     const deep = [["#020a1a", "#04182e", "#062a44"], ["#030a20", "#0a1540", "#122363"], ["#0a0718", "#1b0f36", "#2b1850"]][s.sea % 3];
-    sky(g, s, deep[2], deep[1], deep[0]);
-    // Light from very far above.
-    g.save(); g.globalCompositeOperation = "lighter";
-    for (let i = 0; i < 4; i++) { const x = 40 + i * 118 + Math.sin(s.real * .23 + i * 2) * 40 + (s.ox * .03) % 60; g.beginPath(); g.moveTo(x - 14, -20); g.lineTo(x + 18, -20); g.lineTo(x + 130, 700); g.lineTo(x + 30, 700); g.closePath(); const ray = g.createLinearGradient(0, 0, 0, 640); ray.addColorStop(0, "#2c7fb8"); ray.addColorStop(1, "rgba(20,70,110,0)"); g.fillStyle = ray; g.globalAlpha = .13; g.fill(); }
-    g.restore();
+    // The water and its light are all soft, so they are painted small, a few times a second,
+    // and stretched. A full screen of gradients every frame is what a phone cannot afford.
+    g.imageSmoothingEnabled = true; g.drawImage(water(s, deep), -30, -30, 460, 820);
     // Something vast, a long way down, that you are not yet big enough to matter to.
     const roam = (v, span) => ((v % span) + span) % span - span / 2;
     if (s.me < TOPS - 1) {
@@ -306,6 +327,11 @@ export default {
         if (lit < 1) { glow(g, x, y, size * 3, "#ffffff", .65); creature(g, x, y, Math.atan2(my - sy, mx - sx) || s.h + Math.PI, was.tier, size, s.real * 14, [old[1], "#ffffff", "#ffffff"]); }
       } else creature(g, HOME.x, HOME.y, s.h, s.me, R, s.real * (4 + s.v / 14), [col[1], "#ffffff", "#ffffff"], null, false, blink ? .35 : 1);
     }
+    // The prize rides on the giant: what a skip would make everything worth.
+    if (s.sw > PULL) for (const c of hunters) if (c.tier - s.me > 1) {
+      const q = at(s, c), x = clamp(q.x, 34, 366), y = clamp(q.y - radius(s, c.tier) - 16, 112, 730), beat = 1 + .08 * Math.sin(s.real * 5);
+      glow(g, x, y, 30 * beat, "#ffc21f", .75); text(g, "×" + (s.dare + 1), x + 1, y + 2, 25 * beat, "#000a"); text(g, "×" + (s.dare + 1), x, y, 25 * beat, "#ffe27a");
+    }
     g.restore();
     // The moon swallows the whole sea: it closes round you as a ring of light and draws shut.
     if (was?.moon && s.sw < 1.5) {
@@ -319,15 +345,16 @@ export default {
       const q = s.sw - .18, a = clamp(Math.min(q * 8, (1.52 - q) * 3), 0, 1);
       g.globalAlpha = a; const y = 188;
       text(g, was.moon ? "THE SEA BEGINS AGAIN" : "you are the " + NAMES[s.me].toUpperCase(), 200, y, was.moon ? 24 : 23, "#fff6d0");
-      if (!was.moon && was.jump > 1) text(g, "SKIPPED A SIZE ×3", 200, y + 30, 18, "#ffd23c");
+      if (!was.moon && was.jump > 1) text(g, "SKIPPED A SIZE · everything ×" + s.dare, 200, y + 30, 17, "#ffd23c");
       g.globalAlpha = 1;
     }
     // What is coming from off the edge of the screen.
-    const marks = hunters.map(c => ({ ...at(s, c), big: c.tier - s.me > 1, col: skin(s, c.tier)[1] })).concat(s.moon ? [{ ...at(s, s.moon), big: true, col: "#fff1c0" }] : []);
+    const marks = hunters.map(c => ({ ...at(s, c), big: c.tier - s.me > 1, giant: c.tier - s.me > 1, col: c.tier - s.me > 1 ? "#ffd23c" : skin(s, c.tier)[1] })).concat(s.moon ? [{ ...at(s, s.moon), big: true, col: "#fff1c0" }] : []);
     for (const q of marks) {
       if (q.x > -10 && q.x < 410 && q.y > 92 && q.y < 770) continue;
-      const x = clamp(q.x, 13, 387), y = clamp(q.y, 104, 746), a = Math.atan2(q.y - y, q.x - x), size = q.big ? 9 : 6;
+      const x = clamp(q.x, 13, 387), y = clamp(q.y, 104, 746), a = Math.atan2(q.y - y, q.x - x), size = q.big ? 11 : 6;
       glow(g, x, y, size * 3, q.col, .7); g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(size, 0); g.lineTo(-size * .7, -size * .8); g.lineTo(-size * .7, size * .8); g.closePath(); g.fillStyle = q.col; g.fill(); g.restore();
+      if (q.giant) { const lx = clamp(x - Math.cos(a) * 26, 22, 378), ly = clamp(y - Math.sin(a) * 26, 108, 736); text(g, "×" + (s.dare + 1), lx, ly, 17, "#ffe27a"); }
     }
     // The dark closes in as your light runs low.
     const dark = clamp(1 - s.glow / .55, 0, 1);
@@ -339,11 +366,12 @@ export default {
     notice(k, e) { k.sound("drop", e.big ? -6 : -3, .22); k.buzz(12); },
     lunge(k) { k.sound("swish", .9); },
     miss(k) { k.sound("swish", .4); k.say(HOME.x + 62, HOME.y - 30, "close!", "#bfe4ff", 17); },
-    chew(k, e) { k.sound("bad"); k.sound("snap", 1); k.shake(14); k.flash("#ff2452", .38); k.burst(e.x, e.y, "#ff6a86", { n: 30, speed: 300, size: 5 }); k.say(HOME.x, HOME.y - 54, "chewed", "#ff8da3", 22); k.buzz(60, 40, 60); },
+    chew(k, e) { k.sound("bad"); k.sound("snap", 1); k.shake(14); k.flash("#ff2452", .38); k.burst(e.x, e.y, "#ff6a86", { n: 30, speed: 300, size: 5 }); k.say(HOME.x, HOME.y - 54, e.lost > 1 ? "chewed · ×" + e.lost + " lost" : "chewed", "#ff8da3", e.lost > 1 ? 26 : 22); k.buzz(60, 40, 60); },
     gulp(k, e) {
       const low = e.me + e.sea * 2;
       k.sound("gulp", 1); k.sound("thud", 1); k.sound("chord", [low, low + 2, low + 4, low + 5, low + 7, low + 9], .075, .075);
-      if (e.jump > 1) k.sound("chord", [low + 10, low + 12, low + 14], .11, .06);
+      if (e.jump > 1) k.sound("chord", Array.from({ length: Math.min(8, 2 + e.dare) }, (_, n) => low + 10 + n * 2), .11, .06);
+      if (e.straight) { k.sound("note", low + 12, .3, .7); k.ring(HOME.x, HOME.y, 150, "#ffffff", 3, .5); k.say(HOME.x, HOME.y + 104, "straight down", "#ffffff", 18); }
       k.shake(e.jump > 1 ? 14 : 8); k.flash("#ffdf80", .14);
       k.burst(HOME.x, HOME.y, "#ffe27a", { n: 18, speed: 520, size: 3.5, life: .7 });
       k.ring(HOME.x, HOME.y, 240, "#ffe9a0", 6, .7);
@@ -354,12 +382,19 @@ export default {
     end(k, e, s) { k.burst(HOME.x, HOME.y, skin(s, s.me)[1], { n: 34, speed: 130, size: 4, life: 1.4 }); },
   },
   // Point the nose some way round the clock, gently or flat out, for a moment or a while.
-  moves() {
+  moves(s) {
     const hold = (x, y, time) => ({ path: [[0, x, y], [time, x, y]] }), list = [hold(HOME.x, HOME.y, .2), hold(HOME.x + 26, HOME.y, .2)];
-    for (const time of [.14, .4]) for (let i = 0; i < 16; i++) list.push(hold(HOME.x + Math.cos(i / 16 * TAU) * 75, HOME.y + Math.sin(i / 16 * TAU) * 75, time));
+    const toward = (x, y, time) => { const d = Math.hypot(x, y) || 1; list.push(hold(HOME.x + x / d * 75, HOME.y + y / d * 75, time)); };
+    for (const time of [.14, .4]) for (let i = 0; i < 12; i++) list.push(hold(HOME.x + Math.cos(i / 12 * TAU) * 75, HOME.y + Math.sin(i / 12 * TAU) * 75, time));
+    // At a creature, or at the water in front of its mouth.
+    for (const c of s.cs.filter(c => c.tier > s.me)) {
+      const reach = radius(s, c.tier) * SNOUT[c.tier] + 60;
+      toward(c.x, c.y, .3); toward(c.x + Math.cos(c.h) * reach, c.y + Math.sin(c.h) * reach, .6);
+    }
+    if (s.moon) toward(s.moon.x, s.moon.y, .6);
     return list;
   },
-  worth: s => s.glow * 26 + s.hearts * 22 + s.me * 8 + Math.max(0, ...s.cs.filter(c => c.tier > s.me).map(c => 1 - Math.hypot(c.x, c.y) / 500)) * 7 + (s.moon ? 30 - Math.hypot(s.moon.x, s.moon.y) / 30 : 0),
+  worth: s => s.glow * 26 + s.hearts * 22 + s.me * 8 + s.dare * 45 + Math.max(0, ...s.cs.filter(c => c.tier > s.me).map(c => 1 - Math.hypot(c.x, c.y) / 500)) * 7 + (s.moon ? 30 - Math.hypot(s.moon.x, s.moon.y) / 30 : 0),
   tricks: {
     "hold up": () => ({ down: true, x: 200, y: 250 }),
     "lazy circle": (s, m) => ({ down: true, x: 200 + 80 * Math.cos(m.n / 50), y: 430 + 80 * Math.sin(m.n / 50) }),

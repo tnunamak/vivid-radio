@@ -4,7 +4,8 @@
 import { clamp, mix, tenth, TAU } from "../kit/run.mjs";
 import { disc, glow, ring, eyes, text } from "../kit/ink.mjs";
 
-const PY = 586, LEFT = 40, RIGHT = 360, TOUCH = 29, FAR = 520, BIG = 1.25;
+// YOU is how close anyone must come to touch you: a little less than they look, on your side.
+const PY = 586, LEFT = 40, RIGHT = 360, TOUCH = 29, YOU = 26, FAR = 520, BIG = 1.25, LITTER = 16;
 const KINDS = {
   polite: { coats: ["#e8503e", "#d9416b", "#c9652c", "#a8456f"], sp: 62 },
   mirror: { coats: ["#17a398"], sp: 58 },
@@ -15,7 +16,7 @@ const KINDS = {
 const HAIR = ["#2b1a14", "#5a3620", "#8a5a2b", "#20202a", "#b8b0a8"];
 
 function person(s, kind, x, d, wave, more = {}) {
-  const q = { id: ++s.made, kind, x: tenth(clamp(x, LEFT, RIGHT)), d: tenth(d), vx: 0, push: 0, shove: 0, state: "walk", side: 0, wave, sp: tenth(KINDS[kind].sp * s.r.in(.85, 1.15)), coat: s.r.int(4), hair: s.r.int(5), step: tenth(s.r() * 6), passed: false, mate: 0, hand: false, hit: false, oops: 0, trail: [], ...more };
+  const q = { id: ++s.made, kind, x: tenth(clamp(x, LEFT, RIGHT)), d: tenth(d), vx: 0, push: 0, shove: 0, state: "walk", side: 0, wave, sp: tenth(KINDS[kind].sp * s.r.in(.85, 1.15)), coat: s.r.int(4), hair: s.r.int(5), step: tenth(s.r() * 6), passed: false, mate: 0, hand: false, hit: false, oops: 0, trail: [], from: 0, sold: false, bow: 0, fall: 0, ...more };
   q.x0 = q.x; s.folk.push(q); return q;
 }
 
@@ -46,9 +47,9 @@ const DEPTH = { one: 0, two: 90, phone: 60, pair: 100, wall: 110, mirror: 90, ea
 
 function send(s) {
   const n = s.waves++;
-  const kind = LESSON[n] ?? (n % 6 === 2 ? "rush" : s.r.pick(["two", "phone", "pair", "wall", "wall", "mirror", "eager", "file"]));
+  const kind = LESSON[n] ?? (n % (n > 24 ? 3 : 6) === 2 ? "rush" : s.r.pick(["two", "phone", "pair", "wall", "wall", "mirror", "eager", "file"]));
   GROUPS[kind](s, s.x, s.waves);
-  s.next = s.odo + DEPTH[kind] + (n < 2 ? 300 : Math.max(80, 215 - n * 8));
+  s.next = s.odo + DEPTH[kind] + (n < 2 ? 300 : Math.max(n > 26 ? 45 : 80, 215 - n * 8));
   if (kind === "rush") s.emit("rush");
 }
 
@@ -56,7 +57,14 @@ const mult = s => Math.min(5, 1 + Math.floor(s.chain / 3));
 function style(s, points, word, x, y, big = false) {
   const gain = points * mult(s); s.score += gain; s.chain++; s.quiet = 0; s.emit("style", { x, y, gain, word, big, n: s.chain });
   s.mend += big ? 3 : 1;
-  if (s.mend >= 24) { s.mend = 0; if (s.hearts < s.most) { s.hearts++; s.emit("heal", { x: s.x }); } }
+  // Each heart won back costs more than the last, so no run goes on for ever.
+  if (s.mend >= mending(s)) { s.mend = 0; if (s.hearts < s.most) { s.hearts++; s.heals++; s.emit("heal", { x: s.x }); } }
+}
+const mending = s => 24 + s.heals * 16;
+// What people drop when they collide stays on the stones: oranges, papers, a cup, a hat.
+function spill(s, x, d, n) {
+  for (let i = 0; i < n; i++) s.litter.push({ x: tenth(clamp(x + s.r.in(-20, 20), LEFT, RIGHT)), w: tenth(s.odo + d + s.r.in(-16, 16)), vx: tenth(s.r.in(-120, 120)), vw: tenth(s.r.in(-90, 90)), kind: s.r.int(4), a: tenth(s.r() * TAU) });
+  while (s.litter.length > LITTER) s.litter.shift();
 }
 
 export default {
@@ -64,7 +72,7 @@ export default {
   music: { root: 2, bpm: 104 }, bloom: .12, cover: .6, demo: 1, unseen: ["k"],
   tune: { look: [300, 200, 380], commit: [90, 50, 150], drift: [82, 40, 130], walk: [108, 70, 160] },
   begin(s) {
-    Object.assign(s, { x: 200, grip: 0, tx: 200, vx: 0, lean: 0, odo: 0, far: 0, folk: [], made: 0, waves: 0, next: 0, chain: 0, quiet: 0, mend: 0, safe: 0, way: 0, hearts: 3, most: 3, heat: .25, meter: 0 });
+    Object.assign(s, { x: 200, grip: 0, tx: 200, vx: 0, lean: 0, odo: 0, far: 0, folk: [], made: 0, waves: 0, next: 0, chain: 0, quiet: 0, mend: 0, safe: 0, way: 0, heals: 0, litter: [], pile: 0, pileAt: -9, hearts: 3, most: 3, heat: .25, meter: 0 });
     send(s); s.folk[0].d = 390;
   },
   step(s, i, dt) {
@@ -75,18 +83,25 @@ export default {
     s.lean += (s.vx - s.lean) * Math.min(1, dt * 13);
     // The evening crowd never stops quickening.
     const walk = s.k.walk + Math.min(75, s.t * .85) + Math.max(0, s.t - 80) * .9, gone = walk * dt;
-    s.odo += gone; s.far += gone; while (s.far >= 24) { s.far -= 24; s.score += 1; }
+    s.odo += gone; s.far += gone; while (s.far >= 48) { s.far -= 48; s.score += 1; }
     s.safe = Math.max(0, s.safe - dt); s.quiet += dt; if (s.quiet > 6) s.chain = 0;
     if (s.odo >= s.next) send(s);
 
+    for (const l of s.litter) { l.x = clamp(l.x + l.vx * dt, LEFT - 8, RIGHT + 8); l.w += l.vw * dt; l.a += l.vx * dt * .08; const drag = Math.exp(-3 * dt); l.vx *= drag; l.vw *= drag; }
     const dir = Math.abs(s.lean) > 16 ? Math.sign(s.lean) : 0, push = Math.min(s.k.drift, Math.abs(s.lean) * 1.8);
     if (dir && dir !== s.way) { s.way = dir; s.emit("feint", { x: s.x, way: dir }); }
     for (const q of s.folk) {
-      const commit = q.kind === "eager" ? s.k.commit + 105 : s.k.commit;
-      if (q.state === "walk" && q.kind !== "phone" && q.d < s.k.look) { q.state = "look"; s.emit("look", { x: q.x, y: PY - q.d, k: q.kind }); }
+      // As the evening goes on people make up their minds sooner, and there is less time to lead them.
+      const commit = s.k.commit + (q.kind === "eager" ? 105 : 0) + clamp((s.t - 45) * 1.1, 0, 100);
+      if (q.state === "walk" && q.kind !== "phone" && q.d < s.k.look) { q.state = "look"; q.from = s.x; s.emit("look", { x: q.x, y: PY - q.d, k: q.kind }); }
       let want = 0;
       if (q.state === "look") {
-        if (q.d <= commit) { q.state = "set"; q.vx *= .3; if (!q.passed) s.emit("set", { x: q.x, y: PY - q.d }); }
+        if (q.d <= commit) {
+          q.state = "set"; q.vx *= .3;
+          // Sold: they were in your way, you leaned, and they have gone and committed somewhere else.
+          if (Math.abs(q.x0 - q.from) < 56 && Math.abs(q.x - q.x0) > 26 && Math.abs(q.x - s.x) > TOUCH + 4) { q.sold = true; style(s, 5, "SOLD", q.x, PY - q.d); s.emit("sold", { x: q.x, y: PY - q.d, from: q.x0, n: s.chain }); }
+          else s.emit("set", { x: q.x, y: PY - q.d });
+        }
         else if (dir) { q.side = q.kind === "mirror" ? dir : -dir; want = q.side * push; }
       }
       q.vx += (want - q.vx) * Math.min(1, dt * 9);
@@ -96,11 +111,11 @@ export default {
       if (!a.hand) continue; const b = s.folk.find(p => p.id === a.mate);
       if (!b || !b.hand) { a.hand = false; continue; }
       if (a.x > b.x) continue;
-      if (a.side === -1 && b.side === 1) { a.hand = b.hand = false; a.shove = -120; b.shove = 120; s.emit("split", { x: (a.x + b.x) / 2, y: PY - (a.d + b.d) / 2 }); continue; }
+      if (a.side === -1 && b.side === 1) { a.hand = b.hand = false; a.shove = -150; b.shove = 150; s.stop = .1; style(s, 20, "", (a.x + b.x) / 2, PY - (a.d + b.d) / 2, true); s.emit("split", { x: (a.x + b.x) / 2, y: PY - (a.d + b.d) / 2 }); continue; }
       const v = (a.vx + b.vx) / 2; a.vx = b.vx = v;
     }
     for (const q of s.folk) {
-      q.shove *= Math.exp(-2.6 * dt); q.oops = Math.max(0, q.oops - dt);
+      q.shove *= Math.exp(-2.6 * dt); q.oops = Math.max(0, q.oops - dt); q.bow = Math.max(0, q.bow - dt); q.fall = q.fall && q.fall + dt;
       q.x = clamp(q.x + (q.vx + q.shove + q.push) * dt, LEFT, RIGHT); q.push *= Math.exp(-4 * dt);
       const speed = q.oops > 0 ? q.sp * .15 : q.sp;
       q.d -= (walk + speed) * dt; q.step += dt * speed * .13;
@@ -113,15 +128,21 @@ export default {
       const dx = q.x - p.x, dd = q.d - p.d; if (Math.abs(dx) > TOUCH || Math.abs(dd) > 22) continue;
       const apart = (dx < 0 ? -1 : 1) * (TOUCH - Math.abs(dx)) / 2; p.x -= apart; q.x += apart;
       if (p.state !== "oops" || q.state !== "oops") {
-        const yours = Math.abs(p.x - p.x0) > 14 || Math.abs(q.x - q.x0) > 14;
-        p.state = q.state = "oops"; p.vx = q.vx = p.shove = q.shove = 0; p.oops = q.oops = 1.2; p.hand = q.hand = false;
-        if (yours) style(s, 15, "BONK", (p.x + q.x) / 2, PY - p.d - 20, true); s.emit("tangle", { x: (p.x + q.x) / 2, y: PY - p.d });
+        const yours = Math.abs(p.x - p.x0) > 14 || Math.abs(q.x - q.x0) > 14, fresh = [p, q].filter(o => !o.fall);
+        const side = dx < 0 ? -1 : 1;
+        p.state = q.state = "oops"; p.vx = q.vx = 0; p.shove = -side * 70; q.shove = side * 70; p.oops = q.oops = 1.6; p.hand = q.hand = false;
+        for (const o of fresh) o.fall = dt;
+        // One collision after another is a pile-up, and each is worth more.
+        s.pile = s.t - s.pileAt < 1.6 ? s.pile + 1 : 1; s.pileAt = s.t; s.stop = .1;
+        const x = (p.x + q.x) / 2, d = (p.d + q.d) / 2;
+        spill(s, x, d, 5);
+        if (yours) style(s, 15 * s.pile, "", x, PY - d, true); s.emit("tangle", { x, y: PY - d, pile: s.pile, yours });
       }
     }
     for (const q of s.folk) {
       const mate = q.hand && s.folk.find(p => p.id === q.mate);
       // Bodies, and the arm between two people holding hands.
-      let touch = Math.hypot(q.x - s.x, q.d) < TOUCH;
+      let touch = Math.hypot(q.x - s.x, q.d) < YOU;
       if (mate && q.x < mate.x && s.x > q.x && s.x < mate.x) touch ||= Math.abs(mix(q.d, mate.d, (s.x - q.x) / (mate.x - q.x))) < 12;
       if (touch && s.safe <= 0 && !q.hit) {
         q.hit = true; q.state = "oops"; q.oops = .8; q.hand = false; if (mate) mate.hand = false;
@@ -132,9 +153,9 @@ export default {
         q.passed = true; if (q.hit || s.safe > .7) continue;
         const gap = Math.abs(q.x - s.x) - TOUCH, moved = Math.abs(q.x - q.x0), took = moved > 26 && Math.abs(s.x - q.x0) < 28, close = gap < 13;
         const other = q.mate && s.folk.find(p => p.id === q.mate);
-        if (other && !other.passed && !other.hit && (s.x - q.x) * (s.x - other.x) < 0) style(s, 40, "RIGHT THROUGH", s.x, PY - 70, true);
-        else if (took) style(s, close ? 14 : 9, close ? "SILKY" : "AFTER YOU", q.x, PY - 26);
-        else if (close) { if (moved > 14) style(s, 6, "CLOSE", q.x, PY - 26); else { s.score += 2; s.emit("near", { x: (q.x + s.x) / 2, y: PY }); } }
+        if (other && !other.passed && !other.hit && (s.x - q.x) * (s.x - other.x) < 0) { q.bow = other.bow = 1; style(s, 40, "RIGHT BETWEEN THEM", 200, PY - 90, true); s.emit("between", { x: s.x }); }
+        else if (took) { q.bow = 1; style(s, close ? 16 : 10, close ? "SILKY" : "AFTER YOU", q.x, PY - 26); s.emit("bow", { x: q.x, y: PY, n: s.chain }); }
+        else if (close) { if (moved > 14) style(s, 4, "CLOSE", q.x, PY - 26); else s.emit("near", { x: (q.x + s.x) / 2, y: PY }); }
       }
     }
     // A whole group got out of your way and nobody touched you.
@@ -145,12 +166,13 @@ export default {
       if (group.length >= 4 && !group.some(p => p.hit) && group.filter(p => Math.abs(p.x - p.x0) > 30).length >= Math.ceil(group.length * .6)) style(s, 30, "THE SEA PARTS", 200, 300, true);
     }
     s.folk = s.folk.filter(q => q.d > -190);
-    s.meter = s.hearts < s.most ? s.mend / 24 : 0;
+    s.meter = s.hearts < s.most ? s.mend / mending(s) : 0;
     s.heat = clamp(.2 + s.waves * .035 + Math.min(.25, s.chain * .02), 0, 1); s.note = mult(s) > 1 ? "×" + mult(s) : "";
   },
   draw(g, s) {
     const night = clamp((s.t - 25) / 80, 0, 1), scroll = s.odo;
-    ground(g, scroll, night);
+    ground(g, scroll, night, s.real);
+    for (const l of s.litter) trash(g, l.x, PY - (l.w - s.odo), l);
     const folk = s.folk.filter(q => q.d < 500).sort((a, b) => b.d - a.d);
     // Long shadows first, all of them, so they lie on the stone and never on a coat.
     g.fillStyle = "rgba(44,14,66,.55)";
@@ -175,6 +197,16 @@ export default {
       g.lineCap = "round"; g.beginPath(); g.moveTo(q.x, PY - q.d); g.quadraticCurveTo((q.x + b.x) / 2, PY - (q.d + b.d) / 2 + 12, b.x, PY - b.d); g.strokeStyle = "#4a2a7a"; g.lineWidth = 9; g.stroke(); g.strokeStyle = "#b793f0"; g.lineWidth = 5; g.stroke();
       const hx = (q.x + b.x) / 2, hy = PY - (q.d + b.d) / 2 + 6; disc(g, hx, hy, 6, "#f7c9a0"); heart(g, hx, hy - 15 + Math.sin(s.real * 5) * 1.5, 5, "#ff5d7a");
     }
+    // A sale leaves a stroke of gold from where they stood to where you sent them.
+    g.lineCap = "round";
+    for (const q of folk) {
+      if (!q.sold || q.passed) continue;
+      const y = PY - q.d, way = Math.sign(q.x - q.x0), len = Math.abs(q.x - q.x0);
+      const f = g.createLinearGradient(q.x0, 0, q.x, 0); f.addColorStop(0, "rgba(255,214,90,0)"); f.addColorStop(1, "rgba(255,230,120,.95)");
+      g.beginPath(); g.moveTo(q.x0, y + 22); g.quadraticCurveTo(q.x0 + way * len * .6, y + 34, q.x, y + 14); g.strokeStyle = f; g.lineWidth = 9; g.stroke();
+      // The space they left is the way through.
+      g.setLineDash([4, 9]); g.lineDashOffset = -s.real * 30; g.beginPath(); g.moveTo(q.x0, y - 16); g.lineTo(q.x0, y + 40); g.strokeStyle = "rgba(255,240,170,.9)"; g.lineWidth = 4; g.stroke(); g.setLineDash([]);
+    }
     for (const q of folk) body(g, s, q);
     // You. The arrow in front of your feet is exactly what they are reading.
     const lean = clamp(s.lean / 90, -1, 1), strong = Math.min(1, Math.abs(lean)), blink = s.safe > 0 && Math.floor(s.real * 14) % 2;
@@ -197,8 +229,9 @@ export default {
       for (const way of [-1, 1]) { g.beginPath(); g.moveTo(200 + way * 98, 680); g.lineTo(200 + way * 112, 690); g.lineTo(200 + way * 98, 700); g.strokeStyle = "#fff"; g.lineWidth = 4; g.stroke(); }
       g.globalAlpha = 1;
     }
+    overhead(g, scroll, s.real);
     // Evening comes on: the street cools and the lamps take over.
-    if (night > 0) { g.fillStyle = "rgba(24,20,86," + night * .45 + ")"; g.fillRect(-20, -20, 440, 800); }
+    if (night > 0) { g.fillStyle = "rgba(24,20,86," + night * .3 + ")"; g.fillRect(-20, -20, 440, 800); }
     for (let i = 0; i < 4; i++) { const y = ((i * 230 + scroll) % 920) - 80, x = i % 2 ? 374 : 26; glow(g, x, y, 90, "#ffb45a", .18 + night * .6); disc(g, x, y, 8, "#3a2338"); disc(g, x, y, 5, "#ffe7b0"); }
     const top = g.createLinearGradient(0, 0, 0, 190); top.addColorStop(0, night > .5 ? "rgba(20,14,60,.92)" : "rgba(92,34,62,.88)"); top.addColorStop(.5, "rgba(120,44,60,.42)"); top.addColorStop(1, "rgba(120,44,60,0)"); g.fillStyle = top; g.fillRect(-20, -20, 440, 210);
   },
@@ -209,12 +242,31 @@ export default {
     set(k) { k.sound("tick", .07); },
     near(k, e) { k.sound("swish", .2); k.burst(e.x, e.y, "#ffffff", { n: 4, speed: 90, size: 3, life: .3 }); },
     style(k, e) {
-      k.sound("note", 4 + Math.min(14, e.n), .18); k.burst(e.x, e.y, "#ffe48a", { n: e.big ? 26 : 9, speed: e.big ? 300 : 160, size: e.big ? 6 : 4 }); k.ring(e.x, e.y, e.big ? 90 : 34, "#fff3c4", e.big ? 6 : 3, e.big ? .6 : .35);
-      k.say(e.x, e.y - 24, e.word + " +" + e.gain, e.big ? "#ffffff" : "#fff0b8", e.big ? 27 : 16);
-      if (e.big) { k.sound("chord", [5, 7, 9, 12], .09, .05); k.shake(4); k.buzz(14, 30, 14); } else k.buzz(6);
+      // The words for the big ones are said by the thing that happened.
+      if (e.big && !e.word) return;
+      k.sound("note", 4 + Math.min(14, e.n), .18); k.burst(e.x, e.y, "#ffe48a", { n: e.big ? 30 : 8, speed: e.big ? 320 : 160, size: e.big ? 6 : 4 }); k.ring(e.x, e.y, e.big ? 110 : 34, "#fff3c4", e.big ? 7 : 3, e.big ? .6 : .35);
+      if (e.word !== "SOLD") k.say(e.x, e.y - 24, e.word + " +" + e.gain, e.big ? "#ffffff" : "#fff0b8", e.big ? 26 : 16);
+      if (e.big) { k.sound("chord", [5, 7, 9, 12], .09, .05); k.shake(5); k.buzz(14, 30, 14); } else k.buzz(6);
     },
-    split(k, e) { k.sound("chord", [7, 9, 14], .12, .06); k.burst(e.x, e.y, "#ff6f8d", { n: 18, speed: 210, size: 5 }); k.say(e.x, e.y - 30, "they let go!", "#ffd9ea", 18); },
-    tangle(k, e) { k.sound("gulp", .4); k.sound("thud", .2); k.burst(e.x, e.y, "#fff3c4", { n: 14, speed: 200, size: 4 }); k.say(e.x - 26, e.y + 26, "sorry!", "#ffd9ea", 13); k.say(e.x + 28, e.y + 40, "sorry!", "#ffd9ea", 13); },
+    // The feint worked: two bright notes that climb with the run of them.
+    sold(k, e) {
+      const n = Math.min(10, e.n); k.sound("note", 6 + n, .24, .2); k.sound("chord", [9 + n, 12 + n], .1, .08);
+      k.say(e.x, e.y - 38, "SOLD!", "#ffe66b", 22 + n); k.ring(e.x, e.y, 46 + n * 3, "#ffe66b", 6, .45); k.burst(e.x, e.y, "#ffe66b", { n: 12, speed: 210, size: 4, life: .45 }); k.buzz(12);
+    },
+    bow(k, e) { k.sound("chord", [7, 9, 12, 14].map(v => v + Math.min(6, e.n >> 1)), .09, .045); k.burst(e.x, e.y, "#fff3c4", { n: 10, speed: 150, size: 3, dir: Math.PI / 2, wide: 2 }); },
+    split(k, e) {
+      k.sound("chord", [14, 12, 9, 7, 5], .13, .07); k.sound("thud", .7); k.flash("#ff8fb0", .22); k.shake(8);
+      // Their heart breaks in two, and each half goes its own way.
+      for (const way of [-1, 1]) { k.burst(e.x + way * 8, e.y - 20, "#ff4f74", { n: 16, speed: 260, size: 7, life: .8, dir: way < 0 ? Math.PI : 0, wide: 1.1, pull: 300 }); k.say(e.x + way * 46, e.y - 24, way < 0 ? "♥" : "♥", "#ff4f74", 40); }
+      k.say(e.x, e.y - 62, "THEY LET GO!", "#ffffff", 30); k.buzz(30, 40, 30);
+    },
+    between(k, e) { k.sound("chord", [5, 9, 12, 14, 17], .13, .05); k.flash("#fff0b8", .2); for (const way of [-1, 1]) k.burst(e.x + way * 30, PY - 10, way < 0 ? "#ff8fb0" : "#ffe66b", { n: 20, speed: 320, size: 5, life: .8 }); },
+    tangle(k, e) {
+      k.sound("gulp", .7); k.sound("thud", .9); k.sound("pluck", 9 + e.pile * 2, .14); k.shake(7 + e.pile * 2);
+      k.burst(e.x, e.y, "#ffffff", { n: 22, speed: 280, size: 6 }); k.burst(e.x, e.y, "#ffa63d", { n: 10, speed: 240, size: 7, life: .7, pull: 500 }); k.ring(e.x, e.y, 70 + e.pile * 16, "#ffffff", 8, .5);
+      k.say(e.x, e.y - 34, e.pile > 1 ? "PILE-UP ×" + e.pile : "BONK!", e.pile > 1 ? "#ffd24a" : "#ffffff", 34 + Math.min(12, e.pile * 4));
+      k.say(e.x - 40, e.y + 24, "sorry!", "#ffd9ea", 14); k.say(e.x + 40, e.y + 42, "no, SORRY", "#ffd9ea", 14); k.buzz(25, 30, 25);
+    },
     bump(k, e) { k.sound("bad"); k.sound("thud", .8); k.shake(12); k.flash("#ff3b52", .28); k.burst(e.x, e.y, "#ffd34d", { n: 24, speed: 300, size: 6 }); k.say(e.x, e.y - 40, e.k === "phone" ? "HEY!" : "oof. sorry!", "#ffffff", 24); k.buzz(60); },
     heal(k, e) { k.sound("chord", [3, 7, 10], .08, .08); k.say(e.x, PY - 60, "♥", "#ff8fa3", 34); },
     rush(k) { k.sound("chord", [0, 2, 4], .1, .11); k.say(200, 150, "RUSH HOUR", "#ffe7b0", 28); },
@@ -230,6 +282,7 @@ export default {
   },
   worth(s) {
     let v = s.hearts * 55;
+    for (const q of s.folk) if (!q.passed && q.sold) v += 2;
     for (const q of s.folk) if (!q.passed && q.d < 170 && q.state !== "look" && Math.abs(q.x - s.x) < TOUCH + 3) v -= 4;
     return v;
   },
@@ -252,9 +305,13 @@ function shadow(g, x, y, step) {
 }
 function body(g, s, q) {
   const x = q.x, y = PY - q.d, kind = KINDS[q.kind], coat = kind.coats[q.coat % kind.coats.length], swing = q.oops > 0 ? 0 : Math.sin(q.step), turn = clamp(q.vx / 80, -1, 1), dazed = q.oops > 0;
-  g.save(); g.translate(x, y); g.scale(BIG, BIG); g.rotate(-turn * .3 + (dazed ? Math.sin(s.real * 20) * .12 : 0));
+  // Knocked over: flat on their back with their feet going. Bowing: a sweep of the whole body.
+  const down_ = q.fall ? clamp(q.fall / .18, 0, 1) * clamp(q.oops / .3, 0, 1) : 0, bow = q.bow > 0 ? Math.sin(clamp((1 - q.bow) * 1.6, 0, 1) * Math.PI) : 0, toward = Math.sign(s.x - q.x) || 1;
+  const lay = (q.id % 2 ? 1 : -1) * (1.35 + Math.sin(s.real * 3 + q.id) * .06);
+  g.save(); g.translate(x, y - (q.fall ? Math.max(0, Math.sin(clamp(q.fall / .3, 0, 1) * Math.PI)) * 22 : 0)); g.scale(BIG * (1 + down_ * .18 + bow * .08), BIG * (1 + down_ * .18 + bow * .08)); g.rotate(-turn * .3 + lay * down_ + toward * bow * .5);
   // Feet lead toward the bottom of the screen, and point where the person has chosen to go.
-  oval(g, -7 + turn * 8, 9 * swing + 3, 4.5, 6, "#2a1a30", -turn * .5); oval(g, 7 + turn * 8, -9 * swing + 3, 4.5, 6, "#2a1a30", -turn * .5);
+  if (down_ > .5) for (const side of [-1, 1]) oval(g, side * 8 + Math.sin(s.real * 16 + side) * 4, -24, 5, 7.5, "#2a1a30", side * .4);
+  else { oval(g, -7 + turn * 8, 9 * swing + 3, 4.5, 6, "#2a1a30", -turn * .5); oval(g, 7 + turn * 8, -9 * swing + 3, 4.5, 6, "#2a1a30", -turn * .5); }
   disc(g, -17, -3 + swing * 7, 4.5, coat); disc(g, 17, -3 - swing * 7, 4.5, coat);
   oval(g, 0, -5, 20.5, 15.5, "#3c1638"); oval(g, 0, -5, 19, 14, coat); g.beginPath(); g.ellipse(0, -7, 15, 10, 0, Math.PI, TAU); g.fillStyle = "rgba(255,230,180,.32)"; g.fill();
   const down = q.kind === "phone" ? 6 : 3;
@@ -274,6 +331,8 @@ function body(g, s, q) {
   if (q.kind === "eager") { oval(g, 0, -13, 13, 4, "#fff0b0"); }
   if (q.kind === "mirror") { for (const side of [-1, 1]) ring(g, side * 5.4, down + 1, 5, "#063f3c", 1.6); }
   g.restore();
+  if (q.sold && !q.passed && !dazed) { text(g, "?!", x + 2, y - 33, 17, "#3c1638"); text(g, "?!", x, y - 35, 17, "#ffe66b"); }
+  if (bow > .3) { ring(g, x, y, 26 + (1 - q.bow) * 18, "rgba(255,230,120," + q.bow + ")", 3); }
   if (dazed) for (let i = 0; i < 3; i++) { const a = s.real * 7 + i * TAU / 3; disc(g, x + Math.cos(a) * 19, y - 22 + Math.sin(a) * 4, 2.6, "#ffe066"); }
   // Which way they are going, said twice as large as the body says it.
   if (!dazed && Math.abs(q.vx) > 14) {
@@ -282,27 +341,99 @@ function body(g, s, q) {
   }
   if (q.kind === "mirror" && q.state === "walk") text(g, "⇄", x, y - 30, 13, "#d8fff8");
 }
-function ground(g, scroll, night) {
-  g.fillStyle = "#9c5047"; g.fillRect(-260, -260, 920, 1280);
-  const tones = ["#c9744f", "#c16d4d", "#b9664b", "#cf7b52"], h = 58, first = Math.floor(scroll / h);
+// The walk goes through the town: old square, flower market, canal bridge, night market.
+// Which one a stone belongs to is set by how far up the walk it lies, so each arrives from the top.
+const STRETCH = 1900;
+const DISTRICTS = [
+  { base: "#9c5047", tones: ["#c9744f", "#c16d4d", "#b9664b", "#cf7b52"], name: "OLD SQUARE" },
+  { base: "#4f7a68", tones: ["#d9c9a0", "#cfc096", "#e3d3ab", "#c6b98f"], name: "FLOWER MARKET" },
+  { base: "#1f6f8a", tones: ["#b07a48", "#a26e40", "#bb8450", "#96663c"], name: "CANAL BRIDGE" },
+  { base: "#1c1640", tones: ["#4a3f78", "#43386e", "#524784", "#3d3466"], name: "NIGHT MARKET" },
+];
+const where = w => DISTRICTS[Math.floor(Math.max(0, w) / STRETCH) % DISTRICTS.length];
+const wrap = (v, m) => (v % m + m) % m;
+function ground(g, scroll, night, real) {
+  const h = 58, first = Math.floor(scroll / h), at = y => scroll + PY - y;
   for (let r = -2; r < 15; r++) {
-    const row = r - first, y = row * h + scroll;
+    const row = r - first, y = row * h + scroll, q = where(at(y + h / 2)), kind = DISTRICTS.indexOf(q), n0 = Math.abs(row * 31);
+    g.fillStyle = q.base; g.fillRect(-260, y - 1, 920, h + 1);
+    if (kind === 2) {
+      // Planks across the water, and the water moving below.
+      for (let i = 0; i < 2; i++) { g.fillStyle = q.tones[(n0 + i) % 4]; g.fillRect(26, y + i * 29, 348, 26); disc(g, 36, y + i * 29 + 13, 2.2, "#4a2f1e"); disc(g, 364, y + i * 29 + 13, 2.2, "#4a2f1e"); }
+      for (const x of [6, 394]) { const w = Math.sin(real * 2 + row * 1.7 + x) * 6; g.fillStyle = "rgba(190,240,255,.5)"; g.fillRect(x - 8 + w, y + 20 + (row & 1) * 16, 15, 2.5); }
+      g.fillStyle = "#e8c48a"; g.fillRect(19, y, 7, h); g.fillRect(374, y, 7, h); disc(g, 22.5, y + 8, 6, "#6b4226"); disc(g, 377.5, y + 8, 6, "#6b4226");
+      if (n0 % 7 === 0) duck(g, n0 & 2 ? 390 : 10, y + 30 + Math.sin(real * 2 + row) * 3);
+      continue;
+    }
     for (let c = -1; c < 5; c++) {
       const x = 26 + c * 88 + (row & 1) * 44, l = Math.max(26, x), w = Math.min(374, x + 86) - l; if (w <= 0) continue;
-      const n = Math.abs(row * 31 + c * 17); g.fillStyle = tones[n % 4]; g.fillRect(l, y, w, h - 2);
+      const n = Math.abs(row * 31 + c * 17); g.fillStyle = q.tones[n % 4]; g.fillRect(l, y, w, h - 2);
       if (n % 11 === 0) { g.fillStyle = "rgba(120,60,50,.16)"; g.fillRect(l + w * .3, y + 22, w * .4, 9); }
+      if (kind === 1 && n % 3 === 0) for (let i = 0; i < 3; i++) oval(g, l + (n * 13 + i * 29) % w, y + (n * 7 + i * 19) % h, 4, 2.4, ["#ff7ea8", "#ffffff", "#ffb03a"][(n + i) % 3], n + i);
+      if (kind === 3 && n % 9 === 0) glow(g, l + w / 2, y + 28, 40, ["#ff4fd0", "#35e0ff", "#ffc24a"][n % 3], .35);
+    }
+    if (kind === 0) {
+      g.fillStyle = "#4d2b4c"; g.fillRect(-260, y, 282, h); g.fillStyle = "#f3c794"; g.fillRect(22, y, 5, h); g.fillRect(373, y, 4, h); g.fillRect(9, y + 10, 4, 30);
+      g.fillStyle = "#6d3346"; g.fillRect(377, y, 283, h); g.fillStyle = row & 1 ? "#ffd47a" : "#ff9d6b"; g.fillRect(382, y + 6, 18, 44);
+      g.fillStyle = "rgba(255,196,120," + (.14 + night * .14) + ")"; g.fillRect(348, y + 6, 26, 44);
+    } else if (kind === 1) {
+      // Stalls of cut flowers under striped awnings, down both sides.
+      for (const x of [0, 374]) {
+        const tone = ["#ff5d8f", "#ffb03a", "#8d6cff", "#ff6b4a"][wrap(row + (x ? 2 : 0), 4)];
+        g.fillStyle = "#2f5548"; g.fillRect(x, y, 26, h);
+        if (row & 1) { for (let i = 0; i < 7; i++) disc(g, x + 6 + (i * 11) % 17, y + 6 + i * 7.4, 6.5, i % 3 ? tone : "#fff3e0"); }
+        else { for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? "#fff3e0" : tone; g.fillRect(x, y + i * 14.5, 30, 14.5); } }
+      }
+    } else {
+      for (const x of [0, 374]) {
+        g.fillStyle = "#140f30"; g.fillRect(x, y, 26, h);
+        const tone = ["#ff4fd0", "#35e0ff", "#ffc24a", "#7dff8a"][wrap(row * 3 + (x ? 1 : 0), 4)];
+        if (row & 1) glow(g, x + 13, y + 28, 40, tone, .8); g.fillStyle = tone; g.fillRect(x + 7, y + 12, 12, 30);
+      }
     }
   }
-  // The road on one side, shop windows on the other.
-  g.fillStyle = "#4d2b4c"; g.fillRect(-260, -260, 286, 1280); g.fillStyle = "#f3c794"; g.fillRect(22, -260, 5, 1280);
-  g.fillStyle = "#6d3346"; g.fillRect(374, -260, 290, 1280); g.fillStyle = "#f3c794"; g.fillRect(373, -260, 4, 1280);
-  for (let i = -1; i < 9; i++) {
-    const y = ((i * 104 + scroll) % 936 + 936) % 936 - 90;
-    g.fillStyle = i % 3 ? "#ffd47a" : "#ff9d6b"; g.fillRect(382, y, 18, 70); g.fillStyle = "#6d3346"; g.fillRect(382, y + 33, 18, 4);
-    g.fillStyle = "rgba(255,196,120," + (.14 + night * .14) + ")"; g.beginPath(); g.moveTo(374, y); g.lineTo(326, y + 26); g.lineTo(326, y + 96); g.lineTo(374, y + 70); g.fill();
-    g.fillStyle = "#f3c794"; g.fillRect(9, y + 20, 4, 40);
-  }
   // Tall things up the street throw bars of shade across the whole pavement.
-  g.fillStyle = "rgba(70,20,78,.3)";
+  g.fillStyle = "rgba(70,20,78,.25)";
   for (let i = 0; i < 3; i++) { const y = ((i * 370 + scroll) % 1110) - 260; g.beginPath(); g.moveTo(26, y + 130); g.lineTo(374, y - 62); g.lineTo(374, y + 6); g.lineTo(26, y + 198); g.fill(); }
+  // Pigeons sit about until someone is nearly on them, then they are off.
+  for (let i = Math.floor((scroll - 200) / 430); i < (scroll + 700) / 430; i++) {
+    if (i < 1) continue;
+    const y = PY - (i * 430 - scroll), x = 60 + wrap(i * 137, 280), up = clamp((y - (PY - 120)) / 140, 0, 1);
+    for (let n = 0; n < 4; n++) {
+      const way = n % 2 ? 1 : -1, px = x + (n - 1.5) * 17 + way * up * up * 260, py = y + wrap(n * 23, 30) - up * 120;
+      if (up > 0) { const flap = Math.sin(real * 26 + n) * 9; g.beginPath(); g.moveTo(px - 13, py - flap); g.lineTo(px, py); g.lineTo(px + 13, py - flap); g.strokeStyle = "#e8e4f4"; g.lineWidth = 4; g.lineCap = g.lineJoin = "round"; g.stroke(); }
+      else { oval(g, px, py, 7, 5, "#8d8aa6"); disc(g, px + way * 7, py - 3 + (Math.sin(real * 6 + n * 2) > .6 ? 4 : 0), 3, "#5f5c7c"); }
+    }
+  }
+}
+// What hangs over the street: a gate where each district begins, and its lights.
+function overhead(g, scroll, real) {
+  const top = scroll + PY + 80;
+  for (let i = Math.max(1, Math.floor((top - 900) / STRETCH)); i * STRETCH < top; i++) {
+    const y = PY - (i * STRETCH - scroll), q = DISTRICTS[i % DISTRICTS.length]; if (y > 800) continue;
+    g.fillStyle = "#3c1638"; g.fillRect(8, y - 24, 16, 48); g.fillRect(376, y - 24, 16, 48);
+    g.globalAlpha = .9; g.beginPath(); g.moveTo(16, y - 6); g.quadraticCurveTo(200, y - 46, 384, y - 6); g.lineTo(384, y + 16); g.quadraticCurveTo(200, y - 24, 16, y + 16); g.closePath(); g.fillStyle = q.base; g.fill(); g.strokeStyle = "#ffe7b0"; g.lineWidth = 2; g.stroke(); g.globalAlpha = 1;
+    text(g, q.name, 200, y - 20, 15, "#fff6d8");
+  }
+  // Strings of lanterns or bunting cross the way, district by district.
+  for (let i = Math.floor((scroll - 200) / 520); i * 520 < top; i++) {
+    const w = i * 520 + 260, y = PY - (w - scroll), kind = DISTRICTS.indexOf(where(w)); if (i < 0 || kind === 0 && i % 2) continue;
+    const colours = [["#ffd47a", "#ff7a59", "#fff3e0"], ["#ff5d8f", "#ffffff", "#ffb03a"], ["#ffe7b0", "#9fe8ff", "#ffe7b0"], ["#ff4fd0", "#35e0ff", "#ffc24a"]][kind];
+    g.beginPath(); g.moveTo(14, y - 14); g.quadraticCurveTo(200, y + 26, 386, y - 14); g.strokeStyle = "rgba(50,20,45,.55)"; g.lineWidth = 1.5; g.stroke();
+    for (let n = 0; n < 9; n++) {
+      const t = (n + .5) / 9, x = 14 + 372 * t, hy = y - 14 + 80 * t * (1 - t) + 6, sway = Math.sin(real * 2 + n + i) * 1.5, c = colours[n % 3];
+      if (kind === 3) { if (n % 2 === 0) glow(g, x + sway, hy + 2, 20, c, .7); oval(g, x + sway, hy + 2, 5.5, 7, c); }
+      else { g.beginPath(); g.moveTo(x - 7, hy - 5); g.lineTo(x + 7, hy - 5); g.lineTo(x + sway * 2, hy + 8); g.closePath(); g.fillStyle = c; g.globalAlpha = .85; g.fill(); g.globalAlpha = 1; }
+    }
+  }
+}
+function duck(g, x, y) { oval(g, x, y, 8, 6, "#ffe066"); disc(g, x, y - 7, 4.5, "#ffe066"); oval(g, x, y - 12, 2.2, 3, "#ff8a3d"); }
+function trash(g, x, y, l) {
+  if (y < -20 || y > 790) return;
+  if (l.kind === 0) { disc(g, x, y, 6.5, "#ff9322"); disc(g, x - 2, y - 2, 2, "#ffd08a"); disc(g, x + 1, y - 6, 1.6, "#3f7a34"); return; }
+  g.save(); g.translate(x, y); g.rotate(l.a);
+  if (l.kind === 1) { g.fillStyle = "#fff8ea"; g.fillRect(-7, -9, 14, 18); g.fillStyle = "#b9aec4"; for (let i = -5; i < 6; i += 4) g.fillRect(-4, i, 8, 1.5); }
+  else if (l.kind === 2) { oval(g, 7, 5, 9, 6, "rgba(90,45,25,.7)"); g.fillStyle = "#f4f0e8"; g.fillRect(-5, -8, 10, 14); g.fillStyle = "#c4574a"; g.fillRect(-5, -3, 10, 5); }
+  else { disc(g, 0, 0, 10, "#3c1638"); disc(g, 0, 0, 6, "#7a4f86"); ring(g, 0, 0, 6, "#ffd47a", 2); }
+  g.restore();
 }

@@ -1,290 +1,358 @@
-// A drum skin seen from the near side, with glass marbles on it and brass bells above. Press
-// and the skin sinks, the marbles run into the hollow; lift and it flings them back up. Press
-// off the middle and they fly across it. A bell pays for every marble in the air when it rings,
-// and every throw that leaves before the last one lands raises what it pays.
+// A drum skin stretched like a trampoline, glass marbles on it, brass bells above. Push the
+// skin down and the marbles roll to your thumb in a row; let go and it flings them across to
+// the other side. Be down again when they land and the skin catches them soundlessly. Each
+// bell rung pays one more than the last and plays the next note of a tune, until a marble
+// smacks a slack skin and the tune starts over.
 import { clamp, tenth, TAU } from "../kit/run.mjs";
-import { disc, glow, ring, sky, text } from "../kit/ink.mjs";
+import { disc, glow, line, ring, sky, text } from "../kit/ink.mjs";
 
-// The skin is a circle of this radius lying flat; z runs toward the player, h is up.
-const RAD = 176, CX = 200, CY = 586, TILT = .6, DIP = 86, MARBLE = 9.5, BELL = 23;
-const sx = x => CX + x, sy = (z, h) => CY + z * TILT - h;
-const HUES = ["#4fe3ff", "#ff6fae", "#b8ff5c", "#ffb03a", "#b48cff"];
+const CX = 200, LOST = 194, Y0 = 560, RX = 180, RY = 42, DIP = 112, THUMB = 34, R = 11, BELL = 20, MOST = 5;
+const HUES = ["#4fe3ff", "#ff6fae", "#b8ff5c", "#ffb03a", "#b48cff", "#fff27a"];
+// Sixty-four notes, one for each bell of an unbroken run. Four lines that answer each other.
+const TUNE = [
+  5, 7, 8, 10, 9, 8, 7, 8, 5, 7, 8, 10, 12, 11, 10, 10,
+  13, 12, 10, 8, 10, 9, 7, 7, 8, 10, 9, 7, 8, 7, 6, 5,
+  10, 12, 13, 15, 14, 13, 12, 13, 10, 12, 13, 15, 17, 15, 13, 12,
+  15, 14, 13, 12, 13, 12, 10, 8, 10, 12, 13, 10, 12, 9, 8, 10,
+];
+const ROOTS = [0, 3, 4, 2];
 
-// How far into the hollow a place is, 1 under the finger, nothing at the rim.
-function hollow(p, x, z) {
-  const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d < .01) return 1;
-  const ux = dx / d, uz = dz / d, b = p.x * ux + p.z * uz, reach = -b + Math.sqrt(Math.max(0, b * b + RAD * RAD - p.x * p.x - p.z * p.z));
-  const f = clamp(1 - d / Math.max(1, reach), 0, 1); return f * Math.sqrt(f);
+// How deep the skin is pushed at x, from the place under the thumb out to nothing at each rim.
+function shape(x, px) {
+  const u = x < px ? (x - CX + RX) / (px - CX + RX) : (CX + RX - x) / (CX + RX - px);
+  // Round at the bottom and soft at the rim, the way a loaded trampoline hangs.
+  return u <= 0 ? 0 : u >= 1 ? 1 : (1 - Math.cos(Math.PI * u ** 1.25)) / 2;
 }
-const ground = (s, x, z) => s.press ? -DIP * s.press.d * hollow(s.press, x, z) : 0;
-const depthAfter = (s, held) => Math.min(1, .16 + held / s.k.draw);
-// The throw a marble gets from where it lies.
-function fling(s, p, x, z) {
-  const f = hollow(p, x, z), d = p.d, up = (s.k.lift * (.14 + .86 * d)) * (.5 + .5 * Math.sqrt(f));
-  return { vx: -p.x * s.k.sling + (p.x - x) * 1.1 * d, vz: -p.z * s.k.sling + (p.z - z) * 1.1 * d, vh: up };
+const sag = (s, x) => s.press ? DIP * s.press.d * shape(x, s.press.x) : 0;
+const depthAt = y => clamp((y - THUMB - Y0) / DIP, .16, 1);
+const placeAt = x => clamp(x, CX - RX + 46, CX + RX - 46);
+// The throw a marble gets from where it lies. The nearer the thumb, the harder; one that
+// has just landed springs higher.
+function launch(s, p, m, spring) {
+  const near = .66 + .34 * shape(m.x, p.x), apex = 70 + 360 * clamp(p.d, 0, 1);
+  // Its place in the row fans it out a little, never enough to throw it away.
+  return { vx: (CX - p.x) * s.k.sling * near + clamp(m.x - p.x, -44, 44) * .4, vh: Math.sqrt(2 * s.k.gravity * apex * near) * (1 + .15 * spring) };
 }
-
-function hangOne(s, q) {
-  // Never straight over the middle, where a thumb that does not aim would send everything.
-  for (let tries = 0; tries < 60; tries++) {
-    const a = s.r() * TAU, far = s.r.in(70, 128), x = Math.round(Math.cos(a) * far), z = Math.round(Math.sin(a) * far * .62), h = Math.round(s.r.in(s.round ? 110 : 100, Math.min(280, 205 + s.round * 22)));
-    if (Math.abs(x) < 58 || s.bells.some(b => b !== q && (Math.hypot(b.tx - x, b.tz - z) < 70 || Math.abs(sx(b.tx) - sx(x)) < 46 && Math.abs(sy(b.tz, b.th) - sy(z, h)) < 52))) continue;
-    q.tx = x; q.tz = z; q.th = h; return;
+// Follow one flight and say which of the lit bells it rings, and where it comes down.
+function foresee(s, x, h, vx, vh, skip) {
+  const hit = [];
+  let t = 0;
+  for (; t < 2.6; t += 1 / 30) {
+    const px = x + vx * t, ph = h + vh * t - s.k.gravity * t * t / 2;
+    for (let n = 0; n < s.bells.length; n++) {
+      const q = s.bells[n];
+      if (q.lit && !skip?.has(n) && !hit.includes(n) && Math.hypot(px - q.x, ph + R - q.h) < BELL + R - 3) hit.push(n);
+    }
+    if (ph < 0 && vh - s.k.gravity * t < 0) return { hit, x: px, t };
   }
+  return { hit, x: x + vx * t, t };
 }
+
 function hang(s) {
-  const n = Math.min(5, 3 + Math.floor(s.round / 2));
-  const old = s.bells; s.bells = [];
+  const n = Math.min(6, 3 + Math.floor(s.round / 2)), old = s.bells, sway = Math.min(36, Math.max(0, s.round - 1) * 12);
+  s.bells = [];
   for (let i = 0; i < n; i++) {
-    const q = old[i] ?? { tx: 0, tz: 0, th: 0, x: 0, z: 0, h: 460 };
-    Object.assign(q, { lit: true, rest: s.t + .5, rung: -9, swing: 0 }); s.bells.push(q);
+    let x = 90, h = 200;
+    for (let tries = 0; tries < 60; tries++) {
+      x = Math.round(s.r.in(44 + sway, 356 - sway)); h = Math.round(s.r.in(112, Math.min(340, 235 + s.round * 24)));
+      // Never straight over the middle, where a thumb that does not aim would send everything.
+      if (Math.abs(x - CX) > 44 && !s.bells.some(b => Math.hypot(b.tx - x, b.th - h) < 66)) break;
+    }
+    if (!s.round) [x, h] = [[268, 150], [316, 232], [104, 196]][i];
+    // The first set is already hanging, so the still picture reads; later ones drop in.
+    const was = old[i] ?? { x, h: s.round ? 520 : h };
+    s.bells.push({ tx: x, th: h, x: was.x, h: was.h, lit: true, rest: s.t + (s.round ? .9 : 0), rung: -9, swing: 0, sway: i % 2 ? sway : sway * .5, phase: tenth(s.r() * TAU) });
   }
-  for (const q of s.bells) hangOne(s, q);
-  if (!s.round) { const [a, b, c] = s.bells; Object.assign(a, { tx: -78, tz: -36, th: 148 }); Object.assign(b, { tx: 86, tz: 40, th: 190 }); Object.assign(c, { tx: 62, tz: -62, th: 236 }); for (const q of s.bells) Object.assign(q, { x: q.tx, z: q.tz, h: q.th, rest: 0 }); }
 }
-function addMarble(s, x, z, h) { s.marbles.push({ x, z, h, vx: 0, vz: 0, vh: 0, air: h > 2, up: false, c: s.made++ % HUES.length }); }
-const airborne = s => s.marbles.reduce((n, m) => n + (m.air && (m.h > 14 || m.vh > 90) ? 1 : 0), 0);
+function addMarble(s, x, h) { s.marbles.push({ x: tenth(x), h, vx: 0, vh: 0, air: h > 1, spring: 0, gift: h > 1, c: s.made++ % HUES.length }); }
+function broke(s, x) { if (s.chain > 1) { s.broke = { n: s.chain, t: s.t }; s.emit("broke", { x, n: s.chain }); } s.chain = 0; }
 
 export default {
-  id: "drum", name: "Drumskin", how: "Press the skin, then lift. Press one side to throw to the other.", tip: "Throw again before the last marble lands. Every bell pays more.", tint: "#2a1a3c",
-  music: { root: 0, bpm: 104 }, bloom: .4, cover: .44, demo: 1, unseen: ["k", "made", "boom"],
-  tune: { gravity: [760, 450, 1100], lift: [760, 560, 940], sling: [1.2, .5, 1.9], draw: [.62, .3, 1.2], drain: [.023, .01, .08] },
+  id: "drum", name: "Drumskin", how: "Push the skin down and let go. Be down again when they land.", tip: "Let go just as a marble lands. The skin flings it far higher.", tint: "#2a1a3c",
+  music: { root: 0, bpm: 104 }, bloom: .46, cover: .44, demo: 1, unseen: ["k", "made", "boom", "broke"],
+  tune: { gravity: [720, 450, 1100], sling: [.92, .5, 1.7], drain: [.028, .01, .08], heft: [800, 400, 1400] },
   begin(s) {
-    Object.assign(s, { marbles: [], bells: [], made: 0, round: 0, press: null, boom: null, mult: 1, meter: 1, heat: .2, up: 0, best: 0 });
+    Object.assign(s, { marbles: [], bells: [], made: 0, round: 0, press: null, boom: null, broke: null, chain: 0, best: 0, thrown: 0, caught: 0, meter: 1, heat: .2 });
     hang(s);
-    for (let i = 0; i < 10; i++) addMarble(s, tenth(Math.cos(i * 2.4) * (18 + i * 9)), tenth(Math.sin(i * 2.4) * (18 + i * 8)), 0);
+    for (const x of [150, 200, 250]) addMarble(s, x, 0);
   },
   step(s, i, dt) {
-    if (i.pressed) {
-      let x = i.x - CX, z = (i.y - CY) / TILT; const d = Math.hypot(x, z), k = d > RAD * .86 ? RAD * .86 / d : 1;
-      s.press = { x: tenth(x * k), z: tenth(z * k), d: depthAfter(s, 0), held: 0, mark: 0 }; s.emit("press", { x: s.press.x, z: s.press.z });
+    if (i.pressed) { s.press = { x: tenth(placeAt(i.x)), d: 0, v: 0 }; s.emit("press", { x: s.press.x }); }
+    const p = s.press;
+    if (p && i.down) {
+      // The skin chases the thumb on a spring, so it gives, overshoots a little and settles.
+      p.x = tenth(placeAt(i.x)); p.v += (depthAt(i.y) - p.d) * 620 * dt; p.v *= Math.exp(-22 * dt);
+      const was = Math.floor(p.d * 4); p.d = clamp(p.d + p.v * dt, 0, 1.15);
+      if (Math.floor(p.d * 4) > was) s.emit("creak", { x: p.x, n: Math.floor(p.d * 4) });
     }
-    if (s.press && i.down) {
-      const p = s.press; let x = i.x - CX, z = (i.y - CY) / TILT; const d = Math.hypot(x, z), k = d > RAD * .86 ? RAD * .86 / d : 1;
-      p.x = tenth(x * k); p.z = tenth(z * k); p.held += dt; p.d = depthAfter(s, p.held);
-      const mark = Math.floor(p.d * 3); if (mark > p.mark) { p.mark = mark; s.emit("creak", { x: p.x, z: p.z, n: mark }); }
-    }
-    if (s.press && !i.down) {
-      const p = s.press, flying = s.marbles.reduce((n, m) => n + (m.air && m.h > 55 ? 1 : 0), 0);
-      let thrown = 0, again = 0;
+    if (p && !i.down) {
+      let thrown = 0, sprung = 0;
       for (const m of s.marbles) {
-        if (m.air && m.h > ground(s, m.x, m.z) + 16) continue;
-        const v = fling(s, p, m.x, m.z), wild = 10 * p.d;
-        m.vx = v.vx + s.r.in(-wild, wild); m.vz = v.vz + s.r.in(-wild, wild); m.vh = v.vh; m.h = ground(s, m.x, m.z); m.air = true; thrown++; if (m.up) again++; m.up = p.d > .3;
+        const floor = -sag(s, m.x);
+        let spring = m.spring;
+        if (m.air) { if (m.h > floor + 24 || m.vh > 0) continue; spring = Math.min(1, -m.vh / s.k.heft); }
+        const v = launch(s, p, m, spring);
+        m.vx = v.vx; m.vh = v.vh; m.h = floor; m.air = true; m.spring = 0; m.gift = false; thrown++; if (spring > .4 && p.d > .3) sprung++;
       }
-      // Sent one back up while others were still high: the juggle goes on.
-      if (again && flying && p.d > .3) { s.mult = Math.min(6, s.mult + 1); s.emit("juggle", { n: s.mult }); }
-      s.boom = { x: p.x, z: p.z, d: p.d, t: s.t }; s.emit("throw", { x: p.x, z: p.z, d: p.d, n: thrown }); s.press = null;
+      s.boom = { x: p.x, d: p.d, t: s.t }; s.press = null; if (thrown) s.thrown++;
+      s.emit("throw", { x: p.x, d: p.d, n: thrown }); if (sprung) s.emit("spring", { x: p.x, n: sprung });
     }
-    // Skin and marbles.
     const g = s.k.gravity, list = s.marbles;
     for (let n = list.length - 1; n >= 0; n--) {
       const m = list[n];
+      m.spring *= Math.exp(-4.5 * dt);
       if (m.air) {
-        m.vh -= g * dt; m.x += m.vx * dt; m.z += m.vz * dt; m.h += m.vh * dt;
-        const floor = ground(s, m.x, m.z), out = Math.hypot(m.x, m.z) > RAD - MARBLE * .5;
+        m.vh -= g * dt; m.x += m.vx * dt; m.h += m.vh * dt;
+        const floor = -sag(s, m.x), far = Math.abs(m.x - CX), out = far > LOST;
+        // Coming down on the brass hoop kicks a marble back in, with a ping.
+        if (m.vh < 0 && m.h <= 0 && m.h > -14 && !out && far > RX - R) { m.vh = -m.vh * .5 + 60; m.vx = -Math.sign(m.x - CX) * (50 + Math.abs(m.vx) * .4); m.h = 1; s.emit("hoop", { x: m.x }); continue; }
         if (m.vh < 0 && m.h <= floor) {
-          if (out) { if (m.h < -4) { list.splice(n, 1); s.emit("lost", { x: m.x, z: m.z }); } continue; }
+          if (out) { if (m.h < -10) { list.splice(n, 1); broke(s, m.x); s.emit("lost", { x: m.x }); } continue; }
           const hit = -m.vh;
           m.h = floor;
-          // A hollow catches. A flat skin bounces.
-          if (s.press || hit < 130) { m.air = false; m.vh = 0; m.vx *= .25; m.vz *= .25; if (s.press && hit > 130) s.emit("catch", { x: m.x, z: m.z, v: hit }); }
-          else { m.vh = hit * .42; m.vx *= .72; m.vz *= .72; s.emit("bounce", { x: m.x, z: m.z, v: hit }); }
+          if (s.press) {
+            // Caught: the skin takes the blow, dips, and holds what it took for a moment.
+            m.air = false; m.vh = 0; m.vx *= .2; m.spring = Math.min(1, hit / s.k.heft); m.gift = false;
+            s.press.v += hit * .0024; if (hit > 160) { s.caught++; s.emit("catch", { x: m.x, v: hit }); }
+          } else if (hit > 140) {
+            // A slack skin is a shallow bowl: a missed marble hops back toward the middle.
+            m.vh = hit * .4; m.vx = m.vx * .3 - (m.x - CX) * .5; s.emit("smack", { x: m.x, v: hit }); if (!m.gift) broke(s, m.x); m.gift = false;
+          } else { m.air = false; m.vh = 0; m.vx *= .3; }
         }
       } else {
-        if (s.press) {
-          // Downhill is towards the finger.
-          const dx = s.press.x - m.x, dz = s.press.z - m.z, d = Math.hypot(dx, dz) || 1, pull = 760 * s.press.d * (.35 + hollow(s.press, m.x, m.z)) * Math.min(1, d / 14);
-          m.vx += dx / d * pull * dt; m.vz += dz / d * pull * dt;
-        }
-        const slow = Math.exp(-(s.press ? 4 : 2.2) * dt); m.vx *= slow; m.vz *= slow; m.x += m.vx * dt; m.z += m.vz * dt; m.h = ground(s, m.x, m.z);
-        const far = Math.hypot(m.x, m.z), lip = RAD - MARBLE - 3;
-        if (far > lip) { const nx = m.x / far, nz = m.z / far, v = m.vx * nx + m.vz * nz; m.x = nx * lip; m.z = nz * lip; if (v > 0) { m.vx -= 1.5 * v * nx; m.vz -= 1.5 * v * nz; } }
+        if (s.press) { const dx = s.press.x - m.x; m.vx += Math.sign(dx) * 1100 * (.3 + s.press.d) * Math.min(1, Math.abs(dx) / 14) * dt; }
+        m.vx *= Math.exp(-(s.press ? 7 : 2.5) * dt); m.x += m.vx * dt;
+        const lip = RX - R - 4;
+        if (Math.abs(m.x - CX) > lip) { m.x = CX + Math.sign(m.x - CX) * lip; m.vx *= -.4; }
+        m.h = -sag(s, m.x);
       }
     }
-    // Marbles on the skin keep their elbows out.
-    for (let a = 0; a < list.length; a++) for (let b = a + 1; b < list.length; b++) {
-      const m = list[a], o = list[b]; if (m.air || o.air) continue;
-      const dx = o.x - m.x, dz = o.z - m.z, d = Math.hypot(dx, dz), want = MARBLE * 1.9;
-      if (d < want) { const k = (want - d) / 2 / (d || 1), px = (d ? dx : 1) * k, pz = (d ? dz : 0) * k; m.x -= px; m.z -= pz; o.x += px; o.z += pz; }
+    // Marbles on the skin sit side by side, never in a heap.
+    const down = list.filter(m => !m.air).sort((a, b) => a.x - b.x);
+    for (let n = 0; n < 3; n++) for (let a = 0; a + 1 < down.length; a++) {
+      const gap = down[a + 1].x - down[a].x, want = R * 2.15;
+      if (gap < want) { const k = (want - gap) / 2; down[a].x -= k; down[a + 1].x += k; }
     }
-    s.up = airborne(s); if (s.up > s.best) s.best = s.up;
-    if (!list.some(m => m.air)) { for (const m of list) m.up = false; if (s.mult > 1) { s.mult = 1; s.emit("settle"); } }
-    for (const q of s.bells) {
-      q.x += (q.tx - q.x) * Math.min(1, dt * 4); q.z += (q.tz - q.z) * Math.min(1, dt * 4); q.h += (q.th - q.h) * Math.min(1, dt * 4);
-      // A bell still waiting comes slowly down to meet you.
-      if (q.lit && s.woke) q.th = Math.max(104, q.th - dt * 1.4);
+    for (let n = 0; n < s.bells.length; n++) {
+      const q = s.bells[n];
+      q.x += (q.tx + q.sway * Math.sin(s.t * 1.15 + q.phase) - q.x) * Math.min(1, dt * 7); q.h += (q.th - q.h) * Math.min(1, dt * 6);
       if (s.t < q.rest) continue;
-      const m = list.find(m => m.air && Math.hypot(m.x - q.x, (m.z - q.z) * .8, m.h - q.h) < BELL + MARBLE + 7); if (!m) continue;
-      // A bell already rung only clunks until the whole set has been rung.
-      const lit = q.lit, gain = lit ? Math.max(1, s.up) * s.mult * 2 : 0;
-      s.score += gain; q.lit = false; q.rest = s.t + 1.1; q.rung = s.t; q.swing = clamp(m.vx / 200 || .5, -1, 1);
-      // The marble comes off the brass.
-      m.vh = Math.abs(m.vh) * .35 + 60; m.vx *= .7; m.vz *= .7;
-      s.emit("bell", { x: q.x, z: q.z, h: q.h, gain, up: s.up, lit, note: Math.round(q.h / 26) });
+      const m = list.find(m => m.air && Math.hypot(m.x - q.x, m.h + R - q.h) < BELL + R - 1); if (!m) continue;
+      q.rest = s.t + .5; q.rung = s.t; q.swing = clamp(m.vx / 180 || .5, -1, 1);
+      m.vh = m.vh * .8 + 30; m.vx *= .9;
+      if (!q.lit) { s.emit("clunk", { x: q.x, h: q.h }); continue; }
+      q.lit = false; s.chain++; if (s.chain > s.best) s.best = s.chain;
+      const gain = Math.min(s.chain, 40); s.score += gain; s.meter = Math.min(1, s.meter + .04);
+      s.emit("bell", { x: q.x, h: q.h, n: s.chain, gain });
       if (s.bells.every(b => !b.lit)) {
-        s.round++; s.meter = Math.min(1, s.meter + .4);
-        const bonus = 40 * s.round * s.mult; s.score += bonus;
-        const more = Math.min(2, 14 - list.length); for (let n = 0; n < more; n++) addMarble(s, s.r.in(-50, 50), s.r.in(-40, 40), 300 + n * 40);
-        s.emit("chime", { bonus, more, round: s.round + 1, bells: s.bells.map(b => ({ x: b.x, z: b.z, h: b.h })) }); hang(s); break;
+        s.round++; s.meter = Math.min(1, s.meter + .16);
+        const bonus = 10 * s.round; s.score += bonus;
+        const more = s.round % 2 && list.length < MOST ? 1 : 0; if (more) addMarble(s, CX + s.r.in(-40, 40), 420);
+        s.emit("chime", { bonus, bells: s.bells.map(b => ({ x: b.x, h: b.h })) }); hang(s); break;
       }
     }
-    s.meter -= dt * s.k.drain * (1 + Math.min(1.8, s.round * .1));
+    s.meter -= dt * s.k.drain * (1 + (s.t / 42) ** 2);
     if (!list.length) s.end("Every marble went over the rim.");
     else if (s.meter <= 0) { s.meter = 0; s.end("The lamps went out before the bells were done."); }
-    s.note = list.length + " marbles" + (s.mult > 1 ? "  ·  juggle ×" + s.mult : "");
-    s.heat = clamp(.15 + s.up * .04 + s.mult * .09, 0, 1);
+    s.note = "";
+    s.heat = clamp(.12 + s.chain * .06, 0, 1);
   },
   draw(g, s) {
-    sky(g, s, "#090714", "#140d28", "#231338", "#12091c");
-    glow(g, 200, 330, 300, "#4a2a6a", .45);
+    sky(g, s, "#090714", "#150e2a", "#2a1a42", "#140a1e");
+    glow(g, 200, 340, 300, "#54307a", .4 + Math.min(.35, s.chain * .03));
     for (let i = 0; i < 46; i++) { g.globalAlpha = .1 + .12 * Math.sin(s.real * 1.1 + i * 2.4); disc(g, (i * 97.3) % 400, 100 + (i * i * 13.7) % 380, i % 6 ? 1 : 1.8, "#ffe6c0"); }
     g.globalAlpha = 1;
+    count(g, s);
     drum(g, s);
-    // Shadows first: they are how height is read.
-    for (const q of s.bells) { const y = sy(q.z, ground(s, q.x, q.z)); g.beginPath(); g.ellipse(sx(q.x), y, BELL * 1.05, BELL * TILT, 0, 0, TAU); g.strokeStyle = q.lit ? "#ffd46a99" : "#00000055"; g.lineWidth = q.lit ? 1.8 : 1.2; g.setLineDash([4, 4]); g.stroke(); g.setLineDash([]); }
-    for (const m of s.marbles) {
-      const floor = ground(s, m.x, m.z), high = Math.max(0, m.h - floor), k = 1 / (1 + high / 180);
-      if (high > 50) { g.strokeStyle = HUES[m.c]; g.globalAlpha = .22; g.lineWidth = 1; g.beginPath(); g.moveTo(sx(m.x), sy(m.z, floor) + 3); g.lineTo(sx(m.x), sy(m.z, m.h)); g.stroke(); }
-      g.globalAlpha = .6 * k + .2; g.beginPath(); g.ellipse(sx(m.x), sy(m.z, floor) + 3, MARBLE * (.55 + .55 * k), MARBLE * TILT * (.55 + .55 * k), 0, 0, TAU); g.fillStyle = "#140508"; g.fill(); g.globalAlpha = 1;
-    }
-    if (s.press && !s.over) aim(g, s);
-    const things = [...s.bells.map(q => ({ z: q.z, q })), ...s.marbles.map(m => ({ z: m.z, m }))].sort((a, b) => a.z - b.z);
-    for (const t of things) t.q ? bell(g, s, t.q) : marble(g, s, t.m);
-    if (s.press) { const p = s.press, y = sy(p.z, -DIP * p.d); ring(g, sx(p.x), y, 30 - p.d * 8, "#ffe9c844", 2); g.beginPath(); g.arc(sx(p.x), y, 36, -Math.PI / 2, -Math.PI / 2 + TAU * p.d); g.strokeStyle = p.d >= 1 ? "#ffffff" : "#ffc46a"; g.lineWidth = 4; g.stroke(); }
-    if (s.up > 1) { g.globalAlpha = .9; text(g, String(s.up * s.mult), 200, 124, 38, "#fff0cc", "center", 900); g.globalAlpha = .7; text(g, s.up + " in the air" + (s.mult > 1 ? " × " + s.mult : ""), 200, 150, 13, "#fff0cc"); g.globalAlpha = 1; }
+    landings(g, s);
+    const ringing = s.press && !s.over ? aim(g, s) : null;
+    s.bells.forEach((q, n) => bell(g, s, q, ringing?.has(n)));
+    for (const m of s.marbles) marble(g, s, m);
+    teach(g, s);
   },
   fx: {
-    press(k, e) { k.sound("thud", .08); k.ring(sx(e.x), sy(e.z, 0), 36, "#ffe2b8", 2, .25); k.buzz(5); },
-    creak(k, e) { k.sound("pluck", e.n * 2 - 5, .07 + e.n * .02); k.buzz(4 + e.n * 3); },
+    press(k, e) { k.sound("thud", .1); k.ring(e.x, Y0, 34, "#ffe2b8", 2, .25); k.buzz(6); },
+    creak(k, e) { k.sound("pluck", e.n * 2 - 6, .06 + e.n * .02); k.buzz(3 + e.n * 3); },
     throw(k, e) {
-      k.sound("thud", .25 + e.d * .7); k.sound("swish", e.d);
-      k.ring(sx(e.x), sy(e.z, 0), 50 + e.d * 90, "#ffe2b8", 2 + e.d * 4, .35); k.burst(sx(e.x), sy(e.z, 0), "#ffd9a0", { n: Math.round(5 + e.d * 16), speed: 90 + e.d * 210, size: 3, pull: 500, life: .45, dir: -Math.PI / 2, wide: 2.4 });
-      k.shake(e.d * 5); k.buzz(10 + e.d * 25);
+      k.sound("thud", .2 + e.d * .7); k.sound("swish", e.d);
+      if (e.n) { k.sound("drop", Math.round(e.d * 8), .08 + e.d * .08); k.burst(e.x, Y0 + 10, "#ffd9a0", { n: Math.round(4 + e.d * 18), speed: 80 + e.d * 240, size: 3, pull: 500, life: .45, dir: -Math.PI / 2, wide: 2.2 }); k.ring(e.x, Y0, 40 + e.d * 100, "#ffe2b8", 2 + e.d * 4, .35); }
+      k.shake(e.d * e.d * 6); k.buzz(8 + e.d * 28);
     },
-    juggle(k, e) { k.sound("drop", 4 + e.n * 2, .15); k.say(200, 232, "juggle ×" + e.n, "#b8ff9a", 16 + e.n * 2); },
-    catch(k, e) { k.sound("tick", .07); k.ring(sx(e.x), sy(e.z, -20), 16, "#bfe8ff", 2, .22); },
-    bounce(k, e) { k.sound("pluck", -8 + Math.round(e.v / 90), .05); },
-    settle(k) { k.sound("tick", .05); },
+    spring(k, e) { k.sound("drop", 10 + e.n, .2); k.sound("chord", [10, 14, 17], .07, .03); k.ring(e.x, Y0, 92, "#9dfff0", 4, .4); k.burst(e.x, Y0, "#c8fff6", { n: 18, speed: 340, size: 4, dir: -Math.PI / 2, wide: 1.2 }); k.shake(6); k.buzz(14, 30, 20); },
+    catch(k, e) { k.sound("thud", .05 + Math.min(.25, e.v / 3000)); k.sound("tick", .06); k.ring(e.x, Y0 + 40, 20, "#bfe8ff", 2, .2); k.buzz(8); },
+    hoop(k, e) { k.sound("note", 17, .13, .2); k.ring(e.x, Y0, 26, "#ffd88a", 3, .3); k.burst(e.x, Y0, "#ffe9b0", { n: 8, speed: 140, size: 3 }); k.shake(3); k.buzz(18); },
+    smack(k, e) { k.sound("tick", .12); k.sound("pluck", -9, .16); k.burst(e.x, Y0, "#e8c9a0", { n: 7, speed: 90, size: 3, pull: 300 }); k.buzz(15); },
+    broke(k, e) { k.sound("note", -3, .2, .5); if (e.n > 4) { k.sound("note", -5, .14, .7); k.shake(4); } },
+    clunk(k, e) { k.sound("pluck", -4, .08); k.ring(e.x, Y0 - e.h, 30, "#8a7aa8", 2, .25); },
     bell(k, e) {
-      const x = sx(e.x), y = sy(e.z, e.h);
-      if (!e.lit) { k.sound("note", e.note - 5, .05, .2); k.ring(x, y, 30, "#8a7aa8", 2, .25); return; }
-      k.sound("note", e.note, .17 + Math.min(.12, e.gain / 200), .7); k.sound("note", e.note + 5, .08, .5);
-      k.say(x, y - 30, "+" + e.gain, "#ffe58a", clamp(16 + e.gain / 3, 16, 42));
-      k.burst(x, y, "#ffd45e", { n: 8 + Math.min(20, e.up * 2), speed: 180, size: 4, pull: 260, life: .6 });
-      k.ring(x, y, 34 + Math.min(70, e.gain), "#fff0c0", 3, .4); if (e.gain >= 40) { k.shake(6); k.flash("#ffd890", .16); } k.buzz(12);
+      const y = Y0 - e.h, note = TUNE[(e.n - 1) % TUNE.length], bar = ROOTS[Math.floor((e.n - 1) / 4) % 4];
+      k.sound("note", note, .24, .8);
+      // The longer the run, the fuller the band: a low note, then a harmony above.
+      if (e.n % 4 === 1 && e.n > 4) k.sound("chord", [bar - 5, bar, bar + 2], .055, .02);
+      if (e.n > 8) k.sound("note", note - 3, .09, .6);
+      if (e.n > 16) k.sound("note", note + 5, .05, .4);
+      k.say(e.x, y - 30, "+" + e.gain, "#ffe58a", clamp(17 + e.n, 18, 34));
+      k.burst(e.x, y, HUES[e.n % HUES.length], { n: 8 + Math.min(24, e.n * 2), speed: 140 + Math.min(200, e.n * 14), size: 4, pull: 200, life: .65 });
+      k.ring(e.x, y, 36 + Math.min(70, e.n * 6), "#fff0c0", 3, .45); if (e.n % 8 === 0) { k.flash("#ffd890", .18); k.shake(7); } k.buzz(12);
     },
     chime(k, e) {
-      k.sound("chord", [5, 7, 9, 10, 12, 14, 17], .1, .07);
-      for (const q of e.bells) { k.burst(sx(q.x), sy(q.z, q.h), "#fff0b0", { n: 14, speed: 250, size: 4 }); k.ring(sx(q.x), sy(q.z, q.h), 70, "#ffe27a", 4, .6); }
-      k.say(200, 250, "ALL RUNG  +" + e.bonus, "#ffffff", 30); if (e.more > 0) k.say(200, 290, "+" + e.more + " marbles", "#8fe8ff", 18); k.flash("#ffe0a0", .2); k.shake(6); k.buzz(20, 40, 30);
+      k.sound("chord", [0, 5, 7, 9, 10, 12, 14], .09, .06);
+      for (const q of e.bells) { k.burst(q.x, Y0 - q.h, "#fff0b0", { n: 14, speed: 250, size: 4 }); k.ring(q.x, Y0 - q.h, 72, "#ffe27a", 4, .6); }
+      k.say(200, 214, "+" + e.bonus, "#ffffff", 34); k.flash("#ffe0a0", .22); k.shake(7); k.buzz(20, 40, 30);
     },
-    lost(k, e) { const x = sx(e.x), y = sy(e.z, 0); k.sound("bad"); k.burst(x, y, "#ff7a6a", { n: 14, speed: 150, size: 4, pull: 600 }); k.say(clamp(x, 50, 350), y - 16, "lost", "#ff9a8a", 18); k.shake(5); k.buzz(40); },
+    lost(k, e) { const x = clamp(e.x, 30, 370); k.sound("bad"); k.burst(x, Y0, "#ff7a6a", { n: 18, speed: 170, size: 5, pull: 600 }); k.ring(x, Y0, 50, "#ff5a48", 4, .5); k.shake(9); k.flash("#ff3a2a", .15); k.buzz(60); },
   },
-  // Press somewhere on the skin for a while and let go, or wait.
+  // Push down somewhere and let go at once or stay; with the skin held, slide and let go.
   moves(s, input, r) {
-    const list = [{ path: [[.08, null, null]], lift: true }, { path: [[.22, null, null]], lift: true }, { path: [[.45, null, null]], lift: true }];
-    const spots = [[0, 0]]; for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; spots.push([Math.cos(a) * 62, Math.sin(a) * 62], [Math.cos(a + .39) * 128, Math.sin(a + .39) * 128]); }
-    for (let n = 0; n < spots.length; n++) { const [x, z] = spots[n], hold = [.04, .16, .3, .48][(n + r.int(4)) % 4]; list.push({ path: [[0, CX + x, CY + z * TILT], [hold, CX + x, CY + z * TILT]], lift: true }); }
+    const list = [], deep = [620, 660, 710], xs = [52, 90, 126, 160, 200, 240, 274, 310, 348];
+    if (s.press && input.down) {
+      const to = (x, y, time) => [[0, input.x, input.y], [time, x, y]];
+      for (let n = 0; n < xs.length; n++) for (let d = 0; d < 3; d++) if ((n + d + r.int(2)) % 2 === 0) list.push({ path: to(xs[n], deep[d], .14), lift: true });
+      for (const time of [.15, .35, .7]) list.push({ path: to(input.x, input.y, time) });
+      list.push({ path: to(input.x, input.y, .06), lift: true });
+    } else {
+      for (let n = 0; n < xs.length; n++) {
+        list.push({ path: [[0, xs[n], deep[n % 3]], [.22, xs[n], deep[n % 3]]], lift: true });
+        list.push({ path: [[0, xs[n], deep[(n + 1 + r.int(2)) % 3]], [.3, xs[n], deep[(n + 1) % 3]]] });
+      }
+      list.push({ path: [[.18, null, null]], lift: true }, { path: [[.45, null, null]], lift: true });
+    }
     return list;
   },
   worth(s) {
-    // A bell that something already in flight will reach is as good as half rung.
-    let coming = 0;
-    for (const q of s.bells) {
-      if (!q.lit) continue;
-      const hit = s.marbles.some(m => {
-        if (!m.air) return false;
-        for (let t = .05; t < 1.3; t += .05) if (Math.hypot(m.x + m.vx * t - q.x, (m.z + m.vz * t - q.z) * .8, m.h + m.vh * t - s.k.gravity * t * t / 2 - q.h) < BELL + MARBLE) return true;
-        return false;
-      });
-      coming += hit ? 1 : 0;
+    // Bells a marble in flight is going to reach are as good as rung; one heading over the
+    // rim is as good as gone.
+    let coming = 0, over = 0, adrift = 0, lined = 0;
+    const taken = new Set();
+    // A held skin lined up on lit bells is worth something, as their glow says.
+    if (s.press) {
+      const ready = new Set();
+      for (const m of s.marbles) { if (m.air) continue; const v = launch(s, s.press, m, m.spring); for (const n of foresee(s, m.x, m.h, v.vx, v.vh).hit) ready.add(n); }
+      lined = ready.size;
     }
-    return s.marbles.length * 25 + s.meter * 120 + s.round * 60 + coming * (15 + s.up * s.mult * .7) - s.bells.reduce((n, b) => n + (b.lit ? 20 : 0), 0);
+    for (const m of s.marbles) {
+      if (!m.air) continue;
+      const f = foresee(s, m.x, m.h, m.vx, m.vh, taken);
+      for (const n of f.hit) { taken.add(n); coming++; }
+      if (Math.abs(f.x - CX) > LOST) over++; else if (!s.press && s.chain > 1) adrift = 1;
+    }
+    return s.marbles.length * 28 + s.meter * 45 + s.round * 14 + s.chain * 2 + coming * (s.chain + 12) + lined * (s.chain * .3 + 6)
+      - over * 25 - adrift * s.chain * .6 - s.bells.reduce((n, b) => n + (b.lit ? 4 : 0), 0);
   },
   tricks: {
-    "hold in the middle": (s, m) => ({ down: m.n % 130 < 90, x: CX, y: CY }), "tap the middle": (s, m) => ({ down: m.n % 90 < 6, x: CX, y: CY }),
-    "round the rim": (s, m) => { const a = Math.floor(m.n / 110) * 2.2; return { down: m.n % 110 < 70, x: CX + 110 * Math.cos(a), y: CY + 66 * Math.sin(a) }; },
-    "side to side": (s, m) => ({ down: m.n % 110 < 60, x: CX + (Math.floor(m.n / 110) % 2 ? 90 : -90), y: CY }),
-    "quick side taps": (s, m) => ({ down: m.n % 50 < 10, x: CX + (Math.floor(m.n / 50) % 2 ? 90 : -90), y: CY }),
+    "hold in the middle": (s, m) => ({ down: m.n % 200 < 170, x: CX, y: 700 }),
+    "pump one side": (s, m) => ({ down: m.n % 240 > 14, x: 120, y: 680 }),
+    "pump both sides": (s, m) => ({ down: m.n % 260 > 14, x: Math.floor(m.n / 260) % 2 ? 110 : 290, y: 690 }),
+    "sweep and pump": (s, m) => ({ down: m.n % 230 > 12, x: CX + 140 * Math.sin(m.n / 331), y: 660 + 45 * Math.sin(m.n / 197) }),
+    "quick taps": (s, m) => ({ down: m.n % 70 < 14, x: CX + (Math.floor(m.n / 70) % 2 ? 80 : -80), y: 690 }),
   },
 };
 
-// Where the marble lying under the finger would go if it lifted now.
-function aim(g, s) {
-  const p = s.press, v = fling(s, p, p.x, p.z); let x = p.x, z = p.z, h = -DIP * p.d, vh = v.vh;
-  for (let i = 1; i < 90; i++) {
-    const dt = .03; vh -= s.k.gravity * dt; x += v.vx * dt; z += v.vz * dt; h += vh * dt;
-    if (vh < 0 && h <= 0) break;
-    if (i % 2) continue;
-    g.globalAlpha = Math.max(.15, .9 - i / 110); disc(g, sx(x), sy(z, h), 2.6, "#fff3d0"); g.globalAlpha *= .45; disc(g, sx(x), sy(z, 0), 1.8, "#1a0608");
+// The run so far, huge and faint behind the bells. When it breaks, the old number falls away.
+function count(g, s) {
+  if (s.chain > 0) { const age = s.bells.reduce((a, q) => Math.min(a, s.t - q.rung), 9), k = 1 + Math.max(0, .25 - age) * 1.4; g.globalAlpha = .22 + Math.min(.36, s.chain * .02); text(g, String(s.chain), 200, 156, Math.min(96, 54 + s.chain * 2.4) * k, s.chain < 8 ? "#ffe9c0" : s.chain < 16 ? "#ffd45e" : "#8ffff0", "center", 900); g.globalAlpha = 1; }
+  const b = s.broke;
+  if (b && s.t - b.t < .9) { const a = s.t - b.t; g.globalAlpha = .6 * (1 - a / .9); g.save(); g.translate(200, 156 + a * a * 420); g.rotate(a * .7); text(g, String(b.n), 0, 0, Math.min(108, 58 + b.n * 3), "#ff6a5a", "center", 900); g.restore(); g.globalAlpha = 1; }
+}
+// Where each falling marble will come down, so the thumb knows it must be there.
+function landings(g, s) {
+  for (const m of s.marbles) {
+    if (!m.air) continue;
+    const t = (m.vh + Math.sqrt(m.vh * m.vh + 2 * s.k.gravity * Math.max(0, m.h))) / s.k.gravity, x = m.x + m.vx * t, soon = clamp(1 - t / 1.1, 0, 1), out = Math.abs(x - CX) > LOST;
+    g.beginPath(); g.ellipse(clamp(x, 12, 388), Y0 + sag(s, x), 5 + soon * 9, 2.5 + soon * 4, 0, 0, TAU);
+    g.globalAlpha = .25 + soon * .65; g.fillStyle = out ? "#ff5a48" : HUES[m.c]; g.fill();
+    if (!s.press && s.chain > 0 && soon > .45 && !out) ring(g, x, Y0, 30 - soon * 17, "#ffffff", 2);
+    g.globalAlpha = 1;
   }
-  g.globalAlpha = .8; g.beginPath(); g.ellipse(sx(x), sy(z, 0), 12, 12 * TILT, 0, 0, TAU); g.strokeStyle = Math.hypot(x, z) > RAD - MARBLE ? "#ff5a48" : "#fff3d0"; g.lineWidth = 2; g.stroke(); g.globalAlpha = 1;
+}
+// The path of the throw as it stands, and the bells it would ring.
+function aim(g, s) {
+  const p = s.press, ready = s.marbles.filter(m => !m.air), ringing = new Set();
+  for (const m of ready) { const v = launch(s, p, m, m.spring); for (const n of foresee(s, m.x, m.h, v.vx, v.vh).hit) ringing.add(n); }
+  const mid = { x: p.x }, v = launch(s, p, mid, ready[0]?.spring ?? 0), h = -DIP * p.d, air = foresee(s, p.x, h, v.vx, v.vh);
+  const run = (s.real * 1.6) % 1;
+  for (let i = 0; i < 26; i++) {
+    const t = (i + run) / 26 * air.t, x = p.x + v.vx * t, y = Y0 - (h + v.vh * t - s.k.gravity * t * t / 2) - R;
+    if (y > Y0 + 6) continue;
+    g.globalAlpha = (ready.length ? .9 : .35) * (1 - i / 34); disc(g, x, y, 4.6 - i * .11, "#fff6dc");
+  }
+  const out = Math.abs(air.x - CX) > LOST, lx = clamp(air.x, 12, 388);
+  g.globalAlpha = .9; g.beginPath(); g.ellipse(lx, Y0, 17, 8, 0, 0, TAU); g.strokeStyle = out ? "#ff4a3a" : "#fff3d0"; g.lineWidth = out ? 4 : 2; g.stroke();
+  if (out) { line(g, [{ x: lx - 9, y: Y0 - 9 }, { x: lx + 9, y: Y0 + 9 }], "#ff4a3a", 4); line(g, [{ x: lx + 9, y: Y0 - 9 }, { x: lx - 9, y: Y0 + 9 }], "#ff4a3a", 4); }
+  g.globalAlpha = 1;
+  return ringing;
+}
+// The skin as it is drawn: after a release it springs past flat and rings down.
+function drawn(s, x) {
+  if (s.press) return sag(s, x);
+  const b = s.boom, age = b ? s.t - b.t : 9;
+  return age < .9 ? -DIP * .62 * b.d * shape(x, b.x) * Math.cos(age * 27) * Math.exp(-age * 7.5) : 0;
 }
 function drum(g, s) {
-  const b = s.boom, age = b ? s.t - b.t : 9;
-  // The skin springs past flat and rings down.
-  const height = (x, z) => {
-    let h = ground(s, x, z);
-    if (age < .9 && !s.press) { const d = Math.hypot(x - b.x, z - b.z); h += DIP * .55 * b.d * hollow(b, x, z) * -Math.cos(age * 26) * Math.exp(-age * 7) + 5 * b.d * Math.sin(d * .09 - age * 24) * Math.exp(-age * 4) * clamp((RAD - Math.hypot(x, z)) / 40, 0, 1) * clamp(age * 500 - d, 0, 1); }
-    return h;
-  };
-  const at = (r, a) => { const x = Math.cos(a) * r, z = Math.sin(a) * r; return [sx(x), sy(z, height(x, z))]; };
-  // The shell, with its cords.
-  g.beginPath(); g.moveTo(CX - RAD - 9, CY); g.lineTo(CX - RAD - 2, CY + 66); g.ellipse(CX, CY + 66, RAD + 2, (RAD + 2) * TILT, 0, Math.PI, 0, true); g.lineTo(CX + RAD + 9, CY); g.ellipse(CX, CY, RAD + 9, (RAD + 9) * TILT, 0, 0, Math.PI, false);
-  const wood = g.createLinearGradient(CX - RAD, 0, CX + RAD, 0); wood.addColorStop(0, "#1c0a14"); wood.addColorStop(.3, "#7a2b30"); wood.addColorStop(.55, "#a8443a"); wood.addColorStop(1, "#22091a"); g.fillStyle = wood; g.fill();
-  g.strokeStyle = "#e8b86a88"; g.lineWidth = 1.6; g.beginPath();
-  for (let i = 0; i <= 14; i++) { const a = i / 14 * Math.PI, x = CX + Math.cos(a) * (RAD + 7), y = CY + Math.sin(a) * (RAD + 7) * TILT + (i % 2 ? 58 : 8); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+  const depth = x => drawn(s, x);
+  const half = x => RY * Math.sqrt(Math.max(0, 1 - ((x - CX) / RX) ** 2));
+  const xs = []; for (let i = 0; i <= 36; i++) xs.push(CX - RX * Math.cos(i / 36 * Math.PI));
+  if (s.press) xs.push(s.press.x), xs.sort((a, c) => a - c);
+  const at = (x, f) => Y0 + f * half(x) + depth(x) * (f < 0 ? 1 + f * .55 : 1);
+  // The shell, its cords and its two brass lugs.
+  g.beginPath(); g.moveTo(CX - RX - 7, Y0); g.lineTo(CX - RX + 6, 700); g.ellipse(CX, 700, RX - 6, RY, 0, Math.PI, 0, true); g.lineTo(CX + RX + 7, Y0); g.ellipse(CX, Y0, RX + 7, RY + 5, 0, 0, Math.PI, false);
+  const wood = g.createLinearGradient(CX - RX, 0, CX + RX, 0); wood.addColorStop(0, "#1c0a14"); wood.addColorStop(.3, "#73282f"); wood.addColorStop(.55, "#a3423a"); wood.addColorStop(1, "#22091a"); g.fillStyle = wood; g.fill();
+  g.strokeStyle = "#e8b86a77"; g.lineWidth = 1.6; g.beginPath();
+  for (let i = 0; i <= 12; i++) { const a = i / 12 * Math.PI, x = CX + Math.cos(a) * (RX - 1), y = i % 2 ? 696 + Math.sin(a) * RY : Y0 + 10 + Math.sin(a) * RY; i ? g.lineTo(x, y) : g.moveTo(x, y); }
   g.stroke();
-  // The skin.
-  g.beginPath(); g.ellipse(CX, CY, RAD, RAD * TILT, 0, 0, TAU);
-  const hide = g.createRadialGradient(CX - 40, CY - 50, 20, CX, CY, RAD * 1.1); hide.addColorStop(0, "#c9a57e"); hide.addColorStop(.65, "#9a6c52"); hide.addColorStop(1, "#5e3836"); g.fillStyle = hide; g.fill();
-  g.save(); g.beginPath(); g.ellipse(CX, CY, RAD, RAD * TILT + 1, 0, 0, TAU); g.clip();
-  if (s.press) {
-    const p = s.press, y = sy(p.z, -DIP * p.d);
-    const dark = g.createRadialGradient(sx(p.x), y, 2, sx(p.x), y - 8, 130); dark.addColorStop(0, "rgba(30,4,16," + (.35 + .6 * p.d).toFixed(2) + ")"); dark.addColorStop(1, "rgba(70,20,30,0)"); g.fillStyle = dark; g.fillRect(0, 300, 400, 460);
-  }
-  // A stretched net shows every slope.
-  g.strokeStyle = "#ffe4bc66"; g.lineWidth = 1.1;
+  // The mouth of the drum, dark inside, seen when the skin goes down into it.
+  g.beginPath(); g.ellipse(CX, Y0, RX, RY, 0, 0, TAU); g.fillStyle = "#12050d"; g.fill();
+  // The skin itself: its back edge, its front edge, and everything stretched between.
+  g.beginPath();
+  xs.forEach((x, i) => i ? g.lineTo(x, at(x, -1)) : g.moveTo(x, at(x, -1)));
+  for (let i = xs.length - 1; i >= 0; i--) g.lineTo(xs[i], at(xs[i], 1));
+  g.closePath();
+  const low = s.press ? s.press.d : 0, hide = g.createLinearGradient(0, Y0 - RY, 0, Y0 + RY + DIP * low); hide.addColorStop(0, "#6d4440"); hide.addColorStop(.35, "#b08568"); hide.addColorStop(.75, "#d8b48a"); hide.addColorStop(1, "#8a5c4c"); g.fillStyle = hide; g.fill();
+  g.save(); g.clip();
+  if (s.press) glow(g, s.press.x, at(s.press.x, 0), 120, "#3a0416", .75 * s.press.d, false);
+  g.strokeStyle = "#fff0d455"; g.lineWidth = 1.1;
   // Straight threads on a flat skin, so any bend is a slope.
-  const run = (along) => { for (let u = -150; u <= 150; u += 30) { const half = Math.sqrt(RAD * RAD - u * u); g.beginPath(); for (let i = 0; i <= 22; i++) { const v = -half + i / 22 * half * 2, x = along ? v : u, z = along ? u : v, y = sy(z, height(x, z)); i ? g.lineTo(sx(x), y) : g.moveTo(sx(x), y); } g.stroke(); } };
-  run(true); run(false);
-  // Contour rings ride down into the hollow.
-  if (s.press) {
-    const p = s.press;
-    for (const f of [.14, .32, .56, .82]) {
-      g.beginPath();
-      for (let i = 0; i <= 36; i++) {
-        const a = i / 36 * TAU, ux = Math.cos(a), uz = Math.sin(a), along = p.x * ux + p.z * uz, reach = -along + Math.sqrt(Math.max(0, along * along + RAD * RAD - p.x * p.x - p.z * p.z)), d = reach * (1 - f ** (2 / 3)), x = p.x + ux * d, z = p.z + uz * d, y = sy(z, -DIP * p.d * f);
-        i ? g.lineTo(sx(x), y) : g.moveTo(sx(x), y);
-      }
-      g.strokeStyle = "rgba(48,8,20," + (p.d * (.3 + f * .6)).toFixed(2) + ")"; g.lineWidth = 2 + f * 3 * p.d; g.stroke();
-    }
-  }
+  for (const f of [-.66, -.33, 0, .33, .66]) { g.beginPath(); xs.forEach((x, i) => i ? g.lineTo(x, at(x, f)) : g.moveTo(x, at(x, f))); g.stroke(); }
+  for (let x = CX - RX + 30; x < CX + RX; x += 30) { g.beginPath(); g.moveTo(x, at(x, -1)); g.lineTo(x, at(x, 0)); g.lineTo(x, at(x, 1)); g.stroke(); }
   g.restore();
-  g.beginPath(); g.ellipse(CX, CY, RAD + 4.5, (RAD + 4.5) * TILT, 0, 0, TAU); g.strokeStyle = "#e8b86a"; g.lineWidth = 9; g.stroke();
-  g.beginPath(); g.ellipse(CX, CY - 2, RAD + 3, (RAD + 3) * TILT, 0, 0, TAU); g.strokeStyle = "#fff0c8aa"; g.lineWidth = 1.6; g.stroke();
+  g.lineCap = g.lineJoin = "round";
+  g.beginPath(); xs.forEach((x, i) => i ? g.lineTo(x, at(x, 1)) : g.moveTo(x, at(x, 1))); g.strokeStyle = "#e8b86a"; g.lineWidth = 6; g.stroke();
+  g.beginPath(); xs.forEach((x, i) => i ? g.lineTo(x, at(x, -1)) : g.moveTo(x, at(x, -1))); g.strokeStyle = "#e8b86a99"; g.lineWidth = 4; g.stroke();
+  for (const side of [-1, 1]) { disc(g, CX + side * (RX + 2), Y0, 10, "#8a5a24"); disc(g, CX + side * (RX + 2), Y0, 6.5, "#ffd88a"); }
 }
-function bell(g, s, q) {
-  const age = s.t - q.rung, swing = age < 1.2 ? Math.sin(age * 16) * Math.exp(-age * 3.5) * .5 * q.swing : Math.sin(s.real * 1.3 + q.tx) * .04;
-  const x = sx(q.x), y = sy(q.z, q.h), r = BELL;
-  g.strokeStyle = q.lit ? "#ffdc9a55" : "#8a7aa844"; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, 92); g.lineTo(x, y - r); g.stroke();
+function bell(g, s, q, next) {
+  const age = s.t - q.rung, swing = age < 1.2 ? Math.sin(age * 16) * Math.exp(-age * 3.5) * .55 * q.swing : Math.sin(s.real * 1.3 + q.tx) * .04;
+  const x = q.x, y = Y0 - q.h, r = BELL;
+  g.strokeStyle = q.lit ? "#ffdc9a44" : "#8a7aa833"; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, 92); g.lineTo(x, y - r); g.stroke();
   g.save(); g.translate(x, y - r); g.rotate(swing); g.translate(0, r);
-  if (q.lit) glow(g, 0, 2, r * 2.6, "#ffb83a", .55 + .1 * Math.sin(s.real * 4 + q.tx));
+  if (q.lit) glow(g, 0, 2, r * (next ? 3.4 : 2.4), next ? "#fff0b0" : "#ffb83a", next ? .95 : .5);
   if (age < .3) glow(g, 0, 0, r * 3, "#fff0c0", 1 - age / .3);
   g.beginPath(); g.moveTo(-r * 1.08, r * .62); g.quadraticCurveTo(-r * .7, r * .45, -r * .68, -r * .25); g.bezierCurveTo(-r * .66, -r * 1.2, r * .66, -r * 1.2, r * .68, -r * .25); g.quadraticCurveTo(r * .7, r * .45, r * 1.08, r * .62); g.closePath();
-  const brass = g.createLinearGradient(-r, 0, r, 0), c = q.lit ? ["#8a4a10", "#ffd45e", "#fff6cc", "#b86a18"] : ["#1f1830", "#5a4a78", "#8a7aa8", "#2a2040"];
+  const brass = g.createLinearGradient(-r, 0, r, 0), c = q.lit ? ["#8a4a10", "#ffd45e", "#fff6cc", "#b86a18"] : ["#1f1830", "#4a3a66", "#6f5f92", "#2a2040"];
   brass.addColorStop(0, c[0]); brass.addColorStop(.38, c[1]); brass.addColorStop(.52, c[2]); brass.addColorStop(1, c[3]); g.fillStyle = brass; g.fill();
   g.beginPath(); g.ellipse(0, r * .62, r * 1.08, r * .26, 0, 0, TAU); g.fillStyle = q.lit ? "#6a3408" : "#140e22"; g.fill(); g.strokeStyle = c[1]; g.lineWidth = 1.6; g.stroke();
-  disc(g, -swing * r * 1.4, r * .78, r * .2, c[2]); disc(g, 0, -r * 1.0, r * .16, c[1]);
+  disc(g, -swing * r * 1.4, r * .78, r * .2, c[2]); disc(g, 0, -r, r * .16, c[1]);
   g.restore();
+  if (next) ring(g, x, y, r + 11 + 2 * Math.sin(s.real * 12), "#ffffff", 2.5);
 }
 function marble(g, s, m) {
-  const high = Math.max(0, m.h - ground(s, m.x, m.z)), r = MARBLE * (1 + Math.min(.45, high / 500)), x = sx(m.x), y = sy(m.z, m.h) - MARBLE * .6, c = HUES[m.c];
-  if (m.air && high > 10) {
-    glow(g, x, y, r * 2.6, c, .55);
-    const vy = m.vz * TILT - m.vh, speed = Math.hypot(m.vx, vy);
-    if (speed > 60) { g.save(); g.globalCompositeOperation = "lighter"; g.strokeStyle = c; g.lineCap = "round"; for (let i = 1; i <= 2; i++) { g.globalAlpha = .28 / i; g.lineWidth = r * (1.6 - i * .4); g.beginPath(); g.moveTo(x, y); g.lineTo(x - m.vx * .035 * i, y - vy * .035 * i); g.stroke(); } g.restore(); g.globalAlpha = 1; }
-  }
-  disc(g, x, y, r + 1.2, "#1a0a14cc"); disc(g, x, y, r, c); disc(g, x + r * .25, y + r * .3, r * .5, "#00000030"); disc(g, x - r * .34, y - r * .38, r * .3, "#ffffffdd");
+  // A marble just flung rides the skin up rather than passing through it.
+  const x = m.x, y = (m.air && m.vh > 0 ? Math.min(Y0 - m.h, Y0 + drawn(s, m.x)) : Y0 - m.h) - R, c = HUES[m.c];
+  if (m.air) {
+    glow(g, x, y, R * 2.8, c, .55);
+    const speed = Math.hypot(m.vx, m.vh);
+    if (speed > 60) { g.save(); g.globalCompositeOperation = "lighter"; g.strokeStyle = c; g.lineCap = "round"; for (let i = 1; i <= 3; i++) { g.globalAlpha = .26 / i; g.lineWidth = R * (1.7 - i * .35); g.beginPath(); g.moveTo(x, y); g.lineTo(x - m.vx * .032 * i, y + m.vh * .032 * i); g.stroke(); } g.restore(); g.globalAlpha = 1; }
+  } else if (m.spring > .25) glow(g, x, y, R * 3.4, "#9dfff0", m.spring);
+  disc(g, x, y, R + 1.3, "#1a0a14cc"); disc(g, x, y, R, c); disc(g, x + R * .25, y + R * .3, R * .5, "#00000030"); disc(g, x - R * .34, y - R * .38, R * .3, "#ffffffdd");
+}
+// A pale fingertip shows the two things to do, and goes away once they are done.
+function teach(g, s) {
+  if (s.press || s.over) return;
+  const first = !s.thrown, falling = !s.caught && s.marbles.some(m => m.air && m.vh < 0 && m.h < 260);
+  if (!first && !falling) return;
+  const p = (s.real * .8) % 1, x = first ? 130 : clamp(s.marbles.find(m => m.air && m.vh < 0)?.x ?? 200, 50, 350), y = Y0 + 8 + (first ? Math.min(1, p * 1.7) * 92 : 30);
+  g.globalAlpha = first && p > .75 ? (1 - p) * 4 : .85;
+  glow(g, x, y, 46, "#ffffff", .35); disc(g, x, y, 17, "#ffffff66"); ring(g, x, y, 17, "#ffffff", 2.5);
+  if (first) for (let n = 1; n < 4; n++) disc(g, x, y - n * 24, 4, "#ffffff77");
+  g.globalAlpha = 1;
 }
