@@ -93,6 +93,15 @@ The station keeps a [small set of musical cues](../sound-seed.js). These come fr
 
 The live station and personal stations share [one recorder](../render-lane.js) and take turns. Only a listener who is hearing their station holds a turn, so a paused or closed tab costs nothing. [Library songs that suit the words, or sound like the songs it started from](../library-match.js), fill the time between new ones.
 
+## The game lab
+
+The [game lab](../play/index.html) is a separate page of small phone games made to find out which ones feel good. It shares nothing with the station and is not part of its image, so a trial game can never reach a listener.
+
+- A game is rules, a picture, answers to events and a simulated player, in one file. [`advance`](../play/kit/run.mjs) runs the rules at one fixed step, so the same seed and the same finger give the same match.
+- A person, a simulated player and an agent all play through the same finger. [`createSession`](../play/agent.mjs) lets an agent play without a screen, save a moment and try several futures from it.
+- An original stays only if playing well pays and playing badly ends. [The test](../play/play.test.mjs) plays every game to check. It cannot say whether a game is fun; only a person can.
+- [The server](../play/serve.mjs) keeps each match as a seed and a finger, so a run that felt wrong can be played again exactly.
+
 ## What must hold
 
 - Everyone tuned in live hears the same recording at the same position. The station sets one [`startedAt`](../server.js) for an airing.
