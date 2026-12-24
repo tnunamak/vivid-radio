@@ -285,7 +285,8 @@ export function make(s, c) {
   const out = beat(boardOf(s), c), b = out.b;
   s.was = s.th.map(q => ({ id: q.id, k: q.k, x: q.x, y: q.y, n: q.n }));
   Object.assign(s, { th: b.th, folds: b.folds, last: b.last, got: b.got, queen: b.queen, calm: b.calm, coming: [] });
-  s.score += out.gain;
+  // The last fold saves a pond but scores only what was missing, so waiting for it never pays.
+  s.score += b.folds < s.most ? out.gain : Math.max(0, Math.min(out.gain, s.goal - (b.got - out.gain)));
   s.meals += out.meals.length; s.kills += out.kills; s.robbed += out.ev.filter(e => e.kind === "robbed" || e.kind === "taken" && e.what === "light").length;
   if (b.heron) { s.heron = { ...b.heron }; if (b.heron.struck) mark(s); }
   s.sore += out.stung;
