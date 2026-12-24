@@ -1,8 +1,8 @@
 // Turns a match into something to look at: who trails what, what flies off,
 // where the eye should be. It reads the match and never changes it.
-import { ICONS } from "./gifts.mjs?v=4";
-import { makes, PAIRS, GIFTS } from "./gifts.mjs?v=4";
-import { STEP, release, warmth } from "./rules.mjs?v=4";
+import { ICONS } from "./gifts.mjs?v=5";
+import { makes, PAIRS, GIFTS } from "./gifts.mjs?v=5";
+import { STEP, release, warmth } from "./rules.mjs?v=5";
 
 const GLYPH = Object.fromEntries(Object.keys(ICONS).map((g, i) => [g, i]));
 export const GOLD = [1.35, .82, .3];

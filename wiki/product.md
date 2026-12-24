@@ -34,17 +34,20 @@ Listening needs no installation. The game opens only when you choose it, and it 
 
 **Play game** opens Last Light. You are one of a crowd of glowing jellies, and the dark is closing in. Be the last one lit. The other jellies are played by the computer, and the game says so.
 
-You learn it by doing it. A first swim asks for one act at a time and moves on when you have done it.
+You learn it by doing it. A first swim of about half a minute teaches three moves: swim, throw and catch. Then each match adds one thing. The first is a small sea with seven rivals, the second adds the dash, the third gifts and the fourth flying. After that the whole sea is yours. **Skip lessons** opens everything at once.
 
-- **Swim** towards wherever you point.
-- **Hold** to whirl what lights up. It gets hotter the longer you hold, until your arms tire. Hold a coral and it is you who whirls.
-- **Let go** to send it where you point. Let go as the whirl already points there and it flies faster.
+- **Swim** one way while you throw another.
+- **Hold** to grab a stone and whirl it. It gets hotter the longer you hold, until your arms tire.
+- **Let go** to throw. If you have not aimed, it goes for the nearest rival, and straight at them. Aim it yourself and it meets a rival where they will be, and only then can a well-timed throw fly faster.
 - **Press** just before something hot arrives and you catch it. Let go and it goes back, faster each time.
-- **Tap** to dash. A dash costs a little light. It dodges, slips you off a rival's line and knocks a rival loose.
+- **Dash** to dodge, to slip off a rival's line or to knock one loose. It costs a little light.
+- **Hold** beside a coral and it is you who whirls. Let go to fly.
 
-Every hand you bring works, and you never choose a scheme. A mouse or one thumb swims where it points. Keys with a mouse, or two sticks, swim one way and throw another. Empty hands turn quickly, and carrying something makes you slow to turn.
+Each press means one thing. On a phone one side of the glass always swims. The other side is the hand: hold and let go, slide to aim, and slide back to the middle to put it down. Dash has its own button. The sides swap for people who steer with the right. The small roll of a thumb as it lifts never moves the aim.
 
-Beside your jelly, a word names the next move just as it works, until you have made that move a few times. Your first few catches come in slow motion. **How to play** has all of it on one page.
+Every device works and you never choose a scheme. A mouse swims where it points and throws there too, and W A S D takes over the swimming. Arrow keys or one stick leave the aiming to the game. A second stick aims. Empty hands turn quickly, and carrying something makes you slow to turn.
+
+What the game asks of you fits in eight words. Beside your jelly, a word names the next move just as it works, until you have made that move a few times. Your first few catches come in slow motion. **How to play** has all of it on one page.
 
 One rule explains every danger: what glows hot hurts, and nothing else does. The three answers beat each other. A dash beats a wind-up, a catch beats a dash, and full hands cannot catch. Your light is your health, your weight and your reach in the dark at once.
 

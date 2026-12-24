@@ -6,10 +6,12 @@ import { createRival, fillRivals, STYLES } from "./public/last-light/rivals.mjs"
 import { GIFTS, ICONS, PAIRS, bend, makes, pairsOf } from "./public/last-light/gifts.mjs";
 import { CAST, HABIT, invite } from "./public/last-light/cast.mjs";
 import { FEATS, GLOWS, createFeats } from "./public/last-light/feats.mjs";
-import { createLesson, words as WORDS } from "./public/last-light/lesson.mjs";
+import { createLesson, words as WORDS, wordsFor } from "./public/last-light/lesson.mjs";
 import { cue, learned, patience, createPatience, SLOW, WAITS, ENOUGH, RULEBOOK } from "./public/last-light/teach.mjs";
 import { createRecord, cause, advice, ordinal, nextGoal, today, story } from "./public/last-light/record.mjs";
+import { PATH, LAST, next, knows } from "./public/last-light/path.mjs";
 import { lead } from "./scripts/last-light/pupil.mjs";
+import { game } from "./scripts/last-light/thumbs.mjs";
 import { play, run } from "./scripts/last-light/arena.mjs";
 
 const matches = await run(12);
@@ -69,22 +71,15 @@ test("every sea has its own shape, with room to swim and the same start for all"
   }
   const seen = new Set(Array.from({ length: 60 }, (_, i) => createMatch({ seed: 1000 + i * 77 }).reef)); assert.equal(seen.size, REEFS.length, "every shape turns up");
 });
-test("a tap does one thing: it catches or it dashes, never both", () => {
-  const tap = near => {
+test("each press has one meaning: the hand catches and the dash dashes, however quick", () => {
+  const quick = (near, input) => {
     const { m, stones: [s] } = water(2, 1), [a] = m.jellies; at(a, 0, 0); at(m.jellies[1], 900, 0); const seen = [];
     if (near) thrownAt(m, s, 1, 170, 0, -700, 0);
-    for (let i = 0; i < 12; i++) for (const e of m.step([{ x: 300, y: 0, hold: i < 5, burst: i === 5, tap: i === 5 }])) if (["catch", "burst", "hit"].includes(e.kind)) seen.push(e.kind);
+    for (let i = 0; i < 12; i++) for (const e of m.step([{ x: 300, y: 0, hold: input === "hold" && i < 3, burst: input === "burst" && i === 0 }])) if (["catch", "burst", "hit"].includes(e.kind)) seen.push(e.kind);
     return { seen, a, s };
   };
-  const caught = tap(true); assert.deepEqual(caught.seen, ["catch"]); assert.equal(caught.a.light, 60); assert.ok(caught.s.hot && caught.s.vx > 500, "and it is already on its way back");
-  const free = tap(false); assert.deepEqual(free.seen, ["burst"]); assert.equal(free.a.emptyUntil, 0, "a dash is not a missed catch");
-});
-test("a tap beside a stone still dashes, and leaves the stone alone", () => {
-  for (const same of [true, false]) {
-    const { m, stones: [s] } = water(2, 1), [a] = m.jellies; at(a, 0, 0); at(s, 120, 0); at(m.jellies[1], 900, 0); const seen = [];
-    for (let i = 0; i < 6; i++) for (const e of m.step([same ? { x: 120, y: 0, hold: i < 1, burst: i === 0, tap: i === 0 } : { x: 120, y: 0, hold: i < 4, burst: i === 4, tap: i === 4 }])) seen.push(e.kind);
-    assert.equal(seen.filter(k => k === "burst").length, 1); assert.equal(a.line, null); assert.ok(a.vx > 250, "and it goes where it points");
-  }
+  const caught = quick(true, "hold"); assert.deepEqual(caught.seen, ["catch"]); assert.equal(caught.a.light, 60); assert.ok(caught.s.hot && caught.s.vx > 500, "and it is already on its way back");
+  assert.deepEqual(quick(false, "hold").seen, [], "a press at nothing costs nothing"); assert.deepEqual(quick(false, "burst").seen, ["burst"]);
 });
 test("once one light is left, nothing can put it out", () => {
   const { m, stones: [s] } = water(3, 1), [a, b, c] = m.jellies; at(a, 0, 0); at(b, 120, 0); at(c, 5000, 0); a.light = 6; b.light = 3; c.light = .01;
@@ -220,7 +215,7 @@ test("nobody can lose the lesson, and it speaks to every hand", () => {
   const l = createLesson();
   for (let i = 0; i < 1200; i++) l.watch([...l.match.step(l.others.map(o => o?.think()))], STEP);
   assert.equal(l.match.jellies[0].out, false);
-  for (const kind of ["mouse", "touch", "keys", "pad"]) assert.ok(l.text(kind).length > 10);
+  for (const kind of Object.keys(WORDS)) assert.ok(l.text(kind).length > 10);
 });
 test("the cast keeps its habits, and brings back whoever beat you", () => {
   assert.equal(new Set(CAST.map(c => c.name)).size, CAST.length); assert.ok(CAST.length > RULES.players);
@@ -261,24 +256,66 @@ test("the game never reaches for the song", () => {
   for (const f of ["game", "life", "sea", "hands", "sound", "rules", "rivals"]) assert.doesNotMatch(readFileSync("public/last-light/" + f + ".mjs", "utf8"), /<audio|getElementById|querySelector\("audio|jamReplay|\.pause\(\)/, f);
 });
 
-test("one thumb points from wherever it lands, the other holds, lets go and taps", async t => {
-  const on = {}, was = { matchMedia: globalThis.matchMedia, addEventListener: globalThis.addEventListener };
-  globalThis.matchMedia = () => ({ matches: true }); globalThis.addEventListener = () => {};
-  t.after(() => Object.assign(globalThis, was));
-  const { createHands } = await import("./public/last-light/hands.mjs");
-  const el = { addEventListener: (n, f) => { on[n] = f; }, getBoundingClientRect: () => ({ left: 0, top: 0 }) };
-  const hands = createHands(el, { place: () => [0, 0], button: () => [300, 700, 80], pads: () => [] });
-  const touch = (kind, pointerId, x, y, timeStamp) => on["pointer" + kind]({ target: el, preventDefault() {}, pointerType: "touch", pointerId, clientX: x, clientY: y, timeStamp });
-  const read = () => { const { x, y, hold, burst } = hands.read(); return [Math.round(x), Math.round(y), hold, burst]; };
-  touch("down", 1, 80, 600, 0); assert.deepEqual(read().slice(2), [false, false], "landing does nothing yet");
-  touch("move", 1, 138, 600, 100); assert.deepEqual(read(), [420, 0, false, false]);
-  touch("move", 1, 80, 660, 200); assert.ok(read()[1] > 380, "and turns at once");
-  touch("down", 2, 250, 300, 300); assert.equal(read()[2], true, "any second touch is the hand");
-  touch("up", 2, 250, 300, 700); assert.deepEqual(read().slice(2), [false, false], "a long hold is no dash");
-  touch("down", 3, 250, 300, 800); read(); touch("up", 3, 250, 300, 900); assert.deepEqual(read().slice(2), [false, true], "a tap is");
-  touch("up", 1, 80, 660, 1000); assert.ok(len(...read().slice(0, 2)) <= 1.5, "lifting the thumb coasts, still facing that way");
-  touch("down", 4, 310, 690, 1200); assert.equal(read()[2], true, "alone, the button is the hand"); touch("cancel", 4, 310, 690, 1300); assert.equal(read()[2], false);
-  touch("down", 5, 60, 600, 1500); touch("up", 5, 60, 600, 1600); assert.equal(read()[3], true, "a lone tap dashes too");
+// Hands on glass 390 wide, and the sea they play in.
+async function glass(t, { coarse = true, lefty = false, dash = null, width = 390 } = {}) {
+  const on = {}, win = {}, was = { matchMedia: globalThis.matchMedia, addEventListener: globalThis.addEventListener, document: globalThis.document }, pads = []; globalThis.matchMedia = () => ({ matches: coarse }); globalThis.addEventListener = (n, f) => { win[n] = f; }; globalThis.document = { activeElement: null }; t.after(() => Object.assign(globalThis, was));
+  const { createHands, createPresses } = await import("./public/last-light/hands.mjs"), el = { clientWidth: width, addEventListener: (n, f) => { on[n] = f; }, getBoundingClientRect: () => ({ left: 0, top: 0 }) };
+  const hands = createHands(el, { place: () => [0, 0], pads: () => pads, dashAt: () => dash, lefty: () => lefty }), presses = createPresses();
+  const touch = (n, pointerId, x, y, timeStamp) => on["pointer" + n]({ target: el, preventDefault() {}, pointerType: "touch", pointerId, clientX: x, clientY: y, timeStamp });
+  // One frame of the screen, with as many steps of the sea as fell inside it.
+  const frame = (m, steps = 1) => { const raw = hands.read(), all = []; presses.take(raw); for (let i = 0; i < steps; i++) all.push(...m.step([presses.next(raw)])); return all.filter(e => e.slot === 0); };
+  return { on, win, el, hands, presses, pads, touch, frame };
+}
+test("one side of the glass swims and the other is the hand, always, whichever lands first", async t => {
+  const { hands, touch } = await glass(t, { dash: [300, 560, 45] }), read = () => { const { x, y, hold, burst } = hands.read(); return [Math.round(x), Math.round(y), hold, burst]; };
+  touch("down", 1, 80, 600, 0); assert.deepEqual(read(), [0, 0, false, false], "landing does nothing yet");
+  touch("move", 1, 138, 600, 100); assert.deepEqual(read(), [420, 0, false, false]); touch("move", 1, 80, 660, 200); assert.ok(read()[1] > 380, "and turns at once");
+  touch("down", 2, 250, 700, 300); assert.deepEqual(read().slice(2), [true, false]); touch("up", 2, 250, 700, 340); assert.deepEqual(read().slice(2), [false, false], "a quick press never dashes");
+  touch("down", 3, 310, 570, 400); assert.deepEqual(read().slice(2), [false, true], "the dash answers as it is touched"); assert.equal(read()[3], false, "once"); touch("up", 3, 310, 570, 450);
+  touch("up", 1, 80, 660, 1000); assert.ok(len(...read().slice(0, 2)) <= 1.01, "lifting the thumb coasts, still facing that way"); touch("down", 4, 60, 600, 1100); touch("up", 4, 60, 600, 1150); assert.deepEqual(read().slice(2), [false, false], "setting a thumb down again never dashes");
+  touch("down", 5, 300, 690, 9000); assert.equal(read()[2], true, "the hand works alone"); touch("cancel", 5, 300, 690, 9100); assert.equal(read()[2], false);
+  const other = await glass(t, { lefty: true }); other.touch("down", 1, 300, 600, 0); other.touch("move", 1, 350, 600, 50); let i = other.hands.read(); assert.deepEqual([i.x > 300, i.hold], [true, false], "sides swap for a left hand"); other.touch("down", 2, 80, 600, 90); assert.equal(other.hands.read().hold, true);
+});
+test("the hand throws by itself, a slide aims it, and a slide back puts it down", async t => {
+  // One rival near on the left, one further off on the right. The thumb swims down all the while.
+  const play = async slides => {
+    const g = await glass(t), { m, stones: [s] } = water(3, 1), [a, near, far] = m.jellies; at(a, 0, 0); at(near, -260, 0); at(far, 420, 0); at(s, 70, 0);
+    g.touch("down", 1, 80, 500, 0); g.touch("move", 1, 80, 560, 10); g.touch("down", 2, 300, 600, 20); let now = 20; const out = [];
+    for (let i = 0; i < 40; i++) { now += 16; out.push(...g.frame(m)); at(near, -260 + a.x, a.y); at(far, 420 + a.x, a.y); }
+    let p = [300, 600]; for (const [x, y, wait = 120] of slides) { for (let k = 1; k <= 4; k++) { now += 8; g.touch("move", 2, p[0] + (x - p[0]) * k / 4, p[1] + (y - p[1]) * k / 4, now); } p = [x, y]; now += wait; out.push(...g.frame(m)); }
+    g.touch("up", 2, ...p, now + 4); for (let i = 0; i < 3; i++) out.push(...g.frame(m, i ? 1 : 0)); // the frame it leaves on holds no step
+    return { vx: s.vx, hot: s.hot, swam: a.vy, out: out.filter(e => e.kind === "release") };
+  };
+  const auto = await play([]); assert.ok(auto.hot && auto.vx < -300, "nobody aimed, so it goes for the nearest"); assert.equal(auto.out[0].auto, true); assert.ok(auto.swam > 80, "while you swim another way");
+  const slid = await play([[350, 600]]); assert.ok(slid.hot && slid.vx > 300, "slid right, it goes right"); assert.ok(slid.swam > 80);
+  const rolled = await play([[350, 600], [350, 611, 4]]); assert.ok(rolled.vx > 300, "a thumb rolls as it lifts"); const curled = await play([[326, 600], [311, 600, 4]]); assert.ok(curled.hot && curled.vx > 300, "even back towards the middle"); const brushed = await play([[312, 600]]); assert.ok(brushed.vx < -300, "a small slide is no aim"); const slipped = await play([[324, 600, 0]]); assert.ok(slipped.hot);
+  const flicked = await play([[345, 600, 0]]); assert.ok(flicked.vx > 300, "a flick is");
+  const back = await play([[350, 600], [303, 600]]); assert.equal(back.hot, false, "slid back, it is put down"); assert.equal(back.out[0].why, "down");
+});
+test("thumbs take the closest stone whichever way it lies, and coral only when swum at", () => {
+  const { m, stones: [s], coral } = water(2, 1), [a] = m.jellies, thumb = more => ({ x: 300, y: 0, hold: false, burst: false, auto: true, near: true, ...more }); at(a, 0, 0); at(s, -150, 40); m.replant(coral, 1500, 0); m.step([thumb()]);
+  assert.equal(m.target(a), s, "behind you is close enough"); at(s, -900, 0); m.replant(coral, -160, 0); assert.equal(m.target(a), null); m.step([thumb({ x: -300 })]); assert.equal(m.target(a), coral);
+  a.takes = ["stone"]; assert.equal(m.target(a), null, "and not before you have met it");
+});
+test("aiming for yourself lands what the sea cannot", () => {
+  const lands = auto => { let n = 0; for (let k = 0; k < 16; k++) {
+    const { m, stones: [s] } = water(2, 1), [a, b] = m.jellies, side = k % 2 ? 1 : -1; at(a, 0, 0); at(s, 70, 0); at(b, 280, -side * 300); m.bodies.filter(c => c.kind === "coral").forEach((c, i) => m.replant(c, -1500, i * 300));
+    for (let i = 0, hit = false; i < 200 && !hit; i++) { const to = Math.atan2(b.y - a.y, b.x - a.x) + ((k * 7 % 11) / 10 - .5) * .3; hit = m.step([{ x: Math.cos(to) * 420, y: Math.sin(to) * 420, sx: 0, sy: 0, hold: i < 50 + k * 3, burst: false, auto, near: true }, open(0, side * 400)]).some(e => e.kind === "hit" && e.by === 0); n += hit; }
+  } return n; };
+  const sea = lands(true), hand = lands(false); assert.ok(hand >= 6 && hand > sea * 2, "a crossing rival: by hand " + hand + ", by itself " + sea + " of 16");
+});
+test("the way in adds one thing a match, and a beginner gets better at each", () => {
+  const known = []; let at_ = 1; for (const p of PATH) { assert.equal(next(at_), p); assert.ok(!knows(at_ - 1, p.id) && knows(at_, p.id)); known.push(p.id); at_++; } assert.equal(at_, LAST); assert.equal(next(LAST), null); assert.equal(next(0), null); assert.deepEqual(known, ["throw", "dash", "gifts", "fly"]);
+  for (const at of [0, 1]) { const g = Array.from({ length: 6 }, (_, i) => game(900 + i, at, { slow: 4, catches: .15 })); assert.ok(g.every(x => x.time < 160 && x.thrown > 4), "short, and full of throws"); assert.ok(g.reduce((a, x) => a + x.place, 0) / 6 < g[0].of * .6, "a slow beginner does well in match " + (at + 1)); }
+  const calm = createMatch({ seed: 5, players: 8, rules: PATH[0].rules }), rivals = fillRivals(calm, { seed: 5, human: 0, level: .6, calm: PATH[0].calm }); let odd = 0; while (!calm.winner && calm.time < 60) odd += calm.step(rivals.map(r => r?.think())).filter(e => (e.kind === "grab" && e.on === "jelly") || e.kind === "gift").length; assert.equal(odd, 0, "nobody uses on you what you have not met");
+});
+test("what the game asks for fits in eight words, for every hand", () => {
+  const short = x => assert.ok(x.replace(/W A S D/, "WASD").split(/\s+/).length <= 8, x);
+  for (const p of PATH) if (p.tell) short(p.tell);
+  for (const m of readFileSync("public/last-light/game.mjs", "utf8").matchAll(/coach\("\w+", "([^"]+)"\)/g)) short(m[1]);
+  for (const m of readFileSync("public/last-light/teach.mjs", "utf8").split("// Everything there is to know")[0].matchAll(/text: "([^"]+)"/g)) short(m[1]);
+  for (const kind of Object.keys(WORDS)) for (const auto of [true, false]) { const l = createLesson(), me = l.match.jellies[0], stone = l.match.bodies.find(b => b.kind === "stone"), say = () => short(l.text(kind)); me.auto = auto; say(); at(me, me.x, me.y, 300, 0); for (let i = 0; i < 60; i++) l.watch([], STEP); say(); l.watch([...Array(3)].map(() => ({ kind: "eat", slot: 0 })), STEP); say(); me.line = stone; say(); me.wound = 1; say(); l.watch([{ kind: "hit", by: 0, slot: 1 }], STEP); assert.equal(l.step, 1, "a stone still in hand was not thrown"); me.line = null; l.watch([{ kind: "hit", by: 0, slot: 1 }], STEP); me.line = stone; say(); me.caught = 1; say(); me.line = null; say(); assert.equal(l.step, 2); }
+  assert.match(wordsFor("touch", true).swim, /right/); assert.match(wordsFor("touch").swim, /left/);
 });
 test("one neighbour opens on you, and the others wait for it", () => {
   let met = 0; const soon = [];
@@ -391,15 +428,6 @@ test("keys and a mouse, or two sticks, swim one way and throw another", async t 
   for (let k = 0; k < 120 && !e; k++) e = m.step([{ x: k < 5 ? 60 : 0, y: k < 5 ? 0 : -400, sx: -400, sy: 0, hold: k < 70, burst: false }]).find(v => v.kind === "release");
   assert.ok(a.vx < -80 && s.vy < -300, "it swam left and threw up");
 });
-test("a thumb that misses the button still acts, and one that pushes steers", async t => {
-  const on = {}, was = { matchMedia: globalThis.matchMedia, addEventListener: globalThis.addEventListener }; globalThis.matchMedia = () => ({ matches: true }); globalThis.addEventListener = () => {}; t.after(() => Object.assign(globalThis, was));
-  const { createHands } = await import("./public/last-light/hands.mjs"), el = { clientWidth: 390, addEventListener: (n, f) => { on[n] = f; }, getBoundingClientRect: () => ({ left: 0, top: 0 }) };
-  const hands = createHands(el, { place: () => [0, 0], pads: () => [] }), touch = (n, pointerId, x, y, timeStamp) => on["pointer" + n]({ target: el, preventDefault() {}, pointerType: "touch", pointerId, clientX: x, clientY: y, timeStamp });
-  touch("down", 1, 80, 600, 0); touch("move", 1, 130, 600, 50); assert.equal(hands.side, -1); touch("up", 1, 130, 600, 900);
-  touch("down", 2, 300, 420, 1400); assert.equal(hands.read().hold, true, "the other thumb acts though the first has lifted"); touch("up", 2, 300, 420, 1500); assert.equal(hands.read().burst, true);
-  touch("down", 3, 300, 420, 1600); touch("move", 3, 340, 420, 1650); const i = hands.read(); assert.deepEqual([i.hold, i.x > 200, hands.side], [false, true, 1], "pushed, it steers, and the button changes sides"); touch("up", 3, 340, 420, 2000);
-  touch("down", 4, 300, 420, 9000); assert.equal(hands.read().hold, false, "after a rest any touch steers");
-});
 test("each move is named when it can be made, and no longer once it is known", () => {
   const { m, stones: [s] } = water(3, 1), [a, b] = m.jellies; at(a, 0, 0); at(b, 0, -330); at(s, 70, 0); const said = [], did = {};
   const go = input => { const c = cue(m, a, did); if (c && c.text !== said.at(-1)) said.push(c.text); for (const e of m.step([input])) { const id = learned(e, 0); if (id) did[id] = (did[id] || 0) + 1; } return c; };
@@ -408,7 +436,12 @@ test("each move is named when it can be made, and no longer once it is known", (
   at(a, 0, 0); at(b, 900, 900); a.dazedUntil = 0; thrownAt(m, s, 1, 700, 0, -800, 0); said.length = 0; for (let i = 0; i < 60 && !did.catch; i++) { const c = go(open(0, 0)); if (c?.now) go(hold(0, 0)); }
   assert.deepEqual(said, ["Wait", "Press now"]); assert.equal(did.catch, 1, "doing what it says works");
   const known = Object.fromEntries(["grab", "throw", "catch", "fly", "wrestle", "dash"].map(k => [k, ENOUGH])); thrownAt(m, s, 1, 200, 0, -800, 0); a.line = null; assert.equal(cue(m, a, known), null);
-  for (const w of Object.values(WORDS)) { const book = RULEBOOK(w); assert.equal(book.length, 8); for (const [, text] of book) assert.ok(text.length < 130 && !text.includes("undefined"), text); }
+  for (const w of Object.values(WORDS)) { const book = RULEBOOK(w); assert.equal(book.length, 9); for (const [, text] of book) assert.ok(text.length < 150 && !text.includes("undefined"), text); }
+});
+test("a beginner who taps instead of holding is told so", () => {
+  const { m, stones: [s] } = water(2, 1), [a] = m.jellies, thumb = hold => ({ x: 0, y: 0, hold, burst: false, auto: true, near: true }); at(a, 0, 0); at(s, 90, 0);
+  m.step([thumb(true)]); m.step([thumb(true)]); assert.ok(a.line); m.step([thumb(false)]); assert.ok(!s.hot); assert.equal(cue(m, a).text, "Hold it longer"); assert.notEqual(cue(m, a, { throw: ENOUGH })?.text, "Hold it longer");
+  for (let i = 0; i < 100; i++) m.step([thumb(false)]); assert.equal(cue(m, a)?.text, "Hold to grab");
 });
 test("a small ring never closes on coral, and a crowded sea never stops the match", () => {
   for (let s = 0; s < 60; s++) {
@@ -451,35 +484,26 @@ test("no device takes over from fingers already at work, and none is missed when
   const hands = createHands(el, { place: () => [0, 0], pads: () => pads }), touch = (n, pointerId, x, y, timeStamp) => on["pointer" + n]({ target: el, preventDefault() {}, pointerType: "touch", pointerId, clientX: x, clientY: y, timeStamp }), mouse = (d, timeStamp) => on.pointermove({ pointerType: "mouse", clientX: 5, clientY: 5, movementX: d, movementY: 0, timeStamp });
   touch("down", 1, 80, 600, 0); touch("move", 1, 140, 600, 20); mouse(30, 30); pads = [{ connected: true, axes: [-.4], buttons: [] }]; let i = hands.read(); assert.deepEqual([hands.kind, i.x], ["touch", 420]); touch("up", 1, 140, 600, 400);
   hands.read(); assert.equal(hands.kind, "touch", "drift is not a hand"); pads = [{ connected: true, axes: [-1, 0], buttons: [] }]; assert.equal(hands.read().x, -420); pads = []; i = hands.read(); assert.ok(len(i.x, i.y) <= 1.01, "a pad that leaves lets go"); assert.notEqual(hands.kind, "pad");
-  // A second thumb lands on the far side, a frame runs, and then it pushes.
-  touch("down", 2, 80, 600, 5000); touch("move", 2, 140, 600, 5010); touch("up", 2, 140, 600, 5400); touch("down", 3, 300, 400, 5600); assert.equal(hands.read().hold, true); touch("move", 3, 345, 400, 5640); i = hands.read(); assert.deepEqual([i.hold, i.cancel, i.x > 200], [false, true, true]); assert.equal(hands.read().cancel, false);
 });
-test("slow motion is lent, not given, and the first gift cannot be lost", () => {
+test("slow motion is lent, not given", () => {
   const { m, stones: [s] } = water(2, 1), [a] = m.jellies; at(a, 0, 0); thrownAt(m, s, 1, 300, 0, -800, 0); assert.equal(patience(m, a, {}), SLOW); for (const done of [{ catch: ENOUGH }, { wait: WAITS }]) assert.equal(patience(m, a, done), 1);
-  const l = createLesson(), me = l.match.jellies[0], does = [[...Array(4)].map(() => ({ kind: "eat", slot: 0 })), null, [{ kind: "hit", by: 0, slot: 1 }], [{ kind: "release", slot: 0, caught: true, heat: 1 }], [{ kind: "release", slot: 0, on: "coral", why: "chose", heat: 1 }], [{ kind: "daze", by: 0, slot: 1 }]];
-  for (const e of does) if (e) l.watch(e, STEP); else { me.line = l.match.bodies.find(b => b.kind === "stone"); me.wound = 1.2; l.watch([], STEP); me.line = null; }
-  assert.equal(l.step, l.steps - 1); for (const [x, y] of [[-700, 0], [700, 100], [0, -750]]) { at(me, x, y); l.watch([], STEP); const pods = l.match.bodies.filter(b => b.kind === "pod" && !b.gone); assert.equal(pods.length, 3); assert.ok(pods.some(p => len(p.x - x, p.y - y) < 720)); }
 });
-test("a press between two steps happens once, and a thumb that steers takes its press back", async t => {
-  const on = {}, was = { matchMedia: globalThis.matchMedia, addEventListener: globalThis.addEventListener, document: globalThis.document }; globalThis.matchMedia = () => ({ matches: true }); globalThis.addEventListener = (n, f) => { on[n] = f; }; globalThis.document = { activeElement: null }; t.after(() => Object.assign(globalThis, was));
-  const { createHands, createPresses } = await import("./public/last-light/hands.mjs"), el = { clientWidth: 390, addEventListener: (n, f) => { on[n] = f; }, getBoundingClientRect: () => ({ left: 0, top: 0 }) }; let pads = [];
-  const hands = createHands(el, { place: () => [0, 0], pads: () => pads }), touch = (n, pointerId, x, y, timeStamp) => on["pointer" + n]({ target: el, preventDefault() {}, pointerType: "touch", pointerId, clientX: x, clientY: y, timeStamp });
-  // One frame of the screen, with as many steps of the sea as fell inside it.
-  const frame = (m, presses, steps) => { const raw = hands.read(), all = []; presses.take(raw); for (let i = 0; i < steps; i++) all.push(...m.step([presses.next(raw)])); return all.filter(e => e.slot === 0); };
-  let clock = 0; const second = m => { clock += 9000; touch("down", 1, 80, 600, clock); touch("move", 1, 140, 600, clock + 10); hands.read(); touch("up", 1, 140, 600, clock + 400); m && hands.read(); touch("down", 2, 300, 400, clock + 600); };
-  // A thumb goes down, no step runs, it pushes, and then two steps run at once.
-  for (const flying of [false, true]) { const { m, stones: [r] } = water(2, 1), [a] = m.jellies, presses = createPresses(); at(a, 0, 0); if (flying) thrownAt(m, r, 1, 200, 0, -800, 0); else at(r, 70, 0); second(); frame(m, presses, 0); touch("move", 2, 345, 400, clock + 640); const e = [...frame(m, presses, 2), ...frame(m, presses, 1)]; assert.ok(!e.some(x => ["grab", "catch", "release"].includes(x.kind)), "flying " + flying); touch("up", 2, 345, 400, clock + 900); hands.read(); }
-  // It held something already, and the pause comes before the next step. It is put down, not thrown.
-  { const { m, stones: [r] } = water(2, 1), [a] = m.jellies, presses = createPresses(); at(a, 0, 0); at(r, 70, 0); second(); const raw = hands.read(); Object.assign(raw, { x: 70, y: 0 }); presses.take(raw); m.step([presses.next(raw)]); assert.ok(a.line); for (let i = 0; i < 40; i++) m.step([hold(70, 0)]); touch("move", 2, 345, 400, clock + 640); frame(m, presses, 0); presses.rest(); assert.ok(presses.cancelled); hands.drop(); frame(m, presses, 1); assert.ok(!a.line && !r.hot); presses.clear(); assert.ok(!presses.cancelled); }
-  // The system takes the touch away, or the pad goes flat, with a hot stone in hand.
-  const lost = { touch() { touch("cancel", 2, 300, 400, clock + 900); }, pad() { pads = []; } };
-  for (const how of ["touch", "pad"]) { const { m, stones: [r] } = water(2, 1), [a] = m.jellies, presses = createPresses(); at(a, 0, 0); if (how === "pad") pads = [{ connected: true, axes: [0, 0], buttons: [{ pressed: true }] }]; else second(); hands.read(); at(r, 70, 0); for (let i = 0; i < 40; i++) m.step([hold(70, 0)]); assert.ok(a.line); lost[how](); frame(m, presses, 1); assert.ok(!a.line && !r.hot, how); assert.equal(hands.read().cancel, false); }
+test("a press between two steps happens once, and what is taken away is never thrown", async t => {
+  const g = await glass(t), { hands, presses, touch, frame, on, el, win } = g; let clock = 0;
+  // Down and up again before the sea has moved: it still catches, and still throws.
+  { const { m, stones: [r] } = water(2, 1), [a] = m.jellies; at(a, 0, 0); at(m.jellies[1], 300, 0); thrownAt(m, r, 1, 200, 0, -800, 0); touch("down", 2, 300, 400, 10); touch("up", 2, 300, 400, 14); const e = [...frame(m, 0), ...frame(m, 0), ...frame(m, 1), ...frame(m, 2)].map(e => e.kind); assert.deepEqual(e.filter(k => ["catch", "release"].includes(k)), ["catch", "release"]); assert.ok(r.hot && r.vx > 0); }
+  const lost = { touch() { touch("cancel", 2, 300, 400, clock + 900); }, pad() { g.pads.length = 0; } };
+  for (const how of ["touch", "pad"]) { const { m, stones: [r] } = water(2, 1), [a] = m.jellies; presses.clear(); at(a, 0, 0); clock += 9000; if (how === "pad") g.pads.push({ connected: true, axes: [0, 0], buttons: [{ pressed: true }] }); else touch("down", 2, 300, 400, clock); hands.read(); at(r, 70, 0); for (let i = 0; i < 40; i++) m.step([hold(70, 0)]); assert.ok(a.line); lost[how](); frame(m, 1); assert.ok(!a.line && !r.hot, how); assert.equal(hands.read().cancel, false); }
+  // The same, with a pause before the next step.
+  { const { m, stones: [r] } = water(2, 1), [a] = m.jellies; presses.clear(); at(a, 0, 0); at(r, 70, 0); clock += 9000; touch("down", 2, 300, 400, clock); for (let i = 0; i < 40; i++) m.step([hold(70, 0)]); touch("cancel", 2, 300, 400, clock + 50); frame(m, 0); presses.rest(); assert.ok(presses.cancelled); hands.drop(); frame(m, 1); assert.ok(!a.line && !r.hot); presses.clear(); assert.ok(!presses.cancelled); }
   // Taken away before the sea ever saw it, a press never happened.
-  for (const type of ["touch", "mouse"]) for (const flying of [false, true]) { const { m, stones: [r] } = water(2, 1), [a] = m.jellies, presses = createPresses(); at(a, 0, 0); if (flying) thrownAt(m, r, 1, 200, 0, -800, 0); else at(r, 70, 0); clock += 9000; if (type === "touch") second(); else on.pointerdown({ target: el, preventDefault() {}, pointerType: "mouse", pointerId: 9, button: 0, clientX: 70, clientY: 0, timeStamp: clock }); on.pointercancel({ pointerType: type, pointerId: type === "touch" ? 2 : 9, timeStamp: clock + 610 }); const e = [...frame(m, presses, 2), ...frame(m, presses, 1)]; assert.ok(!e.some(x => ["grab", "catch", "release"].includes(x.kind)), type + flying); }
+  for (const type of ["touch", "mouse"]) for (const flying of [false, true]) { const { m, stones: [r] } = water(2, 1), [a] = m.jellies; presses.clear(); at(a, 0, 0); if (flying) thrownAt(m, r, 1, 200, 0, -800, 0); else at(r, 70, 0); clock += 9000; if (type === "touch") touch("down", 2, 300, 400, clock); else on.pointerdown({ target: el, preventDefault() {}, pointerType: "mouse", pointerId: 9, button: 0, clientX: 70, clientY: 0, timeStamp: clock }); on.pointercancel({ pointerType: type, pointerId: type === "touch" ? 2 : 9, timeStamp: clock + 10 }); const e = [...frame(m, 2), ...frame(m, 1)]; assert.ok(!e.some(x => ["grab", "catch", "release"].includes(x.kind)), type + flying); }
   // Let go in the usual way, the browser also reports the capture as lost. That is still a throw.
-  { clock += 9000; second(); hands.read(); touch("up", 2, 300, 400, clock + 900); on.lostpointercapture({ pointerType: "touch", pointerId: 2, timeStamp: clock + 901 }); assert.equal(hands.read().cancel, false); }
+  { clock += 9000; touch("down", 2, 300, 400, clock); hands.read(); touch("up", 2, 300, 400, clock + 900); on.lostpointercapture({ pointerType: "touch", pointerId: 2, timeStamp: clock + 901 }); assert.equal(hands.read().cancel, false); }
+  // A mouse has two buttons, and each does one thing.
+  { const mouse = (n, button) => on["pointer" + n]({ target: el, preventDefault() {}, pointerType: "mouse", pointerId: 9, button, clientX: 70, clientY: 0, timeStamp: clock += 40 }); mouse("down", 0); mouse("up", 0); let i = hands.read(); assert.deepEqual([i.hold, i.burst], [true, false]); mouse("down", 2); mouse("up", 2); i = hands.read(); assert.deepEqual([i.hold, i.burst], [false, true]); }
   // A key that holds is a hand at work too.
-  on.keydown({ code: "Space", preventDefault() {}, timeStamp: clock }); pads = [{ connected: true, axes: [1, 0], buttons: [] }]; hands.read(); assert.notEqual(hands.kind, "pad"); on.keyup({ code: "Space", timeStamp: clock });
+  win.keydown({ code: "Space", preventDefault() {}, timeStamp: clock }); g.pads.push({ connected: true, axes: [1, 0], buttons: [] }); hands.read(); assert.notEqual(hands.kind, "pad"); win.keyup({ code: "Space", timeStamp: clock });
 });
 test("slow motion counts throws, not stones, and an early press is told to hold on", () => {
   const { m, stones: [s, t] } = water(2, 2), [a] = m.jellies, wait = createPatience(); let n = 0; const look = () => wait(m, a, {}, () => n++); at(a, 0, 0);
@@ -490,11 +514,6 @@ test("slow motion counts throws, not stones, and an early press is told to hold 
 });
 test("nobody can swim out of the lesson", () => {
   for (const [x, y] of [[420, 0], [-300, 300], [0, -420]]) { const l = createLesson(), { match: m } = l, me = m.jellies[0]; for (let i = 0; i < 60 * 12; i++) { l.watch(m.step([{ ...open(x, y), burst: i % 60 === 0 }, ...l.others.slice(1).map(o => o.think())]), STEP); if (i % 30 === 0) { assert.ok(len(me.x - m.tide.x, me.y - m.tide.y) < m.tide.r - 900, "the dark stays out of sight"); assert.ok(m.bodies.some(b => b.kind === "stone" && len(b.x - me.x, b.y - me.y) < 700), "and there is always a stone"); } } }
-});
-test("a lesson about stones says so when you reach for coral", () => {
-  const { m, coral } = water(2), [a] = m.jellies; at(a, 0, 0); at(coral, 120, 0); m.step([open(120, 0)]);
-  assert.equal(cue(m, a, {}, {}, ["grab", "throw"]).text, "That is coral. Find a stone"); assert.equal(cue(m, a, {}, {}, ["fly"]).text, "Hold to swing");
-  m.step([hold(120, 0)]); assert.equal(a.line, coral); assert.equal(cue(m, a, {}, {}, ["grab", "throw"]).text, "That is coral. Let go"); assert.equal(cue(m, a, {}, {}, ["catch"]).text, "Let go of the coral"); assert.equal(cue(m, a, {}, {}, []), null);
 });
 test("coral set down elsewhere is solid there, and leaves nothing behind", () => {
   const met = (x, move) => { const { m, coral } = water(2), [a] = m.jellies; at(a, 0, 0); m.replant(coral, 300, 0); if (move) m.replant(coral, -900, 500); at(a, x, 0, 400, 0); for (let i = 0; i < 60; i++) m.step([open(400, 0)]); return a.x; };

@@ -3315,7 +3315,7 @@ async function startWorld(host) {
       if (opening || game?.open) return;
       opening = true;
       try {
-        game ??= (await import("/last-light/game.mjs?v=4")).createLastLight({
+        game ??= (await import("/last-light/game.mjs?v=5")).createLastLight({
           storage: (() => { try { return window.localStorage; } catch { return null; } })(), effects: effectsContext, volume: () => audio.muted ? 0 : audio.volume,
           pulse: () => rig?.lowPulse?.() ?? 0, lift: () => rig?.lift?.() ?? null,
           onClose: () => window.dispatchEvent(new Event("jam:world-wake")),

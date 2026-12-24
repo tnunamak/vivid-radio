@@ -1,7 +1,7 @@
 // Rivals see what a player on a wide screen sees, react late and aim imperfectly.
 // They play by the same rules with the same body. A style is a set of appetites.
-import { makes } from "./gifts.mjs?v=4";
-import { random, release, warmth, STEP } from "./rules.mjs?v=4";
+import { makes } from "./gifts.mjs?v=5";
+import { random, release, warmth, STEP } from "./rules.mjs?v=5";
 
 export const STYLES = {
   hunter:  { sling: 1.15, comet: 1,   shove: .9,  eat: .9, bloom: 1,   pearl: .8, fear: .7, patience: .5 },
@@ -13,7 +13,7 @@ export const STYLES = {
 };
 const SIGHT = 640, len = Math.hypot, turn = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-export function createRival(match, slot, { style = "hunter", skill = .5, seed = 1, care = null } = {}) {
+export function createRival(match, slot, { style = "hunter", skill = .5, seed = 1, care = null, calm: never = [] } = {}) {
   const me = match.jellies[slot], R = match.R, want = STYLES[style] || style, rnd = random(seed * 7919 + slot * 104729);
   const input = { x: 0, y: 0, hold: false, burst: false };
   me.assist = .02;
@@ -56,7 +56,7 @@ export function createRival(match, slot, { style = "hunter", skill = .5, seed = 
       else if (b.kind === "pearl") pearl = [b, d];
     }
     const room = inside(me.x, me.y), h = home(), options = [];
-    const add = (score, kind, more = {}) => options.push({ score: score * (1 + (rnd() - .5) * .5), kind, ...more });
+    const add = (score, kind, more = {}) => never.includes(kind) || options.push({ score: score * (1 + (rnd() - .5) * .5), kind, ...more });
     if (room < 110) add(room < 0 ? 9 : 2 + (110 - room) / 60, "go", { x: h.x, y: h.y, corals });
     if (me.line?.kind === "stone") for (const [f, d] of foes) if (allowed(f) && (!opens() || f.slot === care.slot)) add((opens() && f.slot === care.slot ? 40 : 3) * (1.3 - d / SIGHT) * (f.guardUntil > match.time ? .4 : 1), "throw", { foe: f });
     if (me.line?.kind === "stone" && !foes.length) add(1, "go", { x: h.x, y: h.y, corals });
@@ -188,12 +188,12 @@ export function createRival(match, slot, { style = "hunter", skill = .5, seed = 
     },
   };
 }
-export function fillRivals(match, { seed = 1, human = -1, level = .5, spread = .3, guests = null } = {}) {
+export function fillRivals(match, { seed = 1, human = -1, level = .5, spread = .3, guests = null, calm = [] } = {}) {
   const rnd = random(seed ^ 0x9e3779b9), names = Object.keys(STYLES);
   // One neighbour opens on you with a throw you can see coming. The others wait for it,
   // so nobody starts in an empty sea or under three rivals at once.
   const care = human < 0 ? null : { slot: human, first: (human + (rnd() < .5 ? 1 : match.jellies.length - 1)) % match.jellies.length, from: 4 - 1.5 * level, until: 9, on: new Set(), most: () => match.alive <= 3 ? 3 : level < .25 || match.time < 20 ? 1 : 2 };
-  const all = match.jellies.map((_, slot) => slot === human ? null : createRival(match, slot, { seed, care,
+  const all = match.jellies.map((_, slot) => slot === human ? null : createRival(match, slot, { seed, care, calm,
     style: guests?.[slot]?.style || names[Math.floor(rnd() * names.length)], skill: guests?.[slot]?.skill ?? Math.max(0, Math.min(1, level + (rnd() - .5) * 2 * spread)) }));
   all.first = care ? care.first : -1;
   // One of `near` learns what the player keeps doing, once a match. It gets no

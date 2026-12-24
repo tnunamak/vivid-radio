@@ -4,7 +4,7 @@
 // Press as something hot arrives and you catch it, ready to send back.
 // Hold a coral and it is you who whirls, and you who flies.
 // The same seed and the same inputs always give the same match.
-import { GIFTS, bend, pairsOf } from "./gifts.mjs?v=4";
+import { GIFTS, bend, pairsOf } from "./gifts.mjs?v=5";
 export const STEP = 1 / 60;
 export const RULES = {
   players: 24, radius: 2800,
@@ -16,6 +16,9 @@ export const RULES = {
   tired: 3.1, grip: 1.5, orbit: 46, swing: 120,
   // Letting go as the whirl already points there is clean, and faster.
   clean: .42, cleanly: 1.17, against: 1.9, clumsy: .82, assist: .12,
+  // A throw nobody aims goes for the nearest rival this close, where it is now. One you
+  // point yourself goes for whoever is nearest that line, and meets where they will be.
+  seek: 600, far: 780, sure: 0, lead: .85, cone: .28,
   cool: 380, hotDrag: .25, hotWall: .0006,
   catch: .33, sharp: .14, whiff: .34, eager: .12, rally: 1.09,
   bite: 1, bitten: .107, brush: .5, worn: 1.1, guard: .9, steal: .42, prize: 18, lose: .7, daze: .75, steady: 2.2,
@@ -80,14 +83,17 @@ export function release(j, R, foes) {
   const x = self || near ? ax : j.x + ax - b.x, y = self || near ? ay : j.y + ay - b.y;
   const dx = b.x - j.x, dy = b.y - j.y, side = (self ? -1 : 1) * j.spin;
   const along = Math.atan2(dx * side, -dy * side);
-  let to = far ? Math.atan2(y, x) : along;
+  const foe = !self && j.near && j.foe && !j.foe.out ? j.foe : null;
+  let to = !far ? along : j.near ? Math.atan2(ay, ax) : Math.atan2(y, x);
+  if (foe) { const t = len(foe.x - b.x, foe.y - b.y) / Math.max(j.fast, pace(j.wound, R.stone, R, j.k.most)) * (j.auto ? R.sure : R.lead); to = Math.atan2(foe.y + foe.vy * t - b.y, foe.x + foe.vx * t - b.x); }
   const off = Math.abs(turn(to - along)), heat = warmth(j.wound, R, j.k.most);
-  const how = !heat ? "cold" : off < R.clean ? "clean" : off > R.against ? "clumsy" : "fair";
+  // The sea never times a throw for you, so a clean one is always your own doing.
+  const how = !heat ? "cold" : off < R.clean ? foe && j.auto ? "fair" : "clean" : off > R.against ? "clumsy" : "fair";
   let speed = Math.max(j.fast, pace(j.wound, self ? R.self : R.stone, R, j.k.most));
   speed = Math.min(R.top, speed * (how === "clean" ? R.cleanly : how === "clumsy" ? R.clumsy : 1));
   // A throw that nearly points at a rival bends to meet it.
-  let mark = null, best = j.assist ?? R.assist;
-  if (heat && foes) for (const f of foes) {
+  let mark = foe && foes ? [foe, to] : null, best = j.assist ?? R.assist;
+  if (heat && foes && !j.near) for (const f of foes) {
     if (f === j || f === b || f.out) continue;
     const t = Math.min(1, len(f.x - from.x, f.y - from.y) / speed), fx = f.x + f.vx * t * .8 - from.x, fy = f.y + f.vy * t * .8 - from.y, d = len(fx, fy);
     if (d > 760) continue;
@@ -167,9 +173,9 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
   for (let i = 0; i < R.players; i++) {
     const j = body("jelly", seats[i].x, seats[i].y, size(R.start), mass(R.start));
     Object.assign(j, { slot: i, light: R.start, aim: [0, 0], hold: false, line: null, burstAt: -9,
-      spin: 1, wound: 0, fast: 0, caught: 0, parried: false, ready: false, eager: null, eagerFor: "", eagerUntil: 0, wants: null, to: [0, 0], wornUntil: 0, emptyUntil: 0, dazedUntil: 0, steadyUntil: 0, guardUntil: 0, moonAt: 0,
+      spin: 1, wound: 0, fast: 0, caught: 0, ready: false, eager: null, eagerFor: "", eagerUntil: 0, wants: null, to: [0, 0], wornUntil: 0, emptyUntil: 0, dazedUntil: 0, steadyUntil: 0, guardUntil: 0, moonAt: 0,
       shed: 0, place: 0, outs: 0, catches: 0, clean: 0, latchedAt: 0, dealt: 0, out: false, dark: 0, grazeAt: 0, blockedAt: -99, lastHurt: -1,
-      gifts: [...(gifts[i] || [])], k: null, assist: undefined });
+      gifts: [...(gifts[i] || [])], k: null, assist: undefined, auto: false, near: false, foe: null, from: -1, tappedAt: -9, takes: null });
     j.k = bend(j.gifts); weigh(j); jellies.push(j);
   }
   for (let i = 0; i < R.motes; i++) mote(...disc(R.radius * .96), 0, 0, 2);
@@ -240,12 +246,12 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
   // The same function lights up the thing a press would grab, so the choice
   // is always visible before it is made.
   function target(j, stretch = 1) {
-    const [ax, ay] = j.aim, far = len(ax, ay);
-    if (!far) return null;
-    const ux = ax / far, uy = ay / far, reach = R.reach * j.k.reach * stretch, d = Math.min(far, reach);
+    const [ax, ay] = j.near ? j.to : j.aim, far = len(ax, ay);
+    if (!far && !j.near) return null;
+    const ux = ax / (far || 1), uy = ay / (far || 1), reach = R.reach * j.k.reach * stretch, d = Math.min(far, reach);
     let best = null, score = Infinity;
     for (const b of bodies) {
-      if (b === j || b.gone || b.holder) continue;
+      if (b === j || b.gone || b.holder || (j.takes && !j.takes.includes(b.kind))) continue;
       // A rival can only be held while dazed. Awake, it has to be caught.
       if (b.kind === "jelly" && !(b.dazedUntil > time && b.steadyUntil <= time)) continue;
       if (b.kind === "pod" && j.gifts.includes(b.gift)) continue;
@@ -254,14 +260,15 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
       const dx = b.x - j.x, dy = b.y - j.y, gap = len(dx, dy);
       if (gap - b.r > reach || gap < 1) continue;
       const off = Math.acos(Math.max(-1, Math.min(1, (dx * ux + dy * uy) / gap)));
-      if (off > .8 + b.r / gap) continue;
-      const s = Math.max(0, len(dx - ux * d, dy - uy * d) - b.r) + off * 90 - (b.kind === "jelly" ? 90 : b.kind === "pearl" ? 40 : 0);
+      // Hands with nothing to point with take the closest stone or stunned rival, whichever
+      // way it lies. Anything else has to be swum at.
+      if (off > .8 + b.r / gap && !(j.near && (b.kind === "stone" || b.kind === "jelly"))) continue;
+      const s = j.near ? gap - b.r + off * 40 + (b.kind === "coral" ? 120 : b.kind === "jelly" ? -90 : 0) : Math.max(0, len(dx - ux * d, dy - uy * d) - b.r) + off * 90 - (b.kind === "jelly" ? 90 : b.kind === "pearl" ? 40 : 0);
       if (s < score) { score = s; best = b; }
     }
     return best;
   }
   function press(j) {
-    j.parried = false;
     if (dazed(j)) return;
     const hot = incoming(j, R.catch * j.k.catch);
     if (hot) return time >= j.emptyUntil ? seize(j, hot) : say("miss", { slot: j.slot, why: "late" });
@@ -299,8 +306,6 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
       j.fast = Math.min(R.self[3], Math.abs(side) / j.rest); j.wound = since(j.fast * .97, R.self, j.k.most);
     } else { j.spin = j.aim[0] * -dy + j.aim[1] * dx > 0 ? 1 : -1; j.fast = 0; j.wound = j.k.warm ? R.heat[1] : 0; }
     if (b.kind === "jelly") { b.hot = false; if (b.line) drop(b, "held"); }
-    // Already warm in the hand, even the quickest tap is a throw.
-    j.parried = b.kind !== "pod" && b.kind !== "pearl" && warmth(j.wound, R, j.k.most) > 0;
     say("grab", { slot: j.slot, target: b.id, on: b.kind });
   }
   function since(speed, table, most) {
@@ -311,18 +316,40 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
   function seize(j, { body: b, in: when }) {
     const from = b.kind === "jelly" && !b.hot ? b.slot : b.by, speed = Math.max(R.stone[1], len(b.vx - j.vx * .3, b.vy - j.vy * .3)), own = b.by === j.slot, sharp = when < R.sharp * j.k.catch || (own && !!j.k.echo);
     const dx = b.x - j.x, dy = b.y - j.y;
-    j.parried = true; j.line = b; b.holder = j; j.latchedAt = time; j.rest = len(dx, dy); j.caught = time;
+    j.line = b; b.holder = j; j.latchedAt = time; j.rest = len(dx, dy); j.caught = time;
     j.spin = dx * (b.vy - j.vy) - dy * (b.vx - j.vx) > 0 ? 1 : -1;
     b.rally++; j.catches++;
     j.fast = Math.min(R.top, speed * (sharp ? R.rally * 1.06 : R.rally));
     if (own && j.k.juggle) j.fast = Math.max(j.fast, R.stone[3]);
     j.wound = Math.max(R.heat[1], since(j.fast, R.stone, j.k.most));
-    b.hot = false; b.back = 0; b.by = j.slot; j.guardUntil = Math.max(j.guardUntil, time + .2);
+    b.hot = false; b.back = 0; b.by = j.slot; j.from = from; j.guardUntil = Math.max(j.guardUntil, time + .2);
     if (b.kind === "jelly") { b.dazedUntil = time + .5; if (b.line) drop(b, "held"); }
     // Light comes from a rival's throw. Your own gives you nothing you did not have.
     if (j.k.mirror && !own) feed(j, j.k.mirror);
     if (j.k.moon && !own) j.moonAt = Math.min(j.moonAt, Math.max(time + .6, j.blockedAt + 34));
     say("catch", { slot: j.slot, from, target: b.id, on: b.kind, sharp, rally: b.rally, speed: j.fast, x: b.x, y: b.y });
+  }
+
+  // Who a throw from a thumb, a stick or the keys goes for. Pointed, it is whoever is nearest
+  // that line. Otherwise the nearest with clear water between, whoever threw what you caught
+  // before that, and the same one as a moment ago if it is close.
+  const rocks = bodies.filter(b => b.kind === "coral");
+  function seek(j) {
+    const b = j.line; let best = null, score = Infinity;
+    if (!j.near || (b?.kind !== "stone" && b?.kind !== "jelly")) return null;
+    const aim = Math.atan2(j.aim[1], j.aim[0]);
+    for (const f of jellies) {
+      if (f === j || f === b || f.out) continue;
+      const x = f.x - j.x, y = f.y - j.y, d = len(x, y); if (d - f.r > (j.auto ? R.seek : R.far)) continue;
+      let s = Math.abs(turn(Math.atan2(y, x) - aim)) - f.r / Math.max(60, d);
+      if (!j.auto) { if (s > R.cone) continue; }
+      else {
+        const shut = rocks.some(c => { const t = ((c.x - j.x) * x + (c.y - j.y) * y) / (d * d || 1); return t > 0 && t < 1 && len(c.x - j.x - x * t, c.y - j.y - y * t) < c.r + b.r; });
+        s = d + (shut ? 260 : 0) + (f.guardUntil > time ? 90 : 0) - (f === j.foe ? 70 : 0) - (j.caught && f.slot === j.from ? 400 : 0);
+      }
+      if (s < score) { score = s; best = f; }
+    }
+    return best;
   }
 
   /* ------------------------------------------------ let go */
@@ -337,8 +364,9 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
     const b = j.line;
     if (!b) return;
     if (b.kind === "pod" || b.kind === "pearl") return drop(j, "chose");
-    const go = release(j, R, jellies), self = b.kind === "coral", on = self ? j : b;
+    j.foe = seek(j); const go = release(j, R, jellies), self = b.kind === "coral", on = self ? j : b;
     j.line = null; if (b.holder === j) b.holder = null;
+    if (!go.heat && !self) j.tappedAt = time;
     if (go.heat || !self) {
       on.vx = go.x; on.vy = go.y; on.by = j.slot; on.hot = go.heat > 0; on.heat = go.heat; on.thrownAt = time; on.back = 0; on.struck = null; on.volley = 0; on.prey = null; on.pierce = false;
       if (self) { on.past = b; on.comet = !!j.k.meteor && go.heat > 0; if (on.comet) { on.vx *= j.k.meteor; on.vy *= j.k.meteor; } }
@@ -347,7 +375,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
       if (go.how === "clean") j.clean++;
       if (b.kind === "jelly") { b.steadyUntil = time + R.steady; b.dazedUntil = time + (go.heat ? .55 : .15); }
     }
-    say("release", { slot: j.slot, target: b.id, on: b.kind, why: "chose", how: go.how, heat: go.heat, speed: go.speed, caught: j.caught > 0, rally: b.rally || 0 });
+    say("release", { slot: j.slot, target: b.id, on: b.kind, why: "chose", how: go.how, heat: go.heat, auto: j.auto, speed: go.speed, caught: j.caught > 0, rally: b.rally || 0 });
   }
   // Everything near is thrown outwards. What was flying at you flies away, and is yours.
   function ripple(j, wide) {
@@ -361,15 +389,13 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
     }
     say("ripple", { slot: j.slot, x: j.x, y: j.y, r: wide });
   }
-  function burst(j, tap) {
+  function burst(j) {
     const moving = len(...j.to) > 1, [ax, ay] = moving ? j.to : j.aim, d = len(ax, ay), cost = j.k.light ? 0 : R.burstCost;
     if (!d || time - j.burstAt < (j.k.rest || R.burstRest) || j.light <= cost + 1) return say("refused", { slot: j.slot, poor: j.light <= cost + 1 });
     const held = j.holder;
     // Held fast, a dash is how you slip the line. It takes a moment to come.
     if (held) { if (time - held.latchedAt < .3) return; drop(held, "slipped"); j.dazedUntil = 0; }
     else if (dazed(j)) return;
-    // The press that began this tap was the dash, not a missed catch.
-    if (tap) j.emptyUntil = 0;
     j.light -= cost; j.burstAt = time; j.drunk = null; weigh(j);
     if (j.line?.kind === "coral") letGo(j);
     // A dash always goes where it points, whatever you were doing before.
@@ -629,7 +655,8 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
   let pearls = 0, tick = 0;
 
   /* ------------------------------------------------ one step */
-  // inputs[slot] = {x, y, hold, burst}: x and y point from the jelly.
+  // inputs[slot] = {x, y, hold, burst}: x and y point from the jelly. `near` takes what is
+  // closest instead of what is pointed at, and `auto` leaves the aiming of a throw to the sea.
   function step(inputs) {
     if (tick || time) events.length = 0;
     if (winner) { time += STEP; return events; }
@@ -648,20 +675,17 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
         j.aim[0] = input.x; j.aim[1] = input.y;
         // Most hands swim where they point. Two sticks, or keys and a mouse, can part the two.
         j.to[0] = input.sx ?? input.x; j.to[1] = input.sy ?? input.y;
-        // The hand turned out to be steering. What it brushed is let be, not thrown.
-        if (input.cancel) { j.ready = false; if (j.line) drop(j, "tap"); }
+        j.auto = !!input.auto; j.near = !!input.near;
+        // Taken away, or thought better of: what was held is put down, not thrown.
+        if (input.cancel) { j.ready = false; if (j.line) drop(j, "down"); }
         if (input.hold && !j.hold) { j.eager = j.wants = null; j.ready = true; press(j); if (j.line) j.ready = false; }
         // Once it has held something, a hand has to open before it can close again.
         else if (input.hold && j.ready && !j.line) { reaching(j); if (j.line) j.ready = false; }
-        const flick = input.tap && input.burst && !j.parried;
-        if (!input.hold && j.hold && j.line) { if (flick) drop(j, "tap"); else letGo(j); }
+        if (!input.hold && j.hold && j.line) letGo(j);
         // An open hand is waiting for nothing.
         if (!input.hold) j.eager = null;
         j.hold = !!input.hold;
-        // A tap that caught something has done its work. It never dashes as well.
-        // Any other tap is a dash, and what it brushed in passing stays where it was.
-        if (flick && j.line) drop(j, "tap");
-        if (input.burst && !(input.tap && j.parried)) burst(j, !!input.tap);
+        if (input.burst) burst(j);
       }
       const [ax, ay] = j.to, d = len(ax, ay), lazy = Math.min(1, d / 60), busy = j.line ? j.line.kind === "coral" ? 0 : .7 : 1;
       if (d && !dazed(j) && !j.holder) {
@@ -686,7 +710,7 @@ export function createMatch({ seed = 1, rules: change = {}, players, gifts = [] 
         if (j.shed > 2) { j.shed -= 2; mote(j.x, j.y, 0, 0, 2, 1.2); }
       }
     }
-    for (const j of jellies) if (!j.out) whirl(j);
+    for (const j of jellies) if (!j.out) { whirl(j); j.foe = seek(j); }
     for (const b of bodies) {
       if (b.gone || !b.w) continue;
       const s = len(b.vx, b.vy);

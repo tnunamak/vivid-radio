@@ -36,8 +36,14 @@
 .ll-toast b { font-size:19px;color:var(--sun,#ffc29c) } .ll-toast span { font-size:14px }
 @keyframes ll-in { from { opacity:0;translate:0 -14px } }
 .ll-grip { position:absolute;right:max(26px,env(safe-area-inset-right));bottom:max(74px,calc(env(safe-area-inset-bottom) + 60px));width:104px;height:104px;border-radius:50%;pointer-events:none;display:grid;place-items:center;background:#07131c66 }
-.ll-grip.left { right:auto;left:max(26px,env(safe-area-inset-left)) }
-.ll-grip[hidden],.ll-stick[hidden] { display:none }
+.ll-dash { position:absolute;right:calc(max(26px,env(safe-area-inset-right)) + 4px);bottom:calc(max(74px,env(safe-area-inset-bottom) + 60px) + 122px);width:72px;height:72px;border-radius:50%;pointer-events:none;display:grid;place-items:center;box-sizing:border-box;border:2.5px solid #cfe4ea8c;background:#07131c66;font-size:14px;font-weight:680;color:#cfe4ea }
+.ll-dash.rest { opacity:.4 }
+.lefty .ll-grip { right:auto;left:max(26px,env(safe-area-inset-left)) }
+.lefty .ll-dash { right:auto;left:calc(max(26px,env(safe-area-inset-left)) + 4px) }
+.ll-grip[hidden],.ll-stick[hidden],.ll-dash[hidden] { display:none }
+/* Which way a slid thumb aims, outside the ring where the thumb does not cover it. */
+.ll-grip b { position:absolute;inset:-26px;opacity:0 } .ll-grip.aim b { opacity:1 }
+.ll-grip b::after { content:"";position:absolute;right:0;top:50%;margin-top:-10px;border:10px solid transparent;border-left:17px solid var(--heat,#cfe4ea);border-right:0 }
 .ll-grip i { position:absolute;inset:0;border-radius:50%;border:2.5px solid #cfe4ea66;transition:transform .08s }
 .ll-grip span { font-size:15px;font-weight:680;color:#cfe4ea }
 .ll-grip[data-look=ready] i { border-color:var(--foam,#a7f3da) } .ll-grip[data-look=ready] span { color:var(--foam,#a7f3da) }
@@ -46,6 +52,15 @@
 .ll-grip.down i { transform:scale(.92) }
 .ll-stick { position:absolute;left:0;top:0;width:0;height:0;pointer-events:none }
 .ll-stick::before { content:"";position:absolute;left:-58px;top:-58px;width:116px;height:116px;border-radius:50%;border:1.5px solid #cfe4ea3d;box-sizing:border-box }
+.ll-stick span { display:none;position:absolute;left:-40px;top:-10px;width:80px;text-align:center;font-size:15px;font-weight:680;color:#cfe4ea }
+.ll-stick.idle { left:calc(max(26px,env(safe-area-inset-left)) + 58px);top:auto;bottom:calc(max(74px,env(safe-area-inset-bottom) + 60px) + 52px) }
+.lefty .ll-stick.idle { left:auto;right:calc(max(26px,env(safe-area-inset-right)) + 58px) }
+.ll-stick.idle i { opacity:0 } .ll-stick.idle span { display:block }
+.ll-stick.hint span { top:-88px } .ll-stick.hint i { opacity:1;background:#a7f3dacc;animation:ll-slide 1.8s ease-in-out infinite }
+:is(.ll-grip,.ll-dash).hint::after { content:"";position:absolute;inset:-4px;border-radius:50%;border:3px solid var(--foam,#a7f3da);animation:ll-ring 1.3s ease-out infinite }
+@keyframes ll-slide { 0%,100% { transform:translate(-30px,14px) } 50% { transform:translate(34px,-18px) } }
+@keyframes ll-ring { from { opacity:.95;transform:scale(.94) } to { opacity:0;transform:scale(1.4) } }
+@media (prefers-reduced-motion:reduce) { .ll-stick.hint i,:is(.ll-grip,.ll-dash).hint::after { animation:none } }
 .ll-stick i { position:absolute;left:-23px;top:-23px;width:46px;height:46px;border-radius:50%;background:#cfe4ea47 }
 .ll-card h3 { margin:22px 0 0;font-size:22px;font-weight:680;letter-spacing:-.02em }
 .ll-glows { display:flex;flex-wrap:wrap;justify-content:center;gap:4px;max-width:480px }
@@ -69,12 +84,12 @@
 .ll-row .primary:disabled { opacity:.75 }
 .ll-spoken { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%) }
 /* A card covers the sea, so what the match says waits underneath. */
-.ll[data-card] :is(.ll-tell,.ll-hand,.ll-floats,.ll-names,.ll-grip,.ll-stick,.ll-toast,.ll-pause,.ll-skip) { visibility:hidden }
+.ll[data-card] :is(.ll-tell,.ll-hand,.ll-floats,.ll-names,.ll-grip,.ll-dash,.ll-stick,.ll-toast,.ll-pause,.ll-skip) { visibility:hidden }
 .ll:is([data-card=home],[data-card=feats],[data-card=how]) .ll-top { visibility:hidden }
 @media (hover:hover) { .ll-row .primary:not(:disabled):hover { background:#fff } .ll-row .quiet:hover,.ll-pause:hover,.ll-skip:hover { color:var(--foam,#a7f3da) } }
 @media (max-width:560px) { .ll-gift { flex-direction:column;gap:3px;font-size:12.5px } .ll-hand { gap:22px } .ll-tell { top:max(20%,152px) } .ll-toast { top:auto;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 76px);left:16px;transform:none;align-items:flex-start;text-align:left;max-width:54vw } }
 .ll-row + .ll-row { margin-top:-8px }
-@media (max-height:460px) { .ll-tell { top:12% } .ll-card { gap:7px } .ll-row { margin:6px 0 } }
+@media (max-height:460px) { .ll-grip { bottom:max(30px,env(safe-area-inset-bottom)) } .ll-dash { bottom:calc(max(30px,env(safe-area-inset-bottom)) + 118px) } .ll-stick.idle { bottom:calc(max(30px,env(safe-area-inset-bottom)) + 52px) } .ll-tell { top:12% } .ll-card { gap:7px } .ll-row { margin:6px 0 } }
 
 /* A line of advice has to read over anything the sea puts behind it. */
 .ll-tell:not(:empty) { padding:.7em 1.6em;margin-top:-.7em;background:radial-gradient(closest-side,rgb(7 13 27 / .82) 45%,transparent) }

@@ -1,12 +1,13 @@
 // What the game remembers on this device, and what it says after a match.
-import { PAIRS } from "./gifts.mjs?v=4";
-import { FEATS, GLOWS } from "./feats.mjs?v=4";
+import { PAIRS } from "./gifts.mjs?v=5";
+import { FEATS, GLOWS } from "./feats.mjs?v=5";
+import { LAST } from "./path.mjs?v=5";
 const KEY = "jj.last-light";
 export function ordinal(n) {
   const t = n % 100;
   return n + (t > 10 && t < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
 }
-const blank = () => ({ level: .12, best: 0, matches: 0, wins: 0, outs: 0, swum: false, grudge: "", glow: 0, sound: "full", rally: 0, streak: 0, feats: [], pairs: [], tips: {}, did: {}, day: { id: "", tries: 0, place: 0, outs: 0 }, versus: {} });
+const blank = () => ({ level: .12, best: 0, matches: 0, wins: 0, outs: 0, path: 0, lefty: false, grudge: "", glow: 0, sound: "full", rally: 0, streak: 0, feats: [], pairs: [], tips: {}, did: {}, day: { id: "", tries: 0, place: 0, outs: 0 }, versus: {} });
 export function createRecord(storage) {
   let now = blank();
   try {
@@ -14,7 +15,7 @@ export function createRecord(storage) {
     if (saved && typeof saved === "object") for (const [k, v] of Object.entries(now)) if (typeof saved[k] === typeof v && saved[k] === saved[k] && Array.isArray(saved[k]) === Array.isArray(v) && saved[k] !== null) now[k] = saved[k];
     now.level = Math.min(1, Math.max(.05, now.level)); if (!["full", "soft", "off"].includes(now.sound)) now.sound = "full"; 
     // Half a record is worse than none: each part is kept only if it makes sense.
-    const count = v => Number.isInteger(v) && v >= 0 ? v : 0; for (const k of ["best", "matches", "wins", "outs", "rally", "streak", "glow"]) now[k] = count(now[k]);
+    const count = v => Number.isInteger(v) && v >= 0 ? v : 0; for (const k of ["best", "matches", "wins", "outs", "rally", "streak", "glow", "path"]) now[k] = count(now[k]); now.path = Math.min(LAST, now.path);
     now.day = { id: typeof now.day.id === "string" ? now.day.id : "", tries: count(now.day.tries), place: count(now.day.place), outs: count(now.day.outs) };
     for (const k of ["tips", "did"]) now[k] = Object.fromEntries(Object.entries(now[k]).map(([n, v]) => [n, count(v)])); now.pairs = now.pairs.filter(p => typeof p === "string" && Object.hasOwn(PAIRS, p));
     now.versus = Object.fromEntries(Object.entries(now.versus).filter(([, v]) => Array.isArray(v) && v.length === 2 && v.every(n => count(n) === n)));
@@ -26,7 +27,10 @@ export function createRecord(storage) {
     read: () => ({ ...now }), rank, level: () => now.level, glows: open,
     glow: () => open()[now.glow] || GLOWS[0], wear(i) { now.glow = i; keep(); },
     sound(name) { now.sound = name; keep(); },
-    swum() { now.swum = true; keep(); },
+    // How far along the way in you are. It never goes back. Starting it forgets which
+    // moves were known, because the hands may have changed since.
+    learn(at) { if (at > now.path) { if (!now.path) now.did = {}, now.tips = {}; now.path = Math.min(LAST, at); keep(); } },
+    lefty(on) { now.lefty = on; keep(); },
     feat(id) { if (!now.feats.includes(id)) { now.feats.push(id); keep(); return GLOWS.find(g => g.at === now.feats.length) || null; } return null; },
     pair(id) { if (now.pairs.includes(id)) return false; now.pairs.push(id); keep(); return true; },
     // Each tip is said twice at most, then never again.
@@ -77,16 +81,16 @@ export function cause({ how, who }) {
   if (how === "burn") return who ? "You swam into " + who + "’s trail." : "You swam into a burning trail.";
   return who ? who + " flew into you." : "A hard hit put you out.";
 }
-export function advice({ how, seconds, outs, catches, full, rushed }) {
+export function advice({ how, seconds, outs, catches, full, rushed }, met = () => true) {
   if (how === "dark") return "Move before the dark does. The dotted ring shows the next safe water.";
   if (how === "burn") return "A comet’s trail burns for a moment. Go round it.";
-  if (how === "coral") return "Caught on a line? A dash slips it.";
+  if (how === "coral" && met("dash")) return "Caught on a line? A dash slips it.";
   if (rushed) return "You pressed " + rushed.toFixed(1) + " s before it hit. Wait until the ring turns blue.";
-  if (full) return "Your hands were full, so you could not catch it. Let go sooner, or dash.";
+  if (full) return "Your hands were full, so you could not catch it. Let go sooner.";
   if (!catches) return "Empty hands can catch. Press when the ring around you turns blue.";
-  if (seconds < 40) return "Take a gift from the nearest bloom before you pick a fight.";
-  if (!outs) return "A dash knocks a rival loose. Then you can grab them and throw them.";
-  return "Your hands are full while you hold. Throw sooner, or be ready to dash.";
+  if (seconds < 40 && met("gifts")) return "Take a gift from the nearest bloom before you pick a fight.";
+  if (!outs && met("dash")) return "A dash knocks a rival loose. Then you can grab them and throw them.";
+  return "Your hands are full while you hold. Throw sooner, and be ready to catch.";
 }
 export function nextGoal({ best, wins, feats }, { place }) {
   const goals = [12, 8, 5, 3, 2, 1], to = goals.find(g => g < (best || place));

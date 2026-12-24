@@ -14,8 +14,8 @@ export const byName = name => CAST.find(c => c.name === name) || null;
 
 // Who swims in this match, and which four of them are yours to beat: the ones
 // nearest your level, and whoever put you out last time.
-export function invite(rnd, { players, human, level, spread, grudge = null }) {
-  const pool = [...CAST]; for (let i = pool.length - 1; i > 0; i--) { const k = Math.floor(rnd() * (i + 1)); [pool[i], pool[k]] = [pool[k], pool[i]]; }
+export function invite(rnd, { players, human, level, spread, grudge = null, styles = null }) {
+  const pool = CAST.filter(c => !styles || styles.includes(c.style)); for (let i = pool.length - 1; i > 0; i--) { const k = Math.floor(rnd() * (i + 1)); [pool[i], pool[k]] = [pool[k], pool[i]]; }
   const foe = byName(grudge); if (foe) { pool.splice(pool.indexOf(foe), 1); pool.unshift(foe); }
   const seats = Array.from({ length: players }, (_, i) => i).filter(i => i !== human);
   // The one with a grudge starts somewhere near, not beside you.
