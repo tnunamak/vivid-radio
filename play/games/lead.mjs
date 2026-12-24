@@ -27,12 +27,12 @@ export const PIECES = {
   mirror: { name: "Mirror", tint: "#a8d8ff", line: "Repeats the last piece. Pour in: half the pot stays.", late: true },
 };
 const LAWS = {
-  twice: "Only three pours.",
+  twice: "Only four pours.",
   low: "The jar is cut low. Easy to fly out.",
   dregs: "A pour under a quarter of the goal is lost.",
-  short: "Only 40 strikes.",
+  short: "Only 70 strikes.",
 };
-export const GOALS = [1000, 1200, 1600, 2200, 3000, 4500, 6500, 9000, 13000, 19000, 28000, 42000];
+export const GOALS = [1000, 2000, 3500, 6000, 9000, 14000, 20000, 30000, 45000, 65000, 90000, 130000];
 const BOSS = n => n % 3 === 0;
 const rimOf = s => s.law === "low" || s.level >= 1 && s.jar % 2 === 0 ? CUT : TOP;
 
@@ -132,8 +132,8 @@ function serve(s) {
 }
 const spill = s => { s.pot = s.chips = s.streak = 0; s.lit = lanterns(s.pegs); s.mult = 1 + s.carry + 2 * s.lit.filter(Boolean).length; s.shine = 1; s.boost = false; s.last = -1; s.rate = 1; for (const p of s.pegs) if (p) p.paid = 0; };
 // The first jar is for learning the two faces: it never runs out of pours.
-const allow = (s, law) => s.jar === 1 ? 99 : law === "twice" ? 3 : s.level >= 5 ? 5 : 6;
-const patience = (s, law) => law === "short" ? 40 : s.level >= 4 ? 52 : 64;
+const allow = (s, law) => s.jar === 1 ? 99 : law === "twice" ? 4 : s.level >= 5 ? 6 : 8;
+const patience = (s, law) => law === "short" ? 70 : s.level >= 4 ? 90 : 110;
 const goalOf = (s, n) => GOALS[n - 1];
 
 function startJar(s, n) {
@@ -336,7 +336,7 @@ function hand(wish) {
 // the multiplier climbs, and what the pours can make of it. It sees no future.
 const OFTEN = [1, 1, 1.1, .7, .7, 1, 1.1, 1.1];
 export function weigh(pegs, law, level = 0) {
-  const pours = law === "twice" ? 3 : level >= 5 ? 5 : 6, strikes = law === "short" ? 40 : level >= 4 ? 52 : 64;
+  const pours = law === "twice" ? 4 : level >= 5 ? 6 : 8, strikes = law === "short" ? 70 : level >= 4 ? 90 : 110;
   const stood = pegs.map((p, i) => p ? i : -1).filter(i => i >= 0), all = stood.reduce((a, i) => a + OFTEN[i], 0);
   if (!stood.length) return 0;
   const L = Math.max(1, Math.round(strikes * .8 / pours)), r = random(11);
@@ -399,7 +399,7 @@ export default {
   id: "lead", taught: true, name: "Rubber or Lead", how: "Let go: it bounces up gold. Hold: lead, and pour it in.", tip: "Hold in mid air to steer it, then let go before it lands. That costs nothing.", tint: "#4a1410",
   music: { root: -5, bpm: 96 }, bloom: .22, cover: .72, crop: 150, demo: 1, unseen: ["sq", "trail", "hits", "turnAt", "broke", "shatter", "k", "aim"],
   tune: { gravity: [700, 500, 1300], sink: [2200, 600, 3200], liven: [1.1, 1.03, 1.25], deaden: [.6, .35, .8] },
-  ladder: ["Every second jar is cut low.", "Only two cards to choose from.", "Every jar has a law.", "52 strikes instead of 64.", "Five pours instead of six.", "No moving a piece."],
+  ladder: ["Every second jar is cut low.", "Only two cards to choose from.", "Every jar has a law.", "90 strikes instead of 110.", "Six pours instead of eight.", "No moving a piece."],
   begin(s) {
     Object.assign(s, { jar: 0, law: "", next: { law: "" }, goal: 0, got: 0, pot: 0, chips: 0, mult: 1, shine: 1, lit: Array(8).fill(false), carry: 0, boost: false, last: -1, streak: 0, pours: 0, strikes: 0, hitsMax: 64, pegs: Array(8).fill(null), says: {}, rim: TOP, heavy: false, spent: false, turnAt: -9, doom: false, grace: true, broke: -9, shatter: -9, banks: 0, biggest: 0, rerolls: 0, hits: [], meter: 1, hearts: 3, most: 3, heat: .2, done: 0, placing: null, aim: -1 });
     s.pegs = SOCKETS.map(() => stand("bumper"));
@@ -610,8 +610,8 @@ function board(g, s) {
   g.font = "900 34px ui-rounded, system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "middle"; g.fillStyle = full ? "#fff6c0" : "#ffd45e"; g.fillText(fmt(s.got), 34, 134);
   const w = g.measureText(fmt(s.got)).width; text(g, "/ " + fmt(s.goal), 40 + w, 137, 18, "#ffffffb0", "left", 800);
   const most = allow(s, s.law);
-  if (most < 9) text(g, "pours", 250, 108, 13, "#b9d4ff", "center", 700);
-  if (most < 9) for (let i = 0; i < most; i++) drop(g, 250 + (i - (most - 1) / 2) * 17, 136, i < s.pours ? "#b9d4ff" : "#ffffff20");
+  if (most < 9) text(g, "pours", 268, 108, 13, "#b9d4ff", "center", 700);
+  if (most < 9) for (let i = 0; i < most; i++) drop(g, 268 + (i - (most - 1) / 2) * 12, 136, i < s.pours ? "#b9d4ff" : "#ffffff20");
   text(g, "strikes", 366, 108, 13, "#ffb59a", "right", 700);
   text(g, s.strikes, 366, 134, 30, s.strikes <= 6 ? "#ff6a50" : "#fff", "right", 900);
   if (s.law) { box(g, 60, 154, 280, 22, 11, "#ff5a3a30"); text(g, LAWS[s.law], 200, 166, 13, "#ffd9cc", "center", 800); }
