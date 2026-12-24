@@ -189,6 +189,7 @@ export function beat(b, c) {
     else if (b.lv > 1 && q.age >= 5) { q.gone = true; out.ev.push({ kind: "fade", x: q.x, y: q.y }); }
   }
   next.th = th.filter(q => !q.gone);
+  if (next.folds === b.most - 1) { out.gathered = gather(next.th); out.ev.push({ kind: "gather" }); }
   // The k-th catch of a fold counts k times over.
   const m = out.meals.length, first = has(b, "chorus") ? 1 : 0;
   out.meals.forEach((q, i) => { q.k = i + 1 + first; q.pay = q.v * q.k; });
@@ -201,7 +202,7 @@ export function beat(b, c) {
   return out;
 }
 export const cleared = b => b.got >= b.goal && !b.queen;
-export const boardOf = s => ({ rich: 10 * (s.stage + 1), th: s.th, coming: s.coming, pieces: s.pieces, law: s.law, lv: s.level, folds: s.folds, last: s.last, heron: s.heron, got: s.got, goal: s.goal, queen: s.queen, calm: s.calm });
+export const boardOf = s => ({ most: s.most, rich: 10 * (s.stage + 1), th: s.th, coming: s.coming, pieces: s.pieces, law: s.law, lv: s.level, folds: s.folds, last: s.last, heron: s.heron, got: s.got, goal: s.goal, queen: s.queen, calm: s.calm });
 
 /* Laying out a pond, and what arrives next. Chance is always drawn before it is faced. */
 
@@ -258,6 +259,20 @@ export function layout(s, stage) {
 export const nextLaw = (s, stage) => s.laws[stage] || (s.level > 3 ? "heron" : "");
 const goalOf = (s, stage) => 10 * (stage + 1) * Math.round(STAGES[stage].goal * (LAWS[s.laws[stage]]?.ease ?? 1));
 
+// Dawn does not come quietly: before the last fold the fireflies that are left draw together, each
+// to within a short hop of the next, so one good leap can still run through all of them.
+export function gather(th, gap = 56) {
+  const left = th.filter(q => q.k === "light").sort((a, b) => a.y - b.y || a.x - b.x), was = left.map(q => ({ id: q.id, x: q.x, y: q.y }));
+  let from = left.shift();
+  while (from && left.length) {
+    left.sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y));
+    const q = left.shift(), d = Math.hypot(q.x - from.x, q.y - from.y);
+    if (d > gap) { q.x = tenth(from.x + (q.x - from.x) * gap / d); q.y = tenth(from.y + (q.y - from.y) * gap / d); }
+    from = q;
+  }
+  return was;
+}
+
 // The fold is made. What was previewed is what happens.
 export function make(s, c) {
   const out = beat(boardOf(s), c), b = out.b;
@@ -278,7 +293,7 @@ export function make(s, c) {
   if (out.meals.length) s.caught = true;
   if (out.meals.length > s.longest) s.longest = out.meals.length;
   s.tongues = out.meals.filter(m => m.fx != null).map(m => ({ x: m.x, y: m.y, tx: m.fx, ty: m.fy, t: s.t }));
-  s.went = out.steps; s.words = out.meals.length > 1 ? out.meals.length : 0;
+  s.went = [...out.steps, ...(out.gathered ?? [])]; s.words = out.meals.length > 1 ? out.meals.length : 0;
   s.slap = c; s.phase = "beat"; s.pt = 0; s.turns++; s.slapAt = s.t;
   if (out.stung && !b.th.some(q => q.k === "frog")) s.lost = out.ev.some(e => e.kind === "taken" && e.what === "frog") ? "The heron took your last frog." : "A wasp stung your last frog.";
 }
@@ -451,7 +466,7 @@ export function ponder(board, deep = 2, { wide = 6, fan = 8, then = 4 } = {}) {
   }
   return best?.first ?? null;
 }
-export const boardFor = s => ({ ...boardOf(s), most: s.most });
+export const boardFor = s => boardOf(s);
 
 // What a knowing player would take: rehearse the coming pond, with each set of pieces, on a few
 // made-up layouts. It knows the rules well and never sees the real pond.
@@ -603,7 +618,7 @@ function status(g, s) {
   const left = s.most - s.folds - (s.phase === "flap" ? 1 : 0);
   // Dawn creeps up the right hand side: one mark a fold.
   for (let i = 0; i < s.most; i++) { const px = 242 + i * Math.min(15, 146 / s.most); disc(g, px + 4, y + 8, 4.5, i < left ? "#b7c6ff" : "#2a3358"); }
-  words(g, left === 1 ? "last fold!" : left + " folds to dawn", 314, y + 24, 14, left <= 2 ? "#ff9aa5" : "#b7c6ff", 800);
+  words(g, left === 1 ? "last fold!" : left === 2 ? "next they gather" : left + " folds to dawn", 314, y + 24, 14, left <= 2 ? "#ff9aa5" : "#b7c6ff", 800);
 }
 function held(g, s) {
   s.pieces.forEach((id, i) => { const x = 30 + i * 30, y = B - 18; g.globalAlpha = .6; disc(g, x, y, 16, "#08142acc"); ring(g, x, y, 16, card(id).tint, 1.5); g.save(); drawCard(g, card(id), x, y, 9, s); g.restore(); g.globalAlpha = 1; });
@@ -864,6 +879,7 @@ const FX = {
   grow(k, e) { k.sound("note", 9, .14, .3); splashes(k, e, "#9ff5e8", 8); },
   fade(k, e) { k.sound("drop", -8, .14); splashes(k, e, "#5a6a90", 8); },
   arrive(k, e) { k.sound(e.what === "wasp" ? "tick" : "pluck", e.what === "wasp" ? .12 : 11, .08); k.ring(e.x, e.y, 34, e.what === "wasp" ? "#ff6a7a" : "#eaff90", 2, .4); },
+  gather(k) { k.sound("chord", [12, 16, 19, 24], .12, .09); k.say(200, 330, "The fireflies gather!", "#eaff90", 28); k.buzz(20, 30, 20); },
   carp(k, e) { k.sound("chord", [0, 4, 7, 12, 16, 19], .1, .05); k.sound("thud", 1); k.sound("swish", 1); k.shake(12); k.flash("#ffd080", .18); splashes(k, e, "#bffaf0", 30); k.say(200, 330, "THE CARP!", "#ffe9b0", 44); k.buzz(40, 30, 60); },
   cleared(k, e) { k.sound("chord", [5, 9, 12, 16, 19], .13, .1); k.flash("#fff2c0", .16); for (let i = 0; i < 4; i++) k.burst(70 + i * 87, 500, "#eaff90", { n: 14, speed: 240, size: 5, dir: -Math.PI / 2, wide: 1.4, pull: 300, life: 1.2 }); k.buzz(30, 40, 60); },
   pond(k) { k.sound("swish", .5); k.sound("chord", [7, 11], .08, .09); },
