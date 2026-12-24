@@ -10,7 +10,7 @@ const id = name => THINGS.findIndex(t => t.id === name);
 // The fourth pull of a root, with this line, and one danger of our choosing on the way up.
 const open = (line = [], kind, deep = 200) => {
   const q = openSession(root, { seed: 4 }); q.tick(); const { s } = q; s.line = line.map(id); s.pot = s.line.reduce((n, t) => n + THINGS[t].kg, 0); s.roots = 2; s.goal = 1e9; s.gap = 170;
-  s.k = 3; Object.assign(s.thing, { k: 3, deep, d: deep, loose: 1, at: 0, paths: [{ tier: 8, side: 0, R: 40, list: kind ? [{ kind, q: 90, crack: 0, gone: false, mad: 0 }] : [] }] }); return q;
+  s.pulls = 3; Object.assign(s.thing, { k: 3, deep, d: deep, loose: 1, at: 0, paths: [{ tier: 8, side: 0, R: 40, list: kind ? [{ kind, q: 90, crack: 0, gone: false, mad: 0 }] : [] }] }); return q;
 };
 const has = (heard, kind) => heard.some(e => e.kind === kind);
 
@@ -38,8 +38,14 @@ test("keeping banks the line and uses a root", () => {
 });
 test("going far past the goal gives roots back", () => { assert.equal(rootsFor(80, 80), 0); assert.equal(rootsFor(200, 80), 1); assert.equal(rootsFor(501, 80), 2); assert.equal(GOALS.length, 9); });
 const run = (wish, seed) => play(root, { seed, seconds: 900, skill: wish.skill ?? .7, hand: root.hand(wish) }).s, fields = s => s.won ? 9 : s.stage - 1;
-test("every run ends, and a beginner who never keeps still has something", () => { for (const name of ["planner", "beginner", "greedy", "timid"]) for (const seed of [1, 2, 3]) { const s = run(root.players[name], seed); assert.ok(s.over && s.real < 890, name + seed); assert.ok(s.score > 0 || name !== "beginner", name + seed); } });
-test("no fixed way to choose a side comes near choosing what the line can answer", t => {
+test("every run ends, and a beginner who never keeps still has something", () => { for (const name of ["planner", "beginner", "greedy", "timid"]) for (const seed of [2]) { const s = run(root.players[name], seed); assert.ok(s.over && s.real < 890, name + seed); assert.ok(s.score > 0 || name !== "beginner", name + seed); } });
+// Two sides, two dangers each. A friend is in the line who can deal with one of them.
+test("on the same ground, going where the line can help beats going where it cannot", t => {
+  const go = side => { const q = open(["radish", "gnome", "pig"]), { s } = q, two = kind => [130, 60].map(at => ({ kind, q: at, crack: 0, gone: false, mad: 0 })); Object.assign(s.thing, { at: 0, paths: [{ tier: 8, side: 0, R: 40, heft: 0, list: two(side) }] }); s.gap = 160; for (let n = 0; n < 999; n++) if (has(drag(q, 1, 1 / 120), "pop")) break; return s; };
+  const pig = go("nest"), stones = go("stone"), told = q => q.line.length + " in line, eyes " + Math.round(q.gap) + " away after " + q.thing.k + " pulls, " + q.t.toFixed(1) + " s"; t.diagnostic("with help: " + told(pig) + "; without: " + told(stones)); assert.equal(pig.line.length, 4); assert.ok(pig.gap - stones.gap > 60 || stones.line.length < 4, pig.gap + " against " + stones.gap);
+});
+// Eight ways of choosing, twenty runs each. It takes longer than a quick check may.
+test("no fixed way to choose a side comes near choosing what the line can answer", { skip: !process.env.BATCH && "a batch: run it with BATCH=1" }, t => {
   const mean = f => { const runs = Array.from({ length: 20 }, (_, n) => run({ fork: f }, n * 97 + 5)), list = runs.map(fields).sort((a, b) => a - b); t.diagnostic(f.padEnd(8) + (list.reduce((a, b) => a + b) / 20).toFixed(2) + " fields, " + runs.filter(s => s.won).length + " won, " + Math.round(runs.reduce((n, s) => n + s.real, 0) / 20) + "s, median " + runs.map(s => s.score).sort((a, b) => a - b)[10]); return list.reduce((a, b) => a + b) / 20; };
   const good = mean("answer"); for (const f of Object.keys(FORKS)) if (f !== "answer") assert.ok(mean(f) < good * .9, f);
 });

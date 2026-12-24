@@ -9,8 +9,6 @@ import { box, disc, eyes, glow, line, ring, text } from "../kit/ink.mjs";
 
 const SOIL = 300, HOLE = 150, REACH = 105, STAGES = 9, BAND = 26, GRIP = .15;
 export const FAR = 170, LONG = 6, BREAK = 150, QUIET = 62;
-// A job well done frightens what is climbing, and the whole line takes heart.
-export const CHEER = 40;
 const KEEP = { x: 12, y: 672, w: 124, h: 76 };
 // What is down there, smallest first, and the one thing each can do for the line.
 export const THINGS = [["radish", 10, "pull"], ["boot", 20, "stone"], ["turnip", 50, "pull"], ["gnome", 120, "eyes"], ["chest", 300, "stone"], ["pig", 750, "nest"], ["piano", 1800, "pull"], ["cow", 4200, "nest"], ["carriage", 10000, "stone"], ["cottage", 24000, "eyes"], ["mammoth", 60000, "pull"], ["hippo", 150000, "nest"], ["ship", 360000, "stone"], ["church", 900000, "eyes"], ["whale", 2200000, "nest"], ["castle", 5500000, "pull"], ["dragon", 13000000, "nest"], ["volcano", 32000000, "stone"], ["moon", 80000000, "eyes"]].map(([id, kg, job]) => ({ id, kg, job }));
@@ -26,10 +24,10 @@ const top = s => s.line.length ? THINGS[s.line.at(-1)].id : "";
 
 // How hard the line pulls. The ones with nothing better to do are the strong ones.
 export const power = s => s.line.reduce((n, tier) => n + (THINGS[tier].job === "pull" ? 3 : 1), 0);
-export const speedOf = (s, p = s.thing.paths[s.thing.at]) => s.thing.end ? 44 + power(s) * 7 : Math.min(250, 122 - s.thing.k * 5 + power(s) * 8 - (p?.heft ?? 0) * 13);
+export const speedOf = (s, p = s.thing.paths[s.thing.at]) => s.thing.end ? 44 + power(s) * 7 : Math.min(250, 122 - s.thing.k * 5 + power(s) * s.k.heave - (p?.heft ?? 0) * 13);
 export const strong = (s, p) => speedOf(s, p) * .96 >= BREAK;
 export const holdOf = (s, p = s.thing.paths[s.thing.at]) => (.2 + s.thing.k * .07 + (p?.heft ?? 0) * .12) / (1 + power(s) * .05);
-export const climb = s => (14 + s.thing.k * 4 + s.stage * 2.9) * (s.level >= 3 ? 1.2 : 1);
+export const climb = s => (14 + s.thing.k * 4 + s.stage * 2.9) * s.k.climb * (s.level >= 3 ? 1.2 : 1);
 // Who in the line can still do this job. After it they are tired, but they go on pulling.
 export const answer = (s, job, but = []) => s.line.findIndex(tier => THINGS[tier].job === job && !s.tired.includes(tier) && !but.includes(tier));
 // The other gardener pulls too: a breath, a warning, a heave.
@@ -37,7 +35,7 @@ export const heave = T => { const c = T.age % 2.7; return !T.end ? 0 : c > 2 ? 2
 
 // ---- What lies under the lawn ----
 function bury(s) {
-  const k = s.k, n = s.stage, end = n === STAGES && k === LONG - 1, deep = Math.min(205, 80 + k * 42);
+  const k = s.pulls, n = s.stage, end = n === STAGES && k === LONG - 1, deep = Math.min(205, 80 + k * 42);
   s.v = 0; s.anchor = true; s.stuck = false;
   if (end) { s.thing = { k, deep: 230, d: 230, at: 0, end, loose: 1, age: 0, pulls: 0, hurt: 0, paths: [{ tier: LAST, side: 0, R: 62, list: [], heft: 0 }] }; return; }
   const from = FIRST[n - 1] + k, near = [from, from + 1, from + 2, from - 1, from - 2, from - 3].filter(t => t >= 0 && t <= LAST && !s.line.includes(t));
@@ -51,9 +49,9 @@ function bury(s) {
   if (n === 1 && !k && !s.roots) { paths.length = 1; paths[0].side = 0; }
   s.thing = { k, deep, d: deep, at: paths.length > 1 ? -1 : 0, end: false, loose: 0, age: 0, pulls: 0, hurt: 0, paths };
 }
-function root(s) { s.line = []; s.tired = []; s.pot = 0; s.shown = 0; s.k = 0; s.gap = FAR; s.slack = 0; s.home = 0; s.load = 0; s.popAt = -9; bury(s); s.roots++; s.emit("root", {}); }
+function root(s) { s.line = []; s.tired = []; s.pot = 0; s.shown = 0; s.pulls = 0; s.gap = FAR; s.slack = 0; s.home = 0; s.load = 0; s.popAt = -9; bury(s); s.roots++; s.emit("root", {}); }
 function field(s, n) {
-  s.stage = n; s.goal = GOALS[n - 1]; s.got = 0; if (n > 1) s.hearts = Math.min(s.most, s.hearts + 1);
+  s.stage = n; s.goal = Math.round(GOALS[n - 1] * s.k.price); s.got = 0; if (n > 1) s.hearts = Math.min(s.most, s.hearts + 1);
   s.note = "field " + n + " of " + STAGES; s.done = 0; root(s); s.wait = n > 1 ? .3 : 0; banner(s, n === STAGES ? "The last field" : "Field " + n, "#d8ffd0", 34); s.emit("field", { n });
 }
 
@@ -85,15 +83,15 @@ function help(s, job, y) {
   const i = answer(s, job); if (i < 0) return false;
   const tier = s.line[i]; s.tired.push(tier); s.did = { tier, job, i, y, at: s.t, side: s.thing.paths[s.thing.at]?.side ?? 0 }; s.helped++;
   for (const f of s.thing.paths[s.thing.at]?.list ?? []) if (f.kind === job) f.gone = true;
-  s.gap = Math.min(FAR, s.gap + CHEER); s.emit("help", { tier, job, y }); return true;
+  s.gap = Math.min(FAR, s.gap + s.k.cheer); s.emit("help", { tier, job, y }); return true;
 }
 function pop(s) {
   const T = s.thing, p = T.paths[T.at], kg = THINGS[p.tier].kg;
   if (T.end) { s.popAt = s.t; s.score += Math.max(s.pot, 1000) * 2; s.emit("pop", { R: 80, k: 9, tier: LAST }); s.win("You pulled up the gardener from the other side of the world."); return; }
-  const near = s.gap < 26, was = strong(s); s.shown = s.pot; s.pot += kg; s.line.push(p.tier); s.k++; s.popAt = s.t; s.deepest = Math.max(s.deepest, p.tier); s.stop = T.k > 3 ? .1 : .06; s.gap = Math.min(FAR, s.gap + 50);
+  const near = s.gap < 26, was = strong(s); s.shown = s.pot; s.pot += kg; s.line.push(p.tier); s.pulls++; s.popAt = s.t; s.deepest = Math.max(s.deepest, p.tier); s.stop = T.k > 3 ? .1 : .06; s.gap = Math.min(FAR, s.gap + 50);
   banner(s, near ? "JUST IN TIME" : an(THINGS[p.tier].id) + "!", near ? "#9fffe0" : "#ffffff", 30); const job = THINGS[p.tier].job; if (!s.met.includes(job)) { s.met.push(job); s.big.sub = TELLS[job]; } s.emit("pop", { R: p.R, k: T.k, tier: p.tier, kg, near });
   if (!was && strong(s)) s.emit("strong", {});
-  if (s.k >= LONG && s.stage < STAGES) { s.pot = Math.round(s.pot * 1.5); banner(s, "THE WHOLE ROOT!", "#ffe68a", 38); s.emit("whole", {}); s.home = .7; } else if (s.stage === 1 && s.pot + s.got >= s.goal) s.home = .55;
+  if (s.pulls >= LONG && s.stage < STAGES) { s.pot = Math.round(s.pot * 1.5); banner(s, "THE WHOLE ROOT!", "#ffe68a", 38); s.emit("whole", {}); s.home = .7; } else if (s.stage === 1 && s.pot + s.got >= s.goal) s.home = .55;
   bury(s); s.slack = .3;
 }
 function haul(s, i, dt) {
@@ -140,7 +138,7 @@ const onKeep = (s, i) => s.pot > 0 && s.goal > 0 && s.home <= 0 && i.x >= KEEP.x
 // who would be spent or lost.
 export function weigh(s, p, blind = false) {
   const V = speedOf(s, p), c = climb(s), line = s.line, gone = [], scale = THINGS[Math.min(...s.thing.paths.map(q => q.tier))].kg; let time = .75 + holdOf(s, p) + s.thing.deep / V, risk = 0, spent = 0, open = 0, extra = 0;
-  const use = job => { const i = blind ? -1 : answer(s, job, gone); if (i < 0) return false; gone.push(line[i]); spent += THINGS[line[i]].kg; extra -= CHEER; return true; };
+  const use = job => { const i = blind ? -1 : answer(s, job, gone); if (i < 0) return false; gone.push(line[i]); spent += THINGS[line[i]].kg; extra -= s.k.cheer; return true; };
   const kind = p.list[0]?.kind, count = p.list.length;
   if (kind && !(kind === "stone" && strong(s, p)) && !use(kind)) { open = count; time += (kind === "stone" ? 1.4 : kind === "nest" ? .8 : 0) * count; if (kind === "nest") risk = .12 * count; if (kind === "eyes") extra += 60 * count; }
   const left = Math.min(FAR + 60, s.gap - time * c - extra), rear = (line.length ? THINGS[line.at(-1)].kg : s.goal * .4) / scale, W = weigh.w ?? [.05, 1.6, 1.9, .1, .3];
@@ -183,9 +181,11 @@ const players = {
 export default {
   id: "root", name: "Whole Root", how: "Lean to one side and pull. What comes up helps you.", tip: "Look at who is in your line, then go where they can help.", tint: "#123528",
   music: { root: -5, bpm: 92 }, bloom: .4, cover: .6, crop: 92, demo: .7, taught: true, unseen: ["big", "gone", "popAt", "gotAt", "creak", "ax", "ay", "did", "fell", "anchor"],
+  // cheer: how far a job well done throws the eyes back. heave: what one more in the line adds.
+  tune: { cheer: [40, 20, 90], climb: [1, .7, 1.6], heave: [8, 4, 12], price: [1, .4, 4] },
   ladder: ["There is more in the way.", "Wasps wake sooner.", "The eyes climb faster.", "You start with two roots, not three.", "Every mistake costs two from the line."],
   begin(s) {
-    Object.assign(s, { stage: 0, goal: 0, got: 0, pot: 0, shown: 0, best: 0, deepest: 0, line: [], k: 0, P: 0, v: 0, gap: FAR, slack: 0, wait: 0, home: 0, done: 0, stuck: false, thing: null, popAt: -9, gotAt: -9, creak: 0, load: 0, big: null, gone: null, did: null, fell: null, ax: 0, ay: 0, lean: 1, anchor: false, tug: false, eased: false, farm: [], touch: false, onKeep: false, roots: 0, kept: 0, fallen: 0, helped: 0, tired: [], met: [], hearts: s.level >= 4 ? 2 : 3, most: 6, heat: .2 });
+    Object.assign(s, { stage: 0, goal: 0, got: 0, pot: 0, shown: 0, best: 0, deepest: 0, line: [], pulls: 0, P: 0, v: 0, gap: FAR, slack: 0, wait: 0, home: 0, done: 0, stuck: false, thing: null, popAt: -9, gotAt: -9, creak: 0, load: 0, big: null, gone: null, did: null, fell: null, ax: 0, ay: 0, lean: 1, anchor: false, tug: false, eased: false, farm: [], touch: false, onKeep: false, roots: 0, kept: 0, fallen: 0, helped: 0, tired: [], met: [], hearts: s.level >= 4 ? 2 : 3, most: 6, heat: .2 });
     field(s, 1); s.big = null;
   },
   step(s, i, dt) {
