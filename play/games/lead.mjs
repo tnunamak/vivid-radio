@@ -190,7 +190,7 @@ function pour(s, h) {
 }
 function filled(s) {
   s.score += 100;
-  if (s.pours >= 2 && s.jar > 1) { s.rerolls++; banner(s, "foot", s.pours + " pours to spare: a redraw", "#cfe0ff", 19); s.emit("spare", { n: s.pours }); }
+  if (s.pours >= 2 && s.jar > 1 && s.jar < JARS) { s.rerolls++; banner(s, "foot", s.pours + " pours to spare: a redraw", "#cfe0ff", 19); s.emit("spare", { n: s.pours }); }
   if (BOSS(s.jar) && s.hearts < s.most) { s.hearts++; banner(s, "under", "one more ball", "#ff8fa3", 24); s.emit("heal"); }
   banner(s, "top", s.jar === JARS ? "ALL TWELVE!" : "FULL!", "#ffe27a", 48); s.emit("filled", { n: s.jar });
   if (s.jar === JARS) { s.score += 500; s.win("You filled all twelve jars."); return; }
@@ -532,11 +532,11 @@ function piece(g, id, x, y, r, m, { rung = 0, count = null, spent = false, lit =
   shape(r + 3); g.fillStyle = "#07040ac0"; g.fill();
   // A plain bumper is a sweet with nothing on it: unlit red, lit gold, the whole table to fill.
   const plain = id === "bumper";
-  let fill = m > .5 ? "#2b364c" : DARK[id];
+  let fill = m > .5 ? (plain ? (lit ? "#9a6a18" : "#6a2740") : "#2b364c") : DARK[id];
   if (plain && m < .5) { fill = g.createRadialGradient(-r * .4, -r * .5, 1, 0, 0, r * 1.1); const [a, b, c] = lit ? ["#fff2c0", "#e88a14", "#7a3004"] : ["#ffc0b8", "#c0304c", "#4a0c24"]; fill.addColorStop(0, a); fill.addColorStop(.45, b); fill.addColorStop(1, c); }
-  shape(r); g.fillStyle = fill; g.fill(); g.strokeStyle = lit ? "#ffe27a" : plain ? "#ffffff50" : info.tint; g.lineWidth = (lit ? 3.5 : 2.5) + rung * 2; g.stroke();
+  shape(r); g.fillStyle = fill; g.fill(); g.strokeStyle = lit ? "#ffe27a" : plain ? (m < .5 ? "#ffffff50" : "#e0788e") : info.tint; g.lineWidth = (lit ? 3.5 : 2.5) + rung * 2; g.stroke();
   if (m < .5) { g.beginPath(); g.ellipse(-r * .3, -r * .55, r * .3, r * .14, -.5, 0, TAU); g.fillStyle = "#ffffff55"; g.fill(); }
-  g.save(); g.scale(1 + rung * .18, 1 + rung * .18); if (spent) g.globalAlpha *= .3; if (!plain) sign(g, id, r * .92, info.tint); g.restore();
+  g.save(); g.scale(1 + rung * .18, 1 + rung * .18); if (spent) g.globalAlpha *= .3; if (!plain) sign(g, id, r * .92, info.tint); else if (m >= .5 && !lit) disc(g, 0, 0, r * .28, "#e0788e"); g.restore();
   if (lit) { if (plain) star(g, r * .55, "#fff8dc"); else { g.save(); g.translate(r * .72, -r * .72); star(g, 11, "#0b0710"); star(g, 8.5, "#ffe27a"); g.restore(); } }
   if (count != null) { disc(g, r * .72, r * .7, 11, "#0b0710"); ring(g, r * .72, r * .7, 11, info.tint, 1.5); text(g, count, r * .72, r * .72, 13, "#fff"); }
   g.restore();
