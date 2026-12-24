@@ -71,8 +71,8 @@ function handTo(s, q, from, steps = 1) {
   if (has(s, "spark")) s.dark = s.dark.map(v => Math.min(v, .25));
   const p = q ? path(q, s.at) : s; s.emit("pass", { x: p.x, y: p.y, n: s.passes, hue: q ? q.hue : -1, mine: !q || !!from.you });
 }
-function ringLight(s, list, k, mine, worth = 1) {
-  const one = j => { s.base += (1 + s.passes) * worth; s.dark[j] = DARK; s.emit("light", { ...list[j], n: 3 + Math.round((740 - list[j].y) / 62) + (j % 2), mine }); }; one(k);
+function ringLight(s, list, k, mine, by = 1) {
+  const one = j => { s.base += (1 + s.passes) * by; s.dark[j] = DARK; s.emit("light", { ...list[j], n: 3 + Math.round((740 - list[j].y) / 62) + (j % 2), mine }); }; one(k);
   if (!has(s, "bloom")) return;
   let next = -1, near = 220; for (let j = 0; j < list.length; j++) if (!s.dark[j]) { const d = dist(list[j], list[k]); if (d < near) { near = d; next = j; } } if (next >= 0) one(next);
 }
@@ -166,8 +166,9 @@ export default {
     // A heart that comes up under you is not a dive. You have to have been outside it.
     const h = heartOf(s), off = dist(you, h); if (off > HEART + 26) s.clear = true;
     if (s.who === -1 && s.base && s.clear && open(s) && off < HEART) { dive(s); return; }
+    // Out of time, the flame goes in by itself at half its worth: diving a moment sooner is always better.
     s.time -= dt; s.meter = Math.max(0, s.time / s.limit);
-    if (s.time <= 0) { s.time = 0; if (s.base) { s.who = -1; dive(s); } else s.end("It got away with " + fmt(s.left) + " of " + fmt(s.full) + " left."); }
+    if (s.time <= 0) { s.time = 0; if (s.base) { s.who = -1; s.base = Math.ceil(s.base / 2); s.emit("late", { x: s.x, y: s.y }); dive(s); } else s.end("It got away with " + fmt(s.left) + " of " + fmt(s.full) + " left."); }
   },
   chosen(s, id) {
     if (id === "skip") { if (s.hearts < s.most) s.hearts++; } else { if (s.charms.length >= SLOTS) s.charms.shift(); s.charms.push(id); }
@@ -220,7 +221,7 @@ export default {
     graze(k, e) { k.say(e.x, e.y - 60, "Close!", "#ffb0c4", 26); k.sound("chord", [e.n + 3, e.n + 5], .09, .03); k.burst(e.x, e.y, "#ff7f9e", { n: 24, speed: 280 }); },
     split(k, e) { k.sound("chord", [e.n, e.n + 2], .07, .03); k.ring(e.x, e.y, 80, HUES[e.hue], 5, .4); }, leave(k, e) { k.burst(e.x, e.y, HUES[e.hue], { n: 8, speed: 120 }); },
     crash(k, e) { k.sound("bad"); k.shake(16); k.flash("#ff4365", .4); k.burst(e.x, e.y, "#fff", { n: 26, speed: 400, size: 7 }); k.burst(e.x, e.y, HUES[e.hue], { n: 22, speed: 300 }); if (e.lost) k.say(200, 585, "\u2212" + fmt(e.lost), "#ff9db0", 50); k.buzz(90); },
-    offer(k) { k.sound("swish", .5); }, chosen(k) { k.sound("snap", .8); k.buzz(12); }, dive(k) { k.sound("swish", 1); }, heal(k, e) { k.sound("chord", [9, 12, 14], .08, .05); k.say(e.x, e.y + 110, "Twice over: a heart", "#ffb3bf", 25); },
+    late(k) { k.sound("bad"); k.say(200, 585, "Too late. Half as strong.", "#ffd0d8", 25); }, offer(k) { k.sound("swish", .5); }, chosen(k) { k.sound("snap", .8); k.buzz(12); }, dive(k) { k.sound("swish", 1); }, heal(k, e) { k.sound("chord", [9, 12, 14], .08, .05); k.say(e.x, e.y + 110, "Twice over: a heart", "#ffb3bf", 25); },
     blow(k, e) { const f = e.n / e.of; k.sound("thud", .35 + f * .65); k.sound("note", 3 + e.n, .22); k.shake(4 + f * 11); k.ring(e.x, e.y, 90 + e.n * 34, HUES[e.n % HUES.length], 9, .5); k.burst(e.x, e.y, HUES[e.n % HUES.length], { n: 14, speed: 420, size: 7 }); k.buzz(10 + e.n * 3); if (e.breaks) { k.flash("#fff", .5); k.sound("snap", 1); } },
     short(k, e) { k.sound("bad"); k.ring(e.x, e.y, 120, "#fff", 4); },
     broken(k, e) { k.sound("chord", [5, 7, 9, 12, 14, 17], .12, .05); k.sound("thud", 1); k.flash("#fff", .8); k.shake(16); for (let i = 0; i < 6; i++) { k.ring(e.x, e.y, 160 + i * 90, HUES[i], 12, .5 + i * .1); k.burst(e.x, e.y, HUES[i], { n: 22, speed: 300 + i * 150, size: 9, life: .9 }); } k.buzz(60, 30, 90); },

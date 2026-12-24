@@ -36,7 +36,20 @@ test("aiming for your past selves beats swimming about after lights", () => {
   const rate = wish => { let passes = 0, t = 0; for (const seed of [5, 102, 199, 296]) { const q = play(echo, { seed, skill: .7, seconds: 120, hand: echo.hand(wish), pick: echo.pick, each: (_, heard) => { passes += heard.filter(e => e.kind === "pass" && e.mine).length; } }); t += q.s.t; } return passes / t; };
   const aimed = rate({}), blind = rate({ blind: true }); assert.ok(blind < aimed * .5, `${blind} against ${aimed}`);
 });
-test("a beast broken by the last dive as the clock runs out is a win, not a loss", () => {
-  const q = openSession(echo, { seed: 9 }); swim(q, 700); const { s } = q; s.time = .02; s.who = -1; s.base = 900; const heard = q.pass(3);
-  assert.ok(heard.some(e => e.kind === "broken")); assert.ok(heard.some(e => e.kind === "offer")); assert.equal(s.over, false); assert.equal(s.beaten, 1);
+// What a flame does to a big beast, dived by hand or left for the clock to dive.
+function blow(byHand, base = 100, left = 9000) {
+  const q = openSession(echo, { seed: 9 }); swim(q, 700); const { s } = q; s.left = s.full = left; s.who = -1; s.base = base; s.passes = 4; s.fuse = 1; s.safe = 9;
+  if (byHand) { s.time = 5; s.clear = true; s.x = s.tx = 200; s.y = s.ty = 196; } else { s.time = .001; s.x = s.tx = 200; s.y = s.ty = 640; s.dark = s.dark.map(() => 9); }
+  q.tick(); assert.ok(s.dive); assert.equal(s.dive.n, 5); const heard = q.pass(3); return { s, heard };
+}
+test("leaving the dive to the clock is worth half the same dive by hand", () => {
+  assert.equal(blow(true).s.left, 9000 - 100 * times(4)); assert.equal(blow(false).s.left, 9000 - 50 * times(4)); assert.match(blow(false).s.why, /^It got away with 8,450 of 9,000 left/);
+});
+test("a beast broken as the clock runs out is a win, even to the exact point", () => {
+  for (const left of [1, 40, 50 * times(4)]) { const { s, heard } = blow(false, 100, left); assert.equal(s.left, 0); assert.ok(heard.some(e => e.kind === "offer")); assert.equal(s.over, false); assert.equal(s.beaten, 1); }
+  const { s } = blow(false, 100, 50 * times(4) + 1); assert.equal(s.over, true); assert.match(s.why, /with 1 of/);
+});
+test("a player who never dives gets at least a tenth less far", () => {
+  const far = wish => { let sum = 0; for (const seed of [5, 102, 199]) sum += play(echo, { seed, skill: .7, seconds: 240, hand: echo.hand(wish), pick: echo.pick }).s.beaten; return sum; };
+  const active = far({}), waits = far({ waits: true }); assert.ok(waits <= active * .9, `${waits} against ${active}`);
 });
