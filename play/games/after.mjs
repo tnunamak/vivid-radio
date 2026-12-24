@@ -72,14 +72,15 @@ function next(s) {
 function send(s) {
   const w = ++s.waves, n0 = CROWD[s.street - 1] + (w > 3 ? 1 : 0), n = Math.round(n0 * (s.law === "rush" ? 1.7 : s.law === "narrow" ? .6 : 1)); s.sent[w] = { n: 0, down: 0, struck: false };
   if (s.street === 1 && w === 1) {
-    // The first people you meet: one who watches, between two who do not.
-    person(s, "walker", 200, 420, w); for (const x of [128, 272]) person(s, "phone", x, 424, w); for (const x of [66, 334]) person(s, "phone", x, 446, w);
+    // The first people you meet: three on their phones between two who watch. Whichever way you
+    // flick, one of the two goes through all three.
+    for (const x of [92, 308]) person(s, "walker", x, 420, w); for (const x of [146, 200, 254]) person(s, "phone", x, 424, w);
     s.next = s.odo + 230; return;
   }
   if (s.law === "band" || s.law === "parade" && w % 2) {
-    // Ranks of four and three, with just enough room between them to be led astray.
-    const ranks = 4;
-    for (let r = 0; r < ranks; r++) { const n = 4 - r % 2; for (let c = 0; c < n; c++) person(s, (c + (r >> 1)) % 2 ? "band" : "major", 200 + (c - (n - 1) / 2) * 78, FAR + r * 92, w); }
+    // Ranks of four and three, each pair of them a crowd of its own, with just enough room between them to be led astray.
+    const ranks = 4; for (const half of [.1, .2]) s.sent[w + half] = { n: 0, down: 0, struck: false };
+    for (let r = 0; r < ranks; r++) { const n = 4 - r % 2; for (let c = 0; c < n; c++) person(s, (c + (r >> 1)) % 2 ? "band" : "major", 200 + (c - (n - 1) / 2) * 78, FAR + r * 92, w + (r < 2 ? .1 : .2)); }
     s.next = s.odo + ranks * 92 * .66 + 150; return;
   }
   const cols = s.law === "narrow" ? 3 : 5, gap = s.law === "narrow" ? 72 : 72, mid = 200, wide = Math.min(cols, 4), rows = Math.ceil(n / (wide - .4)); let left = n, first = true;
@@ -190,7 +191,7 @@ const after = {
   tune: { look: [310, 200, 400], dive: [760, 400, 900], drag: [2.3, 1, 4], walk: [104, 70, 170] },
   begin(s) {
     const hearts = s.level >= 1 ? 2 : 3;
-    Object.assign(s, { x: 200, ix: 200, tx: 200, vx: 0, lean: 0, armed: true, way: 0, wait: 0, odo: 0, folk: [], made: 0, waves: 0, sent: {}, next: 0, litter: [], pack: [], town: [...Array(7).fill("walker"), ...Array(5).fill("phone")], tricks: [], picks: [], seen: [], street: 0, law: "", nextLaw: "", goal: 0, got: 0, pot: 0, base: 0, count: 0, falls: 0, shine: 1, burst: 0, lift: 0, leads: 0, more: 0, best: 0, tips: 0, tipped: false, fooled: false, hat: -9, done: 0, safe: 0, hearts, most: hearts, meter: 0, heat: .25, word: null, note: "" });
+    Object.assign(s, { x: 200, ix: 200, tx: 200, vx: 0, lean: 0, armed: true, way: 0, wait: 0, odo: 0, folk: [], made: 0, waves: 0, sent: {}, next: 0, litter: [], pack: [], town: [...Array(7).fill("walker"), ...Array(5).fill("phone")], tricks: [], picks: [], seen: [], street: 0, law: "", nextLaw: "", goal: 0, got: 0, pot: 0, base: 0, count: 0, falls: 0, shine: 1, burst: 0, lift: 0, leads: 0, strikes: 0, more: 0, best: 0, tips: 0, tipped: false, fooled: false, hat: -9, done: 0, safe: 0, hearts, most: hearts, meter: 0, heat: .25, word: null, note: "" });
     begin(s, 1); send(s);
   },
   chosen(s, id) {
@@ -250,7 +251,7 @@ const after = {
         break;
       }
     }
-    for (const [id, w] of Object.entries(s.sent)) if (!w.struck && w.n >= 4 && w.down >= w.n && s.pot > 0) { w.struck = true; s.shine *= 2; s.pot = potOf(s); s.burst += 3; word(s, "STRIKE!", "#fff2a0", 62, "everyone down, pot x2"); s.emit("strike", { n: +id }); }
+    for (const [id, w] of Object.entries(s.sent)) if (!w.struck && w.n >= 4 && w.down >= w.n && s.pot > 0) { w.struck = true; s.shine *= 2; s.pot = potOf(s); s.burst += 3; s.strikes++; word(s, "STRIKE!", "#fff2a0", 62, s.strikes < 3 ? "everyone down, pot x2" : ""); s.emit("strike", { n: +id }); }
 
     // Anyone still on their feet can walk into you. The fallen you simply step over.
     for (const q of s.folk) {
@@ -259,7 +260,7 @@ const after = {
       if (s.safe <= 0 && Math.hypot(gap, q.d) < touch) {
         const lost = s.pot; floor(s, q, (q.x >= s.x ? 1 : -1) * 120, 40); s.hearts--; s.safe = 1.3; s.stop = .14; empty(s);
         word(s, lost ? "lost " + fmt(lost) : "OOF!", "#ffffff", 40); s.emit("bump", { x: (q.x + s.x) / 2, lost });
-        if (s.hearts <= 0) { s.end("Walked into on street " + s.street + (lost ? ", holding " + fmt(lost) + "." : ", " + fmt(s.goal - s.got) + " short.")); return; }
+        if (s.hearts <= 0) { s.end("Walked into on street " + s.street + (lost ? ", holding " + fmt(lost) + (lost >= s.goal - s.got ? ". It was enough." : ". You needed " + fmt(s.goal - s.got) + ".") : ", " + fmt(s.goal - s.got) + " short.")); return; }
       }
       if (!q.passed && q.d < 0) { q.passed = true; if (s.safe <= 0 && gap < touch + 13) { if (s.pot) { s.count++; s.pot = potOf(s); } s.emit("near", { x: (q.x + s.x) / 2, held: s.pot > 0 }); } }
     }
@@ -395,7 +396,7 @@ function hand(wish) {
 // ---- What a planner thinks a card is worth: enough people who watch, then things for them to hit. ----
 function best(s, ask) {
   const n = s.town.length, watch = s.town.filter(k => KINDS[k]?.watch).length / n, holds = k => s.town.filter(q => q === k).length;
-  const value = { waiter: 5 - holds("waiter") * .7, school: 5 - holds("school"), balloon: 4.6 - holds("balloon") * .5, cyclist: 3.6, twin: 2.4 + (.5 - watch) * 12, strong: 2.6, wall: 3.8, again: 3.4, push: 3.8, back: 3 };
+  const value = { balloon: 5 - holds("balloon") * .3, waiter: 4.8 - holds("waiter") * .3, strong: 4, twin: 3 + (.5 - watch) * 12, school: 3.8, cyclist: 2.4, push: 3.2, wall: 3, again: 2.8, back: 2.6 };
   const rate = id => value[id] - (CARDS[id].crowd && id !== "twin" ? Math.max(0, .42 - watch) * 14 : 0);
   return ask.cards.reduce((b, q, i) => rate(q.id) > rate(ask.cards[b].id) ? i : b, 0);
 }
@@ -464,8 +465,8 @@ function board(g, s) {
   if (s.done > 0 || s.over) return; const need = s.goal - s.got, done = s.pot >= need;
   if (!s.pot) { text(g, fmt(need) + " to go", 200, 116, 20, "#ffe9c8"); return; }
   const kick = clamp(s.burst * .05, 0, .3), beat = done ? Math.sin(s.real * 12) * .04 : 0, size = Math.min(76, 38 + Math.log(s.pot) * 4.2);
-  g.save(); g.translate(200, 138); g.scale(1 + kick + beat, 1 + kick + beat); big(g, fmt(s.pot), 0, 0, size, done ? "#ffe27a" : "#ffffff", 9); g.restore();
-  big(g, !done ? fmt(need) + " to go" : s.got + s.pot >= s.goal * MORE ? "two cards" : "two cards at " + fmt(s.goal * MORE - s.got), 200, 190, 17, done ? "#ffe27a" : "#ffe9c8", 5);
+  g.save(); g.translate(200, 128); g.scale(1 + kick + beat, 1 + kick + beat); big(g, fmt(s.pot), 0, 0, size, done ? "#ffe27a" : "#ffffff", 9); g.restore();
+  big(g, !done ? fmt(need) + " to go" : s.got + s.pot >= s.goal * MORE ? "two cards" : "two cards at " + fmt(s.goal * MORE - s.got), 200, 174, 17, done ? "#ffe27a" : "#ffe9c8", 5);
 }
 function teach(g, s) {
   if (s.ask || s.over) return;
@@ -478,8 +479,8 @@ function teach(g, s) {
   g.globalAlpha = 1;
 }
 function news(g, s) {
-  const w = s.word; if (!w) return; const age = s.real - w.at; if (!(age < 1)) return;
-  const pop = age < .09 ? .5 + age * 8 : age < .18 ? 1.22 - (age - .09) * 2.4 : 1; g.save(); g.globalAlpha = age > .72 ? (1 - age) / .28 : 1; g.translate(200, 262); g.scale(pop, pop); big(g, w.str, 0, 0, w.size, w.color, 10); if (w.sub) big(g, w.sub, 0, w.size * .5 + 16, 18, "#ffffff", 6); g.restore();
+  const w = s.word; if (!w) return; const age = s.real - w.at; if (!(age < .8)) return;
+  const pop = age < .09 ? .5 + age * 8 : age < .18 ? 1.22 - (age - .09) * 2.4 : 1; g.save(); g.globalAlpha = age > .55 ? (.8 - age) / .25 : 1; g.translate(200, 262); g.scale(pop, pop); big(g, w.str, 0, 0, w.size, w.color, 10); if (w.sub) big(g, w.sub, 0, w.size * .5 + 16, 18, "#ffffff", 6); g.restore();
 }
 function works(g, x, way, scroll) {
   g.fillStyle = "#5a3a2a"; g.fillRect(way < 0 ? -20 : x + 4, -20, way < 0 ? x + 16 : 420 - x, 800);

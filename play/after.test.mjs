@@ -23,22 +23,25 @@ test("those who watch walk where you walk, a twin goes the other way, and nobody
 test("a quick thumb is a lie: they dive the other way and your feet hardly move", () => {
   for (const way of [-1, 1]) { const q = scene([["walker", 200, 200], ["twin", 200, 270]]); q.pass(.05); snap(q, way); assert.ok((q.s.folk[0].x - 200) * way < -40); assert.ok((q.s.folk[1].x - 200) * way > 40); assert.ok(Math.abs(q.s.x - 200) < 30, String(q.s.x)); }
 });
-test("the further you lead them, the further they fly", () => {
-  const flown = [0, 60, 130].map(dx => { const q = scene([["walker", 200, 300]]); lead(q, dx); const from = q.s.folk[0].x; snap(q, 1); return from - q.s.folk[0].x; }); assert.ok(flown[0] < flown[1] && flown[1] < flown[2], flown.join());
+test("the further you lead them, the harder they jump", () => {
+  const flown = [0, 60, 130].map(dx => { const q = scene([["walker", 200, 300]]); lead(q, dx); q.send("move", q.thumb + 60, 690); let top = 0; for (let k = 0; k < 40; k++) { q.tick(); top = Math.max(top, -q.s.folk[0].vx); } return top; }); assert.ok(flown[0] < flown[1] && flown[1] < flown[2], flown.join());
 });
 test("people led together bunch up and do not walk through each other", () => {
   const q = scene([["walker", 200, 300], ["phone", 100, 300]]); lead(q, -140); const [a, b] = q.s.folk; assert.equal(b.x, 100); assert.ok(a.x - b.x > 40 && a.x - b.x < 60, String(a.x));
   const p = scene([["walker", 200, 300], ["phone", 130, 300]], { tricks: ["push"] }); lead(p, -120); assert.ok(p.s.folk[1].x < 110);
 });
 test("letting go keeps the pot", () => {
-  const q = scene([["walker", 130, 200], ["phone", 200, 205], ["phone", 270, 210]]); q.pass(.1); snap(q, -1); const { pot } = q.s; assert.ok(pot >= 40, String(pot)); q.send("up"); q.pass(.5); assert.equal(q.s.got, pot); assert.equal(q.s.pot, 0);
+  const q = scene([["walker", 130, 280], ["phone", 200, 285], ["phone", 270, 290]]); lead(q, 60, .4); snap(q, -1); const { pot } = q.s; assert.ok(pot >= 40, String(pot)); q.send("up"); q.pass(.5); assert.equal(q.s.got, pot); assert.equal(q.s.pot, 0);
 });
 test("a finger the phone took away keeps nothing", () => {
-  const q = scene([["walker", 130, 200], ["phone", 200, 205]]); q.pass(.1); snap(q, -1); const { pot } = q.s; assert.ok(pot); q.send("cancel"); q.pass(.6); assert.equal(q.s.got, 0); assert.equal(q.s.pot, pot);
+  const q = scene([["walker", 130, 280], ["phone", 200, 285]]); lead(q, 60, .4); snap(q, -1); const { pot } = q.s; assert.ok(pot); q.send("cancel"); q.pass(.6); assert.equal(q.s.got, 0); assert.equal(q.s.pot, pot);
 });
 test("walking into someone costs a heart and the whole pot", () => {
   const q = scene([["phone", 200, 60]]); Object.assign(q.s, { base: 50, count: 5, pot: 250 }); q.pass(.5); assert.equal(q.s.hearts, 2); assert.equal(q.s.pot, 0); assert.equal(q.s.got, 0);
 });
 test("each street asks more, and every law and card says itself in a breath", () => {
   for (let n = 1; n < GOALS.length; n++) assert.ok(goalOf(n + 1, "") > goalOf(n, "") * 1.4); for (const q of [...Object.values(CARDS), ...Object.values(LAWS)]) assert.ok(q.line.length < 52, q.line);
+});
+test("the very first flick, either way, floors everyone in sight", () => {
+  for (const way of [-1, 1]) { const q = openSession(after, { seed: 9 }); q.send("down", 200, 690); while (!q.s.folk.some(p => p.d < 185)) q.tick(); q.send("move", 200 + way * 60, 690); const heard = q.pass(1.5); assert.ok(heard.some(e => e.kind === "strike"), way + ": " + q.s.falls); }
 });
