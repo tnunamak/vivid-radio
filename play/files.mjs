@@ -3,5 +3,5 @@
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 export const ROOT = fileURLToPath(new URL(".", import.meta.url));
-export const OPEN = /^(index\.html|app\.(css|mjs)|manifest\.webmanifest|(kit|games)\/[a-z]+\.mjs|art\/[a-z]+\.(webp|png)|demos\/[a-z]+\.json)$/;
+export const OPEN = /^(index\.html|app\.(css|mjs)|manifest\.webmanifest|(kit|games)\/[a-z]+\.mjs|versions\/[a-z]+(-[a-z]+)?\.mjs|art\/[a-z]+\.(webp|png)|demos\/[a-z]+\.json)$/;
 export const files = () => readdirSync(ROOT, { recursive: true }).map(f => f.replaceAll("\\", "/")).filter(f => OPEN.test(f)).sort();

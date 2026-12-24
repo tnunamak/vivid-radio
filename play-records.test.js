@@ -38,6 +38,16 @@ test("nothing else can be written", async t => {
   assert.deepEqual(read("play"), []);
 });
 
+test("a version is kept by name, and a name with no rules behind it is refused", async t => {
+  const {post, read} = await site(t, {rules: path.join(__dirname, "play")});
+  assert.equal(await post("play", {game: "lead", version: "lead-early", seed: 7}), 204);
+  assert.equal(await post("feel", {game: "lead", feel: "version", chosen: "lead", other: "lead-early", first: "lead-early", second: "lead"}), 204);
+  assert.equal(await post("feel", {game: "lead", feel: "version", chosen: null, other: null, first: "lead", second: "lead-early"}), 204);
+  for (const version of ["lead-gone", "gone", "moon", "../lead", ["lead"], 4]) assert.equal(await post("play", {game: "lead", version}), 400, String(version));
+  assert.equal(await post("feel", {game: "lead", feel: "version", chosen: "lead-gone"}), 400);
+  assert.deepEqual([read("play").length, read("feel").length], [1, 2]);
+});
+
 test("a flood is refused and the file cannot fill the station's disk", async t => {
   const busy = await site(t, {perMinute: 3, now: () => 0});
   assert.deepEqual(await Promise.all([1, 2, 3, 4].map(() => busy.post("feel", {game: "moon"}))).then(a => a.sort()), [204, 204, 204, 429]);
