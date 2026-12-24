@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import echo, { LOOP, EVERY, closed, path, worth } from "./echo.mjs";
+import echo, { LOOP, EVERY, burnt, closed, path, times, worth } from "./echo.mjs";
+import { play } from "../kit/mind.mjs";
 import { openSession } from "../kit/session.mjs";
 
 // A finger going round a small circle well away from the first beast's heart.
@@ -16,16 +17,26 @@ test("after one loop there are two of you, and the other does what you did", () 
   const heard = swim(q, 200); assert.ok(heard.some(e => e.kind === "split")); assert.equal(q.s.past.length, 1);
   for (const at of [60, 180, 300]) { const p = path(q.s.past[0], at); assert.ok(Math.hypot(p.x - seen[at].x, p.y - seen[at].y) < 9, "at " + at); }
 });
-test("touching yourself loses what was ready, and the first time is free", () => {
-  const q = openSession(echo, { seed: 2 }); swim(q, 700); const { s } = q; assert.equal(s.past.length, 1); s.power = 500; s.past[0].fresh = false; s.safe = 0;
-  const p = path(s.past[0], s.at + 1); s.x = s.tx = p.x; s.y = s.ty = p.y; const heard = q.tick(); assert.ok(heard.some(e => e.kind === "crash" && e.lost === 1000 && e.free)); assert.equal(s.past.length, 0); assert.equal(s.power, 0); assert.equal(s.hearts, 3);
+// Put the player on top of a past self, and see what comes of it.
+function meet(q, him) { const { s } = q, p = path(him, s.at + 1); s.x = s.tx = p.x; s.y = s.ty = p.y; s.safe = 0; return q.tick(); }
+
+test("a past self takes the flame, gives it back, and is burnt from then on", () => {
+  const q = openSession(echo, { seed: 2 }); swim(q, 700); const { s } = q, him = s.past[0]; him.fresh = false; s.base = 10; s.who = -1; s.passes = 0; s.time = 60;
+  assert.ok(meet(q, him).some(e => e.kind === "pass")); assert.equal(s.who, him.id); assert.equal(s.passes, 1);
+  for (let n = 0; n < 60; n++) meet(q, him); assert.equal(s.who, him.id, "he carries it a moment first");
+  let n = 0; while (s.who !== -1 && n++ < 80) meet(q, him); assert.equal(s.passes, 2); assert.equal(worth(s), s.base * times(2));
+  for (let k = 0; k < 40; k++) meet(q, him); assert.equal(s.hearts, 3); assert.ok(him.fresh, "he cannot burn you before you have got clear");
+  him.fresh = false; assert.ok(burnt(s, him)); s.grace = true; assert.ok(meet(q, him).some(e => e.kind === "crash")); assert.equal(s.hearts, 3, "the first is free"); assert.equal(s.passes, 0); assert.equal(s.past.length, 0);
 });
-test("a dive is worth what is ready times how many of you there are, and the last beast heals", () => {
-  const q = openSession(echo, { seed: 2 }); swim(q, 700); const { s } = q; s.power = 70; s.left = s.full = 1000; s.clear = true; assert.equal(worth(s), 140);
-  s.x = s.tx = 200; s.y = s.ty = 196; q.tick(); assert.ok(s.dive); q.pass(1.2); assert.equal(s.left, 860); assert.equal(s.past.length, 1);
-  s.law = "whole"; s.power = 70; s.clear = true; s.x = s.tx = 200; s.y = s.ty = 196; q.tick(); q.pass(1.2); assert.equal(s.left, 860);
+test("a dive replays every pass, and the last beast heals", () => {
+  const q = openSession(echo, { seed: 2 }); swim(q, 700); const { s } = q, into = passes => { s.who = -1; s.base = 10; s.passes = passes; s.clear = true; s.x = s.tx = 200; s.y = s.ty = 196; q.tick(); assert.ok(s.dive); q.pass(1.4); };
+  s.left = s.full = 1000; into(3); assert.equal(s.left, 1000 - 10 * times(3)); s.law = "whole"; const left = s.left; into(3); assert.equal(s.left, left);
+});
+test("aiming for your past selves beats swimming about after lights", () => {
+  const rate = wish => { let passes = 0, t = 0; for (const seed of [5, 102, 199, 296]) { const q = play(echo, { seed, skill: .7, seconds: 120, hand: echo.hand(wish), pick: echo.pick, each: (_, heard) => { passes += heard.filter(e => e.kind === "pass" && e.mine).length; } }); t += q.s.t; } return passes / t; };
+  const aimed = rate({}), blind = rate({ blind: true }); assert.ok(blind < aimed * .5, `${blind} against ${aimed}`);
 });
 test("a beast broken by the last dive as the clock runs out is a win, not a loss", () => {
-  const q = openSession(echo, { seed: 9 }); swim(q, 700); const { s } = q; s.time = .02; s.power = 900; const heard = q.pass(3);
+  const q = openSession(echo, { seed: 9 }); swim(q, 700); const { s } = q; s.time = .02; s.who = -1; s.base = 900; const heard = q.pass(3);
   assert.ok(heard.some(e => e.kind === "broken")); assert.ok(heard.some(e => e.kind === "offer")); assert.equal(s.over, false); assert.equal(s.beaten, 1);
 });
