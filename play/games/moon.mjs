@@ -78,10 +78,10 @@ function strike(s, i, lit, from = -1) {
 }
 const NOTES = [5, 7, 8, 10, 12];
 function collide(s) {
-  const { h, side } = s.crash; s.crash.done = true; const i = beadAt(s, h), lit = i === s.lit, x = 200 + side * 60, y = yOf(h);
+  const { h, side } = s.crash; s.crash.done = true; const i = beadAt(s, h), lit = i === s.lit, y = yOf(h);
   s.flares.unshift({ h, side, t: s.t, size: s.size, hit: i >= 0, lit, tint: i < 0 ? "#8fa8d8" : BEADS[s.beads[i].id].tint }); if (s.flares.length > 4) s.flares.pop();
-  if (i < 0) { const off = h - SPOTS[s.lit]; s.emit("wide", { x, y, off: Math.abs(off) < NEAR * 1.9 ? Math.sign(off) : 0 }); }
-  else if (tired(s, i)) { s.beads[i].at = s.t; s.emit("dull", { x, y }); }
+  if (i < 0) { const off = h - SPOTS[s.lit]; s.emit("wide", { x: 200 - side * 128, y, off: Math.abs(off) < NEAR * 1.9 ? Math.sign(off) : 0 }); }
+  else if (tired(s, i)) s.emit("dull", { x: 200 - side * 128, y });
   else { strike(s, i, lit); s.rest = i; }
   // A crown rung away from the light still pays for the row it ends.
   s.row = lit ? s.row + 1 : 0;
@@ -127,7 +127,9 @@ export function shape(s, h, back = 0) {
     else if (d < 0 && d > -.4) x += side * tall * .16 * Math.sin((d + wide) * 44) * (1 + d / .4);
   }
   // It is held at both ends: by the moon, and by a thumb.
-  const end = Math.min(1, Math.min(h, 1 - h) * 9); return clamp(mix(s.x, 200, Math.min(1, h * 1.2)) + x * end, 12, 388);
+  const end = Math.min(1, Math.min(h, 1 - h) * 9); const d = mix(s.x, 200, Math.min(1, h * 1.2)) + x * end - 200;
+  // It bends less and less towards the edge of the screen, so a big wave keeps its round top.
+  return 200 + d / Math.sqrt(1 + d * d / 36100);
 }
 
 const HOT = ["#46b8ff", "#4fffd2", "#b6ff5c", "#ffd23d", "#ff8a3d", "#ff4d7a", "#c86bff"];
@@ -274,7 +276,7 @@ export default {
         const x = shape(s, SPOTS[i]), y = yOf(SPOTS[i]); if (!q) { disc(g, x, y, 3, "#ffffff70"); return; }
         const hit = clamp(1 - (s.t - q.at) / (q.lit ? .6 : .35), 0, 1), lit = i === s.lit, r = 11 + (lit ? 4 + 1.5 * Math.sin(s.real * 9) : 0) + hit * (q.lit ? 13 : 7), c = BEADS[q.id].tint;
         if (lit) { glow(g, x, y, 74, "#fff0a0", .95); ring(g, x, y, r + 10, "#fff6c0", 3); } else if (i === s.then && s.law !== "dark") ring(g, x, y, r + 8, "#fff6c060", 1.6);
-        disc(g, x, y, r + 5, "#050818b0"); if (hit && !tired(s, i)) glow(g, x, y, 40 + 50 * hit, c, hit); g.globalAlpha = tired(s, i) ? .22 : lit || hit ? 1 : .8; beadArt(g, q.id, x, y, r, s.real, q.n); g.globalAlpha = 1;
+        disc(g, x, y, r + 5, "#050818b0"); if (hit) glow(g, x, y, 40 + 50 * hit, c, hit); g.globalAlpha = tired(s, i) && !hit ? .22 : lit || hit ? 1 : .8; beadArt(g, q.id, x, y, r, s.real, q.n); g.globalAlpha = 1;
       });
       if (s.law === "cloud") for (let i = 0; i < 9; i++) { const x = i * 52 - 6 + 12 * Math.sin(s.real * .5 + i); disc(g, x, 566 + 14 * Math.sin(i * 2.1), 46, "#3a4570"); disc(g, x + 20, 612, 44, "#2c3558"); }
       // The spark, or where the crash it became is going to be.
