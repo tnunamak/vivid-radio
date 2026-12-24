@@ -817,6 +817,8 @@
         actions.append(current.keep, current.clear);
       }
       current.detail = el("p", "lib-copy");
+      current.unsure = el("p", "lib-copy lib-unsure", UNSURE);
+      current.unsure.hidden = true;
       current.queue = el("p", "lib-copy lib-queue");
       current.queue.setAttribute("role", "status");
       current.act = button("", () => {
@@ -829,7 +831,7 @@
       current.find.type = "search"; current.find.placeholder = "Find in " + current.title;
       current.find.setAttribute("aria-label", "Find in " + current.title);
       current.find.addEventListener("input", () => { current.term = current.find.value.trim(); draw(); });
-      controls.append(current.detail, actions, current.queue, current.act, current.find);
+      controls.append(current.detail, actions, current.unsure, current.queue, current.act, current.find);
       draw();
       await refreshPage(current);
     }
@@ -897,6 +899,8 @@
       view.mobile = button("Use mobile data", () => {
         collection.setOfflineRules(win, { mobile: !rules().mobile }); keeper.kick(0); drawStorage();
       }, "quiet lib-check");
+      view.unsure = el("p", "lib-copy lib-unsure", UNSURE);
+      view.unsure.hidden = true;
       view.loose = button("", freeLoose, "quiet lib-delete");
       view.damaged = button("", clearDamaged, "quiet lib-delete");
       const fine = el("p", "lib-copy lib-fine", "Downloads stay in this browser and only update while Jellyfish Jam is open. " +
@@ -906,7 +910,7 @@
       view.persist.hidden = true;
       const link = el("a", "quiet lib-offline", "Open offline player");
       link.href = "/downloads.html";
-      controls.append(view.sync, view.progress, queue, view.space, heading, view.rules, limit, shelfSize,
+      controls.append(view.sync, view.progress, queue, view.space, heading, view.unsure, view.rules, limit, shelfSize,
         view.mobile, view.loose, view.damaged, fine, view.persist, link);
       win.navigator?.storage?.persisted?.().then(granted => { view.persist.hidden = !!granted || !win.navigator.storage.persist; })
         .catch(() => {});
@@ -936,13 +940,15 @@
     }
 
     // What automatic saving is doing, in words. Empty when nothing is left.
-    function queueText(k) {
+    // The spoken line leaves out the percent, so it changes once per song.
+    function queueText(k, spoken) {
       const current = k.current, left = k.total ? " · " + count(k.total) + " waiting" : "";
       if (k.status === "saving") return current ? "Downloading “" + current.title + "” · " + (k.done + 1) + " of " + k.total +
-        (current.total ? " · " + Math.floor(100 * current.received / current.total) + "%" : "") : "Downloading";
+        (current.total && !spoken ? " · " + Math.floor(100 * current.received / current.total) + "%" : "") : "Downloading";
       if (k.status === "waiting") return k.reason + left;
       if (k.status === "paused") return "Paused" + left;
       if (k.status === "limit") return count(k.over) + " won’t fit in your limit. Raise it or keep fewer collections.";
+      if (k.status === "full") return k.reason;
       if (k.status === "failed") {
         const why = keeper.failures().at(-1)?.message;
         return count(k.failed) + " couldn’t download." + (why ? " " + why : "") + (k.retrying ? " Trying again shortly." : "");
@@ -958,16 +964,22 @@
       if (missing.length) {
         const skipped = new Set(collection.skippedOffline(win));
         const removed = missing.filter(id => skipped.has(id)).length;
-        text = queueText(k) || (removed < missing.length && k.status === "off" ? "Starting downloads" : "");
+        text = queueText(k, true) || (removed < missing.length && k.status === "off" ? "Starting downloads" : "");
         if (removed) text += (text ? " · " : "") + count(removed) + " you removed from this device won’t download again unless you press Download";
-        action = k.status === "waiting" && k.canOverride ? "Download now" : k.status === "failed" ? "Try again"
+        action = k.status === "waiting" && k.canOverride ? "Download now"
+          : k.status === "failed" || k.status === "full" ? "Try again"
           : k.status === "paused" ? "Resume" : "";
       }
       page.queue.hidden = !text;
-      page.queue.textContent = text;
+      // Writing the same words again would have a screen reader repeat them.
+      if (page.queue.textContent !== text) page.queue.textContent = text;
       page.act.hidden = !action;
       page.act.textContent = action;
     }
+
+    // Shown beside the switch where "Waiting for Wi-Fi" can't be promised.
+    const UNSURE = "This browser can’t tell Wi-Fi from mobile data. Kept songs download now and may use mobile data.";
+    const unsure = () => !!downloads?.network?.(win.navigator, rules()).unsure;
 
     function drawStorage() {
       const view = page;
@@ -982,7 +994,7 @@
       view.pause.hidden = !rulesOn || !["saving", "waiting", "paused"].includes(k.status);
       view.pause.textContent = k.paused ? "Resume" : "Pause";
       view.now.hidden = !(k.status === "waiting" && k.canOverride);
-      view.retry.hidden = k.status !== "failed";
+      view.retry.hidden = k.status !== "failed" && k.status !== "full";
       const songs = [...saved.values()], bytes = songs.reduce((n, t) => n + (t.bytes || 0), 0);
       const automatic = songs.filter(t => !t.keep).reduce((n, t) => n + (t.bytes || 0), 0);
       view.space.textContent = count(songs.length) + " · " + size(bytes) + " on this device" +
@@ -1005,6 +1017,7 @@
         }));
       }
       view.mobile.setAttribute("aria-pressed", String(r.mobile));
+      view.unsure.hidden = !unsure();
       const loose = songs.filter(t => !t.keep && !reasons(t.id).length);
       view.loose.hidden = !loose.length;
       view.loose.textContent = "Free " + size(loose.reduce((n, t) => n + (t.bytes || 0), 0)) + " · " +
@@ -1172,6 +1185,7 @@
       page.offline.hidden = editing || !n || rehearsal;
       page.offline.setAttribute("aria-pressed", String(!!keeping));
       page.offline.textContent = keeping ? "Kept offline" : "Keep offline";
+      page.unsure.hidden = !downloads || page.offline.hidden || !unsure();
       drawQueue(keeping && !offline && !page.loading ? page.ids().filter(id => !saved.has(id)) : []);
       if (page.edit) {
         page.edit.textContent = editing ? "Done editing" : "Edit playlist";
@@ -1341,10 +1355,10 @@
       // A visitor with no rules gets no local database from page load.
       const r = rules();
       if (r.liked || r.recent || r.lists.length) refreshDownloads().finally(() => keeper.kick(4000));
-      win.addEventListener("online", () => keeper.kick(0));
+      win.addEventListener("online", () => keeper.revive());
       win.addEventListener("offline", () => keeper.kick(0));
       // A locked phone or background tab drops transfers. Pick up on return.
-      doc.addEventListener?.("visibilitychange", () => { if (!doc.hidden) keeper.kick(1000); });
+      doc.addEventListener?.("visibilitychange", () => { if (!doc.hidden) keeper.revive(); });
       win.navigator?.connection?.addEventListener?.("change", () => keeper.kick(0));
       win.addEventListener("storage", e => {
         if (!e.key || e.key.startsWith("jj.playlists.") || e.key.startsWith("jj.offline.") || e.key.startsWith("jj.heard.")) keeper.kick();

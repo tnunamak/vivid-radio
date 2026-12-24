@@ -291,7 +291,8 @@ test("automatic saving waits only for a connection the browser names as metered"
   assert.equal(network({ connection:{ type:"cellular" } }, { mobile:true }).ok, true);
   // Keep offline is the listener's answer where the browser can't say.
   for (const nav of [{}, { connection:{} }, ...["unknown", "other", "none"].map(type => ({ connection:{ type } }))])
-    same(network(nav), { ok:true });
+    same(network(nav), { ok:true, unsure:true });
+  same(network({}, { mobile:true }), { ok:true }, "mobile data already chosen, nothing to warn about");
   for (const type of ["cellular", "bluetooth", "wimax"])
     assert.equal(network({ connection:{ type } }).override, true, type);
   assert.equal(network({ connection:{ type:"cellular" } }, {}, true).ok, true, "a one-off Download now");
@@ -335,7 +336,7 @@ function keeperFixture(options = {}) {
   const net = { ok:true };
   const states = [];
   const keeper = createKeeper({ downloads, wants:async () => wanted, network:override => override ? { ok:true } : net,
-    busy:() => !!options.busy?.() });
+    busy:() => !!options.busy?.(), reviveMs:options.reviveMs, retryMs:1e6 });
   keeper.subscribe(s => states.push({ status:s.status, current:s.current && { ...s.current } }));
   const want = (n, reasons = ["liked"]) => ({ id:key(n), track:tracks.get(key(n)), reasons });
   return { keeper, records, calls, wanted, net, states, want, downloads, pulls:() => pulls };
@@ -553,6 +554,72 @@ test("a transfer that goes quiet is abandoned and tried again without being aske
   await new Promise(resolve => setTimeout(resolve, 150));
   assert.equal(records.size, 1);
   assert.equal(keeper.state.status, "ready");
+});
+
+test("full storage stops the queue after one song and waits for Try again or freed space", async () => {
+  const { createDownloads, createKeeper } = engine();
+  let room = false, transfers = 0;
+  const records = new Map();
+  const items = [1, 2, 3].map(n => ({ id:key(n), track:{ ...track, id:key(n) }, reasons:["liked"] }));
+  const downloads = createDownloads({
+    store:async (op, value) => {
+      if (op === "getAll") return [...records.values()];
+      if (op === "get") return records.get(value);
+      if (!room) throw Object.assign(Error("full"), { name:"QuotaExceededError" });
+      records.set(value.track.id, value);
+    },
+    fetch:async url => {
+      const id = /[a-f0-9]{16}/.exec(url)[0];
+      if (url.startsWith("/api/library")) return Response.json({ tracks:[{ ...track, id }] });
+      transfers++;
+      return fakeAudio();
+    },
+    ready:async () => {}, check:async () => {},
+  });
+  const keeper = createKeeper({ downloads, retryMs:5, network:() => ({ ok:true }),
+    wants:async () => ({ active:true, items, limitBytes:1e9, settled:true }) });
+  await keeper.run();
+  await keeper.run(); // a later song change or return to the page
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(transfers, 1);
+  assert.equal(keeper.state.status, "full");
+  assert.match(keeper.state.reason, /storage is full/i);
+  room = true;
+  keeper.retry();
+  await keeper.run();
+  assert.equal(records.size, 3);
+  assert.equal(keeper.state.status, "ready");
+});
+
+test("songs out of tries are tried again when the connection returns, at most once per interval", async () => {
+  const fail = new Set([key(1)]);
+  const f = keeperFixture({ fail, reviveMs:80 });
+  f.wanted.items = [f.want(1)];
+  const tries = () => f.calls.filter(([url]) => url.startsWith("/audio/")).length;
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  for (let i = 0; i < 4; i++) await f.keeper.run();
+  assert.equal(tries(), 3);
+  f.keeper.revive();
+  await pause(20);
+  await f.keeper.run(); await f.keeper.run(); await f.keeper.run();
+  assert.equal(tries(), 6);
+  fail.clear();
+  f.keeper.revive(); f.keeper.revive(); // a flapping connection
+  await pause(20);
+  assert.equal(tries(), 6, "not again inside the interval");
+  await pause(100);
+  assert.equal(tries(), 7, "the signal is held, not dropped");
+  assert.equal(f.records.size, 1);
+});
+
+test("switching a collection on leaves a queue the listener paused, and says so", async () => {
+  const f = keeperFixture();
+  f.wanted.items = [f.want(1)];
+  f.keeper.pause();
+  f.keeper.start();
+  await f.keeper.run();
+  assert.equal(f.records.size, 0);
+  assert.equal(f.keeper.state.status, "paused");
 });
 
 /* ---------------------------------------------- the cold offline player */

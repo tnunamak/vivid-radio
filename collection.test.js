@@ -211,7 +211,8 @@ test("a pending legacy Mix page cannot seize an independently started playlist, 
 // Drive the classic scripts through their public navigation and actual handlers.
 // This fixture implements the small DOM surface the drawer uses, without a browser.
 function drawer() {
-  const doc = { activeElement: null };
+  const doc = { activeElement: null, listeners: {} };
+  doc.addEventListener = (type, fn) => { doc.listeners[type] = fn; };
   class Element {
     constructor(tag) {
       this.tag = tag; this.children = []; this.dataset = {}; this.attrs = {}; this.listeners = {};
@@ -1048,6 +1049,48 @@ test("a kept collection says on its own page why songs are missing and moves the
   await ui.lib.keeper.run();
   assert.equal(records.has(c), false);
   assert.match(ui.get(".lib-queue").text, /1 song you removed from this device won’t download again/);
+});
+
+test("where the browser can't tell Wi-Fi, Keep offline says it may use mobile data", async t => {
+  const records = new Map();
+  const ui = await library(t, { engine: { records }, liked: [a] });
+  await ui.click("Liked music");
+  assert.match(ui.get(".lib-unsure").text, /can’t tell Wi-Fi from mobile data.*download now.*may use mobile data/i);
+  await ui.click("Back to library");
+  await ui.click("Downloads");
+  assert.match(ui.get(".lib-unsure").text, /may use mobile data/);
+  ui.win.navigator.connection = { type: "wifi" };
+  await ui.click("Back to library");
+  await ui.click("Liked music");
+  assert.equal(ui.root.querySelector(".lib-unsure"), undefined);
+});
+
+test("the spoken status line changes only when its words do, never with each percent", async t => {
+  const records = new Map();
+  const ui = await library(t, { engine: { records }, liked: [a] });
+  await ui.click("Liked music");
+  // Listen from before the switch, since the queue starts on its own.
+  const said = [], seen = [];
+  const find = node => node.classList.contains("lib-queue") ? node : node.children.map(find).find(Boolean);
+  const line = find(ui.root);
+  let text = line.textContent;
+  Object.defineProperty(line, "textContent", { get: () => text, set: v => { text = v; said.push(v); } });
+  ui.lib.keeper.subscribe(state => seen.push(state.status));
+  await ui.click("Keep offline");
+  await ui.lib.keeper.run();
+  assert.ok(seen.includes("saving") && said.some(v => v.startsWith("Downloading")), "progress was announced");
+  assert.equal(said.some(v => v.includes("%")), false);
+  assert.equal(said.some((v, i) => v === said[i - 1]), false);
+});
+
+test("returning to the app revives songs that ran out of tries", async t => {
+  const records = new Map();
+  const ui = await library(t, { engine: { records }, liked: [a] });
+  let revived = 0;
+  ui.lib.keeper.revive = () => { revived++; };
+  ui.doc.hidden = false;
+  ui.doc.listeners.visibilitychange();
+  assert.equal(revived, 1);
 });
 
 test("offline rules are opt-in, sanitized and never overwritten by a damaged read", () => {

@@ -13,11 +13,14 @@
   class LimitError extends DownloadError {
     constructor(bytes) { super("This song doesn’t fit in your download limit."); this.bytes = bytes; }
   }
+  // No room on the device. Every later song would fail the same way.
+  class FullError extends DownloadError {
+    constructor() { super("This device’s storage is full. Free up space, then try again."); }
+  }
   const unavailable = () => new DownloadError("Only songs in the public library can be downloaded.");
   function explain(error) {
     if (error instanceof DownloadError) return error;
-    if (error?.name === "QuotaExceededError")
-      return new DownloadError("Not enough space. Remove a download or free up storage, then try again.");
+    if (error?.name === "QuotaExceededError") return new FullError();
     return new DownloadError("Couldn’t use downloads. Check this browser’s storage settings and try again.");
   }
 
@@ -345,6 +348,8 @@
     return Math.round(seconds * 120000);
   }
 
+  // The types that answer "is this mobile data?" one way or the other.
+  const METERED = ["cellular", "bluetooth", "wimax"], UNMETERED = ["wifi", "ethernet"];
   // Automatic saving waits only when the browser says the connection is
   // metered. Many browsers, and Android behind some VPNs, can't say. There,
   // switching Keep offline on is the listener's answer. A one-off override
@@ -353,9 +358,9 @@
     if (nav?.onLine === false) return {ok:false, reason:"Waiting for a connection"};
     const connection = nav?.connection;
     if (connection?.saveData && !override) return {ok:false, reason:"Data Saver is on", override:true};
-    if (!rules.mobile && !override && ["cellular", "bluetooth", "wimax"].includes(connection?.type))
-      return {ok:false, reason:"Waiting for Wi-Fi", override:true};
-    return {ok:true};
+    if (rules.mobile || override || UNMETERED.includes(connection?.type)) return {ok:true};
+    if (METERED.includes(connection?.type)) return {ok:false, reason:"Waiting for Wi-Fi", override:true};
+    return {ok:true, unsure:true};
   }
 
   // One automatic transfer at a time, never during a pause, a Data Saver
@@ -365,6 +370,8 @@
     const state = {status:"off", reason:"", current:null, done:0, total:0, over:0, roll:0, loose:[], paused:false, override:false, retrying:false};
     let active = null, again = false, controller = null, timer = 0, consent = new Set(), waiting = [];
     let later = 0, unreached = false;
+    // full holds how many copies there were when storage ran out.
+    let full = null, revived = -Infinity, reviving = 0;
     const sizes = new Map(); // verified sizes of songs that did not fit
     const emit = () => listeners.forEach(fn => { try { fn(state); } catch { /* observers stay optional */ } });
     function set(change) { Object.assign(state, change); emit(); }
@@ -396,7 +403,7 @@
         // A dropped transfer or an unreachable library is tried again on its
         // own, a bounded number of times for each song.
         clearTimeout(later);
-        const retrying = unreached || [...skip].some(id => failed.get(id)?.tries < 3);
+        const retrying = unreached || [...skip].some(id => (failed.get(id)?.tries || 0) < 3);
         if (retrying) {
           later = setTimeout(() => run().catch(() => {}), io.retryMs ?? 30000);
           later?.unref?.();
@@ -430,6 +437,12 @@
           done:0, total:0, override:false});
         return;
       }
+      // Freeing a download makes room. So may Try again, or reopening the page.
+      if (full && rows.length >= full.rows) {
+        set({status:"full", reason:full.reason, current:null});
+        return;
+      }
+      full = null;
       if (state.paused) { set({status:"paused", reason:"Paused", current:null}); return; }
       if (io.busy?.()) { set({status:"waiting", reason:"Waiting while your music loads", current:null}); return; }
       // Download now covers the songs that were waiting when it was pressed,
@@ -457,6 +470,11 @@
           again = true;
           return;
         }
+        if (error instanceof FullError) {
+          full = {rows:(await io.downloads.files().catch(() => rows)).length, reason:error.message};
+          set({status:"full", reason:full.reason, current:null});
+          return;
+        }
         const tries = (failed.get(want.id)?.tries || 0) + 1;
         failed.set(want.id, {tries, message:error.message});
         skip.add(want.id);
@@ -469,17 +487,33 @@
       timer = setTimeout(() => run().catch(() => {}), delay);
       timer?.unref?.(); // A server-side check must not wait on a browser timer.
     }
+    // The connection returned or the listener came back: songs that ran out of
+    // tries get new ones. At most once per interval, and a signal that comes
+    // sooner is held until then.
+    function revive() {
+      clearTimeout(reviving);
+      if (!failed.size) return kick(0);
+      const wait = revived + (io.reviveMs ?? 60000) - Date.now();
+      if (wait > 0) {
+        reviving = setTimeout(revive, wait);
+        reviving?.unref?.();
+        return kick(0);
+      }
+      revived = Date.now();
+      failed.clear();
+      kick(0);
+    }
     return {
-      state, run, kick,
+      state, run, kick, revive,
       subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
       pause() { state.paused = true; consent.clear(); controller?.abort(); set({status:"paused", reason:"Paused", override:false}); },
       resume() { state.paused = false; kick(0); },
-      // Switching a rule on asks for everything now, whatever stopped before.
-      start() { failed.clear(); state.paused = false; kick(0); },
+      // Switching a rule on tries what failed before. A pause stays until Resume.
+      start() { failed.clear(); full = null; kick(0); },
       // An explicit one-off answer to an unconfirmed or metered connection,
       // for exactly the songs waiting now.
       now() { consent = new Set(waiting); state.override = consent.size > 0; state.paused = false; kick(0); },
-      retry() { failed.clear(); kick(0); },
+      retry() { failed.clear(); full = null; kick(0); },
       failures: () => [...failed.entries()].map(([id, f]) => ({id, ...f})),
     };
   }
