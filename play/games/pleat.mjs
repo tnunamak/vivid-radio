@@ -11,9 +11,9 @@ import { box, disc, glow, line, ring, text, eyes } from "../kit/ink.mjs";
 export const L = 10, R = 390, T = 140, B = 750;
 const SHORT = 30, FLAP = .26, BEAT = .34, OPEN = .42, LEAP = 1.3, MID = (T + B) / 2;
 export const REACH = { meal: 30, sting: 28, pair: 30, frogs: 28, stone: 34, big: 12, leap: 74 };
-// How many folds the paper takes before it must open, how long it waits for the next one, and how
-// long a run of catches wakes the carp.
-export const DEPTH = 3, SPRING = 3, CARP = 8, POCKETS = 4, WASPS = 6;
+// How many folds the paper takes before it must open, how long it waits for the next one, how much
+// longer while a finger is already on it, and how long a run of catches wakes the carp.
+export const DEPTH = 3, SPRING = 3, GRACE = 1.5, CARP = 8, POCKETS = 4, WASPS = 6;
 // `goal` is in catches' worth: a run of n catches is worth n(n+1)/2.
 export const STAGES = [
   { goal: 70, lights: 16, wasps: 0 },
@@ -439,8 +439,9 @@ function step(s, i, dt) {
   else if (s.shut) {
     const was = Math.ceil(s.spring);
     s.spring -= dt;
-    if (s.spring <= 0) release(s, "spring");
-    else if (Math.ceil(s.spring) < was) s.emit("tick", { n: Math.ceil(s.spring) });
+    // It never springs from under a finger that has only just come down.
+    if (s.spring <= (s.fold ? -GRACE : 0)) release(s, "spring");
+    else if (s.spring > 0 && Math.ceil(s.spring) < was) s.emit("tick", { n: Math.ceil(s.spring) });
   }
   if (!s.over && s.phase !== "won") hold(s, i);
   s.meter = clamp(s.got / s.goal, 0, 1); s.note = "Pond " + (s.stage + 1) + " of " + STAGES.length;
