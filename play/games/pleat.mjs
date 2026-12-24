@@ -12,7 +12,7 @@ const SHORT = 30, FLAP = .26, BEAT = .34, LEAP = 1.3, MID = (T + B) / 2;
 export const REACH = { meal: 30, sting: 28, pair: 30, frogs: 28, stone: 34, big: 12, leap: 74 };
 export const CARP = 5;
 export const STAGES = [
-  { goal: 40, folds: 7, lights: 7, wasps: 0, most: 0, every: 0 },
+  { goal: 140, folds: 7, lights: 7, wasps: 0, most: 0, every: 0 },
   { goal: 90, folds: 11, lights: 9, wasps: 1, most: 2, every: 4 },
   { goal: 140, folds: 11, lights: 10, wasps: 1, most: 2, every: 4 },
   { goal: 200, folds: 11, lights: 10, wasps: 2, most: 3, every: 3 },
@@ -215,7 +215,12 @@ function spot(s, away, gap, y0 = T + 34, y1 = B - 34) {
   return { x: best.x, y: best.y };
 }
 const thing = (s, k, p, more) => ({ id: s.ids++, k, x: p.x, y: p.y, n: 1, ...more });
+// The first pond's fireflies come in lines, shown as rings before they land. The second act is a
+// long one in two parts: whoever waits for all of it gets the biggest catch of the pond. Shorter
+// lines follow, so there is always something left to leap along.
+const LINE = [null, [[300, 236], [322, 296], [298, 354], [320, 412]], [[298, 470], [322, 528], [300, 586], [322, 644], [298, 702]], [[78, 236], [100, 290], [76, 344], [98, 398], [76, 452]], [[190, 250], [214, 304], [192, 358], [216, 412], [194, 466]], [[86, 480], [108, 534], [84, 588], [106, 642], [160, 650]]];
 export function promise(s) {
+  if (s.stage === 0 && LINE[s.folds]) return void s.coming.push(...LINE[s.folds].map(([x, y]) => thing(s, "light", { x, y })));
   const st = STAGES[s.stage], count = k => s.th.filter(q => q.k === k).length + s.coming.filter(q => q.k === k).length;
   const nest = s.pieces.includes("nest");
   for (let i = count("light"), n = 0; i < st.lights + 2 && n < (nest ? 3 : 2); i++, n++) {
@@ -372,10 +377,10 @@ function step(s, i, dt) {
   else if (s.phase === "beat") {
     const c = s.chain; s.pt += dt;
     while (c && c.i < c.links.length && s.pt >= c.links[c.i].at) catchOne(s, c, c.links[c.i++]);
-    if (s.pt >= (c ? c.end + (c.carp ? .9 : .4) : BEAT)) settle(s);
+    if (s.pt >= (c ? c.end + (cleared(boardOf(s)) ? .25 : c.carp ? .9 : .4) : BEAT)) settle(s);
   }
   else if (s.phase === "won") {
-    if ((s.pt += dt) >= 1.3) { if (s.stage === STAGES.length - 1) s.win("All eight ponds, and the queen under the water."); else { s.phase = "still"; draft(s); } return; }
+    if ((s.pt += dt) >= .45) { if (s.stage === STAGES.length - 1) s.win("All eight ponds, and the queen under the water."); else { s.phase = "still"; draft(s); } return; }
   }
   if (!s.over && s.phase !== "won") hold(s, i, dt);
   s.meter = clamp(s.got / s.goal, 0, 1); s.note = "Pond " + (s.stage + 1) + " of " + STAGES.length;
