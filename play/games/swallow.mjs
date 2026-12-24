@@ -47,7 +47,7 @@ export const PEARLS = {
 };
 // What a sea is worth: every payoff and every goal grows with it, so the numbers run away.
 export const TIER = [1, 2, 3, 5, 8, 12, 20];
-export const GOALS = [24000, 100000, 900000, 3500000, 9000000, 22000000];
+export const GOALS = [24000,100000,900000,2500000,5200000,20000000];
 // The chain is the multiplier on everything you are paid. Slipping a charge, going in dead
 // straight and above all setting one mouth on another add to it. One bite breaks it.
 export const CHAIN = 50;
