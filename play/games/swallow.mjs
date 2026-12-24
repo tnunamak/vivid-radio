@@ -22,28 +22,28 @@ export const KINDS = [
 const SHORT = ["", "Lantern", "Angler", "Moray", "Manta", "Whale"];
 export const SEAS = {
   open: { name: "Open water", rule: "" },
-  feast: { loves: 4, name: "The feast", rule: "more dots. Manta pays double" },
-  storm: { loves: 5, name: "The storm", rule: "two charge. Whale pays double" },
-  thin: { loves: 3, name: "Thin water", rule: "no dots. Moray pays four times" },
-  deep: { loves: 1, name: "The deep", rule: "light burns fast. Lantern pays double" },
-  truce: { loves: 2, name: "The truce", rule: "no mouth eats another. Angler pays double" },
-  picky: { name: "Picky water", rule: "a 7th dot empties you", boss: true },
-  sour: { name: "The rip", rule: "a charge that misses turns back", boss: true },
-  vast: { name: "The Vast", rule: "it wants 4 dots and three kinds", boss: true },
+  feast: { loves: 4, name: "The feast", rule: "Manta pays ×2" },
+  storm: { loves: 5, name: "The storm", rule: "Whale pays ×2" },
+  thin: { loves: 3, name: "Thin water", rule: "no dots, Moray ×4" },
+  deep: { loves: 1, name: "The deep", rule: "dark, Lantern ×2" },
+  truce: { loves: 2, name: "The truce", rule: "no doubles here" },
+  picky: { name: "Picky water", rule: "7th dot empties you", boss: true },
+  sour: { name: "The rip", rule: "misses turn back", boss: true },
+  vast: { name: "The Vast", rule: "4 dots, 3 kinds", boss: true },
 };
 const CHOSEN = ["feast", "storm", "thin", "deep", "truce"], FIXED = { 3: "picky", 5: "sour", 6: "vast" };
 // Lasting gifts from the moons. You hold three, and a fourth pushes out the oldest. One rule
 // ties them to the rest: a pearl sleeps until you wear its skin.
 export const PEARLS = {
-  glut: { kind: 1, name: "Glutton", line: "dots count triple in a single mouth" },
-  stomach: { kind: 1, name: "Two stomachs", line: "a swallow keeps half your food" },
-  fast: { kind: 2, name: "Hunger", line: "no dots: a single mouth pays five times" },
-  crown: { kind: 2, name: "Crown", line: "your second skin counts as in front" },
-  three: { kind: 3, name: "Deep throats", line: "a mouth can wear three skins" },
-  long: { kind: 3, name: "Long charge", line: "mouths charge half as far again" },
-  warm: { kind: 4, name: "Warm water", line: "a slip or a double gives back light" },
-  hide: { kind: 5, name: "Thick skin", line: "a bite keeps your food, hurts less" },
-  clasp: { kind: 5, name: "Clasp", line: "your oldest skin never falls off" },
+  glut: { kind: 1, name: "Glutton", line: "dots count ×3" },
+  stomach: { kind: 1, name: "Two stomachs", line: "keep half food" },
+  fast: { kind: 2, name: "Hunger", line: "no dots: pays ×5" },
+  crown: { kind: 2, name: "Crown", line: "2nd skin counts" },
+  three: { kind: 3, name: "Deep throats", line: "triple mouths" },
+  long: { kind: 3, name: "Long charge", line: "longer charges" },
+  warm: { kind: 4, name: "Warm water", line: "slips give light" },
+  hide: { kind: 5, name: "Thick skin", line: "bites keep food" },
+  clasp: { kind: 5, name: "Clasp", line: "keep first skin" },
 };
 // What a sea is worth: every payoff and every goal grows with it, so the numbers run away.
 export const TIER = [1, 2, 3, 5, 8, 12, 20];
@@ -406,7 +406,7 @@ function wardrobe(g, s) {
   const left = Math.ceil(p[5] / 2) - s.shrugged;
   for (let i = 0; i < left; i++) ring(g, 334 + i * 15, y, 6, "#6fe08a", 2.5);
   // A pearl wears its skin's colour, and is only lit while you wear that skin.
-  s.pearls.forEach((id, i) => { const x = 14 + i * 126, q = PEARLS[id], on = has(s, id); if (on) disc(g, x + 5, 685, 5, SKINS[q.kind][1]); else ring(g, x + 5, 685, 4.5, SKINS[q.kind][1] + "90", 1.5); text(g, q.name, x + 15, 685, 13, on ? "#ffe9a0" : "#8d93b0", "left"); });
+  s.pearls.forEach((id, i) => { const x = 14 + i * 126, q = PEARLS[id], on = has(s, id); if (on) disc(g, x + 5, 685, 5, SKINS[q.kind][1]); else ring(g, x + 5, 685, 4.5, SKINS[q.kind][1] + "90", 1.5); text(g, q.line, x + 15, 685, 13, on ? "#ffe9a0" : "#8d93b0", "left"); });
 }
 // Seven seas as seven lights, how far this one is paid, and the chain that multiplies it all.
 function chart(g, s) {
@@ -481,18 +481,16 @@ function moonface(g, s, m) {
 }
 function moonwords(g, s, moon) {
   if (s.sw < .4) return;
-  const q = at(moon), left = moon === s.moons[0], x = clamp(q.x, left ? 96 : 300, left ? 100 : 304), y = clamp(q.y + 84, 200, 330), sea = SEAS[moon.law], boss = sea.boss;
-  g.fillStyle = "rgba(3,8,24,.74)"; g.beginPath(); g.roundRect(x - 92, y - 16, 184, 176, 14); g.fill();
-  text(g, sea.name, x, y + 2, 17, boss ? "#ff9db0" : "#fff6d0");
-  words(g, sea.rule || "calm", x, y + 22, 170, 13, "#dfe9ff", "center", 3, 700);
-  line(g, [{ x: x - 60, y: y + 62 }, { x: x + 60, y: y + 62 }], "#ffffff30", 1);
-  const pearl = PEARLS[moon.pearl]; if (!pearl) return;
+  const q = at(moon), left = moon === s.moons[0], x = clamp(q.x, left ? 96 : 300, left ? 100 : 304), y = clamp(q.y + 84, 200, 330), sea = SEAS[moon.law], pearl = PEARLS[moon.pearl], full = pearl && s.pearls.length >= slots(s);
+  g.fillStyle = "rgba(3,8,24,.74)"; g.beginPath(); g.roundRect(x - 92, y - 16, 184, pearl ? full ? 128 : 108 : 36, 14); g.fill();
+  // Two short lines: the water, and the gift.
+  text(g, sea.rule || "calm water", x, y + 2, 15, sea.boss ? "#ff9db0" : "#dfe9ff");
+  if (!pearl) return;
+  text(g, pearl.line, x, y + 26, 16, "#ffe27a");
+  // The skin that wakes the gift: bright if you wear it now.
   const worn = s.skins.includes(pearl.kind);
-  text(g, pearl.name, x, y + 77, 16, "#ffe27a");
-  // The skin that wakes it: bright if you wear it now.
-  glow(g, x, y + 138, worn ? 26 : 12, SKINS[pearl.kind][1], worn ? .7 : .2); creature(g, x + (pearl.kind > 2 ? 4 : 0), y + 138, 0, pearl.kind, 9, s.real * 3, SKINS[pearl.kind], null, false, worn ? 1 : .4);
-  words(g, pearl.line, x, y + 97, 170, 13, "#ffe9b0", "center", 2, 700);
-  if (s.pearls.length >= slots(s)) text(g, "− " + PEARLS[s.pearls[0]].name, x, y + 156, 13, "#ff9db0");
+  glow(g, x, y + 62, worn ? 28 : 14, SKINS[pearl.kind][1], worn ? .7 : .25); creature(g, x + (pearl.kind > 2 ? 4 : 0), y + 62, 0, pearl.kind, 11, s.real * 3, SKINS[pearl.kind], null, false, worn ? 1 : .45);
+  if (full) text(g, "drops " + PEARLS[s.pearls[0]].line, x, y + 100, 13, "#ff9db0");
 }
 // The thing at the bottom of the sea.
 function vastBody(g, s, c, open, lit) {
@@ -690,9 +688,9 @@ export default {
     if (was?.moon && s.sw > .18 && s.sw < 2.6) {
       const sea = SEAS[s.sea];
       g.globalAlpha = clamp(Math.min((s.sw - .18) * 8, (2.6 - s.sw) * 3), 0, 1);
-      text(g, sea.name, 200, 180, 26, sea.boss ? "#ff9db0" : "#fff6d0"); words(g, sea.rule, 200, 208, 340, 16, "#dfe9ff", "center", 2, 800);
+      text(g, sea.name, 200, 200, 26, sea.boss ? "#ff9db0" : "#fff6d0"); words(g, sea.rule, 200, 228, 340, 16, "#dfe9ff", "center", 2, 800);
       // The end of the run is announced once, when the first setup is long behind you.
-      if (s.depth === 2) words(g, "The Vast wants " + kindsNeeded(s) + " kinds of skin", 200, 244, 340, 15, "#8fb4ff", "center", 2, 800);
+      if (s.depth === 2) words(g, "The Vast wants " + kindsNeeded(s) + " kinds of skin", 200, 262, 340, 15, "#8fb4ff", "center", 2, 800);
       g.globalAlpha = 1;
     } else { const say = lesson(s); if (say) words(g, say, 200, s.swallows ? 184 : 250, 360, s.swallows ? 20 : 26, "#fff6d0", "center", 2, 800); }
     wardrobe(g, s); chart(g, s);
@@ -741,7 +739,7 @@ export default {
       const size = Math.min(58, 18 + 6 * String(e.gain).length);
       k.say(HOME.x, HOME.y - 112, "+" + e.gain, "#ffffff", size); k.buzz(30, 20, 80);
     },
-    moon(k, e) { k.sound("chord", [0, 4, 7, 9, 12, 14, 16, 19], .12, .09); k.sound("thud", 1); k.flash("#fff3c4", .4); k.shake(10); for (let i = 0; i < 4; i++) k.ring(HOME.x, HOME.y, 130 + i * 90, "#fff3c4", 8 - i, .9 + i * .2); k.burst(HOME.x, HOME.y, "#fff3c4", { n: 70, speed: 480, size: 5, life: 1.3 }); if (e.pearl) k.say(HOME.x, HOME.y + 130, PEARLS[e.pearl].name, "#ffe9a0", 26); k.buzz(80, 40, 120); },
+    moon(k, e) { k.sound("chord", [0, 4, 7, 9, 12, 14, 16, 19], .12, .09); k.sound("thud", 1); k.flash("#fff3c4", .4); k.shake(10); for (let i = 0; i < 4; i++) k.ring(HOME.x, HOME.y, 130 + i * 90, "#fff3c4", 8 - i, .9 + i * .2); k.burst(HOME.x, HOME.y, "#fff3c4", { n: 70, speed: 480, size: 5, life: 1.3 }); if (e.pearl) k.say(HOME.x, HOME.y + 130, PEARLS[e.pearl].line, "#ffe9a0", 26); k.buzz(80, 40, 120); },
     vast(k) { k.sound("chord", [-12, -5, 0, 4, 7, 12, 16, 19, 24], .2, .11); k.sound("thud", 1); k.flash("#cfe0ff", .6); k.shake(16); for (let i = 0; i < 6; i++) k.ring(HOME.x, HOME.y, 100 + i * 100, "#cfe0ff", 10 - i, 1 + i * .25); k.burst(HOME.x, HOME.y, "#cfe0ff", { n: 120, speed: 520, size: 6, life: 1.6 }); k.buzz(120, 60, 200); },
     faint(k) { k.sound("drop", -8, .25); k.say(HOME.x, HOME.y + 56, "fading", "#ff9db0", 18); },
     end(k, e, s) { k.burst(HOME.x, HOME.y, SKINS[headOf(s)][1], { n: 34, speed: 130, size: 4, life: 1.4 }); if (s.won) k.sound("chord", [5, 9, 12, 16, 19, 24], .12, .09); },
