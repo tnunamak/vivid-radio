@@ -31,7 +31,7 @@ export const SEAS = {
   sour: { name: "The rip", rule: "a charge that misses turns back", boss: true },
   vast: { name: "The Vast", rule: "it wants 4 dots and three kinds", boss: true },
 };
-const CHOSEN = ["feast", "storm", "thin", "deep", "truce"], FIXED = { 2: "picky", 4: "sour", 6: "vast" };
+const CHOSEN = ["feast", "storm", "thin", "deep", "truce"], FIXED = { 3: "picky", 5: "sour", 6: "vast" };
 // Lasting gifts from the moons. You hold three, and a fourth pushes out the oldest. One rule
 // ties them to the rest: a pearl sleeps until you wear its skin.
 export const PEARLS = {
@@ -176,17 +176,18 @@ function swallow(s, c) {
 // The moon comes up twice over: two ways out, each with its own sea and its own pearl. The
 // mouths leave, and nothing burns while you choose.
 function rise(s) {
-  const next = s.depth + 1, laws = CHOSEN.filter(n => n !== s.sea), pearls = Object.keys(PEARLS).filter(p => !s.pearls.includes(p) && !s.offered.includes(p));
+  const next = s.depth + 1, plain = next === 1, laws = CHOSEN.filter(n => n !== s.sea), pearls = Object.keys(PEARLS).filter(p => !s.pearls.includes(p) && !s.offered.includes(p));
   s.offered = [];
   for (const side of [-1, 1]) {
-    const law = FIXED[next] ?? laws.splice(s.r.int(laws.length), 1)[0], pearl = pearls.splice(s.r.int(pearls.length), 1)[0];
+    // One new thing at a time: the first moons bring only pearls, the next ones a sea's rule.
+    const law = plain ? "open" : FIXED[next] ?? laws.splice(s.r.int(laws.length), 1)[0], pearl = s.own ? pearls.splice(s.r.int(pearls.length), 1)[0] : "";
     s.offered.push(pearl); s.moons.push({ law, pearl, x: side * 108, y: -205 });
   }
   s.cs = s.cs.filter(c => !c.kinds[0]); s.emit("rise");
 }
 function moonrise(s, moon) {
   const gain = Math.round(goal(s) / 4); s.score += gain; s.depth++; s.sea = moon.law; s.cs = []; s.moons = []; s.safe = 2; s.sw = 0; s.st = 0; s.got = 0; s.before = 0; s.shrugged = 0; s.glow = Math.min(1, s.glow + .35);
-  s.pearls.push(moon.pearl); s.chose.push(moon.pearl); while (s.pearls.length > slots(s)) s.pearls.shift();
+  if (moon.pearl) { s.pearls.push(moon.pearl); s.chose.push(moon.pearl); } while (s.pearls.length > slots(s)) s.pearls.shift();
   s.was = { x: 0, y: 0, jump: 1, z: G * G, moon: true }; s.stop = .3; s.rate = .25;
   if (s.sea === "vast") { const v = born(s, [5], 430, -Math.PI / 2, Math.PI / 2); v.vast = true; v.y = -470; v.cool = 4; }
   s.emit("moon", { gain, sea: s.depth, pearl: moon.pearl });
@@ -213,7 +214,7 @@ function eats(s, a) {
     const r = radius(o);
     if (Math.hypot(o.x - m.x, o.y - m.y) > r * 1.1 + radius(a) * .5 || (o.x - a.x) * fx + (o.y - a.y) * fy <= 0) continue;
     o.gone = true; a.kinds = [...o.kinds, ...a.kinds].slice(has(s, "three") ? -3 : -2);
-    a.state = "gulp"; a.at = 0; a.run = 0; a.again = false; s.cooked++; link(s, 4); a.made = true; a.sated = 5; a.script = false; s.glow = Math.min(1, s.glow + .3);
+    a.state = "gulp"; a.at = 0; a.run = 0; a.again = false; s.cooked++; if (!a.script) s.own++; link(s, 4); a.made = true; a.sated = 5; a.script = false; s.glow = Math.min(1, s.glow + .3);
     // Setting one on another pays on the spot, before you even go down it.
     const gain = food(s, a) * 60 * s.chain * TIER[s.depth]; s.score += gain; paid(s, gain); s.stop = .1; s.rate = .5;
     s.emit("feast", { x: HOME.x + o.x, y: HOME.y + o.y, gain, ate: top(o), by: top(a), n: a.kinds.length });
@@ -485,7 +486,8 @@ function moonwords(g, s, moon) {
   text(g, sea.name, x, y + 2, 17, boss ? "#ff9db0" : "#fff6d0");
   words(g, sea.rule || "calm", x, y + 22, 170, 13, "#dfe9ff", "center", 3, 700);
   line(g, [{ x: x - 60, y: y + 62 }, { x: x + 60, y: y + 62 }], "#ffffff30", 1);
-  const pearl = PEARLS[moon.pearl], worn = s.skins.includes(pearl.kind);
+  const pearl = PEARLS[moon.pearl]; if (!pearl) return;
+  const worn = s.skins.includes(pearl.kind);
   text(g, pearl.name, x, y + 77, 16, "#ffe27a");
   // The skin that wakes it: bright if you wear it now.
   glow(g, x, y + 138, worn ? 26 : 12, SKINS[pearl.kind][1], worn ? .7 : .2); creature(g, x + (pearl.kind > 2 ? 4 : 0), y + 138, 0, pearl.kind, 9, s.real * 3, SKINS[pearl.kind], null, false, worn ? 1 : .4);
@@ -519,7 +521,8 @@ function plan() {
     lures: s => s.glow > .6 && !["vast", "truce"].includes(s.sea),
     // A pearl is worth most when you already wear its skin, and the next sea lets it work.
     moon: (s, m) => {
-      const q = PEARLS[m.pearl], worn = s.skins.filter(k => k === q.kind).length;
+      const q = PEARLS[m.pearl]; if (!q) return 0;
+      const worn = s.skins.filter(k => k === q.kind).length;
       let v = { glut: 6, stomach: 2, fast: 6, crown: 3, three: 7, long: 3, warm: 5, hide: 3, clasp: 3 }[m.pearl] * (worn ? 1 + Math.min(2, worn) * .3 : .5);
       if (m.pearl === "glut" && (m.law === "thin" || m.law === "picky" || s.pearls.includes("fast"))) v *= .4;
       if (m.pearl === "glut" && m.law === "feast") v += 3;
@@ -539,7 +542,7 @@ export default {
   ladder: ["With 9 food or more, your light burns faster.", "A bite tears off two skins.", "A charge that misses turns round in every sea.", "You can hold two pearls, not three.", "The Vast wants four kinds of skin."],
   tune: { drain: [.085, .012, .2], near: [340, 260, 600], swell: [40, 10, 80], cone: [.6, .35, 1.3], warn: [.55, .3, 1], lunge: [285, 160, 380], home: [.4, .1, 1] },
   begin(s) {
-    Object.assign(s, { skins: [], pearls: [], chose: [], offered: [], depth: 0, sea: "open", deck: [1, 2, 3, 4, 5], h: -Math.PI / 2, v: 0, cs: [], moons: [], ids: 1, glow: 1, meter: 1, safe: 0, sw: 9, st: 0, got: 0, food: 0, before: 0, jumped: -9, was: null, ox: 0, oy: 0, bites: 0, bit: -9, swallows: 0, dots: 0, cooked: 0, doubles: 0, chain: 1, lull: 0, keen: 0, bitten: 0, slipped: 0, shrugged: 0, hurt: -9, biter: "", refused: -9, dashing: 0, rested: 0, low: false, heat: .15, note: "" });
+    Object.assign(s, { skins: [], pearls: [], chose: [], offered: [], depth: 0, sea: "open", deck: [1, 2, 3, 4, 5], h: -Math.PI / 2, v: 0, cs: [], moons: [], ids: 1, glow: 1, meter: 1, safe: 0, sw: 9, st: 0, got: 0, food: 0, before: 0, jumped: -9, was: null, ox: 0, oy: 0, bites: 0, bit: -9, swallows: 0, dots: 0, cooked: 0, own: 0, doubles: 0, chain: 1, lull: 0, keen: 0, bitten: 0, slipped: 0, shrugged: 0, hurt: -9, biter: "", refused: -9, dashing: 0, rested: 0, low: false, heat: .15, note: "" });
     // The first mouth comes straight down to meet you, and will not be refused.
     born(s, [1], 250, -Math.PI / 2, Math.PI / 2);
     for (let i = 0; i < 7; i++) dot(s, s.r.in(70, 300), s.r() * TAU);
@@ -688,9 +691,10 @@ export default {
       const sea = SEAS[s.sea];
       g.globalAlpha = clamp(Math.min((s.sw - .18) * 8, (2.6 - s.sw) * 3), 0, 1);
       text(g, sea.name, 200, 180, 26, sea.boss ? "#ff9db0" : "#fff6d0"); words(g, sea.rule, 200, 208, 340, 16, "#dfe9ff", "center", 2, 800);
+      // The end of the run is announced once, when the first setup is long behind you.
+      if (s.depth === 2) words(g, "The Vast wants " + kindsNeeded(s) + " kinds of skin", 200, 244, 340, 15, "#8fb4ff", "center", 2, 800);
       g.globalAlpha = 1;
-    } else if (s.swallows === 1 && s.sw > .3 && s.sw < 2.4) words(g, "The Vast wants " + kindsNeeded(s) + " kinds of skin", 200, 184, 360, 18, "#8fb4ff", "center", 2, 800);
-    else { const say = lesson(s); if (say) words(g, say, 200, s.swallows ? 184 : 250, 360, s.swallows ? 20 : 26, "#fff6d0", "center", 2, 800); }
+    } else { const say = lesson(s); if (say) words(g, say, 200, s.swallows ? 184 : 250, 360, s.swallows ? 20 : 26, "#fff6d0", "center", 2, 800); }
     wardrobe(g, s); chart(g, s);
     // What is coming from off the edge of the screen.
     for (const c of s.cs) {
@@ -737,7 +741,7 @@ export default {
       const size = Math.min(58, 18 + 6 * String(e.gain).length);
       k.say(HOME.x, HOME.y - 112, "+" + e.gain, "#ffffff", size); k.buzz(30, 20, 80);
     },
-    moon(k, e) { k.sound("chord", [0, 4, 7, 9, 12, 14, 16, 19], .12, .09); k.sound("thud", 1); k.flash("#fff3c4", .4); k.shake(10); for (let i = 0; i < 4; i++) k.ring(HOME.x, HOME.y, 130 + i * 90, "#fff3c4", 8 - i, .9 + i * .2); k.burst(HOME.x, HOME.y, "#fff3c4", { n: 70, speed: 480, size: 5, life: 1.3 }); k.say(HOME.x, HOME.y + 130, PEARLS[e.pearl].name, "#ffe9a0", 26); k.buzz(80, 40, 120); },
+    moon(k, e) { k.sound("chord", [0, 4, 7, 9, 12, 14, 16, 19], .12, .09); k.sound("thud", 1); k.flash("#fff3c4", .4); k.shake(10); for (let i = 0; i < 4; i++) k.ring(HOME.x, HOME.y, 130 + i * 90, "#fff3c4", 8 - i, .9 + i * .2); k.burst(HOME.x, HOME.y, "#fff3c4", { n: 70, speed: 480, size: 5, life: 1.3 }); if (e.pearl) k.say(HOME.x, HOME.y + 130, PEARLS[e.pearl].name, "#ffe9a0", 26); k.buzz(80, 40, 120); },
     vast(k) { k.sound("chord", [-12, -5, 0, 4, 7, 12, 16, 19, 24], .2, .11); k.sound("thud", 1); k.flash("#cfe0ff", .6); k.shake(16); for (let i = 0; i < 6; i++) k.ring(HOME.x, HOME.y, 100 + i * 100, "#cfe0ff", 10 - i, 1 + i * .25); k.burst(HOME.x, HOME.y, "#cfe0ff", { n: 120, speed: 520, size: 6, life: 1.6 }); k.buzz(120, 60, 200); },
     faint(k) { k.sound("drop", -8, .25); k.say(HOME.x, HOME.y + 56, "fading", "#ff9db0", 18); },
     end(k, e, s) { k.burst(HOME.x, HOME.y, SKINS[headOf(s)][1], { n: 34, speed: 130, size: 4, life: 1.4 }); if (s.won) k.sound("chord", [5, 9, 12, 16, 19, 24], .12, .09); },
