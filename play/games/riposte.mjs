@@ -4,7 +4,7 @@
 // can still be the right one. A cut goes through him and through as many men behind as it reaches.
 import { Math } from "../kit/maths.mjs";
 import { TAU, clamp, mix } from "../kit/run.mjs";
-import { sky, glow, disc, ring, line, text } from "../kit/ink.mjs";
+import { sky, glow, disc, ring, line, box, text } from "../kit/ink.mjs";
 import { deal, offer } from "../kit/journey.mjs";
 
 /* ---- The rules ---- */
@@ -264,7 +264,7 @@ const players = {
 const curve = (a, b, c, e) => (1 - e) * (1 - e) * a + 2 * e * (1 - e) * b + e * e * c;
 function hold(u, way) {
   const a = WAYS[way], cx = Math.cos(a), cy = Math.sin(a), e = u * (.82 + .18 * u), up = way === 2;
-  return { x: 200 + cx * mix(70, 62, e) + (up ? 16 : 0), y: 410 + cy * mix(78, 24, e), tx: up ? curve(210, 316, 214, e) : curve(200 + cx * 162, 200 + cx * 232, 200 + cx * 34, e), ty: up ? curve(222, 372, 652, e) : curve(352 + cy * 172, 524 + cy * 120, 656, e), k: 1 + 3.4 * e * e };
+  return { x: 200 + cx * mix(70, 62, e) + (up ? 16 : 0), y: 410 + cy * mix(78, 24, e), tx: up ? curve(210, 356, 214, e) : curve(200 + cx * 162, 200 + cx * 232, 200 + cx * 34, e), ty: up ? curve(222, 372, 652, e) : curve(352 + cy * 172, 524 + cy * 120, 656, e), k: 1 + 3.4 * e * e };
 }
 const lerp = (h, q, p) => ({ x: mix(h.x, q.x, p), y: mix(h.y, q.y, p), tx: mix(h.tx, q.tx, p), ty: mix(h.ty, q.ty, p), k: mix(h.k, q.k, p) });
 const along = (h, p) => ({ x: mix(h.x, h.tx, p), y: mix(h.y, h.ty, p) });
@@ -391,6 +391,8 @@ function number(g, s, u) {
   const color = lost ? "#ff5a6a" : q?.spent ? "#a99db0" : kills ? "#ffe27a" : q?.m > 1 ? lit.hue : "#fff", jolt = u > .85 && q.m > 1 ? Math.sin(s.real * 90) * 2 : 0;
   text(g, comma(n), 202 + jolt, 134, size, "#0008", "center", 900); text(g, comma(n), 200 + jolt, 131, size, color, "center", 900);
   text(g, kills > 1 ? "fells " + kills : kills ? "enough to fell him" : comma(s.hp) + " to fell", 200, 131 + size * .4 + 20, 16, kills ? "#ffe27a" : "#ffffffc8");
+  // How near this is to enough, counted in blocks and not in points: every block moves it a step.
+  const full = clamp(Math.log(n / start(s)) / Math.log(Math.max(1.5, s.hp / start(s))), 0, 1), y = 131 + size * .4 + 36; box(g, 130, y, 140, 6, 3, "#00000060"); if (full > .02) box(g, 130, y, 140 * full, 6, 3, color === "#fff" ? "#ffffffd0" : color);
 }
 // The tricks you hold. One that paid swells for a moment, so a big number has a reason.
 function held(g, s) { s.tricks.forEach((id, n) => { const on = s.fired.includes(id) && s.met ? Math.exp(-(s.real - s.met.t) * 3) : 0, x = 28 + n * 38, y = s.H - 26 - 14 * on; g.globalAlpha = .55 + .45 * on; glyph(g, id, x, y, 14 + 7 * on); g.globalAlpha = 1; }); }
@@ -479,12 +481,13 @@ export default {
     if (s.hurt > .04) { g.globalAlpha = s.hurt * .5; g.fillStyle = "#ff1838"; g.fillRect(-60, -60, 520, s.H + 120); g.globalAlpha = 1; }
   },
   fx: {
+    offer(k) { k.sound("chord", [7, 12], .06, .08); }, chosen(k) { k.sound("chord", [9, 14, 17], .08, .05); k.buzz(14); },
     foe(k, e) { k.sound("thud", .5); if (e.n) k.sound("swish", .5); }, wind(k, e) { k.sound("swish", [.45, .25, .1][e.pace]); if (e.pace === FAST) k.sound("tick", .12); }, strike(k, e) { k.sound("swish", [.5, .8, 1][e.pace]); }, shut(k) { k.sound("tick", .1); }, swap(k) { k.sound("swish", 1); k.sound("tick", .1); },
     // Each mark his blade enters has its own note, and a used one is only a knock.
     mark(k, e) { if (e.live) { k.sound("pluck", [2, 5, 9, 14, 19][e.id], .1 + e.id * .03); if (e.id >= RED) k.buzz(5); } else k.sound("tick", .07); },
     parry(k, e) {
       const a = [Math.PI, -2.36, -1.57, -.79, 0][e.way];
-      if (e.mark < 0) { k.sound("tick", .16); k.sound("thud", .25); k.burst(e.x, e.y, "#cfc4d4", { n: 7, speed: 170, size: 3 }); k.say(200, 236, e.spent ? "Used" : "Too soon", "#d8cfe0", 24); return; }
+      if (e.mark < 0) { k.sound("tick", .16); k.sound("thud", .25); k.burst(e.x, e.y, "#cfc4d4", { n: 7, speed: 170, size: 3 }); k.say(clamp(e.x, 60, 340), e.y - 34, e.spent ? "Used" : "Too soon", "#d8cfe0", 24); return; }
       const c = MARK[e.mark].hue, big = e.mark >= RED, w = [.3, .35, .6, 1, 1.2][e.mark];
       k.sound("snap", .5 + w * .5); k.sound("note", [2, 5, 9, 14, 19][e.mark], .22, .5); k.burst(e.x, e.y, c, { n: 10 + Math.round(w * 32), speed: 280 + 460 * w, size: 3 + 3 * w, dir: a, wide: 2.4, pull: 500 }); k.ring(e.x, e.y, 60 + 120 * w, c, 3 + 7 * w, .3); k.shake(3 + 9 * w); k.buzz(big ? 26 : 10);
       k.say(e.x, e.y - 34, "\u00d7" + Math.round(e.up), c, 26 + 14 * w);
@@ -494,7 +497,7 @@ export default {
     wrong(k, e) { k.sound("bad"); k.say(200, 250, e.all ? "Wrong side: all lost" : "Wrong side: halved", "#ff9aa6", 24); k.shake(6); k.buzz(30); },
     cut(k, e) {
       k.sound("snap", 1); k.sound("swish", 1); k.shake(e.fell ? 16 : 9); k.buzz(e.fell ? 60 : 20); k.burst(200, 440, "#ffd9a0", { n: 24, dir: e.a, wide: .8, speed: 760 });
-      if (e.fell) { k.sound("thud", 1); k.sound("chord", [0, 5, 7, 10, 12, 14 + e.fell, 17 + e.fell], .12, .035); k.flash("#fff", .7); k.burst(200, 440, "#ffe27a", { n: 60, speed: 700, size: 7, life: .9, pull: 500 }); if (e.fell > 1) k.say(200, 330, ["", "", "TWO MEN \u00d72", "THREE MEN \u00d73"][Math.min(3, e.fell)], "#fff", 50); }
+      if (e.fell) { k.sound("thud", 1); k.sound("chord", [0, 5, 7, 10, 12, 14 + e.fell, 17 + e.fell], .12, .035); k.flash("#fff", .7); k.burst(200, 440, "#ffe27a", { n: 60, speed: 700, size: 7, life: .9, pull: 500 }); if (e.fell > 1) k.say(200, 330, ["", "", "TWO", "THREE", "FOUR"][e.fell] + " MEN \u00d7" + e.fell, "#fff", 50); }
       if (!e.fell) k.sound("chord", [5, 9, 14], .07, .03);
       k.say(200, e.fell ? 440 : 250, comma(e.force), e.fell ? "#ffd45e" : "#fff", e.fell ? Math.min(74, 560 / comma(e.force).length) : 34);
     },
