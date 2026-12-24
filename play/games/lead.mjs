@@ -137,7 +137,7 @@ const goalOf = (s, n) => GOALS[n - 1];
 
 // Jar 1 takes gold anywhere. After it, three pieces are open mouths, two after jar 3, and each pour that
 // goes in opens others.
-const EASE = .5, MISSED = "missed the mouth";
+const EASE = .5, PATIENCE = 12, MISSED = "missed the mouth";
 export const isMouth = (s, what) => s.jar === 1 || s.mouths.includes(what);
 function mouthsFor(s) {
   const full = s.pegs.map((p, i) => p ? i : -1).filter(i => i >= 0), rest = full.filter(i => !s.mouths.includes(i)), from = rest.length >= (s.jar <= EASY ? 3 : MOUTHS) ? rest : full, out = [], many = s.jar <= EASY ? 3 : MOUTHS;
@@ -154,7 +154,7 @@ function startJar(s, n) {
   s.jar = n; s.law = s.next.law; s.goal = goalOf(s, n); s.got = 0; s.carry = 0;
   s.pours = allow(s); s.hitsMax = s.strikes = patience(s, s.law);
   for (const p of s.pegs) if (p) { p.used = 0; p.rung = -9; }
-  s.rim = rimOf(s); s.mouths = n > 1 ? mouthsFor(s) : []; spill(s); s.pot = 0; s.banks = 0; s.small = 0; s.missed = 0; s.grace = n <= 2;
+  s.rim = rimOf(s); s.mouths = n > 1 ? mouthsFor(s) : []; spill(s); s.pot = 0; s.banks = 0; s.small = 0; s.missed = 0; s.idle = 0; s.grace = n <= 2;
   s.meter = 1; s.note = "jar " + n + " of " + JARS; serve(s); s.broke = s.t; s.says = {}; banner(s, "top", "JAR " + n, "#ffffff", 34); s.emit("jar", { n });
 }
 // The law of the jar after this one is settled before anything is chosen for it.
@@ -201,7 +201,7 @@ function dry(s) {
 
 function pour(s, h) {
   const q = pourOf(s, h.what, h.v), id = h.what >= 0 ? s.pegs[h.what].id : null;
-  s.pours--;
+  s.pours--; s.idle = 0;
   if (q.miss) {
     s.missed++;
     banner(s, "pour", MISSED, "#c0c8d8", 22); s.emit("miss", { x: h.x, y: h.y });
@@ -249,10 +249,11 @@ function struck(s, h) {
     // From the second jar a wall is only a wall: a save near the rim costs nothing.
     if (s.pot > 0 && (s.jar === 1 || h.what >= 0)) { pour(s, h); return; }
   } else {
-    // With no strikes left the pot cannot grow, so the next mouth takes it. A knock sideways
-    // stops the ball bouncing straight up and down for ever with no finger to move it.
+    // With no strikes left the pot cannot grow. In the first jar the next hit takes it. After
+    // that it is still yours to aim, and a ball nobody aims pours where it likes in the end.
+    // A knock sideways stops it bouncing straight up and down for ever.
     if (!s.strikes && s.pot > 0 && s.pours > 0) {
-      if (isMouth(s, h.what)) { pour(s, h); return; }
+      if (s.jar === 1 || h.what >= 0 && ++s.idle > PATIENCE) { pour(s, h); return; }
       s.ball.vx += s.r.int(241) - 120;
     }
     if (p) s.streak++;
@@ -261,7 +262,7 @@ function struck(s, h) {
       let n = 0;
       strike(s, h.what, h.v, false, (i, chips, mult, rung, fresh, all) => { s.pegs[i].rung = s.t; paid(s, i, rung ? h.what : -1); s.emit("ring", { x: SOCKETS[i][0], y: SOCKETS[i][1], nx: h.nx, ny: h.ny, v: h.v, chips, mult, rung, fresh, id: s.pegs[i].id, from: rung ? h.what : -1, order: n++ }); if (all) jackpot(s, i); });
       s.pot = potOf(s);
-      if (!s.strikes) { banner(s, "foot", s.jar > 1 ? "no strikes: a mouth takes it" : "last strike: next hit pours", "#ff9a88", 20); s.emit("last"); }
+      if (!s.strikes) { banner(s, "foot", s.jar > 1 ? "no strikes: aim the pour" : "last strike: next hit pours", "#ff9a88", 20); s.emit("last"); }
     } else s.emit("knock", { x: h.x, y: h.y, v: h.v });
   }
   dry(s);
@@ -444,7 +445,7 @@ export default {
   tune: { gravity: [700, 500, 1300], sink: [2200, 600, 3200], liven: [1.1, 1.03, 1.25], deaden: [.6, .35, .8] },
   ladder: ["Every second jar is cut low.", "Only two cards to choose from.", "Every jar has a law.", "90 strikes instead of 110.", "Six pours instead of eight.", "No moving a piece."],
   begin(s) {
-    Object.assign(s, { jar: 0, law: "", next: { law: "" }, goal: 0, got: 0, pot: 0, chips: 0, mult: 1, shine: 1, lit: Array(8).fill(false), carry: 0, boost: false, last: -1, streak: 0, pours: 0, strikes: 0, hitsMax: 64, pegs: Array(8).fill(null), says: {}, rim: TOP, heavy: false, spent: false, turnAt: -9, open: false, doom: false, due: 0, late: false, crawl: 1, grace: true, broke: -9, shatter: -9, banks: 0, biggest: 0, small: 0, missed: 0, mouths: [], hits: [], meter: 1, hearts: 2, most: 2, heat: .2, done: 0, placing: null, aim: -1 });
+    Object.assign(s, { jar: 0, law: "", next: { law: "" }, goal: 0, got: 0, pot: 0, chips: 0, mult: 1, shine: 1, lit: Array(8).fill(false), carry: 0, boost: false, last: -1, streak: 0, pours: 0, strikes: 0, hitsMax: 64, pegs: Array(8).fill(null), says: {}, rim: TOP, heavy: false, spent: false, turnAt: -9, open: false, doom: false, due: 0, late: false, crawl: 1, grace: true, broke: -9, shatter: -9, banks: 0, biggest: 0, small: 0, missed: 0, idle: 0, mouths: [], hits: [], meter: 1, hearts: 2, most: 2, heat: .2, done: 0, placing: null, aim: -1 });
     s.pegs = SOCKETS.map(() => stand("bumper"));
     startJar(s, 1);
   },
@@ -703,7 +704,7 @@ function choosing(g, s) {
   const q = s.placing, move = q.id === "move";
   text(g, move ? q.from < 0 ? "Tap the piece to move" : "Tap where it goes" : "Tap a spot for the " + PIECES[q.id].name, 200, 208, 20, "#fff", "center", 900);
   for (let i = 0; i < 8; i++) {
-    const [x, y] = SOCKETS[i], on = s.aim === i, beat = .5 + .5 * Math.sin(s.real * 5 + i);
+    const [x, y] = SOCKETS[i], on = s.aim === i, beat = beatOf(s, 5);
     if (move && q.from === i) ring(g, x, y, PR + 9, "#ffffff", 4);
     else if (move && q.from < 0 && !s.pegs[i]) continue;
     else { g.setLineDash([6, 5]); ring(g, x, y, PR + 8, on ? "#ffffff" : "#ffffff" + (beat > .5 ? "90" : "60"), on ? 4 : 2); g.setLineDash([]); }
