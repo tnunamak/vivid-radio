@@ -760,7 +760,7 @@ const FX = {
 
 export default {
   id: "pleat", name: "Fold", how: "Fold the pond. Land fireflies on frogs.", tip: "Two catches in one fold pay double. Join fireflies first for a bigger mouthful.", tint: "#0e5566",
-  music: { root: 2, bpm: 84 }, bloom: .3, cover: .5, demo: 1, unseen: ["rand", "k", "tongues", "was", "went"],
+  music: { root: 2, bpm: 84 }, bloom: .3, cover: .935, demo: 1, unseen: ["rand", "k", "tongues", "was", "went"],
   ladder: LADDER,
   begin(s) {
     Object.assign(s, { pieces: [], taken: [], turns: 0, ids: 1, fold: null, meals: 0, kills: 0, robbed: 0, spare: 0, sore: 0, was: null, slap: null, tongues: [], went: [], words: 0, leap: null, caught: false, meter: 0, heat: .12 });
