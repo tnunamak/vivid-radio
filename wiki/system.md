@@ -95,14 +95,15 @@ The live station and personal stations share [one recorder](../render-lane.js) a
 
 ## The game lab
 
-The [game lab](../play/index.html) is a separate page of small phone games made to find out which ones feel good. It shares nothing with the station and is not part of its image, so a trial game can never reach a listener.
+The [game lab](../play/index.html) is a page of small phone games made to find out which ones feel good. It lives on the station's site at `/play/`. No page links to it and it asks search engines to stay away. It shares no code with the station's player. [The image](../scripts/radio/image.mjs) copies only the [files a phone may ask for](../play/files.mjs).
 
 - There is one lab and three thin ways into it. [The desk](../play/kit/desk.mjs) holds every command: the [phone page](../play/app.mjs), the [command line and an agent](../play/agent.mjs) only pass commands on. Anything only the page could do would be a bug, and [the test](../play/play.test.mjs) looks for it.
-- A game is rules, a picture, answers to events and a list of gestures worth trying, in one file. [`advance`](../play/kit/run.mjs) runs the rules at one fixed step, so the same seed and the same finger give the same match. [A browser with real touches](../play/page.test.mjs) and the bare rules must end on the same [`mark`](../play/kit/session.mjs). Browsers and phones round sines and powers differently, so the rules use [their own](../play/kit/maths.mjs). The server plays each match from a phone again and notes whether it came out the same, beside how many frames a second the phone drew.
+- A game is rules, a picture, answers to events and a list of gestures worth trying, in one file. [`advance`](../play/kit/run.mjs) runs the rules at one fixed step, so the same seed and the same finger give the same match. [A browser with real touches](../play/page.test.mjs) and the bare rules must end on the same [`mark`](../play/kit/session.mjs). Browsers and phones round sines and powers differently, so the rules use [their own](../play/kit/maths.mjs). The lab's own server plays each match from a phone again and notes whether it came out the same, beside how many frames a second the phone drew.
 - One [simulated player](../play/kit/mind.mjs) plays every game. It copies the match, tries gestures in the copy and picks the best, so it needs no strategy written for it. Making it look less far or shake more tells which skill a game rewards; [`screen.mjs`](../play/screen.mjs) prints that.
 - A game names the [numbers that shape it](../play/kit/run.mjs) with their limits, and nothing else can be changed from outside.
 - An original stays only if playing well pays, playing badly ends, and [no mindless habit](../play/kit/tricks.mjs) such as fast tapping comes near good play. [A slow test](../play/fair.test.mjs) checks all three. It cannot say whether a game is fun; only a person can.
-- [The server](../play/serve.mjs) keeps each match as a seed and a finger, so a run that felt wrong can be played again exactly.
+- Skill is not depth. [`depth.mjs`](../play/depth.mjs) plays one hand with different wishes: one weighs each choice, one takes whatever comes, one rushes, one hoards, and some love a single thing. A deep game pays the one that weighs, and [no fixed wish may match it](../play/depth.test.mjs). A game with no `players` has not been held to this. Swallow Me has.
+- The site keeps each match as a seed and a finger, in [a small, capped record](../play-records.js) under the data folder, so a run that felt wrong can be played again exactly. It never plays one back itself, because the same process runs the radio. [The lab's own server](../play/serve.mjs), for work on this computer, does.
 
 ## What must hold
 

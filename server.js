@@ -1148,6 +1148,7 @@ try {
   console.error("[jam] Private station storage unavailable");
   app.use("/api/private",(_req,res)=>res.sendStatus(503));
 }
+require("./play-records").installPlayRecords(app, path.join(CONFIG.dataDir,"play"));
 app.use(express.json());
 const audience=require("./room").createRoom({app,dir:CONFIG.dataDir,current:()=>state.current,trackInfo});
 const catalog=require("./catalog").installCatalog(app,CONFIG.dataDir,()=>state,trackInfo,recordDirectory,saveState);

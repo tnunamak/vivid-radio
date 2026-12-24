@@ -1,0 +1,45 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const express = require("express");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const {installPlayRecords} = require("./play-records");
+
+async function site(t, options) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "play-records-"));
+  const app = express(); installPlayRecords(app, path.join(dir, "play"), options);
+  const server = await new Promise(done => { const s = app.listen(0, "127.0.0.1", () => done(s)); });
+  t.after(() => { server.close(); fs.rmSync(dir, {recursive: true, force: true}); });
+  const post = (kind, body) => fetch(`http://127.0.0.1:${server.address().port}/play/api/${kind}`, {
+    method: "POST", headers: {"content-type": "application/json"}, body: typeof body === "string" ? body : JSON.stringify(body)}).then(r => r.status);
+  const read = kind => { try { return fs.readFileSync(path.join(dir, "play", kind + ".jsonl"), "utf8").trim().split("\n").map(l => JSON.parse(l)); } catch { return []; } };
+  return {post, read};
+}
+
+test("a match and a rating are kept as they were sent", async t => {
+  const {post, read} = await site(t);
+  const long = Array.from({length: 20000}, (_, i) => [i, "m", 100.5, 200.5]);
+  assert.equal(await post("play", {game: "swallow", seed: 7, log: long}), 204);
+  assert.equal(await post("feel", {game: "swallow", feel: "hooked"}), 204);
+  assert.deepEqual(read("play")[0].log, long);
+  assert.equal(read("feel")[0].feel, "hooked");
+});
+
+test("nothing else can be written", async t => {
+  const {post, read} = await site(t);
+  assert.equal(await post("notes", {game: "swallow"}), 404);
+  assert.equal(await post("play", {game: "../state"}), 400);
+  assert.equal(await post("play", "{"), 400);
+  assert.equal(await post("play", {game: "swallow", log: "x".repeat(1.1e6)}), 413);
+  assert.deepEqual(read("play"), []);
+});
+
+test("a flood is refused and the file cannot fill the station's disk", async t => {
+  const busy = await site(t, {perMinute: 3, now: () => 0});
+  assert.deepEqual(await Promise.all([1, 2, 3, 4].map(() => busy.post("feel", {game: "moon"}))).then(a => a.sort()), [204, 204, 204, 429]);
+  const full = await site(t, {maxBytes: 150});
+  const codes = await Promise.all(Array.from({length: 6}, () => full.post("feel", {game: "moon"})));
+  assert.ok(codes.includes(507));
+  assert.ok(full.read("feel").map(r => JSON.stringify(r) + "\n").join("").length <= 150);
+});

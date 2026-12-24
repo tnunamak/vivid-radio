@@ -1,7 +1,8 @@
 // Build a fresh public directory. The station still serves its ordinary
 // index, shared links and audio. The optional game loads only when a listener opens it.
 import {cpSync, mkdirSync, writeFileSync} from "node:fs"
-import {basename,join} from "node:path"
+import {basename,dirname,join} from "node:path"
+import {files,ROOT} from "../../play/files.mjs"
 import {radioAssets} from "./assets.mjs"
 
 const [output, enabled] = process.argv.slice(2)
@@ -13,6 +14,12 @@ cpSync(new URL("../../public/", import.meta.url), output, {
   recursive:true,
   filter:path => enabled === "1" || basename(path) !== "last-light",
 })
+// The phone games live at /play/, whether or not the station offers its own game.
+for (const name of files()) {
+  const to = join(output, "play", name)
+  mkdirSync(dirname(to), {recursive:true})
+  cpSync(join(ROOT, name), to)
+}
 if (enabled === "1") {
   const assets = radioAssets()
   mkdirSync(join(output, "session"))

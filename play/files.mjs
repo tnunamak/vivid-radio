@@ -1,0 +1,7 @@
+// The files a phone may ask for. The lab server and the station's image both read this list,
+// so a tool, a test or a note can never be published by accident.
+import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+export const ROOT = fileURLToPath(new URL(".", import.meta.url));
+export const OPEN = /^(index\.html|app\.(css|mjs)|manifest\.webmanifest|(kit|games)\/[a-z]+\.mjs|art\/[a-z]+\.(webp|png)|demos\/[a-z]+\.json)$/;
+export const files = () => readdirSync(ROOT, { recursive: true }).map(f => f.replaceAll("\\", "/")).filter(f => OPEN.test(f)).sort();

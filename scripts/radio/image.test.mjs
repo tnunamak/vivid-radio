@@ -6,6 +6,7 @@ import {join} from "node:path"
 import {tmpdir} from "node:os"
 import vm from "node:vm"
 import {radioAssets} from "./assets.mjs"
+import {files as played} from "../../play/files.mjs"
 
 function stage(t) {
   const tmp = mkdtempSync(join(tmpdir(), "jam-image-"))
@@ -30,11 +31,13 @@ test("the release includes the game and can ship the original listener unchanged
   assert.equal(extras.length, 8)
   for (const mode of ["0", "1"]) {
     const dir = build(mode)
-    const expected = mode === "1" ? original.concat(extras).sort() : original.filter(name=>!name.startsWith("last-light"))
+    const games = played().map(name => "play/" + name)
+    assert.ok(games.includes("play/index.html") && games.includes("play/games/index.mjs"))
+    const expected = (mode === "1" ? original.concat(extras) : original.filter(name=>!name.startsWith("last-light"))).concat(games).sort()
     assert.deepEqual(files(dir), expected)
     for (const name of expected) {
       const asset = mode === "1" && assets.get(name === "index.html" ? "/" : "/" + name)
-      const bytes = asset ? Buffer.from(asset.body) : readFileSync(join("public", name))
+      const bytes = asset ? Buffer.from(asset.body) : readFileSync(name.startsWith("play/") ? name : join("public", name))
       assert.ok(bytes.equals(readFileSync(join(dir, name))), name)
     }
     assert.throws(() => build(mode), /Command failed/)
