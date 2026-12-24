@@ -14,7 +14,8 @@ async function site(t, options) {
   const post = (kind, body) => fetch(`http://127.0.0.1:${server.address().port}/play/api/${kind}`, {
     method: "POST", headers: {"content-type": "application/json"}, body: typeof body === "string" ? body : JSON.stringify(body)}).then(r => r.status);
   const read = kind => { try { return fs.readFileSync(path.join(dir, "play", kind + ".jsonl"), "utf8").trim().split("\n").map(l => JSON.parse(l)); } catch { return []; } };
-  return {post, read};
+  const get = (kind, key) => fetch(`http://127.0.0.1:${server.address().port}/play/api/${kind}`, {headers: key ? {authorization: "Bearer " + key} : {}});
+  return {post, read, get};
 }
 
 test("a match and a rating are kept as they were sent", async t => {
@@ -44,4 +45,17 @@ test("a flood is refused and the file cannot fill the station's disk", async t =
   const codes = await Promise.all(Array.from({length: 6}, () => full.post("feel", {game: "moon"})));
   assert.ok(codes.includes(507));
   assert.ok(full.read("feel").map(r => JSON.stringify(r) + "\n").join("").length <= 150);
+});
+
+test("only the holder of the key can read the records back", async t => {
+  const key = "ab".repeat(32), reader = require("node:crypto").createHash("sha256").update(key).digest("hex");
+  const {post, get} = await site(t, {reader});
+  await post("play", {game: "swallow", seed: 7});
+  assert.equal((await get("play")).status, 404);
+  assert.equal((await get("play", "cd".repeat(32))).status, 404);
+  assert.equal((await get("../state", key)).status, 404);
+  assert.equal((await get("feel", key)).status, 404);
+  const mine = await get("play", key);
+  assert.equal(mine.status, 200);
+  assert.equal(JSON.parse(await mine.text()).seed, 7);
 });

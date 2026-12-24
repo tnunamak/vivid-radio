@@ -5,11 +5,11 @@ import { H, STEP, advance, begin, clone, createInput, tenth } from "./run.mjs";
 const LETTER = { down: "d", up: "u", move: "m", cancel: "c", wake: "w" };
 const WORD = Object.fromEntries(Object.entries(LETTER).map(([word, letter]) => [letter, word]));
 
-export function openSession(game, { seed = 1, height = H, tune } = {}) {
-  let s = begin(game, seed, height, tune), input = createInput(), log = [];
+export function openSession(game, { seed = 1, height = H, tune, level = 0 } = {}) {
+  let s = begin(game, seed, height, tune, level), input = createInput(), log = [];
   s.fx.length = 0;
   const session = {
-    game, seed, height, tune,
+    game, seed, height, tune, level,
     get s() { return s; },
     get input() { return input; },
     send(type, x = input.x, y = input.y) {
@@ -24,7 +24,7 @@ export function openSession(game, { seed = 1, height = H, tune } = {}) {
     pass(seconds) { const heard = []; for (let n = Math.round(seconds / STEP); n > 0 && !s.over; n--) heard.push(...session.tick()); return heard; },
     save: () => ({ s: clone(s), input: structuredClone(input), log: log.slice() }),
     load(kept) { s = clone(kept.s); input = structuredClone(kept.input); log = kept.log.slice(); },
-    record: () => ({ game: game.id, seed, height, tune, ticks: s.tick, score: Math.round(s.score), why: s.why, mark: mark(s), log: log.slice() }),
+    record: () => ({ game: game.id, seed, height, tune, ...(game.ladder && { level, won: s.won }), ticks: s.tick, score: Math.round(s.score), why: s.why, mark: mark(s), log: log.slice() }),
   };
   return session;
 }

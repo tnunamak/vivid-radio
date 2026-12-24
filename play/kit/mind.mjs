@@ -5,6 +5,7 @@
 import { Math } from "./maths.mjs";
 import { STEP, TAU, advance, clamp, clone, finger, random } from "./run.mjs";
 import { openSession } from "./session.mjs";
+import { reach } from "./journey.mjs";
 
 // A gesture is a list of [seconds, x, y] the finger passes through, then a lift or not.
 export const tap = (x, y, hold = .05) => ({ path: [[0, x, y], [hold, x, y]], lift: true });
@@ -69,9 +70,10 @@ export const LEVELS = {
 };
 export function levelFor(skill) { const keys = Object.keys(LEVELS).map(Number); return LEVELS[keys.reduce((a, b) => Math.abs(b - skill) < Math.abs(a - skill) ? b : a)]; }
 
-// Plays a whole match. `hand` replaces the thinking with a fixed habit.
-export function play(game, { seed = 1, skill = .7, level = levelFor(skill), hand = null, seconds = 180, height, tune, each, watch } = {}) {
-  const session = openSession(game, { seed, height, tune }), mind = { skill, r: random(seed * 7 + 1), n: 0 };
+// Plays a whole match. `hand` replaces the thinking with a fixed habit. `pick` answers the
+// questions between stages with a number: which card, counting the small ones last.
+export function play(game, { seed = 1, skill = .7, level = levelFor(skill), hand = null, pick = null, rung = 0, seconds = 180, height, tune, each, watch } = {}) {
+  const session = openSession(game, { seed, height, tune, level: rung }), mind = { skill, r: random(seed * 7 + 1), n: 0 };
   let next = null, keep = [], made = 0;
   session.send("wake");
   if (!hand && !game.moves) hand = game.bot;
@@ -79,7 +81,11 @@ export function play(game, { seed = 1, skill = .7, level = levelFor(skill), hand
     const { s, input } = session;
     if (s.stop <= 0) {
       let want = null;
-      if (hand) { want = hand(s, mind); mind.n++; }
+      if (s.ask) {
+        if (mind.asked !== s.ask.at) { mind.asked = s.ask.at; mind.pick = (pick ?? game.pick ?? (() => mind.r.int(s.ask.cards.length)))(s, s.ask, mind.r); }
+        want = reach(s, mind.pick); next = null; keep = [];
+      }
+      else if (hand) { want = hand(s, mind); mind.n++; }
       else {
         want = next?.();
         if (!want) {

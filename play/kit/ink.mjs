@@ -18,6 +18,12 @@ export function ring(g, x, y, r, color, w = 2) { g.beginPath(); g.arc(x, y, Math
 export function line(g, pts, color, w, close) { if (pts.length < 2) return; g.beginPath(); g.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y); if (close) g.closePath(); g.strokeStyle = color; g.lineWidth = w; g.lineCap = g.lineJoin = "round"; g.stroke(); }
 export function box(g, x, y, w, h, r, fill) { g.beginPath(); g.roundRect(x, y, w, h, r); if (fill) { g.fillStyle = fill; g.fill(); } }
 export function text(g, str, x, y, size, color, align = "center", weight = 800) { g.font = weight + " " + size + "px ui-rounded, 'SF Pro Rounded', Nunito, system-ui, sans-serif"; g.textAlign = align; g.textBaseline = "middle"; g.fillStyle = color; g.fillText(str, x, y); }
+// Words that turn a corner. Returns how many lines they took.
+export function wrap(g, str, x, y, wide, size, color, align = "center", most = 3, weight = 650) {
+  g.font = weight + " " + size + "px ui-rounded, 'SF Pro Rounded', Nunito, system-ui, sans-serif"; const lines = [""];
+  for (const word of str.split(" ")) { const more = lines.at(-1) ? lines.at(-1) + " " + word : word; if (g.measureText(more).width > wide && lines.at(-1)) lines.push(word); else lines[lines.length - 1] = more; }
+  lines.slice(0, most).forEach((q, i) => text(g, q, x, y + i * size * 1.24, size, color, align, weight)); return Math.min(most, lines.length);
+}
 // Two eyes make anything alive. They look where they are told.
 export function eyes(g, x, y, r, lx = 0, ly = 0, { shut = false, gap = .34, ink = "#14202e" } = {}) {
   const l = Math.hypot(lx, ly) || 1, k = Math.min(1, Math.hypot(lx, ly)), ox = lx / l * k * r * .09, oy = ly / l * k * r * .09;

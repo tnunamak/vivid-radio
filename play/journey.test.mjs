@@ -1,0 +1,56 @@
+// The run every long game is built on, tried with the smallest game that can have one.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createDesk } from "./kit/desk.mjs";
+import { deal, offer, places } from "./kit/journey.mjs";
+import { play } from "./kit/mind.mjs";
+import { random } from "./kit/run.mjs";
+import { openSession, replay } from "./kit/session.mjs";
+
+// Touch the glass to score what your cards say. Three stages of ten, then you have won.
+const POOL = ["one", "two", "ten", "none"].map(id => ({ id, name: id, line: id }));
+const toy = {
+  id: "toy", name: "Toy", how: "", tip: "", ladder: ["Each stage asks for more.", "And more."], fx: {},
+  begin(s) { Object.assign(s, { worth: 1, stage: 0, got: 0 }); },
+  step(s, i) {
+    if (i.pressed) { s.got += s.worth; s.score += s.worth; }
+    if (s.got < 10 + s.level * 5) return;
+    s.got = 0; if (++s.stage === 3) s.win("Done."); else offer(s, { title: "Pick", cards: deal(s, POOL), extra: [{ id: "skip", name: "Skip" }] });
+  },
+  chosen(s, id) { s.worth += { one: 1, two: 2, ten: 10 }[id] ?? 0; },
+};
+const tapping = { hand: (s, m) => ({ down: m.n % 20 < 6, x: 200, y: 700 }), seconds: 60 };
+
+test("a run asks, waits for the answer, and can be won", () => {
+  const rich = play(toy, { ...tapping, pick: (s, ask) => Math.max(0, ask.cards.findIndex(q => q.id === "ten")) });
+  assert.ok(rich.s.won && rich.s.over && rich.s.stage === 3);
+  const poor = play(toy, { ...tapping, pick: (s, ask) => ask.cards.length });
+  assert.ok(poor.s.won && poor.s.worth === 1 && poor.s.tick > rich.s.tick, "skipping is an answer too");
+});
+test("a run with choices in it plays again to the same end, on any level", () => {
+  const { record } = play(toy, { ...tapping, seed: 9, rung: 2 }), kept = record();
+  assert.equal(kept.level, 2); assert.equal(replay(toy, kept).record().mark, kept.mark);
+});
+test("only a finger that goes down and up on one card chooses it", () => {
+  const q = openSession(toy, { seed: 3 }); q.send("wake"); q.tick(); offer(q.s, { title: "Pick", cards: POOL.slice(0, 3) });
+  const [a, b] = places(q.s).map(r => [r.x + 40, r.y + 20]), go = (type, [x, y]) => { q.send(type, x, y); q.tick(); }, still = () => assert.ok(q.s.ask);
+  go("down", a); go("up", a); still(); // Too soon to have been read.
+  q.pass(.5); go("down", a); go("up", b); still(); go("down", a); go("cancel", a); still(); go("down", a); go("move", b); go("move", a); go("up", a); still();
+  const held = q.s.t; q.pass(1); assert.equal(q.s.t, held, "the match waits");
+  go("down", b); go("up", b); assert.equal(q.s.ask, null); assert.equal(q.s.worth, 3);
+});
+test("an offer never repeats a card, and is news", () => {
+  const s = { r: random(4) }, first = deal(s, [...POOL, { id: "five" }, { id: "six" }], 3).map(q => q.id), then = deal(s, [...POOL, { id: "five" }, { id: "six" }], 3).map(q => q.id);
+  assert.equal(new Set(first).size, 3); assert.equal(first.filter(id => then.includes(id)).length, 0);
+});
+test("winning opens the next level, and a run put down can be picked up", () => {
+  const keep = new Map(), desk = createDesk([toy], { keep }), tap = n => { for (let i = 0; i < n; i++) { for (const type of ["down", "up"]) { desk.do("touch", { type, x: 200, y: 700 }); desk.match.pass(.05); } } };
+  const finish = () => { while (!desk.match.s.over) { if (desk.match.s.ask) { desk.match.pass(.5); const r = places(desk.match.s)[0]; for (const type of ["down", "up"]) { desk.do("touch", { type, x: r.x + 9, y: r.y + 9 }); desk.match.pass(.05); } } else tap(1); } desk.settle(); };
+  desk.do("open", { game: "toy" }); assert.throws(() => desk.do("start", { level: 1 }), /before it/);
+  desk.do("start", { seed: 5 }); tap(4); desk.do("pause"); const was = desk.match.record().mark;
+  const later = createDesk([toy], { keep: new Map(JSON.parse(JSON.stringify([...keep]))) }); assert.ok(later.do("open", { game: "toy" }).waiting);
+  later.do("carry"); assert.equal(later.match.record().mark, was); assert.equal(later.match.s.score, 4);
+  desk.do("resume"); finish(); assert.equal(desk.last.climbed, true); assert.equal(desk.do("games")[0].level, 1); assert.equal(desk.do("games")[0].waiting, false);
+  desk.do("start"); assert.equal(desk.match.s.level, 0, "again is the same level"); desk.do("home"); desk.do("open", { game: "toy" }); desk.do("start"); assert.equal(desk.match.s.level, 1);
+  keep.set("run:toy", { ...desk.match.record(), mark: "0" }); desk.do("home"); desk.do("open", { game: "toy" }); assert.throws(() => desk.do("carry"), /older rules/);
+});

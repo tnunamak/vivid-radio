@@ -2,10 +2,16 @@
 // finger, so it can be played again later on another machine. Nothing is replayed here:
 // this process also plays the radio.
 const express = require("express");
+const crypto = require("node:crypto");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 
-function installPlayRecords(app, dir, {maxBytes = 100 * 1024 ** 2, perMinute = 60, now = Date.now} = {}) {
+// Whoever holds the long random key may read the records back. Only its hash is written here,
+// and a hash of 256 random bits tells nobody the key.
+const READER = "17065819b860f73cd92d4b9c03d5e13354b5ce0d83957e328d49a1aa29498e83";
+const sha = text => crypto.createHash("sha256").update(text).digest();
+
+function installPlayRecords(app, dir, {maxBytes = 100 * 1024 ** 2, perMinute = 60, now = Date.now, reader = READER} = {}) {
   let minute = 0, count = 0, last = Promise.resolve();
   // Counted for everyone together, before the body is read, so a flood costs the station
   // almost nothing. Behind the proxy every visitor has one address, so there is no fairer count.
@@ -14,6 +20,12 @@ function installPlayRecords(app, dir, {maxBytes = 100 * 1024 ** 2, perMinute = 6
     if (at !== minute) { minute = at; count = 0; }
     return ++count > perMinute ? res.sendStatus(429) : next();
   };
+  app.get("/play/api/:kind", limit, (req, res) => {
+    const key = /^Bearer ([0-9a-f]{64})$/.exec(req.get("authorization") || "")?.[1];
+    if (!["play", "feel"].includes(req.params.kind) || !key || !crypto.timingSafeEqual(sha(key), Buffer.from(reader, "hex"))) return res.sendStatus(404);
+    res.set("cache-control", "no-store").type("text/plain");
+    res.sendFile(path.join(dir, req.params.kind + ".jsonl"), {dotfiles: "allow", cacheControl: false}, error => error && !res.headersSent && res.sendStatus(404));
+  });
   app.post("/play/api/:kind", (req, res, next) => ["play", "feel"].includes(req.params.kind) ? next() : res.sendStatus(404),
     limit, express.json({limit: "1mb"}), (req, res) => {
       const body = req.body;

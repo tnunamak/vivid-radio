@@ -22,7 +22,7 @@ const desk = createDesk(games, { keep, tell, begin(game, options) { const match 
 const field = $("#field"), stage = $("#stage"), picture = document.createElement("canvas"), g = picture.getContext("2d", { alpha: false });
 let lens = null; try { lens = createLens(field); } catch { /* The plain picture is still a game. */ }
 const plain = lens ? null : field.getContext("2d", { alpha: false });
-let scale = 1, left = 0, above = 0, sharp = Math.min(2, devicePixelRatio || 1), demo = null, shown = {}, last = 0, slow = 0, began = 0, thumb = null, ended = 0, drawn = 0, spent = 0, jolts = 0;
+let scale = 1, left = 0, above = 0, sharp = Math.min(2, devicePixelRatio || 1), demo = null, shown = {}, last = 0, slow = 0, began = 0, thumb = null, ended = 0, rung = null, drawn = 0, spent = 0, jolts = 0;
 
 function size() {
   const w = innerWidth, h = innerHeight; scale = Math.min(w / W, h / H);
@@ -48,8 +48,8 @@ async function rehearse(game) {
 // Everything a button does passes through here, and the page is then redrawn from the desk.
 function go(name, more, { push = true } = {}) {
   const was = desk.screen; let answer; try { answer = desk.do(name, more); } catch { return; }
-  if (name === "open" || name === "next") { history[was === "home" && push ? "pushState" : "replaceState"](null, "", "#" + desk.game.id); rehearse(desk.game); scrollTo(0, 0); }
-  if (name === "start") { sound.on(!desk.muted); sound.ready(); shown = {}; thumb = null; began = performance.now(); drawn = spent = jolts = 0; demo = null; $("#hint").textContent = desk.game.taught ? "" : desk.game.how; // Some pictures say it themselves.
+  if (name === "open" || name === "next") { history[was === "home" && push ? "pushState" : "replaceState"](null, "", "#" + desk.game.id); rung = null; rehearse(desk.game); scrollTo(0, 0); }
+  if (name === "start" || name === "carry") { sound.on(!desk.muted); sound.ready(); shown = {}; thumb = null; began = performance.now(); drawn = spent = jolts = 0; demo = null; $("#hint").textContent = desk.game.taught ? "" : desk.game.how; // Some pictures say it themselves.
     $("#hint").className = !desk.game.calm && desk.do("games").find(q => q.id === desk.game.id).plays < 4 ? "on" : ""; }
   if (name === "mute") sound.on(!desk.muted);
   show(); return answer;
@@ -64,8 +64,13 @@ function show() {
     for (const [spot, ids] of [["#originals", ORIGINALS], ["#earlier", EARLIER], ["#classics", CLASSICS]]) $(spot).replaceChildren(...ids.map(id => card(list.find(q => q.id === id), tints[id])));
   }
   if (screen === "title") { size(); $("#title strong").textContent = mine.name; $("#title .how").textContent = mine.how; $("#title small").textContent = mine.best ? "Your best is " + mine.best : ""; }
+  $("#more").hidden = screen !== "title" || !(mine.level || mine.waiting); $("#title").classList.toggle("long", !$("#more").hidden);
+  if (!$("#more").hidden) {
+    rung ??= mine.level; $("#carry").hidden = !mine.waiting; $("#rung").hidden = !mine.level; $("#less").disabled = rung < 1; $("#harder").disabled = rung >= mine.level;
+    $("#rung p").textContent = rung ? "Level " + (rung + 1) + ". " + mine.ladder[rung - 1] : "Level 1. The way it began.";
+  }
   if (screen === "over") {
-    const { score, beat, why } = desk.last; $("#over .why").textContent = why; $("#over .big").textContent = score; $("#over .tip").textContent = mine.tip;
+    const { score, beat, why, climbed, level } = desk.last; $("#over .why").textContent = why + (climbed ? " Level " + (level + 2) + " is open: " + mine.ladder[level] : ""); $("#over .big").textContent = score; $("#over .tip").textContent = mine.tip;
     $("#over .best").textContent = score > beat ? beat ? "New best! It was " + beat + "." : "First score on the board." : !beat ? "" : "Best " + beat + (beat - score < beat * .12 ? ". So close." : "");
   }
   if (screen === "pause") { $("#pause .tip").textContent = mine.how + " " + mine.tip; $(".mute").textContent = desk.muted ? "Sound off" : "Sound on"; }
@@ -98,7 +103,10 @@ field.addEventListener("pointermove", e => { if (e.pointerId !== thumb || desk.s
 field.addEventListener("pointerup", e => { if (e.pointerId !== thumb) return; thumb = null; if (desk.screen === "play") send("up", e); });
 field.addEventListener("pointercancel", e => { if (e.pointerId === thumb) lift(); });
 for (const kind of ["contextmenu", "touchmove"]) stage.addEventListener(kind, e => e.preventDefault(), { passive: false });
-for (const [q, name, more] of [["#title", "start"], ["#leave", "pause"], ["#over .again", "start"], ["#pause .again", "resume"], [".restart", "start"], [".next", "next"], [".mute", "mute"], ...FEELINGS.map(feel => ["[data-feel=" + feel + "]", "rate", { feel }])]) $(q).onclick = () => go(name, more);
+for (const [q, name, more] of [["#leave", "pause"], ["#over .again", "start"], ["#pause .again", "resume"], [".restart", "start"], [".next", "next"], [".mute", "mute"], ...FEELINGS.map(feel => ["[data-feel=" + feel + "]", "rate", { feel }])]) $(q).onclick = () => go(name, more);
+$("#title").onclick = () => go("start", rung == null ? {} : { level: rung });
+$("#carry").onclick = () => { go("carry"); show(); };
+$("#less").onclick = () => { rung--; show(); }; $("#harder").onclick = () => { rung++; show(); };
 for (const b of all(".home")) b.onclick = () => history.state === null && history.length > 1 && location.hash ? history.back() : go("home");
 addEventListener("popstate", () => { const id = location.hash.slice(1); games.some(q => q.id === id) ? go("open", { game: id }, { push: false }) : go("home"); });
 const pause = () => { if (desk.screen === "play") { thumb = null; go("pause"); } };

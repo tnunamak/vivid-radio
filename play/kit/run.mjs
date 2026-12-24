@@ -1,5 +1,6 @@
 // The clock every game runs on. No page, no sound: the same touches always give the same match.
 import { Math } from "./maths.mjs";
+import { answer } from "./journey.mjs";
 export const W = 400, H = 760, STEP = 1 / 120, TAU = Math.PI * 2;
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const mix = (a, b, t) => a + (b - a) * t;
@@ -36,21 +37,24 @@ export function tuned(game, changes = {}) {
 }
 
 // A match is plain data, so it can be copied, saved, or handed to a player that wants to
-// try ten futures. Only these four helpers hang off it, out of sight.
+// try ten futures. Only these five helpers hang off it, out of sight.
 function attach(s) {
   const hide = (name, value) => Object.defineProperty(s, name, { value, writable: true, enumerable: false });
   hide("fx", []);
   hide("r", dice(s));
   hide("emit", (kind, e) => { s.fx.push({ ...e, kind }); });
   hide("end", why => { if (!s.over) { s.over = true; s.why = why; s.emit("end"); } });
+  hide("win", why => { if (!s.over) { s.won = true; s.end(why); } });
   return s;
 }
 export const clone = s => attach(structuredClone(s));
 export const createInput = () => ({ x: W / 2, y: 400, sx: 0, sy: 0, down: false, pressed: false, released: false, trail: [], queue: [], held: 0 });
 
-export function begin(game, seed, height = H, changes) {
+// level is how many rungs of the game's own ladder of harder rules are in force.
+export function begin(game, seed, height = H, changes, level = 0) {
   // rate slows time for the rules; stop freezes them for a blow. Real time still passes.
   const s = attach({ W, H: height, top: 92, t: 0, real: 0, tick: 0, rate: 1, stop: 0, score: 0, over: false, why: "", since: 0, woke: false, cam: { x: 0, y: 0, z: 1 }, rand: seed | 0, k: tuned(game, changes) });
+  if (game.ladder) { if (!Number.isInteger(level) || level < 0 || level > game.ladder.length) throw new Error("Levels go from 0 to " + game.ladder.length + "."); Object.assign(s, { level, won: false, ask: null }); }
   game.begin(s);
   return s;
 }
@@ -82,6 +86,8 @@ export function advance(game, s, input) {
     if (e.type === "cancel") { if (!input.down) continue; input.down = false; break; }
   }
   if (input.down) input.held += STEP;
+  // A question holds everything still until it is answered.
+  if (s.ask) { answer(game, s, input); return; }
   const dt = STEP * s.rate;
   s.t += dt;
   game.step(s, input, dt);
