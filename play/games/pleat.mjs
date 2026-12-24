@@ -11,6 +11,8 @@ export const L = 10, R = 390, T = 140, B = 750;
 const SHORT = 30, FLAP = .26, BEAT = .34, LEAP = 1.3, MID = (T + B) / 2;
 export const REACH = { meal: 30, sting: 28, pair: 30, frogs: 28, stone: 34, big: 12, leap: 74 };
 export const CARP = 5;
+// How many links of a chain the preview shows. The rest is for the pond to tell.
+export const PEEK = 3;
 export const STAGES = [
   { goal: 140, folds: 7, lights: 7, wasps: 0, most: 0, every: 0 },
   { goal: 90, folds: 11, lights: 9, wasps: 1, most: 2, every: 4 },
@@ -366,7 +368,7 @@ function hold(s, i, dt) {
       const c = crease(f.ax, f.ay, f.bx, f.by), no = refused(boardOf(s), c);
       if (no) s.view = { no };
       else {
-        const out = beat(boardOf(s), c), n = out.meals.length, red = out.stung > 0;
+        const out = beat(boardOf(s), c), n = Math.min(PEEK, out.meals.length), red = out.stung > 0;
         s.view = { no: "", meals: out.meals.map(m => ({ x: m.x, y: m.y, v: m.v, k: m.k, pay: m.pay, from: m.from ?? null, fx: m.fx ?? null, fy: m.fy ?? null })), ev: out.ev, gain: out.gain, red, carp: out.carp, steps: out.steps, held: out.held, enough: out.b.got >= s.goal && !out.b.queen };
         if (n > f.lit) s.emit("lit", { n }); if (red && !f.red) s.emit("warn"); f.lit = n; f.red = red;
       }
@@ -610,11 +612,15 @@ function flight(g, s, a, b, color) {
 const heading = (s, w) => { const to = aim(s, w, 60); return Math.atan2(to.y - w.y, to.x - w.x); };
 function status(g, s) {
   // How much light, against how much is wanted, and how many folds are left before dawn.
-  const x = L, y = 100, has = s.got - s.owed, got = Math.min(1, has / s.goal), more = s.view && !s.view.no ? Math.min(1, (has + s.view.gain) / s.goal) : got;
+  const x = L, y = 100, has = s.got - s.owed, got = Math.min(1, has / s.goal);
+  // Under the thumb, the bar holds one number: what this fold brings, as far as the preview goes.
+  const v = s.fold && s.view && !s.view.no && s.view.meals.length ? s.view : null, hidden = v && v.meals.length > PEEK;
+  const sure = v ? (hidden ? v.meals.slice(0, PEEK).reduce((t, m) => t + m.pay, 0) : v.gain) : 0, more = Math.min(1, (has + sure) / s.goal);
   box(g, x, y, 222, 30, 15, "#101a36");
   if (more > got) { box(g, x, y, Math.max(30, 222 * more), 30, 15, "#7d7040"); }
   if (got > 0) box(g, x, y, Math.max(30, 222 * got), 30, 15, "#b8860f");
-  words(g, has.toLocaleString("en-US") + " / " + s.goal.toLocaleString("en-US") + " light", x + 111, y + 15, 17, "#fff");
+  if (v) words(g, hidden ? PEEK + " and more" : "+" + v.gain.toLocaleString("en-US") + (v.carp ? " carp!" : v.enough ? " enough!" : ""), x + 111, y + 14, hidden || v.carp || v.enough ? 24 : 30, "#ffe45c");
+  else words(g, has.toLocaleString("en-US") + " / " + s.goal.toLocaleString("en-US") + " light", x + 111, y + 15, 17, "#fff");
   const left = s.most - s.folds - (s.phase === "flap" ? 1 : 0);
   // Dawn creeps up the right hand side: one mark a fold.
   for (let i = 0; i < s.most; i++) { const px = 242 + i * Math.min(15, 146 / s.most); disc(g, px + 4, y + 8, 4.5, i < left ? "#b7c6ff" : "#2a3358"); }
@@ -637,7 +643,7 @@ function hints(g, s) {
 // The carp, asleep under the paper. A long chain brings it up.
 function under(g, s) {
   if (s.leap) return;
-  const stir = s.chain ? Math.min(1, s.chain.i / CARP) : s.view && !s.view.no ? Math.min(1, s.view.meals.length / CARP) : 0;
+  const stir = s.chain ? Math.min(1, s.chain.i / CARP) : s.view && !s.view.no ? Math.min(PEEK, s.view.meals.length) / CARP : 0;
   const t = s.real * (.16 + stir * .5), x = 200 + Math.cos(t) * 95, y = 450 + Math.sin(t * 1.3) * 170, a = Math.atan2(Math.cos(t * 1.3) * 221, -Math.sin(t) * 95);
   g.save(); g.beginPath(); g.rect(L, T, R - L, B - T); g.clip(); g.globalAlpha = .26 + stir * .45;
   carp(g, x, y, a, 1.05 + stir * .2, Math.sin(s.real * (2.2 + stir * 8)) * 22);
@@ -702,7 +708,7 @@ function draw(g, s) {
   }
   if (s.heron) {
     const h = s.heron, soon = h.in <= 1; glow(g, h.x, h.y, h.r * 1.2, "#ff6a7a", soon ? .2 : .08); g.setLineDash([10, 8]); g.lineDashOffset = s.real * 12; ring(g, h.x, h.y, h.r, soon ? "#ff6a7a" : "#c9a6b6aa", soon ? 4 : 2); g.setLineDash([]);
-    words(g, soon ? "heron strikes after this fold" : "heron in 2 folds", clamp(h.x, 100, 300), h.y - h.r - 11 < 152 ? h.y + h.r + 12 : h.y - h.r - 11, 13, soon ? "#ffb0b8" : "#d8c0cc", 800);
+    if (!f) words(g, soon ? "heron strikes after this fold" : "heron in 2 folds", clamp(h.x, 100, 300), h.y - h.r - 11 < 200 ? h.y + h.r + 12 : h.y - h.r - 11, 13, soon ? "#ffb0b8" : "#d8c0cc", 800);
   }
   for (const q of s.th) if (q.k === "frog" && !live(q) && s.phase !== "beat") { const o = idle(s, q, amp); lilypad(g, q.x, q.y + Math.sin(s.real * 1.6 + q.id) * 1.5, q.id * 1.7); if (o.high > .05) ring(g, q.x, q.y + 6, 22 + o.high * 16, "#bffaf030", 2); }
 
@@ -736,7 +742,7 @@ function draw(g, s) {
     }
     if (live(q)) {
       const p = over(shape, q, turn);
-      if (!sliding) { g.setLineDash([2, 7]); g.lineDashOffset = -s.real * 24; line(g, [q, p], q.k === "wasp" || q.k === "queen" ? "#ff8a9488" : "#eaffd066", 2); g.setLineDash([]); g.globalAlpha = .25; body(g, s, q, q.x, q.y, 0); g.globalAlpha = 1; }
+      if (!sliding) { g.globalAlpha = .25; body(g, s, q, q.x, q.y, 0); g.globalAlpha = 1; }
       x = p.x; y = p.y;
       // Off the paper is in the water: a frog swims back to the edge, anything else sinks.
       if (turn === 1 && (x < L || x > R || y < T || y > B)) { if (q.k === "frog") { x = clamp(x, L + 22, R - 22); y = clamp(y, T + 22, B - 22); } else { x = clamp(x, L + 6, R - 6); y = clamp(y, T + 6, B - 6); g.globalAlpha = .35; } }
@@ -756,32 +762,28 @@ function draw(g, s) {
 
   // Where each wasp will fly: at rest, if the sheet stayed as it is; under the thumb, after the fold.
   if (s.phase === "still") {
-    if (v) for (const w of v.steps) flight(g, s, { x: w.x, y: w.y }, { x: w.tx, y: w.ty }, w.k === "frog" ? "#b4ff8a" : "#ff6a7a");
+    if (v) for (const w of v.steps.filter(w => w.k !== "frog" && s.th.some(q => q.k === "frog" && Math.hypot(q.x - w.tx, q.y - w.ty) < 70))) flight(g, s, { x: w.x, y: w.y }, { x: w.tx, y: w.ty }, "#ff6a7a");
     else if (!f) for (const w of s.th) if (w.k === "wasp" || w.k === "queen") flight(g, s, w, aim(s, w), "#ff6a7acc");
   }
   if (v && f) {
-    // What this fold will do, said before the thumb lets go.
-    const beat = Math.sin(s.real * 12) * 2.5;
-    // The whole chain, in order, before the thumb lets go.
-    for (const m of v.meals) {
+    // What this fold will do, said before the thumb lets go: where the frog starts to leap, one
+    // number, and what would hurt. Nothing else is written on the pond.
+    const beat = Math.sin(s.real * 12) * 2.5, shown = v.meals.slice(0, PEEK), more = v.meals.length > shown.length;
+    for (const m of shown) {
       if (m.from) { g.setLineDash([7, 6]); g.lineDashOffset = -s.real * 40; line(g, [m.from, { x: (m.from.x + m.fx) / 2, y: (m.from.y + m.fy) / 2 - 18 }, { x: m.fx, y: m.fy }], "#b4ff8a", 3.5); g.setLineDash([]); }
       const at = m.fx == null ? m : { x: m.fx, y: m.fy };
       ring(g, at.x, at.y, 19 + beat, "#04202ccc", 6); ring(g, at.x, at.y, 19 + beat, "#ffe45c", 3);
+      if (v.meals.length > 1) words(g, "" + m.k, at.x + 16, at.y - 16, 16, "#fff6a0");
     }
-    for (const m of v.meals) { const at = m.fx == null ? m : { x: m.fx, y: m.fy }; words(g, "" + m.k, at.x + 16, at.y - 16, 16, "#fff6a0"); }
+    // How far the frog can leap from the last one shown. What lies inside is for the eye to follow.
+    const tip = shown[shown.length - 1];
+    if (more && tip.fx != null) { g.setLineDash([3, 9]); g.lineDashOffset = -s.real * 16; ring(g, tip.fx, tip.fy, REACH.leap * (s.pieces.includes("hop") ? 1.5 : 1), "#b4ff8a99", 2); g.setLineDash([]); }
     const said = new Set();
     for (const e of v.ev) {
-      if (e.kind === "sting" || e.kind === "taken" && e.what === "frog") { ring(g, e.x, e.y, 30 + beat, "#ff3552", 5); words(g, e.kind === "sting" ? "stung!" : "taken!", e.x, e.y - 40, 17, "#ff8a96"); }
-      else if (e.kind === "splash" && e.what !== "frog") { ring(g, e.x, e.y, 14 + beat, e.what === "light" ? "#ff9aa5" : "#8fd8ff", 3); if (!said.has(e.what)) { said.add(e.what); words(g, e.what === "light" ? "lost" : "drowns", clamp(e.x, 44, 356), clamp(e.y + (e.y < 200 ? 28 : -26), 150, 736), 14, e.what === "light" ? "#ff9aa5" : "#bfeaff"); } }
-      else if (e.kind === "join") { ring(g, e.x, e.y, 24 + beat, "#ffd75e", 3); words(g, "join: " + e.n, e.x, e.y - 34, 15, "#ffd75e"); }
-      else if (e.kind === "bull") { ring(g, e.x, e.y, 34 + beat, "#b4e04a", 3); words(g, "huge!", e.x, e.y - 42, 15, "#d8ff7a"); }
-      else if (e.kind === "robbed") { ring(g, e.x, e.y, 18, "#ff9aa5", 3); words(g, "wasp takes it", clamp(e.x, 60, 340), e.y - 26, 13, "#ff9aa5"); }
-      else if (e.kind === "fight" || e.kind === "burn" || e.kind === "crush") { ring(g, e.x, e.y, 20 + beat, "#c58bff", 3); words(g, e.kind === "fight" ? "both fall" : e.kind === "burn" ? "burns" : "crushed", e.x, e.y - 28, 14, "#e4c6ff"); }
-    }
-    if (v.gain) {
-      const at = v.meals[0] ?? { x: 200, y: 420 }, y = at.y > 220 ? at.y - 66 : at.y + 62, x = clamp(at.x, 70, 330), m = v.meals.length;
-      words(g, "+" + v.gain.toLocaleString("en-US"), x, y, 24 + Math.min(8, m) * 3, "#ffe45c");
-      if (v.carp) words(g, "the carp!", x, y - 42, 20, "#ffbf80"); else if (v.enough) words(g, "enough!", x, y - 42, 20, "#b4ff8a");
+      if (e.kind === "sting" || e.kind === "taken" && e.what === "frog") { ring(g, e.x, e.y, 30 + beat, "#ff3552", 5); if (!said.has("sting")) { said.add("sting"); words(g, e.kind === "sting" ? "stung!" : "taken!", clamp(e.x, 40, 360), e.y - 40 < 250 ? e.y + 40 : e.y - 40, 17, "#ff8a96"); } }
+      else if (e.kind === "splash" && e.what !== "frog") ring(g, e.x, e.y, 14 + beat, e.what === "light" ? "#ff9aa5" : "#8fd8ff", 3);
+      else if (e.kind === "robbed") ring(g, e.x, e.y, 18, "#ff9aa5", 3);
+      else if (e.kind === "join" || e.kind === "bull" || e.kind === "fight" || e.kind === "burn" || e.kind === "crush") ring(g, e.x, e.y, 22 + beat, e.kind === "join" ? "#ffd75e" : "#c58bff", 3);
     }
   }
   if (no) words(g, no, 200, clamp(f.by - 60, 180, 700), 16, "#ff9aa5");
