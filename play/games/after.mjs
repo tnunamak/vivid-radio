@@ -109,7 +109,8 @@ function floor(s, q, vx, vd) {
   q.state = "down"; q.fall = .001; const w = s.sent[q.wave]; if (w) w.down++;
 }
 function count(s, q, n = 1) {
-  q.counted++; s.count += n; s.base += 10 * n * s.street; s.pot = potOf(s); s.burst += 1; s.falls += n;
+  q.counted++; s.burst += 1; if (s.full) return;
+  s.count += n; s.base += 10 * n * s.street; s.pot = potOf(s); s.falls += n;
 }
 // p comes sliding into q. What is left of p's speed goes on through q, a little less each time,
 // so how far a chain runs depends on how hard the first one jumped.
@@ -121,7 +122,7 @@ function knock(s, q, vx, vd, by) {
   if (by && !by.counted) count(s, by);
   s.emit("knock", { x: q.x, y, n: s.count, v, k: q.kind }); spill(s, q.x, q.d, q.kind === "strong" ? 5 : 2);
   if (q.kind === "cyclist") { q.vx = (vx < 0 ? -1 : 1) * 640; q.vd = vd * .4; q.glide = 1; s.emit("zoom", { x: q.x, y, way: Math.sign(q.vx) }); }
-  if (q.kind === "balloon") { s.shine += 2; s.pot = potOf(s); word(s, "POP x" + s.shine, "#e2c6ff", 46); s.emit("pop", { x: q.x, y }); }
+  if (q.kind === "balloon") { if (!s.full) s.shine += 2; s.pot = potOf(s); word(s, "POP x" + s.shine, "#e2c6ff", 46); s.emit("pop", { x: q.x, y }); }
   if (q.kind === "waiter") {
     s.stop = Math.max(s.stop, .05); s.emit("plates", { x: q.x, y });
     for (const o of s.folk) { const dx = o.x - q.x, dd = o.d - q.d, l = Math.hypot(dx, dd); if (o === q || o.state === "down" || l > 100 || o.d < 24) continue; knock(s, o, dx / (l || 1) * 330, dd / (l || 1) * 330, q); }
@@ -135,6 +136,9 @@ function spill(s, x, d, n) {
 const like = (s, q) => (q.kind === "twin") !== (s.law === "copy") ? -1 : 1;
 // The step everybody was watching for.
 function feint(s, way) {
+  // A pot is full once it earns two cards. The flick that fills it may spill over as far as it likes,
+  // but no later one adds anything, so holding on after that is all risk.
+  if (s.pot && s.got + s.pot >= s.goal * MORE) s.full = true;
   const first = !s.fooled; s.way = way; s.fooled = true; let divers = 0, led = 0;
   for (const q of s.folk) {
     if (q.state === "down" && has(s, "back") && speedOf(q) > 90 && q.vx * way > 0) { q.vx = -q.vx * 1.15; continue; }
@@ -147,7 +151,7 @@ function feint(s, way) {
   if (divers && led > .5) s.leads++;
   s.emit("feint", { x: s.x, way, n: divers, led });
 }
-const empty = s => { s.pot = s.base = s.count = s.falls = 0; s.shine = 1; };
+const empty = s => { s.pot = s.base = s.count = s.falls = 0; s.shine = 1; s.full = false; };
 function bank(s) {
   const pot = s.pot; s.got += pot; s.score += pot; s.best = Math.max(s.best, pot); s.tipped = true; s.tips++; s.hat = s.real; s.lift = 0;
   s.emit("bank", { x: s.x, pot, big: pot >= s.goal * .5, n: s.falls }); word(s, "+" + fmt(pot), "#ffe27a", pot >= s.goal * .5 ? 60 : 40); empty(s);
@@ -191,7 +195,7 @@ const after = {
   tune: { look: [310, 200, 400], dive: [760, 400, 900], drag: [2.3, 1, 4], walk: [104, 70, 170] },
   begin(s) {
     const hearts = s.level >= 1 ? 2 : 3;
-    Object.assign(s, { x: 200, ix: 200, tx: 200, vx: 0, lean: 0, armed: true, way: 0, wait: 0, odo: 0, folk: [], made: 0, waves: 0, sent: {}, next: 0, litter: [], pack: [], town: [...Array(7).fill("walker"), ...Array(5).fill("phone")], tricks: [], picks: [], seen: [], street: 0, law: "", nextLaw: "", goal: 0, got: 0, pot: 0, base: 0, count: 0, falls: 0, shine: 1, burst: 0, lift: 0, linger: 0, leads: 0, more: 0, best: 0, tips: 0, tipped: false, fooled: false, hat: -9, done: 0, safe: 0, hearts, most: hearts, meter: 0, heat: .25, word: null, note: "" });
+    Object.assign(s, { x: 200, ix: 200, tx: 200, vx: 0, lean: 0, armed: true, way: 0, wait: 0, odo: 0, folk: [], made: 0, waves: 0, sent: {}, next: 0, litter: [], pack: [], town: [...Array(7).fill("walker"), ...Array(5).fill("phone")], tricks: [], picks: [], seen: [], street: 0, law: "", nextLaw: "", goal: 0, got: 0, pot: 0, base: 0, count: 0, falls: 0, shine: 1, full: false, burst: 0, lift: 0, linger: 0, leads: 0, more: 0, best: 0, tips: 0, tipped: false, fooled: false, hat: -9, done: 0, safe: 0, hearts, most: hearts, meter: 0, heat: .25, word: null, note: "" });
     begin(s, 1); send(s);
   },
   chosen(s, id) {
@@ -251,7 +255,7 @@ const after = {
         break;
       }
     }
-    for (const [id, w] of Object.entries(s.sent)) if (!w.struck && w.n >= 4 && w.down >= w.n && s.pot > 0) { w.struck = true; s.shine++; s.pot = potOf(s); s.burst += 3; word(s, "STRIKE x" + s.shine, "#fff2a0", 56); s.emit("strike", { n: +id }); }
+    for (const [id, w] of Object.entries(s.sent)) if (!w.struck && w.n >= 4 && w.down >= w.n && s.pot > 0) { w.struck = true; if (!s.full) s.shine++; s.pot = potOf(s); s.burst += 3; word(s, "STRIKE x" + s.shine, "#fff2a0", 56); s.emit("strike", { n: +id }); }
 
     // Anyone still on their feet can walk into you. The fallen you simply step over.
     for (const q of s.folk) {
@@ -262,7 +266,7 @@ const after = {
         word(s, lost ? "lost " + fmt(lost) : "OOF!", "#ffffff", 40); s.emit("bump", { x: (q.x + s.x) / 2, lost });
         if (s.hearts <= 0) { s.end("Walked into on street " + s.street + (lost ? ", holding " + fmt(lost) + (lost >= s.goal - s.got ? ". It was enough." : ". You needed " + fmt(s.goal - s.got) + ".") : ", " + fmt(s.goal - s.got) + " short.")); return; }
       }
-      if (!q.passed && q.d < 0) { q.passed = true; if (s.safe <= 0 && gap < touch + 13) { if (s.pot) { s.count++; s.pot = potOf(s); } s.emit("near", { x: (q.x + s.x) / 2, held: s.pot > 0 }); } }
+      if (!q.passed && q.d < 0) { q.passed = true; if (s.safe <= 0 && gap < touch + 13) { if (s.pot && !s.full) { s.count++; s.pot = potOf(s); } s.emit("near", { x: (q.x + s.x) / 2, held: s.pot > 0 }); } }
     }
     if (s.done > 0) { s.done -= dt / s.rate; if (s.done <= 0) { s.done = 0; s.rate = 1; if (s.street === STREETS) s.win("You floored the whole parade."); else draft(s); } return; }
 
@@ -275,7 +279,7 @@ const after = {
         if (!s.linger) { word(s, "LET GO!", "#ffffff", 60); s.emit("linger", {}); } s.linger += dt / s.rate; if (s.linger < 1.6) return;
         const lost = s.pot; empty(s); s.end("You never let go of " + fmt(lost) + "."); return;
       }
-      if (s.pot) return; if (!s.done) { s.end("Street " + s.street + " is over, " + fmt(s.goal - s.got) + " short of " + fmt(s.goal) + "."); return; } }
+      if (s.pot) { s.lift ||= .0001; return; } if (!s.done) { s.end("Street " + s.street + " is over, " + fmt(s.goal - s.got) + " short of " + fmt(s.goal) + "."); return; } }
     s.meter = clamp(s.got / s.goal, 0, 1); s.heat = clamp(.2 + s.street * .05 + Math.min(.4, s.count * .02), 0, 1);
   },
   tally: s => ({ streets: s.won ? STREETS : s.street - 1, biggest: s.best }),
@@ -475,7 +479,7 @@ function board(g, s) {
   if (!s.pot) { text(g, fmt(need) + " to go", 200, 116, 20, "#ffe9c8"); return; }
   const kick = clamp(s.burst * .05, 0, .3), beat = done ? Math.sin(s.real * 12) * .04 : 0, size = Math.min(76, 38 + Math.log(s.pot) * 4.2);
   g.save(); g.translate(200, 128); g.scale(1 + kick + beat, 1 + kick + beat); big(g, fmt(s.pot), 0, 0, size, done ? "#ffe27a" : "#ffffff", 9); g.restore();
-  big(g, !done ? fmt(need) + " to go" : s.got + s.pot >= s.goal * MORE ? "two cards" : "two cards at " + fmt(s.goal * MORE - s.got), 200, 174, 17, done ? "#ffe27a" : "#ffe9c8", 5);
+  big(g, !done ? fmt(need) + " to go" : s.got + s.pot >= s.goal * MORE ? "FULL, two cards" : "two cards at " + fmt(s.goal * MORE - s.got), 200, 174, 17, done ? "#ffe27a" : "#ffe9c8", 5);
 }
 function teach(g, s) {
   if (s.ask || s.over) return;

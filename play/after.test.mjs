@@ -52,3 +52,9 @@ test("a pot you never let go of is never yours", () => {
 test("each whole crowd floored adds one to what the pot is multiplied by", () => {
   const q = scene([["phone", 100, 200], ["phone", 160, 200], ["phone", 260, 200], ["phone", 320, 200]]); Object.assign(q.s, { base: 40, count: 4, pot: 160, shine: 3 }); q.s.sent[1].down = 4; for (const p of q.s.folk) p.state = "down"; q.tick(); assert.equal(q.s.shine, 4); assert.equal(q.s.pot, 640);
 });
+test("a full pot holds no more, however many you floor, and letting go pays exactly that", () => {
+  const q = scene([["walker", 200, 300], ["phone", 200, 380]]); Object.assign(q.s, { goal: 100, base: 50, count: 6, pot: 300 }); lead(q, 60, .4); snap(q, -1); assert.ok(q.s.full); assert.equal(q.s.pot, 300); q.send("up"); q.pass(.4); assert.equal(q.s.score, 300);
+});
+test("a finger the phone takes away on an empty street banks the pot instead of hanging", () => {
+  const q = scene([["phone", 330, -150]]); Object.assign(q.s, { waves: 8, goal: 1e6, base: 50, count: 5, pot: 250 }); q.send("cancel"); q.pass(1); assert.ok(q.s.over); assert.equal(q.s.score, 250);
+});
