@@ -71,9 +71,10 @@ export const LEVELS = {
 export function levelFor(skill) { const keys = Object.keys(LEVELS).map(Number); return LEVELS[keys.reduce((a, b) => Math.abs(b - skill) < Math.abs(a - skill) ? b : a)]; }
 
 // Plays a whole match. `hand` replaces the thinking with a fixed habit. `pick` answers the
-// questions between stages with a number: which card, counting the small ones last.
-export function play(game, { seed = 1, skill = .7, level = levelFor(skill), hand = null, pick = null, rung = 0, seconds = 180, height, tune, each, watch } = {}) {
-  const session = openSession(game, { seed, height, tune, level: rung }), mind = { skill, r: random(seed * 7 + 1), n: 0 };
+// questions between stages with a number: which card, counting the small ones last. `nerves`
+// makes the same player meet the same match a little differently.
+export function play(game, { seed = 1, skill = .7, level = levelFor(skill), hand = null, pick = null, rung = 0, seconds = 180, height, tune, nerves = 0, each, watch } = {}) {
+  const session = openSession(game, { seed, height, tune, level: rung }), mind = { skill, r: random(seed * 7 + 1 + nerves * 7919), n: 0 };
   let next = null, keep = [], made = 0;
   session.send("wake");
   if (!hand && !game.moves) hand = game.bot;
