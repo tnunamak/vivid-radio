@@ -13,7 +13,7 @@ import { deal, offer } from "../kit/journey.mjs";
 export const WAYS = [Math.PI, -Math.PI * .75, -Math.PI / 2, -Math.PI / 4, 0];
 const LEFT = -1, ABOVE = 0, RIGHT = 1, sideOf = way => way < 2 ? LEFT : way > 2 ? RIGHT : ABOVE;
 export const LINE = 10, BASE = 10;
-export const HEALTH = [60, 240, 700, 1800, 14000, 40000, 70000, 130000, 220000, 1000000];
+export const HEALTH = [60, 240, 800, 2200, 18000, 50000, 90000, 170000, 300000, 1500000];
 const bossAt = n => n === 4 || n === 9;
 const REACT = .52; // No blow, however fast, shows its side for less than this before it lands.
 const GRACE = .035, OPEN = .24, FALL = .27, SWAP = .3, STALL = .22;
@@ -60,7 +60,7 @@ export const TRICKS = {
 };
 export const LADDER = [
   "Everyone may lie with his blade.",
-  "Every man takes a third more to fell.",
+  "Every man takes half as much again to fell.",
   "A wrong flick loses all your force.",
   "Cutting two men gives no heart back.",
   "Two hearts.",
@@ -68,7 +68,7 @@ export const LADDER = [
 ];
 const has = (s, id) => s.tricks.includes(id);
 export const comma = n => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ",");
-const healthOf = (s, at) => Math.round((HEALTH[at] ?? 0) * s.k.health * (s.level >= 2 ? 1.33 : 1));
+const healthOf = (s, at) => Math.round((HEALTH[at] ?? 0) * s.k.health * (s.level >= 2 ? 1.5 : 1));
 
 // How far a blow has come, 0 to 1, after t seconds. Some stop part of the way and then fall.
 export function reach(b, t) {
@@ -114,7 +114,7 @@ export function aims(r, foe, last) {
   return weighed(r, odds);
 }
 // He gets angrier with every blow, and after a dozen he loses patience: no fight can be put off for ever.
-const haste = s => Math.max(.45, Math.pow(.984, s.fury) * Math.pow(.96, Math.max(0, s.fury - 12))) * (1 - .012 * s.at) * (has(s, "look") ? 1.25 : 1) * (s.level >= 6 ? .88 : 1) * s.k.pace;
+const haste = s => Math.max(.45, Math.pow(.984, s.fury) * Math.pow(.96, Math.max(0, s.fury - 12))) * (1 - .012 * s.at) * (has(s, "look") ? 1.25 : 1) * (s.level >= 6 ? .84 : 1) * s.k.pace;
 function wind(s) {
   const foe = FOES[s.line[s.at]], r = s.r, teach = s.lesson < 2;
   if (s.run <= 0) s.run = foe.run ? foe.run[0] + r.int(foe.run[1] - foe.run[0] + 1) : 1;

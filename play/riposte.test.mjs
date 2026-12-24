@@ -42,8 +42,8 @@ test("every blow shows its side for half a second before it lands, however angry
   assert.ok(least >= .5, "only " + least);
 });
 test("fitting the mark to the speed of the blow clearly beats any fixed order, and safe blocks rarely win", () => {
-  const total = name => { const w = game.players[name]; let sum = 0, won = 0; for (let n = 0; n < 16; n++) { const { s } = play(game, { seed: n * 97 + 5, skill: .7, hand: game.hand(w), pick: w.pick, seconds: 300 }); sum += s.score; won += s.won ? 1 : 0; } return { sum, won }; };
-  const fit = total("planner").sum; for (const name of ["early to late", "always the latest", "middle first"]) assert.ok(fit > total(name).sum * 1.2, name + " " + fit / total(name).sum);
+  const total = name => { const w = game.players[name]; let sum = 0, won = 0; for (let n = 0; n < 16; n++) { const { s } = play(game, { seed: n * 97 + 5, skill: .5, hand: game.hand(w), pick: w.pick, seconds: 300 }); sum += s.score; won += s.won ? 1 : 0; } return { sum, won }; };
+  const fit = total("planner").sum; for (const name of ["early to late", "always the latest", "middle first"]) assert.ok(fit > total(name).sum * 1.4, name + " " + fit / total(name).sum);
   assert.ok(total("timid").won <= 3);
 });
 test("a blow never goes backwards, and the time to any point is where it is", () => { for (const b of [{ long: .7, stall: 0 }, { long: .8, stall: .6 }]) for (const u of [.1, .39, .5, .8, 1]) assert.ok(Math.abs(reach(b, whenAt(b, u)) - u) < 1e-9); });
