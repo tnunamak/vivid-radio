@@ -47,7 +47,7 @@ export const PEARLS = {
 };
 // What a sea is worth: every payoff and every goal grows with it, so the numbers run away.
 export const TIER = [1, 2, 3, 5, 8, 12, 20];
-export const GOALS = [4000, 100000, 900000, 3500000, 9000000, 22000000];
+export const GOALS = [24000, 100000, 900000, 3500000, 9000000, 22000000];
 // The chain is the multiplier on everything you are paid. Slipping a charge, going in dead
 // straight and above all setting one mouth on another add to it. One bite breaks it.
 export const CHAIN = 50;
@@ -110,17 +110,28 @@ const mouthOf = c => { const r = radius(c), at = r * SNOUT[top(c)] * .82; return
 
 function born(s, kinds, dist, around, facing) {
   const x = Math.cos(around) * dist, y = Math.sin(around) * dist * 1.25;
-  const c = { id: s.ids++, kinds, x: tenth(x), y: tenth(y), h: facing ?? Math.atan2(-y, -x) + s.r.in(-.9, .9), state: "swim", at: 0, cool: s.r.in(.3, 1), ph: tenth(s.r() * 6), sense: s.r.in(.9, 1.12), bend: s.r.in(-.5, .5), run: 0, missed: false, again: false, gone: false, vast: false, made: false, sated: 0 };
+  const c = { id: s.ids++, kinds, x: tenth(x), y: tenth(y), h: facing ?? Math.atan2(-y, -x) + s.r.in(-.9, .9), state: "swim", at: 0, cool: s.r.in(.3, 1), ph: tenth(s.r() * 6), sense: s.r.in(.9, 1.12), bend: s.r.in(-.5, .5), run: 0, missed: false, again: false, gone: false, vast: false, made: false, sated: 0, script: false };
   s.cs.push(c); return c;
 }
 const dot = (s, dist, around) => born(s, [0], dist, around);
 // Keeps the water stocked: dots to eat, and two or three mouths of different kinds.
+// The move, shown before it is asked of you: right after your first swallow one mouth takes
+// aim at another close by, and leaves you the double.
+function show(s) {
+  s.cs = s.cs.filter(c => !c.kinds[0]);
+  const prey = born(s, [s.r.pick(s.deck.filter(k => k !== headOf(s)))], 0, 0, 0);
+  prey.x = 55; prey.y = -175; prey.h = Math.PI / 2; prey.sated = 4; prey.script = true;
+  const hunter = born(s, [s.r.pick(s.deck.filter(k => k !== top(prey) && k !== headOf(s)))], 0, 0, 0);
+  hunter.x = -170; hunter.y = -175; hunter.h = 0; hunter.state = "notice"; hunter.at = -.6; hunter.script = true;
+}
+// Until you have seen it through, nothing else swims in to muddle it.
+const teaching = s => s.swallows === 1 && !s.doubles && s.st < 16;
 function stock(s) {
   if (s.moons.length) return;
   const dots = s.cs.reduce((n, c) => n + !c.kinds[0], 0), want = s.sea === "feast" ? 14 : s.sea === "thin" ? 0 : 7;
   if (dots < want) dot(s, s.r.in(170, 360), s.r() * TAU);
   const mouths = s.cs.filter(c => c.kinds[0] && !c.vast);
-  if (mouths.length < (s.sea === "vast" ? 2 : 3)) {
+  if (!teaching(s) && mouths.length < (s.sea === "vast" ? 2 : 3)) {
     // Two mouths of one kind are not a choice, so a new one is a kind not already here.
     const here = mouths.map(top), fresh = s.deck.filter(k => !here.includes(k));
     const kind = s.r.pick(fresh.length ? fresh : s.deck);
@@ -159,6 +170,7 @@ function swallow(s, c) {
   const a0 = s.r() * TAU, shoal = s.sea === "thin" ? 0 : s.sea === "feast" ? 14 : 8;
   for (let i = 0; i < shoal; i++) dot(s, s.r.in(90, 230), a0 + s.r.in(-1.1, 1.1));
   s.emit("gulp", { x: HOME.x + from.x, y: HOME.y + from.y, gain, chain, ate, worth, straight, skins: c.kinds.length, deep: s.skins.length, sea: s.depth, lost: before > ROOM ? lostClasp : 0 });
+  if (s.swallows === 1) show(s);
   if (!s.moons.length && goal(s) && s.got >= goal(s)) rise(s);
 }
 // The moon comes up twice over: two ways out, each with its own sea and its own pearl. The
@@ -201,7 +213,7 @@ function eats(s, a) {
     const r = radius(o);
     if (Math.hypot(o.x - m.x, o.y - m.y) > r * 1.1 + radius(a) * .5 || (o.x - a.x) * fx + (o.y - a.y) * fy <= 0) continue;
     o.gone = true; a.kinds = [...o.kinds, ...a.kinds].slice(has(s, "three") ? -3 : -2);
-    a.state = "gulp"; a.at = 0; a.run = 0; a.again = false; s.cooked++; link(s, 4); a.made = true; a.sated = 5; s.glow = Math.min(1, s.glow + .3);
+    a.state = "gulp"; a.at = 0; a.run = 0; a.again = false; s.cooked++; link(s, 4); a.made = true; a.sated = 5; a.script = false; s.glow = Math.min(1, s.glow + .3);
     // Setting one on another pays on the spot, before you even go down it.
     const gain = food(s, a) * 60 * s.chain * TIER[s.depth]; s.score += gain; paid(s, gain); s.stop = .1; s.rate = .5;
     s.emit("feast", { x: HOME.x + o.x, y: HOME.y + o.y, gain, ate: top(o), by: top(a), n: a.kinds.length });
@@ -238,12 +250,12 @@ function swim(s, c, dt, hunters) {
     if (c.cool <= 0 && s.safe <= 0 && d < sight(s, c) && Math.abs(wrap(at - c.h)) < 1.7 && hunters < (s.sea === "storm" ? 2 : 1)) { c.state = "notice"; c.at = 0; c.again = false; s.emit("notice", { x: HOME.x + c.x, y: HOME.y + c.y }); }
   } else if (c.state === "notice") {
     // It takes aim, then commits, and that last moment is when to move.
-    if (c.at < s.k.warn - .15) c.h = turn(c.h, at, dt * 4.2);
+    if (c.at < s.k.warn - .15 && !c.script) c.h = turn(c.h, at, dt * 4.2);
     v = -8;
     if (c.at >= s.k.warn) { c.state = "lunge"; c.at = 0; c.run = 0; c.missed = false; s.emit("lunge", { x: HOME.x + c.x, y: HOME.y + c.y }); }
   } else if (c.state === "lunge") {
     // A charge can hardly steer, so a step to the side beats it.
-    c.h = turn(c.h, at, dt * s.k.home);
+    if (!c.script) c.h = turn(c.h, at, dt * s.k.home);
     const pace = 1 + s.depth * .06 + Math.max(0, s.st - s.k.swell) / 600 + (c.kinds.length - 1) * .1;
     v = s.k.lunge * pace * clamp(c.at * 7, .3, 1); c.run += v * dt;
     if (c.run > reachOf(s)) { const again = (s.level > 2 || s.sea === "sour") && c.missed && !c.again; c.state = again ? "notice" : "rest"; c.at = again ? s.k.warn - .5 : 0; c.again = again; c.run = 0; }
@@ -268,7 +280,8 @@ function meet(s, c) {
   const m = mouthOf(c), near = Math.hypot(m.x, m.y);
   // The front half only: nobody is swallowed by a tail.
   const front = Math.abs(wrap(Math.atan2(-c.y, -c.x) - c.h)) < 1.25;
-  if (near < R * .9 + r * (c.vast ? .2 : .42) && s.sw > 1) {
+  // The two in the first lesson act it out: you cannot spoil it, and they cannot hurt you.
+  if (!c.script && near < R * .9 + r * (c.vast ? .2 : .42) && s.sw > 1) {
     const no = shut(s, c);
     if ((front || !s.swallows) && lined(s, c) && !no) {
       if (c.vast) { s.score += (600 + Math.round(s.glow * 400)) * s.chain * TIER[s.depth]; s.stop = .3; s.emit("vast"); s.win("The Vast swallowed you whole."); return true; }
@@ -423,7 +436,7 @@ function lesson(s) {
   if (!s.swallows) return "Let it eat you";
   if (s.depth > 0 || s.moons.length) return "";
   if (s.swallows === 1 && s.sw > 2.6) return s.food < 2 ? "Eat dots" : "Nose first again";
-  if (s.swallows >= 2 && !s.cooked && s.sw > 2.6 && s.st < 50) return "Between two, then slip";
+  if (s.swallows >= 3 && !s.cooked && s.sw > 2.6 && s.st < 50) return "Between two, then slip";
   if (s.cooked && !s.doubles && s.st < 80) return "Now eat the double";
   return "";
 }
