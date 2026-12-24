@@ -30,6 +30,8 @@ test("nothing else can be written", async t => {
   const {post, read} = await site(t);
   assert.equal(await post("notes", {game: "swallow"}), 404);
   assert.equal(await post("play", {game: "../state"}), 400);
+  assert.equal(await post("play", {}), 400);
+  assert.equal(await post("play", {game: ["moon"]}), 400);
   assert.equal(await post("play", "{"), 400);
   assert.equal(await post("play", {game: "swallow", log: "x".repeat(1.1e6)}), 413);
   assert.deepEqual(read("play"), []);

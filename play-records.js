@@ -17,7 +17,7 @@ function installPlayRecords(app, dir, {maxBytes = 100 * 1024 ** 2, perMinute = 6
   app.post("/play/api/:kind", (req, res, next) => ["play", "feel"].includes(req.params.kind) ? next() : res.sendStatus(404),
     limit, express.json({limit: "1mb"}), (req, res) => {
       const body = req.body;
-      if (!body || typeof body !== "object" || !/^[a-z]{2,12}$/.test(body.game)) return res.sendStatus(400);
+      if (!body || typeof body !== "object" || typeof body.game !== "string" || !/^[a-z]{2,12}$/.test(body.game)) return res.sendStatus(400);
       const line = JSON.stringify({...body, at: new Date(now()).toISOString()}) + "\n";
       const file = path.join(dir, req.params.kind + ".jsonl");
       // One write at a time, so two matches never pass the size check together.
