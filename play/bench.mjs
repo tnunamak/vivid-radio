@@ -11,6 +11,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 
 export const SEEDS = { practice: run => run * 97 + 5, held: run => run * 89 + 700_001 };
+// Where the world waits for the player, a person thinks and a simulated one does not. Such a
+// game counts its turns in tally().turns, and each is worth a modest pause.
+const PONDER = 4;
 export const middle = list => list.slice().sort((a, b) => a - b)[list.length >> 1];
 const mean = list => list.reduce((a, b) => a + b, 0) / (list.length || 1), round = (q, n = 2) => +q.toFixed(n);
 
@@ -59,8 +62,8 @@ if (!isMainThread && workerData?.bench) {
   const from = file => import(pathToFileURL(resolve(workerData.at, file)).href), [{ load }, { play }, { TRICKS }] = await Promise.all([from("games/index.mjs"), from("kit/mind.mjs"), from("kit/tricks.mjs")]);
   parentPort.on("message", async job => {
     const [game] = await load([job.id]), blind = job.name.startsWith("habit ") && { ...TRICKS, ...game.tricks }[job.name.slice(6)], want = game.players[job.name], picks = [];
-    const { s } = play(game, { seed: job.seed, seconds: job.seconds, ...(blind ? { hand: blind, pick: () => 0 } : { hand: game.hand?.(want) ?? null, pick: want.pick ?? null, skill: want.skill ?? .7 }), each: (_, heard) => { for (const e of heard) if (e.kind === "chosen" && !["skip", "none", "reroll", "move", "heal"].includes(e.id)) picks.push(e.id); } }), t = game.tally?.(s) ?? {};
-    parentPort.postMessage({ job, result: { score: Math.round(s.score), seconds: Math.round(s.real), over: s.over, won: s.won ? 1 : 0, stages: reached(t, s), build: game.build?.(s) ?? picks } });
+    const { s } = play(game, { seed: job.seed, seconds: job.seconds, ...(blind ? { hand: blind, pick: () => 0 } : { hand: game.hand?.(want) ?? null, pick: want.pick ?? null, skill: want.skill ?? .7 }), each: (_, heard) => { for (const e of heard) if (e.kind === "chosen" && !["skip", "none", "reroll", "move", "heal", "keep"].includes(e.id) && !/^\d+$/.test(e.id)) picks.push(e.id); } }), t = game.tally?.(s) ?? {};
+    parentPort.postMessage({ job, result: { score: Math.round(s.score), seconds: Math.round(s.real + (t.turns ?? 0) * PONDER), over: s.over, won: s.won ? 1 : 0, stages: reached(t, s), build: game.build?.(s) ?? picks } });
   });
 } else if (isMainThread && process.argv[1] === fileURLToPath(import.meta.url)) {
   const [id, ...rest] = process.argv.slice(2), take = (n, d) => { const i = rest.indexOf("--" + n); return i < 0 ? d : rest[i + 1]; };
