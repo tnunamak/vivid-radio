@@ -218,7 +218,7 @@ const PLAYERS = {
 
 export default {
   id: "moon", name: "Moonstring", how: "Flick when the spark is on the lit bead.", tip: "Crash high and the next spark starts low. Let go to keep what the moon holds.", tint: "#16234f",
-  music: { root: -3, bpm: 92 }, bloom: .6, cover: .62, demo: 1, unseen: ["k", "flares", "word"], letsGo: ["crack"],
+  music: { root: -3, bpm: 92 }, bloom: .6, cover: .518, demo: 1, unseen: ["k", "flares", "word"], letsGo: ["crack"],
   ladder: ["The string starts quicker.", "Two beads to choose from, not three.", "Every night has a rule of its own.", "Two pulls a night.", "Every moon takes half as much again."],
   tune: { drain: [.04, .02, .15], quicken: [.975, .95, .99], least: [.4, .3, .7] },
   begin(s) {
@@ -278,7 +278,8 @@ export default {
         if (lit) { glow(g, x, y, 74, "#fff0a0", .95); ring(g, x, y, r + 10, "#fff6c0", 3); } else if (i === s.then && s.law !== "dark") ring(g, x, y, r + 8, "#fff6c060", 1.6);
         disc(g, x, y, r + 5, "#050818b0"); if (hit) glow(g, x, y, 40 + 50 * hit, c, hit); g.globalAlpha = tired(s, i) && !hit ? .22 : lit || hit ? 1 : .8; beadArt(g, q.id, x, y, r, s.real, q.n); g.globalAlpha = 1;
       });
-      if (s.law === "cloud") for (let i = 0; i < 9; i++) { const x = i * 52 - 6 + 12 * Math.sin(s.real * .5 + i); disc(g, x, 566 + 14 * Math.sin(i * 2.1), 46, "#3a4570"); disc(g, x + 20, 612, 44, "#2c3558"); }
+      // The far clouds first, then the near ones, so they lie in two banks.
+      if (s.law === "cloud") for (const near of [0, 1]) for (let i = 0; i < 9; i++) disc(g, i * 52 - 6 + near * 20 + (12 + near * 8) * Math.sin(s.real * (.5 + near * .2) + i), near ? 622 : 572 + 14 * Math.sin(i * 2.1), near ? 50 : 46, near ? "#2c3558" : "#3a4570");
       // The spark, or where the crash it became is going to be.
       const set = s.crash && !s.crash.done ? s.crash.h : null, h = at ?? set;
       if (h != null && !secret(h)) {
