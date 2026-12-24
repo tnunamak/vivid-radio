@@ -173,8 +173,10 @@ function pour(s, h) {
   s.score += Math.max(0, Math.min(got, s.goal - s.got)); s.got += got; s.banks++; s.biggest = Math.max(s.biggest, got);
   s.emit("bank", { x: h.x, y: h.y, pot: got, lost, id: got > s.pot ? id : null, big: got >= s.goal * .5 });
   const speed = Math.hypot(s.ball.vx, s.ball.vy);
-  // A pour takes the life out of the ball: it comes off softly and starts again.
-  const soft = clamp(speed, 300, 420) / (speed || 1); if (speed < 1) s.ball.vy = -300; else { s.ball.vx *= soft; s.ball.vy *= soft; }
+  // A pour kicks the ball back up into the table, rubber again, so there is no waiting.
+  s.spent = true; s.heavy = false; s.turnAt = s.t; const side = clamp(s.ball.vx * .5, -220, 220);
+  s.ball.vx = side || (s.ball.x < 200 ? 140 : -140); // As hard as it can without throwing it over the rim.
+  s.ball.vy = -Math.min(560, Math.sqrt(2 * s.k.gravity * Math.max(0, s.ball.y - s.rim - 70)));
   s.carry = q.carry; spill(s);
   if (q.keep) { s.chips = q.keep; s.pot = potOf(s); }
   if (s.got >= s.goal) filled(s); else dry(s);
@@ -193,7 +195,7 @@ const jackpot = (s, i) => s.emit("allLit", { x: SOCKETS[i][0], y: SOCKETS[i][1],
 function struck(s, h) {
   const heavy = s.heavy;
   // A lead ball that lands softly only sits there, waiting to be rubber again.
-  if (heavy && h.v < CRAWL && !s.pot) return;
+  if (heavy && h.v < CRAWL && !s.pot) { s.spent = true; s.heavy = false; s.turnAt = s.t; s.ball.vy = -POP * .7; s.ball.vx = s.ball.x < 200 ? 110 : -110; return; }
   s.sq = { t: s.t, nx: h.nx, ny: h.ny, a: clamp(h.was / 800, .16, .5) };
   s.hits.unshift({ x: Math.round(h.x), y: Math.round(h.y), nx: h.nx, ny: h.ny, t: s.t, v: Math.round(h.was), what: h.what, lead: heavy }); if (s.hits.length > 4) s.hits.pop();
   const p = h.what >= 0 ? s.pegs[h.what] : null; if (p) p.rung = s.t;
@@ -376,17 +378,20 @@ const players = { ...WISH, "only bells": only("bell"), "only pearls": only("pear
 export default {
   id: "lead", taught: true, name: "Rubber or Lead", how: "Let go: it bounces up gold. Hold: lead, and pour it in.", tip: "Hold in mid air to steer it, then let go before it lands. That costs nothing.", tint: "#4a1410",
   music: { root: -5, bpm: 96 }, bloom: .22, cover: .72, crop: 150, demo: 1, unseen: ["sq", "trail", "hits", "turnAt", "broke", "k", "aim"],
-  tune: { gravity: [700, 500, 1300], sink: [1300, 600, 2600], liven: [1.1, 1.03, 1.25], deaden: [.6, .35, .8] },
+  tune: { gravity: [700, 500, 1300], sink: [2200, 600, 3200], liven: [1.1, 1.03, 1.25], deaden: [.6, .35, .8] },
   ladder: ["Every second jar is cut low.", "Only two cards to choose from.", "Every jar has a law.", "52 strikes instead of 64.", "Five pours instead of six.", "No moving a piece."],
   begin(s) {
-    Object.assign(s, { jar: 0, law: "", next: { law: "" }, goal: 0, got: 0, pot: 0, chips: 0, mult: 1, shine: 1, lit: Array(8).fill(false), carry: 0, boost: false, last: -1, streak: 0, pours: 0, strikes: 0, hitsMax: 64, pegs: Array(8).fill(null), rim: TOP, heavy: false, turnAt: -9, broke: -9, banks: 0, biggest: 0, rerolls: 0, hits: [], meter: 1, hearts: 3, most: 3, heat: .2, done: 0, placing: null, aim: -1 });
+    Object.assign(s, { jar: 0, law: "", next: { law: "" }, goal: 0, got: 0, pot: 0, chips: 0, mult: 1, shine: 1, lit: Array(8).fill(false), carry: 0, boost: false, last: -1, streak: 0, pours: 0, strikes: 0, hitsMax: 64, pegs: Array(8).fill(null), rim: TOP, heavy: false, spent: false, turnAt: -9, broke: -9, banks: 0, biggest: 0, rerolls: 0, hits: [], meter: 1, hearts: 3, most: 3, heat: .2, done: 0, placing: null, aim: -1 });
     s.pegs = SOCKETS.map(() => stand("bumper"));
     startJar(s, 1);
   },
   step(s, i, dt) {
     if (s.placing) { s.heavy = false; s.rate = 1; place(s, i); return; }
     if (s.done > 0) { s.done -= dt; s.heavy = false; if (s.done <= 0) { s.done = 0; draft(s); } return; }
-    if (i.down !== s.heavy) { s.heavy = i.down; s.turnAt = s.t; if (!s.wait) s.emit("turn", { heavy: i.down, x: s.ball.x, y: s.ball.y }); }
+    // A pour uses up the hold: the ball is rubber again until the finger has lifted.
+    if (!i.down) s.spent = false;
+    const down = i.down && !s.spent;
+    if (down !== s.heavy) { s.heavy = down; s.turnAt = s.t; if (!s.wait) s.emit("turn", { heavy: down, x: s.ball.x, y: s.ball.y }); }
     if (s.wait) { s.wait = Math.max(0, s.wait - dt); if (!s.wait) { serve(s); s.emit("serve", { x: s.ball.x, y: s.ball.y }); } return; }
     const b = s.ball, rising = b.vy < 0;
     for (let n = 0; n < 2; n++) {
@@ -396,10 +401,11 @@ export default {
       if (b.y < s.rim - BALL) { lose(s); return; }
     }
     if (rising && b.vy >= 0 && b.y < s.rim + 24 && !s.heavy && s.streak) s.emit("skim", { x: b.x, y: b.y, rim: s.rim });
-    // Rubber never lies still: a ball that has come to rest on the floor or on a piece hops.
-    const slow = !s.heavy && b.vx * b.vx + b.vy * b.vy < 8100;
+    // Nothing lies still: a ball that has come to rest on the floor or on a piece hops, and a
+    // lead one with nothing to pour turns back to rubber to do it.
+    const slow = b.vx * b.vx + b.vy * b.vy < (s.heavy ? 32400 : 8100);
     s.slow = slow ? s.slow + dt : 0;
-    if (s.slow > (b.y > 510 ? .1 : .5)) { b.vx += b.x < 200 ? 90 : -90; b.vy = b.y > 510 ? -POP : -260; s.slow = 0; s.emit("serve", { x: b.x, y: b.y }); }
+    if (s.slow > (b.y > 510 ? .1 : .5)) { b.vx += b.x < 200 ? 90 : -90; b.vy = b.y > 510 ? -POP : -260; s.slow = 0; if (s.heavy) { s.heavy = false; s.spent = true; s.turnAt = s.t; } s.emit("serve", { x: b.x, y: b.y }); }
     if (s.tick % 2 === 0) { s.trail.unshift([Math.round(b.x), Math.round(b.y)]); if (s.trail.length > 22) s.trail.pop(); }
     // A ball about to leave the jar hangs there a moment, so everyone sees how close it was.
     s.rate = !s.heavy && b.vy < -60 && b.y < s.rim + 60 ? .6 : 1;
