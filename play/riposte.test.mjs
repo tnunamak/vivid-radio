@@ -21,7 +21,9 @@ test("each mark works once, a later one pays more, and a cut brings them all bac
 });
 test("every trick that promises a bigger block gives one", () => {
   const plain = pays(fresh(), .9, slow).m, get = (id, u, blow = slow, used = [0, 0, 0, 0, 0]) => pays(fresh({ tricks: [id], used }), u, blow);
-  assert.equal(get("dawn", .2).m, 2); assert.equal(get("hair", .97).m, 6); assert.equal(get("quick", .9, { way: 0, pace: 2 }).m, plain * 2); assert.equal(get("full", .9, slow, [0, 1, 1, 0, 0]).m, plain * 2); assert.equal(get("twice", .9, slow, [0, 0, 0, 1, 0]).m, plain); assert.equal(get("roof", .9, { way: 2, pace: 0 }).stays, true); assert.equal(Object.keys(TRICKS).length, 12);
+  assert.equal(get("dawn", .2).m, 2); assert.equal(get("hair", .97).m, 6); assert.equal(get("quick", .9, { way: 0, pace: 2 }).m, plain * 2); assert.equal(get("full", .9, slow, [0, 1, 1, 0, 0]).m, plain * 2); assert.equal(get("twice", .9, slow, [0, 0, 0, 1, 0]).m, plain); assert.equal(get("roof", .9, { way: 2, pace: 0 }).stays, true); assert.equal(Object.keys(TRICKS).length, 15);
+  assert.equal(get("blood", .9).m, plain * 2); assert.equal(get("blood", .9, slow, [0, 1, 0, 0, 0]).m, plain); assert.equal(pays(fresh({ tricks: ["same"], last: -1 }), .9, slow).m, plain * 2); assert.equal(pays(fresh({ tricks: ["same"], last: 1 }), .9, slow).m, plain);
+  assert.equal(pays(fresh({ tricks: ["stand"], hearts: 1 }), .9, slow).m, plain * 2); assert.equal(get("stand", .9).m, plain);
 });
 test("a cut goes on through the line, and stops at a man who cannot be passed", () => {
   const s = fresh(); assert.deepEqual(through(s, 50), { n: 0, at: 0, hp: 10, harm: 50 }); assert.deepEqual(through(s, 60), { n: 1, at: 1, hp: HEALTH[1], harm: 60 });
