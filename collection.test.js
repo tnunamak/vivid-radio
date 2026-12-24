@@ -211,7 +211,8 @@ test("a pending legacy Mix page cannot seize an independently started playlist, 
 // Drive the classic scripts through their public navigation and actual handlers.
 // This fixture implements the small DOM surface the drawer uses, without a browser.
 function drawer() {
-  const doc = { activeElement: null };
+  const doc = { activeElement: null, listeners: {} };
+  doc.addEventListener = (type, fn) => { doc.listeners[type] = fn; };
   class Element {
     constructor(tag) {
       this.tag = tag; this.children = []; this.dataset = {}; this.attrs = {}; this.listeners = {};
@@ -995,18 +996,101 @@ test("rotation and cleanup never add a removal, and a failed save of the choice 
   local.win.localStorage.setItem = setItem;
 });
 
-test("an unconfirmed connection shows why automatic saving waits and offers one Download now", async t => {
+test("on a reported mobile connection automatic saving says why it waits and offers one Download now", async t => {
   const local = browser(), records = new Map();
   const ui = await library(t, { local, engine: { records }, liked: [a] });
+  ui.win.navigator.connection = { type: "cellular" };
   collection.setOfflineRules(ui.win, { liked: true });
   await ui.click("Downloads");
   await ui.lib.keeper.run();
-  assert.match(ui.get(".lib-sync").text, /doesn’t say whether you’re on Wi-Fi · 1 song waiting/);
+  assert.match(ui.get(".lib-sync").text, /Waiting for Wi-Fi · 1 song waiting/);
   assert.equal(records.size, 0);
   await ui.click("Download now");
   await ui.lib.keeper.run();
   assert.equal(records.size, 1);
   assert.match(ui.get(".lib-sync").text, /Up to date/);
+});
+
+// The phone's report: two copies here, more liked, and no word on the network.
+for (const [name, connection] of [["no connection type", undefined], ["an unknown type", { type: "unknown" }], ["Wi-Fi", { type: "wifi" }]]) {
+  test("switching Keep offline on downloads every liked song with " + name, async t => {
+    const records = new Map(), ids = [a, b, c, d];
+    const ui = await library(t, { engine: { records }, liked: ids });
+    if (connection) ui.win.navigator.connection = connection;
+    await ui.click("Liked music");
+    await ui.click("Keep offline");
+    await ui.lib.keeper.run();
+    assert.deepEqual([...records.keys()].sort(), ids);
+    // A later like, here or from another device, needs no button either.
+    const later = addSongs(ui, 500, 1)[0];
+    ui.lib.observe({ myLikes: [later, ...ids], likes: {} });
+    await ui.lib.keeper.run();
+    assert.equal(records.has(later), true);
+  });
+}
+
+test("a kept collection says on its own page why songs are missing and moves them on one tap", async t => {
+  const records = new Map();
+  const ui = await library(t, { engine: { records }, liked: [a, b] });
+  ui.win.navigator.connection = { type: "cellular" };
+  await ui.click("Liked music");
+  await ui.click("Keep offline");
+  await ui.lib.keeper.run();
+  assert.equal(records.size, 0, "mobile data is never spent unasked");
+  assert.match(ui.get(".lib-queue").text, /Waiting for Wi-Fi · 2 songs waiting/);
+  await ui.click("Download now");
+  await ui.lib.keeper.run();
+  assert.equal(records.size, 2);
+  assert.equal(ui.root.querySelector(".lib-queue"), undefined, "nothing left to say");
+  // A song removed by hand stays away, and the page says so.
+  collection.skipOffline(ui.win, c, true);
+  ui.lib.observe({ myLikes: [c, a, b], likes: {} });
+  await new Promise(resolve => setImmediate(resolve));
+  await ui.lib.keeper.run();
+  assert.equal(records.has(c), false);
+  assert.match(ui.get(".lib-queue").text, /1 song you removed from this device won’t download again/);
+});
+
+test("where the browser can't tell Wi-Fi, Keep offline says it may use mobile data", async t => {
+  const records = new Map();
+  const ui = await library(t, { engine: { records }, liked: [a] });
+  await ui.click("Liked music");
+  assert.match(ui.get(".lib-unsure").text, /can’t tell Wi-Fi from mobile data.*download now.*may use mobile data/i);
+  await ui.click("Back to library");
+  await ui.click("Downloads");
+  assert.match(ui.get(".lib-unsure").text, /may use mobile data/);
+  ui.win.navigator.connection = { type: "wifi" };
+  await ui.click("Back to library");
+  await ui.click("Liked music");
+  assert.equal(ui.root.querySelector(".lib-unsure"), undefined);
+});
+
+test("the spoken status line changes only when its words do, never with each percent", async t => {
+  const records = new Map();
+  const ui = await library(t, { engine: { records }, liked: [a] });
+  await ui.click("Liked music");
+  // Listen from before the switch, since the queue starts on its own.
+  const said = [], seen = [];
+  const find = node => node.classList.contains("lib-queue") ? node : node.children.map(find).find(Boolean);
+  const line = find(ui.root);
+  let text = line.textContent;
+  Object.defineProperty(line, "textContent", { get: () => text, set: v => { text = v; said.push(v); } });
+  ui.lib.keeper.subscribe(state => seen.push(state.status));
+  await ui.click("Keep offline");
+  await ui.lib.keeper.run();
+  assert.ok(seen.includes("saving") && said.some(v => v.startsWith("Downloading")), "progress was announced");
+  assert.equal(said.some(v => v.includes("%")), false);
+  assert.equal(said.some((v, i) => v === said[i - 1]), false);
+});
+
+test("returning to the app revives songs that ran out of tries", async t => {
+  const records = new Map();
+  const ui = await library(t, { engine: { records }, liked: [a] });
+  let revived = 0;
+  ui.lib.keeper.revive = () => { revived++; };
+  ui.doc.hidden = false;
+  ui.doc.listeners.visibilitychange();
+  assert.equal(revived, 1);
 });
 
 test("offline rules are opt-in, sanitized and never overwritten by a damaged read", () => {
