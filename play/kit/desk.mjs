@@ -11,6 +11,7 @@ export const COMMANDS = {
   touch: "Move the finger. { type: down | move | up | cancel, x, y }",
   pause: "Hold the match.", resume: "Carry on.",
   rate: "Say how it felt. { feel: hooked | fine | no }",
+  prefer: "Say which of the last two games you would play again now. { game }",
   mute: "Turn sound on or off.", next: "Open the next game.", home: "Go back to the list.",
   look: "See the match as it stands.",
 };
@@ -56,6 +57,12 @@ export function createDesk(games, { keep = new Map(), tell = () => {}, begin = (
       keep.set("feel:" + desk.game.id, feel); tell("feel", { game: desk.game.id, feel, score: desk.last?.score, plays: recall("plays:" + desk.game.id, 0) });
       return card(desk.game);
     },
+    // Choosing between two is easier and truer than giving either a mark.
+    prefer({ game }) {
+      const pair = desk.pair(); if (!pair?.includes(game)) throw new Error("Choose one of the two you played last.");
+      keep.set("asked", [...recall("asked", []).slice(-99), pair.slice().sort().join(" ")]); keep.set("recent", []);
+      tell("feel", { game, feel: "again", over: pair.find(id => id !== game) });
+    },
     mute() { desk.muted = !desk.muted; keep.set("muted", desk.muted); return { muted: desk.muted }; },
     next() { const i = games.indexOf(desk.game); return does.open({ game: games[(i + 1) % games.length].id }); },
     // A long run can still be carried on, so leaving it is not yet giving it up.
@@ -63,11 +70,14 @@ export function createDesk(games, { keep = new Map(), tell = () => {}, begin = (
     look: () => ({ screen: desk.screen, game: desk.game?.id ?? null, ...(session() ? { match: view(session()) } : {}), ...(desk.last ? { last: { score: desk.last.score, best: desk.last.best, beat: desk.last.beat, why: desk.last.why, won: desk.last.won } } : {}) }),
   };
   desk.do = (name, more = {}) => { if (!Object.hasOwn(does, name)) throw new Error("Use one of: " + Object.keys(does).join(", ") + "."); return does[name](more); };
+  // The two games to choose between, once two have been played that were never put together.
+  desk.pair = () => { const two = recall("recent", []); return two.length === 2 && two.every(id => byId[id]) && !recall("asked", []).includes(two.slice().sort().join(" ")) ? two : null; };
   // Called as time passes. A finished match is scored once, wherever it was played.
   desk.settle = () => {
     if (desk.screen !== "play" || !session().s.over) return false;
     const id = desk.game.id, record = session().record(), beat = recall("best:" + id, 0), best = Math.max(beat, record.score);
     if (best > beat) keep.set("best:" + id, best); forget();
+    keep.set("recent", [...recall("recent", []).filter(q => q !== id), id].slice(-2));
     const climbed = record.won && record.level === recall("level:" + id, 0) && record.level < desk.game.ladder.length; if (climbed) keep.set("level:" + id, record.level + 1);
     desk.last = { ...record, beat, best, climbed: !!climbed }; desk.screen = "over";
     tell("play", { ...record, log: record.log.length < 40000 ? record.log : null });

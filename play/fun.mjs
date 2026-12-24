@@ -4,6 +4,7 @@
 // again    of the runs that ended, how many were followed by another within half a minute.
 // longest  the most runs in one sitting, the nearest thing to "I can't stop".
 // back     sittings after the first one, at least two hours later.
+// beat     games it was chosen over, and lost to, when somebody was asked which to play again.
 // quit     runs walked away from, and how far in people usually were.
 import { readFile } from "node:fs/promises";
 import { isMainThread } from "node:worker_threads";
@@ -21,13 +22,13 @@ export function fun(plays, feels = []) {
       if (gap > SITTING) sittings++; row = gap <= SOON ? row + 1 : 1; longest = Math.max(longest, row);
       if (!r.quit) { ended++; if (next && next.end - next.long - r.end <= SOON) again++; }
     });
-    const quits = runs.filter(r => r.quit), said = feels.filter(f => f.game === game).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-    return { game, runs: runs.length, minutes: Math.round(runs.reduce((sum, r) => sum + r.long, 0) / 60), again: ended ? again / ended : 0, longest, back: Math.max(0, sittings - 1), quits: quits.length, quitAt: quits.length ? Math.round(middle(quits.map(r => r.long))) : null, feel: said.at(-1)?.feel ?? null };
-  }).sort((a, b) => (b.feel === "hooked") - (a.feel === "hooked") || (a.feel === "no") - (b.feel === "no") || b.back - a.back || b.again - a.again || b.longest - a.longest);
+    const quits = runs.filter(r => r.quit), said = feels.filter(f => f.game === game && f.feel !== "again").sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    return { game, runs: runs.length, minutes: Math.round(runs.reduce((sum, r) => sum + r.long, 0) / 60), again: ended ? again / ended : 0, longest, back: Math.max(0, sittings - 1), quits: quits.length, quitAt: quits.length ? Math.round(middle(quits.map(r => r.long))) : null, feel: said.at(-1)?.feel ?? null, beat: feels.filter(f => f.feel === "again" && f.game === game).length, lost: feels.filter(f => f.feel === "again" && f.over === game).length };
+  }).sort((a, b) => (b.feel === "hooked") - (a.feel === "hooked") || (a.feel === "no") - (b.feel === "no") || (b.beat - b.lost) - (a.beat - a.lost) || b.back - a.back || b.again - a.again || b.longest - a.longest);
 }
 
 if (isMainThread && process.argv[1] === fileURLToPath(import.meta.url)) {
   const [plays, feels] = process.argv.slice(2), i = process.argv.indexOf("--since"), since = i < 0 ? 0 : Date.parse(process.argv[i + 1]);
   const read = async file => (await readFile(file, "utf8")).split("\n").filter(Boolean).map(line => JSON.parse(line)).filter(q => Date.parse(q.at) >= since);
-  for (const g of fun(await read(plays), feels && !feels.startsWith("--") ? await read(feels) : [])) console.log(g.game.padEnd(9), String(g.feel ?? "unsaid").padEnd(7), "again " + Math.round(g.again * 100) + "%", " longest " + g.longest, " back " + g.back, " runs " + g.runs, " " + g.minutes + " min", g.quits ? " quit " + g.quits + ", usually at " + g.quitAt + " s" : "");
+  for (const g of fun(await read(plays), feels && !feels.startsWith("--") ? await read(feels) : [])) console.log(g.game.padEnd(9), String(g.feel ?? "unsaid").padEnd(7), "again " + Math.round(g.again * 100) + "%", " longest " + g.longest, " back " + g.back, " beat " + g.beat + " lost " + g.lost, " runs " + g.runs, " " + g.minutes + " min", g.quits ? " quit " + g.quits + ", usually at " + g.quitAt + " s" : "");
 }

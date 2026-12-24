@@ -46,5 +46,11 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
     await page.evaluate(() => lab.desk.match?.s.end("Test")); await page.waitForFunction(() => lab.desk.screen === "over", null, { timeout: 40000 }); await shoot("over");
     await page.tap("[data-feel=hooked]"); await page.tap("#over .again"); assert.equal(await screen(), "play"); assert.deepEqual(wrong, []); await context.close();
   })));
-  const kept = (await readFile(join(data, "play.jsonl"), "utf8")).trim().split("\n").map(JSON.parse); assert.equal(new Set(kept.map(k => k.game)).size, games.length); assert.ok(kept.some(k => k.fps > 0)); assert.deepEqual(games.map(g => g.id).filter(id => !kept.some(k => k.game === id && k.same)), [], "the server could not play these again to the same end"); assert.equal((await readFile(join(data, "feel.jsonl"), "utf8")).trim().split("\n").length, games.length);
+  if (games.length > 1) await t.test("after two games it asks which to play again, once", async () => {
+    const context = await browser.newContext({ viewport: { width: 412, height: 785 }, hasTouch: true, isMobile: true }), page = await context.newPage(), two = games.slice(0, 2).map(g => g.id); await page.goto(url); assert.equal(await page.isVisible("#pair"), false);
+    for (const id of two) { await page.tap('[data-game="' + id + '"]'); await page.tap("#title"); await page.evaluate(() => lab.desk.match.s.end("Test")); await page.waitForFunction(() => lab.desk.screen === "over"); await page.tap("#over .home"); await page.waitForSelector("#home:not([hidden])"); }
+    if (shots) await page.screenshot({ path: join(shots, "pair.png") });
+    await page.tap("#pair button:last-child"); assert.equal(await page.evaluate(() => lab.desk.game.id + lab.desk.screen), two[1] + "title"); await page.evaluate(() => lab.go("home")); assert.equal(await page.isVisible("#pair"), false); await context.close();
+  });
+  const kept = (await readFile(join(data, "play.jsonl"), "utf8")).trim().split("\n").map(JSON.parse); assert.equal(new Set(kept.map(k => k.game)).size, games.length); assert.ok(kept.some(k => k.fps > 0)); assert.deepEqual(games.map(g => g.id).filter(id => !kept.some(k => k.game === id && k.same)), [], "the server could not play these again to the same end"); assert.equal((await readFile(join(data, "feel.jsonl"), "utf8")).trim().split("\n").length, games.length + (games.length > 1 ? 1 : 0));
 });
