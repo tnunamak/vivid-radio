@@ -37,11 +37,20 @@ test("a thumb that lifts as it flicks still sends the wave, and a quiet lift let
 });
 test("every bead does what its card says", () => {
   const hit = (id, more = {}) => { const q = open(); flick(q); q.s.beads = q.s.beads.map((_, i) => ({ id: i === 2 ? id : "glass", n: 10, at: -9 })); Object.assign(q.s, { size: 2, lit: 4, pot: 100, last: 77, ...more }); const T = q.s.T; down(q, .5); flick(q); until(q, s => s.flares.length); return { got: q.s.pot - 100, size: q.s.size, T: q.s.T / T, n: q.s.beads[2].n }; };
-  assert.equal(hit("drum").got, 240); assert.ok(hit("drum").T < hit("glass").T); assert.ok(hit("feather", { }).T >= hit("glass").T); assert.equal(hit("ember").size, 3); assert.equal(hit("pearl").n, 15); assert.equal(hit("echo").got, 154); assert.equal(hit("star").got, 60); assert.equal(hit("crown").got, 0); assert.equal(hit("crown", { lit: 2, row: 4 }).got, 300); assert.equal(hit("chime").got, 100);
+  assert.equal(hit("drum").got, 240); assert.ok(hit("drum").T < hit("glass").T); assert.ok(hit("feather", { }).T >= hit("glass").T); assert.equal(hit("ember").size, 2); assert.equal(hit("ember", { lit: 2 }).size, 5); assert.equal(hit("pearl").n, 15); assert.equal(hit("echo").got, 154); assert.equal(hit("star").got, 40); assert.equal(hit("star", { lit: 2 }).got, 90); assert.equal(hit("crown").got, 0); assert.equal(hit("crown", { lit: 2, row: 4 }).got, 300); assert.equal(hit("chime").got, 100);
   for (const b of Object.values(BEADS)) assert.ok(b.line.length < 60);
 });
 test("a thumb that never looks earns less than a third of one that aims", () => {
   const { planner } = moon.players, sum = (hand, pick) => { let total = 0; for (const seed of [1, 2, 3, 4]) total += play(moon, { seed, skill: .5, hand, pick, seconds: 240 }).s.score; return total; };
   const aims = sum(moon.hand({ ...planner, blur: .06 }), planner.pick); for (const [name, hand] of Object.entries(moon.tricks)) { const blind = sum(hand, planner.pick); assert.ok(blind < aims / 3, name + " earns " + blind + " against " + aims); }
+});
+test("one swing back and one early flick are free, and more empty flicks wind the string until it snaps", () => {
+  const swing = q => { flick(q); q.pass(.06); }, q = open(); q.s.free = 0; swing(q); swing(q); const T = q.s.T, sent = q.s.sent;
+  for (const wound of [0, 0, 1, 2]) { swing(q); assert.equal(q.s.sent, sent); assert.ok(Math.abs(q.s.T / T - .96 ** wound) < 1e-9, wound + " made " + q.s.T / T); }
+  assert.equal(q.s.early, -9); let n = 0; while (n < 200 && !q.s.snapped) { swing(q); n++; } assert.ok(q.s.snapped, "a thumb that never stops snaps the string"); assert.ok(q.s.t < 15, "after " + q.s.t);
+});
+test("only the light makes waves grow, so a thumb that aims once and then flicks on every catch stays small", () => {
+  for (const id of Object.keys(BEADS)) { const q = open(); flick(q); q.s.beads = q.s.beads.map(() => ({ id, n: 10, at: -9 })); q.s.lit = 4; q.s.then = 0; down(q, .65); flick(q); const pots = [];
+    for (let n = 0; n < 12; n++) { until(q, s => s.hold); q.s.lit = 4; flick(q); until(q, s => s.crash?.done); pots.push(q.s.pot); } assert.equal(q.s.size, 1, id); assert.ok(q.s.pot < 6000, id + " made " + q.s.pot); }
 });
 test("goals climb", () => { for (let n = 1; n < GOALS.length; n++) assert.ok(GOALS[n] > GOALS[n - 1] * 1.8); assert.ok(NEAR * 2 < SPOTS[1] - SPOTS[0]); });
