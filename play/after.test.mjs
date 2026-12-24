@@ -1,7 +1,7 @@
 // The rules that make After You a game of leading people astray.
 import test from "node:test";
 import assert from "node:assert/strict";
-import after, { CARDS, GOALS, LAWS, goalOf } from "./games/after.mjs";
+import after, { CARDS, GOALS, LAWS, goalOf, hurry, stay } from "./games/after.mjs";
 import { openSession } from "./kit/session.mjs";
 
 // A quiet street with only the people named: [kind, x, d].
@@ -45,16 +45,21 @@ test("each street asks more, and every law and card says itself in a breath", ()
 test("the very first flick, either way, floors everyone in sight", () => {
   for (const way of [-1, 1]) { const q = openSession(after, { seed: 9 }); q.send("down", 200, 690); while (!q.s.folk.some(p => p.d < 185)) q.tick(); q.send("move", 200 + way * 60, 690); const heard = q.pass(1.5); assert.ok(heard.some(e => e.kind === "strike"), way + ": " + q.s.falls); }
 });
-test("a pot you never let go of is never yours", () => {
-  const q = scene([["phone", 330, -150]]); Object.assign(q.s, { waves: 8, base: 50, count: 5, pot: 250 }); const heard = q.pass(3); assert.ok(heard.some(e => e.kind === "linger")); assert.ok(q.s.over); assert.equal(q.s.score, 0);
-  const p = scene([["phone", 330, -150]]); Object.assign(p.s, { waves: 8, goal: 200, base: 50, count: 5, pot: 250 }); p.pass(.5); p.send("up"); p.pass(.4); assert.equal(p.s.score, 250); assert.ok(!p.s.over);
+test("a street never runs out, and only staying after you had enough makes them hurry", () => {
+  assert.equal(hurry({ waves: 12, enough: 0 }), 1); assert.equal(hurry({ waves: 4, enough: 4 }), 1); assert.equal(hurry({ waves: 6, enough: 4 }), 1.5);
+  const q = scene([["phone", 330, -150]]); Object.assign(q.s, { waves: 12, next: 0, safe: 99 }); q.tick(); assert.equal(q.s.waves, 13); assert.ok(!q.s.over);
 });
+test("losing says how long ago the pot was enough", () => {
+  const q = scene([["phone", 200, 60]]); Object.assign(q.s, { hearts: 1, goal: 200, base: 50, count: 5, pot: 250, waves: 5, enough: 3 }); q.pass(.5); assert.ok(q.s.over); assert.match(q.s.why, /It was enough 2 crowds ago/);
+});
+// Three moments of an ordinary fourth street, worked through by hand.
+const moment = more => ({ street: 4, goal: 180000, got: 0, most: 3, enough: 4, folk: Array.from({ length: 3 }, () => ({ kind: "walker", state: "walk", d: 300 })), ...more });
+const small = { pot: 185000, base: 2720, count: 34, falls: 34, shine: 2, waves: 4 }, large = { pot: 324000, base: 3600, count: 45, falls: 45, shine: 2, waves: 5, enough: 5 };
+test("already hurt, a pot that is only just enough is worth letting go", () => { for (const hearts of [1, 2]) assert.equal(stay(moment({ ...small, hearts })), false); });
+test("unhurt and one crowd from full, it is worth holding on", () => assert.equal(stay(moment({ ...large, hearts: 3 })), true));
 test("each whole crowd floored adds one to what the pot is multiplied by", () => {
   const q = scene([["phone", 100, 200], ["phone", 160, 200], ["phone", 260, 200], ["phone", 320, 200]]); Object.assign(q.s, { base: 40, count: 4, pot: 160, shine: 3 }); q.s.sent[1].down = 4; for (const p of q.s.folk) p.state = "down"; q.tick(); assert.equal(q.s.shine, 4); assert.equal(q.s.pot, 640);
 });
 test("a full pot holds no more, however many you floor, and letting go pays exactly that", () => {
   const q = scene([["walker", 200, 300], ["phone", 200, 380]]); Object.assign(q.s, { goal: 100, base: 50, count: 6, pot: 300 }); lead(q, 60, .4); snap(q, -1); assert.ok(q.s.full); assert.equal(q.s.pot, 300); q.send("up"); q.pass(.4); assert.equal(q.s.score, 300);
-});
-test("a finger the phone takes away on an empty street banks the pot instead of hanging", () => {
-  const q = scene([["phone", 330, -150]]); Object.assign(q.s, { waves: 8, goal: 1e6, base: 50, count: 5, pot: 250 }); q.send("cancel"); q.pass(1); assert.ok(q.s.over); assert.equal(q.s.score, 250);
 });
