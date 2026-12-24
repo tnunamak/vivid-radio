@@ -271,6 +271,7 @@ export function make(s, c) {
   s.owed = links.length ? out.gain : 0;
   for (const q of out.b.th) if (!s.was.some(o => o.id === q.id)) s.emit("arrive", { x: q.x, y: q.y, what: q.k });
   if (out.meals.length) s.caught = true;
+  if (out.meals.length > s.longest) s.longest = out.meals.length;
   s.tongues = out.meals.filter(m => m.fx != null).map(m => ({ x: m.x, y: m.y, tx: m.fx, ty: m.fy, t: s.t }));
   s.went = out.steps; s.words = out.meals.length > 1 ? out.meals.length : 0;
   s.slap = c; s.phase = "beat"; s.pt = 0; s.turns++;
@@ -284,9 +285,12 @@ function settle(s) {
     const spare = s.most - s.folds; s.score += (40 + spare * 25) * 10 * (s.stage + 1); s.spare = spare; s.phase = "won"; s.pt = 0; s.emit("cleared", { spare });
     return;
   }
-  if (s.lost) return s.end(s.lost);
-  if (!s.th.some(q => q.k === "frog")) return s.end("A wasp stung your last frog.");
-  if (s.folds >= s.most) return s.end(s.got >= s.goal ? "Dawn came with the queen still alive." : "Dawn came " + (s.goal - s.got) + " light short" + (s.robbed >= 3 ? ": wasps and heron took " + s.robbed + " fireflies." : "."));
+  // A lost run ends on how close it came and the best it managed: the reason to go again.
+  const proud = s.longest > 2 ? "; your best fold caught " + s.longest + "." : ".";
+  const over = why => s.end(why.slice(0, -1) + proud);
+  if (s.lost) return over(s.lost);
+  if (!s.th.some(q => q.k === "frog")) return over("A wasp stung your last frog.");
+  if (s.folds >= s.most) return over(s.got >= s.goal ? "Dawn came with the queen still alive." : "Dawn came " + (s.goal - s.got).toLocaleString("en-US") + " light short" + (s.robbed >= 3 ? " after wasps and heron took " + s.robbed + " fireflies." : "."));
   promise(s);
 }
 
@@ -839,7 +843,7 @@ export default {
   music: { root: 2, bpm: 84 }, bloom: .3, cover: .798, demo: 1, unseen: ["rand", "k", "tongues", "was", "went"],
   ladder: LADDER,
   begin(s) {
-    Object.assign(s, { pieces: [], taken: [], turns: 0, chain: null, owed: 0, ids: 1, fold: null, meals: 0, kills: 0, robbed: 0, spare: 0, sore: 0, was: null, slap: null, tongues: [], went: [], words: 0, leap: null, caught: false, meter: 0, heat: .12 });
+    Object.assign(s, { pieces: [], taken: [], turns: 0, longest: 0, chain: null, owed: 0, ids: 1, fold: null, meals: 0, kills: 0, robbed: 0, spare: 0, sore: 0, was: null, slap: null, tongues: [], went: [], words: 0, leap: null, caught: false, meter: 0, heat: .12 });
     s.laws = nights(s.r);
     layout(s, 0);
   },
