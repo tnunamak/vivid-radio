@@ -58,7 +58,7 @@ function field(s, n) {
 // ---- What can happen ----
 const parted = (s, kept) => { s.gone = { line: s.line.slice(), kept, at: s.t }; };
 function keep(s, own) {
-  const pot = s.pot; s.got += pot; s.score += pot; s.best = Math.max(s.best, pot); s.hearts--; s.kept += own ? 1 : 0; parted(s, true); s.gotAt = s.t;
+  const pot = s.pot; s.got += pot; s.score += pot; s.best = Math.max(s.best, pot); s.hearts--; s.kept += own ? 1 : 0; s.farm = [...s.farm, ...s.line].sort((a, b) => a - b).slice(-16); parted(s, true); s.gotAt = s.t;
   const full = s.got >= s.goal, more = full ? rootsFor(s.got, s.goal) : 0; s.hearts = Math.min(s.most, s.hearts + more);
   s.emit("keep", { pot, n: s.line.length }); banner(s, more ? "+" + more + (more > 1 ? " roots!" : " root!") : "+" + fmt(pot), "#ffe68a", 40);
   s.line = []; s.pot = 0; s.P = 0;
@@ -96,6 +96,8 @@ function pop(s) {
 }
 function haul(s, i, dt) {
   const T = s.thing, V = speedOf(s), P = s.P, was = T.d; T.age += dt;
+  // Ease off and yank again: a stone cracks faster under a tug than under a steady pull.
+  s.tug = s.eased && P > .75; if (P < .5) s.eased = true; else if (s.tug) s.eased = false;
   if (s.slack > 0) { s.slack -= dt; s.load = P * .5; s.v = 0; return; }
   // Lean, and the root on that side takes the strain. It can be changed until the thing gives.
   if (T.loose < 1 && T.paths.length > 1 && s.touch) {
@@ -107,15 +109,15 @@ function haul(s, i, dt) {
   if (pulls !== T.pulls) { if (pulls) s.emit(pulls === 1 ? "brace" : "heave", { y: SOIL + T.d }); T.pulls = pulls; T.hurt = 0; }
   if (pulls === 2) { want = Math.min(want, 0) - 25; T.hurt += P > .5 || T.age > 30 ? dt : 0; if (T.hurt > .2) { T.hurt = -9; if (lose(s, "heave")) return; } }
   if (T.loose < 1) {
-    want = 0; if (p) T.loose += Math.max(0, P - GRIP) / (1 - GRIP) * dt / holdOf(s);
-    if (T.loose >= 1) { T.loose = 1; s.v = want = V * .7; s.stop = .03 + T.k * .005; s.emit("loose", { y: SOIL + T.d + p.R, x: place(p, T.d + p.R), k: T.k }); }
+    want = 0; if (p && P > GRIP) T.loose += (.4 + .6 * (P - GRIP) / (1 - GRIP)) * dt / holdOf(s);
+    if (T.loose >= 1) { T.loose = 1; s.v = want = V * .7 * P; s.stop = .03 + T.k * .005; s.emit("loose", { y: SOIL + T.d + p.R, x: place(p, T.d + p.R), k: T.k }); }
   }
   s.v += (want - s.v) * Math.min(1, dt / .13); T.d = Math.min(T.deep, T.d - s.v * dt); s.stuck = false; s.load = clamp(P - .45 * Math.max(0, s.v) / V, 0, 1);
   if (p) for (const f of p.list) {
     if (f.gone) continue; const y = SOIL + f.q, x = place(p, f.q);
-    if (f.kind === "stone" && T.d <= f.q && was >= f.q) {
+    if (f.kind === "stone" && T.d <= f.q + (f.crack ? 9 : 0) && was >= f.q) {
       if (s.v >= BREAK || help(s, "stone", y)) { f.gone = true; s.stop = .035; s.emit("smash", { x, y, force: s.v >= BREAK }); continue; }
-      if (s.v > 45) s.emit("bonk", { x, y, v: s.v / V }); T.d = f.q; s.v = 0; s.stuck = true; s.load = P; f.crack += P * dt / 1.3; if (f.crack >= 1) { f.gone = true; s.emit("smash", { x, y, force: false }); }
+      if (s.v > 45) s.emit("bonk", { x, y, v: s.v / V }); T.d = f.q; s.v = 0; s.stuck = true; s.load = P; f.crack += P * dt / 1.6 + (s.tug ? .3 : 0); if (s.tug) s.emit("tug", { x, y, crack: f.crack }); if (f.crack >= 1) { f.gone = true; s.emit("smash", { x, y, force: false }); }
     }
     if (f.kind === "nest") {
       f.mad = clamp(f.mad + (Math.abs(T.d - f.q) < BAND && s.v > QUIET ? dt / (s.level >= 2 ? .12 : .2) : -dt * 2), 0, 1); if (f.mad < 1) continue;
@@ -181,7 +183,7 @@ export default {
   music: { root: -5, bpm: 92 }, bloom: .4, cover: .6, crop: 92, demo: .7, taught: true, unseen: ["big", "gone", "popAt", "gotAt", "creak", "ax", "ay", "did", "fell", "anchor"],
   ladder: ["There is more in the way.", "Wasps wake sooner.", "The eyes climb faster.", "You start with two roots, not three.", "Every mistake costs two from the line."],
   begin(s) {
-    Object.assign(s, { stage: 0, goal: 0, got: 0, pot: 0, shown: 0, best: 0, deepest: 0, line: [], k: 0, P: 0, v: 0, gap: FAR, slack: 0, wait: 0, home: 0, done: 0, stuck: false, thing: null, popAt: -9, gotAt: -9, creak: 0, load: 0, big: null, gone: null, did: null, fell: null, ax: 0, ay: 0, lean: 1, anchor: false, touch: false, onKeep: false, roots: 0, kept: 0, fallen: 0, helped: 0, hearts: s.level >= 4 ? 2 : 3, most: 6, heat: .2 });
+    Object.assign(s, { stage: 0, goal: 0, got: 0, pot: 0, shown: 0, best: 0, deepest: 0, line: [], k: 0, P: 0, v: 0, gap: FAR, slack: 0, wait: 0, home: 0, done: 0, stuck: false, thing: null, popAt: -9, gotAt: -9, creak: 0, load: 0, big: null, gone: null, did: null, fell: null, ax: 0, ay: 0, lean: 1, anchor: false, tug: false, eased: false, farm: [], touch: false, onKeep: false, roots: 0, kept: 0, fallen: 0, helped: 0, hearts: s.level >= 4 ? 2 : 3, most: 6, heat: .2 });
     field(s, 1); s.big = null;
   },
   step(s, i, dt) {
@@ -210,6 +212,7 @@ export default {
     loose(k, e) { k.sound("thud", .4 + e.k * .1); k.sound("snap", .4 + e.k * .08); k.sound("string", 3 + e.k, .8); k.shake(3 + e.k * 1.3); k.burst(e.x, e.y, "#b08a60", { n: 10 + e.k * 3, speed: 190 + e.k * 20, size: 5, pull: 600 }); k.ring(e.x, e.y, 60 + e.k * 9, "#ffffff", 4, .25); k.buzz(18 + e.k * 4); },
     brace(k, e) { k.sound("chord", [2, 6], .08, .09); k.ring(HOLE, e.y + 60, 70, "#ff9a60", 4, .5); k.buzz(12); },
     heave(k, e) { k.sound("thud", .9); k.sound("string", 0, .8); k.shake(9); k.ring(HOLE, e.y + 60, 100, "#4ab0ff", 6, .3); k.buzz(45); },
+    tug(k, e) { k.sound("thud", .7 + e.crack * .3); k.sound("pluck", Math.round(e.crack * 10), .14); k.shake(4 + e.crack * 5); k.burst(e.x, e.y, "#e8eeff", { n: 10, speed: 220, size: 4, pull: 600 }); k.buzz(22); },
     bonk(k, e) { k.sound("thud", .5 + e.v * .5); k.shake(3 + e.v * 6); k.burst(e.x, e.y, "#c8d4f0", { n: 8, speed: 150, size: 3.5, pull: 500 }); k.buzz(25); },
     smash(k, e) { k.sound("snap", 1); k.sound("thud", .9); k.shake(e.force ? 10 : 7); k.burst(e.x, e.y, "#c8d4f0", { n: 22, speed: 360, size: 6, pull: 700 }); k.ring(e.x, e.y, 80, "#ffe9a0", 5, .3); if (e.force) k.say(e.x, e.y - 30, "SMASH", "#ffe9a0", 22); k.buzz(35); },
     help(k, e) { k.sound("chord", [9, 14], .09, .05); k.sound("swish", .8); k.burst(HOLE, SOIL, JOBS[e.job].tint, { n: 14, speed: 260, size: 5, dir: -1.57, wide: 2 }); k.ring(HOLE, SOIL, 60, JOBS[e.job].tint, 5, .3); k.buzz(20, 20, 20); },
@@ -218,14 +221,14 @@ export default {
     call(k, e) { k.sound("bad"); k.ring(e.x, e.y, 90, "#c8ff5a", 5, .4); k.shake(5); k.buzz(40); },
     sting(k, e) { k.sound("bad"); k.sound("string", 12, .8); k.shake(8); k.burst(e.x, e.y, "#ffd428", { n: 22, speed: 300, size: 4 }); k.flash("#ff9a20", .22); k.buzz(60); },
     bite(k, e) { k.sound("bad"); k.sound("gulp", 1); k.shake(12); k.flash("#a8ff40", .2); k.ring(HOLE, e.y, 90, "#d8ff70", 6, .3); k.buzz(70); },
-    lose(k, e) { k.sound("string", -4, .8); k.say(250, 238, "-" + fmt(e.kg), "#ffb8a8", 24); },
+    lose(k, e) { k.sound("string", -4, .8); k.say(318, 160, "-" + fmt(e.kg), "#ffb8a8", 24); },
     snap(k) { k.sound("bad"); k.sound("thud", 1); k.sound("chord", [4, 2, 0, -3], .1, .09); k.shake(16); k.flash("#ff3a20", .34); k.burst(HOLE, SOIL, "#d8ff9a", { n: 24, speed: 380, size: 5, dir: -1.57, wide: 2 }); k.buzz(90, 40, 120); },
     pop(k, e) {
       const n = e.k; k.sound("gulp", 1); k.sound("thud", 1); k.sound("chord", [n, n + 2, n + 4, n + 7].slice(0, 2 + Math.min(2, n >> 1)), .1, .05); if (n > 3) k.sound("snap", 1);
       k.burst(HOLE, SOIL, "#7a5236", { n: 24 + n * 7, speed: 330 + n * 40, size: 7 + n, dir: -1.57, wide: 2.3, pull: 800, life: 1 }); k.burst(HOLE, SOIL, "#6fe08a", { n: 10 + n * 2, speed: 300, size: 4, dir: -1.57, wide: 2, pull: 500, life: .8 });
       k.ring(HOLE, SOIL, 70 + n * 18, "#fff6c8", 6, .35); k.shake(6 + n * 1.6); k.flash("#fff0c0", .08 + n * .025); if (e.near) { k.sound("chord", [12, 16, 19], .1, .05); k.flash("#90ffe0", .25); } k.buzz(25 + n * 6);
     },
-    strong(k) { k.sound("chord", [0, 7, 12], .1, .03); k.say(280, 232, "Strong enough to break stone", "#ffe9a0", 18); k.ring(260, SOIL - 30, 110, "#ff8a70", 6, .4); },
+    strong(k) { k.sound("chord", [0, 7, 12], .1, .03); k.say(236, 226, "Strong enough to break stone", "#ffe9a0", 18); k.ring(260, SOIL - 30, 110, "#ff8a70", 6, .4); },
     whole(k) { k.sound("chord", [0, 4, 7, 12, 16, 19], .12, .07); k.flash("#fff2c0", .4); k.shake(12); k.buzz(40, 40, 80); },
     keep(k, e) { k.sound("chord", [3, 5, 7, 10, 12, 15].slice(0, 2 + e.n), .1, .06); k.sound("swish", .8); for (let i = 0; i < 4; i++) k.burst(210 + i * 50, SOIL - 20, "#ffe27a", { n: 9, speed: 240, size: 4.5, pull: 500, life: .8 }); k.shake(5); k.buzz(20, 30, 20); },
     filled(k) { k.sound("chord", [7, 10, 12, 15, 19], .11, .07); k.flash("#fff2c0", .3); for (let x = 40; x < 400; x += 80) k.burst(x, 106, "#ffe27a", { n: 10, speed: 220, size: 4, pull: 400, life: .9 }); k.buzz(30, 40, 50); },
@@ -284,10 +287,10 @@ export const JOBS = {
 };
 function badge(g, job, x, y, r) { const { tint, art } = JOBS[job]; disc(g, x, y, r + 1.5, INK); disc(g, x, y, r, job === "eyes" ? "#1c2416" : job === "pull" ? "#e0503c" : job === "stone" ? "#4a5878" : "#7a4c10"); ring(g, x, y, r, tint, Math.max(1.4, r * .14)); g.save(); g.translate(x, y); g.scale(r / 50, r / 50); art(g); g.restore(); }
 // Where everybody stands: the newest at the back, the gardener in front. Heavier is bigger.
-const tall = tier => 25 + tier * .8;
+const tall = tier => 33 + tier * 1.25;
 function stand(line) {
   const list = [], n = line.length; let x = HOLE + 24, was = 0;
-  for (let i = 0; i <= n; i++) { const r = Math.max(i ? 11 : 13, (i ? tall(line[i - 1]) : 25) * Math.pow(.82, n - i)); x += i ? (was + r) * .8 : r * .5; was = r; list.push({ x, r }); }
+  for (let i = 0; i <= n; i++) { const r = Math.max(i ? 11 : 13, (i ? tall(line[i - 1]) : 27) * Math.pow(.82, n - i)); x += i ? (was + r) * .8 : r * .5; was = r; list.push({ x, r }); }
   const over = x + was - 392; if (over > 0) { const k = (392 - was - HOLE - 24) / (x - HOLE - 24); for (const q of list) q.x = HOLE + 24 + (q.x - HOLE - 24) * k; }
   return list;
 }
@@ -367,9 +370,9 @@ function board(g, s) {
     box(g, 22, 100, 356, 13, 6.5, "#00000070"); if (will > .01) { g.globalAlpha = full ? .6 + .4 * beat : .45; box(g, 22, 100, Math.max(13, 356 * will), 13, 6.5, full ? "#fff0a0" : "#ffd45e"); g.globalAlpha = 1; } if (got > .01) box(g, 22, 100, Math.max(13, 356 * got), 13, 6.5, "#7be36a");
     if (full) { const n = rootsFor(s.got + pot, s.goal); let next = s.goal; for (let k = 0; k <= n; k++) next *= MORE; box(g, 22, 100, Math.max(13, 356 * clamp((s.got + pot - next / MORE) / (next - next / MORE), 0, 1)), 13, 6.5, "#ff8fb0"); text(g, "+" + (n + 1) + (n ? " roots at " : " root at ") + fmt(next), 378, 126, 14, "#ffc0d0", "right", 800); } else text(g, fmt(s.goal) + " kg", 378, 126, 14, "#ffffffc0", "right", 800);
   } else { const h = heave(s.thing); text(g, s.thing.end ? ["PULL!", "EASE OFF...", "HE PULLS BACK!"][h] : "Somebody has hold of the other end", 200, 110, s.thing.end ? 22 : 16, ["#cfe8ff", "#ffd060", "#ff8a70"][h], "center", 900); }
-  if (show > 0) { const w = 1 + .28 * Math.sin(clamp((now - s.popAt) / .3, 0, 1) * Math.PI); g.save(); g.translate(92, 166); const size = Math.min(48, 30 + s.line.length * 4, 260 / fmt(show).length); g.scale(w, w); text(g, fmt(show), 2, 3, size, "#0008", "center", 900); text(g, fmt(show), 0, 0, size, "#fff6d0", "center", 900); g.restore(); }
+  if (show > 0) { const w = 1 + .28 * Math.sin(clamp((now - s.popAt) / .3, 0, 1) * Math.PI); g.save(); g.translate(200, 146); const size = Math.min(56, 34 + s.line.length * 5); g.scale(w, w); text(g, fmt(show), 2, 3, size, "#0008", "center", 900); text(g, fmt(show), 0, 0, size, "#fff6d0", "center", 900); g.restore(); }
   const b = s.big, age = b ? now - b.at : 9;
-  if (age < 1.05) { const p = age < .1 ? .6 + age * 5 : age < .18 ? 1.1 - (age - .1) : 1; g.save(); g.globalAlpha = age > .8 ? (1.05 - age) / .25 : 1; g.translate(200, 212); g.scale(p, p); g.font = "900 " + b.size + "px ui-rounded, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 7; g.strokeStyle = "#0c0820e0"; const wide = g.measureText(b.str).width; if (wide > 370) g.scale(370 / wide, 370 / wide); g.strokeText(b.str, 0, 0); g.fillStyle = b.color; g.fillText(b.str, 0, 0); g.restore(); }
+  if (age < 1.05) { const p = age < .1 ? .6 + age * 5 : age < .18 ? 1.1 - (age - .1) : 1; g.save(); g.globalAlpha = age > .8 ? (1.05 - age) / .25 : 1; g.translate(200, 192); g.scale(p, p); g.font = "900 " + b.size + "px ui-rounded, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 7; g.strokeStyle = "#0c0820e0"; const wide = g.measureText(b.str).width; if (wide > 370) g.scale(370 / wide, 370 / wide); g.strokeText(b.str, 0, 0); g.fillStyle = b.color; g.fillText(b.str, 0, 0); g.restore(); }
 }
 function button(g, s) {
   if (!s.pot || !s.goal || s.done || s.over || s.home > 0) return; const full = s.got + s.pot >= s.goal, beat = .5 + .5 * Math.sin(s.real * 8), { x, y, w, h } = KEEP, on = s.onKeep ? .94 : full ? 1 + beat * .03 : 1;
@@ -382,7 +385,7 @@ function lesson(g, s) {
   if (s.stage === 1 && !T.k && idle && T.paths.length < 2) { ghost(g, s, [0]); text(g, "PULL", 215, 542, 30, "#fff", "center", 900); }
   else if (T.paths.length > 1 && idle && s.stage < 3 && T.loose < 1 && s.slack <= 0) { ghost(g, s, [-1, 1]); if (s.stage === 1) text(g, "LEFT OR RIGHT?", 230, 545, 24, "#fff", "center", 900); }
   else if (s.stage === 2 && s.got + s.pot >= s.goal && s.pot) say("KEEP them, or pull once more", "#ffe68a");
-  else if (f && T.loose >= 1 && answer(s.line, f.kind) < 0) { if (f.kind === "nest") say("Wasps: go past slowly", "#ffc85a"); else if (f.kind === "stone" && s.stuck) say("Keep pulling, it will crack", "#dfe8ff"); }
+  else if (f && T.loose >= 1 && answer(s.line, f.kind) < 0) { if (f.kind === "nest") say("Wasps: go past slowly", "#ffc85a"); else if (f.kind === "stone" && s.stuck) say("Tug, tug, tug!", "#dfe8ff"); }
 }
 function paint(g, s) {
   const T = s.thing, open = !s.done; sky(g, s); const front = crowd(g, s); parting(g, s); g.drawImage(ground(s.stage), -20, SOIL, 440, 480);
@@ -416,13 +419,17 @@ function ground(n) {
   for (let k = 0; k < 7; k++) { const x = 235 + r(k + 40) * 150, y = 70 + k * 56, t = r(k + 7) * 3; g.save(); g.translate(x, y); g.rotate(t); g.globalAlpha = .3; if (k % 2) { g.strokeStyle = "#e8dcc8"; g.lineWidth = 4; g.lineCap = "round"; g.beginPath(); g.moveTo(-9, 0); g.lineTo(9, 0); g.stroke(); for (const q of [-1, 1]) { disc(g, q * 10, -3, 3.4, "#e8dcc8"); disc(g, q * 10, 3, 3.4, "#e8dcc8"); } } else { g.fillStyle = d; g.beginPath(); g.moveTo(-6, 8); g.lineTo(-4, -8); g.lineTo(2, -13); g.lineTo(7, 8); g.closePath(); g.fill(); } g.restore(); }
   sheets.set(n, c); return c;
 }
-let heaven = null;
+// Every field has its own evening, and everybody you have kept stands on the hill in it.
+const EVENINGS = [["#0a1030", "#23307a", "#5a5aa8"], ["#140a34", "#4a2a78", "#b05a90"], ["#04182c", "#0e4a66", "#3a9a90"], ["#1c0a2c", "#6a2458", "#e07858"], ["#02101c", "#0c3a3c", "#4a9a5a"], ["#1c0808", "#6a2018", "#e8923a"], ["#0a0626", "#38228c", "#8a6af0"], ["#1a1204", "#5a4010", "#e8c050"], ["#02040c", "#0a1c30", "#3a78a8"]];
+let heaven = null, seen = "";
 function sky(g, s) {
-  if (!heaven) {
-    heaven = document.createElement("canvas"); heaven.width = 800; heaven.height = 640; const c = heaven.getContext("2d"), f = c.createLinearGradient(0, 0, 0, 640); f.addColorStop(0, "#080c26"); f.addColorStop(.6, "#1a2358"); f.addColorStop(1, "#3b3f86"); c.fillStyle = f; c.fillRect(0, 0, 800, 640); c.scale(2, 2);
+  const key = s.stage + "." + s.farm.join();
+  if (key !== seen) {
+    seen = key; heaven ??= Object.assign(document.createElement("canvas"), { width: 800, height: 640 }); const c = heaven.getContext("2d"), f = c.createLinearGradient(0, 0, 0, 640), [a, b, d] = EVENINGS[s.stage - 1]; c.setTransform(1, 0, 0, 1, 0, 0); f.addColorStop(0, a); f.addColorStop(.55, b); f.addColorStop(1, d); c.fillStyle = f; c.fillRect(0, 0, 800, 640); c.scale(2, 2);
     for (let k = 0; k < 70; k++) { const v = Math.sin(k * 91.7) * 4375.5, u = Math.sin(k * 47.3) * 9137.1; c.globalAlpha = .3 + (k % 5) * .13; disc(c, (v - Math.floor(v)) * 400, (u - Math.floor(u)) * 210, k % 9 ? .9 : 1.7, "#fff"); }
-    c.globalAlpha = 1; glow(c, 346, 158, 70, "#c8d0ff", .5); disc(c, 346, 158, 17, "#fff4d8"); disc(c, 353, 153, 15, "#1a2358");
-    for (const [y, col, k] of [[262, "#1c2656", .021], [280, "#152048", .034]]) { c.beginPath(); c.moveTo(0, 320); for (let x = 0; x <= 400; x += 10) c.lineTo(x, y + Math.sin(x * k + y) * 14 + Math.sin(x * k * 2.3) * 6); c.lineTo(400, 320); c.closePath(); c.fillStyle = col; c.fill(); }
+    c.globalAlpha = 1; const mx = 346 - s.stage * 9, my = 150 + s.stage * 6; glow(c, mx, my, 80, "#fff0d0", .45); disc(c, mx, my, 18 + s.stage, "#fff4d8"); disc(c, mx + 8, my - 5, 16 + s.stage, b);
+    const hill = (x, y, k) => y + Math.sin(x * k + y) * 14 + Math.sin(x * k * 2.3) * 6, dark = (y, k, alpha) => { c.beginPath(); c.moveTo(0, 320); for (let x = 0; x <= 400; x += 10) c.lineTo(x, hill(x, y, k)); c.lineTo(400, 320); c.closePath(); c.fillStyle = a; c.globalAlpha = alpha; c.fill(); c.globalAlpha = 1; };
+    dark(252, .021, .55); s.farm.forEach((tier, i) => { const x = 18 + (i * 7 % 16 + .5) * 23, r = 8 + tier * .75; thing(c, tier, x, hill(x, 252, .021) - r * .7, r); }); dark(282, .034, .8);
   }
-  g.fillStyle = "#080c26"; g.fillRect(-260, -260, 920, 262); g.drawImage(heaven, -4, 0, 408, 320);
+  g.fillStyle = EVENINGS[s.stage - 1][0]; g.fillRect(-260, -260, 920, 262); g.drawImage(heaven, -4, 0, 408, 320);
 }
