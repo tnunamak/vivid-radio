@@ -18,16 +18,16 @@ test("each thing outweighs everything before it on the line", () => { let sum = 
 test("the first thing is out within a second of a pull", () => { const q = openSession(root, { seed: 4 }); q.tick(); assert.ok(has(drag(q, 1, 1), "pop")); assert.equal(q.s.line.length, 1); });
 test("whoever is in the line really helps to pull", () => {
   const time = line => { const q = open(line); let n = 0; while (!has(drag(q, 1, 1 / 120), "pop") && n++ < 999); return n; };
-  assert.ok(time([]) > time(["radish", "boot"])); assert.ok(time(["radish", "boot"]) > time(["radish", "turnip", "piano"]) + 8); assert.ok(speedOf(open(["turnip", "piano", "mammoth"]).s) > 150);
+  assert.ok(time([]) > time(["radish", "boot"])); assert.ok(time(["radish", "boot"]) > time(["radish", "turnip", "piano"]) + 6); assert.ok(speedOf(open(["radish", "turnip", "piano", "mammoth"]).s) > 150);
 });
-test("a stone stops a weak line, a boot kicks it once, a strong line bursts it", () => {
-  const a = open(); assert.ok(!has(drag(a, 1, 1.4), "pop")); const b = open(["boot", "gnome"], "stone"); assert.ok(has(drag(b, 1, 1.1), "help")); assert.deepEqual(b.s.line.slice(0, 1), [id("gnome")]);
-  const c = open(["turnip", "piano", "mammoth", "chest"], "stone"), heard = drag(c, 1, 1.1); assert.ok(has(heard, "smash") && !has(heard, "help"));
+test("a stone stops a weak line, a boot kicks one lot and is tired, a strong line bursts it", () => {
+  const a = open(); assert.ok(!has(drag(a, 1, 1.4), "pop")); const b = open(["boot", "gnome"], "stone"); assert.ok(has(drag(b, 1, 1.1), "help")); assert.deepEqual(b.s.tired, [id("boot")]); assert.ok(b.s.line.includes(id("boot")));
+  const c = open(["radish", "turnip", "piano", "mammoth", "chest"], "stone"), heard = drag(c, 1, 1.1); assert.ok(has(heard, "smash") && !has(heard, "help"));
 });
 test("wasps sting a fast pull, let a slow one by, and a pig eats them", () => {
   const a = open(["radish", "gnome"], "nest"); assert.ok(has(drag(a, 1, 1.2), "sting")); assert.deepEqual(a.s.line, [id("radish")]);
   const b = open(["radish", "gnome"], "nest"); assert.ok(!has(drag(b, .45, 2), "sting")); assert.equal(b.s.line.length, 2);
-  const c = open(["pig", "piano"], "nest"), heard = drag(c, 1, 1.3); assert.ok(has(heard, "eaten") && !has(heard, "sting")); assert.ok(!c.s.line.includes(id("pig")));
+  const c = open(["pig", "piano"], "nest"), heard = drag(c, 1, 1.3); assert.ok(has(heard, "eaten") && !has(heard, "sting")); assert.deepEqual(c.s.tired, [id("pig")]);
 });
 test("the thumb chooses the side until the thing gives", () => {
   const q = openSession(root, { seed: 4 }); q.tick(); drag(q, 1, 1); q.send("up", 235, 625); q.tick(); q.pass(.5); const { s } = q; assert.equal(s.thing.paths.length, 2); q.send("down", 235, 520); q.tick(); q.send("move", 190, 540); q.pass(.1); assert.equal(s.thing.paths[s.thing.at].side, -1); q.send("move", 280, 540); q.pass(.1); assert.equal(s.thing.paths[s.thing.at].side, 1);

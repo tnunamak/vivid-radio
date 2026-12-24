@@ -26,11 +26,12 @@ const top = s => s.line.length ? THINGS[s.line.at(-1)].id : "";
 
 // How hard the line pulls. The ones with nothing better to do are the strong ones.
 export const power = s => s.line.reduce((n, tier) => n + (THINGS[tier].job === "pull" ? 3 : 1), 0);
-export const speedOf = (s, p = s.thing.paths[s.thing.at]) => s.thing.end ? 44 + power(s) * 7 : Math.min(250, 122 - s.thing.k * 5 + power(s) * 11 - (p?.heft ?? 0) * 13);
+export const speedOf = (s, p = s.thing.paths[s.thing.at]) => s.thing.end ? 44 + power(s) * 7 : Math.min(250, 122 - s.thing.k * 5 + power(s) * 8 - (p?.heft ?? 0) * 13);
 export const strong = (s, p) => speedOf(s, p) * .96 >= BREAK;
 export const holdOf = (s, p = s.thing.paths[s.thing.at]) => (.2 + s.thing.k * .07 + (p?.heft ?? 0) * .12) / (1 + power(s) * .05);
 export const climb = s => (14 + s.thing.k * 4 + s.stage * 2.9) * (s.level >= 3 ? 1.2 : 1);
-export const answer = (line, job) => line.findIndex(tier => THINGS[tier].job === job);
+// Who in the line can still do this job. After it they are tired, but they go on pulling.
+export const answer = (s, job, but = []) => s.line.findIndex(tier => THINGS[tier].job === job && !s.tired.includes(tier) && !but.includes(tier));
 // The other gardener pulls too: a breath, a warning, a heave.
 export const heave = T => { const c = T.age % 2.7; return !T.end ? 0 : c > 2 ? 2 : c > 1.4 ? 1 : 0; };
 
@@ -50,7 +51,7 @@ function bury(s) {
   if (n === 1 && !k && !s.roots) { paths.length = 1; paths[0].side = 0; }
   s.thing = { k, deep, d: deep, at: paths.length > 1 ? -1 : 0, end: false, loose: 0, age: 0, pulls: 0, hurt: 0, paths };
 }
-function root(s) { s.line = []; s.pot = 0; s.shown = 0; s.k = 0; s.gap = FAR; s.slack = 0; s.home = 0; s.load = 0; s.popAt = -9; bury(s); s.roots++; s.emit("root", {}); }
+function root(s) { s.line = []; s.tired = []; s.pot = 0; s.shown = 0; s.k = 0; s.gap = FAR; s.slack = 0; s.home = 0; s.load = 0; s.popAt = -9; bury(s); s.roots++; s.emit("root", {}); }
 function field(s, n) {
   s.stage = n; s.goal = GOALS[n - 1]; s.got = 0; if (n > 1) s.hearts = Math.min(s.most, s.hearts + 1);
   s.note = "field " + n + " of " + STAGES; s.done = 0; root(s); s.wait = n > 1 ? .3 : 0; banner(s, n === STAGES ? "The last field" : "Field " + n, "#d8ffd0", 34); s.emit("field", { n });
@@ -77,12 +78,12 @@ function snap(s, how) {
 function lose(s, how) {
   s.v = Math.min(s.v, 0); s.slack = .3; s.stop = .07;
   if (!s.line.length) { snap(s, how); return true; }
-  for (let n = s.level >= 5 ? 2 : 1; n > 0 && s.line.length; n--) { const tier = s.line.pop(), kg = THINGS[tier].kg; s.pot = Math.max(0, s.pot - kg); s.fallen += kg; s.fell = { tier, at: s.t, n: s.line.length }; s.emit("lose", { tier, kg, how }); banner(s, "There goes the " + THINGS[tier].id + "!", "#ff9a80", 28); }
+  for (let n = s.level >= 5 ? 2 : 1; n > 0 && s.line.length; n--) { const tier = s.line.pop(), kg = THINGS[tier].kg; s.tired = s.tired.filter(t => t !== tier); s.pot = Math.max(0, s.pot - kg); s.fallen += kg; s.fell = { tier, at: s.t, n: s.line.length }; s.emit("lose", { tier, kg, how }); banner(s, "There goes the " + THINGS[tier].id + "!", "#ff9a80", 28); s.big.sub = "-" + fmt(kg) + " kg"; }
   s.shown = s.pot; return false;
 }
 function help(s, job, y) {
-  const i = answer(s.line, job); if (i < 0) return false;
-  const [tier] = s.line.splice(i, 1); s.pot = Math.max(0, s.pot - THINGS[tier].kg); s.shown = s.pot; s.did = { tier, job, i, y, at: s.t, side: s.thing.paths[s.thing.at]?.side ?? 0 }; s.helped++;
+  const i = answer(s, job); if (i < 0) return false;
+  const tier = s.line[i]; s.tired.push(tier); s.did = { tier, job, i, y, at: s.t, side: s.thing.paths[s.thing.at]?.side ?? 0 }; s.helped++;
   for (const f of s.thing.paths[s.thing.at]?.list ?? []) if (f.kind === job) f.gone = true;
   s.gap = Math.min(FAR, s.gap + CHEER); s.emit("help", { tier, job, y }); return true;
 }
@@ -137,9 +138,9 @@ const onKeep = (s, i) => s.pot > 0 && s.goal > 0 && s.home <= 0 && i.x >= KEEP.x
 // ---- Simulated players: one pair of hands, different wishes ----
 // What going this way would cost with the line there is now: how near the eyes would be, and
 // who would be spent or lost.
-export function weigh(s, p) {
-  const V = speedOf(s, p), c = climb(s), line = s.line.slice(), scale = THINGS[Math.min(...s.thing.paths.map(q => q.tier))].kg; let time = .75 + holdOf(s, p) + s.thing.deep / V, risk = 0, spent = 0, open = 0, extra = 0;
-  const use = job => { const i = answer(line, job); if (i < 0) return false; spent += THINGS[line.splice(i, 1)[0]].kg; extra -= CHEER; return true; };
+export function weigh(s, p, blind = false) {
+  const V = speedOf(s, p), c = climb(s), line = s.line, gone = [], scale = THINGS[Math.min(...s.thing.paths.map(q => q.tier))].kg; let time = .75 + holdOf(s, p) + s.thing.deep / V, risk = 0, spent = 0, open = 0, extra = 0;
+  const use = job => { const i = blind ? -1 : answer(s, job, gone); if (i < 0) return false; gone.push(line[i]); spent += THINGS[line[i]].kg; extra -= CHEER; return true; };
   const kind = p.list[0]?.kind, count = p.list.length;
   if (kind && !(kind === "stone" && strong(s, p)) && !use(kind)) { open = count; time += (kind === "stone" ? 1.4 : kind === "nest" ? .8 : 0) * count; if (kind === "nest") risk = .12 * count; if (kind === "eyes") extra += 60 * count; }
   const left = Math.min(FAR + 60, s.gap - time * c - extra), rear = (line.length ? THINGS[line.at(-1)].kg : s.goal * .4) / scale, W = weigh.w ?? [.05, 1.6, 1.9, .1, .3];
@@ -147,7 +148,7 @@ export function weigh(s, p) {
 }
 const best = (list, f) => list.reduce((a, q, i) => f(q) > f(list[a]) ? i : a, 0);
 export const FORKS = {
-  answer: (s, P) => best(P, p => weigh(s, p).value), heavy: (s, P) => best(P, p => p.tier), light: (s, P) => best(P, p => -p.tier), left: (s, P) => best(P, p => -p.side), fewest: (s, P) => best(P, p => -p.list.length * 99 + p.tier), random: (s, P, r) => r.int(P.length),
+  answer: (s, P) => best(P, p => weigh(s, p).value), blind: (s, P) => best(P, p => weigh(s, p, true).value), heavy: (s, P) => best(P, p => p.tier), light: (s, P) => best(P, p => -p.tier), left: (s, P) => best(P, p => -p.side), fewest: (s, P) => best(P, p => -p.list.length * 99 + p.tier), random: (s, P, r) => r.int(P.length),
   strong: (s, P) => best(P, p => (THINGS[p.tier].job === "pull" ? 99 : 0) + p.tier), wasps: (s, P) => best(P, p => p.tier - 99 * p.list.filter(f => f.kind === "nest").length),
 };
 function hand(wish) {
@@ -166,7 +167,7 @@ function hand(wish) {
         if (wish.links ? s.line.length >= wish.links || full && wish.links < 6 : full && !(safe && safe.left > 60 && s.pot * MORE < s.goal * 6 && s.line.length > 1) || wish.dare && s.hearts > 1 && s.line.length > 2 && safe.left < 0) { m.keep = 26 + lag; return idle; }
       }
     }
-    const p = T.paths[m.go] ?? T.paths[0], nest = p.list.find(f => !f.gone && f.kind === "nest" && f.q - BAND < d + 1 && !(answer(s.line, "nest") >= 0 && !wish.save)); let go = 1;
+    const p = T.paths[m.go] ?? T.paths[0], nest = p.list.find(f => !f.gone && f.kind === "nest" && f.q - BAND < d + 1 && !(answer(s, "nest") >= 0 && !wish.save)); let go = 1;
     if (nest && d - nest.q - BAND < Math.max(0, v) * (.14 + lag / 120) + 5) go = .3 * Math.min(1, 122 / speedOf(s));
     if (heave(T)) go = .1; if (stuck) m.tug = 26; if (m.tug > 0 && !nest) { m.tug--; if (skill > .5 && m.held % 40 < 15) go = 0; } if (++m.held < 14) return idle; if (!s.touch) return { ...idle, down: true, y: 540 };
     const P = clamp(GRIP + go * (1 - GRIP) + m.off, 0, 1), far = 8 + P * REACH, a = p.side * .7;
@@ -184,7 +185,7 @@ export default {
   music: { root: -5, bpm: 92 }, bloom: .4, cover: .6, crop: 92, demo: .7, taught: true, unseen: ["big", "gone", "popAt", "gotAt", "creak", "ax", "ay", "did", "fell", "anchor"],
   ladder: ["There is more in the way.", "Wasps wake sooner.", "The eyes climb faster.", "You start with two roots, not three.", "Every mistake costs two from the line."],
   begin(s) {
-    Object.assign(s, { stage: 0, goal: 0, got: 0, pot: 0, shown: 0, best: 0, deepest: 0, line: [], k: 0, P: 0, v: 0, gap: FAR, slack: 0, wait: 0, home: 0, done: 0, stuck: false, thing: null, popAt: -9, gotAt: -9, creak: 0, load: 0, big: null, gone: null, did: null, fell: null, ax: 0, ay: 0, lean: 1, anchor: false, tug: false, eased: false, farm: [], touch: false, onKeep: false, roots: 0, kept: 0, fallen: 0, helped: 0, met: [], hearts: s.level >= 4 ? 2 : 3, most: 6, heat: .2 });
+    Object.assign(s, { stage: 0, goal: 0, got: 0, pot: 0, shown: 0, best: 0, deepest: 0, line: [], k: 0, P: 0, v: 0, gap: FAR, slack: 0, wait: 0, home: 0, done: 0, stuck: false, thing: null, popAt: -9, gotAt: -9, creak: 0, load: 0, big: null, gone: null, did: null, fell: null, ax: 0, ay: 0, lean: 1, anchor: false, tug: false, eased: false, farm: [], touch: false, onKeep: false, roots: 0, kept: 0, fallen: 0, helped: 0, tired: [], met: [], hearts: s.level >= 4 ? 2 : 3, most: 6, heat: .2 });
     field(s, 1); s.big = null;
   },
   step(s, i, dt) {
@@ -222,7 +223,7 @@ export default {
     call(k, e) { k.sound("bad"); k.ring(e.x, e.y, 90, "#c8ff5a", 5, .4); k.shake(5); k.buzz(40); },
     sting(k, e) { k.sound("bad"); k.sound("string", 12, .8); k.shake(8); k.burst(e.x, e.y, "#ffd428", { n: 22, speed: 300, size: 4 }); k.flash("#ff9a20", .22); k.buzz(60); },
     bite(k, e) { k.sound("bad"); k.sound("gulp", 1); k.shake(12); k.flash("#a8ff40", .2); k.ring(HOLE, e.y, 90, "#d8ff70", 6, .3); k.buzz(70); },
-    lose(k, e) { k.sound("string", -4, .8); k.say(318, 160, "-" + fmt(e.kg), "#ffb8a8", 24); },
+    lose(k) { k.sound("string", -4, .8); },
     snap(k) { k.sound("bad"); k.sound("thud", 1); k.sound("chord", [4, 2, 0, -3], .1, .09); k.shake(16); k.flash("#ff3a20", .34); k.burst(HOLE, SOIL, "#d8ff9a", { n: 24, speed: 380, size: 5, dir: -1.57, wide: 2 }); k.buzz(90, 40, 120); },
     pop(k, e) {
       const n = e.k; k.sound("gulp", 1); k.sound("thud", 1); k.sound("chord", [n, n + 2, n + 4, n + 7].slice(0, 2 + Math.min(2, n >> 1)), .1, .05); if (n > 3) k.sound("snap", 1);
@@ -298,19 +299,19 @@ function stand(line) {
 const ease = t => 1 - (1 - t) * (1 - t) * (1 - t), clock = s => s.t + s.since, FLY = .42;
 function crowd(g, s) {
   const n = s.line.length, now = clock(s), age = now - s.popAt, to = stand(s.line), P = s.over && !s.won ? 0 : s.P, at = [];
-  const shake = P * Math.sin(s.real * 60) * .012 * (1 + (s.stuck ? 2 : 0)), shy = clamp((now - Math.max(s.did?.at ?? -9, s.fell?.at ?? -9)) / .25, 0, 1);
+  const shake = P * Math.sin(s.real * 60) * .012 * (1 + (s.stuck ? 2 : 0)), shy = clamp((now - (s.fell?.at ?? -9)) / .25, 0, 1);
   for (let i = n; i >= 0; i--) {
     const { x, r } = to[i], late = age - i * .025;
     // When it comes free they all go over on their backs, and scramble up again.
     const fell = n && late > 0 && late < .62 ? Math.sin(late / .62 * Math.PI) * 1.05 : 0, turn = P * .4 + shake + fell, slip = P * 5 + fell * r * .4 + (1 - shy) * 9; at[i] = { x: x + slip, r };
     if (!i) { gardener(g, x + slip, SOIL + 2, r, turn, P > .75 || s.stuck); continue; }
-    if (i === n && age < FLY) continue;
+    if (i === n && age < FLY || s.did && s.did.tier === s.line[i - 1] && now - s.did.at < .5) continue;
     const hop = fell * r * .3, y = SOIL + 2 - r * 1.2 - hop; legs(g, x + slip, SOIL + 2 - hop, r, s.real, false); thing(g, s.line[i - 1], x + slip, y, r, { turn, look: [-1, .3], shut: P > .8 || fell > .3, squash: P * .06 });
   }
   for (let i = 1; i <= n; i++) if (i < n || age > FLY) line(g, [{ x: at[i].x - at[i].r * .5, y: SOIL - at[i].r }, { x: at[i - 1].x + at[i - 1].r * .4, y: SOIL - at[i - 1].r * .9 }], INK, Math.max(2, at[i].r * .13));
   // What each can do, over its head. The one needed next bounces.
-  const T = s.thing, p = T.paths[T.at], want = p?.list.find(f => !f.gone && f.q <= T.d + 2)?.kind, up = want ? answer(s.line, want) : -1;
-  for (let i = 1; i <= n; i++) if (i < n || age > FLY) { const on = up === i - 1; badge(g, THINGS[s.line[i - 1]].job, at[i].x + 2, SOIL - at[i].r * 2.3 - 11 - (on ? Math.abs(Math.sin(s.real * 9)) * 7 : 0), on ? 12 : 9.5); }
+  const T = s.thing, p = T.paths[T.at], want = p?.list.find(f => !f.gone && f.q <= T.d + 2)?.kind, up = want ? answer(s, want) : -1;
+  for (let i = 1; i <= n; i++) if (i < n || age > FLY) { const on = up === i - 1; if (s.tired.includes(s.line[i - 1])) continue; badge(g, THINGS[s.line[i - 1]].job, at[i].x + 2, SOIL - at[i].r * 2.3 - 11 - (on ? Math.abs(Math.sin(s.real * 9)) * 7 : 0), on ? 12 : 9.5); }
   return at[0];
 }
 // A line that was kept runs off cheering. One that lost its grip goes back down the hole.
@@ -369,10 +370,10 @@ function board(g, s) {
   if (s.goal) {
     const got = clamp(s.got / s.goal, 0, 1), will = clamp((s.got + pot) / s.goal, 0, 1), full = will >= 1, beat = .5 + .5 * Math.sin(s.real * 8);
     box(g, 22, 100, 356, 13, 6.5, "#00000070"); if (will > .01) { g.globalAlpha = full ? .6 + .4 * beat : .45; box(g, 22, 100, Math.max(13, 356 * will), 13, 6.5, full ? "#fff0a0" : "#ffd45e"); g.globalAlpha = 1; } if (got > .01) box(g, 22, 100, Math.max(13, 356 * got), 13, 6.5, "#7be36a");
-    if (full) { const n = rootsFor(s.got + pot, s.goal); let next = s.goal; for (let k = 0; k <= n; k++) next *= MORE; box(g, 22, 100, Math.max(13, 356 * clamp((s.got + pot - next / MORE) / (next - next / MORE), 0, 1)), 13, 6.5, "#ff8fb0"); text(g, "+" + (n + 1) + (n ? " roots at " : " root at ") + fmt(next), 378, 126, 14, "#ffc0d0", "right", 800); } else text(g, fmt(s.goal) + " kg", 378, 126, 14, "#ffffffc0", "right", 800);
+    if (full && (s.stage < 2 || s.done)) {} else if (full) { const n = rootsFor(s.got + pot, s.goal); let next = s.goal; for (let k = 0; k <= n; k++) next *= MORE; box(g, 22, 100, Math.max(13, 356 * clamp((s.got + pot - next / MORE) / (next - next / MORE), 0, 1)), 13, 6.5, "#ff8fb0"); text(g, "+" + (n + 1) + (n ? " roots at " : " root at ") + fmt(next), 378, 126, 14, "#ffc0d0", "right", 800); } else text(g, fmt(s.goal) + " kg", 378, 126, 14, "#ffffffc0", "right", 800);
   } else { const h = heave(s.thing); text(g, s.thing.end ? ["PULL!", "EASE OFF...", "HE PULLS BACK!"][h] : "Somebody has hold of the other end", 200, 110, s.thing.end ? 22 : 16, ["#cfe8ff", "#ffd060", "#ff8a70"][h], "center", 900); }
   if (show > 0) { const w = 1 + .28 * Math.sin(clamp((now - s.popAt) / .3, 0, 1) * Math.PI); g.save(); g.translate(200, 146); const size = Math.min(56, 34 + s.line.length * 5); g.scale(w, w); text(g, fmt(show), 2, 3, size, "#0008", "center", 900); text(g, fmt(show), 0, 0, size, "#fff6d0", "center", 900); g.restore(); }
-  const b = s.big, age = b ? (now - b.at) * (b.sub ? .6 : 1) : 9;
+  const b = s.big, age = b ? (now - b.at) * (b.sub ? .7 : 1) : 9;
   if (age < 1.05) { const p = age < .1 ? .6 + age * 5 : age < .18 ? 1.1 - (age - .1) : 1; g.save(); g.globalAlpha = age > .8 ? (1.05 - age) / .25 : 1; g.translate(200, 192); g.scale(p, p); g.font = "900 " + b.size + "px ui-rounded, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 7; g.strokeStyle = "#0c0820e0"; const wide = g.measureText(b.str).width; if (wide > 370) g.scale(370 / wide, 370 / wide); g.strokeText(b.str, 0, 0); g.fillStyle = b.color; g.fillText(b.str, 0, 0); if (b.sub) { g.lineWidth = 5; g.font = "800 16px ui-rounded, system-ui, sans-serif"; g.strokeText(b.sub, 0, 25); g.fillStyle = "#ffe9a0"; g.fillText(b.sub, 0, 25); } g.restore(); }
 }
 function button(g, s) {
@@ -386,10 +387,10 @@ function lesson(g, s) {
   if (s.stage === 1 && !T.k && idle && T.paths.length < 2) { ghost(g, s, [0]); text(g, "PULL", 215, 542, 30, "#fff", "center", 900); }
   else if (T.paths.length > 1 && idle && s.stage < 3 && T.loose < 1 && s.slack <= 0) { ghost(g, s, [-1, 1]); if (s.stage === 1) text(g, "LEFT OR RIGHT?", 230, 545, 24, "#fff", "center", 900); }
   else if (s.stage === 2 && s.got + s.pot >= s.goal && s.pot) say("KEEP them, or pull once more", "#ffe68a");
-  else if (f && T.loose >= 1 && answer(s.line, f.kind) < 0) { if (f.kind === "nest") say("Wasps: go past slowly", "#ffc85a"); else if (f.kind === "stone" && s.stuck) say("Tug, tug, tug!", "#dfe8ff"); }
+  else if (f && T.loose >= 1 && answer(s, f.kind) < 0) { if (f.kind === "nest") say("Wasps: go past slowly", "#ffc85a"); else if (f.kind === "stone" && s.stuck) say("Tug, tug, tug!", "#dfe8ff"); }
 }
 function paint(g, s) {
-  const T = s.thing, open = !s.done; sky(g, s); const front = crowd(g, s); parting(g, s); g.drawImage(ground(s.stage), -20, SOIL, 440, 480);
+  const T = s.thing, open = !s.done && s.home <= 0; sky(g, s); const front = crowd(g, s); parting(g, s); g.drawImage(ground(s.stage), -20, SOIL, 440, 480);
   const cur = T.paths[T.at], hot = ["#7ff0c8", "#c8f59a", "#ffe070", "#ff9a40"][Math.min(3, Math.floor(s.load * 3.6))];
   if (open) {
     stalker(g, s);
@@ -430,7 +431,7 @@ function sky(g, s) {
     for (let k = 0; k < 70; k++) { const v = Math.sin(k * 91.7) * 4375.5, u = Math.sin(k * 47.3) * 9137.1; c.globalAlpha = .3 + (k % 5) * .13; disc(c, (v - Math.floor(v)) * 400, (u - Math.floor(u)) * 210, k % 9 ? .9 : 1.7, "#fff"); }
     c.globalAlpha = 1; const mx = 346 - s.stage * 9, my = 150 + s.stage * 6; glow(c, mx, my, 80, "#fff0d0", .45); disc(c, mx, my, 18 + s.stage, "#fff4d8"); disc(c, mx + 8, my - 5, 16 + s.stage, b);
     const hill = (x, y, k) => y + Math.sin(x * k + y) * 14 + Math.sin(x * k * 2.3) * 6, dark = (y, k, alpha) => { c.beginPath(); c.moveTo(0, 320); for (let x = 0; x <= 400; x += 10) c.lineTo(x, hill(x, y, k)); c.lineTo(400, 320); c.closePath(); c.fillStyle = a; c.globalAlpha = alpha; c.fill(); c.globalAlpha = 1; };
-    dark(252, .021, .55); s.farm.forEach((tier, i) => { const x = 18 + (i * 7 % 16 + .5) * 23, r = 8 + tier * .75; thing(c, tier, x, hill(x, 252, .021) - r * .7, r); }); dark(282, .034, .8);
+    dark(252, .021, .55); s.farm.forEach((tier, i) => { const q = i * 7 % 16, x = q < 6 ? 14 + q * 22 : 212 + (q - 6) * 19, r = 8 + tier * .75; thing(c, tier, x, hill(x, 252, .021) - r * .7, r); }); dark(282, .034, .8);
   }
   g.fillStyle = EVENINGS[s.stage - 1][0]; g.fillRect(-260, -260, 920, 262); g.drawImage(heaven, -4, 0, 408, 320);
 }
