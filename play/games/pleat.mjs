@@ -326,7 +326,7 @@ export function draft(s) {
   const stage = s.stage + 1, st = STAGES[stage], law = nextLaw(s, stage);
   // The first offers hold only the simple pieces.
   const simple = ["lantern", "chorus", "stones", "spawn", "trout", "nest", "dew"], pool = PIECES.filter(p => !s.pieces.includes(p.id) && (stage > 2 || simple.includes(p.id)));
-  offer(s, { title: "Pond " + (stage + 1) + " of " + STAGES.length, line: "Gather " + goalOf(s, stage) + " light in " + (st.folds - (s.level > 2 ? 1 : 0)) + " folds." + (law ? " " + LAWS[law].name + ": " + LAWS[law].line : ""), cards: deal(s, pool).map(p => ({ ...p, tag: law ? "" : "" })), extra: [{ id: "none", name: s.pieces.length ? "Keep what I have" : "Take nothing" }] });
+  offer(s, { title: "Pond " + (stage + 1) + " of " + STAGES.length, line: "Gather " + goalOf(s, stage).toLocaleString("en-US") + " light in " + (st.folds - (s.level > 2 ? 1 : 0)) + " folds." + (law ? " " + LAWS[law].name + ": " + LAWS[law].line : ""), cards: deal(s, pool).map(p => ({ ...p, tag: law ? "" : "" })), extra: [{ id: "none", name: s.pieces.length ? "Keep what I have" : "Take nothing" }] });
 }
 export function choose(s, id, ask) {
   if (ask.drop) {
@@ -816,11 +816,14 @@ function draw(g, s) {
       words(g, "+" + sum.toLocaleString("en-US"), 200, 240, Math.min(70, 22 + done.length * 3 + (all ? 16 : 0)) * pop, all ? "#ffffff" : "#eaffc0");
     }
   }
-  if (s.phase === "won") {
-    const k = Math.min(1, s.pt * 5); g.globalAlpha = k * .55; g.fillStyle = "#04031a"; g.fillRect(L, T, R - L, B - T); g.globalAlpha = k;
+  const won = s.phase === "won" ? Math.min(1, s.pt * 5) : 0;
+  if (won) { g.globalAlpha = won * .55; g.fillStyle = "#04031a"; g.fillRect(L, T, R - L, B - T); g.globalAlpha = 1; }
+  // The carp leaps over the dimmed pond, and the words stay on top of the carp.
+  leap(g, s);
+  if (won) {
+    g.globalAlpha = won;
     words(g, "Pond " + (s.stage + 1) + " fed", 200, 380, 34, "#fff6d0"); words(g, s.spare ? s.spare + (s.spare === 1 ? " fold" : " folds") + " to spare: +" + (s.spare * 250 * (s.stage + 1)).toLocaleString("en-US") : "Just before dawn", 200, 424, 18, "#b7c6ff"); g.globalAlpha = 1;
   }
-  leap(g, s);
 }
 const koi = () => sticker("koi", 340, 160, g => {
   g.translate(188, 80);
