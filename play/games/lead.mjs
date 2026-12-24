@@ -42,7 +42,10 @@ const topSpeed = streak => Math.min(1000, 730 + streak * 14);
 
 // One tick of flight. The faint path ahead is this same function run on a copy.
 export function fly(b, heavy, s, dt) {
-  b.vy += (heavy ? s.k.sink : s.k.gravity) * dt; b.x += b.vx * dt; b.y += b.vy * dt;
+  // Lead always stops short of the open top, so holding in time saves the ball.
+  if (heavy && b.vy < 0) { const room = b.y - (s.rim - BALL) - 4; b.vy = room > 0 ? Math.min(0, b.vy + Math.max(s.k.sink, b.vy * b.vy / (2 * room)) * dt) : 0; }
+  else b.vy += (heavy ? s.k.sink : s.k.gravity) * dt;
+  b.x += b.vx * dt; b.y += b.vy * dt;
   let hit = null;
   const meet = (nx, ny, deep, what) => {
     b.x += nx * deep; b.y += ny * deep;
@@ -125,7 +128,7 @@ const paid = (s, i, chips) => { const p = s.pegs[i]; p.add = s.t - p.addAt < .5 
 function serve(s) {
   const left = s.r() < .5 ? -1 : 1;
   s.ball = { x: tenth(200 + left * s.r.in(20, 120)), y: s.rim + 40, vx: tenth(-left * s.r.in(30, 120)), vy: 0 };
-  s.trail = []; s.wait = 0; s.slow = 0; s.sq = { t: -9, nx: 0, ny: -1, a: 0 };
+  s.trail = []; s.wait = 0; s.slow = 0; s.doom = false; s.sq = { t: -9, nx: 0, ny: -1, a: 0 };
 }
 const spill = s => { s.pot = s.chips = s.streak = 0; s.lit = lanterns(s.pegs); s.mult = 1 + s.carry + 2 * s.lit.filter(Boolean).length; s.shine = 1; s.boost = false; s.last = -1; s.rate = 1; for (const p of s.pegs) if (p) p.paid = 0; };
 // The first jar is for learning the two faces: it never runs out of pours.
@@ -137,7 +140,7 @@ function startJar(s, n) {
   s.jar = n; s.law = s.next.law; s.goal = goalOf(s, n); s.got = 0; s.carry = 0;
   s.pours = allow(s, s.law); s.hitsMax = s.strikes = patience(s, s.law);
   for (const p of s.pegs) if (p) { p.used = 0; p.rung = -9; }
-  s.rim = rimOf(s); spill(s); s.pot = 0; s.banks = 0;
+  s.rim = rimOf(s); spill(s); s.pot = 0; s.banks = 0; s.grace = true;
   s.meter = 1; s.note = "jar " + n + " of " + JARS; serve(s); s.broke = s.t; s.says = {}; banner(s, "top", "JAR " + n, "#ffffff", 34); s.emit("jar", { n });
 }
 // The law of the jar after this one is settled before anything is chosen for it.
@@ -156,8 +159,17 @@ function draft(s) {
   offer(s, { title: "Jar " + n + ": fill " + fmt(goalOf(s, n)), line: s.next.law ? LAWS[s.next.law] : "Pick a piece for your jar.", cards, extra, see: true });
 }
 
+// Will it leave the jar on this flight, if nobody holds?
+function doomed(s) {
+  const b = { ...s.ball };
+  for (let n = 0; n < 150 && b.vy < 0; n++) { if (fly(b, false, s, STEP)) return false; if (b.y < s.rim - BALL) return true; }
+  return false;
+}
+// The first ball over the top in each jar costs only the pot. The next one costs the ball.
 function lose(s) {
-  s.hearts--; s.emit("lost", { x: s.ball.x, y: s.rim, pot: s.pot }); banner(s, "top", "OUT!", "#ffffff", 44, s.pot ? "lost " + fmt(s.pot) : ""); spill(s); s.wait = 1; s.stop = .12;
+  const free = s.grace, sub = free ? "ball saved, once" : s.pot ? "lost " + fmt(s.pot) : "";
+  s.grace = false; if (!free) s.hearts--;
+  s.emit("lost", { x: s.ball.x, y: s.rim, pot: s.pot, free }); banner(s, "top", free && s.pot ? "lost " + fmt(s.pot) : "OUT!", "#ffffff", 40, sub); spill(s); s.doom = false; s.wait = .7; s.stop = .12;
   if (s.hearts <= 0) s.end("Your last ball flew out of the open top.");
   else dry(s);
 }
@@ -389,7 +401,7 @@ export default {
   tune: { gravity: [700, 500, 1300], sink: [2200, 600, 3200], liven: [1.1, 1.03, 1.25], deaden: [.6, .35, .8] },
   ladder: ["Every second jar is cut low.", "Only two cards to choose from.", "Every jar has a law.", "52 strikes instead of 64.", "Five pours instead of six.", "No moving a piece."],
   begin(s) {
-    Object.assign(s, { jar: 0, law: "", next: { law: "" }, goal: 0, got: 0, pot: 0, chips: 0, mult: 1, shine: 1, lit: Array(8).fill(false), carry: 0, boost: false, last: -1, streak: 0, pours: 0, strikes: 0, hitsMax: 64, pegs: Array(8).fill(null), says: {}, rim: TOP, heavy: false, spent: false, turnAt: -9, broke: -9, shatter: -9, banks: 0, biggest: 0, rerolls: 0, hits: [], meter: 1, hearts: 3, most: 3, heat: .2, done: 0, placing: null, aim: -1 });
+    Object.assign(s, { jar: 0, law: "", next: { law: "" }, goal: 0, got: 0, pot: 0, chips: 0, mult: 1, shine: 1, lit: Array(8).fill(false), carry: 0, boost: false, last: -1, streak: 0, pours: 0, strikes: 0, hitsMax: 64, pegs: Array(8).fill(null), says: {}, rim: TOP, heavy: false, spent: false, turnAt: -9, doom: false, grace: true, broke: -9, shatter: -9, banks: 0, biggest: 0, rerolls: 0, hits: [], meter: 1, hearts: 3, most: 3, heat: .2, done: 0, placing: null, aim: -1 });
     s.pegs = SOCKETS.map(() => stand("bumper"));
     startJar(s, 1);
   },
@@ -421,7 +433,10 @@ export default {
     if (s.slow > (b.y > 510 ? .1 : .5)) { b.vx += b.x < 200 ? 90 : -90; b.vy = b.y > 510 ? -POP : -260; s.slow = 0; if (s.heavy) { s.heavy = false; s.spent = true; s.turnAt = s.t; } s.emit("serve", { x: b.x, y: b.y }); }
     if (s.tick % 2 === 0) { s.trail.unshift([Math.round(b.x), Math.round(b.y)]); if (s.trail.length > 22) s.trail.pop(); }
     // A ball about to leave the jar hangs there a moment, so everyone sees how close it was.
-    s.rate = !s.heavy && b.vy < -60 && b.y < s.rim + 60 ? .6 : 1;
+    // And one that is about to leave slows right down, long enough to get a finger on the glass.
+    const was = s.doom; s.doom = !s.heavy && b.vy < 0 && doomed(s);
+    if (s.doom && !was) s.emit("danger", { x: b.x, y: s.rim });
+    s.rate = s.doom ? .35 : 1;
     s.heat = clamp(.15 + s.streak * .05 + s.jar * .06 + (BOSS(s.jar) ? .15 : 0), 0, 1);
   },
   chosen(s, id) {
@@ -458,6 +473,11 @@ export default {
     board(g, s);
     teach(g, s);
     news(g, s);
+    if (flying && s.doom && !s.heavy) {
+      const beat = .5 + .5 * Math.sin(s.real * 22);
+      glow(g, 200, s.rim, 190, "#ff3020", .3 + .25 * beat);
+      text(g, "HOLD!", 202, s.rim + 42, 40, "#2a0604", "center", 900); text(g, "HOLD!", 200, s.rim + 39, 40, beat > .5 ? "#ffffff" : "#ff8a6a", "center", 900);
+    }
   },
   fx: {
     turn(k, e) { if (e.heavy) { k.sound("thud", .12); k.ring(e.x, e.y, 44, "#b9d4ff", 4, .18); k.buzz(12); } else { k.sound("drop", 9, .08); k.ring(e.x, e.y, 48, "#ff8a5a", 3, .26); k.buzz(4); } },
@@ -505,6 +525,7 @@ export default {
     offer(k) { k.sound(520, .07, "sine", .05); k.sound(780, .09, "sine", .04); },
     chosen(k) { k.sound(440, .09, "triangle", .08); k.buzz(10); },
     spare(k) { k.sound("tick", .2); },
+    danger(k) { k.sound("tick", .6); k.buzz(20, 30, 20); },
     lift(k, e) { k.sound("tick", .2); k.ring(e.x, e.y, 40, "#ffffff", 3, .25); },
     set(k, e) { k.sound("thud", .5); k.sound("chord", [7, 12], .08, .05); k.ring(e.x, e.y, 70, "#ffffff", 5, .35); k.burst(e.x, e.y, "#ffffff", { n: 18, speed: 220, size: 3.4 }); k.buzz(20); },
     jar(k, e, s) { k.sound("chord", BOSS(e.n) ? [0, 3, 7, 10] : [7, 12], .09, .06); if (s?.law) k.sound("bad"); },
