@@ -274,13 +274,13 @@ export function make(s, c) {
   if (out.meals.length > s.longest) s.longest = out.meals.length;
   s.tongues = out.meals.filter(m => m.fx != null).map(m => ({ x: m.x, y: m.y, tx: m.fx, ty: m.fy, t: s.t }));
   s.went = out.steps; s.words = out.meals.length > 1 ? out.meals.length : 0;
-  s.slap = c; s.phase = "beat"; s.pt = 0; s.turns++;
+  s.slap = c; s.phase = "beat"; s.pt = 0; s.turns++; s.slapAt = s.t;
   if (out.stung && !b.th.some(q => q.k === "frog")) s.lost = out.ev.some(e => e.kind === "taken" && e.what === "frog") ? "The heron took your last frog." : "A wasp stung your last frog.";
 }
 
 // After the beat has been seen: is the pond won, or is it dawn?
 function settle(s) {
-  s.phase = "still"; s.chain = null; s.owed = 0;
+  s.phase = "still"; s.chain = null; s.owed = 0; s.stillAt = s.t;
   if (cleared(s)) {
     const spare = s.most - s.folds; s.score += (40 + spare * 25) * 10 * (s.stage + 1); s.spare = spare; s.phase = "won"; s.pt = 0; s.emit("cleared", { spare });
     return;
@@ -334,7 +334,7 @@ function ease(s, f) {
 function hold(s, i, dt) {
   if (i.pressed && (s.phase === "beat" || s.phase === "flap")) { if (s.phase === "flap") make(s, s.slap); settle(s); if (s.over || s.phase === "won") return; }
   if (s.phase === "still") {
-    if (i.pressed) { s.fold = { ax: i.sx, ay: i.sy, bx: i.x, by: i.y, lit: 0, red: false, rustle: 0, px: i.x, py: i.y }; s.emit("grab", { x: i.x, y: i.y }); }
+    if (i.pressed) { s.grabAt = s.t; s.fold = { ax: i.sx, ay: i.sy, bx: i.x, by: i.y, lit: 0, red: false, rustle: 0, px: i.x, py: i.y }; s.emit("grab", { x: i.x, y: i.y }); }
     const f = s.fold;
     if (!f) return;
     f.bx = i.x; f.by = i.y;
@@ -543,8 +543,8 @@ function frogBody(g, s, f, x, y, mood = "") {
   for (const k of [-1, 1]) { oval(g, k * r * .92, r * .42, r * .5, r * .3, k * .5, "#3fae45"); oval(g, k * r * .62, r * .86, r * .34, r * .17, -k * .3, "#57c94f"); }
   oval(g, 0, 0, r, r * .92, 0, skin); oval(g, 0, r * .3, r * .66, r * .46, 0, "#e9ff9e");
   for (const k of [-1, 1]) disc(g, k * r * .46, -r * .66, r * .36, skin);
-  let look = null, d = 1e9; for (const q of s.th) if (q.k === "light") { const e = Math.hypot(q.x - x, q.y - y); if (e < d) { d = e; look = q; } }
-  eyes(g, 0, -r * .7, r * 1.35, look ? look.x - x : 0, look ? look.y - y : -1, { shut: mood === "sting" || mood === "fed" });
+  let look = null, d = 1e9; for (const q of s.th) if (q.k === "light") { const e = Math.hypot(q.x - (f.x ?? x), q.y - (f.y ?? y)); if (e < d) { d = e; look = q; } }
+  eyes(g, 0, -r * .7, r * 1.35, look ? look.x - (f.x ?? x) : 0, look ? look.y - (f.y ?? y) : -1, { shut: mood === "sting" || mood === "fed" });
   g.beginPath(); g.arc(0, -r * .1, r * .42, .15 * Math.PI, .85 * Math.PI); g.strokeStyle = "#1c5c2a"; g.lineWidth = 2; g.lineCap = "round"; g.stroke();
   g.restore();
 }
@@ -637,16 +637,42 @@ function chained(s) {
   }
   return { frogs, left };
 }
+// The pond never quite holds still between folds: frogs hop, fireflies wander, wasps lunge at
+// what they are after. It is all in the picture. Under the thumb everything settles where the
+// rules have it, so what the preview shows is what will happen.
+function idle(s, q, amp) {
+  const t = s.real, at = { x: 0, y: 0, sx: 1, sy: 1, high: 0 };
+  if (!amp || q.k === "stone") return at;
+  if (q.k === "frog") {
+    const every = 2.1 + q.id * 7 % 5 * .3, u = (t + q.id * 1.37) % every;
+    if (u < .42) { const p = u / .42; at.high = Math.sin(p * Math.PI) * amp; at.x = Math.sin(p * TAU) * 7 * amp * (q.id % 2 ? 1 : -1); at.y = -at.high * 17; at.sx = 1 + at.high * .18; at.sy = 1 + at.high * .18; }
+    else if (u < .58) { const k = Math.sin((u - .42) / .16 * Math.PI) * amp; at.sx = 1 + k * .2; at.sy = 1 - k * .18; }
+    else if (u > every - .14) { const k = (u - every + .14) / .14 * amp; at.sx = 1 + k * .12; at.sy = 1 - k * .12; }
+  } else if (q.k === "light") { at.x = (Math.sin(t * 1.3 + q.id) * 6 + Math.sin(t * 2.9 + q.id * 3) * 2) * amp; at.y = (Math.cos(t * 1.1 + q.id * 1.7) * 6 + Math.sin(t * 3.3 + q.id) * 2) * amp; }
+  else {
+    const to = aim(s, q, 100), d = Math.hypot(to.x - q.x, to.y - q.y) || 1, u = (t * .9 + q.id * .41) % 1.5, lunge = (u < .22 ? Math.sin(u / .22 * Math.PI / 2) : u < .7 ? 1 - (u - .22) / .48 : 0) * 19 * amp;
+    at.x = (to.x - q.x) / d * lunge + Math.sin(t * 23 + q.id) * 1.6 * amp; at.y = (to.y - q.y) / d * lunge + Math.cos(t * 19 + q.id) * 1.6 * amp;
+  }
+  return at;
+}
+// The sheet swings after a fold and gives under a thumb.
+function sway(g, s) {
+  const slap = s.t - s.slapAt, grab = s.t - s.grabAt;
+  const turn = slap < 1.4 ? Math.sin(slap * 15) * Math.exp(-slap * 4.2) * .022 : 0, give = grab < .8 ? Math.sin(grab * 22) * Math.exp(-grab * 7) * .014 : 0;
+  g.translate(200, MID); g.rotate(turn + Math.sin(s.real * .7) * .0025); g.scale(1 - give, 1 - give); g.translate(-200, -MID);
+}
 function draw(g, s) {
   g.drawImage(night(), 0, 0, 400, 760);
   const f = s.fold, v = s.view && !s.view.no ? s.view : null, sliding = s.phase === "flap";
   const shape = f && s.view ? crease(f.ax, f.ay, f.bx, f.by) : sliding ? s.slap : null;
-  const turn = sliding ? Math.min(1, s.pt / FLAP) : 1, lift = sliding ? Math.sin(Math.min(1, s.pt / FLAP) * Math.PI) : .55;
+  const turn = sliding ? Math.min(1, s.pt / FLAP) : 1, lift = sliding ? Math.sin(Math.min(1, s.pt / FLAP) * Math.PI) : .55 + Math.sin(s.real * 9) * .07;
   const no = f && s.view && s.view.no;
+  g.save(); sway(g, s);
   g.drawImage(pondSticker(), L, T, R - L, B - T);
   for (let i = 0; i < 3; i++) { const y = T + 110 + i * 190 + Math.sin(s.real * .4 + i) * 14; g.beginPath(); g.moveTo(L, y); for (let x = L; x <= R - 80; x += 95) g.quadraticCurveTo(x + 47, y + Math.sin(x * .03 + s.real * .8 + i * 2) * 26, x + 95, y + Math.sin(x * .017 - s.real * .5 + i) * 10); g.strokeStyle = "#8ff5e018"; g.lineWidth = 2; g.stroke(); }
   g.strokeStyle = "#9ff5e888"; g.lineWidth = 2; g.strokeRect(L, T, R - L, B - T);
   under(g, s);
+  const amp = s.phase !== "still" ? 0 : f ? clamp(1 - (s.t - s.grabAt) * 8, 0, 1) : clamp((s.t - s.stillAt) * 3, 0, 1);
   const flying = s.phase === "beat" ? Math.min(1, s.pt / BEAT) : 1;
   const live = q => shape && !no && q.k !== "stone" && side(shape, q) < 0;
   // What is on its way: a pale ring where it will arrive after this fold.
@@ -658,7 +684,7 @@ function draw(g, s) {
     const h = s.heron, soon = h.in <= 1; glow(g, h.x, h.y, h.r * 1.2, "#ff6a7a", soon ? .2 : .08); g.setLineDash([10, 8]); g.lineDashOffset = s.real * 12; ring(g, h.x, h.y, h.r, soon ? "#ff6a7a" : "#c9a6b6aa", soon ? 4 : 2); g.setLineDash([]);
     words(g, soon ? "heron strikes after this fold" : "heron in 2 folds", clamp(h.x, 100, 300), h.y - h.r - 11 < 152 ? h.y + h.r + 12 : h.y - h.r - 11, 13, soon ? "#ffb0b8" : "#d8c0cc", 800);
   }
-  for (const q of s.th) if (q.k === "frog" && !live(q) && s.phase !== "beat") lilypad(g, q.x, q.y, q.id * 1.7);
+  for (const q of s.th) if (q.k === "frog" && !live(q) && s.phase !== "beat") { const o = idle(s, q, amp); lilypad(g, q.x, q.y + Math.sin(s.real * 1.6 + q.id) * 1.5, q.id * 1.7); if (o.high > .05) ring(g, q.x, q.y + 6, 22 + o.high * 16, "#bffaf030", 2); }
 
   if (shape && !no) {
     const flap = cut(shape, -1), c = shape;
@@ -697,8 +723,10 @@ function draw(g, s) {
     }
     const at = tenth(x) + ":" + tenth(y), born = s.phase === "beat" && s.was && !s.was.some(o => o.id === q.id);
     if (born) { ring(g, x, y, 40 * (1 - flying) + 12, "#ffffff", 2); g.globalAlpha = flying; }
-    body(g, s, q, x, y, q.k === "wasp" || q.k === "queen" ? heading(s, q) : 0, stung.has(at) ? "sting" : fed.has(at) ? "fed" : "");
-    g.globalAlpha = 1;
+    const o = idle(s, q, live(q) ? 0 : amp);
+    g.save(); g.translate(x + o.x, y + o.y); g.scale(o.sx, o.sy);
+    body(g, s, q, 0, 0, q.k === "wasp" || q.k === "queen" ? heading(s, q) : 0, stung.has(at) ? "sting" : fed.has(at) ? "fed" : "");
+    g.restore(); g.globalAlpha = 1;
   }
 
   if (run) {
@@ -743,6 +771,7 @@ function draw(g, s) {
     const k = Math.sin(Math.min(1, p * 1.15) * Math.PI), x = mix(q.x, q.tx, k), y = mix(q.y, q.ty, k) - 10 * k;
     line(g, [{ x: q.x, y: q.y - 4 }, { x, y }], "#ff7fa0", 6); disc(g, x, y, 7, "#ff9ab4"); glow(g, x, y, 24, "#fff6a0", .8);
   }
+  g.restore();
   if (!s.ask) { status(g, s); held(g, s); }
   if (!f && s.phase === "still") hints(g, s);
   // The very first fold is shown by a light that goes from the firefly to the frog.
@@ -843,7 +872,7 @@ export default {
   music: { root: 2, bpm: 84 }, bloom: .3, cover: .798, demo: 1, unseen: ["rand", "k", "tongues", "was", "went"],
   ladder: LADDER,
   begin(s) {
-    Object.assign(s, { pieces: [], taken: [], turns: 0, longest: 0, chain: null, owed: 0, ids: 1, fold: null, meals: 0, kills: 0, robbed: 0, spare: 0, sore: 0, was: null, slap: null, tongues: [], went: [], words: 0, leap: null, caught: false, meter: 0, heat: .12 });
+    Object.assign(s, { pieces: [], taken: [], turns: 0, slapAt: -9, grabAt: -9, stillAt: -9, longest: 0, chain: null, owed: 0, ids: 1, fold: null, meals: 0, kills: 0, robbed: 0, spare: 0, sore: 0, was: null, slap: null, tongues: [], went: [], words: 0, leap: null, caught: false, meter: 0, heat: .12 });
     s.laws = nights(s.r);
     layout(s, 0);
   },
