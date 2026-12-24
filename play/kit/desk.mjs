@@ -31,6 +31,9 @@ export function createDesk(games, { keep = new Map(), tell = () => {}, begin = (
   const unfinished = () => { const q = session(); return q?.s.woke && !q.s.over ? q.record() : null; };
   const forget = () => { if (desk.game.ladder) keep.set("run:" + desk.game.id, null); };
 
+  // The two games to choose between, once two have been played that were never put together.
+  const pair = () => { const two = recall("recent", []); return two.length === 2 && two.every(id => byId[id]) && !recall("asked", []).includes(two.slice().sort().join(" ")) ? two : null; };
+
   const does = {
     games: () => games.map(card),
     open({ game }) { if (!Object.hasOwn(byId, game)) throw new Error("No game called " + game + "."); desk.game = byId[game]; desk.match = null; desk.last = null; desk.screen = "title"; return card(desk.game); },
@@ -59,19 +62,17 @@ export function createDesk(games, { keep = new Map(), tell = () => {}, begin = (
     },
     // Choosing between two is easier and truer than giving either a mark.
     prefer({ game }) {
-      const pair = desk.pair(); if (!pair?.includes(game)) throw new Error("Choose one of the two you played last.");
-      keep.set("asked", [...recall("asked", []).slice(-99), pair.slice().sort().join(" ")]); keep.set("recent", []);
-      tell("feel", { game, feel: "again", over: pair.find(id => id !== game) });
+      const two = pair(); if (!two?.includes(game)) throw new Error("Choose one of the two you played last.");
+      keep.set("asked", [...recall("asked", []).slice(-99), two.slice().sort().join(" ")]); keep.set("recent", []);
+      tell("feel", { game, feel: "again", over: two.find(id => id !== game) });
     },
     mute() { desk.muted = !desk.muted; keep.set("muted", desk.muted); return { muted: desk.muted }; },
     next() { const i = games.indexOf(desk.game); return does.open({ game: games[(i + 1) % games.length].id }); },
     // A long run can still be carried on, so leaving it is not yet giving it up.
     home() { if (!desk.game?.ladder) dropped(unfinished()); desk.screen = "home"; desk.game = desk.match = null; },
-    look: () => ({ screen: desk.screen, game: desk.game?.id ?? null, ...(session() ? { match: view(session()) } : {}), ...(desk.last ? { last: { score: desk.last.score, best: desk.last.best, beat: desk.last.beat, why: desk.last.why, won: desk.last.won } } : {}) }),
+    look: () => ({ screen: desk.screen, game: desk.game?.id ?? null, ...(pair() && { pair: pair() }), ...(session() ? { match: view(session()) } : {}), ...(desk.last ? { last: { score: desk.last.score, best: desk.last.best, beat: desk.last.beat, why: desk.last.why, won: desk.last.won } } : {}) }),
   };
   desk.do = (name, more = {}) => { if (!Object.hasOwn(does, name)) throw new Error("Use one of: " + Object.keys(does).join(", ") + "."); return does[name](more); };
-  // The two games to choose between, once two have been played that were never put together.
-  desk.pair = () => { const two = recall("recent", []); return two.length === 2 && two.every(id => byId[id]) && !recall("asked", []).includes(two.slice().sort().join(" ")) ? two : null; };
   // Called as time passes. A finished match is scored once, wherever it was played.
   desk.settle = () => {
     if (desk.screen !== "play" || !session().s.over) return false;

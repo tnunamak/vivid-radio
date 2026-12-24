@@ -61,7 +61,7 @@ function show() {
   const list = desk.do("games"), mine = game && list.find(q => q.id === game.id);
   if (screen === "home") {
     sound.on(false); $("#count").textContent = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"][ORIGINALS.length] + " new games. Tap one and say how it feels."; const tints = Object.fromEntries(games.map(q => [q.id, q.tint]));
-    const pair = desk.pair(); $("#pair").hidden = !pair;
+    const { pair } = desk.do("look"); $("#pair").hidden = !pair;
     $("#pair div").replaceChildren(...(pair ?? []).map(id => { const b = document.createElement("button"); b.textContent = list.find(q => q.id === id).name; b.onclick = () => { go("prefer", { game: id }); go("open", { game: id }); }; return b; }));
     for (const [spot, ids] of [["#originals", ORIGINALS], ["#earlier", EARLIER], ["#classics", CLASSICS]]) $(spot).replaceChildren(...ids.map(id => card(list.find(q => q.id === id), tints[id])));
   }
