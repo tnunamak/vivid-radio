@@ -14,12 +14,12 @@ export const CARP = 5;
 export const STAGES = [
   { goal: 140, folds: 7, lights: 7, wasps: 0, most: 0, every: 0 },
   { goal: 90, folds: 11, lights: 9, wasps: 1, most: 2, every: 4 },
-  { goal: 140, folds: 11, lights: 10, wasps: 1, most: 2, every: 4 },
-  { goal: 200, folds: 11, lights: 10, wasps: 2, most: 3, every: 3 },
-  { goal: 240, folds: 11, lights: 11, wasps: 2, most: 4, every: 3 },
-  { goal: 280, folds: 12, lights: 11, wasps: 2, most: 4, every: 3 },
-  { goal: 310, folds: 12, lights: 12, wasps: 3, most: 6, every: 2 },
-  { goal: 270, folds: 13, lights: 11, wasps: 1, most: 4, every: 3 },
+  { goal: 170, folds: 11, lights: 10, wasps: 1, most: 2, every: 4 },
+  { goal: 250, folds: 11, lights: 10, wasps: 2, most: 3, every: 3 },
+  { goal: 310, folds: 11, lights: 11, wasps: 2, most: 4, every: 3 },
+  { goal: 390, folds: 12, lights: 11, wasps: 2, most: 4, every: 3 },
+  { goal: 450, folds: 12, lights: 12, wasps: 3, most: 6, every: 2 },
+  { goal: 390, folds: 13, lights: 11, wasps: 1, most: 4, every: 3 },
 ];
 // Each pond between the second and the last has its own night, shuffled every run and told before
 // the draft, so no piece is right everywhere. `ease` scales the goal to what the night allows.
