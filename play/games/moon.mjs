@@ -13,18 +13,18 @@ export const TOP = 206, FOOT = 652, LONG = FOOT - TOP, SPOTS = [.2, .35, .5, .65
 const MOON = { x: 200, y: 158 };
 // How near a bead a crash has to be, and how long a hurried thumb is forgiven at either end.
 export const NEAR = .06, BUFFER = .12, GRACE = .07;
-export const GOALS = [500, 1500, 4000, 10000, 25000, 60000, 140000, 320000];
+export const GOALS = [600, 3000, 15000, 60000, 220000, 700000, 2000000, 5000000];
 const BOSS = n => n % 3 === 0;
 const LAWS = { cloud: "Clouds hide the string near your thumb. Listen.", dark: "You cannot see which bead lights next.", taut: "The string starts quick." };
 
 export const BEADS = {
   glass: { name: "Glass", tint: "#8fdcff", pay: 10, line: "Worth 10." },
-  drum: { name: "Drum", tint: "#ff7a5c", pay: 40, line: "Worth 40, but the string quickens." },
+  drum: { name: "Drum", tint: "#ff7a5c", pay: 60, line: "Worth 60, but the string quickens." },
   feather: { name: "Feather", tint: "#d6f5ff", pay: 10, line: "Slows the string right down." },
   ember: { name: "Ember", tint: "#ff9a3c", pay: 10, line: "Your waves grow, lit or not." },
   pearl: { name: "Pearl", tint: "#ffe9f4", pay: 10, line: "Worth 5 more every crash, for good." },
-  echo: { name: "Echo", tint: "#7dffd0", pay: 0, line: "Pays again what the last crash paid." },
-  crown: { name: "Crown", tint: "#ffc63d", pay: 12, line: "Worth 12 for every light you hit in a row." },
+  echo: { name: "Echo", tint: "#7dffd0", pay: 0, line: "Pays twice what the last crash paid." },
+  crown: { name: "Crown", tint: "#ffc63d", pay: 15, line: "Worth 15 for every light you hit in a row." },
   chime: { name: "Chime", tint: "#d9a0ff", pay: 5, line: "Sets off the beads just above and below it.", late: true },
   star: { name: "Lodestar", tint: "#fff27a", pay: 10, line: "The whole moon grows by a fifth.", late: true },
   magnet: { name: "Magnet", tint: "#7fa8ff", pay: 15, line: "Every other light comes here.", late: true },
@@ -42,9 +42,9 @@ function dusk(s, n) {
   s.night = n; s.law = s.next; s.goal = goalOf(s, n); s.got = 0; s.meter = 0;
   s.most = s.hearts = s.level >= 4 ? 2 : PULLS; s.note = "night " + n + " of " + NIGHTS; s.dawn = s.t; quiet(s); s.emit("night", { n });
 }
-// A fresh pull: both waves in your hand, and a small quiet string.
+// A fresh pull: both waves in your hand, a little bigger and a little quicker every night.
 function quiet(s) {
-  s.waves = []; s.hold = 2; s.crash = null; s.pot = s.last = s.row = s.sends = s.full = s.cold = 0; s.size = 1; s.early = -9; s.late = 0; s.T = (s.law === "taut" ? 1.35 : 1.8) * (s.level >= 1 ? .9 : 1);
+  s.waves = []; s.hold = 2; s.crash = null; s.pot = s.last = s.row = s.sends = s.full = s.cold = 0; s.size = s.night; s.early = -9; s.late = 0; s.T = (s.law === "taut" ? 1.3 : 1.84 - .04 * s.night) * (s.level >= 1 ? .9 : 1);
   s.lit = s.sent ? light(s, -1) : 2; s.then = light(s, s.lit);
 }
 function light(s, not) {
@@ -63,13 +63,13 @@ function draft(s) {
 // What a crash on bead i does. The size of both waves counts, so a wave twice as big pays four times.
 export const worth = (s, i) => {
   const q = s.beads[i], big = s.size * s.size;
-  return q.id === "echo" ? s.last : q.id === "star" ? 10 * big + Math.floor(s.pot / 5) : (q.id === "pearl" ? q.n : q.id === "crown" ? 12 * (s.row + (i === s.lit ? 1 : 0)) : BEADS[q.id].pay) * big;
+  return q.id === "echo" ? s.last * 2 : q.id === "star" ? 10 * big + Math.floor(s.pot / 5) : (q.id === "pearl" ? q.n : q.id === "crown" ? 15 * (s.row + (i === s.lit ? 1 : 0)) : BEADS[q.id].pay) * big;
 };
 function strike(s, i, lit, from = -1) {
   const q = s.beads[i], much = worth(s, i); s.pot += much; q.at = s.t; q.lit = lit; if (q.id !== "echo") s.last = much;
   if (q.id === "pearl") q.n += 5;
   if (q.id === "drum") s.T *= .97;
-  if (q.id === "feather") s.T = Math.min(1.8, s.T * 1.14);
+  if (q.id === "feather") s.T = Math.max(s.T, Math.min(1.8 - s.sends * .012, s.T * 1.14));
   if (q.id === "ember") s.size++;
   s.best = Math.max(s.best, much); s.emit("ring", { x: 200, y: yOf(SPOTS[i]), i, id: q.id, much, size: s.size, note: NOTES[i], lit, from });
   if (q.id === "chime" && from < 0) for (const j of [i - 1, i + 1]) if (s.beads[j] && s.beads[j].id !== "chime") strike(s, j, false, i);
@@ -162,9 +162,9 @@ const wait = (s, h) => (spark(s) - h) * s.T;
 export function options(s, wish = {}) {
   const from = spark(s), list = [], n = s.size, mean = s.beads.reduce((sum, q, i) => sum + (q ? worth(s, i) : 0), 0) / 5;
   SPOTS.forEach((h, i) => {
-    if (!s.beads[i] || h > from + NEAR * .7) return; const lit = i === s.lit, q = s.beads[i], tight = clamp((s.T - .5) / .7, 0, 1), after = lit ? s.then : s.lit;
-    const grow = mean * 2 / n * 7; let v = worth(s, i) * (wish.pay ?? 1) + (lit ? grow * (wish.light ?? 1) : 0) + (q.id === "ember" ? grow : 0) + (q.id === "feather" ? mean * 4 * (1 - tight) : 0) + (q.id === "drum" ? -mean * (1 - tight) : 0);
-    v += (SPOTS[after] <= 1 - h + NEAR * .5 ? grow * .5 : 0) * (wish.ahead ?? 1); list.push({ i, h, v: v * (wish.likes?.(q.id, i, s) ?? 1) });
+    if (!s.beads[i] || h > from + NEAR * .7) return; const lit = i === s.lit, q = s.beads[i], tight = clamp((s.T - .5) / .7, 0, 1);
+    const grow = mean * 2 / n * 7; let v = worth(s, i) * (wish.pay ?? 1) + (lit ? 4 * grow * (wish.light ?? 1) : 0) + (q.id === "ember" ? grow : 0) + (q.id === "feather" ? mean * 4 * (1 - tight) : 0) + (q.id === "drum" ? -mean * (1 - tight) : 0);
+    list.push({ i, h, v: v * (wish.likes?.(q.id, i, s) ?? 1) });
   });
   return list.sort((a, b) => b.v - a.v);
 }
@@ -177,7 +177,7 @@ function hand(wish) {
       if (s.hold === 2) { if (s.t - s.dawn > .5) go(); }
       else if (s.hold === 1) {
         if (m.plan?.n !== s.sent) {
-          const need = s.goal - s.got, enough = s.pot >= need * (wish.greed ?? 1) || s.T < (wish.dare ?? .62) && s.pot > need * .3;
+          const need = s.goal - s.got, dare = wish.dare ?? .6, enough = s.pot >= need * (wish.greed ?? 1) || s.T < dare && (s.pot > need / s.hearts * .7 || s.T < dare * .8);
           if (enough) { m.off = s.t; return { down: false, x: m.x, y: 690 }; }
           const best = wish.fixed != null ? null : options(s, wish)[0]; m.plan = { n: s.sent, at: s.t + (wish.fixed ?? (best ? wait(s, best.h) : 0)) + near() };
         }
@@ -197,7 +197,7 @@ const mash = (gap, jitter = .04) => (s, m) => {
 export function weigh(beads, law) {
   let pay = 0, more = 1;
   beads.forEach((q, i) => { if (!q) return; const often = [1.15, 1.1, 1, .85, .75][i], beside = [i - 1, i + 1].reduce((sum, j) => sum + (beads[j] ? BEADS[beads[j].id].pay : 0), 0);
-    pay += often * { glass: 10, drum: 36, feather: 10, ember: 10, pearl: q.n + 12, echo: 24, crown: 34, chime: 5 + beside, star: 38, magnet: 15 }[q.id]; more += { ember: .28, feather: law === "taut" ? .3 : .22, magnet: .15 }[q.id] ?? 0; });
+    pay += often * { glass: 10, drum: 34, feather: 12, ember: 14, pearl: q.n + 45, echo: 26, crown: 32, chime: 5 + beside, star: 38, magnet: 15 }[q.id]; more += { ember: .28, feather: law === "taut" ? .3 : .22, magnet: .15 }[q.id] ?? 0; });
   return pay * more;
 }
 const swap = (s, ask, id) => s.beads.map((q, i) => i === ask.spots[id] ? { id, n: 10 } : q);
@@ -206,8 +206,8 @@ const keep = (s, ask) => ask.cards.length, first = () => 0;
 // Someone who loves one kind of bead: takes it whenever it is dealt and aims at it whenever it can.
 const only = (...ids) => ({ pick(s, ask) { const i = ask.cards.findIndex(q => ids.includes(q.id)); return i >= 0 ? i : ask.cards.length; }, likes: id => ids.includes(id) ? 2 : 1 });
 const PLAYERS = {
-  planner: { pick: best }, careless: { pick: (s, ask, r) => r.int(ask.cards.length), skill: .4, ahead: 0 }, greedy: { pick: best, greed: 2, dare: .5 }, timid: { pick: best, greed: .35 }, "keeps glass": { pick: keep },
-  "only the light": { pick: best, pay: 0, ahead: 0 }, "only pay": { pick: best, light: 0, ahead: 0 },
+  planner: { pick: best }, careless: { pick: (s, ask, r) => r.int(ask.cards.length), skill: .4 }, greedy: { pick: best, greed: 2, dare: .5 }, timid: { pick: best, greed: .35 }, "keeps glass": { pick: keep },
+  "only the light": { pick: best, pay: 0 }, "only pay": { pick: best, light: 0 },
   "only drums": only("drum"), "only pearls": only("pearl"), "only crowns": only("crown"), "only echoes": only("echo", "chime"), "only embers": only("ember"), "only stars": only("star"), "only feathers": only("feather"),
 };
 
@@ -278,7 +278,7 @@ export default {
       const set = s.crash && !s.crash.done ? s.crash.h : null, h = at ?? set;
       if (h != null && !secret(h)) {
         const i = beadAt(s, h), y = yOf(h), good = i === s.lit, near = at != null && h < .16, c = near ? "#ff5a4a" : good ? "#fff27a" : i >= 0 ? "#ffffff" : "#b8c8f0", wide = set != null ? 34 : 60 + (good ? 16 : 0);
-        g.save(); g.globalCompositeOperation = "lighter"; g.globalAlpha = set != null ? .6 : .9; for (const q of [-1, 1]) { g.beginPath(); g.moveTo(200 + q * 26, y); g.lineTo(200 + q * (26 + wide), y - 9); g.lineTo(200 + q * (26 + wide), y + 9); g.closePath(); g.fillStyle = c; g.fill(); glow(g, 200 + q * (26 + wide * .7), y, 34 + (good ? 16 : 0), c, .8); } g.restore(); g.globalAlpha = 1;
+        const mid = mix(s.x, 200, Math.min(1, h * 1.2)); g.save(); g.globalCompositeOperation = "lighter"; g.globalAlpha = set != null ? .6 : .9; for (const q of [-1, 1]) { g.beginPath(); g.moveTo(mid + q * 26, y); g.lineTo(mid + q * (26 + wide), y - 9); g.lineTo(mid + q * (26 + wide), y + 9); g.closePath(); g.fillStyle = c; g.fill(); glow(g, mid + q * (26 + wide * .7), y, 34 + (good ? 16 : 0), c, .8); } g.restore(); g.globalAlpha = 1;
       }
     }
     // The wave in your hand hums. Its ring empties as the other one comes home.

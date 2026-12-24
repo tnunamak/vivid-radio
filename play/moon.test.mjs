@@ -34,7 +34,7 @@ test("a thumb that lifts as it flicks still sends the wave, and a quiet lift let
 });
 test("every bead does what its card says", () => {
   const hit = (id, more = {}) => { const q = open(); flick(q); q.s.beads = q.s.beads.map((_, i) => ({ id: i === 2 ? id : "glass", n: 10, at: -9 })); Object.assign(q.s, { size: 2, lit: 4, pot: 100, last: 77, ...more }); const T = q.s.T; down(q, .5); flick(q); until(q, s => s.flares.length); return { got: q.s.pot - 100, size: q.s.size, T: q.s.T / T, n: q.s.beads[2].n }; };
-  assert.equal(hit("drum").got, 160); assert.ok(hit("drum").T < hit("glass").T); assert.ok(hit("feather", { }).T >= hit("glass").T); assert.equal(hit("ember").size, 3); assert.equal(hit("pearl").n, 15); assert.equal(hit("echo").got, 77); assert.equal(hit("star").got, 60); assert.equal(hit("crown").got, 0); assert.equal(hit("crown", { lit: 2, row: 4 }).got, 240); assert.equal(hit("chime").got, 100);
+  assert.equal(hit("drum").got, 240); assert.ok(hit("drum").T < hit("glass").T); assert.ok(hit("feather", { }).T >= hit("glass").T); assert.equal(hit("ember").size, 3); assert.equal(hit("pearl").n, 15); assert.equal(hit("echo").got, 154); assert.equal(hit("star").got, 60); assert.equal(hit("crown").got, 0); assert.equal(hit("crown", { lit: 2, row: 4 }).got, 300); assert.equal(hit("chime").got, 100);
   for (const b of Object.values(BEADS)) assert.ok(b.line.length < 60);
 });
 test("a thumb that never looks earns less than a third of one that aims", () => {
