@@ -4,28 +4,26 @@
 //   node depth.mjs swallow [--runs 60] [--seconds 400]
 // Depth needs the planner well above careless, more than one love that works, and no love
 // that beats the planner, because then the choice would already be made.
-import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
-import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
+import { isMainThread } from "node:worker_threads";
+import { serve, share } from "./fleet.mjs";
 import { load } from "./games/index.mjs";
 import { play } from "./kit/mind.mjs";
 
 // A player is what it wants of the hand, or how it answers the questions between stages, or both.
 const plan = (game, want) => ({ hand: game.hand?.(want) ?? null, pick: want.pick ?? null, skill: want.skill ?? .7 });
 const middle = list => list.slice().sort((a, b) => a - b)[list.length >> 1];
+const FILE = fileURLToPath(import.meta.url);
 export async function depth(id, { runs = 60, seconds = 400, only, tune } = {}) {
-  const [game] = await load([id]), names = Object.keys(game.players).filter(n => !only || only.includes(n)), jobs = names.flatMap(name => Array.from({ length: runs }, (_, run) => ({ id, name, run, seconds, tune }))), results = {}; let next = 0;
-  await Promise.all(Array.from({ length: Math.min(jobs.length, availableParallelism() - 3) }, () => new Promise((done, fail) => {
-    const w = new Worker(fileURLToPath(import.meta.url), { workerData: "depth" }), give = () => next < jobs.length ? w.postMessage(jobs[next++]) : w.terminate().then(done);
-    w.on("error", fail); w.on("message", ({ job, result }) => { (results[job.name] ??= [])[job.run] = result; give(); }); give();
-  })));
+  const [game] = await load([id]), names = Object.keys(game.players).filter(n => !only || only.includes(n)), jobs = names.flatMap(name => Array.from({ length: runs }, (_, run) => ({ id, name, run, seconds, tune }))), results = {};
+  (await share(FILE, jobs)).forEach((result, i) => { (results[jobs[i].name] ??= [])[jobs[i].run] = result; });
   return results;
 }
-if (!isMainThread && workerData === "depth") parentPort.on("message", async job => {
+await serve(FILE, () => async job => {
   const [game] = await load([job.id]), { s } = play(game, { seed: job.run * 97 + 5, seconds: job.seconds, tune: job.tune, ...plan(game, game.players[job.name]) });
-  parentPort.postMessage({ job, result: { score: Math.round(s.score), seconds: Math.round(s.real), over: s.over, won: s.won ? 1 : 0, ...game.tally?.(s) } });
+  return { score: Math.round(s.score), seconds: Math.round(s.real), over: s.over, won: s.won ? 1 : 0, ...game.tally?.(s) };
 });
-else if (isMainThread && process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMainThread && process.argv[1] === FILE) {
   const [id, ...rest] = process.argv.slice(2), take = (n, d) => { const i = rest.indexOf("--" + n); return i < 0 ? d : rest[i + 1]; };
   const tune = take("tune") && Object.fromEntries(take("tune").split(",").map(q => q.split("=")).map(([n, v]) => [n, +v]));
   const results = await depth(id, { runs: +take("runs", 60), seconds: +take("seconds", 400), only: take("only")?.split(","), tune }), wins = {};

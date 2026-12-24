@@ -5,12 +5,15 @@
 // use them to accept or refuse it, and never to look for the next idea.
 // It can prove a game shallow. It cannot prove one fun; only people can.
 import { writeFile } from "node:fs/promises";
-import { availableParallelism } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
+import { isMainThread } from "node:worker_threads";
+import { serve, share, spare } from "./fleet.mjs";
 
 export const SEEDS = { practice: run => run * 97 + 5, held: run => run * 89 + 700_001 };
+// Where the world waits for the player, a person thinks and a simulated one does not. Such a
+// game counts its turns in tally().turns, and each is worth a modest pause.
+const PONDER = 4;
 export const middle = list => list.slice().sort((a, b) => a - b)[list.length >> 1];
 const mean = list => list.reduce((a, b) => a + b, 0) / (list.length || 1), round = (q, n = 2) => +q.toFixed(n);
 
@@ -43,28 +46,29 @@ export function judge(results) {
   return { passed: marks.filter(m => m.passed).length, of: marks.length, marks, shares: shares.map(([id, q]) => [id, round(q)]), players: Object.fromEntries(names.map(n => [n, { stages: round(got(n)), won: round(mean(results[n].map(r => r.won))), minutes: round(middle(results[n].map(r => r.seconds)) / 60, 1) }])) };
 }
 
+// Answers between stages that are not a piece: small favours, and places on the board.
+export const isPiece = id => !["skip", "none", "reroll", "move", "heal", "keep"].includes(id) && !/^\d+$/.test(id);
 // How far a run got, whatever the game calls a stage.
-const reached = (t, s) => s.won ? (t.jars ?? t.hives ?? (t.pond ?? t.sea ?? 1) - 1) : t.stages ?? t.jars ?? t.hives ?? (t.pond ?? t.sea ?? 1) - 1;
-export async function bench(id, { at = fileURLToPath(new URL(".", import.meta.url)), runs = 24, seconds = 900, set = "practice", workers = availableParallelism() - 3, habits = true } = {}) {
+export const reached = (t, s) => s.won ? (t.jars ?? t.hives ?? (t.pond ?? t.sea ?? 1) - 1) : t.stages ?? t.jars ?? t.hives ?? (t.pond ?? t.sea ?? 1) - 1;
+const FILE = fileURLToPath(import.meta.url);
+export async function bench(id, { at = fileURLToPath(new URL(".", import.meta.url)), runs = 24, seconds = 900, set = "practice", workers = spare(), habits = true } = {}) {
   const from = file => import(pathToFileURL(resolve(at, file)).href), [{ load }, { TRICKS }] = await Promise.all([from("games/index.mjs"), from("kit/tricks.mjs")]), [game] = await load([id]);
-  const names = [...Object.keys(game.players), ...(habits ? Object.keys({ ...TRICKS, ...game.tricks }).map(n => "habit " + n) : [])], jobs = names.flatMap(name => Array.from({ length: name.startsWith("habit ") ? Math.min(3, runs) : runs }, (_, run) => ({ id, name, run, seed: SEEDS[set](run), seconds: name.startsWith("habit ") ? 180 : seconds }))), results = Object.fromEntries(names.map(n => [n, []])); let next = 0;
-  await Promise.all(Array.from({ length: Math.max(1, Math.min(jobs.length, workers)) }, () => new Promise((done, fail) => {
-    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { bench: true, at } }), give = () => next < jobs.length ? w.postMessage(jobs[next++]) : w.terminate().then(done);
-    w.on("error", fail); w.on("message", ({ job, result }) => { results[job.name][job.run] = result; give(); }); give();
-  })));
+  const names = [...Object.keys(game.players), ...(habits ? Object.keys({ ...TRICKS, ...game.tricks }).map(n => "habit " + n) : [])], jobs = names.flatMap(name => Array.from({ length: name.startsWith("habit ") ? Math.min(3, runs) : runs }, (_, run) => ({ id, name, run, seed: SEEDS[set](run), seconds: name.startsWith("habit ") ? 180 : seconds }))), results = Object.fromEntries(names.map(n => [n, []]));
+  (await share(FILE, jobs, { workers, data: { at: resolve(at) } })).forEach((result, i) => { results[jobs[i].name][jobs[i].run] = result; });
   return { id, set, runs, ...judge(results) };
 }
 
-if (!isMainThread && workerData?.bench) {
-  const from = file => import(pathToFileURL(resolve(workerData.at, file)).href), [{ load }, { play }, { TRICKS }] = await Promise.all([from("games/index.mjs"), from("kit/mind.mjs"), from("kit/tricks.mjs")]);
-  parentPort.on("message", async job => {
+await serve(FILE, async ({ at }) => {
+  const from = file => import(pathToFileURL(resolve(at, file)).href), [{ load }, { play }, { TRICKS }] = await Promise.all([from("games/index.mjs"), from("kit/mind.mjs"), from("kit/tricks.mjs")]);
+  return async job => {
     const [game] = await load([job.id]), blind = job.name.startsWith("habit ") && { ...TRICKS, ...game.tricks }[job.name.slice(6)], want = game.players[job.name], picks = [];
-    const { s } = play(game, { seed: job.seed, seconds: job.seconds, ...(blind ? { hand: blind, pick: () => 0 } : { hand: game.hand?.(want) ?? null, pick: want.pick ?? null, skill: want.skill ?? .7 }), each: (_, heard) => { for (const e of heard) if (e.kind === "chosen" && !["skip", "none", "reroll", "move", "heal"].includes(e.id)) picks.push(e.id); } }), t = game.tally?.(s) ?? {};
-    parentPort.postMessage({ job, result: { score: Math.round(s.score), seconds: Math.round(s.real), over: s.over, won: s.won ? 1 : 0, stages: reached(t, s), build: game.build?.(s) ?? picks } });
-  });
-} else if (isMainThread && process.argv[1] === fileURLToPath(import.meta.url)) {
+    const { s } = play(game, { seed: job.seed, seconds: job.seconds, ...(blind ? { hand: blind, pick: () => 0 } : { hand: game.hand?.(want) ?? null, pick: want.pick ?? null, skill: want.skill ?? .7 }), each: (_, heard) => { for (const e of heard) if (e.kind === "chosen" && isPiece(e.id)) picks.push(e.id); } }), t = game.tally?.(s) ?? {};
+    return { score: Math.round(s.score), seconds: Math.round(s.real + (t.turns ?? 0) * PONDER), over: s.over, won: s.won ? 1 : 0, stages: reached(t, s), build: game.build?.(s) ?? picks };
+  };
+});
+if (isMainThread && process.argv[1] === FILE) {
   const [id, ...rest] = process.argv.slice(2), take = (n, d) => { const i = rest.indexOf("--" + n); return i < 0 ? d : rest[i + 1]; };
-  const out = await bench(id, { at: take("at", undefined), runs: +take("runs", 24), seconds: +take("seconds", 900), set: take("set", "practice"), workers: +take("workers", availableParallelism() - 3) });
+  const out = await bench(id, { at: take("at", undefined), runs: +take("runs", 24), seconds: +take("seconds", 900), set: take("set", "practice"), workers: +take("workers", spare()) });
   if (take("out")) await writeFile(take("out"), JSON.stringify(out, null, 1));
   console.log(out.id + ", " + out.set + " matches: " + out.passed + " of " + out.of);
   for (const m of out.marks) console.log((m.passed ? "  yes  " : "  NO   ") + m.text.padEnd(50) + String(m.value).padStart(6) + "   wants " + m.evidence);

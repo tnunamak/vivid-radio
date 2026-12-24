@@ -3192,6 +3192,9 @@ function recoverPlayback() {
   if (mode === "live") fetchState();
 }
 document.addEventListener("visibilitychange",recoverPlayback);
+// A heart from another device reaches a paused page when it is seen again,
+// so Liked music kept offline can fetch it.
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden)pollState(); });
 window.addEventListener("pageshow",event=>{ if (event.persisted) recoverPlayback(); });
 fetchState();
 setInterval(() => { if (joined && (wantsAudio || castSession) && !sleeping() && mode === "live") pollState(); }, stateIntervalMs);

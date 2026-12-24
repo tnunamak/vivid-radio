@@ -41,6 +41,9 @@ test("nothing else can be written", async t => {
 test("a flood is refused and the file cannot fill the station's disk", async t => {
   const busy = await site(t, {perMinute: 3, now: () => 0});
   assert.deepEqual(await Promise.all([1, 2, 3, 4].map(() => busy.post("feel", {game: "moon"}))).then(a => a.sort()), [204, 204, 204, 429]);
+  const guessed = await site(t, {perMinute: 3, now: () => 0});
+  assert.equal((await Promise.all([1, 2, 3, 4].map(() => guessed.get("play")))).filter(r => r.status === 429).length, 1);
+  assert.equal(await guessed.post("feel", {game: "moon"}), 204);
   const full = await site(t, {maxBytes: 150});
   const codes = await Promise.all(Array.from({length: 6}, () => full.post("feel", {game: "moon"})));
   assert.ok(codes.includes(507));

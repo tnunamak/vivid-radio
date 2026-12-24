@@ -11,6 +11,7 @@ export const COMMANDS = {
   touch: "Move the finger. { type: down | move | up | cancel, x, y }",
   pause: "Hold the match.", resume: "Carry on.",
   rate: "Say how it felt. { feel: hooked | fine | no }",
+  prefer: "Say which of the last two games you would play again now. { game }",
   mute: "Turn sound on or off.", next: "Open the next game.", home: "Go back to the list.",
   look: "See the match as it stands.",
 };
@@ -25,7 +26,15 @@ export function createDesk(games, { keep = new Map(), tell = () => {}, begin = (
   const card = game => ({ id: game.id, name: game.name, how: game.how, tip: game.tip, kin: game.kin, best: recall("best:" + game.id, 0), feel: recall("feel:" + game.id, null), plays: recall("plays:" + game.id, 0), ...(game.ladder && { level: recall("level:" + game.id, 0), ladder: game.ladder, waiting: !!recall("run:" + game.id, null) }) });
   // A long run is written down whenever it is put down, so closing the page does not lose it.
   const putDown = () => { const q = session(); if (desk.game?.ladder && q?.s.woke && !q.s.over) keep.set("run:" + desk.game.id, q.record()); };
+  // Walking away is worth as much as a score to whoever is trying to make the game better.
+  const dropped = record => { if (record) tell("play", { ...record, quit: true, log: null }); };
+  const unfinished = () => { const q = session(); return q?.s.woke && !q.s.over ? q.record() : null; };
   const forget = () => { if (desk.game.ladder) keep.set("run:" + desk.game.id, null); };
+
+  // The two games to choose between, once two have been played that were never put together.
+  // Not kept, because an answer about "right now" means nothing days later.
+  let recent = [];
+  const pair = () => { const two = recent; return two.length === 2 && !recall("asked", []).includes(two.slice().sort().join(" ")) ? two : null; };
 
   const does = {
     games: () => games.map(card),
@@ -33,6 +42,7 @@ export function createDesk(games, { keep = new Map(), tell = () => {}, begin = (
     start({ seed = 1 + Math.floor(chance() * 2 ** 30), tune, level = desk.match?.session?.level ?? desk.match?.level ?? recall("level:" + desk.game?.id, 0) } = {}) {
       need(["title", "play", "pause", "over"]);
       if (level > recall("level:" + desk.game.id, 0)) throw new Error("Finish the level before it first.");
+      dropped(unfinished() ?? (desk.screen === "title" && desk.game.ladder ? recall("run:" + desk.game.id, null) : null));
       desk.match = begin(desk.game, { seed, tune, level: desk.game.ladder ? level : 0 }); forget(); desk.last = null; desk.screen = "play";
       keep.set("plays:" + desk.game.id, recall("plays:" + desk.game.id, 0) + 1);
       return does.look();
@@ -52,10 +62,17 @@ export function createDesk(games, { keep = new Map(), tell = () => {}, begin = (
       keep.set("feel:" + desk.game.id, feel); tell("feel", { game: desk.game.id, feel, score: desk.last?.score, plays: recall("plays:" + desk.game.id, 0) });
       return card(desk.game);
     },
+    // Choosing between two is easier and truer than giving either a mark.
+    prefer({ game }) {
+      const two = pair(); if (!two?.includes(game)) throw new Error("Choose one of the two you played last.");
+      keep.set("asked", [...recall("asked", []).slice(-99), two.slice().sort().join(" ")]); recent = [];
+      tell("feel", { game, feel: "again", over: two.find(id => id !== game) });
+    },
     mute() { desk.muted = !desk.muted; keep.set("muted", desk.muted); return { muted: desk.muted }; },
     next() { const i = games.indexOf(desk.game); return does.open({ game: games[(i + 1) % games.length].id }); },
-    home() { desk.screen = "home"; desk.game = desk.match = null; },
-    look: () => ({ screen: desk.screen, game: desk.game?.id ?? null, ...(session() ? { match: view(session()) } : {}), ...(desk.last ? { last: { score: desk.last.score, best: desk.last.best, beat: desk.last.beat, why: desk.last.why, won: desk.last.won } } : {}) }),
+    // A long run can still be carried on, so leaving it is not yet giving it up.
+    home() { if (!desk.game?.ladder) dropped(unfinished()); desk.screen = "home"; desk.game = desk.match = null; },
+    look: () => ({ screen: desk.screen, game: desk.game?.id ?? null, ...(pair() && { pair: pair() }), ...(session() ? { match: view(session()) } : {}), ...(desk.last ? { last: { score: desk.last.score, best: desk.last.best, beat: desk.last.beat, why: desk.last.why, won: desk.last.won } } : {}) }),
   };
   desk.do = (name, more = {}) => { if (!Object.hasOwn(does, name)) throw new Error("Use one of: " + Object.keys(does).join(", ") + "."); return does[name](more); };
   // Called as time passes. A finished match is scored once, wherever it was played.
@@ -63,6 +80,7 @@ export function createDesk(games, { keep = new Map(), tell = () => {}, begin = (
     if (desk.screen !== "play" || !session().s.over) return false;
     const id = desk.game.id, record = session().record(), beat = recall("best:" + id, 0), best = Math.max(beat, record.score);
     if (best > beat) keep.set("best:" + id, best); forget();
+    recent = [...recent.filter(q => q !== id), id].slice(-2);
     const climbed = record.won && record.level === recall("level:" + id, 0) && record.level < desk.game.ladder.length; if (climbed) keep.set("level:" + id, record.level + 1);
     desk.last = { ...record, beat, best, climbed: !!climbed }; desk.screen = "over";
     tell("play", { ...record, log: record.log.length < 40000 ? record.log : null });

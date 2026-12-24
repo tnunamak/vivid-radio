@@ -12,22 +12,26 @@ const READER = "17065819b860f73cd92d4b9c03d5e13354b5ce0d83957e328d49a1aa29498e83
 const sha = text => crypto.createHash("sha256").update(text).digest();
 
 function installPlayRecords(app, dir, {maxBytes = 100 * 1024 ** 2, perMinute = 60, now = Date.now, reader = READER} = {}) {
-  let minute = 0, count = 0, last = Promise.resolve();
+  let last = Promise.resolve();
   // Counted for everyone together, before the body is read, so a flood costs the station
   // almost nothing. Behind the proxy every visitor has one address, so there is no fairer count.
-  const limit = (_req, res, next) => {
-    const at = Math.floor(now() / 60000);
-    if (at !== minute) { minute = at; count = 0; }
-    return ++count > perMinute ? res.sendStatus(429) : next();
+  // Reading and saving are counted apart, so guessing at the key cannot stop a match being saved.
+  const limiter = () => {
+    let minute = 0, count = 0;
+    return (_req, res, next) => {
+      const at = Math.floor(now() / 60000);
+      if (at !== minute) { minute = at; count = 0; }
+      return ++count > perMinute ? res.sendStatus(429) : next();
+    };
   };
-  app.get("/play/api/:kind", limit, (req, res) => {
+  app.get("/play/api/:kind", limiter(), (req, res) => {
     const key = /^Bearer ([0-9a-f]{64})$/.exec(req.get("authorization") || "")?.[1];
     if (!["play", "feel"].includes(req.params.kind) || !key || !crypto.timingSafeEqual(sha(key), Buffer.from(reader, "hex"))) return res.sendStatus(404);
     res.set("cache-control", "no-store").type("text/plain");
     res.sendFile(path.join(dir, req.params.kind + ".jsonl"), {dotfiles: "allow", cacheControl: false}, error => error && !res.headersSent && res.sendStatus(404));
   });
   app.post("/play/api/:kind", (req, res, next) => ["play", "feel"].includes(req.params.kind) ? next() : res.sendStatus(404),
-    limit, express.json({limit: "1mb"}), (req, res) => {
+    limiter(), express.json({limit: "1mb"}), (req, res) => {
       const body = req.body;
       if (!body || typeof body !== "object" || typeof body.game !== "string" || !/^[a-z]{2,12}$/.test(body.game)) return res.sendStatus(400);
       const line = JSON.stringify({...body, at: new Date(now()).toISOString()}) + "\n";
