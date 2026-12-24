@@ -421,17 +421,20 @@ function lesson(s) {
   if (s.cooked && !s.doubles && s.st < 80) return "Now eat the double";
   return "";
 }
-// Where a charge is going, and who it will take if you are not there.
-function chargePath(g, s, c) {
-  const m = mouthOf(c), fx = Math.cos(c.h), fy = Math.sin(c.h), long = reachOf(s) - (c.state === "lunge" ? c.run : 0);
-  g.save(); g.setLineDash([9, 11]); g.lineDashOffset = -s.real * 70; line(g, [at(c), { x: HOME.x + c.x + fx * (long + 30), y: HOME.y + c.y + fy * (long + 30) }], "#ff5c80b0", 3); g.restore();
+// Who a charge would take if you are not there.
+function inPath(s, c) {
+  const fx = Math.cos(c.h), fy = Math.sin(c.h), long = reachOf(s) - (c.state === "lunge" ? c.run : 0);
   let prey = null, near = 1e9;
   for (const o of s.cs) {
-    if (o === c || !o.kinds[0] || o.vast) continue;
+    if (o === c || !o.kinds[0] || o.vast || s.sea === "truce") continue;
     const along = (o.x - c.x) * fx + (o.y - c.y) * fy, off = Math.abs((o.x - c.x) * fy - (o.y - c.y) * fx);
     if (along > radius(c) && along < long + radius(c) * SNOUT[top(c)] + radius(o) * .8 && off < radius(o) * .8 + radius(c) * .3 && along < near) { prey = o; near = along; }
   }
   return prey;
+}
+function chargePath(g, s, c) {
+  const fx = Math.cos(c.h), fy = Math.sin(c.h), long = reachOf(s) - (c.state === "lunge" ? c.run : 0);
+  g.save(); g.setLineDash([9, 11]); g.lineDashOffset = -s.real * 70; line(g, [at(c), { x: HOME.x + c.x + fx * (long + 30), y: HOME.y + c.y + fy * (long + 30) }], "#ff5c80b0", 3); g.restore();
 }
 const at = c => ({ x: HOME.x + c.x, y: HOME.y + c.y });
 const nigh = s => s.sea === "vast" ? " with the Vast in sight." : " " + short(Math.max(1, goal(s) - s.got)) + " short of the moon.";
@@ -594,9 +597,15 @@ export default {
     for (const c of s.cs) if (!c.kinds[0]) { const q = at(c), r = radius(c), col = SKINS[(c.id % 5) + 1]; if (z === 1 && away(q)) continue; glow(g, q.x, q.y, r * 3.2, col[1], .42); creature(g, q.x, q.y, c.h, 0, r * .85, c.ph * 2, col); }
     const hunters = s.cs.filter(c => c.kinds[0]), busy = hunters.filter(c => c.state === "notice" || c.state === "lunge");
     // The charge is drawn under the bodies, with a ring round whoever it would take.
-    const marked = [];
-    for (const c of busy) if (s.swallows) { const prey = chargePath(g, s, c); if (prey) marked.push(prey); }
-    for (const c of hunters) {
+    // One mouth matters at a time: the one about to charge (or the one waiting for you, or
+    // the nearest), and whoever it would eat. Everything else sinks back into the dark.
+    const near = list => list.reduce((a, c) => !a || Math.hypot(c.x, c.y) < Math.hypot(a.x, a.y) ? c : a, null);
+    const focus = s.swallows ? near(busy) ?? near(hunters.filter(c => c.sated > 0)) ?? near(hunters.filter(c => Math.hypot(c.x, c.y) < 330)) : null;
+    const prey = focus && !focus.vast ? inPath(s, focus) : null, lit8 = c => !focus || c === focus || c === prey || c.vast;
+    const marked = prey && busy.includes(focus) ? [prey] : [];
+    let veiled = !focus;
+    for (const c of hunters.slice().sort((a, b) => lit8(a) - lit8(b))) {
+      if (!veiled && lit8(c)) { veiled = true; g.fillStyle = "rgba(2,6,20,.62)"; g.fillRect(HOME.x - 700, HOME.y - 900, 1400, 1800); if (busy.includes(focus)) chargePath(g, s, focus); }
       const q = at(c), r = radius(c), col = c.vast ? VAST_SKIN : SKINS[top(c)], m = mouthOf(c); if (z === 1 && (q.x < -r * 3 || q.x > 400 + r * 3 || q.y < 60 - r * 3 || q.y > 770 + r * 3)) continue;
       const no = shut(s, c), good = lined(s, c) && !no, d = Math.hypot(c.x, c.y), awake = c.state === "notice" || c.state === "lunge", close = clamp((300 + r - d) / 130, 0, 1);
       // The way in, shown as a beam out of the mouth.
@@ -638,7 +647,10 @@ export default {
       } else creature(g, HOME.x, HOME.y, s.h, me, R, s.real * (4 + s.v / 14), [col[1], "#ffffff", "#ffffff"], null, false, blink ? .35 : 1);
     }
     // What each mouth would make you, and what it pays. This is the choice.
-    if (s.sw > PULL && s.swallows) for (const c of hunters) {
+    const shown = s.swallows ? s.cs.filter(c => c.kinds[0] && !c.vast) : [];
+    const aim = list => list.reduce((a, c) => !a || Math.hypot(c.x, c.y) < Math.hypot(a.x, a.y) ? c : a, null);
+    const lead = aim(shown.filter(c => c.state === "notice" || c.state === "lunge")) ?? aim(shown.filter(c => c.sated > 0)) ?? aim(shown);
+    if (s.sw > PULL && lead) for (const c of [lead, inPath(s, lead)].filter(Boolean)) {
       const q = at(c); if (away(q) || c.vast || Math.hypot(c.x, c.y) > 330) continue;
       const r = radius(c), x = clamp(q.x, 60, 340), y = clamp(q.y + r + 18, 176, 642), twice = c.kinds.includes(SEAS[s.sea].loves);
             text(g, "+" + short(pays(s, c)), x, y, c.kinds.length > 1 || twice ? 19 : 15, twice || c.kinds.length > 1 ? "#ffe27a" : SKINS[top(c)][1]);
