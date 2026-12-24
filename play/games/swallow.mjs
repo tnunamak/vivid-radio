@@ -48,11 +48,11 @@ export const PEARLS = {
 // What a sea is worth: every payoff and every goal grows with it, so the numbers run away.
 export const TIER = [1, 2, 3, 5, 8, 12, 20];
 export const GOALS = [4000, 100000, 900000, 3500000, 9000000, 22000000];
-// The chain is the multiplier on everything you are paid. Swallowing, slipping a charge and
-// making one mouth eat another each add to it; a bite halves it.
+// The chain is the multiplier on everything you are paid. Slipping a charge, going in dead
+// straight and above all setting one mouth on another add to it. One bite breaks it.
 export const CHAIN = 50;
 const link = (s, n = 1) => { s.chain = Math.min(CHAIN, s.chain + n); };
-const snap = s => { if (s.chain < 2) return; const was = s.chain; s.chain = Math.ceil(s.chain / 2); s.emit("snapped", { was, now: s.chain }); };
+const snap = s => { if (s.chain < 2) return; const was = s.chain; s.chain = 1; s.emit("snapped", { was }); };
 // A double you made yourself pays this much more than one that swam by.
 export const MADE = 4;
 export const pays = (s, c) => food(s, c) * worthOf(s, c) * s.chain * TIER[s.depth] * (c.made ? MADE : 1);
@@ -272,7 +272,7 @@ function meet(s, c) {
       if (c.vast) { s.score += (600 + Math.round(s.glow * 400)) * s.chain * TIER[s.depth]; s.stop = .3; s.emit("vast"); s.win("The Vast swallowed you whole."); return true; }
       swallow(s, c); return true;
     }
-    if (front && c.state === "lunge" && s.safe <= 0 && s.dashing <= 0 && near < R * .55 + r * (c.vast ? .2 : .32)) {
+    if (front && c.state === "lunge" && s.safe <= 0 && s.dashing <= 0 && near < R * .72 + r * (c.vast ? .2 : .38)) {
       const a = Math.atan2(m.y, m.x), x = HOME.x + Math.cos(a) * 14, y = HOME.y + Math.sin(a) * 14;
       shift(s, Math.cos(a) * 46, Math.sin(a) * 46); s.h = wrap(c.h + 1.2 * Math.sign(wrap(s.h - c.h) || 1)); s.emit("chew", { x, y });
       bite(s, c); return true;
@@ -689,7 +689,8 @@ export default {
     peel(k, e) { k.sound("snap", 1); k.burst(HOME.x, HOME.y, SKINS[e.skin][1], { n: 34, speed: 260, size: 5, life: .9 }); if (e.skin) k.say(HOME.x, HOME.y - 54, KINDS[e.skin].name + " torn off", "#ff8da3", 22); else k.say(HOME.x, HOME.y - 54, "bitten", "#ff8da3", 22); },
     shrug(k) { k.sound("thud", 1); k.sound("snap", .5); k.shake(8); k.ring(HOME.x, HOME.y, 90, "#6fe08a", 6, .4); k.say(HOME.x, HOME.y - 54, "shrugged off", "#8dffb0", 22); },
     emptied(k) { k.sound("drop", -5, .3); k.shake(6); k.burst(HOME.x, HOME.y, "#ff6a86", { n: 20, speed: 200, size: 3.5 }); },
-    snapped(k, e) { k.sound("snap", 1); k.sound("drop", -6, .25); k.shake(10); k.burst(200, 140, "#ff6a86", { n: 8 + e.was * 2, speed: 240, size: 4, life: .8 }); k.say(200, 172, "×" + e.was + " → ×" + e.now, "#ff8da3", 24); },
+    // The multiplier breaks where you can see it.
+    snapped(k, e) { k.sound("snap", 1); k.sound("drop", -10, .4); k.shake(18); k.flash("#ff2452", .3); k.burst(200, 146, "#ffab4a", { n: 20 + e.was * 2, speed: 380, size: 6, life: 1.1 }); k.ring(200, 146, 120, "#ff6a86", 7, .5); k.say(200, 214, "×" + e.was + " broken", "#ff6a86", 38); k.buzz(90, 50, 90); },
     spit(k, e) { k.sound("drop", -4, .3); k.shake(5); k.say(HOME.x, HOME.y - 54, e.why, "#ff9db0", 20); },
     rise(k) { k.sound("chord", [0, 7, 12, 16], .14, .08);  },
     gulp(k, e) {
