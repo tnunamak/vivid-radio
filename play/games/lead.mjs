@@ -372,7 +372,7 @@ const players = { ...WISH, "only bumpers": only("bumper"), "only bells": only("b
 
 export default {
   id: "lead", taught: true, name: "Rubber or Lead", how: "Let go: it bounces up gold. Hold: lead, and pour it in.", tip: "Hold in mid air to steer it, then let go before it lands. That costs nothing.", tint: "#4a1410",
-  music: { root: -5, bpm: 96 }, bloom: .22, cover: .66, demo: 1, unseen: ["sq", "trail", "hits", "turnAt", "broke", "k", "aim"],
+  music: { root: -5, bpm: 96 }, bloom: .22, cover: .72, crop: 150, demo: 1, unseen: ["sq", "trail", "hits", "turnAt", "broke", "k", "aim"],
   tune: { gravity: [700, 500, 1300], sink: [1300, 600, 2600], liven: [1.1, 1.03, 1.25], deaden: [.6, .35, .8] },
   ladder: ["Every second jar is cut low.", "Only two cards to choose from.", "Every jar has a law.", "26 strikes instead of 32.", "Three pours instead of four.", "No moving a piece."],
   begin(s) {
@@ -443,7 +443,7 @@ export default {
       else k.sound("note", note, .14 + Math.min(.16, e.v / 5000), .28);
       k.burst(e.x, e.y, info.tint, { n: 5 + Math.min(14, e.chips), speed: e.v * .34, size: 3.6, dir: Math.atan2(e.ny, e.nx), wide: e.rung ? 6.28 : 2.6, pull: 500, life: .42 });
       if (e.chips > 0) k.say(e.x + (e.rung ? 14 : 0), e.y - 28 - e.order * 4, "+" + e.chips, "#ffe69a", Math.min(30, 15 + e.chips / 2.4));
-      if (e.mult) { k.sound("chord", [10, 14], .05, .05); k.say(e.x, e.y + 34, "x" + (s?.mult ?? 2), "#ffd45e", 26); k.ring(e.x, e.y, 52, "#ffd45e", 5, .35); }
+      if (e.mult) { k.sound("chord", [10, 14], .05, .05); k.say(e.x, e.y + 58, "x" + (s?.mult ?? 2), "#ffd45e", 24); k.ring(e.x, e.y, 52, "#ffd45e", 5, .35); }
       if (e.id === "gem" && e.chips > 20) { k.sound("chord", [12, 16, 19], .05, .04); k.shake(3); }
       if (e.id === "spring" && !e.rung) { k.sound("swish", .9); k.shake(3); }
       if (e.id === "fuse" && !e.rung) { k.sound("snap", .8); k.shake(4); }
@@ -456,8 +456,8 @@ export default {
     bank(k, e, s) {
       if (e.lost) { k.sound("bad"); k.say(e.x, e.y - 30, "too small: lost", "#c0c8d8", 22); return; }
       k.sound("chord", e.big ? [5, 7, 9, 10, 12, 14] : [5, 9, 12], e.big ? .09 : .065, .055); k.sound("gulp", e.big ? .9 : .4);
-      k.say(e.x, e.y - 30, "+" + e.pot, "#fff0c0", e.big ? 46 : Math.min(34, 20 + e.pot / 12));
-      if (e.id) { k.say(e.x, e.y + 34, e.id === "crucible" ? "TRIPLED" : "RICHER", PIECES[e.id].tint, 24); k.sound("snap", 1); }
+      k.say(clamp(e.x, 90, 310), e.y - 30, "+" + e.pot, "#fff0c0", e.big ? 46 : Math.min(34, 20 + e.pot / 12));
+      if (e.id) { k.say(clamp(e.x, 90, 310), e.y + 34, e.id === "crucible" ? "TRIPLED" : "RICHER", PIECES[e.id].tint, 24); k.sound("snap", 1); }
       // The gold leaves the ball and falls into what is already there.
       k.burst(e.x, e.y, "#ffd45e", { n: Math.min(60, 10 + e.pot / 4), speed: e.big ? 300 : 180, size: e.big ? 6 : 4.5, pull: 1100, life: .9 });
       k.ring(e.x, e.y, e.big ? 130 : 60, "#ffe9a8", e.big ? 9 : 4, .45); if (e.big) { k.flash("#ffd890", .26); k.shake(9); } k.buzz(e.big ? 34 : 16);
@@ -476,7 +476,7 @@ export default {
     spare(k, e) { k.say(200, 450, e.n + " pours to spare: a redraw", "#cfe0ff", 19); },
     lift(k, e) { k.sound("tick", .2); k.ring(e.x, e.y, 40, "#ffffff", 3, .25); },
     set(k, e) { k.sound("thud", .5); k.sound("chord", [7, 12], .08, .05); k.ring(e.x, e.y, 70, "#ffffff", 5, .35); k.burst(e.x, e.y, "#ffffff", { n: 18, speed: 220, size: 3.4 }); k.buzz(20); },
-    jar(k, e, s) { k.sound("chord", BOSS(e.n) ? [0, 3, 7, 10] : [7, 12], .09, .06); k.say(200, 250, "JAR " + e.n, "#ffffff", 36); if (s?.law) { k.sound("bad"); k.say(200, 320, LAWS[s.law], "#ff9a88", 20); } },
+    jar(k, e, s) { k.sound("chord", BOSS(e.n) ? [0, 3, 7, 10] : [7, 12], .09, .06); k.say(200, 236, "JAR " + e.n, "#ffffff", 34); if (s?.law) k.sound("bad"); },
     filled(k, e, s) { k.sound("chord", [3, 7, 10, 12, 15, 19], .11, .07); k.sound("snap", 1); k.sound("thud", .8); k.flash("#fff2c0", .45); k.shake(16); k.say(200, 330, e.n === JARS ? "ALL EIGHT!" : "FULL!", "#ffe27a", 48); const rim = s?.rim ?? TOP; for (const x of [L, R]) for (let y = rim + 70; y < LOW; y += 72) k.burst(x, y, "#ffe9a8", { n: 9, speed: 300, size: 4, pull: 500, life: .9 }); k.buzz(40, 40, 60); },
   },
 };
@@ -697,7 +697,9 @@ function glass(g, s, m) {
 // one is the other choice. A number is what that strike adds, a drop is what a pour would
 // bank, a cross means it leaves the jar there.
 function paths(g, s) {
-  const OUT = s.rim - BALL;
+  const OUT = s.rim - BALL, taken = [{ x: s.ball.x, y: s.ball.y - 30 }, { x: s.ball.x, y: s.ball.y }];
+  // A number never lands on another number or on the ball: it moves up until it is clear.
+  const clear = (x, y) => { for (let n = 0; n < 5 && taken.some(q => Math.abs(q.x - x) < 46 && Math.abs(q.y - y) < 22); n++) y -= 23; taken.push({ x, y }); return y; };
   const walk = (heavy, hits) => {
     const b = { ...s.ball }, dots = [], marks = []; let out = false;
     for (let i = 0, n = 0; i < 230 && n < hits; i++) {
@@ -719,10 +721,10 @@ function paths(g, s) {
         const t = { pegs: s.pegs.map(p => p && { ...p }), chips: s.chips, mult: s.mult, last: s.last, law: s.law, streak: s.streak + 1, boost: s.boost, drip: 0 };
         strike(t, h.what, h.v, false); const add = t.chips * t.mult - s.pot, up = t.mult - s.mult, [x, y] = SOCKETS[h.what];
         const word = [add > 0 ? "+" + add : "", up ? "x" + t.mult : "", t.drip ? "bank " + t.drip : ""].filter(Boolean).join("  ");
-        if (word) { g.globalAlpha = mine ? 1 : .75; tag(g, word, x, y - 40, "#ffe69a"); g.globalAlpha = 1; }
+        if (word) { g.globalAlpha = mine ? 1 : .75; tag(g, word, x, clear(x, y - 40), "#ffe69a"); g.globalAlpha = 1; }
       }
       // Where the first lead hit would pour the gold, and how much.
-      if (heavy && s.pot > 0 && s.pours > 0) { const q = pourOf(s, h.what, h.v), lost = s.law === "dregs" && q.pot < s.goal / 4; g.globalAlpha = mine ? 1 : .8; drop(g, h.x, h.y - 8, lost ? "#8a94a8" : "#ffd45e"); tag(g, lost ? "too small" : q.pot, h.x, h.y - 30, lost ? "#c0c8d8" : "#ffd45e"); g.globalAlpha = 1; }
+      if (heavy && s.pot > 0 && s.pours > 0) { const q = pourOf(s, h.what, h.v), lost = s.law === "dregs" && q.pot < s.goal / 4; g.globalAlpha = mine ? 1 : .8; drop(g, h.x, h.y - 8, lost ? "#8a94a8" : "#ffd45e"); tag(g, lost ? "too small" : q.pot, h.x, clear(h.x, h.y - 30), lost ? "#c0c8d8" : "#ffd45e"); g.globalAlpha = 1; }
     }
     if (out) { const [x] = dots.at(-1); g.globalAlpha = mine ? 1 : .45; for (const [w, col] of mine ? [[9, "#2a0806"], [5, "#ff4a34"]] : [[2.5, "#ff4a34"]]) { line(g, [{ x: x - 9, y: OUT - 9 }, { x: x + 9, y: OUT + 9 }], col, w); line(g, [{ x: x + 9, y: OUT - 9 }, { x: x - 9, y: OUT + 9 }], col, w); } }
     g.globalAlpha = 1;
