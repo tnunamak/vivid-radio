@@ -51,7 +51,7 @@ export const an = id => (/^[aeiou]/.test(id) ? "An " : "A ") + id;
 function bury(s, k, from = 1) {
   const n = s.stage, end = n === STAGES && k === END, last = s.line.at(-1);
   // Now and then the root has skipped one and gone for something bigger still.
-  const huge = !end && (s.law === "giants" || k >= 2 && s.r() < .16), tier = Math.min(LAST, (last == null ? n - 2 : last) + 1 + (huge ? 1 : 0)), R = Math.min(66, 30 + k * 5 + (huge ? 9 : 0));
+  const huge = !end && (s.law === "giants" || k >= 2 && s.r() < .16), tier = Math.min(LAST, (last == null ? n - 2 : last) + 1 + (huge ? 1 : 0)), R = Math.min(76, 28 + k * 4 + tier * 1.4 + (huge ? 8 : 0));
   const deep = Math.min(250, 78 + k * 36), list = [];
   // A thick stone needs a run-up, so it only lies where there is room for one below it.
   let floor = deep; const room = 175 * (.15 + k * .032) * 1.05;
@@ -63,7 +63,7 @@ function bury(s, k, from = 1) {
     list.push({ kind, q, need: thick ? .8 : .58, thick, crack: 0, gone: false, mad: 0 });
     if (kind === "clay") floor = q - BAND;
   }
-  s.thing = { tier, k, R, deep, d: Math.round(deep * from), huge, end, list, hot: 0, age: 0 };
+  s.thing = { tier, k, R, deep, d: Math.round(deep * from), huge, end, list, hot: 0, age: 0, pulls: 0 };
   s.v = 0; s.gap = FAR; s.stuck = false; s.loose = end ? 1 : 0;
 }
 export const speedOf = s => s.thing.end ? 112 : (205 - s.thing.k * 8) * (s.law === "clay" ? .66 : 1);
@@ -142,6 +142,7 @@ function haul(s, dt) {
   const inClay = T.list.some(f => f.kind === "clay" && Math.abs(T.d - f.q) < BAND), pulls = heave(T);
   let want = P > g ? V * (P - g) / (1 - g) * (inClay ? .5 : 1) : has(s, "hedgehog") ? 0 : -95 * (g - P) / g;
   if (pulls === 2) want -= 60;
+  if (pulls !== T.pulls) { if (pulls) s.emit(pulls === 1 ? "brace" : "heave", { y: SOIL + T.d }); T.pulls = pulls; }
   // It has lain there for a long time. The harder the pull the sooner it lets go, and the
   // more it costs the root. Then all at once it comes.
   if (s.loose < 1) {
@@ -276,6 +277,8 @@ export default {
     // The creak climbs with the strain, so the ear knows before the eye.
     creak(k, e) { const v = e.load; k.sound("pluck", Math.round(v * 7 + e.strain * 9) - 5, .04 + v * .06 + e.strain * .05); if (e.v > .3) { k.sound("thud", .04 + e.v * .1); k.burst(HOLE, SOIL, "#8a623c", { n: 2 + Math.round(e.v * 4), speed: 60 + e.v * 130, size: 3.5, dir: -1.57, wide: 2.2, pull: 700 }); } if (e.strain > .5) { k.sound("tick", .12); k.shake(e.strain * 5); k.buzz(8); } else k.buzz(3); },
     loose(k, e) { k.sound("thud", .4 + e.k * .1); k.sound("snap", .4 + e.k * .08); k.sound("string", 3 + e.k, .8); k.shake(3 + e.k * 1.3); k.burst(HOLE, e.y, "#b08a60", { n: 10 + e.k * 3, speed: 190 + e.k * 20, size: 5, pull: 600 }); k.ring(HOLE, e.y, 60 + e.k * 9, "#ffffff", 4, .25); k.buzz(18 + e.k * 4); },
+    brace(k, e) { k.sound("chord", [2, 6], .08, .09); k.ring(HOLE, e.y + 60, 70, "#ff9a60", 4, .5); k.buzz(12); },
+    heave(k, e) { k.sound("thud", .9); k.sound("string", 0, .8); k.shake(9); k.ring(HOLE, e.y + 60, 100, "#4ab0ff", 6, .3); k.buzz(45); },
     bonk(k, e) { k.sound("thud", .5 + e.v * .5); k.shake(3 + e.v * 6); k.burst(HOLE, e.y, "#c8d4f0", { n: 8, speed: 150, size: 3.5, pull: 500 }); k.buzz(25); },
     smash(k, e) { k.sound("snap", e.clean ? 1 : .4); k.sound("thud", e.thick ? 1 : .6); k.shake(e.clean ? e.thick ? 13 : 8 : 3); k.burst(HOLE, e.y, "#a8b4d0", { n: e.thick ? 34 : 20, speed: 330, size: 7, pull: 700, life: .8 }); if (e.clean) { k.sound("note", 9, .2); k.ring(HOLE, e.y, 90, "#ffe9a0", 6, .3); } if (e.more) { k.burst(HOLE, e.y, "#ffd45e", { n: 14, speed: 260, size: 4, life: .8 }); k.say(290, e.y - 6, "+" + fmt(e.more), "#ffe27a", 24); } k.buzz(e.thick ? 45 : 25); },
     thread(k, e) { k.sound("string", 1, 1); k.sound("snap", 1); k.shake(12); k.flash("#ff5a2a", .22); k.burst(HOLE, SOIL + 20, "#ffd0a0", { n: 18, speed: 280, size: 4 }); if (e.left === 1) k.sound("bad"); k.buzz(60); },
@@ -373,14 +376,16 @@ function sky(g, s) {
   g.fillStyle = "#080c26"; g.fillRect(-260, -260, 920, 262); g.drawImage(heaven, -4, 0, 408, 320);
 }
 // Where everybody stands: the newest and biggest at the back, the gardener ever smaller in front.
-function stand(n) {
-  const list = []; let x = HOLE + 26, was = 0;
-  for (let i = 0; i <= n; i++) { const r = Math.max(i ? 8 : 7, (i ? 33 : 25) * Math.pow(.73, n - i)); x += i ? (was + r) * .84 : r * .5; was = r; list.push({ x, r }); }
+// Heavier things really are bigger: a moon stands twice as tall as a radish.
+const tall = tier => 28 + tier * 1.7;
+function stand(line) {
+  const list = [], n = line.length; let x = HOLE + 26, was = 0;
+  for (let i = 0; i <= n; i++) { const r = Math.max(i ? 8 : 7, (i ? tall(line[i - 1]) : 25) * Math.pow(.73, n - i)); x += i ? (was + r) * .84 : r * .5; was = r; list.push({ x, r }); }
   return list;
 }
 const ease = t => 1 - (1 - t) * (1 - t) * (1 - t), clock = s => s.t + s.since;
 function crowd(g, s) {
-  const n = s.line.length, now = clock(s), age = now - s.popAt, k = n ? ease(clamp(age / .42, 0, 1)) : 1, to = stand(n), from = stand(Math.max(0, n - 1)), P = s.over && !s.won ? 0 : s.P;
+  const n = s.line.length, now = clock(s), age = now - s.popAt, k = n ? ease(clamp(age / .42, 0, 1)) : 1, to = stand(s.line), from = stand(s.line.slice(0, -1)), P = s.over && !s.won ? 0 : s.P;
   const shake = P * Math.sin(s.real * 60) * .012 * (1 + s.strain * 3), at = [];
   for (let i = n; i >= 0; i--) {
     const a = from[i] ?? { x: 430, r: to[i].r }, x = mix(a.x, to[i].x, k), r = mix(a.r, to[i].r, k), late = age - i * .025;
@@ -396,7 +401,7 @@ function crowd(g, s) {
 }
 // A line that was kept runs off cheering. One that was lost goes back down the hole.
 function parting(g, s) {
-  const e = s.gone; if (!e) return; const age = clock(s) - e.at; if (age > 1.3) return; const spots = stand(e.line.length);
+  const e = s.gone; if (!e) return; const age = clock(s) - e.at; if (age > 1.3) return; const spots = stand(e.line);
   e.line.forEach((tier, j) => {
     const p = spots[j + 1], r = p.r, t = Math.max(0, age - (e.kept ? (e.line.length - j) * .03 : j * .05));
     if (e.kept) { const x = p.x + t * t * 520 + t * 60; if (x < 470) { const hop = Math.abs(Math.sin(t * 13 + j)) * r * .7; legs(g, x, SOIL + 2 - hop, r, s.real, true); thing(g, tier, x, SOIL + 2 - r * 1.2 - hop, r, { turn: .15, look: [1, 0] }); } return; }
@@ -434,7 +439,7 @@ function bands(g, s) {
 function clod(g, s) {
   const T = s.thing, j = s.stuck || s.loose < 1 ? Math.sin(s.real * 75) * s.P * (1.6 + s.loose * 3) : Math.sin(s.real * 40) * s.P * .8, y = SOIL + T.d + T.R, x = HOLE + j, late = s.slack > 0 && s.t - s.popAt < .5 ? ease(clamp((s.t - s.popAt) / .45, 0, 1)) : 1, r = T.R * (.4 + .6 * late), left = clamp(T.d / T.deep * 1.15 - .12, 0, 1);
   glow(g, x, y, r * 1.9, T.huge ? "#ffb060" : "#8fb8ff", T.huge ? .4 : .24);
-  if (T.end) { g.save(); g.translate(x, y); g.scale(1, -1); gardener(g, 0, -r, r * .8, Math.sin(s.real * 3) * .1, false, "#4ab0ff"); g.restore(); } else thing(g, T.tier, x, y, r, { turn: Math.sin(s.real * 2) * .05, shut: T.d > 60 && s.v < 40, look: [0, -1], squash: clamp(-s.v / 1600, -.12, .1) });
+  if (T.end) { g.save(); g.translate(x, y); g.scale(1, -1); gardener(g, 0, -r, r * .8, [Math.sin(s.real * 3) * .06, -.5, .6 + Math.sin(s.real * 50) * .05][heave(T)], heave(T) > 0, "#4ab0ff"); g.restore(); } else thing(g, T.tier, x, y, r, { turn: Math.sin(s.real * 2) * .05, shut: T.d > 60 && s.v < 40, look: [0, -1], squash: clamp(-s.v / 1600, -.12, .1) });
   const [a, , c] = GROUND[s.stage === STAGES ? 9 : s.stage - 1];
   for (let k = 0; k < 26; k++) { if (k / 26 > left * (T.end ? .5 : 1)) continue; const q = k * 2.39996, d = r * .98 * Math.sqrt((k * 7 % 26 + .5) / 26), b = r * (.27 + (k * 5 % 7) * .02); disc(g, x + Math.cos(q) * d, y + Math.sin(q) * d, b, k % 3 ? a : c + ""); }
   if (left > .35 && T.k > 1) text(g, "?", x, y + 2, r * .8, "#ffffffc0", "center", 900);
@@ -456,7 +461,7 @@ function board(g, s) {
     const got = clamp(s.got / s.goal, 0, 1), will = clamp((s.got + pot) / s.goal, 0, 1), full = will >= 1, beat = .5 + .5 * Math.sin(s.real * 8);
     box(g, 22, 100, 356, 13, 6.5, "#00000070"); if (will > .01) { g.globalAlpha = full ? .6 + .4 * beat : .45; box(g, 22, 100, Math.max(13, 356 * will), 13, 6.5, full ? "#fff0a0" : "#ffd45e"); g.globalAlpha = 1; } if (got > .01) box(g, 22, 100, Math.max(13, 356 * got), 13, 6.5, "#7be36a");
     if (full) { let n = rootsFor(s.got + pot, s.goal), next = s.goal; for (let k = 0; k <= n; k++) next *= MORE; const u = clamp((s.got + pot - next / MORE) / (next - next / MORE), 0, 1); box(g, 22, 100, Math.max(13, 356 * u), 13, 6.5, "#ff8fb0"); text(g, "+" + (n + 1) + (n ? " roots at " : " root at ") + fmt(next), 378, 126, 14, "#ffc0d0", "right", 800); } else text(g, fmt(s.goal) + " kg", 378, 126, 14, "#ffffffc0", "right", 800);
-  } else text(g, "Who is at the other end?", 200, 110, 16, "#cfe8ff");
+  } else { const h = heave(s.thing); text(g, s.thing.end ? ["PULL!", "EASE OFF...", "HE PULLS BACK!"][h] : "Somebody has hold of the other end", 200, 110, s.thing.end ? 22 : 16, ["#cfe8ff", "#ffd060", "#ff8a70"][h], "center", 900); }
   if (s.law) text(g, LAWS[s.law].line, 22, 126, 13, "#ffc8a8", "left", 750);
   if (show > 0) { const w = 1 + .28 * Math.sin(clamp((now - s.popAt) / .3, 0, 1) * Math.PI), size = Math.min(62, 34 + s.line.length * 5); g.save(); g.translate(200, 166); g.scale(w, w); text(g, fmt(show), 2, 3, size, "#0008", "center", 900); text(g, fmt(show), 0, 0, size, s.threads === 1 ? "#ffb0a0" : "#fff6d0", "center", 900); g.restore(); }
   const b = s.big, age = b ? now - b.at : 9;
@@ -500,7 +505,7 @@ function paint(g, s, input) {
   burrows(g, s);
   // What has just come up flies over everybody and lands at the back, huge for a moment.
   const age = clock(s) - s.popAt;
-  if (s.line.length && age < .42 && !s.done) { const u = age / .42, to = stand(s.line.length).at(-1), R = 30 + Math.min(34, (s.line.length - 1) * 5), x = mix(HOLE, to.x, u * u * (3 - 2 * u)), y = mix(SOIL - 10, SOIL - to.r * 1.2, u) - Math.sin(u * Math.PI) * 118, r = mix(R * 1.25, to.r, u * u); glow(g, x, y, r * 2, "#fff2c0", .5 * (1 - u)); if (s.won) gardener(g, x, y + r, r, u * TAU, false, "#4ab0ff"); else thing(g, s.line.at(-1), x, y, r, { turn: (1 - u) * -3, look: [0, -1] }); }
+  if (s.line.length && age < .42 && !s.done) { const u = age / .42, to = stand(s.line).at(-1), R = tall(s.line.at(-1)) + 12, x = mix(HOLE, to.x, u * u * (3 - 2 * u)), y = mix(SOIL - 10, SOIL - to.r * 1.2, u) - Math.sin(u * Math.PI) * 118, r = mix(R * 1.25, to.r, u * u); glow(g, x, y, r * 2, "#fff2c0", .5 * (1 - u)); if (s.won) gardener(g, x, y + r, r, u * TAU, false, "#4ab0ff"); else thing(g, s.line.at(-1), x, y, r, { turn: (1 - u) * -3, look: [0, -1] }); }
   if (s.ask) return;
   board(g, s); button(g, s); lesson(g, s);
   if (heave(T) && !s.slack) text(g, heave(T) === 2 ? "They pull! Give a little" : "Here it comes...", 231, 700, 19, heave(T) === 2 ? "#ff9a80" : "#ffe68a", "center", 900);
