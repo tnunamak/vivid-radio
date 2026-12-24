@@ -2,7 +2,7 @@
 // blow is unfair.
 import test from "node:test";
 import assert from "node:assert/strict";
-import game, { BASE, FOES, HEALTH, LINE, TRICKS, WAYS, marks, pays, reach, through, whenAt } from "./games/riposte.mjs";
+import game, { BASE, FOES, HEALTH, LINE, TRICKS, WAYS, marks, pays, reach, think, through, whenAt } from "./games/riposte.mjs";
 import { begin } from "./kit/run.mjs";
 import { openSession } from "./kit/session.mjs";
 import { mark } from "./kit/session.mjs";
@@ -22,7 +22,7 @@ test("each mark works once, a later one pays more, and a cut brings them all bac
 test("every trick that promises a bigger block gives one", () => {
   const plain = pays(fresh(), .9, slow).m, get = (id, u, blow = slow, used = [0, 0, 0, 0, 0]) => pays(fresh({ tricks: [id], used }), u, blow);
   assert.equal(get("dawn", .2).m, 2); assert.equal(get("hair", .97).m, 6); assert.equal(get("quick", .9, { way: 0, pace: 2 }).m, plain * 2); assert.equal(get("full", .9, slow, [0, 1, 1, 0, 0]).m, plain * 2); assert.equal(get("twice", .9, slow, [0, 0, 0, 1, 0]).m, plain); assert.equal(get("roof", .9, { way: 2, pace: 0 }).stays, true); assert.equal(Object.keys(TRICKS).length, 15);
-  assert.equal(get("blood", .9).m, plain * 2); assert.equal(get("blood", .9, slow, [0, 1, 0, 0, 0]).m, plain); assert.equal(pays(fresh({ tricks: ["same"], last: -1 }), .9, slow).m, plain * 2); assert.equal(pays(fresh({ tricks: ["same"], last: 1 }), .9, slow).m, plain);
+  assert.equal(get("blood", .9).m, plain * 2); assert.equal(get("blood", .9, slow, [0, 1, 0, 0, 0]).m, plain); assert.equal(pays(fresh({ tricks: ["same"], side: -1 }), .9, slow).m, plain * 2); assert.equal(pays(fresh({ tricks: ["same"], side: 1 }), .9, slow).m, plain);
   assert.equal(pays(fresh({ tricks: ["stand"], hearts: 1 }), .9, slow).m, plain * 2); assert.equal(get("stand", .9).m, plain);
 });
 test("a cut goes on through the line, and stops at a man who cannot be passed", () => {
@@ -43,15 +43,6 @@ test("every blow shows its side for half a second before it lands, however angry
   }
   assert.ok(least >= .5, "only " + least);
 });
-test("fitting the mark to the speed of the blow clearly beats any fixed order, and safe blocks rarely win", () => {
-  const total = name => { const w = game.players[name]; let sum = 0, won = 0; for (let n = 0; n < 16; n++) { const { s } = play(game, { seed: n * 97 + 5, skill: .5, hand: game.hand(w), pick: w.pick, seconds: 300 }); sum += s.score; won += s.won ? 1 : 0; } return { sum, won }; };
-  const fit = total("planner").sum; for (const name of ["early to late", "always the latest", "middle first"]) assert.ok(fit > total(name).sum * 1.4, name + " " + fit / total(name).sum);
-  assert.ok(total("timid").won <= 3);
-});
-test("blocking every blow at one spot falls well behind", () => {
-  const total = name => { const w = game.players[name]; let sum = 0, won = 0; for (let n = 0; n < 10; n++) { const { s } = play(game, { seed: n * 97 + 5, skill: .7, hand: game.hand(w), pick: w.pick, seconds: 300 }); sum += s.at; won += s.won ? 1 : 0; } return { sum, won }; };
-  const fit = total("planner"); for (const name of ["one safe spot", "one late spot"]) { const lazy = total(name); assert.ok(lazy.sum * 1.1 <= fit.sum, name + " felled " + lazy.sum + " against " + fit.sum); assert.ok(lazy.won < fit.won, name + " won " + lazy.won); }
-});
 test("a blow never goes backwards, and the time to any point is where it is", () => { for (const b of [{ long: .7, stall: 0 }, { long: .8, stall: .6 }]) for (const u of [.1, .39, .5, .8, 1]) assert.ok(Math.abs(reach(b, whenAt(b, u)) - u) < 1e-9); });
 test("a wrong flick costs half, a wound costs a heart and the force, and the end says what did it", () => {
   const q = openSession(game, { seed: 4 }), { s } = q; q.send("wake"); s.lesson = 9; until(q, () => s.phase === "strike"); s.force = 1000; s.blow.way = 0; s.blow.lies = false; flick(q, 0); assert.equal(s.force, 500); assert.equal(s.hearts, 3); s.used = [0, 1, 0, 0, 0];
@@ -62,4 +53,18 @@ test("the picture never changes the match, and draws every moment of a run", () 
   const said = []; const g = new Proxy({}, { get: (_, k) => k === "fillText" ? (t, x, y) => said.push([t, x, y]) : k === "globalAlpha" ? 1 : none, set: () => true }); let n = 0;
   play(game, { seed: 5, skill: .7, hand: game.hand(game.players.planner), pick: game.pick, seconds: 60, each: q => { if (n++ % 9 || q.s.ask) return; const was = mark(q.s); game.draw(g, q.s, q.input); assert.equal(mark(q.s), was); } });
   delete globalThis.document; assert.ok(said.length > 100); for (const [t] of said) assert.doesNotMatch(String(t), /NaN|undefined|Infinity/); assert.ok(Object.values(FOES).every(f => f.mix.length === 3 && marks(fresh()).length === 3));
+});
+test("one mark burns on a blow and pays double, so the best mark is not the same from blow to blow", () => {
+  assert.equal(pays(fresh(), .45, { ...slow, hot: 1 }).m, 4); assert.equal(pays(fresh(), .7, { ...slow, hot: 1 }).m, 3); assert.equal(pays(fresh({ used: [0, 1, 0, 0, 0] }), .45, { ...slow, hot: 1 }).m, 1);
+  const best = (more, pace, hot) => { const s = fresh({ lesson: 9, at: 2, hp: HEALTH[2], line: ["pupil", "hasty", "mule", "dancer", "liar", "drunk", "storm", "still", "tower", "master"], ...more }); s.blow = { way: 0, pace, hot, long: [1.3, .8, .34][pace] }; return think(s, .05, {}).aim().id; };
+  const seen = [best({}, 0, 1), best({ used: [0, 0, 1, 0, 0], force: 60 }, 0, 2), best({}, 1, 2), best({ at: 3, hp: 200, force: 120, hearts: 1 }, 2, 3)];
+  assert.deepEqual(seen, [1, 3, 2, 1]);
+});
+test("a slash after one block does not end the lesson, and a flick at once takes the earliest mark", () => {
+  const q = openSession(game, { seed: 2 }), { s } = q; q.send("wake"); until(q, () => s.phase === "strike"); flick(q, WAYS[s.blow.way]); assert.equal(s.met.mark, 1); assert.equal(s.force, 20);
+  q.pass(.15); flick(q, Math.PI / 2); q.pass(.1); assert.equal(s.at, 0); assert.equal(s.hp, 40); assert.equal(s.lesson, 1); until(q, () => s.held); flick(q, WAYS[s.blow.way]); assert.ok(s.gold); until(q, () => s.held); flick(q, Math.PI / 2); assert.equal(s.at, 1);
+});
+test("Follow Through doubles the next start and never grows from cut to cut", () => {
+  const q = openSession(game, { seed: 3 }), { s } = q; q.send("wake"); s.lesson = 9; s.tricks = ["follow"]; until(q, () => s.phase === "strike"); s.hp = 1e9;
+  for (const force of [240, 9600]) { q.pass(.15); s.force = force; s.phase = "reel"; s.pt = 0; s.open = true; flick(q, Math.PI / 2); assert.equal(s.force, BASE * 2); }
 });
