@@ -35,8 +35,10 @@ test("every game in the engine of the iPhone", { skip: !existsSync(webkit.execut
     if (game.space) { await page.waitForFunction(() => /Tap to play|Try again/.test(document.querySelector("#title em").textContent) || /cannot do that/.test(document.querySelector("#title small").textContent)); if (await page.evaluate(() => /cannot do that/.test(document.querySelector("#title small").textContent))) { t.diagnostic(game.name + ": this machine cannot draw it"); assert.deepEqual(wrong, []); await context.close(); return; } }
     await page.tap("#title"); assert.equal(await page.evaluate(() => lab.desk.screen), "play"); await swipe(page, 3500);
     const { visit, tape } = await page.evaluate(() => ({ visit: lab.recorder.visit, tape: lab.desk.last ?? lab.desk.match.session.record() })); assert.equal(replay(game, tape).record().mark, tape.mark, "the page and the rules played different games");
-    // Left as a person leaves it: the page simply goes.
-    await page.goto("about:blank"); const run = await until(async () => visits(await kept("trace")).find(v => v.visit === visit)?.runs[0], "the visit never came"), left = tapeOf(run);
-    assert.ok(left.whole && left.check.ticks > 120, "it stops at " + left.check?.ticks); assert.equal(replay(game, { ...left, ticks: left.check.ticks }).record().mark, left.check.mark); assert.deepEqual(wrong, []); await context.close();
+    // Left as a person leaves it: the page simply goes. Pieces also come during play, so only
+    // one that reaches the moment of leaving shows that the last of it was sent.
+    let left = null; assert.ok(tape.ticks > 60, "it hardly played: " + tape.ticks); await page.goto("about:blank");
+    await until(async () => { const run = visits(await kept("trace")).find(v => v.visit === visit)?.runs[0]; left = run && tapeOf(run); return left?.check?.ticks >= tape.ticks; }, "the end of the visit never came").catch(e => { e.message += ": " + left?.check?.ticks + " of " + tape.ticks; throw e; });
+    assert.ok(left.whole); assert.equal(replay(game, { ...left, ticks: left.check.ticks }).record().mark, left.check.mark); assert.deepEqual(wrong, []); await context.close();
   })));
 });
