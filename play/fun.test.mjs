@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fun } from "./fun.mjs";
+import { choices, fun } from "./fun.mjs";
 import { createDesk } from "./kit/desk.mjs";
 const at = second => new Date(1.8e12 + second * 1000).toISOString(), run = (game, end, long, more) => ({ game, at: at(end), ticks: long * 120, ...more });
 
@@ -27,4 +27,9 @@ test("Being chosen over another game counts, and each pair is asked about once",
   desk = fresh(); assert.equal(desk.do("look").pair, undefined); finish("one"); finish("two");
   assert.throws(() => desk.do("prefer", { game: "six" })); desk.do("prefer", { game: "two" }); assert.deepEqual(told.at(-1), { game: "two", feel: "again", over: "one" });
   assert.equal(desk.do("look").pair, undefined); finish("two"); finish("one"); assert.equal(desk.do("look").pair, undefined);
+});
+test("Blind choices are counted for each pair, and their runs are not the game's own", () => {
+  const said = (first, second, chosen) => ({ game: "lead", feel: "version", first, second, chosen, other: chosen && (chosen === first ? second : first), at: at(9) }), feels = [said("lead", "lead-early", "lead"), said("lead-early", "lead", "lead"), said("lead", "lead-early", null)];
+  assert.deepEqual(choices(feels), [{ chosen: { lead: 2, "lead-early": 0 }, same: 1, first: 1 }]);
+  const [lead, ...more] = fun([run("lead", 60, 60), run("lead", 130, 60, { version: "lead-early" })], feels); assert.deepEqual([lead.runs, lead.feel, lead.beat, more.length], [1, null, 0, 0]);
 });

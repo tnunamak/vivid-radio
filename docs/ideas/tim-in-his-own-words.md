@@ -432,6 +432,12 @@ Collected 2026-12-18 from the two founding threads and the main Jellyfish Jam th
 
 - EXCHANGE 273, 2026-12-17 14:49Z (comment): "sometimes listeners will give a lot of direction and sometimes they won't. we need to be able to handle everything well"
 
+## Could play change the music?
+
+From the game design conversation, 2026-12-18, opening message at 16:07 UTC. “(1)” means listening to good music. These were suggestions. [Decision 21](../../wiki/decisions.md#21-the-game-is-a-match-for-the-last-light) keeps Last Light separate from the song.
+
+> Perhaps there is a "fourth wall breaking" aspect to this where what happens in the game can influence (1), even... naive ideas might include successful players having more control over the station sounds or the music describing events in the game etc. etc.
+
 ## Scope notes
 
 - Not included: Tim's unquoted summary notes in out-prehistory (for example pos 235, 294, 1107 and 1469 as paraphrased), agent-written text, citation placeholders, the Brennan chat lines, and the lead's messages. Where Tim commented on agent text, only his comment is quoted.

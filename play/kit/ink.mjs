@@ -18,6 +18,10 @@ export function ring(g, x, y, r, color, w = 2) { g.beginPath(); g.arc(x, y, Math
 export function line(g, pts, color, w, close) { if (pts.length < 2) return; g.beginPath(); g.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y); if (close) g.closePath(); g.strokeStyle = color; g.lineWidth = w; g.lineCap = g.lineJoin = "round"; g.stroke(); }
 export function box(g, x, y, w, h, r, fill) { g.beginPath(); g.roundRect(x, y, w, h, r); if (fill) { g.fillStyle = fill; g.fill(); } }
 export function text(g, str, x, y, size, color, align = "center", weight = 800) { g.font = weight + " " + size + "px ui-rounded, 'SF Pro Rounded', Nunito, system-ui, sans-serif"; g.textAlign = align; g.textBaseline = "middle"; g.fillStyle = color; g.fillText(str, x, y); }
+// A score short enough to read in passing: 950, 12,300, 340k, 1.25M.
+export const fmt = n => n < 99999.5 ? String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ",") : n < 999500 ? Math.round(n / 1000) + "k" : (n / 1e6).toFixed(n < 9.995e6 ? 2 : 1) + "M";
+// Big words with a dark edge, to be read over anything. edge is how wide it is.
+export function big(g, str, x, y, size, color, edge = 7, dark = "#240c2ce0") { g.font = "900 " + size + "px ui-rounded, 'SF Pro Rounded', Nunito, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = edge; g.strokeStyle = dark; g.strokeText(str, x, y); g.fillStyle = color; g.fillText(str, x, y); }
 // Words that turn a corner. Returns how many lines they took.
 export function wrap(g, str, x, y, wide, size, color, align = "center", most = 3, weight = 650) {
   g.font = weight + " " + size + "px ui-rounded, 'SF Pro Rounded', Nunito, system-ui, sans-serif"; const lines = [""];

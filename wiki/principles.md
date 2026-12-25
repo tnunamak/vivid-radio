@@ -14,6 +14,10 @@ Everything that moves has a cause in the music. If the sound could be muted with
 
 > "This universe that we're creating is that it's governed by the music [...] you should feel like the music is the chi the energy. The lifeblood the essence of everything" — Tim, 2026-12-14
 
+Listen first. Where do you hold your breath, and where can you let it out? Watch the same passage with its own timing, then with the picture shifted. If the same moment feels just as right either way, find what the picture missed. On a quiet piano line, a single gesture may carry the tension through several notes.
+
+> "not everything has to or should be perfectly literal. The emotional experience is what we want to perfect, but in a systematized way." — Tim, 2026-12-19
+
 ## The beat is a heartbeat, and the scene still breathes
 
 A listener should see the beat land. They should also be able to take in the scene. Give the beat to a few things with weight. Leave the rest calm.
@@ -35,6 +39,10 @@ Make things by procedure and seed. A thing built by hand must become a rule that
 > "i want to be careful about doing too much handcrafting which makes us a bottleneck on the potential of the experience" — Tim, 2026-12-15
 
 > "I want it to be more procedural more simple but no less stunning" — Tim, 2026-12-14
+
+The sea is one place those rules can lead. A change of song can change how the world grows without forcing it to start over. Try [a different world and a player's action](../scripts/world/second-world.test.mjs) with the same music engine. Can something join halfway through a song and move in time without disturbing its neighbours?
+
+> "in my mind it would be perfectly procedural and dynamic and complex and deep, with no need to define a particular world etc." — Tim, 2026-12-19
 
 ## Build the rule first
 
@@ -92,6 +100,10 @@ Assume the screen is off or elsewhere. Nothing important may depend on the liste
 Use the controls that games and apps on that device have taught everyone. A listener should never have to learn ours.
 
 > "just make sure that on both photo and computer you have industry standard controls" — Tim, 2026-12-14
+
+When the guide takes the view back, let the motion tell the listener. Keep the handoff wordless. For casting, use the same control to connect and disconnect. Check that the next song reaches the speaker and that the listener can still disconnect after the change.
+
+> "I don't want casting to add more ui and it stopped working after one song and I couldn't disconnect it either" — Tim, 2026-12-19
 
 ## Lessons go into the build
 

@@ -8,13 +8,14 @@ import { COMMANDS, createDesk } from "./kit/desk.mjs";
 import { play } from "./kit/mind.mjs";
 import { replay } from "./kit/session.mjs";
 import { load } from "./games/index.mjs";
+import { loadPairs } from "./versions/pairs.mjs";
 
 const EXTRA = {
   help: "This list.", wait: "Let time pass. { ms }", tap: "Touch and lift. { x, y, ms? }", drag: "Slide along a path. { path: [[x, y], ...], ms?, lift? }",
   save: "Remember this moment.", load: "Go back to one. { id }", bot: "Watch a simulated player. { game, seed?, skill? }", replay: "Play a recorded match again. { play }",
 };
 export async function createAgent(options) {
-  const games = await load(), desk = createDesk(games, options), saves = [];
+  const games = await load(), pairs = await loadPairs(), desk = createDesk(games, { pairs, ...options }), saves = [];
   let heard = [];
   const session = () => { if (!desk.match) throw new Error("Start a game first."); return desk.match; };
   const pass = seconds => { heard.push(...session().pass(seconds)); desk.settle(); };
@@ -34,10 +35,10 @@ export async function createAgent(options) {
       if (lift && desk.screen === "play") { touch("up", ...path.at(-1)); pass(.02); }
       return tell();
     },
-    save() { saves.push({ game: desk.game, screen: desk.screen, last: desk.last, match: session(), kept: session().save() }); return { saved: saves.length }; },
-    load({ id }) { const kept = saves[id - 1]; if (!kept) throw new Error("No such save."); Object.assign(desk, { game: kept.game, screen: kept.screen, last: kept.last, match: kept.match }); kept.match.load(kept.kept); heard = []; return tell(); },
+    save() { saves.push({ game: desk.game, turn: desk.turn, screen: desk.screen, last: desk.last, match: session(), kept: session().save() }); return { saved: saves.length }; },
+    load({ id }) { const kept = saves[id - 1]; if (!kept) throw new Error("No such save."); Object.assign(desk, { game: kept.game, turn: kept.turn, screen: kept.screen, last: kept.last, match: kept.match }); kept.match.load(kept.kept); heard = []; return tell(); },
     bot({ game, seed = 1, skill = .7 }) { const found = games.find(g => g.id === game); if (!found) throw new Error("No game called " + game + "."); return play(found, { seed, skill }).record(); },
-    replay({ play: played }) { return replay(games.find(g => g.id === played.game), played).record(); },
+    replay({ play: played }) { return replay(played.version ? pairs.find(p => p.rules[played.version]).rules[played.version] : games.find(g => g.id === played.game), played).record(); },
   };
   return command => {
     const { do: name, ...more } = command ?? {};
