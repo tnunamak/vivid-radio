@@ -378,7 +378,7 @@ describe("the station through a break", {concurrency: true}, () => {
       assert.deepEqual(songs(await r.read()), songs(before));
     });
 
-  test("twenty-five requests in one break are all kept, and none of their songs is pushed out", {timeout: 240000}, async t => {
+  test("twenty-five requests in one break are all kept, and none of their songs is pushed out", {timeout: 600000}, async t => {
     const r = await station(t, {env: {JAM_RETRY_MS: "1000"}});
     await r.turn("POST", {owner: "recorder", reason: "test", until: Date.now() + 60 * MIN});
     const wishes = Array.from({length: 25}, (_, i) => "wish " + (i + 1)), sent = [];

@@ -50,7 +50,7 @@ function station(t, state, tracks, library = []) {
   }
   const clock = { at: now, step: 0 };
   const env = {
-    require, fs, path, ...require("./library-match"), process: { env: { DATA_DIR: dir } },
+    require, fs, path, ...require("./library-match"), ...require("./maintenance"), ...require("./line"), process: { env: { DATA_DIR: dir } },
     Date: class extends Date { static now() { const at = clock.at; clock.at += clock.step; return at; } },
     currentShift: () => null, studioVersion: "test", production: {}, ahead: null, writingFor: null,
     listeners: [], taste: { playlists: [] }, styleIndex: { songs: [], buckets: {} },
