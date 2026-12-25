@@ -410,7 +410,7 @@ const only = (...ids) => ({ hold: ids[0] === "bell" ? 2.3 : 2, tripled: 3, pick:
 const players = { ...WISH, "only bells": only("bell"), "only pearls": only("pearl"), "only springs": only("spring"), "only crowns": only("crown", "lantern"), "only mirrors": only("mirror"), "only booms": only("boom", "crucible") };
 
 export default {
-  id: "lead", taught: true, name: "Rubber or Lead", how: "Let go: it bounces up gold. Hold: lead, and pour it in.", tip: "Hold in mid air to steer it, then let go before it lands. That costs nothing.", tint: "#4a1410",
+  id: "lead", taught: true, name: "Rubber or Lead", how: "Let go: it bounces up gold. Hold: lead, and pour it in.", material: "metal", tip: "Hold in mid air to steer it, then let go before it lands. That costs nothing.", tint: "#4a1410",
   music: { root: -5, bpm: 96 }, bloom: .12, cover: .72, crop: 150, demo: 1, unseen: ["sq", "trail", "hits", "turnAt", "broke", "shatter", "k", "aim"],
   tune: { gravity: [700, 500, 1300], sink: [2200, 600, 3200], liven: [1.1, 1.03, 1.25], deaden: [.6, .35, .8] },
   ladder: ["Every second jar is cut low.", "Only two cards to choose from.", "Every jar has a law.", "90 strikes instead of 110.", "Six pours instead of eight.", "No moving a piece."],

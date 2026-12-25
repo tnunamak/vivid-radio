@@ -99,7 +99,7 @@ function caught(s, x, y, when) {
 }
 
 export default {
-  id: "honey", name: "Bead Pull", how: "Pull honey through the air. Slow is fat, fast is fine.", tip: "Feed everyone waiting with one pull, changing speed over each head.", tint: "#6a3408",
+  id: "honey", name: "Bead Pull", how: "Pull honey through the air. Slow is fat, fast is fine.", material: "glass", tip: "Feed everyone waiting with one pull, changing speed over each head.", tint: "#6a3408",
   music: { root: 2, bpm: 84 }, bloom: .45, cover: .55, demo: 1, unseen: ["k", "next", "pen"],
   tune: { hang: [.75, .1, 1.5], patience: [15, 6, 40], tank: [1, .2, 1], crowd: [3, 1, 5] },
   begin(s) {

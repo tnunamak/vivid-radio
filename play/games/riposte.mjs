@@ -17,7 +17,7 @@ function phrase(s) {
   }
 }
 export default {
-  id: "riposte", name: "Riposte", how: "Swipe the way the arrow points, as the ring closes.", tip: "A circle is a thrust: tap it. Purple arrows lie, then turn.", tint: "#d8324f",
+  id: "riposte", name: "Riposte", how: "Swipe the way the arrow points, as the ring closes.", material: "metal", tip: "A circle is a thrust: tap it. Purple arrows lie, then turn.", tint: "#d8324f",
   begin(s) { Object.assign(s, { hearts: 5, most: 5, foes: 0, streak: 0, next: 1, blows: [], numb: 0, cuts: [], hurt: 0, reel: 0, kills: 0, sweep: null, lean: 0 }); foe(s); },
   step(s, i, dt) {
     s.numb = Math.max(0, s.numb - dt); s.hurt *= Math.exp(-7 * dt); s.reel *= Math.exp(-9 * dt); s.lean *= Math.exp(-8 * dt); for (const c of s.cuts) c.t += dt; s.cuts = s.cuts.filter(c => c.t < .22);

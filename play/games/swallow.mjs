@@ -283,7 +283,7 @@ function wardrobe(g, s) {
 }
 
 export default {
-  id: "swallow", name: "Swallow Me", how: "Swim to your finger. Get eaten, nose first.", tip: "Two skins of one kind side by side count triple. Wait for the one you need.", tint: "#06283f",
+  id: "swallow", name: "Swallow Me", how: "Swim to your finger. Get eaten, nose first.", material: "water", tip: "Two skins of one kind side by side count triple. Wait for the one you need.", tint: "#06283f",
   music: { root: -5, bpm: 84 }, bloom: .75, cover: .5, demo: 1, taught: true, unseen: ["k", "ox", "oy", "ids", "was"],
   tune: { drain: [.06, .02, .16], crumb: [.05, .01, .1], near: [340, 260, 600], swell: [25, 10, 80], cone: [.58, .35, 1.3], warn: [.55, .3, 1], lunge: [260, 160, 380], home: [.4, .1, 1], tide: [1, 0, 3] },
   begin(s) {

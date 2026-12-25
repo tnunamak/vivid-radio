@@ -9,11 +9,13 @@ const quiet = { play() {} };
 
 export function createMatch(game, { seed, tune, level, from = null, sound = quiet, calm = false, recording = null } = {}) {
   // `from` is a match that was put down half way. `recording` is one to watch.
-  const session = from ? replay(game, from) : openSession(game, recording ?? { seed, tune, level }), juice = createJuice(sound, { calm });
+  const session = from ? replay(game, from) : openSession(game, recording ?? { seed, tune, level }), juice = createJuice(sound, { calm }); sound.from?.(game);
   let owed = 0, at = 0;
   const tick = () => {
     if (recording) for (; at < recording.log.length && recording.log[at][0] <= session.s.tick; at++) { const [, letter, x, y] = recording.log[at]; session.send(WORD[letter], x, y); }
-    for (const e of session.tick()) e.kind === "end" && !(session.s.won && game.fx.end) ? juice.sound(session.s.won ? "chord" : "end", ...(session.s.won ? [[5, 9, 12, 16, 19, 24], .12, .09] : [])) : e.kind === "offer" && !game.fx.offer ? juice.sound("chord", [7, 12], .06, .08) : e.kind === "chosen" && !game.fx.chosen ? (juice.sound("chord", [9, 14, 17], .08, .05), juice.buzz(14)) : game.fx[e.kind]?.(juice, e, session.s);
+    // A blow is heard from the side of the picture it happened on.
+    for (const e of session.tick()) { const { cam } = session.s; sound.place?.((e.x - cam.x) * cam.z / W * 2 - 1); e.kind === "end" && !(session.s.won && game.fx.end) ? juice.sound(session.s.won ? "chord" : "end", ...(session.s.won ? [[5, 9, 12, 16, 19, 24], .12, .09] : [])) : e.kind === "offer" && !game.fx.offer ? juice.sound("chord", [7, 12], .06, .08) : e.kind === "chosen" && !game.fx.chosen ? (juice.sound("chord", [9, 14, 17], .08, .05), juice.buzz(14)) : game.fx[e.kind]?.(juice, e, session.s); }
+    sound.place?.();
   };
   return {
     session, juice, game,

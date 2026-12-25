@@ -33,7 +33,7 @@ function put(s, k, n) {
   if (s.got >= s.need) { const spare = s.left * 5; s.score += spare; s.emit("won", { spare }); s.phase = "won"; s.pause = 1.1; } else if (s.left <= 0) { s.phase = "lost"; s.pause = .7; }
 }
 export default {
-  id: "flush", name: "Full House", how: "Fill a row or column to score a poker hand.", tip: "Build where a row and a column cross. One card that finishes both pays double.", tint: "#13a06f", calm: true,
+  id: "flush", name: "Full House", how: "Fill a row or column to score a poker hand.", material: "clay", tip: "Build where a row and a column cross. One card that finishes both pays double.", tint: "#13a06f", calm: true,
   begin(s) { Object.assign(s, { grid: Array(N * N).fill(null), hand: [], deck: [], has: {}, round: 0, held: null, ghosts: [], phase: "play", got: 0, hands: 0, swaps: 0, pick: null }); round(s); },
   step(s, i, dt) {
     for (const q of s.ghosts) q.t += dt; s.ghosts = s.ghosts.filter(q => q.t < .7); s.meter = clamp(s.got / s.need, 0, 1); s.note = "Round " + (s.round + 1);

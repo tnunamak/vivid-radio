@@ -15,7 +15,7 @@ function grow(s) {
   }
 }
 export default {
-  id: "leap", name: "Leap", how: "Pull back and let go. Hit a lantern and you can leap again.", tip: "Every lantern gives your leap back. Never touch a wall and the chain keeps growing.", tint: "#e0567c",
+  id: "leap", name: "Leap", how: "Pull back and let go. Hit a lantern and you can leap again.", material: "glass", tip: "Every lantern gives your leap back. Never touch a wall and the chain keeps growing.", tint: "#e0567c",
   begin(s) { Object.assign(s, { x: 200, y: -40, vx: 0, vy: 0, ready: true, stuck: 0, chain: 0, dark: 330, things: [], made: -40, high: 0, extra: 0, aim: null, walls: 0, turn: 0, squash: 0, trail: [] }); s.floor = 0; s.cam.y = -s.H * .72; s.things.push({ kind: "puff", x: 200, y: -230, x0: 200, r: 20, sway: 0, p: 0 }); s.made = -230; grow(s); },
   step(s, i, dt) {
     if (i.pressed) s.aim = true;

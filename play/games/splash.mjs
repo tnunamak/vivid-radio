@@ -129,7 +129,7 @@ function mother(g, s) {
 }
 
 export default {
-  id: "splash", name: "Second Splash", how: "Tap the water. Where two rings cross, jellies wake.", tip: "Hold before you let go: the dotted path shows where the crossing will run.", tint: "#0d3a55",
+  id: "splash", name: "Second Splash", how: "Tap the water. Where two rings cross, jellies wake.", material: "water", tip: "Hold before you let go: the dotted path shows where the crossing will run.", tint: "#0d3a55",
   music: { root: -5, bpm: 96 }, bloom: .75, cover: .5, demo: 1, unseen: ["k", "next", "hue"],
   tune: { speed: [160, 100, 260], reach: [330, 200, 560], grip: [15, 8, 30], drops: [15, 4, 18], tide: [6, 2, 20], night: [40, 10, 200], gather: [.3, 0, 1], many: [17, 6, 26], fewest: [11, 4, 20] },
   begin(s) {

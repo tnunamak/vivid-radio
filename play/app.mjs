@@ -36,7 +36,7 @@ const space = $("#space"), views = {}, sharps = {}; let view = null, kind = "fla
 async function look3(game) {
   // Each kind of picture keeps its own sharpness, so a hard one does not blur the others.
   sharps[kind] = sharp; kind = game?.space ? "space" : "flat"; sharp = sharps[kind] ?? Math.min(2, devicePixelRatio || 1);
-  view = null; lost = false; space.hidden = true; size(); if (!game?.space) return; room.prepare();
+  view = null; lost = false; space.hidden = true; size(); if (!game?.space) return setTimeout(() => game && flat.prepare(game.material), 60); room.prepare();
   if (!views[game.id]) {
     // A download that hangs is given up after twenty seconds, so that there is something to press.
     const made = await Promise.race([import("./space/" + game.id + ".mjs").catch(e => { console.warn(e); return null; }), new Promise(done => setTimeout(done, 20000, null))]);
@@ -88,7 +88,7 @@ function go(name, more, { push = true } = {}) {
   if (name === "open" || name === "next") { history[was === "home" && push ? "pushState" : "replaceState"](null, "", desk.turn ? "#choose" : "#" + desk.game.id); rung = null; rehearse(desk.game); look3(desk.game); scrollTo(0, 0); }
   if (name === "start" || name === "carry") { sound.on(!desk.muted); sound.ready(); shown = { plays: desk.turn ? 0 : desk.do("games").find(q => q.id === desk.game.id).plays }; thumb = null; began = performance.now(); drawn = spent = jolts = 0; demo = null; $("#hint").textContent = desk.game.taught ? "" : desk.game.how; // Some pictures say it themselves.
     $("#hint").className = !desk.game.calm && shown.plays < 4 ? "on" : ""; }
-  if (name === "mute") sound.on(!desk.muted);
+  if (name === "mute") sound.on(!desk.muted); if (name === "resume") sound.ready();
   show(); return answer;
 }
 function show() {
@@ -159,7 +159,7 @@ const lift = () => { if (thumb == null) return; thumb = null; if (desk.screen ==
 const send = (type, e) => { recorder?.touch(e.timeStamp); const [x, y] = at(e); try { desk.do("touch", { type, x, y }); } catch { /* The match just ended. */ } };
 field.addEventListener("pointerdown", e => { if (desk.screen !== "play" || thumb != null) { if (thumb != null) recorder?.idle("second finger", ...at(e)); return; } e.preventDefault(); sound.ready(); thumb = e.pointerId; try { field.setPointerCapture(thumb); } catch { /* A finished pointer has nothing to hold. */ } send("down", e); });
 field.addEventListener("pointermove", e => { if (e.pointerId !== thumb || desk.screen !== "play") return; const more = e.getCoalescedEvents?.() || []; for (const q of more.length ? more : [e]) send("move", q); });
-field.addEventListener("pointerup", e => { if (e.pointerId !== thumb) return; thumb = null; if (desk.screen === "play") send("up", e); });
+field.addEventListener("pointerup", e => { if (e.pointerId !== thumb) return; thumb = null; if (desk.screen === "play") { sound.ready(); send("up", e); } }); // An iPhone only wakes its sound as a finger lifts.
 field.addEventListener("pointercancel", e => { if (e.pointerId === thumb) lift(); });
 for (const kind of ["contextmenu", "touchmove"]) stage.addEventListener(kind, e => e.preventDefault(), { passive: false });
 for (const [q, name, more] of [["#leave", "pause"], ["#over .again", "start"], ["#pause .again", "resume"], [".restart", "start"], [".next", "next"], [".mute", "mute"], ...FEELINGS.map(feel => ["[data-feel=" + feel + "]", "rate", { feel }])]) $(q).onclick = () => go(name, more);

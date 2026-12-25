@@ -277,7 +277,7 @@ function ink(g, kind, x, y) {
 }
 
 export default {
-  id: "pleat", name: "Pleat", how: "Drag the pond to fold it. Land frogs on fireflies.", tip: "Three mouthfuls in one fold wake the carp, and it eats every wasp. Then it sleeps.", tint: "#0e5566",
+  id: "pleat", name: "Pleat", how: "Drag the pond to fold it. Land frogs on fireflies.", material: "water", tip: "Three mouthfuls in one fold wake the carp, and it eats every wasp. Then it sleeps.", tint: "#0e5566",
   music: { root: 2, bpm: 84 }, bloom: .3, cover: .66, demo: 1, unseen: ["rand", "k", "tongues"],
   tune: { drain: [.028, .012, .12], meal: [.082, .04, .3], waste: [.038, 0, .15] },
   begin(s) {

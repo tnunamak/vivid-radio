@@ -53,7 +53,7 @@ export function stringAt(s, y) { const at = clamp((FOOT - y) / GAP, 0, NODES - 1
 function comet(s) { const side = s.r() < .5 ? -1 : 1, x = tenth(200 + side * s.r.in(80, 140)); s.comet = { x, y: TOP + 30, side, ready: false, born: s.t }; s.emit("comet", { x, y: TOP + 30 }); }
 
 export default {
-  id: "moon", name: "Moonstring", how: "Shake the string. Ring every star.", tip: "Blue goes up. Rose comes home, on the other side. Let it play, or meet it and stop it.", tint: "#16234f",
+  id: "moon", name: "Moonstring", how: "Shake the string. Ring every star.", material: "string", tip: "Blue goes up. Rose comes home, on the other side. Let it play, or meet it and stop it.", tint: "#16234f",
   music: { root: -3, bpm: 92 }, bloom: .7, cover: .62, demo: 1, unseen: ["was", "past", "k"],
   tune: { drain: [.062, .02, .15], fade: [.9955, .98, 1], chain: [1.25, .5, 3] },
   begin(s) {

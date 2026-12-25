@@ -69,7 +69,7 @@ function addMarble(s, x, h) { s.marbles.push({ x: tenth(x), h, vx: 0, vh: 0, air
 function broke(s, x) { if (s.chain > 1) { s.broke = { n: s.chain, t: s.t }; s.emit("broke", { x, n: s.chain }); } s.chain = 0; }
 
 export default {
-  id: "drum", name: "Drumskin", how: "Push the skin down and let go. Be down again when they land.", tip: "Let go just as a marble lands. The skin flings it far higher.", tint: "#2a1a3c",
+  id: "drum", name: "Drumskin", how: "Push the skin down and let go. Be down again when they land.", material: "skin", tip: "Let go just as a marble lands. The skin flings it far higher.", tint: "#2a1a3c",
   music: { root: 0, bpm: 104 }, bloom: .46, cover: .44, demo: 1, unseen: ["k", "made", "boom", "broke"],
   tune: { gravity: [720, 450, 1100], sling: [.92, .5, 1.7], drain: [.028, .01, .08], heft: [800, 400, 1400] },
   begin(s) {
