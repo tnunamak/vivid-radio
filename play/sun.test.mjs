@@ -53,15 +53,23 @@ test("sound turned off stays off, the rolling too", async () => {
 // the first rules this hand did worse than a thumb that never moved.
 const eyes = (s, m) => { (m.seen ??= []).push(angle(s.sun)); if (m.seen.length > 42) m.seen.shift(); if (!(m.n % 40)) { m.off = m.r.in(-60, 60); m.dy = (m.dy ?? 0) * .7 + m.r.in(-40, 40); m.up = m.r() < .06; } m.x = (m.x ?? 200) + (200 + m.seen[0] / WALL * 160 + m.off - (m.x ?? 200)) * .09; m.y = (m.y ?? 560) + (560 + m.dy - (m.y ?? 560)) * .06; return { down: !m.up, x: m.x, y: m.y }; };
 test("trying beats holding still, from the first run", () => {
-  const usual = hand => Array.from({ length: 40 }, (_, i) => play(sun, { seed: 7000 + i, seconds: 200, hand }).s.t).sort((a, b) => a - b)[20], still = usual(() => ({ down: true, x: 200, y: 480 })), trying = usual(eyes);
-  assert.ok(trying > still * 1.15, "trying lasts " + trying.toFixed(0) + " s and a still thumb " + still.toFixed(0));
+  const usual = hand => Array.from({ length: 40 }, (_, i) => play(sun, { seed: 7000 + i, seconds: 200, hand }).s.score).sort((a, b) => a - b)[20], still = usual(() => ({ down: true, x: 200, y: 480 })), trying = usual(eyes);
+  assert.ok(trying > still * 1.08, "trying gets " + trying + " m and a still thumb " + still);
 });
-test("the help before a blow leaves a good aim alone, keeps the side the thumb chose, and lets go of one far off", () => {
-  const you = { v: 30, z: 0, a: 0, va: 0 }, at = spot(.4, RS), b = { ...at, z: 6, vx: 0, vy: 0, vz: 15, air: false };
-  const mid = aid(you, b, -1.4) + .3; assert.ok(mid > 0 && mid < .4, "it swings back towards the floor"); for (const near of [mid - .2, mid, mid + .2]) assert.equal(aid(you, b, near), near);
-  assert.ok(Math.abs(aid(you, b, mid + .8) - mid - .3) < 1e-9 && Math.abs(aid(you, b, mid - .8) - mid + .3) < 1e-9); assert.equal(aid(you, b, mid - 2.5), mid - 2.5); assert.equal(aid(you, b, mid + .8, 1), mid + .8, "pushing hard is on your own"); let was = aid(you, b, mid + .8); for (let d = .8; d < 2.6; d += .01) { const now = aid(you, b, mid + d); assert.ok(Math.abs(now - was) < .1, "it lets go with a jerk"); was = now; } assert.equal(aid(you, { ...b, z: 40 }, 1.5), 1.5); assert.equal(aid(you, { ...b, air: true }, 1.5), 1.5);
+test("the help before a blow leaves a good aim alone, keeps the side the thumb chose, and lets go gently", () => {
+  const you = { v: 30, z: 0, a: 0, va: 0 }, at = spot(.4, RS), b = { ...at, z: 6, vx: 0, vy: 0, vz: 15, air: false }, help = (want, ball = b, trust = 1) => aid(you, ball, want, trust);
+  const mid = help(-1.4) + .3; assert.ok(mid > 0 && mid < .4, "it swings back towards the floor"); for (const near of [mid - .2, mid, mid + .2]) assert.equal(help(near), near);
+  assert.ok(Math.abs(help(mid + .8) - mid - .3) < 1e-9 && Math.abs(help(mid - .8) - mid + .3) < 1e-9); assert.equal(help(mid - 2.5), mid - 2.5); assert.equal(help(1.5, { ...b, z: 40 }), 1.5); assert.equal(help(1.5, { ...b, air: true }), 1.5); assert.equal(help(1.5, b, 0), 1.5);
+  let was = help(mid + .8); for (let d = .8; d < 2.6; d += .01) { const now = help(mid + d); assert.ok(Math.abs(now - was) < .1, "it lets go with a jerk"); was = now; }
 });
-test("swaying without looking earns less than half of playing", () => {
-  const usual = who => Array.from({ length: 12 }, (_, i) => play(sun, { seed: 8000 + i, seconds: 180, ...who }).s.score).sort((a, b) => a - b)[6], playing = usual({ skill: .7 });
-  for (const [name, hand] of Object.entries(sun.tricks)) { const got = usual({ hand }); assert.ok(got < playing * .5, name + " earns " + got + " of " + playing); }
+test("only a thumb that follows the sun is trusted", () => {
+  const trust = hand => { let sum = 0, n = 0; for (let seed = 1; seed < 9; seed++) play(sun, { seed, seconds: 20, hand, each: ({ s }) => { sum += s.trust; n++; } }); return sum / n; };
+  assert.ok(trust(eyes) > .4, "following " + trust(eyes)); assert.equal(trust(() => ({ down: true, x: 170, y: 480 })), 0); const sway = trust((s, m) => ({ down: true, x: 200 + 70 * Math.sin(m.n / 100), y: 480 })); assert.ok(sway < trust(eyes) / 2, "swaying " + sway);
+});
+// The help was twice tried in a way that some blind thumb could live off, and each time the habits
+// chosen by hand had missed it. So a whole grid of them is tried here.
+test("no thumb that holds or sways without looking earns half of what playing does", () => {
+  const usual = (who, n) => Array.from({ length: n }, (_, i) => play(sun, { seed: 8000 + i, seconds: 180, ...who }).s.score).sort((a, b) => a - b)[n >> 1], playing = usual({ skill: .7 }, 13), blind = [];
+  for (const up of [0, 45, 66, 106]) { for (const x of [140, 170, 185, 200, 215, 230]) blind.push([x, 0, 1, up]); for (const x of [200, 170]) for (const wide of [30, 70, 130]) for (const slow of [60, 100, 200]) blind.push([x, wide, slow, up]); }
+  for (const [x, wide, slow, up] of blind) { const got = usual({ hand: (s, m) => ({ down: true, x: x + wide * Math.sin(m.n / slow), y: m.n < 3 ? 560 : 560 - up }) }, 7); assert.ok(got < playing * .5, `hold ${x}, sway ${wide} by ${slow}, push ${up} earns ${got} of ${playing}`); }
 });

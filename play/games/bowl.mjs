@@ -53,14 +53,15 @@ export function meet(a, b, heavyA, heavyB, spring, size) {
   if (closing <= 0) return 0; const push = (1 + spring) * closing / all; a.vx -= nx * push * heavyB; a.vz -= nz * push * heavyB; b.vx += nx * push * heavyA; b.vz += nz * push * heavyA; return closing;
 }
 const strike = (you, b, k) => { const p = meet(you, b, k.weight, 1, k.spring, BALL + SUN); if (p) you.dash = 0; return p; };
-const HELP = 1.2, PUSH = 20, TURN = 1.6;
+const HELP = 1.2, PUSH = 20, TURN = 2.3;
 // Against somebody's first rivals your touch is helped towards the far lip, and hard enough to
 // climb it, so that running at the sun is already playing. The help is gone when the rival is at 0.
 export function send(you, b, k) {
   const p = strike(you, b, k), calm = Math.max(0, -k.rival); if (!p || !calm) return p;
   const fast = Math.hypot(b.vx, b.vz), to = Math.atan2(-b.x, LONG - b.z), a = Math.atan2(b.vx, b.vz); let off = a - to; if (off > 3.14159) off -= 6.283185307179586; else if (off < -3.14159) off += 6.283185307179586;
-  // Never turned right round, or it would go back through the ball that hit it.
-  const way = a - clamp(off * Math.min(1, calm * HELP), -TURN, TURN), v = Math.max(fast, Math.min(1, p / 5) * calm * PUSH); b.vx = Math.sin(way) * v; b.vz = Math.cos(way) * v; return p;
+  // One struck towards your own end is not turned round, or it would go back through your ball.
+  if (Math.abs(off) > TURN) return p;
+  const way = to + off * (1 - Math.min(1, calm * HELP)), v = Math.max(fast, Math.min(1, p / 5) * calm * PUSH); b.vx = Math.sin(way) * v; b.vz = Math.cos(way) * v; return p;
 }
 // Ball against ball always throws both well apart, however softly they met.
 export function clash(a, b, k) {
