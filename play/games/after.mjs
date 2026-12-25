@@ -226,7 +226,8 @@ const after = {
     // with the shoulders: your feet hardly move, so a fake can never throw you into somebody.
     if (i.pressed) { s.ix = i.x; s.lift = 0; s.lean = 0; }
     const thumb = i.down ? i.x - s.ix : 0; if (i.down) s.ix = i.x;
-    s.lean += (thumb / dt - s.lean) * Math.min(1, dt * 22); s.wait = Math.max(0, s.wait - dt); const quick = Math.abs(s.lean), way = Math.sign(s.lean);
+    // A thumb is as quick as it is, however slowly the world is turning.
+    const real = dt / s.rate; s.lean += (thumb / real - s.lean) * Math.min(1, real * 22); s.wait = Math.max(0, s.wait - dt); const quick = Math.abs(s.lean), way = Math.sign(s.lean);
     s.tx = clamp(s.tx + thumb * PULL * (quick > SNAP ? .3 : 1), sideL(s) - 6, sideR(s) + 6);
     if (i.released) s.lift = quick > SNAP * .7 ? 0 : .0001; // A flick that runs off the glass is not a letting go.
     const was = s.x; s.x += clamp((s.tx - s.x) * 20 * dt, -460 * dt, 460 * dt); s.vx = (s.x - was) / dt;
