@@ -71,7 +71,7 @@ void main(){vec3 wide=texture2D(glow,v).rgb,c=texture2D(a,v).rgb*texture2D(shade
  // A white medium is a white room: whatever is light and leans to blue is paper, rose in the half light and cream in the full. Blue stays in the shade.
  // Only faint tints turn, so a thread of the lead keeps its red and the water seen through it still matches the room, and a truly blue thing stays blue.
  float high=max(max(c.r,max(c.g,c.b)),1e-4),paper=uPale*(1.-.85*star)*(1.-.8*own)*smoothstep(.34,.66,l)*smoothstep(-.22,.06,(c.b-c.r)/high)*(1.-smoothstep(.26,.54,(high-min(c.r,min(c.g,c.b)))/high)); // the lead and the thing on stage are never paper
- c=mix(c,l*mix(vec3(1.10,.965,1.03),vec3(1.09,1.,.87),smoothstep(.40,.85,l+.36*(uMood-.6)))*1.34,paper*.88);
+ c=mix(c,l*mix(vec3(1.10,.965,1.03),vec3(1.09,1.,.87),smoothstep(.40,.85,l+.36*(uMood-.6)))*1.34,paper*.55);
  vec2 q=v-.5; c*=1.-uVignette*(1.-.85*uPale)*smoothstep(.12,.8,dot(q,q)*2.); c*=uExposure;
  // What lies behind the lead is printed down, its lights hardest, so nothing far away outshines the lead.
  c*=1.+(1.-own)*mix(mix(-.22,-.08,away),mix(.38,-.05,smoothstep(.05,.5,l)),star)*(1.-uPale)*uRank; // Dark gold is khaki and dark orange is brown, so warm colours are let off lightly, and the thing on stage almost wholly.
