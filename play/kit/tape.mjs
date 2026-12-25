@@ -2,7 +2,7 @@
 // kept as the difference from one touch to the next. Nothing is rounded or left out: a match
 // read back from here must end on the same mark.
 const DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_", VALUE = Object.fromEntries([...DIGITS].map((c, i) => [c, i]));
-const LETTERS = "dumcw", AGAIN = 5, tenths = v => Math.round(v * 10);
+const LETTERS = "dumcw", AGAIN = 5, MOST = 2e6, tenths = v => Math.round(v * 10);
 const put = n => { let out = ""; for (; n > 31; n = Math.floor(n / 32)) out += DIGITS[32 + n % 32]; return out + DIGITS[n]; };
 const signed = n => put(n < 0 ? -n * 2 - 1 : n * 2);
 
@@ -24,7 +24,7 @@ export function unpack(kept) {
   const step = () => { const n = take(); return n % 2 ? -(n + 1) / 2 : n / 2; };
   while (at < kept.length) {
     const head = take(), kind = head % 6;
-    if (kind === AGAIN) { let n = take(); if (n > 5000) throw new Error("This finger record is damaged."); for (; n > 0; n--) log.push([tick, "m", x / 10, y / 10]); continue; }
+    if (kind === AGAIN) { let n = take(); if (n > 5000 || log.length + n > MOST) throw new Error("This finger record is damaged."); for (; n > 0; n--) log.push([tick, "m", x / 10, y / 10]); continue; }
     tick += Math.floor(head / 6); x += step(); y += step(); log.push([tick, LETTERS[kind], x / 10, y / 10]);
   }
   return log;
@@ -36,7 +36,12 @@ export const bar = (edges, ms) => { let i = 0; while (i < edges.length && ms > e
 const add = (a, b) => Array.isArray(b) ? b.map((n, i) => n + (a[i] ?? 0)) : a;
 // Anybody can send the site a visit, so nothing in one is trusted. A name becomes the name of
 // a file, and a length becomes work, and neither may be made up.
-const LONGEST = 120 * 3600 * 2, whole = (n, most) => Number.isInteger(n) && n >= 0 && n <= most;
+const LONGEST = 120 * 3600 * 2, WEEK = 7 * 864e5, YEAR2100 = 4.1e12, whole = (n, most) => Number.isInteger(n) && n >= 0 && n <= most;
+// Rows as they were kept, without the ones cut off or made up. The characters that steer a
+// terminal are taken out here, once, so nothing that reads a record has to think of them.
+const plain = (_, v) => typeof v === "string" ? v.replace(/[\p{Cc}\p{Cf}]/gu, "") : v;
+export const rowsOf = text => text.split("\n").filter(Boolean).flatMap(line => { try { return [JSON.parse(line, plain)]; } catch { return []; } });
+export const playable = p => /^[a-z]{2,12}$/.test(p?.game) && (p.version == null || /^[a-z]{2,12}(-[a-z]{2,12})?$/.test(p.version)) && p.game !== "check" && whole(p.ticks, LONGEST) && p.ticks > 0 && Date.parse(p.at) > 0;
 const fair = q => /^[a-z]{2,12}$/.test(q.game) && (q.version == null || /^[a-z]{2,12}(-[a-z]{2,12})?$/.test(q.version) && q.version.split("-")[0] === q.game) && Number.isInteger(q.seed) && q.height >= 300 && q.height <= 3000 && whole(q.level ?? 0, 99) && whole(q.tick ?? 0, LONGEST);
 
 // Puts the pieces of every visit back together. A piece may come twice, late or out of order,
@@ -45,7 +50,7 @@ export function visits(rows) {
   const found = new Map();
   for (const row of rows) { if (!found.has(row.visit)) found.set(row.visit, { visit: row.visit, phone: row.phone, pieces: new Map() }); const { pieces } = found.get(row.visit); if (!pieces.has(row.n)) pieces.set(row.n, row); }
   return [...found.values()].map(({ visit, phone, pieces }) => {
-    const order = [...pieces.values()].sort((a, b) => a.n - b.n), events = [], runs = [], missing = []; let next = 0, run = null;
+    const order = [...pieces.values()].map(p => ({ ...p, events: p.events.filter(e => e[0] >= 0 && e[0] <= WEEK) })).sort((a, b) => a.n - b.n), events = [], runs = [], missing = []; let next = 0, run = null;
     // Sending takes time, so the earliest guess at when it began is the best one.
     let began = Infinity; for (const p of order) began = Math.min(began, Date.parse(p.at) - (p.events.at(-1)?.[0] ?? 0));
     for (const piece of order) {
@@ -53,10 +58,10 @@ export function visits(rows) {
       next = piece.n + 1;
       for (const [t, kind, more = {}] of piece.events) {
         const e = { t, kind, ...more }; events.push(e);
-        if (kind === "visit" && more.clock) began = more.clock;
+        if (kind === "visit" && whole(more.clock, YEAR2100) && more.clock) began = more.clock;
         if (kind === "start" && whole(more.run, 5000) && fair(more)) { run = { ...more, t, log: [], ticks: more.tick ?? 0, times: [], checks: [], frames: [], late: [], long: [], soft: null, pauses: [], end: null }; runs[more.run] = run; }
         const mine = whole(more.run, 5000) && runs[more.run]; if (!mine || more.tick != null && !whole(more.tick, LONGEST)) continue;
-        if (kind === "hand") { try { for (const step of unpack(more.log ?? "")) mine.log.push(step); } catch { mine.broken = true; } mine.ticks = Math.max(mine.ticks, more.tick); mine.times.push([t, more.tick]); }
+        if (kind === "hand") { try { const steps = unpack(more.log ?? ""); if (mine.log.length + steps.length > MOST) throw new Error("Too long."); for (const step of steps) mine.log.push(step); } catch { mine.broken = true; } mine.ticks = Math.max(mine.ticks, more.tick); mine.times.push([t, more.tick]); }
         if (kind === "frames") { mine.frames = add(mine.frames, more.h); mine.late = add(mine.late, more.late); if (Array.isArray(more.long)) mine.long.push(...more.long.filter(Array.isArray)); }
         if (kind === "soft") mine.soft = more.sharp;
         if (kind === "pause") mine.pauses.push({ t, tick: more.tick });
@@ -65,7 +70,8 @@ export function visits(rows) {
         if (kind === "end") mine.end = e;
       }
     }
-    return { visit, phone, began, events, runs: runs.filter(Boolean), missing, last: events.at(-1)?.t ?? 0 };
+    const rules = events.find(e => e.kind === "rules" && typeof e.name === "string" && /^[0-9a-f]{16}$/.test(e.name))?.name;
+    return { visit, phone, began, rules, events, runs: runs.filter(Boolean), missing, last: events.at(-1)?.t ?? 0 };
   }).sort((a, b) => a.began - b.began);
 }
 // One match, in the shape replay() takes. `whole` is false when part of the finger never came.

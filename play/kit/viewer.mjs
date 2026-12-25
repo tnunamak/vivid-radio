@@ -1,7 +1,7 @@
 // Watch any recorded match, with the finger that played it. Only for whoever holds the key to
 // the records, or on the lab's own computer. Nothing here is loaded for somebody who plays,
 // and nothing from a record is ever put on the page as anything but text.
-import { tapeOf, unpack, visits } from "./tape.mjs";
+import { playable, rowsOf, tapeOf, unpack, visits } from "./tape.mjs";
 
 const STYLE = `#watch{position:fixed;inset:0;z-index:9;display:grid;grid-template-columns:minmax(260px,360px) 1fr;background:var(--ink);color:var(--paper);font-size:15px}
 #watch nav{overflow:auto;padding:16px;border-right:1px solid #ffffff1c}#watch h1{font-size:24px;margin:0 0 12px}#watch h2{font-size:15px;margin:18px 0 6px;color:var(--soft)}
@@ -12,11 +12,11 @@ const STYLE = `#watch{position:fixed;inset:0;z-index:9;display:grid;grid-templat
 @media(max-width:700px){#watch{grid-template-columns:1fr;grid-template-rows:34% 1fr}#watch nav{border:0}}`;
 const make = (tag, text, more = {}) => Object.assign(document.createElement(tag), text == null ? {} : { textContent: text }, more), seconds = tick => (tick / 120).toFixed(1) + " s", RATES = [.25, .5, 1, 2, 4, 8];
 
-async function read(kind, key) { const res = await fetch("api/" + kind, { headers: key ? { authorization: "Bearer " + key } : {} }); if (res.status === 404) return null; if (!res.ok) throw new Error("The site answered " + res.status + "."); return (await res.text()).split("\n").filter(Boolean).flatMap(line => { try { return [JSON.parse(line)]; } catch { return []; } }); }
+async function read(kind, key) { const res = await fetch("api/" + kind, { headers: key ? { authorization: "Bearer " + key } : {} }); if (res.status === 404) return null; if (!res.ok) throw new Error("The site answered " + res.status + "."); return rowsOf(await res.text()); }
 export function lists(trace, play) {
   const found = visits(trace), ids = new Set(found.map(v => v.visit));
-  const all = found.filter(v => v.runs.length).map(v => ({ title: new Date(v.began).toLocaleString() + (v.phone ? ", phone " + v.phone.slice(0, 6) : ""), began: v.began, rules: v.events.find(e => e.kind === "rules")?.name, runs: v.runs.map(run => ({ ...tapeOf(run), version: run.version, score: run.end?.score, how: run.end ? run.end.quit ? "left" : "ended" : "cut off", pauses: run.pauses.map(p => p.tick) })) }));
-  const days = new Map(); for (const p of play) if (/^[a-z]{2,12}$/.test(p.game) && (p.version == null || /^[a-z]{2,12}(-[a-z]{2,12})?$/.test(p.version)) && p.game !== "check" && p.ticks > 0 && p.ticks < 864000 && !ids.has(p.visit)) { const day = p.at.slice(0, 10); if (!days.has(day)) days.set(day, { title: day + ", before visits were recorded", began: Date.parse(p.at), runs: [] }); let log = null; try { log = unpack(p.log); } catch { /* Then it cannot be watched. */ } days.get(day).runs.push({ ...p, log, whole: true, check: { ticks: p.ticks, mark: p.mark }, how: p.quit ? "left" : "ended", pauses: [] }); }
+  const all = found.filter(v => v.runs.length).map(v => ({ title: new Date(v.began).toLocaleString() + (v.phone ? ", phone " + v.phone.slice(0, 6) : ""), began: v.began, rules: v.rules, runs: v.runs.map(run => ({ ...tapeOf(run), version: run.version, score: run.end?.score, how: run.end ? run.end.quit ? "left" : "ended" : "cut off", pauses: run.pauses.map(p => p.tick) })) }));
+  const days = new Map(); for (const p of play) if (playable(p) && !ids.has(p.visit)) { const day = p.at.slice(0, 10); if (!days.has(day)) days.set(day, { title: day + ", before visits were recorded", began: Date.parse(p.at), runs: [] }); let log = null; try { log = unpack(p.log); } catch { /* Then it cannot be watched. */ } days.get(day).runs.push({ ...p, log, whole: true, check: { ticks: p.ticks, mark: p.mark }, how: p.quit ? "left" : "ended", pauses: [] }); }
   return [...all, ...days.values()].sort((a, b) => b.began - a.began);
 }
 

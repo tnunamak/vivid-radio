@@ -14,13 +14,13 @@ import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { visits, tapeOf, unpack } from "./kit/tape.mjs";
+import { playable, rowsOf as lines, tapeOf, unpack, visits } from "./kit/tape.mjs";
 import { rulesFor } from "./rules.mjs";
 import { span, story, words } from "./story.mjs";
 import { at, smooth, study } from "./study.mjs";
 
 const SITE = process.env.JAM_SITE || "https://jellyfishjam.vivid.fish", KEY = process.env.JAM_KEY_FILE || join(homedir(), ".config/jellyfish-jam/play-read-token"), CACHE = join(homedir(), ".local/share/game-lab/site"), SITTING = 30 * 60e3;
-const lines = text => text.split("\n").filter(Boolean).flatMap(line => { try { return [JSON.parse(line)]; } catch { return []; } }); // The last line may still be on its way.
+const finger = log => { try { return unpack(log); } catch { return null; } }; // A damaged one cannot be watched.
 
 // Only what is new since last time is asked for.
 async function fetched(kind) {
@@ -37,10 +37,10 @@ export async function rows(from) {
 // Visits as they were recorded, and old rows gathered into sittings.
 export function gather({ trace, play }) {
   const known = visits(trace), ids = new Set(known.map(v => v.visit));
-  for (const v of known) { const rules = v.events.find(e => e.kind === "rules")?.name; v.opened = v.events[0]?.opened; for (const run of v.runs) { const tape = tapeOf(run); Object.assign(run, { tape, rules, when: v.began + run.t }); } }
-  const old = play.filter(p => p.game !== "check" && p.ticks > 0 && !ids.has(p.visit)).map(p => ({ ...p, stop: Date.parse(p.at) })).sort((a, b) => a.stop - b.stop), sittings = []; let last = null;
+  for (const v of known) { v.opened = v.events[0]?.opened; for (const run of v.runs) { const tape = tapeOf(run); Object.assign(run, { tape, rules: v.rules, when: v.began + run.t }); } }
+  const old = play.filter(p => playable(p) && !ids.has(p.visit)).map(p => ({ ...p, stop: Date.parse(p.at) })).sort((a, b) => a.stop - b.stop), sittings = []; let last = null;
   for (const p of old) { const from = p.stop - p.ticks / .12; if (!last || from - last.last > SITTING || p.visit !== last.name) { last = { name: p.visit, visit: "old-" + new Date(from).toISOString().slice(5, 16).replace(/\D/g, ""), phone: null, old: true, began: from, events: [], runs: [], missing: [], last: from }; sittings.push(last); } last.runs.push(p); last.last = p.stop; }
-  for (const v of sittings) { v.last -= v.began; v.runs = v.runs.map(p => { const stop = p.stop - v.began, t = Math.max(0, stop - p.ticks / .12); return { game: p.game, version: p.version, seed: p.seed, level: p.level ?? 0, edition: p.edition, t, ticks: p.ticks, when: p.stop, fps: p.fps, jolts: p.jolts ?? 0, times: [[t, 0]], frames: [], late: [], long: [], pauses: [], tape: { game: p.game, version: p.version, seed: p.seed, height: p.height, tune: p.tune, level: p.level, ticks: p.ticks, log: unpack(p.log), mark: p.mark }, end: { t: stop, tick: p.ticks, score: p.score, why: p.why, won: p.won, how: p.quit ? "left" : "over", quit: !!p.quit } }; }); }
+  for (const v of sittings) { v.last -= v.began; v.runs = v.runs.map(p => { const stop = p.stop - v.began, t = Math.max(0, stop - p.ticks / .12); return { game: p.game, version: p.version, seed: p.seed, level: p.level ?? 0, edition: p.edition, t, ticks: p.ticks, when: p.stop, fps: p.fps, jolts: p.jolts ?? 0, times: [[t, 0]], frames: [], late: [], long: [], pauses: [], tape: { game: p.game, version: p.version, seed: p.seed, height: p.height, tune: p.tune, level: p.level, ticks: p.ticks, log: finger(p.log), mark: p.mark }, end: { t: stop, tick: p.ticks, score: p.score, why: p.why, won: p.won, how: p.quit ? "left" : "over", quit: !!p.quit } }; }); }
   return [...sittings, ...known].sort((a, b) => a.began - b.began);
 }
 const pick = (all, id) => { const found = id === "last" ? all.slice(-1) : all.filter(v => v.visit.startsWith(id ?? "?")); if (found.length !== 1) throw new Error(found.length ? "More than one visit begins with " + id + "." : "No visit called " + id + ". Ask for visits first."); return found[0]; };
@@ -48,7 +48,7 @@ const match = (visit, n) => { const run = visit.runs[n - 1]; if (!run) throw new
 const studied = async (visit, deep) => { const out = []; for (const run of visit.runs) out.push(await study(run, { deep })); return out; };
 
 export async function compare(all, game, { deep = false } = {}) {
-  const people = new Map(), runs = []; for (const v of all) for (const [i, run] of v.runs.entries()) if (run.game === game && !run.version) { const who = v.phone ?? "unknown phone", next = v.runs[i + 1]; if (!people.has(who)) people.set(who, []); const q = await study(run, { deep }), it = { who, visit: v.visit, match: i + 1, seconds: run.ticks / 120, score: run.end?.score ?? q.score, how: run.end ? run.end.quit ? "quit" : "ended" : "cut off", why: run.end?.why || q.why, again: !!next && next.game === game && next.t - (run.end?.t ?? 0) < 30e3, q, smooth: run.frames.length ? smooth(run) : null }; people.get(who).push(it); runs.push(it); }
+  const people = new Map(), runs = []; for (const v of all) for (const [i, run] of v.runs.entries()) if (run.game === game && !run.version) { const who = v.phone ?? "unknown phone", next = v.runs[i + 1]; if (!people.has(who)) people.set(who, []); const q = await study(run, { deep }).catch(() => null); if (!q) continue; const it = { who, visit: v.visit, match: i + 1, seconds: run.ticks / 120, score: run.end?.score ?? q.score, how: run.end ? run.end.quit ? "quit" : "ended" : "cut off", why: run.end?.why || q.why, again: !!next && next.game === game && next.t - (run.end?.t ?? 0) < 30e3, q, smooth: run.frames.length ? smooth(run) : null }; people.get(who).push(it); runs.push(it); }
   const middle = list => { const l = list.filter(v => v != null).sort((a, b) => a - b); return l.length ? Math.round(l[l.length >> 1] * 10) / 10 : null; }, tally = list => Object.entries(list.reduce((o, k) => ({ ...o, [k]: (o[k] ?? 0) + 1 }), {})).sort((a, b) => b[1] - a[1]), ended = runs.filter(r => r.how === "ended"), first = [...people.values()].map(l => l[0]);
   return { game, people: [...people.keys()].filter(w => w !== "unknown phone").length, unknown: people.has("unknown phone"), runs: runs.length, ended: ended.length, quit: runs.filter(r => r.how !== "ended").length, minutes: Math.round(runs.reduce((a, r) => a + r.seconds, 0) / 6) / 10, again: ended.filter(r => r.again).length, score: { middle: middle(runs.map(r => r.score)), best: Math.max(0, ...runs.map(r => r.score ?? 0)) }, lasts: middle(ended.map(r => r.seconds)), quitAt: middle(runs.filter(r => r.how !== "ended").map(r => r.seconds)), firstTouch: middle(first.map(r => r.q.touched)), firstPoints: middle(first.map(r => r.q.scored)), ends: tally(ended.map(r => r.why)), losses: tally(runs.flatMap(r => (r.q.losses ?? []).map(l => l.by))), chose: tally(runs.flatMap(r => (r.q.choices ?? []).map(c => c.chose))), rough: runs.filter(r => r.smooth && (r.smooth.stalls.length || r.smooth.slow > r.smooth.frames * .02)).length, unread: runs.filter(r => r.q.sure === "lost").length, each: runs.map(({ q, smooth: _, ...r }) => ({ ...r, touched: q.touched, scored: q.scored })) };
 }
