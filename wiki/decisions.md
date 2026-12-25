@@ -187,3 +187,11 @@ Work on the graphics cards used to wait until nobody was listening. It does not 
 Left out: a list of several holders, because two jobs would want the same cards; a stop that throws a song away, because the gateway may go on with it; and any notice across the page.
 
 > "no there is a library get a perfectly designed feature for maintenance that uses the library and whatever it can" — Tim, 2026-12-24
+
+## 25. The new sea notes how fast its pictures appear
+
+Decided 2026-12-25 · Stands
+
+A phone that stutters should not need its owner to describe it. While the new sea is open (`?sea=new`), the page sends how long its pictures took, how large they were, the size of the screen and the name of the graphics chip. It goes where [visits to the phone games](#23-every-visit-to-the-phone-games-is-recorded-without-names) go, under a new random number for every visit, so two visits cannot be joined. It sends no name, no song and nothing anybody typed. The page says so under "Looking around", and one tap there stops it on that device.
+
+Left out: a number that stays with the device, which the games keep, because pace needs no history; and pictures of the screen.

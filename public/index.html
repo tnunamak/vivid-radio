@@ -90,6 +90,14 @@ p,h1,h2,h3 { margin:0 }
   position:fixed;z-index:0;left:0;top:calc(-1 * var(--lift));width:100%;height:100%;
   touch-action:none;user-select:none;-webkit-user-select:none;
 }
+/* Only moved and faded, never redrawn: the browser keeps that smooth while the page itself is busy building the sea */
+#seaDawn { position:fixed;inset:0;overflow:hidden;pointer-events:none;background:#0b0418;transition:opacity 1.4s }
+#seaDawn i { position:absolute;left:50%;top:56%;width:150vmax;height:150vmax;margin:-75vmax;border-radius:50%;will-change:transform,opacity;animation:seaBreath 7s ease-in-out infinite alternate }
+#seaDawn i:nth-child(1) { background:radial-gradient(closest-side,rgba(126,20,120,.75),rgba(70,12,96,.4) 45%,transparent) }
+#seaDawn i:nth-child(2) { background:radial-gradient(closest-side,rgba(74,40,190,.5),transparent 70%);margin-left:-100vmax;margin-top:-105vmax;animation-duration:9s;animation-delay:-4s }
+#seaDawn i:nth-child(3) { background:radial-gradient(closest-side,rgba(255,150,190,.55),rgba(230,60,150,.22) 40%,transparent);width:44vmax;height:44vmax;margin:-22vmax;animation-duration:3.6s }
+@keyframes seaBreath { from { transform:translate3d(-2%,2%,0) scale(.86);opacity:.55 } to { transform:translate3d(2%,-2%,0) scale(1.08);opacity:1 } }
+@media (prefers-reduced-motion:reduce) { #seaDawn i { animation:none } }
 body:is(.inGame,.immersive,.steering) { --lift:0px }
 .shell,.welcome { position:fixed;inset:0;pointer-events:none }
 .shell::before,.welcome::before {
@@ -292,6 +300,13 @@ body:has(.reading-pane:not([hidden])) #jamToast { top:var(--mast)!important }
 </head>
 <body>
 <canvas id="sea" aria-hidden="true"></canvas>
+<script>
+/* ?sea=new: the light it opens in is there at once, and its files are asked for before the page is ready for them */
+if (new URLSearchParams(location.search).get("sea") === "new") {
+  const dawn = document.createElement("div"); dawn.id = "seaDawn"; dawn.setAttribute("aria-hidden", "true"); dawn.append(document.createElement("i"), document.createElement("i"), document.createElement("i"));
+  document.body.append(dawn); document.head.append(Object.assign(document.createElement("script"), {src: "/sea/early.js", async: true}));
+}
+</script>
 <canvas id="abyss" aria-hidden="true"></canvas>
 <svg class="symbols" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <!-- Lettering set in Yrsa Medium and Medium Italic by Giedryś and Březina (SIL OFL). -->
@@ -1254,7 +1269,7 @@ function updateLyrics() {
   // the playhead once, on the first playing frame, and only if it starts late
   if (!joinProbe && mode === "live" && !audio.paused) {
     joinProbe = true;
-    if (audio.currentTime > 20 && !LS.get("followHint",false)) {
+    if (audio.currentTime > 20 && !window.__sea && !LS.get("followHint",false)) { // the new sea has its own hint
       LS.set("followHint",true);
       joinedToast = true;
       jamToast("Tap a jellyfish to follow · Hold to fly");
@@ -3356,7 +3371,7 @@ async function startWorld(host) {
   // ?sea=new opens the new sea. If it cannot start, or loses the graphics card, the usual world takes its place.
   if (new URLSearchParams(location.search).get("sea") === "new") {
     try { rig = await (await import("/sea/live.js")).mountSea(player, host, async () => { rig = await mountWorld(player, host); }); }
-    catch (error) { console.warn("[jam] the new sea could not open", error); }
+    catch (error) { document.getElementById("seaDawn")?.remove(); console.warn("[jam] the new sea could not open", error); }
   }
   rig ??= await mountWorld(player, host);
   // A shared sea opens on the game.

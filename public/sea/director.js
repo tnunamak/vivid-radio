@@ -266,7 +266,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
   const heart = water.heart = {pulse: 0, power: 0, count: 0}; water.heartGLSL = heartGLSL
   // One subject at a time. focus = lead | world | wonder | meet, x y z radius = where it is, crowd = how much else may be about:
   // about .15 while we look at one thing, 1 only at the height of a peak. Eased here over several seconds.
-  const stage = water.stage = {focus: "lead", id: -1, x: 0, y: 0, z: 0, radius: 1, crowd: .2, wonder: -1}, casts = casting(() => water.opening ?? 0), volume = loudness(), stirs = [], heading = V(0, 0, 1); let breathing = -1; water.cast = casts.cast; let asked = 4e11, askAge = 0, alone = true
+  const stage = water.stage = {focus: "lead", id: -1, x: 0, y: 0, z: 0, radius: 1, crowd: .2, wonder: -1}, casts = casting(() => water.opening ?? 0), volume = loudness(), stirs = [], heading = V(0, 0, 1), wentTo = V(0, 0, 1), going = V(), toward = V(); const gaze = new THREE.Quaternion(), slip = new THREE.Quaternion(), pan = V(); let seized = 0; let breathing = -1; water.cast = casts.cast; let asked = 4e11, askAge = 0, alone = true
   const meet = water.meet = {k: 0, a: -1, b: -1, x: 0, y: 0, z: 0}
 
   // Solid things. Without garden there is only open water.
@@ -524,7 +524,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
   const goal0 = V(); // where the lead was before any flight was chosen
   // The first opening in the order of choice that this place has room for.
   function staged(wonders, m, from) { goal0.copy(from)
-    for (const o of ranked) { const w = wonders.find(w => familyOf(w) === o.wonder); if (!w) continue
+    for (const o of globalThis.FORCE_OPENING ?? ranked) { const w = wonders.find(w => familyOf(w) === o.wonder); if (!w) continue
       for (const f of flights(number, water.cues ?? [], o.move, shown0, water.heard ?? m).slice(0, 8)) { const a = rehearse(f, w); if (a?.good) { a.at = w; a.wonder = o.wonder; return a } } }
     return null
   }
@@ -868,7 +868,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
         if (clear(x, y, z) < 1.5) { free = Math.max(mix(3.6, 5.8, tall), far - 1.2); break }
       }
       if (fresh0) room.x = space.x = free / d
-      space.step(free / d, free / d < space.x ? 2.6 : .8, dt); room.step(space.x, 1.8, dt); { const x = Math.min(1, room.x), f = Math.min(.9, mix(2.8, 4.6, apart) / d), k = Math.min(1, .5 * (x + f + Math.sqrt((x - f) ** 2 + .003))); d *= k; flat *= k } // a soft floor: it never stops dead
+      space.step(free / d, free / d < space.x ? 2.6 : .8, dt); room.step(space.x, 1.8, dt); { const x = Math.min(1, room.x), f = Math.min(.9, mix(3.6, 5.2, apart) / d), k = Math.min(1, .5 * (x + f + Math.sqrt((x - f) ** 2 + .003))); d *= k; flat *= k } // a soft floor: it never stops dead
       c.set(q.x + sx * flat, q.y + Math.sin(el) * d, q.z + cz * flat)
       // Move aside, in good time, from anything solid that would touch the lens now or soon, or stand between it and the lead.
       want.set(0, 0, 0); let weight = .4; const berth = (act ? 1.7 : 2.4) + 2.2 * clamp(meetSpeed * 9) // wider while worlds are on the move
@@ -881,12 +881,20 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       if (fresh0) shove.p.copy(want)
       shove.v.addScaledVector(tmp.subVectors(want, shove.p), 1.4 * dt).multiplyScalar(1 - 2.37 * dt); shove.p.addScaledVector(shove.v, dt); c.add(shove.p)
       // Wedged in a narrow place, a push from the side would whirl the lens round the lead. It goes round no faster than about 20 degrees a second.
-      { const l = side.subVectors(c, q).length(); side.divideScalar(Math.max(l, .01)); const a = heading.angleTo(side); if (fresh0 || taken()) heading.copy(side); else { heading.lerp(side, Math.min(1, (.3 + .8 * Math.max(0, a - .5)) * dt / Math.max(a, 1e-5))).normalize(); c.copy(q).addScaledVector(heading, l) } }
+      { const l = side.subVectors(c, q).length(); side.divideScalar(Math.max(l, .01)); 
+        if (fresh0) { heading.copy(side); wentTo.copy(side); going.set(0, 0, 0); seized = 0 }
+        else { // It goes with the wished line and closes the gap between them, and the limit bends that speed instead of cutting it: a lens towed at one speed that stops as it arrives is felt as a jerk.
+          seized += ((taken() ? 1 : 0) - seized) * dt * 1.5
+          const a = heading.angleTo(side), most = .3 + .8 * Math.max(0, a - .5) + seized * .5, bent = v => { const x = v.length() / most; return v.divideScalar((1 + x ** 4) ** .25) }
+          going.addScaledVector(bent(toward.subVectors(side, wentTo).divideScalar(dt)).sub(going), Math.min(1, dt * 8)); wentTo.copy(side)
+          toward.copy(side).addScaledVector(heading, -side.dot(heading)); toward.multiplyScalar(a > 1e-6 ? 2.2 * a / Math.max(toward.length(), 1e-6) : 0).add(going)
+          heading.addScaledVector(bent(toward), dt).normalize(); c.copy(q).addScaledVector(heading, l)
+        } }
       // While a song opens, and in the white room, the lead may come at the lens faster than the lens can go: it is never let nearer than where the whole bell fits the picture, and at no time into the bell.
       const held0 = act || guest.on && guest.met; apart += ((held0 ? 1 : 0) - apart) * dt * (held0 ? 1.5 : .12)
-      { side.subVectors(c, P); const l = side.length(), least = mix(mix(2.4, 3.3, apart), 5, tall * apart); c.copy(P).addScaledVector(side, .5 * (l + least + Math.sqrt((l - least) ** 2 + .2)) / Math.max(l, .01)) }
+      { side.subVectors(c, P); const l = side.length(), least = mix(mix(3.3, 4.2, apart), 5.8, tall * apart); c.copy(P).addScaledVector(side, .5 * (l + least + Math.sqrt((l - least) ** 2 + .2)) / Math.max(l, .01)) }
       // and never through it. Real worlds are craggy, so which way is out can flip from one step to the next: the push follows softly.
-      const near = 1.5 - clear(c.x + guard.p.x * .5, c.y + guard.p.y * .5, c.z + guard.p.z * .5); want.set(0, 0, 0); if (near > -2) { slope(c.x, c.y, c.z, out); want.copy(out).multiplyScalar(.7 * (near + Math.sqrt(near * near + .5)) - .7 * (-2 + Math.sqrt(4.5))) }
+      const near = 2.2 - clear(c.x + guard.p.x * .5, c.y + guard.p.y * .5, c.z + guard.p.z * .5); want.set(0, 0, 0); if (near > -2) { slope(c.x, c.y, c.z, out); want.copy(out).multiplyScalar(.7 * (near + Math.sqrt(near * near + .5)) - .7 * (-2 + Math.sqrt(4.5))) }
       if (fresh0) guard.p.copy(want)
       guard.v.addScaledVector(tmp.subVectors(want, guard.p).clampLength(0, .55 + 1.4 * clamp(near - 1, 0, 1.2)), 12 * dt).multiplyScalar(1 - 6.9 * dt); guard.p.addScaledVector(guard.v, dt); c.add(guard.p)
 
@@ -905,6 +913,15 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       // It leans into a turn a little, as a swimmer does, and only when it looks along the way. The horizon is never far from level.
       bank.step(reduced ? 0 : clamp(psi.v * .5 * Math.cos(A - psi.x), -.1, .1), .7, dt)
       camera.rotation.set(pitch, yaw, bank.x, "YXZ")
+      // An operator with weight: a steady pan is followed exactly, a dart across the picture only by half. The animal may slide in the frame, and the
+      // further it slides the quicker the lens comes after it.
+      if (fresh0) { gaze.copy(camera.quaternion); pan.set(0, 0, 0) }
+      else {
+        slip.copy(gaze).invert().premultiply(camera.quaternion); if (slip.w < 0) slip.set(-slip.x, -slip.y, -slip.z, -slip.w)
+        const half = Math.hypot(slip.x, slip.y, slip.z), e = 2 * Math.atan2(half, slip.w), w = 2 + 14 * Math.max(0, e - .1); toward.set(slip.x, slip.y, slip.z).multiplyScalar(half > 1e-9 ? e / half : 0)
+        pan.addScaledVector(toward, 4 * dt); toward.multiplyScalar(2 * w).add(pan); const a = toward.length() * dt; if (a > 1e-9) gaze.premultiply(slip.setFromAxisAngle(toward.normalize(), a)).normalize()
+        camera.quaternion.copy(gaze)
+      }
       own.p.copy(P); own.v.copy(lead.velocity); own.f.copy(lead.forward); own.c.copy(camera.position); own.q.copy(camera.quaternion); own.kept = true
     },
     dispose() {},

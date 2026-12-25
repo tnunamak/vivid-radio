@@ -95,9 +95,11 @@ export function create(ctx) {
     leadAt.copy(lead.position); speck.copy(lead.position).add(hold); dive.x = speck.x; dive.y = speck.y; dive.z = speck.z
     if (Z < .5) {
       // The eye swings round to look past the speck at the bell, whose wall then fills the picture behind it.
-      const k = dive.k = given ? Math.max(0, dive.k - dt * 1.4) : smooth(0, 1.3, dive.age); dir.copy(from).lerp(tmp.copy(hold).normalize(), .85 * smooth(.1, 2.6, dive.age)).normalize()
+      const k = dive.k = given ? Math.max(0, dive.k - dt * 1.4) : smooth(0, 1.9, dive.age); dir.copy(from).lerp(tmp.copy(hold).normalize(), .85 * smooth(0, 3.1, dive.age)).normalize()
       pos.copy(speck).addScaledVector(dir, SPECK * STAND / Math.exp(Z)); look.copy(camera.quaternion)
-      camera.position.lerp(pos, k); aim(camera.position, speck, turn); camera.quaternion.copy(look).slerp(turn, given ? k : smooth(0, 1.7, dive.age)); camera.updateMatrixWorld(); set.copy(camera.quaternion)
+      // Round the speck and towards it are two movements. In a straight line nearly all of the turning would fall into the last tenth of the way, as a jerk.
+      { const own = tmp.subVectors(camera.position, speck), d = own.length(), to = pos.distanceTo(speck); own.divideScalar(d).lerp(dir, k).normalize(); camera.position.copy(speck).addScaledVector(own, Math.exp(mix(Math.log(d), Math.log(to), k))) }
+      aim(camera.position, speck, turn); camera.quaternion.copy(look).slerp(turn, given ? k : smooth(0, 2.3, dive.age)); camera.updateMatrixWorld(); set.copy(camera.quaternion)
       return
     }
     if (dive.stage === "fall") { // nobody can see the world now
