@@ -200,7 +200,7 @@ Left out: a number that stays with the device, which the games keep, because pac
 
 Decided 2026-12-25 · Stands
 
-On trial at `/?sea=play`. The sea should lead into the games, and some play should happen in the sea itself. An opening shows the real page of the games behind the real sea, so going in changes nothing on the screen but how much of it the game fills. The opening comes to the listener. When it waited where the sea had room, it stood 80 metres away and was in the picture about a tenth of the time.
+On trial at `/?sea=play`. The sea should lead into the games, and some play should happen in the sea itself. An opening shows the real page of the games behind the real sea, so going in changes nothing on the screen but how much of it the game fills. The opening comes to the listener. When it waited where the sea had room, it stood 80 metres away and was in the picture about a tenth of the time. Play in the sea has no score to read: whoever meets the song's lights draws them along on a string, and the string bursts when the song lets go. It is seen from behind, because the sea's own lens films from the side, where nine lights in ten were out of the picture.
 
 Left out: games drawn again as part of the sea, because each would then exist twice and be worse there; a cut or a fade to a page of games, because the way in is the point; and games that start for whoever only watches.
 
