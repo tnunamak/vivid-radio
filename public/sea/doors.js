@@ -5,8 +5,7 @@
 // door.js carries the lens through. This file keeps the page behind the hole, the words beside it, and who has the touches.
 import * as THREE from "/vendor/three-160.module.js"
 import * as door from "./door.js"
-import * as pearls from "./pearls.js"
-export const parts = {door, pearls}
+export const parts = {door} // pearls.js waits: the sea looks at the lead from the side, so nobody sees the lights that lie ahead of it
 
 export const SHELF = ["sun", "bowl", "swallow", "moon", "drum", "splash", "root", "honey", "after", "cake", "pleat", "lead"] // the two with depth first
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
@@ -37,9 +36,9 @@ export function createDoors({reduced, wake, setImmersive, visible = () => true, 
   style.textContent = `#doorGame{position:fixed;z-index:0;left:0;top:calc(-1 * var(--lift));width:100%;height:100%;border:0;pointer-events:none;visibility:hidden;transform-origin:50% 50%}
 body.atDoor{--lift:0px}#abyss,#doorGame{transition:top .9s cubic-bezier(.4,0,.2,1)}
 body.atDoor :is(.shell,.welcome,#rising){visibility:hidden}
-#doorSign{position:fixed;z-index:1;left:0;top:0;min-height:48px;padding:0 20px;border-radius:60px;border:0;background:#06111bb8;color:var(--paper);font:650 16px/1.2 var(--font);white-space:nowrap;opacity:0;visibility:hidden;transition:opacity .5s,visibility .5s;cursor:pointer;backdrop-filter:blur(10px)}
-#doorSign.on{opacity:1;visibility:visible}#abyss.gone{visibility:hidden}#abyss.fades{opacity:0;transition:opacity .35s}`
-  frame.id = "doorGame"; frame.title = "A game"; frame.tabIndex = -1; frame.setAttribute("aria-hidden", "true"); sign.id = "doorSign"; sign.type = "button"; document.head.append(style); document.body.append(sign)
+#doorSign{position:fixed;z-index:1;left:0;top:0;min-height:48px;padding:8px 20px;border-radius:28px;border:0;background:#06111bb8;color:var(--paper);font:650 16px/1.2 var(--font);white-space:nowrap;opacity:0;visibility:hidden;transition:opacity .5s,visibility .5s;cursor:pointer;backdrop-filter:blur(10px)}
+#doorSign small{display:block;font:500 13px/1.3 var(--font);opacity:.85;margin-top:2px}#doorSign.on{opacity:1;visibility:visible}#abyss.gone{visibility:hidden}#abyss.fades{opacity:0;transition:opacity .35s}`
+  frame.id = "doorGame"; frame.title = "A game"; frame.tabIndex = -1; frame.setAttribute("aria-hidden", "true"); sign.id = "doorSign"; sign.type = "button"; const title = document.createElement("span"), told = document.createElement("small"); sign.append(title, told); document.head.append(style); document.body.append(sign)
   let world = null, canvas = null, inside = false, count = 0, game = "", loading = false, left = 0, hole = null, sized = [0, 0]
   const lab = () => { try { const it = frame.contentWindow?.lab; return it?.desk ? it : null } catch { return null } }
   const show = () => { // the next game, as soon as there is a door to see it through
@@ -47,14 +46,18 @@ body.atDoor :is(.shell,.welcome,#rising){visibility:hidden}
     if (!loading) { loading = true; frame.src = "/play/?inside#" + game }
   }
   const name = () => { const it = lab(); return it?.desk.game?.id === game ? it.desk.game.name : "" }
+  // Said on the first sign, before anybody plays. Afterwards it stands on the game's own pause sheet, with the way to turn it off.
+  const KEY = "jj-sea-door", been = () => { try { return page.localStorage.getItem(KEY) === "1" } catch { return false } }
   function arrive() { // from here on the game has the glass
+    try { page.localStorage.setItem(KEY, "1") } catch { /* then it is said again */ }
+    if (page.history.state?.door !== 1) page.history.pushState({door: 1}, "") // the phone's own Back leads to the sea, and the radio plays on
     inside = true; frame.style.pointerEvents = "auto"; frame.style.transform = ""; frame.removeAttribute("aria-hidden"); sign.classList.remove("on")
     const it = lab(); if (!it) return leave(); it.out = leave; it.enter(); frame.focus({preventScroll: true})
   }
   function rest() { doors.inside = true; canvas.classList.add("gone") }
   function leave() {
     if (!inside) return
-    inside = false; doors.inside = false; frame.style.pointerEvents = "none"; frame.setAttribute("aria-hidden", "true"); frame.blur(); canvas.classList.remove("gone", "fades")
+    inside = false; if (page.history.state?.door === 1) page.history.back(); doors.inside = false; frame.style.pointerEvents = "none"; frame.setAttribute("aria-hidden", "true"); frame.blur(); canvas.classList.remove("gone", "fades")
     const it = lab(); if (it?.desk.screen === "play") it.go("pause"); it?.rest(true)
     if (reduced.matches || !world?.water.door?.leave()) home()
     wake()
@@ -67,14 +70,19 @@ body.atDoor :is(.shell,.welcome,#rising){visibility:hidden}
     world.water.door.enter(); return true
   }
   sign.onclick = enter
+  const back = () => { if (inside) leave() }; page.addEventListener("popstate", back)
+  // The game's page began again under somebody who is in it ("Try again" after a weak signal): let them in once more.
+  frame.addEventListener("load", async () => { if (!inside) return; for (let i = 0; i < 100 && inside && !lab(); i++) await new Promise(done => setTimeout(done, 100)); const it = lab(); if (inside && it) { it.out = leave; it.enter() } })
   const doors = {
     inside: false, // the sea may rest
+    /** A sea was built: the first one, or again for a turned phone or a new song. Whoever is in a game stays in it, and the new sea waits behind. */
+    built(now, on) { world = now; canvas = on; left = 0; if (frame.parentNode !== canvas.parentNode || frame.nextSibling !== canvas) canvas.before(frame); if (inside) rest(); else home() },
     /** After every picture of the sea. */
     picture(now, on) {
-      if (now !== world) { world = now; canvas = on; if (frame.parentNode !== canvas.parentNode || frame.nextSibling !== canvas) canvas.before(frame); if (inside) { rest(); return } home() }
+      if (now !== world) { doors.built(now, on); if (inside) return }
       const {portal, door: way} = world.water; if (!portal || !way) return
       const gate = portal.gate, there = portal.state !== "away" && portal.door && gate, wide = page.innerWidth, high = page.innerHeight
-      way.offer = visible()
+      way.offer = visible(); way.able = !game || !!lab()?.able
       if (way.stage === "in") { if (!inside) arrive(); else if (way.age > .9) rest(); return }
       if (!there) { if (game && !way.stage) { game = ""; lab()?.rest(true); frame.style.visibility = "hidden"; sign.classList.remove("on") } if (!way.stage && document.body.classList.contains("atDoor")) home(); return }
       if (!game) show()
@@ -87,12 +95,12 @@ body.atDoor :is(.shell,.welcome,#rising){visibility:hidden}
       const near = hole && hole.r > Math.min(wide, high) * .07; if (it && it.rests === !!(near || going)) it.rest(!(near || going)) // a far one is a still picture
       const lay = layBehind(hole, wide, high); frame.style.transform = lay.s === 1 && !lay.x && !lay.y ? "" : `translate(${lay.x.toFixed(1)}px,${lay.y.toFixed(1)}px) scale(${lay.s.toFixed(4)})`
       const label = seen && near && way.ready && it?.able && name(), says = label ? "Play " + label : ""
-      if (says) { if (sign.textContent !== says) { sign.textContent = says; sized = [sign.offsetWidth, sign.offsetHeight] } const [w, h] = sized; sign.style.transform = `translate(${clamp(hole.x - w / 2, 12, wide - w - 12).toFixed(1)}px,${clamp(hole.y + hole.r * 1.05 + 10, 84, high * .74 - h).toFixed(1)}px)` }
+      if (says) { if (title.textContent !== says) { title.textContent = says; told.textContent = been() ? "" : "Plays are recorded without names"; sized = [sign.offsetWidth, sign.offsetHeight] } const [w, h] = sized; sign.style.transform = `translate(${clamp(hole.x - w / 2, 12, wide - w - 12).toFixed(1)}px,${clamp(hole.y + hole.r * 1.05 + 10, 84, high * .74 - h).toFixed(1)}px)` }
       sign.classList.toggle("on", !!says)
     },
     /** A tap on the opening itself is the plainest way in. */
     tap(e) { return !!hole && Math.hypot(e.clientX - hole.x, e.clientY - hole.y) < Math.max(hole.r * 1.1, 44) && enter() },
-    dispose() { frame.remove(); sign.remove(); style.remove(); document.body.classList.remove("atDoor") },
+    dispose() { page.removeEventListener("popstate", back); if (inside && page.history.state?.door === 1) page.history.back(); inside = false; frame.remove(); sign.remove(); style.remove(); document.body.classList.remove("atDoor") },
   }
   return doors
 }

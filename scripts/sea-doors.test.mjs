@@ -7,7 +7,7 @@ import {pathToFileURL} from "node:url"
 const three = pathToFileURL(createRequire(import.meta.url).resolve("three").replace("three.cjs", "three.module.js")).href, code = name => readFileSync("public/sea/" + name, "utf8").replaceAll("/vendor/three-160.module.js", three)
 const load = text => import("data:text/javascript," + encodeURIComponent(text))
 const THREE = await import(three), part = await load(code("door.js")), {createGate} = await load(code("portal-gate.js"))
-const page = await load(code("doors.js").replace(/^import \* as door.*$/m, "const door = null").replace(/^import \* as pearls.*$/m, "const pearls = null"))
+const page = await load(code("doors.js").replace(/^import \* as door.*$/m, "const door = null"))
 
 // The opening as portal.js keeps it, without its drawing: who went through is decided the same way.
 function sea({at = 40, off = 12} = {}) {

@@ -12,7 +12,7 @@ import { loadPairs } from "./versions/pairs.mjs";
 
 // Played inside the sea (public/sea/doors.js): the page lies behind the picture, shows its game being played, and starts when somebody comes through.
 const inside = parent !== self && new URLSearchParams(location.search).has("inside"); let rest = false;
-if (inside) document.documentElement.classList.add("inside", "peek");
+if (inside) { document.documentElement.classList.add("inside", "peek"); document.getElementById("stage").append(Object.assign(document.createElement("button"), { id: "ashore", className: "home" })); } // the title has no way out of its own
 const $ = q => document.querySelector(q), all = q => document.querySelectorAll(q);
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, flat = createSound(), room = createRoom(), sound = { on(v) { flat.on(v); room.on(v); }, ready: () => (spoke = voice()).ready(), band: (...a) => voice().band(...a), heard: () => spoke.heard() };
 const voice = () => desk.game?.space ? room : flat; let spoke = flat; // The last one to sound: a match is still being written down when its game is gone.
@@ -58,7 +58,7 @@ const record = async () => (await Promise.race([recording, new Promise(done => s
   // A closed page still sends what was asked with keepalive. Some phones only have the beacon.
   post: (text, late, signal) => { const to = "api/trace" + (late ? "?late" : ""); try { return fetch(to, { method: "POST", headers: { "content-type": "application/json" }, body: text, keepalive: text.length < 6e4, signal }).then(r => r.status); } catch { return navigator.sendBeacon?.(to, new Blob([text], { type: "application/json" })) ? 204 : 0; } },
 })).catch(() => null));
-let recorder = inside ? null : await record(); // A game that is only seen through a door is not a visit.
+let recorder = inside ? null : await record(), parked = null; // A game that is only seen through a door is not a visit.
 const plain = lens ? null : field.getContext("2d", { alpha: false });
 let scale = 1, left = 0, above = 0, sharp = Math.min(2, devicePixelRatio || 1), demo = null, shown = {}, last = 0, slow = 0, began = 0, thumb = null, ended = 0, asked = 0, rung = null, drawn = 0, spent = 0, jolts = 0;
 
@@ -114,6 +114,7 @@ function show() {
     $(".sides").hidden = !left; $("#choose [data-side=neither]").hidden = !ready;
     for (const b of all(".sides button")) { const done = played.includes(b.dataset.side); b.className = ready || !done ? "on" : ""; b.querySelector("span").textContent = ready ? "" : done ? "Played" : "Tap to play"; }
   }
+  if (inside) $("#ashore").hidden = screen !== "title";
   if (screen === "title") { size(); $("#title strong").textContent = mine.name; $("#title .how").textContent = mine.how; $("#title small").textContent = mine.best ? "Your best is " + mine.best : ""; }
   for (const q of ["#over .feel", "#over .next", "#over .best"]) $(q).hidden = !!desk.turn; $("#over .onward").hidden = $("#pause .enough").hidden = !desk.turn;
   if (screen === "title" && unable(game)) $("#title small").textContent = "This one is drawn in 3D, and this browser cannot do that. Try it in Chrome or Safari, or play another game."; $("#title em").hidden = unable(game);
@@ -192,8 +193,8 @@ const wanted = location.hash.slice(1); if (wanted === "choose" || games.some(q =
 globalThis.lab = { desk, go, get recorder() { return recorder; },
   // For the sea: hold the picture still, show another game, let somebody in, and what to do when they want out.
   rest(on) { rest = on; }, get rests() { return rest; }, get able() { return !unable(desk.game); }, out: null,
-  peek(game) { document.documentElement.classList.add("peek"); go("open", { game }); },
-  async enter() { rest = false; recorder ??= await record(); document.documentElement.classList.remove("peek"); if (desk.screen !== "title") return; go("open", { game: desk.game.id }); if (ready(desk.game)) $("#title").onclick(); },
+  peek(game) { parked = recorder ?? parked; recorder?.flush(); recorder = null; document.documentElement.classList.add("peek"); go("open", { game }); },
+  async enter() { rest = false; recorder ??= parked ?? await record(); document.documentElement.classList.remove("peek"); if (desk.screen !== "title") return; go("open", { game: desk.game.id }); if (ready(desk.game)) $("#title").onclick(); },
 };
 if (inside) { for (const b of all(".home")) b.textContent = "Back to the sea"; $("#pause").append(Object.assign(document.createElement("p"), { id: "told", className: "tip" })); $("#told").innerHTML = "Plays are recorded without names, to make the games better. <button></button>";
   const said = () => { $("#told button").textContent = (keep.get("quiet") === true) ? "Turn on" : "Turn off"; }; said(); $("#told button").onclick = () => { recorder?.turn(!recorder.on); said(); }; }

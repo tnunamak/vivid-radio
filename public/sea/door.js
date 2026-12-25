@@ -36,7 +36,7 @@ export function create({camera, water}) {
   function sees() { const out = water.portal.outside, far = gate().at.distanceTo(camera.position); if (out) for (let i = 2; i < far - 4; i += 2.5) { way.copy(camera.position).lerp(gate().at, i / far); if (out(way.x, way.y, way.z) < .5) return false } return true }
   let seat = null, stay = 0, blind = 0
   const door = water.door = {
-    stage: null, offer: true, get age() { return age },
+    stage: null, offer: true, able: true, get age() { return age },
     /** Can somebody go in now? Only from the front, and only when nothing else has the picture. */
     get ready() { return !door.stage && there() && gate().open > .5 && calm() && !water.portal.lead && !water.portal.cam && dir.subVectors(camera.position, gate().at).dot(gate().N) > 1 && sees() },
     enter() { if (!door.ready) return false; door.stage = "go"; age = 0; c0.copy(camera.position); q0.copy(camera.quaternion); l0.copy(was); return true },
@@ -63,7 +63,7 @@ export function create({camera, water}) {
       if (door.offer && !door.stage && (hall.state === "away" || !hall.door && !hall.lead && !hall.cam && gate()?.at.distanceTo(P) > 70) && since > REST && hall.mood === undefined && calm()) { hall.mood = "door"; hall.call(); asked = true }
       if (asked && hall.state === "open" && hall.door) { asked = false; if (hall.mood === "door") hall.mood = undefined }
       // Nobody falls into a game by accident: a door lets through whoever asked, or whoever steers.
-      const steers = (water.free ?? 0) > .3; hall.enter = !!door.stage || steers
+      const steers = (water.free ?? 0) > .3 && door.able; hall.enter = !!door.stage || steers
       if (!door.stage) {
         if (there() && steers && hall.lead && calm()) { door.stage = "go"; age = 0; c0.copy(camera.position); q0.copy(camera.quaternion); l0.copy(P) }
         else { was.copy(P); body.copy(P); return }
@@ -76,6 +76,7 @@ export function create({camera, water}) {
         curve(l0, axis(4, a), axis(-DEEP - 9, c), smooth(0, 1, Math.min(1, k * 1.3)), body)
         facing(eye, axis(-DEEP - 20, to), look); camera.quaternion.copy(q0).slerp(look, smooth(0, .55, k))
         if (k >= 1 && hall.cam && hall.lead) { door.stage = "in"; age = 0 }
+        else if (age > GO + 1.5) { door.stage = "home"; age = 0; l0.copy(body) } // the opening went away under them: back to the sea
       } else if (door.stage === "in") {
         axis(-DEEP, eye); body.addScaledVector(N, -6 * dt); facing(eye, axis(-DEEP - 20, to), look); camera.quaternion.copy(look)
       } else {

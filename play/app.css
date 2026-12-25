@@ -43,4 +43,5 @@ button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
 /* A phone on its side is wide and low: the sheet takes the width, so that nothing has to scroll. */
 @media (max-height:480px) and (orientation:landscape){#stage>.sheet{width:min(100%,640px);gap:5px;padding-block:8px}.sheet .big{font-size:40px}.sheet .why{font-size:17px;max-width:none}.sheet .best:empty{display:none}.sheet .again,.sheet .onward{font-size:19px;padding:11px 48px;margin:2px 0}.sheet .feel{max-width:420px;margin:0;gap:5px}.sheet .feel button{height:44px}.sheet .tip,#title .how{font-size:14px;max-width:none}.sheet nav{margin:0}#title strong{font-size:32px}#title em{padding:10px 40px;margin-top:4px}}
 /* Seen through a door in the sea: the game and nothing over it. */
-.peek :is(#title,#hud,#hint,#more){display:none!important}.inside #told button{min-height:44px;padding:0 6px;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+#ashore{position:absolute;z-index:4;left:16px;top:max(16px,env(safe-area-inset-top));min-height:48px;padding:0 20px;border-radius:24px;background:#0006;color:#fff;font-weight:650}
+.peek :is(#title,#hud,#hint,#more,#ashore){display:none!important}.inside #told button{min-height:44px;padding:0 6px;font-weight:700;text-decoration:underline;text-underline-offset:4px}

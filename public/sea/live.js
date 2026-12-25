@@ -188,7 +188,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
       if (made.renderer.getContext().isContextLost()) { made.dispose(); throw Error("The graphics card dropped the picture") }
       next.id = "abyss"; (last ?? old).replaceWith(next); last?.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext()
       next.addEventListener("webglcontextlost", event => { if (next !== canvas) return; event.preventDefault(); stop() })
-      world = made; canvas = next; shape = w / h; offset = at - made.frame.t; changed = !!rows && (key !== id || !planned); building = false; clock.reset(); remember(); opened(); wake()
+      world = made; canvas = next; doors?.built(made, next); shape = w / h; offset = at - made.frame.t; changed = !!rows && (key !== id || !planned); building = false; clock.reset(); remember(); opened(); wake()
       report.say("lead", {chip: String(chipOf(made.renderer.getContext())).slice(0, 120)})
     }
     // The first time, the lead swims as soon as it can, and the world grows round it. Later there is a whole picture to keep until the next.
