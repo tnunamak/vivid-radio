@@ -41,12 +41,12 @@ float wakeAt(vec3 p){
 }
 `
 const LIGHT = /* glsl */`
-vec3 seaLight(vec3 albedo,vec3 N,vec3 V,vec3 p,float thin,float ao){
-  vec3 c=seaLightPlain(albedo,N,V,p,thin,ao); float r=distance(p,uHeroPos),far=smoothstep(2.,7.,r)*uCarry; if(far<=0.)return c;
+Lit seaLit(vec3 N,vec3 V,vec3 p,float thin,float ao){
+  Lit c=seaLitPlain(N,V,p,thin,ao); float r=distance(p,uHeroPos),far=smoothstep(2.,7.,r)*uCarry; if(far<=0.)return c;
   float late=lateBy(r),graze=1.-min(abs(dot(N,V)),1.),edge=graze*graze*(.3+.7*graze); vec4 s=songAt(late); vec2 k=sparkAt(late);
-  c+=mix(uShallow,uSunColor,.55)*edge*k.x*smoothstep(.62,.92,placeOf(p*1.7,k.y))*.85*ao*far*(1.-.6*uPale);     // snare
-  c+=albedo*uSunColor*thin*s.y*smoothstep(.35,.8,placeOf(p,.3))*.30*far;                                        // singing, through petals
-  float x=(r-uShellR)/(4.+uShellR*.35); c+=mix(uShallow,uSunColor,.3)*edge*exp(-x*x)*uShell*.55*ao*far;   // the light that gathers
+  c.glow+=mix(uShallow,uSunColor,.55)*edge*k.x*smoothstep(.62,.92,placeOf(p*1.7,k.y))*.85*ao*far*(1.-.6*uPale);     // snare
+  c.sung+=thin*s.y*smoothstep(.35,.8,placeOf(p,.3))*.30*far;                                        // singing, through petals
+  float x=(r-uShellR)/(4.+uShellR*.35); c.glow+=mix(uShallow,uSunColor,.3)*edge*exp(-x*x)*uShell*.55*ao*far;   // the light that gathers
   return c;
 }
 `
@@ -76,12 +76,12 @@ void main(){
 export function create(ctx) {
   const {THREE, water} = ctx, u = water.uniforms, half = THREE.DataUtils.toHalfFloat, none = {step() {}, dispose() {}}
   // The anchors in water.js. If one has moved, do nothing at all rather than break the scene.
-  const wake = "float wakeAt(vec3 p){", light = "vec3 seaLight(vec3 albedo,vec3 N,vec3 V,vec3 p,float thin,float ao){"
-  if (!water.glsl.includes(wake) || !water.glsl.includes(light) || !u.uHeart) { console.warn("pulse: water.js has changed, the pulse is off"); return none }
+  const wake = "float wakeAt(vec3 p){", light = "Lit seaLit(vec3 N,vec3 V,vec3 p,float thin,float ao){", dyed = "vec3 seaDyed(Lit l,vec3 albedo){"
+  if (!water.glsl.includes(wake) || !water.glsl.includes(light) || !water.glsl.includes(dyed) || !u.uHeart) { console.warn("pulse: water.js has changed, the pulse is off"); return none }
   const data = new Uint16Array(LONG * 2 * 4), song = new THREE.DataTexture(data, LONG, 2, THREE.RGBAFormat, THREE.HalfFloatType)
   song.minFilter = song.magFilter = THREE.LinearFilter; song.wrapS = THREE.RepeatWrapping; song.generateMipmaps = false; song.needsUpdate = true
   Object.assign(u, {uSong: {value: song}, uSongHead: {value: 0}, uCarry: {value: 1}, uBuoy: {value: ctx.reduced ? 0 : 1}, uShellR: {value: 0}, uShell: {value: 0}})
-  water.glsl = water.glsl.replace(wake, WORDS + "float wakePlain(vec3 p){").replace(light, WAKE + light.replace("seaLight(", "seaLightPlain(")) + LIGHT + CARRY
+  water.glsl = water.glsl.replace(wake, WORDS + "float wakePlain(vec3 p){").replace(light, WAKE + light.replace("seaLit(", "seaLitPlain(")).replace(dyed, LIGHT + dyed) + CARRY
   if (water.heartGLSL) water.heartGLSL = water.heartGLSL.replace("float heart(float late){", `float heart(float late){late=max(late*${(25 / REACH).toFixed(3)}-${(FREE / REACH).toFixed(3)},0.);`) // others give distance / 25
 
   const past = new Float32Array(LONG * 8)

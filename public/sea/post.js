@@ -7,7 +7,7 @@ const VERT = "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1
 const SOFT = "vec3 soft(vec3 c){return c/(1.+3.5*max(c.r,max(c.g,c.b)));}"
 
 export function createPost(renderer, width, height, quality) {
-  const half = {type: THREE.HalfFloatType, depthBuffer: false}
+  const phone = quality.name === "phone", half = {type: THREE.HalfFloatType, depthBuffer: false}
   const scene = new THREE.WebGLRenderTarget(width, height, {type: THREE.HalfFloatType, samples: quality.samples})
   scene.depthTexture = new THREE.DepthTexture(width, height, THREE.UnsignedIntType)
   const toned = new THREE.WebGLRenderTarget(width, height, half)
@@ -90,6 +90,12 @@ void main(){vec3 wide=texture2D(glow,v).rgb,c=texture2D(a,v).rgb*texture2D(shade
  c=clamp(c,0.,1.); c=mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c));
  gl_FragColor=vec4(c,dot(c,vec3(.299,.587,.114)));}`,
   {a: {value: scene.texture}, depth: {value: scene.depthTexture}, uLens: lens, ...seen, glow: {value: null}, tight: {value: null}, layer: {value: null}, shade: {value: null}, ...grade})
+  if (phone) finish.fragmentShader = finish.fragmentShader.replace("void main(){vec3 wide", `vec3 shaftAt(vec2 v){
+ float z=uLens.x*uLens.y/(uLens.y-texture2D(depth,v).r*(uLens.y-uLens.x)); vec2 size=vec2(textureSize(layer,0)),at=v*size-.5,f=fract(at),base=(floor(at)+.5)/size;
+ vec3 sum=vec3(0.); float total=0.;
+ for(int x=0;x<2;x++) for(int y=0;y<2;y++){vec4 t=texture2D(layer,base+vec2(x,y)/size); float w=(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y)*(1./(abs(t.a-z)/(z*.04+.03)+1.)+1e-4); sum+=t.rgb*w; total+=w;}
+ return sum/total;}
+void main(){vec3 wide`).replace("soft(texture2D(layer,v).rgb)", "soft(shaftAt(v))")
   // Samples are averaged before the curve, so an edge between bright and dark is still a stair afterwards. This pass
   // smooths along such edges on the screen colours, then adds the dither.
   const clean = pass(`varying vec2 v; uniform sampler2D a,world; uniform vec2 px; uniform float uSeed,uHole;
@@ -134,7 +140,12 @@ void main(){vec4 m=texture2D(a,v); vec3 c=m.rgb;
     fit(use) { fitted.push(use); use(scene.width, scene.height) },
     resize(w, h) { scene.setSize(w, h); toned.setSize(w, h); mips.forEach((m, i) => { for (const t of [m.down, m.up]) t.setSize(Math.max(1, w >> i + 1), Math.max(1, h >> i + 1)) }); clean.uniforms.px.value.set(1 / w, 1 / h); for (const use of fitted) use(w, h) },
     passes: [down, up, finish], last: clean, // for sea.js, which has their shaders built early
-    scene, grade, set hole(on) { clean.uniforms.uHole.value = on ? 1 : 0 }, layer: null, shade: null, // shade: multipliers from light.js, where things touch
+    scene, grade, set hole(on) { clean.uniforms.uHole.value = on ? 1 : 0 }, layer: null, shade: null, contact: null, // shade: multipliers, or the little depth picture on phone
+    contactLift(glsl, uniforms) {
+      this.contact = {glsl, uniforms}; Object.assign(finish.uniforms, uniforms)
+      finish.fragmentShader = finish.fragmentShader.replace("void main(){vec3 wide", glsl + "\nvoid main(){vec3 wide").replace("texture2D(shade,v).rgb", "contactAt(v)")
+      finish.needsUpdate = true
+    },
     draw(frameNumber) {
       const layer = this.layer ?? black
       let src = scene
@@ -143,6 +154,7 @@ void main(){vec4 m=texture2D(a,v); vec3 c=m.rgb;
       for (let i = mips.length - 2; i >= 1; i--) src = rise(i, src, .68)         // the wide halo stops at a quarter size
       const tight = rise(0, mips[1].down, .5)                                     // the narrow one is its own pair of steps
       finish.uniforms.glow.value = src.texture; finish.uniforms.tight.value = tight.texture; finish.uniforms.layer.value = layer; finish.uniforms.shade.value = this.shade ?? clear
+      if (this.contact) this.contact.uniforms.uContactOn.value = this.shade ? 1 : 0
       run(finish, toned); clean.uniforms.uSeed.value = frameNumber % 64; run(clean, null)
     },
     dispose() { scene.dispose(); toned.dispose(); mips.forEach(m => { m.down.dispose(); m.up.dispose() }); for (const m of [down, up, finish, clean]) m.dispose(); quad.geometry.dispose(); black.dispose(); clear.dispose() },

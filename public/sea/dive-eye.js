@@ -38,11 +38,13 @@ void main(){
   }
   gl_FragColor=vec4(c,1.); gl_FragDepth=deep;
 }`})
+  if (post.contact) { Object.assign(mat.uniforms, post.contact.uniforms); mat.fragmentShader = mat.fragmentShader.replace("vec3 scene(vec2 p)", post.contact.glsl + "\nvec3 scene(vec2 p)").replace("texture2D(shade,s).rgb", "contactAt(s)") }
   const cam = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); quad.frustumCulled = false
   return {
     pass: mat,
     draw({x, y, wx, wy, depth, h0, h1, glow, picture, reach, ember}) {
       u.uAt.value.set(x, y); u.uWinAt.value.set(wx, wy); u.uDepth.value = depth; u.uH0.value = h0; u.uH1.value = h1; u.uGlow.value = glow; u.b.value = picture.texture; u.e.value = picture.depthTexture; u.uReach.value = reach; u.uEmber.value.copy(ember); u.layer.value = post.layer ?? black; u.shade.value = post.shade ?? white
+      if (post.contact) post.contact.uniforms.uContactOn.value = post.shade ? 1 : 0
       renderer.setRenderTarget(target); renderer.render(quad, cam)
       // back into the ordinary picture, where the glow and the curve will find it
       const gl = renderer.getContext(), of = t => renderer.properties.get(t).__webglFramebuffer

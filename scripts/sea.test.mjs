@@ -18,6 +18,17 @@ test("the new sea hears only its fixed list, and keeps no clock, chance or spect
   assert.deepEqual(strangers({"a.js": "x = frame.music.bass"}), ["a.js reads music.bass"])
   assert.deepEqual(clocks({"a.js": "seed = Math.random()"}), ["a.js"])
 })
+test("a phone lifts the shafts in its last picture, not in one more of full size", async () => {
+  const THREE = await import("three"), {createShafts} = await import("../public/sea/motes-shafts.js")
+  for (const phone of [true, false]) {
+    const camera = new THREE.PerspectiveCamera(50, 2, .05, 220), water = {glsl: "", uniforms: {uSwell: {value: 0}}}, drawn = []
+    let fit, target; const renderer = {setRenderTarget(t) { target = t }, render() { drawn.push(target.width) }}
+    const post = {scene: {depthTexture: null}, fit(use) { fit = use; use(128, 64) }}, shafts = createShafts({THREE, renderer, camera, water, post, quality: {name: phone ? "phone" : "strong", shaftSteps: 4}})
+    const draw = () => { drawn.length = 0; shafts.draw({life: .5, music: {}}); return drawn.slice() }
+    assert.deepEqual(draw(), phone ? [64, 64, 64] : [64, 64, 64, 128]); fit(64, 32); assert.deepEqual(draw(), phone ? [32, 32, 32] : [32, 32, 32, 64]); shafts.dispose(); assert.equal(post.layer, null)
+  }
+  assert.match(files["post.js"], /if \(phone\) finish\.fragmentShader = [^]*?soft\(shaftAt\(v\)\)/)
+})
 test("the new sea opens only when it is asked for, and the usual world is still behind it", () => {
   const page = readFileSync("public/index.html", "utf8")
   assert.match(page, /\["new", "play"\]\.includes\(new URLSearchParams\(location\.search\)\.get\("sea"\)\)\) \{\s*try \{ rig = await \(await import\("\/sea\/live\.js"\)\)/)
@@ -257,7 +268,7 @@ test("a page lets the helper raise its first worlds, and none shows before its s
 })
 test("the low notes lift the worlds, but not into the lens and not for whoever asked for less motion", async () => {
   const THREE = await import("three"), {create} = await alone("pulse.js")
-  const anchors = "float wakeAt(vec3 p){return 0.;}\nvec3 seaLight(vec3 albedo,vec3 N,vec3 V,vec3 p,float thin,float ao){return albedo;}\n"
+  const anchors = "float wakeAt(vec3 p){return 0.;}\nLit seaLit(vec3 N,vec3 V,vec3 p,float thin,float ao){return l;}\nvec3 seaDyed(Lit l,vec3 albedo){return albedo;}\n"
   const lift = reduced => { const water = {glsl: anchors, uniforms: {uHeart: {value: 0}}}; create({THREE, water, reduced}); return water }
   assert.equal(lift(false).uniforms.uBuoy.value, 1); assert.equal(lift(true).uniforms.uBuoy.value, 0)
   const line = lift(false).glsl.match(/up\*min\(r\*([.\d]+),([.\d]+)\)\*s\.x\*uBuoy\*lens/); assert.ok(line, "the lift follows the low notes and the distance to the lens")

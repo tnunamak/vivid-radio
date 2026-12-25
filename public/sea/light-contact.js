@@ -4,11 +4,11 @@
 const VERT = "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}"
 
 export function createContact({THREE, renderer, camera, water, post, quality, aside, early}, keys) {
-  const strong = quality.name === "strong", STEP = strong ? 2 : 3; let w = 1, h = 1
+  const strong = quality.name === "strong", phone = quality.name === "phone", STEP = strong ? 2 : 3; let w = 1, h = 1
   const target = () => new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, depthBuffer: false})
-  const half = target(), soft = target(), warm = strong ? target() : null, warm2 = strong ? target() : null, full = target()
+  const half = target(), soft = target(), warm = strong ? target() : null, warm2 = strong ? target() : null, full = phone ? null : target()
   const depth = {uDepth: {value: post.scene.depthTexture}, uLens: {value: new THREE.Vector4()}, uSize: {value: new THREE.Vector2()}}
-  post.fit((W, H) => { w = Math.floor(W / STEP); h = Math.floor(H / STEP); depth.uSize.value.set(W, H); full.setSize(W, H); for (const t of [half, soft, warm, warm2]) t?.setSize(w, h) })
+  post.fit((W, H) => { w = phone ? Math.max(1, Math.floor(W / STEP)) : Math.floor(W / STEP); h = phone ? Math.max(1, Math.floor(H / STEP)) : Math.floor(H / STEP); depth.uSize.value.set(W, H); full?.setSize(W, H); for (const t of [half, soft, warm, warm2]) t?.setSize(w, h) })
   const LIN = "uniform highp sampler2D uDepth; uniform vec4 uLens; uniform vec2 uSize; float zOf(ivec2 p){float z=texelFetch(uDepth,p,0).r; return uLens.z*uLens.w/(uLens.w-z*(uLens.w-uLens.z));}\n"
   const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false})
   // The third number of the half-size picture is how much of the hazy air along this line of sight stands in shade: a colossal
@@ -53,7 +53,16 @@ void main(){
   vec3 c=texture2D(uScene,v).rgb; float glow=smoothstep(1.1,3.,max(c.r,max(c.g,c.b))),k=(1.-sum/n)*uAmount*exp(-uHaze*z*.9)*(1.-glow);
   gl_FragColor=vec4(uRaw>.5?vec3(.6*sum/n)/max(c,1e-3):mix(vec3(1.),uTint,k)*mix(vec3(1.),vec3(.34,.36,.50)+uTint*.5,min(shut/n,1.)*uAir*(1.-glow))*mix(seaHour((uCam*vec4((v*2.-1.)*uLens.xy,-1.,0.)).xyz,z),vec3(1.),glow*.7)*(1.+min(near/n*uBounce*(1.-glow)/(dot(c,vec3(.33))+.12),vec3(.8))*exp(-uHaze*z*.6)*smoothstep(2.2,4.5,distance(uEye+(uCam*vec4((v*2.-1.)*uLens.xy*z,-z,0.)).xyz,uHeroPos))),1.);
 }`, {...depth, a: {value: half.texture}, uScene: {value: post.scene.texture}, uTint: {value: new THREE.Vector3()}, uHaze: water.uniforms.uHaze, uAmount: {value: 1}, uRaw: {value: 0}, uAir: own.uAir, uBounce: {value: 2}, uCam: own.uCam, uSun: water.uniforms.uSun, uHeroPos: water.uniforms.uHeroPos, uEye: {value: camera.position}, ...keys?.own, uWarm: {value: warm?.texture ?? null}})
-  aside?.(early, full, [look, blur, lift, gather, spread])
+  if (phone) post.contactLift((keys?.screen ?? "uniform vec3 uEye; vec3 seaHour(vec3 ray,float z){return vec3(1.);}\n") + /* glsl */`
+uniform highp sampler2D uContactDepth; uniform sampler2D uContactScene; uniform vec4 uContactLens; uniform vec2 uContactSize; uniform mat4 uCam; uniform vec3 uTint; uniform float uHaze,uAmount,uRaw,uShut,uContactOn;
+vec3 contactAt(vec2 v){
+ if(uContactOn<.5)return vec3(1.);
+ float raw=texture2D(uContactDepth,v).r,z=uContactLens.z*uContactLens.w/(uContactLens.w-raw*(uContactLens.w-uContactLens.z)),sum=0.,n=0.,shut=0.; vec2 size=vec2(textureSize(shade,0)),p=v*uContactSize/${STEP}.-.5,f=fract(p); ivec2 b=ivec2(floor(p));
+ for(int i=0;i<4;i++){ivec2 o=ivec2(i&1,i>>1); vec3 t=texelFetch(shade,clamp(b+o,ivec2(0),ivec2(size)-1),0).rgb; float w=(o.x==0?1.-f.x:f.x)*(o.y==0?1.-f.y:f.y)*(1./(1.+pow(abs(t.y-z)/(z*.012+.01),2.))+1e-4); sum+=t.x*w; shut+=t.b*w; n+=w;}
+ vec3 c=texture2D(uContactScene,v).rgb; float glow=smoothstep(1.1,3.,max(c.r,max(c.g,c.b))),k=(1.-sum/n)*uAmount*exp(-uHaze*z*.9)*(1.-glow);
+ return uRaw>.5?vec3(.6*sum/n)/max(c,1e-3):mix(vec3(1.),uTint,k)*mix(vec3(1.),vec3(.34,.36,.50)+uTint*.5,min(shut/n,1.)*uShut*(1.-glow))*mix(seaHour((uCam*vec4((v*2.-1.)*uContactLens.xy,-1.,0.)).xyz,z),vec3(1.),glow*.7);
+}`, {uContactDepth: depth.uDepth, uContactScene: {value: post.scene.texture}, uContactLens: depth.uLens, uContactSize: depth.uSize, uCam: own.uCam, uTint: lift.uniforms.uTint, uHaze: lift.uniforms.uHaze, uAmount: lift.uniforms.uAmount, uRaw: lift.uniforms.uRaw, uShut: own.uAir, uContactOn: {value: 0}, uSun: water.uniforms.uSun, uEye: lift.uniforms.uEye, ...keys?.own})
+  aside?.(early, full ?? half, [look, blur, full && lift, gather, spread])
   const cam = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false
   const run = (mat, to) => { quad.material = mat; renderer.setRenderTarget(to); renderer.render(quad, cam) }
   return {
@@ -68,7 +77,7 @@ void main(){
       blur.uniforms.a.value = soft.texture; blur.uniforms.px.value.set(0, 1 / h); run(blur, half)
       if (strong) { run(gather, warm); spread.uniforms.a.value = warm.texture; spread.uniforms.px.value.set(1 / w, 0); run(spread, warm2)
         spread.uniforms.a.value = warm2.texture; spread.uniforms.px.value.set(0, 1 / h); run(spread, warm) }
-      run(lift, full); post.shade = full.texture
+      if (full) run(lift, full); post.shade = (full ?? half).texture
     },
     dispose() { for (const t of [half, soft, full, warm, warm2]) t?.dispose(); for (const m of [look, blur, lift, gather, spread]) if (m) m.dispose(); quad.geometry.dispose(); post.shade = null },
   }

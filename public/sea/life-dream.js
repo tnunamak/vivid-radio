@@ -10,6 +10,14 @@ import {forms} from "./life-sight.js"
 const COMMON = /* glsl */`
 attribute vec3 aAt; attribute float aPart; attribute vec4 iPos,iDir,iMove;
 varying vec3 vP,vN; varying vec4 vA; varying float vSeed;
+#if defined(CORNERS)&&!defined(CASTS)
+varying vec3 vPlain,vRich,vWet,vGlow,vAir; varying vec2 vInk; 
+#define fwidth(x) .01
+float fil(float g,float w){return 0.;}
+float thinAt(float u,float v,float k,float part,out float ao){ // the same words as the skin's, with no fine lines
+  vec3 a=vec3(0.),hot=a,body=a,gem=a; float hue=0.,lampy=0.,line=0.,core=0.,clear=0.,thin=.9; ao=1.; WORDS
+  return thin; }
+#endif
 float ph,drive,bend,wide; const float PI=3.14159265;
 vec2 arc(float a,float c,float l){ c=abs(c)<.05?.05:c; return vec2(sin(a)-sin(a-c*l),cos(a-c*l)-cos(a))/c; } // a limb of even curve: how far along its first heading's axis and how far out
 vec3 tube(vec3 c,float r,float u,float flat_){ float a=u*2.*PI; return c+vec3(0.,sin(a)*r,cos(a)*r*flat_); }
@@ -20,8 +28,15 @@ void main(){
   vec3 q=S(aAt,aPart); vec2 e=vec2(aAt.x>.5?-.01:.01,aAt.y>.5?-.01:.01); vec3 n=cross(S(aAt+vec3(e.x,0.,0.),aPart)-q,S(aAt+vec3(0.,e.y,0.),aPart)-q)*sign(e.x*e.y); n/=max(length(n),1e-7);
   vec3 F=iDir.xyz,R=normalize(cross(F,vec3(0.,1.,0.))+vec3(1e-5,0.,0.)),U=cross(R,F); float c=cos(iDir.w),s=sin(iDir.w); vec3 U2=U*c+R*s,R2=R*c-U*s;
   vP=iPos.xyz+(F*q.x+U2*q.y+R2*q.z)*iPos.w; vN=F*n.x+U2*n.y+R2*n.z; vA=vec4(aAt.xy,aAt.z,aPart); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
+#if defined(CORNERS)&&!defined(CASTS)
+  vec3 V=normalize(cameraPosition-vP),N=normalize(vN+V*1e-3)*.9999; if(dot(N,V)<0.) N=-N; float ao,thin=thinAt(aAt.x,aAt.y,floor(aAt.z+.5),aPart,ao);
+  Lit l=seaLit(N,V,vP,thin,ao); vPlain=l.plain; vRich=l.rich; vWet=l.wet; vGlow=l.glow; vInk=vec2(l.ink,l.sung); vAir=seaScatter(-V);
+#endif
 }`
 const FRAG = /* glsl */`
+#ifdef CORNERS
+varying vec3 vPlain,vRich,vWet,vGlow,vAir; varying vec2 vInk;
+#endif
 varying vec3 vP,vN; varying vec4 vA; varying float vSeed; uniform float uFar,uBurst,uWas;
 // a fine line where fract(g) is one half, w wide in cells; gone before it is smaller than a pixel
 float fil(float g,float w){ float px=fwidth(g); return (1.-smoothstep(w,w+px*1.3+.01,abs(fract(g)-.5)))*(1.-smoothstep(.22,.6,px)); }
@@ -35,11 +50,16 @@ void main(){
   float hue=0.,lampy=0.; vec3 a=body; float line=0.,core=0.,clear=0.,thin=.9,ao=1.;
   SKIN
   float rim=pow(max(1.-abs(dot(N,V)),0.),2.5),L=distance(vP,cameraPosition); vec3 rd=-V;
-  vec3 col=seaLight(a,N,V,vP,thin,ao); col=mix(col,seaScatter(rd)*.85+a*.22,clear*(1.-rim)*(1.-line)); // thin skin lets the distance through
+#ifdef CORNERS
+  vec3 air=vAir,col=seaDyed(Lit(vPlain,vRich,vWet,vGlow,vInk.x,vInk.y),a);
+#else
+  vec3 air=seaScatter(rd),col=seaLight(a,N,V,vP,thin,ao);
+#endif
+  col=mix(col,air*.85+a*.22,clear*(1.-rim)*(1.-line)); // thin skin lets the distance through
   float b=mix(uBurst,uWas,smoothstep(6.,38.,distance(vP,uHeroPos))),up=.58+.85*b; // the near ones brighten first
   vec3 lit=mix(hot,gem,hue); vec3 e=(mix(lit,vec3(max(lit.r,max(lit.g,lit.b))),.25*line)*line*1.05+hot*core*.85+body*core*.35+mix(hot,gem,.5)*rim*.30+gem*lampy*1.5)*up;
   col+=e*mix(1.,.55,uPale);
-  col=seaFog(col,mix(cameraPosition,vP,.7)); col=mix(col,seaScatter(rd),smoothstep(uFar*.72,uFar,L)); if(any(isnan(col))||any(isinf(col))) col=body; gl_FragColor=vec4(clamp(col,0.,60.),1.);
+  col=seaFog(col,mix(cameraPosition,vP,.7)); col=mix(col,air,smoothstep(uFar*.72,uFar,L)); if(any(isnan(col))||any(isinf(col))) col=body; gl_FragColor=vec4(clamp(col,0.,60.),1.);
 }`
 
 // parts: [id, limbs, across, along] at full detail, and the same for a phone
@@ -120,10 +140,10 @@ function grid(parts) {
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute("aAt", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("position", g.attributes.aAt); g.setAttribute("aPart", new THREE.Float32BufferAttribute(part, 1)); g.setIndex(index); return g
 }
 export function dreamMesh(ctx, kind, n, fine, glow) {
-  const {water} = ctx, d = dreams[kind], parts = fine ? d.fine : d.small, half = d.small.map(([id, limbs, nu, nv]) => [id, limbs, Math.max(3, Math.round(nu * .5)), Math.max(3, Math.round(nv * .5))])
+  const {water} = ctx, d = dreams[kind], parts = d.fine, half = d.small.map(([id, limbs, nu, nv]) => [id, limbs, Math.max(3, Math.round(nu * .5)), Math.max(3, Math.round(nv * .5))])
   const ribs = (parts.find(p => p[0] === 2) ?? [0, 1])[1], pairs = p => (p.find(x => x[0] === 1) ?? [0, 2])[1] / 2
   const make = list => { const g = grid(list), a = g.attributes.aAt, b = g.attributes.aPart; // the coarser forms have fewer ribs and feathers, spread over the same body
     for (const id of kind === "bone" ? [2] : kind === "plume" ? [1] : []) { const have = list.find(p => p[0] === id)[1], all = parts.find(p => p[0] === id)[1]; if (have !== all) for (let i = 0; i < b.count; i++) if (b.getX(i) === id) { const k = a.getZ(i); a.setZ(i, id === 1 ? 2 * Math.floor((Math.floor(k / 2) + .5) * all / have) + k % 2 : (k + .5) * all / have - .5) } } return g }
-  const fill = s => s.replaceAll("RIBS", ribs.toFixed(1)).replaceAll("PAIRS", pairs(parts).toFixed(1)), material = new THREE.ShaderMaterial({side: THREE.DoubleSide, uniforms: {...water.uniforms, ...glow, uFar: {value: d.far}}, vertexShader: water.glsl + fill(COMMON.replace("SHAPE", d.shape)), fragmentShader: water.glsl + fill(FRAG.replace("SKIN", d.skin))})
-  return forms(fine ? [make(d.fine), make(d.small), make(half)] : [make(d.small), make(half)], material, n, fine ? [210, 60] : [90])
+  const fill = s => s.replaceAll("RIBS", ribs.toFixed(1)).replaceAll("PAIRS", pairs(parts).toFixed(1)), material = new THREE.ShaderMaterial({side: THREE.DoubleSide, defines: fine ? {} : {CORNERS: 1}, uniforms: {...water.uniforms, ...glow, uFar: {value: d.far}}, vertexShader: water.glsl + fill(COMMON.replace("SHAPE", d.shape).replace("WORDS", d.skin)), fragmentShader: water.glsl + fill(FRAG.replace("SKIN", d.skin))})
+  return forms([make(d.fine), make(d.small), make(half)], material, n, fine ? [210, 60] : [260, 90]) // on a phone the finest is for the great one that comes near: its corners carry the light
 }

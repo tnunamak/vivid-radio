@@ -61,7 +61,7 @@ float seaShade(vec3 p,vec3 N){
   const twin = (mat, range) => {
     let t = twins.get(mat); if (t) return t
     const vertexShader = mat.vertexShader.replace(/\bcameraPosition\b/g, "uMainEye").replace(/\}\s*$/, "gl_Position.z=max(gl_Position.z,-gl_Position.w);}") // what is behind the light's own start still casts
-    t = new THREE.ShaderMaterial({vertexShader: "uniform vec3 uMainEye;\n" + vertexShader, side: THREE.DoubleSide, defines: mat.defines, uniforms: {...mat.uniforms, uMainEye: eye, uWarp: warp},
+    t = new THREE.ShaderMaterial({vertexShader: "uniform vec3 uMainEye;\n" + vertexShader, side: THREE.DoubleSide, defines: {...mat.defines, CASTS: 1}, uniforms: {...mat.uniforms, uMainEye: eye, uWarp: warp},
       fragmentShader: "uniform float uWarp; void main(){float z=gl_FragCoord.z,t=exp(uWarp*(z-FROM)); gl_FragColor=vec4(t,t*t,z,z*z);}".replace("FROM", FROM)})
     twins.set(mat, t); return t
   }

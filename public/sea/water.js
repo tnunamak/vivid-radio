@@ -52,7 +52,8 @@ vec3 seaLamp(vec3 p,vec3 N){vec3 h=uHeroPos-p; float r2=dot(h,h); return uHeroGl
 
 // light.js also swaps this for its own: the light of each medium, and the soft key on the subject.
 const KEY = `void seaSet(inout vec3 sun,inout vec3 sky,float lit,vec3 p){sky*=mix(mix(vec3(.36,.38,.60),vec3(.46,.44,.70),uPale),vec3(1.),lit);}
-vec3 seaRim(vec3 albedo,vec3 N,vec3 V,vec3 p,float thin,float lit){return vec3(0.);}
+struct Lit{vec3 plain,rich,wet,glow; float ink,sung;}; // see seaLit
+Lit seaRim(vec3 N,vec3 V,vec3 p,float thin,float lit){return Lit(vec3(0.),vec3(0.),vec3(0.),vec3(0.),0.,0.);}
 float seaStage(vec3 p){return 1.;}
 `
 
@@ -163,7 +164,9 @@ float wakeAt(vec3 p){
   return clamp(max(uLife,behind),0.,1.);
 }
 ${SHADE}
-${KEY}vec3 seaLight(vec3 albedo,vec3 N,vec3 V,vec3 p,float thin,float ao){
+${KEY}// The light of a place, before anybody asks for its colour: plain (times the colour), rich (times the colour and its root), wet (as it is), ink for pale edges; and what the song adds over the ink (pulse.js): glow, and sung through the colour.
+// All of it changes slowly over a surface, so a body of tiny triangles may ask at their corners.
+Lit seaLit(vec3 N,vec3 V,vec3 p,float thin,float ao){
   float wake=mix(uLife,wakeAt(p),.7),day=smoothstep(0.,.9,wake); int s=sideOf(p);
   // Antialiasing reads a normal just outside each triangle, so at the very edge of a shape it may flip.
   // There both sides are averaged, which makes the light continuous and keeps outlines free of sparkle.
@@ -173,8 +176,7 @@ ${KEY}vec3 seaLight(vec3 albedo,vec3 N,vec3 V,vec3 p,float thin,float ao){
   vec3 sun=mix(MED(M_moon,s),MED(M_sun,s),day)*exp(-MED(M_sunAbsorb,s)*16.)*mix(.8,caustic(p),smoothstep(-.25,.30,nl*(edge*2.-1.)))*lit;
   float front=mix(max((.22-nl)/1.22,0.),max((nl+.22)/1.22,0.),edge); front*=1.-exp(-front*6.); // a soft shoulder, so night comes on gently round a form
   float back=mix(max(nl,0.),max(-nl,0.),edge),toward=max(.5-.5*dot(V,uSun),0.);
-  vec3 deepTone=albedo*sqrt(max(albedo,0.));                  // light that crossed a petal comes out richer
-  vec3 passed=deepTone*thin*(back*.9+.30)*(.35+1.5*toward*toward)*(.72+.5*(1.-min(abs(nv),1.)));
+  float passed=thin*(back*.9+.30)*(.35+1.5*toward*toward)*(.72+.5*(1.-min(abs(nv),1.)));
   float ny=nl*(edge*2.-1.); // the fill comes from where the distance is bright, which is around the light
   vec3 sky=mix(mix(MED(M_nightMid,s)*1.6,MED(M_nightBright,s)*1.5,ny*.5+.5),mix(MED(M_low,s),MED(M_high,s),ny*.5+.5),day);
   seaSet(sun,sky,lit,p); // the hour of this medium, its shade, and who the picture is about: light-keys.js
@@ -183,10 +185,15 @@ ${KEY}vec3 seaLight(vec3 albedo,vec3 N,vec3 V,vec3 p,float thin,float ao){
   float shine=max(dot(N,normalize(V+uSun)),0.),graze=1.-clamp(abs(nv),0.,1.); shine*=shine; shine*=shine; shine*=shine; shine*=shine*shine;
   float pale=MED(M_far,s).z,film=graze*graze*graze*.22*edge*(1.-pale);
   vec3 wet=(sun*shine*.16*step(0.,nl)+sky*film)*(.5+.5*thin)*ao;
-  vec3 c=albedo*(sun*front*mix(1.,ao,.35)+sky*ao+lamp)+sun*passed+wet+seaRim(albedo,N,V,p,thin,lit)*mix(1.,ao,.7);
-  // In a pale medium an edge turns to its own deep tone, as if drawn in coloured ink.
-  return c*mix(vec3(1.),mix(vec3(.62,.50,.78),vec3(1.),sqrt(max(albedo,0.))),pale*graze*graze*edge);
+  Lit o=seaRim(N,V,p,thin,lit); float held=mix(1.,ao,.7); // light that crossed a petal comes out richer
+  return Lit(sun*front*mix(1.,ao,.35)+sky*ao+lamp+o.plain*held,sun*passed+o.rich*held,wet+o.wet*held,vec3(0.),pale*graze*graze*edge,0.);
 }
+vec3 seaDyed(Lit l,vec3 albedo){
+  vec3 root=sqrt(max(albedo,0.)),c=albedo*(l.plain+root*l.rich)+l.wet;
+  // In a pale medium an edge turns to its own deep tone, as if drawn in coloured ink.
+  return c*mix(vec3(1.),mix(vec3(.62,.50,.78),vec3(1.),root),l.ink)+l.glow+albedo*uSunColor*l.sung;
+}
+vec3 seaLight(vec3 albedo,vec3 N,vec3 V,vec3 p,float thin,float ao){return seaDyed(seaLit(N,V,p,thin,ao),albedo);}
 `
   const weights = [[1, 0, 0, 0], [1, 0, 0, 0]], spice = {turn: 0, haze: 1, ripple: 1}, clock = {t: 0}, table = NAMES.map(n => ROWS.map(r => MEDIA[n][r])), darks = [1, 0, 0, 0]
   const plain = t => Array.isArray(t) ? t : NAMES.map(n => t?.[n] ?? 0), lerp = (a, b, k) => a + (b - a) * k

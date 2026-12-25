@@ -1,12 +1,13 @@
-// Sun shafts: march the water at half size, smooth without crossing depth edges, then lift to full size.
+// Sun shafts: march the water at half size, smooth without crossing depth edges, then lift to full size. On a phone the last picture lifts them (post.js).
 import {BEAM} from "./motes-light.js"
 
 const VERT = "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}"
 
 export function createShafts({THREE, renderer, camera, water, post, quality, aside, early}) {
   let w = 1, h = 1; const target = () => new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, depthBuffer: false})
-  const half = target(), soft = target(), full = target(), size = new THREE.Vector2()
-  post.fit((W, H) => { w = W >> 1; h = H >> 1; size.set(w, h); full.setSize(W, H); half.setSize(w, h); soft.setSize(w, h) })
+  const phone = quality.name === "phone"
+  const half = target(), soft = target(), full = phone ? null : target(), size = new THREE.Vector2()
+  post.fit((W, H) => { w = W >> 1; h = H >> 1; size.set(w, h); full?.setSize(W, H); half.setSize(w, h); soft.setSize(w, h) })
   const depth = {uDepth: {value: post.scene.depthTexture}, uNear: {value: camera.near}, uFar: {value: camera.far}}
   const LIN = "uniform sampler2D uDepth; uniform float uNear,uFar; float viewZ(vec2 v){float z=texture2D(uDepth,v).r; return 2.*uNear*uFar/(uFar+uNear-(z*2.-1.)*(uFar-uNear));}\n"
   const pass = (fragmentShader, uniforms, defines) => new THREE.ShaderMaterial({vertexShader: VERT, fragmentShader, uniforms, defines, depthTest: false, depthWrite: false})
@@ -50,7 +51,7 @@ void main(){
     sum+=t.rgb*w; total+=w;}
   gl_FragColor=vec4(sum/total,1.);
 }`, {a: {value: half.texture}, size: {value: size}, ...depth})
-  aside?.(early, full, [march, blur, lift])
+  aside?.(early, full ?? half, [march, blur, full && lift])
   const cam = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2))
   quad.frustumCulled = false
   const run = (mat, to) => { quad.material = mat; renderer.setRenderTarget(to); renderer.render(quad, cam) }
@@ -69,8 +70,8 @@ void main(){
       run(march, half)
       blur.uniforms.a.value = half.texture; blur.uniforms.px.value.set(1 / w, 0); run(blur, soft)
       blur.uniforms.a.value = soft.texture; blur.uniforms.px.value.set(0, 1 / h); run(blur, half)
-      run(lift, full); post.layer = full.texture
+      if (full) run(lift, full); post.layer = (full ?? half).texture
     },
-    dispose() { for (const t of [half, soft, full]) t.dispose(); for (const m of [march, blur, lift]) m.dispose(); quad.geometry.dispose(); post.layer = null },
+    dispose() { for (const t of [half, soft, full]) t?.dispose(); for (const m of [march, blur, lift]) m.dispose(); quad.geometry.dispose(); post.layer = null },
   }
 }

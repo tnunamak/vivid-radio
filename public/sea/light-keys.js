@@ -6,7 +6,7 @@
 //   the old subject dims while the new one brightens, and the two always add up to one, so the picture does not pump.
 //
 //   seaSet(sun, sky, lit, p)      used by seaLight: the medium's own key and shade, and the stage
-//   seaRim(albedo, N, V, p, thin) used by seaLight: light from behind along the lit edge, and through what is thin
+//   seaRim(N, V, p, thin, lit)    used by seaLight: light from behind along the lit edge, and through what is thin
 //   seaStage(p)                   0..1, how much this place belongs to the subject. For parts that light themselves
 export const KEYS = { // at = toward the light. tint works on the medium's own light. shade = what is left of the fill where the light is hidden
   night: {at: [.58, .78, .22], tint: [.74, .96, 1.22], shade: [.26, .36, .78], soft: .9, rim: [.62, 1.05, 1.35]}, // high and silver, ultramarine shade
@@ -27,7 +27,8 @@ const NIGHT = {...KEYS.night, tint: [0, 0, 0], shade: [0, 0, 0], rim: [0, 0, 0]}
 function mixNight(dark) { const w = dark ?? [1, 0, 0, 0]; for (const [to, name] of [[NIGHT.tint, "tint"], [NIGHT.shade, "shade"], [NIGHT.rim, "rim"], [NIGHT_SIDES[0], "lit"], [NIGHT_SIDES[1], "far"]]) for (let c = 0; c < 3; c++) { to[c] = 0; for (let i = 0; i < 4; i++) to[c] += DARKS[i][name][c] * w[i] } }
 const NAMES = Object.keys(KEYS), SLOTS = 3
 export const STUB = `void seaSet(inout vec3 sun,inout vec3 sky,float lit,vec3 p){sky*=mix(mix(vec3(.36,.38,.60),vec3(.46,.44,.70),uPale),vec3(1.),lit);}
-vec3 seaRim(vec3 albedo,vec3 N,vec3 V,vec3 p,float thin,float lit){return vec3(0.);}
+struct Lit{vec3 plain,rich,wet,glow; float ink,sung;}; // see seaLit
+Lit seaRim(vec3 N,vec3 V,vec3 p,float thin,float lit){return Lit(vec3(0.),vec3(0.),vec3(0.),vec3(0.),0.,0.);}
 float seaStage(vec3 p){return 1.;}
 `
 export function createKeys({THREE, water}) {
@@ -43,14 +44,16 @@ void seaSet(inout vec3 sun,inout vec3 sky,float lit,vec3 p){
   if(uKeyOn<.5){sky*=mix(mix(vec3(.36,.38,.60),vec3(.46,.44,.70),uPale),vec3(1.),lit);return;}
   float k=seaStage(p),rest=mix(1.,.86,uPale); sun*=uKeyTint*mix(.88*rest,1.14,k); sky*=mix(uKeyShade,vec3(1.),lit)*mix(mix(.88,.97,uPale),1.02,k);
 }
-vec3 seaRim(vec3 albedo,vec3 N,vec3 V,vec3 p,float thin,float lit){ // from behind, on the side the light already stands, so it belongs to the same source
-  if(uKeyOn<.5) return vec3(0.);
+struct Lit{vec3 plain,rich,wet,glow; float ink,sung;}; // see seaLit in water.js
+Lit seaRim(vec3 N,vec3 V,vec3 p,float thin,float lit){ // from behind, on the side the light already stands, so it belongs to the same source
+  if(uKeyOn<.5) return Lit(vec3(0.),vec3(0.),vec3(0.),vec3(0.),0.,0.);
   vec3 l=uFireAt.xyz-p; float d=length(l); l/=max(d,.01); float n=clamp(1.-abs(dot(N,V)),0.,1.),f=dot(N,l),through=max(-dot(V,l)*.5+.5,0.),reach=1./(1.+pow(d/(uFireAt.w*6.),2.)); // the burning body: rims, front and glow through
   reach*=1.+2.1*smoothstep(uFireWave,uFireWave*.45-1.,d); // the burst runs outward from it
-  vec3 fire=uFireCol*reach*mix(.55,1.,lit)*(albedo*smoothstep(-.25,1.,f)*.55+(albedo*.75+.10*(1.-uPale))*pow(n,2.4)*smoothstep(-.35,.45,f)*(.5+2.2*through)+albedo*thin*through*through*.45);
+  vec3 fire=uFireCol*reach*mix(.55,1.,lit); float skirt=pow(n,2.4)*smoothstep(-.35,.45,f)*(.5+2.2*through),body=smoothstep(-.25,1.,f)*.55+.75*skirt+thin*through*through*.45;
   float nv=clamp(1.-abs(dot(N,V)),0.,1.),k=seaStage(p); vec3 b=uSun-V*1.15; b/=max(length(b),.2);
   float edge=nv*nv*smoothstep(.05,.85,dot(N,b)),toward=max(-dot(V,uSun)*.5+.5,0.);
-  return fire+uKeyRim*(.25+.75*k)*mix(.45,1.,lit)*((albedo*.8+.06)*edge*1.15+albedo*sqrt(max(albedo,0.))*thin*(.02+.20*toward*toward));
+  vec3 rim=uKeyRim*(.25+.75*k)*mix(.45,1.,lit);
+  return Lit(fire*body+rim*edge*.92,rim*thin*(.02+.20*toward*toward),fire*.10*(1.-uPale)*skirt+rim*edge*.069,vec3(0.),0.,0.);
 }
 `
   // The same hour laid over the whole finished picture, so what paints its own light, and the far, stand in it too.
