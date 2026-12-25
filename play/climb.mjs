@@ -7,7 +7,7 @@ import { rowsOf } from "./kit/tape.mjs";
 const LIMIT = .5, KEY = "climb-key", $ = id => document.getElementById(id);
 const make = (tag, more = {}, ...inside) => { const e = document.createElementNS(/^(svg|path|line|circle|text|g)$/.test(tag) ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml", tag); for (const [k, v] of Object.entries(more)) v != null && e.setAttribute(k, v); e.append(...inside); return e; };
 const percent = v => Math.round(v * 100) + "%", number = v => v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e4 ? Math.round(v / 1e3) + "K" : v < 10 && v % 1 ? v.toFixed(2) : Math.round(v).toLocaleString("en-US");
-const span = s => s < 100 ? Math.round(s) + " s" : (s / 60).toFixed(1) + " min", cap = s => s >= 179 ? "3 min or more" : span(s);
+const span = s => !Number.isFinite(s) ? "?" : s < 100 ? Math.round(s) + " s" : (s / 60).toFixed(1) + " min", cap = s => s >= 179 ? "3 min or more" : span(s);
 const day = at => new Date(at).toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " CST";
 const table = (heads, rows) => make("table", {}, make("thead", {}, make("tr", {}, ...heads.map(h => make("th", { scope: "col", class: h.words ? "words" : null }, h.name ?? h)))), make("tbody", {}, ...rows.map(r => make("tr", {}, ...r.map((c, i) => make("td", { class: heads[i].words ? "words" : null }, String(c)))))));
 
@@ -69,11 +69,11 @@ $("tries").append(...[...data.tries].sort((a, b) => a.at < b.at ? 1 : -1).map(t 
 // The key comes once, behind the #, which a browser never sends to a site. Then this browser keeps it.
 const given = /^#k=([0-9a-f]{64})$/.exec(location.hash)?.[1]; let key = given;
 try { key ??= localStorage.getItem(KEY); } catch { /* A private window forgets it. */ }
-if (given) history.replaceState(null, "", location.pathname);
 const kept = async kind => { const r = await fetch("api/" + kind, { headers: { authorization: "Bearer " + key } }); if (!r.ok) throw r.status; return rowsOf(await r.text()); };
 if (!key) $("realabout").textContent = "What people really played is private. Open this page once with the owner's link and this browser remembers it.";
 else try {
   const [trace, play] = await Promise.all([kept("trace"), kept("play")]); try { localStorage.setItem(KEY, key); } catch { /* It still works this once. */ }
+  if (given) history.replaceState(null, "", location.pathname); // Only now, so that a reload after a failure still has the key.
   const { games, visits } = tally(gather({ trace, play }), Object.keys(names)), plays = games.reduce((n, g) => n + g.plays, 0), minutes = games.reduce((n, g) => n + g.seconds, 0) / 60;
   $("tiles").prepend(tile("Real plays", String(plays), Math.round(minutes) + " minutes in " + visits.length + (visits.length === 1 ? " visit" : " visits")));
   $("realabout").textContent = "Our own test phones are left out, and anybody can send the site a made-up play. This is still few enough to read as stories, not as numbers. A game with levels saves an unfinished run, so leaving one of those may not show.";
