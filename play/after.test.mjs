@@ -40,7 +40,7 @@ test("walking into someone costs a heart and the whole pot", () => {
   const q = scene([["phone", 200, 60]]); Object.assign(q.s, { base: 50, count: 5, pot: 250 }); q.pass(.5); assert.equal(q.s.hearts, 2); assert.equal(q.s.pot, 0); assert.equal(q.s.got, 0);
 });
 test("each street asks more, and every law and card says itself in a breath", () => {
-  for (let n = 1; n < GOALS.length; n++) assert.ok(goalOf(n + 1, "") > goalOf(n, "") * 1.35); for (const q of [...Object.values(CARDS), ...Object.values(LAWS)]) assert.ok(q.line.length < 52, q.line);
+  for (let n = 1; n < GOALS.length; n++) assert.ok(goalOf(n + 1, "") > goalOf(n, "") * 1.4); for (const q of [...Object.values(CARDS), ...Object.values(LAWS)]) assert.ok(q.line.length < 52, q.line);
 });
 test("the very first flick, either way, floors everyone in sight", () => {
   for (const way of [-1, 1]) { const q = openSession(after, { seed: 9 }); q.send("down", 200, 690); while (!q.s.folk.some(p => p.d < 185)) q.tick(); q.send("move", 200 + way * 60, 690); const heard = q.pass(1.5); assert.ok(heard.some(e => e.kind === "strike"), way + ": " + q.s.falls); }
@@ -48,6 +48,25 @@ test("the very first flick, either way, floors everyone in sight", () => {
 test("a street never runs out, and only staying after you had enough makes them hurry", () => {
   assert.equal(hurry({ waves: 12, enough: 0 }), 1); assert.equal(hurry({ waves: 4, enough: 4 }), 1); assert.equal(hurry({ waves: 6, enough: 4 }), 1.5);
   const q = scene([["phone", 330, -150]]); Object.assign(q.s, { waves: 12, next: 0, safe: 99 }); q.tick(); assert.equal(q.s.waves, 13); assert.ok(!q.s.over);
+});
+// Real crowds come at somebody who only stands there. safe keeps them from being hurt.
+const crowds = (more, held = "stay") => { const q = scene([]); Object.assign(q.s, { next: 0, base: 50, count: 5, pot: 250, ...more }); if (held !== "stay") q.send(held); return q; };
+const until = (q, done, secs) => { for (let n = 0; n < secs * 120 && !done(q.s); n++) q.tick(); return done(q.s); };
+test("a pot you never let go of is never yours", () => {
+  const q = crowds({ goal: 200 }); assert.ok(until(q, s => s.over, 60), "holding on for ever has to end"); assert.equal(q.s.score, 0); assert.equal(q.s.got, 0);
+  const lucky = crowds({ goal: 200, safe: 999 }); let was = 1; for (let n = 0; n < 5; n++) { const { waves } = lucky.s; assert.ok(until(lucky, s => s.waves > waves, 20)); assert.ok(n === 0 || hurry(lucky.s) > was, "each crowd hurries more"); was = hurry(lucky.s); } assert.equal(lucky.s.pot, 250); assert.equal(lucky.s.score, 0);
+  const p = crowds({ goal: 200 }); p.pass(.5); p.send("up"); p.pass(.4); assert.equal(p.s.score, 250); assert.ok(!p.s.over);
+});
+test("a finger the phone takes away on an empty street neither hangs the game nor banks the pot", () => {
+  const q = crowds({ safe: 999 }, "cancel"), { waves } = q.s; assert.ok(until(q, s => s.waves > waves + 1, 20), "the next crowds still come"); assert.equal(q.s.pot, 250); assert.equal(q.s.score, 0);
+  q.send("down", 200, 690); q.pass(.2); q.send("up"); q.pass(.5); assert.equal(q.s.score, 250); assert.equal(q.s.pot, 0);
+  const gone = crowds({}, "cancel"); assert.ok(until(gone, s => s.over, 60), "left alone, the run still ends"); assert.equal(gone.s.score, 0);
+});
+test("a slow lean fools nobody", () => {
+  const q = scene([["walker", 330, 260]]), heard = []; for (let n = 0; n < 60; n++) { q.send("move", 200 - n * .8, 690); heard.push(...q.tick() ?? []); } assert.equal(q.s.folk[0].state, "look"); assert.ok(q.s.x < 160); assert.ok(!heard.some(e => e.kind === "feint"));
+});
+test("a flick before they have looked up fools nobody", () => {
+  const q = scene([["walker", 300, 400]]); snap(q, 1); assert.equal(q.s.folk[0].state, "look"); assert.equal(q.s.folk[0].x, 300); assert.equal(q.s.pot, 0);
 });
 test("losing says how long ago the pot was enough", () => {
   const q = scene([["phone", 200, 60]]); Object.assign(q.s, { hearts: 1, goal: 200, base: 50, count: 5, pot: 250, waves: 5, enough: 3 }); q.pass(.5); assert.ok(q.s.over); assert.match(q.s.why, /It was enough 2 crowds ago/);
