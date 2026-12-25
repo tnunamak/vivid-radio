@@ -79,9 +79,9 @@ export function createSchool(ctx, {count, dims, clear, size, spec, skin, gait, s
   const V3 = () => new THREE.Vector3(), path = Array.from({length: TRAIL}, V3)
   const u = {uCourse: {value: new THREE.Vector4(1, 0, 0, 0)}, uShy: {value: shy}, uSeat3: {value: tex(seat3)}, uForm: {value: new THREE.Vector4(1, 0, 0, 0)}, uF: {value: new THREE.Vector3(1, 0, 0)}, uFv: {value: V3()}, uGreat: {value: great}, uMill: {value: mill}, uSpin: {value: 1.9}, uRock: {value: Array.from({length: ROCKS}, () => new THREE.Vector4())}, uSeat: {value: tex(seat)}, uSeat2: {value: tex(seat2)}, uPath: {value: path}, uDims: {value: new THREE.Vector3(...dims)}, uLead: {value: V3()}, uLeadV: {value: V3()}, uCam: {value: V3()},
     uAgo: {value: 0}, uNow: {value: 0}, uTight: {value: 0}, uBurst: {value: 0}, uClear: {value: clear}, uWave: {value: new THREE.Vector4(-99, 0, 0, 0)}}
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({uniforms: u, vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: PLACE.replaceAll("ROCKS", ROCKS), depthTest: false, depthWrite: false}))
-  quad.frustumCulled = false
-  const still = new THREE.Camera(), base = V3()
+  const still = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({uniforms: u, vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: PLACE.replaceAll("ROCKS", ROCKS), depthTest: false, depthWrite: false}))
+  quad.frustumCulled = false; ctx.early?.push([quad, still, state]) // built before the first picture
+  const base = V3()
   const material = fishMaterial(water, {skin, gait, scales, silver, fold, plain, school: true, own: {uState: {value: state.texture}, uBase: {value: base}, uSize: {value: size}}}), object = new THREE.Group()
   const sets = [segments, [6, 6], [5, 4]].map(s => { const geo = fishGeometry(spec, ...s), ids = new THREE.InstancedBufferAttribute(new Float32Array(n), 1); ids.setUsage(THREE.DynamicDrawUsage); geo.setAttribute("iId", ids); const mesh = new THREE.Mesh(geo, material); mesh.frustumCulled = false; object.add(mesh); return {geo, ids, mesh} })
   const slices = Array.from({length: SLICES}, (_, k) => { const from = Math.round(n * k / SLICES), to = Math.round(n * (k + 1) / SLICES), m = (from + to) >> 1; return {from, to, x: seat[m * 4], gx: seat3[m * 4], form: undefined, now: -1} }), spot = V3()

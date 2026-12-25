@@ -97,7 +97,7 @@ void main(){
     fragmentShader: water.glsl + LIGHT + /* glsl */`uniform sampler2D uGrain; uniform mat4 uBase; varying vec3 p,n; varying vec4 I; varying vec2 st; varying vec3 at3; flat varying int room;
 // Vast things need one lit edge and one deep shadow: the whole form shades itself, not only each surface.
 vec3 vast(vec3 L,vec3 alb,vec3 N,vec3 V,vec3 q){ float side=dot(N,uSun),over=smoothstep(-.85,.55,dot(q,uSun)+.25*side),lit=smoothstep(-.35,.75,side); vec3 dark=mix(vec3(.20,.13,.36),vec3(.42,.40,.62),uPale);
-  L*=mix(mix(dark,vec3(1.),.5),vec3(1.),over*mix(.35,1.,lit)); return L+(alb*.5+.25)*uSunColor*pow(clamp(1.-abs(dot(N,V)),0.,1.),2.5)*smoothstep(.05,.7,side)*over*.55; }
+  L*=mix(mix(dark,vec3(1.),.14),vec3(1.),over*mix(.35,1.,lit)); return L+(alb*.5+.25)*uSunColor*pow(clamp(1.-abs(dot(N,V)),0.,1.),2.5)*smoothstep(.05,.7,side)*over*.55; }
 vec4 skin(vec3 x,vec3 w){return texture2D(uGrain,x.yz)*w.x+texture2D(uGrain,x.zx)*w.y+texture2D(uGrain,x.xy)*w.z;}
 void main(){
   vec3 V=normalize(cameraPosition-p),N=normalize(n);
@@ -123,8 +123,8 @@ void main(){
     L+=body*step(.62,e.x)*mix(vec3(3.2,1.25,.32),vec3(2.6,.55,.75),step(.9,e.x))*(.14+1.0*uWake*(.5+.5*e.z)+.35*uPulse); }
   float rim=pow(clamp(1.-abs(dot(N,V)),0.,1.),3.); L+=mix(vec3(.9,.25,.5),vec3(.3,.5,1.),A.a)*rim*.16*ao*dot(L,vec3(.4));
   L+=min(leaf,1.)*sharp*lamp*(.05+.30*uWake+.4*uPulse)*uGlow[room];
-  L+=(alb+.06)*lamp*uGlow[room]*(.16+.50*uWake+.35*uPulse)*(.08+I.y*I.y)*ao;
-  gl_FragColor=vec4(seaFog(carry(L,p),mix(cameraPosition,p,.5)),1.);
+  L+=(alb+.06)*lamp*uGlow[room]*(.12+.24*uWake+.30*uPulse)*(.03+I.y*I.y*I.y)*ao; // the lamp lights the depth of its room and leaves the walls their shade
+  gl_FragColor=vec4(seaFog(carry(L,p),mix(cameraPosition,p,.22)),1.);
 }`})
   shape.setAttribute("q4", shape.attributes.position); shape.deleteAttribute("position"); shape.setAttribute("position", new THREE.BufferAttribute(new Float32Array(3), 3)); shape.setDrawRange(0, index.length)
   shape.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6)
@@ -168,7 +168,7 @@ void main(){
   N=normalize(abs(det)*N-sign(det)*(dFdx(puff)*r1+dFdy(puff)*r2)*.20);
   float rim=smoothstep(.90,.99,max(abs(v),s)),thick=exp(-v*v*7.)*(1.-s*.7); alb=mix(alb,b,rim*.6);
   vec3 L=seaLight(alb,N,V,p,mix(1.,.35,thick),mix(.30,1.,smoothstep(0.,.5,s))*mix(1.,.72,thick)); L*=1.-.10*vein; L=mix(L,alb*dot(L/max(alb,.05),vec3(.4,.4,.2)),.45); L+=b*pow(1.-abs(dot(N,V)),3.)*(.08+.25*uWake); L*=mix(.34,1.,smoothstep(0.,.75,s))*mix(.72,1.08,I.y)*mix(.30,1.05,smoothstep(-.85,.55,dot((p-uBase[3].xyz)/25.,uSun)+.25*dot(N,uSun))); L+=alb*alb*(.08+.42*uWake+.35*uPulse)*(.08+.55*pow(s,3.))*(.4+.6*I.w)*2.;
-  gl_FragColor=vec4(seaFog(carry(L,p),mix(cameraPosition,p,.5)),1.);
+  gl_FragColor=vec4(seaFog(carry(L,p),mix(cameraPosition,p,.22)),1.);
 }`})
   const object = new THREE.Group(), body = new THREE.Mesh(shape, stone); body.frustumCulled = false; object.add(body)
   const flowers = new THREE.Mesh(petalShape, petal); flowers.frustumCulled = false; object.add(flowers)
@@ -185,7 +185,7 @@ void main(){
     turnBy(d) { part += d; while (part >= 1) { part -= 1; plane(step4, axis, along * PI / 2); rest.premultiply(step4); axis = (axis + 1) % 3 }
       const s = part * part * (3 - 2 * part); plane(step4, axis, along * mix(part, s, .7) * PI / 2); turn.multiplyMatrices(step4, rest)
       for (let i = 0; i < 8; i++) { const w = turn.elements[(i >> 1) * 4 + 3] * (i & 1 ? -1 : 1); own.uGlow.value[i] = .22 + .78 * ss(.92, -.1, w) } },
-    far(yes) { body.visible = !yes; farBody.visible = yes },
+    far(yes, seen = true) { body.visible = seen && !yes; farBody.visible = seen && yes; body.userData.casting = false; farBody.userData.casting = !seen },
     // metres from a point in space to the nearest wall
     clear(x, y, z) {
       p3.set(x, y, z).applyMatrix4(inverse); const l = p3.lengthSq(); if (l > 9) return (sqrt(l) - 1.44) * SIZE

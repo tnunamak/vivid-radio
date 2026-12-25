@@ -99,7 +99,7 @@ float there(vec3 l,vec3 h,float L){
 #if PART==1
   float k=smoothstep(.80,.50,along+w*.12)*smoothstep(2.0,1.35,length(h.xy-vec2(-1.55,-1.95))+w*.15); // there is night only under the rent
 #else
-  float k=smoothstep(.98,.55,along+w*.20)*smoothstep(1.04,.94,along);
+  float k=smoothstep(.90,.79,along+w*.30)*smoothstep(1.04,.94,along); // a torn edge, not a slow fade: whole cloth never lets the far wall through
 #endif
 #endif
   return k; }
@@ -132,6 +132,14 @@ vec4 land(vec3 P,vec3 l,vec3 h,vec3 N,vec3 V,float L,float ao,float thin){
 #else
   wood.x*=(PART>7?.0:.8)*smoothstep(.05,.30,hollow+.25*(c.x-.5))*smoothstep(.40,.62,b.x+.3*(fine-.5));
 #endif
+  // Its years are written on it: fine rings follow the form as they do in a petal or a shell, every fifth one stronger. They are drawn
+  // to the width of the picture's own points, so the skin holds a clean line however near one comes, and thin out before they crowd.
+  float age=dot(l,vec3(.35,1.05,.62))*13.+a.x*7.+b.x*1.6,wide=max(fwidth(age),1e-4),ring=abs(fract(age)-.5)/wide,year=abs(fract(age*.2)-.5)*5./wide,room=smoothstep(.42,.10,wide),line=max(smoothstep(1.25,.35,.5/wide-ring)*.62*room,smoothstep(1.9,.6,2.5/wide-year)*smoothstep(1.6,.4,wide));
+  line*=(1.-hair*.7)*(1.-.6*wood.x); float pulse=pow(.5+.5*sin(age*.42-uTime*1.5),6.);
+  // It feels the lead go by: behind it and under it the skin deepens to night and the rings there wake, so a red bell never swims on red skin.
+  vec3 toLead=uHeroPos-cameraPosition; float reach=length(toLead),aside=acos(clamp(dot(-V,toLead/reach),-1.,1.)),feel=max(exp(-pow(aside*reach/2.6,2.))*smoothstep(-.3,1.2,L-reach),exp(-dot(P-uHeroPos,P-uHeroPos)/7.));
+  skin=mix(skin,vec3(.05,.07,.34)+skin*vec3(.10,.10,.30),feel*.86);
+  skin*=mix(vec3(1.),vec3(.50,.16,.44),line*.80*(1.-feel));
   N=normalize(mix(N,Ng,wood.x*.75)); skin=mix(skin,vec3(.16,.12,.42),hair*.6); skin=mix(skin,wood.yzw*1.35,wood.x);
 #if PART==0
   mass=vec3(0.);
@@ -146,10 +154,11 @@ vec4 land(vec3 P,vec3 l,vec3 h,vec3 N,vec3 V,float L,float ao,float thin){
   vec3 way=windows(q,normalize(NL),town,L); col+=way*wake*(.30+.75*uLife)*(.8+1.4*smoothstep(30.,90.,L));
   col+=skin*vec3(1.,.45,.18)*town*wake*.16*(.3+uLife);                                             // and their warmth on the walls
   col+=skin*mix(vec3(.10,.10,.30),vec3(.24,.30,.52),uLife)*pow(1.-max(dot(N,V),0.),2.5)*ao*smoothstep(-.5,.5,dot(nh,KEY));
+  col+=vec3(1.,.55,.30)*line*(pulse*(.25+1.1*uLow+.9*uOpen1)+.35*smoothstep(.1,.5,hollow)+.8*feel)*(.35+.65*uLife); // the song runs along them as light
   col=farFog(col,P); vec3 air=seaScatter(-V)*1.25+uSunColor*.05*uLife;
   // cloud lies in the valleys and wanders over the slopes
   float bank=noise3(h*2.1+vec3(uTime*.02,-uTime*.012,uTime*.015))*.62+noise3(h*5.3-vec3(uTime*.03,0.,uTime*.02))*.38,mist=clamp(smoothstep(.50,.80,bank+.42*smoothstep(.15,.7,hollow))*(PART<2?.42:.12),0.,1.)*smoothstep(5.,30.,L)+(1.-exp(-L*.0035)); mist=mix(mist,1.,uAside*.72); way*=1.-.85*uAside; // while we look at another wonder it goes back into the weather
-  return vec4(mix(col,air+way*.25,clamp(max(mist,1.-keep*1.2),0.,1.)),smoothstep(0.,.75,keep)*uFade*(1.-.38*uAside));
+  return vec4(mix(col,air+way*.25,clamp(max(mist,1.-keep*1.2),0.,1.)),smoothstep(0.,.75,keep)*uFade);
 }
 float seen(float size,float f){return smoothstep(.6,.18,f/size);} // is a thread of this size wide enough on the screen to draw
 // Tissue: veins that part into cells, cords along the fall, a weft across them, hairs on the cords. Returns its slope in metres, h its height 0..1.
@@ -187,7 +196,7 @@ vec4 silk(vec3 P,vec3 h,vec3 N,vec3 V,float L,vec4 c,vec2 at){
   float hem=smoothstep(.05,.0,c.x); col+=vec3(1.5,.72,.26)*hem*(.08+.22*uLife)+vec3(1.3,.62,.22)*brim*.10*(.2+uLife);
   col+=(dye*.9+vec3(.03,.07,.14))*pow(1.-abs(dot(Ns,V)),2.5)*ao*(.25+.75*uLife)*(inside?.3:1.)*mix(.12,1.,given); // the pile of the cloth catches what is behind it
   col=mix(farFog(col,P),sky,dark*.65); col=mix(col,seaScatter(-V)*1.25+uSunColor*.05*uLife,uAside*.72);
-  return vec4(col,(1.-.38*uAside)*(PART==1?1.:1.-hole)*smoothstep(0.,.75,keep)); // whatever the medium is outside, it is night in there
+  return vec4(col,(PART==1?1.:1.-hole)*smoothstep(0.,.75,keep)); // whatever the medium is outside, it is night in there
 }
 // A world of another kind: rose land and violet glass seas under a turning cloud that throws its shadow, lamps on the night side.
 // o and r: the eye and the ray in its own space, where the land lies at 1. Premultiplied.

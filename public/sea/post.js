@@ -37,11 +37,12 @@ gl_FragColor=vec4(mix(texture2D(a,v).rgb,c/16.,mixUp),1.);}`,
   const grade = {uExposure: {value: 1.}, uGlow: {value: .07}, uTight: {value: .20}, uSaturation: {value: 1.06}, uContrast: {value: 1}, uApart: {value: 1}, uRank: {value: 1}, uMood: {value: .5}, uVignette: {value: .2}, uLife: {value: .4}, uPale: {value: 0}} // uPale: a white medium already fills the frame, so halos and overlaid light step back
   const lens = {value: new THREE.Vector3(.05, 220, 7)} // near, far, metres to the lead
   // Seen from the camera, in metres: the lead, the end of its trailing arms, and the thing on stage with its radius.
-  const seen = {uView: {value: new THREE.Vector2(.83, .47)}, uLead: {value: new THREE.Vector3(0, 0, -7)}, uTail: {value: new THREE.Vector3(0, -5, -7)}, uStage: {value: new THREE.Vector4(0, 0, 1e4, 1)}, uAir: {value: new THREE.Vector3(1, 1, 1)}, uViolet: {value: 0}}
+  const acts = [0, 1].map(() => ({id: null, x: 0, y: 1e4, z: 0, r: 1})), spot = new THREE.Vector3(); acts.t = null
+  const seen = {uView: {value: new THREE.Vector2(.83, .47)}, uLead: {value: new THREE.Vector3(0, 0, -7)}, uTail: {value: new THREE.Vector3(0, -5, -7)}, uStage: {value: [0, 1].map(() => new THREE.Vector4(0, 0, 1e4, 1))}, uStaged: {value: new THREE.Vector2()}, uAir: {value: new THREE.Vector3(1, 1, 1)}, uViolet: {value: 0}}
   // What a colour leans to as it loses strength: a little of its medium, never grey.
   const AIR = {night: [.72, 1.02, 1.45], white: [1.04, 1, .97], gold: [1.3, .96, .62], violet: [1.15, .9, 1.5]}
   let clock = null
-  const finish = pass(`varying vec2 v; uniform sampler2D a,glow,tight,layer,shade; uniform highp sampler2D depth; uniform vec3 uLens,uLead,uTail,uAir; uniform vec4 uStage; uniform vec2 uView;
+  const finish = pass(`varying vec2 v; uniform sampler2D a,glow,tight,layer,shade; uniform highp sampler2D depth; uniform vec3 uLens,uLead,uTail,uAir; uniform vec4 uStage[2]; uniform vec2 uView,uStaged;
 uniform float uExposure,uGlow,uTight,uSaturation,uVignette,uLife,uPale,uContrast,uApart,uRank,uMood,uViolet;
 const vec3 Y=vec3(.2126,.7152,.0722);
 ${SOFT}
@@ -57,7 +58,7 @@ void main(){vec3 wide=texture2D(glow,v).rgb,c=texture2D(a,v).rgb*texture2D(shade
  float d=uLens.x*uLens.y/(uLens.y-texture2D(depth,v).r*(uLens.y-uLens.x)),away=smoothstep(.46,.10,uLens.z/(uLens.z+d))*uApart;
  // Who may be loud. 1 on the lead and its arms; 1 on the thing on stage; and how far a colour belongs to a large area of the same colour.
  vec3 P=vec3((v*2.-1.)*uView*d,-d),arm=uTail-uLead; float own=1.-smoothstep(1.3,2.8,distance(P,uLead+arm*clamp(dot(P-uLead,arm)/dot(arm,arm),0.,1.)));
- float star=1.-smoothstep(1.05,1.45,distance(P,uStage.xyz)/uStage.w),large=1.-smoothstep(.15,.7,distance(c/max(max(c.r,max(c.g,c.b)),1e-4),wide/max(max(wide.r,max(wide.g,wide.b)),1e-4)));
+ float star=max(uStaged.x*(1.-smoothstep(1.05,1.45,distance(P,uStage[0].xyz)/uStage[0].w)),uStaged.y*(1.-smoothstep(1.05,1.45,distance(P,uStage[1].xyz)/uStage[1].w))),large=1.-smoothstep(.15,.7,distance(c/max(max(c.r,max(c.g,c.b)),1e-4),wide/max(max(wide.r,max(wide.g,wide.b)),1e-4)));
  float keep=mix(1.,mix(mix(mix(.84,.96,away),1.04,star)*(1.-.06*large),1.,own),uRank);
  float day=smoothstep(0.,.8,uLife),l=dot(c,Y),lift=l/(l+.35);
  // Asleep: indigo shadows and pearl light. Awake: ultramarine shadows and gold light.
@@ -69,8 +70,8 @@ void main(){vec3 wide=texture2D(glow,v).rgb,c=texture2D(a,v).rgb*texture2D(shade
  c=max(mix(l*mix(vec3(1.),uAir,.10),c,(uSaturation+.08*day)*keep*mix(mix(1.,1.12,uMood),1.12,own)),0.);
  // A white medium is a white room: whatever is light and leans to blue is paper, rose in the half light and cream in the full. Blue stays in the shade.
  // Only faint tints turn, so a thread of the lead keeps its red and the water seen through it still matches the room, and a truly blue thing stays blue.
- float high=max(max(c.r,max(c.g,c.b)),1e-4),paper=uPale*(1.-.5*star)*smoothstep(.16,.46,l)*smoothstep(-.22,.06,(c.b-c.r)/high)*(1.-smoothstep(.34,.66,(high-min(c.r,min(c.g,c.b)))/high));
- c=mix(c,l*mix(vec3(1.10,.965,1.03),vec3(1.09,1.,.87),smoothstep(.40,.85,l+.36*(uMood-.6)))*1.34,paper*.88);
+ float high=max(max(c.r,max(c.g,c.b)),1e-4),paper=uPale*(1.-.85*star)*(1.-.8*own)*smoothstep(.34,.66,l)*smoothstep(-.22,.06,(c.b-c.r)/high)*(1.-smoothstep(.26,.54,(high-min(c.r,min(c.g,c.b)))/high)); // the lead and the thing on stage are never paper
+ c=mix(c,l*mix(vec3(1.10,.965,1.03),vec3(1.09,1.,.87),smoothstep(.40,.85,l+.36*(uMood-.6)))*1.34,paper*.55);
  vec2 q=v-.5; c*=1.-uVignette*(1.-.85*uPale)*smoothstep(.12,.8,dot(q,q)*2.); c*=uExposure;
  // What lies behind the lead is printed down, its lights hardest, so nothing far away outshines the lead.
  c*=1.+(1.-own)*mix(mix(-.22,-.08,away),mix(.38,-.05,smoothstep(.05,.5,l)),star)*(1.-uPale)*uRank; // Dark gold is khaki and dark orange is brown, so warm colours are let off lightly, and the thing on stage almost wholly.
@@ -81,6 +82,7 @@ void main(){vec3 wide=texture2D(glow,v).rgb,c=texture2D(a,v).rgb*texture2D(shade
  float mid=mix(.072,.40,uPale),k=1.+uContrast*mix(.42,.80,uPale)*mix(.78,1.14,uMood),top=mix(.9,1.6,uPale);
  c*=pow(1.+pow(max(c.r,max(c.g,c.b))/top,3.),(1.-k)/(3.*k)); float y=max(dot(c,Y),1e-5);
  c=mix(c*pow(y/mid,k-1.),mid*pow(max(c,1e-5)/mid,vec3(k)),.5)*1.12*(1.+.16*(1.-away)*(1.-uPale));
+ c*=pow(clamp(y/mid,.05,1.),-.62*(k-1.)*uPale*(1.-own)); // in a white room shade is light too: it keeps the richer dye and gives most of the darkness back
  c=reef(c);
  c=clamp(c,0.,1.); c=mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c));
  gl_FragColor=vec4(c,dot(c,vec3(.299,.587,.114)));}`,
@@ -114,7 +116,11 @@ void main(){vec4 m=texture2D(a,v); vec3 c=m.rgb;
       lens.value.set(near, far, Math.min(30, Math.max(3, -at.z)))
       const tan = Math.tan(camera.fov * Math.PI / 360); seen.uView.value.set(tan * camera.aspect, tan)
       if (f) see(seen.uTail.value, lead.x - f.x * 5, lead.y - f.y * 5, lead.z - f.z * 5); else seen.uTail.value.copy(at).x += .01
-      if (stage && stage.focus !== "lead") { const p = see(new THREE.Vector3(), stage.x, stage.y, stage.z); seen.uStage.value.set(p.x, p.y, p.z, Math.max(.5, stage.radius)) } else seen.uStage.value.set(0, 0, 1e4, 1)
+      // The subject changes at once, its place in the picture's order does not: the old one steps back while the new one comes forward.
+      const who = stage && stage.focus !== "lead" ? stage.focus + stage.id : null, t = frame?.t ?? 0, w = seen.uStaged.value, begun = acts.t !== null, ease = begun ? Math.min(1, Math.max(0, t - acts.t) / .9) : 1; acts.t = t
+      let on = who === null ? -1 : acts.findIndex(a => a.id === who); if (who !== null && on < 0) { on = w.x <= w.y ? 0 : 1; w.setComponent(on, 0); acts[on].id = who }
+      if (on >= 0) { const a = acts[on]; a.x = stage.x; a.y = stage.y; a.z = stage.z; a.r = Math.max(.5, stage.radius) }
+      acts.forEach((a, i) => { w.setComponent(i, i === on ? Math.min(1, w.getComponent(i) + ease) : Math.max(0, w.getComponent(i) - ease)); const p = see(spot, a.x, a.y, a.z); seen.uStage.value[i].set(p.x, p.y, p.z, a.r) })
       if (medium) { seen.uViolet.value = medium.violet ?? 0; const c = [0, 0, 0]; let sum = 0; for (const m in AIR) { const w = medium[m] ?? 0; sum += w; AIR[m].forEach((x, i) => { c[i] += w * x }) }
         const y = (c[0] * .2126 + c[1] * .7152 + c[2] * .0722) || 1; if (sum > 0) seen.uAir.value.set(c[0] / y, c[1] / y, c[2] / y) }
       if (frame?.music) { // about five seconds to follow the song, whatever the display's rate, so no beat can flash the picture

@@ -24,8 +24,8 @@ export const MEDIA = {
   night: {deep: [.001, .005, .034], mid: [.006, .085, .215], bright: [.17, .92, 1.08], nightDeep: [.003, .005, .026], nightMid: [.010, .040, .135], nightBright: [.10, .33, .66],
     sun: [2.5, 2.05, 1.5], moon: [.50, .66, 1.02], absorb: [.050, .018, .012], sunAbsorb: [.016, .010, .009], low: [.05, .10, .20], high: [.16, .46, .60], beam: [1.5, 2.1, 1.75],
     air: [.030, 1., .16], far: [1., 1., 0.], wall: [.07, .22, .34], crest: [.17, .98, .80], heart: [.80, .24, 1.10]},              // air = haze per metre, how sharply it closes in, how much light ripples
-  white: {deep: [.62, .70, .92], mid: [1.12, 1.14, 1.24], bright: [2.3, 2.2, 2.1], nightDeep: [.30, .33, .50], nightMid: [.54, .57, .74], nightBright: [1.15, 1.08, 1.12],
-    sun: [1.55, 1.38, 1.15], moon: [.78, .76, .95], absorb: [.004, .003, .002], sunAbsorb: [.004, .004, .004], low: [.44, .42, .54], high: [.58, .60, .64], beam: [.35, .30, .20],
+  white: {deep: [.62, .70, .92], mid: [1.12, 1.14, 1.24], bright: [2.3, 2.2, 2.1], nightDeep: [.62, .42, 1.12], nightMid: [.94, .76, 1.14], nightBright: [1.90, 1.62, 1.60], // hushed, it is a white room at dawn, never a grey one
+    sun: [1.55, 1.38, 1.15], moon: [1.06, .94, 1.00], absorb: [.004, .003, .002], sunAbsorb: [.004, .004, .004], low: [.44, .42, .54], high: [.58, .60, .64], beam: [.35, .30, .20],
     air: [.026, 1.55, .10], far: [.9, .25, 1.], wall: [.98, 1.00, 1.12], crest: [1.42, 1.33, 1.28], heart: [1.10, .74, .70]}, // far = how much is painted there, how dark its dark quarters are, how pale the medium is. wall and crest = what the far is made of, in shade and in light
   gold: {deep: [.055, .009, .062], mid: [.46, .105, .190], bright: [1.75, .98, .46], nightDeep: [.022, .006, .030], nightMid: [.085, .024, .060], nightBright: [.60, .29, .24],
     sun: [2.6, 1.75, 1.05], moon: [.92, .60, .62], absorb: [.012, .020, .030], sunAbsorb: [.006, .010, .016], low: [.20, .05, .17], high: [.55, .28, .24], beam: [2.0, 1.15, .45],
@@ -97,8 +97,9 @@ vec4 frontOf(int s,vec3 rd){
   w=smoothstep(0.,.08,w)*exp(9.*(w-1.)+5.*(q*home)); /* the front moves in step with the share */ return w/(w.x+w.y+w.z+w.w);
 }
 vec3 rowOf(int row,vec4 w){return uTable[row]*w.x+uTable[row+ROWS]*w.y+uTable[row+2*ROWS]*w.z+uTable[row+3*ROWS]*w.w;}
+float inPale=0.; // how pale the distance was that scatterOf last looked at
 vec3 scatterOf(int s,vec3 rd){
-  vec4 w=frontOf(s,rd); vec3 look=rowOf(M_far,w);
+  vec4 w=frontOf(s,rd); vec3 look=rowOf(M_far,w); inPale=look.z;
   float toward=dot(rd,uSun),day=smoothstep(0.,.85,uLife),pale=look.z;
   // Slow folds of light and shadow, wide as a hillside, lie across every direction, so any view holds a true dark and a true light.
   vec3 k=rd+.17*sin(rd.zxy*5.3+vec3(1.,3.,5.))+.07*sin(rd.yzx*11.+vec3(2.,0.,4.)); float fold=sin(k.x*4.1+k.y*1.7+1.6*sin(k.y*2.6+.6)+1.3*sin(k.z*3.1+2.)+uTime*.006)*.5+.5; fold=mix(fold,fold*fold*(3.-2.*fold),.5);
@@ -114,12 +115,24 @@ vec3 scatterOf(int s,vec3 rd){
   return c+mix(rowOf(M_moon,w),rowOf(M_beam,w),day)*(s4*s2*.022+s4*s4*s4*s4*.10);
 }
 float hazeOf(int s,float L){vec3 a=MED(M_air,s); return 1.-exp(-pow(a.x*L*1.25,a.y));}
-vec3 through(int s,vec3 col,vec3 rd,float L){return col*exp(-(MED(M_absorb,s)+MED(M_air,s).x*.6)*L)+scatterOf(s,rd)*hazeOf(s,L);}
+// White is rich: it lays a thin veil over what stands in it, dyed by the thing itself, and never more than a part of it, so far
+// things keep their form and their colour. A full haze would leave them as blank paper in front of a painted distance.
+vec3 through(int s,vec3 col,vec3 rd,float L){
+  vec3 air=scatterOf(s,rd),left=exp(-(MED(M_absorb,s)+MED(M_air,s).x*.6)*L); float h=hazeOf(s,L),k=smoothstep(.08,.60,inPale);
+  vec3 dye=clamp((col+.03)/(dot(col,vec3(.2126,.7152,.0722))+.03),0.,2.5);
+  h*=1.-.62*k; return col*mix(left,vec3(1.-h),k)+air*mix(vec3(1.),.62*mix(vec3(1.),dye,.6),k)*h;
+}
 // Metres along rd from the camera to the plane between the two media, or -1.
 float toPlane(vec3 rd){float a=dot(rd,uPlane.xyz),L=-(dot(cameraPosition,uPlane.xyz)+uPlane.w)/(abs(a)<1e-4?1e-4:a); return uPlaneOn>0.&&L>0.?L:-1.;}
+// How much of the distance along rd is the other medium's. Close to the plane its horizon is wide and soft, never a line, and the
+// two sides always add up to one as the camera goes through.
+float beyondPlane(int s,vec3 rd){
+  if(uPlaneOn<=0.)return 0.; float at=dot(cameraPosition,uPlane.xyz)+uPlane.w,h=abs(at),a=dot(rd,uPlane.xyz)*(at<0.?1.:-1.)+.05*sin(rd.x*5.+rd.z*3.)*sin(rd.y*6.-rd.z*4.)*(at<0.?1.:-1.),w=max(.18*exp(-h*h/8.),.001);
+  return smoothstep(-w,w,a)*(1.-hazeOf(s,min(h/max(a+w,1e-3),1e5)))*uPlaneOn;
+}
 vec3 seaScatter(vec3 rd){
-  int s=sideOf(cameraPosition); vec3 c=scatterOf(s,rd); float L=toPlane(rd);
-  return L<0.?c:mix(c,scatterOf(1-s,rd),(1.-hazeOf(s,L))*uPlaneOn);
+  int s=sideOf(cameraPosition); vec3 c=scatterOf(s,rd); float k=beyondPlane(s,rd);
+  return k<=0.?c:mix(c,scatterOf(1-s,rd),k);
 }
 vec3 seaFade(vec3 col,vec3 p){return col*exp(-(uAbsorb+uHaze)*distance(p,cameraPosition));}
 vec3 seaFog(vec3 col,vec3 p){

@@ -1,6 +1,9 @@
 // The host: the many. Invented swimmers of every size out to where the haze takes them, each on its own way through the world, in small
 // companies. They come and go only at the far edge, where they are too small to be seen to come. With water.burst they stream in and
 // sweep round the lead in one wide turn; when the song sinks they thin out. They never come near: that is for the parties.
+// THE COMPANY: some of them, of every kind in turn, stay with the picture for as long as the song is loud (water.loud). Each crosses it on a way of
+// its own at the distance where it stands 5 to 11 % of the picture high, goes round the lead, turns outside the frame and comes back. In a hush
+// they wait just outside the frame, but for two far small ones, so that half a second is enough to be there.
 import * as THREE from "/vendor/three-160.module.js"
 
 const EDGE = 50, FADE = 13, KINDS = ["moth", "silk", "plume", "moth", "moth", "silk", "bone", "plume"]
@@ -15,31 +18,49 @@ export function createHost(ctx, dreams) {
   // a place r metres off, mostly on the side we look and go to
   const place = (f, L, view, r) => { const wide = random() < .8 ? 1 : 3, x = between(-1, 1) * wide * (.35 + .65 * view.wide), y = between(-.62, .62) * wide; return to.copy(view.B).addScaledVector(view.R, x).addScaledVector(view.U, y).normalize().multiplyScalar(r) }
   let begun = false
+  const COMPANY = [], byKind = ["moth", "silk", "plume", "bone"].map(k => list.filter(f => f.kind === k && f.long > .6 && f.long < 3.2)); for (let i = 0; COMPANY.length < 14 && i < 40; i++) { const f = byKind[i % 4][Math.floor(i / 4) * 5 % Math.max(1, byKind[i % 4].length)]; if (f && !COMPANY.includes(f)) COMPANY.push(f) }
+  COMPANY.forEach((f, i) => { f.star = {i, x: between(-1, 1), y: (i % 2 ? 1 : -1) * between(.12, .74), way: i % 4 < 2 ? 1 : -1, pace: between(.15, .27), share: between(.055, .105), close: 1, last: V3(), dash: 0} })
+  const R = V3(), U = V3(), B = V3(), eye = V3(), pull = V3(), go = V3(); let lx = 0, ly = 0, lr = .3, tan = .47, wideness = 1.78, seen = false, active = 0
+  // where a member of the company should be now
+  function seat(f, dt, n, loud) {
+    const s = f.star, on = s.i < active, far = s.far = (s.far ?? 1) + ((loud < .3 && on ? 2.1 : 1) - (s.far ?? 1)) * Math.min(1, dt * 2.5)
+    if (on) { s.dash = Math.max(0, s.dash - dt * 1.9); s.x += s.way * (s.pace + s.dash) * dt; if (Math.abs(s.x) > 1.12 && Math.sign(s.x) === s.way) { s.way = -s.way; s.y = (random() < .5 ? 1 : -1) * between(.12, .74); s.share = between(.055, .105) } }
+    else { const out = (s.x < 0 ? -1 : 1) * 1.14; s.x += Math.max(-.5 * dt, Math.min(.5 * dt, out - s.x)); s.way = -Math.sign(out); s.dash = 1.05 + .5 * f.at } // called, it darts in and settles to its own pace
+    const depth = Math.max(f.long / (2 * tan * .118), f.long / (2 * tan * s.share) * s.close) * far; let y = s.y + .07 * Math.sin(f.phase * .31 + f.a)
+    const dx = (s.x - lx) * wideness; if (Math.abs(dx) < lr * 1.5) { const h = lr * 1.25 * Math.sqrt(1 - (dx / (lr * 1.5)) ** 2), up = s.y >= ly ? 1 : -1; if ((y - ly) * up < h) y = ly + up * h } // over or under the lead
+    if (water.clear && (n + s.i) % 12 === 0) { let open = 9; for (const k of [.35, .55, .75, .9, 1]) { const d = depth * k; pull.copy(eye).addScaledVector(B, d).addScaledVector(R, s.x * d * tan * wideness).addScaledVector(U, y * d * tan); open = Math.min(open, water.clear(pull.x, pull.y, pull.z)) } s.close = open < .5 + f.long * .5 ? Math.max(.4, s.close * .88) : Math.min(1, s.close * 1.02) } // before what is solid, not behind it
+    return pull.copy(eye).addScaledVector(B, depth).addScaledVector(R, s.x * depth * tan * wideness).addScaledVector(U, y * depth * tan)
+  }
   return {
     list, want: .5, part: 1, room: 0,
     step({t, dt, lead, camera, n}, view) {
       const L = lead.position, b = water.burst ?? 0, speed = lead.velocity.length(); sight.copy(camera.position).sub(L); const len = sight.length(); sight.divideScalar(Math.max(len, .1)); course.copy(lead.velocity)
-      if (!begun) { begun = true; let at = V3(); for (const f of list) { if (!f.one) at = place(f, L, view, between(15, 40)).clone(); f.off.set(between(-1, 1), between(-1, 1), between(-1, 1)).multiplyScalar(f.one ? 2.2 + f.long : 0); f.pos.copy(L).add(at).add(f.off); f.here = f.at < this.want } }
+      const loud = water.loud ?? (b > .3 ? 1 : 0), bold = Math.min(1, Math.max(-1, water.bold ?? 0)); R.set(1, 0, 0).applyQuaternion(camera.quaternion); U.set(0, 1, 0).applyQuaternion(camera.quaternion); B.set(0, 0, -1).applyQuaternion(camera.quaternion); eye.copy(camera.position); tan = Math.tan(camera.fov * Math.PI / 360); wideness = camera.aspect
+      old.copy(L).sub(eye); { const z = Math.max(1, old.dot(B)); lx = old.dot(R) / (z * tan * wideness); ly = old.dot(U) / (z * tan); lr = Math.min(.6, Math.max(.26, 1.5 / (z * tan))) }
+      active = loud > .3 && this.part >= .22 ? Math.round((9.5 + 3.5 * bold) * Math.min(1, .35 + loud)) : 2; this.company = COMPANY
+      if (!seen) { seen = true; for (const f of COMPANY) { if (f.star.i >= active) f.star.x = (f.star.x < 0 ? -1 : 1) * 1.14 } }
+      if (!begun) { begun = true; let at = V3(); for (const f of list) { if (!f.one) at = place(f, L, view, f.at < this.want ? between(26, 44) : EDGE - .5).clone(); f.off.set(between(-1, 1), between(-1, 1), between(-1, 1)).multiplyScalar(f.one ? 2.2 + f.long : 0); f.pos.copy(L).add(at).add(f.off); f.here = f.at < this.want } for (const f of COMPANY) f.star.last.copy(f.pos.copy(seat(f, 0, 1, loud))) }
       for (const g of flocks) { const a = g.a + .5 * Math.sin(t * .07 + g.b) + t * .02; g.dir.set(Math.cos(a), .35 * Math.sin(t * .09 + g.b), Math.sin(a)).normalize() }
       list.forEach((f, i) => {
         side.copy(f.pos).sub(L); let d = side.length()
-        if (d > EDGE) { f.here = f.at < this.want; const g = f.one ? list[i - f.one] : f, r = f.one && g.pos.distanceTo(L) > EDGE - 6 && g.here ? null : EDGE - .5 // a company comes back together
+        if (d > EDGE && !f.star) { f.here = f.at < this.want; const g = f.one ? list[i - f.one] : f, r = f.one && g.pos.distanceTo(L) > EDGE - 6 && g.here ? null : EDGE - .5 // a company comes back together
           if (r === null) f.pos.copy(g.pos).add(f.off); else f.pos.copy(L).add(place(f, L, view, EDGE - .5)); f.dir.copy(L).sub(f.pos).normalize(); f.vel.copy(f.dir).multiplyScalar(1 + 9 * b); side.copy(f.pos).sub(L); d = side.length() }
         const radial = side.divideScalar(Math.max(d, .1)), base = (.5 + .35 * Math.sqrt(f.long)) * (1 + .5 * b)
         to.copy(f.flock.dir).multiplyScalar(base); to.x += .3 * Math.sin(t * .4 + f.a); to.y += .25 * Math.sin(t * .33 + f.a * 2)
         // in the burst: in from the edge, then round the lead in a wide turn
-        const near = 13 + 7 * f.at + 3 * f.long, inward = Math.min(1, Math.max(-1, (d - near) / 12)), sweep = b * b * this.part
+        const near = 33 + 8 * f.at + 3 * f.long, inward = Math.min(1, Math.max(-1, (d - near) / 12)), sweep = b * b * this.part
         if (sweep > .01) { old.crossVectors(radial, view.U).normalize(); to.addScaledVector(radial, -inward * (d > 28 ? 11 : 5) * sweep).addScaledVector(old, 3.4 * sweep).addScaledVector(lead.velocity, .55 * sweep) }
-        if (f.here && f.at > this.want + .06) f.here = false; else if (!f.here && f.at < this.want - .04) f.here = true
+        if (f.star) { f.here = true; to.copy(seat(f, dt, n, loud)); go.copy(to).sub(f.star.last).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 26); f.star.last.copy(to); to.sub(f.pos).multiplyScalar(2.2).clampLength(0, 11).add(go) } // its place moves, and it keeps up with it
+        else if (f.here && f.at > this.want + .06) f.here = false; else if (!f.here && f.at < this.want - .04) f.here = true
         if (!f.here) to.addScaledVector(radial, 6) // thinned out: away into the distance
-        else if (speed > 2.5 && radial.dot(course) < -.3 * speed) to.addScaledVector(radial, 2) // left behind, sooner met again ahead
-        if (f.one && f.here) { const g = list[i - f.one]; old.copy(g.pos).add(f.off).sub(f.pos).clampLength(0, 8); to.addScaledVector(old, .22) }
-        const keep = 9.5 + 1.6 * f.long + Math.max(this.room, 22 * (1 - this.part)); if (d < keep) to.addScaledVector(radial, Math.min(8, (keep - d) * 1.1)) // not cast: out to the far distance
+        else if (!f.star && speed > 2.5 && radial.dot(course) < -.3 * speed) to.addScaledVector(radial, 2) // left behind, sooner met again ahead
+        if (f.one && f.here && !f.star) { const g = list[i - f.one]; old.copy(g.pos).add(f.off).sub(f.pos).clampLength(0, 8); to.addScaledVector(old, .22) }
+        const keep = 9.5 + 1.6 * f.long + Math.max(this.room, 22 * (1 - this.part)); if (d < (f.star ? 3.5 + f.long : keep)) to.addScaledVector(radial, Math.min(8, ((f.star ? 3.5 + f.long : keep) - d) * 1.1)) // not cast: out to the far distance
         // never across the lead, never into the lens
         old.copy(f.pos).sub(L); const al = old.dot(sight); if (al > 0 && al < len + 9) { old.addScaledVector(sight, -al); const e = old.length(), room = 4.5 + f.long * 1.2; if (e < room) to.addScaledVector(old, (room - e) / Math.max(e, .1) * 2.4) }
         if (water.clear && (n + i) % 10 === 0) { const c = water.clear(f.pos.x, f.pos.y, f.pos.z), room = .8 + f.long * .7, s = .8; f.push = 0; if (c < room && d < 40) { f.push = Math.min(4, room - c); (f.wall ??= V3()).set(water.clear(f.pos.x + s, f.pos.y, f.pos.z) - c, water.clear(f.pos.x, f.pos.y + s, f.pos.z) - c, water.clear(f.pos.x, f.pos.y, f.pos.z + s) - c); if (f.wall.lengthSq() > 1e-6) f.wall.normalize() } }
         if (f.push) to.addScaledVector(f.wall, f.push * 1.5)
-        f.vel.lerp(to, Math.min(1, dt * 1.3)); f.pos.addScaledVector(f.vel, dt); const v = f.vel.length(); f.drive += (Math.min(1.5, .35 + v * .16) - f.drive) * dt * 2; f.phase += dt * f.rate * (.6 + .7 * f.drive)
+        f.vel.lerp(to, Math.min(1, dt * (f.star ? 7 : 1.3))); f.pos.addScaledVector(f.vel, dt); const v = f.vel.length(); f.drive += (Math.min(1.5, .35 + v * .16) - f.drive) * dt * 2; f.phase += dt * f.rate * (.6 + .7 * f.drive)
         old.copy(f.dir); if (v > .05) { to.copy(f.vel).divideScalar(v); to.y = Math.max(-.8, Math.min(.8, to.y)); f.dir.lerp(to, Math.min(1, dt * 1.6)).normalize() } side.crossVectors(f.dir, up).normalize(); const yaw = old.sub(f.dir).dot(side) / -dt; f.turn += (Math.max(-1, Math.min(1, yaw * .8)) - f.turn) * dt * 2.5; f.bank = f.turn * .5
         const x = Math.min(1, Math.max(0, (EDGE - f.pos.distanceTo(L)) / FADE)); f.show = x * x * (3 - 2 * x)
       })

@@ -39,7 +39,9 @@ vec4 G(vec2 q){return texture2D(uGrain,q);}
 void main(){
   vec3 ray=p-cameraPosition; float L=length(ray); vec3 rd=ray/L; float graze=abs(dot(rd,uAxisN));
   vec2 q=l+uQ; float patchy=G(q*.0031).a,ang=atan(dot(rd,uAxisY),dot(rd,uAxisX))*.15915,front=uReach*(.8+.2*sin(ang*31.416+2.*sin(ang*12.566)))+.0012; if(graze>front)discard;
-  float edge=smoothstep(front,front*.35,graze); // 0 at the growing edge
+  // Its own horizon is no edge either: toward it the sheet thins out in long tongues, or it would end in a straight line across whatever is painted behind.
+  float tongue=.5+.3*sin(ang*31.416+1.7*sin(ang*12.566)+1.)+.2*sin(ang*69.115+2.*sin(ang*18.85));
+  float edge=smoothstep(front,front*.35,graze)*smoothstep(.07+.07*tongue,.24+.24*tongue,graze); if(edge<.004)discard; // 0 at the growing edge
   vec3 N=normalize(n); float flip=dot(N,rd)>0.?-1.:1.; N*=flip; vec3 V=-rd;
   vec2 away=l/(length(l)+.4); float k=K(l),near=k*smoothstep(0.,1.,abs(uPress.x)); vec3 alb; float thin=.3,ao=1.; vec2 slope; vec3 extra=vec3(0.);
   { // a pile, combed by the wind of whatever comes near
@@ -52,7 +54,7 @@ void main(){
   float drawn=smoothstep(.9,6.,sunk)*smoothstep(.05,.5,k); int s=sideOf(cameraPosition);
   vec3 c=seaLight(alb,N,V,p,thin,ao)+extra; c+=alb*scatterOf(1-s,rd)*drawn*1.6*uOther; c=mix(c,(alb*alb*1.2+vec3(.16,.02,.06))*uSunColor*.6+c*.45,lip*.65);
   c=through(s,c,rd,min(L,130.));
-  float line=exp(-graze*graze/.000009); vec3 beam=(uSunColor*.55+vec3(.35,.30,.40)); c=mix(c,beam*2.2,uLine*line); edge=max(edge*edge,line*uLine); gl_FragColor=vec4(c,edge);
+  gl_FragColor=vec4(c,edge*edge);
 }`})
   const mesh = new THREE.Mesh(web, stuff); mesh.frustumCulled = false; mesh.renderOrder = -1; mesh.userData.shadow = false; // laid down before every other thing that is part clear
   object.add(mesh)
@@ -74,8 +76,8 @@ void main(){
   float big=dice.x*dice.x,len=S<.5?mix(.5,2.4,dice.y*dice.y)*uGrow:mix(16.,62.,big)*uTall; vec3 up=S<.5?normalize(vec3(0.,-1.,0.)+uAxisN*.35):normalize(-uAxisN+.22*(uAxisX*(dice.z-.5)+uAxisY*(dice.w-.5)));
   grow*=smoothstep(uHole.z+1.,uHole.z+5.+len*.12,r)*smoothstep(.5,4.,length(l)); 
   vec3 mid=root+up*len*.5; float room=min(length(cross(cameraPosition-root,up)),length(cross(uHeroPos-root,up))); if(S>.5)grow*=smoothstep(7.,17.,room); else grow*=smoothstep(1.2,3.,room);
-  if(uReach<1.)grow*=step(abs(dot(normalize(root-cameraPosition),uAxisN)),uReach*.7); len*=grow;
-  vec3 a=normalize(cross(up,vec3(.31,.2,.93))),b=cross(up,a); float bend=len*(.10*sin(uTime*.5+dice.z*6.3)+.12*(dice.w-.5)),g=girth(v)*len*(S<.5?.42:.40)*(1.+.10*sin(position.y*5.)*smoothstep(.55,.8,v)),dg=(girth(v+.01)-girth(v-.01))/.02*.41;
+  grow*=1.-smoothstep(uReach*.5,uReach*.9,abs(dot(normalize(root-cameraPosition),uAxisN))); len*=grow; // they draw in with the skin, none is switched off
+  vec3 a=normalize(cross(up,vec3(.31,.2,.93))),b=cross(up,a); float bend=len*(.10*sin(uTime*.5+dice.z*6.3)+.12*(dice.w-.5)),rooted=smoothstep(.5,3.,uReach),g=(girth(v)-(1.-rooted)*.12*exp(-v*14.))*mix(smoothstep(0.,.16,v),1.,rooted)*len*(S<.5?.42:.40)*(1.+.10*sin(position.y*5.)*smoothstep(.55,.8,v)),dg=(girth(v+.01)-girth(v-.01))/.02*.41;
   vec3 side3=a*cos(position.y)+b*sin(position.y); vec3 grownOut=S<.5?uAxisN*len*.30*(1.-(1.-v)*(1.-v)):vec3(0.); p=root+up*len*v*mix(v,1.,S)+grownOut+a*bend*v*v+side3*g*(1.+(.22*cos(position.y*(5.))+.0*dice.x)*smoothstep(.58,.8,v)); n=normalize(side3-up*dg); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); if(grow<.01)gl_Position=vec4(2.,2.,2.,1.);
 }`, fragmentShader: water.glsl + BODY + /* glsl */`varying vec3 p,n; varying vec4 D; varying float v,S,A; uniform sampler2D uGrain;
 void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N=-N; float h=smoothstep(.55,.75,v); vec4 a=texture2D(uGrain,vec2(A*.955+D.x+.12*sin(v*9.),D.y+v*.35)),b=texture2D(uGrain,vec2(A*2.865,D.y+v*.9)),wide=texture2D(uGrain,vec2(A*.1592,v*.8+D.w)); float strand=a.r*.6+b.r*.4; N=normalize(N+cross(N,vec3(.3,.9,.2))*(strand-.42)*1.5);
