@@ -79,7 +79,7 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
   const frame = {t: 0, dt: 1 / 60, n: 0, music: SILENCE, life: dial, dial, camera,
     lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
   const lit = !only || only.includes("light") ? light.create(ctx, scene) : null // before the parts: it adds its words to water.glsl
-  const names = {director, dive, hand, ...(doors && {door: doors.door}), pulse, hero, garden, life, motes, figure, geometry, morph, portal, dream, song, ...(doors?.pearls && {pearls: doors.pearls})} // dive, the listener's hand and pulse run right after the director
+  const names = {director, dive, hand, ...(doors && {door: doors.door}), ...(doors?.pearls && {pearls: doors.pearls}), pulse, hero, garden, life, motes, figure, geometry, morph, portal, dream, song} // dive, the listener's hand and pulse run right after the director
   const parts = []; let touch = null
   for (const [name, part] of Object.entries(names)) if (name === "director" || !only || only.includes(name)) {
     yield; parts.push(part.create({...ctx, random: stream([...name].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7))})); if (name === "hand") touch = parts.at(-1).hand

@@ -756,13 +756,14 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       wish.normalize(); if (pull > 0) wish.lerp(way, pull); const loose = (1 - pull) * (mode === "far" ? .34 : mode === "near" ? .24 : .12) // a wandering animal, not a missile
       wish.x += Math.sin(t * .061 + phases[0]) * loose; wish.z += Math.cos(t * .053 + phases[1]) * loose; wish.y += Math.sin(t * .083 + phases[2]) * loose * 1.2
       if (!reduced && mode !== "meet") { const s = (1 - pull) * Math.sin(t * .39 + phases[4]) * mix(.45, .9, life) * (mode === "far" ? .6 : wondrous() && mode === "near" ? .4 : 1); wish.x -= way.z * s; wish.z += way.x * s; wish.y += (1 - pull) * Math.cos(t * .27 + phases[5]) * .3 }
-      if (pull > 0) { side.set(1, 0, 0).applyQuaternion(own.q); out.set(0, 1, 0); wish.addScaledVector(side, hand.x * 1.6 * pull).addScaledVector(out, hand.y * 1.3 * pull) } // long swings to either side, so that it is seen from more than one side
+      const behind = water.behind // the lens of pearls.js: whoever swims goes where the thumb points in the picture, and at once
+      if (pull > 0) { side.set(1, 0, 0).applyQuaternion(behind ?? own.q); if (behind) wish.lerp(out.set(0, 0, -1).applyQuaternion(behind), pull); out.set(0, 1, 0); wish.addScaledVector(side, hand.x * (behind ? .5 : 1.6) * pull).addScaledVector(out, hand.y * (behind ? .4 : 1.3) * pull) } // long swings to either side, so that it is seen from more than one side
       if (narrow) wish.lerp(doorway, 1 - pull).normalize() // a doorway is swum through straight, whatever the sun, the slope and the wandering would like
       // Steer round whatever lies ahead, sooner when it is dead ahead.
       let danger = 0
       for (const L of [0, 5, 10, 16, 23]) {
         if (narrow && L > (doorway.dot(way) < .5 ? 0 : before > 0 ? before : 99)) break // while it turns to the opening it goes nowhere; and what stands behind an opening is not in the way of whoever goes in: it is in another water
-        const x = P.x + way.x * L, y = P.y + way.y * L, z = P.z + way.z * L, need = 3 + L * .16, over = need - clear(x, y, z)
+        const x = P.x + way.x * L, y = P.y + way.y * L, z = P.z + way.z * L, need = behind ? 2.2 - L * .08 : 3 + L * .16, over = need - clear(x, y, z)
         if (over > 0) { slope(x, y, z, out); const k = Math.min(1.6, over / need * 1.9); if (out.dot(way) < -.85) out.addScaledVector(tmp, .8); wish.addScaledVector(out, k); danger = Math.max(danger, k) }
       }
       if (act) { // straight along its part
@@ -773,9 +774,9 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       wish.normalize(); if (!act) wish.y = clamp(wish.y, narrow ? -.9 : danger > .4 || pull > .2 ? -.75 : -.34, mix(.7, .85, pull)); wish.normalize()
       // It turns like something with weight: at most about 14 degrees a second.
       if (narrow && wish.dot(way) < -.3) { out.copy(wish).addScaledVector(way, -wish.dot(way)); if (out.lengthSq() < .1) { side.set(-way.z, 0, way.x); out.addScaledVector(side, out.dot(side) < 0 ? -1 : 1) } wish.copy(out).normalize() } // what lies straight behind is turned to by one side
-      const eager = mix(narrow ? 1.5 : danger > .4 ? 1.1 : .85, 2.6, pull); tmp.subVectors(wish, way)
+      const eager = mix(narrow ? 1.5 : danger > .4 ? 1.1 : .85, behind ? 7 : 2.6, pull); tmp.subVectors(wish, way)
       wayTurn.addScaledVector(tmp, eager * eager * dt).multiplyScalar(1 - 2 * eager * dt)
-      const nimble = act || narrow ? .6 : mode === "near" ? mix(.5, .3, smooth(-.2, .5, to.dot(way))) : .3, limit = mix(nimble, 1, pull); if (wayTurn.length() > limit) wayTurn.setLength(limit)
+      const nimble = act || narrow ? .6 : mode === "near" ? mix(.5, .3, smooth(-.2, .5, to.dot(way))) : .3, limit = mix(nimble, behind ? 2.5 : 1, pull); if (wayTurn.length() > limit) wayTurn.setLength(limit)
       way.addScaledVector(wayTurn, dt).normalize()
 
       // Its body leans up a little more than its way, and its strokes carry it.
@@ -794,18 +795,18 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       if (taken()) cruise = Math.min(cruise, .8)
       if (wondrous() && mode === "round") cruise = Math.min(cruise, 3) // slowly: it must be misread, then understood
       if (mode === "meet") cruise = clamp(cruise, 2.6, 3.2) // in time to see it
-      if (pull > 0) cruise = mix(cruise, 2 + 2.6 * Math.min(1, Math.hypot(hand.x, hand.y)) * (water.haste ?? 1), pull)
+      if (pull > 0) cruise = mix(cruise, behind ? 2.4 * (water.haste ?? 1) : 2 + 2.6 * Math.min(1, Math.hypot(hand.x, hand.y)) * (water.haste ?? 1), pull) // seen from behind, straight on is a way to go, not a rest
       cruise *= bold < 0 ? mix(1, .55, -bold) : mix(1, 1.12, bold)
       if (reduced) cruise *= .8
       if (act) cruise = act.phase ? Math.min(act.there ? 2.6 : 2 + .55 * act.p1.distanceTo(P), act.kind === "near" || act.kind === "none" ? 5.5 : 7.5, (act.phase === 1 && act.kind === "inside" ? 2 + 4.5 * (t - act.go) : 9)) : act.kind === "none" ? 3 : 1.1 // it holds back in the hush, and goes with the release
       space0 += (Math.min(clear(P.x + way.x * 4, P.y + way.y * 4, P.z + way.z * 4), clear(P.x, P.y, P.z), clear(camera.position.x + follow.v.x, camera.position.y + follow.v.y, camera.position.z + follow.v.z) + 1.5) - space0) * dt * 2
-      if (!act) cruise = Math.min(cruise, 1.1 + Math.max(0, space0 - 1.5) * .75) // gently where it is narrow, for the animal and for the lens
+      if (!act) cruise = Math.min(cruise, 1.1 + Math.max(0, space0 - 1.5) * .75 + (behind ? 5 * pull : 0)) // gently where it is narrow, for the animal and for the lens
       if (narrow && guest.on && guest.met && !guest.entered) cruise = Math.min(cruise, before / Math.max(1, guest.met + 10 - t)) // the opening takes 7 s to grow: it is seen open before anybody goes in
-      if (mode === "near") cruise *= mix(.3, 1, smooth(-.5, .5, (narrow ? doorway : to).dot(way))) // it slows to turn round
+      if (mode === "near" && !behind) cruise *= mix(.3, 1, smooth(-.5, .5, (narrow ? doorway : to).dot(way))) // it slows to turn round
       surge.addScaledVector(tmp.copy(way).multiplyScalar(.7).addScaledVector(lead.forward, .3), push * dt * .95 * strength * cruise).multiplyScalar(1 - dt * .62)
-      tmp.copy(way).multiplyScalar(cruise * .55).add(surge)
-      const c0 = clear(P.x, P.y, P.z) + (act ? 1.2 : 0); if (c0 < 3.2) { slope(P.x, P.y, P.z, out); tmp.addScaledVector(out, (3.2 - c0) * 1.8) }
-      lead.velocity.addScaledVector(tmp.sub(lead.velocity), idea ? dt * 2.4 : 1)
+      tmp.copy(way).multiplyScalar(cruise * (behind ? mix(.55, .85, pull) : .55)).addScaledVector(surge, behind ? 1 - .8 * pull : 1) // held, it keeps an even pace: the lights are laid by it
+      const c0 = clear(P.x, P.y, P.z) + (act ? 1.2 : 0); { const berth = behind ? 1.8 : 3.2; if (c0 < berth) { slope(P.x, P.y, P.z, out); tmp.addScaledVector(out, (berth - c0) * (behind ? 3.4 : 1.8)) } } // whoever steers may pass as close as the lights do
+      lead.velocity.addScaledVector(tmp.sub(lead.velocity), idea ? dt * (behind ? 7 : 2.4) : 1)
       if (!idea) lead.forward.copy(way).setY(.55).normalize()
       P.addScaledVector(lead.velocity, dt)
 
