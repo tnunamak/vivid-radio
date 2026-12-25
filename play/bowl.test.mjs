@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { play } from "./kit/mind.mjs";
 import { openSession } from "./kit/session.mjs";
 import { clamp } from "./kit/run.mjs";
-import bowl, { BALL, SUN, WIDE, LONG, CLOCK, LATE, REACH, ahead, meet, mouth, outside } from "./games/bowl.mjs";
+import bowl, { BALL, SUN, WIDE, LONG, CLOCK, LATE, REACH, aim, ahead, meet, mouth, outside } from "./games/bowl.mjs";
 
 const ready = seed => { const q = openSession(bowl, { seed }); q.send("down", 200, 560); q.pass(.8); return q; };
 test("the ball answers the thumb at once, and is heavy to turn", () => {
@@ -21,6 +21,7 @@ test("the beads show where the sun really goes when the thumb stays put", () => 
   let told = 0; for (let seed = 1; seed < 14; seed++) { const q = ready(seed); q.s.foe.z = 14; q.send("move", 200 + clamp(q.s.sun.vx * 6, -40, 40), 560 - REACH); q.pass(.3); const { hit, line } = ahead(q.s, q.s.lean, .4); if (!hit || line.over) continue; const before = q.s.hits + q.s.foeHits; q.pass(hit.t + .3); if (q.s.hits + q.s.foeHits !== before + 1) continue; assert.ok(line.some(p => Math.hypot(p.x - q.s.sun.x, p.z - q.s.sun.z) < .6), "seed " + seed); told++; }
   assert.ok(told > 3, "only " + told + " blows to judge by");
 });
+test("the beads are there from the first run at the sun", () => { const q = ready(1); assert.equal(aim(openSession(bowl, { seed: 1 }).s).hit, null); let shown = 0; for (let n = 0; n < 120; n++) { if (n % 10 === 0) q.send("move", 200 + clamp((q.s.sun.x - q.s.you.x) * 30, -60, 60), 560 - REACH); q.tick(); shown += aim(q.s).line.length > 20; } assert.ok(shown > 20, String(shown)); });
 test("the sun leaves only by an open lip, whatever the thumb does", () => {
   let goals = 0; for (let seed = 1; seed < 9; seed++) play(bowl, { seed, seconds: 60, hand: (s, m) => { if (!(s.tick % 24)) { m.x = m.r.in(130, 270); m.y = m.r.in(490, 630); } return { down: m.r() < .98, x: m.x ?? 200, y: m.y ?? 560 }; }, each: ({ s }, heard) => { for (const e of heard) if (e.kind === "goal") { goals++; assert.ok(Math.abs(e.x) < mouth(s) && Math.abs(e.z) > LONG * .8, JSON.stringify(e)); } if (!s.goal) assert.ok(!outside(s.sun.x * .999, s.sun.z * .999), JSON.stringify(s.sun)); for (const b of [s.you, s.foe]) assert.ok(Math.abs(b.x) < WIDE && Math.abs(b.z) < LONG); } });
   assert.ok(goals > 10);

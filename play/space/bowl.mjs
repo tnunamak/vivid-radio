@@ -2,7 +2,7 @@
 // The eye stands still and sees all of it, so a hit can be judged; shade, rings of height and a
 // mark on the floor under each ball say where in the bowl everything is.
 import * as THREE from "/vendor/three-160.module.js";
-import { WIDE, LONG, DEEP, BALL, SUN, CLOCK, height, mouth, ahead } from "../games/bowl.mjs";
+import { WIDE, LONG, DEEP, BALL, SUN, CLOCK, height, mouth, aim } from "../games/bowl.mjs";
 
 const f = v => v.toFixed(3), SEA = -2.4, DOTS = 16, TRAIL = 200, PETALS = 30;
 const LIGHT = `uniform vec3 sun, you, foe, day, dusk; uniform vec4 leanYou, leanFoe, burst; uniform float time, noon, glow, open;
@@ -110,8 +110,8 @@ export function createView(canvas, { calm = false } = {}) {
       const late = Math.min(1, s.clock / CLOCK); noon += (.12 + .88 * late - noon) * (fresh ? 1 : Math.min(1, dt)); u.noon.value = noon; u.time.value = s.real; u.day.value.set(1, .56 + .2 * noon, .20 + .2 * noon); u.glow.value = (1.15 - .25 * noon) * (1 + back.flare * .3) * (s.goal ? Math.max(0, 1 - fallen * .5) : 1); u.open.value = mouth(s);
       star.material.uniforms.here.value.copy(at); star.material.uniforms.size.value = SUN * (1 + back.flare * .06); halo.material.uniforms.here.value.copy(at); halo.material.uniforms.size.value = 2.5 + back.flare * .9;
 
-      const { hit, line } = !s.goal && !s.wait && !s.over ? ahead(s, s.lean) : { hit: null, line: [] }, ink = beads.material.uniforms.ink.value; if (line.over > 0) ink.setRGB(1, .86, .25); else if (line.over < 0) ink.setRGB(1, .1, .1); else ink.setRGB(.98, .98, 1);
-      for (let n = 0; n < DOTS; n++) { const q = line[2 + n * 5], r = q && hit ? Math.min(1, (1 - hit.t) * 3) * (line.over ? .24 : .17) * (1 - n / DOTS * .5) : 0; pose.makeScale(r, r, r); if (q) pose.setPosition(-q.x, height(q.x, q.z) + .4, q.z); beads.setMatrixAt(n, pose); } beads.instanceMatrix.needsUpdate = true;
+      const { hit, line } = aim(s), ink = beads.material.uniforms.ink.value; if (line.over > 0) ink.setRGB(1, 1, .9); else if (line.over < 0) ink.setRGB(.45, 0, .06); else ink.setRGB(.03, .15, .36);
+      for (let n = 0; n < DOTS; n++) { const q = line[2 + n * 5], r = q && hit ? Math.min(1, (1 - hit.t) * 3) * (line.over ? .40 : .28) * (1 - n / DOTS * .5) : 0; pose.makeScale(r, r, r); if (q) pose.setPosition(-q.x, height(q.x, q.z) + .4, q.z); beads.setMatrixAt(n, pose); } beads.instanceMatrix.needsUpdate = true;
       trail(at, s.real, moved); silkAt.needsUpdate = true;
       flying.forEach((q, j) => { q.t += dt; const e = Math.max(0, 1 - q.t / q.life); if (e) { q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vy -= 16 * dt; } dustAt.setXYZ(j, q.x, q.y, q.z); dustLook.setXYZW(j, q.c[0] * e, q.c[1] * e, q.c[2] * e, e ? q.size : 0); }); dustAt.needsUpdate = dustLook.needsUpdate = true;
       const shaken = calm ? 0 : juice.force * .25; camera.position.copy(camera.userData.home); camera.position.x += (Math.random() - .5) * shaken; camera.position.y += (Math.random() - .5) * shaken; renderer.render(scene, camera);

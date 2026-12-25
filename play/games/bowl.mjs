@@ -47,6 +47,8 @@ export function ahead(s, l, after = 1.3, dt = STEP * 2) {
   if (hit) for (let t = 0; t < after; t += dt) { line.push({ x: b.x, z: b.z }); glide(b, s.k, dt); if (edge(b, mouth(s)).over) { line.over = b.z > 0 ? 1 : -1; break; } }
   return { hit, line };
 }
+// What the beads show: nothing while the sun is being put back or has gone over.
+export const aim = s => s.goal || s.wait > 0 || s.over ? { hit: null, line: [] } : ahead(s, s.lean);
 
 // ---- Somebody who plays ----
 // The rival and the simulated players are the same mind. It is told only what an eye would have
@@ -133,7 +135,7 @@ export default {
     save(k, e) { const near = e.who === "you"; k.sound("blow", .9, e.x / WIDE * .7, near ? 0 : 12); k.sound("ring", near ? 5 : 1, e.x / WIDE * .7, near ? 2 : 24, near); k.shake(near ? 9 : 3); if (near) k.buzz(20, 30, 14); },
     bump(k, e) { k.sound("clack", e.p, e.x / WIDE * .7); k.shake(2 + e.p * 6); k.buzz(8 + Math.round(e.p * 14)); },
     wall(k, e) { k.sound("land", e.x / WIDE * .8, 6 + e.z * .4, e.p); }, squirt(k, e) { k.sound("ring", 3, e.x / WIDE * .7, 8); },
-    goal(k, e) { if (e.over > 0) { k.sound("chord", [5, 7, 9, 12, 14], .13, .07); k.shake(9); k.buzz(20, 40, 20, 40, 40); } else { k.sound("slip"); k.shake(6); k.buzz(60); } },
+    goal(k, e) { if (e.over > 0) { k.sound("chord", [5, 7, 9, 12, 14], .09, .07); k.shake(9); k.buzz(20, 40, 20, 40, 40); } else { k.sound("slip"); k.shake(6); k.buzz(60); } },
     kick(k) { k.sound("ring", 0, 0, 10); },
   },
   // The simulated player is the rival's own mind behind the other ball. want names a habit instead.
