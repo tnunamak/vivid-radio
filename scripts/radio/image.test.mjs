@@ -7,6 +7,7 @@ import {tmpdir} from "node:os"
 import vm from "node:vm"
 import {radioAssets} from "./assets.mjs"
 import {files as played} from "../../play/files.mjs"
+import {stamp} from "../../play/rules.mjs"
 
 function stage(t) {
   const tmp = mkdtempSync(join(tmpdir(), "jam-image-"))
@@ -34,7 +35,9 @@ test("the release includes the game and can ship the original listener unchanged
     const games = played().map(name => "play/" + name)
     assert.ok(games.includes("play/index.html") && games.includes("play/games/index.mjs"))
     const expected = (mode === "1" ? original.concat(extras) : original.filter(name=>!name.startsWith("last-light"))).concat(games).sort()
-    assert.deepEqual(files(dir), expected)
+    assert.deepEqual(files(dir), expected.concat("play/stamp.json").sort())
+    assert.deepEqual(JSON.parse(readFileSync(join(dir,"play/stamp.json"),"utf8")), {rules:stamp()})
+    assert.equal(stamp(join(dir,"play")), stamp(), "the image must hold the rules it names")
     for (const name of expected) {
       const asset = mode === "1" && assets.get(name === "index.html" ? "/" : "/" + name)
       const bytes = asset ? Buffer.from(asset.body) : readFileSync(name.startsWith("play/") ? name : join("public", name))

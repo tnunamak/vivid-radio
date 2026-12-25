@@ -65,7 +65,7 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
     await page.tap("#over .onward"); await begin(); await page.tap("#leave"); await shoot("pause"); await page.tap("#pause .enough"); await page.waitForTimeout(500); await blind(); await shoot("ask"); assert.match(await words(), /Which would you play again/);
     await page.tap("[data-side=second]"); await page.waitForTimeout(300); await shoot("next"); assert.equal(await page.evaluate(id => localStorage.getItem("lab:best:" + id), pair.game), null);
     await page.waitForTimeout(500); const read = async kind => (await readFile(join(data, kind + ".jsonl"), "utf8")).trim().split("\n").map(JSON.parse), answer = (await read("feel")).find(q => q.feel === "version"), runs = (await read("play")).filter(q => q.version);
-    assert.deepEqual([answer.chosen, answer.other], [answer.second, answer.first]); assert.deepEqual(runs.map(q => [q.version, q.same]), [[answer.first, false], [answer.second, true]]); // The first was ended by hand, not by its rules.
+    assert.deepEqual([answer.chosen, answer.other], [answer.second, answer.first]); assert.deepEqual(runs.map(q => [q.version, q.same]), [[answer.first, true], [answer.first, false], [answer.second, true]]); // It was put down, carried on, and then ended by hand and not by its rules.
     assert.deepEqual(wrong, []); await context.close();
   });
   const long = games.find(g => g.ladder);
