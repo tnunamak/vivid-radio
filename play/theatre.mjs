@@ -19,14 +19,14 @@ import { rulesFor } from "./rules.mjs";
 import { span, story, words } from "./story.mjs";
 import { at, smooth, study } from "./study.mjs";
 
-const SITE = process.env.JAM_SITE || "https://jellyfishjam.vivid.fish", KEY = process.env.JAM_KEY_FILE || join(homedir(), ".config/jellyfish-jam/play-read-token"), CACHE = join(homedir(), ".local/share/game-lab/site"), SITTING = 30 * 60e3;
+const SITE = process.env.JAM_SITE || "https://jellyfishjam.vivid.fish", KEY = process.env.JAM_KEY_FILE || join(homedir(), ".config/jellyfish-jam/play-read-token"), CACHE = join(homedir(), ".local/share/game-lab/site"), SITTING = 30 * 60e3, FULL = 100 * 2 ** 20;
 
 // Only what is new since last time is asked for.
 async function fetched(kind) {
   const key = (await readFile(KEY, "utf8").catch(() => { throw new Error("No key at " + KEY + ". Use --from to read a folder."); })).trim(), file = join(CACHE, new URL(SITE).host + "-" + kind + ".jsonl"); await mkdir(CACHE, { recursive: true });
   const had = await stat(file).then(s => s.size, () => 0), res = await fetch(SITE + "/play/api/" + kind, { headers: { authorization: "Bearer " + key, ...(had && { range: "bytes=" + had + "-" }) } });
   if (res.status === 206) await appendFile(file, Buffer.from(await res.arrayBuffer())); else if (res.status === 200) await writeFile(file, Buffer.from(await res.arrayBuffer())); else if (res.status !== 416 && res.status !== 404) throw new Error("The site answered " + res.status + " for " + kind + ".");
-  return readFile(file, "utf8").catch(() => "");
+  const text = await readFile(file, "utf8").catch(() => ""); if (text.length > FULL * .7) console.error("The site keeps " + (FULL >> 20) + " MB of " + kind + " and has " + (text.length / 2 ** 20 | 0) + ". When it is full, new ones are lost."); return text;
 }
 export async function rows(from) {
   if (!from) { const [trace, play] = [await fetched("trace"), await fetched("play")]; return { trace: lines(trace), play: lines(play) }; }
@@ -44,7 +44,7 @@ export function gather({ trace, play }) {
 }
 const pick = (all, id) => { const found = id === "last" ? all.slice(-1) : all.filter(v => v.visit.startsWith(id ?? "?")); if (found.length !== 1) throw new Error(found.length ? "More than one visit begins with " + id + "." : "No visit called " + id + ". Ask for visits first."); return found[0]; };
 const match = (visit, n) => { const run = visit.runs[n - 1]; if (!run) throw new Error("This visit has " + visit.runs.length + " matches."); if (!run.tape.log) throw new Error("The finger of this match was not kept, so it cannot be played again."); return run; };
-const studied = async (visit, deep) => { const out = []; for (const run of visit.runs) out.push(await study(run, { deep })); return out; };
+const studied = async (visit, deep) => { const out = []; for (const run of visit.runs) out.push(await study(run, { deep }).catch(() => ({ sure: "lost", name: run.game, why: "It could not be played again." }))); return out; };
 
 export async function compare(all, game, { deep = false } = {}) {
   const people = new Map(), runs = []; for (const v of all) for (const [i, run] of v.runs.entries()) if (run.game === game && !run.version) { const who = v.phone ?? "unknown phone", next = v.runs[i + 1]; const q = await study(run, { deep }).catch(() => null); if (!q) continue; if (!people.has(who)) people.set(who, []); const it = { who, visit: v.visit, match: i + 1, seconds: run.ticks / 120, score: run.end?.score ?? q.score, how: run.end ? run.end.quit ? "quit" : "ended" : "cut off", why: run.end?.why || q.why, again: !!next && next.game === game && next.t - (run.end?.t ?? 0) < 30e3, q, smooth: run.frames.length ? smooth(run) : null }; people.get(who).push(it); runs.push(it); }

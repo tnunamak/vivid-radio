@@ -39,7 +39,8 @@ const add = (a, b) => Array.isArray(b) ? b.map((n, i) => n + (a[i] ?? 0)) : a;
 const LONGEST = 120 * 3600 * 2, DECADE = 3.2e11, YEAR2100 = 4.1e12, whole = (n, most) => Number.isInteger(n) && n >= 0 && n <= most;
 // Rows as they were kept, without the ones cut off or made up. The characters that steer a
 // terminal are taken out here, once, so nothing that reads a record has to think of them.
-const plain = (_, v) => typeof v === "string" ? v.replace(/[\p{Cc}\p{Cf}]/gu, "") : v;
+const clean = text => text.replace(/[\p{Cc}\p{Cf}]/gu, "");
+const plain = (_, v) => typeof v === "string" ? clean(v) : v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).some(k => clean(k) !== k) ? Object.fromEntries(Object.entries(v).map(([k, w]) => [clean(k), w])) : v;
 export const rowsOf = text => text.split("\n").filter(Boolean).flatMap(line => { try { return [JSON.parse(line, plain)]; } catch { return []; } });
 export const playable = p => /^[a-z]{2,12}$/.test(p?.game) && (p.version == null || /^[a-z]{2,12}(-[a-z]{2,12})?$/.test(p.version)) && p.game !== "check" && whole(p.ticks, LONGEST) && p.ticks > 0 && Date.parse(p.at) > 0;
 const fair = q => /^[a-z]{2,12}$/.test(q.game) && (q.version == null || /^[a-z]{2,12}(-[a-z]{2,12})?$/.test(q.version) && q.version.split("-")[0] === q.game) && Number.isInteger(q.seed) && q.height >= 300 && q.height <= 3000 && whole(q.level ?? 0, 99) && whole(q.tick ?? 0, LONGEST);

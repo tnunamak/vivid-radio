@@ -2,7 +2,7 @@
 // was in the match. What it may have felt like is said in story.mjs, and said as a guess.
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { bar, unpack, FRAMES } from "./kit/tape.mjs";
+import { bar, FRAMES } from "./kit/tape.mjs";
 import { rulesFor } from "./rules.mjs";
 
 // In these the hearts are tries, spent on purpose. Elsewhere one is lost to a mistake.
@@ -55,7 +55,6 @@ export async function study(run, { deep = true } = {}) {
   } catch { /* A game whose old rules have no such player says nothing about this. */ }
   return out;
 }
-export const tapeFor = run => ({ ...run.tape, log: unpack(run.tape.log) });
 
 // How well the phone kept up, from the bars the page counted.
 export function smooth(run) {

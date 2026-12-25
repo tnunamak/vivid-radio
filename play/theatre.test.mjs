@@ -40,6 +40,8 @@ test("made-up fingers split over many matches, or from a new phone, leave everyb
   const other = "88".repeat(8), bomb = pack(Array(5001).fill([0, "m", 1, 1])).repeat(390), begin = (run, more) => [1, "start", { run, game: "rally", seed: 1, height: 700, ...more }];
   const full = length => ({ v: 1, visit: other, phone: other, n: 0, at: at(500), events: Array.from({ length }, (_, run) => [begin(run), [2, "hand", { run, tick: 9, log: bomb }]]).flat() }), odd = { ...full(1), visit: "77".repeat(8), phone: "77".repeat(8), events: [begin(0, { tune: { speed: 1e300, gravity: null } }), [2, "hand", { run: 0, tick: 9 }]] };
   const few = await folder(t, { trace: [visit(), full(2), odd] }), hoard = await folder(t, { trace: [visit(), full(400), odd] });
+  const steer = await folder(t, { trace: [{ ...odd, events: [begin(0, { tune: { "\u001b[2Jspeed": 9 } }), [2, "hand", { run: 0, tick: 9 }]] }] });
+  for (const [dir, id] of [[few, "7777"], [steer, "7777"]]) assert.doesNotMatch(await ask(["tell", id, "--from", dir]), /[\u0000-\u0009\u000b-\u001f]/);
   assert.match(await ask(["compare", "rally", "--from", few]), /rally: /); for (const what of [["visits"], ["tell", "abab"]]) assert.match(await ask([...what, "--from", hoard]), /rally|Front Wall/); // Unpacked, the hoard is 700 million steps.
 });
 test("a match on a page left open for eight days is still told", async () => {
