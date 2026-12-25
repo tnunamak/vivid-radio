@@ -8,7 +8,7 @@ import { ball, box, disc, eyes, glow, line, ring, sky, text } from "../kit/ink.m
 import { deal, offer } from "../kit/journey.mjs";
 
 export const LOOP = 576, EVERY = 6; // ticks: a loop is 4.8 s, written down twenty times a second
-const R = 13, TOUCH = 21, REACH = 31, GLIDE = 17, SLOTS = 4, BEASTS = 10, HEART = 34, DARK = 1.5, HOLD = .4, CARRY = .8, MERCY = .35;
+const R = 13, TOUCH = 21, REACH = 31, GLIDE = 17, SLOTS = 4, BEASTS = 10, HEART = 34, DARK = 1.5, HOLD = .4, PART = 120, MERCY = .35;
 const HUES = ["#ff9f6b", "#ffd45c", "#7fe3a1", "#5fd3f0", "#9aa4ff", "#e08cff", "#ff86b5", "#c8f06a"];
 export const HEALTH = [80, 600, 2400, 7000, 18000, 40000, 80000, 150000, 260000, 400000];
 const TIME = 60, CREW = [2, 3, 3, 4, 4, 5], CREAM = "#fff3c4", GOLD = "#ffd45c";
@@ -19,7 +19,7 @@ export const CHARMS = {
   twin: { name: "Twin", tint: "#ff9fd0", line: "The newest you has a mirror twin." },
   wick: { name: "Slow wick", tint: "#ffb27a", line: "In a past you's hands it burns slowly, and lights count triple." },
   giant: { name: "Giants", tint: "#a8f08a", line: "Past yous are huge: easy to reach, easy to hit." },
-  graze: { name: "Graze", tint: "#ff7f9e", line: "Brush past a burnt you: it counts as a pass." },
+  graze: { name: "Graze", tint: "#ff7f9e", line: "Brush past a burnt you: once each, it counts as a pass." },
   relay: { name: "Relay", tint: "#7fb0ff", line: "Once a hold, a past you can pass it to another he meets.", late: true },
   again: { name: "Again", tint: "#c7a6ff", line: "Every past you can carry it twice, but it burns faster.", late: true },
   ember: { name: "Ember", tint: "#ff8a5a", line: "A flame that dies or dives leaves its light behind.", late: true },
@@ -70,11 +70,11 @@ const holder = s => s.past.find(q => q.id === s.who);
 export const ready = (s, q) => !q.fresh && !q.asleep && q.id !== s.who && q.carried < (has(s, "again") ? 2 : 1);
 // One who has carried it is burnt, and burns you, until the flame is new.
 export const burnt = (s, q) => !q.fresh && !q.asleep && q.id !== s.who && !ready(s, q);
-function light(s, base = 0) { s.who = -1; s.base = base; s.passes = 0; s.fuse = 1; for (const q of s.past) { q.carried = 0; q.near = 99; } }
+function light(s, base = 0) { s.who = -1; s.base = base; s.passes = 0; s.fuse = 1; for (const q of s.past) { q.carried = 0; q.near = 99; q.brushed = false; } }
 function handTo(s, q, from, steps = 1) {
   // Whoever lets go of it cannot burn you before you have had time to see it and get clear.
   const was = holder(s); if (was) { was.fresh = true; was.born = s.t; }
-  s.passes += steps; s.who = q ? q.id : -1; if (q) q.carried++; s.fuse = 1; s.relayed = false; s.hop = { x: from.x, y: from.y, t: s.t };
+  s.passes += steps; s.who = q ? q.id : -1; if (q) q.carried++; s.fuse = 1; s.relayed = s.parted = false; s.hop = { x: from.x, y: from.y, t: s.t };
   if (has(s, "spark")) s.dark = s.dark.map(v => Math.min(v, .25));
   const p = q ? path(q, s.at) : s; s.emit("pass", { x: p.x, y: p.y, n: s.passes, hue: q ? q.hue : -1, mine: !q || !!from.you });
 }
@@ -83,6 +83,8 @@ function ringLight(s, list, k, mine, by = 1) {
   if (!has(s, "bloom")) return;
   let next = -1, near = 220; for (let j = 0; j < list.length; j++) if (!s.dark[j] && !folded(s, list[j], j)) { const d = dist(list[j], list[k]); if (d < near) { near = d; next = j; } } if (next >= 0) one(next);
 }
+// Where you are now, for whoever swims it after you.
+function note(s) { if (s.at % EVERY === 0) { const k = s.at / EVERY; s.way[k * 2] = Math.round(s.x); s.way[k * 2 + 1] = Math.round(s.y); } }
 function join(s, way) {
   // Someone who hardly swam has nowhere to carry it, and sleeps.
   let l = 400, r = 0, u = 800, d = 0; for (let k = 0; k < way.length; k += 2) { l = Math.min(l, way[k]); r = Math.max(r, way[k]); u = Math.min(u, way[k + 1]); d = Math.max(d, way[k + 1]); }
@@ -106,7 +108,7 @@ function arrive(s, n) {
 }
 const boss = (s, n) => n === BEASTS || n > 3 && n % 2 === 0 || s.level >= 4 && n > 2;
 function draft(s) {
-  const n = s.stage + 1; s.next = boss(s, n) ? n === BEASTS ? "whole" : s.r.pick(["few", "fast"].filter(q => q !== s.law)) : "";
+  const n = s.stage + 1; s.next = boss(s, n) ? n === BEASTS ? "whole" : s.r.pick(["few", "fast"].filter(q => q !== s.ruled)) : ""; if (s.next) s.ruled = s.next;
   const pool = Object.entries(CHARMS).filter(([id, q]) => !has(s, id) && (!q.late || n > 3 || s.level)), drop = s.charms.length >= SLOTS ? CHARMS[s.charms[0]].name : "";
   const cards = deal(s, pool.map(([id, q]) => ({ id, name: q.name, line: q.line, tint: q.tint, tag: drop && "drops " + drop })), s.level >= 5 ? 2 : 3);
   offer(s, { title: "Beast " + n + ": " + fmt(HEALTH[n - 1] * (s.level >= 1 ? 1.35 : 1)), line: s.next ? LAWS[s.next] : "", cards, extra: drop || s.hearts < s.most ? [{ id: "skip", name: s.hearts < s.most ? "Take a heart instead" : "Keep my four" }] : [] });
@@ -120,6 +122,8 @@ function dive(s) {
 }
 function diving(s, dt) {
   const d = s.dive, h = heartOf(s); d.t += dt; s.time = Math.max(0, s.time - dt);
+  // You come out below the heart, no faster than you can swim, so the next of you can follow.
+  const dx = clamp(h.x, 60, 340) - s.x, dy = Math.min(h.y + 110, s.H - 60) - s.y, off = Math.hypot(dx, dy), go = Math.min(1, 700 * dt / (off || 1)); s.x += dx * go; s.y += dy * go; note(s);
   while (d.hit < d.n && d.t >= .2 + d.hit * d.gap) { const was = d.total; d.total = Math.round(d.base * times(d.hit)); d.hit++; s.emit("blow", { ...h, n: d.hit, of: d.n, total: d.total, breaks: d.total >= s.left && was < s.left }); }
   if (d.hit < d.n || d.t < .2 + d.n * d.gap + .16) return;
   s.dive = null; const dead = d.total >= s.left, over = d.total >= s.full * 2 && s.dives === 1, had = Math.min(d.total, s.left); s.best = Math.max(s.best, d.total);
@@ -127,7 +131,7 @@ function diving(s, dt) {
   // More than it had left earns nothing, and a full clock pays three times what an empty one does.
   if (dead || s.law !== "whole") s.score += Math.round(had * (1 + 2 * s.time / s.limit));
   const kept = has(s, "ember") ? d.base : 0; light(s, kept); s.kept = dead ? kept : 0; for (const q of s.past) q.fresh = true;
-  s.safe = .8; s.clear = false; s.x = clamp(h.x, 60, 340); s.y = Math.min(h.y + 110, s.H - 60); s.tx = s.x; s.ty = s.y; s.vx = s.vy = 0;
+  s.safe = .8; s.clear = false; s.tx = s.x; s.ty = s.y; s.vx = s.vy = 0;
   if (dead) { s.beaten = s.stage; s.hearts = Math.min(s.most, s.hearts + 1); if (over && s.hearts < 5) { s.hearts++; s.most = Math.max(s.most, s.hearts); s.emit("heal", h); } s.emit("broken", { ...h, over, total: d.total }); if (s.stage === BEASTS) { s.win("Ten beasts down, and every blow was you."); return; } s.done = .42; }
   else if (s.time <= 0) s.end("It got away with " + fmt(s.left) + " of " + fmt(s.full) + " left.");
 }
@@ -137,7 +141,7 @@ export default {
   ladder: ["Beasts are a third tougher.", "You have two hearts.", "Beasts leave sooner.", "Every second beast has a rule.", "Only two cards to choose from.", "You see less of where you will swim."],
   music: { bpm: 100, root: -3 }, cover: .8, demo: .7,
   begin(s) {
-    Object.assign(s, { x: 200, y: s.H * .72, vx: 0, vy: 0, tx: 200, ty: s.H * .72, px: 0, py: 0, at: 0, L: LOOP, run: 0, way: [], past: [], count: 0, who: -1, base: 0, passes: 0, fuse: 1, hop: null, relayed: false, kept: 0, hearts: s.level >= 2 ? 2 : 3, most: s.level >= 2 ? 2 : 3, safe: 0, charms: [], next: "", law: "", grace: true, dive: null, done: 0, said: null, beaten: 0, best: 0, face: TAU / 4, clear: false, meter: 1, heat: .2 });
+    Object.assign(s, { x: 200, y: s.H * .72, vx: 0, vy: 0, tx: 200, ty: s.H * .72, px: 0, py: 0, at: 0, L: LOOP, run: 0, way: [], past: [], count: 0, who: -1, base: 0, passes: 0, fuse: 1, hop: null, relayed: false, parted: false, kept: 0, hearts: s.level >= 2 ? 2 : 3, most: s.level >= 2 ? 2 : 3, safe: 0, charms: [], next: "", law: "", ruled: "", grace: true, dive: null, done: 0, said: null, beaten: 0, best: 0, face: TAU / 4, clear: false, meter: 1, heat: .2 });
     s.way = Array.from({ length: LOOP / EVERY * 2 }, (_, i) => i % 2 ? Math.round(s.y) : 200); arrive(s, 1); s.fx.length = 0;
     // Someone is already swimming, so the first pass can come at once.
     join(s, Array.from({ length: LOOP / EVERY * 2 }, (_, i) => { const a = (i >> 1) / (LOOP / EVERY) * TAU; return Math.round(i % 2 ? 470 - 120 * Math.cos(a) : 200 + 125 * Math.sin(a * 2)); })); s.past[0].fresh = false;
@@ -156,8 +160,7 @@ export default {
       const d = dist(s, h); if (d < SHIELD && dist({ x: ox, y: oy }, h) >= SHIELD - 1 && shielded(s, s, h)) { s.x = h.x + (s.x - h.x) / (d || 1) * SHIELD; s.y = h.y + (s.y - h.y) / (d || 1) * SHIELD; }
     }
     s.vx = (s.x - ox) / dt; s.vy = (s.y - oy) / dt;
-    if (s.at % EVERY === 0) { const k = s.at / EVERY; s.way[k * 2] = Math.round(s.x); s.way[k * 2 + 1] = Math.round(s.y); }
-    if (s.done > 0) return;
+    note(s); if (s.done > 0) return;
     if (++s.run >= s.L && s.at % EVERY === 0) { s.run = 0; join(s, closed(s.way, s.at / EVERY + 1)); s.emit("split", { x: s.x, y: s.y, n: s.past.length, hue: s.past.at(-1).hue }); if (s.count === 2) s.said = { str: "That was you.", t: s.t, color: "#ffffff" }; }
     const you = { x: s.x, y: s.y }, list = spots(s), near = reach(s), hit = touch(s), keeper = holder(s), him = keeper && path(keeper, s.at);
     for (let k = 0; k < list.length; k++) if (!s.dark[k] && !folded(s, list[k], k)) {
@@ -167,11 +170,11 @@ export default {
     for (const q of s.past.slice()) {
       const p = path(q, s.at), d = dist(p, you); if (q.fresh) { if (d > near + 14 && s.t - q.born > .45) q.fresh = false; continue; }
       if (q.id === s.who) {
-        // He carries it a moment, then gives it back at a touch, and is burnt from then on.
-        if (d < near && s.t - s.hop.t > CARRY) handTo(s, null, p);
+        // Once you have let him go, he gives it back at a touch, and is burnt from then on.
+        if (d > PART) s.parted = true; else if (s.parted && d < near) handTo(s, null, p);
       } else if (burnt(s, q)) {
         if (s.safe || s.t - (s.hop?.t ?? -9) < MERCY) continue; if (d < hit) { crash(s, q, (p.x + s.x) / 2, (p.y + s.y) / 2); return; }
-        if (has(s, "graze") && s.passes) { if (d < near + 16) q.near = Math.min(q.near, d); else if (q.near < 99) { q.near = 99; s.passes++; s.fuse = 1; s.emit("graze", { ...p, n: s.passes }); } }
+        if (has(s, "graze") && s.passes && !q.brushed) { if (d < near + 16) q.near = Math.min(q.near, d); else if (q.near < 99) { q.brushed = true; s.passes++; s.fuse = 1; s.emit("graze", { ...p, n: s.passes }); } }
       } else if (s.who === -1 && !q.asleep && d < near && s.base && s.t - (s.hop?.t ?? -9) > HOLD) { handTo(s, q, { ...you, you: true }); }
     }
     if (has(s, "relay") && !s.relayed) { const q = holder(s); if (q) { const p = path(q, s.at); if (s.t - s.hop.t > .4) for (const o of s.past) if (ready(s, o) && dist(path(o, s.at), p) < REACH) { handTo(s, o, p); s.relayed = true; break; } } }
@@ -192,7 +195,7 @@ export default {
   players: {
     planner: { pick: weigh }, careless: { nerve: 3, pick: (s, ask, r) => r.int(ask.cards.length) },
     greedy: { over: 2, nerve: 99, pick: weigh }, timid: { nerve: 2, pick: weigh },
-    waits: { waits: true, pick: weigh }, "last ten seconds": { waits: true, late: 10, pick: weigh }, "every beast alike": { alike: true, pick: weigh }, "only lights": { pick: favour(["bloom", "thread", "spark", "ember"]) }, "only passes": { nerve: 9, pick: favour(["again", "relay", "twin", "graze"]) },
+    waits: { waits: true, pick: weigh }, "last ten seconds": { waits: true, late: 10, pick: weigh }, "every beast alike": { alike: true, pick: weigh }, "stay on him": { stays: true, pick: weigh }, "rock on the edge": { rocks: true, pick: (s, ask, r) => { const i = ask.cards.findIndex(c => c.id === "graze"); return i >= 0 ? i : weigh(s, ask); } }, "only lights": { pick: favour(["bloom", "thread", "spark", "ember"]) }, "only passes": { nerve: 9, pick: favour(["again", "relay", "twin", "graze"]) },
     "only safe": { pick: favour(["wick", "giant", "ember", "graze"]) }, "only small dives": { nerve: 3, pick: favour(["ember", "bloom", "spark", "thread"]) },
   },
   tally: s => ({ jars: s.beaten, best: s.best }),
@@ -211,6 +214,8 @@ export default {
     const you = { x: s.x, y: s.y }, size = wide(s), ahead = s.level >= 6 ? 5 : 8, keeper = holder(s), at = keeper ? path(keeper, s.at) : you;
     if (keeper) { line(g, [you, at], has(s, "thread") ? "#8fe8ffcc" : "#ffd45c3c", has(s, "thread") ? 4 : 3); }
     if (s.base && !dead) flame(g, s, at);
+    // Until you have parted, a ring shows how far. Then he is ringed, ready to be caught.
+    if (keeper) { const d = dist(you, at); if (!s.parted) ring(g, at.x, at.y, PART, "#ffffff" + (d > PART * .6 ? "66" : "30"), 2); else ring(g, at.x, at.y, 42 + beat * 6, "#ffffff", 4); }
     for (const q of s.past) {
       const p = path(q, s.at), c = HUES[q.hue], z = path(q, s.at + 12), lit = q === keeper, coal = burnt(s, q);
       if (q.fresh || q.asleep) { g.globalAlpha = q.fresh ? .4 : .2; disc(g, p.x, p.y, R * size, q.fresh ? c : "#9fb3c8"); eyes(g, p.x, p.y, R * size, z.x - p.x, z.y - p.y, { shut: q.asleep }); g.globalAlpha = 1; continue; }
@@ -224,7 +229,7 @@ export default {
     g.beginPath(); g.arc(s.x, s.y, 21, -TAU / 4, -TAU / 4 + TAU * clamp(s.run / s.L, 0, 1)); g.strokeStyle = c; g.lineWidth = 3; g.lineCap = "round"; g.stroke();
     if (s.base && !dead) price(g, s, at, can, enough);
     const said = s.said, age = said ? s.t - said.t : 9; if (said && age < 2.2) { g.globalAlpha = clamp((2.2 - age) * 3, 0, 1); text(g, said.str, 201, 121, 20, "#0008"); text(g, said.str, 200, 119, 20, said.color); g.globalAlpha = 1; }
-    else if (s.stage < 3 && enough && mine && !dead) text(g, "Dive into the heart", 200, 119, 20, GOLD); else if (s.stage === 1 && !dead && s.base) text(g, mine ? s.past.some(q => ready(s, q)) ? "Touch him to pass the flame" : "" : "Now catch him", 200, 119, 20, GOLD);
+    else if (s.stage < 3 && enough && mine && !dead) text(g, "Dive into the heart", 200, 119, 20, GOLD); else if (s.stage === 1 && !dead && s.base) text(g, mine ? s.past.some(q => ready(s, q)) ? "Touch him to pass the flame" : "" : s.parted ? "Now catch him" : "Let him go", 200, 119, 20, GOLD);
     badges(g, s);
   },
   card(g, it, x, y, r) { picture(g, it.id, x, y, r); },
@@ -320,8 +325,8 @@ export function hand(wish = {}) {
       let goal = null, dives = false;
       if (wish.blind) dives = mine && s.base > 0 && open(s) && can >= s.left;
       else if (!mine) { const p = meet(s, holder(s), v, left + .5); goal = p ?? path(holder(s), s.at + 40);
-        // Under the star, he gathers best alone: keep off him, and catch him late.
-        if (s.kind === "star" && !wish.alike && left > (p ? p.t : 1) + .7) { const f = path(holder(s), s.at + 40), a = Math.atan2(s.y - f.y, s.x - f.x); goal = { x: clamp(f.x + Math.cos(a) * 130, 20, 380), y: clamp(f.y + Math.sin(a) * 130, 110, s.H - 40) }; } }
+        // He must be let go before he can be caught. Under the star he gathers best alone, so catch him late.
+        if (!s.parted && !wish.stays || s.kind === "star" && !wish.alike && !wish.stays && left > (p ? p.t : 1) + .7) { const f = path(holder(s), s.at + 40), a = Math.atan2(s.y - f.y, s.x - f.x); goal = { x: clamp(f.x + Math.cos(a) * 150, 20, 380), y: clamp(f.y + Math.sin(a) * 150, 110, s.H - 40) }; } }
       else if (s.base) {
         const full = can >= s.left * (wish.over ?? 1), stop = s.passes >= (wish.nerve ?? 5 + s.stage) && s.law !== "whole"; dives = full || stop;
         // The crown: be there as the teeth open, and pass once more rather than wait.
@@ -329,6 +334,8 @@ export function hand(wish = {}) {
         if (!dives) { let best = null; for (const q of s.past) if (ready(s, q)) { const p = meet(s, q, v, Math.min(3, left), 0); if (p && (!best || p.t < best.t)) best = p; } if (best && s.base >= (s.passes ? 0 : 8)) goal = best; else if (s.passes && left < home + .9 && can > s.left * .08) dives = true; }
         if (dives && !open(s) && left > .6) dives = false;
       }
+      // Rock across a burnt self's edge, for as long as that pays.
+      if (wish.rocks && mine && s.passes && has(s, "graze") && worth(s) < s.left) { let q = null, near = 170; for (const o of s.past) if (burnt(s, o)) { const d = dist(path(o, s.at), s); if (d < near) { near = d; q = o; } } if (q && (s.past.every(o => !ready(s, o)) || near < 70)) { const p = path(q, s.at + 24), a = Math.atan2(s.y - p.y, s.x - p.x), d = near > 47 ? 36 : 62; goal = { x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d }; dives = false; } }
       if (wish.waits && s.time > (wish.late ?? -1)) dives = false;
       if (dives) goal = heartOf(s, s.at + 18);
       // The ray: round the shield, whichever way is shorter.

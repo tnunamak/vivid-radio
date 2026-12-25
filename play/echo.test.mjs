@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import echo, { LOOP, EVERY, burnt, closed, open, path, shielded, times, worth } from "./echo.mjs";
-import { play } from "../kit/mind.mjs";
-import { openSession } from "../kit/session.mjs";
+import echo, { LOOP, EVERY, burnt, closed, open, path, shielded, times, worth } from "./games/echo.mjs";
+import { play } from "./kit/mind.mjs";
+import { openSession } from "./kit/session.mjs";
 
 // A finger going round a small circle well away from the first beast's heart.
 function swim(q, ticks, heard = []) { for (let n = 0; n < ticks; n++) { const a = q.s.tick / 90 * 6.283; q.send(q.input.down ? "move" : "down", 200 + 60 * Math.cos(a), 500 + 60 * Math.sin(a)); heard.push(...q.tick()); } return heard; }
@@ -23,8 +23,8 @@ function meet(q, him) { const { s } = q, p = path(him, s.at + 1); s.x = s.tx = p
 test("a past self takes the flame, gives it back, and is burnt from then on", () => {
   const q = openSession(echo, { seed: 2 }); swim(q, 700); const { s } = q, him = s.past[1]; s.past = [him]; him.fresh = false; s.base = 10; s.who = -1; s.passes = 0; s.time = 60;
   assert.ok(meet(q, him).some(e => e.kind === "pass")); assert.equal(s.who, him.id); assert.equal(s.passes, 1);
-  for (let n = 0; n < 60; n++) meet(q, him); assert.equal(s.who, him.id, "he carries it a moment first");
-  let n = 0; while (s.who !== -1 && n++ < 80) meet(q, him); assert.equal(s.passes, 2); assert.equal(worth(s), s.base * times(2));
+  for (let n = 0; n < 60; n++) meet(q, him); assert.equal(s.who, him.id, "you have to let him go first");
+  const p = path(him, s.at + 1); put(s, p.x < 200 ? p.x + 150 : p.x - 150, p.y); q.tick(); let n = 0; while (s.who !== -1 && n++ < 80) meet(q, him); assert.equal(s.passes, 2); assert.equal(worth(s), s.base * times(2));
   for (let k = 0; k < 40; k++) meet(q, him); assert.equal(s.hearts, 3); assert.ok(him.fresh, "he cannot burn you before you have got clear");
   him.fresh = false; s.hop.t = -9; assert.ok(burnt(s, him)); s.grace = true; assert.ok(meet(q, him).some(e => e.kind === "crash")); assert.equal(s.hearts, 3, "the first is free"); assert.equal(s.passes, 0); assert.equal(s.past.length, 0);
 });
@@ -75,4 +75,24 @@ test("the star's arm lights ring for a past self and never for you", () => {
 test("the same blow pays less the later it lands, and nothing for more than the beast had", () => {
   const pays = (time, left) => { const q = face("jelly"), { s } = q; s.left = s.full = left; s.time = time; s.score = 0; put(s, 200, 196); q.tick(); q.pass(1.6); return s.score; };
   assert.ok(pays(9, 300) <= pays(25, 300) * .9); assert.ok(pays(50, 300) <= 900); assert.equal(pays(50, 300) < pays(50, 400), true);
+});
+
+test("the self you leave behind swam everything you swam, dives and all", () => {
+  const q = openSession(echo, { seed: 2 }), { s } = q, seen = []; swim(q, 300); s.past = []; s.left = s.full = 1e6; s.dark = s.dark.map(() => 9); s.base = 0;
+  const from = { x: s.x, y: s.y }; for (let k = 1; k <= 60; k++) { put(s, from.x + (200 - from.x) * k / 60, from.y + (196 - from.y) * k / 60); q.tick(); seen[s.at] = { x: s.x, y: s.y }; }
+  s.base = 9; s.passes = 10; s.fuse = 1; s.who = -1; s.clear = true; s.safe = 9; q.tick(); assert.ok(s.dive);
+  const count = s.count; let n = 0; while (s.count === count && n++ < 900) { swim(q, 1); s.safe = 9; seen[s.at] = { x: s.x, y: s.y }; }
+  const him = s.past.at(-1), end = s.at; let far = 0; for (let k = 110; k < LOOP - 6; k++) { const at = (end - k + LOOP) % LOOP, p = path(him, at), was = seen[at]; if (was) far = Math.max(far, Math.hypot(p.x - was.x, p.y - was.y)); }
+  assert.ok(far < 24, "off by " + Math.round(far)); for (let at = 0; at < LOOP; at++) { const a = path(him, at), b = path(him, at + 1); assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 14, "jumps at " + at); }
+});
+test("staying on him never gets the flame back, and parting does", () => {
+  const give = away => { const q = openSession(echo, { seed: 2 }), { s } = q; swim(q, 30); const him = s.past[0]; him.fresh = false; s.base = 10; s.time = 60; meet(q, him); assert.equal(s.who, him.id); if (away) { const p = path(him, s.at + 1); put(s, p.x < 200 ? p.x + 150 : p.x - 150, p.y); q.tick(); } let back = false; for (let n = 0; n < 480 && !back; n++) back = meet(q, him).some(e => e.kind === "pass"); return back; };
+  assert.equal(give(false), false); assert.equal(give(true), true);
+});
+test("a burnt self can be brushed past once for each flame", () => {
+  const q = face("jelly"), { s } = q; s.charms = ["graze"]; s.past = [{ way: Array.from({ length: LOOP / EVERY * 2 }, (_, i) => i % 2 ? 600 : 200), id: 77, hue: 0, carried: 1, near: 99 }]; s.hop = { t: -9, x: 0, y: 0 }; s.safe = 0; s.t = 5;
+  for (let n = 0; n < 12; n++) { put(s, n % 2 ? 200 + 60 : 200 + 38, 600); s.safe = 0; q.tick(); } assert.equal(s.passes, 5);
+});
+test("the same law never comes to two beasts running", () => {
+  for (let seed = 1; seed < 13; seed++) { const q = openSession(echo, { seed }), { s } = q, laws = []; swim(q, 5); for (let n = 1; n < 9; n++) { s.done = .001; for (let k = 0; k < 9 && !s.ask; k++) q.tick(); laws.push(s.next); s.ask = null; echo.chosen(s, "bloom"); } const few = laws.filter(Boolean); assert.equal(few.length, 3); few.forEach((law, k) => assert.notEqual(law, few[k - 1])); }
 });
