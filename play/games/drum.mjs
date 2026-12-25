@@ -2,7 +2,7 @@
 // rocks that weigh 2, 5 or 9. Slide the hollow under the ones you want and out of the way of the
 // rest, then let go: the load flies up and hits as hard as its weight times itself. Exactly the
 // giant's number hits three times as hard. One more and the skin tears. The next giant has
-// another number, made of other rocks.
+// another number.
 import { Math } from "../kit/maths.mjs";
 import { clamp, tenth, TAU } from "../kit/run.mjs";
 import { disc, glow, line, ring, sky, text } from "../kit/ink.mjs";
@@ -10,12 +10,13 @@ import { deal, offer } from "../kit/journey.mjs";
 
 const CX = 200, Y0 = 560, RX = 180, RY = 42, DIP = 104, TOP = 98, LOW = 56, HIGH = 344;
 export const STAGES = 8, SLOTS = 4, CUP = 44, WEIGHTS = [2, 5, 9];
-// Each giant's number and how often it sheds a 2, a 5 and a 9. The shortest way to make each is
-// different: 9552, 955, 995, 99, 5555, 9952, 9555, 999. What never makes it differs as well.
+// Each giant's number. The shortest way to make each is different: 9552, 955, 995, 99, 5555,
+// 9952, 9555, 999. What never makes it differs as well.
 export const HOLDS = [21, 19, 23, 18, 20, 25, 24, 27];
-const EVEN = [.4, .38, .22], HEAVY = [.15, .5, .35], ENDS = [.45, .1, .45], FIVES = [.25, .55, .2], NINES = [.25, .25, .5];
-const MIX = [EVEN, EVEN, HEAVY, ENDS, FIVES, HEAVY, FIVES, ENDS];
-const weightOf = (s, u) => { const [two, five] = s.g?.law === "heavy" ? NINES : MIX[s.stage - 1]; return u < two ? 2 : u < two + five ? 5 : 9; };
+// How often a giant sheds a 2 and a 5; the rest are nines. After the first, twos are rare: with
+// few of them to fill a gap, taking whatever fits seldom ends on the number.
+const EVEN = [.4, .38], RARE = [.15, .5], NINES = [.25, .25];
+const weightOf = (s, u) => { const [two, five] = s.g?.law === "heavy" ? NINES : s.stage === 1 ? EVEN : RARE; return u < two ? 2 : u < two + five ? 5 : 9; };
 const FALL = 270, FLY = 1700, MOST = 9;
 const TUNE = [
   5, 7, 8, 10, 9, 8, 7, 8, 5, 7, 8, 10, 12, 11, 10, 10,
@@ -205,7 +206,7 @@ function letGo(s) {
 
 // ---- Between giants. ----
 function foretell(s) {
-  const n = s.stage + 1, pool = Object.keys(LAWS).filter(q => !s.met.includes(q) && !(q === "heavy" && MIX[n - 1] === ENDS));
+  const n = s.stage + 1, pool = Object.keys(LAWS).filter(q => !s.met.includes(q));
   s.next = { law: n === 2 ? "" : s.r.pick(pool) };
 }
 const room = s => s.level >= 5 ? SLOTS - 1 : SLOTS;
