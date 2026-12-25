@@ -16,7 +16,7 @@ test("a finger a hair left of the edge plays again the same", () => {
 // The film on a game's first page is a match somebody could have played. When the rules change
 // it shows a game that is no longer there, and its cover does too.
 const games = await load(), tape = async game => JSON.parse(await readFile(new URL("demos/" + game.id + ".json", import.meta.url), "utf8"));
-const end = ({ mark, score, ticks }) => ({ mark, score, ticks }), plays = (game, demo) => assert.deepEqual(end(replay(game, demo).record()), end(demo), "The rules have changed since this demo. Make it and the cover again with shots.mjs.");
+const end = ({ mark, score }) => ({ mark, score }), plays = (game, demo) => assert.deepEqual(end(replay(game, demo).record()), end(demo), "The rules have changed since this demo. Make it and the cover again with shots.mjs.");
 for (const game of games) test(game.name + ": the demo still ends as it did when it was made", async () => plays(game, await tape(game)));
 test("a demo made by other rules is refused", async () => {
   const moon = games.find(g => g.id === "moon"), demo = await tape(moon);

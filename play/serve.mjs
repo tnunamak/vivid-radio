@@ -13,9 +13,10 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=
 // Two versions of a game are named by their files. ../play-records.js asks the same.
 const named = body => ["version", "chosen", "other", "first", "second"].map(q => body[q]).every(name => name == null || typeof name === "string" && /^[a-z]{2,12}(-[a-z]{2,12})?$/.test(name) && gameOf(name) === body.game && existsSync(join(ROOT, name.includes("-") ? "versions" : "games", name + ".mjs")));
 const counted = ({ edition }) => edition == null || Number.isInteger(edition) && edition >= 1 && edition <= 99;
-// Did the phone play the same game these rules do? Null when a match cannot be played again.
+// Did the phone play the same game these rules do? Null when a match cannot be played again,
+// or was played by an older edition, on a page that was open before the rules changed.
 async function same(play) {
-  try { if (!Array.isArray(play.log) || !(play.ticks > 0 && play.ticks < 120 * 1200)) return null; return replay(await rules(play.version ?? play.game), play).record().mark === play.mark; } catch { return null; }
+  try { if (!Array.isArray(play.log) || !(play.ticks > 0 && play.ticks < 120 * 1200)) return null; const game = await rules(play.version ?? play.game); if (!play.version && (play.edition ?? 1) !== (game.edition ?? 1)) return null; return replay(game, play).record().mark === play.mark; } catch { return null; }
 }
 export function createLab({ data = join(homedir(), ".local/share/game-lab") } = {}) {
   return createServer(async (req, res) => {

@@ -80,6 +80,7 @@ test("a new edition of the scoring starts its own best, level and run, and the o
   const next = lab({ ...toy, edition: 2 }); assert.deepEqual(shown(next), [0, 0, false, 7, "hooked"]);
   next.do("open", { game: "toy" }); assert.throws(() => next.do("carry"), /no run/); assert.throws(() => next.do("start", { level: 1 }), /before it/); next.do("start", { seed: 5 }); finish(next, 40);
   assert.deepEqual([next.last.beat, next.last.best, next.last.climbed, told.at(-1).edition], [0, 40, true, 2]); assert.deepEqual(shown(next).slice(0, 3), [40, 1, false]);
+  next.do("rate", { feel: "hooked" }); assert.deepEqual([told.at(-1).score, told.at(-1).edition], [40, 2]);
   next.do("start"); next.do("touch", { type: "down", x: 200, y: 700 }); next.match.pass(.3); next.do("home"); assert.equal(shown(lab({ ...toy, edition: 2 }))[2], true); assert.deepEqual(shown(lab({ ...toy, edition: 3 })).slice(0, 3), [0, 0, false]);
   for (const name of ["best:toy", "level:toy", "run:toy"]) assert.deepEqual(keep.get(name), held[name], name);
   const first = lab(toy); first.do("open", { game: "toy" }); first.do("carry"); assert.equal(first.match.s.score, 1); finish(first, 950); assert.deepEqual([first.last.beat, keep.get("best:toy"), keep.get("best:toy:2"), told.at(-1).edition], [900, 950, 40, 1]);

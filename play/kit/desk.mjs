@@ -100,7 +100,7 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
     resume() { need(["pause"]); desk.screen = "play"; },
     rate({ feel }) {
       if (desk.turn) throw new Error("Choose between the two instead."); if (!desk.game || !FEELINGS.includes(feel)) throw new Error("Say " + FEELINGS.join(", ") + ".");
-      keep.set("feel:" + desk.game.id, feel); tell("feel", { game: desk.game.id, feel, score: desk.last?.score, plays: recall("plays:" + desk.game.id, 0) });
+      keep.set("feel:" + desk.game.id, feel); tell("feel", { game: desk.game.id, edition: edition(desk.game), feel, score: desk.last?.score, plays: recall("plays:" + desk.game.id, 0) });
       return card(desk.game);
     },
     // Choosing between two is easier and truer than giving either a mark.
