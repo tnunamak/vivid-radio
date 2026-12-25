@@ -794,7 +794,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
       if (taken()) cruise = Math.min(cruise, .8)
       if (wondrous() && mode === "round") cruise = Math.min(cruise, 3) // slowly: it must be misread, then understood
       if (mode === "meet") cruise = clamp(cruise, 2.6, 3.2) // in time to see it
-      if (pull > 0) cruise = mix(cruise, 2 + 2.6 * Math.min(1, Math.hypot(hand.x, hand.y)), pull)
+      if (pull > 0) cruise = mix(cruise, 2 + 2.6 * Math.min(1, Math.hypot(hand.x, hand.y)) * (water.haste ?? 1), pull)
       cruise *= bold < 0 ? mix(1, .55, -bold) : mix(1, 1.12, bold)
       if (reduced) cruise *= .8
       if (act) cruise = act.phase ? Math.min(act.there ? 2.6 : 2 + .55 * act.p1.distanceTo(P), act.kind === "near" || act.kind === "none" ? 5.5 : 7.5, (act.phase === 1 && act.kind === "inside" ? 2 + 4.5 * (t - act.go) : 9)) : act.kind === "none" ? 3 : 1.1 // it holds back in the hush, and goes with the release

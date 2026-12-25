@@ -180,7 +180,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     world?.dispose(); world = null // its last picture stays on the page meanwhile, and its memory is free for the next
     const breathe = breather(() => next.getContext("webgl2")), key = id, planned = !!rows, from = place()
     const made = await openSea({canvas: next, width: Math.round(w * k / 2) * 2, height: Math.round(h * k / 2) * 2, quality: weak ? "phone" : "strong",
-      seed: parseInt(id.slice(0, 8) || "17", 16) >>> 0, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : seen.read(store), doors: games?.door}, breathe) // the same song built again opens the same way
+      seed: parseInt(id.slice(0, 8) || "17", 16) >>> 0, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : seen.read(store), doors: games?.parts}, breathe) // the same song built again opens the same way
     const at = place(); made.shift(from - at) // the song went on while the sea was built
     const last = canvas
     const present = async () => { // onto the page with it

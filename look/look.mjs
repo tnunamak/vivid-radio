@@ -11,10 +11,17 @@ p.on("pageerror", e => say("ERR", e.message)); p.on("console", m => /error|inval
 await p.goto(`http://127.0.0.1:${s.address().port}/`)
 await p.evaluate(async ({k, rows, W, H, game}) => {
   window.rows = rows.map(r => Object.fromEntries(r.map((x, i) => [k[i], k[i] === "beat" ? !!x : x])))
-  const [{createSea}, games] = await Promise.all([import("/sea/sea.js"), import("/sea/doors.js")]); const canvas = document.getElementById("abyss"); games.SHELF.unshift(game)
-  window.sea = createSea({canvas, width: W, height: H, quality: "phone", plan: window.rows, seed: 17, doors: games.door}); window.doors = games.createDoors({reduced: {matches: false}, wake() {}, setImmersive() {}})
+  const [{createSea}, games] = await Promise.all([import("/sea/sea.js"), import("/sea/doors.js")]); const canvas = document.getElementById("abyss"); if (game !== "swim") games.SHELF.unshift(game)
+  window.sea = createSea({canvas, width: W, height: H, quality: "phone", plan: window.rows, seed: 17, doors: games.parts}); window.doors = games.createDoors({reduced: {matches: false}, wake() {}, setImmersive() {}})
   window.go = n => { for (let i = 0; i < n; i++) sea.step(rows_(sea.frame.n)) }; window.rows_ = n => window.rows[n % window.rows.length]; window.pic = () => { sea.draw(); doors.picture(sea, canvas) }
 }, {...tape, W, H, game}); say("built")
+if (game === "swim") { // take hold of the lead and follow the lights, a third of a second late
+  const swim = (n, late) => p.evaluate(({n, late}) => { const V = sea.camera.position.clone(), past = window.past ??= []; for (let i = 0; i < n; i++) { const it = window.rulesOf().lights.filter(l => l.t > sea.frame.t - .4)[0]; let steer = {x: 0, y: 0, zoom: .04}; if (it) { V.set(it.x, it.y, it.z).applyMatrix4(sea.camera.matrixWorldInverse); const L = sea.frame.lead.position.clone().applyMatrix4(sea.camera.matrixWorldInverse), x = V.x - L.x, y = V.y - L.y, l = Math.max(1, Math.hypot(x, y)); steer = {x: x / l, y: y / l, zoom: 0} } past.push(steer); sea.frame.steer = past[Math.max(0, past.length - 1 - late * 60 | 0)]; go(1) } }, {n, late})
+  await p.evaluate(() => { window.rulesOf = () => sea.water.pearls.rules; go(240) }); const shoot = async name => { await p.evaluate(() => sea.draw()); await p.screenshot({path: `look/out/swim-${W}-${String(n++).padStart(2, "0")}-${name}.png`, timeout: 90000}); say(name, await p.evaluate(() => { const {rules, ...q} = sea.water.pearls, v = sea.frame.lead.velocity.length(); return JSON.stringify({t: +sea.frame.t.toFixed(1), v: +v.toFixed(1), free: +sea.water.free.toFixed(2), lights: rules.lights.length, ...q}) })) }
+  await shoot("before"); for (const k of [60, 120, 180, 240, 300, 300, 300, 240]) { await swim(k, .35); await shoot("swim") }
+  await swim(Math.max(1, 36.2 * 60 - await p.evaluate(() => sea.frame.n)), .35); for (const k of [6, 20, 40, 60]) { await swim(k, .35); await shoot("release") }
+  await p.evaluate(() => { sea.frame.steer = null; go(600) }); await shoot("let go"); await b.close(); s.close(); process.exit(0)
+}
 const state = () => p.evaluate(() => { const g = sea.water.portal, d = sea.water.door, f = document.getElementById("doorGame"); return JSON.stringify({t: +(sea.frame.n / 60).toFixed(1), door: g.door, state: g.state, open: g.gate?.open.toFixed(2), far: g.gate && +g.gate.at.distanceTo(sea.camera.position).toFixed(1), stage: d.stage, ready: d.ready, lead: g.lead, cam: g.cam, layer: f?.style.transform, seen: f?.style.visibility, sign: document.getElementById("doorSign").textContent, on: document.getElementById("doorSign").className, game: f?.contentWindow?.lab?.desk.screen}) })
 const shot = async (name, wait = 0) => { await p.evaluate(() => pic()); if (wait) await p.waitForTimeout(wait); await p.screenshot({path: `look/out/${game}-${W}-${String(n++).padStart(2, "0")}-${name}.png`, timeout: 90000}); say(name, await state()) }
 // On to where a door stands open, close and in the picture.

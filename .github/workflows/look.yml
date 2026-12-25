@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: look
+  group: look-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   look:
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        args: ["360 740 sun", "960 540 bowl"]
+        args: ["360 740 sun", "960 540 bowl", "360 740 swim", "960 540 swim"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

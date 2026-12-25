@@ -7,7 +7,7 @@ import {pathToFileURL} from "node:url"
 const three = pathToFileURL(createRequire(import.meta.url).resolve("three").replace("three.cjs", "three.module.js")).href, code = name => readFileSync("public/sea/" + name, "utf8").replaceAll("/vendor/three-160.module.js", three)
 const load = text => import("data:text/javascript," + encodeURIComponent(text))
 const THREE = await import(three), part = await load(code("door.js")), {createGate} = await load(code("portal-gate.js"))
-const page = await load(code("doors.js").replace(/^import \* as door.*$/m, "const door = null"))
+const page = await load(code("doors.js").replace(/^import \* as door.*$/m, "const door = null").replace(/^import \* as pearls.*$/m, "const pearls = null"))
 
 // The opening as portal.js keeps it, without its drawing: who went through is decided the same way.
 function sea({at = 40, off = 12} = {}) {
@@ -55,4 +55,35 @@ test("the page behind always covers the opening, and lies in its place when the 
 test("the lead swims to the finger, rests in the middle, and is let go", () => {
   const box = {left: 0, top: 0, width: 400, height: 800}; assert.equal(page.steerTo(null, box), null); const mid = page.steerTo({x: 205, y: 398}, box); assert.deepEqual([mid.x, mid.y], [0, 0]); assert.ok(mid.zoom > .03, "it is still held")
   const up = page.steerTo({x: 200, y: 0}, box); assert.ok(up.y > .99 && Math.abs(up.x) < 1e-9); const right = page.steerTo({x: 300, y: 400}, box); assert.ok(right.x > .4 && right.x < .7)
+})
+
+// PEARLS: the lead of these tests swims as director.js lets it: 1 radian a second at most, and about 2.5 m/s and more.
+const pearl = await load(code("pearls.js")), dice = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
+function swims(who, {seed = 1, seconds = 60, speed = 5, clear, gap = .5} = {}) {
+  const r = dice(seed), rules = pearl.createString({random: r, clear}), P = new THREE.Vector3(), way = new THREE.Vector3(0, 0, 1), V = new THREE.Vector3(), want = new THREE.Vector3(), beats = Array.from({length: Math.ceil(seconds / gap) + 20}, (_, i) => i * gap), past = []; rules.begin(P, way)
+  let late = 0, most = 0
+  for (let n = 0; n < seconds * 60; n++) {
+    const next = rules.lights.filter(l => way.dot(want.set(l.x - P.x, l.y - P.y, l.z - P.z)) > 0).sort((a, b) => a.t - b.t)[0]; past.push(next ? [next.x, next.y, next.z] : null)
+    const seen = past[past.length - 1 - Math.round(who.late * 60)]; want.copy(way); if (seen && who.follows) want.set(seen[0] - P.x, seen[1] - P.y, seen[2] - P.z).normalize(); if (who.circles) want.set(Math.sin(n / 90), 0, Math.cos(n / 90))
+    want.x += (r() - .5) * who.off; want.y += (r() - .5) * who.off; want.normalize(); const angle = way.angleTo(want); if (angle > 1e-4) way.lerp(want, Math.min(1, 1 / 60 / angle)).normalize()
+    V.copy(way).multiplyScalar(speed * (1 + .4 * Math.min(1, rules.string.length / 24))); P.addScaledVector(V, 1 / 60); const met = rules.met; rules.step(1 / 60, n / 60, beats, P, V); if (rules.met > met) late += 1; most = Math.max(most, rules.string.length)
+  }
+  return {met: rules.met, missed: rules.missed, share: rules.met / Math.max(1, rules.met + rules.missed), most, rules}
+}
+const middle = (who, more) => { const all = Array.from({length: 15}, (_, i) => swims(who, {seed: i + 1, ...more}).share).sort((a, b) => a - b); return all[7] }
+test("pearls: following pays, better hands meet more, and a hand that does nothing gets almost none", () => {
+  const good = middle({late: .1, off: .1, follows: true}), newcomer = middle({late: .35, off: .5, follows: true}), still = middle({late: 0, off: 0}), circles = middle({late: 0, off: 0, circles: true})
+  console.log(JSON.stringify({good, newcomer, still, circles})); assert.ok(good > .85, `good ${good}`); assert.ok(newcomer > .45 && newcomer < good, `newcomer ${newcomer}`); assert.ok(Math.max(still, circles) < newcomer * .4, `still ${still} circles ${circles}`)
+})
+test("pearls: a light met by whoever keeps to the line is met on its beat", () => {
+  for (const seed of [1, 2, 3]) { const r = dice(seed), rules = pearl.createString({random: r}), P = {x: 0, y: 0, z: 0}, V = {x: 0, y: 0, z: 5}, beats = Array.from({length: 90}, (_, i) => i * .5), off = []; rules.begin(P, {x: 0, y: 0, z: 1}); const was = {...P}
+    for (let n = 1; n < 1800; n++) { const speed = 4 + Math.sin(n / 200) * 1.5; rules.line.at((rules.gone = (rules.gone ?? 0) + speed / 60), P); V.x = (P.x - was.x) * 60; V.y = (P.y - was.y) * 60; V.z = (P.z - was.z) * 60; Object.assign(was, P); const before = rules.lights.map(l => l.t); rules.step(1 / 60, n / 60, beats, P, V); const left = rules.lights.map(l => l.t); for (const t of before) if (!left.includes(t)) off.push(n / 60 - t) }
+    off.sort((a, b) => a - b); const mid = off[off.length >> 1]; assert.ok(off.length > 40); assert.ok(Math.abs(mid) < .4 && off.at(-3) - off[2] < .5, `seed ${seed}: met ${mid.toFixed(2)} s from the beat, spread ${(off.at(-3) - off[2]).toFixed(2)}`) }
+})
+test("pearls: the line keeps clear of what is solid, and the same seed lays the same line", () => {
+  const ball = (x, y, z) => Math.min(Math.hypot(x - 6, y, z - 30) - 7, Math.hypot(x + 9, y - 3, z - 55) - 8), lay = seed => { const line = pearl.createLine({random: dice(seed), clear: ball}); line.begin({x: 0, y: 0, z: 0}, {x: 0, y: 0, z: 1}); return Array.from({length: 90}, (_, s) => ({...line.at(s, {})})) }
+  for (let seed = 1; seed < 30; seed++) assert.ok(Math.min(...lay(seed).map(p => ball(p.x, p.y, p.z))) > .8, `seed ${seed}`); assert.deepEqual(lay(4), lay(4)); assert.notDeepEqual(lay(4), lay(5))
+})
+test("pearls: a miss costs one, letting go costs nothing at once, and a burst empties the string", () => {
+  const {rules} = swims({late: .1, off: .1, follows: true}, {seconds: 20}), had = rules.string.length; assert.ok(had > 10); rules.end(); assert.equal(rules.string.length, had); assert.equal(rules.burst().length, had); assert.equal(rules.string.length, 0)
 })

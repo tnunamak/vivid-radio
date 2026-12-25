@@ -13,3 +13,5 @@ export function cuesFrom(rows, apart = 6) {
   for (const x of [...found].sort((p, q) => q.size - p.size)) if (kept.every(k => Math.abs(k.t - x.t) >= apart)) kept.push({t: x.t, size: x.size / top})
   return kept.sort((p, q) => p.t - q.t)
 }
+/** When its beats fall, in seconds. */
+export const beatsFrom = rows => rows.flatMap((r, n) => r.beat ? [n / 60] : [])
