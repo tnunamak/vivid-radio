@@ -1,9 +1,10 @@
 // A line of ten swordsmen. Each blow swings at your eye through three marks, and the later mark
 // pays more. Block it on a mark and your force is multiplied, but each mark works once: only a
 // cut brings them back. So every blow asks which mark to spend on it, and a cut that fells nobody
-// can still be the right one. One mark burns on each blow and pays double, so the mark that is
-// easy now and the mark that pays now are often not the same one. A cut goes through him and
-// through as many men behind as it reaches.
+// can still be the right one. One mark of each set burns. Its pay grows with every block you
+// make elsewhere, but his next blow comes faster too, and a block that finds no mark puts it out:
+// so every blow asks "take it now, or risk one more?". A cut goes through him and through as many
+// men behind as it reaches.
 import { Math } from "../kit/maths.mjs";
 import { TAU, clamp, mix } from "../kit/run.mjs";
 import { sky, glow, disc, ring, line, box, text } from "../kit/ink.mjs";
@@ -15,7 +16,7 @@ import { deal, offer } from "../kit/journey.mjs";
 export const WAYS = [Math.PI, -Math.PI * .75, -Math.PI / 2, -Math.PI / 4, 0];
 const LEFT = -1, ABOVE = 0, RIGHT = 1, sideOf = way => way < 2 ? LEFT : way > 2 ? RIGHT : ABOVE;
 export const LINE = 10, BASE = 10;
-export const HEALTH = [60, 400, 2000, 5500, 50000, 160000, 325000, 650000, 1200000, 6500000];
+export const HEALTH = [60, 500, 2500, 7000, 62000, 200000, 400000, 800000, 1500000, 8000000];
 const bossAt = n => n === 4 || n === 9;
 const REACT = .52; // No blow, however fast, shows its side for less than this before it lands.
 const GRACE = .035, OPEN = .24, FALL = .27, SWAP = .3, STALL = .22;
@@ -93,6 +94,9 @@ function aimed(s, u, long) {
   const list = marks(s); if (under(list, u)?.left > 0) return u; const e = NEAR / long;
   const q = list.find(q => q.left > 0 && q.id < RED && u > q.from - e && u < q.to + e); return q ? clamp(u, q.from, q.to - .001) : u;
 }
+const spent = s => s.used.reduce((a, b) => a + b, 0);
+// What the burning mark multiplies its own pay by, and how much of his time the fire leaves him.
+export const blaze = s => 4 + spent(s), rush = s => s.fire < 0 ? 1 : Math.pow(.75, Math.min(3, spent(s)));
 const under = (list, u) => { let hit = null; for (const q of list) if (u >= q.from) hit = q; return hit; };
 // What a block pays when the blade is at u, and which tricks paid. The number on the screen, the
 // block itself and every simulated player ask this one function.
@@ -100,7 +104,7 @@ export function pays(s, u, blow, list = marks(s)) {
   const q = under(list, u), fired = []; if (!q || q.left < 1) return { m: 1, mark: q?.id ?? -1, spent: !!q, fired };
   let m = q.pay; const stays = has(s, "roof") && sideOf(blow.way) === ABOVE;
   if (stays) fired.push("roof");
-  if (blow.hot === q.id) m *= 2;
+  if (s.fire === q.id) m *= blaze(s);
   if (has(s, "quick") && blow.pace === FAST) { m *= 2; fired.push("quick"); }
   if (has(s, "full") && !stays && list.reduce((n, w) => n + w.left, 0) === 1) { m *= 2; fired.push("full"); }
   if (has(s, "blood") && !stays && !s.used.some(n => n)) { m *= 2; fired.push("blood"); }
@@ -112,7 +116,7 @@ export function pays(s, u, blow, list = marks(s)) {
 }
 const start = s => (has(s, "opener") ? 20 : BASE) + (has(s, "whet") ? 4 * s.whet : 0);
 const now = s => s.phase === "strike" ? clamp(reach(s.blow, s.pt), 0, 1) : 0;
-const clear = s => { s.used = [0, 0, 0, 0, 0]; s.force = start(s); s.gold = s.force >= s.hp; };
+const clear = s => { s.used = [0, 0, 0, 0, 0]; s.force = start(s); s.gold = s.force >= s.hp; s.fire = s.lesson < 9 ? -1 : s.r.pick(marks(s)).id; };
 
 const weighed = (r, odds) => { let at = r() * odds.reduce((a, b) => a + b, 0); for (let i = 0; i < odds.length; i++) if ((at -= odds[i]) < 0) return i; return odds.length - 1; };
 // The next side he strikes from. His habits are what a player learns.
@@ -129,12 +133,13 @@ function wind(s) {
   if (s.run <= 0) s.run = foe.run ? foe.run[0] + r.int(foe.run[1] - foe.run[0] + 1) : 1;
   // The first two blows of all come from two sides, so the rule is seen and not guessed.
   const way = teach ? s.lesson ? 4 : 0 : aims(r, foe, s.last); let pace = teach ? SLOW : weighed(r, foe.mix);
-  const lies = !teach && r() < Math.max(foe.feint ?? 0, s.level >= 1 && s.at ? .18 : 0), hangs = !lies && pace !== FAST && r() < (foe.stall ?? 0), h = haste(s);
+  const lies = !teach && r() < Math.max(foe.feint ?? 0, s.level >= 1 && s.at ? .18 : 0), hangs = !lies && pace !== FAST && r() < (foe.stall ?? 0), h = haste(s) * rush(s);
   if (lies) pace = EVEN;
   const long = Math.max(lies ? 1 : .26, LONG[pace] * h), ready = Math.max(s.open ? .34 : .18, READY[pace] * h * (s.flow ? .6 : 1), REACT - long);
   let shown = way; if (lies) do shown = r.int(5); while (sideOf(shown) === sideOf(way));
-  s.blow = { way, shown, lies, pace, long, ready, stall: hangs ? r.in(.3, .7) : 0, hot: teach ? -1 : r.pick(marks(s)).id, id: s.next++ };
+  s.blow = { way, shown, lies, pace, long, ready, stall: hangs ? r.in(.3, .7) : 0, id: s.next++ };
   s.phase = "wind"; s.pt = 0; s.on = -1; s.emit("wind", { way: shown, pace });
+  if (s.fire >= 0 && !s.lit) { s.lit = true; s.emit("lit"); }
 }
 function come(s) { s.phase = "come"; s.pt = 0; clear(s); s.chain = 0; s.fury = 0; s.last = null; s.side = null; s.run = 0; s.flow = false; s.open = false; s.clean = true; s.blow = null; s.nicks = []; const foe = FOES[s.line[s.at]]; s.note = foe.name; s.max = healthOf(s, s.at); s.meter = s.hp / s.max; s.heat = .3 + s.at * .05; s.emit("foe", { n: s.at }); }
 
@@ -160,20 +165,22 @@ function parry(s, at) {
   // While he teaches, a block always finds a mark that still works.
   if (s.lesson < 2) { const list = marks(s); if (!(under(list, u)?.left > 0)) u = list.find(q => q.left > 0).from + .05; }
   else u = aimed(s, u, b.long);
-  const q = pays(s, u, b), hit = blade(u, b.way), was = s.force;
+  const q = pays(s, u, b), hit = blade(u, b.way), was = s.force, fire = s.fire < 0 ? "" : q.m === 1 ? "out" : q.mark === s.fire ? "took" : "grew";
   s.force = Math.round(s.force * q.m); s.chain++; s.fury += q.m > 1 ? 1 : 4; s.last = s.side = sideOf(b.way); s.run--;
-  if (q.m > 1 && !q.stays) s.used[q.mark]++;
+  if (q.m > 1 && !q.stays) s.used[q.mark]++; if (fire !== "grew") s.fire = -1;
   s.met = { way: b.way, x: Math.round(hit.x), y: Math.round(hit.y), t: s.real, u, mark: q.m > 1 ? q.mark : -1 }; s.fired = q.fired; s.stop = q.m === 1 ? .02 : q.mark === HAIR ? .15 : q.mark === RED ? .1 : .045;
   s.flow = s.run > 0; s.open = !s.flow; s.phase = "reel"; s.pt = 0;
   const gold = s.force >= s.hp, fresh = gold && !s.gold; s.gold = gold;
   // The lesson goes on until he can be felled: a slash too soon only costs the force it held.
   if (s.lesson !== 1 || gold) s.lesson++;
-  s.emit("parry", { u, mark: s.met.mark, spent: q.spent, x: s.met.x, y: s.met.y, way: b.way, n: s.chain, up: s.force / was, fired: q.fired.length, fresh });
+  // Wrong flicks can use up a whole set before he is ready to fall: light the marks again.
+  if (s.lesson < 2 && !marks(s).some(q => q.left > 0)) s.used = [0, 0, 0, 0, 0];
+  s.emit("parry", { u, mark: s.met.mark, spent: q.spent, x: s.met.x, y: s.met.y, way: b.way, n: s.chain, up: s.force / was, fired: q.fired.length, fresh, fire });
 }
 function wounded(s) {
   const b = s.blow, foe = FOES[s.line[s.at]], lost = s.force;
   s.hearts--; s.hurt = 1; s.stop = .16; s.clean = false; s.chain = 0; s.run = 0; s.flow = false; s.open = false; s.last = sideOf(b.way); s.side = null; s.whet = 0;
-  if (has(s, "scar")) { s.force = Math.max(start(s), Math.round(s.force / 2)); s.gold = s.force >= s.hp; } else clear(s);
+  if (has(s, "scar")) { s.force = Math.max(start(s), Math.round(s.force / 2)); s.gold = s.force >= s.hp; s.fire = -1; } else clear(s);
   s.met = null; s.lostAt = s.real; s.emit("ouch", { way: b.way, lost });
   if (s.hearts <= 0) { s.end(foe.name + "\u2019s " + ["slow", "", "fast"][b.pace] + (b.pace === EVEN ? "" : " ") + "blow from " + ["the left", "above", "the right"][sideOf(b.way) + 1] + " got you. " + (lost >= s.hp ? "You had the force to fell him." : "He had " + comma(s.hp) + " left. You held " + comma(lost) + ".")); return; }
   s.phase = "hurt"; s.pt = 0;
@@ -208,7 +215,7 @@ function odds(list, aim, long, shaky) {
 }
 // What a whole set of marks is worth to these tricks, for each blow it takes.
 export function yields(s, tricks) {
-  const t = { ...s, tricks, side: null, used: [0, 0, 0, 0, 0], whet: Math.max(3, s.whet) }; let best = 0, f = start(t), n = 0;
+  const t = { ...s, tricks, side: null, fire: -1, used: [0, 0, 0, 0, 0], whet: Math.max(3, s.whet) }; let best = 0, f = start(t), n = 0;
   while (n < 9) { const free = marks(t).filter(q => q.left > 0).sort((a, b) => b.pay - a.pay)[0]; if (!free) break; const q = pays(t, spot(free), { way: 0, pace: n % 2 ? FAST : SLOW }); f *= q.m; t.used[free.id]++; n++; best = Math.max(best, f / (n + .4)); }
   return best * (tricks.includes("roof") ? 1.7 : 1) * (tricks.includes("follow") ? 2 : 1);
 }
@@ -217,14 +224,14 @@ export function think(s, shaky, wish) {
   const foe = FOES[s.line[s.at]], h = haste(s), list0 = marks(s), depth = clamp(list0.reduce((n, q) => n + q.left, 0), 1, 2), rate = yields(s, s.tricks) * .55, pain = rate * 2 * [0, 26, 14, 8][Math.min(3, s.hearts)], all = foe.mix.reduce((a, b) => a + b, 0), memo = new Map(), chances = new Map();
   const chance = (t, list, aim, long) => { const key = aim.id + ":" + long + ":" + t.used.join(""); if (!chances.has(key)) chances.set(key, odds(list, aim, long, shaky)); return chances.get(key); };
   const worth = f => { const q = through(s, f); return q.harm + q.n * rate * 2; };
-  const after = (t, d) => { const key = t.used.join("") + ":" + t.force + ":" + d; if (memo.has(key)) return memo.get(key); let v = worth(t.force); if (d > 0) v = Math.max(v, onward(t, d)); else { let f = t.force, n = 0; for (const q of marks(t)) for (let j = 0; j < q.left; j++) { f *= Math.pow(pays(t, spot(q), { way: 0, pace: EVEN }).m * 1.3, .95); n++; } if (n) v = Math.max(v, worth(f) - rate * n * 1.3); } memo.set(key, v); return v; };
-  const onward = (t, d) => { let sum = 0; const own = marks(t); foe.mix.forEach((o, pace) => { if (o) for (const q of own) sum += o / all / own.length * best(t, { way: 0, pace, hot: q.id }, Math.max(.26, LONG[pace] * h), d - 1).v; }); return sum - rate; };
+  const after = (t, d) => { const key = t.used.join("") + ":" + t.fire + ":" + t.force + ":" + d; if (memo.has(key)) return memo.get(key); let v = worth(t.force); if (d > 0) v = Math.max(v, onward(t, d)); else { let f = t.force, n = 0; for (const q of marks(t)) for (let j = 0; j < q.left; j++) { f *= Math.pow(pays(t, spot(q), { way: 0, pace: EVEN }).m, .95); n++; } if (n) v = Math.max(v, worth(f) - rate * n * 1.3); } memo.set(key, v); return v; };
+  const onward = (t, d) => { let sum = 0; foe.mix.forEach((o, pace) => { if (o) sum += o / all * best(t, { way: 0, pace }, Math.max(.26, LONG[pace] * h * rush(t)), d - 1).v; }); return sum - rate; };
   const best = (t, blow, long, d) => {
-    const list = marks(t), next = list.map(q => { const p = pays(t, spot(q), blow, list); if (p.m === 1) return after(t, d); const used = t.used.slice(); if (!p.stays) used[q.id]++; return after({ ...t, used, force: t.force * p.m, side: null }, d); });
-    let top = { v: -1e18, aim: list[list[0].id === DAWN ? 1 : 0] }; if (!list.some(q => q.left > 0)) return { v: worth(t.force), aim: top.aim }; for (const aim of list) { if (aim.left < 1 || (wish.safe && aim.id > GOLD)) continue; const o = chance(t, list, aim, long); let v = o.wound * (start(t) * .5 - pain), rest = 1 - o.wound; o.hit.forEach((p, n) => { v += p * next[n]; rest -= p; }); v += Math.max(0, rest) * worth(t.force); if (v > top.v) top = { v, aim }; }
+    const list = marks(t), next = list.map(q => { const p = pays(t, spot(q), blow, list); if (p.m === 1) return after({ ...t, fire: -1 }, d); const used = t.used.slice(); if (!p.stays) used[q.id]++; return after({ ...t, used, force: t.force * p.m, side: null, fire: q.id === t.fire ? -1 : t.fire }, d); });
+    let top = { v: -1e18, aim: list[list[0].id === DAWN ? 1 : 0] }; if (!list.some(q => q.left > 0)) return { v: worth(t.force), aim: top.aim }; for (const aim of list) { if (aim.left < 1 || (wish.safe && aim.id > GOLD)) continue; const o = chance(t, list, aim, long); let v = o.wound * (start(t) * .5 - pain), rest = 1 - o.wound; o.hit.forEach((p, n) => { v += p * next[n]; rest -= p; }); v += Math.max(0, rest) * after({ ...t, fire: -1 }, d); if (v > top.v) top = { v, aim }; }
     return top;
   };
-  const base = { tricks: s.tricks, used: s.used, force: s.force, whet: s.whet, hearts: s.hearts, side: s.side };
+  const base = { tricks: s.tricks, used: s.used, force: s.force, whet: s.whet, hearts: s.hearts, side: s.side, fire: s.fire };
   return { aim: () => best(base, s.blow, s.blow.long, depth).aim, cut: () => worth(s.force) >= best(base, s.blow, s.blow.long, depth).v - rate, free: list0.filter(q => q.left > 0) };
 }
 // Which mark to go for, and whether to cut now, for each kind of wish.
@@ -235,9 +242,10 @@ function plans(s, wish, shaky, r) {
   // The lazy one: the same spot on every blow, whatever comes, and a slash as soon as that spot is used.
   if (wish.at) return { aim: () => ({ id: GOLD, from: wish.at, to: wish.at }), cut: () => kills || !(under(list, wish.at)?.left > 0) };
   if (!wish.order) { const t = think(s, shaky, wish); return { aim: t.aim, cut: () => !free.length || (wish.full ? (kills && !more) || (s.force > start(s) * 1.5 && !free.some(q => odds(list, q, s.blow.long, shaky).hit[list.indexOf(q)] > .6)) : t.cut()) }; }
-  // The critic's: the latest mark he can hit, no mark at all when he can hit none, a slash when all are dark.
+  // The critics': the latest mark he can hit, no mark when he can hit none, a slash when all are dark or he would fall.
+  // `burning` takes the fire first of all, `patient` last of all.
   if (wish.order === "reach") {
-    const can = free.filter(q => odds(list, q, s.blow.long, shaky).hit[list.indexOf(q)] > .55), hot = wish.burning && can.find(q => q.id === s.blow.hot);
+    const can = free.filter(q => odds(list, q, s.blow.long, shaky).hit[list.indexOf(q)] > .55), hot = wish.burning && can.find(q => q.id === s.fire); if (wish.patient && can.length > 1) can.splice(0, can.length, ...can.filter(q => q.id !== s.fire));
     return { aim: () => hot || can[can.length - 1] || { id: WHITE, from: .05, to: .05 }, cut: () => !free.length || kills };
   }
   const way = { up: q => q[0], down: q => q[q.length - 1], any: q => q[r.int(q.length)], mid: q => q[Math.floor(q.length / 2)] }[wish.order];
@@ -272,7 +280,7 @@ const players = {
   careless: { order: "any", pick: (s, ask, r) => r.int(ask.cards.length) },
   "early to late": { order: "up", pick: wise }, "always the latest": { order: "down", pick: wise }, "middle first": { order: "mid", pick: wise },
   timid: { safe: true, order: "down", pick: (s, ask) => named(ask, ["dawn", "look", "opener", "whet", "drink", "scar"]) },
-  "latest he can hit": { order: "reach", pick: wise }, "burning else latest": { order: "reach", burning: true, pick: wise },
+  "latest he can hit": { order: "reach", pick: wise }, "burning first else latest": { order: "reach", burning: true, pick: wise }, "fire last of all": { order: "reach", patient: true, pick: wise },
   "one safe spot": { at: .45, pick: wise }, "one late spot": { at: .9, pick: wise },
   "slash at once": { any: 1, order: "down", pick: (s, ask, r) => r.int(ask.cards.length) },
   "only red": only("twice", "hair", "quick", "look"), "only cuts": only("follow", "whet", "opener", "twice"), "only sets": only("full", "dawn", "opener"), "only quick": only("whet", "opener", "quick", "roof"), "only edge": only("stand", "blood", "same", "quick"), "only safe": only("drink", "look", "scar", "dawn"),
@@ -313,11 +321,12 @@ function band(from, to, way, more) {
 function path(g, s, list, way, u, show) {
   for (const q of list) {
     const live = q.left > 0, inside = u >= q.from && (u < q.to || q.to === 1), past = u >= q.to && q.to < 1, pts = band(q.from + .012, q.to - .012, way, inside ? 6 : 0), mid = road((q.from + q.to) / 2, way);
-    if (live && !past && s.blow.hot === q.id) {
+    if (live && !past && s.fire === q.id) {
+      const n = Math.min(4, spent(s));
       // It burns: tongues of flame stand off the outer edge of the mark.
-      g.globalAlpha = show; glow(g, mid.x, mid.y, 74, "#ff9a3c", .9);
+      g.globalAlpha = show; glow(g, mid.x, mid.y, 74 + 14 * n, "#ff9a3c", .9);
       const out = Math.abs(pts[3][0] - 200) > Math.abs(pts[10][0] - 200) ? pts : pts.slice().reverse();
-      for (let j = 0; j < 6; j++) { const a = out[j], b = out[j + 1], o = out[13 - j], dx = a[0] - o[0], dy = a[1] - o[1], d = Math.hypot(dx, dy) || 1, far = 15 + 9 * Math.sin(s.real * 17 + j * 2.4); shape(g, [a, b, [(a[0] + b[0]) / 2 + dx / d * far, (a[1] + b[1]) / 2 + dy / d * far - 6]], j % 2 ? "#ffd45e" : "#ff8a2c"); }
+      for (let j = 0; j < 6; j++) { const a = out[j], b = out[j + 1], o = out[13 - j], dx = a[0] - o[0], dy = a[1] - o[1], d = Math.hypot(dx, dy) || 1, far = 15 + 8 * n + 9 * Math.sin(s.real * 17 + j * 2.4); shape(g, [a, b, [(a[0] + b[0]) / 2 + dx / d * far, (a[1] + b[1]) / 2 + dy / d * far - 6]], j % 2 ? "#ffd45e" : "#ff8a2c"); }
     }
     g.beginPath(); pts.forEach(([x, y], n) => g[n ? "lineTo" : "moveTo"](x, y)); g.closePath(); g.lineJoin = "round";
     g.globalAlpha = show * (past ? .2 : live ? inside ? 1 : .82 : .7); g.fillStyle = live ? q.hue : "#12060f"; g.fill();
@@ -400,6 +409,8 @@ function scene(g, s, reached, dead) {
   g.restore();
   if (swing && st.way >= 0) path(g, s, list, st.way, u, s.phase === "wind" ? clamp(s.pt / .12, 0, 1) : 1);
   if (u > .02) { g.globalAlpha = .4; shape(g, swept(Math.max(0, u - .17), u, st.way, .5), st.color); g.globalAlpha = 1; }
+  // A fire left to wait runs up his blade too: that is why he is faster.
+  if (swing && s.fire >= 0 && spent(s)) for (const p of [.45, .75, 1]) { const q = along(st.h, p); glow(g, q.x, q.y, 26 + 12 * Math.min(4, spent(s)), "#ff8a2c", .8); }
   arms(g, foe, st);
   // He is open. When there is enough to fell him, the line to cut along is gold.
   if (s.open) { const gold = s.gold, beat = .5 + .5 * Math.sin(s.real * 20); g.globalAlpha = gold ? .75 + .25 * beat : .3; if (gold) glow(g, 200, 480, 190, "#ffc040", .7); line(g, [{ x: 200, y: 290 }, { x: 200, y: 690 }], gold ? "#ffe27a" : "#ffffff", gold ? 7 : 3); g.globalAlpha = 1; }
@@ -452,13 +463,13 @@ const GLYPH = {
 function glyph(g, id, x, y, r) { disc(g, x, y, r, "#1a1030"); ring(g, x, y, r, TRICKS[id].tint, Math.max(1.5, r * .08)); GLYPH[id](g, x, y, r, TRICKS[id].tint); }
 
 export default {
-  id: "riposte", taught: true, name: "Riposte", how: "Flick at his blade to block it. Then slash down.", tip: "Each mark works once until you cut. A burning one pays double.", tint: "#d8324f",
+  id: "riposte", taught: true, name: "Riposte", how: "Flick at his blade to block it. Then slash down.", tip: "A mark works once until you cut. Fire grows while it waits, and he gets faster.", tint: "#d8324f",
   music: { root: -3, bpm: 112 }, bloom: .24, demo: 1, cover: .5, crop: 96, ladder: LADDER, unseen: ["met", "gash", "finger", "world"],
   tune: { health: [1, .4, 3], pace: [1, .7, 1.5] },
   begin(s) {
     const some = list => list.splice(s.r.int(list.length), 1)[0], early = ["hasty", "mule", "dancer", "tower"], a = some(early), b = some(early), c = some(early), rest = [...early, "drunk", "storm", "still"];
     const line = ["pupil", a, b, c, "liar", some(rest), some(rest), some(rest), some(rest), "master"];
-    Object.assign(s, { line, at: 0, hp: 0, max: 0, force: BASE, used: [0, 0, 0, 0, 0], on: -1, whet: 0, tricks: [], most: s.level >= 5 ? 2 : 3, hearts: s.level >= 5 ? 2 : 3, lesson: 0, held: false, next: 1, chain: 0, fury: 0, last: null, side: null, run: 0, flow: false, open: false, gold: false, clean: true, fired: [], drafts: 0, most1: 0, numb: 0, hurt: 0, lostAt: -9, world: 0, met: null, gash: null, nicks: [], falls: 0, finger: null });
+    Object.assign(s, { line, at: 0, hp: 0, max: 0, force: BASE, used: [0, 0, 0, 0, 0], on: -1, whet: 0, tricks: [], most: s.level >= 5 ? 2 : 3, hearts: s.level >= 5 ? 2 : 3, lesson: 0, held: false, next: 1, chain: 0, fury: 0, last: null, side: null, fire: -1, lit: false, run: 0, flow: false, open: false, gold: false, clean: true, fired: [], drafts: 0, most1: 0, numb: 0, hurt: 0, lostAt: -9, world: 0, met: null, gash: null, nicks: [], falls: 0, finger: null });
     s.hp = healthOf(s, 0);
     come(s);
   },
@@ -480,13 +491,13 @@ export default {
     if (act && !s.numb) {
       if (down) s.emit("shut");
       else if (apart(act.a, WAYS[b.way]) < .9) { parry(s, clamp(reach(b, Math.max(0, s.pt - act.back)), .01, 1)); return; }
-      else { s.numb = .12; s.force = Math.max(start(s), s.level >= 3 ? 0 : Math.round(s.force / 2)); s.gold = s.force >= s.hp; s.lostAt = s.real; s.emit("wrong", { all: s.level >= 3 }); }
+      else { s.numb = .12; s.force = Math.max(start(s), s.level >= 3 ? 0 : Math.round(s.force / 2)); s.gold = s.force >= s.hp; s.fire = -1; s.lostAt = s.real; s.emit("wrong", { all: s.level >= 3 }); }
     }
     // The first two blows stop on a mark and wait, so nobody is cut before they know what to do.
     if (s.lesson < 2 && u >= (s.lesson ? .91 : .74)) { s.held = true; return; }
     s.pt += dt; const v = now(s), list = marks(s), q = under(list, v);
     if (b.lies && u < SWAP && v >= SWAP) s.emit("swap", { way: b.way });
-    if (q && q.id !== s.on) { s.on = q.id; s.emit("mark", { id: q.id, live: q.left > 0, n: s.chain, hot: q.id === b.hot }); }
+    if (q && q.id !== s.on) { s.on = q.id; s.emit("mark", { id: q.id, live: q.left > 0, n: s.chain, hot: q.id === s.fire }); }
     const late = s.pt - whenAt(b, 1), f = s.finger, moving = f && !f.done && Math.hypot(i.x - f.x, i.y - f.y) > 5;
     if (late > GRACE + (moving ? .05 : 0)) wounded(s);
   },
@@ -520,7 +531,11 @@ export default {
     foe(k, e) { k.sound("thud", .5); if (e.n) k.sound("swish", .5); }, wind(k, e) { k.sound("swish", [.45, .25, .1][e.pace]); if (e.pace === FAST) k.sound("tick", .12); }, strike(k, e) { k.sound("swish", [.5, .8, 1][e.pace]); }, early(k) { k.sound("tick", .1); k.say(200, 250, "Not yet", "#d8cfe0", 22); }, shut(k) { k.sound("tick", .1); }, swap(k) { k.sound("swish", 1); k.sound("tick", .1); },
     // Each mark his blade enters has its own note, and a used one is only a knock.
     mark(k, e) { if (e.live) { k.sound("pluck", [2, 5, 9, 14, 19][e.id] + (e.hot ? 12 : 0), .1 + e.id * .03 + (e.hot ? .06 : 0)); if (e.id >= RED) k.buzz(5); } else k.sound("tick", .07); },
+    lit(k) { k.say(200, 250, "The fire grows while it waits", "#ffb066", 20); },
     parry(k, e) {
+      if (e.fire === "out") { k.sound("swish", .3); k.say(200, 290, "Fire out", "#b9a9c0", 24); }
+      if (e.fire === "grew") k.sound("swish", .7);
+      if (e.fire === "took") { k.sound("chord", [12, 16, 19, 24], .1, .03); k.flash("#ffb066", .35); k.ring(e.x, e.y, 200, "#ff9a3c", 9, .4); k.burst(e.x, e.y, "#ff9a3c", { n: 44, speed: 640, size: 6, life: .7, pull: 300 }); }
       const a = [Math.PI, -2.36, -1.57, -.79, 0][e.way];
       if (e.mark < 0) { k.sound("tick", .16); k.sound("thud", .25); k.burst(e.x, e.y, "#cfc4d4", { n: 7, speed: 170, size: 3 }); k.say(clamp(e.x, 60, 340), e.y - 34, e.spent ? "Used" : "Too soon", "#d8cfe0", 24); return; }
       const c = MARK[e.mark].hue, big = e.mark >= RED, w = [.3, .35, .6, 1, 1.2][e.mark];

@@ -11,5 +11,5 @@ test("fitting the mark to the speed of the blow clearly beats any fixed order, a
 });
 test("one spot every time, or the latest mark in reach every time, falls at least a tenth behind", () => {
   const total = name => { const w = game.players[name]; let sum = 0, won = 0; for (let n = 0; n < 10; n++) { const { s } = play(game, { seed: n * 97 + 5, skill: .7, hand: game.hand(w), pick: w.pick, seconds: 300 }); sum += s.at; won += s.won ? 1 : 0; } return { sum, won }; };
-  const fit = total("planner"); for (const name of ["one safe spot", "one late spot", "latest he can hit"]) { const lazy = total(name); assert.ok(lazy.sum * 1.1 <= fit.sum, name + " felled " + lazy.sum + " against " + fit.sum); assert.ok(lazy.won < fit.won, name + " won " + lazy.won); }
+  const fit = total("planner"); for (const name of ["one safe spot", "one late spot", "latest he can hit", "burning first else latest", "fire last of all"]) { const lazy = total(name); assert.ok(lazy.sum * 1.1 <= fit.sum, name + " felled " + lazy.sum + " against " + fit.sum); assert.ok(lazy.won < fit.won, name + " won " + lazy.won); }
 });
