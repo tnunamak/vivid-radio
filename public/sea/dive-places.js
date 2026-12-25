@@ -67,7 +67,7 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
 
   let warm = false
   return {
-    target, ember,
+    target, ember, scene, eye, passes: places.map(p => p.scout?.material),
     window(r, g, b) { all.uWin.value.set(r, g, b) },
     begin(seed, n) {
       let s = (seed * 7919 + n * 104729) >>> 0; const random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }

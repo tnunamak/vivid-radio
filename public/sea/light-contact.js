@@ -3,7 +3,7 @@
 // the medium around it, fades with the haze, and leaves alone what glows.
 const VERT = "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}"
 
-export function createContact({THREE, renderer, camera, water, post, quality}, keys) {
+export function createContact({THREE, renderer, camera, water, post, quality, aside, early}, keys) {
   const W = post.scene.width, H = post.scene.height, strong = quality.name === "strong", STEP = strong ? 2 : 3, w = Math.floor(W / STEP), h = Math.floor(H / STEP)
   const target = (x, y, type = THREE.HalfFloatType) => new THREE.WebGLRenderTarget(x, y, {type, depthBuffer: false})
   const half = target(w, h), soft = target(w, h), warm = strong ? target(w, h) : null, warm2 = strong ? target(w, h) : null, full = target(W, H)
@@ -52,6 +52,7 @@ void main(){
   vec3 c=texture2D(uScene,v).rgb; float glow=smoothstep(1.1,3.,max(c.r,max(c.g,c.b))),k=(1.-sum/n)*uAmount*exp(-uHaze*z*.9)*(1.-glow);
   gl_FragColor=vec4(uRaw>.5?vec3(.6*sum/n)/max(c,1e-3):mix(vec3(1.),uTint,k)*mix(vec3(1.),vec3(.34,.36,.50)+uTint*.5,min(shut/n,1.)*uAir*(1.-glow))*mix(seaHour((uCam*vec4((v*2.-1.)*uLens.xy,-1.,0.)).xyz,z),vec3(1.),glow*.7)*(1.+min(near/n*uBounce*(1.-glow)/(dot(c,vec3(.33))+.12),vec3(.8))*exp(-uHaze*z*.6)*smoothstep(2.2,4.5,distance(uEye+(uCam*vec4((v*2.-1.)*uLens.xy*z,-z,0.)).xyz,uHeroPos))),1.);
 }`, {...depth, a: {value: half.texture}, uScene: {value: post.scene.texture}, uTint: {value: new THREE.Vector3()}, uHaze: water.uniforms.uHaze, uAmount: {value: 1}, uRaw: {value: 0}, uAir: own.uAir, uBounce: {value: 2}, uCam: own.uCam, uSun: water.uniforms.uSun, uHeroPos: water.uniforms.uHeroPos, uEye: {value: camera.position}, ...keys?.own, uWarm: {value: warm?.texture ?? null}})
+  aside?.(early, full, [look, blur, lift, gather, spread])
   const cam = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false
   const run = (mat, to) => { quad.material = mat; renderer.setRenderTarget(to); renderer.render(quad, cam) }
   return {

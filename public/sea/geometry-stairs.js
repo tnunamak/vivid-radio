@@ -4,7 +4,8 @@
 // each step rises while the path beneath it sinks as much. For one eye point every length also has a true place, far
 // nearer or farther. While we come near, that eye point is the camera itself, so the loop is perfect. Then it stops following, and as we
 // go by the lengths are seen where they really are. Going away, it heals. All lengths are one piece whose two ends interlock, so the joins close exactly.
-import {grain, SLOPE} from "./geometry-rooms.js"
+import {grain} from "./geometry-rooms.js"
+import {SLOPE} from "./geometry-walls.js"
 import {FIRM, outline} from "./outline.js"
 const {sin, cos, abs, max, min, sqrt, hypot, floor, atan2, PI} = Math, TAU = PI * 2
 const mix = (a, b, x) => a + (b - a) * x, ss = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
@@ -55,8 +56,8 @@ function* carve(f, lo, hi, h) { // a closed smooth mesh from a distance rule, lo
 }
 
 
-export function createStairs({THREE, water, quality, random, camera: lensNow}) {
-  const phone = quality.detail < 1, object = new THREE.Group(), own = {uEye: {value: new THREE.Vector3()}, uTrue: {value: new THREE.Vector2()}, uAsk: {value: new THREE.Matrix4()}, uWake: {value: .5}, uPulse: {value: 0}, uClimb: {value: 0}, uGrain: {value: grain(THREE, random)}, uBroke: {value: Array.from({length: COUNT / GROUP}, (_, i) => (i % 2 ? 1 : -1) * (.05 + .10 * random()))}}
+export function createStairs({THREE, water, quality, random, make, camera: lensNow}) {
+  const phone = quality.detail < 1, object = new THREE.Group(), own = {uEye: {value: new THREE.Vector3()}, uTrue: {value: new THREE.Vector2()}, uAsk: {value: new THREE.Matrix4()}, uWake: {value: .5}, uPulse: {value: 0}, uClimb: {value: 0}, uGrain: {value: grain(THREE, random, make)}, uBroke: {value: Array.from({length: COUNT / GROUP}, (_, i) => (i % 2 ? 1 : -1) * (.05 + .10 * random()))}}
   const uniforms = {...water.uniforms, ...own}
   const BEND = /* glsl */`uniform vec3 uEye; uniform vec2 uTrue; uniform float uBroke[${COUNT / GROUP}]; uniform mat4 uAsk; uniform float uWake,uPulse,uClimb;
 float hash1(float a){return fract(sin(a*91.7+3.1)*4375.85);}
