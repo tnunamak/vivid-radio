@@ -48,6 +48,13 @@ test("a version is kept by name, and a name with no rules behind it is refused",
   assert.deepEqual([read("play").length, read("feel").length], [1, 2]);
 });
 
+test("a match says which edition of the scoring it was played by, or says nothing", async t => {
+  const {post, read} = await site(t);
+  for (const edition of [undefined, null, 1, 2, 99]) assert.equal(await post("play", {game: "swallow", edition}), 204, String(edition));
+  for (const edition of [0, -1, 1.5, 100, "2", [2], {}, true]) assert.equal(await post("play", {game: "swallow", edition}), 400, JSON.stringify(edition));
+  assert.deepEqual(read("play").map(q => q.edition), [undefined, null, 1, 2, 99]);
+});
+
 test("a flood is refused and the file cannot fill the station's disk", async t => {
   const busy = await site(t, {perMinute: 3, now: () => 0});
   assert.deepEqual(await Promise.all([1, 2, 3, 4].map(() => busy.post("feel", {game: "moon"}))).then(a => a.sort()), [204, 204, 204, 429]);

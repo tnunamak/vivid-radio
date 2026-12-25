@@ -1,6 +1,7 @@
 // The run every long game is built on, tried with the smallest game that can have one.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { load } from "./games/index.mjs";
 import { createDesk } from "./kit/desk.mjs";
 import { deal, offer, places } from "./kit/journey.mjs";
 import { play } from "./kit/mind.mjs";
@@ -70,3 +71,17 @@ test("leaving any way keeps a long run, and lets go of the finger that was on th
     desk.do("open", { game: "toy" }); desk.do("carry"); assert.equal(desk.match.s.score, 1); desk.match.tick(); assert.equal(desk.match.input.down, false);
   }
 });
+test("a new edition of the scoring starts its own best, level and run, and the old ones stay stored", () => {
+  // What a phone already holds today, written before there were editions.
+  const run = openSession(toy, { seed: 5 }); run.send("down", 200, 700); run.pass(.3); const held = { "best:toy": 900, "level:toy": 1, "run:toy": run.record(), "plays:toy": 7, "feel:toy": "hooked" }, keep = new Map(Object.entries(structuredClone(held)));
+  const told = [], lab = game => createDesk([game], { keep, tell: (kind, body) => told.push(body) }), shown = desk => { const [q] = desk.do("games"); return [q.best, q.level, q.waiting, q.plays, q.feel]; };
+  const finish = (desk, score) => { desk.do("touch", { type: "down", x: 200, y: 700 }); desk.match.pass(.3); desk.match.s.score = score; desk.match.s.win("Won."); desk.settle(); };
+  for (const game of [toy, { ...toy, edition: 1 }]) assert.deepEqual(shown(lab(game)), [900, 1, true, 7, "hooked"]);
+  const next = lab({ ...toy, edition: 2 }); assert.deepEqual(shown(next), [0, 0, false, 7, "hooked"]);
+  next.do("open", { game: "toy" }); assert.throws(() => next.do("carry"), /no run/); assert.throws(() => next.do("start", { level: 1 }), /before it/); next.do("start", { seed: 5 }); finish(next, 40);
+  assert.deepEqual([next.last.beat, next.last.best, next.last.climbed, told.at(-1).edition], [0, 40, true, 2]); assert.deepEqual(shown(next).slice(0, 3), [40, 1, false]);
+  next.do("start"); next.do("touch", { type: "down", x: 200, y: 700 }); next.match.pass(.3); next.do("home"); assert.equal(shown(lab({ ...toy, edition: 2 }))[2], true); assert.deepEqual(shown(lab({ ...toy, edition: 3 })).slice(0, 3), [0, 0, false]);
+  for (const name of ["best:toy", "level:toy", "run:toy"]) assert.deepEqual(keep.get(name), held[name], name);
+  const first = lab(toy); first.do("open", { game: "toy" }); first.do("carry"); assert.equal(first.match.s.score, 1); finish(first, 950); assert.deepEqual([first.last.beat, keep.get("best:toy"), keep.get("best:toy:2"), told.at(-1).edition], [900, 950, 40, 1]);
+});
+test("every game's edition is one the site will take", async () => { for (const { id, edition = 1 } of await load()) assert.ok(Number.isInteger(edition) && edition >= 1 && edition <= 99, id); });

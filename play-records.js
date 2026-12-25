@@ -18,6 +18,8 @@ function installPlayRecords(app, dir, {maxBytes = 100 * 1024 ** 2, perMinute = 6
   const named = body => ["version", "chosen", "other", "first", "second"].map(q => body[q]).every(name => name == null ||
     typeof name === "string" && /^[a-z]{2,12}(-[a-z]{2,12})?$/.test(name) && name.split("-")[0] === body.game &&
     existsSync(path.join(rules, name.includes("-") ? "versions" : "games", name + ".mjs")));
+  // Which edition of a game's scoring a match was played by. Pages from before there were editions send none.
+  const counted = ({edition}) => edition == null || Number.isInteger(edition) && edition >= 1 && edition <= 99;
   // Counted for everyone together, before the body is read, so a flood costs the station
   // almost nothing. Behind the proxy every visitor has one address, so there is no fairer count.
   // Reading and saving are counted apart, so guessing at the key cannot stop a match being saved.
@@ -38,7 +40,7 @@ function installPlayRecords(app, dir, {maxBytes = 100 * 1024 ** 2, perMinute = 6
   app.post("/play/api/:kind", (req, res, next) => ["play", "feel"].includes(req.params.kind) ? next() : res.sendStatus(404),
     limiter(), express.json({limit: "1mb"}), (req, res) => {
       const body = req.body;
-      if (!body || typeof body !== "object" || typeof body.game !== "string" || !/^[a-z]{2,12}$/.test(body.game) || !named(body)) return res.sendStatus(400);
+      if (!body || typeof body !== "object" || typeof body.game !== "string" || !/^[a-z]{2,12}$/.test(body.game) || !named(body) || !counted(body)) return res.sendStatus(400);
       const line = JSON.stringify({...body, at: new Date(now()).toISOString()}) + "\n";
       const file = path.join(dir, req.params.kind + ".jsonl");
       // One write at a time, so two matches never pass the size check together.

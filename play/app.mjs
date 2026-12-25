@@ -42,7 +42,7 @@ function card(it, tint) {
   const b = document.createElement("button"); b.className = "card"; b.dataset.game = it.id; b.style.setProperty("--tint", tint);
   b.innerHTML = '<img alt="" src="art/' + it.id + '.webp"><div><strong></strong><span></span></div>';
   b.querySelector("strong").textContent = it.name; b.querySelector("span").textContent = it.kin || it.how;
-  if (it.best || it.feel) { const e = document.createElement("em"); e.textContent = it.feel === "hooked" ? "Hooked · " + it.best : "Best " + it.best; if (it.feel === "hooked") e.className = "hooked"; b.append(e); }
+  if (it.best || it.feel === "hooked") { const e = document.createElement("em"); e.textContent = it.feel === "hooked" ? "Hooked" + (it.best ? " · " + it.best : "") : "Best " + it.best; if (it.feel === "hooked") e.className = "hooked"; b.append(e); }
   b.onclick = () => go("open", { game: it.id }); return b;
 }
 async function rehearse(game) {
