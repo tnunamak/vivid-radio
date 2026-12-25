@@ -119,7 +119,8 @@ function pop(s) {
   bury(s); s.slack = .3;
 }
 function haul(s, i, dt) {
-  const T = s.thing, V = speedOf(s), P = s.P, was = T.d; T.age += dt;
+  // The very first thing comes up for almost any drag, so nobody starts with a failure.
+  const T = s.thing, V = speedOf(s), P = s.stage === 1 && !s.thing.k && s.P > GRIP ? Math.max(s.P, .7) : s.P, was = T.d; T.age += dt;
   // Ease off and yank again: a stone cracks faster under a tug than under a steady pull.
   s.tug = s.eased && P > .75; if (P < .5) s.eased = true; else if (s.tug) s.eased = false;
   if (s.slack > 0) { s.slack -= dt; s.load = P * .5; s.v = 0; return; }
@@ -430,7 +431,7 @@ function board(g, s) {
 function button(g, s) {
   if (!s.pot || !s.goal || s.done || s.over || s.home > 0) return; const full = s.got + s.pot >= s.goal, beat = .5 + .5 * Math.sin(s.real * 8), { x, y, w, h } = KEEP, on = s.onKeep ? .94 : full ? 1 + beat * .03 : 1;
   g.save(); g.translate(x + w / 2, y + h / 2); g.scale(on, on); if (full) glow(g, 0, 0, 110, "#ffd45e", .3 + .3 * beat); box(g, -w / 2, -h / 2, w, h, 22, full ? "#ffd45e" : "#27405a"); g.strokeStyle = full ? "#fff6c8" : "#8fc4e8"; g.lineWidth = 2.5; g.stroke();
-  text(g, "KEEP", 0, -9, 26, full ? "#3a2408" : "#fff", "center", 900); text(g, full ? "fills it!" : fmt(s.pot), 0, 17, 15, full ? "#3a2408" : "#bfe0f4", "center", 800); g.restore();
+  text(g, "KEEP", 0, -9, 26, full ? "#3a2408" : "#fff", "center", 900); text(g, full ? "fills it!" : "bank " + fmt(s.pot) + " kg", 0, 17, 14, full ? "#3a2408" : "#bfe0f4", "center", 800); g.restore();
 }
 function ghost(g, s, ways) { const u = s.real * .8 % 1, k = ease(clamp(u * 1.6, 0, 1)); for (const w of ways) { const x = 215 + w * 70 * k, y = 575 + (w ? 80 : 115) * k; g.globalAlpha = clamp(4 - u * 4, 0, 1); line(g, [{ x: 215, y: 575 }, { x, y }], "#ffffff70", 8); disc(g, x, y, 21, "#ffffffd0"); } g.globalAlpha = 1; }
 function lesson(g, s) {
@@ -438,6 +439,7 @@ function lesson(g, s) {
   if (s.stage === 1 && !T.k && idle && T.paths.length < 2) { ghost(g, s, [0]); text(g, "PULL", 215, 542, 30, "#fff", "center", 900); }
   else if (T.paths.length > 1 && idle && s.stage < 3 && T.loose < 1 && s.slack <= 0) { ghost(g, s, [-1, 1]); if (s.stage === 1) say(T.paths.some(q => beats(s, q)) ? "x" + s.k.match + " where they can help" : "Who do you want in the line?", "#fff"); }
   else if (s.stage === 2 && s.got + s.pot >= s.goal && s.pot) say("KEEP them, or pull once more", "#ffe68a");
+  else if (s.stage < 3 && s.touch && s.P > .02 && s.P < .4 && f?.kind !== "nest" && !s.anchor && s.slack <= 0) say("Pull further", "#fff");
   else if (f && T.loose >= 1 && answer(s, f.kind) < 0) { if (f.kind === "nest") say("Wasps: go past slowly", "#ffc85a"); else if (f.kind === "stone" && s.stuck) say("Tug, tug, tug!", "#dfe8ff"); }
 }
 function paint(g, s) {

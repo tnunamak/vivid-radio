@@ -16,6 +16,10 @@ const has = (heard, kind) => heard.some(e => e.kind === kind);
 
 test("each thing outweighs everything before it on the line", () => { let sum = 0; for (const t of THINGS) { assert.ok(t.kg >= sum * .9, t.id); sum += t.kg; } });
 test("the first thing is out within a second of a pull", () => { const q = openSession(root, { seed: 4 }); q.tick(); assert.ok(has(drag(q, 1, 1), "pop")); assert.equal(q.s.line.length, 1); });
+test("a timid first drag still brings the first thing up, and only the first", () => {
+  const q = openSession(root, { seed: 4 }); q.tick(); assert.ok(has(drag(q, .3, 2), "pop")); q.send("up", 235, 560); q.tick(); q.pass(.5);
+  assert.equal(q.s.thing.k, 1); assert.ok(!has(drag(q, .3, 2, 1), "pop"));
+});
 test("whoever is in the line really helps to pull", () => {
   const time = line => { const q = open(line); let n = 0; while (!has(drag(q, 1, 1 / 120), "pop") && n++ < 999); return n; };
   assert.ok(time([]) > time(["radish", "boot"])); assert.ok(time(["radish", "boot"]) > time(["radish", "turnip", "piano"]) + 8); assert.ok(speedOf(open(["turnip", "piano", "mammoth"]).s) > 150);
