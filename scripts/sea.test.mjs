@@ -155,3 +155,18 @@ test("a page lets the helper raise its first worlds, and none shows before its s
   assert.match(files["garden.js"], /prepare\(frame\) \{[^}]*prepared = waits = true/); assert.match(files["garden.js"], /do yield; while \(!dressed\(\)\)/)
   assert.ok(files["sea.js"].indexOf('if (patient && name === "hero") yield* early()') > 0, "the first picture's shaders start as soon as the lead is made")
 })
+test("a beat travels through the distance and swells: no place in it flashes", async () => {
+  const {createFarBeat, BEATS} = await import("../public/sea/far-beat.js"), at = (list, late) => { const x = Math.min(BEATS - 1.01, late * 10), i = Math.floor(x); return list[i] + (list[i + 1] - list[i]) * (x - i) }
+  const film = song => { const far = createFarBeat(), seen = []; for (let n = 0; n < 900; n++) { far.listen((late, out) => Object.assign(out, song(n - Math.round(late * 60)))); if (n >= 600) seen.push(at(far.list, .65)) } return {seen, list: far.list} }
+  const drum = n => ({mass: Math.exp(-((n % 30 + 30) % 30) / 10), sing: 0}), {seen, list} = film(drum), step = Math.max(...seen.slice(1).map((x, i) => Math.abs(x - seen[i])))
+  assert.ok(Math.max(...seen) - Math.min(...seen) > .3, "the drum is seen"); assert.ok(step < .08, "largest step in a sixtieth of a second: " + step)
+  const crests = [...list].filter((x, i) => x > .4 && x > list[i - 1] && x >= list[i + 1]).length; assert.ok(crests > 4, "several beats are on their way at once: " + crests)
+  // the page's own law for low notes (pulse.js) makes a steady dance beat a small ripple: it must still be seen, and what is too fast for the eye must not
+  const dance = hz => { let push = 0, mass = 0; const past = Array.from({length: 1800}, (_, n) => { push = Math.max(push * Math.exp(-5.5 / 60), Math.floor((n + 1) * hz / 60) > Math.floor(n * hz / 60) ? .73 : 0); return mass += (push * .85 * .74 - mass) * (1 - Math.exp(-(mass < push ? 13 : 4.5) / 60)) })
+    const far = createFarBeat(), seen = past.map((_, n) => { far.listen((late, out) => { out.mass = past[n - Math.round(late * 60)] ?? 0; out.sing = 0 }); return at(far.list, .65) }).slice(1200); return [Math.max(...seen) - Math.min(...seen), Math.max(...seen.slice(1).map((x, i) => Math.abs(x - seen[i])))] }
+  for (const hz of [1, 1.5, 2]) { const [swing, jump] = dance(hz); assert.ok(swing > .3 && jump < .08, `${hz} beats a second: swing ${swing}, step ${jump}`) }
+  for (const hz of [3, 4, 6]) assert.ok(dance(hz)[0] < .14, hz + " beats a second would flicker")
+  const voice = film(n => ({mass: 0, sing: .5 + .4 * Math.sin(n / 40)})).seen; assert.ok(Math.max(...voice) > .3, "without low notes the singing carries it"); assert.ok(Math.max(...voice) <= .6)
+  const sung = far => film(n => ({mass: far * drum(n * .6).mass, sing: .5 + .4 * Math.sin(n / 40)})).list; assert.ok(sung(.15).reduce((sum, x) => sum + x) > 1.15 * film(n => ({mass: .15 * drum(n * .6).mass, sing: 0})).list.reduce((sum, x) => sum + x), "a faint bass does not silence the voice")
+  assert.ok(Math.max(...film(() => ({mass: 0, sing: 0})).seen) < .01, "silence sends nothing")
+})
