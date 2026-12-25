@@ -19,7 +19,7 @@ export const worth = (n, k) => THINGS[Math.min(LAST, FIRST[n - 1] + k)].kg;
 // From field 3 a whole root is not enough by itself (one and a half times its six pulls):
 // a friend has to have helped with one of the last two, or it takes a second root. From field 5
 // it always takes two, and two are only enough when somebody was saved for the deepest pull.
-export const GOALS = [80, 3000, 27000, 72000, 1200000, 3200000, 21000000, 55000000, 0];
+export const GOALS = [80, 2700, 26000, 65000, 1130000, 2900000, 19000000, 50000000, 0];
 // Every further two and a half times the goal is another root to pull.
 export const MORE = 2.5, rootsFor = (got, goal) => { let n = 0; for (let v = goal * MORE; v <= got && n < 9; v *= MORE) n++; return n; };
 const TELLS = { pull: "pulls hard", stone: "will kick one lot of stones", nest: "will eat one lot of wasps", eyes: "will scare the eyes once" };
@@ -37,6 +37,9 @@ export const climb = s => (14 + s.thing.k * 4 + s.stage * 2.9) * s.k.climb * (s.
 export const answer = (s, job, but = []) => s.line.findIndex(tier => THINGS[tier].job === job && !s.tired.includes(tier) && !but.includes(tier));
 // Could the line beat what is on this side? Then the pull is worth three.
 export const beats = (s, p) => { const kind = p.list.find(f => !f.gone)?.kind; return !!kind && (answer(s, kind) >= 0 || kind === "stone" && strong(s)); };
+// One of a kind is enough: whoever comes up to find a fresh friend doing the same job has
+// nothing to do but pull. If this side would use that friend up first, the new one is welcome.
+export const spare = (s, p) => { const job = THINGS[p.tier].job, i = job === "pull" ? -1 : answer(s, job); if (i < 0) return false; return p.list.find(f => !f.gone)?.kind !== job || job === "stone" && strong(s); };
 // The other gardener pulls too: a breath, a warning, a heave.
 export const heave = T => { const c = T.age % 2.7; return !T.end ? 0 : c > 2 ? 2 : c > 1.4 ? 1 : 0; };
 
@@ -109,8 +112,8 @@ function rescue(s, y) { const was = s.thing.beat, saved = help(s, "eyes", y); if
 function pop(s) {
   const T = s.thing, p = T.paths[T.at], kg = Math.round(T.pay * (T.beat ? s.k.match : 1));
   if (T.end) { s.popAt = s.t; s.score += Math.max(s.pot, 1000) * 2; s.emit("pop", { R: 80, k: 9, tier: LAST }); s.win("You pulled up the gardener from the other side of the world."); return; }
-  const near = s.gap < 26, was = strong(s); s.shown = s.pot; s.pot += kg; s.line.push(p.tier); s.paid.push(kg); s.pulls++; s.popAt = s.t; s.deepest = Math.max(s.deepest, p.tier); s.stop = T.k > 3 ? .1 : .06; s.gap = Math.min(FAR, s.gap + 50);
-  banner(s, T.beat ? "x" + s.k.match + "!" : near ? "JUST IN TIME" : an(THINGS[p.tier].id) + "!", T.beat ? "#ffe05a" : near ? "#9fffe0" : "#ffffff", T.beat ? 46 : 30); const job = THINGS[p.tier].job; if (!s.met.includes(job)) { s.met.push(job); s.big.sub = TELLS[job]; } s.emit("pop", { R: p.R, k: T.k, tier: p.tier, kg, near, beat: T.beat });
+  const near = s.gap < 26, was = strong(s); s.shown = s.pot; s.pot += kg; const idle = spare(s, p); if (idle) s.tired.push(p.tier); s.line.push(p.tier); s.paid.push(kg); s.pulls++; s.popAt = s.t; s.deepest = Math.max(s.deepest, p.tier); s.stop = T.k > 3 ? .1 : .06; s.gap = Math.min(FAR, s.gap + 50);
+  banner(s, T.beat ? "x" + s.k.match + "!" : near ? "JUST IN TIME" : an(THINGS[p.tier].id) + "!", T.beat ? "#ffe05a" : near ? "#9fffe0" : "#ffffff", T.beat ? 46 : 30); const job = THINGS[p.tier].job; if (idle) s.big.sub = "You already have one who " + DOES[job]; else if (!s.met.includes(job)) { s.met.push(job); s.big.sub = TELLS[job]; } s.emit("pop", { R: p.R, k: T.k, tier: p.tier, kg, near, beat: T.beat });
   if (!was && strong(s)) s.emit("strong", {});
   if (s.pulls >= LONG && s.stage < STAGES) { s.pot = Math.round(s.pot * 1.5); banner(s, "THE WHOLE ROOT!", "#ffe68a", 38); s.emit("whole", {}); s.home = .7; } else if (s.stage === 1 && s.pot + s.got >= s.goal) s.home = .55;
   bury(s); s.slack = .3;
@@ -393,7 +396,7 @@ function clod(g, s, p, on) {
   thing(g, p.tier, x, y, r, { turn: on ? Math.sin(s.real * 2) * .05 : 0, shut: !on, look: [0, -1], squash: on ? clamp(-s.v / 1600, -.12, 0) : 0 });
   const [a, , c] = GROUND[s.stage - 1];
   for (let k = 0; k < 14; k++) { if (k / 14 > left) continue; const q = k * 2.39996, e = r * (.8 + k % 3 * .16); disc(g, x + Math.cos(q) * e, y + Math.sin(q) * e, r * (.13 + (k * 5 % 7) * .02), k % 3 ? a : c); }
-  if (T.loose < 1 || !on) { const by = y + r + 13; badge(g, THINGS[p.tier].job, x, by + 5, 15); if (s.stage < 4 && T.paths.length > 1) text(g, DOES[THINGS[p.tier].job], x, by + 30, 13, "#fff6d0", "center", 800); }
+  if (T.loose < 1 || !on) { const by = y + r + 13; const idle = T.paths.length > 1 && spare(s, p), was = g.globalAlpha; if (idle) g.globalAlpha = was * .35; badge(g, THINGS[p.tier].job, x, by + 5, 15); g.globalAlpha = was; if (T.paths.length > 1 && (idle || s.stage < 4)) text(g, idle ? "have one" : DOES[THINGS[p.tier].job], x, by + 30, 13, idle ? "#ffb0a0" : "#fff6d0", "center", 800); }
 }
 const DOES = { pull: "pulls hard", stone: "kicks stones", nest: "eats wasps", eyes: "scares eyes" };
 // One number for both sides, a gold x3 on whatever the line could beat, and what comes next.

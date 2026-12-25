@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import root, { FORKS, GOALS, LONG, THINGS, beats, rootsFor, speedOf, weigh, worth } from "./games/root.mjs";
+import root, { FORKS, GOALS, LONG, THINGS, beats, rootsFor, spare, speedOf, weigh, worth } from "./games/root.mjs";
 import { openSession } from "./kit/session.mjs";
 import { play } from "./kit/mind.mjs";
 
@@ -66,6 +66,10 @@ test("in every field the sixth thing ends the root: home, then another root, the
     const q = open(["radish"]), { s } = q, where = [stage, goal, hearts].join(); Object.assign(s, { stage, goal, hearts, pulls: LONG - 1 }); Object.assign(s.thing, { k: LONG - 1, d: 4 }); assert.ok(has(drag(q, 1, .3), "whole"), where); assert.equal(s.thing.paths.length, 0, where); drag(q, 0, 3);
     if (hearts === 1) assert.ok(s.over, where); else { assert.ok(!s.over && s.pulls < LONG && s.thing.paths.length, where); assert.equal(s.stage, goal === 1 ? stage + 1 : stage, where); }
   }
+});
+test("one of a kind is enough, unless the first is used up on the way", () => {
+  const up = (line, kind, tired = []) => { const q = open(line, kind), { s } = q; s.tired = tired.map(id); s.thing.paths[0].tier = id("pig"); const told = spare(s, s.thing.paths[0]); for (let n = 0; n < 999 && !has(drag(q, 1, 1 / 120), "pop"); n++); assert.equal(s.tired.includes(id("pig")), told); return told; };
+  assert.equal(up(["cow", "radish"]), true); assert.equal(up(["cow", "radish"], "nest"), false); assert.equal(up(["cow", "radish"], null, ["cow"]), false); assert.equal(up(["gnome", "radish"]), false);
 });
 test("five forks: seeing only this one goes wrong in three of them", t => {
   const ask = (line, fresh, left, right, next, plan, now) => {
