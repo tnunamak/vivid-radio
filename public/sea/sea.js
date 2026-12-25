@@ -81,7 +81,7 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
   const frame = {t: 0, dt: 1 / 60, n: 0, music: SILENCE, life: dial, dial, camera,
     lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
   const lit = !only || only.includes("light") ? light.create(ctx, scene) : null // before the parts: it adds its words to water.glsl
-  const names = {director, dive, hand, ...(doors && {door: doors.door}), pulse, hero, garden, life, motes, figure, geometry, morph, portal, dream, song, ...(doors?.pearls && {pearls: doors.pearls})} // dive, the listener's hand and pulse run right after the director
+  const names = {director, dive, hand, ...(doors && {door: doors.door}), ...(doors?.pearls && {pearls: doors.pearls}), pulse, hero, garden, life, motes, figure, geometry, morph, portal, dream, song} // dive, the listener's hand and pulse run right after the director
   const parts = []; let touch = null
   const compile = (o, root, lens, target) => { const before = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.compile({traverse: f => f(o), traverseVisible() {}}, lens, root); renderer.setRenderTarget(before) }
   const early = function* () { // the card starts on the first picture's shaders while the rest of the world is still being worked out here
@@ -119,7 +119,7 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
     renderer, scene, camera, water, post, frame, lit,
     set dial(x) { frame.dial = Math.min(1, Math.max(0, x)) },
     get dial() { return frame.dial },
-    shift(seconds) { for (const c of water.cues) c.t += seconds; water.beats = water.beats.map(t => t + seconds); if (water.ends) water.ends += seconds }, // the song moved against the picture (a pause or a seek): the same releases, later or sooner
+    shift(seconds) { for (const c of water.cues) c.t += seconds; water.beats = water.beats.map(t => t + seconds); water.pearls?.rules.shift(seconds); if (water.ends) water.ends += seconds }, // the song moved against the picture (a pause or a seek): the same releases, later or sooner
     get hand() { return touch }, // hold, move, zoom, release: the listener looks round (hand.js)
     get record() { return water.record }, // {seed, history, opening, next}: keep next for this listener, there from the first step
     next(plan, history) { if (history) water.history = [...history]; water.heard = heardIn(plan); water.ends = frame.t + plan.length / 60; water.cues = cuesFrom(plan).map(c => ({...c, t: c.t + frame.t})); if (doors) water.beats = beatsFrom(plan).map(t => t + frame.t) }, // call before the first step of the next song: the world goes on, only the releases are new

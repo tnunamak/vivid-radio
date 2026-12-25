@@ -5,7 +5,8 @@
 // door.js carries the lens through. This file keeps the page behind the hole, the words beside it, and who has the touches.
 import * as THREE from "/vendor/three-160.module.js"
 import * as door from "./door.js"
-export const parts = {door} // pearls.js waits: the sea looks at the lead from the side, so nobody sees the lights that lie ahead of it
+import * as pearls from "./pearls.js"
+export const parts = {door, pearls}
 
 export const SHELF = ["sun", "bowl", "swallow", "moon", "drum", "splash", "root", "honey", "after", "cake", "pleat", "lead"] // the two with depth first
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))

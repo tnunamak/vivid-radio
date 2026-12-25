@@ -65,7 +65,7 @@ export function create({camera, water}) {
       // Nobody falls into a game by accident: a door lets through whoever asked, or whoever steers.
       const steers = (water.free ?? 0) > .3 && door.able; hall.enter = !!door.stage || steers
       if (!door.stage) {
-        if (there() && steers && hall.lead && calm()) { door.stage = "go"; age = 0; c0.copy(camera.position); q0.copy(camera.quaternion); l0.copy(P) }
+        if (there() && steers && hall.lead && calm()) { door.stage = "go"; age = 0; c0.copy(water.shown?.p ?? camera.position); q0.copy(water.shown?.q ?? camera.quaternion); l0.copy(P) }
         else { was.copy(P); body.copy(P); return }
       }
       const N = gate().N, before = prev.copy(body)
