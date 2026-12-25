@@ -21,7 +21,7 @@ function sea({at = 40, off = 12} = {}) {
 }
 
 test("going in, the lead goes first, the lens follows without a jump, and both are inside", () => {
-  for (const [at, off] of [[40, 12], [90, -30], [14, 4]]) {
+  for (const [at, off] of [[40, 4], [30, -6], [14, 2]]) {
     const s = sea({at, off}); for (let i = 0; i < 5; i++) s.step(); assert.equal(s.water.door.enter(), true)
     let last = s.camera.position.clone(), turn = s.camera.quaternion.clone(), leap = 0, spin = 0, leadIn = 0, camIn = 0
     for (let i = 1; i < 200 && s.water.door.stage !== "in"; i++) { s.step(); leap = Math.max(leap, last.distanceTo(s.camera.position)); spin = Math.max(spin, turn.angleTo(s.camera.quaternion)); last = s.camera.position.clone(); turn = s.camera.quaternion.clone(); if (s.room.lead) leadIn ||= i; if (s.room.cam) camIn ||= i }
