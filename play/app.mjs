@@ -16,7 +16,7 @@ const keep = {
   set(name, value) { try { localStorage.setItem("lab:" + name, JSON.stringify(value)); } catch { /* Private windows forget. */ } },
 };
 // How smoothly this phone drew the match goes with it, since nothing else can tell us.
-const post = (kind, body) => keep.get("quiet") === true ? Promise.resolve(true) : fetch("api/" + kind, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(kind === "play" ? { ...body, ...(body.log && { log: pack(body.log) }), ...(recorder?.visit && { visit: recorder.visit, run: recorder.run }), fps: Math.round(drawn / (spent || 1)), jolts, sharp } : body) }).then(r => r.status < 500 && r.status !== 429, () => false);
+const post = (kind, body) => (recorder ? !recorder.on : keep.get("quiet") === true) ? Promise.resolve(true) : fetch("api/" + kind, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(kind === "play" ? { ...body, ...(body.log && { log: pack(body.log) }), ...(recorder?.visit && { visit: recorder.visit, run: recorder.run }), fps: Math.round(drawn / (spent || 1)), jolts, sharp } : body) }).then(r => r.status < 500 && r.status !== 429, () => false);
 // What somebody said is too dear to lose to a bad signal, so it waits here until it is taken.
 const unsent = keep.get("unsent") ?? []; let sending = Promise.resolve();
 const flush = () => { sending = sending.then(async () => { while (unsent.length && await post("feel", unsent[0])) { unsent.shift(); keep.set("unsent", unsent); } }); };

@@ -48,7 +48,7 @@ test("what could not be sent waits on the phone and goes with the next visit", a
 });
 test("a signal that comes back sends what was missed, in the same visit", async () => {
   const q = phone({ site: { rows: [], up: false } }); q.go("open", { game: "leap" }); q.go("start", { seed: 5 }); q.play(1); q.recorder.tick(); await settle(); q.play(.5); q.recorder.tick(); await settle(); assert.equal(q.site.rows.length, 0);
-  q.site.up = true; for (const f of q.timers.splice(0)) f(); await settle(); q.go("home"); q.recorder.tick(); await settle(); await settle();
+  const tries = q.posts.length; q.recorder.tick(); await settle(); assert.equal(q.posts.length, tries, "it asks again only after a while"); q.site.up = true; q.pass(5000); for (const f of q.timers.splice(0)) f(); await settle(); q.go("home"); q.recorder.tick(); await settle(); await settle();
   const [visit] = visits(q.site.rows); assert.deepEqual(visit.missing, []); watched(visit.runs[0]);
 });
 test("a run carried on in a later visit is whole there", async () => {
@@ -77,6 +77,9 @@ test("turned off means nothing is sent, nothing waits and the phone has no numbe
   const sent = q.posts.length; q.recorder.turn(false); q.site.up = true; for (const f of q.timers.splice(0)) f(); q.play(1); q.go("home"); q.recorder.tick(); q.recorder.flush(); await settle();
   assert.deepEqual([q.posts.length, q.shelf.length, q.keep.get("phone"), q.recorder.on, q.recorder.visit], [sent, 0, null, false, null]);
   q.recorder.turn(true); q.go("open", { game: "leap" }); q.recorder.flush(); await settle(); assert.ok(q.posts.length > sent);
+});
+test("a phone that keeps nothing can still turn it off", async () => {
+  const q = phone({ keep: { get: () => undefined, set() {} }, shelf: null }); assert.equal(q.recorder.on, true); q.recorder.turn(false); q.go("open", { game: "leap" }); q.recorder.flush(); await settle(); assert.deepEqual([q.recorder.on, q.posts.length], [false, 0]);
 });
 test("a recorder that breaks is never noticed by the game", () => {
   const boom = () => { throw new Error("broken"); };

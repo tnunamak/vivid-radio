@@ -19,7 +19,7 @@ const zeros = edges => new Array(edges.length + 1).fill(0);
 // rules      a promise of the name of the exact rules on this page.
 // sound      () => [state, clock] of the audio, or nothing.
 export function createRecorder({ keep, shelf = null, post, about = () => ({}), rules = null, sound = () => null, muted = () => false, clock = Date.now, wait = (f, ms) => setTimeout(f, ms), every = (f, ms) => setInterval(f, ms) }) {
-  let visit, phone, started, n, events, queue, size, flying, cancel, run, runs, frames, heard, faults, skip, touched, rate, pause = 0, strikes = 0, stopped = keep.get("quiet") === true, pumping = false;
+  let visit, phone, started, n, events, queue, size, flying, cancel, run, runs, frames, heard, faults, skip, touched, rate, pause = 0, strikes = 0, off = keep.get("quiet") === true, stopped = off, hold = 0, pumping = false;
 
   const say = (kind, more) => { if (!stopped) events.push(more ? [Math.max(0, Math.round(clock() - started)), kind, more] : [Math.max(0, Math.round(clock() - started)), kind]); };
   const stored = () => { const names = []; try { for (let i = 0; i < shelf.length; i++) { const name = shelf.key(i); if (name.startsWith(SHELF)) names.push(name); } } catch { /* A private window has no shelf. */ } return names.sort(); };
@@ -49,10 +49,10 @@ export function createRecorder({ keep, shelf = null, post, about = () => ({}), r
     if (from !== cancel) return true; // Recording was turned off meanwhile.
     flying -= piece.text.length; piece.going = false;
     if (status >= 200 && status < 300 || status >= 400 && status < 500 && status !== 429 && status !== 408) { drop(piece); pause = 0; return true; }
-    pause = Math.min(60000, pause * 2 || 5000); return false;
+    pause = Math.min(60000, pause * 2 || 5000); hold = clock() + pause; return false;
   }
   async function pump() {
-    if (pumping || stopped) return; pumping = true;
+    if (pumping || stopped || clock() < hold) return; pumping = true;
     try { let piece; while (!stopped && (piece = queue.find(q => !q.going))) if (!await deliver(piece)) { wait(safe(pump), pause); break; } } finally { pumping = false; }
   }
   // The page may be gone in a moment. A phone lets only so much go out behind a closed page.
@@ -107,7 +107,7 @@ export function createRecorder({ keep, shelf = null, post, about = () => ({}), r
     soft(sharp) { if (run) say("soft", { run: run.id, sharp }); },
     idle(where, x, y) { say("idle", { where, x: Math.round(x), y: Math.round(y), ...(run && !run.over && { run: run.id, tick: run.session.s.tick }) }); },
     fault(what, where = "") { if (faults++ < 20) say("fault", { what: String(what).slice(0, 160), where: String(where).slice(-80), ...(run && { run: run.id, tick: run.session.s.tick }) }); },
-    away(hidden) { say(hidden ? "hidden" : "shown"); skip = true; if (hidden) flush(); else pump(); },
+    away(hidden) { say(hidden ? "hidden" : "shown"); skip = true; if (hidden) flush(); else { hold = 0; pump(); } },
     flush,
     tick() { cut(); pump(); },
   };
@@ -118,12 +118,12 @@ export function createRecorder({ keep, shelf = null, post, about = () => ({}), r
   if (!stopped) safe(begin)();
   // Not Object.assign, which would read these once and keep the first answer.
   return Object.defineProperties(recorder, Object.getOwnPropertyDescriptors({
-    get on() { return keep.get("quiet") !== true; },
+    get on() { return !off; }, // Known here too, for a phone that keeps nothing.
     get visit() { return stopped ? null : visit; }, get run() { return run?.id ?? null; },
     // Off means off: what was not sent is thrown away, and so is this phone's number.
     turn(on) {
       try {
-        keep.set("quiet", !on); if (on === !stopped) return; stopped = !on; strikes = 0;
+        off = !on; keep.set("quiet", off); if (on === !stopped) return; stopped = !on; strikes = 0;
         if (on) return void safe(begin)();
         cancel?.abort(); events = []; queue = []; run = frames = null; for (const name of stored()) shelf.removeItem(name); keep.set("phone", null); keep.set("visits", null);
       } catch { stopped = true; }
