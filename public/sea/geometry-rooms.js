@@ -7,6 +7,7 @@
 //
 // The turn always carries the eye's far point from the middle of one room to the next through the middle of a window, so no
 // column ever comes near that point and nothing grows without end.
+import {FIRM, outline} from "./outline.js"
 const {sin, cos, abs, max, min, sqrt, hypot, atan2, acos, PI} = Math, TAU = PI * 2
 const mix = (a, b, x) => a + (b - a) * x, ss = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
 const smin = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * .25 }, smax = (a, b, k) => -smin(-a, -b, k)
@@ -89,7 +90,7 @@ export function createRooms({THREE, water, quality, random}) {
   const turn = new THREE.Matrix4(), base = new THREE.Matrix4()
   const own = {uTurn4: {value: turn}, uBase: {value: base}, uRoom: {value: ROOMS.map(r => new THREE.Vector3(...r[0]))}, uLamp: {value: ROOMS.map(r => new THREE.Vector3(...r[1]))}, uGlow: {value: new Array(8).fill(1)}, uWake: {value: .5}, uPulse: {value: 0}, uGrain: {value: grain(THREE, random)}}
   const uniforms = {...water.uniforms, ...own}
-  const stone = new THREE.ShaderMaterial({uniforms, side: THREE.DoubleSide, vertexShader: water.glsl + PLACE + /* glsl */`attribute vec4 q4,n4,info; varying vec3 p,n; varying vec4 I; varying vec2 st; varying vec3 at3; flat varying int room;
+  const stone = new THREE.ShaderMaterial({uniforms, side: THREE.DoubleSide, vertexShader: FIRM + water.glsl + PLACE + /* glsl */`attribute vec4 q4,n4,info; varying vec3 p,n; varying vec4 I; varying vec2 st; varying vec3 at3; flat varying int room;
 void main(){
   vec4 q=q4; p=fold4(q);
   vec4 m=abs(q)+abs(n4),a=m.x<=min(m.y,min(m.z,m.w))?vec4(1.,0.,0.,0.):m.y<=min(m.z,m.w)?vec4(0.,1.,0.,0.):m.z<=m.w?vec4(0.,0.,1.,0.):vec4(0.,0.,0.,1.);
@@ -154,7 +155,7 @@ void main(){
     window++ }
   for (const [name, list] of Object.entries({root, inward, across, mark})) petalShape.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), 4))
   petalShape.instanceCount = root.length / 4
-  const petal = new THREE.ShaderMaterial({uniforms, side: THREE.DoubleSide, vertexShader: water.glsl + LIGHT + PLACE + /* glsl */`attribute vec4 root,inward,across,mark; varying vec3 p,n; varying vec4 I; varying vec2 st;
+  const petal = new THREE.ShaderMaterial({uniforms, side: THREE.DoubleSide, vertexShader: FIRM + water.glsl + LIGHT + PLACE + /* glsl */`attribute vec4 root,inward,across,mark; varying vec3 p,n; varying vec4 I; varying vec2 st;
 vec4 leaf(vec2 u,vec4 side,float open){
   float L=.30*(.42+.62*mark.x*mark.x),s=u.x,a0=open*1.15-.12,k=mix(-.35,1.25+.5*mark.x,open)+1e-3;
   float X=L*(sin(a0+k*s)-sin(a0))/k,Z=L*(cos(a0)-cos(a0+k*s))/k,wide=.066*(.75+.5*mark.x)*pow(max(sin(3.14159*(.16+.80*pow(s,1.15))),0.),.75)*(1.+.035*sin(s*17.+mark.x*30.));
@@ -184,10 +185,10 @@ void main(){
   vec3 L=seaLight(alb,N,V,p,mix(1.,.35,thick),mix(.30,1.,smoothstep(0.,.5,s))*mix(1.,.72,thick)); L*=1.-.10*vein; L=mix(L,alb*dot(L/max(alb,.05),vec3(.4,.4,.2)),.45); L+=b*pow(1.-abs(dot(N,V)),3.)*(.08+.25*uWake); L*=mix(.34,1.,smoothstep(0.,.75,s))*mix(.72,1.08,I.y)*mix(.30,1.05,smoothstep(-.85,.55,dot((p-uBase[3].xyz)/25.,uSun)+.25*dot(N,uSun))); L+=alb*alb*(.08+.42*uWake+.35*uPulse)*(.08+.55*pow(s,3.))*(.4+.6*I.w)*2.;
   gl_FragColor=vec4(yields(seaFog(carry(L,p),mix(cameraPosition,p,.22)),p),1.);
 }`})
-  const object = new THREE.Group(), body = new THREE.Mesh(shape, stone); body.frustumCulled = false; object.add(body)
-  const flowers = new THREE.Mesh(petalShape, petal); flowers.frustumCulled = false; object.add(flowers)
+  const object = new THREE.Group(), body = new THREE.Mesh(shape, stone); body.frustumCulled = false; object.add(outline(body))
+  const flowers = new THREE.Mesh(petalShape, petal); flowers.frustumCulled = false; object.add(outline(flowers))
   const farShape = shape.clone(); for (const k in shape.attributes) farShape.setAttribute(k, shape.attributes[k]); farShape.setIndex(thin); farShape.setDrawRange(0, thin.length); farShape.boundingSphere = shape.boundingSphere
-  const farBody = new THREE.Mesh(farShape, stone); farBody.frustumCulled = false; farBody.visible = false; object.add(farBody)
+  const farBody = new THREE.Mesh(farShape, stone); farBody.frustumCulled = false; farBody.visible = false; object.add(outline(farBody))
 
   const centre = new THREE.Vector3(), spin = new THREE.Quaternion(), one = new THREE.Vector3(SIZE, SIZE, SIZE), rest = new THREE.Matrix4(), step4 = new THREE.Matrix4(), inverse = new THREE.Matrix4(), v = new THREE.Vector4(), p3 = new THREE.Vector3()
   // One quarter turn after another, each in a plane that holds the fourth direction. Then the pose is the same building again.

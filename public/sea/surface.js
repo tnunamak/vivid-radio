@@ -85,7 +85,7 @@ export function createFar(water, seed, quality, renderer, patient = false) {
   const view = camera => { camera.getWorldDirection(toward); return Math.cos(Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .25) }
   const tend = (now, camera) => { const edge = view(camera), share = shares(), kinds = [0, 1, 2, 3].sort((a, b) => share[b] - share[a]), here = kinds.filter(k => share[k] > .02)
     const bare = kinds.find(k => done[k] < ROUGH); if (bare !== undefined) return jobs(bare, 1, ROUGH, now)
-    for (const [some, level, from, count] of [[here, 1, edge, 6], [here, 2, edge, 1], [kinds, 1, edge, 3], [here, 1, -2, 3]]) for (const k of some) if (work(k, level, from, count, now)) return
+    for (const [some, level, from, count] of [[here, 1, edge, 2], [here, 2, edge, 1], [kinds, 1, edge, 1], [here, 1, -2, 1]] /* gently: the view stood before the first picture, and this work is taken from every picture */) for (const k of some) if (work(k, level, from, count, now)) return
     const old = here.find(k => stale[k] && now - copied[k] > 1); if (old !== undefined) { copied[old] = now; const i = state[old].indexOf(2); piece(old, Math.max(0, i), true, true) } }
   // What the song asks of the far: x the long climb to a release and the slow settling after it, y the singing, z the low notes
   // now. All of it eased over seconds: something this large never throbs.

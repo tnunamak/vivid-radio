@@ -99,10 +99,11 @@ test("one finger turns, two fingers zoom, a tap is not a drag, and buttons keep 
 })
 test("the station takes what the sea notes about its pace, and after one tap there is nothing to take", async () => {
   const {createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js")
-  const kept = {}, store = {getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v }}, sent = []; let now = 0
-  const make = () => createReport({store, post: text => sent.push(JSON.parse(text)), clock: () => now, about: {wide: 412, weak: true}}), report = make(), picture = () => { now += 60; report.picture({every: 60, steps: 3.6, moving: 9, drawing: 4, card: 50}, 700000) }
+  const kept = {}, store = {getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v }}, sent = []; let now = 0, reach = false
+  const make = () => createReport({store, stoppable: () => reach, post: text => sent.push(JSON.parse(text)), clock: () => now, about: {wide: 412, weak: true}}), report = make(), picture = () => { now += 60; report.picture({every: 60, steps: 3.6, moving: 9, drawing: 4, card: 50}, 700000) }
   report.say("lead", {chip: "a chip"}); report.say("whole"); for (let i = 0; i < 300; i++) picture(); report.send()
   assert.equal(sent.length, 0, "nothing leaves before the page has said so"); report.open(); for (let i = 0; i < 600; i++) picture()
+  report.send(); assert.equal(sent.length, 0, "nor while the welcome still covers the way to stop it"); reach = true; for (let i = 0; i < 600; i++) picture()
   report.send(); assert.ok(sent.length >= 2 && sent.every(pieceOk), "the station would refuse this"); const paces = sent.flatMap(p => p.events).filter(e => e[1] === "pace"); assert.ok(paces.length >= 2 && paces.every(e => e[2].card === 50 && e[2].every === 60))
   const {gather, tally} = await import("../play/gather.mjs"), all = gather({play: [], trace: sent.map(p => ({...p, at: "2026-12-25T13:00:00.000Z"}))})
   assert.deepEqual(tally(all, ["sun"]), {visits: [], games: []}, "nobody who watched the sea is counted among the players")

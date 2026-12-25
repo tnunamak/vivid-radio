@@ -55,7 +55,7 @@ export function createPace({settle = 3000, window = 2500, card = 70, hopeless = 
 
 /** How the device kept up, so a phone that struggles can be understood without asking its owner. Only numbers about pictures: a new random
  * number for every visit, no name, no song, no words. Kept beside the visits to the phone games (play-records.js). One tap stops it for good. */
-export function createReport({store, post, clock = () => performance.now(), about = {}, hex = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("")}) {
+export function createReport({store, post, stoppable = () => true, clock = () => performance.now(), about = {}, hex = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("")}) {
   const key = "jj-sea-quiet", visit = hex(), sums = {}; let quiet = false, n = 0, events = [], count = 0, worst = 0, since = clock(), size = 0, told = false
   try { quiet = store?.getItem(key) === "1" } catch { /* private window */ }
   const say = (what, more) => { if (!quiet && events.length < 200) events.push([Math.max(0, Math.round(clock())), what, ...(more ? [more] : [])]) }
@@ -63,11 +63,11 @@ export function createReport({store, post, clock = () => performance.now(), abou
   say("visit", {where: "sea", ...about})
   return {
     say, get quiet() { return quiet },
-    /** The page has said that it does this. Before that nothing leaves. */
+    /** The page has said that it does this. Before that nothing leaves, nor while the way to stop it is out of reach. */
     open() { told = true },
     /** @param {{every: number, steps: number, moving: number, drawing: number, card: number}} ms how long the parts of one picture took */
     picture(ms, pixels) { if (quiet) return; count++; worst = Math.max(worst, ms.every); size = pixels; for (const k in ms) sums[k] = (sums[k] ?? 0) + ms[k]; if (clock() - since > 15000) { cut(); this.send() } },
-    send() { if (!told || quiet) return; cut(); if (!events.length) return; const text = JSON.stringify({v: 1, visit, phone: visit, n: n++, events}); events = []; try { post(text) } catch { /* the picture matters more */ } },
+    send() { if (!told || quiet || !stoppable()) return; cut(); if (!events.length) return; const text = JSON.stringify({v: 1, visit, phone: visit, n: n++, events}); events = []; try { post(text) } catch { /* the picture matters more */ } },
     stop() { quiet = true; events = []; try { store?.setItem(key, "1") } catch { /* for this visit then */ } },
   }
 }
@@ -152,6 +152,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
   const store = (() => { try { return localStorage } catch { return null } })()
   scale = fits.read(store, Date.now()); weak ||= scale < 1
   const report = createReport({store, about: {wide: innerWidth, high: innerHeight, density: devicePixelRatio || 1, cores: navigator.hardwareConcurrency ?? 0, memory: navigator.deviceMemory ?? 0, weak},
+    stoppable: () => $("tune")?.style.display === "none", // the welcome covers the settings until somebody listens
     post: text => fetch("/play/api/trace", {method: "POST", headers: {"content-type": "application/json"}, body: text, keepalive: true}).catch(() => {})})
   let shown = "", before = [] // the recording whose opening is already remembered, and what had been seen before it
   const remember = () => { if (id && world.record) { shown = id; before = world.record.history; seen.keep(store, world.record.next) } }

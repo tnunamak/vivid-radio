@@ -5,6 +5,7 @@
 // nearer or farther. While we come near, that eye point is the camera itself, so the loop is perfect. Then it stops following, and as we
 // go by the lengths are seen where they really are. Going away, it heals. All lengths are one piece whose two ends interlock, so the joins close exactly.
 import {grain, SLOPE} from "./geometry-rooms.js"
+import {FIRM, outline} from "./outline.js"
 const {sin, cos, abs, max, min, sqrt, hypot, floor, atan2, PI} = Math, TAU = PI * 2
 const mix = (a, b, x) => a + (b - a) * x, ss = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
 const smin = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * .25 }, smax = (a, b, k) => -smin(-a, -b, k)
@@ -77,7 +78,7 @@ vec3 vast(vec3 L,vec3 alb,vec3 N,vec3 V,vec3 q){ float side=dot(N,uSun),over=smo
 // the climbing lights are evenly spaced along the path, so the nearest are found without looking
 vec3 lampLight(vec3 l,vec3 n,float turn){ vec3 s=vec3(0.); float gap=${(L * COUNT / LAMPS).toFixed(4)},at=(turn+.5)*${L.toFixed(3)}+l.x,c=floor((at-uClimb)/gap+.5)*gap+uClimb; for(int i=-1;i<2;i++){ vec3 d=vec3(c+float(i)*gap-at,.75-l.y,-l.z); float r=dot(d,d); s+=vec3(2.7,1.15,.32)*max(dot(n,d)/sqrt(r+.02)*.7+.3,0.)/(.35+r*.6)*max(1.-r/60.,0.); } return s*(.3+.8*uWake+.5*uPulse); }
 `
-  const stone = new THREE.ShaderMaterial({uniforms, side: THREE.DoubleSide, vertexShader: water.glsl + BEND + /* glsl */`attribute vec2 kind; attribute float turn; varying vec3 p,n,l,m,e; varying vec3 I;
+  const stone = new THREE.ShaderMaterial({uniforms, side: THREE.DoubleSide, vertexShader: FIRM + water.glsl + BEND + /* glsl */`attribute vec2 kind; attribute float turn; varying vec3 p,n,l,m,e; varying vec3 I;
 void main(){ float t=turn,slope; vec3 T; l=position; m=normal; p=bend(position,t,T,slope); n=aim(normal,T,slope); I=vec3(kind,t);
   vec3 v=transpose(mat3(uAsk))*(cameraPosition-p); e=vec3(dot(v,T),v.y,dot(v,vec3(-T.z,0.,T.x))); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
     fragmentShader: water.glsl + LIT + /* glsl */`uniform vec2 uTrue; uniform mat4 uAsk; varying vec3 p,n,l,m,e; varying vec3 I;
@@ -117,7 +118,7 @@ void main(){
     for (let i = 0; i < STEPS; i++) for (let face = 0; face < 2; face++) { const s = P.length / 3; for (let j = 0; j <= nz; j++) { const c = j / nz * 2 - 1, z = c * 1.72, x = -L / 2 + i * TREAD - .20 * (1 - c * c), dish = .13 * c * c; if (face) { put(x, dish + RISE, z, -RISE, TREAD, -.15 * c, 1); put(x + TREAD + .03, dish, z, -RISE, TREAD, -.15 * c, .15) } else { put(x + .05, dish - .06, z, -1, 0, -.23 * c, .1); put(x, dish + RISE, z, -1, .1, -.23 * c, .9) } }
       for (let j = 0; j < nz; j++) { const e = s + j * 2; I.push(e, e + 1, e + 2, e + 2, e + 1, e + 3) } }
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("kind", new THREE.Float32BufferAttribute(K, 2)); g.setAttribute("turn", turns(COUNT)); g.setIndex(I); g.instanceCount = 0
-    const mesh = new THREE.Mesh(g, stone); mesh.frustumCulled = false; return mesh }
+    const mesh = new THREE.Mesh(g, stone); mesh.frustumCulled = false; return outline(mesh) }
   // only the lengths the lens can see, and only the near ones in full
   const FINE = 26, ball = new THREE.Sphere(new THREE.Vector3(), 12)
   const refine = () => { body.geometry.dispose(); body.geometry = fine; fine = null }
@@ -133,7 +134,7 @@ void main(){
   for (let i = 0; i < PETALS + 2; i++) { const from = F.length / 3; for (let a = 0; a <= na; a++) for (let b = -nt; b <= nt; b++) F.push(a / na, b / nt, i); const row = nt * 2 + 1; for (let a = 0; a < na; a++) for (let b = 0; b < row - 1; b++) { const e = from + a * row + b; FI.push(e, e + row, e + 1, e + 1, e + row, e + row + 1) } }
   flower.setAttribute("position", new THREE.Float32BufferAttribute(F, 3)); flower.setIndex(FI); flower.setAttribute("turn", turns(COUNT * HEADS)); flower.instanceCount = 0; return flower }
   const farFlower = weave(new THREE.InstancedBufferGeometry(), 3, 1); weave(flower, phone ? 4 : 6, phone ? 1 : 2)
-  const petal = new THREE.ShaderMaterial({uniforms, side: THREE.DoubleSide, vertexShader: water.glsl + BEND + /* glsl */`attribute float turn; varying vec3 p,n; varying vec4 q0;
+  const petal = new THREE.ShaderMaterial({uniforms, side: THREE.DoubleSide, vertexShader: FIRM + water.glsl + BEND + /* glsl */`attribute float turn; varying vec3 p,n; varying vec4 q0;
 vec3 root(float id,float k,out float size,out vec3 lean){ float a=hash1(id+.3),b=hash1(id+.7),s=mod(id,2.)<1.?1.:-1.; size=mix(.26,.80,b*b)*(k<.5?1.5:1.); lean=normalize(vec3(a-.5,1.1,s*(.35+.5*b))); return vec3((k-2.)*2.2+a*1.6,.25,s*2.1); }
 vec3 form(vec2 s,float i,float id,float k){ float size; vec3 lean; vec3 o=root(id,k,size,lean); float tall=.35+size*1.5; vec3 X=normalize(cross(lean,vec3(.3,.2,1.))),Z=cross(X,lean);
   float sway=.06*sin(uTime*.6+id)*s.x; vec3 top=o+lean*tall+vec3(0.,.25*size,0.);
@@ -147,7 +148,7 @@ void main(){ float g=turn,t=floor(g/${HEADS}.),k=mod(g,${HEADS}.),slope; vec3 T;
   vec3 A=q.w<.45?vec3(1.,.16,.30):q.w<.8?vec3(1.,.46,.14):vec3(.62,.20,.95),B=q.w<.45?vec3(1.,.62,.36):q.w<.8?vec3(1.,.82,.50):vec3(1.,.42,.66); float vein=.5+.5*cos(q.y*(14.-6.*q.x)); vec3 alb=mix(A,B,smoothstep(.15,1.,q.x)*.8+.2*q.y*q.y)*(.82+.18*vein); alb=mix(alb,vec3(.55,.26,.42),stalk);
   vec3 L=seaLight(alb,N,V,p,.8*(1.-stalk),1.); L=mix(L,alb*dot(L/max(alb,.05),vec3(.4,.4,.2)),.5); L*=mix(.45,1.,smoothstep(-.85,.4,dot((p-uAsk[3].xyz)/25.,uSun))); L+=alb*A*(1.-stalk)*(1.-heart)*pow(1.-q.x,1.5)*(.25+1.3*uWake+.9*uPulse); float dots=smoothstep(.25,.8,sin(q.x*60.)*sin(q.y*44.)); L=mix(L,mix(vec3(1.2,.30,.08),vec3(4.,2.1,.6),dots)*(.18+.9*uWake+.6*uPulse),heart);
   gl_FragColor=vec4(seaFog(carry(L,p),mix(cameraPosition,p,.3)),1.); }`})
-  const flowers = new THREE.Mesh(flower, petal), farFlowers = new THREE.Mesh(farFlower, petal); flowers.frustumCulled = farFlowers.frustumCulled = false
+  const flowers = new THREE.Mesh(flower, petal), farFlowers = new THREE.Mesh(farFlower, petal); flowers.frustumCulled = farFlowers.frustumCulled = false; outline(flowers); outline(farFlowers)
   // The climbers: soft lights that take steps on each beat, for ever upward, never arriving.
   const spark = new THREE.InstancedBufferGeometry(); spark.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3)); spark.setIndex([0, 1, 2, 2, 1, 3]); spark.instanceCount = LAMPS
   const lamp = new THREE.ShaderMaterial({uniforms, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, vertexShader: water.glsl + BEND + /* glsl */`varying vec2 s; varying vec3 p; void main(){ float at=(float(gl_InstanceID)*${(L * COUNT / LAMPS).toFixed(4)}+uClimb)/${L.toFixed(3)}; at=mod(at,${COUNT}.); float t=floor(at),x=(at-t-.5)*${L.toFixed(3)},slope; vec3 T; p=bend(vec3(x,.75+.12*abs(sin(uClimb*${(PI / TREAD).toFixed(4)})),0.),t,T,slope); s=position.xy;

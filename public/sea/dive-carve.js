@@ -3,8 +3,10 @@ export const NOISE = /* glsl */`
 precision highp sampler3D;
 float h13(vec3 p){p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z);}
 vec3 h33(vec3 p){return vec3(h13(p),h13(p+17.3),h13(p+41.7));}
+// h13 at the eight corners of a cell. They share almost all of their arithmetic, so it is done once for each side and not once for each corner.
 float ns(vec3 p){vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
-  return mix(mix(mix(h13(i),h13(i+vec3(1,0,0)),f.x),mix(h13(i+vec3(0,1,0)),h13(i+vec3(1,1,0)),f.x),f.y),mix(mix(h13(i+vec3(0,0,1)),h13(i+vec3(1,0,1)),f.x),mix(h13(i+vec3(0,1,1)),h13(i+vec3(1,1,1)),f.x),f.y),f.z);}
+  vec3 a=fract(i*vec3(.1031,.1030,.0973)),b=fract((i+1.)*vec3(.1031,.1030,.0973)); vec4 x=vec4(a.x,b.x,a.x,b.x),y=vec4(a.y,a.y,b.y,b.y),s=x+y,d=2.*x*y+33.33*s,d0=d+a.z*(a.z+33.33),d1=d+b.z*(b.z+33.33);
+  vec4 h=mix(fract((s+2.*d0)*(a.z+d0)),fract((s+2.*d1)*(b.z+d1)),f.z); vec2 g=mix(h.xy,h.zw,f.y); return mix(g.x,g.y,f.x);}
 float fbm(vec3 p){return ns(p)*.55+ns(p*2.1+7.)*.28+ns(p*4.3+3.)*.17;}
 float smin(float a,float b,float k){float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25;}
 `
@@ -14,27 +16,45 @@ varying vec2 v; uniform vec3 uEye,uE,uAxis,uDark,uMid,uLit,uLamp,uOuter,uNextC,u
 vec2 ball(vec3 o,vec3 d,float r){float b=dot(o,d),e=b*b-dot(o,o)+r*r; if(e<0.)return vec2(1e6,-1e6); e=sqrt(e); return vec2(-b-e,-b+e);}
 float torn(vec3 n){float w=fbm(n*2.3+uSeed); return (w-.5)*2.6+(fbm(n*7.+w*3.+uSeed)-.5)*.55+(ns(n*26.)-.5)*.07;}
 vec3 trace(vec3 ro,vec3 rd,out float T);
+float gFrom=0.,gFar=1e6; // the way that is known to be empty, and where the next place takes over: a ray need not walk either
+#ifdef FIRST
+// One ray for a whole tile of the picture, as thick as the tile. It stops where anything could touch it, so all rays of the tile may start there.
+// The storm has no such pass: its walls are steeper than its map says, and the tiles would show.
+float bare(vec3 q); uniform vec2 uGrid; uniform float uCone;
+void main(){
+  vec3 rd=normalize(uCam*vec3(((floor(gl_FragCoord.xy)+.5)*uGrid*2.-1.)*vec2(uAspect,1.)*.4663,-1.)),o=uEye*uScale; float t=max(length(uEye)-uR,0.)*uScale;
+  for(int i=0;i<48;i++){float d=bare(o+rd*t); if(d<uCone*t+.004||t>200.)break; t=(t+d)/(1.+uCone);}
+  gl_FragColor=vec4(t*.997);
+}
+#else
+uniform highp sampler2D uFirst;
 void main(){
   vec3 rd=normalize(uCam*vec3((v*2.-1.)*vec2(uAspect,1.)*.4663,-1.)),ro=uEye; float t0=0.; vec4 skin=vec4(0.);
   if(uIn<.5){
     vec2 b=ball(ro,rd,uR); if(b.x>1e5)discard; t0=max(b.x,0.);
     // The skin. It is closed far off. Near, it tears from the middle, and the torn wall shows its own thickness.
     float reach=acos(clamp(uR/length(ro),0.,1.)),near=uR/length(ro),open=smoothstep(0.,1.,log(near/.15)/1.61)*2.95-1.0+.8*smoothstep(.45,.95,near); vec3 n=normalize(ro+rd*t0); float a=acos(clamp(dot(n,uE),-1.,1.))/reach+torn(n);
-    float rag=fbm(n*6.+uSeed*3.); vec2 c=ball(ro,rd,uR*(.995-.20*smoothstep(.30,.72,rag))); float a2=a+2.5*smoothstep(.36,.62,rag)*smoothstep(.95,.25,near); vec3 n2=n; if(c.x<1e5){n2=normalize(ro+rd*c.x); a2=acos(clamp(dot(n2,uE),-1.,1.))/max(reach,.35)+torn(n2)+.02;}
-    float mu=max(dot(n,-rd),0.),fold=fbm(n*7.+uSeed*2.),grain=ns(n*46.),vein=1.-abs(2.*ns(n*9.+4.)-1.); vec3 key=normalize(uCam*vec3(-.55,.6,.45)); float lit=.18+.82*max(dot(n,key)*.7+.3,0.);
     if(a>open){
+      float mu=max(dot(n,-rd),0.),fold=fbm(n*7.+uSeed*2.),grain=ns(n*46.),vein=1.-abs(2.*ns(n*9.+4.)-1.); vec3 key=normalize(uCam*vec3(-.55,.6,.45)); float lit=.18+.82*max(dot(n,key)*.7+.3,0.);
       float lip=a-open; vec3 body=mix(uOuter*.06+uMid*.45,uOuter*.55+uMid*.5,smoothstep(.35,.75,fold))*(.65+.45*grain)*lit; body*=.45+.9*pow(vein,3.); body+=uLit*.30*pow(vein,8.)*mu;
       body+=(uLit*.8+uLamp*.3)*(exp(-lip/.05)*.9+exp(-lip/.30)*.22)*(K==1?.5:.85)+uOuter*pow(1.-mu,3.)*.35;       // light from within comes through where it is thin
       if(K==2){float band=fbm(vec3(n.x*2.,n.y*8.+2.*ns(n*3.+uT*.1),n.z*2.)+uSeed),far=smoothstep(1.5,.3,uH); float pleat=abs(sin(atan(n.z,n.x)*9.+1.6*fbm(n*3.+uSeed))),core=pow(mu,2.6); vec3 warm=mix(uLamp*uLamp*vec3(.50,.32,.40),uLamp*1.15+uLit*.12,core*(.55+.45*pleat)); body=mix(body,warm*(.30+.9*core)*(.45+.95*smoothstep(.3,.72,band))*(.55+.45*smoothstep(.0,.35,pleat)),far*.85+.1);}              // the lamp is lit
       body=mix(uNextC*0.+uOuter*.9+uLamp*float(K==2),body,smoothstep(.012,.06,uH)); skin=vec4(body*(K==1?.55:.8),1.);
-    }else if(a2>open){
-      float lip=a2-open; skin=vec4((uLit*.75+uLamp*.35)*(.25+.75*exp(-lip/.10))*(.55+.6*ns(n2*30.)),1.); if(c.x<1e5)t0=c.x;
+    }else{ // only through a tear do we see the wall behind
+      float rag=fbm(n*6.+uSeed*3.); vec2 c=ball(ro,rd,uR*(.995-.20*smoothstep(.30,.72,rag))); float a2=a+2.5*smoothstep(.36,.62,rag)*smoothstep(.95,.25,near); vec3 n2=n; if(c.x<1e5){n2=normalize(ro+rd*c.x); a2=acos(clamp(dot(n2,uE),-1.,1.))/max(reach,.35)+torn(n2)+.02;}
+      if(a2>open){
+        float lip=a2-open; skin=vec4((uLit*.75+uLamp*.35)*(.25+.75*exp(-lip/.10))*(.55+.6*ns(n2*30.)),1.); if(c.x<1e5)t0=c.x;
+      }
     }
     skin.rgb*=mix(1.,.20,smoothstep(.30,.80,near)); // the rags fall into shade as they come up to the eye, so none leaves the picture as a flash
   }
   float T=0.; vec4 col=skin; float d=t0;
   if(skin.a<.5){
-    vec3 o=(ro+rd*t0)*uScale; vec2 m=ball(o,rd,uNext); T=1e5; col=vec4(trace(o,rd,T),1.);
+    vec3 o=(ro+rd*t0)*uScale; vec2 m=ball(o,rd,uNext); 
+#if K<2
+    gFrom=texelFetch(uFirst,ivec2(gl_FragCoord.xy)/TILE,0).r-t0*uScale;
+#endif
+    if(m.x>0.)gFar=m.x; T=1e5; col=vec4(trace(o,rd,T),1.);
     if(m.x>0.&&m.x<T){ T=m.x; vec3 n=normalize(o+rd*T); float mu=max(dot(n,-rd),0.);
       if(K==2){ float light=1.-smoothstep(.03,.20,uNextH),gone=smoothstep(2.3,.8,uNextH),wisp=smoothstep(.55,-.05,mu+.75*(fbm(n*4.+uT*.12)-.5)+.14*(ns(n*22.)-.5))*gone; col=vec4(mix(uWin*(.12+.75*mu*mu)*light,(uLit*.10+uMid*.75+uWin*.20)*(.35+.9*fbm(n*9.+3.)),wisp*(1.-light)),max(light,wisp)); }
       else col=vec4(uNextC*(.7+.5*mu),1.); }
@@ -43,6 +63,7 @@ void main(){
   if(K<2)col.rgb*=mix(1.,.30,smoothstep(.42,.86,uNextH/sqrt(uNextH*uNextH+4.599))); // and so does the place we leave, as the next one closes round us
   gl_FragColor=vec4(max(col.rgb,0.),col.a); gl_FragDepth=clamp(d/(d+2.),0.,.9999);
 }
+#endif
 `
 
 export const TISSUE = /* glsl */`
@@ -58,12 +79,13 @@ float map(vec3 q){
   return d;
 }
 float fuzz(vec3 q){float d=map(q); return d<.25?d+.06*(ns(q*3.1)-.5)+.022*(ns(q*13.)-.5):d;}
+float bare(vec3 q){return (map(q)-.045)*.86;}
 vec3 back(vec3 o,vec3 rd,float R){
   float n=fbm(rd*3.4+uSeed),m=1.-abs(2.*fbm(rd*7.+9.+uSeed)-1.); vec3 c=mix(uDark,uMid*.55,smoothstep(.35,.75,n))+uMid*.45*pow(m,7.);
   float ca=length(cross(o,rd)),w=ca/(R*.16+.5); return c+(uLit*.42+uLamp*.10)*min(1.,.22+R*.10)/(1.+w*w)+uLamp*(.22+.18*uBeat)/(1.+w*w*30.);
 }
 vec3 trace(vec3 o,vec3 rd,out float T){
-  float R=length(o),t=0.,far=16.; bool got=false; for(int i=0;i<STEPS;i++){float d=fuzz(o+rd*t); if(d<.0015*t+.002){got=true;break;} t+=d*.86; if(t>far)break;}
+  float R=length(o),t=max(gFrom,0.),far=min(16.,gFar); bool got=false; for(int i=0;i<STEPS;i++){if(t>far)break; float d=fuzz(o+rd*t); if(d<.0015*t+.002){got=true;break;} t+=d*.86;}
   vec3 bg=back(o,rd,R),c=bg; T=1e4;
   if(got){ T=t; vec3 q=o+rd*t; float e=.012+.001*t; map(q); vec3 cc=gC; float r=gR,h=gH; vec2 k=vec2(1.,-1.);
     vec3 N=normalize(k.xyy*fuzz(q+k.xyy*e)+k.yyx*fuzz(q+k.yyx*e)+k.yxy*fuzz(q+k.yxy*e)+k.xxx*fuzz(q+k.xxx*e));
@@ -80,7 +102,7 @@ vec3 trace(vec3 o,vec3 rd,out float T){
     c=mix(bg,c,exp(-max(t-1.,0.)/(R*.75+4.)));
   }
   // The cell that holds the way on. Its wall is only a film, and we pass through it.
-  vec2 w=ball(o,rd,1.32+.05*(ns(rd*4.+uT*.3)-.5)); if(w.x>0.&&w.x<T){ vec3 n=normalize(o+rd*w.x); float mu=dot(n,-rd),f=pow(1.-mu,2.6),g=fbm(n*5.+uSeed); c=mix(c,uMid*.5+uLit*.35*g,.16+.30*f)+uLit*f*.75*(.5+g); }
+  vec2 w=ball(o,rd,1.345); if(w.x<1e5)w=ball(o,rd,1.32+.05*(ns(rd*4.+uT*.3)-.5)); if(w.x>0.&&w.x<T){ vec3 n=normalize(o+rd*w.x); float mu=dot(n,-rd),f=pow(1.-mu,2.6),g=fbm(n*5.+uSeed); c=mix(c,uMid*.5+uLit*.35*g,.16+.30*f)+uLit*f*.75*(.5+g); }
   return c*.74;
 }
 `
@@ -91,24 +113,29 @@ float map(vec3 q){
   if(q.y>19.)return q.y-17.4;
   vec2 b=floor(q.xz/7.); float d=3.2;
   for(int n=0;n<4;n++){ ivec2 i=ivec2(b)+ivec2(n&1,n>>1); vec4 a=texelFetch(uTrunks,i&31,0); if(a.z<=0.)continue;
-    float h=fract(a.x*17.31+a.y*43.17),up=a.w-q.y; vec2 e=q.xz-(vec2(i)+a.xy)*7.-vec2(sin(q.y*.17+h*40.)-sin(h*40.),cos(q.y*.14+h*70.)-cos(h*70.))*.8; float l=length(e);
+    vec2 e=q.xz-(vec2(i)+a.xy)*7.; if(length(e)>a.z*2.4+d+2.9)continue; // it sways by less than 2.3
+    float h=fract(a.x*17.31+a.y*43.17),up=a.w-q.y; e-=vec2(sin(q.y*.17+h*40.)-sin(h*40.),cos(q.y*.14+h*70.)-cos(h*70.))*.8; float l=length(e);
     if(l>a.z*2.4+d+.6)continue;
-    float ang=atan(e.y,e.x),r=a.z*(1.-.018*q.y)*sqrt(clamp(up/4.,0.,1.));
+    float r=a.z*(1.-.018*q.y)*sqrt(clamp(up/4.,0.,1.)),ty=a.w-4.8-4.*fract(h*7.7),yy=(q.y-ty)/1.05,row=floor(yy+.5),in1=2.6-abs(row)-.01; bool town=in1>0.&&h>uTowns;
+    float least=max(l-max(r*1.07+.03,town?a.z*2.3:0.),-up-.2); if(least>.9){d=min(d,least);continue;} // too far for its bark and its houses to matter
+    float ang=atan(e.y,e.x);
     float s=max(l-r-.07*r*sin(ang*7.+q.y*.5+h*30.+2.*sin(q.y*.3))-.03*sin(ang*17.-q.y*.8),-up-.2);
-    float ty=a.w-4.8-4.*fract(h*7.7),yy=(q.y-ty)/1.05,row=floor(yy+.5),in1=2.6-abs(row)-.01; float kind=0.;
-    if(in1>0.&&h>uTowns){ float hh=h13(vec3(row,h*91.,2.)),rs=a.z*(1.22+.75*hh*hh)*(1.+.16*sin(ang*3.+hh*30.)); float y1=(yy-row)*1.05+.10*(l-r); float sh=max(l-rs,abs(y1)-.05-.07*smoothstep(rs,r,l))*.8; if(sh<s){s=sh;kind=1.;} }
+    float kind=0.;
+    if(town){ float hh=h13(vec3(row,h*91.,2.)),rs=a.z*(1.22+.75*hh*hh)*(1.+.16*sin(ang*3.+hh*30.)); float y1=(yy-row)*1.05+.10*(l-r); float sh=max(l-rs,abs(y1)-.05-.07*smoothstep(rs,r,l))*.8; if(sh<s){s=sh;kind=1.;} }
     if(s<d){d=s;gA=a;gE=e;gK=kind;gN=h;gTY=ty;}
   }
-  float cy=max(q.y,0.),bead=smoothstep(.30,.0,abs(fract(cy*.62+.35*sin(cy*1.7))-.5)); float cord=max(length(q.xz-vec2(sin(cy*.42)*.85+cy*cy*.012,sin(cy*.31)*.7-cy*.05)*smoothstep(.6,5.,cy))-.013-.055*bead*smoothstep(1.4,2.,cy),-q.y)*.85; if(cord<d&&q.y<17.){d=cord;gK=2.;}
+  float cy=max(q.y,0.); if((length(q.xz)-1.65-cy*(.05+.012*cy))*.85>d)return d; // the cord hangs near the middle
+  float bead=smoothstep(.30,.0,abs(fract(cy*.62+.35*sin(cy*1.7))-.5)); float cord=max(length(q.xz-vec2(sin(cy*.42)*.85+cy*cy*.012,sin(cy*.31)*.7-cy*.05)*smoothstep(.6,5.,cy))-.013-.055*bead*smoothstep(1.4,2.,cy),-q.y)*.85; if(cord<d&&q.y<17.){d=cord;gK=2.;}
   return d;
 }
+float bare(vec3 q){return map(q)*.80;}
 vec3 back(vec3 o,vec3 rd,float R){
   float n=fbm(rd*vec3(3.,1.6,3.)+uSeed); vec3 c=mix(uMid*.95,uDark,smoothstep(-.55,.35,rd.y+.35*(n-.5)))*(.55+.7*n); // light comes up from below, where more towns are
   float ca=length(cross(o,rd)),w=ca/(R*.10+.8); return c+uLamp*(.10+.05*uBeat)/(1.+w*w)+uLamp*.35/(1.+w*w*22.);
 }
 vec3 trace(vec3 o,vec3 rd,out float T){
   float R=length(o),t=0.,far=R*1.5+42.; bool got=false; if(o.y>19.&&rd.y<0.)t=(o.y-18.)/-rd.y;
-  for(int i=0;i<STEPS;i++){float d=map(o+rd*t); if(d<.0011*t+.002){got=true;break;} t+=d*.80; if(t>far)break;}
+  t=max(t,gFrom); far=min(far,gFar); for(int i=0;i<STEPS;i++){if(t>far)break; float d=map(o+rd*t); if(d<.0011*t+.002){got=true;break;} t+=d*.80;}
   vec3 bg=back(o,rd,R),c=bg; T=1e4; if(!got)return c;
   T=t; vec3 q=o+rd*t; float e=.01+.0011*t; map(q); vec4 a=gA; vec2 ax=gE; float kind=gK,h=gN,ty=gTY; vec2 k=vec2(1.,-1.);
   vec3 N=normalize(k.xyy*map(q+k.xyy*e)+k.yyx*map(q+k.yyx*e)+k.yxy*map(q+k.yxy*e)+k.xxx*map(q+k.xxx*e));
@@ -153,8 +180,8 @@ vec3 trace(vec3 o,vec3 rd,out float T){
   vec3 C=-uAxis*.385,e=o-C; vec2 b=ball(e,rd,RP+.16); vec3 side=normalize(cross(uAxis,vec3(.15,1.,.1))),sun=normalize(side*.95+uAxis*.16+vec3(0.,.25,0.)); T=1e4;
   float ca=length(cross(e,rd)),R=length(o); vec3 pn=normalize(e+rd*max(-dot(e,rd),0.)); float day=smoothstep(-.35,.6,dot(pn,sun));
   vec3 bg=back(rd)+mix(uMid,uLit,.35)*exp(-max(ca-RP,0.)/.035)*(.12+.95*day),c=bg; if(b.y<0.)return c;
-  float t=max(b.x,0.),d=0.; bool got=false; for(int i=0;i<STEPS;i++){d=map(o+rd*t,1); if(d<.0008*t+.00015){got=true;break;} t+=d*.72; if(t>b.y)break;}
-  if(!got&&t<b.y&&d<.05)got=true; if(!got)return c;
+  float t=max(b.x,0.),d=1.,far=min(b.y,gFar); bool got=false; for(int i=0;i<STEPS;i++){if(t>far)break; d=map(o+rd*t,1); if(d<.0008*t+.00015){got=true;break;} t+=d*.72;}
+  if(!got&&t<far&&d<.05)got=true; if(!got)return c;
   T=t; vec3 q=o+rd*t; float s=.0006+.0016*t; vec2 k=vec2(1.,-1.); vec3 N=normalize(k.xyy*map(q+k.xyy*s,2)+k.yyx*map(q+k.yyx*s,2)+k.yxy*map(q+k.yxy*s,2)+k.xxx*map(q+k.xxx*s,2)),n=normalize(q-C);
   float h=cloud(n,1),hole=well(n),wrap=max(dot(normalize(N+n*.45),sun)*.62+.38,0.),up=dot(n,sun),dusk=smoothstep(-.18,.35,up),sh=1.;
   float d0=map(q,0); for(int i=1;i<6;i++){float g=.010+.0052*float(i)*float(i); sh=min(sh,clamp(.72+(map(q+sun*g,0)-d0)/g*1.1,0.,1.));} // from the coarse surface under us, or its difference from the fine one paints patches

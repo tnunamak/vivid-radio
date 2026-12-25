@@ -8,7 +8,7 @@
 import * as THREE from "/vendor/three-160.module.js"
 import {NOISE, SHARED, TISSUE, FOREST, STORM} from "./dive-carve.js"
 export const LAYERS = [0, 2.9, 5.7]
-const STAND = 2.1445, SIZE = [7.3, 40, 1], TILE = 2.3, WOOD = 7
+const STAND = 2.1445, SIZE = [7.3, 40, 1], TILE = 2.3, WOOD = 7, BLOCK = 8 // points of the picture in one side of a tile that shares its first steps
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
 
 export function path(Z, out) {
@@ -28,9 +28,15 @@ export function createInside({renderer, post, quality, water}, END) {
   const quad = new THREE.PlaneGeometry(2, 2), steps = strong ? [54, 96, 64] : [34, 56, 36]
   const places = [TISSUE, FOREST, STORM].map((body, k) => {
     const own = {uR: {value: 1}, uScale: {value: 1}, uIn: {value: 0}, uH: {value: 0}, uNextH: {value: 0}, uNext: {value: SIZE[k] * Math.exp((LAYERS[k]) - (LAYERS[k + 1] ?? END))}, ...Object.fromEntries(["uDark", "uMid", "uLit", "uLamp", "uOuter", "uNextC"].map(n => [n, {value: V()}]))}
-    const mat = new THREE.ShaderMaterial({defines: {K: k, STEPS: steps[k]}, uniforms: {...all, ...own}, vertexShader: "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: NOISE + SHARED + body, blending: THREE.NoBlending, depthFunc: THREE.LessEqualDepth})
+    let first = null, scout = null
+    if (k < 2) {
+      first = new THREE.WebGLRenderTarget(Math.ceil(W / BLOCK), Math.ceil(H / BLOCK), {type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false})
+      scout = new THREE.Mesh(quad, new THREE.ShaderMaterial({defines: {K: k, STEPS: 1, FIRST: 1}, uniforms: {...all, ...own, uGrid: {value: new THREE.Vector2(BLOCK / W, BLOCK / H)}, uCone: {value: BLOCK * Math.SQRT2 * .4663 / H}}, vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: NOISE + SHARED + body, blending: THREE.NoBlending, depthTest: false, depthWrite: false}))
+      scout.frustumCulled = false; own.uFirst = {value: first.texture}
+    }
+    const mat = new THREE.ShaderMaterial({defines: {K: k, STEPS: steps[k], TILE: BLOCK}, uniforms: {...all, ...own}, vertexShader: "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: NOISE + SHARED + body, blending: THREE.NoBlending, depthFunc: THREE.LessEqualDepth})
     const mesh = new THREE.Mesh(quad, mat); mesh.frustumCulled = false; mesh.renderOrder = k; scene.add(mesh)
-    return {own, mesh, mat, at: LAYERS[k], next: LAYERS[k + 1] ?? END}
+    return {own, mesh, mat, first, scout, at: LAYERS[k], next: LAYERS[k + 1] ?? END}
   })
 
   // The finest dust, spread evenly over the scales. It shows the speed and the bends.
@@ -104,8 +110,9 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
         p.mesh.visible = R > .004 && !(k < 2 && N > STAND * .985); if (!p.mesh.visible) return
         o.uR.value = R; o.uScale.value = SIZE[k] / R; o.uIn.value = R > STAND * .999 ? 1 : 0; o.uH.value = outline(R); o.uNextH.value = outline(N)
       })
-      const old = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, eye); renderer.setRenderTarget(old); return tmp.set(0, 0, 0).project(eye)
+      const old = renderer.getRenderTarget(); for (const q of places) if (q.scout && q.mesh.visible) { renderer.setRenderTarget(q.first); renderer.render(q.scout, eye) }
+      renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, eye); renderer.setRenderTarget(old); return tmp.set(0, 0, 0).project(eye)
     },
-    dispose() { target.depthTexture.dispose(); target.dispose(); quad.dispose(); gg.dispose(); dust.material.dispose(); cells.dispose(); trunks.dispose(); for (const p of places) p.mat.dispose() },
+    dispose() { target.depthTexture.dispose(); target.dispose(); quad.dispose(); gg.dispose(); dust.material.dispose(); cells.dispose(); trunks.dispose(); for (const p of places) { p.mat.dispose(); p.scout?.material.dispose(); p.first?.dispose() } },
   }
 }

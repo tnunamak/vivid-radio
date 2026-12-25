@@ -192,6 +192,6 @@ Left out: a list of several holders, because two jobs would want the same cards;
 
 Decided 2026-12-25 · Stands
 
-A phone that stutters should not need its owner to describe it. While the new sea is open (`?sea=new`), the page sends how long its pictures took, how large they were, the size of the screen and the name of the graphics chip. It goes where [visits to the phone games](#23-every-visit-to-the-phone-games-is-recorded-without-names) go, under a new random number for every visit, so two visits cannot be joined. It sends no name, no song and nothing anybody typed. The page says so under "Looking around", and one tap there stops it on that device.
+A phone that stutters should not need its owner to describe it. While the new sea is open (`?sea=new`), the page sends how long its pictures took, how large they were, the size of the screen and the name of the graphics chip. It goes where [visits to the phone games](#23-every-visit-to-the-phone-games-is-recorded-without-names) go, under a new random number for every visit, so two visits cannot be joined. It sends no name, no song and nothing anybody typed. The page says so under "Looking around", and one tap there stops it on that device. Nothing leaves before that tap is within reach, so a visitor who never presses Listen sends nothing.
 
 Left out: a number that stays with the device, which the games keep, because pace needs no history; and pictures of the screen.

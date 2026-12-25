@@ -57,6 +57,7 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
   const renderer = new THREE.WebGLRenderer({canvas, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: true})
   renderer.setPixelRatio(1); renderer.setSize(width, height, false)
   renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.info.autoReset = false
+  renderer.debug.checkShaderErrors = !patient // asking a phone for a shader's errors makes it wait for the answer. Films and checks ask
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, width / height, .05, 220)
   const water = createWater(), caustics = createCaustics(renderer, water, q.name === "phone" ? 256 : 512), post = createPost(renderer, width, height, q)
   let s = seed >>> 0
@@ -69,9 +70,9 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
   const far = createFar(water, seed, q, renderer, patient)
   yield
   const sky = new THREE.Mesh(new THREE.BoxGeometry(200, 200, 200), new THREE.ShaderMaterial({side: THREE.BackSide, depthWrite: false, uniforms: far.uniforms,
-    vertexShader: "varying vec3 d; void main(){d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+    vertexShader: "varying vec3 d; void main(){d=position; gl_Position=(projectionMatrix*modelViewMatrix*vec4(position,1.)).xyww;}",
     fragmentShader: water.glsl + far.glsl + "varying vec3 d; void main(){gl_FragColor=vec4(seaFar(normalize(d)),1.);}"}))
-  sky.renderOrder = -100; sky.frustumCulled = false; scene.add(sky)
+  sky.renderOrder = 1000; /* last of all that is solid, and as far as can be: painted only where nothing stands */ sky.frustumCulled = false; scene.add(sky)
   const stream = k => { let s = Math.imul(seed + 1, 0x9E3779B1) ^ Math.imul(k + 1, 0x85EBCA6B); return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
   const ctx = {THREE, renderer, camera, water, post, quality: q, random, seed, reduced, history, early: []} // early: what is drawn aside and only later, as [thing, lens, target]
   const frame = {t: 0, dt: 1 / 60, n: 0, music: SILENCE, life: dial, dial, camera,
