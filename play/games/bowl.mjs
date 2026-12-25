@@ -184,7 +184,7 @@ export default {
   cue(s, plays) {
     const { you, sun: b } = s; if (s.goal < 0 && s.could && !s.dashes) return "A flick at the sun would have saved that."; if (s.goal || s.wait > 0) return;
     if (s.clock > CLOCK) return s.clock < CLOCK + 5 ? "Next goal wins. The lips are opening." : undefined;
-    if (plays < 6 && s.t - s.barred < 1.5) return "Too far out. Hit it from past your line.";
+    if (plays < 6 && s.t - s.barred < 1.5) return "Too far out. Hit it from past your blue line.";
     if (plays < 4 && s.saves === 1 && s.t - s.saved < 2) return "Saved! Your touch shuts your lip.";
     if (plays < 4 && !s.dashes && s.hits > 1 && s.clock > 10 && s.clock < 40 && you.charge >= 1 && b.vz > 0) return "Your ring is full. Flick to dash.";
     if (plays < 5 && b.vz < -4 && b.z < 4 && you.z > b.z + 1.5) return "Get back! Your lip is open.";
