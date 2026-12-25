@@ -87,3 +87,14 @@ test("pearls: the line keeps clear of what is solid, and the same seed lays the 
 test("pearls: a miss costs one, letting go costs nothing at once, and a burst empties the string", () => {
   const {rules} = swims({late: .1, off: .1, follows: true}, {seconds: 20}), had = rules.string.length; assert.ok(had > 10); rules.end(); assert.equal(rules.string.length, had); assert.equal(rules.burst().length, had); assert.equal(rules.string.length, 0)
 })
+test("the lens behind the lead never jumps, keeps the lead in a narrow picture, and stays calm under a low ceiling", () => {
+  for (const top of [60, 1.5, 2.2]) { const camera = {fov: 50, aspect: 412 / 860}, chase = pearl.createChase({camera, clear: (x, y) => top - y}), P = new THREE.Vector3(), V = new THREE.Vector3(), cam = new THREE.PerspectiveCamera(50, camera.aspect), trail = [{x: 0, y: 0, z: 0}], last = new THREE.Vector3(), on = new THREE.Vector3(); cam.position.set(0, 0, -6); cam.lookAt(P); chase.begin(cam, V.set(0, 0, 4)); let jump = 0
+    for (let n = 0; n < 1200; n++) { const a = Math.sin(n / 50) * 1.4; V.set(Math.sin(a), 0, Math.cos(a)).multiplyScalar(5); P.addScaledVector(V, 1 / 60); trail.unshift({x: P.x, y: P.y, z: P.z}); trail.length = Math.min(trail.length, 400); last.copy(chase.at); chase.step(1 / 60, true, P, V, trail, {x: P.x + 9, y: P.y, z: P.z + 3}); jump = Math.max(jump, last.distanceTo(chase.at)); on.copy(P).sub(chase.at).applyQuaternion(chase.q.clone().invert()); if (n > 60) assert.ok(on.z < 0 && Math.abs(on.x / on.z) < Math.tan(25 * Math.PI / 180) * camera.aspect * .75, `step ${n}`) }
+    assert.ok(jump < .4, `${jump} m in one step under ${top} m`) }
+})
+test("swimming into a door starts from the picture on the screen, not from the lens behind it", () => {
+  const s = sea({at: 12, off: 0}); s.water.free = 1; const shown = {p: new THREE.Vector3(3, 5, 16), q: new THREE.Quaternion()}; let first = null
+  for (let i = 0; i < 700 && !first; i++) { s.water.shown = shown; s.step(); if (s.water.door.stage) first = s.camera.position.clone() }
+  assert.ok(first && first.distanceTo(shown.p) < .5, `${first?.distanceTo(shown.p)} m`)
+})
+test("a pause moves the lights with the song", () => { const {rules} = swims({late: .1, off: .1, follows: true}, {seconds: 5}), was = rules.lights.map(l => l.t); rules.shift(3); assert.deepEqual(rules.lights.map(l => l.t), was.map(t => t + 3)) })

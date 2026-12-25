@@ -9,6 +9,7 @@
 // Whoever swims looks from behind: what lies ahead of the lead is the game, and the sea's own lens films it from the side.
 //
 //   water.behind = which way that lens looks, while it has the picture, for director.js: "right" is right on the screen.
+//   water.shown  = {p, q}: the lens as it was on the screen a step ago, for door.js, which runs before this part.
 //   water.haste  = how much faster the lead swims than a free one, for director.js. A longer string is quicker.
 import * as THREE from "/vendor/three-160.module.js"
 
@@ -46,6 +47,7 @@ export function createString({random, clear}) {
     line, lights, string, trail, met: 0, missed: 0, best: 0, get on() { return on }, get at() { return s },
     begin(at, way) { on = true; line.begin(at, way); s = 0; lost = 0; last = -1; lights.length = 0; trail.length = 0; trail.push({x: at.x, y: at.y, z: at.z}) },
     end() { on = false; lights.length = 0 },
+    shift(seconds) { for (const l of lights) { l.t += seconds; l.born += seconds } last += seconds }, // the song moved against the picture
     /** @returns what happened: "met", "missed" or "" */
     step(dt, t, beats, P, V) {
       let said = ""
@@ -88,7 +90,7 @@ export function createChase({clear = () => 60, camera = {fov: 50, aspect: .48}} 
       k = clamp(k + (held ? dt / 1.6 : -dt / 2.6)); if (V.lengthSq() > .3) way.lerp(aim.copy(V).normalize(), 1 - Math.exp(-dt * 3)).normalize()
       let along = 0, i = 0; for (; i < trail.length - 1 && along < BACK; i++) along += Math.hypot(trail[i].x - trail[i + 1].x, trail[i].y - trail[i + 1].y, trail[i].z - trail[i + 1].z)
       if (trail[i]) to.set(trail[i].x, trail[i].y, trail[i].z); else to.copy(P); if (along < BACK) to.addScaledVector(way, along - BACK) // it has not swum that far yet
-      for (const up of [ABOVE, ABOVE * .5, 0]) { if (clear(to.x, to.y + up, to.z) > .7 || !up) { to.y += up; break } }
+      for (const up of [ABOVE, ABOVE * .5, 0]) { if (clear(to.x, to.y + up, to.z) > .95 || !up) { to.y += up; break } }
       at.lerp(to, 1 - Math.exp(-dt * 4.5)); for (let f = 0; f < 6 && clear(at.x, at.y, at.z) < .9; f++) at.lerp(P, .14) // between two free places something may stand: then nearer to the lead
       aim.copy(P).addScaledVector(way, PAST); if (goal) aim.lerp(to.set(goal.x, goal.y, goal.z), TOWARD); look.setFromRotationMatrix(m.lookAt(at, aim, UP)); q.slerp(look, 1 - Math.exp(-dt * 5))
       // Whatever it looks at, the lead stays in the picture: a phone held upright is narrow.
@@ -97,7 +99,7 @@ export function createChase({clear = () => 60, camera = {fov: 50, aspect: .48}} 
     }}
 }
 
-export function create({water, renderer, camera, seed}) {
+export function create({water, renderer, camera, seed, reduced}) {
   let n0 = seed >>> 0; const own = () => { n0 = n0 + 0x6D2B79F5 | 0; let t = Math.imul(n0 ^ n0 >>> 15, 1 | n0); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
   const rules = createString({random: own, clear: (x, y, z) => water.clear?.(x, y, z) ?? 60}), info = water.pearls = {rules, on: 0, string: 0, best: 0, met: 0, missed: 0, burst: 0}; water.haste = 1
   // One cloud of points for all of it: the lights ahead, the string, and what a burst throws out.
@@ -108,15 +110,17 @@ export function create({water, renderer, camera, seed}) {
       float core=smoothstep(.34,.16,r),halo=pow(1.-r,3.),ring=smoothstep(.13,.0,abs(r-.72))*h.w; vec3 c=mix(vec3(.55,1.,1.25),vec3(1.5,.86,.34),h.y);
       gl_FragColor=vec4((c*(halo*.55+ring*.8)+mix(c,vec3(1.4),.55)*core*1.9)*h.z,1.);}`})
   const object = new THREE.Points(g, material); object.frustumCulled = false; object.renderOrder = 4; object.userData.lead = true; object.visible = false // as the lead, it is seen in both worlds of an opening
-  const chase = createChase({camera, clear: (x, y, z) => water.clear?.(x, y, z) ?? 60}); const sparks = [], goal = {x: 0, y: 0, z: 0}; let on = 0, beat = 0, open = false, free = 0
+  const chase = createChase({camera, clear: (x, y, z) => water.clear?.(x, y, z) ?? 60}); const sparks = [], goal = {x: 0, y: 0, z: 0}; let on = 0, beat = 0, open = false, free = 0, rest = 99; const shown = {p: new THREE.Vector3(), q: new THREE.Quaternion()}
   return {
     object,
-    step({t, dt, music, lead}) {
-      const holds = (water.free ?? 0) > .5 && !water.dive?.active && !water.plane?.active && !water.door?.stage && !water.portal?.lead, P = lead.position, V = lead.velocity
+    step({t, dt, music, lead, steer}) {
+      rest = steer ? 0 : rest + dt // the finger may be lifted for a moment and put down again
+      const holds = !reduced && rest < 2.5 && (water.free ?? 0) > .9 && !water.dive?.active && !water.plane?.active && !water.door?.stage && !water.portal?.lead, P = lead.position, V = lead.velocity
       if (holds && !rules.on) { const v = V.length(); if (!chase.k) chase.begin(camera, V); rules.begin(P, v > .3 ? {x: V.x / v, y: V.y / v, z: V.z / v} : lead.forward) } else if (!holds && rules.on) rules.end()
       on = clamp(on + (holds ? dt * 1.5 : -dt * .35)); free = holds ? 0 : free + dt; if (free > 4 && rules.string.length && Math.floor(free * 6) !== Math.floor((free - dt) * 6)) rules.string.pop() // let go, they leave one after another
       if (on || rules.string.length) { rules.step(dt, t, water.beats ?? [], P, V) }
       if (holds || chase.k) { const w = chase.step(dt, holds, P, V, rules.trail, rules.ahead(PAST, goal)); if (w && !(water.dive?.k > 0) && !water.door?.stage) { camera.position.lerp(chase.at, w); camera.quaternion.slerp(chase.q, w); camera.updateMatrixWorld(); water.behind = w > .5 ? chase.q : undefined } else water.behind = undefined }
+      if (chase.k && !water.door?.stage) { shown.p.copy(camera.position); shown.q.copy(camera.quaternion); water.shown = shown } else water.shown = undefined
       water.haste = 1 + on * (1.1 + .9 * smooth(0, 24, rules.string.length)); beat = music.beat ? 1 : beat * Math.exp(-dt * 6)
       const opens = music.release > .05; if (opens && !open && rules.string.length) { info.burst = rules.string.length; const all = rules.burst(), each = Math.max(3, Math.min(14, Math.floor(SPARKS / all.length))); for (const p of all) for (let i = 0; i < each && sparks.length < SPARKS; i++) { const y = own() * 2 - 1, w = own() * 6.283, f = 3 + own() * (5 + all.length * .16), r = Math.sqrt(1 - y * y); sparks.push({x: p.x, y: p.y, z: p.z, u: Math.cos(w) * r * f, v: y * f + 1.5, w: Math.sin(w) * r * f, age: -own() * .25, life: 1.6 + own() * 2.2, warm: own()}) } } open = opens
       for (let i = sparks.length - 1; i >= 0; i--) { const q = sparks[i], e = Math.exp(-dt * 1.5); q.age += dt; if (q.age > q.life) { sparks.splice(i, 1); continue } if (q.age < 0) continue; q.u *= e; q.v = q.v * e + .12 * dt; q.w *= e; q.x += q.u * dt; q.y += q.v * dt; q.z += q.w * dt }
@@ -129,6 +133,6 @@ export function create({water, renderer, camera, seed}) {
       for (const q of sparks) if (q.age > 0) { const k = q.age / q.life; put(q, .34 * (1 - k * .5), q.warm, 1.5 * (1 - k) * (1 - k), 0) }
       tall.value = renderer.domElement.height; object.visible = n > 0; g.setDrawRange(0, n); g.attributes.position.needsUpdate = g.attributes.how.needsUpdate = n > 0
     },
-    dispose() { g.dispose(); material.dispose(); delete water.pearls; delete water.behind },
+    dispose() { g.dispose(); material.dispose(); delete water.pearls; delete water.behind; delete water.shown },
   }
 }

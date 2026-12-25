@@ -119,7 +119,7 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
     renderer, scene, camera, water, post, frame, lit,
     set dial(x) { frame.dial = Math.min(1, Math.max(0, x)) },
     get dial() { return frame.dial },
-    shift(seconds) { for (const c of water.cues) c.t += seconds; water.beats = water.beats.map(t => t + seconds); if (water.ends) water.ends += seconds }, // the song moved against the picture (a pause or a seek): the same releases, later or sooner
+    shift(seconds) { for (const c of water.cues) c.t += seconds; water.beats = water.beats.map(t => t + seconds); water.pearls?.rules.shift(seconds); if (water.ends) water.ends += seconds }, // the song moved against the picture (a pause or a seek): the same releases, later or sooner
     get hand() { return touch }, // hold, move, zoom, release: the listener looks round (hand.js)
     get record() { return water.record }, // {seed, history, opening, next}: keep next for this listener, there from the first step
     next(plan, history) { if (history) water.history = [...history]; water.heard = heardIn(plan); water.ends = frame.t + plan.length / 60; water.cues = cuesFrom(plan).map(c => ({...c, t: c.t + frame.t})); if (doors) water.beats = beatsFrom(plan).map(t => t + frame.t) }, // call before the first step of the next song: the world goes on, only the releases are new
