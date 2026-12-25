@@ -89,6 +89,7 @@ body.atDoor :is(.shell,.welcome,#rising){visibility:hidden}
       if (way.stage === "go" && !document.body.classList.contains("atDoor")) { document.body.classList.add("atDoor"); sign.classList.remove("on") } // somebody swam in
       if (!way.stage && left) { left = 0; home(); return }
       if (way.stage === "back" || way.stage === "home") { left = 1; if (way.stage === "home") { frame.style.visibility = "hidden"; document.body.classList.remove("atDoor") } return }
+      if (inside && !way.stage) return // let in without a flight (less motion): the game lies in its place already
       const box = canvas.getBoundingClientRect(); hole = openingOn(gate, world.camera, box)
       const it = lab(), seen = hole && hole.r > 6 && hole.x > -hole.r && hole.x < wide + hole.r && hole.y > -hole.r && hole.y < high + hole.r, going = way.stage === "go"
       frame.style.visibility = seen || going ? "visible" : "hidden"
