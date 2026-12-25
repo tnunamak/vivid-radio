@@ -82,7 +82,8 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
       const q = desk.turn && unfinished(); if (q) { had(); dropped(q); forget(); } else leave();
       desk.game = desk.match = desk.last = desk.turn = null; desk.screen = "choose"; return choosing();
     },
-    start({ seed = 1 + Math.floor(chance() * 2 ** 30), tune, level = desk.last?.climbed ? desk.last.level + 1 : session()?.level ?? recall("level:" + mine(), 0) } = {}) {
+    // A game may choose how to play this time from how the last match went. It is written down with the match.
+    start({ seed = 1 + Math.floor(chance() * 2 ** 30), tune = desk.game?.fit?.(recall("form:" + mine(), undefined)), level = desk.last?.climbed ? desk.last.level + 1 : session()?.level ?? recall("level:" + mine(), 0) } = {}) {
       need(["title", "play", "pause", "over"]);
       if (level > recall("level:" + mine(), 0)) throw new Error("Finish the level before it first.");
       dropped(unfinished() ?? (desk.screen === "title" && waits() ? recall("run:" + mine(), null) : null));
@@ -127,7 +128,7 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
   desk.settle = () => {
     if (desk.screen !== "play" || !session().s.over) return false;
     const id = own(), at = mine(), record = session().record(), beat = recall("best:" + at, 0), best = Math.max(beat, record.score);
-    if (best > beat) keep.set("best:" + at, best); forget();
+    if (best > beat) keep.set("best:" + at, best); if (desk.game.form) keep.set("form:" + at, desk.game.form(recall("form:" + at, undefined), session().s)); forget();
     if (desk.turn) had(); else recent = [...recent.filter(q => q !== id), id].slice(-2);
     const climbed = !desk.turn && record.won && record.level === recall("level:" + at, 0) && record.level < desk.game.ladder.length; if (climbed) keep.set("level:" + at, record.level + 1);
     desk.last = { ...record, beat, best, climbed: !!climbed }; desk.screen = "over";

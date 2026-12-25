@@ -5,8 +5,8 @@ import { Math } from "../kit/maths.mjs";
 import { STEP, clamp, random } from "../kit/run.mjs";
 
 // Metres. x is right, z is away from you, and the bowl is deepest in the middle.
-export const WIDE = 8.6, LONG = 13.4, DEEP = 4, BALL = 1, SUN = .8, MOUTH = 3.3, CLOCK = 120, LATE = 40;
-export const PULL = 19, REACH = 64, TOP = 12, EDGE = .9;
+export const WIDE = 8.6, LONG = 16, DEEP = 5.2, BALL = 1, SUN = .8, MOUTH = 3, CLOCK = 120, LATE = 40;
+export const PULL = 15, REACH = 64, TOP = 12, EDGE = .9;
 const q4 = (x, z) => { const a = x / WIDE, b = z / LONG; return a * a * a * a + b * b * b * b; };
 export const height = (x, z) => { const a = x / WIDE, b = z / LONG; return DEEP * (.88 * (a * a * a * a + b * b * b * b) + .12 * (a * a + b * b)); };
 const slopeX = x => { const a = x / WIDE; return DEEP * (3.52 * a * a * a + .24 * a) / WIDE; }, slopeZ = z => { const b = z / LONG; return DEEP * (3.52 * b * b * b + .24 * b) / LONG; };
@@ -70,7 +70,7 @@ function think(m, me, foe, sun, wide, k, r) {
       value = over > 0 ? 11 - t * 2 : over < 0 ? -14 : c.z * .22 + (c.vz > 0 ? 1 : -1) + (stopped ? -1.6 : 0); value -= hit.t * 1.2; what = over > 0 ? "shoot" : danger ? "save" : "clear";
     } else {
       // Nothing to hit yet: be between the sun and your own lip, near enough to use it.
-      const end = free.at(-1), gx = end.x * .72, gz = Math.max(-LONG * .82, end.z - 3.4), d = Math.hypot(p.x - gx, p.z - gz); value = -.7 - d * (.2 + .12 * g) - (danger ? 9 : 0); what = "back"; if (p.z > end.z) value -= .8 * g;
+      const end = free.at(-1), gx = end.x * .72, gz = Math.max(-LONG * .82, end.z - 3.6), d = Math.hypot(p.x - gx, p.z - gz); value = -.7 - d * (.2 + .12 * g) - (danger ? 9 : 0); what = "back"; if (p.z > end.z) value -= .8 * g;
     }
     if (!best || value > best.value) best = { value, a, far, what };
   }
@@ -84,13 +84,13 @@ export function play(m, now, me, foe, sun, wide, k, r) {
 }
 
 // ---- The match ----
-const kickoff = (s, way) => { s.you = { x: 0, z: -7.5, vx: 0, vz: 0 }; s.foe = { x: 0, z: 7.5, vx: 0, vz: 0 }; s.sun = { x: 0, z: 0, vx: way * s.r.in(3, 5.5), vz: 0 }; s.wait = .7; s.mind = { ...mind(s.k.rival), at: 0 }; s.last = 0; s.pinch = 0; };
+const kickoff = (s, way) => { s.you = { x: 0, z: -9, vx: 0, vz: 0 }; s.foe = { x: 0, z: 9, vx: 0, vz: 0 }; s.sun = { x: 0, z: 0, vx: way * s.r.in(3, 5.5), vz: 0 }; s.wait = .7; s.mind = { ...mind(s.k.rival), at: 0 }; s.last = 0; s.pinch = 0; };
 export default {
   id: "bowl", name: "Two and a Sun", kin: "3D", how: "Slide to roll. Knock the sun over the far lip.", tip: "Hit from behind it, at speed. A soft hit rolls back down.", tint: "#ff7f6e",
-  space: true, music: { bpm: 112, root: 2 },
-  tune: { rival: [.35, 0, 1], top: [TOP, 8, 20], grip: [2.8, 1.5, 9], weight: [3, 1, 12], spring: [.62, .2, 1.2], rub: [.2, 0, .6] },
+  space: true, music: { bpm: 112, root: 2, bars: [[0, 4, 7, 14], [5, 9, 12, 16], [-3, 4, 7, 12], [-5, 2, 7, 11]] },
+  tune: { rival: [.35, 0, 1], top: [TOP, 8, 20], grip: [2.5, 1.5, 9], weight: [3, 1, 12], spring: [.68, .2, 1.2], rub: [.11, 0, .6] },
   unseen: ["mind", "ox", "oy"],
-  begin(s) { Object.assign(s, { mine: 0, theirs: 0, ox: 200, oy: 560, lean: { x: 0, z: 0 }, their: { x: 0, z: 0 }, left: CLOCK, clock: 0, pause: 0, goal: 0, goalAt: -9, saves: 0, hits: 0, foeHits: 0, touch: -9, foeTouch: -9 }); kickoff(s, s.r() < .5 ? -1 : 1); s.meter = 1; },
+  begin(s) { Object.assign(s, { mine: 0, theirs: 0, ox: 200, oy: 560, lean: { x: 0, z: 0 }, their: { x: 0, z: 0 }, left: CLOCK, clock: 0, pause: 0, goal: 0, goalAt: -9, saves: 0, hits: 0, foeHits: 0, touch: -9, foeTouch: -9 }); kickoff(s, s.r() < .5 ? -1 : 1); s.meter = 1; s.board = "0 – 0"; },
   step(s, i, dt) {
     const { k } = s;
     if (i.pressed || !i.down) { s.ox = i.x; s.oy = i.y; }
@@ -111,11 +111,30 @@ export default {
     if (s.t - s.touch < .1 && s.t - s.foeTouch < .1) { s.pinch += dt; if (s.pinch > .35) { const ax = foe.x - you.x, az = foe.z - you.z, n = Math.hypot(ax, az) || 1, way = b.x * -az + b.z * ax > 0 ? -1 : 1; b.vx = -az / n * way * 11; b.vz = ax / n * way * 11; s.pinch = 0; s.emit("squirt", { x: b.x, z: b.z }); } } else s.pinch = Math.max(0, s.pinch - dt * .5);
     const { over, hit } = edge(b, wide); if (hit > 3) s.emit("wall", { x: b.x, z: b.z, p: clamp(hit / 18, 0, 1) });
     if (over) { s.goal = over; s.pause = 1.7; s.goalAt = s.t; over > 0 ? s.mine++ : s.theirs++; s.emit("goal", { over, own: over !== s.last, x: b.x, z: b.z, speed: Math.round(Math.hypot(b.vx, b.vz)) }); }
-    s.left = Math.max(0, CLOCK - s.clock); s.score = s.mine; s.meter = s.clock > CLOCK ? clamp(1 - (s.clock - CLOCK) / LATE, 0, 1) : s.left / CLOCK;
+    s.left = Math.max(0, CLOCK - s.clock); s.score = s.mine; s.board = s.mine + " – " + s.theirs; const sec = Math.ceil(s.left); s.note = s.clock > CLOCK ? "next goal wins" : Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); s.heat = clamp(.32 + (s.left < 30 ? .3 : 0) + Math.abs(b.z) / LONG * .3, 0, 1); s.meter = s.clock > CLOCK ? clamp(1 - (s.clock - CLOCK) / LATE, 0, 1) : s.left / CLOCK;
     if (!s.goal && (s.clock >= CLOCK && s.mine !== s.theirs || s.clock > CLOCK + LATE)) finish(s);
   },
   draw(g, s) { g.fillStyle = "#10293a"; g.fillRect(-60, -60, 520, s.H + 120); const put = (b, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(200 + b.x * 21, 400 - b.z * 21, r * 21, 0, 7); g.fill(); }; put({ x: 0, z: 0 }, 8, "#1d4a5c"); put(s.you, BALL, "#3fe0cf"); put(s.foe, BALL, "#ff6f61"); put(s.sun, SUN, "#ffd257"); },
-  fx: {},
+  // A match is worth playing when it could go either way, so the last one chooses the next rival:
+  // stronger after you win, gentler after you lose, and by more when it was not close.
+  fit: form => ({ rival: form ?? .22 }),
+  form(was, s) { const by = s.mine - s.theirs; return clamp(Math.round(((was ?? .22) + clamp(by * .04, -.12, .12) + Math.sign(by) * .05) * 100) / 100, 0, 1); },
+  cue(s, plays) {
+    const { you, sun: b } = s; if (s.goal || s.wait > 0) return;
+    if (s.clock > CLOCK) return s.clock < CLOCK + 5 ? "Next goal wins. The lips are opening." : undefined;
+    if (plays < 5 && b.vz < -4 && b.z < 4 && you.z > b.z + 1.5) return "Get back! Your lip is open.";
+    if (plays < 3 && s.clock < 14 && s.hits < 3) return "Get behind the sun, then run into it.";
+    if (plays < 5 && s.clock < 80 && !s.mine && s.hits > 5 && b.vz < 2 && b.z > 4 && b.z < 13 && you.z < b.z - 1) return "Take a run at it. Soft hits roll back.";
+  },
+  air: s => ({ light: 1, speed: clamp(Math.hypot(s.you.vx, s.you.vz) / 16, 0, 1), lean: clamp(s.you.vx / 14, -1, 1) }),
+  fx: {
+    strike(k, e, s) { const near = e.who === "you"; k.sound("blow", e.p * (near ? 1 : .8), e.x / WIDE * .7, near ? 0 : 9 + e.z * .4); if (near) { k.shake(1 + e.p * 7); k.buzz(6 + Math.round(e.p * 18)); } },
+    save(k, e) { const near = e.who === "you"; k.sound("blow", .9, e.x / WIDE * .7, near ? 0 : 12); k.sound("ring", near ? 5 : 1, e.x / WIDE * .7, near ? 2 : 24, near); k.shake(near ? 9 : 3); if (near) k.buzz(20, 30, 14); },
+    bump(k, e) { k.sound("clack", e.p, e.x / WIDE * .7); k.shake(2 + e.p * 6); k.buzz(8 + Math.round(e.p * 14)); },
+    wall(k, e) { k.sound("land", e.x / WIDE * .8, 6 + e.z * .4, e.p); }, squirt(k, e) { k.sound("ring", 3, e.x / WIDE * .7, 8); },
+    goal(k, e) { if (e.over > 0) { k.sound("chord", [5, 7, 9, 12, 14], .13, .07); k.shake(9); k.buzz(20, 40, 20, 40, 40); } else { k.sound("slip"); k.shake(6); k.buzz(60); } },
+    kick(k) { k.sound("ring", 0, 0, 10); },
+  },
   // The simulated player is the rival's own mind behind the other ball. want names a habit instead.
   bot(s, m) {
     m.mind ??= mind(m.skill); m.dice ??= random(Math.round(s.k.rival * 100) + m.r.int(1e6)); if (s.goal || s.wait > 0) { m.mind.seen.length = 0; m.mind.at = 0; return { down: true, x: 200 + m.mind.x, y: 560 + m.mind.y }; }
