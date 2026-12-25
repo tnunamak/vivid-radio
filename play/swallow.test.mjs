@@ -41,3 +41,41 @@ test("a player who only watches still sees one fish take another in the first se
   play(game, { seed: 5, seconds: 8, hand: () => ({ down: false, x: 200, y: 430 }), each: (q, heard) => { seen += heard.filter(e => e.kind === "feast").length; } });
   assert.ok(seen > 0);
 });
+
+// A canvas and a kit that accept anything, so a test reaches the drawing and the effects.
+const any = new Proxy(function () {}, { get: (t, p) => p === Symbol.toPrimitive ? () => 0 : p === "width" ? 10 : any, apply: () => any, set: () => true });
+
+// Two mouths set nose to tail, the hind one already charging, well clear of the player.
+const charge = (front, hind) => {
+  let done = false; const seen = [];
+  globalThis.document = any;
+  play(game, { seed: 5, seconds: 2, hand: () => ({ down: false, x: 200, y: 430 }), each: ({ s, input }, heard) => {
+    game.draw(any, s, input);
+    for (const e of heard) if (e.kind === "burst") game.fx.burst(any, e);
+    seen.push(...heard.filter(e => e.kind === "feast" || e.kind === "burst"));
+    if (done) return; done = true; s.swallows = 3;
+    const base = { ...s.cs.find(c => c.kinds[0]), script: false, h: 0, y: -220, run: 0, at: 0 };
+    s.cs = [{ ...base, id: 901, kinds: [...hind], x: -120, state: "lunge" }, { ...base, id: 902, kinds: [...front], x: -55, state: "rest" }];
+  } });
+  delete globalThis.document;
+  return seen.map(e => [e.kind, e.n ?? e.was]);
+};
+
+test("a fish wears what it takes, and both burst when a colour would repeat", () => {
+  assert.deepEqual(charge([2], [1, 3])[0], ["feast", 3]);
+  assert.deepEqual(charge([3], [1, 3])[0], ["burst", 2]);
+});
+
+test("the same fat fish is worth feeding beside one neighbour and not beside another", () => {
+  const big = { kinds: [1, 2], x: 0, y: -200 }, feed = near => game.players.planner.skins({ depth: 2, sea: "feast", cs: [big, ...near] }, big);
+  assert.ok(feed([{ kinds: [1], x: 100, y: -200 }, { kinds: [4], x: -100, y: -200 }]) > 2);
+  assert.equal(feed([{ kinds: [1], x: 100, y: -200 }, { kinds: [2], x: -100, y: -200 }]), 2);
+});
+
+test("the planner and the five-feeder play without breaking, and leave the first sea", () => {
+  for (const name of ["planner", "five"]) {
+    const { s } = play(game, { seed: 102, seconds: 90, hand: game.hand(game.players[name]) });
+    assert.ok(s.depth >= 1, name + " never left the first sea");
+    assert.ok(s.left >= 0 && s.skins.length <= 5 && new Set(s.skins).size === s.skins.length);
+  }
+});

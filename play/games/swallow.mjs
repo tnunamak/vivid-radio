@@ -1,10 +1,10 @@
 // You are a small light in a deep sea, and getting eaten is how you win. Meet a bigger mouth
 // nose first and you go down whole, become it, and wear what it wore. The heart of it is that
 // the mouths eat each other: stand between two, let one charge, slip aside, and it takes the
-// other. It now wears both and is worth ten times as much, and it comes for you again. A sea
-// gives you only a few swallows, so you raise one monster and choose when to go down it. Its
-// skins are what you are in the next sea, and far below waits something vast that will only
-// take a fish of many kinds.
+// other. It now wears both and is worth ten times as much, and it comes for you again. But no
+// fish takes a colour it already wears: try, and both burst. So what swims beside the big one
+// says whether to feed it or go down it now. A sea is three swallows, and far below waits
+// something vast that will only take a fish of many colours.
 import { Math } from "../kit/maths.mjs";
 import { TAU, clamp, mix, tenth } from "../kit/run.mjs";
 import { disc, glow, line, ring, text, wrap as words } from "../kit/ink.mjs";
@@ -12,14 +12,7 @@ import { disc, glow, line, ring, text, wrap as words } from "../kit/ink.mjs";
 // The world is measured in screen pixels round your own body, which sits still at HOME and
 // is always the same size. Growing is everything else shrinking.
 const HOME = { x: 200, y: 430 }, R = 20, G = 1.65, PULL = 1.4, ROOM = 5, SEAS_IN_ALL = 7;
-export const KINDS = [
-  { name: "Glimmer" },
-  { name: "Lanternfish", rule: "dots and mouths are drawn to you" },
-  { name: "Angler", rule: "mouths turn to face you" },
-  { name: "Moray", rule: "flick back to dash" },
-  { name: "Manta", rule: "scoops up dots, shoves mouths behind you" },
-  { name: "Whale", rule: "shrugs off bites, turns slowly" },
-];
+export const KINDS = ["Glimmer", "Lanternfish", "Angler", "Moray", "Manta", "Whale"].map(name => ({ name }));
 const SHORT = ["", "Lantern", "Angler", "Moray", "Manta", "Whale"];
 export const SEAS = {
   open: { name: "Open water", rule: "" },
@@ -28,7 +21,7 @@ export const SEAS = {
   thin: { loves: 3, name: "Thin water", rule: "no dots, Moray ×2" },
   deep: { loves: 1, name: "The deep", rule: "dark, Lantern ×2" },
   sour: { name: "The rip", rule: "misses turn back", boss: true },
-  vast: { name: "The Vast", rule: "it wants four kinds", boss: true },
+  vast: { name: "The Vast", rule: "it wants four colours", boss: true },
 };
 const CHOSEN = ["feast", "storm", "thin", "deep"], FIXED = { 3: "sour", 6: "vast" };
 // What a meal is worth by how many skins it wears: each one you feed it is ten times more.
@@ -51,13 +44,8 @@ const away = q => q.x < -10 || q.x > 410 || q.y < 92 || q.y > 770; // off the ed
 const top = c => c.kinds.at(-1);
 export const radius = c => c.vast ? R * 5 : c.kinds[0] === 0 ? R / G : R * G * (1 + .12 * (c.kinds.length - 1));
 const headOf = s => s.skins.length ? s.skins.at(-1) : 0;
-// How strongly each skin works: one for each worn.
-export function powers(skins) {
-  const n = [0, 0, 0, 0, 0, 0];
-  for (const k of skins) n[k]++;
-  return n;
-}
-const mine = s => powers(s.skins);
+// Whether one fish can take the other: not if they share a colour.
+export const clash = (a, b) => a.kinds.some(k => b.kinds.includes(k));
 export const worthOf = (s, c) => WORTH[c.kinds.length] * (c.kinds.includes(SEAS[s.sea].loves) ? 2 : 1);
 export const pays = worthOf;
 const kindsNeeded = s => s.level > 4 ? 5 : 4;
@@ -70,11 +58,11 @@ export const goal = s => Math.round((GOALS[s.depth] ?? 0) * (s.level > 3 ? 1.2 :
 export const open = (s, c) => !s.swallows || c.vast || big(c) || c.state === "notice" || c.state === "lunge";
 // Why a mouth would not have you, or null.
 export function shut(s, c) {
-  if (c.vast) return tasty(s) ? null : "wants " + kindsNeeded(s) + " kinds";
+  if (c.vast) return tasty(s) ? null : "wants " + kindsNeeded(s) + " colours";
   return null;
 }
 // How far off dead-on your nose may be. Every skin it wears narrows the way in.
-export const cone = (s, c) => c.vast ? .36 : s.k.cone * [1, 1, .7, .6, .52, .46][c.kinds.length] * (c.state === "lunge" ? .6 : 1) + mine(s)[2] * .025;
+export const cone = (s, c) => c.vast ? .36 : s.k.cone * [1, 1, .7, .6, .52, .46][c.kinds.length] * (c.state === "lunge" ? .6 : 1);
 // Is a mouth and my own nose pointing at each other? The first one takes you however you come.
 export const lined = (s, c) => !s.swallows || Math.abs(wrap(s.h - c.h - Math.PI)) < cone(s, c);
 const mouthOf = c => { const r = radius(c), at = r * SNOUT[top(c)] * .82; return { x: c.x + Math.cos(c.h) * at, y: c.y + Math.sin(c.h) * at, r }; };
@@ -85,7 +73,7 @@ function born(s, kinds, dist, around, facing) {
   s.cs.push(c); return c;
 }
 const dot = (s, dist, around) => born(s, [0], dist, around);
-// Keeps the water stocked: dots to eat, and two or three mouths of different kinds.
+// Keeps the water stocked: dots to eat, and two or three mouths of any colour.
 // The move, shown before it is asked of you: right after your first swallow one mouth takes
 // aim at another close by, and leaves you the double.
 function show(s) {
@@ -103,11 +91,10 @@ function stock(s) {
   if (dots < want) dot(s, s.r.in(170, 360), s.r() * TAU);
   const mouths = s.cs.filter(c => c.kinds[0] && !c.vast);
   if (!teaching(s) && mouths.length < 3) {
-    // Two mouths of one kind are not a choice, so a new one is a kind not already here; and
-    // one that a big mouth does not wear comes first, so what you raise can be many kinds.
-    const here = mouths.flatMap(c => c.kinds), fresh = s.deck.filter(k => !here.includes(k)), great = mouths.find(big);
+    // Any colour at all. Whether it suits the big one is for you to see.
+    const great = mouths.find(big);
     // Behind you, seen from the big one, so there is soon something for it to take.
-    born(s, [s.r.pick(fresh.length ? fresh : s.deck)], great ? s.r.in(250, 300) : s.r.in(330, 460), great ? Math.atan2(-great.y, -great.x) + s.r.in(-.7, .7) : s.r() * TAU);
+    born(s, [s.r.pick(s.deck)], great ? s.r.in(250, 300) : s.r.in(330, 460), great ? Math.atan2(-great.y, -great.x) + s.r.in(-.7, .7) : s.r() * TAU);
   }
 }
 
@@ -127,8 +114,8 @@ function swallow(s, c) {
   const from = { x: c.x, y: c.y }, old = headOf(s), gain = worthOf(s, c);
   s.cs = s.cs.filter(q => q !== c); shift(s, -from.x, -from.y); rescale(s, 1);
   s.skins = c.kinds.slice(-ROOM);
-  s.h = c.h; s.was = { x: from.x, y: from.y, jump: 1, z: G, kind: old, eaten: true }; s.sw = 0; s.safe = 1.6; s.dashing = 0;
-  s.score += gain; paid(s, gain); s.swallows++; if (s.depth) s.left--; s.stop = .16; s.rate = .3; s.shrugged = 0;
+  s.h = c.h; s.was = { x: from.x, y: from.y, jump: 1, z: G, kind: old, eaten: true }; s.sw = 0; s.safe = 1.6;
+  s.score += gain; paid(s, gain); s.swallows++; if (s.depth) s.left--; s.stop = .16; s.rate = .3;
   s.glow = Math.min(1, s.glow + .2 + .1 * (c.kinds.length - 1));
   if (big(c)) { s.doubles++; s.stop = .28; }
   // Whatever it had been chasing scatters: a shoal to feed on, for as long as you dare.
@@ -136,8 +123,15 @@ function swallow(s, c) {
   for (let i = 0; i < shoal; i++) dot(s, s.r.in(90, 230), a0 + s.r.in(-1.1, 1.1));
   s.emit("gulp", { x: HOME.x + from.x, y: HOME.y + from.y, gain, skins: c.kinds.length, deep: s.skins.length, sea: s.depth });
   if (s.swallows === 1) show(s);
-  if (!s.moons.length && goal(s) && s.got >= goal(s)) rise(s);
-  else if (s.depth && s.left <= 0 && !(s.sea === "vast" && tasty(s))) s.end(s.sea === "vast" ? "No swallows left, and the Vast wants " + kindsNeeded(s) + " kinds." : "No swallows left," + nigh(s));
+  settle(s);
+}
+// The first sea ends as soon as it is paid. Every other is three swallows, then the moon.
+function settle(s, how = "No swallows left,") {
+  if (s.moons.length || s.over) return;
+  if (!s.depth) { if (s.got >= goal(s)) rise(s); return; }
+  if (s.left > 0) return;
+  if (s.sea === "vast") { if (!tasty(s)) s.end("No swallows left, and the Vast wants " + kindsNeeded(s) + " colours."); }
+  else if (s.got >= goal(s)) rise(s); else s.end(how + nigh(s));
 }
 // The moon comes up twice over: two ways out, each to its own sea. The
 // mouths leave, and nothing burns while you choose.
@@ -147,7 +141,7 @@ function rise(s) {
   s.cs = s.cs.filter(c => !c.kinds[0]); s.emit("rise");
 }
 function moonrise(s, moon) {
-  const gain = Math.round(goal(s) / 4); s.score += gain; s.depth++; s.sea = moon.law; s.cs = []; s.moons = []; s.safe = 2; s.sw = 0; s.st = 0; s.got = 0; s.before = 0; s.left = SWALLOWS; s.shrugged = 0; s.glow = Math.min(1, s.glow + .35);
+  const gain = Math.round(goal(s) / 4); s.score += gain; s.depth++; s.sea = moon.law; s.cs = []; s.moons = []; s.safe = 2; s.sw = 0; s.st = 0; s.got = 0; s.before = 0; s.left = SWALLOWS; s.glow = Math.min(1, s.glow + .35);
   s.was = { x: 0, y: 0, jump: 1, z: G * G, moon: true }; s.stop = .3; s.rate = .25;
   // Before the Vast everything you wore falls away: what you are down there you raise there.
   if (s.sea === "vast") { s.skins = []; const v = born(s, [5], 430, -Math.PI / 2, Math.PI / 2); v.vast = true; v.y = -470; v.cool = 4; }
@@ -155,12 +149,11 @@ function moonrise(s, moon) {
 }
 // Your light is all you have. A bite takes some of it and the skin you wear in front.
 function bite(s, c) {
-  if (s.shrugged < Math.ceil(mine(s)[5] / 2)) { s.shrugged++; s.safe = 1.6; s.stop = .1; s.emit("shrug"); return; }
-  s.bitten++; s.safe = 2.6; s.stop = .14; s.dashing = 0; s.hurt = s.t; s.biter = c.vast ? "the Vast" : (top(c) === 2 ? "an " : "a ") + KINDS[top(c)].name;
+  s.bitten++; s.safe = 2.6; s.stop = .14; s.hurt = s.t; s.biter = c.vast ? "the Vast" : (top(c) === 2 ? "an " : "a ") + KINDS[top(c)].name;
   s.glow -= .3; if (s.depth) s.left--;
   if (s.glow <= 0) { s.glow = 0; s.end("A bite from " + s.biter + " put out your light," + nigh(s)); return; }
-  if (s.depth && s.left <= 0) s.end("A bite took your last swallow," + nigh(s));
   s.emit("peel", { lost: s.depth > 0 });
+  settle(s, "A bite took your last swallow,");
 }
 
 // A charging mouth takes whatever is in front of it, its own neighbours included.
@@ -170,21 +163,23 @@ function eats(s, a) {
     if (o === a || o.gone || o.vast || !o.kinds[0]) continue;
     const r = radius(o);
     if (Math.hypot(o.x - m.x, o.y - m.y) > r * 1.1 + radius(a) * .5 || (o.x - a.x) * fx + (o.y - a.y) * fy <= 0) continue;
-    o.gone = true; a.kinds = [...o.kinds, ...a.kinds].slice(-ROOM);
+    // The same colour twice: both burst, and all that was fed is gone. No swallow is spent.
+    if (clash(a, o)) { o.gone = a.gone = true; s.stop = .14; s.emit("burst", { x: HOME.x + o.x, y: HOME.y + o.y, was: a.kinds.length, a: top(a), b: top(o) }); return; }
+    o.gone = true; a.kinds = [...o.kinds, ...a.kinds];
     a.state = "gulp"; a.at = 0; a.run = 0; a.again = false; s.cooked++; if (!a.script) s.own++; a.made = true; a.sated = a.script ? 5 : 1.2; a.script = false; s.stop = .1; s.rate = .5;
     s.emit("feast", { x: HOME.x + o.x, y: HOME.y + o.y, gain: worthOf(s, a), ate: top(o), by: top(a), n: a.kinds.length });
     return;
   }
 }
 export const reachOf = () => 320;
-export const sight = (s, c) => (100 + radius(c) * 1.9) * c.sense * (1 + mine(s)[1] * .12);
+export const sight = (s, c) => (100 + radius(c) * 1.9) * c.sense;
 function swim(s, c, dt, hunters) {
-  const r = radius(c), d = Math.hypot(c.x, c.y), at = Math.atan2(-c.y, -c.x), p = mine(s);
+  const r = radius(c), d = Math.hypot(c.x, c.y), at = Math.atan2(-c.y, -c.x);
   c.at += dt; c.cool -= dt; c.ph += dt * (c.state === "lunge" ? 14 : 4);
   let v = 24;
   if (!c.kinds[0]) {
-    const call = p[1] && d < 90 + p[1] * 45, scared = !call && d < 80;
-    c.h = turn(c.h, call ? at : scared ? at + Math.PI : c.h + Math.sin(c.ph * .5 + c.id), dt * (call || scared ? 5 : 1)); v = call ? 35 + p[1] * 14 : scared ? 58 : 18;
+    const scared = d < 80;
+    c.h = turn(c.h, scared ? at + Math.PI : c.h + Math.sin(c.ph * .5 + c.id), dt * (scared ? 5 : 1)); v = scared ? 58 : 18;
   } else if (c.vast) {
     // It does not hurry. It turns to look, takes a long breath, and comes.
     if (c.state === "swim") { c.h = turn(c.h, at, dt * .7); v = d > 320 ? 70 : d < 220 ? -30 : 0; if (c.cool <= 0 && d < 420 && s.safe <= 0) { c.state = "notice"; c.at = 0; s.emit("notice", { x: HOME.x + c.x, y: HOME.y + c.y, big: true }); } }
@@ -199,7 +194,6 @@ function swim(s, c, dt, hunters) {
   } else if (c.state === "swim") {
     // It hangs about, and only goes for what is in front of its nose.
     if (c.id === s.keen) { c.h = turn(c.h, at, dt * 3.5); v = d > 150 ? 150 : 50; }
-    else if (p[2] && d < 300) c.h = turn(c.h, at, dt * (.3 + p[2] * .25));
     else c.h = turn(c.h, at + c.bend * 2.4, dt * (d > 220 ? 1.4 : .3));
     if (c.id !== s.keen) v = d > 300 ? 78 : d > 190 ? 40 : 14;
     if (c.cool <= 0 && s.safe <= 0 && d < sight(s, c) * (big(c) ? 1.3 : 1) && Math.abs(wrap(at - c.h)) < 1.7 && hunters < 1 && (big(c) || !s.cs.some(q => q !== c && big(q) && q.kinds[0]))) { c.state = "notice"; c.at = 0; c.again = false; s.emit("notice", { x: HOME.x + c.x, y: HOME.y + c.y }); }
@@ -219,14 +213,12 @@ function swim(s, c, dt, hunters) {
     if (c.at > (c.state === "gulp" ? .5 : 1.3)) { c.state = "swim"; c.at = 0; c.cool = 1.4; }
   }
   c.x += Math.cos(c.h) * v * dt; c.y += Math.sin(c.h) * v * dt;
-  // A manta's wake shoves the mouths behind you.
-  if (p[4] && c.kinds[0] && !c.vast && c.state !== "lunge" && c.x * Math.cos(s.h) + c.y * Math.sin(s.h) < 0 && d < 60 + p[4] * 24 && d > 1) { const push = (40 + p[4] * 22) * dt * (s.v / 140); c.x += c.x / d * push; c.y += c.y / d * push; }
 }
 
 function meet(s, c) {
   const r = radius(c), d = Math.hypot(c.x, c.y);
   if (!c.kinds[0]) {
-    if (d > R + r * .7 + powers(s.skins)[4] * 11) return false;
+    if (d > R + r * .7) return false;
     s.bites = s.t - s.bit < 1.4 ? s.bites + 1 : 1; s.bit = s.t; s.dots++;
     s.glow = Math.min(1, s.glow + .07);
     s.emit("snack", { x: HOME.x + c.x, y: HOME.y + c.y, n: s.bites }); c.gone = true; return false;
@@ -241,7 +233,7 @@ function meet(s, c) {
       if (c.vast) { s.score += (1000 + Math.round(s.glow * 1000)) * 100; s.stop = .3; s.emit("vast"); s.win("The Vast swallowed you whole."); return true; }
       swallow(s, c); return true;
     }
-    if (front && c.state === "lunge" && s.safe <= 0 && s.dashing <= 0 && near < R * .72 + r * (c.vast ? .2 : .38)) {
+    if (front && c.state === "lunge" && s.safe <= 0 && near < R * .72 + r * (c.vast ? .2 : .38)) {
       const a = Math.atan2(m.y, m.x), x = HOME.x + Math.cos(a) * 14, y = HOME.y + Math.sin(a) * 14;
       shift(s, Math.cos(a) * 46, Math.sin(a) * 46); s.h = wrap(c.h + 1.2 * Math.sign(wrap(s.h - c.h) || 1)); s.emit("chew", { x, y });
       bite(s, c); return true;
@@ -347,16 +339,12 @@ function creature(g, x, y, h, sp, r, ph, colors, open = null, lit = false, a = 1
 // Along the bottom: the skins you wear, in the order the mouth ate them.
 function wardrobe(g, s) {
   if (!s.swallows) return;
-  const y = 718, p = mine(s);
+  const y = 718;
   for (let i = 0; i < ROOM; i++) {
     const x = 34 + i * 45, k = s.skins[i], front = i === s.skins.length - 1;
     ring(g, x, y, front ? 21 : 18, k ? SKINS[k][1] + "cc" : "#ffffff22", front ? 2.5 : 1.5); if (!k) continue;
-    if (s.skins[i + 1] === k) line(g, [{ x: x + 20, y }, { x: x + 25, y }], "#ffe27a", 5);
     creature(g, x + (k > 2 ? 4 : 0), y, 0, k, k === 4 ? 7.5 : k === 5 || k === 3 ? 7 : 9, s.real * 3, SKINS[k]);
   }
-  // The whale's shrugs, as shields.
-  const left = Math.ceil(p[5] / 2) - s.shrugged;
-  for (let i = 0; i < left; i++) ring(g, 270 + i * 15, y, 6, "#6fe08a", 2.5);
 }
 // Seven seas as seven lights, how far this one is paid, and the swallows it has left.
 function chart(g, s) {
@@ -371,7 +359,7 @@ function chart(g, s) {
     g.fillStyle = "#050a1ecc"; g.beginPath(); g.roundRect(144, 109, 112, 16, 8); g.fill(); text(g, short(Math.min(s.got, need)) + " / " + short(need), 200, 117, 13, "#ffffff");
   } else {
     const kinds = new Set(s.skins).size, need = kindsNeeded(s), done = kinds >= need;
-    text(g, (done ? "✓ " : kinds + "/" + need + " ") + "kinds", 200, 118, 15, done ? "#8dffb0" : "#ffd0d8");
+    text(g, (done ? "✓ " : kinds + "/" + need + " ") + "colours", 200, 118, 15, done ? "#8dffb0" : "#ffd0d8");
   }
   // The swallows this sea has left, as open mouths.
   if (s.depth) for (let i = 0; i < SWALLOWS; i++) {
@@ -443,15 +431,17 @@ function vastBody(g, s, c, open, lit) {
   text(g, "nose first, in here", clamp(q.x + Math.cos(c.h) * r * 1.7, 80, 320), clamp(q.y + Math.sin(c.h) * r * 1.7, 150, 640), 15, "#ffe27a");
 }
 // The planner feeds a mouth until one swallow is worth its share of what the sea still asks.
+// A fixed habit counts skins and never looks at colours.
+const habit = n => ({ ...plan(n), blind: true });
 function plan(rule = null) {
-  // What to go down, and when. `rule` is a fixed wish: how many skins to feed a mouth first.
+  // What to go down, and when. `rule` is a fixed habit: how many skins to feed a mouth first.
   return {
     skins: (s, c) => {
       if (rule) return rule;
-      if (s.sea === "vast") return 4;
       if (!s.depth) return 2;
-      const each = (goal(s) - s.got) / Math.max(1, s.left), loved = c && c.kinds.includes(SEAS[s.sea].loves) ? 2 : 1;
-      return clamp(WORTH.findIndex(w => w * loved >= each) + (s.depth >= 4 && s.glow > .5 ? 1 : 0), 1, ROOM);
+      // Judged from the water: feed while something beside it has a colour it lacks, and
+      // never go down a bare one.
+      return s.cs.some(q => q !== c && q.kinds[0] && !q.vast && !big(q) && !clash(c, q)) ? ROOM : Math.max(2, c.kinds.length);
     },
     want: (s, c) => (s.sea === "vast" ? new Set(c.kinds).size * 100 : 0) + c.kinds.length * 100 + (c.kinds.includes(SEAS[s.sea].loves) ? 60 : 0),
     feed: s => s.glow < .55 ? 1 : 0,
@@ -459,34 +449,31 @@ function plan(rule = null) {
   };
 }
 export default {
-  id: "swallow", name: "Swallow Me", how: "Swim to your finger. Get eaten, nose first.", tip: "Feed one mouth the others. Slip aside as it charges, and go in when it is fat.", tint: "#06283f",
+  id: "swallow", name: "Swallow Me", how: "Swim to your finger. Get eaten, nose first.", tip: "Slip aside and it takes its neighbour. Never a colour it already wears.", tint: "#06283f",
   music: { root: -5, bpm: 84 }, bloom: .75, cover: .212, demo: 1, taught: true, unseen: ["k", "ox", "oy", "ids", "was", "offered", "chose"],
-  ladder: ["Your light burns faster.", "Mouths charge faster.", "A charge that misses turns round in every sea.", "Every sea asks for more.", "The Vast wants all five kinds."],
+  ladder: ["Your light burns faster.", "Mouths charge faster.", "A charge that misses turns round in every sea.", "Every sea asks for more.", "The Vast wants all five colours."],
   tune: { drain: [.035, .012, .2], near: [340, 260, 600], swell: [40, 10, 80], cone: [.6, .35, 1.3], warn: [.55, .3, 1], lunge: [285, 160, 380], home: [.4, .1, 1] },
   begin(s) {
-    Object.assign(s, { skins: [], chose: [], left: SWALLOWS, depth: 0, sea: "open", deck: [1, 2, 3, 4, 5], h: -Math.PI / 2, v: 0, cs: [], moons: [], ids: 1, glow: 1, meter: 1, safe: 0, sw: 9, st: 0, got: 0, before: 0, jumped: -9, was: null, ox: 0, oy: 0, bites: 0, bit: -9, swallows: 0, dots: 0, cooked: 0, own: 0, doubles: 0, lull: 0, keen: 0, bitten: 0, slipped: 0, shrugged: 0, hurt: -9, biter: "", refused: -9, dashing: 0, rested: 0, low: false, heat: .15, note: "" });
+    Object.assign(s, { skins: [], chose: [], left: SWALLOWS, depth: 0, sea: "open", deck: [1, 2, 3, 4, 5], h: -Math.PI / 2, v: 0, cs: [], moons: [], ids: 1, glow: 1, meter: 1, safe: 0, sw: 9, st: 0, got: 0, before: 0, jumped: -9, was: null, ox: 0, oy: 0, bites: 0, bit: -9, swallows: 0, dots: 0, cooked: 0, own: 0, doubles: 0, lull: 0, keen: 0, bitten: 0, slipped: 0, hurt: -9, biter: "", refused: -9, low: false, heat: .15, note: "" });
     // The first mouth comes straight down to meet you, and will not be refused.
     born(s, [s.r.pick(s.deck)], 250, -Math.PI / 2, Math.PI / 2);
     for (let i = 0; i < 7; i++) dot(s, s.r.in(70, 300), s.r() * TAU);
   },
   step(s, i, dt) {
-    const real = dt / s.rate, p = mine(s);
-    s.sw += real; s.st += dt; s.safe -= dt; s.dashing -= dt; s.rested -= dt;
+    const real = dt / s.rate;
+    s.sw += real; s.st += dt; s.safe -= dt;
     s.rate = s.sw < .25 && !(s.was && s.was.jump < 0) ? .3 : Math.min(1, s.rate + real * 1.5);
     if (i.pressed) s.emit("touch", { x: i.x, y: i.y });
     let want = 46;
     if (i.down) {
       const dx = i.x - HOME.x, dy = i.y - HOME.y, far = Math.hypot(dx, dy);
       if (far > 8) {
-        const to = Math.atan2(dy, dx), rate = Math.max(3, 6.2 - p[5] * .55 - 0);
-        // A moray flicks right round and bolts.
-        if (p[3] && far > 40 && s.rested <= 0 && Math.abs(wrap(to - s.h)) > 2.3) { s.h = to; s.dashing = .2 + p[3] * .03; s.rested = Math.max(.9, 2.3 - p[3] * .28); s.emit("dash"); }
-        else s.h = wrap(turn(s.h, to, dt * rate));
+        const to = Math.atan2(dy, dx), rate = 6.2;
+        s.h = wrap(turn(s.h, to, dt * rate));
         want = 50 + 100 * clamp((far - 8) / 60, 0, 1);
-      } else want = p[4] ? 20 + p[4] * 14 : 20;
+      } else want = 20;
     }
-    if (s.dashing > 0) want = 330 + p[3] * 25;
-    s.v = mix(s.v, want, Math.min(1, dt * (s.dashing > 0 ? 30 : 7)));
+    s.v = mix(s.v, want, Math.min(1, dt * 7));
     shift(s, -Math.cos(s.h) * s.v * dt, -Math.sin(s.h) * s.v * dt);
     let hunters = s.cs.reduce((n, c) => n + (c.kinds[0] && (c.state === "notice" || c.state === "lunge")), 0);
     // The water is never quiet for long: after a short lull the nearest mouth comes for you.
@@ -561,7 +548,7 @@ export default {
       glow(g, q.x, q.y, r * 2.6, awake ? "#ff3b6a" : col[1], awake ? .45 : .24);
       const gape = no ? 0 : c.state === "lunge" || c.state === "gulp" ? 1 : c.state === "notice" ? .35 + .5 * clamp(c.at / s.k.warn, 0, 1) : c.state === "rest" ? .15 : .2 + (good && d < 190 ? .55 : 0);
       if (c.vast) vastBody(g, s, c, gape, good && d < 340); else monster(g, s, c, gape, good && d < 280 && c.state !== "rest");
-      if (marked.includes(c)) { ring(g, q.x, q.y, r * 1.9 + Math.sin(s.real * 12) * 3, "#ffe27a", 3.5); }
+      if (marked.includes(c)) { const bad = clash(focus, c); ring(g, q.x, q.y, r * 1.9 + Math.sin(s.real * 12) * 3, bad ? "#ff4d74" : "#ffe27a", 3.5); if (bad) { line(g, [{ x: q.x - r, y: q.y - r }, { x: q.x + r, y: q.y + r }], "#ff4d74", 4); line(g, [{ x: q.x + r, y: q.y - r }, { x: q.x - r, y: q.y + r }], "#ff4d74", 4); } }
       if (c.state === "notice") {
         const t = clamp(c.at / s.k.warn, 0, 1);
         ring(g, q.x, q.y, r * (2.6 - 1.4 * t), "#ff4d74", 2 + t * 3);
@@ -576,7 +563,6 @@ export default {
       // Where your nose points.
       for (let n = 1; !eating && n <= 4; n++) { g.globalAlpha = .75 - n * .15; disc(g, HOME.x + Math.cos(s.h) * (R * SNOUT[me] + 5 + n * 11), HOME.y + Math.sin(s.h) * (R * SNOUT[me] + 5 + n * 11), 3.4 - n * .5, "#ffffff"); }
       g.globalAlpha = 1;
-      if (s.dashing > 0) for (let n = 1; n <= 3; n++) creature(g, HOME.x - Math.cos(s.h) * n * 20, HOME.y - Math.sin(s.h) * n * 20, s.h, me, R, s.real * 9, col, null, false, .4 - n * .1);
       // The meal, seen from outside: everything else dims, the mouth closes over the little
       // light you were, it slides down inside, and the whole great body catches fire.
       if (eating) {
@@ -613,8 +599,8 @@ export default {
       const sea = SEAS[s.sea];
       g.globalAlpha = clamp(Math.min((s.sw - .18) * 8, (2.6 - s.sw) * 3), 0, 1);
       text(g, sea.name, 200, 200, 26, sea.boss ? "#ff9db0" : "#fff6d0"); words(g, sea.rule, 200, 228, 340, 16, "#dfe9ff", "center", 2, 800);
-      if (s.depth === 1) words(g, SWALLOWS + " swallows a sea. Fatten one.", 200, 262, 340, 17, "#ffe27a", "center", 2, 800);
-      if (s.depth === 2) words(g, "The Vast wants " + kindsNeeded(s) + " kinds of skin", 200, 262, 340, 15, "#8fb4ff", "center", 2, 800);
+      if (s.depth === 1) words(g, SWALLOWS + " swallows. No colour twice.", 200, 262, 340, 17, "#ffe27a", "center", 2, 800);
+      if (s.depth === 2) words(g, "The Vast wants " + kindsNeeded(s) + " colours", 200, 262, 340, 15, "#8fb4ff", "center", 2, 800);
       g.globalAlpha = 1;
     } else { const say = lesson(s); if (say) words(g, say, 200, s.swallows ? 184 : 250, 360, s.swallows ? 20 : 26, "#fff6d0", "center", 2, 800); }
     wardrobe(g, s); chart(g, s);
@@ -635,7 +621,6 @@ export default {
     snack(k, e) { k.sound("note", 4 + (e.n - 1) % 8, .13, .2); k.burst(e.x, e.y, "#bff4ff", { n: 7, speed: 110, size: 3.2 }); k.ring(HOME.x, HOME.y, 30, "#bff4ff", 2, .25); },
     notice(k, e) { k.sound("drop", e.big ? -9 : -3, .22); k.buzz(12); },
     lunge(k) { k.sound("swish", .9); },
-    dash(k) { k.sound("swish", 1); k.ring(HOME.x, HOME.y, 70, "#ff6fd8", 3, .3); k.buzz(10); },
     miss(k) { k.sound("swish", .4); k.sound("note", 9, .1, .3); },
     // One mouth goes down another: the best moment that is not yours.
     feast(k, e) {
@@ -644,7 +629,8 @@ export default {
     },
     chew(k, e) { k.sound("bad"); k.sound("snap", 1); k.shake(14); k.flash("#ff2452", .38); k.burst(e.x, e.y, "#ff6a86", { n: 30, speed: 300, size: 5 }); k.buzz(60, 40, 60); },
     peel(k, e) { k.sound("snap", 1); k.burst(HOME.x, HOME.y, "#ff6a86", { n: 34, speed: 260, size: 5, life: .9 }); k.say(HOME.x, HOME.y - 54, e.lost ? "a swallow lost" : "bitten", "#ff8da3", 22); if (e.lost) k.ring(200, 148, 60, "#ff6a86", 6, .5); },
-    shrug(k) { k.sound("thud", 1); k.sound("snap", .5); k.shake(8); k.ring(HOME.x, HOME.y, 90, "#6fe08a", 6, .4); k.say(HOME.x, HOME.y - 54, "shrugged off", "#8dffb0", 22); },
+    // The same colour twice.
+    burst(k, e) { k.sound("snap", 1); k.sound("drop", -8, .35); k.shake(14); k.burst(e.x, e.y, SKINS[e.a][1], { n: 40, speed: 420, size: 5, life: .9 }); k.burst(e.x, e.y, SKINS[e.b][1], { n: 30, speed: 300, size: 4, life: .9 }); k.ring(e.x, e.y, 130, "#ff6a86", 7, .5); k.say(clamp(e.x, 90, 310), clamp(e.y - 40, 190, 640), "same colour twice", "#ff8da3", 22); k.buzz(60, 40, 60); },
     spit(k, e) { k.sound("drop", -4, .3); k.shake(5); k.say(HOME.x, HOME.y - 54, e.why, "#ff9db0", 20); },
     rise(k) { k.sound("chord", [0, 7, 12, 16], .14, .08);  },
     gulp(k, e) {
@@ -684,9 +670,9 @@ export default {
   // Players with the same hand who want different things, for depth.mjs.
   players: {
     planner: { ...plan() },
-    // Fixed rules: feed every mouth to the same size before going in.
+    // Fixed habits: always feed to the same size before going in.
     rusher: { ...plan(1), want: (s, c) => -c.kinds.length },
-    doubles: { ...plan(2) }, triples: { ...plan(3) }, quads: { ...plan(4) }, fives: { ...plan(5) },
+    two: habit(2), three: habit(3), four: habit(4), five: habit(5), six: habit(6),
     careless: { ...plan(1), want: () => 0, feed: () => 1, moon: () => 0 },
     grazer: { ...plan(), feed: () => 1 },
     "any moon": { ...plan(), moon: () => 0 },
@@ -711,7 +697,8 @@ export default {
     const fed = !who.feed(s) || s.glow < .3;
     // What it would swallow now: one fed as fat as it wants, or anything when the dark is close.
     const great = mouths.filter(big).reduce((a, b) => !a || b.kinds.length > a.kinds.length ? b : a, null);
-    const ripe = c => c.kinds.length >= who.skins(s, c) || c.kinds.length >= ROOM || s.glow < .3 || s.sea === "vast" && new Set(c.kinds).size >= kindsNeeded(s);
+    const ripe = c => c.kinds.length >= who.skins(s, c) || s.glow < .3 || s.sea === "vast" && c.kinds.length >= kindsNeeded(s);
+    const takes = (a, b) => who.blind || !clash(a, b);
     const value = c => ripe(c) ? who.want(s, c) + 1000 - far(c) / 7 : -1e6;
     const pick = list => list.reduce((a, b) => !a || value(b) > value(a) ? b : a, null);
     const enter = c => {
@@ -731,7 +718,7 @@ export default {
       if (threat.vast) return step(threat);
       if (ripe(threat) && !who.flees) return to(threat.x, threat.y);
       // Put someone else behind you, then get out of the way.
-      const prey = nearest(mouths.filter(c => c !== threat && !big(c)));
+      const prey = nearest(mouths.filter(c => c !== threat && !big(c) && takes(threat, c)));
       if (prey && threat.state === "notice") { const dx = threat.x - prey.x, dy = threat.y - prey.y, d = Math.hypot(dx, dy) || 1, q = clamp(d * .4, 55, 95); return to(prey.x + dx / d * q, prey.y + dy / d * q); }
       if (threat.state === "notice" && s.t - m.seen[threat.id] < s.k.warn - .1) return slow();
       return step(threat);
@@ -741,7 +728,10 @@ export default {
     const c = s.swallows ? pick(mouths) : mouths[0];
     if (c && (!s.swallows || ripe(c))) return enter(c);
     // Nothing ripe: go and be seen by the one to feed, on the far side of its meal.
-    const feedee = great ?? nearest(mouths), prey = nearest(mouths.filter(q => q !== feedee && !big(q)));
+    const meals = a => mouths.filter(q => q !== a && !big(q) && takes(a, q));
+    let feedee = great ?? nearest(mouths.filter(a => meals(a).length)), prey = feedee && nearest(meals(feedee));
+    // All one colour, and nothing fed: burst two of them, and new ones swim in.
+    if (!great && !feedee) { feedee = nearest(mouths); prey = nearest(mouths.filter(q => q !== feedee)); }
     if (feedee && prey) { const x = mix(prey.x, feedee.x, .4), y = mix(prey.y, feedee.y, .4); return Math.hypot(x, y) < 16 ? slow() : to(x, y); }
     return dots.length ? to(nearest(dots).x, nearest(dots).y) : slow();
   },
