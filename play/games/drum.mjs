@@ -73,7 +73,7 @@ export default {
   music: { root: 0, bpm: 104 }, bloom: .46, cover: .44, demo: 1, unseen: ["k", "made", "boom", "broke"],
   tune: { gravity: [720, 450, 1100], sling: [.92, .5, 1.7], drain: [.028, .01, .08], heft: [800, 400, 1400] },
   begin(s) {
-    Object.assign(s, { marbles: [], bells: [], made: 0, round: 0, press: null, boom: null, broke: null, chain: 0, best: 0, thrown: 0, caught: 0, meter: 1, heat: .2 });
+    Object.assign(s, { marbles: [], bells: [], made: 0, round: 0, press: null, boom: null, broke: null, chain: 0, best: 0, dark: false, thrown: 0, caught: 0, meter: 1, heat: .2 });
     hang(s);
     for (const x of [150, 200, 250]) addMarble(s, x, 0);
   },
@@ -93,7 +93,7 @@ export default {
         let spring = m.spring;
         if (m.air) { if (m.h > floor + 24 || m.vh > 0) continue; spring = Math.min(1, -m.vh / s.k.heft); }
         const v = launch(s, p, m, spring);
-        m.vx = v.vx; m.vh = v.vh; m.h = floor; m.air = true; m.spring = 0; m.gift = false; thrown++; if (spring > .4 && p.d > .3) sprung++;
+        m.vx = v.vx; m.vh = v.vh; m.h = floor; m.air = true; m.spring = 0; m.gift = false; m.last = false; thrown++; if (spring > .4 && p.d > .3) sprung++;
       }
       s.boom = { x: p.x, d: p.d, t: s.t }; s.press = null; if (thrown) s.thrown++;
       s.emit("throw", { x: p.x, d: p.d, n: thrown }); if (sprung) s.emit("spring", { x: p.x, n: sprung });
@@ -111,7 +111,7 @@ export default {
           // While the first bells hang, the hoop throws everything back. Nobody loses what they have not learnt to keep.
           if (out && !s.round) { m.x = CX + Math.sign(m.x - CX) * (RX - R); m.vx = -Math.sign(m.x - CX) * 130; m.vh = 260; m.h = 1; s.emit("hoop", { x: m.x }); continue; }
           if (out) { if (m.h < -10) { list.splice(n, 1); broke(s, m.x); s.emit("lost", { x: m.x }); } continue; }
-          const hit = -m.vh;
+          const hit = -m.vh; m.last = false;
           m.h = floor;
           if (s.press) {
             // Caught: the skin takes the blow, dips, and holds what it took for a moment.
@@ -145,7 +145,7 @@ export default {
       m.vh = m.vh * .8 + 30; m.vx *= .9;
       if (!q.lit) { s.emit("clunk", { x: q.x, h: q.h }); continue; }
       q.lit = false; s.chain++; if (s.chain > s.best) s.best = s.chain;
-      const gain = Math.min(s.chain, 40); s.score += gain; s.meter = Math.min(1, s.meter + .04);
+      const gain = Math.min(s.chain, 40); s.score += gain; if (s.dark) { s.dark = false; s.meter = .2; s.emit("relit", { x: q.x, h: q.h }); } else s.meter = Math.min(1, s.meter + .04);
       s.emit("bell", { x: q.x, h: q.h, n: s.chain, gain });
       if (s.bells.every(b => !b.lit)) {
         s.round++; s.meter = Math.min(1, s.meter + .16);
@@ -156,7 +156,12 @@ export default {
     }
     s.meter -= dt * s.k.drain * (1 + Math.pow(s.t / 42, 2));
     if (!list.length) s.end("Every marble went over the rim.");
-    else if (s.meter <= 0) { s.meter = 0; s.end("The lamps went out before the bells were done."); }
+    else if (s.meter <= 0) {
+      s.meter = 0;
+      // What is in the air when the lamps die may still ring a bell and light them again.
+      if (!s.dark) { s.dark = true; for (const m of list) m.last = m.air; if (list.some(m => m.last)) s.emit("dark", {}); }
+      if (!list.some(m => m.air && m.last)) s.end("The lamps went out before the bells were done.");
+    }
     s.note = "";
     s.heat = clamp(.12 + s.chain * .06, 0, 1);
   },
@@ -167,6 +172,9 @@ export default {
     g.globalAlpha = 1;
     count(g, s);
     drum(g, s);
+    // The room dims as the lamps run low, and goes black when they are out.
+    const dusk = s.dark ? .74 : clamp((.3 - s.meter) / .3, 0, 1) * .45;
+    if (dusk > 0) { g.globalAlpha = dusk; g.fillStyle = "#04020a"; g.fillRect(-60, -60, 520, 1100); g.globalAlpha = 1; }
     landings(g, s);
     const ringing = s.press && !s.over ? aim(g, s) : null;
     s.bells.forEach((q, n) => bell(g, s, q, ringing?.has(n)));
@@ -203,6 +211,8 @@ export default {
       for (const q of e.bells) { k.burst(q.x, Y0 - q.h, "#fff0b0", { n: 14, speed: 250, size: 4 }); k.ring(q.x, Y0 - q.h, 72, "#ffe27a", 4, .6); }
       k.say(200, 214, "+" + e.bonus, "#ffffff", 34); k.flash("#ffe0a0", .22); k.shake(7); k.buzz(20, 40, 30);
     },
+    dark(k) { k.sound("thud", .5); k.sound("note", -7, .2, 1); k.buzz(40); },
+    relit(k, e) { k.sound("chord", [0, 7, 12, 16], .12, .04); k.flash("#ffe6b0", .35); k.ring(e.x, Y0 - e.h, 170, "#fff0c0", 6, .7); k.burst(e.x, Y0 - e.h, "#fff0b0", { n: 30, speed: 340, size: 5 }); k.shake(8); k.buzz(20, 30, 50); },
     lost(k, e) { const x = clamp(e.x, 30, 370); k.sound("bad"); k.burst(x, Y0, "#ff7a6a", { n: 18, speed: 170, size: 5, pull: 600 }); k.ring(x, Y0, 50, "#ff5a48", 4, .5); k.shake(9); k.flash("#ff3a2a", .15); k.buzz(60); },
   },
   // Push down somewhere and let go at once or stay; with the skin held, slide and let go.
@@ -240,7 +250,7 @@ export default {
       if (Math.abs(f.x - CX) > LOST) over++; else if (!s.press && s.chain > 1) adrift = 1;
     }
     return s.marbles.length * 28 + s.meter * 45 + s.round * 14 + s.chain * 2 + coming * (s.chain + 12) + lined * (s.chain * .3 + 6)
-      - over * 25 - adrift * s.chain * .6 - s.bells.reduce((n, b) => n + (b.lit ? 4 : 0), 0);
+      + (s.dark ? (coming ? 30 : -40) : 0) - over * 25 - adrift * s.chain * .6 - s.bells.reduce((n, b) => n + (b.lit ? 4 : 0), 0);
   },
   tricks: {
     "hold in the middle": (s, m) => ({ down: m.n % 200 < 170, x: CX, y: 700 }),
@@ -343,6 +353,7 @@ function marble(g, s, m) {
   const x = m.x, y = (m.air && m.vh > 0 ? Math.min(Y0 - m.h, Y0 + drawn(s, m.x)) : Y0 - m.h) - R, c = HUES[m.c];
   if (m.air) {
     glow(g, x, y, R * 2.8, c, .55);
+    if (s.dark && m.last) { glow(g, x, y, R * 5, "#fff0c0", .7); ring(g, x, y, R + 7 + 2 * Math.sin(s.real * 16), "#ffffff", 2.5); }
     const speed = Math.hypot(m.vx, m.vh);
     if (speed > 60) { g.save(); g.globalCompositeOperation = "lighter"; g.strokeStyle = c; g.lineCap = "round"; for (let i = 1; i <= 3; i++) { g.globalAlpha = .26 / i; g.lineWidth = R * (1.7 - i * .35); g.beginPath(); g.moveTo(x, y); g.lineTo(x - m.vx * .032 * i, y + m.vh * .032 * i); g.stroke(); } g.restore(); g.globalAlpha = 1; }
   } else if (m.spring > .25) glow(g, x, y, R * 3.4, "#9dfff0", m.spring);
