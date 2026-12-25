@@ -13,7 +13,7 @@ export function createPlane(ctx) {
   const {THREE, water, random} = ctx, V = THREE.Vector3, skin = createSkin(ctx), own = skin.own
   const roll = (random() < .5 ? -1 : 1) * (.38 + random() * .2), hand = random() < .5 ? -1 : 1
   const pub = water.plane = {active: false, phase: null, at: null, call(t) { chosen = true; pub.at = t }}
-  const N = new V(1, 0, 0), X = new V(), Y = new V(), to = new V(), axis = new V(), right = new V(), eye = new V(), foot = new V(), was = new V(), move = new V(), UP = new V(0, 1, 0)
+  const N = new V(1, 0, 0), X = new V(), Y = new V(), to = new V(), axis = new V(), right = new V(), eye = new V(), foot = new V(), was = new V(), move = new V(), UP = new V(0, 1, 0), turn = new THREE.Quaternion()
   let list = water.cues, since = 0, ask = .3, chosen = false, used = false, begun = false, crossed = false, given = null, eased = null, old = null, next = null, back = 0, touchDepth = 0, healed = 0, wound = 0, eyeSide = 1, spring = {y: 0, v: 0}
 
   // Where the lead stands against the resting skin, metres on our side, u seconds from the moment it gives way.
@@ -57,7 +57,11 @@ export function createPlane(ctx) {
       if (u < -.4) aim(camera, lead, u, dt); frame3(); pub.active = true
       if (!begun) { begun = true; was.copy(lead.position); old = wish(); const top = NAMES[old.indexOf(Math.max(...old))]; next = NAMES.map(n => n === OTHER[top] ? .46 : n === (OTHER[top] === "white" ? "gold" : OTHER[top] === "night" ? "violet" : "night") ? .54 : 0) }
       move.subVectors(lead.position, was); was.copy(lead.position); own.uQ.value.x += move.dot(X); own.uQ.value.y += move.dot(Y)
-      const h = gap(u); foot.copy(lead.position).addScaledVector(N, -h); const he = eye.sub(foot).dot(N), ex = eye.dot(X), ey = eye.dot(Y)
+      const h = gap(u); foot.copy(lead.position).addScaledVector(N, -h)
+      { // the lens does not pass a skin that is still whole: it waits on our side, and goes through as the hole opens
+        const at = axis.copy(eye).sub(foot).dot(N), k = ss(-TOUCH - 2.5, -TOUCH, u) * (1 - ss(-.1, .9, u)), over = .5 * (1.6 - at + Math.sqrt((1.6 - at) ** 2 + .1)) * k
+        if (over > 1e-3) { to.subVectors(lead.position, eye).normalize(); camera.position.addScaledVector(N, over); eye.copy(camera.position); axis.subVectors(lead.position, eye).normalize(); camera.quaternion.premultiply(turn.setFromUnitVectors(to, axis)) } }
+      const he = eye.sub(foot).dot(N), ex = eye.dot(X), ey = eye.dot(Y)
       pub.phase = u < -9 ? "line" : u < -TOUCH ? "near" : u < 0 ? "touch" : he > 0 ? "through" : "beyond"
       // It shrinks back a little before it is touched, then is carried along, then lets go and swings.
       const push = u < 0 ? Math.max(.95 * ss(11, 2.4, h), BELL - h) : 0

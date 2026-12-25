@@ -23,10 +23,11 @@ float shadeIn(highp sampler2D m,vec3 q,float size,float range,float bend){
   for(int i=0;i<${strong ? 7 : 4};i++){ // how far away are the casters round here?
     float a=float(i)*${strong ? "1.0471976" : "2.0943951"}; vec2 o=i==${strong ? 6 : 3}?vec2(0.):vec2(cos(a),sin(a))*1.1/size;
     float d=(q.z-textureLod(m,q.xy+o,look).z)*range,w=clamp(d*2.-.1,0.,1.); n+=w; g+=w*d; }
-  float r=clamp(g/max(n,1e-3)*${SOFT}*uKeySoft,texel,3.4),lod=max(log2(r/texel),0.); vec2 mo=vec2(0.);
-  ${strong ? "for(int i=0;i<4;i++) mo+=textureLod(m,q.xy+vec2(i&1,i>>1)*r/size-.5*r/size,lod).xy*.25;" : "mo=textureLod(m,q.xy,lod+.5).xy;"}
-  float t=exp(bend*(q.z-${FROM})),v=max(mo.y-mo.x*mo.x,t*t*${LEAST}),d=t-mo.x;
-  return d<=0.?1.:smoothstep(.18,1.,v/(v+d*d));
+  // Each small patch answers for itself and the answers are averaged. One wide patch would call everything lit as soon as it
+  // holds a single gap, because the depth behind the gap outweighs all the rest: whole steps of a stair then flip at once.
+  float r=clamp(g/max(n,1e-3)*${SOFT}*uKeySoft,texel,3.4),lod=max(log2(r/texel)${strong ? "" : "-.5"},0.),t=exp(bend*(q.z-${FROM})),lit=0.;
+  for(int i=0;i<4;i++){ vec2 mo=textureLod(m,q.xy+(vec2(i&1,i>>1)-.5)*r/size,lod).xy; float v=max(mo.y-mo.x*mo.x,t*t*${LEAST}),d=t-mo.x; lit+=d<=0.?1.:smoothstep(.18,1.,v/(v+d*d)); }
+  return lit*.25;
 }
 float seaShadeAir(vec3 p){ // the same for a point in the open medium, in one look: for light shafts and haze
   vec3 b=(uShadeMB*vec4(p,1.)).xyz; vec2 f=abs(b.xy-.5)*2.; vec2 mo=textureLod(uShadeB,b.xy,${strong ? "2.5" : "1.5"}).xy;
@@ -41,7 +42,7 @@ vec3 seaLamp(vec3 p,vec3 N){
 }
 float seaShade(vec3 p,vec3 N){
   if(uShadeOn<.5) return 1.;
-  p+=N*.02; vec3 a=(uShadeMA*vec4(p+uSun*${strong ? ".05" : ".2"},1.)).xyz,b=(uShadeMB*vec4(p+uSun*.55+N*.1,1.)).xyz; // slack: a swimmer moves on before its picture is drawn again
+  p+=N*(.02+${(32 / RES * 2.2).toFixed(4)}*(1.-clamp(dot(N,uSun),0.,1.))); vec3 a=(uShadeMA*vec4(p+uSun*${strong ? ".05" : ".2"},1.)).xyz,b=(uShadeMB*vec4(p+uSun*.55+N*.1,1.)).xyz; // slack: a swimmer moves on before its picture is drawn again
   vec2 e=abs(a.xy-.5)*2.,f=abs(b.xy-.5)*2.;
   float near=smoothstep(.98,.86,max(e.x,e.y)),far=smoothstep(.98,.8,max(f.x,f.y)); float s=1.;
   if(near<1.&&far>0.) s=mix(1.,shadeIn(uShadeB,b,${maps[1].half * 2}.,${maps[1].range.toFixed(1)},${bend(maps[1].range).toFixed(2)}),far);
@@ -63,7 +64,7 @@ float seaShade(vec3 p,vec3 N){
   }
   const warp = {value: 1}, casters = [], away = new THREE.Vector3(), z = new THREE.Vector3(), x = new THREE.Vector3(), y = new THREE.Vector3(), at = new THREE.Vector3(), white = new THREE.Color(1, 1, 1), was = new THREE.Color()
   const casts = (mesh, lead) => { const m = mesh.material; return m?.isShaderMaterial && m.depthWrite && m.side !== THREE.BackSide && (!m.transparent || lead) && mesh.userData.shadow !== false && !(m.uniforms.uScales && !m.defines?.SCHOOL) } // single small fish are too slight to be worth their triangles
-  const gather = (o, lead) => { if (!o.visible) return; lead = lead || o.userData.lead; if (o.isMesh && casts(o, lead)) casters.push(o); for (const c of o.children) gather(c, lead) }
+  const gather = (o, lead) => { if (!o.visible && !(o.userData.casting > 0)) return; lead = lead || o.userData.lead; if (o.isMesh && casts(o, lead)) casters.push(o); for (const c of o.children) gather(c, lead) }
   const aim = map => { // moves only in whole steps of its coarsest copy, so nothing crawls as the camera travels
     const size = map.half * 2, step = size / RES * 32, {cam} = map
     z.copy(water.uniforms.uSun.value).normalize(); x.set(1, 0, 0).addScaledVector(z, -z.x).normalize(); y.crossVectors(z, x)
@@ -73,6 +74,10 @@ float seaShade(vec3 p,vec3 N){
     cam.matrixWorld.copy(cam.matrix); cam.matrixWorldInverse.copy(cam.matrix).invert()
     map.matrix.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse)
   }
+  // Does a thing this big, here, darken anything the lens sees? Its shadow is followed down the light.
+  const sight = new THREE.Matrix4(), lens = new THREE.Frustum(), ball = new THREE.Sphere()
+  water.throwsInto = (at, radius) => { if (at.distanceTo(camera.position) > radius + 90) return false; lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); ball.radius = radius; ball.center.copy(at)
+    for (let gone = 0; gone < 60; gone += radius) { ball.center.addScaledVector(water.uniforms.uSun.value, -radius); if (ball.center.distanceTo(camera.position) < radius + 62 && lens.intersectsSphere(ball)) return true } return false }
   return {
     own, maps, casters,
     twinned() { // everything that throws a shadow, the hidden shapes too, with the shaders for it
@@ -87,6 +92,8 @@ float seaShade(vec3 p,vec3 N){
     draw(frame) {
       eye.value.copy(camera.position); casters.length = 0
       for (const o of scene.children) gather(o, false)
+      const shown = casters.map(m => [m.visible, m.geometry.instanceCount]) // what stands outside the picture can still throw its shadow into it: userData.casting = true, or how many of its copies
+      for (const m of casters) { const n = m.userData.casting; if (n > 0) { m.visible = true; if (n !== true) m.geometry.instanceCount = n } }
       const kept = casters.map(m => m.material), target = renderer.getRenderTarget(), alpha = renderer.getClearAlpha(); renderer.getClearColor(was)
       casters.forEach(m => { m.material = twin(m.material); m.layers.enable(LAYER) })
       renderer.setClearColor(white, 1)
@@ -96,7 +103,7 @@ float seaShade(vec3 p,vec3 N){
         map.drawn = frame.n; aim(map); warp.value = bend(map.range)
         renderer.setRenderTarget(map.target); renderer.clear(); renderer.render(scene, map.cam)
       })
-      casters.forEach((m, i) => { m.material = kept[i]; m.layers.disable(LAYER) })
+      casters.forEach((m, i) => { m.material = kept[i]; m.layers.disable(LAYER); [m.visible, m.geometry.instanceCount] = shown[i] })
       renderer.setClearColor(was, alpha); renderer.setRenderTarget(target)
     },
     dispose() { for (const m of maps) m.target.dispose(); for (const t of twins.values()) t.dispose() },

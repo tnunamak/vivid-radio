@@ -4,7 +4,7 @@ import {existsSync, readFileSync, readdirSync} from "node:fs"
 
 const files = Object.fromEntries(readdirSync("public/sea").map(name => [name, readFileSync("public/sea/" + name, "utf8")]))
 const HEARD = "kick low air pres beat hitKick hitSnare hitSwell build after level intimacy harmonic spark airy gather release hush".split(" ")
-const missing = all => Object.entries(all).flatMap(([name, code]) => [...code.matchAll(/(?:from|import)\s*\(?\s*"([^"]+)"/g)].map(m => m[1])
+const missing = all => Object.entries(all).flatMap(([name, code]) => [...code.matchAll(/(?:^\s*import\s*|^\s*(?:import|export)\b[^"'`;]*\bfrom\s*|\bimport\(\s*)"([^"]+)"/gm)].map(m => m[1])
   .filter(path => path !== "/vendor/three-160.module.js" && !(path.startsWith("./") && all[path.slice(2)])).map(path => name + " wants " + path))
 const strangers = all => Object.entries(all).flatMap(([name, code]) => [...code.matchAll(/\bmusic\??\.([A-Za-z]\w*)/g)].map(m => m[1]).filter(field => !HEARD.includes(field)).map(field => name + " reads music." + field))
 const clocks = all => Object.entries(all).filter(([name, code]) => name !== "live.js" && /Math\.random\(|Date\.now\(|performance\.now\(|getByteFrequencyData|getFloatFrequencyData|createAnalyser/.test(code.replace(/\/\/.*$/gm, ""))).map(([name]) => name)
@@ -65,4 +65,14 @@ test("a slow card is noticed within seconds, a busy page is not mistaken for one
 test("the new sea opens in pieces, and films and pages build the same one", () => {
   assert.match(files["sea.js"], /export function createSea\(options\) \{ const work = making\(options\)/); assert.match(files["sea.js"], /const work = making\(\{\.\.\.options, patient: true\}\)/)
   assert.match(files["live.js"], /await openSea\(/); assert.ok(!/createSea\(/.test(files["live.js"]), "the page never builds the sea in one go")
+})
+
+test("a flight round the giant or the stair is planned after they have taken their place", async () => {
+  const THREE = await import("three"), {body, dwell} = await import("../public/sea/figure-place.js")
+  const water = {}, root = new THREE.Group(), handGroup = new THREE.Group(), SIZE = 14, home = dwell(THREE, water, {inside: body(THREE, {handGroup, root, SIZE}), root, SIZE}), from = new THREE.Vector3(20, 0, 230)
+  assert.ok(typeof home.settle === "function", "whoever plans a flight can ask the giant to take its place")
+  home.settle(from, 0, .2); assert.ok(home.settled); const face = root.localToWorld(new THREE.Vector3(0, -.1, 0)), empty = home.middle.clone().add(new THREE.Vector3(0, 90, 0))
+  assert.ok(water.clear(face.x, face.y, face.z) < 0, "its head is solid where it will be seen"); assert.ok(water.clear(empty.x, empty.y, empty.z) > 20)
+  const director = readFileSync(new URL("../public/sea/director.js", import.meta.url), "utf8"), plan = director.slice(director.indexOf("function rehearse("), director.indexOf("function staged("))
+  const measured = plan.indexOf("clear(") < 0 ? -1 : plan.indexOf("let way = 9"); assert.ok(plan.indexOf("settle?.(") > 0 && plan.indexOf("settle?.(") < measured, "the giant first, then the measuring"); assert.ok(plan.indexOf("standAt?.(") > 0 && plan.indexOf("standAt?.(") < measured, "the stair first, then the measuring")
 })

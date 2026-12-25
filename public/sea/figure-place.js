@@ -45,6 +45,7 @@ export function dwell(THREE, water, {inside, root, SIZE}) {
         const far = clamp((d - 45) / 25, 0, 1), rate = clamp(off(aim, facing) * .05, -.022, .022) * far; pace += (rate - pace) * .004; facing += pace / 60; turn(facing, root.quaternion) }
       stand(t); inside.pose(rise); root.updateMatrixWorld(); back.copy(root.matrixWorld).invert()
     },
+    settle(P, t, rise) { for (let i = 0; i < 10 && !(i && trial > 8); i++) api.step(P, t, rise) }, // all of its choosing at once, for whoever must plan a flight round it
     dispose(rise = .3) { if (water.clear === clear) water.clear = around; if (water.places === places) water.places = others },
   }
   const here = {id: "", x: 0, y: 0, z: 0, radius: RADIUS, kind: "wonder", seed: 0, focus: 1}

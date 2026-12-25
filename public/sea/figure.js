@@ -113,7 +113,9 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
   const inside = body(THREE, {handGroup, root, SIZE}), home = dwell(THREE, water, {inside, root, SIZE})
   // Three ways to come upon it, for whoever holds the lens. Each is a curve in its own space: eye(k, out) and look(k, out) in metres of the world, k from 0 to 1.
   const way = (id, seconds, eye, look) => { const at = ([a, b, c]) => (k, out) => { const j = 1 - k; return out.set(...a.map((q, i) => j * j * q + 2 * j * k * b[i] + k * k * c[i])).applyMatrix4(root.matrixWorld) }; return {id, seconds, eye: at(eye), look: at(look)} }
-  water.figure = {middle: home.middle, radius: 3.45 * SIZE, get ready() { return own.uFade.value > .9 }, ways: [
+  // What tells anybody that this is somebody: the face and the open hand. at = where, to = the way it faces, in the world.
+  const marks = () => { root.updateMatrixWorld(true); return [[headGroup, 0, -.35, .62], [handGroup, -.05, .3, .1]].map(([g, x, y, z]) => ({at: g.localToWorld(new THREE.Vector3(x, y, z)), to: new THREE.Vector3(0, 0, 1).transformDirection(g.matrixWorld)})) }
+  water.figure = {middle: home.middle, marks, settle(at) { pose(0); home.settle(at, 0, state.open); pose(0) }, radius: 3.45 * SIZE, get ready() { return own.uFade.value > .9 }, ways: [
     way("coast", 24, [[4.1, -3.7, 1.35], [3.0, -2.9, 1.0], [1.75, -2.35, 1.15]], [[1.5, -1.7, .4], [1.0, -1.3, .45], [.1, -.35, .5]]), // low along the open hand, until what lies behind it is a cheek
     way("cliff", 22, [[1.05, -2.35, .85], [.85, -1.5, 1.05], [.75, -.35, 1.45]], [[.05, -.7, .45], [.08, -.3, .6], [.12, .15, .5]]), // from under the chin, up over the mouth, to the closed eyes
     way("out", 20, [[-.75, -2.7, -1.0], [-1.45, -2.4, -.45], [-1.0, -2.8, 1.35]], [[-1.55, -1.95, -.95], [-.8, -1.2, .4], [.1, -.4, .5]])]} // from the night inside, past the small world, up through the rent, to the face
@@ -127,7 +129,7 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
     own.uRootI.value.copy(root.matrixWorld).invert(); own.uTo.value.setFromMatrix4(m4.extractRotation(root.matrixWorld))
     own.uOpen1.value = state.open; own.uBreath.value = state.breath
   }
-  const opensHere = t => t < .4 && water.stage?.id === home.id
+  const opensHere = t => t < .4 && (water.stage?.id === home.id || water.opens === home.id) // also where the song turns to it only after some seconds: it is there from the first, behind us
   let primed = false
   return {
     object: root,

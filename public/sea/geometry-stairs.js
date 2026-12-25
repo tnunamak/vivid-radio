@@ -54,7 +54,7 @@ function* carve(f, lo, hi, h) { // a closed smooth mesh from a distance rule, lo
 }
 
 
-export function createStairs({THREE, water, quality, random}) {
+export function createStairs({THREE, water, quality, random, camera: lensNow}) {
   const phone = quality.detail < 1, object = new THREE.Group(), own = {uEye: {value: new THREE.Vector3()}, uTrue: {value: new THREE.Vector2()}, uAsk: {value: new THREE.Matrix4()}, uWake: {value: .5}, uPulse: {value: 0}, uClimb: {value: 0}, uGrain: {value: grain(THREE, random)}, uBroke: {value: Array.from({length: COUNT / GROUP}, (_, i) => (i % 2 ? 1 : -1) * (.05 + .10 * random()))}}
   const uniforms = {...water.uniforms, ...own}
   const BEND = /* glsl */`uniform vec3 uEye; uniform vec2 uTrue; uniform float uBroke[${COUNT / GROUP}]; uniform mat4 uAsk; uniform float uWake,uPulse,uClimb;
@@ -106,8 +106,10 @@ void main(){
     L=hit>.5?got*1.5*(L*.0+dot(L,vec3(.33))*.9*(1.-far)+vec3(1.3,.42,.30)*far*(.25+.7*uWake)):deep; }
   gl_FragColor=vec4(seaFog(carry(L,p),mix(cameraPosition,p,.55)),1.);
 }`})
-  let body = null, farBody = null, work = null
-  function* make() { const all = []; for (const [h, nz] of phone ? [[.21, 6], [.32, 3]] : [[.14, 10], [.25, 4]]) all.push(solidLength(yield* carve(length, [-L / 2 - 1.4, -6.4, -3.1], [L / 2 + 1.4, 4.6, 3.1], h), nz)); return all }
+  // The stair stands whole from the first step, carved coarsely, so its shaders are built with all the others and it never arrives in
+  // the middle of a picture. The fine carving of the near lengths takes some 340 steps and is put on when no near length is in sight.
+  const COARSE = phone ? [.32, 3] : [.25, 4], FULL = phone ? [.21, 6] : [.14, 10], carved = h => carve(length, [-L / 2 - 1.4, -6.4, -3.1], [L / 2 + 1.4, 4.6, 3.1], h), toEnd = job => { let r; do r = job.next(); while (!r.done); return r.value }
+  let body = null, farBody = null, work = null, fine = null, done = false, ticks = 0, drawn = -99
   const solidLength = ({P, N, A, I}, nz) => { const K = []; for (let i = 0; i < P.length; i += 3) { const c = L / 2 + .1 + tear(P[i + 1], P[i + 2]), b = -L / 2 - .1 + tear(P[i + 1], P[i + 2]); K.push(A[i / 3], P[i] > c - .05 || P[i] < b + .05 ? 2 : 0) }
     const put = (x, y, z, a, b, c, ao) => { P.push(x, y, z); const l = hypot(a, b, c); N.push(a / l, b / l, c / l); K.push(ao, 1) } // the steps: thin crescents like shelves of shell
     for (let i = 0; i < STEPS; i++) for (let face = 0; face < 2; face++) { const s = P.length / 3; for (let j = 0; j <= nz; j++) { const c = j / nz * 2 - 1, z = c * 1.72, x = -L / 2 + i * TREAD - .20 * (1 - c * c), dish = .13 * c * c; if (face) { put(x, dish + RISE, z, -RISE, TREAD, -.15 * c, 1); put(x + TREAD + .03, dish, z, -RISE, TREAD, -.15 * c, .15) } else { put(x + .05, dish - .06, z, -1, 0, -.23 * c, .1); put(x, dish + RISE, z, -1, .1, -.23 * c, .9) } }
@@ -116,10 +118,13 @@ void main(){
     const mesh = new THREE.Mesh(g, stone); mesh.frustumCulled = false; return mesh }
   // only the lengths the lens can see, and only the near ones in full
   const FINE = 26, ball = new THREE.Sphere(new THREE.Vector3(), 12)
-  const choose = (lens, frustum) => { if (!body) return; let near = 0, far = 0
-    for (let t = 0; t < COUNT; t++) { const e = (t * 4 + 2) * 5, K = slide((t + .5) / COUNT); ball.center.set(spot[e], spot[e + 1], spot[e + 2]).applyMatrix4(ask).sub(eye).multiplyScalar(K).add(eye); ball.radius = 11 * max(1, K); if (!frustum.intersectsSphere(ball)) continue
+  const refine = () => { body.geometry.dispose(); body.geometry = fine; fine = null }
+  const choose = (lens, frustum) => { if (fine && ticks - drawn > 30) refine(); drawn = ticks; let near = 0, far = 0; const aside = []
+    for (let t = 0; t < COUNT; t++) { const e = (t * 4 + 2) * 5, K = slide((t + .5) / COUNT); ball.center.set(spot[e], spot[e + 1], spot[e + 2]).applyMatrix4(ask).sub(eye).multiplyScalar(K).add(eye); ball.radius = 11 * max(1, K); if (!frustum.intersectsSphere(ball)) { if (water.throwsInto?.(ball.center, ball.radius)) aside.push(t); continue }
       const full = ball.center.distanceTo(lens.position) < FINE, i = full ? near++ : far++; (full ? body : farBody).geometry.attributes.turn.array[i] = t; const f = (full ? flower : farFlower).attributes.turn.array; for (let k = 0; k < HEADS; k++) f[i * HEADS + k] = t * HEADS + k }
-    for (const [m, f, n] of [[body, flowers, near], [farBody, farFlowers, far]]) { m.visible = f.visible = n > 0; m.geometry.instanceCount = n; f.geometry.instanceCount = n * HEADS; m.geometry.attributes.turn.needsUpdate = f.geometry.attributes.turn.needsUpdate = true } }
+    aside.forEach((t, j) => { const i = far + j; farBody.geometry.attributes.turn.array[i] = t; for (let k = 0; k < HEADS; k++) farFlower.attributes.turn.array[i * HEADS + k] = t * HEADS + k }) // only their shadows are in the picture
+    farBody.userData.casting = far + aside.length; farFlowers.userData.casting = (far + aside.length) * HEADS
+    for (const [m, f, n] of [[body, flowers, near], [farBody, farFlowers, far]]) { m.visible = f.visible = n > 0; m.geometry.instanceCount = n; f.geometry.instanceCount = n * HEADS; m.geometry.attributes.turn.needsUpdate = f.geometry.attributes.turn.needsUpdate = true } if (fine && !near) refine() }
   // Flowering seed heads: rings of petals round a glowing heart, on stalks from the lip. They open as the world wakes.
   const HEADS = 5, PETALS = 17, flower = new THREE.InstancedBufferGeometry(), turns = n => new THREE.InstancedBufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage)
   const weave = (flower, na, nt) => { const F = [], FI = []
@@ -147,19 +152,22 @@ void main(){ float g=turn,t=floor(g/${HEADS}.),k=mod(g,${HEADS}.),slope; vec3 T;
   vec4 v=viewMatrix*vec4(p,1.); v.xyz*=1.-.5/max(length(v.xyz),1.); v.xy+=s*(.95+.35*uPulse); gl_Position=projectionMatrix*v; }`,
     fragmentShader: water.glsl + /* glsl */`uniform float uWake,uPulse; varying vec2 s; varying vec3 p; void main(){ float r=length(s),c=smoothstep(.17,.10,r*(1.+.25*s.y)),h=pow(max(1.-r,0.),3.); gl_FragColor=seaGlow(seaFade((vec3(5.,3.2,1.5)*c+vec3(1.5,.48,.12)*h)*(.35+.75*uWake+.4*uPulse),p)*exp(uAbsorb*min(distance(p,cameraPosition),70.)*.6)); }`})
   const lamps = new THREE.Mesh(spark, lamp); lamps.frustumCulled = false; lamps.renderOrder = 5
+  { const rough = toEnd(carved(COARSE[0])), copy = {P: [...rough.P], N: [...rough.N], A: rough.A, I: [...rough.I]}; farBody = solidLength(rough, COARSE[1]); body = solidLength(copy, COARSE[1]); object.add(body, farBody, flowers, farFlowers, lamps) }
 
   const centre = new THREE.Vector3(), spin = new THREE.Quaternion(), ask = own.uAsk.value, inverse = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3(), eye = own.uEye.value, from = new THREE.Vector3()
   let climb = 0, wanted = 0, count = 0, free = 0, out = false
   const SPOTS = COUNT * 4, spot = Float32Array.from({length: SPOTS * 5}), o = [0, 0, 0, 0, 0, 0]; for (let i = 0; i < SPOTS; i++) { path((i + .5) / SPOTS, o); spot.set(o.slice(0, 5), i * 5) }
   const slide = u => { const turn = min(COUNT - 1, floor(u * COUNT)), g = floor(turn / GROUP), k = (g + .5) * GROUP / COUNT; return 1 - own.uTrue.value.x * (k + (u - k) * .6 - .5) + own.uTrue.value.y * own.uBroke.value[g] }
   return {
-    object, own, size: 25, centre, get ready() { return !!body },
-    build() { // spread over many steps; run it to the end when it must be there now
-      if (body) return true; work ??= make(); const r = work.next(); if (!r.done) return false;
-      [body, farBody] = r.value; object.add(body, farBody, flowers, farFlowers, lamps); return true },
+    object, own, size: 25, centre, get ready() { return done },
+    build() { // the fine carving: a slice each step, or all of it at once when the song opens beside the stair
+      if (done) return true; const opens = !work && centre.distanceTo(lensNow.position) < 60; work ??= carved(FULL[0]); const r = opens ? {done: true, value: toEnd(work)} : work.next(); if (!r.done) return false
+      fine = solidLength(r.value, FULL[1]).geometry; return done = true },
     place(x, y, z, q) { centre.set(x, y, z); spin.copy(q) },
+    // Its shape depends on where one stands. Whoever plans a flight round it says so first: from then on clear() measures the stair that will be seen from there.
+    stand(at) { ask.compose(centre, spin, one); inverse.copy(ask).invert(); eye.copy(at) },
     // camera = where the picture is taken. Near, the eye point stops following and the secret comes out.
-    step({camera, dt, beat, life, pulse}) {
+    step({camera, dt, beat, life, pulse}) { ticks++
       ask.compose(centre, spin, one); inverse.copy(ask).invert(); const far = v.subVectors(camera, centre).length()
       out = far < (out ? 60 : 44); if (!out && free === 0) eye.copy(camera); free = out ? min(1, free + dt / 9) : max(0, free - dt / 12)
       const k = free * free * (3 - 2 * free); own.uTrue.value.set(k * .62, k); own.uWake.value = life; own.uPulse.value = pulse
@@ -169,6 +177,6 @@ void main(){ float g=turn,t=floor(g/${HEADS}.),k=mod(g,${HEADS}.),slope; vec3 T;
       let best = sqrt(da) - 5.5; if (best > 1.5) return best; best = 99
       for (const i of [a, b]) { if (i < 0) continue; const e = i * 5, K = slide((i + .5) / SPOTS), X = from.x + (v.x - from.x) / K - spot[e], Y = from.y + (v.y - from.y) / K - spot[e + 1], Z = from.z + (v.z - from.z) / K - spot[e + 2], c = spot[e + 3], s = spot[e + 4], along = X * c + Z * s, x0 = ((i % 4) + .5) / 4 * L - L / 2; best = min(best, max(length(max(-L / 2, min(L / 2, x0 + along)), Y, -X * s + Z * c), abs(along) - 4) * K) }
       return best * .8 },
-    dispose() { body?.geometry.dispose(); farBody?.geometry.dispose(); farFlower.dispose(); stone.dispose(); flower.dispose(); petal.dispose(); spark.dispose(); lamp.dispose(); own.uGrain.value.dispose() },
+    dispose() { fine?.dispose(); body.geometry.dispose(); farBody.geometry.dispose(); farFlower.dispose(); stone.dispose(); flower.dispose(); petal.dispose(); spark.dispose(); lamp.dispose(); own.uGrain.value.dispose() },
   }
 }

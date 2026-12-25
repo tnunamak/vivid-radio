@@ -70,6 +70,7 @@ vec3 current(vec3 p){ // one slow current for everything that lives here
 }
 uniform highp sampler2D uSlots;                      // one column a world. Rows: middle and presence | turn | radius, fold, side of a meeting (1, 2 or 0), family it catches there | where its growth began, how far that has spread | first shoots, how many plants stay, shyness of the lead's colour, share of the haze
 vec4 row(int r,int slot){return texelFetch(uSlots,ivec2(slot,r),0);}
+float risen(float here){return here>0.?here*here*(3.-2.*here):1.;} // a world that has just been made swells into its place
 // The song grows the worlds. A front leaves one place on a world and runs round it. x: how long ago it passed here. y: how open that leaves things, with a small overshoot.
 vec2 grown(vec3 local,vec4 g,float late){ float arc=acos(clamp(dot(local,g.xyz)/max(length(local),.01),-1.,1.))*.3183,x=(g.w-arc)/.36-late; return vec2(x,x<=0.?0.:1.-exp(-2.3*x)*(cos(2.9*x)+.3*sin(2.9*x))); }
 float depth(float near,vec3 form,vec3 p){return near*mix(1.,near<.5?2.0:1.25,smoothstep(-.35,.85,dot(form,normalize(p-cameraPosition))));} // its own far side sinks into the haze
@@ -114,7 +115,7 @@ attribute vec4 info; uniform float uSlot; varying vec3 vP,vN,vL,vM; varying vec4
 void main(){
   int slot=int(uSlot); vec4 shape=row(2,slot),fold=foldTurn(position,shape); vTurn=join(row(1,slot),fold);
   vec2 sprung=grown(position,row(3,slot),.35*sin(position.x*1.1+2.*sin(position.y*.7))*sin(position.z*.9)); float opened=min(sprung.y,1.);
-  vL=position; vM=normal; vP=row(0,slot).xyz+spin(position,vTurn); vN=spin(normal,vTurn); { float x=(sprung.x-.15)*(1.+shape.x*.03); vP+=vN*min(shape.x*.035,1.1)*exp(-x*x*3.)*smoothstep(0.,.08,row(3,slot).w)*step(shape.y,.5); } // a swell runs through the ground, and things come up behind it
+  vL=position; vM=normal; vP=row(0,slot).xyz+spin(position*risen(row(0,slot).w),vTurn); vN=spin(normal,vTurn); { float x=(sprung.x-.15)*(1.+shape.x*.03); vP+=vN*min(shape.x*.035,1.1)*exp(-x*x*3.)*smoothstep(0.,.08,row(3,slot).w)*step(shape.y,.5); } // a swell runs through the ground, and things come up behind it
   vInfo=info; vNear=row(4,slot).w; vForm=(vP-row(0,slot).xyz); vForm/=max(length(vForm),shape.x*.55); vNear=depth(vNear,vForm*min(1.,length(position)/shape.x*1.2),vP);
   vWoken=vec4(gardenWake(vP,.4)*mix(.45,1.,opened),caught(vP,shape),opened,sprung.x);
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
@@ -196,7 +197,7 @@ varying vec3 vP,vN,vRest,vRestN,vBody,vTip,vLamp; varying vec4 vK; varying vec3 
 varying float vSun,vNear; varying vec2 vPage; varying vec3 vForm;
 void main(){
   int slot=int(iMeta.w); vec4 at=row(0,slot),shape=row(2,slot),fold=foldTurn(iPos.xyz,shape),turn=join(row(1,slot),join(fold,iTurn));
-  vec3 root=at.xyz+spin(spin(iPos.xyz,fold),row(1,slot)); vSun=fract(iMeta.w)*1.02;
+  vec3 root=at.xyz+spin(spin(iPos.xyz*risen(at.w),fold),row(1,slot)); vSun=fract(iMeta.w)*1.02;
   vNear=at.w>0.?row(4,slot).w:1.; vForm=root-at.xyz; vForm=vForm/max(length(vForm),shape.x*.55); vNear=depth(vNear,vForm,root);
   bool guest=iMeta.x>9.; float met=caught(root,shape);
   float t=k.x,late=fract(iMeta.z),storey=floor(iMeta.z),away=distance(root,cameraPosition);
@@ -275,12 +276,15 @@ void main(){
   const wear = (w, solid) => { // the solid takes its place in the world's slot
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(solid.position, 3)); g.setAttribute("normal", new THREE.BufferAttribute(solid.normal, 3)); g.setAttribute("info", new THREE.BufferAttribute(solid.info, 4)); g.setIndex(new THREE.BufferAttribute(solid.index, 1))
     if (w.mesh) { w.coarse = w.mesh.geometry; w.fine = g; return } // both stay: draw() takes the fine one only near by
-    const v = c => ({value: new THREE.Vector3(...c)}), [a, b, c] = w.families.map(i => FAMILIES[i]), [ka, kb] = w.form.mats
+    const [a, b, c] = w.families.map(i => FAMILIES[i]), [ka, kb] = w.form.mats
     if (spare.length) { const mesh = w.mesh = spare.pop(), u = mesh.material.uniforms; mesh.geometry = g; u.uSlot.value = w.slot; u.uKindA.value = ka; u.uKindB.value = kb; u.uWindows.value = w.form.windows ?? 0; u.uCore.value = w.form.core ?? 0; u.uR.value = w.R; u.uSeed.value = w.seed % 97; u.uGround.value = w.growth.ground
       for (const [f, n] of [[a, "A"], [b, "B"], [c, "C"]]) { u["uBody" + n].value.set(...f.body); u["uTip" + n].value.set(...f.tip); u["uLamp" + n]?.value.set(...f.light) } object.add(mesh); return }
-    w.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({side: THREE.DoubleSide, vertexShader: rockVertex, fragmentShader: rockFragment, uniforms: {...shared, uSlot: {value: w.slot}, uKindA: {value: ka}, uKindB: {value: kb}, uWindows: {value: w.form.windows ?? 0}, uCore: {value: w.form.core ?? 0}, uR: {value: w.R}, uSeed: {value: w.seed % 97}, uGround: {value: w.growth.ground},
+    w.mesh = rock(g, w.slot, [a, b, c], ka, kb, w.form, w.R, w.seed, w.growth.ground)
+  }
+  function rock(g, slot, [a, b, c], ka, kb, form, R, seed, ground) {
+    const v = c => ({value: new THREE.Vector3(...c)}), mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({side: THREE.DoubleSide, vertexShader: rockVertex, fragmentShader: rockFragment, uniforms: {...shared, uSlot: {value: slot}, uKindA: {value: ka}, uKindB: {value: kb}, uWindows: {value: form.windows ?? 0}, uCore: {value: form.core ?? 0}, uR: {value: R}, uSeed: {value: seed % 97}, uGround: {value: ground},
       uBodyA: v(a.body), uTipA: v(a.tip), uLampA: v(a.light), uBodyB: v(b.body), uTipB: v(b.tip), uBodyC: v(c.body), uTipC: v(c.tip), uLampC: v(c.light)}}))
-    w.mesh.frustumCulled = false; w.mesh.renderOrder = 5; object.add(w.mesh)
+    mesh.frustumCulled = false; mesh.renderOrder = 5; object.add(mesh); return mesh
   }
   // Sowing: the large ones of the chief kind first, then its smaller ones, then the lesser kind in what is left. All of it gathers in
   // broad places with bare ground between. guests = another world's plants, near one point.
@@ -334,6 +338,7 @@ void main(){
     yield; w.guests = yield* sow(w, solid, {from: other, ...spot, reach: Math.min(14, w.R * .9 + 3)}); w.solid = null }
 
   // ---- which worlds are up. known = every world near the camera, refreshed as it travels.
+  { const first = rock(nothing, 0, [FAMILIES[0], FAMILIES[0], FAMILIES[0]], 0, 0, {}, 1, 0, 0); first.visible = false; spare.push(first) } // the first world to come wears this one: its shaders are there from the start
   let known = [], heldAt = new THREE.Vector3(1e9, 0, 0), job = null, jobFor = null, now = 0
   const AWAY = w => w.vast ? 112 : 72, away = (w, p) => Math.hypot(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z) - w.R
   const look = p => { heldAt.copy(p); known.length = 0; atlas.each(p.x, p.y, p.z, 172, w => { if (Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z) - w.R < AWAY(w) + 12) { colour(w); atlas.pose(w, now); known.push(w) } }) }
@@ -427,7 +432,7 @@ void main(){
     meeting()
     for (const w of slots) if (w) { atlas.pose(w, frame.t)
       const reached = wave.w < 0 ? 0 : fade * ss(0, 12, wave.w - Math.hypot(w.at[0] - wave.x, w.at[1] - wave.y, w.at[2] - wave.z)), want = Math.max(ss(.08, .62, frame.life), reached); w.open += (want - w.open) * Math.min(1, dt * .8)
-      if (w.mesh) w.shown = Math.min(1, w.shown + dt * .5)
+      if (w.mesh) w.shown = Math.min(1, w.shown + dt * .4)
       put(0, w.slot, w.at[0], w.at[1], w.at[2], w.shown); put(1, w.slot, ...w.turn); put(2, w.slot, w.R, w.form.fold ? (1 - w.open * mix(.35, 1, Math.min(1, w.front))) * .95 : 0, w.side ?? 0, w.catches ?? 0); put(3, w.slot, ...(w.pole ?? [0, 1, 0]), w.front); put(4, w.slot, w.sprout, w.keep, w.shy, w.haze); tint(w); if (w.mesh) w.mesh.visible = w.shown > 0 }
     slotSheet.needsUpdate = true }
 
@@ -435,7 +440,7 @@ void main(){
   const cull = () => { // nothing behind the lens, and the fine form only close by. What is near the lens stays, for the shadow it throws into the picture
     const p = camera.position; camera.getWorldDirection(eye); const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .05
     for (const w of slots) { if (!w?.mesh) continue; here.set(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z); const D = here.length(), B = w.bound + 1.5
-      w.mesh.visible = w.shown > 0 && (D < B + 6 || Math.acos(Math.max(-1, Math.min(1, here.dot(eye) / D))) < half + Math.asin(Math.min(1, B / D)))
+      w.mesh.visible = w.shown > 0 && (D < B + 6 || Math.acos(Math.max(-1, Math.min(1, here.dot(eye) / D))) < half + Math.asin(Math.min(1, B / D))); w.mesh.userData.casting = !w.mesh.visible && w.shown > 0 && !!water.throwsInto?.(here.add(p), B)
       if (w.fine) { const d = D - w.R, near = w.vast ? 36 : 16; if (d < near) w.mesh.geometry = w.fine; else if (d > near + 4 || w.mesh.geometry !== w.fine) w.mesh.geometry = w.coarse } } }
   let turn = 0, first = true, prepared = false
   const fill = (within = 50) => { const p = camera.position; if (p.distanceTo(heldAt) > 6) look(p); if (job) { while (!job.next().done); job = null } while (next(p) < within) while (!job.next().done); job = null; for (const w of slots) if (w && !w.mesh) drop(w) }

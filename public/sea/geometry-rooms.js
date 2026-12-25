@@ -185,7 +185,7 @@ void main(){
     turnBy(d) { part += d; while (part >= 1) { part -= 1; plane(step4, axis, along * PI / 2); rest.premultiply(step4); axis = (axis + 1) % 3 }
       const s = part * part * (3 - 2 * part); plane(step4, axis, along * mix(part, s, .7) * PI / 2); turn.multiplyMatrices(step4, rest)
       for (let i = 0; i < 8; i++) { const w = turn.elements[(i >> 1) * 4 + 3] * (i & 1 ? -1 : 1); own.uGlow.value[i] = .22 + .78 * ss(.92, -.1, w) } },
-    far(yes) { body.visible = !yes; farBody.visible = yes },
+    far(yes, seen = true) { body.visible = seen && !yes; farBody.visible = seen && yes; body.userData.casting = false; farBody.userData.casting = !seen },
     // metres from a point in space to the nearest wall
     clear(x, y, z) {
       p3.set(x, y, z).applyMatrix4(inverse); const l = p3.lengthSq(); if (l > 9) return (sqrt(l) - 1.44) * SIZE

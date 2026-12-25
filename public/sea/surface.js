@@ -33,8 +33,12 @@ export function createFar(water, seed, quality, renderer, patient = false) {
   // from where the camera looks; after a jump in time the missing tiles come at once.
   const mat = new THREE.ShaderMaterial({depthTest: false, depthWrite: false, defines: {STEPS: 260}, uniforms: {uGrain: own.uGrain, uFarSeed: own.uFarSeed, uSun: {value: new THREE.Vector3()}, uFace: {value: 0}, uKind: {value: 0}, uRays: {value: 1}, uSize: {value: size}},
     vertexShader: "varying vec2 v; void main(){v=position.xy; gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: GRAIN + carveGLSL})
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), eye = new THREE.Camera(); quad.frustumCulled = false; renderer.compile(quad, eye)
-  const tile = phone ? 64 : 128, row = size / tile, all = 6 * row * row, coarse = 6 + all, total = coarse + all, fineRays = 2
+  // Every medium has a small rough picture of its forms in the first second, long before its fine one: whichever comes, and whenever, it never comes empty.
+  const LOW = phone ? 192 : 320, low = new THREE.WebGLCubeRenderTarget(LOW, {depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter})
+  const copy = new THREE.ShaderMaterial({depthTest: false, depthWrite: false, uniforms: {uLow: {value: low.texture}, uFace: mat.uniforms.uFace}, vertexShader: mat.vertexShader,
+    fragmentShader: "varying vec2 v; uniform samplerCube uLow; uniform int uFace;\n" + FACE + "void main(){gl_FragColor=textureCube(uLow,faceRay(v));}"})
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), eye = new THREE.Camera(); quad.frustumCulled = false; quad.material = copy; renderer.compile(quad, eye); quad.material = mat; renderer.compile(quad, eye)
+  const tile = phone ? 64 : 128, row = size / tile, all = 6 * row * row, ROUGH = 12, coarse = ROUGH + all, total = coarse + all, fineRays = 2
   const THEN = phone ? 6 : 4, FINE = phone ? 1 : 1 // jobs in each sixtieth of a second
   const done = [0, 0, 0, 0], born = [-1, -1, -1, -1], ready = own.uFarReady.value; let order = null, first = -1, steps = 0
   const facing = (face, x, y) => [[1, -y, -x], [-1, -y, x], [x, 1, y], [x, -1, -y], [x, -y, 1], [-x, -y, -1]][face]
@@ -45,23 +49,44 @@ export function createFar(water, seed, quality, renderer, patient = false) {
   const job = kind => {
     const n = done[kind]++, u = mat.uniforms; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
     if (n < 6) { u.uFace.value = n; u.uRays.value = 0; u.uSize.value = guides[kind].width; renderer.setRenderTarget(guides[kind], n) }
+    else if (n < ROUGH) { u.uFace.value = n - 6; u.uRays.value = 1; u.uSize.value = LOW; renderer.setRenderTarget(low, n - 6)
+      if (n === ROUGH - 1) { renderer.render(quad, eye); quad.material = copy; const cube = cubes[kind]; cube.scissorTest = false
+        for (let f = 0; f < 6; f++) { u.uFace.value = f; cube.texture.generateMipmaps = f === 5; renderer.setRenderTarget(cube, f); renderer.render(quad, eye) }
+        quad.material = mat; return } }
     else {
-      const i = order[(n - 6) % all], at = i % (row * row), cube = cubes[kind], face = Math.floor(i / (row * row)); cube.scissorTest = true; cube.scissor.set(at % row * tile, Math.floor(at / row) * tile, tile, tile)
+      const i = order[(n - ROUGH) % all], at = i % (row * row), cube = cubes[kind], face = Math.floor(i / (row * row)); cube.scissorTest = true; cube.scissor.set(at % row * tile, Math.floor(at / row) * tile, tile, tile)
       u.uFace.value = face; u.uRays.value = n < coarse ? 1 : fineRays; u.uSize.value = size; renderer.setRenderTarget(cube, face)
       cube.texture.generateMipmaps = done[kind] === coarse || done[kind] === total // the smaller copies are made once a pass
     }
     renderer.render(quad, eye)
   }
   const quick = kind => phone || kind === 3 // the violet height is the deepest and the slowest to carve: one ray a point first, on every card
-  const jobs = (kind, count, end, now) => { while (count-- > 0 && done[kind] < end) { if (first < 0 && !quick(kind) && done[kind] === 6) done[kind] = coarse; job(kind) } if (born[kind] < 0 && done[kind] >= coarse) born[kind] = now }
-  const carve = (now, rough_ = THEN, fine = FINE) => { // one sixtieth of a second's work
+  // Handed over in small parcels: one parcel that takes a small card more than two seconds makes the system reset the card.
+  const jobs = (kind, count, end, now) => { while (count-- > 0 && done[kind] < end) { if (first < 0 && done[kind] === 6) done[kind] = quick(kind) ? ROUGH : coarse; job(kind); if (count % 8 === 0) renderer.getContext().flush() } if (born[kind] < 0 && done[kind] >= (first < 0 ? coarse : ROUGH)) born[kind] = now }
+  const carve = now => { // one sixtieth of a second's work
     const a = water.uniforms.uShare.value[0].toArray(), b = water.uniforms.uShare.value[1].toArray(), on = water.uniforms.uPlaneOn.value, share = a.map((x, i) => Math.max(x, b[i] * on))
     const next = end => { let k = -1; for (let i = 0; i < 4; i++) if (done[i] < end && (k < 0 || share[i] > share[k])) k = i; return k }
     if (first < 0) { plan(); share.forEach((x, i) => { if (x > .03) jobs(i, total, quick(i) ? coarse : total, now) }); first = 1; return }
     // A medium that is on its way must have its forms before it is here, or it comes as an empty gradient: all are carved roughly
     // first, whichever has most of the picture before the others, and only then finely.
-    const rough = next(coarse); if (rough >= 0) jobs(rough, rough_, coarse, now); else jobs(next(total), fine, total, now)
+    const bare = next(ROUGH); if (bare >= 0) return jobs(bare, 1, ROUGH, now)
+    const rough = next(coarse); if (rough >= 0) jobs(rough, THEN, coarse, now); else jobs(next(total), FINE, total, now)
   }
+  // A patient phone carves only where somebody looks, so what is seen gets fine sooner and the work ends. Order: the forms in view,
+  // then their fine pass, then the view of the media that are not here yet, then what lies behind. A turn of the head starts it again.
+  const state = cubes.map(() => new Uint8Array(all)), copied = [-9, -9, -9, -9], stale = [0, 0, 0, 0], toward = new THREE.Vector3(), ways = Float32Array.from({length: all * 3}), list = [] // 0 only the small rough picture, 1 carved, 2 fine
+  for (let i = 0; i < all; i++) { const n = i % (row * row), v = facing(Math.floor(i / (row * row)), (n % row + .5) / row * 2 - 1, (Math.floor(n / row) + .5) / row * 2 - 1), l = Math.hypot(...v); for (let k = 0; k < 3; k++) ways[i * 3 + k] = v[k] / l }
+  const shares = () => { const a = water.uniforms.uShare.value[0].toArray(), b = water.uniforms.uShare.value[1].toArray(), on = water.uniforms.uPlaneOn.value; return a.map((x, i) => Math.max(x, b[i] * on)) }
+  const piece = (kind, i, fine, last) => { const u = mat.uniforms, at = i % (row * row), face = Math.floor(i / (row * row)), cube = cubes[kind]; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
+    u.uFace.value = face; u.uRays.value = fine ? fineRays : 1; u.uSize.value = size; cube.scissorTest = true; cube.scissor.set(at % row * tile, Math.floor(at / row) * tile, tile, tile); cube.texture.generateMipmaps = last; stale[kind] = +!last; renderer.setRenderTarget(cube, face); renderer.render(quad, eye); state[kind][i] = fine ? 2 : 1 }
+  const work = (kind, level, edge, count, now) => { // up to so many tiles of this medium, nearest the middle of the view first
+    list.length = 0; const s = state[kind]; for (let i = 0; i < all; i++) if (s[i] < level) { const near = ways[i * 3] * toward.x + ways[i * 3 + 1] * toward.y + ways[i * 3 + 2] * toward.z; if (near > edge) list.push([near, i]) }
+    if (!list.length) return 0; list.sort((a, b) => b[0] - a[0]); const n = Math.min(count, list.length); for (let k = 0; k < n; k++) { const last = n === list.length && k === n - 1 && now - copied[kind] > 1; if (last) copied[kind] = now; piece(kind, list[k][1], level === 2, last) } return n } // the smaller copies cost more than a tile: once a second at most
+  const view = camera => { camera.getWorldDirection(toward); return Math.cos(Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .25) }
+  const tend = (now, camera) => { const edge = view(camera), share = shares(), kinds = [0, 1, 2, 3].sort((a, b) => share[b] - share[a]), here = kinds.filter(k => share[k] > .02)
+    const bare = kinds.find(k => done[k] < ROUGH); if (bare !== undefined) return jobs(bare, 1, ROUGH, now)
+    for (const [some, level, from, count] of [[here, 1, edge, 6], [here, 2, edge, 1], [kinds, 1, edge, 3], [here, 1, -2, 3]]) for (const k of some) if (work(k, level, from, count, now)) return
+    const old = here.find(k => stale[k] && now - copied[k] > 1); if (old !== undefined) { copied[old] = now; const i = state[old].indexOf(2); piece(old, Math.max(0, i), true, true) } }
   // What the song asks of the far: x the long climb to a release and the slow settling after it, y the singing, z the low notes
   // now. All of it eased over seconds: something this large never throbs.
   const word = {}, over = (key, from, length) => { let sum = 0, all = 0; for (let i = 0; i < 24; i++) { const x = (i + .5) / 24, w = x * (1 - x) * (1 - x); sum += w * Math.max(0, water.pulse.at(from + x * length, word)[key]); all += w } return sum / all }
@@ -77,8 +102,11 @@ export function createFar(water, seed, quality, renderer, patient = false) {
   return {
     uniforms: {...water.uniforms, ...own}, glsl: `#define FAR_FINE ${phone ? 0 : 1}\n#define SOFT ${phone ? "3.5" : "4.5"}\n#define LAGS ${LAGS}\n#define GUIDE ${phone ? .026 : .013}\n` + GRAIN + farGLSL,
     // The first carving of draw(), the same jobs in the same order, handed out a few at a time.
-    *open() {
+    *open(camera) {
       if (first >= 0) return
+      if (patient && phone) { plan(); first = 1; steps = 1; const edge = view(camera), share = shares()
+        for (let i = 0; i < 4; i++) if (share[i] > .03) for (let more = 1; more;) { const before = renderer.getRenderTarget(); if (done[i] < ROUGH) jobs(i, 3, ROUGH, 0); else more = work(i, 1, edge, 12, 0); born[i] = 0; renderer.setRenderTarget(before); yield }
+        return }
       const a = water.uniforms.uShare.value[0].toArray(), b = water.uniforms.uShare.value[1].toArray(), on = water.uniforms.uPlaneOn.value; plan()
       for (let i = 0; i < 4; i++) if (Math.max(a[i], b[i] * on) > .03) for (const end = quick(i) ? coarse : total; done[i] < end;) {
         const before = renderer.getRenderTarget(); jobs(i, 12, end, 0); renderer.setRenderTarget(before); yield
@@ -87,18 +115,19 @@ export function createFar(water, seed, quality, renderer, patient = false) {
     },
     // Before each picture, with the scene's own time.
     // For a patient sea on a small card, a fixed share of each picture: a slow device must not owe more work the slower it is.
-    draw(t) {
+    draw(t, camera) {
       const owed = Math.ceil(t * 60) + 1
-      if (steps < owed && done.some(n => n < total)) { const before = renderer.getRenderTarget(); if (patient && phone && first >= 0) { steps = owed; carve(t, 10, 1) } else while (steps < owed && done.some(n => n < total)) carve(steps++ / 60); renderer.setRenderTarget(before) }
+      if (patient && phone && first >= 0) { const before = renderer.getRenderTarget(); tend(t, camera); renderer.setRenderTarget(before) } else if (steps < owed && done.some(n => n < total)) { const before = renderer.getRenderTarget(); while (steps < owed && done.some(n => n < total)) carve(steps++ / 60); renderer.setRenderTarget(before) }
       listen(t); born.forEach((b, i) => ready.setComponent(i, b < 0 ? -1 : b < .02 ? t - b + (phone ? 1 : 1.5) : Math.min((t - b) * 4, t - b + 1.3))) // seconds of light
     },
-    dispose() { mat.dispose(); quad.geometry.dispose(); noise.dispose(); for (const c of [...cubes, ...guides]) c.dispose() },
+    dispose() { mat.dispose(); copy.dispose(); low.dispose(); quad.geometry.dispose(); noise.dispose(); for (const c of [...cubes, ...guides]) c.dispose() },
   }
 }
 const LAGS = 14
 // Where the light stands in each medium, as in light-keys.js. Fixed here: the scene's sun turns while the tiles are being carved.
 const SUNS = [[.58, .78, .22], [.12, .96, .24], [.82, .44, .36], [-.50, .72, .48]]
 
+const FACE = 'vec3 faceRay(vec2 v){return uFace==0?vec3(1.,-v.y,-v.x):uFace==1?vec3(-1.,-v.y,v.x):uFace==2?vec3(v.x,1.,v.y):uFace==3?vec3(v.x,-1.,-v.y):uFace==4?vec3(v.x,-v.y,1.):vec3(-v.x,-v.y,-1.);}\n'
 const GRAIN = /* glsl */`
 precision highp sampler3D;
 uniform sampler3D uGrain; uniform vec3 uFarSeed;
@@ -259,7 +288,7 @@ vec3 follow(vec3 v,vec3 go,float by){go*=by; return normalize(v-go*(.22/(.22+len
 // The far is lit by the medium its view ray ends up in, so the painting changes hands smoothly as the camera passes a plane.
 int farSide=0; float farOver=0.; vec4 farMix;
 vec3 far_(int row){return rowOf(row,farMix);}
-void farAim(vec3 rd){farSide=sideOf(cameraPosition); float L=toPlane(rd); farOver=L<0.?0.:(1.-hazeOf(farSide,L))*uPlaneOn; farMix=frontOf(farSide,rd); if(farOver>0.)farMix=mix(farMix,frontOf(1-farSide,rd),farOver);}
+void farAim(vec3 rd){farSide=sideOf(cameraPosition); farOver=beyondPlane(farSide,rd); farMix=frontOf(farSide,rd); if(farOver>0.)farMix=mix(farMix,frontOf(1-farSide,rd),farOver);}
 // Tiny lights at a true distance: the shell of view slides through a fixed field, so nearer ones pass sooner, for ever.
 const mat3 TILT=mat3(.36,.48,-.80,-.80,.60,0.,.48,.64,.60);
 vec3 lights(vec3 rd,float S,float reach,float pix,float amount,float day){

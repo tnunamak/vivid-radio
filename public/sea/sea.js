@@ -51,7 +51,7 @@ export async function openSea(options, breathe) {
   while (!(r = work.next()).done) await breathe(r.value)
   return r.value
 }
-function* making({canvas, width, height, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan}) {
+function* making({canvas, width, height, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = []}) {
   const q = QUALITY[quality]
   const renderer = new THREE.WebGLRenderer({canvas, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: true})
   renderer.setPixelRatio(1); renderer.setSize(width, height, false)
@@ -60,6 +60,9 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
   const water = createWater(), caustics = createCaustics(renderer, water, q.name === "phone" ? 256 : 512), post = createPost(renderer, width, height, q)
   let s = seed >>> 0
   const random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
+  const heardIn = plan => { const o = {}; for (const k of ["level", "airy", "harmonic", "low", "intimacy"]) { let sum = 0; for (const m of plan) sum += m[k] ?? 0; o[k] = sum / Math.max(1, plan.length) } return o } // the character of a song, over the whole of it: its first moment is often silence
+  water.heard = plan?.length ? heardIn(plan) : undefined
+  water.ends = plan ? plan.length / 60 : undefined // seconds of frame.t when the song is over
   water.cues = plan ? cuesFrom(plan) : [] // [{t, size}] the song's releases, known from the start
   yield
   const far = createFar(water, seed, q, renderer, patient)
@@ -69,7 +72,7 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
     fragmentShader: water.glsl + far.glsl + "varying vec3 d; void main(){gl_FragColor=vec4(seaFar(normalize(d)),1.);}"}))
   sky.renderOrder = -100; sky.frustumCulled = false; scene.add(sky)
   const stream = k => { let s = Math.imul(seed + 1, 0x9E3779B1) ^ Math.imul(k + 1, 0x85EBCA6B); return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
-  const ctx = {THREE, renderer, camera, water, post, quality: q, random, seed, reduced}
+  const ctx = {THREE, renderer, camera, water, post, quality: q, random, seed, reduced, history, early: []} // early: what is drawn aside and only later, as [thing, lens, target]
   const frame = {t: 0, dt: 1 / 60, n: 0, music: SILENCE, life: dial, dial, camera,
     lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
   const lit = !only || only.includes("light") ? light.create(ctx, scene) : null // before the parts: it adds its words to water.glsl
@@ -99,14 +102,15 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
       }
     }
     water.stepMedium(frame.dt, camera.position); post.grade.uPale.value = water.medium.pale; u.uLife.value = post.grade.uLife.value = frame.life; u.uHeroPos.value.copy(frame.lead.position)
-    if (frame.n === 1 && !patient) { lit?.parts?.shadow?.warm?.(); renderer.compile(scene, camera) } // build every shader before the first picture, or a new thing arriving stalls the film
+    if (frame.n === 1 && !patient) { lit?.parts?.shadow?.warm?.(); for (const [thing, lens, target] of ctx.early) { renderer.setRenderTarget(target); renderer.compile(thing, lens) } renderer.setRenderTarget(null); renderer.compile(scene, camera) } // build every shader before the first picture, or a new thing arriving stalls the film
   }
   return {
     renderer, scene, camera, water, post, frame, lit,
     set dial(x) { frame.dial = Math.min(1, Math.max(0, x)) },
     get dial() { return frame.dial },
-    shift(seconds) { for (const c of water.cues) c.t += seconds }, // the song moved against the picture (a pause or a seek): the same releases, later or sooner
-    next(plan) { water.cues = cuesFrom(plan).map(c => ({...c, t: c.t + frame.t})) }, // call before the first step of the next song: the world goes on, only the releases are new
+    shift(seconds) { for (const c of water.cues) c.t += seconds; if (water.ends) water.ends += seconds }, // the song moved against the picture (a pause or a seek): the same releases, later or sooner
+    get record() { return water.record }, // {seed, history, opening, next}: keep next for this listener, there from the first step
+    next(plan, history) { if (history) water.history = [...history]; water.heard = heardIn(plan); water.ends = frame.t + plan.length / 60; water.cues = cuesFrom(plan).map(c => ({...c, t: c.t + frame.t})) }, // call before the first step of the next song: the world goes on, only the releases are new
     step(music = SILENCE) { for (const _ of stepping(music)); },
     /** The first step and all that the first picture needs, in small pieces. For openSea only. */
     async begin(music, breathe) { for (const small of stepping(music)) await breathe(small); await this.ready(breathe) },
@@ -122,13 +126,14 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
         }
       }
       if (lit?.parts?.shadow?.twinned) { const {all, map} = lit.parts.shadow.twinned(); await hand(all, map.cam, map.target) }
+      for (const [thing, lens, target] of ctx.early) await hand(thing, lens, target)
       await hand(scene, camera, null)
       for (let i = 0; i < 400 && renderer.info.programs.some(p => !p.isReady()); i++) await breathe()
-      for (const _ of far.open()) await breathe()
+      for (const _ of far.open(camera)) await breathe()
     },
     draw() {
       renderer.info.reset(); sky.position.copy(camera.position); camera.updateMatrixWorld()
-      caustics.draw(); far.draw(frame.t)
+      caustics.draw(); far.draw(frame.t, camera)
       for (const part of parts) part.draw?.(frame)
       lit?.draw?.(frame) // the light's own view of the finished shapes
       renderer.setRenderTarget(post.scene); renderer.clear(); renderer.render(scene, camera)

@@ -92,14 +92,15 @@ export function create(ctx) {
 
       // When and where
       if (info.state === "away" && n % 20 === 2) {
-        tries++; const near = info.lead || busy(t) ? null : nearest(P)
+        tries++; const near = info.lead || asked || busy(t) ? null : nearest(P)
         if (near) { make(near.key, near.at, d.subVectors(P, near.at).setY((P.y - near.at.y) * .5)); home = near; info.state = "open"; grow = near.D > 90 ? 1 : 0; tries = 0 }
         else if (info.lead || !busy(t) && (asked || since > 75 && t > 10 && !(water.meet?.k > .02) && (water.stage?.focus !== "wonder" || since > 84))) {
           const s = ahead(lead, info.lead || asked ? clamp(speed * 11, 36, 52) : 88)
           if (s) { make(Math.floor(t * 7) + 31, s.c, q.copy(s.g).multiplyScalar(info.lead ? 1 : -1), info.lead); home = null; info.state = "open"; grow = 0; tries = 0; asked = false }
         }
       }
-      if (info.state === "open" && !info.lead && grow < .02 && (asked || busy(t))) { info.state = "away"; since = 60 } // it steps back for another great change
+      if (info.state === "open" && !info.lead && (grow < .02 && (asked || busy(t)) || asked && gate.at.distanceTo(P) > 70 && !object.visible)) { info.state = "away"; since = 60; grow = 0; home = null } // it steps back for another great change, or, far off and out of the picture, for one that is asked for here
+      else if (info.state === "open" && !info.lead && !info.cam && asked && gate.at.distanceTo(P) > 25 && (gate.at.distanceTo(P) > 70 || info.mood === "white" && !info.white)) info.state = "shut" // in sight, but too far off or not the room that was asked for: it closes, and the next one opens ahead
       const jumped = water.leap?.count ?? 0; if (jumped !== leaps) { leaps = jumped; nudge.set(0, 0, 0); nudgeV.set(0, 0, 0); info.lead = info.cam = inside = 0; info.state = "away"; grow = 0; home = null; fresh = true; since = 66 } // the dive has taken us elsewhere
       const live = info.state !== "away"
       if (info.state === "open") { if (grow || gate.at.distanceTo(P) < 60) grow = Math.min(1, grow + dt / 7) } // unseen until someone comes
@@ -127,7 +128,7 @@ export function create(ctx) {
         const pull = want > 0 ? 3.2 : .9; nudgeV.addScaledVector(d.sub(nudge).multiplyScalar(pull * pull).addScaledVector(nudgeV, -2 * pull), dt); nudge.addScaledVector(nudgeV, dt)
       } else { nudgeV.addScaledVector(d.copy(nudge).multiplyScalar(-.8).addScaledVector(nudgeV, -1.8), dt); nudge.addScaledVector(nudgeV, dt) }
       const mine = 1 - (water.dive?.k ?? 0); // the dive has the lens to itself
-      if (nudge.lengthSq() > 1e-6 && mine > .001) { d.subVectors(P, camera.position).normalize(); camera.position.addScaledVector(nudge, mine); q.subVectors(P, camera.position).normalize(); camera.quaternion.premultiply(turn.setFromUnitVectors(d, q)) }
+      if (nudge.lengthSq() > 1e-6 && mine > .001) { d.subVectors(P, camera.position).normalize(); camera.position.addScaledVector(nudge, mine); q.subVectors(camera.position, P); { const l = Math.max(.01, q.length()); camera.position.copy(P).addScaledVector(q, .5 * (l + 2.4 + Math.sqrt((l - 2.4) ** 2 + .04)) / l) } /* never into the lead */ q.subVectors(P, camera.position).normalize(); camera.quaternion.premultiply(turn.setFromUnitVectors(d, q)) }
       if (live) { gate.local(camera.position, q); if (fresh) { camWas.copy(q); fresh = false } if (went(camWas, q, info.cam)) info.cam ^= 1; camWas.copy(q) }
 
       // Both are on one side but in different worlds: one of them went round the rim, not through. The lead then never went in (or never came out). Nothing in the picture changes, for the lead is drawn over both.
@@ -150,7 +151,7 @@ export function create(ctx) {
         else if (home ? far > 175 : grow > .2 && q.z < -5 && far > 25 || far > 175 || age > 150) info.state = "shut"
       }
       info.inside += ((info.cam + info.lead) / 2 - info.inside) * dt * 2; info.x = gate.at.x; info.y = gate.at.y; info.z = gate.at.z; info.radius = gate.R; gate.uniforms.uWorld.value = info.cam
-      info.active = info.lead || info.cam || live && grow > .01 ? 1 : 0; info.k = info.active; if (!water.plane?.active) water.setPlane?.({x: 0, y: 1, z: 0}, 1e6, live || info.lead || info.cam ? 1 : 0, weights) // only so that the room's rows are filled. portal-pass.js says where they hold
+      info.active = info.lead || info.cam || live && grow > .01 || asked && !water.plane?.active ? 1 : 0; /* one that is asked for has its turn before it can be seen */ info.k = info.active; if (!water.plane?.active) water.setPlane?.({x: 0, y: 1, z: 0}, 1e6, live || info.lead || info.cam ? 1 : 0, weights) // only so that the room's rows are filled. portal-pass.js says where they hold
     },
     draw({camera, lead, t}) {
       // From out here the blossom keeps to the middle of the opening, however far off the lens is, so that the avenue is seen round it.

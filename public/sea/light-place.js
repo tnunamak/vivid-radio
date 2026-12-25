@@ -87,9 +87,10 @@ export function createPlace({THREE, water, camera, seed}) {
       state.unseen = out && !(state.enter >= 0 && state.enter < 1) ? state.unseen + dt : 0
       // Out of the picture and called again, or left far behind: it goes out unseen, and another stands ready
       if (wanted && (state.unseen > 1.2 || state.hidden > 3.5) || !wanted && out && (d > 130 || depth < -60) && state.unseen > 3) { state.fade = Math.max(0, state.fade - dt / 1.2); if (state.fade <= 0) choose(frame, wanted) } else state.fade = Math.min(1, state.fade + dt / 1.5)
-      const dial = Math.min(1, Math.max(0, frame.dial ?? .5)); sun.grown = smooth(0, 2.5, frame.t - sun.born)
+      const dial = Math.min(1, Math.max(0, frame.dial ?? .5)); { const loud = water.loud ?? 1, big = .5 + .5 * loud; state.swell = state.swell === undefined ? big : state.swell + Math.max(-.4 * dt, Math.min(1.1 * dt, big - state.swell)) } // small and dim in a hush, and it grows with the song
+      sun.grown = smooth(0, 2.5, frame.t - sun.born) * state.swell
       sun.level = sun.grown * state.fade * (.6 + .4 * dial) // without the song
-      sun.power = sun.level * (.44 + .80 * (water.burst ?? 0)); state.out = out && beyond > sun.radius * 3.2; sun.seen = !out && !(state.hidden > .5)
+      sun.power = sun.level * (.16 + .28 * (water.loud ?? 1) + .80 * (water.burst ?? 0)); state.out = out && beyond > sun.radius * 3.2; sun.seen = !out && !(state.hidden > .5)
       sun.r = fire.cast.x; sun.g = fire.cast.y; sun.b = fire.cast.z
     },
   }

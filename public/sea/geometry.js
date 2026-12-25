@@ -28,6 +28,7 @@ export function create(ctx) {
 
   const clear = water.clear, places = water.places
   water.clear = (x, y, z) => { let d = clear ? clear(x, y, z) : 60; for (const t of things) { const l = Math.hypot(x - t.at.x, y - t.at.y, z - t.at.z) - 32; if (l < d) d = Math.min(d, l > 6 ? l : t.part.clear(x, y, z)) } return d }
+  water.standAt = (id, at) => { if (id === stairs.id) stairs.part.stand(at) }
   water.places = (x, y, z, reach, out) => { let count = places ? places(x, y, z, reach, out) ?? out.length : 0
     for (const t of things) { const d = Math.hypot(t.at.x - x, t.at.y - y, t.at.z - z); if (d > reach) continue; const o = out[count] ?? {}; o.id = t.id; o.x = t.at.x; o.y = t.at.y; o.z = t.at.z; o.radius = t.part.size; o.kind = "wonder"; o.seed = t.seed; o.focus = undefined
       let i = count++; for (; i > 0 && Math.hypot(out[i - 1].x - x, out[i - 1].y - y, out[i - 1].z - z) > d; i--) out[i] = out[i - 1]; out[i] = o }
@@ -49,8 +50,8 @@ export function create(ctx) {
     // Just before the picture, when the camera stands still: draw only what the lens can see, and finely only what is near.
     draw({camera}) {
       camera.updateMatrixWorld(); lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-      for (const w of things) { w.far = w.at.distanceTo(camera.position); ball.center.copy(w.at); ball.radius = w.part.size + 12; w.part.object.visible = w.far < SEEN && lens.intersectsSphere(ball) }
-      rooms.part.far(rooms.far > 40); if (stairs.part.object.visible) stairs.part.choose(camera, lens)
+      for (const w of things) { w.far = w.at.distanceTo(camera.position); ball.center.copy(w.at); ball.radius = w.part.size + 12; w.seen = w.far < SEEN && lens.intersectsSphere(ball); w.part.object.visible = w.seen || !!water.throwsInto?.(ball.center, ball.radius) }
+      rooms.part.far(rooms.far > 40, rooms.seen); if (stairs.part.object.visible) stairs.part.choose(camera, lens)
     },
     dispose() { plane.dispose(); if (clear) water.clear = clear; if (places) water.places = places; for (const t of things) t.part.dispose() },
   }
