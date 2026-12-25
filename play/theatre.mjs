@@ -4,6 +4,7 @@
 //   node theatre.mjs film <visit> <match> [second]   pictures of a match, or of one moment
 //   node theatre.mjs state <visit> <match> [second]  the whole state of the game at a moment
 //   node theatre.mjs compare <game>               everybody who played one game
+//   node theatre.mjs watch                        the same matches in a browser, with the finger
 // <visit> is "last" or the start of its name. Matches count from 1.
 //   --from <folder or file>   what to read: a folder with trace.jsonl and play.jsonl in it, or
 //                             one such file. Without it, the site is asked, which takes the key.
@@ -82,8 +83,10 @@ export async function film(visit, n, second, { out = process.env.SHOTS || join(h
 
 export async function ask(args) {
   const options = {}, plain = []; for (let i = 0; i < args.length; i++) if (args[i] === "--from") options.from = args[++i]; else if (args[i].startsWith("--")) options[args[i].slice(2)] = true; else plain.push(args[i]);
-  const [what, id, n, second] = plain, usage = "Say visits, tell <visit>, film <visit> <match> [second], state <visit> <match> [second] or compare <game>."; if (!["visits", "tell", "film", "state", "compare"].includes(what)) throw new Error(usage);
-  const all = gather(await rows(options.from)), show = (value, text) => options.json ? JSON.stringify(value, null, 1) : text(value), when = second == null ? undefined : +second; if (when !== undefined && !(when >= 0)) throw new Error("A moment is a number of seconds into the match.");
+  const [what, id, n, second] = plain, usage = "Say visits, tell <visit>, film <visit> <match> [second], state <visit> <match> [second], compare <game> or watch."; if (!["visits", "tell", "film", "state", "compare", "watch"].includes(what)) throw new Error(usage);
+  const kept = await rows(options.from), all = gather(kept);
+  if (what === "watch") { const { createLab } = await import("./serve.mjs"), lab = createLab({ data: join(homedir(), ".tmp/lab-watch"), read: async kind => (kept[kind] ?? []).map(q => JSON.stringify(q)).join("\n") }); await new Promise((done, fail) => lab.once("error", fail).listen(+process.env.PORT || 4471, "127.0.0.1", done)); return "Open http://127.0.0.1:" + lab.address().port + "/#watch and press Ctrl+C when you have seen enough."; }
+  const show = (value, text) => options.json ? JSON.stringify(value, null, 1) : text(value), when = second == null ? undefined : +second; if (when !== undefined && !(when >= 0)) throw new Error("A moment is a number of seconds into the match.");
   if (what === "visits") return show(all.map(v => ({ visit: v.visit, phone: v.phone, began: new Date(v.began).toISOString(), seconds: Math.round(v.last / 1000), matches: v.runs.map(r => ({ game: r.game, seconds: Math.round(r.ticks / 120), score: r.end?.score ?? null, how: r.end?.how ?? "cut off" })), missing: v.missing.length })), list => list.map(v => v.visit.padEnd(16) + "  " + v.began.replace("T", " ").slice(0, 16) + "  " + (v.phone?.slice(0, 6) ?? "  ?   ") + "  " + span(v.seconds).padStart(8) + "  " + (v.matches.map(m => m.game + " " + m.seconds + "s" + (m.how === "over" ? "" : "*")).join(", ") || "played nothing") + (v.missing ? "  (pieces missing)" : "")).join("\n") + "\n* left before it ended");
   if (what === "tell") { const visit = pick(all, id); return show(story(visit, await studied(visit, !options.quick)), words); }
   if (what === "state") return JSON.stringify(await state(pick(all, id), +n || 1, when), null, 1);

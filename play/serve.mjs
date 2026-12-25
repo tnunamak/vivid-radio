@@ -23,7 +23,8 @@ const counted = ({ edition }) => edition == null || Number.isInteger(edition) &&
 async function same(row) {
   try { const play = { ...row, log: unpack(row.log) }; if (!Array.isArray(play.log) || !(play.ticks > 0 && play.ticks < 120 * 1200)) return null; const game = await rules(play.version ?? play.game); if (!play.version && (play.edition ?? 1) !== (game.edition ?? 1)) return null; return replay(game, play).record().mark === play.mark; } catch { return null; }
 }
-export function createLab({ data = join(homedir(), ".local/share/game-lab") } = {}) {
+// `read` gives the records to watch when they are not the ones being kept here.
+export function createLab({ data = join(homedir(), ".local/share/game-lab"), read = kind => readFile(join(data, kind + ".jsonl")) } = {}) {
   const players = watcher(Date.now), rules = stamp();
   // Reading is for this computer only, asked for by its own name, so no page elsewhere can do it.
   const near = req => /^(::ffff:)?127\.|^::1$/.test(req.socket.remoteAddress ?? "") && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host ?? "");
@@ -35,7 +36,7 @@ export function createLab({ data = join(homedir(), ".local/share/game-lab") } = 
       if (path === "stamp.json") return send(200, JSON.stringify({ rules }), { "content-type": TYPES[".json"], "cache-control": "no-store" });
       // Old rules, taken from git, so an old match is watched in the game it was played in.
       const past = /^at\/([0-9a-f]{16})\/((kit|games|versions)\/[a-z-]+\.mjs)$/.exec(path); if (past) { const dir = near(req) && find(past[1]); return dir ? send(200, await readFile(join(dir, past[2])), { "content-type": TYPES[".mjs"] }) : send(404); }
-      if (kind && req.method === "GET") return near(req) ? send(200, await readFile(join(data, kind + ".jsonl")).catch(() => ""), { "content-type": "text/plain", "cache-control": "no-store" }) : send(404);
+      if (kind && req.method === "GET") return near(req) ? send(200, await read(kind).catch(() => ""), { "content-type": "text/plain", "cache-control": "no-store" }) : send(404);
       if (kind) {
         if (req.method !== "POST" || !/^application\/json/.test(req.headers["content-type"] || "")) return send(405); let size = 0; const parts = []; for await (const c of req) { if ((size += c.length) > LIMIT) return send(413, "", { connection: "close" }); parts.push(c); }
         const body = JSON.parse(Buffer.concat(parts));

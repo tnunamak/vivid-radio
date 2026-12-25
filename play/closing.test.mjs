@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { get } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -56,6 +57,12 @@ test("a visit reaches the site however it ends", { skip: !existsSync(browserAt) 
     q.page.on("request", r => r.method() === "POST" && sent.push(r.url())); await play(q, "leap"); await q.page.tap("#leave"); await q.page.tap("#pause .restart"); await q.page.evaluate(() => lab.desk.match.s.end("Test")); await q.page.waitForSelector("#over:not([hidden])"); await q.page.tap("[data-feel=fine]");
     await visit(q.page, "?again"); await play(q, "leap", 5500); await q.page.evaluate(() => lab.recorder.away(true)); await wait(300); assert.deepEqual(sent, []);
     assert.deepEqual(await q.page.evaluate(() => [Object.keys(localStorage).filter(k => k.startsWith("lab:trace:")).length, JSON.parse(localStorage.getItem("lab:phone"))]), [0, null]); await q.context.close();
+  });
+  await t.test("a match can be watched here, and only here", async () => {
+    const q = await phone(); await play(q, "leap"); await q.page.close(); await wait(500); const page = await q.context.newPage(), wrong = [], sent = []; page.on("pageerror", e => wrong.push(e.message)); page.on("request", r => r.method() === "POST" && !/late/.test(r.url()) && sent.push(r.url())); await visit(page, "?watch#watch");
+    await page.waitForSelector("#watch nav button:not(:disabled)"); await page.click("#watch nav button:not(:disabled)"); await page.waitForFunction(() => lab.viewer?.show?.match.s.tick > 20); assert.equal(await page.evaluate(() => lab.viewer.show.exact), true);
+    await page.click("#watch .moments button:last-child"); await page.evaluate(() => { lab.viewer.seek(10); }); assert.ok(await page.evaluate(() => lab.viewer.show.match.s.tick) < 60); if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "watch.png") }); assert.deepEqual([wrong, sent], [[], []]); await q.context.close();
+    const at = (path, host) => new Promise((done, fail) => get({ port: lab.address().port, host: "127.0.0.1", path, headers: { host } }, r => { r.resume(); done(r.statusCode); }).on("error", fail)); assert.deepEqual([await at("/api/trace", "127.0.0.1"), await at("/api/trace", "lab.example"), await at("/at/" + stamp() + "/kit/run.mjs", "localhost:1"), await at("/at/..%2f..%2f/kit/run.mjs", "localhost")], [200, 404, 200, 404]);
   });
   await t.test("a site that refuses or breaks is never noticed in the game", async () => {
     const q = await phone(), wrong = []; q.page.on("pageerror", e => wrong.push(e.message)); await q.context.route("**/kit/recorder.mjs", route => route.fulfill({ status: 500 })); await q.context.route("**/api/**", route => route.fulfill({ status: 503 })); await visit(q.page, "?again");

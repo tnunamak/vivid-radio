@@ -22,7 +22,7 @@ const unsent = keep.get("unsent") ?? []; let sending = Promise.resolve();
 const flush = () => { sending = sending.then(async () => { while (unsent.length && await post("feel", unsent[0])) { unsent.shift(); keep.set("unsent", unsent); } }); };
 const tell = (kind, body) => { if (kind !== "feel") return post(kind, body); unsent.push(body); keep.set("unsent", unsent); flush(); };
 // Asked for beside the games, so that it never makes anybody wait.
-const recording = import("./kit/recorder.mjs").catch(() => null), named = fetch("stamp.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(q => q?.rules, () => null);
+const watching = location.hash === "#watch", recording = watching ? Promise.resolve(null) : import("./kit/recorder.mjs").catch(() => null), named = fetch("stamp.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(q => q?.rules, () => null);
 const [games, pairs] = await Promise.all([load(), loadPairs()]);
 const desk = createDesk(games, { pairs, keep, tell, begin(game, options) { const match = createMatch(game, { ...options, sound, calm }); match.juice.touch = true; return match; } });
 
@@ -157,5 +157,5 @@ addEventListener("resize", size);
 addEventListener("keydown", e => { if (e.key === "Escape") desk.screen === "pause" ? go("resume") : pause(); });
 size(); show(); flush();
 const wanted = location.hash.slice(1); if (wanted === "choose" || games.some(q => q.id === wanted)) { history.replaceState(null, "", location.pathname + location.search); wanted === "choose" ? go("choose") : go("open", { game: wanted }); }
-requestAnimationFrame(frame);
 globalThis.lab = { desk, go, recorder };
+if (watching) globalThis.lab.viewer = await import("./kit/viewer.mjs").then(m => m.open()); else requestAnimationFrame(frame);
