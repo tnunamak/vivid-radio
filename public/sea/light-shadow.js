@@ -67,7 +67,10 @@ float seaShade(vec3 p,vec3 N){
   }
   const warp = {value: 1}, casters = [], away = new THREE.Vector3(), z = new THREE.Vector3(), x = new THREE.Vector3(), y = new THREE.Vector3(), at = new THREE.Vector3(), white = new THREE.Color(1, 1, 1), was = new THREE.Color()
   const casts = (mesh, lead) => { const m = mesh.material; return m?.isShaderMaterial && m.depthWrite && m.side !== THREE.BackSide && (!m.transparent || lead) && mesh.userData.shadow !== false && !(m.uniforms.uScales && !m.defines?.SCHOOL) } // single small fish are too slight to be worth their triangles
-  const gather = (o, lead) => { if (!o.visible && !(o.userData.casting > 0)) return; lead = lead || o.userData.lead; if (o.isMesh && casts(o, lead)) casters.push(o); for (const c of o.children) gather(c, lead) }
+  const gather = (o, lead) => { if (!o.visible && !(o.userData.casting > 0)) return; lead = lead || o.userData.lead; if (o.isMesh && o.layers.mask && casts(o, lead)) casters.push(o); for (const c of o.children) gather(c, lead) }
+  // Is any of this ball beside the light's picture? How far along the light it stands does not matter. A thing with userData.sift(sees, wide) is
+  // asked before each picture and answers with what of it to draw there: true, false, or how many of its copies.
+  let looking = null; const sees = (at, radius) => { const {cam, half} = looking; z.setFromMatrixPosition(cam.matrixWorld).sub(at).negate(); return Math.abs(z.dot(x.setFromMatrixColumn(cam.matrixWorld, 0))) < half + radius && Math.abs(z.dot(y.setFromMatrixColumn(cam.matrixWorld, 1))) < half + radius }
   const aim = map => { // moves only in whole steps of its coarsest copy, so nothing crawls as the camera travels
     const size = map.half * 2, step = size / RES * 32, {cam} = map
     z.copy(water.uniforms.uSun.value).normalize(); x.set(1, 0, 0).addScaledVector(z, -z.x).normalize(); y.crossVectors(z, x)
@@ -84,9 +87,9 @@ float seaShade(vec3 p,vec3 N){
   return {
     own, maps, casters,
     twinned() { // everything that throws a shadow, the hidden shapes too, with the shaders for it
-      const all = new THREE.Scene()
-      const find = (o, lead) => { lead = lead || o.userData.lead; if (o.isMesh && casts(o, lead)) all.add(new THREE.Mesh(o.geometry, twin(o.material))); for (const c of o.children) find(c, lead) }
-      find(scene, false); return {all, map: maps[0]}
+      const all = new THREE.Scene(), of = new Map()
+      const find = (o, lead) => { lead = lead || o.userData.lead; if (o.isMesh && casts(o, lead)) { const t = new THREE.Mesh(o.geometry, twin(o.material)); all.add(t); of.set(o, t) } for (const c of o.children) find(c, lead) }
+      find(scene, false); return {all, map: maps[0], of}
     },
     warm() { // build every shader now, so that a new arrival never stalls the film
       const {all, map} = this.twinned(), target = renderer.getRenderTarget()
@@ -103,7 +106,8 @@ float seaShade(vec3 p,vec3 N){
       maps.forEach((map, i) => {
         const age = frame.n - map.drawn, wait = strong ? i * 2 : i ? 4 : 2 // the wide one changes slowly. Phones take turns, one map in a picture
         if (age >= 0 && age < wait || !strong && i && maps[0].drawn === frame.n && age >= 0 && age < 8) return
-        map.drawn = frame.n; aim(map); warp.value = bend(map.range)
+        map.drawn = frame.n; aim(map); warp.value = bend(map.range); looking = map
+        for (const m of casters) { const n = m.userData.sift?.(sees, i === 1); if (n === undefined) continue; m.visible = n !== false && n !== 0; if (typeof n === "number") m.geometry.instanceCount = n }
         renderer.setRenderTarget(map.target); renderer.clear(); renderer.render(scene, map.cam)
       })
       casters.forEach((m, i) => { m.material = kept[i]; m.layers.disable(LAYER); [m.visible, m.geometry.instanceCount] = shown[i] })

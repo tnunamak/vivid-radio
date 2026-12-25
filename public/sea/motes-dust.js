@@ -235,9 +235,10 @@ void main(){
 
 export function createDust(ctx) {
   const {THREE, water, post, quality, random} = ctx
-  const shared = {...water.uniforms, uFlow: {value: new THREE.Vector3()}, uRise: {value: 0}, uView: {value: new THREE.Vector2(post.scene.width, post.scene.height)},
+  const shared = {...water.uniforms, uFlow: {value: new THREE.Vector3()}, uRise: {value: 0}, uView: {value: new THREE.Vector2()},
     uRing: {value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 1e9))}, uRingAxis: {value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 1, 0, 0))},
     uMedW: {value: new THREE.Vector4(1, 0, 0, 0)}, uStage: {value: new THREE.Vector4(0, 0, 0, 1)}, uCrowd: {value: .5}}
+  post.fit((w, h) => shared.uView.value.set(w, h))
   const object = new THREE.Group(), owned = []
   const plane = new THREE.PlaneGeometry(2, 2)
   const layer = (body, count, own = {}, group) => {

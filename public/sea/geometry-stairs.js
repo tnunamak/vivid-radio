@@ -119,15 +119,16 @@ void main(){
     for (let i = 0; i < STEPS; i++) for (let face = 0; face < 2; face++) { const s = P.length / 3; for (let j = 0; j <= nz; j++) { const c = j / nz * 2 - 1, z = c * 1.72, x = -L / 2 + i * TREAD - .20 * (1 - c * c), dish = .13 * c * c; if (face) { put(x, dish + RISE, z, -RISE, TREAD, -.15 * c, 1); put(x + TREAD + .03, dish, z, -RISE, TREAD, -.15 * c, .15) } else { put(x + .05, dish - .06, z, -1, 0, -.23 * c, .1); put(x, dish + RISE, z, -1, .1, -.23 * c, .9) } }
       for (let j = 0; j < nz; j++) { const e = s + j * 2; I.push(e, e + 1, e + 2, e + 2, e + 1, e + 3) } }
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("kind", new THREE.Float32BufferAttribute(K, 2)); g.setAttribute("turn", turns(COUNT)); g.setIndex(I); g.instanceCount = 0
-    const mesh = new THREE.Mesh(g, stone); mesh.frustumCulled = false; return outline(mesh) }
+    const mesh = new THREE.Mesh(g, stone); mesh.frustumCulled = false; mesh.userData.shadow = false; return mesh }
   // only the lengths the lens can see, and only the near ones in full
-  const FINE = 26, ball = new THREE.Sphere(new THREE.Vector3(), 12)
+  // Only the near ones, whose folds fill the picture, are worth drawing twice (outline.js). The far ones are drawn once, the nearest first, so most of what lies behind is still never coloured.
+  const FINE = 26, ball = new THREE.Sphere(new THREE.Vector3(), 12), order = [], away = new Float32Array(COUNT), nearer = (a, b) => away[a] - away[b]
+  const seat = t => { const e = (t * 4 + 2) * 5, K = slide((t + .5) / COUNT); ball.center.set(spot[e], spot[e + 1], spot[e + 2]).applyMatrix4(ask).sub(eye).multiplyScalar(K).add(eye); ball.radius = 11 * max(1, K); return ball }
+  const put = (form, buds, i, t) => { form.attributes.turn.array[i] = t; const f = buds?.attributes.turn.array; if (f) for (let k = 0; k < HEADS; k++) f[i * HEADS + k] = t * HEADS + k }
   const refine = () => { body.geometry.dispose(); body.geometry = fine; fine = null }
-  const choose = (lens, frustum) => { if (fine && ticks - drawn > 30) refine(); drawn = ticks; let near = 0, far = 0; const aside = []
-    for (let t = 0; t < COUNT; t++) { const e = (t * 4 + 2) * 5, K = slide((t + .5) / COUNT); ball.center.set(spot[e], spot[e + 1], spot[e + 2]).applyMatrix4(ask).sub(eye).multiplyScalar(K).add(eye); ball.radius = 11 * max(1, K); if (!frustum.intersectsSphere(ball)) { if (water.throwsInto?.(ball.center, ball.radius)) aside.push(t); continue }
-      const full = ball.center.distanceTo(lens.position) < FINE, i = full ? near++ : far++; (full ? body : farBody).geometry.attributes.turn.array[i] = t; const f = (full ? flower : farFlower).attributes.turn.array; for (let k = 0; k < HEADS; k++) f[i * HEADS + k] = t * HEADS + k }
-    aside.forEach((t, j) => { const i = far + j; farBody.geometry.attributes.turn.array[i] = t; for (let k = 0; k < HEADS; k++) farFlower.attributes.turn.array[i * HEADS + k] = t * HEADS + k }) // only their shadows are in the picture
-    farBody.userData.casting = far + aside.length; farFlowers.userData.casting = (far + aside.length) * HEADS
+  const choose = (lens, frustum) => { if (fine && ticks - drawn > 30) refine(); drawn = ticks; let near = 0, far = 0; order.length = 0
+    for (let t = 0; t < COUNT; t++) { seat(t); const seen = throwing[t] = frustum.intersectsSphere(ball); if (!seen) throwing[t] = !!water.throwsInto?.(ball.center, ball.radius); else { away[t] = ball.center.distanceTo(lens.position); order.push(t) } }
+    for (const t of order.sort(nearer)) if (away[t] < FINE) put(body.geometry, flower, near++, t); else put(farBody.geometry, farFlower, far++, t)
     for (const [m, f, n] of [[body, flowers, near], [farBody, farFlowers, far]]) { m.visible = f.visible = n > 0; m.geometry.instanceCount = n; f.geometry.instanceCount = n * HEADS; m.geometry.attributes.turn.needsUpdate = f.geometry.attributes.turn.needsUpdate = true } if (fine && !near) refine() }
   // Flowering seed heads: rings of petals round a glowing heart, on stalks from the lip. They open as the world wakes.
   const HEADS = 5, PETALS = 17, flower = new THREE.InstancedBufferGeometry(), turns = n => new THREE.InstancedBufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage)
@@ -149,14 +150,19 @@ void main(){ float g=turn,t=floor(g/${HEADS}.),k=mod(g,${HEADS}.),slope; vec3 T;
   vec3 A=q.w<.45?vec3(1.,.16,.30):q.w<.8?vec3(1.,.46,.14):vec3(.62,.20,.95),B=q.w<.45?vec3(1.,.62,.36):q.w<.8?vec3(1.,.82,.50):vec3(1.,.42,.66); float vein=.5+.5*cos(q.y*(14.-6.*q.x)); vec3 alb=mix(A,B,smoothstep(.15,1.,q.x)*.8+.2*q.y*q.y)*(.82+.18*vein); alb=mix(alb,vec3(.55,.26,.42),stalk);
   vec3 L=seaLight(alb,N,V,p,.8*(1.-stalk),1.); L=mix(L,alb*dot(L/max(alb,.05),vec3(.4,.4,.2)),.5); L*=mix(.45,1.,smoothstep(-.85,.4,dot((p-uAsk[3].xyz)/25.,uSun))); L+=alb*A*(1.-stalk)*(1.-heart)*pow(1.-q.x,1.5)*(.25+1.3*uWake+.9*uPulse); float dots=smoothstep(.25,.8,sin(q.x*60.)*sin(q.y*44.)); L=mix(L,mix(vec3(1.2,.30,.08),vec3(4.,2.1,.6),dots)*(.18+.9*uWake+.6*uPulse),heart);
   gl_FragColor=vec4(seaFog(carry(L,p),mix(cameraPosition,p,.3)),1.); }`})
-  const flowers = new THREE.Mesh(flower, petal), farFlowers = new THREE.Mesh(farFlower, petal); flowers.frustumCulled = farFlowers.frustumCulled = false; outline(flowers); outline(farFlowers)
+  const flowers = new THREE.Mesh(flower, petal), farFlowers = new THREE.Mesh(farFlower, petal); flowers.frustumCulled = farFlowers.frustumCulled = false; flowers.userData.shadow = farFlowers.userData.shadow = false; outline(flowers)
   // The climbers: soft lights that take steps on each beat, for ever upward, never arriving.
   const spark = new THREE.InstancedBufferGeometry(); spark.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3)); spark.setIndex([0, 1, 2, 2, 1, 3]); spark.instanceCount = LAMPS
   const lamp = new THREE.ShaderMaterial({uniforms, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, vertexShader: water.glsl + BEND + /* glsl */`varying vec2 s; varying vec3 p; void main(){ float at=(float(gl_InstanceID)*${(L * COUNT / LAMPS).toFixed(4)}+uClimb)/${L.toFixed(3)}; at=mod(at,${COUNT}.); float t=floor(at),x=(at-t-.5)*${L.toFixed(3)},slope; vec3 T; p=bend(vec3(x,.75+.12*abs(sin(uClimb*${(PI / TREAD).toFixed(4)})),0.),t,T,slope); s=position.xy;
   vec4 v=viewMatrix*vec4(p,1.); v.xyz*=1.-.5/max(length(v.xyz),1.); v.xy+=s*(.95+.35*uPulse); gl_Position=projectionMatrix*v; }`,
     fragmentShader: water.glsl + /* glsl */`uniform float uWake,uPulse; varying vec2 s; varying vec3 p; void main(){ float r=length(s),c=smoothstep(.17,.10,r*(1.+.25*s.y)),h=pow(max(1.-r,0.),3.); gl_FragColor=seaGlow(seaFade((vec3(5.,3.2,1.5)*c+vec3(1.5,.48,.12)*h)*(.35+.75*uWake+.4*uPulse),p)*exp(uAbsorb*min(distance(p,cameraPosition),70.)*.6)); }`})
   const lamps = new THREE.Mesh(spark, lamp); lamps.frustumCulled = false; lamps.renderOrder = 5
-  { const rough = toEnd(carved(COARSE[0])), copy = {P: [...rough.P], N: [...rough.N], A: rough.A, I: [...rough.I]}; farBody = solidLength(rough, COARSE[1]); body = solidLength(copy, COARSE[1]); object.add(body, farBody, flowers, farFlowers, lamps) }
+  { const rough = toEnd(carved(COARSE[0])), copy = {P: [...rough.P], N: [...rough.N], A: rough.A, I: [...rough.I]}; farBody = solidLength(rough, COARSE[1]); body = solidLength(copy, COARSE[1]); object.add(outline(body), farBody, flowers, farFlowers, lamps) }
+  // What the light sees of it: its own shapes, never in the picture itself. The fine shadow picture takes the coarse carving and the flowers of the few lengths that stand in it.
+  // In the wide one a dot is a quarter of a metre, so there a plainer carving does.
+  const throwing = new Array(COUNT).fill(false), castNear = new THREE.Mesh(farBody.geometry.clone(), stone), castFlowers = new THREE.Mesh(farFlower.clone(), petal), castWide = solidLength(toEnd(carved(.5)), 1)
+  for (const [m, wide, copies] of [[castNear, false, 1], [castWide, true, 1], [castFlowers, false, HEADS]]) { m.visible = m.frustumCulled = false; m.userData.shadow = true; m.userData.casting = true; object.add(m)
+    m.userData.sift = (sees, far) => { if (far !== wide) return 0; let n = 0; const {turn} = m.geometry.attributes; for (let t = 0; t < COUNT; t++) if (throwing[t] && sees(seat(t).center, ball.radius)) { for (let k = 0; k < copies; k++) turn.array[n * copies + k] = t * copies + k; n++ } turn.needsUpdate = n > 0; return n * copies } }
 
   const centre = new THREE.Vector3(), spin = new THREE.Quaternion(), ask = own.uAsk.value, inverse = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3(), eye = own.uEye.value, from = new THREE.Vector3()
   let climb = 0, wanted = 0, count = 0, free = 0, out = false
@@ -181,6 +187,6 @@ void main(){ float g=turn,t=floor(g/${HEADS}.),k=mod(g,${HEADS}.),slope; vec3 T;
       let best = sqrt(da) - 5.5; if (best > 1.5) return best; best = 99
       for (const i of [a, b]) { if (i < 0) continue; const e = i * 5, K = slide((i + .5) / SPOTS), X = from.x + (v.x - from.x) / K - spot[e], Y = from.y + (v.y - from.y) / K - spot[e + 1], Z = from.z + (v.z - from.z) / K - spot[e + 2], c = spot[e + 3], s = spot[e + 4], along = X * c + Z * s, x0 = ((i % 4) + .5) / 4 * L - L / 2; best = min(best, max(length(max(-L / 2, min(L / 2, x0 + along)), Y, -X * s + Z * c), abs(along) - 4) * K) }
       return best * .8 },
-    dispose() { fine?.dispose(); body.geometry.dispose(); farBody.geometry.dispose(); farFlower.dispose(); stone.dispose(); flower.dispose(); petal.dispose(); spark.dispose(); lamp.dispose(); own.uGrain.value.dispose() },
+    dispose() { fine?.dispose(); body.geometry.dispose(); farBody.geometry.dispose(); farFlower.dispose(); for (const m of [castNear, castFlowers, castWide]) m.geometry.dispose(); stone.dispose(); flower.dispose(); petal.dispose(); spark.dispose(); lamp.dispose(); own.uGrain.value.dispose() },
   }
 }

@@ -3,11 +3,12 @@
 import * as THREE from "/vendor/three-160.module.js"
 
 export function createLens({renderer, post, camera, water}) {
-  const W = post.scene.width, H = post.scene.height
+  const {width: W, height: H} = post.scene
   const target = new THREE.WebGLRenderTarget(W, H, {type: THREE.HalfFloatType}); target.depthTexture = new THREE.DepthTexture(W, H, THREE.UnsignedIntType)
   const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1), black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); white.needsUpdate = black.needsUpdate = true
   const u = {a: {value: post.scene.texture}, d: {value: post.scene.depthTexture}, b: {value: null}, e: {value: null}, uReach: {value: 7}, layer: {value: black}, shade: {value: white}, uAt: {value: new THREE.Vector2()}, uWinAt: {value: new THREE.Vector2()}, uAspect: {value: W / H}, uPx: {value: 2 / H},
     uH0: {value: 0}, uH1: {value: 0}, uClip: {value: new THREE.Vector2(camera.near, camera.far)}, uDepth: {value: 1}, uGlow: {value: 0}, uEmber: {value: new THREE.Color()}, uPale: water.uniforms.uPale}
+  post.fit((w, h) => { target.setSize(w, h); u.uAspect.value = w / h; u.uPx.value = 2 / h })
   const mat = new THREE.ShaderMaterial({uniforms: u, depthTest: true, depthWrite: true, depthFunc: THREE.AlwaysDepth, blending: THREE.NoBlending, vertexShader: "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: /* glsl */`
 varying vec2 v; uniform sampler2D a,b,layer,shade; uniform highp sampler2D d,e; uniform float uReach; uniform vec2 uAt,uWinAt,uClip; uniform float uAspect,uPx,uH0,uH1,uDepth,uGlow,uPale; uniform vec3 uEmber;
 vec3 soft(vec3 c){return c/(1.+3.5*max(c.r,max(c.g,c.b)));}
@@ -46,7 +47,7 @@ void main(){
       // back into the ordinary picture, where the glow and the curve will find it
       const gl = renderer.getContext(), of = t => renderer.properties.get(t).__webglFramebuffer
       renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, of(target)); renderer.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, of(post.scene))
-      gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST)
+      const {width: w, height: h} = post.scene; gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST)
       renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null); renderer.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); renderer.setRenderTarget(null)
     },
     dispose() { target.depthTexture.dispose(); target.dispose(); mat.dispose(); quad.geometry.dispose(); white.dispose(); black.dispose() },

@@ -453,6 +453,7 @@ void main(){
     const p = camera.position; camera.getWorldDirection(eye); const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .05
     for (const w of slots) { if (!w?.mesh) continue; here.set(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z); const D = here.length(), B = w.bound + 1.5
       w.mesh.visible = w.shown > 0 && (D < B + 6 || Math.acos(Math.max(-1, Math.min(1, here.dot(eye) / D))) < half + Math.asin(Math.min(1, B / D))); w.mesh.userData.casting = !w.mesh.visible && w.shown > 0 && !!water.throwsInto?.(here.add(p), B)
+      w.mesh.renderOrder = D / 400; w.mesh.userData.sift ??= sees => sees(here.set(...w.at), w.bound + 1.5) // the nearest first, so what it hides is never coloured
       if (w.fine) { const d = D - w.R, near = w.vast ? 36 : 16; if (d < near) w.mesh.geometry = w.fine; else if (d > near + 4 || w.mesh.geometry !== w.fine) w.mesh.geometry = w.coarse } } }
   let turn = 0, first = true, prepared = false
   const fill = (within = 50) => { waits = false; const p = camera.position; if (p.distanceTo(heldAt) > 6) look(p); if (job) { while (!job.next().done); job = null } while (next(p) < within) while (!job.next().done); job = null; for (const w of slots) if (w && !w.mesh) drop(w) }

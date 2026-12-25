@@ -47,11 +47,11 @@ export function createFar(water, seed, quality, renderer, patient = false) {
     const to = water.uniforms.uHeroPos.value, from = water.eye ?? to, d = [to.x - from.x, to.y - from.y, to.z - from.z], near = i => { const n = i % (row * row), v = facing(Math.floor(i / (row * row)), (n % row + .5) / row * 2 - 1, (Math.floor(n / row) + .5) / row * 2 - 1); return (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / Math.hypot(...v) }
     order = Array.from({length: all}, (_, i) => i).map(i => [i, near(i)]).sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(x => x[0])
   }
-  const job = kind => {
-    const n = done[kind]++, u = mat.uniforms; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
+  const BIT = LOW / 6, job = (kind, part = -1) => { // part: one of the 36 pieces of a rough face. The job is done with the last
+    const whole = part < 0 || part === 35, n = whole ? done[kind]++ : done[kind], u = mat.uniforms; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
     if (n < 6) { u.uFace.value = n; u.uRays.value = 0; u.uSize.value = guides[kind].width; renderer.setRenderTarget(guides[kind], n) }
-    else if (n < ROUGH) { u.uFace.value = n - 6; u.uRays.value = 1; u.uSize.value = LOW; renderer.setRenderTarget(low, n - 6)
-      if (n === ROUGH - 1) { renderer.render(quad, eye); quad.material = copy; const cube = cubes[kind]; cube.scissorTest = false
+    else if (n < ROUGH) { u.uFace.value = n - 6; u.uRays.value = 1; u.uSize.value = LOW; low.scissorTest = part >= 0; low.scissor.set(part % 6 * BIT, Math.floor(part / 6) * BIT, BIT, BIT); renderer.setRenderTarget(low, n - 6)
+      if (n === ROUGH - 1 && whole) { renderer.render(quad, eye); quad.material = copy; const cube = cubes[kind]; cube.scissorTest = false
         for (let f = 0; f < 6; f++) { u.uFace.value = f; cube.texture.generateMipmaps = f === 5; renderer.setRenderTarget(cube, f); renderer.render(quad, eye) }
         quad.material = mat; return } }
     else {
@@ -78,16 +78,22 @@ export function createFar(water, seed, quality, renderer, patient = false) {
   const state = cubes.map(() => new Uint8Array(all)), copied = [-9, -9, -9, -9], stale = [0, 0, 0, 0], toward = new THREE.Vector3(), ways = Float32Array.from({length: all * 3}), list = [] // 0 only the small rough picture, 1 carved, 2 fine
   for (let i = 0; i < all; i++) { const n = i % (row * row), v = facing(Math.floor(i / (row * row)), (n % row + .5) / row * 2 - 1, (Math.floor(n / row) + .5) / row * 2 - 1), l = Math.hypot(...v); for (let k = 0; k < 3; k++) ways[i * 3 + k] = v[k] / l }
   const shares = () => { const a = water.uniforms.uShare.value[0].toArray(), b = water.uniforms.uShare.value[1].toArray(), on = water.uniforms.uPlaneOn.value; return a.map((x, i) => Math.max(x, b[i] * on)) }
-  const piece = (kind, i, fine, last) => { const u = mat.uniforms, at = i % (row * row), face = Math.floor(i / (row * row)), cube = cubes[kind]; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
-    u.uFace.value = face; u.uRays.value = fine ? fineRays : 1; u.uSize.value = size; cube.scissorTest = true; cube.scissor.set(at % row * tile, Math.floor(at / row) * tile, tile, tile); cube.texture.generateMipmaps = last; stale[kind] = +!last; renderer.setRenderTarget(cube, face); renderer.render(quad, eye); state[kind][i] = fine ? 2 : 1 }
-  const work = (kind, level, edge, count, now) => { // up to so many tiles of this medium, nearest the middle of the view first
+  const piece = (kind, i, fine, last, part = -1) => { // part: one of its four strips. Without it the whole tile
+    const u = mat.uniforms, at = i % (row * row), face = Math.floor(i / (row * row)), cube = cubes[kind]; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
+    u.uFace.value = face; u.uRays.value = fine ? fineRays : 1; u.uSize.value = size; cube.scissorTest = true; const x = at % row * tile, y = Math.floor(at / row) * tile, high = tile / 4; if (part < 0) cube.scissor.set(x, y, tile, tile); else cube.scissor.set(x, y + part * high, tile, high)
+    cube.texture.generateMipmaps = last; stale[kind] = +!last; renderer.setRenderTarget(cube, face); renderer.render(quad, eye); if (part < 0 || part === 3) state[kind][i] = fine ? 2 : 1 }
+  let begun = null, bit = 0, idle = 0, rest = 1 // the tile that is being carved, and how many pictures go by before its next strip
+  const AGAIN = 3, onward = now => { const {kind, i, fine, only, part} = begun, last = only && part === 3 && now - copied[kind] > AGAIN; if (last) copied[kind] = now; piece(kind, i, fine, last, part); if (!fine) idle >>= 1; if (++begun.part > 3) begun = null } // what is seen and still rough comes twice as soon as what is only being refined
+  const work = (kind, level, edge, count, now, slowly = false) => { // up to so many tiles of this medium, nearest the middle of the view first
     list.length = 0; const s = state[kind]; for (let i = 0; i < all; i++) if (s[i] < level) { const near = ways[i * 3] * toward.x + ways[i * 3 + 1] * toward.y + ways[i * 3 + 2] * toward.z; if (near > edge) list.push([near, i]) }
-    if (!list.length) return 0; list.sort((a, b) => b[0] - a[0]); const n = Math.min(count, list.length); for (let k = 0; k < n; k++) { const last = n === list.length && k === n - 1 && now - copied[kind] > 1; if (last) copied[kind] = now; piece(kind, list[k][1], level === 2, last) } return n } // the smaller copies cost more than a tile: once a second at most
+    if (!list.length) return 0; if (slowly) { let best = list[0]; for (const x of list) if (x[0] > best[0]) best = x; begun = {kind, i: best[1], fine: level === 2, only: list.length === 1, part: 0}; onward(now); return 1 } list.sort((a, b) => b[0] - a[0]); const n = Math.min(count, list.length); for (let k = 0; k < n; k++) { const last = n === list.length && k === n - 1 && now - copied[kind] > 1; if (last) copied[kind] = now; piece(kind, list[k][1], level === 2, last) } return n } // the smaller copies cost more than a tile: once a second at most
   const view = camera => { camera.getWorldDirection(toward); return Math.cos(Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .25) }
-  const tend = (now, camera) => { const edge = view(camera), share = shares(), kinds = [0, 1, 2, 3].sort((a, b) => share[b] - share[a]), here = kinds.filter(k => share[k] > .02)
-    const bare = kinds.find(k => done[k] < ROUGH); if (bare !== undefined) return jobs(bare, 1, ROUGH, now)
-    for (const [some, level, from, count] of [[here, 1, edge, 2], [here, 2, edge, 1], [kinds, 1, edge, 1], [here, 1, -2, 1]] /* gently: the view stood before the first picture, and this work is taken from every picture */) for (const k of some) if (work(k, level, from, count, now)) return
-    const old = here.find(k => stale[k] && now - copied[k] > 1); if (old !== undefined) { copied[old] = now; const i = state[old].indexOf(2); piece(old, Math.max(0, i), true, true) } }
+  // Work that is taken from the pictures, for minutes. The longest ray decides what a piece costs: on the same card a small picture took 5.3 ms, with a
+  // sixteenth of a tile 10, with a strip 8.6, with a tile 11, with eight tiles 55. So no smaller than a strip, never two at once, and seldom.
+  const tend = (now, camera) => { if (idle-- > 0) return; idle = rest; if (begun) return onward(now); const edge = view(camera), share = shares(), kinds = [0, 1, 2, 3].sort((a, b) => share[b] - share[a]), here = kinds.filter(k => share[k] > .02)
+    const bare = kinds.find(k => done[k] < ROUGH); if (bare !== undefined) { if (done[bare] < 6) return jobs(bare, 1, ROUGH, now); job(bare, bit); bit = (bit + 1) % 36; if (share[bare] > .02) idle = 0; return jobs(bare, 0, ROUGH, now) }
+    for (const [some, level, from] of [[here, 1, edge], [here, 2, edge], [kinds, 1, edge], [here, 1, -2]]) for (const k of some) if (work(k, level, from, 1, now, true)) return
+    const old = here.find(k => stale[k] && now - copied[k] > AGAIN); if (old !== undefined) { copied[old] = now; const i = state[old].indexOf(2); piece(old, Math.max(0, i), true, true) } }
   // What the song asks of the far: x the long climb to a release and the slow settling after it, y the singing, z the low notes
   // now. All of it eased over seconds: something this large never throbs.
   const word = {}, over = (key, from, length) => { let sum = 0, all = 0; for (let i = 0; i < 24; i++) { const x = (i + .5) / 24, w = x * (1 - x) * (1 - x); sum += w * Math.max(0, water.pulse.at(from + x * length, word)[key]); all += w } return sum / all }
@@ -106,6 +112,8 @@ export function createFar(water, seed, quality, renderer, patient = false) {
     // The first carving of draw(), the same jobs in the same order, handed out a few at a time.
     // Pictures may be drawn between two pieces, so draw() leaves the carving alone until this is done.
     wait() { opening = true },
+    /** How long the card takes for a picture: the less it has to spare, the seldomer the far is worked on. */
+    spare(card) { rest = card < 9 ? 0 : card < 14 ? 1 : card < 25 ? 3 : 5 },
     *open(camera) {
       if (first >= 0) return
       if (patient && phone) { plan(); first = 1; steps = 1; const edge = view(camera), share = shares()

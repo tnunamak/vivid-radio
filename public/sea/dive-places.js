@@ -26,13 +26,14 @@ export function createInside({renderer, post, quality, water}, END) {
   const trunks = new THREE.DataTexture(new Float32Array(32 * 32 * 4), 32, 32, THREE.RGBAFormat, THREE.FloatType)
   const all = {uEye: {value: E}, uCam: {value: new THREE.Matrix3()}, uAspect: {value: W / H}, uT: {value: 0}, uBeats: {value: 0}, uBeat: {value: 0}, uE: {value: V()}, uAxis: {value: axis}, uCells: {value: cells}, uTrunks: {value: trunks}, uTall: {value: H}, uTowns: {value: .25}, uWin: {value: V().set(.3, .7, 1.3)}, uSeed: {value: 0}}
   const quad = new THREE.PlaneGeometry(2, 2), steps = strong ? [54, 96, 64] : [34, 56, 36]
+  post.fit((w, h) => { target.setSize(w, h); eye.aspect = all.uAspect.value = w / h; eye.updateProjectionMatrix(); all.uTall.value = h })
   const places = [TISSUE, FOREST, STORM].map((body, k) => {
     const own = {uR: {value: 1}, uScale: {value: 1}, uIn: {value: 0}, uH: {value: 0}, uNextH: {value: 0}, uNext: {value: SIZE[k] * Math.exp((LAYERS[k]) - (LAYERS[k + 1] ?? END))}, ...Object.fromEntries(["uDark", "uMid", "uLit", "uLamp", "uOuter", "uNextC"].map(n => [n, {value: V()}]))}
     let first = null, scout = null
     if (k < 2) {
-      first = new THREE.WebGLRenderTarget(Math.ceil(W / BLOCK), Math.ceil(H / BLOCK), {type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false})
-      scout = new THREE.Mesh(quad, new THREE.ShaderMaterial({defines: {K: k, STEPS: 1, FIRST: 1}, uniforms: {...all, ...own, uGrid: {value: new THREE.Vector2(BLOCK / W, BLOCK / H)}, uCone: {value: BLOCK * Math.SQRT2 * .4663 / H}}, vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: NOISE + SHARED + body, blending: THREE.NoBlending, depthTest: false, depthWrite: false}))
-      scout.frustumCulled = false; own.uFirst = {value: first.texture}
+      first = new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false})
+      scout = new THREE.Mesh(quad, new THREE.ShaderMaterial({defines: {K: k, STEPS: 1, FIRST: 1}, uniforms: {...all, ...own, uGrid: {value: new THREE.Vector2()}, uCone: {value: 0}}, vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: NOISE + SHARED + body, blending: THREE.NoBlending, depthTest: false, depthWrite: false}))
+      scout.frustumCulled = false; post.fit((w, h) => { first.setSize(Math.ceil(w / BLOCK), Math.ceil(h / BLOCK)); const u = scout.material.uniforms; u.uGrid.value.set(BLOCK / w, BLOCK / h); u.uCone.value = BLOCK * Math.SQRT2 * .4663 / h }); own.uFirst = {value: first.texture}
     }
     const mat = new THREE.ShaderMaterial({defines: {K: k, STEPS: steps[k], TILE: BLOCK}, uniforms: {...all, ...own}, vertexShader: "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: NOISE + SHARED + body, blending: THREE.NoBlending, depthFunc: THREE.LessEqualDepth})
     const mesh = new THREE.Mesh(quad, mat); mesh.frustumCulled = false; mesh.renderOrder = k; scene.add(mesh)
@@ -91,7 +92,7 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
       gg.attributes.position.needsUpdate = gg.attributes.more.needsUpdate = true
     },
     // Builds the three programs before the first song is a second old, so that nothing stalls when the fall begins.
-    warm(seed) { if (warm) return; warm = true; this.begin(seed, 1); target.scissorTest = true; target.scissor.set(0, 0, 4, 4); for (const Z of [2.4, 5.2]) this.draw(Z, 0); target.scissorTest = false; target.scissor.set(0, 0, W, H) },
+    warm(seed) { if (warm) return; warm = true; this.begin(seed, 1); target.scissorTest = true; target.scissor.set(0, 0, 4, 4); for (const Z of [2.4, 5.2]) this.draw(Z, 0); target.scissorTest = false; target.scissor.set(0, 0, target.width, target.height) },
     // turned: how far the listener has turned the camera since it was set, so that looking round works in here too. Gives back where the middle is seen.
     dial(x) { all.uTowns.value = x < .5 ? .62 - .74 * x : .25 - .34 * (x - .5) }, // how many fibres carry no town
     draw(Z, t, turned) {

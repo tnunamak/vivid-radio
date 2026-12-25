@@ -4,10 +4,11 @@
 const VERT = "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}"
 
 export function createContact({THREE, renderer, camera, water, post, quality, aside, early}, keys) {
-  const W = post.scene.width, H = post.scene.height, strong = quality.name === "strong", STEP = strong ? 2 : 3, w = Math.floor(W / STEP), h = Math.floor(H / STEP)
-  const target = (x, y, type = THREE.HalfFloatType) => new THREE.WebGLRenderTarget(x, y, {type, depthBuffer: false})
-  const half = target(w, h), soft = target(w, h), warm = strong ? target(w, h) : null, warm2 = strong ? target(w, h) : null, full = target(W, H)
-  const depth = {uDepth: {value: post.scene.depthTexture}, uLens: {value: new THREE.Vector4()}, uSize: {value: new THREE.Vector2(W, H)}}
+  const strong = quality.name === "strong", STEP = strong ? 2 : 3; let w = 1, h = 1
+  const target = () => new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, depthBuffer: false})
+  const half = target(), soft = target(), warm = strong ? target() : null, warm2 = strong ? target() : null, full = target()
+  const depth = {uDepth: {value: post.scene.depthTexture}, uLens: {value: new THREE.Vector4()}, uSize: {value: new THREE.Vector2()}}
+  post.fit((W, H) => { w = Math.floor(W / STEP); h = Math.floor(H / STEP); depth.uSize.value.set(W, H); full.setSize(W, H); for (const t of [half, soft, warm, warm2]) t?.setSize(w, h) })
   const LIN = "uniform highp sampler2D uDepth; uniform vec4 uLens; uniform vec2 uSize; float zOf(ivec2 p){float z=texelFetch(uDepth,p,0).r; return uLens.z*uLens.w/(uLens.w-z*(uLens.w-uLens.z));}\n"
   const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false})
   // The third number of the half-size picture is how much of the hazy air along this line of sight stands in shade: a colossal
@@ -47,7 +48,7 @@ void main(){ vec3 k=texture2D(a,v).rgb; vec2 c=k.rg,b0=texture2D(a,v+px).rg,b1=t
   gl_FragColor=vec4(sum/n,c.y,far/m,1.); }`, {a: {value: null}, px: {value: new THREE.Vector2()}})
   const lift = pass(LIN + (keys?.screen ?? "uniform vec3 uEye; vec3 seaHour(vec3 ray,float z){return vec3(1.);}\n") + /* glsl */`varying vec2 v; uniform mat4 uCam; uniform vec3 uHeroPos; uniform sampler2D a,uScene${strong ? ",uWarm" : ""}; uniform float uBounce; uniform vec3 uTint; uniform float uHaze,uAmount,uRaw,uAir;
 void main(){
-  float z=zOf(ivec2(gl_FragCoord.xy)),sum=0.,n=0.,shut=0.; vec3 near=vec3(0.); vec2 size=vec2(${w}.,${h}.),p=gl_FragCoord.xy/${STEP}.-.5,f=fract(p); ivec2 b=ivec2(floor(p));
+  float z=zOf(ivec2(gl_FragCoord.xy)),sum=0.,n=0.,shut=0.; vec3 near=vec3(0.); vec2 size=floor(uSize/${STEP}.),p=gl_FragCoord.xy/${STEP}.-.5,f=fract(p); ivec2 b=ivec2(floor(p));
   for(int i=0;i<4;i++){ ivec2 o=ivec2(i&1,i>>1); vec3 t=texelFetch(a,clamp(b+o,ivec2(0),ivec2(size)-1),0).rgb; float w=(o.x==0?1.-f.x:f.x)*(o.y==0?1.-f.y:f.y)*(1./(1.+pow(abs(t.y-z)/(z*.012+.01),2.))+1e-4); sum+=t.x*w; shut+=t.b*w; n+=w; ${strong ? "near+=texelFetch(uWarm,clamp(b+o,ivec2(0),ivec2(size)-1),0).rgb*w;" : ""} }
   vec3 c=texture2D(uScene,v).rgb; float glow=smoothstep(1.1,3.,max(c.r,max(c.g,c.b))),k=(1.-sum/n)*uAmount*exp(-uHaze*z*.9)*(1.-glow);
   gl_FragColor=vec4(uRaw>.5?vec3(.6*sum/n)/max(c,1e-3):mix(vec3(1.),uTint,k)*mix(vec3(1.),vec3(.34,.36,.50)+uTint*.5,min(shut/n,1.)*uAir*(1.-glow))*mix(seaHour((uCam*vec4((v*2.-1.)*uLens.xy,-1.,0.)).xyz,z),vec3(1.),glow*.7)*(1.+min(near/n*uBounce*(1.-glow)/(dot(c,vec3(.33))+.12),vec3(.8))*exp(-uHaze*z*.6)*smoothstep(2.2,4.5,distance(uEye+(uCam*vec4((v*2.-1.)*uLens.xy*z,-z,0.)).xyz,uHeroPos))),1.);

@@ -54,13 +54,23 @@ test("a device that needed a smaller picture starts with it for a day, and never
   for (const bad of ["{", "null", '{"scale":0,"at":0}', '{"scale":7,"at":0}', '{"scale":0.6}', '{"scale":"x","at":0}']) { kept[fits.key] = bad; assert.equal(fits.read(store, 5), 1, bad) }
   assert.equal(fits.read(null, 5), 1); fits.keep(null, .6, 5)
 })
-test("a slow card is noticed within seconds, a busy page is not mistaken for one, and a slide show is given up", async () => {
-  const {createPace} = await import("data:text/javascript," + encodeURIComponent(files["live.js"].replace(/^import .*$/m, "const openSea = null, SILENCE = null")))
-  const run = (ms, card, seconds) => { const pace = createPace(); for (let t = 0; t < seconds * 1000; t += ms) { const word = pace.picture(ms, card); if (word) return [word, t / 1000] } return ["", seconds] }
-  assert.deepEqual(run(16.7, 12, 30), ["", 30]); assert.deepEqual(run(60, 20, 30), ["", 30], "the page is busy, the card is not")
-  const [word, at] = run(200, 190, 30); assert.equal(word, "smaller"); assert.ok(at < 7, "a card that needs 200 ms was noticed after " + at)
-  assert.equal(run(1500, 1400, 30)[0], "smaller", "a device that hangs is noticed too")
-  const [end, late] = run(300, 20, 60); assert.equal(end, "hopeless"); assert.ok(late < 12)
+test("the picture finds the size this device bears, keeps a coarse one only if the card gains by it, and gives up a slide show", async () => {
+  const {createPace} = await alone("live.js")
+  // cost: milliseconds the card needs at a size. every: the page's own time between pictures
+  const run = (cost, seconds, {every = 16.7, ...more} = {}) => { const pace = createPace(more), sizes = [pace.scale]; let spent = 0, least = 9; for (let t = 0; t < seconds * 1000;) { const card = cost(pace.scale) * (1 + .04 * Math.sin(t * 7)), ms = Math.max(every, Math.ceil(card / 16.7) * 16.7), word = pace.picture(ms, card); t += ms; if (pace.trying) spent += ms; least = Math.min(least, pace.scale); if (word === "hopeless") return {word, at: t / 1000}; if (word) sizes.push(pace.scale) } return {pace, sizes, least, trying: spent / seconds / 1000} }
+  assert.deepEqual(run(() => 12, 60).sizes, [1], "a device that keeps up is left alone")
+  const dots = run(s => 4 + 60 * s, 300); assert.ok(dots.least >= .5 && dots.sizes.at(-1) < .75 && dots.trying < .25, "where the dots cost, they go: " + dots.sizes)
+  const other = run(s => 40 + 3 * s, 300, {scale: .36}); assert.ok(other.sizes.some(s => s === 1), "where something else costs, the picture is fine again: " + other.sizes); assert.ok(other.trying < .25, "and it is not for ever trying: " + other.trying)
+  assert.ok(run(s => 8 * s, 300, {scale: .36}).sizes.at(-1) === 1, "one slow evening is forgotten")
+  const slow = run(s => 190 * s, 20); assert.ok(slow.sizes[1] === .6 && slow.sizes[2] < .4, "a very slow card gets a small picture at once: " + slow.sizes)
+  const {word, at} = run(() => 10, 60, {every: 300}); assert.equal(word, "hopeless"); assert.ok(at < 13)
+  assert.equal(run(() => 1400, 60).word, "hopeless", "a device that hangs is noticed too")
+  const pace = createPace(); while (!pace.trying) pace.picture(60, 50); const tried = pace.scale; assert.ok(tried < 1); assert.ok(pace.rest()); assert.equal(pace.scale, 1, "a size on trial is taken back when the page is hidden")
+})
+test("whoever keeps a picture as large as the scene follows its size", () => {
+  for (const [name, text] of Object.entries(files)) { if (["post.js", "live.js"].includes(name)) continue; const kept = /post\.scene\.(width|height)|= post\.scene\b/.test(text), follows = /post\.fit\(/.test(text); if (kept && !["hero.js"].includes(name)) assert.ok(follows, name + " keeps the size it was made with") }
+  assert.match(files["hero.js"], /draw\(\) \{[^\n]*uPixel\.value\.set\(1 \/ post\.scene\.width/, "the lead reads the size at every picture"); assert.match(files["sea.js"], /resize\(w, h\) \{[^\n]*post\.resize\(w, h\)[^\n]*camera\.updateProjectionMatrix\(\)/)
+  assert.ok(!/shape -|again\(\) \}, 700/.test(files["live.js"]), "turning the phone builds no new world")
 })
 test("the new sea opens in pieces, and films and pages build the same one", () => {
   assert.match(files["sea.js"], /export function createSea\(options\) \{ const work = making\(options\)/); assert.match(files["sea.js"], / work = making\(\{\.\.\.options, patient: true, owned\}\)/)
@@ -114,6 +124,14 @@ test("the ride is taken up when it is asked for or after a long rest, from where
     f.run(HOME + 4, () => { most = Math.max(most, last.distanceTo(f.camera.position)); spin = Math.max(spin, was.angleTo(f.camera.quaternion)); last = f.camera.position.clone(); was = f.camera.quaternion.clone() })
     assert.ok(!f.hand.taken, "the ride goes on"); assert.ok(most < .8, `${most} m in one picture`); assert.ok(spin < .06, `${spin} radians in one picture`); assert.ok(f.frame.lead.position.distanceTo(at) < 60) }
 })
+test("on the way home the lens passes in front of what stands between the two views, not through it", async () => {
+  const {HOME} = await alone("hand.js"); let inside = 0, met = 0, jump = 0
+  for (const turn of [.9, 1.6, 2.4, -1.2, -2]) { // flown twice, the second time with a world where the lens passed half way
+    const fly = async middle => { const solid = [...WORLDS], f = await flight({solid}); f.run(4); f.hand.hold(); f.hand.move(turn, .1); f.hand.release(); f.run(3); f.hand.home(); if (middle) solid.push(middle); const path = [], P = f.frame.lead.position; f.run(HOME, () => path.push([f.camera.position.clone(), P.clone()])); return path }
+    const [at, P] = (await fly())[Math.round(HOME * 26)], out = at.clone().sub(P), w = {id: 9, kind: "world", x: P.x + out.x * 1.15, y: P.y + out.y * 1.15, z: P.z + out.z * 1.15, radius: Math.min(3, out.length() * .35), focus: .6}; let last = null
+    for (const [c] of await fly(w)) { const gap = Math.hypot(c.x - w.x, c.y - w.y, c.z - w.z) - w.radius; if (last) jump = Math.max(jump, last.distanceTo(c)); last = c; if (gap < 1.2) met++; if (gap < 0) inside++ } }
+  assert.ok(inside < 6, `${inside} pictures inside the solid (${met} close to it)`); assert.ok(jump < 1.2, jump + " m in one picture")
+})
 test("the ride is seen from further back than the director films it", async () => {
   const {WIDE} = await alone("hand.js"), away = async near => { const f = await flight(); if (near) f.hand.zoom(Math.exp(-WIDE)); f.run(10); assert.ok(!f.hand.taken, "coming nearer is not taking the lens"); return f.camera.position.distanceTo(f.frame.lead.position) }
   assert.ok(await away(false) > 1.3 * await away(true))
@@ -121,13 +139,14 @@ test("the ride is seen from further back than the director films it", async () =
 test("one finger turns, two fingers zoom, a tap is not a drag, and buttons keep their touches", async () => {
   const {listenToHands} = await alone("live.js"), on = {}, said = [], page = {innerWidth: 400, innerHeight: 800, document: {body: {}}, addEventListener: (type, f) => { on[type] = f }}
   const hand = {held: false, swims: false, home: () => said.push(["home"]), steer: (x, y) => said.push(["steer", x, y]), swim(at) { this.swims = !!at; said.push(["swim", at]) }, hold() { this.held = true }, move: (a, b) => said.push(["move", a, b]), zoom: x => said.push(["zoom", x]), release(a) { this.held = false; said.push(["release", a]) }}
-  let taps = 0, used = 0; listenToHands(page, {over: e => e.target === "sea", hand: () => hand, tap: () => taps++, used: () => used++})
+  let taps = 0, used = 0, may = true; listenToHands(page, {over: e => e.target === "sea", hand: () => hand, swims: () => may, tap: () => taps++, used: () => used++})
   const at = (type, id, x, y, t, target = "sea") => on[type]({type, pointerId: id, clientX: x, clientY: y, timeStamp: t, target, button: 0})
   at("pointerdown", 1, 100, 100, 0); at("pointerup", 1, 102, 100, 90); assert.equal(taps, 1); assert.ok(!said.some(x => x[0] === "move"))
   at("pointerdown", 1, 100, 100, 1000, "button"); at("pointermove", 1, 200, 100, 1020); assert.ok(!said.some(x => x[0] === "move"), "that finger belongs to the button")
   at("pointerdown", 1, 100, 100, 2000); at("pointermove", 1, 150, 100, 2016); at("pointermove", 1, 200, 100, 2032); assert.ok(said.at(-1)[1] < 0 && used === 1, "the world follows the finger"); at("pointerup", 1, 200, 100, 2040); assert.equal(taps, 1); assert.ok(said.at(-1)[1] < 0, "a flick glides on")
   at("pointerdown", 1, 100, 100, 3000); at("pointerdown", 2, 200, 100, 3001); at("pointermove", 2, 300, 100, 3016); assert.ok(said.find(x => x[0] === "zoom")[1] < 1, "fingers apart: nearer"); at("pointerup", 1, 100, 100, 3100); at("pointercancel", 2, 300, 100, 3110); assert.equal(taps, 1); assert.ok(!hand.held)
   const key = (type, code) => on[type]({type, code, target: page.document.body, preventDefault() {}}); key("keydown", "KeyW"); key("keydown", "KeyD"); assert.deepEqual(said.at(-1), ["swim", {x: 1, y: 0}]); key("keyup", "KeyW"); assert.deepEqual(said.slice(-2), [["swim", null], ["steer", 1, 0]]); key("keydown", "KeyW"); on.blur(); assert.deepEqual(said.filter(x => x[0] !== "release").slice(-2), [["swim", null], ["steer", 0, 0]], "a key let go elsewhere does not swim on")
+  may = false; const before = said.length; key("keydown", "KeyW"); on.blur(); assert.ok(!said.slice(before).some(x => x[0] === "swim"), "where the lead is not the listener's to take, W does nothing")
 })
 test("a thumb on the ring swims while another finger looks round", async () => {
   const {listenToHands} = await alone("live.js"), on = {}, flown = [], turned = [], page = {innerWidth: 400, innerHeight: 800, document: {body: {}}, addEventListener: (type, f) => { on[type] = f }}, hand = {held: false, hold() { this.held = true }, move: a => turned.push(a), zoom: () => assert.fail("two fingers with two jobs are not a pinch"), release() { this.held = false }}

@@ -4,9 +4,9 @@ import {BEAM} from "./motes-light.js"
 const VERT = "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}"
 
 export function createShafts({THREE, renderer, camera, water, post, quality, aside, early}) {
-  const W = post.scene.width, H = post.scene.height, w = W >> 1, h = H >> 1
-  const target = (x, y) => new THREE.WebGLRenderTarget(x, y, {type: THREE.HalfFloatType, depthBuffer: false})
-  const half = target(w, h), soft = target(w, h), full = target(W, H)
+  let w = 1, h = 1; const target = () => new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, depthBuffer: false})
+  const half = target(), soft = target(), full = target(), size = new THREE.Vector2()
+  post.fit((W, H) => { w = W >> 1; h = H >> 1; size.set(w, h); full.setSize(W, H); half.setSize(w, h); soft.setSize(w, h) })
   const depth = {uDepth: {value: post.scene.depthTexture}, uNear: {value: camera.near}, uFar: {value: camera.far}}
   const LIN = "uniform sampler2D uDepth; uniform float uNear,uFar; float viewZ(vec2 v){float z=texture2D(uDepth,v).r; return 2.*uNear*uFar/(uFar+uNear-(z*2.-1.)*(uFar-uNear));}\n"
   const pass = (fragmentShader, uniforms, defines) => new THREE.ShaderMaterial({vertexShader: VERT, fragmentShader, uniforms, defines, depthTest: false, depthWrite: false})
@@ -49,7 +49,7 @@ void main(){
     float w=(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y)*(1./(abs(t.a-z)/(z*.04+.03)+1.)+1e-4);
     sum+=t.rgb*w; total+=w;}
   gl_FragColor=vec4(sum/total,1.);
-}`, {a: {value: half.texture}, size: {value: new THREE.Vector2(w, h)}, ...depth})
+}`, {a: {value: half.texture}, size: {value: size}, ...depth})
   aside?.(early, full, [march, blur, lift])
   const cam = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2))
   quad.frustumCulled = false

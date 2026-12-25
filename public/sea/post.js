@@ -14,6 +14,7 @@ export function createPost(renderer, width, height, quality) {
   const mips = []
   for (let i = 0, w = width >> 1, h = height >> 1; i < quality.glowMips && Math.min(w, h) > 8; i++, w >>= 1, h >>= 1)
     mips.push({down: new THREE.WebGLRenderTarget(w, h, half), up: new THREE.WebGLRenderTarget(w, h, half)})
+  const fitted = [] // who else keeps pictures of this size
   const cam = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2))
   quad.frustumCulled = false
   const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false})
@@ -129,6 +130,9 @@ void main(){vec4 m=texture2D(a,v); vec3 c=m.rgb;
         const m = frame.music, x = Math.min(1, Math.max(0, ((m.level ?? .6) - .25 * (m.intimacy ?? 0) - .2) / .65)), goal = x * x * (3 - 2 * x), dt = clock === null ? 1e3 : Math.max(0, frame.t - clock)
         grade.uMood.value += (goal - grade.uMood.value) * (1 - Math.exp(-dt / 5)); clock = frame.t }
     },
+    // Every picture that has to be as large as this one is made in fit(use): called at once, and again whenever the size changes.
+    fit(use) { fitted.push(use); use(scene.width, scene.height) },
+    resize(w, h) { scene.setSize(w, h); toned.setSize(w, h); mips.forEach((m, i) => { for (const t of [m.down, m.up]) t.setSize(Math.max(1, w >> i + 1), Math.max(1, h >> i + 1)) }); clean.uniforms.px.value.set(1 / w, 1 / h); for (const use of fitted) use(w, h) },
     passes: [down, up, finish], last: clean, // for sea.js, which has their shaders built early
     scene, grade, set hole(on) { clean.uniforms.uHole.value = on ? 1 : 0 }, layer: null, shade: null, // shade: multipliers from light.js, where things touch
     draw(frameNumber) {

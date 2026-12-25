@@ -6,7 +6,7 @@ import * as THREE from "/vendor/three-160.module.js"
 
 export const WIDE = Math.log(1.45), LONG = 90, HOME = 3.5 // how much further back than the director films, seconds without a touch before the ride goes on, and seconds it takes to get there
 const NEAR = 2.4, FAR = 42, BARE = 1.2, TURN = 2, TIP = 1.5 // metres from the lead, metres from solids, radians a second for whoever steers
-const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = x => (x = clamp(x, 0, 1)) * x * (3 - 2 * x), bend = v => v * (.3 + .7 * Math.abs(v))
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = x => (x = clamp(x, 0, 1)) * x * (3 - 2 * x), mix = (a, b, x) => a + (b - a) * x, bend = v => v * (.3 + .7 * Math.abs(v))
 
 /** What the hand asks for: which way to look (radians, held in the world and not against the director), how near, whether to swim. Knows no camera, so it can be tested alone. */
 export function createHand() {
@@ -45,7 +45,7 @@ export function create({camera, water}) {
   let k = 0, started = false, room = 1 // k: 0 the director's lens, 1 the listener's
   // From the lead outwards: the lens stops in front of whatever stands there, soon when it nears and slowly when it opens again.
   const free = (P, d, far) => { for (let r = Math.min(2, far); r < far; r += .5) if ((water.clear?.(P.x + d.x * r, P.y + d.y * r, P.z + d.z * r) ?? 99) < BARE) return Math.max(NEAR, r - .5); return far }
-  const softly = () => { let reach = -1; return {from(x) { reach = x }, at(P, d, far, dt) { const now = free(P, d, far); if (reach < 0) reach = now; reach += (now - reach) * (1 - Math.exp(-dt * (now < reach ? 6 : 1.2))); return Math.min(far, reach) }} }, his = softly(), hers = softly() // the director's line and the listener's
+  const softly = () => { let reach = -1; return {from(x) { reach = x }, at(P, d, far, dt) { const now = free(P, d, far); if (reach < 0) reach = now; reach += (now - reach) * (1 - Math.exp(-dt * (now < reach ? 6 : 1.2))); return Math.min(far, reach) }} }, his = softly(), hers = softly(), theirs = softly() // the director's line, the listener's, and the one between them on the way home
   return {
     hand,
     step(frame) {
@@ -71,10 +71,10 @@ export function create({camera, water}) {
         own.q.setFromEuler(angles.set(hand.look.pitch, hand.look.yaw, own.roll, "YXZ")); to.copy(own.rel).applyQuaternion(own.q).negate()
         own.p.copy(own_).addScaledVector(to, hers.at(own_, to, clamp(own.far * Math.exp(hand.wide - own.zoom), NEAR, FAR), dt))
         const s = smooth(k) * (1 - plunge)
-        if (s >= 1) { camera.position.copy(own.p); camera.quaternion.copy(own.q) }
+        if (s >= 1) { camera.position.copy(own.p); camera.quaternion.copy(own.q); theirs.from(own.p.distanceTo(P)) }
         else { // home round the lead, never through it
           const r = own.p.distanceTo(P); to.subVectors(own.p, P).divideScalar(Math.max(r, .01)); turn.setFromUnitVectors(dir, to); turn.slerp(none.identity(), 1 - s)
-          const l = Math.exp(Math.log(ride) * (1 - s) + Math.log(Math.max(r, .5)) * s); camera.position.copy(P).addScaledVector(dir.applyQuaternion(turn), l); camera.quaternion.slerp(own.q, s)
+          const l = Math.exp(Math.log(ride) * (1 - s) + Math.log(Math.max(r, .5)) * s); dir.applyQuaternion(turn); camera.position.copy(P).addScaledVector(dir, l > NEAR ? mix(Math.min(l, theirs.at(P, dir, l, dt)), l, smooth((.3 - s) / .3)) : l); camera.quaternion.slerp(own.q, s)
         }
       }
       camera.updateMatrixWorld(); shown.p.copy(camera.position); shown.q.copy(camera.quaternion); started = true

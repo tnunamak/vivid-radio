@@ -9,7 +9,7 @@ import {whiteGLSL} from "./portal-white.js"
 export function createPass(ctx, gate, own, object) {
   const {THREE, water, post, quality, camera} = ctx, u = water.uniforms
   const target = new THREE.WebGLRenderTarget(post.scene.width, post.scene.height, {type: THREE.HalfFloatType, samples: quality.samples})
-  target.depthTexture = new THREE.DepthTexture(post.scene.width, post.scene.height, THREE.UnsignedIntType)
+  target.depthTexture = new THREE.DepthTexture(post.scene.width, post.scene.height, THREE.UnsignedIntType); post.fit((w, h) => target.setSize(w, h))
   const mine = {uOut: {value: target.texture}, uOutDepth: {value: target.depthTexture}, uRay: {value: new THREE.Vector2()}, uEye: {value: new THREE.Matrix3()}, uCut: {value: new THREE.Vector4()}, uCutOn: {value: 0}, uLens: {value: new THREE.Vector2()}}
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({uniforms: {...u, ...gate.uniforms, ...own, ...mine}, depthFunc: THREE.AlwaysDepth,
     vertexShader: "varying vec2 q; void main(){q=position.xy; gl_Position=vec4(position.xy,0.,1.);}",
