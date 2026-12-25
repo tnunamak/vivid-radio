@@ -39,6 +39,7 @@ void main(){
 }`})
   const cam = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); quad.frustumCulled = false
   return {
+    pass: mat,
     draw({x, y, wx, wy, depth, h0, h1, glow, picture, reach, ember}) {
       u.uAt.value.set(x, y); u.uWinAt.value.set(wx, wy); u.uDepth.value = depth; u.uH0.value = h0; u.uH1.value = h1; u.uGlow.value = glow; u.b.value = picture.texture; u.e.value = picture.depthTexture; u.uReach.value = reach; u.uEmber.value.copy(ember); u.layer.value = post.layer ?? black; u.shade.value = post.shade ?? white
       renderer.setRenderTarget(target); renderer.render(quad, cam)

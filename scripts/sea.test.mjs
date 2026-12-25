@@ -129,14 +129,29 @@ test("a sheet that is bent says how thin it is, or the giant ones come out in ra
 test("an outline never stands before the form it belongs to", () => assert.match(files["sea.js"], /o\.met && !hidden\.has\(o\.parent\) && stands\(o\)/))
 test("when every world near a still camera stands, no more are built", async () => {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
-  const THREE = await import("three"), garden = await import("../public/sea/garden.js"), {createWater} = await import("../public/sea/water.js"), {createAtlas, carve} = await import("../public/sea/garden-worlds.js"); hooks.deregister()
+  const THREE = await import("three"), garden = await import("../public/sea/garden.js"), {createWater} = await import("../public/sea/water.js"), {createAtlas, carve} = await import("../public/sea/garden-worlds.js"), {createHelper} = await import("../public/sea/helper.js"); hooks.deregister()
   const atlas = createAtlas(11); let jobs = 0
   globalThis.Worker = class { terminate() {} postMessage({n, cell, fineness, sun}) { if (++jobs > 300) return; const work = carve(atlas.cell(...cell).form, fineness * 2.5, {sun}); let r; do r = work.next(); while (!r.done); this.onmessage({data: {n, solid: r.value}}) } }
   try {
     const camera = new THREE.PerspectiveCamera(50, .5, .1, 400), water = createWater(), music = Object.fromEntries(HEARD.map(k => [k, 0])), frame = {t: 0, n: 0, dt: 1 / 60, life: .5, music, lead: {position: new THREE.Vector3(60, 0, 0), forward: new THREE.Vector3(1, 0, 0)}}
     camera.position.set(60, 0, 8); camera.lookAt(60, 0, 0); camera.updateMatrixWorld()
-    const part = garden.create({THREE, water, camera, quality: {name: "phone", amount: .1, detail: .3}, seed: 11, patient: true, random: () => .5}), step = n => { for (; n--;) { frame.n++; frame.t += frame.dt; part.step(frame) } }, forms = () => new THREE.BufferGeometry().id
+    const part = garden.create({THREE, water, camera, quality: {name: "phone", amount: .1, detail: .3}, seed: 11, patient: true, random: () => .5, make: createHelper(false), renderer: {properties: {get: () => ({currentProgram: {isReady: () => true}})}}}), step = n => { for (; n--;) { frame.n++; frame.t += frame.dt; part.step(frame) } }, forms = () => new THREE.BufferGeometry().id
     let last = -1; for (let k = 0; k < 60 && last !== jobs; k++) { last = jobs; step(400) }
     assert.ok(jobs > 10 && jobs < 300 && last === jobs, "it comes to rest: " + jobs); const had = forms(); step(600); assert.equal(jobs, last, "no new job"); assert.equal(forms(), had + 1, "no new geometry"); part.dispose()
   } finally { delete globalThis.Worker }
+})
+test("sums done beside the page come out as they do on it, and none is lost when the worker breaks", async () => {
+  const {MAKE} = await import("../public/sea/maker.js"), {createHelper} = await import("../public/sea/helper.js"), ph = Array.from({length: 12}, (_, i) => i / 2), T = Array.from({length: 4096}, (_, i) => (i * 97 % 4096) / 4096), jobs = [["walls", [16, 4, ph]], ["grain", [T]], ["skin", []]]
+  let worker; const answer = ({id, name, words}) => worker.onmessage({data: structuredClone({id, answer: MAKE[name](...structuredClone(words))})}), sent = []
+  globalThis.Worker = class { constructor() { worker = this } terminate() { this.gone = true } postMessage(m) { sent.push(m) } }
+  try {
+    const here = {}, there = {}, make = createHelper(true), film = createHelper(false)
+    for (const [name, words] of jobs) { film(name, words, a => { here[name] = a }); make(name, words, a => { there[name] = a }) }
+    assert.equal(Object.keys(there).length, 0); assert.ok(!make.idle && film.idle); assert.ok(here.walls.index.length > 1000)
+    answer(sent[0]); assert.ok(there.walls && !worker.gone, "it goes on to the next sum"); worker.onerror(); assert.ok(worker.gone && make.idle); assert.deepEqual(there, here)
+  } finally { delete globalThis.Worker }
+})
+test("a page lets the helper raise its first worlds, and none shows before its shader stands", () => {
+  assert.match(files["garden.js"], /prepare\(frame\) \{[^}]*prepared = waits = true/); assert.match(files["garden.js"], /do yield; while \(!dressed\(\)\)/)
+  assert.ok(files["sea.js"].indexOf('if (patient && name === "hero") yield* early()') > 0, "the first picture's shaders start as soon as the lead is made")
 })

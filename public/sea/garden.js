@@ -107,7 +107,7 @@ vec4 skin(vec3 p,vec3 n,float layer,out vec3 g){ // three flat projections, blen
 import {createGlow} from "./garden-glow.js"
 export function create(ctx) {
   const {THREE, water, camera, quality, seed} = ctx, amount = quality.amount, detail = quality.detail, HEART = water.heartGLSL ?? "float heart(float late){return 0.;}\n", WAKE = wakeCode("")
-  const skin = createSkin(THREE), atlas = createAtlas(seed), object = new THREE.Group(), sheet = new Float32Array(SLOTS * 5 * 4), slotSheet = new THREE.DataTexture(sheet, SLOTS, 5, THREE.RGBAFormat, THREE.FloatType)
+  const skin = createSkin(THREE, ctx.make), atlas = createAtlas(seed), object = new THREE.Group(), sheet = new Float32Array(SLOTS * 5 * 4), slotSheet = new THREE.DataTexture(sheet, SLOTS, 5, THREE.RGBAFormat, THREE.FloatType)
   const shared = {...water.uniforms, uSkin: {value: skin}, uRoll: {value: 0}, uSlots: {value: slotSheet}, uMeet: {value: new THREE.Vector4()}}
 
   // ---- what the worlds are made of
@@ -339,7 +339,7 @@ void main(){
   function* carved(w, fine) { const fineness_ = fineness(w, fine), sun = sunFor(w)
     if (helper && waits) { const n = ++asked_; answer = null; helper.postMessage({seed, n, cell: w.cell, fineness: fineness_, sun: sun && Array.from(sun)}); while (helper && waits) { yield; if (answer?.n === n) { const {solid} = answer; answer = null; return solid } } }
     return yield* carve(w.form, fineness_, {sun}) }
-  function* raise(w) { const solid = yield* carved(w, false); yield; w.plants = yield* sow(w, solid); yield* shadeFeet(w, solid); yield; wear(w, solid); w.solid = solid; w.state = 1 }
+  function* raise(w) { const solid = yield* carved(w, false); do yield; while (!dressed()); w.plants = yield* sow(w, solid); yield* shadeFeet(w, solid); yield; wear(w, solid); w.solid = solid; w.state = 1 }
   function* refine(w) { const solid = yield* carved(w, true); if (!w.mesh) return; yield* shadeFeet(w, solid); yield; wear(w, solid); w.state = 2 }
   function* invite(w, other, spot) { const solid = yield* carve(w.form, fineness(w, false), {sun: sunFor(w)}); const {position: P, normal: M} = solid, near = [], wide = Math.min(16, w.R * .85) // where threads can be sewn on: around the place of the touch, facing the other world
     for (let n = 0; n < 6000 && near.length < crossing.THREADS; n++) { const v = Math.floor(hash(n, w.seed, 41) * P.length / 3) * 3, x = P[v] - spot.x, y = P[v + 1] - spot.y, z = P[v + 2] - spot.z, d = Math.hypot(x, y, z), l = Math.hypot(spot.x, spot.y, spot.z) || 1; if (d < wide * (1 + n / 1500) && (M[v] * spot.x + M[v + 1] * spot.y + M[v + 2] * spot.z) / l > .15 - n / 5000) near.push([P[v], P[v + 1], P[v + 2], M[v], M[v + 1], M[v + 2]]); if (n % 400 === 399) yield }
@@ -347,7 +347,8 @@ void main(){
     yield; w.guests = yield* sow(w, solid, {from: other, ...spot, reach: Math.min(14, w.R * .9 + 3)}); w.solid = null }
 
   // ---- which worlds are up. known = every world near the camera, refreshed as it travels.
-  { const first = rock(nothing, 0, [FAMILIES[0], FAMILIES[0], FAMILIES[0]], 0, 0, {}, 1, 0, 0); first.visible = false; spare.push(first) } // the first world to come wears this one: its shaders are there from the start
+  let dressed = () => true // a page hands the worlds' shader to the card while it runs: no world shows itself before it stands
+  { const first = rock(nothing, 0, [FAMILIES[0], FAMILIES[0], FAMILIES[0]], 0, 0, {}, 1, 0, 0); first.visible = false; spare.push(first); if (ctx.patient) dressed = () => !!ctx.renderer.properties.get(first.material).currentProgram?.isReady() } // the first world to come wears this one: its shaders are there from the start
   let known = [], heldAt = new THREE.Vector3(1e9, 0, 0), job = null, jobFor = null, now = 0
   const AWAY = w => w.vast ? 112 : 72, away = (w, p) => Math.hypot(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z) - w.R
   const look = p => { heldAt.copy(p); known.length = 0; atlas.each(p.x, p.y, p.z, 172, w => { if (Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z) - w.R < AWAY(w) + 12) { colour(w); atlas.pose(w, now); known.push(w) } }) }
@@ -466,7 +467,7 @@ void main(){
   }
   return {
     object, beds, atlas,
-    *prepare(frame) { now = frame.t; yield* worldsFirst(frame); prepared = true },
+    prepare(frame) { now = frame.t; look(camera.position); for (const w of known) w.open = ss(.08, .62, frame.life); prepared = waits = true; return [] }, // a page opens with the lead alone in the light: the helper raises the worlds meanwhile
     step(frame) {
       now = frame.t; glow.step(frame); shared.uRoll.value += (frame.music.low * (.3 + .7 * frame.life) - shared.uRoll.value) * frame.dt * 1.6
       const p = camera.position

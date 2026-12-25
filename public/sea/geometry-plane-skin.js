@@ -17,7 +17,7 @@ vec3 onSkin(vec2 l,float w){return uFoot+uAxisX*l.x+uAxisY*l.y-uAxisN*w;}
 `
 export function createSkin(ctx) {
   const {THREE, water, quality, random} = ctx, phone = quality.detail < 1, v2 = () => ({value: new THREE.Vector2()}), v3 = () => ({value: new THREE.Vector3()}), v4 = () => ({value: new THREE.Vector4()}), f = (x = 0) => ({value: x})
-  const {data, width, height} = grain(THREE, random).image, tex = new THREE.DataTexture(data, width, height); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 8; tex.needsUpdate = true
+  const tex = grain(THREE, random, ctx.make); tex.anisotropy = 8
   const own = {uFoot: v3(), uTail: v3(), uAxisN: v3(), uAxisX: v3(), uAxisY: v3(), uHole: v4(), uPress: v4(), uRing: v4(), uEyeFoot: v4(), uQ: v2(), uReach: f(), uLine: f(), uSide: f(), uTall: f(), uBeat: f(), uGrow: f(), uSlack: f(), uOther: f(1), uGrain: f(tex)}
   // The common shade is drawn too coarsely for a face this wide and close. The lead's own, bell and long tail, is worked out here instead and is soft.
   const softly = water.glsl.replace("float lit=seaShade(p,N);", "float lit=1.; for(int i=0;i<5;i++){ float back=float(i)*1.05; vec3 q=uHeroPos-uTail*back-p; float s=dot(q,uSun),d=length(q-uSun*s),r=1.-.17*float(i); lit*=1.-(.86-.12*float(i))*smoothstep(0.,.6,s)*exp(-max(s,0.)*.045)*(1.-smoothstep(r*.45,r*1.15+s*.16,d)); }").replace("float seaShade(", "uniform vec3 uTail;\nfloat seaShade(")

@@ -3,7 +3,7 @@ import {BEAM} from "./motes-light.js"
 
 const VERT = "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}"
 
-export function createShafts({THREE, renderer, camera, water, post, quality}) {
+export function createShafts({THREE, renderer, camera, water, post, quality, aside, early}) {
   const W = post.scene.width, H = post.scene.height, w = W >> 1, h = H >> 1
   const target = (x, y) => new THREE.WebGLRenderTarget(x, y, {type: THREE.HalfFloatType, depthBuffer: false})
   const half = target(w, h), soft = target(w, h), full = target(W, H)
@@ -50,6 +50,7 @@ void main(){
     sum+=t.rgb*w; total+=w;}
   gl_FragColor=vec4(sum/total,1.);
 }`, {a: {value: half.texture}, size: {value: new THREE.Vector2(w, h)}, ...depth})
+  aside?.(early, full, [march, blur, lift])
   const cam = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2))
   quad.frustumCulled = false
   const run = (mat, to) => { quad.material = mat; renderer.setRenderTarget(to); renderer.render(quad, cam) }
