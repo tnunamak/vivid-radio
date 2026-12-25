@@ -2,6 +2,7 @@
 // nobody who plays can tell that it is being written down.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { load } from "./games/index.mjs";
 import { createDesk } from "./kit/desk.mjs";
@@ -25,6 +26,9 @@ const watched = run => { const tape = tapeOf(run), end = tape.check; assert.ok(e
 test("a packed finger is the same finger, and an old list still reads", () => {
   const log = [[3, "d", 0, 760], [3, "m", 0, 760], [3, "m", 0, 760], [4, "m", -12.3, 800.1], [900, "m", -12.3, 800.1], [900, "u", 399.9, .1], [901, "c", 399.9, .1], [70000, "w", 200, 400], [70000, "m", 200, 400]];
   assert.deepEqual(unpack(pack(log)), log); assert.equal(unpack(log), log); assert.equal(unpack(null), null); assert.throws(() => unpack("0?"), /damaged/);
+});
+test("a whole match comes back from packing step for step", async () => {
+  for (const id of ["swallow", "moon", "lead"]) { const { log } = JSON.parse(await readFile(new URL("demos/" + id + ".json", import.meta.url), "utf8")); assert.ok(log.length > 100, id); assert.deepEqual(unpack(pack(log)), log, id); }
 });
 test("a run somebody quits can be played again to the same end", async () => {
   for (const [game, way] of [["leap", "home"], ["leap", "start"], ["leap", "next"], ["root", "home"]]) {
