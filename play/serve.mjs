@@ -6,7 +6,7 @@ import { existsSync } from "node:fs";
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { extname, join, normalize } from "node:path";
+import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { OPEN, ROOT } from "./files.mjs";
 import { replay } from "./kit/session.mjs";
@@ -15,7 +15,7 @@ import { find, stamp } from "./rules.mjs";
 import { gameOf, rules } from "./versions/pairs.mjs";
 // What a piece of a visit may hold is said once, by the site.
 const { pieceOk, watcher } = createRequire(import.meta.url)("../play-records.js");
-const THREE = join(ROOT, "../node_modules/three/build/three.module.min.js");
+const THREE = join(dirname(createRequire(import.meta.url).resolve("three")), "three.module.min.js"); // Wherever it is installed, also above a worktree.
 const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".webp": "image/webp", ".png": "image/png", ".json": "application/json", ".webmanifest": "application/manifest+json" }, LIMIT = 2e6;
 // Two versions of a game are named by their files. ../play-records.js asks the same.
 const named = body => ["version", "chosen", "other", "first", "second"].map(q => body[q]).every(name => name == null || typeof name === "string" && /^[a-z]{2,12}(-[a-z]{2,12})?$/.test(name) && gameOf(name) === body.game && existsSync(join(ROOT, name.includes("-") ? "versions" : "games", name + ".mjs")));

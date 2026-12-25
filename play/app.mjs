@@ -129,7 +129,7 @@ function hud(s) {
 // A game may say one thing at the moment it matters. It stays long enough to be read.
 function coach(game, s) {
   const cue = !s.over && !desk.turn && game.cue?.(s, shown.plays); if (cue) { shown.cue = cue; shown.till = s.real + 1.3; }
-  const on = shown.cue && s.real < shown.till; if (on) $("#hint").textContent = shown.cue; $("#hint").className = on ? "on" : "";
+  const on = shown.cue && s.real < shown.till; if (on) $("#hint").textContent = shown.cue; $("#hint").className = on ? "on cue" : shown.cue ? "cue" : "";
 }
 function frame(now) {
   requestAnimationFrame(frame); recorder?.frame(desk, now - last); const dt = Math.min(.1, (now - last) / 1000); last = now; if (document.hidden) return;
