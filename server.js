@@ -1160,6 +1160,9 @@ app.use(express.static(path.join(__dirname, "public")));
 app.get("/vendor/three-160.min.js", (_req, res) => {
   res.sendFile(path.join(__dirname, "node_modules/three/build/three.min.js"), {maxAge:"1y", immutable:true});
 });
+app.get("/vendor/three-160.module.js", (_req, res) => {
+  res.sendFile(path.join(__dirname, "node_modules/three/build/three.module.min.js"), {maxAge:"1y", immutable:true});
+});
 app.get("/cast", (_req, res) => res.sendFile(path.join(__dirname, "public", "cast.html")));
 
 app.get("/healthz", (_req, res) => res.json({ ok: true }));

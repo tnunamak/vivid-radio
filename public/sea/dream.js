@@ -1,0 +1,47 @@
+// Ordinary things whose nature has changed. One stands in each cell the garden leaves for dreams, always the same one there.
+//   piano   a spiral stair of 88 keys that the song plays
+import {grain} from "./dream-kit.js"
+import {createPiano} from "./dream-piano.js"
+import {createLamp} from "./dream-lamp.js"
+import {createCup} from "./dream-cup.js"
+
+const CELL = 104, RISE = 95.68, SEEN = 150, MAKERS = [createPiano, createLamp, createCup]
+const mod = (a, n) => ((a % n) + n) % n, hash = (i, j, k, s) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 2147483647) ^ Math.imul(s, 1274126177); h = Math.imul(h ^ h >>> 13, 1103515245); return ((h ^ h >>> 16) >>> 0) / 4294967296 }
+
+export function create(ctx) {
+  const {THREE, water, seed} = ctx, object = new THREE.Group(), share = {uGrain: {value: grain(THREE, ctx.random)}, uAt: {value: new THREE.Vector3()}, uSize: {value: 20}, uWake: {value: .5}, uPulse: {value: 0}, uAside: {value: 0}}
+  const things = MAKERS.map(make => make(ctx, share)), at = share.uAt.value, back = new THREE.Quaternion(), v = new THREE.Vector3(), lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
+  for (const t of things) { object.add(t.object); t.object.visible = false }
+  const heard = {}; let aside = 0, it = null, id = 0, own = 0, n = 0, far = 1e9
+  // The nearest cell of ours: i and j are 1 and k is 0, counted in threes. They stand 312 m apart, so there is never more than one to draw.
+  const survey = p => { let best = null, bd = 1e18; const J = Math.round(p.y / RISE)
+    for (let j = J - 3; j <= J + 3; j++) if (mod(j, 3) === 1) { const o = (j & 1) * .5, I = Math.round(p.x / CELL - o), K = Math.round(p.z / CELL - o); for (let i = I - 2; i <= I + 2; i++) if (mod(i, 3) === 1) for (let k = K - 2; k <= K + 2; k++) if (mod(k, 3) === 0) { const x = (i + o) * CELL, y = j * RISE, z = (k + o) * CELL, d = (x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2; if (d < bd) { bd = d; best = {i, j, k, x, y, z} } } }
+    if (!best) return; const name = 3e11 + (best.i + 500) * 1e6 + (best.j + 500) * 1e3 + best.k + 500; if (name === id) return
+    id = name; own = hash(best.i, best.j, best.k, seed + 11); it = things[Math.floor(hash(best.i, best.j, best.k, seed + 5) * things.length)]; at.set(best.x, best.y, best.z); share.uSize.value = it.size
+    for (const t of things) t.object.visible = false; it.object.position.copy(at); it.object.rotation.set((own - .5) * .34, own * 6.283, (hash(best.j, best.i, best.k, seed + 3) - .5) * .30); it.object.updateMatrixWorld(true); back.copy(it.object.quaternion).invert() }
+  survey(ctx.camera.position)
+
+  const clear = water.clear, places = water.places
+  water.clear = (x, y, z) => { const d = clear ? clear(x, y, z) : 60; if (!it) return d; const l = Math.hypot(x - at.x, y - at.y, z - at.z) - it.size - 3; if (l >= d) return d; if (l > 6) return Math.min(d, l); v.set(x - at.x, y - at.y, z - at.z).applyQuaternion(back); return Math.min(d, it.clear(v.x, v.y, v.z)) }
+  water.places = (x, y, z, reach, out) => { let count = places ? places(x, y, z, reach, out) ?? out.length : 0; if (!it) return count
+    const d = Math.hypot(at.x - x, at.y - y, at.z - z); if (d > reach) return count; const o = out[count] ?? {}; o.id = id; o.x = at.x; o.y = at.y; o.z = at.z; o.radius = it.size; o.kind = "wonder"; o.seed = own; o.focus = undefined
+    let i = count++; for (; i > 0 && Math.hypot(out[i - 1].x - x, out[i - 1].y - y, out[i - 1].z - z) > d; i--) out[i] = out[i - 1]; out[i] = o; return count }
+
+  return {
+    object,
+    step(frame) {
+      if (n++ % 30 === 0) survey(frame.camera.position); far = at.distanceTo(frame.camera.position); share.uWake.value = frame.life; share.uPulse.value = water.heart?.pulse ?? frame.music.hitKick ?? 0
+      // The stage: full when it is ours, half back when the lead has it, aside for another wonder. It takes 3 s from end to end.
+      const stage = water.stage, aim = !stage || stage.id === id || stage.id === undefined ? 0 : stage.focus === "lead" ? .35 : 1, most = frame.dt / 3
+      aside += Math.max(-most, Math.min(most, aim - aside)); const k = share.uAside.value = aside * aside * (3 - 2 * aside); share.uPulse.value *= 1 - .7 * k
+      if (it && far < SEEN + 40) { // aside, it hears the same song from further off, so it calms by its own laws
+        for (const name in frame.music) { const x = frame.music[name]; heard[name] = typeof x === "number" && name !== "beat" ? x * (1 - .65 * k) : x }
+        if (k > 0) heard.hush = Math.max(heard.hush ?? 0, .7 * k); it.step({...frame, music: heard}) }
+    },
+    draw(frame) {
+      if (!it) return; const {camera} = frame; camera.updateMatrixWorld(); lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+      far = at.distanceTo(camera.position); ball.center.copy(at); ball.radius = it.size + 6; it.object.visible = far < SEEN && lens.intersectsSphere(ball); if (it.object.visible) it.draw(frame, far)
+    },
+    dispose() { if (clear) water.clear = clear; if (places) water.places = places; for (const t of things) t.dispose(); share.uGrain.value.dispose() },
+  }
+}

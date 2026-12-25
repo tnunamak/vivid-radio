@@ -60,6 +60,8 @@ test("the picture reads musical fields through drives, not the frame or a copied
   for(const path of files("public")) {
     // This module alone computes and binds the live frame before sharing it.
     if(relative("public",path)==="world-clock.js")continue
+    // The new sea has its own fixed list of inputs, made from the stored score alone. scripts/sea.test.mjs guards it.
+    if(relative("public",path).startsWith("sea/"))continue
     results.push(...rawReads(readFileSync(path,"utf8"),path))
   }
   assert.deepEqual(results,[])

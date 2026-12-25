@@ -1,0 +1,172 @@
+// The three places inside the speck, as distance fields. Used by dive-places.js only. Lengths inside a place are its own units.
+export const NOISE = /* glsl */`
+precision highp sampler3D;
+float h13(vec3 p){p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z);}
+vec3 h33(vec3 p){return vec3(h13(p),h13(p+17.3),h13(p+41.7));}
+float ns(vec3 p){vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(mix(h13(i),h13(i+vec3(1,0,0)),f.x),mix(h13(i+vec3(0,1,0)),h13(i+vec3(1,1,0)),f.x),f.y),mix(mix(h13(i+vec3(0,0,1)),h13(i+vec3(1,0,1)),f.x),mix(h13(i+vec3(0,1,1)),h13(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm(vec3 p){return ns(p)*.55+ns(p*2.1+7.)*.28+ns(p*4.3+3.)*.17;}
+float smin(float a,float b,float k){float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25;}
+`
+// Each place gives: vec3 trace(ro, rd, out T) in its own units, T = metres of its own to what the eye meets.
+export const SHARED = /* glsl */`
+varying vec2 v; uniform vec3 uEye,uE,uAxis,uDark,uMid,uLit,uLamp,uOuter,uNextC,uWin; uniform mat3 uCam; uniform float uAspect,uT,uBeats,uBeat,uR,uScale,uIn,uH,uNext,uNextH,uSeed,uTall;
+vec2 ball(vec3 o,vec3 d,float r){float b=dot(o,d),e=b*b-dot(o,o)+r*r; if(e<0.)return vec2(1e6,-1e6); e=sqrt(e); return vec2(-b-e,-b+e);}
+float torn(vec3 n){float w=fbm(n*2.3+uSeed); return (w-.5)*2.6+(fbm(n*7.+w*3.+uSeed)-.5)*.55+(ns(n*26.)-.5)*.07;}
+vec3 trace(vec3 ro,vec3 rd,out float T);
+void main(){
+  vec3 rd=normalize(uCam*vec3((v*2.-1.)*vec2(uAspect,1.)*.4663,-1.)),ro=uEye; float t0=0.; vec4 skin=vec4(0.);
+  if(uIn<.5){
+    vec2 b=ball(ro,rd,uR); if(b.x>1e5)discard; t0=max(b.x,0.);
+    // The skin. It is closed far off. Near, it tears from the middle, and the torn wall shows its own thickness.
+    float reach=acos(clamp(uR/length(ro),0.,1.)),near=uR/length(ro),open=smoothstep(0.,1.,log(near/.15)/1.61)*2.95-1.0+.8*smoothstep(.45,.95,near); vec3 n=normalize(ro+rd*t0); float a=acos(clamp(dot(n,uE),-1.,1.))/reach+torn(n);
+    float rag=fbm(n*6.+uSeed*3.); vec2 c=ball(ro,rd,uR*(.995-.20*smoothstep(.30,.72,rag))); float a2=a+2.5*smoothstep(.36,.62,rag)*smoothstep(.95,.25,near); vec3 n2=n; if(c.x<1e5){n2=normalize(ro+rd*c.x); a2=acos(clamp(dot(n2,uE),-1.,1.))/max(reach,.35)+torn(n2)+.02;}
+    float mu=max(dot(n,-rd),0.),fold=fbm(n*7.+uSeed*2.),grain=ns(n*46.),vein=1.-abs(2.*ns(n*9.+4.)-1.); vec3 key=normalize(uCam*vec3(-.55,.6,.45)); float lit=.18+.82*max(dot(n,key)*.7+.3,0.);
+    if(a>open){
+      float lip=a-open; vec3 body=mix(uOuter*.06+uMid*.45,uOuter*.55+uMid*.5,smoothstep(.35,.75,fold))*(.65+.45*grain)*lit; body*=.45+.9*pow(vein,3.); body+=uLit*.30*pow(vein,8.)*mu;
+      body+=(uLit*.8+uLamp*.3)*(exp(-lip/.05)*.9+exp(-lip/.30)*.22)*(K==1?.5:.85)+uOuter*pow(1.-mu,3.)*.35;       // light from within comes through where it is thin
+      if(K==2){float band=fbm(vec3(n.x*2.,n.y*8.+2.*ns(n*3.+uT*.1),n.z*2.)+uSeed),far=smoothstep(1.5,.3,uH); float pleat=abs(sin(atan(n.z,n.x)*9.+1.6*fbm(n*3.+uSeed))),core=pow(mu,2.6); vec3 warm=mix(uLamp*uLamp*vec3(.50,.32,.40),uLamp*1.15+uLit*.12,core*(.55+.45*pleat)); body=mix(body,warm*(.30+.9*core)*(.45+.95*smoothstep(.3,.72,band))*(.55+.45*smoothstep(.0,.35,pleat)),far*.85+.1);}              // the lamp is lit
+      body=mix(uNextC*0.+uOuter*.9+uLamp*float(K==2),body,smoothstep(.012,.06,uH)); skin=vec4(body*(K==1?.55:.8),1.);
+    }else if(a2>open){
+      float lip=a2-open; skin=vec4((uLit*.75+uLamp*.35)*(.25+.75*exp(-lip/.10))*(.55+.6*ns(n2*30.)),1.); if(c.x<1e5)t0=c.x;
+    }
+    skin.rgb*=mix(1.,.20,smoothstep(.30,.80,near)); // the rags fall into shade as they come up to the eye, so none leaves the picture as a flash
+  }
+  float T=0.; vec4 col=skin; float d=t0;
+  if(skin.a<.5){
+    vec3 o=(ro+rd*t0)*uScale; vec2 m=ball(o,rd,uNext); T=1e5; col=vec4(trace(o,rd,T),1.);
+    if(m.x>0.&&m.x<T){ T=m.x; vec3 n=normalize(o+rd*T); float mu=max(dot(n,-rd),0.);
+      if(K==2){ float light=1.-smoothstep(.03,.20,uNextH),gone=smoothstep(2.3,.8,uNextH),wisp=smoothstep(.55,-.05,mu+.75*(fbm(n*4.+uT*.12)-.5)+.14*(ns(n*22.)-.5))*gone; col=vec4(mix(uWin*(.12+.75*mu*mu)*light,(uLit*.10+uMid*.75+uWin*.20)*(.35+.9*fbm(n*9.+3.)),wisp*(1.-light)),max(light,wisp)); }
+      else col=vec4(uNextC*(.7+.5*mu),1.); }
+    d=t0+T/uScale; if(K<2&&T==m.x&&uNextH>.02)d=1e5; // there the next place is drawn, at any distance
+  }
+  if(K<2)col.rgb*=mix(1.,.30,smoothstep(.42,.86,uNextH/sqrt(uNextH*uNextH+4.599))); // and so does the place we leave, as the next one closes round us
+  gl_FragColor=vec4(max(col.rgb,0.),col.a); gl_FragDepth=clamp(d/(d+2.),0.,.9999);
+}
+`
+
+export const TISSUE = /* glsl */`
+uniform sampler3D uCells; vec3 gC; float gR,gH;
+float map(vec3 q){
+  vec3 b=floor(q/2.3); float d=1.6;
+  for(int n=0;n<8;n++){ ivec3 i=ivec3(b)+ivec3(n&1,(n>>1)&1,n>>2); vec4 a=texelFetch(uCells,i&15,0); if(a.w<=0.)continue;
+    vec3 e=q-(vec3(i)+a.xyz)*2.3; float l=length(e); if(l-a.w*1.35>d)continue;
+    float h=fract(a.x*17.3+a.y*31.7+a.z*7.9),ph=fract(uBeats*.25+h),s=smoothstep(0.,.5,ph)*smoothstep(1.,.74,ph); // it pinches, parts, and heals again, over four beats
+    vec3 ax=normalize(a.zxy+vec3(.001,.002,.003))*s*.56*a.w; float r=a.w*(1.-.23*s),d1=length(e-ax)-r,d2=length(e+ax)-r,dd=s>.01?smin(d1,d2,.05+.35*s*(1.-s)*2.):d1;
+    if(dd<d){gC=q-e+(d1<d2?ax:-ax); gR=r; gH=h;} d=smin(d,dd,.10);
+  }
+  return d;
+}
+float fuzz(vec3 q){float d=map(q); return d<.25?d+.06*(ns(q*3.1)-.5)+.022*(ns(q*13.)-.5):d;}
+vec3 back(vec3 o,vec3 rd,float R){
+  float n=fbm(rd*3.4+uSeed),m=1.-abs(2.*fbm(rd*7.+9.+uSeed)-1.); vec3 c=mix(uDark,uMid*.55,smoothstep(.35,.75,n))+uMid*.45*pow(m,7.);
+  float ca=length(cross(o,rd)),w=ca/(R*.16+.5); return c+(uLit*.42+uLamp*.10)*min(1.,.22+R*.10)/(1.+w*w)+uLamp*(.22+.18*uBeat)/(1.+w*w*30.);
+}
+vec3 trace(vec3 o,vec3 rd,out float T){
+  float R=length(o),t=0.,far=16.; bool got=false; for(int i=0;i<STEPS;i++){float d=fuzz(o+rd*t); if(d<.0015*t+.002){got=true;break;} t+=d*.86; if(t>far)break;}
+  vec3 bg=back(o,rd,R),c=bg; T=1e4;
+  if(got){ T=t; vec3 q=o+rd*t; float e=.012+.001*t; map(q); vec3 cc=gC; float r=gR,h=gH; vec2 k=vec2(1.,-1.);
+    vec3 N=normalize(k.xyy*fuzz(q+k.xyy*e)+k.yyx*fuzz(q+k.yyx*e)+k.yxy*fuzz(q+k.yxy*e)+k.xxx*fuzz(q+k.xxx*e));
+    float mu=clamp(dot(N,-rd),0.,1.),f=pow(1.-mu,3.),ao=clamp(map(q+N*.45)/.45,0.,1.); vec3 L=normalize(-q),key=normalize(uCam*vec3(-.5,.7,.25));
+    vec3 rr=refract(rd,N,.90); float chord=2.*max(-dot(rr,q-cc),.02)*1.; vec2 nu=ball(q-cc,rr,r*.44);
+    float g1=fbm((q+rr*.18)*vec3(3.,5.,3.)+h*9.),g2=fbm((q+rr*.55)*2.6+h*5.); vec3 hue=mix(mix(uLit,uLamp,h*h*.5),uMid*2.6+uLit*.25,step(.62,fract(h*5.3))*.75); float dots=smoothstep(.74,.90,ns((q+rr*.10)*15.))+.7*smoothstep(.76,.9,ns((q+rr*.35)*11.)); // grains swim at two depths under the wall
+    float inside=nu.x<1e5?max(nu.x,0.):chord,thick=1.-exp(-inside*1.35*(.45+1.2*g2*g2));
+    float near=1./(1.+dot(q,q)*.10),key1=max(dot(N,key)*.6+.4,0.),lampward=max(dot(N,L)*.55+.45,0.);
+    vec3 gel=(mix(uMid*.40,hue*.50,smoothstep(.25,.85,g1)*.6)+hue*dots*.42)*(key1*.80+.07+lampward*near*1.9);
+    c=mix(back(q,rr,R)*mix(vec3(1.),hue,.4),gel,thick);
+    if(nu.x<1e5){ vec3 p=q-cc+rr*nu.x,m=normalize(p); float knots=smoothstep(.34,.72,ns(p*13./r+h*20.)*.6+ns(p*31./r)*.4),mm=clamp(dot(m,-rr),0.,1.);
+      vec3 seed=mix(uDark+uMid*.20,mix(uMid*1.1,uLamp,.18),knots*.8)*(.35+.8*max(dot(m,key),0.))+uLit*.35*pow(1.-mm,2.); c=mix(c,seed,exp(-max(nu.x,0.)*.8)*smoothstep(0.,.35,mm)); }
+    c*=mix(.22+.78*ao,1.,f); c+=hue*f*(.22+.75*near)*(.4+.6*ao)+vec3(1.,.9,.8)*pow(max(dot(N,normalize(key-rd)),0.),36.)*.16*(.4+ns(q*9.));
+    c=mix(bg,c,exp(-max(t-1.,0.)/(R*.75+4.)));
+  }
+  // The cell that holds the way on. Its wall is only a film, and we pass through it.
+  vec2 w=ball(o,rd,1.32+.05*(ns(rd*4.+uT*.3)-.5)); if(w.x>0.&&w.x<T){ vec3 n=normalize(o+rd*w.x); float mu=dot(n,-rd),f=pow(1.-mu,2.6),g=fbm(n*5.+uSeed); c=mix(c,uMid*.5+uLit*.35*g,.16+.30*f)+uLit*f*.75*(.5+g); }
+  return c*.74;
+}
+`
+
+export const FOREST = /* glsl */`
+uniform highp sampler2D uTrunks; uniform float uTowns; vec4 gA; vec2 gE; float gK,gN,gTY; // the trunk we stand before: its row, the offset from its axis, what was met, its number, its town
+float map(vec3 q){
+  if(q.y>19.)return q.y-17.4;
+  vec2 b=floor(q.xz/7.); float d=3.2;
+  for(int n=0;n<4;n++){ ivec2 i=ivec2(b)+ivec2(n&1,n>>1); vec4 a=texelFetch(uTrunks,i&31,0); if(a.z<=0.)continue;
+    float h=fract(a.x*17.31+a.y*43.17),up=a.w-q.y; vec2 e=q.xz-(vec2(i)+a.xy)*7.-vec2(sin(q.y*.17+h*40.)-sin(h*40.),cos(q.y*.14+h*70.)-cos(h*70.))*.8; float l=length(e);
+    if(l>a.z*2.4+d+.6)continue;
+    float ang=atan(e.y,e.x),r=a.z*(1.-.018*q.y)*sqrt(clamp(up/4.,0.,1.));
+    float s=max(l-r-.07*r*sin(ang*7.+q.y*.5+h*30.+2.*sin(q.y*.3))-.03*sin(ang*17.-q.y*.8),-up-.2);
+    float ty=a.w-4.8-4.*fract(h*7.7),yy=(q.y-ty)/1.05,row=floor(yy+.5),in1=2.6-abs(row)-.01; float kind=0.;
+    if(in1>0.&&h>uTowns){ float hh=h13(vec3(row,h*91.,2.)),rs=a.z*(1.22+.75*hh*hh)*(1.+.16*sin(ang*3.+hh*30.)); float y1=(yy-row)*1.05+.10*(l-r); float sh=max(l-rs,abs(y1)-.05-.07*smoothstep(rs,r,l))*.8; if(sh<s){s=sh;kind=1.;} }
+    if(s<d){d=s;gA=a;gE=e;gK=kind;gN=h;gTY=ty;}
+  }
+  float cy=max(q.y,0.),bead=smoothstep(.30,.0,abs(fract(cy*.62+.35*sin(cy*1.7))-.5)); float cord=max(length(q.xz-vec2(sin(cy*.42)*.85+cy*cy*.012,sin(cy*.31)*.7-cy*.05)*smoothstep(.6,5.,cy))-.013-.055*bead*smoothstep(1.4,2.,cy),-q.y)*.85; if(cord<d&&q.y<17.){d=cord;gK=2.;}
+  return d;
+}
+vec3 back(vec3 o,vec3 rd,float R){
+  float n=fbm(rd*vec3(3.,1.6,3.)+uSeed); vec3 c=mix(uMid*.95,uDark,smoothstep(-.55,.35,rd.y+.35*(n-.5)))*(.55+.7*n); // light comes up from below, where more towns are
+  float ca=length(cross(o,rd)),w=ca/(R*.10+.8); return c+uLamp*(.10+.05*uBeat)/(1.+w*w)+uLamp*.35/(1.+w*w*22.);
+}
+vec3 trace(vec3 o,vec3 rd,out float T){
+  float R=length(o),t=0.,far=R*1.5+42.; bool got=false; if(o.y>19.&&rd.y<0.)t=(o.y-18.)/-rd.y;
+  for(int i=0;i<STEPS;i++){float d=map(o+rd*t); if(d<.0011*t+.002){got=true;break;} t+=d*.80; if(t>far)break;}
+  vec3 bg=back(o,rd,R),c=bg; T=1e4; if(!got)return c;
+  T=t; vec3 q=o+rd*t; float e=.01+.0011*t; map(q); vec4 a=gA; vec2 ax=gE; float kind=gK,h=gN,ty=gTY; vec2 k=vec2(1.,-1.);
+  vec3 N=normalize(k.xyy*map(q+k.xyy*e)+k.yyx*map(q+k.yyx*e)+k.yxy*map(q+k.yxy*e)+k.xxx*map(q+k.xxx*e));
+  float ang=atan(ax.y,ax.x),l=length(ax),ao=clamp(map(q+N*.7)/.7,0.,1.)*.75+.25,mu=clamp(dot(N,-rd),0.,1.),f=pow(1.-mu,3.);
+  float px=t*.0013; vec3 moon=normalize(vec3(-.5,.75,.35)),L=-q; float dl=length(L); L/=dl;
+  float bark=fbm(vec3(ang*5.*a.z,q.y*.55,h*30.)),hair=ns(vec3(ang*34.*a.z,q.y*1.3,h*9.)),moss=smoothstep(.45,.7,fbm(q*.45+h*3.));
+  vec3 skin=mix(uDark*4.+uMid*.35,mix(uMid*1.2,uLit*.42,moss),bark*.9)*(.55+.75*hair);
+  float high=smoothstep(-26.,14.,q.y),key=max(dot(N,moon)*.75+.25,0.),town=exp(-pow((q.y-ty)/3.4,2.))*step(uTowns,h);
+  c=skin*(key*(.25+1.0*high)*ao+.06)+uLit*f*.30*high*ao;
+  c+=skin*uLamp*(.55+.45*max(dot(N,L),0.))*max(dot(N,L)+.25,0.)*60./(18.+dl*dl)*ao;                // the lamp lights what stands round it
+  c+=skin*uLamp*town*.55*(.4+.6*max(-N.y,0.))*ao;                                                  // and each town its own trunk
+  if(kind>1.5){float cy=max(q.y,0.),bead=smoothstep(.30,.0,abs(fract(cy*.62+.35*sin(cy*1.7))-.5)); c=uMid*.35+uLamp*(.05+1.15*bead*bead*mu);}
+  else{
+    float yy=(q.y-ty)/1.05,row=floor(yy+.5),near=smoothstep(.16,.05,px);
+    if(kind<.5&&h>uTowns&&abs(row)<2.6){ // windows, some warm, some dark, a few with someone walking past
+      float cols=floor(6.2831853*a.z/.34),u=(ang/6.2831853+.5)*cols,id=floor(u); vec2 w=vec2(fract(u)-.5,fract(yy+.5)-.5); float on=h13(vec3(id,row,h*77.)),lit=step(.32+.4*uTowns,on)*(.45+.9*fract(on*13.));
+      lit*=1.-.5*smoothstep(.2,.0,abs(fract(on*7.+uT*.05)-.5)); float pane=smoothstep(.30,.22,abs(w.x))*smoothstep(.26,.19,abs(w.y-.02))*(1.-.55*smoothstep(.05,.02,abs(w.x)));
+      c+=mix(uLamp,uLamp.zyx*.8+.2,step(.93,on))*mix(.20,pane*lit*1.25,near);
+    }
+    if(kind>.5){ float u=ang*a.z*3.2,on=h13(vec3(floor(u),row,h*33.)),p=length(vec2((fract(u)-.5)*.31*l/a.z,l-a.z*(1.16+.24*on))); c=c*.85+step(.45,on)*uLamp*(smoothstep(.075,.03,p)*2.2+.35*exp(-p*7.))*near+uLamp*.035; }
+  }
+  return mix(bg,c,exp(-max(t-R*.75,0.)/(R*.55+9.)));
+}
+`
+
+export const STORM = /* glsl */`
+const float RP=.42; vec3 swirl(vec3 n,float w){float c=cos(w),s=sin(w); return n*c+cross(uAxis,n)*s+uAxis*dot(uAxis,n)*(1.-c);}
+// Height of the cloud over direction n, 0 is clear air. The storm winds round uAxis; its eye is a well with a high wall.
+float heap(vec3 p){float a=abs(2.*ns(p)-1.); return a*(2.-a);}
+float cloud(vec3 n,int fine){
+  float ax=dot(n,uAxis),rho=ax>0.?length(n-uAxis*ax):1.,reach=smoothstep(1.05,.45,rho),wind=-1.9*log(max(rho,.16)/.7)*smoothstep(1.,.75,rho); vec3 m=swirl(n,wind+uT*.05*reach),m2=swirl(n,wind*.45+uT*.08*reach);
+  float f=ns(m*3.1+uSeed)*.50+heap(m2*6.5+3.)*.30; f+=fine>0?heap(m2*15.+f*2.)*.19+heap(m2*36.)*.110:.10; if(fine>1)f+=heap(m2*85.)*.045+heap(m2*190.)*.018-.02;
+  vec3 u=normalize(cross(uAxis,vec3(.31,.2,.9))),w=cross(uAxis,u); float arm=.5+.5*cos(atan(dot(m,w),dot(m,u))*3.);
+  float x=max(f+reach*(.10+.20*arm)-mix(.43,.33,reach),0.)/.5,h=x*x*1.5/(.45+x*x+.25*x); // never quite flat on top: a level top shows as a painted patch
+  h+=reach*.45*arm*f*f*1.6; float r=rho/.26;
+  return h+1.25*exp(-pow((r-1.35)/.36,2.))*(.35+1.1*f);
+}
+float well(vec3 n){float ax=dot(n,uAxis); return ax>0.?smoothstep(.33,.17,length(n-uAxis*ax)):0.;}
+float map(vec3 q,int fine){vec3 e=q+uAxis*.385; float l=length(e); if(l>RP+.16)return l-RP-.12; vec3 n=e/l; float w=well(n); float wall=w*(1.-w)*4.; if(wall>.02&&fine>0){vec3 s=swirl(q,l*14.); wall*=.022*heap(s*19.)+.011*heap(s*43.)+(fine>1?.005*heap(s*100.):0.);}else wall*=.018; return l-RP-.052*cloud(n,fine)*(1.-.6*w)+w*w*.17-wall;}
+vec3 back(vec3 rd){float n=fbm(rd*2.3+uSeed),m=fbm(rd*vec3(3.,9.,3.)+n*2.); return mix(uDark,uMid*.55,smoothstep(.35,.8,n*.6+m*.5))+uLit*.10*pow(m,3.);}
+vec3 trace(vec3 o,vec3 rd,out float T){
+  vec3 C=-uAxis*.385,e=o-C; vec2 b=ball(e,rd,RP+.16); vec3 side=normalize(cross(uAxis,vec3(.15,1.,.1))),sun=normalize(side*.95+uAxis*.16+vec3(0.,.25,0.)); T=1e4;
+  float ca=length(cross(e,rd)),R=length(o); vec3 pn=normalize(e+rd*max(-dot(e,rd),0.)); float day=smoothstep(-.35,.6,dot(pn,sun));
+  vec3 bg=back(rd)+mix(uMid,uLit,.35)*exp(-max(ca-RP,0.)/.035)*(.12+.95*day),c=bg; if(b.y<0.)return c;
+  float t=max(b.x,0.),d=0.; bool got=false; for(int i=0;i<STEPS;i++){d=map(o+rd*t,1); if(d<.0008*t+.00015){got=true;break;} t+=d*.72; if(t>b.y)break;}
+  if(!got&&t<b.y&&d<.05)got=true; if(!got)return c;
+  T=t; vec3 q=o+rd*t; float s=.0006+.0016*t; vec2 k=vec2(1.,-1.); vec3 N=normalize(k.xyy*map(q+k.xyy*s,2)+k.yyx*map(q+k.yyx*s,2)+k.yxy*map(q+k.yxy*s,2)+k.xxx*map(q+k.xxx*s,2)),n=normalize(q-C);
+  float h=cloud(n,1),hole=well(n),wrap=max(dot(normalize(N+n*.45),sun)*.62+.38,0.),up=dot(n,sun),dusk=smoothstep(-.18,.35,up),sh=1.;
+  float d0=map(q,0); for(int i=1;i<6;i++){float g=.010+.0052*float(i)*float(i); sh=min(sh,clamp(.72+(map(q+sun*g,0)-d0)/g*1.1,0.,1.));} // from the coarse surface under us, or its difference from the fine one paints patches
+  float hollow=clamp((map(q+n*.03,1)-d)/.03,0.,1.);
+  sh=sh*sh*(3.-2.*sh)*(1.-.88*smoothstep(.25,.8,hole)); vec3 tq=swirl(q,1.3*log(max(length(q),.03))); float fluff=ns(tq*34.)*.45+ns(tq*83.+3.)*.33+ns(tq*190.)*.22; vec3 tops=mix(uLit,vec3(1.35,1.22,1.15),.40)*.60*mix(vec3(1.),vec3(1.08,.62,.55),smoothstep(.55,.0,up)),shade=(uMid*1.2+uLit*.05)*(.7+.7*hollow);
+  vec3 cl=mix(shade*(.22+.5*dusk),tops*.80,wrap*sqrt(wrap)*sh*dusk*(.55+.60*fluff))*(.70+.50*fluff)*(.35+.65*hollow)*(.62+.38*max(smoothstep(.0,1.3,h),hole)); cl+=uLit*.22*pow(1.-max(dot(N,-rd),0.),3.)*dusk;
+  // Under the cloud: a dark sea, shores, and the lamps of towns along them.
+  float land=fbm(n*5.2+uSeed+8.),shore=smoothstep(.09,.0,abs(land-.52)),grid=ns(n*150.),fade=smoothstep(.0032,.0010,t*.0013),lamps=mix(.10,smoothstep(.70,.90,grid),fade)*smoothstep(.40,.62,ns(n*22.+3.));
+  vec3 low=mix(vec3(.004,.030,.075)+uDark*.5,vec3(.05,.10,.09)+uMid*.22+uLit*.04,smoothstep(.50,.56,land))*(.35+.8*dusk*sh)+uLamp*lamps*(shore+.35*step(.52,land))*1.5+uLit*.35*dusk*pow(max(dot(reflect(rd,n),sun),0.),24.)*step(land,.5);
+  c=mix(low,cl,max(smoothstep(.02,.30,h),smoothstep(.0,.25,hole)));
+  float dl=length(q); c+=mix(uMid,uLit,.3)*uWin*max(dot(N,-q/dl)*.6+.4,0.)*(.006/(.008+dl*dl))*(.15+.85*hollow)*(1.+1.2*hole);       // the light of the world in the eye climbs its wall
+  float bolt=ns(vec3(uT*1.7,2.,uSeed)); c+=uLit*.55*smoothstep(.74,.92,bolt)*smoothstep(.55,.75,ns(n*3.+floor(uT*.8)*5.))*h*(1.-dusk); // far weather, slow and soft
+  return mix(bg,c*.44,mix(1.,exp(-t/2.2),.55))+uMid*.16*day*pow(1.-max(dot(n,-rd),0.),2.); // under the bend of the film curve, or the relief burns flat
+}
+`
