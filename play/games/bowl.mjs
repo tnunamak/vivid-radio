@@ -6,7 +6,7 @@ import { STEP, clamp, random } from "../kit/run.mjs";
 
 // Metres. x is right, z is away from you, and the bowl is deepest in the middle.
 export const WIDE = 8.6, LONG = 16, DEEP = 5.2, BALL = 1.25, SUN = .8, MOUTH = 2.6, CLOCK = 120, LATE = 40, SERVE = 6;
-export const PULL = 15, REACH = 64, TOP = 12, EDGE = .9;
+export const PULL = 15, REACH = 64, TOP = 10, EDGE = .9;
 const q4 = (x, z) => { const a = x / WIDE, b = z / LONG; return a * a * a * a + b * b * b * b; };
 export const height = (x, z) => { const a = x / WIDE, b = z / LONG; return DEEP * (.88 * (a * a * a * a + b * b * b * b) + .12 * (a * a + b * b)); };
 const slopeX = x => { const a = x / WIDE; return DEEP * (3.52 * a * a * a + .24 * a) / WIDE; }, slopeZ = z => { const b = z / LONG; return DEEP * (3.52 * b * b * b + .24 * b) / LONG; };
@@ -121,11 +121,11 @@ export function rescue(s) {
   for (let n = 0; n < 24; n++) { const a = n / 24 * 6.283185307179586, l = { x: Math.sin(a), z: Math.cos(a) }, you = { ...s.you }, b = { ...s.sun }; dash(you, l.x, l.z); for (let t = 0; t < .7; t += dt) { roll(you, l, s.k, dt); glide(b, s.k, dt); if (edge(b, wide).over) break; if (strike(you, b, s.k)) { if (!going(b, wide, s.k)) return true; break; } } }
   return false;
 }
-const kickoff = (s, way) => { const ball = z => ({ x: 0, z, vx: 0, vz: 0, charge: 1, dash: 0, ux: 0, uz: 0 }); s.you = ball(-9); s.foe = ball(9); s.trace = []; s.threat = 0; s.sun = { x: 0, z: s.serve * SERVE, vx: way * s.r.in(3, 5.5), vz: 0 }; s.wait = .7; s.mind = { ...mind(s.k.rival), at: 0 }; s.last = 0; s.pinch = 0; };
+const kickoff = (s, way) => { const ball = z => ({ x: 0, z, vx: 0, vz: 0, charge: 1, dash: 0, ux: 0, uz: 0 }); s.you = ball(-9); s.foe = ball(9); s.trace = []; s.threat = 0; s.lay = { x: 0, z: 0, t: 0 }; s.sun = { x: 0, z: s.serve * SERVE, vx: way * s.r.in(3, 5.5), vz: 0 }; s.wait = .7; s.mind = { ...mind(s.k.rival), at: 0 }; s.last = 0; s.pinch = 0; };
 export default {
   id: "bowl", name: "Two and a Sun", kin: "3D", how: "Slide to roll, flick to dash. Get the sun over the far lip.", tip: "A dash is a hard shot, or a way home in time. It comes back sooner along the wall.", tint: "#ff7f6e",
   space: true, versus: true, music: { bpm: 112, root: 2, bars: [[0, 4, 7, 14], [5, 9, 12, 16], [-3, 4, 7, 12], [-5, 2, 7, 11]] },
-  tune: { rival: [.35, 0, 1], top: [TOP, 8, 20], grip: [2.5, 1.5, 9], weight: [3, 1, 12], spring: [.6, .2, 1.2], rub: [.11, 0, .6], dash: [21, 12, 30], charge: [4, 1, 12], bounce: [9, 0, 20] },
+  tune: { rival: [.35, 0, 1], top: [TOP, 8, 20], grip: [2.5, 1.5, 9], weight: [3, 1, 12], spring: [.6, .2, 1.2], rub: [.11, 0, .6], dash: [22, 12, 30], charge: [4, 1, 12], bounce: [9, 0, 20] },
   unseen: ["mind", "ox", "oy"],
   begin(s) { Object.assign(s, { serve: 0, mine: 0, theirs: 0, ox: 200, oy: 560, lean: { x: 0, z: 0 }, their: { x: 0, z: 0 }, left: CLOCK, clock: 0, pause: 0, goal: 0, goalAt: -9, saves: 0, foeSaves: 0, dashes: 0, could: false, hits: 0, foeHits: 0, touch: -9, foeTouch: -9 }); kickoff(s, s.r() < .5 ? -1 : 1); s.meter = 1; s.board = "0 – 0"; },
   step(s, i, dt) {
@@ -158,6 +158,8 @@ export default {
     }
     // Held between the two of you it squirts out sideways, always towards the open middle.
     if (s.t - s.touch < .1 && s.t - s.foeTouch < .1) { s.pinch += dt; if (s.pinch > .35) { const ax = foe.x - you.x, az = foe.z - you.z, n = Math.hypot(ax, az) || 1, way = b.x * -az + b.z * ax > 0 ? -1 : 1; b.vx = -az / n * way * 11; b.vz = ax / n * way * 11; s.pinch = 0; s.emit("squirt", { x: b.x, z: b.z }); } } else s.pinch = Math.max(0, s.pinch - dt * .5);
+    // A sun that has lain in one place for two seconds is thrown back towards the middle.
+    if (Math.hypot(b.x - s.lay.x, b.z - s.lay.z) > 1.2) s.lay = { x: b.x, z: b.z, t: 0 }; else if ((s.lay.t += dt) > 2) { const d = Math.hypot(b.x, b.z), away = d > 1; b.vx = away ? -b.x / d * 12 : s.r() < .5 ? -9 : 9; b.vz = away ? -b.z / d * 12 : 0; s.lay.t = 0; s.emit("squirt", { x: b.x, z: b.z }); }
     const { over, hit } = edge(b, wide); if (hit > 3) s.emit("wall", { x: b.x, z: b.z, p: clamp(hit / 18, 0, 1) });
     if (over) { s.goal = over; s.pause = 1.7; s.goalAt = s.t; s.serve = -over; over > 0 ? s.mine++ : s.theirs++; s.emit("goal", { over, own: over !== s.last, x: b.x, z: b.z, speed: Math.round(Math.hypot(b.vx, b.vz)) }); }
     s.left = Math.max(0, CLOCK - s.clock); s.score = s.mine; s.board = s.mine + " – " + s.theirs; const sec = Math.ceil(s.left); s.note = s.clock > CLOCK ? "next goal wins" : Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); s.heat = clamp(.32 + (s.left < 30 ? .3 : 0) + Math.abs(b.z) / LONG * .3, 0, 1); s.meter = s.clock > CLOCK ? clamp(1 - (s.clock - CLOCK) / LATE, 0, 1) : s.left / CLOCK;

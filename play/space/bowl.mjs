@@ -120,7 +120,7 @@ export function createView(canvas, { calm = false } = {}) {
   };
 }
 // Stand back just far enough that the whole rim fits, between the score above and the thumb below.
-export function fit(camera, w, h, pitch = .93, top = .125, foot = .10) {
+export function fit(camera, w, h, pitch = .93, top = .165, foot = .06) {
   const rim = []; for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), e = superR(c, s); rim.push(new THREE.Vector3(-c * e * (WIDE + .3), DEEP, s * e * (LONG + .3))); }
   camera.clearViewOffset(); for (let far = 20; far < 150; far += .5) {
     camera.position.set(0, Math.sin(pitch) * far, -Math.cos(pitch) * far); camera.lookAt(0, 0, 0); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); const q = rim.map(v => v.clone().project(camera)), ys = q.map(v => v.y), high = Math.max(...ys), low = Math.min(...ys);
