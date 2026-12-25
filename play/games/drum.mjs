@@ -1,8 +1,9 @@
 // A stone giant with glowing eyes and a number on its brow comes down on a drum skin, shedding
 // rocks that weigh 2, 5 or 9. Slide the hollow under the ones you want and out of the way of the
 // rest, then let go: the load flies up and hits as hard as its weight times itself. Exactly the
-// giant's number hits three times as hard. One more and the skin tears. The next giant has
-// another number.
+// giant's number hits three times as hard. The skin holds four rocks: a fifth, or any weight over
+// the number, tears it. So a light rock costs as much room as a heavy one, and has to be left when
+// the number needs the place. The next giant has another number.
 import { Math } from "../kit/maths.mjs";
 import { clamp, tenth, TAU } from "../kit/run.mjs";
 import { disc, glow, line, ring, sky, text } from "../kit/ink.mjs";
@@ -11,12 +12,11 @@ import { deal, offer } from "../kit/journey.mjs";
 const CX = 200, Y0 = 560, RX = 180, RY = 42, DIP = 104, TOP = 98, LOW = 56, HIGH = 344;
 export const STAGES = 8, SLOTS = 4, CUP = 44, WEIGHTS = [2, 5, 9];
 // Each giant's number. The shortest way to make each is different: 9552, 955, 995, 99, 5555,
-// 9952, 9555, 999. What never makes it differs as well.
+// 9952, 9555, 999. None needs more than the four rocks the skin holds.
 export const HOLDS = [21, 19, 23, 18, 20, 25, 24, 27];
-// How often a giant sheds a 2 and a 5; the rest are nines. After the first, twos are rare: with
-// few of them to fill a gap, taking whatever fits seldom ends on the number.
-const EVEN = [.4, .38], RARE = [.15, .5], NINES = [.25, .25];
-const weightOf = (s, u) => { const [two, five] = s.g?.law === "heavy" ? NINES : s.stage === 1 ? EVEN : RARE; return u < two ? 2 : u < two + five ? 5 : 9; };
+// How often a giant sheds a 2 and a 5; the rest are nines.
+const EVEN = [.4, .38], NINES = [.25, .25];
+const weightOf = (s, u) => { const [two, five] = s.g?.law === "heavy" ? NINES : EVEN; return u < two ? 2 : u < two + five ? 5 : 9; };
 const FALL = 270, FLY = 1700, MOST = 9;
 const TUNE = [
   5, 7, 8, 10, 9, 8, 7, 8, 5, 7, 8, 10, 12, 11, 10, 10,
@@ -27,15 +27,15 @@ const TUNE = [
 const ROOTS = [0, 3, 4, 2];
 
 export const PIECES = {
-  strong: { name: "Thick skin", tint: "#ffb27a", line: "Every giant's number is 4 higher, so loads hit harder." },
+  strong: { name: "Thick skin", tint: "#ffb27a", line: "The skin holds five rocks, not four." },
   pebble: { name: "Pebbles", tint: "#8fdcff", line: "Every 2 you throw adds 150 to the hit." },
   twins: { name: "Twins", tint: "#7be36a", line: "Catch two alike in a row and the throw hits twice as hard." },
-  first: { name: "Feather", tint: "#f4f0ff", line: "The first rock you catch weighs nothing, but still hits." },
+  first: { name: "Feather", tint: "#f4f0ff", line: "The first rock weighs nothing, takes no room, and still hits." },
   patch: { name: "Patch", tint: "#ff8aa8", line: "Once on each giant, one too many counts as a perfect load." },
   drill: { name: "Drill", tint: "#4fe3ff", line: "Throws go straight to an eye and hit it half as hard again." },
   echo: { name: "Third time", tint: "#b48cff", line: "Every third throw hits three times as hard." },
   moon: { name: "Moon", tint: "#dfe6ff", line: "Rocks fall a third slower." },
-  nine: { name: "Hollow nines", tint: "#c98cff", line: "A 9 weighs 8, but hits like 12." },
+  nine: { name: "Iron nines", tint: "#c98cff", line: "A 9 hits like 12, but still weighs 9." },
   streak: { name: "Hot hand", tint: "#ff7a4a", line: "Each perfect load in a row hits harder than the last." },
 };
 const EASY = ["strong", "pebble", "twins", "moon", "drill", "nine"];
@@ -76,7 +76,9 @@ const spec = n => ({
 const homeX = (c, r) => CX + (c - 6) * PITCH + (r % 2 ? PITCH / 2 : 0) - PITCH / 4;
 const around = i => { const r = Math.floor(i / COLS), c = i % COLS, d = r % 2 ? 0 : -1; return [[r, c - 1], [r, c + 1], [r - 1, c + d], [r - 1, c + d + 1], [r + 1, c + d], [r + 1, c + d + 1]].filter(([a, b]) => a >= 0 && b >= 0 && b < COLS).map(([a, b]) => a * COLS + b); };
 const has = (s, id) => s.hand.includes(id);
-export const limit = (s, n = s.stage) => HOLDS[n - 1] + (has(s, "strong") ? 4 : 0);
+export const limit = (s, n = s.stage) => HOLDS[n - 1];
+// How many more rocks the skin has room for. Under nought it tears.
+export const spare = (s, held = s.held) => 4 + (has(s, "strong") ? 1 : 0) + (has(s, "first") && held.length ? 1 : 0) - held.length;
 // The rocks come quicker one after another as the night goes on.
 const gapOf = s => .56 - .016 * s.stage;
 const speed = s => FALL * (has(s, "moon") ? .67 : 1) * (s.g?.law === "haste" ? 1.35 : 1);
@@ -114,7 +116,7 @@ export function targetAt(s, x) {
 // ---- The load. What it weighs, and what it would hit for if it were thrown now. ----
 export function weigh(s, held) {
   let load = 0; const most = limit(s);
-  held.forEach((q, n) => { load += q.kind === "gold" ? Math.max(0, most - load) : q.kind === "patch" ? 0 : n === 0 && has(s, "first") ? 0 : q.w === 9 && has(s, "nine") ? 8 : q.w; });
+  held.forEach((q, n) => { load += q.kind === "gold" ? Math.max(0, most - load) : q.kind === "patch" ? 0 : n === 0 && has(s, "first") ? 0 : q.w; });
   return load;
 }
 export function power(s, held) {
@@ -163,8 +165,8 @@ function blow(s, b, q) {
   for (const { o, d } of broken) if (!loose.includes(o)) o.at = s.t + .01 + Math.max(0, d) * .0024;
   shed(s, loose.map(o => ({ x: o.x, y: g.y + o.y, w: o.w, kind: o.kind, dark: o.dark, v: o.v })));
   for (const o of loose) if (!o.crumb) { s.broke++; drop(g, o); s.emit("stone", { x: o.x, y: g.y + o.y, n: s.broke, w: o.w }); }
-  // A tap that hardly marks it hardly lifts it either.
-  const part = b.p / spec(s.stage).eyes; g.v = -Math.min(170, 12 * Math.min(1, part * 40) + 1700 * part); s.cut = true; s.score += b.p; s.top = Math.max(s.top, b.p);
+  // It is lifted only as far as it is hurt, so weak throws cannot hold it up.
+  g.v = -Math.min(170, 1700 * b.p / spec(s.stage).eyes); s.cut = true; s.score += b.p; s.top = Math.max(s.top, b.p);
   s.shown = { p: b.p, t: s.t, y: g.y + (g.y > 250 ? -60 : 150), perfect: b.perfect };
   if (b.perfect || b.p > 1000) s.rate = .3;
   s.emit("blow", { x, y: g.y + y, p: b.p, perfect: b.perfect, n: b.streak, big: clamp(Math.log(b.p / 20) / 6, 0, 1) });
@@ -192,8 +194,8 @@ function grab(s, l) {
   if (l.kind === "thorn") { l.st = "gone"; tear(s, "thorn"); return; }
   l.st = "gone"; s.held.push({ w: l.w, kind: l.kind }); s.caught++;
   const most = limit(s); let load = weigh(s, s.held);
-  if (load > most && has(s, "patch") && s.patched !== s.stage) { s.patched = s.stage; s.held.at(-1).kind = "gold"; load = weigh(s, s.held); s.emit("patch", { x: s.press.x }); }
-  if (load > most) { tear(s); return; }
+  if ((load > most || spare(s) < 0) && has(s, "patch") && s.patched !== s.stage) { s.patched = s.stage; s.held.at(-1).kind = "gold"; load = weigh(s, s.held); s.emit("patch", { x: s.press.x }); }
+  else if (load > most || spare(s) < 0) { tear(s); return; }
   s.emit(load === most ? "perfect" : "catch", { x: s.press.x, load, w: l.w, near: load / most });
 }
 function letGo(s) {
@@ -245,7 +247,7 @@ const FX = {
   eye(k, e) { k.sound("chord", [0, 5, 7, 10, 12, 15], .1, .03); k.sound("thud", 1); k.burst(e.x, e.y, "#fff0a0", { n: 44, speed: 420, size: 6, life: .8 }); k.ring(e.x, e.y, 150, "#fff3b0", 10, .5); k.flash("#fff0c0", .25); k.shake(13); k.buzz(40, 30, 40); },
   slide(k, e) { if (e.n > 3) { k.sound("bad"); k.shake(4 + Math.min(8, e.n * .4)); } },
   fall(k, e) { k.sound("chord", [0, 5, 7, 9, 10, 12, 14, 17], .1, .05); k.flash("#fff0c8", .4); k.shake(16); k.ring(e.x, e.y, 260, "#ffe9a8", 14, .8); k.buzz(60, 40, 80); if (e.close) k.say(CX, 118, "JUST IN TIME", "#ffe98a", 34); },
-  tear(k, e) { k.sound("bad"); k.sound("swish", 1); k.burst(e.x, Y0 + 60, "#ff7a5a", { n: 30, speed: 260, size: 5, pull: 700, dir: Math.PI / 2, wide: 2.4 }); k.say(200, Y0 - 74, e.thorn ? "THORN!" : "TORN", "#ff8a78", 38); if (!e.thorn) k.say(200, Y0 - 38, e.over + " too heavy", "#ffd0c4", 20); k.shake(12); k.flash("#ff3a2a", .2); k.buzz(90); },
+  tear(k, e) { k.sound("bad"); k.sound("swish", 1); k.burst(e.x, Y0 + 60, "#ff7a5a", { n: 30, speed: 260, size: 5, pull: 700, dir: Math.PI / 2, wide: 2.4 }); k.say(200, Y0 - 74, e.thorn ? "THORN!" : "TORN", "#ff8a78", 38); if (!e.thorn) k.say(200, Y0 - 38, e.over > 0 ? e.over + " too heavy" : "One rock too many", "#ffd0c4", 20); k.shake(12); k.flash("#ff3a2a", .2); k.buzz(90); },
   offer(k) { k.sound("chord", [7, 12], .06, .08); },
   chosen(k) { k.sound("chord", [9, 14, 17], .08, .05); k.buzz(14); },
   giant(k) { k.sound("string", -8, 1); k.sound("string", -3, .8); k.shake(5); },
@@ -253,7 +255,7 @@ const FX = {
 };
 
 export default {
-  id: "drum", name: "Drumskin", how: "Catch rocks up to the giant's number. Let go to throw.", tip: "Exactly its number hits three times as hard. Go over and the skin tears.", tint: "#2a1a3c",
+  id: "drum", name: "Drumskin", how: "Make the giant's number with up to four rocks. Let go to throw.", tip: "Exactly its number hits three times as hard. Go over and the skin tears.", tint: "#2a1a3c",
   music: { root: 0, bpm: 104 }, bloom: .46, cover: .6, demo: .7, taught: true, letsGo: ["throw"], unseen: ["k", "sprung", "met", "dealt", "next"], ladder: LADDER,
   tune: {},
   begin(s) {
@@ -267,8 +269,8 @@ export default {
   chosen(s, id) {
     if (id !== "skip") { const out = goes(s); if (out) s.hand.splice(0, 1); s.hand.push(id); }
     enter(s, s.stage + 1); s.rate = .5; s.shown = null;
-    // What was too much for the new number rolls off, last caught first.
-    while (weigh(s, s.held) > limit(s)) s.held.pop();
+    // What is too much for the new giant rolls off, last caught first.
+    while (weigh(s, s.held) > limit(s) || spare(s) < 0) s.held.pop();
   },
   step(s, i, dt) {
     const { g } = s; s.rate = Math.min(1, s.rate + dt * 2.4);
@@ -350,7 +352,7 @@ export default {
 };
 // A giant with nothing cracked still drops a crumb or two.
 function crumbs(s) { const e = eyesOf(s.g); if (!e.length) return []; return [0, 1, 2].map(() => { const q = s.r.pick(e); return { x: q.x, y: s.g.y + q.y + EYE, w: weightOf(s, s.r()), v: 1 }; }); }
-function still(s, m, x, most) { if (m.wait > 0) { m.wait--; return { down: false }; } if (s.press && weigh(s, s.held) >= most) { m.wait = 8; return { down: false }; } return { down: true, x, y: 700 }; }
+function still(s, m, x, most) { if (m.wait > 0) { m.wait--; return { down: false }; } if (s.press && s.held.length && (weigh(s, s.held) >= most || spare(s) <= 0)) { m.wait = 8; return { down: false }; } return { down: true, x, y: 700 }; }
 
 function under(s, m, most) { if (m.wait > 0) { m.wait--; return { down: false }; } if (s.press && s.held.length >= most) { m.wait = 8; return { down: false }; } return { down: true, x: coming(s)[0]?.x ?? CX, y: 700 }; }
 
@@ -368,7 +370,7 @@ function hand(wish) {
   };
 }
 const coming = s => s.rocks.filter(l => l.st !== "off").map(l => ({ x: l.lane, at: due(s, l), kind: l.kind, w: l.dark ? 5 : l.w })).sort((a, b) => a.at - b.at);
-const bad = (s, held, l) => l.kind === "thorn" || weigh(s, [...held, l]) > limit(s);
+const bad = (s, held, l) => l.kind === "thorn" || weigh(s, [...held, l]) > limit(s) || spare(s, [...held, l]) < 0;
 const clear = (s, x, l) => l && Math.abs(l.x - x) < CUP + 10 ? (x > l.x ? l.x + CUP + 24 : l.x - CUP - 24) : x;
 const inside = x => x < LOW || x > HIGH;
 const dodge = (s, x, l) => { let to = clear(s, x, l); if (inside(to)) to = x > l.x ? l.x - CUP - 24 : l.x + CUP + 24; return to; };
@@ -430,7 +432,7 @@ const sizeOf = q => q.kind === "gold" ? 21 : q.kind === "thorn" ? 20 : { 2: 15, 
 function rock(g, s, q, x, y, k = 1, say = true) {
   const r = sizeOf(q) * k; if (q.kind === "thorn") { thorn(g, s, x, y, r); return; }
   put(g, block(lookOf(q), q.v ?? 0, 0), x, y, 18, r / 14.6);
-  if (!say) return; const word = q.kind === "gold" ? "\u2605" : q.dark ? "?" : String(q.w === 9 && has(s, "nine") ? 8 : q.w);
+  if (!say) return; const word = q.kind === "gold" ? "\u2605" : q.dark ? "?" : String(q.w);
   g.lineWidth = 4; g.strokeStyle = "#140a1ecc"; g.lineJoin = "round"; g.font = "900 " + Math.round(r * 1.2) + "px ui-rounded, 'SF Pro Rounded', Nunito, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.strokeText(word, x, y + 1); text(g, word, x, y + 1, Math.round(r * 1.2), "#fff", "center", 900);
 }
 function thorn(g, s, x, y, r) { glow(g, x, y, r * 2.2, "#ff3a4a", .7); g.save(); g.translate(x, y); g.rotate(s.real * 4); g.beginPath(); for (let k = 0; k < 16; k++) { const a = k / 16 * TAU, q = k % 2 ? r * .5 : r * 1.1; g[k ? "lineTo" : "moveTo"](Math.cos(a) * q, Math.sin(a) * q); } g.closePath(); g.fillStyle = "#ff4a5a"; g.fill(); disc(g, 0, 0, r * .34, "#3a0612"); g.restore(); }
@@ -485,6 +487,8 @@ function load(g, s) {
   const by = y - 42, r = 31; disc(g, x, by, r + 3, "#160c22e8"); ring(g, x, by, r, "#ffffff2c", 6);
   g.beginPath(); g.arc(x, by, r, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, w / most)); g.strokeStyle = c; g.lineWidth = 6; g.lineCap = "butt"; g.stroke();
   text(g, String(w), x, by + (full ? 1 : -4), full ? 36 + 3 * Math.sin(s.real * 14) : 29, c, "center", 900); if (!full) text(g, "of " + most, x, by + 16, 13, "#ffffffb0", "center", 800);
+  // One mark for each rock the skin can hold.
+  const free = Math.max(0, spare(s)), all = s.held.length + free; for (let n = 0; n < all; n++) disc(g, x + (n - (all - 1) / 2) * 13, by - 46, 4.5, n < s.held.length ? c : "#ffffff48");
   const k = times(s, s.held); if (k > 1) text(g, "\u00d7" + k, x + (x > 290 ? -58 : 58), by, 26 + Math.min(10, k), "#ffe98a", "center", 900);
 }
 function balls(g, s) {
@@ -527,7 +531,7 @@ function charms(g, s) { s.hand.forEach((id, n) => { const x = CX + (n - (s.hand.
 function charm(g, id) {
   const c = PIECES[id]?.tint ?? "#fff", say = (word, size = 13) => text(g, word, 0, 1, size, "#1a0f22", "center", 900);
   disc(g, 0, 0, 14, "#1a0a14cc"); disc(g, 0, 0, 12.6, c); g.strokeStyle = "#1a0f22"; g.fillStyle = "#1a0f22"; g.lineCap = g.lineJoin = "round"; g.lineWidth = 2.2;
-  if (id === "strong") say("+4"); if (id === "pebble") say("2", 16); if (id === "nine") say("9", 16); if (id === "echo") say("3\u00d7"); if (id === "twins") { disc(g, -4.2, 0, 4, "#12401a"); disc(g, 4.2, 0, 4, "#12401a"); }
+  if (id === "strong") say("5"); if (id === "pebble") say("2", 16); if (id === "nine") say("9", 16); if (id === "echo") say("3\u00d7"); if (id === "twins") { disc(g, -4.2, 0, 4, "#12401a"); disc(g, 4.2, 0, 4, "#12401a"); }
   if (id === "first") line(g, [{ x: -5, y: 6 }, { x: -1, y: 0 }, { x: 5, y: -6 }], "#5a4a8a", 3.4);
   if (id === "patch") { g.strokeRect(-5, -5, 10, 10); line(g, [{ x: -7.5, y: 0 }, { x: -3, y: 0 }], "#1a0f22", 2); line(g, [{ x: 3, y: 0 }, { x: 7.5, y: 0 }], "#1a0f22", 2); }
   if (id === "drill") { g.beginPath(); g.moveTo(0, -8); g.lineTo(5.5, 5); g.lineTo(-5.5, 5); g.closePath(); g.fill(); }

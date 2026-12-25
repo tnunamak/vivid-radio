@@ -1,7 +1,7 @@
 // What must stay true of the skin, what it holds and the thing above it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import game, { CUP, HOLDS, LAWS, PIECES, STAGES, WEIGHTS, eyesOf, goes, limit, power, ready, targetAt, weigh } from "./games/drum.mjs";
+import game, { CUP, HOLDS, LAWS, PIECES, STAGES, WEIGHTS, eyesOf, goes, limit, power, ready, spare, targetAt, weigh } from "./games/drum.mjs";
 import { play } from "./kit/mind.mjs";
 import { mark, openSession } from "./kit/session.mjs";
 
@@ -20,7 +20,10 @@ test("the finger in the lesson lets go at a perfect load and not a rock before",
 const mixes = sum => { const out = []; for (let c = 0; c * 9 <= sum; c++) for (let b = 0; c * 9 + b * 5 <= sum; b++) { const rest = sum - c * 9 - b * 5; if (rest % 2 === 0) out.push([rest / 2, b, c]); } return out.sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]); };
 test("each giant has its own number, and the quickest way to make it is one no other giant has", () => {
   assert.equal(HOLDS.length, STAGES); assert.equal(HOLDS[0], 21); assert.equal(new Set(HOLDS).size, STAGES); assert.deepEqual(WEIGHTS, [2, 5, 9]);
-  assert.equal(new Set(HOLDS.map(n => mixes(n)[0].join())).size, STAGES); for (const n of HOLDS) assert.ok(mixes(n).length >= 3);
+  assert.equal(new Set(HOLDS.map(n => mixes(n)[0].join())).size, STAGES); for (const n of HOLDS) { assert.ok(mixes(n).length >= 3); assert.ok(mixes(n)[0].reduce((a, b) => a + b) <= 4, n + " needs more rocks than the skin holds"); }
+});
+test("a fifth rock tears the skin however little it weighs, so a light rock costs a place", () => {
+  for (const [held, tears] of [[of(2, 2, 2), false], [of(2, 2, 2, 2), true]]) { const q = start(1); q.s.stage = 8; q.send("down", 200, 700); q.tick(); q.s.held = held; q.s.rocks = [{ st: "fall", kind: "stone", w: 2, lane: 200, x: 200, y: 500, hy: 0, free: true, off: 0, vx: 0, vy: 0, v: 0 }]; assert.equal(kinds(q.pass(.4)).includes("tear"), tears); }
 });
 test("the choice between giants names the next number, and what is too much for it rolls off", () => {
   for (let stage = 1; stage < STAGES; stage++) {
@@ -41,9 +44,9 @@ test("a load hits as hard as its weight times itself, and a perfect one three ti
 });
 test("each charm does what its card says", () => {
   const { s } = start(1), hit = (id, held, more) => { Object.assign(s, { hand: [id], throws: 0, streak: 0 }, more); return power(s, held); };
-  s.hand = ["strong"]; assert.equal(limit(s), 25); assert.equal(limit(s, 2), 23);
+  s.hand = ["strong"]; assert.equal(limit(s), HOLDS[0]); assert.equal(spare(s, of(5, 2)), 3); s.hand = ["first"]; assert.equal(spare(s, []), 4); assert.equal(spare(s, of(5, 2)), 3); s.hand = []; assert.equal(spare(s, of(5, 2)), 2);
   assert.equal(hit("pebble", of(2, 2)), 16 + 300); assert.equal(hit("twins", of(5, 5)), 200); assert.equal(hit("twins", of(5, 2, 5)), 144); assert.equal(hit("first", of(9, 9, 5, 5, 2)), 900 * 3);
-  assert.equal(hit("nine", of(9, 9, 5)), 29 * 29 * 3); assert.equal(hit("echo", of(5), { throws: 2 }), 75); assert.equal(hit("echo", of(5), { throws: 3 }), 25); assert.equal(hit("streak", of(9, 5, 5, 2), { streak: 1 }), 441 * 5);
+  assert.equal(hit("nine", of(9, 5, 5, 2)), 24 * 24 * 3); assert.equal(hit("echo", of(5), { throws: 2 }), 75); assert.equal(hit("echo", of(5), { throws: 3 }), 25); assert.equal(hit("streak", of(9, 5, 5, 2), { streak: 1 }), 441 * 5);
   assert.ok(Object.values(PIECES).every(q => q.line.length < 64) && Object.values(LAWS).every(q => q.length < 60));
 });
 test("every giant hangs together when it arrives, and all of it falls when its last eye goes", () => {
