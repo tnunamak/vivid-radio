@@ -99,6 +99,8 @@ function drift(s, dt) {
   }
 }
 
+// Whoever is carried past the edge comes back in as far as it went out. Set down on the edge itself, a whole pond made one pile there after two blind flicks.
+const back = (v, lo, hi) => clamp(v < lo ? 2 * lo - v : v > hi ? 2 * hi - v : v, lo, hi);
 function land(s) {
   const f = s.fold, c = crease(f), list = meetings(s, c);
   f.phase = "hold"; f.t = 0; s.folds++;
@@ -114,7 +116,7 @@ function land(s) {
   // Fireflies are light: whoever was lifted and not eaten stays where the paper put it, and falls in with its new company.
   let moved = 0;
   for (const q of s.flies) if (s.t >= q.born && side(c, q) < 0) {
-    const p = over(c, q); q.x = tenth(clamp(p.x, POND.x0, POND.x1)); q.y = tenth(clamp(p.y, POND.y0, POND.y1)); moved++;
+    const p = over(c, q); q.x = tenth(back(p.x, POND.x0, POND.x1)); q.y = tenth(back(p.y, POND.y0, POND.y1)); moved++;
     const mate = s.flies.find(o => o !== q && Math.hypot(o.x - q.x, o.y - q.y) < 40); if (mate) { q.a = mate.a; q.v = mate.v; q.seed = mate.seed + .06; }
     s.emit("settle", { x: q.x, y: q.y, i: moved });
   }
@@ -125,7 +127,7 @@ function land(s) {
     if (n > 1) { s.stop = Math.max(s.stop, .05 + .035 * n); s.glory = 1; }
     if (n >= 3 && s.rest <= 0) { woke = true; s.rest = REST; s.carp = { t: 0, x: Math.round(clamp(x, 60, 340)), y: Math.round(clamp(y, 250, 650)), n, dir: x > 200 ? -1 : 1, prey: [] }; s.stop = .3; s.leaps++; }
     s.emit("feast", { x, y, n, gain, woke });
-  } else if (!gone.size) { if (!moved) s.meter = Math.max(0, s.meter - s.k.waste * clamp((s.t - 8) / 30, .15, 1)); s.emit("empty", { x: c.mx, y: c.my }); }
+  } else if (!gone.size && !moved) { s.meter = Math.max(0, s.meter - s.k.waste * clamp((s.t - 8) / 30, .15, 1)); s.emit("empty", { x: c.mx, y: c.my }); }
   s.emit("slap", { x: clamp(c.mx, 20, 380), y: clamp(c.my, 110, 740), n, nx: c.nx, ny: c.ny });
   if (s.hearts <= 0) s.end("The third sting was one too many.");
 }
@@ -284,7 +286,7 @@ function ink(g, kind, x, y) {
 }
 
 export default {
-  id: "pleat", name: "Pleat", how: "Drag the pond to fold it. Land frogs on fireflies.", material: "water", tip: "Fireflies stay where a fold puts them. Gather three, feed them in one fold, and the carp wakes.", tint: "#0e5566",
+  id: "pleat", name: "Pleat", how: "Drag the pond to fold it. Land frogs on fireflies.", material: "water", tip: "Fireflies stay where a fold puts them. Feed three in one fold and a rested carp wakes.", tint: "#0e5566",
   music: { root: 2, bpm: 84 }, bloom: .3, cover: .66, demo: 1, unseen: ["rand", "k", "tongues"],
   tune: { drain: [.028, .012, .12], meal: [.082, .04, .3], waste: [.038, 0, .15] },
   begin(s) {
@@ -486,6 +488,8 @@ export default {
     // Folds from a corner or an edge, again and again, without a glance.
     "fold corners": (s, m) => { const k = m.n % 50, n = Math.floor(m.n / 50) % 4, ax = n % 2 ? 380 : 20, ay = n < 2 ? 120 : 730, q = Math.min(1, k / 24); return { down: k < 30, x: mix(ax, 200, q), y: mix(ay, 420, q) }; },
     "fold in half": (s, m) => { const k = m.n % 50, n = Math.floor(m.n / 50) % 4, a = [[20, 420], [200, 730], [380, 420], [200, 120]][n], q = Math.min(1, k / 24); return { down: k < 30, x: mix(a[0], 400 - a[0], q), y: mix(a[1], 844 - a[1], q) }; },
+    // Flicks the whole pond to the left, then up, and folds that corner onto the next frog, whoever may be in it.
+    "sweep into a corner": (s, m) => { const k = m.n % 40, n = Math.floor(m.n / 40), q = Math.min(1, k / 20); if (!k) { const f = s.frogs[Math.floor(n / 3) % s.frogs.length]; m.go = n % 3 === 0 ? [68, 420, 10, 420] : n % 3 === 1 ? [200, 163, 200, 105] : f ? [POND.x0 + 6, POND.y0 + 6, f.x, f.y] : null; } return m.go ? { down: k < 25, x: mix(m.go[0], m.go[2], q), y: mix(m.go[1], m.go[3], q) } : { down: false }; },
     // Puts a firefly on a frog without looking at anything else.
     "first fly to first frog": (s, m) => { const k = m.n % 40; if (!k) { m.a = s.flies[0] && { x: s.flies[0].x, y: s.flies[0].y }; m.b = s.frogs[Math.floor(m.n / 40) % s.frogs.length]; m.b = m.b && { x: m.b.x, y: m.b.y }; } if (!m.a || !m.b) return { down: false }; const q = Math.min(1, k / 20); return { down: k < 25, x: mix(m.a.x, m.b.x, q), y: mix(m.a.y, m.b.y, q) }; },
   },

@@ -109,5 +109,7 @@ test("Pleat: a firefly that was folded over and not eaten stays where the paper 
     const go = n => { while (n--) { s.frogs = []; s.wasps = []; advance(pleat, s, i); } }; i.queue.push({ type: "down", x: from[0], y: from[1] }); go(2); i.queue.push({ type: "move", x: to[0], y: to[1] }); go(2); const light = s.meter; i.queue.push({ type: "up", x: to[0], y: to[1] }); go(90); return { at: s.flies.slice(0, flies.length).map(q => [Math.round(q.x), Math.round(q.y)]), lost: light - s.meter };
   };
   const paired = fold([[100, 400], [280, 420]], [100, 400], [280, 400]), gap = Math.hypot(paired.at[0][0] - paired.at[1][0], paired.at[0][1] - paired.at[1][1]); assert.ok(paired.at[0][0] > 240 && gap < 45, JSON.stringify(paired.at));
+  // Flicked against the edge and up, twice without looking, the pond must not end in one pile.
+  const pond = [[80, 200], [150, 330], [220, 450], [290, 570], [340, 660]], left = fold(pond, [68, 420], [10, 420]), swept = fold(left.at, [200, 163], [200, 105]), pile = Math.max(...swept.at.map(q => swept.at.filter(o => Math.hypot(o[0] - q[0], o[1] - q[1]) < 60).length)); assert.ok(pile <= 2, JSON.stringify(swept.at));
   const nothing = fold([[280, 420]], [100, 400], [280, 400]); assert.ok(nothing.lost > paired.lost + .02, nothing.lost + " against " + paired.lost);
 });
