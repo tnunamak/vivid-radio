@@ -168,10 +168,22 @@ Decided 2026-12-18 · Stands
 
 A listener joining halfway through a song should see the same pulse as someone who heard the opening. The simpler tracker missed the beat on part of the listening set. The more accurate tracker needed a model runtime. Run it on the gateway beside transcription and [keep the result with the recording](system.md#who-owns-what). The station can use the beat times without hosting a model, and the world can use the same score if the tracker changes.
 
-## 23. The radio plays through a break of the studio
+## 23. Every visit to the phone games is recorded, without names
+
+Decided 2026-12-24 · Stands
+
+A person who plays should not have to explain what it was like. The page records what they did, how the phone kept up and how they left, and a tool tells it back. Pictures are not recorded. A match is a seed and a finger, so the rules can draw it again exactly, for far less than a video would cost the phone. Recording is on from the start, because the runs worth most are the ones people leave, and nobody turns something on before leaving. In return it never names a person, says so on the page, and stops completely with one tap.
+
+What a person felt is not in the record. The tool may guess at it, with a reason, and must never write a guess down as a fact.
+
+> "you should have full replay recording and replays and telemetry and everything! I shouldn't need to say a word for you to perfectly understand what I experienced or any other player." — Tim, 2026-12-24
+
+## 24. The radio plays through a break of the studio
 
 Decided 2026-12-24 · Stands
 
 Work on the graphics cards used to wait until nobody was listening. It does not wait any more. The station plays from the songs it has made, requests are kept for afterwards, and everything that needs no cards goes on. See [how a break works](system.md#when-the-studio-takes-a-break).
+
+Left out: a list of several holders, because two jobs would want the same cards; a stop that throws a song away, because the gateway may go on with it; and any notice across the page.
 
 > "no there is a library get a perfectly designed feature for maintenance that uses the library and whatever it can" — Tim, 2026-12-24

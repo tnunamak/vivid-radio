@@ -1,13 +1,14 @@
 // A ball in an open glass jar, and a jar you build yourself. Let go and the jar is rubber:
 // every piece the ball strikes gathers gold, and the ball grows livelier. Hold and it is lead:
 // the next thing struck pours that gold in. Every piece has one face for each. Twelve jars,
-// a goal for each, a few pours and a few strikes, and one new piece between jars.
+// a goal for each, a few pours and a few strikes, and one new piece between jars. From the
+// second jar gold only goes in through a mouth: pieces that glow open.
 import { Math } from "../kit/maths.mjs";
 import { clamp, tenth, STEP, TAU, random } from "../kit/run.mjs";
 import { disc, glow, line, ring, text, box } from "../kit/ink.mjs";
 import { deal, offer } from "../kit/journey.mjs";
 
-const NERVE = 3, L = 34, R = 366, DEEP = 634, LOW = 566, BALL = 15, PR = 24, CRAWL = 140, POP = 560, JARS = 12, TOP = 176, CUT = 232;
+const L = 34, R = 366, DEEP = 634, LOW = 566, BALL = 15, PR = 24, MOUTHS = 2, EASY = 3, CRAWL = 140, POP = 560, JARS = 12, TOP = 176, CUT = 232;
 const SLOPE = (() => { const dx = 200 - L, dy = DEEP - LOW, d = Math.hypot(dx, dy); return [{ x: L, y: LOW, nx: dy / d, ny: -dx / d }, { x: R, y: LOW, nx: -dy / d, ny: -dx / d }]; })();
 // Where a piece can stand. The ball passes between any two of them.
 export const SOCKETS = [[128, 282], [272, 282], [200, 356], [92, 412], [308, 412], [200, 476], [124, 532], [276, 532]];
@@ -25,12 +26,10 @@ export const PIECES = {
   mirror: { name: "Mirror", tint: "#a8d8ff", line: "Copies the last. Pour: keep half.", late: true },
 };
 const LAWS = {
-  twice: "Only four pours.",
   low: "The jar is cut low. Easy to fly out.",
-  dregs: "A pour under a quarter of the goal is lost.",
   short: "Only 70 strikes.",
 };
-export const GOALS = [1000, 2000, 3500, 6000, 10000, 17000, 27000, 43000, 68000, 100000, 145000, 210000];
+export const GOALS = [1000, 2000, 3500, 8000, 17000, 37000, 77000, 160000, 250000, 420000, 700000, 1150000];
 const BOSS = n => n % 3 === 0;
 const rimOf = s => s.law === "low" || s.level >= 1 && s.jar % 2 === 0 ? CUT : TOP;
 
@@ -72,7 +71,7 @@ export function fly(b, heavy, s, dt) {
 // A lantern is lit before anything is struck, and again after the lights go out.
 export const lanterns = pegs => pegs.map(p => p?.id === "lantern");
 // A copy of the pot and the table, for thinking with: a pour, a preview, a simulated player.
-export const table = s => ({ pegs: s.pegs.map(q => q && { ...q }), chips: s.chips, mult: s.mult, shine: s.shine, lit: s.lit.slice(), last: s.last, law: s.law, streak: s.streak, boost: s.boost, pot: s.pot });
+export const table = s => ({ jar: s.jar, mouths: s.mouths, pegs: s.pegs.map(q => q && { ...q }), chips: s.chips, mult: s.mult, shine: s.shine, lit: s.lit.slice(), last: s.last, law: s.law, streak: s.streak, boost: s.boost, pot: s.pot });
 export const potOf = t => t.chips * t.mult * t.shine;
 // Numbers get silly late in a run, and a phone has to hold them.
 export const fmt = n => n < 100000 ? String(n) : n < 1e6 ? Math.round(n / 1000) + "k" : (n / 1e6).toFixed(n < 1e7 ? 2 : 1) + "M";
@@ -106,7 +105,9 @@ export function strike(t, i, v, rung, heard) {
 // pot, so the faint path can promise exactly what will happen.
 export function pourOf(s, what, v = 700) {
   const p = what >= 0 ? s.pegs[what] : null, t = table(s);
-  const out = { pot: s.pot, keep: 0, carry: s.carry, used: null, struck: [] };
+  const out = { pot: s.pot, keep: 0, carry: s.carry, used: null, struck: [], miss: false };
+  // Anywhere but a mouth, nothing goes in and the pot stays where it is.
+  if (!isMouth(s, what)) return { ...out, pot: 0, miss: true };
   if (p?.id === "boom" && !p.used) { t.pegs[what].used = 1; for (let j = 0; j < 8; j++) if (j !== what && t.pegs[j]) strike(t, j, v, true, (i, chips, mult, rung, fresh, all) => out.struck.push({ i, chips, mult, all })); out.pot = potOf(t); out.used = t.pegs; }
   if (p?.id === "crucible" && !p.used) { out.pot *= 3; t.pegs[what].used = 1; out.used = t.pegs; }
   if (p?.id === "bell") out.carry = Math.min(16, t.mult - 1);
@@ -130,22 +131,36 @@ function serve(s) {
 }
 const spill = s => { s.pot = s.chips = s.streak = 0; s.lit = lanterns(s.pegs); s.mult = 1 + s.carry + 2 * s.lit.filter(Boolean).length; s.shine = 1; s.boost = false; s.last = -1; s.rate = 1; for (const p of s.pegs) if (p) p.paid = 0; };
 // The first jar is for learning the two faces: it never runs out of pours.
-const allow = (s, law) => s.jar === 1 ? 99 : law === "twice" ? 4 : s.level >= 5 ? 6 : 8;
+const allow = s => s.jar === 1 ? 99 : s.level >= 5 ? 6 : 8;
 const patience = (s, law) => law === "short" ? 70 : s.level >= 4 ? 90 : 110;
 const goalOf = (s, n) => GOALS[n - 1];
 
+// Jar 1 takes gold anywhere. After it, three pieces are open mouths, two after jar 3, and each pour that
+// goes in opens others.
+const EASE = .5, PATIENCE = 12, MISSED = "missed the mouth";
+export const isMouth = (s, what) => s.jar === 1 || s.mouths.includes(what);
+function mouthsFor(s) {
+  const full = s.pegs.map((p, i) => p ? i : -1).filter(i => i >= 0), rest = full.filter(i => !s.mouths.includes(i)), from = rest.length >= (s.jar <= EASY ? 3 : MOUTHS) ? rest : full, out = [], many = s.jar <= EASY ? 3 : MOUTHS;
+  while (out.length < many && from.length) out.push(from.splice(s.r.int(from.length), 1)[0]);
+  return out;
+}
+// The piece a ball would reach first if it turned to lead now. -1 is the floor or a wall.
+export function lands(s, wait = 0) {
+  const b = { ...s.ball };
+  for (let n = 0; n < 150; n++) { const h = fly(b, n >= wait, s, STEP); if (h && n >= wait && (h.what >= 0 || s.jar === 1)) return h.what; if (h && n < wait && h.what >= 0 || b.y < s.rim - BALL) return -2; }
+  return -2;
+}
 function startJar(s, n) {
   s.jar = n; s.law = s.next.law; s.goal = goalOf(s, n); s.got = 0; s.carry = 0;
-  s.pours = allow(s, s.law); s.hitsMax = s.strikes = patience(s, s.law);
+  s.pours = allow(s); s.hitsMax = s.strikes = patience(s, s.law);
   for (const p of s.pegs) if (p) { p.used = 0; p.rung = -9; }
-  s.rim = rimOf(s); spill(s); s.pot = 0; s.banks = 0; s.grace = n <= 2;
+  s.rim = rimOf(s); s.mouths = n > 1 ? mouthsFor(s) : []; spill(s); s.pot = 0; s.banks = 0; s.small = 0; s.missed = 0; s.idle = 0; s.grace = n <= 2;
   s.meter = 1; s.note = "jar " + n + " of " + JARS; serve(s); s.broke = s.t; s.says = {}; banner(s, "top", "JAR " + n, "#ffffff", 34); s.emit("jar", { n });
 }
 // The law of the jar after this one is settled before anything is chosen for it.
 function foresee(s) {
   const n = s.jar + 1;
-  const pool = n === 3 ? ["twice", "short", "low"] : ["twice", "short", "low", "dregs"];
-  s.next = { law: BOSS(n) || s.level >= 3 && n > 1 ? s.r.pick(pool.filter(q => q !== s.law)) : "" };
+  s.next = { law: BOSS(n) || s.level >= 3 && n > 1 ? s.r.pick(["short", "low"].filter(q => q !== s.law)) : "" };
 }
 
 const OFFERED = Object.keys(PIECES).filter(id => id !== "bumper"), SIMPLE = OFFERED.filter(id => !PIECES[id].late);
@@ -153,7 +168,7 @@ const cardOf = id => ({ id, name: PIECES[id].name, line: PIECES[id].line, tint: 
 function draft(s) {
   const n = s.jar + 1, pool = (n <= 2 && !s.wins ? SIMPLE : OFFERED).map(cardOf);
   const cards = deal(s, pool, s.level >= 2 ? 2 : 3);
-  const extra = [s.level >= 6 ? null : { id: "move", name: "Move a piece", line: "instead of a new one" }, s.rerolls ? { id: "reroll", name: "New cards", line: s.rerolls + " saved" } : { id: "skip", name: "Keep my jar" }].filter(Boolean);
+  const extra = [s.level >= 6 ? null : { id: "move", name: "Move a piece", line: "instead of a new one" }, { id: "skip", name: "Keep my jar" }].filter(Boolean);
   offer(s, { title: "Jar " + n + ": fill " + fmt(goalOf(s, n)), line: s.next.law ? LAWS[s.next.law] : "Pick a piece.", cards, extra, see: true });
 }
 
@@ -177,34 +192,44 @@ function lose(s) {
 function dry(s) {
   if (s.got >= s.goal || s.over) return;
   const short = "jar " + s.jar + ", " + fmt(s.goal - s.got) + " short.";
-  if (!s.pours) s.end("You ran out of pours on " + short);
+  if (!s.pours) {
+    const half = allow(s) / 2;
+    s.end(s.small + s.missed >= half ? (s.small >= s.missed ? "Small pours used them up: " : "Missed mouths used your pours: ") + short : "You ran out of pours on " + short);
+  }
   else if (!s.strikes && !s.pot) s.end("You ran out of strikes on " + short);
 }
 
 function pour(s, h) {
   const q = pourOf(s, h.what, h.v), id = h.what >= 0 ? s.pegs[h.what].id : null;
-  s.pours--;
+  s.pours--; s.idle = 0;
+  if (q.miss) {
+    s.missed++;
+    banner(s, "pour", MISSED, "#c0c8d8", 22); s.emit("miss", { x: h.x, y: h.y });
+    toss(s); dry(s); return;
+  }
   if (q.used) s.pegs = q.used;
   if (id === "boom" && q.used) { banner(s, "top", "BOOM", "#ff8a9a", 52); s.emit("boom", { x: SOCKETS[h.what][0], y: SOCKETS[h.what][1] }); }
   for (const n of q.struck) { paid(s, n.i, h.what); s.emit("ring", { x: SOCKETS[n.i][0], y: SOCKETS[n.i][1], nx: h.nx, ny: h.ny, v: h.v, chips: n.chips, mult: n.mult, rung: true, id: s.pegs[n.i].id, order: 1 }); if (n.all) jackpot(s, n.i); }
-  const lost = s.law === "dregs" && q.pot < s.goal / 4, got = lost ? 0 : q.pot;
+  const got = q.pot;
   s.score += Math.max(0, Math.min(got, s.goal - s.got)); s.got += got; s.banks++; s.biggest = Math.max(s.biggest, got);
-  if (lost) banner(s, "pour", "too small: lost", "#c0c8d8", 22); else banner(s, "pour", "+" + fmt(got), "#fff0c0", got >= s.goal * .5 ? 48 : 30);
+  if (got < s.goal / allow(s)) s.small++;
+  banner(s, "pour", "+" + fmt(got), "#fff0c0", got >= s.goal * .5 ? 48 : 30);
   delete s.says.mid; delete s.says.foot;
-  s.emit("bank", { x: h.x, y: h.y, pot: got, lost, id: got > s.pot ? id : null, big: got >= s.goal * .5 });
-  const speed = Math.hypot(s.ball.vx, s.ball.vy);
-  // A pour kicks the ball back up into the table, rubber again, so there is no waiting.
+  s.emit("bank", { x: h.x, y: h.y, pot: got, id: got > s.pot ? id : null, big: got >= s.goal * .5 });
+  toss(s);
+  s.carry = q.carry; spill(s);
+  if (q.keep) { s.chips = q.keep; s.pot = potOf(s); }
+  if (s.jar > 1) s.mouths = mouthsFor(s);
+  if (s.got >= s.goal) filled(s); else dry(s);
+}
+// A pour kicks the ball back up into the table, rubber again, so there is no waiting.
+function toss(s) {
   s.spent = true; s.heavy = false; s.turnAt = s.t; const side = clamp(s.ball.vx * .5, -220, 220);
   s.ball.vx = side || (s.ball.x < 200 ? 140 : -140); // As hard as it can without throwing it over the rim.
   s.ball.vy = -Math.min(560, Math.sqrt(2 * s.k.gravity * Math.max(0, s.ball.y - s.rim - 70)));
-  s.carry = q.carry; spill(s);
-  if (q.keep) { s.chips = q.keep; s.pot = potOf(s); }
-  if (s.got >= s.goal) filled(s); else dry(s);
 }
 function filled(s) {
   s.score += 100;
-  // One long ride that fills a jar by itself is the bravest way, and pays best.
-  if (s.banks === 1 && s.jar > 1 && s.jar < JARS) { s.rerolls++; if (s.hearts < s.most) s.hearts++; banner(s, "foot", "ONE POUR! a ball and a redraw", "#cfe0ff", 19); s.emit("spare", { n: s.pours }); }
   banner(s, "top", s.jar === JARS ? "ALL TWELVE!" : "FULL!", "#ffe27a", 48); s.emit("filled", { n: s.jar });
   if (s.jar === JARS) { s.score += 500; s.win("You filled all twelve jars."); return; }
   s.shatter = s.real; foresee(s); s.done = .42; s.wait = 0; s.rate = 1;
@@ -221,18 +246,23 @@ function struck(s, h) {
   const p = h.what >= 0 ? s.pegs[h.what] : null; if (p) p.rung = s.t;
   if (heavy) {
     s.emit("dull", { x: h.x, y: h.y, v: h.was });
-    if (s.pot > 0) { pour(s, h); return; }
+    // From the second jar a wall is only a wall: a save near the rim costs nothing.
+    if (s.pot > 0 && (s.jar === 1 || h.what >= 0)) { pour(s, h); return; }
   } else {
-    // With no strikes left the pot cannot grow, so the next thing hit takes it. Waiting for a
-    // finger there could go on for ever, the ball bouncing straight up and down.
-    if (!s.strikes && s.pot > 0 && s.pours > 0) { pour(s, h); return; }
+    // With no strikes left the pot cannot grow. In the first jar the next hit takes it. After
+    // that it is still yours to aim, and a ball nobody aims pours where it likes in the end.
+    // A knock sideways stops it bouncing straight up and down for ever.
+    if (!s.strikes && s.pot > 0 && s.pours > 0) {
+      if (s.jar === 1 || h.what >= 0 && ++s.idle > PATIENCE) { pour(s, h); return; }
+      s.ball.vx += s.r.int(241) - 120;
+    }
     if (p) s.streak++;
     if (p && s.strikes > 0) {
       s.strikes--; s.meter = s.strikes / s.hitsMax;
       let n = 0;
       strike(s, h.what, h.v, false, (i, chips, mult, rung, fresh, all) => { s.pegs[i].rung = s.t; paid(s, i, rung ? h.what : -1); s.emit("ring", { x: SOCKETS[i][0], y: SOCKETS[i][1], nx: h.nx, ny: h.ny, v: h.v, chips, mult, rung, fresh, id: s.pegs[i].id, from: rung ? h.what : -1, order: n++ }); if (all) jackpot(s, i); });
       s.pot = potOf(s);
-      if (!s.strikes) { banner(s, "foot", "last strike: next hit pours", "#ff9a88", 20); s.emit("last"); }
+      if (!s.strikes) { banner(s, "foot", s.jar > 1 ? "no strikes: aim the pour" : "last strike: next hit pours", "#ff9a88", 20); s.emit("last"); }
     } else s.emit("knock", { x: h.x, y: h.y, v: h.v });
   }
   dry(s);
@@ -266,8 +296,8 @@ function looking(s, lead, from, most) {
   for (let n = 0; n < most; n++) {
     const heavy = n >= from && n < from + lead, h1 = fly(b, heavy, s, STEP / 2), h2 = fly(b, heavy, s, STEP / 2), h = h1 || h2;
     if (h) {
-      if (heavy) {
-        if (t.chips > 0) { t.pot = potOf(t); const w = pourOf(t, h.what, h.v); q.poured = w.pot; q.keep = w.keep; q.carry = w.carry; q.what = h.what; q.at = n; break; }
+      if (heavy && (s.jar === 1 || h.what >= 0)) {
+        if (t.chips > 0) { t.pot = potOf(t); const w = pourOf(t, h.what, h.v); q.poured = w.pot; q.keep = w.keep; q.carry = w.carry; q.what = h.what; q.at = n; q.miss = w.miss; break; }
       } else {
         if (h.what >= 0) t.streak++;
         if (h.what >= 0 && strikes > 0) {
@@ -301,9 +331,8 @@ function reads(s, wish, m, shake, slip) {
   if (!ready) return best;
   let pick = null;
   for (let from = 0; from <= 72; from += 6) {
-    const q = looking(s, 9999, from, from + 200); if (q.what === -3) continue;
-    const short = s.law === "dregs" && q.poured < s.goal / 4;
-    q.value = (short ? 0 : Math.min(q.poured, need) + q.poured * .15) + q.keep * .7 + (q.carry - s.carry) * 8 - from * .05 + m.r() * shake;
+    const q = looking(s, 9999, from, from + 200); if (q.what === -3 || q.miss) continue;
+    q.value = Math.min(q.poured, need) + q.poured * .15 + q.keep * .7 + (q.carry - s.carry) * 8 - from * .05 + m.r() * shake;
     if (!pick || q.value > pick.value) pick = { ...q, lead: 9999, from };
   }
   // Not yet, if nothing worth pouring into is in reach and it is safe to stay up.
@@ -330,18 +359,19 @@ function hand(wish) {
       if (s.ball.vy < 0 && s.real >= m.answer && (s.doom || s.heavy)) { m.plan = null; return { down: true, x: 200, y: 690 }; }
       if (s.doom && !s.heavy) { m.plan = null; return { down: false, x: 200, y: 690 }; } // Not seen yet, so nothing else is done about it.
     }
+    const now = s.t / STEP;
     if (m.ball !== s.broke) { m.ball = s.broke; m.plan = null; }
     // Every strike sends it somewhere new, and the eye needs a moment to follow.
-    if (m.plan && s.hits[0] && s.hits[0].t !== m.plan.seen) { m.plan.seen = s.hits[0].t; m.plan.next = Math.min(m.plan.next, m.n + 8 + late); }
-    if (!m.plan || m.n >= m.plan.next || s.banks !== m.plan.banks) {
+    if (m.plan && s.hits[0] && s.hits[0].t !== m.plan.seen) { m.plan.seen = s.hits[0].t; m.plan.next = Math.min(m.plan.next, now + 8 + late); }
+    if (!m.plan || now >= m.plan.next || s.banks !== m.plan.banks) {
       const q = reads(s, wish, m, (1 - skill) * 80, skill < .5 ? 2 : late + 2);
       const off = () => Math.round((m.r() * 2 - 1) * late);
       const from = q.from ? Math.max(0, q.from + off()) : 0, lead = q.lead === 9999 ? 9999 : q.lead ? Math.max(1, q.lead + off()) : 0;
       // The turn it chose is carried through before it looks again.
       const think = Math.round(20 + (1 - skill) * 60);
-      m.plan = { at: m.n, from, lead, banks: s.banks, seen: s.hits[0]?.t, next: m.n + (q.lead === 9999 ? Math.max(think, q.at + 8) : Math.max(think, lead + 2)) };
+      m.plan = { at: now, from, lead, banks: s.banks, seen: s.hits[0]?.t, next: now + (q.lead === 9999 ? Math.max(think, q.at + 8) : Math.max(think, lead + 2)) };
     }
-    const n = m.n - m.plan.at;
+    const n = now - m.plan.at;
     return { down: n >= m.plan.from && n < m.plan.from + m.plan.lead, x: 200, y: 690 };
   };
 }
@@ -350,7 +380,7 @@ function hand(wish) {
 // the multiplier climbs, and what the pours can make of it. It sees no future.
 const OFTEN = [1, 1, 1.1, .7, .7, 1, 1.1, 1.1];
 export function weigh(pegs, law, level = 0) {
-  const pours = law === "twice" ? 4 : level >= 5 ? 6 : 8, strikes = law === "short" ? 70 : level >= 4 ? 90 : 110;
+  const pours = level >= 5 ? 6 : 8, strikes = law === "short" ? 70 : level >= 4 ? 90 : 110;
   const stood = pegs.map((p, i) => p ? i : -1).filter(i => i >= 0), all = stood.reduce((a, i) => a + OFTEN[i], 0);
   if (!stood.length) return 0;
   const L = Math.max(1, Math.round(strikes * .8 / pours)), r = random(11);
@@ -359,7 +389,7 @@ export function weigh(pegs, law, level = 0) {
     let own = pegs.map(p => p && { ...p, used: 0, paid: 0 }), carry = 0, keep = 0;
     for (let n = 0; n < pours; n++) {
       for (const p of own) if (p) p.paid = 0;
-      const lit = lanterns(own), t = { pegs: own, chips: keep, mult: 1 + carry + 2 * lit.filter(Boolean).length, shine: 1, lit, last: -1, law, streak: 0, boost: false, carry };
+      const lit = lanterns(own), t = { jar: 1, pegs: own, chips: keep, mult: 1 + carry + 2 * lit.filter(Boolean).length, shine: 1, lit, last: -1, law, streak: 0, boost: false, carry };
       for (let k = 0; k < L; k++) {
         let at = r() * all, i = stood[0];
         for (const j of stood) { at -= OFTEN[j]; if (at <= 0) { i = j; break; } }
@@ -395,7 +425,7 @@ const WISH = {
       const values = ask.cards.map(c => worthAt(s, c.id, bestSpot(s, c.id))), top = values.indexOf(Math.max(...values)), now = weigh(s.pegs, s.next.law, s.level);
       const move = find(ask, "move"), swap = bestSwap(s);
       if (move >= ask.cards.length && swap && swap.v > values[top] * 1.02) return move;
-      if (values[top] < now) return find(ask, "reroll") >= ask.cards.length ? find(ask, "reroll") : find(ask, "skip") >= ask.cards.length ? find(ask, "skip") : top;
+      if (values[top] < now) return find(ask, "skip") >= ask.cards.length ? find(ask, "skip") : top;
       return top;
     },
     place(s) { const q = s.placing; if (q.id !== "move") return bestSpot(s, q.id); const swap = bestSwap(s); return q.from < 0 ? swap.a : swap.b === q.from ? swap.a : swap.b; },
@@ -410,12 +440,12 @@ const only = (...ids) => ({ hold: ids[0] === "bell" ? 2.3 : 2, tripled: 3, pick:
 const players = { ...WISH, "only bells": only("bell"), "only pearls": only("pearl"), "only springs": only("spring"), "only crowns": only("crown", "lantern"), "only mirrors": only("mirror"), "only booms": only("boom", "crucible") };
 
 export default {
-  id: "lead", taught: true, name: "Rubber or Lead", how: "Let go: it bounces up gold. Hold: lead, and pour it in.", tip: "Hold in mid air to steer it, then let go before it lands. That costs nothing.", tint: "#4a1410",
-  music: { root: -5, bpm: 96 }, bloom: .12, cover: .72, crop: 150, demo: 1, unseen: ["sq", "trail", "hits", "turnAt", "broke", "shatter", "k", "aim"],
+  id: "lead", taught: true, name: "Rubber or Lead", edition: 2, how: "Let go: it bounces up gold. Hold: lead, to pour it in a mouth.", tip: "Hold in mid air to steer it, then let go before it lands. That costs nothing.", tint: "#4a1410",
+  music: { root: -5, bpm: 96 }, bloom: .12, cover: 0.6877, crop: 150, demo: 1, unseen: ["sq", "trail", "hits", "turnAt", "broke", "shatter", "k", "aim"],
   tune: { gravity: [700, 500, 1300], sink: [2200, 600, 3200], liven: [1.1, 1.03, 1.25], deaden: [.6, .35, .8] },
   ladder: ["Every second jar is cut low.", "Only two cards to choose from.", "Every jar has a law.", "90 strikes instead of 110.", "Six pours instead of eight.", "No moving a piece."],
   begin(s) {
-    Object.assign(s, { jar: 0, law: "", next: { law: "" }, goal: 0, got: 0, pot: 0, chips: 0, mult: 1, shine: 1, lit: Array(8).fill(false), carry: 0, boost: false, last: -1, streak: 0, pours: 0, strikes: 0, hitsMax: 64, pegs: Array(8).fill(null), says: {}, rim: TOP, heavy: false, spent: false, turnAt: -9, doom: false, due: 0, late: false, crawl: 1, grace: true, broke: -9, shatter: -9, banks: 0, biggest: 0, rerolls: 0, hits: [], meter: 1, hearts: 2, most: 3, heat: .2, done: 0, placing: null, aim: -1 });
+    Object.assign(s, { jar: 0, law: "", next: { law: "" }, goal: 0, got: 0, pot: 0, chips: 0, mult: 1, shine: 1, lit: Array(8).fill(false), carry: 0, boost: false, last: -1, streak: 0, pours: 0, strikes: 0, hitsMax: 64, pegs: Array(8).fill(null), says: {}, rim: TOP, heavy: false, spent: false, turnAt: -9, open: false, doom: false, due: 0, late: false, crawl: 1, grace: true, broke: -9, shatter: -9, banks: 0, biggest: 0, small: 0, missed: 0, idle: 0, mouths: [], hits: [], meter: 1, hearts: 2, most: 2, heat: .2, done: 0, placing: null, aim: -1 });
     s.pegs = SOCKETS.map(() => stand("bumper"));
     startJar(s, 1);
   },
@@ -432,16 +462,12 @@ export default {
     const down = i.down && !s.spent;
     if (down !== s.heavy) { s.heavy = down; s.turnAt = s.t; if (!s.wait) s.emit("turn", { heavy: down, x: s.ball.x, y: s.ball.y }); }
     if (s.wait) { s.wait = Math.max(0, s.wait - dt); if (!s.wait) { serve(s); s.emit("serve", { x: s.ball.x, y: s.ball.y }); } return; }
-    const b = s.ball, rising = b.vy < 0;
+    const b = s.ball;
     for (let n = 0; n < 2; n++) {
       const h = fly(b, s.heavy, s, dt / 2);
       if (h) { s.due = 0; s.late = false; struck(s, h); }
       if (s.wait || s.over || s.done) return;
       if (b.y < s.rim - BALL) { lose(s); return; }
-    }
-    if (rising && b.vy >= 0 && b.y < s.rim + 34 && !s.heavy && s.streak) {
-      // Flying high is worth something: a ball that all but leaves adds to the multiplier.
-      s.mult += NERVE; s.pot = potOf(s); banner(s, "top", "CLOSE!", "#ffffff", 34, "+" + NERVE + " multiplier"); s.emit("skim", { x: b.x, y: b.y, rim: s.rim });
     }
     // Nothing lies still: a ball that has come to rest on the floor or on a piece hops, and a
     // lead one with nothing to pour turns back to rubber to do it.
@@ -458,12 +484,14 @@ export default {
     s.doom = eta > 0;
     if (s.doom && !s.due) { s.due = s.real + warnOf(s); s.crawl = clamp(eta / (warnOf(s) / .7), .05, .6); s.spent = false; s.emit("danger", { x: b.x, y: s.rim }); } // A finger already down counts.
     if (s.doom && s.real >= s.due) s.late = true;
-    s.rate = s.doom ? s.crawl : 1;
+    // With a pot worth pouring, time eases while a turn to lead would reach a mouth: the
+    // moment to aim.
+    s.open = !s.doom && !s.heavy && s.jar > 1 && s.pot >= (s.goal - s.got) / 2 && s.mouths.includes(lands(s));
+    s.rate = s.doom ? s.crawl : s.open ? EASE : 1;
     s.heat = clamp(.15 + s.streak * .05 + s.jar * .06 + (BOSS(s.jar) ? .15 : 0), 0, 1);
   },
   chosen(s, id) {
     if (id === "skip") { startJar(s, s.jar + 1); return; }
-    if (id === "reroll") { s.rerolls--; draft(s); return; }
     s.aim = -1; s.heavy = false; s.placing = { id, from: -1 };
   },
   hand,
@@ -489,6 +517,7 @@ export default {
     jarPath(g, s); g.closePath(); g.fillStyle = m > .5 ? "#7fb4ff0c" : "#ffb08a0e"; g.fill();
     if (!s.placing) gold(g, s);
     pieces(g, s, m, warned ? .25 : 1);
+    if (!s.placing && !warned && !s.done) mouths(g, s);
     if (flying) paths(g, s, warned);
     if (flying) wake(g, s, hot, m);
     glass(g, s, m);
@@ -507,6 +536,7 @@ export default {
       potline(g, s);
       if (!news(g, s)) teach(g, s);
     }
+    if (flying && !warned) rider(g, s);
     if (flying || s.done) sphere(g, s, hot, speed);
   },
   fx: {
@@ -536,14 +566,13 @@ export default {
     last(k) { k.sound("tick", .2); },
     dull(k, e) { k.sound("thud", clamp(e.v / 800, .2, 1)); k.burst(e.x, e.y, "#6a80a8", { n: 6, speed: 90 + e.v * .2, size: 2.6, pull: 900, life: .3 }); k.shake(2 + e.v / 130); k.buzz(14); },
     bank(k, e, s) {
-      if (e.lost) { k.sound("bad"); return; }
       k.sound("chord", e.big ? [5, 7, 9, 10, 12, 14] : [5, 9, 12], e.big ? .09 : .065, .055); k.sound("gulp", e.big ? .9 : .4);
       if (e.id) k.sound("snap", 1);
       // The gold leaves the ball and falls into what is already there.
       k.burst(e.x, e.y, "#d89820", { n: e.big ? 24 : 10, speed: e.big ? 280 : 180, size: e.big ? 4.5 : 3.2, pull: 1100, life: .7 });
       k.ring(e.x, e.y, e.big ? 110 : 56, "#d8b060", e.big ? 5 : 3, .4); if (e.big) { k.flash("#ffd890", .14); k.shake(9); } k.buzz(e.big ? 34 : 16);
     },
-    skim(k, e) { k.sound("drop", 14, .2); k.sound("tick", .12); k.ring(e.x, e.rim, 60, "#ffffff", 3, .4); k.burst(e.x, e.rim, "#ffffff", { n: 14, speed: 200, size: 3, pull: 500 }); k.buzz(10, 30, 10); },
+    miss(k, e) { k.sound("bad"); k.ring(e.x, e.y, 40, "#8a94a8", 4, .3); k.buzz(30); },
     lost(k, e) {
       k.sound("bad"); k.shake(14); k.buzz(80); k.flash("#ff5a3a", .3);
       k.burst(e.x, e.y, "#ff9a70", { n: 40, speed: 340, size: 6, pull: 500, life: .9 });
@@ -552,7 +581,6 @@ export default {
     serve(k, e) { k.sound("drop", 7); k.ring(e.x, e.y, 40, "#ffffff", 3, .3); },
     offer(k) { k.sound(520, .07, "sine", .05); k.sound(780, .09, "sine", .04); },
     chosen(k) { k.sound(440, .09, "triangle", .08); k.buzz(10); },
-    spare(k) { k.sound("tick", .2); },
     danger(k) { k.sound("tick", .6); k.buzz(20, 30, 20); },
     lift(k, e) { k.sound("tick", .2); k.ring(e.x, e.y, 40, "#ffffff", 3, .25); },
     set(k, e) { k.sound("thud", .5); k.sound("chord", [7, 12], .08, .05); k.ring(e.x, e.y, 70, "#ffffff", 5, .35); k.burst(e.x, e.y, "#ffffff", { n: 18, speed: 220, size: 3.4 }); k.buzz(20); },
@@ -620,6 +648,18 @@ function pulses(g, s) {
   const dark = s.lit.map((v, i) => v ? -1 : i).filter(i => i >= 0);
   if (dark.length === 1 && s.pegs[dark[0]] && !s.wait && !s.done) { const [x, y] = SOCKETS[dark[0]]; ring(g, x, y, PR + 7 + beatOf(s, 12) * 4, "#fff6c0", 3); }
 }
+// A mouth is a gold cup open at the top. The one the lead ball would reach right now is full
+// white.
+function mouths(g, s) {
+  const there = s.open ? lands(s) : -2;
+  for (const i of s.mouths) {
+    if (!s.pegs[i]) continue;
+    const [x, y] = SOCKETS[i], now = there === i;
+    glow(g, x, y, now ? 60 : 44, "#ffd45e", now ? .7 : .35);
+    g.lineCap = "round";
+    for (const [w, c] of [[10, "#1a0806"], [6, now ? "#ffffff" : "#ffd45e"]]) { g.beginPath(); g.arc(x, y, PR + 8, -Math.PI * .28, Math.PI * 1.28); g.strokeStyle = c; g.lineWidth = w; g.stroke(); }
+  }
+}
 // Words have two places and no others: a great moment in the middle of the jar, and one line
 // under it. Nothing is ever printed on the ball. The newest line wins.
 function word(g, str, x, y, size, color) {
@@ -642,7 +682,7 @@ function board(g, s, quiet) {
   text(g, "gold", 34, 108, 13, "#ffdf9a", "left", 700);
   g.font = "900 34px ui-rounded, system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "middle"; g.fillStyle = full ? "#fff6c0" : "#ffd45e"; g.fillText(fmt(s.got), 34, 134);
   const w = g.measureText(fmt(s.got)).width; text(g, "/ " + fmt(s.goal), 40 + w, 137, 18, "#ffffffb0", "left", 800);
-  const most = allow(s, s.law);
+  const most = allow(s);
   if (most < 9) text(g, "pours", 258, 108, 13, "#b9d4ff", "center", 700);
   if (most < 9) for (let i = 0; i < most; i++) drop(g, 258 + (i - (most - 1) / 2) * 11, 136, i < s.pours ? "#b9d4ff" : "#ffffff20");
   text(g, "strikes", 366, 108, 13, "#ffb59a", "right", 700);
@@ -680,11 +720,11 @@ function teach(g, s) {
   const say = (a, c) => text(g, a, 200, 724, 16, c);
   if (s.jar === 1) {
     // The first jar is one long ride: nothing asks for a pour until a pour would fill it.
-    if (s.heavy && s.pot > 0 && !s.late) say("Lead: the next hit pours it in.", "#b9d4ff");
+    if (s.heavy && s.pot > 0 && !s.late) say("Held, it is lead: the next hit pours.", "#b9d4ff");
     else if (s.pot >= s.goal - s.got) say("Enough! Now hold.", "#b9d4ff");
     else if (!s.banks) say("Finger up: it bounces and gathers gold.", "#ffb59a");
-    else say("Hold in mid air to steer.", "#b9d4ff");
-  } else if (s.banks < 1) say(allow(s, s.law) + " pours a jar now.", "#ffd45e");
+    else say("Hold: it drops. Let go before it lands.", "#b9d4ff");
+  } else if (s.banks < 1) say("Pour into a glowing mouth to bank it.", "#ffd45e");
 }
 const HEAT = [[196, 30, 60], [240, 48, 52], [255, 104, 34], [255, 188, 56], [255, 248, 214]];
 function heatColor(h) {
@@ -763,15 +803,26 @@ function sphere(g, s, hot, speed) {
 }
 // The pot has one place and one size, under the jar, where the ball never goes. The bar under
 // it is how near a pour would come to filling the jar.
+// Less than its share of what is left: pouring this much now wastes one of the pours.
+const small = (s, pot) => s.jar > 1 && pot < (s.goal - s.got) / Math.max(1, s.pours);
+// The pot also rides with the ball, above it or below, wherever it would cover no piece.
+function rider(g, s) {
+  if (s.pot <= 0) return;
+  const b = s.ball, str = fmt(s.pot), half = str.length * 5 + 3, x = clamp(b.x, L + half, R - half);
+  const y = [b.y - 30, b.y + 30].find(y => y > s.rim + 12 && s.pegs.every((p, i) => !p || Math.hypot(Math.max(0, Math.abs(SOCKETS[i][0] - x) - half), Math.max(0, Math.abs(SOCKETS[i][1] - y) - 9)) > PR + 7));
+  if (y !== undefined) word(g, str, x, y, 16, small(s, s.pot) ? "#b8ac9c" : "#ffe69a");
+}
 function potline(g, s) {
   const won = s.says.pour;
-  if (fresh(s, won, .8)) { word(g, won.str, 200, 676, 34, won.color); return; }
+  if (fresh(s, won, .8) && !(s.pot > 0 && won.str === MISSED)) { word(g, won.str, 200, 676, 34, won.color); return; }
   if (s.pot <= 0 || s.wait || s.done) return;
-  const need = Math.max(1, s.goal - s.got), part = clamp(s.pot / need, 0, 1), fills = part >= 1, mult = s.mult * s.shine, str = fmt(s.pot);
+  const need = Math.max(1, s.goal - s.got), part = clamp(s.pot / need, 0, 1), fills = part >= 1, poor = !fills && small(s, s.pot), mult = s.mult * s.shine, str = fmt(s.pot);
   g.font = "900 36px ui-rounded, system-ui, sans-serif"; const half = g.measureText(str).width / 2;
-  word(g, str, 200, 674, 36, fills ? "#ffffff" : "#ffe69a");
+  word(g, str, 200, 674, 36, poor ? "#b8ac9c" : fills ? "#ffffff" : "#ffe69a");
   if (mult > 1) { disc(g, 222 + half, 674, 17, s.shine > 1 ? "#fff6c0" : "#ffd45e"); text(g, "\u00d7" + mult, 222 + half, 674.5, 13, "#3a1808", "center", 900); }
   if (fills) text(g, "FILLS IT", 200, 700, 15, "#ffffff", "center", 900);
+  else if (fresh(s, won, .8)) text(g, won.str, 200, 700, 15, "#c0c8d8", "center", 900);
+  else if (poor) text(g, "SMALL POUR", 200, 700, 13, "#b8ac9c", "center", 900);
   else { box(g, 140, 697, 120, 6, 3, "#ffffff20"); box(g, 140, 697, Math.max(6, 120 * part), 6, 3, "#ffd45e"); }
 }
 function jarPath(g, s) {
@@ -821,7 +872,7 @@ function paths(g, s, warned) {
     const b = { ...s.ball }, dots = [], marks = []; let out = false;
     for (let i = 0, n = 0; i < 230 && n < hits; i++) {
       const h = fly(b, heavy, s, STEP);
-      if (h) { marks.push(h); n++; }
+      if (h && (!heavy || s.jar === 1 || h.what >= 0)) { marks.push(h); n++; }
       if (b.y < OUT) { out = true; dots.push([b.x, OUT, n]); break; }
       if (i % 5 === 4) dots.push([b.x, b.y, n]);
     }
@@ -829,17 +880,17 @@ function paths(g, s, warned) {
   };
   for (const heavy of warned ? [s.heavy] : [!s.heavy, s.heavy]) {
     const mine = heavy === s.heavy, { dots, marks, out } = walk(heavy, mine ? heavy ? 1 : 3 : 1), c = heavy ? "#9ab8e8" : "#e89870";
-    for (let i = 1; i < dots.length; i++) { const [x, y, n] = dots[i]; g.globalAlpha = mine ? [.75, .4, .2][n] ?? .2 : .25; disc(g, x, y, mine ? [3.2, 2.4, 2][n] ?? 2 : 1.8, c); }
+    for (let i = 1; i < dots.length; i++) { const [x, y, n] = dots[i]; g.globalAlpha = mine ? [.75, .4, .2][n] ?? .2 : heavy && s.jar > 1 ? .6 : .25; disc(g, x, y, mine ? [3.2, 2.4, 2][n] ?? 2 : 2.2, c); }
     for (let i = 0; i < marks.length; i++) { const h = marks[i]; g.globalAlpha = mine ? .7 - i * .22 : .3; ring(g, h.x, h.y, mine ? 9 : 7, c, mine ? 2.5 : 1.8); }
     g.globalAlpha = 1;
     const h = marks[0];
     // The next piece it will light stands out before it gets there.
     if (mine && !warned && !heavy && h && h.what >= 0 && !s.lit[h.what]) { const [x, y] = SOCKETS[h.what]; ring(g, x, y, PR + 5, "#07020490", 7); ring(g, x, y, PR + 5, "#ffffff", 2.5); }
     // Where the first lead hit would pour the gold: a fat bright drop if that fills the jar.
-    if (!warned && h && heavy && s.pot > 0 && s.pours > 0) {
-      const q = pourOf(s, h.what, h.v), lost = s.law === "dregs" && q.pot < s.goal / 4, fills = !lost && q.pot >= s.goal - s.got;
-      g.save(); g.translate(h.x, h.y - 8); if (fills) { const k = 1.45 + .5 * beatOf(s, 14); g.scale(k, k); glow(g, 0, 0, 26, "#ffe27a", .8); }
-      g.globalAlpha = mine ? 1 : .45; drop(g, 0, 0, lost ? "#8a94a8" : fills ? "#ffffff" : "#ffd45e"); g.restore(); g.globalAlpha = 1;
+    if (!warned && h && heavy && s.pot > 0 && s.pours > 0 && h.what !== undefined) {
+      const q = pourOf(s, h.what, h.v), lost = q.miss, fills = !lost && q.pot >= s.goal - s.got, poor = !lost && !fills && small(s, q.pot);
+      g.save(); g.translate(h.x, h.y - 8); if (poor) g.scale(.7, .7); if (fills) { const k = 1.45 + .5 * beatOf(s, 14); g.scale(k, k); glow(g, 0, 0, 26, "#ffe27a", .8); }
+      drop(g, 0, 0, lost ? "#8a94a8" : poor ? "#8a6a3a" : fills ? "#ffffff" : "#ffd45e"); if (lost) { line(g, [{ x: -9, y: -9 }, { x: 9, y: 9 }], "#1a0806", 3); line(g, [{ x: 9, y: -9 }, { x: -9, y: 9 }], "#1a0806", 3); } g.restore(); g.globalAlpha = 1;
     }
     if (out) { const [x] = dots.at(-1); g.globalAlpha = mine ? 1 : .45; for (const [w, col] of mine ? [[9, "#2a0806"], [5, "#ff4a34"]] : [[2.5, "#ff4a34"]]) { line(g, [{ x: x - 9, y: OUT - 9 }, { x: x + 9, y: OUT + 9 }], col, w); line(g, [{ x: x + 9, y: OUT - 9 }, { x: x - 9, y: OUT + 9 }], col, w); } }
     g.globalAlpha = 1;

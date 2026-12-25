@@ -5,6 +5,7 @@
 export const PAIRS = [
   ["lead-clear", "lead-early"],
   ["root-line", "root-early"],
+  ["drum-four", "drum-early"],
 ];
 export const gameOf = name => name.split("-")[0];
 export const rules = async name => (await import(name.includes("-") ? "./" + name + ".mjs" : "../games/" + name + ".mjs")).default;

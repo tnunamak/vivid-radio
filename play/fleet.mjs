@@ -3,7 +3,8 @@
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { availableParallelism } from "node:os";
 
-export const spare = () => Math.max(1, availableParallelism() - 3);
+// A test machine has nothing else to do, so it gives every core.
+export const spare = () => process.env.CI ? availableParallelism() : Math.max(1, availableParallelism() - 3);
 // Answers come back in the order the jobs were given.
 export async function share(file, jobs, { workers = spare(), data } = {}) {
   const answers = []; let next = 0;

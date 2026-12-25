@@ -97,6 +97,10 @@ test("five forks: seeing only this one goes wrong in three of them", t => {
   ask(["boot", "gnome", "piano", "pig"], ["pig"], "mammoth", "cottage", "nest", "left", "left");
 });
 test("a mistake costs the last in the line, and an empty line the root", () => { const a = open(["radish"], "nest"), had = a.s.hearts; drag(a, 1, 1.2); assert.equal(a.s.line.length, 0); assert.equal(a.s.hearts, had); const b = open([], "nest"); drag(b, 1, 1.4); assert.equal(b.s.hearts, had - 1); });
+test("losing never blames KEEP in the last field, where there is no KEEP", () => {
+  const lost = goal => { const q = open([], "nest"); Object.assign(q.s, { goal, hearts: 1, fallen: 500 }); drag(q, 1, 1.4); assert.ok(q.s.over); return JSON.stringify([q.s.over, q.s.why]); };
+  assert.match(lost(1e9), /KEEP would have saved/); assert.doesNotMatch(lost(0), /KEEP/);
+});
 test("keeping banks the line and uses a root", () => {
   const q = open(["boot", "pig"]), { s } = q, pot = s.pot, had = s.hearts; q.send("down", 70, 710); q.tick(); q.send("up", 70, 710); q.tick(); assert.equal(s.got, pot); assert.equal(s.hearts, had - 1); assert.equal(s.line.length, 0);
 });

@@ -12,6 +12,7 @@ export function openSession(game, { seed = 1, height = H, tune, level = 0 } = {}
     game, seed, height, tune, level,
     get s() { return s; },
     get input() { return input; },
+    get log() { return log; }, // The finger so far. Read it, never write to it.
     send(type, x = input.x, y = input.y) {
       if (!LETTER[type]) throw new Error("A finger can go " + Object.keys(LETTER).join(", ") + ".");
       if (s.over) return;

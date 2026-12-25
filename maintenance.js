@@ -32,9 +32,9 @@ function createMaintenance({dir, now = Date.now, fetch: request = (...args) => g
   const own = crypto.randomBytes(8).toString("hex") + ".json";
   const jobs = new Set(), sent = new Set();
   let recorded = 0, failures = 0, retryAt = 0;
-  fs.mkdirSync(records, {recursive: true});
 
   function write(target, value) {
+    fs.mkdirSync(path.dirname(target), {recursive: true});
     const tmp = target + "." + crypto.randomBytes(5).toString("hex") + ".tmp";
     fs.writeFileSync(tmp, JSON.stringify(value), {mode: 0o600});
     fs.renameSync(tmp, target);
@@ -48,13 +48,18 @@ function createMaintenance({dir, now = Date.now, fetch: request = (...args) => g
 
   // Leave word on the disk before starting, and only then look at the switch. A copy that
   // turns the switch looks for these records afterwards, so one of the two always sees the other.
-  function record() {
+  function note() {
     const t = now();
     for (const r of sent) if (r.until <= t) sent.delete(r);
     const need = jobs.size || sent.size ? Math.max(t + SETTLE, ...[...sent].map(r => r.until)) : 0;
     if (!need && recorded) fs.rmSync(path.join(records, own), {force: true});
     if (need > recorded) write(path.join(records, own), {until: need + SETTLE});
     recorded = need > recorded ? need + SETTLE : need ? recorded : 0;
+  }
+  // A disk that refuses to be written may stop new songs. It must never stop the radio.
+  function record() {
+    try { note(); return true; }
+    catch (error) { console.error("[jam] could not write down the studio's work:", error.message); return false; }
   }
   const heartbeat = setInterval(record, 20_000);
   heartbeat.unref();
@@ -63,14 +68,13 @@ function createMaintenance({dir, now = Date.now, fetch: request = (...args) => g
     const job = {label};
     jobs.add(job);
     const done = () => { jobs.delete(job); record(); };
-    try { record(); } catch (error) { jobs.delete(job); throw error; }
-    return {done, run: async () => { try { return await action(); } finally { done(); } }};
+    return {done, noted: record(), run: async () => { try { return await action(); } finally { done(); } }};
   }
   // Start something new, or return null during a break.
   function start(label, action) {
     if (lease()) return null;
     const job = track(label, action);
-    if (lease()) { job.done(); return null; }
+    if (!job.noted || lease()) { job.done(); return null; }
     return job.run();
   }
   // Part of something that has started, such as its cover. It may outlast its song.
@@ -82,7 +86,7 @@ function createMaintenance({dir, now = Date.now, fetch: request = (...args) => g
     const row = {until: now() + limit};
     sent.add(row);
     try {
-      record();
+      note();
       const reply = await request(url, init);
       sent.delete(row);
       return reply;
@@ -98,7 +102,7 @@ function createMaintenance({dir, now = Date.now, fetch: request = (...args) => g
     record();
     const t = now(), rows = [...jobs].map(job => job.label);
     if (sent.size && !jobs.size) rows.push("a request nobody waits for, until " + new Date(Math.max(...[...sent].map(r => r.until))).toISOString());
-    for (const name of fs.readdirSync(records)) {
+    for (const name of fs.existsSync(records) ? fs.readdirSync(records) : []) {
       if (name === own || !name.endsWith(".json")) continue;
       const until = read(path.join(records, name))?.until;
       if (until > t) rows.push("another copy of the station, until " + new Date(until).toISOString());

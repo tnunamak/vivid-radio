@@ -93,6 +93,15 @@ test("a request nobody waits for counts until the gateway has had its time", asy
   assert.equal(status().state, "clear");
 });
 
+test("a disk that cannot be written starts no song and never throws at the radio", async t => {
+  const {dir, start, part, status, calls} = lab(t);
+  fs.writeFileSync(path.join(dir, "studio-work"), "in the way");
+  assert.equal(start("a song", () => assert.fail("another copy could not see this one")), null);
+  assert.equal(await part("a cover", async () => "made"), "made", "what has started goes on");
+  assert.equal(calls.length, 0);
+  assert.throws(status, "and nobody is told the cards are free");
+});
+
 test("a second copy and a crashed copy both count", async t => {
   const one = lab(t), two = one.copy();
   let end;
@@ -195,7 +204,7 @@ test("personal stations play on without early repeats, and a request keeps its t
 const KEY = "ab".repeat(32), listener = "listener-break-browser";
 const audio = execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=frequency=220:duration=65", "-f", "flac", "pipe:1"], {maxBuffer: 4e6});
 async function station(t, {state = {}, library = 12, gate = () => null, env = {}}) {
-  const root = folder(t), log = [];
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "jam-break-")), log = [];
   const ids = Array.from({length: library}, (_, i) => (i + 1).toString(16).padStart(16, "0"));
   for (const id of ids) {
     const dir = path.join(root, id === ids[0] ? "tracks" : "library", id);
@@ -232,7 +241,7 @@ async function station(t, {state = {}, library = 12, gate = () => null, env = {}
     const [line] = await once(child.stdout, "data");
     url = "http://127.0.0.1:" + String(line).match(/listening on :(\d+)/)[1];
   }
-  t.after(stop);
+  t.after(async () => { await stop(); fs.rmSync(root, {recursive: true, force: true}); });
   await boot();
   const api = async (route, method = "GET", body, headers = {}) => {
     const r = await fetch(url + route, {method, body: body && JSON.stringify(body), headers: {"Content-Type": "application/json", "X-Jam-Listener": listener, ...headers}});

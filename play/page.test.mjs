@@ -53,6 +53,17 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
     if (shots) await page.screenshot({ path: join(shots, "pair.png") });
     await page.tap("#pair button:last-child"); assert.equal(await page.evaluate(() => lab.desk.game.id + lab.desk.screen), two[1] + "title"); await page.evaluate(() => lab.go("home")); assert.equal(await page.isVisible("#pair"), false); await context.close();
   });
+  const deep = games.find(g => g.space);
+  if (deep) await t.test("a browser that cannot draw 3D says so and never starts the match", async () => {
+    const page = await browser.newPage(); await page.addInitScript(() => { const real = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...more) { return kind === "webgl2" ? null : real.call(this, kind, ...more); }; });
+    await page.goto(url + "#" + deep.id); await page.waitForFunction(() => /cannot do that/.test(document.querySelector("#title small").textContent)); await page.click("#title"); assert.equal(await page.evaluate(() => lab.desk.screen), "title"); await page.close();
+  });
+  if (deep) await t.test("a 3D game waits for its picture, says when it did not arrive, and takes touches everywhere on a wide phone", async () => {
+    const page = await browser.newPage({ viewport: { width: 844, height: 390 } }), small = () => page.textContent("#title em"); let answer; await page.route("**/vendor/three*", route => new Promise(done => { answer = way => { route[way](); done(); }; }));
+    await page.goto(url + "#" + deep.id); await page.waitForFunction(() => globalThis.lab); assert.equal(await small(), "Getting it ready"); assert.equal(await page.isDisabled("#title"), true); await page.evaluate(() => document.querySelector("#title").onclick()); assert.equal(await page.evaluate(() => lab.desk.screen), "title");
+    while (!answer) await page.waitForTimeout(20); answer("abort"); await page.waitForFunction(() => document.querySelector("#title em").textContent === "Try again"); await page.unroute("**/vendor/three*"); await page.click("#title");
+    await page.waitForFunction(() => globalThis.lab && document.querySelector("#title em").textContent === "Tap to play"); await page.click("#title"); await page.mouse.move(60, 200); await page.mouse.down(); await page.waitForFunction(() => lab.desk.match.s.woke); await page.close();
+  });
   const [pair] = (await loadPairs()).filter(q => games.some(g => g.id === q.game));
   if (pair) await t.test("two versions are played blind and one is chosen", async () => {
     const context = await browser.newContext({ viewport: { width: 412, height: 785 }, hasTouch: true, isMobile: true }), page = await context.newPage(), wrong = [], shoot = name => shots && page.screenshot({ path: join(shots, "choose-" + name + ".png") }); page.on("pageerror", e => wrong.push(e.message));
@@ -60,12 +71,12 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
     const begin = async () => { await page.tap("#title"); await page.evaluate(() => lab.desk.do("touch", { type: "down", x: 200, y: 600 })); await page.waitForFunction(() => lab.desk.match.s.woke); };
     await page.goto(url); await page.tap("#blind"); await page.waitForTimeout(500); await blind(); await shoot("pair");
     await page.tap("[data-side=first]"); await page.waitForTimeout(300); await blind(); await shoot("title"); await begin(); const seed = await page.evaluate(() => lab.desk.match.session.seed); await page.goBack(); await page.waitForSelector("#home:not([hidden])");
-    await page.goto(url + "?again#choose"); await page.waitForTimeout(500); await page.tap("[data-side=first]"); assert.equal(await page.textContent("#title em"), "Carry on"); await page.tap("#title"); assert.equal(await page.evaluate(() => lab.desk.match.session.seed), seed);
+    await page.goto(url + "?again#choose"); await page.waitForFunction(() => globalThis.lab); await page.waitForTimeout(500); await page.tap("[data-side=first]"); assert.equal(await page.textContent("#title em"), "Carry on"); await page.tap("#title"); assert.equal(await page.evaluate(() => lab.desk.match.session.seed), seed);
     await page.evaluate(() => lab.desk.match.s.end("Test")); await page.waitForSelector("#over:not([hidden])"); await blind(); await shoot("over"); assert.equal(await page.isVisible("#over .feel"), false);
     await page.tap("#over .onward"); await begin(); await page.tap("#leave"); await shoot("pause"); await page.tap("#pause .enough"); await page.waitForTimeout(500); await blind(); await shoot("ask"); assert.match(await words(), /Which would you play again/);
     await page.tap("[data-side=second]"); await page.waitForTimeout(300); await shoot("next"); assert.equal(await page.evaluate(id => localStorage.getItem("lab:best:" + id), pair.game), null);
     await page.waitForTimeout(500); const read = async kind => (await readFile(join(data, kind + ".jsonl"), "utf8")).trim().split("\n").map(JSON.parse), answer = (await read("feel")).find(q => q.feel === "version"), runs = (await read("play")).filter(q => q.version);
-    assert.deepEqual([answer.chosen, answer.other], [answer.second, answer.first]); assert.deepEqual(runs.map(q => [q.version, q.same]), [[answer.first, false], [answer.second, true]]); // The first was ended by hand, not by its rules.
+    assert.deepEqual([answer.chosen, answer.other], [answer.second, answer.first]); assert.deepEqual(runs.map(q => [q.version, q.same]), [[answer.first, true], [answer.first, false], [answer.second, true]]); // It was put down, carried on, and then ended by hand and not by its rules.
     assert.deepEqual(wrong, []); await context.close();
   });
   const long = games.find(g => g.ladder);
