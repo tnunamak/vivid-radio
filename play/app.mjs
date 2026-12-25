@@ -78,8 +78,8 @@ function go(name, more, { push = true } = {}) {
   const was = desk.screen, tall = document.documentElement.scrollHeight - innerHeight, seen = was === "home" && name === "open" ? Math.round(clamp(tall > 0 ? scrollY / tall : 1, 0, 1) * 100) / 100 : undefined; let answer; try { answer = desk.do(name, more); } catch { recorder?.see(desk, name, more, true); return; } recorder?.see(desk, name, { ...more, seen });
   if (name === "choose") { history[was === "home" && push ? "pushState" : "replaceState"](null, "", "#choose"); asked = performance.now(); scrollTo(0, 0); }
   if (name === "open" || name === "next") { history[was === "home" && push ? "pushState" : "replaceState"](null, "", desk.turn ? "#choose" : "#" + desk.game.id); rung = null; rehearse(desk.game); look3(desk.game); scrollTo(0, 0); }
-  if (name === "start" || name === "carry") { sound.on(!desk.muted); sound.ready(); shown = {}; thumb = null; began = performance.now(); drawn = spent = jolts = 0; demo = null; $("#hint").textContent = desk.game.taught ? "" : desk.game.how; // Some pictures say it themselves.
-    $("#hint").className = !desk.game.calm && (desk.turn || desk.do("games").find(q => q.id === desk.game.id).plays < 4) ? "on" : ""; }
+  if (name === "start" || name === "carry") { sound.on(!desk.muted); sound.ready(); shown = { plays: desk.turn ? 0 : desk.do("games").find(q => q.id === desk.game.id).plays }; thumb = null; began = performance.now(); drawn = spent = jolts = 0; demo = null; $("#hint").textContent = desk.game.taught ? "" : desk.game.how; // Some pictures say it themselves.
+    $("#hint").className = !desk.game.calm && shown.plays < 4 ? "on" : ""; }
   if (name === "mute") sound.on(!desk.muted);
   show(); return answer;
 }
@@ -126,6 +126,11 @@ function hud(s) {
   put("hearts", s.most ? s.hearts + "/" + s.most : "", v => { $("#hearts").innerHTML = v ? "♥".repeat(Math.max(0, s.hearts)) + "<s>" + "♥".repeat(Math.max(0, s.most - s.hearts)) + "</s>" : ""; });
   put("bar", s.meter == null ? -1 : Math.round(s.meter * 200) / 200, v => { $("#bar").style.visibility = v < 0 ? "hidden" : ""; $("#bar i").style.transform = "scaleX(" + clamp(v, 0, 1) + ")"; $("#bar").className = v < .25 && !desk.game.calm ? "low" : ""; });
 }
+// A game may say one thing at the moment it matters. It stays long enough to be read.
+function coach(game, s) {
+  const cue = !s.over && !desk.turn && game.cue?.(s, shown.plays); if (cue) { shown.cue = cue; shown.till = s.real + 1.3; }
+  const on = shown.cue && s.real < shown.till; if (on) $("#hint").textContent = shown.cue; $("#hint").className = on ? "on" : "";
+}
 function frame(now) {
   requestAnimationFrame(frame); recorder?.frame(desk, now - last); const dt = Math.min(.1, (now - last) / 1000); last = now; if (document.hidden) return;
   const match = desk.match ?? demo; if (!match || desk.screen === "home" || desk.screen === "pause") return;
@@ -137,7 +142,7 @@ function frame(now) {
   g.setTransform(k, 0, 0, k, left * k, above * k); match.draw(g);
   if (lens) lens.show(picture, { split: calm ? 0 : match.juice.force * .02, time: match.juice.time, bloom: match.game.bloom ?? .22 }); else { if (field.width !== picture.width || field.height !== picture.height) { field.width = picture.width; field.height = picture.height; } plain.drawImage(picture, 0, 0); } }
   recorder?.drew(performance.now());
-  if (desk.screen === "play") { hud(s); sound.band(match.game.music, s.woke && !s.over ? s.heat ?? .35 : null, match.game.air?.(s)); if (s.woke) { shown.woke ??= s.real; if (s.real - shown.woke > 3) $("#hint").className = ""; } if (s.over && s.since > .85 && desk.settle()) show(); }
+  if (desk.screen === "play") { hud(s); sound.band(match.game.music, s.woke && !s.over ? s.heat ?? .35 : null, match.game.air?.(s)); if (s.woke) { shown.woke ??= s.real; if (s.real - shown.woke > 3) coach(match.game, s); } if (s.over && s.since > .85 && desk.settle()) show(); }
   if (desk.screen === "title" && match.finished && (ended += dt) > .8) { ended = 0; match.again?.(); }
 }
 

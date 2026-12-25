@@ -34,3 +34,7 @@ test("every kept sound is finite, full and dies away", () => {
 test("both kinds of sound tell the recorder whether they are running", async () => {
   const { createRoom } = await import("./kit/room.mjs"), { createSound } = await import("./kit/sound.mjs"); assert.deepEqual([createRoom().heard(), createSound().heard()], [["none", 0], ["none", 0]]);
 });
+test("somebody who never pushes or pulls is told, when it matters and not for ever", () => {
+  const heard = plays => { const q = openSession(sun, { seed: 3 }), said = new Set(); q.send("down", 200, 600); for (let n = 0; n < 120 * 40 && !q.s.over; n++) { if (n % 40 === 0) q.send("move", 200 + clamp(angle(q.s.sun) / WALL + .1, -1, 1) * 160, 600); q.tick(); const cue = sun.cue(q.s, plays); if (cue) { said.add(cue); if (/Pull/.test(cue)) assert.ok(q.s.sun.z < q.s.you.z); } } return [...said].sort(); };
+  assert.deepEqual(heard(1), ["Pull back! Let it catch up.", "Push up to hit harder."]); assert.deepEqual(heard(9), ["Pull back! Let it catch up."]);
+});

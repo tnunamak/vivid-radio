@@ -99,6 +99,11 @@ export default {
     s.light -= (k.drain + .00042 * s.t) * dt; s.heat = clamp(.15 + s.warm * .11, 0, 1); s.meter = clamp(s.light, 0, 1); s.score = Math.floor(you.z); s.note = "metres";
     grow(s); if (s.light <= 0) s.end(s.lost ? "The sun went out. It slipped past you " + (s.lost > 1 ? s.lost + " times." : "once.") : "The sun burned out.");
   },
+  // Pushing and pulling is what a good run is made of, and nothing in the picture says it can be done.
+  cue(s, plays) {
+    if (s.behind && s.saves < 3) return "Pull back! Let it catch up.";
+    if (plays < 6 && Math.abs(s.push) < .1 && !s.behind && s.hits > 2 && s.t % 16 > 9 && s.t % 16 < 12 && s.t < 48) return "Push up to hit harder.";
+  },
   // The picture is space/sun.mjs. This plain one is only a map: the walls laid flat, for a tool with no 3D.
   draw(g, s) { g.fillStyle = "#100e1c"; g.fillRect(-60, -60, 520, s.H + 120); const put = (a, z, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(200 + a * 85, 640 - (z - s.you.z) * 6, r, 0, 7); g.fill(); }; for (const row of s.row) for (const q of row.rings) put(q.a, row.z, q.r * 15, q.hit ? "#fff" : q.gold ? "#ffc23d" : "#8a7bd0"); put(angle(s.sun), s.sun.z, 13, "#ff9a3d"); put(s.you.a, s.you.z, 14, "#cfd6ff"); },
   air: s => ({ light: clamp(s.light, 0, 1), speed: clamp(s.you.v / 40, 0, 1), lean: clamp(s.you.va / 6, -1, 1) }),
