@@ -72,50 +72,66 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
   }
 }
 
-/** Fingers, mouse and arrow keys, told to whoever turns the view (hand.js). One finger or the mouse turns, two fingers or the wheel zoom.
- * @param {{over: (e: Event) => boolean, hand: () => object | null, tap?: () => void, used?: () => void}} to over: did this start on the picture? */
-export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}, fly = null}) {
-  const down = new Map(); let holding = 0, flies = false; let gap = 0, moved = 0, began = 0, vx = 0, vy = 0, last = 0
+/** Fingers, mouse and keys, told to whoever turns the view (hand.js). One finger or the mouse turns, two fingers or the wheel zoom.
+ * A finger that stays where it is swims, and steers by how far it slides from there. So does one that lands on the ring (pad), at once. Another finger may look round meanwhile.
+ * @param {{over: (e: Event) => boolean, hand: () => object | null, pad?: (e: Event) => boolean, tap?: (e: Event) => void, used?: (what: string) => void, fly?: (at: {x: number, y: number} | null, from?: {x: number, y: number}) => void}} to over: did this start on the picture? */
+export function listenToHands(page, {over, hand, pad = () => false, tap = () => {}, used = () => {}, fly = null}) {
+  const down = new Map(), keys = new Set(); let holding = 0, swimmer = null, gap = 0, moved = 0, began = 0, vx = 0, vy = 0, last = 0
   const per = () => 3.4 / Math.max(280, Math.min(900, page.innerWidth, page.innerHeight)) // radians for a pixel: across a phone is half way round
-  const spread = () => { const [a, b] = [...down.values()]; return Math.hypot(a.x - b.x, a.y - b.y) }
+  const lookers = () => [...down.keys()].filter(id => id !== swimmer).map(id => down.get(id)), spread = () => { const [a, b] = lookers(); return Math.hypot(a.x - b.x, a.y - b.y) }
+  const again = () => { gap = lookers().length > 1 ? spread() : 0; vx = vy = 0 }
+  const swim = (id, at) => { clearTimeout(holding); swimmer = id; at.from = {x: at.x, y: at.y}; fly(at, at.from); used("swim") }
   const end = e => {
-    if (!down.delete(e.pointerId)) return
-    clearTimeout(holding); if (flies) { flies = false; fly(null); return }
-    if (down.size) { gap = down.size > 1 ? spread() : 0; return }
+    if (!down.has(e.pointerId)) return
+    const wasSwimmer = swimmer === e.pointerId; down.delete(e.pointerId); clearTimeout(holding)
+    if (wasSwimmer) { swimmer = null; fly(null); again(); return }
+    if (lookers().length) { again(); return }
     const rested = e.timeStamp - last > 80; hand()?.release(rested ? 0 : vx, rested ? 0 : vy)
     if (e.type === "pointerup" && moved < 10 && e.timeStamp - began < 400) tap(e)
   }
   page.addEventListener("pointerdown", e => {
-    if (e.button || !over(e)) return
-    if (!down.size) { moved = vx = vy = 0; began = last = e.timeStamp }
-    down.set(e.pointerId, {x: e.clientX, y: e.clientY}); gap = down.size > 1 ? spread() : 0
-    if (down.size > 1) moved = 99
-    // A finger that stays where it is takes hold of the lead: it swims to wherever the finger is, until it lets go.
-    clearTimeout(holding); const at = down.get(e.pointerId); if (fly && down.size === 1) holding = setTimeout(() => { if (moved < 6 && down.size === 1) { flies = true; fly(at) } }, 260)
+    const ring = fly && swimmer === null && pad(e); if (e.button || !ring && !over(e)) return
+    if (ring) e.preventDefault?.()
+    const at = {x: e.clientX, y: e.clientY}; down.set(e.pointerId, at)
+    if (ring) { swim(e.pointerId, at); return }
+    const n = lookers().length; if (n === 1) { moved = swimmer === null ? 0 : 99; vx = vy = 0; began = last = e.timeStamp } else moved = 99
+    gap = n > 1 ? spread() : 0
+    clearTimeout(holding); if (fly && n === 1 && swimmer === null) holding = setTimeout(() => { if (moved < (e.pointerType === "touch" ? 10 : 6) && lookers().length === 1 && down.has(e.pointerId)) swim(e.pointerId, at) }, 260)
   })
   page.addEventListener("pointermove", e => {
     const at = down.get(e.pointerId); if (!at) return
-    const dx = e.clientX - at.x, dy = e.clientY - at.y, before = moved; at.x = e.clientX; at.y = e.clientY; moved += Math.hypot(dx, dy)
-    if (flies) { fly(at); return }
-    if (moved < 6) return
+    const dx = e.clientX - at.x, dy = e.clientY - at.y, before = moved; at.x = e.clientX; at.y = e.clientY
+    if (swimmer === e.pointerId) { fly(at, at.from); return }
+    moved += Math.hypot(dx, dy); if (moved < 6) return
     const h = hand(); if (!h) return
     if (!h.held) h.hold()
-    if (before < 6) used()
-    const share = per() / down.size, turn = -dx * share, tilt = dy * share, dt = Math.max(4, e.timeStamp - last) / 1000; last = e.timeStamp
+    if (before < 6) used("look")
+    const n = lookers().length, share = per() / n, turn = -dx * share, tilt = dy * share, dt = Math.max(4, e.timeStamp - last) / 1000; last = e.timeStamp
     h.move(turn, tilt); vx += (turn / dt - vx) * .4; vy += (tilt / dt - vy) * .4
-    if (down.size > 1) { const now = spread(); if (gap > 20 && now > 20) h.zoom(gap / now); gap = now; vx = vy = 0 }
+    if (n > 1) { const now = spread(); if (gap > 20 && now > 20) h.zoom(gap / now); gap = now; vx = vy = 0 }
   })
   page.addEventListener("pointerup", end); page.addEventListener("pointercancel", end)
   page.addEventListener("wheel", e => {
     if (!over(e) || !hand()) return
     e.preventDefault(); const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? page.innerHeight : 1)
-    hand().zoom(Math.exp(Math.max(-120, Math.min(120, px)) * (e.ctrlKey ? .01 : .0016))); used()
+    hand().zoom(Math.exp(Math.max(-120, Math.min(120, px)) * (e.ctrlKey ? .01 : .0016))); used("zoom")
   }, {passive: false})
+  // W swims, A and D and Q and E steer, Shift hurries. The arrow keys only turn. R goes back to the ride.
+  const WAYS = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1], KeyA: [-1, 0], KeyD: [1, 0], KeyE: [0, 1], KeyQ: [0, -1]}
+  const press = () => { const h = hand(); if (!h || swimmer !== null) return
+    let x = 0, y = 0; for (const k of keys) if (WAYS[k]) { x += WAYS[k][0]; y += WAYS[k][1] }
+    if (keys.has("KeyW")) h.swim({x, y}, keys.has("ShiftLeft") || keys.has("ShiftRight")); else { if (h.swims) h.swim(null); h.steer(x, y) } }
   page.addEventListener("keydown", e => {
-    const way = {ArrowLeft: [-.16, 0], ArrowRight: [.16, 0], ArrowUp: [0, .12], ArrowDown: [0, -.12]}[e.code]
-    if (!way || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.target !== page.document.body || !hand()) return
-    e.preventDefault(); hand().move(...way); used()
+    const known = WAYS[e.code] || e.code === "KeyW" || e.code === "KeyR" || /^Shift/.test(e.code)
+    if (!known || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.target !== page.document.body || !hand()) return
+    if (e.code === "KeyR") { hand().home(); used("home"); return }
+    if (!/^Shift/.test(e.code)) { e.preventDefault(); used(e.code === "KeyW" ? "swim" : "look") }
+    keys.add(e.code); press()
   })
+  page.addEventListener("keyup", e => { if (keys.delete(e.code)) press() })
+  // A finger or key that is let go while nobody looks is never told.
+  const drop = () => { const was = keys.size; keys.clear(); if (was) press(); clearTimeout(holding); if (swimmer !== null) fly(null); swimmer = null; down.clear(); hand()?.release() }
+  page.addEventListener("blur", drop); page.document.addEventListener?.("visibilitychange", drop)
 }
 
 export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, host = {}, fallback = () => {}) {
@@ -201,23 +217,49 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
   }
   function stop() { // the usual world takes over
     if (lost) return
-    lost = true; arriving = false; building = false; hint?.remove(); ways.innerHTML = oldWays; delete window.__sea; doors?.dispose(); doors = null; cancelAnimationFrame(frameId); canvas?.replaceWith(old); world?.dispose(); world = null; fallback()
+    lost = true; arriving = false; building = false; hint?.remove(); ring?.remove(); back.remove(); ways.innerHTML = oldWays; delete window.__sea; doors?.dispose(); doors = null; cancelAnimationFrame(frameId); canvas?.replaceWith(old); world?.dispose(); world = null; fallback()
   }
 
   const clock = createWorldClock()
   const lens = $("lensBtn"); lens.disabled = true; lens.title = "The new sea has one lens"
   // The old world's ways of moving do not hold here, so the help and the hint say what does.
   const touch = matchMedia("(pointer: coarse)").matches, ways = $("gestures"), oldWays = ways.innerHTML; let hint = null
-  ways.innerHTML = "<summary>Looking around</summary><p>Drag to look around. Pinch or scroll to come closer or move away. The arrow keys turn the view too.</p><p>Let go and the view glides back to its own path.</p><p>When the player is hidden, tap once to bring it back.</p>" + (report.quiet ? "" : "<p>To make it run better, this page notes how fast pictures appear on this device. No names and no songs. <button type=\"button\" class=\"text-link\" id=\"seaQuiet\">Stop this</button></p>")
+  ways.innerHTML = "<summary>Moving around</summary><p>Drag to look around. The view stays where you leave it, and it turns right over the top. Pinch or scroll to come closer or move away.</p>" + (games ? "<p>Hold to swim to your finger.</p>" : "<p>Hold to swim the way you are looking, and slide to steer. On a phone the round button does the same, and another finger can look around meanwhile.</p>") + "<p>With keys: " + (games ? "" : "W swims, A and D steer, E and Q rise and dive, Shift hurries. ") + "The arrows turn the view and R goes back to the ride.</p><p>Tap twice for the guided ride. When the player is hidden, tap once to bring it back.</p>" + (report.quiet ? "" : "<p>To make it run better, this page notes how fast pictures appear on this device. No names and no songs. <button type=\"button\" class=\"text-link\" id=\"seaQuiet\">Stop this</button></p>")
   if ($("seaQuiet")) $("seaQuiet").onclick = event => { report.stop(); event.target.replaceWith("Stopped.") }
-  listenToHands(window, {over: e => !lost && !host.playing?.() && e.target === canvas, hand: () => building || lost ? null : world?.hand ?? null,
-    tap: e => { if (doors?.tap(e)) return; if (document.body.classList.contains("immersive")) setImmersive(false) },
-    fly: games && (at => { const steer = games.steerTo(at, canvas.getBoundingClientRect()); if (world) world.frame.steer = steer; hint?.firstChild.remove(); hint = null }),
-    used: () => { hint?.firstChild.remove(); hint = null; try { store?.setItem("jj-sea-hand", "1") } catch { /* told again next time */ } }})
+  // The jellyfish in the listener's hand: a ring to put a thumb on, and the way back to the ride while the ride waits.
+  const REACH = 70, ring = games || !touch ? null : document.createElement("div"), back = document.createElement("button"), knob = document.createElement("div")
+  const glass = "position:fixed;z-index:2;color:var(--foam);background:rgba(8,16,30,.42);border:1px solid rgba(214,234,240,.45);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;transition:opacity .4s;opacity:0;pointer-events:none;"
+  back.type = "button"; back.textContent = "Back to the ride"; back.style.cssText = glass + "left:50%;transform:translateX(-50%);height:44px;padding:0 18px;border-radius:22px;font:600 14px var(--font)"
+  back.onclick = () => world?.hand?.home(); document.body.appendChild(back)
+  if (ring) {
+    ring.setAttribute("aria-hidden", "true"); ring.style.cssText = glass + "left:calc(18px + env(safe-area-inset-left));width:84px;height:84px;border-radius:50%;display:grid;place-items:center;font:600 14px var(--font)"
+    knob.textContent = "Swim"; knob.style.cssText = "width:58px;height:58px;border-radius:50%;background:rgba(214,234,240,.2);display:grid;place-items:center;pointer-events:none"; ring.append(knob); document.body.appendChild(ring)
+  }
+  const show = (thing, on) => { if (!thing || thing.on === on) return; thing.on = on; thing.style.opacity = on ? "1" : "0"; thing.style.pointerEvents = on ? "auto" : "none"; if (thing === back) back.tabIndex = on ? 0 : -1 }
+  let laid = 0
+  const controls = now => { // the ring stands above the player and the way back under the top bar, wherever those end
+    if (now - laid < 250) return; laid = now
+    const joined = $("tune")?.style.display === "none", covered = !!document.querySelector("dialog[open]") || !$("console").hidden || !$("sheet").hidden || ["drive", "atDoor"].some(name => document.body.classList.contains(name)), hidden = document.body.classList.contains("immersive"), box = name => hidden ? null : document.querySelector(name)?.getBoundingClientRect(), player = box(".player"), bar = box(".brandbar")
+    show(ring, joined && !covered && !doors?.inside); show(back, joined && !covered && !!world?.hand?.taken && !doors?.inside)
+    back.style.top = Math.max(14, Math.min(innerHeight * .3, (bar?.height ? bar.bottom : 0) + 10)) + "px"
+    if (ring) ring.style.bottom = Math.max(26, Math.min(innerHeight * .6, player?.height ? innerHeight - player.top + 18 : 26)) + "px"
+  }
+  let tapped = -1e9
+  listenToHands(window, {over: e => !lost && !host.playing?.() && e.target === canvas, pad: e => !!ring?.on && !lost && ring.contains(e.target), hand: () => building || lost ? null : world?.hand ?? null,
+    tap: e => {
+      const twice = e.timeStamp - tapped < 350; tapped = twice ? -1e9 : e.timeStamp
+      if (doors?.tap(e)) return
+      if (twice && world?.hand?.taken) { world.hand.home(); return }
+      if (document.body.classList.contains("immersive")) setImmersive(false)
+    },
+    fly: games ? at => { const steer = games.steerTo(at, canvas.getBoundingClientRect()); if (world) world.frame.steer = steer }
+      : (at, from) => { if (reduced.matches) return // less motion: the lead keeps its own slow way
+        const x = at ? (at.x - from.x) / REACH : 0, y = at ? (from.y - at.y) / REACH : 0, l = Math.max(1, Math.hypot(x, y)); world?.hand?.swim(at && {x: x / l, y: y / l}); knob.style.transform = at ? `translate(${x / l * 22}px,${-y / l * 22}px)` : "" },
+    used: what => { hint?.firstChild.remove(); hint = null; if (what === "home") return; try { store?.setItem("jj-sea-hand2", "1") } catch { /* told again next time */ } }})
   // What the hand can do, until it has done it once. And that the page notes its pace, once, in the open and before the first number leaves.
   const kept = key => { try { return !!store?.getItem(key) } catch { return false } }
   const tell = () => {
-    const lines = [!kept("jj-sea-hand") && [touch ? games ? "Hold to swim. Drag to look around." : "Drag to look around. Pinch to come closer." : games ? "Hold the mouse button to swim. Drag to look around." : "Drag to look around. Scroll to come closer.", ""],
+    const lines = [!kept("jj-sea-hand2") && [touch ? games ? "Hold to swim. Drag to look around." : "Drag to look around. Hold to swim, and slide to steer." : games ? "Hold the mouse button to swim. Drag to look around." : "Drag to look around. Hold the mouse button to swim, or press W.", ""],
       !kept("jj-sea-told") && !report.quiet && ["This page notes how fast pictures appear here, without names. You can stop that in the settings.", "font-size:13px;font-weight:450;max-width:19em;margin:.6em auto 0"]]
     if (!lines[1]) report.open()
     if (!lines.some(Boolean)) return
@@ -241,7 +283,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     const gl = world.renderer.getContext()
     if (fence && (gl.getSyncParameter(fence, 37140) === 37145 || performance.now() - drawn > 2000)) { gl.deleteSync(fence); fence = null; card = performance.now() - drawn }
     const {steps, elapsed} = clock.advance(now)
-    follow()
+    follow(); controls(now)
     since0 += elapsed; owed ||= steps > 0
     if (steps) {
       const playing = !audio.paused && !!rows, a = place()
@@ -270,7 +312,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
   addEventListener("jam:world-wake", wake)
   await new Promise(done => setTimeout(done, 60)) // let the notice show
   try { await new Promise((ok, no) => { opened = ok; build().catch(error => world ? stop() : no(error)) }) }
-  catch (error) { lost = true; ways.innerHTML = oldWays; lens.disabled = false; lens.title = "Switch the render style"; light?.remove(); throw error }
+  catch (error) { lost = true; ring?.remove(); back.remove(); ways.innerHTML = oldWays; lens.disabled = false; lens.title = "Switch the render style"; light?.remove(); throw error }
   finally { clearTimeout(soon); notice.style.opacity = "0"; setTimeout(() => notice.remove(), 900) }
   if (light) { light.style.opacity = "0"; setTimeout(() => light.remove(), 1500) }
   if (games) doors = games.createDoors({reduced, wake, setImmersive, visible: () => $("tune")?.style.display === "none"})

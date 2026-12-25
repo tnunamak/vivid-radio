@@ -78,24 +78,63 @@ test("a flight round the giant or the stair is planned after they have taken the
 })
 
 const alone = name => import("data:text/javascript," + encodeURIComponent(files[name].replace(/^import .*$/m, "const THREE = null, openSea = null, SILENCE = null")))
-test("a hand on the view turns it, and once it lets go the view comes home exactly", async () => {
-  const {createHand} = await alone("hand.js"), hand = createHand(), run = seconds => { for (let i = 0; i < seconds * 60; i++) hand.step(1 / 60) }
-  run(5); assert.ok(hand.still, "nobody touched it"); hand.hold(); hand.move(1, .4); run(.5)
-  assert.ok(Math.abs(hand.now.turn - 1) < .01 && Math.abs(hand.now.tilt - .4) < .01, "it goes where the finger went"); run(20); assert.ok(Math.abs(hand.now.turn - 1) < .01, "and stays while the finger rests")
-  hand.zoom(100); run(1); assert.ok(Math.exp(hand.now.zoom) < 2.3); hand.release(); run(2); assert.ok(hand.now.turn > .9, "it waits a moment")
-  let last = hand.now.turn, most = 0; for (let i = 0; i < 40 * 60; i++) { hand.step(1 / 60); most = Math.max(most, Math.abs(hand.now.turn - last) * 60); last = hand.now.turn }
-  assert.ok(hand.still, "home, to the last digit"); assert.ok(most < .5, "home without haste: " + most)
-  hand.hold(); hand.move(6.2, 0); run(1); hand.release(); run(3.6); assert.ok(Math.abs(hand.now.turn) < .1, "after a whole turn it goes on, not all the way back")
+// The real director and the real hand, among a few round worlds, without a picture.
+async function flight({solid = []} = {}) {
+  const THREE = await import("three"), load = name => import("data:text/javascript," + encodeURIComponent(files[name].replace(/^import .*$/m, `import * as THREE from "${import.meta.resolve("three")}"`)))
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, .05, 220), u = {}; for (const k of ["uWave"]) u[k] = {value: new THREE.Vector4()}; u.uWaveFade = {value: 0}
+  const water = {uniforms: u, cues: [], clear: (x, y, z) => solid.reduce((n, w) => Math.min(n, Math.hypot(x - w.x, y - w.y, z - w.z) - w.radius), 60), places: (x, y, z, r, out) => { out.length = 0; out.push(...solid); return out.length }}
+  let n = 9; const random = () => (n = (n * 16807) % 2147483647) / 2147483647, frame = {t: 0, dt: 1 / 60, n: 0, life: .5, dial: .5, camera, lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
+  const music = {kick: .3, low: .4, air: .3, pres: .3, beat: false, hitKick: 0, hitSnare: 0, hitSwell: 0, build: 0, after: 0, level: .7, intimacy: .3, harmonic: .5, spark: 0, airy: .4, gather: 0, release: 0, hush: 0}
+  const director = (await load("director.js")).create({THREE, water, camera, random, seed: 5}), part = (await load("hand.js")).create({camera, water}), way = new THREE.Vector3()
+  return {THREE, camera, frame, water, hand: part.hand, heading() { camera.getWorldDirection(way); return way.clone() }, run(seconds, each) { for (let i = 0; i < seconds * 60; i++) { frame.n++; frame.t = frame.n / 60; frame.music = {...music, beat: frame.n % 30 === 0}; director.step(frame); part.step(frame); each?.() } }}
+}
+const WORLDS = [{id: 1, kind: "world", x: 30, y: 2, z: -40, radius: 9, focus: .6}, {id: 2, kind: "world", x: -45, y: 6, z: -20, radius: 12, focus: .6}, {id: 3, kind: "world", x: 10, y: -4, z: 60, radius: 7, focus: .6}]
+test("the view belongs to whoever touched it: nothing else turns it or brings it nearer, and it stays when the finger leaves", async () => {
+  const f = await flight({solid: WORLDS}); f.run(6); const before = f.heading(); let own = 0; f.run(6, () => { own = Math.max(own, f.heading().angleTo(before)) }); assert.ok(own > .1, "the director does turn the untouched view, so this test can see it: " + own)
+  f.hand.hold(); f.hand.move(.8, .1); f.run(3); const mine = f.heading(), far = f.camera.position.distanceTo(f.frame.lead.position); let off = 0, nearer = 0
+  const watch = () => { off = Math.max(off, f.heading().angleTo(mine)); nearer = Math.max(nearer, Math.abs(f.camera.position.distanceTo(f.frame.lead.position) / far - 1)) }
+  f.run(8, watch); f.hand.release(); f.run(30, watch); assert.ok(off < .002, `it turned ${off} radians by itself`); assert.ok(nearer < .35, `it came nearer or went away by ${nearer}`)
+})
+test("the view goes over the top and round again, and left stays left upside down", async () => {
+  const f = await flight(); f.run(2); f.hand.hold(); f.run(.1); let lowest = 9, most = 0, last = f.camera.position.clone(); const up = new f.THREE.Vector3()
+  for (let i = 0; i < 130; i++) { f.hand.move(0, .05); f.run(1 / 60, () => { up.set(0, 1, 0).applyQuaternion(f.camera.quaternion); lowest = Math.min(lowest, up.y); most = Math.max(most, last.distanceTo(f.camera.position)); last = f.camera.position.clone() }) }
+  assert.ok(lowest < -.98, "head over heels"); assert.ok(most < 1.5, "without a jump at the pole: " + most)
+  const {createHand} = await alone("hand.js"), h = createHand(); h.hold(); h.from(0, 0); h.move(.2, 0); assert.ok(h.look.yaw > 0); h.move(0, Math.PI); const at = h.look.yaw; h.move(.2, 0); assert.ok(h.look.yaw < at)
+})
+test("whoever holds swims where they look, steers with the finger, and rests where they let go", async () => {
+  const f = await flight(); f.run(8); f.hand.hold(); f.hand.move(2.4, -.3); f.hand.release(); f.run(1.5); f.hand.swim({x: 0, y: 0}); f.run(1.5); const from = f.frame.lead.position.clone(), look = f.heading(); f.run(3); const way = f.frame.lead.position.clone().sub(from)
+  assert.ok(way.length() > 15, `${way.length()} m in three seconds`); assert.ok(way.normalize().angleTo(look) < .3, "that way: " + way.angleTo(look))
+  f.hand.swim({x: 1, y: 0}); f.run(1); assert.ok(f.heading().cross(look).y > .5, "to the right"); const screen = f.frame.lead.position.clone().project(f.camera); assert.ok(Math.abs(screen.x) < .6 && Math.abs(screen.y) < .8, "the lead stays in the picture")
+  f.frame.steer = {x: 0, y: 0, zoom: .04}; f.run(.1); assert.ok(f.hand.taken, "swimming is not taken from the hand"); f.frame.steer = null
+  f.hand.swim(null); f.run(3); const rest = f.frame.lead.position.clone(); f.run(5); assert.ok(f.frame.lead.position.distanceTo(rest) < 5, "it rests: " + f.frame.lead.position.distanceTo(rest))
+})
+test("the ride is taken up when it is asked for or after a long rest, from where the listener is and without a jump", async () => {
+  const {LONG, HOME} = await alone("hand.js")
+  for (const asked of [true, false]) { const f = await flight({solid: WORLDS}); f.run(4); f.hand.swim({x: .3, y: 0}); f.run(6); f.hand.swim(null); if (asked) { f.run(2); f.hand.home() } else { f.run(LONG - 2); assert.ok(f.hand.taken, "not before its time") } const at = f.frame.lead.position.clone(); let last = f.camera.position.clone(), most = 0, spin = 0, was = f.camera.quaternion.clone()
+    f.run(HOME + 4, () => { most = Math.max(most, last.distanceTo(f.camera.position)); spin = Math.max(spin, was.angleTo(f.camera.quaternion)); last = f.camera.position.clone(); was = f.camera.quaternion.clone() })
+    assert.ok(!f.hand.taken, "the ride goes on"); assert.ok(most < .8, `${most} m in one picture`); assert.ok(spin < .06, `${spin} radians in one picture`); assert.ok(f.frame.lead.position.distanceTo(at) < 60) }
+})
+test("the ride is seen from further back than the director films it", async () => {
+  const {WIDE} = await alone("hand.js"), away = async near => { const f = await flight(); if (near) f.hand.zoom(Math.exp(-WIDE)); f.run(10); assert.ok(!f.hand.taken, "coming nearer is not taking the lens"); return f.camera.position.distanceTo(f.frame.lead.position) }
+  assert.ok(await away(false) > 1.3 * await away(true))
 })
 test("one finger turns, two fingers zoom, a tap is not a drag, and buttons keep their touches", async () => {
   const {listenToHands} = await alone("live.js"), on = {}, said = [], page = {innerWidth: 400, innerHeight: 800, document: {body: {}}, addEventListener: (type, f) => { on[type] = f }}
-  const hand = {held: false, hold() { this.held = true }, move: (a, b) => said.push(["move", a, b]), zoom: x => said.push(["zoom", x]), release(a) { this.held = false; said.push(["release", a]) }}
+  const hand = {held: false, swims: false, home: () => said.push(["home"]), steer: (x, y) => said.push(["steer", x, y]), swim(at) { this.swims = !!at; said.push(["swim", at]) }, hold() { this.held = true }, move: (a, b) => said.push(["move", a, b]), zoom: x => said.push(["zoom", x]), release(a) { this.held = false; said.push(["release", a]) }}
   let taps = 0, used = 0; listenToHands(page, {over: e => e.target === "sea", hand: () => hand, tap: () => taps++, used: () => used++})
   const at = (type, id, x, y, t, target = "sea") => on[type]({type, pointerId: id, clientX: x, clientY: y, timeStamp: t, target, button: 0})
   at("pointerdown", 1, 100, 100, 0); at("pointerup", 1, 102, 100, 90); assert.equal(taps, 1); assert.ok(!said.some(x => x[0] === "move"))
   at("pointerdown", 1, 100, 100, 1000, "button"); at("pointermove", 1, 200, 100, 1020); assert.ok(!said.some(x => x[0] === "move"), "that finger belongs to the button")
   at("pointerdown", 1, 100, 100, 2000); at("pointermove", 1, 150, 100, 2016); at("pointermove", 1, 200, 100, 2032); assert.ok(said.at(-1)[1] < 0 && used === 1, "the world follows the finger"); at("pointerup", 1, 200, 100, 2040); assert.equal(taps, 1); assert.ok(said.at(-1)[1] < 0, "a flick glides on")
   at("pointerdown", 1, 100, 100, 3000); at("pointerdown", 2, 200, 100, 3001); at("pointermove", 2, 300, 100, 3016); assert.ok(said.find(x => x[0] === "zoom")[1] < 1, "fingers apart: nearer"); at("pointerup", 1, 100, 100, 3100); at("pointercancel", 2, 300, 100, 3110); assert.equal(taps, 1); assert.ok(!hand.held)
+  const key = (type, code) => on[type]({type, code, target: page.document.body, preventDefault() {}}); key("keydown", "KeyW"); key("keydown", "KeyD"); assert.deepEqual(said.at(-1), ["swim", {x: 1, y: 0}]); key("keyup", "KeyW"); assert.deepEqual(said.slice(-2), [["swim", null], ["steer", 1, 0]]); key("keydown", "KeyW"); on.blur(); assert.deepEqual(said.filter(x => x[0] !== "release").slice(-2), [["swim", null], ["steer", 0, 0]], "a key let go elsewhere does not swim on")
+})
+test("a thumb on the ring swims while another finger looks round", async () => {
+  const {listenToHands} = await alone("live.js"), on = {}, flown = [], turned = [], page = {innerWidth: 400, innerHeight: 800, document: {body: {}}, addEventListener: (type, f) => { on[type] = f }}, hand = {held: false, hold() { this.held = true }, move: a => turned.push(a), zoom: () => assert.fail("two fingers with two jobs are not a pinch"), release() { this.held = false }}
+  listenToHands(page, {over: e => e.target === "sea", pad: e => e.target === "ring", hand: () => hand, fly: (at, from) => flown.push(at && [at.x - from.x, at.y - from.y])}); const at = (type, id, x, y, t, target) => on[type]({type, pointerId: id, clientX: x, clientY: y, timeStamp: t, target, button: 0, pointerType: "touch"})
+  at("pointerdown", 1, 60, 600, 0, "ring"); assert.deepEqual(flown.at(-1), [0, 0]); at("pointermove", 1, 90, 580, 20); assert.deepEqual(flown.at(-1), [30, -20])
+  at("pointerdown", 2, 300, 300, 30, "sea"); at("pointermove", 2, 340, 300, 50); assert.equal(turned.length, 1); assert.ok(turned[0] < 0); at("pointerup", 2, 340, 300, 60); assert.ok(flown.at(-1), "still swimming"); at("pointerup", 1, 90, 580, 70); assert.equal(flown.at(-1), null)
+  at("pointerdown", 3, 200, 300, 1000, "sea"); await new Promise(done => setTimeout(done, 300)); assert.deepEqual(flown.at(-1), [0, 0], "a finger that stays swims too"); at("pointercancel", 3, 200, 300, 1400); assert.equal(flown.at(-1), null)
 })
 test("the station takes what the sea notes about its pace, and after one tap there is nothing to take", async () => {
   const {createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js")

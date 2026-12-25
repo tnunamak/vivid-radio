@@ -1,60 +1,83 @@
-// The listener's hand on the lens. The director flies on as if nobody touched it (it keeps its own copy of the camera), and this
-// part swings the finished view round the lead, nearer or further. The lead therefore stays where the director put it in the picture.
-// Let go and the view glides back. With no hand on it nothing here changes a single number.
+// The listener's hand. Untouched, the director films. The first touch takes the lens from it, whole: from then on nothing but the hand turns
+// the view, not the director and not the music. The lead swims on and the lens goes along, looking the way the listener left it.
+// Hold, and the lead swims where the lens looks while the finger steers. Let go, and it rests there. The ride goes on when it is asked for, or
+// after a long time without a touch. The view turns all the way round, over the top and under the bottom too.
 import * as THREE from "/vendor/three-160.module.js"
 
-const REST = 3.5, STEEP = 1.15, NEAR = .5, FAR = 2.2, BARE = 1.2, CLOSE = 3 // seconds, radians, times the distance twice, metres from solids and from the lead
-const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = x => (x = clamp(x, 0, 1)) * x * (3 - 2 * x)
+export const WIDE = Math.log(1.45), LONG = 90, HOME = 3.5 // how much further back than the director films, seconds without a touch before the ride goes on, and seconds it takes to get there
+const NEAR = 2.4, FAR = 42, BARE = 1.2, TURN = 2, TIP = 1.5 // metres from the lead, metres from solids, radians a second for whoever steers
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = x => (x = clamp(x, 0, 1)) * x * (3 - 2 * x), bend = v => v * (.3 + .7 * Math.abs(v))
 
-/** What the hand asks for: turn and tilt in radians, zoom as the log of how much further away. Knows no camera, so it can be tested alone. */
+/** What the hand asks for: which way to look (radians, held in the world and not against the director), how near, whether to swim. Knows no camera, so it can be tested alone. */
 export function createHand() {
-  const now = {turn: 0, tilt: 0, zoom: 0}, speed = {turn: 0, tilt: 0, zoom: 0}, want = {turn: 0, tilt: 0, zoom: 0}
-  let held = false, idle = REST
+  const look = {yaw: 0, pitch: 0}, coast = {yaw: 0, pitch: 0}, stick = {x: 0, y: 0}; let held = false, taken = false, fresh = false, swims = false, swum = false, quick = false, thrust = 0, idle = 0, want = WIDE, wide = WIDE
+  const over = () => Math.cos(look.pitch) < 0 ? -1 : 1 // upside down, left is still left on the screen
+  const take = () => { idle = 0; if (!taken) { taken = fresh = true; swum = false; look.yaw = look.pitch = coast.yaw = coast.pitch = 0 } }
   return {
-    now, get held() { return held }, get busy() { return held || idle < REST },
-    get still() { return !held && Object.values(now).every(x => x === 0) },
-    hold() { held = true; idle = 0; for (const k in want) want[k] = now[k] },
-    move(turn, tilt) { idle = 0; want.turn += turn; want.tilt = clamp(want.tilt + tilt, -2 * STEEP, 2 * STEEP) },
-    zoom(times) { if (!(times > 0)) return; idle = 0; want.zoom = clamp(want.zoom + Math.log(times), Math.log(NEAR), Math.log(FAR)) },
-    /** @param {number} turn @param {number} tilt how fast the hand was going, in radians a second: a flick glides on a little */
-    release(turn = 0, tilt = 0) { if (!held) return; held = false; idle = 0; want.turn += clamp(turn, -5, 5) * .22; want.tilt += clamp(tilt, -4, 4) * .18 },
-    home() { held = false; idle = REST },
+    look, get held() { return held }, get taken() { return taken }, get swims() { return swims }, get swum() { return swum }, get thrust() { return thrust }, get wide() { return wide },
+    /** Once after each taking: the view the lens had then. What the finger did meanwhile is added to it. */
+    from(yaw, pitch) { if (!fresh) return false; fresh = false; look.yaw += yaw; look.pitch += pitch; return true },
+    hold() { held = true; take(); coast.yaw = coast.pitch = 0 },
+    /** The view goes where the finger goes, at once: whatever is smoothed here is felt as a pull. */
+    move(turn, tilt) { take(); look.yaw += turn * over(); look.pitch -= tilt },
+    zoom(times) { if (!(times > 0 && times < 1e6)) return; idle = 0; want = clamp(want + Math.log(times), -2, 2.4) },
+    /** @param {number} turn @param {number} tilt how fast the finger was going, in radians a second: a flick glides on a little */
+    release(turn = 0, tilt = 0) { if (!held) return; held = false; idle = 0; coast.yaw = clamp(turn, -5, 5) * over(); coast.pitch = -clamp(tilt, -4, 4) },
+    /** Swim where the lens looks. x to the right and y up steer it, -1..1. Null: the lead rests where it is. */
+    swim(at, fast = false) { if (!at) { if (swims) idle = 0; swims = false; stick.x = stick.y = 0; return } take(); coast.yaw = coast.pitch = 0; swims = swum = true; quick = fast; stick.x = clamp(at.x, -1, 1); stick.y = clamp(at.y, -1, 1) },
+    /** Turn without swimming, for as long as a key is down. */
+    steer(x, y) { if (x || y) take(); stick.x = x; stick.y = y },
+    home() { held = taken = fresh = swims = swum = false; stick.x = stick.y = 0 },
     step(dt) {
-      if (!held) idle += dt
-      const back = !held && idle >= REST
-      if (back && Math.abs(now.turn) > Math.PI) { const n = Math.round(now.turn / (2 * Math.PI)) * 2 * Math.PI; now.turn -= n; want.turn -= n } // the short way home
-      const w = held ? 26 : back ? .85 : 7
-      for (const k in now) {
-        const goal = back ? 0 : want[k]
-        speed[k] += ((goal - now[k]) * w * w - 2 * w * speed[k]) * dt / (1 + 2 * w * dt); now[k] += speed[k] * dt
-        if (back && Math.abs(now[k]) < 2e-4 && Math.abs(speed[k]) < 2e-4) now[k] = speed[k] = 0
-      }
-      if (back) Object.assign(want, now)
+      wide += (want - wide) * (1 - Math.exp(-dt * 12)); thrust += ((swims ? quick ? 1.7 : 1 : 0) - thrust) * (1 - Math.exp(-dt * 3))
+      if (!taken) return
+      idle = held || swims || stick.x || stick.y ? 0 : idle + dt; if (idle > LONG) { this.home(); return }
+      look.yaw -= bend(stick.x) * TURN * dt * over(); look.pitch += bend(stick.y) * TIP * dt
+      if (!held) { look.yaw += coast.yaw * dt; look.pitch += coast.pitch * dt; const ebb = Math.exp(-dt * 4); coast.yaw *= ebb; coast.pitch *= ebb }
     },
   }
 }
 
 export function create({camera, water}) {
-  const hand = createHand(), V = () => new THREE.Vector3(), arm = V(), side = V(), dir = V(), UP = new THREE.Vector3(0, 1, 0), swing = new THREE.Quaternion(), tip = new THREE.Quaternion()
-  let reach = -1 // metres free of solids along the arm, softened
+  const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), hand = createHand(), angles = new THREE.Euler(0, 0, 0, "YXZ")
+  // own = the listener's lens. rel = where the lead stands in its picture, as a direction. at = what it holds on to: the lead, without its strokes
+  const own = {p: V(), q: Q(), rel: V(), at: V(), v: V(), far: 6, zoom: 0, roll: 0}, shown = {p: V(), q: Q()}, dir = V(), to = V(), turn = Q(), none = Q(), pilot = {taken: false, swims: false, swum: false, thrust: 0, q: own.q}
+  let k = 0, started = false, room = 1 // k: 0 the director's lens, 1 the listener's
+  // From the lead outwards: the lens stops in front of whatever stands there, soon when it nears and slowly when it opens again.
+  const free = (P, d, far) => { for (let r = Math.min(2, far); r < far; r += .5) if ((water.clear?.(P.x + d.x * r, P.y + d.y * r, P.z + d.z * r) ?? 99) < BARE) return Math.max(NEAR, r - .5); return far }
+  const softly = () => { let reach = -1; return {from(x) { reach = x }, at(P, d, far, dt) { const now = free(P, d, far); if (reach < 0) reach = now; reach += (now - reach) * (1 - Math.exp(-dt * (now < reach ? 6 : 1.2))); return Math.min(far, reach) }} }, his = softly(), hers = softly() // the director's line and the listener's
   return {
     hand,
     step(frame) {
-      hand.step(frame.dt)
-      const by = 1 - smooth(water.dive?.k ?? 0) // the plunge into the bell has one way in
-      if (hand.still || by <= 0) { reach = -1; return }
-      const P = frame.lead.position, {now} = hand, much = smooth((Math.abs(now.turn) + Math.abs(now.tilt) + Math.abs(now.zoom)) * by / .2)
-      arm.subVectors(camera.position, P); const d = arm.length(); if (d < .5) return
-      const high = Math.asin(clamp(arm.y / d, -1, 1)), tilt = clamp(high + now.tilt * by, Math.min(high, -STEEP), Math.max(high, STEEP)) - high
-      swing.setFromAxisAngle(UP, now.turn * by); side.crossVectors(arm, UP).normalize(); tip.setFromAxisAngle(side, tilt); swing.multiply(tip)
-      dir.copy(arm).applyQuaternion(swing).divideScalar(d)
-      const far = Math.max(d * Math.exp(now.zoom * by), Math.min(d, CLOSE))
-      // From the lead outwards: the lens stops in front of whatever stands there, at once when it nears and slowly when it opens again.
-      let free = far; for (let r = Math.min(2, far); r < far; r += .5) if ((water.clear?.(P.x + dir.x * r, P.y + dir.y * r, P.z + dir.z * r) ?? 99) < BARE) { free = Math.max(Math.min(d, CLOSE), r - .5); break }
-      if (reach < 0) reach = Math.max(d, free)
-      reach += (free - reach) * Math.min(1, frame.dt * (free < reach ? 9 : 1.6))
-      const l = far + (Math.min(far, reach) - far) * much
-      camera.position.copy(P).addScaledVector(dir, l); camera.quaternion.premultiply(swing); camera.updateMatrixWorld()
+      const {dt} = frame, P = frame.lead.position; if (frame.steer && hand.taken && !hand.swims) hand.home() // whoever holds the lead in the game of lights steers by its own lens, straight ahead
+      hand.step(dt); frame.pilot = pilot
+      Object.assign(pilot, {taken: hand.taken, swims: hand.swims, swum: hand.swum, thrust: hand.thrust}); water.looks = hand.taken
+      const plunge = smooth(water.dive?.k ?? 0) // the plunge into the bell has one way in
+      // The ride, seen from further back. In a doorway the lens keeps to the director's line, or it would come through beside the opening.
+      room += ((water.portal?.lead || water.portal?.cam || water.door?.stage ? 0 : 1) - room) * (1 - Math.exp(-dt * 1.5))
+      dir.subVectors(camera.position, P); const d = dir.length(); if (d < .5) return
+      dir.divideScalar(d); const far = clamp(d * Math.exp(hand.wide * room * (1 - plunge)), Math.min(d, NEAR), Math.max(d, FAR)), ride = far > d ? Math.max(d, his.at(P, dir, far, dt)) : far
+      if (!hand.taken && k > 0) k = Math.max(0, k - dt / HOME)
+      if (!hand.taken && k === 0) camera.position.copy(P).addScaledVector(dir, ride)
+      if (hand.taken) {
+        const from = started ? shown : {p: camera.position, q: camera.quaternion}; angles.setFromQuaternion(from.q, "YXZ")
+        if (hand.from(angles.y, angles.x)) { own.roll = angles.z; own.at.copy(P); own.v.copy(frame.lead.velocity); own.rel.subVectors(P, from.p); own.far = Math.max(NEAR, own.rel.length()); own.rel.normalize().applyQuaternion(turn.copy(from.q).invert()); own.zoom = hand.wide; hers.from(own.far) }
+        k = 1
+      }
+      if (k > 0) {
+        const w = 5, v = frame.lead.velocity, own_ = own.at; to.subVectors(P, own_).multiplyScalar(w * w).addScaledVector(v, 2 * w).addScaledVector(own.v, -2 * w); own.v.addScaledVector(to, dt); own_.addScaledVector(own.v, dt)
+        own.roll *= Math.exp(-dt * 2)
+        if (hand.swum) { own.rel.lerp(to.set(0, -.17, -1).normalize(), 1 - Math.exp(-dt * 1.6)).normalize(); own.far += (9 - own.far) * (1 - Math.exp(-dt * .9)) } // whoever swims has the lead before them, a little low
+        own.q.setFromEuler(angles.set(hand.look.pitch, hand.look.yaw, own.roll, "YXZ")); to.copy(own.rel).applyQuaternion(own.q).negate()
+        own.p.copy(own_).addScaledVector(to, hers.at(own_, to, clamp(own.far * Math.exp(hand.wide - own.zoom), NEAR, FAR), dt))
+        const s = smooth(k) * (1 - plunge)
+        if (s >= 1) { camera.position.copy(own.p); camera.quaternion.copy(own.q) }
+        else { // home round the lead, never through it
+          const r = own.p.distanceTo(P); to.subVectors(own.p, P).divideScalar(Math.max(r, .01)); turn.setFromUnitVectors(dir, to); turn.slerp(none.identity(), 1 - s)
+          const l = Math.exp(Math.log(ride) * (1 - s) + Math.log(Math.max(r, .5)) * s); camera.position.copy(P).addScaledVector(dir.applyQuaternion(turn), l); camera.quaternion.slerp(own.q, s)
+        }
+      }
+      camera.updateMatrixWorld(); shown.p.copy(camera.position); shown.q.copy(camera.quaternion); started = true
     },
   }
 }

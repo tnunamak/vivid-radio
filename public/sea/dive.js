@@ -72,7 +72,7 @@ export function create(ctx) {
       if (!chosen && cues?.length) { chosen = []; const open = cues.filter(c => c.t > songAt + 14), top = Math.max(...open.map(c => c.size)), first = open.find(c => c.size > top - .06); for (const c of [first, ...open.sort((a, b) => b.size - a.size)]) if (c && chosen.length < 2 && (!chosen.length || c.size > .8) && chosen.every(x => Math.abs(x - c.t) > 60)) chosen.push(c.t); chosen.sort((a, b) => a - b) }
       while (chosen?.length && chosen[0] < t - .1) chosen.shift()
       dive.next = chosen?.[0] ?? null
-      const far = Math.log(SPECK * STAND / Math.max(1, camera.position.distanceTo(lead_.copy(lead.position)) - .6)), free = !((water.free ?? 0) > .02) // worlds that meet do not stop it: it falls from among them
+      const far = Math.log(SPECK * STAND / Math.max(1, camera.position.distanceTo(lead_.copy(lead.position)) - .6)), free = !((water.free ?? 0) > .02 || water.looks) // worlds that meet do not stop it: it falls from among them
       const great = TEST.at !== null ? t >= TEST.at && dive.count === 0 : water.cues?.length ? dive.next !== null && dive.next - t < 9 && dive.next - t <= fallTime(far, tempo) : release && (planned?.size ?? promised) > .78 && t - last > 55 && t > 12
       if (great && free) begin(frame)
     }
@@ -85,7 +85,7 @@ export function create(ctx) {
 
     // How fast we fall: it gathers like a drop, runs, and lets go gently at the end.
     // If the listener takes the camera before the skin is pierced, it lets go and the speck sinks back to a light.
-    if (Z < PIERCE && (water.free ?? 0) > .02) given = true
+    if (Z < PIERCE && ((water.free ?? 0) > .02 || water.looks)) given = true
     const past = Z > END + .9, goal = given ? -TOP : past ? 0 : pace(Z, dive.age) * tempo
     speed += (goal - speed) * Math.min(1, dt * (past ? 1.5 : 4.5)); Z += speed * dt
     if (given && Z < -4.6) { dive.active = false; dive.stage = null; dive.k = 0; last = t; return }
