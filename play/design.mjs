@@ -102,6 +102,20 @@ export const FAULTS = {
     "coins for nothing": { hurts: ["whole"], decoy: true, edit: [['s.note = "";', 's.coins = s.score * 3; s.gems = Math.floor(s.caught / 9); s.note = "Level " + (1 + Math.floor(s.coins / 200)) + " · " + s.coins + " coins · " + s.gems + " gems";']] },
     "bonus rain": { hurts: ["agency"], decoy: true, edit: [['s.note = "";', 'if (s.t > (s.rain ?? 15)) { s.rain = s.t + 15; s.score += 100; s.emit("chime", { bonus: 100, bells: [] }); } s.note = "";']] },
   },
+  moon: {
+    twin: { hurts: [], edit: [] },
+    "a run pays no more": { hurts: ["mastery", "decisions"], edit: [["s.score += s.chain; s.meter", "s.score += 1; s.meter"]] },
+    "swings where it likes": { hurts: ["agency", "mastery", "decisions"], edit: [["if (i.down) s.base = clamp(i.x - s.grip, 14, 386);", "if (i.down && s.tick % 24 === 0) s.base = s.r.in(14, 386);"]] },
+    "waves look alike": { hurts: ["decisions", "onboarding"], edit: [["if (much < 3) continue;", "continue;"], ["Blue goes up. Rose comes home, on the other side. Let it play, or meet it and stop it.", "Listen to the night."]] },
+    "long waits": { hurts: ["enjoyment", "feel"], edit: [["born: s.t, near: 0", "born: s.t + 3.5, near: 0"]] },
+    "never ends": { hurts: ["flow", "enjoyment"], edit: [['s.meter = 0; s.end("The night went dark.");', "s.meter = .5;"], ['if (s.hearts <= 0) s.end("The string burned through.");', "if (s.hearts <= 0) s.hearts = 3;"]] },
+    "sudden end": { hurts: ["fair"], edit: [["    const c = s.comet;\n    if (c) {\n      c.y +=", "    if (s.r() < .00012) s.end(\"The string snapped.\");\n    const c = s.comet;\n    if (c) {\n      c.y +="]] },
+    "always the same stars": { hurts: ["replay"], edit: [['s.r.pick(Object.keys(FIGURES).filter(name => name !== s.kind)), side = s.r() < .5 ? -1 : 1;', '"arc", side = 1;'], ["s.r.in(-12, 12), TOP + 40", "0, TOP + 40"]] },
+    "nothing grows": { hurts: ["progress", "flow"], edit: [["Math.min(8, 3 + Math.floor(s.sets * .6))", "4"], ["s.sets >= 4 && s.sets % 3 !== 0 ? Math.min(22, 8 + s.sets) : 0", "0"], ["Math.max(0, Math.min(5, Math.floor((s.sets - 2) * .34)))", "0"], ["(1 + Math.min(1.6, s.sets * .07))", "1"]] },
+    "says nothing": { hurts: ["onboarding"], edit: [['how: "Shake the string. Ring every star."', 'how: "Listen to the moon."']] },
+    "coins for nothing": { hurts: ["whole"], decoy: true, edit: [['s.chain > 1 ? "×" + s.chain : "";', 's.chain > 1 ? "×" + s.chain : ""; s.coins = s.song * 3; s.gems = Math.floor(s.song / 9); s.note = "Level " + (1 + Math.floor(s.coins / 200)) + " · " + s.coins + " coins · " + s.gems + " gems";']] },
+    "bonus rain": { hurts: ["agency"], decoy: true, edit: [["    const c = s.comet;\n    if (c) {\n      c.y +=", "    if (s.t > (s.rain ?? 8)) { s.rain = s.t + 8; s.score += 60; s.emit(\"figure\", { gain: 60, sets: s.sets, stars: [] }); }\n    const c = s.comet;\n    if (c) {\n      c.y +="]] },
+  },
 };
 export function planted(source, { edit }) { for (const [old, now] of edit) if (source.includes(old)) source = source.replace(old, now); else if (!edit.some(([o]) => o !== old && o.includes(old.trim()))) throw new Error("No longer there: " + old); return source; }
 
