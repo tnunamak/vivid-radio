@@ -5,11 +5,13 @@ import { FEELINGS, createDesk } from "./kit/desk.mjs";
 import { createLens } from "./kit/lens.mjs";
 import { createMatch } from "./kit/match.mjs";
 import { H, W, clamp } from "./kit/run.mjs";
+import { createRoom } from "./kit/room.mjs";
 import { createSound } from "./kit/sound.mjs";
 import { loadPairs } from "./versions/pairs.mjs";
 
 const $ = q => document.querySelector(q), all = q => document.querySelectorAll(q);
-const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, sound = createSound();
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, flat = createSound(), room = createRoom(), sound = { on(v) { flat.on(v); room.on(v); }, ready: () => voice().ready(), band: (...a) => voice().band(...a) };
+const voice = () => desk.game?.space ? room : flat;
 const keep = {
   get(name) { try { return JSON.parse(localStorage.getItem("lab:" + name)) ?? undefined; } catch { return undefined; } },
   set(name, value) { try { localStorage.setItem("lab:" + name, JSON.stringify(value)); } catch { /* Private windows forget. */ } },
@@ -21,11 +23,19 @@ const unsent = keep.get("unsent") ?? []; let sending = Promise.resolve();
 const flush = () => { sending = sending.then(async () => { while (unsent.length && await post("feel", unsent[0])) { unsent.shift(); keep.set("unsent", unsent); } }); };
 const tell = (kind, body) => { if (kind !== "feel") return post(kind, body); unsent.push(body); keep.set("unsent", unsent); flush(); };
 const [games, pairs] = await Promise.all([load(), loadPairs()]);
-const desk = createDesk(games, { pairs, keep, tell, begin(game, options) { const match = createMatch(game, { ...options, sound, calm }); match.juice.touch = true; return match; } });
+const desk = createDesk(games, { pairs, keep, tell, begin(game, options) { const match = createMatch(game, { ...options, sound: game.space ? room : flat, calm }); match.juice.touch = true; return match; } });
 
 // The picture is drawn once and then shown through the lens. A phone without one sees it plain.
 const field = $("#field"), stage = $("#stage"), picture = document.createElement("canvas"), g = picture.getContext("2d", { alpha: false });
 let lens = null; try { lens = createLens(field); } catch { /* The plain picture is still a game. */ }
+// A game with depth has a picture of its own, which lies over the field and lets touches through.
+const space = $("#space"), views = {}; let view = null;
+async function look3(game) {
+  view = null; space.hidden = true; if (!game?.space) return; room.prepare();
+  try { views[game.id] ??= (await import("./space/" + game.id + ".mjs")).createView(space, { calm }); } catch (e) { console.warn(e); views[game.id] = "none"; }
+  if (desk.game !== game) return; if (views[game.id] === "none") { show(); return; } view = views[game.id]; space.hidden = false; size();
+}
+const unable = game => game?.space && views[game.id] === "none";
 const plain = lens ? null : field.getContext("2d", { alpha: false });
 let scale = 1, left = 0, above = 0, sharp = Math.min(2, devicePixelRatio || 1), demo = null, shown = {}, last = 0, slow = 0, began = 0, thumb = null, ended = 0, asked = 0, rung = null, drawn = 0, spent = 0, jolts = 0;
 
@@ -34,6 +44,7 @@ function size() {
   const wide = Math.min(w, W * scale * 1.3); left = (wide / scale - W) / 2; above = Math.max(0, (h / scale - H) / 2);
   field.style.width = wide + "px"; field.style.height = h + "px"; field.style.left = (w - wide) / 2 + "px";
   picture.width = Math.round(wide * sharp); picture.height = Math.round(h * sharp);
+  view?.size(w, h, sharp);
   stage.style.setProperty("--w", W * scale + "px"); stage.style.setProperty("--top", above * scale * .5 + "px");
 }
 const at = e => [(e.clientX - field.offsetLeft) / scale - left, e.clientY / scale - above];
@@ -54,7 +65,7 @@ async function rehearse(game) {
 function go(name, more, { push = true } = {}) {
   const was = desk.screen; let answer; try { answer = desk.do(name, more); } catch { return; }
   if (name === "choose") { history[was === "home" && push ? "pushState" : "replaceState"](null, "", "#choose"); asked = performance.now(); scrollTo(0, 0); }
-  if (name === "open" || name === "next") { history[was === "home" && push ? "pushState" : "replaceState"](null, "", desk.turn ? "#choose" : "#" + desk.game.id); rung = null; rehearse(desk.game); scrollTo(0, 0); }
+  if (name === "open" || name === "next") { history[was === "home" && push ? "pushState" : "replaceState"](null, "", desk.turn ? "#choose" : "#" + desk.game.id); rung = null; rehearse(desk.game); look3(desk.game); scrollTo(0, 0); }
   if (name === "start" || name === "carry") { sound.on(!desk.muted); sound.ready(); shown = {}; thumb = null; began = performance.now(); drawn = spent = jolts = 0; demo = null; $("#hint").textContent = desk.game.taught ? "" : desk.game.how; // Some pictures say it themselves.
     $("#hint").className = !desk.game.calm && (desk.turn || desk.do("games").find(q => q.id === desk.game.id).plays < 4) ? "on" : ""; }
   if (name === "mute") sound.on(!desk.muted);
@@ -80,6 +91,7 @@ function show() {
   }
   if (screen === "title") { size(); $("#title strong").textContent = mine.name; $("#title .how").textContent = mine.how; $("#title small").textContent = mine.best ? "Your best is " + mine.best : ""; }
   for (const q of ["#over .feel", "#over .next", "#over .best"]) $(q).hidden = !!desk.turn; $("#over .onward").hidden = $("#pause .enough").hidden = !desk.turn;
+  if (screen === "title" && unable(game)) $("#title small").textContent = "This one is drawn in 3D, and this browser cannot do that. Try it in Chrome or Safari, or play another game."; $("#title em").hidden = unable(game);
   $("#title em").textContent = mine?.waiting ? "Carry on" : "Tap to play"; // A stray tap must never throw a run away.
   $("#fresh").hidden = !mine?.waiting; $("#more").hidden = screen !== "title" || !(mine.level || mine.waiting); $("#title").classList.toggle("long", !$("#more").hidden);
   if (!$("#more").hidden) {
@@ -108,9 +120,10 @@ function frame(now) {
   slow = slow * .95 + dt * .05; if (slow > .021 && sharp > 1 && now - began > 2500) { sharp = Math.max(1, sharp - .25); slow = .012; size(); }
   if (desk.screen === "play") { drawn++; spent += dt; if (dt > .034) jolts++; }
   match.run(dt); const { s } = match, k = scale * sharp;
+  if (match.game.space) view?.draw(match, dt); else {
   g.setTransform(k, 0, 0, k, left * k, above * k); match.draw(g);
-  if (lens) lens.show(picture, { split: calm ? 0 : match.juice.force * .02, time: match.juice.time, bloom: match.game.bloom ?? .22 }); else { if (field.width !== picture.width || field.height !== picture.height) { field.width = picture.width; field.height = picture.height; } plain.drawImage(picture, 0, 0); }
-  if (desk.screen === "play") { hud(s); sound.band(match.game.music, s.woke && !s.over ? s.heat ?? .35 : null); if (s.woke) { shown.woke ??= s.real; if (s.real - shown.woke > 3) $("#hint").className = ""; } if (s.over && s.since > .85 && desk.settle()) show(); }
+  if (lens) lens.show(picture, { split: calm ? 0 : match.juice.force * .02, time: match.juice.time, bloom: match.game.bloom ?? .22 }); else { if (field.width !== picture.width || field.height !== picture.height) { field.width = picture.width; field.height = picture.height; } plain.drawImage(picture, 0, 0); } }
+  if (desk.screen === "play") { hud(s); sound.band(match.game.music, s.woke && !s.over ? s.heat ?? .35 : null, match.game.air?.(s)); if (s.woke) { shown.woke ??= s.real; if (s.real - shown.woke > 3) $("#hint").className = ""; } if (s.over && s.since > .85 && desk.settle()) show(); }
   if (desk.screen === "title" && match.finished && (ended += dt) > .8) { ended = 0; match.again?.(); }
 }
 
@@ -126,7 +139,7 @@ $("#blind").onclick = $("#pause .enough").onclick = () => go("choose");
 $("#over .onward").onclick = () => { const { played, side } = desk.do("look").choose; played.length < 2 ? go("open", { side: side === "first" ? "second" : "first" }) : go("choose"); };
 // The same button plays a version and then chooses it, so a double tap must not answer.
 for (const b of all("[data-side]")) b.onclick = () => { if (performance.now() - asked < 450) return; const { side } = b.dataset; if (desk.do("look").choose.played.length < 2) go("open", { side }); else { go("prefer", { side }); go("choose"); } };
-const fresh = () => go("start", rung == null ? {} : { level: rung });
+const fresh = () => !unable(desk.game) && go("start", rung == null ? {} : { level: rung });
 $("#title").onclick = () => { if ($("#fresh").hidden) fresh(); else { go("carry"); show(); if (desk.screen === "title") $("#title small").textContent = "That run was from an older version of this game."; } };
 $("#fresh").onclick = fresh;
 $("#less").onclick = () => { rung--; show(); }; $("#harder").onclick = () => { rung++; show(); };
