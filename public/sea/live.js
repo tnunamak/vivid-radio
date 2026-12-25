@@ -28,11 +28,12 @@ export const seen = {
   keep(store, list) { try { if (Array.isArray(list)) store.setItem(this.key, JSON.stringify(list.slice(-8))) } catch { /* private window: songs may open alike */ } },
 }
 
-/** The picture size this device needed last time, so it is not built too large and then a second time. One slow evening is forgotten after a day. */
+/** The picture size this device needed last time, and whether it needed the simpler water, so it is not built too large and then a second time. One slow evening is forgotten after a day. */
 export const fits = {
   key: "jj-sea-fits",
   read(store, now) { try { const {scale, at} = JSON.parse(store.getItem(this.key)); return scale > .2 && scale < 1 && now >= at && now - at < 864e5 ? scale : 1 } catch { return 1 } },
-  keep(store, scale, at) { try { store.setItem(this.key, JSON.stringify({scale, at})) } catch { /* private window: found out again next time */ } },
+  plain(store, now) { try { const {plain, at} = JSON.parse(store.getItem(this.key)); return plain === true && now >= at && now - at < 864e5 } catch { return false } },
+  keep(store, scale, at, plain = false) { try { store.setItem(this.key, JSON.stringify({scale, at, plain})) } catch { /* private window: found out again next time */ } },
 }
 
 /** Is this device keeping up, and how large a picture does it bear? Pictures are counted against the clock, so a device that hangs is noticed
@@ -187,7 +188,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
   const old = $("abyss"), place = () => audio.currentTime || 0, since = n => rows ? rows.slice(Math.max(0, Math.round(n * HZ))) : []
   let world = null, canvas = null, offset = 0, frameId = 0, pace = createPace(), building = false, arriving = false, opened = () => {}, fence = null, since0 = 0, weak = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700, scale = 1, cut = false, lost = false
   const store = (() => { try { return localStorage } catch { return null } })()
-  scale = fits.read(store, Date.now()); let fit = scale
+  scale = fits.read(store, Date.now()); let fit = scale, plain = fits.plain(store, Date.now()); weak ||= plain
   const report = createReport({store, about: {wide: innerWidth, high: innerHeight, density: devicePixelRatio || 1, cores: navigator.hardwareConcurrency ?? 0, memory: navigator.deviceMemory ?? 0, weak},
     stoppable: () => $("tune")?.style.display === "none", // the welcome covers the settings until somebody listens
     post: text => fetch("/play/api/trace", {method: "POST", headers: {"content-type": "application/json"}, body: text, keepalive: true}).catch(() => {})})
@@ -216,7 +217,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     const breathe = breather(() => next.getContext("webgl2")), key = id, planned = !!rows, from = place()
     const made = await openSea({canvas: next, width, height, quality: weak ? "phone" : "strong",
       seed: parseInt(id.slice(0, 8) || "17", 16) >>> 0, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : seen.read(store), doors: games?.parts}, breathe) // the same song built again opens the same way
-    report.say("made", {song: heard}); const at = place(); made.shift(from - at) // the song went on while the sea was built
+    report.say("made", {heard}); const at = place(); made.shift(from - at) // the song went on while the sea was built
     const last = canvas
     const present = async () => { // onto the page with it
       made.draw(); await breathe()
@@ -248,7 +249,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
   // The jellyfish in the listener's hand: a ring to put a thumb on, and the way back to the ride while the ride waits.
   const REACH = 70, ring = games || !touch ? null : document.createElement("div"), back = document.createElement("button"), knob = document.createElement("div")
   const glass = "position:fixed;z-index:2;color:var(--foam);background:rgba(8,16,30,.42);border:1px solid rgba(214,234,240,.45);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;transition:opacity .4s;opacity:0;pointer-events:none;"
-  back.type = "button"; back.textContent = "Back to the ride"; back.style.cssText = glass + "left:50%;transform:translateX(-50%);height:44px;padding:0 18px;border-radius:22px;font:600 14px var(--font)"
+  back.type = "button"; back.id = "seaBack"; back.textContent = "Back to the ride"; back.style.cssText = glass + "left:50%;transform:translateX(-50%);height:44px;padding:0 18px;border-radius:22px;font:600 14px var(--font)"
   back.onclick = () => world?.hand?.home(); document.body.appendChild(back)
   if (ring) {
     ring.setAttribute("aria-hidden", "true"); ring.style.cssText = glass + "left:calc(18px + env(safe-area-inset-left));width:84px;height:84px;border-radius:50%;display:grid;place-items:center;font:600 14px var(--font)"
@@ -323,9 +324,9 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
       moving = walked = 0
       took += (card - took) * .1; world.spare(took); const word = arriving ? "" : pace.picture(since0, card); since0 = 0; owed = false
       if (word === "hopeless") { stop(); return } // it may be slow, but not a slide show
-      if (word && !weak && pace.card > 70) { weak = true; scale = 1; again(); return } // simpler water, once. That does take a new world
+      if (word && !weak && pace.card > 70) { weak = plain = true; scale = 1; fits.keep(store, fit = 1, Date.now(), plain); again(); return } // simpler water, once. That does take a new world
       if (word) { scale = pace.scale; cut = true; report.say("size", {scale: Math.round(scale * 100) / 100}) }
-      if (!pace.trying && scale !== fit) fits.keep(store, fit = scale, Date.now())
+      if (!pace.trying && scale !== fit) fits.keep(store, fit = scale, Date.now(), plain)
     }
     wake()
   }

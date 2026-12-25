@@ -52,7 +52,8 @@ test("a device that needed a smaller picture starts with it for a day, and never
   assert.equal(fits.read(store, 5), 1); fits.keep(store, .6, 1000)
   assert.equal(fits.read(store, 1000), .6); assert.equal(fits.read(store, 999 + day), .6); assert.equal(fits.read(store, 1000 + day), 1); assert.equal(fits.read(store, 10), 1)
   for (const bad of ["{", "null", '{"scale":0,"at":0}', '{"scale":7,"at":0}', '{"scale":0.6}', '{"scale":"x","at":0}']) { kept[fits.key] = bad; assert.equal(fits.read(store, 5), 1, bad) }
-  assert.equal(fits.read(null, 5), 1); fits.keep(null, .6, 5)
+  fits.keep(store, 1, 1000, true); assert.equal(fits.plain(store, 1000), true, "a computer that needed the simpler water gets it at once next time"); assert.equal(fits.plain(store, 1000 + day), false); fits.keep(store, .6, 1000); assert.equal(fits.plain(store, 1000), false)
+  assert.equal(fits.read(null, 5), 1); assert.equal(fits.plain(null, 5), false); fits.keep(null, .6, 5)
 })
 test("the picture finds the size this device bears, keeps a coarse one only if the card gains by it, and gives up a slide show", async () => {
   const {createPace} = await alone("live.js")
@@ -66,6 +67,18 @@ test("the picture finds the size this device bears, keeps a coarse one only if t
   const {word, at} = run(() => 10, 60, {every: 300}); assert.equal(word, "hopeless"); assert.ok(at < 13)
   assert.equal(run(() => 1400, 60).word, "hopeless", "a device that hangs is noticed too")
   const pace = createPace(); while (!pace.trying) pace.picture(60, 50); const tried = pace.scale; assert.ok(tried < 1); assert.ok(pace.rest()); assert.equal(pace.scale, 1, "a size on trial is taken back when the page is hidden")
+})
+test("a rough far picture never mixes the forms of two media", async () => {
+  const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  const THREE = await import("three"), {createFar} = await import("../public/sea/surface.js"), {createWater} = await import("../public/sea/water.js"); hooks.deregister()
+  const water = createWater(), share = (...a) => { water.uniforms.uShare.value[0].fromArray(a); water.uniforms.uPlaneOn.value = 0 }, camera = new THREE.PerspectiveCamera(50, .5), rough = [], handed = []; let target = null, face = 0
+  const renderer = {compile() {}, getContext: () => ({flush() {}}), getRenderTarget: () => null, setRenderTarget(to, f = 0) { target = to; face = f }, render(quad) { const u = quad.material.uniforms
+    if (u.uLow) { if (face === 0) handed.push(new Set(rough.flat())); return }
+    if (target?.width === 192) { const at = target.scissor.x / 32 + target.scissor.y / 32 * 6; (rough[face] ??= [])[at] = u.uKind.value } }}
+  const far = createFar(water, 7, {name: "phone"}, renderer, true); share(1, 0, 0, 0); for (const _ of far.open(camera)); handed.length = 0; rough.length = 0; far.spare(5)
+  const go = n => { while (n--) far.draw(t += 1 / 60, camera) }; let t = 0
+  share(0, 1, 0, 0); go(100); share(0, 0, 1, 0); go(300); const soon = handed.map(s => [...s].join()); share(0, 1, 0, 0); go(700); share(0, 0, 0, 1); go(700)
+  assert.deepEqual(soon, ["2"], "what comes into view is not kept waiting"); assert.deepEqual(handed.map(s => [...s].join()).sort(), ["1", "2", "3"])
 })
 test("whoever keeps a picture as large as the scene follows its size", () => {
   for (const [name, text] of Object.entries(files)) { if (["post.js", "live.js"].includes(name)) continue; const kept = /post\.scene\.(width|height)|= post\.scene\b/.test(text), follows = /post\.fit\(/.test(text); if (kept && !["hero.js"].includes(name)) assert.ok(follows, name + " keeps the size it was made with") }
