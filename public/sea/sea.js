@@ -52,11 +52,11 @@ export async function openSea(options, breathe) {
   while (!(r = work.next()).done) await breathe(r.value)
   return r.value
 }
-function* making({canvas, width, height, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = []}) {
+function* making({canvas, width, height, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = [], doors = null}) {
   const q = QUALITY[quality]
-  const renderer = new THREE.WebGLRenderer({canvas, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: true})
+  const renderer = new THREE.WebGLRenderer({canvas, alpha: !!doors, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: true})
   renderer.setPixelRatio(1); renderer.setSize(width, height, false)
-  renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.info.autoReset = false
+  renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.info.autoReset = false; renderer.setClearAlpha(1)
   renderer.debug.checkShaderErrors = !patient // asking a phone for a shader's errors makes it wait for the answer. Films and checks ask
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, width / height, .05, 220)
   const water = createWater(), caustics = createCaustics(renderer, water, q.name === "phone" ? 256 : 512), post = createPost(renderer, width, height, q)
@@ -78,7 +78,7 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
   const frame = {t: 0, dt: 1 / 60, n: 0, music: SILENCE, life: dial, dial, camera,
     lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
   const lit = !only || only.includes("light") ? light.create(ctx, scene) : null // before the parts: it adds its words to water.glsl
-  const names = {director, dive, hand, pulse, hero, garden, life, motes, figure, geometry, morph, portal, dream, song} // dive, the listener's hand and pulse run right after the director
+  const names = {director, dive, hand, ...(doors && {door: doors}), pulse, hero, garden, life, motes, figure, geometry, morph, portal, dream, song} // dive, the listener's hand and pulse run right after the director
   const parts = []; let touch = null
   for (const [name, part] of Object.entries(names)) if (name === "director" || !only || only.includes(name)) {
     yield; parts.push(part.create({...ctx, random: stream([...name].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7))})); if (name === "hand") touch = parts.at(-1).hand

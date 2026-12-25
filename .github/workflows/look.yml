@@ -1,0 +1,34 @@
+# Temporary: pictures of the doors in the sea. Not for main.
+name: look
+on:
+  push:
+    branches: ["game-door"]
+permissions:
+  contents: read
+concurrency:
+  group: look
+  cancel-in-progress: true
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        args: ["360 740 sun", "960 540 bowl"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx playwright-core install --with-deps chromium
+      - run: timeout 720 node look/look.mjs ${{ matrix.args }}
+      - if: always()
+        run: cd look/out && for f in *.png; do echo "PNG $f"; done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: look-${{ strategy.job-index }}
+          path: look/out

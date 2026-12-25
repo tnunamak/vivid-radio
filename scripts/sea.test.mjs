@@ -20,7 +20,7 @@ test("the new sea hears only its fixed list, and keeps no clock, chance or spect
 })
 test("the new sea opens only when it is asked for, and the usual world is still behind it", () => {
   const page = readFileSync("public/index.html", "utf8")
-  assert.match(page, /get\("sea"\) === "new"\) \{\s*try \{ rig = await \(await import\("\/sea\/live\.js"\)\)/)
+  assert.match(page, /\["new", "play"\]\.includes\(new URLSearchParams\(location\.search\)\.get\("sea"\)\)\) \{\s*try \{ rig = await \(await import\("\/sea\/live\.js"\)\)/)
   assert.match(page, /rig \?\?= await mountWorld\(player, host\);/)
 })
 test("a stored score becomes one row for each sixtieth of a second", {skip: !existsSync("runtime/world/core/score.mjs") && "build the world first"}, async () => {
@@ -110,7 +110,7 @@ test("the station takes what the sea notes about its pace, and after one tap the
   const had = sent.length; report.stop(); report.open(); for (let i = 0; i < 600; i++) picture(); report.send(); assert.equal(sent.length, had); const next = make(); next.open(); next.send(); assert.equal(sent.length, had, "and it stays stopped")
 })
 test("every file of the new sea is asked for at once", () => {
-  const seen = new Set(), walk = name => { if (seen.has(name)) return; seen.add(name); for (const m of files[name].matchAll(/(?:from|import)\s*\(?\s*"\.\/([\w-]+\.js)"/g)) walk(m[1]) }; walk("live.js")
+  const seen = new Set(), walk = name => { if (seen.has(name)) return; seen.add(name); for (const m of files[name].replace('import("./doors.js")', "").matchAll(/(?:from|import)\s*\(?\s*"\.\/([\w-]+\.js)"/g)) walk(m[1]) }; walk("live.js") // the games have an address of their own (?sea=play)
   const listed = files["early.js"].match(/`([^`]+)`/)[1].split(" "); assert.deepEqual([...listed].sort(), [...seen].sort())
   assert.match(readFileSync("public/index.html", "utf8"), /\/sea\/early\.js/)
 })

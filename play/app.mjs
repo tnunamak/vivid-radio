@@ -10,6 +10,9 @@ import { createRoom } from "./kit/room.mjs";
 import { createSound } from "./kit/sound.mjs";
 import { loadPairs } from "./versions/pairs.mjs";
 
+// Played inside the sea (public/sea/doors.js): the page lies behind the picture, shows its game being played, and starts when somebody comes through.
+const inside = parent !== self && new URLSearchParams(location.search).has("inside"); let rest = false;
+if (inside) document.documentElement.classList.add("inside", "peek");
 const $ = q => document.querySelector(q), all = q => document.querySelectorAll(q);
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, flat = createSound(), room = createRoom(), sound = { on(v) { flat.on(v); room.on(v); }, ready: () => (spoke = voice()).ready(), band: (...a) => voice().band(...a), heard: () => spoke.heard() };
 const voice = () => desk.game?.space ? room : flat; let spoke = flat; // The last one to sound: a match is still being written down when its game is gone.
@@ -48,13 +51,14 @@ async function look3(game) {
 const unable = game => game?.space && views[game.id] === "none", ready = game => !game?.space || !!view;
 // The recorder only watches. If it cannot load, there is none and nothing else changes. A lost
 // signal may leave it unanswered: three seconds after the games are here, they open without it.
-const recorder = await Promise.race([recording, new Promise(done => setTimeout(done, 3000, null))]).then(({ createRecorder }) => createRecorder({
+const record = async () => (await Promise.race([recording, new Promise(done => setTimeout(done, 3000, null))]).then(({ createRecorder }) => createRecorder({
   keep, shelf: (() => { try { return localStorage; } catch { return null; } })(), sound: sound.heard, muted: () => desk.muted,
   rules: named,
-  about: () => ({ w: innerWidth, h: innerHeight, ratio: Math.round((devicePixelRatio || 1) * 100) / 100, lens: !!lens, touch: navigator.maxTouchPoints > 0, installed: matchMedia("(display-mode: standalone)").matches || navigator.standalone === true, calm }),
+  about: () => ({ w: innerWidth, h: innerHeight, ratio: Math.round((devicePixelRatio || 1) * 100) / 100, lens: !!lens, touch: navigator.maxTouchPoints > 0, installed: matchMedia("(display-mode: standalone)").matches || navigator.standalone === true, calm, ...(inside && { inside: true }) }),
   // A closed page still sends what was asked with keepalive. Some phones only have the beacon.
   post: (text, late, signal) => { const to = "api/trace" + (late ? "?late" : ""); try { return fetch(to, { method: "POST", headers: { "content-type": "application/json" }, body: text, keepalive: text.length < 6e4, signal }).then(r => r.status); } catch { return navigator.sendBeacon?.(to, new Blob([text], { type: "application/json" })) ? 204 : 0; } },
-})).catch(() => null);
+})).catch(() => null));
+let recorder = inside ? null : await record(); // A game that is only seen through a door is not a visit.
 const plain = lens ? null : field.getContext("2d", { alpha: false });
 let scale = 1, left = 0, above = 0, sharp = Math.min(2, devicePixelRatio || 1), demo = null, shown = {}, last = 0, slow = 0, began = 0, thumb = null, ended = 0, asked = 0, rung = null, drawn = 0, spent = 0, jolts = 0;
 
@@ -82,7 +86,7 @@ async function rehearse(game) {
 }
 
 // Everything a button does passes through here, and the page is then redrawn from the desk.
-function go(name, more, { push = true } = {}) {
+function go(name, more, { push = !inside } = {}) {
   const was = desk.screen, tall = document.documentElement.scrollHeight - innerHeight, seen = was === "home" && name === "open" ? Math.round(clamp(tall > 0 ? scrollY / tall : 1, 0, 1) * 100) / 100 : undefined; let answer; try { answer = desk.do(name, more); } catch { recorder?.see(desk, name, more, true); return; } recorder?.see(desk, name, { ...more, seen });
   if (name === "choose") { history[was === "home" && push ? "pushState" : "replaceState"](null, "", "#choose"); asked = performance.now(); scrollTo(0, 0); }
   if (name === "open" || name === "next") { history[was === "home" && push ? "pushState" : "replaceState"](null, "", desk.turn ? "#choose" : "#" + desk.game.id); rung = null; rehearse(desk.game); look3(desk.game); scrollTo(0, 0); }
@@ -141,7 +145,7 @@ function coach(game, s) {
   const on = shown.cue && s.real < shown.till; if (on) $("#hint").textContent = shown.cue; $("#hint").className = on ? "on cue" : shown.cue ? "cue" : "";
 }
 function frame(now) {
-  requestAnimationFrame(frame); recorder?.frame(desk, now - last); const dt = Math.min(.1, (now - last) / 1000); last = now; if (document.hidden) return;
+  requestAnimationFrame(frame); recorder?.frame(desk, now - last); const dt = Math.min(.1, (now - last) / 1000); last = now; if (document.hidden || rest) return;
   const match = desk.match ?? demo; if (!match || desk.screen === "home" || desk.screen === "pause") return;
   // A phone that cannot keep up gets fewer pixels, never fewer frames.
   slow = slow * .95 + dt * .05; if (slow > .021 && sharp > 1 && now - began > 2500) { sharp = Math.max(1, sharp - .25); slow = .012; size(); recorder?.soft(sharp); }
@@ -151,7 +155,7 @@ function frame(now) {
   g.setTransform(k, 0, 0, k, left * k, above * k); match.draw(g);
   if (lens) lens.show(picture, { split: calm ? 0 : match.juice.force * .02, time: match.juice.time, bloom: match.game.bloom ?? .22 }); else { if (field.width !== picture.width || field.height !== picture.height) { field.width = picture.width; field.height = picture.height; } plain.drawImage(picture, 0, 0); } }
   recorder?.drew(performance.now());
-  if (desk.screen === "play") { hud(s); sound.band(match.game.music, s.woke && !s.over ? s.heat ?? .35 : null, match.game.air?.(s)); if (s.woke) { shown.woke ??= s.real; if (s.real - shown.woke > 3) coach(match.game, s); } if (s.over && s.since > .85 && desk.settle()) show(); }
+  if (desk.screen === "play") { hud(s); sound.band(inside ? null : match.game.music, s.woke && !s.over ? s.heat ?? .35 : null, match.game.air?.(s)); if (s.woke) { shown.woke ??= s.real; if (s.real - shown.woke > 3) coach(match.game, s); } if (s.over && s.since > .85 && desk.settle()) show(); }
   if (desk.screen === "title" && match.finished && (ended += dt) > .8) { ended = 0; match.again?.(); }
 }
 
@@ -171,7 +175,7 @@ const fresh = () => ready(desk.game) && go("start", rung == null ? {} : { level:
 $("#title").onclick = () => { if (lost) return location.reload(); if ($("#fresh").hidden) fresh(); else if (ready(desk.game)) { go("carry"); show(); if (desk.screen === "title") $("#title small").textContent = "That run was from an older version of this game."; } };
 $("#fresh").onclick = fresh;
 $("#less").onclick = () => { rung--; show(); }; $("#harder").onclick = () => { rung++; show(); };
-for (const b of all(".home")) b.onclick = () => history.state === null && history.length > 1 && location.hash ? history.back() : go("home");
+for (const b of all(".home")) b.onclick = () => inside ? lab.out?.() : history.state === null && history.length > 1 && location.hash ? history.back() : go("home");
 addEventListener("popstate", () => { const id = location.hash.slice(1); id === "choose" ? go("choose", {}, { push: false }) : games.some(q => q.id === id) ? go("open", { game: id }, { push: false }) : go("home"); });
 // A tap on nothing often means that something looked like a button.
 document.addEventListener("click", e => { if (e.target !== field && !e.target.closest?.("button")) recorder?.idle(e.target.closest?.("#home, #choose, #title, #over, #pause")?.id ?? "stage", e.clientX, e.clientY); });
@@ -185,5 +189,12 @@ addEventListener("resize", size);
 addEventListener("keydown", e => { if (e.key === "Escape") desk.screen === "pause" ? go("resume") : pause(); });
 size(); show(); flush();
 const wanted = location.hash.slice(1); if (wanted === "choose" || games.some(q => q.id === wanted)) { history.replaceState(null, "", location.pathname + location.search); wanted === "choose" ? go("choose") : go("open", { game: wanted }); }
-globalThis.lab = { desk, go, recorder };
+globalThis.lab = { desk, go, get recorder() { return recorder; },
+  // For the sea: hold the picture still, show another game, let somebody in, and what to do when they want out.
+  rest(on) { rest = on; }, get rests() { return rest; }, get able() { return !unable(desk.game); }, out: null,
+  peek(game) { document.documentElement.classList.add("peek"); go("open", { game }); },
+  async enter() { rest = false; recorder ??= await record(); document.documentElement.classList.remove("peek"); if (desk.screen !== "title") return; go("open", { game: desk.game.id }); if (ready(desk.game)) $("#title").onclick(); },
+};
+if (inside) { for (const b of all(".home")) b.textContent = "Back to the sea"; $("#pause").append(Object.assign(document.createElement("p"), { id: "told", className: "tip" })); $("#told").innerHTML = "Plays are recorded without names, to make the games better. <button></button>";
+  const said = () => { $("#told button").textContent = (keep.get("quiet") === true) ? "Turn on" : "Turn off"; }; said(); $("#told button").onclick = () => { recorder?.turn(!recorder.on); said(); }; }
 if (watching) globalThis.lab.viewer = await import("./kit/viewer.mjs").then(m => m.open()); else requestAnimationFrame(frame);

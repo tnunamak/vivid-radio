@@ -74,25 +74,29 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
 
 /** Fingers, mouse and arrow keys, told to whoever turns the view (hand.js). One finger or the mouse turns, two fingers or the wheel zoom.
  * @param {{over: (e: Event) => boolean, hand: () => object | null, tap?: () => void, used?: () => void}} to over: did this start on the picture? */
-export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}}) {
-  const down = new Map(); let gap = 0, moved = 0, began = 0, vx = 0, vy = 0, last = 0
+export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}, fly = null}) {
+  const down = new Map(); let holding = 0, flies = false; let gap = 0, moved = 0, began = 0, vx = 0, vy = 0, last = 0
   const per = () => 3.4 / Math.max(280, Math.min(900, page.innerWidth, page.innerHeight)) // radians for a pixel: across a phone is half way round
   const spread = () => { const [a, b] = [...down.values()]; return Math.hypot(a.x - b.x, a.y - b.y) }
   const end = e => {
     if (!down.delete(e.pointerId)) return
+    clearTimeout(holding); if (flies) { flies = false; fly(null); return }
     if (down.size) { gap = down.size > 1 ? spread() : 0; return }
     const rested = e.timeStamp - last > 80; hand()?.release(rested ? 0 : vx, rested ? 0 : vy)
-    if (e.type === "pointerup" && moved < 10 && e.timeStamp - began < 400) tap()
+    if (e.type === "pointerup" && moved < 10 && e.timeStamp - began < 400) tap(e)
   }
   page.addEventListener("pointerdown", e => {
     if (e.button || !over(e)) return
     if (!down.size) { moved = vx = vy = 0; began = last = e.timeStamp }
     down.set(e.pointerId, {x: e.clientX, y: e.clientY}); gap = down.size > 1 ? spread() : 0
     if (down.size > 1) moved = 99
+    // A finger that stays where it is takes hold of the lead: it swims to wherever the finger is, until it lets go.
+    clearTimeout(holding); const at = down.get(e.pointerId); if (fly && down.size === 1) holding = setTimeout(() => { if (moved < 6 && down.size === 1) { flies = true; fly(at) } }, 260)
   })
   page.addEventListener("pointermove", e => {
     const at = down.get(e.pointerId); if (!at) return
     const dx = e.clientX - at.x, dy = e.clientY - at.y, before = moved; at.x = e.clientX; at.y = e.clientY; moved += Math.hypot(dx, dy)
+    if (flies) { fly(at); return }
     if (moved < 6) return
     const h = hand(); if (!h) return
     if (!h.held) h.hold()
@@ -120,6 +124,8 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
   const [arc, reading, direction, score] = await Promise.all(["arc", "reading", "direction", "score"].map(name => import(API + name + ".mjs")))
   const kit = {composeArc: arc.composeArc, reader: reading.reader, blank: reading.blank, direction: direction.direction, present: direction.present}
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
+  // ?sea=play: doors in the sea with games behind them, and a lead you can take hold of.
+  const games = new URLSearchParams(location.search).get("sea") === "play" ? await import("./doors.js") : null; let doors = null
   let id = "", rows = null, full = false, timer = 0, attempt = 0, changed = false
 
   async function load(key) {
@@ -174,7 +180,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     world?.dispose(); world = null // its last picture stays on the page meanwhile, and its memory is free for the next
     const breathe = breather(() => next.getContext("webgl2")), key = id, planned = !!rows, from = place()
     const made = await openSea({canvas: next, width: Math.round(w * k / 2) * 2, height: Math.round(h * k / 2) * 2, quality: weak ? "phone" : "strong",
-      seed: parseInt(id.slice(0, 8) || "17", 16) >>> 0, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : seen.read(store)}, breathe) // the same song built again opens the same way
+      seed: parseInt(id.slice(0, 8) || "17", 16) >>> 0, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : seen.read(store), doors: games?.door}, breathe) // the same song built again opens the same way
     const at = place(); made.shift(from - at) // the song went on while the sea was built
     const last = canvas
     const present = async () => { // onto the page with it
@@ -193,7 +199,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
   }
   function stop() { // the usual world takes over
     if (lost) return
-    lost = true; arriving = false; building = false; hint?.remove(); ways.innerHTML = oldWays; delete window.__sea; cancelAnimationFrame(frameId); canvas?.replaceWith(old); world?.dispose(); world = null; fallback()
+    lost = true; arriving = false; building = false; hint?.remove(); ways.innerHTML = oldWays; delete window.__sea; doors?.dispose(); doors = null; cancelAnimationFrame(frameId); canvas?.replaceWith(old); world?.dispose(); world = null; fallback()
   }
 
   const clock = createWorldClock()
@@ -203,12 +209,13 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
   ways.innerHTML = "<summary>Looking around</summary><p>Drag to look around. Pinch or scroll to come closer or move away. The arrow keys turn the view too.</p><p>Let go and the view glides back to its own path.</p><p>When the player is hidden, tap once to bring it back.</p>" + (report.quiet ? "" : "<p>To make it run better, this page notes how fast pictures appear on this device. No names and no songs. <button type=\"button\" class=\"text-link\" id=\"seaQuiet\">Stop this</button></p>")
   if ($("seaQuiet")) $("seaQuiet").onclick = event => { report.stop(); event.target.replaceWith("Stopped.") }
   listenToHands(window, {over: e => !lost && !host.playing?.() && e.target === canvas, hand: () => building || lost ? null : world?.hand ?? null,
-    tap: () => { if (document.body.classList.contains("immersive")) setImmersive(false) },
+    tap: e => { if (doors?.tap(e)) return; if (document.body.classList.contains("immersive")) setImmersive(false) },
+    fly: games && (at => { const steer = games.steerTo(at, canvas.getBoundingClientRect()); if (world) world.frame.steer = steer; hint?.firstChild.remove(); hint = null }),
     used: () => { hint?.firstChild.remove(); hint = null; try { store?.setItem("jj-sea-hand", "1") } catch { /* told again next time */ } }})
   // What the hand can do, until it has done it once. And that the page notes its pace, once, in the open and before the first number leaves.
   const kept = key => { try { return !!store?.getItem(key) } catch { return false } }
   const tell = () => {
-    const lines = [!kept("jj-sea-hand") && [touch ? "Drag to look around. Pinch to come closer." : "Drag to look around. Scroll to come closer.", ""],
+    const lines = [!kept("jj-sea-hand") && [touch ? games ? "Hold to swim. Drag to look around." : "Drag to look around. Pinch to come closer." : games ? "Hold the mouse button to swim. Drag to look around." : "Drag to look around. Scroll to come closer.", ""],
       !kept("jj-sea-told") && !report.quiet && ["This page notes how fast pictures appear here, without names. You can stop that in the settings.", "font-size:13px;font-weight:450;max-width:19em;margin:.6em auto 0"]]
     if (!lines[1]) report.open()
     if (!lines.some(Boolean)) return
@@ -228,7 +235,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
   function frame(now) {
     frameId = 0
     if (document.hidden || lost || building) return
-    if (host.playing?.()) { clock.reset(); wake(); return }
+    if (host.playing?.() || doors?.inside) { clock.reset(); wake(); return }
     const gl = world.renderer.getContext()
     if (fence && (gl.getSyncParameter(fence, 37140) === 37145 || performance.now() - drawn > 2000)) { gl.deleteSync(fence); fence = null; card = performance.now() - drawn }
     const {steps, elapsed} = clock.advance(now)
@@ -247,7 +254,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
       if (fresh) { fresh = false; remember() }
     }
     if (owed && !fence) { // the sea moves on while the card works, but no second picture ever waits behind an unfinished one: that is what freezes a phone
-      const began = performance.now(); world.draw(); fence = gl.fenceSync(37143, 0); gl.flush(); drawn = performance.now()
+      const began = performance.now(); world.draw(); doors?.picture(world, canvas); fence = gl.fenceSync(37143, 0); gl.flush(); drawn = performance.now()
       if (!arriving) report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card}, canvas.width * canvas.height)
       moving = walked = 0
       const word = arriving ? "" : pace.picture(since0, card); since0 = 0; owed = false
@@ -264,6 +271,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
   catch (error) { lost = true; ways.innerHTML = oldWays; lens.disabled = false; lens.title = "Switch the render style"; light?.remove(); throw error }
   finally { clearTimeout(soon); notice.style.opacity = "0"; setTimeout(() => notice.remove(), 900) }
   if (light) { light.style.opacity = "0"; setTimeout(() => light.remove(), 1500) }
+  if (games) doors = games.createDoors({reduced, wake, setImmersive, visible: () => $("tune")?.style.display === "none"})
   tell(); wake()
   window.__sea = {get arriving() { return arriving }, get frame() { return world?.frame }, get cues() { return world?.water.cues }, get pictureMs() { return pace.mean }, get memory() { return world && {...world.renderer.info.memory, programs: world.renderer.info.programs.length} }, get heard() { return {id, rows: rows?.length ?? 0, full} }, get size() { return [canvas.width, canvas.height, weak, scale] }}
   return {followAudio: follow}
