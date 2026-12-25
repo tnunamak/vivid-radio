@@ -50,6 +50,10 @@ const hostedVersion = require("./studio-evidence").studioVersion({...CONFIG,llmM
 const currentShift = () => writers.readShift(CONFIG.dataDir);
 const journal = require("./studio-log").createStudioLog(CONFIG.dataDir, () => currentShift() ? hostedVersion : studioVersion);
 const TRACKS_DIR = path.join(CONFIG.dataDir, "tracks");
+// The switch for a break: the station plays on, and the studio starts nothing new.
+const maintenance = require("./maintenance").createMaintenance({dir: CONFIG.dataDir,
+  pause: Number(process.env.JAM_RETRY_MS) || undefined});
+const gateway = maintenance.send;
 const STATE_FILE = path.join(CONFIG.dataDir, "state.json");
 
 // ---------------------------------------------------------------- state
@@ -57,6 +61,7 @@ let state = {
   directive: { text: "", by: "", at: null },
   queue: [], history: [], events: [],
   current: null,               // {id, startedAt} — the ONE live timeline
+  owed: [],                    // requests made during a break that a later one replaced, oldest first
   likes: {},                   // trackId -> count
   stats: { written: 0, faded: 0, startedAt: Date.now() },
 };
@@ -88,6 +93,7 @@ function loadState() {
       typeof h === "string" ? { id: h, airedAt: null } : h);
     state.events = Array.isArray(s.events) ? s.events : [];
     state.current = s.current && s.current.id ? s.current : null;
+    state.owed = Array.isArray(s.owed) ? s.owed : [];
     state.hearts = s.hearts || {};
     state.lastAir = s.lastAir || {};
     state.likes = s.likes && typeof s.likes === "object" ? s.likes : {};
@@ -199,6 +205,7 @@ const within = (ms, cancel) => cancel ? AbortSignal.any([AbortSignal.timeout(ms)
 class ServiceFailure extends Error {
   constructor(service, status) {
     super(`${service} service returned HTTP ${status}.`);
+    this.service = service;
     this.status = status;
   }
 }
@@ -285,17 +292,25 @@ async function rendererProfile(cancel) {
 const usesFlash = profile => profile?.workflow === "audio.generate.ace-music-v1-flash";
 const recordingDuration = seconds => Math.min(600, (seconds || CONFIG.songLenMin) + CONFIG.endingHeadroom);
 
-async function writeSong(writer,directive, targetLen, cancel, recording = null, attempt) {
+// Whose song comes next. A request that waited through a break is answered before
+// the current one goes on.
+const nextTuning = () => state.owed[0] ?? state.directive;
+const asked = tuning => tuning === state.directive || state.owed.includes(tuning);
+// During a break a song under way finishes, even when its request was replaced.
+const wanted = tuning => asked(tuning) || Boolean(maintenance.away());
+
+async function writeSong(writer,tuning, targetLen, cancel, recording = null, attempt) {
+  const directive = tuning.text;
   const profile = rendererProfile(cancel);
   const fast = (system, user) => chatJSONFast(writer,system, user, cancel);
   const write = (system, user, maxTokens) => chatJSON(writer,system, user, maxTokens, cancel);
   const pending = state.queue.map(trackInfo).filter(Boolean);
   const recent = [
-    recording && {...recording, directive, tuningAt:state.directive.at},
-    ...pending.filter(t => t.tuningAt === state.directive.at).reverse(),
+    recording && {...recording, directive, tuningAt:tuning.at},
+    ...pending.filter(t => t.tuningAt === tuning.at).reverse(),
     state.current && trackInfo(state.current.id),
     ...state.history.slice(0, 16).map(h => trackInfo(h.id)),
-    ...pending.filter(t => t.tuningAt !== state.directive.at),
+    ...pending.filter(t => t.tuningAt !== tuning.at),
   ].filter(Boolean).filter((t,i,tracks)=>tracks.findIndex(other=>other.id===t.id)===i);
   for (const track of recent) {
     track.liked = Boolean(state.likes[track.id]);
@@ -305,7 +320,6 @@ async function writeSong(writer,directive, targetLen, cancel, recording = null, 
   }
   const guest = findListener(directive);
   const references = (guest?.songs || []).map(s => ({title:s.title, artist:s.artist, tags:guest.source==="quick" ? s.tags : [], source: guest.name + "'s taste"}));
-  const tuning = state.directive;
 
   if (directive && !tuning.sound) {
     tuning.readingVersion = 6;
@@ -316,25 +330,25 @@ async function writeSong(writer,directive, targetLen, cancel, recording = null, 
       const sound = await interpret(directive, references, write,
         queries => searchReferences(queries, cancel), write,
         (queries, topics, records) => researchMusic(queries, topics, records, cancel));
-      if (tuning !== state.directive) return null;
+      if (!wanted(tuning)) return null;
       if (sound) {
         tuning.sound = sound;
       }
       tuning.soundStatus = sound ? "ready" : "fallback";
     } catch {
       // Keep the original request usable if the optional interpretation fails.
-      if (tuning !== state.directive) return null;
+      if (!wanted(tuning)) return null;
       tuning.soundStatus = "fallback";
       console.warn("[jam] using the listener's original words without a sound description");
     }
     saveState();
   }
-  if (tuning !== state.directive) return null;
+  if (!wanted(tuning)) return null;
   const plan = program(styleIndex.songs, recent, directive, references, Math.random, tuning);
   // Only the selected library credit leaves the server, never a shelf or listener.
   if (plan.anchor?.artist && plan.anchor.title && process.env.LIBRARY_LOOKUP !== "off") {
     const [record] = await searchReferences([plan.anchor], cancel);
-    if (tuning !== state.directive) return null;
+    if (!wanted(tuning)) return null;
     if (record?.genre) plan.anchor = {...plan.anchor,
       tags:[...new Set([...plan.anchor.tags, record.genre])], catalogGenre:record.genre};
   }
@@ -357,10 +371,10 @@ async function writeSong(writer,directive, targetLen, cancel, recording = null, 
 }
 
 const recordingLane = require("./render-lane").createRenderLane();
-const {metaWords,metaSignature,tuningScore} = require("./library-match");
+const {metaWords,metaSignature,tuningScore,alike} = require("./library-match");
 
 async function renderSong(request, cancel) {
-  const res = await fetch(CONFIG.gatewayBase + "/v1/audio/generate", {
+  const res = await gateway(CONFIG.gatewayBase + "/v1/audio/generate", {
     signal: within(300000, cancel),
     method: "POST",
     headers: { Authorization: "Bearer " + CONFIG.apiKey, "Content-Type": "application/json" },
@@ -395,8 +409,10 @@ async function measure(file, masterId) {
 // ---------------------------------------------------------------- karaoke
 const { normWords, alignLines } = require("./lyric-alignment");
 const lyricTiming = require("./lyric-timing");
-const transcribeTimings = lyricTiming.createTimer({run, gatewayBase:CONFIG.gatewayBase, apiKey:CONFIG.apiKey});
+const transcribeTimings = lyricTiming.createTimer({run, gatewayBase:CONFIG.gatewayBase, apiKey:CONFIG.apiKey,
+  send:(url,init)=>gateway(url,init,15000)});
 const pulses = require("./recording-pulse").createRecordingPulse({
+  fetch:gateway, start:action=>maintenance.start("finding a beat",action),
   enabled:process.env.WORLD_PULSE !== "0", gatewayBase:CONFIG.gatewayBase, apiKey:CONFIG.apiKey,
   // The playing song and the songs about to play come before the rest.
   list:async (includeArchive,signal)=>({queue:[state.current?.id,...state.queue,...reservePicks(3)].filter(Boolean),
@@ -458,12 +474,12 @@ async function makeCover(song, cancel, quiet=false) {
     "no lazy bokeh soup, no symmetrical wizard-of-oz layout.";
   for (const model of ["image", "image-fast"]) {
     try {
-      const res = await fetch(CONFIG.gatewayBase + "/v1/images/generations", {
+      const res = await gateway(CONFIG.gatewayBase + "/v1/images/generations", {
         signal: within(90000, cancel),
         method: "POST",
         headers: { Authorization: "Bearer " + CONFIG.apiKey, "Content-Type": "application/json" },
         body: JSON.stringify({ model, prompt, size: "1024x1024", n: 1 }),
-      });
+      }, 90000);
       if (!res.ok) { if (quiet) await res.body?.cancel(); else console.error("[jam] cover", model, res.status, (await res.text()).slice(0, 120)); continue; }
       const d = await res.json();
       const b64 = d.data && d.data[0] && (d.data[0].b64_json || d.data[0].base64);
@@ -522,7 +538,7 @@ function markPresent(now = Date.now()) {
 // fresh songs written for the station; the reserve is derived from the archive
 // at read time, so it never counts toward generation and never blocks a retune.
 function trackOnDisk(id) {
-  const dir = path.join(TRACKS_DIR, id);
+  const dir = recordDirectory(id);
   const metaPath = path.join(dir, "meta.json");
   if (!fs.existsSync(metaPath)) return null;
   try {
@@ -538,8 +554,10 @@ function archiveIds(now = Date.now()) {
   if (now - archiveCache.at < 5000) return archiveCache.ids;
   const found = [];
   try {
-    for (const d of fs.readdirSync(TRACKS_DIR)) {
-      try { found.push({ id: d, m: fs.statSync(path.join(TRACKS_DIR, d, "meta.json")).mtimeMs }); }
+    // A break also airs songs from the library. They count while history holds them,
+    // so that afterwards the rotation is as large as before.
+    for (const d of new Set([...fs.readdirSync(TRACKS_DIR), ...state.history.map(h => h.id)])) {
+      try { found.push({ id: d, m: fs.statSync(path.join(recordDirectory(d), "meta.json")).mtimeMs }); }
       catch { /* no metadata: not a song */ }
     }
   } catch { /* volume not mounted yet */ }
@@ -593,9 +611,43 @@ function tuningProfile() {
   return profile;
 }
 
+// During a break nothing new arrives for hours, and the few best matches would come
+// round again and again. So every public recording takes part, and one that aired
+// lately waits until the others had their turn. Likes and the tuning still lead.
+const REPEAT_MS = 3 * 3600_000;
+function breakPicks(n, now = Date.now()) {
+  const taken = new Set([state.current?.id, ...state.queue].filter(Boolean));
+  const aired = new Map(Object.entries(state.lastAir || {}));
+  for (const h of state.history) if (h.airedAt != null && !(aired.get(h.id) >= h.airedAt)) aired.set(h.id, h.airedAt);
+  const songs = catalog.songs(), byId = new Map(songs.map(song => [song.id, song]));
+  const profile = tuningProfile();
+  const lately = id => aired.get(id) > now - REPEAT_MS;
+  const ranked = songs.filter(song => !taken.has(song.id)).map(song => {
+    const at = aired.get(song.id) ?? 0, late = lately(song.id) ? at : 0;
+    return {song, at, late, votes: state.likes?.[song.id] >= 2 ? state.likes[song.id] : 0,
+      score: profile && !late ? tuningScore(song, profile) : 0};
+  }).sort((a,b) => a.late-b.late || (profile ? b.score-a.score || b.votes-a.votes : b.votes-a.votes) || a.at-b.at);
+  const seen = new Set([...taken, ...[...aired.keys()].filter(lately)].map(id => metaSignature(byId.get(id))).filter(Boolean));
+  const picks = [];
+  let prior = byId.get(state.queue.at(-1) ?? state.current?.id);
+  // Neighbours differ: never the same arrangement, and in free play not the same style.
+  const follows = ({song, late}) => (late || !seen.has(metaSignature(song))) && !alike(song, prior) &&
+    (profile || !song.family || song.family !== prior?.family);
+  while (picks.length < n && ranked.length) {
+    const at = Math.max(0, ranked.findIndex(follows));
+    const [{song}] = ranked.splice(at, 1);
+    if (!trackOnDisk(song.id)) continue;
+    seen.add(metaSignature(song));
+    picks.push(song.id);
+    prior = song;
+  }
+  return picks;
+}
+
 // Stable sorts preserve newest-first disk order among never-aired ties.
 function reservePicks(n) {
   if (n <= 0) return [];
+  if (maintenance.away()) return breakPicks(n);
   const taken = new Set(state.queue);
   if (state.current) taken.add(state.current.id);
   const aired = new Map();
@@ -735,7 +787,8 @@ setInterval(() => {
 
 function discardDraft() {
   if (ahead?.attempt) journal.append("discarded",ahead.tuning,ahead.attempt,{reason:"retuned"});
-  ahead?.controller.abort();
+  // During a break let the writer finish, so that the caller knows when it is free.
+  if (!maintenance.away()) ahead?.controller.abort();
   ahead = null;
 }
 
@@ -767,8 +820,8 @@ async function draft(tuning, cancel, recording) {
   journal.append("start",tuning,attempt);
   try {
     const shift=currentShift();
-    const writer=writers.route(CONFIG,shift);
-    const song = await writeSong(writer,tuning.text, targetLen, cancel, recording, attempt);
+    const writer=writers.route(CONFIG,shift,gateway);
+    const song = await writeSong(writer,tuning, targetLen, cancel, recording, attempt);
     if (song) {
       song.writerModel=writer.name;
       song.producerVersion=shift ? hostedVersion : studioVersion;
@@ -791,9 +844,12 @@ function writeAhead(tuning, recording) {
   // The audio queue and the single text slot have separate budgets. Even
   // the take filling the last audio slot can give the writer a head start.
   if (ahead || tuning !== state.directive || !hasListeners()) return;
-  const slot = ahead = { controller:new AbortController(), ready:false, tuning };
-  slot.result = draft(tuning, slot.controller.signal, recording).then(result => {
-    if (slot !== ahead || tuning !== state.directive) return null;
+  const slot = { controller:new AbortController(), ready:false, tuning };
+  const writing = maintenance.start("writing the next song", () => draft(tuning, slot.controller.signal, recording));
+  if (!writing) return;
+  ahead = slot;
+  slot.result = writing.then(result => {
+    if (slot !== ahead || !asked(tuning)) return null;
     slot.attempt = result.attempt;
     slot.ready = true;
     return result;
@@ -807,9 +863,9 @@ function writeAhead(tuning, recording) {
   });
 }
 
-async function generateTrack(cancel) {
+async function generateTrack(cancel, tuning) {
   try {
-    await recordTrack(cancel);
+    await recordTrack(cancel, tuning);
   } catch (error) {
     if (!cancel.aborted) {
       console.error("[jam] generation failed:", String(error.message || error).slice(0,300));
@@ -819,22 +875,21 @@ async function generateTrack(cancel) {
   }
 }
 
-async function recordTrack(cancel) {
-  const tuning = state.directive;
+async function recordTrack(cancel, tuning) {
   const slot = ahead;
   let prepared;
   if (slot && slot.tuning === tuning) {
     setStage("writing", "finishing the next draft");
     prepared = await slot.result;
     if (ahead === slot) ahead = null;
-    if (cancel.aborted || tuning !== state.directive) return;
+    if (cancel.aborted || !wanted(tuning)) return;
     if (!hasListeners()) {
       if (prepared) journal.append("discarded",tuning,prepared.attempt,{reason:"idle"});
       return;
     }
   }
   const {song,targetLen,attempt} = prepared || await draft(tuning, cancel);
-  if (!song || tuning !== state.directive) return;
+  if (!song || !wanted(tuning)) return;
   emit("write", song.note
     ? `Writing "${song.title}" (${Math.floor(targetLen / 60)}:${String(targetLen % 60).padStart(2, "0")}) — ${song.note}`
     : `Writing "${song.title}"`);
@@ -889,7 +944,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
     request.seed = crypto.randomBytes(4).readUInt32LE();
   const queuedAt = performance.now();
   if (recordingLane.busy) setStage("waiting", "waiting for the recorder");
-  const art = timed("coverMs", () => optionalCover(song, cancel));
+  const art = maintenance.part("a cover", () => timed("coverMs", () => optionalCover(song, cancel)));
   let recordedSeconds;
   const recording = recordingLane.run(cancel, () => {
     setStage("rendering", `recording "${song.title}"`);
@@ -899,7 +954,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
   writeAhead(tuning, {...song,attempt});
   const audio = await recording;
   // A late render cannot take the slot the listener just requested.
-  if (tuning !== state.directive) return journal.append("discarded",tuning,attempt,{reason:"retuned"});
+  if (!wanted(tuning)) return journal.append("discarded",tuning,attempt,{reason:"retuned"});
 
   const id = crypto.randomBytes(8).toString("hex");
   const dir = path.join(TRACKS_DIR, id);
@@ -944,7 +999,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
     }
   }
 
-  if (tuning !== state.directive) {
+  if (!wanted(tuning)) {
     fs.rmSync(dir, {recursive:true, force:true});
     return journal.append("discarded",tuning,attempt,{reason:"retuned"});
   }
@@ -979,10 +1034,12 @@ async function finishTrack(tuning, song, attempt, cancel) {
     {source:pp.source, mastering:pp.mastering, reported:audio.reported});
   invalidateArchive();
   // Put the new request ahead of the previous programming, in creation order.
-  const next = tuning === state.directive && tuning.at
-    ? state.queue.findIndex(q => trackInfo(q)?.tuningAt !== tuning.at) : -1;
-  if (next < 0) state.queue.push(id);
-  else state.queue.splice(next, 0, id);
+  // A request that waited through a break follows the one that waited before it.
+  const before = [tuning.at, tuning.follows].filter(Number.isFinite);
+  const next = asked(tuning) && tuning.at
+    ? state.queue.findLastIndex(q => before.includes(trackInfo(q)?.tuningAt)) + 1 : state.queue.length;
+  state.queue.splice(next, 0, id);
+  answered(tuning);
   const alignment = evidence?.observed.lyrics ?? lyricEvidence(meta);
   const measured = timings?.filter(l=>l.measured);
   journal.append("queued",tuning,attempt,{...elapsed,studioVersion:meta.studioVersion,trackId:id,title:song.title,
@@ -1002,9 +1059,19 @@ async function finishTrack(tuning, song, attempt, cancel) {
   console.log(`[jam] "${song.title}" ready (${state.queue.length} in queue)`);
 }
 
+function answered(tuning) {
+  delete tuning.open;
+  state.owed = state.owed.filter(t => t !== tuning);
+}
+
 let inFlight = 0;
 let writingFor = null;
 let generation = null;      // AbortController of the song being made
+function rest() {
+  lastError = production.lastIssue = null;
+  setStage("resting", "finished songs play until the studio is back");
+  if (state.directive.open) state.directive.promised = true;
+}
 async function engineLoop() {
   while (true) {
     let backoff = 3000;
@@ -1015,28 +1082,36 @@ async function engineLoop() {
         setStage("paused", "no one is tuned in", lastSeen ? lastSeen + CONFIG.idleGraceMs : Date.now());
       } else if (generating || state.queue.length + inFlight >= CONFIG.queueTarget) {
         if (!generating) setStage("idle", "the studio queue is full");
+      } else if (maintenance.closed()) {
+        // A single failure keeps its own status until the next try.
+        if (maintenance.away()) rest();
       } else {
         generating = true;
-        writingFor = state.directive;
+        writingFor = nextTuning();
         inFlight++;
         generation = new AbortController();
         lastError = null;
         setStage("starting", "picking the next record");
         const completed = production.completed;
-        try { await generateTrack(generation.signal); } finally { inFlight--; }
-        if (production.completed > completed) backoff = 0;
+        const {signal} = generation, tuning = writingFor;
+        try { await maintenance.start("a song", () => generateTrack(signal, tuning)); } finally { inFlight--; }
+        if (production.completed > completed) { backoff = 0; maintenance.worked(); }
       }
     } catch (e) {
       if (generation?.signal.aborted) {
         // the listener retuned: not a failure, start on the new request at once
         console.log("[jam] dropped a song made for a request that was replaced");
       } else {
+        const down = maintenance.failed(e);
         lastError = String(e.message || e).slice(0, 300);
         lastErrorAt = Date.now();
-        setStage("retrying", lastError);
+        if (maintenance.away()) rest(); else setStage("retrying", lastError);
         // A rejected song is a completed model call. Only service failures
-        // need the additional cooldown before the next attempt.
-        backoff = e.cause instanceof DraftRejected ? 3000 : 18000;
+        // need the additional cooldown before the next attempt. When the writer
+        // or recorder is away, the switch decides when to try again.
+        backoff = down || e.cause instanceof DraftRejected ? 3000 : 18000;
+        // One request that cannot be made must not hold up the ones behind it.
+        if (!down && state.owed.includes(writingFor) && (writingFor.tries = (writingFor.tries || 0) + 1) >= 3) answered(writingFor);
       }
     } finally {
       generating = false;
@@ -1079,7 +1154,7 @@ function trackInfo(id) {
 // A private request never enters shared state, web research, hosted writer
 // shifts, the public evidence journal, visual score cache, or archive.
 async function privateTake({station, recent, dir, signal, stage, coverReady, stillWanted, acceptSound, programme, ready, shedArtwork}) {
-  const writer = writers.route(CONFIG);
+  const writer = writers.route(CONFIG,undefined,gateway);
   const fast = (system,user) => chatJSONFast(writer,system,user,signal);
   const write = (system,user,n) => chatJSON(writer,system,user,n,signal);
   const seconds = CONFIG.songLenMin + Math.round(Math.random() * (CONFIG.songLenMax - CONFIG.songLenMin));
@@ -1122,7 +1197,7 @@ async function privateTake({station, recent, dir, signal, stage, coverReady, sti
   signal.throwIfAborted();
   // Artwork never holds a completed recording off air. Never recreate a
   // directory if the owner deletes the station while the image is in flight.
-  if (!shedArtwork()) makeCover(song,AbortSignal.any([signal,AbortSignal.timeout(90000)]),true).then(bytes=>{
+  if (!shedArtwork()) maintenance.part("a cover",()=>makeCover(song,AbortSignal.any([signal,AbortSignal.timeout(90000)]),true)).then(bytes=>{
     if (bytes && !signal.aborted) {
       fs.writeFileSync(path.join(dir,"cover.png"),bytes,{mode:0o600,flag:"wx"});
       coverReady();
@@ -1137,9 +1212,15 @@ const app = express();
 try {
   const ownerDir = path.resolve(CONFIG.dataDir, "owner");
   const privateStations = require("./private-stations").createStations({
-    dir: path.join(ownerDir,"stations"), produce:privateTake, lane:recordingLane,
+    dir: path.join(ownerDir,"stations"), lane:recordingLane,
+    produce:async take=>{
+      const result=await maintenance.start("a personal song",()=>privateTake(take));
+      if(result) maintenance.worked();
+      return result;
+    },
+    mayStart:()=>!maintenance.closed(), away:maintenance.away, failed:maintenance.failed,
     live:t=>lastSeen>0 && t-lastSeen<=45_000,
-    publicTrack:id=>catalog.recording(id), library:profile=>catalog.match(profile),
+    publicTrack:id=>catalog.recording(id), library:(profile,wide)=>catalog.match(profile,wide),
     playable:track=>catalog.playable(track),
     maxBytes:Number(process.env.JAM_PRIVATE_GB ?? 10)*1024**3,
   });
@@ -1153,6 +1234,7 @@ app.use(express.json());
 const audience=require("./room").createRoom({app,dir:CONFIG.dataDir,current:()=>state.current,trackInfo});
 const catalog=require("./catalog").installCatalog(app,CONFIG.dataDir,()=>state,trackInfo,recordDirectory,saveState);
 require("./tv").installTV(app);
+maintenance.install(app);
 scores.install(app,trackInfo,recordDirectory);
 app.get("/tv", (_req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
 require("./moments").installMoments(app,CONFIG.dataDir,TRACKS_DIR,trackInfo);
@@ -1196,6 +1278,7 @@ function studioReport(now, upcoming, shift) {
     backfill: upcoming.length - ready,       // archive songs filling the reserve
     reserve: { ready: upcoming.length, target: CONFIG.reserveTarget },
     audience: hasListeners(now),
+    away: maintenance.away(),                // a break: no new songs, and when it ends if that is known
     lastError, lastErrorAt,
   };
 }
@@ -1358,19 +1441,27 @@ app.post("/api/taste-quick", async (req, res) => {
 
 function retune(text, by, influence) {
   const at = Math.max(Date.now(), (state.directive.at || 0) + 1);
-  state.directive = { text, by, at,
+  // A request made during a break is kept when another replaces it. Each kept
+  // request gets one song afterwards, in order. The limit is about an hour of studio work,
+  // and whoever is already in line keeps their turn.
+  const before = state.directive, resting = Boolean(maintenance.away());
+  const kept = Boolean(before.open && before.text && before.text !== text && (resting || before.promised) && state.owed.length < 20);
+  if (kept) state.owed.push(before);
+  const follows = kept ? before.at : before.text === text ? before.follows : undefined;
+  state.directive = { text, by, at, open:Boolean(text), ...(resting && {promised:true}), ...(follows && {follows}),
     soundStatus: text ? "pending" : "ready",
     influence: text && [0, 35, 60, 90].includes(influence) ? influence : 35 };
   journal.append("tuned",state.directive);
   // Make room immediately. Keep the nearest fallback on deck, and preserve
   // the displaced track for replay just like a skip before airtime.
-  while (state.queue.length >= CONFIG.queueTarget) {
+  // During a break no new song is coming to take that place.
+  while (!resting && state.queue.length >= CONFIG.queueTarget) {
     state.history.unshift({id: state.queue.pop(), airedAt: null, savedBeforeAir:true});
   }
-  discardDraft();
+  if (ahead && !asked(ahead.tuning)) discardDraft();
   production.lastIssue = null;
   lastError = null;
-  generation?.abort();   // do not finish a song for a request that was just replaced
+  if (!wanted(writingFor)) generation?.abort();   // do not finish a song for a request that was just replaced
   saveState();
 }
 
@@ -1424,6 +1515,7 @@ app.get("/api/verify-lyrics", async (req, res) => {
   if (!fs.existsSync(src)) return res.status(404).json({ ok: false, msg: "no audio" });
   const lines = meta.timings.filter((l) => l.measured && l.start != null && l.end != null && l.end > l.start);
   if (!lines.length) return res.status(404).json({ok:false,msg:"no matched lyric lines"});
+  const check = maintenance.start("checking lyrics", async () => {
   const onsets = vocalOnsets(src);
   const results = [];
   for (const l of lines) {
@@ -1435,7 +1527,7 @@ app.get("/api/verify-lyrics", async (req, res) => {
       fd.append("file", new Blob([fs.readFileSync(tmp)], { type: "audio/wav" }), "w.wav");
       fd.append("model", "stt-diarize");
       fd.append("response_format", "diarized_json");
-      const r = await fetch(CONFIG.gatewayBase + "/v1/audio/transcriptions", {
+      const r = await gateway(CONFIG.gatewayBase + "/v1/audio/transcriptions", {
         method: "POST",
         headers: { Authorization: "Bearer " + CONFIG.apiKey },
         body: fd,
@@ -1452,6 +1544,10 @@ app.get("/api/verify-lyrics", async (req, res) => {
       results.push({ text: l.text, start: l.start, overlap: 0, got: `ERR ${e.message}` });
     } finally { try { fs.rmSync(tmp); } catch { /* tmp cleanup best-effort */ } }
   }
+  return results;
+  });
+  if (!check) return res.status(503).json({ ok: false, msg: "The studio is taking a break" });
+  const results = await check;
   const sttMatched = results.filter((r) => r.overlap >= 0.5).length;
   const onsetMatched = results.filter((r) => r.onsetNear).length;
   const matched = sttMatched; // A nearby beat alone cannot confirm the lyric.
@@ -1469,7 +1565,8 @@ async function retime(id) {
   repairing=true;
   try {
     const stats={};
-    const segments=await transcribeTimings(file,original.durationSec,stats,original);
+    const segments=await maintenance.start("timing lyrics",()=>transcribeTimings(file,original.durationSec,stats,original));
+    if (!segments) return {ok:false,msg:"The studio is taking a break"};
     // Library rotation and artwork may have changed the record during recognition.
     const meta=trackInfo(id);
     if (!meta || meta.lyrics!==original.lyrics || meta.file!==original.file) return {ok:false,msg:"Song changed"};

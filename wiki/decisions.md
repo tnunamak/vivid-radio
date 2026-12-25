@@ -167,3 +167,11 @@ A match has to be won by a hit. When the closing dark decided the last places, t
 Decided 2026-12-18 · Stands
 
 A listener joining halfway through a song should see the same pulse as someone who heard the opening. The simpler tracker missed the beat on part of the listening set. The more accurate tracker needed a model runtime. Run it on the gateway beside transcription and [keep the result with the recording](system.md#who-owns-what). The station can use the beat times without hosting a model, and the world can use the same score if the tracker changes.
+
+## 23. The radio plays through a break of the studio
+
+Decided 2026-12-24 · Stands
+
+Work on the graphics cards used to wait until nobody was listening. It does not wait any more. The station plays from the songs it has made, requests are kept for afterwards, and everything that needs no cards goes on. See [how a break works](system.md#when-the-studio-takes-a-break).
+
+> "no there is a library get a perfectly designed feature for maintenance that uses the library and whatever it can" — Tim, 2026-12-24

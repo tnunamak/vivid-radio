@@ -18,6 +18,13 @@ function metaSignature(meta) {
   const tags = [...metaWords(meta.tags)].sort().join(" ");
   return caption ? caption + "|" + tags : null; // tags alone are not an exact loop
 }
+// The same arrangement described in almost the same words.
+function alike(a, b) {
+  const x = metaWords(a?.caption), y = metaWords(b?.caption);
+  if (x.size < 6 || y.size < 6) return false;
+  const common = overlap(x, y);
+  return common / (x.size + y.size - common) >= .82;
+}
 function tuningScore(meta, profile) {
   if (!meta || !profile) return 0;
   let score = 0;
@@ -70,7 +77,7 @@ function indexLibrary(tracks) {
     for (const word of weights.keys()) counts.set(word,(counts.get(word) || 0)+1);
     return {track,weights,sounds:describe(track),signature:metaSignature(track),artists:new Set(creditRows(track).map(c=>norm(c.artist)))};
   });
-  const alike = likeness(rows);
+  const similar = likeness(rows);
   const idf = word => 1 + Math.log((rows.length+1)/((counts.get(word)||0)+1));
   function query(value) {
     const normalized = norm(value);
@@ -92,7 +99,8 @@ function indexLibrary(tracks) {
     }
     return available ? hits/available : 0;
   }
-  return ({text,seed,sound}) => {
+  // wide: every recording, nearest first, instead of only those that suit.
+  return ({text,seed,sound},wide) => {
     const {tokens,named,remainder}=query(text);
     // A saved station comes from a file, so its cues may be damaged.
     const cues = (Array.isArray(seed?.examples) ? seed.examples : []).map(example=>
@@ -106,13 +114,14 @@ function indexLibrary(tracks) {
       // A chosen song always has relatives to play beside it. Words may ask for
       // something the library lacks, so a song must come closer to stand in, and
       // one or two sounds are too little to go on.
-      const seedScore = Math.max(0,...cues.map(sounds=>alike(sounds,row)));
-      const soundScore = Math.max(coverage(row.weights,description),intended.length >= 3 ? alike(intended,row) : 0);
+      const seedScore = Math.max(0,...cues.map(sounds=>similar(sounds,row)));
+      const soundScore = Math.max(coverage(row.weights,description),intended.length >= 3 ? similar(intended,row) : 0);
       const score = Math.max(wordsScore >= .4 ? wordsScore : 0,
         soundScore >= .45 ? soundScore : 0, seedScore >= .3 ? seedScore : 0);
+      if (wide) return [{track:row.track,score:Math.max(wordsScore,soundScore,seedScore),signature:row.signature}];
       return score ? [{track:row.track,score,signature:row.signature}] : [];
     }).sort((a,b)=>b.score-a.score || a.track.id.localeCompare(b.track.id));
   };
 }
 
-module.exports={metaWords,metaSignature,tuningScore,indexLibrary};
+module.exports={metaWords,metaSignature,alike,tuningScore,indexLibrary};

@@ -93,6 +93,22 @@ The station keeps a [small set of musical cues](../sound-seed.js). These come fr
 
 The live station and personal stations share [one recorder](../render-lane.js) and take turns. Only a listener who is hearing their station holds a turn, so a paused or closed tab costs nothing. [Library songs that suit the words, or sound like the songs it started from](../library-match.js), fill the time between new ones.
 
+## When the studio takes a break
+
+The graphics cards and the writer are sometimes needed for other work. [One switch](../maintenance.js) then lets the station play from what it has. It has an owner, a reason and an end, and it is a file on the station's disk that every copy of the station reads each time. So a restart changes nothing, and a forgotten break ends by itself.
+
+| State | What it means | What leads out of it |
+| --- | --- | --- |
+| Off | The studio works for whoever is listening. | Someone turns the switch. |
+| Draining | Nothing new starts. A song under way finishes, with its cover and lyric timing. | The last answer arrives, or the time a lost request may still take runs out. |
+| Clear | Nothing of the station's is open at the gateway or the hosted writer, and nothing can start. | The holder ends the break, or its end comes. |
+
+- Every request that costs the cards or the writer passes through [`send`](../maintenance.js). Each copy records its open work on the disk before it checks the switch, so two copies during a deploy, or one that crashed, cannot make "clear" untrue. [A model](../.agents/skills/verify-timeline-protocol/Break.tla) checks every order of these steps.
+- One owner holds the switch. Someone else is refused and told who has it. The holder moves the end by turning it on again. When the end comes the studio starts, whatever the holder is doing.
+- Fresh songs air first. After them [`breakPicks`](../server.js) draws on every public recording: what suits the tuning, then what the room liked, and never one that aired a short while ago while another is left. Personal stations follow the same rule and turn to the nearest songs when the ones that suit are used up.
+- A request is saved and says so in one line. Requests that replaced each other get one song each afterwards, in order. A writer or recorder that keeps failing has the same effect without the switch, and the studio tries again after longer and longer pauses.
+- Left out: a list of several holders, because two jobs would want the same cards; a stop that throws a song away, because the gateway may go on with it; and any notice across the page. "Clear" says nothing about other users of the cards, a model that stays loaded, or the [TV picture](../scripts/tv.cjs), which is drawn elsewhere.
+
 ## The game lab
 
 The [game lab](../play/index.html) is a page of small phone games made to find out which ones feel good. It lives on the station's site at `/play/`. No page links to it and it asks search engines to stay away. It shares no code with the station's player. [The image](../scripts/radio/image.mjs) copies only the [files a phone may ask for](../play/files.mjs).

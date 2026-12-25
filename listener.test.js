@@ -41,7 +41,7 @@ function draft() {
     return controls.get(id);
   };
   const context = {
-    $, LS:{set() {}}, fetchState() {},
+    $, LS:{set() {}}, fetchState() {}, state:{},
     fetch:async (url, init) => {
       posts.push({url, body:JSON.parse(init.body)});
       return {ok:true, json:async () => ({ok:true, songs:3, count:3})};

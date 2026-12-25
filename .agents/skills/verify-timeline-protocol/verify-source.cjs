@@ -5,10 +5,11 @@ const vm = require("node:vm");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const {DraftRejected} = require("../../../director");
+const {metaWords, metaSignature, tuningScore, alike} = require("../../../library-match");
 const src = fs.readFileSync(process.argv[2] || "server.js", "utf8");
 const sourceSha = crypto.createHash("sha256").update(src).digest("hex");
 const mutation = process.argv[3] || "none";
-const expectedSrc = "7be0814234d03fcfa1cde5df1b70e16b08db8983e988489f093eb01c6492fb5b";
+const expectedSrc = "56c10395484ede5febfffcfc3f461a89c1db7235a1afb5c7dff92dcc05b86c3e";
 if (!["none","trim-scratch","hold-scratch","counter-scratch"].includes(mutation)) throw Error("unknown mode");
 function extract(name) {
   const re = new RegExp("^(?:async )?function " + name + "\\([\\s\\S]*?^\\}", "m");
@@ -31,16 +32,20 @@ const productionDecl = lines(/^const production = .*;$/m, "production counters")
 const statusDecl = lines(/^let generating = .*;\nlet lastError = .*;\nlet lastErrorAt = .*;$/m, "studio status");
 const reservationDecl = lines(/^let inFlight = .*;\nlet writingFor = .*;\nlet generation = .*$/m, "render reservation");
 const GRACE = 90000;
-function create({ cur = null, start = 0, q = [], h = [], disk = {}, target = 2, now = 100000, listen=true, lastSeen = null } = {}) {
+function create({ cur = null, start = 0, q = [], h = [], disk = {}, target = 2, now = 100000, listen=true, lastSeen = null, resting = false } = {}) {
   let t = now, timers = {}, retired = [];
   const entries = new Map(Object.entries(disk).map(([id,o]) => [id,{...o}]));
   const lookup = p => {
     const [,id,name] = new RegExp("^/tracks/([^/]+)/(.+)$").exec(p) || [];
     return [entries.get(id), name];
   };
-  const state = { current: cur ? {id:cur, startedAt:start} : null, queue:q.slice(), history:h.map((x,i)=>typeof x==="string"?{id:x, airedAt:-i}:x), events:[] };
+  const state = { current: cur ? {id:cur, startedAt:start} : null, queue:q.slice(), owed:[], directive:{text:""}, history:h.map((x,i)=>typeof x==="string"?{id:x, airedAt:-i}:x), events:[] };
   const flight = [], waits=[], saves=[], retries=[];
   const ctx = {
+    metaWords, metaSignature, tuningScore, alike,
+    // The switch itself is modelled in Break.tla and tested in maintenance.test.js.
+    maintenance:{closed:()=>resting,away:()=>resting?{planned:true,until:t+1}:null,failed:()=>false,worked:()=>{},start:(_,f)=>resting?null:f()},
+    catalog:{songs:()=>[...entries].map(([id,o])=>({...o.music,id}))},
     state, path:path.posix, TRACKS_DIR:"/tracks", AbortController, DraftRejected,
     CONFIG:{dataDir:"/data",songLenMin:1, historyLimit:1, queueTarget:target, idleGraceMs:GRACE, archiveScan:50},
     fs:{
@@ -63,10 +68,9 @@ function create({ cur = null, start = 0, q = [], h = [], disk = {}, target = 2, 
   vm.createContext(ctx);
   vm.runInContext([lastSeenDecl, hasListenersDecl, extract("holdIdleClock"), extract("markPresent"), archiveCacheDecl,
     extract("invalidateArchive"), extract("recordDirectory"), extract("trackInfo"), extract("trackOnDisk"), extract("archiveIds"),
-    lines(/^const STOP_WORDS = .*;$/m,"reserve words"), extract("metaWords"), extract("overlap"),
-    extract("reserveMeta"), extract("metaSignature"), extract("tuningProfile"), extract("tuningScore"),
-    extract("reservePicks"), extract("dropUnplayableQueue"), extract("nextUp"), advance, repair, clock,
-    productionDecl, statusDecl, reservationDecl, extract("engineLoop"),
+    extract("reserveMeta"), extract("tuningProfile"),
+    lines(/^const REPEAT_MS = .*;$/m,"break repeat window"), extract("breakPicks"), extract("reservePicks"), extract("dropUnplayableQueue"), extract("nextUp"), advance, repair, clock,
+    productionDecl, statusDecl, reservationDecl, lines(/^const nextTuning = .*;$/m,"next tuning"), extract("answered"), extract("rest"), extract("engineLoop"),
     "globalThis.lab={advanceTimeline,reservePicks,nextUp,holdIdleClock,markPresent,engineLoop,production,hasListeners,presence:v=>lastSeen=v,lastSeen:()=>lastSeen,inFlight:()=>inFlight,generating:()=>generating};"].join("\n"),
     ctx,{filename:"timeline-extracted.cjs"});
   ctx.lab.presence(lastSeen ?? (listen ? t : 0));
@@ -83,6 +87,12 @@ function trimReferences(l, test) {
 }
 async function reservations() {
   const q0=["a","b"];
+  for (const count of [0,1,2]) for (const listen of [false,true]) { // A break admits nothing, whoever listens.
+    const l=create({q:q0.slice(0,count),listen,resting:true});
+    void l.engineLoop();
+    for(let i=0;i<3;i++){await new Promise(setImmediate);l.waits.shift()?.f();}
+    assert.equal(l.flight.length,0); assert.equal(l.inFlight(),0);
+  }
   for (const count of [0,1,2]) for (const listen of [false,true]) for(const order of ["skip-first","release-first"]) {
     const l=create({q:q0.slice(0,count),listen});
     const workers=[l.engineLoop(),l.engineLoop()];

@@ -1132,6 +1132,7 @@ function render(state) {
   const next = state.queue.find(t => !t.reserve && t.tuningAt === rs?.at);
   $("activeRequest").textContent = !rs?.at || rs.at !== d?.at ? ""
     : next ? "Coming up · " + next.title
+    : state.studio?.away && d.open ? window.jamStations.saved("This request", state.studio.away)
     : rs.interpreting ? "Reading the request…"
     : rs.interpretationFailed ? "The studio is using the request as written."
     : rs.shaping ? "The studio is writing a song for this request."
@@ -1482,6 +1483,7 @@ async function tuneFromCatalog(q) {
       ? (result.catalogAnswered ? "No matches." : "The catalog didn’t answer.") + " Your words now guide the live station."
       : "The station is using " + matches + (result.genre ? " (" + result.genre + ")" : "") + " as references." +
         (result.partial ? " No match for " + result.unresolvedTerms.join(", ") + "." : "");
+    if (state.studio?.away) msg.textContent += " " + window.jamStations.saved("Your request", state.studio.away);
     await fetchState();
     return true;
   } catch {
@@ -2207,7 +2209,7 @@ function renderPrivateQueue() {
   $("privateHead").textContent = own ? "Up next" : waiting ? "Your queue · " + songs + " waiting"
     : view.context?.title ? "Your queue · " + view.context.title : "Your queue";
   $("queueStart").hidden = !waiting;
-  $("queueNote").textContent = own ? (view.index + 1 < view.items.length ? "" : "Your next song is being made.") : waiting
+  $("queueNote").textContent = own ? (view.index + 1 < view.items.length ? "" : window.jamStation?.studio?.away ? "New songs start when the studio is back." : "Your next song is being made.") : waiting
     ? "Only you will hear these. The live station keeps playing until you start your queue."
     : "Only you hear these songs. The live station keeps playing.";
   const signature = view.revision + "|" + privateKey + "|" + waiting;
@@ -3072,8 +3074,8 @@ async function tuneStation(text) {
     });
     if (!response.ok) throw Error();
     await fetchState();
-    $("retuneStatus").textContent = text
-      ? "Request received — the current song keeps playing while we shape the next one."
+    $("retuneStatus").textContent = text && state.studio?.away ? window.jamStations.saved("Your request", state.studio.away)
+      : text ? "Request received — the current song keeps playing while we shape the next one."
       : "Back to free play.";
     return true;
   } catch {

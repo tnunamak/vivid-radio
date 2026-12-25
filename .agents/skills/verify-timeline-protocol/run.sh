@@ -33,6 +33,14 @@ tlc Spec-refill.cfg 12 refill-rank
 tlc Spec.cfg 12 trim
 tlc Spec.cfg 12 reservation
 tlc Spec.cfg 12 idle
+# The switch for a break has its own model and its own broken variants.
+cp -- "$here/Break.tla" "$scratch/Break.tla"
+for bug in none norecord onelook forget steal; do
+  sed "s/\"none\"/\"$bug\"/" "$here/Break.cfg" > "$scratch/Break.cfg"
+  code=0; ( cd "$scratch"; status npx -y everystate@0.4.2 Break.tla ) || code=$?
+  want=12; [[ "$bug" = none ]] && want=0
+  if [[ "$code" != "$want" ]]; then echo "unexpected result: Break/$bug (wanted $want, got $code)" >&2; exit 1; fi
+done
 source_check "$repo/server.js" 0
 if grep -q SOURCE_NEWEST_METADATA_BLOCKS_PLAYABLE_FALLBACK "$scratch/source-none.log"; then exit 1; fi
 if grep -q SOURCE_TRIM_REMOVES_REFERENCED_MEDIA "$scratch/source-none.log"; then exit 1; fi

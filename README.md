@@ -166,6 +166,24 @@ Deployed on Coolify (project "Vivid Radio", app `vivid-radio`) with a
 persistent volume at `/data` (state, tracks, listeners).
 `bash scripts/deploy.sh "<message>"` commits, pushes and queues a deployment.
 
+## Taking the cards for other work
+
+The radio plays on from its finished songs while the studio takes a break.
+
+```sh
+node scripts/maintenance.mjs on   --owner recorder --reason "long recording" --for 90m
+node scripts/maintenance.mjs wait --owner recorder   # returns once the cards and the writer are free
+node scripts/maintenance.mjs off  --owner recorder
+node scripts/maintenance.mjs status
+```
+
+Use an owner name that only your job uses. Start your work only after `wait`
+exits with 0. The break ends by itself at the time you gave, even if your job
+still runs, so repeat `on` with a new time before then. After an end, begin
+again with `on` and `wait`. The key is in `~/.config/jellyfish-jam/maintenance-token`
+on the owner's computer, and the command never prints it. The route is
+`/api/maintenance`. [How a break works](wiki/system.md#when-the-studio-takes-a-break).
+
 ## Checks
 
 Run `npm test` with Node 22+ and FFmpeg. The tests use the real taste
