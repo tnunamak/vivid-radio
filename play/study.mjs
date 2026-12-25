@@ -5,6 +5,8 @@ import { pathToFileURL } from "node:url";
 import { bar, unpack, FRAMES } from "./kit/tape.mjs";
 import { rulesFor } from "./rules.mjs";
 
+// In these the hearts are tries, spent on purpose. Elsewhere one is lost to a mistake.
+const TRIES = new Set(["lead", "root"]);
 const HZ = 120, WORD = { d: "down", u: "up", m: "move", c: "cancel", w: "wake" }, round = (v, n = 10) => Math.round(v * n) / n;
 export const at = tick => round(tick / HZ);
 
@@ -23,7 +25,7 @@ export async function study(run, { deep = true } = {}) {
     const heard = q.tick(); for (const e of heard) out.heard[e.kind] = (out.heard[e.kind] ?? 0) + 1;
     if (q.s.ask && !was) asked = { tick, title: q.s.ask.title, of: [...q.s.ask.cards, ...q.s.ask.extra].map(c => ({ id: c.id, name: c.name })) };
     const picked = heard.find(e => e.kind === "chosen"); if (picked && asked) { out.choices.push({ at: at(asked.tick), took: at(tick - asked.tick), title: asked.title, chose: asked.of.find(c => c.id === picked.id)?.name ?? picked.id, over: asked.of.filter(c => c.id !== picked.id).map(c => c.name) }); asked = null; }
-    if (q.s.hearts < hearts) out.losses.push({ at: at(tick), left: q.s.hearts, by: heard.map(e => e.kind).filter(k => !["end", "note"].includes(k)).at(-1) ?? null });
+    if (q.s.hearts < hearts) out.losses.push({ at: at(tick), left: q.s.hearts, spent: TRIES.has(run.game) || q.s.score > score, by: heard.map(e => e.kind).filter(k => !["end", "note"].includes(k)).at(-1) ?? null });
     if (q.s.hearts > hearts) out.healed = (out.healed ?? 0) + 1; hearts = q.s.hearts;
     if (q.s.score > score && !q.s.over) { if (out.scored == null && tick >= from) out.scored = at(tick); const gain = q.s.score - score; if (gain > top) { top = gain; out.best = { at: at(tick), gain: Math.round(gain) }; } plain = tick; } score = q.s.score;
     // The page turns the bar red below a quarter, in games that are not calm.

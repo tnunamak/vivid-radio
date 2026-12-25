@@ -66,7 +66,10 @@ export function createRecorder({ keep, shelf = null, post, about = () => ({}), r
       run.tick = s.tick;
     }
     if (frames) { say("frames", frames); frames = null; }
-    const now = run && sound(); if (now) { const state = muted() ? "muted" : now[0] === "running" && now[1] === run.beat ? "stuck" : now[0]; run.beat = now[1]; if (state !== heard) say("sound", { state: heard = state }); }
+    const now = run && sound(); if (now) {
+      // Its clock is only asked again after a while, or a sound that runs would seem to stand still.
+      const [admits, beat] = now, since = clock() - (run.asked ?? -Infinity), state = muted() ? "muted" : admits !== "running" ? admits : since > 1000 && since < 60000 && beat === run.beat ? "stuck" : heard === "stuck" && since <= 1000 ? heard : admits; if (!(since <= 1000)) { run.beat = beat; run.asked = clock(); }
+      if (state !== heard) say("sound", { state: heard = state }); }
   }
   const here = () => ({ run: run.id, tick: run.session.s.tick, score: Math.round(run.session.s.score), mark: mark(run.session.s) });
   function finish(how, more) { note(); const { s } = run.session; say("end", { ...here(), how, ...(s.why && { why: s.why }), ...(s.won && { won: true }), ...more }); run.over = true; }

@@ -57,6 +57,10 @@ test("pieces that come twice, late or not at all are put right or owned up to", 
   const { rows } = q.site; assert.ok(rows.length >= 4); watched(visits([...rows].reverse().concat(rows[1]))[0].runs[0]);
   const holed = visits(rows.filter(r => r.n !== 1))[0]; assert.deepEqual(holed.missing, [[1, 1]]); assert.equal(tapeOf(holed.runs[0]).whole, false);
 });
+test("sound is said to be stuck only when it is", async () => {
+  let beat = 0; const heard = async moves => { const q = phone({ sound: () => ["running", moves ? beat += .1 : 5] }); q.go("open", { game: "leap" }); q.go("start", { seed: 5 }); q.play(2); q.recorder.tick(); q.pass(5); q.recorder.tick(); if (moves) beat -= .1; q.play(2); q.recorder.tick(); q.recorder.flush(); await settle(); return visits(q.site.rows)[0].events.filter(e => e.kind === "sound").map(e => e.state); };
+  assert.deepEqual(await heard(true), ["running"]); assert.deepEqual(await heard(false), ["running", "stuck"]);
+});
 test("a made-up visit cannot name a file, ask for endless work or break the reading of others", () => {
   const start = more => [0, "start", { run: 0, game: "leap", seed: 1, height: 760, level: 0, ...more }], read = (...events) => visits([{ visit: "ab".repeat(8), phone: "cd".repeat(8), n: 0, at: "2026-12-20T20:00:00Z", events }])[0].runs;
   assert.equal(read(start()).length, 1); for (const more of [{ game: "../../x" }, { game: 7 }, { version: "root-line" }, { version: "leap-../x" }, { seed: "1" }, { height: 1e9 }, { run: 1e9 }, { run: "__proto__" }, { tick: 1e12 }]) assert.equal(read(start(more)).length, 0, JSON.stringify(more));

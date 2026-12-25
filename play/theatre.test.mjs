@@ -26,7 +26,7 @@ test("old rows still read, with and without a finger", async t => {
 test("a visit is told in order, and what is only guessed is kept apart with its reason", async t => {
   const end = 6000 + poor.ticks / .12, dir = await folder(t, { trace: [visit([[end + 100, "idle", { where: "over", x: 9, y: 9 }], [end + 200, "idle", { where: "over", x: 9, y: 9 }], [end + 300, "idle", { where: "over", x: 9, y: 9 }], [end + 900, "fault", { what: "It broke", where: "app.mjs:1" }], [end + 1000, "hidden"]])] });
   const { facts, guesses } = await told(dir, "tell", "abab"); assert.deepEqual(facts.map(f => f.t), facts.map(f => f.t).toSorted((a, b) => a - b));
-  for (const kind of ["visit", "open", "start", "first points", "lost a life", "ended", "warning", "idle", "fault", "away", "last"]) assert.ok(facts.some(f => f.kind === kind), kind);
+  for (const kind of ["visit", "open", "start", "first points", "heart", "ended", "warning", "idle", "fault", "away", "last"]) assert.ok(facts.some(f => f.kind === kind), kind);
   assert.ok(guesses.length && guesses.every(g => g.because)); assert.match(guesses.map(g => g.text).join(), /looked like a button/); assert.match(await ask(["tell", "last", "--from", dir]), /guesses, not checked with anybody/);
 });
 test("the state at a moment is the state the player had", async t => {
