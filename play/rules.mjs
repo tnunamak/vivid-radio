@@ -1,7 +1,7 @@
 // Which exact rules was a match played by? Every page carries a short name for all the files
 // that decide a match. The name is made from the contents, the way git names them, so an old
 // match finds its rules again in git's history, however much the games have changed since.
-import { execFile, execFileSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { homedir } from "node:os";

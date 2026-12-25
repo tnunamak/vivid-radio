@@ -57,12 +57,17 @@ test("pieces that come twice, late or not at all are put right or owned up to", 
   const { rows } = q.site; assert.ok(rows.length >= 4); watched(visits([...rows].reverse().concat(rows[1]))[0].runs[0]);
   const holed = visits(rows.filter(r => r.n !== 1))[0]; assert.deepEqual(holed.missing, [[1, 1]]); assert.equal(tapeOf(holed.runs[0]).whole, false);
 });
+test("a made-up visit cannot name a file, ask for endless work or break the reading of others", () => {
+  const start = more => [0, "start", { run: 0, game: "leap", seed: 1, height: 760, level: 0, ...more }], read = (...events) => visits([{ visit: "ab".repeat(8), phone: "cd".repeat(8), n: 0, at: "2026-12-20T20:00:00Z", events }])[0].runs;
+  assert.equal(read(start()).length, 1); for (const more of [{ game: "../../x" }, { game: 7 }, { version: "root-line" }, { version: "leap-../x" }, { seed: "1" }, { height: 1e9 }, { run: 1e9 }, { run: "__proto__" }, { tick: 1e12 }]) assert.equal(read(start(more)).length, 0, JSON.stringify(more));
+  assert.equal(read(start(), [1, "hand", { run: 0, tick: 1e12 }])[0].ticks, 0); assert.equal(read(start(), [1, "hand", { run: 0, tick: 5, log: "5zzzz" }])[0].broken, true); assert.equal(read(start(), [1, "frames", { run: 0, h: 3, late: "x", long: 4 }]).length, 1);
+});
 test("turned off means nothing is sent, nothing waits and the phone has no number", async () => {
   const off = phone({ keep: new Map([["quiet", true]]) }); off.go("open", { game: "leap" }); off.go("start", { seed: 5 }); off.play(1); off.recorder.tick(); off.recorder.away(true); await settle();
   assert.deepEqual([off.posts.length, off.shelf.length, off.keep.has("phone")], [0, 0, false]);
   const q = phone({ site: { rows: [], up: false } }); q.go("open", { game: "leap" }); q.go("start", { seed: 5 }); q.play(1); q.recorder.tick(); await settle(); assert.ok(q.shelf.length > 0);
   const sent = q.posts.length; q.recorder.turn(false); q.site.up = true; for (const f of q.timers.splice(0)) f(); q.play(1); q.go("home"); q.recorder.tick(); q.recorder.flush(); await settle();
-  assert.deepEqual([q.posts.length, q.shelf.length, q.keep.get("phone")], [sent, 0, null]);
+  assert.deepEqual([q.posts.length, q.shelf.length, q.keep.get("phone"), q.recorder.on, q.recorder.visit], [sent, 0, null, false, null]);
   q.recorder.turn(true); q.go("open", { game: "leap" }); q.recorder.flush(); await settle(); assert.ok(q.posts.length > sent);
 });
 test("a recorder that breaks is never noticed by the game", () => {

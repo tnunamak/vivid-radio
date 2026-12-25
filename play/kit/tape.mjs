@@ -24,7 +24,7 @@ export function unpack(kept) {
   const step = () => { const n = take(); return n % 2 ? -(n + 1) / 2 : n / 2; };
   while (at < kept.length) {
     const head = take(), kind = head % 6;
-    if (kind === AGAIN) { for (let n = take(); n > 0; n--) log.push([tick, "m", x / 10, y / 10]); continue; }
+    if (kind === AGAIN) { let n = take(); if (n > 5000) throw new Error("This finger record is damaged."); for (; n > 0; n--) log.push([tick, "m", x / 10, y / 10]); continue; }
     tick += Math.floor(head / 6); x += step(); y += step(); log.push([tick, LETTERS[kind], x / 10, y / 10]);
   }
   return log;
@@ -33,7 +33,11 @@ export function unpack(kept) {
 // The most milliseconds in each bar of a histogram. The last bar is everything slower.
 export const FRAMES = [9, 12, 18, 26, 34, 50, 100, 250], TOUCHES = [8, 16, 24, 33, 50, 100, 200];
 export const bar = (edges, ms) => { let i = 0; while (i < edges.length && ms > edges[i]) i++; return i; };
-const add = (a, b) => b.map((n, i) => n + (a[i] ?? 0));
+const add = (a, b) => Array.isArray(b) ? b.map((n, i) => n + (a[i] ?? 0)) : a;
+// Anybody can send the site a visit, so nothing in one is trusted. A name becomes the name of
+// a file, and a length becomes work, and neither may be made up.
+const LONGEST = 120 * 3600 * 2, whole = (n, most) => Number.isInteger(n) && n >= 0 && n <= most;
+const fair = q => /^[a-z]{2,12}$/.test(q.game) && (q.version == null || /^[a-z]{2,12}(-[a-z]{2,12})?$/.test(q.version) && q.version.split("-")[0] === q.game) && Number.isInteger(q.seed) && q.height >= 300 && q.height <= 3000 && whole(q.level ?? 0, 99) && whole(q.tick ?? 0, LONGEST);
 
 // Puts the pieces of every visit back together. A piece may come twice, late or out of order,
 // and one may be missing: then the visit says so, and so does each match it left a hole in.
@@ -50,10 +54,10 @@ export function visits(rows) {
       for (const [t, kind, more = {}] of piece.events) {
         const e = { t, kind, ...more }; events.push(e);
         if (kind === "visit" && more.clock) began = more.clock;
-        if (kind === "start") { run = { ...more, t, log: [], ticks: more.tick ?? 0, times: [], checks: [], frames: [], late: [], long: [], soft: null, pauses: [], end: null }; runs[more.run] = run; }
-        const mine = runs[more.run]; if (!mine) continue;
-        if (kind === "hand") { mine.log.push(...unpack(more.log ?? "")); mine.ticks = Math.max(mine.ticks, more.tick); mine.times.push([t, more.tick]); }
-        if (kind === "frames") { mine.frames = add(mine.frames, more.h); mine.late = add(mine.late, more.late); mine.long.push(...(more.long ?? [])); }
+        if (kind === "start" && whole(more.run, 5000) && fair(more)) { run = { ...more, t, log: [], ticks: more.tick ?? 0, times: [], checks: [], frames: [], late: [], long: [], soft: null, pauses: [], end: null }; runs[more.run] = run; }
+        const mine = whole(more.run, 5000) && runs[more.run]; if (!mine || more.tick != null && !whole(more.tick, LONGEST)) continue;
+        if (kind === "hand") { try { for (const step of unpack(more.log ?? "")) mine.log.push(step); } catch { mine.broken = true; } mine.ticks = Math.max(mine.ticks, more.tick); mine.times.push([t, more.tick]); }
+        if (kind === "frames") { mine.frames = add(mine.frames, more.h); mine.late = add(mine.late, more.late); if (Array.isArray(more.long)) mine.long.push(...more.long.filter(Array.isArray)); }
         if (kind === "soft") mine.soft = more.sharp;
         if (kind === "pause") mine.pauses.push({ t, tick: more.tick });
         if (kind === "resume" && mine.pauses.length) mine.pauses.at(-1).back = t;

@@ -29,7 +29,7 @@ export function createRecorder({ keep, shelf = null, post, about = () => ({}), r
   function begin() {
     phone = keep.get("phone"); if (!/^[0-9a-f]{16}$/.test(phone ?? "")) keep.set("phone", phone = hex());
     visit = hex(); started = clock(); n = 0; events = []; queue = []; size = 0; flying = 0; cancel = new AbortController(); run = null; runs = 0; frames = null; heard = ""; faults = 0; skip = true; touched = null; rate = [];
-    const opened = (keep.get("visits") ?? 0) + 1; keep.set("visits", opened); say("visit", { clock: started, opened, ...about() });
+    const opened = (keep.get("visits") ?? 0) + 1; keep.set("visits", opened); let facts = {}; try { facts = about(); } catch { faults++; } say("visit", { clock: started, opened, ...facts });
     const mine = visit; rules?.then(name => { if (mine === visit && name) say("rules", { name }); }, () => {});
     // What an earlier visit could not send. The page is still loading, so it waits its turn.
     wait(safe(() => { if (stopped || mine !== visit) return; for (const name of stored()) if (!name.startsWith(SHELF + visit)) { const text = shelf.getItem(name); if (text) queued({ name, text, late: true }); } pump(); }), 2000);
@@ -113,7 +113,8 @@ export function createRecorder({ keep, shelf = null, post, about = () => ({}), r
   const recorder = Object.fromEntries(Object.entries(does).map(([name, work]) => [name, safe(work)]));
   every(() => { if (!stopped) recorder.tick(); }, EVERY);
   if (!stopped) safe(begin)();
-  return Object.assign(recorder, {
+  // Not Object.assign, which would read these once and keep the first answer.
+  return Object.defineProperties(recorder, Object.getOwnPropertyDescriptors({
     get on() { return keep.get("quiet") !== true; },
     get visit() { return stopped ? null : visit; }, get run() { return run?.id ?? null; },
     // Off means off: what was not sent is thrown away, and so is this phone's number.
@@ -124,5 +125,5 @@ export function createRecorder({ keep, shelf = null, post, about = () => ({}), r
         cancel?.abort(); events = []; queue = []; run = frames = null; for (const name of stored()) shelf.removeItem(name); keep.set("phone", null); keep.set("visits", null);
       } catch { stopped = true; }
     },
-  });
+  }));
 }

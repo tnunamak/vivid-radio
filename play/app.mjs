@@ -21,20 +21,22 @@ const post = (kind, body) => keep.get("quiet") === true ? Promise.resolve(true) 
 const unsent = keep.get("unsent") ?? []; let sending = Promise.resolve();
 const flush = () => { sending = sending.then(async () => { while (unsent.length && await post("feel", unsent[0])) { unsent.shift(); keep.set("unsent", unsent); } }); };
 const tell = (kind, body) => { if (kind !== "feel") return post(kind, body); unsent.push(body); keep.set("unsent", unsent); flush(); };
-// The recorder only watches. If it cannot load, there is none and nothing else changes.
-const recorder = await import("./kit/recorder.mjs").then(({ createRecorder }) => createRecorder({
-  keep, shelf: (() => { try { return localStorage; } catch { return null; } })(), sound: sound.heard, muted: () => desk.muted,
-  rules: fetch("stamp.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(q => q?.rules, () => null),
-  about: () => ({ w: innerWidth, h: innerHeight, ratio: Math.round((devicePixelRatio || 1) * 100) / 100, lens: !!lens, touch: navigator.maxTouchPoints > 0, installed: matchMedia("(display-mode: standalone)").matches || navigator.standalone === true, calm }),
-  // A closed page still sends what was asked with keepalive. Some phones only have the beacon.
-  post: (text, late, signal) => { const to = "api/trace" + (late ? "?late" : ""); try { return fetch(to, { method: "POST", headers: { "content-type": "application/json" }, body: text, keepalive: text.length < 6e4, signal }).then(r => r.status); } catch { return navigator.sendBeacon?.(to, new Blob([text], { type: "application/json" })) ? 204 : 0; } },
-}), () => null).catch(() => null);
+// Asked for beside the games, so that it never makes anybody wait.
+const recording = import("./kit/recorder.mjs").catch(() => null), named = fetch("stamp.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(q => q?.rules, () => null);
 const [games, pairs] = await Promise.all([load(), loadPairs()]);
 const desk = createDesk(games, { pairs, keep, tell, begin(game, options) { const match = createMatch(game, { ...options, sound, calm }); match.juice.touch = true; return match; } });
 
 // The picture is drawn once and then shown through the lens. A phone without one sees it plain.
 const field = $("#field"), stage = $("#stage"), picture = document.createElement("canvas"), g = picture.getContext("2d", { alpha: false });
 let lens = null; try { lens = createLens(field); } catch { /* The plain picture is still a game. */ }
+// The recorder only watches. If it cannot load, there is none and nothing else changes.
+const recorder = await recording.then(({ createRecorder }) => createRecorder({
+  keep, shelf: (() => { try { return localStorage; } catch { return null; } })(), sound: sound.heard, muted: () => desk.muted,
+  rules: named,
+  about: () => ({ w: innerWidth, h: innerHeight, ratio: Math.round((devicePixelRatio || 1) * 100) / 100, lens: !!lens, touch: navigator.maxTouchPoints > 0, installed: matchMedia("(display-mode: standalone)").matches || navigator.standalone === true, calm }),
+  // A closed page still sends what was asked with keepalive. Some phones only have the beacon.
+  post: (text, late, signal) => { const to = "api/trace" + (late ? "?late" : ""); try { return fetch(to, { method: "POST", headers: { "content-type": "application/json" }, body: text, keepalive: text.length < 6e4, signal }).then(r => r.status); } catch { return navigator.sendBeacon?.(to, new Blob([text], { type: "application/json" })) ? 204 : 0; } },
+})).catch(() => null);
 const plain = lens ? null : field.getContext("2d", { alpha: false });
 let scale = 1, left = 0, above = 0, sharp = Math.min(2, devicePixelRatio || 1), demo = null, shown = {}, last = 0, slow = 0, began = 0, thumb = null, ended = 0, asked = 0, rung = null, drawn = 0, spent = 0, jolts = 0;
 
