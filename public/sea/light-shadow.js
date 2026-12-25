@@ -1,0 +1,101 @@
+// Two square pictures of the world from the light's side: a fine one round the lead and a wide one for the far.
+// Each keeps, per texel, exp(depth), its square, and depth. Those can be averaged, so a soft shadow is one small copy of the
+// picture (a mip) and needs no grain. The further a caster is from what it shades, the smaller the copy, the softer the edge.
+const WARP = .55                // exp(WARP * metres). Higher parts near layers better, but the squares must fit a float
+const SOFT = .045               // metres of blur per metre between caster and surface
+
+export function createShadow({THREE, renderer, camera, water, quality}, scene) {
+  const strong = quality.name === "strong", RES = strong ? 1024 : 512
+  // Some phones cannot smooth full floats. Half floats hold less, so depth is bent less there and edges leak a little more light
+  const fine = renderer.extensions.has("OES_texture_float_linear"), bend = range => fine ? WARP * range : Math.min(WARP * range, 9.6), FROM = fine ? "1." : ".5", LEAST = fine ? "4e-4" : "2e-3"
+  const maps = [{half: 16, ahead: 12, up: 60}, {half: 64, ahead: 46, up: 80}].map(o => {
+    const target = new THREE.WebGLRenderTarget(RES, RES, {type: fine ? THREE.FloatType : THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true})
+    const range = o.up + o.half * 1.5, cam = new THREE.OrthographicCamera(-o.half, o.half, o.half, -o.half, 0, range)
+    cam.layers.set(LAYER); cam.matrixAutoUpdate = false
+    return {...o, target, cam, range, matrix: new THREE.Matrix4(), drawn: -9}
+  })
+  const own = {uLampOn: {value: 1}, uLampNow: {value: new THREE.Color()}, uShadeOn: {value: 1}, uShadeA: {value: maps[0].target.texture}, uShadeB: {value: maps[1].target.texture}, uShadeMA: {value: maps[0].matrix}, uShadeMB: {value: maps[1].matrix}}
+  Object.assign(water.uniforms, own)
+  const glsl = /* glsl */`
+uniform highp sampler2D uShadeA,uShadeB; uniform mat4 uShadeMA,uShadeMB; uniform float uShadeOn,uKeySoft;
+float shadeIn(highp sampler2D m,vec3 q,float size,float range,float bend){
+  float texel=size/${RES}.,look=log2(.7/texel),n=0.,g=0.;
+  for(int i=0;i<${strong ? 7 : 4};i++){ // how far away are the casters round here?
+    float a=float(i)*${strong ? "1.0471976" : "2.0943951"}; vec2 o=i==${strong ? 6 : 3}?vec2(0.):vec2(cos(a),sin(a))*1.1/size;
+    float d=(q.z-textureLod(m,q.xy+o,look).z)*range,w=clamp(d*2.-.1,0.,1.); n+=w; g+=w*d; }
+  float r=clamp(g/max(n,1e-3)*${SOFT}*uKeySoft,texel,3.4),lod=max(log2(r/texel),0.); vec2 mo=vec2(0.);
+  ${strong ? "for(int i=0;i<4;i++) mo+=textureLod(m,q.xy+vec2(i&1,i>>1)*r/size-.5*r/size,lod).xy*.25;" : "mo=textureLod(m,q.xy,lod+.5).xy;"}
+  float t=exp(bend*(q.z-${FROM})),v=max(mo.y-mo.x*mo.x,t*t*${LEAST}),d=t-mo.x;
+  return d<=0.?1.:smoothstep(.18,1.,v/(v+d*d));
+}
+float seaShadeAir(vec3 p){ // the same for a point in the open medium, in one look: for light shafts and haze
+  vec3 b=(uShadeMB*vec4(p,1.)).xyz; vec2 f=abs(b.xy-.5)*2.; vec2 mo=textureLod(uShadeB,b.xy,${strong ? "2.5" : "1.5"}).xy;
+  float t=exp(${bend(maps[1].range).toFixed(2)}*(b.z-${FROM})),d=t-mo.x,v=max(mo.y-mo.x*mo.x,t*t*1e-3);
+  return d<=0.||uShadeOn<.5?1.:mix(1.,smoothstep(.15,1.,v/(v+d*d)),smoothstep(.98,.8,max(f.x,f.y)));
+}
+// The lead is a lamp: a glowing bell about a metre across, so its light starts at its skin and wraps round what it passes.
+uniform vec3 uLampNow; uniform float uLampOn;
+vec3 seaLamp(vec3 p,vec3 N){
+  vec3 h=uHeroPos-p; float r=length(h),d=max(r-.9,0.),wrap=max((dot(N,h)/max(r,1e-3)+.35)/1.35,0.);
+  return uLampOn<.5?vec3(0.):uLampNow*wrap*wrap/(.45+d*d*.42)*smoothstep(26.,8.,r);
+}
+float seaShade(vec3 p,vec3 N){
+  if(uShadeOn<.5) return 1.;
+  p+=N*.02; vec3 a=(uShadeMA*vec4(p+uSun*${strong ? ".05" : ".2"},1.)).xyz,b=(uShadeMB*vec4(p+uSun*.55+N*.1,1.)).xyz; // slack: a swimmer moves on before its picture is drawn again
+  vec2 e=abs(a.xy-.5)*2.,f=abs(b.xy-.5)*2.;
+  float near=smoothstep(.98,.86,max(e.x,e.y)),far=smoothstep(.98,.8,max(f.x,f.y)); float s=1.;
+  if(near<1.&&far>0.) s=mix(1.,shadeIn(uShadeB,b,${maps[1].half * 2}.,${maps[1].range.toFixed(1)},${bend(maps[1].range).toFixed(2)}),far);
+  if(near>0.) s=mix(s,shadeIn(uShadeA,a,${maps[0].half * 2}.,${maps[0].range.toFixed(1)},${bend(maps[0].range).toFixed(2)}),near);
+  return s;
+}
+`
+  if (!water.glsl.includes(water.shadeStub ?? "\0")) throw Error("water.js has no seaShade to replace")
+  water.glsl = water.glsl.replace(water.shadeStub, glsl)
+
+  // ---- the same shapes, seen by the light
+  const eye = {value: new THREE.Vector3()}, twins = new Map()
+  const twin = (mat, range) => {
+    let t = twins.get(mat); if (t) return t
+    const vertexShader = mat.vertexShader.replace(/\bcameraPosition\b/g, "uMainEye").replace(/\}\s*$/, "gl_Position.z=max(gl_Position.z,-gl_Position.w);}") // what is behind the light's own start still casts
+    t = new THREE.ShaderMaterial({vertexShader: "uniform vec3 uMainEye;\n" + vertexShader, side: THREE.DoubleSide, defines: mat.defines, uniforms: {...mat.uniforms, uMainEye: eye, uWarp: warp},
+      fragmentShader: "uniform float uWarp; void main(){float z=gl_FragCoord.z,t=exp(uWarp*(z-FROM)); gl_FragColor=vec4(t,t*t,z,1.);}".replace("FROM", FROM)})
+    twins.set(mat, t); return t
+  }
+  const warp = {value: 1}, casters = [], away = new THREE.Vector3(), z = new THREE.Vector3(), x = new THREE.Vector3(), y = new THREE.Vector3(), at = new THREE.Vector3(), white = new THREE.Color(1, 1, 1), was = new THREE.Color()
+  const casts = (mesh, lead) => { const m = mesh.material; return m?.isShaderMaterial && m.depthWrite && m.side !== THREE.BackSide && (!m.transparent || lead) && mesh.userData.shadow !== false && !(m.uniforms.uScales && !m.defines?.SCHOOL) } // single small fish are too slight to be worth their triangles
+  const gather = (o, lead) => { if (!o.visible) return; lead = lead || o.userData.lead; if (o.isMesh && casts(o, lead)) casters.push(o); for (const c of o.children) gather(c, lead) }
+  const aim = map => { // moves only in whole steps of its coarsest copy, so nothing crawls as the camera travels
+    const size = map.half * 2, step = size / RES * 32, {cam} = map
+    z.copy(water.uniforms.uSun.value).normalize(); x.set(1, 0, 0).addScaledVector(z, -z.x).normalize(); y.crossVectors(z, x)
+    camera.getWorldDirection(away); at.copy(camera.position).addScaledVector(away, map.ahead)
+    const a = Math.round(at.dot(x) / step) * step, b = Math.round(at.dot(y) / step) * step, c = Math.round(at.dot(z) / step) * step + map.up
+    cam.matrix.makeBasis(x, y, z).setPosition(x.x * a + y.x * b + z.x * c, x.y * a + y.y * b + z.y * c, x.z * a + y.z * b + z.z * c)
+    cam.matrixWorld.copy(cam.matrix); cam.matrixWorldInverse.copy(cam.matrix).invert()
+    map.matrix.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse)
+  }
+  return {
+    own, maps, casters,
+    warm() { // build every shader now, the hidden shapes' too, so that a new arrival never stalls the film
+      const all = new THREE.Scene(), target = renderer.getRenderTarget()
+      const find = (o, lead) => { lead = lead || o.userData.lead; if (o.isMesh && casts(o, lead)) all.add(new THREE.Mesh(o.geometry, twin(o.material))); for (const c of o.children) find(c, lead) }
+      find(scene, false); renderer.setRenderTarget(maps[0].target); renderer.compile(all, maps[0].cam); renderer.setRenderTarget(target)
+    },
+    draw(frame) {
+      eye.value.copy(camera.position); casters.length = 0
+      for (const o of scene.children) gather(o, false)
+      const kept = casters.map(m => m.material), target = renderer.getRenderTarget(), alpha = renderer.getClearAlpha(); renderer.getClearColor(was)
+      casters.forEach(m => { m.material = twin(m.material); m.layers.enable(LAYER) })
+      renderer.setClearColor(white, 1)
+      maps.forEach((map, i) => {
+        const age = frame.n - map.drawn, wait = strong ? i * 2 : i ? 4 : 2 // the wide one changes slowly. Phones take turns, one map in a picture
+        if (age >= 0 && age < wait || !strong && i && maps[0].drawn === frame.n && age >= 0 && age < 8) return
+        map.drawn = frame.n; aim(map); warp.value = bend(map.range)
+        renderer.setRenderTarget(map.target); renderer.clear(); renderer.render(scene, map.cam)
+      })
+      casters.forEach((m, i) => { m.material = kept[i]; m.layers.disable(LAYER) })
+      renderer.setClearColor(was, alpha); renderer.setRenderTarget(target)
+    },
+    dispose() { for (const m of maps) m.target.dispose(); for (const t of twins.values()) t.dispose() },
+  }
+}
+const LAYER = 7

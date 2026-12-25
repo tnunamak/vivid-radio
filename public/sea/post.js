@@ -1,0 +1,137 @@
+// The scene is drawn once into a floating point picture, then turned into screen colour here and nowhere else.
+// layers: half-size light (such as sun shafts) other modules draw; each is added before the glow.
+import * as THREE from "/vendor/three-160.module.js"
+
+const VERT = "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}"
+// A ceiling on the light other modules lay over the picture, so many shafts together cannot fog the sea.
+const SOFT = "vec3 soft(vec3 c){return c/(1.+3.5*max(c.r,max(c.g,c.b)));}"
+
+export function createPost(renderer, width, height, quality) {
+  const half = {type: THREE.HalfFloatType, depthBuffer: false}
+  const scene = new THREE.WebGLRenderTarget(width, height, {type: THREE.HalfFloatType, samples: quality.samples})
+  scene.depthTexture = new THREE.DepthTexture(width, height, THREE.UnsignedIntType)
+  const toned = new THREE.WebGLRenderTarget(width, height, half)
+  const mips = []
+  for (let i = 0, w = width >> 1, h = height >> 1; i < quality.glowMips && Math.min(w, h) > 8; i++, w >>= 1, h >>= 1)
+    mips.push({down: new THREE.WebGLRenderTarget(w, h, half), up: new THREE.WebGLRenderTarget(w, h, half)})
+  const cam = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2))
+  quad.frustumCulled = false
+  const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false})
+  // The first step keeps light in proportion to how far it passes ordinary surfaces, with no cut-off to pop at,
+  // so open water stays clear and only real light glows.
+  const down = pass(`varying vec2 v; uniform sampler2D a,layer; uniform vec2 px; uniform float first;
+${SOFT}
+vec3 s(vec2 o){vec3 c=texture2D(a,v+o*px).rgb; if(first<.5)return c;
+ c=clamp(c+soft(texture2D(layer,v+o*px).rgb),0.,40.); float m=max(c.r,max(c.g,c.b)); return c*(m*m/(m*m+1.1))/(1.+m*.10);}
+void main(){vec3 c=s(vec2(0.))*.25; c+=(s(vec2(1.,1.))+s(vec2(-1.,1.))+s(vec2(1.,-1.))+s(vec2(-1.,-1.)))*.125;
+c+=(s(vec2(2.,0.))+s(vec2(-2.,0.))+s(vec2(0.,2.))+s(vec2(0.,-2.)))*.0625; gl_FragColor=vec4(c,1.);}`,
+  {a: {value: null}, layer: {value: null}, px: {value: new THREE.Vector2()}, first: {value: 0}})
+  const up = pass(`varying vec2 v; uniform sampler2D a,b; uniform vec2 px; uniform float mixUp;
+vec3 s(vec2 o){return texture2D(b,v+o*px).rgb;}
+void main(){vec3 c=s(vec2(0.))*4.+(s(vec2(1.,0.))+s(vec2(-1.,0.))+s(vec2(0.,1.))+s(vec2(0.,-1.)))*2.+s(vec2(1.,1.))+s(vec2(-1.,1.))+s(vec2(1.,-1.))+s(vec2(-1.,-1.));
+gl_FragColor=vec4(mix(texture2D(a,v).rgb,c/16.,mixUp),1.);}`,
+  {a: {value: null}, b: {value: null}, px: {value: new THREE.Vector2()}, mixUp: {value: .62}})
+  // uGlow is the wide halo, uTight the narrow one. Light hugs its source: a wide halo any stronger lays fog over the whole picture.
+  // uContrast stretches the picture, uApart prints down what lies behind the lead, uRank keeps full colour for the lead and
+  // the thing on stage. 0 turns any of them off. uMood is the song's slow energy, 0 hushed to 1 loud: cooler and softer to warmer and richer.
+  const grade = {uExposure: {value: 1.}, uGlow: {value: .07}, uTight: {value: .20}, uSaturation: {value: 1.06}, uContrast: {value: 1}, uApart: {value: 1}, uRank: {value: 1}, uMood: {value: .5}, uVignette: {value: .2}, uLife: {value: .4}, uPale: {value: 0}} // uPale: a white medium already fills the frame, so halos and overlaid light step back
+  const lens = {value: new THREE.Vector3(.05, 220, 7)} // near, far, metres to the lead
+  // Seen from the camera, in metres: the lead, the end of its trailing arms, and the thing on stage with its radius.
+  const seen = {uView: {value: new THREE.Vector2(.83, .47)}, uLead: {value: new THREE.Vector3(0, 0, -7)}, uTail: {value: new THREE.Vector3(0, -5, -7)}, uStage: {value: new THREE.Vector4(0, 0, 1e4, 1)}, uAir: {value: new THREE.Vector3(1, 1, 1)}, uViolet: {value: 0}}
+  // What a colour leans to as it loses strength: a little of its medium, never grey.
+  const AIR = {night: [.72, 1.02, 1.45], white: [1.04, 1, .97], gold: [1.3, .96, .62], violet: [1.15, .9, 1.5]}
+  let clock = null
+  const finish = pass(`varying vec2 v; uniform sampler2D a,glow,tight,layer,shade; uniform highp sampler2D depth; uniform vec3 uLens,uLead,uTail,uAir; uniform vec4 uStage; uniform vec2 uView;
+uniform float uExposure,uGlow,uTight,uSaturation,uVignette,uLife,uPale,uContrast,uApart,uRank,uMood,uViolet;
+const vec3 Y=vec3(.2126,.7152,.0722);
+${SOFT}
+// The house curve, chosen by eye over Khronos neutral, AgX and a Tony McMapface-like curve on one frame. The strongest channel is compressed and the others follow in ratio, so the hue holds. Very bright
+// light opens toward a paler tint of itself, and stops short of white.
+// The shoulder climbs slowly for a long way, so a lamp or a bright petal keeps the form inside it.
+vec3 reef(vec3 c){float x=min(c.r,min(c.g,c.b)); c-=x<.08?x-6.25*x*x:.04; float p=max(c.r,max(c.g,c.b)); if(p<1e-5)return c; vec3 r=c/p;
+ float hot=max(p-.42,0.)/.56,n=p<.42?p:.42+.56*mix(1.-exp(-hot*.82),hot/(hot+1.3),.55),over=max(p-.9,0.),open=.45*over/(over+3.2);
+ return n*mix(r,sqrt(r),open);}
+void main(){vec3 wide=texture2D(glow,v).rgb,c=texture2D(a,v).rgb*texture2D(shade,v).rgb+soft(texture2D(layer,v).rgb)*(1.-.85*uPale);
+ c+=texture2D(tight,v).rgb*uTight*(1.-.70*uPale)+wide*uGlow*(1.-.85*uPale);
+ // 0 at the lead and nearer, 1 from about nine times as far. Whatever writes no depth counts as far away.
+ float d=uLens.x*uLens.y/(uLens.y-texture2D(depth,v).r*(uLens.y-uLens.x)),away=smoothstep(.46,.10,uLens.z/(uLens.z+d))*uApart;
+ // Who may be loud. 1 on the lead and its arms; 1 on the thing on stage; and how far a colour belongs to a large area of the same colour.
+ vec3 P=vec3((v*2.-1.)*uView*d,-d),arm=uTail-uLead; float own=1.-smoothstep(1.3,2.8,distance(P,uLead+arm*clamp(dot(P-uLead,arm)/dot(arm,arm),0.,1.)));
+ float star=1.-smoothstep(1.05,1.45,distance(P,uStage.xyz)/uStage.w),large=1.-smoothstep(.15,.7,distance(c/max(max(c.r,max(c.g,c.b)),1e-4),wide/max(max(wide.r,max(wide.g,wide.b)),1e-4)));
+ float keep=mix(1.,mix(mix(mix(.84,.96,away),1.04,star)*(1.-.06*large),1.,own),uRank);
+ float day=smoothstep(0.,.8,uLife),l=dot(c,Y),lift=l/(l+.35);
+ // Asleep: indigo shadows and pearl light. Awake: ultramarine shadows and gold light.
+ c*=mix(mix(vec3(1.10,.96,1.12),vec3(1.02,1.,1.03),lift),mix(vec3(.92,.99,1.08),vec3(1.07,1.01,.93),lift),day);
+ // Violet has two families, plum and blue. Distant greens turn to azure there: as strong as before, but no longer a third voice.
+ c=mix(c,vec3(c.r*.9,c.g*.58,c.b*1.05+c.g*.36),uViolet*uRank*away*(1.-star)*smoothstep(.0,.25,(c.g-c.r)/max(max(c.g,c.b),1e-4)));
+ // The song's slow energy: pearl when hushed, honey when loud.
+ c*=mix(vec3(.93,1.,1.13),mix(vec3(1.10,1.,.88),vec3(1.02,1.,1.),(1.-uPale)*smoothstep(.0,.35,(c.b-c.r)/max(max(c.r,c.b),1e-4))),uMood);
+ c=max(mix(l*mix(vec3(1.),uAir,.10),c,(uSaturation+.08*day)*keep*mix(mix(1.,1.12,uMood),1.12,own)),0.);
+ // A white medium is a white room: whatever is light and leans to blue is paper, rose in the half light and cream in the full. Blue stays in the shade.
+ // Only faint tints turn, so a thread of the lead keeps its red and the water seen through it still matches the room, and a truly blue thing stays blue.
+ float high=max(max(c.r,max(c.g,c.b)),1e-4),paper=uPale*(1.-.5*star)*smoothstep(.16,.46,l)*smoothstep(-.22,.06,(c.b-c.r)/high)*(1.-smoothstep(.34,.66,(high-min(c.r,min(c.g,c.b)))/high));
+ c=mix(c,l*mix(vec3(1.10,.965,1.03),vec3(1.09,1.,.87),smoothstep(.40,.85,l+.36*(uMood-.6)))*1.34,paper*.88);
+ vec2 q=v-.5; c*=1.-uVignette*(1.-.85*uPale)*smoothstep(.12,.8,dot(q,q)*2.); c*=uExposure;
+ // What lies behind the lead is printed down, its lights hardest, so nothing far away outshines the lead.
+ c*=1.+(1.-own)*mix(mix(-.22,-.08,away),mix(.38,-.05,smoothstep(.05,.5,l)),star)*(1.-uPale)*uRank; // Dark gold is khaki and dark orange is brown, so warm colours are let off lightly, and the thing on stage almost wholly.
+ c*=1.-away*(1.-uPale)*(1.-.75*star)*mix(1.,.42,smoothstep(.1,.6,(c.r-c.b)/max(c.r,1e-4)))*mix(.18,.52+.06*large,smoothstep(.14,.9,l));
+ // A print has range: the picture is stretched about the middle tone of its medium, up to "top", where lights go on unstretched.
+ // Half of the stretch acts on each colour by itself, as film dye does, so shade grows richer as it darkens. The other half
+ // acts on brightness alone, which holds the hue.
+ float mid=mix(.072,.40,uPale),k=1.+uContrast*mix(.42,.80,uPale)*mix(.78,1.14,uMood),top=mix(.9,1.6,uPale);
+ c*=pow(1.+pow(max(c.r,max(c.g,c.b))/top,3.),(1.-k)/(3.*k)); float y=max(dot(c,Y),1e-5);
+ c=mix(c*pow(y/mid,k-1.),mid*pow(max(c,1e-5)/mid,vec3(k)),.5)*1.12*(1.+.16*(1.-away)*(1.-uPale));
+ c=reef(c);
+ c=clamp(c,0.,1.); c=mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c));
+ gl_FragColor=vec4(c,dot(c,vec3(.299,.587,.114)));}`,
+  {a: {value: scene.texture}, depth: {value: scene.depthTexture}, uLens: lens, ...seen, glow: {value: null}, tight: {value: null}, layer: {value: null}, shade: {value: null}, ...grade})
+  // Samples are averaged before the curve, so an edge between bright and dark is still a stair afterwards. This pass
+  // smooths along such edges on the screen colours, then adds the dither.
+  const clean = pass(`varying vec2 v; uniform sampler2D a; uniform vec2 px; uniform float uSeed;
+float L(vec2 o){return texture2D(a,v+o*px).a;}
+float h(vec3 p){p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z);}
+void main(){vec4 m=texture2D(a,v); vec3 c=m.rgb;
+ float nw=L(vec2(-.5,.5)),ne=L(vec2(.5,.5)),sw=L(vec2(-.5,-.5)),se=L(vec2(.5,-.5));
+ float lo=min(m.a,min(min(nw,ne),min(sw,se))),hi=max(m.a,max(max(nw,ne),max(sw,se)));
+ if(hi-lo>max(.035,hi*.09)){
+  vec2 d=vec2((sw+se)-(nw+ne),(nw+sw)-(ne+se)); float small=1./(min(abs(d.x),abs(d.y))+max((nw+ne+sw+se)*.03,.008));
+  d=clamp(d*small,-6.,6.);
+  vec3 A=.5*(texture2D(a,v+d*px*(-1./6.)).rgb+texture2D(a,v+d*px*(1./6.)).rgb),B=A*.5+.25*(texture2D(a,v-d*px*.5).rgb+texture2D(a,v+d*px*.5).rgb);
+  float b=dot(B,vec3(.299,.587,.114)); c=b<lo||b>hi?A:B;}
+ vec3 g=vec3(gl_FragCoord.xy,uSeed); c+=(vec3(h(g),h(g+57.3),h(g+113.1))+vec3(h(g+171.7),h(g+231.9),h(g+297.1))-1.)/255.; gl_FragColor=vec4(c,1.);}`,
+  {a: {value: toned.texture}, px: {value: new THREE.Vector2(1 / width, 1 / height)}, uSeed: {value: 0}})
+  const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true
+  const clear = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); clear.needsUpdate = true
+  const run = (mat, target) => { quad.material = mat; renderer.setRenderTarget(target); renderer.render(quad, cam) }
+  const rise = (i, src, mixUp) => {
+    up.uniforms.a.value = mips[i].down.texture; up.uniforms.b.value = src.texture; up.uniforms.mixUp.value = mixUp
+    up.uniforms.px.value.set(1 / src.width, 1 / src.height); run(up, mips[i].up); return mips[i].up
+  }
+  return {
+    // Once a picture, from sea.js: where the lead and the thing on stage are, the medium, and the song. Every word but camera and lead may be left out.
+    look({near, far, lead, camera, medium, stage, frame}) {
+      const see = (v, x, y, z) => v.set(x, y, z).applyMatrix4(camera.matrixWorldInverse), at = see(seen.uLead.value, lead.x, lead.y, lead.z), f = frame?.lead?.forward
+      lens.value.set(near, far, Math.min(30, Math.max(3, -at.z)))
+      const tan = Math.tan(camera.fov * Math.PI / 360); seen.uView.value.set(tan * camera.aspect, tan)
+      if (f) see(seen.uTail.value, lead.x - f.x * 5, lead.y - f.y * 5, lead.z - f.z * 5); else seen.uTail.value.copy(at).x += .01
+      if (stage && stage.focus !== "lead") { const p = see(new THREE.Vector3(), stage.x, stage.y, stage.z); seen.uStage.value.set(p.x, p.y, p.z, Math.max(.5, stage.radius)) } else seen.uStage.value.set(0, 0, 1e4, 1)
+      if (medium) { seen.uViolet.value = medium.violet ?? 0; const c = [0, 0, 0]; let sum = 0; for (const m in AIR) { const w = medium[m] ?? 0; sum += w; AIR[m].forEach((x, i) => { c[i] += w * x }) }
+        const y = (c[0] * .2126 + c[1] * .7152 + c[2] * .0722) || 1; if (sum > 0) seen.uAir.value.set(c[0] / y, c[1] / y, c[2] / y) }
+      if (frame?.music) { // about five seconds to follow the song, whatever the display's rate, so no beat can flash the picture
+        const m = frame.music, x = Math.min(1, Math.max(0, ((m.level ?? .6) - .25 * (m.intimacy ?? 0) - .2) / .65)), goal = x * x * (3 - 2 * x), dt = clock === null ? 1e3 : Math.max(0, frame.t - clock)
+        grade.uMood.value += (goal - grade.uMood.value) * (1 - Math.exp(-dt / 5)); clock = frame.t }
+    },
+    scene, grade, layer: null, shade: null, // shade: multipliers from light.js, where things touch
+    draw(frameNumber) {
+      const layer = this.layer ?? black
+      let src = scene
+      down.uniforms.layer.value = layer
+      mips.forEach((m, i) => { down.uniforms.a.value = src.texture; down.uniforms.px.value.set(1 / src.width, 1 / src.height); down.uniforms.first.value = i ? 0 : 1; run(down, m.down); src = m.down })
+      for (let i = mips.length - 2; i >= 1; i--) src = rise(i, src, .68)         // the wide halo stops at a quarter size
+      const tight = rise(0, mips[1].down, .5)                                     // the narrow one is its own pair of steps
+      finish.uniforms.glow.value = src.texture; finish.uniforms.tight.value = tight.texture; finish.uniforms.layer.value = layer; finish.uniforms.shade.value = this.shade ?? clear
+      run(finish, toned); clean.uniforms.uSeed.value = frameNumber % 64; run(clean, null)
+    },
+    dispose() { scene.dispose(); toned.dispose(); mips.forEach(m => { m.down.dispose(); m.up.dispose() }); for (const m of [down, up, finish, clean]) m.dispose(); quad.geometry.dispose(); black.dispose(); clear.dispose() },
+  }
+}

@@ -1,0 +1,159 @@
+// THE ENDLESS ZOOM. On a song's greatest release the picture falls into a lit speck beside the bell, and the speck opens, layer after
+// layer, until it is the whole world.
+//
+// One number runs it all: Z, how far we have fallen, in e-folds (each 1 makes everything 2.72 times larger). Its speed never jumps.
+//   Z < 0          the real camera falls toward a real speck of radius SPECK. The speck grows in the real picture.
+//   0 .. END       we are inside. Everything here is placed by the logarithm of its distance from the middle, so the fall can go on for
+//                  ever: the eye keeps its distance and the world swells past it. The ordinary scene is not drawn meanwhile,
+//                  and that is when the place of the world changes.
+//   END ..         the last speck is a round window on the ORDINARY scene, drawn by the ordinary camera. It grows until there is no
+//                  edge left. Nothing is swapped for anything, so nothing can pop.
+//
+// water.dive = {k 0..1, active, covered, stage: null|"fall"|"inside"|"open", x, y, z, age}
+// The skin of the speck is pierced exactly at the largest of water.cues. It hangs for a breath before each skin, then drops.
+// water.dive.next = seconds of frame.t when that will be, or null.
+// water.leap = {count, x, y, z}: the director moves the lead there when count changes. Pure from the seed, so the place can be found again.
+import {createInside} from "./dive-places.js"
+import {createLens} from "./dive-eye.js"
+
+export const TEST = {at: null} // seconds of frame.t: dive then, whatever the music does
+export const END = 8.4, SPECK = .03, STAND = 2.1445 // STAND = 1 / tan(half of 50 degrees): the inside eye's distance
+const TOP = 2.35, SKINS = [-.55, 2.45, 5.22, 7.75], PIERCE = -.30, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, k) => a + (b - a) * k
+const smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
+const outline = r => r < STAND * .999 ? r / Math.sqrt(STAND * STAND - r * r) * STAND : 99 // half-heights of the picture that a ball covers
+const hash = (a, b, c) => { const x = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return x - Math.floor(x) }
+const MEDIA = ["night", "white", "gold", "violet"], WINDOW = [[.25, .75, 1.5], [1.15, 1.1, 1.2], [1.5, .95, .35], [.85, .45, 1.5]]
+
+// How fast it falls, in e-folds a second: nearly still before each skin, then a drop.
+const pace = (Z, age) => { let hang = 0; for (const z of SKINS) hang += Math.exp(-(((Z - z) / .30) ** 2)); return TOP * (1 - .70 * Math.min(1, hang)) * smooth(0, 1.5, age) }
+// Seconds from the start of a fall at Z until the skin is pierced.
+const fallTime = (Z, tempo) => { let s = 0, a = 0; for (; Z < PIERCE && a < 9; a += 1 / 60) { s += (pace(Z, a) * tempo - s) * 4.5 / 60; Z += s / 60 } return a }
+
+// Where dive number n of this seed comes out: some 60 m from a place where garden leaves room for a wonder.
+export function placeOf(seed, n) {
+  for (let e = 0; ; e++) {
+    const i = Math.floor(hash(seed, n, e) * 9) - 4, j = Math.floor(hash(seed, n, e + 50) * 7) - 3, k = Math.floor(hash(seed, n, e + 90) * 9) - 4
+    if (((i + j + k + 1) % 3 + 3) % 3 || Math.abs(i) + Math.abs(j) + Math.abs(k) < 3) continue
+    const a = hash(seed, n, e + 130) * 6.283
+    return {x: (i + (j & 1) * .5) * 104 + Math.cos(a) * 62, y: j * 95.68 + 6, z: (k + (j & 1) * .5) * 104 + Math.sin(a) * 62}
+  }
+}
+
+export function create(ctx) {
+  const {THREE, water, post, camera, seed} = ctx, V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion()
+  const inside = createInside(ctx, END), lens = createLens(ctx), object = new THREE.Group()
+  const dive = water.dive = {k: 0, active: false, covered: false, stage: null, x: 0, y: 0, z: 0, age: 0, count: 0, next: null}
+  water.leap = {count: 0, x: 0, y: 0, z: 0}
+  const leadAt = V(), speck = V(), hold = V(), axis = V(), dir = V(), from = V(), pos = V(), tmp = V(), side = V(), lead_ = V(), up = new THREE.Vector3(0, 1, 0), look = Q(), turn = Q(), set = Q(), turned = Q(), m4 = new THREE.Matrix4()
+  let Z = -9, speed = 0, last = -99, promised = 0, was = 0, now = 0, wantPull = 24, pull = 24, colour = null, colourAge = 99, landed = 0, chosen = null, cues = null, songAt = 0, tempo = 1, words = null, given = false
+
+  const aim = (eye, at, out) => out.setFromRotationMatrix(m4.lookAt(eye, at, up))
+  function begin(frame) {
+    const {lead} = frame
+    dive.active = true; dive.age = 0; dive.stage = "fall"; dive.count++; last = frame.t; landed = 0
+    // The speck floats just outside the bell, on the side we look from, so nothing stands before it.
+    axis.copy(lead.forward).normalize(); dir.subVectors(camera.position, lead.position); side.copy(dir).addScaledVector(axis, -dir.dot(axis))
+    if (side.lengthSq() < .05) side.set(-axis.z, .2, axis.x); side.normalize()
+    hold.copy(side).multiplyScalar(1.70).addScaledVector(axis, -.20)
+    speck.copy(lead.position).add(hold); from.subVectors(camera.position, speck)
+    Z = Math.log(SPECK * STAND / from.length()); from.normalize(); speed = 0; given = false
+    inside.begin(seed, dive.count); inside.dial(frame.dial ?? .5)
+  }
+
+  function step(frame) {
+    const {music: m, dt, t, lead} = frame; now = t; words = frame
+    promised = Math.max(promised - dt * .3, m.gather)
+    const release = m.release > .05 && was <= .05, planned = water.plan?.find?.(p => p.what === "release" && Math.abs(p.from - t) < 1.5)
+    was = m.release
+    if (!dive.active) {
+      // The song's plan names its releases before the first note: take the first of the largest, and a second if it is great and a minute away.
+      if (cues !== water.cues) { songAt = cues ? t : 0; cues = water.cues; chosen = null } // another song: choose again
+      tempo = mix(.80, 1.05, frame.dial ?? .5)
+      if (!chosen && cues?.length) { chosen = []; const open = cues.filter(c => c.t > songAt + 14), top = Math.max(...open.map(c => c.size)), first = open.find(c => c.size > top - .06); for (const c of [first, ...open.sort((a, b) => b.size - a.size)]) if (c && chosen.length < 2 && (!chosen.length || c.size > .8) && chosen.every(x => Math.abs(x - c.t) > 60)) chosen.push(c.t); chosen.sort((a, b) => a - b) }
+      while (chosen?.length && chosen[0] < t - .1) chosen.shift()
+      dive.next = chosen?.[0] ?? null
+      const far = Math.log(SPECK * STAND / Math.max(1, camera.position.distanceTo(lead_.copy(lead.position)) - .6)), free = !((water.free ?? 0) > .02) // worlds that meet do not stop it: it falls from among them
+      const great = TEST.at !== null ? t >= TEST.at && dive.count === 0 : water.cues?.length ? dive.next !== null && dive.next - t < 9 && dive.next - t <= fallTime(far, tempo) : release && (planned?.size ?? promised) > .78 && t - last > 55 && t > 12
+      if (great && free) begin(frame)
+    }
+    if (colour) { // the new place has its own medium. It gives way to the song's choice over half a minute
+      colourAge += dt; const k = 1 - smooth(18, 48, colourAge), M = water.medium
+      water.setMedium(...MEDIA.map((n, i) => mix(M[n], colour[i], k))); if (k <= 0) colour = null
+    }
+    if (!dive.active) return
+    dive.age += dt
+
+    // How fast we fall: it gathers like a drop, runs, and lets go gently at the end.
+    // If the listener takes the camera before the skin is pierced, it lets go and the speck sinks back to a light.
+    if (Z < PIERCE && (water.free ?? 0) > .02) given = true
+    const past = Z > END + .9, goal = given ? -TOP : past ? 0 : pace(Z, dive.age) * tempo
+    speed += (goal - speed) * Math.min(1, dt * (past ? 1.5 : 4.5)); Z += speed * dt
+    if (given && Z < -4.6) { dive.active = false; dive.stage = null; dive.k = 0; last = t; return }
+
+    // The speck stays with the lead. Its hold turns as the lead turns.
+    turn.setFromUnitVectors(axis, tmp.copy(lead.forward).normalize()); hold.applyQuaternion(turn); from.applyQuaternion(turn); axis.copy(tmp)
+    leadAt.copy(lead.position); speck.copy(lead.position).add(hold); dive.x = speck.x; dive.y = speck.y; dive.z = speck.z
+    if (Z < .5) {
+      // The eye swings round to look past the speck at the bell, whose wall then fills the picture behind it.
+      const k = dive.k = given ? Math.max(0, dive.k - dt * 1.4) : smooth(0, 1.3, dive.age); dir.copy(from).lerp(tmp.copy(hold).normalize(), .85 * smooth(.1, 2.6, dive.age)).normalize()
+      pos.copy(speck).addScaledVector(dir, SPECK * STAND / Math.exp(Z)); look.copy(camera.quaternion)
+      camera.position.lerp(pos, k); aim(camera.position, speck, turn); camera.quaternion.copy(look).slerp(turn, given ? k : smooth(0, 1.7, dive.age)); camera.updateMatrixWorld(); set.copy(camera.quaternion)
+      return
+    }
+    if (dive.stage === "fall") { // nobody can see the world now
+      dive.covered = true; dive.stage = "inside"; Object.assign(water.leap, placeOf(seed, dive.count)); water.leap.count++
+      const w = MEDIA.map(n => water.medium[n]), main = w.indexOf(Math.max(...w)) // the song's own medium stays. Only the light beside it is new
+      colour = [0, 0, 0, 0]; inside.window(...WINDOW[main]); colour[main] = .74; colour[(main + 1 + Math.floor(hash(seed, dive.count, 8) * 3)) % 4] += .26; colourAge = 0
+    }
+    if (dive.stage === "inside" && Z > END - 3.4) { dive.covered = false; dive.stage = "open" }
+    // The ordinary camera waits further back on its own line of sight, and falls the rest of the way as the window opens.
+    const c = camera.position; tmp.set(0, 0, 1).applyQuaternion(camera.quaternion)
+    if (dive.age % .25 < dt) { wantPull = 26; for (let f = 2; f < 26; f += 1.5) if (water.clear?.(c.x + tmp.x * f, c.y + tmp.y * f, c.z + tmp.z * f) < 2.2) { wantPull = Math.max(0, f - 2); break } }
+    pull += (wantPull - pull) * Math.min(1, dt * (dive.covered ? 9 : 1))
+    const R = Math.exp(Math.min(Z - END, 6)); if (R > STAND * .74) landed += dt
+    dive.k = 1 - smooth(.6, 2.2, landed); c.addScaledVector(tmp, pull / Math.pow(1 + (R / .62) ** 4, .25) * (1 - smooth(0, 2.2, landed))); camera.updateMatrixWorld(); set.copy(camera.quaternion)
+    if (landed > 2.2) { dive.active = false; dive.stage = null; dive.k = 0; Z = -9; last = t }
+  }
+
+  // The colour curve (post.look) grades by where the lead and the thing on stage stand from the camera. In here the real camera and lead are
+  // hidden and leap to another place, so the curve must not follow them: the lead we left falls behind us, and the real one comes back with the window.
+  const gone = V(), goneWay = V(), goneStage = {focus: "lead", x: 0, y: 0, z: 0, radius: 1}, asIf = {position: V(), forward: V()}
+  function grade() {
+    const inv = camera.matrixWorldInverse, stage = water.stage, onStage = stage && stage.focus !== "lead"
+    pos.copy(words.lead.position).applyMatrix4(inv); lead_.copy(words.lead.forward).transformDirection(inv)
+    if (Z < .5) { gone.copy(pos); goneWay.copy(lead_); goneStage.focus = onStage ? stage.focus : "lead"; if (onStage) { tmp.set(stage.x, stage.y, stage.z).applyMatrix4(inv); Object.assign(goneStage, {x: tmp.x, y: tmp.y, z: tmp.z, radius: stage.radius}) } return pos.z }
+    let shown = {focus: "lead"}
+    if (Z < 3) {
+      const k = smooth(.5, 2.4, Z); pos.copy(gone); pos.z += 14 * k; lead_.copy(goneWay)
+      if (goneStage.focus !== "lead" && k < 1) { tmp.copy(goneStage).applyMatrix4(camera.matrixWorld); shown = {focus: goneStage.focus, x: tmp.x, y: tmp.y, z: tmp.z, radius: goneStage.radius * (1 - k)} }
+    } else {
+      const k = smooth(END - 2.4, END - .3, Z); pos.y += 40 * (1 - k)
+      if (onStage && k > 0) shown = {focus: stage.focus, x: stage.x, y: stage.y, z: stage.z, radius: stage.radius * k}
+    }
+    const z = pos.z; asIf.position.copy(pos).applyMatrix4(camera.matrixWorld); asIf.forward.copy(lead_).transformDirection(camera.matrixWorld)
+    post.look?.({near: camera.near, far: camera.far, lead: asIf.position, camera, medium: water.medium, stage: shown, frame: {lead: asIf}})
+    return z
+  }
+
+  let pale = 0, paleAt = 0 // uPale as shown. It may jump with the leap (out of portal's room), so while we are inside it follows slowly
+  const draw0 = post.draw
+  post.draw = function (n) {
+    if (object.parent) object.parent.visible = true
+    inside.warm(seed)
+    if (!dive.active || Math.exp(Z - END) > STAND * .74) return draw0.call(this, n)
+    const h0 = outline(Math.exp(Z)), h1 = outline(Math.exp(Z - END)), away = Z < .5
+    side.copy(speck).applyMatrix4(camera.matrixWorldInverse); if (away && side.z > -.01) return draw0.call(this, n) // somebody looks the other way
+    const P0 = water.uniforms.uPale, P1 = post.grade?.uPale ?? P0, was0 = P0.value, was1 = P1.value
+    pale = away ? was0 : pale + (was0 - pale) * (1 - Math.exp(-Math.max(0, now - paleAt) * 1.8)); paleAt = now; P0.value = P1.value = pale
+    const reach = Math.min(30, Math.max(3, -grade())) // the same metres as post.look takes for the lead
+    const mid = h0 > .012 ? inside.draw(Z, now, away ? null : turned.copy(set).invert().multiply(camera.quaternion)) : null, wx = mid && !away ? mid.x : 0, wy = mid && !away ? mid.y : 0
+    tmp.copy(speck).project(camera)
+    lens.draw({x: away ? tmp.x : 0, y: away ? tmp.y : 0, wx, wy, depth: away ? -side.z : 0, h0, h1, glow: smooth(0, .9, dive.age), picture: inside.target, reach, ember: inside.ember})
+    const {layer, shade} = this; this.layer = this.shade = null; draw0.call(this, n); this.layer = layer; this.shade = shade; P0.value = was0; P1.value = was1
+  }
+  return {
+    object, step,
+    draw() { if (dive.covered && object.parent) object.parent.visible = false },
+    dispose() { post.draw = draw0; inside.dispose(); lens.dispose() },
+  }
+}

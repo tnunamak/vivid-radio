@@ -720,7 +720,7 @@ function teach(g, s) {
   const say = (a, c) => text(g, a, 200, 724, 16, c);
   if (s.jar === 1) {
     // The first jar is one long ride: nothing asks for a pour until a pour would fill it.
-    if (s.heavy && s.pot > 0) say("Lead: the next hit pours it in.", "#b9d4ff");
+    if (s.heavy && s.pot > 0 && !s.late) say("Lead: the next hit pours it in.", "#b9d4ff");
     else if (s.pot >= s.goal - s.got) say("Enough! Now hold.", "#b9d4ff");
     else if (!s.banks) say("Finger up: it bounces and gathers gold.", "#ffb59a");
     else say("Hold in mid air to steer.", "#b9d4ff");

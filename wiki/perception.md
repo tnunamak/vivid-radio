@@ -6,6 +6,19 @@ Each rule gives the rule, a question that settles an argument about a change, an
 
 A rule states the standard, not the state of the code.
 
+## What should the picture add?
+
+Listen without the picture first. Pick the feeling worth keeping. Try these readings of the same passage and ask a listener what changed. These are comparisons to try, drawn from the research on visual music, dance, emotion, attention and play.
+
+| What you hear | What to compare |
+| --- | --- |
+| A piano line hangs in the air | Follow the attacks, then let a swimmer draw breath, hang and release across the line. Which makes the silence feel longer? |
+| A crowd moving to a pulse | Watch the whole school, then follow a single dancer. Can its body carry the slow swell while its edges catch the quick notes? |
+| A familiar section returns | Bring back a place or a pattern of movement. Does the listener recognise the return before the strongest beat? |
+| The song builds | Take motion away as the sound grows, then let it go on the arrival. Compare that with growing louder and busier together. |
+| A voice brings back a memory | Leave space around it. Does showing a literal story crowd out the listener’s own? |
+| A gap invites an answer | Let a player’s gesture complete a visible pattern. Can they feel their part while the recording plays unchanged? |
+
 ## The company
 
 The song has a ladder of time: notes, pulses, bars, phrases, sections and the whole song. Each answer names the time it follows and the part of the sound it serves: pulse, low notes, line, voice, air or the whole song. The soloist follows the leading part, the school makes the texture, and light and weather make the ground. The picture grows and shrinks with the song. Before the song steps up, the picture draws in, and it is open when the step lands. It stays open until the song drops or stops, and closes with the drop. A hard stop is a cut: the picture never outlasts the sound. The lead lights the water round it by the same measure, so a full passage is never an empty dark frame, wherever the journey is. The light ends before the far edge of the frame, and a stop puts it out. The school keeps the swimmer the view follows company by that measure too: the lead, unless the listener follows another. The fuller the song, the more of the school swims round that swimmer, where a view that follows it looks, and the rest wait at the edge of sight. It comes fast and leaves slowly, so a short stop does not scatter it and the rise after it has a company to land on. Each song gives every swimmer a place of its own, clear of the followed swimmer in the picture and inside the frame. A calm song keeps the places deeper and nearer the edge. A crossing wave may throw the company from its places, and it comes back. The journey travels at the song's stride: a driving song flies and a gentle one drifts. Either slows to a glide when the song empties or stops, and surges as it fills. A section is a place: mark its start without changing places between starts.
@@ -105,6 +118,7 @@ Ask: is the picture's answer on screen within a tenth of a second of the input?
 - A picture that anticipates real music against one that reacts to it.
 - A picture that follows one instrument in a full song, for viewers without training.
 - Whether timing should come from the drums and bass and contour from the lead voice. Listeners hear the lead voice most easily. One lighting programmer says "it's always about the drums and bass, not the vocals".
+- Whether changing the world between songs or letting it evolve within a song makes the music easier to feel.
 - A fast, a medium and a slow link shown together.
 - How much of a rich scene can answer the music before a person enjoys it less.
 - A build or a change of section shown as a picture.

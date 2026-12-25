@@ -5,7 +5,7 @@ export const W = 400, H = 760, STEP = 1 / 120, TAU = Math.PI * 2;
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const mix = (a, b, t) => a + (b - a) * t;
 export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-export const tenth = v => Math.round(v * 10) / 10;
+export const tenth = v => Math.round(v * 10) / 10 + 0; // Never minus nought, which a written-down match forgets.
 
 function roll(s) {
   let t = s.rand = s.rand + 0x6D2B79F5 | 0;

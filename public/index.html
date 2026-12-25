@@ -3328,7 +3328,12 @@ async function startWorld(host) {
       finally { opening = false; }
     };
   }
-  rig = await mountWorld(player, host);
+  // ?sea=new opens the new sea. If it cannot start, or loses the graphics card, the usual world takes its place.
+  if (new URLSearchParams(location.search).get("sea") === "new") {
+    try { rig = await (await import("/sea/live.js")).mountSea(player, host, async () => { rig = await mountWorld(player, host); }); }
+    catch (error) { console.warn("[jam] the new sea could not open", error); }
+  }
+  rig ??= await mountWorld(player, host);
   // A shared sea opens on the game.
   if (play && location.hash === "#last-light") { history.replaceState(null, "", location.pathname + location.search); play.click(); }
 }
