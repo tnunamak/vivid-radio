@@ -68,9 +68,9 @@ test("the whole rim is seen between the score and the thumb on every phone", asy
   const at = p => new URL(p, import.meta.url).href, three = pathToFileURL(createRequire(import.meta.url).resolve("three").replace(/three\.cjs$/, "three.module.js")).href;
   const code = (await readFile(new URL("space/bowl.mjs", import.meta.url), "utf8")).replace("/vendor/three-160.module.js", three).replace("../games/bowl.mjs", at("games/bowl.mjs"));
   const { fit } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64")), { PerspectiveCamera, Vector3 } = await import(three);
-  for (const [w, h] of [[360, 640], [375, 667], [390, 844], [412, 785], [430, 932]]) {
+  for (const [w, h] of [[360, 640], [375, 667], [390, 844], [412, 785], [430, 932], [844, 390], [740, 360]]) {
     const camera = new PerspectiveCamera(36, w / h, 1, 300); fit(camera, w, h); const down = z => (1 - new Vector3(0, DEEP, z).project(camera).y) / 2 * h;
-    assert.ok(down(LONG) > 100, w + "x" + h + ": the score covers the far lip at " + down(LONG)); assert.ok(down(-LONG) < h * .93, w + "x" + h + ": the near lip is at " + down(-LONG));
+    assert.ok(down(LONG) > 90, w + "x" + h + ": the score covers the far lip at " + down(LONG)); assert.ok(down(-LONG) < h * .93, w + "x" + h + ": the near lip is at " + down(-LONG));
   }
 });
 

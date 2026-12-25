@@ -46,15 +46,17 @@ export function createSound({ context = null } = {}) {
   // A phone whose sound cannot be set up plays on in silence.
   function ready() { if (!on || broken) return false; try { if (!ac && !build()) return false; } catch (e) { broken = true; console.error(e); return false; } if (!context && ac.state !== "running") ac.resume().catch(() => {}); return true; }
   const recording = data => { if (globalThis.AudioBuffer) return copy(data); let b = kept.get(data); if (!b) { b = ac.createBuffer(1, data.length, RATE); b.copyToChannel(data, 0); kept.set(data, b); } return b; };
-  const hush = (v, soon = .012) => { const t = ac.currentTime; v.out.gain.cancelScheduledValues(t); v.out.gain.setTargetAtTime(0, t, soon); v.src.stop(t + soon * 5); live.delete(v); };
+  // A sound written ahead that has not begun never does. Fading it would first undo the volume
+  // planned for it, and it would then begin at full.
+  const hush = (v, soon = .012) => { const t = ac.currentTime; if (v.from > t) { v.src.stop(t); v.out.disconnect(); live.delete(v); return; } v.out.gain.cancelScheduledValues(t); v.out.gain.setTargetAtTime(0, t, soon); v.src.stop(t + soon * 5); live.delete(v); };
   // A filter is the dearest thing to make, so one that has fallen silent is kept for the next sound.
   const spare = [], pair = () => { const it = spare.pop(); if (it) { it.out.gain.cancelScheduledValues(0); return it; } const dull = ac.createBiquadFilter(), out = ac.createGain(); dull.Q.value = .5; dull.connect(out); return { dull, out }; };
-  function track(src, out, group, again) { const v = { src, out, group }; live.add(v); src.onended = () => { live.delete(v); src.disconnect(); out.disconnect(); if (again) spare.push(again); }; }
+  function track(src, from, out, group, again) { const v = { src, from, out, group }; live.add(v); src.onended = () => { live.delete(v); src.disconnect(); out.disconnect(); if (again) spare.push(again); }; }
   // One thing sounding. t is when a hand is laid on it, bright is how much of its top is heard.
   function sound(data, { rate = 1, g = .2, at = 0, bright = 12000, t = 0, to = near[lane], group = "hit" } = {}) {
     if (group === "hit") { let n = 0, old = null; for (const v of live) if (v.group === "hit") { n++; old ??= v; } if (n >= MOST) hush(old); }
     const src = ac.createBufferSource(), it = pair(), { dull, out } = it, s = ac.currentTime + at; src.buffer = recording(data); src.playbackRate.value = rate; dull.frequency.value = bright; out.gain.setValueAtTime(g, s); src.connect(dull); out.connect(to);
-    track(src, out, group, it); src.start(s); const whole = data.length / RATE / rate; if (t && t < whole) { out.gain.setTargetAtTime(0, s + t, t * .3 + .03); src.stop(s + Math.min(whole, t * 2.5 + .2)); }
+    track(src, s, out, group, it); src.start(s); const whole = data.length / RATE / rate; if (t && t < whole) { out.gain.setTargetAtTime(0, s + t, t * .3 + .03); src.stop(s + Math.min(whole, t * 2.5 + .2)); }
   }
   const often = (id, gap) => { const n = ac.currentTime; if (n - (last[id] ?? -9) < gap) return true; last[id] = n; };
   // The same blow over and over is heard less and less, and never twice alike. A harder one is new again.
@@ -110,7 +112,7 @@ export function createSound({ context = null } = {}) {
   function pad(bar, at, long, beat, h) {
     const t = ac.currentTime + at, f = ac.createBiquadFilter(), a = ac.createGain(); f.type = "lowpass"; f.frequency.setValueAtTime(420 + 900 * h, t); f.frequency.linearRampToValueAtTime(620 + 1500 * h, t + long * .6); f.connect(a).connect(bed.in);
     a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(.026, t + Math.min(beat * 3, long * .3)); a.gain.setValueAtTime(.026, t + long * .75); a.gain.linearRampToValueAtTime(0, t + long);
-    bar.forEach((v, i) => { const o = ac.createOscillator(); o.type = "sawtooth"; o.detune.value = [-6, 5, -3, 7][i]; o.frequency.value = step(v - 12); o.connect(f); track(o, a, "band"); o.start(t); o.stop(t + long + .02); });
+    bar.forEach((v, i) => { const o = ac.createOscillator(); o.type = "sawtooth"; o.detune.value = [-6, 5, -3, 7][i]; o.frequency.value = step(v - 12); o.connect(f); track(o, t, a, "band"); o.start(t); o.stop(t + long + .02); });
   }
   // Off means off now: what is ringing, what the room gives back and what was already written ahead.
   function turned(v) {
@@ -123,5 +125,5 @@ export function createSound({ context = null } = {}) {
   const place = x => { lane = Number.isFinite(x) ? clamp(Math.round(x * 2), -2, 2) + 2 : 2; };
   // Whether the phone is really playing it: the state it admits to, and a clock that must move.
   const heard = () => ac ? [ac.state, ac.currentTime] : ["none", 0];
-  return { prepare, ready, band, heard, from, place, on: turned, play: (name, ...a) => { try { if (!ready()) return; if (typeof name === "number") sing(name, (a[2] ?? .05) * 1.2, { t: a[0] ?? .1, bright: .4 }); else if (Object.hasOwn(play, name)) play[name](...a); } catch { /* A missing sound never stops play. */ } } };
+  return { prepare, ready, band, heard, from, place, on: turned, play: (name, ...a) => { try { if (!ready() || !context && ac.state !== "running" && live.size > 3) return; /* A phone that holds its sound back would let out all it had saved at once. */ if (typeof name === "number") sing(name, (a[2] ?? .05) * 1.2, { t: a[0] ?? .1, bright: .4 }); else if (Object.hasOwn(play, name)) play[name](...a); } catch { /* A missing sound never stops play. */ } } };
 }

@@ -62,7 +62,7 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
   });
   const pair3 = games.filter(g => g.space).slice(0, 2);
   if (pair3.length > 1) await t.test("two 3D games in turn both draw on the whole screen, whatever its size became", async () => {
-    const page = await browser.newPage({ viewport: { width: 412, height: 785 } }); await page.goto(url);
+    const page = await browser.newPage({ viewport: { width: 412, height: 785 } }); await page.goto(url); await page.waitForFunction(() => globalThis.lab);
     const drawn = async (id, height) => { await page.setViewportSize({ width: 412, height }); await page.evaluate(id => { lab.go("home"); lab.go("open", { game: id }); }, id); await page.waitForFunction(() => document.querySelector("#title em").textContent === "Tap to play"); await page.waitForTimeout(300);
       const [seen, whole] = await page.evaluate(() => { const c = document.querySelector("#space"), gl = c.getContext("webgl2"); return [[...gl.getParameter(gl.VIEWPORT)], [0, 0, c.width, c.height]]; }); assert.deepEqual(seen, whole, id + " at " + height); };
     const [a, b] = pair3.map(g => g.id); await drawn(a, 785); await drawn(b, 785); await page.setViewportSize({ width: 412, height: 841 }); await page.waitForTimeout(200); await page.evaluate(id => { lab.go("home"); lab.go("open", { game: id }); }, games.find(g => !g.space).id); await drawn(a, 785); await page.close();

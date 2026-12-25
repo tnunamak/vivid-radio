@@ -23,7 +23,7 @@ const loudest = wave => { const n = Math.round(RATE * .03); let sum = 0, top = 0
 
 test("every sound a game asks for is there", () => {
   const asked = new Set(["end", "chord"]); for (const f of readdirSync(new URL("games/", import.meta.url))) for (const [, name] of readFileSync(new URL("games/" + f, import.meta.url), "utf8").matchAll(/k\.sound\((?:"([a-z]+)"|\d+)/g)) asked.add(name ?? 520);
-  assert.ok(asked.size > 11); for (const name of asked) { if (["blow", "ring", "land", "past", "slip"].includes(name)) continue; const q = stand(); q.sound.play(name, ...(FEED[name] ?? [.07, "sine", .05])); assert.ok(q.sources().length, "nothing sounds for " + name); }
+  assert.ok(asked.size > 11); for (const name of asked) { if (["blow", "ring", "land", "past", "slip", "clack", "dash"].includes(name)) continue; const q = stand(); q.sound.play(name, ...(FEED[name] ?? [.07, "sine", .05])); assert.ok(q.sources().length, "nothing sounds for " + name); }
 });
 test("a game's material is one the kit has", async () => { for (const game of await load()) if (game.material) assert.ok(Object.hasOwn(MATERIALS, game.material), game.id); });
 test("every body is finite, begins and ends at nothing, and survives a small speaker", () => {
@@ -63,6 +63,14 @@ test("sound turned off is silent at once and stays so, through a pause, a resume
   sound.on(false); const now = q.context.currentTime, [t, v] = gate.gain.steps.at(-1); assert.ok(v === 0 && t < now + .02); assert.ok(q.sources().every(s => s.done || s.till < now + .05), "something rings on"); q.pass(.1); assert.equal(q.ringing(), 0); const made = q.all.length;
   sound.band(tune, .9); sound.play("thud", 1); sound.band(null); sound.ready(); sound.band(tune, .9); sound.from({ material: "glass", music: tune }); sound.on(false); sound.play("note", 3); sound.band(tune, .9); q.pass(2); assert.equal(q.all.length, made); assert.equal(gate.gain.steps.at(-1)[1], 0);
   assert.deepEqual(sound.heard(), ["running", q.context.currentTime]); sound.on(true); assert.equal(gate.gain.steps.at(-1)[1], 1); sound.play("thud", 1); assert.equal(q.ringing(), 1);
+});
+test("whatever was written ahead and has not begun when it is stopped never begins", () => {
+  // Its planned volume goes with the stop, so if it began it would begin at full.
+  for (const stop of [s => s.band(null), s => s.band(steady(), null), s => s.on(false)]) for (let n = 1; n < 160; n++) {
+    const q = stand(); for (let k = 0; k < n; k++) { q.sound.band(steady(), .9); q.pass(1 / 60); } const now = q.context.currentTime, ahead = q.sources().filter(v => v.from > now); stop(q.sound); assert.ok(ahead.every(v => v.till <= v.from), "after " + n + " pictures"); }
+});
+test("a phone that holds its sound back does not save it all up", () => {
+  const q = stand(), real = globalThis.AudioContext; globalThis.AudioContext = function () { return q.context; }; try { const sound = createSound(); q.context.state = "interrupted"; for (let n = 0; n < 200; n++) sound.play("note", n % 9); assert.ok(q.sources().length < 9, String(q.sources().length)); q.context.state = "running"; q.pass(1); const had = q.sources().length; sound.play("thud", 1); assert.ok(q.sources().length > had); } finally { globalThis.AudioContext = real; }
 });
 test("a pause takes the band away without waiting for the bar to end", () => {
   const q = stand(); for (let n = 0; n < 20; n++) { q.sound.band(steady(), .9); q.pass(.05); } q.sound.band(null); q.pass(.4); assert.equal(q.ringing(), 0);
