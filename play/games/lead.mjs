@@ -720,11 +720,11 @@ function teach(g, s) {
   const say = (a, c) => text(g, a, 200, 724, 16, c);
   if (s.jar === 1) {
     // The first jar is one long ride: nothing asks for a pour until a pour would fill it.
-    if (s.heavy && s.pot > 0 && !s.late) say("Lead: the next hit pours it in.", "#b9d4ff");
+    if (s.heavy && s.pot > 0 && !s.late) say("Held, it is lead: the next hit pours.", "#b9d4ff");
     else if (s.pot >= s.goal - s.got) say("Enough! Now hold.", "#b9d4ff");
     else if (!s.banks) say("Finger up: it bounces and gathers gold.", "#ffb59a");
-    else say("Hold in mid air to steer.", "#b9d4ff");
-  } else if (s.banks < 1) say("Pour into a glowing mouth.", "#ffd45e");
+    else say("Hold: it drops. Let go before it lands.", "#b9d4ff");
+  } else if (s.banks < 1) say("Pour into a glowing mouth to bank it.", "#ffd45e");
 }
 const HEAT = [[196, 30, 60], [240, 48, 52], [255, 104, 34], [255, 188, 56], [255, 248, 214]];
 function heatColor(h) {
