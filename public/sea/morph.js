@@ -120,7 +120,7 @@ export function create(ctx) {
     },
     draw({camera}) {
       aimLens(camera); const far = at.distanceTo(camera.position)
-      ball.center.copy(at); ball.radius = SIZE * size + 4; const show = state.on && trip > .004 && far < FADE_IN && lens.intersectsSphere(ball), near = show && far < 62; fine.visible = near; coarse.visible = show && !near; if (!show) return
+      ball.center.copy(at); ball.radius = SIZE * size + 9 /* it may be drawn this far from where it rests (pulse.js) */; const show = state.on && trip > .004 && far < FADE_IN && lens.intersectsSphere(ball), near = show && far < 62; fine.visible = near; coarse.visible = show && !near; if (!show) return
       own.uShow.value = 1; own.uSize.value = size; own.uTurn.value.setFromMatrix4(m4.makeRotationFromQuaternion(turn)); own.uReady.value = ready
       if (dirty) { const from = name(link), to = P > 0 ? name(link + 1) : from; shapes.write(data, from, P > 0 ? to : null, P, clockA, clockB, min(1, ready + burst * .55 + (test ? 0 : 1.2 * (1 - trip)))); pieces.needsUpdate = true; dirty = false
         colour(0, from); colour(1, to); own.uFrom.value = STATES.indexOf(from); own.uTo.value = STATES.indexOf(to)

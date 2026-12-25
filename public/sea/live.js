@@ -189,13 +189,13 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
       if (made.renderer.getContext().isContextLost()) throw Error("The graphics card dropped the picture")
       next.id = "abyss"; (last ?? old).replaceWith(next); last?.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext()
       next.addEventListener("webglcontextlost", event => { if (next !== canvas) return; event.preventDefault(); stop() })
-      world = made; canvas = next; doors?.built(made, next); shape = w / h; offset = at - made.frame.t; changed = !!rows && (key !== id || !planned); building = false; clock.reset(); remember(); opened(); wake()
+      world = made; kept = true; canvas = next; doors?.built(made, next); shape = w / h; offset = at - made.frame.t; changed = !!rows && (key !== id || !planned); building = false; clock.reset(); remember(); opened(); wake()
       report.say("lead", {chip: String(chipOf(made.renderer.getContext())).slice(0, 120)})
     }
     // The first time, the lead swims as soon as it can, and the world grows round it. Later there is a whole picture to keep until the next.
-    arriving = !last
+    arriving = !last; let kept = false
     try { await made.begin(rows?.[Math.round(at * HZ)] ?? SILENCE, breathe, last ? undefined : present); if (last) await present() }
-    catch (error) { if (world !== made) made.dispose(); throw error } // it never came onto the page, so nothing else lets it go
+    catch (error) { if (!kept) made.dispose(); throw error } // it never came onto the page, so nothing else lets it go
     arriving = false; pace = createPace(); since0 = 0; report.say("whole")
     if (Math.abs(innerWidth / innerHeight / shape - 1) > .12) setTimeout(again) // the phone was turned meanwhile
   }

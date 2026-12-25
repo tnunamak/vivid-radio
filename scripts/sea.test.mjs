@@ -155,11 +155,31 @@ test("a page lets the helper raise its first worlds, and none shows before its s
   assert.match(files["garden.js"], /prepare\(frame\) \{[^}]*prepared = waits = true/); assert.match(files["garden.js"], /do yield; while \(!dressed\(\)\)/)
   assert.ok(files["sea.js"].indexOf('if (patient && name === "hero") yield* early()') > 0, "the first picture's shaders start as soon as the lead is made")
 })
+test("the low notes lift the worlds, but not into the lens and not for whoever asked for less motion", async () => {
+  const THREE = await import("three"), {create} = await alone("pulse.js")
+  const anchors = "float wakeAt(vec3 p){return 0.;}\nvec3 seaLight(vec3 albedo,vec3 N,vec3 V,vec3 p,float thin,float ao){return albedo;}\n"
+  const lift = reduced => { const water = {glsl: anchors, uniforms: {uHeart: {value: 0}}}; create({THREE, water, reduced}); return water }
+  assert.equal(lift(false).uniforms.uBuoy.value, 1); assert.equal(lift(true).uniforms.uBuoy.value, 0)
+  const line = lift(false).glsl.match(/up\*min\(r\*([.\d]+),([.\d]+)\)\*s\.x\*uBuoy\*lens/); assert.ok(line, "the lift follows the low notes and the distance to the lens")
+  assert.ok(+line[1] >= .05 && +line[1] <= .1 && +line[2] <= 8, "seen, and never far from the place that flights are planned round"); assert.match(lift(false).glsl, /lens=smoothstep\(3\.,16\.,distance\(p,cameraPosition\)\)/)
+})
+test("no part takes a name that the shared shader words already use: its shader would not compile and the thing would be gone", () => {
+  const taken = code => [...code.replace(/(^|\s)\/\/[^\n]*/g, "$1").matchAll(/uniform\s+(?:\w+p\s+)?\w+\s+([^;]+);/g)].flatMap(m => m[1].split(",").map(x => x.trim().replace(/\[.*/, "")))
+  // water.glsl is made by the water, and the pulse and the light add to it. A browser compiles the whole; here the names are compared.
+  const givers = ["water.js", "pulse.js", "light-keys.js", "light-shadow.js"], shared = new Set(givers.flatMap(name => taken(files[name]))); for (const word of ["uSun", "uBuoy", "uKeyOn", "uShadeA"]) assert.ok(shared.has(word), word)
+  // These shaders are drawn without water.glsl, so they say such a name themselves (uEye is only in the light's own screen, never in water.glsl). Before you add one, make sure that it is so.
+  const without = {"dive-carve.js": "uEye uMid", "dive-eye.js": "uPale", "geometry-stairs.js": "uEye", "life-school.js": "uWave", "light-contact.js": "uEye uHeroPos uHaze uAir", "motes-dust.js": "uPale", "portal-pass.js": "uEye", "portal-unicorn.js": "uTime", "post.js": "uAir uLife uPale", "surface.js": "uLow uSun"}
+  for (const [name, code] of Object.entries(files)) if (name.endsWith(".js") && !givers.includes(name)) assert.deepEqual([...new Set(taken(code))].filter(x => shared.has(x) && !(without[name] ?? "").split(" ").includes(x)), [], name)
+})
+test("what belongs to an opening stays with it, and a glow keeps its halo", () => {
+  assert.match(files["portal-frame.js"], /defines: \{STILL: 1, KIND: kind/); assert.match(files["portal-wings.js"], /defines: \{STILL: 1\}/); assert.match(files["garden-glow.js"], /vertexShader: water\.glsl \+ HALO_V/)
+  const most = +files["pulse.js"].match(/up\*min\(r\*[.\d]+,([.\d]+)\)/)[1] + 1.7, margin = +files["morph.js"].match(/ball\.radius = SIZE \* size \+ (\d+)/)[1]; assert.ok(margin >= most, "a shape that the song moves into the picture is drawn")
+})
 test("a sea that breaks while it opens leaves no worker behind", async () => {
   const start = files["live.js"].indexOf("    try { await made.begin("), body = files["live.js"].slice(start, files["live.js"].indexOf("arriving = false; pace", start)); assert.ok(start > 0)
-  const open = new (Object.getPrototypeOf(async () => {}).constructor)("made", "world", "last", "present", "rows", "at", "HZ", "SILENCE", "breathe", body)
+  const open = new (Object.getPrototypeOf(async () => {}).constructor)("made", "kept", "last", "present", "rows", "at", "HZ", "SILENCE", "breathe", body)
   for (const [shown, times] of [[false, 1], [true, 0]]) { let gone = 0; const made = {begin: async () => { throw Error("broken") }, dispose: () => gone++}
-    await assert.rejects(open(made, shown ? made : null, null, null, null, 0, 60, {}, null), /broken/); assert.equal(gone, times, shown ? "the page itself lets go of a sea it shows" : "a sea never shown is thrown away") }
+    await assert.rejects(open(made, shown, null, null, null, 0, 60, {}, null), /broken/); assert.equal(gone, times, shown ? "the page itself lets go of a sea it shows" : "a sea never shown is thrown away") }
   assert.match(files["sea.js"], /owned\.push\(\{dispose: ctx\.make\.stop\}\)/); assert.match(files["sea.js"], /owned\.push\(parts\.at\(-1\)\)/)
 })
 test("a beat travels through the distance and swells: no place in it flashes", async () => {
