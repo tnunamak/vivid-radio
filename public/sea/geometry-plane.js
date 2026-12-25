@@ -59,7 +59,7 @@ export function createPlane(ctx) {
       move.subVectors(lead.position, was); was.copy(lead.position); own.uQ.value.x += move.dot(X); own.uQ.value.y += move.dot(Y)
       const h = gap(u); foot.copy(lead.position).addScaledVector(N, -h)
       { // the lens does not pass a skin that is still whole: it waits on our side, and goes through as the hole opens
-        const at = axis.copy(eye).sub(foot).dot(N), k = ss(-TOUCH - 2.5, -TOUCH, u) * (1 - ss(-.1, .9, u)), over = .5 * (1.6 - at + Math.sqrt((1.6 - at) ** 2 + .1)) * k
+        const at = axis.copy(eye).sub(foot).dot(N), k = ss(-TOUCH - 2.5, -TOUCH, u) * (1 - ss(-.1, 2.4, u)), over = .5 * (1.6 - at + Math.sqrt((1.6 - at) ** 2 + .1)) * k
         if (over > 1e-3) { to.subVectors(lead.position, eye).normalize(); camera.position.addScaledVector(N, over); eye.copy(camera.position); axis.subVectors(lead.position, eye).normalize(); camera.quaternion.premultiply(turn.setFromUnitVectors(to, axis)) } }
       const he = eye.sub(foot).dot(N), ex = eye.dot(X), ey = eye.dot(Y)
       pub.phase = u < -9 ? "line" : u < -TOUCH ? "near" : u < 0 ? "touch" : he > 0 ? "through" : "beyond"

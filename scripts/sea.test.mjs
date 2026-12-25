@@ -76,3 +76,40 @@ test("a flight round the giant or the stair is planned after they have taken the
   const director = readFileSync(new URL("../public/sea/director.js", import.meta.url), "utf8"), plan = director.slice(director.indexOf("function rehearse("), director.indexOf("function staged("))
   const measured = plan.indexOf("clear(") < 0 ? -1 : plan.indexOf("let way = 9"); assert.ok(plan.indexOf("settle?.(") > 0 && plan.indexOf("settle?.(") < measured, "the giant first, then the measuring"); assert.ok(plan.indexOf("standAt?.(") > 0 && plan.indexOf("standAt?.(") < measured, "the stair first, then the measuring")
 })
+
+const alone = name => import("data:text/javascript," + encodeURIComponent(files[name].replace(/^import .*$/m, "const THREE = null, openSea = null, SILENCE = null")))
+test("a hand on the view turns it, and once it lets go the view comes home exactly", async () => {
+  const {createHand} = await alone("hand.js"), hand = createHand(), run = seconds => { for (let i = 0; i < seconds * 60; i++) hand.step(1 / 60) }
+  run(5); assert.ok(hand.still, "nobody touched it"); hand.hold(); hand.move(1, .4); run(.5)
+  assert.ok(Math.abs(hand.now.turn - 1) < .01 && Math.abs(hand.now.tilt - .4) < .01, "it goes where the finger went"); run(20); assert.ok(Math.abs(hand.now.turn - 1) < .01, "and stays while the finger rests")
+  hand.zoom(100); run(1); assert.ok(Math.exp(hand.now.zoom) < 2.3); hand.release(); run(2); assert.ok(hand.now.turn > .9, "it waits a moment")
+  let last = hand.now.turn, most = 0; for (let i = 0; i < 40 * 60; i++) { hand.step(1 / 60); most = Math.max(most, Math.abs(hand.now.turn - last) * 60); last = hand.now.turn }
+  assert.ok(hand.still, "home, to the last digit"); assert.ok(most < .5, "home without haste: " + most)
+  hand.hold(); hand.move(6.2, 0); run(1); hand.release(); run(3.6); assert.ok(Math.abs(hand.now.turn) < .1, "after a whole turn it goes on, not all the way back")
+})
+test("one finger turns, two fingers zoom, a tap is not a drag, and buttons keep their touches", async () => {
+  const {listenToHands} = await alone("live.js"), on = {}, said = [], page = {innerWidth: 400, innerHeight: 800, document: {body: {}}, addEventListener: (type, f) => { on[type] = f }}
+  const hand = {held: false, hold() { this.held = true }, move: (a, b) => said.push(["move", a, b]), zoom: x => said.push(["zoom", x]), release(a) { this.held = false; said.push(["release", a]) }}
+  let taps = 0, used = 0; listenToHands(page, {over: e => e.target === "sea", hand: () => hand, tap: () => taps++, used: () => used++})
+  const at = (type, id, x, y, t, target = "sea") => on[type]({type, pointerId: id, clientX: x, clientY: y, timeStamp: t, target, button: 0})
+  at("pointerdown", 1, 100, 100, 0); at("pointerup", 1, 102, 100, 90); assert.equal(taps, 1); assert.ok(!said.some(x => x[0] === "move"))
+  at("pointerdown", 1, 100, 100, 1000, "button"); at("pointermove", 1, 200, 100, 1020); assert.ok(!said.some(x => x[0] === "move"), "that finger belongs to the button")
+  at("pointerdown", 1, 100, 100, 2000); at("pointermove", 1, 150, 100, 2016); at("pointermove", 1, 200, 100, 2032); assert.ok(said.at(-1)[1] < 0 && used === 1, "the world follows the finger"); at("pointerup", 1, 200, 100, 2040); assert.equal(taps, 1); assert.ok(said.at(-1)[1] < 0, "a flick glides on")
+  at("pointerdown", 1, 100, 100, 3000); at("pointerdown", 2, 200, 100, 3001); at("pointermove", 2, 300, 100, 3016); assert.ok(said.find(x => x[0] === "zoom")[1] < 1, "fingers apart: nearer"); at("pointerup", 1, 100, 100, 3100); at("pointercancel", 2, 300, 100, 3110); assert.equal(taps, 1); assert.ok(!hand.held)
+})
+test("the station takes what the sea notes about its pace, and after one tap there is nothing to take", async () => {
+  const {createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js")
+  const kept = {}, store = {getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v }}, sent = []; let now = 0
+  const make = () => createReport({store, post: text => sent.push(JSON.parse(text)), clock: () => now, about: {wide: 412, weak: true}}), report = make(), picture = () => { now += 60; report.picture({every: 60, steps: 3.6, moving: 9, drawing: 4, card: 50}, 700000) }
+  report.say("lead", {chip: "a chip"}); report.say("whole"); for (let i = 0; i < 300; i++) picture(); report.send()
+  assert.equal(sent.length, 0, "nothing leaves before the page has said so"); report.open(); for (let i = 0; i < 600; i++) picture()
+  report.send(); assert.ok(sent.length >= 2 && sent.every(pieceOk), "the station would refuse this"); const paces = sent.flatMap(p => p.events).filter(e => e[1] === "pace"); assert.ok(paces.length >= 2 && paces.every(e => e[2].card === 50 && e[2].every === 60))
+  const {gather, tally} = await import("../play/gather.mjs"), all = gather({play: [], trace: sent.map(p => ({...p, at: "2026-12-25T13:00:00.000Z"}))})
+  assert.deepEqual(tally(all, ["sun"]), {visits: [], games: []}, "nobody who watched the sea is counted among the players")
+  const had = sent.length; report.stop(); report.open(); for (let i = 0; i < 600; i++) picture(); report.send(); assert.equal(sent.length, had); const next = make(); next.open(); next.send(); assert.equal(sent.length, had, "and it stays stopped")
+})
+test("every file of the new sea is asked for at once", () => {
+  const seen = new Set(), walk = name => { if (seen.has(name)) return; seen.add(name); for (const m of files[name].matchAll(/(?:from|import)\s*\(?\s*"\.\/([\w-]+\.js)"/g)) walk(m[1]) }; walk("live.js")
+  const listed = files["early.js"].match(/`([^`]+)`/)[1].split(" "); assert.deepEqual([...listed].sort(), [...seen].sort())
+  assert.match(readFileSync("public/index.html", "utf8"), /\/sea\/early\.js/)
+})

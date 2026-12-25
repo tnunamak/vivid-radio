@@ -75,12 +75,13 @@ export function createWater() {
     uHaze: {value: .030}, uPale: {value: 0},    // uPale 0..1: how close to white the open distance is
     uSurfaceY: {value: 16},      // no surface any more, nothing here reads it. Kept so older parts still compile
     uCaustic: {value: null},
+    uDawn: {value: 1e4},         // metres round the lead that have come out of the light so far. Only while a page opens is it small
     uHeroPos: {value: new THREE.Vector3()},
     uHeroGlow: {value: new THREE.Color(0, 0, 0)},  // light the lead throws on its surroundings
     uKick: {value: 0}, uLow: {value: 0}, uAir: {value: 0}, uPres: {value: 0}, uSwell: {value: 0},
   }
   const glsl = /* glsl */`
-uniform float uTime,uLife,uWaveFade,uHaze,uPale,uPlaneOn,uSurfaceY,uKick,uLow,uAir,uPres,uSwell;
+uniform float uDawn,uTime,uLife,uWaveFade,uHaze,uPale,uPlaneOn,uSurfaceY,uKick,uLow,uAir,uPres,uSwell;
 uniform vec4 uWave,uPlane; uniform vec3 uMedium[${COUNT * 2}],uTable[${COUNT * 4}]; uniform vec4 uShare[2];
 uniform vec3 uSun,uSunColor,uMoonColor,uDeep,uMid,uShallow,uNightDeep,uNightMid,uNightShallow,uAbsorb,uSunAbsorb,uHeroPos,uHeroGlow;
 uniform sampler2D uCaustic;
@@ -134,11 +135,13 @@ vec3 seaScatter(vec3 rd){
   int s=sideOf(cameraPosition); vec3 c=scatterOf(s,rd); float k=beyondPlane(s,rd);
   return k<=0.?c:mix(c,scatterOf(1-s,rd),k);
 }
-vec3 seaFade(vec3 col,vec3 p){return col*exp(-(uAbsorb+uHaze)*distance(p,cameraPosition));}
+// While a page opens, the world comes out of the light round the lead: what lies further than uDawn is still only light.
+float seaDawn(vec3 p){return uDawn>999.?0.:smoothstep(uDawn*.72,uDawn,distance(p,uHeroPos)+.06*uDawn*sin(p.x*.9+2.*sin(p.y*.7))*sin(p.z*.8+p.y*.5));}
+vec3 seaFade(vec3 col,vec3 p){return col*exp(-(uAbsorb+uHaze)*distance(p,cameraPosition))*(1.-seaDawn(p));}
 vec3 seaFog(vec3 col,vec3 p){
   vec3 d=p-cameraPosition; float L=length(d); d/=max(L,1e-4); int s=sideOf(cameraPosition);
   float X=toPlane(d); if(X>0.&&X<L){col=mix(col,through(1-s,col,d,L-X),uPlaneOn); L=X;}
-  return through(s,col,d,L);
+  float hid=seaDawn(p); return hid<=0.?through(s,col,d,L):mix(through(s,col,d,L),seaScatter(d),hid);
 }
 vec4 seaGlow(vec3 e){float m=max(e.r,max(e.g,e.b)); return vec4(e*mix(1.,.8,uPale),uPale*m/(m+.30));}
 float caustic(vec3 p){

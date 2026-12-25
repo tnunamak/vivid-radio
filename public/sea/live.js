@@ -53,7 +53,70 @@ export function createPace({settle = 3000, window = 2500, card = 70, hopeless = 
   }
 }
 
-export async function mountSea({audio, sea: flat, jamToast, $}, host = {}, fallback = () => {}) {
+/** How the device kept up, so a phone that struggles can be understood without asking its owner. Only numbers about pictures: a new random
+ * number for every visit, no name, no song, no words. Kept beside the visits to the phone games (play-records.js). One tap stops it for good. */
+export function createReport({store, post, clock = () => performance.now(), about = {}, hex = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("")}) {
+  const key = "jj-sea-quiet", visit = hex(), sums = {}; let quiet = false, n = 0, events = [], count = 0, worst = 0, since = clock(), size = 0, told = false
+  try { quiet = store?.getItem(key) === "1" } catch { /* private window */ }
+  const say = (what, more) => { if (!quiet && events.length < 200) events.push([Math.max(0, Math.round(clock())), what, ...(more ? [more] : [])]) }
+  const cut = () => { if (count > 4) say("pace", {pictures: count, worst: Math.round(worst), pixels: size, ...Object.fromEntries(Object.entries(sums).map(([k, x]) => [k, Math.round(x / count * 10) / 10]))}); for (const k in sums) sums[k] = 0; count = worst = 0; since = clock() }
+  say("visit", {where: "sea", ...about})
+  return {
+    say, get quiet() { return quiet },
+    /** The page has said that it does this. Before that nothing leaves. */
+    open() { told = true },
+    /** @param {{every: number, steps: number, moving: number, drawing: number, card: number}} ms how long the parts of one picture took */
+    picture(ms, pixels) { if (quiet) return; count++; worst = Math.max(worst, ms.every); size = pixels; for (const k in ms) sums[k] = (sums[k] ?? 0) + ms[k]; if (clock() - since > 15000) { cut(); this.send() } },
+    send() { if (!told || quiet) return; cut(); if (!events.length) return; const text = JSON.stringify({v: 1, visit, phone: visit, n: n++, events}); events = []; try { post(text) } catch { /* the picture matters more */ } },
+    stop() { quiet = true; events = []; try { store?.setItem(key, "1") } catch { /* for this visit then */ } },
+  }
+}
+
+/** Fingers, mouse and arrow keys, told to whoever turns the view (hand.js). One finger or the mouse turns, two fingers or the wheel zoom.
+ * @param {{over: (e: Event) => boolean, hand: () => object | null, tap?: () => void, used?: () => void}} to over: did this start on the picture? */
+export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}}) {
+  const down = new Map(); let gap = 0, moved = 0, began = 0, vx = 0, vy = 0, last = 0
+  const per = () => 3.4 / Math.max(280, Math.min(900, page.innerWidth, page.innerHeight)) // radians for a pixel: across a phone is half way round
+  const spread = () => { const [a, b] = [...down.values()]; return Math.hypot(a.x - b.x, a.y - b.y) }
+  const end = e => {
+    if (!down.delete(e.pointerId)) return
+    if (down.size) { gap = down.size > 1 ? spread() : 0; return }
+    const rested = e.timeStamp - last > 80; hand()?.release(rested ? 0 : vx, rested ? 0 : vy)
+    if (e.type === "pointerup" && moved < 10 && e.timeStamp - began < 400) tap()
+  }
+  page.addEventListener("pointerdown", e => {
+    if (e.button || !over(e)) return
+    if (!down.size) { moved = vx = vy = 0; began = last = e.timeStamp }
+    down.set(e.pointerId, {x: e.clientX, y: e.clientY}); gap = down.size > 1 ? spread() : 0
+    if (down.size > 1) moved = 99
+  })
+  page.addEventListener("pointermove", e => {
+    const at = down.get(e.pointerId); if (!at) return
+    const dx = e.clientX - at.x, dy = e.clientY - at.y, before = moved; at.x = e.clientX; at.y = e.clientY; moved += Math.hypot(dx, dy)
+    if (moved < 6) return
+    const h = hand(); if (!h) return
+    if (!h.held) h.hold()
+    if (before < 6) used()
+    const share = per() / down.size, turn = -dx * share, tilt = dy * share, dt = Math.max(4, e.timeStamp - last) / 1000; last = e.timeStamp
+    h.move(turn, tilt); vx += (turn / dt - vx) * .4; vy += (tilt / dt - vy) * .4
+    if (down.size > 1) { const now = spread(); if (gap > 20 && now > 20) h.zoom(gap / now); gap = now; vx = vy = 0 }
+  })
+  page.addEventListener("pointerup", end); page.addEventListener("pointercancel", end)
+  page.addEventListener("wheel", e => {
+    if (!over(e) || !hand()) return
+    e.preventDefault(); const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? page.innerHeight : 1)
+    hand().zoom(Math.exp(Math.max(-120, Math.min(120, px)) * (e.ctrlKey ? .01 : .0016))); used()
+  }, {passive: false})
+  page.addEventListener("keydown", e => {
+    const way = {ArrowLeft: [-.16, 0], ArrowRight: [.16, 0], ArrowUp: [0, .12], ArrowDown: [0, -.12]}[e.code]
+    if (!way || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.target !== page.document.body || !hand()) return
+    e.preventDefault(); hand().move(...way); used()
+  })
+}
+
+export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, host = {}, fallback = () => {}) {
+  // Asked on a canvas of its own: three.js would fall back to the older kind of drawing, in which this sea stays black.
+  const can = document.createElement("canvas").getContext("webgl2"); if (!can) throw Error("This device does not offer WebGL 2"); can.getExtension("WEBGL_lose_context")?.loseContext()
   const [arc, reading, direction, score] = await Promise.all(["arc", "reading", "direction", "score"].map(name => import(API + name + ".mjs")))
   const kit = {composeArc: arc.composeArc, reader: reading.reader, blank: reading.blank, direction: direction.direction, present: direction.present}
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
@@ -78,13 +141,18 @@ export async function mountSea({audio, sea: flat, jamToast, $}, host = {}, fallb
   }
   for (const event of ["playing", "emptied", "loadedmetadata"]) audio.addEventListener(event, follow)
 
-  flat.style.display = "" // the simple water, until the new sea has built its first picture
-  jamToast("Opening the new sea…")
+  const light = $("seaDawn") // what the sea comes out of. It stands since the page began (index.html)
+  // Said where nothing else stands, and for as long as it is true: a slow phone needs longer than a passing notice lasts.
+  const notice = document.createElement("div"); notice.setAttribute("role", "status"); notice.textContent = "Opening the new sea…"
+  notice.style.cssText = "position:fixed;left:0;right:0;top:42%;z-index:3;text-align:center;pointer-events:none;color:var(--sand);font:550 15px/1.4 var(--font);transition:opacity .8s;opacity:0;text-shadow:0 0 3px rgba(0,0,0,.9),0 1px 14px rgba(0,0,0,.9),0 0 34px rgba(0,0,0,.7)"
+  document.body.appendChild(notice); const soon = setTimeout(() => { notice.style.opacity = "1" }, 3500) // most phones never need the words
   await Promise.race([follow() ?? 0, new Promise(done => setTimeout(done, 4000))])
   const old = $("abyss"), place = () => audio.currentTime || 0, since = n => rows ? rows.slice(Math.max(0, Math.round(n * HZ))) : []
-  let world = null, canvas = null, shape = 0, offset = 0, frameId = 0, pace = createPace(), building = false, fence = null, since0 = 0, weak = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700, scale = 1, lost = false
+  let world = null, canvas = null, shape = 0, offset = 0, frameId = 0, pace = createPace(), building = false, arriving = false, opened = () => {}, fence = null, since0 = 0, weak = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700, scale = 1, lost = false
   const store = (() => { try { return localStorage } catch { return null } })()
   scale = fits.read(store, Date.now()); weak ||= scale < 1
+  const report = createReport({store, about: {wide: innerWidth, high: innerHeight, density: devicePixelRatio || 1, cores: navigator.hardwareConcurrency ?? 0, memory: navigator.deviceMemory ?? 0, weak},
+    post: text => fetch("/play/api/trace", {method: "POST", headers: {"content-type": "application/json"}, body: text, keepalive: true}).catch(() => {})})
   let shown = "", before = [] // the recording whose opening is already remembered, and what had been seen before it
   const remember = () => { if (id && world.record) { shown = id; before = world.record.history; seen.keep(store, world.record.next) } }
 
@@ -96,6 +164,7 @@ export async function mountSea({audio, sea: flat, jamToast, $}, host = {}, fallb
     if (mark) gl().deleteSync(mark)
     last = performance.now()
   } }
+  const chipOf = gl => { const more = gl.getExtension("WEBGL_debug_renderer_info"); return gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER) }
   async function build() {
     building = true; fence = null
     const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), most = (weak ? 700000 : 1500000) * scale
@@ -106,29 +175,55 @@ export async function mountSea({audio, sea: flat, jamToast, $}, host = {}, fallb
     const made = await openSea({canvas: next, width: Math.round(w * k / 2) * 2, height: Math.round(h * k / 2) * 2, quality: weak ? "phone" : "strong",
       seed: parseInt(id.slice(0, 8) || "17", 16) >>> 0, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : seen.read(store)}, breathe) // the same song built again opens the same way
     const at = place(); made.shift(from - at) // the song went on while the sea was built
-    await made.begin(rows?.[Math.round(at * HZ)] ?? SILENCE, breathe); made.draw(); await breathe()
-    if (made.renderer.getContext().isContextLost()) { made.dispose(); throw Error("The graphics card dropped the picture") }
     const last = canvas
-    next.id = "abyss"; (last ?? old).replaceWith(next); last?.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext()
-    next.addEventListener("webglcontextlost", event => { if (next !== canvas) return; event.preventDefault(); stop() })
-    world = made; canvas = next; shape = w / h; offset = at - made.frame.t; changed = !!rows && (key !== id || !planned); pace = createPace(); since0 = 0; building = false; clock.reset(); remember()
+    const present = async () => { // onto the page with it
+      made.draw(); await breathe()
+      if (made.renderer.getContext().isContextLost()) { made.dispose(); throw Error("The graphics card dropped the picture") }
+      next.id = "abyss"; (last ?? old).replaceWith(next); last?.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext()
+      next.addEventListener("webglcontextlost", event => { if (next !== canvas) return; event.preventDefault(); stop() })
+      world = made; canvas = next; shape = w / h; offset = at - made.frame.t; changed = !!rows && (key !== id || !planned); building = false; clock.reset(); remember(); opened(); wake()
+      report.say("lead", {chip: String(chipOf(made.renderer.getContext())).slice(0, 120)})
+    }
+    // The first time, the lead swims as soon as it can, and the world grows round it. Later there is a whole picture to keep until the next.
+    arriving = !last; await made.begin(rows?.[Math.round(at * HZ)] ?? SILENCE, breathe, last ? undefined : present)
+    if (last) await present()
+    arriving = false; pace = createPace(); since0 = 0; report.say("whole")
+    if (Math.abs(innerWidth / innerHeight / shape - 1) > .12) setTimeout(again) // the phone was turned meanwhile
   }
   function stop() { // the usual world takes over
-    lost = true; building = false; cancelAnimationFrame(frameId); canvas?.replaceWith(old); world?.dispose(); world = null; fallback()
+    if (lost) return
+    lost = true; arriving = false; building = false; hint?.remove(); ways.innerHTML = oldWays; delete window.__sea; cancelAnimationFrame(frameId); canvas?.replaceWith(old); world?.dispose(); world = null; fallback()
   }
 
   const clock = createWorldClock()
-  await new Promise(done => setTimeout(done, 60)) // let the notice show
-  await build()
-  flat.style.display = "none"
   const lens = $("lensBtn"); lens.disabled = true; lens.title = "The new sea has one lens"
-  const again = () => { if (!building && !lost) build().then(wake, stop) }
+  // The old world's ways of moving do not hold here, so the help and the hint say what does.
+  const touch = matchMedia("(pointer: coarse)").matches, ways = $("gestures"), oldWays = ways.innerHTML; let hint = null
+  ways.innerHTML = "<summary>Looking around</summary><p>Drag to look around. Pinch or scroll to come closer or move away. The arrow keys turn the view too.</p><p>Let go and the view glides back to its own path.</p><p>When the player is hidden, tap once to bring it back.</p>" + (report.quiet ? "" : "<p>To make it run better, this page notes how fast pictures appear on this device. No names and no songs. <button type=\"button\" class=\"text-link\" id=\"seaQuiet\">Stop this</button></p>")
+  if ($("seaQuiet")) $("seaQuiet").onclick = event => { report.stop(); event.target.replaceWith("Stopped.") }
+  listenToHands(window, {over: e => !lost && !host.playing?.() && e.target === canvas, hand: () => building || lost ? null : world?.hand ?? null,
+    tap: () => { if (document.body.classList.contains("immersive")) setImmersive(false) },
+    used: () => { hint?.firstChild.remove(); hint = null; try { store?.setItem("jj-sea-hand", "1") } catch { /* told again next time */ } }})
+  // What the hand can do, until it has done it once. And that the page notes its pace, once, in the open and before the first number leaves.
+  const kept = key => { try { return !!store?.getItem(key) } catch { return false } }
+  const tell = () => {
+    const lines = [!kept("jj-sea-hand") && [touch ? "Drag to look around. Pinch to come closer." : "Drag to look around. Scroll to come closer.", ""],
+      !kept("jj-sea-told") && !report.quiet && ["This page notes how fast pictures appear here, without names. You can stop that in the settings.", "font-size:13px;font-weight:450;max-width:19em;margin:.6em auto 0"]]
+    if (!lines[1]) report.open()
+    if (!lines.some(Boolean)) return
+    const sheet = notice.cloneNode(); sheet.style.opacity = "0"
+    const [hand, note] = lines.map(line => line && Object.assign(document.createElement("div"), {textContent: line[0], style: line[1]})); sheet.append(...[hand, note].filter(Boolean))
+    if (hand) hint = sheet; document.body.appendChild(sheet)
+    setTimeout(() => { sheet.style.opacity = "1" }, 1800); setTimeout(() => { sheet.style.opacity = "0"; hint = null; setTimeout(() => sheet.remove(), 900) }, 10000)
+    if (note) setTimeout(() => { if (document.hidden || !sheet.isConnected) return; report.open(); try { store?.setItem("jj-sea-told", "1") } catch { /* said again next time */ } }, 7000)
+  }
+  const again = () => { if (!building && !arriving && !lost && world) build().then(wake, stop) }
   let shapeTimer = 0, fresh = false
   addEventListener("resize", () => { // the picture is cut to fit at once, and built again only for a new shape
     clearTimeout(shapeTimer); shapeTimer = setTimeout(() => { if (!lost && Math.abs(innerWidth / innerHeight / shape - 1) > .12) again() }, 700)
   })
 
-  let drawn = 0, card = 0, owed = false // when the last picture went to the card, how long it took there, the time since, and whether the sea has moved
+  let drawn = 0, card = 0, moving = 0, walked = 0, owed = false // when the last picture went to the card, how long it took there, the time since, and whether the sea has moved
   function frame(now) {
     frameId = 0
     if (document.hidden || lost || building) return
@@ -145,21 +240,30 @@ export async function mountSea({audio, sea: flat, jamToast, $}, host = {}, fallb
         const drift = a - world.frame.t - offset
         if (Math.abs(drift) > .12) { world.shift(-drift); offset += drift } // a pause, a stall or a seek moves the releases, it is not a new song
       }
+      const began = performance.now()
       for (let i = 0; i < steps; i++) world.step(playing ? rows[Math.round((a - (steps - 1 - i) / HZ) * HZ)] ?? SILENCE : SILENCE)
+      moving += performance.now() - began; walked += steps
       if (fresh) { fresh = false; remember() }
     }
     if (owed && !fence) { // the sea moves on while the card works, but no second picture ever waits behind an unfinished one: that is what freezes a phone
-      world.draw(); fence = gl.fenceSync(37143, 0); gl.flush(); drawn = performance.now()
-      const word = pace.picture(since0, card); since0 = 0; owed = false
+      const began = performance.now(); world.draw(); fence = gl.fenceSync(37143, 0); gl.flush(); drawn = performance.now()
+      if (!arriving) report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card}, canvas.width * canvas.height)
+      moving = walked = 0
+      const word = arriving ? "" : pace.picture(since0, card); since0 = 0; owed = false
       if (word === "smaller" && scale > .3) { weak = true; scale *= .6; fits.keep(store, scale, Date.now()); again(); return } // fewer pixels, simpler water
       if (word && pace.mean > 160) { stop(); return } // at the smallest size it may be slow, but not a slide show
     }
     wake()
   }
   function wake() { if (!frameId && !lost && !building && !document.hidden) frameId = requestAnimationFrame(frame) }
-  document.addEventListener("visibilitychange", () => { clock.reset(); pace = createPace(); since0 = 0; wake() })
+  document.addEventListener("visibilitychange", () => { if (document.hidden) report.send(); clock.reset(); pace = createPace(); since0 = 0; wake() })
   addEventListener("jam:world-wake", wake)
-  wake()
-  window.__sea = {get frame() { return world?.frame }, get cues() { return world?.water.cues }, get pictureMs() { return pace.mean }, get memory() { return world && {...world.renderer.info.memory, programs: world.renderer.info.programs.length} }, get heard() { return {id, rows: rows?.length ?? 0, full} }, get size() { return [canvas.width, canvas.height, weak, scale] }}
+  await new Promise(done => setTimeout(done, 60)) // let the notice show
+  try { await new Promise((ok, no) => { opened = ok; build().catch(error => world ? stop() : no(error)) }) }
+  catch (error) { lost = true; ways.innerHTML = oldWays; lens.disabled = false; lens.title = "Switch the render style"; light?.remove(); throw error }
+  finally { clearTimeout(soon); notice.style.opacity = "0"; setTimeout(() => notice.remove(), 900) }
+  if (light) { light.style.opacity = "0"; setTimeout(() => light.remove(), 1500) }
+  tell(); wake()
+  window.__sea = {get arriving() { return arriving }, get frame() { return world?.frame }, get cues() { return world?.water.cues }, get pictureMs() { return pace.mean }, get memory() { return world && {...world.renderer.info.memory, programs: world.renderer.info.programs.length} }, get heard() { return {id, rows: rows?.length ?? 0, full} }, get size() { return [canvas.width, canvas.height, weak, scale] }}
   return {followAudio: follow}
 }
