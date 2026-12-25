@@ -48,7 +48,7 @@ export function createSound({ context = null } = {}) {
   const recording = data => { if (globalThis.AudioBuffer) return copy(data); let b = kept.get(data); if (!b) { b = ac.createBuffer(1, data.length, RATE); b.copyToChannel(data, 0); kept.set(data, b); } return b; };
   // A sound written ahead that has not begun never does. Fading it would first undo the volume
   // planned for it, and it would then begin at full.
-  const hush = (v, soon = .012) => { const t = ac.currentTime; if (v.from > t) { v.src.stop(t); v.out.disconnect(); live.delete(v); return; } v.out.gain.cancelScheduledValues(t); v.out.gain.setTargetAtTime(0, t, soon); v.src.stop(t + soon * 5); live.delete(v); };
+  const hush = (v, soon = .012) => { const t = ac.currentTime; if (v.from >= t) { v.src.stop(t); v.out.disconnect(); live.delete(v); return; } v.out.gain.cancelScheduledValues(t); v.out.gain.setTargetAtTime(0, t, soon); v.src.stop(t + soon * 5); live.delete(v); };
   // A filter is the dearest thing to make, so one that has fallen silent is kept for the next sound.
   const spare = [], pair = () => { const it = spare.pop(); if (it) { it.out.gain.cancelScheduledValues(0); return it; } const dull = ac.createBiquadFilter(), out = ac.createGain(); dull.Q.value = .5; dull.connect(out); return { dull, out }; };
   function track(src, from, out, group, again) { const v = { src, from, out, group }; live.add(v); src.onended = () => { live.delete(v); src.disconnect(); out.disconnect(); if (again) spare.push(again); }; }

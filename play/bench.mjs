@@ -49,7 +49,7 @@ export function judge(results) {
 // Answers between stages that are not a piece: small favours, and places on the board.
 export const isPiece = id => !["skip", "none", "reroll", "move", "heal", "keep"].includes(id) && !/^\d+$/.test(id);
 // How far a run got, whatever the game calls a stage.
-export const reached = (t, s) => s.won ? (t.jars ?? t.hives ?? (t.pond ?? t.sea ?? 1) - 1) : t.stages ?? t.jars ?? t.hives ?? (t.pond ?? t.sea ?? 1) - 1;
+export const reached = (t, s) => s.won ? (t.jars ?? t.hives ?? (t.pond ?? t.sea ?? 1) - 1) : t.stages ?? (t.depth && t.depth - 1) ?? t.jars ?? t.hives ?? (t.pond ?? t.sea ?? 1) - 1;
 const FILE = fileURLToPath(import.meta.url);
 export async function bench(id, { at = fileURLToPath(new URL(".", import.meta.url)), runs = 24, seconds = 900, set = "practice", workers = spare(), habits = true } = {}) {
   const from = file => import(pathToFileURL(resolve(at, file)).href), [{ load }, { TRICKS }] = await Promise.all([from("games/index.mjs"), from("kit/tricks.mjs")]), [game] = await load([id]);

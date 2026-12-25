@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { play } from "./kit/mind.mjs";
 import { openSession } from "./kit/session.mjs";
 import { clamp } from "./kit/run.mjs";
-import bowl, { WIND, BALL, CLOCK, LATE, REACH, LONG, THIRD, going, lips, mouth } from "./games/bowl.mjs";
+import bowl, { WIND, BALL, CLOCK, LATE, REACH, LONG, WIDE, THIRD, going, lips, mouth } from "./games/bowl.mjs";
 
 const ready = seed => { const q = openSession(bowl, { seed }); q.send("down", 200, 560); q.pass(.8); return q; };
 // ---- Who wins ----
@@ -54,3 +54,7 @@ test("every goal is struck by whoever gets it, from beyond their own third, and 
   const s = { last: 0, clock: 0 }, wide = mouth(s); assert.deepEqual(lips(s), { near: wide, far: wide, wide }); assert.deepEqual(lips({ ...s, last: 1, from: 0 }), { near: 0, far: wide, wide }); assert.deepEqual(lips({ ...s, last: 1, from: -THIRD - .1 }), { near: 0, far: 0, wide }); assert.deepEqual(lips({ ...s, last: -1, from: 0 }), { near: wide, far: 0, wide }); assert.deepEqual(lips({ ...s, last: -1, from: LONG * .6 }), { near: 0, far: 0, wide });
 });
 test("a long shot from home rolls back off the shut lip, and that is said", () => { const q = ready(3), { s } = q; q.send("move", 200, 540); q.pass(.3); Object.assign(s, { last: 1, from: -12, dashes: 1 }); s.foe.x = 7; s.foe.z = 0; Object.assign(s.sun, { x: 0, z: 13, vx: 0, vz: 24 }); q.pass(.4); assert.equal(s.mine, 0); assert.ok(s.sun.vz < 0); assert.match(bowl.cue(s, 0), /Too far out/); });
+test("the lips draw apart while nobody scores, and are back to their first width after a goal", () => {
+  const wide = (clock, scored) => mouth({ clock, scored }), first = wide(0, 0); assert.equal(wide(12, 0), first); assert.ok(wide(18, 0) > first + 1); assert.ok(wide(60, 0) < WIDE); assert.equal(wide(60, 0), wide(100, 0)); assert.equal(wide(60, 55), first); assert.ok(wide(CLOCK + 6, CLOCK - 1) > first + 1);
+  const { s } = play(bowl, { seed: 5, seconds: 60, tune: { rival: .4 }, skill: .6, each: ({ s }, heard) => { for (const e of heard) if (e.kind === "goal") assert.equal(mouth(s), first); } }); assert.ok(s.mine + s.theirs > 0);
+});
