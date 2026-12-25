@@ -61,6 +61,12 @@ test("the next pull is known: pulls three and five always hold what guards the o
   }
 });
 // Field 5, fifth pull, 60,000 now and 150,000 next. Wasps on the left, stones on the right.
+test("in every field the sixth thing ends the root: home, then another root, the next field or the end", () => {
+  for (let stage = 1; stage <= 8; stage++) for (const [goal, hearts] of [[1e12, 3], [1e12, 1], [1, 3]]) {
+    const q = open(["radish"]), { s } = q, where = [stage, goal, hearts].join(); Object.assign(s, { stage, goal, hearts, pulls: LONG - 1 }); Object.assign(s.thing, { k: LONG - 1, d: 4 }); assert.ok(has(drag(q, 1, .3), "whole"), where); assert.equal(s.thing.paths.length, 0, where); drag(q, 0, 3);
+    if (hearts === 1) assert.ok(s.over, where); else { assert.ok(!s.over && s.pulls < LONG && s.thing.paths.length, where); assert.equal(s.stage, goal === 1 ? stage + 1 : stage, where); }
+  }
+});
 test("five forks: seeing only this one goes wrong in three of them", t => {
   const ask = (line, fresh, left, right, next, plan, now) => {
     const q = open(line), { s } = q, side = (gain, kind, at) => ({ tier: id(gain), side: at, R: 40, list: [150, 70].map(q => ({ kind, q, crack: 0, gone: false, mad: 0 })) }), rows = [[], [], [], [], ["nest", "stone"], [next]];

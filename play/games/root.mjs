@@ -54,6 +54,8 @@ function bury(s) {
   const k = s.pulls, n = s.stage, end = n === STAGES && k === LONG - 1, deep = Math.min(205, 80 + k * 42);
   s.v = 0; s.anchor = true; s.stuck = false;
   if (end) { s.thing = { k, deep: 230, d: 230, at: 0, end, pay: 0, beat: false, loose: 1, age: 0, pulls: 0, hurt: 0, paths: [{ tier: LAST, side: 0, R: 62, list: [] }] }; return; }
+  // All six are up and on their way home: there is nothing left down there.
+  if (k >= LONG) { s.thing = { k, deep, d: deep, at: -1, end, pay: 0, beat: false, loose: 0, age: 0, pulls: 0, hurt: 0, paths: [] }; return; }
   // The two nearest in size that are not up already and do different jobs.
   const from = FIRST[n - 1] + k, near = THINGS.map((_, t) => t).filter(t => !s.line.includes(t)).sort((a, b) => Math.abs(a - from) - Math.abs(b - from) || b - a), one = near[0], others = near.filter(t => THINGS[t].job !== THINGS[one].job);
   const pair = [one, others[n === 1 && k < 2 ? 0 : s.r.int(2)]].sort((a, b) => a - b), flip = s.r() < .5;
@@ -398,7 +400,7 @@ const DOES = { pull: "pulls hard", stone: "kicks stones", nest: "eats wasps", ey
 function prize(g, s) {
   const T = s.thing; if (T.end || T.loose >= 1) return; const str = "+" + fmt(T.pay), size = Math.min(26, 150 / str.length);
   if (T.paths.length > 1) { text(g, str, 171, SOIL + T.deep + 12, size + .5, "#0c0820", "center", 900); text(g, str, 170, SOIL + T.deep + 10, size, "#fff6d0", "center", 900); }
-  else if (T.k) text(g, str, 292, SOIL + T.deep, size, "#fff6d0", "center", 900);
+  else if (T.paths.length && T.k) text(g, str, 292, SOIL + T.deep, size, "#fff6d0", "center", 900);
   const row = [...new Set(s.rows[T.k + 1] ?? [])], y = SOIL + T.deep;
   if (T.paths.length > 1 && row.length) { text(g, "NEXT", 170, y + 36, 13, "#ffffffb0", "center", 850); row.forEach((kind, i) => badge(g, kind, 170 + (i * 2 - row.length + 1) * 17, y + 59, 14)); text(g, "+" + fmt(worth(s.stage, T.k + 1)), 170, y + 84, 14, "#ffffffc0", "center", 850); }
   for (const p of T.paths) if (beats(s, p)) { const f = p.list.find(q => !q.gone), x = place(p, f.q), y = SOIL + f.q + 1, on = 1 + .08 * Math.sin(s.real * 7); g.save(); g.translate(x, y); g.scale(on, on); g.font = "900 27px ui-rounded, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 7; g.strokeStyle = "#0c0820"; g.strokeText("x" + s.k.match, 0, 0); g.fillStyle = "#ffe05a"; g.fillText("x" + s.k.match, 0, 0); g.restore(); }
