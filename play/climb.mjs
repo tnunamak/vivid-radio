@@ -78,7 +78,7 @@ else try {
   $("tiles").prepend(tile("Real plays", String(plays), Math.round(minutes) + " minutes in " + visits.length + (visits.length === 1 ? " visit" : " visits")));
   $("realabout").textContent = "Our own test phones are left out, and anybody can send the site a made-up play. This is still few enough to read as stories, not as numbers. A game with levels saves an unfinished run, so leaving one of those may not show.";
   $("plays").append(table(["Game", "Plays", "Time", "Usual length", "Left or cut off", "Played again at once", "Phones"], games.map(g => [called(g.game), g.plays, span(g.seconds), span(g.usual), g.left, g.again, g.phones])));
-  $("visits").append(make("h2", { style: "margin:22px 0 4px;font-size:16px" }, "Latest visits"), table(["When", "Length", { name: "Games, in order", words: true }], visits.slice(-12).reverse().map(v => [day(v.began), span(v.last / 1000), v.runs.map(r => called(r.game)).filter((n, i, l) => n !== l[i - 1]).join(", ")])));
+  $("visits").append(make("h2", { style: "margin:22px 0 4px;font-size:16px" }, "Latest visits"), table(["When", "Played", { name: "Games, in order", words: true }], visits.slice(-12).reverse().map(v => [day(v.began), span(v.runs.reduce((n, r) => n + (r.end?.tick ?? r.ticks) / 120, 0)), v.runs.map(r => called(r.game)).filter((n, i, l) => n !== l[i - 1]).join(", ")])));
 } catch (e) {
   $("realabout").textContent = "The real plays could not be read just now. Reload to try again. If it stays like this, the link may have been replaced.";
 }
