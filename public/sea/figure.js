@@ -9,7 +9,7 @@ export const SIZE = 14 // metres in one unit: the face is 28 m from chin to crow
 export function create({THREE, water, quality, camera, random}) {
   const strong = quality.name !== "phone", k = strong ? 1 : 1.5, root = new THREE.Group(); root.userData.figure = true; root.scale.setScalar(SIZE)
   const own = {uSize: {value: SIZE}, uBreath: {value: 0}, uHeart1: {value: .5}, uOpen1: {value: 0}, uGift: {value: new THREE.Vector3()}, uGiftGlow: {value: .6}, uTo: {value: new THREE.Matrix3()}, uLift: {value: 0}, uFade: {value: 1}, uAside: {value: 0}, uRootI: {value: new THREE.Matrix4()}, uGrey: {value: 0}}
-  const material = (vertexShader, fragmentShader, more = {}) => new THREE.ShaderMaterial({uniforms: {...water.uniforms, ...own, uOwn: {value: null}, uRotOwn: {value: null}}, vertexShader: water.glsl + CLOTH + vertexShader, fragmentShader: (strong ? "" : "#define PHONE\n") + water.glsl + LOOK + fragmentShader, ...more})
+  const material = (vertexShader, fragmentShader, more = {}) => new THREE.ShaderMaterial({uniforms: {...water.uniforms, ...own, uOwn: {value: null}, uRotOwn: {value: null}, uCut: {value: 0}}, vertexShader: water.glsl + CLOTH + vertexShader, fragmentShader: (strong ? "" : "#define PHONE\n") + water.glsl + LOOK + fragmentShader, ...more})
   const add = (g, m, parent = root) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; parent.add(o); return o }
 
   // ---- the head
@@ -27,9 +27,12 @@ void main(){
 #endif
   vec4 w=modelMatrix*vec4(p,1.); vP=w.xyz; vN=normalize(mat3(modelMatrix)*n); vH=(uRootI*w).xyz; gl_Position=projectionMatrix*viewMatrix*w;
 }`
-  const FLESH_FRAG = /* glsl */`
+  // uCut: 0 all of it, 1 only where it is whole, 2 only its soft edges
+  const CUT = "uniform float uCut; void cut(float a){ if(uCut>1.5?a>=.999:uCut>.5&&a<.999)discard; }\n"
+  const FLESH_FRAG = CUT + /* glsl */`
 varying vec3 vP,vN,vL,vH; varying vec4 vI;
 void main(){
+  if(uCut>.5)cut(smoothstep(0.,.75,there(vL,vH,distance(vP,cameraPosition))));
   vec3 V=normalize(cameraPosition-vP),N=normalize(vN); float L=distance(vP,cameraPosition),ao=clamp(vI.x,0.,1.),thin=clamp(vI.y,0.,1.);
   gl_FragColor=land(vP,vL,vH,N,V,L,ao,thin);
 }`
@@ -60,12 +63,15 @@ void main(){
   float u=position.x,v=position.y; vec4 c; vec3 p=sheet(u,v,PART,c); vU=where; vec4 q; const float e=.0046;
   vec3 a=sheet(u+e,v,PART,q)-sheet(u-e,v,PART,q),b=sheet(u,min(v+e,1.),PART,q)-sheet(u,max(v-e,0.),PART,q); vec3 n=cross(b,a); n=dot(n,n)>1e-16?normalize(n):vec3(0.,1.,0.);
   vC=c; vec4 w=modelMatrix*vec4(p,1.); vH=(uRootI*w).xyz; vP=w.xyz; vN=normalize(mat3(modelMatrix)*n); gl_Position=projectionMatrix*viewMatrix*w;
-}`, /* glsl */`
+}`, CUT + /* glsl */`
 varying vec3 vP,vN,vH; varying vec4 vC; varying vec2 vU;
 void main(){
   vec3 V=normalize(cameraPosition-vP),N=normalize(vN); float L=distance(vP,cameraPosition);
   
   along=vC.y; float torn=PART==1?1.:smoothstep(.0,.05,vC.x-.16*noise3(vH*3.1)-.07*noise3(vH*9.)); if(torn<.02)discard;
+#ifndef LINING
+  if(uCut>.5)cut(torn*smoothstep(0.,.75,there(vH,vH,L)));
+#endif
 #ifdef LINING
   gl_FragColor=silk(vP,vH,N,V,L,vC,vU)*vec4(1.,1.,1.,uFade*torn);
 #else
@@ -77,6 +83,20 @@ void main(){
   const robeMat = clothMat(0, THREE.FrontSide, false), liningMat = clothMat(0, THREE.BackSide, true), bowlMat = clothMat(1, THREE.FrontSide, true), hullMat = clothMat(1, THREE.BackSide, false)
   const robe = add(robeGeo, robeMat), lining = add(liningGeo, liningMat), bowl = add(bowlGeo, bowlMat), hull = add(bowlGeo, hullMat); lining.userData.shadow = bowl.userData.shadow = false
   const skins = [headMat, handMat, robeMat, liningMat, bowlMat, hullMat]
+
+  // Its skin and robe fill the picture, with fold behind fold, and each point of them is dear. So their nearest surface is laid
+  // down first, as depth alone: what lies behind it, and the distance too, is then never worked out. Only where they are whole: their
+  // soft edges come last, over all that is whole, so that the fold behind shows through them and not the far distance.
+  const nearest = (mesh, vertexShader, whole) => {
+    const mat = material(vertexShader, whole, {side: mesh.material.side, defines: mesh.material.defines, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1}); mat.uniforms = mesh.material.uniforms
+    const o = add(mesh.geometry, mat, mesh.parent); o.renderOrder = -101; o.userData.shadow = false; o.visible = false
+    const soft = mesh.material.clone(); soft.uniforms = {...mesh.material.uniforms, uCut: {value: 2}}
+    const edge = add(mesh.geometry, soft, mesh.parent); edge.renderOrder = -49; edge.userData.shadow = false; edge.visible = false; return [o, mesh, edge]
+  }
+  const CLOTH_NEAREST = ["varying vec3 vP,vH; varying vec2 vTorn; void main(){ vec4 c; vec3 p=sheet(position.x,position.y,PART,c); vTorn=c.xy; vec4 w=modelMatrix*vec4(p,1.); vH=(uRootI*w).xyz; vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }",
+    "varying vec3 vP,vH; varying vec2 vTorn; void main(){ along=vTorn.y; if(PART!=1&&vTorn.x-.16*noise3(vH*3.1)-.07*noise3(vH*9.)<.051)discard; if(there(vH,vH,distance(vP,cameraPosition))<.75)discard; gl_FragColor=vec4(0.); }"]
+  const FLESH_NEAREST = "varying vec3 vP,vN,vL,vH; varying vec4 vI; void main(){ if(there(vL,vH,distance(vP,cameraPosition))<.75)discard; gl_FragColor=vec4(0.); }"
+  const fronts = [nearest(robe, ...CLOTH_NEAREST), nearest(hull, ...CLOTH_NEAREST), nearest(head, FLESH_VERT, FLESH_NEAREST), nearest(palm, FLESH_VERT, FLESH_NEAREST)]
 
   // ---- the small world where a heart would be
   const ballGeo = new THREE.SphereGeometry(1, 48, 28)
@@ -107,10 +127,13 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
     own.uRootI.value.copy(root.matrixWorld).invert(); own.uTo.value.setFromMatrix4(m4.extractRotation(root.matrixWorld))
     own.uOpen1.value = state.open; own.uBreath.value = state.breath
   }
+  const opensHere = t => t < .4 && water.stage?.id === home.id
+  let primed = false
   return {
     object: root,
+    *prepare({t}) { if (opensHere(t)) while (!coarse()) { primed = true; sculptSome(); yield true } },
     step({t, life, music: m, dt, lead}) {
-      const opens = t < .4 && water.stage?.id === home.id; if (!ready) do sculptSome(); while (opens && !coarse()) // a song that opens on it has it at once: the coarse carving in one go, the fine one follows
+      const opens = opensHere(t); if (primed) primed = false; else if (!ready) do sculptSome(); while (opens && !coarse()) // a song that opens on it has it at once: the coarse carving in one go, the fine one follows
       home.step(lead.position, t, state.open)
       const away = camera.position.distanceTo(home.middle), fade = root.userData.always ? 1 : 1 - THREE.MathUtils.smoothstep(away, 122, 143); shown += (((ready || shown > .9 && coarse()) && home.settled ? 1 : 0) - shown) * dt * .6; if (opens && home.settled) shown = 1
       own.uFade.value = fade * Math.min(1, shown * 1.02); root.visible = own.uFade.value > .004; 
@@ -137,11 +160,12 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
       const put = (o, d, forms, steps) => { o.visible = d >= 0; if (d >= 0) { let i = 0; while (i < steps.length && d > steps[i]) i++; while (forms[i] === empty && i < forms.length - 1) i++; o.geometry = forms[i] } }
       // the sheet has two sides, and only in the rent can one see both
       v.copy(camera.position).applyMatrix4(own.uRootI.value); const over = v.z > inside.height(v.x, v.y), near = Math.hypot(v.x + 1.55, v.y + 2, v.z) < 1.9, below = v.z < -1.6 + 1.3 * Math.min(1.2, Math.hypot(v.x, v.y + 1.2) / 3.45) ** 3
-      ;(over ? above : under).forEach((o, i) => { o.renderOrder = .01 * i })
+      ;(over ? above : under).forEach((o, i) => { o.renderOrder = -50 + .01 * i }) // before the lead, whose glass and threads show what lies behind them
       const h = handGroup.position, wide = off(.1, -1.2, 0, 3.5); put(head, off(0, -.4, 0, 1.5), form.head, [28]); put(palm, off(h.x + .6, h.y - .4, h.z, 1.7), form.palm, [24])
       put(robe, over || near ? wide : -1, [robeGeo, robeFar, robeLast], [4, 45]); put(lining, !over || near ? wide : -1, [liningGeo, robeLast], [30])
       bowl.visible = wide >= 0 && !below; hull.visible = wide >= 0 && (below || !over); heart.visible = off(-1.55, -1.95, -1.05, .6) >= 0
+      const solid = own.uFade.value > .998 && own.uAside.value < .002; for (const [o, mesh, edge] of fronts) { o.visible = edge.visible = solid && mesh.visible; o.geometry = edge.geometry = mesh.geometry; mesh.material.uniforms.uCut.value = solid ? 1 : 0 }
     },
-    dispose() { home.dispose(); delete water.figure; for (const x of [empty, ...form.head, ...form.palm, robeGeo, liningGeo, robeFar, robeLast, bowlGeo, ballGeo, ballMat, ...skins]) x.dispose() },
+    dispose() { home.dispose(); delete water.figure; for (const x of [empty, ...form.head, ...form.palm, robeGeo, liningGeo, robeFar, robeLast, bowlGeo, ballGeo, ballMat, ...skins, ...fronts.flatMap(([o, , edge]) => [o.material, edge.material])]) x.dispose() },
   }
 }

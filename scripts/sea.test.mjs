@@ -38,3 +38,19 @@ test("a stored score becomes one row for each sixtieth of a second", {skip: !exi
   const mean = (a, b) => rows.slice(a, b).reduce((s, r) => s + r.level, 0) / (b - a)
   assert.ok(mean(400, 700) > mean(40, 340), "loud is louder than quiet")
 })
+test("the openings a listener saw last survive on the device, and damage counts as none", async () => {
+  const {seen} = await import("data:text/javascript," + encodeURIComponent(files["live.js"].replace(/^import .*$/m, "const createSea = null, SILENCE = null")))
+  const store = (kept => ({getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v }, kept}))({})
+  assert.deepEqual(seen.read(store), []); seen.keep(store, [..."abcdefghij"]); assert.deepEqual(seen.read(store), [..."cdefghij"])
+  for (const bad of ["{", "7", '{"a":1}', "null"]) { store.kept[seen.key] = bad; assert.deepEqual(seen.read(store), []) }
+  store.kept[seen.key] = '["rooms swim", 4, null]'; assert.deepEqual(seen.read(store), ["rooms swim"])
+  seen.keep(store, undefined); assert.deepEqual(seen.read(store), ["rooms swim"]); assert.deepEqual(seen.read(null), []); seen.keep(null, ["x"])
+})
+test("a device that needed a smaller picture starts with it for a day, and never with a broken size", async () => {
+  const {fits} = await import("data:text/javascript," + encodeURIComponent(files["live.js"].replace(/^import .*$/m, "const createSea = null, SILENCE = null")))
+  const kept = {}, store = {getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v }}, day = 864e5
+  assert.equal(fits.read(store, 5), 1); fits.keep(store, .6, 1000)
+  assert.equal(fits.read(store, 1000), .6); assert.equal(fits.read(store, 999 + day), .6); assert.equal(fits.read(store, 1000 + day), 1); assert.equal(fits.read(store, 10), 1)
+  for (const bad of ["{", "null", '{"scale":0,"at":0}', '{"scale":7,"at":0}', '{"scale":0.6}', '{"scale":"x","at":0}']) { kept[fits.key] = bad; assert.equal(fits.read(store, 5), 1, bad) }
+  assert.equal(fits.read(null, 5), 1); fits.keep(null, .6, 5)
+})

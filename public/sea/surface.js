@@ -14,7 +14,7 @@
 // travel by. The live lookup follows the guide by an amount the song decides, so the folds and halls themselves answer.
 import * as THREE from "/vendor/three-160.module.js"
 
-export function createFar(water, seed, quality, renderer) {
+export function createFar(water, seed, quality, renderer, patient = false) {
   const hash = (a, b, c) => { let h = Math.imul(a ^ 0x9E3779B9, 0x85EBCA6B) ^ Math.imul(b + 0x7F4A7C15 | 0, 0xC2B2AE35) ^ Math.imul(c + 101 | 0, 0x27D4EB2F)
     h = Math.imul(h ^ h >>> 15, 0x2C1B3C6D); h = Math.imul(h ^ h >>> 12, 0x297A2D39); return ((h ^ h >>> 15) >>> 0) / 4294967296 }
   const N = 32, grain = new Uint8Array(N * N * N * 4) // four independent noises in one small repeating block
@@ -54,13 +54,13 @@ export function createFar(water, seed, quality, renderer) {
   }
   const quick = kind => phone || kind === 3 // the violet height is the deepest and the slowest to carve: one ray a point first, on every card
   const jobs = (kind, count, end, now) => { while (count-- > 0 && done[kind] < end) { if (first < 0 && !quick(kind) && done[kind] === 6) done[kind] = coarse; job(kind) } if (born[kind] < 0 && done[kind] >= coarse) born[kind] = now }
-  const carve = now => { // one sixtieth of a second's work
+  const carve = (now, rough_ = THEN, fine = FINE) => { // one sixtieth of a second's work
     const a = water.uniforms.uShare.value[0].toArray(), b = water.uniforms.uShare.value[1].toArray(), on = water.uniforms.uPlaneOn.value, share = a.map((x, i) => Math.max(x, b[i] * on))
     const next = end => { let k = -1; for (let i = 0; i < 4; i++) if (done[i] < end && (k < 0 || share[i] > share[k])) k = i; return k }
     if (first < 0) { plan(); share.forEach((x, i) => { if (x > .03) jobs(i, total, quick(i) ? coarse : total, now) }); first = 1; return }
     // A medium that is on its way must have its forms before it is here, or it comes as an empty gradient: all are carved roughly
     // first, whichever has most of the picture before the others, and only then finely.
-    const rough = next(coarse); if (rough >= 0) jobs(rough, THEN, coarse, now); else jobs(next(total), FINE, total, now)
+    const rough = next(coarse); if (rough >= 0) jobs(rough, rough_, coarse, now); else jobs(next(total), fine, total, now)
   }
   // What the song asks of the far: x the long climb to a release and the slow settling after it, y the singing, z the low notes
   // now. All of it eased over seconds: something this large never throbs.
@@ -76,10 +76,20 @@ export function createFar(water, seed, quality, renderer) {
   }
   return {
     uniforms: {...water.uniforms, ...own}, glsl: `#define FAR_FINE ${phone ? 0 : 1}\n#define SOFT ${phone ? "3.5" : "4.5"}\n#define LAGS ${LAGS}\n#define GUIDE ${phone ? .026 : .013}\n` + GRAIN + farGLSL,
+    // The first carving of draw(), the same jobs in the same order, handed out a few at a time.
+    *open() {
+      if (first >= 0) return
+      const a = water.uniforms.uShare.value[0].toArray(), b = water.uniforms.uShare.value[1].toArray(), on = water.uniforms.uPlaneOn.value; plan()
+      for (let i = 0; i < 4; i++) if (Math.max(a[i], b[i] * on) > .03) for (const end = quick(i) ? coarse : total; done[i] < end;) {
+        const before = renderer.getRenderTarget(); jobs(i, phone ? 12 : 48, end, 0); renderer.setRenderTarget(before); yield
+      }
+      first = 1; steps = 1
+    },
     // Before each picture, with the scene's own time.
+    // For a patient sea on a small card, a fixed share of each picture: a slow device must not owe more work the slower it is.
     draw(t) {
       const owed = Math.ceil(t * 60) + 1
-      if (steps < owed && done.some(n => n < total)) { const before = renderer.getRenderTarget(); while (steps < owed && done.some(n => n < total)) carve(steps++ / 60); renderer.setRenderTarget(before) }
+      if (steps < owed && done.some(n => n < total)) { const before = renderer.getRenderTarget(); if (patient && phone && first >= 0) { steps = owed; carve(t, 10, 1) } else while (steps < owed && done.some(n => n < total)) carve(steps++ / 60); renderer.setRenderTarget(before) }
       listen(t); born.forEach((b, i) => ready.setComponent(i, b < 0 ? -1 : b < .02 ? t - b + (phone ? 1 : 1.5) : Math.min((t - b) * 4, t - b + 1.3))) // seconds of light
     },
     dispose() { mat.dispose(); quad.geometry.dispose(); noise.dispose(); for (const c of [...cubes, ...guides]) c.dispose() },

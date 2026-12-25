@@ -2,7 +2,7 @@
 //
 // It hears the recording's stored score, never the audio itself, so listening stays out of Web Audio.
 // The whole song is turned into the same 60 rows a second that the films were made from (scripts/sea/plan.test.mjs).
-import {createSea, SILENCE} from "./sea.js"
+import {openSea, SILENCE} from "./sea.js"
 
 const API = "/api/direction-v1/", RETRY = [4000, 15000, 30000, 60000], HZ = 60
 const recordingOf = audio => { try { return new URL(audio.currentSrc || audio.src, location.href).pathname.match(/^\/audio\/([a-f0-9]{16})$/)?.[1] ?? "" } catch { return "" } }
@@ -19,6 +19,35 @@ export function planOf(sheet, {composeArc, reader, blank, direction, present}, c
       build: a.build ?? 0, after: a.after ?? 0, level: a.level ?? 0, intimacy: a.intimacy ?? 0, harmonic: a.harmonic ?? 0, spark: a.spark ?? 0, airy: a.air ?? 0,
       gather: c.gather ?? 0, release: c.release ?? 0, hush: c.hush ?? 0}
   })
+}
+
+/** The openings this listener saw last, oldest first. Kept on the device; anything unreadable counts as none. */
+export const seen = {
+  key: "jj-sea-seen",
+  read(store) { try { const list = JSON.parse(store.getItem(this.key)); return Array.isArray(list) ? list.filter(x => typeof x === "string" && x.length < 80).slice(-8) : [] } catch { return [] } },
+  keep(store, list) { try { if (Array.isArray(list)) store.setItem(this.key, JSON.stringify(list.slice(-8))) } catch { /* private window: songs may open alike */ } },
+}
+
+/** The picture size this device needed last time, so it is not built too large and then a second time. One slow evening is forgotten after a day. */
+export const fits = {
+  key: "jj-sea-fits",
+  read(store, now) { try { const {scale, at} = JSON.parse(store.getItem(this.key)); return scale > .2 && scale < 1 && now >= at && now - at < 864e5 ? scale : 1 } catch { return 1 } },
+  keep(store, scale, at) { try { store.setItem(this.key, JSON.stringify({scale, at})) } catch { /* private window: found out again next time */ } },
+}
+
+/** Is this device keeping up? Pictures are counted against the clock, so a device that hangs is noticed as soon as a slow one. */
+export function createPace({settle = 1500, window = 2500, most = 45} = {}) {
+  let wait = settle, time = 0, count = 0, mean = 0
+  return {
+    /** @param {number} ms since the picture before. True when the last seconds were too slow. */
+    picture(ms) {
+      if (wait > 0) { wait -= Math.max(ms, 1); return false }
+      time += ms; count++
+      if (time < window) return false
+      mean = time / count; time = count = 0; return mean > most
+    },
+    get mean() { return mean },
+  }
 }
 
 export async function mountSea({audio, sea: flat, jamToast, $}, host = {}, fallback = () => {}) {
@@ -50,59 +79,85 @@ export async function mountSea({audio, sea: flat, jamToast, $}, host = {}, fallb
   jamToast("Opening the new sea…")
   await Promise.race([follow() ?? 0, new Promise(done => setTimeout(done, 4000))])
   const old = $("abyss"), place = () => audio.currentTime || 0, since = n => rows ? rows.slice(Math.max(0, Math.round(n * HZ))) : []
-  let world = null, canvas = null, shape = 0, offset = 0, frameId = 0, slow = 0, seen = 0, weak = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700, scale = 1, lost = false
+  let world = null, canvas = null, shape = 0, offset = 0, frameId = 0, pace = createPace(), building = false, fence = null, weak = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700, scale = 1, lost = false
+  const store = (() => { try { return localStorage } catch { return null } })()
+  scale = fits.read(store, Date.now()); weak ||= scale < 1
+  let shown = "", before = [] // the recording whose opening is already remembered, and what had been seen before it
+  const remember = () => { if (id && world.record) { shown = id; before = world.record.history; seen.keep(store, world.record.next) } }
 
-  function build() {
+  // One piece of work, then a pause until the card has done it: other apps and the page's own buttons get their turn.
+  const breather = gl => { let last = performance.now(); return async small => {
+    if (small && performance.now() - last < 12) return
+    const mark = gl()?.fenceSync(37143, 0); gl()?.flush()
+    for (let i = 0; i < 500; i++) { await new Promise(done => setTimeout(done, i ? 6 : 0)); if (!mark || gl().isContextLost() || gl().getSyncParameter(mark, 37140) === 37145) break }
+    if (mark) gl().deleteSync(mark)
+    last = performance.now()
+  } }
+  async function build() {
+    building = true; fence = null
     const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), most = (weak ? 700000 : 1500000) * scale
     const k = Math.min(devicePixelRatio || 1, Math.sqrt(most / (w * h))), next = document.createElement("canvas")
     next.setAttribute("aria-hidden", "true")
-    const at = place(), made = createSea({canvas: next, width: Math.round(w * k / 2) * 2, height: Math.round(h * k / 2) * 2, quality: weak ? "phone" : "strong",
-      seed: parseInt(id.slice(0, 8) || "17", 16) >>> 0, reduced: reduced.matches, plan: rows ? since(at) : undefined})
-    made.step(rows?.[Math.round(at * HZ)] ?? SILENCE); made.draw() // builds every shader
+    world?.dispose(); world = null // its last picture stays on the page meanwhile, and its memory is free for the next
+    const breathe = breather(() => next.getContext("webgl2")), key = id, planned = !!rows, from = place()
+    const made = await openSea({canvas: next, width: Math.round(w * k / 2) * 2, height: Math.round(h * k / 2) * 2, quality: weak ? "phone" : "strong",
+      seed: parseInt(id.slice(0, 8) || "17", 16) >>> 0, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : seen.read(store)}, breathe) // the same song built again opens the same way
+    const at = place(); made.shift(from - at) // the song went on while the sea was built
+    await made.begin(rows?.[Math.round(at * HZ)] ?? SILENCE, breathe); made.draw(); await breathe()
     if (made.renderer.getContext().isContextLost()) { made.dispose(); throw Error("The graphics card dropped the picture") }
-    const before = canvas, gone = world
-    next.id = "abyss"; (before ?? old).replaceWith(next); gone?.dispose()
+    const last = canvas
+    next.id = "abyss"; (last ?? old).replaceWith(next); last?.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext()
     next.addEventListener("webglcontextlost", event => { if (next !== canvas) return; event.preventDefault(); stop() })
-    world = made; canvas = next; shape = w / h; offset = at - made.frame.t; changed = false; slow = seen = 0
+    world = made; canvas = next; shape = w / h; offset = at - made.frame.t; changed = !!rows && (key !== id || !planned); pace = createPace(); building = false; clock.reset(); remember()
   }
   function stop() { // the usual world takes over
-    lost = true; cancelAnimationFrame(frameId); canvas?.replaceWith(old); world?.dispose(); world = null; fallback()
+    lost = true; building = false; cancelAnimationFrame(frameId); canvas?.replaceWith(old); world?.dispose(); world = null; fallback()
   }
 
+  const clock = createWorldClock()
   await new Promise(done => setTimeout(done, 60)) // let the notice show
-  build()
+  await build()
   flat.style.display = "none"
   const lens = $("lensBtn"); lens.disabled = true; lens.title = "The new sea has one lens"
-  const clock = createWorldClock()
-  let shapeTimer = 0
+  const again = () => { if (!building && !lost) build().then(wake, stop) }
+  let shapeTimer = 0, fresh = false
   addEventListener("resize", () => { // the picture is cut to fit at once, and built again only for a new shape
-    clearTimeout(shapeTimer); shapeTimer = setTimeout(() => { if (!lost && Math.abs(innerWidth / innerHeight / shape - 1) > .12) build() }, 700)
+    clearTimeout(shapeTimer); shapeTimer = setTimeout(() => { if (!lost && Math.abs(innerWidth / innerHeight / shape - 1) > .12) again() }, 700)
   })
 
+  let drawn = 0
   function frame(now) {
     frameId = 0
-    if (document.hidden || lost) return
+    if (document.hidden || lost || building) return
     if (host.playing?.()) { clock.reset(); wake(); return }
+    const gl = world.renderer.getContext()
+    if (fence) { // never a second picture waiting behind an unfinished one: that is what freezes a phone
+      if (gl.getSyncParameter(fence, 37140) !== 37145 && now - drawn < 2000) { wake(); return }
+      gl.deleteSync(fence); fence = null
+    }
     const {steps, elapsed} = clock.advance(now)
     follow()
     if (steps) {
       const playing = !audio.paused && !!rows, a = place()
-      if (changed && playing) { world.next(since(a)); offset = a - world.frame.t; changed = false } // another song: the world goes on
+      if (changed && playing) { world.next(since(a), seen.read(store)); offset = a - world.frame.t; changed = false; fresh = true } // another song: the world goes on
       else if (playing) {
         const drift = a - world.frame.t - offset
         if (Math.abs(drift) > .12) { world.shift(-drift); offset += drift } // a pause, a stall or a seek moves the releases, it is not a new song
       }
       for (let i = 0; i < steps; i++) world.step(playing ? rows[Math.round((a - (steps - 1 - i) / HZ) * HZ)] ?? SILENCE : SILENCE)
-      world.draw()
-      if (elapsed < 1000 && ++seen > 120) slow += (elapsed - slow) * .02
-      if (seen > 420 && slow > 42 && scale > .4) { weak = true; scale *= .6; try { build() } catch { stop(); return } } // too much for this device: fewer pixels, simpler water
+      if (fresh) { fresh = false; remember() }
+      world.draw(); fence = gl.fenceSync(37143, 0); gl.flush(); drawn = now
+      if (pace.picture(elapsed)) { // too much for this device: fewer pixels, simpler water. At the smallest size it may be slow, but not a slide show
+        if (scale > .3) { weak = true; scale *= .6; fits.keep(store, scale, Date.now()); again(); return }
+        if (pace.mean > 125) { stop(); return }
+      }
     }
     wake()
   }
-  function wake() { if (!frameId && !lost && !document.hidden) frameId = requestAnimationFrame(frame) }
+  function wake() { if (!frameId && !lost && !building && !document.hidden) frameId = requestAnimationFrame(frame) }
   document.addEventListener("visibilitychange", () => { clock.reset(); wake() })
   addEventListener("jam:world-wake", wake)
   wake()
-  window.__sea = {get frame() { return world?.frame }, get cues() { return world?.water.cues }, get pictureMs() { return slow }, get heard() { return {id, rows: rows?.length ?? 0, full} }, get size() { return [canvas.width, canvas.height, weak, scale] }}
+  window.__sea = {get frame() { return world?.frame }, get cues() { return world?.water.cues }, get pictureMs() { return pace.mean }, get memory() { return world && {...world.renderer.info.memory, programs: world.renderer.info.programs.length} }, get heard() { return {id, rows: rows?.length ?? 0, full} }, get size() { return [canvas.width, canvas.height, weak, scale] }}
   return {followAudio: follow}
 }
