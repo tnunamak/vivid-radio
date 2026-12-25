@@ -1,0 +1,57 @@
+// Impossible geometry: colossal things that can only exist in passing. They stand in the empty colossal cells the garden leaves.
+//   rooms   a form of four dimensions in worn stone. The music turns it through the fourth; its rooms swallow one another. Swim through it.
+//   stairs  a stair that climbs for ever and arrives where it began, until we go by.
+// Each cell always holds the same thing, so there is only ever one of each to draw: the nearest.
+import {createRooms} from "./geometry-rooms.js"
+import {createStairs} from "./geometry-stairs.js"
+import {createPlane} from "./geometry-plane.js"
+
+const CELL = 104, RISE = 95.68, SEEN = 150
+const mod = (a, n) => ((a % n) + n) % n, hash = (i, j, k, s) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 2147483647) ^ Math.imul(s, 1274126177); h = Math.imul(h ^ h >>> 13, 1103515245); return ((h ^ h >>> 16) >>> 0) / 4294967296 }
+// The figure keeps the cells where i and j are multiples of 3 (figure.js); a third of the empty cells stay empty, so that these stay rare.
+export const kindOf = (i, j, k, seed = 0) => mod(i + j + k + 1, 3) ? null : [null, "rooms", "stairs"][mod(i - j, 3) && (mod(i - j, 3) + mod(seed, 2)) % 2 + 1]
+
+export function create(ctx) {
+  const {THREE, water, seed} = ctx, object = new THREE.Group(), V = THREE.Vector3, up = new V(), to = new V(), side = new V(), goal = new THREE.Quaternion(), basis = new THREE.Matrix4(), WORLD = new V(0, 1, 0)
+  const thing = (kind, part) => (object.add(part.object), part.object.visible = false, {kind, part, at: new V(), turn: new THREE.Quaternion(), id: 0, seed: 0, far: 1e9, here: false})
+  const rooms = thing("rooms", createRooms(ctx)), stairs = thing("stairs", createStairs(ctx)), things = [rooms, stairs]
+  const nearest = (kind, p) => { let best = null, bd = 1e18; const I = Math.round(p.x / CELL), J = Math.round(p.y / RISE), K = Math.round(p.z / CELL)
+    for (let j = J - 2; j <= J + 2; j++) for (let i = I - 3; i <= I + 3; i++) for (let k = K - 3; k <= K + 3; k++) { if (kindOf(i, j, k, seed) !== kind) continue; const o = (j & 1) * .5, x = (i + o) * CELL, y = j * RISE, z = (k + o) * CELL, d = (x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2; if (d < bd) { bd = d; best = {i, j, k, x, y, z} } } return best }
+  // the stair shows its steps to whoever comes: its top leans toward them by the angle at which the trick is clearest
+  const lean = (t, eye) => { to.subVectors(eye, t.at).normalize(); side.copy(WORLD).addScaledVector(to, -WORLD.dot(to)); if (side.lengthSq() < .01) side.set(1, 0, 0).addScaledVector(to, -to.x); side.normalize(); up.copy(to).multiplyScalar(.68).addScaledVector(side, .733); side.crossVectors(up, to).normalize(); to.crossVectors(side, up); return goal.setFromRotationMatrix(basis.makeBasis(side, up, to)) }
+  const seat = (t, eye) => { const c = nearest(t.kind, eye), id = 2e11 + ((c.i + 500) * 1e6 + (c.j + 500) * 1e3 + c.k + 500) * 2 + (t.kind === "stairs" ? 1 : 0); if (id === t.id) return; t.id = id; t.seed = hash(c.i, c.j, c.k, seed + 1); t.at.set(c.x, c.y, c.z)
+    if (t.kind === "stairs") t.turn.copy(lean(t, eye)); else t.turn.setFromEuler(new THREE.Euler(.35 + t.seed * .5, t.seed * 6.283, .12)); t.part.place(t.at.x, t.at.y, t.at.z, t.turn) }
+  const plane = createPlane(ctx); object.add(plane.object)
+  let n = 0, spin = 0; const lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
+  const survey = eye => { for (const t of things) seat(t, eye) }
+  survey(ctx.camera.position)
+
+  const clear = water.clear, places = water.places
+  water.clear = (x, y, z) => { let d = clear ? clear(x, y, z) : 60; for (const t of things) { const l = Math.hypot(x - t.at.x, y - t.at.y, z - t.at.z) - 32; if (l < d) d = Math.min(d, l > 6 ? l : t.part.clear(x, y, z)) } return d }
+  water.places = (x, y, z, reach, out) => { let count = places ? places(x, y, z, reach, out) ?? out.length : 0
+    for (const t of things) { const d = Math.hypot(t.at.x - x, t.at.y - y, t.at.z - z); if (d > reach) continue; const o = out[count] ?? {}; o.id = t.id; o.x = t.at.x; o.y = t.at.y; o.z = t.at.z; o.radius = t.part.size; o.kind = "wonder"; o.seed = t.seed; o.focus = undefined
+      let i = count++; for (; i > 0 && Math.hypot(out[i - 1].x - x, out[i - 1].y - y, out[i - 1].z - z) > d; i--) out[i] = out[i - 1]; out[i] = o }
+    return count }
+
+  return {
+    object,
+    step(frame) {
+      const {dt, music, life, camera} = frame; plane.step(frame)
+      const eye = camera.position; if (n++ % 30 === 0) survey(eye)
+      while (!stairs.part.build() && frame.t < .1 && water.stage?.id === stairs.id); const pulse = water.heart?.pulse ?? music.hitKick ?? 0
+      for (const w of things) w.far = w.at.distanceTo(eye)
+      // the fourth dimension turns slowly always, and lets go on a release
+      spin += ((.35 + .9 * (music.level ?? 0) + 2.2 * (music.release ?? 0)) - spin) * Math.min(1, dt * .8)
+      rooms.part.turnBy(dt * (water.pulse?.rate ?? 1) / 46 * spin * (.6 + .8 * life)); rooms.part.own.uWake.value = life; rooms.part.own.uPulse.value = pulse
+      if (stairs.far > 72 && stairs.far < SEEN) { stairs.turn.rotateTowards(lean(stairs, eye), dt * .05); stairs.part.place(stairs.at.x, stairs.at.y, stairs.at.z, stairs.turn) }
+      stairs.part.step({camera: eye, dt, beat: music.beat, life, pulse})
+    },
+    // Just before the picture, when the camera stands still: draw only what the lens can see, and finely only what is near.
+    draw({camera}) {
+      camera.updateMatrixWorld(); lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+      for (const w of things) { w.far = w.at.distanceTo(camera.position); ball.center.copy(w.at); ball.radius = w.part.size + 12; w.part.object.visible = w.far < SEEN && lens.intersectsSphere(ball) }
+      rooms.part.far(rooms.far > 40); if (stairs.part.object.visible) stairs.part.choose(camera, lens)
+    },
+    dispose() { plane.dispose(); if (clear) water.clear = clear; if (places) water.places = places; for (const t of things) t.part.dispose() },
+  }
+}

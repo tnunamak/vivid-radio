@@ -1,0 +1,328 @@
+// THE FAR: what the endless distance is made of, in every direction. Each medium has its own architecture:
+//
+//   night    walls of folded cloud, their crests lit, deep shadow in the folds
+//   white    a white room without end: smooth halls that open into each other through round doorways
+//   gold     the inside of an endless flower: great shells one within the other, lit from between them
+//   violet   an open height without floor or roof: towers of many thin tiers hang in it, near, far and farther, lit from within
+//
+// All that is carved once, in the scene's first seconds, by a long march with real shadows, into one cube picture for each medium.
+// What is kept is not colour but form: lit crest, open shade, inner light, cover. Each picture then only looks it up, so the
+// distance is cheap, and the colours, the light that travels over it and its slow breath stay alive with the music.
+//
+// Baked, yet it moves. Beside each picture lies a small guide: for each direction, which way that spot slides when its medium's
+// one number changes (pleats run on, doorways widen, a world turns, a tower rises), and a place along the form that light can
+// travel by. The live lookup follows the guide by an amount the song decides, so the folds and halls themselves answer.
+import * as THREE from "/vendor/three-160.module.js"
+
+export function createFar(water, seed, quality, renderer) {
+  const hash = (a, b, c) => { let h = Math.imul(a ^ 0x9E3779B9, 0x85EBCA6B) ^ Math.imul(b + 0x7F4A7C15 | 0, 0xC2B2AE35) ^ Math.imul(c + 101 | 0, 0x27D4EB2F)
+    h = Math.imul(h ^ h >>> 15, 0x2C1B3C6D); h = Math.imul(h ^ h >>> 12, 0x297A2D39); return ((h ^ h >>> 15) >>> 0) / 4294967296 }
+  const N = 32, grain = new Uint8Array(N * N * N * 4) // four independent noises in one small repeating block
+  let h = 0x51ED270B; for (let i = 0; i < grain.length; i++) { h = Math.imul(h ^ h >>> 15, 0x2C1B3C6D) + 0x9E3779B9 | 0; grain[i] = (h ^ h >>> 13) >>> 8 & 255 }
+  const noise = new THREE.Data3DTexture(grain, N, N, N); noise.format = THREE.RGBAFormat; noise.minFilter = noise.magFilter = THREE.LinearFilter
+  noise.wrapS = noise.wrapT = noise.wrapR = THREE.RepeatWrapping; noise.unpackAlignment = 1; noise.needsUpdate = true
+  const phone = quality.name === "phone", size = phone ? 768 : 1536
+  const cubes = [0, 1, 2, 3].map(() => new THREE.WebGLCubeRenderTarget(size, {depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter}))
+  const guides = [0, 1, 2, 3].map(kind => new THREE.WebGLCubeRenderTarget(phone ? 64 : 128, {type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter}))
+  const farSeed = new THREE.Vector3(hash(seed, 1, 1), hash(seed, 1, 2), hash(seed, 1, 3)).multiplyScalar(40)
+  const own = {uGrain: {value: noise}, uFarSeed: {value: farSeed}, uFar0: {value: cubes[0].texture}, uFar1: {value: cubes[1].texture}, uFar2: {value: cubes[2].texture}, uFar3: {value: cubes[3].texture}, uFarReady: {value: new THREE.Vector4()},
+    uGuide0: {value: guides[0].texture}, uGuide1: {value: guides[1].texture}, uGuide2: {value: guides[2].texture}, uGuide3: {value: guides[3].texture}, uFarSong: {value: new THREE.Vector4()}, uFarBurst: {value: 0}, uFarLow: {value: new Float32Array(LAGS)}}
+  // Every medium that is in the first picture is carved whole before it: a song may open where two of them meet, and a half without
+  // its forms reads as a hole with a hard edge. A strong card carves finely at once. A phone carves coarsely first, one ray a
+  // point, and refines. The rest follows in small tiles, so many for each sixtieth of a second of the scene's own time, outward
+  // from where the camera looks; after a jump in time the missing tiles come at once.
+  const mat = new THREE.ShaderMaterial({depthTest: false, depthWrite: false, defines: {STEPS: 260}, uniforms: {uGrain: own.uGrain, uFarSeed: own.uFarSeed, uSun: {value: new THREE.Vector3()}, uFace: {value: 0}, uKind: {value: 0}, uRays: {value: 1}, uSize: {value: size}},
+    vertexShader: "varying vec2 v; void main(){v=position.xy; gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: GRAIN + carveGLSL})
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), eye = new THREE.Camera(); quad.frustumCulled = false; renderer.compile(quad, eye)
+  const tile = phone ? 64 : 128, row = size / tile, all = 6 * row * row, coarse = 6 + all, total = coarse + all, fineRays = 2
+  const THEN = phone ? 6 : 4, FINE = phone ? 1 : 1 // jobs in each sixtieth of a second
+  const done = [0, 0, 0, 0], born = [-1, -1, -1, -1], ready = own.uFarReady.value; let order = null, first = -1, steps = 0
+  const facing = (face, x, y) => [[1, -y, -x], [-1, -y, x], [x, 1, y], [x, -1, -y], [x, -y, 1], [-x, -y, -1]][face]
+  const plan = () => { // tiles nearest the middle of the view first
+    const to = water.uniforms.uHeroPos.value, from = water.eye ?? to, d = [to.x - from.x, to.y - from.y, to.z - from.z], near = i => { const n = i % (row * row), v = facing(Math.floor(i / (row * row)), (n % row + .5) / row * 2 - 1, (Math.floor(n / row) + .5) / row * 2 - 1); return (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / Math.hypot(...v) }
+    order = Array.from({length: all}, (_, i) => i).map(i => [i, near(i)]).sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(x => x[0])
+  }
+  const job = kind => {
+    const n = done[kind]++, u = mat.uniforms; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
+    if (n < 6) { u.uFace.value = n; u.uRays.value = 0; u.uSize.value = guides[kind].width; renderer.setRenderTarget(guides[kind], n) }
+    else {
+      const i = order[(n - 6) % all], at = i % (row * row), cube = cubes[kind], face = Math.floor(i / (row * row)); cube.scissorTest = true; cube.scissor.set(at % row * tile, Math.floor(at / row) * tile, tile, tile)
+      u.uFace.value = face; u.uRays.value = n < coarse ? 1 : fineRays; u.uSize.value = size; renderer.setRenderTarget(cube, face)
+      cube.texture.generateMipmaps = done[kind] === coarse || done[kind] === total // the smaller copies are made once a pass
+    }
+    renderer.render(quad, eye)
+  }
+  const quick = kind => phone || kind === 3 // the violet height is the deepest and the slowest to carve: one ray a point first, on every card
+  const jobs = (kind, count, end, now) => { while (count-- > 0 && done[kind] < end) { if (first < 0 && !quick(kind) && done[kind] === 6) done[kind] = coarse; job(kind) } if (born[kind] < 0 && done[kind] >= coarse) born[kind] = now }
+  const carve = now => { // one sixtieth of a second's work
+    const a = water.uniforms.uShare.value[0].toArray(), b = water.uniforms.uShare.value[1].toArray(), on = water.uniforms.uPlaneOn.value, share = a.map((x, i) => Math.max(x, b[i] * on))
+    const next = end => { let k = -1; for (let i = 0; i < 4; i++) if (done[i] < end && (k < 0 || share[i] > share[k])) k = i; return k }
+    if (first < 0) { plan(); share.forEach((x, i) => { if (x > .03) jobs(i, total, quick(i) ? coarse : total, now) }); first = 1; return }
+    // A medium that is on its way must have its forms before it is here, or it comes as an empty gradient: all are carved roughly
+    // first, whichever has most of the picture before the others, and only then finely.
+    const rough = next(coarse); if (rough >= 0) jobs(rough, THEN, coarse, now); else jobs(next(total), FINE, total, now)
+  }
+  // What the song asks of the far: x the long climb to a release and the slow settling after it, y the singing, z the low notes
+  // now. All of it eased over seconds: something this large never throbs.
+  const word = {}, over = (key, from, length) => { let sum = 0, all = 0; for (let i = 0; i < 24; i++) { const x = (i + .5) / 24, w = x * (1 - x) * (1 - x); sum += w * Math.max(0, water.pulse.at(from + x * length, word)[key]); all += w } return sum / all }
+  let last = 0, hush = 0
+  const listen = t => {
+    hush += ((water.stage?.focus === "wonder" ? 1 : 0) - hush) * (1 - Math.exp(-Math.max(0, t - last) / 1.2)); last = t // a wonder on stage: the distance stands a step darker
+    let climb = 0; for (const c of water.cues ?? []) climb = Math.max(climb, c.size * (t < c.t ? THREE.MathUtils.smootherstep(t, c.t - 13, c.t) : 1 - THREE.MathUtils.smootherstep(t, c.t + .5, c.t + 11)))
+    own.uFarBurst.value = water.burst ?? 0; const s = own.uFarSong.value, low = own.uFarLow.value
+    if (!water.pulse?.at) { s.set(climb, .35, .35, hush); low.fill(.35); return }
+    s.set(climb, over("sing", 0, 3.2), over("mass", 0, 2.4), hush); s.x = Math.max(s.x, .45 * s.y)
+    for (let i = 0; i < LAGS; i++) low[i] = 1 - Math.exp(-2.4 * over("mass", i * .4, 1))
+  }
+  return {
+    uniforms: {...water.uniforms, ...own}, glsl: `#define FAR_FINE ${phone ? 0 : 1}\n#define SOFT ${phone ? "3.5" : "4.5"}\n#define LAGS ${LAGS}\n#define GUIDE ${phone ? .026 : .013}\n` + GRAIN + farGLSL,
+    // Before each picture, with the scene's own time.
+    draw(t) {
+      const owed = Math.ceil(t * 60) + 1
+      if (steps < owed && done.some(n => n < total)) { const before = renderer.getRenderTarget(); while (steps < owed && done.some(n => n < total)) carve(steps++ / 60); renderer.setRenderTarget(before) }
+      listen(t); born.forEach((b, i) => ready.setComponent(i, b < 0 ? -1 : b < .02 ? t - b + (phone ? 1 : 1.5) : Math.min((t - b) * 4, t - b + 1.3))) // seconds of light
+    },
+    dispose() { mat.dispose(); quad.geometry.dispose(); noise.dispose(); for (const c of [...cubes, ...guides]) c.dispose() },
+  }
+}
+const LAGS = 14
+// Where the light stands in each medium, as in light-keys.js. Fixed here: the scene's sun turns while the tiles are being carved.
+const SUNS = [[.58, .78, .22], [.12, .96, .24], [.82, .44, .36], [-.50, .72, .48]]
+
+const GRAIN = /* glsl */`
+precision highp sampler3D;
+uniform sampler3D uGrain; uniform vec3 uFarSeed;
+// Whole-number hashes: the same cell gives the same value at every call.
+uvec3 cellOf(vec3 p){return uvec3(ivec3(floor(p)))*uvec3(1597334673U,3812015801U,2798796415U);}
+vec3 h3(vec3 p){uvec3 q=cellOf(p);q=(q.x^q.y^q.z)*uvec3(1597334673U,3812015801U,2798796415U);return vec3(q^(q>>16))*2.3283064e-10;}
+vec4 n4(vec3 p){vec3 i=floor(p),f=p-i; return textureLod(uGrain,(i+f*f*(3.-2.*f)+.5)/32.,0.);}
+float n3(vec3 p){return n4(p).r;}
+`
+const carveGLSL = /* glsl */`
+varying vec2 v; uniform vec3 uSun; uniform int uFace,uKind,uRays; uniform float uSize;
+const mat3 TURN=mat3(0.,.80,.60,-.80,.36,-.48,-.60,-.48,.64);
+float billow(float x){return abs(2.*x-1.);}
+vec3 nightQ(vec3 p){vec3 s=uFarSeed; return TURN*p*1.45+.60*sin(p.yzx*1.6+s)+.20*sin(p.zxy*3.7+s.zxy)+s;}
+float nightRun(vec3 q){return dot(cos(q*.71+.9),sin(q.zxy*.71+.3))+.95*dot(q,vec3(.42,-.31,.37));}
+float whiteG(vec3 p){vec3 s=uFarSeed,q=TURN*p*2.7+.55*sin(p.yzx*.9+s)+s; return cos(q.x)+cos(q.y)+cos(q.z)+.38+.30*sin(p.x*.7+s.y)*sin(p.y*.8+s.z);}
+vec3 goldQ(vec3 p){vec3 s=uFarSeed; return TURN*p*1.15+.70*sin(p.yzx*1.05+s)+.16*sin(p.zxy*2.9+s.yzx)+s;}
+float goldL(vec3 p){vec3 q=goldQ(p); return 1.75*(sin(q.x)*cos(q.y)+sin(q.y)*cos(q.z)+sin(q.z)*cos(q.x))+.6*sin(dot(q,vec3(.5,.3,-.4)));}
+float along,rimAt; vec3 zAt; // for the skin: the hem or hole nearest, and where on its shell a point lies
+float holes(vec3 z){return sin(z.x*3.1+1.3*sin(z.z*2.1))+sin(z.y*3.4+1.1*sin(z.x*1.7+1.))+sin(z.z*2.9+1.2*sin(z.y*2.3+2.));}
+float waves(vec3 p){return dot(sin(p.yzx+1.3*sin(p.zxy*.83)),vec3(1.));}
+float inner; // which side of its shell the last point asked about lies on, 1 = the lit inside
+// Through each column of space runs one endless cord, up and down without an end, and on it hang towers: tier over tier, each a
+// scalloped dish, wide or slender, close or open. The light sits at the stem and comes out between them. Nothing reaches the
+// walls of its cell, so a ray need ask only the cell it is in.
+const vec3 CELL=vec3(4.3,5.6,4.3);
+float tower(vec3 p){
+  vec3 P=p+.55*sin(p.zxy*.37+uFarSeed)+uFarSeed,c=h3(vec3(floor(P.xz/CELL.xz),7.)); P.y+=CELL.y*c.x;
+  vec3 i=floor(P/CELL),a=h3(i),b=h3(i+31.),q=P-(i+.5)*CELL; vec3 w=.5*CELL-abs(q); float wall=min(w.x,w.z)+.05,far=length(p),floor_=w.y+.05;
+  inner=0.; rimAt=1.; zAt=vec3(0.);
+  vec2 stand=(i.xz+.5)*CELL.xz+(c.yz-.5)*.9-uFarSeed.xz; q.xz-=(c.yz-.5)*.9; if(dot(stand,stand)<3.2)return -wall; // none stands on the eye itself
+  float r=length(q.xz),cord=(r-.012-.0009*far)*.9; if(a.x>.86)return -min(cord,wall);
+  float wide=mix(.42,1.,b.x),S=mix(.62,1.62,b.y*b.y)*wide,H=mix(1.0,2.15,b.z)*mix(.75,1.,b.y),out_=max(r-S*1.09,abs(q.y)-H-.45*S); if(out_>.22)return -min(min(cord,out_*.9),min(wall,max(floor_,out_*.9)));
+  float T=mix(.15,.42,a.y*a.y)*mix(.8,1.3,b.y),bend=(a.z<.55?-.40:.32)*r*r/S,y=q.y+bend,e=clamp(q.y/H,-1.2,1.2),ang=atan(q.z,q.x),n=floor(4.+7.*fract(b.z*7.)),k0=floor(y/T+.5),side=y>k0*T?1.:-1.,lean=(a.z-.5)*1.3;
+  float d=min(cord,max((r-S*(.03+.06*max(1.-e*e,0.)))*.9,(abs(q.y)-H*1.05)*.8));
+  for(int j=0;j<2;j++){
+    float k=k0+side*float(j),h=k*T/H,own=h3(i+vec3(k*3.+90.,0.,0.)).x; if(abs(h)>.98)continue;
+    float R=S*pow(max(1.-(h-lean)*(h-lean)/((1.+abs(lean))*(1.+abs(lean))),0.),1.2)*(.50+.50*own)*(1.+.08*sin(ang*n+k*1.9)*smoothstep(0.,.3*S,r)),thick=(.026-.016*clamp(r/max(R,.01),0.,1.))*S+.0010*far;
+    vec2 g=vec2(abs(y-k*T)-thick,r-R)+.008; float dd=(length(max(g,0.))+min(max(g.x,g.y),0.)-.008)*.66; if(dd<d){d=dd;rimAt=max(R-r,0.);}
+  }
+  inner=exp(-r/S*3.2)*smoothstep(1.1,.7,abs(e)); zAt=vec3(ang,r/S,q.y/S); return -min(d,wall);
+}
+// Above 0 is matter. Roughly a distance.
+float field(vec3 p){
+  vec3 s=uFarSeed; float open=.15*waves(p*1.9+s); // sines, not the noise block: the card blends that in steps wide enough to notch every hem
+  if(uKind==0){
+    // Great hanging folds. Pleats run down each one, large, then fine, then finest, and the hem is torn into fringes.
+    vec3 q=nightQ(p); float g=dot(sin(q),cos(q.yzx)),run=nightRun(q);
+    float u=run*9.+.8*sin(g*2.3+q.x),big=sin(u),mid=sin(u*3.1+big*.9)*smoothstep(6.,3.2,length(p)),f=(.16+.12*open-abs(g+.30+.17*big+.045*mid))*.27;
+    if(f<-.10)return f;
+    float hem=(open+.015+.022*waves(q*3.1)+.05*big+.018*mid)*.55;
+    float win=(1.62-holes(q*.62))*.10; hem=min(hem,win); rimAt=hem; return min(f,hem);
+  }
+  if(uKind==1){
+    // Rooms opening into rooms through round doorways, smooth and plain, in every direction alike. A slow bend keeps no two the same.
+    vec3 q=TURN*p*2.7+s; rimAt=(1.50-holes(q*.80+.35*sin(p.yzx*1.7)))*.046; float w=(.11-abs(whiteG(p)))*.21,h=clamp(.5+.5*(rimAt-w)/.03,0.,1.); return mix(rimAt,w,h)-.03*h*(1.-h);
+  }
+  if(uKind==2){
+    // Shell after shell of one smooth swelling, each torn open in its own places so that the next shows through.
+    vec3 q=goldQ(p); float L=goldL(p),n=floor(L),t=L-n-.5; vec3 z=q*.95+n*vec3(2.1,1.3,.7); float cut=sin(z.x+.8*sin(z.y*1.3))+sin(z.y*.9+z.z)+.7*(open+.2);
+    inner=smoothstep(.03,-.05,t)*smoothstep(1.3,.1,cut); float rib=sin(dot(sin(q.zxy*.8+n),vec3(2.,3.,1.))*13.)*smoothstep(4.6,2.6,length(p));
+    zAt=z; float sheet=(.105-abs(t)+.007*rib)*.24,rim=min((cut-.72+.012*rib)*.22,(1.58-holes(z*1.05))*.085),h=clamp(.5+.5*(rim-sheet)/.03,0.,1.); rimAt=rim; return mix(rim,sheet,h)-.03*h*(1.-h);
+  }
+  return tower(p);
+}
+// Nothing comes nearer than the rays begin: sheets end before that in a rounded rim, vessels in a point. The star keeps a clearing.
+// Never by thinning a sheet: thinner than one step of a ray, it would break into dust.
+float shape(vec3 p){float L=length(p),f=field(p),close=.30*smoothstep(.90,1.,dot(p,uSun)/L)*smoothstep(5.4,3.6,L)+.14*smoothstep(2.6,1.95,L+.055*waves(p*2.3)); if(uKind==3)return f-3.*close; close=.045-1.3*close; float h=clamp(.5+.5*(close-f)/.03,0.,1.); return mix(close,f,h)-.03*h*(1.-h);}
+float body(vec3 p){return smoothstep(-.003,.012,shape(p));}
+vec3 faceRay(vec2 v){return uFace==0?vec3(1.,-v.y,-v.x):uFace==1?vec3(-1.,-v.y,v.x):uFace==2?vec3(v.x,1.,v.y):uFace==3?vec3(v.x,-1.,-v.y):uFace==4?vec3(v.x,-v.y,1.):vec3(-v.x,-v.y,-1.);}
+// The skin: fine veins that run and branch with the form, drawn once at the point a ray meets, always at least as wide as the
+// picture can hold. x..z are places on the surface; a line lies wherever one of them passes a half.
+vec3 places(vec3 p,float n){
+  if(uKind==0){vec3 q=nightQ(p); float u=nightRun(q)*9.+.8*sin(dot(sin(q),cos(q.yzx))*2.3+q.x),b=u*.3183+.25*sin(q.y*5.+q.x*3.); return vec3(b,b*4.+.5*sin(q.z*9.+q.x*7.),dot(q,vec3(.9,1.7,-1.1))+.5*sin(q.x*3.+q.z*4.));}
+  if(uKind==1){vec3 s=uFarSeed,q=TURN*p*2.7+.55*sin(p.yzx*.9+s)+s,c=cos(q); return vec3((c.x-c.y)*2.4,(c.y-c.z)*2.4,(c.x-c.y)*9.6+.4*c.z);}
+  if(uKind==2){vec3 q=goldQ(p); float r=dot(sin(q.zxy*.8+n),vec3(2.,3.,1.))*2.6+.22*sin(q.x*7.+q.y*5.); return vec3(r,r*4.+.45*sin(q.y*11.+q.z*8.),dot(q,vec3(1.3,-.9,1.1))*1.6+.6*sin(q.z*3.1));}
+  tower(p); return vec3(zAt.x*1.90986,zAt.x*5.72958+.5*sin(zAt.y*9.),zAt.y*7.); // ribs that run out from the stem, and rings
+}
+// A net of cells, as in a leaf between its veins: x distance to the nearest wall, y a number of the cell's own.
+vec2 cells(vec3 p){
+  vec3 i=floor(p),f=p-i,a=vec3(0.),b=vec3(0.); float A=9.,B=9.,own=0.;
+  for(int k=0;k<27;k++){vec3 o=vec3(float(k%3),float(k/3%3),float(k/9))-1.,c=h3(i+o+50.),d=o+.1+.8*c-f; float e=dot(d,d); if(e<A){B=A;b=a;A=e;a=d;own=c.y;}else if(e<B){B=e;b=d;}}
+  return vec2((B-A)*.5/max(length(b-a),1e-3),own);
+}
+float vein(float x,float g,float w,float px){float d=abs(fract(x)-.5)/max(g,1e-4),W=max(w,.85*px); return (1.-smoothstep(W*.45,W*1.5,d))*min(1.,1.3*w/W)*smoothstep(3.5,9.,1./max(g*px,1e-5))*smoothstep(2.,5.,g);}
+vec2 skin(vec3 p,vec3 n,float px){ // x how much of the light it keeps, y its own light
+  float shell=uKind==2?floor(goldL(p)):0.,rim=max(rimAt,0.),h=.003; vec3 a=normalize(cross(n,vec3(.31,.83,.46))),b=cross(n,a),c=places(p,shell),da=places(p+a*h,shell)-c,db=places(p+b*h,shell)-c;
+  da-=floor(da+.5); db-=floor(db+.5); vec3 g=sqrt(da*da+db*db)/h; vec4 z=n4(p*2.3+uFarSeed),y=n4(p*7.+uFarSeed);
+  // Few strong veins, swelling and dying away along their run; between them a net of cells, and in that a finer one near the eye.
+  float run=smoothstep(.22,.72,z.r),swell=.35+1.3*smoothstep(.2,.8,y.r),near=exp(-rim*20.),lip=exp(-rim*75.),dist=length(p);
+  float one=vein(c.x,g.x,.0085*swell,px)*(.15+.85*smoothstep(.30,.60,z.g)),two=vein(c.y,g.y,.0030,px)*smoothstep(.45,.75,z.b);
+  vec3 w=p+.16*(y.xyz-.5)+.10*(z.xyz-.5); w=TURN*w*vec3(1.,.55,.8); float s1=uKind==1?3.6:uKind==3?7.:5.2; vec2 k1=cells(w*s1),k2=dist<5.?cells(w*s1*2.9+7.):vec2(1.,0.);
+  float W1=max(.0052,.9*px),W2=max(.0024,.8*px),n1=(1.-smoothstep(W1*.4,W1*1.6,k1.x/s1))*min(1.,.0062/W1),n2=(1.-smoothstep(W2*.4,W2*1.6,k2.x/s1/2.9))*min(1.,.0030/W2)*smoothstep(5.,2.6,dist);
+  float net=n1*(.25+.75*smoothstep(.35,.65,y.b))+.45*n2*smoothstep(.4,.7,z.a),pane=(.72+.28*smoothstep(0.,.16,k1.x))*(.78+.44*k1.y);
+  float silk=.5+.5*sin(c.y*6.2832); silk=mix(.5,silk,smoothstep(4.,12.,1./max(g.y*px,1e-5))*(uKind==1?.15:.32));
+  if(uKind==0)return vec2((.34+.40*near)*(.72+.42*silk)*mix(1.,pane,.9)+.3*one,(.90*one+.18*two+.34*net)*(.12+.70*run+.5*near)+.85*lip+.10*near);
+  if(uKind==1)return vec2((.86+.12*silk)*mix(1.,pane,.18),(.75*one*smoothstep(.35,.6,z.b)+.55*net)*(.12+.88*run)+.9*lip);
+  if(uKind==2)return vec2((.20+.62*near)*(.66+.46*silk)*mix(1.,pane,.8)+.25*one,(1.*one+.16*two+.36*net)*(.14+.70*run+.6*near)+.95*lip+.16*near);
+  return vec2((.66+.4*silk)*mix(1.,pane,.35)+.15*one,(.55*one+.16*net+.2*two)*(.25+.75*run)+.55*lip);
+}
+vec4 march(vec2 v){
+  vec3 rd=normalize(faceRay(v));
+  vec3 L=normalize(uSun*vec3(1.,.22,1.)+vec3(.12,0.,.05)),M=normalize(cross(L,vec3(.3,.1,1.))-.55*L); float t=1.9; float own=h3(vec3(v*uSize*4.+9000.,float(uFace))).x; t+=.03*own; // each ray takes steps of its own, or the steps show as rings
+  float was=t,was2=t,f1=-1.,f2=-1.;
+  for(int i=0;i<STEPS;i++){
+    vec3 p=rd*t; float f=shape(p);
+    if(f<=0.&&f1>f&&f1>=f2&&f1>-.02){ // the last two steps may straddle something thin: look for its middle
+      float a=was2,b=t; for(int k=0;k<7;k++){float m1=mix(a,b,.4),m2=mix(a,b,.6); if(shape(rd*m1)>shape(rd*m2))b=m2; else a=m1;}
+      float m=.5*(a+b),fm=shape(rd*m); if(fm>0.){was=was2;t=m;f=fm;}
+    }
+    if(f>0.){ // settle exactly on the surface, or a sheet shades itself in specks
+      float out_=was,in_=t; for(int k=0;k<6;k++){float mid=.5*(out_+in_); if(shape(rd*mid)>0.)in_=mid; else out_=mid;}
+      t=in_; p=rd*t; f=shape(p); float deep=inner,rimHere=rimAt,h=.005; vec3 n=f-vec3(shape(p+vec3(h,0.,0.)),shape(p+vec3(0.,h,0.)),shape(p+vec3(0.,0.,h))); n/=max(length(n),1e-6); if(dot(n,rd)>0.)n-=rd*dot(n,rd)*1.05;
+      vec3 q=p+n*.016; float g=clamp((f-shape(p+L*.022))/.022*1.1+.12,0.,1.),shade=0.,far=.035;
+      for(int k=0;k<6;k++){ shade+=body(q+L*far)*(.35+.25*float(k)); far*=1.75; }
+      float lit=g*exp(-shade*1.5),fill=(.18+.82*exp(-body(q+M*.05)*.9-body(q+M*.16)*1.1))*(.45+.55*clamp((f-shape(p+M*.03))/.03+.5,0.,1.));
+      rimAt=rimHere; vec2 k=skin(p,n,t*2./uSize); float through_=exp(-max(rimHere,0.)*16.); // light sinks into what is thin
+      float glow=k.y+(uKind==3?deep*.95:uKind==2?deep*.10:0.),dim=exp(-(t-1.9)*(uKind==0?.55:uKind==3?.055:.38));
+      if(uKind==3)return vec4(dim*lit*k.x,dim*(fill*(.45+.55*k.x)+.22*through_+.35*deep),exp(-(t-1.9)*.035)*glow,exp(-max(t-3.,0.)*.052)); // the height is far deeper than the others
+      return vec4(dim*lit*k.x,dim*(fill*(.45+.55*k.x)+.22*through_),exp(-(t-1.9)*.17-.16*max(t-3.8,0.))*glow,exp(-max(t-4.2,0.)*.20));
+    }
+    was2=was; was=t; f2=f1; f1=f; t+=(uKind==3?clamp(-f*.76,.003+.0016*t,1.6):clamp(-f*.8,(.004+.0035*t+.004*max(t-5.,0.))*mix(.5,1.,smoothstep(2.3,2.8,t)),.13+.03*max(t-5.,0.)))*(.75+.5*fract(own+.618*float(i))); if(t>(uKind==3?32.:10.5))break;
+  }
+  return vec4(0.);
+}
+// The guide: xyz the way this spot slides over the sky for one unit of its medium's number, w a place along the form.
+float slider(vec3 p){return uKind==0?nightRun(nightQ(p)):uKind==1?whiteG(p):uKind==2?goldL(p):p.y;}
+vec2 reach(vec3 rd){ // how far to the form, and whether there is any
+  float t=1.9,at=-1.,was=-1.,back=t; 
+  for(int i=0;i<160;i++){ float f=shape(rd*t);
+    if(f>0.){float a=back,b=t; for(int k=0;k<6;k++){float m=.5*(a+b); if(shape(rd*m)>0.)b=m; else a=m;} at=b;break;} if(was>-.012&&f<was){at=back;break;}                       // met, or passed so close that its edge may reach here
+    was=f; back=t; t+=clamp(-f*.8,.006+.003*t,.10); if(t>7.)break; }
+  bool miss=t>7.; return vec2(at<0.?min(t,7.):at,miss?0.:1.);
+}
+vec4 guide(vec2 v){
+  vec3 rd=normalize(faceRay(v)); vec2 to; float at; bool miss=false;
+  { // a wall slides as one piece: its distance is taken over a wide patch, or near and far would tear apart where they overlap
+    vec3 a=normalize(cross(rd,vec3(.31,.83,.46))),b=cross(rd,a); at=0.; for(int i=0;i<24;i++){float k=float(i)+.5,x=k*2.39996,y=.17*sqrt(k/24.); at+=1./reach(normalize(rd+y*(cos(x)*a+sin(x)*b))).x;} at=24./at; }
+  vec3 p=rd*at,go; float w;
+    { float h=.01,s0=slider(p); vec3 g=vec3(slider(p+vec3(h,0.,0.)),slider(p+vec3(0.,h,0.)),slider(p+vec3(0.,0.,h))); g=(g-s0)/h; go=g/max(dot(g,g),uKind==1?3.:.5); if(uKind==1)go=-go;
+    if(miss)go*=0.; w=uKind==0?s0:uKind==1?at:uKind==2?s0/4.:rd.y*2.2+.35*sin(rd.x*3.1+rd.z*2.3); }
+  go-=rd*dot(go,rd); return vec4(go/at,w);
+}
+void main(){ // several rays for each point of the picture, so that every edge is clean
+  if(uRays==0){gl_FragColor=guide(v);return;}
+  float px=2./uSize; vec4 sum=vec4(0.);
+  for(int i=0;i<uRays;i++)sum+=march(v+(uRays==1?vec2(0.):px*(i==0?vec2(.25):vec2(-.25))))/float(uRays); // one call: the card's compiler copies the whole march for each
+  gl_FragColor=vec4(sqrt(clamp(sum.rgb,0.,1.)),sum.a);
+}`
+
+const farGLSL = /* glsl */`
+uniform samplerCube uFar0,uFar1,uFar2,uFar3; uniform highp samplerCube uGuide0,uGuide1,uGuide2,uGuide3; uniform vec4 uFarReady,uFarSong; uniform float uFarBurst; uniform float uFarLow[LAGS];
+float lowPast(float late){late=clamp(late/.4,0.,float(LAGS)-1.01); int i=int(late); return mix(uFarLow[i],uFarLow[i+1],smoothstep(0.,1.,fract(late)));}
+// Read softly, between its points, or its small squares show at every edge.
+vec4 guideAt(samplerCube G,vec3 v,float wide){vec3 a=normalize(cross(v,vec3(.31,.83,.46))),b=cross(v,a); a*=GUIDE*wide;b*=GUIDE*wide; return .25*(textureLod(G,v+a+.4*b,0.)+textureLod(G,v-.4*a+b,0.)+textureLod(G,v-a-.4*b,0.)+textureLod(G,v+.4*a-b,0.));}
+vec4 soft(samplerCube F,vec3 v){vec3 a=normalize(cross(v,vec3(.31,.83,.46)))*.012,b=cross(normalize(v),a); return .25*(textureLod(F,v+a+.4*b,SOFT)+textureLod(F,v-.4*a+b,SOFT)+textureLod(F,v-a-.4*b,SOFT)+textureLod(F,v+.4*a-b,SOFT));}
+vec3 follow(vec3 v,vec3 go,float by){go*=by; return normalize(v-go*(.22/(.22+length(go))));}
+// The far is lit by the medium its view ray ends up in, so the painting changes hands smoothly as the camera passes a plane.
+int farSide=0; float farOver=0.; vec4 farMix;
+vec3 far_(int row){return rowOf(row,farMix);}
+void farAim(vec3 rd){farSide=sideOf(cameraPosition); float L=toPlane(rd); farOver=L<0.?0.:(1.-hazeOf(farSide,L))*uPlaneOn; farMix=frontOf(farSide,rd); if(farOver>0.)farMix=mix(farMix,frontOf(1-farSide,rd),farOver);}
+// Tiny lights at a true distance: the shell of view slides through a fixed field, so nearer ones pass sooner, for ever.
+const mat3 TILT=mat3(.36,.48,-.80,-.80,.60,0.,.48,.64,.60);
+vec3 lights(vec3 rd,float S,float reach,float pix,float amount,float day){
+  rd=TILT*rd; vec3 o=TILT*cameraPosition*(S/reach)+uFarSeed,p=rd*S+o,i=floor(p),r=h3(i);
+  float drift=n3(p*4./S+7.)*.55+n3(p*11./S)*.30+n3(p*29./S+2.)*.15; drift=smoothstep(.50,.80,drift);
+  if(r.x>amount*(.012+1.5*drift*drift))return vec3(0.);      // crowded in the drifts, almost none between
+  vec3 q=i+.1+.8*h3(i+19.)-o; float L=length(q),near=smoothstep(.48,.25,abs(L-S)); if(near<=0.)return vec3(0.);
+  float big=pow(r.y,40.),w=max(pix*S*.95,.014+.075*big),e=length(cross(rd,q))/w;
+  float beat=.75+.25*sin(uTime*(.25+.5*r.z)+r.y*40.);
+  vec3 tint=r.z<.66?vec3(.50,.78,1.25):r.z<.9?vec3(1.25,.84,.50):vec3(1.2,.42,.62);
+  return mix(vec3(.45,.65,1.2),tint,.25+.75*day)*((exp(-e*e*1.6)+.10*big*exp(-e*.7))*(.035+.5*pow(r.y,9.)+4.5*big)*near*beat);
+}
+
+// The living star. Its filaments sway like an anemone's.
+vec3 farLight(vec3 rd,float day){
+  float c=dot(rd,uSun); if(c<.5)return vec3(0.);
+  vec3 s=normalize(cross(uSun,vec3(0.,0.,1.))),u=cross(s,uSun); vec2 q=vec2(dot(rd,s),dot(rd,u)); float r=length(q); vec2 dir=q/max(r,1e-4);
+  float sway=.5*sin(r*9.-uTime*.18),cs=cos(sway),sn=sin(sway); dir=mat2(cs,-sn,sn,cs)*dir;
+  float f=n3(vec3(dir*6.,r*3.-uTime*.05)),g=n3(vec3(dir*17.,r*7.-uTime*.09+4.));
+  float R=.040*(1.+.05*uLow),body=exp(-r*r/(R*R)*1.1),arm=pow(f,3.)*(.35+.9*g)*exp(-r*8.)*smoothstep(.95,.35,r);
+  vec3 warm=mix(far_(M_moon)*1.15,far_(M_sun)*vec3(.62,.52,.36),day),edge=mix(far_(M_moon)*vec3(.5,.7,1.1),far_(M_beam)*vec3(.35,.48,.62),day);
+  return warm*(body*(2.2+1.6*day)+arm*1.5+exp(-r*20.)*.6)+edge*arm*.9;
+}
+
+
+vec3 seaFar(vec3 rd){
+  farAim(rd); float day=smoothstep(0.,.85,uLife),pix=length(fwidth(rd))*.75; vec3 water=seaScatter(rd),how=far_(M_far); float pale=how.z,toward=dot(rd,uSun);
+  // Behind the lead the painting rests: less light on it, and a plain value set against the lead. In a pale medium that is a deeper blue.
+  float calm=exp(-pow(acos(clamp(dot(rd,normalize(uHeroPos-cameraPosition)),-1.,1.))/.36,2.));
+  // The far slides a little as we travel, and breathes: a slow swell bends it, wider when the music swells.
+  vec3 v=normalize(rd+cameraPosition/(1500.+length(cameraPosition))+.011*(1.+uFarSong.y)*sin(rd.yzx*3.1+uTime*vec3(.07,.05,.06)));
+  vec3 dx=dFdx(v),dy=dFdy(v); vec4 own=farMix*farMix; own*=own; own/=own.x+own.y+own.z+own.w; vec4 m=vec4(0.),g,o; float beam=0.,lamp=0.; // where two media meet, one form gives way to the other
+  // Light finds the far: it spreads from the star, and forms stand dark against it a moment before they are lit.
+  float from=acos(clamp(toward,-1.,1.))+.55*(n3(v*2.3+9.)-.5); vec4 cover=smoothstep(-.15,.75,uFarReady*1.9-from),shine=smoothstep(.05,1.5,uFarReady*1.9-from); cover*=step(0.,uFarReady); shine*=cover;
+#define FAR(k,F,LIT) if(own[k]*cover[k]>.004){o=vec4(vec3(shine[k]),cover[k])*textureGrad(F,g.xyz,dx,dy); form[k]=o; if(shared){vec4 l=soft(F,g.xyz)+dither; own[k]*=exp(4.5*(l.r+.5*l.b+.5*o.a));} lift[k]=LIT; path[k]=g.w;} else own[k]*=1.;
+  float dither=(h3(vec3(floor(gl_FragCoord.xy),3.)).x-.5)*.005; bool shared=max(max(own.x,own.y),max(own.z,own.w))<.985; mat4 form=mat4(0.); vec4 lift=vec4(0.),path=vec4(0.);
+  if(own.x>.01){g=guideAt(uGuide0,v,1.); float w=g.w; g.xyz=follow(v,g.xyz,uFarSong.x*(.14+.34*sin(w*1.1+uFarSeed.x))+.07*sin(w*.8+uTime*.13)); FAR(0,uFar0,1.+(.18+.42*uFarSong.x)*sin(w*2.1-uTime*.42))}
+  if(own.y>.01){g=guideAt(uGuide1,v,1.); float w=g.w; g.xyz=follow(v,g.xyz,.95*uFarSong.y+.08*sin(uTime*.17-w)); FAR(1,uFar1,1.+.16*uFarSong.y*sin(w*2.-uTime*.5))}
+  if(own.z>.01){g=guideAt(uGuide2,v,1.); float w=g.w; g.xyz=follow(v,g.xyz,.16*sin(uTime*.12-w*2.)+.62*uFarSong.x); float up=smoothstep(.12,-.12,w+1.05-2.3*uFarSong.x); lamp=up; FAR(2,uFar2,.82+.42*up)}
+  if(own.w>.01){g=guideAt(uGuide3,v,1.); float past=lowPast(2.4+1.1*g.w); g.xyz=follow(v,g.xyz,.085*past-.015); FAR(3,uFar3,.85+.95*past)}
+  // Where two media meet, whichever form is brighter there stands in front, so the border is made of whole crests and hems, not of blur.
+  own/=max(max(own.x,own.y),max(own.z,own.w)); own=smoothstep(.42,1.,own); /* against the strongest, which stays 1 */ own/=own.x+own.y+own.z+own.w; m=form*own; beam=dot(lift,own); farMix=mix(farMix,own,m.a);
+  m.rgb*=m.rgb; m*=how.x;
+#if FAR_FINE
+  g=n4(v*95.); vec4 g2=n4(v*230.); m.r*=(.30+.75*m.r)*mix(.95+.07*g.r+.03*g2.g,1.,pale); // grain finer than the picture holds
+#endif
+  // Light crosses the far slowly, as cloud shadow crosses hills, and lifts a little with the low notes.
+  float sweep=.62+.38*sin(dot(v,vec3(2.3,-1.7,2.9))+1.4*sin(v.y*2.+uTime*.05)-uTime*.16); sweep*=1.+.55*uFarSong.z;
+  vec3 wall=far_(M_wall),crest=far_(M_crest),sun=mix(far_(M_moon)*2.1,far_(M_sun)*.95,day),fill=mix(far_(M_nightBright)*.55,far_(M_high)+far_(M_low),day);
+  // A second hue lies over some of the folds, and the third waits in the depth: what stands far behind a hole turns to it.
+  vec3 heart=far_(M_heart); float deepIn=smoothstep(.22,.66,1.-m.a)*(1.-farMix.w),other=smoothstep(.50,.68,n3(v*1.9+uFarSeed.zxy+3.))*(1.-pale);
+  crest=mix(crest,heart*.75,max(.85*deepIn,.42*other)*(1.-pale)); wall=mix(wall,heart*.22,max(.8*deepIn,.55*other)*(1.-pale));
+  // White is mother-of-pearl where the star meets it: cream, blush and lilac slide over it, and the song brings them out.
+  float turn=dot(path,own)*1.6+dot(v,vec3(3.1,-2.3,2.7))+2.2*m.r+uTime*.05; vec3 pearl=mix(mix(vec3(.83,.76,1.04),vec3(1.06,.79,.80),.5+.5*sin(turn)),vec3(1.05,.96,.80),smoothstep(.2,.9,sin(turn*1.7+1.)));
+  crest*=mix(vec3(1.),pearl*.94,pale*min(1.,.62+.38*uFarSong.y+.3*uFarBurst));
+  vec3 lit=crest*sun*m.r*beam*mix(sweep,.75+.25*sweep,pale)*(1.-.70*calm),shade=wall*fill*m.g*mix(.16+.90*m.g,.22+.78*m.g,pale)*(.5+.5*beam);
+  vec3 c=water*(1.-m.a)+heart*(1.-pale)*(1.-m.a)*(.018+.13*smoothstep(.40,.75,n3(v*1.3+uFarSeed+uTime*.01)))*(.6+.4*day)+water*m.a*mix(.05,.12,pale)+shade+lit; // The seams: fine light of its own, that runs along the form, rises with the singing, and spreads outward from the star when the song comes back.
+  float woken=smoothstep(0.,.55,1.7*uFarBurst-.40*from),run=.62+.38*dot(sin(path*3.1-uTime*.55+from*2.),own); // each form its own wave: a blended place would race through many of them at a border
+  vec3 seam=far_(M_bright); seam=mix(seam,seam*seam/max(max(seam.r,max(seam.g,seam.b)),1e-3),.35); seam=mix(seam,heart,max(.7*deepIn+.35*other*(1.-deepIn),.9*farMix.w));
+  seam=mix(crest*1.35+wall*.6,seam,smoothstep(.10,.55,m.b)); // the wide glow round a seam is the fold's own colour, only the thin core burns in the other
+  seam+=vec3(.75,.80,.85)*m.r*smoothstep(.05,.4,m.b); // hotter where the star already lights the skin, or they would drown in it
+  float power=m.b*run*(.56+.45*uFarSong.y+.50*lamp*own.z+1.15*woken)*(1.-.62*calm);
+  c+=seam*power*(1.-pale); c=mix(c,vec3(.92,.42,.20)*(.55+.45*day),clamp(m.b*(.50+.35*run)*(1.-.5*calm),0.,.85)*pale); // on white they are inlaid copper
+  c*=mix(vec3(1.),mix(vec3(.60,.60,.66),vec3(.70,.78,.94),pale),calm*.8);
+  // Behind a warm lead a warm medium steps back into its own shadow, plum, so the lead never swims on its own colour.
+  float behind=exp(-pow(acos(clamp(dot(rd,normalize(uHeroPos-cameraPosition)),-1.,1.))/.46,2.))*farMix.z; c=mix(c,dot(c,vec3(.30,.55,.15))*vec3(.62,.30,1.35),.82*behind);
+  vec3 st=lights(v,44.,1700.,pix,.75,day)+lights(v,15.,520.,pix,.16,day)*1.5;
+#if FAR_FINE
+  st+=lights(v,120.,5200.,pix,1.,day)*.75;
+#endif
+  st*=(1.-m.a)*how.x*(1.-.8*calm)*(1.-.6*smoothstep(.72,1.,.5+.5*toward)*day); float most=max(st.r,max(st.g,st.b));
+  c+=st*(1.-pale)-c*(1.-st/max(most,1e-4)*.8)*min(most,1.)*pale*.6; // on white they are specks of colour
+  c*=1.-.34*uFarSong.w*mix(1.,.35,pale);
+  return c+farLight(rd,day)*mix(1.,.16,pale);
+}
+`

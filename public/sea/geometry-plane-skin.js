@@ -1,0 +1,85 @@
+// The substance of the skin and what grows on both of its faces. All of it in the skin's own frame: X and Y along it, N toward the side we came from.
+import {grain} from "./geometry-rooms.js"
+
+const BODY = /* glsl */`
+uniform vec3 uFoot,uAxisN,uAxisX,uAxisY; uniform vec4 uHole,uPress,uRing,uEyeFoot; uniform vec2 uQ; uniform float uReach,uLine,uSide,uTall,uBeat,uGrow,uSlack,uOther;
+float K(vec2 l){return pow(1.+dot(l,l)/(uPress.y*uPress.y),-.72);}
+// How far the skin lies beyond its resting plane, at l metres from the lead's foot. Folds of every width, the lead's weight, and slow rings in the substance.
+float deep(vec2 l){
+  vec2 q=l+uQ; float r=length(l),far=1.-smoothstep(300.,2000.,r);
+  float f=1.7*sin(q.x*.061+1.6*sin(q.y*.043))*sin(q.y*.052+1.1*sin(q.x*.031)+1.)+.55*sin(q.x*.17+q.y*.13+1.8*sin(q.y*.11))+.16*sin(q.x*.55-q.y*.41+1.5*sin(q.x*.23));
+  f+=.05*uBeat*sin(q.x*.9+uTime*1.3)*sin(q.y*.8-uTime);
+  float k=K(l),w=f*far*(1.-k)+uPress.x*k;
+  float a=uRing.x*3.1-r; w+=uRing.y*.62*sin(a*1.5)*smoothstep(0.,2.5,a)*exp(-max(a,0.)*.16)*exp(-uRing.x*.16)/(1.+r*.03);
+  return w;
+}
+vec3 onSkin(vec2 l,float w){return uFoot+uAxisX*l.x+uAxisY*l.y-uAxisN*w;}
+`
+export function createSkin(ctx) {
+  const {THREE, water, quality, random} = ctx, phone = quality.detail < 1, v2 = () => ({value: new THREE.Vector2()}), v3 = () => ({value: new THREE.Vector3()}), v4 = () => ({value: new THREE.Vector4()}), f = (x = 0) => ({value: x})
+  const {data, width, height} = grain(THREE, random).image, tex = new THREE.DataTexture(data, width, height); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 8; tex.needsUpdate = true
+  const own = {uFoot: v3(), uTail: v3(), uAxisN: v3(), uAxisX: v3(), uAxisY: v3(), uHole: v4(), uPress: v4(), uRing: v4(), uEyeFoot: v4(), uQ: v2(), uReach: f(), uLine: f(), uSide: f(), uTall: f(), uBeat: f(), uGrow: f(), uSlack: f(), uOther: f(1), uGrain: f(tex)}
+  // The common shade is drawn too coarsely for a face this wide and close. The lead's own, bell and long tail, is worked out here instead and is soft.
+  const softly = water.glsl.replace("float lit=seaShade(p,N);", "float lit=1.; for(int i=0;i<5;i++){ float back=float(i)*1.05; vec3 q=uHeroPos-uTail*back-p; float s=dot(q,uSun),d=length(q-uSun*s),r=1.-.17*float(i); lit*=1.-(.86-.12*float(i))*smoothstep(0.,.6,s)*exp(-max(s,0.)*.045)*(1.-smoothstep(r*.45,r*1.15+s*.16,d)); }").replace("float seaShade(", "uniform vec3 uTail;\nfloat seaShade(")
+  const uniforms = {...water.uniforms, ...own}, object = new THREE.Group(); object.visible = false; object.name = "plane"
+  // Rings of a web, fine at the wound and as wide as the horizon at the end. No level of detail is needed.
+  const RINGS = phone ? 96 : 150, SPOKES = phone ? 96 : 160, P = [], I = []
+  for (let i = 0; i <= RINGS; i++) for (let j = 0; j <= SPOKES; j++) P.push(i / RINGS, j / SPOKES * Math.PI * 2, i)
+  for (let i = 0; i < RINGS; i++) for (let j = 0; j < SPOKES; j++) { const a = i * (SPOKES + 1) + j, b = a + SPOKES + 1; I.push(a, b, a + 1, a + 1, b, b + 1) }
+  const web = new THREE.BufferGeometry(); web.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); web.setIndex(I)
+  const stuff = new THREE.ShaderMaterial({uniforms, side: THREE.DoubleSide, transparent: true, depthWrite: true, vertexShader: water.glsl + BODY + /* glsl */`varying vec3 p,n; varying vec2 l; varying float lip,sunk;
+void main(){
+  float a=position.y,t=position.x; vec2 dir=vec2(cos(a),sin(a)); float rim=uHole.z*(1.+.13*sin(a*3.+1.)+.08*sin(a*7.+uTime*.4)+.05*sin(a*13.)),wide=.12*(exp(12.*t)-1.);
+  l=uHole.xy+dir*(rim+wide); float w=deep(l),e=.05+wide*.02; vec2 g=vec2(deep(l+vec2(e,0.))-w,deep(l+vec2(0.,e))-w)/e; n=normalize(uAxisN+uAxisX*g.x+uAxisY*g.y);
+  // Where it has parted, the edge is thick and rolls back on itself.
+  float open=smoothstep(.0,1.2,uHole.z),roll=1.-smoothstep(0.,1.5,wide); lip=roll*open; float turn=(1.-min(wide/1.1,1.))*3.6*open; w+=.55*open*(1.-cos(turn)); l-=dir*0.; vec3 out3=uAxisX*dir.x+uAxisY*dir.y; n=normalize(n*cos(turn)-out3*sin(turn)); sunk=K(l)*uPress.x;
+  p=onSkin(l,w)+out3*(.55*sin(turn)-.0*wide)*open; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); gl_Position.z=min(gl_Position.z,gl_Position.w*.99998);
+}`, fragmentShader: softly + BODY + /* glsl */`varying vec3 p,n; varying vec2 l; varying float lip,sunk; uniform sampler2D uGrain;
+vec4 G(vec2 q){return texture2D(uGrain,q);}
+void main(){
+  vec3 ray=p-cameraPosition; float L=length(ray); vec3 rd=ray/L; float graze=abs(dot(rd,uAxisN));
+  vec2 q=l+uQ; float patchy=G(q*.0031).a,ang=atan(dot(rd,uAxisY),dot(rd,uAxisX))*.15915,front=uReach*(.8+.2*sin(ang*31.416+2.*sin(ang*12.566)))+.0012; if(graze>front)discard;
+  float edge=smoothstep(front,front*.35,graze); // 0 at the growing edge
+  vec3 N=normalize(n); float flip=dot(N,rd)>0.?-1.:1.; N*=flip; vec3 V=-rd;
+  vec2 away=l/(length(l)+.4); float k=K(l),near=k*smoothstep(0.,1.,abs(uPress.x)); vec3 alb; float thin=.3,ao=1.; vec2 slope; vec3 extra=vec3(0.);
+  { // a pile, combed by the wind of whatever comes near
+    vec2 comb=normalize(vec2(1.,.35)+.9*vec2(sin(q.y*.10+sin(q.x*.05)),sin(q.x*.08+1.4*sin(q.y*.06)))+away*near*7.); vec2 s=vec2(dot(q,comb),dot(q,vec2(-comb.y,comb.x)));
+    vec4 a=G(vec2(s.x*.035,s.y*.42)),b=G(vec2(s.x*.09+.3,s.y*1.3)); float strand=a.r*.6+b.r*.4; slope=vec2(-comb.y,comb.x)*(strand-.45)*1.5+comb*.35; ao=mix(.35,1.,smoothstep(.12,.62,strand));
+    float lay=dot(normalize(uAxisX*comb.x+uAxisY*comb.y),V)*.5+.5; alb=mix(vec3(.30,.03,.16),vec3(.93,.44,.20),smoothstep(.25,.8,lay*.7+patchy*.4)); alb=mix(alb,vec3(.10,.42,.36),smoothstep(.55,.75,patchy)*.8); extra=alb*pow(1.-abs(dot(N,V)),2.)*.6*uSunColor*strand; thin=.35;
+  }
+  N=normalize(N+flip*(uAxisX*slope.x+uAxisY*slope.y)*.8/(1.+L*.012)); ao*=mix(1.,.45,clamp(sunk*.12,0.,1.)); 
+  // Drawn thin, it lets the light of the other side come through as colour.
+  float drawn=smoothstep(.9,6.,sunk)*smoothstep(.05,.5,k); int s=sideOf(cameraPosition);
+  vec3 c=seaLight(alb,N,V,p,thin,ao)+extra; c+=alb*scatterOf(1-s,rd)*drawn*1.6*uOther; c=mix(c,(alb*alb*1.2+vec3(.16,.02,.06))*uSunColor*.6+c*.45,lip*.65);
+  c=through(s,c,rd,min(L,130.));
+  float line=exp(-graze*graze/.000009); vec3 beam=(uSunColor*.55+vec3(.35,.30,.40)); c=mix(c,beam*2.2,uLine*line); edge=max(edge*edge,line*uLine); gl_FragColor=vec4(c,edge);
+}`})
+  const mesh = new THREE.Mesh(web, stuff); mesh.frustumCulled = false; mesh.renderOrder = -1; mesh.userData.shadow = false; // laid down before every other thing that is part clear
+  object.add(mesh)
+
+  // What hangs and what stands: one shape, a stalk with a heavy head. Small and hanging on our side, tall and standing on the other, from the same roots.
+  const COUNT = phone ? 100 : 144, CELL = 13, across = Math.ceil(Math.sqrt(COUNT)), dice = new Float32Array(COUNT * 4).map(() => random())
+  const pod = (S, NV, NA) => {
+    const Q = [], J = [], seat = new Float32Array(COUNT * 4), g = new THREE.InstancedBufferGeometry()
+    for (let i = 0; i <= NV; i++) for (let j = 0; j <= NA; j++) Q.push(i / NV, j / NA * Math.PI * 2, 0)
+    for (let i = 0; i < NV; i++) for (let j = 0; j < NA; j++) { const a = i * (NA + 1) + j, b = a + NA + 1; J.push(a, b, a + 1, a + 1, b, b + 1) }
+    for (let i = 0; i < COUNT; i++) seat.set([(i % across + dice[i * 4]) * CELL, (Math.floor(i / across) + dice[i * 4 + 1]) * CELL, S, across * CELL], i * 4)
+    g.setAttribute("position", new THREE.Float32BufferAttribute(Q, 3)); g.setIndex(J); g.setAttribute("seat", new THREE.InstancedBufferAttribute(seat, 4)); g.setAttribute("dice", new THREE.InstancedBufferAttribute(dice, 4)); g.instanceCount = COUNT; return g
+  }
+  const buds = pod(0, 12, phone ? 9 : 13), giants = pod(1, phone ? 14 : 20, phone ? 12 : 20)
+  const flesh = new THREE.ShaderMaterial({uniforms, side: THREE.DoubleSide, vertexShader: water.glsl + BODY + /* glsl */`attribute vec4 seat,dice; varying vec3 p,n; varying vec4 D; varying float v,S,A;
+float girth(float v){return mix(.075,.05,v)+.12*exp(-v*14.)+.17*pow(max(sin(3.1416*clamp((v-.60)/.40,0.,1.)),0.),.7)*(1.+.25*v);}
+void main(){
+  v=position.x; A=position.y; S=seat.z; D=dice; float wide=seat.w*(S<.5?.29:1.); vec2 l=mod(seat.xy*(S<.5?.29:1.)-uQ-uEyeFoot.xy,wide)-wide*.5+uEyeFoot.xy; float r=length(l-uHole.xy),grow=1.-smoothstep(.36,.5,length(l-uEyeFoot.xy)/wide); vec3 root=onSkin(l,deep(l));
+  float big=dice.x*dice.x,len=S<.5?mix(.5,2.4,dice.y*dice.y)*uGrow:mix(16.,62.,big)*uTall; vec3 up=S<.5?normalize(vec3(0.,-1.,0.)+uAxisN*.35):normalize(-uAxisN+.22*(uAxisX*(dice.z-.5)+uAxisY*(dice.w-.5)));
+  grow*=smoothstep(uHole.z+1.,uHole.z+5.+len*.12,r)*smoothstep(.5,4.,length(l)); 
+  vec3 mid=root+up*len*.5; float room=min(length(cross(cameraPosition-root,up)),length(cross(uHeroPos-root,up))); if(S>.5)grow*=smoothstep(7.,17.,room); else grow*=smoothstep(1.2,3.,room);
+  if(uReach<1.)grow*=step(abs(dot(normalize(root-cameraPosition),uAxisN)),uReach*.7); len*=grow;
+  vec3 a=normalize(cross(up,vec3(.31,.2,.93))),b=cross(up,a); float bend=len*(.10*sin(uTime*.5+dice.z*6.3)+.12*(dice.w-.5)),g=girth(v)*len*(S<.5?.42:.40)*(1.+.10*sin(position.y*5.)*smoothstep(.55,.8,v)),dg=(girth(v+.01)-girth(v-.01))/.02*.41;
+  vec3 side3=a*cos(position.y)+b*sin(position.y); vec3 grownOut=S<.5?uAxisN*len*.30*(1.-(1.-v)*(1.-v)):vec3(0.); p=root+up*len*v*mix(v,1.,S)+grownOut+a*bend*v*v+side3*g*(1.+(.22*cos(position.y*(5.))+.0*dice.x)*smoothstep(.58,.8,v)); n=normalize(side3-up*dg); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); if(grow<.01)gl_Position=vec4(2.,2.,2.,1.);
+}`, fragmentShader: water.glsl + BODY + /* glsl */`varying vec3 p,n; varying vec4 D; varying float v,S,A; uniform sampler2D uGrain;
+void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N=-N; float h=smoothstep(.55,.75,v); vec4 a=texture2D(uGrain,vec2(A*.955+D.x+.12*sin(v*9.),D.y+v*.35)),b=texture2D(uGrain,vec2(A*2.865,D.y+v*.9)),wide=texture2D(uGrain,vec2(A*.1592,v*.8+D.w)); float strand=a.r*.6+b.r*.4; N=normalize(N+cross(N,vec3(.3,.9,.2))*(strand-.42)*1.5);
+  vec3 alb=mix(vec3(.20,.03,.17),mix(vec3(.80,.30,.16),vec3(.10,.32,.34),smoothstep(.35,.7,D.z*.5+wide.a*.6)),h)*(.12+1.7*strand*strand+.3*strand); alb=mix(alb,vec3(.95,.82,.62),smoothstep(.93,1.,v)*.7); vec3 c=seaLight(alb,N,V,p,.30+.25*h,mix(.25,1.,smoothstep(0.,.3,v))*mix(.45,1.,smoothstep(.15,.6,strand)))+alb*pow(1.-abs(dot(N,V)),2.5)*uSunColor*.5; gl_FragColor=vec4(seaFog(c,p),1.); }`})
+  for (const g of [buds, giants]) { const m = new THREE.Mesh(g, flesh); m.frustumCulled = false; m.userData.shadow = false; object.add(m) }
+  return {object, own, order() {}, dispose() { web.dispose(); buds.dispose(); giants.dispose(); stuff.dispose(); flesh.dispose(); tex.dispose() }}
+}

@@ -1,0 +1,141 @@
+// The music as the lifeblood of the place. Runs right after the director, before any part is made.
+//
+// Everything the song does is written into a short memory (8 s), and every point of the world reads it LATE, by its distance
+// from the lead. Within FREE metres it answers at once. So a sound starts at the jellyfish and travels outward through the medium at REACH metres a second: near
+// things answer first, far giants a moment later and more slowly. No part has to do anything: the words are added to water.glsl,
+// and the vertex part wraps each shader's own main().
+//
+// Each voice has its own body:
+//   low notes   move mass: whole worlds sway sideways, each its own way, to the other side on each heartbeat (vertex, metres)
+//   snare       sparks edges, a different third of the place each time, never more than SNARE_GAP apart
+//   singing     opens things: wakeAt rises in patches, thin things let light through
+//   quiet       folds: wakeAt sinks, time slows
+//   gather      the held breath: the world winds up round the lead and leans in, drift almost stops, edges
+//               catch light from far to near, arriving at the lead exactly on the downbeat. Then it all springs back, outward.
+//
+// For other parts, in GLSL after water.glsl:
+//   float lateAt(p)      seconds the music needs to reach p
+//   vec4  songAt(late)   x mass 0..1, y singing 0..1, z breath (1 fully drawn in, below 0 springing out), w fold 0..1
+//   float swayAt(late,k) -1..1, the rocking. k 0 = small things, every beat; 1 = vast ones, every second beat
+//   vec2  sparkAt(late)  x spark 0..1, y a number 0..1 that changes with each hit
+//   #define STILL        before water.glsl: this vertex shader is not carried (full-screen quads)
+// In JavaScript: water.pulse = {mass, sway, heave, sing, spark, breath, fold, rate (speed of drift, 1 = plain),
+// toRelease (seconds, 9 = unknown), late(metres from the lead), at(late, out), carry}
+const REACH = 55, FREE = 10, LONG = 512, SNARE_GAP = .37
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }
+
+const WORDS = /* glsl */`
+uniform highp sampler2D uSong; uniform float uSongHead,uCarry,uShellR,uShell;
+float lateBy(float r){return max(r-${FREE}.,0.)*${(1 / REACH).toFixed(5)};}
+float lateAt(vec3 p){return lateBy(distance(p,uHeroPos));}
+vec4 songAt(float late){return textureLod(uSong,vec2((uSongHead-clamp(late,.04,8.)*60.+.5)/${LONG}.,.25),0.);}
+float swayAt(float late,float slow){vec2 a=textureLod(uSong,vec2((uSongHead-clamp(late,.04,8.)*60.+.5)/512.,.75),0.).zw; return mix(a.x,a.y,slow);}
+vec2 sparkAt(float late){return texelFetch(uSong,ivec2(int(mod(uSongHead-floor(clamp(late,.04,8.)*60.),${LONG}.)),1),0).xy;}
+float placeOf(vec3 p,float turn){return .5+.5*sin(dot(p,vec3(.23,.17,-.20))+2.1*sin(dot(p,vec3(-.09,.14,.11))+turn*2.)+turn*6.2831853);} // wide soft patches
+`
+const WAKE = /* glsl */`
+float wakeAt(vec3 p){
+  float w=wakePlain(p),r=distance(p,uHeroPos); if(uCarry<=0.)return w; vec4 s=songAt(lateBy(r)); float far=smoothstep(2.,7.,r);
+  w+=(1.-w)*.34*s.y*smoothstep(.35,.8,placeOf(p,.3))*far;
+  return clamp(w*(1.-.28*max(s.w,max(s.z,0.)*.8)*far),0.,1.);
+}
+`
+const LIGHT = /* glsl */`
+vec3 seaLight(vec3 albedo,vec3 N,vec3 V,vec3 p,float thin,float ao){
+  vec3 c=seaLightPlain(albedo,N,V,p,thin,ao); float r=distance(p,uHeroPos),far=smoothstep(2.,7.,r)*uCarry; if(far<=0.)return c;
+  float late=lateBy(r),graze=1.-min(abs(dot(N,V)),1.),edge=graze*graze*(.3+.7*graze); vec4 s=songAt(late); vec2 k=sparkAt(late);
+  c+=mix(uShallow,uSunColor,.55)*edge*k.x*smoothstep(.62,.92,placeOf(p*1.7,k.y))*.85*ao*far*(1.-.6*uPale);     // snare
+  c+=albedo*uSunColor*thin*s.y*smoothstep(.35,.8,placeOf(p,.3))*.30*far;                                        // singing, through petals
+  float x=(r-uShellR)/(4.+uShellR*.35); c+=mix(uShallow,uSunColor,.3)*edge*exp(-x*x)*uShell*.55*ao*far;   // the light that gathers
+  return c;
+}
+`
+// Moves what the part has just placed. It works from the finished position, so it needs no word from the part. The light's own
+// view (orthographic) is left alone: shadows are cast and looked up in the same unmoved place.
+const CARRY = /* glsl */`
+#if defined(attribute) && !defined(STILL)
+vec3 carried(vec3 p){
+  vec3 d=p-uHeroPos; float r=length(d),near=smoothstep(4.,12.,r); if(near<=0.||uCarry<=0.)return vec3(0.);
+  float late=lateBy(r),slow=smoothstep(20.,90.,r); vec4 s=songAt(late); vec3 n=d/r;
+  float sway=swayAt(late,slow);                                                // far and vast: a long slow heave
+  vec3 q=p*.021,way=vec3(sin(q.y*1.9+q.z+.7),sin(q.z*1.7-q.x*1.3+2.4),sin(q.x*2.1+q.y*.8+4.1)); way-=n*dot(way,n)*.7;
+  return (way*min(r*.017,1.7)*sway + (cross(uSun,d)*.045-d*.05)*s.z*min(1.,60./r))*near*uCarry;
+}
+void partMain();
+void main(){
+  partMain();
+  vec3 v=vec3(0.,0.,-gl_Position.w); v.xy=(gl_Position.xy-vec2(projectionMatrix[2][0],projectionMatrix[2][1])*v.z)/vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
+  if(!isOrthographic) gl_Position+=projectionMatrix*vec4(mat3(viewMatrix)*carried(transpose(mat3(viewMatrix))*(v-viewMatrix[3].xyz)),0.);
+}
+#define main partMain
+#endif
+`
+
+export function create(ctx) {
+  const {THREE, water} = ctx, u = water.uniforms, half = THREE.DataUtils.toHalfFloat, none = {step() {}, dispose() {}}
+  // The anchors in water.js. If one has moved, do nothing at all rather than break the scene.
+  const wake = "float wakeAt(vec3 p){", light = "vec3 seaLight(vec3 albedo,vec3 N,vec3 V,vec3 p,float thin,float ao){"
+  if (!water.glsl.includes(wake) || !water.glsl.includes(light) || !u.uHeart) { console.warn("pulse: water.js has changed, the pulse is off"); return none }
+  const data = new Uint16Array(LONG * 2 * 4), song = new THREE.DataTexture(data, LONG, 2, THREE.RGBAFormat, THREE.HalfFloatType)
+  song.minFilter = song.magFilter = THREE.LinearFilter; song.wrapS = THREE.RepeatWrapping; song.generateMipmaps = false; song.needsUpdate = true
+  Object.assign(u, {uSong: {value: song}, uSongHead: {value: 0}, uCarry: {value: 1}, uShellR: {value: 0}, uShell: {value: 0}})
+  water.glsl = water.glsl.replace(wake, WORDS + "float wakePlain(vec3 p){").replace(light, WAKE + light.replace("seaLight(", "seaLightPlain(")) + LIGHT + CARRY
+  if (water.heartGLSL) water.heartGLSL = water.heartGLSL.replace("float heart(float late){", `float heart(float late){late=max(late*${(25 / REACH).toFixed(3)}-${(FREE / REACH).toFixed(3)},0.);`) // others give distance / 25
+
+  const past = new Float32Array(LONG * 8)
+  let push = 0, mass = 0, sing = 0, spark = 0, sparkTo = 0, pick = 0, sinceSnare = 9, fold = 0, lo = .2, hi = .5, voice = .2, calm = .2 // the voices
+  let sway = 0, swayTo = 0, swayV = 0, heave = 0, heaveTo = 0, heaveV = 0, beats = 0, turn = 1                                            // the rocking
+  let breath = 0, speed = 0, held = 0, lag = 0, rate = 1                                             // the breath and the clock
+  let age = -1, power = 0, mine = -1                          // the wave of waking
+  const pulse = water.pulse = {mass: 0, sway: 0, heave: 0, rate: 1, lag: 0, sing: 0, spark: 0, breath: 0, fold: 0, toRelease: 9, count: 0, late: r => Math.max(0, r - FREE) / REACH,
+    at(late, out = {}) { const i = ((u.uSongHead.value - Math.round(clamp(late, 0, 8) * 60)) % LONG + LONG) % LONG * 8; out.mass = past[i]; out.sing = past[i + 1]; out.breath = past[i + 2]; out.fold = past[i + 3]; out.spark = past[i + 4]; out.sway = past[i + 6]; out.heave = past[i + 7]; return out },
+    get carry() { return u.uCarry.value }, set carry(x) { u.uCarry.value = x }}
+  return {
+    step(frame) {
+      const {music: m, dt, life, lead, n} = frame, near = (rate, x = dt) => 1 - Math.exp(-rate * x)
+      // Low notes: a push on each kick, and the weight of the bass under it. Slow to start, slower to stop.
+      push = Math.max(push * Math.exp(-dt * 5.5), m.hitKick * (.55 + .45 * m.low)); mass += (clamp(push * .85 + Math.max(0, m.low - .45) * .5) * (.35 + .65 * life) - mass) * near(mass < push ? 13 : 4.5)
+      // Each heartbeat throws the weight to the other side. A spring with no overshoot carries it, so nothing jolts.
+      if (water.heart.count !== beats) { beats = water.heart.count; turn = -turn; swayTo = turn * clamp((.25 + .75 * m.low) * (.3 + .7 * life) * (.5 + .6 * water.heart.power) * (held ? .35 : 1)); if (beats & 1) heaveTo = Math.abs(swayTo) * (heaveTo > 0 ? -1 : 1) }
+      swayTo *= Math.exp(-dt * .55); swayV += ((swayTo - sway) * 64 - swayV * 15.5) * dt; sway += swayV * dt
+      heaveTo *= Math.exp(-dt * .3); heaveV += ((heaveTo - heave) * 12 - heaveV * 6.9) * dt; heave += heaveV * dt
+      // The snare
+      sinceSnare += dt; if (m.hitSnare > .4 && sinceSnare > SNARE_GAP) { sinceSnare = 0; sparkTo = m.hitSnare * (.5 + .5 * life); pick = (pick + .381966) % 1; pulse.count++ }
+      sparkTo *= Math.exp(-dt * 6.5); spark += (sparkTo - spark) * near(28)
+      // The singing, measured against its own quietest and loudest
+      voice += (m.pres - voice) * near(6); lo += (voice - lo) * dt * (voice < lo ? 1.2 : .14); hi += (voice - hi) * dt * (voice > hi ? 1.2 : .05)
+      calm += (voice - calm) * near(.55)
+      const sung = clamp(.62 * smooth(.1, 1, (voice - lo) / Math.max(.16, hi - lo)) + clamp((voice - calm) * 7, -.45, .45)) * smooth(.12, .3, voice); // phrases show against the last two seconds, even in a loud part
+      sing += (sung - sing) * near(sung > sing ? 4.5 : 1.3)
+      fold += (clamp(Math.max(m.intimacy * .9, m.after * .7) - .1) - fold) * near(.9)
+      // The breath: gather is a ramp of about 2.2 s, so the time since it began tells when it will end. A spring lets go of it.
+      held = m.gather > .004 && m.release < .02 ? held + dt : 0
+      pulse.toRelease = held ? Math.max(0, 2.22 - held) : 9
+      const size = held ? clamp(m.gather / Math.max(.05, Math.pow(clamp(held / 2.22, .05), 1.6)), .3, 1) : 0
+      const draw = held ? size * smooth(0, 1.9, held) : .16 * m.build * smooth(.3, 1, m.build)     // a long build already winds it a little
+      speed += ((draw - breath) * (held ? 26 : 60) - speed * (held ? 9 : 7)) * dt; breath += speed * dt
+      u.uShell.value = held ? size * smooth(.1, .9, held) : u.uShell.value * Math.exp(-dt * 9); u.uShellR.value = held ? 4 + 80 * Math.pow(1 - clamp(held / 2.22), 1.25) : u.uShellR.value + 60 * dt
+      // The shared clock of everything that drifts: nearly stops in the held breath, rushes on afterwards, runs a little with the bass.
+      const want = 1 - .82 * (held ? smooth(0, 1.4, held) * size : 0) - .18 * fold + .5 * (mass - .3) * life + (held ? 0 : lag * 1.3)
+      rate += (clamp(want, .12, 2.1) - rate) * near(held ? 5 : 7); lag = clamp(lag + (1 - rate) * dt, -.35, 1.3); u.uTime.value = frame.t - lag
+      // The wave of waking. The director starts one where a section opens; this carries it on to the far giants, steadily, where
+      // theirs slows down at 35 m. No other wave is started: dust draws each as a ring of light, and rings pull the eye off the lead.
+      const w = u.uWave.value, fade = u.uWaveFade
+      const theirs = w.w !== mine && w.w >= 0 // the director wrote it this step
+      if (theirs && w.w < 2.7 && (age < 0 || age > 1)) { age = 0; power = 0 }
+      if (theirs) power = Math.max(power, fade.value)
+      if (age >= 0) {
+        age += dt; w.w = 1.5 + 18 * age
+        fade.value = power * (1 - smooth(5, 9, age)) * smooth(0, .25, age)
+        if (age > 9) { age = -1; w.w = -1; fade.value = 0 }
+      }
+      mine = w.w
+      // Remember it
+      const i = n % LONG; u.uSongHead.value = i
+      const row = [mass, sing, breath, fold, spark, pick, sway, heave]
+      row.forEach((x, k) => { past[i * 8 + k] = x; data[(k > 3 ? LONG * 4 : 0) + i * 4 + (k & 3)] = half(x) }); song.needsUpdate = true
+      pulse.mass = mass; pulse.sway = sway; pulse.heave = heave; pulse.sing = sing; pulse.spark = spark; pulse.breath = breath; pulse.fold = fold; pulse.rate = rate; pulse.lag = lag
+    },
+    dispose() { song.dispose() },
+  }
+}

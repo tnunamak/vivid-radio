@@ -1,0 +1,33 @@
+// What the lens can see, and how much detail each animal needs there. Triangles are spent by size on the screen: an animal behind the
+// lens or outside the picture is not drawn, a small one is drawn from a coarser form of the same body.
+import * as THREE from "/vendor/three-160.module.js"
+
+const F = new THREE.Vector3(), R = new THREE.Vector3(), U = new THREE.Vector3(), eye = {x: 0, y: 0, z: 0, tx: 1, ty: 1, sx: 1, sy: 1, focal: 700}
+// call once per picture and part, before asking
+export function look(ctx, camera) {
+  F.set(0, 0, -1).applyQuaternion(camera.quaternion); R.set(1, 0, 0).applyQuaternion(camera.quaternion); U.set(0, 1, 0).applyQuaternion(camera.quaternion)
+  const ty = Math.tan(camera.fov * Math.PI / 360) / (camera.zoom || 1), tx = ty * camera.aspect
+  Object.assign(eye, {x: camera.position.x, y: camera.position.y, z: camera.position.z, tx, ty, sx: Math.hypot(1, tx), sy: Math.hypot(1, ty), focal: Math.min(1080, Math.max(480, ctx.renderer.domElement.height || 720)) * .5 / ty})
+}
+export const sees = (x, y, z, r) => { x -= eye.x; y -= eye.y; z -= eye.z; const d = x * F.x + y * F.y + z * F.z
+  return d > -r && Math.abs(x * R.x + y * R.y + z * R.z) - d * eye.tx < r * eye.sx && Math.abs(x * U.x + y * U.y + z * U.z) - d * eye.ty < r * eye.sy }
+export const distance = (x, y, z) => Math.hypot(x - eye.x, y - eye.y, z - eye.z)
+export const pixels = (size, d) => size * eye.focal / Math.max(d, .3)
+// 0 is the finest form. borders are pixels, largest first; a form is kept until the size is clearly past the border
+export function level(now, px, borders) { let k = 0; while (k < borders.length && px < borders[k] * (now === undefined ? 1 : now > k ? 1.15 : .87)) k++; return k }
+
+// Animals told by iPos, iDir, iMove. begin, put those that are seen, end.
+export function forms(geos, material, n, borders) {
+  const object = new THREE.Group(), sets = geos.map(geo => { const at = ["iPos", "iDir", "iMove"].map(k => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, a); return a.array })
+    const mesh = new THREE.Mesh(geo, material); mesh.frustumCulled = false; mesh.visible = false; object.add(mesh); return {geo, mesh, at, count: 0} })
+  return {
+    object, begin() { for (const s of sets) s.count = 0 },
+    // `who` remembers its form. long: its size in metres, reach: how far any part of it may be from its place
+    put(who, x, y, z, size, long, reach, dx, dy, dz, bank, a, b, c, d) {
+      if (size <= 0 || !sees(x, y, z, reach)) return
+      const k = who.form = level(who.form, pixels(long, distance(x, y, z)), borders), s = sets[Math.min(k, sets.length - 1)], i = s.count++ * 4, [p, q, m] = s.at
+      p[i] = x; p[i + 1] = y; p[i + 2] = z; p[i + 3] = size; q[i] = dx; q[i + 1] = dy; q[i + 2] = dz; q[i + 3] = bank; m[i] = a; m[i + 1] = b; m[i + 2] = c; m[i + 3] = d },
+    end() { for (const {geo, mesh, count} of sets) { mesh.visible = count > 0; if (!count) continue; geo.instanceCount = count; for (const k of ["iPos", "iDir", "iMove"]) geo.attributes[k].needsUpdate = true } },
+    dispose() { for (const g of geos) g.dispose(); material.dispose() },
+  }
+}

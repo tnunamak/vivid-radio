@@ -1,0 +1,84 @@
+// The skin between two media. It has no edge and no level. Once in a song it lies ahead, at a slant, on the way to a release:
+// a hairline across everything, then a substance that spreads from that line toward us, feels the lead coming, dimples, holds,
+// gives way, and closes behind us. On its other side hangs another medium, and what hung small on this side stands there tall.
+//
+// The skin comes to the lead, not the lead to the skin: only its distance is planned, so the touch falls on the music wherever we swim.
+// water.plane = {active, phase, at (seconds of frame.t when it gives way), call(t)}
+import {createSkin} from "./geometry-plane-skin.js"
+
+const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }, mix = (a, b, k) => a + (b - a) * k
+const BEFORE = 14, TOUCH = 3.3, AFTER = 15, BELL = 1.9, NAMES = ["night", "white", "gold", "violet"], OTHER = {night: "white", white: "night", gold: "violet", violet: "white"}
+
+export function createPlane(ctx) {
+  const {THREE, water, random} = ctx, V = THREE.Vector3, skin = createSkin(ctx), own = skin.own
+  const roll = (random() < .5 ? -1 : 1) * (.38 + random() * .2), hand = random() < .5 ? -1 : 1
+  const pub = water.plane = {active: false, phase: null, at: null, call(t) { chosen = true; pub.at = t }}
+  const N = new V(1, 0, 0), X = new V(), Y = new V(), to = new V(), axis = new V(), right = new V(), eye = new V(), foot = new V(), was = new V(), move = new V(), UP = new V(0, 1, 0)
+  let list = water.cues, since = 0, ask = .3, chosen = false, used = false, begun = false, crossed = false, given = null, eased = null, old = null, next = null, back = 0, touchDepth = 0, healed = 0, wound = 0, eyeSide = 1, spring = {y: 0, v: 0}
+
+  // Where the lead stands against the resting skin, metres on our side, u seconds from the moment it gives way.
+  const gap = u => u < -TOUCH ? BELL + 44 * Math.pow(Math.min(1, (-TOUCH - u) / (BEFORE - TOUCH)), 1.25) : u < 0 ? BELL - 5.6 * (1 - Math.pow(1 - (u + TOUCH) / TOUCH, 1.7)) : BELL - 5.6 - 1.1 * u - .42 * u * u - .035 * u * u * u
+  // How the skin lies against the line of sight: nearly along it at first, so that it is a line, then tipping toward us.
+  const slant = u => mix(1.40, .60, ss(-BEFORE + 1.5, -TOUCH, u))
+
+  const aim = (camera, lead, u, dt) => {
+    to.subVectors(lead.position, camera.position).normalize(); axis.copy(lead.velocity); if (axis.lengthSq() > .04) to.addScaledVector(axis.normalize(), .3)
+    to.y *= .5; to.normalize(); right.crossVectors(to, UP).normalize(); axis.copy(UP).multiplyScalar(Math.cos(roll)).addScaledVector(right, Math.sin(roll)).normalize()
+    to.applyAxisAngle(axis, hand * slant(u)).negate(); to.y = Math.max(-.55, Math.min(.55, to.y)); to.normalize()
+    if (!begun) N.copy(to); else { const a = N.angleTo(to), most = dt * mix(.32, .05, ss(-TOUCH - 3, -TOUCH, u)); if (a > 1e-4) N.lerp(to, Math.min(1, most / a)).normalize() }
+  }
+  const frame3 = () => { if (!begun) X.crossVectors(UP, N).normalize(); else X.addScaledVector(N, -X.dot(N)).normalize(); Y.crossVectors(N, X) }
+  // Where in the song: on a release that no other wonder has taken, or else shortly before one, or else in the first room there is.
+  const choose = now => {
+    const cues = (water.cues ?? []).filter(c => c.t > now), big = water.dive?.next ?? null, fly = water.song?.next ?? null, last = Math.max(0, ...cues.map(c => c.t)); if (!cues.length) return null
+    const falls = big === null ? [] : [big, ...cues.filter(c => c.size > .8 && Math.abs(c.t - big) > 60).map(c => c.t)]
+    const free = x => x >= Math.max(since + 18, now + BEFORE + .1) && falls.every(d => x <= d - 18 || x >= d + 26) && (fly === null || x <= fly - 13 || x >= fly + 24)
+    let best = null, most = 0; const offer = (x, worth) => { if (free(x) && worth > most) { best = x; most = worth } }
+    for (const c of cues) { offer(c.t, 2 + c.size); offer(c.t - 18, 1 + c.size) }
+    for (let x = Math.ceil(Math.max(since + 18, now + BEFORE + .1)); x < last && !best; x++) offer(x, .5)
+    return best
+  }
+  const wish = () => { const m = water.medium; return NAMES.map(n => m[n]) }
+
+  return {
+    object: skin.object,
+    // The director has set the medium of this step before this is called.
+    step({t, dt, camera, lead, music}) {
+      if (water.cues !== list) { list = water.cues; if (!pub.active) { chosen = used = begun = crossed = false; healed = 0; pub.at = null; since = t; ask = t + .3 } }
+      if (!chosen && t > ask) { chosen = true; pub.at = choose(t); if (pub.at === null) { chosen = false; ask = t + 2 } }
+      if (water.dive?.covered) eased = null // the new place brings its own medium
+      if (eased && !pub.active) { back += dt / 45; if (back >= 1) eased = null; else { const w = water.plane.director = wish(); water.setMedium(...eased.map((x, i) => mix(x, w[i], ss(0, 1, back)))) } }
+      const taken = !!(water.portal?.active || water.portal?.k > 0 || water.dive?.active || water.dive?.k > 0)
+      if (pub.at === null || used) { skin.object.visible = false; return }
+      let u = t - pub.at; if (u < -BEFORE) return
+      if (!begun && (taken || u > -BEFORE + 1)) { chosen = false; pub.at = null; ask = t + 1; return } // someone else has the picture: look again later
+      if (begun && taken && !crossed && u < -TOUCH - 4) { used = true; pub.active = false; water.setPlane(N, 0, 0); return }
+      eye.copy(camera.position)
+      if (u < -.4) aim(camera, lead, u, dt); frame3(); pub.active = true
+      if (!begun) { begun = true; was.copy(lead.position); old = wish(); const top = NAMES[old.indexOf(Math.max(...old))]; next = NAMES.map(n => n === OTHER[top] ? .46 : n === (OTHER[top] === "white" ? "gold" : OTHER[top] === "night" ? "violet" : "night") ? .54 : 0) }
+      move.subVectors(lead.position, was); was.copy(lead.position); own.uQ.value.x += move.dot(X); own.uQ.value.y += move.dot(Y)
+      const h = gap(u); foot.copy(lead.position).addScaledVector(N, -h); const he = eye.sub(foot).dot(N), ex = eye.dot(X), ey = eye.dot(Y)
+      pub.phase = u < -9 ? "line" : u < -TOUCH ? "near" : u < 0 ? "touch" : he > 0 ? "through" : "beyond"
+      // It shrinks back a little before it is touched, then is carried along, then lets go and swings.
+      const push = u < 0 ? Math.max(.95 * ss(11, 2.4, h), BELL - h) : 0
+      if (u < 0) { spring.y = push; spring.v = 0; touchDepth = push } else for (let i = 0; i < 2; i++) { spring.v += (-spring.y * 9 - spring.v * 2.1) * dt / 2; spring.y += spring.v * dt / 2 }
+      const open = ss(-.2, 1.7, u), lens = ss(6, 2.4, Math.abs(he)); if (he < -2.6) healed += dt / 3.2
+      wound = Math.max(3.5 * open * (1 - ss(0, 1, healed)), 4.2 * lens * ss(-.2, .5, u)) // it opens, it never appears
+      const slide = ss(-.2, .6, u) * ss(7, 2.8, he); own.uHole.value.set(ex * slide, ey * slide, wound, u < 0 ? 0 : 1)
+      own.uPress.value.set(spring.y, 1.9 + .28 * Math.max(0, spring.y), 0, 0); own.uRing.value.set(Math.max(0, u), u < 0 ? 0 : 1, 0, 0)
+      own.uTail.value.copy(lead.forward).normalize(); own.uAxisN.value.copy(N); own.uAxisX.value.copy(X); own.uAxisY.value.copy(Y); own.uFoot.value.copy(foot); own.uEyeFoot.value.set(ex, ey, he, 0)
+      // It spreads from its horizon to our feet, and goes the same way.
+      const reach = u < 4 ? .005 * Math.pow(900, ss(-BEFORE + 1.6, -6.6, u)) : .005 * Math.pow(900, 1 - ss(AFTER - 7.5, AFTER - .8, u)); own.uReach.value = reach
+      own.uLine.value = u < 4 ? ss(-BEFORE, -BEFORE + 2.2, u) * (1 - ss(-9.5, -6.5, u)) : ss(AFTER - 5, AFTER - 2.5, u) * (1 - ss(AFTER - 1.4, AFTER, u))
+      own.uTall.value = ss(-1.2, 3.2, u); own.uBeat.value = music.low ?? 0; own.uGrow.value = ss(-8, -3, u); own.uSlack.value = ss(-.1, 1.5, u)
+      skin.object.visible = true; own.uSide.value = he > 0 ? 0 : 1; skin.order(he > 0 && h > -2 && u < .2)
+      // Two media. The change of light runs a little behind the skin while it still holds the lead.
+      const shut = u > -7, d = -foot.dot(N) + (u < 0 ? spring.y + 3 : (touchDepth + 3) * (1 - ss(0, .9, u))) - Math.max(0, he + 1) * ss(-.1, 1.3, u) // through the wound the other medium floods out to meet the lens
+      if (!crossed && he < -4 && healed > .9) { crossed = true; eased = next; back = 0 }
+      if (crossed) { water.setMedium(...eased); to.copy(N).negate(); water.setPlane(to, foot.dot(N), u < AFTER - 7 ? 1 : 0, old) } else water.setPlane(N, d, shut ? 1 : 0, next)
+      own.uOther.value = crossed ? 0 : 1
+      if (u > AFTER) { used = true; pub.active = false; pub.phase = null; skin.object.visible = false; water.setPlane(N, 0, 0); if (!crossed) { eased = next; back = 0 } }
+    },
+    dispose() { delete water.plane; skin.dispose() },
+  }
+}

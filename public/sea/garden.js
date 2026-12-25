@@ -1,0 +1,457 @@
+// The worlds. garden-worlds.js says what floats where and what shape it has, garden-forms.js and garden-growth.js draw up what
+// grows on them, garden-between.js what passes between them, garden-skin.js
+// gives them pores and polyps. This file raises the worlds nearest the camera, sows them, wakes them, and lets two of them meet.
+//
+// Waking: every plant has its own delay. It opens when the dial passes that delay, or in the seconds after a wave has gone by.
+// The wave's front is a place, so "how long ago did it pass me" is just distance. No plant needs a memory.
+import {FORMS as FIRST, buildForm, hash} from "./garden-forms.js"
+import {crystal, mushroom, house, sapling} from "./garden-growth.js"
+import {book, candle, door, lamp} from "./garden-library.js"
+import {createCrossing, createFlights} from "./garden-between.js"
+import {createSkin, ROCK, POLYPS, VALLEYS, PORES} from "./garden-skin.js"
+import {carve, createAtlas, foldAngle, reserve} from "./garden-worlds.js"
+
+const mix = (a, b, x) => a + (b - a) * x, ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
+// Colour families: body, tip, light. Red is set high because the water eats it first.
+const FAMILIES = [
+  {name: "ember", share: 2.2, body: [1.55, .17, .06], tip: [1.9, .66, .20], light: [2.4, .75, .18]},
+  {name: "rose", share: 2, body: [1.4, .06, .28], tip: [1.8, .38, .70], light: [2.2, .28, .85]},
+  {name: "violet", share: 1.5, body: [.50, .08, .95], tip: [1.25, .34, 1.35], light: [1.0, .28, 2.2]},
+  {name: "gold", share: 1.7, body: [1.6, .55, .03], tip: [1.9, 1.10, .18], light: [2.3, 1.25, .18]},
+  {name: "lagoon", share: .8, body: [.04, .42, .48], tip: [.40, 1.10, .85], light: [.15, 1.7, 1.25]},
+  {name: "orchid", share: 1.5, body: [1.15, .08, .85], tip: [1.5, .62, 1.35], light: [1.9, .36, 1.9]},
+  {name: "lime", share: .6, body: [.20, .42, .07], tip: [.80, .95, .26], light: [.8, 1.6, .35]},
+  {name: "pearl", share: 1, body: [1.15, .50, .36], tip: [1.55, 1.05, .78], light: [2.2, 1.15, .7]},
+].map((f, i) => ({...f, i, ground: f.body.map(x => x * .42 + .03)}))
+const SHARES = FAMILIES.reduce((n, f) => n + f.share, 0)
+// Each world wears two families that lie close together, and a third, in small amounts, that sets them off.
+const KIN = [[3, 1], [5, 7], [5, 4], [0, 7], [2, 6], [1, 2], [4, 3], [1, 3]], ACCENT = [4, 3, 3, 2, 1, 6, 5, 4]
+
+// size: metres. room: how much floor it needs. reach: how far off it is worth drawing. bend: metres of sway at the tip per metre tall.
+// wiggle: each limb's own motion. skin, grain (tiles per metre), rough: surface. fuzz: soft light on the outline. dots: how much the polyps glow.
+const FORMS = {...FIRST, crystal, mushroom, house, sapling, book, candle, door, lamp}
+// known = made to one true size on every world, so the eye can measure the world by it. upright = stands to the world's down.
+const KINDS = {
+  book: {size: [1.0, 2.6], room: .52, reach: 66, bend: 0, wiggle: .012, skin: ROCK, grain: 1.2, rough: .04, dots: 0, near: 9, far: 24, paper: 1},
+  candle: {size: [.8, 1.8], room: .34, reach: 56, bend: 0, wiggle: 0, skin: ROCK, grain: 1, rough: .05, dots: 0, near: 8, far: 20, paper: 1},
+  door: {size: [1.0, 2.4], room: .50, reach: 66, bend: 0, wiggle: 0, skin: ROCK, grain: 1.6, rough: .10, dots: 0, near: 9, far: 24, paper: 1},
+  lamp: {size: [1.2, 2.8], room: .40, reach: 70, bend: 0, wiggle: 0, skin: ROCK, grain: 1, rough: .04, dots: 0, near: 8, far: 22, paper: 1},
+  lily: {size: [1.6, 2.9], room: .38, reach: 60, bend: .1, wiggle: .008, skin: ROCK, grain: 1.2, rough: .12, dots: 0, near: 10, far: 24},
+  crystal: {size: [1.0, 3.6], room: .5, reach: 68, bend: 0, wiggle: 0, skin: ROCK, grain: .5, rough: .10, dots: 0, near: 9, far: 24},
+  mushroom: {size: [.8, 2.8], room: .42, reach: 62, bend: .02, wiggle: 0, skin: PORES, grain: .5, rough: .12, dots: 0, near: 9, far: 24},
+  house: {size: [1.0, 1.7], room: .52, reach: 95, bend: 0, wiggle: 0, skin: ROCK, grain: 1.4, rough: .22, dots: 0, near: 9, far: 24, known: 1, upright: 1, lit: 1},
+  sapling: {size: [.8, 1.9], room: .34, reach: 80, bend: .02, wiggle: .002, skin: ROCK, grain: 2.6, rough: .5, dots: 0, near: 9, far: 24, known: 1, upright: 1},
+}
+const NAMES = Object.keys(KINDS)
+// One world, one growth: a chief kind and a lesser one, how much ground they take, and what the ground between them is.
+const CORAL = 0, MOSS = 1, MINERAL = 2, LICHEN = 3, WOVEN = 4, TILLED = 5
+const GROWTHS = {
+  library: {kinds: ["book", "candle"], cover: .46, ground: MINERAL}, flowers: {kinds: ["lily", "sapling"], cover: .32, ground: MOSS}, crystal: {kinds: ["crystal", "candle"], cover: .34, ground: MINERAL},
+  fungus: {kinds: ["mushroom", "lamp"], cover: .44, ground: LICHEN}, street: {kinds: ["door", "lamp"], cover: .42, ground: WOVEN}, town: {kinds: ["house", "sapling"], cover: .42, ground: TILLED},
+}
+const TAKES = { // which growths each kind of world will carry
+  stone: ["library", "crystal", "fungus", "street", "flowers", "town"], planet: ["town", "flowers", "library", "fungus", "town"], towers: ["flowers", "street", "fungus", "crystal"], bridge: ["street", "flowers", "town", "library"], tree: ["flowers", "library", "town", "fungus"], fruit: ["crystal", "fungus", "library", "town"],
+  bloom: ["flowers", "town", "street"], hall: ["crystal", "fungus", "library", "street"], cavern: ["town"], folds: ["town", "street", "flowers"], rings: ["town", "crystal", "flowers"], ribbon: ["town", "flowers", "street"],
+}
+const SLOTS = 44
+
+const wakeCode = heart => /* glsl */`#define SLOTS ${SLOTS}
+${heart}
+uniform float uRoll;
+float since(vec4 w,vec3 p,float late){return w.w<0.?0.:max(0.,(w.w-distance(p,w.xyz))/11.-late);}
+float spring(float s){return 1.-exp(-2.6*s)*cos(3.6*s);}
+float gardenWake(vec3 p,float late){
+  float held=smoothstep(late*.6-.02,late*.6+.27,uLife);
+  return max(held,spring(since(uWave,p,late*1.1))*uWaveFade);
+}
+vec3 current(vec3 p){ // one slow current for everything that lives here
+  float a=dot(p,vec3(.21,.09,.13)),t=uTime;
+  return vec3(.5*sin(t*.43-a),.4*sin(t*.37-a*1.2+1.),.45*sin(t*.31-a*1.3))+uRoll*.8*vec3(sin(t*1.7-a*2.2),.6*sin(t*1.7-a*2.2+2.),.5*cos(t*1.7-a*2.2));
+}
+uniform highp sampler2D uSlots;                      // one column a world. Rows: middle and presence | turn | radius, fold, side of a meeting (1, 2 or 0), family it catches there | where its growth began, how far that has spread | first shoots, how many plants stay, shyness of the lead's colour, share of the haze
+vec4 row(int r,int slot){return texelFetch(uSlots,ivec2(slot,r),0);}
+// The song grows the worlds. A front leaves one place on a world and runs round it. x: how long ago it passed here. y: how open that leaves things, with a small overshoot.
+vec2 grown(vec3 local,vec4 g,float late){ float arc=acos(clamp(dot(local,g.xyz)/max(length(local),.01),-1.,1.))*.3183,x=(g.w-arc)/.36-late; return vec2(x,x<=0.?0.:1.-exp(-2.3*x)*(cos(2.9*x)+.3*sin(2.9*x))); }
+float depth(float near,vec3 form,vec3 p){return near*mix(1.,near<.5?2.0:1.25,smoothstep(-.35,.85,dot(form,normalize(p-cameraPosition))));} // its own far side sinks into the haze
+uniform vec4 uMeet;                                 // where two worlds touch, and how far their lives have spread from there
+vec3 spin(vec3 v,vec4 q){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
+vec4 join(vec4 a,vec4 b){return vec4(a.w*b.xyz+b.w*a.xyz+cross(a.xyz,b.xyz),a.w*b.w-dot(a.xyz,b.xyz));}
+vec4 foldTurn(vec3 p,vec4 shape){ // a flower shuts by turning every point about the middle, more toward the tips. The stalk stays.
+  float l=length(p),q=length(p.xz); if(shape.y<.001||q<1e-3)return vec4(0.,0.,0.,1.);
+  float a=shape.y*smoothstep(shape.x*.1,shape.x*.6,l)*smoothstep(-.35,-.02,p.y/l);
+  return vec4(vec3(-p.z,0.,p.x)/q*sin(a*.5),cos(a*.5));
+}
+float caught(vec3 p,vec4 shape){float n=.5*sin(p.x*1.3+2.*sin(p.y*.9))*sin(p.z*1.1+p.y); return shape.z<.5?0.:smoothstep(0.,-2.,distance(p,uMeet.xyz)+n*2.-uMeet.w);}`
+const SKIN = /* glsl */`
+varying float vNear;
+float paleAt(vec3 p){return smoothstep(.1,.6,MED(M_far,sideOf(p)).z);} // how white the medium is where the thing itself stands
+vec3 shaded(vec3 a,vec3 N,vec3 V,vec3 p,float thin,float ao,float sun,vec3 form){ // form = outward from the world's middle. seaLight has no word for shadow: turn the surface from the sun instead
+  a*=mix(1.55,1.,smoothstep(.1,.7,uLife)); // the large lit side and dark side belong to light.js
+  return seaLight(a,normalize(N-uSun*(1.-sun)*max(dot(N,uSun)+.24,0.)),V,p,thin*sun,ao);
+}
+vec3 adapt(vec3 c,vec3 p){return c*exp(uAbsorb*min(distance(p,cameraPosition),26.)*.62);} // the eye corrects for some of the red the water takes
+precision highp sampler2DArray;
+vec3 hazed(vec3 c,vec3 p){float pale=paleAt(p); p=cameraPosition+(p-cameraPosition)*vNear*(1.-(vNear<.57?.78:.6)*pale); // dark under white haze turns grey: in a pale medium stay richer and take less of it
+  float l=dot(c,vec3(.3,.55,.15)),dark=pale*smoothstep(.45,.04,l); c=max(mix(vec3(l),c,1.+.5*dark),0.)*(1.+1.3*dark); return max(seaFog(adapt(c,p),p),0.);}
+ uniform sampler2DArray uSkin;
+vec4 skin(vec3 p,vec3 n,float layer,out vec3 g){ // three flat projections, blended by which way the surface faces
+  vec3 w=pow(abs(n),vec3(4.)); w/=w.x+w.y+w.z;
+  vec4 x=texture(uSkin,vec3(p.zy,layer)),y=texture(uSkin,vec3(p.xz,layer)),z=texture(uSkin,vec3(p.xy,layer));
+  vec2 gx=x.yz*2.-1.,gy=y.yz*2.-1.,gz=z.yz*2.-1.;
+  g=w.x*vec3(0.,gx.y,gx.x)+w.y*vec3(gy.x,0.,gy.y)+w.z*vec3(gz.x,gz.y,0.);
+  return x*w.x+y*w.y+z*w.z;
+}`
+
+import {createGlow} from "./garden-glow.js"
+export function create(ctx) {
+  const {THREE, water, camera, quality, seed} = ctx, amount = quality.amount, detail = quality.detail, HEART = water.heartGLSL ?? "float heart(float late){return 0.;}\n", WAKE = wakeCode("")
+  const skin = createSkin(THREE), atlas = createAtlas(seed), object = new THREE.Group(), sheet = new Float32Array(SLOTS * 5 * 4), slotSheet = new THREE.DataTexture(sheet, SLOTS, 5, THREE.RGBAFormat, THREE.FloatType)
+  const shared = {...water.uniforms, uSkin: {value: skin}, uRoll: {value: 0}, uSlots: {value: slotSheet}, uMeet: {value: new THREE.Vector4()}}
+
+  // ---- what the worlds are made of
+  const rockVertex = water.glsl + WAKE + /* glsl */`
+attribute vec4 info; uniform float uSlot; varying vec3 vP,vN,vL,vM; varying vec4 vInfo; varying vec4 vWoken; flat varying vec4 vTurn; varying float vNear; varying vec3 vForm;
+void main(){
+  int slot=int(uSlot); vec4 shape=row(2,slot),fold=foldTurn(position,shape); vTurn=join(row(1,slot),fold);
+  vec2 sprung=grown(position,row(3,slot),.35*sin(position.x*1.1+2.*sin(position.y*.7))*sin(position.z*.9)); float opened=min(sprung.y,1.);
+  vL=position; vM=normal; vP=row(0,slot).xyz+spin(position,vTurn); vN=spin(normal,vTurn); { float x=(sprung.x-.15)*(1.+shape.x*.03); vP+=vN*min(shape.x*.035,1.1)*exp(-x*x*3.)*smoothstep(0.,.08,row(3,slot).w)*step(shape.y,.5); } // a swell runs through the ground, and things come up behind it
+  vInfo=info; vNear=row(4,slot).w; vForm=(vP-row(0,slot).xyz); vForm/=max(length(vForm),shape.x*.55); vNear=depth(vNear,vForm*min(1.,length(position)/shape.x*1.2),vP);
+  vWoken=vec4(gardenWake(vP,.4)*mix(.45,1.,opened),caught(vP,shape),opened,sprung.x);
+  gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
+}`
+  const rockFragment = water.glsl + HEART + SKIN + /* glsl */`
+uniform float uSlot,uKindA,uKindB,uWindows,uCore,uR,uSeed,uGround; uniform vec3 uBodyA,uTipA,uLampA,uBodyB,uTipB,uBodyC,uTipC,uLampC;
+varying vec3 vP,vN,vL,vM; varying vec4 vInfo; varying vec4 vWoken; flat varying vec4 vTurn; varying vec3 vForm;
+vec3 spin(vec3 v,vec4 q){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
+float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7))+uSeed)*43758.5453);}
+float line(float x,float w){float f=abs(fract(x)-.5),e=fwidth(x); return smoothstep(w+e,w-e,.5-f)*smoothstep(1.,.3,e);}
+void main(){
+  vec3 N=normalize(vN),V=normalize(cameraPosition-vP),M=normalize(vM),g=vec3(0.),g1,g2,g3; float wake=clamp(vWoken.x,0.,1.),met=clamp(vWoken.y,0.,1.);
+  if(!gl_FrontFacing){N=-N;}
+  if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>smoothstep(.5,3.,distance(vP,cameraPosition))*1.01) discard;
+  vec4 big=skin(vL*.13,M,0.,g1),fine=skin(vL*.7,M,0.,g2),dots=skin(vL*1.9,M,1.,g3); dots.x=mix(.62,dots.x,.30+.25*smoothstep(.35,.7,fine.x)); g3*=.5;
+  float patches=smoothstep(.40,.60,skin(vL*.031+.3,M,0.,g).x+.5*(big.x-.5)); g=vec3(0.);
+  vec3 body=mix(uBodyA,uBodyB,patches),tip=mix(uTipA,uTipB,patches); body=mix(body,uBodyC,met); tip=mix(tip,uTipC,met);
+  float ao=clamp(vInfo.x,0.,1.),sun=clamp(vInfo.y,0.,1.),l=length(vL),thin=0.,beat=.75+1.3*heart(distance(vP,uHeroPos)/25.);
+  float kind=vInfo.z>.5?uKindB:uKindA; vec3 a=vec3(0.),glow=vec3(0.);
+  float crust=smoothstep(.34,.58,big.x+.25*(fine.x-.5)),pit=mix(.35,1.,smoothstep(.2,.75,fine.x))*mix(.6,1.,big.x);
+  if(kind==0.||kind==4.&&l>uCore*1.004){                                        // living rock: crust over stone
+    vec3 deep=mix(uBodyB*.10+vec3(.05,.035,.10),mix(uTipB,uBodyA,.4)*.26+vec3(.10,.07,.12),fine.x*big.x*1.3); a=deep; g=g1*.55+g2*.55; // bare stone, tinted by its own world
+    if(uGround<.5){ a=mix(a,mix(body,tip,.30*smoothstep(.5,.8,dots.w))*(.42+.30*dots.x),crust*.90); g+=g3*.35*crust*(.4+.6*wake); glow=tip*crust*smoothstep(.66,.80,dots.x)*step(.55,dots.w)*wake*.08*beat; ao*=pit; }
+    else if(uGround<1.5){ float m=smoothstep(.36,.60,big.x*.7+patches*.35+.1*M.y); a=mix(a,mix(body*.36,tip*.30,fine.x*fine.x),m); g=mix(g,g2*.25+g3*.12,m); thin=.25*m; ao*=mix(pit,.9,m); }             // moss
+    else if(uGround<2.5){ float s=dot(vL,normalize(vec3(.25,1.,.15)))*3.2/sqrt(uR)+big.x*2.6,b=fract(s),lay=floor(s); a=mix(a,mix(uBodyA,uBodyB,h1(vec2(lay,3.)))*(.14+.30*h1(vec2(lay,9.))),.75)*(.72+.45*fine.x); float seam=smoothstep(.10,.02,abs(b-.5))*step(.66,h1(vec2(lay,5.))); a=mix(a,uTipA*.7,seam); glow=uLampA*seam*(.05+.10*wake)*beat; ao*=mix(.7,1.,smoothstep(0.,.12,b)); g=g1*.45+g2*.35; } // strata and seams
+    else if(uGround<3.5){ float r=dots.x,m=smoothstep(.50,.56,big.x+.10*(fine.x-.5)),m2=smoothstep(.60,.64,skin(vL*.21+.4,M,0.,g3).x); a=mix(a,body*.34*(.7+.5*fine.x),m); a=mix(a,uTipB*.40*(.6+.6*fine.x),m2*(1.-.5*m)); ao*=pit; }  // lichen in flat stains
+    else if(uGround<4.5){ vec3 w=abs(M); vec2 q=w.y>max(w.x,w.z)?vL.xz:w.x>w.z?vL.zy:vL.xy; q*=5.; vec2 fw=fwidth(q); float seen=smoothstep(.7,.2,max(fw.x,fw.y)),odd=mod(floor(q.x)+floor(q.y),2.),th=odd<.5?abs(fract(q.y)-.5):abs(fract(q.x)-.5); a=mix(body*.30,uBodyB*.42,smoothstep(.45,.55,skin(vL*.08,M,0.,g3).x))*mix(1.,mix(1.25,.45,th*2.)*(odd<.5?1.:.82),seen); ao*=mix(1.,1.-th*.7,seen); g=g1*.25; }              // woven
+    else{ float t_=length(vL)*1.6+big.x*1.5,m=smoothstep(.42,.62,big.x*.6+patches*.4); a=mix(a*1.25,mix(body*.30,mix(body,uTipB,.35)*.27,step(.5,fract(t_*.5)))*(.75+.4*fine.x),m*.8); ao*=mix(1.,.62,m*smoothstep(.12,.0,abs(fract(t_)-.5))); g=g1*.4+g2*.3; } // fields
+    a=mix(vec3(.075,.08,.25)*(.5+.8*fine.x*big.x)+a*vec3(.42,.44,.62),a,wake); if(uGround<.5) glow+=vec3(.05,.12,.42)*crust*smoothstep(.68,.80,dots.x)*step(.72,dots.w)*(1.-wake)*(1.1+.5*sin(uTime*.4+dots.w*60.));
+  }else if(kind==1.){                                                           // petal: veins, a deep throat, a bright hem
+    float s=clamp(l/uR,0.,1.),th=atan(vL.z,vL.x),wob=(big.x-.5)*.9; vec4 pores=skin(vL*.42,M,3.,g3);
+    float vein=line(th*(uR>12.?26.:14.)+wob*2.,.055*(1.15-s))+.6*line(th*(uR>12.?78.:42.)+wob*5.,.10*(1.1-s))*smoothstep(.25,.6,s);
+    body=mix(mix(uBodyB,uBodyA,smoothstep(.18,.5,s+wob*.2)),uBodyC,met); tip=mix(uTipA,uTipC,met); vec3 day=mix(mix(body*vec3(.45,.35,.6),body,smoothstep(.12,.45,s)),tip,smoothstep(.45,1.02,s+wob*.18)); day=mix(day,tip*1.15,clamp(vein,0.,1.)*.45)*(.90+.14*pores.x);
+    float freckle=smoothstep(.68,.78,dots.x)*smoothstep(.62,.25,s)*step(.45,dots.w); day=mix(day,uLampA*.5,freckle*.8);
+    a=mix(mix(vec3(.05,.07,.30),vec3(.20,.10,.44),s)*(.75+.5*pores.x)+vein*vec3(.03,.06,.16),day,wake); thin=.85; g=g1*.35+g2*.18+g3*.10;
+    glow=(uLampA*(clamp(vein,0.,1.)*.055*s+smoothstep(.93,1.0,s+wob*.05)*.16+smoothstep(.24,.04,s)*.35)*wake+freckle*uLampA*.18*wake)*beat+(vec3(.05,.20,.62)*(clamp(vein,0.,1.)*.22*s+freckle*.5+smoothstep(.93,1.,s)*.35)+uLampA*(.17+.03*sin(uTime*.35+uSeed))*smoothstep(.85,.1,s))*(1.-wake);
+  }else if(kind==2.){                                                           // shell: growth lines, and colour that turns as you pass
+    body=mix(uBodyA,uBodyC,met); tip=mix(uTipA,uTipC,met); float q=length(vL.xy),turnOf=atan(vL.y,vL.x),grow=log(max(q,.1))*9.+turnOf*1.5+wob_(big.x); float lines=.5+.5*sin(grow*22.+fine.x*3.),bands=smoothstep(.35,.65,.5+.5*sin(grow*2.7+big.x*5.));
+    vec3 pearl=.5+.5*cos(6.283*(dot(N,V)*1.15+big.x*.5+vec3(0.,.33,.62)));
+    vec3 day=mix(mix(vec3(.62,.44,.40),tip*.55+.12,.55),body*.75+.06,bands*.75)*(.72+.34*lines)+pearl*vec3(.20,.15,.22);
+    a=mix(mix(vec3(.10,.12,.32),vec3(.24,.17,.42),bands)*(.7+.4*lines),day,.22+.78*wake); thin=.40; g=g1*.25+g2*.25; ao*=mix(.8,1.,lines);
+    a=mix(a,uBodyB*.45*(.5+.5*dots.x),smoothstep(.62,.76,big.x)*wake*.55); glow=uLampA*smoothstep(.55,.2,ao)*.10*wake*beat+vec3(.10,.12,.55)*smoothstep(.93,1.,lines)*.20*(1.-wake);
+  }else if(kind==3.){                                                           // masonry, worn, with lamps behind the windows
+    vec3 side=normalize(cross(vec3(0.,1.,0.),M)+vec3(1e-4,0.,0.)); float up=1.-smoothstep(.35,.6,abs(M.y)),room=clamp(uR*.05,.34,1.15),fl=vL.y/1.05/room,u=dot(vL,side)/.62/room; vec2 cell=floor(vec2(u,fl)),f=vec2(fract(u),fract(fl));
+    vec2 ew=vec2(fwidth(u),fwidth(fl)); float seen=smoothstep(.9,.25,max(ew.x,ew.y)); 
+    float arch=length(vec2((f.x-.5)*1.05,max(f.y-.56,0.)))-.24,hole=smoothstep(ew.x,-ew.x,arch)*smoothstep(.16-ew.y,.16+ew.y,f.y)*up*uWindows; float lit=step(.38,h1(cell)),warm=h1(cell+7.);
+    float blocks=1.-.35*max(line(fl*2.5,.03),line(u*.78+.5*floor(fl*2.5),.02))*up;
+    vec3 stone=mix(vec3(.34,.27,.36),vec3(.78,.60,.50),fine.x*.7+big.x*.5)*blocks; float moss=smoothstep(.57,.70,big.x+.3*(fine.x-.5)+.12*smoothstep(.2,.9,M.y));
+    a=mix(stone*mix(vec3(.38,.42,.85),vec3(1.),.25+.75*wake),mix(vec3(.07,.10,.32),mix(body,tip,.25)*(.4+.6*dots.x),wake),moss*.9); hole*=1.-moss*.75;
+    a=mix(a,vec3(.02,.02,.04),hole*seen); g=g1*.35+g2*.4+g3*.6*moss; ao*=mix(.75,1.,fine.x);
+    vec3 lampC=mix(vec3(2.6,1.05,.28),vec3(2.2,1.5,.7),warm); if(warm>.86)lampC=uLampA;
+    glow=lampC*mix(.17*up*uWindows*(1.-moss*.75),hole*lit*(.55+.45*f.y),seen)*(.75+.35*sin(uTime*.3+warm*40.)*step(.7,warm)+.25*beat)*mix(.55,1.1,wake);
+    if(uWindows<.5)glow=tip*moss*smoothstep(.66,.80,dots.x)*step(.55,dots.w)*wake*.10*beat;
+  }else if(kind==4.){                                                           // the seas of a small planet: bright shallows, slow weather
+    vec3 d=vL/max(l,.01); float w1=sin(d.y*9.+3.*sin(d.x*3.+uTime*.05)+big.x*4.),w2=sin(d.x*7.-d.z*6.+2.*w1+uTime*.07);
+    a=mix(mix(vec3(.02,.05,.24),vec3(.05,.12,.36),w1*.5+.5),mix(uBodyB*.35+vec3(0.,.05,.12),uTipB*.55+vec3(0.,.08,.1),smoothstep(-.6,.9,w1*.6+w2*.4)),wake); g=g2*.12; thin=.25;
+    glow=(uLampA*.10*wake+vec3(.03,.10,.34)*.25)*smoothstep(.3,1.,w2*w1)*beat; glow+=uLampA*.5*step(.80,dots.w)*smoothstep(.68,.80,dots.x)*(1.-wake);
+  }else if(kind==6.){                                                           // cloth: broad stripes across the band, thread close to, a bright hem
+    float s=vInfo.w+.02*(big.x-.5),soft=fwidth(s),band=.5+.5*sin(s*31.4+big.x*1.2),pin=.5+.5*sin(s*113.+fine.x); band=mix(.5,smoothstep(.12,.88,band),smoothstep(.10,.03,soft)); pin=mix(.5,pin,smoothstep(.028,.009,soft)); vec3 w=abs(M); vec2 q=(w.y>max(w.x,w.z)?vL.xz:w.x>w.z?vL.zy:vL.xy)*16.; vec2 fw=fwidth(q); float seen=smoothstep(.45,.12,max(fw.x,fw.y)),odd=mod(floor(q.x)+floor(q.y),2.),th=odd<.5?abs(fract(q.y)-.5):abs(fract(q.x)-.5),hem=smoothstep(.84,1.,s);
+vec3 c1=mix(uBodyA,uBodyC,met)*.56,c2=mix(uTipB,uTipC,met)*.50; c2=mix(c1,c2,.42); c1=mix(vec3(dot(c1,vec3(.3,.5,.2))),c1,.78); c2=mix(vec3(dot(c2,vec3(.3,.5,.2))),c2,.72); vec3 day=mix(c1,c2,band)*(.93+.10*pin)*(.82+.32*fine.x); day=mix(day,mix(c1,uBodyC*.6,.55),hem*.6); a=mix(day*vec3(.14,.17,.42)+vec3(.03,.035,.12),day,.15+.85*wake)*mix(1.,mix(1.1,.72,th*2.),seen); g=g1*.10; thin=.55;
+    float stitch=smoothstep(.83,.85,s)*smoothstep(.89,.87,s); glow=uLampC*stitch*(.10+.30*wake)*beat;
+  }else{                                                                        // the seeds of an opened fruit
+    vec4 cells=skin(vL*.5,M,3.,g3); float seed_=smoothstep(.50,.62,l/uR)*smoothstep(.735,.70,l/uR); a=mix(uBodyA*.25+vec3(.03,.03,.14),mix(uBodyA,uLampA*.5,seed_),.25+.75*wake)*(.6+.5*cells.x); thin=.9; g=g3*.25;
+    glow=mix(uBodyA*.10,uLampA*(.42+.12*sin(uTime*.4+floor(vL.y*2./uR)*2.)),seed_)*(.55+.45*wake)*(.35+.65*ao)*beat*(.6+.5*cells.x);
+  }
+  a=mix(a*vec3(.62,.60,.78),a,max(clamp(vWoken.z,0.,1.),met)); { float x=(vWoken.w-.1+.25*(big.x-.5))*1.9*(1.+uR*.09); glow+=mix(uTipA,uLampA,.5)*(exp(-x*x*9.)*.20+exp(-abs(x)*1.6)*.05)*step(-9.,vWoken.w)*(.35+.65*ao); } // where the front runs, the ground lights
+  { float f=vInfo.z>.5?vInfo.z-1.:vInfo.z; if(f>0.&&f<.26) ao*=mix(1.,1.-f*4.,max(clamp(vWoken.z,0.,1.),met)); } // the dark at a plant's foot comes with the plant
+  g=spin(g,vTurn); N=normalize(N-(g-dot(g,N)*N)*.7); ao=mix(ao,1.,.05);
+  vec3 c=shaded(a*(.10+.90*ao),N,V,vP,thin,ao,mix(.06,1.,sun),vForm);
+  float rim=pow(1.-max(dot(N,V),0.),4.); c+=a*rim*(uMid*.9+uShallow*.35)*(.7+.6*uLife)*ao;
+  gl_FragColor=vec4(hazed(c+glow,vP),1.);
+}`.replace("wob_(big.x)", "big.x*1.2")
+
+  // ---- the plants
+  const plantVertex = water.glsl + WAKE + /* glsl */`
+attribute vec3 p0,p1; attribute vec4 n0,n1,n2,k,iPos,iTurn,iMeta;
+uniform float uBend,uWiggle,uReach,uLit,uPaper; uniform vec3 uBody[8],uTip[8],uLamp[8]; const int SHY[8]=int[8](4,2,2,6,4,2,6,4);
+varying vec3 vP,vN,vRest,vRestN,vBody,vTip,vLamp; varying vec4 vK; varying vec3 vW; flat varying vec4 vTurn;
+varying float vSun,vNear; varying vec2 vPage; varying vec3 vForm;
+void main(){
+  int slot=int(iMeta.w); vec4 at=row(0,slot),shape=row(2,slot),fold=foldTurn(iPos.xyz,shape),turn=join(row(1,slot),join(fold,iTurn));
+  vec3 root=at.xyz+spin(spin(iPos.xyz,fold),row(1,slot)); vSun=fract(iMeta.w)*1.02;
+  vNear=at.w>0.?row(4,slot).w:1.; vForm=root-at.xyz; vForm=vForm/max(length(vForm),shape.x*.55); vNear=depth(vNear,vForm,root);
+  bool guest=iMeta.x>9.; float met=caught(root,shape);
+  float t=k.x,late=fract(iMeta.z),storey=floor(iMeta.z),away=distance(root,cameraPosition);
+  float w=max(gardenWake(root,late),met*min(1.,uLife*3.));
+  vec4 lives=row(4,slot); vec2 sprung=guest?vec2(9.,1.):grown(iPos.xyz,row(3,slot),late*.55+storey*.5); float gr=max(sprung.y,met),full=min(gr,1.),shoot=storey>.5||guest?0.:.34*smoothstep(late,late+.25,lives.x*1.25); w=min(w,.2+full);
+  float ow=full*mix(.5,1.,w),o=clamp(ow*1.35-t*.35*(1.-ow),0.,1.12);                         // the root opens first, the tip follows
+  vec3 e=vec3(2.*(o-.5)*(o-1.),4.*o*(1.-o),2.*o*(o-.5));
+  vec3 q=p0*e.x+p1*e.y+position*e.z,n=n0.xyz*e.x+n1.xyz*e.y+n2.xyz*e.z;
+  float size=iPos.w*(1.-smoothstep(uReach*.8,uReach,away))*smoothstep(.35,1.3,away)*at.w*(guest?met:1.+.25*met)*smoothstep(0.,.18,lives.y*1.18-fract(iMeta.y*13.7));
+  if(uLit<.5) size*=max(shoot,gr)*(1.+(uPaper>.5?.55:1.25)*step(.80,fract(iMeta.y*5.3))*full); // a few outgrow all the rest
+  size*=smoothstep(.8,2.,away/max(size,.001)); /* nothing wider than the picture passes through the lens */
+  if(uLit>.5){ float h=max(shoot*.6,full),n=floor(h*3.),up=(n+smoothstep(.25,.95,h*3.-n))/3.; if(q.y>-.05)q.y=max(-.14,q.y-(1.-up)*.95); size*=smoothstep(0.,.06,h); } // a house rises out of the ground floor by floor
+  float part=n0.w*6.283,lively=mix(.45,1.,min(w,1.));
+  q+=uWiggle*lively*t*vec3(sin(uTime*.9+part*3.+t*3.),.4*sin(uTime*.7+part*5.),cos(uTime*.8+part*4.+t*2.5));
+  vec3 r=spin(q*size,turn),axis=spin(vec3(0.,1.,0.),turn); float tall=length(r);
+  vec3 flow=current(root+r*.6); flow=(flow-axis*dot(flow,axis))*uBend*lively*tall*smoothstep(0.,1.,length(q)); r+=flow-axis*dot(flow,flow)/(2.*max(tall,.05));
+  vP=root+r; vN=spin(normalize(n+1e-5),turn); vTurn=turn; vRest=position*iPos.w; vRestN=n2.xyz;
+  int f=int(mod(iMeta.x,10.)+.5); float s=iMeta.y; if(met>.35+.4*fract(s*9.1)&&!guest)f=int(shape.w+.5);
+  vec3 body=mix(uBody[f],uBody[SHY[f]],lives.z),tip=mix(uTip[f],uTip[SHY[f]],lives.z); body=mix(body,body.gbr*.8+.1,(s-.5)*.12+.02)*(.82+.36*fract(s*7.3)); 
+  vec3 night=mix(vec3(.045,.075,.30),vec3(.20,.06,.36),fract(s*3.7));
+  float flood=smoothstep(t*.7,t*.7+.32,w*1.05);                       // colour climbs from root to tip
+  if(uLit>.5){ flood=.35+.65*flood; tip=body; if(t<.5){ body=mix(vec3(.86,.66,.50),vec3(.74,.56,.66),fract(s*5.3)); tip=body; } }
+  vPage=k.zw; if(uPaper>.5){ flood=.45+.55*flood; if(t<.7) body=mix(vec3(.56,.45,.33),vec3(.47,.43,.41),fract(s*5.3)); else body=mix(vec3(dot(body,vec3(.3,.5,.2))),body,.62)*.8; tip=body; }
+  vBody=mix(night*(.7+.5*t),body,flood); vTip=mix(night*1.6+.04,tip,flood); vLamp=uLit+uPaper>.5?mix(vec3(2.7,1.15,.32),vec3(2.4,1.6,.75),fract(s*11.)):mix(uLamp[f],uLamp[SHY[f]],lives.z);
+  float fresh=guest?0.:full*exp(-max(sprung.x,0.)*.42); vBody*=1.+1.1*fresh; vTip*=1.+1.5*fresh; vLamp*=1.+1.2*fresh; // what has just opened is at its brightest
+  vK=vec4(t,k.y*2.55,k.z,k.w*mix(.16,1.,smoothstep(0.,.6,length(q*iPos.w)))); if(uPaper>.5&&t>.45&&t<.7)vK.z=.55; vW=vec3(flood,min(w,1.),s);
+  gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
+}`
+  const plantFragment = water.glsl + HEART + SKIN + /* glsl */`
+uniform float uLayer,uGrain,uRough,uDots,uLit,uPaper; varying vec2 vPage;
+varying vec3 vP,vN,vRest,vRestN,vBody,vTip,vLamp; varying vec4 vK; varying vec3 vW; flat varying vec4 vTurn; varying float vSun; varying vec3 vForm;
+vec3 spin(vec3 v,vec4 q){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
+void main(){
+  vec3 V=normalize(cameraPosition-vP),N=normalize(vN),g; float face=gl_FrontFacing?1.:-1.; N*=face;
+  vec4 d=skin(vRest*uGrain,normalize(vRestN),uLayer,g); g=spin(g,vTurn); N=normalize(N-(g-dot(g,N)*N)*uRough*(1.-.8*min(vK.y,1.))*(1.-.75*uPaper)); d.x=mix(d.x,.8,uPaper*.75);
+  float tip=min(vK.y,1.); d.x=mix(d.x,.85,tip*.75); float ao=vK.w*mix(.62,1.08,d.x),rim=pow(1.-max(dot(N,V),0.),3.);
+  vec3 a=mix(vBody*mix(.5,1.,smoothstep(0.,.55,vK.x)),vTip,max(tip*.85,smoothstep(.3,1.,vK.x)*.4))*mix(.62,1.12,d.x);
+  if(uPaper>.5&&vK.x<.7&&vK.x>.45){ float x=(vK.x-.46)/.22,l=vPage.x*25.,w=fwidth(l),id=floor(l),end=.80+.10*sin(id*7.3+vW.z*50.)-.4*step(.8,fract(id*.37+vW.z*9.)),e=fwidth(x)+.012;
+    float ink=smoothstep(.20+w,.20-w,abs(fract(l)-.5))*(.72+.28*sin(x*70.+id*9.))*step(2.,id)*step(id,22.)*smoothstep(.12-e,.12+e,x)*smoothstep(end+e,end-e,x)*smoothstep(.8,.3,w); a*=1.-vec3(.46,.50,.46)*ink; } // lines of writing, inside a margin
+  if(uLayer==2.) a=mix(a,vTip*.9,smoothstep(.62,.25,d.x)*.75*vW.x);
+  vec3 c=shaded(a*(.12+.88*ao),N,V,vP,vK.z,ao,mix(1.,vSun,.9),vForm);
+  c+=a*rim*vK.z*(uMid*1.6+uShallow*.7)*(.4+uLife);                    // soft edge light through fine tissue
+  float polyp=smoothstep(.66,.93,d.x)*step(.42,d.w)*uDots; if(uLayer==2.) polyp=smoothstep(.35,.08,d.x)*uDots*.5;
+  float beat=.8+.2*uPres+1.1*heart(distance(vP,uHeroPos)/25.)+.12*sin(uTime*.8+vW.z*40.);
+  c+=vLamp*(vK.y*vK.y*.52+polyp*(.10+.38*vK.x))*vW.x*vW.x*beat*(.35+.65*ao);
+  if(uPaper>.5&&vK.x>.28&&vK.x<.32&&vK.y>1.5){ // another evening beyond each door
+    vec2 q=vPage.yx; float s=vW.z,hill=.24+.07*sin(q.x*5.+s*40.)+.03*sin(q.x*13.+s*90.),h=(q.y-hill)/(1.-hill); vec3 low=mix(vec3(2.6,.95,.25),vec3(2.1,.55,.95),fract(s*5.7)),high=mix(vec3(.10,.22,1.05),vec3(.42,.12,.95),fract(s*8.3));
+    c=mix(low,high,smoothstep(-.05,.95,h)); float d=length((q-vec2(.3+.4*fract(s*17.),.40+.35*fract(s*23.)))*vec2(.52,1.)); c+=vec3(2.6,2.0,1.2)*smoothstep(.085,.07,d)+low*.5*exp(-d*7.);
+    c=mix(c,high*.16,smoothstep(.008,-.008,q.y-hill))*(.25+.75*vW.x)*(.85+.15*beat); }
+  else if(uLit>.5) c+=vLamp*step(.9,vK.y)*(.55+.25*sin(uTime*.3+vW.z*60.)*step(.8,vW.z)); else
+  c+=vec3(.07,.20,.62)*(vK.y*.42+polyp*.35)*step(vW.z,.45)*(1.-vW.x)*1.9*(.8+.2*sin(uTime*.5+vW.z*50.)); // night lights
+  gl_FragColor=vec4(hazed(c,vP),1.);
+}`
+  const colours = key => ({value: FAMILIES.map(f => new THREE.Vector3(...f[key]))}), uBody = colours("body"), uTip = colours("tip"), uLamp = colours("light")
+  const beds = NAMES.map((name, i) => {
+    const kind = KINDS[name], material = new THREE.ShaderMaterial({side: THREE.DoubleSide, vertexShader: plantVertex, fragmentShader: plantFragment,
+      uniforms: {...shared, uBody, uTip, uLamp, uBend: {value: kind.bend}, uWiggle: {value: kind.wiggle}, uReach: {value: kind.reach}, uLayer: {value: kind.skin}, uGrain: {value: kind.grain}, uRough: {value: kind.rough}, uDots: {value: kind.dots}, uLit: {value: kind.lit ?? 0}, uPaper: {value: kind.paper ?? 0}}})
+    const looks = [0, 1].flatMap(v => [2, 1, 0].map(q => { const g = buildForm(THREE, FORMS[name], q, v * 3 + i % 3 + 1), mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; mesh.renderOrder = 2 - q; object.add(mesh)
+      const look = {g, mesh, room: 0, n: 0, buffer: null}; grow(look, 1024); return look }))
+    return {name, kind, material, looks}
+  })
+  function grow(look, room) { const old = look.buffer?.array, b = new THREE.InstancedInterleavedBuffer(new Float32Array(room * 12), 12); b.setUsage(THREE.DynamicDrawUsage); if (old) b.array.set(old)
+    look.buffer = b; look.room = room; ["iPos", "iTurn", "iMeta"].forEach((k, i) => look.g.setAttribute(k, new THREE.InterleavedBufferAttribute(b, 4, i * 4))) }
+
+
+  const crossing = createCrossing(THREE, {shared, glsl: water.glsl, skin: SKIN}), flights = createFlights(THREE, {shared, glsl: water.glsl, skin: SKIN}); object.add(crossing.object, flights.mesh)
+  const glow = createGlow({THREE, water, camera, quality, seed}); object.add(glow.object); object.userData.glow = glow
+  // ---- raising a world: a first rough form and its plants, then a fine form once it is near. A little of the work every step.
+  reserve(2.6e6)
+  const slots = Array(SLOTS).fill(null), slotOf = new Map(), sunAt = new THREE.Vector3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3()
+  const pick = roll => { roll *= SHARES; for (const f of FAMILIES) if ((roll -= f.share) <= 0) return f.i; return 0 }
+  const colour = w => { if (w.families) return; const a = pick(hash(w.seed, 1, 5)), list = TAKES[w.kind]; w.families = [a, KIN[a][hash(w.seed, 2, 5) < .5 ? 0 : 1], ACCENT[a]]; w.growth = GROWTHS[list[Math.floor(hash(w.seed, 3, 5) * list.length)]] }
+  const sunFor = w => { if (w.form.spin) return null; q0.set(...w.home).invert(); sunAt.copy(water.uniforms.uSun.value).normalize().applyQuaternion(q0); return [sunAt.x, sunAt.y, sunAt.z] }
+  const fineness = (w, fine) => { const h = (fine ? Math.max(.13, w.R / 42) : Math.max(.24, w.R / 17)) / Math.sqrt(detail); return Math.max(w.R / (fine ? 60 : 46), Math.min(h, w.form.thin / (fine ? 1.6 : 1.05))) }
+  const spare = [], nothing = new THREE.BufferGeometry()
+  const wear = (w, solid) => { // the solid takes its place in the world's slot
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(solid.position, 3)); g.setAttribute("normal", new THREE.BufferAttribute(solid.normal, 3)); g.setAttribute("info", new THREE.BufferAttribute(solid.info, 4)); g.setIndex(new THREE.BufferAttribute(solid.index, 1))
+    if (w.mesh) { w.coarse = w.mesh.geometry; w.fine = g; return } // both stay: draw() takes the fine one only near by
+    const v = c => ({value: new THREE.Vector3(...c)}), [a, b, c] = w.families.map(i => FAMILIES[i]), [ka, kb] = w.form.mats
+    if (spare.length) { const mesh = w.mesh = spare.pop(), u = mesh.material.uniforms; mesh.geometry = g; u.uSlot.value = w.slot; u.uKindA.value = ka; u.uKindB.value = kb; u.uWindows.value = w.form.windows ?? 0; u.uCore.value = w.form.core ?? 0; u.uR.value = w.R; u.uSeed.value = w.seed % 97; u.uGround.value = w.growth.ground
+      for (const [f, n] of [[a, "A"], [b, "B"], [c, "C"]]) { u["uBody" + n].value.set(...f.body); u["uTip" + n].value.set(...f.tip); u["uLamp" + n]?.value.set(...f.light) } object.add(mesh); return }
+    w.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({side: THREE.DoubleSide, vertexShader: rockVertex, fragmentShader: rockFragment, uniforms: {...shared, uSlot: {value: w.slot}, uKindA: {value: ka}, uKindB: {value: kb}, uWindows: {value: w.form.windows ?? 0}, uCore: {value: w.form.core ?? 0}, uR: {value: w.R}, uSeed: {value: w.seed % 97}, uGround: {value: w.growth.ground},
+      uBodyA: v(a.body), uTipA: v(a.tip), uLampA: v(a.light), uBodyB: v(b.body), uTipB: v(b.tip), uBodyC: v(c.body), uTipC: v(c.tip), uLampC: v(c.light)}}))
+    w.mesh.frustumCulled = false; w.mesh.renderOrder = 5; object.add(w.mesh)
+  }
+  // Sowing: the large ones of the chief kind first, then its smaller ones, then the lesser kind in what is left. All of it gathers in
+  // broad places with bare ground between. guests = another world's plants, near one point.
+  function* sow(w, solid, guests) {
+    const {position: P, normal: M, info: F, index: I} = solid, f = w.form, plants = NAMES.map(() => []), tris = I.length / 3, sums = new Float64Array(tris), scale = w.vast ? 2.2 : mix(.45, .95, ss(2, 9, w.R)), growth = (guests?.from ?? w).growth, own = (guests?.from ?? w).families
+    let area = 0; for (let t = 0; t < tris; t++) { const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2]; sums[t] = area += .5 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx); if (t % 6000 === 5999) yield }
+    const grid = new Map(), G = 2.2 * scale, key = (x, y, z) => (Math.floor(x / G) + 500) * 1e6 + (Math.floor(y / G) + 500) * 1e3 + Math.floor(z / G) + 500, known = mix(.5, 1, ss(2.5, 16, w.R)); let done = 0
+    const wide = 1.7 / w.R + .02, off = w.seed % 50, bare = .40 - growth.cover * (w.vast ? .62 : .80) * mix(.8, 1.15, hash(w.seed, 4, 5)); // where the noise is above this, things grow
+    const limit = Math.min(w.vast ? 7 : 2.6, w.R * .20 + .12), thinOut = amount < 1 ? Math.sqrt(amount) : 1
+    for (const [gap, small, most] of guests ? [[1.5, 0, 110], [.9, 1, 130], [.9, 2, 60]] : [[1.5, 0, 420], [.8, 1, 1100], [.9, 2, 520]]) {
+      const name = growth.kinds[small === 2 ? 1 : 0], kind = KINDS[name], i = NAMES.indexOf(name), base = kind.known ? known * (w.vast ? 1.25 : 1) : scale, n = Math.min(most * 9, area / (gap * base) ** 2 * 1.6) * thinOut; let taken = 0
+      for (let e = 0; e < n && taken < most * thinOut; e++) {
+        if (e % 160 === 159) yield
+        const r = (small + (guests ? 5 : 0)) * 100000 + e, at = hash(r, w.seed, 1) * area; let lo = 0, hi = tris - 1; while (lo < hi) { const m = lo + hi >> 1; sums[m] < at ? lo = m + 1 : hi = m }
+        let u = hash(r, w.seed, 2), v = hash(r, w.seed, 3); if (u + v > 1) { u = 1 - u; v = 1 - v } const s = 1 - u - v, a = I[lo * 3], b = I[lo * 3 + 1], c = I[lo * 3 + 2], at3 = (A, o, n) => A[a * n + o] * s + A[b * n + o] * u + A[c * n + o] * v
+        let x = at3(P, 0, 3), y = at3(P, 1, 3), z = at3(P, 2, 3), nx = at3(M, 0, 3), ny = at3(M, 1, 3), nz = at3(M, 2, 3); const k = Math.hypot(nx, ny, nz); if (k < .6) continue; nx /= k; ny /= k; nz /= k
+        if (guests && Math.hypot(x - guests.x, y - guests.y, z - guests.z) > guests.reach) continue
+        if (hash(r, w.seed, 4) > (guests ? .6 : f.grow(x, y, z, nx, ny, nz))) continue
+        if (!guests && atlas.N(x * wide + off, y * wide, z * wide) + .30 * atlas.N(x * wide * 3.1, y * wide * 3.1 + off, z * wide * 3.1) < bare + (small === 2 ? .04 : 0)) continue
+        if (kind.upright && !f.radial && Math.abs(ny) < .55) continue
+        const d = f.f(x, y, z); x -= nx * d; y -= ny * d; z -= nz * d
+        const l = Math.hypot(x, y, z) || 1
+        let size = Math.min(kind.known ? 9 : limit, mix(kind.size[0], kind.size[1], Math.pow(hash(r, w.seed, 7), small ? 2.2 : 1)) * (small && !kind.known ? .66 : 1.1) * base); if (f.soft && !kind.known) size *= .62
+        const space = kind.room * size, X = Math.floor(x / G), Y = Math.floor(y / G), Z = Math.floor(z / G); let free = true
+        for (let q = 0; q < 27 && free; q++) { const list = grid.get(key((X + q % 3 - 1 + .5) * G, (Y + Math.floor(q / 3) % 3 - 1 + .5) * G, (Z + Math.floor(q / 9) - 1 + .5) * G)); if (list) for (let m = 0; m < list.length; m += 4) if ((list[m] - x) ** 2 + (list[m + 1] - y) ** 2 + (list[m + 2] - z) ** 2 < (list[m + 3] + space) ** 2 * .32) { free = false; break } }
+        if (!free) continue
+        const cell = key(x, y, z), list = grid.get(cell); list ? list.push(x, y, z, space) : grid.set(cell, [x, y, z, space])
+        dir.set(nx, ny, nz); if (f.radial) dir.lerp(q0v.set(x / l, y / l, z / l), kind.upright ? .9 : .4).normalize(); else if (kind.upright) dir.lerp(q0v.set(0, Math.sign(ny), 0), .85).normalize()
+        q1.setFromUnitVectors(up, dir); q1.multiply(q2.setFromAxisAngle(up, hash(r, w.seed, 8) * 6.283))
+        const near = atlas.N(x * .16 / scale, y * .16 / scale + w.seed % 31, z * .16 / scale), roll = hash(r, w.seed, 9), family = small === 2 ? own[2] : own[near + (roll - .5) * .12 > .04 ? 1 : 0], sink = .04 * size
+        plants[i].push(x - dir.x * sink, y - dir.y * sink, z - dir.z * sink, size, q1.x, q1.y, q1.z, q1.w, family + (guests ? 10 : 0), hash(r, w.seed, 11), hash(r, w.seed, 12) * .98, w.slot + Math.min(.97, at3(F, 1, 4) * .95), hash(r, w.seed, 13) < .5 ? 0 : 1)
+        if (name === "house" && !small && hash(r, w.seed, 14) < .62) for (let j = 1, tall = 1 + Math.floor(hash(r, w.seed, 15) ** 1.4 * (w.vast ? 10 : 4)), last = plants[i].length - 13; j <= tall; j++) { const o = plants[i].slice(last, last + 13), up_ = size * .50 * j * (1 - .018 * j); o[0] += dir.x * up_; o[1] += dir.y * up_; o[2] += dir.z * up_; o[3] = size * (1 - .045 * j); o[10] = o[10] * .3 + j; plants[i].push(...o) } // a tower: house on house
+        if (size > .45 && !guests) (w.feet ??= []).push(x, y, z, Math.max(.35, space * 1.2))
+        taken++; if (++done % 30 === 0) yield
+      }
+      yield
+    }
+    return plants
+  }
+  function* shadeFeet(w, solid) { // what stands on a surface darkens it
+    if (!w.feet) return; const {position: P, info: F} = solid, cells = new Map(), C = 1.6, key = (x, y, z) => (x + 500) * 1e6 + (y + 500) * 1e3 + z + 500
+    for (let v = 0; v < P.length; v += 3) { const k = key(Math.floor(P[v] / C), Math.floor(P[v + 1] / C), Math.floor(P[v + 2] / C)), l = cells.get(k); l ? l.push(v) : cells.set(k, [v]); if (v % 9000 === 8997) yield }
+    for (let e = 0; e < w.feet.length; e += 4) { const [x, y, z, r] = [w.feet[e], w.feet[e + 1], w.feet[e + 2], w.feet[e + 3]], n = Math.ceil(r / C); if (e % 100 === 96) yield
+      for (let c = -n; c <= n; c++) for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) { const l = cells.get(key(Math.floor(x / C) + a, Math.floor(y / C) + b, Math.floor(z / C) + c)); if (l) for (const v of l) { const d = Math.hypot(P[v] - x, P[v + 1] - y, P[v + 2] - z) / r; if (d < 1) { const o = v / 3 * 4 + 2, k = F[o] > .5 ? 1 : 0; F[o] = k + (1 - (1 - (F[o] - k) * 4) * (.45 + .55 * d * d)) * .25 } } } } }
+  const q0v = new THREE.Vector3()
+  function* raise(w) { const solid = yield* carve(w.form, fineness(w, false), {sun: sunFor(w)}); yield; w.plants = yield* sow(w, solid); yield* shadeFeet(w, solid); yield; wear(w, solid); w.solid = solid; w.state = 1 }
+  function* refine(w) { const solid = yield* carve(w.form, fineness(w, true), {sun: sunFor(w)}); if (!w.mesh) return; yield* shadeFeet(w, solid); yield; wear(w, solid); w.state = 2 }
+  function* invite(w, other, spot) { const solid = yield* carve(w.form, fineness(w, false), {sun: sunFor(w)}); const {position: P, normal: M} = solid, near = [], wide = Math.min(16, w.R * .85) // where threads can be sewn on: around the place of the touch, facing the other world
+    for (let n = 0; n < 6000 && near.length < crossing.THREADS; n++) { const v = Math.floor(hash(n, w.seed, 41) * P.length / 3) * 3, x = P[v] - spot.x, y = P[v + 1] - spot.y, z = P[v + 2] - spot.z, d = Math.hypot(x, y, z), l = Math.hypot(spot.x, spot.y, spot.z) || 1; if (d < wide * (1 + n / 1500) && (M[v] * spot.x + M[v + 1] * spot.y + M[v + 2] * spot.z) / l > .15 - n / 5000) near.push([P[v], P[v + 1], P[v + 2], M[v], M[v + 1], M[v + 2]]); if (n % 400 === 399) yield }
+    while (near.length && near.length < crossing.THREADS) near.push([...near[near.length % 7 % near.length]]); if (near.length) w.ends = near
+    yield; w.guests = yield* sow(w, solid, {from: other, ...spot, reach: Math.min(14, w.R * .9 + 3)}); w.solid = null }
+
+  // ---- which worlds are up. known = every world near the camera, refreshed as it travels.
+  let known = [], heldAt = new THREE.Vector3(1e9, 0, 0), job = null, jobFor = null, now = 0
+  const AWAY = w => w.vast ? 112 : 72, away = (w, p) => Math.hypot(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z) - w.R
+  const look = p => { heldAt.copy(p); known.length = 0; atlas.each(p.x, p.y, p.z, 172, w => { if (Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z) - w.R < AWAY(w) + 12) { colour(w); atlas.pose(w, now); known.push(w) } }) }
+  const drop = w => { if (job && jobFor === w) job = null; if (w.mesh) { object.remove(w.mesh); w.mesh.geometry.dispose(); w.coarse?.dispose(); w.fine?.dispose(); w.coarse = w.fine = null; w.mesh.geometry = nothing; spare.push(w.mesh) } w.tinted = undefined; slots[w.slot] = null; w.slot = undefined; w.kept = false; w.mesh = w.plants = w.solid = w.feet = w.guests = null; w.state = 0; w.shown = 0 }
+  const next = p => { let best = null, score = 1e9
+    for (const w of known) { const d = away(w, p), s = !w.state ? d * (w.vast ? .6 : 1) : w.state === 1 && d < (w.vast ? 44 : 26) ? d * .8 + 14 : 1e9; if (d < AWAY(w) && s < score && (w.slot !== undefined || slots.includes(null) || slots.some(o => away(o, p) > d + 12))) { score = s; best = w } }
+    if (!best) return false
+    if (best.slot === undefined) { let i = slots.indexOf(null); if (i < 0) { const far = slots.reduce((a, b) => away(a, p) > away(b, p) ? a : b); i = far.slot; drop(far) } best.slot = i; slots[i] = best; best.haze = best.vast ? .28 : .62; best.front = best.goal = best.sprout = 0; best.keep = 1; best.shy = 0; best.burst = -1; best.pole = null; best.kept = true; best.shown = 0; best.state = 0 }
+    jobFor = best; job = best.state ? refine(best) : raise(best); return score }
+
+  // ---- what everyone else reads
+  const extra = {x: 1e9, y: 0, z: 0, list: []}
+  const listAt = (x, y, z) => { if ((x - heldAt.x) ** 2 + (y - heldAt.y) ** 2 + (z - heldAt.z) ** 2 < 1300) return known
+    if ((x - extra.x) ** 2 + (y - extra.y) ** 2 + (z - extra.z) ** 2 > 400) { extra.x = x; extra.y = y; extra.z = z; extra.list.length = 0; atlas.each(x, y, z, 125, w => extra.list.push(atlas.pose(w, now))) } return extra.list }
+  water.clear = (x, y, z) => { let best = 60; const list = listAt(x, y, z); for (let i = 0; i < list.length; i++) { const w = list[i], dx = x - w.at[0], dy = y - w.at[1], dz = z - w.at[2], r = w.bound + best + 2; if (dx * dx + dy * dy + dz * dz > r * r) continue; const d = atlas.distance(w, x, y, z) - w.fur; if (d < best) best = d } return best }
+  water.places = (x, y, z, reach, out) => { const found = []; atlas.each(x, y, z, reach, w => { atlas.pose(w, now); const d = Math.hypot(w.at[0] - x, w.at[1] - y, w.at[2] - z); if (d <= reach) found.push([d, w]) }); found.sort((a, b) => a[0] - b[0]); found.forEach(([, w], i) => { const o = out[i] ??= {}; o.id = w.id; o.x = w.at[0]; o.y = w.at[1]; o.z = w.at[2]; o.radius = w.R; o.kind = w.kind; o.seed = w.seed; o.focus = w.focus }); return found.length } // out is never shortened: read the count
+
+  // ---- two worlds meet. The director says who, where and how much: water.meet = {k, a, b, x, y, z}
+  const pair = {a: null, b: null, k: 0}, P = [0, 0, 0]
+  const lean = (w, k) => { w.push[0] = w.push[1] = w.push[2] = 0; w.when = -1; atlas.pose(w, now); const m = water.meet, ux = m.x - w.at[0], uy = m.y - w.at[1], uz = m.z - w.at[2], l = Math.hypot(ux, uy, uz) || 1; let go = 0
+    for (let n = 0; n < 7; n++) { const d = atlas.distance(w, m.x - ux / l * go, m.y - uy / l * go, m.z - uz / l * go) + .05; go = Math.max(-6, Math.min(l, go + d * .9)) }
+    const A = w.aside ?? [0, 0, 0], r = 1 - k; w.push[0] = ux / l * go * k + A[0] * r; w.push[1] = uy / l * go * k + A[1] * r; w.push[2] = uz / l * go * k + A[2] * r; /* it sets off from wherever it had drifted */ w.when = -1; atlas.pose(w, now); return go }
+  const meeting = () => { const m = water.meet, u = shared.uMeet.value; if (!m) return
+    if (pair.k > 0 && (m.k <= 0 || m.a !== pair.a?.id || m.b !== pair.b?.id)) { for (const [w, n] of [[pair.a, 1], [pair.b, 2]]) if (w) { for (let i = 0; i < 3; i++) w.push[i] = w.aside?.[i] ?? 0; w.side = 0; w.guests = w.ends = null } pair.a = pair.b = null; crossing.object.visible = pair.sewn = false; pair.k = 0; u.w = 0; if (jobFor?.inviting) job = null }
+    if (m.k <= 0) return
+    if (!pair.a) { pair.a = known.find(w => w.id === m.a) ?? null; pair.b = known.find(w => w.id === m.b) ?? null; if (!pair.a || !pair.b) { pair.a = pair.b = null; return } pair.a.side = 1; pair.b.side = 2; pair.a.catches = pair.b.families[0]; pair.b.catches = pair.a.families[0]; pair.asked = 0
+      for (const [w, o] of [[pair.a, pair.b], [pair.b, pair.a]]) if (w.mesh) { const f = FAMILIES[o.families[0]]; w.mesh.material.uniforms.uBodyC.value.set(...f.body); w.mesh.material.uniforms.uTipC.value.set(...f.tip) } }
+    pair.k = m.k; lean(pair.a, m.k); lean(pair.b, m.k); u.set(m.x, m.y, m.z, ss(.55, 1, m.k) * Math.min(18, 2 + .8 * Math.min(pair.a.R, pair.b.R)))
+    if (pair.a.ends && pair.b.ends) { const {ends, own, THREADS} = crossing, sides = [[pair.a, "uA", "uAn", "uBodyA", "uLampA"], [pair.b, "uB", "uBn", "uBodyB", "uLampB"]]
+      if (!pair.sewn) { pair.sewn = true; q0v.set(pair.b.at[0] - pair.a.at[0], pair.b.at[1] - pair.a.at[1], pair.b.at[2] - pair.a.at[2]).normalize(); const e1 = new THREE.Vector3(q0v.y, -q0v.x, .01).normalize(), e2 = new THREE.Vector3().crossVectors(q0v, e1) // neighbours to neighbours, so the threads never tangle
+        for (const [w, , , body, lamp] of sides) { q0.set(...w.turn); for (const e of w.ends) { dir.set(e[0], e[1], e[2]).applyQuaternion(q0); dir.x += w.at[0] - m.x; dir.y += w.at[1] - m.y; dir.z += w.at[2] - m.z; e.angle = Math.atan2(dir.dot(e2), dir.dot(e1)) } w.ends.sort((a, b) => a.angle - b.angle); const f = FAMILIES[w.families[0]]; own[body].value.set(...f.body); own[lamp].value.set(...f.light) }
+        own.uFat.value = Math.max(.035, Math.min(.11, .007 * Math.min(pair.a.R, pair.b.R))) }
+      for (const [w, at, face] of sides) { q0.set(...w.turn); w.ends.forEach((e, i) => { ends[at][i].set(e[0], e[1], e[2]).applyQuaternion(q0); ends[at][i].x += w.at[0]; ends[at][i].y += w.at[1]; ends[at][i].z += w.at[2]; ends[face][i].set(e[3], e[4], e[5]).applyQuaternion(q0) }) }
+      own.uK.value = ss(.04, .5, m.k); crossing.object.visible = true }
+    if (!job && pair.asked < 2) { const w = pair.asked ? pair.b : pair.a, o = pair.asked ? pair.a : pair.b; pair.asked++; if (w.state) { const T = w.turn, k = 1 - m.k, go = lean(w, m.k); q0.set(...T).invert(); const ux = m.x - w.at[0] + w.push[0], uy = m.y - w.at[1] + w.push[1], uz = m.z - w.at[2] + w.push[2], l = Math.hypot(ux, uy, uz) || 1; q0v.set(m.x - w.at[0] - ux / l * go * k, m.y - w.at[1] - uy / l * go * k, m.z - w.at[2] - uz / l * go * k).applyQuaternion(q0); jobFor = w; job = invite(w, o, {x: q0v.x, y: q0v.y, z: q0v.z}) } }
+  }
+
+  // ---- fill one kind's lists with the plants worth drawing from here, close ones in full detail
+  const eye = new THREE.Vector3(), here = new THREE.Vector3(), ahead = new THREE.Vector3()
+  const gather = bed => {
+    const {kind, looks} = bed, p = camera.position; camera.getWorldDirection(eye)
+    const v = Math.tan(camera.fov * Math.PI / 360), half = Math.atan(v * Math.hypot(1, camera.aspect)) + .22, edge = Math.cos(half), wide = Math.sin(half), near = kind.near * detail, far = kind.far * detail, i = NAMES.indexOf(bed.name)
+    for (const l of looks) l.n = 0
+    for (const w of slots) { if (!w?.plants || w.front <= 0 && w.sprout <= .01 && !w.guests) continue
+      here.set(p.x - w.at[0], p.y - w.at[1], p.z - w.at[2]); const D = here.length(), B = w.bound + 4; if (D - B > kind.reach) continue
+      const along = -here.dot(eye); if (D > B && along < D * edge - B * 1.3 && along * edge + Math.sqrt(Math.max(0, D * D - along * along)) * -wide < -B) continue
+      q0.set(...w.turn).invert(); here.applyQuaternion(q0); ahead.copy(eye).applyQuaternion(q0); const hx = here.x, hy = here.y, hz = here.z, ax = ahead.x, ay = ahead.y, az = ahead.z, loose = w.form.fold ? w.R * .8 * (1 - w.open) + 2 : 0
+      for (let part = 0; part < 2; part++) { const a = part ? w.guests?.[i] : w.plants[i]; if (!a) continue
+        for (let e = 0; e < a.length; e += 13) { const dx = a[e] - hx, dy = a[e + 1] - hy, dz = a[e + 2] - hz, d = Math.sqrt(dx * dx + dy * dy + dz * dz), r = a[e + 3] * 2.5 + loose; if (d > kind.reach + loose || d > r + 2 && dx * ax + dy * ay + dz * az < d * edge - r) continue
+          const big = .6 + .4 * a[e + 3] / kind.size[1], l = looks[a[e + 12] * 3 + (d < near * big ? 0 : d < far * big ? 1 : 2)]; if (l.n === l.room) grow(l, l.room * 2)
+          const b = l.buffer.array, o = l.n++ * 12; for (let c = 0; c < 12; c++) b[o + c] = a[e + c] } } }
+    for (const l of looks) { l.g.instanceCount = l.n; l.mesh.visible = l.n > 0; l.buffer.clearUpdateRanges(); l.buffer.addUpdateRange(0, l.n * 12); l.buffer.needsUpdate = true }
+  }
+
+  // ---- the song grows the worlds. Verse: first shoots, near the lead. Release: a front runs over the whole face. Beats push it on. Gather and hush draw it back.
+  const song = {level: .5, slow: .5, was: 0, held: 0, promised: 0, last: -99}, put = (row, slot, x, y, z, w) => { const o = (row * SLOTS + slot) * 4; sheet[o] = x; sheet[o + 1] = y; sheet[o + 2] = z; sheet[o + 3] = w }
+  const listen = (frame, dt) => { const m = frame.music, H = frame.lead.position, C = camera.position, stage = water.stage, silent = !m.level && !m.low
+    if (dt > 1) { song.level = song.slow = m.level } song.level += (m.level - song.level) * Math.min(1, dt * 1.5); song.slow += (m.level - song.slow) * Math.min(1, dt * .12)
+    const opens = (m.release > .05 && song.was <= .05 || song.level - song.slow > .16) && frame.t - song.last > 7; song.was = m.release; song.promised = Math.max(song.promised - dt * .3, m.gather); if (opens) { song.last = frame.t; song.held = Math.max(song.held, mix(.25, 1, ss(.35, .8, song.promised))) } song.held = Math.max(0, song.held - dt * .035) // a release opens as much as its build promised
+    const loud = Math.max((water.burst ?? 0) * .9, ss(.56, .80, song.level) * .32, song.held), hold = Math.max(m.gather, m.hush * (m.release > .05 ? 0 : 1)), awake = mix(.42, 1, ss(.04, .4, frame.life))
+    const hx = H.x - C.x, hy = H.y - C.y, hz = H.z - C.z, hl = Math.hypot(hx, hy, hz) || 1
+    let bloom = null, best = 1e9
+    for (const w of slots) { if (!w?.mesh) continue; const d = away(w, H), close = w.vast ? 58 : 34
+      if (opens && d < 80) w.burst = frame.t + Math.max(0, d) / 26
+      const rank = d * (w.vast ? .5 : 1.4) + w.front * 30; if (rank < best) { best = rank; bloom = w }
+      const born = d < close, bursting = w.burst >= 0 && frame.t >= w.burst && frame.t < w.burst + 6
+      if ((born || bursting) && (!w.pole || w.front <= .02)) { q0.set(...w.turn).invert(); dir.set(mix(H.x, C.x, .4) - w.at[0], mix(H.y, C.y, .4) - w.at[1], mix(H.z, C.z, .4) - w.at[2]).applyQuaternion(q0).normalize(); w.pole = [dir.x, dir.y, dir.z] } // it begins on the side we see
+      const cap = awake * mix(.25, 1.60, Math.min(1, loud * 1.25)); if (w.pole && (born || bursting || w.front > 0)) {
+        if (w.goal < cap) w.goal = Math.min(cap, w.goal + dt * (bursting ? .24 : born ? .035 + .05 * loud : .02) * (1 - hold) + (m.beat && born ? .03 + .03 * loud : 0)); else w.goal -= dt * .07 * (w.goal - cap > .02 ? 1 : 0)
+        w.goal = Math.max(Math.min(w.goal, .11), w.goal - dt * .75 * ss(.3, .8, hold)) }
+      w.front += Math.min((w.goal - w.front) * Math.min(1, dt * 3.2), dt * .36); w.sprout = clamp01(w.sprout + dt * (born || bursting ? .16 : d < close + 25 ? .03 : 0) * (1 - hold) - dt * .12 * hold * (w.sprout > .4 ? 1 : 0))
+      if (dt > 1) { w.goal = w.front = born ? Math.min(cap, .22) : 0; w.sprout = born ? .6 : 0 } // the first picture: a world that has only begun
+      // thin out around what the camera is looking at
+      const keep = !stage || w.vast || w.id === stage.id || silent ? 1 : mix(.38, 1, clamp01(stage.crowd * 1.4)) * ss(.15, .3, stage.crowd); w.keep += Math.max(-dt * .5, Math.min(dt * .25, (keep - w.keep) * Math.min(1, dt * 1.5))) // in the rest after a release only the world on stage stays dressed
+      // never the lead's own colour close behind it
+      const bx = w.at[0] - C.x, by = w.at[1] - C.y, bz = w.at[2] - C.z, D = Math.hypot(bx, by, bz) || 1, behind = Math.acos(Math.max(-1, Math.min(1, (bx * hx + by * hy + bz * hz) / D / hl))) < Math.asin(Math.min(1, w.R * 1.2 / D)) + .12 && D < 100, shy = d < (w.vast ? 30 : 14) || behind ? 1 : 0; w.shy += (shy - w.shy) * Math.min(1, dt * (shy ? .9 : .25))
+      // small worlds drift out of the line from the lens to its subject
+      if (!w.vast && !w.side && stage) { const to = stage.focus === "lead" ? H : stage, sx = to.x - C.x, sy = to.y - C.y, sz = to.z - C.z, L = Math.hypot(sx, sy, sz) || 1, k = w.id === stage.id ? 0 : Math.max(0, Math.min(1, ((bx * sx + by * sy + bz * sz) / L / L))); let ox = bx - sx * k, oy = by - sy * k, oz = bz - sz * k; const o = Math.hypot(ox, oy, oz) || 1, need = k > .04 && k < .96 ? Math.max(0, w.R * 1.25 + 1.5 - o) : 0; w.aside ??= [0, 0, 0]
+        for (let i = 0; i < 3; i++) { const n = [ox, oy, oz][i] / o; w.aside[i] += (need ? n * Math.min(2.2, need) : -w.aside[i] * .05) * dt; w.push[i] = w.aside[i] = Math.max(-7, Math.min(7, w.aside[i])) } } }
+    const g = water.growing ??= {id: -1, x: 0, y: 0, z: 0, radius: 0, k: 0, front: 0}; if (bloom) { g.id = bloom.id; g.x = bloom.at[0]; g.y = bloom.at[1]; g.z = bloom.at[2]; g.radius = bloom.R; g.front = bloom.front; g.k = bloom.burst >= 0 && frame.t >= bloom.burst ? Math.max(0, 1 - (frame.t - bloom.burst) / 6) : 0 } } // the world whose growth is best worth watching: front 0 = still bare, k = 1 at the moment it opens
+  const clamp01 = x => Math.min(1, Math.max(0, x)), SHY = [4, 2, 2, 6, 4, 2, 6, 4]
+  const tint = w => { if (!w.mesh || w.tinted !== undefined && Math.abs(w.tinted - w.shy) < .004) return; w.tinted = w.shy; const u = w.mesh.material.uniforms; for (const [n, i] of [["A", 0], ["B", 1]]) { const f = FAMILIES[w.families[i]], g = FAMILIES[SHY[w.families[i]]]; for (const [k, key] of [["uBody", "body"], ["uTip", "tip"], ["uLamp", "light"]]) if (u[k + n]) u[k + n].value.set(mix(f[key][0], g[key][0], w.shy), mix(f[key][1], g[key][1], w.shy), mix(f[key][2], g[key][2], w.shy)) } }
+
+  const settle = (frame, dt) => { // place every world for this moment
+    const wave = water.uniforms.uWave.value, fade = water.uniforms.uWaveFade.value
+    if (frame.music) listen(frame, dt)
+    for (const w of known) atlas.pose(w, frame.t)
+    meeting()
+    for (const w of slots) if (w) { atlas.pose(w, frame.t)
+      const reached = wave.w < 0 ? 0 : fade * ss(0, 12, wave.w - Math.hypot(w.at[0] - wave.x, w.at[1] - wave.y, w.at[2] - wave.z)), want = Math.max(ss(.08, .62, frame.life), reached); w.open += (want - w.open) * Math.min(1, dt * .8)
+      if (w.mesh) w.shown = Math.min(1, w.shown + dt * .5)
+      put(0, w.slot, w.at[0], w.at[1], w.at[2], w.shown); put(1, w.slot, ...w.turn); put(2, w.slot, w.R, w.form.fold ? (1 - w.open * mix(.35, 1, Math.min(1, w.front))) * .95 : 0, w.side ?? 0, w.catches ?? 0); put(3, w.slot, ...(w.pole ?? [0, 1, 0]), w.front); put(4, w.slot, w.sprout, w.keep, w.shy, w.haze); tint(w); if (w.mesh) w.mesh.visible = w.shown > 0 }
+    slotSheet.needsUpdate = true }
+
+  const vast = [], soar = dt => { vast.length = 0; for (const w of slots) if (w?.vast && w.shown > .5) vast.push(w); vast.sort((a, b) => away(a, camera.position) - away(b, camera.position)); flights.step(vast, dt, w => FAMILIES[w.families[2]].tip) }
+  const cull = () => { // nothing behind the lens, and the fine form only close by. What is near the lens stays, for the shadow it throws into the picture
+    const p = camera.position; camera.getWorldDirection(eye); const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .05
+    for (const w of slots) { if (!w?.mesh) continue; here.set(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z); const D = here.length(), B = w.bound + 1.5
+      w.mesh.visible = w.shown > 0 && (D < B + 6 || Math.acos(Math.max(-1, Math.min(1, here.dot(eye) / D))) < half + Math.asin(Math.min(1, B / D)))
+      if (w.fine) { const d = D - w.R, near = w.vast ? 36 : 16; if (d < near) w.mesh.geometry = w.fine; else if (d > near + 4 || w.mesh.geometry !== w.fine) w.mesh.geometry = w.coarse } } }
+  let turn = 0, first = true
+  const fill = (within = 50) => { const p = camera.position; if (p.distanceTo(heldAt) > 6) look(p); if (job) { while (!job.next().done); job = null } while (next(p) < within) while (!job.next().done); job = null; for (const w of slots) if (w && !w.mesh) drop(w) }
+  object.userData.garden = (front = 1.3) => { // inspection only: finish everything that is wanted from where the camera now stands
+    camera.updateMatrixWorld(); fill(); for (const w of slots) if (w) { q0.set(...w.turn).invert(); dir.set(camera.position.x - w.at[0], camera.position.y - w.at[1], camera.position.z - w.at[2]).applyQuaternion(q0).normalize(); w.pole = [dir.x, dir.y, dir.z]; w.front = w.goal = front; w.sprout = Math.min(1, front * 4) } const life = water.uniforms.uLife.value; for (const w of slots) if (w) { w.shown = 1; w.open = ss(.08, .62, life) } settle({t: now, life}, 0); for (let n = 0; n < 3; n++) if (job) { while (!job.next().done); job = null; settle({t: now, life}, 0) } soar(9); beds.forEach(gather) }
+  object.userData.worlds = () => slots.filter(w => w?.mesh)
+  return {
+    object, beds, atlas,
+    step(frame) {
+      now = frame.t; glow.step(frame); shared.uRoll.value += (frame.music.low * (.3 + .7 * frame.life) - shared.uRoll.value) * frame.dt * 1.6
+      const p = camera.position
+      if (first || p.distanceTo(heldAt) > 6) { look(p); for (const w of slots) if (w && away(w, p) > AWAY(w) + 10 && !w.side) drop(w) }
+      if (first) { for (const w of known) w.open = ss(.08, .62, frame.life); fill(26) }
+      settle(frame, first ? 9 : frame.dt); soar(first ? 9 : frame.dt)
+      if (first) { camera.updateMatrixWorld(); beds.forEach(gather); first = false; return }
+      for (let n = water.dive?.covered ? 9 : 1; n--;) if (job) { if (job.next().done) job = null } else next(p) // nobody sees the scene while the dive covers it: a good time to build the new place
+      gather(beds[turn++ % beds.length])
+    },
+    draw() { cull() },
+    dispose() { for (const w of slots) if (w) drop(w); for (const m of spare) m.material.dispose(); slotSheet.dispose(); for (const b of beds) { b.material.dispose(); for (const l of b.looks) l.g.dispose() } glow.dispose(); crossing.dispose(); flights.dispose(); skin.dispose() },
+  }
+}

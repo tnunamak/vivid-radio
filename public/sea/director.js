@@ -1,0 +1,807 @@
+// The dial, the music, the heartbeat, the path through endless water, and the camera. Everyone else follows these numbers.
+//
+// What the music gives (measured on practice songs): the live bands separate a verse from a chorus in gentle songs and
+// hardly move in loud ones. The planned level does the reverse. So energy is judged from both, each against the song so far.
+// gather is a 2 s ramp whose height says how big the coming moment is. release starts exactly on the downbeat.
+// hitSwell stays on through a whole chorus, so it is no use as a trigger.
+
+const TAU = Math.PI * 2
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
+const mix = (a, b, k) => a + (b - a) * k
+const smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
+const nearAngle = (a, from) => a + Math.round((from - a) / TAU) * TAU
+
+// A value that glides from wherever it is, at whatever speed it has, to a new place that may itself be drifting.
+// Position, speed and acceleration are all continuous, so a change of mind never shows as a jolt.
+function glide(x) {
+  let c = [x, 0, 0, 0, 0, 0], T = 1, s = 1
+  const at = {x, v: 0, a: 0}
+  return Object.assign(at, {
+    set(x, drift) { at.x = x; at.v = at.drift = drift; at.a = 0; s = 1 },
+    to(goal, drift, seconds) {
+      const {x: p, v, a} = at, q = goal
+      T = seconds; s = 0
+      const V = v * T, W = drift * T, A = a * T * T, d = q - p
+      c = [p, V, A / 2, 10 * d - 6 * V - 4 * W - 1.5 * A, -15 * d + 8 * V + 7 * W + 1.5 * A, 6 * d - 3 * V - 3 * W - .5 * A]
+      at.drift = drift
+    },
+    drift: 0,
+    step(dt) {
+      if (s >= 1) { at.x += at.drift * dt; at.v = at.drift; at.a = 0; return }
+      const past = s + dt / T - 1; s = Math.min(1, s + dt / T)
+      at.x = c[0] + s * (c[1] + s * (c[2] + s * (c[3] + s * (c[4] + s * c[5])))) + Math.max(0, past) * T * at.drift
+      at.v = (c[1] + s * (2 * c[2] + s * (3 * c[3] + s * (4 * c[4] + s * 5 * c[5])))) / T
+      at.a = (2 * c[2] + s * (6 * c[3] + s * (12 * c[4] + s * 20 * c[5]))) / (T * T)
+    },
+  })
+}
+
+// Critically damped spring. pull = how quickly it follows.
+function spring(x) {
+  return {x, v: 0, step(goal, pull, dt, goalSpeed = 0) { this.v += ((goal - this.x) * pull * pull + (goalSpeed - this.v) * 2 * pull) * dt; this.x += this.v * dt }}
+}
+
+// Where to put the bell (-1..1) so that arms reaching this far, and the bell's own half width, stay in the picture.
+// spare = how far past the middle the bell may be pushed for their sake.
+const least = (a, b) => .5 * (a + b - Math.sqrt((a - b) ** 2 + .012)), most = (a, b) => -least(-a, -b)
+function fit(at, reach, half, spare) {
+  const right = most(.93 - most(reach, half), -spare), left = least(-.93 + most(-reach, half), spare)
+  return least(most(at, left), right)
+}
+
+// What the dial does. Quiet and loud each have their own curve, so the song breathes at every setting.
+const quiet = d => .04 + .54 * d ** 2.15, loud = d => .36 + .64 * (1 - (1 - d) ** 3.3)
+
+function listener() {
+  let hi = .42, lo = .2, top = .74, live = .1, level = .3, slow = -1, energy = 0, inhale = 0, was = 0, promised = 0, since = 99, settled = 0
+  return {
+    energy: 0, inhale: 0, opening: 0, tension: 0, coming: 0,
+    step(m, dt, catching) {
+      const heard = .4 * m.low + .3 * m.air + .3 * m.pres
+      live += (heard - live) * dt * 1.6; level += (m.level - level) * dt * 1.6
+      hi += (live - hi) * dt * (live > hi ? .4 : .006); lo += (live - lo) * dt * (live < lo ? .3 : .006)
+      top += (level - top) * dt * (level > top ? .5 : .004)
+      const against = clamp((live - lo) / Math.max(.2, hi - lo)), plain = clamp((live - .16) / .4)
+      const planned = clamp((level - top + .3) / .28)
+      // the bands decide in gentle songs, the plan in loud ones; the ebb after a section counts against both
+      const want = clamp(.34 * plain + .26 * against + .4 * planned * planned - .3 * Math.max(m.after, m.intimacy * .6))
+      if (slow < 0) { slow = want; energy = want * .5 }
+      inhale += (m.gather - inhale) * dt * 5; promised = Math.max(promised - dt * .3, m.gather); since += dt
+      // Life trails the wave of waking, then catches up. It lets go more slowly than it rises.
+      energy += (want - energy) * dt * (want > energy ? (catching ? .42 : .75) : .38)
+      slow += (want - slow) * dt * .16; settled += (energy - settled) * dt * (energy > settled ? .07 : .2)
+      this.opening = 0
+      if (m.release > .05 && was <= .05) this.opening = clamp(.25 + promised * .9, .5, 1) * mix(.5, 1, planned)
+      else if (want - slow > .27 && live > lo + .1 && m.gather < .05 && m.build < .3) this.opening = .7 // a section that opens without being planned
+      if (since < 8) this.opening = 0
+      if (this.opening) { since = 0; slow = want }
+      was = m.release
+      this.energy = energy * (1 - .26 * settled * settled * smooth(5, 14, since)) // a long loud stretch settles, which leaves room for the next opening
+      this.inhale = inhale; this.coming = Math.max(this.coming - dt * .06, m.gather); this.tension += (Math.max(m.build * .8, m.gather) - this.tension) * dt * .9
+    },
+  }
+}
+
+// Angles: 0 looks along -z. A direction (x,y,z) has yaw atan2(-x,-z). The camera stands at yaw A round the lead when it
+// is at lead + (sin A, ., cos A), so A = yaw of the way means straight behind.
+const yawOf = (x, z) => Math.atan2(-x, -z)
+
+// THE HEARTBEAT. Everyone may paste this. late = seconds behind the beat, usually distance from the lead / 25.
+const heartGLSL = `uniform vec4 uHeart,uHeartPower;
+float heart(float late){vec4 a=max(uHeart-late,0.),e=a*9.*exp(1.-a*9.)*.55+smoothstep(0.,.12,a)*exp(-a*3.4)*.75; e*=uHeartPower*step(late,uHeart); return min(1.,max(max(e.x,e.y),max(e.z,e.w)));}
+`
+const heartAt = a => a * 9 * Math.exp(1 - a * 9) * .55 + smooth(0, .12, a) * Math.exp(-a * 3.4) * .75
+
+// The camera's ideas. of = what the angle is measured from: the lead's way, or the world it is visiting ("world": 0 puts that
+// world exactly behind the lead). turn = angle from there, to either side. rise = angle above. away = metres, may depend on the
+// world's radius. x, y = where the lead sits in the picture (-1..1). lean = how upright it swims. drift = slow turn while the
+// shot lasts. fits = how well it suits the moment: l life, b tension, m what the lead is doing.
+const START = 34
+const SHOW = ["ride", "over", "under", "spark"]
+const IDEAS = {
+  // one far enormous thing, one small animal, and the space between
+  vast: {of: "world", turn: [.2, .5], rise: -.08, away: () => 8.5, x: .3, y: -.12, drift: .012, lean: .7, fits: (l, b, m) => m === "far" ? 1.5 - b : m === "near" ? .2 : -2},
+  // the world stands behind the bell, which covers it: no telling how large it is
+  eclipse: {of: "world", turn: [.08, .2], rise: -.02, away: () => 4.7, x: .1, y: 0, drift: .006, lean: .5, fits: (l, b, m) => m === "near" ? b : -2},
+  // round it: the lead is a mote against it. Seen from above the world rises over the lead, so the lead sits low, and from below the reverse
+  reveal: {of: "world", turn: [.6, 1], rise: -.26, away: r => clamp(4.6 + r * .2, 5, 9.5), x: .34, y: .08, drift: .02, lean: .7, fits: (l, b, m) => m === "round" ? 1 + l * .5 : m === "wonder" ? 1 : -2},
+  over: {of: "world", turn: [.3, .7], rise: .46, away: r => clamp(4.8 + r * .18, 5.2, 9), x: .26, y: -.3, drift: .02, lean: .4, fits: (l, b, m) => m === "round" ? .8 + l * .5 : m === "near" ? 1.1 - b : -2},
+  under: {of: "world", turn: [.3, .8], rise: -.46, away: r => clamp(5.5 + r * .35, 6, 12), x: .22, y: .28, drift: .014, lean: .9, fits: (l, b, m) => m === "round" ? .8 + l * .3 : m === "near" ? 1 - b : -2},
+  // just behind it, low in the picture, while a world opens in front
+  ride: {of: "world", turn: [.02, .22], rise: .2, away: r => clamp(4.6 + r * .06, 4.8, 6.4), x: .14, y: -.32, drift: .01, lean: .2, fits: (l, b, m) => m === "round" ? 1.1 + l * .5 : m === "near" ? 1.5 - b : -2},
+  // along a surface that fills one side and runs out of the picture
+  skim: {of: "world", turn: [1.2, 1.55], rise: .06, away: () => 5.2, x: .3, y: .05, drift: .016, lean: .3, fits: (l, b, m) => m === "round" ? 1.25 : -2},
+  // a spark against something colossal
+  spark: {of: "world", turn: [.12, .32], rise: -.06, away: r => clamp(11 + r * .35, 14, 24), x: .34, y: -.2, drift: .026, lean: .7, fits: (l, b, m, r) => r < 13 ? -2 : m === "far" ? 1.5 - b : m === "round" ? 1.2 - l * 1.4 : -2},
+  // two worlds touch: both of them, the place between, and the lead small and low before it
+  meeting: {of: "world", turn: [.04, .3], rise: .14, away: r => clamp(4 + r * .55, 7, 15), x: .3, y: -.5, drift: .012, lean: .5, fits: (l, b, m) => m === "meet" ? 4 : -3},
+  // a wonder, seen whole at last, from a little below and far enough away to understand it
+  wonder: {of: "world", turn: [.25, .55], rise: -.12, away: r => clamp(9 + r * .3, 10, 18), x: .36, y: .1, drift: .032, lean: .7, fits: (l, b, m) => m === "wonder" ? 2.5 : -3},
+  // before an opening: we look away from what we are coming to, so that the turn on the downbeat shows it
+  turned: {of: "world", turn: [1.75, 2.3], rise: .04, away: () => 6, x: .2, y: 0, drift: .012, lean: .4, fits: (l, b, m) => m === "near" ? b * 2.4 : -2},
+  // travelling
+  light: {of: "way", turn: [1.75, 2.45], rise: -1.05, away: () => 4.4, x: .1, y: -.05, drift: .010, lean: 1, fits: (l, b, m) => .95 - l * .4 - b},
+  beside: {of: "way", turn: [1.15, 1.6], rise: .03, away: () => 3.9, x: .08, y: 0, drift: .014, lean: .6, fits: (l, b) => 1.05 - l * .8 - b},
+  greeting: {of: "way", turn: [2.05, 2.5], rise: .1, away: () => 5.6, x: .14, y: .04, drift: -.014, lean: .7, fits: (l, b) => .85 - .3 * l - b},
+  ahead: {of: "way", turn: [2.45, 2.8], rise: .08, away: () => 10, x: .2, y: .02, drift: -.012, lean: .8, fits: (l, b, m) => (m === "round" ? .2 : .1) + l * .6 - b},
+  behind: {of: "way", turn: [.1, .45], rise: .12, away: () => 7.6, x: .28, y: .04, drift: .012, lean: .4, fits: (l, b, m) => (m === "near" ? .7 : .2) + l * .4},
+}
+IDEAS.act = {of: "act", turn: [0, 0], rise: 0, away: () => 6, x: 0, y: 0, drift: 0, lean: .4, fits: () => -99} // the first act sets its own angles, measured from nothing
+const OPEN = ["reveal", "over", "ride", "skim"], HIDE = ["turned"] // what an opening shows, and what a build hides behind
+
+// THE MEDIUM: what we are swimming in, from the character of the song. The plan has no word for a happy song. What it has is
+// how full, airy, tuneful, intimate and hushed it is, so: hushed and intimate = night, full and airy = white, tuneful and warm = gold,
+// heavy and less tuneful = violet. That is the mood's half; the other half is the song's own number, so that no two songs run through
+// the same colours in the same order. No song opens on blue but one in four at most. It is weighed again when a section opens, or after a long while, and it takes half a minute to turn.
+// THE CAST. Who stands in the picture beside the lead: sun = a burning body, growth = near framing growths, host = near and middle
+// creatures. Each song leans its own way, and each row is what its shots ask for in turn. With a wonder there, only the first name counts.
+const LEANS = [
+  [["host", "growth"], ["growth"], ["host"], ["growth", "host"]],              // hardly ever a burning body
+  [["sun", "host"], ["host"], ["sun"], ["host", "sun"]],                       // hardly any growths
+  [["host", "sun"], ["host"], ["host", "growth"]],                             // mostly creatures
+  [["sun"], ["growth", "sun"], ["growth"], ["sun", "growth"]],                 // light and leaves, few creatures
+  [["sun"], [], ["growth"], ["sun", "host"]],                                  // a bare one: open country
+]
+function casting(song) {
+  const cast = {sun: 0, growth: 0, host: 0, wonder: 0}, NAMES = ["sun", "growth", "host"]; let shot = 0, fresh = true, great = -99
+  return {cast, next: ahead => { const row = LEANS[(song() >> 4) % LEANS.length]; return row[(shot + ahead + (song() >> 2) % 3) % row.length] },
+    again() { shot = 0; great = -99 }, turn() { shot++ },
+    // seen = how large the wonder we visit stands in the picture; near = one is being visited; release = t of the song's greatest moment
+    step(dt, t, {early, seen, near, release, alone, rest}) {
+      if (release !== null && release !== great && t > release - .9 && t < release + .5) great = release
+      const all = t > great - .9 && t < great + 1.5, want = alone ? [] : all ? NAMES : (release !== null && t > release - 8 && t < release ? ["sun", "host"] : this.next(0)).slice(0, near ? 1 : 2).filter((_, i) => !rest || i === 0 && !near).filter(k => !early || k !== "growth" && !(near && k === "host"))
+      const rate = dt * (all || near && cast.wonder < .5 ? .9 : .5); cast.wonder += Math.max(-dt, Math.min(dt * .6, (near ? smooth(.04, .2, seen) : 0) - cast.wonder))
+      for (const k of NAMES) if (!want.includes(k)) cast[k] = fresh ? 0 : Math.max(0, cast[k] - rate)
+      for (const k of NAMES) if (want.includes(k)) { // it comes when the one it replaces has gone: never more than two above .3, but once
+        const others = NAMES.filter(o => o !== k && cast[o] > .28).length + (cast.wonder > .28 ? 1 : 0); let to = fresh ? 1 : Math.min(1, cast[k] + rate)
+        if (!all && others >= 2) to = cast[k] > .3 ? Math.max(0, cast[k] - rate) : Math.min(to, .28)
+        cast[k] = to }
+      fresh = false
+    }}
+}
+const MEDIA = ["night", "white", "gold", "violet"]
+function weather(roll, song) { // song() = {n, blue, darks}: its number, whether it may be blue, whether night has other colours than blue
+  const lean = (i, k) => { let h = Math.imul(song().n * 4 + i ^ k * 7919, 2654435761); h = Math.imul(h ^ h >>> 15, 2246822507); return ((h ^ h >>> 13) >>> 0) / 4294967296 }
+  const h = {level: .5, intimacy: .4, harmonic: .55, airy: .5, hush: .2, low: .4}, w = MEDIA.map(() => spring(0)), goal = [.5, 0, 0, 0]; let since = 0, main = 0, begun = false, heard = 0, total = 0, shone = 0, lent = false, back = 0, count = 0, loan = 0
+  const taste = MEDIA.map(() => roll() * .03) // the song decides. Chance only breaks a near tie
+  goal[2] = .5; w.forEach((x, i) => { x.x = goal[i] })
+  return {night: 0, white: 0, gold: 0, violet: 0,
+    again() { total = heard = shone = count = back = 0; lent = false },
+    step(m, energy, opening, dt) {
+      if (w[1].x + w[2].x > .55 && total > 3) shone += dt
+      if (begun && !lent && total > 4.5 + 3 * lean(0, 77)) { // early in the song it turns once into its opposite: a dark one is bright, a bright one is rich
+        lent = true; loan = main === 0 || main === 3 ? (lean(1, 77) < .5 ? 1 : 2) : main === 1 ? (lean(1, 77) < .5 ? 3 : 2) : lean(1, 77) < .6 ? 1 : 3
+        goal.fill(0); goal[loan] = .86; goal[main] = .14; since = 0; back = total + 9 + 4 * lean(2, 77) }
+      if (total === 0) { for (const k in h) h[k] = mix(h[k], m[k] ?? h[k], .8); heard = 3; since = 99 }
+      if (lent && back && total > back) { back = 0; since = 51 }
+      for (const k in h) h[k] += (m[k] - h[k]) * dt * (heard < 5 ? .7 : .14) // the first seconds of a new section say what it is
+      since += dt; heard += dt; total += dt; if (opening && (since > 12 || total < 9)) heard = 0
+      const first = !begun && since > 50; if (!back && (lent || !count) && (heard > 3 && heard - dt <= 3 || since > 50)) {
+        const full = clamp((h.level - .5) / .32), warm = clamp((h.harmonic - .42) / .2)
+        const score = [1.2 * h.intimacy + 1.1 * h.hush + .7 * (1 - full), .75 * full + .8 * h.airy + .35 * energy - .8 * h.intimacy, .95 * warm + .35 * h.intimacy + .25 * h.airy, .8 * (1 - warm) + .5 * h.low + .45 * (1 - h.airy) * full]
+          .map((x, i) => x + taste[i] + .8 * lean(i, count) - (i === main && begun && count ? (since < 30 ? .1 : .3) : 0) - (count && i === loan && total < 40 ? .8 : 0) - (i === 0 && !song().blue && !song().darks && total < 30 ? 9 : 0))
+        const order = [0, 1, 2, 3].sort((a, b) => score[b] - score[a]), share = clamp(.76 + (score[order[0]] - score[order[1]]) * .4, .76, .94)
+        goal.fill(0); goal[order[0]] = share; goal[order[1]] = 1 - share; main = order[0]; since = 0; count++; begun = true; if (first) w.forEach((x, i) => { x.x = goal[i] })
+      }
+      let sum = 0; w.forEach((x, i) => { x.step(goal[i], total < 26 ? .42 : .17, dt); sum += Math.max(0, x.x) })
+      MEDIA.forEach((name, i) => { this[name] = Math.max(0, w[i].x) / sum })
+    },
+  }
+}
+
+// Which family a wonder belongs to. Every song has its own running order of them, so that no two songs open on, or build to, the same.
+const familyOf = w => typeof w.id === "number" ? ["", "", w.id % 2 ? "stairs" : "rooms", "dream", "portal", "morph"][Math.floor(w.id / 1e11)] ?? "other" : /^figure/.test(w.id) || w.radius > 40 ? "giant" : w.radius > 24 ? "stairs" : "rooms"
+// THE FIRST ACT. Every song begins with one of five moves, each with one great turn on the music, after which the picture is another one:
+//   near     we begin against its skin, it overflows the picture; then the lens falls far back and it is vast
+//   far      a mote before an enormous place; then the lead goes in and the lens falls after it
+//   inside   we begin in its hollow; then the lead shoots out towards us and what we were in stands behind it
+//   through  we wait beyond its open middle, the lead tiny on the other side; then it comes through to us
+//   none     the lead and the open world; then the lens swings and it had been standing there
+// Each with the wonder it is played on. The stair opens one song in ten.
+const ACTS = [["giant", "near"], ["rooms", "inside"], ["dream", "far"], ["stairs", "through"], ["giant", "none"], ["rooms", "near"], ["dream", "none"], ["giant", "far"], ["rooms", "far"], ["dream", "near"]], CAST = 20261224 // the date it was set, never fitted to any song
+const SLOTS = ["rooms", "dream", "stairs", "giant", "dream", "rooms", "stairs"], SALT = 1224, FACE = 1 // the date it was set, never fitted to any song
+
+export function create({THREE, water, camera, random, reduced, seed = 1}) {
+  const u = water.uniforms, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
+  // All chance is drawn here, once.
+  const dice = Array.from({length: 97}, random); let thrown = 0
+  const roll = () => dice[thrown++ % dice.length]
+  const phases = Array.from({length: 6}, () => roll() * TAU)
+  const hue = {n: 0, blue: false, get darks() { return water.darks > 1 }}, ear = listener(), medium = weather(roll, () => hue); water.medium ??= medium // water keeps its own once it has one
+
+  // Shared with every part, and created before any of them.
+  u.uHeart = {value: new THREE.Vector4(9, 9, 9, 9)}; u.uHeartPower = {value: new THREE.Vector4()}
+  const heart = water.heart = {pulse: 0, power: 0, count: 0}; water.heartGLSL = heartGLSL
+  // One subject at a time. focus = lead | world | wonder | meet, x y z radius = where it is, crowd = how much else may be about:
+  // about .15 while we look at one thing, 1 only at the height of a peak. Eased here over several seconds.
+  const stage = water.stage = {focus: "lead", id: -1, x: 0, y: 0, z: 0, radius: 1, crowd: .2, wonder: -1}, casts = casting(() => water.opening ?? 0), solo = {on: false, from: -99, done: false, bare: 0}; water.cast = casts.cast; let asked = 4e11, askAge = 0, alone = true
+  const meet = water.meet = {k: 0, a: -1, b: -1, x: 0, y: 0, z: 0}
+
+  // Solid things. Without garden there is only open water.
+  const clear = (x, y, z) => water.clear ? water.clear(x, y, z) : 99
+  const slope = (x, y, z, out) => { // which way is out
+    const e = .7, c = clear(x, y, z)
+    out.set(clear(x + e, y, z) - c, clear(x, y + e, z) - c, clear(x, y, z + e) - c)
+    return out.lengthSq() > 1e-6 ? out.normalize() : out.set(0, 1, 0)
+  }
+
+  // the wave of waking
+  let waveAge = -1, wavePower = 0
+  // the heart
+  let sinceBeat = 9
+  // the lead
+  let stroke = 0, strokeLength = 4, answered = false, strength = .8
+  const way = V(0, 0, -1), wayTurn = V(), surge = V(), wish = V(), out = V(), to = V(), tmp = V(), trail = V(0, -.4, 1), up = V(), want = V(), side = V(), centre = V()
+  // the visit: which world, and what we do about it. far = keep it at a distance, near = go to it, round = go round it, meet = two of them touch
+  let sinceWonder = 40, understood = 0, mode = "far", modeAge = 0, calm = 0, stay = 0, visit = null, last = null, lastRadius = 8, tilt = 0
+  const goal = V(), found = []
+  // The route. One great wonder at a time is chosen early; what we pass on the way there is chosen because it lies on the way.
+  let next = null, wide = 0, passed = false, looks = 0, building = 0, gathering = 0, opened = 0; const scan = [], been = [], wonders = [], plan = water.plan = []
+  // Another part may take the camera and the lead for a while (water.dive). What it writes is never read back: this is where we really are.
+  const own = {p: V(), v: V(), f: V(0, 1, 0), c: V(), q: new THREE.Quaternion(), fov: camera.fov, kept: false}
+  let bold = 0, cuesOf = null // the dial as everyone should see it: -1 wide, slow, few; 0 the song as it is; 1 close, quick, overflowing
+  let grip = 0, idle = 99, pull = 0; const hand = {x: 0, y: 0, zoom: 0}, reach = spring(0), comes = spring(0); water.free = 0
+  let leaps = 0, fresh0 = true, landing = false
+  const taken = () => !!(water.dive?.active || water.dive?.k > 0)
+  const changing = t => visit?.changeTo > t && visit.changeFrom < t + 1.5
+  // The greatest wonder belongs to the largest release. Where the dive will take that moment, we arrive earlier and it falls from there.
+  const lead0 = () => water.dive ? 10 : 0
+  let first = null, act = null, called = 0; const FREE = {x: 0, v: 0}; let main = null, saving = false, rested = -99; const met = [], order = []
+  // WHICH OPENING. A whole number from the song's own great moments and the seed: the same song with the same seed always opens alike, another song elsewhere.
+  function song() {
+    let h = 2166136261 + SALT | 0; for (const c of water.cues ?? []) for (const x of [Math.round(c.size * 20), Math.round((c.t - (water.cues[0]?.t ?? 0)) * 4), water.cues.length === 1 ? Math.round(c.t * 60) : 0]) h = Math.imul(h ^ x, 16777619)
+    h = Math.imul(h ^ h >>> 15, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909); h = (h ^ h >>> 16) >>> 0
+    water.opening = h % 9973 + seed % 9973; order.length = 0; first = ACTS[(Math.imul(h ^ h >>> 7 ^ CAST * 7919, 2654435761) >>> 9) % ACTS.length]; order.push(first[0]); for (let k = 0; order.length < 4; k++) { const f = SLOTS[(water.opening + k * 3) % 7]; if (!order.includes(f)) order.push(f) }
+    hue.first = first; hue.n = water.opening; hue.blue = (h >>> 9) % 4 === 0; water.dark = hue.blue ? 0 : 1 + (h >>> 12) % 3 // what night looks like in this song: blue, plum and ember, ink and rose, moss and gold
+  }
+  song(); const hand0 = water.opening >> 1 & 1 ? 1 : -1 // which side of the picture the lead opens on
+  const there = w => familyOf(w) !== "portal" || water.portal?.state === "open" // the portal keeps its place on the list while nothing of it can be seen
+  const turnOf = w => { const f = familyOf(w), k = order.indexOf(f); return met.includes(f) ? 5 : k < 0 ? 1 : k } // whose turn it is: 0 soonest
+  function aim(t) {
+    main = null; const dive = water.dive?.next; if (dive > t - .5) { main = water.cues?.find(c => Math.abs(c.t - dive) < 1) ?? {t: dive, size: 1}; return }
+    for (const c of water.cues ?? []) if (c.t > t - .5 && c.size > .7 && (!main || c.size > main.size + .02)) main = c
+  }
+  const travel = (w, p) => Math.max(0, Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z) - w.radius * 1.25 - 8) / 4.6 + 2.5
+  const early = (w, p, t) => !main || main.t - lead0() - t > travel(w, p) + 34 // there is time for a lesser one first
+  const due = (w, p, t) => early(w, p, t) ? sinceWonder > 20 && !(water.song?.next > t - 14 && water.song.next < t + 30) : main.t - lead0() - t < travel(w, p) + 1.5
+  function chooseNext(p, t) {
+    let top = -1e9; next = null; saving = !!main && main.t - t < 60
+    for (const w of wonders) {
+      if (been.includes(w.id) || w.comes && clock < 16) continue
+      const D = Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z), c = ((w.x - p.x) * way.x + (w.z - p.z) * way.z) / Math.max(D, 1), score = -D / 40 + c * .8 - Math.abs(w.y - p.y) / Math.max(D, 1) * 1.6 + (saving ? 1 : -1) * (main ? smooth(18, 46, w.radius) * .4 : 0) - turnOf(w) * .45
+      if (score > top) { top = score; next = w }
+    }
+    if (next) next = {...next}
+  }
+  // For everyone who must prepare: what comes, when, and how sure that is.
+  function publish(t, p, m, tension) {
+    plan.length = 0; const size = ear.coming
+    const add = (from, to, what, w, sure) => plan.push({from, to, what, id: w?.id ?? -1, x: w?.x ?? p.x, y: w?.y ?? p.y, z: w?.z ?? p.z, radius: w?.radius ?? 1, sure, size: what === "release" ? size : 0})
+    const speed = 4, far = w => Math.max(0, Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z) - w.radius - 12) / speed
+    if (mode === "meet") add(t - modeAge, t - modeAge + 22, "meet", meet, 1)
+    else if (visit) { const way = mode === "near" ? far(visit) : 0; add(way ? t + way : t - modeAge, t + way + (wondrous() ? 26 - Math.min(20, stay) : 8), visit.kind === "song" ? "song" : wondrous() ? wide ? "wide" : "wonder" : t < 8 ? "open" : "discover", visit, way ? .5 : 1) }
+    else add(t, t + 8, t < 8 ? "open" : "wide", null, 1)
+    if (next && next.id !== visit?.id) { const from = early(next, p, t) ? t + Math.max(far(next), 20 - sinceWonder, 4) : Math.max(t + 1, main.t - lead0()); add(from, from + 20, "wonder", next, sinceWonder > 14 ? .5 : .2); add(from + 20, from + 28, "wide", next, .2) }
+    if (water.cues?.length) { for (const c of water.cues) if (c.t > t - 1) { add(c.t, c.t + 8, "release", c === main ? next ?? visit : null, 1); plan[plan.length - 1].size = c.size } }
+    else if (m.gather > .02) add(t + Math.max(.05, 2 - gathering), t + Math.max(.05, 2 - gathering) + 8, "release", visit, 1)
+    else if (building > .8 && tension > .15) { const left = clamp((1 - m.build) * building / Math.max(.05, m.build), 2, 8); add(t + left, t + left + 8, "release", visit, .2) }
+    plan.sort((a, b) => a.from - b.from)
+  }
+  // the meeting
+  let meetAge = 999, meetGoal = 0, meetSpeed = 0, meetHeld = 0; const axis = V(1, 0, 0)
+  // the camera
+  let seenYaw = 0, circling = 0, stale = 0, news = 0, space0 = 9, idea = null, age = 0, length = 24; const past = []
+  const turn = glide(0), rise = glide(0), away = glide(Math.log(6)), ax = glide(0), ay = glide(0), lean = glide(.6)
+  const psi = spring(0), slant = spring(0), bearing = spring(0), lift = spring(0), dolly = spring(0), bank = spring(0), room = spring(1), space = spring(1), px = spring(0), py = spring(0), beside = spring(1)
+  const follow = {p: V(), v: V()}, shove = {p: V(), v: V()}, guard = {p: V(), v: V()}
+
+  // How well the burning body of this place stands in a picture taken from here, looking along (dx,dy,dz). 0 when there is none.
+  const fire = (x, y, z, dx, dy, dz) => { const S = water.sun; if (!S || !(S.power > .02)) return 0; const a = S.x - x, b = S.y - y, c = S.z - z, D = Math.hypot(a, b, c); return D < S.radius + 6 ? 0 : (1 - smooth(.52, .78, Math.acos(clamp((a * dx + b * dy + c * dz) / D, -1, 1)) - S.radius / D * .5)) * (1 - smooth(90, 150, D)) }
+
+  // Pick a world. far wants the most enormous thing at a distance, near wants something we can reach, unlike the last one.
+  function pickWorld(p, kind) {
+    let best = null, top = -1e9
+    for (const w of found) {
+      const D = Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z), gap = D - w.radius, c = ((w.x - p.x) * way.x + (w.y - p.y) * way.y + (w.z - p.z) * way.z) / Math.max(D, 1)
+      const steep = Math.abs(w.y - p.y) / Math.max(D, 1)
+      if (w.kind === "wonder" && (solo.on || been.includes(w.id) || !there(w))) continue // left behind is left behind
+      if (w.kind === "wonder" && !(visit && w.id === visit.id) && (kind === "far" || w.id !== next?.id || !due(w, p, clock))) continue // one at a time, or they are no wonder
+      let score
+      if (kind === "far") score = Math.log(w.radius) * 1.7 - Math.abs(Math.log(Math.max(gap, 1) / (w.radius * .4 + 6))) * .6 + c * .35 + (w.focus ?? .5) * .3 - steep * 1.6
+      else if (kind === "grand") score = Math.log(w.radius ** 1.5 / (Math.max(gap, 0) + 8)) - smooth(.45, .85, lookTo(w)) * .9 + c * .4 - steep * .5 + (w.focus ?? .5) * .3 - (w.id === last ? 1.2 : 0) - (visit && w.id === visit.id ? stay / 14 : 0)
+      else score = -Math.abs(gap - 24) / 16 + c * 1.1 + (w.focus ?? .5) * .6 + Math.min(1, Math.abs(Math.log(w.radius / lastRadius))) * .4 + Math.log(w.radius) * .9 - (w.id === last ? 3 : fresh(w) ? 0 : .6) - (visit && w.id === visit.id ? 9 : 0) - (gap < 5 ? 1.5 : 0) - Math.max(0, steep - .7) * 2
+      if (next && w.kind !== "wonder") { // on the way to the wonder, or, at the start, a short swim from it
+        const rest = Math.hypot(w.x - next.x, w.y - next.y, w.z - next.z), whole = Math.hypot(next.x - p.x, next.y - p.y, next.z - p.z)
+        score -= !idea ? Math.abs(rest - w.radius - next.radius - START) / 22 : kind === "near" ? Math.min(2.5, Math.max(0, D + rest - whole - 12) / 16) : 0
+      }
+      score -= Math.max(0, gap - (w.kind === "wonder" ? 70 : 38)) / 14 // it would only be haze
+      const rises = (w.y - p.y) / Math.max(D, 1); score -= Math.max(0, -.25 - rises) * 5 + Math.max(0, rises - .5) * 4 // it seldom dives, so what lies below is never reached
+      if (w.kind === "wonder") score += main && !early(w, p, clock) || gap < (kind === "grand" ? 45 : 60) ? 5 : -1
+      if (score > top) { top = score; best = w; best.gap = gap }
+    }
+    return best && {through: best.through, hold: best.hold, changeFrom: best.changeFrom, changeTo: best.changeTo, id: best.id, kind: best.kind, gap: best.gap, radius: best.radius, x: best.x, y: best.y, z: best.z}
+  }
+  // 1 = in the middle of the picture now. An opening should show what was not in it.
+  const lookTo = w => { camera.getWorldDirection(out); side.set(w.x, w.y, w.z).sub(camera.position).normalize(); return out.dot(side) }
+  // What would stand in the picture from here, looking along (dx,dy,dz)? Things not seen for a while count for most, haze for nothing.
+  const seenAt = new Map(); let clock = 0
+  const fresh = w => clock - (seenAt.get(w.id) ?? -99) > 20
+  const shows = (w, x, y, z, dx, dy, dz) => { // 0..1, how large it stands in the picture
+    const a = w.x - x, b = w.y - y, c = w.z - z, D = Math.hypot(a, b, c), gap = D - w.radius; if (gap > 44 || D < 1) return 0
+    const cos = (a * dx + b * dy + c * dz) / D, wide = Math.min(1, w.radius / D), edge = cos - Math.cos(Math.min(1.5, mix(.38, .62, clamp(camera.aspect - .8)) + Math.asin(wide) * .5))
+    return edge > 0 ? Math.min(1, wide * 2.4) * (1 - smooth(34, 44, gap)) : 0
+  }
+  // How much a picture shows. One wonder at a time: a second one spoils it.
+  const view = (x, y, z, dx, dy, dz) => { let sum = 0; for (let k = 0; k < Math.min(14, found.length); k++) { const v = shows(found[k], x, y, z, dx, dy, dz); if (v > .1) sum += v * ((wondrous() || solo.on) && found[k].kind === "wonder" && found[k].id !== visit?.id ? -1.6 : fresh(found[k]) ? 1.5 : .5) } return Math.min(2, sum) }
+  // Going to another world changes what a shot is measured from, so the camera must be told where it already is.
+  function setVisit(w) {
+    if (visit && (!w || w.id !== visit.id)) { last = visit.id; lastRadius = visit.radius }
+    if (!visit || !w || w.id !== visit.id) { stay = understood = wide = 0; passed = false }
+    if (w?.kind === "wonder") { sinceWonder = 0; const f = familyOf(w); if (!met.includes(f)) met.push(f); if (met.length > 3) met.shift() }
+    visit = w; if (w) { goal.set(w.x, w.y, w.z) }
+  }
+  function setMode(name) { mode = name; modeAge = 0; if (name === "round") tilt = (roll() - .5) * 1.6 }
+
+  // A pair that can touch: the world we are at, and a neighbour we could see touch it.
+  function pickPair(p) {
+    if (!visit) return
+    const a = found.find(w => w.id === visit.id); if (!a || a.radius < 3 || a.kind === "wonder") return
+    let best = null, top = -1e9
+    for (const b of found) {
+      if (b === a || b.radius < 3 || b.kind === "wonder") continue
+      const D = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), gap = D - a.radius - b.radius; if (gap > 30 || gap < 1) continue
+      const seen = ((b.x - a.x) * (p.x - a.x) + (b.y - a.y) * (p.y - a.y) + (b.z - a.z) * (p.z - a.z)) / D / Math.max(1, Math.hypot(p.x - a.x, p.y - a.y, p.z - a.z))
+      if (seen > .7) continue // it would close on us
+      // best is a pair we already float beside, level with the place where they will touch
+      const along = seen * Math.hypot(p.x - a.x, p.y - a.y, p.z - a.z), score = -gap / 24 - Math.abs(along - a.radius - gap * b.radius / (a.radius + b.radius)) / 9 - Math.max(0, a.radius + b.radius - 22) / 10 - Math.abs(b.y - a.y) / D * .8 + Math.log(b.radius) * .3; if (score > top) { top = score; best = {b, D, gap} }
+    }
+    if (!best) return
+    const {b, D, gap} = best, share = a.radius + gap * b.radius / (a.radius + b.radius)
+    axis.set(b.x - a.x, b.y - a.y, b.z - a.z).divideScalar(D)
+    meet.a = a.id; meet.b = b.id; meet.x = a.x + axis.x * share; meet.y = a.y + axis.y * share; meet.z = a.z + axis.z * share
+    meetAge = 0; meetGoal = .5; meetSpeed = 0; meetHeld = 0; meet.radius = Math.min(a.radius, b.radius); meet.larger = Math.max(a.radius, b.radius)
+  }
+
+  // How far round the lens must stand for the lead to have clear space behind it and the wonder beside it.
+  const gapNow = () => visit ? Math.hypot(visit.x - follow.p.x, visit.y - follow.p.y, visit.z - follow.p.z) - visit.radius : 99
+  const aside = d => { const G = visit.radius + Math.max(6, gapNow()), see = Math.min(mix(.62, .3, upright()), Math.asin(Math.min(.95, visit.radius / (G + d))) * .9 + .1); return clamp(see + Math.asin(Math.min(.8, d * Math.sin(see) / G)), .3, mix(1.05, .5, upright())) }
+  const upright = () => clamp((1 - camera.aspect) / .54) // 0 on a wide screen, 1 on a phone held upright
+  const wondrous = () => visit?.kind === "wonder", holdOff = () => wondrous() ? visit.hold ? Math.max(3, visit.hold - visit.radius) : visit.radius * .14 + 6 : clamp(3.2 + visit.radius * .06, 3.4, 5)
+  const from = i => i.of === "act" ? FREE : i.of === "world" && visit ? bearing : psi, tipped = i => i.of === "act" ? FREE : i.of === "world" && visit ? lift : slant
+  // With no world near, the shots that need one cannot be had, and any other will do.
+  const choose = (life, tension, only) => pickShot(life, tension, only) ?? pickShot(life, tension)
+  function pickShot(life, tension, forced) {
+    let best = null, top = -1e9; const now = idea ? turn.x + from(IDEAS[idea]).x : psi.x + .6
+    for (const [name, i] of Object.entries(IDEAS)) {
+      if (name === idea && !forced || forced && !forced.includes(name) || i.of === "world" && !visit || name === "turned" && !forced && (clock < 16 || gapNow() > 34)) continue
+      for (const flip of [1, -1]) {
+        let [lo, hi] = i.turn, planes0 = 0
+        // Held upright, the picture is too narrow for an animal seen side-on. Look along its path instead.
+        if (camera.aspect < .8 && i.of === "way") { if (lo > 1.7) { lo = Math.max(lo + .3, 2.3); hi = Math.max(hi + .3, 2.7) } else { hi = Math.min(hi, .95); lo = Math.min(lo, .55) } }
+        if (i.of === "world" && hi < 1.7) { const k = 1 - .68 * upright(); lo *= k; hi *= k } // the world must fit beside the lead
+        if (wondrous() && i.of === "world" && hi < 1.2 && !(visit.through && gapNow() < 20)) { const a = aside(i.away(visit.radius)); lo = Math.max(lo, a); hi = Math.max(hi, a + .12) }
+        const here = now - from(i).x; if (wondrous() && idea && i.of === "world" && Math.abs(Math.sin(here)) > .12 && Math.sign(Math.sin(here)) !== flip) planes0 -= 2.2 // never across its face
+        const middle = nearAngle((lo + hi) / 2 * flip, here), reach = (hi - lo) / 2
+        const at = clamp(here + (roll() - .5) * .3, middle - reach, middle + reach), far = Math.abs(at - here)
+        // Three planes: like best a place where something solid stands close to the lens at the edge of the picture. Dislike one that is blocked.
+        const A = at + from(i).x, d = i.away(visit?.radius ?? 8), el = i.rise, fx = Math.sin(A) * Math.cos(el), fy = Math.sin(el), fz = Math.cos(A) * Math.cos(el), at0 = follow.p
+        const solid = k => clear(at0.x + fx * k, at0.y + fy * k, at0.z + fz * k); let planes = Math.min(solid(d * .3), solid(d * .5), solid(d * .75), solid(d)) < 2 ? -1.6 : 0
+        for (const s of [-1, 1]) { const k = d - 4.5, o = 3.4 * s * Math.min(1, camera.aspect); if (k > 1.5 && clear(at0.x + fx * k + Math.cos(A) * o, at0.y + fy * k, at0.z + fz * k - Math.sin(A) * o) < .5) planes += 1 }
+        if (visit && i.of === "world" && name !== "turned") planes -= 1.6 * smooth(36, 52, Math.hypot(at0.x + fx * d - visit.x, at0.y + fy * d - visit.y, at0.z + fz * d - visit.z) - visit.radius) // only haze from there
+        if (visit && mode === "near" && name !== "turned") planes += 1.2 * shows(visit, at0.x + fx * d, at0.y + fy * d, at0.z + fz * d, -fx, -fy, -fz) // where we are going
+        if (wondrous() && i.of === "way" && !(visit.through && gapNow() < 20)) planes -= 1.6 // it did not come here to look elsewhere
+        if (name !== "turned") planes += .9 * view(at0.x + fx * d, at0.y + fy * d, at0.z + fz * d, -fx, -fy, -fz)
+        if (name !== "turned") planes += (solo.on ? -1.5 : (water.burst ?? 0) > .45 && water.cast.sun > .3 || casts.next(idea ? 1 : 0)[0] === "sun" ? 1.5 : casts.next(idea ? 1 : 0).includes("sun") ? .7 : -1) * fire(at0.x + fx * d, at0.y + fy * d, at0.z + fz * d, -fx, -fy, -fz)
+        if (!idea && wondrous()) planes0 += flip === hand0 * FACE ? 4 : 0
+        const score = planes + planes0 + i.fits(life, tension, wondrous() && mode === "round" ? "wonder" : mode, visit?.radius ?? 0) + roll() * .9 - Math.abs(far - .85) * .7 + Math.min(.7, Math.abs(Math.log(i.away(visit?.radius ?? 8)) - away.x)) * 2.6 - (past.includes(name) ? .9 : 0)
+        if (score > top) { top = score; best = {name, at, flip, far} }
+      }
+    }
+    return best
+  }
+  // THE CROSSING. The lens rolls over or under the line from the lead to the wonder, and comes out on its other side: the wonder
+  // goes from the right, by way of above or below, to the left, and the lead is never in front of it. One continuous move.
+  const arc = {t: 99, T: 1, size: 0, id: 0}, ease = x => { x = clamp(x); return x * x * x * (10 + x * (6 * x - 15)) }
+  const hump = () => arc.t < arc.T ? arc.size * Math.sin(Math.PI * ease(arc.t / arc.T)) : 0
+  function cross() {
+    const i = IDEAS[idea], at0 = turn.x + from(i).x - bearing.x, here = at0 - Math.round(at0 / TAU) * TAU, sign = Math.sign(here) || 1, name = idea === "reveal" ? "over" : "reveal"
+    const d = IDEAS[name].away(visit.radius), a = aside(d); if (Math.abs(here) > 1.7) return false
+    const room = s => { let least = 9; for (const h of [.35, .7, 1]) for (const k of [.5, .8, 1]) { const el = s * h * .85, A = bearing.x + here * (1 - h); least = Math.min(least, clear(follow.p.x + Math.sin(A) * Math.cos(el) * d * k, follow.p.y + Math.sin(el) * d * k, follow.p.z + Math.cos(A) * Math.cos(el) * d * k)) } return Math.min(least, 4) }
+    const up = room(1) + roll() * 1.5, down = room(-1) + roll() * 1.5; if (Math.max(up, down) < 2) return false
+    { const c = camera.position, B = bearing.x - sign * a; camera.getWorldDirection(out); if (water.cast.sun > .3 && fire(c.x, c.y, c.z, out.x, out.y, out.z) > .5 && fire(follow.p.x + Math.sin(B) * d, follow.p.y, follow.p.z + Math.cos(B) * d, -Math.sin(B), 0, -Math.cos(B)) < .4) return false } // it does not leave a burning sky for a dark one
+    begin({name, at: at0 - here - sign * a, flip: -sign, far: Math.abs(here) + a}, 6, true)
+    arc.t = 0; arc.T = length = 6 + Math.abs(here) + a; arc.size = Math.min(1.1, a * 1.25) * (up > down ? 1 : -1) * (1 - .4 * upright()); arc.id = visit.id; return true
+  }
+  const all = [turn, rise, away, ax, ay, lean]
+  // Shot, wonder and lead each turn the lens gently, but they add up. The sum goes round no faster than about 24 degrees a second, and catches up softly.
+  const round = {x: 0, v: 0, was: 0}
+  function swing(A, most, dt, fresh) {
+    if (fresh) { round.x = round.was = A; round.v = 0; return A }
+    const go = nearAngle(A, round.was) - round.was, gap = nearAngle(A, round.x) - round.x; round.was = A; const w = Math.abs(go) < .2 ? go / dt : 0, want = w + 1.1 * gap
+    round.v += (most * Math.tanh(want / most) - round.v) * dt * 5; round.x += round.v * dt; return round.x
+  }
+  function rebase(g, had, has) { const x = g.x + had.x - has.x, v = g.v + had.v - has.v, a = g.a; g.set(x, 0); g.v = v; g.a = a }
+  // One shot of the first act: o = {A yaw, el, away, x, y, lean, drift}
+  function put(o, seconds) {
+    if (idea && idea !== "act") { rebase(turn, from(IDEAS[idea]), FREE); rebase(rise, tipped(IDEAS[idea]), FREE) }
+    idea = "act"; age = 0; length = 7; const goals = [[seconds ? nearAngle(o.A, turn.x) : o.A, o.drift ?? 0], [o.el, 0], [Math.log(o.away), o.pull ?? 0], [o.x ?? 0, 0], [o.y ?? 0, 0], [o.lean ?? .4, 0]]
+    all.forEach((g, k) => seconds ? g.to(...goals[k], k ? seconds : Math.max(seconds, 4 * Math.abs(goals[k][0] - g.x))) : g.set(...goals[k]))
+  }
+  // Where to play it: of many directions the one where the lead's way and both places of the lens are most open, and lit.
+  function rehearse(kind, w) {
+    const W = V(w.x, w.y, w.z), r = w.radius, sun = u.uSun?.value, P = (u, s) => W.clone().addScaledVector(u, s), at = p => clear(p.x, p.y, p.z), lensAt = (p, o, k = 1) => V(p.x + Math.sin(o.A) * Math.cos(o.el) * o.away * k, p.y + Math.sin(o.el) * o.away * k, p.z + Math.cos(o.A) * Math.cos(o.el) * o.away * k)
+    let best = null, top = -1e9; const s2 = hand0, k0 = 1 - .55 * upright()
+    for (let i = 0; i < 72; i++) {
+      const y = kind === "through" ? 1 - i / 35.5 : [-.15, .05, .22][i % 3], q = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996, U = V(Math.sin(a) * q, y, Math.cos(a) * q), au = Math.atan2(U.x, U.z), T = V(Math.cos(au) * s2, 0, -Math.sin(au) * s2); if (kind === "through" && Math.abs(y) > .8) continue
+      let skin = r * 1.6; while (skin > r * .4 && at(P(U, skin)) > 4.5) skin -= .8
+      let p0, p1, a0, a1
+      if (kind === "near") { p0 = P(U, skin + .6); p1 = P(U, skin + 5).addScaledVector(T, 13 * k0); a0 = {A: au + .5 * s2, el: -.06, away: 4.8, x: -.2 * s2, y: .05}; a1 = {A: au + .1 * s2, el: .1, away: clamp(r * .85, 17, 27), x: .1 * s2, y: -.2, } }
+      else if (kind === "far") { p0 = P(U, skin + 14); p1 = P(U, skin + 6).addScaledVector(T, 5 * k0); a0 = {A: au + .12 * s2, el: .12, away: 22, x: .06 * s2, y: -.42, pull: -.02}; a1 = {A: au + .5 * k0 * s2, el: -.1, away: 6.2, x: -.3 * s2, y: .05} }
+      else if (kind === "inside") { p0 = P(U, 1); p1 = P(U, r + 11); a0 = {A: au + .12 * s2, el: .04, away: 5.2, x: 0, y: 0}; a1 = {A: au + .34 * s2, el: .12, away: 17, x: .3 * s2, y: -.12} }
+      else if (kind === "through") { p0 = P(U, -r * .35); p1 = P(U, r + 5); const el = Math.asin(y) * .94; a0 = {A: au, el, away: r * 1.1 + 5, x: 0, y: -.05}; a1 = {A: au + .1 * s2, el, away: 6.5, x: -.24 * s2, y: -.1} }
+      else { p0 = P(U, skin + 13); p1 = P(U, skin + 6).addScaledVector(T, 22 * k0); a0 = {A: au + 1.8 * s2, el: .05, away: 6.5, x: .1 * s2, y: .02, drift: .01}; a1 = {A: au + .3 * k0 * s2, el: -.08, away: 12, x: .3 * s2, y: -.1, pull: .03} }
+      let way = 9, lens = 9; for (let k = 0; k <= 12; k++) way = Math.min(way, at(p0.clone().lerp(p1, k / 12))); for (const k of [.4, .7, 1]) lens = Math.min(lens, at(lensAt(p0, a0, k)), at(lensAt(p1, a1, k)))
+      let gate = 0; if (water.portal?.state === "open") { const g = water.portal, c = lensAt(p1, a1), d = V(g.x, g.y, g.z).sub(c).normalize(); gate = d.dot(p1.clone().sub(c).normalize()) > .6 ? 2 : 0 }
+      const score = 2 * Math.min(way, 3) + Math.min(lens, 3) + (sun ? U.dot(sun) * (kind === "inside" ? -.4 : 1) : 0) - gate
+      if (score > top) { top = score; best = {kind, W, U, p0, p1, a0, a1, way, lens, phase: 0, go: 0, r} }
+    }
+    return best
+  }
+  const played = (w, kind) => { let a = rehearse(kind, w); if (a.way < (kind === "inside" || kind === "through" ? 1.7 : 1)) a = rehearse(kind === "inside" ? "near" : "far", w); return a }
+  function begin(pick, seconds, quick) { // seconds 0 = already there
+    if (idea) casts.turn()
+    const i = IDEAS[pick.name], slow = reduced ? 1.6 : 1
+    if (idea) { const old = IDEAS[idea]; rebase(turn, from(old), from(i)); rebase(rise, tipped(old), tipped(i)) }
+    const over = i.of === "world" && i.rise < 0 && i.rise > -.4 && pick.name !== "eclipse" ? upright() : 0 // on a phone the world stands above the lead, not beside it
+    const high = (mix(i.rise, .26, over) + (roll() - .5) * .1) * (reduced ? .4 : 1)
+    // Never quicker than a diver could swim round it: the angle sets the time.
+    const T = quick ? seconds + pick.far : Math.max(seconds, Math.abs(high - rise.x) * 11, pick.far * (seconds > 6 ? 10.5 : 6.5)) * slow
+    if (idea) { past.unshift(idea); past.length = Math.min(past.length, 4) } idea = pick.name; age = 0; length = Math.min(8, T * .5 + 2.5 + roll() * 2) * (bold < 0 ? 1 - bold * .8 : 1 - bold * .25)
+    const goals = [[pick.at, i.drift * pick.flip * (reduced ? .35 : 1)], [high, 0], [Math.log(i.away(mode === "meet" ? meet.larger * 1.6 : visit?.radius ?? 8) * (.92 + roll() * .2)), (Math.log(i.away(visit?.radius ?? 8)) > 2 ? -1 : 1) * (wondrous() ? .045 : .028) * (reduced || pick.name === "meeting" ? 0 : 1)],
+      [(wondrous() && i.of === "world" ? Math.max(i.x, .44) : i.x) * -Math.sign(Math.sin(pick.at) || 1), 0], [mix(i.y, reduced ? -.2 : -.4, over), 0], [i.lean, 0]]
+    // No glide turns faster than about 20 degrees a second. One that is already moving gets less time, or it would sail far past and come back
+    all.forEach((g, k) => seconds ? g.to(...goals[k], Math.min(k ? T : Math.max(T, 5.2 * Math.abs(goals[k][0] - g.x)), Math.max(quick ? 2.4 : 5, (1.3 * Math.abs(goals[k][0] - g.x) + .25) / (Math.abs(g.v) + 1e-4), k ? 0 : 5.2 * Math.abs(goals[k][0] - g.x)) )) : g.set(...goals[k]))
+  }
+
+  return {
+    ear, order, familyOf, dbg: () => [turn.x.toFixed(2), rise.x.toFixed(2), px.x.toFixed(2)].join(' '), get idea() { return idea }, get trail() { return trail }, get mode() { return mode }, get visit() { return visit }, way,
+    debug: () => ({A: +(turn.x + from(IDEAS[idea]).x).toFixed(4), turn: +turn.x.toFixed(4), tv: +turn.v.toFixed(4), ta: +turn.a.toFixed(4), el: +(rise.x + tipped(IDEAS[idea]).x).toFixed(4), away: +away.x.toFixed(4), av: +away.v.toFixed(4), dolly: +dolly.x.toFixed(4), room: +room.x.toFixed(4), space: +space.x.toFixed(4), guard: guard.p.length().toFixed(2), shove: shove.p.length().toFixed(3), fv: follow.v.toArray().map(x => +x.toFixed(2))}),
+    step(frame) {
+      const {music: m, dt, lead, t, dial} = frame, P = lead.position
+      if (own.kept) { P.copy(own.p); lead.velocity.copy(own.v); lead.forward.copy(own.f); camera.position.copy(own.c); camera.quaternion.copy(own.q); if (camera.fov !== own.fov) { camera.fov = own.fov; camera.updateProjectionMatrix() } }
+      const catching = waveAge >= 0 && waveAge < 4.5
+      // The dive comes out somewhere else. Nobody sees us go: everything is set up there afresh, as at the start of a song.
+      landing = !!water.leap && water.leap.count !== leaps
+      if (landing) { leaps = water.leap.count; P.set(water.leap.x, water.leap.y, water.leap.z); lead.velocity.set(0, 0, 0); surge.set(0, 0, 0); wayTurn.set(0, 0, 0); idea = null; visit = null; act = null; next = null; mode = "far"; modeAge = wide = stay = understood = 0; sinceWonder = 12; opened = 0; passed = false
+        meet.k = meetGoal = meetSpeed = 0; meetAge = 30; been.length = 0; seenAt.clear(); past.length = 0; shove.p.set(0, 0, 0); shove.v.set(0, 0, 0); guard.p.set(0, 0, 0); guard.v.set(0, 0, 0); camera.position.copy(P) }
+      fresh0 = !idea
+      ear.step(m, dt, catching)
+      const st = frame.steer, touch = st ? Math.max(Math.abs(st.x || 0), Math.abs(st.y || 0), Math.abs(st.zoom || 0)) : 0
+      idle = touch > .03 ? 0 : idle + dt; const holds = idle < 6 // it lets go six seconds after the last touch
+      grip = water.free = clamp(grip + (holds ? dt * 3 : -dt / 3)); pull = smooth(0, 1, grip)
+      for (const k of ["x", "y"]) hand[k] += (clamp(st?.[k] || 0, -1, 1) - hand[k]) * dt * 7
+      hand.zoom = holds ? clamp(hand.zoom + (st?.zoom || 0) * dt * 1.6, -1, 1) : hand.zoom // how near it has been brought; pull lets it go
+      if (grip === 0 && comes.x < 1e-3) hand.zoom = 0
+      reach.step(hand.zoom, 3, dt); comes.step(pull, 1.7, dt) // the animal answers at once, the camera follows it in
+
+      { const at = dial * 2 - 1; bold += (at - bold) * (idea ? Math.min(1, dt * 1.1) : 1); water.bold = bold }
+      if (water.cues !== cuesOf) { if (cuesOf && !wondrous()) sinceWonder = 99; if (cuesOf) { medium.again(); song(); called = 0; casts.again(); Object.assign(solo, {on: false, done: false, bare: 0, since: t, from: -99, peak: null}) } cuesOf = water.cues } // a new song: a new wonder is due
+      // Life
+      const breath = ear.energy * (1 - .4 * ear.inhale) // the held breath before a section opens
+      const life = frame.life = clamp(mix(quiet(dial), loud(dial), breath))
+
+      medium.step(m, ear.energy, ear.opening, dt); water.setMedium?.(medium.night, medium.white, medium.gold, medium.violet)
+
+      // The heartbeat: one clear pulse. Doubled beats are let go by, and without a beat it rests at a slow soft one.
+      sinceBeat += dt
+      const H = u.uHeart.value, W = u.uHeartPower.value; H.x += dt; H.y += dt; H.z += dt; H.w += dt
+      if (m.beat && sinceBeat > .4 || sinceBeat > 1.9) {
+        const power = m.beat ? (.45 + .55 * Math.max(m.kick, ear.energy)) * mix(.55, 1, life) : .28
+        H.set(0, H.x, H.y, H.z); W.set(power, W.x, W.y, W.z); sinceBeat = 0; heart.count++; heart.power = power
+      }
+      heart.pulse = Math.min(1, Math.max(W.x * heartAt(H.x), W.y * heartAt(H.y)))
+
+      // Waking
+      if (ear.opening) {
+        waveAge = 0; wavePower = ear.opening * (.4 + .6 * Math.min(1, dial * 2))
+        u.uWave.value.set(P.x, P.y, P.z, 0)
+      }
+      if (waveAge >= 0) {
+        waveAge += dt
+        u.uWave.value.w = 2 + 30 * (1 - Math.exp(-waveAge / 1.9)) + 3.5 * waveAge
+        u.uWaveFade.value = wavePower * smooth(0, .25, waveAge) * (1 - smooth(4, 7.8, waveAge))
+        if (waveAge >= 7.8) { waveAge = -1; u.uWave.value.w = -1; u.uWaveFade.value = 0 }
+      }
+
+      if (frame.n % 30 === 1 && idea) publish(t, P, m, ear.tension)
+
+      stale = idea && view(camera.position.x, camera.position.y, camera.position.z, ...camera.getWorldDirection(out).toArray()) > .35 ? 0 : stale + dt // how long the picture has held nothing but the lead
+
+      // What the song asks of us. Quiet keeps one enormous thing far off, a build goes to a world, an opening goes round it.
+      if (frame.n % 30 === 1 || landing) {
+        if (water.places) { found.length = 0; const n = water.places(P.x, P.y, P.z, 130, found); if (typeof n === "number") found.length = Math.min(n, found.length)
+          wonders.length = 0; const far = water.places(P.x, P.y, P.z, 190, scan); for (let k = 0; k < Math.min(typeof far === "number" ? far : scan.length, scan.length); k++) if (scan[k].kind === "wonder" && there(scan[k])) wonders.push(scan[k])
+          const still = next && wonders.find(w => w.id === next.id); if (still) { next.x = still.x; next.y = still.y; next.z = still.z } else if (wonders.length) chooseNext(P, t)
+        }
+        aim(t); clock = t; camera.getWorldDirection(out); const c = camera.position
+        if (idea) for (let k = 0; k < found.length; k++) if (shows(found[k], c.x, c.y, c.z, out.x, out.y, out.z) > .15) { if (fresh(found[k])) news = t; seenAt.set(found[k].id, t) }
+        if (seenAt.size > 200) for (const [id, at] of seenAt) if (t - at > 30) seenAt.delete(id)
+        const now = visit && found.find(w => w.id === visit.id); if (now) { visit.x = now.x; visit.y = now.y; visit.z = now.z; visit.radius = now.radius; visit.changeFrom = now.changeFrom; visit.changeTo = now.changeTo; visit.through = now.through }
+      }
+      if (mode === "song" && visit?.id === "song") { visit.x = water.song.x; visit.y = water.song.y; visit.z = water.song.z; visit.radius = water.song.radius }
+      modeAge += dt; sinceWonder = wondrous() ? 0 : sinceWonder + dt; if (mode === "round" || mode === "meet") stay += dt; if (wondrous() && mode === "round" && age > 4) understood += dt; calm = life < .34 && ear.tension < .2 ? calm + dt : 0
+      building = m.build > .02 ? building + dt : 0; gathering = m.gather > .02 ? gathering + dt : 0
+      const dived = taken() || grip > 0
+      let widen = false; if (!act && wondrous() && mode === "round" && !wide && !dived && !changing(t) && !(main && main.t > t - 5 && main.t - t < 12) && (understood > (t < 40 ? 3.5 : 8) || stay > (t < 40 ? 7 : 13) || passed)) { wide = dt; widen = true; if (!been.includes(visit.id)) been.push(visit.id); if (been.length > 6) been.shift(); if (next?.id === visit.id) next = null } else if (wide) wide += dt
+      const strong = ear.opening > .75 || ear.opening && (ear.energy > .4 || HIDE.includes(idea))
+      let moved = false // a new world to look at
+      if (!idea) {
+        // A song opens on something impossible: the wonder of its main release if that comes soon, else another, a swim away from it.
+        let first = null; const [family, move] = hue.first; if (!landing && water.places) { const all = [], n = water.places(P.x, P.y, P.z, 420, all); if (typeof n === "number") all.length = n; let top = 9; for (const w of all) { if (w.kind !== "wonder" || w.comes || familyOf(w) === "portal") continue; const k = turnOf(w) + (Math.imul(w.id | 0 || String(w.id).length * 7919, water.opening * 2 + 1) >>> 0) / 4294967296 * .9; if (k < top) { top = k; first = w } } }
+        if (first && !landing) { setVisit({...first, gap: 0}); setMode("near"); next = null } else setVisit(pickWorld(P, "far"))
+        psi.x = 0
+        act = first && !landing && !reduced && order[0] === familyOf(first) ? played(first, move) : null
+        if (act) {
+          const cue = (water.cues ?? []).find(c => c.t > t + 2.6 && c.t < t + (act.kind === "none" ? 7.4 : 6.6) && (act.kind !== "none" || c.t > t + 5)); act.cue = cue ? cue.t : 0; act.from = t
+          P.copy(act.p0); way.copy(act.p1).sub(act.p0).normalize(); if (act.kind === "near") way.copy(act.p1).sub(act.p0).addScaledVector(act.U, -8).normalize(); act.visit = visit; if (act.kind === "none") visit = null; else setMode("round")
+        } else if (visit) { // begin close to something vast, on its light side, wherever there is room
+          const sun = u.uSun?.value, D = Math.hypot(visit.x - P.x, visit.y - P.y, visit.z - P.z), R = visit.radius + (wondrous() ? holdOff() + 8 : Math.min(20, visit.radius * .45 + 6)); let best = -9
+          for (let i = 0; i < 40; i++) {
+            const y = (1 - i / 19.5) * (wondrous() ? .16 : .5), q = Math.sqrt(1 - y * y), a = i * 2.4; tmp.set(Math.cos(a) * q, y, Math.sin(a) * q)
+            const score = Math.min(clear(visit.x + tmp.x * R, visit.y + tmp.y * R, visit.z + tmp.z * R), 9) * .3 + (sun ? tmp.dot(sun) * .8 : 0) + (next ? (tmp.x * (next.x - visit.x) + tmp.y * (next.y - visit.y) + tmp.z * (next.z - visit.z)) / Math.max(1, Math.hypot(next.x - visit.x, next.y - visit.y, next.z - visit.z)) * .9 : 0) - (tmp.x * (visit.x - P.x) + tmp.y * (visit.y - P.y) + tmp.z * (visit.z - P.z)) / D * .3
+            if (score > best) { best = score; out.copy(tmp) }
+          }
+          if (D > R) P.set(visit.x + out.x * R, visit.y + out.y * R, visit.z + out.z * R)
+          way.set(-out.z * hand0, .1, out.x * hand0); if (next && way.x * (next.x - P.x) + way.z * (next.z - P.z) < 0) way.set(out.z, .1, -out.x); way.normalize()
+        }
+      }
+      const gap = visit ? Math.hypot(goal.x - P.x, goal.y - P.y, goal.z - P.z) - visit.radius : 99
+      const held = dived || wondrous() && mode !== "far" && (changing(t) || !(wide > (t < 40 ? 5 : 8))) // a wonder is not left before it is understood
+      const flight = water.song?.next ?? -99, flown = t > flight - 22 && t < flight + 14 // the building's flight rules this release
+      const glad = medium.white + medium.gold > .5; if (glad && !called && water.portal?.call && solo.done && !solo.on && !wondrous() && !dived && !flown && mode !== "meet" && mode !== "song" && !(main && main.t > t && main.t - t < 20)) { called = t; water.portal.mood = "white"; water.portal.call() } // a glad song is taken into the white room once, when it has had its open world
+      const door = called && t - called < 40 && !dived && water.portal.state === "open" && !water.portal.lead && !wondrous() && wonders.find(w => familyOf(w) === "portal" && !been.includes(w.id) && Math.hypot(w.x - P.x, w.y - P.y, w.z - P.z) < 75)
+      const come = door || !wondrous() && !flown && sinceWonder > 12 && t > 16 && !(main && main.t > t && main.t - lead0() - t < 24) && wonders.find(w => w.comes && !been.includes(w.id))
+      const flies = water.song?.flying > 0 && water.song.flying < .9 && !dived && mode !== "song" && !(main && Math.abs(main.t - t) < 9)
+      const great = strong && ear.coming > .76 // the size of this moment, known from the breath before it
+      if (great && !dived && !flown && !wondrous() && !(main && Math.abs(main.t - t) < 1) && meet.k === 0 && meetAge > 46 && dial > .12 && visit && gap < 30) pickPair(P)
+      const ask = () => { const w = water.song; setVisit({id: "song", kind: "song", x: w.x, y: w.y, z: w.z, radius: w.radius, gap: 0}); setMode("song"); widen = true }
+      if (act) { // the turn comes on the song's own great moment, or on a beat
+        const T = act.kind === "none" ? 5.6 : 3.5
+        if (act.phase === 0 && (act.cue ? t >= act.cue - .02 : t - act.from > T && (m.beat || t - act.from > T + .8))) { act.phase = 1; act.go = t; if (!visit) { setVisit(act.visit); setMode("round") } put(act.a1, act.kind === "none" ? 4.6 : act.kind === "far" ? 4.4 : act.kind === "inside" ? 3.4 : act.kind === "through" ? 5.4 : 4.6) }
+        if (act.phase && t - act.go > (act.kind === "through" ? 6.6 : 5.6) || taken() || grip > 0) act = null
+      } else if (flies) { if (wondrous() && !been.includes(visit.id)) been.push(visit.id); meetGoal = 0; ask() }
+      else if (great && meetGoal > 0 && visit && (visit.id === meet.a || visit.id === meet.b)) { meetGoal = 1; setMode("meet"); moved = true }
+      else if (strong && mode !== "meet" && mode !== "song") { const w = pickWorld(P, "grand"); if (w && !held && (!visit || w.id !== visit.id && (stay > 7 || w.radius / (w.gap + 8) > 1.7 * visit.radius / (gap + 8)))) { setVisit(w); moved = true } setMode(visit && Math.hypot(visit.x - P.x, visit.y - P.y, visit.z - P.z) - visit.radius > holdOff() + 16 ? "near" : "round") }
+      else if (water.song?.ready && !water.song.seen && looks < 2 && !held && mode !== "meet" && life < .5 && ear.tension < .2 && t > 20) { ask(); looks++ }
+      else if (mode === "song") { if (water.song.flying > .05 ? modeAge > 14 : modeAge > 10 || ear.tension > .4 || strong) { water.song.seen = true; setVisit(pickWorld(P, "near")); setMode("near"); moved = true } }
+      else if (mode === "meet") { if (modeAge > 22 || meetGoal === 0 && modeAge > 8) { setVisit(pickWorld(P, life < .34 ? "far" : "near")); setMode(life < .34 ? "far" : "near"); moved = true } }
+      else if (come && !solo.on && !held && mode !== "meet" && mode !== "song" && meetGoal === 0) { setVisit({...come, gap: 0}); setMode("near"); moved = true } // it has come to us
+      else if (next && main && !solo.on && !held && mode !== "meet" && mode !== "song" && !early(next, P, t) && due(next, P, t)) { setVisit({...next, gap: 0}); setMode("near"); moved = true } // on the way in time for the main release
+      else if (solo.due && wondrous() && (mode === "round" && stay > 5 && (!held || t > 28 && !dived && !changing(t)) || mode === "near" && gap > 30 && !dived)) { solo.on = true; solo.from = t; if (!been.includes(visit.id)) been.push(visit.id); setVisit(pickWorld(P, "far")); setMode("far"); moved = true } // it has had its time: now the open world
+      else if (mode !== "far" && calm > 5 && modeAge > 12 && !held && t > 40 && !been.includes(visit?.id)) { setVisit(pickWorld(P, "far")); setMode("far"); moved = true }
+      else if (mode === "far" && (modeAge > 6 && (ear.tension > .4 || life > .42) || modeAge > 14)) { if (!wondrous()) { setVisit(pickWorld(P, "near")); moved = true } setMode("near") }
+      else if (mode === "near" && visit && (gap < holdOff() + 5 + (wondrous() ? 0 : visit.radius * .15) || gap < 22 && to.dot(way) < .3)) setMode("round")
+      else if ((mode === "round" && stay > clamp(4 + (visit?.radius ?? 0) * .6, 7, 16) && !held || mode === "near" && modeAge > 45) && m.gather < .02 && ear.tension < .3) { setVisit(pickWorld(P, "near")); setMode("near"); moved = true }
+
+      // THE MEETING. During a build two worlds start to drift; a big enough opening brings them together, a small one lets them part.
+      meetAge += dt
+      if (!dived && !wondrous() && meet.k === 0 && meetGoal === 0 && meetAge > 46 && ear.tension > .3 && dial > .12 && mode !== "far" && gap < 40) pickPair(P)
+      if (meetGoal > 0) {
+        if (meetGoal < 1 && (strong || !visit || visit.id !== meet.a)) meetGoal = 0
+        if (meetGoal === .5 && meetAge > 16) meetGoal = 0
+        if (meet.k > .97) { meetHeld += dt; if (meetHeld > 14) meetGoal = 0 }
+      }
+      const drawn = meetGoal === 1 ? .62 : meetGoal ? .3 : .13
+      meetSpeed += ((meetGoal - meet.k) * drawn * drawn - meetSpeed * 2 * drawn) * dt; meet.k = clamp(meet.k + meetSpeed * dt)
+      if (meetGoal === 0 && meet.k < .002) { meet.k = 0; meetSpeed = 0 }
+      const focus = mode === "meet" ? meet : visit, R = mode === "meet" ? meet.larger * .7 : visit?.radius ?? 8
+
+      const lively = smooth(.12, .5, ear.energy), crowd = Math.min(1, (.14 + .56 * lively + .4 * smooth(.5, .8, ear.energy)) * (wondrous() || mode === "meet" ? .75 : 1))
+      if (main && t > main.t - .2 && t < main.t + .5) rested = main.t; const rest = t > rested + 3 && t < rested + 15 // after the greatest moment the ear rests: one thing beside the lead
+      const burst = water.burst ?? 0, lots = Math.min(1, Math.max(smooth(.35, .75, burst) * .85, bold < 0 ? crowd * mix(1, .22, -bold) : crowd * mix(1, 1.7, bold))), wanted = rest || solo.on ? Math.min(lots, .12) : lots; stage.crowd += (wanted - stage.crowd) * dt * (rest ? .9 : wanted > stage.crowd ? mix(.6, 2.6, smooth(.35, .75, burst)) : .25)
+      // Once in every song at least 8 s of the lead and the open world alone.
+      const roomy = !(main && main.t > t - 3 && main.t - t < (main.t === solo.peak ? 11 : 5)), eye = camera.position; camera.getWorldDirection(out); if (frame.n % 10 === 1) solo.great = wonders.reduce((a, w) => Math.max(a, shows(w, eye.x, eye.y, eye.z, out.x, out.y, out.z)), 0)
+      { let top = null; for (const c of water.cues ?? []) if (c.t > (solo.since ?? 0) && (!top || c.size > top.size)) top = c; if (top) solo.peak = top.t }
+      solo.due = !solo.done && roomy && t - (solo.since ?? 0) > 13 && t - solo.from > (solo.on ? 0 : 10)
+      if (!solo.on && solo.due && !wondrous() && mode !== "meet" && mode !== "song" && solo.great < .15) { solo.on = true; solo.from = t }
+      if (solo.on) { solo.bare = Math.max(water.cast.sun, water.cast.growth, water.cast.host, water.cast.wonder) < .1 && solo.great < .28 ? solo.bare + dt : 0; if (solo.bare > 8.6) { solo.done = true; solo.on = false } else if (!roomy && (solo.bare < 3 || main?.t === solo.peak) || t - solo.from > 16 && !solo.bare || t - solo.from > 27) solo.on = false } stage.alone = solo.on && solo.bare > 0
+      casts.step(dt, t, {early: t < 2.4 || !!act && (!act.phase || t - act.go < 2.5), seen: wondrous() ? shows(visit, eye.x, eye.y, eye.z, out.x, out.y, out.z) : 0, near: wondrous() && !solo.on, release: solo.peak, alone: solo.on, rest})
+      stage.focus = mode === "meet" ? "meet" : IDEAS[idea ?? "beside"].of === "way" || !visit ? "lead" : wondrous() ? "wonder" : "world"
+      const subject = stage.focus === "lead" ? P : focus ?? P; stage.id = visit?.id ?? -1
+      // ONE WONDER AT A TIME. wonder = the one that may arrive now: whoever we visit; else, with none in sight and nothing great about to happen, an invitation to the portal (4e11) or the morph (5e11) in turn; else -1.
+      if (wondrous()) { const f = Math.floor(+visit.id / 1e11) * 1e11; if (f === asked) { asked = 9e11 - asked; askAge = 0 } stage.wonder = visit.id }
+      else { if (frame.n % 30 === 1) { camera.getWorldDirection(out); const c = camera.position; alone = !wonders.some(w => Math.floor(+w.id / 1e11) * 1e11 !== asked && shows(w, c.x, c.y, c.z, out.x, out.y, out.z) > .1) }
+        const may = !act && alone && !rest && sinceWonder > 4 && !dived && !(main && main.t > t && main.t - t < 12); stage.wonder = may ? asked : -1; if (may && (askAge += dt) > 40) { asked = 9e11 - asked; askAge = 0 } }
+       stage.x = subject.x; stage.y = subject.y; stage.z = subject.z; stage.radius = stage.focus === "lead" ? 1 : stage.focus === "meet" ? meet.radius + meet.larger : visit.radius
+
+      // The stroke. A new one waits, coasting, for the next beat, and is held through a gather so it lands on the release.
+      const pace = mix(4.4, 2.5, clamp(life * .5 + ear.energy * .5)) * (reduced ? 1.25 : 1)
+      const ready = stroke > .8 * strokeLength, waits = m.gather > .3
+      if (ready && !answered && ((m.beat && !waits) || ear.opening)) answered = true
+      if (ear.opening && stroke > .55 * strokeLength) answered = true
+      if (answered) stroke += (strokeLength - stroke) * .2 + dt
+      else stroke += dt * (ready ? (waits ? .12 : .55) : 1)
+      if (stroke >= strokeLength) {
+        stroke = 0; answered = false; strokeLength = pace * (.94 + roll() * .12)
+        strength = ear.opening || waveAge >= 0 && waveAge < .6 ? 1.5 : mix(.75, 1.1, ear.energy)
+      }
+      const p = lead.pulse = clamp(stroke / strokeLength, 0, .9999)
+      // fast squeeze, slow opening, long glide; exactly 0 at both ends
+      const old = lead.squeeze
+      lead.squeeze = p < .24 ? smooth(-.03, .24, p) * smooth(0, .05, p) : (1 - smooth(.24, .82, p)) ** 1.35
+      lead.squeeze = clamp(lead.squeeze, old - .035, old + .06)
+      const push = Math.max(0, lead.squeeze - old) / dt
+
+      // The way: where it would like to go, in three dimensions.
+      wish.copy(way); let D = 60
+      if (focus) {
+        to.set(goal.x - P.x, goal.y - P.y, goal.z - P.z); D = Math.max(1, to.length()); to.divideScalar(D)
+        tmp.copy(way).addScaledVector(to, -way.dot(to)); if (tmp.lengthSq() < .01) tmp.set(-to.z, .3, to.x); tmp.normalize() // past it, not at it
+        const door = wondrous() && !passed && visit.through
+        if (mode === "round") { tmp.y *= .5; tmp.addScaledVector(to, -tmp.dot(to)); if (Math.hypot(tmp.x, tmp.z) < .3) { tmp.x -= to.z * .5; tmp.z += to.x * .5 } tmp.normalize() } // round its waist, rising and sinking, not over its poles
+        if (door) { // line up before it, then through the middle and out
+          const along = -(to.x * door.x + to.y * door.y + to.z * door.z) * D, s = opened || Math.sign(along) || 1, lat = Math.sqrt(Math.max(0, D * D - along * along))
+          if (Math.abs(along) < 16 && lat < 4) opened = s
+          const aim = opened ? -s * 24 : s * 16; out.set(goal.x + door.x * aim - P.x, goal.y + door.y * aim - P.y, goal.z + door.z * aim - P.z); wish.copy(out).normalize()
+          if (opened && along * s < -9) { passed = true; opened = 0 }
+        } else if (mode === "far" || mode === "song") wish.copy(tmp).multiplyScalar(.9).addScaledVector(to, clamp((D - (mode === "song" && water.song.flying > .05 ? 70 : R + Math.min(20, R * (mode === "song" ? .5 : .4) + 6))) / 9, -.8, 2.6))
+        else if (mode === "near") wish.copy(to).multiplyScalar(D).addScaledVector(tmp, R + 5).normalize() // aim beside it, so its size stays unknown
+        else if (mode === "round") {
+          const hold = holdOff(), k = clamp((clear(P.x, P.y, P.z) < 30 && D - R < 30 ? Math.min(D - R, clear(P.x, P.y, P.z) + (wondrous() ? 99 : 1.5)) : D - R) / 1 - hold, -6, 6) / 6
+          out.crossVectors(to, tmp); wish.copy(tmp).addScaledVector(out, tilt * .12).addScaledVector(to, k * (.9 + 1.6 * smooth(8, 20, D - R - hold))) // and slowly over, under and round
+        } else { // meet: stay beside the place where they touch, never between them
+          tmp.copy(to).negate(); const along = tmp.dot(axis); tmp.addScaledVector(axis, -along); if (tmp.lengthSq() < .01) tmp.set(-axis.z, .4, axis.x); tmp.normalize()
+          out.crossVectors(axis, tmp); if (out.dot(way) < 0) out.negate()
+          wish.copy(out).multiplyScalar(.7).addScaledVector(tmp, clamp((Math.min(26, (meet.radius + meet.larger) * .7 + 6) - D) / 8, -.9, .9)).addScaledVector(axis, clamp(-along * 1.4, -1, 1))
+        }
+      }
+      if (next && mode === "far") { out.set(next.x - P.x, next.y - P.y, next.z - P.z).normalize(); wish.addScaledVector(out, .55) } // already leaning toward what comes
+      if (focus && u.uSun && mode !== "meet") { const sun = u.uSun.value, dark = .45 + to.dot(sun); if (dark > 0) { out.copy(sun).addScaledVector(to, -to.dot(sun)); if (out.lengthSq() > .01) wish.addScaledVector(out.normalize(), Math.min(wondrous() && mode === "near" ? .25 : .6, dark)) } } // round to its light side, where our shadow falls on it
+      if (focus && mode !== "meet") { const steep = (goal.y - P.y) / D; wish.normalize(); wish.y += Math.sign(steep) * Math.max(0, Math.abs(steep) - .3) * 2.4 } // what is straight above or below cannot be framed
+      wish.normalize(); if (pull > 0) wish.lerp(way, pull); const loose = (1 - pull) * (mode === "far" ? .34 : mode === "near" ? .24 : .12) // a wandering animal, not a missile
+      wish.x += Math.sin(t * .061 + phases[0]) * loose; wish.z += Math.cos(t * .053 + phases[1]) * loose; wish.y += Math.sin(t * .083 + phases[2]) * loose * 1.2
+      if (!reduced && mode !== "meet") { const s = (1 - pull) * Math.sin(t * .39 + phases[4]) * mix(.45, .9, life) * (mode === "far" ? .6 : wondrous() && mode === "near" ? .4 : 1); wish.x -= way.z * s; wish.z += way.x * s; wish.y += (1 - pull) * Math.cos(t * .27 + phases[5]) * .3 }
+      if (pull > 0) { side.set(1, 0, 0).applyQuaternion(own.q); out.set(0, 1, 0); wish.addScaledVector(side, hand.x * 1.6 * pull).addScaledVector(out, hand.y * 1.3 * pull) } // long swings to either side, so that it is seen from more than one side
+      // Steer round whatever lies ahead, sooner when it is dead ahead.
+      let danger = 0
+      for (const L of [0, 5, 10, 16, 23]) {
+        const x = P.x + way.x * L, y = P.y + way.y * L, z = P.z + way.z * L, need = 3 + L * .16, over = need - clear(x, y, z)
+        if (over > 0) { slope(x, y, z, out); const k = Math.min(1.6, over / need * 1.9); if (out.dot(way) < -.85) out.addScaledVector(tmp, .8); wish.addScaledVector(out, k); danger = Math.max(danger, k) }
+      }
+      if (act) { // straight along its part
+        out.subVectors(act.p1, P); const left = out.length(); if (left < 7) act.there = true
+        if (!act.there) wish.copy(out).normalize(); else { tmp.subVectors(act.W, P).normalize(); wish.copy(way).addScaledVector(tmp, -way.dot(tmp)).normalize() } danger = 0 // arrived: round it, no further
+        for (const L of [0, 3, 6]) { const x = P.x + way.x * L, y = P.y + way.y * L, z = P.z + way.z * L, over = 2.1 - clear(x, y, z); if (over > 0) { slope(x, y, z, out); wish.addScaledVector(out, Math.min(1.2, over * .7)); danger = .5 } }
+      }
+      wish.normalize(); if (!act) wish.y = clamp(wish.y, danger > .4 || pull > .2 ? -.75 : -.34, mix(.7, .85, pull)); wish.normalize()
+      // It turns like something with weight: at most about 14 degrees a second.
+      const eager = mix(danger > .4 ? 1.1 : .85, 2.6, pull); tmp.subVectors(wish, way)
+      wayTurn.addScaledVector(tmp, eager * eager * dt).multiplyScalar(1 - 2 * eager * dt)
+      const nimble = act ? .6 : mode === "near" ? mix(.5, .3, smooth(-.2, .5, to.dot(way))) : .3, limit = mix(nimble, 1, pull); if (wayTurn.length() > limit) wayTurn.setLength(limit)
+      way.addScaledVector(wayTurn, dt).normalize()
+
+      // Its body leans up a little more than its way, and its strokes carry it.
+      const tall = upright()
+      const nod = reduced ? 0 : Math.sin(t * .31 + phases[3]) * .1, level = 1 - Math.abs(way.y)
+      want.copy(way); want.y += (lean.x * .8 + tall * .5) * level + nod; if (want.y < 0) want.y *= .4 // it sinks sideways rather than hanging head down
+      want.normalize()
+      lead.forward.addScaledVector(want.sub(lead.forward), dt * (.6 + lead.squeeze * .8)).normalize()
+      let cruise = mix(1, 4.2, clamp(life * .8 + ear.energy * .4)) + (mode === "near" ? .8 + ear.tension * 1.2 : 0) + (mode !== "round" && mode !== "meet" ? 1.6 * smooth(26, 50, gap) : 0)
+      if (waveAge >= 0) cruise += (mode === "meet" ? .6 : 2.4) * wavePower * (1 - smooth(3, 7.8, waveAge)) // an opening carries it off
+      if (mode === "round") cruise = Math.min(cruise, Math.max(1.2, D * .24)) // round a small world, slowly
+      if (wondrous() && mode === "near") cruise += 2.2 * smooth(16, 40, gap)
+      if (wondrous() && mode === "near" && main && main.t - lead0() > t) cruise = clamp((gap - holdOff() - 3) / Math.max(1, main.t - lead0() - t), cruise * .8, 7) // there as the song lets go
+      if (mode === "near" && !reduced) cruise = Math.max(cruise, 2.4 + 3.2 * smooth(12, 32, gap)) // even a quiet song gets somewhere
+      if (t < 12 && wondrous() && !reduced) cruise = Math.max(cruise, mode === "near" ? 5 : 3.4) // a song opens by going to something
+      if (taken()) cruise = Math.min(cruise, .8)
+      if (wondrous() && mode === "round") cruise = Math.min(cruise, 3) // slowly: it must be misread, then understood
+      if (mode === "meet") cruise = clamp(cruise, 2.6, 3.2) // in time to see it
+      if (pull > 0) cruise = mix(cruise, 2 + 2.6 * Math.min(1, Math.hypot(hand.x, hand.y)), pull)
+      cruise *= bold < 0 ? mix(1, .55, -bold) : mix(1, 1.12, bold)
+      if (reduced) cruise *= .8
+      if (act) cruise = act.phase ? Math.min(act.there ? 2.6 : 2 + .55 * act.p1.distanceTo(P), act.kind === "near" || act.kind === "none" ? 5.5 : 7.5, (act.phase === 1 && act.kind === "inside" ? 2 + 4.5 * (t - act.go) : 9)) : act.kind === "none" ? 3 : 1.1 // it holds back in the hush, and goes with the release
+      space0 += (Math.min(clear(P.x + way.x * 4, P.y + way.y * 4, P.z + way.z * 4), clear(P.x, P.y, P.z), clear(camera.position.x + follow.v.x, camera.position.y + follow.v.y, camera.position.z + follow.v.z) + 1.5) - space0) * dt * 2
+      if (!act) cruise = Math.min(cruise, 1.1 + Math.max(0, space0 - 1.5) * .75) // gently where it is narrow, for the animal and for the lens
+      if (mode === "near") cruise *= mix(.3, 1, smooth(-.5, .5, to.dot(way))) // it slows to turn round
+      surge.addScaledVector(tmp.copy(way).multiplyScalar(.7).addScaledVector(lead.forward, .3), push * dt * .95 * strength * cruise).multiplyScalar(1 - dt * .62)
+      tmp.copy(way).multiplyScalar(cruise * .55).add(surge)
+      const c0 = clear(P.x, P.y, P.z) + (act ? 1.2 : 0); if (c0 < 3.2) { slope(P.x, P.y, P.z, out); tmp.addScaledVector(out, (3.2 - c0) * 1.8) }
+      lead.velocity.addScaledVector(tmp.sub(lead.velocity), idea ? dt * 2.4 : 1)
+      if (!idea) lead.forward.copy(way).setY(.55).normalize()
+      P.addScaledVector(lead.velocity, dt)
+
+      if (focus) { goal.x += (focus.x - goal.x) * dt * .8; goal.y += (focus.y - goal.y) * dt * .8; goal.z += (focus.z - goal.z) * dt * .8 }
+      const gx = goal.x - follow.p.x, gy = goal.y - follow.p.y, gz = goal.z - follow.p.z, gf = Math.hypot(gx, gz), gd = Math.max(1, Math.hypot(gf, gy))
+      const aimYaw = yawOf(gx, gz), aimLift = -Math.asin(clamp(gy / gd, -1, 1)) * .8
+
+
+      // The camera's choice. It comes before anything it is measured from moves this step, so a change of mind is seamless.
+      age += dt; arc.t += dt
+      if (!idea) {
+        follow.p.copy(P).addScaledVector(lead.forward, -.35); follow.v.copy(lead.velocity)
+        bearing.x = yawOf(goal.x - P.x, goal.z - P.z); lift.x = -Math.asin(clamp((goal.y - P.y) / Math.max(1, goal.distanceTo(P)), -1, 1)) * .8; lift.v = 0; psi.x = yawOf(way.x, way.z); slant.x = 0
+        if (act) put(act.a0, 0); else begin(choose(.25, 0, !visit ? ["beside", "greeting"] : wondrous() ? ["vast", "wonder"] : landing ? ["spark", "reveal", "vast"] : ["vast"]), 0)
+      } else {
+        const watching = IDEAS[idea].of === "world"
+        if (moved) { // look from the new world, starting from exactly where the camera already is
+          const had = {x: bearing.x, v: bearing.v}, hadLift = {x: lift.x, v: lift.v}
+          bearing.x = nearAngle(aimYaw, bearing.x); bearing.v = 0; lift.x = aimLift; lift.v = 0
+          if (watching) { rebase(turn, had, bearing); rebase(rise, hadLift, lift) }
+        }
+        if (grip > 0 && idle < .05 && idea !== "behind") begin(choose(life, 0, ["behind"]), 2.4, true)
+        else if (act) { /* it has its own two shots */ }
+        else if (dived || changing(t) && watching && age > 3) { /* whoever has the picture keeps it */ }
+        else if (wondrous() && visit.through && !passed && gap < 14) { if (idea !== "behind") begin(choose(life, 0, ["behind"]), 6) }
+        else if (widen) begin(choose(life, 0, mode === "song" ? ["vast", "spark"] : ["spark"]), 9) // and then, from far enough away, all of it
+        else if (arc.t < arc.T && wondrous() && !moved) { /* one move, not broken off */ }
+        else if (!reduced && !moved && !wide && wondrous() && visit.id !== arc.id && !visit.through && watching && gap < 26 && age > 3 && (t < 6 ? t > 3 : t > 16 && mode === "round" && modeAge > 2) && cross()) { /* from one side of it to the other */ }
+        else if (t > 3 && t < 5 && age > 2.9 && !moved && wondrous() && !wide && !strong) begin(choose(life, 0, ["reveal", "over", "ride"]), 4.5, true) // or else the opening comes in close, and then goes wide
+        else if (wide && wide < (t < 40 ? 5 : 8)) { /* a quiet wide view */ }
+        else if (strong) begin(choose(1, 0, mode === "far" ? ["behind", "ahead"] : mode === "meet" ? ["meeting"] : wondrous() && mode === "round" ? ["wonder", "under", "over"] : OPEN), 6)
+        else if (ear.tension > .3 && age > 6 && gap < 26 && m.gather < .02 && !HIDE.includes(idea) && (!wondrous() || gap < visit.radius + 12) && (mode === "near" || mode === "round") || wondrous() && mode === "near" && age > 8 && !HIDE.includes(idea)) begin(choose(life, ear.tension, wondrous() && (ear.tension < .3 || t < 16 || gap > visit.radius + 12) ? ["vast", "wonder", "over"].filter(k => k !== idea) : HIDE), 7)
+        else if (ear.opening && mode === "far" && t > 5 && age > 5) begin(choose(life, 0, ["ride", "under", "over", "skim"]), 8) // a small opening in a quiet stretch still changes the view
+        else if (moved && visit && mode === "near" && !wondrous() && ear.tension < .3 && lookTo(visit) < .8) begin(choose(ear.energy, ear.tension, SHOW), 7) // see at once where we are going
+        else if (moved && watching || (age > length || age > 6 && (stale > 5 || t - news > 7) && mode !== "meet" ) && m.gather < .02 && ear.tension < .3) begin(choose(ear.energy, ear.tension), 7)
+        else if (mode === "round" && modeAge > 2 && age > 5 && ear.tension < .3 && (idea === "eclipse" || HIDE.includes(idea) || !watching && age > 8)) begin(choose(life, 0, wondrous() ? ["wonder"] : [...OPEN, "under", "spark"]), 9) // it was not that size at all
+      }
+      // What the shots are measured from. All of it moves as slowly as a thought.
+      const steady = smooth(.2, .6, gf / gd); if (moved || fresh0) seenYaw = aimYaw; circling += (clamp((nearAngle(aimYaw, seenYaw) - seenYaw) / dt, -.2, .2) * steady - circling) * dt * .7; seenYaw = aimYaw // it looks a little ahead of itself, or it would trail behind as we circle
+      bearing.step(nearAngle(aimYaw + circling * 2.6, bearing.x), .7 * steady + .02, dt); bearing.v = clamp(bearing.v, -.2, .2); lift.step(aimLift, .5, dt)
+      const flat0 = Math.hypot(way.x, way.z); psi.step(nearAngle(yawOf(way.x, way.z), psi.x), mix(.32, 1.3, pull) * smooth(.2, .6, flat0) + .04, dt); slant.step(Math.asin(clamp(way.y, -1, 1)) * -.45, .5, dt)
+      for (const g of all) g.step(dt)
+      dolly.step(reduced ? 0 : -.2 * ear.tension - .16 * ear.inhale + (waveAge >= 0 ? .2 * (1 - smooth(3, 7.8, waveAge)) : 0), 1.1, dt)
+
+      // Follow the animal's travel, not its strokes, so each stroke is seen to carry it through the picture.
+      centre.copy(P).addScaledVector(lead.forward, -.35)
+      const hold = clamp(6 / Math.exp(away.x) * mix(1, 1.7, tall), .8, 1.9) // close up, a stroke would throw it out of the picture
+      for (const k of ["x", "y", "z"]) { follow.v[k] += ((centre[k] - follow.p[k]) * hold * hold + (lead.velocity[k] - follow.v[k]) * 1.7 * hold) * dt; follow.p[k] += follow.v[k] * dt }
+
+      // Portrait: width is what runs out, so stand further back when close and hardly more when wide.
+      const open = Math.tan(camera.fov * Math.PI / 360), shot = IDEAS[idea]
+      let d = Math.exp(away.x + dolly.x); d *= bold < 0 ? mix(1, 1.6, -bold) : mix(1, .92, bold); d = mix(d, 4.6 + d * .86, tall); if (comes.x > 1e-3) d = mix(d, Math.max(2.4, 6.4 * Math.exp(-reach.x * .95)), comes.x)
+      const el = 1.05 * Math.tanh((rise.x + tipped(shot).x + hump()) / 1.05), A = swing(turn.x + from(shot).x, pull > .05 ? 1.2 : .42, dt, fresh0), sx = Math.sin(A), cz = Math.cos(A); let flat = Math.cos(el) * d
+      const c = camera.position, q = follow.p, sy = Math.sin(el), cy = Math.cos(el)
+      // Something solid may come between. Then draw in along the same line, early and gently, and drift back out when it has passed.
+      let free = d
+      for (const soon of act ? [0, .7] : [0, 1.5, 3, 4.5]) for (let far = 2.5; far < free; far += 1.2) {
+        const x = q.x + follow.v.x * soon + sx * cy * far, y = q.y + follow.v.y * soon + sy * far, z = q.z + follow.v.z * soon + cz * cy * far
+        if (clear(x, y, z) < 1.5) { free = Math.max(mix(3.6, 5.8, tall), far - 1.2); break }
+      }
+      if (fresh0) room.x = space.x = free / d
+      space.step(free / d, free / d < space.x ? 2.6 : .8, dt); room.step(space.x, 1.8, dt); { const x = Math.min(1, room.x), f = Math.min(.9, 2.8 / d), k = Math.min(1, .5 * (x + f + Math.sqrt((x - f) ** 2 + .003))); d *= k; flat *= k } // a soft floor: it never stops dead
+      c.set(q.x + sx * flat, q.y + Math.sin(el) * d, q.z + cz * flat)
+      // Move aside, in good time, from anything solid that would touch the lens now or soon, or stand between it and the lead.
+      want.set(0, 0, 0); let weight = .4; const berth = (act ? 1.7 : 2.4) + 2.2 * clamp(meetSpeed * 9) // wider while worlds are on the move
+      const avoid = (x, y, z, margin, f) => { const over = margin - clear(x, y, z); if (over <= -.6) return; const k = .5 * (over + Math.sqrt(over * over + .3)) / f * smooth(-.6, 0, over); slope(x, y, z, out)
+        if (f < 1) { side.subVectors(q, c).normalize(); out.addScaledVector(side, -out.dot(side)); if (out.lengthSq() < .02) out.set(-side.z, .3, side.x); out.normalize() }
+        want.addScaledVector(out, k * k); weight += k }
+      avoid(c.x + shove.p.x * .5, c.y + shove.p.y * .5, c.z + shove.p.z * .5, berth, 1); avoid(c.x + follow.v.x * 1.6, c.y + follow.v.y * 1.6, c.z + follow.v.z * 1.6, berth, 1)
+      for (const f of [.25, .4, .55, .75]) avoid(mix(q.x, c.x, f), mix(q.y, c.y, f), mix(q.z, c.z, f), 1.3, f)
+      want.divideScalar(weight).multiplyScalar(1.4)
+      if (fresh0) shove.p.copy(want)
+      shove.v.addScaledVector(tmp.subVectors(want, shove.p), 1.4 * dt).multiplyScalar(1 - 2.37 * dt); shove.p.addScaledVector(shove.v, dt); c.add(shove.p)
+      // and never through it. Real worlds are craggy, so which way is out can flip from one step to the next: the push follows softly.
+      const near = 1.5 - clear(c.x + guard.p.x * .5, c.y + guard.p.y * .5, c.z + guard.p.z * .5); want.set(0, 0, 0); if (near > -2) { slope(c.x, c.y, c.z, out); want.copy(out).multiplyScalar(.7 * (near + Math.sqrt(near * near + .5)) - .7 * (-2 + Math.sqrt(4.5))) }
+      if (fresh0) guard.p.copy(want)
+      guard.v.addScaledVector(tmp.subVectors(want, guard.p).clampLength(0, .55 + 1.4 * clamp(near - 1, 0, 1.2)), 12 * dt).multiplyScalar(1 - 6.9 * dt); guard.p.addScaledVector(guard.v, dt); c.add(guard.p)
+
+      // Aim so the lead sits off centre: room ahead of it when we watch its travel, room for the world when we watch that.
+      // The arms are part of the animal: about 4.5 m of them stream out behind. Where they would leave the picture, move the
+      // whole animal over, but never push the bell far past the middle: then, and only in the closest shots, they run out of frame.
+      trail.addScaledVector(want.copy(follow.v).normalize().multiplyScalar(-.9).addScaledVector(lead.forward, -.45).normalize().sub(trail), dt * .7)
+      side.subVectors(q, c); d = side.length(); side.divideScalar(d); up.set(0, 1, 0).addScaledVector(side, -side.y).normalize()
+      const right = tmp.crossVectors(side, up).normalize(), off = Math.sin(turn.x), on = Math.cos(turn.x)
+      const side0 = idea === "act" ? 0 : -.36 * off; px.step((side0 * (1 - .3 * tall) + ax.x * (idea === "act" ? 1 : on * on) * (1 - .35 * tall)), .9, dt); py.step(ay.x * (1 - Math.abs(hump())) - .36 * hump(), .9, dt); if (fresh0) { beside.x = wondrous() ? .35 : 1; px.x = idea === "act" ? ax.x : side0 + ax.x * on * on; py.x = ay.x; px.v = py.v = 0 }
+      const bell = 1 / (d * open), _ = beside.step(wondrous() && shot.of !== "way" ? .35 : 1, .8, dt), reachX = 4.3 * beside.x * trail.dot(right) * bell / camera.aspect, reachY = 4.3 * trail.dot(up) * bell
+      const vx = fit(px.x, reachX, bell / camera.aspect, .16) * open * camera.aspect, vy = fit(py.x, reachY, bell, .3) * open
+      const n = 1 / Math.hypot(vx, vy, 1), X = vx * n, Y = vy * n, F = n
+      const pitch = Math.asin(clamp(side.y / Math.hypot(Y, F), -1, 1)) - Math.atan2(Y, F)
+      const ahead = F * Math.cos(pitch) - Y * Math.sin(pitch), yaw = Math.atan2(-side.x, -side.z) + Math.atan2(X, ahead)
+      // It leans into a turn a little, as a swimmer does, and only when it looks along the way. The horizon is never far from level.
+      bank.step(reduced ? 0 : clamp(psi.v * .5 * Math.cos(A - psi.x), -.1, .1), .7, dt)
+      camera.rotation.set(pitch, yaw, bank.x, "YXZ")
+      own.p.copy(P); own.v.copy(lead.velocity); own.f.copy(lead.forward); own.c.copy(camera.position); own.q.copy(camera.quaternion); own.kept = true
+    },
+    dispose() {},
+  }
+}
