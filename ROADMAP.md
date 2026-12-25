@@ -153,3 +153,15 @@ vivid-radio is now its own registered project and the radio work continues in th
 successor thread; worker jobs dispatched from there bind the right repo. Everything
 in this repo (ROADMAP, PRD, designs, scripts) is the single source of truth for the
 handoff.
+
+## 6. When the studio takes a break — for later (2026-12-25)
+
+Found in the review of the break switch, which is live. None of them loses a song or a request.
+How it works today: [When the studio takes a break](wiki/system.md) and [line.js](line.js).
+
+| Weight | What a listener or the owner meets | Status |
+|--------|------------------------------------|--------|
+| P2 | Two rejected drafts in a row hand a turn to a free-play song although nothing is broken. A rejected draft should be tried again without losing its turn | OPEN |
+| P3 | The same words sent again with a new influence setting are ignored while the first request waits | OPEN |
+| P3 | When only the live station's writer is away, personal stations also read "The studio is taking a break" | OPEN |
+| P3 | The browser chooses the listener's number, so a script can still fill all 100 places in the line | OPEN |
