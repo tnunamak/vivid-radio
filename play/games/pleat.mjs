@@ -11,6 +11,7 @@ const L = 8, R = 392, T = 96, B = 752, CUT = 26;
 const SHEET = [[L + CUT, T], [R - CUT, T], [R, T + CUT], [R, B - CUT], [R - CUT, B], [L + CUT, B], [L, B - CUT], [L, T + CUT]];
 const NAP = 1.1, LEAP = 1.35, REST = 14, EAT = 27, STING = 25, CLASH = 26, SHORT = 34, SLAP = .09, HOLD = .16, OPEN = .2;
 const GARDEN = [[26, 150, 21, 2], [52, 132, 11, 4], [372, 414, 13, 1], [380, 444, 20, 3.6], [30, 718, 15, 5], [62, 736, 20, .6], [356, 726, 12, 2.4], [20, 396, 10, .3], [240, 116, 9, 3]];
+const CLING = 1.5;
 const POND = { x0: 40, x1: 360, y0: 134, y1: 712 };
 
 // The crease lies half way between where the sheet was taken and where it was put.
@@ -114,8 +115,10 @@ function land(s) {
   for (const m of list) if (m.kind === "meal" && eaten.has(m.b.id)) s.tongues.push({ x: Math.round(m.stay.x), y: Math.round(m.stay.y), tx: Math.round(over(c, m.lifted).x), ty: Math.round(over(c, m.lifted).y), t: s.t });
   s.tongues = s.tongues.slice(-6);
   // Fireflies are light: whoever was lifted and not eaten stays where the paper put it, and falls in with its new company.
+  // Then it clings to the water for a moment. Without that, the same few folds again and again roll the whole pond into one corner, and nobody has to look.
   let moved = 0;
-  for (const q of s.flies) if (s.t >= q.born && side(c, q) < 0) {
+  for (const q of s.flies) if (s.t >= q.born && side(c, q) < 0 && !(s.t < q.still)) {
+    q.still = s.t + CLING;
     const p = over(c, q); q.x = tenth(back(p.x, POND.x0, POND.x1)); q.y = tenth(back(p.y, POND.y0, POND.y1)); moved++;
     const mate = s.flies.find(o => o !== q && Math.hypot(o.x - q.x, o.y - q.y) < 40); if (mate) { q.a = mate.a; q.v = mate.v; q.seed = mate.seed + .06; }
     s.emit("settle", { x: q.x, y: q.y, i: moved });
@@ -394,7 +397,10 @@ export default {
     let near = null; const lookAt = q => { let best = null; for (const o of s.flies) { const d = Math.hypot(o.x - q.x, o.y - q.y); if (!best || d < best.d) best = { d, x: o.x - q.x, y: o.y - q.y }; } return best ?? { x: 0, y: -1 }; };
     const faded = p => { g.globalAlpha = 1; if (!lifted(p)) return p; return null; };
     for (const q of s.frogs) if (faded(q)) frogBody(g, s, q, q.x, q.y, lookAt(q));
-    for (const q of s.flies) if (faded(q)) flyBody(g, s, q, q.x, q.y);
+    for (const q of s.flies) if (faded(q)) {
+      flyBody(g, s, q, q.x, q.y);
+      if (s.t < q.still) { g.beginPath(); g.arc(q.x, q.y, 17, -Math.PI / 2, -Math.PI / 2 + TAU * (q.still - s.t) / CLING); g.strokeStyle = "#eaff70cc"; g.lineWidth = 2.4; g.stroke(); } // it clings until its ring has run out
+    }
     for (const q of s.wasps) if (faded(q)) waspBody(g, s, q, q.x, q.y);
     if (shape) {
       // Who is lifted rides the flap. It is drawn whole where it will come down, with the arc
@@ -490,6 +496,8 @@ export default {
     "fold in half": (s, m) => { const k = m.n % 50, n = Math.floor(m.n / 50) % 4, a = [[20, 420], [200, 730], [380, 420], [200, 120]][n], q = Math.min(1, k / 24); return { down: k < 30, x: mix(a[0], 400 - a[0], q), y: mix(a[1], 844 - a[1], q) }; },
     // Flicks the whole pond to the left, then up, and folds that corner onto the next frog, whoever may be in it.
     "sweep into a corner": (s, m) => { const k = m.n % 40, n = Math.floor(m.n / 40), q = Math.min(1, k / 20); if (!k) { const f = s.frogs[Math.floor(n / 3) % s.frogs.length]; m.go = n % 3 === 0 ? [68, 420, 10, 420] : n % 3 === 1 ? [200, 163, 200, 105] : f ? [POND.x0 + 6, POND.y0 + 6, f.x, f.y] : null; } return m.go ? { down: k < 25, x: mix(m.go[0], m.go[2], q), y: mix(m.go[1], m.go[3], q) } : { down: false }; },
+    // Rolls the pond up into one corner in five exact folds, and lays that corner on the next frog. The strongest hand that never looks.
+    "roll up the pond": (s, m) => { const k = m.n % 40, n = Math.floor(m.n / 40), q = Math.min(1, k / 20); if (!k) { const f = s.frogs[Math.floor(n / 6) % s.frogs.length]; m.go = [[207, 420, 87, 420], [200, 387, 200, 267], [116, 420, 36, 420], [200, 239, 200, 159], [200, 186, 200, 126]][n % 6] ?? (f ? [60, 150, f.x, f.y] : null); } return m.go ? { down: k < 25, x: mix(m.go[0], m.go[2], q), y: mix(m.go[1], m.go[3], q) } : { down: false }; },
     // Puts a firefly on a frog without looking at anything else.
     "first fly to first frog": (s, m) => { const k = m.n % 40; if (!k) { m.a = s.flies[0] && { x: s.flies[0].x, y: s.flies[0].y }; m.b = s.frogs[Math.floor(m.n / 40) % s.frogs.length]; m.b = m.b && { x: m.b.x, y: m.b.y }; } if (!m.a || !m.b) return { down: false }; const q = Math.min(1, k / 20); return { down: k < 25, x: mix(m.a.x, m.b.x, q), y: mix(m.a.y, m.b.y, q) }; },
   },

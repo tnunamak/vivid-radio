@@ -35,6 +35,12 @@ for (const game of games) {
   });
 }
 
+test("Pleat: a firefly just set down clings to the water, and a moment later the paper can move it again", () => {
+  const pleat = games.find(g => g.id === "pleat"), s = begin(pleat, 5), i = createInput(); s.t = 60; Object.assign(s, { frogs: [], wasps: [], school: 99, more: 99, sting: 99, flies: [{ id: 90, x: 100, y: 400, a: 0, v: 0, gold: false, born: -9, seed: 1 }] });
+  const go = n => { while (n--) { s.frogs = []; s.wasps = []; s.meter = 1; advance(pleat, s, i); } }, fold = (from, to) => { i.queue.push({ type: "down", x: from, y: 400 }); go(2); i.queue.push({ type: "move", x: to, y: 400 }); go(2); i.queue.push({ type: "up", x: to, y: 400 }); go(70); return s.flies[0].x; };
+  const there = fold(100, 280); assert.ok(there > 260, there); assert.ok(Math.abs(fold(280, 100) - there) < 8, "it moved at once"); go(180); assert.ok(fold(280, 100) < 140, "it never moves again");
+});
+
 test("the rules use only maths that every machine rounds alike", async () => {
   const rules = [...games.map(g => "games/" + g.id + ".mjs"), ...PAIRS.flat().filter(name => name.includes("-")).map(name => "versions/" + name + ".mjs"), ...["run", "circles", "tricks", "mind"].map(n => "kit/" + n + ".mjs")];
   const strays = text => { const code = text.replace(/\/\/.*$/gm, ""); return [/\*\*/.test(code) && "**", /\bMath\./.test(code) && !/import \{ Math \} from "\.{1,2}\/(kit\/)?maths\.mjs"/.test(code) && "the browser's Math", /globalThis|Date\.now|performance\.now/.test(code) && "the outside world"].filter(Boolean); };
