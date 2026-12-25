@@ -117,6 +117,16 @@ test("a rough far picture never mixes the forms of two media", async () => {
   share(0, 1, 0, 0); go(100); share(0, 0, 1, 0); go(300); const soon = handed.map(s => [...s].join()); share(0, 1, 0, 0); go(700); share(0, 0, 0, 1); go(700)
   assert.deepEqual(soon, ["2"], "what comes into view is not kept waiting"); assert.deepEqual(handed.map(s => [...s].join()).sort(), ["1", "2", "3"])
 })
+test("a desktop's far is carved where the listener looks before the world is shown, and all of it in time", async () => {
+  const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  const THREE = await import("three"), {createFar} = await import("../public/sea/surface.js"), {createWater} = await import("../public/sea/water.js"); hooks.deregister()
+  const water = createWater(), camera = new THREE.PerspectiveCamera(50, 1.1), fine = new Map(); let target = null, face = 0, carved = 0
+  const renderer = {compile() {}, getContext: () => ({flush() {}}), getRenderTarget: () => null, setRenderTarget(to, f = 0) { target = to; face = f }, render(quad) { const u = quad.material.uniforms; if (u.uLow || target?.width !== 1536) return
+    const {x, y, w, z} = target.scissor; carved += z * w; if (u.uRays.value > 1) for (let i = 0; i < w; i += 32) fine.set([u.uKind.value, face, x, y + i].join(), 1) }}
+  const far = createFar(water, 7, {name: "strong"}, renderer, true); water.uniforms.uShare.value[0].fromArray([1, 0, 0, 0]); water.uniforms.uPlaneOn.value = 0; for (const _ of far.open(camera))
+  ; const sky = 6 * 1536 ** 2; assert.ok(carved > sky * .08 && carved < sky * .5, "before the first whole picture: what is in view, once " + carved / sky)
+  let t = 0; const go = n => { while (n--) far.draw(t += 1 / 60, camera) }; far.spare(6); go(60 * 90); assert.equal(fine.size, 4 * 6 * 144 * 4, "all four media are fine in every direction")
+})
 test("whoever keeps a picture as large as the scene follows its size", () => {
   for (const [name, text] of Object.entries(files)) { if (["post.js", "live.js"].includes(name)) continue; const kept = /post\.scene\.(width|height)|= post\.scene\b/.test(text), follows = /post\.fit\(/.test(text); if (kept && !["hero.js"].includes(name)) assert.ok(follows, name + " keeps the size it was made with") }
   assert.match(files["hero.js"], /draw\(\) \{[^\n]*uPixel\.value\.set\(1 \/ post\.scene\.width/, "the lead reads the size at every picture"); assert.match(files["sea.js"], /resize\(w, h\) \{[^\n]*post\.resize\(w, h\)[^\n]*camera\.updateProjectionMatrix\(\)/)
