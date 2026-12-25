@@ -41,7 +41,7 @@ export function placeOf(seed, n) {
 
 export function create(ctx) {
   const {THREE, water, post, camera, seed} = ctx, V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion()
-  const inside = createInside(ctx, END), lens = createLens(ctx), object = new THREE.Group()
+  const inside = createInside(ctx, END), lens = createLens(ctx), object = new THREE.Group(); ctx.aside?.(ctx.late, inside.target, [...inside.passes, lens.pass]); ctx.late?.push([inside.scene, inside.eye, inside.target])
   const dive = water.dive = {k: 0, active: false, covered: false, stage: null, x: 0, y: 0, z: 0, age: 0, count: 0, next: null}
   water.leap = {count: 0, x: 0, y: 0, z: 0}
   const leadAt = V(), speck = V(), hold = V(), axis = V(), dir = V(), from = V(), pos = V(), tmp = V(), side = V(), lead_ = V(), up = new THREE.Vector3(0, 1, 0), look = Q(), turn = Q(), set = Q(), turned = Q(), m4 = new THREE.Matrix4()
@@ -141,7 +141,7 @@ export function create(ctx) {
   const draw0 = post.draw
   post.draw = function (n) {
     if (object.parent) object.parent.visible = true
-    inside.warm(seed)
+    if (ctx.built?.whole !== false) inside.warm(seed) // a page still building its world has better things to do
     if (!dive.active || Math.exp(Z - END) > STAND * .74) return draw0.call(this, n)
     const h0 = outline(Math.exp(Z)), h1 = outline(Math.exp(Z - END)), away = Z < .5
     side.copy(speck).applyMatrix4(camera.matrixWorldInverse); if (away && side.z > -.01) return draw0.call(this, n) // somebody looks the other way

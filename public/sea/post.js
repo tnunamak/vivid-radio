@@ -129,6 +129,7 @@ void main(){vec4 m=texture2D(a,v); vec3 c=m.rgb;
         const m = frame.music, x = Math.min(1, Math.max(0, ((m.level ?? .6) - .25 * (m.intimacy ?? 0) - .2) / .65)), goal = x * x * (3 - 2 * x), dt = clock === null ? 1e3 : Math.max(0, frame.t - clock)
         grade.uMood.value += (goal - grade.uMood.value) * (1 - Math.exp(-dt / 5)); clock = frame.t }
     },
+    passes: [down, up, finish], last: clean, // for sea.js, which has their shaders built early
     scene, grade, set hole(on) { clean.uniforms.uHole.value = on ? 1 : 0 }, layer: null, shade: null, // shade: multipliers from light.js, where things touch
     draw(frameNumber) {
       const layer = this.layer ?? black

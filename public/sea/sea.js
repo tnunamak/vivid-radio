@@ -16,6 +16,7 @@
 //          build,after,level,intimacy,harmonic,spark,airy,gather,release,hush 0..1, planned from the whole song}
 // lead  = {position, velocity, forward (unit, where the bell points), pulse 0..1 (phase of the stroke), squeeze 0..1}
 import * as THREE from "/vendor/three-160.module.js"
+import {createHelper} from "./helper.js"
 import {createCaustics, createWater} from "./water.js"
 import {createPost} from "./post.js"
 import {createFar} from "./surface.js"
@@ -49,7 +50,7 @@ export function createSea(options) { const work = making(options); let r; while 
  * It is told true after a piece so small that several may go before a pause. Then `begin` takes the place of the first step. */
 export async function openSea(options, breathe) {
   const work = making({...options, patient: true}); let r
-  while (!(r = work.next()).done) await breathe(r.value)
+  while (!(r = work.next()).done) await breathe("sums")
   return r.value
 }
 function* making({canvas, width, height, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = [], doors = null}) {
@@ -75,14 +76,20 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
     fragmentShader: water.glsl + far.glsl + "varying vec3 d; void main(){gl_FragColor=vec4(seaFar(normalize(d)),1.);}"}))
   sky.renderOrder = 1000; /* last of all that is solid, and as far as can be: painted only where nothing stands */ sky.frustumCulled = false; scene.add(sky)
   const stream = k => { let s = Math.imul(seed + 1, 0x9E3779B1) ^ Math.imul(k + 1, 0x85EBCA6B); return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
-  const ctx = {THREE, renderer, camera, water, post, quality: q, random, seed, reduced, patient, history, early: []} // early: what is drawn aside and only later, as [thing, lens, target]
+  const ctx = {THREE, renderer, camera, water, post, quality: q, random, seed, reduced, patient, history, built: {whole: !patient}, make: createHelper(patient), early: [], late: [], // what is drawn aside, as [thing, lens, target]: early before the first picture, late when the world stands (whole)
+    aside(list, target, materials) { const all = new THREE.Group(), plane = new THREE.PlaneGeometry(2, 2); for (const m of materials) if (m) all.add(new THREE.Mesh(plane, m)); list.push([all, camera, target]) }} // the shaders of passes that fill a picture
   const frame = {t: 0, dt: 1 / 60, n: 0, music: SILENCE, life: dial, dial, camera,
     lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
   const lit = !only || only.includes("light") ? light.create(ctx, scene) : null // before the parts: it adds its words to water.glsl
   const names = {director, dive, hand, ...(doors && {door: doors.door}), ...(doors?.pearls && {pearls: doors.pearls}), pulse, hero, garden, life, motes, figure, geometry, morph, portal, dream, song} // dive, the listener's hand and pulse run right after the director
   const parts = []; let touch = null
+  const compile = (o, root, lens, target) => { const before = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.compile({traverse: f => f(o), traverseVisible() {}}, lens, root); renderer.setRenderTarget(before) }
+  const early = function* () { // the card starts on the first picture's shaders while the rest of the world is still being worked out here
+    for (const [root, target] of [[scene, null], [parts.at(-1).object, null], ...ctx.early.map(([thing, , target]) => [thing, target])]) { const all = []; root.traverse(o => { if (o.material) all.push(o) }); for (const o of all) { compile(o, root === parts.at(-1).object ? scene : root, camera, target); yield true } } }
+  ctx.aside(ctx.early, post.scene, post.passes); ctx.aside(ctx.early, null, [post.last])
   for (const [name, part] of Object.entries(names)) if (name === "director" || !only || only.includes(name)) {
     yield; parts.push(part.create({...ctx, random: stream([...name].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7))})); if (name === "hand") touch = parts.at(-1).hand
+    if (patient && name === "hero") yield* early()
   }
   yield
   for (const part of parts) if (part.object) scene.add(part.object)
@@ -126,8 +133,7 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
     async ready(breathe, show) {
       const hand = async (all, root, lens, target) => {
         for (const o of all) {
-          const had = renderer.info.programs.length, before = renderer.getRenderTarget()
-          renderer.setRenderTarget(target); renderer.compile({traverse: f => f(o), traverseVisible() {}}, lens, root); renderer.setRenderTarget(before)
+          const had = renderer.info.programs.length; compile(o, root, lens, target)
           if (renderer.info.programs.length > had) await breathe()
         }
       }
@@ -135,6 +141,7 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
       const stands = o => [o.material].flat().every(m => renderer.properties.get(m).currentProgram?.isReady() ?? true)
       const until = async test => { for (let i = 0; i < 400 && !test(); i++) await breathe() }
       const shade = async () => { if (lit?.parts?.shadow?.twinned) { const {all, map} = lit.parts.shadow.twinned(); await hand(within(all), all, map.cam, map.target) } }
+      const late = async () => { for (const [thing, lens, target] of ctx.late) await hand(within(thing), thing, lens, target); await until(() => renderer.info.programs.every(p => p.isReady())); ctx.built.whole = true; ctx.make.close() }
       const everything = within(scene), lead = parts[Object.keys(names).indexOf("hero")]?.object
       if (show && lead) {
         const firsts = new Set([sky, ...within(lead)]), hidden = new Map(), P = frame.lead.position, at = new THREE.Vector3(), far_ = o => (o.geometry.boundingSphere || o.geometry.computeBoundingSphere(), at.copy(o.geometry.boundingSphere?.center ?? P).applyMatrix4(o.matrixWorld).distanceTo(P) - (o.geometry.boundingSphere?.radius || 0))
@@ -148,12 +155,13 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
         for (const o of others) { await hand([o], scene, camera, null); o.met = true; join() }
         await until(() => { join(); return !hidden.size }); for (const [o, mask] of hidden) { o.layers.mask = mask; delete o.met }
         for (const _ of far.open(camera)) await breathe()
-        dawn = 2; return
+        await until(() => ctx.make.idle); dawn = 2; await late(); return
       }
       await shade(); for (const [thing, lens, target] of ctx.early) await hand(within(thing), thing, lens, target)
       await hand(everything, scene, camera, null)
       await until(() => renderer.info.programs.every(p => p.isReady()))
       for (const _ of far.open(camera)) await breathe()
+      await until(() => ctx.make.idle); await late()
     },
     draw() {
       renderer.info.reset(); sky.position.copy(camera.position); camera.updateMatrixWorld()
@@ -166,6 +174,6 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
       post.look?.({near: camera.near, far: camera.far, lead: frame.lead.position, camera, medium: water.medium, stage: water.stage, frame})
       post.draw(pictures++)
     },
-    dispose() { for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
+    dispose() { ctx.make.stop(); for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
   }
 }

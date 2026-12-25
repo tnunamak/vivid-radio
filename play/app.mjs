@@ -181,7 +181,7 @@ addEventListener("popstate", () => { const id = location.hash.slice(1); id === "
 // A tap on nothing often means that something looked like a button.
 document.addEventListener("click", e => { if (e.target !== field && !e.target.closest?.("button")) recorder?.idle(e.target.closest?.("#home, #choose, #title, #over, #pause")?.id ?? "stage", e.clientX, e.clientY); });
 $("#record button").onclick = () => { recorder.turn(!recorder.on); if (!recorder.on) { unsent.length = 0; keep.set("unsent", unsent); } show(); };
-addEventListener("storage", e => { if (e.key === "lab:quiet") { recorder?.turn(e.newValue !== "true"); if (desk.screen === "home") show(); } });
+addEventListener("storage", e => { if (e.key === "lab:quiet") { (recorder ?? parked)?.turn(e.newValue !== "true"); if (desk.screen === "home") show(); } });
 addEventListener("error", e => recorder?.fault(e.message, (e.filename ?? "").split("/").pop() + ":" + e.lineno)); addEventListener("unhandledrejection", e => recorder?.fault(e.reason?.message ?? "A promise failed", String(e.reason?.stack ?? "").split("\n")[1]?.trim().split("/").pop()));
 const pause = () => { if (desk.screen === "play") { thumb = null; go("pause"); } };
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); recorder?.away(document.hidden); });

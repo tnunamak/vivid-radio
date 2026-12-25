@@ -166,6 +166,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
   // One piece of work, then a pause until the card has done it: other apps and the page's own buttons get their turn.
   const breather = gl => { let last = performance.now(); return async small => {
     if (small && performance.now() - last < 12) return
+    if (small === "sums") { await new Promise(done => setTimeout(done)); last = performance.now(); return } // nothing was drawn: the card need not be asked, and it is busy with the first shaders
     const mark = gl()?.fenceSync(37143, 0); gl()?.flush()
     for (let i = 0; i < 500; i++) { await new Promise(done => setTimeout(done, i ? 6 : 0)); if (!mark || gl().isContextLost() || gl().getSyncParameter(mark, 37140) === 37145) break }
     if (mark) gl().deleteSync(mark)
