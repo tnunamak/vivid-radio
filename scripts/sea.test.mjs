@@ -63,7 +63,7 @@ test("a slow card is noticed within seconds, a busy page is not mistaken for one
   const [end, late] = run(300, 20, 60); assert.equal(end, "hopeless"); assert.ok(late < 12)
 })
 test("the new sea opens in pieces, and films and pages build the same one", () => {
-  assert.match(files["sea.js"], /export function createSea\(options\) \{ const work = making\(options\)/); assert.match(files["sea.js"], /const work = making\(\{\.\.\.options, patient: true\}\)/)
+  assert.match(files["sea.js"], /export function createSea\(options\) \{ const work = making\(options\)/); assert.match(files["sea.js"], / work = making\(\{\.\.\.options, patient: true, owned\}\)/)
   assert.match(files["live.js"], /await openSea\(/); assert.ok(!/createSea\(/.test(files["live.js"]), "the page never builds the sea in one go")
 })
 
@@ -155,6 +155,13 @@ test("a page lets the helper raise its first worlds, and none shows before its s
   assert.match(files["garden.js"], /prepare\(frame\) \{[^}]*prepared = waits = true/); assert.match(files["garden.js"], /do yield; while \(!dressed\(\)\)/)
   assert.ok(files["sea.js"].indexOf('if (patient && name === "hero") yield* early()') > 0, "the first picture's shaders start as soon as the lead is made")
 })
+test("a sea that breaks while it opens leaves no worker behind", async () => {
+  const start = files["live.js"].indexOf("    try { await made.begin("), body = files["live.js"].slice(start, files["live.js"].indexOf("arriving = false; pace", start)); assert.ok(start > 0)
+  const open = new (Object.getPrototypeOf(async () => {}).constructor)("made", "world", "last", "present", "rows", "at", "HZ", "SILENCE", "breathe", body)
+  for (const [shown, times] of [[false, 1], [true, 0]]) { let gone = 0; const made = {begin: async () => { throw Error("broken") }, dispose: () => gone++}
+    await assert.rejects(open(made, shown ? made : null, null, null, null, 0, 60, {}, null), /broken/); assert.equal(gone, times, shown ? "the page itself lets go of a sea it shows" : "a sea never shown is thrown away") }
+  assert.match(files["sea.js"], /owned\.push\(\{dispose: ctx\.make\.stop\}\)/); assert.match(files["sea.js"], /owned\.push\(parts\.at\(-1\)\)/)
+})
 test("a beat travels through the distance and swells: no place in it flashes", async () => {
   const {createFarBeat, BEATS} = await import("../public/sea/far-beat.js"), at = (list, late) => { const x = Math.min(BEATS - 1.01, late * 10), i = Math.floor(x); return list[i] + (list[i + 1] - list[i]) * (x - i) }
   const film = song => { const far = createFarBeat(), seen = []; for (let n = 0; n < 900; n++) { far.listen((late, out) => Object.assign(out, song(n - Math.round(late * 60)))); if (n >= 600) seen.push(at(far.list, .65)) } return {seen, list: far.list} }
@@ -165,6 +172,7 @@ test("a beat travels through the distance and swells: no place in it flashes", a
   const dance = hz => { let push = 0, mass = 0; const past = Array.from({length: 1800}, (_, n) => { push = Math.max(push * Math.exp(-5.5 / 60), Math.floor((n + 1) * hz / 60) > Math.floor(n * hz / 60) ? .73 : 0); return mass += (push * .85 * .74 - mass) * (1 - Math.exp(-(mass < push ? 13 : 4.5) / 60)) })
     const far = createFarBeat(), seen = past.map((_, n) => { far.listen((late, out) => { out.mass = past[n - Math.round(late * 60)] ?? 0; out.sing = 0 }); return at(far.list, .65) }).slice(1200); return [Math.max(...seen) - Math.min(...seen), Math.max(...seen.slice(1).map((x, i) => Math.abs(x - seen[i])))] }
   for (const hz of [1, 1.5, 2]) { const [swing, jump] = dance(hz); assert.ok(swing > .3 && jump < .08, `${hz} beats a second: swing ${swing}, step ${jump}`) }
+  { const [swing, jump] = dance(2.7); assert.ok(swing < .5 && jump < .1, `2.7 beats a second: swing ${swing}, step ${jump}`) }
   for (const hz of [3, 4, 6]) assert.ok(dance(hz)[0] < .14, hz + " beats a second would flicker")
   const voice = film(n => ({mass: 0, sing: .5 + .4 * Math.sin(n / 40)})).seen; assert.ok(Math.max(...voice) > .3, "without low notes the singing carries it"); assert.ok(Math.max(...voice) <= .6)
   const sung = far => film(n => ({mass: far * drum(n * .6).mass, sing: .5 + .4 * Math.sin(n / 40)})).list; assert.ok(sung(.15).reduce((sum, x) => sum + x) > 1.15 * film(n => ({mass: .15 * drum(n * .6).mass, sing: 0})).list.reduce((sum, x) => sum + x), "a faint bass does not silence the voice")
