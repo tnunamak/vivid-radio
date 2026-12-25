@@ -79,7 +79,10 @@ export async function mountSea({audio, sea: flat, jamToast, $}, host = {}, fallb
   for (const event of ["playing", "emptied", "loadedmetadata"]) audio.addEventListener(event, follow)
 
   flat.style.display = "" // the simple water, until the new sea has built its first picture
-  jamToast("Opening the new sea…")
+  // Said where nothing else stands, and for as long as it is true: a slow phone needs longer than a passing notice lasts.
+  const notice = document.createElement("div"); notice.setAttribute("role", "status"); notice.textContent = "Opening the new sea…"
+  notice.style.cssText = "position:fixed;left:0;right:0;top:42%;z-index:3;text-align:center;pointer-events:none;color:var(--sand);font:550 15px/1.4 var(--font);transition:opacity .8s"
+  document.body.appendChild(notice)
   await Promise.race([follow() ?? 0, new Promise(done => setTimeout(done, 4000))])
   const old = $("abyss"), place = () => audio.currentTime || 0, since = n => rows ? rows.slice(Math.max(0, Math.round(n * HZ))) : []
   let world = null, canvas = null, shape = 0, offset = 0, frameId = 0, pace = createPace(), building = false, fence = null, since0 = 0, weak = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700, scale = 1, lost = false
@@ -119,7 +122,7 @@ export async function mountSea({audio, sea: flat, jamToast, $}, host = {}, fallb
 
   const clock = createWorldClock()
   await new Promise(done => setTimeout(done, 60)) // let the notice show
-  await build()
+  try { await build() } finally { notice.style.opacity = "0"; setTimeout(() => notice.remove(), 900) }
   flat.style.display = "none"
   const lens = $("lensBtn"); lens.disabled = true; lens.title = "The new sea has one lens"
   const again = () => { if (!building && !lost) build().then(wake, stop) }
