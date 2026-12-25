@@ -54,6 +54,7 @@ void main(){
   float drawn=smoothstep(.9,6.,sunk)*smoothstep(.05,.5,k); int s=sideOf(cameraPosition);
   vec3 c=seaLight(alb,N,V,p,thin,ao)+extra; c+=alb*scatterOf(1-s,rd)*drawn*1.6*uOther; c=mix(c,(alb*alb*1.2+vec3(.16,.02,.06))*uSunColor*.6+c*.45,lip*.65);
   c=through(s,c,rd,min(L,130.));
+  edge*=mix(.30,1.,smoothstep(1.,9.,abs(dot(cameraPosition,uPlane.xyz)+uPlane.w))); // right at the lens it is a breath of colour, never a curtain over the picture
   gl_FragColor=vec4(c,edge*edge);
 }`})
   const mesh = new THREE.Mesh(web, stuff); mesh.frustumCulled = false; mesh.renderOrder = -1; mesh.userData.shadow = false; // laid down before every other thing that is part clear

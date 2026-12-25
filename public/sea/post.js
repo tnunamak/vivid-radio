@@ -53,7 +53,9 @@ vec3 reef(vec3 c){float x=min(c.r,min(c.g,c.b)); c-=x<.08?x-6.25*x*x:.04; float 
  float hot=max(p-.42,0.)/.56,n=p<.42?p:.42+.56*mix(1.-exp(-hot*.82),hot/(hot+1.3),.55),over=max(p-.9,0.),open=.45*over/(over+3.2);
  return n*mix(r,sqrt(r),open);}
 void main(){vec3 wide=texture2D(glow,v).rgb,c=texture2D(a,v).rgb*texture2D(shade,v).rgb+soft(texture2D(layer,v).rgb)*(1.-.85*uPale);
- c+=texture2D(tight,v).rgb*uTight*(1.-.70*uPale)+wide*uGlow*(1.-.85*uPale);
+ vec3 near=texture2D(tight,v).rgb; c+=near*uTight*(1.-.70*uPale)+wide*uGlow*(1.-.85*uPale);
+ // Lit walls must not bloom, or white turns to milk; what burns far brighter than any wall must, or it is orange paint and no light.
+ c+=uPale*(max(near-1.15,0.)*.42+max(wide-.95,0.)*.34);
  // 0 at the lead and nearer, 1 from about nine times as far. Whatever writes no depth counts as far away.
  float d=uLens.x*uLens.y/(uLens.y-texture2D(depth,v).r*(uLens.y-uLens.x)),away=smoothstep(.46,.10,uLens.z/(uLens.z+d))*uApart;
  // Who may be loud. 1 on the lead and its arms; 1 on the thing on stage; and how far a colour belongs to a large area of the same colour.
@@ -82,7 +84,7 @@ void main(){vec3 wide=texture2D(glow,v).rgb,c=texture2D(a,v).rgb*texture2D(shade
  float mid=mix(.072,.40,uPale),k=1.+uContrast*mix(.42,.80,uPale)*mix(.78,1.14,uMood),top=mix(.9,1.6,uPale);
  c*=pow(1.+pow(max(c.r,max(c.g,c.b))/top,3.),(1.-k)/(3.*k)); float y=max(dot(c,Y),1e-5);
  c=mix(c*pow(y/mid,k-1.),mid*pow(max(c,1e-5)/mid,vec3(k)),.5)*1.12*(1.+.16*(1.-away)*(1.-uPale));
- c*=pow(clamp(y/mid,.05,1.),-.62*(k-1.)*uPale*(1.-own)); // in a white room shade is light too: it keeps the richer dye and gives most of the darkness back
+ c*=pow(clamp(y/mid,.05,1.),-.42*(k-1.)*uPale*(1.-own)); // in a white room shade is light too: it keeps the richer dye and gives most of the darkness back
  c=reef(c);
  c=clamp(c,0.,1.); c=mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c));
  gl_FragColor=vec4(c,dot(c,vec3(.299,.587,.114)));}`,
