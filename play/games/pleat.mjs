@@ -397,8 +397,8 @@ export default {
     let near = null; const lookAt = q => { let best = null; for (const o of s.flies) { const d = Math.hypot(o.x - q.x, o.y - q.y); if (!best || d < best.d) best = { d, x: o.x - q.x, y: o.y - q.y }; } return best ?? { x: 0, y: -1 }; };
     const faded = p => { g.globalAlpha = 1; if (!lifted(p)) return p; return null; };
     for (const q of s.frogs) if (faded(q)) frogBody(g, s, q, q.x, q.y, lookAt(q));
-    for (const q of s.flies) if (faded(q)) {
-      flyBody(g, s, q, q.x, q.y);
+    for (const q of s.flies) if (faded(q) || s.t < q.still) {
+      g.globalAlpha = 1; flyBody(g, s, q, q.x, q.y);
       if (s.t < q.still) { g.beginPath(); g.arc(q.x, q.y, 17, -Math.PI / 2, -Math.PI / 2 + TAU * (q.still - s.t) / CLING); g.strokeStyle = "#eaff70cc"; g.lineWidth = 2.4; g.stroke(); } // it clings until its ring has run out
     }
     for (const q of s.wasps) if (faded(q)) waspBody(g, s, q, q.x, q.y);
@@ -408,6 +408,7 @@ export default {
       for (const [list, kind] of [[s.flies, "fly"], [s.wasps, "wasp"], [s.frogs, "frog"]]) for (const q of list) {
         if (!lifted(q) || s.t < q.born - .4) continue;
         const p = over(shape, q, turn);
+        if (s.t < q.still) { g.globalAlpha = .45; disc(g, p.x, p.y, 5, "#d8ff5c"); g.globalAlpha = 1; continue; } // it stays below; only its print comes along, for a frog to catch
         if (f.phase === "drag") {
           g.globalAlpha = .5; ring(g, q.x, q.y, kind === "frog" ? 20 : 9, "#bfeee6", 1.5);
           const bow = Math.min(70, Math.hypot(p.x - q.x, p.y - q.y) * .25);
