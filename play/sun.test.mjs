@@ -36,5 +36,14 @@ test("both kinds of sound tell the recorder whether they are running", async () 
 });
 test("somebody who never pushes or pulls is told, when it matters and not for ever", () => {
   const heard = plays => { const q = openSession(sun, { seed: 3 }), said = new Set(); q.send("down", 200, 600); for (let n = 0; n < 120 * 40 && !q.s.over; n++) { if (n % 40 === 0) q.send("move", 200 + clamp(angle(q.s.sun) / WALL + .1, -1, 1) * 160, 600); q.tick(); const cue = sun.cue(q.s, plays); if (cue) { said.add(cue); if (/Pull/.test(cue)) assert.ok(q.s.sun.z < q.s.you.z); } } return [...said].sort(); };
-  assert.deepEqual(heard(1), ["Pull back! Let it catch up.", "Push up to hit harder."]); assert.deepEqual(heard(9), ["Pull back! Let it catch up."]);
+  assert.deepEqual(heard(1), ["Every ring keeps the sun burning.", "Pull back! Let it catch up.", "Push up to hit harder.", "The sun is going out! Rings light it up."]); assert.deepEqual(heard(9), ["Pull back! Let it catch up."]);
+});
+test("somebody who pulls back as told is not told again once the sun has come round", () => {
+  for (let seed = 1; seed < 21; seed++) { const q = openSession(sun, { seed }); q.send("down", 200, 560); for (let n = 0; n < 120 * 40 && !q.s.over; n++) { const cue = sun.cue(q.s, 1), pull = /^Pull/.test(cue); assert.ok(!pull || q.s.sun.z < q.s.you.z, "seed " + seed); q.send("move", 200 + clamp(angle(q.s.sun) / WALL, -1, 1) * 160, pull ? 680 : 560); q.tick(); } }
+});
+test("sound turned off stays off, the rolling too", async () => {
+  const { createRoom } = await import("./kit/room.mjs"), made = [], dial = () => ({ value: 0, to: null, setTargetAtTime(v) { this.to = v; }, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} });
+  const context = new Proxy({ state: "running", sampleRate: 48000, currentTime: 0, destination: {} }, { get: (own, name) => name in own ? own[name] : () => { const node = { name, connect: to => to, start() {}, stop() {}, copyToChannel() {} }; for (const q of ["gain", "frequency", "Q", "pan", "threshold", "ratio", "attack", "release", "playbackRate", "detune"]) node[q] = dial(); made.push(node); return node; } });
+  const room = createRoom({ context }), air = { light: 1, speed: .7, lean: .2 }; room.ready(); const roll = made.slice(made.findIndex(n => n.loop)).find(n => n.name === "createGain").gain;
+  room.band(sun.music, .3, air); assert.ok(roll.to > .1); room.on(false); assert.equal(roll.to, 0); room.band(sun.music, .3, air); assert.equal(roll.to, 0); room.on(true); room.band(sun.music, .3, air); assert.ok(roll.to > .1);
 });

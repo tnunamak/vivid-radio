@@ -58,6 +58,12 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
     const page = await browser.newPage(); await page.addInitScript(() => { const real = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...more) { return kind === "webgl2" ? null : real.call(this, kind, ...more); }; });
     await page.goto(url + "#" + deep.id); await page.waitForFunction(() => /cannot do that/.test(document.querySelector("#title small").textContent)); await page.click("#title"); assert.equal(await page.evaluate(() => lab.desk.screen), "title"); await page.close();
   });
+  if (deep) await t.test("a 3D game waits for its picture, says when it did not arrive, and takes touches everywhere on a wide phone", async () => {
+    const page = await browser.newPage({ viewport: { width: 844, height: 390 } }), small = () => page.textContent("#title em"); let answer; await page.route("**/vendor/three*", route => new Promise(done => { answer = way => { route[way](); done(); }; }));
+    await page.goto(url + "#" + deep.id); await page.waitForFunction(() => globalThis.lab); assert.equal(await small(), "Getting it ready"); assert.equal(await page.isDisabled("#title"), true); await page.evaluate(() => document.querySelector("#title").onclick()); assert.equal(await page.evaluate(() => lab.desk.screen), "title");
+    while (!answer) await page.waitForTimeout(20); answer("abort"); await page.waitForFunction(() => document.querySelector("#title em").textContent === "Try again"); await page.unroute("**/vendor/three*"); await page.click("#title");
+    await page.waitForFunction(() => globalThis.lab && document.querySelector("#title em").textContent === "Tap to play"); await page.click("#title"); await page.mouse.move(60, 200); await page.mouse.down(); await page.waitForFunction(() => lab.desk.match.s.woke); await page.close();
+  });
   const [pair] = (await loadPairs()).filter(q => games.some(g => g.id === q.game));
   if (pair) await t.test("two versions are played blind and one is chosen", async () => {
     const context = await browser.newContext({ viewport: { width: 412, height: 785 }, hasTouch: true, isMobile: true }), page = await context.newPage(), wrong = [], shoot = name => shots && page.screenshot({ path: join(shots, "choose-" + name + ".png") }); page.on("pageerror", e => wrong.push(e.message));

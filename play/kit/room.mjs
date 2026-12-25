@@ -64,7 +64,7 @@ export function createRoom({ context = null } = {}) {
     end() { [7, 4, 2, 0].forEach((i, n) => hit("bell", { rate: 2 ** (semis(i - 5) / 12), g: .28, at: .1 + n * .24, room: 1 })); },
   };
   function band(tune, heat, { light = 1, speed = 0, lean = 0 } = {}) {
-    if (broken) return; if (wind) { const t = ac.currentTime, going = tune && heat != null; wind.gain.gain.setTargetAtTime(going ? .1 + .16 * Math.min(1, speed) : 0, t, .06); wind.band.frequency.setTargetAtTime(150 + 260 * speed + 420 * Math.abs(lean), t, .05); wind.pan.pan.setTargetAtTime(lean * .6, t, .05); dim.frequency.setTargetAtTime(300 + 7000 * light * light, t, .2); }
+    if (broken) return; if (wind) { const t = ac.currentTime, going = on && tune && heat != null; wind.gain.gain.setTargetAtTime(going ? .1 + .16 * Math.min(1, speed) : 0, t, .06); wind.band.frequency.setTargetAtTime(150 + 260 * speed + 420 * Math.abs(lean), t, .05); wind.pan.pan.setTargetAtTime(lean * .6, t, .05); dim.frequency.setTargetAtTime(300 + 7000 * light * light, t, .2); }
     if (!tune || heat == null) { song = null; return; } if (!ready() || !context && ac.state !== "running") return;
     const now = ac.currentTime, beat = 60 / tune.bpm / 4; if (!song || now - song.at > 1) song = { at: now + .06, n: 0, heat }; song.heat += (heat - song.heat) * .03;
     for (; song.at < now + .12; song.at += beat, song.n++) {

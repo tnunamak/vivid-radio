@@ -122,7 +122,7 @@ export function createView(canvas, { calm = false } = {}) {
   const throws = (from, n, speed, size, forward = 0, life = .7) => { for (let i = 0; i < n; i++) { const k = alive[nextSpark++ % TRAIL], a = Math.random() * 6.283, b = Math.random() * 2 - 1, v = speed * (.3 + Math.random()), c = Math.sqrt(1 - b * b); Object.assign(k, { t: 0, life: life * (.5 + Math.random()), x: from.x, y: from.y, z: from.z, vx: Math.cos(a) * c * v, vy: Math.sin(a) * c * v, vz: b * v + forward, size: size * (.5 + Math.random()) }); } };
 
   // Each stretch of the way has its own stone and sky. They run into each other.
-  const LANDS = [["#6a5f9e", "#2a1c44", "#0a0920"], ["#3f8291", "#123643", "#050f20"], ["#96546b", "#451c33", "#140719"], ["#5b7a57", "#1f3a33", "#06121a"]].map(list => list.map(c => new THREE.Color().setStyle(c, THREE.LinearSRGBColorSpace))), ember = new THREE.Color(1, .34, .13), flame = new THREE.Color(1, .60, .24), gold = new THREE.Color(1, .82, .46);
+  const LANDS = [["#6a5f9e", "#2a1c44", "#0a0920"], ["#2f94a3", "#0f4a58", "#04162c"], ["#b0506a", "#5c1f3a", "#1d0620"], ["#5f9150", "#1f4f3a", "#04191c"]].map(list => list.map(c => new THREE.Color().setStyle(c, THREE.LinearSRGBColorSpace))), ember = new THREE.Color(1, .34, .13), flame = new THREE.Color(1, .60, .24), gold = new THREE.Color(1, .82, .46);
   const turn = new THREE.Quaternion(), step = new THREE.Quaternion(), axis = new THREE.Vector3(), back = { a: 0, wide: 0, jolt: 0, flare: 0 }; let was = null, wide = 1;
   return {
     size(w, h, sharp) { renderer.setPixelRatio(sharp); renderer.setSize(w, h, false); u.sharp.value = sharp * h / 785; wide = w / h; camera.aspect = wide; camera.updateProjectionMatrix(); },
@@ -139,7 +139,7 @@ export function createView(canvas, { calm = false } = {}) {
       spin.value.makeRotationFromQuaternion(turn).transpose();
       if (was.pulse > 0) { was.pulse += dt * 95; if (was.pulse > you.z + 260) was.pulse = -99; }
       Object.assign(was, { s, t: s.t, z: you.z, a: you.a, hits: s.hits, lost: s.lost, warm: s.warm }); for (const [name, rate] of [["wide", 3.2], ["jolt", 3], ["flare", 4]]) back[name] *= Math.exp(-rate * dt);
-      const land = you.z / 1150, i = Math.floor(land), mixed = THREE.MathUtils.smoothstep(land - i, .72, 1), A = LANDS[i % 4], B = LANDS[(i + 1) % 4]; [u.rock, u.far, u.high].forEach((c, n) => c.value.copy(A[n]).lerp(B[n], mixed));
+      const land = you.z / 450, i = Math.floor(land), mixed = THREE.MathUtils.smoothstep(land - i, .72, 1), A = LANDS[i % 4], B = LANDS[(i + 1) % 4]; [u.rock, u.far, u.high].forEach((c, n) => c.value.copy(A[n]).lerp(B[n], mixed));
       const light = Math.max(0, s.light), lit = s.over ? Math.max(0, 1 - s.since * 1.6) * light : light, flicker = lit < .28 && !calm ? .86 + .14 * Math.sin(s.real * 23) * Math.sin(s.real * 9.7) : 1;
       u.tone.value.copy(ember).lerp(flame, Math.min(1, lit * 2.2)).lerp(gold, Math.min(.8, s.warm * .1)); u.glow.value = (.16 + .95 * Math.sqrt(lit)) * flicker * (1 + back.flare * .35);
       u.at.value = you.z; u.time.value = s.real; u.pulse.value = was.pulse; u.you.value.set(at.x, at.y, you.z); u.sun.value.set(sun.x, sun.y, sun.z);

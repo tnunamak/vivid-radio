@@ -11,8 +11,8 @@ import { createSound } from "./kit/sound.mjs";
 import { loadPairs } from "./versions/pairs.mjs";
 
 const $ = q => document.querySelector(q), all = q => document.querySelectorAll(q);
-const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, flat = createSound(), room = createRoom(), sound = { on(v) { flat.on(v); room.on(v); }, ready: () => voice().ready(), band: (...a) => voice().band(...a), heard: () => voice().heard() };
-const voice = () => desk.game?.space ? room : flat;
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, flat = createSound(), room = createRoom(), sound = { on(v) { flat.on(v); room.on(v); }, ready: () => (spoke = voice()).ready(), band: (...a) => voice().band(...a), heard: () => spoke.heard() };
+const voice = () => desk.game?.space ? room : flat; let spoke = flat; // The last one to sound: a match is still being written down when its game is gone.
 const keep = {
   get(name) { try { return JSON.parse(localStorage.getItem("lab:" + name)) ?? undefined; } catch { return undefined; } },
   set(name, value) { try { localStorage.setItem("lab:" + name, JSON.stringify(value)); } catch { /* Private windows forget. */ } },
@@ -32,13 +32,19 @@ const desk = createDesk(games, { pairs, keep, tell, begin(game, options) { const
 const field = $("#field"), stage = $("#stage"), picture = document.createElement("canvas"), g = picture.getContext("2d", { alpha: false });
 let lens = null; try { lens = createLens(field); } catch { /* The plain picture is still a game. */ }
 // A game with depth has a picture of its own, which lies over the field and lets touches through.
-const space = $("#space"), views = {}; let view = null;
+const space = $("#space"), views = {}, sharps = {}; let view = null, kind = "flat", lost = false;
 async function look3(game) {
-  view = null; space.hidden = true; if (!game?.space) return; room.prepare();
-  try { views[game.id] ??= (await import("./space/" + game.id + ".mjs")).createView(space, { calm }); } catch (e) { console.warn(e); views[game.id] = "none"; }
-  if (desk.game !== game) return; if (views[game.id] === "none") { show(); return; } view = views[game.id]; space.hidden = false; size();
+  // Each kind of picture keeps its own sharpness, so a hard one does not blur the others.
+  sharps[kind] = sharp; kind = game?.space ? "space" : "flat"; sharp = sharps[kind] ?? Math.min(2, devicePixelRatio || 1);
+  view = null; lost = false; space.hidden = true; size(); if (!game?.space) return; room.prepare();
+  if (!views[game.id]) {
+    const made = await import("./space/" + game.id + ".mjs").catch(e => { console.warn(e); return null; });
+    if (made) try { views[game.id] ??= made.createView(space, { calm }); } catch (e) { console.warn(e); views[game.id] = "none"; }
+    if (desk.game !== game) return; lost = !made;
+  }
+  if (views[game.id] && views[game.id] !== "none") { view = views[game.id]; space.hidden = false; size(); } show();
 }
-const unable = game => game?.space && views[game.id] === "none";
+const unable = game => game?.space && views[game.id] === "none", ready = game => !game?.space || !!view;
 // The recorder only watches. If it cannot load, there is none and nothing else changes. A lost
 // signal may leave it unanswered: three seconds after the games are here, they open without it.
 const recorder = await Promise.race([recording, new Promise(done => setTimeout(done, 3000, null))]).then(({ createRecorder }) => createRecorder({
@@ -53,7 +59,8 @@ let scale = 1, left = 0, above = 0, sharp = Math.min(2, devicePixelRatio || 1), 
 
 function size() {
   const w = innerWidth, h = innerHeight; scale = Math.min(w / W, h / H);
-  const wide = Math.min(w, W * scale * 1.3); left = (wide / scale - W) / 2; above = Math.max(0, (h / scale - H) / 2);
+  const wide = kind === "space" ? w : Math.min(w, W * scale * 1.3); // A picture with depth fills the screen, and all of it can be touched.
+   left = (wide / scale - W) / 2; above = Math.max(0, (h / scale - H) / 2);
   field.style.width = wide + "px"; field.style.height = h + "px"; field.style.left = (w - wide) / 2 + "px";
   picture.width = Math.round(wide * sharp); picture.height = Math.round(h * sharp);
   view?.size(w, h, sharp);
@@ -105,7 +112,8 @@ function show() {
   if (screen === "title") { size(); $("#title strong").textContent = mine.name; $("#title .how").textContent = mine.how; $("#title small").textContent = mine.best ? "Your best is " + mine.best : ""; }
   for (const q of ["#over .feel", "#over .next", "#over .best"]) $(q).hidden = !!desk.turn; $("#over .onward").hidden = $("#pause .enough").hidden = !desk.turn;
   if (screen === "title" && unable(game)) $("#title small").textContent = "This one is drawn in 3D, and this browser cannot do that. Try it in Chrome or Safari, or play another game."; $("#title em").hidden = unable(game);
-  $("#title em").textContent = mine?.waiting ? "Carry on" : "Tap to play"; // A stray tap must never throw a run away.
+  if (screen === "title" && lost) $("#title small").textContent = "The picture did not arrive. The signal may be weak.";
+  $("#title").disabled = screen === "title" && !ready(game) && !unable(game) && !lost; $("#title em").textContent = lost ? "Try again" : $("#title").disabled ? "Getting it ready" : mine?.waiting ? "Carry on" : "Tap to play"; // A stray tap must never throw a run away.
   $("#fresh").hidden = !mine?.waiting; $("#more").hidden = screen !== "title" || !(mine.level || mine.waiting); $("#title").classList.toggle("long", !$("#more").hidden);
   if (!$("#more").hidden) {
     rung ??= mine.level; $("#rung").hidden = !mine.level; $("#less").disabled = rung < 1; $("#harder").disabled = rung >= mine.level;
@@ -158,8 +166,8 @@ $("#blind").onclick = $("#pause .enough").onclick = () => go("choose");
 $("#over .onward").onclick = () => { const { played, side } = desk.do("look").choose; played.length < 2 ? go("open", { side: side === "first" ? "second" : "first" }) : go("choose"); };
 // The same button plays a version and then chooses it, so a double tap must not answer.
 for (const b of all("[data-side]")) b.onclick = () => { if (performance.now() - asked < 450) return; const { side } = b.dataset; if (desk.do("look").choose.played.length < 2) go("open", { side }); else { go("prefer", { side }); go("choose"); } };
-const fresh = () => !unable(desk.game) && go("start", rung == null ? {} : { level: rung });
-$("#title").onclick = () => { if ($("#fresh").hidden) fresh(); else { go("carry"); show(); if (desk.screen === "title") $("#title small").textContent = "That run was from an older version of this game."; } };
+const fresh = () => ready(desk.game) && go("start", rung == null ? {} : { level: rung });
+$("#title").onclick = () => { if (lost) return location.reload(); if ($("#fresh").hidden) fresh(); else if (ready(desk.game)) { go("carry"); show(); if (desk.screen === "title") $("#title small").textContent = "That run was from an older version of this game."; } };
 $("#fresh").onclick = fresh;
 $("#less").onclick = () => { rung--; show(); }; $("#harder").onclick = () => { rung++; show(); };
 for (const b of all(".home")) b.onclick = () => history.state === null && history.length > 1 && location.hash ? history.back() : go("home");

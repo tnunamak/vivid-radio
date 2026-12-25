@@ -101,7 +101,9 @@ export default {
   },
   // Pushing and pulling is what a good run is made of, and nothing in the picture says it can be done.
   cue(s, plays) {
-    if (s.behind && s.saves < 3) return "Pull back! Let it catch up.";
+    if (s.behind && s.saves < 3 && s.sun.z < s.you.z) return "Pull back! Let it catch up.";
+    if (plays < 6 && s.light < .32) return "The sun is going out! Rings light it up.";
+    if (plays < 3 && s.warm === 1 && s.t < 30) return "Every ring keeps the sun burning.";
     if (plays < 6 && Math.abs(s.push) < .1 && !s.behind && s.hits > 2 && s.t % 16 > 9 && s.t % 16 < 12 && s.t < 48) return "Push up to hit harder.";
   },
   // The picture is space/sun.mjs. This plain one is only a map: the walls laid flat, for a tool with no 3D.
