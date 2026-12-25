@@ -72,12 +72,16 @@ test("the server hands out the games, keeps plays, and nothing else", async t =>
   assert.equal((await post("play", JSON.stringify({ game: "leap", score: 4 }))).status, 204); assert.equal((await post("play", JSON.stringify({ game: "../x" }))).status, 400); assert.equal((await post("play", "{}", "text/plain")).status, 405); assert.equal((await post("play", "{")).status, 400); assert.equal(JSON.parse(await readFile(join(data, "play.jsonl"), "utf8")).score, 4); for (const version of ["lead-gone", "moon", "../lead", ["lead"]]) assert.equal((await post("play", JSON.stringify({ game: "lead", version }))).status, 400, String(version)); await assert.rejects(stat(join(data, "feel.jsonl")));
 });
 test("every demo and cover belongs to a game", async () => { const ids = games.map(g => g.id).sort(); for (const [dir, end] of [["demos", ".json"], ["art", ".webp"]]) assert.deepEqual((await readdir(new URL(dir, import.meta.url))).filter(f => f.endsWith(end)).map(f => f.slice(0, -end.length)).sort(), ids); });
-test("in Pile Up a chain is what one drop sets off, so dropping in haste does not build it", async () => {
+test("in Pile Up a chain lives while every dropped ball finds its twin first, and a ball let go on gold cannot end it", async () => {
   const { default: pile } = await import("./games/merge.mjs"), q = openSession(pile, { seed: 3 }), { s } = q, floor = s.H - 40, seen = [];
-  const pass = n => { for (let i = 0; i < n; i++) for (const e of q.tick()) if (e.kind === "merge") seen.push(e.n); }, tap = x => { q.send("down", x, 300); pass(2); q.send("up", x, 300); pass(2); };
+  const pass = n => { for (let i = 0; i < n; i++) for (const e of q.tick()) if (e.kind === "merge") seen.push(e.n); else if (e.kind === "snap") seen.push("over"); }, tap = (k, x) => { Object.assign(s, { now: k }); q.send("down", x, 300); pass(2); q.send("up", x, 300); pass(150); };
   const lie = (k, x, r) => s.list.push({ id: s.id++, k, x, y: floor - r, vx: 0, vy: 0, r, a: 0, born: s.t, pop: 0 });
   // One drop finds its like, and what they become finds its like beside it.
-  Object.assign(s, { now: 2 }); lie(2, 120, 28); lie(3, 184, 36); tap(120); for (let n = 0; n < 240 && seen.length < 2; n++) pass(1); assert.deepEqual(seen, [1, 2]);
-  // Straight after it another drop finds its like: that is a new chain, however quick the thumb.
-  Object.assign(s, { now: 1 }); lie(1, 330, 21); tap(330); pass(90); assert.deepEqual(seen, [1, 2, 1]);
+  lie(2, 120, 28); lie(3, 184, 36); tap(2, 120); assert.deepEqual(seen, [1, 2]);
+  // The next drop finds its twin first as well, so the chain goes on.
+  const clear = () => { s.list.length = 0; }; clear(); lie(1, 200, 21); tap(1, 200); assert.deepEqual(seen, [1, 2, 3]);
+  // One that lands on the bare floor ends it, however quick the thumb, and the next merge starts again.
+  clear(); tap(0, 262); assert.deepEqual(seen, [1, 2, 3, "over"]); clear(); lie(2, 200, 28); tap(2, 200); assert.deepEqual(seen, [1, 2, 3, "over", 1]);
+  // Let go on gold: the twin is knocked away under the falling ball, and the chain lives all the same.
+  clear(); lie(1, 200, 21); const twin = s.list.at(-1); Object.assign(s, { now: 1 }); q.send("down", 200, 300); pass(2); q.send("up", 200, 300); pass(2); s.list.splice(s.list.indexOf(twin), 1); pass(200); assert.equal(s.list.length, 1); assert.equal(s.chain, 1);
 });
