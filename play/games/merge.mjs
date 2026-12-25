@@ -6,7 +6,7 @@ import { sky, glow, ball, eyes, box, line, text } from "../kit/ink.mjs";
 const SIZES = [15, 21, 28, 36, 45, 55, 66, 78, 91, 104, 118], HUES = ["#ff6f7d", "#ffa14a", "#ffd84f", "#a8df62", "#4fd1a1", "#4cc3ec", "#6c94ff", "#a07cff", "#e277e8", "#ff8bb4", "#fff1c4"], L = 24, RR = 376;
 const floor = s => s.H - 40, brim = s => floor(s) - 480, next = s => s.r.pick([0, 0, 0, 1, 1, 2, 2, 3]);
 export default {
-  id: "merge", name: "Pile Up", kin: "Like Suika", how: "Drag, let go to drop. Match two to merge.", tip: "Keep big ones at one side and feed them in order.", tint: "#ff8bb4", calm: true,
+  id: "merge", name: "Pile Up", kin: "Like Suika", how: "Drag, let go to drop. Match two to merge.", material: "clay", tip: "Keep big ones at one side and feed them in order.", tint: "#ff8bb4", calm: true,
   begin(s) { Object.assign(s, { list: [], hold: 200, now: 0, then: 1, wait: 0, full: 0, chain: 0, quiet: 0, biggest: 0, id: 1 }); s.now = next(s); s.then = next(s); },
   step(s, i, dt) {
     s.wait = Math.max(0, s.wait - dt); const r = SIZES[s.now]; if (i.down || i.released) s.hold = clamp(i.x, L + r, RR - r); if (i.released && !s.wait) { s.list.push({ id: s.id++, k: s.now, x: s.hold, y: brim(s) - 34, vx: 0, vy: 260, r, a: 0, born: s.t, pop: 0 }); s.now = s.then; s.then = next(s); s.wait = .42; s.emit("drop"); }

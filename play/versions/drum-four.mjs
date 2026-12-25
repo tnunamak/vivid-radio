@@ -256,7 +256,7 @@ const FX = {
 };
 
 export default {
-  id: "drum", name: "Drumskin", edition: 2, how: "Make the giant's number with up to four rocks. Let go to throw.", tip: "Exactly its number hits three times as hard. Go over and the skin tears.", tint: "#2a1a3c",
+  id: "drum", name: "Drumskin", edition: 2, how: "Make the giant's number with up to four rocks. Let go to throw.", material: "skin", tip: "Exactly its number hits three times as hard. Go over and the skin tears.", tint: "#2a1a3c",
   music: { root: 0, bpm: 104 }, bloom: .46, cover: .6078, demo: .7, taught: true, letsGo: ["throw"], unseen: ["k", "sprung", "met", "dealt", "next", "side", "said"], ladder: LADDER,
   tune: {},
   begin(s) {

@@ -92,7 +92,7 @@ function struck(s, h) {
 }
 
 export default {
-  id: "lead", taught: true, name: "Rubber or Lead", how: "Let go: it bounces up gold. Hold: lead, and pour it in.", tip: "Hold in mid air to pull it down, then let go before it lands. That costs nothing.", tint: "#4a1410",
+  id: "lead", taught: true, name: "Rubber or Lead", how: "Let go: it bounces up gold. Hold: lead, and pour it in.", material: "metal", tip: "Hold in mid air to pull it down, then let go before it lands. That costs nothing.", tint: "#4a1410",
   music: { root: -5, bpm: 96 }, bloom: .22, cover: .66, demo: 1, unseen: ["sq", "trail", "hits", "turnAt", "broke", "k"],
   tune: { gravity: [700, 500, 1300], sink: [1300, 600, 2600], liven: [1.1, 1.03, 1.25], deaden: [.6, .35, .8], drain: [.03, .01, .1] },
   begin(s) {

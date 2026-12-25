@@ -14,7 +14,7 @@ function scatter(s) {
   if (s.loop > 3 && s.loop % 4 === 0) s.r.pick(s.pearls).kind = "hush";
 }
 export default {
-  id: "echo", name: "Echo", how: "Drag to swim. Every loop, you come back.", tip: "Swim somewhere you will not need again. Your own path is the maze.", tint: "#1fb5a7", holds: true,
+  id: "echo", name: "Echo", how: "Drag to swim. Every loop, you come back.", material: "glass", tip: "Swim somewhere you will not need again. Your own path is the maze.", tint: "#1fb5a7", holds: true,
   begin(s) { Object.assign(s, { x: 200, y: s.H * .62, vx: 0, vy: 0, tx: 200, ty: s.H * .62, past: [], pearls: [], at: 0, loop: 0, way: [], got: [], meter: 1, hearts: 3, most: 3, safe: 0, count: 0, beat: 0 }); scatter(s); },
   step(s, i, dt) {
     if (i.pressed) { s.px = i.x; s.py = i.y; } if (i.down) { s.tx = clamp(s.tx + (i.x - s.px) * 1.3, 16, 384); s.ty = clamp(s.ty + (i.y - s.py) * 1.3, s.top, s.H - 24); s.px = i.x; s.py = i.y; }

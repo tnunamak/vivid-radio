@@ -163,7 +163,7 @@ function snap(s, w, j) {
 }
 
 export default {
-  id: "root", name: "Whole Root", how: "Pull weeds out whole. A riper weed pays more, until it seeds.", tip: "Work a root loose, leave it, and come back when its flower pays double.", tint: "#123528",
+  id: "root", name: "Whole Root", how: "Pull weeds out whole. A riper weed pays more, until it seeds.", material: "clay", tip: "Work a root loose, leave it, and come back when its flower pays double.", tint: "#123528",
   music: { root: -5, bpm: 76 }, bloom: .62, cover: .5, demo: 1, unseen: ["k", "flights", "made", "ax", "ay", "blooms", "learned", "fx0", "fy0", "vx", "vy", "head", "side", "turnX", "clicked"],
   tune: { work: [.55, .2, 1.5], creep: [.07, 0, .5], ripen: [1.3, .4, 2.5], wind: [.17, .06, .4] },
   begin(s) {

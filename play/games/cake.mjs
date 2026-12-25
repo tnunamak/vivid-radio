@@ -216,7 +216,7 @@ function judge(s) {
 }
 
 export default {
-  id: "cake", name: "Nobody Cries", how: "Drag a knife across. Lift when every face is happy.", tip: "A sliver with the cherry can beat half a cake. It depends who is looking.", tint: "#6b1f4e",
+  id: "cake", name: "Nobody Cries", how: "Drag a knife across. Lift when every face is happy.", material: "clay", tip: "A sliver with the cherry can beat half a cake. It depends who is looking.", tint: "#6b1f4e",
   music: { root: 5, bpm: 112 }, bloom: .1, cover: .62, demo: 1, unseen: ["k", "items", "event"],
   tune: { pace: [1, .6, 1.6] },
   begin(s) { Object.assign(s, { round: 0, streak: 0, golden: 0, best: false, odd: "", hearts: 3, most: 3, meter: 1, heat: .3 }); party(s); },
