@@ -26,19 +26,19 @@ const hash = (a, b) => { let h = Math.imul(a + 77, 374761393) ^ Math.imul(b + 13
 
 export function create(ctx) {
   const {THREE, water, camera, seed} = ctx, V = THREE.Vector3, object = new THREE.Group(), gate = createGate(THREE)
-  const own = {uDark: {value: 0}, uRoomPulse: {value: 0}, uRoomTint: {value: new V(1, 1, 1)}, uGrow: {value: 0}, uKind: {value: 0}, uGateSeed: {value: 0}, uCross: {value: 0}, uPlay: {value: 0}, uWhite: {value: 0}, uWhiteSun: {value: new V(0, 1, 0)}, uRoomDeep: {value: new V(0, 0, -1)}, uRoomBurst: {value: 0}, uRoomFire: {value: .112}}
+  const own = {uDark: {value: 0}, uRoomPulse: {value: 0}, uRoomTint: {value: new V(1, 1, 1)}, uGrow: {value: 0}, uDoor: {value: 0}, uKind: {value: 0}, uGateSeed: {value: 0}, uCross: {value: 0}, uPlay: {value: 0}, uWhite: {value: 0}, uWhiteSun: {value: new V(0, 1, 0)}, uRoomDeep: {value: new V(0, 0, -1)}, uRoomBurst: {value: 0}, uRoomFire: {value: .112}}
   const room = createToys(ctx, gate, own, roomGLSL), frame = createFrame(ctx, gate, own), pass = createPass(ctx, gate, own, object); object.add(room.object, frame.object); room.object.visible = frame.object.visible = false
   let apart = 0, roomKey = 1, asked = false, home = null, grow = 0, since = 40, inside = 0, count = 0, fresh = true, tries = 0, age = 0, wasRelease = 0, released = -99, n = 0, liveliness = .4, leaps = 0, weights = {white: 1}
-  const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, call() { asked = true }}
+  const outerClear = water.clear, outerPlaces = water.places, outside = (x, y, z) => outerClear ? outerClear(x, y, z) : 60
+  const info = water.portal = {state: "away", kind: 0, dark: 0, play: 0, inside: 0, cam: 0, lead: 0, x: 0, y: 0, z: 0, radius: 0, outside, call() { asked = true }}
   const p = new V(), q = new V(), d = new V(), drift = new V(), nudge = new V(), nudgeV = new V(), camWas = new V(0, 0, 9), leadWas = new V(0, 0, 9), turn = new THREE.Quaternion(), dir = new V(0, 0, -1)
   const lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
 
-  const outerClear = water.clear, outerPlaces = water.places, outside = (x, y, z) => outerClear ? outerClear(x, y, z) : 60
   const hoop = (x, y, z) => { if (grow < .05) return 99; gate.local(p.set(x, y, z), q); return Math.hypot(Math.hypot(q.x, q.y) - gate.R * 1.12, q.z) - gate.R * .2 }
   water.clear = (x, y, z) => Math.min(hoop(x, y, z), info.lead ? room.clear(x, y, z) : outside(x, y, z))
   water.places = (x, y, z, reach, out) => {
     let many = info.lead ? room.places(x, y, z, reach, out) : outerPlaces ? outerPlaces(x, y, z, reach, out) ?? out.length : 0
-    const far = gate.at.distanceTo(p.set(x, y, z)); if (info.state !== "open" || far > reach) return many
+    const far = gate.at.distanceTo(p.set(x, y, z)); if (info.state !== "open" || info.door || far > reach) return many // a door comes along by itself, so nobody has to fly there
     const o = out[many] ?? {}, s = info.lead ? 1 : -1; o.id = ID + count * 2 + info.lead; o.x = gate.at.x; o.y = gate.at.y; o.z = gate.at.z; o.radius = gate.R * 1.5; o.kind = "wonder"; o.seed = own.uGateSeed.value; o.focus = 1; o.hold = 0
     o.through = {x: gate.N.x * s, y: gate.N.y * s, z: gate.N.z * s}
     let i = many++; for (; i > 0 && Math.hypot(out[i - 1].x - x, out[i - 1].y - y, out[i - 1].z - z) > far; i--) out[i] = out[i - 1]; out[i] = o; return many
@@ -49,8 +49,9 @@ export function create(ctx) {
     gate.at.copy(at); gate.face(facing); drift.set(0, 0, 0); fresh = true; count++; age = 0; if (keep) return
     const first = water.opening ?? null, kind = info.want ?? (first === null ? Math.floor(hash(key, seed + 1) * 3) : (Math.abs(first) + count) % 3), r = k => hash(key * 7 + k, seed + 5); own.uKind.value = info.kind = kind; own.uGateSeed.value = r(1) * 50
     gate.uniforms.uGateR.value = 7.6 + r(2) * 1.6; gate.uniforms.uRim.value.set(-.10 - .10 * r(3), kind === 2 ? .06 : -.07, .035 + .03 * r(4), r(5) * 6.28)
-    const m = water.medium, mood = info.mood ?? (first !== null && count < 2 ? ["white", "exact", "dark", "play", "white"][Math.abs(first) * 2 % 5] : m.white + m.gold > .34 || liveliness > .62 ? (r(9) < .55 ? "white" : "play") : m.violet > .5 && r(6) < .6 ? "dark" : "exact"), dark = mood === "dark", white = mood === "white", play = white || mood === "play" // glad songs play or are white, heavy ones darken, the rest are exact
-     own.uDark.value = info.dark = dark ? 1 : 0; own.uPlay.value = info.play = play ? 1 : 0; own.uWhite.value = info.white = white ? 1 : 0; weights = dark ? {night: .4, gold: .6} : {white: 1}
+    const m = water.medium, mood = info.mood ?? (first !== null && count < 2 ? ["white", "exact", "dark", "play", "white"][Math.abs(first) * 2 % 5] : m.white + m.gold > .34 || liveliness > .62 ? (r(9) < .55 ? "white" : "play") : m.violet > .5 && r(6) < .6 ? "dark" : "exact"), dark = mood === "dark", door = mood === "door", white = mood === "white", play = white || mood === "play" // glad songs play or are white, heavy ones darken, the rest are exact
+     if (door) gate.uniforms.uGateR.value = 3.6 + r(2) * .6 // small enough to find room beside the lead, and to stand whole in a narrow picture
+     own.uDoor.value = info.door = door ? 1 : 0; own.uDark.value = info.dark = dark ? 1 : 0; own.uPlay.value = info.play = play ? 1 : 0; own.uWhite.value = info.white = white ? 1 : 0; weights = dark ? {night: .4, gold: .6} : {white: 1}
     own.uRoomTint.value.set(1 + .06 * (r(7) - .5), 1, 1 + .06 * (r(8) - .5)); room.align(roomKey = 1 + key % 9973, mood); frame.grow(own.uGateSeed.value + 1, kind)
   }
   // Open space ahead of the lead for it to grow in.
@@ -78,6 +79,8 @@ export function create(ctx) {
   // Has a thing that went from a to b, in the opening's own coordinates, gone through it in the proper direction?
   const went = (a, b, world) => { const s = world ? -1 : 1; if (gate.open < .4 || a.z * s <= 0 || b.z * s > 0) return false; const k = a.z / (a.z - b.z); return gate.within(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k) }
 
+  const lets = () => !info.door || info.enter // door.js says who may go into a game
+
   // Some songs begin near one, so that it can be the first impossible thing anybody sees.
   if (hash(9, seed) < .45) {
     let best = null, top = -99; for (let i = 0; i < 28; i++) { const y = (1 - i / 13.5) * .3, w = i * 2.4 + hash(8, seed) * 6.28, at = new V(Math.cos(w) * Math.sqrt(1 - y * y), y, Math.sin(w) * Math.sqrt(1 - y * y)).multiplyScalar(78), space = outside(at.x, at.y, at.z); if (space > top) { top = space; best = at } }
@@ -95,7 +98,7 @@ export function create(ctx) {
         tries++; const near = info.lead || asked || busy(t) ? null : nearest(P)
         if (near) { make(near.key, near.at, d.subVectors(P, near.at).setY((P.y - near.at.y) * .5)); home = near; info.state = "open"; grow = near.D > 90 ? 1 : 0; tries = 0 }
         else if (info.lead || !busy(t) && (asked || since > 75 && t > 10 && !(water.meet?.k > .02) && (water.stage?.focus !== "wonder" || since > 84))) {
-          const s = ahead(lead, info.lead || asked ? clamp(speed * 11, 36, 52) : 88)
+          const s = info.mood === "door" && info.seat ? info.seat() : ahead(lead, info.lead || asked ? clamp(speed * 11, 36, 52) : 88)
           if (s) { make(Math.floor(t * 7) + 31, s.c, q.copy(s.g).multiplyScalar(info.lead ? 1 : -1), info.lead); home = null; info.state = "open"; grow = 0; tries = 0; asked = false }
         }
       }
@@ -103,14 +106,15 @@ export function create(ctx) {
       else if (info.state === "open" && !info.lead && !info.cam && asked && gate.at.distanceTo(P) > 25 && (gate.at.distanceTo(P) > 70 || info.mood === "white" && !info.white)) info.state = "shut" // in sight, but too far off or not the room that was asked for: it closes, and the next one opens ahead
       const jumped = water.leap?.count ?? 0; if (jumped !== leaps) { leaps = jumped; nudge.set(0, 0, 0); nudgeV.set(0, 0, 0); info.lead = info.cam = inside = 0; info.state = "away"; grow = 0; home = null; fresh = true; since = 66 } // the dive has taken us elsewhere
       const live = info.state !== "away"
-      if (info.state === "open") { if (grow || gate.at.distanceTo(P) < 60) grow = Math.min(1, grow + dt / 7) } // unseen until someone comes
+      if (info.state === "open") { if (grow || gate.at.distanceTo(P) < 60) grow = Math.min(1, grow + dt / (info.door ? 3 : 7)) } // unseen until someone comes
       else if (info.state === "shut") { grow -= dt / 5; if (grow <= 0) { grow = 0; info.state = "away"; home = null } }
       own.uGrow.value = grow; gate.open = smooth(.35, 1, grow)
 
       if (live) {
         // It leans toward whoever comes and slides onto their line, then holds still to be passed.
         gate.local(P, q); const s = info.lead ? -1 : 1, D = q.z * s
-        if (info.state === "open" && D > 0 && info.cam === info.lead) {
+        if (info.door && info.carry && info.state === "open" && !info.lead && !info.cam) { info.carry(gate, dt); drift.set(0, 0, 0) } // door.js keeps it beside the picture
+        else if (info.state === "open" && D > 0 && info.cam === info.lead) {
           if (D > 14) { d.subVectors(P, gate.at).normalize().multiplyScalar(s).lerp(gate.N, 1 - dt * (D > 60 ? .25 : .12)); gate.face(d) }
           d.copy(lead.velocity); const into = -d.dot(gate.N) * s
           if (into > .4 && D < 46) { d.multiplyScalar(D / into).add(P).sub(gate.at); d.addScaledVector(gate.N, -d.dot(gate.N)); const L = d.length(); d.multiplyScalar(Math.min(2.6, L * .5) * smooth(4, 12, D) / Math.max(L, .01)) } else d.set(0, 0, 0)
@@ -118,7 +122,7 @@ export function create(ctx) {
         } else drift.multiplyScalar(1 - dt * 2)
         gate.at.addScaledVector(drift, dt)
         gate.local(P, q); if (fresh) leadWas.copy(q)
-        if (went(leadWas, q, info.lead)) { info.lead ^= 1; inside = 0; since = 0 }
+        if (lets() && went(leadWas, q, info.lead)) { info.lead ^= 1; inside = 0; since = 0 }
         leadWas.copy(q)
 
         // The lens goes through too: near the opening it is led in from the rim.
@@ -129,7 +133,7 @@ export function create(ctx) {
       } else { nudgeV.addScaledVector(d.copy(nudge).multiplyScalar(-.8).addScaledVector(nudgeV, -1.8), dt); nudge.addScaledVector(nudgeV, dt) }
       const mine = 1 - (water.dive?.k ?? 0); // the dive has the lens to itself
       if (nudge.lengthSq() > 1e-6 && mine > .001) { d.subVectors(P, camera.position).normalize(); camera.position.addScaledVector(nudge, mine); q.subVectors(camera.position, P); { const l = Math.max(.01, q.length()); camera.position.copy(P).addScaledVector(q, .5 * (l + 2.4 + Math.sqrt((l - 2.4) ** 2 + .04)) / l) } /* never into the lead */ q.subVectors(P, camera.position).normalize(); camera.quaternion.premultiply(turn.setFromUnitVectors(d, q)) }
-      if (live) { gate.local(camera.position, q); if (fresh) { camWas.copy(q); fresh = false } if (went(camWas, q, info.cam)) info.cam ^= 1; camWas.copy(q) }
+      if (live) { gate.local(camera.position, q); if (fresh) { camWas.copy(q); fresh = false } if (lets() && went(camWas, q, info.cam)) info.cam ^= 1; camWas.copy(q) }
 
       // Both are on one side but in different worlds: one of them went round the rim, not through. The lead then never went in (or never came out). Nothing in the picture changes, for the lead is drawn over both.
       if (live && info.lead !== info.cam && leadWas.z * camWas.z > 0) { if (++apart > 12) { info.lead = info.cam; inside = apart = 0 } } else apart = 0
@@ -150,7 +154,7 @@ export function create(ctx) {
         if (info.lead) { if (q.z > 5 && age > 3 || inside > 21 && age > 24 && lead.velocity.dot(gate.N) < 0 || far > 120) info.state = "shut" }
         else if (home ? far > 175 : grow > .2 && q.z < -5 && far > 25 || far > 175 || age > 150) info.state = "shut"
       }
-      info.inside += ((info.cam + info.lead) / 2 - info.inside) * dt * 2; info.x = gate.at.x; info.y = gate.at.y; info.z = gate.at.z; info.radius = gate.R; gate.uniforms.uWorld.value = info.cam
+      info.inside += ((info.cam + info.lead) / 2 - info.inside) * dt * 2; info.x = gate.at.x; info.y = gate.at.y; info.z = gate.at.z; info.radius = gate.R; info.gate = gate; gate.uniforms.uWorld.value = info.cam
       info.active = info.lead || info.cam || live && grow > .01 || asked && !water.plane?.active ? 1 : 0; /* one that is asked for has its turn before it can be seen */ info.k = info.active; if (!water.plane?.active) water.setPlane?.({x: 0, y: 1, z: 0}, 1e6, live || info.lead || info.cam ? 1 : 0, weights) // only so that the room's rows are filled. portal-pass.js says where they hold
     },
     draw({camera, lead, t}) {
@@ -163,7 +167,8 @@ export function create(ctx) {
       gate.local(camera.position, q); const by = q.z, wide = gate.R * 1.3, close = live && Math.hypot(q.x, q.y) < wide && Math.abs(by) < 5
       plan.cross = close ? clamp(.5 - by / 4) : info.cam; own.uCross.value = plan.cross
       gate.local(lead.position, q); plan.plane = live && (info.cam !== info.lead || close || Math.abs(q.z) < 9 && Math.hypot(q.x, q.y) < wide)
-      room.object.visible = plan.on && (info.cam === 1 || seen && by > 0 && gate.open > .004)
+      ctx.post.hole = plan.on && !!info.door
+      room.object.visible = plan.on && !info.door && (info.cam === 1 || seen && by > 0 && gate.open > .004)
       if (room.object.visible) { room.lay(camera, lens, ball, !info.cam, t, own.uRoomPulse.value) }
     },
     dispose() { pass.dispose(); room.dispose(); frame.dispose(); water.clear = outerClear; water.places = outerPlaces },

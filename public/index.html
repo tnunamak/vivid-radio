@@ -302,8 +302,8 @@ body:has(.reading-pane:not([hidden])) #jamToast { top:var(--mast)!important }
 <body>
 <canvas id="sea" aria-hidden="true"></canvas>
 <script>
-/* ?sea=new: the light it opens in is there at once, and its files are asked for before the page is ready for them */
-if (new URLSearchParams(location.search).get("sea") === "new") {
+/* ?sea=new, or ?sea=play with the games in it: the light it opens in is there at once, and its files are asked for before the page is ready for them */
+if (["new", "play"].includes(new URLSearchParams(location.search).get("sea"))) {
   const dawn = document.createElement("div"); dawn.id = "seaDawn"; dawn.setAttribute("aria-hidden", "true"); dawn.append(document.createElement("i"), document.createElement("i"), document.createElement("i"));
   document.body.append(dawn); document.head.append(Object.assign(document.createElement("script"), {src: "/sea/early.js", async: true}));
 }
@@ -3379,7 +3379,7 @@ async function startWorld(host) {
     };
   }
   // ?sea=new opens the new sea. If it cannot start, or loses the graphics card, the usual world takes its place.
-  if (new URLSearchParams(location.search).get("sea") === "new") {
+  if (["new", "play"].includes(new URLSearchParams(location.search).get("sea"))) {
     try { rig = await (await import("/sea/live.js")).mountSea(player, host, async () => { rig = await mountWorld(player, host); }); }
     catch (error) { document.getElementById("seaDawn")?.remove(); console.warn("[jam] the new sea could not open", error); }
   }

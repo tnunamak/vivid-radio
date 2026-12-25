@@ -91,7 +91,7 @@ void main(){vec3 wide=texture2D(glow,v).rgb,c=texture2D(a,v).rgb*texture2D(shade
   {a: {value: scene.texture}, depth: {value: scene.depthTexture}, uLens: lens, ...seen, glow: {value: null}, tight: {value: null}, layer: {value: null}, shade: {value: null}, ...grade})
   // Samples are averaged before the curve, so an edge between bright and dark is still a stair afterwards. This pass
   // smooths along such edges on the screen colours, then adds the dither.
-  const clean = pass(`varying vec2 v; uniform sampler2D a; uniform vec2 px; uniform float uSeed;
+  const clean = pass(`varying vec2 v; uniform sampler2D a,world; uniform vec2 px; uniform float uSeed,uHole;
 float L(vec2 o){return texture2D(a,v+o*px).a;}
 float h(vec3 p){p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z);}
 void main(){vec4 m=texture2D(a,v); vec3 c=m.rgb;
@@ -102,8 +102,8 @@ void main(){vec4 m=texture2D(a,v); vec3 c=m.rgb;
   d=clamp(d*small,-6.,6.);
   vec3 A=.5*(texture2D(a,v+d*px*(-1./6.)).rgb+texture2D(a,v+d*px*(1./6.)).rgb),B=A*.5+.25*(texture2D(a,v-d*px*.5).rgb+texture2D(a,v+d*px*.5).rgb);
   float b=dot(B,vec3(.299,.587,.114)); c=b<lo||b>hi?A:B;}
- vec3 g=vec3(gl_FragCoord.xy,uSeed); c+=(vec3(h(g),h(g+57.3),h(g+113.1))+vec3(h(g+171.7),h(g+231.9),h(g+297.1))-1.)/255.; gl_FragColor=vec4(c,1.);}`,
-  {a: {value: toned.texture}, px: {value: new THREE.Vector2(1 / width, 1 / height)}, uSeed: {value: 0}})
+ vec3 g=vec3(gl_FragCoord.xy,uSeed); c+=(vec3(h(g),h(g+57.3),h(g+113.1))+vec3(h(g+171.7),h(g+231.9),h(g+297.1))-1.)/255.; gl_FragColor=vec4(c,mix(1.,clamp(texture2D(world,v).a,0.,1.),uHole));}`, // through a hole in the scene the page behind the picture shows, and what glows here still glows over it
+  {a: {value: toned.texture}, world: {value: scene.texture}, uHole: {value: 0}, px: {value: new THREE.Vector2(1 / width, 1 / height)}, uSeed: {value: 0}})
   const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true
   const clear = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); clear.needsUpdate = true
   const run = (mat, target) => { quad.material = mat; renderer.setRenderTarget(target); renderer.render(quad, cam) }
@@ -129,7 +129,7 @@ void main(){vec4 m=texture2D(a,v); vec3 c=m.rgb;
         const m = frame.music, x = Math.min(1, Math.max(0, ((m.level ?? .6) - .25 * (m.intimacy ?? 0) - .2) / .65)), goal = x * x * (3 - 2 * x), dt = clock === null ? 1e3 : Math.max(0, frame.t - clock)
         grade.uMood.value += (goal - grade.uMood.value) * (1 - Math.exp(-dt / 5)); clock = frame.t }
     },
-    scene, grade, layer: null, shade: null, // shade: multipliers from light.js, where things touch
+    scene, grade, set hole(on) { clean.uniforms.uHole.value = on ? 1 : 0 }, layer: null, shade: null, // shade: multipliers from light.js, where things touch
     draw(frameNumber) {
       const layer = this.layer ?? black
       let src = scene
