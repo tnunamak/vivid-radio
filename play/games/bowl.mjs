@@ -146,7 +146,7 @@ export default {
     const way = i.down || i.released ? flick(s.trace, i.released) : null;
     s.lean = i.down ? lean(i.x - s.ox, i.y - s.oy) : { x: 0, z: 0 };
     const { you, foe, sun: b } = s;
-    if (s.goal) { s.pause -= dt; glide(b, { rub: .1 }, dt); if (s.pause <= 0) { if (s.clock >= CLOCK && s.mine !== s.theirs) return finish(s); s.goal = 0; kickoff(s, s.r() < .5 ? -1 : 1); s.emit("kick"); } return; }
+    if (s.goal) { s.pause -= dt; glide(b, { rub: .1 }, dt); if (s.pause <= 0) { if (s.clock >= CLOCK && s.mine !== s.theirs) return finish(s); s.goal = 0; s.scored = s.clock; kickoff(s, s.r() < .5 ? -1 : 1); s.emit("kick"); } return; }
     // The first kick-off waits for you to look round and lean, though not for ever.
     if (s.wait > 0) { s.wait -= dt; if (s.wait <= 0 && !s.clock && s.t < 5 && !s.lean.x && !s.lean.z) s.wait = dt / 2; return; }
     s.clock += dt; const l = play(s.mind, s.t, turned(foe), turned(you), turned(b), across(lips(s)), k, s.r); s.their = { x: -l.x, z: -l.z };
@@ -157,7 +157,8 @@ export default {
     // Somebody who has never dashed is told of it when a goal shows what it was for.
     if (!s.dashes) { const now = going(b, lips(s), k) < 0; if (now && !s.threat) s.could = rescue(s); s.threat = now ? 1 : 0; }
     const bump = clash(you, foe, k); if (bump > 2) s.emit("bump", { x: (you.x + foe.x) / 2, z: (you.z + foe.z) / 2, p: clamp(bump / 18, 0, 1) });
-    for (const [who, ball] of [["you", you], ["foe", foe]]) {
+    // When both touch it at once, whoever is nearer home had the last touch.
+    for (const [who, ball] of b.z < 0 ? [["foe", foe], ["you", you]] : [["you", you], ["foe", foe]]) {
       const before = { ...b }, p = strike(ball, b, k), at = who === "you" ? "touch" : "foeTouch"; if (!p) continue;
       if (s.t - s[at] > .12 && p > .8) {
         // A save is a sun that was going over your lip until you touched it.
@@ -170,7 +171,7 @@ export default {
     if (Math.hypot(b.x - s.lay.x, b.z - s.lay.z) > 1.2) s.lay = { x: b.x, z: b.z, t: 0 }; else if ((s.lay.t += dt) > 2) { const d = Math.hypot(b.x, b.z), away = d > 1; b.vx = away ? -b.x / d * 12 : s.r() < .5 ? -9 : 9; b.vz = away ? -b.z / d * 12 : 0; s.lay.t = 0; s.emit("squirt", { x: b.x, z: b.z }); }
     const open = lips(s), { over, hit } = edge(b, open); if (hit > 3 && !open.far && s.last > 0 && b.z > LONG * .8 && Math.abs(b.x) < open.wide) s.barred = s.t;
     if (hit > 3) s.emit("wall", { x: b.x, z: b.z, p: clamp(hit / 18, 0, 1) });
-    if (over) { s.goal = over; s.scored = s.clock; s.pause = 1.7; s.goalAt = s.t; s.serve = -over; over > 0 ? s.mine++ : s.theirs++; s.emit("goal", { over, x: b.x, z: b.z, speed: Math.round(Math.hypot(b.vx, b.vz)) }); }
+    if (over) { s.goal = over; s.pause = 1.7; s.goalAt = s.t; s.serve = -over; over > 0 ? s.mine++ : s.theirs++; s.emit("goal", { over, x: b.x, z: b.z, speed: Math.round(Math.hypot(b.vx, b.vz)) }); }
     s.left = Math.max(0, CLOCK - s.clock); s.score = s.mine; s.board = s.mine + " – " + s.theirs; const sec = Math.ceil(s.left); s.note = s.clock > CLOCK ? "next goal wins" : Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); s.heat = clamp(.32 + (s.left < 30 ? .3 : 0) + Math.abs(b.z) / LONG * .3, 0, 1); s.meter = s.clock > CLOCK ? clamp(1 - (s.clock - CLOCK) / LATE, 0, 1) : s.left / CLOCK;
     if (!s.goal && (s.clock >= CLOCK && s.mine !== s.theirs || s.clock > CLOCK + LATE)) finish(s);
   },
