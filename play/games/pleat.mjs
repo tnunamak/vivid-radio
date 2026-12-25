@@ -13,8 +13,9 @@ export const L = 10, R = 390, T = 140, B = 750;
 const SHORT = 30, FLAP = .26, BEAT = .34, OPEN = .42, LEAP = 1.3, MID = (T + B) / 2;
 export const REACH = { meal: 30, sting: 28, pair: 30, frogs: 28, stone: 34, big: 12, leap: 74 };
 // How many folds the paper takes before it must open, how long it waits for the next one, how much
-// longer while a finger is already on it, how many folds a night holds, what a fresh pond costs of them, how long a run of catches wakes the carp.
-export const DEPTH = 3, SPRING = 3, GRACE = 1.5, CARP = 8, NIGHT = 24, FRESH = 3, WASPS = 6;
+// longer while a finger is already on it, how many folds a night holds, what a fresh pond costs of them,
+// how many fireflies one lantern holds, how long a run of catches wakes the carp.
+export const DEPTH = 3, SPRING = 3, GRACE = 1.5, CARP = 8, NIGHT = 24, FRESH = 3, WASPS = 6, LANTERN = 5;
 // `goal` is in catches' worth: a run of n catches is worth n(n+1)/2. Set on paper: a short-sighted
 // player banked about 500 a night in pleat.test.mjs, so the late ponds ask for more than that until
 // their night eases it. No full run has measured them yet.
@@ -125,13 +126,13 @@ function touch(b, out) {
   for (let i = 0; i < wasps.length; i++) for (let j = i + 1; j < wasps.length; j++) { const a = wasps[i], c = wasps[j]; if (a.gone || c.gone || !near(a, c, REACH.pair)) continue; gone(a); gone(c); out.kills += 2; out.ev.push({ kind: "fight", x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 }); }
   const sting = (f, w) => {
     if (f.n > 1 && w.k === "wasp") { gone(w); out.kills++; prize(f.x, f.y); }
-    else { gone(f); out.stung++; out.ev.push({ kind: "sting", x: f.x, y: f.y }); }
+    else { gone(f); out.stung++; out.struck.push(f.id); out.ev.push({ kind: "sting", x: f.x, y: f.y }); }
   };
   for (const f of live("frog")) for (const q of th) if (!f.gone && !q.gone && hunter(q) && near(f, q, stingReach(f))) sting(f, q);
   const frogs = live("frog");
   for (let i = 0; i < frogs.length; i++) for (let j = i + 1; j < frogs.length; j++) { const a = frogs[i], c = frogs[j]; if (a.gone || c.gone || !near(a, c, REACH.frogs)) continue; gone(c); a.n = Math.min(3, a.n + c.n); out.ev.push({ kind: "bull", x: a.x, y: a.y }); }
   const lights = live("light");
-  for (let i = 0; i < lights.length; i++) for (let j = i + 1; j < lights.length; j++) { const a = lights[i], c = lights[j]; if (a.gone || c.gone || !near(a, c, REACH.pair)) continue; gone(c); a.n = Math.min(9, a.n + c.n); out.ev.push({ kind: "join", x: a.x, y: a.y, n: a.n }); }
+  for (let i = 0; i < lights.length; i++) for (let j = i + 1; j < lights.length; j++) { const a = lights[i], c = lights[j]; if (a.gone || c.gone || !near(a, c, REACH.pair)) continue; gone(c); a.n = Math.min(LANTERN, a.n + c.n); out.ev.push({ kind: "join", x: a.x, y: a.y, n: a.n }); }
   // Catching. Then each frog that caught leaps on to the nearest firefly in reach, and again,
   // until there is none: one good catch can run across the whole pond.
   const eat = (f, q, from) => {
@@ -165,8 +166,10 @@ export function aim(b, w, step = waspStep(b)) {
 
 // The frogs a wasp will reach with the next fold unless they are moved.
 export function threatened(b) {
-  const to = b.th.filter(hunter).map(w => aim(b, w));
-  return b.th.filter(f => f.k === "frog" && f.n < 2 && to.some(p => near(f, p, REACH.sting + 4))).map(f => ({ id: f.id, x: f.x, y: f.y }));
+  const to = b.th.filter(hunter).map(w => ({ k: w.k, ...aim(b, w) })), met = new Set();
+  // Two wasps that meet on the way in kill each other first, as they do in a fold.
+  for (let i = 0; i < to.length; i++) for (let j = i + 1; j < to.length; j++) if (!met.has(i) && !met.has(j) && to[i].k === "wasp" && to[j].k === "wasp" && near(to[i], to[j], REACH.pair)) met.add(i).add(j);
+  return b.th.filter(f => f.k === "frog" && f.n < 2 && to.filter((p, i) => !met.has(i)).some(p => near(f, p, REACH.sting + 4))).map(f => ({ id: f.id, x: f.x, y: f.y }));
 }
 
 // One fold of the paper. The paper stays shut afterwards; `opened` lets it go.
@@ -175,7 +178,7 @@ export function beat(b, c) {
   const shut = { ...was, depth: was.depth + 1, layers: c ? layered(was.layers, c) : was.layers };
   const th = b.th.map(q => ({ ...q })), next = { ...b, th, shut, heron: b.heron && { ...b.heron } };
   if (flat) shut.base = b.th.map(q => ({ ...q }));
-  const out = { b: next, ev: [], meals: [], kills: 0, stung: 0, gain: 0, steps: [], end: "" };
+  const out = { b: next, ev: [], meals: [], kills: 0, stung: 0, struck: [], gain: 0, steps: [], end: "" };
   // What was lifted lands mirrored, and stays while the paper is shut.
   if (c) for (const q of th) {
     if (q.k === "stone") continue;
@@ -206,7 +209,7 @@ export function beat(b, c) {
   const h = next.heron;
   if (h && --h.in <= 0) {
     out.ev.push({ kind: "heron", x: h.x, y: h.y });
-    for (const q of th) if (!q.gone && q.k !== "stone" && q.k !== "queen" && near(h, q, h.r)) { q.gone = true; out.ev.push({ kind: "taken", what: q.k, x: q.x, y: q.y }); if (q.k === "frog") out.stung++; if (q.k === "wasp") out.kills++; }
+    for (const q of th) if (!q.gone && q.k !== "stone" && q.k !== "queen" && near(h, q, h.r)) { q.gone = true; out.ev.push({ kind: "taken", what: q.k, x: q.x, y: q.y }); if (q.k === "frog") { out.stung++; out.struck.push(q.id); } if (q.k === "wasp") out.kills++; }
     h.struck = true;
   }
   out.meals.length = made;
@@ -217,6 +220,7 @@ export function beat(b, c) {
   out.gain = out.meals.reduce((t, q) => t + q.pay, 0);
   shut.count = out.meals.length ? start + out.meals.length : was.count;
   shut.held = was.held + out.gain;
+  shut.struck = [...(was.struck ?? []), ...out.struck];
   next.queen = next.th.some(q => q.k === "queen");
   next.left = b.left - 1;
   out.end = out.stung ? "sting" : shut.depth >= depthOf(b) || next.left <= 0 ? "full" : "";
@@ -235,7 +239,7 @@ export function opened(b, how = "tap") {
   const now = new Map(b.th.map(q => [q.id, q])), th = [];
   for (const q of b.shut.base) {
     const n = now.get(q.id); now.delete(q.id);
-    if (q.k === "frog" && (n || b.lv < 5)) th.push({ ...q }); else if (n) th.push({ ...q, n: n.n });
+    if (q.k === "frog") { if (b.lv < 5 || !b.shut.struck?.includes(q.id)) th.push({ ...q }); } else if (n) th.push({ ...q, n: n.n });
   }
   for (const q of now.values()) if (q.k === "wasp") th.push({ id: q.id, k: q.k, n: 1, ...(q.home ?? { x: q.x, y: q.y }) });
   return { ...b, th, shut: null, got: b.got + pays(b, how), left: Math.max(0, b.left - FRESH), queen: th.some(q => q.k === "queen") };
@@ -387,14 +391,16 @@ function ease(s, f) {
   if (best) { const k = Math.min(.8, 8 / (best.d || 1)); f.bx = tenth(f.bx + best.ex * k); f.by = tenth(f.by + best.ey * k); }
 }
 function hold(s, i) {
-  if (i.pressed && s.phase !== "still") {
+  // A finger that came down to hurry things along may still drag, but its tap opens nothing.
+  const hurried = i.pressed && s.phase !== "still";
+  if (hurried) {
     if (s.phase === "flap") make(s, s.slap);
     if (s.phase === "beat") finish(s);
     if (s.phase === "open") settle(s);
     if (s.over || s.phase !== "still") return;
   }
   if (s.phase !== "still") return;
-  if (i.pressed) { s.grabAt = s.t; s.fold = { ax: i.sx, ay: i.sy, bx: i.x, by: i.y, far: 0, lit: 0, red: false, rustle: 0, px: i.x, py: i.y }; s.emit("grab", { x: i.x, y: i.y }); }
+  if (i.pressed) { s.grabAt = s.t; s.fold = { hurried, ax: i.sx, ay: i.sy, bx: i.x, by: i.y, far: 0, lit: 0, red: false, rustle: 0, px: i.x, py: i.y }; s.emit("grab", { x: i.x, y: i.y }); }
   const f = s.fold;
   if (!f) return;
   f.bx = i.x; f.by = i.y; f.far = Math.max(f.far, Math.hypot(f.bx - f.ax, f.by - f.ay));
@@ -414,7 +420,7 @@ function hold(s, i) {
   if (!i.down) {
     if (i.released && made(f) && s.view && !s.view.no) { s.slap = crease(f.ax, f.ay, f.bx, f.by); s.phase = "flap"; s.pt = 0; }
     // A tap on shut paper opens it. A drag put back where it began is only let go.
-    else if (i.released && s.shut && f.far < SHORT) { s.fold = null; release(s, "tap"); return; }
+    else if (i.released && s.shut && !f.hurried && f.far < SHORT) { s.fold = null; release(s, "tap"); return; }
     else { s.emit("letgo", { x: i.x, y: i.y }); s.view = null; }
     s.fold = null;
   }
@@ -485,7 +491,8 @@ export function value(b) {
   if (b.got + held >= b.goal && !b.queen) return 3000 + b.left * 100 + have;
   if (!frogs.length) return -9000;
   // A shut pile still has its fresh pond to pay for, whenever it is opened.
-  let v = have + Math.max(0, b.left - (b.shut ? FRESH : 0)) * RATE + frogs.length * 40 + frogs.reduce((t, f) => t + (f.n - 1) * 8, 0) - wasps.length * 3;
+  // A lantern left on the pond is light for later.
+  let v = have + lights.reduce((t, q) => t + (q.n * q.n - 1) * 3, 0) + Math.max(0, b.left - (b.shut ? FRESH : 0)) * RATE + frogs.length * 40 + frogs.reduce((t, f) => t + (f.n - 1) * 8, 0) - wasps.length * 3;
   if (b.law === "queen") v += !b.queen ? 300 : b.th.some(x => x.k === "queen" && x.n < 2) ? 120 : 0;
   if (b.queen) { const q = b.th.find(x => x.k === "queen"); v -= Math.min(q.x - L, R - q.x, q.y - T, B - q.y) * .2; }
   if (b.shut) {
@@ -630,7 +637,7 @@ function flyBody(g, s, q, x, y) {
     const r = 9 + Math.min(5, n) * 1.8;
     glow(g, x, y + bob, 30 + n * 7, "#ffc23a", .7 + .15 * Math.sin(s.real * 3 + q.id));
     for (const k of [-1, 1]) oval(g, x + k * (r + 3), y - 6 + bob, 8, 3 + beat * 1.6, k * -.5, "#e8fbffb0");
-    disc(g, x, y + bob, r, "#ffd45a"); ring(g, x, y + bob, r, "#fff3c0", 2); words(g, "" + n, x, y + bob + 1, 16, "#3a2400");
+    disc(g, x, y + bob, r, "#ffd45a"); ring(g, x, y + bob, r, "#fff3c0", 2); words(g, "" + n * n, x, y + bob + 1, n > 3 ? 15 : 17, "#3a2400");
     return;
   }
   glow(g, x, y + bob, 24, "#d8ff5c", .75 + .2 * Math.sin(s.real * 3 + q.id));
@@ -668,11 +675,11 @@ function status(g, s) {
   // The light kept, against what the pond wants. Under it, the light still in the shut paper.
   const x = L, y = 100, v = s.fold && s.view && !s.view.no ? s.view : null, before = s.shut?.held ?? 0;
   const beating = s.phase === "beat" && s.chain, so = beating ? s.chain.before + s.chain.links.slice(0, s.chain.i).reduce((t, l) => t + l.pay, 0) : before;
-  const inside = v ? v.held : so, got = Math.min(1, s.got / s.goal), more = Math.min(1, (s.got + inside) / s.goal), enough = s.got + inside >= s.goal;
+  const inside = so, got = Math.min(1, s.got / s.goal), more = Math.min(1, (s.got + inside) / s.goal), enough = s.got + (v ? v.held : so) >= s.goal;
   box(g, x, y, 222, 30, 15, "#101a36");
   if (more > got) box(g, x, y, Math.max(30, 222 * more), 30, 15, v?.red ? "#7d3040" : enough ? "#3f7d3a" : "#7d7040");
   if (got > 0) box(g, x, y, Math.max(30, 222 * got), 30, 15, "#b8860f");
-  if (s.shut || v) {
+  if (s.shut || v?.red || v && enough) {
     words(g, "+" + coins(inside), x + 66, y + 14, 25, v?.red ? "#ff8a96" : "#ffe45c");
     words(g, v?.red ? "stung: lost" : enough ? "enough!" : "of " + coins(Math.max(0, s.goal - s.got)), x + 165, y + 15, 14, v?.red ? "#ff8a96" : enough ? "#b4ff8a" : "#e8e0c0", 800);
   } else words(g, coins(s.got) + " / " + coins(s.goal) + " light", x + 111, y + 15, 17, "#fff");
@@ -690,7 +697,7 @@ function hints(g, s) {
   let text = "", more = "";
   if (s.stage === 0 && !s.caught) { text = "Grab the paper."; more = "Fold a firefly onto a frog."; }
   else if (s.stage === 0 && s.shut) { text = "Fold again: the count goes on."; more = "Tap to keep it: a fresh pond costs " + FRESH + "."; }
-  else if (s.stage === 0) { text = "Each catch counts for more."; more = "A shut paper springs open for half."; }
+  else if (s.stage === 0) { text = "Firefly on firefly makes a lantern."; more = "Two make one that pays 4."; }
   else if (s.stage === 1 && s.left === s.most) { text = "Wasps slip in at the red rings."; more = "A sting loses the light you hold."; }
   else if (s.law && s.left === s.most && !s.shut) { text = LAWS[s.law].name; more = LAWS[s.law].line; }
   if (!text) return;
@@ -857,6 +864,8 @@ function draw(g, s) {
       if (e.kind === "sting" || e.kind === "taken" && e.what === "frog") { ring(g, e.x, e.y, 30 + beat, "#ff3552", 6); words(g, "STUNG", clamp(e.x, 40, 360), e.y - 40 < 165 ? e.y + 42 : e.y - 40, 19, "#ff8a96"); }
       else if (e.kind === "splash" && e.what !== "frog") ring(g, e.x, e.y, 14 + beat, e.what === "light" ? "#ff9aa5" : "#8fd8ff", 3);
       else if (e.kind === "robbed") ring(g, e.x, e.y, 18, "#ff9aa5", 3);
+      // A lantern this fold would make, and what it will pay.
+      else if (e.kind === "join") { ring(g, e.x, e.y, 17 + beat, "#ffd45a", 3); words(g, "" + e.n * e.n, e.x, e.y - 30 < 165 ? e.y + 32 : e.y - 30, 20, "#ffd45a"); }
     }
     for (const q of v.soon) danger(g, s, q);
   } else if (!f && s.phase === "still") for (const q of threatened(boardOf(s))) danger(g, s, q);
@@ -884,6 +893,7 @@ function draw(g, s) {
   if (paid && !s.ask) {
     const sting = paid.how === "sting", spring = paid.how === "spring";
     words(g, sting ? "Stung!" : spring ? "Sprang open" : paid.count > 1 ? paid.count + " in a row" : "Opened", 200, 250, 28, sting ? "#ff8a96" : "#fff6d0");
+    words(g, (paid.how === "full" ? "Paper full. " : "") + "A fresh pond: " + FRESH + " folds", 200, 338, 16, "#b7c6ff", 800);
     words(g, sting && !paid.paid ? coins(paid.held) + " lost" : "+" + coins(paid.paid) + (spring || sting ? " (half)" : ""), 200, 296, sting ? 30 : 46, sting ? "#ff8a96" : "#ffe45c");
   }
   const won = s.phase === "won" ? Math.min(1, s.pt * 5) : 0;
@@ -957,7 +967,7 @@ const FX = {
   burn(k, e) { k.sound("snap", .5); splashes(k, e, "#ff9a3d", 16); },
   crush(k, e) { k.sound("thud", .8); splashes(k, e, "#c9d2e6", 16); k.shake(5); },
   fight(k, e) { k.sound("snap", .9); k.sound("chord", [6, 11], .12, .05); splashes(k, e, "#d9a8ff", 26); },
-  join(k, e) { k.sound("chord", [e.n + 6, e.n + 9, e.n + 13], .12, .06); splashes(k, e, "#ffd75e", 10 + e.n * 3); k.say(e.x, Math.max(180, e.y - 30), "lantern " + e.n, "#ffe27a", 18); },
+  join(k, e) { k.sound("chord", [e.n + 6, e.n + 9, e.n + 13], .12, .06); splashes(k, e, "#ffd75e", 10 + e.n * 3); k.say(e.x, Math.max(180, e.y - 30), "lantern " + e.n * e.n, "#ffe27a", 18); },
   bull(k, e) { k.sound("gulp", .9); k.sound("thud", .5); splashes(k, e, "#b4e04a", 20); k.say(e.x, e.y - 36, "huge", "#d8ff7a", 20); },
   robbed(k, e) { k.sound("drop", -6, .2); splashes(k, e, "#ff9aa5", 10); },
   heron(k, e) { k.sound("swish", 1); k.sound("thud", .9); k.shake(10); for (let i = 0; i < 3; i++) k.ring(e.x, e.y, 70 + i * 22, "#ffd0d8", 5 - i, .5); k.say(Math.max(70, Math.min(330, e.x)), Math.max(196, e.y), "HERON", "#ffd0d8", 30); },
