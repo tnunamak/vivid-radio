@@ -118,7 +118,7 @@ export const FAULTS = {
   },
   pleat: {
     twin: { hurts: [], edit: [] },
-    "three pay no more than one": { hurts: ["mastery", "decisions"], edit: [["const gain = 10 * n * n;", "const gain = 10 * n;"], ["s.k.meal * n * (n + 1) / 2", "s.k.meal * n"], ['"×" + n + " = " + 10 * n * n', '"×" + n'], ['"×2 = 40"', '"×2"'], ["n >= 3 && s.rest <= 0", "false"], [" wakes the carp", ""], ["Three mouthfuls in one fold wake the carp, and it eats every wasp. Then it sleeps.", "Fold again and again."]] },
+    "three pay no more than one": { hurts: ["mastery", "decisions"], edit: [["const gain = 10 * n * n;", "const gain = 10 * n;"], ["s.k.meal * n * (n + 1) / 2", "s.k.meal * n"], ['"×" + n + " = " + 10 * n * n', '"×" + n'], ['"×2 = 40"', '"×2"'], ["n >= 3 && s.rest <= 0", "false"], [" wakes the carp", ""], ["Fireflies stay where a fold puts them. Gather three, feed them in one fold, and the carp wakes.", "Fold again and again."]] },
     "folds where it likes": { hurts: ["agency", "mastery", "decisions"], edit: [['{ f.phase = "slap"; f.t = 0; }', '{ f.bx += s.r.in(-90, 90); f.by += s.r.in(-90, 90); f.phase = "slap"; f.t = 0; }']] },
     "long waits": { hurts: ["enjoyment", "feel"], edit: [["OPEN = .2;", "OPEN = 3.2;"], ["    if (i.pressed) {\n", "    if (i.pressed && !s.fold) {\n"]] },
     "never ends": { hurts: ["flow", "enjoyment"], edit: [['if (s.meter <= 0) s.end("The frogs went hungry and slipped away.");', "if (s.meter <= 0) s.meter = .5;"], ['if (s.hearts <= 0) s.end("The third sting was one too many.");', "if (s.hearts <= 0) s.hearts = 3;"]] },

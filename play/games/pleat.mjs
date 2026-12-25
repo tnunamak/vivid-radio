@@ -111,6 +111,13 @@ function land(s) {
   s.flies = s.flies.filter(q => !eaten.has(q.id)); s.wasps = s.wasps.filter(w => !gone.has(w.id));
   for (const m of list) if (m.kind === "meal" && eaten.has(m.b.id)) s.tongues.push({ x: Math.round(m.stay.x), y: Math.round(m.stay.y), tx: Math.round(over(c, m.lifted).x), ty: Math.round(over(c, m.lifted).y), t: s.t });
   s.tongues = s.tongues.slice(-6);
+  // Fireflies are light: whoever was lifted and not eaten stays where the paper put it, and falls in with its new company.
+  let moved = 0;
+  for (const q of s.flies) if (s.t >= q.born && side(c, q) < 0) {
+    const p = over(c, q); q.x = tenth(clamp(p.x, POND.x0, POND.x1)); q.y = tenth(clamp(p.y, POND.y0, POND.y1)); moved++;
+    const mate = s.flies.find(o => o !== q && Math.hypot(o.x - q.x, o.y - q.y) < 40); if (mate) { q.a = mate.a; q.v = mate.v; q.seed = mate.seed + .06; }
+    s.emit("settle", { x: q.x, y: q.y, i: moved });
+  }
   const x = at.reduce((t, p) => t + p.x, 0) / (at.length || 1), y = at.reduce((t, p) => t + p.y, 0) / (at.length || 1);
   if (n) {
     let woke = false;
@@ -118,7 +125,7 @@ function land(s) {
     if (n > 1) { s.stop = Math.max(s.stop, .05 + .035 * n); s.glory = 1; }
     if (n >= 3 && s.rest <= 0) { woke = true; s.rest = REST; s.carp = { t: 0, x: Math.round(clamp(x, 60, 340)), y: Math.round(clamp(y, 250, 650)), n, dir: x > 200 ? -1 : 1, prey: [] }; s.stop = .3; s.leaps++; }
     s.emit("feast", { x, y, n, gain, woke });
-  } else if (!gone.size) { s.meter = Math.max(0, s.meter - s.k.waste * clamp((s.t - 8) / 30, .15, 1)); s.emit("empty", { x: c.mx, y: c.my }); }
+  } else if (!gone.size) { if (!moved) s.meter = Math.max(0, s.meter - s.k.waste * clamp((s.t - 8) / 30, .15, 1)); s.emit("empty", { x: c.mx, y: c.my }); }
   s.emit("slap", { x: clamp(c.mx, 20, 380), y: clamp(c.my, 110, 740), n, nx: c.nx, ny: c.ny });
   if (s.hearts <= 0) s.end("The third sting was one too many.");
 }
@@ -277,7 +284,7 @@ function ink(g, kind, x, y) {
 }
 
 export default {
-  id: "pleat", name: "Pleat", how: "Drag the pond to fold it. Land frogs on fireflies.", material: "water", tip: "Three mouthfuls in one fold wake the carp, and it eats every wasp. Then it sleeps.", tint: "#0e5566",
+  id: "pleat", name: "Pleat", how: "Drag the pond to fold it. Land frogs on fireflies.", material: "water", tip: "Fireflies stay where a fold puts them. Gather three, feed them in one fold, and the carp wakes.", tint: "#0e5566",
   music: { root: 2, bpm: 84 }, bloom: .3, cover: .66, demo: 1, unseen: ["rand", "k", "tongues"],
   tune: { drain: [.028, .012, .12], meal: [.082, .04, .3], waste: [.038, 0, .15] },
   begin(s) {
@@ -454,6 +461,7 @@ export default {
     hop(k, e) { k.sound("drop", 6, .05); k.ring(e.x, e.y, 34, "#9ff5e8", 1.5, .4); },
     plop(k, e) { k.sound("drop", 3, .08); k.ring(e.x, e.y, 46, "#c8fff4", 2, .55); },
     buzzin(k) { k.sound("tick", .1); },
+    settle(k, e) { if (e.i === 1) k.sound("pluck", 9, .08); k.ring(e.x, e.y, 26, "#eaff90", 2, .4); },
   },
   // Take any one thing and put it on any other, or anywhere at all, or wait.
   moves(s, input, r) {
@@ -467,11 +475,13 @@ export default {
     const list = [];
     for (let i = 0; i < 6 && bunches.length; i++) { const q = r.pick(bunches), f = r.pick(s.frogs); list.push(r() < .5 ? drag(f, q) : drag(q, f)); }
     while (pairs.length && list.length < 26) list.push(drag(...pairs.splice(r.int(pairs.length), 1)[0]));
+    // One firefly put down beside another makes a bunch for later.
+    for (let i = 0; i < 5 && s.flies.length > 1; i++) list.push(drag(r.pick(s.flies), r.pick(s.flies)));
     for (let i = 0; i < 8; i++) list.push(drag({ x: r.in(20, 380), y: r.in(120, 730) }, { x: r.in(20, 380), y: r.in(120, 730) }));
     for (const time of [.12, .2, .3, .4, .55, .7, .85, 1]) list.push({ path: [[time, null, null]], lift: true });
     return list;
   },
-  worth: s => s.meter * 90 + s.hearts * 35,
+  worth: s => s.meter * 90 + s.hearts * 35 + 6 * Math.min(4, Math.max(0, ...s.flies.map(q => s.flies.filter(o => o !== q && Math.hypot(o.x - q.x, o.y - q.y) < 40).length))),
   tricks: {
     // Folds from a corner or an edge, again and again, without a glance.
     "fold corners": (s, m) => { const k = m.n % 50, n = Math.floor(m.n / 50) % 4, ax = n % 2 ? 380 : 20, ay = n < 2 ? 120 : 730, q = Math.min(1, k / 24); return { down: k < 30, x: mix(ax, 200, q), y: mix(ay, 420, q) }; },

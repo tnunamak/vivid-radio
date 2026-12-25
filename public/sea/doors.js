@@ -111,7 +111,7 @@ body.atDoor :is(.shell,.welcome,#rising){visibility:hidden}
       const near = hole && hole.r > Math.min(wide, high) * .07; if (it && it.rests === !!(near || going)) it.rest(!(near || going)) // a far one is a still picture
       const lay = layBehind(hole, wide, high); frame.style.transform = lay.s === 1 && !lay.x && !lay.y ? "" : `translate(${lay.x.toFixed(1)}px,${lay.y.toFixed(1)}px) scale(${lay.s.toFixed(4)})`
       const label = seen && near && way.ready && it?.able && name(), says = label ? "Play " + label : ""
-      if (says) { if (title.textContent !== says) { title.textContent = says; told.textContent = been() ? "" : "Plays are recorded without names"; sized = [sign.offsetWidth, sign.offsetHeight] } const [w, h] = sized; sign.style.transform = `translate(${clamp(hole.x - w / 2, 12, wide - w - 12).toFixed(1)}px,${clamp(hole.y + hole.r * 1.05 + 10, 84, high * .74 - h).toFixed(1)}px)` }
+      if (says) { if (title.textContent !== says) { title.textContent = says; told.textContent = been() ? "" : "Plays are recorded without names"; sized = [sign.offsetWidth, sign.offsetHeight] } const [w, h] = sized; sign.style.transform = `translate(${clamp(hole.x - w / 2, 12, wide - w - 12).toFixed(1)}px,${clamp(hole.y + hole.r * 1.05 + 10, world.water.looks ? 116 : 84, high * .74 - h).toFixed(1)}px)` }
       sign.classList.toggle("on", !!says)
     },
     /** A tap on the opening itself is the plainest way in. */

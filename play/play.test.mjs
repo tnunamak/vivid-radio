@@ -102,3 +102,12 @@ test("Moonstring: a near miss pulls the star closer, a far miss does not, and a 
   };
   assert.ok(swing(100, 130).near < 115, "a near miss"); assert.equal(swing(30, 130).near, 130, "a far miss"); const close = swing(150, 60), wide = swing(150, 130); assert.ok(close.lit && wide.lit); assert.ok(wide.score > close.score + 5, wide.score + " against " + close.score);
 });
+
+test("Pleat: a firefly that was folded over and not eaten stays where the paper put it, and only a fold that moves nothing costs light", () => {
+  const pleat = games.find(g => g.id === "pleat"), fold = (flies, from, to) => {
+    const s = begin(pleat, 5), i = createInput(); s.t = 60; Object.assign(s, { frogs: [], wasps: [], school: 99, more: 99, sting: 99 }); s.flies = flies.map(([x, y], n) => ({ id: 90 + n, x, y, a: 0, v: 0, gold: false, born: -9, seed: n }));
+    const go = n => { while (n--) { s.frogs = []; s.wasps = []; advance(pleat, s, i); } }; i.queue.push({ type: "down", x: from[0], y: from[1] }); go(2); i.queue.push({ type: "move", x: to[0], y: to[1] }); go(2); const light = s.meter; i.queue.push({ type: "up", x: to[0], y: to[1] }); go(90); return { at: s.flies.slice(0, flies.length).map(q => [Math.round(q.x), Math.round(q.y)]), lost: light - s.meter };
+  };
+  const paired = fold([[100, 400], [280, 420]], [100, 400], [280, 400]), gap = Math.hypot(paired.at[0][0] - paired.at[1][0], paired.at[0][1] - paired.at[1][1]); assert.ok(paired.at[0][0] > 240 && gap < 45, JSON.stringify(paired.at));
+  const nothing = fold([[280, 420]], [100, 400], [280, 400]); assert.ok(nothing.lost > paired.lost + .02, nothing.lost + " against " + paired.lost);
+});
