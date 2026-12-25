@@ -26,10 +26,11 @@ let made = null; const prepare = () => made ??= Object.fromEntries(Object.entrie
 const NOTES = [0, 2, 4, 7, 9], semis = i => Math.floor(i / 5) * 12 + NOTES[((i % 5) + 5) % 5];
 // Four bars of one slow line. Each part of the band comes in as the chain of rings grows.
 const BARS = [[0, 7, 12, 16], [-3, 4, 9, 12], [-7, 0, 5, 9], [-5, 2, 7, 11]], RUN = [0, 2, 1, 3, 2, 1, 3, 2];
-export function createRoom() {
+// Give it a context of your own to write the sound of a recorded match to a file.
+export function createRoom({ context = null } = {}) {
   let ac, out, dry, wet, kept, wind, on = true, song = null, dim = null;
   function build() {
-    const A = globalThis.AudioContext || globalThis.webkitAudioContext; if (!A) return false; ac = new A({ latencyHint: "interactive" });
+    const A = globalThis.AudioContext || globalThis.webkitAudioContext; if (!A && !context) return false; ac = context ?? new A({ latencyHint: "interactive" });
     const keep = (left, right = null) => { const b = ac.createBuffer(right ? 2 : 1, left.length, RATE); b.copyToChannel(left, 0); if (right) b.copyToChannel(right, 1); return b; };
     out = ac.createDynamicsCompressor(); out.threshold.value = -10; out.ratio.value = 6; out.attack.value = .003; out.release.value = .16; const loud = ac.createGain(); loud.gain.value = .8; out.connect(loud).connect(ac.destination);
     // The music goes through one filter that closes as the light goes.
@@ -41,7 +42,7 @@ export function createRoom() {
     const src = ac.createBufferSource(), band = ac.createBiquadFilter(), gain = ac.createGain(), pan = ac.createStereoPanner(); src.buffer = keep(n); src.loop = true; band.type = "lowpass"; band.frequency.value = 200; band.Q.value = 2; gain.gain.value = 0; src.connect(band).connect(gain).connect(pan).connect(out); src.start(); wind = { band, gain, pan, src };
     return true;
   }
-  function ready() { if (!on) return false; if (!ac && !build()) return false; if (ac.state !== "running") ac.resume().catch(() => {}); return true; }
+  function ready() { if (!on) return false; if (!ac && !build()) return false; if (!context && ac.state !== "running") ac.resume().catch(() => {}); return true; }
   // far is in metres: further is quieter, duller and more of the pipe.
   function hit(name, { rate = 1, g = .5, pan = 0, far = 0, at = 0, room = .4, to = dry } = {}) {
     const src = ac.createBufferSource(), dull = ac.createBiquadFilter(), gain = ac.createGain(), side = ac.createStereoPanner(), send = ac.createGain(), when = ac.currentTime + at, near = 1 / (1 + far * .035);
@@ -55,13 +56,14 @@ export function createRoom() {
     blow(p, pan) { hit("iron", { rate: .82 + .3 * p, g: .5 + .45 * p, pan, room: .5 }); hit("low", { rate: .9 + .25 * p, g: .5 + .4 * p, pan: pan * .5, room: .15 }); },
     ring(n, pan, far, gold) { const up = 2 ** (semis(Math.min(14, n)) / 12); hit("bell", { rate: up, g: .4, pan, far, room: .8 }); if (gold) { hit("bell", { rate: up * 1.5, g: .3, pan, far, at: .07, room: .9 }); hit("bell", { rate: up * 2, g: .24, pan, far, at: .14, room: 1 }); } },
     land(pan, far) { hit("low", { rate: 1.5, g: .4, pan, far, room: .7 }); },
+    past(pan) { hit("low", { rate: .8, g: .5, pan, room: 1 }); hit("bell", { rate: .63, g: .2, pan, room: 1 }); },
     slip() { hit("low", { rate: .55, g: .9, room: 1 }); hit("bell", { rate: .42, g: .35, room: 1 }); hit("bell", { rate: .445, g: .3, room: 1 }); },
     chord(list, g = .1, gap = .05) { list.forEach((i, n) => hit("bell", { rate: 2 ** (semis(i - 5) / 12), g: g * 2.4, at: n * gap, room: .9 })); },
     end() { [7, 4, 2, 0].forEach((i, n) => hit("bell", { rate: 2 ** (semis(i - 5) / 12), g: .28, at: .1 + n * .24, room: 1 })); },
   };
   function band(tune, heat, { light = 1, speed = 0, lean = 0 } = {}) {
     if (wind) { const t = ac.currentTime, going = tune && heat != null; wind.gain.gain.setTargetAtTime(going ? .1 + .16 * Math.min(1, speed) : 0, t, .06); wind.band.frequency.setTargetAtTime(150 + 260 * speed + 420 * Math.abs(lean), t, .05); wind.pan.pan.setTargetAtTime(lean * .6, t, .05); dim.frequency.setTargetAtTime(300 + 7000 * light * light, t, .2); }
-    if (!tune || heat == null) { song = null; return; } if (!ready() || ac.state !== "running") return;
+    if (!tune || heat == null) { song = null; return; } if (!ready() || !context && ac.state !== "running") return;
     const now = ac.currentTime, beat = 60 / tune.bpm / 4; if (!song || now - song.at > 1) song = { at: now + .06, n: 0, heat }; song.heat += (heat - song.heat) * .03;
     for (; song.at < now + .12; song.at += beat, song.n++) {
       const n = song.n, bar = BARS[(n >> 4) % 4], at = Math.max(0, song.at - now), h = song.heat, root = tune.root ?? 0;
