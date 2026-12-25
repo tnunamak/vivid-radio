@@ -2,14 +2,15 @@
 import { TAU, clamp } from "./run.mjs";
 import { disc, ring, text, glow } from "./ink.mjs";
 export function createJuice(sound, { calm = false, buzzes = true } = {}) {
-  let bits = [], rings = [], words = [], shaking = 0, wash = null;
+  let bits = [], rings = [], words = [], shaking = 0, wash = null, lit = [];
   const k = {
     sound: (...a) => sound.play(...a), band: (...a) => sound.band?.(...a),
     burst(x, y, color, { n = 12, speed = 220, size = 5, life = .55, dir = null, wide = TAU, pull = 0 } = {}) { for (let i = 0; i < n && bits.length < 420; i++) { const a = dir == null ? Math.random() * TAU : dir + (Math.random() - .5) * wide, v = speed * (.25 + Math.random()); bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: size * (.5 + Math.random() * .8), t: 0, life: life * (.6 + Math.random() * .7), color, pull }); } },
     ring(x, y, r, color, w = 5, life = .35) { rings.push({ x, y, r, color, w, t: 0, life }); },
     say(x, y, str, color = "#fff", size = 22) { words.push({ x: clamp(x, 40, 1e9), y, str, color, size, t: 0 }); if (words.length > 14) words.shift(); },
     shake(a) { if (!calm) shaking = Math.min(16, Math.max(shaking, a)); },
-    flash(color, a = .35) { if (!calm) wash = { color, a }; },
+    // Never more than three in a second, whatever happens in a game: quicker flashing of the whole screen can bring on a seizure.
+    flash(color, a = .35) { if (calm) return; lit = lit.filter(t => k.time - t < 1); if (lit.length > 2) return; lit.push(k.time); wash = { color, a }; },
     buzz(...ms) { if (buzzes && k.touch) try { navigator.vibrate?.(ms); } catch { /* Not every phone can. */ } },
     // How hard the last blow landed, for the lens to pull the colours apart by.
     get force() { return shaking / 16; }, time: 0,
