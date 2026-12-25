@@ -20,6 +20,10 @@ test("a timid first drag still brings the first thing up, and only the first", (
   const q = openSession(root, { seed: 4 }); q.tick(); assert.ok(has(drag(q, .3, 2), "pop")); q.send("up", 235, 560); q.tick(); q.pass(.5);
   assert.equal(q.s.thing.k, 1); assert.ok(!has(drag(q, .3, 2, 1), "pop"));
 });
+test("one quick swipe is enough for the first thing, and not for the second", () => {
+  const swipe = q => { const heard = []; q.send("down", 215, 520); for (let n = 1; n <= 12; n++) { q.send("move", 215, 520 + n * 3); heard.push(...q.tick()); } q.send("up", 215, 556); for (let n = 0; n < 240; n++) heard.push(...q.tick()); return heard; };
+  const q = openSession(root, { seed: 4 }); q.tick(); assert.ok(has(swipe(q), "pop")); assert.ok(!has(swipe(q), "pop"));
+});
 test("nothing hunts a beginner until two things are up, and then it does", () => {
   const q = openSession(root, { seed: 4 }), { s } = q; q.tick(); q.pass(30); assert.equal(s.hearts, 3); assert.ok(has(drag(q, 1, 1), "pop")); q.send("up", 235, 625); q.tick(); q.pass(30); assert.deepEqual([s.hearts, s.line.length], [3, 1]);
   Object.assign(s, { pulls: 2 }); const was = s.gap; q.pass(1); assert.ok(s.gap < was);

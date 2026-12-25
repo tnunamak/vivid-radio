@@ -119,8 +119,8 @@ function pop(s) {
   bury(s); s.slack = .3;
 }
 function haul(s, i, dt) {
-  // The very first thing comes up for almost any drag, so nobody starts with a failure.
-  const T = s.thing, V = speedOf(s), P = s.stage === 1 && !s.thing.k && s.P > GRIP ? Math.max(s.P, .7) : s.P, was = T.d; T.age += dt;
+  // The very first thing comes all the way up once it is tugged, even by a quick swipe, so nobody starts with a failure.
+  const T = s.thing, V = speedOf(s), P = T.tugged ? Math.max(s.P, .7) : s.P, was = T.d; T.age += dt;
   // Ease off and yank again: a stone cracks faster under a tug than under a steady pull.
   s.tug = s.eased && P > .75; if (P < .5) s.eased = true; else if (s.tug) s.eased = false;
   if (s.slack > 0) { s.slack -= dt; s.load = P * .5; s.v = 0; return; }
@@ -231,6 +231,7 @@ export default {
     // Every thing is a pull of its own: the thumb starts again from wherever it is.
     if (s.anchor && s.slack <= 0 && s.wait <= 0) { s.anchor = false; s.ax = i.x; s.ay = i.y; }
     const pull = i.down && !s.onKeep && !s.anchor ? clamp((Math.hypot(i.x - s.ax, i.y - s.ay) - 8) / REACH, 0, 1) : 0;
+    if (s.stage === 1 && !s.thing.k && pull > .1) s.thing.tugged = true;
     s.touch = i.down && !s.onKeep; s.P += (pull - s.P) * Math.min(1, dt * 18);
     s.heat = clamp(.15 + s.line.length * .09 + (s.gap < 60 ? .3 : 0), 0, 1);
     if (s.home > 0) { s.home -= dt; if (s.home <= 0) keep(s, false); return; }
@@ -437,10 +438,10 @@ function button(g, s) {
 function ghost(g, s, ways) { const u = s.real * .8 % 1, k = ease(clamp(u * 1.6, 0, 1)); for (const w of ways) { const x = 215 + w * 70 * k, y = 575 + (w ? 80 : 115) * k; g.globalAlpha = clamp(4 - u * 4, 0, 1); line(g, [{ x: 215, y: 575 }, { x, y }], "#ffffff70", 8); disc(g, x, y, 21, "#ffffffd0"); } g.globalAlpha = 1; }
 function lesson(g, s) {
   if (s.stage > 3 || s.over || s.done || s.home > 0) return; const T = s.thing, p = T.paths[T.at], f = p?.list.find(q => !q.gone && q.q <= T.d + 2 && T.d - q.q < 110), idle = !s.touch || s.P < .1, say = (str, c) => { box(g, 146, 700, 244, 34, 17, "#0b0714d0"); text(g, str, 268, 717, 15, c); };
-  if (s.stage === 1 && !T.k && idle && T.paths.length < 2) { ghost(g, s, [0]); text(g, "PULL", 215, 542, 30, "#fff", "center", 900); }
+  if (s.stage === 1 && !T.k && idle && !T.tugged && T.paths.length < 2) { ghost(g, s, [0]); text(g, "PULL", 215, 542, 30, "#fff", "center", 900); }
   else if (T.paths.length > 1 && idle && s.stage < 3 && T.loose < 1 && s.slack <= 0) { ghost(g, s, [-1, 1]); if (s.stage === 1) say(T.paths.some(q => beats(s, q)) ? "x" + s.k.match + " where they can help" : "Who do you want in the line?", "#fff"); }
   else if (s.stage === 2 && s.got + s.pot >= s.goal && s.pot) say("KEEP them, or pull once more", "#ffe68a");
-  else if (s.stage < 3 && s.touch && s.P > .02 && s.P < .4 && f?.kind !== "nest" && !s.anchor && s.slack <= 0) say("Pull further", "#fff");
+  else if (s.stage < 3 && s.touch && !T.tugged && s.P > .02 && s.P < .4 && f?.kind !== "nest" && !s.anchor && s.slack <= 0) say("Pull further", "#fff");
   else if (f && T.loose >= 1 && answer(s, f.kind) < 0) { if (f.kind === "nest") say("Wasps: go past slowly", "#ffc85a"); else if (f.kind === "stone" && s.stuck) say("Tug, tug, tug!", "#dfe8ff"); }
 }
 function paint(g, s) {
