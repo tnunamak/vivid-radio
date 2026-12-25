@@ -32,7 +32,7 @@ test("every game in the engine of the iPhone", { skip: !existsSync(webkit.execut
   await Promise.all(games.map(game => t.test(game.name, async () => {
     const context = await browser.newContext(phone), page = await context.newPage(), wrong = []; page.setDefaultTimeout(30000); page.on("pageerror", e => wrong.push(e.message)); page.on("response", r => r.status() >= 400 && wrong.push(r.status() + " " + r.url()));
     await page.goto(url); await page.tap('[data-game="' + game.id + '"]');
-    if (game.space) { await page.waitForFunction(() => /Tap to play|Try again/.test(document.querySelector("#title em").textContent) || /cannot do that/.test(document.querySelector("#title small").textContent)); if (await page.evaluate(() => /cannot do that/.test(document.querySelector("#title small").textContent))) { t.diagnostic(game.name + ": this machine cannot draw it"); assert.deepEqual(wrong, []); await context.close(); return; } }
+    if (game.space) { const ready = await page.waitForFunction(() => /Tap to play|Try again/.exec(document.querySelector("#title em").textContent)?.[0] || /cannot do that/.exec(document.querySelector("#title small").textContent)?.[0]).then(q => q.jsonValue()); assert.equal(ready, "Tap to play"); }
     await page.tap("#title"); assert.equal(await page.evaluate(() => lab.desk.screen), "play"); await swipe(page, 3500);
     const { visit, tape } = await page.evaluate(() => ({ visit: lab.recorder.visit, tape: lab.desk.last ?? lab.desk.match.session.record() })); assert.equal(replay(game, tape).record().mark, tape.mark, "the page and the rules played different games");
     // Left as a person leaves it: the page simply goes. Pieces also come during play, so only

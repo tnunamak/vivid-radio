@@ -42,7 +42,7 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
     }
     if (await screen() === "play") { await shoot("play"); // The match may end by itself just now, and then there is nothing left to pause.
       const paused = await page.tap("#leave", { timeout: 5000 }).then(() => true, async e => { if (await screen() !== "over") throw e; return false; });
-      if (paused) { assert.equal(await screen(), "pause"); await shoot("pause"); await page.tap("#pause .again"); assert.equal(await screen(), "play"); } }
+      if (paused && await screen() !== "over") { assert.equal(await screen(), "pause"); await shoot("pause"); await page.tap("#pause .again"); assert.equal(await screen(), "play"); } }
     const played = await page.evaluate(() => (lab.desk.last ?? lab.desk.match.session.record())), again = replay(game, played);
     assert.equal(again.record().mark, played.mark, "the page and the rules played different games"); assert.equal(Math.round(again.s.score), played.score);
     await page.evaluate(body => fetch("api/play", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), { ...played, edition: game.edition ?? 1 }); // As the phone does, or the server cannot know which rules to play it by.
@@ -59,6 +59,13 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
   if (deep) await t.test("a browser that cannot draw 3D says so and never starts the match", async () => {
     const page = await browser.newPage(); await page.addInitScript(() => { const real = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...more) { return kind === "webgl2" ? null : real.call(this, kind, ...more); }; });
     await page.goto(url + "#" + deep.id); await page.waitForFunction(() => /cannot do that/.test(document.querySelector("#title small").textContent)); await page.click("#title"); assert.equal(await page.evaluate(() => lab.desk.screen), "title"); await page.close();
+  });
+  const pair3 = games.filter(g => g.space).slice(0, 2);
+  if (pair3.length > 1) await t.test("two 3D games in turn both draw on the whole screen, whatever its size became", async () => {
+    const page = await browser.newPage({ viewport: { width: 412, height: 785 } }); await page.goto(url);
+    const drawn = async (id, height) => { await page.setViewportSize({ width: 412, height }); await page.evaluate(id => { lab.go("home"); lab.go("open", { game: id }); }, id); await page.waitForFunction(() => document.querySelector("#title em").textContent === "Tap to play"); await page.waitForTimeout(300);
+      const [seen, whole] = await page.evaluate(() => { const c = document.querySelector("#space"), gl = c.getContext("webgl2"); return [[...gl.getParameter(gl.VIEWPORT)], [0, 0, c.width, c.height]]; }); assert.deepEqual(seen, whole, id + " at " + height); };
+    const [a, b] = pair3.map(g => g.id); await drawn(a, 785); await drawn(b, 785); await page.setViewportSize({ width: 412, height: 841 }); await page.waitForTimeout(200); await page.evaluate(id => { lab.go("home"); lab.go("open", { game: id }); }, games.find(g => !g.space).id); await drawn(a, 785); await page.close();
   });
   if (deep) await t.test("a 3D game waits for its picture, says when it did not arrive, and takes touches everywhere on a wide phone", async () => {
     const page = await browser.newPage({ viewport: { width: 844, height: 390 } }), small = () => page.textContent("#title em"); let answer; await page.route("**/vendor/three*", route => new Promise(done => { answer = way => { route[way](); done(); }; }));

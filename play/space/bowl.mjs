@@ -92,7 +92,7 @@ export function createView(canvas, { calm = false } = {}) {
 
   const step = new THREE.Quaternion(), axis = new THREE.Vector3(), back = { jolt: 0, flare: 0, x: 0 }; let was = null, noon = 0;
   return {
-    size(w, h, sharp) { renderer.setPixelRatio(sharp); renderer.setSize(w, h, false); u.sharp.value = sharp * h / 785; camera.aspect = w / h; fit(camera, w, h); },
+    size(w, h, sharp) { renderer.resetState(); /* Another 3D game may have drawn here since. */ renderer.setPixelRatio(sharp); renderer.setSize(w, h, false); u.sharp.value = sharp * h / 785; camera.aspect = w / h; fit(camera, w, h); },
     get cost() { return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; },
     draw({ s, session, juice }, dt = 1 / 60) {
       const fresh = !was || was.s !== s && s.t < was.t; if (fresh) { was = { hits: 0, foeHits: 0, goalAt: s.goalAt, wall: 0, wait: 0 }; for (const q of flying) q.t = 9; noon = 0; u.burst.value.set(0, 0, 99, 0); for (const p of [you, foe]) p.turn.identity(); }
@@ -120,11 +120,11 @@ export function createView(canvas, { calm = false } = {}) {
   };
 }
 // Stand back just far enough that the whole rim fits, between the score above and the thumb below.
-export function fit(camera, w, h, pitch = .93, top = .165, foot = .06) {
+export function fit(camera, w, h, pitch = .93, top = .165, foot = .09) {
   const rim = []; for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), e = superR(c, s); rim.push(new THREE.Vector3(-c * e * (WIDE + .3), DEEP, s * e * (LONG + .3))); }
   camera.clearViewOffset(); for (let far = 20; far < 150; far += .5) {
     camera.position.set(0, Math.sin(pitch) * far, -Math.cos(pitch) * far); camera.lookAt(0, 0, 0); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); const q = rim.map(v => v.clone().project(camera)), ys = q.map(v => v.y), high = Math.max(...ys), low = Math.min(...ys);
-    if (Math.max(...q.map(v => Math.abs(v.x))) < .995 && (high - low) / 2 < 1 - top - foot) { camera.setViewOffset(w, h, 0, (foot - top - (high + low) / 2) / 2 * -h, w, h); break; }
+    if (Math.max(...q.map(v => Math.abs(v.x))) < .995 && (high - low) / 2 < 1 - top - foot) { camera.setViewOffset(w, h, 0, (foot - top - (high + low) / 2) / 2 * h, w, h); break; }
   }
   (camera.userData.home ??= new THREE.Vector3()).copy(camera.position); camera.updateProjectionMatrix();
 }

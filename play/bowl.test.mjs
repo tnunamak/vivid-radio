@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import { play } from "./kit/mind.mjs";
 import { openSession } from "./kit/session.mjs";
 import { clamp, tuned } from "./kit/run.mjs";
-import bowl, { clash, dash, roll, rescue, BALL, SUN, WIDE, LONG, REACH, aim, ahead, meet, mouth, outside } from "./games/bowl.mjs";
+import bowl, { clash, dash, roll, rescue, BALL, SUN, WIDE, LONG, DEEP, REACH, aim, ahead, meet, mouth, outside } from "./games/bowl.mjs";
 
 const K = tuned(bowl);
 const ready = seed => { const q = openSession(bowl, { seed }); q.send("down", 200, 560); q.pass(.8); return q; };
@@ -59,4 +62,18 @@ test("the beads are there from the first run at the sun", () => { const q = read
 test("the sun leaves only by an open lip, whatever the thumb does", () => {
   let goals = 0; for (let seed = 1; seed < 9; seed++) play(bowl, { seed, seconds: 60, hand: (s, m) => { if (!(s.tick % 24)) { m.x = m.r.in(130, 270); m.y = m.r.in(490, 630); } return { down: m.r() < .98, x: m.x ?? 200, y: m.y ?? 560 }; }, each: ({ s }, heard) => { for (const e of heard) if (e.kind === "goal") { goals++; assert.ok(Math.abs(e.x) < mouth(s) && Math.abs(e.z) > LONG * .8, JSON.stringify(e)); } if (!s.goal) assert.ok(!outside(s.sun.x * .999, s.sun.z * .999), JSON.stringify(s.sun)); for (const b of [s.you, s.foe]) assert.ok(Math.abs(b.x) < WIDE && Math.abs(b.z) < LONG); } });
   assert.ok(goals > 10);
+});
+
+test("the whole rim is seen between the score and the thumb on every phone", async () => {
+  const at = p => new URL(p, import.meta.url).href, three = pathToFileURL(createRequire(import.meta.url).resolve("three").replace(/three\.cjs$/, "three.module.js")).href;
+  const code = (await readFile(new URL("space/bowl.mjs", import.meta.url), "utf8")).replace("/vendor/three-160.module.js", three).replace("../games/bowl.mjs", at("games/bowl.mjs"));
+  const { fit } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64")), { PerspectiveCamera, Vector3 } = await import(three);
+  for (const [w, h] of [[360, 640], [375, 667], [390, 844], [412, 785], [430, 932]]) {
+    const camera = new PerspectiveCamera(36, w / h, 1, 300); fit(camera, w, h); const down = z => (1 - new Vector3(0, DEEP, z).project(camera).y) / 2 * h;
+    assert.ok(down(LONG) > 100, w + "x" + h + ": the score covers the far lip at " + down(LONG)); assert.ok(down(-LONG) < h * .93, w + "x" + h + ": the near lip is at " + down(-LONG));
+  }
+});
+
+test("a goal that ends the match leaves the sun gone", () => {
+  const q = ready(1); Object.assign(q.s, { clock: 200, mine: 1, goal: 1, pause: .01 }); q.pass(.1); assert.ok(q.s.over && q.s.won); assert.equal(q.s.goal, 1);
 });

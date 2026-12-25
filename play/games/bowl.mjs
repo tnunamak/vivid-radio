@@ -123,7 +123,7 @@ export function rescue(s) {
 }
 const kickoff = (s, way) => { const ball = z => ({ x: 0, z, vx: 0, vz: 0, charge: 1, dash: 0, ux: 0, uz: 0 }); s.you = ball(-9); s.foe = ball(9); s.trace = []; s.threat = 0; s.lay = { x: 0, z: 0, t: 0 }; s.sun = { x: 0, z: s.serve * SERVE, vx: way * s.r.in(3, 5.5), vz: 0 }; s.wait = .7; s.mind = { ...mind(s.k.rival), at: 0 }; s.last = 0; s.pinch = 0; };
 export default {
-  id: "bowl", name: "Two and a Sun", kin: "3D", how: "Slide to roll, flick to dash. Get the sun over the far lip.", tip: "A dash is a hard shot, or a way home in time. It comes back sooner along the wall.", tint: "#ff7f6e",
+  id: "bowl", name: "Two and a Sun", kin: "3D", how: "Slide to roll, flick to dash. Most suns over the far lip wins.", tip: "A dash is a hard shot, or a way home in time. It comes back sooner along the wall.", tint: "#ff7f6e",
   space: true, versus: true, music: { bpm: 112, root: 2, bars: [[0, 4, 7, 14], [5, 9, 12, 16], [-3, 4, 7, 12], [-5, 2, 7, 11]] },
   tune: { rival: [.35, 0, 1], top: [TOP, 8, 20], grip: [2.5, 1.5, 9], weight: [3, 1, 12], spring: [.6, .2, 1.2], rub: [.11, 0, .6], dash: [22, 12, 30], charge: [4, 1, 12], bounce: [9, 0, 20] },
   unseen: ["mind", "ox", "oy"],
@@ -138,7 +138,7 @@ export default {
     const way = i.down || i.released ? flick(s.trace, i.released) : null;
     s.lean = i.down ? lean(i.x - s.ox, i.y - s.oy) : { x: 0, z: 0 };
     const { you, foe, sun: b } = s;
-    if (s.goal) { s.pause -= dt; glide(b, { rub: .1 }, dt); if (s.pause <= 0) { s.goal = 0; if (s.clock >= CLOCK && s.mine !== s.theirs) return finish(s); kickoff(s, s.r() < .5 ? -1 : 1); s.emit("kick"); } return; }
+    if (s.goal) { s.pause -= dt; glide(b, { rub: .1 }, dt); if (s.pause <= 0) { if (s.clock >= CLOCK && s.mine !== s.theirs) return finish(s); s.goal = 0; kickoff(s, s.r() < .5 ? -1 : 1); s.emit("kick"); } return; }
     // The first kick-off waits for you to look round and lean, though not for ever.
     if (s.wait > 0) { s.wait -= dt; if (s.wait <= 0 && !s.clock && s.t < 5 && !s.lean.x && !s.lean.z) s.wait = dt / 2; return; }
     s.clock += dt; const wide = mouth(s), l = play(s.mind, s.t, turned(foe), turned(you), turned(b), wide, k, s.r); s.their = { x: -l.x, z: -l.z };
@@ -174,9 +174,9 @@ export default {
   cue(s, plays) {
     const { you, sun: b } = s; if (s.goal < 0 && s.could && !s.dashes) return "A flick at the sun would have saved that."; if (s.goal || s.wait > 0) return;
     if (s.clock > CLOCK) return s.clock < CLOCK + 5 ? "Next goal wins. The lips are opening." : undefined;
-    if (plays < 4 && !s.dashes && s.hits > 1 && s.clock > 10 && s.clock < 40 && you.charge >= 1 && b.vz > 0) return "Flick your thumb to dash.";
+    if (plays < 4 && !s.dashes && s.hits > 1 && s.clock > 10 && s.clock < 40 && you.charge >= 1 && b.vz > 0) return "Your ring is full. Flick to dash.";
     if (plays < 5 && b.vz < -4 && b.z < 4 && you.z > b.z + 1.5) return "Get back! Your lip is open.";
-    if (plays < 3 && s.clock < 14 && s.hits < 3) return "Get behind the sun, then run into it.";
+    if (plays < 3 && s.clock < 14 && s.hits < 3) return "Hit the sun from behind. Dots show its way.";
     if (plays < 5 && s.clock < 80 && !s.mine && s.hits > 5 && b.vz < 2 && b.z > 4 && b.z < 13 && you.z < b.z - 1) return "Take a run at it. Soft hits roll back.";
   },
   air: s => ({ light: 1, speed: clamp(Math.hypot(s.you.vx, s.you.vz) / 16, 0, 1), lean: clamp(s.you.vx / 14, -1, 1) }),

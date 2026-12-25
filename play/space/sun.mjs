@@ -125,7 +125,7 @@ export function createView(canvas, { calm = false } = {}) {
   const LANDS = [["#6a5f9e", "#2a1c44", "#0a0920"], ["#2f94a3", "#0f4a58", "#04162c"], ["#b0506a", "#5c1f3a", "#1d0620"], ["#5f9150", "#1f4f3a", "#04191c"]].map(list => list.map(c => new THREE.Color().setStyle(c, THREE.LinearSRGBColorSpace))), ember = new THREE.Color(1, .34, .13), flame = new THREE.Color(1, .60, .24), gold = new THREE.Color(1, .82, .46);
   const turn = new THREE.Quaternion(), step = new THREE.Quaternion(), axis = new THREE.Vector3(), back = { a: 0, wide: 0, jolt: 0, flare: 0 }; let was = null, wide = 1;
   return {
-    size(w, h, sharp) { renderer.setPixelRatio(sharp); renderer.setSize(w, h, false); u.sharp.value = sharp * h / 785; wide = w / h; camera.aspect = wide; camera.updateProjectionMatrix(); },
+    size(w, h, sharp) { renderer.resetState(); /* Another 3D game may have drawn here since. */ renderer.setPixelRatio(sharp); renderer.setSize(w, h, false); u.sharp.value = sharp * h / 785; wide = w / h; camera.aspect = wide; camera.updateProjectionMatrix(); },
     // What the last picture cost, for whoever is measuring.
     get cost() { return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; },
     draw({ s, session, juice }, dt = 1 / 60) {

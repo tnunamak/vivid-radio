@@ -27,7 +27,7 @@ export function story(visit, studies) {
       if (e.screen !== seen) { seen = e.screen; since = e.t; }
     } else if (e.kind === "hidden") say(e.t, "away", "Left the page or locked the phone.", { away: true });
     else if (e.kind === "shown") { const gone = events.findLast(q => q.kind === "hidden" && q.t <= e.t); say(e.t, "back", "Came back after " + span((e.t - (gone?.t ?? e.t)) / 1000) + "."); }
-    else if (e.kind === "idle") dead.push(e);
+    else if (e.kind === "idle") dead.push({ ...e, where: String(e.where) });
     else if (e.kind === "fault") say(e.t, "fault", "The page failed: " + e.what + " (" + e.where + ").");
     else if (e.kind === "sound" && !["running", "muted"].includes(e.state)) say(e.t, "sound", "The sound was on but the phone was not playing it (" + e.state + ").");
   }

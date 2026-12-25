@@ -30,9 +30,9 @@ test("a visit is told in order, and what is only guessed is kept apart with its 
   assert.ok(guesses.length && guesses.every(g => g.because)); assert.match(guesses.map(g => g.text).join(), /looked like a button/); assert.match(await ask(["tell", "last", "--from", dir]), /guesses, not checked with anybody/);
 });
 test("what a stranger made up neither stops the reader nor steers the terminal", async t => {
-  const id = "99".repeat(8), wild = { v: 1, visit: id, phone: id, n: 0, at: at(400), events: [[0, "visit", { clock: 1e300 }], [1e300, "hidden"], [5, "rules", { name: "../../evil" }]] };
+  const id = "99".repeat(8), wild = { v: 1, visit: id, phone: id, n: 0, at: at(400), events: [[0, "visit", { clock: 1e300 }], [2, "idle"], [3, "start", { run: 0, game: "rally", version: true, seed: 1, height: 700 }], [1e300, "hidden"], [5, "rules", { name: "../../evil" }]] };
   const row = more => ({ game: "rally", seed: 1, height: 700, ticks: 120, log: [], score: 1, why: "over", at: at(10), ...more });
-  const dir = await folder(t, { trace: [visit(), wild], play: [row({ ticks: 1e300 }), row({ ticks: 1e12 }), row({ log: "!" }), row({ log: pack(Array(5001).fill([0, "m", 1, 1])).repeat(9000) }), row({ tune: { gravity: 1e300 } }), row({ version: "../x" }), row({ why: "\u001b[2Jgone\u0007" })] });
+  const dir = await folder(t, { trace: [visit(), wild], play: [row({ ticks: 1e300 }), row({ ticks: 1e12 }), row({ log: "!" }), row({ log: pack(Array(5001).fill([0, "m", 1, 1])).repeat(9000) }), row({ tune: { gravity: 1e300 } }), row({ version: "../x" }), row({ version: true }), row({ game: ["rally"] }), row({ why: "\u001b[2Jgone\u0007" })] });
   const seen = await ask(["visits", "--from", dir]), all = await ask(["compare", "rally", "--from", dir]); assert.match(seen, /rally/); assert.match(all, /gone/); assert.doesNotMatch(seen + all, /[\u0000-\u0009\u000b-\u001f]/);
   assert.equal(gather({ trace: [wild], play: [] })[0].rules, undefined); await ask(["tell", id, "--from", dir]);
 });

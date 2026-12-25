@@ -42,8 +42,10 @@ const LONGEST = 120 * 3600 * 2, DECADE = 3.2e11, YEAR2100 = 4.1e12, whole = (n, 
 const clean = text => text.replace(/[\p{Cc}\p{Cf}]/gu, "");
 const plain = (_, v) => typeof v === "string" ? clean(v) : v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).some(k => clean(k) !== k) ? Object.fromEntries(Object.entries(v).map(([k, w]) => [clean(k), w])) : v;
 export const rowsOf = text => text.split("\n").filter(Boolean).flatMap(line => { try { return [JSON.parse(line, plain)]; } catch { return []; } });
-export const playable = p => /^[a-z]{2,12}$/.test(p?.game) && (p.version == null || /^[a-z]{2,12}(-[a-z]{2,12})?$/.test(p.version)) && p.game !== "check" && whole(p.ticks, LONGEST) && p.ticks > 0 && Date.parse(p.at) > 0;
-const fair = q => /^[a-z]{2,12}$/.test(q.game) && (q.version == null || /^[a-z]{2,12}(-[a-z]{2,12})?$/.test(q.version) && q.version.split("-")[0] === q.game) && Number.isInteger(q.seed) && q.height >= 300 && q.height <= 3000 && whole(q.level ?? 0, 99) && whole(q.tick ?? 0, LONGEST);
+// A list or a yes would pass as text here and fail where it is used.
+const named = (v, form) => typeof v === "string" && form.test(v), GAME = /^[a-z]{2,12}$/, VERSION = /^[a-z]{2,12}(-[a-z]{2,12})?$/;
+export const playable = p => named(p?.game, GAME) && (p.version == null || named(p.version, VERSION)) && p.game !== "check" && whole(p.ticks, LONGEST) && p.ticks > 0 && Date.parse(p.at) > 0;
+const fair = q => named(q.game, GAME) && (q.version == null || named(q.version, VERSION) && q.version.split("-")[0] === q.game) && Number.isInteger(q.seed) && q.height >= 300 && q.height <= 3000 && whole(q.level ?? 0, 99) && whole(q.tick ?? 0, LONGEST);
 
 // A finger is unpacked when somebody asks for it, and only the last one is held. All of them
 // together would not fit in memory. `whole` is false when a part is missing or damaged.
