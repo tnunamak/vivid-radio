@@ -91,7 +91,7 @@ function keep(s, own) {
 const HOW = { nest: "The wasps stung the last hand off the root", eyes: "The eyes bit through the root", heave: "He pulled the root right out of your hands" };
 function snap(s, how) {
   const cm = Math.max(1, Math.round(s.thing.d / 3)); s.hearts--; parted(s, false); s.stop = .16; s.emit("snap", { cm }); banner(s, cm < 30 ? cm + " cm from the top!" : "SNAP!", "#ff9a80", 34); s.P = 0;
-  if (s.hearts <= 0) { s.end(HOW[how] + ", " + cm + " cm from the top." + (!s.kept && s.fallen > 100 ? " KEEP would have saved " + fmt(s.fallen) + " kg." : "")); return; }
+  if (s.hearts <= 0) { s.end(HOW[how] + ", " + cm + " cm from the top." + (!s.kept && s.goal && s.fallen > 100 ? " KEEP would have saved " + fmt(s.fallen) + " kg." : "")); return; }
   root(s); s.wait = .7;
 }
 // Nobody could answer it, so the last in the line loses its grip and goes back down the hole.
@@ -441,8 +441,9 @@ function lesson(g, s) {
   if (s.stage === 1 && !T.k && idle && !T.tugged && T.paths.length < 2) { ghost(g, s, [0]); text(g, "PULL", 215, 542, 30, "#fff", "center", 900); }
   else if (T.paths.length > 1 && idle && s.stage < 3 && T.loose < 1 && s.slack <= 0) { ghost(g, s, [-1, 1]); if (s.stage === 1) say(T.paths.some(q => beats(s, q)) ? "x" + s.k.match + " where they can help" : "Who do you want in the line?", "#fff"); }
   else if (s.stage === 2 && s.got + s.pot >= s.goal && s.pot) say("KEEP them, or pull once more", "#ffe68a");
-  else if (s.stage < 3 && s.touch && !T.tugged && s.P > .02 && s.P < .4 && f?.kind !== "nest" && !s.anchor && s.slack <= 0) say("Pull further", "#fff");
+  else if (s.stage < 3 && s.touch && !T.tugged && s.P > .02 && s.P < .4 && f?.kind !== "nest" && !s.stuck && !s.anchor && s.slack <= 0) say("Pull further", "#fff");
   else if (f && T.loose >= 1 && answer(s, f.kind) < 0) { if (f.kind === "nest") say("Wasps: go past slowly", "#ffc85a"); else if (f.kind === "stone" && s.stuck) say("Tug, tug, tug!", "#dfe8ff"); }
+  else if (!T.end && s.gap < 110) say("It climbs after you. Hurry!", "#ffd45e");
 }
 function paint(g, s) {
   const T = s.thing, open = !s.done && s.home <= 0; sky(g, s); const front = crowd(g, s); parting(g, s); g.drawImage(ground(s.stage), -20, SOIL, 440, 480);
