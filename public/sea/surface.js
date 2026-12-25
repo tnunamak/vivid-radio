@@ -100,7 +100,7 @@ export function createFar(water, seed, quality, renderer, patient = false) {
     for (let i = 0; i < LAGS; i++) low[i] = 1 - Math.exp(-2.4 * over("mass", i * .4, 1))
   }
   return {
-    uniforms: {...water.uniforms, ...own}, glsl: `#define FAR_FINE ${phone ? 0 : 1}\n#define SOFT ${phone ? "3.5" : "4.5"}\n#define LAGS ${LAGS}\n#define GUIDE ${phone ? .026 : .013}\n` + GRAIN + farGLSL,
+    uniforms: {...water.uniforms, ...own}, glsl: `#define FAR_FINE ${phone ? 0 : 1}\n#define RIM 1.6\n#define SOFT ${phone ? "3.5" : "4.5"}\n#define LAGS ${LAGS}\n#define GUIDE ${phone ? .026 : .013}\n` + GRAIN + farGLSL,
     // The first carving of draw(), the same jobs in the same order, handed out a few at a time.
     *open(camera) {
       if (first >= 0) return
@@ -324,9 +324,13 @@ vec3 seaFar(vec3 rd){
   // Light finds the far: it spreads from the star, and forms stand dark against it a moment before they are lit.
   float from=acos(clamp(toward,-1.,1.))+.55*(n3(v*2.3+9.)-.5); vec4 cover=smoothstep(-.15,.75,uFarReady*1.9-from),shine=smoothstep(.05,1.5,uFarReady*1.9-from); cover*=step(0.,uFarReady); shine*=cover;
 #define FAR(k,F,LIT) if(own[k]*cover[k]>.004){o=vec4(vec3(shine[k]),cover[k])*textureGrad(F,g.xyz,dx,dy); form[k]=o; if(shared){vec4 l=soft(F,g.xyz)+dither; own[k]*=exp(4.5*(l.r+.5*l.b+.5*o.a));} lift[k]=LIT; path[k]=g.w;} else own[k]*=1.;
-  float dither=(h3(vec3(floor(gl_FragCoord.xy),3.)).x-.5)*.005; bool shared=max(max(own.x,own.y),max(own.z,own.w))<.985; mat4 form=mat4(0.); vec4 lift=vec4(0.),path=vec4(0.);
+  float dither=(h3(vec3(floor(gl_FragCoord.xy),3.)).x-.5)*.005,spill=0.,inside=0.; bool shared=max(max(own.x,own.y),max(own.z,own.w))<.985; mat4 form=mat4(0.); vec4 lift=vec4(0.),path=vec4(0.);
   if(own.x>.01){g=guideAt(uGuide0,v,1.); float w=g.w; g.xyz=follow(v,g.xyz,uFarSong.x*(.14+.34*sin(w*1.1+uFarSeed.x))+.07*sin(w*.8+uTime*.13)); FAR(0,uFar0,1.+(.18+.42*uFarSong.x)*sin(w*2.1-uTime*.42))}
-  if(own.y>.01){g=guideAt(uGuide1,v,1.); float w=g.w; g.xyz=follow(v,g.xyz,.95*uFarSong.y+.08*sin(uTime*.17-w)); FAR(1,uFar1,1.+.16*uFarSong.y*sin(w*2.-uTime*.5))}
+  if(own.y>.01){g=guideAt(uGuide1,v,1.); float w=g.w; g.xyz=follow(v,g.xyz,.95*uFarSong.y+.08*sin(uTime*.17-w)); spill=1.-textureLod(uFar1,g.xyz,5.).a; inside=1.-textureLod(uFar1,g.xyz,3.5).a; FAR(1,uFar1,1.+.16*uFarSong.y*sin(w*2.-uTime*.5))
+#if !FAR_FINE
+  if(own.y*cover.y>.004){vec4 r=vec4(vec3(shine.y),cover.y)*textureLod(uFar1,g.xyz,RIM); vec4 e=abs(o-r); r.b=o.b; form[1]=mix(o,r,smoothstep(.03,.14,max(max(e.x,e.y),e.w)));} // a rim of light shows the grid of a small painting: there, and only there, it is read soft. The veins stay fine
+#endif
+  }
   if(own.z>.01){g=guideAt(uGuide2,v,1.); float w=g.w; g.xyz=follow(v,g.xyz,.16*sin(uTime*.12-w*2.)+.62*uFarSong.x); float up=smoothstep(.12,-.12,w+1.05-2.3*uFarSong.x); lamp=up; FAR(2,uFar2,.82+.42*up)}
   if(own.w>.01){g=guideAt(uGuide3,v,1.); float past=lowPast(2.4+1.1*g.w); g.xyz=follow(v,g.xyz,.085*past-.015); FAR(3,uFar3,.85+.95*past)}
   // Where two media meet, whichever form is brighter there stands in front, so the border is made of whole crests and hems, not of blur.
@@ -346,9 +350,16 @@ vec3 seaFar(vec3 rd){
   crest*=mix(vec3(1.),pearl*.94,pale*min(1.,.62+.38*uFarSong.y+.3*uFarBurst));
   // Its shade is stained light, aqua on one flank and rose on the next, as white walls take the colour of what they face. Neutral shade is concrete.
   wall*=mix(vec3(1.),mix(vec3(.52,1.16,1.52),vec3(1.60,.70,1.16),smoothstep(-.5,.5,sin(dot(v,vec3(2.1,2.9,-1.7))+.8*sin(turn*.6)+uFarSeed.y)))*1.15,pale);
+  // One great light stands in the white room. Whole halls turn toward it or away: cream and gold there, deep stained colour here, and beams cross between.
+  float faces=smoothstep(-.35,.75,toward+.55*(m.r-.45)+.22*sin(dot(v,vec3(2.7,1.9,-3.1))+uFarSeed.z)),shaft=smoothstep(.55,.95,.5+.5*sin(atan(dot(v,cross(uSun,normalize(vec3(.31,.83,.47)))),dot(v,normalize(vec3(.31,.83,.47))))*9.+1.5*n3(v*3.+uTime*.02)))*smoothstep(-.3,.8,toward);
+  wall*=mix(vec3(1.),mix(vec3(.24,.19,.56),vec3(.82,.70,.74),faces),pale); crest*=mix(vec3(1.),mix(vec3(.42,.36,.70),vec3(1.22,1.08,.90),faces)*(1.+.55*shaft),pale);
   vec3 lit=crest*sun*m.r*beam*mix(sweep,.75+.25*sweep,pale)*(1.-.70*calm),shade=wall*fill*m.g*mix(.16+.90*m.g,.46+.54*m.g,pale)*(.5+.5*beam);
-  // The white halls open on depth: through their round windows stands deep violet and blue, or white on white has neither near nor far.
-  water*=mix(vec3(1.),mix(vec3(.10,.16,.62),vec3(.34,.09,.52),.5+.5*sin(dot(v,vec3(1.9,-2.4,2.2))+uFarSeed.x)),pale*smoothstep(.15,.75,1.-m.a)*.9);
+  // Behind the white halls burns the light itself. Windows toward it blaze gold and pour over the wall round them; the others stand open on deep violet and blue.
+  if(pale>.002){ // elsewhere there are no white halls to light
+  float burns=pale*smoothstep(-.12,.16,toward*.45+.9*(n3(v*1.7+uFarSeed.yzx)-.42)),open=smoothstep(.15,.75,1.-m.a);
+  water*=mix(vec3(1.),mix(vec3(.10,.16,.62),vec3(.34,.09,.52),.5+.5*sin(dot(v,vec3(1.9,-2.4,2.2))+uFarSeed.x)),pale*open*.9);
+  float fierce=burns*(.62+.30*day)*(.75+.40*uFarSong.y+.7*uFarBurst)*(1.-.75*calm); vec3 blaze=mix(vec3(5.6,2.9,.62),vec3(11.,8.8,4.8),smoothstep(.40,.92,inside)*(.6+.4*n3(v*5.+uTime*.03)));
+  water=mix(water,blaze*fierce,open*burns); vec3 poured=vec3(3.6,1.75,.52)*fierce*pow(smoothstep(.02,.80,spill),1.7)*3.2; lit+=poured*wall*(.35+m.g+m.r)*m.a; }
   vec3 c=water*(1.-m.a)+heart*(1.-pale)*(1.-m.a)*(.018+.13*smoothstep(.40,.75,n3(v*1.3+uFarSeed+uTime*.01)))*(.6+.4*day)+water*m.a*mix(.05,.12,pale)+shade+lit; // The seams: fine light of its own, that runs along the form, rises with the singing, and spreads outward from the star when the song comes back.
   float woken=smoothstep(0.,.55,1.7*uFarBurst-.40*from),run=.62+.38*dot(sin(path*3.1-uTime*.55+from*2.),own); // each form its own wave: a blended place would race through many of them at a border
   vec3 seam=far_(M_bright); seam=mix(seam,seam*seam/max(max(seam.r,max(seam.g,seam.b)),1e-3),.35); seam=mix(seam,heart,max(.7*deepIn+.35*other*(1.-deepIn),.9*farMix.w));
