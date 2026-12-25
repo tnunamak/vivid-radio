@@ -1,7 +1,7 @@
 // What must stay true of the skin, what it holds and the thing above it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import game, { CUP, HOLDS, LAWS, PIECES, STAGES, WEIGHTS, eyesOf, goes, limit, power, ready, spare, targetAt, weigh } from "./games/drum.mjs";
+import game, { CUP, HOLDS, LAWS, PIECES, STAGES, WEIGHTS, eyesOf, goes, learning, lesson, limit, power, spare, targetAt, weigh } from "./games/drum.mjs";
 import { play } from "./kit/mind.mjs";
 import { mark, openSession } from "./kit/session.mjs";
 
@@ -14,7 +14,24 @@ test("whoever follows the first four rocks holds a perfect load within five seco
   for (const seed of [1, 2, 3]) { const q = start(seed), heard = follow(q, 4); assert.equal(weigh(q.s, q.s.held), HOLDS[0]); assert.ok(kinds(heard).includes("perfect")); assert.ok(q.s.t < 5, q.s.t + " s"); q.send("up"); const after = q.pass(1); assert.equal(after.find(e => e.kind === "blow").p, 21 * 21 * 3); assert.ok(kinds(after).includes("stone")); }
 });
 test("the finger in the lesson lets go at a perfect load and not a rock before", () => {
-  const q = start(1); for (const n of [1, 2, 3]) { follow(q, n); assert.equal(ready(q.s), false, "holding " + weigh(q.s, q.s.held)); } follow(q, 4); assert.equal(ready(q.s), true);
+  const q = start(1); for (const n of [1, 2, 3]) { follow(q, n); assert.notEqual(lesson(q.s)?.id, "go", "holding " + weigh(q.s, q.s.held)); } follow(q, 4); assert.equal(lesson(q.s).id, "go");
+});
+test("a stranger is told to hold, what to slide under, when to let go, and then what loses", () => {
+  const q = start(1), said = () => lesson(q.s)?.say.join(" "); assert.equal(said(), "Hold and slide under the 5");
+  q.send("down", 200, 700); q.tick(); assert.equal(said(), "Slide under the 5"); follow(q, 3); assert.equal(said(), "The 5 makes 21"); follow(q, 4); assert.equal(said(), "Let go!");
+  q.send("up"); q.pass(.1); assert.equal(learning(q.s), false); assert.equal(lesson(q.s), null, "gone once it is done");
+  const p = start(1); follow(p, 1); p.send("up"); p.pass(2.2); assert.equal(lesson(p.s).id, "lose"); p.pass(3); assert.equal(lesson(p.s).id, "hold", "said once, then back to what the finger does");
+});
+test("the lesson comes back after three throws or tears without the number, and never for long", () => {
+  const { s } = start(1); s.perfects = 1; for (const [poor, told] of [[0, false], [2, false], [3, true]]) { s.poor = poor; assert.equal(learning(s), told); } s.perfects = 3; assert.equal(learning(s), false);
+  const q = start(2); q.s.perfects = 1; for (let n = 1; n < 4; n++) { follow(q, 1); q.send("up"); q.pass(.2); assert.equal(q.s.poor, n); } assert.ok(learning(q.s));
+});
+test("somebody who never touches the drum is told what loses before it does", () => {
+  const q = start(3); let told = 0; for (let n = 0; n < 24000 && !q.s.over; n++) { q.tick(); if (lesson(q.s)?.id === "lose") told ||= q.s.t; } assert.ok(q.s.over && told && q.s.t - told > 10, told + " of " + q.s.t);
+});
+test("a full skin is told to let go, and too heavy a rock is told to be left", () => {
+  const q = start(1); q.send("down", 200, 700); q.tick(); const rock = w => ({ st: "fall", kind: "stone", w, lane: 200, x: 200, y: 300, hy: 0, free: true, off: 0, vx: 0, vy: 0, v: 0 });
+  q.s.held = of(2, 2, 2, 2); q.s.rocks = [rock(5)]; assert.equal(lesson(q.s).say.join(" "), "Skin is full. Let go!"); q.s.held = of(9, 5); q.s.rocks = [rock(9)]; assert.equal(lesson(q.s).say.join(" "), "Let go, or dodge the 9");
 });
 // Every way to make a number out of 2, 5 and 9, the fewest rocks first.
 const mixes = sum => { const out = []; for (let c = 0; c * 9 <= sum; c++) for (let b = 0; c * 9 + b * 5 <= sum; b++) { const rest = sum - c * 9 - b * 5; if (rest % 2 === 0) out.push([rest / 2, b, c]); } return out.sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]); };

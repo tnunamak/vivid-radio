@@ -167,7 +167,7 @@ function blow(s, b, q) {
   for (const o of loose) if (!o.crumb) { s.broke++; drop(g, o); s.emit("stone", { x: o.x, y: g.y + o.y, n: s.broke, w: o.w }); }
   // It is lifted only as far as it is hurt, so weak throws cannot hold it up.
   g.v = -Math.min(170, 1700 * b.p / spec(s.stage).eyes); s.cut = true; s.score += b.p; s.top = Math.max(s.top, b.p);
-  s.shown = { p: b.p, t: s.t, y: g.y + (g.y > 250 ? -60 : 150), perfect: b.perfect };
+  s.said ||= s.t; s.shown = { p: b.p, load: b.load, k: b.k, t: s.t, y: g.y + (g.y > 250 ? -60 : 150), perfect: b.perfect };
   if (b.perfect || b.p > 1000) s.rate = .3;
   s.emit("blow", { x, y: g.y + y, p: b.p, perfect: b.perfect, n: b.streak, big: clamp(Math.log(b.p / 20) / 6, 0, 1) });
 }
@@ -188,7 +188,7 @@ function letFall(s) {
 }
 function tear(s, why) {
   const most = limit(s), over = weigh(s, s.held) - most;
-  s.emit("tear", { x: s.press.x, over, thorn: why === "thorn" }); s.tears++; s.torn = s.t + 1; s.held = []; s.press = null; s.streak = 0; if (s.level >= 4) s.g.v += 90;
+  s.emit("tear", { x: s.press.x, over, thorn: why === "thorn" }); s.tears++; s.poor++; s.torn = s.t + 1; s.held = []; s.press = null; s.streak = 0; if (s.level >= 4) s.g.v += 90;
 }
 function grab(s, l) {
   if (l.kind === "thorn") { l.st = "gone"; tear(s, "thorn"); return; }
@@ -202,7 +202,7 @@ function letGo(s) {
   const p = s.press; s.press = null; s.sprung = { x: p.x, t: s.t, d: p.d };
   if (!s.held.length) { s.emit("slack", { x: p.x }); return; }
   const load = weigh(s, s.held), perfect = load === limit(s), hit = power(s, s.held);
-  s.streak = perfect ? s.streak + 1 : 0; s.perfects += perfect; s.throws++; s.balls.push({ x: p.x, y: Y0 + 10, at: s.g.stones.indexOf(targetAt(s, p.x)), p: hit, perfect, streak: s.streak, r: 12 + load * .6 }); s.held = [];
+  s.streak = perfect ? s.streak + 1 : 0; s.poor = perfect ? 0 : s.poor + 1; s.perfects += perfect; s.throws++; s.balls.push({ x: p.x, y: Y0 + 10, at: s.g.stones.indexOf(targetAt(s, p.x)), p: hit, load, k: times(s, s.held), perfect, streak: s.streak, r: 12 + load * .6 }); s.held = [];
   s.emit("throw", { x: p.x, load, perfect, near: load / limit(s), short: limit(s) - load });
 }
 
@@ -256,10 +256,10 @@ const FX = {
 
 export default {
   id: "drum", name: "Drumskin", edition: 2, how: "Make the giant's number with up to four rocks. Let go to throw.", tip: "Exactly its number hits three times as hard. Go over and the skin tears.", tint: "#2a1a3c",
-  music: { root: 0, bpm: 104 }, bloom: .46, cover: .6078, demo: .7, taught: true, letsGo: ["throw"], unseen: ["k", "sprung", "met", "dealt", "next"], ladder: LADDER,
+  music: { root: 0, bpm: 104 }, bloom: .46, cover: .6078, demo: .7, taught: true, letsGo: ["throw"], unseen: ["k", "sprung", "met", "dealt", "next", "side", "said"], ladder: LADDER,
   tune: {},
   begin(s) {
-    Object.assign(s, { hand: [], held: [], rocks: [], balls: [], g: null, stage: 0, next: { law: "" }, met: [], press: null, sprung: null, torn: -9, patched: 0, streak: 0, throws: 0, perfects: 0, caught: 0, tears: 0, broke: 0, top: 0, shown: null, lane: 200, cut: false, done: 0, meter: 1, lowest: 1, heat: .15 });
+    Object.assign(s, { hand: [], held: [], rocks: [], balls: [], g: null, stage: 0, next: { law: "" }, met: [], press: null, sprung: null, torn: -9, patched: 0, streak: 0, throws: 0, perfects: 0, caught: 0, tears: 0, broke: 0, top: 0, shown: null, lane: 200, cut: false, done: 0, poor: 0, said: 0, side: 1, gap: 1, lowest: 1, heat: .15 });
     enter(s, 1); s.g.y = s.g.home; s.g.here = true;
     // The first four make twenty-one, for whoever simply follows them. The fifth is one too many.
     const low = s.g.stones.filter(q => q?.kind === "stone").sort((a, b) => b.y - a.y || a.x - b.x), lanes = [200, 118, 236, 140, 270, 170, 90];
@@ -278,7 +278,7 @@ export default {
     else if (i.down && !s.press && s.t >= s.torn && s.tears) s.press = { x: tenth(clamp(i.x, LOW, HIGH)), d: 0 }; // Still holding when the skin is whole again.
     if (s.press) {
       const p = s.press;
-      if (i.down) { p.x = tenth(clamp(i.x, LOW, HIGH)); p.d += (.42 + .58 * Math.min(1, weigh(s, s.held) / limit(s)) - p.d) * Math.min(1, dt * 16); }
+      if (i.down) { p.x = tenth(clamp(i.x, LOW, HIGH)); if (Math.abs(p.x - CX) > 30) s.side = p.x > CX ? -1 : 1; p.d += (.42 + .58 * Math.min(1, weigh(s, s.held) / limit(s)) - p.d) * Math.min(1, dt * 16); }
       else if (i.released) letGo(s); else s.press = null; // The phone took the finger away; the load stays.
     }
 
@@ -321,7 +321,7 @@ export default {
       const e = eyesOf(g), left = e.reduce((a, q) => a + q.hp, 0) / spec(s.stage).eyes; s.emit("crush", {});
       s.end("Giant " + s.stage + " came through. " + (weigh(s, s.held) ? "You were holding " + weigh(s, s.held) + ". " : "") + "It had " + Math.max(1, Math.ceil(left * 100)) + "% left.");
     }
-    s.meter = clamp((Y0 - 4 - bottom(g)) / 250, 0, 1); if (!s.done) s.lowest = s.meter; s.heat = clamp(.15 + weigh(s, s.held) / limit(s) * .5 + s.streak * .1 + (1 - s.meter) * .2, 0, 1);
+    s.gap = clamp((Y0 - 4 - bottom(g)) / 250, 0, 1); if (!s.done) s.lowest = s.gap; s.heat = clamp(.15 + weigh(s, s.held) / limit(s) * .5 + s.streak * .1 + (1 - s.gap) * .2, 0, 1);
   },
   draw,
   card(g, it, x, y, r) { g.translate(x, y); g.scale(r / 15, r / 15); charm(g, it.id); },
@@ -369,7 +369,7 @@ function hand(wish) {
     return { down: true, x: m.x, y: 700 };
   };
 }
-const coming = s => s.rocks.filter(l => l.st !== "off").map(l => ({ x: l.lane, at: due(s, l), kind: l.kind, w: l.dark ? 5 : l.w })).sort((a, b) => a.at - b.at);
+const coming = s => s.rocks.filter(l => l.st !== "off").map(l => ({ x: l.lane, at: due(s, l), kind: l.kind, dark: l.dark, w: l.dark ? 5 : l.w })).sort((a, b) => a.at - b.at);
 const bad = (s, held, l) => l.kind === "thorn" || weigh(s, [...held, l]) > limit(s) || spare(s, [...held, l]) < 0;
 const clear = (s, x, l) => l && Math.abs(l.x - x) < CUP + 10 ? (x > l.x ? l.x + CUP + 24 : l.x - CUP - 24) : x;
 const inside = x => x < LOW || x > HIGH;
@@ -451,10 +451,11 @@ function giant(g, s) {
 }
 // The number it wants, large while it arrives and lit when the skin holds just that.
 function brow(g, s) {
-  const most = limit(s), full = s.held.length > 0 && weigh(s, s.held) === most, k = 1 + .5 * clamp(1.8 - (s.t - s.g.born), 0, 1);
+  const most = limit(s), full = s.held.length > 0 && weigh(s, s.held) === most, k = 1 + .5 * clamp(1.8 - (s.t - s.g.born), 0, 1), told = learning(s), w = told ? 53 : 33, ink = full ? "#3a1a10" : "#fff6dc";
   g.save(); g.translate(CX, s.g.y + s.g.face); g.scale(k, k);
-  g.beginPath(); g.roundRect(-33, -24, 66, 48, 13); g.fillStyle = full ? "#fff6c8" : "#160c22f0"; g.fill(); g.strokeStyle = full ? "#ffffff" : "#ffe9a8"; g.lineWidth = 3; g.stroke();
-  text(g, String(most), 0, 1, 40, full ? "#3a1a10" : "#fff6dc", "center", 900); g.restore();
+  g.beginPath(); g.roundRect(-w, -24, w * 2, 48, 13); g.fillStyle = full ? "#fff6c8" : "#160c22f0"; g.fill(); g.strokeStyle = full ? "#ffffff" : "#ffe9a8"; g.lineWidth = 3; g.stroke();
+  if (told) text(g, "MAKE", -27, 2, 13, full ? ink : "#ffe9a8", "center", 900);
+  text(g, String(most), told ? 21 : 0, 1, 40, ink, "center", 900); g.restore();
 }
 function eye(g, x, y, e, it, s) {
   const age = s.t - e.hit, hurt = age < .22 ? 1 - age / .22 : 0, left = e.hp / e.max, r = EYE;
@@ -479,8 +480,8 @@ function rocks(g, s) {
 }
 // What is in the hollow: the rocks in a heap, and one number for all of them.
 function load(g, s) {
-  if (!s.held.length || s.over) return;
-  const p = s.press, w = weigh(s, s.held), most = limit(s), full = w === most, x = p?.x ?? s.sprung?.x ?? CX, y = Y0 + (p ? drawn(s, x) : 0) - 16, c = full ? "#ffffff" : warmth(s, w);
+  if (!s.held.length && !(s.press && learning(s)) || s.over || s.done) return;
+  const p = s.press, w = weigh(s, s.held), most = limit(s), full = s.held.length > 0 && w === most, x = p?.x ?? s.sprung?.x ?? CX, y = Y0 + (p ? drawn(s, x) : 0) - 16, c = full ? "#ffffff" : warmth(s, w);
   glow(g, x, y, 60 + w * 3, c, full ? .9 : .25 + w / most * .4);
   // The heap has a place for each rock the skin can hold, and shows the empty ones.
   const free = Math.max(0, spare(s)), all = s.held.length + free;
@@ -494,10 +495,19 @@ function balls(g, s) {
   for (const b of s.balls) { const c = b.perfect ? "#ffffff" : "#ffb04a"; g.save(); g.globalCompositeOperation = "lighter"; g.fillStyle = c; g.globalAlpha = .45; g.beginPath(); g.moveTo(b.x - b.r, b.y); g.lineTo(b.x, b.y + 150 + b.r * 3); g.lineTo(b.x + b.r, b.y); g.fill(); g.restore(); glow(g, b.x, b.y, b.r * 3.4, c, .9); disc(g, b.x, b.y, b.r, b.perfect ? "#fffbe8" : "#ffd89a"); }
 }
 // One number: what that throw hit for.
+const sizeOfHit = q => Math.min(92, 26 + 9.5 * Math.log(q.p));
 function number(g, s) {
-  const q = s.shown; if (!q) return; const age = s.t - q.t; if (age > 1.1) return;
-  const size = Math.min(92, 26 + 9.5 * Math.log(q.p)), k = 1 + Math.max(0, .14 - age) * 3; g.globalAlpha = clamp((1.1 - age) * 3, 0, 1);
-  g.save(); g.translate(CX, (s.done ? 212 : q.y) - age * 24); g.scale(k, k); g.font = "900 " + size + "px ui-rounded, 'SF Pro Rounded', Nunito, system-ui, sans-serif"; const wide = g.measureText(count(q.p)).width, fit = Math.min(1, 340 / wide); g.scale(fit, fit); g.lineWidth = 10; g.strokeStyle = "#1a0a20"; g.lineJoin = "round"; g.textAlign = "center"; g.textBaseline = "middle"; g.strokeText(count(q.p), 0, 0); text(g, count(q.p), 0, 0, size, q.perfect ? "#fff7c8" : "#ffc25e", "center", 900); g.restore(); g.globalAlpha = 1;
+  const q = s.shown; if (!q) return; const age = s.t - q.t; if (age > 2.4) return;
+  sum(g, s, q, age); if (age > 1.1) return;
+  const said = "+" + count(q.p), size = sizeOfHit(q), k = 1 + Math.max(0, .14 - age) * 3; g.globalAlpha = clamp((1.1 - age) * 3, 0, 1);
+  g.save(); g.translate(CX, (s.done ? 212 : q.y) - age * 24); g.scale(k, k); g.font = "900 " + size + "px ui-rounded, 'SF Pro Rounded', Nunito, system-ui, sans-serif"; const wide = g.measureText(said).width, fit = Math.min(1, 340 / wide); g.scale(fit, fit); g.lineWidth = 10; g.strokeStyle = "#1a0a20"; g.lineJoin = "round"; g.textAlign = "center"; g.textBaseline = "middle"; g.strokeText(said, 0, 0); text(g, said, 0, 0, size, q.perfect ? "#fff7c8" : "#ffc25e", "center", 900); g.restore(); g.globalAlpha = 1;
+}
+// Where that number came from, and to somebody still learning what the right load would have done.
+function sum(g, s, q, age) {
+  if (s.done) return; const most = limit(s), poor = learning(s) && !q.perfect, y = q.y + sizeOfHit(q) / 2 + 20; if (!poor && age > 1.1) return;
+  g.globalAlpha = clamp(((poor ? 2.4 : 1.1) - age) * 3, 0, 1);
+  if (q.p === q.load * q.load * q.k) words(g, [q.load + " \u00d7 " + q.load + (q.k > 1 ? " \u00d7 " + q.k : "")], CX, y, 20, "#ffe9c8");
+  if (poor) words(g, [most + " hits " + Math.round(most * most * 3 / Math.max(1, q.p)) + " times harder"], CX, y + 26, 18, "#ffffff"); g.globalAlpha = 1;
 }
 function aim(g, s) {
   const p = s.press; if (!p || !s.held.length) return; const q = targetAt(s, p.x); if (!q) return;
@@ -505,13 +515,44 @@ function aim(g, s) {
   for (let n = 0; n < 12; n++) { const u = ((n + s.real * 2.4) % 12) / 12, y = from + (ty + r - from) * u; if (y < from) disc(g, p.x + (tx - p.x) * u * u, y, 2.6, "#fff6dc99"); }
   ring(g, tx, ty, r, "#ffffff", 2.5);
 }
-// The moment to let go: the load is perfect, or the next rock would tear it.
-export const ready = s => { const next = coming(s)[0]; return s.held.length > 0 && (weigh(s, s.held) === limit(s) || !!next && bad(s, s.held, next)); };
-// A pale fingertip follows the first rocks, once, and then lets go.
+// Somebody who has not yet made the number, or keeps missing it, is told what to do.
+export const learning = s => !s.perfects || s.poor > 2 && s.perfects < 3;
+// The one thing worth saying now, in a few words. What ends the run is said once, after the first
+// throw, and again to a learner whose giant is nearly down.
+export function lesson(s) {
+  if (s.over || s.ask || s.done || s.t < s.torn) return null;
+  const most = limit(s), next = coming(s)[0], since = s.said ? s.t - s.said : 0, learns = learning(s);
+  if (learns && s.press && s.held.length && weigh(s, s.held) === most) return { id: "go", say: ["Let go!"] };
+  if (since > 1.4 && since < 4.6 || learns && !s.press && s.gap < .35) return { id: "lose", say: ["If the giant", "lands, you lose"] };
+  if (!learns) return null; if (!next) return null;
+  const it = next.kind === "thorn" ? "the thorn" : next.kind === "gold" ? "the star" : next.dark ? "the rock" : "the " + next.w;
+  if (!s.press) return { id: "hold", say: next.kind === "thorn" ? ["Hold and slide"] : ["Hold and slide", "under " + it] };
+  if (bad(s, s.held, next)) return !s.held.length ? { id: "dodge", say: ["Dodge", it] } : spare(s) < 1 ? { id: "go", say: ["Skin is full.", "Let go!"] } : { id: "dodge", say: ["Let go, or", "dodge " + it] };
+  if (!next.dark && weigh(s, [...s.held, next]) === most) return { id: "slide", say: [it[0].toUpperCase() + it.slice(1), "makes " + most] };
+  return { id: "slide", say: ["Slide under", it] };
+}
+function words(g, list, x, y, size, color) {
+  g.font = "900 " + size + "px ui-rounded, 'SF Pro Rounded', Nunito, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 6; g.strokeStyle = "#1a0a20";
+  list.forEach((q, n) => { g.strokeText(q, x, y + n * size * 1.2); text(g, q, x, y + n * size * 1.2, size, color, "center", 900); });
+}
+// The words sit on the front of the drum, on the side the thumb is not. A pale fingertip goes under
+// the rocks until there is a real one, and lifts when it is time to let go.
 function teach(g, s) {
-  if (s.over || s.throws || s.ask) return; const full = ready(s);
-  if (s.press && !full) return; const l = s.rocks.find(q => q.st !== "off"), u = (s.real * .9) % 1;
-  const x = full && s.press ? s.press.x : l?.lane ?? CX, y = full ? 716 - u * 60 : 700; g.globalAlpha = full ? 1 - u : .9; glow(g, x, y, 46, "#ffffff", .35); disc(g, x, y, 17, "#ffffff66"); ring(g, x, y, 17 + (full ? u * 16 : 0), "#ffffff", 2.5); g.globalAlpha = 1;
+  const it = lesson(s); if (!it) return; const p = s.press, hold = it.id === "hold", u = (s.real * .9) % 1;
+  words(g, it.say, p ? CX + s.side * 112 : CX, p || !hold ? 648 : 642, it.id === "go" ? 23 : 19, it.id === "lose" ? "#ffb3a4" : "#ffffff");
+  if (it.id === "slide") {
+    const to = coming(s)[0].x, way = to > p.x ? 1 : -1, far = Math.abs(to - p.x) - 48;
+    if (far > 14) for (let n = 0; n < 3; n++) { const k = (n / 3 + s.real * .9) % 1, x = p.x + way * (42 + far * k), y = Y0 + 4; g.globalAlpha = Math.sin(k * Math.PI); line(g, [{ x: x - way * 5, y: y - 8 }, { x: x + way * 4, y }, { x: x - way * 5, y: y + 8 }], "#ffffff", 4); } g.globalAlpha = 1;
+  }
+  if (!hold && !(it.id === "go" && p)) return;
+  const [a, b] = coming(s), x = p ? p.x : a ? a.x + ((b ?? a).x - a.x) * clamp(1 - (a.at - s.t) / .2, 0, 1) : CX, y = p ? 716 - u * 60 : 704;
+  g.globalAlpha = p ? 1 - u : .9; glow(g, x, y, 46, "#ffffff", .35); disc(g, x, y, 17, "#ffffff66"); ring(g, x, y, 17 + (p ? u * 16 : 0), "#ffffff", 2.5); g.globalAlpha = 1;
+}
+// How far the giant still has to fall, from its feet to the brass at the rim of the drum.
+function fallen(g, s) {
+  if (s.done || !s.g.here) return; const y = bottom(s.g), end = Y0 - 16, low = s.gap < .25, now = lesson(s)?.id === "lose", x = CX - RX - 2; if (end - y < 6) return;
+  const c = low || now ? "#ff5470" : "#ffffff", beat = now || low ? .75 + .25 * Math.sin(s.real * 10) : .32; g.globalAlpha = beat;
+  line(g, [{ x: x - 7, y }, { x: x + 7, y }], c, 3); line(g, [{ x, y }, { x, y: end }], c, now || low ? 4 : 2.5); line(g, [{ x: x - 7, y: end - 9 }, { x, y: end }, { x: x + 7, y: end - 9 }], c, now || low ? 4 : 2.5); g.globalAlpha = 1;
 }
 const shape = (x, px) => { const u = x < px ? (x - CX + RX) / (px - CX + RX) : (CX + RX - x) / (CX + RX - px), q = clamp(1 - Math.abs(x - px) / 92, 0, 1); return u <= 0 ? 0 : .3 * Math.min(1, u) + .7 * q * q * (3 - 2 * q); };
 // The skin as it is drawn: after a release it springs past flat and rings down.
@@ -523,7 +564,7 @@ function draw(g, s) {
   const w = weigh(s, s.held);
   sky(g, s, ...SKIES[s.stage - 1]); glow(g, 200, 480, 230, w ? warmth(s, w) : "#54307a", .22 + w * .008);
   for (let i = 0; i < 40; i++) { g.globalAlpha = .1 + .12 * Math.sin(s.real * 1.1 + i * 2.4); disc(g, (i * 97.3) % 400, 100 + (i * i * 13.7) % 430, i % 6 ? 1 : 1.8, "#ffe6c0"); }
-  g.globalAlpha = 1; giant(g, s); drum(g, s); aim(g, s); rocks(g, s); if (!s.done) brow(g, s); load(g, s); balls(g, s); number(g, s); charms(g, s); teach(g, s);
+  g.globalAlpha = 1; giant(g, s); drum(g, s); fallen(g, s); aim(g, s); rocks(g, s); if (!s.done) brow(g, s); load(g, s); balls(g, s); number(g, s); charms(g, s); teach(g, s);
 }
 // The charms at work, small, on the shell of the drum.
 function charms(g, s) { s.hand.forEach((id, n) => { const x = CX + (n - (s.hand.length - 1) / 2) * 40; g.save(); g.translate(x, s.H - 34); charm(g, id); g.restore(); }); }
