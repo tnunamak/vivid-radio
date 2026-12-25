@@ -144,6 +144,7 @@ body:is(.immersive,.steering) :is(.shell,#rising) { visibility:hidden }
 .welcome .words { max-width:340px;margin-top:6px;backdrop-filter:blur(12px) }
 #resumeSession { min-height:46px;padding:0 20px;border-radius:50px;color:var(--foam);max-width:100% }
 .offline { min-height:44px;display:inline-flex;align-items:center;padding:0 12px;color:var(--mist);font-size:14px;text-decoration:none }
+.doors { display:flex;flex-wrap:wrap;justify-content:center }
 
 /* Navigation stays off the transport. */
 .brandbar,#options {
@@ -345,7 +346,11 @@ if (new URLSearchParams(location.search).get("sea") === "new") {
       <input type="text" placeholder="Or name an artist, song or mood" aria-label="Start your own station from an artist, song or mood" autocomplete="off" enterkeyhint="go" maxlength="1000">
       <button aria-label="Start this station"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#chevron"/></svg></button>
     </form>
-    <a class="offline" href="/downloads.html" data-service>Offline player</a>
+    <div class="doors" data-service>
+      <a class="offline" href="/play/">Phone games</a>
+      <a class="offline" href="/play/climb.html">Game numbers</a>
+      <a class="offline" href="/downloads.html">Offline player</a>
+    </div>
   </div>
 </section>
 
@@ -599,6 +604,11 @@ if (new URLSearchParams(location.search).get("sea") === "new") {
         <pre id="playbackLog"></pre>
         <button type="button" class="quiet" id="copyPlayback">Copy report</button>
       </details>
+      <div class="section" data-service>
+        <h3>Phone games</h3>
+        <p><a class="text-link" href="/play/">All games</a></p>
+        <p><a class="text-link" href="/play/climb.html">How the games are getting better</a></p>
+      </div>
       <div class="section" data-service>
         <h3>On this device</h3>
         <a class="text-link" href="/downloads.html">Offline player</a>
