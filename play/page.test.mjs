@@ -43,7 +43,7 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
     if (await screen() === "play") { await shoot("play"); await page.tap("#leave"); assert.equal(await screen(), "pause"); await shoot("pause"); await page.tap("#pause .again"); assert.equal(await screen(), "play"); }
     const played = await page.evaluate(() => (lab.desk.last ?? lab.desk.match.session.record())), again = replay(game, played);
     assert.equal(again.record().mark, played.mark, "the page and the rules played different games"); assert.equal(Math.round(again.s.score), played.score);
-    await page.evaluate(body => fetch("api/play", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), played);
+    await page.evaluate(body => fetch("api/play", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), { ...played, edition: game.edition ?? 1 }); // As the phone does, or the server cannot know which rules to play it by.
     await page.evaluate(() => lab.desk.match?.s.end("Test")); await page.waitForFunction(() => lab.desk.screen === "over", null, { timeout: 40000 }); await shoot("over");
     await page.tap("[data-feel=hooked]"); await page.tap("#over .again"); assert.equal(await screen(), "play"); assert.deepEqual(wrong, []); await context.close();
   })));

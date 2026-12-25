@@ -4,6 +4,7 @@
 // a pair is asked about once and the records know it by these names.
 export const PAIRS = [
   ["lead-clear", "lead-early"],
+  ["root-line", "root-early"],
 ];
 export const gameOf = name => name.split("-")[0];
 export const rules = async name => (await import(name.includes("-") ? "./" + name + ".mjs" : "../games/" + name + ".mjs")).default;
