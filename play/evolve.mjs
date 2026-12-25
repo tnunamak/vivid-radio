@@ -31,12 +31,15 @@ export const fell = (now, was) => GATES.filter(([, ok]) => !ok(now, was)).map(([
 
 // A strong player looks before letting go: it tries places in a copy of the match and takes the one that leaves it best off. It knows
 // no trick of any version, so a new rule pays it only if the rule is worth something. A game with moves() has such a player already.
-export const SIGHT = { merge: { looks: 12, ahead: 1.5, shake: 5, worth: s => s.score - s.list.length * 2 - Math.max(0, ...s.list.map(c => s.H - 240 - c.y + c.r)) * .25 - (s.over ? 500 : 0) } };
-export const foresee = (game, { looks, ahead, shake, worth }) => (s, m) => {
+export const SIGHT = { merge: { looks: 10, then: 6, ahead: 1.5, shake: 5, worth: s => s.score - s.list.length * 2 - Math.max(0, ...s.list.map(c => s.H - 240 - c.y + c.r)) * .25 - (s.over ? 500 : 0) } };
+export const foresee = (game, { looks, then = 0, ahead, shake, worth }) => (s, m) => {
   if (m.hold > 0) { m.hold--; return { down: true, x: m.x, y: 300 }; }
   if (m.hold === 0) { m.hold = -1; m.rest = 60 + Math.round(m.r() * 40); return { down: false }; }
   if (--m.rest > 0 || s.wait) return { down: false };
-  let best = null; for (let q = 0; q < looks; q++) { const x = 30 + (q + m.r()) / looks * 340, c = clone(s), i = createInput(); for (let t = 0; t < ahead * 120 && !c.over; t++) { finger(i, { down: t < 3, x, y: 300 }); advance(game, c, i); c.fx.length = 0; } const v = worth(c); if (!best || v > best.v) best = { v, x }; }
+  const drop = (from, x) => { const c = clone(from), i = createInput(); for (let t = 0; t < ahead * 120 && !c.over; t++) { finger(i, { down: t < 3, x, y: 300 }); advance(game, c, i); c.fx.length = 0; } return { c, x, v: worth(c) }; };
+  const all = (from, n) => Array.from({ length: n }, (_, q) => drop(from, 30 + (q + m.r()) / n * 340)).sort((a, b) => b.v - a.v);
+  // It sees the next ball as well, and drops this one where the two together leave it best off.
+  let best = all(s, looks); if (then) best = best.slice(0, 3).map(q => ({ x: q.x, v: q.c.over ? q.v : all(q.c, then)[0].v })).sort((a, b) => b.v - a.v); best = best[0];
   m.x = Math.max(5, Math.min(395, best.x + m.r.in(-shake, shake))); m.hold = 14; return { down: true, x: m.x, y: 300 };
 };
 const SKILL = { beginner: .35, ordinary: .7, strong: 1 }, RUNS = 12;

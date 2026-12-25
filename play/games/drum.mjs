@@ -32,7 +32,7 @@ const placeAt = x => clamp(x, CX - RX + 46, CX + RX - 46);
 function launch(s, p, m, spring) {
   const near = .66 + .34 * shape(m.x, p.x), apex = 70 + 360 * clamp(p.d, 0, 1);
   // Its place in the row fans it out a little, never enough to throw it away.
-  return { vx: (CX - p.x) * s.k.sling * near + clamp(m.x - p.x, -44, 44) * .4, vh: Math.sqrt(2 * s.k.gravity * apex * near) * (1 + .15 * spring) };
+  return { vx: (CX - p.x) * s.k.sling * near * (1 - spring) + clamp(m.x - p.x, -44, 44) * .4, vh: Math.sqrt(2 * s.k.gravity * apex * near) * (1 + .15 * spring) };
 }
 // Threaded bells close enough to be knocked by q when it is struck sideways at speed vx.
 const joined = (a, b) => Math.hypot(a.tx - b.tx, a.th - b.th) < LINK;
@@ -73,7 +73,7 @@ function addMarble(s, x, h) { s.marbles.push({ x: tenth(x), h, vx: 0, vh: 0, air
 function broke(s, x) { if (s.chain > 1) { s.broke = { n: s.chain, t: s.t }; s.emit("broke", { x, n: s.chain }); } s.chain = 0; }
 
 export default {
-  id: "drum", name: "Drumskin", how: "Push the skin down and let go. Be down again when they land.", material: "skin", tip: "Let go just as a marble lands. The skin flings it far higher.", tint: "#2a1a3c",
+  id: "drum", name: "Drumskin", how: "Push the skin down and let go. Be down again when they land.", material: "skin", tip: "Let go just as a marble lands and it springs straight up. Wait, and it is flung across.", tint: "#2a1a3c",
   music: { root: 0, bpm: 104 }, bloom: .46, cover: .44, demo: 1, unseen: ["k", "made", "boom", "broke"],
   tune: { gravity: [720, 450, 1100], sling: [.92, .5, 1.7], drain: [.028, .01, .08], heft: [800, 400, 1400] },
   begin(s) {
@@ -283,6 +283,8 @@ function landings(g, s) {
     const t = (m.vh + Math.sqrt(m.vh * m.vh + 2 * s.k.gravity * Math.max(0, m.h))) / s.k.gravity, x = m.x + m.vx * t, soon = clamp(1 - t / 1.1, 0, 1), out = Math.abs(x - CX) > LOST;
     g.beginPath(); g.ellipse(clamp(x, 12, 388), Y0 + sag(s, x), 5 + soon * 9, 2.5 + soon * 4, 0, 0, TAU);
     g.globalAlpha = .25 + soon * .65; g.fillStyle = out ? "#ff5a48" : HUES[m.c]; g.fill();
+    // Over a held skin, a green stroke shows the way up that is open at the moment of landing.
+    if (s.press && soon > .3 && !out) line(g, [{ x, y: Y0 - 34 }, { x, y: Y0 - 34 - 70 * soon }], "#9dfff0", 3);
     if (!s.press && s.chain > 0 && soon > .45 && !out) ring(g, x, Y0, 30 - soon * 17, "#ffffff", 2);
     g.globalAlpha = 1;
   }
@@ -291,12 +293,12 @@ function landings(g, s) {
 function aim(g, s) {
   const p = s.press, ready = s.marbles.filter(m => !m.air), ringing = new Set();
   for (const m of ready) { const v = launch(s, p, m, m.spring); for (const n of foresee(s, m.x, m.h, v.vx, v.vh).hit) ringing.add(n); }
-  const mid = { x: p.x }, v = launch(s, p, mid, ready[0]?.spring ?? 0), h = -DIP * p.d, air = foresee(s, p.x, h, v.vx, v.vh);
+  const mid = { x: p.x }, hot = Math.max(0, ...ready.map(m => m.spring)), v = launch(s, p, mid, hot), h = -DIP * p.d, air = foresee(s, p.x, h, v.vx, v.vh);
   const run = (s.real * 1.6) % 1;
   for (let i = 0; i < 26; i++) {
     const t = (i + run) / 26 * air.t, x = p.x + v.vx * t, y = Y0 - (h + v.vh * t - s.k.gravity * t * t / 2) - R;
     if (y > Y0 + 6) continue;
-    g.globalAlpha = (ready.length ? .9 : .35) * (1 - i / 34); disc(g, x, y, 4.6 - i * .11, "#fff6dc");
+    g.globalAlpha = (ready.length ? .9 : .35) * (1 - i / 34); disc(g, x, y, 4.6 - i * .11, hot > .4 ? "#9dfff0" : "#fff6dc");
   }
   const out = Math.abs(air.x - CX) > LOST, lx = clamp(air.x, 12, 388);
   g.globalAlpha = .9; g.beginPath(); g.ellipse(lx, Y0, 17, 8, 0, 0, TAU); g.strokeStyle = out ? "#ff4a3a" : "#fff3d0"; g.lineWidth = out ? 4 : 2; g.stroke();

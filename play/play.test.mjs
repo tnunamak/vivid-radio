@@ -85,3 +85,12 @@ test("in Pile Up a chain lives while every dropped ball finds its twin first, an
   // Let go on gold: the twin is knocked away under the falling ball, and the chain lives all the same.
   clear(); lie(1, 200, 21); const twin = s.list.at(-1); Object.assign(s, { now: 1 }); q.send("down", 200, 300); pass(2); q.send("up", 200, 300); pass(2); s.list.splice(s.list.indexOf(twin), 1); pass(200); assert.equal(s.list.length, 1); assert.equal(s.chain, 1);
 });
+
+test("Drumskin: let go as a marble lands and it springs up; hold it a moment and it is flung across", () => {
+  const drum = games.find(g => g.id === "drum"), throwAfter = held => {
+    const s = begin(drum, 5), i = createInput(), at = { x: 110, y: 690 }; s.marbles = s.marbles.slice(0, 1); Object.assign(s.marbles[0], { x: 110, h: 260, vx: 0, vh: 0, air: true });
+    i.queue.push({ type: "down", ...at }); for (let n = 0; s.marbles[0].air; n++) { assert.ok(n < 400, "it lands"); advance(drum, s, i); }
+    for (let n = 0; n < held * 120; n++) advance(drum, s, i); i.queue.push({ type: "up", ...at }); for (let n = 0; n < 3; n++) advance(drum, s, i); assert.ok(s.marbles[0].vh > 300, "it flies"); return s.marbles[0].vx;
+  };
+  const up = Math.abs(throwAfter(0)), across = throwAfter(.7); assert.ok(across > 60, across + " across"); assert.ok(up < across * .35, up + " against " + across);
+});
