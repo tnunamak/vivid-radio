@@ -38,9 +38,10 @@ async function look3(game) {
   sharps[kind] = sharp; kind = game?.space ? "space" : "flat"; sharp = sharps[kind] ?? Math.min(2, devicePixelRatio || 1);
   view = null; lost = false; space.hidden = true; size(); if (!game?.space) return; room.prepare();
   if (!views[game.id]) {
-    const made = await import("./space/" + game.id + ".mjs").catch(e => { console.warn(e); return null; });
+    // A download that hangs is given up after twenty seconds, so that there is something to press.
+    const made = await Promise.race([import("./space/" + game.id + ".mjs").catch(e => { console.warn(e); return null; }), new Promise(done => setTimeout(done, 20000, null))]);
     if (made) try { views[game.id] ??= made.createView(space, { calm }); } catch (e) { console.warn(e); views[game.id] = "none"; }
-    if (desk.game !== game) return; lost = !made;
+    if (desk.game !== game) return; lost = !views[game.id];
   }
   if (views[game.id] && views[game.id] !== "none") { view = views[game.id]; space.hidden = false; size(); } show();
 }
