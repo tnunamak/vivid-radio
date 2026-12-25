@@ -40,6 +40,8 @@ export function createTrail(history) {
     clear() { if (here() && !going) { going = true; history.back() } },
     /** The history moved. Was it somebody who wants out? */
     moved() { const ours = going; going = false; return !ours && !here() },
+    /** After every move: one step while somebody is away, none once they are home. */
+    fit(away) { away ? trail.set() : trail.clear() },
   }
   trail.clear(); return trail // the page was loaded again inside a game: nobody is in one now
 }
@@ -70,7 +72,7 @@ body.atDoor :is(.shell,.welcome,#rising){visibility:hidden}
   function rest() { doors.inside = true; canvas.classList.add("gone") }
   function leave() {
     if (!inside) return
-    inside = turned = false; trail.clear(); doors.inside = false; frame.style.pointerEvents = "none"; frame.setAttribute("aria-hidden", "true"); frame.blur(); canvas.classList.remove("gone", "fades")
+    inside = turned = false; doors.inside = false; frame.style.pointerEvents = "none"; frame.setAttribute("aria-hidden", "true"); frame.blur(); canvas.classList.remove("gone", "fades")
     const it = lab(); if (it?.desk.screen === "play") it.go("pause"); it?.rest(true)
     if (reduced.matches || !world?.water.door?.leave()) home()
     wake()
@@ -83,7 +85,7 @@ body.atDoor :is(.shell,.welcome,#rising){visibility:hidden}
     trail.set(); world.water.door.enter(); return true
   }
   sign.onclick = enter
-  const trail = createTrail(page.history), back = () => { if (!trail.moved()) return; if (inside) leave(); else turned = world?.water.door?.stage === "go" }; page.addEventListener("popstate", back)
+  const trail = createTrail(page.history), back = () => { const stage = () => world?.water.door?.stage; if (trail.moved()) { if (inside) leave(); else turned = stage() === "go" } trail.fit(inside || !!stage()) }; page.addEventListener("popstate", back)
   // The game's page began again under somebody who is in it ("Try again" after a weak signal): let them in once more.
   frame.addEventListener("load", async () => { if (!inside) return; for (let i = 0; i < 100 && inside && !lab(); i++) await new Promise(done => setTimeout(done, 100)); const it = lab(); if (inside && it) { it.out = leave; it.enter() } })
   const doors = {
@@ -97,7 +99,7 @@ body.atDoor :is(.shell,.welcome,#rising){visibility:hidden}
       const gate = portal.gate, there = portal.state !== "away" && portal.door && gate, wide = page.innerWidth, high = page.innerHeight
       way.offer = visible(); way.able = !game || !!lab()?.able
       if (way.stage === "in") { if (!inside) arrive(); else if (way.age > .9) rest(); return }
-      if (!there) { if (game && !way.stage) { game = ""; lab()?.rest(true); frame.style.visibility = "hidden"; sign.classList.remove("on") } if (!way.stage && document.body.classList.contains("atDoor")) home(); return }
+      if (!there) { if (game && !way.stage) { game = ""; lab()?.rest(true); frame.style.visibility = "hidden"; sign.classList.remove("on") } if (!way.stage && (left || document.body.classList.contains("atDoor"))) { left = 0; home() } return }
       if (!game) show()
       if (way.stage === "go" && !document.body.classList.contains("atDoor")) { trail.set(); document.body.classList.add("atDoor"); sign.classList.remove("on") } // somebody swam in
       if (!way.stage && left) { left = 0; home(); return }

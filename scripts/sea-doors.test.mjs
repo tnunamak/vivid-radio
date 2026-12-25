@@ -107,5 +107,8 @@ test("the phone's Back leads to the sea at every moment, and never off the page"
   trail.clear(); h.settle(); assert.ok(!h.left, "being home takes no second step back")
   trail.set(); trail.clear(); trail.clear(); h.settle(); assert.deepEqual(outs, [true, false], "the way out by the button is not somebody pressing Back"); assert.ok(!h.left, "and it is one step, however often it is asked for")
   trail.set(); h.back(); h.settle(); assert.deepEqual(outs, [true, false, true])
+  // Back again and again while the picture still flies: the step is there until they are home.
+  const p = phone(), way = page.createTrail(p); let away = true; p.tell(() => { way.moved(); way.fit(away) }); way.set(); for (let n = 0; n < 4; n++) { p.back(); p.settle(); assert.ok(!p.left, "Back number " + (n + 1)) }
+  away = false; way.clear(); p.settle(); assert.equal(p.state, null, "and once home there is no step left over")
   const again = phone([null, {door: 1}]), next = page.createTrail(again); again.tell(() => next.moved()); again.settle(); assert.equal(again.state, null, "loaded again inside a game, the page takes the old step back itself"); assert.ok(!again.left)
 })

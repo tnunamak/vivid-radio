@@ -298,7 +298,7 @@ function aim(g, s) {
   for (let i = 0; i < 26; i++) {
     const t = (i + run) / 26 * air.t, x = p.x + v.vx * t, y = Y0 - (h + v.vh * t - s.k.gravity * t * t / 2) - R;
     if (y > Y0 + 6) continue;
-    g.globalAlpha = (ready.length ? .9 : .35) * (1 - i / 34); disc(g, x, y, 4.6 - i * .11, hot > .4 ? "#9dfff0" : "#fff6dc");
+    g.globalAlpha = (ready.length ? .9 : .35) * (1 - i / 34); disc(g, x, y, 4.6 - i * .11, hot > .7 ? "#9dfff0" : "#fff6dc");
   }
   const out = Math.abs(air.x - CX) > LOST, lx = clamp(air.x, 12, 388);
   g.globalAlpha = .9; g.beginPath(); g.ellipse(lx, Y0, 17, 8, 0, 0, TAU); g.strokeStyle = out ? "#ff4a3a" : "#fff3d0"; g.lineWidth = out ? 4 : 2; g.stroke();
