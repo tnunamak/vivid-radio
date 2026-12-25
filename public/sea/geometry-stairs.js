@@ -4,7 +4,7 @@
 // each step rises while the path beneath it sinks as much. For one eye point every length also has a true place, far
 // nearer or farther. While we come near, that eye point is the camera itself, so the loop is perfect. Then it stops following, and as we
 // go by the lengths are seen where they really are. Going away, it heals. All lengths are one piece whose two ends interlock, so the joins close exactly.
-import {grain} from "./geometry-rooms.js"
+import {grain, SLOPE} from "./geometry-rooms.js"
 const {sin, cos, abs, max, min, sqrt, hypot, floor, atan2, PI} = Math, TAU = PI * 2
 const mix = (a, b, x) => a + (b - a) * x, ss = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
 const smin = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * .25 }, smax = (a, b, k) => -smin(-a, -b, k)
@@ -68,6 +68,8 @@ vec3 aim(vec3 n,vec3 T,float slope){ return normalize(mat3(uAsk)*(T*(n.x-slope*n
 `
   const LIT = /* glsl */`uniform sampler2D uGrain; uniform float uWake,uPulse,uClimb;
 vec4 skin(vec3 x,vec3 w){return texture2D(uGrain,x.yz)*w.x+texture2D(uGrain,x.zx)*w.y+texture2D(uGrain,x.xy)*w.z;}
+vec4 skin(vec3 x,vec3 w,float k,inout vec3 rise){ vec4 a=texture2D(uGrain,x.yz),b=texture2D(uGrain,x.zx),c=texture2D(uGrain,x.xy); // and the slope of the height, which lies beside it
+  rise+=k*${(SLOPE * 2).toFixed(1)}*(vec3(0.,a.gb-.5)*w.x+vec3(b.b-.5,0.,b.g-.5)*w.y+vec3(c.gb-.5,0.)*w.z); return a*w.x+b*w.y+c*w.z; }
 vec3 carry(vec3 c,vec3 q){float d=min(distance(q,cameraPosition),75.); return c*exp((uAbsorb-uAbsorb.z*.6)*d*.86);}
 // Vast things need one lit edge and one deep shadow: the whole form shades itself, not only each surface.
 vec3 vast(vec3 L,vec3 alb,vec3 N,vec3 V,vec3 q){ float side=dot(N,uSun),over=smoothstep(-.85,.55,dot(q,uSun)+.25*side),lit=smoothstep(-.35,.75,side); vec3 dark=mix(vec3(.20,.13,.36),vec3(.42,.40,.62),uPale);
@@ -84,8 +86,8 @@ vec4 comb(vec2 q){ const vec2 s=vec2(1.,1.7320508); vec4 c=floor(vec4(q,q-vec2(.
 void main(){
   vec3 V=normalize(cameraPosition-p),N=normalize(n),M=normalize(m),w=abs(M); w=pow(w,vec3(4.)); w/=w.x+w.y+w.z; float t=floor(I.z+.5),step1=step(.5,I.y)*step(I.y,1.5),cap=step(1.5,I.y); if(uTrue.y<.002||mod(t+(l.x>0.?1.:0.),${GROUP}.)>.5) cap=0.; // a break shows only where there is one
   float ao=clamp(I.x,0.,1.);
-  vec3 lp=l+vec3(t*3.7,0.,0.); vec4 A=skin(lp*.15,w),B=skin(lp*.55+.3,w); float h=A.r*.55+B.r*.45;
-  vec3 dx=dFdx(p),dy=dFdy(p),r1=cross(dy,N),r2=cross(N,dx); float det=dot(dx,r1); N=normalize(abs(det)*N-sign(det)*(dFdx(h)*r1+dFdy(h)*r2)*.07*clamp(1.5-length(fwidth(l))*7.,0.,1.));
+  vec3 lp=l+vec3(t*3.7,0.,0.),rise=vec3(0.); vec4 A=skin(lp*.15,w,.15*.55,rise),B=skin(lp*.55+.3,w,.55*.45,rise); float h=A.r*.55+B.r*.45;
+  vec3 dx=dFdx(p),dy=dFdy(p),r1=cross(dy,N),r2=cross(N,dx); float det=dot(dx,r1); N=normalize(abs(det)*N-sign(det)*(dot(rise,dFdx(l))*r1+dot(rise,dFdy(l))*r2)*.07*clamp(1.5-length(fwidth(l))*7.,0.,1.));
   // worn marble above, bone at the edges, violet shell going down to the keel
   float down=clamp(-l.y/5.,0.,1.),moss=smoothstep(.5,.85,A.a*.8+.25*max(M.y,0.)+.3*(1.-ao))*(1.-step1);
   vec3 alb=mix(vec3(.92,.89,.82),vec3(.80,.62,.66),smoothstep(.4,.75,A.a)); float vein=smoothstep(.035,.0,abs(A.a+.22*B.r-.60))+.5*smoothstep(.02,.0,abs(B.a+.2*A.r-.55)); alb=mix(alb,vec3(.24,.10,.34),clamp(vein,0.,1.)*.75); alb=mix(alb,vec3(.62,.24,.66),smoothstep(.12,.75,down+A.a*.25-.1)); alb*=mix(.62,1.08,clamp(h,0.,1.)); alb=mix(alb,vec3(.95,.38,.16),moss*.55);
