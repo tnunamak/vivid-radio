@@ -1,6 +1,7 @@
 // Serves the lab and writes down each match, so a run that felt good or bad can be
 // played back exactly.  node serve.mjs [--port 4470] [--host 127.0.0.1] [--data dir]
 import { createServer } from "node:http";
+import { gzipSync } from "node:zlib";
 import { existsSync } from "node:fs";
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -14,6 +15,7 @@ import { find, stamp } from "./rules.mjs";
 import { gameOf, rules } from "./versions/pairs.mjs";
 // What a piece of a visit may hold is said once, by the site.
 const { pieceOk, watcher } = createRequire(import.meta.url)("../play-records.js");
+const THREE = join(ROOT, "../node_modules/three/build/three.module.min.js");
 const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".webp": "image/webp", ".png": "image/png", ".json": "application/json", ".webmanifest": "application/manifest+json" }, LIMIT = 2e6;
 // Two versions of a game are named by their files. ../play-records.js asks the same.
 const named = body => ["version", "chosen", "other", "first", "second"].map(q => body[q]).every(name => name == null || typeof name === "string" && /^[a-z]{2,12}(-[a-z]{2,12})?$/.test(name) && gameOf(name) === body.game && existsSync(join(ROOT, name.includes("-") ? "versions" : "games", name + ".mjs")));
@@ -29,7 +31,7 @@ export function createLab({ data = join(homedir(), ".local/share/game-lab"), rea
   // Reading is for this computer only, asked for by its own name, so no page elsewhere can do it.
   const near = req => /^(::ffff:)?127\.|^::1$/.test(req.socket.remoteAddress ?? "") && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host ?? "");
   return createServer(async (req, res) => {
-    const send = (code, body = "", head = {}) => { res.writeHead(code, { "x-content-type-options": "nosniff", ...head }); res.end(req.method === "HEAD" ? undefined : body); };
+    const send = (code, body = "", head = {}) => { const small = /gzip/.test(req.headers["accept-encoding"]) && /text|json/.test(head["content-type"]) && body.length > 1000; if (small) body = gzipSync(body); res.writeHead(code, { "x-content-type-options": "nosniff", ...(small && { "content-encoding": "gzip", vary: "accept-encoding" }), ...head }); res.end(req.method === "HEAD" ? undefined : body); };
     try {
       const path = decodeURIComponent(new URL(req.url, "http://x").pathname).slice(1) || "index.html", kind = /^api\/(play|feel|trace)$/.exec(path)?.[1];
       if (path === "api/now") return send(200, JSON.stringify(players.count()), { "content-type": TYPES[".json"], "cache-control": "no-store" });
@@ -43,7 +45,8 @@ export function createLab({ data = join(homedir(), ".local/share/game-lab"), rea
         if (kind === "trace") { if (size > 65536) return send(413); if (!pieceOk(body)) return send(400); if (body.events.some(e => e[1] === "hand") && !/\?late/.test(req.url)) players.saw(body.phone); await mkdir(data, { recursive: true }); await appendFile(join(data, "trace.jsonl"), JSON.stringify({ ...body, at: new Date().toISOString() }) + "\n"); return send(204); }
         if (!body || typeof body !== "object" || !/^[a-z]{2,12}$/.test(body.game) || !named(body) || !counted(body)) return send(400); await mkdir(data, { recursive: true }); await appendFile(join(data, kind + ".jsonl"), JSON.stringify({ ...body, ...(kind === "play" && { same: await same(body) }), at: new Date().toISOString() }) + "\n"); return send(204);
       }
-      if (req.method !== "GET" && req.method !== "HEAD") return send(405); const file = normalize(path); if (!OPEN.test(file)) return send(404); send(200, await readFile(join(ROOT, file)), { "content-type": TYPES[extname(file)], "cache-control": "no-cache" });
+      if (req.method !== "GET" && req.method !== "HEAD") return send(405); if (path === "vendor/three-160.module.js") return send(200, await readFile(THREE), { "content-type": TYPES[".mjs"], "cache-control": "max-age=31536000, immutable" }); // The station serves it here too.
+      const file = normalize(path); if (!OPEN.test(file)) return send(404); send(200, await readFile(join(ROOT, file)), { "content-type": TYPES[extname(file)], "cache-control": "no-cache" });
     } catch (e) { send(e.code === "ENOENT" ? 404 : e instanceof SyntaxError || e instanceof URIError ? 400 : 500); }
   });
 }
