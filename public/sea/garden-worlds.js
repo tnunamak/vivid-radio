@@ -7,9 +7,13 @@
 // Where: two endless lattices. Small worlds (radius 3 to 10 m) every 34 m, colossal ones (20 to 42 m) every 104 m.
 // A cell's world depends on its coordinates and the seed alone, so any place can be visited in any order and is the same on return.
 import {hash} from "./garden-forms.js"
+import {composeWorld} from "./garden-compose.js"
 const {sin, cos, abs, max, min, floor, exp, pow, sqrt, atan2, round, PI} = Math, TAU = PI * 2
 const mix = (a, b, x) => a + (b - a) * x, ss = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
 const smin = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * .25 }, smax = (a, b, k) => -smin(-a, -b, k)
+const box = (x, y, z, bx, by, bz) => { const dx = abs(x) - bx, dy = abs(y) - by, dz = abs(z) - bz; return hypot(max(dx, 0), max(dy, 0), max(dz, 0)) + min(max(dx, max(dy, dz)), 0) }
+const seg = (x, y, z, ax, ay, az, bx, by, bz, r) => { const px = x - ax, py = y - ay, pz = z - az, ex = bx - ax, ey = by - ay, ez = bz - az
+  const h = min(1, max(0, (px * ex + py * ey + pz * ez) / (ex * ex + ey * ey + ez * ez))); return hypot(px - ex * h, py - ey * h, pz - ez * h) - r }
 
 export function createNoise(seed) { // smooth, about -1..1
   const T = new Uint8Array(512); for (let i = 0; i < 256; i++) T[i] = i
@@ -155,10 +159,69 @@ const FAMILIES = {
     const near = (x, y, z) => { const rr = hypot(x, z) - A, a = atan2(z, x), C = cos(a * q / p), D = sin(a * q / p), E = cos(a * turnBy), F = sin(a * turnBy); let best = 1e9, side = 0; for (let k = 0; k < p; k++) { const u = rr - B * (C * kc[k] - D * ks[k]), v = y - B * (D * kc[k] + C * ks[k]), c = E * hc[k] - F * hs[k], n = F * hc[k] + E * hs[k], X = abs(u * c + v * n) - W, Y = abs(v * c - u * n), g = max(X, 0), d = min(sqrt(g * g + Y * Y) - t0, sqrt(X * X + Y * Y) - t0 * 1.35); if (d < best) { best = d; side = X / W + 1 } } near.side = side; return best }
     return {ext: [R * 1.03, R * .46, R * 1.03], f: (x, y, z) => { const l = hypot(x, y, z); return l > R * 1.3 ? l - R * 1.1 : near(x, y, z) * .62 }, mats: [CLOTH, CLOTH], slow: 1.3, steep: 1.8, thin: t0 * 2, stripe: (x, y, z) => { near(x, y, z); return min(1, near.side) }, grow: (x, y, z) => N(x * 3 / R, y * 3 / R, z * 3 / R) > .02 ? .8 : .04}
   }},
+  // A door standing alone in the water, ajar, with nothing on either side but more water. (place)
+  doorway: {big: .5, make(R, r, N) {
+    const ajar = mix(.45, .95, r(1)), hinge = -R * .42, ca = cos(ajar), sa = sin(ajar)
+    const frame = (x, y, z) => min(box(abs(x) - R * .42, y, z, R * .11, R * .64, R * .13),
+      max(hypot(hypot(x, y - R * .48) - R * .42, z) - R * .11, R * .36 - y),
+      box(x, y + R * .7, z, R * .58, R * .07, R * .32))
+    const slab = (x, y, z) => { const dx = x - hinge, u = dx * ca + z * sa, w = -dx * sa + z * ca
+      return min(box(u - R * .4, y, w, R * .4, R * .6, R * .038), hypot(u - R * .68, y, w - R * .07) - R * .055) }
+    return {ext: [R * .88, R * 1.06, R * .85], f: (x, y, z) => min(frame(x, y, z), slab(x, y, z)) * .94,
+      mats: [MASON, CLOTH], thin: R * .075, slow: 1.1, stripe: (x, y, z) => { const dx = x - hinge; return min(1, abs(dx * ca + z * sa) / (R * .8)) },
+      mat: (x, y, z) => slab(x, y, z) < frame(x, y, z) ? 1 : 0, grow: (x, y, z, nx, ny) => ny > .6 ? .5 : .14}
+  }},
+  // An umbrella left open in the sea, and under it the rain falls up. (gravity, material)
+  parasol: {big: .5, make(R, r, N) {
+    const drops = []; for (let i = 0; i < 14; i++) { const a = i * 2.39996 + r(1) * 6, q = R * mix(.24, .8, r(10 + i)); drops.push([cos(a) * q, sin(a) * q, R * mix(-.62, -.2, r(30 + i)), R * mix(-.12, .18, r(50 + i))]) }
+    const canopy = (x, y, z) => { const q = hypot(x, z), a = atan2(z, x), rim = R * .92 * (1 + .045 * sin(a * 9 + r(2) * 6)), y0 = R * (.56 - .4 * (q / R) ** 2)
+      return smax(abs(y - y0) * .85 - R * .035, (q - rim) * .85, R * .04) }
+    const rest = (x, y, z) => { let d = seg(x, y, z, 0, R * .56, 0, 0, -R * .72, 0, R * .045)
+      d = min(d, max(hypot(hypot(x - R * .13, y + R * .72) - R * .13, z) - R * .04, y + R * .74)) // the crook of the handle
+      for (const p of drops) { if (abs(x - p[0]) > R * .2 || abs(z - p[1]) > R * .2) continue
+        d = min(d, seg(x, y, z, p[0], p[2], p[1], p[0], p[3], p[1], R * .017), hypot(x - p[0], y - p[3] - R * .05, z - p[1]) - R * .05) }
+      return d }
+    return {ext: [R * 1.02, R * .92, R * 1.02], f: (x, y, z) => min(canopy(x, y, z), rest(x, y, z)) * .92,
+      mats: [CLOTH, ROCK], thin: R * .05, slow: 1.4, soft: 1, stripe: (x, y, z) => min(1, hypot(x, z) / R),
+      mat: (x, y, z) => canopy(x, y, z) < rest(x, y, z) ? 0 : 1, grow: (x, y, z, nx, ny) => ny > .5 ? .55 : .06}
+  }},
+  // An egg cracked open, and inside it, instead of a bird, a small sun with a sprout growing out of it. (living, size)
+  egg: {big: .4, make(R, r, N) {
+    const wall = R * .09, a = R * .72, b = R * .92, c = R * .72, tilt = r(1) * TAU
+    const shell = (x, y, z) => { const k0 = hypot(x / a, y / b, z / c), k1 = hypot(x / a / a, y / b / b, z / c / c)
+      const d = k0 < .02 ? -b : k0 * (k0 - 1) / k1
+      return smax(max(d, -(d + wall)), R * .44 - hypot(x - cos(tilt) * R * .3, y - R * .48, z - sin(tilt) * R * .3), R * .05) }
+    const yolk = (x, y, z) => min(hypot(x, y + R * .2, z) - R * .42,
+      seg(x, y, z, 0, R * .1, 0, R * .08, R * .52, 0, R * .035),
+      hypot(x - R * .2, (y - R * .58) * 1.8, z) - R * .17, hypot(x + R * .05, (y - R * .66) * 1.8, z - R * .1) - R * .13)
+    const nestRing = (x, y, z) => (hypot(hypot(x, z) - R * .6, (y + R * .84) * 1.7) - R * .14) * .8
+    return {ext: [R * .88, R * 1.02, R * .88], f: (x, y, z) => min(shell(x, y, z), yolk(x, y, z), nestRing(x, y, z)) * .92,
+      mats: [SHELL, FRUIT], thin: R * .08, slow: 1.1, mat: (x, y, z) => yolk(x, y, z) < shell(x, y, z) ? 1 : 0,
+      grow: (x, y, z) => y < -R * .6 ? .8 : hypot(x, y + R * .2, z) < R * .5 ? .5 : .18}
+  }},
+  // A cloud that rains upward into itself, with a small sun caught behind it. (gravity, living)
+  cloud: {big: .5, make(R, r, N) {
+    const puffs = [[0, .08, 0, .52]]; for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + r(1) * 6, q = R * mix(.38, .62, r(10 + i))
+      puffs.push([cos(a) * q, R * mix(-.08, .3, r(20 + i)), sin(a) * q * .82, R * mix(.3, .46, r(30 + i))]) }
+    puffs[0][3] = R * .52; puffs[0][1] = R * .1
+    const drops = []; for (let i = 0; i < 12; i++) { const a = i * 2.39996 + r(2) * 6, q = R * mix(.15, .72, r(40 + i)); drops.push([cos(a) * q, sin(a) * q * .8, R * mix(-.95, -.68, r(60 + i))]) }
+    const body = (x, y, z) => { let d = 1e9; for (const p of puffs) d = smin(d, hypot(x - p[0], (y - p[1]) * 1.35, z - p[2]) - p[3], R * .22)
+      return max(d * .82 + N(x * 2.2 / R, y * 2.2 / R, z * 2.2 / R) * R * .05, -y - R * .44) }
+    const sun = (x, y, z) => hypot(x - R * .58, y - R * .44, z + R * .34) - R * .3
+    const rain = (x, y, z) => { let d = 1e9; for (const p of drops) { if (abs(x - p[0]) > R * .18 || abs(z - p[1]) > R * .18) continue
+      d = min(d, seg(x, y, z, p[0], p[2], p[1], p[0], -R * .5, p[1], R * .016), hypot(x - p[0], y + R * .44, z - p[1]) - R * .045) } return d }
+    return {ext: [R * 1.08, R * 1.02, R * .95], f: (x, y, z) => min(body(x, y, z), sun(x, y, z), rain(x, y, z)) * .94,
+      mats: [PETAL, FRUIT], thin: R * .055, slow: 1.3, soft: 1, mat: (x, y, z) => sun(x, y, z) < body(x, y, z) ? 1 : 0,
+      grow: (x, y, z, nx, ny) => ny > .4 ? .7 : .1}
+  }},
 }
 export const KINDS = Object.keys(FAMILIES)
-const SMALL = ["stone", "planet", "ribbon", "towers", "bloom", "rings", "tree", "fruit", "folds", "planet", "bridge"], VAST = ["cavern", "bloom", "ribbon", "towers", "hall", "folds", "cavern", "tree", "rings", "bridge", "hall"] // eleven each: neighbours never share an entry
-const LEAST = {bridge: 5.5, tree: 5, towers: 6.5, hall: 8, fruit: 3.2, bloom: 4.5, ribbon: 5.5, rings: 4.5, folds: 4.5, planet: 3.5, stone: 2.6}
+export const PLAIN_KINDS = ["stone", "bloom", "hall", "planet", "towers", "bridge", "tree", "fruit", "cavern", "folds", "rings", "ribbon"] // the dozen before composition
+export const makeKind = (kind, R, r, N) => FAMILIES[kind].make(R, r, N)
+export {composeWorld}
+const SMALL = ["stone", "planet", "ribbon", "towers", "bloom", "rings", "tree", "fruit", "folds", "bridge", "doorway", "parasol", "egg", "cloud"]
+const VAST = ["cavern", "bloom", "ribbon", "towers", "hall", "folds", "tree", "rings", "bridge", "parasol", "planet", "doorway", "fruit"] // neighbours never share an entry
+const LEAST = {bridge: 5.5, tree: 5, towers: 6.5, hall: 8, fruit: 3.2, bloom: 4.5, ribbon: 5.5, rings: 4.5, folds: 4.5, planet: 3.5, stone: 2.6, doorway: 5, parasol: 5, egg: 4, cloud: 4.5}
 const NEAR = 34, FAR = 104, REACH = 13
 
 // One colossal cell in three is kept empty for the wonders that other parts build, and small worlds stay 50 m from its middle.
@@ -170,17 +233,19 @@ export function createAtlas(seed) {
     const L = vast ? 1 : 0, h = n => hash(i * 7 + n * 131, j * 11 - n * 17, k * 13 + seed * 29 + L * 977), size = vast ? FAR : NEAR
     if (vast && wonder(i, j, k)) return null
     if (h(1) > (vast ? .92 : .6)) return null
-    const table = vast ? VAST : SMALL, spice = floor(hash(i >> 1, j >> 1, (k >> 1) + seed + L) * 11), kind = table[((i + 2 * j + 4 * k + spice) % 11 + 11) % 11]
+    const table = vast ? VAST : SMALL, spice = floor(hash(i >> 1, j >> 1, (k >> 1) + seed + L) * table.length), kind = table[((i + 2 * j + 4 * k + spice) % table.length + table.length) % table.length]
     let R = vast ? mix(20, 42, h(2) ** 1.3) : mix(1.8, 9.5, h(2) ** 1.2); if (kind === "bloom" && !vast) R = mix(4, 9.5, h(2)); R = max(R, LEAST[kind] ?? 0)
     const loose = size / 2 - R - 1.5, x = (i + (j & 1) * .5) * size + (h(3) * 2 - 1) * loose, y = j * size * .92 + (h(4) * 2 - 1) * loose, z = (k + (j & 1) * .5) * size + (h(5) * 2 - 1) * loose
     if (hypot(x, y, z) - R < REACH) return null                                     // every journey begins in open water
     if (!vast) { const I = round(x / FAR), J = round(y / FAR / .92); for (let c = J - 1; c <= J + 1; c++) for (let a = I - 1; a <= I + 1; a++) { const K = round(z / FAR); for (let b = K - 1; b <= K + 1; b++) { if (wonder(a, c, b) && hypot((a + (c & 1) * .5) * FAR - x, c * FAR * .92 - y, (b + (c & 1) * .5) * FAR - z) < 50 + R) return null; const v = cell(1, a, c, b); if (v && hypot(v.x - x, v.y - y, v.z - z) < v.R + R + 5) return null } } }
     // Rest it at its own slant. Planets, stones and rings may face anywhere. A flower mostly looks to the light.
-    const free = kind === "bloom" || kind === "towers" ? .5 : kind === "tree" || kind === "cavern" || kind === "folds" ? .7 : 1.5, tilt = h(6) * free, dir = h(7) * TAU, yaw = h(8) * TAU, a = sin(tilt / 2), q = [a * cos(dir), 0, a * sin(dir), cos(tilt / 2)], t = [0, sin(yaw / 2), 0, cos(yaw / 2)]
-    const w = {id: ((i + 2048) * 4096 + j + 2048) * 4096 + k + 2048 + (vast ? 6.9e10 : 0), kind, x, y, z, R, seed: floor(h(9) * 1e6), focus: vast ? 1 : mix(.35, .9, R / 9.5), vast: L, phase: h(10) * TAU,
+    const free = kind === "bloom" || kind === "towers" || kind === "doorway" || kind === "parasol" ? .5 : kind === "tree" || kind === "cavern" || kind === "folds" || kind === "egg" || kind === "cloud" ? .7 : 1.5, tilt = h(6) * free, dir = h(7) * TAU, yaw = h(8) * TAU, a = sin(tilt / 2), q = [a * cos(dir), 0, a * sin(dir), cos(tilt / 2)], t = [0, sin(yaw / 2), 0, cos(yaw / 2)]
+    const w = {id: ((i + 2048) * 4096 + j + 2048) * 4096 + k + 2048 + (vast ? 6.9e10 : 0), cell: [vast, i, j, k], kind, x, y, z, R, seed: floor(h(9) * 1e6), focus: vast ? 1 : mix(.35, .9, R / 9.5), vast: L, phase: h(10) * TAU,
       home: [q[0] * t[3] + q[3] * t[0] + q[1] * t[2] - q[2] * t[1], q[1] * t[3] + q[3] * t[1] + q[2] * t[0] - q[0] * t[2], q[2] * t[3] + q[3] * t[2] + q[0] * t[1] - q[1] * t[0], q[3] * t[3] - q[0] * t[0] - q[1] * t[1] - q[2] * t[2]],
       turn: [0, 0, 0, 1], at: [x, y, z], push: [0, 0, 0], open: 0, form: null, bound: 0, fur: min(1.3, .12 * R + .2), side: 0, state: 0, shown: 0}
-    const f = FAMILIES[kind].make(R, n => hash(w.seed, n, 7), N); w.form = f; w.bound = hypot(...f.ext.map(e => min(e, R * 1.2))) * .8 + R * .25; w.bound = min(w.bound, R * 1.22)
+    const composed = composeWorld(kind, R, n => hash(w.seed, n, 7), (k, Rr, off) => FAMILIES[k].make(Rr, n => hash(w.seed, n + off, 7), N))
+    const f = composed.form; w.form = f; w.recipe = composed.recipe
+    w.bound = hypot(...f.ext.map(e => min(e, R * 1.2))) * .8 + R * .25; w.bound = min(w.bound, R * 1.38)
     return w
   }
   const cell = (vast, i, j, k) => { const key = (vast ? "v" : "") + i + "," + j + "," + k; let w = kept.get(key); if (w === undefined) { if (kept.size > 6000) for (const [a, b] of kept) { if (!b || !b.kept) kept.delete(a); if (kept.size < 4000) break } kept.set(key, w = make(vast, i, j, k)) } return w }

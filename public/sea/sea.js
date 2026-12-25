@@ -74,7 +74,7 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
     fragmentShader: water.glsl + far.glsl + "varying vec3 d; void main(){gl_FragColor=vec4(seaFar(normalize(d)),1.);}"}))
   sky.renderOrder = 1000; /* last of all that is solid, and as far as can be: painted only where nothing stands */ sky.frustumCulled = false; scene.add(sky)
   const stream = k => { let s = Math.imul(seed + 1, 0x9E3779B1) ^ Math.imul(k + 1, 0x85EBCA6B); return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
-  const ctx = {THREE, renderer, camera, water, post, quality: q, random, seed, reduced, history, early: []} // early: what is drawn aside and only later, as [thing, lens, target]
+  const ctx = {THREE, renderer, camera, water, post, quality: q, random, seed, reduced, patient, history, early: []} // early: what is drawn aside and only later, as [thing, lens, target]
   const frame = {t: 0, dt: 1 / 60, n: 0, music: SILENCE, life: dial, dial, camera,
     lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
   const lit = !only || only.includes("light") ? light.create(ctx, scene) : null // before the parts: it adds its words to water.glsl
@@ -143,7 +143,7 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
         const others = everything.filter(o => !firsts.has(o)); for (const o of others) { hidden.set(o, o.layers.mask); o.layers.mask = 0 }
         await show()
         const how = new Map(others.map(o => { const d = far_(o); return [o, Number.isFinite(d) ? d : 1e3] })); others.sort((a, b) => how.get(a) - how.get(b))
-        const join = () => { for (const [o, mask] of hidden) if (o.met && stands(o)) { o.layers.mask = mask; hidden.delete(o); delete o.met } }
+        const join = () => { for (const [o, mask] of hidden) if (o.met && !hidden.has(o.parent) && stands(o)) { o.layers.mask = mask; hidden.delete(o); delete o.met } }
         for (const o of others) { await hand([o], scene, camera, null); o.met = true; join() }
         await until(() => { join(); return !hidden.size }); for (const [o, mask] of hidden) { o.layers.mask = mask; delete o.met }
         for (const _ of far.open(camera)) await breathe()

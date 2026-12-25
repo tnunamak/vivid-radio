@@ -1,0 +1,9 @@
+// A worker. It turns worlds into meshes away from the page, so that a phone can go on drawing. It needs only the seed and the cell: every
+// world is a function of those, so the page and the worker always mean the same one.
+import {createAtlas, carve} from "./garden-worlds.js"
+let atlas = null
+globalThis.onmessage = ({data: {seed, n, cell, fineness, sun}}) => {
+  if (atlas?.seed !== seed) atlas = createAtlas(seed)
+  const work = carve(atlas.cell(...cell).form, fineness, {sun}); let r; do r = work.next(); while (!r.done)
+  const s = r.value; globalThis.postMessage({n, solid: s}, [s.position.buffer, s.normal.buffer, s.info.buffer, s.index.buffer])
+}

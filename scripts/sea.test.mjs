@@ -114,3 +114,29 @@ test("every file of the new sea is asked for at once", () => {
   const listed = files["early.js"].match(/`([^`]+)`/)[1].split(" "); assert.deepEqual([...listed].sort(), [...seen].sort())
   assert.match(readFileSync("public/index.html", "utf8"), /\/sea\/early\.js/)
 })
+test("the helper means the same world as the page, and carves the same mesh", async () => {
+  const {createAtlas, carve} = await import("../public/sea/garden-worlds.js"), run = work => { let r; do r = work.next(); while (!r.done); return r.value }
+  const page = createAtlas(11), near = []; page.each(0, 0, 0, 90, w => near.push(w)); const w = near.find(w => !w.vast && w.recipe !== w.kind), told = JSON.parse(JSON.stringify(w.cell)), sent = []
+  globalThis.postMessage = m => sent.push(m); await import("../public/sea/garden-carver.js"); globalThis.onmessage({data: {seed: 11, n: 7, cell: told, fineness: .6, sun: [0, 1, 0]}}); delete globalThis.onmessage; delete globalThis.postMessage
+  const here = run(carve(w.form, .6, {sun: [0, 1, 0]})); assert.equal(sent[0].n, 7); assert.ok(here.count > 100); assert.deepEqual(sent[0].solid.position, here.position); assert.deepEqual(sent[0].solid.index, here.index)
+})
+test("a sheet that is bent says how thin it is, or the giant ones come out in rags", async () => {
+  const {bend, twist, split, composeWorld} = await import("../public/sea/garden-compose.js"), {createAtlas} = await import("../public/sea/garden-worlds.js"), giants = []
+  for (const seed of [3, 11]) createAtlas(seed).each(0, 0, 0, 420, w => w.vast && giants.push(w)); assert.ok(giants.length > 60)
+  const form = {f: (x, y, z) => Math.abs(y) - .2, ext: [30, 1, 30], mats: [0, 1], thin: .4}; for (const make of [bend, twist, split]) assert.ok(make(form, 30, () => .5).thin <= .4, make.name)
+  for (const w of giants) assert.doesNotMatch(w.recipe, /nest|orbit|hollow|windows|lace|melt/, "small copies are too thin for a giant's grid"); assert.ok(new Set(giants.map(w => w.recipe)).size > 20)
+})
+test("an outline never stands before the form it belongs to", () => assert.match(files["sea.js"], /o\.met && !hidden\.has\(o\.parent\) && stands\(o\)/))
+test("when every world near a still camera stands, no more are built", async () => {
+  const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  const THREE = await import("three"), garden = await import("../public/sea/garden.js"), {createWater} = await import("../public/sea/water.js"), {createAtlas, carve} = await import("../public/sea/garden-worlds.js"); hooks.deregister()
+  const atlas = createAtlas(11); let jobs = 0
+  globalThis.Worker = class { terminate() {} postMessage({n, cell, fineness, sun}) { if (++jobs > 300) return; const work = carve(atlas.cell(...cell).form, fineness * 2.5, {sun}); let r; do r = work.next(); while (!r.done); this.onmessage({data: {n, solid: r.value}}) } }
+  try {
+    const camera = new THREE.PerspectiveCamera(50, .5, .1, 400), water = createWater(), music = Object.fromEntries(HEARD.map(k => [k, 0])), frame = {t: 0, n: 0, dt: 1 / 60, life: .5, music, lead: {position: new THREE.Vector3(60, 0, 0), forward: new THREE.Vector3(1, 0, 0)}}
+    camera.position.set(60, 0, 8); camera.lookAt(60, 0, 0); camera.updateMatrixWorld()
+    const part = garden.create({THREE, water, camera, quality: {name: "phone", amount: .1, detail: .3}, seed: 11, patient: true, random: () => .5}), step = n => { for (; n--;) { frame.n++; frame.t += frame.dt; part.step(frame) } }, forms = () => new THREE.BufferGeometry().id
+    let last = -1; for (let k = 0; k < 60 && last !== jobs; k++) { last = jobs; step(400) }
+    assert.ok(jobs > 10 && jobs < 300 && last === jobs, "it comes to rest: " + jobs); const had = forms(); step(600); assert.equal(jobs, last, "no new job"); assert.equal(forms(), had + 1, "no new geometry"); part.dispose()
+  } finally { delete globalThis.Worker }
+})

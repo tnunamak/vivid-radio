@@ -52,6 +52,7 @@ const GROWTHS = {
 const TAKES = { // which growths each kind of world will carry
   stone: ["library", "crystal", "fungus", "street", "flowers", "town"], planet: ["town", "flowers", "library", "fungus", "town"], towers: ["flowers", "street", "fungus", "crystal"], bridge: ["street", "flowers", "town", "library"], tree: ["flowers", "library", "town", "fungus"], fruit: ["crystal", "fungus", "library", "town"],
   bloom: ["flowers", "town", "street"], hall: ["crystal", "fungus", "library", "street"], cavern: ["town"], folds: ["town", "street", "flowers"], rings: ["town", "crystal", "flowers"], ribbon: ["town", "flowers", "street"],
+  doorway: ["street", "town", "flowers"], parasol: ["flowers", "street"], egg: ["flowers", "fungus", "town"], cloud: ["flowers", "town"],
 }
 const SLOTS = 44
 
@@ -330,8 +331,16 @@ void main(){
     for (let e = 0; e < w.feet.length; e += 4) { const [x, y, z, r] = [w.feet[e], w.feet[e + 1], w.feet[e + 2], w.feet[e + 3]], n = Math.ceil(r / C); if (e % 100 === 96) yield
       for (let c = -n; c <= n; c++) for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) { const l = cells.get(key(Math.floor(x / C) + a, Math.floor(y / C) + b, Math.floor(z / C) + c)); if (l) for (const v of l) { const d = Math.hypot(P[v] - x, P[v + 1] - y, P[v + 2] - z) / r; if (d < 1) { const o = v / 3 * 4 + 2, k = F[o] > .5 ? 1 : 0; F[o] = k + (1 - (1 - (F[o] - k) * 4) * (.45 + .55 * d * d)) * .25 } } } } }
   const q0v = new THREE.Vector3()
-  function* raise(w) { const solid = yield* carve(w.form, fineness(w, false), {sun: sunFor(w)}); yield; w.plants = yield* sow(w, solid); yield* shadeFeet(w, solid); yield; wear(w, solid); w.solid = solid; w.state = 1 }
-  function* refine(w) { const solid = yield* carve(w.form, fineness(w, true), {sun: sunFor(w)}); if (!w.mesh) return; yield* shadeFeet(w, solid); yield; wear(w, solid); w.state = 2 }
+  // The page has a helper that carves. While it works the step only looks whether the answer is there. Where nobody can wait (a film, the first
+  // picture) or no helper stands, the world is carved here in slices, to the same mesh.
+  let helper = null, asked_ = 0, answer = null, waits = false
+  const alone = () => { helper?.terminate(); helper = null }
+  if (ctx.patient && typeof Worker === "function") try { helper = new Worker(new URL("./garden-carver.js", import.meta.url), {type: "module"}); helper.onmessage = e => { answer = e.data }; helper.onerror = alone } catch { /* carved here then */ }
+  function* carved(w, fine) { const fineness_ = fineness(w, fine), sun = sunFor(w)
+    if (helper && waits) { const n = ++asked_; answer = null; helper.postMessage({seed, n, cell: w.cell, fineness: fineness_, sun: sun && Array.from(sun)}); while (helper && waits) { yield; if (answer?.n === n) { const {solid} = answer; answer = null; return solid } } }
+    return yield* carve(w.form, fineness_, {sun}) }
+  function* raise(w) { const solid = yield* carved(w, false); yield; w.plants = yield* sow(w, solid); yield* shadeFeet(w, solid); yield; wear(w, solid); w.solid = solid; w.state = 1 }
+  function* refine(w) { const solid = yield* carved(w, true); if (!w.mesh) return; yield* shadeFeet(w, solid); yield; wear(w, solid); w.state = 2 }
   function* invite(w, other, spot) { const solid = yield* carve(w.form, fineness(w, false), {sun: sunFor(w)}); const {position: P, normal: M} = solid, near = [], wide = Math.min(16, w.R * .85) // where threads can be sewn on: around the place of the touch, facing the other world
     for (let n = 0; n < 6000 && near.length < crossing.THREADS; n++) { const v = Math.floor(hash(n, w.seed, 41) * P.length / 3) * 3, x = P[v] - spot.x, y = P[v + 1] - spot.y, z = P[v + 2] - spot.z, d = Math.hypot(x, y, z), l = Math.hypot(spot.x, spot.y, spot.z) || 1; if (d < wide * (1 + n / 1500) && (M[v] * spot.x + M[v + 1] * spot.y + M[v + 2] * spot.z) / l > .15 - n / 5000) near.push([P[v], P[v + 1], P[v + 2], M[v], M[v + 1], M[v + 2]]); if (n % 400 === 399) yield }
     while (near.length && near.length < crossing.THREADS) near.push([...near[near.length % 7 % near.length]]); if (near.length) w.ends = near
@@ -343,8 +352,10 @@ void main(){
   const AWAY = w => w.vast ? 112 : 72, away = (w, p) => Math.hypot(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z) - w.R
   const look = p => { heldAt.copy(p); known.length = 0; atlas.each(p.x, p.y, p.z, 172, w => { if (Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z) - w.R < AWAY(w) + 12) { colour(w); atlas.pose(w, now); known.push(w) } }) }
   const drop = w => { if (job && jobFor === w) job = null; if (w.mesh) { object.remove(w.mesh); w.mesh.geometry.dispose(); w.coarse?.dispose(); w.fine?.dispose(); w.coarse = w.fine = null; w.mesh.geometry = nothing; spare.push(w.mesh) } w.tinted = undefined; slots[w.slot] = null; w.slot = undefined; w.kept = false; w.mesh = w.plants = w.solid = w.feet = w.guests = null; w.state = 0; w.shown = 0 }
-  const next = p => { let best = null, score = 1e9
-    for (const w of known) { const d = away(w, p), s = !w.state ? d * (w.vast ? .6 : 1) : w.state === 1 && d < (w.vast ? 44 : 26) ? d * .8 + 14 : 1e9; if (d < AWAY(w) && s < score && (w.slot !== undefined || slots.includes(null) || slots.some(o => away(o, p) > d + 12))) { score = s; best = w } }
+  const next = p => { let best = null, score = 1e9; if (waits) camera.getWorldDirection(eye)
+    for (const w of known) { const d = away(w, p), wants = !w.state ? d * (w.vast ? .6 : 1) : w.state === 1 && d < (w.vast ? 44 : 26) ? d * .8 + 14 : null; if (wants === null) continue // it stands, as fine as it need be
+      const ahead = waits ? 1.35 - .65 * ((w.at[0] - p.x) * eye.x + (w.at[1] - p.y) * eye.y + (w.at[2] - p.z) * eye.z) / Math.max(1, away(w, p) + w.R) : 1 // what we are swimming towards comes first
+      const s = ahead * wants; if (d < AWAY(w) && s < score && (w.slot !== undefined || slots.includes(null) || slots.some(o => away(o, p) > d + 12))) { score = s; best = w } }
     if (!best) return false
     if (best.slot === undefined) { let i = slots.indexOf(null); if (i < 0) { const far = slots.reduce((a, b) => away(a, p) > away(b, p) ? a : b); i = far.slot; drop(far) } best.slot = i; slots[i] = best; best.haze = best.vast ? .28 : .62; best.front = best.goal = best.sprout = 0; best.keep = 1; best.shy = 0; best.burst = -1; best.pole = null; best.kept = true; best.shown = 0; best.state = 0 }
     jobFor = best; job = best.state ? refine(best) : raise(best); return score }
@@ -443,7 +454,7 @@ void main(){
       w.mesh.visible = w.shown > 0 && (D < B + 6 || Math.acos(Math.max(-1, Math.min(1, here.dot(eye) / D))) < half + Math.asin(Math.min(1, B / D))); w.mesh.userData.casting = !w.mesh.visible && w.shown > 0 && !!water.throwsInto?.(here.add(p), B)
       if (w.fine) { const d = D - w.R, near = w.vast ? 36 : 16; if (d < near) w.mesh.geometry = w.fine; else if (d > near + 4 || w.mesh.geometry !== w.fine) w.mesh.geometry = w.coarse } } }
   let turn = 0, first = true, prepared = false
-  const fill = (within = 50) => { const p = camera.position; if (p.distanceTo(heldAt) > 6) look(p); if (job) { while (!job.next().done); job = null } while (next(p) < within) while (!job.next().done); job = null; for (const w of slots) if (w && !w.mesh) drop(w) }
+  const fill = (within = 50) => { waits = false; const p = camera.position; if (p.distanceTo(heldAt) > 6) look(p); if (job) { while (!job.next().done); job = null } while (next(p) < within) while (!job.next().done); job = null; for (const w of slots) if (w && !w.mesh) drop(w) }
   object.userData.garden = (front = 1.3) => { // inspection only: finish everything that is wanted from where the camera now stands
     camera.updateMatrixWorld(); fill(); for (const w of slots) if (w) { q0.set(...w.turn).invert(); dir.set(camera.position.x - w.at[0], camera.position.y - w.at[1], camera.position.z - w.at[2]).applyQuaternion(q0).normalize(); w.pole = [dir.x, dir.y, dir.z]; w.front = w.goal = front; w.sprout = Math.min(1, front * 4) } const life = water.uniforms.uLife.value; for (const w of slots) if (w) { w.shown = 1; w.open = ss(.08, .62, life) } settle({t: now, life}, 0); for (let n = 0; n < 3; n++) if (job) { while (!job.next().done); job = null; settle({t: now, life}, 0) } soar(9); beds.forEach(gather) }
   object.userData.worlds = () => slots.filter(w => w?.mesh)
@@ -461,11 +472,11 @@ void main(){
       const p = camera.position
       if (first && !prepared) for (const _ of worldsFirst(frame)); else if (p.distanceTo(heldAt) > 6) { look(p); for (const w of slots) if (w && away(w, p) > AWAY(w) + 10 && !w.side) drop(w) }
       settle(frame, first ? 9 : frame.dt); soar(first ? 9 : frame.dt)
-      if (first) { camera.updateMatrixWorld(); beds.forEach(gather); first = false; return }
+      if (first) { camera.updateMatrixWorld(); beds.forEach(gather); first = false; waits = true; return }
       for (let n = water.dive?.covered ? 9 : 1; n--;) if (job) { if (job.next().done) job = null } else next(p) // nobody sees the scene while the dive covers it: a good time to build the new place
       gather(beds[turn++ % beds.length])
     },
     draw() { cull() },
-    dispose() { for (const w of slots) if (w) drop(w); for (const m of spare) m.material.dispose(); slotSheet.dispose(); for (const b of beds) { b.material.dispose(); for (const l of b.looks) l.g.dispose() } glow.dispose(); crossing.dispose(); flights.dispose(); skin.dispose() },
+    dispose() { alone(); for (const w of slots) if (w) drop(w); for (const m of spare) m.material.dispose(); slotSheet.dispose(); for (const b of beds) { b.material.dispose(); for (const l of b.looks) l.g.dispose() } glow.dispose(); crossing.dispose(); flights.dispose(); skin.dispose() },
   }
 }
