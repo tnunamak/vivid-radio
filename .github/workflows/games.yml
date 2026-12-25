@@ -36,9 +36,8 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci --ignore-scripts
-      # Any test that names chromium gets it.
-      - run: if grep -q chromium "${{ matrix.file }}"; then npx playwright-core install --with-deps chromium; fi
-      - run: node --test --test-concurrency=1 ${{ matrix.file }}
-      # The page test skips itself without a browser, which must not pass for a check.
-      - if: matrix.file == 'play/page.test.mjs'
-        run: node -e 'const {chromium}=require("playwright-core");if(!require("fs").existsSync(chromium.executablePath()))process.exit(1)'
+      # Any test that names a browser gets it.
+      - run: for b in chromium webkit; do if grep -q "$b" "${{ matrix.file }}"; then npx playwright-core install --with-deps "$b"; fi; done
+      - run: set -o pipefail; node --test --test-concurrency=1 ${{ matrix.file }} | tee said.txt
+      # A test that skipped itself for want of a browser must not pass for a check.
+      - run: if grep -E "no (browser|webkit) here" said.txt; then exit 1; fi
