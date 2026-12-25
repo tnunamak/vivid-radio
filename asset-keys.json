@@ -128,6 +128,7 @@
   "/voyage.js?v=86": "3a58d24f3f86df36a1ad54c8a3d933a27e71270a22c2d55e22ceee9e8eeb0457",
   "/weather.js?v=52": "94c3908b280c9ba8ee79a6ea42f29171da76de55d6c3e69b951f4a7082c46f9b",
   "/world-clock.js?v=75": "4c456050bcf071019feb1c17c449aac70df555e1f5bb24896d1cabf361bce97d",
+  "/world-clock.js?v=76": "619f3eee8e37cbbf624fee25f353d9046a6c443c1fcdc6c9711d60c9da59e22b",
   "/world.js?v=80": "fc404b39ceda4b5d27af88b5907d7ba3d0083ee31a4289199f536a903cfcbec8",
   "/world.js?v=83": "5ea5119c715e73fc7e92f86bb7eca8276e95cd3f1ad6f3181c5987cc4e18fc00",
   "/world.js?v=84": "7570c199adbfb32b2feca4526fbd7c10449f5349fc037dc28c3ae79b66c987d3",
@@ -143,7 +144,8 @@
   "jj-shell-v87": "6e7b9987fb68d0dff5fe1265e87ec2ec14227588f9ff8f741ddde385fc114f97",
   "jj-shell-v88": "6e7b9987fb68d0dff5fe1265e87ec2ec14227588f9ff8f741ddde385fc114f97",
   "jj-shell-v89": "6a29f1aaada21a90aec0ada34e2d670dfcbbca458d1fb5f1bf5bffbcde80d3ae",
-  "jj-shell-v90": "f3bb3d28f2514ed68c06a1b09682c14d078ec9acae0719aaa7e4e7738532e1f4"
+  "jj-shell-v90": "f3bb3d28f2514ed68c06a1b09682c14d078ec9acae0719aaa7e4e7738532e1f4",
+  "jj-shell-v91": "540386d28e092173a8158d826854874b7e436b2dbbe6069ee3c9dab6c8924de7"
  },
  "published": [
   "/anemone.js?v=77",

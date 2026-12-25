@@ -22,6 +22,15 @@ test("a minute of travel takes the same number of steps, including uneven frame 
   const steps=[4,22,28,45,55,87,100].map(t=>clock.advance(t).steps)
   assert.equal(steps.reduce((a,b)=>a+b),6)
 })
+test("60 Hz timestamp noise keeps one local step per tick",()=>{
+  const clock=runtime.createWorldClock()
+  for(let i=0;i<=600;i++) {
+    const time=211.3+i*1000/60+(i===0?0:i%2?.5:-.5)
+    const tick=clock.advance(time)
+    if(i) assert.equal(tick.steps,1)
+    assert.equal(tick.dropped,0)
+  }
+})
 test("a stalled tab has a bounded recovery and a visibility change never teleports",()=>{
   const clock=runtime.createWorldClock()
   assert.equal(clock.advance(0).dt,0)

@@ -52,8 +52,34 @@ test("a device that needed a smaller picture starts with it for a day, and never
   assert.equal(fits.read(store, 5), 1); fits.keep(store, .6, 1000)
   assert.equal(fits.read(store, 1000), .6); assert.equal(fits.read(store, 999 + day), .6); assert.equal(fits.read(store, 1000 + day), 1); assert.equal(fits.read(store, 10), 1)
   for (const bad of ["{", "null", '{"scale":0,"at":0}', '{"scale":7,"at":0}', '{"scale":0.6}', '{"scale":"x","at":0}']) { kept[fits.key] = bad; assert.equal(fits.read(store, 5), 1, bad) }
-  fits.keep(store, 1, 1000, true); assert.equal(fits.plain(store, 1000), true, "a computer that needed the simpler water gets it at once next time"); assert.equal(fits.plain(store, 1000 + day), false); fits.keep(store, .6, 1000); assert.equal(fits.plain(store, 1000), false)
-  assert.equal(fits.read(null, 5), 1); assert.equal(fits.plain(null, 5), false); fits.keep(null, .6, 5)
+  fits.keep(store, 1, 1000, 1000); assert.equal(fits.plain(store, 1000), 1000, "a computer that needed the simpler water gets it at once next time"); fits.keep(store, .6, 900 + day, fits.plain(store, 900 + day)); assert.equal(fits.read(store, 1000 + day), .6); assert.equal(fits.plain(store, 1000 + day), 0, "another size does not make the day longer"); fits.keep(store, .6, 1000); assert.equal(fits.plain(store, 1000), 0)
+  assert.equal(fits.read(null, 5), 1); assert.equal(fits.plain(null, 5), 0); fits.keep(null, .6, 5)
+})
+test("two pictures overlap a near-display card, with a hard two-picture bound", async () => {
+  const {createPictureQueue, createPace} = await alone("live.js")
+  const run = (work, cap) => {
+    const queue = createPictureQueue(), waiting = []; let draws = 0, peak = 0, free = 0, card = null
+    // Poll at completion time in this deterministic device; draw takes six ms.
+    const poll = now => { while (waiting.length && waiting[0].done <= now) {
+      const at = waiting[0].done, observed = queue.settle(at, m => m.done <= at, m => { assert.equal(waiting.shift(), m) })
+      if (observed !== null) card = observed
+    } }
+    for (let i = 0; i < 600; i++) { const at = i * 1000 / 60; poll(at)
+      if (queue.size >= cap) continue
+      poll(at + 6); const mark = {done: Math.max(free, at + 6) + work}; free = mark.done
+      assert.ok(queue.add(mark, at + 6)); waiting.push(mark); draws++; peak = Math.max(peak, queue.size)
+      if (queue.size === 2) assert.equal(queue.add({}, at + 6), false)
+    }
+    poll(free); return {rate: draws / 10, peak, card}
+  }
+  const old = run(13, 1), quick = run(13, 2), slow = run(40, 2)
+  assert.equal(old.rate, 30); assert.ok(quick.rate >= 59); assert.ok(quick.peak <= 2)
+  assert.equal(slow.peak, 2); assert.equal(slow.card, 40)
+  const asleep = createPictureQueue(), gone = []; asleep.add("a", 0); asleep.add("b", 5); assert.equal(asleep.settle(1000, () => false, m => gone.push(m)), null); asleep.settle(9000, () => false, m => gone.push(m)); assert.deepEqual([gone, asleep.size], [["a", "b"], 0], "a mark that never comes does not hold the sea for ever")
+  for (const pause of [600, 1500, 3000, 3600e3]) for (const comes of [true, false]) { // the page stood still: that is no slow card
+    const queue = createPictureQueue(), pace = createPace(); let now = 0, most = 0
+    for (let i = 0; i < 900; i++) { queue.add(i, now); const stop = i === 300; now += stop ? pause : 10; const card = queue.settle(now, () => !stop || comes, () => {}); now += 7; pace.picture(17 + (stop ? pause : 0), card); most = Math.max(most, pace.card) }
+    if (pause > 2000) assert.ok(most <= 10, `a pause of ${pause} ms, a mark that ${comes ? "comes" : "never comes"}: ${most} ms`); else assert.ok(most < 70) }
 })
 test("the picture finds the size this device bears, keeps a coarse one only if the card gains by it, and gives up a slide show", async () => {
   const {createPace} = await alone("live.js")
@@ -171,11 +197,14 @@ test("a thumb on the ring swims while another finger looks round", async () => {
 test("the station takes what the sea notes about its pace, and after one tap there is nothing to take", async () => {
   const {createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js")
   const kept = {}, store = {getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v }}, sent = []; let now = 0, reach = false
-  const make = () => createReport({store, stoppable: () => reach, post: text => sent.push(JSON.parse(text)), clock: () => now, about: {wide: 412, weak: true}}), report = make(), picture = () => { now += 60; report.picture({every: 60, steps: 3.6, moving: 9, drawing: 4, card: 50}, 700000) }
+  const make = () => createReport({store, stoppable: () => reach, post: text => sent.push(JSON.parse(text)), clock: () => now, about: {wide: 412, weak: true}}), report = make(), picture = () => { now += 60; report.picture({every: 60, steps: 3.6, moving: 9, drawing: 4, card: 50}, 700000, 4) }
+  report.canvas(false); report.canvas(true)
   report.say("lead", {chip: "a chip"}); report.say("whole"); for (let i = 0; i < 300; i++) picture(); report.send()
   assert.equal(sent.length, 0, "nothing leaves before the page has said so"); report.open(); for (let i = 0; i < 600; i++) picture()
   report.send(); assert.equal(sent.length, 0, "nor while the welcome still covers the way to stop it"); reach = true; for (let i = 0; i < 600; i++) picture()
   report.send(); assert.ok(sent.length >= 2 && sent.every(pieceOk), "the station would refuse this"); const paces = sent.flatMap(p => p.events).filter(e => e[1] === "pace"); assert.ok(paces.length >= 2 && paces.every(e => e[2].card === 50 && e[2].every === 60))
+  assert.ok(paces.every(e => e[2].intervals[3] === e[2].pictures && e[2].stepCounts[4] === e[2].pictures))
+  assert.deepEqual(sent.flatMap(p => p.events).filter(e => e[1] === "canvas").map(e => e[2]), [{preserved: 0}])
   const {gather, tally} = await import("../play/gather.mjs"), all = gather({play: [], trace: sent.map(p => ({...p, at: "2026-12-25T13:00:00.000Z"}))})
   assert.deepEqual(tally(all, ["sun"]), {visits: [], games: []}, "nobody who watched the sea is counted among the players")
   const had = sent.length; report.stop(); report.open(); for (let i = 0; i < 600; i++) picture(); report.send(); assert.equal(sent.length, had); const next = make(); next.open(); next.send(); assert.equal(sent.length, had, "and it stays stopped")

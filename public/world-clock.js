@@ -2,9 +2,9 @@
 // Music follows the actual audio position independently of local travel.
 function createWorldClock() {
   const hz = 60, limit = 4;
-  let last = NaN, fraction = 0, outputDelay = 0;
+  let last = NaN, fraction = .25, outputDelay = 0;
   return {
-    reset() { last = NaN; fraction = 0; outputDelay = 0; },
+    reset() { last = NaN; fraction = .25; outputDelay = 0; },
     /** @param {number} frameTime @param {number|undefined} recordedTime @param {boolean} playing
      * @param {number} steps @param {number} index @param {number} dt */
     audioTime(frameTime,recordedTime,playing,steps,index,dt) {
@@ -24,7 +24,7 @@ function createWorldClock() {
       if (!Number.isFinite(nowMs)) throw RangeError("Invalid frame time");
       if (!(last <= nowMs)) {
         last = nowMs;
-        fraction = 0;
+        fraction = .25;
         return { steps:1, dt:0, elapsed:0, dropped:0 };
       }
       const elapsed = nowMs-last;

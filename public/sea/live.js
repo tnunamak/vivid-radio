@@ -32,8 +32,28 @@ export const seen = {
 export const fits = {
   key: "jj-sea-fits",
   read(store, now) { try { const {scale, at} = JSON.parse(store.getItem(this.key)); return scale > .2 && scale < 1 && now >= at && now - at < 864e5 ? scale : 1 } catch { return 1 } },
-  plain(store, now) { try { const {plain, at} = JSON.parse(store.getItem(this.key)); return plain === true && now >= at && now - at < 864e5 } catch { return false } },
-  keep(store, scale, at, plain = false) { try { store.setItem(this.key, JSON.stringify({scale, at, plain})) } catch { /* private window: found out again next time */ } },
+  plain(store, now) { try { const {plain} = JSON.parse(store.getItem(this.key)); return plain > 0 && now >= plain && now - plain < 864e5 ? plain : 0 } catch { return 0 } }, // when it was found to need the simpler water, or 0
+  keep(store, scale, at, plain = 0) { try { store.setItem(this.key, JSON.stringify({scale, at, plain})) } catch { /* private window: found out again next time */ } },
+}
+
+// Two draws may overlap; a third waits. A missed poll is not a finished draw.
+export function createPictureQueue() {
+  const waiting = []; let previous = null
+  return {
+    get size() { return waiting.length },
+    add(mark, at) { if (waiting.length === 2 || !mark) return false; waiting.push({mark, at, behind: waiting.length > 0}); return true },
+    settle(now, ready, drop) {
+      let card = null
+      while (waiting.length && (ready(waiting[0].mark) || now - waiting[0].at > 2000)) { // a mark that never comes, or a computer that slept, must not end the sea: createPace says when it is hopeless
+        const {mark, at, behind} = waiting.shift(), ms = behind && previous !== null ? now - previous : now - at
+        drop(mark); previous = now
+        // Two signals first seen together do not tell us their spacing, and no card draws for two seconds: the whole page stood still.
+        if (ms > 0 && ms <= 2000) card = ms
+      }
+      return card
+    },
+    clear(drop) { for (const {mark} of waiting) drop(mark); waiting.length = 0; previous = null }
+  }
 }
 
 /** Is this device keeping up, and how large a picture does it bear? Pictures are counted against the clock, so a device that hangs is noticed
@@ -41,16 +61,17 @@ export const fits = {
  * if the card does not notice. Many phones are slow for other reasons than the number of dots, and a coarse picture would be given for nothing.
  * What did not help is left alone for a while, longer each time. */
 export function createPace({scale = 1, least = .3, soft = .5, settle = 3000, window = 2500, smooth = 15, slow = 70, hopeless = 160, rest = 8000} = {}) {
-  let wait = settle, time = 0, drawing = 0, count = 0, mean = 0, bad = 0, idle = 0, pause = rest, way = -1, from = null, last = 0
+  let wait = settle, time = 0, drawing = 0, count = 0, samples = 0, mean = 0, bad = 0, idle = 0, pause = rest, way = -1, from = null, last = 0
   const size = x => Math.min(1, Math.max(least, x)), go = (to, card) => { if (to === scale) return ""; from = {scale, card}; scale = to; wait = 500; return "size" }
   return {
-    /** @param {number} ms since the picture before @param {number} cardMs how long the card took for it @returns {"" | "size" | "hopeless"} size: draw at `scale` from now on */
+    /** @param {number} ms since the picture before @param {number|null} cardMs a new card measurement, if any @returns {"" | "size" | "hopeless"} size: draw at `scale` from now on */
     picture(ms, cardMs) {
       if (wait > 0) { wait -= Math.max(ms, 1); return "" }
-      time += ms; drawing += cardMs; count++
+      time += ms; count++; if (cardMs !== null && Number.isFinite(cardMs) && cardMs > 0) { drawing += cardMs; samples++ }
       if (time < window) return ""
-      const card = last = drawing / count, passed = time; mean = time / count; bad = mean > hopeless ? bad + 1 : 0; time = drawing = count = 0
+      const measured = samples > 0, card = measured ? last = drawing / samples : last, passed = time; mean = time / count; bad = mean > hopeless ? bad + 1 : 0; time = drawing = count = samples = 0
       if (bad > (card > slow ? 5 : 2)) return "hopeless"
+      if (!measured) return ""
       if (from) { // the size on trial
         const was = from, kept = scale < was.scale ? card < was.card * .92 : card <= Math.max(smooth, was.card * 1.03); from = null
         if (!kept) { way = scale < was.scale ? 1 : -1; scale = was.scale; idle = pause; pause = Math.min(pause * 2, 12e4); wait = 500; return "size" }
@@ -64,24 +85,25 @@ export function createPace({scale = 1, least = .3, soft = .5, settle = 3000, win
       return way < 0 ? go(size(Math.max(soft, scale * .72)), card) : go(size(scale * 1.25), card)
     },
     get scale() { return scale }, get trying() { return !!from }, get mean() { return mean }, get card() { return last },
-    rest() { time = drawing = count = 0; wait = settle; if (from) { scale = from.scale; from = null; return true } return false }, // the page was hidden: what was measured says nothing
+    rest() { time = drawing = count = samples = 0; wait = settle; if (from) { scale = from.scale; from = null; return true } return false }, // the page was hidden: what was measured says nothing
   }
 }
 
 /** How the device kept up, so a phone that struggles can be understood without asking its owner. Only numbers about pictures: a new random
  * number for every visit, no name, no song, no words. Kept beside the visits to the phone games (play-records.js). One tap stops it for good. */
 export function createReport({store, post, stoppable = () => true, clock = () => performance.now(), about = {}, hex = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("")}) {
-  const key = "jj-sea-quiet", visit = hex(), sums = {}; let quiet = false, n = 0, events = [], count = 0, worst = 0, since = clock(), size = 0, told = false
+  const key = "jj-sea-quiet", visit = hex(), sums = {}, samples = {}, intervals = [0, 0, 0, 0], steps = [0, 0, 0, 0, 0]; let quiet = false, n = 0, events = [], count = 0, worst = 0, since = clock(), size = 0, told = false, sawCanvas = false
   try { quiet = store?.getItem(key) === "1" } catch { /* private window */ }
   const say = (what, more) => { if (!quiet && events.length < 200) events.push([Math.max(0, Math.round(clock())), what, ...(more ? [more] : [])]) }
-  const cut = () => { if (count > 4) say("pace", {pictures: count, worst: Math.round(worst), pixels: size, ...Object.fromEntries(Object.entries(sums).map(([k, x]) => [k, Math.round(x / count * 10) / 10]))}); for (const k in sums) sums[k] = 0; count = worst = 0; since = clock() }
+  const cut = () => { if (count > 4) say("pace", {pictures: count, worst: Math.round(worst), pixels: size, ...Object.fromEntries(Object.entries(sums).filter(([k]) => samples[k]).map(([k, x]) => [k, Math.round(x / samples[k] * 10) / 10])), intervals: intervals.slice(), stepCounts: steps.slice()}); for (const k in sums) sums[k] = samples[k] = 0; intervals.fill(0); steps.fill(0); count = worst = 0; since = clock() }
   say("visit", {where: "sea", ...about})
   return {
     say, get quiet() { return quiet },
     /** The page has said that it does this. Before that nothing leaves, nor while the way to stop it is out of reach. */
     open() { told = true },
-    /** @param {{every: number, steps: number, moving: number, drawing: number, card: number}} ms how long the parts of one picture took */
-    picture(ms, pixels) { if (quiet) return; count++; worst = Math.max(worst, ms.every); size = pixels; for (const k in ms) sums[k] = (sums[k] ?? 0) + ms[k]; if (clock() - since > 15000) { cut(); this.send() } },
+    canvas(preserved) { if (!sawCanvas && typeof preserved === "boolean") { sawCanvas = true; say("canvas", {preserved: Number(preserved)}) } },
+    /** @param {{every: number, steps: number, moving: number, drawing: number, card: number|null}} ms how long the parts took */
+    picture(ms, pixels, ticks = 0) { if (quiet) return; count++; worst = Math.max(worst, ms.every); size = pixels; for (const k in ms) if (Number.isFinite(ms[k])) { sums[k] = (sums[k] ?? 0) + ms[k]; samples[k] = (samples[k] ?? 0) + 1 } if (ticks > 0) intervals[Math.min(3, ticks - 1)]++; steps[Math.min(4, Math.max(0, Math.round(ms.steps)))]++; if (clock() - since > 15000) { cut(); this.send() } },
     send() { if (!told || quiet || !stoppable()) return; cut(); if (!events.length) return; const text = JSON.stringify({v: 1, visit, phone: visit, n: n++, events}); events = []; try { post(text) } catch { /* the picture matters more */ } },
     stop() { quiet = true; events = []; try { store?.setItem(key, "1") } catch { /* for this visit then */ } },
   }
@@ -186,9 +208,9 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
   await Promise.race([follow() ?? 0, new Promise(done => setTimeout(done, 4000))])
   const heard = Math.round(performance.now())
   const old = $("abyss"), place = () => audio.currentTime || 0, since = n => rows ? rows.slice(Math.max(0, Math.round(n * HZ))) : []
-  let world = null, canvas = null, offset = 0, frameId = 0, pace = createPace(), building = false, arriving = false, opened = () => {}, fence = null, since0 = 0, weak = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700, scale = 1, cut = false, lost = false
+  let world = null, canvas = null, offset = 0, frameId = 0, pace = createPace(), building = false, arriving = false, opened = () => {}, since0 = 0, weak = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700, scale = 1, cut = false, lost = false
   const store = (() => { try { return localStorage } catch { return null } })()
-  scale = fits.read(store, Date.now()); let fit = scale, plain = fits.plain(store, Date.now()); weak ||= plain
+  scale = fits.read(store, Date.now()); let fit = scale, plain = fits.plain(store, Date.now()); weak ||= plain > 0
   const report = createReport({store, about: {wide: innerWidth, high: innerHeight, density: devicePixelRatio || 1, cores: navigator.hardwareConcurrency ?? 0, memory: navigator.deviceMemory ?? 0, weak},
     stoppable: () => $("tune")?.style.display === "none", // the welcome covers the settings until somebody listens
     post: text => fetch("/play/api/trace", {method: "POST", headers: {"content-type": "application/json"}, body: text, keepalive: true}).catch(() => {})})
@@ -210,7 +232,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     return [Math.round(w * k / 2) * 2, Math.round(h * k / 2) * 2]
   }
   async function build() {
-    building = true; fence = null
+    building = true; clearPictures()
     const [width, height] = measure(), next = document.createElement("canvas")
     next.setAttribute("aria-hidden", "true")
     world?.dispose(); world = null // its last picture stays on the page meanwhile, and its memory is free for the next
@@ -225,7 +247,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
       next.id = "abyss"; (last ?? old).replaceWith(next); last?.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext()
       made.draw() // a canvas that joins the page starts empty
       next.addEventListener("webglcontextlost", event => { if (next !== canvas) return; event.preventDefault(); stop() })
-      world = made; kept = true; canvas = next; doors?.built(made, next); offset = at - made.frame.t; changed = !!rows && (key !== id || !planned); building = false; clock.reset(); remember(); opened(); wake()
+      world = made; kept = true; canvas = next; report.canvas(made.renderer.getContext().getContextAttributes()?.preserveDrawingBuffer); doors?.built(made, next); offset = at - made.frame.t; changed = !!rows && (key !== id || !planned); building = false; clock.reset(); remember(); opened(); wake()
       report.say("lead", {chip: String(chipOf(made.renderer.getContext())).slice(0, 120)})
     }
     // The first time, the lead swims as soon as it can, and the world grows round it. Later there is a whole picture to keep until the next.
@@ -236,7 +258,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
   }
   function stop() { // the usual world takes over
     if (lost) return
-    lost = true; arriving = false; building = false; hint?.remove(); ring?.remove(); back.remove(); ways.innerHTML = oldWays; delete window.__sea; doors?.dispose(); doors = null; cancelAnimationFrame(frameId); canvas?.replaceWith(old); world?.dispose(); world = null; fallback()
+    lost = true; arriving = false; building = false; clearPictures(); hint?.remove(); ring?.remove(); back.remove(); ways.innerHTML = oldWays; delete window.__sea; doors?.dispose(); doors = null; cancelAnimationFrame(frameId); canvas?.replaceWith(old); world?.dispose(); world = null; fallback()
   }
 
   const clock = createWorldClock()
@@ -293,16 +315,18 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
   let shapeTimer = 0, fresh = false
   addEventListener("resize", () => { clearTimeout(shapeTimer); shapeTimer = setTimeout(() => { cut = true; wake() }, 250) }) // the page fits the picture at once; its true size follows
 
-  let drawn = 0, card = 0, took = 20, moving = 0, walked = 0, owed = false // when the last picture went to the card, how long it took there, the time since, and whether the sea has moved
-  const settled = gl => { if (fence && (gl.getSyncParameter(fence, 37140) === 37145 || performance.now() - drawn > 2000)) { gl.deleteSync(fence); fence = null; card = performance.now() - drawn } }
-  // Asked between the pictures too. A card that is done in 17 ms would otherwise look as slow as one that needs 33, and no size could be told from another.
-  const ask = (gl, mine) => setTimeout(() => { if (fence !== mine || building || lost || world?.renderer.getContext() !== gl) return; settled(gl); if (fence) ask(gl, mine) }, 3)
+  const pictures = createPictureQueue(); let poll = 0, card = 0, sample = null, took = 20, moving = 0, walked = 0, owed = false, ticks = 0, pictured = false
+  const clearPictures = () => { clearTimeout(poll); poll = 0; const gl = world?.renderer.getContext(); pictures.clear(mark => gl?.deleteSync(mark)); card = 0; sample = null; ticks = 0; pictured = false }
+  const settled = gl => { const observation = pictures.settle(performance.now(), mark => gl.getSyncParameter(mark, 37140) === 37145, mark => gl.deleteSync(mark)); if (observation !== null) card = sample = observation }
+  // Poll between display ticks too; never count two coalesced signals as a zero-time picture.
+  const ask = gl => { if (poll || !pictures.size) return; poll = setTimeout(() => { poll = 0; if (building || lost || world?.renderer.getContext() !== gl) return; settled(gl); if (!lost) ask(gl) }, 3) }
   function frame(now) {
     frameId = 0
     if (document.hidden || lost || building) return
-    if (host.playing?.() || doors?.inside) { clock.reset(); wake(); return }
+    if (host.playing?.() || doors?.inside) { clock.reset(); ticks = 0; pictured = false; wake(); return }
     const gl = world.renderer.getContext()
-    settled(gl)
+    settled(gl); if (lost) return
+    if (pictured) ticks++
     const {steps, elapsed} = clock.advance(now)
     follow(); controls(now)
     since0 += elapsed; owed ||= steps > 0
@@ -318,20 +342,21 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
       moving += performance.now() - began; walked += steps
       if (fresh) { fresh = false; remember() }
     }
-    if (owed && !fence) { // the sea moves on while the card works, but no second picture ever waits behind an unfinished one: that is what freezes a phone
-      const began = performance.now(); if (cut && !arriving) { cut = false; const [w, h] = measure(); if (w !== canvas.width || h !== canvas.height) world.resize(w, h) } world.draw(); doors?.picture(world, canvas); fence = gl.fenceSync(37143, 0); gl.flush(); drawn = performance.now(); ask(gl, fence)
-      if (!arriving) report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card}, canvas.width * canvas.height)
-      moving = walked = 0
-      took += (card - took) * .1; world.spare(took); const word = arriving ? "" : pace.picture(since0, card); since0 = 0; owed = false
+    if (owed && pictures.size < 2 && (!cut || arriving || !pictures.size)) { // two pictures may wait on the card, never three
+      const began = performance.now(); if (cut && !arriving) { cut = false; const [w, h] = measure(); if (w !== canvas.width || h !== canvas.height) world.resize(w, h) } world.draw(); doors?.picture(world, canvas); const mark = gl.fenceSync(37143, 0); gl.flush(); const drawn = performance.now()
+      settled(gl); if (lost) { if (mark) gl.deleteSync(mark); return } if (!pictures.add(mark, drawn)) { if (mark) gl.deleteSync(mark); stop(); return } ask(gl)
+      if (!arriving) report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card: sample}, canvas.width * canvas.height, ticks)
+      moving = walked = 0; ticks = 0; pictured = true
+      if (card > 0) took += (card - took) * .1; world.spare(took); const word = arriving ? "" : pace.picture(since0, sample); sample = null; since0 = 0; owed = false
       if (word === "hopeless") { stop(); return } // it may be slow, but not a slide show
-      if (word && !weak && pace.card > 70) { weak = plain = true; scale = 1; fits.keep(store, fit = 1, Date.now(), plain); again(); return } // simpler water, once. That does take a new world
+      if (word && !weak && pace.card > 70) { weak = true; plain = Date.now(); scale = 1; fits.keep(store, fit = 1, Date.now(), plain); again(); return } // simpler water, once. That does take a new world
       if (word) { scale = pace.scale; cut = true; report.say("size", {scale: Math.round(scale * 100) / 100}) }
       if (!pace.trying && scale !== fit) fits.keep(store, fit = scale, Date.now(), plain)
     }
     wake()
   }
   function wake() { if (!frameId && !lost && !building && !document.hidden) frameId = requestAnimationFrame(frame) }
-  document.addEventListener("visibilitychange", () => { if (document.hidden) report.send(); clock.reset(); if (pace.rest()) { scale = pace.scale; cut = true } since0 = 0; wake() })
+  document.addEventListener("visibilitychange", () => { if (document.hidden) report.send(); clock.reset(); if (pace.rest()) { scale = pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
   addEventListener("jam:world-wake", wake)
   await new Promise(done => setTimeout(done, 60)) // let the notice show
   try { await new Promise((ok, no) => { opened = ok; build().catch(error => world ? stop() : no(error)) }) }
