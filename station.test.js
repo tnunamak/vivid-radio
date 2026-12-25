@@ -329,7 +329,6 @@ const idOf = (n) => String(n).repeat(16);
 // songs: [{id, durationSec?, mtime?}]; stateJson: written as state.json
 async function boot(t, { songs, stateJson, env = {}, respond }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "radio-test-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const song of songs) {
     const dir = path.join(root, "tracks", song.id);
     fs.mkdirSync(dir, { recursive: true });
@@ -367,6 +366,8 @@ async function boot(t, { songs, stateJson, env = {}, respond }) {
   });
   t.after(async () => {
     if (child.exitCode === null) { child.kill(); await once(child, "exit"); }
+    // Only now: a station that still writes would make this fail and leave the gateway open.
+    fs.rmSync(root, { recursive: true, force: true });
   });
   child.stderr.on("data", () => {});
   const [line] = await once(child.stdout, "data");

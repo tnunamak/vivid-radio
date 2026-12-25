@@ -21,7 +21,7 @@ const functions = ["writeSong","privateTake","finishTrack","renderSong"].map(nam
   return source.slice(start,end+2);
 });
 const serverCode = [
-  ...functions, ...["usesFlash","recordingDuration"].map(name =>
+  ...functions, ...["usesFlash","recordingDuration","asked","wanted"].map(name =>
     source.match(new RegExp("^const "+name+" = .*;$","m"))[0]),
   "({writeSong, privateTake, finishTrack})",
 ].join("\n");
@@ -40,7 +40,7 @@ async function capture({note, initial, refined, rows=[], write=draft, verdict, p
   const signal = new AbortController().signal;
   const server = vm.runInNewContext(serverCode, {
     CONFIG:{musicModel:"fixture",gatewayBase:"offline:",songLenMin:155,songLenMax:155,endingHeadroom:25},
-    state:{directive:tuning,queue:[],history:previous,likes:{}}, trackInfo:id => previous.find(t => t.id === id),
+    state:{directive:tuning,owed:[],queue:[],history:previous,likes:{}}, trackInfo:id => previous.find(t => t.id === id),
     styleIndex:{songs:[{artist:"Unrelated",title:"Drills",tags:["arena rock"]}]},
     Math:Object.assign(Object.create(Math),{random:() => 0}), performance,
     findListener:noop, journal:{append:noop,premiseFor:noop}, setStage:noop, saveState:noop,
@@ -78,7 +78,9 @@ async function capture({note, initial, refined, rows=[], write=draft, verdict, p
       trace.writer = body;
       return write;
     },
-    fetch:async (url,init) => {
+    line:{wants:() => true},
+    maintenance:{away:() => null,part:(_,action) => action()},
+    gateway:async (url,init) => {
       trace.post = {url, method:init.method, body:JSON.parse(init.body)};
       throw stop;
     },
@@ -86,7 +88,7 @@ async function capture({note, initial, refined, rows=[], write=draft, verdict, p
   await assert.rejects(async () => {
     if (privateRoom)
       return server.privateTake({station:tuning,recent:previous,signal,stage:noop,stillWanted:() => true,acceptSound:noop,ready:() => 0,shedArtwork:() => false});
-    const song = await server.writeSong({local:true},note,155,signal);
+    const song = await server.writeSong({local:true},tuning,155,signal);
     return server.finishTrack(tuning,song,"attempt",signal);
   }, err => err === stop);
   assert.equal(trace.post.url,"offline:/v1/audio/generate");

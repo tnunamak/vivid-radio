@@ -30,6 +30,7 @@ test("the public player keeps one shared request and exposes listening independe
   assert.match(html, /window\.jamLibrary\?\.render\(state\)/);
 });
 
+const jamStations = require("./public/stations");
 function draft() {
   const controls = new Map(), posts = [];
   const $ = id => {
@@ -41,10 +42,10 @@ function draft() {
     return controls.get(id);
   };
   const context = {
-    $, LS:{set() {}}, fetchState() {},
+    $, LS:{get:(_, other) => other, set() {}}, fetchState() {}, state:{}, window:{jamStations}, listener:"listener-draft-browser",
     fetch:async (url, init) => {
       posts.push({url, body:JSON.parse(init.body)});
-      return {ok:true, json:async () => ({ok:true, songs:3, count:3})};
+      return {ok:true, json:async () => ({ok:true, songs:3, count:3, at:1, directive:{at:1}})};
     },
   };
   vm.runInNewContext(
@@ -271,7 +272,7 @@ test("live studio progress belongs to its own request and cannot overwrite the e
   const poll = between("const rs = state.retuneStatus;", "// Shared references stay stable");
   const d = {at:370};
   const state = {queue:[], retuneStatus:{at:370, shaping:true}};
-  const refresh = () => vm.runInNewContext(poll, {state, d, $});
+  const refresh = () => vm.runInNewContext(poll, {state, d, $, window:{jamStations}});
   refresh();
   assert.match($("activeRequest").textContent, /writing/);
   assert.equal($("retuneStatus").textContent, "");

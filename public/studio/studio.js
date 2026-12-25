@@ -143,7 +143,7 @@ function render() {
   $('sync').textContent='Connected';
   $('sync').title='Last update '+new Date(data.serverNow).toLocaleTimeString();
   $('headline').textContent = states[s.stage] || (s.detail || s.stage).replace(/^./,c=>c.toUpperCase());
-  $('detail').textContent = s.stage==='retrying'?s.detail:p.writingAhead?(s.stage==='idle'?'Finishing one draft for the next open slot.':s.stage==='writing'?'Finishing the draft for this recording.':'Writing the next song in parallel.'):p.draftReady?'The next draft is ready.':s.stage==='paused'?'Production is paused.':s.stage==='idle'?'Recording resumes when a space opens.':'';
+  $('detail').textContent = s.stage==='retrying'||s.stage==='resting'?s.detail:p.writingAhead?(s.stage==='idle'?'Finishing one draft for the next open slot.':s.stage==='writing'?'Finishing the draft for this recording.':'Writing the next song in parallel.'):p.draftReady?'The next draft is ready.':s.stage==='paused'?'Production is paused.':s.stage==='idle'?'Recording resumes when a space opens.':'';
   tick();
   for (const stage of stages) {
     const el = $('node-'+stage.id);

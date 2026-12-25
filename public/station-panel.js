@@ -79,7 +79,7 @@
   function stationRow(s) {
     const playing = stations.station?.id === s.id, newest = [...(s.tracks || []), ...(s.upNext || [])].find(t => t.cover);
     const view = row({ id: s.id, name: s.name, playing, cover: S.coverUrl(newest), mark: s.kind === "song" ? NOTE : WAVES,
-      status: stations.waiting?.id === s.id ? "Making your first song" : S.statusLine(s, playing),
+      status: stations.waiting?.id === s.id ? (stations.studio?.away ? "Saved until the studio is back" : "Making your first song") : S.statusLine(s, playing, stations.studio?.away),
       onplay: () => { if (s.kind === "song" && !s.tracks.length) return jamToast("This song is still being made."); if (!playing) stations.play(s.id); else if ($("playBtn").getAttribute("aria-label") === "Play") resumePlayback(); } });
     const more = el("button", "station-more"); more.type = "button"; more.innerHTML = icon('<g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.900"/><circle cx="12" cy="12" r="1.900"/><circle cx="19" cy="12" r="1.900"/></g>');
     more.setAttribute("aria-label", "Change or delete " + s.name); more.setAttribute("aria-expanded", String(editing === s.id));
@@ -118,7 +118,7 @@
     if ($("console").hidden || $("console").dataset.view !== "live") { drawn = ""; return; }
     const own = stations.active, here = state?.room?.listeners || 0, live = state?.current;
     const sign = JSON.stringify([editing, own && stations.station.id, stations.waiting?.id, mode, live?.id, here,
-      stations.stations.map(s => [s.id, s.name, S.statusLine(s, false), s.tracks?.[0]?.id, s.tracks?.[0]?.cover, s.upNext?.[0]?.id, s.upNext?.length]), stations.kept.map(t => t.id), stations.studio]);
+      stations.stations.map(s => [s.id, s.name, S.statusLine(s, false, stations.studio?.away), s.tracks?.[0]?.id, s.tracks?.[0]?.cover, s.upNext?.[0]?.id, s.upNext?.length]), stations.kept.map(t => t.id), stations.studio]);
     // Never pull an open form out from under the listener.
     if (sign === drawn || list.contains(document.activeElement) && list.querySelector(".station-edit") && editing) return;
     drawn = sign;

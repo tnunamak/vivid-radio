@@ -6,7 +6,7 @@ const WORKFLOW = "music.analyze.beats";
 const ROOT = "/gateway/v1/";
 const MAX_BYTES = 32 * 1024 * 1024;
 const MAX_SECONDS = 360;
-const GAP = 3000, RECHECK = 600000, INITIAL_BACKOFF = 30000, MAX_BACKOFF = 900000;
+const GAP = 3000, RECHECK = 600000, RESTING = 30000, INITIAL_BACKOFF = 30000, MAX_BACKOFF = 900000;
 const MIME = {".wav":"audio/wav", ".flac":"audio/flac", ".mp3":"audio/mpeg", ".ogg":"audio/ogg"};
 const unref = timer => { timer?.unref?.(); return timer; };
 const digestOf = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -135,7 +135,7 @@ let core;
 const loadCore = () => core ??= Promise.all([import("./runtime/world/core/pulse.mjs"),import("./runtime/world/core/score.mjs")])
   .then(([pulse,score])=>({...pulse,attachPulse:score.attachPulse})).catch(error=>{core=undefined;throw error;});
 
-function createRecordingPulse({fetch=globalThis.fetch,gatewayBase,apiKey,enabled=true,locate,list,durationMs,
+function createRecordingPulse({fetch=globalThis.fetch,gatewayBase,apiKey,enabled=true,locate,list,durationMs,start:begin=action=>action(),
     clock={now:Date.now,set:setTimeout,clear:clearTimeout},logger=console.warn, files={},
   } = {}) {
   const on=Boolean(enabled&&apiKey);
@@ -215,7 +215,9 @@ function createRecordingPulse({fetch=globalThis.fetch,gatewayBase,apiKey,enabled
     nextAttempt=clock.now()+delay;
     timer=unref(clock.set(()=>{
       timer=null;nextAttempt=null;
-      void tick().catch(()=>{}); // Never let an optional background job reject into the station.
+      const turn=begin(tick);
+      if(!turn) return schedule(RESTING,"resting");
+      void turn.catch(()=>{}); // Never let an optional background job reject into the station.
     },delay));
   }
   function retry(outcome) {

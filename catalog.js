@@ -60,19 +60,20 @@ function installCatalog(app,dir,getState,trackInfo,recordDirectory,save) {
         const created = Date.parse(t.createdAt);
         const sortFallback = Number.isFinite(created) ? created
           : fs.statSync(path.join(recordDirectory(id), "meta.json")).mtimeMs;
-        const {title,durationSec,cover,tags,caption,reading,family,referenceFamily,directive,templates,references,file}=t;
-        const song={id,title,durationSec,cover,tags,caption,reading,family,referenceFamily,directive,templates,references,file};
+        const {title,durationSec,cover,tags,caption,reading,family,referenceFamily,directive,tuningAt,templates,references,file}=t;
+        const song={id,title,durationSec,cover,tags,caption,reading,family,referenceFamily,directive,tuningAt,templates,references,file};
         index.set(id, { id, text, studioVersion: t.studioVersion || "legacy", sortFallback, song });
         privateMatch=null;
       }
     }
     for(const id of index.keys()) if(!present.has(id)) {index.delete(id);privateMatch=null;}
   }
-  function match(profile) {
+  const songs = () => { refresh(); return [...index.values()].map(row => row.song); };
+  function match(profile, wide) {
     refresh();
     privateMatch ||= indexLibrary([...index.values()].map(row=>row.song).filter(song=>
       typeof song.title==="string" && Number.isFinite(song.durationSec) && song.durationSec>0));
-    return privateMatch(profile);
+    return privateMatch(profile, wide);
   }
   const playable = track => fs.existsSync(path.join(recordDirectory(track.id),track.file));
   // The public file's size lets the Library estimate a download honestly.
@@ -153,6 +154,6 @@ function installCatalog(app,dir,getState,trackInfo,recordDirectory,save) {
     }
     res.json({likes:s.likes[id]||0,liked});
   });
-  return {mine,recording,match,playable};
+  return {mine,recording,songs,match,playable};
 }
 module.exports={installCatalog};

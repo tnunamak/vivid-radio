@@ -3,25 +3,19 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { soundSeed } = require("./sound-seed");
-const { metaWords, metaSignature } = require("./library-match");
+const { metaSignature, alike } = require("./library-match");
 const { createRenderLane } = require("./render-lane");
 
 const ID = /^[a-f0-9]{16}$/;
 const MAX_NAME = 80, MAX_TEXT = 1000, MAX_TRACKS = 24, MAX_SAVED = 200;
+const REPEAT_MS = 3*3600_000;
 const ACTIVE_MS = 45_000, MAX_HEARD = 3000, MAX_ATTEMPTS = 3;
 const RECENT_FIELDS = ["route","tuningAt","sound","family","caption","intent","studioVersion","writerModel","tags"];
+const FRESH = {attempts:0,nextDue:0,jobStage:"",fails:0,failedAt:undefined};
 const heardKey = (id,station) => (station || "") + "/" + id;
 const problem = (status,message) => Object.assign(new Error(message),{status});
 
-function near(a,b) {
-  if(!a || !b) return false;
-  if(a.signature && a.signature===b.signature) return true;
-  const x=metaWords(a.track.caption), y=metaWords(b.track.caption);
-  if(x.size<6 || y.size<6) return false;
-  let common=0;
-  for(const w of x) if(y.has(w)) common++;
-  return common/(x.size+y.size-common)>=.82;
-}
+const near=(a,b)=>Boolean(a && b && ((a.signature && a.signature===b.signature) || alike(a.track,b.track)));
 
 function programme(privateRows, libraryRows, heard, playing, limit=3, playable=()=>true) {
   const privateNow=privateRows.filter(row=>row.current);
@@ -66,7 +60,10 @@ function freeOn(folder) {
 
 function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playable=()=>true,
   live=()=>false,lane=createRenderLane(),maxBytes=10*1024**3,maxStations=2000,now=Date.now,timers=true,
-  spareBytes=5*1024**3,freeBytes=freeOn}) {
+  spareBytes=5*1024**3,freeBytes=freeOn,
+  // A break of the studio: whether a song may start and what listeners are told. And
+  // whether a failure may have been the studio's and not this request's.
+  mayStart=()=>true,away=()=>null,outage=()=>false}) {
   if(!dir || typeof produce!=="function") throw new TypeError("dir and produce are required");
   const root=path.resolve(dir), mediaRoot=path.join(root,"private-stations");
   const stateFile=path.join(root,"private-stations.json");
@@ -137,6 +134,7 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
   const stationDir=id=>path.join(mediaRoot,id);
   const trackDir=(id,track)=>path.join(stationDir(id),track);
   const active=(r,t=now())=>r?.presence!=null && t-r.presence<=ACTIVE_MS;
+  let finished=0; // personal songs since the start, the proof that the studio works for them
   const programmeId=room=>"private:"+room;
   const owned=(id,room)=>stations.get(id)?.room===room ? stations.get(id) : undefined;
   // A deleted station stays only as the shelf for songs its listener liked.
@@ -180,7 +178,8 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
   function studioView(room,id,t=now()) {
     const {served,candidates,streams,freshEvery}=studio(t);
     const request=candidates.get(room);
-    return {streams,freshEvery,full:Boolean(request && (crowded(t) ||
+    const rest=away();
+    return {streams,freshEvery,...(rest?{away:rest}:{}),full:Boolean(request && (crowded(t) ||
       (id==null || id===request.id || rooms.get(room)?.station===id) && !served.includes(request)))};
   }
 
@@ -196,6 +195,19 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
       ...(row.station?{station:row.station,kept:Boolean(t.kept)}:{}),
       fresh:Boolean(row.station && !t.heardAt && !heard.has(row.key))};
   }
+  // During a break no new song comes to separate the few that suit a station. Songs
+  // heard a while ago count as unheard again, and after those come the nearest others.
+  function longRun(s,privateRows,suited,heard,t) {
+    const lately=new Map([...heard].filter(([,at])=>at>t-REPEAT_MS));
+    const mine=privateRows.map(row=>({...row,track:{...row.track,heardAt:row.track.heardAt>t-REPEAT_MS?row.track.heardAt:undefined}}));
+    // A station with nothing of its own yet waits, and the current music goes on.
+    if(!mine.length && !suited.length) return [mine,suited,lately];
+    const fits=new Set(suited.map(row=>row.key));
+    const others=library({text:s.text,seed:s.seed,sound:s.sound},true)
+      .map(row=>({...row,key:heardKey(row.track.id),library:true})).filter(row=>!fits.has(row.key));
+    const shared=[...suited.filter(row=>!heard.has(row.key)),...suited.filter(row=>heard.has(row.key)),...others];
+    return [mine,shared,lately];
+  }
   function view(s,t=now()) {
     const r=browser(s.room);
     const privateRows=s.tracks.slice().reverse().map(track=>entry(track,s));
@@ -205,7 +217,8 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
     // Check files only as a track becomes a real candidate, not every metadata
     // file in the catalog. The cached ranking itself contains public data only.
     const played=r.playing;
-    const upNext=programme(privateRows,publicRows,r.heard,active(r,t)?played:null,3,playable).map(row=>item(row,r.heard));
+    const [mine,shared,heard]=away() ? longRun(s,privateRows,publicRows,r.heard,t) : [privateRows,publicRows,r.heard];
+    const upNext=programme(mine,shared,heard,active(r,t)?played:null,3,playable).map(row=>item(row,r.heard));
     const stage=s.job?.stage || (s.jobStage==="retrying" && t<s.nextDue ? "retrying" :
       s.attempts>=MAX_ATTEMPTS ? "failed" : s.kind==="song" && s.tracks.length ? "ready" :
         liveFor(s,t) ? (upNext.length?"playing":"waiting") : "resting");
@@ -284,6 +297,7 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
       // A quota change is checked before recording; don't interrupt a take for it.
       if(job.s.kind==="station" && !liveFor(job.s,t)) job.controller.abort();
     }
+    if(!mayStart()) return;
     // A full disk makes nothing new. Stations go on with songs from the library.
     if(crowded(t)) {
       if(t<nextTrim) return;
@@ -342,15 +356,19 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
         revision,createdAt:completedAt,scheduledStart:completedAt};
       for(const key of RECENT_FIELDS) if(result[key]!==undefined) track[key]=result[key];
       track.tuningAt??=s.at;
-      s.tracks.push(track);s.attempts=0;s.nextDue=0;s.jobStage="";
+      s.tracks.push(track);finished++;Object.assign(s,FRESH);
       saveTrimmed();
-    }).catch(()=>{
+    }).catch(error=>{
       const wanted=current();
       controller.abort();removeTrackFiles(s,id);
       if(!wanted) return;
       s.tracks=s.tracks.filter(track=>track.id!==id);
-      s.attempts++;
-      s.nextDue=now()+Math.min(30_000,1000*2**s.attempts);
+      // Only a finished song proves that the studio works. So a failure that may be the
+      // studio's counts when another personal song was finished since the last one.
+      const maybe=outage(error);
+      if(!maybe || (s.failedAt!=null && s.failedAt!==finished)) s.attempts++;
+      s.failedAt=finished;s.fails=(s.fails||0)+1;
+      s.nextDue=now()+Math.min(maybe?300_000:30_000,1000*2**s.fails);
       s.jobStage=s.attempts>=MAX_ATTEMPTS?"failed":"retrying";
       try{save();}catch{}
     }).finally(()=>{
@@ -468,7 +486,7 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
     if(changing) {
       if(s.kind==="song" && s.tracks.length) throw problem(409,"This song is already finished.");
       const {text,seed}=tuning(input,s.kind,room);
-      Object.assign(s,{text,seed,sound:undefined,at:now(),revision:s.revision+1,attempts:0,nextDue:0,jobStage:""});
+      Object.assign(s,{text,seed,sound:undefined,at:now(),revision:s.revision+1,...FRESH});
     }
     if(name) s.name=name;
     s.touched=now();
@@ -515,7 +533,7 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
     const rows=heard.map(ref=>selected(ref,room));
     const resumed=!liveFor(s,t), joined=!active(r,t);
     if(joined) {r.joined=t;r.playing=null;}
-    if(resumed && s.kind==="station") {s.attempts=0;s.nextDue=0;s.jobStage="";}
+    if(resumed && s.kind==="station") Object.assign(s,FRESH);
     let changed=false;
     const remember=(row,again=false)=>{
       if(!row || (!again && r.heard.has(row.key))) return;

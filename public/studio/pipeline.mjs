@@ -42,7 +42,7 @@ export const stages = [
     trace:(t,p)=>[['Airplay',p.index===0?(t.firstAir===true?'On air · first play':t.firstAir===false?'On air · repeat':'On air'):p.index>0?'Up in '+p.index:p.recent?'Recently played':null]]}
 ];
 
-export const states = {idle:'The queue is full.',paused:'Waiting for listeners.',starting:'Choosing the next song.',retrying:'Trying again.'};
+export const states = {idle:'The queue is full.',paused:'Waiting for listeners.',starting:'Choosing the next song.',retrying:'Trying again.',resting:'The studio is taking a break.'};
 
 // Commit IDs identify changes. Studio fingerprints identify audio producers and cannot be sorted.
 function timingReport(stats) {
@@ -52,6 +52,7 @@ function timingReport(stats) {
 }
 
 export const notes = [
+  ['Air','A break for the studio','When the studio rests, the station plays on from every public recording, and a song that aired lately waits its turn. Requests are kept and made afterwards, in order.'],
   ['Writing','The regular writer','The station now starts with the optional lyric sketch off. Older recordings keep their original writing credits.'],
   ['The sea','Swimming with the beat','The station saves a beat map against the finished master when it can find one. Nothing changes in the recording itself.'],
   ['Writing','Hosted shifts','During a hosted shift, the public writer uses OpenRouter with zero data retention required. Private stations keep using the local gateway.'],

@@ -23,18 +23,38 @@
     const name = words.length <= max ? words : words.slice(0, max + 1).replace(/\s+\S*$/, "").slice(0, max);
     return name.charAt(0).toUpperCase() + name.slice(1);
   }
+  // One plain line for a request the studio cannot start on yet.
+  function saved(what, away, verb = "make it") {
+    const at = away.planned && new Date(away.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return what + " is saved. " + (at ? "The studio is taking a break and will " + verb + " after about " + at + "."
+      : "The studio can’t make new songs right now and will " + verb + " as soon as it can.");
+  }
+  // One line for a request that is not being made yet: a break, or others who asked before.
+  function waitLine(what, at, state) {
+    const { waiting = [], again = [] } = state?.requests || {}, ahead = waiting.indexOf(at), away = state?.studio?.away;
+    if (ahead < 0) return "";
+    return away ? saved(what, away) : again.includes(at) ? what + " didn’t work yet. The studio will try it again." : ahead ? what + " is saved. " + (ahead === 1 ? "One request comes" : ahead + " requests come") + " first." : "";
+  }
+  // What a listener should know about the requests they sent, given as [{at, text}].
+  function requestLine(sent, state) {
+    const { missed = [] } = state?.requests || {};
+    const lost = sent.filter(r => missed.some(m => m.at === r.at));
+    if (lost.length) return "The studio couldn’t make " + lost.map(r => "“" + r.text + "”").join(" or ") + ". Try other words.";
+    return waitLine("Your request", sent.at(-1)?.at, state);
+  }
   function studioSentence(studio) {
     if (!studio) return "";
+    if (studio.away) return "The studio is taking a break, so this station is playing songs made earlier. New ones start when it’s back.";
     if (studio.full) return "The studio is busy, so this station is playing songs you haven’t heard yet. New ones start as soon as there’s room.";
     const every = Math.round(studio.freshEvery || 1);
     return every <= 1 ? "" : "The studio is making music for " + studio.streams + " stations right now, so about 1 song in " + every +
       " is brand new. The rest are ones you haven’t heard.";
   }
-  function statusLine(s, playing) {
+  function statusLine(s, playing, away) {
     const fresh = (s.upNext || []).filter(t => t.fresh).length;
     if (s.kind === "song") return s.stage === "failed" ? "Couldn’t make this one" : s.tracks?.length ? "Ready to play"
-      : { writing: "Writing your song", recording: "Recording your song", mastering: "Finishing your song" }[s.stage] || "Making your song";
-    if (playing) return s.upNext?.length ? "Playing" : "Making your next song";
+      : { writing: "Writing your song", recording: "Recording your song", mastering: "Finishing your song", retrying: "Trying your song again" }[s.stage] || (away ? "Saved until the studio is back" : "Making your song");
+    if (playing) return s.upNext?.length ? "Playing" : away ? "New songs start when the studio is back" : "Making your next song";
     return fresh ? fresh + (fresh === 1 ? " new song" : " new songs") : s.text === "More like this" ? "" : s.text;
   }
 
@@ -114,7 +134,7 @@
       if (first) begin(s, first, !!seed && same(seed, now?.track));
       // Nothing in the library suits it. Whatever plays keeps playing, and the
       // station takes over at the end of a song.
-      else { next = s; passing = false; if (!now) player.toLive(); over = source(); player.say("Making its first song. This keeps playing until it’s ready."); tick(); }
+      else { next = s; passing = false; if (!now) player.toLive(); over = source(); player.say(studio?.away ? saved("Your station", studio.away, "make its first song") : "Making its first song. This keeps playing until it’s ready."); tick(); }
       changed();
     }
     async function tick() {
@@ -158,7 +178,7 @@
     async function create(body, seed) {
       const asked = request(), sounding = !!seed && same(seed, player.now()?.track), reply = await client.create(body);
       stations = [reply.station, ...stations.filter(s => s.id !== reply.id)];
-      if (body.kind === "song") { studio = reply.studio; changed(); player.say("Making your song. It’ll be in Stations when it’s ready."); return reply; }
+      if (body.kind === "song") { studio = reply.studio; changed(); player.say(studio?.away ? saved("Your song", studio.away) : "Making your song. It’ll be in Stations when it’s ready."); return reply; }
       // The listener chose something else meanwhile, or the song it starts from
       // is over. What plays now stands.
       if (!asked.still() || (sounding && !same(seed, player.now()?.track))) {
@@ -216,7 +236,7 @@
         if (!active()) return false;
         if (next?.upNext?.length) { begin(next, next.upNext[0]); changed(); }
         else if (tracks().length) player.take(queue.advance(), false, 0);
-        else player.say("Your next song is still being made.");
+        else player.say(studio?.away ? "New songs start when the studio is back." : "Your next song is still being made.");
         return true;
       },
       // The page calls this on every change of song, pause or resume.
@@ -273,7 +293,7 @@
     };
     return api;
   }
-  const api = { createClient, createController, nameFromWords, studioSentence, statusLine, audioUrl, coverUrl, same };
+  const api = { createClient, createController, nameFromWords, studioSentence, statusLine, saved, waitLine, requestLine, audioUrl, coverUrl, same };
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.jamStations = api;
 })(typeof window !== "undefined" ? window : null);

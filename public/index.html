@@ -1128,10 +1128,14 @@ function render(state) {
     $("influence").dataset.tuning = String(d.at);
     if (!$("directiveInput").value && setting) influence.value=setting.value;
   }
+  showSent();
   const rs = state.retuneStatus;
   const next = state.queue.find(t => !t.reserve && t.tuningAt === rs?.at);
+  const held = window.jamStations.waitLine("This request", rs?.at, state);
   $("activeRequest").textContent = !rs?.at || rs.at !== d?.at ? ""
     : next ? "Coming up · " + next.title
+    : d.failed ? "The studio couldn’t make this request."
+    : held ? held
     : rs.interpreting ? "Reading the request…"
     : rs.interpretationFailed ? "The studio is using the request as written."
     : rs.shaping ? "The studio is writing a song for this request."
@@ -1467,22 +1471,41 @@ $("references").ontoggle = () => {
   }
 };
 
+// The requests this browser sent, so that whoever asked learns what became of them.
+const savedSent = LS.get("sent", []);
+let sentRequests = Array.isArray(savedSent) ? savedSent : [], sentLine = "";
+function rememberSent(at, text) {
+  const missed = state.requests?.missed || [];
+  sentRequests = [...sentRequests.filter(r => !missed.some(m => m.at === r.at)), { at, text }].slice(-100);
+  LS.set("sent", sentRequests);
+}
+function showSent() {
+  const line = window.jamStations.requestLine(sentRequests, state), el = $("retuneStatus");
+  // Leave the line alone while the listener writes the next request.
+  if (line === sentLine && el.textContent || $("directiveInput").value) return;
+  if (line || el.textContent === sentLine) el.textContent = line;
+  sentLine = line;
+}
+
 async function tuneFromCatalog(q) {
   const msg = $("quickMsg");
   msg.textContent = "Checking Apple’s catalog…";
   try {
     const response = await fetch("/api/taste-quick", {
-      method:"POST", headers:{"Content-Type":"application/json"},
+      method:"POST", headers:{"Content-Type":"application/json", "X-Jam-Listener":listener},
       body:JSON.stringify({ q, influence:Number($("influence").value), by:$("byInput").value.trim() }),
     });
     const result = await response.json();
+    if (result.full) { msg.textContent = result.error; return false; }
     if (!response.ok || !result.ok) throw Error();
+    rememberSent(result.at, q);
     const matches = result.songs + (result.songs === 1 ? " song" : " songs");
     msg.textContent = result.fallback
       ? (result.catalogAnswered ? "No matches." : "The catalog didn’t answer.") + " Your words now guide the live station."
       : "The station is using " + matches + (result.genre ? " (" + result.genre + ")" : "") + " as references." +
         (result.partial ? " No match for " + result.unresolvedTerms.join(", ") + "." : "");
     await fetchState();
+    msg.textContent += " " + window.jamStations.requestLine(sentRequests, state);
     return true;
   } catch {
     msg.textContent = "Couldn’t confirm the request. Check the station sound before trying again.";
@@ -2207,7 +2230,7 @@ function renderPrivateQueue() {
   $("privateHead").textContent = own ? "Up next" : waiting ? "Your queue · " + songs + " waiting"
     : view.context?.title ? "Your queue · " + view.context.title : "Your queue";
   $("queueStart").hidden = !waiting;
-  $("queueNote").textContent = own ? (view.index + 1 < view.items.length ? "" : "Your next song is being made.") : waiting
+  $("queueNote").textContent = own ? (view.index + 1 < view.items.length ? "" : window.jamStation?.studio?.away ? "New songs start when the studio is back." : "Your next song is being made.") : waiting
     ? "Only you will hear these. The live station keeps playing until you start your queue."
     : "Only you hear these songs. The live station keeps playing.";
   const signature = view.revision + "|" + privateKey + "|" + waiting;
@@ -3067,13 +3090,15 @@ async function tuneStation(text) {
   $("retuneStatus").textContent = "Sending your note…";
   try {
     const response = await fetch("/api/retune", {
-      method: "POST", headers: { "Content-Type": "application/json" },
+      method: "POST", headers: { "Content-Type": "application/json", "X-Jam-Listener": listener },
       body: JSON.stringify({ text, reset: !text, influence: Number($("influence").value), by: $("byInput").value.trim() }),
     });
+    const result = await response.json();
+    if (result.full) { $("retuneStatus").textContent = result.error; return false; }
     if (!response.ok) throw Error();
+    if (text) rememberSent(result.directive.at, text);
     await fetchState();
-    $("retuneStatus").textContent = text
-      ? "Request received — the current song keeps playing while we shape the next one."
+    $("retuneStatus").textContent = text ? (sentLine = window.jamStations.requestLine(sentRequests, state)) || "Request received — the current song keeps playing while we shape the next one."
       : "Back to free play.";
     return true;
   } catch {

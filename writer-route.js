@@ -16,11 +16,11 @@ function readShift(dir, now=Date.now(), personalKey=process.env.OPENROUTER_API_K
   } catch { return; }
 }
 
-function route(config,shift) {
+function route(config,shift,through=fetch) {
   return {
     name:shift ? model : config.llmModel,
     local:!shift,
-    async request(body, signal, send=fetch) {
+    async request(body, signal, send=through) {
       if (shift && Date.now()>=shift.end) throw Error("Writer shift ended");
       const base=shift ? "https://openrouter.ai/api" : config.gatewayBase;
       if (shift) {
@@ -32,7 +32,7 @@ function route(config,shift) {
         method:"POST", signal, redirect:"error",
         headers:{Authorization:"Bearer "+(shift?shift.key:config.apiKey),"Content-Type":"application/json"},
         body:JSON.stringify(body),
-      });
+      }, 90000);
     }
   };
 }
