@@ -212,7 +212,7 @@ const players = {
 };
 
 export default {
-  id: "root", name: "Whole Root", how: "Lean to one side and pull. What comes up helps you.", tip: "Whoever can help makes a pull worth three. Spend them now, or save them for a deeper one.", tint: "#123528",
+  id: "root", name: "Whole Root", edition: 2, how: "Lean to one side and pull. What comes up helps you.", tip: "Whoever can help makes a pull worth three. Spend them now, or save them for a deeper one.", tint: "#123528",
   music: { root: -5, bpm: 92 }, bloom: .4, cover: .6, crop: 92, demo: .7, taught: true, unseen: ["big", "gone", "popAt", "gotAt", "creak", "ax", "ay", "did", "fell", "anchor"],
   // match: what a pull is worth when the line beats what is in the way. cheer: how far a job well done throws the eyes back. heave: what one more in the line adds.
   tune: { match: [3, 2, 4], cheer: [40, 20, 90], climb: [1, .7, 1.6], heave: [8, 4, 12], price: [1, .4, 4] },
