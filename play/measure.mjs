@@ -53,7 +53,7 @@ export function sum(id, runs) {
   const centre = WON[id] ? mean : middle, values = who => runs[who].map(r => r.value), of = who => centre(values(who)), base = of("ordinary"), out = { score: {}, seconds: {} };
   for (const who of Object.keys(SKILL)) { out.score[who] = +of(who).toFixed(2); out.seconds[who] = Math.round(middle(runs[who].map(r => r.seconds))); }
   out.quiet = +middle(runs.ordinary.map(r => r.quiet)).toFixed(1);
-  const [name, share] = Object.keys(runs).filter(w => !(w in SKILL)).map(w => [w, base ? of(w) / base : 0]).sort((a, b) => b[1] - a[1])[0];
+  const [name, share] = Object.keys(runs).filter(w => !(w in SKILL)).map(w => [w, base ? of(w) / base : of(w) ? 9 : 0]).sort((a, b) => b[1] - a[1])[0];
   return { ...out, habit: { name, share: +share.toFixed(2), sure: sure(values(name), values("ordinary"), centre) }, runs: runs.ordinary.length };
 }
 
@@ -79,8 +79,9 @@ else if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const box = join(homedir(), ".tmp"); mkdirSync(box, { recursive: true }); dir = mkdtempSync(join(box, "climb-")); cpSync(join(ROOT, "kit"), join(dir, "kit"), { recursive: true }); mkdirSync(join(dir, "games")); const source = {};
     ids = all.filter(id => { try { source[id] = execFileSync("git", ["-C", ROOT, "show", from + ":play/games/" + id + ".mjs"], { stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1e8 }); } catch { return false; } writeFileSync(join(dir, "games", id + ".mjs"), source[id]); return true; }); name = id => nameOf(source[id]);
   }
-  ids = ids.filter(id => args.length ? args.includes(id) : !data.measured.some(m => m.game === id && m.rules === name(id)));
-  try { for (const [id, m] of Object.entries(await measure(dir, ids))) { const rules = name(id), had = data.measured.find(q => q.game === id && q.rules === rules); data.measured = [...data.measured.filter(q => q !== had), { game: id, rules, live: had?.live ?? live, ...m }]; console.log(id.padEnd(8), "habit " + m.habit.share + " (" + m.habit.sure.join(" to ") + ") " + m.habit.name + " | score " + Object.values(m.score).join(" / ") + " | seconds " + Object.values(m.seconds).join(" / ") + " | quiet " + m.quiet); } }
+  ids = ids.filter(id => args.length ? args.includes(id) : (commit ? !data.measured.some(m => m.game === id && m.rules === name(id)) : measured(data, id).at(-1)?.rules !== name(id)));
+  try { for (const [id, m] of Object.entries(await measure(dir, ids))) { const rules = name(id), last = measured(data, id).at(-1), had = commit ? data.measured.find(q => q.game === id && q.rules === rules) : last?.rules === rules ? last : null; // A version that came back is a new step.
+    data.measured = [...data.measured.filter(q => q !== had), { game: id, rules, live: had?.live ?? live, ...m }]; console.log(id.padEnd(8), "habit " + m.habit.share + " (" + m.habit.sure.join(" to ") + ") " + m.habit.name + " | score " + Object.values(m.score).join(" / ") + " | seconds " + Object.values(m.seconds).join(" / ") + " | quiet " + m.quiet); } }
   finally { if (dir !== ROOT) rmSync(dir, { recursive: true, force: true }); }
   data.measured.sort((a, b) => a.game < b.game ? -1 : a.game > b.game ? 1 : a.live < b.live ? -1 : 1);
   writeFileSync(KEPT, "{\"measured\":[\n" + data.measured.map(m => JSON.stringify(m)).join(",\n") + "\n],\n\"tries\":[\n" + data.tries.map(m => JSON.stringify(m)).join(",\n") + "\n]}\n");

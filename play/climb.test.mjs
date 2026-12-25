@@ -26,7 +26,10 @@ test("the best habit is found, and a sure answer has a narrow range", () => {
 });
 test("real plays are counted by game, without our own test phones", () => {
   const visit = (id, phone, runs) => ({ v: 1, visit: id.repeat(8), phone, n: 0, at: "2026-12-25T13:00:00.000Z", events: [[0, "visit", { w: 400 }], ...runs.flatMap(([game, from, to, quit], run) => [[from, "start", { run, game, seed: 1, height: 780, level: 0 }], [to, "end", { run, tick: (to - from) * .12, score: 5, ...(quit && { quit: true }) }]])] });
-  const { games, visits } = tally(gather({ play: [], trace: [visit("ab", "11".repeat(8), [["sun", 0, 20000], ["sun", 22000, 42000], ["bowl", 90000, 130000, true]]), visit("cd", "0c25dd" + "0".repeat(10), [["sun", 0, 6000]])] }));
+  // Made-up records: a name that every object has, a hand that says no time, and a clock from 2099.
+  const made = [visit("12", "22".repeat(8), [["constructor", 0, 5000]]), { ...visit("34", "22".repeat(8), []), events: [[0, "start", { run: 0, game: "sun", seed: 1, height: 780, level: 0 }], [9, "hand", { run: 0 }]] }], late = visit("56", "33".repeat(8), [["sun", 0, 20000]]); late.events[0][2].clock = Date.parse("2099-01-01");
+  assert.equal(tally(gather({ play: [], trace: [late] }), ALL).visits[0].began, Date.parse(late.at));
+  const { games, visits } = tally(gather({ play: [], trace: [...made, visit("ab", "11".repeat(8), [["sun", 0, 20000], ["sun", 22000, 42000], ["bowl", 90000, 130000, true]]), visit("cd", "0c25dd" + "0".repeat(10), [["sun", 0, 6000]])] }), ALL);
   assert.equal(visits.length, 1); assert.deepEqual(games, [{ game: "sun", plays: 2, seconds: 40, left: 0, again: 1, usual: 20, phones: 1 }, { game: "bowl", plays: 1, seconds: 40, left: 1, again: 0, usual: 40, phones: 1 }]);
 });
 

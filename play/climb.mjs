@@ -20,10 +20,10 @@ const tile = (name, value, note) => make("div", { class: "tile" }, make("span", 
 
 const data = await fetch("climb.json").then(r => r.json()), names = Object.fromEntries((await load()).map(g => [g.id, g.name])), called = id => names[id] ?? id;
 const lines = Object.fromEntries(Object.keys(names).map(id => [id, data.measured.filter(m => m.game === id).sort((a, b) => a.live < b.live ? -1 : 1)]).filter(([, l]) => l.length));
-const now = Object.values(lines).map(l => l.at(-1)).sort((a, b) => b.habit.share - a.habit.share), weak = now.filter(m => m.habit.share >= LIMIT);
+const now = Object.values(lines).map(l => l.at(-1)).sort((a, b) => b.habit.share - a.habit.share), clear = now.filter(m => m.habit.sure[1] < LIMIT), weak = now.filter(m => m.habit.sure[0] >= LIMIT);
 $("when").textContent = "Simulated players last measured a changed game " + day(data.measured.map(m => m.live).sort().at(-1)) + ".";
 $("tiles").append(
-  tile("Games where playing beats a habit", now.length - weak.length + " of " + now.length, "a habit earns under half"),
+  tile("Playing clearly beats a habit", clear.length + " of " + now.length, now.length - clear.length - weak.length + " unclear, " + weak.length + (weak.length === 1 ? " does not" : " do not")),
   tile("Weakest by this measure", called(now[0].game), "a habit earns " + percent(now[0].habit.share)),
   tile("Changes tried", String(data.tries.length), data.tries.filter(t => t.end === "live").length + " went live"));
 
@@ -59,8 +59,8 @@ function draw({ of, say, limit, better, more }) {
 }
 $("which").append(...SHOWS.map((q, i) => make("option", { value: i }, q.name))); $("which").addEventListener("change", e => draw(SHOWS[e.target.value])); draw(SHOWS[0]);
 
-$("allabout").textContent = "Scores and lengths are the middle of several runs by each simulated player, stopped after 3 minutes. Practice pays when the score grows from beginner to strong. Two and a Sun counts the share of matches won.";
-$("all").append(table(["Game", "Habit earns", "Beginner scores", "Ordinary scores", "Strong scores", "A run lasts", "Longest wait for a point", { name: "Best habit", words: true }, "Runs"], now.map(m => { const won = m.game === "bowl", show = v => won ? percent(v) : number(v); return [called(m.game), percent(m.habit.share), show(m.score.beginner), show(m.score.ordinary), show(m.score.strong), won ? span(m.seconds.ordinary) : cap(m.seconds.ordinary), span(m.quiet), m.habit.name, m.runs]; })));
+$("allabout").textContent = "Scores and lengths are the middle of 16 runs, or 6 for the strong player, stopped after 3 minutes. Two and a Sun is different: it shows the share won of 48 whole matches, and waits for a goal by either side.";
+$("all").append(table(["Game", "Habit earns", "Beginner scores", "Ordinary scores", "Strong scores", "A run lasts", "Longest wait for a point", { name: "Best habit", words: true }], now.map(m => { const won = m.game === "bowl", show = v => won ? percent(v) : number(v); return [called(m.game), percent(m.habit.share), show(m.score.beginner), show(m.score.ordinary), show(m.score.strong), won ? span(m.seconds.ordinary) : cap(m.seconds.ordinary), span(m.quiet), m.habit.name]; })));
 
 const ENDS = { live: "Live", dropped: "Dropped", paused: "Paused", beside: "To compare" };
 $("tries").append(...[...data.tries].sort((a, b) => a.at < b.at ? 1 : -1).map(t => make("li", {}, make("span", { class: "end " + t.end }, ENDS[t.end]), make("strong", {}, called(t.game)), make("p", {}, t.what), make("p", { class: "what" }, t.found))));
@@ -68,18 +68,18 @@ $("tries").append(...[...data.tries].sort((a, b) => a.at < b.at ? 1 : -1).map(t 
 // ---- Real plays ----
 // The key comes once, behind the #, which a browser never sends to a site. Then this browser keeps it.
 const given = /^#k=([0-9a-f]{64})$/.exec(location.hash)?.[1]; let key = given;
-try { if (given) localStorage.setItem(KEY, given); else key = localStorage.getItem(KEY); } catch { /* A private window forgets it. */ }
+try { key ??= localStorage.getItem(KEY); } catch { /* A private window forgets it. */ }
 if (given) history.replaceState(null, "", location.pathname);
 const kept = async kind => { const r = await fetch("api/" + kind, { headers: { authorization: "Bearer " + key } }); if (!r.ok) throw r.status; return rowsOf(await r.text()); };
 if (!key) $("realabout").textContent = "What people really played is private. Open this page once with the owner's link and this browser remembers it.";
 else try {
-  const [trace, play] = await Promise.all([kept("trace"), kept("play")]), { games, visits } = tally(gather({ trace, play })), plays = games.reduce((n, g) => n + g.plays, 0), minutes = games.reduce((n, g) => n + g.seconds, 0) / 60;
+  const [trace, play] = await Promise.all([kept("trace"), kept("play")]); try { localStorage.setItem(KEY, key); } catch { /* It still works this once. */ }
+  const { games, visits } = tally(gather({ trace, play }), Object.keys(names)), plays = games.reduce((n, g) => n + g.plays, 0), minutes = games.reduce((n, g) => n + g.seconds, 0) / 60;
   $("tiles").prepend(tile("Real plays", String(plays), Math.round(minutes) + " minutes in " + visits.length + (visits.length === 1 ? " visit" : " visits")));
-  $("realabout").textContent = "Our own test phones are left out. This is still few enough to read as stories, not as numbers. A game with levels saves an unfinished run, so leaving one of those may not show.";
-  $("plays").append(table(["Game", "Plays", "Time", "Usual length", "Left early", "Played again at once", "Phones"], games.map(g => [called(g.game), g.plays, span(g.seconds), span(g.usual), g.left, g.again, g.phones])));
+  $("realabout").textContent = "Our own test phones are left out, and anybody can send the site a made-up play. This is still few enough to read as stories, not as numbers. A game with levels saves an unfinished run, so leaving one of those may not show.";
+  $("plays").append(table(["Game", "Plays", "Time", "Usual length", "Left or cut off", "Played again at once", "Phones"], games.map(g => [called(g.game), g.plays, span(g.seconds), span(g.usual), g.left, g.again, g.phones])));
   $("visits").append(make("h2", { style: "margin:22px 0 4px;font-size:16px" }, "Latest visits"), table(["When", "Length", { name: "Games, in order", words: true }], visits.slice(-12).reverse().map(v => [day(v.began), span(v.last / 1000), v.runs.map(r => called(r.game)).filter((n, i, l) => n !== l[i - 1]).join(", ")])));
 } catch (e) {
-  if (e === 404) try { localStorage.removeItem(KEY); } catch { /* It was never kept. */ }
-  $("realabout").textContent = e === 404 ? "That link's key is not accepted any more. Ask for a new link." : "The real plays could not be read just now. Reload to try again.";
+  $("realabout").textContent = "The real plays could not be read just now. Reload to try again. If it stays like this, the link may have been replaced.";
 }
 document.body.dataset.ready = "yes";
