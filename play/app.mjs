@@ -6,6 +6,7 @@ import { createLens } from "./kit/lens.mjs";
 import { createMatch } from "./kit/match.mjs";
 import { H, W, clamp } from "./kit/run.mjs";
 import { createSound } from "./kit/sound.mjs";
+import { loadPairs } from "./versions/pairs.mjs";
 
 const $ = q => document.querySelector(q), all = q => document.querySelectorAll(q);
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, sound = createSound();
@@ -14,15 +15,19 @@ const keep = {
   set(name, value) { try { localStorage.setItem("lab:" + name, JSON.stringify(value)); } catch { /* Private windows forget. */ } },
 };
 // How smoothly this phone drew the match goes with it, since nothing else can tell us.
-const tell = (kind, body) => fetch("api/" + kind, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(kind === "play" ? { ...body, fps: Math.round(drawn / (spent || 1)), jolts, sharp } : body) }).catch(() => {});
-const games = await load();
-const desk = createDesk(games, { keep, tell, begin(game, options) { const match = createMatch(game, { ...options, sound, calm }); match.juice.touch = true; return match; } });
+const post = (kind, body) => fetch("api/" + kind, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(kind === "play" ? { ...body, fps: Math.round(drawn / (spent || 1)), jolts, sharp } : body) }).then(r => r.status < 500 && r.status !== 429, () => false);
+// What somebody said is too dear to lose to a bad signal, so it waits here until it is taken.
+const unsent = keep.get("unsent") ?? []; let sending = Promise.resolve();
+const flush = () => { sending = sending.then(async () => { while (unsent.length && await post("feel", unsent[0])) { unsent.shift(); keep.set("unsent", unsent); } }); };
+const tell = (kind, body) => { if (kind !== "feel") return post(kind, body); unsent.push(body); keep.set("unsent", unsent); flush(); };
+const [games, pairs] = await Promise.all([load(), loadPairs()]);
+const desk = createDesk(games, { pairs, keep, tell, begin(game, options) { const match = createMatch(game, { ...options, sound, calm }); match.juice.touch = true; return match; } });
 
 // The picture is drawn once and then shown through the lens. A phone without one sees it plain.
 const field = $("#field"), stage = $("#stage"), picture = document.createElement("canvas"), g = picture.getContext("2d", { alpha: false });
 let lens = null; try { lens = createLens(field); } catch { /* The plain picture is still a game. */ }
 const plain = lens ? null : field.getContext("2d", { alpha: false });
-let scale = 1, left = 0, above = 0, sharp = Math.min(2, devicePixelRatio || 1), demo = null, shown = {}, last = 0, slow = 0, began = 0, thumb = null, ended = 0, rung = null, drawn = 0, spent = 0, jolts = 0;
+let scale = 1, left = 0, above = 0, sharp = Math.min(2, devicePixelRatio || 1), demo = null, shown = {}, last = 0, slow = 0, began = 0, thumb = null, ended = 0, asked = 0, rung = null, drawn = 0, spent = 0, jolts = 0;
 
 function size() {
   const w = innerWidth, h = innerHeight; scale = Math.min(w / W, h / H);
@@ -37,44 +42,55 @@ function card(it, tint) {
   const b = document.createElement("button"); b.className = "card"; b.dataset.game = it.id; b.style.setProperty("--tint", tint);
   b.innerHTML = '<img alt="" src="art/' + it.id + '.webp"><div><strong></strong><span></span></div>';
   b.querySelector("strong").textContent = it.name; b.querySelector("span").textContent = it.kin || it.how;
-  if (it.best || it.feel) { const e = document.createElement("em"); e.textContent = it.feel === "hooked" ? "Hooked · " + it.best : "Best " + it.best; if (it.feel === "hooked") e.className = "hooked"; b.append(e); }
+  if (it.best || it.feel === "hooked") { const e = document.createElement("em"); e.textContent = it.feel === "hooked" ? "Hooked" + (it.best ? " · " + it.best : "") : "Best " + it.best; if (it.feel === "hooked") e.className = "hooked"; b.append(e); }
   b.onclick = () => go("open", { game: it.id }); return b;
 }
 async function rehearse(game) {
-  demo = null; const tape = await fetch("demos/" + game.id + ".json").then(r => r.ok ? r.json() : null, () => null);
+  demo = null; const tape = desk.turn ? null : await fetch("demos/" + game.id + ".json").then(r => r.ok ? r.json() : null, () => null);
   const again = () => { if (desk.screen === "title" && desk.game === game) demo = tape ? createMatch(game, { recording: tape, calm: true }) : createMatch(game, { seed: 5, calm }); }; again(); if (demo) demo.again = again;
 }
 
 // Everything a button does passes through here, and the page is then redrawn from the desk.
 function go(name, more, { push = true } = {}) {
   const was = desk.screen; let answer; try { answer = desk.do(name, more); } catch { return; }
-  if (name === "open" || name === "next") { history[was === "home" && push ? "pushState" : "replaceState"](null, "", "#" + desk.game.id); rung = null; rehearse(desk.game); scrollTo(0, 0); }
+  if (name === "choose") { history[was === "home" && push ? "pushState" : "replaceState"](null, "", "#choose"); asked = performance.now(); scrollTo(0, 0); }
+  if (name === "open" || name === "next") { history[was === "home" && push ? "pushState" : "replaceState"](null, "", desk.turn ? "#choose" : "#" + desk.game.id); rung = null; rehearse(desk.game); scrollTo(0, 0); }
   if (name === "start" || name === "carry") { sound.on(!desk.muted); sound.ready(); shown = {}; thumb = null; began = performance.now(); drawn = spent = jolts = 0; demo = null; $("#hint").textContent = desk.game.taught ? "" : desk.game.how; // Some pictures say it themselves.
-    $("#hint").className = !desk.game.calm && desk.do("games").find(q => q.id === desk.game.id).plays < 4 ? "on" : ""; }
+    $("#hint").className = !desk.game.calm && (desk.turn || desk.do("games").find(q => q.id === desk.game.id).plays < 4) ? "on" : ""; }
   if (name === "mute") sound.on(!desk.muted);
   show(); return answer;
 }
 function show() {
-  const { screen, game } = desk, sheet = { title: "title", over: "over", pause: "pause" }[screen]; stage.hidden = screen === "home"; $("#home").hidden = screen !== "home"; document.title = game?.name ?? "Game Lab";
+  const { screen, game } = desk, sheet = { title: "title", over: "over", pause: "pause" }[screen]; stage.hidden = screen === "home" || screen === "choose"; $("#choose").hidden = screen !== "choose"; $("#home").hidden = screen !== "home"; document.title = game?.name ?? "Game Lab"; const { choose } = desk.do("look");
   if (screen !== "play") { $("#hint").className = ""; sound.band(null); }
   for (const id of ["title", "over", "pause"]) $("#" + id).hidden = id !== sheet; $("#hud").hidden = screen !== "play" && screen !== "pause";
-  const list = desk.do("games"), mine = game && list.find(q => q.id === game.id);
+  const list = desk.do("games"), mine = desk.turn ? choose : game && list.find(q => q.id === game.id);
   if (screen === "home") {
     sound.on(false); $("#count").textContent = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"][ORIGINALS.length] + " new games. Tap one and say how it feels."; const tints = Object.fromEntries(games.map(q => [q.id, q.tint]));
     const { pair } = desk.do("look"); $("#pair").hidden = !pair;
     $("#pair div").replaceChildren(...(pair ?? []).map(id => { const b = document.createElement("button"); b.textContent = list.find(q => q.id === id).name; b.onclick = () => { go("prefer", { game: id }); go("open", { game: id }); }; return b; }));
     for (const [spot, ids] of [["#originals", ORIGINALS], ["#earlier", EARLIER], ["#classics", CLASSICS]]) $(spot).replaceChildren(...ids.map(id => card(list.find(q => q.id === id), tints[id])));
   }
+  if (screen === "choose") {
+    const { left, of, name, played = [] } = choose, ready = played.length === 2;
+    $("#choose .count").textContent = left ? "Pair " + (of - left + 1) + " of " + of : ""; $("#choose h1").textContent = left ? name : "That's all of them";
+    $("#choose .ask").textContent = !left ? "Thank you. Your choices are saved." : ready ? "Which would you play again?" : played.length ? "Now play the other one." : "Play both, then pick one. Stop each whenever you like.";
+    $(".sides").hidden = !left; $("#choose [data-side=neither]").hidden = !ready;
+    for (const b of all(".sides button")) { const done = played.includes(b.dataset.side); b.className = ready || !done ? "on" : ""; b.querySelector("span").textContent = ready ? "" : done ? "Played" : "Tap to play"; }
+  }
   if (screen === "title") { size(); $("#title strong").textContent = mine.name; $("#title .how").textContent = mine.how; $("#title small").textContent = mine.best ? "Your best is " + mine.best : ""; }
-  $("#more").hidden = screen !== "title" || !(mine.level || mine.waiting); $("#title").classList.toggle("long", !$("#more").hidden);
+  for (const q of ["#over .feel", "#over .next", "#over .best"]) $(q).hidden = !!desk.turn; $("#over .onward").hidden = $("#pause .enough").hidden = !desk.turn;
+  $("#title em").textContent = mine?.waiting ? "Carry on" : "Tap to play"; // A stray tap must never throw a run away.
+  $("#fresh").hidden = !mine?.waiting; $("#more").hidden = screen !== "title" || !(mine.level || mine.waiting); $("#title").classList.toggle("long", !$("#more").hidden);
   if (!$("#more").hidden) {
-    rung ??= mine.level; $("#carry").hidden = !mine.waiting; $("#rung").hidden = !mine.level; $("#less").disabled = rung < 1; $("#harder").disabled = rung >= mine.level;
+    rung ??= mine.level; $("#rung").hidden = !mine.level; $("#less").disabled = rung < 1; $("#harder").disabled = rung >= mine.level;
     $("#rung p").textContent = rung ? "Level " + (rung + 1) + ". " + mine.ladder[rung - 1] : "Level 1. The way it began.";
   }
   if (screen === "over") {
-    const { score, beat, why, climbed, level } = desk.last; $("#over .why").textContent = why + (climbed ? " Level " + (level + 2) + " is open: " + mine.ladder[level] : ""); $("#over .big").textContent = score; $("#over .tip").textContent = mine.tip;
+    const { score, beat, why, climbed, level } = desk.last; $("#over .why").textContent = why + (climbed ? " Level " + (level + 2) + " is open: " + mine.ladder[level] : ""); $("#over .big").textContent = score; $("#over .again").textContent = climbed ? "Play level " + (level + 2) : "Play again"; $("#over .tip").textContent = mine.tip;
     $("#over .best").textContent = score > beat ? beat ? "New best! It was " + beat + "." : "First score on the board." : !beat ? "" : "Best " + beat + (beat - score < beat * .12 ? ". So close." : "");
   }
+  if (screen === "over" && desk.turn) $("#over .onward").textContent = choose.played.length < 2 ? "Now play " + (choose.side === "first" ? "Second" : "First") : "Pick one";
   if (screen === "pause") { $("#pause .tip").textContent = mine.how + " " + mine.tip; $(".mute").textContent = desk.muted ? "Sound off" : "Sound on"; }
   for (const b of all("[data-feel]")) b.classList.toggle("on", b.dataset.feel === mine?.feel);
 }
@@ -106,16 +122,21 @@ field.addEventListener("pointerup", e => { if (e.pointerId !== thumb) return; th
 field.addEventListener("pointercancel", e => { if (e.pointerId === thumb) lift(); });
 for (const kind of ["contextmenu", "touchmove"]) stage.addEventListener(kind, e => e.preventDefault(), { passive: false });
 for (const [q, name, more] of [["#leave", "pause"], ["#over .again", "start"], ["#pause .again", "resume"], [".restart", "start"], [".next", "next"], [".mute", "mute"], ...FEELINGS.map(feel => ["[data-feel=" + feel + "]", "rate", { feel }])]) $(q).onclick = () => go(name, more);
-$("#title").onclick = () => go("start", rung == null ? {} : { level: rung });
-$("#carry").onclick = () => { go("carry"); show(); };
+$("#blind").onclick = $("#pause .enough").onclick = () => go("choose");
+$("#over .onward").onclick = () => { const { played, side } = desk.do("look").choose; played.length < 2 ? go("open", { side: side === "first" ? "second" : "first" }) : go("choose"); };
+// The same button plays a version and then chooses it, so a double tap must not answer.
+for (const b of all("[data-side]")) b.onclick = () => { if (performance.now() - asked < 450) return; const { side } = b.dataset; if (desk.do("look").choose.played.length < 2) go("open", { side }); else { go("prefer", { side }); go("choose"); } };
+const fresh = () => go("start", rung == null ? {} : { level: rung });
+$("#title").onclick = () => { if ($("#fresh").hidden) fresh(); else { go("carry"); show(); if (desk.screen === "title") $("#title small").textContent = "That run was from an older version of this game."; } };
+$("#fresh").onclick = fresh;
 $("#less").onclick = () => { rung--; show(); }; $("#harder").onclick = () => { rung++; show(); };
 for (const b of all(".home")) b.onclick = () => history.state === null && history.length > 1 && location.hash ? history.back() : go("home");
-addEventListener("popstate", () => { const id = location.hash.slice(1); games.some(q => q.id === id) ? go("open", { game: id }, { push: false }) : go("home"); });
+addEventListener("popstate", () => { const id = location.hash.slice(1); id === "choose" ? go("choose", {}, { push: false }) : games.some(q => q.id === id) ? go("open", { game: id }, { push: false }) : go("home"); });
 const pause = () => { if (desk.screen === "play") { thumb = null; go("pause"); } };
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 addEventListener("resize", size);
 addEventListener("keydown", e => { if (e.key === "Escape") desk.screen === "pause" ? go("resume") : pause(); });
-size(); show();
-const asked = location.hash.slice(1); if (games.some(q => q.id === asked)) { history.replaceState(null, "", location.pathname + location.search); go("open", { game: asked }); }
+size(); show(); flush();
+const wanted = location.hash.slice(1); if (wanted === "choose" || games.some(q => q.id === wanted)) { history.replaceState(null, "", location.pathname + location.search); wanted === "choose" ? go("choose") : go("open", { game: wanted }); }
 requestAnimationFrame(frame);
 globalThis.lab = { desk, go };

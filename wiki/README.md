@@ -47,6 +47,10 @@ Put a research finding in a quotation block too, with its source and its strengt
 - Decisions count up from one with no gaps.
 - Markdown outside this folder must be on [the legacy list](legacy.mjs). The list only shrinks.
 
+## Where to trace an idea
+
+For the reasons behind a choice, start with [Decisions](decisions.md). To trace a suggestion, use the [idea catalog](../docs/ideas/catalog.md) and [Tim’s words](../docs/ideas/tim-in-his-own-words.md). Their entries describe what people discussed. Check the wiki for what the product promises.
+
 ## Markdown outside the wiki
 
 The repository held many documents before the wiki. [The legacy list](legacy.mjs) names each one and says what it is. Where one of them disagrees with the wiki, the wiki is right.

@@ -161,3 +161,9 @@ The first seconds hold a choice, not an errand. The first line used to send you 
 A match has to be won by a hit. When the closing dark decided the last places, the best move was to eat and wait, so the end is charged instead. No trick that needs no thought may beat fair play. [A script](../scripts/last-light/tricks.mjs) plays such tricks with human hands and says how they place. Nothing a player earns makes them stronger. Gifts that throw have to pay as well as gifts that protect, and every gift is [played out in a test](../last-light.test.mjs), because one of them once did nothing for a whole release while its numbers looked right.
 
 > "make it some kind of battle royale extremely engaging and, like rocket League, a mix of fast snap decision making/athletic mental computations and careful strategy. Forget everything that has already been done [...] Needs to be beautiful and deep yet simple and easy to learn for very basic starters." — Tim, 2026-12-21
+
+## 22. Find the beat beside transcription
+
+Decided 2026-12-18 · Stands
+
+A listener joining halfway through a song should see the same pulse as someone who heard the opening. The simpler tracker missed the beat on part of the listening set. The more accurate tracker needed a model runtime. Run it on the gateway beside transcription and [keep the result with the recording](system.md#who-owns-what). The station can use the beat times without hosting a model, and the world can use the same score if the tracker changes.
