@@ -23,7 +23,7 @@ test("the public player keeps one shared request and exposes listening independe
   assert.doesNotMatch(html + crowd, /id="(?:nudge|quickForm)"|\$\("(?:nudge|quickQ)"\)/);
   assert.match(request, /id="retuneForm"[\s\S]+id="catalogMode"/);
   assert.match(request, /id="listenerForm"/);
-  assert.match(between('<section class="welcome"', "</section>"), /id="openingWords"[\s\S]*<\/form>\s*<a [^>]*href="\/downloads\.html"/);
+  assert.match(between('<section class="welcome"', "</section>"), /id="openingWords"[\s\S]*<\/form>\s*<div class="doors"[^>]*>(?:\s*<a [^>]*>[^<]*<\/a>)*\s*<a [^>]*href="\/downloads\.html"/);
   assert.match(html, /src="\/downloads\.js"[\s\S]*src="\/collection\.js"[\s\S]*src="\/library\.js"[\s\S]*src="\/listener\.js"/);
   assert.doesNotMatch(html, /renderConstell\b|id="constell"|the Wake/);
   assert.match(html, /window\.jamReplay=/);
