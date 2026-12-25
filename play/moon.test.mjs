@@ -45,8 +45,9 @@ test("lifting never does anything, at any moment, on any night", () => {
   for (const night of [1, 2, 5]) for (const after of [.04, .2, .4, .7]) { const q = open(); q.s.night = night; flick(q); q.s.pot = 70; q.pass(after); const hearts = q.s.hearts; lift(q); assert.deepEqual([q.s.pot, q.s.got, q.s.hearts, q.s.waves.length], [70, 0, hearts, 1], night + " after " + after); }
 });
 test("swiping and lifting every time plays just like a thumb that stays down", () => {
-  const run = lifts => { const q = open(9); for (let n = 0; n < 9; n++) { if (n) { down(q, SPOTS[q.s.lights.find(i => SPOTS[i] < spark(q.s) - .1) ?? 0]); } if (lifts && n) { q.send("down", 200, 690); q.tick(); } flick(q); if (lifts) lift(q); until(q, s => s.hold); } return [q.s.pot, q.s.size, q.s.sends, !!q.s.snapped]; };
-  const kept = run(true); assert.equal(kept[3], false); assert.ok(kept[1] > 2 && kept[0] > 500, "" + kept); assert.ok(run(false)[1] > 2);
+  // The green light is put where the spark can reach it, the middle and the bottom by turns, so every ring should grow the wave.
+  const run = lifts => { const q = open(9); for (let n = 0; n < 9; n++) { if (n) { q.s.lights = n % 2 ? [2, 0] : [0, 2]; down(q, SPOTS[q.s.lights[0]]); } if (lifts && n) { q.send("down", 200, 690); q.tick(); } flick(q); if (lifts) lift(q); until(q, s => s.hold); } return [q.s.pot, q.s.size, q.s.sends, !!q.s.snapped]; };
+  const kept = run(true); assert.deepEqual(kept, run(false)); assert.deepEqual(kept.slice(1), [9, 8, false]); assert.ok(kept[0] > 1000, "" + kept);
 });
 test("touching the moon keeps what it holds, an empty moon does nothing, and a swipe down by the thumb never keeps", () => {
   const q = open(); flick(q); lift(q); touchMoon(q); assert.equal(q.s.waves.length, 1); q.s.pot = 70; q.tick(); assert.deepEqual([q.s.got, q.s.pot, q.s.hearts, q.s.waves.length], [70, 0, 2, 0]);
