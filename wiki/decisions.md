@@ -195,3 +195,13 @@ Decided 2026-12-25 · Stands
 A phone that stutters should not need its owner to describe it. While the new sea is open (`?sea=new`), the page sends how long its pictures took, how large they were, the size of the screen and the name of the graphics chip. It goes where [visits to the phone games](#23-every-visit-to-the-phone-games-is-recorded-without-names) go, under a new random number for every visit, so two visits cannot be joined. It sends no name, no song and nothing anybody typed. The page says so under "Looking around", and one tap there stops it on that device. Nothing leaves before that tap is within reach, so a visitor who never presses Listen sends nothing.
 
 Left out: a number that stays with the device, which the games keep, because pace needs no history; and pictures of the screen.
+
+## 26. Games open inside the sea, and a game is never copied into it
+
+Decided 2026-12-25 · On trial at `/?sea=play`
+
+The sea should lead into the games, and some play should happen in the sea itself. An opening shows the real page of the games behind the real sea, so going in changes nothing on the screen but how much of it the game fills. The opening comes to the listener. When it waited where the sea had room, it stood 80 metres away and was in the picture about a tenth of the time.
+
+Left out: games drawn again as part of the sea, because each would then exist twice and be worse there; a cut or a fade to a page of games, because the way in is the point; and games that start for whoever only watches.
+
+> "The visual experience you can like navigate into a game which totally changes the scene. A more even more integrated way would be that the game is like actually in the scene or part of the scene somehow. Don't compromise significantly on anything to be able to do that" — Tim, 2026-12-25

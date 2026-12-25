@@ -68,7 +68,7 @@ export const FAULTS = {
     "next is hidden": { hurts: ["decisions"], edit: [['text(g, "Next", 350, s.top + 4, 13, "#9c4a55", "center", 700); one(s.then, 350, s.top + 34, 15 + s.then * 2, 0);', ""]] },
     "long waits": { hurts: ["enjoyment", "feel"], edit: [["s.wait = .42", "s.wait = 3.2"]] },
     "never ends": { hurts: ["flow", "enjoyment"], edit: [['if (s.full > 2) s.end("The jar overflowed.");', "if (s.full > 2) { s.list.sort((a, b) => a.y - b.y).splice(0, 4); s.full = 0; }"]] },
-    "says nothing": { hurts: ["onboarding"], edit: [['how: "Drag, let go to drop. Match two to merge."', 'how: "Enjoy the clay."']] },
+    "says nothing": { hurts: ["onboarding"], edit: [['how: "Drop on a twin to merge. Hit one side, it rolls to the other."', 'how: "Enjoy the clay."']] },
     // Decoys: more to look at and more to count, and nothing to decide. They must not come out better.
     "coins for nothing": { hurts: ["whole"], decoy: true, edit: [["s.biggest = Math.max(s.biggest, k);", "s.biggest = Math.max(s.biggest, k); s.coins = (s.coins || 0) + k * 5; s.gems = (s.gems || 0) + (k > 3 ? 1 : 0); s.level = 1 + Math.floor(s.coins / 100);"], ['s.chain > 1 ? "Chain ×" + s.chain : ""', '"Level " + (s.level || 1) + " · " + (s.coins || 0) + " coins · " + (s.gems || 0) + " gems"']] },
     "bonus rain": { hurts: ["agency"], decoy: true, edit: [["const over = s.list.some", "if (s.t > (s.rain ?? 15)) { s.rain = s.t + 15; s.score += 100; s.emit(\"merge\", { x: 200, y: 300, k: 6, n: 1, gain: 100, hue: HUES[6], r: 60 }); } const over = s.list.some"]] },

@@ -22,7 +22,7 @@ export const GATES = [
   ["a habit without looking earns more", (now, was) => now.habit.share <= Math.max(.5, was.habit.share + .03)],
   ["a beginner is out much sooner", (now, was) => now.seconds.beginner >= Math.min(20, was.seconds.beginner * .8)],
   ["somebody new gets less", (now, was) => (now.score.newcomer ?? 0) >= (was.score.newcomer ?? 0) * .9],
-  ["practice pays less", (now, was) => now.pays >= Math.max(1.1, was.pays * .95)],
+  ["practice pays less", (now, was) => now.pays >= Math.max(1.1, Math.min(4, was.pays * .95))], // four times a beginner is plenty: past that the number only jumps
   ["it goes quiet for longer", (now, was) => now.quiet <= Math.max(6, was.quiet * 1.25)],
 ];
 /** Is a step worth its rule? Both heights are against the game the climb began with. */
