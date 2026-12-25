@@ -13,11 +13,16 @@ test("What somebody says counts before what we counted", () => {
   const plays = [run("moon", 100, 60), run("moon", 170, 60), run("cake", 60, 60)], said = [{ game: "moon", feel: "no", at: at(1) }, { game: "cake", feel: "no", at: at(1) }, { game: "cake", feel: "hooked", at: at(2) }];
   assert.deepEqual(fun(plays, said).map(g => g.game + " " + g.feel), ["cake hooked", "moon no"]);
 });
-test("A run walked away from is reported once, and one that may be carried on is not", () => {
+test("Every run walked away from is reported with its finger, and one that may be carried on says so", () => {
   const match = () => ({ game: {}, s: { woke: true, over: false }, input: {}, send() {}, record: () => ({ game: "x", ticks: 240, log: [1] }) }), told = [], games = [{ id: "short" }, { id: "long", ladder: ["a"] }];
-  const desk = createDesk(games, { tell: (kind, q) => told.push([kind, q.quit, q.log]), begin: match }), gone = ["play", true, null];
+  const desk = createDesk(games, { tell: (kind, q) => told.push([kind, q.quit, q.log, !!q.down]), begin: match }), gone = ["play", true, [1], false];
   desk.do("open", { game: "short" }); desk.do("start"); desk.do("pause"); desk.do("start"); assert.deepEqual(told, [gone]); desk.do("home"); assert.deepEqual(told, [gone, gone]);
-  desk.do("open", { game: "long" }); desk.do("start"); desk.do("pause"); desk.do("home"); assert.equal(told.length, 2); desk.do("open", { game: "long" }); desk.do("start"); assert.equal(told.length, 3);
+  desk.do("open", { game: "long" }); desk.do("start"); desk.do("pause"); desk.do("home"); assert.deepEqual(told.slice(2), [["play", true, [1], true]]); desk.do("open", { game: "long" }); desk.do("start"); assert.deepEqual(told.slice(3), [gone]);
+});
+test("A long run put down and carried on is one run, and one never picked up again was walked away from", () => {
+  const down = (end, long, seed) => run("root", end, long, { quit: true, down: true, seed }); let [g] = fun([down(20, 20, 5), down(500, 40, 5), run("root", 900, 70, { seed: 5 })]); assert.deepEqual([g.runs, g.quits], [1, 0]);
+  [g] = fun([down(20, 20, 5), down(500, 40, 5), run("root", 900, 70, { seed: 6 })]); assert.deepEqual([g.runs, g.quits, g.quitAt], [2, 1, 40]);
+  [g] = fun([down(20, 20, 5), run("root", 60, 20, { quit: true, seed: 5 })]); assert.deepEqual([g.runs, g.quits], [1, 1]);
 });
 test("Being chosen over another game counts, and each pair is asked about once", () => {
   assert.deepEqual(fun([run("cake", 60, 60), run("cake", 130, 60), run("moon", 20000, 60)], [{ game: "moon", feel: "again", over: "cake", at: at(3) }]).map(g => [g.game, g.beat, g.lost]), [["moon", 1, 0], ["cake", 0, 1]]);

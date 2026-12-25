@@ -60,12 +60,12 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
     const begin = async () => { await page.tap("#title"); await page.evaluate(() => lab.desk.do("touch", { type: "down", x: 200, y: 600 })); await page.waitForFunction(() => lab.desk.match.s.woke); };
     await page.goto(url); await page.tap("#blind"); await page.waitForTimeout(500); await blind(); await shoot("pair");
     await page.tap("[data-side=first]"); await page.waitForTimeout(300); await blind(); await shoot("title"); await begin(); const seed = await page.evaluate(() => lab.desk.match.session.seed); await page.goBack(); await page.waitForSelector("#home:not([hidden])");
-    await page.goto(url + "?again#choose"); await page.waitForTimeout(500); await page.tap("[data-side=first]"); assert.equal(await page.textContent("#title em"), "Carry on"); await page.tap("#title"); assert.equal(await page.evaluate(() => lab.desk.match.session.seed), seed);
+    await page.goto(url + "?again#choose"); await page.waitForFunction(() => globalThis.lab); await page.waitForTimeout(500); await page.tap("[data-side=first]"); assert.equal(await page.textContent("#title em"), "Carry on"); await page.tap("#title"); assert.equal(await page.evaluate(() => lab.desk.match.session.seed), seed);
     await page.evaluate(() => lab.desk.match.s.end("Test")); await page.waitForSelector("#over:not([hidden])"); await blind(); await shoot("over"); assert.equal(await page.isVisible("#over .feel"), false);
     await page.tap("#over .onward"); await begin(); await page.tap("#leave"); await shoot("pause"); await page.tap("#pause .enough"); await page.waitForTimeout(500); await blind(); await shoot("ask"); assert.match(await words(), /Which would you play again/);
     await page.tap("[data-side=second]"); await page.waitForTimeout(300); await shoot("next"); assert.equal(await page.evaluate(id => localStorage.getItem("lab:best:" + id), pair.game), null);
     await page.waitForTimeout(500); const read = async kind => (await readFile(join(data, kind + ".jsonl"), "utf8")).trim().split("\n").map(JSON.parse), answer = (await read("feel")).find(q => q.feel === "version"), runs = (await read("play")).filter(q => q.version);
-    assert.deepEqual([answer.chosen, answer.other], [answer.second, answer.first]); assert.deepEqual(runs.map(q => [q.version, q.same]), [[answer.first, false], [answer.second, true]]); // The first was ended by hand, not by its rules.
+    assert.deepEqual([answer.chosen, answer.other], [answer.second, answer.first]); assert.deepEqual(runs.map(q => [q.version, q.same]), [[answer.first, true], [answer.first, false], [answer.second, true]]); // It was put down, carried on, and then ended by hand and not by its rules.
     assert.deepEqual(wrong, []); await context.close();
   });
   const long = games.find(g => g.ladder);

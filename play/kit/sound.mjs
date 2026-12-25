@@ -58,5 +58,7 @@ export function createSound() {
       if (h > .75) { if (n % 2) air(9500, { t: .018, g: .025, q: .7, at: at + swing }); if (n % 16 === 4 || n % 16 === 12) air(1900, { to: 900, t: .11, g: .09, q: .6, at }); }
     }
   }
-  return { ready, band, on: v => { on = v; }, play: (name, ...a) => { try { if (ready()) play[name]?.(...a); } catch { /* A missing sound never stops play. */ } } };
+  // Whether the phone is really playing it: the state it admits to, and a clock that must move.
+  const heard = () => ac ? [ac.state, ac.currentTime] : ["none", 0];
+  return { ready, band, heard, on: v => { on = v; }, play: (name, ...a) => { try { if (ready()) play[name]?.(...a); } catch { /* A missing sound never stops play. */ } } };
 }

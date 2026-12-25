@@ -17,6 +17,9 @@ import { fileURLToPath } from "node:url";
 const SOON = 30, SITTING = 2 * 3600, middle = list => list.slice().sort((a, b) => a - b)[list.length >> 1];
 export function fun(plays, feels = []) {
   const games = {};
+  // A long run may be put down, carried on and put down again. Only the last word on it counts.
+  const further = new Map(); for (const p of plays) further.set(p.game + " " + p.seed, Math.max(further.get(p.game + " " + p.seed) ?? 0, p.ticks));
+  plays = plays.filter(p => !p.down || p.ticks === further.get(p.game + " " + p.seed) && !plays.some(q => !q.down && q.game === p.game && q.seed === p.seed && q.ticks >= p.ticks));
   // The site writes down when a run was reported. The run itself says how long it had been.
   for (const p of plays) if (!p.version) (games[p.game] ??= []).push({ ...p, end: Date.parse(p.at) / 1000, long: p.ticks / 120 });
   return Object.entries(games).map(([game, runs]) => {

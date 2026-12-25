@@ -51,13 +51,15 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
   // The finger that was on the glass will not be there when it is picked up.
   const waits = () => !!(desk.turn || desk.game?.ladder);
   const putDown = () => { const q = session(); if (!q || q.s.over) return; q.send("cancel"); if (waits() && q.s.woke) keep.set("run:" + mine(), q.record()); };
-  const report = record => tell("play", { ...record, ...(desk.turn ? { version: named(desk.turn.pair, desk.turn.side) } : { edition: edition(desk.game) }), log: record.log?.length < 40000 ? record.log : null });
+  const report = record => tell("play", { ...record, ...(desk.turn ? { version: named(desk.turn.pair, desk.turn.side) } : { edition: edition(desk.game) }), log: record.log?.length < 150000 ? record.log : null });
   // Walking away is worth as much as a score to whoever is trying to make the game better.
-  const dropped = record => { if (record) report({ ...record, quit: true, log: desk.turn ? record.log : null }); };
+  // Its finger is kept too: a run somebody left is the one most worth watching.
+  const dropped = (record, more) => { if (record) report({ ...record, quit: true, ...more }); };
   const unfinished = () => { const q = session(); return q?.s.woke && !q.s.over ? q.record() : null; };
-  // However somebody leaves, a long run waits for them and a short one is over.
+  // However somebody leaves, a long run waits for them and a short one is over. A long one says
+  // `down`, because the same seed may be reported again, further on, by whoever carries it on.
   // A match that ended as they left still counts.
-  const leave = () => { desk.settle(); if (waits()) putDown(); else dropped(unfinished()); };
+  const leave = () => { desk.settle(); const left = unfinished(); if (waits()) putDown(); dropped(left && waits() ? session().record() : left, waits() && { down: true }); };
   const forget = () => { if (waits()) keep.set("run:" + mine(), null); };
   const show = (game, turn) => { desk.game = game; desk.turn = turn; desk.match = null; desk.last = null; desk.screen = "title"; };
 
