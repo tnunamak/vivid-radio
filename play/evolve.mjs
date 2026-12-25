@@ -1,6 +1,6 @@
 // Climbs one game: many small changes are proposed, each is played by simulated players, the ones that hold up are compared with the
 // game as it is by the handbook's rubric (design.mjs), and the best has to win a second time, before other judges and on other matches.
-//   node evolve.mjs <game> [--tries 12] [--rounds 1] [--aim newcomer] [--model sonnet] [--ideas opus] [--handbook file.txt] [--keep folder]
+//   node evolve.mjs <game> [--tries 12] [--rounds 1] [--aim newcomer|practice|careful] [--model sonnet] [--ideas opus] [--handbook file.txt] [--keep folder]
 // Each winner is also held against the game the climb began with. Judges lean to the version with more in it: in the first climb three
 // changes in a row "won" by 37, 27 and 33, and against the first game they stood at 31, 34 and 36. A step has to add to that second number.
 // It writes nothing into the game. The winner lies in the folder, with a list of everything that was tried and why it fell.
@@ -79,7 +79,22 @@ export const FIRST = [
   ["what ends a first match", "Sections 13, 18 and 31: find what ends the match of somebody new before they have understood it, and let that pressure come later or answer to what they do. Take a rule away if you can."],
   ["the line that says how", "Sections 8 and 27: the one line and the game must promise the same thing. Find where doing exactly what it says pays nothing, and change the game, or the line, or both."],
 ];
-export const lifts = (now, was) => now.score.newcomer >= was.score.newcomer * 1.5;
+// --aim practice: every lens looks for a skill, and an idea must make a strong player earn a fifth more over a beginner.
+export const SKILLS = [
+  LENSES[1],
+  ["the plan that pays", "Sections 3, 5 and 11: let what is set up now pay several moves later, so that somebody who thinks ahead earns much more than somebody who takes what lies there. Draw the plan's reward before it comes."],
+  ["the risk worth taking", "Sections 6, 10 and 26: offer a harder way that pays far more and costs something real when it fails, so that a good player takes it and a careless one loses by it."],
+  ["what careless play lives on", "Sections 5, 9 and 18: find what the game gives to somebody who does not think, and take it away or let it cost something, without making a beginner's match shorter."],
+];
+// --aim careful: the best way to play without looking must lose a quarter of what it earns beside an ordinary player.
+export const CARELESS = [
+  SKILLS[3],
+  ["the habit itself", "Sections 5, 6 and 9: the facts below name the best habit that never looks, and tricks in the code shows it. Say to yourself why it earns so much, then change the one rule it lives on, so that looking is worth more. An ordinary player and somebody new must not lose."],
+  LENSES[0],
+  ["the wrong moment", "Sections 3, 5 and 18: let there be moments, clearly shown, in which the usual act is a mistake, and a better answer that is as easy to do. A thumb that repeats itself walks into them."],
+];
+export const lifts = (now, was, aim = "newcomer") => aim === "practice" ? now.pays >= was.pays * 1.2 : aim === "careful" ? now.habit.share <= was.habit.share * .75 : now.score.newcomer >= was.score.newcomer * 1.5;
+const missed = (now, aim) => aim === "practice" ? "practice pays only " + now.pays + " times" : aim === "careful" ? "a habit without looking still earns " + now.habit.share + " of an ordinary player" : "somebody new gets " + now.score.newcomer + ", not half as much again";
 export const brief = (source, facts, lens, tried, book) => `You improve a small phone game for one thumb. Its complete code is below, after the handbook it is judged by.
 
 Look through this lens: ${lens[0]}. ${lens[1]}
@@ -101,7 +116,7 @@ const think = (text, model) => new Promise((done, fail) => { const p = spawn("cl
 if (!isMainThread && workerData === "evolve") parentPort.on("message", async job => { try { parentPort.postMessage(await match(job)); } catch (e) { parentPort.postMessage({ error: e.message }); } });
 else if (isMainThread && process.argv[1] === FILE && process.argv[2] === "--sim") { const [, , , id, from, ...files] = process.argv; let was = null; for (const f of files) { const now = await played(f, id, +from); console.log(f.split("/").at(-1).padEnd(18), JSON.stringify(now), was && !now.broken ? fell(now, was).join("; ") : ""); was ??= now; } }
 else if (isMainThread && process.argv[1] === FILE) {
-  const args = process.argv.slice(2), take = (name, other) => { const i = args.indexOf("--" + name); return i < 0 ? other : args.splice(i, 2)[1]; }, aim = take("aim") === "newcomer", lenses = aim ? FIRST : LENSES, rounds = +take("rounds", 1), per = Math.max(1, Math.round(+take("tries", 12) / LENSES.length)), model = take("model", "claude-sonnet-5-6"), ideas = take("ideas", "claude-opus-5-6"), book = readFileSync(take("handbook"), "utf8"), box = take("keep", join(homedir(), ".tmp", "evolve-" + Date.now())), [id] = args;
+  const args = process.argv.slice(2), take = (name, other) => { const i = args.indexOf("--" + name); return i < 0 ? other : args.splice(i, 2)[1]; }, aim = take("aim"), lenses = { newcomer: FIRST, practice: SKILLS, careful: CARELESS }[aim] ?? LENSES, rounds = +take("rounds", 1), per = Math.max(1, Math.round(+take("tries", 12) / LENSES.length)), model = take("model", "claude-sonnet-5-6"), ideas = take("ideas", "claude-opus-5-6"), book = readFileSync(take("handbook"), "utf8"), box = take("keep", join(homedir(), ".tmp", "evolve-" + Date.now())), [id] = args;
   mkdirSync(join(box, "games"), { recursive: true }); cpSync(join(ROOT, "kit"), join(box, "kit"), { recursive: true }); const said = [], put = (name, text) => { const f = join(box, "games", name + ".mjs"); writeFileSync(f, text); return f; }, log = t => { said.push(t); appendFileSync(join(box, "tries.jsonl"), JSON.stringify(t) + "\n"); console.log((t.end + "             ").slice(0, 9) + t.name.padEnd(26) + (t.total == null ? "" : String(t.total).padStart(4) + "  ") + (t.why ?? "")); };
   const first = readFileSync(join(ROOT, "games", id + ".mjs"), "utf8"); let source = first, n = 0, height = 0;
   // Judges who miss planted faults in this game are not asked about it.
@@ -109,12 +124,12 @@ else if (isMainThread && process.argv[1] === FILE) {
   for (let round = 1; round <= rounds; round++) {
     const was = await played(put("now-" + round, source), id, PRACTICE); console.log("\nround " + round + ", as it is: " + JSON.stringify(was)); if (was.broken) break;
     const asked = (await several(lenses, 4, async lens => { const twice = async text => { try { return await think(text, ideas); } catch { return think(text, ideas); } }; try { return (await twice(brief(source, was, lens, said.filter(t => t.end !== "kept").map(t => t.name + " (" + t.idea + "): " + (t.why ?? t.end)), book))).slice(0, per); } catch (e) { console.log("no ideas: " + e.message); return []; } })).flat();
-    const alive = (await several(asked, 1, async t => { t.id = ++n; t.round = round; try { t.source = change(source, t.edit); } catch (e) { log({ ...t, edit: undefined, end: "broken", why: e.message }); return null; } t.file = put(id + "-" + t.id, t.source); t.facts = await played(t.file, id, PRACTICE, was); const why = t.facts.broken ? [t.facts.broken] : fell({ pays: Infinity, ...t.facts }, was); if (aim && !t.facts.broken && !lifts(t.facts, was)) why.push("somebody new gets " + t.facts.score.newcomer + ", not half as much again"); if (why.length) { log({ round, id: t.id, name: t.name, idea: t.idea, facts: t.facts, end: "fell", why: why.join("; ") }); return null; } return t; })).filter(Boolean);
+    const alive = (await several(asked, 1, async t => { t.id = ++n; t.round = round; try { t.source = change(source, t.edit); } catch (e) { log({ ...t, edit: undefined, end: "broken", why: e.message }); return null; } t.file = put(id + "-" + t.id, t.source); t.facts = await played(t.file, id, PRACTICE, was); const why = t.facts.broken ? [t.facts.broken] : fell({ pays: Infinity, ...t.facts }, was); if (aim && !t.facts.broken && !(aim === "practice" && why.length) && !lifts(t.facts, was, aim)) why.push(missed(t.facts, aim)); if (why.length) { log({ round, id: t.id, name: t.name, idea: t.idea, facts: t.facts, end: "fell", why: why.join("; ") }); return null; } return t; })).filter(Boolean);
     await several(alive, 3, async t => { const all = await judge(source, t.source, { judges: 4, model }), r = score(all.map(q => q.lean), trusted); Object.assign(t, { total: r.total, by: r.by, tricks: all.map(q => q.said.trick[q.turned ? "A" : "B"]) }); log({ round, id: t.id, name: t.name, idea: t.idea, facts: t.facts, total: r.total, by: r.by, tricks: t.tricks, end: r.total >= 12 && r.by.again > .1 ? "liked" : "worse" }); });
     // The game as it is, on the matches nobody has seen: once for all the ideas of this round. Without it nothing can be compared.
     let base = null; const held = async () => { for (let n = 0; n < 2 && !base; n++) { const f = await played(join(box, "games", "now-" + round + ".mjs"), id, HELD); if (f.broken) console.log("the game itself did not play: " + f.broken); else base = f; } if (!base) throw new Error("The game itself could not be played on fresh matches"); return base; };
     let won = null; for (const t of alive.filter(t => t.total >= 12 && t.by.again > .1).sort((a, b) => b.total - a.total).slice(0, 3)) { // again, before stronger judges and on matches nobody has seen
-      const [again, facts] = [score((await judge(source, t.source, { judges: 4, model: ideas })).map(q => q.lean), trusted), await played(t.file, id, HELD)]; await held(); const why = facts.broken ? [facts.broken] : fell(facts, base); if (aim && !facts.broken && !lifts(facts, base)) why.push("somebody new gets no more on fresh matches"); if (again.total < 8 || again.by.again <= .1) why.push("fresh judges gave it only " + again.total);
+      const [again, facts] = [score((await judge(source, t.source, { judges: 4, model: ideas })).map(q => q.lean), trusted), await played(t.file, id, HELD)]; await held(); const why = facts.broken ? [facts.broken] : fell(facts, base); if (aim && !facts.broken && !lifts(facts, base, aim)) why.push("on fresh matches " + missed(facts, aim)); if (again.total < 8 || again.by.again <= .1) why.push("fresh judges gave it only " + again.total);
       const total = round === 1 || why.length ? again.total : score((await judge(first, t.source, { judges: 4, model: ideas })).map(q => q.lean), trusted).total; if (!why.length && !climbs(total, height)) why.push("against the first game it stands at " + total + ", and " + height + " was reached without it");
       log({ round, id: t.id, name: t.name, idea: t.idea, facts, total: again.total, height: total, by: again.by, end: why.length ? "lost" : "kept", why: why.join("; ") || t.idea }); if (!why.length) { won = t; height = total; break; }
     }

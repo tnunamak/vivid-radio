@@ -31,4 +31,6 @@ test("a new rule has to add to what was reached without it, held against the gam
 });
 test("a climb for somebody new keeps nothing that leaves them where they were", () => {
   const got = newcomer => ({ score: { newcomer } }); assert.ok(lifts(got(36), got(23))); assert.ok(!lifts(got(30), got(23))); assert.ok(!lifts(got(23), got(23)));
+  const paying = pays => ({ pays, score: { newcomer: 1 } }); assert.ok(lifts(paying(1.8), paying(1.48), "practice")); assert.ok(!lifts(paying(1.55), paying(1.48), "practice"));
+  const blind = share => ({ habit: { share }, score: { newcomer: 1 } }); assert.ok(lifts(blind(.3), blind(.4), "careful")); assert.ok(!lifts(blind(.35), blind(.4), "careful")); assert.ok(!lifts(blind(.5), blind(.4), "careful"));
 });

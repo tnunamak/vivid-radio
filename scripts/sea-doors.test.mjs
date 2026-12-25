@@ -98,3 +98,14 @@ test("swimming into a door starts from the picture on the screen, not from the l
   assert.ok(first && first.distanceTo(shown.p) < .5, `${first?.distanceTo(shown.p)} m`)
 })
 test("a pause moves the lights with the song", () => { const {rules} = swims({late: .1, off: .1, follows: true}, {seconds: 5}), was = rules.lights.map(l => l.t); rules.shift(3); assert.deepEqual(rules.lights.map(l => l.t), was.map(t => t + 3)) })
+
+test("the phone's Back leads to the sea at every moment, and never off the page", () => {
+  // A phone's history: a step back is asked for now and taken a little later, and the page is told then.
+  const phone = (past = [null], told = () => {}) => { let at = past.length - 1; const due = [], it = {get state() { return past[at] }, pushState(s) { past.length = ++at; past.push(s) }, back() { due.push(1) }, get left() { return at < 0 }, settle() { while (due.pop()) { at--; if (at >= 0) told() } }, tell: f => told = f}; return it }
+  const h = phone(), trail = page.createTrail(h), outs = []; h.tell(() => outs.push(trail.moved()))
+  trail.set(); trail.set(); h.back(); h.settle(); assert.deepEqual(outs, [true], "on the way in, Back asks to come out"); assert.ok(!h.left)
+  trail.clear(); h.settle(); assert.ok(!h.left, "being home takes no second step back")
+  trail.set(); trail.clear(); trail.clear(); h.settle(); assert.deepEqual(outs, [true, false], "the way out by the button is not somebody pressing Back"); assert.ok(!h.left, "and it is one step, however often it is asked for")
+  trail.set(); h.back(); h.settle(); assert.deepEqual(outs, [true, false, true])
+  const again = phone([null, {door: 1}]), next = page.createTrail(again); again.tell(() => next.moved()); again.settle(); assert.equal(again.state, null, "loaded again inside a game, the page takes the old step back itself"); assert.ok(!again.left)
+})
