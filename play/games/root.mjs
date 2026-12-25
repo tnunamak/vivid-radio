@@ -129,7 +129,8 @@ function haul(s, i, dt) {
     const dx = i.x - s.ax; if (Math.abs(dx) > 14) s.lean = dx < 0 ? -1 : 1;
     if (P > .12 && (Math.abs(dx) > 14 || P > .4)) { const at = T.paths.findIndex(p => p.side === s.lean); if (at !== T.at) { T.at = at; T.loose = 0; s.emit("lean", { side: s.lean }); } }
   }
-  if (!T.end) s.gap -= climb(s) * dt;
+  // Nothing hunts a beginner until two things are up: the first pull and the first choice are free.
+  if (!T.end && !(s.stage === 1 && s.roots === 1 && s.pulls < 2)) s.gap -= climb(s) * dt;
   const p = T.paths[T.at], pulls = heave(T); let want = P > GRIP ? V * (P - GRIP) / (1 - GRIP) : -70 * (GRIP - P) / GRIP;
   if (pulls !== T.pulls) { if (pulls) s.emit(pulls === 1 ? "brace" : "heave", { y: SOIL + T.d }); T.pulls = pulls; T.hurt = 0; }
   if (pulls === 2) { want = Math.min(want, 0) - 25; T.hurt += P > .5 || T.age > 30 ? dt : 0; if (T.hurt > .2) { T.hurt = -9; if (lose(s, "heave")) return; } }
