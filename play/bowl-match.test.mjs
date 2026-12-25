@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { play } from "./kit/mind.mjs";
 import { openSession } from "./kit/session.mjs";
 import { clamp } from "./kit/run.mjs";
-import bowl, { WIND, BALL, CLOCK, LATE, REACH } from "./games/bowl.mjs";
+import bowl, { WIND, BALL, CLOCK, LATE, REACH, LONG, THIRD, going, lips, mouth } from "./games/bowl.mjs";
 
 const ready = seed => { const q = openSession(bowl, { seed }); q.send("down", 200, 560); q.pass(.8); return q; };
 // ---- Who wins ----
@@ -32,3 +32,25 @@ test("what it says fits the moment, and stops once you know", () => {
   const said = plays => { const all = new Set(); for (let seed = 1; seed < 6; seed++) play(bowl, { seed, seconds: 90, skill: .2, each: ({ s }) => { const cue = bowl.cue(s, plays); if (cue) { all.add(cue); if (/^Get back/.test(cue)) assert.ok(s.you.z > s.sun.z && s.sun.vz < 0); } } }); return all; };
   assert.ok(said(0).has("Get back! Your lip is open.")); assert.equal(said(9).size, 0);
 });
+
+// ---- People ----
+// Somebody who plays with their eyes and no plan: sees a fifth of a second late, aims a little
+// wrong, gets behind the sun, runs through it, and hurries home when it goes past them.
+const busy = s => s.goal || s.wait > 0, flicks = m => { m.far++; const x = 200 + (m.x ?? 0) + m.way[0] * m.far * 9, y = 560 + (m.y ?? 0) - m.way[1] * m.far * 9; if (m.far < 10) return { down: true, x, y }; m.far = m.x = m.y = 0; return { down: false, x, y }; };
+const eye = (s, m, late) => { (m.seen ??= []).push({ ...s.sun }); if (busy(s)) m.seen.length = 0; else while (m.seen.length > late + 1) m.seen.shift(); return m.seen[0] ?? s.sun; };
+const throws = (m, x, z) => { const d = Math.hypot(x, z) || 1; m.way = [x / d, z / d]; m.far = 0; return flicks(m); };
+const person = (s, m) => {
+  if (m.far) return flicks(m); const b = eye(s, m, 24), y = s.you, x = clamp(b.x + b.vx * .4, -7.5, 7.5), z = clamp(b.z + b.vz * .4, -14, 14), gx = -x * .15, gz = 16 - z, far = Math.hypot(gx, gz) || 1, behind = y.z < z - 1.2, d = Math.hypot(x - y.x, z - y.z); if (!(m.n % 60)) m.off = m.r.in(-.3, .3); let dx, dz;
+  if (b.vz < -5 && b.z + b.vz * .9 < -8) { if (y.z < z) { dx = clamp(x + b.vx * clamp((z - y.z) / -b.vz, 0, 1), -7, 7) - y.x; dz = y.z > -8 ? -1 : 0; } else { dx = clamp(x + b.vx * .5, -3, 3) - y.x; dz = -13 - y.z; } }
+  else if (behind && Math.abs((x - y.x) * gz - (z - y.z) * gx) / far < 1.3) { dx = x - y.x; dz = z - y.z; } else if (behind) { dx = x - gx / far * 2.6 - y.x; dz = z - gz / far * 2.6 - y.z; } else { dx = x + (y.x > x ? 3 : -3) - y.x; dz = Math.max(-13.5, z - 5) - y.z; }
+  const c = Math.cos(m.off), q = Math.sin(m.off), ax = dx * c - dz * q, az = dx * q + dz * c; return !busy(s) && y.charge >= 1 && (behind && d < 5.5 && b.vz < 6 || b.vz < -8 && b.z < 0 && d < 7) && m.r() < 1 / 30 ? throws(m, ax, az) : toward(ax, az, m);
+};
+// Stays home, and throws itself at whatever comes.
+const keeper = (s, m) => { if (m.far) return flicks(m); const b = eye(s, m, 24), dx = b.x + b.vx * .4 - s.you.x, dz = b.z + b.vz * .4 - s.you.z; if (!busy(s) && s.you.charge >= 1 && Math.hypot(dx, dz) < 8 && b.vz < -2) { const a = Math.atan2(dx, dz) + m.r.in(-.15, .15); return throws(m, Math.sin(a), Math.cos(a)); } return toward(clamp(b.x, -3, 3) - s.you.x, -12 - s.you.z, m); };
+test("somebody new to it wins about half of their first matches, and few are lopsided", () => { const rival = bowl.fit().rival; let won = 0, close = 0; for (let n = 0; n < 60; n++) { const s = match(4000 + n, rival, { hand: person }); won += s.mine > s.theirs; close += Math.abs(s.mine - s.theirs) < 3; } assert.ok(won / 60 > .5 && won / 60 < .9, "won " + won); assert.ok(close / 60 > .5, "close " + close); });
+test("staying home to throw yourself at the sun is worse than playing", () => { const home = wins(.5, { hand: keeper }, 5000, 60), careful = wins(.5, { skill: .8 }, 5000, 60); assert.ok(careful > home + .12, careful + " against " + home); });
+test("every goal is struck by whoever gets it, from beyond their own third, and a touch on a sun on its way in is a save", () => {
+  let goals = 0, saves = 0; for (let seed = 1; seed < 9; seed++) for (const who of [{ skill: .6 }, { hand: person }]) play(bowl, { seed, seconds: 200, tune: { rival: .4 }, ...who, each: ({ s }, heard) => { for (const e of heard) { if (e.kind === "goal") { goals++; assert.equal(e.over, s.last); assert.ok(s.from * s.last >= -THIRD, "struck from " + s.from); } if (e.kind === "save") { saves++; assert.equal(going(s.sun, lips(s), s.k) === (e.who === "you" ? -1 : 1), false); } } } }); assert.ok(goals > 20 && saves > 10, goals + " and " + saves);
+  const s = { last: 0, clock: 0 }, wide = mouth(s); assert.deepEqual(lips(s), { near: wide, far: wide, wide }); assert.deepEqual(lips({ ...s, last: 1, from: 0 }), { near: 0, far: wide, wide }); assert.deepEqual(lips({ ...s, last: 1, from: -THIRD - .1 }), { near: 0, far: 0, wide }); assert.deepEqual(lips({ ...s, last: -1, from: 0 }), { near: wide, far: 0, wide }); assert.deepEqual(lips({ ...s, last: -1, from: LONG * .6 }), { near: 0, far: 0, wide });
+});
+test("a long shot from home rolls back off the shut lip, and that is said", () => { const q = ready(3), { s } = q; q.send("move", 200, 540); q.pass(.3); Object.assign(s, { last: 1, from: -12, dashes: 1 }); s.foe.x = 7; s.foe.z = 0; Object.assign(s.sun, { x: 0, z: 13, vx: 0, vz: 24 }); q.pass(.4); assert.equal(s.mine, 0); assert.ok(s.sun.vz < 0); assert.match(bowl.cue(s, 0), /Too far out/); });

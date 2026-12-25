@@ -2,10 +2,10 @@
 // The eye stands still and sees all of it, so a hit can be judged; shade, rings of height and a
 // mark on the floor under each ball say where in the bowl everything is.
 import * as THREE from "/vendor/three-160.module.js";
-import { WIND, WIDE, LONG, DEEP, BALL, SUN, CLOCK, height, mouth, aim } from "../games/bowl.mjs";
+import { WIND, WIDE, LONG, DEEP, BALL, SUN, CLOCK, THIRD, height, lips, aim } from "../games/bowl.mjs";
 
 const f = v => v.toFixed(3), SEA = -2.4, DOTS = 16, TRAIL = 200, PETALS = 30;
-const LIGHT = `uniform vec3 sun, you, foe, day, dusk; uniform vec4 leanYou, leanFoe, burst; uniform float time, noon, glow, open;
+const LIGHT = `uniform vec3 sun, you, foe, day, dusk; uniform vec4 leanYou, leanFoe, burst; uniform vec2 open; uniform float time, noon, glow;
 const float WIDE=${f(WIDE)}, LONG=${f(LONG)}, DEEP=${f(DEEP)}, BALL=${f(BALL)};
 vec3 eye(vec3 c){ c=1.-exp(-max(c,0.)*1.5); return max(vec3(0.),mix(vec3(dot(c,vec3(.30,.59,.11))),c,1.42)); }
 float shade(vec3 p, vec3 b, vec3 from, float r){ vec3 d=from-p; float l=length(d); d/=l; vec3 m=b-p; float t=dot(m,d); if(t<0.||t>l) return 1.; float s=.15+t*.06; return smoothstep(r-s, r+s, length(m-d*t)); }
@@ -17,7 +17,7 @@ export function createView(canvas, { calm = false } = {}) {
   const gl = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" }); if (!gl) throw new Error("No WebGL 2");
   const renderer = new THREE.WebGLRenderer({ canvas, context: gl }); renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(36, .5, 1, 300), v3 = () => ({ value: new THREE.Vector3() }), v4 = () => ({ value: new THREE.Vector4() });
-  const u = { sun: v3(), you: v3(), foe: v3(), day: v3(), dusk: v3(), leanYou: v4(), leanFoe: v4(), burst: v4(), time: { value: 0 }, noon: { value: 0 }, glow: { value: 1 }, open: { value: 3 }, sharp: { value: 1 } };
+  const u = { sun: v3(), you: v3(), foe: v3(), day: v3(), dusk: v3(), leanYou: v4(), leanFoe: v4(), burst: v4(), time: { value: 0 }, noon: { value: 0 }, glow: { value: 1 }, open: { value: new THREE.Vector2(3, 3) }, sharp: { value: 1 } };
   const paint = (vertex, fragment, more = {}, options = {}) => new THREE.ShaderMaterial({ uniforms: { ...u, ...more }, vertexShader: vertex, fragmentShader: LIGHT + fragment, ...options });
   const add = (geometry, material, order = 0) => { const m = new THREE.Mesh(geometry, material); m.frustumCulled = false; m.renderOrder = order; scene.add(m); return m; }, glowing = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
   const place = "varying vec3 p; void main(){ p=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }";
@@ -55,18 +55,20 @@ export function createView(canvas, { calm = false } = {}) {
       float mine=smoothstep(2.2,-2.2,p.z+.5*sin(p.x*.9)); vec3 ink=mix(vec3(.98,.40,.38),vec3(.10,.72,.74),mine); vec3 c=mix(vec3(1.,.90,.76),ink,.26+.62*smoothstep(.0,.9,up));
       // Petals pressed into the bowl, and a gold ring for every step of height.
       float an=atan(p.z/LONG,p.x/WIDE)/6.2831853*${f(PETALS)}; float seam=1.-smoothstep(0.,.05+fwidth(an),abs(fract(an)-.5)*-1.+.5); c*=1.-.20*seam*smoothstep(.02,.35,up); c*=.95+.05*cos(an*50.)*smoothstep(.1,.5,up); float rings=line(up*8.,.018)*smoothstep(.04,.07,up); c=mix(c,vec3(.86,.60,.26),rings*.62); float half2=smoothstep(.10,.03,abs(p.z))+smoothstep(.12,.04,abs(length(p.xz)-2.6)); c=mix(c,vec3(.86,.60,.26),min(1.,half2)*.55);
+      // The line of each third: a touch from behind your own does not open the far lip.
+      c=mix(c,p.z>0.?vec3(1.,.30,.28):vec3(.02,.50,.56),smoothstep(.17,.09,abs(abs(p.z)-${f(THIRD)}))*.75);
       vec3 sky=mix(vec3(.98,.80,1.02),vec3(1.28,1.20,1.08),noon); vec3 d=normalize(SKY); float open2=min(shade(p,you,p+d*30.,BALL),shade(p,foe,p+d*30.,BALL))*shade(p,sun,p+d*30.,${f(SUN)}); float face=max(dot(n,d),0.);
       vec3 s=sun-p; float l=length(s); s/=l; float seen=min(shade(p,you,sun,BALL),shade(p,foe,sun,BALL)); float near=reach(l)*(max(dot(n,s),0.)*.75+.25)*seen;
       vec3 w=normalize(cameraPosition-p), k=normalize(s+w); float wet=pow(max(dot(n,k),0.),60.)*reach(l)*seen;
       vec3 lit=c*sky*(.34+.62*face*(.30+.70*open2))+c*day*near*.95+day*wet*.35; float foot=min(length(p-you)-BALL,length(p-foe)-BALL); lit*=1.-.55*smoothstep(.8,0.,foot); lit*=1.-.4*smoothstep(.7,0.,length(p-sun)-${f(SUN)})*(1.-min(1.,glow));
       mark(lit,you,leanYou,vec3(.05,1.,.92)); mark(lit,foe,leanFoe,vec3(1.,.16,.12));
       // The lips shine while they are open, wider when the time is up.
-      float gate=smoothstep(open+.12,open-.12,abs(p.x))*smoothstep(.70,1.02,abs(b)); lit+=(b>0.?vec3(1.,.34,.26):vec3(.10,.95,.95))*gate*(.30+.28*sin(abs(p.z)*5.-time*5.*1.)*.5+.22);
+      float way2=b>0.?open.y:open.x, gate=smoothstep(way2+.12,way2-.12,abs(p.x))*smoothstep(.70,1.02,abs(b)); lit+=(b>0.?vec3(1.,.34,.26):vec3(.10,.95,.95))*gate*(.30+.28*sin(abs(p.z)*5.-time*5.*1.)*.5+.22);
       gl_FragColor=vec4(eye(lit*1.15),1.); }`, {}, { side: THREE.DoubleSide }));
 
   // The rim is a gold bead that is only there where the sun cannot go over.
   const edge = [], rail = []; const RN = 160; for (let i = 0; i <= RN; i++) { const a = i / RN * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), e = superR(c, s); for (let k = 0; k < 6; k++) { const t = k / 6 * Math.PI * 2, r = 1 + Math.cos(t) * .16 / 11; edge.push(c * e * WIDE * r, DEEP + .10 + Math.sin(t) * .22, s * e * LONG * r); if (i < RN) { const q = i * 6 + k, z = i * 6 + (k + 1) % 6; rail.push(q, z, q + 6, z, z + 6, q + 6); } } }
-  const bead = new THREE.BufferGeometry(); bead.setAttribute("position", new THREE.Float32BufferAttribute(edge, 3)); bead.setIndex(rail); add(bead, paint(place, `varying vec3 p; void main(){ if(abs(p.x)<open && abs(p.z)>LONG*.8) discard; float l=length(sun-p); vec3 c=vec3(.95,.70,.32)*(mix(.55,1.05,noon)+.5*smoothstep(DEEP,DEEP+.3,p.y))*.8+day*reach(l)*.7; gl_FragColor=vec4(eye(c),1.); }`, {}, { side: THREE.DoubleSide }));
+  const bead = new THREE.BufferGeometry(); bead.setAttribute("position", new THREE.Float32BufferAttribute(edge, 3)); bead.setIndex(rail); add(bead, paint(place, `varying vec3 p; void main(){ if(abs(p.x)<(p.z>0.?open.y:open.x) && abs(p.z)>LONG*.8) discard; float l=length(sun-p); vec3 c=vec3(.95,.70,.32)*(mix(.55,1.05,noon)+.5*smoothstep(DEEP,DEEP+.3,p.y))*.8+day*reach(l)*.7; gl_FragColor=vec4(eye(c),1.); }`, {}, { side: THREE.DoubleSide }));
 
   const round = new THREE.SphereGeometry(1, 40, 26), body = `uniform vec3 here; uniform float size; varying vec3 p,n; void main(){ n=position; p=here+position*size; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
   const pearl = (ink, deep) => { const own = { here: v3(), size: { value: BALL }, spin: { value: new THREE.Matrix4() }, ink: { value: new THREE.Color(...ink) }, deep: { value: new THREE.Color(...deep) }, other: v3(), hot: { value: 0 }, charge: { value: 1 } };
@@ -108,7 +110,9 @@ export function createView(canvas, { calm = false } = {}) {
       // The wall is struck: the petals there are thrown out and swing back.
       const speed = Math.hypot(s.sun.vx, s.sun.vz), gone = Math.hypot(s.sun.vx - (was.vx ?? 0), s.sun.vz - (was.vz ?? 0)); springs.forEach((q, i) => { const a = (i + .5) / PETALS * 6.283, c = Math.cos(a), b = Math.sin(a), e = superR(c, b), dx = c * e * WIDE - at.x, dz = b * e * LONG - at.z, near = Math.exp(-(dx * dx + dz * dz) * .16); if (gone > 3 && !moved) q.v += near * Math.min(14, gone * .9); q.v += near * speed * dt * 2.2; q.v += (-q.x * 70 - q.v * 5) * Math.min(dt, .03); q.x = Math.max(-.6, Math.min(1.1, q.x + q.v * Math.min(dt, .03))); bends.value[i] = q.x * .8; });
       Object.assign(was, { s, t: s.t, hits: s.hits, foeHits: s.foeHits, goalAt: s.goalAt, wait: s.wait, vx: s.sun.vx, vz: s.sun.vz }); back.flare *= Math.exp(-4 * dt); u.burst.value.z += dt;
-      const late = Math.min(1, s.clock / CLOCK); noon += (.12 + .88 * late - noon) * (fresh ? 1 : Math.min(1, dt)); u.noon.value = noon; u.time.value = s.real; u.day.value.set(1, .56 + .2 * noon, .20 + .2 * noon); u.glow.value = (1.15 - .25 * noon) * (1 + back.flare * .3) * (s.goal ? Math.max(0, 1 - fallen * .5) : 1); u.open.value = mouth(s);
+      const late = Math.min(1, s.clock / CLOCK); noon += (.12 + .88 * late - noon) * (fresh ? 1 : Math.min(1, dt)); u.noon.value = noon; u.time.value = s.real; u.day.value.set(1, .56 + .2 * noon, .20 + .2 * noon); u.glow.value = (1.15 - .25 * noon) * (1 + back.flare * .3) * (s.goal ? Math.max(0, 1 - fallen * .5) : 1); 
+      // A lip is shut by the gold bead closing over it from both ends, and opens the same way.
+      const { near, far } = lips(s), quick = fresh || moved ? 1 : 1 - Math.exp(-16 * dt); u.open.value.x += ((near || -.3) - u.open.value.x) * quick; u.open.value.y += ((far || -.3) - u.open.value.y) * quick;
       star.material.uniforms.here.value.copy(at); star.material.uniforms.size.value = SUN * (1 + back.flare * .06); halo.material.uniforms.here.value.copy(at); halo.material.uniforms.size.value = 2.5 + back.flare * .9;
 
       const { hit, line } = aim(s), ink = beads.material.uniforms.ink.value; if (line.over > 0) ink.setRGB(1, 1, .9); else if (line.over < 0) ink.setRGB(.45, 0, .06); else ink.setRGB(.03, .15, .36);
