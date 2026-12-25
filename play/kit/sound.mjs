@@ -23,8 +23,10 @@ export function prepare(of) {
   for (const it of new Set([of, "water", "string"])) for (let octave = 0; octave < OCTAVES.length; octave++) for (let turn = 0; turn < (it === of ? 2 : 1); turn++) todo.push(() => noteOf(it, octave, turn));
   for (const name of ["swish", "bad", "gulp"]) for (let turn = 0; turn < 2; turn++) todo.push(() => other(name, turn)); for (const name of ["kick", "bass", "brush", "hat"]) todo.push(() => other(name, 0));
   // A little at a time, so the picture on the title keeps moving. What is not ready is made when asked for.
-  const some = () => { const from = performance.now(); while (todo.length && performance.now() - from < 4) todo.shift()(); if (todo.length) setTimeout(some, 16); }; some();
+  const some = () => { const from = performance.now(); while (todo.length && performance.now() - from < 4) { const data = todo.shift()(); if (globalThis.AudioBuffer) copy(data); } if (todo.length) setTimeout(some, 16); }; some();
 }
+// The phone's own copy of a recording. It needs no running sound, so the title can make it too.
+const copies = new WeakMap(), copy = data => { let b = copies.get(data); if (!b) { b = new AudioBuffer({ length: data.length, sampleRate: RATE }); b.copyToChannel(data, 0); copies.set(data, b); } return b; };
 // Give it a context of your own to write the sound of a recorded match to a file.
 export function createSound({ context = null } = {}) {
   let ac, gate, near, far, bed, on = true, broken = false, of = "wood", root = 0, song = null, last = {}, turns = {}, tired = {}, climbs = {}, lane = 2, ducked = { at: -9, deep: 0 }, kept = new Map();
@@ -43,16 +45,16 @@ export function createSound({ context = null } = {}) {
   }
   // A phone whose sound cannot be set up plays on in silence.
   function ready() { if (!on || broken) return false; try { if (!ac && !build()) return false; } catch (e) { broken = true; console.error(e); return false; } if (!context && ac.state !== "running") ac.resume().catch(() => {}); return true; }
-  const recording = data => { let b = kept.get(data); if (!b) { b = ac.createBuffer(1, data.length, RATE); b.copyToChannel(data, 0); kept.set(data, b); } return b; };
+  const recording = data => { if (globalThis.AudioBuffer) return copy(data); let b = kept.get(data); if (!b) { b = ac.createBuffer(1, data.length, RATE); b.copyToChannel(data, 0); kept.set(data, b); } return b; };
   const hush = (v, soon = .012) => { const t = ac.currentTime; v.out.gain.cancelScheduledValues(t); v.out.gain.setTargetAtTime(0, t, soon); v.src.stop(t + soon * 5); live.delete(v); };
-  // Cut from the mix at its last link, the rest of it is forgotten by itself.
-  function track(src, out, group) { const v = { src, out, group }; live.add(v); src.onended = () => { live.delete(v); out.disconnect(); }; }
+  // A filter is the dearest thing to make, so one that has fallen silent is kept for the next sound.
+  const spare = [], pair = () => { const it = spare.pop(); if (it) { it.out.gain.cancelScheduledValues(0); return it; } const dull = ac.createBiquadFilter(), out = ac.createGain(); dull.Q.value = .5; dull.connect(out); return { dull, out }; };
+  function track(src, out, group, again) { const v = { src, out, group }; live.add(v); src.onended = () => { live.delete(v); src.disconnect(); out.disconnect(); if (again) spare.push(again); }; }
   // One thing sounding. t is when a hand is laid on it, bright is how much of its top is heard.
   function sound(data, { rate = 1, g = .2, at = 0, bright = 12000, t = 0, to = near[lane], group = "hit" } = {}) {
     if (group === "hit") { let n = 0, old = null; for (const v of live) if (v.group === "hit") { n++; old ??= v; } if (n >= MOST) hush(old); }
-    const src = ac.createBufferSource(), dull = ac.createBiquadFilter(), out = ac.createGain(), s = ac.currentTime + at; src.buffer = recording(data); src.playbackRate.value = rate; dull.frequency.value = bright; // It is a lowpass already.
-    out.gain.setValueAtTime(g, s); src.connect(dull).connect(out).connect(to);
-    track(src, out, group); src.start(s); const whole = data.length / RATE / rate; if (t && t < whole) { out.gain.setTargetAtTime(0, s + t, t * .3 + .03); src.stop(s + Math.min(whole, t * 2.5 + .2)); }
+    const src = ac.createBufferSource(), it = pair(), { dull, out } = it, s = ac.currentTime + at; src.buffer = recording(data); src.playbackRate.value = rate; dull.frequency.value = bright; out.gain.setValueAtTime(g, s); src.connect(dull); out.connect(to);
+    track(src, out, group, it); src.start(s); const whole = data.length / RATE / rate; if (t && t < whole) { out.gain.setTargetAtTime(0, s + t, t * .3 + .03); src.stop(s + Math.min(whole, t * 2.5 + .2)); }
   }
   const often = (id, gap) => { const n = ac.currentTime; if (n - (last[id] ?? -9) < gap) return true; last[id] = n; };
   // The same blow over and over is heard less and less, and never twice alike. A harder one is new again.

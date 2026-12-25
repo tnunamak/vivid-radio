@@ -11,7 +11,7 @@ import { MOST, ceiling, createSound } from "./kit/sound.mjs";
 // A context that makes no sound but remembers everything asked of it, with a clock the test moves.
 function stand() {
   const all = [], dial = () => { const d = { value: 0, steps: [], setValueAtTime(v, t) { d.steps.push([t, v]); }, linearRampToValueAtTime(v, t) { d.steps.push([t, v]); }, exponentialRampToValueAtTime(v, t) { d.steps.push([t, v]); }, setTargetAtTime(v, t) { d.steps.push([t, v]); }, cancelScheduledValues(t) { d.steps = d.steps.filter(q => q[0] < t); } }; return d; };
-  const make = kind => () => { const n = { kind, to: [], connect(q) { n.to.push(q); return q; }, disconnect() { n.to = []; n.gone = true; }, start(t) { n.from = t; n.till = n.buffer && !n.loop ? t + n.buffer.length / RATE / n.playbackRate.value : Infinity; }, stop(t) { n.till = Math.min(n.till, t); } }; for (const q of ["gain", "frequency", "Q", "pan", "threshold", "knee", "ratio", "attack", "release", "playbackRate", "detune"]) n[q] = dial(); all.push(n); return n; };
+  const make = kind => () => { const n = { kind, to: [], connect(q) { n.to.push(q); n.gone = false; return q; }, disconnect() { n.to = []; n.gone = true; }, start(t) { n.from = t; n.till = n.buffer && !n.loop ? t + n.buffer.length / RATE / n.playbackRate.value : Infinity; }, stop(t) { n.till = Math.min(n.till, t); } }; for (const q of ["gain", "frequency", "Q", "pan", "threshold", "knee", "ratio", "attack", "release", "playbackRate", "detune"]) n[q] = dial(); all.push(n); return n; };
   const context = { state: "running", sampleRate: 48000, currentTime: 0, destination: { kind: "phone", to: [] }, resumed: 0, async resume() { context.resumed++; }, createBuffer: (_, length) => ({ length, copyToChannel(data) { this.data = data; } }) };
   for (const kind of ["Gain", "Oscillator", "BufferSource", "BiquadFilter", "DynamicsCompressor", "WaveShaper", "Convolver", "StereoPanner"]) context["create" + kind] = make(kind);
   const sources = () => all.filter(n => n.from != null), pass = seconds => { context.currentTime += seconds; for (const n of sources()) if (!n.done && n.till <= context.currentTime) { n.done = true; n.onended?.(); } };
@@ -39,8 +39,11 @@ test("twenty of anything in two seconds never pile up, and all of it is let go",
   for (const [name, args] of Object.entries(FEED)) { const q = stand(); q.sound.play("tick"); q.pass(1); const still = q.all.length; let most = 0; for (let n = 0; n < 20; n++) { q.sound.play(name, ...args); most = Math.max(most, q.ringing()); q.pass(.1); } assert.ok(most <= MOST + 6, name + " " + most); q.pass(4); assert.equal(q.ringing(), 0, name); assert.equal(q.all.slice(still).filter(n => n.kind === "Gain" && !n.gone).length, 0, name + " leaves nodes behind"); }
   const q = stand(); for (let n = 0; n < 300; n++) { for (const name of ["note", "chord", "thud", "drop"]) q.sound.play(name, ...FEED[name].map(v => name === "note" || name === "drop" ? n % 14 : v)); assert.ok(q.sources().filter(s => s.till > q.context.currentTime + .1).length <= MOST, "everything at once"); q.pass(.03); }
 });
+test("a silent filter is used again, and never while its last sound is still heard", () => {
+  const q = stand(); for (let n = 0; n < 200; n++) { q.sound.play("note", n % 9); q.sound.play("drop", n % 7); const on = q.sources().filter(s => !s.done).map(s => s.to[0]); assert.equal(new Set(on).size, on.length, "two sounds share one filter"); q.pass(.05); } assert.ok(q.all.filter(n => n.kind === "BiquadFilter").length <= MOST + 8, "a new one every time");
+});
 test("a blow repeated is quieter and never twice the same, and a harder one is heard anew", () => {
-  const q = stand(), hits = []; const loud = () => q.all.findLast(n => n.kind === "Gain").gain.steps[0][1]; for (let n = 0; n < 12; n++) { q.sound.play("thud", .4); const s = q.sources().at(-1); hits.push({ wave: s.buffer, rate: s.playbackRate.value, g: loud() }); q.pass(.1); }
+  const q = stand(), hits = []; const loud = () => q.sources().at(-1).to[0].to[0].gain.steps[0][1]; for (let n = 0; n < 12; n++) { q.sound.play("thud", .4); const s = q.sources().at(-1); hits.push({ wave: s.buffer, rate: s.playbackRate.value, g: loud() }); q.pass(.1); }
   for (let n = 1; n < 12; n++) { assert.notEqual(hits[n].wave, hits[n - 1].wave); assert.notEqual(hits[n].rate, hits[n - 1].rate); } assert.ok(hits[11].g < hits[0].g * .8); q.sound.play("thud", 1); assert.ok(loud() > hits[0].g * 1.5);
 });
 test("a streak goes on climbing after the game has stopped counting", () => {
@@ -73,7 +76,7 @@ test("a phone that cannot make sound still plays", t => {
 });
 test("a blow comes from where it happened, and a new match forgets the last game's key", async () => {
   const [game] = await load(["drum"]), q = stand(), said = [], real = q.sound.place; q.sound.place = x => { said.push(x); real(x); }; const match = createMatch(game, { seed: 3, sound: q.sound }); match.session.send("down", 200, 600); for (let n = 0; n < 60 * 6; n++) { if (n % 60 === 30) match.session.send("up", 200, 700); if (n % 60 === 50) match.session.send("down", 120, 600); match.run(1 / 60); } assert.ok(said.some(x => Number.isFinite(x) && Math.abs(x) <= 1.2)); assert.ok(said.every(x => x === undefined || Number.isNaN(x) || Math.abs(x) < 3));
-  const lane = x => { q.sound.place(x); q.pass(1); q.sound.play("thud", 1); return q.all.findLast(n => n.kind === "Gain").to[0].pan.value; }; assert.ok(lane(-1) < -.3); assert.ok(lane(1) > .3); assert.equal(lane(), 0);
+  const lane = x => { q.sound.place(x); q.pass(1); q.sound.play("thud", 1); return q.sources().at(-1).to[0].to[0].to[0].pan.value; }; assert.ok(lane(-1) < -.3); assert.ok(lane(1) > .3); assert.equal(lane(), 0);
   const pitch = root => { q.sound.from({ music: { root } }); q.sound.play("note", 5); return q.sources().at(-1).playbackRate.value; }; assert.ok(pitch(-5) < pitch(0));
 });
 test("the room is short and quiet enough to stand in", () => { const wave = chamber(0, 48000); assert.ok(wave.every(v => Math.abs(v) < 1)); assert.ok(Math.abs(wave.at(-1)) < .002); });
