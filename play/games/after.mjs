@@ -55,12 +55,12 @@ const PAY = [1, 2, 4, 8, 16, 32, 64, 128, 256];
 export const GOALS = [1500, 10000, 48000, 180000, 560000, 1600000, 5000000, 13000000, 50000000];
 const CROWD = [5, 7, 9, 11, 13, 15, 17, 19, 26];
 // Three streets with a front row of their own, either way round. Twins: only one snap brings both ends
-// together. The strongman: he needs everybody thrown at him from far off. The cyclist: hit him into his
-// own wall and he comes back through all the rest.
+// together. The strongman: he needs everybody thrown at him from far off. The waiter: throw the one who
+// watches at him, away from all the others, and his plates floor the rest.
 export const SETS = {
   4: { name: "Twins' street", row: [["walker", 92], ["phone", 164], ["phone", 236], ["twin", 308]] },
   6: { name: "Strongman's street", row: [["walker", 56], ["walker", 128], ["phone", 200], ["strong", 272]] },
-  8: { name: "Cyclists' street", row: [["cyclist", 56], ["walker", 128], ["phone", 200], ["phone", 272]] },
+  8: { name: "Waiters' street", row: [["waiter", 104], ["walker", 148], ["phone", 192], ["phone", 264]] },
 };
 const nameOf = (n, law) => LAWS[law]?.name ?? SETS[n]?.name ?? "Street " + n;
 const lawed = (s, n) => n === STREETS || n > 2 && n % 2 === 1 || s.level >= 3 && n > 1;

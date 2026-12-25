@@ -1,7 +1,7 @@
 // The rules that make After You a game of leading people astray.
 import test from "node:test";
 import assert from "node:assert/strict";
-import after, { CARDS, GOALS, LAWS, SETS, goalOf, hint, hurry, stay } from "./games/after.mjs";
+import after, { CARDS, GOALS, KINDS, LAWS, SETS, goalOf, hint, hurry, stay } from "./games/after.mjs";
 import { openSession } from "./kit/session.mjs";
 
 // A quiet street with only the people named: [kind, x, d].
@@ -66,7 +66,7 @@ test("a slow lean fools nobody", () => {
   const q = scene([["walker", 330, 260]]), heard = []; for (let n = 0; n < 60; n++) { q.send("move", 200 - n * .8, 690); heard.push(...q.tick() ?? []); } assert.equal(q.s.folk[0].state, "look"); assert.ok(q.s.x < 160); assert.ok(!heard.some(e => e.kind === "feint"));
 });
 test("a flick before they have looked up fools nobody", () => {
-  const q = scene([["walker", 300, 400]]); snap(q, 1); assert.equal(q.s.folk[0].state, "look"); assert.equal(q.s.folk[0].x, 300); assert.equal(q.s.pot, 0);
+  const q = scene([["walker", 300, 400]]); snap(q, 1); assert.equal(q.s.folk[0].state, "look"); assert.ok(Math.abs(q.s.folk[0].x - 300) < .01); assert.equal(q.s.pot, 0);
 });
 test("losing says how long ago the pot was enough", () => {
   const q = scene([["phone", 200, 60]]); Object.assign(q.s, { hearts: 1, goal: 200, base: 50, count: 5, pot: 250, waves: 5, enough: 3 }); q.pass(.5); assert.ok(q.s.over); assert.match(q.s.why, /It was enough 2 crowds ago/);
@@ -90,12 +90,14 @@ const jump = (x, dx, way) => { const q = scene([["walker", 200, 300]]); q.s.x = 
 test("both snaps are equally hard, and by a wall there is only room to lead one way", () => {
   const near = (a, b) => assert.ok(Math.abs(a - b) < 40, a + " " + b); near(jump(200, 100, 1), jump(200, 100, -1)); assert.ok(jump(330, -140, 1) > jump(330, 140, 1) * 1.6);
 });
-// How many fall when you lead a row dx to one side and snap that way. Nobody can hurt you here.
-const bowl = (row, dx, way, street) => { const q = scene(row.map(([kind, x]) => [kind, x, 300]), { street }); q.s.safe = 99; lead(q, dx); snap(q, way); return q.s.count * q.s.count * q.s.shine; };
-const both = (row, street = 2) => [-1, 1].map(way => Math.max(bowl(row, -130, way, street), bowl(row, 130, way, street)));
+// What a row is worth when it walks up from the far end, each at their own pace, and you lead it dx
+// to one side as soon as they look, then snap that way. Nobody can hurt you here.
+const bowl = (row, dx, way, street) => { const q = scene(row.map(([kind, x]) => [kind, x, 540]), { street }); for (const p of q.s.folk) p.sp = KINDS[p.kind].sp; q.s.safe = 99; while (!q.s.folk.some(p => p.state === "look")) q.tick(); lead(q, dx, .6); snap(q, way); return q.s.count * q.s.count * q.s.shine; };
+const both = (row, street = 2) => [-1, 1].map(way => Math.max(...[-130, 0, 130].map(dx => bowl(row, dx, way, street))));
+const turned = row => row.map(([k, x]) => [k, 400 - x]);
 test("three later streets each turn round what the best snap is", () => {
-  const said = {}; for (const [n, { row }] of Object.entries(SETS)) { said[n] = both(row, +n); said[n + " turned round"] = both(row.map(([k, x]) => [k, 400 - x]), +n); } said.plain = both([["walker", 92], ["phone", 164], ["phone", 236], ["phone", 308]]); console.log("snap left, snap right:", JSON.stringify(said));
-  assert.ok(said.plain[0] > said.plain[1] * 2); assert.ok(said[4][0] > said[4][1] * 2); assert.ok(said[6][0] > said[6][1] * 2); assert.ok(said[8][1] > said[8][0] * 1.5, "the cyclist is hit away from the phones");
+  const said = {}; for (const [n, { row }] of Object.entries(SETS)) { said[n] = both(row, +n); said[n + " turned round"] = both(turned(row), +n); } said.plain = both([["walker", 92], ["phone", 164], ["phone", 236], ["phone", 308]]); console.log("snap left, snap right:", JSON.stringify(said));
+  assert.ok(said.plain[0] > said.plain[1] * 2); assert.ok(said[4][0] > said[4][1] * 2); assert.ok(said[6][0] > said[6][1] * 2); assert.ok(said[8][1] > said[8][0] * 2, "the waiter is hit away from the phones");
   for (const n of [4, 6, 8]) assert.ok((said[n][0] > said[n][1]) !== (said[n + " turned round"][0] > said[n + " turned round"][1]));
 });
 test("the moving thumb on the screen shows the better snap", () => {
