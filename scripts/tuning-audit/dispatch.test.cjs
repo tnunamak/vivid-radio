@@ -87,7 +87,7 @@ async function capture({note, initial, refined, rows=[], write=draft, verdict, p
   await assert.rejects(async () => {
     if (privateRoom)
       return server.privateTake({station:tuning,recent:previous,signal,stage:noop,stillWanted:() => true,acceptSound:noop,ready:() => 0,shedArtwork:() => false});
-    const song = await server.writeSong({local:true},note,155,signal);
+    const song = await server.writeSong({local:true},tuning,155,signal);
     return server.finishTrack(tuning,song,"attempt",signal);
   }, err => err === stop);
   assert.equal(trace.post.url,"offline:/v1/audio/generate");
