@@ -1,7 +1,7 @@
 // Watch any recorded match, with the finger that played it. Only for whoever holds the key to
 // the records, or on the lab's own computer. Nothing here is loaded for somebody who plays,
 // and nothing from a record is ever put on the page as anything but text.
-import { playable, rowsOf, tapeOf, unpack, visits } from "./tape.mjs";
+import { lazy, playable, rowsOf, tapeOf, visits } from "./tape.mjs";
 
 const STYLE = `#watch{position:fixed;inset:0;z-index:9;display:grid;grid-template-columns:minmax(260px,360px) 1fr;background:var(--ink);color:var(--paper);font-size:15px}
 #watch nav{overflow:auto;padding:16px;border-right:1px solid #ffffff1c}#watch h1{font-size:24px;margin:0 0 12px}#watch h2{font-size:15px;margin:18px 0 6px;color:var(--soft)}
@@ -15,8 +15,8 @@ const make = (tag, text, more = {}) => Object.assign(document.createElement(tag)
 async function read(kind, key) { const res = await fetch("api/" + kind, { headers: key ? { authorization: "Bearer " + key } : {} }); if (res.status === 404) return null; if (!res.ok) throw new Error("The site answered " + res.status + "."); return rowsOf(await res.text()); }
 export function lists(trace, play) {
   const found = visits(trace), ids = new Set(found.map(v => v.visit));
-  const all = found.filter(v => v.runs.length).map(v => ({ title: new Date(v.began).toLocaleString() + (v.phone ? ", phone " + v.phone.slice(0, 6) : ""), began: v.began, rules: v.rules, runs: v.runs.map(run => ({ ...tapeOf(run), version: run.version, score: run.end?.score, how: run.end ? run.end.quit ? "left" : "ended" : "cut off", pauses: run.pauses.map(p => p.tick) })) }));
-  const days = new Map(); for (const p of play) if (playable(p) && !ids.has(p.visit)) { const day = p.at.slice(0, 10); if (!days.has(day)) days.set(day, { title: day + ", before visits were recorded", began: Date.parse(p.at), runs: [] }); let log = null; try { log = unpack(p.log); } catch { /* Then it cannot be watched. */ } days.get(day).runs.push({ ...p, log, whole: true, check: { ticks: p.ticks, mark: p.mark }, how: p.quit ? "left" : "ended", pauses: [] }); }
+  const all = found.filter(v => v.runs.length).map(v => ({ title: new Date(v.began).toLocaleString() + (v.phone ? ", phone " + v.phone.slice(0, 6) : ""), began: v.began, rules: v.rules, runs: v.runs.map(run => Object.assign(tapeOf(run), { version: run.version, score: run.end?.score, how: run.end ? run.end.quit ? "left" : "ended" : "cut off", pauses: run.pauses.map(p => p.tick) })) }));
+  const days = new Map(); for (const p of play) if (playable(p) && !ids.has(p.visit)) { const day = p.at.slice(0, 10); if (!days.has(day)) days.set(day, { title: day + ", before visits were recorded", began: Date.parse(p.at), runs: [] }); days.get(day).runs.push(lazy({ ...p, check: { ticks: p.ticks, mark: p.mark }, how: p.quit ? "left" : "ended", pauses: [] }, p.log?.length ? [p.log] : null)); }
   return [...all, ...days.values()].sort((a, b) => b.began - a.began);
 }
 
@@ -49,7 +49,7 @@ export async function open() {
     show.note = tape.whole === false ? "Part of the finger never arrived, so this may not be what happened." : exact ? "" : tape.check ? "Played by other rules than these, so this may not be what happened. Open it in the lab, or use theatre.mjs film." : "Nothing was left to check this against.";
     moments.replaceChildren(...found.slice(0, 60).map(([tick, what]) => { const b = make("button", seconds(tick) + " " + what); b.onclick = () => { seek(tick); going = true; playing.textContent = "Pause"; }; return b; }));
   }
-  for (const visit of list) { nav.append(make("h2", visit.title)); visit.runs.forEach(tape => { const b = make("button", (tape.version ?? tape.game) + ", " + seconds(tape.ticks) + ", " + (tape.score ?? "no score") + ", " + tape.how, { disabled: !tape.log?.length }); if (b.disabled) b.title = "Its finger was not kept."; b.onclick = () => watch(visit, tape, b); nav.append(b); }); }
+  for (const visit of list) { nav.append(make("h2", visit.title)); visit.runs.forEach(tape => { const b = make("button", (tape.version ?? tape.game) + ", " + seconds(tape.ticks) + ", " + (tape.score ?? "no score") + ", " + tape.how, { disabled: !tape.parts?.length }); if (b.disabled) b.title = "Its finger was not kept."; b.onclick = () => watch(visit, tape, b); nav.append(b); }); }
   const frame = now => {
     requestAnimationFrame(frame); const dt = Math.min(.1, (now - last) / 1000) * rate; last = now; if (!show) return; const { match, tape } = show;
     if (going) for (let left = dt; left > 0 && !match.finished; left -= 1 / 12) match.run(Math.min(left, 1 / 12));

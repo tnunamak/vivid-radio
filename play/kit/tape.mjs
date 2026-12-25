@@ -36,7 +36,7 @@ export const bar = (edges, ms) => { let i = 0; while (i < edges.length && ms > e
 const add = (a, b) => Array.isArray(b) ? b.map((n, i) => n + (a[i] ?? 0)) : a;
 // Anybody can send the site a visit, so nothing in one is trusted. A name becomes the name of
 // a file, and a length becomes work, and neither may be made up.
-const LONGEST = 120 * 3600 * 2, WEEK = 7 * 864e5, YEAR2100 = 4.1e12, whole = (n, most) => Number.isInteger(n) && n >= 0 && n <= most;
+const LONGEST = 120 * 3600 * 2, DECADE = 3.2e11, YEAR2100 = 4.1e12, whole = (n, most) => Number.isInteger(n) && n >= 0 && n <= most;
 // Rows as they were kept, without the ones cut off or made up. The characters that steer a
 // terminal are taken out here, once, so nothing that reads a record has to think of them.
 const plain = (_, v) => typeof v === "string" ? v.replace(/[\p{Cc}\p{Cf}]/gu, "") : v;
@@ -44,13 +44,23 @@ export const rowsOf = text => text.split("\n").filter(Boolean).flatMap(line => {
 export const playable = p => /^[a-z]{2,12}$/.test(p?.game) && (p.version == null || /^[a-z]{2,12}(-[a-z]{2,12})?$/.test(p.version)) && p.game !== "check" && whole(p.ticks, LONGEST) && p.ticks > 0 && Date.parse(p.at) > 0;
 const fair = q => /^[a-z]{2,12}$/.test(q.game) && (q.version == null || /^[a-z]{2,12}(-[a-z]{2,12})?$/.test(q.version) && q.version.split("-")[0] === q.game) && Number.isInteger(q.seed) && q.height >= 300 && q.height <= 3000 && whole(q.level ?? 0, 99) && whole(q.tick ?? 0, LONGEST);
 
+// A finger is unpacked when somebody asks for it, and only the last one is held. All of them
+// together would not fit in memory. `whole` is false when a part is missing or damaged.
+let held = {};
+function finger(parts) {
+  if (held.parts === parts) return held; let log = [], damaged = false;
+  try { for (const part of parts) { const steps = unpack(part) ?? []; if (log.length + steps.length > MOST) throw new Error("Too long."); log = log.length ? log.concat(steps) : steps; } } catch { damaged = true; }
+  return held = { parts, damaged, log: damaged && !log.length ? null : log };
+}
+export const lazy = (tape, parts, whole = true) => Object.defineProperties(Object.assign(tape, { parts }), { log: { enumerable: true, get: () => parts && finger(parts).log }, whole: { enumerable: true, get: () => whole && !(parts && finger(parts).damaged) } });
+
 // Puts the pieces of every visit back together. A piece may come twice, late or out of order,
 // and one may be missing: then the visit says so, and so does each match it left a hole in.
 export function visits(rows) {
   const found = new Map();
   for (const row of rows) { if (!found.has(row.visit)) found.set(row.visit, { visit: row.visit, phone: row.phone, pieces: new Map() }); const { pieces } = found.get(row.visit); if (!pieces.has(row.n)) pieces.set(row.n, row); }
   return [...found.values()].map(({ visit, phone, pieces }) => {
-    const order = [...pieces.values()].map(p => ({ ...p, events: p.events.filter(e => e[0] >= 0 && e[0] <= WEEK) })).sort((a, b) => a.n - b.n), events = [], runs = [], missing = []; let next = 0, run = null;
+    const order = [...pieces.values()].map(p => ({ ...p, events: p.events.filter(e => e[0] >= 0 && e[0] <= DECADE) })).sort((a, b) => a.n - b.n), events = [], runs = [], missing = []; let next = 0, run = null;
     // Sending takes time, so the earliest guess at when it began is the best one.
     let began = Infinity; for (const p of order) began = Math.min(began, Date.parse(p.at) - (p.events.at(-1)?.[0] ?? 0));
     for (const piece of order) {
@@ -59,9 +69,9 @@ export function visits(rows) {
       for (const [t, kind, more = {}] of piece.events) {
         const e = { t, kind, ...more }; events.push(e);
         if (kind === "visit" && whole(more.clock, YEAR2100) && more.clock) began = more.clock;
-        if (kind === "start" && whole(more.run, 5000) && fair(more)) { run = { ...more, t, log: [], ticks: more.tick ?? 0, times: [], checks: [], frames: [], late: [], long: [], soft: null, pauses: [], end: null }; runs[more.run] = run; }
+        if (kind === "start" && whole(more.run, 5000) && fair(more)) { run = { ...more, t, parts: [], ticks: more.tick ?? 0, times: [], checks: [], frames: [], late: [], long: [], soft: null, pauses: [], end: null }; runs[more.run] = run; }
         const mine = whole(more.run, 5000) && runs[more.run]; if (!mine || more.tick != null && !whole(more.tick, LONGEST)) continue;
-        if (kind === "hand") { try { const steps = unpack(more.log ?? ""); if (mine.log.length + steps.length > MOST) throw new Error("Too long."); for (const step of steps) mine.log.push(step); } catch { mine.broken = true; } mine.ticks = Math.max(mine.ticks, more.tick); mine.times.push([t, more.tick]); }
+        if (kind === "hand") { if (more.log) mine.parts.push(more.log); mine.ticks = Math.max(mine.ticks, more.tick); mine.times.push([t, more.tick]); }
         if (kind === "frames") { mine.frames = add(mine.frames, more.h); mine.late = add(mine.late, more.late); if (Array.isArray(more.long)) mine.long.push(...more.long.filter(Array.isArray)); }
         if (kind === "soft") mine.soft = more.sharp;
         if (kind === "pause") mine.pauses.push({ t, tick: more.tick });
@@ -77,5 +87,5 @@ export function visits(rows) {
 // One match, in the shape replay() takes. `whole` is false when part of the finger never came.
 export function tapeOf(run) {
   const [ticks, mark] = run.checks.at(-1) ?? [];
-  return { game: run.game, seed: run.seed, height: run.height, tune: run.tune, level: run.level, ticks: run.end?.tick ?? run.ticks, log: run.log, check: mark ? { ticks, mark } : null, whole: !run.broken };
+  return lazy({ game: run.game, seed: run.seed, height: run.height, tune: run.tune, level: run.level, ticks: run.end?.tick ?? run.ticks, check: mark ? { ticks, mark } : null }, run.parts, !run.broken);
 }

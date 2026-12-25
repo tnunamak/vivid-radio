@@ -33,7 +33,7 @@ test("a whole match comes back from packing step for step", async () => {
 test("a run somebody quits can be played again to the same end", async () => {
   for (const [game, way] of [["leap", "home"], ["leap", "start"], ["leap", "next"], ["root", "home"]]) {
     const q = phone(); q.go("open", { game }); q.go("start", { seed: 5 }); q.play(1.5); q.recorder.tick(); q.play(.5); q.go(way); q.recorder.flush(); await settle();
-    const [visit] = visits(q.site.rows), [run] = visit.runs; assert.equal(run.end.how, way); assert.equal(run.end.quit, true); assert.ok(run.log.length > 10); watched(run);
+    const [visit] = visits(q.site.rows), [run] = visit.runs; assert.equal(run.end.how, way); assert.equal(run.end.quit, true); assert.ok(tapeOf(run).log.length > 10); watched(run);
   }
 });
 test("a page closed in the middle of a run loses nothing that had happened", async () => {
@@ -68,7 +68,7 @@ test("sound is said to be stuck only when it is", async () => {
 test("a made-up visit cannot name a file, ask for endless work or break the reading of others", () => {
   const start = more => [0, "start", { run: 0, game: "leap", seed: 1, height: 760, level: 0, ...more }], read = (...events) => visits([{ visit: "ab".repeat(8), phone: "cd".repeat(8), n: 0, at: "2026-12-20T20:00:00Z", events }])[0].runs;
   assert.equal(read(start()).length, 1); for (const more of [{ game: "../../x" }, { game: 7 }, { version: "root-line" }, { version: "leap-../x" }, { seed: "1" }, { height: 1e9 }, { run: 1e9 }, { run: "__proto__" }, { tick: 1e12 }]) assert.equal(read(start(more)).length, 0, JSON.stringify(more));
-  assert.equal(read(start(), [1, "hand", { run: 0, tick: 1e12 }])[0].ticks, 0); assert.equal(read(start(), [1, "hand", { run: 0, tick: 5, log: "5zzzz" }])[0].broken, true); assert.equal(read(start(), [1, "frames", { run: 0, h: 3, late: "x", long: 4 }]).length, 1);
+  assert.equal(read(start(), [1, "hand", { run: 0, tick: 1e12 }])[0].ticks, 0); assert.equal(read(start(), [1, "hand", { run: 0, tick: 5, log: "5zzzz" }]).map(tapeOf)[0].whole, false); assert.equal(read(start(), [1, "frames", { run: 0, h: 3, late: "x", long: 4 }]).length, 1);
 });
 test("turned off means nothing is sent, nothing waits and the phone has no number", async () => {
   const off = phone({ keep: new Map([["quiet", true]]) }); off.go("open", { game: "leap" }); off.go("start", { seed: 5 }); off.play(1); off.recorder.tick(); off.recorder.away(true); await settle();

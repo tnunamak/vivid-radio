@@ -36,6 +36,15 @@ test("what a stranger made up neither stops the reader nor steers the terminal",
   const seen = await ask(["visits", "--from", dir]), all = await ask(["compare", "rally", "--from", dir]); assert.match(seen, /rally/); assert.match(all, /gone/); assert.doesNotMatch(seen + all, /[\u0000-\u0009\u000b-\u001f]/);
   assert.equal(gather({ trace: [wild], play: [] })[0].rules, undefined); await ask(["tell", id, "--from", dir]);
 });
+test("made-up fingers split over many matches, or from a new phone, leave everybody else readable", async t => {
+  const other = "88".repeat(8), bomb = pack(Array(5001).fill([0, "m", 1, 1])).repeat(390), begin = (run, more) => [1, "start", { run, game: "rally", seed: 1, height: 700, ...more }];
+  const full = length => ({ v: 1, visit: other, phone: other, n: 0, at: at(500), events: Array.from({ length }, (_, run) => [begin(run), [2, "hand", { run, tick: 9, log: bomb }]]).flat() }), odd = { ...full(1), visit: "77".repeat(8), phone: "77".repeat(8), events: [begin(0, { tune: { speed: 1e300, gravity: null } }), [2, "hand", { run: 0, tick: 9 }]] };
+  const few = await folder(t, { trace: [visit(), full(2), odd] }), hoard = await folder(t, { trace: [visit(), full(400), odd] });
+  assert.match(await ask(["compare", "rally", "--from", few]), /rally: /); for (const what of [["visits"], ["tell", "abab"]]) assert.match(await ask([...what, "--from", hoard]), /rally|Front Wall/); // Unpacked, the hoard is 700 million steps.
+});
+test("a match on a page left open for eight days is still told", async () => {
+  const late = visit(); late.events = late.events.map(([ms, ...e], i) => [ms + (i > 2 ? 8 * 864e5 : 0), ...e]); assert.equal(gather({ trace: [late], play: [] })[0].runs.length, 1);
+});
 test("the state at a moment is the state the player had", async t => {
   const dir = await folder(t, { trace: [visit()] }), end = JSON.parse(await ask(["state", "last", "1", "--from", dir])), half = JSON.parse(await ask(["state", "last", "1", String(poor.ticks / 240), "--from", dir]));
   assert.deepEqual([end.sure, end.state.score, end.state.over], ["exact", poor.score, true]); assert.equal(half.state.over, false); await assert.rejects(ask(["state", "last", "7", "--from", dir]), /1 matches/); await assert.rejects(ask(["tell", "zz", "--from", dir]), /No visit/);

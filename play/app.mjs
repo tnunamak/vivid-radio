@@ -22,16 +22,16 @@ const unsent = keep.get("unsent") ?? []; let sending = Promise.resolve();
 const flush = () => { sending = sending.then(async () => { while (unsent.length && await post("feel", unsent[0])) { unsent.shift(); keep.set("unsent", unsent); } }); };
 const tell = (kind, body) => { if (kind !== "feel") return post(kind, body); unsent.push(body); keep.set("unsent", unsent); flush(); };
 // Asked for beside the games, so that it never makes anybody wait.
-// A lost signal may leave it unanswered: then the games open without it.
-const watching = location.hash === "#watch", recording = watching ? Promise.resolve(null) : Promise.race([import("./kit/recorder.mjs").catch(() => null), new Promise(done => setTimeout(done, 3000, null))]), named = fetch("stamp.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(q => q?.rules, () => null);
+const watching = location.hash === "#watch", recording = watching ? Promise.resolve(null) : import("./kit/recorder.mjs").catch(() => null), named = fetch("stamp.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(q => q?.rules, () => null);
 const [games, pairs] = await Promise.all([load(), loadPairs()]);
 const desk = createDesk(games, { pairs, keep, tell, begin(game, options) { const match = createMatch(game, { ...options, sound, calm }); match.juice.touch = true; return match; } });
 
 // The picture is drawn once and then shown through the lens. A phone without one sees it plain.
 const field = $("#field"), stage = $("#stage"), picture = document.createElement("canvas"), g = picture.getContext("2d", { alpha: false });
 let lens = null; try { lens = createLens(field); } catch { /* The plain picture is still a game. */ }
-// The recorder only watches. If it cannot load, there is none and nothing else changes.
-const recorder = await recording.then(({ createRecorder }) => createRecorder({
+// The recorder only watches. If it cannot load, there is none and nothing else changes. A lost
+// signal may leave it unanswered: three seconds after the games are here, they open without it.
+const recorder = await Promise.race([recording, new Promise(done => setTimeout(done, 3000, null))]).then(({ createRecorder }) => createRecorder({
   keep, shelf: (() => { try { return localStorage; } catch { return null; } })(), sound: sound.heard, muted: () => desk.muted,
   rules: named,
   about: () => ({ w: innerWidth, h: innerHeight, ratio: Math.round((devicePixelRatio || 1) * 100) / 100, lens: !!lens, touch: navigator.maxTouchPoints > 0, installed: matchMedia("(display-mode: standalone)").matches || navigator.standalone === true, calm }),
