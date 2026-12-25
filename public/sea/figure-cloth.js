@@ -99,7 +99,7 @@ float there(vec3 l,vec3 h,float L){
 #if PART==1
   float k=smoothstep(.80,.50,along+w*.12)*smoothstep(2.0,1.35,length(h.xy-vec2(-1.55,-1.95))+w*.15); // there is night only under the rent
 #else
-  float k=smoothstep(.98,.55,along+w*.20)*smoothstep(1.04,.94,along);
+  float k=smoothstep(.90,.79,along+w*.30)*smoothstep(1.04,.94,along); // a torn edge, not a slow fade: whole cloth never lets the far wall through
 #endif
 #endif
   return k; }
@@ -149,7 +149,7 @@ vec4 land(vec3 P,vec3 l,vec3 h,vec3 N,vec3 V,float L,float ao,float thin){
   col=farFog(col,P); vec3 air=seaScatter(-V)*1.25+uSunColor*.05*uLife;
   // cloud lies in the valleys and wanders over the slopes
   float bank=noise3(h*2.1+vec3(uTime*.02,-uTime*.012,uTime*.015))*.62+noise3(h*5.3-vec3(uTime*.03,0.,uTime*.02))*.38,mist=clamp(smoothstep(.50,.80,bank+.42*smoothstep(.15,.7,hollow))*(PART<2?.42:.12),0.,1.)*smoothstep(5.,30.,L)+(1.-exp(-L*.0035)); mist=mix(mist,1.,uAside*.72); way*=1.-.85*uAside; // while we look at another wonder it goes back into the weather
-  return vec4(mix(col,air+way*.25,clamp(max(mist,1.-keep*1.2),0.,1.)),smoothstep(0.,.75,keep)*uFade*(1.-.38*uAside));
+  return vec4(mix(col,air+way*.25,clamp(max(mist,1.-keep*1.2),0.,1.)),smoothstep(0.,.75,keep)*uFade);
 }
 float seen(float size,float f){return smoothstep(.6,.18,f/size);} // is a thread of this size wide enough on the screen to draw
 // Tissue: veins that part into cells, cords along the fall, a weft across them, hairs on the cords. Returns its slope in metres, h its height 0..1.
@@ -187,7 +187,7 @@ vec4 silk(vec3 P,vec3 h,vec3 N,vec3 V,float L,vec4 c,vec2 at){
   float hem=smoothstep(.05,.0,c.x); col+=vec3(1.5,.72,.26)*hem*(.08+.22*uLife)+vec3(1.3,.62,.22)*brim*.10*(.2+uLife);
   col+=(dye*.9+vec3(.03,.07,.14))*pow(1.-abs(dot(Ns,V)),2.5)*ao*(.25+.75*uLife)*(inside?.3:1.)*mix(.12,1.,given); // the pile of the cloth catches what is behind it
   col=mix(farFog(col,P),sky,dark*.65); col=mix(col,seaScatter(-V)*1.25+uSunColor*.05*uLife,uAside*.72);
-  return vec4(col,(1.-.38*uAside)*(PART==1?1.:1.-hole)*smoothstep(0.,.75,keep)); // whatever the medium is outside, it is night in there
+  return vec4(col,(PART==1?1.:1.-hole)*smoothstep(0.,.75,keep)); // whatever the medium is outside, it is night in there
 }
 // A world of another kind: rose land and violet glass seas under a turning cloud that throws its shadow, lamps on the night side.
 // o and r: the eye and the ray in its own space, where the land lies at 1. Premultiplied.

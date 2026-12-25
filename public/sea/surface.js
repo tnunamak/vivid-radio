@@ -344,7 +344,9 @@ vec3 seaFar(vec3 rd){
   // White is mother-of-pearl where the star meets it: cream, blush and lilac slide over it, and the song brings them out.
   float turn=dot(path,own)*1.6+dot(v,vec3(3.1,-2.3,2.7))+2.2*m.r+uTime*.05; vec3 pearl=mix(mix(vec3(.83,.76,1.04),vec3(1.06,.79,.80),.5+.5*sin(turn)),vec3(1.05,.96,.80),smoothstep(.2,.9,sin(turn*1.7+1.)));
   crest*=mix(vec3(1.),pearl*.94,pale*min(1.,.62+.38*uFarSong.y+.3*uFarBurst));
-  vec3 lit=crest*sun*m.r*beam*mix(sweep,.75+.25*sweep,pale)*(1.-.70*calm),shade=wall*fill*m.g*mix(.16+.90*m.g,.22+.78*m.g,pale)*(.5+.5*beam);
+  // Its shade is stained light, aqua on one flank and rose on the next, as white walls take the colour of what they face. Neutral shade is concrete.
+  wall*=mix(vec3(1.),mix(vec3(.52,1.16,1.52),vec3(1.60,.70,1.16),smoothstep(-.5,.5,sin(dot(v,vec3(2.1,2.9,-1.7))+.8*sin(turn*.6)+uFarSeed.y)))*1.15,pale);
+  vec3 lit=crest*sun*m.r*beam*mix(sweep,.75+.25*sweep,pale)*(1.-.70*calm),shade=wall*fill*m.g*mix(.16+.90*m.g,.46+.54*m.g,pale)*(.5+.5*beam);
   vec3 c=water*(1.-m.a)+heart*(1.-pale)*(1.-m.a)*(.018+.13*smoothstep(.40,.75,n3(v*1.3+uFarSeed+uTime*.01)))*(.6+.4*day)+water*m.a*mix(.05,.12,pale)+shade+lit; // The seams: fine light of its own, that runs along the form, rises with the singing, and spreads outward from the star when the song comes back.
   float woken=smoothstep(0.,.55,1.7*uFarBurst-.40*from),run=.62+.38*dot(sin(path*3.1-uTime*.55+from*2.),own); // each form its own wave: a blended place would race through many of them at a border
   vec3 seam=far_(M_bright); seam=mix(seam,seam*seam/max(max(seam.r,max(seam.g,seam.b)),1e-3),.35); seam=mix(seam,heart,max(.7*deepIn+.35*other*(1.-deepIn),.9*farMix.w));

@@ -166,7 +166,8 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
       const h = handGroup.position, wide = off(.1, -1.2, 0, 3.5); put(head, off(0, -.4, 0, 1.5), form.head, [28]); put(palm, off(h.x + .6, h.y - .4, h.z, 1.7), form.palm, [24])
       put(robe, over || near ? wide : -1, [robeGeo, robeFar, robeLast], [4, 45]); put(lining, !over || near ? wide : -1, [liningGeo, robeLast], [30])
       bowl.visible = wide >= 0 && !below; hull.visible = wide >= 0 && (below || !over); heart.visible = off(-1.55, -1.95, -1.05, .6) >= 0
-      const solid = own.uFade.value > .998 && own.uAside.value < .002; for (const [o, mesh, edge] of fronts) { o.visible = edge.visible = solid && mesh.visible; o.geometry = edge.geometry = mesh.geometry; mesh.material.uniforms.uCut.value = solid ? 1 : 0 }
+      const solid = own.uFade.value > .998; // stepped aside it pales into the haze, but stays whole
+       for (const [o, mesh, edge] of fronts) { o.visible = edge.visible = solid && mesh.visible; o.geometry = edge.geometry = mesh.geometry; mesh.material.uniforms.uCut.value = solid ? 1 : 0 }
     },
     dispose() { home.dispose(); delete water.figure; for (const x of [empty, ...form.head, ...form.palm, robeGeo, liningGeo, robeFar, robeLast, bowlGeo, ballGeo, ballMat, ...skins, ...fronts.flatMap(([o, , edge]) => [o.material, edge.material])]) x.dispose() },
   }

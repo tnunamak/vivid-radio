@@ -24,8 +24,8 @@ export const MEDIA = {
   night: {deep: [.001, .005, .034], mid: [.006, .085, .215], bright: [.17, .92, 1.08], nightDeep: [.003, .005, .026], nightMid: [.010, .040, .135], nightBright: [.10, .33, .66],
     sun: [2.5, 2.05, 1.5], moon: [.50, .66, 1.02], absorb: [.050, .018, .012], sunAbsorb: [.016, .010, .009], low: [.05, .10, .20], high: [.16, .46, .60], beam: [1.5, 2.1, 1.75],
     air: [.030, 1., .16], far: [1., 1., 0.], wall: [.07, .22, .34], crest: [.17, .98, .80], heart: [.80, .24, 1.10]},              // air = haze per metre, how sharply it closes in, how much light ripples
-  white: {deep: [.62, .70, .92], mid: [1.12, 1.14, 1.24], bright: [2.3, 2.2, 2.1], nightDeep: [.30, .33, .50], nightMid: [.54, .57, .74], nightBright: [1.15, 1.08, 1.12],
-    sun: [1.55, 1.38, 1.15], moon: [.78, .76, .95], absorb: [.004, .003, .002], sunAbsorb: [.004, .004, .004], low: [.44, .42, .54], high: [.58, .60, .64], beam: [.35, .30, .20],
+  white: {deep: [.62, .70, .92], mid: [1.12, 1.14, 1.24], bright: [2.3, 2.2, 2.1], nightDeep: [.62, .42, 1.12], nightMid: [.94, .76, 1.14], nightBright: [1.90, 1.62, 1.60], // hushed, it is a white room at dawn, never a grey one
+    sun: [1.55, 1.38, 1.15], moon: [1.06, .94, 1.00], absorb: [.004, .003, .002], sunAbsorb: [.004, .004, .004], low: [.44, .42, .54], high: [.58, .60, .64], beam: [.35, .30, .20],
     air: [.026, 1.55, .10], far: [.9, .25, 1.], wall: [.98, 1.00, 1.12], crest: [1.42, 1.33, 1.28], heart: [1.10, .74, .70]}, // far = how much is painted there, how dark its dark quarters are, how pale the medium is. wall and crest = what the far is made of, in shade and in light
   gold: {deep: [.055, .009, .062], mid: [.46, .105, .190], bright: [1.75, .98, .46], nightDeep: [.022, .006, .030], nightMid: [.085, .024, .060], nightBright: [.60, .29, .24],
     sun: [2.6, 1.75, 1.05], moon: [.92, .60, .62], absorb: [.012, .020, .030], sunAbsorb: [.006, .010, .016], low: [.20, .05, .17], high: [.55, .28, .24], beam: [2.0, 1.15, .45],

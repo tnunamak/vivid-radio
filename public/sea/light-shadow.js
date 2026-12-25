@@ -1,5 +1,5 @@
 // Two square pictures of the world from the light's side: a fine one round the lead and a wide one for the far.
-// Each keeps, per texel, exp(depth), its square, and depth. Those can be averaged, so a soft shadow is one small copy of the
+// Each keeps, per texel, exp(depth), its square, depth, and its square. Those can be averaged, so a soft shadow is one small copy of the
 // picture (a mip) and needs no grain. The further a caster is from what it shades, the smaller the copy, the softer the edge.
 const WARP = .55                // exp(WARP * metres). Higher parts near layers better, but the squares must fit a float
 const SOFT = .045               // metres of blur per metre between caster and surface
@@ -25,9 +25,12 @@ float shadeIn(highp sampler2D m,vec3 q,float size,float range,float bend){
     float d=(q.z-textureLod(m,q.xy+o,look).z)*range,w=clamp(d*2.-.1,0.,1.); n+=w; g+=w*d; }
   // Each small patch answers for itself and the answers are averaged. One wide patch would call everything lit as soon as it
   // holds a single gap, because the depth behind the gap outweighs all the rest: whole steps of a stair then flip at once.
-  float r=clamp(g/max(n,1e-3)*${SOFT}*uKeySoft,texel,3.4),lod=max(log2(r/texel)${strong ? "" : "-.5"},0.),t=exp(bend*(q.z-${FROM})),lit=0.;
-  for(int i=0;i<4;i++){ vec2 mo=textureLod(m,q.xy+(vec2(i&1,i>>1)-.5)*r/size,lod).xy; float v=max(mo.y-mo.x*mo.x,t*t*${LEAST}),d=t-mo.x; lit+=d<=0.?1.:smoothstep(.18,1.,v/(v+d*d)); }
-  return lit*.25;
+  float r=clamp(g/max(n,1e-3)*${SOFT}*uKeySoft,texel,3.4),lod=max(log2(r/texel)${strong ? "" : "-.5"},0.),t=exp(bend*(q.z-${FROM})),lit=0.; vec2 plain=vec2(0.);
+  for(int i=0;i<4;i++){ vec4 mo=textureLod(m,q.xy+(vec2(i&1,i>>1)-.5)*r/size,lod); plain+=mo.zw*.25; float v=max(mo.y-mo.x*mo.x,t*t*${LEAST}),d=t-mo.x; lit+=d<=0.?1.:smoothstep(.18,1.,v/(v+d*d)); }
+  // And once by plain depth, over all four together: there a gap counts only for its size. The darker answer is the true one,
+  // or a wide soft shadow is lost but for the coarse squares that lie wholly inside it.
+  float behind=max(q.z-plain.x,0.),spread=max(plain.y-plain.x*plain.x,${fine ? "1e-5" : "1e-3"});
+  return min(lit*.25,smoothstep(.18,1.,spread/(spread+behind*behind)));
 }
 float seaShadeAir(vec3 p){ // the same for a point in the open medium, in one look: for light shafts and haze
   vec3 b=(uShadeMB*vec4(p,1.)).xyz; vec2 f=abs(b.xy-.5)*2.; vec2 mo=textureLod(uShadeB,b.xy,${strong ? "2.5" : "1.5"}).xy;
@@ -59,7 +62,7 @@ float seaShade(vec3 p,vec3 N){
     let t = twins.get(mat); if (t) return t
     const vertexShader = mat.vertexShader.replace(/\bcameraPosition\b/g, "uMainEye").replace(/\}\s*$/, "gl_Position.z=max(gl_Position.z,-gl_Position.w);}") // what is behind the light's own start still casts
     t = new THREE.ShaderMaterial({vertexShader: "uniform vec3 uMainEye;\n" + vertexShader, side: THREE.DoubleSide, defines: mat.defines, uniforms: {...mat.uniforms, uMainEye: eye, uWarp: warp},
-      fragmentShader: "uniform float uWarp; void main(){float z=gl_FragCoord.z,t=exp(uWarp*(z-FROM)); gl_FragColor=vec4(t,t*t,z,1.);}".replace("FROM", FROM)})
+      fragmentShader: "uniform float uWarp; void main(){float z=gl_FragCoord.z,t=exp(uWarp*(z-FROM)); gl_FragColor=vec4(t,t*t,z,z*z);}".replace("FROM", FROM)})
     twins.set(mat, t); return t
   }
   const warp = {value: 1}, casters = [], away = new THREE.Vector3(), z = new THREE.Vector3(), x = new THREE.Vector3(), y = new THREE.Vector3(), at = new THREE.Vector3(), white = new THREE.Color(1, 1, 1), was = new THREE.Color()
