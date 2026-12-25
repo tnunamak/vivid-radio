@@ -29,10 +29,10 @@ test("wasps sting a fast pull, let a slow one by, and a pig eats them", () => {
   const b = open(["radish", "gnome"], "nest"); assert.ok(!has(drag(b, .45, 2), "sting")); assert.equal(b.s.line.length, 2);
   const c = open(["pig", "piano"], "nest"), heard = drag(c, 1, 1.3); assert.ok(has(heard, "eaten") && !has(heard, "sting")); assert.deepEqual(c.s.tired, [id("pig")]);
 });
-test("there are always two sides to choose from, whoever is in the line", () => {
-  // Field 3, five of its bigger things up: nothing near in size is left for a second side.
+test("the sixth thing is always there, whoever is in the line", () => {
+  // Field 3, five of its bigger things up: the old rules found nothing near in size here and froze.
   const q = open(["pig", "piano", "cow", "carriage"]), { s } = q; s.stage = 3; s.pulls = 4; Object.assign(s.thing, { k: 4, d: 20 }); s.thing.paths[0].tier = id("cottage"); assert.ok(has(drag(q, 1, .4), "pop"));
-  assert.equal(s.pulls, 5); assert.deepEqual(s.thing.paths.map(p => typeof THINGS[p.tier]?.id), ["string", "string"]);
+  assert.equal(s.pulls, 5); assert.deepEqual(s.thing.paths.map(p => typeof THINGS[p.tier]?.id), ["string"]);
 });
 test("the thumb chooses the side until the thing gives", () => {
   const q = openSession(root, { seed: 4 }); q.tick(); drag(q, 1, 1); q.send("up", 235, 625); q.tick(); q.pass(.5); const { s } = q; assert.equal(s.thing.paths.length, 2); q.send("down", 235, 520); q.tick(); q.send("move", 190, 540); q.pass(.1); assert.equal(s.thing.paths[s.thing.at].side, -1); q.send("move", 280, 540); q.pass(.1); assert.equal(s.thing.paths[s.thing.at].side, 1);
@@ -40,30 +40,39 @@ test("the thumb chooses the side until the thing gives", () => {
 test("both sides pay the same, do different jobs, and are never missing", () => {
   // Every field, every pull, and lines of neighbours in size wherever they start.
   for (let stage = 1; stage <= 8; stage++) for (let k = 1; k < LONG; k++) for (let low = 0; low + k <= THINGS.length; low++) {
-    const q = open(["radish"]), { s } = q, up = Array.from({ length: k }, (_, n) => low + n); s.stage = stage; s.line = up.slice(0, -1); s.pulls = k - 1; Object.assign(s.thing, { k: k - 1, d: 4 }); s.thing.paths[0].tier = up.at(-1); assert.ok(has(drag(q, 1, .3), "pop"));
-    const [a, b] = s.thing.paths, where = [stage, k, low].join(); assert.ok(THINGS[a?.tier] && THINGS[b?.tier], where); assert.notEqual(THINGS[a.tier].job, THINGS[b.tier].job, where); assert.ok(!s.line.includes(a.tier) && !s.line.includes(b.tier), where); assert.equal(s.thing.pay, worth(stage, k)); assert.equal(a.list.length, b.list.length);
+    const q = open(["radish"]), { s } = q, up = Array.from({ length: k }, (_, n) => low + n); s.stage = stage; s.rows = Array.from({ length: LONG }, () => ["stone", "stone"]); s.line = up.slice(0, -1); s.pulls = k - 1; Object.assign(s.thing, { k: k - 1, d: 4 }); s.thing.paths[0].tier = up.at(-1); assert.ok(has(drag(q, 1, .3), "pop"));
+    const [a, b = a] = s.thing.paths, where = [stage, k, low].join(); assert.equal(s.thing.paths.length, k < LONG - 1 ? 2 : 1, where); assert.ok(THINGS[a?.tier] && THINGS[b?.tier], where); if (a !== b) assert.notEqual(THINGS[a.tier].job, THINGS[b.tier].job, where); assert.ok(!s.line.includes(a.tier) && !s.line.includes(b.tier), where); assert.equal(s.thing.pay, worth(stage, k)); assert.equal(a.list.length, b.list.length);
   }
 });
 test("a friend who does a job makes the pull worth three, and so does a line that bursts a stone", () => {
   const paid = (line, kind) => { const q = open(line, kind); q.s.thing.pay = 1000; const was = q.s.pot; for (let n = 0; n < 999 && !has(drag(q, 1, 1 / 120), "pop"); n++); return q.s.pot - was; };
   assert.equal(paid(["radish", "boot"], "stone"), 3000); assert.equal(paid(["radish", "gnome"], "stone"), 1000); assert.equal(paid(["radish", "turnip", "piano"], "stone"), 3000);
 });
-test("from field 3 a whole root falls short unless somebody helped with one of the last two", () => {
-  for (let n = 3; n <= 8; n++) { const pays = Array.from({ length: LONG }, (_, k) => worth(n, k)), all = pays.reduce((a, b) => a + b); assert.ok(all * 1.5 < GOALS[n - 1], "field " + n); assert.ok((all + pays[4] * 2) * 1.5 > GOALS[n - 1], "field " + n); }
+test("what a field asks for: one helped root from the third, two from the fifth, the deepest pull helped", () => {
+  for (let n = 3; n <= 8; n++) {
+    const pays = Array.from({ length: LONG }, (_, k) => worth(n, k)), all = pays.reduce((a, b) => a + b), goal = GOALS[n - 1], where = "field " + n; assert.ok(all * 1.5 < goal, where);
+    if (n < 5) assert.ok((all + pays[4] * 2) * 1.5 > goal, where); else { assert.ok(all * 3 * 1.5 < goal, where); assert.ok((all + pays[5] * 2) * 1.5 * 2 > goal, where); }
+  }
 });
-// The same two sides four times over. Only the line differs, and so does the better side.
-test("the better side depends on who is in the line", t => {
-  const ask = (stage, k, gap, line, tired, left, right) => {
-    const q = open(line), { s } = q, side = ([gain, kind], at) => ({ tier: id(gain), side: at, R: 40, list: [150, 70].map(q => ({ kind, q, crack: 0, gone: false, mad: 0 })) }); Object.assign(s, { stage, pulls: k, gap, tired: tired.map(id), paid: line.map((_, n) => worth(stage, n)) });
-    Object.assign(s.thing, { k, deep: 205, d: 205, loose: 0, at: -1, pay: worth(stage, k), paths: [side(left, -1), side(right, 1)] }); const to = s.thing.paths[FORKS.answer(s, s.thing.paths)];
-    t.diagnostic("field " + stage + " pull " + (k + 1) + " pays " + s.thing.pay + ", " + line.join(" ") + (tired.length ? " (tired: " + tired.join(" ") + ")" : "") + ": " + s.thing.paths.map(p => { const w = weigh(s, p); return p.list[0].kind + "/" + THINGS[p.tier].id + (beats(s, p) ? " x3" : "") + " eyes " + Math.round(w.left) + " value " + w.value.toFixed(2); }).join("  or  ") + " -> " + (to.side < 0 ? "left" : "right")); return to.side;
+test("the next pull is known: pulls three and five always hold what guards the one after", () => {
+  for (let seed = 1; seed <= 40; seed++) for (let stage = 1; stage <= 9; stage++) {
+    const q = openSession(root, { seed }), { s } = q; q.tick(); s.stage = stage; s.goal = 1e9; s.hearts = 3; s.pot = 1; q.send("down", 70, 710); q.tick(); q.send("up", 70, 710); q.tick(); const R = s.rows; assert.equal(R.length, LONG); if (stage < 2) continue;
+    for (const k of [2, 4]) assert.notEqual(R[k][0], R[k][1]); for (const k of [1, 3]) assert.equal(R[k][0], R[k][1]); assert.ok(R[2].includes(R[3][0])); assert.ok(stage === 9 ? !R[5].length : R[4].includes(R[5][0]));
+  }
+});
+// Field 5, fifth pull, 60,000 now and 150,000 next. Wasps on the left, stones on the right.
+test("five forks: seeing only this one goes wrong in three of them", t => {
+  const ask = (line, fresh, left, right, next, plan, now) => {
+    const q = open(line), { s } = q, side = (gain, kind, at) => ({ tier: id(gain), side: at, R: 40, list: [150, 70].map(q => ({ kind, q, crack: 0, gone: false, mad: 0 })) }), rows = [[], [], [], [], ["nest", "stone"], [next]];
+    Object.assign(s, { stage: 5, pulls: 4, gap: 170, rows, tired: line.filter(n => !fresh.includes(n)).map(id), paid: line.map((_, n) => worth(5, n)) }); Object.assign(s.thing, { k: 4, deep: 205, d: 205, loose: 0, at: -1, pay: worth(5, 4), paths: [side(left, "nest", -1), side(right, "stone", 1)] });
+    const P = s.thing.paths, to = f => P[FORKS[f](s, P)].side < 0 ? "left" : "right"; t.diagnostic("fresh: " + fresh.join(" ") + ", next " + next + ": " + P.map(p => { const w = weigh(s, p); return p.list[0].kind + "/" + THINGS[p.tier].id + (beats(s, p) ? " x3" : "") + " eyes " + Math.round(w.left) + " next " + (w.ready ? "x3" : "x1") + " value " + w.value.toFixed(2); }).join("  or  ") + " -> plans " + to("answer") + ", sees one " + to("now"));
+    assert.deepEqual([to("answer"), to("now")], [plan, now]);
   };
-  const left = ["cow", "nest"], right = ["piano", "stone"];
-  const line = ["boot", "gnome", "pig", "chest"];
-  assert.equal(ask(3, 4, 170, line, ["boot", "gnome", "chest"], left, right), -1, "only the pig is fresh: spend it on the wasps");
-  assert.equal(ask(3, 4, 170, line, ["boot", "pig"], left, right), 1, "only the chest fits: spend it on the stones");
-  assert.equal(ask(3, 4, 170, line, ["boot", "pig", "gnome"], left, right), -1, "the chest is all there is: save it for the deeper pull");
-  assert.equal(ask(3, 4, 100, line, ["boot", "pig", "gnome"], left, right), 1, "no time to go past slowly: spend it now");
+  ask(["pig", "gnome", "piano", "boot"], ["pig"], "mammoth", "cottage", "nest", "right", "left");
+  ask(["pig", "chest", "piano", "gnome"], ["pig", "chest"], "mammoth", "cottage", "nest", "right", "left");
+  ask(["chest", "gnome", "piano", "boot"], ["chest"], "hippo", "cottage", "nest", "left", "right");
+  ask(["pig", "gnome", "piano", "boot"], ["pig"], "hippo", "cottage", "nest", "left", "left");
+  ask(["boot", "gnome", "piano", "pig"], ["pig"], "mammoth", "cottage", "nest", "left", "left");
 });
 test("a mistake costs the last in the line, and an empty line the root", () => { const a = open(["radish"], "nest"), had = a.s.hearts; drag(a, 1, 1.2); assert.equal(a.s.line.length, 0); assert.equal(a.s.hearts, had); const b = open([], "nest"); drag(b, 1, 1.4); assert.equal(b.s.hearts, had - 1); });
 test("keeping banks the line and uses a root", () => {

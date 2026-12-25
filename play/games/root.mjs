@@ -17,8 +17,9 @@ export const fmt = n => n >= 1e6 ? (n / 1e6).toFixed(n < 1e7 ? 2 : 1) + "M" : St
 // What a pull is worth goes by how deep it is, never by the side: the choice is who to spend and who to gain.
 export const worth = (n, k) => THINGS[Math.min(LAST, FIRST[n - 1] + k)].kg;
 // From field 3 a whole root is not enough by itself (one and a half times its six pulls):
-// a friend has to have helped with one of the last two, or it takes a second root.
-export const GOALS = [80, 3000, 27000, 72000, 460000, 1200000, 7500000, 19000000, 0];
+// a friend has to have helped with one of the last two, or it takes a second root. From field 5
+// it always takes two, and two are only enough when somebody was saved for the deepest pull.
+export const GOALS = [80, 3000, 27000, 72000, 1200000, 3200000, 21000000, 55000000, 0];
 // Every further two and a half times the goal is another root to pull.
 export const MORE = 2.5, rootsFor = (got, goal) => { let n = 0; for (let v = goal * MORE; v <= got && n < 9; v *= MORE) n++; return n; };
 const TELLS = { pull: "pulls hard", stone: "will kick one lot of stones", nest: "will eat one lot of wasps", eyes: "will scare the eyes once" };
@@ -40,6 +41,15 @@ export const beats = (s, p) => { const kind = p.list.find(f => !f.gone)?.kind; r
 export const heave = T => { const c = T.age % 2.7; return !T.end ? 0 : c > 2 ? 2 : c > 1.4 ? 1 : 0; };
 
 // ---- What lies under the lawn ----
+// What is in the way of each pull, laid down with the root, so the next one can be seen in the
+// soil. Pulls two and four have the same on both sides. Three and five differ, and one of
+// their two comes back in the pull after: spend that friend now, or have them there. The
+// sixth thing hangs straight down, and there is no way round what guards it.
+function lay(s) {
+  const n = s.stage, kinds = ["stone", ...(n > 1 ? ["nest"] : []), ...(n > 2 ? ["eyes"] : [])]; if (n === 1) return [[], [], ...Array.from({ length: LONG - 2 }, () => ["stone", "stone"])];
+  const two = () => { const a = s.r.int(kinds.length), b = (a + 1 + s.r.int(kinds.length - 1)) % kinds.length; return [kinds[a], kinds[b]]; }, same = kind => [kind, kind], third = two(), fifth = two();
+  return [[], same(kinds[s.r.int(kinds.length)]), third, same(third[s.r.int(2)]), fifth, n < STAGES ? same(fifth[s.r.int(2)]) : []];
+}
 function bury(s) {
   const k = s.pulls, n = s.stage, end = n === STAGES && k === LONG - 1, deep = Math.min(205, 80 + k * 42);
   s.v = 0; s.anchor = true; s.stuck = false;
@@ -47,18 +57,18 @@ function bury(s) {
   // The two nearest in size that are not up already and do different jobs.
   const from = FIRST[n - 1] + k, near = THINGS.map((_, t) => t).filter(t => !s.line.includes(t)).sort((a, b) => Math.abs(a - from) - Math.abs(b - from) || b - a), one = near[0], others = near.filter(t => THINGS[t].job !== THINGS[one].job);
   const pair = [one, others[n === 1 && k < 2 ? 0 : s.r.int(2)]].sort((a, b) => a - b), flip = s.r() < .5;
-  const kinds = ["stone", ...(n > 1 ? ["nest"] : []), ...(n > 2 ? ["eyes"] : [])], shut = kinds.length > 2 ? s.r.int(3) : 9, ways = kinds.filter((_, i) => i !== shut), turn = s.r.int(2);
   const extra = s.r() < (s.level >= 1 ? .75 : .45) ? 1 : 0, under = i => {
-    const kind = ways[(i + turn) % ways.length], count = k > (n > 1 ? 0 : 1) ? Math.min(3, 1 + (k > 2 ? 1 : 0) + (n > 1 || k > 1 ? extra : 0)) : 0;
+    const kind = s.rows[k][i], count = kind ? Math.min(3, 1 + (k > 2 ? 1 : 0) + extra) : 0;
     return Array.from({ length: count }, (_, j) => ({ kind, q: Math.round((deep - 16) * (count - j - .45) / count) + 14, crack: 0, gone: false, mad: 0 }));
   };
   const paths = pair.map((tier, i) => ({ tier, side: (i > 0) === flip ? -1 : 1, R: Math.min(56, 27 + k * 3 + tier * 1.1), list: under(i) }));
   if (n === 1 && !k && !s.roots) { paths.length = 1; paths[0].side = 0; }
+  if (k === LONG - 1) { paths.splice(0, 2, ...paths.filter(p => p.tier === one)); paths[0].side = 0; }
   s.thing = { k, deep, d: deep, at: paths.length > 1 ? -1 : 0, end: false, pay: worth(n, k), beat: false, loose: 0, age: 0, pulls: 0, hurt: 0, paths };
 }
-function root(s) { s.line = []; s.paid = []; s.tired = []; s.pot = 0; s.shown = 0; s.pulls = 0; s.gap = FAR; s.slack = 0; s.home = 0; s.load = 0; s.popAt = -9; bury(s); s.roots++; s.emit("root", {}); }
+function root(s) { s.line = []; s.paid = []; s.tired = []; s.pot = 0; s.shown = 0; s.pulls = 0; s.gap = FAR; s.slack = 0; s.home = 0; s.load = 0; s.popAt = -9; s.rows = lay(s); bury(s); s.roots++; s.emit("root", {}); }
 function field(s, n) {
-  s.stage = n; s.goal = Math.round(GOALS[n - 1] * s.k.price); s.got = 0; if (n > 1) s.hearts = Math.min(s.most, s.hearts + 1);
+  s.stage = n; s.goal = Math.round(GOALS[n - 1] * s.k.price); s.got = 0; if (n > 1) s.hearts = Math.min(s.most, s.hearts + (n > 4 ? 2 : 1));
   s.note = "field " + n + " of " + STAGES; s.done = 0; root(s); s.wait = n > 1 ? .3 : 0; banner(s, n === STAGES ? "The last field" : "Field " + n, "#d8ffd0", 34); s.emit("field", { n });
 }
 
@@ -155,15 +165,16 @@ export function weigh(s, p, blind = false) {
   // get here first, somebody has to scare them off or the last in the line is gone.
   const saver = answer(s, "eyes", who < 0 ? [] : [s.line[who]]), out = left >= 0 ? -1 : saver >= 0 ? saver : s.line.length - 1;
   const fresh = new Set(blind ? [] : s.line.filter((t, i) => i !== who && i !== out && !s.tired.includes(t)).map(t => THINGS[t].job)); fresh.add(job); if (!blind && 122 - (T.k + 1) * 5 + (power(s) + (job === "pull" ? 3 : 1)) * s.k.heave >= BREAK / .96) fresh.add("stone");
-  const kinds = ["stone", ...(s.stage > 1 ? ["nest"] : []), ...(s.stage > 2 ? ["eyes"] : [])], ready = kinds.filter(q => fresh.has(q)).length, chance = kinds.length < 3 ? Math.min(1, ready) : [0, 2 / 3, 1, 1][ready], more = LONG - 1 - T.k;
-  const next = more > 0 ? chance * 4.8 + (more > 1 ? ready * .6 : 0) : 0, rear = Math.min(4, (s.paid.at(-1) ?? s.goal * .4) / T.pay);
-  return { left, open: beat ? 0 : count, value: (beat ? s.k.match - 1 : 0) * W[0] - rear * W[1] * (risk + clamp(.6 - left / 100, 0, 1.2)) + left / 50 * W[2] + next * W[3] + (job === "pull" && more > 1 ? W[4] : 0) };
+  // What the soil already shows: will anybody be there for it?
+  const row = s.rows[T.k + 1] ?? [], ready = !blind && row.some(q => fresh.has(q)), more = LONG - 1 - T.k, rear = Math.min(4, (s.paid.at(-1) ?? s.goal * .4) / T.pay);
+  const next = (ready ? (s.k.match - 1) * worth(s.stage, T.k + 1) / T.pay : 0) + (more > 1 ? ["stone", "nest", "eyes"].filter(q => fresh.has(q)).length * .6 : 0);
+  return { left, open: beat ? 0 : count, ready, value: (beat ? s.k.match - 1 : 0) * W[0] - rear * W[1] * (risk + clamp(.6 - left / 100, 0, 1.2)) + left / 50 * W[2] + next * W[3] + (job === "pull" && more > 1 ? W[4] : 0) };
 }
 const best = (list, f) => list.reduce((a, q, i) => f(q) > f(list[a]) ? i : a, 0);
 export const FORKS = {
   answer: (s, P) => best(P, p => weigh(s, p).value), blind: (s, P) => best(P, p => weigh(s, p, true).value), heavy: (s, P) => best(P, p => p.tier), light: (s, P) => best(P, p => -p.tier), left: (s, P) => best(P, p => -p.side), random: (s, P, r) => r.int(P.length),
-  // Use a friend whenever one fits; and always gain the same kind of friend first.
-  now: (s, P) => best(P, p => beats(s, p) ? 1 : 0), friend: (s, P) => best(P, p => ["pull", "stone", "nest", "eyes"].indexOf(THINGS[p.tier].job)),
+  // See only this fork; see only the next one; and always gain the same kind of friend first.
+  now: (s, P) => best(P, p => beats(s, p) ? 1 : 0), next: (s, P) => best(P, p => weigh(s, p).ready ? 1 : 0), friend: (s, P) => best(P, p => ["pull", "stone", "nest", "eyes"].indexOf(THINGS[p.tier].job)),
   strong: (s, P) => best(P, p => (THINGS[p.tier].job === "pull" ? 99 : 0) + p.tier), wasps: (s, P) => best(P, p => p.tier - 99 * p.list.filter(f => f.kind === "nest").length),
 };
 function hand(wish) {
@@ -202,7 +213,7 @@ export default {
   tune: { match: [3, 2, 4], cheer: [40, 20, 90], climb: [1, .7, 1.6], heave: [8, 4, 12], price: [1, .4, 4] },
   ladder: ["There is more in the way.", "Wasps wake sooner.", "The eyes climb faster.", "You start with two roots, not three.", "Every mistake costs two from the line."],
   begin(s) {
-    Object.assign(s, { stage: 0, goal: 0, got: 0, pot: 0, shown: 0, best: 0, deepest: 0, line: [], paid: [], pulls: 0, P: 0, v: 0, gap: FAR, slack: 0, wait: 0, home: 0, done: 0, stuck: false, thing: null, popAt: -9, gotAt: -9, creak: 0, load: 0, big: null, gone: null, did: null, fell: null, ax: 0, ay: 0, lean: 1, anchor: false, tug: false, eased: false, farm: [], touch: false, onKeep: false, roots: 0, kept: 0, fallen: 0, helped: 0, tired: [], met: [], hearts: s.level >= 4 ? 2 : 3, most: 6, heat: .2 });
+    Object.assign(s, { stage: 0, goal: 0, got: 0, pot: 0, shown: 0, best: 0, deepest: 0, line: [], paid: [], rows: [], pulls: 0, P: 0, v: 0, gap: FAR, slack: 0, wait: 0, home: 0, done: 0, stuck: false, thing: null, popAt: -9, gotAt: -9, creak: 0, load: 0, big: null, gone: null, did: null, fell: null, ax: 0, ay: 0, lean: 1, anchor: false, tug: false, eased: false, farm: [], touch: false, onKeep: false, roots: 0, kept: 0, fallen: 0, helped: 0, tired: [], met: [], hearts: s.level >= 4 ? 2 : 3, most: 6, heat: .2 });
     field(s, 1); s.big = null;
   },
   step(s, i, dt) {
@@ -383,10 +394,13 @@ function clod(g, s, p, on) {
   if (T.loose < 1 || !on) { const by = y + r + 13; badge(g, THINGS[p.tier].job, x, by + 5, 15); if (s.stage < 4 && T.paths.length > 1) text(g, DOES[THINGS[p.tier].job], x, by + 30, 13, "#fff6d0", "center", 800); }
 }
 const DOES = { pull: "pulls hard", stone: "kicks stones", nest: "eats wasps", eyes: "scares eyes" };
-// One number for both sides, and a gold x3 on whatever the line could beat.
+// One number for both sides, a gold x3 on whatever the line could beat, and what comes next.
 function prize(g, s) {
   const T = s.thing; if (T.end || T.loose >= 1) return; const str = "+" + fmt(T.pay), size = Math.min(26, 150 / str.length);
   if (T.paths.length > 1) { text(g, str, 171, SOIL + T.deep + 12, size + .5, "#0c0820", "center", 900); text(g, str, 170, SOIL + T.deep + 10, size, "#fff6d0", "center", 900); }
+  else if (T.k) text(g, str, 292, SOIL + T.deep, size, "#fff6d0", "center", 900);
+  const row = [...new Set(s.rows[T.k + 1] ?? [])], y = SOIL + T.deep;
+  if (T.paths.length > 1 && row.length) { text(g, "NEXT", 170, y + 36, 13, "#ffffffb0", "center", 850); row.forEach((kind, i) => badge(g, kind, 170 + (i * 2 - row.length + 1) * 17, y + 59, 14)); text(g, "+" + fmt(worth(s.stage, T.k + 1)), 170, y + 84, 14, "#ffffffc0", "center", 850); }
   for (const p of T.paths) if (beats(s, p)) { const f = p.list.find(q => !q.gone), x = place(p, f.q), y = SOIL + f.q + 1, on = 1 + .08 * Math.sin(s.real * 7); g.save(); g.translate(x, y); g.scale(on, on); g.font = "900 27px ui-rounded, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 7; g.strokeStyle = "#0c0820"; g.strokeText("x" + s.k.match, 0, 0); g.fillStyle = "#ffe05a"; g.fillText("x" + s.k.match, 0, 0); g.restore(); }
 }
 function stalker(g, s) {
