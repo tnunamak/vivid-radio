@@ -11,6 +11,7 @@ const MAX_NAME = 80, MAX_TEXT = 1000, MAX_TRACKS = 24, MAX_SAVED = 200;
 const REPEAT_MS = 3*3600_000;
 const ACTIVE_MS = 45_000, MAX_HEARD = 3000, MAX_ATTEMPTS = 3;
 const RECENT_FIELDS = ["route","tuningAt","sound","family","caption","intent","studioVersion","writerModel","tags"];
+const FRESH = {attempts:0,nextDue:0,jobStage:"",fails:0,failedAt:undefined};
 const heardKey = (id,station) => (station || "") + "/" + id;
 const problem = (status,message) => Object.assign(new Error(message),{status});
 
@@ -60,9 +61,9 @@ function freeOn(folder) {
 function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playable=()=>true,
   live=()=>false,lane=createRenderLane(),maxBytes=10*1024**3,maxStations=2000,now=Date.now,timers=true,
   spareBytes=5*1024**3,freeBytes=freeOn,
-  // A break of the studio: whether a song may start, what listeners are told, and
-  // whether a failure was the studio's and not this request's.
-  mayStart=()=>true,away=()=>null,failed=()=>false}) {
+  // A break of the studio: whether a song may start and what listeners are told. And
+  // whether a failure may have been the studio's and not this request's.
+  mayStart=()=>true,away=()=>null,outage=()=>false}) {
   if(!dir || typeof produce!=="function") throw new TypeError("dir and produce are required");
   const root=path.resolve(dir), mediaRoot=path.join(root,"private-stations");
   const stateFile=path.join(root,"private-stations.json");
@@ -133,6 +134,7 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
   const stationDir=id=>path.join(mediaRoot,id);
   const trackDir=(id,track)=>path.join(stationDir(id),track);
   const active=(r,t=now())=>r?.presence!=null && t-r.presence<=ACTIVE_MS;
+  let finished=0; // personal songs since the start, the proof that the studio works for them
   const programmeId=room=>"private:"+room;
   const owned=(id,room)=>stations.get(id)?.room===room ? stations.get(id) : undefined;
   // A deleted station stays only as the shelf for songs its listener liked.
@@ -354,19 +356,19 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
         revision,createdAt:completedAt,scheduledStart:completedAt};
       for(const key of RECENT_FIELDS) if(result[key]!==undefined) track[key]=result[key];
       track.tuningAt??=s.at;
-      s.tracks.push(track);s.attempts=0;s.nextDue=0;s.jobStage="";
+      s.tracks.push(track);finished++;Object.assign(s,FRESH);
       saveTrimmed();
-    }).catch(async error=>{
+    }).catch(error=>{
       const wanted=current();
       controller.abort();removeTrackFiles(s,id);
       if(!wanted) return;
-      const down=await failed(error);
-      if(!alive(s,revision)) return;
       s.tracks=s.tracks.filter(track=>track.id!==id);
-      // A studio that is away has not tried this request.
-      if(down) {s.jobStage="";return;}
-      s.attempts++;
-      s.nextDue=now()+Math.min(30_000,1000*2**s.attempts);
+      // Only a finished song proves that the studio works. So a failure that may be the
+      // studio's counts when another personal song was finished since the last one.
+      const maybe=outage(error);
+      if(!maybe || (s.failedAt!=null && s.failedAt!==finished)) s.attempts++;
+      s.failedAt=finished;s.fails=(s.fails||0)+1;
+      s.nextDue=now()+Math.min(maybe?300_000:30_000,1000*2**s.fails);
       s.jobStage=s.attempts>=MAX_ATTEMPTS?"failed":"retrying";
       try{save();}catch{}
     }).finally(()=>{
@@ -484,7 +486,7 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
     if(changing) {
       if(s.kind==="song" && s.tracks.length) throw problem(409,"This song is already finished.");
       const {text,seed}=tuning(input,s.kind,room);
-      Object.assign(s,{text,seed,sound:undefined,at:now(),revision:s.revision+1,attempts:0,nextDue:0,jobStage:""});
+      Object.assign(s,{text,seed,sound:undefined,at:now(),revision:s.revision+1,...FRESH});
     }
     if(name) s.name=name;
     s.touched=now();
@@ -531,7 +533,7 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
     const rows=heard.map(ref=>selected(ref,room));
     const resumed=!liveFor(s,t), joined=!active(r,t);
     if(joined) {r.joined=t;r.playing=null;}
-    if(resumed && s.kind==="station") {s.attempts=0;s.nextDue=0;s.jobStage="";}
+    if(resumed && s.kind==="station") Object.assign(s,FRESH);
     let changed=false;
     const remember=(row,again=false)=>{
       if(!row || (!again && r.heard.has(row.key))) return;

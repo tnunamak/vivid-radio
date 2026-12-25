@@ -15,23 +15,22 @@ const KEEPER = "12871f689b014234da30256b835f8903083234b6ba35169e4e84713851c8af4d
 const sha = text => crypto.createHash("sha256").update(text).digest();
 const LONGEST = 6 * 3600_000;       // a forgotten break cannot be longer than this
 const SETTLE = 60_000;              // what the gateway gets to stop a request nobody waits for
-const LONGEST_PAUSE = 300_000;
 const refuse = (status, error, more) => Object.assign(Error(error), {status, more});
 
-// Could the writer or the recorder be away? Then name the one to ask. A rejected lyric is not that.
+// Did the writer or the recorder itself fail? A rejected lyric is not that.
 function serviceDown(error) {
   for (let e = error, depth = 0; e && depth < 5; e = e.cause, depth++) {
-    if (e.name === "TimeoutError" || (e instanceof TypeError && e.message === "fetch failed")) return e.kind || "writer";
-    if (e.service) return ![400, 413, 422].includes(e.status) && (e.kind || "writer");
+    if (e.name === "TimeoutError" || (e instanceof TypeError && e.message === "fetch failed")) return true;
+    if (e.service) return ![400, 413, 422].includes(e.status);
   }
   return false;
 }
 
-function createMaintenance({dir, now = Date.now, fetch: request = (...args) => globalThis.fetch(...args), pause = 18_000, look = async () => {}}) {
+function createMaintenance({dir, now = Date.now, fetch: request = (...args) => globalThis.fetch(...args), troubled = () => false}) {
   const file = path.join(dir, "maintenance.json"), records = path.join(dir, "studio-work");
   const own = crypto.randomBytes(8).toString("hex") + ".json";
-  const jobs = new Set(), sent = new Set(), missing = new Set();
-  let looking = null, chance = false, recorded = 0, failures = 0, retryAt = 0;
+  const jobs = new Set(), sent = new Set();
+  let recorded = 0;
 
   function write(target, value) {
     fs.mkdirSync(path.dirname(target), {recursive: true});
@@ -112,8 +111,7 @@ function createMaintenance({dir, now = Date.now, fetch: request = (...args) => g
   }
   function status() {
     const held = lease(), open = work();
-    return {state: !held ? "off" : open.length ? "draining" : "clear", ...held, work: open,
-      ...(failures > 1 ? {trouble: {failures, retryAt}} : {})};
+    return {state: !held ? "off" : open.length ? "draining" : "clear", ...held, work: open, ...(troubled() && {trouble: true})};
   }
 
   function on({owner, reason, until} = {}) {
@@ -128,52 +126,16 @@ function createMaintenance({dir, now = Date.now, fetch: request = (...args) => g
   function off({owner} = {}) {
     const held = lease();
     if (held && held.owner !== owner) throw refuse(409, "Someone else has the switch", status());
-    if (held) { fs.rmSync(file, {force: true}); worked(); }
+    if (held) { fs.rmSync(file, {force: true}); }
     return status();
   }
 
-  // Whether a service is away is never decided by somebody's request, because one request can
-  // fail for ever on a service that works. A small fixed question to that service decides it.
-  // Without an answer the studio pauses, a little longer each time, and asks that question again.
-  // If it fails again, one song may try as well, so a flaw in the question cannot stop the studio.
-  function ask() {
-    return looking ??= (async () => {
-      await null;
-      try {
-        for (const kind of missing) {
-          const answer = start("a look whether the studio answers", () => look(kind));
-          if (!answer) return true; // a planned break: nobody may ask now, so nobody is blamed
-          await answer.catch(error => { if (serviceDown(error)) throw error; });
-        }
-        worked();
-        return false;
-      } catch {
-        chance = failures > 0;
-        retryAt = now() + Math.min(LONGEST_PAUSE, pause * 2 ** failures++);
-        return true;
-      } finally { looking = null; }
-    })();
-  }
-  function worked() { failures = retryAt = 0; chance = false; missing.clear(); }
-  // Was it the service, and not the request? Songs already under way in an outage count once.
-  async function failed(error) {
-    const kind = serviceDown(error);
-    if (!kind) return false;
-    while (looking) await looking;
-    missing.add(kind);
-    chance = false;
-    return failures && now() < retryAt ? true : ask();
-  }
-  // May a new song start? After a pause the small question goes first, never a request.
-  function closed() {
-    if (lease() || looking) return true;
-    if (failures && now() >= retryAt) void ask();
-    return failures > 0 && !chance;
-  }
-  // What a listener is told. One failure is a hiccup and the next try follows at once.
+  // May a new song start?
+  const closed = () => Boolean(lease());
+  // What a listener is told. A studio that fails without notice looks the same, without an end.
   function away() {
     const held = lease();
-    return held ? {planned: true, until: held.until} : failures > 1 ? {planned: false} : null;
+    return held ? {planned: true, until: held.until} : troubled() ? {planned: false} : null;
   }
 
   function install(app, keeper = process.env.JAM_MAINTENANCE_HASH || KEEPER) {
@@ -190,6 +152,6 @@ function createMaintenance({dir, now = Date.now, fetch: request = (...args) => g
       }
     });
   }
-  return {on, off, status, start, part, send, failed, worked, closed, away, install, close: () => clearInterval(heartbeat)};
+  return {on, off, status, start, part, send, closed, away, install, close: () => clearInterval(heartbeat)};
 }
 module.exports = {createMaintenance, serviceDown};

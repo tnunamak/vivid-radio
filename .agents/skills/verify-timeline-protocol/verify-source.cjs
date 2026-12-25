@@ -1,5 +1,6 @@
 "use strict";
 const fs = require("node:fs");
+const {createLine} = require("../../../line");
 const path = require("node:path");
 const vm = require("node:vm");
 const assert = require("node:assert/strict");
@@ -9,7 +10,7 @@ const {metaWords, metaSignature, tuningScore, alike} = require("../../../library
 const src = fs.readFileSync(process.argv[2] || "server.js", "utf8");
 const sourceSha = crypto.createHash("sha256").update(src).digest("hex");
 const mutation = process.argv[3] || "none";
-const expectedSrc = "cfa37bf7b25b6acaef74777a0c1c304f82aab09c974b18e14b5265e9a606a667";
+const expectedSrc = "fa68579fe97328498caa897a1a3922ca5d3c8cdb4cfe58edbd6adc5011b05b04";
 if (!["none","trim-scratch","hold-scratch","counter-scratch"].includes(mutation)) throw Error("unknown mode");
 function extract(name) {
   const re = new RegExp("^(?:async )?function " + name + "\\([\\s\\S]*?^\\}", "m");
@@ -44,7 +45,7 @@ function create({ cur = null, start = 0, q = [], h = [], disk = {}, target = 2, 
   const ctx = {
     metaWords, metaSignature, tuningScore, alike,
     // The switch itself is modelled in Break.tla and tested in maintenance.test.js.
-    RETRY_MS:18000, maintenance:{closed:()=>resting,away:()=>resting?{planned:true,until:t+1}:null,failed:async()=>false,worked:()=>{},start:(_,f)=>resting?null:f()},
+    line:createLine({state}), maintenance:{closed:()=>resting,away:()=>resting?{planned:true,until:t+1}:null,start:(_,f)=>resting?null:f()},
     catalog:{songs:()=>[...entries].map(([id,o])=>({...o.music,id}))},
     state, path:path.posix, TRACKS_DIR:"/tracks", AbortController, DraftRejected,
     CONFIG:{dataDir:"/data",songLenMin:1, historyLimit:1, queueTarget:target, idleGraceMs:GRACE, archiveScan:50},
@@ -70,7 +71,7 @@ function create({ cur = null, start = 0, q = [], h = [], disk = {}, target = 2, 
     extract("invalidateArchive"), extract("recordDirectory"), extract("trackInfo"), extract("trackOnDisk"), extract("archiveIds"),
     extract("reserveMeta"), extract("tuningProfile"),
     lines(/^const REPEAT_MS = .*;$/m,"break repeat window"), extract("breakPicks"), extract("reservePicks"), extract("dropUnplayableQueue"), extract("nextUp"), advance, repair, clock,
-    productionDecl, statusDecl, reservationDecl, lines(/^const waiting = .*;$/m,"waiting line"), lines(/^const freePlay = .*;$/m,"free play"), lines(/^const nextTuning = .*;$/m,"next tuning"), lines(/^const asked = .*;$/m,"asked"), extract("answered"), extract("refused"), extract("rest"), extract("engineLoop"),
+    productionDecl, statusDecl, reservationDecl, extract("noteFailure"), extract("rest"), extract("engineLoop"),
     "globalThis.lab={advanceTimeline,reservePicks,nextUp,holdIdleClock,markPresent,engineLoop,production,hasListeners,presence:v=>lastSeen=v,lastSeen:()=>lastSeen,inFlight:()=>inFlight,generating:()=>generating};"].join("\n"),
     ctx,{filename:"timeline-extracted.cjs"});
   ctx.lab.presence(lastSeen ?? (listen ? t : 0));

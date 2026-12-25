@@ -14,14 +14,14 @@ const {createStations} = require("../../private-stations");
 // The server starts listening on import. Evaluate just its production functions
 // with fixture I/O, and stop at the serialized POST, before any audio exists.
 const source = fs.readFileSync(require.resolve("../../server"),"utf8");
-const functions = ["writeSong","privateTake","finishTrack","calling","askRecorder"].map(name => {
+const functions = ["writeSong","privateTake","finishTrack","renderSong"].map(name => {
   const start = source.indexOf("\nasync function "+name+"(");
   const end = source.indexOf("\n}",start);
   assert.ok(start >= 0 && end > start, name);
   return source.slice(start,end+2);
 });
 const serverCode = [
-  ...functions, ...["usesFlash","recordingDuration","asked","wanted","renderSong"].map(name =>
+  ...functions, ...["usesFlash","recordingDuration","asked","wanted"].map(name =>
     source.match(new RegExp("^const "+name+" = .*;$","m"))[0]),
   "({writeSong, privateTake, finishTrack})",
 ].join("\n");
@@ -78,7 +78,7 @@ async function capture({note, initial, refined, rows=[], write=draft, verdict, p
       trace.writer = body;
       return write;
     },
-    serviceDown:() => false,
+    line:{wants:() => true},
     maintenance:{away:() => null,part:(_,action) => action()},
     gateway:async (url,init) => {
       trace.post = {url, method:init.method, body:JSON.parse(init.body)};

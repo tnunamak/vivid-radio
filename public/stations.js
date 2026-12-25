@@ -30,16 +30,17 @@
       : "The studio can’t make new songs right now and will " + verb + " as soon as it can.");
   }
   // One line for a request that is not being made yet: a break, or others who asked before.
-  function waitLine(what, ahead, away) {
+  function waitLine(what, at, state) {
+    const { waiting = [], again = [] } = state?.requests || {}, ahead = waiting.indexOf(at), away = state?.studio?.away;
     if (ahead < 0) return "";
-    return away ? saved(what, away) : ahead ? what + " is saved. " + (ahead === 1 ? "One request comes" : ahead + " requests come") + " first." : "";
+    return away ? saved(what, away) : again.includes(at) ? what + " didn’t work yet. The studio will try it again." : ahead ? what + " is saved. " + (ahead === 1 ? "One request comes" : ahead + " requests come") + " first." : "";
   }
   // What a listener should know about the requests they sent, given as [{at, text}].
   function requestLine(sent, state) {
-    const { waiting = [], missed = [] } = state?.requests || {};
+    const { missed = [] } = state?.requests || {};
     const lost = sent.filter(r => missed.some(m => m.at === r.at));
     if (lost.length) return "The studio couldn’t make " + lost.map(r => "“" + r.text + "”").join(" or ") + ". Try other words.";
-    return waitLine("Your request", waiting.indexOf(sent.at(-1)?.at), state?.studio?.away);
+    return waitLine("Your request", sent.at(-1)?.at, state);
   }
   function studioSentence(studio) {
     if (!studio) return "";
@@ -52,7 +53,7 @@
   function statusLine(s, playing, away) {
     const fresh = (s.upNext || []).filter(t => t.fresh).length;
     if (s.kind === "song") return s.stage === "failed" ? "Couldn’t make this one" : s.tracks?.length ? "Ready to play"
-      : { writing: "Writing your song", recording: "Recording your song", mastering: "Finishing your song" }[s.stage] || (away ? "Saved until the studio is back" : "Making your song");
+      : { writing: "Writing your song", recording: "Recording your song", mastering: "Finishing your song", retrying: "Trying your song again" }[s.stage] || (away ? "Saved until the studio is back" : "Making your song");
     if (playing) return s.upNext?.length ? "Playing" : away ? "New songs start when the studio is back" : "Making your next song";
     return fresh ? fresh + (fresh === 1 ? " new song" : " new songs") : s.text === "More like this" ? "" : s.text;
   }

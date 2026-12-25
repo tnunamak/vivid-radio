@@ -42,7 +42,7 @@ function draft() {
     return controls.get(id);
   };
   const context = {
-    $, LS:{get:(_, other) => other, set() {}}, fetchState() {}, state:{}, window:{jamStations},
+    $, LS:{get:(_, other) => other, set() {}}, fetchState() {}, state:{}, window:{jamStations}, listener:"listener-draft-browser",
     fetch:async (url, init) => {
       posts.push({url, body:JSON.parse(init.body)});
       return {ok:true, json:async () => ({ok:true, songs:3, count:3, at:1, directive:{at:1}})};

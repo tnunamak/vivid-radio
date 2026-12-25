@@ -37,6 +37,7 @@ One word for one idea. Each word links to the code that defines it. When the cod
 | Studio | Everything that turns a tuning into a recording. The studio map names each stage. | [`stages`](../public/studio/pipeline.mjs) |
 | Director | The part that reads a tuning and decides what to make. | [`interpret`](../director.js) |
 | Master | The final audio of a recording. Everything a listener hears or sees comes from it. | [`masterAudio`](../mastering.js) |
+| Line | The requests that wait for a song, in turn. | [`createLine`](../line.js) |
 | Break | A time when the studio starts nothing new and the station plays from what it has. | [`createMaintenance`](../maintenance.js) |
 | Evidence | What the studio saves about how a recording was made, so a result can be traced to its cause. | [`saveEvidence`](../studio-evidence.js) |
 | Private station | A station with its own tuning and queue, available only in its private room. | [`createStations`](../private-stations.js) |

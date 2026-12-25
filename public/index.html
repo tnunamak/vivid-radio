@@ -1131,7 +1131,7 @@ function render(state) {
   showSent();
   const rs = state.retuneStatus;
   const next = state.queue.find(t => !t.reserve && t.tuningAt === rs?.at);
-  const held = window.jamStations.waitLine("This request", (state.requests?.waiting || []).indexOf(rs?.at), state.studio?.away);
+  const held = window.jamStations.waitLine("This request", rs?.at, state);
   $("activeRequest").textContent = !rs?.at || rs.at !== d?.at ? ""
     : next ? "Coming up · " + next.title
     : d.failed ? "The studio couldn’t make this request."
@@ -1492,11 +1492,11 @@ async function tuneFromCatalog(q) {
   msg.textContent = "Checking Apple’s catalog…";
   try {
     const response = await fetch("/api/taste-quick", {
-      method:"POST", headers:{"Content-Type":"application/json"},
+      method:"POST", headers:{"Content-Type":"application/json", "X-Jam-Listener":listener},
       body:JSON.stringify({ q, influence:Number($("influence").value), by:$("byInput").value.trim() }),
     });
     const result = await response.json();
-    if (response.status === 503) { msg.textContent = result.error; return false; }
+    if (result.full) { msg.textContent = result.error; return false; }
     if (!response.ok || !result.ok) throw Error();
     rememberSent(result.at, q);
     const matches = result.songs + (result.songs === 1 ? " song" : " songs");
@@ -3090,11 +3090,11 @@ async function tuneStation(text) {
   $("retuneStatus").textContent = "Sending your note…";
   try {
     const response = await fetch("/api/retune", {
-      method: "POST", headers: { "Content-Type": "application/json" },
+      method: "POST", headers: { "Content-Type": "application/json", "X-Jam-Listener": listener },
       body: JSON.stringify({ text, reset: !text, influence: Number($("influence").value), by: $("byInput").value.trim() }),
     });
     const result = await response.json();
-    if (response.status === 503) { $("retuneStatus").textContent = result.error; return false; }
+    if (result.full) { $("retuneStatus").textContent = result.error; return false; }
     if (!response.ok) throw Error();
     if (text) rememberSent(result.directive.at, text);
     await fetchState();
