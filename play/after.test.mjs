@@ -71,11 +71,28 @@ test("a flick before they have looked up fools nobody", () => {
 test("losing says how long ago the pot was enough", () => {
   const q = scene([["phone", 200, 60]]); Object.assign(q.s, { hearts: 1, goal: 200, base: 50, count: 5, pot: 250, waves: 5, enough: 3 }); q.pass(.5); assert.ok(q.s.over); assert.match(q.s.why, /It was enough 2 crowds ago/);
 });
-// Three moments of an ordinary fourth street, worked through by hand.
-const moment = more => ({ street: 4, goal: 180000, got: 0, most: 3, enough: 4, folk: Array.from({ length: 3 }, () => ({ kind: "walker", state: "walk", d: 300 })), ...more });
-const small = { pot: 185000, base: 2720, count: 34, falls: 34, shine: 2, waves: 4 }, large = { pot: 324000, base: 3600, count: 45, falls: 45, shine: 2, waves: 5, enough: 5 };
-test("already hurt, a pot that is only just enough is worth letting go", () => { for (const hearts of [1, 2]) assert.equal(stay(moment({ ...small, hearts })), false); });
-test("unhurt and one crowd from full, it is worth holding on", () => assert.equal(stay(moment({ ...large, hearts: 3 })), true));
+// Eight moments when the pot is enough, worked through by hand: street, hearts, fallen, multiplier, how
+// many come next, whether they have their heads down, the street's law, and what is right.
+const EIGHT = [[2, 3, 13, 3, 8, false, "", "stay"], [3, 3, 20, 3, 10, true, "", "let go"], [4, 3, 28, 3, 11, false, "", "stay"], [5, 2, 30, 4, 8, true, "narrow", "let go"], [6, 2, 40, 4, 20, false, "", "stay"], [6, 1, 40, 4, 15, true, "", "let go"], [8, 2, 55, 4, 19, false, "", "stay"], [8, 3, 55, 4, 19, true, "", "let go"]];
+const moment = ([street, hearts, count, shine, n, blind, law]) => ({ street, hearts, most: 3, law, goal: goalOf(street, ""), got: 0, count, shine, pot: 10 * 2 ** (street - 1) * count * count * shine, waves: 4, enough: 3, sent: { 4: { blind } }, folk: Array.from({ length: n }, () => ({ kind: blind ? "phone" : "walker", state: "walk", d: 400, wave: 4 })) });
+test("letting go at once and always staying are each wrong in some streets", () => {
+  for (const q of EIGHT) assert.equal(stay(moment(q)) ? "stay" : "let go", q[7], q.join(" "));
+  for (const way of ["stay", "let go"]) assert.ok(EIGHT.filter(q => q[7] === way).length <= 5, way);
+  // The same street, hearts and pot: only who is coming differs.
+  for (const [street, count, shine] of [[2, 13, 3], [4, 28, 3], [6, 40, 4]]) { const now = blind => stay(moment([street, 3, count, shine, 12, blind, ""])); assert.ok(now(false) && !now(true), "street " + street); }
+});
+test("some crowds never look up, but never the first, never two together, and never on the first street", () => {
+  let blind = 0, seen = 0; for (const street of [1, 2, 3, 6]) { const q = scene([], { street }); Object.assign(q.s, { safe: 1e9, waves: 0, sent: {} }); let was = true; for (let n = 1; n < 16; n++) { q.s.next = 0; q.tick(); const crowd = q.s.folk.filter(p => p.wave === n), down = !!q.s.sent[n].blind; assert.ok(crowd.length > 3); assert.equal(crowd.some(p => KINDS[p.kind].watch), !down); assert.ok(!(down && was)); was = down; if (street > 1) { seen++; blind += down; } else assert.ok(!down); q.s.folk = []; } }
+  assert.ok(blind > seen * .2 && blind < seen * .5, blind + " of " + seen);
+});
+test("the heart comes with the second card, not with the first", () => {
+  for (const [pot, hearts] of [[250, 2], [600, 3]]) { const q = scene([]); Object.assign(q.s, { hearts: 2, goal: 200, base: pot / 5, count: 5, pot }); q.send("up"); q.pass(.4); assert.equal(q.s.score, pot); assert.equal(q.s.hearts, hearts); }
+});
+test("the ninth street wins the run, and the town goes on, asking more and walking faster", () => {
+  const q = scene([], { street: 9 }); Object.assign(q.s, { goal: 200, base: 50, count: 5, pot: 250 }); q.send("up"); q.pass(1.5); assert.ok(q.s.won); assert.ok(!q.s.over); assert.ok(q.s.ask, "a card is offered for street 10");
+  for (let n = 9; n < 20; n++) assert.ok(goalOf(n + 1, "") > goalOf(n, "") * 1.4, String(n));
+  const pace = street => { const w = scene([], { street }), was = w.s.odo; w.pass(1); return w.s.odo - was; }; for (let n = 9; n < 18; n++) assert.ok(pace(n + 1) > pace(n) * 1.03);
+});
 test("each whole crowd floored adds one to what the pot is multiplied by", () => {
   const q = scene([["phone", 100, 200], ["phone", 160, 200], ["phone", 260, 200], ["phone", 320, 200]]); Object.assign(q.s, { base: 40, count: 4, pot: 160, shine: 3 }); q.s.sent[1].down = 4; for (const p of q.s.folk) p.state = "down"; q.tick(); assert.equal(q.s.shine, 4); assert.equal(q.s.pot, 640);
 });
