@@ -121,8 +121,8 @@ function show() {
     $("#rung p").textContent = rung ? "Level " + (rung + 1) + ". " + mine.ladder[rung - 1] : "Level 1. The way it began.";
   }
   if (screen === "over") {
-    const { score, beat, why, climbed, level } = desk.last; $("#over .why").textContent = why + (climbed ? " Level " + (level + 2) + " is open: " + mine.ladder[level] : ""); $("#over .big").textContent = score; $("#over .again").textContent = climbed ? "Play level " + (level + 2) : "Play again"; $("#over .tip").textContent = mine.tip;
-    $("#over .best").textContent = score > beat ? beat ? "New best! It was " + beat + "." : "First score on the board." : !beat ? "" : "Best " + beat + (beat - score < beat * .12 ? ". So close." : "");
+    const { score, beat, why, climbed, level } = desk.last; $("#over .why").textContent = why + (climbed ? " Level " + (level + 2) + " is open: " + mine.ladder[level] : ""); const board = desk.match?.s.board; $("#over .big").textContent = board ?? score; $("#over .again").textContent = climbed ? "Play level " + (level + 2) : "Play again"; $("#over .tip").textContent = mine.tip;
+    $("#over .best").textContent = board != null ? "" : score > beat ? beat ? "New best! It was " + beat + "." : "First score on the board." : !beat ? "" : "Best " + beat + (beat - score < beat * .12 ? ". So close." : "");
   }
   if (screen === "over" && desk.turn) $("#over .onward").textContent = choose.played.length < 2 ? "Now play " + (choose.side === "first" ? "Second" : "First") : "Pick one";
   if (screen === "pause") { $("#pause .tip").textContent = mine.how + " " + mine.tip; $(".mute").textContent = desk.muted ? "Sound off" : "Sound on"; }
@@ -130,7 +130,7 @@ function show() {
 }
 function hud(s) {
   const put = (name, v, f) => { if (shown[name] !== v) { shown[name] = v; f(v); } };
-  put("score", Math.round(s.score), v => { $("#score").textContent = v; if (!calm && v) $("#score").animate([{ transform: "scale(1.16)" }, { transform: "scale(1)" }], { duration: 160, easing: "ease-out" }); });
+  put("score", s.board ?? Math.round(s.score), v => { $("#score").textContent = v; if (!calm && s.score) $("#score").animate([{ transform: "scale(1.16)" }, { transform: "scale(1)" }], { duration: 160, easing: "ease-out" }); });
   put("note", s.note || "", v => { $("#note").textContent = v; });
   put("hearts", s.most ? s.hearts + "/" + s.most : "", v => { $("#hearts").innerHTML = v ? "♥".repeat(Math.max(0, s.hearts)) + "<s>" + "♥".repeat(Math.max(0, s.most - s.hearts)) + "</s>" : ""; });
   put("bar", s.meter == null ? -1 : Math.round(s.meter * 200) / 200, v => { $("#bar").style.visibility = v < 0 ? "hidden" : ""; $("#bar i").style.transform = "scaleX(" + clamp(v, 0, 1) + ")"; $("#bar").className = v < .25 && !desk.game.calm ? "low" : ""; });

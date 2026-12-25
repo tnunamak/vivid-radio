@@ -33,7 +33,9 @@ export function createRoom({ context = null } = {}) {
   function build() {
     const A = globalThis.AudioContext || globalThis.webkitAudioContext; if (!A && !context) return false; ac = context ?? new A({ latencyHint: "interactive" });
     const keep = (left, right = null, rate = RATE) => { const b = ac.createBuffer(right ? 2 : 1, left.length, rate); b.copyToChannel(left, 0); if (right) b.copyToChannel(right, 1); return b; };
-    out = ac.createDynamicsCompressor(); out.threshold.value = -10; out.ratio.value = 6; out.attack.value = .003; out.release.value = .16; const loud = ac.createGain(); loud.gain.value = .8; out.connect(loud).connect(ac.destination);
+    out = ac.createDynamicsCompressor(); out.threshold.value = -10; out.ratio.value = 6; out.attack.value = .003; out.release.value = .16; const loud = ac.createGain(); loud.gain.value = .8; // Whatever happens at once, the sum bends before full instead of breaking. Below .7 nothing changes.
+    const roof = ac.createWaveShaper(), bend = new Float32Array(4097); for (let i = 0; i < 4097; i++) { const x = (i / 2048 - 1) * 2, a = Math.abs(x); bend[i] = Math.sign(x) * (a < .7 ? a : .7 + .27 * (1 - Math.exp((.7 - a) / .27))); } roof.curve = bend; const half = ac.createGain(); half.gain.value = .5;
+    out.connect(loud).connect(half).connect(roof).connect(ac.destination);
     // The music goes through one filter that closes as the light goes.
     dim = ac.createBiquadFilter(); dim.type = "lowpass"; dim.frequency.value = 6000; dim.connect(out);
     dry = ac.createGain(); dry.connect(out); wet = ac.createConvolver(); wet.buffer = keep(pipe(1.7, 0, ac.sampleRate), pipe(1.7, 1, ac.sampleRate), ac.sampleRate); const back = ac.createGain(); back.gain.value = .5; wet.connect(back).connect(out);
@@ -55,9 +57,11 @@ export function createRoom({ context = null } = {}) {
     if (cut) { const f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = cut; o.connect(f).connect(a); } else o.connect(a); a.connect(dim); o.start(s); o.stop(s + t + .02);
   }
   const play = {
-    blow(p, pan) { hit("iron", { rate: .82 + .3 * p, g: .5 + .45 * p, pan, room: .5 }); hit("low", { rate: .9 + .25 * p, g: .5 + .4 * p, pan: pan * .5, room: .15 }); },
+    blow(p, pan, far = 0) { hit("iron", { rate: .82 + .3 * p, g: .5 + .45 * p, pan, far, room: .5 }); hit("low", { rate: .9 + .25 * p, g: .5 + .4 * p, pan: pan * .5, far, room: .15 }); },
+    clack(p, pan) { hit("iron", { rate: 1.9 + .3 * p, g: .3 + .4 * p, pan, room: .5 }); hit("iron", { rate: 1.27, g: .3 + .3 * p, pan, room: .3 }); hit("low", { rate: 1.3, g: .3 + .4 * p, pan, room: .1 }); },
     ring(n, pan, far, gold) { const up = 2 ** (semis(Math.min(14, n)) / 12); hit("bell", { rate: up, g: .4, pan, far, room: .8 }); if (gold) { hit("bell", { rate: up * 1.5, g: .3, pan, far, at: .07, room: .9 }); hit("bell", { rate: up * 2, g: .24, pan, far, at: .14, room: 1 }); } },
-    land(pan, far) { hit("low", { rate: 1.5, g: .4, pan, far, room: .7 }); },
+    dash(p, pan) { hit("low", { rate: 2.4, g: .5 * p, pan, room: .5 }); hit("iron", { rate: .5, g: .22 * p, pan, room: .6 }); },
+    land(pan, far, p = .5) { hit("low", { rate: 1.5, g: .2 + .4 * p, pan, far, room: .7 }); },
     past(pan) { hit("low", { rate: .8, g: .5, pan, room: 1 }); hit("bell", { rate: .63, g: .2, pan, room: 1 }); },
     slip() { hit("low", { rate: .55, g: .9, room: 1 }); hit("bell", { rate: .42, g: .35, room: 1 }); hit("bell", { rate: .445, g: .3, room: 1 }); },
     chord(list, g = .1, gap = .05) { list.forEach((i, n) => hit("bell", { rate: 2 ** (semis(i - 5) / 12), g: g * 2.4, at: n * gap, room: .9 })); },
@@ -68,7 +72,7 @@ export function createRoom({ context = null } = {}) {
     if (!tune || heat == null) { song = null; return; } if (!ready() || !context && ac.state !== "running") return;
     const now = ac.currentTime, beat = 60 / tune.bpm / 4; if (!song || now - song.at > 1) song = { at: now + .06, n: 0, heat }; song.heat += (heat - song.heat) * .03;
     for (; song.at < now + .12; song.at += beat, song.n++) {
-      const n = song.n, bar = BARS[(n >> 4) % 4], at = Math.max(0, song.at - now), h = song.heat, root = tune.root ?? 0;
+      const n = song.n, bar = (tune.bars ?? BARS)[(n >> 4) % 4], at = Math.max(0, song.at - now), h = song.heat, root = tune.root ?? 0;
       if (n % 16 === 0) for (const v of bar.slice(0, 3)) for (const off of [-.05, .06]) tone(v - 12 + root + off, { type: "sawtooth", t: beat * 18, g: .017, at, cut: 380 + 900 * h, rise: beat * 4 });
       if (n % 16 === 0 || h > .3 && n % 16 === 10) tone(bar[0] - 24 + root, { t: beat * 6, g: .13, at });
       if (h > .24 && n % 8 === 0) hit("low", { g: .34 + .2 * h, at, room: .08, to: dim });
