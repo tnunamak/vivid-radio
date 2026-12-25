@@ -77,7 +77,7 @@ export default {
   music: { root: 0, bpm: 104 }, bloom: .46, cover: .44, demo: 1, unseen: ["k", "made", "boom", "broke"],
   tune: { gravity: [720, 450, 1100], sling: [.92, .5, 1.7], drain: [.028, .01, .08], heft: [800, 400, 1400] },
   begin(s) {
-    Object.assign(s, { marbles: [], bells: [], made: 0, round: 0, press: null, boom: null, broke: null, chain: 0, best: 0, dark: false, relit: 0, thrown: 0, caught: 0, meter: 1, heat: .2 });
+    Object.assign(s, { marbles: [], bells: [], made: 0, round: 0, press: null, boom: null, broke: null, chain: 0, best: 0, dark: false, dusk: 0, relit: 0, thrown: 0, caught: 0, meter: 1, heat: .2 });
     hang(s);
     for (const x of [150, 200, 250]) addMarble(s, x, 0);
   },
@@ -168,6 +168,8 @@ export default {
       if (!s.dark) { s.dark = true; for (const m of list) m.last = m.air; if (list.some(m => m.last)) s.emit("dark", {}); }
       if (!list.some(m => m.air && m.last)) s.end("The lamps went out before the bells were done.");
     }
+    // The light comes and goes softly, so that rescues in quick succession do not make the room flicker.
+    s.dusk += ((s.dark ? .74 : clamp((.3 - s.meter) / .3, 0, 1) * .45) - s.dusk) * Math.min(1, dt * 5);
     s.note = "";
     s.heat = clamp(.12 + s.chain * .06, 0, 1);
   },
@@ -179,8 +181,7 @@ export default {
     count(g, s);
     drum(g, s);
     // The room dims as the lamps run low, and goes black when they are out.
-    const dusk = s.dark ? .74 : clamp((.3 - s.meter) / .3, 0, 1) * .45;
-    if (dusk > 0) { g.globalAlpha = dusk; g.fillStyle = "#04020a"; g.fillRect(-60, -60, 520, 1100); g.globalAlpha = 1; }
+    if (s.dusk > .005) { g.globalAlpha = s.dusk; g.fillStyle = "#04020a"; g.fillRect(-60, -60, 520, 1100); g.globalAlpha = 1; }
     landings(g, s);
     const ringing = s.press && !s.over ? aim(g, s) : null;
     s.bells.forEach((q, n) => { for (const b of s.bells.slice(n + 1)) if (q.lit && b.lit && joined(q, b)) line(g, [{ x: q.x, y: Y0 - q.h }, { x: b.x, y: Y0 - b.h }], "#ffd45eaa", 3); });
