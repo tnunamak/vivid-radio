@@ -40,7 +40,9 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
       const x = 60 + n * 97 % 300, y = 260 + n * 61 % 380, way = n % 2 ? 1 : -1; await touch("touchStart", x, y);
       for (let k = 1; k < 5; k++) await touch("touchMove", x + k * 16 * way, y - k * 18); await touch("touchEnd"); await page.waitForTimeout(50);
     }
-    if (await screen() === "play") { await shoot("play"); await page.tap("#leave"); assert.equal(await screen(), "pause"); await shoot("pause"); await page.tap("#pause .again"); assert.equal(await screen(), "play"); }
+    if (await screen() === "play") { await shoot("play"); // The match may end by itself just now, and then there is nothing left to pause.
+      const paused = await page.tap("#leave", { timeout: 5000 }).then(() => true, async e => { if (await screen() !== "over") throw e; return false; });
+      if (paused) { assert.equal(await screen(), "pause"); await shoot("pause"); await page.tap("#pause .again"); assert.equal(await screen(), "play"); } }
     const played = await page.evaluate(() => (lab.desk.last ?? lab.desk.match.session.record())), again = replay(game, played);
     assert.equal(again.record().mark, played.mark, "the page and the rules played different games"); assert.equal(Math.round(again.s.score), played.score);
     await page.evaluate(body => fetch("api/play", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), { ...played, edition: game.edition ?? 1 }); // As the phone does, or the server cannot know which rules to play it by.
