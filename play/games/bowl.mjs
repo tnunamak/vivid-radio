@@ -53,6 +53,15 @@ export function meet(a, b, heavyA, heavyB, spring, size) {
   if (closing <= 0) return 0; const push = (1 + spring) * closing / all; a.vx -= nx * push * heavyB; a.vz -= nz * push * heavyB; b.vx += nx * push * heavyA; b.vz += nz * push * heavyA; return closing;
 }
 const strike = (you, b, k) => { const p = meet(you, b, k.weight, 1, k.spring, BALL + SUN); if (p) you.dash = 0; return p; };
+const HELP = 1.2, PUSH = 20, TURN = 1.6;
+// Against somebody's first rivals your touch is helped towards the far lip, and hard enough to
+// climb it, so that running at the sun is already playing. The help is gone when the rival is at 0.
+export function send(you, b, k) {
+  const p = strike(you, b, k), calm = Math.max(0, -k.rival); if (!p || !calm) return p;
+  const fast = Math.hypot(b.vx, b.vz), to = Math.atan2(-b.x, LONG - b.z), a = Math.atan2(b.vx, b.vz); let off = a - to; if (off > 3.14159) off -= 6.283185307179586; else if (off < -3.14159) off += 6.283185307179586;
+  // Never turned right round, or it would go back through the ball that hit it.
+  const way = a - clamp(off * Math.min(1, calm * HELP), -TURN, TURN), v = Math.max(fast, Math.min(1, p / 5) * calm * PUSH); b.vx = Math.sin(way) * v; b.vz = Math.cos(way) * v; return p;
+}
 // Ball against ball always throws both well apart, however softly they met.
 export function clash(a, b, k) {
   const p = meet(a, b, 1, 1, .9, BALL * 2); if (!p) return 0; a.dash = b.dash = 0;
@@ -70,7 +79,7 @@ export function flick(trace, lifted) { const n = trace.length, a = trace[Math.ma
 // Where the sun would go if you kept leaning like this: to the blow, then after it.
 export function ahead(s, l, after = 1.3, dt = STEP * 2) {
   const you = { ...s.you }, b = { ...s.sun }, line = [], open = lips(s); let hit = null, then;
-  for (let t = 0; t < 1; t += dt) { roll(you, l, s.k, dt); glide(b, s.k, dt); if (edge(b, open).over) break; const p = strike(you, b, s.k); if (p) { hit = { t, p }; then = mine(open, b.z); break; } }
+  for (let t = 0; t < 1; t += dt) { roll(you, l, s.k, dt); glide(b, s.k, dt); if (edge(b, open).over) break; const p = send(you, b, s.k); if (p) { hit = { t, p }; then = mine(open, b.z); break; } }
   if (hit) for (let t = 0; t < after; t += dt) { line.push({ x: b.x, z: b.z }); glide(b, s.k, dt); if (edge(b, then).over) { line.over = 1; break; } }
   return { hit, line };
 }
@@ -81,8 +90,10 @@ export const aim = s => s.goal || s.wait > 0 || s.over ? { hit: null, line: [] }
 // The rival and the simulated players are the same mind. It is told only what an eye would have
 // seen a moment ago, works out where things must be by now, tries a handful of leans in its head,
 // and moves a thumb that takes time and misses. good runs from 0 to 1. Its own lip is at -z.
+// Below 0 it is somebody's first rival: it rolls slowly, looks up seldom and misses more. At 0 it still beat everybody who only runs after the sun, four goals to none.
 const HOME = 13.6, AWAY = .45, OUT = 0, SLOW = .62;
-export const mind = good => ({ good, seen: [], at: 0, x: 0, y: 0, ax: 0, ay: 0, plan: "", lx: 0, lz: 0, wind: 0, go: null, wait: 1 });
+export const FIRST = -.7;
+export const mind = level => ({ good: Math.max(0, level), calm: Math.max(0, -level), seen: [], at: 0, x: 0, y: 0, ax: 0, ay: 0, plan: "", lx: 0, lz: 0, wind: 0, go: null, wait: 1 });
 const turned = b => ({ ...b, x: -b.x, z: -b.z, vx: -b.vx, vz: -b.vz, ux: -b.ux, uz: -b.uz });
 function think(m, me, foe, sun, open, k, r) {
   const g = m.good, late = .34 - .16 * g, dt = STEP * 3;
@@ -113,13 +124,13 @@ function think(m, me, foe, sun, open, k, r) {
     }
     if (fast) value -= 1.6; if (!best || value > best.value) best = { value, a, far, what, fast };
   }
-  const slip = (1 - g) * .42 + .05, a = best.a + r.in(-slip, slip), far = best.far * REACH; m.plan = best.what; m.ax = Math.sin(a) * far; m.ay = -Math.cos(a) * far; if (best.fast) { m.wind = WIND; m.go = { x: Math.sin(a), z: Math.cos(a) }; }
+  const slip = (1 - g) * .42 + .05 + (m.calm ?? 0) * .5, a = best.a + r.in(-slip, slip), far = best.far * REACH; m.plan = best.what; m.ax = Math.sin(a) * far; m.ay = -Math.cos(a) * far; if (best.fast) { m.wind = WIND; m.go = { x: Math.sin(a), z: Math.cos(a) }; }
 }
 // One tick of that player. What comes back is where its thumb is, from where it landed.
 export function play(m, now, me, foe, sun, open, k, r) {
   m.seen.push({ t: now, me: { ...me }, foe: { ...foe }, sun: { ...sun } }); const late = .34 - .16 * m.good; while (m.seen.length > 1 && m.seen[1].t <= now - late) m.seen.shift();
-  if (m.wind > 0) m.wind = Math.max(0, m.wind - STEP); else if (now >= m.at) { m.at = now + .12 + (1 - m.good) * .2 + r() * .04; const old = m.seen[0]; think(m, old.me, old.foe, old.sun, open, k, r); }
-  m.x += (m.ax - m.x) * .13; m.y += (m.ay - m.y) * .13; const l = lean(m.x, m.y), slow = Math.min(1, SLOW + m.good * 1.5); l.x *= slow; l.z *= slow; m.lx = l.x; m.lz = l.z; return l;
+  if (m.wind > 0) m.wind = Math.max(0, m.wind - STEP); else if (now >= m.at) { m.at = now + .12 + (1 - m.good) * .2 + (m.calm ?? 0) * .4 + r() * .04; const old = m.seen[0]; think(m, old.me, old.foe, old.sun, open, k, r); }
+  m.x += (m.ax - m.x) * .13; m.y += (m.ay - m.y) * .13; const l = lean(m.x, m.y), slow = Math.min(1, SLOW * (1 - (m.calm ?? 0) * .5) + m.good * 1.5); l.x *= slow; l.z *= slow; m.lx = l.x; m.lz = l.z; return l;
 }
 
 // ---- The match ----
@@ -131,9 +142,9 @@ export function rescue(s) {
 }
 const kickoff = (s, way) => { const ball = z => ({ x: 0, z, vx: 0, vz: 0, charge: 1, dash: 0, ux: 0, uz: 0 }); s.you = ball(-9); s.foe = ball(9); s.trace = []; s.threat = 0; s.lay = { x: 0, z: 0, t: 0 }; s.sun = { x: 0, z: s.serve * SERVE, vx: way * s.r.in(3, 5.5), vz: 0 }; s.wait = .7; s.mind = { ...mind(s.k.rival), at: 0 }; s.last = 0; s.from = 0; s.pinch = 0; };
 export default {
-  id: "bowl", edition: 2, name: "Two and a Sun", kin: "3D", how: "Slide to roll, flick to dash. Most suns over the far lip wins.", tip: "Any touch on the sun shuts your own lip. A dash comes back sooner along the wall.", tint: "#ff7f6e",
+  id: "bowl", edition: 3, name: "Two and a Sun", kin: "3D", how: "Slide to roll, flick to dash. Most suns over the far lip wins.", tip: "Any touch on the sun shuts your own lip. A dash comes back sooner along the wall.", tint: "#ff7f6e",
   space: true, versus: true, music: { bpm: 112, root: 2, bars: [[0, 4, 7, 14], [5, 9, 12, 16], [-3, 4, 7, 12], [-5, 2, 7, 11]] },
-  tune: { rival: [.35, 0, 1], top: [TOP, 8, 20], grip: [2.5, 1.5, 9], weight: [3, 1, 12], spring: [.6, .2, 1.2], rub: [.11, 0, .6], dash: [24, 12, 30], charge: [4, 1, 12], bounce: [9, 0, 20] },
+  tune: { rival: [.35, -1, 1], top: [TOP, 8, 20], grip: [2.5, 1.5, 9], weight: [3, 1, 12], spring: [.6, .2, 1.2], rub: [.11, 0, .6], dash: [24, 12, 30], charge: [4, 1, 12], bounce: [9, 0, 20] },
   unseen: ["mind", "ox", "oy"],
   begin(s) { Object.assign(s, { serve: 0, mine: 0, theirs: 0, ox: 200, oy: 560, lean: { x: 0, z: 0 }, their: { x: 0, z: 0 }, left: CLOCK, clock: 0, scored: 0, pause: 0, goal: 0, goalAt: -9, saves: 0, foeSaves: 0, dashes: 0, could: false, hits: 0, foeHits: 0, touch: -9, foeTouch: -9, barred: -9, saved: -9 }); kickoff(s, s.r() < .5 ? -1 : 1); s.meter = 1; s.board = "0 – 0"; },
   step(s, i, dt) {
@@ -159,7 +170,7 @@ export default {
     const bump = clash(you, foe, k); if (bump > 2) s.emit("bump", { x: (you.x + foe.x) / 2, z: (you.z + foe.z) / 2, p: clamp(bump / 18, 0, 1) });
     // When both touch it at once, whoever is nearer home had the last touch.
     for (const [who, ball] of b.z < 0 ? [["foe", foe], ["you", you]] : [["you", you], ["foe", foe]]) {
-      const before = { ...b }, p = strike(ball, b, k), at = who === "you" ? "touch" : "foeTouch"; if (!p) continue;
+      const before = { ...b }, p = who === "you" ? send(ball, b, k) : strike(ball, b, k), at = who === "you" ? "touch" : "foeTouch"; if (!p) continue;
       if (s.t - s[at] > .12 && p > .8) {
         // A save is a sun that was going over your lip until you touched it.
         const own = who === "you" ? -1 : 1, saved = going(before, lips(s), k) === own; if (who === "you") { s.hits++; if (saved) { s.saves++; s.saved = s.t; } } else { s.foeHits++; if (saved) s.foeSaves++; } s.emit(saved ? "save" : "strike", { who, x: b.x, z: b.z, p: clamp(p / 24, 0, 1) });
@@ -179,8 +190,9 @@ export default {
   // A match is worth playing when it could go either way, so the last one chooses the next rival:
   // stronger after you win, gentler after you lose, and by more when it was not close.
   // It takes big steps while it does not know you and small ones after.
-  fit: form => ({ rival: form?.rival ?? .12 }),
-  form(was, s) { const { rival, n } = was ?? { rival: .12, n: 0 }, by = s.mine - s.theirs, much = Math.max(.35, 1 - n * .06); return { rival: clamp(Math.round((rival + much * (clamp(by * .04, -.12, .12) + Math.sign(by) * .06)) * 1000) / 1000, 0, 1), n: n + 1 }; },
+  // Below 0 the steps are twice as long, so somebody who can play is soon past the first rivals.
+  fit: form => ({ rival: form?.rival ?? FIRST }),
+  form(was, s) { const { rival, n } = was ?? { rival: FIRST, n: 0 }, by = s.mine - s.theirs, much = Math.max(.35, 1 - n * .06) * (rival < 0 ? 2 : 1); return { rival: clamp(Math.round((rival + much * (clamp(by * .04, -.12, .12) + Math.sign(by) * .06)) * 1000) / 1000, -1, 1), n: n + 1 }; },
   cue(s, plays) {
     const { you, sun: b } = s; if (s.goal < 0 && s.could && !s.dashes) return "A flick at the sun would have saved that."; if (s.goal || s.wait > 0) return;
     if (s.clock > CLOCK) return s.clock < CLOCK + 5 ? "Next goal wins. The lips are opening." : undefined;

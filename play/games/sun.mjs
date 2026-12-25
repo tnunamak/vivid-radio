@@ -34,6 +34,17 @@ export function swing(b, V, dt) {
   // Nothing thrown over the rim lands outside it.
   const side = RS * .9; if (b.y > 1.5 && Math.abs(b.x) > side) { b.x = Math.sign(b.x) * side; b.vx = -b.vx * .5; }
 }
+// The sun swings like a pendulum, so an eye that follows it is always behind, and somebody who
+// tried hardest used to miss most: holding still lasted longer. So in the last half second your
+// ball leans to where the sun will be. The thumb still says which side of it you hit, and an aim
+// that would have hit is left alone. Pushing hard is asking to do it yourself: with help there
+// too, a blind sway at full speed earned most of what playing does.
+const SWING = Math.sqrt(PULL / RS), AID = { time: .6, hits: .3, far: 2.4, fade: .4 };
+export function aid(you, b, want, push = 0) {
+  const close = you.v - b.vz, t = (b.z - you.z - 1) / close; if (b.air || !(close > 0) || t < 0 || t > AID.time) return want;
+  const a = angle(b), va = (b.vx * Math.cos(a) + b.vy * Math.sin(a)) / RS, there = a * Math.cos(SWING * t) + va / SWING * Math.sin(SWING * t), d = want - there, off = Math.abs(d);
+  const far = AID.far * (1 - 2 * Math.max(0, push - .35)); return off < AID.hits || off > far ? want : want + (there + Math.sign(d) * AID.hits - want) * Math.min(1, (far - off) / AID.fade);
+}
 export function meets(you, b) { const at = spot(you.a, RY); return Math.hypot(b.x - at.x, b.y - at.y, b.z - you.z) < TOUCH && b.z > you.z && b.vz < you.v; }
 // The same meeting always gives the same answer: where you touch it turns it, how fast you close on
 // it drives it, and your own swing goes with it.
@@ -47,7 +58,7 @@ export function strike(you, b, V, k) {
 export function ahead(s, want, push = 0, after = 1.5, dt = STEP * 2) {
   const V = pace(s), you = { ...s.you }, b = { ...s.sun }, line = []; let hit = null;
   for (let t = 0; t < 1.6; t += dt) {
-    roll(you, want, push, V, s.k, dt); swing(b, V, dt);
+    roll(you, aid(you, b, want, push), push, V, s.k, dt); swing(b, V, dt);
     if (meets(you, b)) { hit = { t, z: b.z, ...strike(you, b, V, s.k) }; break; }
     if (b.z < you.z - 1.5) return { hit: null, line };
   }
@@ -71,7 +82,7 @@ function grow(s) {
 const serve = (s, first) => { const { you } = s, a = first ? 0 : s.r.in(-.5, .5), at = spot(a, RS); s.sun = { x: at.x, y: at.y + (first ? 0 : 3), z: you.z + (first ? 9 : 11), vx: 0, vy: 0, vz: first ? you.v * .56 : you.v * 1.2, air: false }; };
 
 export default {
-  id: "sun", name: "Little Sun", kin: "3D", how: "Slide to roll up the walls. Hit the sun through the rings.", tip: "Push up to hit harder. If it gets past you, pull back and wait for it.", tint: "#ff9a3d",
+  id: "sun", edition: 2, name: "Little Sun", kin: "3D", how: "Slide to roll up the walls. Hit the sun through the rings.", tip: "Push up to hit harder. If it gets past you, pull back and wait for it.", tint: "#ff9a3d",
   space: true, music: { bpm: 104, root: -3 },
   tune: { pace: [27, 15, 40], grip: [62, 20, 160], drag: [8.6, 2, 24], side: [15, 5, 24], carry: [.34, 0, 1], kick: [.8, .4, 1.8], drain: [.034, .01, .1] },
   unseen: ["way", "next"],
@@ -81,7 +92,7 @@ export default {
   },
   step(s, i, dt) {
     const { you, sun: b, k } = s; const V = pace(s); s.want = i.down ? wants(i.x) : 0; s.push = drive(i);
-    roll(you, s.want, s.push, V, k, dt); const z0 = b.z, high = b.air; swing(b, V, dt);
+    roll(you, aid(you, b, s.want, s.push), s.push, V, k, dt); const z0 = b.z, high = b.air; swing(b, V, dt);
     if (high && !b.air) s.emit("land", { a: angle(b) });
     if (meets(you, b)) {
       const { off, side, force } = strike(you, b, V, k); s.hits++; s.hitAt = s.t; if (s.behind) { s.behind = false; s.saves++; s.light = Math.min(1, s.light + .06); s.emit("saved", { a: angle(b) }); } s.emit("strike", { off, side, p: clamp(force * .4 + Math.abs(side) / 32, 0, 1), a: angle(b), n: s.warm });
@@ -116,13 +127,15 @@ export default {
     past(k, e) { k.sound("past", Math.sin(e.a) * .8); }, saved(k, e) { k.sound("ring", 6, Math.sin(e.a) * .8, 0, true); k.buzz(12, 30, 12); },
     slip(k) { k.sound("slip"); k.shake(12); k.buzz(60); },
   },
+  // Swaying without looking, which the help before a blow must not turn into a way to play.
+  tricks: Object.fromEntries([["sway slowly, leaning forward", 280, 70, 45], ["sway wide, leaning forward", 280, 130, 45], ["sway at full speed", 200, 130, 106], ["sway quickly at full speed", 60, 70, 106]].map(([name, slow, wide, up]) => [name, (s, m) => ({ down: true, x: 200 + wide * Math.sin(m.n / slow), y: m.n < 3 ? 560 : 560 - up })])),
   // Sees the pipe as it was a fifth of a second ago, thinks a few times a second, and its thumb slips.
   bot(s, m) {
     m.past ??= []; m.past.push({ t: s.t, you: { ...s.you }, sun: { ...s.sun } }); while (m.past.length > 2 && m.past[1].t < s.t - .2) m.past.shift();
     if (m.x == null) m.x = m.aim = 200;
     if (s.t >= (m.at ?? 0)) {
       m.at = s.t + .1 + (1 - m.skill) * .25; const old = m.past[0], seen = { ...s, k: s.k, you: { ...old.you }, sun: { ...old.sun } }, thumb = wants(m.x), V = pace(s);
-      for (let t = old.t; t < s.t; t += STEP * 2) { roll(seen.you, thumb, s.push, V, s.k, STEP * 2); swing(seen.sun, V, STEP * 2); }
+      for (let t = old.t; t < s.t; t += STEP * 2) { roll(seen.you, aid(seen.you, seen.sun, thumb, s.push), s.push, V, s.k, STEP * 2); swing(seen.sun, V, STEP * 2); }
       let best = null; const many = Math.round(5 + m.skill * 16);
       for (let n = 0; n < many; n++) for (const push of m.skill > .5 && !m.plain ? [0, .8, -.5] : [0]) {
         const x = 30 + 340 * n / (many - 1), { hit, line } = ahead(seen, wants(x), push, 2.1); if (!hit) continue;
