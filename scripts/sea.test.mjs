@@ -101,9 +101,12 @@ test("the station takes what the sea notes about its pace, and after one tap the
   const {createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js")
   const kept = {}, store = {getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v }}, sent = []; let now = 0
   const make = () => createReport({store, post: text => sent.push(JSON.parse(text)), clock: () => now, about: {wide: 412, weak: true}}), report = make(), picture = () => { now += 60; report.picture({every: 60, steps: 3.6, moving: 9, drawing: 4, card: 50}, 700000) }
-  report.say("lead", {chip: "a chip"}); report.say("whole"); for (let i = 0; i < 600; i++) picture()
+  report.say("lead", {chip: "a chip"}); report.say("whole"); for (let i = 0; i < 300; i++) picture(); report.send()
+  assert.equal(sent.length, 0, "nothing leaves before the page has said so"); report.open(); for (let i = 0; i < 600; i++) picture()
   report.send(); assert.ok(sent.length >= 2 && sent.every(pieceOk), "the station would refuse this"); const paces = sent.flatMap(p => p.events).filter(e => e[1] === "pace"); assert.ok(paces.length >= 2 && paces.every(e => e[2].card === 50 && e[2].every === 60))
-  const had = sent.length; report.stop(); for (let i = 0; i < 600; i++) picture(); report.send(); assert.equal(sent.length, had); const next = make(); next.send(); assert.equal(sent.length, had, "and it stays stopped")
+  const {gather, tally} = await import("../play/gather.mjs"), all = gather({play: [], trace: sent.map(p => ({...p, at: "2026-12-25T13:00:00.000Z"}))})
+  assert.deepEqual(tally(all, ["sun"]), {visits: [], games: []}, "nobody who watched the sea is counted among the players")
+  const had = sent.length; report.stop(); report.open(); for (let i = 0; i < 600; i++) picture(); report.send(); assert.equal(sent.length, had); const next = make(); next.open(); next.send(); assert.equal(sent.length, had, "and it stays stopped")
 })
 test("every file of the new sea is asked for at once", () => {
   const seen = new Set(), walk = name => { if (seen.has(name)) return; seen.add(name); for (const m of files[name].matchAll(/(?:from|import)\s*\(?\s*"\.\/([\w-]+\.js)"/g)) walk(m[1]) }; walk("live.js")

@@ -56,16 +56,18 @@ export function createPace({settle = 3000, window = 2500, card = 70, hopeless = 
 /** How the device kept up, so a phone that struggles can be understood without asking its owner. Only numbers about pictures: a new random
  * number for every visit, no name, no song, no words. Kept beside the visits to the phone games (play-records.js). One tap stops it for good. */
 export function createReport({store, post, clock = () => performance.now(), about = {}, hex = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("")}) {
-  const key = "jj-sea-quiet", visit = hex(), sums = {}; let quiet = false, n = 0, events = [], count = 0, worst = 0, since = clock(), size = 0
+  const key = "jj-sea-quiet", visit = hex(), sums = {}; let quiet = false, n = 0, events = [], count = 0, worst = 0, since = clock(), size = 0, told = false
   try { quiet = store?.getItem(key) === "1" } catch { /* private window */ }
   const say = (what, more) => { if (!quiet && events.length < 200) events.push([Math.max(0, Math.round(clock())), what, ...(more ? [more] : [])]) }
   const cut = () => { if (count > 4) say("pace", {pictures: count, worst: Math.round(worst), pixels: size, ...Object.fromEntries(Object.entries(sums).map(([k, x]) => [k, Math.round(x / count * 10) / 10]))}); for (const k in sums) sums[k] = 0; count = worst = 0; since = clock() }
   say("visit", {where: "sea", ...about})
   return {
     say, get quiet() { return quiet },
+    /** The page has said that it does this. Before that nothing leaves. */
+    open() { told = true },
     /** @param {{every: number, steps: number, moving: number, drawing: number, card: number}} ms how long the parts of one picture took */
-    picture(ms, pixels) { if (quiet) return; count++; worst = Math.max(worst, ms.every); size = pixels; for (const k in ms) sums[k] = (sums[k] ?? 0) + ms[k]; if (clock() - since > 15000) { cut(); if (events.length > 1) this.send() } },
-    send() { cut(); if (quiet || !events.length) return; const text = JSON.stringify({v: 1, visit, phone: visit, n: n++, events}); events = []; try { post(text) } catch { /* the picture matters more */ } },
+    picture(ms, pixels) { if (quiet) return; count++; worst = Math.max(worst, ms.every); size = pixels; for (const k in ms) sums[k] = (sums[k] ?? 0) + ms[k]; if (clock() - since > 15000) { cut(); this.send() } },
+    send() { if (!told || quiet) return; cut(); if (!events.length) return; const text = JSON.stringify({v: 1, visit, phone: visit, n: n++, events}); events = []; try { post(text) } catch { /* the picture matters more */ } },
     stop() { quiet = true; events = []; try { store?.setItem(key, "1") } catch { /* for this visit then */ } },
   }
 }
@@ -113,6 +115,8 @@ export function listenToHands(page, {over, hand, tap = () => {}, used = () => {}
 }
 
 export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, host = {}, fallback = () => {}) {
+  // Asked on a canvas of its own: three.js would fall back to the older kind of drawing, in which this sea stays black.
+  const can = document.createElement("canvas").getContext("webgl2"); if (!can) throw Error("This device does not offer WebGL 2"); can.getExtension("WEBGL_lose_context")?.loseContext()
   const [arc, reading, direction, score] = await Promise.all(["arc", "reading", "direction", "score"].map(name => import(API + name + ".mjs")))
   const kit = {composeArc: arc.composeArc, reader: reading.reader, blank: reading.blank, direction: direction.direction, present: direction.present}
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
@@ -183,7 +187,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     // The first time, the lead swims as soon as it can, and the world grows round it. Later there is a whole picture to keep until the next.
     arriving = !last; await made.begin(rows?.[Math.round(at * HZ)] ?? SILENCE, breathe, last ? undefined : present)
     if (last) await present()
-    arriving = false; pace = createPace(); since0 = 0; report.say("whole"); report.send()
+    arriving = false; pace = createPace(); since0 = 0; report.say("whole")
     if (Math.abs(innerWidth / innerHeight / shape - 1) > .12) setTimeout(again) // the phone was turned meanwhile
   }
   function stop() { // the usual world takes over
@@ -199,11 +203,20 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
   if ($("seaQuiet")) $("seaQuiet").onclick = event => { report.stop(); event.target.replaceWith("Stopped.") }
   listenToHands(window, {over: e => !lost && !host.playing?.() && e.target === canvas, hand: () => building || lost ? null : world?.hand ?? null,
     tap: () => { if (document.body.classList.contains("immersive")) setImmersive(false) },
-    used: () => { if (hint) { hint.style.opacity = "0"; setTimeout(() => hint?.remove(), 900) } try { store?.setItem("jj-sea-hand", "1") } catch { /* told again next time */ } }})
-  const tell = () => { if (!(() => { try { return store?.getItem("jj-sea-hand") } catch { return null } })()) {
-    hint = notice.cloneNode(); hint.textContent = touch ? "Drag to look around. Pinch to come closer." : "Drag to look around. Scroll to come closer."; hint.style.opacity = "0"; document.body.appendChild(hint)
-    setTimeout(() => { if (hint.isConnected) hint.style.opacity = "1" }, 1800); setTimeout(() => { hint.style.opacity = "0"; setTimeout(() => hint.remove(), 900) }, 9000)
-  } }
+    used: () => { hint?.firstChild.remove(); hint = null; try { store?.setItem("jj-sea-hand", "1") } catch { /* told again next time */ } }})
+  // What the hand can do, until it has done it once. And that the page notes its pace, once, in the open and before the first number leaves.
+  const kept = key => { try { return !!store?.getItem(key) } catch { return false } }
+  const tell = () => {
+    const lines = [!kept("jj-sea-hand") && [touch ? "Drag to look around. Pinch to come closer." : "Drag to look around. Scroll to come closer.", ""],
+      !kept("jj-sea-told") && !report.quiet && ["This page notes how fast pictures appear here, without names. You can stop that in the settings.", "font-size:13px;font-weight:450;max-width:19em;margin:.6em auto 0"]]
+    if (!lines[1]) report.open()
+    if (!lines.some(Boolean)) return
+    const sheet = notice.cloneNode(); sheet.style.opacity = "0"
+    const [hand, note] = lines.map(line => line && Object.assign(document.createElement("div"), {textContent: line[0], style: line[1]})); sheet.append(...[hand, note].filter(Boolean))
+    if (hand) hint = sheet; document.body.appendChild(sheet)
+    setTimeout(() => { sheet.style.opacity = "1" }, 1800); setTimeout(() => { sheet.style.opacity = "0"; hint = null; setTimeout(() => sheet.remove(), 900) }, 10000)
+    if (note) setTimeout(() => { if (document.hidden || !sheet.isConnected) return; report.open(); try { store?.setItem("jj-sea-told", "1") } catch { /* said again next time */ } }, 7000)
+  }
   const again = () => { if (!building && !arriving && !lost && world) build().then(wake, stop) }
   let shapeTimer = 0, fresh = false
   addEventListener("resize", () => { // the picture is cut to fit at once, and built again only for a new shape

@@ -524,7 +524,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
   const goal0 = V(); // where the lead was before any flight was chosen
   // The first opening in the order of choice that this place has room for.
   function staged(wonders, m, from) { goal0.copy(from)
-    for (const o of globalThis.FORCE_OPENING ?? ranked) { const w = wonders.find(w => familyOf(w) === o.wonder); if (!w) continue
+    for (const o of ranked) { const w = wonders.find(w => familyOf(w) === o.wonder); if (!w) continue
       for (const f of flights(number, water.cues ?? [], o.move, shown0, water.heard ?? m).slice(0, 8)) { const a = rehearse(f, w); if (a?.good) { a.at = w; a.wonder = o.wonder; return a } } }
     return null
   }
