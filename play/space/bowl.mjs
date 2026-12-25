@@ -2,7 +2,7 @@
 // The eye stands still and sees all of it, so a hit can be judged; shade, rings of height and a
 // mark on the floor under each ball say where in the bowl everything is.
 import * as THREE from "/vendor/three-160.module.js";
-import { WIDE, LONG, DEEP, BALL, SUN, CLOCK, height, mouth, aim } from "../games/bowl.mjs";
+import { WIND, WIDE, LONG, DEEP, BALL, SUN, CLOCK, height, mouth, aim } from "../games/bowl.mjs";
 
 const f = v => v.toFixed(3), SEA = -2.4, DOTS = 16, TRAIL = 200, PETALS = 30;
 const LIGHT = `uniform vec3 sun, you, foe, day, dusk; uniform vec4 leanYou, leanFoe, burst; uniform float time, noon, glow, open;
@@ -16,7 +16,7 @@ const superR = (c, s) => (c * c * c * c + s * s * s * s) ** -.25;
 export function createView(canvas, { calm = false } = {}) {
   const gl = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" }); if (!gl) throw new Error("No WebGL 2");
   const renderer = new THREE.WebGLRenderer({ canvas, context: gl }); renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(52, .5, 1, 300), v3 = () => ({ value: new THREE.Vector3() }), v4 = () => ({ value: new THREE.Vector4() });
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(36, .5, 1, 300), v3 = () => ({ value: new THREE.Vector3() }), v4 = () => ({ value: new THREE.Vector4() });
   const u = { sun: v3(), you: v3(), foe: v3(), day: v3(), dusk: v3(), leanYou: v4(), leanFoe: v4(), burst: v4(), time: { value: 0 }, noon: { value: 0 }, glow: { value: 1 }, open: { value: 3 }, sharp: { value: 1 } };
   const paint = (vertex, fragment, more = {}, options = {}) => new THREE.ShaderMaterial({ uniforms: { ...u, ...more }, vertexShader: vertex, fragmentShader: LIGHT + fragment, ...options });
   const add = (geometry, material, order = 0) => { const m = new THREE.Mesh(geometry, material); m.frustumCulled = false; m.renderOrder = order; scene.add(m); return m; }, glowing = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
@@ -50,7 +50,7 @@ export function createView(canvas, { calm = false } = {}) {
   const N = 44, M = 112, spots = [], index = []; for (let j = 0; j <= N; j++) for (let i = 0; i <= M; i++) { const a = i / M * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), e = superR(c, s) * j / N, x = c * e * WIDE, z = s * e * LONG; spots.push(x, height(x, z), z); if (j < N && i < M) { const k = j * (M + 1) + i; index.push(k, k + 1, k + M + 1, k + 1, k + M + 2, k + M + 1); } }
   const dish = new THREE.BufferGeometry(); dish.setAttribute("position", new THREE.Float32BufferAttribute(spots, 3)); dish.setIndex(index);
   add(dish, paint(place, `varying vec3 p; float line(float g, float w){ float d=fwidth(g); return 1.-smoothstep(w,w+d*1.4,abs(fract(g-.5)-.5)); }
-    void mark(inout vec3 c, vec3 b, vec4 lean, vec3 ink){ vec2 e=p.xz-b.xz; float d=length(e); float ring=smoothstep(.13,.02,abs(d-1.42)); vec2 to=lean.xy; float m=length(to); float way=m>.02?max(0.,dot(e/max(d,.01),to/m)):0.; float tongue=smoothstep(.93,.985,way)*smoothstep(1.35,1.5,d)*smoothstep(1.6+m*2.5,1.4+m*2.2,d); c=mix(c,ink,ring*.55+ring*lean.z*.45); c+=ink*tongue*(.75+lean.z*1.2); }
+    void mark(inout vec3 c, vec3 b, vec4 lean, vec3 ink){ vec2 e=p.xz-b.xz; float d=length(e); float ring=smoothstep(.13,.02,abs(d-BALL*1.36)); float round=atan(e.x,-e.y)/6.2831853+.5, full=step(.999,lean.w); ring*=mix(.28,1.,step(round,lean.w)); ring=max(ring,full*(.55+.25*sin(time*6.))*smoothstep(.10,.02,abs(d-BALL*1.60))); vec2 to=lean.xy; float m=length(to); float way=m>.02?max(0.,dot(e/max(d,.01),to/m)):0.; float tongue=smoothstep(.93,.985,way)*smoothstep(BALL*1.42,BALL*1.52,d)*smoothstep(BALL*1.6+m*2.7,BALL*1.4+m*2.4,d); c=mix(c,ink,ring*.55+ring*lean.z*.45); c+=ink*tongue*(.75+lean.z*1.2); }
     void main(){ float a=p.x/WIDE, b=p.z/LONG; vec3 n=normalize(vec3(-DEEP*(3.52*a*a*a+.24*a)/WIDE,1.,-DEEP*(3.52*b*b*b+.24*b)/LONG)); float up=p.y/DEEP;
       float mine=smoothstep(2.2,-2.2,p.z+.5*sin(p.x*.9)); vec3 ink=mix(vec3(.98,.40,.38),vec3(.10,.72,.74),mine); vec3 c=mix(vec3(1.,.90,.76),ink,.26+.62*smoothstep(.0,.9,up));
       // Petals pressed into the bowl, and a gold ring for every step of height.
@@ -69,10 +69,10 @@ export function createView(canvas, { calm = false } = {}) {
   const bead = new THREE.BufferGeometry(); bead.setAttribute("position", new THREE.Float32BufferAttribute(edge, 3)); bead.setIndex(rail); add(bead, paint(place, `varying vec3 p; void main(){ if(abs(p.x)<open && abs(p.z)>LONG*.8) discard; float l=length(sun-p); vec3 c=vec3(.95,.70,.32)*(mix(.55,1.05,noon)+.5*smoothstep(DEEP,DEEP+.3,p.y))*.8+day*reach(l)*.7; gl_FragColor=vec4(eye(c),1.); }`, {}, { side: THREE.DoubleSide }));
 
   const round = new THREE.SphereGeometry(1, 40, 26), body = `uniform vec3 here; uniform float size; varying vec3 p,n; void main(){ n=position; p=here+position*size; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
-  const pearl = (ink, deep) => { const own = { here: v3(), size: { value: BALL }, spin: { value: new THREE.Matrix4() }, ink: { value: new THREE.Color(...ink) }, deep: { value: new THREE.Color(...deep) }, other: v3(), hot: { value: 0 } };
-    return { own, turn: new THREE.Quaternion(), was: new THREE.Vector3(), mesh: add(round, paint(body, `uniform mat4 spin; uniform vec3 ink, deep, other; uniform float hot; varying vec3 p,n; void main(){ vec3 m=normalize(n), w=normalize(cameraPosition-p), d=sun-p; float l=length(d); d/=l; vec3 b=(spin*vec4(m,0.)).xyz; float band=smoothstep(.24,.21,abs(b.x+.16*sin(atan(b.y,b.z)*3.))), edge2=smoothstep(.05,.02,abs(abs(b.x+.16*sin(atan(b.y,b.z)*3.))-.26));
-      vec3 c=mix(ink,deep,smoothstep(.2,.9,abs(b.x))*.55); c=mix(c,vec3(1.,.97,.9),band); c=mix(c,vec3(.95,.68,.28),edge2); vec3 sky=mix(vec3(1.,.86,1.06),vec3(1.28,1.22,1.12),noon), up2=normalize(SKY); vec3 r=reflect(-w,m); float rim=pow(1.-max(dot(m,w),0.),3.);
-      vec3 q=c*sky*(.30+.70*max(dot(m,up2),0.))+c*day*reach(l)*max(dot(m,d),0.)*.9; q+=vec3(1.,.97,.92)*pow(max(dot(r,up2),0.),50.)*.9+day*pow(max(dot(r,d),0.),40.)*reach(l)*1.2+mix(sky,ink,.4)*rim*.5+ink*hot; gl_FragColor=vec4(eye(q*1.1),1.); }`, own)) }; };
+  const pearl = (ink, deep) => { const own = { here: v3(), size: { value: BALL }, spin: { value: new THREE.Matrix4() }, ink: { value: new THREE.Color(...ink) }, deep: { value: new THREE.Color(...deep) }, other: v3(), hot: { value: 0 }, charge: { value: 1 } };
+    return { own, turn: new THREE.Quaternion(), was: new THREE.Vector3(), mesh: add(round, paint(body, `uniform mat4 spin; uniform vec3 ink, deep, other; uniform float hot, charge; varying vec3 p,n; void main(){ vec3 m=normalize(n), w=normalize(cameraPosition-p), d=sun-p; float l=length(d); d/=l; vec3 b=(spin*vec4(m,0.)).xyz; float band=smoothstep(.24,.21,abs(b.x+.16*sin(atan(b.y,b.z)*3.))), edge2=smoothstep(.05,.02,abs(abs(b.x+.16*sin(atan(b.y,b.z)*3.))-.26));
+      vec3 c=mix(ink,deep,smoothstep(.2,.9,abs(b.x))*.55); float lit2=step(atan(b.y,b.z)/6.2831853+.5,charge), full=step(.999,charge); c=mix(c,mix(deep*.7,vec3(1.,.97,.9),lit2),band); c=mix(c,vec3(.95,.68,.28),edge2); vec3 sky=mix(vec3(1.,.86,1.06),vec3(1.28,1.22,1.12),noon), up2=normalize(SKY); vec3 r=reflect(-w,m); float rim=pow(1.-max(dot(m,w),0.),3.);
+      vec3 q=c*sky*(.30+.70*max(dot(m,up2),0.))+c*day*reach(l)*max(dot(m,d),0.)*.9; q+=vec3(1.,.97,.92)*pow(max(dot(r,up2),0.),50.)*.9+day*pow(max(dot(r,d),0.),40.)*reach(l)*1.2+mix(sky,ink,.4)*rim*.5+ink*hot+vec3(1.,.78,.30)*band*full*(.55+.25*sin(time*6.)); gl_FragColor=vec4(eye(q*1.1),1.); }`, own)) }; };
   const you = pearl([.04, .74, .76], [.02, .22, .42]), foe = pearl([1, .27, .22], [.45, .03, .16]);
   const star = add(round, paint(body, `varying vec3 p,n; float h(vec3 q){ return sin(q.x)*sin(q.y)*sin(q.z); } void main(){ vec3 m=normalize(n), w=normalize(cameraPosition-p), q=m*4.+vec3(0.,time*.7,time*.4); float b=h(q)+.5*h(q*2.1+1.7), e=max(dot(m,w),0.); gl_FragColor=vec4(mix(vec3(1.,.50,.08),vec3(1.,.96,.70),smoothstep(.12,.85,e+b*.2)),1.); }`, { here: v3(), size: { value: SUN } }));
   const halo = add(new THREE.PlaneGeometry(2, 2), paint(`uniform vec3 here; uniform float size; varying vec2 q; void main(){ q=position.xy; vec4 v=viewMatrix*vec4(here,1.); v.xy+=position.xy*size; v.z+=1.; gl_Position=projectionMatrix*v; }`, `varying vec2 q; void main(){ float e=max(0.,1.-length(q)); gl_FragColor=vec4(day*(e*e*e*.55+e*e*.12)*glow,1.); }`, { here: v3(), size: { value: 3 } }, glowing), 5);
@@ -99,7 +99,8 @@ export function createView(canvas, { calm = false } = {}) {
       const at = put(s.sun, SUN), fallen = s.goal ? 1.7 - s.pause : 0; if (s.goal) { at.y = Math.max(SEA - 1.5, DEEP + SUN + fallen * 5 - fallen * fallen * 22); } const moved = fresh || was.wait <= 0 && s.wait > 0; // A new kick-off, not a throw.
       for (const [p, b, l, mind] of [[you, s.you, s.lean, null], [foe, s.foe, s.their, s.mind]]) {
         const now = put(b, BALL); if (!moved) { const dx = now.x - p.was.x, dz = now.z - p.was.z, d = Math.hypot(dx, dz); if (d > 1e-5) { axis.set(dz / d, 0, -dx / d); step.setFromAxisAngle(axis, d / BALL); p.turn.premultiply(step); } } p.was.copy(now); p.own.here.value.copy(now); p.own.spin.value.makeRotationFromQuaternion(p.turn).transpose();
-        const keen = mind ? mind.plan === "shoot" ? .6 + .4 * Math.sin(s.real * 18) : 0 : 0, mark = mind ? u.leanFoe : u.leanYou; mark.value.set(-l.x, l.z, keen, 0); p.own.hot.value += ((mind && mind.plan === "shoot" ? .16 : 0) - p.own.hot.value) * Math.min(1, dt * 8);
+        const keen = mind ? mind.plan === "shoot" ? .6 + .4 * Math.sin(s.real * 18) : 0 : 0, mark = mind ? u.leanFoe : u.leanYou; const go = mind && mind.go && mind.wind > 0 ? mind.go : null; if (go) mark.value.set(go.x * 1.9, -go.z * 1.9, 1, b.charge); else mark.value.set(-l.x, l.z, keen, b.charge); p.own.charge.value = b.charge; if (go) p.own.hot.value = .7 * (1 - mind.wind / WIND);
+        if (b.dash > 0) throws(now, 3, 2.2, .16, mind ? CORAL : AQUA, .45, .5); p.own.hot.value += ((mind && mind.plan === "shoot" ? .16 : 0) - p.own.hot.value) * Math.min(1, dt * 8);
       }
       u.you.value.copy(you.was); u.foe.value.copy(foe.was); u.sun.value.copy(at);
       if (s.hits > was.hits || s.foeHits > was.foeHits) { throws(at, 12, 7, .10, s.hits > was.hits ? AQUA : CORAL); throws(at, 8, 5, .12, GOLD); back.flare = 1; }
@@ -119,9 +120,9 @@ export function createView(canvas, { calm = false } = {}) {
   };
 }
 // Stand back just far enough that the whole rim fits, between the score above and the thumb below.
-export function fit(camera, w, h, pitch = .80, top = .11, foot = .13) {
+export function fit(camera, w, h, pitch = .93, top = .125, foot = .10) {
   const rim = []; for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), e = superR(c, s); rim.push(new THREE.Vector3(-c * e * (WIDE + .3), DEEP, s * e * (LONG + .3))); }
-  camera.clearViewOffset(); for (let far = 20; far < 110; far += .5) {
+  camera.clearViewOffset(); for (let far = 20; far < 150; far += .5) {
     camera.position.set(0, Math.sin(pitch) * far, -Math.cos(pitch) * far); camera.lookAt(0, 0, 0); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); const q = rim.map(v => v.clone().project(camera)), ys = q.map(v => v.y), high = Math.max(...ys), low = Math.min(...ys);
     if (Math.max(...q.map(v => Math.abs(v.x))) < .995 && (high - low) / 2 < 1 - top - foot) { camera.setViewOffset(w, h, 0, (foot - top - (high + low) / 2) / 2 * -h, w, h); break; }
   }
