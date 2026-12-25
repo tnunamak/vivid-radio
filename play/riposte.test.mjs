@@ -69,7 +69,7 @@ test("the best moment to take the fire is not the same from set to set, and not 
   assert.equal(best(1, .95, 0, 3, [0, 0, 1, 0, 0], 30), "take it"); // The Hasty, a rare slow blow, red burns.
   assert.equal(best(1, 1.27, 0, 3, [0, 0, 0, 0, 0], 10), "take it"); // The same, on the first blow of the set.
   assert.equal(best(2, .26, 2, 3, [0, 0, 1, 0, 0], 30), "wait"); // The Mule, a fast blow, red burns.
-  assert.equal(best(1, .33, 2, 1, [0, 0, 0, 0, 0], 10, 75), "take it"); // Nearly down: the fire fells him now.
+  assert.equal(best(3, .33, 2, 1, [0, 0, 0, 0, 0], 10, 75), "take it"); // The Dancer, nearly down, a boss behind him: the fire fells him now, and more would be wasted.
 });
 test("a slash after one block does not end the lesson, and a flick at once takes the earliest mark", () => {
   const q = openSession(game, { seed: 2 }), { s } = q; q.send("wake"); until(q, () => s.phase === "strike"); flick(q, WAYS[s.blow.way]); assert.equal(s.met.mark, 1); assert.equal(s.force, 20);
