@@ -41,7 +41,7 @@ void main(){
   vec2 q=l+uQ; float patchy=G(q*.0031).a,ang=atan(dot(rd,uAxisY),dot(rd,uAxisX))*.15915,front=uReach*(.8+.2*sin(ang*31.416+2.*sin(ang*12.566)))+.0012; if(graze>front)discard;
   // Its own horizon is no edge either: toward it the sheet thins out in long tongues, or it would end in a straight line across whatever is painted behind.
   float tongue=.5+.3*sin(ang*31.416+1.7*sin(ang*12.566)+1.)+.2*sin(ang*69.115+2.*sin(ang*18.85));
-  float edge=smoothstep(front,front*.35,graze)*smoothstep(.01+.07*tongue,.15+.24*tongue,graze); if(edge<.004)discard; // 0 at the growing edge
+  float edge=smoothstep(front,front*.35,graze)*smoothstep(.07+.07*tongue,.24+.24*tongue,graze); if(edge<.004)discard; // 0 at the growing edge
   vec3 N=normalize(n); float flip=dot(N,rd)>0.?-1.:1.; N*=flip; vec3 V=-rd;
   vec2 away=l/(length(l)+.4); float k=K(l),near=k*smoothstep(0.,1.,abs(uPress.x)); vec3 alb; float thin=.3,ao=1.; vec2 slope; vec3 extra=vec3(0.);
   { // a pile, combed by the wind of whatever comes near

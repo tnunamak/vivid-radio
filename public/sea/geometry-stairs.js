@@ -104,7 +104,7 @@ void main(){
     vec3 r=-normalize(e); r.x=sign(r.x)*max(abs(r.x),.16); float far=1.; vec3 got=vec3(0.); float hit=0.; for(int i=0;i<10;i++){ float d=float(i)*.17; vec2 q=(l.zy+r.zy/abs(r.x)*d)*2.1; vec4 c=comb(q); float wall=.055+.02*sin(q.x+q.y)+.012*float(i); if(c.x<wall){ hit=1.; far=d/1.7; got=mix(vec3(1.,.72,.50),vec3(.70,.12,.55),far); break; } }
     vec2 q=(l.zy+r.zy/abs(r.x)*1.9)*2.1; vec4 c=comb(q); float star=hash2(c.yz+t); vec3 deep=mix(vec3(.10,.03,.35),vec3(3.4,1.1,.30),smoothstep(.55,1.,star))*(.35+.9*uWake+.6*uPulse)*smoothstep(0.,.35,c.x);
     L=hit>.5?got*1.5*(L*.0+dot(L,vec3(.33))*.9*(1.-far)+vec3(1.3,.42,.30)*far*(.25+.7*uWake)):deep; }
-  gl_FragColor=vec4(seaFog(carry(L,p),mix(cameraPosition,p,.55)),1.);
+  gl_FragColor=vec4(seaFog(carry(L,p),mix(cameraPosition,p,.3)),1.);
 }`})
   // The stair stands whole from the first step, carved coarsely, so its shaders are built with all the others and it never arrives in
   // the middle of a picture. The fine carving of the near lengths takes some 340 steps and is put on when no near length is in sight.
@@ -144,7 +144,7 @@ void main(){ float g=turn,t=floor(g/${HEADS}.),k=mod(g,${HEADS}.),slope; vec3 T;
     fragmentShader: water.glsl + LIT + /* glsl */`uniform mat4 uAsk; varying vec3 p,n; varying vec4 q0; void main(){ vec4 q=vec4(clamp(q0.x,0.,1.),q0.yzw); vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N=-N; float heart=step(${PETALS - .5},q.z)*step(q.z,${PETALS + .5}),stalk=step(${PETALS + .5},q.z);
   vec3 A=q.w<.45?vec3(1.,.16,.30):q.w<.8?vec3(1.,.46,.14):vec3(.62,.20,.95),B=q.w<.45?vec3(1.,.62,.36):q.w<.8?vec3(1.,.82,.50):vec3(1.,.42,.66); float vein=.5+.5*cos(q.y*(14.-6.*q.x)); vec3 alb=mix(A,B,smoothstep(.15,1.,q.x)*.8+.2*q.y*q.y)*(.82+.18*vein); alb=mix(alb,vec3(.55,.26,.42),stalk);
   vec3 L=seaLight(alb,N,V,p,.8*(1.-stalk),1.); L=mix(L,alb*dot(L/max(alb,.05),vec3(.4,.4,.2)),.5); L*=mix(.45,1.,smoothstep(-.85,.4,dot((p-uAsk[3].xyz)/25.,uSun))); L+=alb*A*(1.-stalk)*(1.-heart)*pow(1.-q.x,1.5)*(.25+1.3*uWake+.9*uPulse); float dots=smoothstep(.25,.8,sin(q.x*60.)*sin(q.y*44.)); L=mix(L,mix(vec3(1.2,.30,.08),vec3(4.,2.1,.6),dots)*(.18+.9*uWake+.6*uPulse),heart);
-  gl_FragColor=vec4(seaFog(carry(L,p),mix(cameraPosition,p,.55)),1.); }`})
+  gl_FragColor=vec4(seaFog(carry(L,p),mix(cameraPosition,p,.3)),1.); }`})
   const flowers = new THREE.Mesh(flower, petal), farFlowers = new THREE.Mesh(farFlower, petal); flowers.frustumCulled = farFlowers.frustumCulled = false
   // The climbers: soft lights that take steps on each beat, for ever upward, never arriving.
   const spark = new THREE.InstancedBufferGeometry(); spark.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3)); spark.setIndex([0, 1, 2, 2, 1, 3]); spark.instanceCount = LAMPS
