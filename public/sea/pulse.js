@@ -25,7 +25,7 @@ const REACH = 55, FREE = 10, LONG = 512, SNARE_GAP = .37
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }
 
 const WORDS = /* glsl */`
-uniform highp sampler2D uSong; uniform float uSongHead,uCarry,uShellR,uShell;
+uniform highp sampler2D uSong; uniform float uSongHead,uCarry,uBuoy,uShellR,uShell;
 float lateBy(float r){return max(r-${FREE}.,0.)*${(1 / REACH).toFixed(5)};}
 float lateAt(vec3 p){return lateBy(distance(p,uHeroPos));}
 vec4 songAt(float late){return textureLod(uSong,vec2((uSongHead-clamp(late,.04,8.)*60.+.5)/${LONG}.,.25),0.);}
@@ -59,7 +59,9 @@ vec3 carried(vec3 p){
   float late=lateBy(r),slow=smoothstep(20.,90.,r); vec4 s=songAt(late); vec3 n=d/r;
   float sway=swayAt(late,slow);                                                // far and vast: a long slow heave
   vec3 q=p*.021,way=vec3(sin(q.y*1.9+q.z+.7),sin(q.z*1.7-q.x*1.3+2.4),sin(q.x*2.1+q.y*.8+4.1)); way-=n*dot(way,n)*.7;
-  return (way*min(r*.017,1.7)*sway + (cross(uSun,d)*.045-d*.05)*s.z*min(1.,60./r))*near*uCarry;
+  float lens=smoothstep(3.,16.,distance(p,cameraPosition));                    // never into the lens
+  vec3 up=normalize(vec3(.35*sin(q.z*2.3+1.),1.,.35*sin(q.x*2.7))); up-=n*dot(up,n)*.8; // the low notes lift the worlds, the near ones first, so a wide one bends as they pass
+  return (up*min(r*.085,7.)*s.x*uBuoy*lens + way*min(r*.017,1.7)*sway + (cross(uSun,d)*.045-d*.05)*s.z*min(1.,60./r))*near*uCarry;
 }
 void partMain();
 void main(){
@@ -78,7 +80,7 @@ export function create(ctx) {
   if (!water.glsl.includes(wake) || !water.glsl.includes(light) || !u.uHeart) { console.warn("pulse: water.js has changed, the pulse is off"); return none }
   const data = new Uint16Array(LONG * 2 * 4), song = new THREE.DataTexture(data, LONG, 2, THREE.RGBAFormat, THREE.HalfFloatType)
   song.minFilter = song.magFilter = THREE.LinearFilter; song.wrapS = THREE.RepeatWrapping; song.generateMipmaps = false; song.needsUpdate = true
-  Object.assign(u, {uSong: {value: song}, uSongHead: {value: 0}, uCarry: {value: 1}, uShellR: {value: 0}, uShell: {value: 0}})
+  Object.assign(u, {uSong: {value: song}, uSongHead: {value: 0}, uCarry: {value: 1}, uBuoy: {value: ctx.reduced ? 0 : 1}, uShellR: {value: 0}, uShell: {value: 0}})
   water.glsl = water.glsl.replace(wake, WORDS + "float wakePlain(vec3 p){").replace(light, WAKE + light.replace("seaLight(", "seaLightPlain(")) + LIGHT + CARRY
   if (water.heartGLSL) water.heartGLSL = water.heartGLSL.replace("float heart(float late){", `float heart(float late){late=max(late*${(25 / REACH).toFixed(3)}-${(FREE / REACH).toFixed(3)},0.);`) // others give distance / 25
 

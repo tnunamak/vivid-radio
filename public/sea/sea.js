@@ -49,18 +49,19 @@ export function createSea(options) { const work = making(options); let r; while 
 /** The same sea in small pieces, for a page that somebody is using: `breathe` is awaited between two pieces, and the page stays alive.
  * It is told true after a piece so small that several may go before a pause. Then `begin` takes the place of the first step. */
 export async function openSea(options, breathe) {
-  const work = making({...options, patient: true}); let r
-  while (!(r = work.next()).done) await breathe("sums")
+  const owned = [], work = making({...options, patient: true, owned}); let r
+  try { while (!(r = work.next()).done) await breathe("sums") }
+  catch (error) { for (const thing of owned.reverse()) try { thing.dispose?.() } catch { /* the rest goes all the same */ } throw error } // nobody holds the half-made sea: its workers and pictures go with it
   return r.value
 }
-function* making({canvas, width, height, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = [], doors = null}) {
+function* making({canvas, width, height, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = [], doors = null, owned = []}) {
   const q = QUALITY[quality]
   const renderer = new THREE.WebGLRenderer({canvas, alpha: !!doors, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: true})
   renderer.setPixelRatio(1); renderer.setSize(width, height, false)
   renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.info.autoReset = false; renderer.setClearAlpha(1)
   renderer.debug.checkShaderErrors = !patient // asking a phone for a shader's errors makes it wait for the answer. Films and checks ask
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, width / height, .05, 220)
-  const water = createWater(), caustics = createCaustics(renderer, water, q.name === "phone" ? 256 : 512), post = createPost(renderer, width, height, q)
+  const water = createWater(), caustics = createCaustics(renderer, water, q.name === "phone" ? 256 : 512), post = createPost(renderer, width, height, q); owned.push(renderer, caustics, post)
   let s = seed >>> 0
   const random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
   const heardIn = plan => { const o = {}; for (const k of ["level", "airy", "harmonic", "low", "intimacy"]) { let sum = 0; for (const m of plan) sum += m[k] ?? 0; o[k] = sum / Math.max(1, plan.length) } return o } // the character of a song, over the whole of it: its first moment is often silence
@@ -69,7 +70,7 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
   water.cues = plan ? cuesFrom(plan) : [] // [{t, size}] the song's releases, known from the start
   water.beats = doors && plan ? beatsFrom(plan) : []
   yield
-  const far = createFar(water, seed, q, renderer, patient)
+  const far = createFar(water, seed, q, renderer, patient); owned.push(far)
   yield
   const sky = new THREE.Mesh(new THREE.BoxGeometry(200, 200, 200), new THREE.ShaderMaterial({side: THREE.BackSide, depthWrite: false, uniforms: far.uniforms,
     vertexShader: "varying vec3 d; void main(){d=position; gl_Position=(projectionMatrix*modelViewMatrix*vec4(position,1.)).xyww;}",
@@ -80,7 +81,8 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
     aside(list, target, materials) { const all = new THREE.Group(), plane = new THREE.PlaneGeometry(2, 2); for (const m of materials) if (m) all.add(new THREE.Mesh(plane, m)); list.push([all, camera, target]) }} // the shaders of passes that fill a picture
   const frame = {t: 0, dt: 1 / 60, n: 0, music: SILENCE, life: dial, dial, camera,
     lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
-  const lit = !only || only.includes("light") ? light.create(ctx, scene) : null // before the parts: it adds its words to water.glsl
+  owned.push({dispose: ctx.make.stop})
+  const lit = !only || only.includes("light") ? light.create(ctx, scene) : null; if (lit) owned.push(lit) // before the parts: it adds its words to water.glsl
   const names = {director, dive, hand, ...(doors && {door: doors.door}), ...(doors?.pearls && {pearls: doors.pearls}), pulse, hero, garden, life, motes, figure, geometry, morph, portal, dream, song} // dive, the listener's hand and pulse run right after the director
   const parts = []; let touch = null
   const compile = (o, root, lens, target) => { const before = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.compile({traverse: f => f(o), traverseVisible() {}}, lens, root); renderer.setRenderTarget(before) }
@@ -88,7 +90,7 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
     for (const [root, target] of [[scene, null], [parts.at(-1).object, null], ...ctx.early.map(([thing, , target]) => [thing, target])]) { const all = []; root.traverse(o => { if (o.material) all.push(o) }); for (const o of all) { compile(o, root === parts.at(-1).object ? scene : root, camera, target); yield true } } }
   ctx.aside(ctx.early, post.scene, post.passes); ctx.aside(ctx.early, null, [post.last])
   for (const [name, part] of Object.entries(names)) if (name === "director" || !only || only.includes(name)) {
-    yield; parts.push(part.create({...ctx, random: stream([...name].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7))})); if (name === "hand") touch = parts.at(-1).hand
+    yield; parts.push(part.create({...ctx, random: stream([...name].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7))})); owned.push(parts.at(-1)); if (name === "hand") touch = parts.at(-1).hand
     if (patient && name === "hero") yield* early()
   }
   yield
