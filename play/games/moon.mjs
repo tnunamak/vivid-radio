@@ -2,6 +2,7 @@
 // turns over at the moon and comes home to your thumb, which catches it. There are two waves:
 // while you hold one the other is flying, and where they would crash slides down the string as
 // a spark. Flick when the spark is on the bead you want, but not on the one that just rang.
+// Two beads are lit. The green one makes your waves grow, the gold one pays three times.
 // Higher beads pay more, but the spark only slides down, and a high crash leaves the next spark
 // low. If it slides off the bottom the string snaps and the moon is empty. Touch the moon to keep
 // what it holds. Lifting the thumb means nothing, because many people lift after every flick.
@@ -16,7 +17,7 @@ const MOON = { x: 200, y: 158 };
 export const NEAR = .06, BUFFER = .12, GRACE = .07;
 export const GOALS = [1500, 11000, 55000, 220000, 750000, 2400000, 6500000, 16000000];
 const BOSS = n => n % 3 === 0;
-const LAWS = { cloud: "Clouds hide the string near your thumb. Listen.", dark: "Only one bead is lit.", taut: "The string starts quick." };
+const LAWS = { cloud: "Clouds hide the string near your thumb. Listen.", dark: "Only one bead is lit, green and gold by turns.", taut: "The string starts quick." };
 
 export const BEADS = {
   glass: { name: "Glass", tint: "#8fdcff", pay: 10, line: "The plain one." },
@@ -46,9 +47,12 @@ function dusk(s, n) {
 // A fresh pull: both waves in your hand, a little bigger and a little quicker every night.
 function quiet(s) {
   s.waves = []; s.hold = 2; s.crash = null; s.pot = s.last = s.row = s.sends = s.full = s.cold = s.empty = 0; s.size = s.night; s.early = -9; s.late = 0; s.T = (s.law === "taut" ? 1.3 : 1.84 - .04 * s.night) * (s.level >= 1 ? .9 : 1);
-  s.rest = -1; s.wound = 0; s.lights = s.sent ? [] : [2, 0]; while (s.lights.length < (s.law === "dark" ? 1 : 2)) s.lights.push(light(s, s.lights));
+  s.rest = -1; s.wound = 0; s.lights = s.sent ? [] : [2, 0]; while (s.lights.length < 2) s.lights.push(s.law === "dark" && s.lights.length ? -1 : light(s, s.lights));
 }
-// Two beads are lit. Ring either and that light alone moves, to a bead that had none.
+// The first light is green and makes the waves grow, the second is gold and pays three times.
+// Ring either and that light alone moves, to a bead that had none. In the dark there is one
+// light, and it changes colour every time it is rung.
+export const GOLD = 3, isGreen = (s, i) => i >= 0 && s.lights[0] === i, isGold = (s, i) => i >= 0 && s.lights[1] === i;
 function light(s, not) {
   const on = [0, 1, 2, 3, 4].filter(i => s.beads[i] && !not.includes(i)), drawn = on.filter(i => s.beads[i].id === "magnet");
   return drawn.length && s.r() < .75 ? drawn[0] : s.r.pick(on);
@@ -63,20 +67,20 @@ function draft(s) {
 }
 
 // What a crash on bead i does. The size of both waves counts, so a wave twice as big pays four
-// times. So does height: the second bead pays double, the top one five times.
+// times. So does height: the second bead pays double, the top one five times. Gold pays triple.
 // A bead that has just rung pays nothing until another one rings, unless it is lit.
-export const isLit = (s, i) => s.lights.includes(i);
+export const isLit = (s, i) => isGreen(s, i) || isGold(s, i);
 export const tired = (s, i) => i === s.rest && !isLit(s, i);
 export const worth = (s, i, lit = isLit(s, i)) => {
-  const q = s.beads[i], big = s.size * s.size * (i + 1);
-  return q.id === "echo" ? s.last * 2 : q.id === "star" ? 10 * big + (lit ? Math.floor(s.pot / 3) : 0) : (q.id === "pearl" ? q.n : q.id === "crown" ? 15 * (s.row + (lit ? 1 : 0)) : BEADS[q.id].pay) * big;
+  const q = s.beads[i], big = s.size * s.size * (i + 1) * (lit && isGold(s, i) ? GOLD : 1);
+  return q.id === "echo" ? s.last * 2 * (lit && isGold(s, i) ? GOLD : 1) : q.id === "star" ? 10 * big + (lit ? Math.floor(s.pot / 3) : 0) : (q.id === "pearl" ? q.n : q.id === "crown" ? 15 * (s.row + (lit ? 1 : 0)) : BEADS[q.id].pay) * big;
 };
 function strike(s, i, lit, from = -1) {
   const q = s.beads[i], much = worth(s, i, lit); s.pot += much; q.at = s.t; q.lit = lit; if (q.id !== "echo") s.last = much;
   if (q.id === "pearl") q.n += 5;
   if (q.id === "drum") s.T *= .97;
   if (q.id === "feather" && lit) s.T = Math.min(1.84, s.T * 1.05);
-  if (q.id === "ember" && lit) s.size += 2;
+  if (q.id === "ember" && lit) s.size += isGreen(s, i) ? 2 : 3;
   s.best = Math.max(s.best, much); s.emit("ring", { x: 200, y: yOf(SPOTS[i]), i, id: q.id, much, size: s.size, note: NOTES[i], lit, from });
   if (q.id === "chime" && from < 0) for (const j of [i - 1, i + 1]) if (s.beads[j] && s.beads[j].id !== "chime") strike(s, j, false, i);
 }
@@ -84,12 +88,16 @@ const NOTES = [5, 7, 8, 10, 12];
 function collide(s) {
   const { h, side } = s.crash; s.crash.done = true; const i = beadAt(s, h), lit = isLit(s, i), y = yOf(h);
   s.flares.unshift({ h, side, t: s.t, size: s.size, hit: i >= 0, lit, tint: i < 0 ? "#8fa8d8" : BEADS[s.beads[i].id].tint }); if (s.flares.length > 4) s.flares.pop();
-  if (i < 0) { const off = s.lights.map(q => h - SPOTS[q]).sort((a, b) => Math.abs(a) - Math.abs(b))[0]; s.emit("wide", { x: 72, y, off: Math.abs(off) < NEAR * 1.9 ? Math.sign(off) : 0 }); }
+  if (i < 0) { const off = s.lights.filter(q => q >= 0).map(q => h - SPOTS[q]).sort((a, b) => Math.abs(a) - Math.abs(b))[0]; s.emit("wide", { x: 72, y, off: Math.abs(off) < NEAR * 1.9 ? Math.sign(off) : 0 }); }
   else if (tired(s, i)) s.emit("dull", { x: 72, y });
   else { strike(s, i, lit); s.rest = i; }
   // A crown rung away from the light still pays for the row it ends.
   s.row = lit ? s.row + 1 : 0;
-  if (lit) { s.size++; const to = light(s, s.lights); s.lights[s.lights.indexOf(i)] = to; s.emit("lit", { x: 200, y: yOf(SPOTS[to]), i: to, row: s.row, size: s.size }); }
+  if (lit) {
+    const green = isGreen(s, i), to = light(s, s.lights); if (green) s.size++;
+    if (s.law === "dark") s.lights = green ? [-1, to] : [to, -1]; else s.lights[green ? 0 : 1] = to;
+    s.emit("lit", { x: 200, y: yOf(SPOTS[to]), i: to, row: s.row, size: s.size, green });
+  }
 }
 function send(s) {
   const other = s.waves[0], h = other ? clamp(1 - other.u / 2, 0, 1) : null; s.hold--; s.sent++; s.early = -9; s.late = s.empty = 0;
@@ -140,6 +148,8 @@ export function shape(s, h, back = 0) {
   return mix(rest, 200 + d / Math.sqrt(1 + d * d / 36100), end);
 }
 
+// What the two lights look like. The green one also ripples, and each is named beside its pay.
+const GREEN = "#7dff8a", GILT = "#ffd23d";
 const HOT = ["#46b8ff", "#4fffd2", "#b6ff5c", "#ffd23d", "#ff8a3d", "#ff4d7a", "#c86bff"];
 const heatOf = size => HOT[Math.min(6, Math.floor(Math.sqrt(size - 1) * 1.05))];
 const SKIES = [["#050818", "#0a1236", "#141a4d", "#2b1f5c"], ["#03141c", "#06303a", "#0d4a4c", "#1c3f5a"], ["#14061f", "#2a0d3d", "#501a54", "#7a2f55"], ["#04101f", "#0a2a4a", "#14507a", "#2a6a80"], ["#0b0810", "#25101c", "#4a1c28", "#7a3c2c"], ["#06140e", "#0c3024", "#1c5038", "#4a6a3a"], ["#0c0720", "#22104c", "#46208a", "#8a3a9a"], ["#100404", "#380c18", "#701a2a", "#b04a2c"]];
@@ -168,20 +178,20 @@ function moonArt(g, s) {
 }
 
 // ---- Simulated players. One pair of hands, different wishes. ----
-// Each catch, it weighs the beads the spark can still reach, by what they pay now, by what
-// growing is worth later, and by where the next spark will start. Then it flicks when the spark
-// gets there, give or take what a thumb is out by.
+// Each catch, it weighs the beads the spark can still reach: what they pay now, what growing is
+// worth over the rings that are left, and what the next spark will be able to reach. So it
+// grows early and takes gold late. Then it flicks when the spark gets there, give or take what
+// a thumb is out by.
 const wait = (s, h) => (spark(s) - h) * s.T;
 export function options(s, wish = {}) {
-  const from = spark(s), list = [], n = s.size, mean = s.beads.reduce((sum, q, i) => sum + (q ? worth(s, i) : 0), 0) / 5;
+  const from = spark(s), list = [], n = s.size, pays = s.beads.map((q, i) => q ? worth(s, i) : 0), mean = s.beads.reduce((sum, q, i) => sum + (q ? worth(s, i, false) : 0), 0) / s.beads.filter(q => q).length, tight = clamp((s.T - .5) / .7, 0, 1);
+  // Rings left: until the string is too quick to leave, or until the moon is full.
+  const rings = clamp(Math.min(Math.log(s.T / .55) / .025, (s.goal - s.got - s.pot) / (1.5 * (mean || 1))), 1, 24), grow = 4 * mean / n * rings * (wish.light ?? 1), gain = i => pays[i] * (wish.pay ?? 1) + (isGreen(s, i) ? grow : 0);
   SPOTS.forEach((h, i) => {
-    if (!s.beads[i] || h > from + NEAR * .7 || tired(s, i)) return; const lit = isLit(s, i), q = s.beads[i], tight = clamp((s.T - .5) / .7, 0, 1);
-    const grow = mean * 2 / n * 7; let v = worth(s, i) * (wish.pay ?? 1) + (lit ? 4 * grow * (wish.light ?? 1) : 0) + (q.id === "ember" && lit ? 8 * grow : 0) + (q.id === "feather" && lit ? mean * 4 * (1 - tight) : 0) + (q.id === "drum" ? -mean * (1 - tight) : 0);
-    // A low ring leaves the next spark high, so the other light is still there to take.
-    if (s.lights.some(k => k !== i && SPOTS[k] <= 1 - h + NEAR * .5)) v += 1.4 * grow * (wish.light ?? 1);
-    // The two habits: a lit bead if the spark can reach one, always the lowest or always the highest,
-    // otherwise the bottom bead.
-    if (wish.habit) v = lit ? 10 + i * wish.habit : -i;
+    const q = s.beads[i]; if (!q || h > from + NEAR * .7 || tired(s, i)) return; const lit = isLit(s, i);
+    let v = gain(i) + (q.id === "ember" && lit ? 2 * grow : 0) + (q.id === "feather" && lit ? mean * 4 * (1 - tight) : 0) + (q.id === "drum" ? -mean * (1 - tight) : 0);
+    v += .6 * Math.max(0, ...SPOTS.map((k, j) => s.beads[j] && j !== i && k <= 1 - h + NEAR * .5 ? gain(j) : 0));
+    if (wish.habit) v = wish.habit(s, i);
     list.push({ i, h, v: v * (wish.likes?.(q.id, i, s) ?? 1) });
   });
   return list.sort((a, b) => b.v - a.v);
@@ -233,14 +243,24 @@ const best = (s, ask) => { const now = weigh(s.beads, s.next), v = ask.cards.map
 const skip = (s, ask) => ask.cards.length, first = () => 0;
 // Someone who loves one kind of bead: takes it whenever it is dealt and aims at it whenever it can.
 const only = (...ids) => ({ pick(s, ask) { const i = ask.cards.findIndex(q => ids.includes(q.id)); return i >= 0 ? i : ask.cards.length; }, likes: id => ids.includes(id) ? 2 : 1 });
+// The habits a lazy eye falls into. Each names one bead without weighing anything, and takes
+// the bottom bead when there is none of its own to reach.
+const HABITS = {
+  "lowest light or bottom": (s, i) => isLit(s, i) ? 10 - i : -i,
+  "highest light or bottom": (s, i) => isLit(s, i) ? 10 + i : -i,
+  "always green": (s, i) => isGreen(s, i) ? 20 : isGold(s, i) ? 10 : -i,
+  "always gold": (s, i) => isGold(s, i) ? 20 : isGreen(s, i) ? 10 : -i,
+  "green, then gold": (s, i) => isLit(s, i) ? (isGreen(s, i) === s.T > 1.2 ? 20 : 10) : -i,
+  "most pay now": (s, i) => worth(s, i),
+};
 const PLAYERS = {
   planner: { pick: best }, careless: { pick: (s, ask, r) => r.int(ask.cards.length), skill: .4 }, greedy: { pick: best, greed: 2, dare: .5 }, timid: { pick: best, greed: .35 }, "keeps glass": { pick: skip },
-  "only the light": { pick: best, pay: 0 }, "lowest light or bottom": { pick: best, habit: -1 }, "highest light or bottom": { pick: best, habit: 1 }, "only pay": { pick: best, light: 0 },
+  "only the light": { pick: best, pay: 0 }, ...Object.fromEntries(Object.entries(HABITS).map(([name, habit]) => [name, { pick: best, habit }])), "only pay": { pick: best, light: 0 },
   "only drums": only("drum"), "only pearls": only("pearl"), "only crowns": only("crown"), "only echoes": only("echo", "chime"), "only embers": only("ember"), "only stars": only("star"), "only feathers": only("feather"),
 };
 
 export default {
-  id: "moon", name: "Moonstring", how: "Flick when the spark is on a lit bead.", tip: "Higher beads pay more. Touch the moon to keep what it holds.", tint: "#16234f",
+  id: "moon", name: "Moonstring", how: "Flick when the spark is on a lit bead.", tip: "Green grows your waves. Gold pays triple. Touch the moon to keep.", tint: "#16234f",
   music: { root: -3, bpm: 92 }, bloom: .6, cover: .518, demo: 1, unseen: ["k", "flares", "word"], letsGo: ["crack"],
   ladder: ["The string starts quicker.", "Two beads to choose from, not three.", "Every night has a rule of its own.", "Two pulls a night.", "Every moon takes half as much again."],
   tune: { drain: [.04, .02, .15], quicken: [.975, .95, .99], least: [.05, .04, .2] },
@@ -300,9 +320,11 @@ export default {
       s.beads.forEach((q, i) => {
         const x = shape(s, SPOTS[i]), y = yOf(SPOTS[i]); if (!q) { disc(g, x, y, 3, "#ffffff70"); return; }
         const hit = clamp(1 - (s.t - q.at) / (q.lit ? .6 : .35), 0, 1), lit = isLit(s, i), can = SPOTS[i] <= reach + NEAR, r = 11 + (lit ? 4 + 1.5 * Math.sin(s.real * 9) : 0) + hit * (q.lit ? 13 : 7), c = BEADS[q.id].tint;
-        if (lit) { if (can) glow(g, x, y, 74, "#fff0a0", .95); ring(g, x, y, r + 10, can ? "#fff6c0" : "#fff6c070", can ? 3 : 1.6); }
+        const green = isGreen(s, i), hue = green ? GREEN : GILT;
+        if (lit) { if (can) glow(g, x, y, 74, hue, .95); ring(g, x, y, r + 10, hue + (can ? "" : "70"), can ? 4 : 1.6); if (green) ring(g, x, y, r + 17 + 5 * ((s.real * 1.4) % 1), hue + (can ? "90" : "40"), 2); }
         // What it would pay now, while the spark can still get there.
-        if (can && !tired(s, i) && !s.over) text(g, fmt(worth(s, i)), 388, y, 14, lit ? "#fff6c0" : "#cfe0ffb0", "right");
+        if (can && !tired(s, i) && !s.over) text(g, fmt(worth(s, i)), 388, y, lit ? 17 : 14, lit ? hue : "#cfe0ffb0", "right");
+        if (can && lit && !s.over) text(g, green ? "grows" : "triple", 388, y + 17, 13, hue, "right");
         disc(g, x, y, r + 5, "#050818b0"); if (hit) glow(g, x, y, 40 + 50 * hit, c, hit); g.globalAlpha = tired(s, i) && !hit ? .22 : lit || hit ? 1 : .8; beadArt(g, q.id, x, y, r, s.real, q.n); g.globalAlpha = 1;
       });
       // The far clouds first, then the near ones, so they lie in two banks.
@@ -310,7 +332,7 @@ export default {
       // The spark, or where the crash it became is going to be.
       const set = s.crash && !s.crash.done ? s.crash.h : null, h = at ?? set;
       if (h != null && !secret(h)) {
-        const i = beadAt(s, h), y = yOf(h), good = isLit(s, i), near = at != null && h < .16, c = near ? "#ff5a4a" : good ? "#fff27a" : i >= 0 ? "#ffffff" : "#b8c8f0", wide = set != null ? 34 : 60 + (good ? 16 : 0);
+        const i = beadAt(s, h), y = yOf(h), good = isLit(s, i), near = at != null && h < .16, c = near ? "#ff5a4a" : good ? (isGreen(s, i) ? GREEN : GILT) : i >= 0 ? "#ffffff" : "#b8c8f0", wide = set != null ? 34 : 60 + (good ? 16 : 0);
         const mid = mix(s.x, 200, Math.min(1, h * 1.2)); g.save(); g.globalCompositeOperation = "lighter"; g.globalAlpha = set != null ? .6 : .9; for (const q of [-1, 1]) { g.beginPath(); g.moveTo(mid + q * 26, y); g.lineTo(mid + q * (26 + wide), y - 11); g.lineTo(mid + q * (26 + wide), y + 11); g.closePath(); g.globalCompositeOperation = "source-over"; g.strokeStyle = "#050818"; g.lineWidth = 5; g.stroke(); g.fillStyle = c; g.fill(); g.globalCompositeOperation = "lighter"; glow(g, mid + q * (26 + wide * .7), y, 34 + (good ? 16 : 0), c, .8); } g.restore(); g.globalAlpha = 1;
       }
     }
@@ -333,7 +355,7 @@ export default {
     tick(k, e) { k.sound("pluck", e.note, e.lit ? .13 : .035); },
     ring(k, e, s) { const p = clamp(e.size / 20, .1, 1), c = BEADS[e.id].tint; if (e.lit) k.sound("chord", [e.note - 5, e.note, e.note + 2, e.note + 5], .07 + .06 * p, .02); else k.sound("note", e.note, .12, .4); k.sound("thud", (e.lit ? .5 : .25) + .5 * p); k.burst(e.x, e.y, c, { n: (e.lit ? 20 : 8) + 30 * p, speed: 240 + 340 * p, size: 4 + 4 * p, life: .7 }); k.ring(e.x, e.y, (e.lit ? 110 : 60) + 160 * p, c, 4 + 7 * p, .5); k.shake((e.lit ? 4 : 1) + 8 * p); if (e.lit && p > .5) k.flash(c, .06 + .12 * p); if (e.much && (e.lit || e.from < 0)) { const str = "+" + fmt(e.much), big = (e.lit ? 24 : 18) + 26 * Math.min(1, e.much / s.goal * 5); k.say(24 + str.length * big * .29, e.y - 24, str, e.lit ? "#fff6c0" : "#cfe0ff", big); } k.buzz(10 + 24 * p); },
     dull(k, e) { k.sound("thud", .12); k.say(e.x, e.y, "still ringing", "#c8d4f4", 17); },
-    lit(k, e, s) { k.sound("drop", NOTES[e.i], .1); if (s.night === 1 && e.size < 4) k.say(200, 262, "bigger waves!", "#fff27a", 22); if (e.row > 2 && e.row % 3 === 0) { k.sound("chord", [10, 12, 15], .06, .04); k.say(200, 262, e.row + " in a row", "#fff27a", 24); } },
+    lit(k, e, s) { k.sound("drop", NOTES[e.i], .1); if (s.night === 1 && s.sends < 9) k.say(200, 262, e.green ? "bigger waves!" : "triple pay!", e.green ? GREEN : GILT, 22); if (e.row > 2 && e.row % 3 === 0) { k.sound("chord", [10, 12, 15], .06, .04); k.say(200, 262, e.row + " in a row", "#fff27a", 24); } },
     wide(k, e) { k.sound("swish", .25); if (e.off) k.say(e.x, e.y, e.off > 0 ? "a hair early" : "a hair late", "#c8d4f4", 17); },
     moon(k, e) { const p = clamp(e.size / 20, 0, 1); k.sound("string", -10, .3 + .7 * p); k.ring(e.x, e.y, 60 + 50 * p, "#fff3cf", 2 + 4 * p, .45); },
     brim(k, e) { k.sound("chord", [5, 8, 10, 13], .08, .05); k.ring(e.x, e.y, 150, e.twice ? "#ff8ad0" : "#ffd75e", 7, .6); k.say(e.x, e.y + 88, e.twice ? "TWO PICKS!" : "FULL!", e.twice ? "#ffc0e6" : "#ffe9a0", 26); k.buzz(20); },
