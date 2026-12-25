@@ -87,7 +87,7 @@ export function play(m, now, me, foe, sun, wide, k, r) {
 const kickoff = (s, way) => { s.you = { x: 0, z: -9, vx: 0, vz: 0 }; s.foe = { x: 0, z: 9, vx: 0, vz: 0 }; s.sun = { x: 0, z: 0, vx: way * s.r.in(3, 5.5), vz: 0 }; s.wait = .7; s.mind = { ...mind(s.k.rival), at: 0 }; s.last = 0; s.pinch = 0; };
 export default {
   id: "bowl", name: "Two and a Sun", kin: "3D", how: "Slide to roll. Knock the sun over the far lip.", tip: "Hit from behind it, at speed. A soft hit rolls back down.", tint: "#ff7f6e",
-  space: true, music: { bpm: 112, root: 2, bars: [[0, 4, 7, 14], [5, 9, 12, 16], [-3, 4, 7, 12], [-5, 2, 7, 11]] },
+  space: true, versus: true, music: { bpm: 112, root: 2, bars: [[0, 4, 7, 14], [5, 9, 12, 16], [-3, 4, 7, 12], [-5, 2, 7, 11]] },
   tune: { rival: [.35, 0, 1], top: [TOP, 8, 20], grip: [2.5, 1.5, 9], weight: [3, 1, 12], spring: [.68, .2, 1.2], rub: [.11, 0, .6] },
   unseen: ["mind", "ox", "oy"],
   begin(s) { Object.assign(s, { mine: 0, theirs: 0, ox: 200, oy: 560, lean: { x: 0, z: 0 }, their: { x: 0, z: 0 }, left: CLOCK, clock: 0, pause: 0, goal: 0, goalAt: -9, saves: 0, hits: 0, foeHits: 0, touch: -9, foeTouch: -9 }); kickoff(s, s.r() < .5 ? -1 : 1); s.meter = 1; s.board = "0 – 0"; },
@@ -99,7 +99,8 @@ export default {
     s.lean = i.down ? lean(i.x - s.ox, i.y - s.oy) : { x: 0, z: 0 };
     const { you, foe, sun: b } = s;
     if (s.goal) { s.pause -= dt; glide(b, { rub: .1 }, dt); if (s.pause <= 0) { s.goal = 0; if (s.clock >= CLOCK && s.mine !== s.theirs) return finish(s); kickoff(s, s.r() < .5 ? -1 : 1); s.emit("kick"); } return; }
-    if (s.wait > 0) { s.wait -= dt; return; }
+    // The first kick-off waits for you to look round and lean, though not for ever.
+    if (s.wait > 0) { s.wait -= dt; if (s.wait <= 0 && !s.clock && s.t < 5 && !s.lean.x && !s.lean.z) s.wait = dt / 2; return; }
     s.clock += dt; const wide = mouth(s), l = play(s.mind, s.t, turned(foe), turned(you), turned(b), wide, k, s.r); s.their = { x: -l.x, z: -l.z };
     roll(you, s.lean, k, dt); roll(foe, s.their, k, dt); glide(b, k, dt);
     const bump = meet(you, foe, 1, 1, .6, BALL * 2); if (bump > 2) s.emit("bump", { x: (you.x + foe.x) / 2, z: (you.z + foe.z) / 2, p: clamp(bump / 18, 0, 1) });
@@ -117,8 +118,8 @@ export default {
   draw(g, s) { g.fillStyle = "#10293a"; g.fillRect(-60, -60, 520, s.H + 120); const put = (b, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(200 + b.x * 21, 400 - b.z * 21, r * 21, 0, 7); g.fill(); }; put({ x: 0, z: 0 }, 8, "#1d4a5c"); put(s.you, BALL, "#3fe0cf"); put(s.foe, BALL, "#ff6f61"); put(s.sun, SUN, "#ffd257"); },
   // A match is worth playing when it could go either way, so the last one chooses the next rival:
   // stronger after you win, gentler after you lose, and by more when it was not close.
-  fit: form => ({ rival: form ?? .22 }),
-  form(was, s) { const by = s.mine - s.theirs; return clamp(Math.round(((was ?? .22) + clamp(by * .04, -.12, .12) + Math.sign(by) * .05) * 100) / 100, 0, 1); },
+  fit: form => ({ rival: form ?? .12 }),
+  form(was, s) { const by = s.mine - s.theirs; return clamp(Math.round(((was ?? .12) + clamp(by * .04, -.12, .12) + Math.sign(by) * .05) * 100) / 100, 0, 1); },
   cue(s, plays) {
     const { you, sun: b } = s; if (s.goal || s.wait > 0) return;
     if (s.clock > CLOCK) return s.clock < CLOCK + 5 ? "Next goal wins. The lips are opening." : undefined;
@@ -137,7 +138,7 @@ export default {
   },
   // The simulated player is the rival's own mind behind the other ball. want names a habit instead.
   bot(s, m) {
-    m.mind ??= mind(m.skill); m.dice ??= random(Math.round(s.k.rival * 100) + m.r.int(1e6)); if (s.goal || s.wait > 0) { m.mind.seen.length = 0; m.mind.at = 0; return { down: true, x: 200 + m.mind.x, y: 560 + m.mind.y }; }
+    m.mind ??= mind(m.skill); m.dice ??= random(Math.round(s.k.rival * 100) + m.r.int(1e6)); if (s.goal || s.wait > STEP) { m.mind.seen.length = 0; m.mind.at = 0; return { down: true, x: 200 + m.mind.x, y: 560 + m.mind.y }; }
     play(m.mind, s.t, s.you, s.foe, s.sun, mouth(s), s.k, m.dice); return { down: true, x: 200 + m.mind.x, y: 560 + m.mind.y };
   },
 };
