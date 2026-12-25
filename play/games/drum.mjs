@@ -256,7 +256,7 @@ const FX = {
 
 export default {
   id: "drum", name: "Drumskin", how: "Make the giant's number with up to four rocks. Let go to throw.", tip: "Exactly its number hits three times as hard. Go over and the skin tears.", tint: "#2a1a3c",
-  music: { root: 0, bpm: 104 }, bloom: .46, cover: .6, demo: .7, taught: true, letsGo: ["throw"], unseen: ["k", "sprung", "met", "dealt", "next"], ladder: LADDER,
+  music: { root: 0, bpm: 104 }, bloom: .46, cover: .6078, demo: .7, taught: true, letsGo: ["throw"], unseen: ["k", "sprung", "met", "dealt", "next"], ladder: LADDER,
   tune: {},
   begin(s) {
     Object.assign(s, { hand: [], held: [], rocks: [], balls: [], g: null, stage: 0, next: { law: "" }, met: [], press: null, sprung: null, torn: -9, patched: 0, streak: 0, throws: 0, perfects: 0, caught: 0, tears: 0, broke: 0, top: 0, shown: null, lane: 200, cut: false, done: 0, meter: 1, lowest: 1, heat: .15 });
@@ -448,7 +448,6 @@ function giant(g, s) {
   // It watches the load.
   const it = s.balls[0] ?? { x: s.press?.x ?? CX, y: Y0 };
   for (const e of q.stones) if (e?.kind === "eye") eye(g, e.x, q.y + e.y, e, it, s);
-  if (!s.done) brow(g, s);
 }
 // The number it wants, large while it arrives and lit when the skin holds just that.
 function brow(g, s) {
@@ -483,12 +482,12 @@ function load(g, s) {
   if (!s.held.length || s.over) return;
   const p = s.press, w = weigh(s, s.held), most = limit(s), full = w === most, x = p?.x ?? s.sprung?.x ?? CX, y = Y0 + (p ? drawn(s, x) : 0) - 16, c = full ? "#ffffff" : warmth(s, w);
   glow(g, x, y, 60 + w * 3, c, full ? .9 : .25 + w / most * .4);
-  s.held.forEach((q, n) => { const a = n - (s.held.length - 1) / 2; rock(g, s, q, x + a * 17, y + 6 - Math.abs(a) * 5, .74, false); });
+  // The heap has a place for each rock the skin can hold, and shows the empty ones.
+  const free = Math.max(0, spare(s)), all = s.held.length + free;
+  for (let n = 0; n < all; n++) { const a = n - (all - 1) / 2, px = x + a * 23, py = y + 8 - Math.abs(a) * 5, q = s.held[n]; if (q) rock(g, s, q, px, py, .66, false); else { disc(g, px, py, 9, "#160c22b0"); ring(g, px, py, 9, "#fff6dcd0", 2); } }
   const by = y - 42, r = 31; disc(g, x, by, r + 3, "#160c22e8"); ring(g, x, by, r, "#ffffff2c", 6);
   g.beginPath(); g.arc(x, by, r, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, w / most)); g.strokeStyle = c; g.lineWidth = 6; g.lineCap = "butt"; g.stroke();
-  text(g, String(w), x, by + (full ? 1 : -4), full ? 36 + 3 * Math.sin(s.real * 14) : 29, c, "center", 900); if (!full) text(g, "of " + most, x, by + 16, 13, "#ffffffb0", "center", 800);
-  // One mark for each rock the skin can hold.
-  const free = Math.max(0, spare(s)), all = s.held.length + free; for (let n = 0; n < all; n++) disc(g, x + (n - (all - 1) / 2) * 13, by - 46, 4.5, n < s.held.length ? c : "#ffffff48");
+  text(g, String(w), x, by + (full ? 1 : -4), full ? 36 + 3 * Math.sin(s.real * 14) : 29, c, "center", 900); if (!full) text(g, free ? "of " + most : "FULL", x, by + 16, 13, "#ffffffb0", "center", 800);
   const k = times(s, s.held); if (k > 1) text(g, "\u00d7" + k, x + (x > 290 ? -58 : 58), by, 26 + Math.min(10, k), "#ffe98a", "center", 900);
 }
 function balls(g, s) {
@@ -524,7 +523,7 @@ function draw(g, s) {
   const w = weigh(s, s.held);
   sky(g, s, ...SKIES[s.stage - 1]); glow(g, 200, 480, 230, w ? warmth(s, w) : "#54307a", .22 + w * .008);
   for (let i = 0; i < 40; i++) { g.globalAlpha = .1 + .12 * Math.sin(s.real * 1.1 + i * 2.4); disc(g, (i * 97.3) % 400, 100 + (i * i * 13.7) % 430, i % 6 ? 1 : 1.8, "#ffe6c0"); }
-  g.globalAlpha = 1; giant(g, s); drum(g, s); aim(g, s); rocks(g, s); load(g, s); balls(g, s); number(g, s); charms(g, s); teach(g, s);
+  g.globalAlpha = 1; giant(g, s); drum(g, s); aim(g, s); rocks(g, s); if (!s.done) brow(g, s); load(g, s); balls(g, s); number(g, s); charms(g, s); teach(g, s);
 }
 // The charms at work, small, on the shell of the drum.
 function charms(g, s) { s.hand.forEach((id, n) => { const x = CX + (n - (s.hand.length - 1) / 2) * 40; g.save(); g.translate(x, s.H - 34); charm(g, id); g.restore(); }); }
