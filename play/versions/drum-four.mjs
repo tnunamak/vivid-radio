@@ -161,7 +161,8 @@ function blow(s, b, q) {
   const room = MOST - s.rocks.filter(l => l.st !== "off").length;
   for (const { o } of broken) if (o.kind !== "eye" && loose.length < Math.min(7, room)) loose.push(o);
   for (const { o } of order) if (o.kind !== "eye" && !o.at && loose.length < Math.min(5, room) && !loose.includes(o)) loose.push(o);
-  while (loose.length < Math.min(5, room)) { const e = s.r.pick(eyesOf(g)); loose.push({ x: e.x, y: e.y + EYE, w: weightOf(s, s.r()), kind: "stone", v: 0, crumb: true }); }
+  // A second throw can land just after the last eye went. Then there is nothing left to shake crumbs from.
+  const eyes = eyesOf(g); while (eyes.length && loose.length < Math.min(5, room)) { const e = s.r.pick(eyes); loose.push({ x: e.x, y: e.y + EYE, w: weightOf(s, s.r()), kind: "stone", v: 0, crumb: true }); }
   for (const { o, d } of broken) if (!loose.includes(o)) o.at = s.t + .01 + Math.max(0, d) * .0024;
   shed(s, loose.map(o => ({ x: o.x, y: g.y + o.y, w: o.w, kind: o.kind, dark: o.dark, v: o.v })));
   for (const o of loose) if (!o.crumb) { s.broke++; drop(g, o); s.emit("stone", { x: o.x, y: g.y + o.y, n: s.broke, w: o.w }); }
@@ -201,8 +202,8 @@ function grab(s, l) {
 function letGo(s) {
   const p = s.press; s.press = null; s.sprung = { x: p.x, t: s.t, d: p.d };
   if (!s.held.length) { s.emit("slack", { x: p.x }); return; }
-  const load = weigh(s, s.held), perfect = load === limit(s), hit = power(s, s.held);
-  s.streak = perfect ? s.streak + 1 : 0; s.poor = perfect ? 0 : s.poor + 1; s.perfects += perfect; s.throws++; s.balls.push({ x: p.x, y: Y0 + 10, at: s.g.stones.indexOf(targetAt(s, p.x)), p: hit, load, k: times(s, s.held), perfect, streak: s.streak, r: 12 + load * .6 }); s.held = [];
+  const load = weigh(s, s.held), perfect = load === limit(s), hit = power(s, s.held), k = times(s, s.held);
+  s.streak = perfect ? s.streak + 1 : 0; s.poor = perfect ? 0 : s.poor + 1; s.perfects += perfect; s.throws++; s.balls.push({ x: p.x, y: Y0 + 10, at: s.g.stones.indexOf(targetAt(s, p.x)), p: hit, load, k, perfect, streak: s.streak, r: 12 + load * .6 }); s.held = [];
   s.emit("throw", { x: p.x, load, perfect, near: load / limit(s), short: limit(s) - load });
 }
 
@@ -507,7 +508,7 @@ function sum(g, s, q, age) {
   if (s.done) return; const most = limit(s), poor = learning(s) && !q.perfect, y = q.y + sizeOfHit(q) / 2 + 20; if (!poor && age > 1.1) return;
   g.globalAlpha = clamp(((poor ? 2.4 : 1.1) - age) * 3, 0, 1);
   if (q.p === q.load * q.load * q.k) words(g, [q.load + " \u00d7 " + q.load + (q.k > 1 ? " \u00d7 " + q.k : "")], CX, y, 20, "#ffe9c8");
-  if (poor) words(g, ["Hold until you have " + most + ".", "It hits " + Math.round(most * most * 3 / Math.max(1, q.p)) + " times harder."], CX, y + 26, 18, "#ffffff"); g.globalAlpha = 1;
+  const harder = Math.round(most * most * 3 / Math.max(1, q.p)); if (poor && harder > 1) words(g, ["Hold until you have " + most + ".", "It hits " + harder + " times harder."], CX, y + 26, 18, "#ffffff"); g.globalAlpha = 1;
 }
 function aim(g, s) {
   const p = s.press; if (!p || !s.held.length) return; const q = targetAt(s, p.x); if (!q) return;
@@ -526,8 +527,16 @@ export function lesson(s) {
   if (since > 1.4 && since < 4.6 || learns && !s.press && s.gap < .35) return { id: "lose", say: ["If the giant", "lands, you lose"] };
   if (!learns) return null; if (!next) return null;
   const it = next.kind === "thorn" ? "the thorn" : next.kind === "gold" ? "the star" : next.dark ? "the rock" : "the " + next.w;
+  if (!s.press && s.held.length) {
+    // The phone took the finger away and the load is still there. The next lift throws it.
+    if (weigh(s, s.held) === most) return { id: "tap", say: ["You have " + most + ".", "Tap to throw"] };
+    if (spare(s) < 1) return { id: "tap", say: ["Skin is full.", "Tap to throw"] };
+    if (bad(s, s.held, next)) return { id: "wait", say: ["Let " + it, "go past"] };
+  }
   if (!s.press) return { id: "hold", say: next.kind === "thorn" ? ["Hold and slide"] : ["Hold and slide", "under " + it] };
   if (bad(s, s.held, next)) return !s.held.length ? { id: "dodge", say: ["Dodge", it] } : spare(s) < 1 ? { id: "go", say: ["Skin is full.", "Let go!"] } : { id: "dodge", say: ["Let go, or", "dodge " + it] };
+  // Nobody can see what a dark rock weighs, so say nothing when the heaviest would tear the skin.
+  if (next.dark && bad(s, s.held, { ...next, w: 9 })) return null;
   if (!next.dark && weigh(s, [...s.held, next]) === most) return { id: "slide", say: [it[0].toUpperCase() + it.slice(1), "makes " + most] };
   return { id: "slide", say: ["Slide under", it] };
 }

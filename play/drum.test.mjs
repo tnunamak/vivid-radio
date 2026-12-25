@@ -55,6 +55,16 @@ test("a rock is caught only by a hollow that is under it", () => {
   for (const [off, kept] of [[0, 1], [CUP - 6, 1], [CUP + 6, 0]]) { const q = start(1), l = q.s.rocks[0]; q.send("down", l.lane + off, 700); q.pass(l.off - q.s.t + 2); assert.equal(q.s.held.length + 0 >= 1 ? 1 : 0, kept, "off by " + off); }
 });
 test("waiting never tears a skin that nothing falls on", () => { const q = start(1); follow(q, 4); q.s.rocks = []; const l = q.s.held.length; for (let n = 0; n < 1200; n++) { q.s.rocks = []; q.tick(); } assert.equal(q.s.held.length, l); });
+test("a second throw that lands as the last eye goes does no harm", () => {
+  const q = start(1); q.pass(2); const { s } = q, { g } = s; s.rocks = []; g.stones = g.stones.map(o => o?.kind === "eye" ? { ...o, hp: 0, at: s.t } : null); g.at = g.at.map(n => g.stones[n] ? n : -1);
+  s.balls = [1, 2].map(() => ({ x: 200, y: g.y - 40, at: -1, p: 25, load: 5, k: 1, perfect: false, streak: 0, r: 15 }));
+  g.stones.push({ x: 200, y: 0, w: 5, hp: 1e6, max: 1e6, kind: "stone", v: 0, i: 0, hit: -9 }); q.pass(1); assert.ok(s.done || s.ask); assert.ok(!s.over);
+});
+test("a load left without a finger is never told to take a rock that tears the skin", () => {
+  const q = start(1); follow(q, 1); q.send("cancel"); q.tick(); const { s } = q, next = w => { s.rocks = [{ st: "fall", x: 200, lane: 200, y: 300, w, kind: "stone" }]; }; s.said = 0; s.gap = 1;
+  const told = (held, w) => { s.held = of(...held); next(w); return lesson(s).id; };
+  assert.deepEqual([told([9, 5, 5, 2], 9), told([2, 2, 2, 2], 9), told([9, 5], 9), told([9], 5)], ["tap", "tap", "wait", "hold"]);
+});
 test("a finger the phone took away throws nothing and drops nothing", () => { const q = start(1); follow(q, 2); q.send("cancel"); assert.ok(!kinds(q.pass(.1)).includes("throw")); assert.equal(q.s.held.length, 2); });
 test("a load hits as hard as its weight times itself, and a perfect one three times that", () => {
   const { s } = start(1); assert.equal(power(s, of(9, 9, 2)), 400); assert.equal(power(s, of(9, 5, 5, 2)), 1323); assert.equal(power(s, [...of(9), { w: 5, kind: "gold" }]), 1323);
