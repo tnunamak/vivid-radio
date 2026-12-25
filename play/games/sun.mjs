@@ -38,11 +38,11 @@ export function swing(b, V, dt) {
 // tried hardest used to miss most: holding still lasted longer. So just before they meet your
 // ball leans to where the sun will be. The thumb still says which side of it you hit, and an aim
 // that would have hit is left alone. The help is earned by following: `trust` is how much of what
-// the thumb did in the last seconds went towards the sun. A thumb that rests or sways without
+// the thumb did in the last seconds brought it nearer to the sun. A jump past it gains nothing. A thumb that rests or sways without
 // looking gets none, or it would live off the help. From 0 to 1.
-const SWING = Math.sqrt(PULL / RS), AID = { time: .6, hits: .3, far: 2.4, fade: .4, keep: 3, least: .8, from: .1, full: .3 };
+const SWING = Math.sqrt(PULL / RS), AID = { time: .6, hits: .3, far: 2.4, fade: .4, keep: 3, least: .8, from: .05, full: .2 };
 export function follow(f, want, b, dt) {
-  const moved = want - f.want, keep = 1 - dt / AID.keep; f.all = f.all * keep + Math.abs(moved); f.to = f.to * keep + moved * Math.sign(angle(b) - f.want); f.want = want;
+  const moved = want - f.want, at = angle(b), keep = 1 - dt / AID.keep; f.all = f.all * keep + Math.abs(moved); f.to = f.to * keep + Math.abs(at - f.want) - Math.abs(at - want); f.want = want;
   return f.all < AID.least ? 0 : clamp((f.to / f.all - AID.from) / (AID.full - AID.from), 0, 1);
 }
 export function aid(you, b, want, trust) {
@@ -133,7 +133,7 @@ export default {
     slip(k) { k.sound("slip"); k.shake(12); k.buzz(60); },
   },
   // The best a thumb can do without looking, from a search over some hundreds of holds and sways.
-  tricks: Object.fromEntries([["hold a little left and push", 170, 0, 1, 66], ["hold a little right and push", 215, 0, 1, 66], ["sway and push", 200, 70, 200, 66], ["sway quickly and push hard", 200, 70, 100, 106], ["sway on one side and push hard", 170, 70, 100, 106]].map(([name, x, wide, slow, up]) => [name, (s, m) => ({ down: true, x: x + wide * Math.sin(m.n / slow), y: m.n < 3 ? 560 : 560 - up })])),
+  tricks: Object.fromEntries([["hold a little left and push", 170, 0, 1, 66], ["hold a little right and push", 215, 0, 1, 66], ["sway and push", 200, 70, 200, 66], ["sway quickly and push hard", 200, 70, 100, 106], ["sway on one side and push hard", 170, 70, 100, 106], ["rest, and tap the edge now and then", 170, -1, 1, 90]].map(([name, x, wide, slow, up]) => [name, (s, m) => ({ down: true, x: wide < 0 ? (m.n % 480 < 24 ? 390 : x) : x + wide * Math.sin(m.n / slow), y: m.n < 3 ? 560 : 560 - up })])),
   // Sees the pipe as it was a fifth of a second ago, thinks a few times a second, and its thumb slips.
   bot(s, m) {
     m.past ??= []; m.past.push({ t: s.t, you: { ...s.you }, sun: { ...s.sun } }); while (m.past.length > 2 && m.past[1].t < s.t - .2) m.past.shift();

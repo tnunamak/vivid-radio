@@ -71,5 +71,7 @@ test("only a thumb that follows the sun is trusted", () => {
 test("no thumb that holds or sways without looking earns half of what playing does", () => {
   const usual = (who, n) => Array.from({ length: n }, (_, i) => play(sun, { seed: 8000 + i, seconds: 180, ...who }).s.score).sort((a, b) => a - b)[n >> 1], playing = usual({ skill: .7 }, 13), blind = [];
   for (const up of [0, 45, 66, 106]) { for (const x of [140, 170, 185, 200, 215, 230]) blind.push([x, 0, 1, up]); for (const x of [200, 170]) for (const wide of [30, 70, 130]) for (const slow of [60, 100, 200]) blind.push([x, wide, slow, up]); }
+  // And thumbs that jump, which would earn the help if a jump past the sun counted as following it.
+  for (const [x, far, every, long, up] of [[170, 390, 480, 24, 90], [170, 10, 480, 24, 90], [215, 10, 480, 4, 66], [215, 390, 480, 4, 66], [185, 390, 240, 12, 90], [215, 20, 240, 12, 90]]) for (const lift of [0, 6]) { const got = usual({ hand: (s, m) => { const n = m.n % every; return n >= long && n < long + lift || n >= every - lift ? { down: false } : { down: true, x: n < long ? far : x, y: m.n < 3 ? 560 : 560 - up }; } }, 7); assert.ok(got < playing * .5, `rest at ${x}, jump to ${far} every ${every} earns ${got} of ${playing}`); }
   for (const [x, wide, slow, up] of blind) { const got = usual({ hand: (s, m) => ({ down: true, x: x + wide * Math.sin(m.n / slow), y: m.n < 3 ? 560 : 560 - up }) }, 7); assert.ok(got < playing * .5, `hold ${x}, sway ${wide} by ${slow}, push ${up} earns ${got} of ${playing}`); }
 });
