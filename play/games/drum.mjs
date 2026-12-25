@@ -71,7 +71,7 @@ const SHAPES = [
 // How tough a stone is, how much its eyes take between them, and how fast it comes down.
 const spec = n => ({
   shape: [0, 1, 2, 1, 2, 2, 1, 3][n - 1], stone: [8, 18, 34, 60, 95, 140, 200, 280][n - 1],
-  eyes: [260, 2200, 8500, 18000, 32000, 48000, 68000, 92000][n - 1], fall: [4, 9, 13.5, 15, 16, 16.5, 17, 18][n - 1],
+  eyes: [260, 2200, 8500, 18000, 26500, 33000, 39000, 43500][n - 1], fall: [4, 9, 13.5, 15, 16, 16.5, 17, 18][n - 1],
 });
 const homeX = (c, r) => CX + (c - 6) * PITCH + (r % 2 ? PITCH / 2 : 0) - PITCH / 4;
 const around = i => { const r = Math.floor(i / COLS), c = i % COLS, d = r % 2 ? 0 : -1; return [[r, c - 1], [r, c + 1], [r - 1, c + d], [r - 1, c + d + 1], [r + 1, c + d], [r + 1, c + d + 1]].filter(([a, b]) => a >= 0 && b >= 0 && b < COLS).map(([a, b]) => a * COLS + b); };
