@@ -345,9 +345,12 @@ void main(){
     jobFor = best; job = best.state ? refine(best) : raise(best); return score }
 
   // ---- what everyone else reads
-  const extra = {x: 1e9, y: 0, z: 0, list: []}
+  const extras = Array.from({length: 32}, () => ({x: 1e9, y: 0, z: 0, t: -1, used: 0, list: []})); let asked = 0 // far from the lens the crowd asks from many places in turn: each keeps its list
   const listAt = (x, y, z) => { if ((x - heldAt.x) ** 2 + (y - heldAt.y) ** 2 + (z - heldAt.z) ** 2 < 1300) return known
-    if ((x - extra.x) ** 2 + (y - extra.y) ** 2 + (z - extra.z) ** 2 > 400) { extra.x = x; extra.y = y; extra.z = z; extra.list.length = 0; atlas.each(x, y, z, 125, w => extra.list.push(atlas.pose(w, now))) } return extra.list }
+    let e = null, old = extras[0]; for (const o of extras) { if ((x - o.x) ** 2 + (y - o.y) ** 2 + (z - o.z) ** 2 <= 400) { e = o; break } if (o.used < old.used) old = o }
+    if (!e) { e = old; e.x = x; e.y = y; e.z = z; e.t = now; e.list.length = 0; atlas.each(x, y, z, 125, w => e.list.push(atlas.pose(w, now))) }
+    else if (now - e.t > .25) { e.t = now; for (const w of e.list) atlas.pose(w, now) }
+    e.used = ++asked; return e.list }
   water.clear = (x, y, z) => { let best = 60; const list = listAt(x, y, z); for (let i = 0; i < list.length; i++) { const w = list[i], dx = x - w.at[0], dy = y - w.at[1], dz = z - w.at[2], r = w.bound + best + 2; if (dx * dx + dy * dy + dz * dz > r * r) continue; const d = atlas.distance(w, x, y, z) - w.fur; if (d < best) best = d } return best }
   water.places = (x, y, z, reach, out) => { const found = []; atlas.each(x, y, z, reach, w => { atlas.pose(w, now); const d = Math.hypot(w.at[0] - x, w.at[1] - y, w.at[2] - z); if (d <= reach) found.push([d, w]) }); found.sort((a, b) => a[0] - b[0]); found.forEach(([, w], i) => { const o = out[i] ??= {}; o.id = w.id; o.x = w.at[0]; o.y = w.at[1]; o.z = w.at[2]; o.radius = w.R; o.kind = w.kind; o.seed = w.seed; o.focus = w.focus }); return found.length } // out is never shortened: read the count
 
@@ -434,18 +437,24 @@ void main(){
     for (const w of slots) { if (!w?.mesh) continue; here.set(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z); const D = here.length(), B = w.bound + 1.5
       w.mesh.visible = w.shown > 0 && (D < B + 6 || Math.acos(Math.max(-1, Math.min(1, here.dot(eye) / D))) < half + Math.asin(Math.min(1, B / D)))
       if (w.fine) { const d = D - w.R, near = w.vast ? 36 : 16; if (d < near) w.mesh.geometry = w.fine; else if (d > near + 4 || w.mesh.geometry !== w.fine) w.mesh.geometry = w.coarse } } }
-  let turn = 0, first = true
+  let turn = 0, first = true, prepared = false
   const fill = (within = 50) => { const p = camera.position; if (p.distanceTo(heldAt) > 6) look(p); if (job) { while (!job.next().done); job = null } while (next(p) < within) while (!job.next().done); job = null; for (const w of slots) if (w && !w.mesh) drop(w) }
   object.userData.garden = (front = 1.3) => { // inspection only: finish everything that is wanted from where the camera now stands
     camera.updateMatrixWorld(); fill(); for (const w of slots) if (w) { q0.set(...w.turn).invert(); dir.set(camera.position.x - w.at[0], camera.position.y - w.at[1], camera.position.z - w.at[2]).applyQuaternion(q0).normalize(); w.pole = [dir.x, dir.y, dir.z]; w.front = w.goal = front; w.sprout = Math.min(1, front * 4) } const life = water.uniforms.uLife.value; for (const w of slots) if (w) { w.shown = 1; w.open = ss(.08, .62, life) } settle({t: now, life}, 0); for (let n = 0; n < 3; n++) if (job) { while (!job.next().done); job = null; settle({t: now, life}, 0) } soar(9); beds.forEach(gather) }
   object.userData.worlds = () => slots.filter(w => w?.mesh)
+  const worldsFirst = function* (frame) { // the worlds of the first picture, in slices
+    const p = camera.position; look(p); for (const w of slots) if (w && away(w, p) > AWAY(w) + 10 && !w.side) drop(w)
+    for (const w of known) w.open = ss(.08, .62, frame.life)
+    for (let far = next(p); far !== false && far < 26; far = next(p)) while (!job.next().done) yield true
+    job = null; for (const w of slots) if (w && !w.mesh) drop(w)
+  }
   return {
     object, beds, atlas,
+    *prepare(frame) { now = frame.t; yield* worldsFirst(frame); prepared = true },
     step(frame) {
       now = frame.t; glow.step(frame); shared.uRoll.value += (frame.music.low * (.3 + .7 * frame.life) - shared.uRoll.value) * frame.dt * 1.6
       const p = camera.position
-      if (first || p.distanceTo(heldAt) > 6) { look(p); for (const w of slots) if (w && away(w, p) > AWAY(w) + 10 && !w.side) drop(w) }
-      if (first) { for (const w of known) w.open = ss(.08, .62, frame.life); fill(26) }
+      if (first && !prepared) for (const _ of worldsFirst(frame)); else if (p.distanceTo(heldAt) > 6) { look(p); for (const w of slots) if (w && away(w, p) > AWAY(w) + 10 && !w.side) drop(w) }
       settle(frame, first ? 9 : frame.dt); soar(first ? 9 : frame.dt)
       if (first) { camera.updateMatrixWorld(); beds.forEach(gather); first = false; return }
       for (let n = water.dive?.covered ? 9 : 1; n--;) if (job) { if (job.next().done) job = null } else next(p) // nobody sees the scene while the dive covers it: a good time to build the new place

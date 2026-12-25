@@ -42,7 +42,16 @@ export const QUALITY = {
 export const SILENCE = Object.freeze({kick: 0, low: 0, air: 0, pres: 0, beat: false, hitKick: 0, hitSnare: 0, hitSwell: 0, build: 0, after: 0,
   level: 0, intimacy: 0, harmonic: 0, spark: 0, airy: 0, gather: 0, release: 0, hush: 0})
 
-export function createSea({canvas, width, height, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, plan}) {
+/** The whole sea at once: films and checks. */
+export function createSea(options) { const work = making(options); let r; while (!(r = work.next()).done); return r.value }
+/** The same sea in small pieces, for a page that somebody is using: `breathe` is awaited between two pieces, and the page stays alive.
+ * It is told true after a piece so small that several may go before a pause. Then `begin` takes the place of the first step. */
+export async function openSea(options, breathe) {
+  const work = making({...options, patient: true}); let r
+  while (!(r = work.next()).done) await breathe(r.value)
+  return r.value
+}
+function* making({canvas, width, height, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan}) {
   const q = QUALITY[quality]
   const renderer = new THREE.WebGLRenderer({canvas, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: true})
   renderer.setPixelRatio(1); renderer.setSize(width, height, false)
@@ -52,7 +61,9 @@ export function createSea({canvas, width, height, quality = "strong", seed = 17,
   let s = seed >>> 0
   const random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
   water.cues = plan ? cuesFrom(plan) : [] // [{t, size}] the song's releases, known from the start
-  const far = createFar(water, seed, q, renderer)
+  yield
+  const far = createFar(water, seed, q, renderer, patient)
+  yield
   const sky = new THREE.Mesh(new THREE.BoxGeometry(200, 200, 200), new THREE.ShaderMaterial({side: THREE.BackSide, depthWrite: false, uniforms: far.uniforms,
     vertexShader: "varying vec3 d; void main(){d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
     fragmentShader: water.glsl + far.glsl + "varying vec3 d; void main(){gl_FragColor=vec4(seaFar(normalize(d)),1.);}"}))
@@ -63,32 +74,57 @@ export function createSea({canvas, width, height, quality = "strong", seed = 17,
     lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
   const lit = !only || only.includes("light") ? light.create(ctx, scene) : null // before the parts: it adds its words to water.glsl
   const names = {director, dive, pulse, hero, garden, life, motes, figure, geometry, morph, portal, dream, song} // dive and pulse run right after the director
-  const parts = Object.entries(names).filter(([name]) => name === "director" || !only || only.includes(name)).map(([name, part]) => part.create({...ctx, random: stream([...name].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7))}))
+  const parts = []
+  for (const [name, part] of Object.entries(names)) if (name === "director" || !only || only.includes(name)) {
+    yield; parts.push(part.create({...ctx, random: stream([...name].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7))}))
+  }
+  yield
   for (const part of parts) if (part.object) scene.add(part.object)
   let pictures = 0
+  // One sixtieth of a second. Only a patient sea's first one stops on the way, where a part has much to build for the first picture.
+  function* stepping(music) {
+    frame.music = music; frame.n++; frame.t = frame.n / 60; water.uniforms.uTime.value = frame.t
+    const u = water.uniforms, ease = (a, b) => a + (b - a) * .25
+    u.uKick.value = Math.max(u.uKick.value * .9, music.hitKick); u.uSwell.value = Math.max(u.uSwell.value * .96, music.hitSwell)
+    u.uLow.value = ease(u.uLow.value, music.low); u.uAir.value = ease(u.uAir.value, music.air); u.uPres.value = ease(u.uPres.value, music.pres)
+    lit?.step?.(frame) // water.burst for this step, before any part reads it
+    for (const [i, part] of parts.entries()) {
+      if (patient && frame.n === 1 && part.prepare) yield* part.prepare(frame)
+      part.step(frame)
+      if (i) continue
+      if (fixedLife !== undefined) frame.life = fixedLife
+      if (view) { // inspection only: look at the lead from a set distance, turn and height (metres, radians, metres)
+        const [away, turn, height, lower = 0] = view, p = frame.lead.position
+        camera.position.set(p.x + Math.sin(turn) * away, p.y + height - lower, p.z + Math.cos(turn) * away); camera.lookAt(p.x, p.y - lower, p.z)
+      }
+    }
+    water.stepMedium(frame.dt, camera.position); post.grade.uPale.value = water.medium.pale; u.uLife.value = post.grade.uLife.value = frame.life; u.uHeroPos.value.copy(frame.lead.position)
+    if (frame.n === 1 && !patient) { lit?.parts?.shadow?.warm?.(); renderer.compile(scene, camera) } // build every shader before the first picture, or a new thing arriving stalls the film
+  }
   return {
     renderer, scene, camera, water, post, frame, lit,
     set dial(x) { frame.dial = Math.min(1, Math.max(0, x)) },
     get dial() { return frame.dial },
     shift(seconds) { for (const c of water.cues) c.t += seconds }, // the song moved against the picture (a pause or a seek): the same releases, later or sooner
     next(plan) { water.cues = cuesFrom(plan).map(c => ({...c, t: c.t + frame.t})) }, // call before the first step of the next song: the world goes on, only the releases are new
-    step(music = SILENCE) {
-      frame.music = music; frame.n++; frame.t = frame.n / 60; water.uniforms.uTime.value = frame.t
-      const u = water.uniforms, ease = (a, b) => a + (b - a) * .25
-      u.uKick.value = Math.max(u.uKick.value * .9, music.hitKick); u.uSwell.value = Math.max(u.uSwell.value * .96, music.hitSwell)
-      u.uLow.value = ease(u.uLow.value, music.low); u.uAir.value = ease(u.uAir.value, music.air); u.uPres.value = ease(u.uPres.value, music.pres)
-      lit?.step?.(frame) // water.burst for this step, before any part reads it
-      parts.forEach((part, i) => {
-        part.step(frame)
-        if (i) return
-        if (fixedLife !== undefined) frame.life = fixedLife
-        if (view) { // inspection only: look at the lead from a set distance, turn and height (metres, radians, metres)
-          const [away, turn, height, lower = 0] = view, p = frame.lead.position
-          camera.position.set(p.x + Math.sin(turn) * away, p.y + height - lower, p.z + Math.cos(turn) * away); camera.lookAt(p.x, p.y - lower, p.z)
+    step(music = SILENCE) { for (const _ of stepping(music)); },
+    /** The first step and all that the first picture needs, in small pieces. For openSea only. */
+    async begin(music, breathe) { for (const small of stepping(music)) await breathe(small); await this.ready(breathe) },
+    // A patient sea needs this between its first step and its first picture: the same shaders are handed to the card one thing at a
+    // time, they finish there, and then the distance is carved a little at a time.
+    async ready(breathe) {
+      const hand = async (root, lens, target) => {
+        const all = [], before = renderer.getRenderTarget(); root.traverse(o => { if (o.material) all.push(o) })
+        for (const o of all) {
+          const had = renderer.info.programs.length
+          renderer.setRenderTarget(target); renderer.compile({traverse: f => f(o), traverseVisible() {}}, lens, root); renderer.setRenderTarget(before)
+          if (renderer.info.programs.length > had) await breathe()
         }
-      })
-      water.stepMedium(frame.dt, camera.position); post.grade.uPale.value = water.medium.pale; u.uLife.value = post.grade.uLife.value = frame.life; u.uHeroPos.value.copy(frame.lead.position)
-      if (frame.n === 1) { lit?.parts?.shadow?.warm?.(); renderer.compile(scene, camera) } // build every shader before the first picture, or a new thing arriving stalls the film
+      }
+      if (lit?.parts?.shadow?.twinned) { const {all, map} = lit.parts.shadow.twinned(); await hand(all, map.cam, map.target) }
+      await hand(scene, camera, null)
+      for (let i = 0; i < 400 && renderer.info.programs.some(p => !p.isReady()); i++) await breathe()
+      for (const _ of far.open()) await breathe()
     },
     draw() {
       renderer.info.reset(); sky.position.copy(camera.position); camera.updateMatrixWorld()

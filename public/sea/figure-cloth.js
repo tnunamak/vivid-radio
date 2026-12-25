@@ -163,7 +163,7 @@ vec2 tissue(vec2 m,vec2 f,vec4 k,vec2 way,float big,out float h){
   return g;}
 vec4 silk(vec3 P,vec3 h,vec3 N,vec3 V,float L,vec4 c,vec2 at){
   float side=sign(dot(N,V)+1e-5); vec3 nh=normalize(N*uTo); bool inside=FACING; vec3 Nf=N*side; nh*=side;
-  vec3 q=h*uSize; vec2 m=at*uSize,f=fwidth(m); float fold=clamp(c.z,0.,1.2),near=smoothstep(60.,15.,L);
+  vec3 q=h*uSize; vec2 m=at*uSize,f=fwidth(m); float fold=clamp(c.z,0.,1.2),near=smoothstep(60.,15.,L),keep=there(h,h,L); if(smoothstep(0.,.75,keep)*uFade<.012)discard; // it ends unseen below: then nothing of it is worked out
   // ink blue into sea green, paler where it is thin, warm only where the light of the worlds comes through
   vec4 slow=slope3(h*vec3(1.1,.6,1.1)+5.); float y=c.y+.12*(slow.x-.5),pool=.5+.30*slow.y; // one noise and its slope serve as three
   vec3 dye=mix(mix(vec3(.030,.10,.30),vec3(.055,.085,.34),smoothstep(.10,.45,y)),vec3(.05,.25,.40),smoothstep(.45,.98,y)); dye=mix(dye,vec3(.05,.30,.38),.55*smoothstep(.45,.8,pool)); dye*=.7+.6*noise3(h*vec3(7.,1.2,7.));
@@ -187,7 +187,7 @@ vec4 silk(vec3 P,vec3 h,vec3 N,vec3 V,float L,vec4 c,vec2 at){
   float hem=smoothstep(.05,.0,c.x); col+=vec3(1.5,.72,.26)*hem*(.08+.22*uLife)+vec3(1.3,.62,.22)*brim*.10*(.2+uLife);
   col+=(dye*.9+vec3(.03,.07,.14))*pow(1.-abs(dot(Ns,V)),2.5)*ao*(.25+.75*uLife)*(inside?.3:1.)*mix(.12,1.,given); // the pile of the cloth catches what is behind it
   col=mix(farFog(col,P),sky,dark*.65); col=mix(col,seaScatter(-V)*1.25+uSunColor*.05*uLife,uAside*.72);
-  return vec4(col,(1.-.38*uAside)*(PART==1?1.:1.-hole)*smoothstep(0.,.75,there(h,h,L))); // whatever the medium is outside, it is night in there
+  return vec4(col,(1.-.38*uAside)*(PART==1?1.:1.-hole)*smoothstep(0.,.75,keep)); // whatever the medium is outside, it is night in there
 }
 // A world of another kind: rose land and violet glass seas under a turning cloud that throws its shadow, lamps on the night side.
 // o and r: the eye and the ray in its own space, where the land lies at 1. Premultiplied.

@@ -75,10 +75,14 @@ float seaShade(vec3 p,vec3 N){
   }
   return {
     own, maps, casters,
-    warm() { // build every shader now, the hidden shapes' too, so that a new arrival never stalls the film
-      const all = new THREE.Scene(), target = renderer.getRenderTarget()
+    twinned() { // everything that throws a shadow, the hidden shapes too, with the shaders for it
+      const all = new THREE.Scene()
       const find = (o, lead) => { lead = lead || o.userData.lead; if (o.isMesh && casts(o, lead)) all.add(new THREE.Mesh(o.geometry, twin(o.material))); for (const c of o.children) find(c, lead) }
-      find(scene, false); renderer.setRenderTarget(maps[0].target); renderer.compile(all, maps[0].cam); renderer.setRenderTarget(target)
+      find(scene, false); return {all, map: maps[0]}
+    },
+    warm() { // build every shader now, so that a new arrival never stalls the film
+      const {all, map} = this.twinned(), target = renderer.getRenderTarget()
+      renderer.setRenderTarget(map.target); renderer.compile(all, map.cam); renderer.setRenderTarget(target)
     },
     draw(frame) {
       eye.value.copy(camera.position); casters.length = 0
