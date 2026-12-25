@@ -7,7 +7,7 @@ import { Math } from "../kit/maths.mjs";
 import { clamp, tenth, TAU } from "../kit/run.mjs";
 import { disc, glow, line, ring, sky, text } from "../kit/ink.mjs";
 
-const CX = 200, LOST = 194, Y0 = 560, RX = 180, RY = 42, DIP = 112, THUMB = 34, R = 11, BELL = 20, MOST = 5;
+const CX = 200, LOST = 194, Y0 = 560, RX = 180, RY = 42, DIP = 112, THUMB = 34, R = 11, BELL = 20, MOST = 5, LINK = 92;
 const HUES = ["#4fe3ff", "#ff6fae", "#b8ff5c", "#ffb03a", "#b48cff", "#fff27a"];
 // Sixty-four notes, one for each bell of an unbroken run. Four lines that answer each other.
 const TUNE = [
@@ -34,15 +34,19 @@ function launch(s, p, m, spring) {
   // Its place in the row fans it out a little, never enough to throw it away.
   return { vx: (CX - p.x) * s.k.sling * near + clamp(m.x - p.x, -44, 44) * .4, vh: Math.sqrt(2 * s.k.gravity * apex * near) * (1 + .15 * spring) };
 }
+// Threaded bells close enough to be knocked by q when it is struck sideways at speed vx.
+const joined = (a, b) => Math.hypot(a.tx - b.tx, a.th - b.th) < LINK;
+const knocked = (s, q, vx) => Math.abs(vx) < 30 ? [] : s.bells.filter(b => b !== q && b.lit && (b.tx - q.tx) * vx > 0 && joined(q, b));
 // Follow one flight and say which of the lit bells it rings, and where it comes down.
 function foresee(s, x, h, vx, vh, skip) {
   const hit = [];
+  const add = n => { if (skip?.has(n) || hit.includes(n)) return; hit.push(n); for (const b of knocked(s, s.bells[n], vx)) add(s.bells.indexOf(b)); };
   let t = 0;
   for (; t < 2.6; t += 1 / 30) {
     const px = x + vx * t, ph = h + vh * t - s.k.gravity * t * t / 2;
     for (let n = 0; n < s.bells.length; n++) {
       const q = s.bells[n];
-      if (q.lit && !skip?.has(n) && !hit.includes(n) && Math.hypot(px - q.x, ph + R - q.h) < BELL + R - 3) hit.push(n);
+      if (q.lit && !skip?.has(n) && !hit.includes(n) && Math.hypot(px - q.x, ph + R - q.h) < BELL + R - 3) add(n);
     }
     if (ph < 0 && vh - s.k.gravity * t < 0) return { hit, x: px, t };
   }
@@ -59,10 +63,10 @@ function hang(s) {
       // Never straight over the middle, where a thumb that does not aim would send everything.
       if (Math.abs(x - CX) > 44 && !s.bells.some(b => Math.hypot(b.tx - x, b.th - h) < 66)) break;
     }
-    if (!s.round) [x, h] = [[268, 150], [316, 232], [104, 196]][i];
+    if (!s.round) [x, h] = [[160, 150], [232, 196], [104, 196]][i];
     // The first set is already hanging, so the still picture reads; later ones drop in.
     const was = old[i] ?? { x, h: s.round ? 520 : h };
-    s.bells.push({ tx: x, th: h, x: was.x, h: was.h, lit: true, rest: s.t + (s.round ? .9 : 0), rung: -9, swing: 0, sway: i % 2 ? sway : sway * .5, phase: tenth(s.r() * TAU) });
+    s.bells.push({ tx: x, th: h, x: was.x, h: was.h, lit: true, knock: null, rest: s.t + (s.round ? .9 : 0), rung: -9, swing: 0, sway: i % 2 ? sway : sway * .5, phase: tenth(s.r() * TAU) });
   }
 }
 function addMarble(s, x, h) { s.marbles.push({ x: tenth(x), h, vx: 0, vh: 0, air: h > 1, spring: 0, gift: h > 1, c: s.made++ % HUES.length }); }
@@ -73,7 +77,7 @@ export default {
   music: { root: 0, bpm: 104 }, bloom: .46, cover: .44, demo: 1, unseen: ["k", "made", "boom", "broke"],
   tune: { gravity: [720, 450, 1100], sling: [.92, .5, 1.7], drain: [.028, .01, .08], heft: [800, 400, 1400] },
   begin(s) {
-    Object.assign(s, { marbles: [], bells: [], made: 0, round: 0, press: null, boom: null, broke: null, chain: 0, best: 0, dark: false, thrown: 0, caught: 0, meter: 1, heat: .2 });
+    Object.assign(s, { marbles: [], bells: [], made: 0, round: 0, press: null, boom: null, broke: null, chain: 0, best: 0, dark: false, relit: 0, thrown: 0, caught: 0, meter: 1, heat: .2 });
     hang(s);
     for (const x of [150, 200, 250]) addMarble(s, x, 0);
   },
@@ -140,13 +144,15 @@ export default {
       const q = s.bells[n];
       q.x += (q.tx + q.sway * Math.sin(s.t * 1.15 + q.phase) - q.x) * Math.min(1, dt * 7); q.h += (q.th - q.h) * Math.min(1, dt * 6);
       if (s.t < q.rest) continue;
-      const m = list.find(m => m.air && Math.hypot(m.x - q.x, m.h + R - q.h) < BELL + R - 1); if (!m) continue;
-      q.rest = s.t + .5; q.rung = s.t; q.swing = clamp(m.vx / 180 || .5, -1, 1);
+      const m = (q.knock && s.t >= q.knock.t ? q.knock : null) ?? list.find(m => m.air && Math.hypot(m.x - q.x, m.h + R - q.h) < BELL + R - 1); if (!m) continue;
+      q.knock = null; q.rest = s.t + .5; q.rung = s.t; q.swing = clamp(m.vx / 180 || .5, -1, 1);
       m.vh = m.vh * .8 + 30; m.vx *= .9;
       if (!q.lit) { s.emit("clunk", { x: q.x, h: q.h }); continue; }
       q.lit = false; s.chain++; if (s.chain > s.best) s.best = s.chain;
-      const gain = Math.min(s.chain, 40); s.score += gain; if (s.dark) { s.dark = false; s.meter = .2; s.emit("relit", { x: q.x, h: q.h }); } else s.meter = Math.min(1, s.meter + .04);
+      const gain = Math.min(s.chain, 40); s.score += gain; if (s.dark) { s.dark = false; s.meter = .2 * Math.pow(.8, s.relit++); s.emit("relit", { x: q.x, h: q.h }); } else s.meter = Math.min(1, s.meter + .04);
       s.emit("bell", { x: q.x, h: q.h, n: s.chain, gain });
+      // It swings the way it was struck and knocks the next one on its thread.
+      for (const b of knocked(s, q, m.vx / .9)) if (!b.knock) { b.knock = { t: s.t + .14, vx: m.vx / .9, vh: 0 }; s.emit("knock", { x: (q.x + b.x) / 2, h: (q.h + b.h) / 2 }); }
       if (s.bells.every(b => !b.lit)) {
         s.round++; s.meter = Math.min(1, s.meter + .16);
         const bonus = 10 * s.round; s.score += bonus;
@@ -158,7 +164,7 @@ export default {
     if (!list.length) s.end("Every marble went over the rim.");
     else if (s.meter <= 0) {
       s.meter = 0;
-      // What is in the air when the lamps die may still ring a bell and light them again.
+      // What is in the air when the lamps die may still ring a bell and light them again, a little weaker every time.
       if (!s.dark) { s.dark = true; for (const m of list) m.last = m.air; if (list.some(m => m.last)) s.emit("dark", {}); }
       if (!list.some(m => m.air && m.last)) s.end("The lamps went out before the bells were done.");
     }
@@ -177,6 +183,7 @@ export default {
     if (dusk > 0) { g.globalAlpha = dusk; g.fillStyle = "#04020a"; g.fillRect(-60, -60, 520, 1100); g.globalAlpha = 1; }
     landings(g, s);
     const ringing = s.press && !s.over ? aim(g, s) : null;
+    s.bells.forEach((q, n) => { for (const b of s.bells.slice(n + 1)) if (q.lit && b.lit && joined(q, b)) line(g, [{ x: q.x, y: Y0 - q.h }, { x: b.x, y: Y0 - b.h }], "#ffd45eaa", 3); });
     s.bells.forEach((q, n) => bell(g, s, q, ringing?.has(n)));
     for (const m of s.marbles) marble(g, s, m);
     teach(g, s);
@@ -206,6 +213,7 @@ export default {
       k.burst(e.x, y, HUES[e.n % HUES.length], { n: 8 + Math.min(24, e.n * 2), speed: 140 + Math.min(200, e.n * 14), size: 4, pull: 200, life: .65 });
       k.ring(e.x, y, 36 + Math.min(70, e.n * 6), "#fff0c0", 3, .45); if (e.n % 8 === 0) { k.flash("#ffd890", .18); k.shake(7); } k.buzz(12);
     },
+    knock(k, e) { k.sound("swish", .4); k.sound("tick", .1); k.burst(e.x, Y0 - e.h, "#ffe27a", { n: 8, speed: 120, size: 3 }); k.ring(e.x, Y0 - e.h, 30, "#ffe27a", 3, .25); },
     chime(k, e) {
       k.sound("chord", [0, 5, 7, 9, 10, 12, 14], .09, .06);
       for (const q of e.bells) { k.burst(q.x, Y0 - q.h, "#fff0b0", { n: 14, speed: 250, size: 4 }); k.ring(q.x, Y0 - q.h, 72, "#ffe27a", 4, .6); }
