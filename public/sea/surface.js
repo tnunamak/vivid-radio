@@ -13,6 +13,7 @@
 // one number changes (pleats run on, doorways widen, a world turns, a tower rises), and a place along the form that light can
 // travel by. The live lookup follows the guide by an amount the song decides, so the folds and halls themselves answer.
 import * as THREE from "/vendor/three-160.module.js"
+import {BEATS, createFarBeat} from "./far-beat.js"
 
 export function createFar(water, seed, quality, renderer, patient = false) {
   const hash = (a, b, c) => { let h = Math.imul(a ^ 0x9E3779B9, 0x85EBCA6B) ^ Math.imul(b + 0x7F4A7C15 | 0, 0xC2B2AE35) ^ Math.imul(c + 101 | 0, 0x27D4EB2F)
@@ -25,8 +26,8 @@ export function createFar(water, seed, quality, renderer, patient = false) {
   const cubes = [0, 1, 2, 3].map(() => new THREE.WebGLCubeRenderTarget(size, {depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter}))
   const guides = [0, 1, 2, 3].map(kind => new THREE.WebGLCubeRenderTarget(phone ? 64 : 128, {type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter}))
   const farSeed = new THREE.Vector3(hash(seed, 1, 1), hash(seed, 1, 2), hash(seed, 1, 3)).multiplyScalar(40)
-  const own = {uGrain: {value: noise}, uFarSeed: {value: farSeed}, uFar0: {value: cubes[0].texture}, uFar1: {value: cubes[1].texture}, uFar2: {value: cubes[2].texture}, uFar3: {value: cubes[3].texture}, uFarReady: {value: new THREE.Vector4()},
-    uGuide0: {value: guides[0].texture}, uGuide1: {value: guides[1].texture}, uGuide2: {value: guides[2].texture}, uGuide3: {value: guides[3].texture}, uFarSong: {value: new THREE.Vector4()}, uFarBurst: {value: 0}, uFarLow: {value: new Float32Array(LAGS)}}
+  const far = createFarBeat(), own = {uGrain: {value: noise}, uFarSeed: {value: farSeed}, uFar0: {value: cubes[0].texture}, uFar1: {value: cubes[1].texture}, uFar2: {value: cubes[2].texture}, uFar3: {value: cubes[3].texture}, uFarReady: {value: new THREE.Vector4()},
+    uGuide0: {value: guides[0].texture}, uGuide1: {value: guides[1].texture}, uGuide2: {value: guides[2].texture}, uGuide3: {value: guides[3].texture}, uFarSong: {value: new THREE.Vector4()}, uFarBurst: {value: 0}, uFarLow: {value: new Float32Array(LAGS)}, uFarBeat: {value: far.list}}
   // Every medium that is in the first picture is carved whole before it: a song may open where two of them meet, and a half without
   // its forms reads as a hole with a hard edge. A strong card carves finely at once. A phone carves coarsely first, one ray a
   // point, and refines. The rest follows in small tiles, so many for each sixtieth of a second of the scene's own time, outward
@@ -97,10 +98,11 @@ export function createFar(water, seed, quality, renderer, patient = false) {
     own.uFarBurst.value = water.burst ?? 0; const s = own.uFarSong.value, low = own.uFarLow.value
     if (!water.pulse?.at) { s.set(climb, .35, .35, hush); low.fill(.35); return }
     s.set(climb, over("sing", 0, 3.2), over("mass", 0, 2.4), hush); s.x = Math.max(s.x, .45 * s.y)
+    far.listen(water.pulse.at)
     for (let i = 0; i < LAGS; i++) low[i] = 1 - Math.exp(-2.4 * over("mass", i * .4, 1))
   }
   return {
-    uniforms: {...water.uniforms, ...own}, glsl: `#define FAR_FINE ${phone ? 0 : 1}\n#define RIM 1.6\n#define SOFT ${phone ? "3.5" : "4.5"}\n#define LAGS ${LAGS}\n#define GUIDE ${phone ? .026 : .013}\n` + GRAIN + farGLSL,
+    uniforms: {...water.uniforms, ...own}, glsl: `#define FAR_FINE ${phone ? 0 : 1}\n#define RIM 1.6\n#define SOFT ${phone ? "3.5" : "4.5"}\n#define LAGS ${LAGS}\n#define BEATS ${BEATS}\n#define RING .7\n#define GUIDE ${phone ? .026 : .013}\n` + GRAIN + farGLSL,
     // The first carving of draw(), the same jobs in the same order, handed out a few at a time.
     // Pictures may be drawn between two pieces, so draw() leaves the carving alone until this is done.
     wait() { opening = true },
@@ -281,7 +283,8 @@ void main(){ // several rays for each point of the picture, so that every edge i
 }`
 
 const farGLSL = /* glsl */`
-uniform samplerCube uFar0,uFar1,uFar2,uFar3; uniform highp samplerCube uGuide0,uGuide1,uGuide2,uGuide3; uniform vec4 uFarReady,uFarSong; uniform float uFarBurst; uniform float uFarLow[LAGS];
+uniform samplerCube uFar0,uFar1,uFar2,uFar3; uniform highp samplerCube uGuide0,uGuide1,uGuide2,uGuide3; uniform vec4 uFarReady,uFarSong; uniform float uFarBurst; uniform float uFarLow[LAGS],uFarBeat[BEATS];
+float beatPast(float late){late=clamp(late/.1+2.5,0.,float(BEATS)-1.01); int i=int(late); return mix(uFarBeat[i],uFarBeat[i+1],fract(late));}
 float lowPast(float late){late=clamp(late/.4,0.,float(LAGS)-1.01); int i=int(late); return mix(uFarLow[i],uFarLow[i+1],smoothstep(0.,1.,fract(late)));}
 // Read softly, between its points, or its small squares show at every edge.
 vec4 guideAt(samplerCube G,vec3 v,float wide){vec3 a=normalize(cross(v,vec3(.31,.83,.46))),b=cross(v,a); a*=GUIDE*wide;b*=GUIDE*wide; return .25*(textureLod(G,v+a+.4*b,0.)+textureLod(G,v-.4*a+b,0.)+textureLod(G,v-a-.4*b,0.)+textureLod(G,v+.4*a-b,0.));}
@@ -322,19 +325,19 @@ vec3 seaFar(vec3 rd){
   float calm=exp(-pow(acos(clamp(dot(rd,normalize(uHeroPos-cameraPosition)),-1.,1.))/.36,2.));
   // The far slides a little as we travel, and breathes: a slow swell bends it, wider when the music swells.
   vec3 v=normalize(rd+cameraPosition/(1500.+length(cameraPosition))+.011*(1.+uFarSong.y)*sin(rd.yzx*3.1+uTime*vec3(.07,.05,.06)));
-  vec3 dx=dFdx(v),dy=dFdy(v); vec4 own=farMix*farMix; own*=own; own/=own.x+own.y+own.z+own.w; vec4 m=vec4(0.),g,o; float beam=0.,lamp=0.; // where two media meet, one form gives way to the other
+  vec3 dx=dFdx(v),dy=dFdy(v); vec4 own=farMix*farMix; own*=own; own/=own.x+own.y+own.z+own.w; vec4 m=vec4(0.),g,o; float beam=0.,lamp=0.; vec4 rings=vec4(0.); // where two media meet, one form gives way to the other
   // Light finds the far: it spreads from the star, and forms stand dark against it a moment before they are lit.
   float from=acos(clamp(toward,-1.,1.))+.55*(n3(v*2.3+9.)-.5); vec4 cover=smoothstep(-.15,.75,uFarReady*1.9-from),shine=smoothstep(.05,1.5,uFarReady*1.9-from); cover*=step(0.,uFarReady); shine*=cover;
 #define FAR(k,F,LIT) if(own[k]*cover[k]>.004){o=vec4(vec3(shine[k]),cover[k])*textureGrad(F,g.xyz,dx,dy); form[k]=o; if(shared){vec4 l=soft(F,g.xyz)+dither; own[k]*=exp(4.5*(l.r+.5*l.b+.5*o.a));} lift[k]=LIT; path[k]=g.w;} else own[k]*=1.;
   float dither=(h3(vec3(floor(gl_FragCoord.xy),3.)).x-.5)*.005,spill=0.,inside=0.; bool shared=max(max(own.x,own.y),max(own.z,own.w))<.985; mat4 form=mat4(0.); vec4 lift=vec4(0.),path=vec4(0.);
-  if(own.x>.01){g=guideAt(uGuide0,v,1.); float w=g.w; g.xyz=follow(v,g.xyz,uFarSong.x*(.14+.34*sin(w*1.1+uFarSeed.x))+.07*sin(w*.8+uTime*.13)); FAR(0,uFar0,1.+(.18+.42*uFarSong.x)*sin(w*2.1-uTime*.42))}
+  if(own.x>.01){g=guideAt(uGuide0,v,1.); float w=g.w; g.xyz=follow(v,g.xyz,uFarSong.x*(.14+.34*sin(w*1.1+uFarSeed.x))+.07*sin(w*.8+uTime*.13)); FAR(0,uFar0,1.+(.18+.42*uFarSong.x)*sin(w*2.1-uTime*.42)) rings.x=.5*beatPast(.6*abs(w)+1.2*(1.+v.y));}
   if(own.y>.01){g=guideAt(uGuide1,v,1.); float w=g.w; g.xyz=follow(v,g.xyz,.95*uFarSong.y+.08*sin(uTime*.17-w)); spill=1.-textureLod(uFar1,g.xyz,5.).a; inside=1.-textureLod(uFar1,g.xyz,3.5).a; FAR(1,uFar1,1.+.16*uFarSong.y*sin(w*2.-uTime*.5))
 #if !FAR_FINE
   if(own.y*cover.y>.004){vec4 r=vec4(vec3(shine.y),cover.y)*textureLod(uFar1,g.xyz,RIM); vec4 e=abs(o-r); r.b=o.b; form[1]=mix(o,r,smoothstep(.03,.14,max(max(e.x,e.y),e.w)));} // a rim of light shows the grid of a small painting: there, and only there, it is read soft. The veins stay fine
 #endif
   }
-  if(own.z>.01){g=guideAt(uGuide2,v,1.); float w=g.w; g.xyz=follow(v,g.xyz,.16*sin(uTime*.12-w*2.)+.62*uFarSong.x); float up=smoothstep(.12,-.12,w+1.05-2.3*uFarSong.x); lamp=up; FAR(2,uFar2,.82+.42*up)}
-  if(own.w>.01){g=guideAt(uGuide3,v,1.); float past=lowPast(2.4+1.1*g.w); g.xyz=follow(v,g.xyz,.085*past-.015); FAR(3,uFar3,.85+.95*past)}
+  if(own.z>.01){g=guideAt(uGuide2,v,1.); float w=g.w; g.xyz=follow(v,g.xyz,.16*sin(uTime*.12-w*2.)+.62*uFarSong.x); float up=smoothstep(.12,-.12,w+1.05-2.3*uFarSong.x); lamp=up; rings.z=.55*beatPast(1.4*abs(w)+1.5*(1.+v.y)); FAR(2,uFar2,.82+.42*up)} // walls this wide would flash if they took it: only their veins do
+  if(own.w>.01){g=guideAt(uGuide3,v,1.); float past=lowPast(2.4+1.1*g.w); g.xyz=follow(v,g.xyz,.085*past-.015); rings.w=beatPast(1.15*(g.w+1.25)); FAR(3,uFar3,(.80+.80*past)*(1.+RING*rings.w))} // each beat climbs the towers, tier by tier
   // Where two media meet, whichever form is brighter there stands in front, so the border is made of whole crests and hems, not of blur.
   own/=max(max(own.x,own.y),max(own.z,own.w)); own=smoothstep(.42,1.,own); /* against the strongest, which stays 1 */ own/=own.x+own.y+own.z+own.w; m=form*own; beam=dot(lift,own); farMix=mix(farMix,own,m.a);
   m.rgb*=m.rgb; m*=how.x;
@@ -367,7 +370,7 @@ vec3 seaFar(vec3 rd){
   vec3 seam=far_(M_bright); seam=mix(seam,seam*seam/max(max(seam.r,max(seam.g,seam.b)),1e-3),.35); seam=mix(seam,heart,max(.7*deepIn+.35*other*(1.-deepIn),.9*farMix.w));
   seam=mix(crest*1.35+wall*.6,seam,smoothstep(.10,.55,m.b)); // the wide glow round a seam is the fold's own colour, only the thin core burns in the other
   seam+=vec3(.75,.80,.85)*m.r*smoothstep(.05,.4,m.b); // hotter where the star already lights the skin, or they would drown in it
-  float power=m.b*run*(.56+.45*uFarSong.y+.50*lamp*own.z+1.15*woken)*(1.-.62*calm);
+  float power=m.b*(run*(.56+.45*uFarSong.y+.50*lamp*own.z+1.15*woken)+2.6*dot(rings,own))*(1.-.62*calm); // a beat on its way through lights them from inside
   c+=seam*power*(1.-pale); c=mix(c,vec3(.92,.42,.20)*(.55+.45*day),clamp(m.b*(.50+.35*run)*(1.-.5*calm),0.,.85)*pale); // on white they are inlaid copper
   c*=mix(vec3(1.),mix(vec3(.60,.60,.66),vec3(.70,.78,.94),pale),calm*.8);
   // Behind a warm lead a warm medium steps back into its own shadow, plum, so the lead never swims on its own colour.
