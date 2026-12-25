@@ -1128,11 +1128,14 @@ function render(state) {
     $("influence").dataset.tuning = String(d.at);
     if (!$("directiveInput").value && setting) influence.value=setting.value;
   }
+  showSent();
   const rs = state.retuneStatus;
   const next = state.queue.find(t => !t.reserve && t.tuningAt === rs?.at);
+  const held = window.jamStations.waitLine("This request", (state.requests?.waiting || []).indexOf(rs?.at), state.studio?.away);
   $("activeRequest").textContent = !rs?.at || rs.at !== d?.at ? ""
     : next ? "Coming up · " + next.title
-    : state.studio?.away && d.open ? window.jamStations.saved("This request", state.studio.away)
+    : d.failed ? "The studio couldn’t make this request."
+    : held ? held
     : rs.interpreting ? "Reading the request…"
     : rs.interpretationFailed ? "The studio is using the request as written."
     : rs.shaping ? "The studio is writing a song for this request."
@@ -1468,6 +1471,22 @@ $("references").ontoggle = () => {
   }
 };
 
+// The requests this browser sent, so that whoever asked learns what became of them.
+const savedSent = LS.get("sent", []);
+let sentRequests = Array.isArray(savedSent) ? savedSent : [], sentLine = "";
+function rememberSent(at, text) {
+  const missed = state.requests?.missed || [];
+  sentRequests = [...sentRequests.filter(r => !missed.some(m => m.at === r.at)), { at, text }].slice(-100);
+  LS.set("sent", sentRequests);
+}
+function showSent() {
+  const line = window.jamStations.requestLine(sentRequests, state), el = $("retuneStatus");
+  // Leave the line alone while the listener writes the next request.
+  if (line === sentLine && el.textContent || $("directiveInput").value) return;
+  if (line || el.textContent === sentLine) el.textContent = line;
+  sentLine = line;
+}
+
 async function tuneFromCatalog(q) {
   const msg = $("quickMsg");
   msg.textContent = "Checking Apple’s catalog…";
@@ -1477,14 +1496,16 @@ async function tuneFromCatalog(q) {
       body:JSON.stringify({ q, influence:Number($("influence").value), by:$("byInput").value.trim() }),
     });
     const result = await response.json();
+    if (response.status === 503) { msg.textContent = result.error; return false; }
     if (!response.ok || !result.ok) throw Error();
+    rememberSent(result.at, q);
     const matches = result.songs + (result.songs === 1 ? " song" : " songs");
     msg.textContent = result.fallback
       ? (result.catalogAnswered ? "No matches." : "The catalog didn’t answer.") + " Your words now guide the live station."
       : "The station is using " + matches + (result.genre ? " (" + result.genre + ")" : "") + " as references." +
         (result.partial ? " No match for " + result.unresolvedTerms.join(", ") + "." : "");
-    if (state.studio?.away) msg.textContent += " " + window.jamStations.saved("Your request", state.studio.away);
     await fetchState();
+    msg.textContent += " " + window.jamStations.requestLine(sentRequests, state);
     return true;
   } catch {
     msg.textContent = "Couldn’t confirm the request. Check the station sound before trying again.";
@@ -3072,10 +3093,12 @@ async function tuneStation(text) {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text, reset: !text, influence: Number($("influence").value), by: $("byInput").value.trim() }),
     });
+    const result = await response.json();
+    if (response.status === 503) { $("retuneStatus").textContent = result.error; return false; }
     if (!response.ok) throw Error();
+    if (text) rememberSent(result.directive.at, text);
     await fetchState();
-    $("retuneStatus").textContent = text && state.studio?.away ? window.jamStations.saved("Your request", state.studio.away)
-      : text ? "Request received — the current song keeps playing while we shape the next one."
+    $("retuneStatus").textContent = text ? (sentLine = window.jamStations.requestLine(sentRequests, state)) || "Request received — the current song keeps playing while we shape the next one."
       : "Back to free play.";
     return true;
   } catch {

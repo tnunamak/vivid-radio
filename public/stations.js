@@ -29,6 +29,18 @@
     return what + " is saved. " + (at ? "The studio is taking a break and will " + verb + " after about " + at + "."
       : "The studio can’t make new songs right now and will " + verb + " as soon as it can.");
   }
+  // One line for a request that is not being made yet: a break, or others who asked before.
+  function waitLine(what, ahead, away) {
+    if (ahead < 0) return "";
+    return away ? saved(what, away) : ahead ? what + " is saved. " + (ahead === 1 ? "One request comes" : ahead + " requests come") + " first." : "";
+  }
+  // What a listener should know about the requests they sent, given as [{at, text}].
+  function requestLine(sent, state) {
+    const { waiting = [], missed = [] } = state?.requests || {};
+    const lost = sent.filter(r => missed.some(m => m.at === r.at));
+    if (lost.length) return "The studio couldn’t make " + lost.map(r => "“" + r.text + "”").join(" or ") + ". Try other words.";
+    return waitLine("Your request", waiting.indexOf(sent.at(-1)?.at), state?.studio?.away);
+  }
   function studioSentence(studio) {
     if (!studio) return "";
     if (studio.away) return "The studio is taking a break, so this station is playing songs made earlier. New ones start when it’s back.";
@@ -280,7 +292,7 @@
     };
     return api;
   }
-  const api = { createClient, createController, nameFromWords, studioSentence, statusLine, saved, audioUrl, coverUrl, same };
+  const api = { createClient, createController, nameFromWords, studioSentence, statusLine, saved, waitLine, requestLine, audioUrl, coverUrl, same };
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.jamStations = api;
 })(typeof window !== "undefined" ? window : null);

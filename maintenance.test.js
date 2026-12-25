@@ -10,6 +10,7 @@ const os = require("node:os");
 const path = require("node:path");
 const {createMaintenance, serviceDown} = require("./maintenance");
 const {createStations} = require("./private-stations");
+const {requestLine} = require("./public/stations");
 
 const MIN = 60_000;
 function folder(t) {
@@ -133,33 +134,61 @@ test("the switch turned on by another copy in the very moment a song starts stop
   assert.equal(one.status().state, "clear");
 });
 
-test("an absent service pauses the studio longer each time, and a bad draft does not", t => {
-  const {failed, worked, closed, away, clock} = lab(t);
-  const down = Error("Writing service returned HTTP 503.", {cause: Object.assign(Error(), {service: "Writing", status: 503})});
-  assert.equal(failed(Error("Lyrics needed more work")), false);
-  assert.equal(serviceDown(Object.assign(Error(), {service: "Recording", status: 400})), false);
-  assert.equal(serviceDown(new TypeError("fetch failed")), true);
-  assert.equal(serviceDown(Error("x", {cause: new DOMException("late", "TimeoutError")})), true);
-  assert.equal(closed(), false);
-  failed(down); failed(down);
+test("only the service itself can say that it is away, never a request that fails", async t => {
+  const dir = folder(t), clock = {at: 1_000_000}, asked = [];
+  let answer = async () => {};
+  const {failed, worked, closed, away, on, off, status, close} = createMaintenance({dir, now: () => clock.at, look: kind => { asked.push(kind); return answer(); }});
+  t.after(close);
+  const broken = (service, status, kind) => Object.assign(Error(), {service, status, kind});
+  const down = Error("Writing service returned HTTP 503.", {cause: broken("Writing", 503, "writer")});
+  const settle = () => new Promise(done => setImmediate(done));
+  assert.equal(serviceDown(broken("Recording", 400, "recorder")), false);
+  assert.equal(serviceDown(new TypeError("fetch failed")), "writer");
+  assert.equal(serviceDown(Error("x", {cause: new DOMException("late", "TimeoutError")})), "writer");
+  assert.equal(await failed(Error("Lyrics needed more work")), false);
+  assert.deepEqual(asked, []);
+  for (let i = 0; i < 20; i++) assert.equal(await failed(down), false, "the service answers, so it was the request");
+  assert.deepEqual([closed(), away()], [false, null]);
+  answer = async () => { throw broken("Writing", 422); };
+  assert.equal(await failed(down), false, "a refusal of the small question is an answer too");
+
+  answer = async () => { throw broken("Recording", 503); };
+  asked.length = 0;
+  assert.deepEqual(await Promise.all([failed(broken("Recording", 503, "recorder")), failed(down)]), [true, true]);
+  assert.deepEqual(asked, ["recorder"], "two songs that fail together are one failure");
   assert.equal(closed(), true);
   assert.equal(away(), null, "one hiccup is not worth telling anyone");
-  clock.at += 18_000;
+  let pause = 18_000;
+  for (let i = 0; i < 8; i++) {
+    clock.at += pause - 1; closed(); await settle();
+    assert.equal(asked.length, i + 1, "no question before the pause is over");
+    clock.at += 1; assert.equal(closed(), true, "the question goes first"); await settle();
+    assert.equal(asked.length, i + 2);
+    assert.deepEqual(away(), {planned: false});
+    assert.equal(closed(), false, "then one song may try, in case only the question is broken");
+    assert.equal(await failed(down), true, "and nothing is held against it");
+    assert.equal(closed(), true);
+    assert.equal(asked.length, i + 2);
+    pause = Math.min(300_000, pause * 2);
+  }
+  clock.at += pause; closed(); await settle();
   assert.equal(closed(), false);
-  failed(down);
-  assert.deepEqual(away(), {planned: false});
-  clock.at += 18_000;
-  assert.equal(closed(), true, "the second pause is longer");
-  for (let i = 0; i < 9; i++) { clock.at += 5 * MIN; assert.equal(closed(), false); failed(down); }
   worked();
-  assert.deepEqual([closed(), away()], [false, null]);
+  assert.deepEqual([closed(), away()], [false, null], "a finished song is the best answer");
+  await failed(down);
+  on(ask("A", clock.at + 70 * MIN)); clock.at += pause; asked.length = 0;
+  assert.equal(await failed(down), true, "in a planned break nobody asks, and nobody is blamed");
+  assert.deepEqual(asked, []);
+  off({owner: "A"});
+  answer = async () => {}; void failed(down); await settle();
+  assert.deepEqual([closed(), away(), status().state], [false, null, "off"]);
 });
 
 test("every request that costs the cards or the writer goes through the switch", () => {
   const raw = fs.readFileSync("server.js", "utf8");
   const direct = [...raw.matchAll(/\bfetch\(\s*CONFIG\.gatewayBase \+ "([^"]+)"/g)].map(m => m[1]);
   assert.deepEqual(direct, ["/v1/models"], "listing the models costs nothing; anything else must use gateway()");
-  assert.equal([...raw.matchAll(/writers\.route\(([^)]*)\)/g)].every(m => m[1].endsWith("gateway")), true);
+  assert.equal([...raw.matchAll(/writers\.route\((.*)\);/g)].every(m => m[1].endsWith("gateway")), true);
   assert.match(raw, /createRecordingPulse\(\{\s*fetch:gateway, start:/);
   assert.match(raw, /createTimer\(\{[^}]*\n?[^}]*send:\(url,init\)=>gateway/);
 });
@@ -203,7 +232,7 @@ test("personal stations play on without early repeats, and a request keeps its t
 // ------------------------------------------------------------ the whole station
 const KEY = "ab".repeat(32), listener = "listener-break-browser";
 const audio = execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=frequency=220:duration=65", "-f", "flac", "pipe:1"], {maxBuffer: 4e6});
-async function station(t, {state = {}, library = 12, gate = () => null, env = {}}) {
+async function station(t, {state = {}, library = 12, gate = () => null, env = {}, quick = false}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "jam-break-")), log = [];
   const ids = Array.from({length: library}, (_, i) => (i + 1).toString(16).padStart(16, "0"));
   for (const id of ids) {
@@ -219,7 +248,7 @@ async function station(t, {state = {}, library = 12, gate = () => null, env = {}
     if (req.url.endsWith("/models")) return res.writeHead(503).end();
     if (req.url.startsWith("/gateway/")) return res.end(JSON.stringify({workflows: []}));
     log.push(req.url);
-    const held = gate(req.url, res); if (held === "done") return; await held;
+    const held = gate(req.url, res, raw); if (held === "done") return; await held;
     if (req.url.endsWith("/audio/generate")) return res.end(audio);
     if (!req.url.endsWith("/chat/completions")) return res.end(JSON.stringify({data: [{b64_json: "YWJj"}]}));
     const {messages, model} = JSON.parse(raw), system = messages[0].content;
@@ -231,6 +260,11 @@ async function station(t, {state = {}, library = 12, gate = () => null, env = {}
   });
   server.listen(0, "127.0.0.1"); await once(server, "listening");
   t.after(() => { server.closeAllConnections(); server.close(); });
+  // Real limits are minutes. This makes them a twentieth, in the station's process only.
+  if (quick) {
+    fs.writeFileSync(path.join(root, "quick.cjs"), "const limit = AbortSignal.timeout; AbortSignal.timeout = ms => limit.call(AbortSignal, ms / 20);");
+    env = {...env, NODE_OPTIONS: "--require=" + path.join(root, "quick.cjs")};
+  }
   let child, url;
   const stop = async () => { if (child?.exitCode === null && child.signalCode === null) { child.kill("SIGKILL"); await once(child, "exit"); } };
   async function boot() {
@@ -297,6 +331,79 @@ describe("the station through a break", {concurrency: true}, () => {
     const after = await r.until(s => s.studio.ready === 3, "three requests answered");
     assert.deepEqual(after.queue.filter(q => !q.reserve).map(q => q.directive), ["first wish", "second wish", "third wish"]);
     assert.equal(after.studio.away, null);
+  });
+
+  // One request that always fails while the studio works for everybody else.
+  for (const [how, refuse] of [["403", res => res.writeHead(403).end()], ["500", res => res.writeHead(500).end()], ["no answer", () => {}]])
+    test("a request the studio always fails on (" + how + ") holds up nobody and ends with a word to its listener", {timeout: 240000}, async t => {
+      const r = await station(t, {quick: how === "no answer", env: {JAM_RETRY_MS: "1000"},
+        gate: (url, res, raw) => { if (/cursed/.test(raw)) { refuse(res); return "done"; } }});
+      await r.turn("POST", {owner: "recorder", reason: "test", until: Date.now() + 60 * MIN});
+      const sent = [];
+      for (const text of ["cursed one", "good two", "good three"]) sent.push((await r.api("/api/retune", "POST", {text})).body.directive.at);
+      assert.deepEqual((await r.read()).requests.waiting, sent);
+      await r.turn("DELETE", {owner: "recorder"});
+      const s = await r.until(s => { assert.equal(s.studio.away, null, "the service is not away");
+        if (s.studio.ready < 2) assert.deepEqual(s.requests.missed, [], "the others go first after two failures");
+        return s.requests.missed.length && s.studio.ready >= 2; }, "two songs and one no");
+      assert.deepEqual(s.queue.filter(q => !q.reserve).slice(0, 2).map(q => q.directive), ["good two", "good three"]);
+      assert.deepEqual(s.requests, {waiting: [], missed: [{at: sent[0], text: "cursed one"}]});
+      assert.equal(requestLine([{at: sent[0], text: "cursed one"}], s), "The studio couldn’t make “cursed one”. Try other words.");
+      assert.equal(requestLine([{at: sent[2], text: "good three"}], s), "");
+    });
+
+  test("a flaw in the small question alone cannot keep the studio closed", {timeout: 240000}, async t => {
+    let once = true;
+    const r = await station(t, {env: {JAM_RETRY_MS: "1000"}, gate: (url, res, raw) => {
+      if (!/Are you there/.test(raw) && !(once && url.endsWith("/audio/generate"))) return;
+      if (url.endsWith("/audio/generate") && !/solo piano/.test(raw)) once = false;
+      res.writeHead(500).end(); return "done";
+    }});
+    await r.until(s => s.studio.ready >= 2 && !s.studio.away, "songs all the same");
+  });
+
+  test("the current request can fail without a break too, and the station goes on in free play", {timeout: 240000}, async t => {
+    const r = await station(t, {env: {JAM_RETRY_MS: "1000"}, gate: (url, res, raw) => { if (/cursed/.test(raw)) { res.writeHead(500).end(); return "done"; } }});
+    await r.api("/api/retune", "POST", {text: "cursed one"});
+    const s = await r.until(s => s.directive.failed && s.studio.ready >= 1, "a no, then a song");
+    assert.equal(s.queue[0].directive, null);
+    assert.equal(s.studio.away, null);
+    await r.api("/api/retune", "POST", {text: "good two"});
+    await r.until(s => s.queue[0]?.directive === "good two", "the next request at once");
+  });
+
+  for (const [whose, state, wishes] of [["made for nobody in particular", {queue: [2, 3, 4].map(n => String(n).padStart(16, "0"))}, 2], ["somebody was promised", {}, 3]])
+    test("a new request after a break pushes out no finished song " + whose, {timeout: 240000}, async t => {
+      const r = await station(t, {state, env: {JAM_RETRY_MS: "1000"}});
+      await r.turn("POST", {owner: "recorder", reason: "test", until: Date.now() + 60 * MIN});
+      for (let i = 1; i <= wishes; i++) await r.api("/api/retune", "POST", {text: "wish " + i});
+      await r.turn("DELETE", {owner: "recorder"});
+      const before = await r.until(s => s.studio.ready === 3 && s.requests.waiting.length === (state.queue ? 2 : 0), "a full queue");
+      await r.api("/api/retune", "POST", {text: "late wish"});
+      const songs = s => s.queue.filter(q => !q.reserve).map(q => q.id);
+      assert.deepEqual(songs(await r.read()), songs(before));
+    });
+
+  test("twenty-five requests in one break are all kept, and none of their songs is pushed out", {timeout: 240000}, async t => {
+    const r = await station(t, {env: {JAM_RETRY_MS: "1000"}});
+    await r.turn("POST", {owner: "recorder", reason: "test", until: Date.now() + 60 * MIN});
+    const wishes = Array.from({length: 25}, (_, i) => "wish " + (i + 1)), sent = [];
+    for (const text of wishes) sent.push({text, at: (await r.api("/api/retune", "POST", {text})).body.directive.at});
+    await r.turn("DELETE", {owner: "recorder"});
+    const heard = new Set();
+    const full = await r.until(s => s.studio.ready === 3, "a full queue");
+    assert.deepEqual(full.queue.filter(q => !q.reserve).map(q => q.directive), wishes.slice(0, 3));
+    // Someone new asks now: told the truth about the line, and nobody's finished song leaves.
+    const late = (await r.api("/api/retune", "POST", {text: "late wish"})).body.directive.at;
+    const now = await r.read();
+    assert.deepEqual(now.queue.filter(q => !q.reserve).map(q => q.directive), wishes.slice(0, 3));
+    assert.equal(requestLine([{at: late, text: "late wish"}], now), "Your request is saved. 22 requests come first.");
+    await r.until(s => {
+      if (s.current.directive) heard.add(s.current.directive);
+      if (s.studio.ready) void r.api("/api/skip", "POST", {listener, id: s.current.id, startedAt: s.current.startedAt});
+      return heard.has("late wish");
+    }, "everybody's song", 2000);
+    assert.deepEqual([...heard], [...wishes, "late wish"]);
   });
 
   test("a personal song asked for in a break is kept and made afterwards", {timeout: 180000}, async t => {

@@ -41,6 +41,14 @@ for bug in none norecord onelook forget steal; do
   want=12; [[ "$bug" = none ]] && want=0
   if [[ "$code" != "$want" ]]; then echo "unexpected result: Break/$bug (wanted $want, got $code)" >&2; exit 1; fi
 done
+# Requests that wait, one that always fails, and a service that comes and goes.
+cp -- "$here/Line.tla" "$scratch/Line.tla"
+for bug in none request nolook nocount; do
+  sed "s/\"none\"/\"$bug\"/" "$here/Line.cfg" > "$scratch/Line.cfg"
+  code=0; ( cd "$scratch"; status npx -y everystate@0.4.2 Line.tla ) || code=$?
+  want=13; [[ "$bug" = none ]] && want=0; [[ "$bug" = nolook ]] && want=12
+  if [[ "$code" != "$want" ]]; then echo "unexpected result: Line/$bug (wanted $want, got $code)" >&2; exit 1; fi
+done
 source_check "$repo/server.js" 0
 if grep -q SOURCE_NEWEST_METADATA_BLOCKS_PLAYABLE_FALLBACK "$scratch/source-none.log"; then exit 1; fi
 if grep -q SOURCE_TRIM_REMOVES_REFERENCED_MEDIA "$scratch/source-none.log"; then exit 1; fi

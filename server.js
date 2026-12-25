@@ -45,14 +45,15 @@ const CONFIG = {
 // A production fingerprint follows a recording through replays and upgrades.
 // Include the station glue conservatively. A UI-only change cannot change it.
 const writers = require("./writer-route");
+const { createMaintenance, serviceDown } = require("./maintenance");
 const studioVersion = require("./studio-evidence").studioVersion(CONFIG);
 const hostedVersion = require("./studio-evidence").studioVersion({...CONFIG,llmModel:"openrouter/"+writers.model,reasoningEffort:"off"});
 const currentShift = () => writers.readShift(CONFIG.dataDir);
 const journal = require("./studio-log").createStudioLog(CONFIG.dataDir, () => currentShift() ? hostedVersion : studioVersion);
 const TRACKS_DIR = path.join(CONFIG.dataDir, "tracks");
 // The switch for a break: the station plays on, and the studio starts nothing new.
-const maintenance = require("./maintenance").createMaintenance({dir: CONFIG.dataDir,
-  pause: Number(process.env.JAM_RETRY_MS) || undefined});
+const RETRY_MS = Number(process.env.JAM_RETRY_MS) || 18000;
+const maintenance = createMaintenance({dir: CONFIG.dataDir, pause: RETRY_MS, look: kind => studioAnswers(kind)});
 const gateway = maintenance.send;
 const STATE_FILE = path.join(CONFIG.dataDir, "state.json");
 
@@ -61,7 +62,8 @@ let state = {
   directive: { text: "", by: "", at: null },
   queue: [], history: [], events: [],
   current: null,               // {id, startedAt} — the ONE live timeline
-  owed: [],                    // requests made during a break that a later one replaced, oldest first
+  owed: [],                    // requests that were promised a song before a later one replaced them
+  missed: [],                  // the last requests the studio could not make, newest first
   likes: {},                   // trackId -> count
   stats: { written: 0, faded: 0, startedAt: Date.now() },
 };
@@ -94,6 +96,7 @@ function loadState() {
     state.events = Array.isArray(s.events) ? s.events : [];
     state.current = s.current && s.current.id ? s.current : null;
     state.owed = Array.isArray(s.owed) ? s.owed : [];
+    state.missed = Array.isArray(s.missed) ? s.missed : [];
     state.hearts = s.hearts || {};
     state.lastAir = s.lastAir || {};
     state.likes = s.likes && typeof s.likes === "object" ? s.likes : {};
@@ -215,7 +218,27 @@ async function checkService(response, service) {
   throw new ServiceFailure(service, response.status);
 }
 
-async function chatJSONFast(writer,system, user, cancel) {
+// Remember which service a failed call was for, so that this one can be asked whether it is away.
+async function calling(kind, work) {
+  try { return await work(); }
+  catch (error) { if (serviceDown(error)) error.kind = kind; throw error; }
+}
+const kindOf = writer => writer.local ? "gateway writer" : "writer";
+const chatJSONFast = (writer, ...rest) => calling(kindOf(writer), () => askFast(writer, ...rest));
+const chatJSON = (writer, ...rest) => calling(kindOf(writer), () => askWriter(writer, ...rest));
+const renderSong = (...rest) => calling("recorder", () => askRecorder(...rest));
+
+// The small fixed question. It holds nothing of any request, so only the service can fail it.
+async function studioAnswers(kind) {
+  if (kind === "recorder") {
+    const cancel = AbortSignal.timeout(300000);
+    return recordingLane.run(cancel, () => renderSong({model:CONFIG.musicModel, tags:"soft solo piano", lyrics:"[Instrumental]", duration:30}, cancel));
+  }
+  const writer = writers.route(CONFIG, kind === "gateway writer" ? undefined : currentShift(), gateway);
+  return chatJSON(writer, 'Answer with {"ok":true} and nothing else.', "Are you there?", 300);
+}
+
+async function askFast(writer,system, user, cancel) {
   const res = await writer.request({
     model: "fast",
     messages: [{ role: "system", content: system }, { role: "user", content: user }],
@@ -256,7 +279,7 @@ const taste = JSON.parse(fs.readFileSync(path.join(__dirname, "data", "taste.jso
 const styleIndex = JSON.parse(fs.readFileSync(path.join(__dirname, "data", "style-index.json"), "utf8"));
 
 // ---------------------------------------------------------------- gateway
-async function chatJSON(writer,system, user, maxTokens = 2500, cancel) {
+async function askWriter(writer,system, user, maxTokens = 2500, cancel) {
   const body = {
     model: CONFIG.llmModel,
     messages: [
@@ -292,10 +315,12 @@ async function rendererProfile(cancel) {
 const usesFlash = profile => profile?.workflow === "audio.generate.ace-music-v1-flash";
 const recordingDuration = seconds => Math.min(600, (seconds || CONFIG.songLenMin) + CONFIG.endingHeadroom);
 
-// Whose song comes next. A request that waited through a break is answered before
-// the current one goes on.
-const nextTuning = () => state.owed[0] ?? state.directive;
-const asked = tuning => tuning === state.directive || state.owed.includes(tuning);
+// Everyone who waits for a song, in turn. A request that failed twice goes behind the others.
+const waiting = () => [...state.owed, state.directive].filter(t => t.open).sort((a,b) => (a.turn ?? a.at) - (b.turn ?? b.at));
+const freePlay = {text:"", by:"", at:null, influence:35};
+// Whose song comes next. With nobody waiting the current request goes on, unless it cannot be made.
+const nextTuning = () => waiting()[0] ?? (state.directive.failed ? freePlay : state.directive);
+const asked = tuning => tuning === state.directive || state.owed.includes(tuning) || (tuning === freePlay && Boolean(state.directive.failed));
 // During a break a song under way finishes, even when its request was replaced.
 const wanted = tuning => asked(tuning) || Boolean(maintenance.away());
 
@@ -373,7 +398,7 @@ async function writeSong(writer,tuning, targetLen, cancel, recording = null, att
 const recordingLane = require("./render-lane").createRenderLane();
 const {metaWords,metaSignature,tuningScore,alike} = require("./library-match");
 
-async function renderSong(request, cancel) {
+async function askRecorder(request, cancel) {
   const res = await gateway(CONFIG.gatewayBase + "/v1/audio/generate", {
     signal: within(300000, cancel),
     method: "POST",
@@ -1020,6 +1045,7 @@ async function finishTrack(tuning, song, attempt, cancel) {
     timings,
     note: song.note,
     directive: directive || null,
+    ...(tuning.open && tuning.promised && {promised:true}),
     templates: song.templates.map((t) => ({ title: t.title, artist: t.artist, source: t.source })),
     file: path.basename(pp.file),
     cover: null,
@@ -1033,11 +1059,11 @@ async function finishTrack(tuning, song, attempt, cancel) {
   const evidence = saveEvidence(dir, meta, song, request, master, song.writerModel, pp.faded,
     {source:pp.source, mastering:pp.mastering, reported:audio.reported});
   invalidateArchive();
-  // Put the new request ahead of the previous programming, in creation order.
-  // A request that waited through a break follows the one that waited before it.
-  const before = [tuning.at, tuning.follows].filter(Number.isFinite);
+  // Put the new request ahead of the previous programming, in creation order,
+  // and behind the songs of those who were promised one before it.
+  const earlier = song => song?.promised || song?.tuningAt === tuning.at;
   const next = asked(tuning) && tuning.at
-    ? state.queue.findLastIndex(q => before.includes(trackInfo(q)?.tuningAt)) + 1 : state.queue.length;
+    ? state.queue.findLastIndex(q => earlier(trackInfo(q))) + 1 : state.queue.length;
   state.queue.splice(next, 0, id);
   answered(tuning);
   const alignment = evidence?.observed.lyrics ?? lyricEvidence(meta);
@@ -1060,8 +1086,22 @@ async function finishTrack(tuning, song, attempt, cancel) {
 }
 
 function answered(tuning) {
-  delete tuning.open;
+  for (const key of ["open","turn","tries"]) delete tuning[key];
   state.owed = state.owed.filter(t => t !== tuning);
+}
+// The studio works and this request failed. After every second failure the others go first.
+// After four it ends, and its listener is told. A rejected draft is half a failure,
+// because the next one is written anew.
+function refused(tuning, error) {
+  if (!tuning.open || !asked(tuning)) return;
+  tuning.tries = (tuning.tries || 0) + (error.cause instanceof DraftRejected ? .5 : 1);
+  if (tuning.tries >= 4) {
+    answered(tuning);
+    tuning.failed = true;
+    state.missed = [{at:tuning.at, text:tuning.text}, ...state.missed].slice(0, 100);
+    emit("retune", `The studio couldn't make "${tuning.text}"`);
+  } else if (tuning.tries % 2 === 0) tuning.turn = Math.max(Date.now(), state.directive.at + 1);
+  saveState();
 }
 
 let inFlight = 0;
@@ -1102,16 +1142,17 @@ async function engineLoop() {
         // the listener retuned: not a failure, start on the new request at once
         console.log("[jam] dropped a song made for a request that was replaced");
       } else {
-        const down = maintenance.failed(e);
+        const tuning = writingFor;
         lastError = String(e.message || e).slice(0, 300);
         lastErrorAt = Date.now();
-        if (maintenance.away()) rest(); else setStage("retrying", lastError);
+        setStage("retrying", lastError);
+        const down = await maintenance.failed(e);
+        if (!down) refused(tuning, e);
+        else if (maintenance.away()) rest();
         // A rejected song is a completed model call. Only service failures
         // need the additional cooldown before the next attempt. When the writer
         // or recorder is away, the switch decides when to try again.
-        backoff = down || e.cause instanceof DraftRejected ? 3000 : 18000;
-        // One request that cannot be made must not hold up the ones behind it.
-        if (!down && state.owed.includes(writingFor) && (writingFor.tries = (writingFor.tries || 0) + 1) >= 3) answered(writingFor);
+        backoff = down || e.cause instanceof DraftRejected || nextTuning() !== tuning ? 3000 : RETRY_MS;
       }
     } finally {
       generating = false;
@@ -1327,6 +1368,7 @@ app.get("/api/state", (req, res) => {
       },
     },
     directive: state.directive,
+    requests: {waiting: waiting().map(t => t.at), missed: state.missed},   // by the time each was made
     retuneStatus: {
       text: state.directive.text || "",
       by: state.directive.by || "",
@@ -1367,6 +1409,7 @@ app.post("/api/listeners", (req, res) => {
 app.post("/api/taste-quick", async (req, res) => {
   const q = String((req.body && req.body.q) || "").trim().slice(0, 120);
   if (!q) return res.status(400).json({ ok: false, msg: "name an artist or a song first" });
+  if (lineFull()) return res.status(503).json({ ok: false, error: FULL });
   // one OR a few artists/songs: "A, B and C" resolves each term separately
   const terms = [...new Set(q.split(/\s*,\s*|\s+and\s+/i).map((t) => t.trim()).filter(Boolean))].slice(0, 4);
   const norm = (x) => String(x || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -1432,31 +1475,33 @@ app.post("/api/taste-quick", async (req, res) => {
   const directive = shelf ? `mix in ${q}'s taste` : q;
   retune(directive, String(req.body.by || "").slice(0, 40), req.body.influence);
   emit("retune", shelf
-    ? `Station retuned to ${shelf}'s sound — the next song already leans that way` +
+    ? `Station retuned to ${shelf}'s sound` + (waiting()[0] === state.directive && !maintenance.away() ? " — the next song already leans that way" : "") +
       (partial ? ` (partial: catalog didn't resolve ${unresolvedTerms.join(", ")}; those words ride along in the directive)` : "")
     : `Station retuned: "${q}" — the catalog didn't answer${catalogAnswered ? " with a match" : ""}, so your words are the lens`);
   res.json({ ok: true, shelf, songs: picked.length, genre, fallback: !shelf,
-    partial, catalogAnswered, terms, resolvedTerms, unresolvedTerms, directive });
+    partial, catalogAnswered, terms, resolvedTerms, unresolvedTerms, directive, at:state.directive.at });
 });
 
 function retune(text, by, influence) {
   const at = Math.max(Date.now(), (state.directive.at || 0) + 1);
-  // A request made during a break is kept when another replaces it. Each kept
-  // request gets one song afterwards, in order. The limit is about an hour of studio work,
-  // and whoever is already in line keeps their turn.
+  // Whoever was told that a request is saved gets one song for it, in order, also when
+  // another request replaces it. That is everyone who asks in a break or behind others.
   const before = state.directive, resting = Boolean(maintenance.away());
-  const kept = Boolean(before.open && before.text && before.text !== text && (resting || before.promised) && state.owed.length < 20);
-  if (kept) state.owed.push(before);
-  const follows = kept ? before.at : before.text === text ? before.follows : undefined;
-  state.directive = { text, by, at, open:Boolean(text), ...(resting && {promised:true}), ...(follows && {follows}),
+  const again = before.open && before.text === text;
+  if (before.open && !again && (resting || before.promised || state.owed.length)) state.owed.push(Object.assign(before,{promised:true}));
+  const promised = Boolean(text && (resting || state.owed.length || again && before.promised));
+  state.directive = { text, by, at, open:Boolean(text), ...(promised && {promised}), ...(again && {turn:before.turn ?? before.at}),
     soundStatus: text ? "pending" : "ready",
     influence: text && [0, 35, 60, 90].includes(influence) ? influence : 35 };
   journal.append("tuned",state.directive);
   // Make room immediately. Keep the nearest fallback on deck, and preserve
   // the displaced track for replay just like a skip before airtime.
-  // During a break no new song is coming to take that place.
-  while (!resting && state.queue.length >= CONFIG.queueTarget) {
-    state.history.unshift({id: state.queue.pop(), airedAt: null, savedBeforeAir:true});
+  // During a break, or behind others, no song for this request is coming to take that
+  // place yet. A song somebody was promised never leaves the queue unheard.
+  while (!resting && !state.owed.length && state.queue.length >= CONFIG.queueTarget) {
+    const last = state.queue.findLastIndex(q => !trackInfo(q)?.promised);
+    if (last < Math.min(1, CONFIG.queueTarget - 1)) break;
+    state.history.unshift({id: state.queue.splice(last, 1)[0], airedAt: null, savedBeforeAir:true});
   }
   if (ahead && !asked(ahead.tuning)) discardDraft();
   production.lastIssue = null;
@@ -1465,10 +1510,16 @@ function retune(text, by, influence) {
   saveState();
 }
 
+// About six hours of studio work. Better an honest no than a promise nobody can keep.
+const MOST_WAITING = 100;
+const FULL = "The studio already has " + MOST_WAITING + " requests waiting. Try again later.";
+const lineFull = () => state.owed.length >= MOST_WAITING;
+
 app.post("/api/retune", (req, res) => {
   const text = req.body.reset === true ? "" : String(req.body.text || "").trim().slice(0, 300);
   const by = String(req.body.by || "").trim().slice(0, 40);
   if (!text && req.body.reset !== true) return res.status(400).json({ error: "empty directive" });
+  if (text && lineFull()) return res.status(503).json({ error: FULL });
   retune(text, by, req.body.influence);
   emit("retune", !text ? "Back to free play" : `Station retuned${by ? ` by ${by}` : ""}: "${text}"`);
   res.json({ directive: state.directive });

@@ -356,10 +356,12 @@ function createStations({dir,produce,publicTrack=()=>null,library=()=>[],playabl
       track.tuningAt??=s.at;
       s.tracks.push(track);s.attempts=0;s.nextDue=0;s.jobStage="";
       saveTrimmed();
-    }).catch(error=>{
-      const down=failed(error), wanted=current();
+    }).catch(async error=>{
+      const wanted=current();
       controller.abort();removeTrackFiles(s,id);
       if(!wanted) return;
+      const down=await failed(error);
+      if(!alive(s,revision)) return;
       s.tracks=s.tracks.filter(track=>track.id!==id);
       // A studio that is away has not tried this request.
       if(down) {s.jobStage="";return;}

@@ -104,7 +104,7 @@ The graphics cards and the writer are sometimes needed for other work. [One swit
 | Clear | Nothing of the station's is open at the gateway or the hosted writer, and nothing can start. It says nothing about other users of the cards, a model that stays loaded, or the [TV picture](../scripts/tv.cjs), which is drawn elsewhere. | The holder ends the break, or its end comes. |
 
 - Fresh songs air first. After them [`breakPicks`](../server.js) draws on every public recording: what suits the tuning, then what the room liked, and never one that aired a short while ago while another is left. Personal stations follow the same rule and turn to the nearest songs when the ones that suit are used up.
-- A request is saved and says so in one line. Requests that replaced each other get one song each afterwards, in order. A writer or recorder that keeps failing has the same effect without the switch, and the studio tries again after longer and longer pauses.
+- A request is saved and says so in one line. Requests that replaced each other get one song each afterwards, in order, and whoever asks behind them reads how many come first. A finished song somebody was promised is never pushed out of the queue. A writer or recorder that is away has the same effect without the switch. Only a small fixed question to that service decides this, never a request: one that fails while the service answers goes behind the others after two tries, and after four its listener reads that it could not be made. [A second model](../.agents/skills/verify-timeline-protocol/Line.tla) checks that nobody waits for ever.
 
 ## The game lab
 
