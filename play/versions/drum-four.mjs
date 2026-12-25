@@ -507,7 +507,7 @@ function sum(g, s, q, age) {
   if (s.done) return; const most = limit(s), poor = learning(s) && !q.perfect, y = q.y + sizeOfHit(q) / 2 + 20; if (!poor && age > 1.1) return;
   g.globalAlpha = clamp(((poor ? 2.4 : 1.1) - age) * 3, 0, 1);
   if (q.p === q.load * q.load * q.k) words(g, [q.load + " \u00d7 " + q.load + (q.k > 1 ? " \u00d7 " + q.k : "")], CX, y, 20, "#ffe9c8");
-  if (poor) words(g, [most + " hits " + Math.round(most * most * 3 / Math.max(1, q.p)) + " times harder"], CX, y + 26, 18, "#ffffff"); g.globalAlpha = 1;
+  if (poor) words(g, ["Hold until you have " + most + ".", "It hits " + Math.round(most * most * 3 / Math.max(1, q.p)) + " times harder."], CX, y + 26, 18, "#ffffff"); g.globalAlpha = 1;
 }
 function aim(g, s) {
   const p = s.press; if (!p || !s.held.length) return; const q = targetAt(s, p.x); if (!q) return;
