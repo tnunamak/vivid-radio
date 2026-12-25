@@ -2,7 +2,7 @@
 // blow is unfair.
 import test from "node:test";
 import assert from "node:assert/strict";
-import game, { BASE, FOES, HEALTH, LINE, TRICKS, WAYS, marks, pays, reach, rush, think, through, whenAt } from "./games/riposte.mjs";
+import game, { BASE, FOES, HEALTH, LINE, TRICKS, WAYS, marks, pays, reach, rush, share, think, through, whenAt } from "./games/riposte.mjs";
 import { begin } from "./kit/run.mjs";
 import { openSession } from "./kit/session.mjs";
 import { mark } from "./kit/session.mjs";
@@ -74,6 +74,11 @@ test("the best moment to take the fire is not the same from set to set, and not 
 test("a slash after one block does not end the lesson, and a flick at once takes the earliest mark", () => {
   const q = openSession(game, { seed: 2 }), { s } = q; q.send("wake"); until(q, () => s.phase === "strike"); flick(q, WAYS[s.blow.way]); assert.equal(s.met.mark, 1); assert.equal(s.force, 20);
   q.pass(.15); flick(q, Math.PI / 2); q.pass(.1); assert.equal(s.at, 0); assert.equal(s.hp, 40); assert.equal(s.lesson, 1); until(q, () => s.held); flick(q, WAYS[s.blow.way]); assert.ok(s.gold); until(q, () => s.held); flick(q, Math.PI / 2); assert.equal(s.at, 1);
+});
+test("a cut in a long fight scores less", () => {
+  assert.deepEqual([0, 20, 21, 41].map(fury => share({ fury })), [1, 1, .5, .25]);
+  const score = fury => { const q = openSession(game, { seed: 3 }), { s } = q; q.send("wake"); s.lesson = 9; until(q, () => s.phase === "strike"); Object.assign(s, { hp: 1e9, force: 400, fury, phase: "reel", pt: 0, open: true }); flick(q, Math.PI / 2); return s.score; };
+  assert.deepEqual([score(0), score(30), score(50)], [400, 200, 100]);
 });
 test("Follow Through doubles the next start and never grows from cut to cut", () => {
   const q = openSession(game, { seed: 3 }), { s } = q; q.send("wake"); s.lesson = 9; s.tricks = ["follow"]; until(q, () => s.phase === "strike"); s.hp = 1e9;

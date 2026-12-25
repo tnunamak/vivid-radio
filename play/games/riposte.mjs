@@ -16,7 +16,7 @@ import { deal, offer } from "../kit/journey.mjs";
 export const WAYS = [Math.PI, -Math.PI * .75, -Math.PI / 2, -Math.PI / 4, 0];
 const LEFT = -1, ABOVE = 0, RIGHT = 1, sideOf = way => way < 2 ? LEFT : way > 2 ? RIGHT : ABOVE;
 export const LINE = 10, BASE = 10;
-export const HEALTH = [60, 500, 2500, 7000, 62000, 200000, 400000, 800000, 1500000, 8000000];
+export const HEALTH = [60, 500, 2500, 7000, 30000, 70000, 200000, 500000, 1200000, 6000000];
 const bossAt = n => n === 4 || n === 9;
 const REACT = .52; // No blow, however fast, shows its side for less than this before it lands.
 const GRACE = .035, OPEN = .24, FALL = .27, SWAP = .3, STALL = .22;
@@ -149,9 +149,11 @@ export function through(s, force) {
   while (at < LINE && left >= hp) { left -= hp; harm += hp; at++; n++; hp = healthOf(s, at); if (at >= LINE || bossAt(at)) { left = 0; break; } }
   return { n, at, hp: hp - left, harm: harm + left };
 }
+// A long fight is worth less: half the score once he has lost patience, then a quarter.
+export const share = s => s.fury > 40 ? .25 : s.fury > 20 ? .5 : 1;
 function cut(s, a) {
   const was = s.at, q = through(s, s.force), force = s.force, who = s.line[was];
-  s.score += Math.round(q.harm) * Math.max(1, q.n); s.most1 = Math.max(s.most1, force); s.hp = q.hp; s.at = q.at; if (q.n) s.lesson = 9; s.open = false;
+  s.score += Math.round(q.harm * share(s)) * Math.max(1, q.n); s.most1 = Math.max(s.most1, force); s.hp = q.hp; s.at = q.at; if (q.n) s.lesson = 9; s.open = false;
   s.gash = { a, t: s.real, n: q.n, who, men: s.line.slice(was, was + q.n) }; s.falls = 1; s.stop = q.n ? .16 : .07; s.meter = s.at < LINE ? s.hp / healthOf(s, s.at) : 0; s.whet++;
   s.emit("cut", { a, force, fell: q.n, share: clamp(q.harm / s.max, 0, 1) });
   if (!q.n) { s.nicks = [...s.nicks.slice(-5), { a, big: clamp(q.harm / s.max, .08, 1) }]; clear(s); if (has(s, "follow")) { s.force *= 2; s.gold = s.force >= s.hp; } s.chain = 0; s.flow = false; s.run = 0; wind(s); return; }
@@ -432,7 +434,7 @@ function number(g, s, u) {
   const list = marks(s), q = u ? pays(s, u, s.blow, list) : null, lit = u ? under(list, u) : null, n = Math.round(s.force * (q?.m ?? 1)), kills = through(s, n).n, wide = comma(n).length, since = s.met ? s.real - s.met.t : 9, pop = Math.exp(-since * 11), size = Math.min(330 / (wide * .56), 42 + 6 * Math.log(n / 10 + 1)) * (1 + .3 * pop + (q?.m > 1 ? .1 : 0)), lost = s.real - s.lostAt < .5;
   const color = lost ? "#ff5a6a" : q?.spent ? "#a99db0" : kills ? "#ffe27a" : q?.m > 1 ? lit.hue : "#fff", jolt = u > .85 && q.m > 1 ? Math.sin(s.real * 90) * 2 : 0;
   text(g, comma(n), 202 + jolt, 134, size, "#0008", "center", 900); text(g, comma(n), 200 + jolt, 131, size, color, "center", 900);
-  text(g, kills > 1 ? "fells " + kills : kills ? "enough to fell him" : comma(s.hp) + " to fell", 200, 131 + size * .4 + 20, 16, kills ? "#ffe27a" : "#ffffffc8");
+  text(g, kills > 1 ? "fells " + kills : kills ? "enough to fell him" : comma(s.hp) + " to fell" + (share(s) < 1 ? share(s) < .5 ? ", quarter score" : ", half score" : ""), 200, 131 + size * .4 + 20, 16, kills ? "#ffe27a" : "#ffffffc8");
   // How near this is to enough, counted in blocks and not in points: every block moves it a step.
   const full = clamp(Math.log(n / start(s)) / Math.log(Math.max(1.5, s.hp / start(s))), 0, 1), y = 131 + size * .4 + 36; box(g, 130, y, 140, 6, 3, "#00000060"); if (full > .02) box(g, 130, y, 140 * full, 6, 3, color === "#fff" ? "#ffffffd0" : color);
 }
