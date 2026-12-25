@@ -90,7 +90,7 @@ void main(){
   const nearest = (mesh, vertexShader, whole) => {
     const mat = material(vertexShader, whole, {side: mesh.material.side, defines: mesh.material.defines, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1}); mat.uniforms = mesh.material.uniforms
     const o = add(mesh.geometry, mat, mesh.parent); o.renderOrder = -101; o.userData.shadow = false; o.visible = false
-    const soft = mesh.material.clone(); soft.uniforms = {...mesh.material.uniforms, uCut: {value: 2}}
+    const its = mesh.material.uniforms; mesh.material.uniforms = {}; const soft = mesh.material.clone(); mesh.material.uniforms = its; soft.uniforms = {...its, uCut: {value: 2}}
     const edge = add(mesh.geometry, soft, mesh.parent); edge.renderOrder = -49; edge.userData.shadow = false; edge.visible = false; return [o, mesh, edge]
   }
   const CLOTH_NEAREST = ["varying vec3 vP,vH; varying vec2 vTorn; void main(){ vec4 c; vec3 p=sheet(position.x,position.y,PART,c); vTorn=c.xy; vec4 w=modelMatrix*vec4(p,1.); vH=(uRootI*w).xyz; vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }",

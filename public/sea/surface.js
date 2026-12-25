@@ -81,7 +81,7 @@ export function createFar(water, seed, quality, renderer, patient = false) {
       if (first >= 0) return
       const a = water.uniforms.uShare.value[0].toArray(), b = water.uniforms.uShare.value[1].toArray(), on = water.uniforms.uPlaneOn.value; plan()
       for (let i = 0; i < 4; i++) if (Math.max(a[i], b[i] * on) > .03) for (const end = quick(i) ? coarse : total; done[i] < end;) {
-        const before = renderer.getRenderTarget(); jobs(i, phone ? 12 : 48, end, 0); renderer.setRenderTarget(before); yield
+        const before = renderer.getRenderTarget(); jobs(i, 12, end, 0); renderer.setRenderTarget(before); yield
       }
       first = 1; steps = 1
     },

@@ -35,16 +35,19 @@ export const fits = {
   keep(store, scale, at) { try { store.setItem(this.key, JSON.stringify({scale, at})) } catch { /* private window: found out again next time */ } },
 }
 
-/** Is this device keeping up? Pictures are counted against the clock, so a device that hangs is noticed as soon as a slow one. */
-export function createPace({settle = 1500, window = 2500, most = 45} = {}) {
-  let wait = settle, time = 0, count = 0, mean = 0
+/** Is this device keeping up? Pictures are counted against the clock, so a device that hangs is noticed as soon as a slow one.
+ * A smaller picture helps the graphics card only, so "smaller" is said when the card itself is slow, not when the page is busy.
+ * Building again costs seconds, so it is only for a card that cannot come near 15 pictures a second. */
+export function createPace({settle = 3000, window = 2500, card = 70, hopeless = 160} = {}) {
+  let wait = settle, time = 0, drawing = 0, count = 0, mean = 0, bad = 0
   return {
-    /** @param {number} ms since the picture before. True when the last seconds were too slow. */
-    picture(ms) {
-      if (wait > 0) { wait -= Math.max(ms, 1); return false }
-      time += ms; count++
-      if (time < window) return false
-      mean = time / count; time = count = 0; return mean > most
+    /** @param {number} ms since the picture before @param {number} cardMs how long the card took for it @returns {"" | "smaller" | "hopeless"} */
+    picture(ms, cardMs) {
+      if (wait > 0) { wait -= Math.max(ms, 1); return "" }
+      time += ms; drawing += cardMs; count++
+      if (time < window) return ""
+      mean = time / count; const slow = drawing / count > card; bad = mean > hopeless ? bad + 1 : 0; time = drawing = count = 0
+      return slow ? "smaller" : bad > 2 ? "hopeless" : ""
     },
     get mean() { return mean },
   }
@@ -79,7 +82,7 @@ export async function mountSea({audio, sea: flat, jamToast, $}, host = {}, fallb
   jamToast("Opening the new sea…")
   await Promise.race([follow() ?? 0, new Promise(done => setTimeout(done, 4000))])
   const old = $("abyss"), place = () => audio.currentTime || 0, since = n => rows ? rows.slice(Math.max(0, Math.round(n * HZ))) : []
-  let world = null, canvas = null, shape = 0, offset = 0, frameId = 0, pace = createPace(), building = false, fence = null, weak = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700, scale = 1, lost = false
+  let world = null, canvas = null, shape = 0, offset = 0, frameId = 0, pace = createPace(), building = false, fence = null, since0 = 0, weak = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700, scale = 1, lost = false
   const store = (() => { try { return localStorage } catch { return null } })()
   scale = fits.read(store, Date.now()); weak ||= scale < 1
   let shown = "", before = [] // the recording whose opening is already remembered, and what had been seen before it
@@ -108,7 +111,7 @@ export async function mountSea({audio, sea: flat, jamToast, $}, host = {}, fallb
     const last = canvas
     next.id = "abyss"; (last ?? old).replaceWith(next); last?.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext()
     next.addEventListener("webglcontextlost", event => { if (next !== canvas) return; event.preventDefault(); stop() })
-    world = made; canvas = next; shape = w / h; offset = at - made.frame.t; changed = !!rows && (key !== id || !planned); pace = createPace(); building = false; clock.reset(); remember()
+    world = made; canvas = next; shape = w / h; offset = at - made.frame.t; changed = !!rows && (key !== id || !planned); pace = createPace(); since0 = 0; building = false; clock.reset(); remember()
   }
   function stop() { // the usual world takes over
     lost = true; building = false; cancelAnimationFrame(frameId); canvas?.replaceWith(old); world?.dispose(); world = null; fallback()
@@ -125,18 +128,16 @@ export async function mountSea({audio, sea: flat, jamToast, $}, host = {}, fallb
     clearTimeout(shapeTimer); shapeTimer = setTimeout(() => { if (!lost && Math.abs(innerWidth / innerHeight / shape - 1) > .12) again() }, 700)
   })
 
-  let drawn = 0
+  let drawn = 0, card = 0, owed = false // when the last picture went to the card, how long it took there, the time since, and whether the sea has moved
   function frame(now) {
     frameId = 0
     if (document.hidden || lost || building) return
     if (host.playing?.()) { clock.reset(); wake(); return }
     const gl = world.renderer.getContext()
-    if (fence) { // never a second picture waiting behind an unfinished one: that is what freezes a phone
-      if (gl.getSyncParameter(fence, 37140) !== 37145 && now - drawn < 2000) { wake(); return }
-      gl.deleteSync(fence); fence = null
-    }
+    if (fence && (gl.getSyncParameter(fence, 37140) === 37145 || performance.now() - drawn > 2000)) { gl.deleteSync(fence); fence = null; card = performance.now() - drawn }
     const {steps, elapsed} = clock.advance(now)
     follow()
+    since0 += elapsed; owed ||= steps > 0
     if (steps) {
       const playing = !audio.paused && !!rows, a = place()
       if (changed && playing) { world.next(since(a), seen.read(store)); offset = a - world.frame.t; changed = false; fresh = true } // another song: the world goes on
@@ -146,16 +147,17 @@ export async function mountSea({audio, sea: flat, jamToast, $}, host = {}, fallb
       }
       for (let i = 0; i < steps; i++) world.step(playing ? rows[Math.round((a - (steps - 1 - i) / HZ) * HZ)] ?? SILENCE : SILENCE)
       if (fresh) { fresh = false; remember() }
-      world.draw(); fence = gl.fenceSync(37143, 0); gl.flush(); drawn = now
-      if (pace.picture(elapsed)) { // too much for this device: fewer pixels, simpler water. At the smallest size it may be slow, but not a slide show
-        if (scale > .3) { weak = true; scale *= .6; fits.keep(store, scale, Date.now()); again(); return }
-        if (pace.mean > 125) { stop(); return }
-      }
+    }
+    if (owed && !fence) { // the sea moves on while the card works, but no second picture ever waits behind an unfinished one: that is what freezes a phone
+      world.draw(); fence = gl.fenceSync(37143, 0); gl.flush(); drawn = performance.now()
+      const word = pace.picture(since0, card); since0 = 0; owed = false
+      if (word === "smaller" && scale > .3) { weak = true; scale *= .6; fits.keep(store, scale, Date.now()); again(); return } // fewer pixels, simpler water
+      if (word && pace.mean > 160) { stop(); return } // at the smallest size it may be slow, but not a slide show
     }
     wake()
   }
   function wake() { if (!frameId && !lost && !building && !document.hidden) frameId = requestAnimationFrame(frame) }
-  document.addEventListener("visibilitychange", () => { clock.reset(); wake() })
+  document.addEventListener("visibilitychange", () => { clock.reset(); pace = createPace(); since0 = 0; wake() })
   addEventListener("jam:world-wake", wake)
   wake()
   window.__sea = {get frame() { return world?.frame }, get cues() { return world?.water.cues }, get pictureMs() { return pace.mean }, get memory() { return world && {...world.renderer.info.memory, programs: world.renderer.info.programs.length} }, get heard() { return {id, rows: rows?.length ?? 0, full} }, get size() { return [canvas.width, canvas.height, weak, scale] }}

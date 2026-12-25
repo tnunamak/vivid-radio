@@ -54,3 +54,15 @@ test("a device that needed a smaller picture starts with it for a day, and never
   for (const bad of ["{", "null", '{"scale":0,"at":0}', '{"scale":7,"at":0}', '{"scale":0.6}', '{"scale":"x","at":0}']) { kept[fits.key] = bad; assert.equal(fits.read(store, 5), 1, bad) }
   assert.equal(fits.read(null, 5), 1); fits.keep(null, .6, 5)
 })
+test("a slow card is noticed within seconds, a busy page is not mistaken for one, and a slide show is given up", async () => {
+  const {createPace} = await import("data:text/javascript," + encodeURIComponent(files["live.js"].replace(/^import .*$/m, "const openSea = null, SILENCE = null")))
+  const run = (ms, card, seconds) => { const pace = createPace(); for (let t = 0; t < seconds * 1000; t += ms) { const word = pace.picture(ms, card); if (word) return [word, t / 1000] } return ["", seconds] }
+  assert.deepEqual(run(16.7, 12, 30), ["", 30]); assert.deepEqual(run(60, 20, 30), ["", 30], "the page is busy, the card is not")
+  const [word, at] = run(200, 190, 30); assert.equal(word, "smaller"); assert.ok(at < 7, "a card that needs 200 ms was noticed after " + at)
+  assert.equal(run(1500, 1400, 30)[0], "smaller", "a device that hangs is noticed too")
+  const [end, late] = run(300, 20, 60); assert.equal(end, "hopeless"); assert.ok(late < 12)
+})
+test("the new sea opens in pieces, and films and pages build the same one", () => {
+  assert.match(files["sea.js"], /export function createSea\(options\) \{ const work = making\(options\)/); assert.match(files["sea.js"], /const work = making\(\{\.\.\.options, patient: true\}\)/)
+  assert.match(files["live.js"], /await openSea\(/); assert.ok(!/createSea\(/.test(files["live.js"]), "the page never builds the sea in one go")
+})
