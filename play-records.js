@@ -6,9 +6,10 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const {existsSync} = require("node:fs");
 
-// Whoever holds the long random key may read the records back. Only its hash is written here,
-// and a hash of 256 random bits tells nobody the key.
-const READER = "17065819b860f73cd92d4b9c03d5e13354b5ce0d83957e328d49a1aa29498e83";
+// Whoever holds a long random key may read the records back: the first is for our tools, the
+// second for the owner's page of numbers, so either can be changed alone. Only their hashes are
+// written here, and a hash of 256 random bits tells nobody the key.
+const READERS = ["17065819b860f73cd92d4b9c03d5e13354b5ce0d83957e328d49a1aa29498e83", "e87c155d7e28abfa26e118af00c253a312b5c259a69d7317cfd46da707cfe542"];
 const KINDS = ["play", "feel", "trace"], WATCH = 180e3;
 // One piece of a visit, as kit/recorder.mjs sends it: numbers, short plain words and packed
 // fingers. The words are the page's own. Nothing else has a place here, so nothing a person
@@ -30,7 +31,7 @@ function watcher(now) {
 }
 const sha = text => crypto.createHash("sha256").update(text).digest();
 
-function installPlayRecords(app, dir, {maxBytes = 100 * 1024 ** 2, perMinute = 60, tracesPerMinute = 240, now = Date.now, reader = READER, rules = path.join(__dirname, "public/play")} = {}) {
+function installPlayRecords(app, dir, {maxBytes = 100 * 1024 ** 2, perMinute = 60, tracesPerMinute = 240, now = Date.now, readers = READERS, rules = path.join(__dirname, "public/play")} = {}) {
   const express = require("express"), players = watcher(now);
   let last = Promise.resolve();
   // Two versions of a game are named by their files, so a name with no file behind it is refused.
@@ -53,7 +54,7 @@ function installPlayRecords(app, dir, {maxBytes = 100 * 1024 ** 2, perMinute = 6
   app.get("/play/api/now", limiter(), (_req, res) => res.set("cache-control", "no-store").json(players.count()));
   app.get("/play/api/:kind", limiter(), (req, res) => {
     const key = /^Bearer ([0-9a-f]{64})$/.exec(req.get("authorization") || "")?.[1];
-    if (!KINDS.includes(req.params.kind) || !key || !crypto.timingSafeEqual(sha(key), Buffer.from(reader, "hex"))) return res.sendStatus(404);
+    if (!KINDS.includes(req.params.kind) || !key || !readers.some(hash => crypto.timingSafeEqual(sha(key), Buffer.from(hash, "hex")))) return res.sendStatus(404);
     res.set("cache-control", "no-store").type("text/plain");
     res.sendFile(path.join(dir, req.params.kind + ".jsonl"), {dotfiles: "allow", cacheControl: false}, error => error && !res.headersSent && res.sendStatus(404));
   });

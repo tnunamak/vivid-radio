@@ -1,0 +1,44 @@
+// The page of numbers: is it up to date, does it say what was measured, and does it keep real plays private?
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ORIGINALS, EARLIER, CLASSICS, load } from "./games/index.mjs";
+import { gather, tally } from "./gather.mjs";
+import { current, measured, middle, read, sum } from "./measure.mjs";
+import { createLab } from "./serve.mjs";
+
+const data = read(), ALL = [...ORIGINALS, ...EARLIER, ...CLASSICS];
+test("every game was measured with the rules it has now", () => {
+  for (const id of ALL) assert.equal(measured(data, id).at(-1)?.rules, current(id), id + " changed: run node play/measure.mjs, and say in climb.json under tries what you tried and what came of it");
+});
+test("every kept number can be drawn", async () => {
+  const names = (await load()).map(g => g.id); assert.deepEqual(new Set(data.measured.map(m => m.game)), new Set(names));
+  for (const m of data.measured) { assert.ok(Date.parse(m.live) > 0); assert.ok(m.habit.name && m.habit.share >= 0 && m.habit.sure[0] <= m.habit.sure[1], m.game); for (const list of [m.score, m.seconds]) assert.ok(["beginner", "ordinary", "strong"].every(k => Number.isFinite(list[k])), m.game); }
+  for (const t of data.tries) assert.ok(Date.parse(t.at) > 0 && t.game && t.what && t.found && ["live", "dropped", "paused", "beside"].includes(t.end), t.what);
+});
+test("the best habit is found, and a sure answer has a narrow range", () => {
+  const runs = (...values) => values.map(value => ({ value, seconds: 60, quiet: 2 })), who = { beginner: runs(5, 5, 5), ordinary: runs(10, 10, 10), strong: runs(20, 20, 20), scrub: runs(1, 1, 1), tap: runs(6, 6, 6) };
+  assert.deepEqual(sum("moon", who).habit, { name: "tap", share: .6, sure: [.6, .6] }); assert.equal(middle([4, 1, 3, 2]), 2.5);
+  const { sure } = sum("moon", { ...who, tap: runs(1, 6, 30) }).habit; assert.ok(sure[1] - sure[0] > .5, "three wild runs prove little");
+});
+test("real plays are counted by game, without our own test phones", () => {
+  const visit = (id, phone, runs) => ({ v: 1, visit: id.repeat(8), phone, n: 0, at: "2026-12-25T13:00:00.000Z", events: [[0, "visit", { w: 400 }], ...runs.flatMap(([game, from, to, quit], run) => [[from, "start", { run, game, seed: 1, height: 780, level: 0 }], [to, "end", { run, tick: (to - from) * .12, score: 5, ...(quit && { quit: true }) }]])] });
+  const { games, visits } = tally(gather({ play: [], trace: [visit("ab", "11".repeat(8), [["sun", 0, 20000], ["sun", 22000, 42000], ["bowl", 90000, 130000, true]]), visit("cd", "0c25dd" + "0".repeat(10), [["sun", 0, 6000]])] }));
+  assert.equal(visits.length, 1); assert.deepEqual(games, [{ game: "sun", plays: 2, seconds: 40, left: 0, again: 1, usual: 20, phones: 1 }, { game: "bowl", plays: 1, seconds: 40, left: 1, again: 0, usual: 40, phones: 1 }]);
+});
+
+const { chromium } = createRequire(import.meta.url)("playwright-core"), browserAt = process.env.CHROME || chromium.executablePath();
+test("the page draws every game on a phone, and asks for real plays only with a key", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
+  const dir = mkdtempSync(join(tmpdir(), "climb-")); writeFileSync(join(dir, "play.jsonl"), JSON.stringify({ game: "sun", seed: 1, height: 780, ticks: 2400, score: 5, at: "2026-12-25T13:00:00.000Z" }) + "\n"); writeFileSync(join(dir, "trace.jsonl"), "");
+  const lab = createLab({ data: dir }); await new Promise(r => lab.listen(0, "127.0.0.1", r)); const browser = await chromium.launch({ executablePath: browserAt }); t.after(async () => { await browser.close(); lab.close(); rmSync(dir, { recursive: true }); });
+  const page = await browser.newPage({ viewport: { width: 390, height: 780 } }), wrong = [], asked = [], url = "http://127.0.0.1:" + lab.address().port + "/climb.html"; page.on("pageerror", e => wrong.push(e.message)); page.on("request", r => /\/api\//.test(r.url()) && asked.push(r.headers().authorization));
+  const open = async at => { await page.goto("about:blank"); await page.goto(at); await page.waitForSelector("body[data-ready]"); };
+  await open(url); assert.equal(await page.locator(".bar").count(), ALL.length); assert.deepEqual(asked, []); assert.equal(await page.locator("#plays table").count(), 0);
+  for (const n of ["1", "2", "3"]) { await page.selectOption("#which", n); assert.ok(!/NaN|undefined|Infinity/.test(await page.locator("main").innerText())); }
+  await page.locator(".bar").first().focus(); assert.ok(await page.locator("#tip").isVisible()); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "it scrolls sideways");
+  await open(url + "#k=" + "ab".repeat(32)); assert.equal(await page.locator("#plays tbody tr").count(), 1); assert.equal(page.url(), url, "the key stays in the address"); assert.ok(asked.every(a => a === "Bearer " + "ab".repeat(32)));
+  await open(url); assert.equal(await page.locator("#plays tbody tr").count(), 1, "this browser forgot the key"); assert.deepEqual(wrong, []);
+});

@@ -95,7 +95,7 @@ test("a flood is refused and the file cannot fill the station's disk", async t =
 
 test("only the holder of the key can read the records back", async t => {
   const key = "ab".repeat(32), reader = require("node:crypto").createHash("sha256").update(key).digest("hex");
-  const {post, get} = await site(t, {reader});
+  const {post, get} = await site(t, {readers: ["00".repeat(32), reader]});
   await post("play", {game: "swallow", seed: 7});
   assert.equal((await get("play")).status, 404);
   assert.equal((await get("play", "cd".repeat(32))).status, 404);

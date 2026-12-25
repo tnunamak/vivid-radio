@@ -1,0 +1,85 @@
+// Draws climb.json, which measure.mjs writes, and what people really played, for whoever has the key.
+import { load } from "./games/index.mjs";
+import { gather, tally } from "./gather.mjs";
+import { rowsOf } from "./kit/tape.mjs";
+
+// Above this a habit earns half of what playing does, and the game is next in line for work.
+const LIMIT = .5, KEY = "climb-key", $ = id => document.getElementById(id);
+const make = (tag, more = {}, ...inside) => { const e = document.createElementNS(/^(svg|path|line|circle|text|g)$/.test(tag) ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml", tag); for (const [k, v] of Object.entries(more)) v != null && e.setAttribute(k, v); e.append(...inside); return e; };
+const percent = v => Math.round(v * 100) + "%", number = v => v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e4 ? Math.round(v / 1e3) + "K" : v < 10 && v % 1 ? v.toFixed(2) : Math.round(v).toLocaleString("en-US");
+const span = s => s < 100 ? Math.round(s) + " s" : (s / 60).toFixed(1) + " min", cap = s => s >= 179 ? "3 min or more" : span(s);
+const day = at => new Date(at).toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " CST";
+const table = (heads, rows) => make("table", {}, make("thead", {}, make("tr", {}, ...heads.map(h => make("th", { scope: "col", class: h.words ? "words" : null }, h.name ?? h)))), make("tbody", {}, ...rows.map(r => make("tr", {}, ...r.map((c, i) => make("td", { class: heads[i].words ? "words" : null }, String(c)))))));
+
+function tip(e, text) {
+  const box = $("tip"), show = (x, y) => { box.textContent = text; box.hidden = false; const w = box.offsetWidth, h = box.offsetHeight; box.style.left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2)) + "px"; box.style.top = (y - h - 14 < 8 ? y + 22 : y - h - 14) + "px"; };
+  e.setAttribute("tabindex", "0"); e.addEventListener("pointermove", q => show(q.clientX, q.clientY)); e.addEventListener("pointerdown", q => show(q.clientX, q.clientY));
+  e.addEventListener("focus", () => { const r = e.getBoundingClientRect(); show(r.left + r.width / 2, r.top); }); for (const off of ["pointerleave", "blur"]) e.addEventListener(off, () => { box.hidden = true; });
+}
+const tile = (name, value, note) => make("div", { class: "tile" }, make("span", {}, name), make("b", {}, value), make("span", {}, note));
+
+const data = await fetch("climb.json").then(r => r.json()), names = Object.fromEntries((await load()).map(g => [g.id, g.name])), called = id => names[id] ?? id;
+const lines = Object.fromEntries(Object.keys(names).map(id => [id, data.measured.filter(m => m.game === id).sort((a, b) => a.live < b.live ? -1 : 1)]).filter(([, l]) => l.length));
+const now = Object.values(lines).map(l => l.at(-1)).sort((a, b) => b.habit.share - a.habit.share), weak = now.filter(m => m.habit.share >= LIMIT);
+$("when").textContent = "Simulated players last measured a changed game " + day(data.measured.map(m => m.live).sort().at(-1)) + ".";
+$("tiles").append(
+  tile("Games where playing beats a habit", now.length - weak.length + " of " + now.length, "a habit earns under half"),
+  tile("Weakest by this measure", called(now[0].game), "a habit earns " + percent(now[0].habit.share)),
+  tile("Changes tried", String(data.tries.length), data.tries.filter(t => t.end === "live").length + " went live"));
+
+{ // A long bar would squeeze all the others, so the scale stops a little past the longest.
+  const top = Math.max(1, Math.ceil(now[0].habit.share * 5) / 5), at = v => Math.min(100, v / top * 100) + "%";
+  $("habitkey").append(make("span", {}, make("i", { style: "width:0;height:14px;border-left:1.5px dashed var(--soft)" }), "Next in line for work: 50% or more"), make("span", {}, make("i", { style: "width:18px;height:1.5px;background:var(--ink)" }), "Likely range"));
+  for (const m of now) {
+    const row = make("div", { class: "bar", "aria-label": called(m.game) + ", " + percent(m.habit.share) }, make("span", {}, called(m.game)), make("div", { class: "track" }, make("div", { class: "fill", style: "width:" + at(m.habit.share) }), make("div", { class: "limit", style: "left:" + at(LIMIT) }), make("div", { class: "sure", style: "left:" + at(m.habit.sure[0]) + ";width:calc(" + at(m.habit.sure[1]) + " - " + at(m.habit.sure[0]) + ")" })), make("span", {}, percent(m.habit.share)));
+    tip(row, called(m.game) + ": " + percent(m.habit.share) + "\nLikely between " + m.habit.sure.map(percent).join(" and ") + "\nBest habit: " + m.habit.name + "\nNext in line at " + percent(LIMIT)); $("habit").append(row);
+  }
+}
+
+// What the lines can show. `limit` is where a game becomes the next in line.
+const SHOWS = [
+  { name: "What a mindless habit earns", better: "Lower is better.", of: m => m.habit.share, say: percent, limit: LIMIT, more: m => "\nLikely " + m.habit.sure.map(percent).join(" to ") + "\nBest habit: " + m.habit.name },
+  { name: "Strong player's score over a beginner's", better: "Higher means that practice pays. Below 1× it does not.", of: m => m.score.strong / (m.score.beginner || 1), say: v => v.toFixed(1) + "×" },
+  { name: "How long an ordinary run lasts", better: "Stopped after 3 minutes. Longer is not always better.", of: m => m.seconds.ordinary, say: span },
+  { name: "Longest wait for a point", better: "Lower is better.", of: m => m.quiet, say: span },
+];
+// A version whose runs came out the same only changed in words or colour, and is no step.
+const steps = Object.entries(lines).map(([id, l]) => [id, l.filter((m, i) => !i || JSON.stringify(m.score) !== JSON.stringify(l[i - 1].score))]).filter(([, l]) => l.length > 1);
+function draw({ of, say, limit, better, more }) {
+  $("better").textContent = better; $("moves").replaceChildren(...steps.map(([id, all]) => {
+    const W = 280, H = 130, L = 46, R = 48, T = 14, B = 24, most = Math.max(...all.map(of), limit ? 1 : 0), step = 10 ** Math.floor(Math.log10(most || 1)), top = Math.ceil(most / step * 2 - 1e-9) / 2 * step, last = all.length - 1, y = v => T + (1 - v / top) * (H - T - B), x = i => L + i / last * (W - L - R);
+    const svg = make("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": called(id) + ": " + all.map(m => say(of(m))).join(", then ") });
+    for (const v of [0, top]) svg.append(make("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--line)" }), make("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, say(v)));
+    if (limit) svg.append(make("line", { x1: L, x2: W - R, y1: y(limit), y2: y(limit), stroke: "var(--soft)", "stroke-width": 1.5, "stroke-dasharray": "6 4" }), make("text", { x: L - 6, y: y(limit) + 4, "text-anchor": "end" }, say(limit)));
+    svg.append(make("path", { d: all.map((m, i) => (i ? "L" : "M") + x(i) + " " + y(of(m))).join(""), fill: "none", stroke: "var(--mark)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    all.forEach((m, i) => { const g = make("g", {}, make("circle", { cx: x(i), cy: y(of(m)), r: 16, fill: "transparent" }), make("circle", { cx: x(i), cy: y(of(m)), r: 4.5, fill: "var(--mark)", stroke: "var(--card)", "stroke-width": 2 })); tip(g, (i === last ? "Live now, since " : "Live from ") + day(m.live) + "\n" + say(of(m)) + (more?.(m) ?? "")); svg.append(g); });
+    svg.append(make("text", { class: "now", x: x(last) + 9, y: y(of(all[last])) + 4 }, say(of(all[last]))), make("text", { x: L, y: H - 4 }, "First version"), make("text", { x: W - R, y: H - 4, "text-anchor": "end" }, "Live now"));
+    return make("div", {}, make("h3", {}, called(id)), svg);
+  }));
+}
+$("which").append(...SHOWS.map((q, i) => make("option", { value: i }, q.name))); $("which").addEventListener("change", e => draw(SHOWS[e.target.value])); draw(SHOWS[0]);
+
+$("allabout").textContent = "Scores and lengths are the middle of several runs by each simulated player, stopped after 3 minutes. Practice pays when the score grows from beginner to strong. Two and a Sun counts the share of matches won.";
+$("all").append(table(["Game", "Habit earns", "Beginner scores", "Ordinary scores", "Strong scores", "A run lasts", "Longest wait for a point", { name: "Best habit", words: true }, "Runs"], now.map(m => { const won = m.game === "bowl", show = v => won ? percent(v) : number(v); return [called(m.game), percent(m.habit.share), show(m.score.beginner), show(m.score.ordinary), show(m.score.strong), won ? span(m.seconds.ordinary) : cap(m.seconds.ordinary), span(m.quiet), m.habit.name, m.runs]; })));
+
+const ENDS = { live: "Live", dropped: "Dropped", paused: "Paused", beside: "To compare" };
+$("tries").append(...[...data.tries].sort((a, b) => a.at < b.at ? 1 : -1).map(t => make("li", {}, make("span", { class: "end " + t.end }, ENDS[t.end]), make("strong", {}, called(t.game)), make("p", {}, t.what), make("p", { class: "what" }, t.found))));
+
+// ---- Real plays ----
+// The key comes once, behind the #, which a browser never sends to a site. Then this browser keeps it.
+const given = /^#k=([0-9a-f]{64})$/.exec(location.hash)?.[1]; let key = given;
+try { if (given) localStorage.setItem(KEY, given); else key = localStorage.getItem(KEY); } catch { /* A private window forgets it. */ }
+if (given) history.replaceState(null, "", location.pathname);
+const kept = async kind => { const r = await fetch("api/" + kind, { headers: { authorization: "Bearer " + key } }); if (!r.ok) throw r.status; return rowsOf(await r.text()); };
+if (!key) $("realabout").textContent = "What people really played is private. Open this page once with the owner's link and this browser remembers it.";
+else try {
+  const [trace, play] = await Promise.all([kept("trace"), kept("play")]), { games, visits } = tally(gather({ trace, play })), plays = games.reduce((n, g) => n + g.plays, 0), minutes = games.reduce((n, g) => n + g.seconds, 0) / 60;
+  $("tiles").prepend(tile("Real plays", String(plays), Math.round(minutes) + " minutes in " + visits.length + (visits.length === 1 ? " visit" : " visits")));
+  $("realabout").textContent = "Our own test phones are left out. This is still few enough to read as stories, not as numbers. A game with levels saves an unfinished run, so leaving one of those may not show.";
+  $("plays").append(table(["Game", "Plays", "Time", "Usual length", "Left early", "Played again at once", "Phones"], games.map(g => [called(g.game), g.plays, span(g.seconds), span(g.usual), g.left, g.again, g.phones])));
+  $("visits").append(make("h2", { style: "margin:22px 0 4px;font-size:16px" }, "Latest visits"), table(["When", "Length", { name: "Games, in order", words: true }], visits.slice(-12).reverse().map(v => [day(v.began), span(v.last / 1000), v.runs.map(r => called(r.game)).filter((n, i, l) => n !== l[i - 1]).join(", ")])));
+} catch (e) {
+  if (e === 404) try { localStorage.removeItem(KEY); } catch { /* It was never kept. */ }
+  $("realabout").textContent = e === 404 ? "That link's key is not accepted any more. Ask for a new link." : "The real plays could not be read just now. Reload to try again.";
+}
+document.body.dataset.ready = "yes";
