@@ -101,7 +101,7 @@ function drift(s, dt) {
 }
 
 // Whoever is carried past the edge comes back in as far as it went out. Set down on the edge itself, a whole pond made one pile there after two blind flicks.
-const back = (v, lo, hi) => clamp(v < lo ? 2 * lo - v : v > hi ? 2 * hi - v : v, lo, hi);
+const back = (v, lo, hi) => { while (v < lo || v > hi) v = v < lo ? 2 * lo - v : 2 * hi - v; return v; }; // again and again: a slanting fold carries them out so far that once is not enough
 function land(s) {
   const f = s.fold, c = crease(f), list = meetings(s, c);
   f.phase = "hold"; f.t = 0; s.folds++;
@@ -397,8 +397,8 @@ export default {
     let near = null; const lookAt = q => { let best = null; for (const o of s.flies) { const d = Math.hypot(o.x - q.x, o.y - q.y); if (!best || d < best.d) best = { d, x: o.x - q.x, y: o.y - q.y }; } return best ?? { x: 0, y: -1 }; };
     const faded = p => { g.globalAlpha = 1; if (!lifted(p)) return p; return null; };
     for (const q of s.frogs) if (faded(q)) frogBody(g, s, q, q.x, q.y, lookAt(q));
-    for (const q of s.flies) if (faded(q)) {
-      flyBody(g, s, q, q.x, q.y);
+    for (const q of s.flies) if (faded(q) || s.t < q.still) {
+      g.globalAlpha = 1; flyBody(g, s, q, q.x, q.y);
       if (s.t < q.still) { g.beginPath(); g.arc(q.x, q.y, 17, -Math.PI / 2, -Math.PI / 2 + TAU * (q.still - s.t) / CLING); g.strokeStyle = "#eaff70cc"; g.lineWidth = 2.4; g.stroke(); } // it clings until its ring has run out
     }
     for (const q of s.wasps) if (faded(q)) waspBody(g, s, q, q.x, q.y);
@@ -408,6 +408,7 @@ export default {
       for (const [list, kind] of [[s.flies, "fly"], [s.wasps, "wasp"], [s.frogs, "frog"]]) for (const q of list) {
         if (!lifted(q) || s.t < q.born - .4) continue;
         const p = over(shape, q, turn);
+        if (s.t < q.still) { g.globalAlpha = .45; disc(g, p.x, p.y, 5, "#d8ff5c"); g.globalAlpha = 1; continue; } // it stays below; only its print comes along, for a frog to catch
         if (f.phase === "drag") {
           g.globalAlpha = .5; ring(g, q.x, q.y, kind === "frog" ? 20 : 9, "#bfeee6", 1.5);
           const bow = Math.min(70, Math.hypot(p.x - q.x, p.y - q.y) * .25);
@@ -498,6 +499,8 @@ export default {
     "sweep into a corner": (s, m) => { const k = m.n % 40, n = Math.floor(m.n / 40), q = Math.min(1, k / 20); if (!k) { const f = s.frogs[Math.floor(n / 3) % s.frogs.length]; m.go = n % 3 === 0 ? [68, 420, 10, 420] : n % 3 === 1 ? [200, 163, 200, 105] : f ? [POND.x0 + 6, POND.y0 + 6, f.x, f.y] : null; } return m.go ? { down: k < 25, x: mix(m.go[0], m.go[2], q), y: mix(m.go[1], m.go[3], q) } : { down: false }; },
     // Rolls the pond up into one corner in five exact folds, and lays that corner on the next frog. The strongest hand that never looks.
     "roll up the pond": (s, m) => { const k = m.n % 40, n = Math.floor(m.n / 40), q = Math.min(1, k / 20); if (!k) { const f = s.frogs[Math.floor(n / 6) % s.frogs.length]; m.go = [[207, 420, 87, 420], [200, 387, 200, 267], [116, 420, 36, 420], [200, 239, 200, 159], [200, 186, 200, 126]][n % 6] ?? (f ? [60, 150, f.x, f.y] : null); } return m.go ? { down: k < 25, x: mix(m.go[0], m.go[2], q), y: mix(m.go[1], m.go[3], q) } : { down: false }; },
+    // Three slanting folds that carry the pond far out over the edge, each after the last one's fireflies are loose again, then the corner onto the next frog.
+    "three slanting folds": (s, m) => { const k = m.n % 482, n = [0, 191, 382, 432].findLastIndex(from => k >= from), at = k - [0, 191, 382, 432][n], q = Math.min(1, at / 20); if (!at) { const f = s.frogs[Math.floor(m.n / 482) % s.frogs.length]; m.go = [[243, 129, 298, 83], [118, 702, 65, 750], [84, 166, 31, 118]][n] ?? (f ? [360, 387, f.x, f.y] : null); } return m.go ? { down: at < 25, x: mix(m.go[0], m.go[2], q), y: mix(m.go[1], m.go[3], q) } : { down: false }; },
     // Puts a firefly on a frog without looking at anything else.
     "first fly to first frog": (s, m) => { const k = m.n % 40; if (!k) { m.a = s.flies[0] && { x: s.flies[0].x, y: s.flies[0].y }; m.b = s.frogs[Math.floor(m.n / 40) % s.frogs.length]; m.b = m.b && { x: m.b.x, y: m.b.y }; } if (!m.a || !m.b) return { down: false }; const q = Math.min(1, k / 20); return { down: k < 25, x: mix(m.a.x, m.b.x, q), y: mix(m.a.y, m.b.y, q) }; },
   },

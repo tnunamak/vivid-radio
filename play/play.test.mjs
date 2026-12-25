@@ -117,5 +117,6 @@ test("Pleat: a firefly that was folded over and not eaten stays where the paper 
   const paired = fold([[100, 400], [280, 420]], [100, 400], [280, 400]), gap = Math.hypot(paired.at[0][0] - paired.at[1][0], paired.at[0][1] - paired.at[1][1]); assert.ok(paired.at[0][0] > 240 && gap < 45, JSON.stringify(paired.at));
   // Flicked against the edge and up, twice without looking, the pond must not end in one pile.
   const pond = [[80, 200], [150, 330], [220, 450], [290, 570], [340, 660]], left = fold(pond, [68, 420], [10, 420]), swept = fold(left.at, [200, 163], [200, 105]), pile = Math.max(...swept.at.map(q => swept.at.filter(o => Math.hypot(o[0] - q[0], o[1] - q[1]) < 60).length)); assert.ok(pile <= 2, JSON.stringify(swept.at));
+  const far = fold([[100, 700], [160, 560], [240, 600], [330, 650], [350, 500]], [243, 129], [298, 83]).at; assert.ok(far.filter(([x, y]) => x <= 40 || x >= 360 || y <= 134 || y >= 712).length < 2, "they lie on the edge: " + JSON.stringify(far));
   const nothing = fold([[280, 420]], [100, 400], [280, 400]); assert.ok(nothing.lost > paired.lost + .02, nothing.lost + " against " + paired.lost);
 });
