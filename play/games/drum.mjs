@@ -1,14 +1,21 @@
-// A drum skin that holds twenty-one and no more. A stone giant with glowing eyes comes down on
-// it, shedding rocks that weigh 2, 5 or 9. Slide the hollow under the ones you want and out of
-// the way of the rest, then let go: the load flies up and hits as hard as its weight times
-// itself. Exactly twenty-one hits three times as hard. One more and the skin tears.
+// A stone giant with glowing eyes and a number on its brow comes down on a drum skin, shedding
+// rocks that weigh 2, 5 or 9. Slide the hollow under the ones you want and out of the way of the
+// rest, then let go: the load flies up and hits as hard as its weight times itself. Exactly the
+// giant's number hits three times as hard. One more and the skin tears. The next giant has
+// another number, made of other rocks.
 import { Math } from "../kit/maths.mjs";
 import { clamp, tenth, TAU } from "../kit/run.mjs";
 import { disc, glow, line, ring, sky, text } from "../kit/ink.mjs";
 import { deal, offer } from "../kit/journey.mjs";
 
 const CX = 200, Y0 = 560, RX = 180, RY = 42, DIP = 104, TOP = 98, LOW = 56, HIGH = 344;
-export const STAGES = 8, SLOTS = 4, HOLDS = 21, CUP = 44, WEIGHTS = [2, 5, 9];
+export const STAGES = 8, SLOTS = 4, CUP = 44, WEIGHTS = [2, 5, 9];
+// Each giant's number and how often it sheds a 2, a 5 and a 9. The shortest way to make each is
+// different: 9552, 955, 995, 99, 5555, 9952, 9555, 999. What never makes it differs as well.
+export const HOLDS = [21, 19, 23, 18, 20, 25, 24, 27];
+const EVEN = [.4, .38, .22], HEAVY = [.15, .5, .35], ENDS = [.45, .1, .45], FIVES = [.25, .55, .2], NINES = [.25, .25, .5];
+const MIX = [EVEN, EVEN, HEAVY, ENDS, FIVES, HEAVY, FIVES, ENDS];
+const weightOf = (s, u) => { const [two, five] = s.g?.law === "heavy" ? NINES : MIX[s.stage - 1]; return u < two ? 2 : u < two + five ? 5 : 9; };
 const FALL = 270, FLY = 1700, MOST = 9;
 const TUNE = [
   5, 7, 8, 10, 9, 8, 7, 8, 5, 7, 8, 10, 12, 11, 10, 10,
@@ -19,7 +26,7 @@ const TUNE = [
 const ROOTS = [0, 3, 4, 2];
 
 export const PIECES = {
-  strong: { name: "Thick skin", tint: "#ffb27a", line: "The skin holds 4 more. So does the perfect load." },
+  strong: { name: "Thick skin", tint: "#ffb27a", line: "Every giant's number is 4 higher, so loads hit harder." },
   pebble: { name: "Pebbles", tint: "#8fdcff", line: "Every 2 you throw adds 150 to the hit." },
   twins: { name: "Twins", tint: "#7be36a", line: "Catch two alike in a row and the throw hits twice as hard." },
   first: { name: "Feather", tint: "#f4f0ff", line: "The first rock you catch weighs nothing, but still hits." },
@@ -35,13 +42,12 @@ const EASY = ["strong", "pebble", "twins", "moon", "drill", "nine"];
 export const LAWS = {
   thorns: "It drops red thorns. Catch one and the skin tears.",
   heavy: "It is full of nines.",
-  sway: "It swings from side to side.",
   dark: "Some of its rocks hide their weight.",
   haste: "Its rocks fall faster.",
 };
 export const LADDER = [
   "Giants come down a fifth faster.",
-  "The skin holds one less.",
+  "No giant has a gold rock.",
   "Every giant drops thorns.",
   "A torn skin lets the giant drop much closer.",
   "Only three slots.",
@@ -69,7 +75,7 @@ const spec = n => ({
 const homeX = (c, r) => CX + (c - 6) * PITCH + (r % 2 ? PITCH / 2 : 0) - PITCH / 4;
 const around = i => { const r = Math.floor(i / COLS), c = i % COLS, d = r % 2 ? 0 : -1; return [[r, c - 1], [r, c + 1], [r - 1, c + d], [r - 1, c + d + 1], [r + 1, c + d], [r + 1, c + d + 1]].filter(([a, b]) => a >= 0 && b >= 0 && b < COLS).map(([a, b]) => a * COLS + b); };
 const has = (s, id) => s.hand.includes(id);
-export const limit = s => HOLDS + (has(s, "strong") ? 4 : 0) - (s.level >= 2 ? 1 : 0);
+export const limit = (s, n = s.stage) => HOLDS[n - 1] + (has(s, "strong") ? 4 : 0);
 // The rocks come quicker one after another as the night goes on.
 const gapOf = s => .56 - .016 * s.stage;
 const speed = s => FALL * (has(s, "moon") ? .67 : 1) * (s.g?.law === "haste" ? 1.35 : 1);
@@ -80,14 +86,16 @@ function build(s, n) {
     // An odd row is half a brick along, so a mirrored one ends a brick sooner.
     const from = flip ? COLS - 1 - c - (r % 2) : c, mark = map[r][from] ?? "."; if (mark === ".") continue;
     at[r * COLS + c] = stones.length;
-    const u = s.r(), w = law === "heavy" ? (u < .25 ? 2 : u < .5 ? 5 : 9) : u < .4 ? 2 : u < .78 ? 5 : 9;
+    const w = weightOf({ stage: n, g: { law } }, s.r());
     stones.push({ x: tenth(homeX(c, r)), y: r * ROW, w, hp: q.stone, max: q.stone, kind: mark === "0" ? "eye" : "stone", dark: law === "dark" && s.r() < .4, i: r * COLS + c, hit: -9, v: (r * 7 + c * 3) % 4 });
   }
   const eyes = stones.filter(e => e.kind === "eye");
   for (const e of eyes) { e.hp = e.max = Math.round(q.eyes / eyes.length); for (const k of around(e.i)) if (at[k] >= 0) { stones[at[k]].gone = true; at[k] = at[e.i]; } }
   // One golden rock is worth digging for: it weighs whatever makes the load perfect.
-  const plain = stones.filter(q => !q.gone && q.kind === "stone"); if (n > 1) for (let k = 0; k < (n > 4 ? 2 : 1); k++) { const q = s.r.pick(plain); q.kind = "gold"; q.dark = false; }
-  s.g = { stones: stones.map(({ gone, ...q }) => gone ? null : q), at, y: -rows * ROW - 60, home: TOP + 14 + 9 * Math.min(5, n - 1), x: 0, v: 0, fall: q.fall * (s.level >= 1 ? 1.2 : 1), low: 0, rows, born: s.t, here: false, law };
+  const plain = stones.filter(q => !q.gone && q.kind === "stone"); if (n > 1 && s.level < 2) for (let k = 0; k < (n > 4 ? 2 : 1); k++) { const q = s.r.pick(plain); q.kind = "gold"; q.dark = false; }
+  // Its number sits between its eyes, or over the one in the middle.
+  const top = eyes[0], face = Math.abs(top.x - CX) < 40 ? top.y - 52 : top.y;
+  s.g = { stones: stones.map(({ gone, ...q }) => gone ? null : q), at, y: -rows * ROW - 60, home: TOP + 14 + 9 * Math.min(5, n - 1), face, v: 0, fall: q.fall * (s.level >= 1 ? 1.2 : 1), low: 0, rows, born: s.t, here: false, law };
   measure(s.g);
 }
 const measure = g => { g.low = 0; for (const q of g.stones) if (q) g.low = Math.max(g.low, q.y + (q.kind === "eye" ? EYE : STONE)); };
@@ -96,9 +104,9 @@ const bottom = g => g.y + g.low;
 // The stone a throw from x meets: the lowest one above it, or the nearest there is.
 export function targetAt(s, x) {
   const { g } = s; let best = null;
-  if (has(s, "drill")) { for (const q of eyesOf(g)) if (!best || Math.abs(g.x + q.x - x) < Math.abs(g.x + best.x - x)) best = q; return best; }
-  for (const q of g.stones) if (q && Math.abs(g.x + q.x - x) < (q.kind === "eye" ? EYE : STONE) + 1 && (!best || q.y > best.y)) best = q;
-  if (!best) for (const q of g.stones) if (q && (!best || Math.abs(g.x + q.x - x) - q.y * .2 < Math.abs(g.x + best.x - x) - best.y * .2)) best = q;
+  if (has(s, "drill")) { for (const q of eyesOf(g)) if (!best || Math.abs(q.x - x) < Math.abs(best.x - x)) best = q; return best; }
+  for (const q of g.stones) if (q && Math.abs(q.x - x) < (q.kind === "eye" ? EYE : STONE) + 1 && (!best || q.y > best.y)) best = q;
+  if (!best) for (const q of g.stones) if (q && (!best || Math.abs(q.x - x) - q.y * .2 < Math.abs(best.x - x) - best.y * .2)) best = q;
   return best;
 }
 
@@ -129,7 +137,7 @@ function shed(s, list) {
   list.forEach((q, n) => {
     let lane = q.lane ?? 0; for (let k = 0; !q.lane && k < 12; k++) { lane = clamp(q.x + s.r.in(-120, 120), 62, 338); if (Math.abs(lane - s.lane) > 82) break; if (k === 11) lane = s.lane > CX ? s.lane - 100 : s.lane + 100; }
     s.lane = lane = tenth(lane);
-    s.rocks.push({ st: "hang", kind: q.kind ?? "stone", w: q.w, dark: !!q.dark, x: tenth(q.x), y: tenth(q.y), hx: q.x - s.g.x, hy: q.y - s.g.y, free: !!q.free, lane, off: tenth((from + n * gapOf(s)) * 10) / 10, vx: 0, vy: 0, v: q.v ?? 0 });
+    s.rocks.push({ st: "hang", kind: q.kind ?? "stone", w: q.w, dark: !!q.dark, x: tenth(q.x), y: tenth(q.y), hy: q.y - s.g.y, free: !!q.free, lane, off: tenth((from + n * gapOf(s)) * 10) / 10, vx: 0, vy: 0, v: q.v ?? 0 });
   });
   if (thorny && list.length > 2) { const l = s.rocks.at(-1 - s.r.int(3)); if (l.kind === "stone") { l.kind = "thorn"; l.w = 99; l.dark = false; } }
 }
@@ -137,32 +145,33 @@ function shed(s, list) {
 export const due = (s, l) => l.st === "off" ? 1e9 : (l.st === "hang" ? Math.max(s.t, l.off) : s.t) + Math.max(0, Y0 - 12 - l.y) / speed(s);
 
 // ---- Hitting it. ----
-function blow(s, b) {
-  const { g } = s, q = targetAt(s, b.x); if (!q) return;
+function blow(s, b, q) {
+  const { g } = s;
   const x = q.x, y = q.y, order = g.stones.filter(Boolean).map(o => ({ o, d: Math.max(0, Math.hypot(o.x - x, (o.y - y) * .8) - (o.kind === "eye" ? EYE : 0)) + (o === q ? -99 : 0) })).sort((a, c) => a.d - c.d || a.o.i - c.o.i);
   let left = b.p; const broken = [], loose = [];
   for (const { o, d } of order) {
     if (left <= 0) break; if (o.at) continue;
-    if (o.kind === "eye") { const more = has(s, "drill") ? 1.5 : 1, dealt = Math.min(left * more, o.hp); o.hp -= dealt; left -= dealt / more; o.hit = s.t; if (o.hp <= 0) broken.push({ o, d }); else s.emit("ouch", { x: g.x + o.x, y: g.y + o.y, left: o.hp / o.max }); continue; }
+    if (o.kind === "eye") { const more = has(s, "drill") ? 1.5 : 1, dealt = Math.min(left * more, o.hp); o.hp -= dealt; left -= dealt / more; o.hit = s.t; if (o.hp <= 0) broken.push({ o, d }); else s.emit("ouch", { x: o.x, y: g.y + o.y, left: o.hp / o.max }); continue; }
     if (left < o.hp) break; left -= o.hp; broken.push({ o, d });
   }
   // The nearest of them fall as rocks to catch. However weak the blow, a few are shaken loose.
   const room = MOST - s.rocks.filter(l => l.st !== "off").length;
   for (const { o } of broken) if (o.kind !== "eye" && loose.length < Math.min(7, room)) loose.push(o);
   for (const { o } of order) if (o.kind !== "eye" && !o.at && loose.length < Math.min(5, room) && !loose.includes(o)) loose.push(o);
-  while (loose.length < Math.min(5, room)) { const e = s.r.pick(eyesOf(g)); loose.push({ x: e.x, y: e.y + EYE, w: s.r.pick(WEIGHTS), kind: "stone", v: 0, crumb: true }); }
+  while (loose.length < Math.min(5, room)) { const e = s.r.pick(eyesOf(g)); loose.push({ x: e.x, y: e.y + EYE, w: weightOf(s, s.r()), kind: "stone", v: 0, crumb: true }); }
   for (const { o, d } of broken) if (!loose.includes(o)) o.at = s.t + .01 + Math.max(0, d) * .0024;
-  shed(s, loose.map(o => ({ x: g.x + o.x, y: g.y + o.y, w: o.w, kind: o.kind, dark: o.dark, v: o.v })));
-  for (const o of loose) if (!o.crumb) { s.broke++; drop(g, o); s.emit("stone", { x: g.x + o.x, y: g.y + o.y, n: s.broke, w: o.w }); }
-  g.v = -Math.min(170, 12 + 1700 * b.p / spec(s.stage).eyes); s.cut = true; s.score += b.p; s.top = Math.max(s.top, b.p);
-  s.shown = { p: b.p, t: s.t, x: clamp(b.x, 120, 280), perfect: b.perfect };
+  shed(s, loose.map(o => ({ x: o.x, y: g.y + o.y, w: o.w, kind: o.kind, dark: o.dark, v: o.v })));
+  for (const o of loose) if (!o.crumb) { s.broke++; drop(g, o); s.emit("stone", { x: o.x, y: g.y + o.y, n: s.broke, w: o.w }); }
+  // A tap that hardly marks it hardly lifts it either.
+  const part = b.p / spec(s.stage).eyes; g.v = -Math.min(170, 12 * Math.min(1, part * 40) + 1700 * part); s.cut = true; s.score += b.p; s.top = Math.max(s.top, b.p);
+  s.shown = { p: b.p, t: s.t, y: g.y + (g.y > 250 ? -60 : 150), perfect: b.perfect };
   if (b.perfect || b.p > 1000) s.rate = .3;
-  s.emit("blow", { x: g.x + x, y: g.y + y, p: b.p, perfect: b.perfect, n: b.streak, big: clamp(Math.log(b.p / 20) / 6, 0, 1) });
+  s.emit("blow", { x, y: g.y + y, p: b.p, perfect: b.perfect, n: b.streak, big: clamp(Math.log(b.p / 20) / 6, 0, 1) });
 }
 const drop = (g, o) => { const n = g.stones.indexOf(o); if (n < 0) return; g.stones[n] = null; for (let k = 0; k < g.at.length; k++) if (g.at[k] === n) g.at[k] = -1; };
 function crumble(s, o) {
   const { g } = s; drop(g, o); s.broke++; s.cut = true;
-  s.emit(o.kind === "eye" ? "eye" : "stone", { x: g.x + o.x, y: g.y + o.y, n: s.broke, w: o.w }); if (o.kind === "eye") s.rate = Math.min(s.rate, .4);
+  s.emit(o.kind === "eye" ? "eye" : "stone", { x: o.x, y: g.y + o.y, n: s.broke, w: o.w }); if (o.kind === "eye") s.rate = Math.min(s.rate, .4);
 }
 // Stone that no longer hangs from an eye comes down, all at once.
 function letFall(s) {
@@ -190,14 +199,14 @@ function letGo(s) {
   const p = s.press; s.press = null; s.sprung = { x: p.x, t: s.t, d: p.d };
   if (!s.held.length) { s.emit("slack", { x: p.x }); return; }
   const load = weigh(s, s.held), perfect = load === limit(s), hit = power(s, s.held);
-  s.streak = perfect ? s.streak + 1 : 0; s.perfects += perfect; s.throws++; s.balls.push({ x: p.x, y: Y0 + 10, p: hit, perfect, streak: s.streak, r: 12 + load * .6 }); s.held = [];
+  s.streak = perfect ? s.streak + 1 : 0; s.perfects += perfect; s.throws++; s.balls.push({ x: p.x, y: Y0 + 10, at: s.g.stones.indexOf(targetAt(s, p.x)), p: hit, perfect, streak: s.streak, r: 12 + load * .6 }); s.held = [];
   s.emit("throw", { x: p.x, load, perfect, near: load / limit(s), short: limit(s) - load });
 }
 
 // ---- Between giants. ----
 function foretell(s) {
-  const n = s.stage + 1, pool = n < 3 ? ["sway"] : Object.keys(LAWS).filter(q => !s.met.includes(q));
-  s.next = { law: n > STAGES ? "" : n === 2 ? "" : s.r.pick(pool.length ? pool : ["thorns", "dark"]) };
+  const n = s.stage + 1, pool = Object.keys(LAWS).filter(q => !s.met.includes(q) && !(q === "heavy" && MIX[n - 1] === ENDS));
+  s.next = { law: n === 2 ? "" : s.r.pick(pool) };
 }
 const room = s => s.level >= 5 ? SLOTS - 1 : SLOTS;
 // Which charm makes way once the slots are full: the one held longest.
@@ -205,9 +214,9 @@ export const goes = s => s.hand.length < room(s) ? "" : s.hand[0];
 const cardOf = (s, id) => { const out = goes(s); return { id, ...PIECES[id], tag: out ? "for " + PIECES[out].name : "" }; };
 function draft(s) {
   const pool = (s.stage === 1 ? EASY : Object.keys(PIECES)).filter(id => !has(s, id)).map(id => ({ id }));
-  offer(s, { title: s.stage + 1 === STAGES ? "The last giant" : "Giant " + (s.stage + 1) + " of " + STAGES, line: LAWS[s.next.law] ?? "", cards: deal(s, pool).map(q => cardOf(s, q.id)), extra: goes(s) ? [{ id: "skip", name: "Keep what I have" }] : [], see: true });
+  offer(s, { title: (s.stage + 1 === STAGES ? "The last giant" : "Giant " + (s.stage + 1)) + " wants " + limit(s, s.stage + 1), line: LAWS[s.next.law] ?? "Each giant has its own number.", cards: deal(s, pool).map(q => cardOf(s, q.id)), extra: goes(s) ? [{ id: "skip", name: "Keep what I have" }] : [], see: true });
 }
-function enter(s, n) { s.stage = n; s.met = [...s.met, s.next.law].slice(-4); build(s, n); s.done = 0; s.note = n + " of " + STAGES; s.emit("giant", { n }); }
+function enter(s, n) { s.stage = n; s.met = [...s.met, s.next.law].slice(-2); build(s, n); s.done = 0; s.note = n + " of " + STAGES; s.emit("giant", { n }); }
 
 // ---- What it sounds and feels like. ----
 const WARM = ["#ffe0b0", "#ffd07a", "#ffb04a", "#ff8a3a", "#ff5f4a"], TINT = { 2: "#7fd8ff", 5: "#ffc04a", 9: "#c78bff" };
@@ -243,7 +252,7 @@ const FX = {
 };
 
 export default {
-  id: "drum", name: "Drumskin", how: "Slide to catch rocks. Let go to throw. Over 21 it tears.", tip: "Exactly 21 hits three times as hard. Under it, heavier is much better.", tint: "#2a1a3c",
+  id: "drum", name: "Drumskin", how: "Catch rocks up to the giant's number. Let go to throw.", tip: "Exactly its number hits three times as hard. Go over and the skin tears.", tint: "#2a1a3c",
   music: { root: 0, bpm: 104 }, bloom: .46, cover: .6, demo: .7, taught: true, letsGo: ["throw"], unseen: ["k", "sprung", "met", "dealt", "next"], ladder: LADDER,
   tune: {},
   begin(s) {
@@ -257,6 +266,8 @@ export default {
   chosen(s, id) {
     if (id !== "skip") { const out = goes(s); if (out) s.hand.splice(0, 1); s.hand.push(id); }
     enter(s, s.stage + 1); s.rate = .5; s.shown = null;
+    // What was too much for the new number rolls off, last caught first.
+    while (weigh(s, s.held) > limit(s)) s.held.pop();
   },
   step(s, i, dt) {
     const { g } = s; s.rate = Math.min(1, s.rate + dt * 2.4);
@@ -271,17 +282,17 @@ export default {
     // The giant comes down, and blows push it back.
     if (!g.here) { g.y += Math.max(70, (g.home - g.y) * 6) * dt; if (g.y >= g.home) { g.y = g.home; g.here = true; } }
     else if (!s.done) { g.v += (g.fall - g.v) * Math.min(1, dt * 4); g.y = Math.max(g.home - 20, g.y + g.v * dt); }
-    if (g.law === "sway") g.x = tenth(Math.min(1, (s.t - g.born) / 3) * 34 * Math.sin((s.t - g.born) * .9));
     for (const o of g.stones.slice()) if (o?.at && s.t >= o.at) crumble(s, o); else if (o?.kind === "eye" && o.hp <= 0 && !o.at) o.at = s.t;
 
-    for (const b of s.balls) { b.y -= FLY * dt; const q = targetAt(s, b.x); if (q) b.x += (g.x + q.x - b.x) * Math.min(1, dt * 14); if (!q || b.y <= g.y + q.y + STONE) { b.hit = true; if (q && !s.done) blow(s, b); } }
+    // A load goes to the stone that was ringed when it left.
+    for (const b of s.balls) { b.y -= FLY * dt; const q = g.stones[b.at] ?? targetAt(s, b.x); if (q) b.x += (q.x - b.x) * Math.min(1, dt * 14); if (!q || b.y <= g.y + q.y + STONE) { b.hit = true; if (q && !s.done) blow(s, b, q); } }
     if (s.balls.some(b => b.hit)) s.balls = s.balls.filter(b => !b.hit);
 
     const v = speed(s);
     for (const l of s.rocks) {
       if (l.st === "off") { l.vy += 900 * dt; l.x += l.vx * dt; l.y += l.vy * dt; if (l.y > 900) l.st = "gone"; continue; }
       if (l.st === "gone") continue;
-      if (l.st === "hang") { if (!l.free) { l.x = g.x + l.hx; l.y = g.y + l.hy; } if (s.t >= l.off) l.st = "fall"; else continue; }
+      if (l.st === "hang") { if (!l.free) l.y = g.y + l.hy; if (s.t >= l.off) l.st = "fall"; else continue; }
       l.y += v * dt; l.x += (l.lane - l.x) * Math.min(1, dt * 9);
       if (l.y >= Y0 - 12) {
         if (s.press && s.t >= s.torn && Math.abs(l.x - s.press.x) < CUP) grab(s, l);
@@ -297,7 +308,7 @@ export default {
       // The last of it hangs over the cards, and is the first load for the next giant.
       const rest = g.stones.filter(Boolean).sort((a, b) => b.y - a.y || a.x - b.x); s.rocks = s.rocks.filter(l => l.st === "off");
       const keep = (rest.length > 6 ? rest : [0, 1, 2, 3, 4, 5].map(n => ({ x: 60 + n * 56, y: 40 + (n % 3) * 26, w: WEIGHTS[(n * 2 + s.stage) % 3], v: n, kind: "stone" }))).slice(0, 6);
-      for (const q of rest) crumble(s, q); s.cut = false; g.law = ""; shed(s, keep.map(q => ({ ...q, x: g.x + q.x, y: g.y + q.y, kind: q.kind === "gold" ? "gold" : "stone", free: true })));
+      for (const q of rest) crumble(s, q); s.cut = false; g.law = ""; shed(s, keep.map(q => ({ ...q, y: g.y + q.y, kind: q.kind === "gold" ? "gold" : "stone", free: true })));
       s.done = s.t; s.rate = .35; s.score += Math.round(s.score * .1); s.emit("fall", { n: s.stage, x: CX, y: g.y + 90, close: s.lowest < .3 });
     }
     if (s.done) {
@@ -318,6 +329,9 @@ export default {
     planner: { look: 5, pick: (s, ask, r) => PICKS.planner(s, ask, r) },
     careless: { most: 15, pick: (s, ask, r) => r.int(ask.cards.length) },
     timid: { most: 10, pick: (s, ask, r) => PICKS.planner(s, ask, r) },
+    // A habit that reads the giant's number but never looks at what is coming after.
+    "takes all that fits, throws at the top two": { under: 1, pick: (s, ask, r) => PICKS.planner(s, ask, r) },
+    "takes all that fits, throws from four under": { under: 4, pick: (s, ask, r) => PICKS.planner(s, ask, r) },
     greedy: { most: 20, pick: (s, ask, r) => PICKS.planner(s, ask, r) },
     ...Object.fromEntries([14, 16, 17, 18, 21].map(n => ["throw at " + n, { most: n, pick: (s, ask, r) => PICKS.planner(s, ask, r) }])),
     "random cards": { look: 5, pick: (s, ask, r) => r.int(ask.cards.length) },
@@ -327,14 +341,14 @@ export default {
     "still, throw at 15": (s, m) => still(s, m, CX, 15), "still, throw at 18": (s, m) => still(s, m, CX, 18), "still, throw anything": (s, m) => still(s, m, CX, 1),
     "still on the left": (s, m) => still(s, m, 130, 14), "still on the right": (s, m) => still(s, m, 270, 14),
     // These move, but never read a number.
-    "under every rock, throw three": (s, m) => under(s, m, 3), "under every rock, throw two": (s, m) => under(s, m, 2), "under every rock, throw four": (s, m) => under(s, m, 4),
+    "under every rock, throw one": (s, m) => under(s, m, 1), "under every rock, throw three": (s, m) => under(s, m, 3), "under every rock, throw two": (s, m) => under(s, m, 2), "under every rock, throw four": (s, m) => under(s, m, 4),
     "side to side": (s, m) => still(s, m, Math.floor(m.n / 90) % 2 ? 120 : 280, 15),
     "pump the middle": (s, m) => ({ down: m.n % 300 > 14, x: CX, y: 690 }),
     "sweep and pump": (s, m) => ({ down: m.n % 330 > 12, x: CX + 120 * Math.sin(m.n / 131), y: 690 }),
   },
 };
 // A giant with nothing cracked still drops a crumb or two.
-function crumbs(s) { const e = eyesOf(s.g); if (!e.length) return []; return [0, 1, 2].map(() => { const q = s.r.pick(e); return { x: s.g.x + q.x, y: s.g.y + q.y + EYE, w: s.r.pick(WEIGHTS), v: 1 }; }); }
+function crumbs(s) { const e = eyesOf(s.g); if (!e.length) return []; return [0, 1, 2].map(() => { const q = s.r.pick(e); return { x: q.x, y: s.g.y + q.y + EYE, w: weightOf(s, s.r()), v: 1 }; }); }
 function still(s, m, x, most) { if (m.wait > 0) { m.wait--; return { down: false }; } if (s.press && weigh(s, s.held) >= most) { m.wait = 8; return { down: false }; } return { down: true, x, y: 700 }; }
 
 function under(s, m, most) { if (m.wait > 0) { m.wait--; return { down: false }; } if (s.press && s.held.length >= most) { m.wait = 8; return { down: false }; } return { down: true, x: coming(s)[0]?.x ?? CX, y: 700 }; }
@@ -359,7 +373,7 @@ const inside = x => x < LOW || x > HIGH;
 const dodge = (s, x, l) => { let to = clear(s, x, l); if (inside(to)) to = x > l.x ? l.x - CUP - 24 : l.x + CUP + 24; return to; };
 // Takes whatever comes next and still fits, and throws at a number it never changes.
 function fixed(s, x, wish) {
-  const list = coming(s); if (s.held.length && weigh(s, s.held) >= Math.min(wish.most, limit(s))) return { x, go: true };
+  const list = coming(s), most = wish.under == null ? Math.min(wish.most, limit(s)) : limit(s) - wish.under; if (s.held.length && weigh(s, s.held) >= most) return { x, go: true };
   const to = list.find(l => !bad(s, s.held, l) && l.at - s.t > (Math.abs(l.x - x) - CUP * .7) / THUMB);
   const first = list[0]; if (!to) return first && first.at - s.t < .5 ? { x: dodge(s, x, first), go: s.held.length > 0 } : { x, go: s.held.length > 0 };
   return { x: first !== to && first.at < to.at ? dodge(s, to.x, first) : to.x, go: false };
@@ -422,15 +436,23 @@ function thorn(g, s, x, y, r) { glow(g, x, y, r * 2.2, "#ff3a4a", .7); g.save();
 function giant(g, s) {
   const { g: q } = s, near = clamp((bottom(q) - (Y0 - 120)) / 110, 0, 1), skin = SKINS[s.stage - 1];
   if (near > 0) glow(g, CX, bottom(q), 240, "#ff3a2a", near * (.4 + .2 * Math.sin(s.real * 9)));
-  glow(g, CX + q.x, q.y + q.low / 2, 190, skin[1], .4);
+  glow(g, CX, q.y + q.low / 2, 190, skin[1], .4);
   for (const o of q.stones) {
-    if (!o || o.kind === "eye") continue; const x = q.x + o.x, y = q.y + o.y;
+    if (!o || o.kind === "eye") continue; const x = o.x, y = q.y + o.y;
     put(g, block(lookOf(o), o.v, o.at ? 1 : 0), x, y, 18, .98); if (o.at) glow(g, x, y, 26, "#ffffff", .8);
     if (o.kind === "gold") glow(g, x, y, 28, "#ffe27a", .5 + .3 * Math.sin(s.real * 5));
   }
   // It watches the load.
   const it = s.balls[0] ?? { x: s.press?.x ?? CX, y: Y0 };
-  for (const e of q.stones) if (e?.kind === "eye") eye(g, q.x + e.x, q.y + e.y, e, it, s);
+  for (const e of q.stones) if (e?.kind === "eye") eye(g, e.x, q.y + e.y, e, it, s);
+  if (!s.done) brow(g, s);
+}
+// The number it wants, large while it arrives and lit when the skin holds just that.
+function brow(g, s) {
+  const most = limit(s), full = s.held.length > 0 && weigh(s, s.held) === most, k = 1 + .5 * clamp(1.8 - (s.t - s.g.born), 0, 1);
+  g.save(); g.translate(CX, s.g.y + s.g.face); g.scale(k, k);
+  g.beginPath(); g.roundRect(-33, -24, 66, 48, 13); g.fillStyle = full ? "#fff6c8" : "#160c22f0"; g.fill(); g.strokeStyle = full ? "#ffffff" : "#ffe9a8"; g.lineWidth = 3; g.stroke();
+  text(g, String(most), 0, 1, 40, full ? "#3a1a10" : "#fff6dc", "center", 900); g.restore();
 }
 function eye(g, x, y, e, it, s) {
   const age = s.t - e.hit, hurt = age < .22 ? 1 - age / .22 : 0, left = e.hp / e.max, r = EYE;
@@ -461,7 +483,7 @@ function load(g, s) {
   s.held.forEach((q, n) => { const a = n - (s.held.length - 1) / 2; rock(g, s, q, x + a * 17, y + 6 - Math.abs(a) * 5, .74, false); });
   const by = y - 42, r = 31; disc(g, x, by, r + 3, "#160c22e8"); ring(g, x, by, r, "#ffffff2c", 6);
   g.beginPath(); g.arc(x, by, r, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, w / most)); g.strokeStyle = c; g.lineWidth = 6; g.lineCap = "butt"; g.stroke();
-  const told = s.stage < 3 && !full; text(g, String(w), x, by + (told ? -4 : 1), full ? 36 + 3 * Math.sin(s.real * 14) : told ? 29 : 33, c, "center", 900); if (told) text(g, "of " + most, x, by + 16, 13, "#ffffffb0", "center", 800);
+  text(g, String(w), x, by + (full ? 1 : -4), full ? 36 + 3 * Math.sin(s.real * 14) : 29, c, "center", 900); if (!full) text(g, "of " + most, x, by + 16, 13, "#ffffffb0", "center", 800);
   const k = times(s, s.held); if (k > 1) text(g, "\u00d7" + k, x + (x > 290 ? -58 : 58), by, 26 + Math.min(10, k), "#ffe98a", "center", 900);
 }
 function balls(g, s) {
@@ -471,17 +493,19 @@ function balls(g, s) {
 function number(g, s) {
   const q = s.shown; if (!q) return; const age = s.t - q.t; if (age > 1.1) return;
   const size = Math.min(92, 26 + 9.5 * Math.log(q.p)), k = 1 + Math.max(0, .14 - age) * 3; g.globalAlpha = clamp((1.1 - age) * 3, 0, 1);
-  g.save(); g.translate(q.x, (s.done ? 212 : Math.min(330, s.g.y + 110)) - age * 24); g.scale(k, k); g.font = "900 " + size + "px ui-rounded, 'SF Pro Rounded', Nunito, system-ui, sans-serif"; const wide = g.measureText(count(q.p)).width, fit = Math.min(1, 340 / wide); g.scale(fit, fit); g.lineWidth = 10; g.strokeStyle = "#1a0a20"; g.lineJoin = "round"; g.textAlign = "center"; g.textBaseline = "middle"; g.strokeText(count(q.p), CX - q.x, 0); text(g, count(q.p), CX - q.x, 0, size, q.perfect ? "#fff7c8" : "#ffc25e", "center", 900); g.restore(); g.globalAlpha = 1;
+  g.save(); g.translate(CX, (s.done ? 212 : q.y) - age * 24); g.scale(k, k); g.font = "900 " + size + "px ui-rounded, 'SF Pro Rounded', Nunito, system-ui, sans-serif"; const wide = g.measureText(count(q.p)).width, fit = Math.min(1, 340 / wide); g.scale(fit, fit); g.lineWidth = 10; g.strokeStyle = "#1a0a20"; g.lineJoin = "round"; g.textAlign = "center"; g.textBaseline = "middle"; g.strokeText(count(q.p), 0, 0); text(g, count(q.p), 0, 0, size, q.perfect ? "#fff7c8" : "#ffc25e", "center", 900); g.restore(); g.globalAlpha = 1;
 }
 function aim(g, s) {
   const p = s.press; if (!p || !s.held.length) return; const q = targetAt(s, p.x); if (!q) return;
-  const tx = s.g.x + q.x, ty = s.g.y + q.y, from = Y0 - 100, r = q.kind === "eye" ? EYE + 6 : 19;
+  const tx = q.x, ty = s.g.y + q.y, from = Y0 - 100, r = q.kind === "eye" ? EYE + 6 : 19;
   for (let n = 0; n < 12; n++) { const u = ((n + s.real * 2.4) % 12) / 12, y = from + (ty + r - from) * u; if (y < from) disc(g, p.x + (tx - p.x) * u * u, y, 2.6, "#fff6dc99"); }
   ring(g, tx, ty, r, "#ffffff", 2.5);
 }
+// The moment to let go: the load is perfect, or the next rock would tear it.
+export const ready = s => { const next = coming(s)[0]; return s.held.length > 0 && (weigh(s, s.held) === limit(s) || !!next && bad(s, s.held, next)); };
 // A pale fingertip follows the first rocks, once, and then lets go.
 function teach(g, s) {
-  if (s.over || s.throws || s.ask) return; const full = weigh(s, s.held) >= 16;
+  if (s.over || s.throws || s.ask) return; const full = ready(s);
   if (s.press && !full) return; const l = s.rocks.find(q => q.st !== "off"), u = (s.real * .9) % 1;
   const x = full && s.press ? s.press.x : l?.lane ?? CX, y = full ? 716 - u * 60 : 700; g.globalAlpha = full ? 1 - u : .9; glow(g, x, y, 46, "#ffffff", .35); disc(g, x, y, 17, "#ffffff66"); ring(g, x, y, 17 + (full ? u * 16 : 0), "#ffffff", 2.5); g.globalAlpha = 1;
 }
