@@ -5,7 +5,7 @@ import { rowsOf } from "./kit/tape.mjs";
 
 // Above this a habit earns half of what playing does, and the game is next in line for work.
 const LIMIT = .5, KEY = "climb-key", $ = id => document.getElementById(id);
-const make = (tag, more = {}, ...inside) => { const e = document.createElementNS(/^(svg|path|line|circle|text|g)$/.test(tag) ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml", tag); for (const [k, v] of Object.entries(more)) v != null && e.setAttribute(k, v); e.append(...inside); return e; };
+const make = (tag, more = {}, ...inside) => { const e = document.createElementNS(/^(svg|path|line|circle|rect|text|g)$/.test(tag) ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml", tag); for (const [k, v] of Object.entries(more)) v != null && e.setAttribute(k, v); e.append(...inside); return e; };
 const percent = v => Math.round(v * 100) + "%", number = v => v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e4 ? Math.round(v / 1e3) + "K" : v < 10 && v % 1 ? v.toFixed(2) : Math.round(v).toLocaleString("en-US");
 const span = s => !Number.isFinite(s) ? "?" : s < 100 ? Math.round(s) + " s" : (s / 60).toFixed(1) + " min", cap = s => s >= 179 ? "3 min or more" : span(s);
 const day = at => new Date(at).toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " CST";
@@ -21,8 +21,10 @@ const tile = (name, value, note) => make("div", { class: "tile" }, make("span", 
 const data = await fetch("climb.json").then(r => r.json()), names = Object.fromEntries((await load()).map(g => [g.id, g.name])), called = id => names[id] ?? id;
 const lines = Object.fromEntries(Object.keys(names).map(id => [id, data.measured.filter(m => m.game === id).sort((a, b) => a.live < b.live ? -1 : 1)]).filter(([, l]) => l.length));
 const now = Object.values(lines).map(l => l.at(-1)).sort((a, b) => b.habit.share - a.habit.share), clear = now.filter(m => m.habit.sure[1] < LIMIT), weak = now.filter(m => m.habit.sure[0] >= LIMIT);
+const climbs = [...data.climbs ?? []].sort((a, b) => a.at < b.at ? 1 : -1);
 $("when").textContent = "Simulated players last measured a changed game " + day(data.measured.map(m => m.live).sort().at(-1)) + ".";
 $("tiles").append(
+  ...(climbs.length ? [tile("Design score of " + called(climbs[0].game), "+" + climbs[0].height, climbs[0].tries.length + " ideas tried, " + climbs[0].tries.filter(t => t.end === "kept").length + " kept")] : []),
   tile("Playing clearly beats a habit", clear.length + " of " + now.length, now.length - clear.length - weak.length + " unclear, " + weak.length + (weak.length === 1 ? " does not" : " do not")),
   tile("Weakest by this measure", called(now[0].game), "a habit earns " + percent(now[0].habit.share)),
   tile("Changes tried", String(data.tries.length), data.tries.filter(t => t.end === "live").length + " went live"));
@@ -34,6 +36,20 @@ $("tiles").append(
     const row = make("div", { class: "bar", "aria-label": called(m.game) + ", " + percent(m.habit.share) }, make("span", {}, called(m.game)), make("div", { class: "track" }, make("div", { class: "fill", style: "width:" + at(m.habit.share) }), make("div", { class: "limit", style: "left:" + at(LIMIT) }), make("div", { class: "sure", style: "left:" + at(m.habit.sure[0]) + ";width:calc(" + at(m.habit.sure[1]) + " - " + at(m.habit.sure[0]) + ")" })), make("span", {}, percent(m.habit.share)));
     tip(row, called(m.game) + ": " + percent(m.habit.share) + "\nLikely between " + m.habit.sure.map(percent).join(" and ") + "\nBest habit: " + m.habit.name + "\nNext in line at " + percent(LIMIT)); $("habit").append(row);
   }
+}
+
+// Every idea of a climb in the order it was tried. The line is the best version so far, held against the game the climb began with.
+const WHY = { kept: "Kept", fell: "Thrown out", worse: "Not better", liked: "Liked, but another idea was liked more", little: "Added too little for one more rule" };
+$("designabout").textContent = "AI judges compare each version with the game as it was when the climb began, by the tests of a game design handbook. 0 is just as good, 100 is better in everything without a doubt. An idea reaches the judges only if simulated players show that lazy play and short runs did not get worse. The one that is kept was judged again by stricter judges, so it can stand a little below a first mark.";
+for (const c of climbs) {
+  const W = Math.max(290, Math.min(640, $("design").clientWidth)), H = 210, L = 34, R = 20, T = 16, B = 30, n = c.tries.length, top = Math.max(40, ...c.tries.map(t => t.height ?? 0)) + 10, x = i => L + i / n * (W - L - R), y = v => T + (1 - v / top) * (H - T - B), kept = c.tries.filter(t => t.end === "kept").length;
+  const svg = make("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": called(c.game) + ": " + n + " ideas, the best stands at " + c.height + " against the version before" });
+  for (const v of [0, 20, 40]) svg.append(make("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--line)" }), make("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end" }, String(v)));
+  let path = "M" + x(0) + " " + y(0), best = 0; c.tries.forEach((t, i) => { if (t.end === "kept") { path += "H" + x(i + 1) + "V" + y(t.height); best = t.height; } });
+  svg.append(make("path", { d: path + "H" + x(n), fill: "none", stroke: "var(--mark)", "stroke-width": 2, "stroke-linejoin": "round" }));
+  c.tries.forEach((t, i) => { const at = x(i + 1), g = make("g", {}, make("rect", { x: at - 11, y: T, width: 22, height: H - T - B + 8, fill: "transparent" }), t.height == null ? make("line", { x1: at, x2: at, y1: y(0) - 5, y2: y(0) + 5, stroke: "var(--soft)", "stroke-width": 2 }) : make("circle", { cx: at, cy: y(t.height), r: 5, fill: t.end === "kept" ? "var(--mark)" : "var(--card)", stroke: "var(--mark)", "stroke-width": 2 })); tip(g, t.name + (t.height == null ? "" : ": +" + t.height) + "\n" + t.idea + "\n" + WHY[t.end] + (t.why ? ": " + t.why : "")); svg.append(g); });
+  svg.append(make("text", { x: L, y: H - 6 }, "First idea"), make("text", { x: W - R, y: H - 6, "text-anchor": "end" }, "Idea " + n), make("text", { class: "now", x: W - R, y: y(best) - 10, "text-anchor": "end" }, "Best: +" + best));
+  $("design").append(make("div", { class: "design" }, make("h3", {}, called(c.game) + ", " + day(c.at)), svg, make("details", {}, make("summary", {}, "All " + n + " ideas, and why " + (n - kept) + " were not kept"), make("ul", { class: "tries" }, ...c.tries.map(t => make("li", {}, make("span", { class: "end" + (t.end === "kept" ? " live" : "") }, t.height == null ? "Out" : "+" + t.height), make("strong", {}, t.name), make("p", {}, t.idea), make("p", { class: "what" }, WHY[t.end] + (t.why ? ": " + t.why : "") + ".")))))));
 }
 
 // What the lines can show. `limit` is where a game becomes the next in line.
@@ -75,7 +91,7 @@ else try {
   const [trace, play] = await Promise.all([kept("trace"), kept("play")]); try { localStorage.setItem(KEY, key); } catch { /* It still works this once. */ }
   if (given) history.replaceState(null, "", location.pathname); // Only now, so that a reload after a failure still has the key.
   const { games, visits } = tally(gather({ trace, play }), Object.keys(names)), plays = games.reduce((n, g) => n + g.plays, 0), minutes = games.reduce((n, g) => n + g.seconds, 0) / 60;
-  $("tiles").prepend(tile("Real plays", String(plays), Math.round(minutes) + " minutes in " + visits.length + (visits.length === 1 ? " visit" : " visits")));
+  $("tiles").append(tile("Real plays", String(plays), Math.round(minutes) + " minutes in " + visits.length + (visits.length === 1 ? " visit" : " visits")));
   $("realabout").textContent = "Our own test phones are left out, and anybody can send the site a made-up play. This is still few enough to read as stories, not as numbers. A game with levels saves an unfinished run, so leaving one of those may not show.";
   $("plays").append(table(["Game", "Plays", "Time", "Usual length", "Left or cut off", "Played again at once", "Phones"], games.map(g => [called(g.game), g.plays, span(g.seconds), span(g.usual), g.left, g.again, g.phones])));
   $("visits").append(make("h2", { style: "margin:22px 0 4px;font-size:16px" }, "Latest visits"), table(["When", "Played", { name: "Games, in order", words: true }], visits.slice(-12).reverse().map(v => [day(v.began), span(v.runs.reduce((n, r) => n + (r.end?.tick ?? r.ticks) / 120, 0)), v.runs.map(r => called(r.game)).filter((n, i, l) => n !== l[i - 1]).join(", ")])));

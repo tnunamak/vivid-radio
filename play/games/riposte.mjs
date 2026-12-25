@@ -4,6 +4,8 @@ import { Math } from "../kit/maths.mjs";
 import { clamp, TAU, mix } from "../kit/run.mjs";
 import { sky, glow, disc, ring, line, eyes } from "../kit/ink.mjs";
 export const CLEAN = .075, FAIR = .17;
+// The first foes forgive a late or early hand. By the sixth the window is the true one.
+export const fair = s => FAIR + .18 * clamp((6 - s.foes) / 5, 0, 1);
 const WAY = [0, 1, 2, 3, 4, 5, 6, 7].map(n => n * TAU / 8), MASKS = ["#ff6b5e", "#f5b93d", "#53c79a", "#4fa3ff", "#a97bff", "#ff78b4"];
 const mid = s => ({ x: 200, y: s.H * .47 });
 const off = (a, b) => Math.abs(((a - b) % TAU + TAU * 1.5) % TAU - Math.PI);
@@ -22,7 +24,7 @@ export default {
   step(s, i, dt) {
     s.numb = Math.max(0, s.numb - dt); s.hurt *= Math.exp(-7 * dt); s.reel *= Math.exp(-9 * dt); s.lean *= Math.exp(-8 * dt); for (const c of s.cuts) c.t += dt; s.cuts = s.cuts.filter(c => c.t < .22);
     // A swipe counts once it has clearly gone somewhere. The same finger may turn and cut again.
-    let act = null; if (i.pressed) { s.sweep = { x: i.x, y: i.y, t: s.real, done: false }; const b = s.blows[0]; if (b?.kind === "thrust" && Math.abs(b.at - s.t) < FAIR + .06 && !s.open) act = { tap: true }; } const w = s.sweep;
+    let act = null; if (i.pressed) { s.sweep = { x: i.x, y: i.y, t: s.real, done: false }; const b = s.blows[0]; if (b?.kind === "thrust" && Math.abs(b.at - s.t) < fair(s) + .06 && !s.open) act = { tap: true }; } const w = s.sweep;
     if (w && !act) { for (const p of i.trail) { const d = Math.hypot(p.x - w.x, p.y - w.y); if (d > 26 && !w.done) { act = { a: Math.atan2(p.y - w.y, p.x - w.x) }; w.done = true; w.a = act.a; w.fx = p.x; w.fy = p.y; } else if (w.done) { const back = (p.x - w.fx) * Math.cos(w.a) + (p.y - w.fy) * Math.sin(w.a); if (back > 0) { w.fx = p.x; w.fy = p.y; } else if (Math.hypot(p.x - w.fx, p.y - w.fy) > 24) { act = { a: Math.atan2(p.y - w.fy, p.x - w.fx) }; w.a = act.a; w.fx = p.x; w.fy = p.y; } } } if (!i.down) s.sweep = null; }
     if (act && !act.tap) { const m = mid(s); s.cuts.push({ a: act.a, t: 0, x: m.x, y: m.y, hot: !!s.open }); }
     if (s.open > 0) {
@@ -35,11 +37,11 @@ export default {
     const gap = s.t - b.at;
     if (act && gap > -.42 && !s.numb) {
       const right = b.kind === "thrust" ? act.tap : !act.tap && off(act.a, WAY[b.way]) < .62;
-      if (right && Math.abs(gap) <= FAIR) { const clean = Math.abs(gap) <= CLEAN; s.blows.shift(); s.streak++; s.guard -= clean ? 1 : .4; const gain = clean ? 3 + Math.min(12, Math.floor(s.streak / 4)) : 1; s.score += gain; s.reel = clean ? .7 : .3; s.stop = clean ? .06 : .02; s.lean = Math.cos(WAY[b.way]) * .5; s.emit("parry", { clean, a: WAY[b.way], n: s.streak, tap: b.kind === "thrust", early: gap < 0, ...mid(s) });
+      if (right && Math.abs(gap) <= fair(s)) { const clean = Math.abs(gap) <= CLEAN; s.blows.shift(); s.streak++; s.guard -= clean ? 1 : .4; const gain = clean ? 3 + Math.min(12, Math.floor(s.streak / 4)) : 1; s.score += gain; s.reel = clean ? .7 : .3; s.stop = clean ? .06 : .02; s.lean = Math.cos(WAY[b.way]) * .5; s.emit("parry", { clean, a: WAY[b.way], n: s.streak, tap: b.kind === "thrust", early: gap < 0, ...mid(s) });
         if (s.guard <= .01) { s.open = 2.3; s.hits = 0; s.lastA = null; s.blows = []; s.stop = .12; s.emit("break", mid(s)); } return; }
-      if (gap > -FAIR - .1) { s.numb = .16; b.spoiled = true; s.emit("wrong", { early: right && gap < 0 }); }
+      if (gap > -fair(s) - .1) { s.numb = .16; b.spoiled = true; s.emit("wrong", { early: right && gap < 0 }); }
     }
-    if (gap > FAIR) { s.blows.shift(); s.hearts--; s.streak = 0; s.hurt = 1; s.stop = .1; for (const q of s.blows) { q.at += .5; q.from += .5; } s.emit("ouch", { a: WAY[b.way] }); if (s.hearts <= 0) s.end("Foe " + s.foes + " got through."); }
+    if (gap > fair(s)) { s.blows.shift(); s.hearts--; s.streak = 0; s.hurt = 1; s.stop = .1; for (const q of s.blows) { q.at += .5; q.from += .5; } s.emit("ouch", { a: WAY[b.way] }); if (s.hearts <= 0) s.end("Foe " + s.foes + " got through."); }
     s.note = s.streak > 4 ? s.streak + " in a row" : "Foe " + s.foes;
   },
   draw(g, s) {

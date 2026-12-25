@@ -11,7 +11,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { availableParallelism, homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { Worker, isMainThread, parentPort } from "node:worker_threads";
+import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { ROOT } from "./files.mjs";
 import { random } from "./kit/run.mjs";
 
@@ -22,7 +22,7 @@ export const middle = list => { const l = [...list].sort((a, b) => a - b), n = l
 const mean = list => list.reduce((a, b) => a + b, 0) / (list.length || 1);
 
 // Things a hand can do in any game without looking at it.
-const ANY = {
+export const ANY = {
   "tap tap tap": (s, m) => ({ down: m.n % 30 < 6, x: 200, y: 480 }),
   "scrub": (s, m) => ({ down: m.n % 400 < 390, x: 200 + 150 * Math.sin(m.n / 9), y: 480 + 120 * Math.cos(m.n / 14) }),
   "flick about": (s, m) => { const k = m.n % 26; if (!k) { m.a = m.r.in(0, 7); m.x = m.r.in(120, 280); m.y = m.r.in(350, 600); } return { down: k < 14, x: m.x + Math.cos(m.a) * k * 11, y: m.y + Math.sin(m.a) * k * 11 }; },
@@ -61,7 +61,7 @@ async function measure(dir, ids) {
   const jobs = [], got = {}; for (const id of ids) { let habits; try { ({ habits } = await game(dir, id)); } catch (e) { console.error(id + ": today's kit cannot play this version. " + e.message.split("\n")[0]); continue; } got[id] = {}; for (const who of [...Object.keys(SKILL), ...Object.keys(habits)]) { got[id][who] = []; for (let i = 0; i < runsOf(id, who in SKILL ? who : "habit"); i++) jobs.push({ dir, id, who, seed: FROM + i }); } }
   // The long thinkers first, so no processor is left alone with one at the end.
   jobs.sort((a, b) => (b.who === "strong") - (a.who === "strong")); const broken = new Set();
-  await Promise.all(Array.from({ length: Math.min(jobs.length, Math.max(1, availableParallelism() >> 1)) }, () => new Promise((done, fail) => { const w = new Worker(fileURLToPath(import.meta.url)), next = () => { const j = jobs.shift(); if (j) w.postMessage(j); else { w.terminate(); done(); } }; w.on("message", ({ job, result, error }) => { if (error) { if (job.who in SKILL) broken.add(job.id); } else got[job.id][job.who].push(result); next(); }); w.on("error", fail); next(); })));
+  await Promise.all(Array.from({ length: Math.min(jobs.length, Math.max(1, availableParallelism() >> 1)) }, () => new Promise((done, fail) => { const w = new Worker(fileURLToPath(import.meta.url), { workerData: "measure" }), next = () => { const j = jobs.shift(); if (j) w.postMessage(j); else { w.terminate(); done(); } }; w.on("message", ({ job, result, error }) => { if (error) { if (job.who in SKILL) broken.add(job.id); } else got[job.id][job.who].push(result); next(); }); w.on("error", fail); next(); })));
   return Object.fromEntries(Object.entries(got).filter(([id]) => !broken.has(id) || console.error(id + ": this version could not be played")).map(([id, runs]) => [id, sum(id, Object.fromEntries(Object.entries(runs).filter(([, l]) => l.length)))]));
 }
 
@@ -70,8 +70,8 @@ export const read = () => JSON.parse(readFileSync(KEPT, "utf8"));
 export const current = id => nameOf(readFileSync(join(ROOT, "games", id + ".mjs")));
 export const measured = (data, id) => data.measured.filter(m => m.game === id).sort((a, b) => a.live < b.live ? -1 : 1);
 
-if (!isMainThread) parentPort.on("message", async job => { try { parentPort.postMessage({ job, result: await run(job) }); } catch (e) { parentPort.postMessage({ job, error: e.message }); } });
-else if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (!isMainThread && workerData === "measure") parentPort.on("message", async job => { try { parentPort.postMessage({ job, result: await run(job) }); } catch (e) { parentPort.postMessage({ job, error: e.message }); } });
+else if (isMainThread && process.argv[1] === fileURLToPath(import.meta.url)) {
   const { ORIGINALS, EARLIER, CLASSICS } = await import("./games/index.mjs"), args = process.argv.slice(2), n = args.indexOf("--at"), commit = n < 0 ? null : args.splice(n, 2)[1], t = args.indexOf("--live"), said = t < 0 ? null : args.splice(t, 2)[1], all = [...ORIGINALS, ...EARLIER, ...CLASSICS], data = existsSync(KEPT) ? read() : { measured: [], tries: [] };
   let dir = ROOT, name = current, live = said ?? new Date().toISOString().slice(0, 16) + "Z", from = null, ids = all;
   if (commit) {
@@ -84,5 +84,5 @@ else if (process.argv[1] === fileURLToPath(import.meta.url)) {
     data.measured = [...data.measured.filter(q => q !== had), { game: id, rules, live: had?.live ?? live, ...m }]; console.log(id.padEnd(8), "habit " + m.habit.share + " (" + m.habit.sure.join(" to ") + ") " + m.habit.name + " | score " + Object.values(m.score).join(" / ") + " | seconds " + Object.values(m.seconds).join(" / ") + " | quiet " + m.quiet); } }
   finally { if (dir !== ROOT) rmSync(dir, { recursive: true, force: true }); }
   data.measured.sort((a, b) => a.game < b.game ? -1 : a.game > b.game ? 1 : a.live < b.live ? -1 : 1);
-  writeFileSync(KEPT, "{\"measured\":[\n" + data.measured.map(m => JSON.stringify(m)).join(",\n") + "\n],\n\"tries\":[\n" + data.tries.map(m => JSON.stringify(m)).join(",\n") + "\n]}\n");
+  writeFileSync(KEPT, "{\"measured\":[\n" + data.measured.map(m => JSON.stringify(m)).join(",\n") + "\n],\n\"tries\":[\n" + data.tries.map(m => JSON.stringify(m)).join(",\n") + "\n],\n\"climbs\":[\n" + (data.climbs ?? []).map(m => JSON.stringify(m)).join(",\n") + "\n]}\n");
 }

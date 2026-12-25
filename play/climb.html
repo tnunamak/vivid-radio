@@ -17,8 +17,8 @@ h1{font-size:28px;line-height:1.15;margin:0 0 6px;font-weight:650}h2{font-size:1
 .soft,.about{color:var(--soft)}.about{font-size:14.5px;max-width:68ch;margin-bottom:14px}
 section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 16px;margin-top:16px}
 a{color:inherit;text-underline-offset:3px}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:18px}
-.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}.tile span{display:block;color:var(--soft);font-size:14px}.tile b{display:block;font-size:30px;font-weight:650;line-height:1.2;margin:2px 0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:18px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}.tile span{display:block;color:var(--soft);font-size:14px}.tile b{display:block;font-size:26px;font-weight:650;line-height:1.2;margin:2px 0}
 .bars{position:relative}
 .bar{display:grid;grid-template-columns:112px 1fr 56px;gap:10px;align-items:center;min-height:32px;font-size:15px;border-radius:6px}.bar:hover,.bar:focus-visible{background:color-mix(in srgb,var(--line) 45%,transparent)}
 .bar>span:last-child{font-variant-numeric:tabular-nums}
@@ -27,6 +27,8 @@ a{color:inherit;text-underline-offset:3px}
 .limit{position:absolute;top:0;bottom:0;border-left:1.5px dashed var(--soft)}
 .key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13.5px;color:var(--soft);margin:0 0 10px}.key i{display:inline-block;vertical-align:middle;margin-right:7px}
 .small{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:18px 22px}.small h3{font-size:15px;margin:0;font-weight:600}.small svg{display:block;width:100%;height:auto;overflow:visible}.small text{fill:var(--soft);font-size:12px}.small .now{fill:var(--ink);font-weight:600}
+.dot{width:10px;height:10px;border-radius:50%;border:2px solid var(--mark)}.dot.on{background:var(--mark)}.dot.no{border:0;width:2px;height:10px;border-radius:0;background:var(--soft)}
+.design svg{display:block;width:100%;height:auto;overflow:visible}.design text{fill:var(--soft);font-size:12px}.design .now{fill:var(--ink);font-weight:600;font-size:13px}.design h3{font-size:16px;margin:14px 0 4px;font-weight:600}.design details{margin-top:8px}.design summary{cursor:pointer;min-height:44px;display:flex;align-items:center;text-decoration:underline;text-underline-offset:3px}
 .pick{display:block;font-size:15px;margin-bottom:6px}.pick select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 10px;margin-left:6px}
 .wide{overflow-x:auto;margin:0 -16px;padding:0 16px}
 table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}th{font-weight:500;color:var(--soft);text-align:right;vertical-align:bottom;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}td{text-align:right;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left;padding-left:0;position:sticky;left:0;background:var(--card)}td.words,th.words{text-align:left}tr:last-child td{border-bottom:0}
@@ -40,13 +42,15 @@ dl{margin:0;font-size:15px}dt{font-weight:600;margin-top:10px}dd{margin:0;color:
 <main>
   <header><h1>How the games are climbing</h1><p class="soft" id="when"></p></header>
   <div class="tiles" id="tiles"></div>
-  <section id="real" aria-labelledby="h-real"><h2 id="h-real">Real plays</h2><p class="about" id="realabout"></p><div class="wide" id="plays"></div><div class="wide" id="visits"></div></section>
+  <section aria-labelledby="h-design"><h2 id="h-design">Design score, idea by idea</h2><p class="about" id="designabout"></p><div class="key"><span><i class="dot on"></i>Kept</span><span><i class="dot"></i>Judged, not kept</span><span><i class="dot no"></i>Thrown out before any judge saw it</span></div><div id="design"></div></section>
   <section aria-labelledby="h-habit"><h2 id="h-habit">What a mindless habit earns</h2><p class="about">A habit repeats one movement without looking. This is how much the best one gets, compared with a simulated ordinary player. Shorter is better.</p><div class="key" id="habitkey"></div><div class="bars" id="habit"></div></section>
   <section aria-labelledby="h-moves"><h2 id="h-moves">Games that changed since the first release</h2><p class="about">Each point is a version that went live. Every version met the same simulated players, so a line moves only when the game did.</p><label class="pick">Show <select id="which"></select></label><p class="about" id="better"></p><div class="small" id="moves"></div></section>
   <section aria-labelledby="h-all"><h2 id="h-all">Every number for every game</h2><p class="about" id="allabout"></p><div class="wide" id="all"></div></section>
   <section aria-labelledby="h-tries"><h2 id="h-tries">What was tried</h2><p class="about">Newest first, with what was thrown away. These trials used other simulated players and other matches than the bars above, so the same game can show a different number here.</p><ul class="tries" id="tries"></ul></section>
+  <section id="real" aria-labelledby="h-real"><h2 id="h-real">Real plays</h2><p class="about" id="realabout"></p><div class="wide" id="plays"></div><div class="wide" id="visits"></div></section>
   <section aria-labelledby="h-how"><h2 id="h-how">How to read this</h2><dl>
-    <dt>Can these numbers show that a game is fun?</dt><dd>No. They find games that can be beaten without thinking, that end too soon or that go quiet. Only real plays can show fun, and there are still very few.</dd>
+    <dt>Who gives the design score?</dt><dd>AI judges, who read the rules of two versions side by side and answer the tests of a game design handbook, without knowing which one is newer. Before they count, they have to notice faults that were planted on purpose, and see no difference between two identical games. They read rules. They do not play.</dd>
+    <dt>Can these numbers show that a game is fun?</dt><dd>No. The judges say which rules are better made. The other numbers find games that can be beaten without thinking, that end too soon or that go quiet. Only real plays can show fun, and there are still very few.</dd>
     <dt>Can a game beat every habit here and still have a lazy trick?</dt><dd>Yes. Only the habits somebody thought of are tried. The bars show a typical run, so a trick that wins big but rarely stays hidden too. The trick that broke Rubber or Lead was found by a critic, not by this measure.</dd>
     <dt>Who are the simulated players?</dt><dd>In some games, one program tries a few movements in a copy of the game and does the best one. Most games have a player written just for them. A beginner sees less and aims worse, but still plays better than somebody quite new. The 3D games are also tried with a clumsier newcomer, who only follows with their eyes. Some of these players are poor: in Downhill the strong one does worse than the beginner. In the puzzle games they move faster than a person, so runs look too short.</dd>
     <dt>Why is Downhill not among the games that changed?</dt><dd>Only its simulated player was repaired. The game is the same.</dd>
