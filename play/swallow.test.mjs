@@ -1,11 +1,15 @@
-// What keeps Swallow Me a choice: swimming into whatever is nearest cannot pay a second sea.
+// What keeps Swallow Me a choice: go in now or feed first depends on what you wear and see.
 import test from "node:test";
 import assert from "node:assert/strict";
-import game, { GOALS, SWALLOWS, WORTH, open } from "./games/swallow.mjs";
+import game, { WORTH, open, worthOf } from "./games/swallow.mjs";
 import { play } from "./kit/mind.mjs";
 
-test("swallows of bare fish, even loved ones, never pay a limited sea", () => {
-  for (let sea = 1; sea < GOALS.length; sea++) assert.ok(1.1 * SWALLOWS * WORTH[1] * 2 < GOALS[sea], "sea " + (sea + 1) + " can be paid without fattening a fish");
+test("a meal pays only for colours you are not wearing, and twice for a new loved one", () => {
+  const s = { sea: "feast", skins: [1, 2] };
+  assert.equal(worthOf(s, { kinds: [1, 2] }), 0);
+  assert.equal(worthOf(s, { kinds: [1, 3] }), WORTH[1]);
+  assert.equal(worthOf(s, { kinds: [3, 4, 5] }), 2 * WORTH[3]);
+  assert.equal(worthOf({ ...s, skins: [4] }, { kinds: [3, 4] }), WORTH[1]);
 });
 
 test("a calm bare fish cannot swallow you; a fed or charging one can", () => {
@@ -28,11 +32,11 @@ const nearest = s => {
 };
 const toward = (x, y) => { const d = Math.hypot(x, y) || 1; return { down: true, x: 200 + x / d * 80, y: 430 + y / d * 80 }; };
 
-test("swimming into the nearest mouth gets through the first sea and no further", () => {
+test("swimming into the nearest mouth never reaches the Vast", () => {
   for (const seed of [5, 102, 199]) {
     const { s } = play(game, { seed, seconds: 150, hand: nearest });
     assert.ok(s.over && !s.won, "seed " + seed + " was still going");
-    assert.equal(s.depth, 1, "seed " + seed + " ended in sea " + (s.depth + 1));
+    assert.ok(s.depth < 6, "seed " + seed + " ended in sea " + (s.depth + 1));
   }
 });
 
@@ -66,16 +70,32 @@ test("a fish wears what it takes, and both burst when a colour would repeat", ()
   assert.deepEqual(charge([3], [1, 3])[0], ["burst", 2]);
 });
 
-test("the same fat fish is worth feeding beside one neighbour and not beside another", () => {
-  const big = { kinds: [1, 2], x: 0, y: -200 }, feed = near => game.players.planner.skins({ depth: 2, sea: "feast", cs: [big, ...near] }, big);
-  assert.ok(feed([{ kinds: [1], x: 100, y: -200 }, { kinds: [4], x: -100, y: -200 }]) > 2);
-  assert.equal(feed([{ kinds: [1], x: 100, y: -200 }, { kinds: [2], x: -100, y: -200 }]), 2);
+test("the same fat fish is worth feeding in one place and going into in another", () => {
+  const big = { kinds: [1, 2], x: 0, y: -200, state: "rest" };
+  const fed = (near, { glow = 1, skins = [] } = {}) => game.players.planner.skins({ depth: 2, sea: "open", skins, glow, got: 0, cs: [big, ...near] }, big) > 2;
+  const mate = (kinds, x = 90, state = "swim") => ({ kinds, x, y: -200, state });
+  assert.ok(fed([mate([3])]));
+  assert.ok(!fed([mate([2])]), "both neighbours would burst it");
+  assert.ok(!fed([mate([3])], { glow: .3 }), "light is low");
+  assert.ok(!fed([mate([3])], { skins: [3] }), "the only new neighbour is a colour you wear");
+  assert.ok(!fed([mate([3], 400)]), "the neighbour is far off");
+  assert.ok(!fed([mate([3]), mate([3], -90, "notice")]) || !fed([mate([3]), mate([2], -90, "notice")]), "something else is coming");
 });
 
-test("the planner and the five-feeder play without breaking, and leave the first sea", () => {
-  for (const name of ["planner", "five"]) {
+test("all five colours in one mouth brings the moon at once", () => {
+  let done = false, rose = false;
+  play(game, { seed: 5, seconds: 6, hand: () => ({ down: false, x: 200, y: 430 }), each: ({ s }, heard) => {
+    rose ||= heard.some(e => e.kind === "crown") && s.moons.length === 2;
+    if (done) return; done = true; s.swallows = 3; s.depth = 2; s.safe = 0; s.sw = 9;
+    s.cs = [{ ...s.cs.find(c => c.kinds[0]), kinds: [1, 2, 3, 4, 5], x: 0, y: -75, h: Math.PI / 2, state: "rest", at: 0, script: false }]; s.h = -Math.PI / 2;
+  } });
+  assert.ok(rose);
+});
+
+test("the planner and the habits play without breaking, and leave the first sea", () => {
+  for (const name of ["planner", "feeder", "five"]) {
     const { s } = play(game, { seed: 102, seconds: 90, hand: game.hand(game.players[name]) });
     assert.ok(s.depth >= 1, name + " never left the first sea");
-    assert.ok(s.left >= 0 && s.skins.length <= 5 && new Set(s.skins).size === s.skins.length);
+    assert.ok(s.skins.length <= 5 && new Set(s.skins).size === s.skins.length, name);
   }
 });
