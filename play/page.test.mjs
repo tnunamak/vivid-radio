@@ -53,6 +53,11 @@ test("every game on the phone page", { skip: !existsSync(browserAt) && "no brows
     if (shots) await page.screenshot({ path: join(shots, "pair.png") });
     await page.tap("#pair button:last-child"); assert.equal(await page.evaluate(() => lab.desk.game.id + lab.desk.screen), two[1] + "title"); await page.evaluate(() => lab.go("home")); assert.equal(await page.isVisible("#pair"), false); await context.close();
   });
+  const deep = games.find(g => g.space);
+  if (deep) await t.test("a browser that cannot draw 3D says so and never starts the match", async () => {
+    const page = await browser.newPage(); await page.addInitScript(() => { const real = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...more) { return kind === "webgl2" ? null : real.call(this, kind, ...more); }; });
+    await page.goto(url + "#" + deep.id); await page.waitForFunction(() => /cannot do that/.test(document.querySelector("#title small").textContent)); await page.click("#title"); assert.equal(await page.evaluate(() => lab.desk.screen), "title"); await page.close();
+  });
   const [pair] = (await loadPairs()).filter(q => games.some(g => g.id === q.game));
   if (pair) await t.test("two versions are played blind and one is chosen", async () => {
     const context = await browser.newContext({ viewport: { width: 412, height: 785 }, hasTouch: true, isMobile: true }), page = await context.newPage(), wrong = [], shoot = name => shots && page.screenshot({ path: join(shots, "choose-" + name + ".png") }); page.on("pageerror", e => wrong.push(e.message));

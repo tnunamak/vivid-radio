@@ -13,10 +13,11 @@ export function struck(parts, f, seconds, { knock = .3, soft = .002, drop = 0, s
   let top = 0; for (const v of out) top = Math.max(top, Math.abs(v)); if (top) for (let i = 0; i < n; i++) out[i] /= top; return out;
 }
 // What a long hard pipe gives back: a few clear slaps, then a dark tail.
-export function pipe(seconds, side) {
-  const n = Math.round(seconds * RATE), out = new Float32Array(n), r = noise(31 + side); let low = 0;
-  for (let i = 0; i < n; i++) { const t = i / RATE, shut = .5 * Math.exp(-t * 2.4) + .035; low += (r() - low) * shut; out[i] = low * Math.exp(-t * 3.4) * Math.min(1, t / .03) * .5; }
-  for (const [at, g] of [[.021, .5], [.037, -.36], [.058, .3], [.083, -.22], [.121, .16]]) out[Math.round((at + side * .0013) * RATE)] += g; return out;
+// It has to be made at the rate the phone plays at, or the browser refuses it.
+export function pipe(seconds, side, rate = RATE) {
+  const n = Math.round(seconds * rate), out = new Float32Array(n), r = noise(31 + side); let low = 0;
+  for (let i = 0; i < n; i++) { const t = i / rate, shut = .5 * Math.exp(-t * 2.4) + .035; low += (r() - low) * shut; out[i] = low * Math.exp(-t * 3.4) * Math.min(1, t / .03) * .5; }
+  for (const [at, g] of [[.021, .5], [.037, -.36], [.058, .3], [.083, -.22], [.121, .16]]) out[Math.round((at + side * .0013) * rate)] += g; return out;
 }
 export const SAMPLES = { bell: () => struck(BELL, 392, 3, { knock: .12, soft: .003 }), iron: () => struck(IRON, 74, .9, { knock: .9, drop: 1.5 }), low: () => struck([[1, 1, .8], [2, .2, .3]], 46, 1, { knock: .25, drop: 2.2 }) };
 
@@ -31,18 +32,19 @@ export function createRoom({ context = null } = {}) {
   let ac, out, dry, wet, kept, wind, on = true, song = null, dim = null;
   function build() {
     const A = globalThis.AudioContext || globalThis.webkitAudioContext; if (!A && !context) return false; ac = context ?? new A({ latencyHint: "interactive" });
-    const keep = (left, right = null) => { const b = ac.createBuffer(right ? 2 : 1, left.length, RATE); b.copyToChannel(left, 0); if (right) b.copyToChannel(right, 1); return b; };
+    const keep = (left, right = null, rate = RATE) => { const b = ac.createBuffer(right ? 2 : 1, left.length, rate); b.copyToChannel(left, 0); if (right) b.copyToChannel(right, 1); return b; };
     out = ac.createDynamicsCompressor(); out.threshold.value = -10; out.ratio.value = 6; out.attack.value = .003; out.release.value = .16; const loud = ac.createGain(); loud.gain.value = .8; out.connect(loud).connect(ac.destination);
     // The music goes through one filter that closes as the light goes.
     dim = ac.createBiquadFilter(); dim.type = "lowpass"; dim.frequency.value = 6000; dim.connect(out);
-    dry = ac.createGain(); dry.connect(out); wet = ac.createConvolver(); wet.buffer = keep(pipe(1.7, 0), pipe(1.7, 1)); const back = ac.createGain(); back.gain.value = .5; wet.connect(back).connect(out);
+    dry = ac.createGain(); dry.connect(out); wet = ac.createConvolver(); wet.buffer = keep(pipe(1.7, 0, ac.sampleRate), pipe(1.7, 1, ac.sampleRate), ac.sampleRate); const back = ac.createGain(); back.gain.value = .5; wet.connect(back).connect(out);
     kept = Object.fromEntries(Object.entries(prepare()).map(([name, wave]) => [name, keep(wave)]));
     // The sound of rolling: noise through the pipe, brighter and louder with speed and lean.
     const r = noise(5), n = new Float32Array(RATE * 2); let low = 0; for (let i = 0; i < n.length; i++) { low += (r() - low) * .2; n[i] = low * (.75 + .25 * Math.sin(i / RATE * Math.PI * 2 * 11)); }
     const src = ac.createBufferSource(), band = ac.createBiquadFilter(), gain = ac.createGain(), pan = ac.createStereoPanner(); src.buffer = keep(n); src.loop = true; band.type = "lowpass"; band.frequency.value = 200; band.Q.value = 2; gain.gain.value = 0; src.connect(band).connect(gain).connect(pan).connect(out); src.start(); wind = { band, gain, pan, src };
     return true;
   }
-  function ready() { if (!on) return false; if (!ac && !build()) return false; if (!context && ac.state !== "running") ac.resume().catch(() => {}); return true; }
+  // A phone whose sound cannot be set up plays on in silence.
+  let broken = false; function ready() { if (!on || broken) return false; try { if (!ac && !build()) return false; } catch (e) { broken = true; console.error(e); return false; } if (!context && ac.state !== "running") ac.resume().catch(() => {}); return true; }
   // far is in metres: further is quieter, duller and more of the pipe.
   function hit(name, { rate = 1, g = .5, pan = 0, far = 0, at = 0, room = .4, to = dry } = {}) {
     const src = ac.createBufferSource(), dull = ac.createBiquadFilter(), gain = ac.createGain(), side = ac.createStereoPanner(), send = ac.createGain(), when = ac.currentTime + at, near = 1 / (1 + far * .035);
@@ -62,7 +64,7 @@ export function createRoom({ context = null } = {}) {
     end() { [7, 4, 2, 0].forEach((i, n) => hit("bell", { rate: 2 ** (semis(i - 5) / 12), g: .28, at: .1 + n * .24, room: 1 })); },
   };
   function band(tune, heat, { light = 1, speed = 0, lean = 0 } = {}) {
-    if (wind) { const t = ac.currentTime, going = tune && heat != null; wind.gain.gain.setTargetAtTime(going ? .1 + .16 * Math.min(1, speed) : 0, t, .06); wind.band.frequency.setTargetAtTime(150 + 260 * speed + 420 * Math.abs(lean), t, .05); wind.pan.pan.setTargetAtTime(lean * .6, t, .05); dim.frequency.setTargetAtTime(300 + 7000 * light * light, t, .2); }
+    if (broken) return; if (wind) { const t = ac.currentTime, going = tune && heat != null; wind.gain.gain.setTargetAtTime(going ? .1 + .16 * Math.min(1, speed) : 0, t, .06); wind.band.frequency.setTargetAtTime(150 + 260 * speed + 420 * Math.abs(lean), t, .05); wind.pan.pan.setTargetAtTime(lean * .6, t, .05); dim.frequency.setTargetAtTime(300 + 7000 * light * light, t, .2); }
     if (!tune || heat == null) { song = null; return; } if (!ready() || !context && ac.state !== "running") return;
     const now = ac.currentTime, beat = 60 / tune.bpm / 4; if (!song || now - song.at > 1) song = { at: now + .06, n: 0, heat }; song.heat += (heat - song.heat) * .03;
     for (; song.at < now + .12; song.at += beat, song.n++) {

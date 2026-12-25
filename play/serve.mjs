@@ -1,6 +1,7 @@
 // Serves the lab and writes down each match, so a run that felt good or bad can be
 // played back exactly.  node serve.mjs [--port 4470] [--host 127.0.0.1] [--data dir]
 import { createServer } from "node:http";
+import { gzipSync } from "node:zlib";
 import { existsSync } from "node:fs";
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -21,7 +22,7 @@ async function same(play) {
 }
 export function createLab({ data = join(homedir(), ".local/share/game-lab") } = {}) {
   return createServer(async (req, res) => {
-    const send = (code, body = "", head = {}) => { res.writeHead(code, { "x-content-type-options": "nosniff", ...head }); res.end(req.method === "HEAD" ? undefined : body); };
+    const send = (code, body = "", head = {}) => { const small = /gzip/.test(req.headers["accept-encoding"]) && /text|json/.test(head["content-type"]) && body.length > 1000; if (small) body = gzipSync(body); res.writeHead(code, { "x-content-type-options": "nosniff", ...(small && { "content-encoding": "gzip", vary: "accept-encoding" }), ...head }); res.end(req.method === "HEAD" ? undefined : body); };
     try {
       const path = decodeURIComponent(new URL(req.url, "http://x").pathname).slice(1) || "index.html", kind = /^api\/(play|feel)$/.exec(path)?.[1];
       if (kind) {

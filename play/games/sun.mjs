@@ -94,7 +94,8 @@ export default {
     // It got past you. Hold back and it will roll round you: that is not lost yet.
     if (b.z < you.z - 1.2 && !s.behind) { s.behind = true; s.warm = 0; s.emit("past", { a: angle(b) }); }
     if (b.z < you.z) { const at = spot(you.a, RY), d = Math.hypot(b.x - at.x, b.y - at.y, b.z - you.z); if (d < TOUCH && b.vz > you.v) { const a = angle(b), way = a < you.a ? -1 : 1; b.vx += Math.cos(a) * way * 70 * dt; b.vy += Math.sin(a) * way * 70 * dt; } }
-    if (b.z < you.z - 7) { s.lost++; s.light -= .3; s.warm = 0; s.behind = false; s.emit("slip", { a: angle(b) }); serve(s, false); }
+  // The first slips are cheap: nobody should lose a run they have not begun to understand.
+    if (b.z < you.z - 7) { s.lost++; s.light -= Math.min(.3, .1 + s.t * .005); s.warm = 0; s.behind = false; s.emit("slip", { a: angle(b) }); serve(s, false); }
     s.light -= (k.drain + .00042 * s.t) * dt; s.heat = clamp(.15 + s.warm * .11, 0, 1); s.meter = clamp(s.light, 0, 1); s.score = Math.floor(you.z); s.note = "metres";
     grow(s); if (s.light <= 0) s.end(s.lost ? "The sun went out. It slipped past you " + (s.lost > 1 ? s.lost + " times." : "once.") : "The sun burned out.");
   },

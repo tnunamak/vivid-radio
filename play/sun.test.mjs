@@ -23,6 +23,7 @@ test("a careful thumb gets much further than a habit, and every run ends", () =>
   const far = who => { const list = Array.from({ length: 9 }, (_, n) => { const { s } = play(sun, { seed: n + 1, seconds: 420, ...who }); assert.ok(s.over, "a run that never ends"); return s.score; }).sort((a, b) => a - b); return list[4]; };
   const careful = far({ skill: 1 }), clumsy = far({ skill: .2 }), still = far({ hand: () => ({ down: true, x: 200, y: 600 }) }), follow = far({ hand: s => ({ down: true, x: clamp(200 + angle(s.sun) / WALL * 160, 6, 394), y: 600 }) }), sweep = far({ hand: s => ({ down: true, x: s.t % 1.4 < .7 ? 350 : 50, y: 600 }) });
   assert.ok(careful > 2.2 * Math.max(still, follow, sweep), [careful, clumsy, still, follow, sweep].join(" ")); assert.ok(clumsy > 1.2 * Math.max(still, follow, sweep)); assert.ok(careful > 1.4 * clumsy);
+  assert.ok(sweep > 300, "a wild thumb loses before it has learned anything: " + sweep);
 });
 test("with a light that no ring can feed for ever, even a perfect run ends", () => {
   const q = openSession(sun, { seed: 2 }); q.send("down", 200, 600); for (let n = 0; n < 120 * 600 && !q.s.over; n++) { for (const row of q.s.row) for (const ring of row.rings) ring.r = 99; q.tick(); } assert.ok(q.s.over); assert.ok(q.s.t < 420, String(q.s.t));
