@@ -58,7 +58,9 @@ export const NEWCOMERS = {
   // "Shake the string. Ring every star." Flick between the middle and past the lowest dark star, on its side.
   moon: h => (s, m) => {
     const dark = late(m, h, s.stars.filter(q => !q.lit).map(q => ({ x: q.x, y: q.y }))), q = dark.reduce((a, b) => !a || b.y > a.y ? b : a, null), e = wobble(m, h, 1.2);
-    return { down: true, x: q && (m.n / ticks(.3) | 0) % 2 ? q.x + Math.sign(q.x - 200) * 40 + e.x : 200, y: 600 };
+    // Nobody shakes like a clock. A beat that never changes leaves places on the string where the waves always cancel.
+    if (!(m.n < m.turn)) { m.out = !m.out; m.turn = m.n + ticks(.2 + m.r() * .3); }
+    return { down: true, x: q && m.out ? q.x + Math.sign(q.x - 200) * 40 + e.x : 200, y: 600 };
   },
   // "Drag the pond to fold it. Land frogs on fireflies." Carry the closest frog to its firefly.
   pleat: h => gestures(h, .4, s => ({ frogs: s.frogs.map(q => ({ x: q.x, y: q.y })), flies: s.flies.map(q => ({ x: q.x, y: q.y })) }), (seen, m) => {

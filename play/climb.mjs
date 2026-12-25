@@ -39,7 +39,7 @@ $("tiles").append(
 }
 
 // Every idea of a climb in the order it was tried. The line is the best version so far, held against the game the climb began with.
-const WHY = { kept: "Kept", fell: "Thrown out", worse: "Not better", liked: "Liked, but another idea was liked more", little: "Added too little for one more rule" };
+const WHY = { kept: "Kept", fell: "Thrown out", worse: "Not better", liked: "Liked, but another idea was liked more", little: "Added too little for one more rule", lost: "Lost the second round, before stricter judges and on fresh matches", broken: "Did not run" };
 $("designabout").textContent = "AI judges compare each version with the game as it was when the climb began, by the tests of a game design handbook. 0 is just as good, 100 is better in everything without a doubt. An idea reaches the judges only if simulated players show that lazy play and short runs did not get worse. The one that is kept was judged again by stricter judges, so it can stand a little below a first mark.";
 for (const c of climbs) {
   const W = Math.max(290, Math.min(640, $("design").clientWidth)), H = 210, L = 34, R = 20, T = 16, B = 30, n = c.tries.length, top = Math.max(40, ...c.tries.map(t => t.height ?? 0)) + 10, x = i => L + i / n * (W - L - R), y = v => T + (1 - v / top) * (H - T - B), kept = c.tries.filter(t => t.end === "kept").length;

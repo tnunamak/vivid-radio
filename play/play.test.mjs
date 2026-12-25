@@ -94,3 +94,11 @@ test("Drumskin: let go as a marble lands and it springs up; hold it a moment and
   };
   const up = Math.abs(throwAfter(0)), across = throwAfter(.7); assert.ok(across > 60, across + " across"); assert.ok(up < across * .35, up + " against " + across);
 });
+
+test("Moonstring: a near miss pulls the star closer, a far miss does not, and a far star pays more", () => {
+  const moon = games.find(g => g.id === "moon"), swing = (reach, star) => { // the string is laid by hand: out to `reach`, and back
+    const s = begin(moon, 5), i = createInput(); s.embers = []; const q = { ...s.stars[0], x: 200 + star, y: 400, home: { x: 200 + star, y: 400 }, drift: 0, lit: false, ready: true, born: -9 }; s.stars = [q, { ...q, x: 60, home: { x: 60, y: 400 } }];
+    const lay = x => { s.now.fill(200 + x); s.was.fill(200 + x); s.tick = 1; advance(moon, s, i); }; i.queue.push({ type: "down", x: 200, y: 600 }); lay(0); lay(reach); lay(0); const score = s.score; for (let n = 0; n < 60; n++) { s.now.fill(200); s.was.fill(200); advance(moon, s, i); } return { near: q.x - 200, lit: q.lit, score };
+  };
+  assert.ok(swing(100, 130).near < 115, "a near miss"); assert.equal(swing(30, 130).near, 130, "a far miss"); const close = swing(150, 60), wide = swing(150, 130); assert.ok(close.lit && wide.lit); assert.ok(wide.score > close.score + 5, wide.score + " against " + close.score);
+});

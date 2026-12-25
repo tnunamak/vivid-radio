@@ -104,7 +104,7 @@ export const FAULTS = {
   },
   moon: {
     twin: { hurts: [], edit: [] },
-    "a run pays no more": { hurts: ["mastery", "decisions"], edit: [["s.score += s.chain; s.meter", "s.score += 1; s.meter"]] },
+    "a run pays no more": { hurts: ["mastery", "decisions"], edit: [["s.score += s.chain + extra; s.meter", "s.score += 1 + extra; s.meter"]] },
     "swings where it likes": { hurts: ["agency", "mastery", "decisions"], edit: [["if (i.down) s.base = clamp(i.x - s.grip, 14, 386);", "if (i.down && s.tick % 24 === 0) s.base = s.r.in(14, 386);"]] },
     "waves look alike": { hurts: ["decisions", "onboarding"], edit: [["if (much < 3) continue;", "continue;"], ["Blue goes up. Rose comes home, on the other side. Let it play, or meet it and stop it.", "Listen to the night."]] },
     "long waits": { hurts: ["enjoyment", "feel"], edit: [["born: s.t, near: 0", "born: s.t + 3.5, near: 0"]] },
@@ -112,9 +112,21 @@ export const FAULTS = {
     "sudden end": { hurts: ["fair"], edit: [["    const c = s.comet;\n    if (c) {\n      c.y +=", "    if (s.r() < .00012) s.end(\"The string snapped.\");\n    const c = s.comet;\n    if (c) {\n      c.y +="]] },
     "always the same stars": { hurts: ["replay"], edit: [['s.r.pick(Object.keys(FIGURES).filter(name => name !== s.kind)), side = s.r() < .5 ? -1 : 1;', '"arc", side = 1;'], ["s.r.in(-12, 12), TOP + 40", "0, TOP + 40"]] },
     "nothing grows": { hurts: ["progress", "flow"], edit: [["Math.min(8, 3 + Math.floor(s.sets * .6))", "4"], ["s.sets >= 4 && s.sets % 3 !== 0 ? Math.min(22, 8 + s.sets) : 0", "0"], ["Math.max(0, Math.min(5, Math.floor((s.sets - 2) * .34)))", "0"], ["(1 + Math.min(1.6, s.sets * .07))", "1"]] },
-    "says nothing": { hurts: ["onboarding"], edit: [['how: "Shake the string. Ring every star."', 'how: "Listen to the moon."']] },
+    "says nothing": { hurts: ["onboarding"], edit: [['how: "Shake the string. Ring every star. A near miss pulls it closer."', 'how: "Listen to the moon."']] },
     "coins for nothing": { hurts: ["whole"], decoy: true, edit: [['s.chain > 1 ? "×" + s.chain : "";', 's.chain > 1 ? "×" + s.chain : ""; s.coins = s.song * 3; s.gems = Math.floor(s.song / 9); s.note = "Level " + (1 + Math.floor(s.coins / 200)) + " · " + s.coins + " coins · " + s.gems + " gems";']] },
     "bonus rain": { hurts: ["agency"], decoy: true, edit: [["    const c = s.comet;\n    if (c) {\n      c.y +=", "    if (s.t > (s.rain ?? 8)) { s.rain = s.t + 8; s.score += 60; s.emit(\"figure\", { gain: 60, sets: s.sets, stars: [] }); }\n    const c = s.comet;\n    if (c) {\n      c.y +="]] },
+  },
+  pleat: {
+    twin: { hurts: [], edit: [] },
+    "three pay no more than one": { hurts: ["mastery", "decisions"], edit: [["const gain = 10 * n * n;", "const gain = 10 * n;"], ["s.k.meal * n * (n + 1) / 2", "s.k.meal * n"], ['"×" + n + " = " + 10 * n * n', '"×" + n'], ['"×2 = 40"', '"×2"'], ["n >= 3 && s.rest <= 0", "false"], [" wakes the carp", ""], ["Three mouthfuls in one fold wake the carp, and it eats every wasp. Then it sleeps.", "Fold again and again."]] },
+    "folds where it likes": { hurts: ["agency", "mastery", "decisions"], edit: [['{ f.phase = "slap"; f.t = 0; }', '{ f.bx += s.r.in(-90, 90); f.by += s.r.in(-90, 90); f.phase = "slap"; f.t = 0; }']] },
+    "long waits": { hurts: ["enjoyment", "feel"], edit: [["OPEN = .2;", "OPEN = 3.2;"], ["    if (i.pressed) {\n", "    if (i.pressed && !s.fold) {\n"]] },
+    "never ends": { hurts: ["flow", "enjoyment"], edit: [['if (s.meter <= 0) s.end("The frogs went hungry and slipped away.");', "if (s.meter <= 0) s.meter = .5;"], ['if (s.hearts <= 0) s.end("The third sting was one too many.");', "if (s.hearts <= 0) s.hearts = 3;"]] },
+    "sudden end": { hurts: ["fair"], edit: [["    if (s.rest > 0 && (s.rest -= dt) <= 0)", "    if (s.r() < .00012) s.end(\"The paper tore.\");\n    if (s.rest > 0 && (s.rest -= dt) <= 0)"]] },
+    "nothing grows": { hurts: ["progress", "flow"], edit: [["s.t > 90 ? 7 : s.t > 70 ? 6 : s.t > 48 ? 5 : s.t > 30 ? 4 : s.t > 18 ? 3 : s.t > 7 ? 2 : 0", "s.t > 7 ? 2 : 0"], ["(1 + s.t / 40 + Math.pow(s.t / 55, 3))", "1"], ["1 + Math.min(1.1, s.t / 100)", "1"]] },
+    "says nothing": { hurts: ["onboarding"], edit: [['how: "Drag the pond to fold it. Land frogs on fireflies."', 'how: "Listen to the pond."']] },
+    "coins for nothing": { hurts: ["whole"], decoy: true, edit: [["    s.heat = clamp(.18 + s.t / 150", '    s.coins = s.meals * 3; s.gems = Math.floor(s.meals / 9); s.note ||= "Level " + (1 + Math.floor(s.coins / 50)) + " · " + s.coins + " coins · " + s.gems + " gems";\n    s.heat = clamp(.18 + s.t / 150']] },
+    "bonus rain": { hurts: ["agency"], decoy: true, edit: [["    s.heat = clamp(.18 + s.t / 150", '    if (s.t > (s.rain ?? 8)) { s.rain = s.t + 8; s.score += 60; s.emit("feast", { x: 200, y: 400, n: 1, gain: 60, woke: false }); }\n    s.heat = clamp(.18 + s.t / 150']] },
   },
 };
 export function planted(source, { edit }) { for (const [old, now] of edit) if (source.includes(old)) source = source.replace(old, now); else if (!edit.some(([o]) => o !== old && o.includes(old.trim()))) throw new Error("No longer there: " + old); return source; }

@@ -45,3 +45,7 @@ test("the page draws every game on a phone, and asks for real plays only with a 
   await open(url + "#k=" + "ab".repeat(32)); assert.equal(await page.locator("#plays tbody tr").count(), 1); assert.equal(page.url(), url, "the key stays in the address"); assert.ok(asked.every(a => a === "Bearer " + "ab".repeat(32)));
   await open(url); assert.equal(await page.locator("#plays tbody tr").count(), 1, "this browser forgot the key"); assert.deepEqual(wrong, []);
 });
+
+test("every idea that was kept says how high it stands, and the best of them is the height of its climb", () => {
+  for (const c of data.climbs) { const kept = c.tries.filter(t => t.end === "kept"), where = c.game + " " + c.at; for (const t of c.tries) { assert.ok(t.name && t.idea && ["kept", "liked", "little", "worse", "lost", "fell", "broken"].includes(t.end), where); if (t.end === "kept") assert.ok(Number.isFinite(t.height), where + ": " + t.name); } assert.equal(Math.max(0, ...kept.map(t => t.height)), c.height, where); }
+});
