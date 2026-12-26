@@ -967,3 +967,20 @@ test("a slow foreground link leaves room for music, unless the picture is missin
   assert.equal(q.next(jobs, false, false), undefined, "no link queued on the first picture back")
   picture(1); assert.equal(q.next(jobs, false, false), visible)
 })
+
+test("an approaching program cannot starve between recurring stalls", () => {
+  for (const steady of [false, true]) {
+    const queue = createPreparation(), requests = new Set()
+    for (const [kind, seconds] of Object.entries({song: -1, rocks: 0, dive: 1, temple: 1, meeting: 1, dream: 1, portal: 4, guest: 5, stairs: 8, plane: 12, distant: 60})) {
+      requests.add({kind, due: () => seconds})
+    }
+    let waited = 0, n = 0
+    while (requests.size) {
+      const ms = steady ? 31 : ++n % 26 ? 26 : 105
+      queue.picture(ms); waited += ms
+      const job = queue.next(requests, false, false)
+      assert.ok(waited <= (requests.size === 1 ? 8500 : 2300), requests.values().next().value.kind + " starved")
+      if (job) { requests.delete(job); queue.linked(); waited = 0 }
+    }
+  }
+})

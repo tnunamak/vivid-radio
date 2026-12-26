@@ -68,8 +68,10 @@ void main(){
   }
   // The journal's own wish: in a song that is not quiet, five songs after the last at the earliest, and only where great things stand near. It waits for that to the end of the song, and asks for less and less.
   const eligible = a => a.songs > 1 && a.ago("temple") >= REST && a.ago("drawn") > 0 && (water.heard?.intimacy ?? 0) < .3
-  const ready = ctx.prepare?.(object, () => temple.asked || water.almanac && eligible(water.almanac) ? 1 : Infinity)
-  const wished = t => { const a = water.almanac; if (!a) return false; if (a.songs !== song) { song = a.songs; since = t } return eligible(a) && t - since > 12 && !((water.ends ?? Infinity) - t < 24) }
+  let waiting = false
+  const timeLeft = t => (water.ends ?? Infinity) - t >= 24
+  const ready = ctx.prepare?.(object, t => waiting ? 0 : temple.asked || water.almanac && eligible(water.almanac) && timeLeft(t) ? 1 : Infinity)
+  const wished = t => { const a = water.almanac; if (!a) return false; if (a.songs !== song) { song = a.songs; since = t } return eligible(a) && t - since > 12 && timeLeft(t) }
   const go = state => { temple.state = state; left = BEATS; quick = false }
   return {
     object,
@@ -79,8 +81,13 @@ void main(){
       const now = water.song?.phrase ?? 0, turned = phrase !== null && (now !== phrase || t - turnedAt > PHRASE); if (turned || phrase === null) turnedAt = t; phrase = now
       const may = free(t)
       if (temple.state === "away") {
-        temple.asked = Math.max(0, temple.asked - dt); if (!turned || !may || soon(t)) return; const wish = wished(t); if (!wish && !temple.asked || ready?.() === false) return
+        temple.asked = Math.max(0, temple.asked - dt)
+        if (waiting && (ready() || !may || soon(t) || !temple.asked && !wished(t))) waiting = false
+        if (!turned || !may || soon(t)) return
+        waiting = false
+        if (!wished(t) && !temple.asked) return
         temple.full = around(); if (!temple.asked && temple.full < MOST + (LEAST - MOST) * clamp((t - since) / Math.max(30, (water.ends ?? since + 180) - 24 - since))) return
+        if (ready?.() === false) { waiting = true; return } // this phrase lacked only the mirror
         temple.asked = 0; temple.on = true; temple.k = temple.stands = 0; level(right); side = halves[0] >= halves[1] ? 1 : -1; go("comes")
       } else if (!may && !quick) { temple.state = "goes"; quick = true } // the way is free at once
       else if (temple.state === "stands" && (turned && ++temple.stands >= STANDS || t - stood > LONGEST)) go("goes")

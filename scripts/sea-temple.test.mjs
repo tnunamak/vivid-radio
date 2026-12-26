@@ -1,15 +1,16 @@
 // The temple (public/sea/temple.js): the music brings it and takes it away, whoever steers has the free sea at once, and it never runs together with the portal.
 import test from "node:test"
+import {createPreparation} from "../public/sea/pace.js"
 import assert from "node:assert/strict"
 import {registerHooks} from "node:module"
 const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
 const THREE = await import("three"), {create, BEATS, FAR, OPENS, STANDS} = await import("../public/sea/temple.js"), portal = await import("../public/sea/portal.js"), builder = await import("../public/sea/song.js"), {createPost} = await import("../public/sea/post.js"), {createWater} = await import("../public/sea/water.js"), {createHelper} = await import("../public/sea/helper.js"), {createAlmanac} = await import("../public/sea/almanac.js"), {REST, MOST, LEAST, PHRASE, LONGEST} = await import("../public/sea/temple.js"), {createInk} = await import("../public/sea/ink.js"), {createGate} = await import("../public/sea/portal-gate.js"); hooks.deregister()
 const GAP = 30 // steps between two beats
 // A camera that looks along yaw(step) and a song whose phrases are eight beats long.
-const bench = ({beats: sounds = () => true, yaw = () => 0, uneven = () => 0, water = createWater()} = {}) => {
+const bench = ({prepare, beats: sounds = () => true, yaw = () => 0, uneven = () => 0, water = createWater()} = {}) => {
   const drawn = [], renderer = {target: null, getRenderTarget() { return this.target }, setRenderTarget(t) { this.target = t }, clear() {}, render(what) { drawn.push([this.target, what, what.children.filter(o => o.visible)]) }}
   const post = createPost(renderer, 372, 678, {name: "phone", samples: 0, glowMips: 5}), camera = new THREE.PerspectiveCamera(50, .55, .05, 220); water.song = {phrase: 0}
-  const it = create({THREE, water, renderer, post, camera}), temple = water.temple, lead = {position: new THREE.Vector3(0, 0, -7)}; let n = 0, next = GAP, beats = 0
+  const it = create({THREE, water, renderer, post, camera, prepare}), temple = water.temple, lead = {position: new THREE.Vector3(0, 0, -7)}; let n = 0, next = GAP, beats = 0
   const step = () => { const due = n === next, beat = due && sounds(temple.state, n); if (due && !beat) next += GAP; if (beat) { next += GAP + uneven(beats); beats++; if (beats % 8 === 0) water.song.phrase++ } camera.rotation.set(0, yaw(n), 0); camera.updateMatrixWorld(); it.step({t: n / 60, dt: 1 / 60, music: {beat}, lead}); n++; return beat }
   const until = (test, most = 6000) => { let k = 0; for (; k < most && !test(); k++) step(); assert.ok(test(), "it comes to that"); return k }
   return {it, water, temple, camera, renderer, post, drawn, step, until, get n() { return n }}
@@ -84,4 +85,29 @@ test("with the song as it is: its beats stop, and the temple goes all the same",
     const music = {beat: sounds && n % 30 === 0, kick: sounds ? .6 : 0, level: sounds ? .6 : .23, low: .3, air: .2, pres: .2, release: 0, hush: 0, intimacy: .2, harmonic: .5, airy: .5, spark: .3}
     house.step({t, dt: 1 / 60, music, lead, camera}); it.step({t, dt: 1 / 60, music, lead}); if (stood && !water.temple.on) left = t - stood; stood ||= water.temple.state === "stands" && t }
   assert.ok(stood, "it came"); assert.ok(left !== null && left < LONGEST + 9, "it is gone after " + left); it.dispose(); house.dispose()
+})
+
+test("a free temple turn requests its mirror even between repeated stalls, and gives way to steering", () => {
+  for (const steady of [false, true]) {
+    let job, ready = false
+    const queue = createPreparation(), b = bench({prepare(root, due) { job = {due}; return () => ready }})
+    b.water.almanac = {songs: 2, ago: () => 10, note() {}}
+    b.water.ends = 110; b.water.places = (x, y, z, r, out) => out.push({x, y, z, radius: 10}, {x, y, z, radius: 12})
+    let elapsed = 0
+    for (let n = 1; elapsed < 110000 && !b.temple.on; n++) {
+      const ms = steady ? 31 : n % 26 ? 26 : 105
+      elapsed += ms
+      while (b.n / 60 < elapsed / 1000) b.step()
+      queue.picture(ms)
+      if (!ready && queue.next([job], false, false)) ready = true
+    }
+    assert.ok(b.temple.on && elapsed < 26000, "the mirror comes at the first eligible phrase")
+    b.it.dispose(); b.post.dispose()
+  }
+  let due
+  const b = bench({prepare(root, when) { due = when; return () => false }})
+  b.temple.call(); b.until(() => b.water.song.phrase === 1)
+  assert.equal(due(), 0, "waiting only for the mirror")
+  b.water.free = .5; b.step(); assert.notEqual(due(), 0, "the chance has passed")
+  b.it.dispose(); b.post.dispose()
 })

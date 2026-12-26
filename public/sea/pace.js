@@ -122,15 +122,15 @@ export function createPace({phone = false, scale = 1, steady = false, comparedMs
 // due() gives seconds to the first use, zero for a waiting event, negative for a missing draw,
 // Infinity for a choice the song has not made. Only a pause buys those last ones.
 export function createPreparation() {
-  let ordinary = 0, frames = 0, returning = false
+  let ordinary = 0, elapsed = 0, frames = 0, returning = false
   return {
     picture(ms) {
-      frames++
+      frames++; elapsed += Math.min(80, ms)
       ordinary = ms > 80 ? 0 : ordinary + ms
       if (frames >= 3) returning = false
     },
-    resume(back) { returning = back; frames = ordinary = 0 },
-    linked() { frames = ordinary = 0 },
+    resume(back) { returning = back; frames = elapsed = ordinary = 0 },
+    linked() { frames = elapsed = ordinary = 0 },
     next(jobs, idle, refining) {
       if (returning || !idle && !frames) return
       let best, soonest = Infinity
@@ -143,7 +143,9 @@ export function createPreparation() {
       if (soonest <= 0) return best
       // Sharpen the distance before speculation. A short approach can run
       // alongside it. For a fallback with no approaching event, wait longer.
-      if (ordinary < (soonest <= 12 ? 1000 : refining ? Infinity : 6000)) return
+      // A recurring hiccup can break every quiet second. Limit the wait
+      // between submissions, counting at most one ordinary picture per gap.
+      if (soonest <= 12 ? ordinary < 1000 && elapsed < 2000 : refining || ordinary < 6000 && elapsed < 8000) return
       return best
     },
   }
