@@ -1,7 +1,7 @@
 // A faster scene can look like a faster size. Put the old size back for a second reading
 // and require the trial to beat both neighbours. The page only saves a confirmed result.
 function fitPicture({scale, steady, least, soft, smooth, slow, rest}) {
-  let trial = null, idle = 0, misses = 0, learned = false
+  let trial = null, idle = 0, misses = 0, saved = scale < 1, strained = 0
   const change = to => { if (to === scale) return ""; scale = to; return "size" }
   const smaller = () => Math.max(least, scale * .6)
   return {
@@ -17,25 +17,32 @@ function fitPicture({scale, steady, least, soft, smooth, slow, rest}) {
         }
         const {before, sample, size} = trial; trial = null
         const down = size < scale, best = Math.min(before, card)
-        if (down ? sample < best * .92 : sample <= Math.max(smooth, best * 1.03)) {
-          learned = down; steady = false; misses = 0; idle = rest
+        // An older page may have saved an untested size. Compare it once
+        // with full detail, requiring the same saving as a new reduction.
+        const up = saved ? best / .92 : best * 1.03
+        if (!down) saved = false
+        if (down ? sample < best * .92 : sample <= Math.max(smooth, up)) {
+          saved = steady = false; misses = 0; idle = rest
           return change(size)
         }
         // A smaller picture that once proved its worth can be at the limit of what
         // helps. A failed attempt to go further says nothing about the original gain.
-        if (down && learned) soft = scale
-        if (steady || down && !learned && ++misses >= 2) { steady = true; idle = 60000; return change(1) }
+        if (down && scale < 1) soft = scale
+        if (down && scale === 1 && (steady || ++misses >= 2)) { steady = true; idle = 60000; return "" }
         idle = rest * (down ? 1 : 4)
         return ""
       }
-      // Even a device that normally gains nothing can get hot. One emergency
-      // probe, then at least a minute of full detail before it can try again.
+      // Even a device that normally gains nothing can get hot. Retry at
+      // once above 70 ms or after ten seconds below about 26 pictures/s.
       idle -= passed
-      if (steady && (!late || card <= slow)) return ""
+      if (steady) {
+        strained = late && card > 2.5 * smooth ? strained + passed : 0
+        if (!late || card <= slow && strained < 10000) return ""
+      }
       if (idle > 0 && (steady || card <= slow)) return ""
       let to = scale
       if (late && card > slow && scale > least) to = smaller()
-      else if (scale < 1 && (card < smooth * .8 || !learned && scale <= soft)) to = 1
+      else if (scale < 1 && (card < smooth * .8 || saved && scale <= soft)) to = 1
       else if (late && card > smooth && scale > soft) to = Math.max(soft, scale * Math.min(.625, smooth / card))
       if (to === scale) return ""
       trial = {original: scale, before: card}

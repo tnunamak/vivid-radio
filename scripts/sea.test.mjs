@@ -832,6 +832,24 @@ test("replaying phone timings keeps full detail where dots cost nothing, and fin
   assert.deepEqual(play(() => 28, 60000, 30).changes, [])
 })
 
+test("a saved reduction survives a smaller failed cut, and a steady phone gets another chance", () => {
+  const visit = (saved, load) => {
+    const pace = createPace({phone: true, ...saved})
+    for (let t = 0; t < 60000;) {
+      const card = load(pace.scale), gap = Math.ceil(card / (1000 / 60)) * (1000 / 60)
+      pace.picture(gap, card)
+      if (!pace.trying) saved = {scale: pace.scale, steady: pace.steady}
+      t += gap
+    }
+    return saved
+  }
+  const mixed = s => 21 + 21 * s, pixels = s => 42 * s
+  const smaller = visit({scale: .6}, mixed), next = visit(smaller, pixels)
+  const steady = visit({steady: true}, pixels), again = visit(steady, mixed)
+  assert.deepEqual([smaller, next, steady, again], [.6, .5, .5, .5].map(scale => ({scale, steady: false})))
+  assert.equal(visit({scale: .6}, () => 23).scale, 1, "a saved size may never have been measured against full detail")
+})
+
 test("a size trial has to beat the scene on both sides, even when the scene changes during the trial", () => {
   const p = createPace({window: 100, settle: 0, rest: 0})
   const sample = (card, ms = 600) => { for (let i = 0; i < ms / 50; i++) p.picture(50, card) }
