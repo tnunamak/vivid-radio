@@ -51,13 +51,13 @@ export function opening(s) {
 
 // Follow a launch line out through the moving rim. The small fish
 // cross the actual skin. On a bent loop the far point can be off centre.
-export function farRim(s,gate,angle) {
+export function farRim(s,gate,angle,start) {
   const {loop,outer}=gate, p=s.animal.p;
   // In a figure-eight the sun starts off the centre of the second
   // lobe. Trace the ray from the sun through both rims.
   const right=outer ? Math.min(p.length,outer.j+23) : loop.j;
   const x=Math.cos(angle),y=Math.sin(angle);
-  const ax=s.hunt.strikes ? s.sun.x : s.hunt.ax,ay=s.hunt.strikes ? s.sun.y : s.hunt.ay;
+  const ax=start?.x ?? s.hunt.ax,ay=start?.y ?? s.hunt.ay;
   let best=-Infinity, i;
   for(let k=Math.ceil(loop.i);k<right;k++) {
     const q=p[k], dx=q.x-ax,dy=q.y-ay;

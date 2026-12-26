@@ -192,21 +192,24 @@ export function spray(gl,program) {
         spot(x,y,z,size,size*.92,angle,4,alpha,r,.95,b,.29*sin(i+t*23.));
       }
     }
-    if (s.grab && s.phase==="hunt") {
-      const g=s.grab, face=atan2(g.y,g.x), scale=min(1.78,max(1,m.size/5.62));
+    if ((s.grab || m.warning) && s.phase==="hunt") {
+      const face=s.grab ? atan2(s.grab.y,s.grab.x) : atan2(p.y-s.animal.p[1].y,p.x-s.animal.p[1].x);
+      const g=s.grab || {x:cos(face),y:sin(face),closed:m.closed,ticks:s.tick};
+      const flare=s.grab ? 1 : m.warning*.76;
+      const scale=min(1.78,max(1,m.size/5.62));
       for(const side of [-1,1]) {
         const blocked=side*g.closed>.34, theta=face+side*Math.PI*.5;
         if (blocked) {
           for(let i=0;i<3;i++) {
             const x=p.x+.48*cos(theta)-i*.125*g.x, y=p.y+.48*sin(theta)-i*.125*g.y;
-            spot(x,y,p.z+.27,.072,.22,face-.35*side,0,.84,1,.086,.013);
+            spot(x,y,p.z+.27,.072,.22,face-.35*side,0,.84*flare,1,.086,.013);
           }
           continue;
         }
         for(let i=0;i<6;i++) {
           const f=(g.ticks/94+i*.17)%1;
           const push=(.35+1.45*f)*scale;
-          const alpha=.95*sin(f*Math.PI)**.46;
+          const alpha=.95*flare*sin(f*Math.PI)**.46;
           const bend=.17*sin(t*7.+i)*f;
           const yaw=theta+bend;
           const x=p.x+push*cos(yaw)-.12*g.x, y=p.y+push*sin(yaw)-.12*g.y;
@@ -287,7 +290,7 @@ export function spray(gl,program) {
     // Show the release at the light itself. As the head goes
     // beneath the real rim the print rises towards the viewer.
     const spent=s.wave?.rise && !s.wave.spent;
-    if(s.phase==="hunt" && !s.grab && !s.knot && (m.lesson || s.newcomer || m.signal>.05)) {
+    if(s.phase==="hunt" && !s.grab && !s.knot && (m.lesson || s.newcomer || m.signal>.05 || m.buoy>.04)) {
       const since=t-m.flare, after=t-m.liftAt;
       // One gesture per crossing. Taking a finger off mid-gesture
       // must not restart the lifted print back at the point of contact.
@@ -295,17 +298,18 @@ export function spray(gl,program) {
       const off=!asking && after<.31 && !under && m.liftAt-m.flare>.66;
       const phase=asking ? clamp01(since/.45) : off ? clamp01(after/.31) : 0;
       const ease=phase*phase*(3-2*phase);
-      const lift=under && asking ? 1-ease : ease;
+      const hover=!asking && under && m.buoy>.04;
+      const lift=hover ? a.down ? clamp01(a.age/.35) : 1 : under && asking ? 1-ease : ease;
       const release=off || asking;
       const pressed=m.pressure*(m.lesson ? 1 : .53);
       const alpha=asking ? .95*clamp01((.67-since)*4.7) : .8*(1-phase);
-      const opacity=release ? alpha : spent ? 0 : pressed;
+      const opacity=hover ? m.buoy*(a.down ? .91 : .52) : release ? alpha : spent ? 0 : pressed;
       const unit=m.size*(1-a.z*.052)/m.width, size=unit*min(31,.071*m.width);
       const scale=.98+.32*lift;
-      const cold=!release ? !under : under;
+      const cold=hover ? !a.down : release ? under : !under;
       const q=release ? 1 : .85;
       const angle=s.hunt.x>0 ? .43 : -.43;
-      const shift=release ? lift : 0;
+      const shift=release || hover ? lift : 0;
       const wide=size*scale, reach=(.83+.06*shift)*wide;
       const x=a.x-reach*sin(angle)-shift*size*sin(angle)*1.42;
       const y=a.y+reach*cos(angle)-shift*size*2.13;

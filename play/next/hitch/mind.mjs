@@ -65,7 +65,13 @@ export function watch(s) {
 export function launch(b,a) {
   const x = a.x-b.p[0].x, y = a.y-b.p[0].y, d = hypot(x,y) || 1;
   return { x:x/d, y:y/d, u:y*b.sign/d, v:-x*b.sign/d, ax:a.x, ay:a.y,
-    mode:"wind", since:0, look:{x:a.x,y:a.y,z:a.z}, past:[], safe:0, strikes:0, escape:false };
+    bank:b.sign, cut:false, mode:"wind", since:0, look:{x:a.x,y:a.y,z:a.z}, past:[], safe:0, strikes:0, escape:false };
+}
+
+// Hold the last bank throughout an attack. The pleats on the
+// cheek have to say the same thing before and after contact.
+export function gill(s) {
+  return s.grab?.closed ?? (s.brain.jaw || (s.newcomer ? 0 : s.hunt.bank*.82));
 }
 
 // A fin it closes on the exit it expects leaves the other gill open.
@@ -206,7 +212,7 @@ function sweep(s) {
       h.cast.last=Math.atan2(nose.y-h.cast.y,nose.x-h.cast.x);
       doubleTurn(h.cast,nose);
     }
-    h.mode = "cast"; h.since = 0;
+    h.mode = "cast"; h.since = 0; h.bank=sign; h.cut=false;
     s.events.push({kind:"cast"});
     circle(s);
   } else if (h.since > 155) {
@@ -245,6 +251,10 @@ export function hunt(s) {
   // The reversed double loop starts with the face against the
   // current. The blue fins show before the hand needs to dive.
   const reversed=b.under && b.twin;
+  // After two high escapes it reverses the last pair. If the
+  // light dives early again, bank round the outside shoulder to
+  // head it off. Waiting high until the rush spoils the read.
+  if(reversed && h.strikes && h.mode==="wind" && a.vz<-1 && h.since>12)h.cut=true;
   if (h.mode === "wind" && h.since > (h.strikes ? 77 : reversed ? 89 : 43)) {
     h.mode = "charge"; h.since = 0;
     s.events.push({kind:"strike"});
@@ -253,6 +263,12 @@ export function hunt(s) {
     h.since = 0; h.strikes++;
   } else if (h.mode === "pursue" && range < 4 && closing < .1) {
     h.mode = "turn"; h.since = 0;
+  }
+  // The long tail braces against the water as the mouth
+  // springs open. Draw it taut before starting a fresh turn.
+  if(h.mode==="turn" && b.twin && h.safe>0) {
+    lead(s);
+    return {target:h.look,speed:8.12,brace:min(.58,h.safe*.023)};
   }
   // Tension along the back makes a full turn too hard. Keep
   // pulling for the light until the old grip has run free.
@@ -264,6 +280,14 @@ export function hunt(s) {
   lead(s);
   let speed=6.7;
   if(h.mode==="wind")speed=h.strikes ? 1.88 : reversed ? 1.35 : 2.7;
+  if(h.cut && (h.mode==="wind" || h.mode==="charge" && h.since<81)) {
+    const across=h.mode==="wind" ? 1 : clamp((81-h.since)/47,0,1);
+    const bank=h.bank*7.4*across/(range||1);
+    h.look.x+=dy*bank;
+    h.look.y-=dx*bank;
+    h.look.z=-1.24;
+    speed=5.7;
+  }
   if(h.mode==="pursue")speed=7.55+min(2.4,range*.22);
   if(reversed && h.mode==="charge" && h.since<100 && !a.down)speed*=.8;
   return { target:h.look, speed };

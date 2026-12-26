@@ -33,7 +33,7 @@ test("a swipe on the opening light survives a slow first picture", async ()=>{
   assert.equal(early.advertised,false,"the first picture had not been drawn");
   assert.equal(early.visible,false);
   assert.deepEqual(early.log.map(q=>q.slice(1)),[["d",120,420],["m",164,420],["u",186,420]]);
-  assert.ok(early.tick<=1);
+  assert.equal(early.tick,1,"a real press takes its first step at once");
   assert.equal(playing.s.tick,early.tick,"the serpent waited for the picture");
   assert.ok(playing.ready);
   for(let i=0;i<12;i++)page.frame();

@@ -160,7 +160,7 @@ function curl(b,dt) {
   b.yaw+=angle;
 }
 
-export function swim(b, target, speed, clock) {
+export function swim(b, target, speed, clock, brace=0) {
   const { p, span } = b, head = p[0], last=p.length-1;
   const dx = target.x-head.x, dy = target.y-head.y, dz = target.z-head.z;
   const want = atan2(dy,dx)-b.yaw, dt = STEP;
@@ -171,7 +171,7 @@ export function swim(b, target, speed, clock) {
   b.pitch = clamp(b.pitch, -.83,.83);
   const drive = speed / (1 + b.drag);
   b.speed += (drive-b.speed)*.12;
-  const step = b.speed*dt, tighten = b.squeeze;
+  const step = b.speed*dt, tighten = max(b.squeeze,brace);
   // Water carried forward in a guarding lunge takes the loop with it.
   // Share the stroke between bulk motion and swimming along the spine.
   const shift=step*b.flow*(1-tighten), along=step-shift;

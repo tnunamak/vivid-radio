@@ -127,3 +127,46 @@ function four(crossings) {
   }
   return found;
 }
+
+// Bring both ends towards the eye and join them clear of the
+// animal. Each strand crossed by that bridge passes under it.
+// A knot in one part of the drawing can slip free through another.
+export function holds(p,crossings,twin) {
+  const cuts=crossings.map(q=>q.over>0 ? [q.j,q.i] : [q.i,q.j]);
+  const tip=p.at(-1), dx=p[0].x-tip.x, dy=p[0].y-tip.y;
+  for(let i=1;i<p.length-2;i++) {
+    const a=p[i], b=p[i+1], ux=b.x-a.x, uy=b.y-a.y;
+    const x=tip.x-a.x, y=tip.y-a.y, det=ux*dy-uy*dx;
+    if(!det)continue;
+    const along=(x*dy-y*dx)/det, across=(x*uy-y*ux)/det;
+    if(along>=0 && along<1 && across>0 && across<1)cuts.push([i+along,p.length]);
+  }
+  cuts.sort((a,b)=>a[0]-b[0]);
+  return coloured(cuts,twin ? 5 : 3);
+}
+
+// Fox colouring of the closed diagram. The colours of two arcs
+// meeting below a bridge add to twice its colour, modulo 3 for an
+// overhand or 5 for a figure eight. Fix one arc to zero and eliminate
+// one column at a time. Only a free variable permits another colour.
+function coloured(cuts,mod) {
+  const n=cuts.length-1, basis=[];
+  for(let i=0;i<n;i++) {
+    const row=new Int8Array(n);
+    const first=cuts.findIndex(q=>q[0]>cuts[i][1]);
+    const bridge=first<0 ? 0 : first;
+    if(bridge<n)row[bridge]+=2;
+    row[i]--;
+    if(i+1<n)row[i+1]--;
+    let pivot=0;
+    for(;pivot<n;pivot++) {
+      const x=row[pivot];
+      if(!x)continue;
+      const q=basis[pivot];
+      if(!q) { basis[pivot]=row; break; }
+      for(let j=pivot+1;j<n;j++)row[j]=(q[pivot]*row[j]-x*q[j])%mod;
+    }
+    if(pivot===n)return true;
+  }
+  return false;
+}

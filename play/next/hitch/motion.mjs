@@ -2,6 +2,7 @@
 // tight. Nothing in the rules depends on the shape of the screen.
 import { clamp, mix } from "../../kit/run.mjs";
 import { LONG } from "./body.mjs";
+import { gill } from "./mind.mjs";
 import { opening, farRim } from "./signals.mjs";
 const { sin, cos, exp, min, max, abs, hypot, sqrt } = Math;
 const stride = 4*(LONG+1);
@@ -9,7 +10,7 @@ const stride = 4*(LONG+1);
 export function movement(width,height) {
   return {
     width,height, time:0, round:0, x:0,y:0, size:0, tilt:0, spin:null, roll:0, bite:0, cheek:0, pad:0,
-    haven:null, charge:0, turn:0, blink:0, flash:0, pop:0, gate:null, signal:0, castAt:0, rim:null, heading:0, thread:0,
+    buoy:0, closed:0, warning:0, depart:null, haven:null, charge:0, turn:0, blink:0, flash:0, pop:0, gate:null, signal:0, castAt:0, rim:null, heading:0, thread:0,
     iris:{x:0,y:0,z:0}, gulp:-1, lesson:false, pressure:0, flare:-9, liftAt:-9, spine:new Float32Array(3*stride), trail:[], bursts:[], marks:[],
   };
 }
@@ -187,28 +188,37 @@ export function move(m,s,dt) {
   if(fresh) {
     m.round=s.round; m.trail.length=m.bursts.length=0;
     m.roll=-b.sign*.94; m.bite=.27; m.turn=0; m.cheek=0; m.charge=0;
-    m.pressure=0; m.flare=-9; m.liftAt=-9;
+    m.buoy=0; m.pressure=0; m.flare=-9; m.liftAt=-9;
     m.signal=0; m.gate=null; m.castAt=t; m.rim=null; m.thread=0;
     m.heading=Math.atan2(h.y,h.x);
     m.pop=s.tick ? 1 : 0;
   }
   const flashed=m.gate?.lift || m.gate?.plunge, waiting=h.mode==="wind";
   m.gate=opening(s);
-  if(waiting && h.strikes)m.heading=Math.atan2(a.y-p.y,a.x-p.x);
+  // The school leaves at the bank. Keep its heading while the
+  // finger moves, even if it carries the light past the rim.
+  if(fresh || !waiting && h.mode!=="charge")m.depart=null;
+  if(waiting && h.strikes && !m.depart) {
+    m.depart={x:a.x,y:a.y};
+    m.heading=Math.atan2(a.y-p.y,a.x-p.x);
+  }
   const cleared=m.gate?.entered && (b.under ? a.down && a.z<-.42 : a.z>.35);
-  m.rim=m.gate && !cleared && (waiting || h.mode==="charge") ? farRim(s,m.gate,m.heading) : null;
+  m.rim=m.gate && !cleared && (waiting || h.mode==="charge") ? farRim(s,m.gate,m.heading,m.depart) : null;
   lens(m,s,dt,fresh);
   const near=h.mode==="cast" ? 0 : clamp(1.24-d*.27,0,1);
   const effort=min(1,abs(b.whip)), slack=s.finish ? clamp((s.rest-211)/102,0,1) : 0;
   const power=s.finish ? (.27+.73*effort)*(1-slack) :
     waiting ? min(1,h.since/42) : h.mode==="charge" ? 1 : near*.6;
   const latch=!!s.grab;
+  m.closed=gill(s);
+  m.warning=m.closed && s.phase==="hunt" && !h.safe && (h.mode==="pursue" || h.mode==="charge") ?
+    clamp((3.18-d)*.69,0,1) : 0;
   m.gulp=s.last===1 ? s.rest/140 : -1;
   const snap=m.gulp>=0 ? .07+.42*sin(m.gulp*4.3+.42)**4 :
     s.finish ? (.28+.71*effort)*(1-slack)+.07 :
     latch ? .24 : .12+.065*sin(t*4.3)+near*.76+power*.16;
   m.bite=mix(m.bite,snap,1-exp(-dt*(latch ? 24 : 12)));
-  m.cheek=mix(m.cheek,latch ? 1 : near*.56,1-exp(-dt*13));
+  m.cheek=mix(m.cheek,latch ? 1 : max(near*.56,m.warning*.89),1-exp(-dt*13));
   m.charge=mix(m.charge,power,1-exp(-dt*10));
   m.turn=mix(m.turn,b.turn/4.7,1-exp(-dt*7));
   const twist=-b.sign*(.999-.6*m.cheek)+.33*m.turn+.14*sin(t*2.3)+b.whip*.47;
@@ -218,6 +228,10 @@ export function move(m,s,dt) {
   if(s.finish) m.blink=max(.05,1-.59*effort-.94*slack);
   if(m.gulp>=0)m.blink=max(.04,1-1.07*exp(-110*(m.gulp-.34)**2));
   m.thread=mix(m.thread,s.knot && s.phase==="hunt" ? 1 : 0,1-exp(-dt*9));
+  // In the reversed turn the hand stays above the water until
+  // the face rises through the first lip, then dives.
+  const high=b.under && m.rim && !m.gate.entered && waiting;
+  m.buoy=mix(m.buoy,high ? 1 : 0,1-exp(-dt*16));
   const signal=m.gate?.lift || m.gate?.plunge;
   if (signal && !flashed) {
     m.flare=t;

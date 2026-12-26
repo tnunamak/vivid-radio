@@ -5,8 +5,8 @@ import { STEP, clamp } from "../../kit/run.mjs";
 import { body, swim } from "./body.mjs";
 import { current, liftOff, surge } from "./current.mjs";
 import { light, stroke } from "./light.mjs";
-import { diagram, figureEight, overhand } from "./knot.mjs";
-import { escape, launch, hunt, mind, remember, watch } from "./mind.mjs";
+import { diagram, figureEight, holds, overhand } from "./knot.mjs";
+import { escape, gill, launch, hunt, mind, remember, watch } from "./mind.mjs";
 const { hypot, min, max, sign, sin, cos } = Math;
 
 function round(s) {
@@ -100,8 +100,7 @@ function bite(s) {
     if (gap > nose.r+.18) return;
     // On a rematch one gill closes on the banking side. An escape
     // teaches the mouth which gill to close the next time.
-    const bank=s.newcomer ? 0 : b.sign*(h.strikes%2 ? -1 : 1)*.82;
-    s.grab={ticks:0,side:0,depth:0,closed:s.brain.jaw || bank,x,y,draw:0};
+    s.grab={ticks:0,side:0,depth:0,closed:gill(s),x,y,draw:0};
     a.ax = a.x; a.ay = a.y; h.past.length = 0;
     s.events.push({kind:"grab"});
   }
@@ -180,15 +179,15 @@ export function step(s, finger) {
   }
   stroke(a,finger,b.p,stream,s.wave?.surfaced && !s.grab);
   watch(s);
-  const { target,speed } = hunt(s);
-  swim(b,target,surge(s,speed),s.tick*STEP);
+  const { target,speed,brace } = hunt(s);
+  swim(b,target,surge(s,speed),s.tick*STEP,brace);
   bite(s);
   if (s.roundTick%4 === 0 && s.phase === "hunt") {
     s.crossings = diagram(b.p);
     const knot = b.twin ? figureEight(s.crossings) : overhand(s.crossings);
     if (knot && !s.knot) s.events.push({kind:"thread"});
     s.knot = knot;
-    if (knot && knot.span < (b.twin ? 99 : 70) && knot.gap < .20 && b.strain > 6) {
+    if (knot && knot.span < (b.twin ? 99 : 70) && knot.gap < .20 && b.strain > 6 && holds(b.p,s.crossings,b.twin)) {
       s.tight += 4;
       if (s.tight >= 48) point(s,0);
     } else s.tight = 0;

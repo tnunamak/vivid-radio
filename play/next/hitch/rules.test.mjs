@@ -5,7 +5,7 @@ import { random } from "../../kit/run.mjs";
 import { body, swim } from "./body.mjs";
 import { light, stroke } from "./light.mjs";
 import { opening } from "./signals.mjs";
-import { diagram, figureEight, gapAt, overhand } from "./knot.mjs";
+import { diagram, figureEight, gapAt, holds, overhand } from "./knot.mjs";
 
 test("one crossing or three at the same depth cannot tie a knot", () => {
   const a = { i:2, j:30, over:1, hand:1 }, b = { i:11, j:45, over:-1, hand:1 }, c = { i:22, j:51, over:1, hand:1 };
@@ -14,6 +14,22 @@ test("one crossing or three at the same depth cannot tie a knot", () => {
   assert.equal(overhand([a,{...b,over:1},c]), null);
   assert.equal(overhand([a,b,{...c,j:33}]), null);
   assert.equal(overhand([a,b,{...c,hand:-1}]), null);
+});
+
+test("a last return can undo an otherwise complete overhand",()=>{
+  // Trace the two visits to each crossing in spine order. C D E
+  // alone alternate. Flipping F lets the entire tangle pull free.
+  const crossing=(i,j,over,hand)=>({i,j,over,hand,gap:0});
+  const pass=[
+    crossing(1,6,-1,1),crossing(2,11,-1,1),crossing(3,8,-1,-1),
+    crossing(4,9,1,-1),crossing(5,10,-1,-1),
+  ];
+  const ends=[{x:-1,y:0},{x:1,y:0}]; // The closing bridge crosses clear water.
+  const fast=[...pass,crossing(7,12,1,-1)], loose=[...pass,crossing(7,12,-1,1)];
+  assert.ok(overhand(fast));
+  assert.ok(overhand(loose));
+  assert.ok(holds(ends,fast,false));
+  assert.equal(holds(ends,loose,false),false);
 });
 
 test("contact is measured between the flanks on a tilted crossing", () => {

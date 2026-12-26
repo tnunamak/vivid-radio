@@ -237,13 +237,6 @@ function seek(tick) {
   elapsed=s.tick*STEP; signs(); draw();
 }
 
-globalThis.playing = {
-  // The shell looks for this handle on load. Only show it a match
-  // after the first picture or an actual first press. In the latter
-  // case it must see the gesture before recording can be switched.
-  get s(){return ready || s.tick ? s : null;}, get log(){return log;}, get muted(){return muted;},
-  get ready(){return ready;}, get showing(){return !!example;}, performance:display.report, sound,
-};
 globalThis.hitch = {
   tape:()=>({seed:s.seed,tune:GAMES.hitch.tune({s}),ticks:s.tick,log:log.slice()}),
   replay(tape,tick=0) { introduced=true; example=null; replaying={tape,at:-1,tick}; seek(tick); },
@@ -287,4 +280,11 @@ async function boot() {
 }
 
 open(requested); resize(); volume();
+// Publish only once a press can run its first step. The recorder
+// gets the match on that press or on the first picture, whichever
+// comes first, even if recording changes while the pool is loading.
+globalThis.playing = {
+  get s(){return ready || s.tick ? s : null;}, get log(){return log;}, get muted(){return muted;},
+  get ready(){return ready;}, get showing(){return !!example;}, performance:display.report, sound,
+};
 boot();

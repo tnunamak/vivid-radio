@@ -70,5 +70,9 @@ export function surge(s,speed) {
     h.since=26;
     return .16;
   }
-  return w.entered && !w.rise && s.tick>w.entered+19 ? speed*.56 : speed;
+  // When the shoulders enter the narrow part, the back has to
+  // straighten against the rim before it can drive the head again.
+  const age=s.tick-w.entered;
+  if(!w.entered || w.rise || age<=19)return speed;
+  return speed*(age<=28 ? .56 : .15);
 }
