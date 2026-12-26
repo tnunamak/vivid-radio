@@ -183,7 +183,7 @@ const fresh = () => ready(desk.game) && go("start", rung == null ? {} : { level:
 $("#title").onclick = () => { if (lost) return location.reload(); if ($("#fresh").hidden) fresh(); else if (ready(desk.game)) { go("carry"); show(); if (desk.screen === "title") $("#title small").textContent = "That run was from an older version of this game."; } };
 $("#fresh").onclick = fresh;
 $("#less").onclick = () => { rung--; show(); }; $("#harder").onclick = () => { rung++; show(); };
-for (const b of all(".home")) b.onclick = () => inside ? lab.out?.() : history.state === null && history.length > 1 && location.hash ? history.back() : go("home");
+for (const b of all(".home")) b.onclick = () => inside ? lab.out?.() : !alone && history.state === null && history.length > 1 && location.hash ? history.back() : go("home");
 addEventListener("popstate", () => { const id = location.hash.slice(1); id === "choose" ? go("choose", {}, { push: false }) : games.some(q => q.id === id) ? go("open", { game: id }, { push: false }) : go("home"); });
 // A tap on nothing often means that something looked like a button.
 document.addEventListener("click", e => { if (e.target !== field && !e.target.closest?.("button")) recorder?.idle(e.target.closest?.("#home, #choose, #title, #over, #pause")?.id ?? "stage", e.clientX, e.clientY); });
