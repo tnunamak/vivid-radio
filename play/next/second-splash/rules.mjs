@@ -4,7 +4,7 @@
 import { Math } from "../../kit/maths.mjs";
 import { STEP, clamp, random, tenth } from "../../kit/run.mjs";
 import { R, C, LIFE, angle, point, water, wrap } from "./water.mjs";
-import { breaks, grounds, shoal, scatter, crossing, migration, swimOn, REACH, WIN } from "./shoal.mjs";
+import { both, breaks, grounds, meals, shoal, schools, scatter, settle, crossing, migration, swimOn, REACH, SWALLOW, WIN } from "./shoal.mjs";
 import { mind, rival } from "./rival.mjs";
 import { breakOn, landings, recover } from "./contact.mjs";
 
@@ -21,7 +21,7 @@ export const K = Object.freeze({
 // pays. On older tapes of a bigger race, 5, it only frees a fish that
 // would sit on the shore for the whole race.
 // REACH opens White's fins at least that far. In 6 all fins open ALIKE,
-// so no fish has a wider bite than another.
+// so no fish has a wider bite than another, and both schools are food.
 export const FINGER = Object.freeze({
   3: Object.freeze({ points: true, full: 45, opening: 96, sweep: .6, wing: 65, reach: .6 }),
   4: Object.freeze({ points: true, full: 110, opening: 110, sweep: .6, wing: K.wing, reach: 1 }),
@@ -49,7 +49,8 @@ export function start(seed = 1, { mode = "rival", level = 1, league = 6 } = {}) 
   // Record the sea that the tape was made on. Original duels have no
   // league, the first fleet has 1. Only a new crowd has breaking throws.
   // From 3 on each race has its own: the first 3, the second 4, then 6.
-  // A bigger race with 5 still has the older aim and the older rivals.
+  // A bigger race with 5 still has the older aim, the older rivals and
+  // a second school that nobody can eat yet.
   if (mode === "rival" && league) {
     const own = level > 2 ? Math.max(5, Math.min(league, 6)) : level + 2;
     s.league = league >= own ? own : level > 1 ? Math.min(league, 2) : 1;
@@ -67,6 +68,7 @@ export function start(seed = 1, { mode = "rival", level = 1, league = 6 } = {}) 
   }
   if (mode === "rival" && level === 1) s.opening = { held: 0 };
   s.grounds = grounds(s);
+  if (both(s)) s.meals = [];
   return s;
 }
 
@@ -158,7 +160,11 @@ export function launch(f, food = null) {
     const meant = clamp(Math.hypot(h.dx, h.dy) * 6 - .4, 0, 1);
     // A tap says go, not where. A fish sent off like that leans a
     // little towards the food it can see. Any real stroke overrules it.
-    if (food !== null) turn += clamp(across(food) - turn, -NOSE, NOSE);
+    // With two schools it is the one that lies closer to its line.
+    if (food) {
+      const off = food.map(arc => across(arc) - turn);
+      turn += clamp(off.reduce((a, b) => Math.abs(b) < Math.abs(a) ? b : a), -NOSE, NOSE);
+    }
     turn += (pointing(f, h) - turn) * meant;
     turn = clamp(turn, -K.maxBank, K.maxBank);
   }
@@ -179,7 +185,7 @@ function depart(s, f, i) {
   // Only a finger that lifts sends the fish. One that just rests gets no
   // lean, and the forecast of the beach alone has no food in it.
   const sent = f.hand?.points && f.hand.lift && !f.hand.full && f.launches && s.grounds;
-  const { vx, vy, speed, turn } = launch(f, sent ? wrap(shoal(s).a - f.a) : null);
+  const { vx, vy, speed, turn } = launch(f, sent ? schools(s).map(g => wrap(g.a - f.a)) : null);
   // A crest kicks a free fish open. On a held stroke the hand sets
   // the spread. A running rider has already opened both fins.
   if (s.league && f.launches) f.span = f.riding ? 1 : (f.hand?.draw ?? f.kick / (K.high - K.low));
@@ -325,7 +331,8 @@ function incoming(s, body, face = null) {
 // Cast the shadow with the very same flight and contact as the next leap.
 // A rival already in flight can start the next school on its way.
 // Neither fish gets to see a future turn of the other's hand.
-export function shadow(s, i = 0, rivalHit = null) {
+// RIVALS are the catches they are about to make, at most one a school.
+export function shadow(s, i = 0, rivals = []) {
   const body = s.players[i], f = { ...body, hand: body.hand && { ...body.hand } };
   const sea = { seed: s.seed, tick: s.tick, waves: s.waves.slice(), events: [], grounds: s.grounds, gather: s.gather };
   sea.league = s.league;
@@ -336,24 +343,32 @@ export function shadow(s, i = 0, rivalHit = null) {
   // launch, including the slope of the wave that is still on its way.
   if (f.wet && (f.hand || !f.launches)) f.hand = release(f.hand);
   const dots = [];
-  let hit = null, decided = false, before = shoal(sea);
+  // A race can be over before the fish gets there.
+  const full = who => s.score[who] >= WIN - 1;
+  let end = both(s) ? Math.min(...meals(s).filter(m => m.who !== i && full(m.who)).map(m => m.tick + SWALLOW)) : Infinity;
+  let hit = null, decided = false, before = schools(sea);
   do {
     sea.tick++;
     move(sea, f, i);
+    if (sea.tick >= end) decided = true;
     if (!decided) {
-      const after = shoal(sea);
-      if (!sea.gather || migration(sea, after).part === 1) {
+      const now = schools(sea);
+      if (both(s)) settle(sea);
+      for (const after of now) {
+        if (both(s) ? sea.grounds.find(g => g.n === after.n).run : sea.gather && migration(sea, after).part < 1) continue;
         sea.gather = null;
-        const part = f.sweep ? Infinity : crossing(f, before, after);
-        if (rivalHit?.tick === sea.tick && rivalHit.part <= part) {
-          if (s.score[rivalHit.who ?? (1 - i)] >= WIN - 1) decided = true;
-          else swimOn(sea, after);
-        } else if (part !== Infinity) {
+        const part = f.sweep ? Infinity : crossing(f, before.find(b => b.n === after.n) ?? after, after);
+        const rival = rivals.find(r => r.tick === sea.tick && (!both(s) || r.n === after.n));
+        if (rival && rival.part <= part) {
+          if (!full(rival.who ?? (1 - i))) swimOn(sea, after);
+          else if (both(s)) { end = Math.min(end, sea.tick + SWALLOW); swimOn(sea, after); }
+          else decided = true;
+        } else if (part !== Infinity && !(hit?.part <= part)) {
           hit = { tick: sea.tick, part, n: after.n };
-          decided = true;
         }
       }
-      before = sea.grounds[0].n === after.n ? after : shoal(sea);
+      decided ||= !!hit;
+      before = schools(sea).map(g => now.find(b => b.n === g.n) ?? g);
     }
     if ((sea.tick - s.tick) % 8 === 0) dots.push({ x: f.x, y: f.y });
   } while ((!f.wet || f.launches < flight) && sea.tick - s.tick < 360 + K.settle);
@@ -376,7 +391,7 @@ export function shadow(s, i = 0, rivalHit = null) {
 // Water can hold an angle the hand has already found. Never turn
 // towards a school. Save the exact stroke that lit the line, briefly,
 // until the hand pulls back or banks away. The tide still moves.
-function seat(s, f, i, target) {
+function seat(s, f, i, targets) {
   const h = f.hand;
   if (!h || !f.wet || !h.tracking) return;
   if (h.seat) {
@@ -385,7 +400,7 @@ function seat(s, f, i, target) {
     // A sweep can slow and double back. Check the full history
     // of the last 40 ms before accepting a new, settled bearing.
     const changed = turn > .12 && h.recent.every(p => Math.hypot(h.dx - p.dx, h.dy - p.dy) < .016);
-    if (target.n === a.n && !f.sweep && !changed && s.tick - a.tick < 60 && f.kick - a.kick < 3 &&
+    if (targets.some(t => t.n === a.n) && !f.sweep && !changed && s.tick - a.tick < 60 && f.kick - a.kick < 3 &&
         turn < 1 && Math.hypot(h.dx, h.dy) > .4) return;
     delete h.seat;
   }
@@ -393,13 +408,15 @@ function seat(s, f, i, target) {
   const shot = release(h);
   if (Math.hypot(shot.dx, shot.dy) < .63) return;
   const { vx, vy, speed } = launch({ ...f, hand: shot });
-  const dt = Math.hypot(target.x - f.x, target.y - f.y) / speed;
-  if (dt < .31) return;
-  // First reject strokes wide of the school at crossing time.
-  // Only a real catch on the unaltered chord can hold the fins.
-  const g = shoal(s, 0, s.tick + Math.round(dt / STEP));
-  if (Math.abs((g.x - f.x) * vy - (g.y - f.y) * vx) > speed * REACH) return;
-  if (shadow(s, i).hit?.n === target.n) {
+  const target = targets.find((t, j) => {
+    const dt = Math.hypot(t.x - f.x, t.y - f.y) / speed;
+    if (dt < .31) return false;
+    // First reject strokes wide of the school at crossing time.
+    // Only a real catch on the unaltered chord can hold the fins.
+    const g = shoal(s, j, s.tick + Math.round(dt / STEP));
+    return Math.abs((g.x - f.x) * vy - (g.y - f.y) * vx) <= speed * REACH;
+  });
+  if (target && shadow(s, i).hit?.n === target.n) {
     h.seat = { tick: s.tick, n: target.n, kick: f.kick, dx: shot.dx, dy: shot.dy, spread: shot.spread };
   }
 }
@@ -407,7 +424,7 @@ function seat(s, f, i, target) {
 export function step(s, hand, other) {
   if (s.over) return [];
   s.events = [];
-  const before = shoal(s);
+  const before = schools(s);
   if (s.mind) other = rival(s, 1, K);
   // Everyone sees yesterday's picture. Nobody can see a takeoff or a
   // stroke made by another fish in the tick they are about to play.
@@ -430,8 +447,8 @@ export function step(s, hand, other) {
   }
   scatter(s, before);
   if (s.league && !s.over) {
-    const target = shoal(s);
-    for (let i = 0; i < s.players.length; ++i) seat(s, s.players[i], i, target);
+    const targets = schools(s);
+    for (let i = 0; i < s.players.length; ++i) seat(s, s.players[i], i, targets);
   }
   return s.events;
 }
