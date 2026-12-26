@@ -58,3 +58,9 @@ test("a leg that kicks stays as thick as it is said to be", () => {
   for (const loud of [0, .5, 1]) for (let m = 0; m < 8; m++) assert.ok(wide(standing(b, m / 8, loud), 4) > .054, loud + " " + m)
 })
 test("a phone gets fewer points of the same thing", () => { for (const d of Object.values(ours)) if (d.body) { const {d: t} = tidy(d), a = bake(t, 1), b = bake(t, .75); assert.ok(b.points < a.points * .9 && a.points <= MOST.points, d.id); assert.ok(Math.abs(b.reach / a.reach - 1) < .06, d.id + " " + b.reach + " " + a.reach) } })
+test("a disturbed or silent clock of the chip gives no number, and every question is given back", async () => {
+  const {createClock} = await import("./kit/clock.mjs"), card = ({ext = true, disjoint = () => false, ready = () => true, took = 2e6} = {}) => { const held = new Set(); let asks = 0; return {held, QUERY_RESULT: 1, QUERY_RESULT_AVAILABLE: 2, getExtension: () => ext ? {GPU_DISJOINT_EXT: 3, TIME_ELAPSED_EXT: 4} : null, getParameter: () => disjoint(asks++), createQuery() { const q = {}; held.add(q); return q }, deleteQuery: q => held.delete(q), beginQuery() {}, endQuery() {}, getQueryParameter: (q, what) => what === 2 ? ready() : took} }
+  const go = async (o, draw = () => {}) => { const gl = card(o), got = await createClock(gl, async () => {})(12, draw).catch(e => ({why: e.message})); assert.equal(gl.held.size, 0, "questions left on the card"); return got }
+  assert.deepEqual((await go({})).ms, Array(12).fill(2)); assert.ok((await go({disjoint: n => n === 0})).ms, "what happened before does not count")
+  for (const [o, why, draw] of [[{ext: false}, /no clock/], [{disjoint: n => n === 1}, /disturbed/], [{ready: () => false}, /no answer/], [{took: 0}, /stood still/], [{}, /lost/, () => { throw Error("lost") }]]) { const got = await go(o, draw); assert.match(got.why, why); assert.equal(got.ms, undefined) }
+})

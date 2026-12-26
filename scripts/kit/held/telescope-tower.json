@@ -5,7 +5,7 @@
  "about": "A pale tower of arches and balconies stands in the haze; at the loud its storeys rise apart and turn against each other, and lamp light shows inside.",
  "kind": "place",
  "rare": "sometimes",
- "size": 7,
+ "size": 9,
  "colours": [
   [
    "#efe0c4",
@@ -144,7 +144,7 @@
    "x = if(i < .5, 0, if(i < 1.5, -7.5, 8))",
    "y = if(i < .5, 0, if(i < 1.5, -2.5, -1.5)) + .4*sin(w + i*2)",
    "z = if(i < .5, 0, if(i < 1.5, -5, -8))",
-   "size = if(i < .5, 1, .6)",
+   "size = if(i < .5, 1, .7)",
    "late = i/3"
   ]
  },
