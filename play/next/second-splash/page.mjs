@@ -4,7 +4,7 @@ import { colours, names } from "./coats.mjs";
 import { oceanSound } from "./sound.mjs";
 import { prepare } from "./voices.mjs";
 import { RIVALS, launch, start, step } from "./rules.mjs";
-import { shoal, WIN } from "./shoal.mjs";
+import { meals, shoal, WIN } from "./shoal.mjs";
 import { createView } from "./view.mjs";
 import { onWater } from "./lens.mjs";
 import { beside, clearance, CLEAR, place, PULL } from "./hint.mjs";
@@ -48,20 +48,21 @@ const KNOWN = 2;
 let lifts = 0, aimed = false, aimedFlight = -1;
 let spot = null; // Where the drawn hand is on this landing, from the fish.
 
-function score(caught) {
+function score(catches = []) {
   document.body.classList.toggle("crowd", s.players.length > 2);
   outputs.forEach((out, i) => {
+    const caught = catches.find(e => e.who === i), held = meals(s).filter(m => m.who === i).length;
     out.hidden = s.mode === "solo" || i >= s.players.length;
     if (out.hidden) return;
     if (i) out.style.color = colours[i];
     out.replaceChildren(...Array.from({ length: WIN }, (_, j) => {
       const fin = document.createElement("i");
       if (j < s.score[i]) fin.className = "full";
-      if (s.meal?.who === i && j === s.score[i]) fin.className = "loose";
-      if (caught?.who === i && j + 1 === s.score[i] && !tape) fin.classList.add("caught");
+      if (j >= s.score[i] && j < s.score[i] + held) fin.className = "loose";
+      if (caught && j + 1 === s.score[i] && !tape) fin.classList.add("caught");
       return fin;
     }));
-    if (i === caught?.who && !calm && !tape && !out.hidden) {
+    if (caught && !calm && !tape && !out.hidden) {
       const p = view.screen(caught);
       const fin = out.children[s.score[i] - 1], box = fin.getBoundingClientRect();
       const x = p.x - box.left - box.width / 2, y = p.y - box.top - box.height / 2;
@@ -72,7 +73,7 @@ function score(caught) {
         { translate: "0 0", scale: 1 }
       ], { duration: 510, easing: "ease-out" });
     }
-    out.setAttribute("aria-label", names[i] + " " + s.score[i] + (s.meal?.who === i ? ", holding a catch" : ""));
+    out.setAttribute("aria-label", names[i] + " " + s.score[i] + (held ? ", holding a catch" : ""));
   });
   end.hidden = !s.over;
   if (s.over) {
@@ -187,13 +188,13 @@ function tick() {
   if (aimed && !you.wet && you.launches > 1 && s.tick - you.since < 30) aimedFlight = you.launches;
   aimed &&= you.wet;
   const events = step(s, finger);
-  const catchEvent = events.find(e => e.kind === "scatter");
+  const catches = events.filter(e => e.kind === "scatter");
   // The free opening, a bounce and a leap that went by itself don't count.
   if (lifts < KNOWN && !tape) {
     if (events.some(e => e.kind === "leap" && !e.who)) aimedFlight = aimed ? you.launches : -1;
-    if (catchEvent?.who === 0 && you.launches === aimedFlight) lifts++;
+    if (catches.some(e => e.who === 0) && you.launches === aimedFlight) lifts++;
   }
-  if (catchEvent || events.some(e => e.kind === "take" || e.meal)) score(catchEvent);
+  if (catches.length || events.some(e => e.kind === "take" || e.meal)) score(catches);
   if (!tape) {
     sound.hit(s, pressed);
     if (!muted && !calm && events.some(e => !e.who && e.kind === "leap" && e.kick > 16)) {

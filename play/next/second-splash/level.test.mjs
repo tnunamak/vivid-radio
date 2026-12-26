@@ -225,7 +225,7 @@ test("a rematch uses the level earned on its side of the recording switch", asyn
     // Put the leading fish on the last school and play the catch.
     s.players[who].a = shoal(s).a;
     if (switchOff) consent.turn(false);
-    for (let i = 0; i < 4 && !s.over; i++) page.frame();
+    for (let i = 0; i < 120 && !s.over; i++) page.frame();
     assert.equal(s.winner, who);
     page.again();
     assert.equal(page.playing.s.seed, s.seed);
@@ -309,7 +309,7 @@ test("a hand still steering at the last catch leaves the result on the screen", 
   const { s } = page.playing;
   s.score[0] = 4;
   s.players[0].a = shoal(s).a;
-  for (let i = 0; i < 4 && !s.over; i++) page.frame();
+  for (let i = 0; i < 120 && !s.over; i++) page.frame();
   assert.equal(s.winner, 0);
   const steer = () => { page.down(125); page.up(125); };
   steer();

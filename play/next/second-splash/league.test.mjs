@@ -45,7 +45,7 @@ test("one finger records all six fish, including a win by a late rival", async (
 });
 
 test("in a crowd, an earlier crossing beats a closer finish and a tie awards nobody", () => {
-  const s = start(9, { level: 4 });
+  const s = start(9, { level: 4, league: 5 });
   const g = shoal(s);
   function path(i, from, to) {
     Object.assign(s.players[i], { px: g.x + from, py: g.y, x: g.x + to, y: g.y });
@@ -54,12 +54,12 @@ test("in a crowd, an earlier crossing beats a closer finish and a tie awards nob
   path(2, -10, 0);
   path(4, 9, 2);
   path(5, 6.5, 4);
-  scatter(s, g);
+  scatter(s, [g]);
   assert.deepEqual(s.score, [0, 0, 0, 0, 0, 1]);
-  const tied = start(9, { level: 4 });
+  const tied = start(9, { level: 4, league: 5 });
   tied.players = s.players;
   path(1, -2, -1); path(4, 2, 1);
-  scatter(tied, g);
+  scatter(tied, [g]);
   assert.equal(tied.events.at(-1).who, null);
   assert.deepEqual(tied.score, [0, 0, 0, 0, 0, 0]);
 });
@@ -199,8 +199,8 @@ test("hold the line to open both fins and carry the deep cup through the flight"
   assert.ok(bite({ ...skip, wet: true, riding: true }) < 1);
 });
 
-test("Rose races the current school while Violet gives it up, except at match point", () => {
-  const s = start(27, { level: 3 }), [white] = s.players;
+test("on an older tape Rose races the current school while Violet gives it up, except at match point", () => {
+  const s = start(27, { level: 3, league: 5 }), [white] = s.players;
   const g = shoal(s);
   Object.assign(white, { wet: false, launches: 1, x: g.x, y: g.y + 30, vx: 0, vy: -40 });
   function decide(side) {

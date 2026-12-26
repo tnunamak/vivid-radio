@@ -1,13 +1,13 @@
 import * as T from "/vendor/three-160.module.js";
 import { coats } from "./coats.mjs";
 import { R, water } from "./water.mjs";
-import { shoal, migration, WIN } from "./shoal.mjs";
+import { both, meals, shoal, migration, WIN } from "./shoal.mjs";
 
-const COUNT = 56;
+const COUNT = 88;
 
 // The dorsal fin, dark back and bright flank turn with each fish.
 // The travelling school uses the same little bodies as the feeding one.
-function minnows(dye) {
+function minnows(dye, dye2) {
   const geometry = new T.BufferGeometry(), vertices = [], colors = [];
   function facet(tone, ...corners) {
     const c = new T.Color(tone);
@@ -38,13 +38,14 @@ function minnows(dye) {
   // A fish can see another nose about to reach the gold first.
   // Two fry flash in that rival's colour. The rest stay gold.
   const material = new T.ShaderMaterial({
-    uniforms: { dye }, vertexColors: true, side: T.DoubleSide,
+    uniforms: { dye, dye2 }, vertexColors: true, side: T.DoubleSide,
     vertexShader: `
-      uniform vec3 dye;
+      uniform vec3 dye, dye2;
       varying vec3 paint;
       void main() {
         float flank = dot(color.rgb, vec3(.53,.41,.06));
-        vec3 ink = dye*dye*(flank*1.43) + .12*pow(flank, 4.);
+        vec3 coat = mix(dye, dye2, instanceColor.b);
+        vec3 ink = coat*coat*(flank*1.43) + .12*pow(flank, 4.);
         paint = mix(color.rgb, ink, instanceColor.g) * instanceColor.r;
         gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position,1.);
       }`,
@@ -63,7 +64,7 @@ function minnows(dye) {
 
 // Submerged shafts of light follow individual fry. A dark outer penumbra
 // keeps their warm sides visible even when they swim across the sun.
-function glints(dye) {
+function glints(dye, dye2) {
   const geometry = new T.BufferGeometry();
   const position = new T.BufferAttribute(new Float32Array(COUNT * 3), 3).setUsage(T.DynamicDrawUsage);
   const shine = new T.BufferAttribute(new Float32Array(COUNT * 3), 3).setUsage(T.DynamicDrawUsage);
@@ -71,7 +72,7 @@ function glints(dye) {
   geometry.setAttribute("shine", shine);
   const height = { value: 1 };
   const points = new T.Points(geometry, new T.ShaderMaterial({
-    uniforms: { height, dye }, transparent: true, depthWrite: false,
+    uniforms: { height, dye, dye2 }, transparent: true, depthWrite: false,
     vertexShader: `
       attribute vec3 shine;
       uniform float height;
@@ -83,17 +84,18 @@ function glints(dye) {
         gl_PointSize = height * projectionMatrix[1][1] * 2.65 / max(1.,-eye.z);
       }`,
     fragmentShader: `
-      uniform vec3 dye;
+      uniform vec3 dye, dye2;
       varying vec3 beam;
       void main() {
         vec2 p = gl_PointCoord - .5;
         float r = length(p);
         float halo = 1. - smoothstep(.01,.45,r);
         float hot = 1. - smoothstep(.02,.28,r);
-        vec3 flame = mix(vec3(1.,.59,.0),dye,beam.z);
+        float alert = min(1.,beam.z);
+        vec3 flame = mix(vec3(1.,.59,.0),mix(dye,dye2,beam.z-alert),alert);
         vec3 c = mix(vec3(.001,.026,.05),flame,hot);
         float glint = max(0.,1. - 86. * min(abs(p.x),abs(p.y))) * beam.y * halo;
-        gl_FragColor = vec4(mix(c,vec3(1.,1.,.78),glint),halo * (.29 * beam.x + .86 * glint + .27 * beam.z));
+        gl_FragColor = vec4(mix(c,vec3(1.,1.,.78),glint),halo * (.29 * beam.x + .86 * glint + .27 * alert));
       }`,
   }));
   points.frustumCulled = false;
@@ -101,8 +103,8 @@ function glints(dye) {
 }
 
 export function fry() {
-  const dye = { value: coats[1] };
-  const group = new T.Group(), fish = minnows(dye), light = glints(dye);
+  const dye = { value: coats[1] }, dye2 = { value: coats[1] };
+  const group = new T.Group(), fish = minnows(dye, dye2), light = glints(dye, dye2);
   group.add(fish, light.points);
   const pivot = new T.Object3D(), tint = new T.Color();
   // Two staggered ranks turn from the leader back. Keep a little
@@ -115,27 +117,34 @@ export function fry() {
     pivot.scale.set(1.19 * size, size, size);
     pivot.updateMatrix();
     fish.setMatrixAt(j, pivot.matrix);
-    fish.setColorAt(j, tint.setRGB(glow, alert, 0));
+    fish.setColorAt(j, tint.setRGB(glow, Math.min(1, alert), Math.max(0, alert - 1)));
     light.position.setXYZ(j, pivot.position.x, pivot.position.y, z - .59);
     light.shine.setXYZ(j, glow, spark, alert);
   }
-  return { group, draw(s, time, hit, height, leader, after = 0) {
+  return { group, draw(s, time, hit, height, leader, after = 0, claims = []) {
     fish.count = 0;
     // The next school can already be swimming when the last bite counts.
     const finish = s.over && s.events.find(e => e.kind === "scatter");
-    const target = finish || shoal(s), journey = !finish && migration(s, target);
-    dye.value = coats[leader || 1];
-    const warning = leader && hit?.n !== target.n;
-    const last = warning && s.score[leader] === WIN - 1;
-    const cut = warning && !last;
-    const fill = !journey ? 1 : .39 + .53 * journey.part ** 2;
+    const target = finish || shoal(s), equal = both(s);
+    const journeys = [], claimed = n => equal ? claims.find(c => c.n === n)?.who : leader;
+    dye.value = coats[claimed(target.n) || 1];
+    let cut = false;
     for (let i = 0; i < (s.over ? 1 : 2); i++) {
       const g = i ? shoal(s, 1) : target;
-      const r = Math.hypot(g.x, g.y), n = i ? 3 : s.over ? 16 : 5;
+      // A school that can be eaten looks the same wherever it is. One that
+      // is still filling up is dim.
+      const main = equal || !i, who = main && claimed(g.n);
+      const journey = main && !finish && migration(s, g);
+      if (journey) journeys.push(journey);
+      if (i) dye2.value = coats[who || 1];
+      const warning = who && hit?.n !== g.n, last = warning && s.score[who] === WIN - 1;
+      if (!i) cut = warning && !last && !equal;
+      const fill = !journey ? 1 : .39 + .53 * journey.part ** 2;
+      const r = Math.hypot(g.x, g.y), n = !main ? 3 : s.over ? 16 : 5;
       const pass = hit?.n === g.n;
       // At match point the current school is the last possible
       // chance to intercept. Do not invite a cut to the next one.
-      const scale = i ? (cut ? .9 : .7) : (last ? 1.14 : 1);
+      const scale = !main ? (cut ? .9 : .7) : last ? 1.14 : journey && equal ? .7 + .3 * journey.part : 1;
       for (let j = 0; j < n; j++) {
         // Delay the outside turn. A travelling flash runs down the
         // whole shoal when the short, inner line comes about.
@@ -150,15 +159,15 @@ export function fry() {
         const yaw = Math.atan2(.23 * u, v) + .108 * Math.cos(14 * time + j);
         const size = (2.31 + .19 * Math.sin(j * 3.7) + .09 * v) * scale;
         const spark = Math.pow(.5 + .5 * Math.cos(j * 1.1 + time * 6), 7);
-        const alert = !i && warning && (j === 1 || j === 4) ? 1 : 0;
-        const glow = i ? (cut ? .95 : s.players[0].launches ? .49 : .22) + .23 * spark : fill * (1.08 + .37 * spark);
+        const alert = main && warning && (j === 1 || j === 4) ? 1 + i : 0;
+        const glow = !main ? (cut ? .95 : s.players[0].launches ? .49 : .22) + .23 * spark : fill * (1.08 + .37 * spark);
         add(g.a + arc / R, r + d, .71 * Math.sin(j * 3.7), yaw, size, glow,
-          spark * (pass ? 1 : i && !cut ? .18 : .68), alert);
+          spark * (pass ? 1 : !main && !cut ? .18 : .68), alert);
       }
     }
     // A mouthful curls round the carrier's fins before the score settles.
-    if (s.meal) {
-      const f = s.players[s.meal.who], age = s.tick - s.meal.tick;
+    for (const meal of meals(s)) {
+      const f = s.players[meal.who], age = s.tick - meal.tick;
       for (let j = 0; j < 3; j++) {
         const a = age * .089 + j * .84, radius = 5.7 - .022 * age + j * .52;
         const x = f.x + radius * Math.sin(a), y = f.y + radius * Math.cos(a);
@@ -166,15 +175,17 @@ export function fry() {
         add(bearing, Math.hypot(x, y), 1.3, a - bearing, 1.52 + .21 * j, 1.65, .96);
       }
     }
-    if (journey) {
-      const { a, turn, part } = journey;
+    // With two schools to eat, the gold that is only on its way must not
+    // outshine them.
+    const faint = equal ? .62 : 1;
+    for (const { a, turn, part } of journeys) {
       for (let j = 0; j < 24; j++) {
         const t = part * (1 - .76 * j / 24 * (1 - part));
         const phase = j * 2.4 + t * 8;
         const u = a + t * turn + .04 * Math.sin(phase) * (1 - part);
         const r = R - 2.86 - water(s, u).height, swing = Math.sin(phase * 1.7);
         add(u, r + swing * (1.28 + Math.sin(part * Math.PI)), Math.sin(j) * 1.3,
-          (turn < 0 ? Math.PI : 0) + .37 * swing, 1.18 - .019 * j, 1.3 - .019 * j, .49 * swing * swing);
+          (turn < 0 ? Math.PI : 0) + .37 * swing, (1.18 - .019 * j) * (.5 + .5 * faint), (1.3 - .019 * j) * faint, .49 * faint * swing * swing);
       }
     }
     light.height.value = height;

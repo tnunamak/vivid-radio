@@ -84,7 +84,7 @@ export function createView(canvas, params) {
       const tick = s.tick + after / STEP;
       const water = after ? { ...s, tick, waves: s.waves.filter(w => tick - w.tick <= LIFE) } : s;
       camera.updateMatrixWorld();
-      const { aim, leader, targets } = guide.read(s);
+      const { aim, leader, claims, targets } = guide.read(s);
       sea.draw(water, time, renderer, camera, waiting, aim);
       const pulse = guide.pulse(tick + fraction);
       fish.forEach((b, i) => {
@@ -97,7 +97,7 @@ export function createView(canvas, params) {
       });
       line.draw(s, tick, fish, camera, canvas);
 
-      school.draw(s, time, aim?.hit, canvas.height, leader, after);
+      school.draw(s, time, aim?.hit, canvas.height, leader, after, claims);
       mist.draw(s, canvas.height, after);
       trails.draw(s, after);
       if (aim) light.draw(f, aim, time, renderer.getPixelRatio(), waiting);

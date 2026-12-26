@@ -15,7 +15,7 @@ test("a new wave or school changes the shadow even between two pictures", () => 
     // The display can miss a takeoff followed by several quiet ticks.
     for (let frame = 0; s.tick < 1300 && !s.over; frame++) {
       const red = r && !r.wet && shadow(s, 1).hit;
-      const full = shadow(s, 0, red);
+      const full = shadow(s, 0, red ? [red] : []);
       const { aim, claimed } = lens.read(s);
       assert.equal(claimed, !!red);
       if (!f.hand && s.tick) full.dots = aim.dots; // Hidden on a free flight.
@@ -60,11 +60,11 @@ test("the colour on a contested school belongs to the first nose across it", () 
   assert.equal(guide.read(s).leader, 1);
 });
 
-test("the next school brightens on a lost race unless the current one would end the game", async () => {
+test("on an older tape the next school brightens on a lost race unless the current one would end the game", async () => {
   await import("../../glass.mjs");
   const { fry } = await import("./fry.mjs");
   const { coats } = await import("./coats.mjs");
-  const s = start(340, { level: 4 });
+  const s = start(340, { level: 4, league: 5 });
   s.players[0].launches = 2;
   const school = fry(), fish = school.group.children[0];
   const glance = (leader, hit) => {

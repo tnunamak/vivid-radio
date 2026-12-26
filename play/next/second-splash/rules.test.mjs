@@ -173,12 +173,12 @@ test("a committed rival can light a cut to the next school, unless this catch wi
   const before = mark(s), red = shadow(s, 1);
   assert.equal(red.hit.n, 0);
   assert.equal(shadow(s).pass, false);
-  const cut = shadow(s, 0, red.hit);
+  const cut = shadow(s, 0, [red.hit]);
   assert.equal(cut.hit.n, 1);
   assert.equal(mark(s), before);
   const matchPoint = structuredClone(s);
   matchPoint.score[1] = 4;
-  assert.equal(shadow(matchPoint, 0, red.hit).pass, false);
+  assert.equal(shadow(matchPoint, 0, [red.hit]).pass, false);
   const actual = [];
   for (let i = 0; i < 260; i++) {
     for (const e of step(s, i ? null : press(0, false))) {

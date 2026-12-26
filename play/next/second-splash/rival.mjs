@@ -4,7 +4,7 @@
 import { Math } from "../../kit/maths.mjs";
 import { clamp, random, STEP, tenth } from "../../kit/run.mjs";
 import { C, R, wrap } from "./water.mjs";
-import { breaks, shoal } from "./shoal.mjs";
+import { both, breaks, meals, shoal, until } from "./shoal.mjs";
 
 // Red learns to give up a losing race earlier, point further into
 // the tide and jump gaps it used to swim. The eye stays just as late.
@@ -25,6 +25,7 @@ function paceAt(level, crowd) {
 // the present school. Violet cuts ahead and waits on the next beach.
 // Jade takes the first shoulder running the right way. Blue loads a
 // full stroke even at the cost of losing a close race.
+// Where both schools are food they all choose by time: see choose().
 const fleet = [
   { name: "red",    wait: 81, error: .13, yieldAt: 1.00, swim: .81, cup: 1.52 },
   { name: "rose",   wait: 43, error: .18, yieldAt: .18,  swim: .65, cup: Infinity },
@@ -36,9 +37,10 @@ const fleet = [
 // Where the finger points in a bigger race too, the crew makes up for it
 // in the open. They misread the tide less, the last race's fish sit
 // for a shorter time, and more of them throw a splash at a catch.
+// START gives a first lift time to get to the gold before them.
 const crews = {
-  3: { misread: .5, wait: .9, thieves: ["rose", "red", "violet"] },
-  4: { misread: .5, wait: .88, thieves: ["rose", "red", "violet", "blue"] },
+  3: { start: 40, misread: .5, wait: .9, thieves: ["rose", "red", "violet"] },
+  4: { start: 40, misread: .2, wait: .8, thieves: ["rose", "red", "violet", "blue"] },
 };
 
 export function mind(seed, level, lane = 0, league = 0) {
@@ -59,7 +61,8 @@ export function mind(seed, level, lane = 0, league = 0) {
     b.miss = style.error * dice.in(.85, 1.15);
     b.nerve = style.yieldAt * dice.in(.89, 1.11);
     if (league > 5) {
-      const { misread, wait, thieves } = crews[level];
+      const { start, misread, wait, thieves } = crews[level];
+      b.next += start;
       b.pause = Math.round(b.pause * wait);
       b.miss *= misread;
       b.thief = thieves.includes(style.name);
@@ -67,6 +70,10 @@ export function mind(seed, level, lane = 0, league = 0) {
   }
   return b;
 }
+
+// Seconds. What a rival gives for its first idea, for room at a school,
+// and for one that is as good as gone.
+const KEEP = .3, CROWD = 1.2, LOST = 2;
 
 // Rose always was a thief.
 const steals = (style, mind) => mind.thief ?? style.name === "rose";
@@ -84,6 +91,35 @@ function shoulder(s, f, angle, delay) {
       return { side: Math.sign(arc), until: Math.ceil(due) + 32 };
     }
   }
+}
+
+// With two schools to eat each rival goes for the one it can have first.
+// It leaves a school that another fish is about to reach, or lies closer
+// to, so the crew spreads out. All of that is there for White to see too.
+function choose(s, side, mind) {
+  const f = s.players[side], pace = Math.max(36, f.spring + f.kick);
+  let best = 0, least = Infinity;
+  for (const i of [0, 1]) {
+    const g = shoal(s, i), far = Math.hypot(g.x - f.x, g.y - f.y), coming = until(s, g);
+    const ours = Math.max(far / pace, coming);
+    let cost = ours + (mind.goal === g.n ? 0 : KEEP);
+    s.players.forEach((other, j) => {
+      if (j === side) return;
+      const dx = g.x - other.x, dy = g.y - other.y;
+      if (other.wet) {
+        if (Math.hypot(dx, dy) < far - 9) cost += CROWD;
+        return;
+      }
+      if (s.score[j] >= 4) return;
+      const v2 = other.vx * other.vx + other.vy * other.vy;
+      const time = (other.vx * dx + other.vy * dy) / (v2 || 1);
+      if (time > 0 && time < mind.nerve && time < ours + .36 &&
+        Math.hypot(dx - other.vx * time, dy - other.vy * time) < 5.8) cost += LOST;
+    });
+    if (cost < least) { least = cost; best = i; }
+  }
+  mind.goal = s.grounds[best].n;
+  return best;
 }
 
 // Is that fish already on a line through this school? If so, sometimes
@@ -106,7 +142,7 @@ function read(s, side, mind) {
     return time < ours + .36 && time > 0 && time < mind.nerve &&
       Math.hypot(dx - other.vx * time, dy - other.vy * time) < 5.8;
   });
-  const goal = ahead ? 1 : 0;
+  const goal = both(s) ? choose(s, side, mind) : ahead ? 1 : 0;
   const now = goal ? shoal(s, goal) : gold;
   const span = Math.abs(wrap(now.a - f.a));
   const speed = Math.min(72, f.spring + f.kick);
@@ -120,9 +156,9 @@ function read(s, side, mind) {
   const plan = { tick: s.tick + mind.delay, n: aim.n, a: aim.a + error, away: s.players[0].launches > 0 };
   // A thief sees the same loose gold as the player. By the time this read
   // arrives, the fish carrying it might already be out of reach.
-  if (style && steals(style, mind) && s.meal && s.meal.who !== side) {
-    const other = s.players[s.meal.who];
-    if (Math.hypot(other.x - f.x, other.y - f.y) < 48) plan.chase = other.a;
+  if (style && steals(style, mind)) for (const { who } of meals(s)) {
+    const other = s.players[who];
+    if (who !== side && plan.chase == null && Math.hypot(other.x - f.x, other.y - f.y) < 48) plan.chase = other.a;
   }
   if (style?.name === "jade") plan.ride = shoulder(s, f, aim.a, mind.delay);
   if (s.opening) plan.learning = true;
