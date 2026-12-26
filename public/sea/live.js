@@ -74,10 +74,10 @@ export function createFaults({say, over, most = 12}) {
 }
 
 /** One place per picture, using the existing scene's state. Packed order: plane, portal, drawn, dive, open sea. */
-export function picturePlace(water) {
+export function picturePlace(water, post) {
   if (water?.dive?.active) return 3
   if (water?.plane?.active) return 0
-  if (water?.portal?.drawing?.on || water?.portal?.drawing?.world || water?.portal?.drawing?.run) return 2
+  if (post?.drawing) return 2 // also while it is only seen through its frame: it costs the same
   if (water?.portal?.cam || water?.portal?.inside > 0) return 1
   return 4
 }
@@ -493,7 +493,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       // totals now, without resetting it or changing other readers.
       const renderInfo = report.quiet ? null : world.renderer.info?.render
       const drawCalls = renderInfo?.calls, drawnTriangles = renderInfo?.triangles
-      const drawnPlace = report.quiet ? undefined : picturePlace(world.water)
+      const drawnPlace = report.quiet ? undefined : picturePlace(world.water, world.post)
       if (window.drawJamFilm) window.drawJamFilm(canvas) // after the grade, before the drawing buffer is discarded
       if (world.pace.uploaded) report.work("upload", world.pace.uploaded)
       doors?.picture(world, canvas); const mark = gl.fenceSync(37143, 0); gl.flush(); const drawn = performance.now()

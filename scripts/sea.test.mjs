@@ -701,7 +701,7 @@ test("sea pace counts per-picture draws, triangles and places without extending 
   const ms = {every: 20, steps: 1, moving: 2, drawing: 4, card: 9}
   report.picture(ms, 500000, 1, 10, 100, picturePlace({plane:{active:true}}))
   report.picture(ms, 500000, 1, 30, 500, picturePlace({portal:{cam:1}}))
-  report.picture(ms, 500000, 1, 0, 0, picturePlace({portal:{drawing:{world:1}}}))
+  report.picture(ms, 500000, 1, 0, 0, picturePlace({portal:{cam:0}}, {drawing:{}}))
   report.picture(ms, 500000, 1, undefined, undefined, picturePlace({dive:{active:true}}))
   report.picture(ms, 500000, 1, 20, 200, picturePlace({}))
   report.send()

@@ -60,7 +60,8 @@ vec3 leaded(vec2 v,vec3 c,vec3 halo,float d,vec3 W,float mine){
   float bevel=(1.-smoothstep(wide,wide+.13,p.seam))*dot(p.lean*uEyeM,normalize(vec3(-.5,.75,.4)));
   vec3 lit=dye*lamp*(1.+.30*uGlassBeat+1.1*flare)+mix(dye,vec3(1.),.5)*(max(bevel,0.)*.34*(.25+l)+.16*flare)+dye*min(dot(halo,vec3(.4)),1.)*.4; lit*=1.+min(bevel,0.)*.45;
   float shut=clamp(max(seam,line),0.,1.)*(fall?smoothstep(.30,.42,uBall.z):1.); vec3 lead=uLeadCol*(.7+.9*max(bevel,0.)+.5*streak)+dye*.10*l+vec3(1.,.72,.36)*hot*.9;
-  return mix(lit,lead,shut)+dye*hot*.25; }
+  // Behind the brightest pieces there is more light than a screen has: it bends to the full, and keeps its colour, instead of being cut off as white.
+  vec3 out_=mix(lit,lead,shut)+dye*hot*.25; return out_/(1.+max(max(out_.r,max(out_.g,out_.b))-1.,0.)*.5); }
 vec3 glassed(vec2 v,vec3 c,vec3 halo,float d,float mine){
   gshows=gshowing(); vec3 P=glassAt(v,d),W=uEyeAt+uEyeM*P; float D=length(P),L=uGlassGate>.5?gateHit(uEyeM*P/D):-1.,way=uGlassFrom.w>0.?(uGlassFrom.w-distance(W,uGlassFrom.xyz)*(.88+.24*gn3(W*.10)))/(.4+uGlassFrom.w*.03):-1.,kk=max(L>=0.&&D>L?1.:0.,smoothstep(0.,1.,way)),m=mix(uGlassWorld,1.-uGlassWorld,kk)*uGlassAll;
   if(m<=0.)return c; vec3 to=leaded(v,c,halo,d,W,mine); float rim=way>0.&&way<1.?4.*way*(1.-way):0.; return mix(mix(c,to,m),uLeadCol,rim*.55*uGlassAll); }

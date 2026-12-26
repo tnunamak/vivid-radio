@@ -72,3 +72,7 @@ test("each rare world waits for its own program only, and the glass is prepared 
     stand.delete(both[other]); stand.add(both[kind]); go(9); assert.ok(hall.gate.open > 0, kind + " opens though the " + other + " is not ready"); it.dispose()
   }
 })
+test("no piece of glass is brighter than the phone's last buffer can hold, however much light is behind it", () => {
+  assert.match(glassGLSL, /return out_\/\(1\.\+max\(max\(out_\.r,max\(out_\.g,out_\.b\)\)-1\.,0\.\)\*\.5\); }/)
+  const held = x => x / (1 + Math.max(x - 1, 0) * .5); let was = 0; for (let x = 0; x < 40; x += .05) { const y = held(x); assert.ok(y >= was && y < 2, x + " becomes " + y); was = y }
+})
