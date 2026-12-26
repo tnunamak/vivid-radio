@@ -1,6 +1,6 @@
 import { clamp, STEP } from "../../kit/run.mjs";
 import { K } from "./rules.mjs";
-import { meals } from "./shoal.mjs";
+import { meals, rest, waits } from "./shoal.mjs";
 import { HALF, C, R, wrap } from "./water.mjs";
 
 // Stay within a phone's frame budget. One unusually long frame can
@@ -78,6 +78,7 @@ export const invite = waiting => waiting < .7 ? 0 : (waiting - .7) / 2.3 % 1;
 // a late hand to act. It disappears the instant the player does it.
 export function firstPress(s) {
   const f = s.players[0];
+  if (waits(s)) return 0; // Nobody has to hurry. See ready().
   if (s.over || (s.level > 1 && !(s.league > 2)) || f.hand || !f.launches || f.wet) return 0;
   // Missed it? The return can be twice as fast as the first flight.
   if (f.launches > 1) return clamp(((s.tick - f.since) * STEP - .16) / .97, 0, 1);
@@ -85,6 +86,14 @@ export function firstPress(s) {
   if (!wake) return 0;
   const seconds = (s.tick - wake.tick) * STEP;
   return clamp((seconds - .98) / 1.12, 0, 1);
+}
+
+// He has landed and waits for the finger. The whole stroke comes round
+// beside him, soon for a newcomer and after a long pause for anybody.
+// First he swallows what he has caught.
+export function ready(s, newcomer) {
+  const seconds = rest(s) * STEP - (newcomer ? .3 : 5);
+  return s.over || seconds <= 0 || meals(s).some(m => !m.who) ? 0 : seconds / 2.3 % 1;
 }
 
 export function steering(f) {

@@ -320,10 +320,10 @@ test("one ride gives one cue even when drag briefly takes the speed below forty"
   assert.equal(cue(), false);
 });
 
-test("different draws make different routes, and an idle player can lose", () => {
+test("different draws make different routes, and on an older tape an idle player can lose", () => {
   const draws = new Set();
   for (let seed = 1; seed < 10; seed++) {
-    const s = start(seed);
+    const s = start(seed, { league: 3 });
     draws.add(Math.round(s.grounds[1].a * 10));
     for (let i = 0; i < 3600 && !s.over; i++) step(s, i ? null : press());
     assert.equal(s.winner, 1, "seed " + seed);
@@ -351,7 +351,7 @@ test("the first opponent watches a long opening hold and gives the turn away bef
 });
 
 test("red can correct a bad first read when the school is close", () => {
-  const s = start(1363);
+  const s = start(1363, { league: 3 });
   for (let i = 0; i < 120 * 40 && !s.over; i++) step(s, i ? null : press());
   assert.equal(s.winner, 1);
 });

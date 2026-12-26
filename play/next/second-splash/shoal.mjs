@@ -7,10 +7,22 @@ import { R, point, water, wrap } from "./water.mjs";
 export const WIN = 5, REACH = 4.65, SPLASH_TICKS = 52, SWALLOW = 68;
 const FRY_SPEED = 78;
 // A crowd where a breaking wave can throw a fish and shake its catch loose.
-export const breaks = s => s.league === 2 || s.league > 3;
+export const breaks = s => s.league > 1 && s.league !== 3 && s.league !== 7;
 // Every school that has arrived can be eaten, not only the first. Then
 // several fish can carry a catch at the same time.
-export const both = s => s.league > 5;
+export const both = s => s.league === 6 || s.league === 9;
+// Here White leaps only when the finger says so. Nobody else ever waits.
+export const waits = s => s.league > 6;
+// Ticks that White has been on the shore without a touch. After FOLD he has
+// ridden out the landing, folds his fins and catches nothing any more.
+export const FOLD = 64;
+export function rest(s) {
+  const f = s.players[0];
+  return waits(s) && f.launches && f.wet && !f.hand ? s.tick - Math.max(f.since, s.touched ?? 0) : 0;
+}
+// While the first player only watches, Red plays with the water. A lead of
+// one is enough for him then, and he lets the gold go by.
+export const idles = (s, ticks) => s.league === 7 && s.score[1] > s.score[0] && rest(s) >= ticks;
 export const meals = s => s.meals ?? (s.meal ? [s.meal] : []);
 
 function school(s, previous, n) {
@@ -150,6 +162,7 @@ function claim(s, before, after) {
   // A tie stays a tie unless somebody else has a strictly better claim.
   let first = Infinity, nearest = Infinity, who = null;
   for (let i = 0; i < s.players.length; i++) {
+    if (i ? idles(s, 240) : rest(s) >= FOLD) continue;
     const f = s.players[i], part = crossing(f, before, after);
     // A sideways fish has its fins, not its nose, in the school.
     // Report a real missed bite only when the two paths intersect.

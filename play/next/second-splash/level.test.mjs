@@ -92,6 +92,8 @@ test("the hand goes along to the second race, and comes back after a lost one", 
   const last = who => {
     if (!page.playing.log.length) { page.down(200); page.up(200); }
     const { s } = page.playing;
+    // White catches nothing on the shore without a finger.
+    if (who === 0) page.down(200);
     // In a crowd a catch counts half a second later. A fish in the air lands first.
     for (let i = 0; i < 400 && !s.over; i++) {
       s.score = s.score.map((_, j) => j === who ? 4 : 0);
@@ -100,6 +102,7 @@ test("the hand goes along to the second race, and comes back after a lost one", 
     }
     assert.ok(s.over);
     assert.equal(s.winner, who);
+    if (who === 0) page.up(200);
     page.again();
   };
   last(0);
