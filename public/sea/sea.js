@@ -110,10 +110,10 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
   const free = o => { if (!hidden.has(o)) return; o.layers.mask = hidden.get(o); hidden.delete(o); delete o.met }
   // What joins is sent to the card with the next picture, and that picture waits for it: so much with one picture and no more, one new shader at most, but always something.
   let joined = -1, room = 0, fresh = 0; const weight = o => Object.values(o.geometry.attributes).reduce((n, a) => n + (a.array ?? a.data.array).byteLength, o.geometry.index?.array.byteLength ?? 0)
-  const join = dark => { if (joined !== pictures) { joined = pictures; room = 3e5; fresh = 1 }
+  const join = dark => { if (joined !== pictures) { joined = pictures; room = pace.uploadBytes; fresh = pace.newShaders }
     for (const o of hidden.keys()) { const t = dark?.of.get(o), stands = o => isReady(o) && isReady(t)
       if (room > 0 && o.met && !hidden.has(o.parent) && stands(o)) { const look = warm.cold(o, post.scene), cast = t ? warm.cold(t, dark.map.target) : 0
-        if (look || cast) { if (Math.max(look, cast) === 2) { if (!fresh) continue; fresh = 0 } if (look) warm.draw(o, camera, post.scene); if (cast) warm.draw(t, dark.map.cam, dark.map.target) }
+        if (look || cast) { if (Math.max(look, cast) === 2) { if (!fresh) continue; fresh-- } if (look) warm.draw(o, camera, post.scene); if (cast) warm.draw(t, dark.map.cam, dark.map.target) }
         room -= weight(o); free(o) } } }
   const meet = async (o, dark, breathe) => { // its picture and its shadow go to the card together: two waits for each thing would let the card idle
     const had = renderer.info.programs.length, t = dark?.of.get(o); compile(o, scene, camera, null); if (t) compile(t, dark.all, dark.map.cam, dark.map.target)
@@ -196,7 +196,7 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
       while (!gone) {
         const all = [...hidden.keys()].filter(o => !o.met); if (!all.length) break
         const o = all.find(sighted) ?? all[0], from = pictures; await meet(o, dark, breathe)
-        await until(() => { join(dark); return gone || pictures - from >= 5 || [...hidden.keys()].some(o => !o.met && sighted(o)) }, 60)
+        await until(() => { join(dark); return gone || pictures - from >= pace.shaderInterval || [...hidden.keys()].some(o => !o.met && sighted(o)) }, 60)
       }
       await until(() => { join(dark); return gone || !hidden.size }); if (gone) return
       for (const o of [...hidden.keys()]) free(o); await late()
