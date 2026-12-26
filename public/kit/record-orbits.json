@@ -1,0 +1,108 @@
+{
+ "kit": 1,
+ "id": "record-orbits",
+ "name": "A record that turns within itself",
+ "about": "A thick dark record and ivory label split into three concentric solid grooves which tip through each other into a compact globe, then flatten back into one disk.",
+ "kind": "effect",
+ "rare": "sometimes",
+ "size": 4.5,
+ "colours": [
+  [
+   "#283b5a",
+   "#c83c5c",
+   "#f8d6a1"
+  ]
+ ],
+ "body": {
+  "seconds": 14,
+  "parts": [
+   {
+    "name": "three-orbit-grooves",
+    "grid": [
+     64,
+     16
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a=tau*u",
+     "b=tau*v",
+     "R=.22+.11*k+.055*cos(b)",
+     "px=R*cos(a)",
+     "pz=R*sin(a)",
+     "py=mix(.102,.080,loud)*sin(b)+.045*cos(a*2)",
+     "T=.90+loud*1.08*(k-1)",
+     "xx=px",
+     "yy=py*cos(T)+pz*sin(T)",
+     "zz=-py*sin(T)+pz*cos(T)",
+     "B=loud*.88*(k-1)",
+     "x=xx*cos(B)-yy*sin(B)",
+     "y=xx*sin(B)+yy*cos(B)",
+     "z=zz"
+    ],
+    "skin": [
+     "groove=line(v*4,.09)",
+     "band=line(u*6,.075)",
+     "body=.96-.46*groove",
+     "hot=.10+.30*band",
+     "gem=.55*groove",
+     "glow=.28*groove",
+     "shine=.35"
+    ],
+    "copies": 3
+   },
+   {
+    "name": "label",
+    "grid": [
+     36,
+     20
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a=tau*u",
+     "b=pi*v",
+     "R=.19*sin(b)^.55",
+     "px=R*cos(a)",
+     "pz=R*sin(a)",
+     "py=.11*cos(b)",
+     "T=.90+.20*loud",
+     "x=px",
+     "y=py*cos(T)+pz*sin(T)",
+     "z=-py*sin(T)+pz*cos(T)"
+    ],
+    "skin": [
+     "rim=smooth(.14,.02,v)+smooth(.88,.98,v)",
+     "body=.12",
+     "hot=.79-.35*rim",
+     "gem=.75*rim",
+     "glow=.25*rim",
+     "shine=.19"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.2
+  ],
+  "beat": 0.15
+ },
+ "lives": {
+  "home": "pass",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 40
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ }
+}

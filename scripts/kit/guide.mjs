@@ -61,6 +61,8 @@ IT MUST BELONG TO THE WORLD. The first walking chairs were known at once and pas
   GROWN, NOT BUILT. What stands round it is stems, petals, folds. Bend a leg twice, let it taper, bring it out of the seat with a thicker root, let the edge of a sheet wave (r0*(1 + .07*cos(a*5))). No box, no straight bar, no flat board
   ITS EVENT IS LARGE. The first zipper opened by a hand, and all one saw was cloth. What happens at the loud should take half of its body, be the brightest thing in it, and show a little already in the quiet, so that one waits for it. A hole cannot be cut into the world, but a lit sheet just behind an opening is another place to the eye
   ITS FRONT is what the sketch shows: +z. What stands (home stand, face same) arrives with it towards the lens
+  COMPACT. What is long or thin is brought near and then stands half outside the picture (an anchor, a bowing lighthouse). Quiet and loud, it fills most of one square and stays inside it
+  IF THE FILM SAYS IT HIDES THE LEAD, a smaller size does not help, because it only comes nearer: try home pass (a hat and a record went from 5 and 4 seconds to none)
   FEW AND APART. Ten chairs with four long legs were a tangle, six are a procession
 
 ONE THAT PASSED:
