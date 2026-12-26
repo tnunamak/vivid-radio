@@ -37,6 +37,10 @@ export const GAMES = {
     name: "By a Breath", folder: "by-a-breath", load: () => import("./by-a-breath/rules.mjs"), tune: () => ({}),
     begin: ({ start, step }, seed) => singly(start(seed), step),
   },
+  hitch: {
+    name: "Hitch", folder: "hitch", load: () => import("./hitch/rules.mjs"), tune: ({ s }) => ({ level: s.newcomer ? 1 : 2 }),
+    begin: ({ start, step }, seed, { level = 1 } = {}) => singly(start(seed, { newcomer: level === 1 }), step),
+  },
   whiptail: {
     name: "Whiptail", folder: "whiptail", load: () => import("./whiptail/rules.mjs"), tune: ({ s }) => ({ solo: +(s.mode === "solo"), interrupt: +s.interrupt, parry: +s.parry, reel: s.reel }), says: practice,
     begin: ({ start, step }, seed, { solo = 0, interrupt = 0, parry = 1, reel }) => singly(start(seed, { mode: solo ? "solo" : "rival", interrupt: !!interrupt, parry: !!parry, reel }), step),
