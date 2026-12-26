@@ -49,6 +49,24 @@ export function approach(p, b) {
   const drop = K.gravity * t * t / 2;
   return t <= K.preview * K.step && p.y + p.vy * t > drop && b.y + b.vy * t > drop ? t : Infinity;
 }
+
+// The tint on a waiting hand comes from the arc of the pair's centre.
+// Gold means enough shared momentum to get near the light. A thumb still
+// has to bring the two chests through, before either hand lets go.
+export function course(s, b) {
+  const p = s.bodies[0], up = Math.max(0, (p.vy + b.vy) / 2);
+  const apex = (p.y + b.y) / 2 + up * up / (2 * K.gravity);
+  const x = p.x + wrap(b.x - p.x) / 2 + (p.vx + b.vx) * up / (2 * K.gravity);
+  if (apex >= K.moon - K.radius && Math.abs(wrap(x - s.moon)) <= 4) return "moon";
+  return b.vy >= p.vy && b.vy > 0 ? "rise" : "fall";
+}
+
+// With the sleeve spread wide the palm is tucked away. Bend the stroke
+// down or bring it back to the middle to reach again on the same press.
+export function tucked(f) {
+  return !!f && !f.spent && Math.abs(f.x - f.sx) >= 45 && Math.abs(f.y - f.sy) < 24;
+}
+
 // The light goes straight through a lone diver. Enter holding hands.
 // Show at most one offer on each side. A hand that is already reaching
 // keeps its choice until the pair meets or the paths no longer intersect.
@@ -56,14 +74,15 @@ function offers(s) {
   const p = s.bodies[0];
   if (inMoon(s, p)) { s.focus = s.other = null; return; }
   let left = null, right = null, l = Infinity, r = Infinity;
-  const reaching = s.finger && !s.finger.spent;
+  const reaching = s.finger && !s.finger.spent && !tucked(s.finger);
   for (let i = 1; i < s.bodies.length; i++) {
     const b = s.bodies[i];
     if (b.wait > s.tick || inMoon(s, b)) continue;
     const t = approach(p, b);
     if (t === Infinity) continue;
-    const x = wrap(b.x - p.x);
-    const value = t + .024 * Math.hypot(x, b.y - p.y) - (s.focus === i ? (reaching ? 1 : .13) : 0);
+    const x = wrap(b.x - p.x), arc = course(s, b);
+    const lead = arc === "moon" ? .65 : arc === "rise" ? .41 : 0;
+    const value = t - lead + .024 * Math.hypot(x, b.y - p.y) - (s.focus === i ? (reaching ? 2 : .12) : 0);
     if (x < 0 && value < l) { l = value; left = i; }
     if (x >= 0 && value < r) { r = value; right = i; }
   }
@@ -114,7 +133,7 @@ function touch(s, [letter, x, y]) {
 // throw, and a hand already in sight keeps its exact approach.
 function sail(s, p) {
   const f = s.finger;
-  if (!f || f.spent || s.focus != null) return;
+  if (!f || f.spent || (s.focus != null && !tucked(f))) return;
   const dx = f.sx - f.x;
   if (Math.abs(dx) < 8) return;
   f.flying = true;
@@ -229,7 +248,7 @@ export function step(s, due = []) {
   s.high = Math.max(s.high, p.y);
   if (!s.grip) {
     offers(s);
-    if (s.finger && !s.finger.spent) catchHand(s);
+    if (s.finger && !s.finger.spent && !tucked(s.finger)) catchHand(s);
   }
   if (s.grip && inMoon(s, p) && inMoon(s, s.bodies[s.grip.id])) {
     s.over = true;

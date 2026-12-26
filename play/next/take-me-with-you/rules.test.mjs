@@ -4,7 +4,7 @@ import { tenth } from "../../kit/run.mjs";
 import { mark } from "../../kit/session.mjs";
 import { pack, unpack } from "../../kit/tape.mjs";
 import { look, rulesOf } from "../games.mjs";
-import { K, approach, inMoon, start, step, wrap } from "./rules.mjs";
+import { K, approach, course, inMoon, start, step, wrap } from "./rules.mjs";
 import { HOUSE, handOf, stroke } from "./hands.mjs";
 
 // Trace in 400-wide screen coordinates. The finger goes in a straight line
@@ -137,6 +137,24 @@ test("a diver who reaches the end of a resting arm takes the lead", () => {
   assert.ok(Math.abs(after(2) - after(3)) > 4);
 });
 
+test("a rising hand reaches past a falling one. A reach waits for the promised hand", () => {
+  const s = start(50), [p, down, up] = s.bodies;
+  s.awake = true; s.focus = null; s.bodies.length = 3;
+  Object.assign(p, { x: s.moon, y: 16, vx: 0, vy: 5 });
+  Object.assign(down, { x: s.moon + 1, y: 17, vx: 0, vy: -3 });
+  Object.assign(up, { x: s.moon + .8, y: 11, vx: 0, vy: 20 });
+  assert.equal(course(s, down), "fall");
+  assert.equal(course(s, up), "moon");
+  assert.equal(course(s, { ...up, vy: 10 }), "rise");
+  step(s);
+  assert.equal(s.focus, up.id);
+  step(s, [["d", 235, 400]]);
+  assert.equal(s.grip, null);
+  down.vy = 22;
+  while (s.tick < 60 && !s.grip) step(s);
+  assert.equal(s.grip.id, up.id);
+});
+
 test("pulling silk through empty air can turn a miss into a meeting, but buys no height", () => {
   const fly = drift => {
     const s = start(4), [p, b] = s.bodies;
@@ -151,7 +169,28 @@ test("pulling silk through empty air can turn a miss into a meeting, but buys no
     return s.catches;
   };
   assert.equal(fly(0), 0);
-  assert.equal(fly(75), 1);
+  assert.equal(fly(38), 1);
+});
+
+test("a wide side sweep can pass a falling hand and open for the next one without lifting the thumb", () => {
+  const s = start(11), [p, down, up] = s.bodies;
+  s.awake = true; s.focus = null; s.bodies.length = 3;
+  Object.assign(p, { x: 0, y: 10, vx: 0, vy: 4 });
+  Object.assign(down, { x: .2, y: 14, vx: 0, vy: -15 });
+  Object.assign(up, { x: 2, y: 3, vx: 0, vy: 17 });
+  step(s, [["d", 200, 420]]);
+  step(s, [["m", 126, 420]]);
+  let passed = false;
+  while (s.tick < 65) {
+    if (approach(p, down) === 0) passed = true;
+    assert.equal(s.grip, null);
+    step(s);
+  }
+  assert.ok(passed && p.x > .8);
+  step(s, [["m", 126, 451]]);
+  while (s.tick < 100 && !s.grip) step(s);
+  assert.equal(s.grip.id, up.id);
+  assert.equal(s.finger.sx, s.finger.x);
 });
 
 test("two throws and an early reach carry both people through the rim. The packed finger does it again", async () => {
