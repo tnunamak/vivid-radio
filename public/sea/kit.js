@@ -19,7 +19,7 @@ const TAU = Math.PI * 2, PLACES = 2, clamp = (x, a = 0, b = 1) => Math.min(b, Ma
 export function create(ctx) {
   const {THREE, water, camera, seed, quality} = ctx, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), object = new THREE.Group(), fine = quality.detail > .8 ? 1 : .75
   const slots = Array.from({length: PLACES}, () => { const s = createSlot(ctx); object.add(s.object); return {...s, guest: null} }), kitchen = createKitchen(ctx.patient), dishes = new Map(), shelf = createShelf()
-  const view = {B: null, U: V(), R: V(), wide: 1}, to = V(), at = V(), old = V(), sight = V(), aim = V(), was = V(), beside = V(), up = V(), dir = V(), side = V(), sum = new Float64Array(10), trig = new Float64Array(10), heard = Object.fromEntries(["loud", "burst", "low", "air", "voice", "gather", "breath", "hush", "life"].map(k => [k, 0]))
+  const view = {B: null, U: V(), R: V(), wide: 1}, to = V(), at = V(), old = V(), sight = V(), aim = V(), was = V(), beside = V(), gateA = V(), gateB = V(), up = V(), dir = V(), side = V(), sum = new Float64Array(10), trig = new Float64Array(10), heard = Object.fromEntries(["loud", "burst", "low", "air", "voice", "gather", "breath", "hush", "life"].map(k => [k, 0]))
   let now = 0, count = 0, awake = -1 // until when somebody is expected
   const nameOf = (id, o = {}) => [id, o.skin ?? "", o.company ?? ""].join("|"), miss = (dish, why) => { dish.state = "no"; kit.missed.push(dish.name + ": " + why) }
   // From the shelf through the kitchen: a dish is numbers, ready for a slot
@@ -37,7 +37,9 @@ export function create(ctx) {
   const clear = kit.wall = water.clear // how far the nearest wall is from a place, as the rest of the world says it
   // Does the eye see this place? As far as the nearest wall is off, one may step without asking again.
   // near: so much of the way before it need not be free, for a thing half in a wall is seen by its front
-  const seen = (p, near = 0) => { const e = camera.position, x = p.x - e.x, y = p.y - e.y, z = p.z - e.z, all = Math.hypot(x, y, z); for (let d = 1.5, n = 0; d < all - near && n < 40; n++) { const c = clear ? clear(e.x + x * d / all, e.y + y * d / all, e.z + z * d / all) : 60; if (c < .35) return false; d += Math.max(.4, c * .9) } return true }
+  // Through the free-standing gate one sees its endless room, and nothing of what stands behind it out here
+  const inGate = p => { const g = water.portal?.gate; if (!g || !(g.open > .004)) return false; g.local(camera.position, gateA); g.local(p, gateB); if (gateA.z <= 0 || gateB.z >= 0) return false; const k = gateA.z / (gateA.z - gateB.z); return g.within(gateA.x + (gateB.x - gateA.x) * k, gateA.y + (gateB.y - gateA.y) * k) }
+  const seen = (p, near = 0) => { if (inGate(p)) return false; const e = camera.position, x = p.x - e.x, y = p.y - e.y, z = p.z - e.z, all = Math.hypot(x, y, z); for (let d = 1.5, n = 0; d < all - near && n < 40; n++) { const c = clear ? clear(e.x + x * d / all, e.y + y * d / all, e.z + z * d / all) : 60; if (c < .35) return false; d += Math.max(.4, c * .9) } return true }
   // A place in open country ahead for what stands still, where one can see it
   const ahead = (g, r, L) => { let best = null, top = -1e9; const need = r * .75 + 2; for (let i = 0; i < 15; i++) { const w = i * 2.39996 + g.n, ring = .06 + .022 * i, far = g.near * (1 + i % 3 * .15); at.copy(view.B).addScaledVector(view.R, Math.cos(w) * ring).addScaledVector(view.U, Math.sin(w) * ring * .7).normalize().multiplyScalar(far).add(camera.position); const open = Math.min(0, (clear?.(at.x, at.y, at.z) ?? 60) - need), score = open * 3 - ring * 4 - (seen(at) ? 0 : 6) - 2 * Math.max(0, r * .8 + 1.6 - at.distanceTo(L)); if (score > top) { top = score; best = [at.clone(), open > -.5] } } return best[1] ? best[0] : null }
   // The lead and the camera keep out of what stands. Every swimmer asks water.clear many times in a step, so our word is in it only while something stands

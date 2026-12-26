@@ -16,7 +16,8 @@ const args = process.argv.slice(2), take = name => { const i = args.indexOf(name
 const load = file => { try { return JSON.parse(readFileSync(file, "utf8")) } catch (e) { console.log(`REFUSED ${file}\n  file: ${e.message}`); process.exit(1) } }, folder = dir => readdirSync(path.join(root, dir)).filter(f => f.endsWith(".json") && f !== "shelf.json").sort().map(f => load(path.join(root, dir, f)))
 const book = path.join(root, "public/kit/shelf.json"), marks = existsSync(book) ? (({items, sea}) => [...sea, ...items])(load(book)) : []
 
-if (flag("--words")) { const {guide} = await import("./kit/guide.mjs"); const chip = path.join(homedir(), ".tmp/sea-perf/tools/amd.sh")
+const chip = path.join(homedir(), ".tmp/sea-perf/tools/amd.sh") // where many share one graphics chip, its queue is here
+if (flag("--words")) { const {guide} = await import("./kit/guide.mjs")
   console.log(guide(load(path.join(root, "public/kit/foldbirds.json")), [...folder("public/kit"), ...folder("scripts/kit/known")], load(path.join(root, "scripts/kit/held.json")), existsSync(chip) ? "bash ~/.tmp/sea-perf/tools/amd.sh " : "")); process.exit(0) }
 if (flag("--shelf")) {
   const sea = folder("scripts/kit/known").map(d => { const r = check(d); if (!r.ok) throw Error(d.id + ": " + r.says.filter(s => s.ok === false).map(s => s.text)); return {id: d.id, kind: d.kind, mark: r.mark} }), items = []; let bad = 0
@@ -29,6 +30,7 @@ const measured = {}, passed = []; let bad = 0
 for (const file of args) { let raw = load(file); if (withIt) raw = pair(raw, {[as]: load(withIt)}); const t = performance.now(), r = check(raw, withIt ? [] : marks.filter(x => x.id !== raw.id)); console.log(`${r.ok ? "PASSED" : "REFUSED"} ${raw.id ?? file} (${Math.round(performance.now() - t)} ms)`); for (const s of r.says) console.log(`  ${s.ok ? "ok  " : s.ok === null ? "note" : "NO  "} ${s.what}: ${s.text}`); if (r.ok) { passed.push(raw); measured[raw.id] = r.mark } else bad = 1
   if (r.baked) { mkdirSync(out, {recursive: true}); const f = path.join(out, (r.d.id) + "-sketch.png"); writeFileSync(f, sketch(r.d, r.baked)); console.log(`  sketch: ${f}`) } }
 if (plain || !passed.length) process.exit(bad)
+if (existsSync(chip) && !process.env.VK_ICD_FILENAMES) { console.log("  no pictures: here the chip has a queue, and a browser beside it spoils what others measure. Run it as: bash ~/.tmp/sea-perf/tools/amd.sh scripts/kit.mjs ... (or --sketch for the drawing alone)"); process.exit(1) }
 
 const {chromium} = (await import("playwright-core")).default ?? await import("playwright-core"), browser = await chromium.launch({executablePath: process.env.CHROME ?? "/usr/bin/google-chrome", args: ["--enable-gpu", "--use-angle=vulkan", "--enable-webgl-developer-extensions"]}); mkdirSync(out, {recursive: true})
 try {

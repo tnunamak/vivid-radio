@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import {readFileSync, readdirSync} from "node:fs"
 import {registerHooks} from "node:module"
 const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
-const THREE = await import("three"), kit = await import("../public/sea/kit.js"), {createShelf} = await import("../public/sea/kit-shelf.js"); hooks.deregister()
+const THREE = await import("three"), kit = await import("../public/sea/kit.js"), {createShelf} = await import("../public/sea/kit-shelf.js"), {createGate} = await import("../public/sea/portal-gate.js"); hooks.deregister()
 const load = f => JSON.parse(readFileSync(f, "utf8")), shelf = load("public/kit/shelf.json"), ours = Object.fromEntries(["public/kit/", "scripts/kit/held/"].flatMap(dir => readdirSync(dir).filter(f => f !== "shelf.json").map(f => [f.slice(0, -5), load(dir + f)]))), embers = load("scripts/kit/known/embers.json"), marks = Object.fromEntries(shelf.items.map(x => [x.id, x.mark]))
 
 // The part itself with a card that only counts
@@ -48,6 +48,8 @@ test("a guest counts as met only when it was really there to be seen, and with n
   const dived = stage(); dived.kit.choose = null; dived.water.dive = {covered: true, k: 1}; dived.kit.shelf.offer(ours.shards, true, marks[ours.shards.id]); const in_ = dived.kit.call("shards", {stay: 25}); dived.go(24); assert.equal(in_.met, null, "nor what was outside while the view was inside a small world")
   // A gate that only stands in the picture hides nobody. When the lens has gone through it, one sees another place
   for (const [cam, met] of [[0, true], [1, false]]) { const by = stage(); by.kit.choose = null; by.water.portal = {state: "open", active: 1, k: 1, cam, lead: cam, inside: cam}; by.kit.shelf.offer(ours.peel, true, marks.peel); const g = by.kit.call("peel", {stay: 30, home: "lead"}); by.go(26); assert.equal(g.met !== null, met, `the lens ${cam ? "has gone through" : "is before"} the gate`) }
+  // Whoever looks into the open gate sees its room, and not who stands behind it. From its back it is an empty frame
+  for (const [side, open, met] of [[1, 1, false], [1, 0, true], [-1, 1, true]]) { const by = stage(), gate = createGate(THREE); by.kit.choose = null; gate.open = open; by.water.portal = {state: "open", cam: 0, lead: 0, inside: 0, gate}; by.kit.shelf.offer(ours.peel, true, marks.peel); const g = by.kit.call("peel", {stay: 30, home: "lead"}); for (let i = 0; i < 78; i++) { gate.at.copy(by.camera.position); if (g.copies) gate.at.lerp(g.pos, .1); gate.face(by.camera.position.clone().sub(g.copies ? g.pos : by.lead.position).multiplyScalar(side)); by.go(1 / 3) } assert.equal(g.met !== null, met, `the gate ${open ? "open" : "shut"}, seen from its ${side > 0 ? "front" : "back"}`) }
 })
 test("the same song meets the same guests at the same places, however often it is drawn", () => {
   const go = every => { const s = stage(), met = []; for (const d of Object.values(ours)) s.kit.shelf.offer(d, true, marks[d.id]); for (let i = 0; i < 190 * 60; i++) { s.step(1, (i / 600 | 0) % 2); if (i % every === 0) s.part.draw(); for (const g of s.kit.guests) if (g.copies && !met.some(m => m.g === g)) met.push({g}); for (const m of met) if (!m.at && m.g.age >= 5) m.at = [m.g.id, m.g.o.skin, m.g.n, ...m.g.pos.toArray().map(x => x.toFixed(3))].join() } return met.map(m => m.at) }

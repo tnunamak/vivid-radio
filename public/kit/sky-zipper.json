@@ -4,7 +4,7 @@
  "name": "The zipper in the sky",
  "kind": "effect",
  "about": "A tall zipper hangs in nothing; as the song opens it unzips from the top and another, brighter sky shows through the gap.",
- "size": 11,
+ "size": 10,
  "colours": [
   [
    "#7d8fd6",
@@ -131,7 +131,7 @@
    }
   ]
  },
- "company": {"count": 3, "seconds": 50, "face": "same", "lines": ["x = if(i < .5, 0, if(i < 1.5, -5, 5))", "y = if(i < .5, 0, if(i < 1.5, 3, -4)) + .4*sin(w + i*2)", "z = if(i < .5, 0, if(i < 1.5, -4, -5))", "size = if(i < .5, 1, .42)", "roll = if(i < .5, 0, if(i < 1.5, .5, -.4)) + .08*sin(w + i)", "late = i/3"]},
+ "company": {"count": 3, "seconds": 50, "face": "same", "lines": ["x = if(i < .5, 0, if(i < 1.5, -4, 4))", "y = if(i < .5, 0, if(i < 1.5, 3, -3.5)) + .4*sin(w + i*2)", "z = if(i < .5, 0, if(i < 1.5, -3, -4))", "size = if(i < .5, 1, .42)", "roll = if(i < .5, 0, if(i < 1.5, .5, -.4)) + .08*sin(w + i)", "late = i/3"]},
  "answers": {
   "open": [
    "loud",

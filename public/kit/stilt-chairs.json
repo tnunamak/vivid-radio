@@ -4,20 +4,20 @@
  "name": "Chairs on growing legs",
  "kind": "creature",
  "about": "A procession of empty kitchen chairs walks through the air; when the song gets full their legs shoot out into long bending stilts.",
- "size": 3.7,
+ "size": 4.8,
  "colours": [
   [
-   "#d9482b",
+   "#ff6f4a",
    "#ffd23f",
    "#3fe0c5"
   ],
   [
-   "#2f6fd0",
+   "#6fb4ff",
    "#ff7ab8",
    "#fff1a8"
   ],
   [
-   "#3f8f4a",
+   "#8fe08a",
    "#ff9f43",
    "#d6a8ff"
   ]
@@ -34,15 +34,15 @@
     "thin": 0,
     "lines": [
      "sy = -.12 + .50*loud + .012*sin(2*w)",
-     "x = (u - .5)*.34",
-     "z = (v - .5)*.34",
+     "x = (u - .5)*.42",
+     "z = (v - .5)*.42",
      "y = sy + .025*hump(u, 1)*hump(v, 1)"
     ],
     "skin": [
      "edge = smooth(.8, .95, max(abs(u*2 - 1), abs(v*2 - 1)))",
-     "body = 1 - .5*edge",
+     "body = 1",
      "hot = edge",
-     "glow = .25*edge"
+     "glow = .3 + .3*edge"
     ]
    },
    {
@@ -54,17 +54,17 @@
     "thin": 0,
     "lines": [
      "sy = -.12 + .50*loud + .012*sin(2*w)",
-     "x = -.17 - .08*v*v*(1 + loud)",
-     "z = (u - .5)*.34",
-     "y = sy + v*.36 + .05*hump(u, 1)*v"
+     "x = -.21 - .08*v*v*(1 + loud)",
+     "z = (u - .5)*.42",
+     "y = sy + v*.5 + .06*hump(u, 1)*v"
     ],
     "skin": [
-     "slat = step(.5, fract(u*3.5 + .25))",
+     "slat = step(.62, fract(u*3 + .3))",
      "inner = step(.12, v)*step(v, .78)*step(.08, u)*step(u, .92)",
      "clear = slat*inner",
-     "body = .9",
+     "body = 1",
      "hot = smooth(.82, .9, v)",
-     "glow = .3*smooth(.9, 1, v)",
+     "glow = .25 + .4*smooth(.85, 1, v)",
      "wait = v*.5"
     ]
    },
@@ -81,35 +81,34 @@
      "sy = -.12 + .50*loud + .012*sin(2*w)",
      "ex = 1 - 2*mod(k, 2)",
      "ez = 1 - 2*floor(k/2)",
-     "long = .18 + .95*loud",
+     "long = .3 + .5*loud",
      "step1 = sin(w + pi*mod(k + floor(k/2), 2))",
      "knee = max(0, 1 - abs(v - .5)*2.4)",
-     "x = ex*.15*(1 + 1.2*loud*v) + .16*step1*v - .22*loud*knee",
-     "z = ez*.15*(1 + 1.0*loud*v)",
+     "x = ex*.18*(1 + .5*loud*v) + .1*step1*v - .1*loud*knee",
+     "z = ez*.18*(1 + .5*loud*v)",
      "y = sy - long*v + .10*max(0, step1)*v",
-     "r = .042 - .016*v + .022*bell((v - .5)*30) + .040*bell((v - 1)*30)"
+     "r = .036 - .012*v + .03*bell((v - 1)*24)"
     ],
     "skin": [
      "foot = smooth(.9, .94, v)",
-     "ring = line(v*5, .1)",
-     "body = .8",
-     "gem = foot + ring",
-     "glow = .5*foot + .15*ring",
+     "body = 1",
+     "gem = foot",
+     "glow = .15 + .4*foot",
      "wait = v"
     ]
    }
   ]
  },
  "company": {
-  "count": 10,
+  "count": 6,
   "seconds": 40,
   "face": "way",
   "lines": [
    "s = i/(n - 1)",
-   "a = s*tau*1.5 + w",
-   "x = 3.2*cos(a)",
-   "z = 3.2*sin(a)",
-   "y = mix(-4.5, 4.5, s) + .4*sin(3*w + i)",
+   "a = s*tau*.83 + w",
+   "x = 4.6*cos(a)",
+   "z = 4.6*sin(a)",
+   "y = mix(-4, 4, fract(i*.38)) + .4*sin(3*w + i)",
    "size = .85 + .3*r1",
    "late = fract(i*.13)"
   ]
