@@ -81,7 +81,7 @@ test("on a phone the page opens into a game, goes to the others and back, and ev
   await page.addInitScript(() => { try { localStorage.getItem("lab:first") ?? localStorage.setItem("lab:first", JSON.stringify("doublecross")); } catch { /* A blank page keeps nothing. */ } }); await page.goto(url); await playing();
   assert.equal(await page.title(), "Double Cross"); assert.deepEqual(await page.locator("nav button").allTextContents(), ids.slice(1).map(id => GAMES[id].name));
   for (const id of ids) {
-    if (id !== ids[0]) { await page.tap("nav button:text-is('" + GAMES[id].name + "')"); await playing(); } await page.waitForTimeout(300); if (shots) await page.screenshot({ path: join(shots, id + "-start.png") });
+    if (id !== ids[0]) { await page.tap("nav button:text-is('" + GAMES[id].name + "')"); await page.waitForFunction(name => document.title === name, GAMES[id].name); await playing(); } await page.waitForTimeout(300); if (shots) await page.screenshot({ path: join(shots, id + "-start.png") });
     await swipe(5); assert.ok((await state()).log > 10, id + " did not take the touches"); if (shots) await page.screenshot({ path: join(shots, id + "-play.png") });
   }
   await page.frameLocator("iframe").locator("button").tap(); await swipe(3); // Puff's only button starts it over.
@@ -216,7 +216,7 @@ test("starting Puff over at any moment, an older phone, and one bad picture leav
     await page.evaluate(() => {
       const ways = [[CanvasRenderingContext2D, "arc"], ...["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced"].map(name => [WebGL2RenderingContext, name])].map(([{ prototype }, name]) => [prototype, name, prototype[name]]);
       for (const [brush, name] of ways) brush[name] = () => { for (const [brush, name, real] of ways) brush[name] = real; throw new Error("one bad picture"); }; // Whichever comes first.
-    }); await page.waitForTimeout(100); const was = await tick(); await page.waitForTimeout(200); assert.deepEqual(wrong, ["one bad picture"]); assert.ok(await tick() > was, "one bad picture ended the game");
+    }); await page.waitForTimeout(100); const was = await tick(); await page.waitForFunction(was => globalThis.playing.s.tick > was, was, { timeout: 5000 }).catch(() => assert.fail("one bad picture ended the game")); assert.deepEqual(wrong, ["one bad picture"]);
   });
   for (const folder of ["whiptail", "one-pearl"]) await t.test("a file dropped on " + folder + " is not a match", async () => {
     const { page } = await open(folder); const same = await page.evaluate(async () => { const was = globalThis.playing.s, data = new DataTransfer(); data.items.add(new File([JSON.stringify({ seed: 1, ticks: 9, mode: "rival", log: [[0, "d", 1, 1]] })], "a.json")); const e = new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }); document.querySelector("canvas").dispatchEvent(e); await new Promise(r => setTimeout(r, 200)); return [globalThis.playing.s === was, globalThis.playing.log.length, e.defaultPrevented]; }); assert.deepEqual(same, [true, 0, true]);
