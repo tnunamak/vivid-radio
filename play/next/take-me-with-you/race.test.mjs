@@ -25,6 +25,22 @@ test("the opening partner leaves room for a first sweep after a slow look", () =
   }
 });
 
+test("a delayed throw has enough sideways speed to aim at either moon", () => {
+  for (const side of [-1, 1]) {
+    const s = race(917), p = s.bodies[0];
+    s.moon = side * 4.2;
+    step(s, [["d", 200, 350]]);
+    while (s.tick < 106) {
+      const a = Math.max(0, Math.min(1, (s.tick - 51) / 24));
+      step(s, [["m", 200 - side * 25 * a, 350 + 110 * a]]);
+    }
+    step(s, [["u", 200 - side * 25, 460]]);
+    assert.ok(side * p.vx > 2.3);
+    assert.ok(p.y + p.vy ** 2 / (2 * K.gravity) > 15);
+    assert.ok(Math.abs(p.vx + s.bodies[1].vx) < 1e-9);
+  }
+});
+
 test("a still wrist brings both chests inside the rim without steering their flight", () => {
   for (const side of [-1, 1]) for (const silk of [0, 1, 2, 3]) {
     const s = race(4), [p, b] = s.bodies;
@@ -157,6 +173,23 @@ function crossing(level = 4, spare = true) {
   r.plan = { id: b.id, at: 91, since: 0 };
   return s;
 }
+
+test("an open palm takes the first wrist, a chosen reach lets it pass", () => {
+  const s = crossing(), [p, high, low] = s.bodies;
+  s.crew = [];
+  s.focus = null;
+  Object.assign(high, { x: 1, y: p.y - 4.1, vy: p.vy + 6 });
+  Object.assign(low, { x: -1, y: p.y + 3, vy: p.vy - 5 });
+  const blind = structuredClone(s);
+  step(blind, [["d", 200, 410]]);
+  step(s);
+  assert.equal(s.focus, high.id);
+  assert.equal(s.other, low.id);
+  step(s, [["d", 280, 410]]);
+  for (const a of [blind, s]) while (!a.grip && a.tick < 70) step(a);
+  assert.equal(blind.grip?.id, low.id);
+  assert.equal(s.grip?.id, high.id);
+});
 
 test("a slow hand can answer a visible bid, right up to the last tick", () => {
   const s = crossing(), [r] = s.crew;

@@ -108,14 +108,15 @@ export function choosing(s) {
 }
 
 // The light goes straight through a lone diver. Enter holding hands.
-// Show at most one offer on each side. A hand that is already reaching
-// keeps its choice until the pair meets or the paths no longer intersect.
+// Show at most one offer on each side. A thumb reaching for a light
+// can pass up a nearer wrist. An empty palm meets the first one by.
 function offers(s) {
   const p = s.bodies[0];
   if (inMoon(s, p)) { s.focus = s.other = null; return; }
   let left = null, right = null, l = Infinity, r = Infinity;
   const reaching = s.finger && !s.finger.spent && !tucked(s.finger);
-  const chosen = s.crew && reaching ? s.focus : null;
+  const open = reaching && s.finger.open;
+  const chosen = s.crew && reaching && !open ? s.focus : null;
   const priority = id => id === chosen ? 2 : id === s.contest?.id || id === s.contest?.other ? 1 : 0;
   for (let i = 1; i < s.bodies.length; i++) {
     const b = s.bodies[i];
@@ -123,10 +124,10 @@ function offers(s) {
     const rescue = s.escape?.id === i && s.escape.until >= s.tick;
     const t = approach(p, b, horizon(s, b));
     if (!canMeet(s, p, b, t)) continue;
-    const x = wrap(b.x - p.x), arc = course(s, b);
+    const x = wrap(b.x - p.x), arc = open ? null : course(s, b);
     const lead = arc === "moon" ? .65 : arc === "rise" ? .41 : 0;
     const value = t - lead + .024 * Math.hypot(x, b.y - p.y)
-      - (s.focus === i ? (reaching ? 2 : .12) : 0) - (rescue ? 3 : 0);
+      - (s.focus === i && !open ? (reaching ? 2 : .12) : 0) - (rescue ? 3 : 0);
     // Keep a contested hand visible on its side. The player still gets
     // the better of the two flights by default, even if Gold wants the other.
     const west = onLeft(s, b), old = west ? left : right;
@@ -177,6 +178,7 @@ function touch(s, [letter, x, y]) {
   if (letter === "d" && !s.finger) {
     s.awake = true;
     s.finger = { x, y, sx: x, sy: y, spent: false, flying: false };
+    if (s.crew && s.focus == null) s.finger.open = true;
     if (s.other != null && Math.abs(x - 200) > 12) {
       if (onLeft(s, s.bodies[s.other]) === (x < 200)) [s.focus, s.other] = [s.other, s.focus];
     }
@@ -187,6 +189,7 @@ function touch(s, [letter, x, y]) {
     // A short sideways reach switches wrists before the catch. Start
     // the sweep here so this choice does not become an accidental throw.
     if (slide && !f.spent && choosing(s) && Math.abs(x - f.sx) >= 16 && Math.abs(y - f.sy) < 18) {
+      f.open = false;
       if (onLeft(s, s.bodies[s.other]) === (x < f.sx)) {
         [s.focus, s.other] = [s.other, s.focus];
         f.sx = x; f.sy = y;
@@ -229,7 +232,7 @@ function swing(s, p, b, actor = s) {
     gather = clamp((5.7 - distance) / 2.8, 0, 1);
   }
   if (g.loaded < 0 && (g.pull || length >= K.arm - .005)) {
-    if (!g.pull && s.crew && actor === s && s.catches === 1 && b.id === 1) b.tape = patient;
+    if (!g.pull && s.crew && actor === s && s.catches === 1 && b.id === 1) b.tape = patient(Math.sign(s.moon));
     g.loaded = s.tick;
     g.x = x; g.y = y;
     g.nx = length ? -x / length : 0;
