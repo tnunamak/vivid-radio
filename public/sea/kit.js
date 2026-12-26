@@ -47,6 +47,7 @@ export function create(ctx) {
   function begin(g, s, L) {
     const {d, got} = g.dish, side_ = hash(g.n, seed, 1) < .5 ? -1 : 1; g.d = d; g.home = g.o.home ?? d.lives.home; g.size = d.size; g.wide = got.reach * d.size + got.company.reach; g.side = g.o.side ?? side_; g.stay = g.o.stay ?? d.lives.stay; g.high = g.wantHigh = (hash(g.n, seed, 2) - .35) * .36; g.yaw = hash(g.n, seed, 3) * TAU; g.cover = g.seconds = g.waited = 0
     { const f = shelf.marks.find(x => x.id === g.id)?.mark.full; g.fills = f ? [0, 7].map(i => f.slice(i, i + 7).reduce((a, x) => a + x, 0) / 7) : [.2, .2] } // of its own square, quiet and loud
+    g.worth = 0; for (let i = 0; i < got.company.n; i++) g.worth += got.company.ways[i * 6 + 3] ** 2 // as many whole ones as the company comes to, for a small one covers little
     g.near = g.wantNear = best(g); g.grow = clamp(camera.position.distanceTo(L) / 8, 1, 2)
     if (g.home === "stand") { const p = ahead(g, g.wide, L); if (!p) return false; g.pos.copy(p) } else if (g.home === "pass") g.pos.copy(way(g, L, 0)); else g.pos.copy(L)
     g.copies = Array.from({length: got.company.n}, (_, i) => ({i, pos: V(), dir: V(1, 0, 0), size: 0, roll: 0, show: 0, seed: hash(i, 77, 1) * .999, beat: got.company.ways[i * 6 + 5] * TAU, form: undefined}))
@@ -55,7 +56,7 @@ export function create(ctx) {
   // How much of the picture one copy covers from `far` metres off, 0..1, and how far from the eye all of them together cover an eighth of it: enough to be
   // an event, and not the whole view. The lens may be 5 m from the lead or 25, so nothing here is measured from the lead.
   const share = (g, size, far) => { const t = Math.tan(camera.fov * Math.PI / 360), r = g.dish.got.reach * size; return (g.fills[0] + (g.fills[1] - g.fills[0]) * g.open) * r * r / (t * t * camera.aspect * Math.max(.5, far) ** 2) }
-  const best = g => { const {reach} = g.dish.got.company; return clamp(Math.sqrt((g.fills[0] + g.fills[1]) / 2 * (g.dish.got.reach * g.size / Math.tan(camera.fov * Math.PI / 360)) ** 2 / camera.aspect * g.dish.got.company.n * .85 / .13), g.wide + 2.5 - .2 * reach, 30) }
+  const best = g => { const {reach} = g.dish.got.company; return clamp(Math.sqrt((g.fills[0] + g.fills[1]) / 2 * (g.dish.got.reach * g.size / Math.tan(camera.fov * Math.PI / 360)) ** 2 / camera.aspect * g.worth * .85 / .13), g.wide + 2.5 - .2 * reach, 30) }
   // Is it really there for somebody who watches? Worked out four times a second from places, sizes and the line of sight. It is met when for six seconds
   // on end it covered a twenty-fifth to a quarter of the picture, not hidden and not in the lead's way. Nobody should know what they never saw.
   function notice(g, L) {
