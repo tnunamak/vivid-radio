@@ -41,7 +41,7 @@ export function createPlane(ctx) {
   const wish = () => { const m = water.medium; return NAMES.map(n => m[n]) }
 
   return {
-    object: skin.object,
+    object: skin.object, draw: skin.draw,
     // The director has set the medium of this step before this is called.
     step({t, dt, camera, lead, music}) {
       if (water.cues !== list) { list = water.cues; if (!pub.active) { chosen = used = begun = crossed = false; healed = 0; pub.at = null; since = t; ask = t + .3 } }
@@ -75,7 +75,7 @@ export function createPlane(ctx) {
       const reach = u < 4 ? .005 * Math.pow(900, ss(-BEFORE + 1.6, -6.6, u)) : .005 * Math.pow(900, 1 - ss(AFTER - 7.5, AFTER - .8, u)); own.uReach.value = reach
       own.uLine.value = u < 4 ? ss(-BEFORE, -BEFORE + 2.2, u) * (1 - ss(-9.5, -6.5, u)) : ss(AFTER - 5, AFTER - 2.5, u) * (1 - ss(AFTER - 1.4, AFTER, u))
       own.uTall.value = ss(-1.2, 3.2, u); own.uBeat.value = music.low ?? 0; own.uGrow.value = ss(-8, -3, u); own.uSlack.value = ss(-.1, 1.5, u)
-      skin.object.visible = true; own.uSide.value = he > 0 ? 0 : 1; skin.order(he > 0 && h > -2 && u < .2)
+      skin.object.visible = true; own.uSide.value = he > 0 ? 0 : 1
       // Two media. The change of light runs a little behind the skin while it still holds the lead.
       const shut = u > -7, d = -foot.dot(N) + (u < 0 ? spring.y + 3 : (touchDepth + 3) * (1 - ss(0, .9, u))) - Math.max(0, he + 1) * ss(-.1, 1.3, u) // through the wound the other medium floods out to meet the lens
       if (!crossed && he < -4 && healed > .9) { crossed = true; eased = next; back = 0 }

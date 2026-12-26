@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import {registerHooks} from "node:module"
 import {test} from "node:test"
+import * as THREE from "three"
+import {clothVisibility} from "../public/sea/figure-cloth.js"
 
 const hooks = registerHooks({resolve: (name, context, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, context)})
 const {toyGrid} = await import("../public/sea/portal-toys.js")
@@ -31,4 +33,28 @@ test("a more distant or smaller picture asks for less detail, with slack between
   assert.equal(level(0, scale(678) * 1.05, [1]), 0)
   assert.equal(level(1, scale(678) * 1.05, [1]), 1)
   assert.equal(level(0, scale(339) * 1.05, [1]), 1)
+})
+
+test("the cloth keeps its vertex IDs and triangle order as the view changes", () => {
+  const camera = new THREE.PerspectiveCamera(50, .55), root = new THREE.Group(), cut = clothVisibility(THREE)
+  const geometry = new THREE.PlaneGeometry(1, 1, 24, 24).translate(.5, .5, 0), index = geometry.index.array, all = index.slice()
+  const look = z => { camera.position.set(.1, -1.2, z); camera.lookAt(.1, -1.2, 0); camera.updateMatrixWorld(); cut.begin(camera, root); return cut.use(geometry, 1) }
+  assert.ok(look(3))
+  const submitted = index.slice(0, geometry.drawRange.count), used = new Set(submitted)
+  assert.ok(submitted.length < all.length)
+  let next = 0
+  for (let i = 0; i < all.length && next < submitted.length; i += 3) if (all[i] === submitted[next] && all[i + 1] === submitted[next + 1] && all[i + 2] === submitted[next + 2]) next += 3
+  assert.equal(next, submitted.length)
+  const p = geometry.attributes.position, screen = new THREE.Vector3()
+  for (let i = 0; i < p.count; i++) {
+    const x = 2 * p.getX(i) - 1, y = 2 * p.getY(i) - 1, s = .8 + .3 * (x * x + y * y), radius = s * Math.hypot(x, y)
+    const px = 3.45 * s * x + .1, py = 3.45 * s * y - 1.2, positionZ = -1.95 + 1.55 * radius ** 3
+    for (const relief of [-.235, .235]) {
+      screen.set(px * (.97 - .10 * radius), py * (.97 - .10 * radius), positionZ + relief).project(camera)
+      if (Math.abs(screen.x) < 1 && Math.abs(screen.y) < 1 && Math.abs(screen.z) < 1) assert.ok(used.has(i), "a visible vertex remains in the picture at either limit of its height")
+    }
+  }
+  assert.ok(look(32))
+  assert.equal(geometry.drawRange.count, all.length)
+  assert.deepEqual(index, all)
 })
