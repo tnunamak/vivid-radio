@@ -1,0 +1,215 @@
+{
+ "kit": 1,
+ "id": "horns",
+ "name": "Horns that flower",
+ "kind": "growth",
+ "about": "A stand of bending stems, each ending in a fluted gramophone horn shut as a twisted bud; when the song gets loud they flare wide towards us with warm light deep in their throats.",
+ "size": 6,
+ "colours": [
+  [
+   "#561a96",
+   "#ff8420",
+   "#ffd070"
+  ],
+  [
+   "#0d5a86",
+   "#ff7438",
+   "#ffd488"
+  ],
+  [
+   "#8c1260",
+   "#ffa01c",
+   "#ffdc90"
+  ]
+ ],
+ "body": {
+  "seconds": 5,
+  "parts": [
+   {
+    "name": "horn",
+    "copies": 4,
+    "grid": [
+     36,
+     13
+    ],
+    "thin": 0.85,
+    "lines": [
+     "sc = if(k < .5, 1.15, if(k < 1.5, .92, if(k < 2.5, 1.0, .72)))",
+     "px = if(k < .5, -.06, if(k < 1.5, -.27, if(k < 2.5, .24, .09))) + .012*sin(w + k*2)",
+     "py = if(k < .5, .27, if(k < 1.5, -.02, if(k < 2.5, .07, -.21))) + .012*sin(w + k*2) + .02*loud",
+     "pz = if(k < .5, -.08, if(k < 1.5, .02, if(k < 2.5, .04, .16)))",
+     "yaw = if(k < .5, -.50, if(k < 1.5, -.92, if(k < 2.5, .82, .20)))",
+     "pit = if(k < .5, .34, if(k < 1.5, .12, if(k < 2.5, .22, .50))) + .25*(1 - loud)",
+     "a = u*tau + (1 - loud)*v*3.2",
+     "open = .014 + .030*v + .060*v^2 + .128*v^6",
+     "bud = .012 + .050*hump(v*.88, 1.3)",
+     "rad = sc*mix(bud, open, loud)*(1 + mix(.20, .09, loud)*cos(a*6)*v^2)",
+     "s = sc*(mix(.30, .34, loud)*v - loud*.095*v^8 + loud*.020*cos(a*6)*v^6)",
+     "c1 = rad*cos(a)",
+     "c2 = rad*sin(a)",
+     "x = px + s*sin(yaw)*cos(pit) + c1*cos(yaw) - c2*sin(yaw)*sin(pit)",
+     "y = py + s*sin(pit) + c2*cos(pit)",
+     "z = pz + s*cos(yaw)*cos(pit) - c1*sin(yaw) - c2*cos(yaw)*sin(pit)"
+    ],
+    "skin": [
+     "rib = line(u*6 + .5 + .35*v*v, .045)",
+     "vein = line(u*18 + .5 + 1.05*v*v, .1)*smooth(.3, .8, v)",
+     "rim = smooth(.935, .99, v)",
+     "throat = smooth(.85, .05, v)",
+     "body = (1 - .85*throat)*(1 - .8*rim)",
+     "hot = throat*throat + .15*throat + .8*rim + .5*rib*(.2 + throat)",
+     "gem = .12*rib + .06*vein + .45*throat^4 + .1*rim",
+     "glow = 1.3*throat^3 + .25*rim",
+     "spark = .08*rib + .025*vein",
+     "clear = .1*(1 - rim)*v",
+     "wait = v*.6"
+    ]
+   },
+   {
+    "name": "stem",
+    "as": "tube",
+    "copies": 4,
+    "grid": [
+     6,
+     32
+    ],
+    "thin": 0.3,
+    "lines": [
+     "px = if(k < .5, -.06, if(k < 1.5, -.27, if(k < 2.5, .24, .09))) + .012*sin(w + k*2)",
+     "py = if(k < .5, .27, if(k < 1.5, -.02, if(k < 2.5, .07, -.21))) + .012*sin(w + k*2) + .02*loud",
+     "pz = if(k < .5, -.08, if(k < 1.5, .02, if(k < 2.5, .04, .16)))",
+     "yaw = if(k < .5, -.50, if(k < 1.5, -.92, if(k < 2.5, .82, .20)))",
+     "pit = if(k < .5, .34, if(k < 1.5, .12, if(k < 2.5, .22, .50))) + .25*(1 - loud)",
+     "bx = if(k < .5, .02, if(k < 1.5, -.05, if(k < 2.5, .05, .0)))",
+     "bend = if(k < .5, .13, if(k < 1.5, .06, if(k < 2.5, -.08, -.10)))",
+     "m = 1 - v",
+     "c1 = 3*m*m*v",
+     "c2 = 3*m*v*v",
+     "x = m*m*m*bx + c1*(bx + bend) + c2*(px - .17*sin(yaw)*cos(pit)) + v*v*v*px",
+     "y = m*m*m*(-.5) + c1*(-.5 + (py + .5)*.55) + c2*(py - .17*sin(pit) - .02) + v*v*v*py",
+     "z = c2*(pz - .17*cos(yaw)*cos(pit)) + v*v*v*pz",
+     "r = .024 - .014*v + .011*bell((v - .985)*26) + .006*bell((v - .90)*40)"
+    ],
+    "skin": [
+     "grain = line(u*3 + v*3 + .3*sin(v*17), .12)",
+     "body = .9 - .4*v",
+     "hot = .5*v*v + .15",
+     "gem = .35*grain",
+     "glow = .3*smooth(.85, 1, v) + .5*bell((v - .90)*40)",
+     "spark = .09*grain",
+     "shine = .3",
+     "wait = .2 + (1 - v)*.6"
+    ]
+   },
+   {
+    "name": "tongue",
+    "as": "tube",
+    "copies": 4,
+    "grid": [
+     6,
+     14
+    ],
+    "thin": 1,
+    "lines": [
+     "sc = if(k < .5, 1.15, if(k < 1.5, .92, if(k < 2.5, 1.0, .72)))",
+     "px = if(k < .5, -.06, if(k < 1.5, -.27, if(k < 2.5, .24, .09))) + .012*sin(w + k*2)",
+     "py = if(k < .5, .27, if(k < 1.5, -.02, if(k < 2.5, .07, -.21))) + .012*sin(w + k*2) + .02*loud",
+     "pz = if(k < .5, -.08, if(k < 1.5, .02, if(k < 2.5, .04, .16)))",
+     "yaw = if(k < .5, -.50, if(k < 1.5, -.92, if(k < 2.5, .82, .20)))",
+     "pit = if(k < .5, .34, if(k < 1.5, .12, if(k < 2.5, .22, .50))) + .25*(1 - loud)",
+     "s = sc*v*(.14 + .13*loud)",
+     "lift = sc*.04*loud*v*v + .006*sin(2*w + k)*v",
+     "x = px + s*sin(yaw)*cos(pit)",
+     "y = py + s*sin(pit) + lift",
+     "z = pz + s*cos(yaw)*cos(pit)",
+     "r = sc*(.006 + .004*(1 - v) + .014*loud*bell((v - .84)*8))*(1 - .9*smooth(.86, 1, v))"
+    ],
+    "skin": [
+     "body = .2",
+     "hot = .9",
+     "gem = smooth(.7, .95, v)",
+     "glow = .5 + .5*v",
+     "spark = .7*smooth(.8, .95, v)",
+     "wait = v*.3"
+    ]
+   },
+   {
+    "name": "leaf",
+    "copies": 4,
+    "grid": [
+     8,
+     12
+    ],
+    "thin": 1,
+    "lines": [
+     "side = 1 - 2*mod(k, 2)",
+     "at = if(k < .5, -.31, if(k < 1.5, -.37, if(k < 2.5, -.22, -.40)))",
+     "len = if(k < .5, .19, if(k < 1.5, .17, if(k < 2.5, .14, .13)))*(1 + .15*loud)",
+     "c = u*2 - 1",
+     "half = len*.46*hump(.1 + .9*v, .7)*(1 - .4*v)",
+     "lobe = .25*len*c*c*(1 - v)^3",
+     "x = if(k < .5, .02, if(k < 1.5, -.02, if(k < 2.5, .05, .0))) + side*(len*v - lobe) + .006*sin(w + k*2)*v",
+     "y = at + len*((.55 + .35*loud)*v - .7*v*v) + c*half + .008*sin(w + k)*v",
+     "z = .045 - .035*abs(c) + .05*v*v + .03*c*v"
+    ],
+    "skin": [
+     "c = abs(u*2 - 1)",
+     "mid = smooth(.09, .02, c)",
+     "vein = line(v*5 - c*1.8, .07)*smooth(.95, .6, c)",
+     "rim = smooth(.86, .98, c)",
+     "body = .9 - .4*v",
+     "hot = .15*v + .3*rim + .3*mid",
+     "gem = .2*vein + .2*mid",
+     "glow = .2*rim",
+     "spark = .1*vein",
+     "clear = .2*(1 - rim)",
+     "wait = v*.4"
+    ]
+   }
+  ]
+ },
+ "company": {
+  "count": 1,
+  "seconds": 20,
+  "face": "same",
+  "lines": [
+   "x = 0",
+   "y = 0",
+   "z = 0"
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "voice",
+   0.6
+  ],
+  "beat": 0.45,
+  "hurry": [
+   "life",
+   0.4
+  ],
+  "swell": [
+   "burst",
+   0.12
+  ]
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 40
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "rare": "sometimes"
+}
