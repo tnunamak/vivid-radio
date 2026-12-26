@@ -33,6 +33,10 @@ export const GAMES = {
     says: ({ level } = {}) => level ? "against Gold " + level : "with house hands",
     begin({ start, step }, seed, { level = 0, gold } = {}) { const s = start(seed, { level, gold }); return { s, step: due => step(s, due.splice(0)) }; },
   },
+  byabreath: {
+    name: "By a Breath", folder: "by-a-breath", load: () => import("./by-a-breath/rules.mjs"), tune: () => ({}),
+    begin: ({ start, step }, seed) => singly(start(seed), step),
+  },
   whiptail: {
     name: "Whiptail", folder: "whiptail", load: () => import("./whiptail/rules.mjs"), tune: ({ s }) => ({ solo: +(s.mode === "solo"), interrupt: +s.interrupt, parry: +s.parry, reel: s.reel }), says: practice,
     begin: ({ start, step }, seed, { solo = 0, interrupt = 0, parry = 1, reel }) => singly(start(seed, { mode: solo ? "solo" : "rival", interrupt: !!interrupt, parry: !!parry, reel }), step),
