@@ -19,6 +19,20 @@ test("the new sea hears only its fixed list, and keeps no clock, chance or spect
   assert.deepEqual(strangers({"a.js": "x = frame.music.bass"}), ["a.js reads music.bass"])
   assert.deepEqual(clocks({"a.js": "seed = Math.random()"}), ["a.js"])
 })
+test("the tip of one strand cannot pull the next rope along with it", async () => {
+  const THREE = await import("three"), {createStrands, NODES, ARMS} = await import("../public/sea/hero-strands.js")
+  const ropes = createStrands(THREE, () => .4, 3), other = createStrands(THREE, () => .4, 3)
+  const lead = {position: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0)}
+  const roots = ropes.info.map(({angle}) => ({p: new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle)), d: new THREE.Vector3(0, -1, 0), side: new THREE.Vector3(1, 0, 0)}))
+  for (let i = 0; i < 60; i++) {
+    roots[ARMS].p.x = Math.sin(i / 5); ropes.step(roots, lead, .75, .5, i / 60, 1 / 60)
+    roots[ARMS].p.x = 1; other.step(roots, lead, .75, .5, i / 60, 1 / 60)
+  }
+  const read = s => { s.write(roots); return s.texture.image.data }, a = read(ropes), b = read(other), start = ARMS * NODES * 8, end = start + NODES * 8
+  assert.notDeepEqual(a.subarray(start, end), b.subarray(start, end))
+  assert.deepEqual(a.subarray(0, start), b.subarray(0, start)); assert.deepEqual(a.subarray(end), b.subarray(end))
+  ropes.dispose(); other.dispose()
+})
 test("a phone lifts the shafts in its last picture, not in one more of full size", async () => {
   const THREE = await import("three"), {createShafts} = await import("../public/sea/motes-shafts.js")
   for (const phone of [true, false]) {
