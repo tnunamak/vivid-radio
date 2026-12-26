@@ -9,8 +9,8 @@ import { picture } from "./picture.mjs";
 
 const query = new URLSearchParams(location.search), canvas = document.querySelector("canvas");
 const gl = canvas.getContext("webgl2", { alpha: false, depth: false, antialias: true });
-if (gl) globalThis.playing = play();
-else unavailable();
+globalThis.playing = gl ? play() : unavailable();
+if (!gl) delete globalThis.playing;
 
 function unavailable() {
   const line = document.createElement("p");
