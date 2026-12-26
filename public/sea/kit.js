@@ -60,7 +60,8 @@ export function create(ctx) {
     const T = Math.tan(camera.fov * Math.PI / 360), n = g.copies.length, every = Math.max(1, Math.floor(n / 12)); sight.set(0, 0, -1).applyQuaternion(camera.quaternion); up.set(0, 1, 0).applyQuaternion(camera.quaternion); side.set(1, 0, 0).applyQuaternion(camera.quaternion); let all = 0, asked = 0, free = 0
     for (const c of g.copies) { old.copy(c.pos).sub(camera.position); const z = old.dot(sight), r = c.size * g.dish.got.reach; if (z < .5 || c.show < .3) continue; const h = r / (z * T), within = (x, half) => clamp((Math.min(half, x + h) - Math.max(-half, x - h)) / (2 * h)), part = within(old.dot(up) / (z * T), 1) * within(old.dot(side) / (z * T), camera.aspect); if (!part) continue
       all += Math.min(1, share(g, c.size, z)) * part * clamp((48 - z) / 28) /* the haze takes the rest */; if (c.i % every === 0) { asked++; if (seen(c.pos)) free++ } }
-    g.cover = (1 - Math.exp(-all)) * (asked ? free / asked : 1); const way = g.home === "stand" || g.home === "pass" ? g.pos.distanceTo(L) - g.wide * .8 : 2
+    const dive = water.dive, away = dive?.covered || dive?.k > .3 || water.portal?.k > .5 // the picture shows another place
+    g.cover = away ? 0 : (1 - Math.exp(-all)) * (asked ? free / asked : 1) * (g.home === "field" ? .4 : 1); const way = g.home === "stand" || g.home === "pass" ? g.pos.distanceTo(L) - g.wide * .8 : 2
     g.seconds = g.cover >= .05 && g.cover <= .25 && way > 1 && !g.pour ? g.seconds + .25 : 0; if (g.met === null && g.seconds >= 6) g.met = now
   }
   // The angle from the middle of the picture at which it crosses: quick at the sides, slow in the middle, so that it is seen for most of its stay
@@ -79,7 +80,7 @@ export function create(ctx) {
 
   function walk(g, frame) {
     const {dt, lead} = frame, L = lead.position, {d, got} = g.dish, C = got.company, A = d.answers, gone = g.state === "leaving", R = C.rows, n = C.n; // While something larger holds the picture, a guest that has not been seen yet waits: its time goes slowly
-    const busy = g.met === null && g.age > g.stay * .15 && g.waited < 45 && water.stage?.focus && water.stage.focus !== "lead"; if (busy) g.waited += dt; g.age += busy ? dt * .3 : dt
+    const busy = g.met === null && g.age > g.stay * .15 && g.waited < 45 && (water.dive?.active || water.stage?.focus && water.stage.focus !== "lead"); if (busy) g.waited += dt; g.age += busy ? dt * .3 : dt
     const hear = a => a ? heard[a[0]] * a[1] : 0
     const want = A.open ? clamp(hear(A.open)) : 0; g.open += (want - g.open) * (1 - Math.exp(-dt * (want > g.open ? 3.2 : 1.1))); g.phase = (g.phase + dt / d.body.seconds * (1 + hear(A.hurry) * .9)) % 1; g.slow = (g.slow + dt / d.company.seconds * (1 + hear(A.hurry) * .5)) % 1
     if (!gone && g.age > g.stay) g.leave()
