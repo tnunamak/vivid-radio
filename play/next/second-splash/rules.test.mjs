@@ -119,6 +119,39 @@ test("a held rival can ride the same rising face", () => {
   assert.ok(leap.speed > 65);
 });
 
+// Catch the first wave and fly back. Red leaps while we are still in the
+// air. Begin turning with its wave half a second later, plus hand delay.
+function follow(dir, lag, flat) {
+  const s = start(5, { mode: "versus" }), [f, red] = s.players;
+  red.a = -dir * 1.4;
+  Object.assign(s.grounds[1], { a: dir * 1.34, drift: 0 });
+  const touches = new Map([[0, press()], [1, press(0, false)], [152, press()],
+    [256, press(0, false)], [327, press()]]);
+  let caught, pace = 0;
+  for (let t = 0; t < 510; t++) {
+    const start = 288 + 56 + lag;
+    const tilt = dir * Math.max(0, t - 400) * STEP * 1.49;
+    const length = Math.min(1, (t - start) / 14) * 96 * dir;
+    const turn = { down: true, x: 200 + length * Math.cos(tilt), y: 500 - length * Math.sin(tilt) };
+    const opponent = t === 0 || t === 289 ? press() : t === 288 ? press(0, false) : null;
+    const events = step(s, t > start ? turn : touches.get(t), opponent);
+    if (flat) s.waves = s.waves.filter(w => w.who === 0);
+    if (events.some(e => e.kind === "surf" && !e.who && e.from === 1)) caught = true;
+    if (t > 390 && f.wet) pace = Math.max(pace, dir * f.coast);
+  }
+  return { caught, pace, score: s.score[0], launches: f.launches };
+}
+
+test("a fast return can surf red's front around the wall to a second catch", () => {
+  for (const side of [-1, 1]) for (const lag of [24, 30, 36]) {
+    const run = follow(side, lag, false), still = follow(side, lag, true);
+    assert.ok(run.caught && run.pace > C * .92);
+    assert.equal(run.launches, 2);
+    assert.equal(run.score, 2);
+    assert.ok(!still.caught && still.pace <= K.skate && still.score === 1, JSON.stringify(still));
+  }
+});
+
 test("different draws make different routes, and an idle player can lose", () => {
   const draws = new Set();
   for (let seed = 1; seed < 10; seed++) {

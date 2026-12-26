@@ -3,7 +3,7 @@
 // a fish springs back as soon as the water has taken its weight.
 import { Math } from "../../kit/maths.mjs";
 import { STEP, clamp, random, tenth } from "../../kit/run.mjs";
-import { R, LIFE, angle, point, water, wrap } from "./water.mjs";
+import { R, C, LIFE, angle, point, water, wrap } from "./water.mjs";
 import { grounds, shoal, scatter } from "./shoal.mjs";
 import { mind, rival } from "./rival.mjs";
 
@@ -63,7 +63,7 @@ function trim(f) {
 // beats its own wave by more, leaving time to skim into the rising lip.
 export function launch(f) {
   const turn = clamp(f.lean + f.bank + trim(f) * K.maxBank, -K.maxBank, K.maxBank);
-  const speed = clamp(f.spring + f.kick, K.low, K.high);
+  const speed = clamp(Math.max(Math.abs(f.coast), f.spring + f.kick), K.low, K.high);
   return { vx: -speed * Math.sin(f.a - turn), vy: -speed * Math.cos(f.a - turn), turn, speed };
 }
 
@@ -80,7 +80,7 @@ function board(s, f, i) {
   const across = f.vx * Math.cos(f.a) - f.vy * Math.sin(f.a);
   const speed = Math.hypot(radial, across);
   f.wet = true; f.since = s.tick;
-  f.coast = clamp(across, -K.skate, K.skate);
+  f.coast = clamp(across, -C, C);
   f.lean = Math.atan2(across, Math.abs(radial)) * .68;
   f.spring = K.low + .62 * (speed - K.low);
   f.kick = f.bank = 0; f.from = null;
@@ -88,10 +88,10 @@ function board(s, f, i) {
 }
 
 function ride(s, f, i) {
-  const t = s.tick - f.since;
+  const t = s.tick - f.since, pull = trim(f);
   if (t) {
-    const pull = trim(f);
-    f.coast += (pull * K.skate - f.coast) * (f.hand ? .074 : .01);
+    const skating = f.coast * pull > K.skate;
+    f.coast += (pull * K.skate - f.coast) * (f.hand ? skating ? .018 : .074 : .01);
     f.a = wrap(f.a + f.coast * STEP / R);
     f.lean *= .982;
     if (f.launches) f.spring = K.low + (f.spring - K.low) * decay;
@@ -99,6 +99,18 @@ function ride(s, f, i) {
   }
   const w = water(s, f.a);
   Object.assign(f, point(f.a, R - K.depth - w.height));
+  // Fin flat to the beach, going with the rising face. Keep turning
+  // with the wall to ride the front. Open the fins to let it run past.
+  const along = w.source ? Math.sign(wrap(f.a - w.source.a)) : 0;
+  const grip = clamp((pull * along - .46) / .5, 0, 1) * clamp(-along * w.slope * 8, 0, 1);
+  if (grip) {
+    const before = Math.abs(f.coast);
+    const run = Math.min(C, K.skate + .94 * w.rise + 1.85 * Math.max(0, f.spring - K.speed));
+    f.coast += along * Math.max(0, run - along * f.coast) * .47 * grip;
+    if (before < K.speed && Math.abs(f.coast) >= K.speed) {
+      s.events.push({ kind: "surf", who: i, x: f.x, y: f.y, from: w.source.who });
+    }
+  }
   const kick = clamp(.76 * w.rise, 0, K.high - K.low);
   if (kick > f.kick) {
     if (f.kick < 4 && kick >= 4) s.events.push({ kind: "lift", who: i, x: f.x, y: f.y, from: w.source.who });
