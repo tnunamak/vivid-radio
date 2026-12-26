@@ -4,8 +4,9 @@ import { createSound } from "../../kit/sound.mjs";
 import { N, start, step, view } from "./rules.mjs";
 import { offer } from "./wake.mjs";
 import { draw } from "./water.mjs";
+import { createScene } from "./scene.mjs";
 
-const canvas = document.querySelector("canvas"), g = canvas.getContext("2d", { alpha: false });
+let canvas = document.querySelector("canvas"), scene = null, g = null;
 const sound = createSound(), audio = document.querySelector("#audio");
 const query = new URLSearchParams(location.search);
 let seed = query.has("seed") ? Number(query.get("seed")) | 0 : crypto.getRandomValues(new Uint32Array(1))[0];
@@ -13,6 +14,7 @@ const options = { spendBoth: query.has("both") ? query.get("both") === "1" : N.s
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let s, pointer, queue, log, started, effects, spines, tails, hints, clock, owed, previous, lastTurn;
 let audible = true;
+const look = { clock: 0, spines: null, tails: null, effects: null, hints: null, started: false, calm, near: -1 };
 
 // These are the actual page strokes, in the same format as run().
 export function recording() { return { seed, options, logs: [pack(log)], ticks: s.tick }; }
@@ -27,8 +29,25 @@ function restart() {
   tails = [0, 0];
   sound.from({ material: "string" });
 }
+// Without a graphics card, or when it is taken away in the middle of a
+// match, the match goes on in the plain picture. A canvas can only ever be
+// one of the two, so the plain one may need its own. The old one stays in
+// the page, unseen, because it may be holding the finger.
+function plain() {
+  scene = null;
+  g = canvas.getContext("2d", { alpha: false });
+  if (!g) {
+    const next = canvas.cloneNode();
+    canvas.style.display = "none";
+    canvas.after(next);
+    canvas = next;
+    g = canvas.getContext("2d", { alpha: false });
+  }
+  resize();
+}
 function resize() {
   const ratio = clamp(canvas.clientWidth * devicePixelRatio / W, 1, 3);
+  if (scene) return scene.fit(ratio);
   canvas.width = Math.round(W * ratio);
   canvas.height = Math.round(H * ratio);
   g.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
@@ -115,24 +134,37 @@ function tick() {
 
 function frame(now) {
   requestAnimationFrame(frame); // First, so that one bad picture is only one.
-  const dt = Math.min((now - (previous ?? now)) / 1000, 1 / 12);
+  const gap = (now - (previous ?? now)) / 1000, dt = Math.min(gap, 1 / 12);
   previous = now;
+  if (scene) {
+    let ready;
+    try { ready = scene.ready(); } catch (e) { console.warn(e); plain(); ready = true; }
+    if (!ready) return; // The match waits for its picture.
+  }
   owed += dt;
   while (owed >= STEP) {
     clock += STEP;
     if (started && !s.over) tick();
     owed -= STEP;
   }
-  effects = effects.filter(e => clock - e.at < 1.45 || s.over && (e.kind === "end" || e.finish));
+  if (effects.length) effects = effects.filter(e => clock - e.at < 1.45 || s.over && (e.kind === "end" || e.finish));
   for (const e of effects) if (e.catch?.length && e.sounded < Math.min(6, e.catch.length) && clock - e.at >= .12 + .065 * e.sounded) {
     sound.place(e.x / 200 - 1);
     sound.play("drop", (e.side ? 2 : 7) + e.sounded++, .15);
   }
-  draw(g, s, { clock, spines, tails, effects, hints, started, calm });
+  look.clock = clock; look.spines = spines; look.tails = tails;
+  look.effects = effects; look.hints = hints; look.started = started;
+  if (!scene) return draw(g, s, look);
+  scene.pace(gap);
+  scene.draw(s, look, dt);
 }
 
 restart();
-resize();
+try { scene = createScene(canvas, document.createElement("canvas")); } catch (e) { console.warn(e); }
+if (scene) {
+  canvas.addEventListener("webglcontextlost", () => { if (scene) plain(); });
+  resize();
+} else plain();
 addEventListener("resize", resize);
 requestAnimationFrame(frame);
 sound.prepare("string");

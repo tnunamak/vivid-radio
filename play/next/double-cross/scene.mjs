@@ -1,0 +1,453 @@
+// The whole picture of a match, drawn by the graphics card. It only ever
+// looks at the match. What it remembers for itself (which way a little
+// fish faces, how silver it is) never goes back into the rules.
+import { W, H, TAU, clamp } from "../../kit/run.mjs";
+import { N } from "./rules.mjs";
+import { programs, rows } from "./gl.mjs";
+import { strand, trace, MOST } from "./ribbon.mjs";
+import * as lagoon from "./lagoon.mjs";
+import { wake, shine, spill } from "./wash.mjs";
+import { BILL, JOINT, MANY, fry, grid, swimmer } from "./creature.mjs";
+import { ARROW, KNOT, LAMP, RING, SPARK, TOUCH, letter, mark, sheet } from "./mark.mjs";
+
+const MAP = [200, 380], LAND = [800, 1520], WAVES = 256;
+const EDGE = 12, STRANDS = 10, FANS = 6000, FISH = 96, MARKS = 256, LETTERS = 24;
+const FINEST = [2, 1.5, 1];
+const SNAP = .2, SHUT = .5, HOME = .4; // Seconds: the net changes hands, closes, the catch flies to the shore.
+const square = new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]);
+const soft = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+const spin = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+export const lampX = (side, i) => side ? W - 17 - i * 7.7 : 17 + i * 7.7;
+const lampY = i => 59 + 2.5 * Math.sin(i * .16);
+
+export function createScene(canvas, paper) {
+  const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" });
+  if (!gl) return null;
+  const inks = programs(gl, { ...lagoon.painted, water: lagoon.water, wake, shine, spill, swimmer, fry, mark, letter });
+  const strips = rows(gl, 3, STRANDS * (MOST * 2 + 2) * EDGE), fans = rows(gl, 1, FANS * 4);
+  const shoal = rows(gl, 2, FISH * 8, square), signs = rows(gl, 2, MARKS * 8, square), words = rows(gl, 3, LETTERS * 12, square);
+  const bodies = rows(gl, 1, 16, grid()), empty = gl.createVertexArray();
+
+  const edge = new Float32Array(STRANDS * (MOST * 2 + 2) * EDGE), fan = new Float32Array(FANS * 4);
+  const fish = new Float32Array(FISH * 8), sign = new Float32Array(MARKS * 8), word = new Float32Array(LETTERS * 12);
+  const spine = new Float32Array(MANY * 28), kind = new Float32Array(MANY * 4);
+  const line = strand(), pools = Array.from({ length: 12 }, () => new Float32Array(8));
+  const face = new Float32Array(FISH), silver = new Float32Array(FISH), known = new Uint8Array(FISH);
+  let edges = 0, corners = 0, fishes = 0, signs_ = 0, letters = 0, swimmers = 0, areas = 0;
+  let land, waves, glow, map, page, cuts, digit, match = null, stolen = false, painted = false;
+  let tier = 0, slow = 0, wanted = 1;
+
+  function texture(w, h, wrap, small) {
+    const id = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, id);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, small);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    return id;
+  }
+  function target(id) {
+    const frame = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, id, 0);
+    return frame;
+  }
+  function paint() {
+    land = texture(...LAND, gl.CLAMP_TO_EDGE, gl.LINEAR);
+    waves = texture(WAVES, WAVES, gl.REPEAT, gl.LINEAR_MIPMAP_LINEAR);
+    glow = texture(...MAP, gl.CLAMP_TO_EDGE, gl.LINEAR);
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(empty);
+    for (const [name, id, w, h] of [["land", land, ...LAND], ["waves", waves, WAVES, WAVES]]) {
+      const frame = target(id);
+      gl.viewport(0, 0, w, h);
+      inks.use(name);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.deleteFramebuffer(frame);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, waves);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    map = target(glow);
+    const mask = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, mask);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.STENCIL_INDEX8, ...MAP);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.STENCIL_ATTACHMENT, gl.RENDERBUFFER, mask);
+    cuts = sheet(paper);
+    digit = Array.from({ length: 10 }, (_, i) => cuts.get(String(i)));
+    page = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, page);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, paper);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    painted = true;
+  }
+
+  // A net that has closed is pulled together around its catch.
+  let pull = 0, midX = 0, midY = 0, turnC = 1, turnS = 0;
+  function gather(e, age, calm) {
+    midX = e.x; midY = e.y;
+    if (e.catch.length) {
+      midX = midY = 0;
+      for (let i = 0; i < e.catch.length; i++) { midX += e.catch[i].x; midY += e.catch[i].y; }
+      midX /= e.catch.length; midY /= e.catch.length;
+    }
+    const wait = e.pearl ? SNAP : .1;
+    pull = e.catch.length ? clamp((age - wait) / (SHUT - wait), 0, 1) ** 2 * .97 : 0;
+    const a = calm ? 0 : pull * pull * 1.5 * (e.side ? -1 : 1);
+    turnC = Math.cos(a); turnS = Math.sin(a);
+  }
+  const loose = () => { pull = 0; turnC = 1; turnS = 0; };
+  const pulledX = (x, y) => pull ? midX + (1 - pull) * ((x - midX) * turnC - (y - midY) * turnS) : x;
+  const pulledY = (x, y) => pull ? midY + (1 - pull) * ((x - midX) * turnS + (y - midY) * turnC) : y;
+
+  // One side of a ribbon, then the other. Doubled ends keep ribbons apart.
+  function corner(i, v, side, solid, held, whole) {
+    const at = edges++ * EDGE, x = line.x[i], y = line.y[i], d = line.d[i];
+    edge[at] = pulledX(x, y); edge[at + 1] = pulledY(x, y);
+    edge[at + 2] = line.nx[i] * turnC - line.ny[i] * turnS;
+    edge[at + 3] = line.nx[i] * turnS + line.ny[i] * turnC;
+    edge[at + 4] = v;
+    edge[at + 5] = whole ? 200 : Math.max(line.first, line.last) - d;
+    edge[at + 6] = whole ? 900 : d - Math.min(line.first, line.last);
+    edge[at + 7] = d;
+    edge[at + 8] = side; edge[at + 9] = solid; edge[at + 10] = held; edge[at + 11] = 0;
+  }
+  function ribbon(points, side, solid, from, e, front) {
+    trace(points, line);
+    if (line.n < 2 || edges + line.n * 2 + 2 > edge.length / EDGE) return;
+    for (let i = 0; i < line.n; i++) {
+      const owner = e && Math.hypot(line.x[i] - e.x, line.y[i] - e.y) < front ? e.side : side;
+      const held = line.d[i] >= from ? 1 : 0;
+      if (!i) corner(i, -1, owner, solid, held, e);
+      corner(i, -1, owner, solid, held, e);
+      corner(i, 1, owner, solid, held, e);
+      if (i === line.n - 1) corner(i, 1, owner, solid, held, e);
+    }
+  }
+  function area(points, from, x, y, front, bright, before, after) {
+    const n = points.length - from;
+    if (n < 3 || areas === pools.length || corners + n > FANS) return;
+    const a = pools[areas++];
+    a[0] = corners; a[1] = n; a[2] = x; a[3] = y; a[4] = front; a[5] = bright; a[6] = before; a[7] = after;
+    for (let i = from; i < points.length; i++) {
+      const p = points[i], at = corners++ * 4;
+      fan[at] = pulledX(p.x, p.y); fan[at + 1] = pulledY(p.x, p.y);
+    }
+  }
+  function put(what, x, y, size, angle, side, solid, own) {
+    if (signs_ === MARKS || solid <= 0) return;
+    const at = signs_++ * 8;
+    sign[at] = x; sign[at + 1] = y; sign[at + 2] = size; sign[at + 3] = angle;
+    sign[at + 4] = what; sign[at + 5] = side; sign[at + 6] = solid; sign[at + 7] = own;
+  }
+  function little(x, y, a, size, stroke, shine, light, solid) {
+    if (fishes === FISH || size <= 0) return;
+    const at = fishes++ * 8;
+    fish[at] = x; fish[at + 1] = y; fish[at + 2] = a; fish[at + 3] = size;
+    fish[at + 4] = stroke; fish[at + 5] = shine; fish[at + 6] = light; fish[at + 7] = solid;
+  }
+  function creature(x, y, bend, angle, side, solid, stroke, speed) {
+    if (swimmers === MANY) return;
+    for (let i = 0; i < 7; i++) {
+      const a = (bend ? bend[i] : angle) + Math.sin(stroke - i) * (i / 6) ** 2 * (.2 + .3 * speed);
+      const dx = Math.cos(a), dy = Math.sin(a), at = (swimmers * 7 + i) * 4;
+      if (i) { x -= dx * (i === 1 ? BILL : JOINT); y -= dy * (i === 1 ? BILL : JOINT); }
+      spine[at] = x; spine[at + 1] = y; spine[at + 2] = dx; spine[at + 3] = dy;
+    }
+    const at = swimmers++ * 4;
+    kind[at] = side; kind[at + 1] = solid; kind[at + 2] = stroke; kind[at + 3] = speed;
+  }
+  function glyph(c, x, y, w, h, side, solid) {
+    if (letters === LETTERS || solid <= 0) return;
+    const at = letters++ * 12;
+    word[at] = x; word[at + 1] = y; word[at + 2] = w; word[at + 3] = h;
+    word[at + 4] = c.x; word[at + 5] = c.y; word[at + 6] = c.w; word[at + 7] = c.h;
+    const warm = side === 1, plain = side === 2, dark = side === 3;
+    word[at + 8] = dark ? .045 : warm ? 1 : plain ? .90 : .74;
+    word[at + 9] = dark ? .04 : warm ? .62 : plain ? .86 : .98;
+    word[at + 10] = dark ? .11 : warm ? .47 : plain ? .90 : 1;
+    word[at + 11] = solid;
+  }
+  // Size is the height of a capital M box. Returns the next place to write.
+  function type(c, x, y, size, side, solid) {
+    const h = size * 72 / 52 / 2, w = h * c.room;
+    glyph(c, x + c.wide * size / 2, y, w, h, side, solid);
+    return x + c.wide * size;
+  }
+  const say = (text, x, y, size, side, solid) => type(cuts.get(text), x - cuts.get(text).wide * size / 2, y, size, side, solid);
+  function number(n, x, y, size, side, solid, plus) {
+    const ten = Math.floor(n / 10) % 10, one = n % 10;
+    let wide = digit[one].wide + (n > 9 ? digit[ten].wide : 0) + (plus ? cuts.get("+").wide : 0);
+    x -= wide * size / 2;
+    if (plus) x = type(cuts.get("+"), x, y, size, side, solid);
+    if (n > 9) x = type(digit[ten], x, y, size, side, solid);
+    type(digit[one], x, y, size, side, solid);
+  }
+
+  function shoaling(s, look, dt, t) {
+    const need = s.needles;
+    for (let i = 0; i < s.fish.length; i++) {
+      const f = s.fish[i], id = f.id % FISH;
+      let a = Math.atan2(f.vy, f.vx) + .34 * Math.sin(t * .9 + f.x * .012 + f.y * .017), scare = 0;
+      for (let j = 0; j < 2; j++) {
+        const n = need[j], dx = f.x - n.x, dy = f.y - n.y, near = 1 - Math.hypot(dx, dy) / 62;
+        if (near > scare && n.speed > 25) { scare = near; a = Math.atan2(dy, dx); }
+      }
+      if (!known[id]) { face[id] = a; silver[id] = 0; known[id] = 1; }
+      const turn = spin(a - face[id]) * (1 - Math.exp(-dt * (3 + 16 * scare)));
+      face[id] = spin(face[id] + turn);
+      silver[id] = Math.max(silver[id] * Math.exp(-dt * 3.2), clamp(Math.abs(turn) / (dt + .001) * .34 - .12, 0, 1), scare * .8);
+      // A dart to the side is for the eye only, and stays under three units.
+      const dart = scare * 2.6, wave = clamp(Math.sin(t * .9 + f.x * .012 + f.y * .017) * 6 - 5, 0, 1) * .7;
+      let light = -1;
+      for (let h = 0; h < look.hints.length; h++) if (look.hints[h] && h === look.near && within(f, look.hints[h].polygon)) light = h;
+      little(f.x + Math.cos(a) * dart, f.y + Math.sin(a) * dart, face[id], 1, f.id * 1.7 + t * (9 + scare * 16),
+        Math.max(silver[id], wave), light, 1);
+    }
+  }
+  function within(p, loop) {
+    let hit = false;
+    for (let i = 0, j = loop.length - 1; i < loop.length; j = i++) {
+      const a = loop[i], b = loop[j];
+      if ((a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) hit = !hit;
+    }
+    return hit;
+  }
+
+  // A cut that is open right now: arrows to the place, a ring on it, and
+  // the water it would win. A pale ghost of the player goes ahead.
+  function invitation(s, h, side, near, t, calm) {
+    const n = s.needles[side], dx = h.p.x - n.x, dy = h.p.y - n.y, far = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+    const close = clamp(1 - far / N.reach, 0, 1), beat = .5 + .5 * Math.cos(t * (5 + 7 * close));
+    if (near) area(h.polygon, 0, 0, 0, 0, .42 + .16 * close + .16 * beat, side, side);
+    if (far < 14) return;
+    const show = near ? 1 : .55;
+    for (let d = 20 + (calm ? 0 : t * 46 % 15); d < far - 9; d += 15) {
+      put(ARROW, n.x + dx * d / far, n.y + dy * d / far, 6.5, a, side, show * soft(16, 30, d) * soft(far - 8, far - 20, d), 0);
+    }
+    put(RING, h.p.x, h.p.y, 10 + 2 * beat, 0, side, show, 1.4);
+    if (!side && !stolen && !calm && far > 34) {
+      const p = t * .9 % 1, go = soft(0, .85, p) * (far + 22);
+      creature(n.x + dx * go / far, n.y + dy * go / far, null, a, 0, .55 * Math.sin(p * Math.PI), t * 14, 1);
+    }
+  }
+
+  function moment(e, age, calm) {
+    const caught = e.catch.length, steal = !!e.pearl;
+    const front = steal ? age / SNAP * 430 : 2000;
+    if (steal && caught && !e.side) stolen = true;
+    gather(e, age, calm);
+    const fade = caught ? 1 - soft(SHUT - .06, SHUT + .03, age) : 1 - soft(.05, .3, age);
+    if (fade > 0) {
+      if (caught) area(e.polygon, 0, e.x, e.y, front, (.62 + .3 * soft(.1, SHUT, age)) * fade, steal ? 1 - e.side : e.side, e.side);
+      for (let j = 0; j < e.paths.length; j++) if (e.paths[j].length > 1) ribbon(e.paths[j], steal ? j : e.side, fade, caught ? -1 : Infinity, e, front);
+    }
+    loose();
+    if (age < .3) put(RING, e.x, e.y, 8 + 100 * age, 0, e.side, (1 - age / .3) * (caught ? 1 : .5), 2.6);
+    if (steal && age < .55) put(KNOT, e.pearl.x, e.pearl.y, 26, 0, 2, 1 - soft(.1, .4, age), 0);
+    if (!caught) return;
+    if (age > SHUT - .08 && age < SHUT + .35) {
+      const p = (age - SHUT + .08) / .43;
+      put(SPARK, midX, midY, 26 + 26 * p, 0, e.side, 1 - p, 0);
+      put(RING, midX, midY, 6 + 50 * p, 0, e.side, 1 - p, 2.4 * (1 - p) + .6);
+    }
+  }
+  function haul(e, age, s, calm) {
+    const caught = e.catch.length;
+    if (!caught) return;
+    gather(e, age, calm);
+    for (let j = 0; j < caught; j++) {
+      const f = e.catch[j], late = SHUT + .022 * j, a = Math.atan2(f.vy, f.vx);
+      if (age < late) {
+        const x = pulledX(f.x, f.y), y = pulledY(f.x, f.y), home = Math.atan2(midY - f.y, midX - f.x);
+        little(x, y, a + spin(home - a) * soft(0, .15, age), 1.12 - .35 * pull, age * 40 + j, soft(0, .1, age), e.side, 1);
+        continue;
+      }
+      const p = (age - late) / HOME;
+      if (p >= 1) continue;
+      const i = clamp(s.score[e.side] - caught + j, 0, N.goal - 1), tx = lampX(e.side, i), ty = lampY(i);
+      for (let k = 0; k < 4; k++) {
+        const q = clamp(p - k * .05, 0, 1), g = q * q * (3 - 2 * q), out = Math.sin(q * Math.PI) * (18 + j % 4 * 9) * (j % 2 ? 1 : -1);
+        put(SPARK, midX + (tx - midX) * g + out, midY + (ty - midY) * g, 9 - k * 1.8, 0, e.side, (1 - k * .22) * .95, 0);
+      }
+    }
+    loose();
+    const show = soft(.12, .22, age) * (1 - soft(1.0, 1.25, age));
+    // Beside the catch, on the side away from the one who made it.
+    const by = s.needles[e.side], dx = midX - by.x, dy = midY - by.y, far = Math.hypot(dx, dy) || 1;
+    const off = 44 + 12 * soft(.1, .6, age);
+    const x = clamp(midX + dx / far * off, 44, W - 44), y = clamp(midY + dy / far * off, N.top + 24, N.bottom - 24);
+    number(caught, x + 1.2, y + 2, 36, 3, show * .75, true);
+    number(caught, x, y, 36, e.side, show, true);
+  }
+
+  function shore(s, effects, clock) {
+    const time = Math.max(0, Math.ceil(N.seconds - s.t)), last = time <= 5 && !s.over;
+    let x = 200 - (digit[0].wide + cuts.get(":").wide + digit[Math.floor(time / 10)].wide + digit[time % 10].wide) * 10;
+    x = type(digit[0], x, 34, 20, last ? 1 : 2, .9);
+    x = type(cuts.get(":"), x, 33, 20, last ? 1 : 2, .9);
+    x = type(digit[Math.floor(time / 10)], x, 34, 20, last ? 1 : 2, .9);
+    type(digit[time % 10], x, 34, 20, last ? 1 : 2, .9);
+    for (let side = 0; side < 2; side++) {
+      let fresh = 0, age = 9;
+      for (let i = 0; i < effects.length; i++) {
+        const e = effects[i];
+        if (e.side === side && e.catch?.length) { fresh = e.catch.length; age = clock - e.at; }
+      }
+      const score = s.score[side], hit = 1 - soft(.1, .7, age);
+      number(score, side ? W - 34 : 34, 34, 27 + 7 * hit, side, 1, false);
+      for (let i = 0; i < N.goal; i++) {
+        const j = i - (score - fresh), due = age - SHUT - .022 * j - HOME;
+        const lit = i >= score || j >= 0 && due < 0 ? 0 : j >= 0 ? .42 + .58 * Math.exp(-due * 4) : .42;
+        put(LAMP, lampX(side, i), lampY(i), i === N.goal - 1 ? 9 : 8, 0, side, 1, lit);
+      }
+    }
+  }
+
+  function opening(s, t) {
+    const n = s.needles[0], p = t * .62 % 1, go = soft(.08, .8, p) * 74, show = Math.sin(p * Math.PI);
+    area(n.wake, 1, 0, 0, 0, .26 + .5 * soft(.42, .62, p) * (1 - soft(.75, 1, p)), 0, 0);
+    creature(n.x + go, n.y + go * .1, null, .1, 0, .62 * show, t * 14, 1);
+    for (let i = 0; i < 3; i++) put(ARROW, n.x + 50 + i * 17, n.y + 5, 9, .1, 0, .35 + .65 * soft(.35, 0, Math.abs(p * 1.6 - .25 - i * .2)), 0);
+    put(TOUCH, 165 + go, 622, 19 - 3 * soft(0, .1, p) * (1 - soft(.8, .95, p)), 0, 2, .35 + .65 * show, 0);
+    for (let i = 0; i < 3; i++) put(ARROW, 268 + i * 17, 622, 9, 0, 2, .3 + .5 * show, 0);
+  }
+
+  function gatherAll(s, look, dt) {
+    const { clock, calm, effects, hints } = look, t = calm ? 0 : clock;
+    edges = corners = fishes = signs_ = letters = swimmers = areas = 0;
+    loose();
+    if (match !== s) { match = s; known.fill(0); }
+    look.near = -1;
+    let least = Infinity;
+    for (let i = 0; i < hints.length; i++) if (hints[i]) {
+      const far = Math.hypot(hints[i].p.x - s.needles[i].x, hints[i].p.y - s.needles[i].y);
+      if (far < least) { least = far; look.near = i; }
+    }
+    for (let i = 1; i >= 0; i--) if (s.needles[i].wake.length > 1) ribbon(s.needles[i].wake, i, 1, s.pearl ? s.pearl.marks[i] : Infinity, null, 0);
+    for (let i = 1; i >= 0; i--) {
+      const n = s.needles[i];
+      creature(n.x, n.y, look.spines[i], n.angle, i, 1, (calm ? 0 : t * 5) + look.tails[i], n.speed / N.speed);
+    }
+    shoaling(s, look, dt, t);
+    for (let i = 0; i < effects.length; i++) {
+      const e = effects[i], age = clock - e.at;
+      if (e.kind === "loop") { moment(e, age, calm); haul(e, age, s, calm); }
+      if (age < .42 && (e.kind === "pin" || e.kind === "drop")) put(RING, e.x, e.y, 11 + age * 90, 0, 2, 1 - age / .42, e.kind === "pin" ? 3 : 1.2);
+    }
+    for (let i = 0; i < hints.length; i++) if (hints[i] && !s.over) invitation(s, hints[i], i, i === look.near, t, calm);
+    if (s.pearl) put(KNOT, s.pearl.x, s.pearl.y, 27, t, 2, 1, 0);
+    const n = s.needles[0];
+    if (!look.started || !s.score[0] && s.t < 3 && Math.hypot(n.x - 166, n.y - 456) < 34) opening(s, calm ? .9 : t);
+    shore(s, effects, clock);
+    if (s.over) for (let i = 0; i < effects.length; i++) if (effects[i].kind === "end") {
+      const show = soft(.65, .8, clock - effects[i].at), y = s.needles[s.winner ?? 0].y > H / 2 ? 216 : 545, side = s.winner ?? 2;
+      if (!show) continue;
+      glyph(cuts.get("veil"), 200, y, 210, 92, 3, show * .9);
+      say(s.winner === null ? "Draw" : s.winner ? "CPU wins" : "You win", 200, y - 15, 34, side, show);
+      say("Touch to race again", 200, y + 23, 17, 2, show);
+    }
+  }
+
+  function bind(unit, id) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, id); }
+  function live(px, shade) {
+    let p = inks.use("fry");
+    inks.set(p, "px", px); inks.set(p, "shade", shade); inks.set(p, "shift", 0, 0);
+    shoal.bind();
+    if (fishes) gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, fishes);
+  }
+  function rivals(px, shade) {
+    const p = inks.use("swimmer");
+    inks.set(p, "px", px); inks.set(p, "shade", shade); inks.set(p, "shift", 0, 0);
+    inks.many(p, "spine", spine); inks.many(p, "kind", kind);
+    bodies.bind();
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 192, swimmers);
+  }
+
+  // The small picture of light and shadow. The brightest of each wins, so
+  // that a tight curl is no brighter than a straight wake.
+  function shining(t) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, map);
+    gl.viewport(0, 0, ...MAP);
+    gl.clearColor(0, 0, 0, 0); gl.clearStencil(0); gl.stencilMask(1);
+    gl.colorMask(true, true, true, true);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+    gl.enable(gl.BLEND); gl.blendEquation(gl.MAX);
+    inks.set(inks.use("shine"), "t", t);
+    strips.bind();
+    if (edges) gl.drawArrays(gl.TRIANGLE_STRIP, 0, edges);
+    if (areas) {
+      const p = inks.use("spill");
+      fans.bind();
+      gl.enable(gl.STENCIL_TEST);
+      for (let i = 0; i < areas; i++) {
+        const a = pools[i];
+        inks.set(p, "taken", a[2], a[3], a[4], a[5]); inks.set(p, "owners", a[6], a[7]);
+        gl.colorMask(false, false, false, false);
+        gl.stencilFunc(gl.ALWAYS, 0, 1); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INVERT);
+        gl.drawArrays(gl.TRIANGLE_FAN, a[0], a[1]);
+        gl.colorMask(true, true, true, true);
+        gl.stencilFunc(gl.EQUAL, 1, 1); gl.stencilOp(gl.KEEP, gl.KEEP, gl.ZERO);
+        gl.drawArrays(gl.TRIANGLE_FAN, a[0], a[1]);
+      }
+      gl.disable(gl.STENCIL_TEST);
+    }
+    live(2, .75);
+    rivals(2, 1);
+  }
+
+  return {
+    // False while the browser still compiles.
+    ready() {
+      if (!painted && inks.ready()) paint();
+      return painted;
+    },
+    fit(ratio) {
+      wanted = ratio;
+      const fine = Math.min(ratio, FINEST[tier]);
+      canvas.width = Math.round(W * fine);
+      canvas.height = Math.round(H * fine);
+    },
+    get tier() { return tier; },
+    // A phone that can't keep up gets fewer dots, never fewer pictures.
+    pace(dt) {
+      if (dt > .25 || tier === FINEST.length - 1) return;
+      slow = clamp(slow + (dt > 1 / 45 ? dt : -dt * .7), 0, 9);
+      if (slow > 1.2) { slow = 0; tier++; this.fit(wanted); }
+    },
+    draw(s, look, dt) {
+      const t = look.calm ? 0 : look.clock % 3600, px = W / canvas.width;
+      gatherAll(s, look, dt);
+      strips.fill(edge, edges * EDGE);
+      shoal.fill(fish, fishes * 8); signs.fill(sign, signs_ * 8); words.fill(word, letters * 12);
+      if (corners) fans.fill(fan, corners * 4);
+      shining(t);
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.disable(gl.STENCIL_TEST); gl.disable(gl.BLEND);
+      bind(0, land); bind(1, waves); bind(2, glow);
+      let p = inks.use("water");
+      inks.texture(p, "land", 0); inks.texture(p, "waves", 1); inks.texture(p, "glow", 2); inks.set(p, "t", t);
+      gl.bindVertexArray(empty);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      p = inks.use("wake");
+      inks.set(p, "px", px); inks.set(p, "t", t);
+      strips.bind();
+      if (edges) gl.drawArrays(gl.TRIANGLE_STRIP, 0, edges);
+      live(px, 0);
+      inks.set(inks.use("mark"), "px", px);
+      signs.bind();
+      if (signs_) gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, signs_);
+      rivals(px, 0);
+      bind(0, page);
+      inks.texture(inks.use("letter"), "sheet", 0);
+      words.bind();
+      if (letters) gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, letters);
+    },
+  };
+}
