@@ -433,14 +433,23 @@ test("a phone sharpens a late turn before carving the rough tiles behind it", as
 test("a small world whose first picture failed is drawn whole when somebody falls into it", async () => {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   const THREE = await import("three"), {createInside} = await import("../public/sea/dive-places.js"), {createWater} = await import("../public/sea/water.js"); hooks.deregister()
-  const home = {}, seen = []; let to = home, failed = false
-  const renderer = {extensions: {has: () => true}, getRenderTarget: () => to, setRenderTarget(t) { to = t }, clear() {}, render() { if (to !== inside.target) return; if (!failed) { failed = true; throw Error("the card said no") } seen.push([to.scissorTest, ...to.scissor.toArray()].join()) }}
+  const home = {}, seen = []; let to = home, failed = false, sheetDraws = 0
+  const renderer = {extensions: {has: () => true}, getRenderTarget: () => to, setRenderTarget(t) { to = t }, clear() {}, render() {
+    if (to?.texture === stormSheet) sheetDraws++
+    if (to !== inside.target) return
+    if (!failed) { failed = true; throw Error("the card said no") }
+    seen.push([to.scissorTest, ...to.scissor.toArray()].join())
+  }}
   const inside = createInside({renderer, post: {scene: {width: 372, height: 678}, fit(f) { f(372, 678) }}, camera: new THREE.PerspectiveCamera(50, 372 / 678, .05, 220), water: createWater(), quality: {name: "phone", detail: .55}}, 8.4)
+  const stormSheet = inside.scene.children[2].material.uniforms.uStormSheet?.value
+  assert.ok(stormSheet, "the phone prepares the storm's noise once")
   assert.throws(() => inside.warm(11), /said no/); assert.equal(to, home, "the next picture goes where it belongs")
   const cells = inside.scene.children[0].material.uniforms.uCells.value, prepared = cells.version
   inside.begin(11, 1); assert.equal(cells.version, prepared, "the first fall uses the same cells")
   inside.begin(11, 2); assert.equal(cells.version, prepared + 1, "another fall has its own cells")
-  inside.warm(11); for (let i = 0; i < 5; i++) inside.draw(4 + i / 60, i / 60); assert.deepEqual([...new Set(seen)], [`false,0,0,${inside.target.width},${inside.target.height}`]); inside.dispose()
+  inside.warm(11); for (let i = 0; i < 5; i++) inside.draw(4 + i / 60, i / 60); assert.deepEqual([...new Set(seen)], [`false,0,0,${inside.target.width},${inside.target.height}`])
+  assert.equal(sheetDraws, 1, "a different fall reuses the same noise")
+  inside.dispose()
 })
 test("a failed draw retries the same piece of the phone's distance", async () => {
   const pieces = [

@@ -11,15 +11,15 @@ const times = n => n === 1 ? "once" : n === 2 ? "twice" : n + " times", some = (
 // studies[i] belongs to visit.runs[i]. `before` is what this phone had scored in earlier visits.
 export function story(visit, studies) {
   const facts = [], guesses = [], say = (t, kind, text, data) => facts.push({ t: Math.round(t), kind, text, ...data }), guess = (t, text, because, run) => guesses.push({ t: Math.round(t), text, because, ...(run != null && { match: run + 1 }) });
-  const { events, runs } = visit, best = {}, name = i => studies[i]?.name ?? runs[i].game, open = events.find(e => e.kind === "visit"), hz = events.find(e => e.kind === "rate")?.hz;
+  const { events, runs } = visit, best = {}, name = i => studies[i]?.name ?? runs[i].game, open = events.find(e => e.kind === "visit"), hz = events.find(e => e.kind === "rate")?.hz, bare = open?.page === "next"; // A page with no list opens straight into a game.
   const titles = Object.fromEntries(runs.map((r, i) => [r.game, studies[i]?.name ?? r.game]));
-  if (open) say(0, "visit", (open.opened > 1 ? "Visit " + open.opened + " from this phone. " : "First visit from this phone. ") + open.w + "×" + open.h + " screen" + (hz ? " at " + hz + " pictures a second" : "") + (open.installed ? ", opened from the home screen" : "") + (open.calm ? ", with reduced motion" : "") + (open.lens ? "" : ", without the glow (no WebGL2)") + ".");
+  if (open) say(0, "visit", (open.opened > 1 ? "Visit " + open.opened + " from this phone. " : "First visit from this phone. ") + open.w + "×" + open.h + " screen" + (hz ? " at " + hz + " pictures a second" : "") + (open.installed ? ", opened from the home screen" : "") + (open.calm ? ", with reduced motion" : "") + (open.lens !== false ? "" : ", without the glow (no WebGL2)") + ".");
   if (visit.old) say(0, "visit", "These plays are from before visits were recorded, so what happened between them is not known.");
   let since = 0, seen = "home", dead = [], rough = 0, alike = 0;
   for (const e of events) {
     if (e.kind === "do") {
       if (e.refused) say(e.t, "refused", "Tapped \"" + e.name + "\" and it was refused.");
-      else if (e.name === "open" || e.name === "next") say(e.t, "open", "Opened " + (titles[e.game] ?? e.game ?? "one of the two versions") + (e.name === "next" ? " with Next game" : "") + " after " + span((e.t - since) / 1000) + " on " + NAMES[seen] + (e.seen != null ? ", having seen " + Math.round(e.seen * 100) + "% of it" : "") + ".");
+      else if (e.name === "open" || e.name === "next") say(e.t, "open", "Opened " + (titles[e.game] ?? e.game ?? "one of the two versions") + (e.name === "next" ? " with Next game" : "") + (bare ? "." : " after " + span((e.t - since) / 1000) + " on " + NAMES[seen] + (e.seen != null ? ", having seen " + Math.round(e.seen * 100) + "% of it" : "") + "."));
       else if (e.name === "rate") say(e.t, "rate", "Said it felt: " + ({ hooked: "Hooked", fine: "Fine", no: "Not for me" })[e.feel] + ".");
       else if (e.name === "prefer") say(e.t, "prefer", "Chose " + (e.game ?? e.side) + " as the one to play again.");
       else if (e.name === "mute") say(e.t, "sound", "Tapped the sound button.");
@@ -35,9 +35,14 @@ export function story(visit, studies) {
 
   runs.forEach((run, i) => {
     const q = studies[i], next = runs[i + 1], end = run.end, stop = end?.t ?? run.times.at(-1)?.[0] ?? run.t, where = tick => { const seenAt = run.times.findLast(([, k]) => k <= tick); return Math.min(stop - 1, seenAt ? seenAt[0] + (tick - seenAt[1]) / .12 : run.t + tick / .12); }, label = "Match " + (i + 1) + ", " + name(i), did = (t, kind, text, data) => say(t, kind, text, { match: i + 1, ...data });
-    did(run.t, "start", label + (run.version ? " (version " + run.version + ")" : "") + (run.level ? ", level " + (run.level + 1) : "") + (run.carried ? ", carried on from " + span(run.tick / 120) + " in" : "") + (run.plays != null && !run.carried ? run.plays <= 1 ? ". Their first time" : ". Time " + run.plays : "") + ".");
+    did(run.t, "start", label + (run.version ? " (version " + run.version + ")" : "") + (run.level ? ", level " + (run.level + 1) : "") + (run.carried ? ", carried on from " + span(run.tick / 120) + " in" : "") + (run.plays != null && !run.carried ? run.plays <= 1 ? ". Their first time" : ". Time " + run.plays : "") + "." + (q.says ? " Played " + q.says + "." : ""));
     if (q.sure === "lost") did(run.t, "lost", q.why + (end ? " It lasted " + span(run.ticks / 120) + " and scored " + end.score + "." : ""));
-    else {
+    else if (q.next) {
+      if (q.sure === "differs") did(run.t, "unsure", "Played again, it does not end as it did, so the details below may be wrong."); if (!q.whole) did(run.t, "unsure", "Part of the finger never arrived, so what follows the gap may be wrong.");
+      for (const p of q.points) did(where(p.at * 120), "points", p.mine + " to " + p.theirs + " at " + span(p.at) + ".");
+      did(stop - 1, "touches", "Touched it " + times(q.taps) + ", with the finger down for " + span(q.held) + " of " + span(q.seconds) + ".");
+      const stood = " at " + span(q.seconds) + ", with " + q.score + " to " + q.rival + "."; if (!end) did(stop, "cut off", "The visit stops here" + stood); else if (end.quit) did(end.t, "quit", ({ start: "Started over", open: "Went to another game" }[end.how] ?? "Left") + stood); else did(end.t, "ended", "Ended after " + span(q.seconds) + ". \"" + (end.why ?? q.why) + "\"");
+    } else {
       if (q.sure === "differs") did(run.t, "unsure", "Played again, it does not end as it did, so the details below may be wrong.");
       if (!q.whole) did(run.t, "unsure", "Part of the finger never arrived, so what follows the gap may be wrong.");
       if (q.touched != null && q.touched - (run.tick ?? 0) / 120 > 2.5) { const wait = q.touched - (run.tick ?? 0) / 120; did(where(q.touched * 120), "slow start", "First touch after " + span(wait) + "."); if (wait > 5) guess(run.t, "Did not see at once what to do in " + name(i) + ".", "The first touch took " + span(wait) + ".", i); }

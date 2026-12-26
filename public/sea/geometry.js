@@ -22,7 +22,7 @@ export function create(ctx) {
   const seat = (t, eye) => { const c = nearest(t.kind, eye), id = 2e11 + ((c.i + 500) * 1e6 + (c.j + 500) * 1e3 + c.k + 500) * 2 + (t.kind === "stairs" ? 1 : 0); if (id === t.id) return; t.id = id; t.seed = hash(c.i, c.j, c.k, seed + 1); t.at.set(c.x, c.y, c.z)
     if (t.kind === "stairs") t.turn.copy(lean(t, eye)); else t.turn.setFromEuler(new THREE.Euler(.35 + t.seed * .5, t.seed * 6.283, .12)); t.part.place(t.at.x, t.at.y, t.at.z, t.turn) }
   const plane = createPlane(ctx); object.add(plane.object)
-  let n = 0, spin = 0; const lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
+  let n = 0, spin = 0, openingRoom; const lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
   const survey = eye => { for (const t of things) seat(t, eye) }
   survey(ctx.camera.position)
 
@@ -49,11 +49,12 @@ export function create(ctx) {
     },
     // Just before the picture, when the camera stands still: draw only what the lens can see, and finely only what is near.
     draw({camera}) {
-      rooms.part.draw()
-      plane.draw()
       camera.updateMatrixWorld(); lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
       for (const w of things) { w.far = w.at.distanceTo(camera.position); ball.center.copy(w.at); ball.radius = w.part.size + 12; w.seen = w.far < SEEN && lens.intersectsSphere(ball); w.part.object.visible = w.seen || !!water.throwsInto?.(ball.center, ball.radius) }
-      rooms.part.far(rooms.far > 40, rooms.seen); if (stairs.part.object.visible) stairs.part.choose(camera, lens)
+      openingRoom ??= rooms.seen
+      rooms.part.draw(openingRoom); plane.draw()
+      rooms.part.far(rooms.far > 40, rooms.seen)
+      if (stairs.part.object.visible) stairs.part.choose(camera, lens)
     },
     dispose() { plane.dispose(); if (clear) water.clear = clear; if (places) water.places = places; for (const t of things) t.part.dispose() },
   }

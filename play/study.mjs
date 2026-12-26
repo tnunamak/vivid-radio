@@ -13,6 +13,7 @@ export const at = tick => round(tick / HZ);
 export async function study(run, { deep = true } = {}) {
   const tape = run.tape, called = await import("./games/" + run.game + ".mjs").then(m => m.default.name, () => run.game); if (!tape.log) return { sure: "lost", name: called, why: "Its finger was not kept." };
   const rules = await rulesFor(tape, { name: run.rules, at: run.when ?? Infinity }); if (!rules) return { sure: "lost", name: called, why: "Its rules could not be found." };
+  if (rules.game.next) return byScore(run, rules);
   const { game } = rules, { mark, openSession } = await import(pathToFileURL(join(rules.dir, "kit/session.mjs")).href);
   const from = run.tick ?? 0, q = openSession(game, tape), { log } = tape, out = { sure: rules.sure, whole: tape.whole !== false, commit: rules.commit, dir: rules.dir, name: game.name, how: game.how, tip: game.tip, calm: !!game.calm, waits: !!game.ladder, seconds: at(tape.ticks), losses: [], choices: [], gaps: [], idle: [], taps: 0, marks: [], heard: {} };
   let i = 0, up = null, asked = null, hearts = q.s.hearts, score = q.s.score, low = null, plain = 0, top = 0, began = null; const downs = [], saves = [];
@@ -54,6 +55,14 @@ export async function study(run, { deep = true } = {}) {
     }
   } catch { /* A game whose old rules have no such player says nothing about this. */ }
   return out;
+}
+
+// One of the newer games, told plainly: the score by time, and the touches.
+function byScore(run, { game, replay, sure, commit, dir }) {
+  const { tape } = run, { log } = tape, out = { sure, whole: tape.whole !== false, commit, dir, next: true, name: game.name, says: game.says?.(tape.tune ?? {}) || "", seconds: at(tape.ticks), points: [], losses: [], choices: [], gaps: [], idle: [], heard: {}, taps: 0, held: 0 };
+  let mine = 0, theirs = 0; const { s } = replay(game, tape, s => { if (s.score === mine && s.rival === theirs) return; if (s.score > mine) out.scored ??= at(s.tick); mine = s.score; theirs = s.rival; out.points.push({ at: at(s.tick), mine, theirs }); });
+  let since = null; for (const [t, letter] of log) { if (letter === "d") { out.taps++; out.touched ??= at(t); since = t; } else if (letter !== "m" && since != null) { out.held += t - since; since = null; } }
+  return Object.assign(out, { held: at(out.held + (since == null ? 0 : Math.max(0, tape.ticks - since))), score: s.score, rival: s.rival, why: s.why || null, won: s.won, over: s.over ? at(s.tick) : undefined });
 }
 
 // How well the phone kept up, from the bars the page counted.

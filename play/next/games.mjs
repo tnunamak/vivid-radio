@@ -1,0 +1,50 @@
+// The newer games. Each lives in a folder with its own page and its own rules. This says what
+// a recording must hold for each, and how one is played again from its seed and one finger.
+import { mark } from "../kit/session.mjs";
+
+// load   the files that decide a match.
+// tune   what else decided it, as numbers: the recorder keeps only those.
+// begin  the same match from its start. step takes what the finger did in this tick from
+//        `due`, rows of [letter, x, y], exactly as the game's own page does.
+// own    the person's part of a log that holds both sides.
+// says   what is worth telling about the setting.
+const down = letter => letter === "d" || letter === "m", WORD = { d: "down", m: "move", u: "up", c: "cancel" };
+// Takes every move, and at most one press or lift in a tick.
+const singly = (s, step) => { let finger; return { s, step(due) { while (due.length) { const [letter, x, y] = due.shift(); finger = { down: down(letter), cancel: letter === "c", x, y }; if (letter !== "m") break; } step(s, finger); } }; };
+const practice = ({ solo }) => solo ? "in the empty pool" : "";
+export const GAMES = {
+  doublecross: {
+    name: "Double Cross", folder: "double-cross", load: () => import("./double-cross/rules.mjs"), tune: ({ s }) => ({ both: +s.spendBoth }),
+    begin({ start, step }, seed, { both = 0 }) { const s = start(seed, { spendBoth: !!both }); return { s, step: due => step(s, [due.splice(0).map(([letter, x, y]) => ({ down: down(letter), x, y }))]) }; },
+  },
+  whiptail: {
+    name: "Whiptail", folder: "whiptail", load: () => import("./whiptail/rules.mjs"), tune: ({ s }) => ({ solo: +(s.mode === "solo"), interrupt: +s.interrupt, parry: +s.parry, reel: s.reel }), says: practice,
+    begin: ({ start, step }, seed, { solo = 0, interrupt = 0, parry = 1, reel }) => singly(start(seed, { mode: solo ? "solo" : "rival", interrupt: !!interrupt, parry: !!parry, reel }), step),
+  },
+  onepearl: {
+    name: "One Pearl", folder: "one-pearl", load: () => import("./one-pearl/rules.mjs"), tune: ({ s }) => ({ solo: +(s.mode === "solo") }), says: practice,
+    begin: ({ start, step }, seed, { solo = 0 }) => singly(start(seed, { mode: solo ? "solo" : "rival" }), step),
+  },
+  puff: {
+    name: "Puff", folder: "puff", load: async () => ({ ...await import("./puff/rules.mjs"), ...await import("./puff/house.mjs") }), tune: ({ level }) => ({ house: level }), says: ({ house }) => "against House " + house,
+    own: ([tick, side, letter, x, y]) => side === 0 ? [tick, letter, x, y] : null,
+    // The rival plays from the seed and its level, so its finger need not be kept.
+    begin({ start, step, createHouse }, seed, { house = 1 }) { const s = start(seed), rival = createHouse({ side: 1, seed, level: house }); return { s, step: due => step(s, [due.splice(0).map(([letter, x, y]) => ({ type: WORD[letter], x, y })), rival(s)]) }; },
+  },
+};
+
+// Every game in one shape: what the recorder and the theatre ask of a match.
+export function look(s) {
+  const over = s.phase ? s.phase === "over" : s.over, [score, rival] = s.score, won = over && s.winner === 0;
+  return { tick: s.tick, score, rival, over, won, why: over ? (won ? "You won " : s.winner === 1 ? "The rival won " : "A draw, ") + score + " to " + rival : "", state: s };
+}
+
+// The rules of one game in the shape ../rules.mjs opens. each(look) follows every tick.
+export async function rulesOf(id) {
+  const it = GAMES[id], parts = await it.load();
+  return { game: { id, name: it.name, next: true, says: it.says }, replay(_, { seed, tune, log, ticks }, each) {
+    const { s, step } = it.begin(parts, seed, tune ?? {}), due = []; let at = 0;
+    while (s.tick < ticks) { const { tick } = s; for (; at < log.length && log[at][0] <= tick; at++) due.push(log[at].slice(1)); step(due); if (s.tick === tick) break; each?.(look(s)); }
+    return { get s() { return look(s); }, record: () => ({ mark: mark(look(s)) }) };
+  } };
+}

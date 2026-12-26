@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import {registerHooks} from "node:module"
 import {test} from "node:test"
 import * as THREE from "three"
 import {WebGLAttributes} from "three/src/renderers/webgl/WebGLAttributes.js"
@@ -9,12 +10,12 @@ import {createSkin} from "../public/sea/garden-skin.js"
 const bytes = a => Buffer.from(a.buffer, a.byteOffset, a.byteLength)
 
 function countUploads() {
-  const memory = new Map(), bound = new Map(), types = new WeakMap(), writes = []
+  const memory = new Map(), bound = new Map(), types = new WeakMap(), writes = [], deleted = []
   const gl = {
     COPY_WRITE_BUFFER: 1, ARRAY_BUFFER: 2, ELEMENT_ARRAY_BUFFER: 3, STATIC_DRAW: 4,
     FLOAT: 5, UNSIGNED_INT: 6, UNSIGNED_SHORT: 7, ELEMENT_ARRAY_BUFFER_BINDING: 8,
     createBuffer() { return {} },
-    deleteBuffer(buffer) { memory.delete(buffer) },
+    deleteBuffer(buffer) { deleted.push(buffer); memory.delete(buffer) },
     getParameter(key) { assert.equal(key, gl.ELEMENT_ARRAY_BUFFER_BINDING); return bound.get(gl.ELEMENT_ARRAY_BUFFER) ?? null },
     bindBuffer(target, buffer) {
       if (buffer) {
@@ -35,8 +36,79 @@ function countUploads() {
       writes.push(part.length)
     },
   }
-  return {gl, memory, writes, renderer: {getContext: () => gl}}
+  return {gl, memory, writes, deleted, renderer: {getContext: () => gl}}
 }
+
+test("room flowers can warm during upload and first draw with the walls and both outlines", async () => {
+  const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  let createRooms
+  try { ({createRooms} = await import("../public/sea/geometry-rooms.js")) }
+  finally { hooks.deregister() }
+  const {renderer, writes, memory} = countUploads(), pace = createPace({phone: true})
+  const jobs = new Map()
+  const ctx = {THREE, renderer, pace, patient: true, random: () => .5,
+    quality: {detail: .65}, water: {glsl: "", uniforms: {}}, make: (name, args, done) => jobs.set(name, done)}
+  const source = {pos: new Float32Array(90000), nor: new Float32Array(90000),
+    info: new Float32Array(90000), uv: new Float32Array(45000),
+    index: new Uint32Array([0, 1, 2, 2, 1, 3]), thin: new Uint32Array([0, 1, 3])}
+  const rooms = createRooms(ctx)
+  const [wall, flowers, distantWall] = rooms.object.children
+  try {
+    rooms.far(false)
+    assert.equal(wall.visible, true)
+    assert.equal(flowers.visible, true, "the opening can discover the flower shader beside the stone shader")
+    assert.equal(wall.geometry.drawRange.count, 0)
+    assert.equal(flowers.geometry.drawRange.count, 0, "nothing draws ahead of the walls")
+    jobs.get("walls")(source)
+    pace.beginUploads(); rooms.draw()
+    assert.equal(writes.reduce((sum, n) => sum + n, 0), pace.uploadBytes)
+    assert.equal(wall.geometry.drawRange.count, 0)
+    assert.equal(flowers.geometry.drawRange.count, 0)
+    flowers.layers.mask = flowers.children[0].layers.mask = 0
+    for (let i = 0; i < 8 && !wall.geometry.index; i++) { pace.beginUploads(); rooms.draw() }
+    assert.ok(wall.geometry.index, "the walls have uploaded while the flower shaders warm")
+    rooms.far(false)
+    assert.equal(wall.geometry.drawRange.count, 0, "the walls wait for the flowers")
+    flowers.layers.mask = 1; rooms.far(false)
+    assert.equal(wall.geometry.drawRange.count, 0, "the flowers' depth pass also needs to be ready")
+    flowers.children[0].layers.mask = 1; rooms.far(false)
+    assert.equal(wall.geometry.drawRange.count, 6)
+    assert.equal(flowers.geometry.drawRange.count, Infinity, "the same draw publishes the petals")
+    // The opening releases the two details of the walls at different times. A room on show never goes away over that.
+    for (const [far, wanted, other, count] of [[true, distantWall, wall, 6], [false, wall, distantWall, 3]]) for (const part of [wanted, wanted.children[0]]) {
+      part.layers.mask = 0; rooms.far(far)
+      assert.deepEqual([wanted.visible, other.visible, other.geometry.drawRange.count], [false, true, count], "the other detail stands in")
+      assert.equal(flowers.geometry.drawRange.count, Infinity, "with its petals")
+      part.layers.mask = 1; rooms.far(far)
+      assert.deepEqual([wanted.visible, other.visible], [true, false], "until the wanted one may draw")
+    }
+    wall.layers.mask = distantWall.layers.mask = 0; rooms.far(true)
+    assert.equal(distantWall.visible, true)
+    assert.equal(flowers.geometry.drawRange.count, 0, "the flowers wait for the stone on a later approach")
+    wall.layers.mask = 1; distantWall.layers.mask = 0; rooms.far(true, false)
+    assert.deepEqual([wall.visible, distantWall.visible, distantWall.userData.casting], [false, false, true], "out of sight it only throws its shadow")
+    distantWall.layers.mask = 1; rooms.far(true)
+    assert.equal(distantWall.geometry.drawRange.count, 3)
+    assert.equal(flowers.geometry.drawRange.count, Infinity)
+  } finally {
+    rooms.dispose()
+  }
+  assert.equal(memory.size, 0)
+
+  const opening = createRooms(ctx)
+  const [, openingFlowers, openingWall] = opening.object.children
+  try {
+    jobs.get("walls")(source)
+    writes.length = 0; pace.beginUploads(false)
+    opening.draw(true); opening.far(true)
+    assert.equal(openingWall.geometry.index.isBufferAttribute, true)
+    assert.equal(openingWall.geometry.drawRange.count, 3)
+    assert.equal(openingFlowers.geometry.drawRange.count, Infinity)
+    assert.deepEqual(writes, [], "a room already in view uses the normal Three upload")
+  } finally {
+    opening.dispose()
+  }
+})
 
 test("preparing static meshes shares a frame budget and sends nothing on first draw", () => {
   const {gl, memory, writes, renderer} = countUploads(), pace = createPace({phone: true})
@@ -92,6 +164,44 @@ test("a cancelled upload releases buffers that Three never drew", () => {
   assert.equal(memory.size, 0)
 })
 
+test("a failed buffer allocation releases its handle and retries with storage", () => {
+  const {gl, renderer, memory, deleted} = countUploads(), pace = createPace()
+  const source = new THREE.BufferAttribute(new Float32Array([1, 2, 3]), 3)
+  const upload = meshUpload({THREE, renderer, pace}, [source])
+  const bufferData = gl.bufferData, failure = Error("buffer storage failed")
+  gl.bufferData = () => { gl.bufferData = bufferData; throw failure }
+  assert.throws(() => upload.draw(), error => error === failure)
+  assert.equal(upload.attributes.length, 0)
+  assert.equal(deleted.length, 1)
+  pace.beginUploads(); upload.draw()
+  const {buffer} = upload.attributes[0]
+  assert.notEqual(buffer, deleted[0])
+  assert.deepEqual(memory.get(buffer), bytes(source.array))
+  assert.equal(upload.ready, true)
+  upload.dispose()
+})
+
+test("typing an index restores the element binding even when binding throws", () => {
+  const {gl, renderer, deleted} = countUploads(), pace = createPace()
+  const previous = gl.createBuffer()
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, previous)
+  const upload = meshUpload({THREE, renderer, pace}, [new THREE.BufferAttribute(new Uint16Array([0, 1, 2]), 1)])
+  const bindBuffer = gl.bindBuffer, failure = Error("index binding failed")
+  gl.bindBuffer = (target, buffer) => {
+    bindBuffer(target, buffer)
+    if (target === gl.ELEMENT_ARRAY_BUFFER) { gl.bindBuffer = bindBuffer; throw failure }
+  }
+  assert.throws(() => upload.draw(), error => error === failure)
+  assert.equal(gl.getParameter(gl.ELEMENT_ARRAY_BUFFER_BINDING), previous)
+  assert.equal(upload.attributes.length, 0)
+  assert.equal(deleted.length, 1)
+  assert.notEqual(deleted[0], previous)
+  pace.beginUploads(); upload.draw()
+  assert.equal(upload.ready, true)
+  assert.equal(gl.getParameter(gl.ELEMENT_ARRAY_BUFFER_BINDING), previous)
+  upload.dispose()
+})
+
 test("a mesh keeps its original draw range and stays pending until its shading is ready", () => {
   const {renderer, memory} = countUploads(), pace = createPace()
   const shape = new THREE.PlaneGeometry(1, 1, 110, 110), {index} = shape
@@ -115,14 +225,14 @@ test("a mesh keeps its original draw range and stays pending until its shading i
   assert.equal(memory.size, 0)
 })
 
-test("the garden publishes all skin layers and their mips together", () => {
+test("the garden retries failed texture setup and publishes all skin layers and mips together", () => {
   const block = Uint8Array.from({length: 256 * 256 * 4 * 4}, (_, i) => i % 251)
   const packed = new Uint8Array(block.length), writes = [], resident = {}
   let mips = 0, allocated = 0
-  const handle = {}, gl = {
+  const handles = [], deleted = [], gl = {
     TEXTURE_2D_ARRAY: 1, RGBA8: 2, RGBA: 3, UNSIGNED_BYTE: 4,
-    createTexture: () => handle,
-    deleteTexture: t => assert.equal(t, handle),
+    createTexture() { const handle = {}; handles.push(handle); return handle },
+    deleteTexture: handle => deleted.push(handle),
     pixelStorei() {}, bindBuffer() {}, texParameteri() {}, getExtension: () => null,
     texStorage3D(target, levels, format, w, h, layers) {
       assert.deepEqual([levels, w, h, layers], [9, 256, 256, 4]); allocated++
@@ -141,6 +251,15 @@ test("the garden publishes all skin layers and their mips together", () => {
     state: {bindTexture() {}, unbindTexture() {}}}
   const pace = createPace(), make = (name, args, done) => done(block)
   const skin = createSkin({THREE, renderer, pace, make, patient: true})
+  for (const method of ["texStorage3D", "texParameteri"]) {
+    const setup = gl[method], failure = Error("texture setup failed")
+    gl[method] = () => { gl[method] = setup; throw failure }
+    pace.beginUploads()
+    assert.throws(() => skin.draw(), error => error === failure)
+    assert.deepEqual(deleted, handles)
+    assert.equal(resident.__webglTexture, undefined)
+    assert.equal(writes.length, 0)
+  }
   for (let frame = 0; frame < 4; frame++) {
     const before = writes.length
     pace.beginUploads(); skin.draw()
@@ -149,8 +268,10 @@ test("the garden publishes all skin layers and their mips together", () => {
   }
   assert.ok(writes.every(n => n <= UPLOAD_STRIP))
   assert.deepEqual(packed, block)
-  assert.equal(allocated, 1)
+  assert.equal(allocated, 2)
   assert.equal(mips, 1)
-  assert.equal(resident.__webglTexture, handle)
+  assert.equal(handles.length, 3)
+  assert.equal(resident.__webglTexture, handles[2])
   skin.dispose()
+  assert.deepEqual(deleted, handles)
 })

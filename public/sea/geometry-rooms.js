@@ -93,21 +93,24 @@ void main(){
 }`})
   const shape = new THREE.BufferGeometry(), farShape = new THREE.BufferGeometry(), dot = new THREE.BufferAttribute(new Float32Array(3), 3) // empty until the walls are worked out
   for (const g of [shape, farShape]) { g.setAttribute("position", dot); g.setDrawRange(0, 0); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6) }
-  let upload = null, wallsReady = false
+  // Let the opening find and warm the flower shader while the stone is being
+  // sent to the card. Keep the meshes discoverable while their draw counts wait.
+  const petalShape = new THREE.InstancedBufferGeometry()
+  petalShape.setDrawRange(0, 0)
+  let source = null, upload = null
   const walls = ([q4, n4, info, uv, index, thin]) => {
     for (const [g, list] of [[shape, index], [farShape, thin]]) {
       g.setAttribute("q4", q4); g.setAttribute("n4", n4); g.setAttribute("info", info); g.setAttribute("uv", uv)
-      g.setIndex(list); g.setDrawRange(0, list.count)
+      g.setIndex(list)
     }
-    wallsReady = true
   }
   make("walls", [ROUND, DEEP, ph], ({pos, nor, info, uv, index, thin}) => {
     const attributes = [pos, nor, info, uv, index, thin].map((array, i) => new THREE.BufferAttribute(array, i < 3 ? 4 : i === 3 ? 2 : 1))
-    if (ctx.patient && ctx.pace) upload = meshUpload(ctx, attributes)
+    if (ctx.patient && ctx.pace) source = attributes
     else walls(attributes)
   })
   // ---- a flower lives in every window. Its petals shut the room at night, and fold back when it wakes or when the lead comes near
-  const PETALS = detail < 1 ? 26 : 38, petalShape = new THREE.InstancedBufferGeometry(), pp = [], pi = [], LONG = detail < 1 ? 6 : 8, WIDE = detail < 1 ? 2 : 4
+  const PETALS = detail < 1 ? 26 : 38, pp = [], pi = [], LONG = detail < 1 ? 6 : 8, WIDE = detail < 1 ? 2 : 4
   for (let i = 0; i <= LONG; i++) for (let j = 0; j <= WIDE; j++) pp.push(i / LONG, j / WIDE * 2 - 1, 0)
   for (let i = 0; i < LONG; i++) for (let j = 0; j < WIDE; j++) { const a = i * (WIDE + 1) + j, b = a + WIDE + 1; pi.push(a, b, a + 1, a + 1, b, b + 1) }
   petalShape.setAttribute("position", new THREE.Float32BufferAttribute(pp, 3)); petalShape.setIndex(pi)
@@ -154,6 +157,7 @@ void main(){
   const object = new THREE.Group(), body = new THREE.Mesh(shape, stone); body.frustumCulled = false; object.add(outline(body))
   const flowers = new THREE.Mesh(petalShape, petal); flowers.frustumCulled = false; object.add(outline(flowers))
   const farBody = new THREE.Mesh(farShape, stone); farBody.frustumCulled = false; farBody.visible = false; object.add(outline(farBody))
+  const released = mesh => mesh.layers.mask && mesh.children[0].layers.mask
 
   const centre = new THREE.Vector3(), spin = new THREE.Quaternion(), one = new THREE.Vector3(SIZE, SIZE, SIZE), rest = new THREE.Matrix4(), step4 = new THREE.Matrix4(), inverse = new THREE.Matrix4(), v = new THREE.Vector4(), p3 = new THREE.Vector3()
   // One quarter turn after another, each in a plane that holds the fourth direction. Then the pose is the same building again.
@@ -165,8 +169,26 @@ void main(){
     turnBy(d) { part += d; while (part >= 1) { part -= 1; plane(step4, axis, along * PI / 2); rest.premultiply(step4); axis = (axis + 1) % 3 }
       const s = part * part * (3 - 2 * part); plane(step4, axis, along * mix(part, s, .7) * PI / 2); turn.multiplyMatrices(step4, rest)
       for (let i = 0; i < 8; i++) { const w = turn.elements[(i >> 1) * 4 + 3] * (i & 1 ? -1 : 1); own.uGlow.value[i] = .22 + .78 * ss(.92, -.1, w) } },
-    far(yes, seen = true) { body.visible = seen && !yes; farBody.visible = seen && yes; flowers.visible = wallsReady; body.userData.casting = false; farBody.userData.casting = !seen },
-    draw() {
+    far(yes, seen = true) {
+      // The opening releases one wall detail before the other. Until the wanted one may draw, the other stands in.
+      if (seen && !released(yes ? farBody : body) && released(yes ? body : farBody)) yes = !yes
+      body.visible = seen && !yes; farBody.visible = seen && yes
+      body.userData.casting = false; farBody.userData.casting = !seen
+      // The opening may release the two materials on different pictures. Wait
+      // for both their colour and depth passes before showing a room in view.
+      const joined = !seen || released(yes ? farBody : body) && released(flowers)
+      shape.setDrawRange(0, joined ? shape.index?.count ?? 0 : 0)
+      farShape.setDrawRange(0, joined ? farShape.index?.count ?? 0 : 0)
+      petalShape.setDrawRange(0, joined && shape.index ? Infinity : 0)
+    },
+    draw(opening) {
+      if (source) {
+        // A room already in the first view should arrive with the sunrise.
+        // Three sends just the wall detail that is drawn or warmed first.
+        if (opening) walls(source)
+        else upload = meshUpload(ctx, source)
+        source = null
+      }
       if (!upload || upload.ready) return
       upload.draw()
       if (upload.ready) walls(upload.attributes)

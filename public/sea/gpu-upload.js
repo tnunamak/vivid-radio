@@ -30,16 +30,22 @@ export function meshUpload({THREE, renderer, pace}, source) {
             const type = array instanceof Float32Array ? gl.FLOAT : array instanceof Uint32Array ? gl.UNSIGNED_INT : array instanceof Uint16Array ? gl.UNSIGNED_SHORT : null
             if (type === null) throw Error("A static mesh upload expects float vertices or unsigned indices")
             const buffer = gl.createBuffer()
-            attribute = attributes[next] = new THREE.GLBufferAttribute(buffer, type, itemSize, width, count)
-            attribute.array = array; attribute.normalized = normalized
-            if (type !== gl.FLOAT) {
-              // The first binding sets the WebGL buffer type. Preserve the
-              // active vertex array's element binding after typing this buffer.
-              const previous = gl.getParameter(gl.ELEMENT_ARRAY_BUFFER_BINDING)
-              gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer)
-              gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, previous)
+            try {
+              if (type !== gl.FLOAT) {
+                // The first binding sets the WebGL buffer type. Preserve the
+                // active vertex array's element binding after typing this buffer.
+                const previous = gl.getParameter(gl.ELEMENT_ARRAY_BUFFER_BINDING)
+                try { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer) }
+                finally { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, previous) }
+              }
+              gl.bindBuffer(target, buffer); gl.bufferData(target, array.byteLength, gl.STATIC_DRAW)
+              attribute = new THREE.GLBufferAttribute(buffer, type, itemSize, width, count)
+              attribute.array = array; attribute.normalized = normalized
+              attributes[next] = attribute
+            } catch (error) {
+              gl.deleteBuffer(buffer)
+              throw error
             }
-            gl.bindBuffer(target, buffer); gl.bufferData(target, array.byteLength, gl.STATIC_DRAW)
           } else gl.bindBuffer(target, attribute.buffer)
           if (size) gl.bufferSubData(target, at, array, at / width, size / width)
           at += size

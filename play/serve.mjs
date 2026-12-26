@@ -33,7 +33,7 @@ export function createLab({ data = join(homedir(), ".local/share/game-lab"), rea
   return createServer(async (req, res) => {
     const send = (code, body = "", head = {}) => { const small = /gzip/.test(req.headers["accept-encoding"]) && /text|json/.test(head["content-type"]) && body.length > 1000; if (small) body = gzipSync(body); res.writeHead(code, { "x-content-type-options": "nosniff", ...(small && { "content-encoding": "gzip", vary: "accept-encoding" }), ...head }); res.end(req.method === "HEAD" ? undefined : body); };
     try {
-      const path = decodeURIComponent(new URL(req.url, "http://x").pathname).slice(1) || "index.html", kind = /^api\/(play|feel|trace)$/.exec(path)?.[1];
+      const path = decodeURIComponent(new URL(req.url, "http://x").pathname).slice(1).replace(/^(next\/)?$/, "$1index.html"), kind = /^api\/(play|feel|trace)$/.exec(path)?.[1];
       if (path === "api/now") return send(200, JSON.stringify(players.count()), { "content-type": TYPES[".json"], "cache-control": "no-store" });
       if (path === "stamp.json") return send(200, JSON.stringify({ rules }), { "content-type": TYPES[".json"], "cache-control": "no-store" });
       // Old rules, taken from git, so an old match is watched in the game it was played in.
