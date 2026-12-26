@@ -581,6 +581,10 @@ vec4 formsAt(samplerCube F,vec3 v,vec3 dx,vec3 dy,int kind){
   // The rough rays used to be softened by the copy to the full cube. While reading them directly, start one mip softer.
   if(uFarMipOffset[kind]>0.)return textureLod(F,v,1.);
 #endif
+#if !FAR_FINE
+  // The night cuts need a wider footprint on a phone. The cube projects the same derivatives against a shorter ray.
+  if(kind==0)return textureGrad(F,v/2.25,dx,dy);
+#endif
   return textureGrad(F,v,dx,dy);
 }
 vec3 follow(vec3 v,vec3 go,float by){go*=by; return normalize(v-go*(.22/(.22+length(go))));}
