@@ -1,0 +1,272 @@
+import * as T from "/vendor/three-160.module.js";
+import { clamp, mix, STEP, TAU } from "../../kit/run.mjs";
+import { K, launch } from "./rules.mjs";
+import { surface } from "./surface.mjs";
+
+// Local +Y is the nose. Build the whole trunk and both eyes as one skin.
+// A second surface carries the individual rays of the six fins.
+function skin() {
+  const body = surface();
+  body.patch(0, 28, 26, (u, v) => {
+    const girth = Math.pow(Math.sin(Math.PI * v), .58) * (1.42 - v * 1.05) + .015 + .09 * v;
+    return [-Math.sin(u * TAU) * girth, 2.91 - 5.84 * v, -Math.cos(u * TAU) * girth * .85];
+  });
+  function oval(id, x, y, z, scale) {
+    body.patch(id, 12, 9, (u, v) => {
+      const r = Math.sin(v * Math.PI) * scale;
+      return [x + Math.sin(u * TAU) * r, y + Math.cos(v * Math.PI) * scale,
+        z + Math.cos(u * TAU) * r * .84];
+    });
+  }
+  for (const side of [-1, 1]) {
+    oval(1, side * .73, 1.67, .34, .38);
+    oval(2, side * .79, 1.72, .485, .303);
+    oval(3, side * .80 - .06, 1.82, .705, .1);
+  }
+  return body.mesh();
+}
+
+const sway = `
+  uniform float time, bend, taut, beat, scarlet;
+  attribute float piece;
+  varying vec2 st;
+  varying float part;
+  vec3 spine(vec3 p, float joint) {
+    float t = clamp((.72 - joint) / 4., 0., 1.);
+    float swing = sin(time * 13. + joint * 1.09) * (.35 + beat * .93);
+    p.x += t*t * (swing - bend * 1.25);
+    p.z += t * (.18 * sin(time * 7. + joint) - .28 * beat);
+    return p;
+  }
+`;
+
+const bodyVertex = sway + `
+  uniform float border;
+  varying vec3 norm;
+  void main() {
+    st = uv; part = piece;
+    vec3 p = spine(position, position.y) + normal * border;
+    norm = normalize(normalMatrix * normal);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+  }`;
+
+const bodyPaint = `
+  varying vec3 norm;
+  varying vec2 st;
+  varying float part;
+  uniform float scarlet, taut, time;
+  void main() {
+    vec3 n = normalize(norm);
+    float key = clamp(dot(n, vec3(-.55, .47, .70)) * .62 + .43, 0., 1.);
+    vec3 ink = vec3(.018, .09, .16);
+    float t = st.y, flank = abs(2. * st.x - 1.);
+    vec3 low = mix(vec3(.14, .67, .83), vec3(.56, .015, .13), scarlet);
+    vec3 high = mix(vec3(1.,1.,.93), vec3(1.,.24,.12), scarlet);
+    vec3 c = mix(low, high, smoothstep(.04,.56,key));
+    c += vec3(1.,.76,.44) * pow(key, 12.) * .35;
+    // Two lateral lines and a run of dark, offset scales down the back.
+    float lateral = 1. - smoothstep(.0,.046,abs(flank-.27));
+    float scales = step(.76, fract(t * 14. + flank * 3.)) * smoothstep(.28,.48,t);
+    c = mix(c, mix(vec3(.03,.32,.51),vec3(.52,.02,.09),scarlet),
+            (.23 * scales + .8 * lateral) * smoothstep(.14,.34,t));
+    float ridge = (1. - smoothstep(.02,.082,flank)) * smoothstep(.04,.2,t);
+    c = mix(c, vec3(1.,.85,.28), ridge * (.51 + .40 * taut));
+    if (part > .5) c = vec3(1.,.84,.22);
+    if (part > 1.5) c = ink + .13 * key * vec3(0.,.5,.87);
+    if (part > 2.5) c = vec3(1.,1.,.95);
+    gl_FragColor = vec4(c,1.);
+  }`;
+
+function sails() {
+  const fan = surface();
+  for (const side of [-1, 1]) for (const id of [1, 2, 3]) {
+    fan.patch(side * id, id === 1 ? 36 : 18, 9, (u, v) => [u, v, 0]);
+  }
+  return fan.mesh();
+}
+
+const finVertex = sway + `
+  uniform float open, lift;
+  void main() {
+    st = uv; part = piece;
+    float side = sign(piece), u = uv.x, v = uv.y;
+    bool tail = abs(piece) > 2.5, pelvic = abs(piece) > 1.5;
+    float spread = open + .054 * sin(time * 6.7 + v * 3.) - .13 * side * bend;
+    float sweep = mix(.20, 1., spread) * (1.65 - 1.08 * pow(u,.83));
+    float reach = (7.43 - 4.03 * pow(u,1.53)) * (.77 + .23 * spread);
+    float x = .64, y = 1.29 - .85 * u, z = .015;
+    float rib = abs(sin(3.141593 * u * 9.));
+    if (pelvic) {
+      reach *= .34; sweep *= .72; x = .32; y = -1.04 - .38 * u;
+    }
+    if (tail) {
+      reach = 3.63 - 2.21 * pow(u,.59);
+      sweep = (.44 + .23 * spread) * (1. - u);
+      x = 0.; y = -2.65; z = .05;
+    }
+    reach *= v * (1. - rib * .037);
+    float arch = sin(v * 3.141593) * (.59 + .28 * cos(6. * time + 5. * v));
+    float flex = lift + .29 * sin(time * 8. - 4. * v + u) + .29 * side * bend;
+    vec3 p = vec3(side * (x + reach * sin(sweep)), y - reach * cos(sweep),
+      z + (pelvic ? .50 : 1.) * (arch + v*v * flex - .16 * u - rib * .073));
+    p = spine(p, tail ? p.y : y);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.);
+  }`;
+
+const finPaint = `
+  varying vec2 st;
+  varying float part;
+  uniform float scarlet, taut, time, level, rush;
+  void main() {
+    float u = st.x, v = st.y;
+    float rays = abs(part) < 1.5 ? 9. : 5.;
+    float rib = abs(fract(u * rays + .5) - .5);
+    float line = 1. - smoothstep(.0, min(.48, .055 + .62 * fwidth(rib)), rib);
+    float hem = min(min(u, 1. - u), (1. - v) * 1.65);
+    float ink = 1. - smoothstep(.002, .022 + .65 * fwidth(hem), hem);
+    float stripe = 1. - smoothstep(.005,.06,abs(v - .79 - .045 * cos(u * 7.)));
+    float shine = smoothstep(.67,1.,sin(8. * v + 3. * u + 2. * time));
+    vec3 sea = mix(vec3(.026,.40,.69),vec3(.85,.018,.12),scarlet);
+    vec3 milk = mix(vec3(.87,1.,1.),vec3(1.,.39,.14),scarlet);
+    vec3 spar = mix(vec3(1.,.89,.39),vec3(1.,.72,.29),scarlet);
+    vec3 c = mix(sea,milk,.32 + .46 * v + .17 * shine);
+    c = mix(c,sea,.69 * stripe);
+    float bars = step(1.5,level) * (1. - smoothstep(.0,.035,abs(v - .67)));
+    bars += step(2.5,level) * (1. - smoothstep(.0,.035,abs(v - .55)));
+    c = mix(c,spar,scarlet * bars * .89);
+    c = mix(c,spar,line * (.47 + .46 * v));
+    c += ((1. - rib * 2.) * .06 + .23 * taut) * vec3(.70,.82,.82);
+    c = mix(c,vec3(1.,.93,.54),rush * (.49 + .37 * line) * smoothstep(.05,.85,v));
+    c = mix(c,spar,1. - smoothstep(.024,.079,u));
+    c = mix(c,vec3(.013,.092,.17), ink * .91);
+    float alpha = clamp(.64 + .22 * v + .26 * line + .46 * ink + .13 * scarlet, 0., 1.);
+    gl_FragColor = vec4(c, alpha);
+  }`;
+
+// The reflected fish uses the same spine and fin rays as its body. The
+// steep outside wall compresses the image in the direction of the beach.
+function wetSkin(geometry, vertexShader, u) {
+  const material = new T.ShaderMaterial({
+    uniforms: { ...u, border: { value: 0 } }, vertexShader,
+    side: T.DoubleSide, depthWrite: false, depthTest: false, transparent: true,
+    fragmentShader: `
+      uniform float time, scarlet, taut;
+      varying vec2 st;
+      void main() {
+        float x = gl_FragCoord.x, t = time * 3.;
+        float row = gl_FragCoord.y * .65 + x * .031 + 1.77 * sin(.088 * x + t)
+          + .81 * sin(.174 * x - t) - .56 * cos(.33 * x + t);
+        float glint = .5 + .5 * sin(row + sin(.23 * row + 9. * time) * 4.);
+        float clear = smoothstep(.0,.11,abs(st.x - .5));
+        vec3 deep = vec3(.0,.03,.095);
+        vec3 edge = mix(vec3(.24,.83,.97),vec3(.96,.22,.08),scarlet);
+        vec3 c = mix(deep,edge,glint * (.26 + .67 * clear));
+        gl_FragColor = vec4(c,(.087 + .28 * glint + .11 * taut) * (1. - .23 * st.y));
+      }`,
+  });
+  material.forceSinglePass = true;
+  const copy = new T.Mesh(geometry,material);
+  copy.frustumCulled = false;
+  return copy;
+}
+
+function model(red) {
+  const body = new T.Group(), flesh = skin();
+  const uniforms = { scarlet: { value: +red } };
+  for (const name of ["open", "bend", "taut", "time", "lift", "beat", "level", "rush"]) uniforms[name] = { value: 0 };
+  body.add(new T.Mesh(flesh, new T.ShaderMaterial({
+    uniforms: { ...uniforms, border: { value: 0 } }, vertexShader: bodyVertex, fragmentShader: bodyPaint,
+  })));
+  body.add(new T.Mesh(flesh, new T.ShaderMaterial({
+    side: T.BackSide, uniforms: { ...uniforms, border: { value: .126 } }, vertexShader: bodyVertex,
+    fragmentShader: "void main() { gl_FragColor = vec4(.01,.066,.126,1.); }",
+  })));
+  const membrane = new T.ShaderMaterial({
+    uniforms, vertexShader: finVertex, fragmentShader: finPaint,
+    transparent: true, depthWrite: false, side: T.DoubleSide,
+  });
+  membrane.forceSinglePass = true;
+  const fins = new T.Mesh(sails(), membrane);
+  fins.frustumCulled = false;
+  body.add(fins);
+  const mirror = new T.Group();
+  mirror.matrixAutoUpdate = false;
+  mirror.add(wetSkin(flesh,bodyVertex,uniforms),wetSkin(fins.geometry,finVertex,uniforms));
+  return { body, mirror, uniforms };
+}
+
+function heading(f) {
+  const v = f.wet ? launch(f) : f;
+  const run = f.wet ? clamp((Math.abs(f.coast) - 9) / 31, 0, 1) : 0;
+  const x = mix(v.vx, f.coast * Math.cos(f.a), run);
+  const y = mix(v.vy, -f.coast * Math.sin(f.a), run);
+  return -Math.atan2(x, -y);
+}
+
+export function flier(red) {
+  const { body, mirror, uniforms: u } = model(red);
+  const root = new T.Group(), frame = new T.Group();
+  const nose = new T.Vector3(), centre = new T.Vector3();
+  root.add(frame); frame.add(body);
+  let bearing, spread, lean, tension;
+  return { root, mirror,
+    reset(f, level = 1) {
+      root.visible = !!f; mirror.visible = !!f?.wet;
+      if (!f) return;
+      u.level.value = level;
+      bearing = heading(f); spread = .56; lean = tension = 0;
+    },
+    tick(f, tick) {
+      if (!f) return;
+      const d = heading(f) - bearing;
+      const turn = Math.atan2(Math.sin(d), Math.cos(d));
+      bearing += clamp(turn * .29, -.35, .35);
+      const flying = !f.wet && tick - f.since > 12;
+      const bank = f.hand?.spread ?? 0;
+      const open = !f.launches ? 1 : f.wet ? .72 + .37 * bank : .98 + .16 * bank;
+      const free = flying ? .68 : .33;
+      spread += ((f.hand ? open : free) - spread) * .18;
+      const tilt = f.hand ? f.hand.dx * Math.cos(bearing) - f.hand.dy * Math.sin(bearing) : 0;
+      lean += (clamp(tilt - turn * .77, -1, 1) - lean) * .16;
+      tension += ((f.wet ? (launch(f).speed - K.low) / (K.high - K.low) : 0) - tension) * .15;
+    },
+    draw(f, tick, time, camera, aspect) {
+      if (!f) return;
+      const age = (tick - f.since) * STEP;
+      const slap = f.wet ? 0 : Math.exp(-age * 7);
+      const rush = f.kick / 36 * (f.wet ? 1 : Math.exp(-age * 3.75));
+      const scale = (red ? .84 : 1) * (1 + tension * .10 + slap * .1 + .06 * rush);
+      // The wide-angle lens keeps both shores on a tall screen. Undo
+      // its horizontal squeeze locally so a fish can flare both fins.
+      root.position.set(f.x, -f.y, red ? -.65 : .65);
+      root.quaternion.copy(camera.quaternion);
+      root.scale.set(scale * camera.aspect / aspect, scale, scale);
+      frame.quaternion.copy(camera.quaternion).invert();
+      // The fins are their natural width now. Aim the nose along the
+      // flight as seen on glass, so Red's windup gives away its line.
+      centre.set(f.x, -f.y, 0).project(camera);
+      nose.set(f.x - Math.sin(bearing), -f.y + Math.cos(bearing), 0).project(camera);
+      const facing = Math.atan2((centre.x - nose.x) * aspect, nose.y - centre.y);
+      body.rotation.set(.14 + .43 * slap - tension * .22, lean * .52, facing, "ZXY");
+      const breathe = !tick ? red ? -.18 : .23 * (1 + Math.sin(time * 6.7)) : 0;
+      mirror.visible = f.wet;
+      if (f.wet) {
+        const x = Math.sin(f.a), y = -Math.cos(f.a);
+        const edge = Math.hypot(f.x,f.y) + K.depth + 2.38 - .53 * f.pressure;
+        const k = 1.62 + .06 * Math.sin(time * 5);
+        body.updateWorldMatrix(true, false);
+        mirror.matrix.set(
+          1 - k*x*x, -k*x*y, 0, k*x*edge,
+          -k*x*y, 1 - k*y*y, 0, k*y*edge,
+          0,0,1,0, 0,0,0,1
+        ).multiply(body.matrixWorld);
+        mirror.matrixWorldNeedsUpdate = true;
+      }
+      u.open.value = spread + .038 * Math.sin(time * 3.1) + breathe;
+      u.bend.value = lean; u.taut.value = tension; u.rush.value = rush;
+      u.time.value = time + (red ? 1.4 : 0);
+      u.beat.value = slap + (f.wet ? .3 + tension * .4 : .06);
+      u.lift.value = f.wet ? .46 + tension : -1.96 * slap;
+    },
+  };
+}
