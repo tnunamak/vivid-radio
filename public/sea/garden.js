@@ -11,6 +11,7 @@ import {createCrossing, createFlights} from "./garden-between.js"
 import {createSkin, ROCK, POLYPS, VALLEYS, PORES} from "./garden-skin.js"
 import {carve, createAtlas, foldAngle, reserve} from "./garden-worlds.js"
 import {detailScale, level as detailLevel} from "./life-sight.js"
+import {SEASONS} from "./almanac.js"
 
 const mix = (a, b, x) => a + (b - a) * x, ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
 // Colour families: body, tip, light. Red is set high because the water eats it first.
@@ -55,6 +56,7 @@ const TAKES = { // which growths each kind of world will carry
   stone: ["library", "crystal", "fungus", "street", "flowers", "town"], planet: ["town", "flowers", "library", "fungus", "town"], towers: ["flowers", "street", "fungus", "crystal"], bridge: ["street", "flowers", "town", "library"], tree: ["flowers", "library", "town", "fungus"], fruit: ["crystal", "fungus", "library", "town"],
   bloom: ["flowers", "town", "street"], hall: ["crystal", "fungus", "library", "street"], cavern: ["town"], folds: ["town", "street", "flowers"], rings: ["town", "crystal", "flowers"], ribbon: ["town", "flowers", "street"],
   doorway: ["street", "town", "flowers"], parasol: ["flowers", "street"], egg: ["flowers", "fungus", "town"], cloud: ["flowers", "town"],
+  foam: ["crystal", "fungus"], urchin: ["fungus", "crystal", "flowers"], columns: ["town", "flowers", "crystal", "library"], pagoda: ["flowers", "street", "town"], maze: ["library", "fungus", "street", "flowers"], cascade: ["flowers", "fungus", "crystal"],
 }
 const SLOTS = 44
 
@@ -109,7 +111,7 @@ vec4 skin(vec3 p,vec3 n,float layer,out vec3 g){ // three flat projections, blen
 import {createGlow} from "./garden-glow.js"
 export function create(ctx) {
   const {THREE, water, camera, quality, seed} = ctx, amount = quality.amount, detail = quality.detail, HEART = water.heartGLSL ?? "float heart(float late){return 0.;}\n", WAKE = wakeCode("")
-  const skin = createSkin(THREE, ctx.make), atlas = createAtlas(seed), object = new THREE.Group(), sheet = new Float32Array(SLOTS * 5 * 4), slotSheet = new THREE.DataTexture(sheet, SLOTS, 5, THREE.RGBAFormat, THREE.FloatType)
+  const skin = createSkin(THREE, ctx.make), season = water.almanac?.season ?? 0, atlas = createAtlas(seed, season), wears = SEASONS[season].wears.map(n => FAMILIES.findIndex(f => f.name === n)), object = new THREE.Group(), sheet = new Float32Array(SLOTS * 5 * 4), slotSheet = new THREE.DataTexture(sheet, SLOTS, 5, THREE.RGBAFormat, THREE.FloatType)
   const shared = {...water.uniforms, uSkin: {value: skin}, uRoll: {value: 0}, uSlots: {value: slotSheet}, uMeet: {value: new THREE.Vector4()}}
 
   // ---- what the worlds are made of
@@ -338,7 +340,7 @@ void main(){
   reserve(2.6e6)
   const slots = Array(SLOTS).fill(null), slotOf = new Map(), sunAt = new THREE.Vector3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3()
   const pick = roll => { roll *= SHARES; for (const f of FAMILIES) if ((roll -= f.share) <= 0) return f.i; return 0 }
-  const colour = w => { if (w.families) return; const a = pick(hash(w.seed, 1, 5)), list = TAKES[w.kind]; w.families = [a, KIN[a][hash(w.seed, 2, 5) < .5 ? 0 : 1], ACCENT[a]]; w.growth = GROWTHS[list[Math.floor(hash(w.seed, 3, 5) * list.length)]] }
+  const colour = w => { if (w.families) return; const worn = hash(w.seed, 7, 5), a = worn < .3 ? wears[worn < .15 ? 0 : 1] : pick(hash(w.seed, 1, 5)), list = TAKES[w.kind], one = GROWTHS[list[Math.floor(hash(w.seed, 3, 5) * list.length)]], other = GROWTHS[list[Math.floor(hash(w.seed, 4, 5) * list.length)]]; w.families = [a, KIN[a][hash(w.seed, 2, 5) < .5 ? 0 : 1], ACCENT[a]]; w.growth = hash(w.seed, 8, 5) < .45 ? one : {kinds: [one.kinds[0], other.kinds[other === one || hash(w.seed, 9, 5) < .5 ? 1 : 0]], cover: one.cover, ground: other.ground} } // one garden inside another: books among mushrooms, doors in a field of lilies
   const sunFor = w => { if (w.form.spin) return null; q0.set(...w.home).invert(); sunAt.copy(water.uniforms.uSun.value).normalize().applyQuaternion(q0); return [sunAt.x, sunAt.y, sunAt.z] }
   const fineness = (w, fine) => { const h = (fine ? Math.max(.13, w.R / 42) : Math.max(.24, w.R / 17)) / Math.sqrt(detail); return Math.max(w.R / (fine ? 60 : 46), Math.min(h, w.form.thin / (fine ? 1.6 : 1.05))) }
   const spare = [], nothing = new THREE.BufferGeometry(), opaque = {OPAQUE_ROCK: 1}, soften = {}
@@ -413,7 +415,7 @@ void main(){
   const alone = () => { helper?.terminate(); helper = null }
   if (ctx.patient && typeof Worker === "function") try { helper = new Worker(new URL("./garden-carver.js", import.meta.url), {type: "module"}); helper.onmessage = e => { answer = e.data }; helper.onerror = alone } catch { /* carved here then */ }
   function* carved(w, fine) { const fineness_ = fineness(w, fine), sun = sunFor(w)
-    if (helper && waits) { const n = ++asked_; answer = null; helper.postMessage({seed, n, cell: w.cell, fineness: fineness_, sun: sun && Array.from(sun)}); while (helper && waits) { yield; if (answer?.n === n) { const {solid} = answer; answer = null; return solid } } }
+    if (helper && waits) { const n = ++asked_; answer = null; helper.postMessage({seed, season, n, cell: w.cell, fineness: fineness_, sun: sun && Array.from(sun)}); while (helper && waits) { yield; if (answer?.n === n) { const {solid} = answer; answer = null; return solid } } }
     return yield* carve(w.form, fineness_, {sun}) }
   function* raise(w) { const solid = yield* carved(w, false); do yield; while (!dressed()); w.plants = yield* sow(w, solid); yield* shadeFeet(w, solid); yield; wear(w, solid); w.solid = solid; w.state = 1 }
   function* refine(w) { const solid = yield* carved(w, true); if (!w.mesh) return; yield* shadeFeet(w, solid); yield; wear(w, solid); w.state = 2 }

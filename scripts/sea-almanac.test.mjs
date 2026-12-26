@@ -1,7 +1,8 @@
-// What comes when, in the new sea: the journal, the seasons.
+// What comes when, in the new sea: the journal, the seasons, and whether the worlds are really unlike one another.
 import {test} from "node:test"
 import assert from "node:assert/strict"
 import {createAlmanac, openingsIn, SEASONS} from "../public/sea/almanac.js"
+import {createAtlas} from "../public/sea/garden-worlds.js"
 
 const rows = [{name: "a"}, {name: "b"}, {name: "c"}, {name: "late", from: 20}, {name: "whale", rare: 150, odds: .1}]
 // A listener with so many songs a day; what was met is handed from song to song as text, the way the page keeps it.
@@ -25,4 +26,14 @@ test("the seasons go round, each with worlds that the last did not have", () => 
   const seasons = Array.from({length: 60}, (_, d) => createAlmanac(9, ["@" + (20812 + d), "*1 20812 20812 1 1|"]).season); assert.equal(new Set(seasons).size, SEASONS.length); assert.ok(new Set(seasons.slice(0, 14)).size >= 4)
   seasons.forEach((s, d) => { if (d && s !== seasons[d - 1]) assert.ok(SEASONS[s].small.filter(k => !SEASONS[seasons[d - 1]].small.includes(k)).length >= 3, SEASONS[s].name) })
   for (const s of SEASONS) for (const list of [s.small, s.vast]) { assert.equal(new Set(list).size, list.length); assert.ok(list.length >= 10) }
+})
+// How full each little cube of the same box is, for two worlds: 1 = the same body, whatever its colour.
+const body = w => { const s = new Uint8Array(12 ** 3), q = w.R * 1.1; let n = 0; for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) for (let k = 0; k < 12; k++) s[n++] = w.form.f((i / 5.5 - 1) * q, (j / 5.5 - 1) * q, (k / 5.5 - 1) * q) < w.R * .06 ? 1 : 0; return s }
+const alike = (a, b) => { let both = 0, any = 0; for (let i = 0; i < a.length; i++) { both += a[i] & b[i]; any += a[i] | b[i] } return both / Math.max(1, any) }
+const copies = worlds => { const B = worlds.map(body); return B.filter((a, i) => B.some((b, j) => i !== j && alike(a, b) > .72)).length / B.length }
+const first = season => (seed => { const near = []; createAtlas(seed, season).each(0, 0, 0, 200, w => near.push(w)); return near.sort((a, b) => Math.hypot(a.x, a.y, a.z) - Math.hypot(b.x, b.y, b.z)).slice(0, 3) })
+test("the worlds of many songs are bodies of their own, not one body in many colours", () => {
+  const met = SEASONS.flatMap((_, s) => [1, 2, 3].flatMap(n => first(s)(n * 7919 + s))), share = copies(met); assert.ok(met.length > 60); assert.ok(share < .2, "worlds with a double: " + share); assert.ok(new Set(met.map(w => w.recipe)).size > met.length * .7)
+  const poor = SEASONS[0].small, rich = [...poor]; try { poor.splice(0, poor.length, "fruit", "planet", "egg"); assert.ok(copies([1, 2, 3, 4, 5, 6, 7, 8].flatMap(n => first(0)(n * 7919)).filter(w => !w.vast)) > .3, "this test would notice a sea of three bodies") } finally { poor.splice(0, poor.length, ...rich) }
+  for (const w of met) { let out = 0; for (let n = 0; n < 600; n++) { const p = [0, 1, 2].map(k => (((n * [.7548777, .5698403, .3247180][k] + .5) % 1) * 2 - 1) * w.form.ext[k] * 1.5); const d = w.form.f(...p); assert.ok(Number.isFinite(d), w.recipe); for (const x of [w.form.mat?.(...p), w.form.stripe?.(...p), w.form.grow?.(...p, .6, .64, .48)]) assert.ok(x === undefined || Number.isFinite(x), w.recipe + " has no such matter"); if (d < -.02 * w.R && p.some((x, k) => Math.abs(x) > w.form.ext[k] + .03 * w.R)) out++ } assert.ok(out < 3, `${w.recipe} is larger than it says, and would be cut off: ${out}`) }
 })
