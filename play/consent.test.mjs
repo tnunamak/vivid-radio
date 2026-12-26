@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createRecorder } from "./kit/recorder.mjs";
+import { ladder, shelfOf } from "./kit/shelf.mjs";
 import { unpack } from "./kit/tape.mjs";
 import { openPage } from "./glass.mjs";
 import { createDesk } from "./next/desk.mjs";
@@ -14,18 +15,20 @@ import { Disk, before, keepOn, oldPage } from "./phones.mjs";
 const { pieceOk } = createRequire(import.meta.url)("../play-records.js");
 
 const old = await before(), nothing = () => {}, seconds = 1000 / 60;
-const pages = {}; for (const id of Object.keys(GAMES)) { const at = new URL("./next/" + GAMES[id].folder + "/", import.meta.url), script = readFileSync(new URL("index.html", at), "utf8").match(/src="(?:\.\/)?([a-z]+\.mjs)"/)[1]; pages[id] = []; for (const side of [0, 1]) pages[id].push(await openPage(new URL(script + "?" + side, at).href)); }
+// The page around the games has the shelf, and a page here is lent to one phone after another.
+let shelf = shelfOf(new Map()); const around = { shelf: Object.assign(stamp => shelf(stamp), { stamp: () => shelf.stamp(), told: name => shelf.told(name) }) };
+const pages = {}; for (const id of Object.keys(GAMES)) { const at = new URL("./next/" + GAMES[id].folder + "/", import.meta.url), script = readFileSync(new URL("index.html", at), "utf8").match(/src="(?:\.\/)?([a-z]+\.mjs)"/)[1]; pages[id] = []; for (const side of [0, 1]) pages[id].push(await openPage(new URL(script + "?" + side, at).href, { parent: around })); }
 
 const rest = async () => { for (let i = 0; i < 12; i++) await null; };
 // The page of the new games without its glass: what next/page.mjs does when each thing happens.
 // `other` is another page of the same phone and `was` one of the version before. This page hears of
 // their switches when the browser tells it, or when it comes back from sleep and asks.
-function phone(id, { quiet = false, look = true, shelf = new Disk() } = {}) {
-  const keep = keepOn(shelf), sent = [], late = { every: nothing, wait: nothing, clock: () => 1e12 };
-  const make = () => createRecorder({ ...late, keep, shelf, post: text => { const body = JSON.parse(text); assert.ok(pieceOk(body)); sent.push(body); q.posted?.(body); return Promise.resolve(204); } });
-  if (quiet) shelf.m.set("lab:quiet", "true"); let friend, older; const desk = createDesk({ keep }); let recorder = null, side = 0, page = pages[id][0]; page.again();
+function phone(id, { quiet = false, look = true, disk = new Disk() } = {}) {
+  const keep = keepOn(disk), sent = [], late = { every: nothing, wait: nothing, clock: () => 1e12 };
+  const make = () => createRecorder({ ...late, keep, shelf: disk, post: text => { const body = JSON.parse(text); assert.ok(pieceOk(body)); sent.push(body); q.posted?.(body); return Promise.resolve(204); } });
+  if (quiet) disk.m.set("lab:quiet", "true"); let friend, older; const desk = createDesk({ keep }); let recorder = null, side = 0, page = pages[id][0]; shelf = shelfOf(keep); page.again();
   const see = () => desk.look(page.playing), q = {
-    keep, shelf, sent, desk, posted: null, get other() { return friend ??= createRecorder({ ...late, keep: keepOn(shelf), shelf, post: async () => 204 }); }, get was() { return older ??= oldPage(old, [], shelf, { post: async () => 204 }); }, changed(work) { const said = shelf.m.get("lab:quiet"); work(); if (older && shelf.m.get("lab:quiet") !== said) older.hears(); }, get page() { return page; }, get recorder() { return recorder; },
+    keep, disk, sent, desk, posted: null, get other() { return friend ??= createRecorder({ ...late, keep: keepOn(disk), shelf: disk, post: async () => 204 }); }, get was() { return older ??= oldPage(old, [], disk, { post: async () => 204 }); }, changed(work) { const said = disk.m.get("lab:quiet"); work(); if (older && disk.m.get("lab:quiet") !== said) older.hears(); }, get page() { return page; }, get recorder() { return recorder; },
     // A finger is down and up again, as in a tap. The page of a frame passes both on.
     touch(x) { page.down(x); if (look) see(); page.up(x); if (look) see(); }, frame() { page.frame(); desk.look(page.playing, seconds); },
     ready() { recorder ??= make(); desk.join(recorder); }, turn(on) { see(); recorder.turn(on); see(); }, hears() { see(); recorder?.turn(null, true); see(); },
@@ -50,8 +53,31 @@ for (const id of Object.keys(GAMES)) {
 }
 
 test("a match that was played in private is not counted in what is told, also on a phone that forgot that recording was off", async () => {
-  const shelf = new Disk(), match = (q, x) => { q.again(); q.frame(); q.touch(x); q.frame(); }, q = phone("whiptail", { shelf }); q.ready(); match(q, 111); shelf.stuck = true; q.turn(false); shelf.stuck = false; match(q, 112); match(q, 113); await q.leave();
-  const later = phone("whiptail", { shelf }); later.ready(); match(later, 114); await later.leave(); assert.deepEqual(later.fingers(), [114]); assert.deepEqual(later.sent.flatMap(b => b.events).filter(e => e[1] === "start").map(e => e[2].plays), [2]);
+  const disk = new Disk(), match = (q, x) => { q.again(); q.frame(); q.touch(x); q.frame(); }, q = phone("whiptail", { disk }); q.ready(); match(q, 111); disk.stuck = true; q.turn(false); disk.stuck = false; match(q, 112); match(q, 113); await q.leave();
+  const later = phone("whiptail", { disk }); later.ready(); match(later, 114); await later.leave(); assert.deepEqual(later.fingers(), [114]); assert.deepEqual(later.sent.flatMap(b => b.events).filter(e => e[1] === "start").map(e => e[2].plays), [2]);
+});
+
+// Puff's next house is stronger after a win. Its number goes with every match, so a private win must not show in it.
+test("the house a recorded match of Puff is against is the one that open wins have earned, in every order", async t => {
+  const STEPS = ["win", "turn", "other", "again", "touch", "frame"]; let all = 0, told = 0;
+  const once = async (quiet, steps) => {
+    const q = phone("puff", { quiet }), what = () => (quiet ? "off: " : "on: ") + steps.join(", "), due = new Map(); q.ready(); let on = !quiet, age = 0, x = 100, open = 1, own = 1, now = null, taken = false; const top = () => on ? open : Math.max(open, own), fresh = () => { now = null; taken = false; }, begins = () => { now ??= { on, age, house: top() }; };
+    for (const step of steps) {
+      if (step === "turn") { on = !on; age++; q.turn(on); } else if (step === "other") { on = !on; age++; q.other.turn(on); q.hears(); } else if (step === "again") { q.again(); fresh(); } else if (step === "frame") { begins(); q.frame(); }
+      else { if (q.page.playing.s.phase === "over") { q.again(); fresh(); } begins(); taken = true; due.set(++x, now); q.touch(x); assert.equal(q.page.playing.level, now.house, "the wrong house sat down: " + what()); }
+      if (step === "win") { const { s } = q.page.playing; Object.assign(s, { phase: "slide", fish: [], left: [0, 0], last: 1, score: [1, 0] }); Object.assign(s.pearl, { vx: 0, vy: 0 }); q.frame(); q.frame(); assert.equal(s.phase, "over", what()); const clean = on && now.on && now.age === age; if (clean) open = Math.min(5, Math.max(open, now.house + 1)); else own = Math.min(5, Math.max(own, now.house + 1)); }
+    }
+    await q.leave(); const runs = new Map(); for (const [, kind, more] of q.sent.flatMap(b => b.events)) if (kind === "start") { runs.set(more.run, more.tune.house); told++; } else if (kind === "hand" && more.log) for (const row of unpack(more.log)) if (row[1] === "d") assert.equal(runs.get(more.run), due.get(row[2]).house, "a private win shows: " + what());
+  };
+  const walk = async (long, quiet, steps) => { if (steps.includes("win")) { all++; await once(quiet, steps); } if (steps.length < long) for (const step of STEPS) await walk(long, quiet, [...steps, step]); };
+  for (const quiet of [false, true]) await walk(5, quiet, []); t.diagnostic(all + " orders, " + told + " matches told"); assert.ok(told > 1000);
+});
+test("a level that also falls keeps its last private step apart, and a ladder without a page around it still works", () => {
+  const disk = new Disk(), keep = keepOn(disk); shelf = shelfOf(keep); globalThis.parent = around; try {
+    const steps = ladder("toy", { most: 3, falls: true }), quiet = on => { disk.m.set("lab:quiet", on ? "true" : "false"); disk.m.set("lab:phone", on ? "null" : JSON.stringify(crypto.randomUUID().replaceAll("-", "").slice(16))); };
+    steps.anew(); steps.reach(2); assert.equal(steps.anew(), 2); assert.equal(steps.look(), undefined); quiet(true); assert.equal(steps.look(), 2); steps.reach(3); assert.equal(steps.anew(), 3); steps.reach(1); assert.equal(steps.anew(), 1); quiet(false); assert.equal(steps.look(), 2, "the open one is as it was"); assert.ok(shelf.stamp());
+  } finally { delete globalThis.parent; }
+  assert.equal(ladder("alone", { most: 3 }).anew(), 1);
 });
 
 // Every order of things, up to five and then leaving. The test keeps its own books: which match
@@ -71,13 +97,13 @@ async function follow(id, quiet, steps, look = true) {
     else if (step === "frame") { q.page.frame(); if (q.page.playing.s.tick) begins(); q.desk.look(q.page.playing, seconds); q.recorder?.tick(); }
     else if (step === "ready") q.ready();
     else if (step === "turn") { on = !on; age++; q.changed(() => q.turn(on)); }
-    else if (step === "other" || step === "old") { if (q.shelf.blind || q.shelf.stuck || q.shelf.full) continue; const page = step === "old" ? q.was.recorder : q.other; q.changed(() => page.turn(!page.on)); on = page.on; age++; unheard = true; continue; }
+    else if (step === "other" || step === "old") { if (q.disk.blind || q.disk.stuck || q.disk.full) continue; const page = step === "old" ? q.was.recorder : q.other; q.changed(() => page.turn(!page.on)); on = page.on; age++; unheard = true; continue; }
     // A phone that can no longer be read is quiet from the next picture on. Readable again, it
     // says nothing of a tap made meanwhile, so that is unclear and quiet too; but if another page had
     // switched it on just before (news), it says so.
-    else if (step === "blind") { q.shelf.blind = !q.shelf.blind; q.desk.look(q.page.playing); if (q.shelf.blind) news = on && unheard; if (on || news && !q.shelf.blind) { on = news && !q.shelf.blind; age++; } }
-    else if (step === "stuck") { q.shelf.stuck = !q.shelf.stuck; continue; }
-    else if (step === "full") { q.shelf.full = !q.shelf.full; continue; }
+    else if (step === "blind") { q.disk.blind = !q.disk.blind; q.desk.look(q.page.playing); if (q.disk.blind) news = on && unheard; if (on || news && !q.disk.blind) { on = news && !q.disk.blind; age++; } }
+    else if (step === "stuck") { q.disk.stuck = !q.disk.stuck; continue; }
+    else if (step === "full") { q.disk.full = !q.disk.full; continue; }
     else if (step === "hears") q.hears();
     else if (step === "change") { game = ids[(ids.indexOf(game) + 1) % ids.length]; opened.push({ game, on, age }); q.change(game); fresh(); }
     else if (step === "again") { q.again(); fresh(); }

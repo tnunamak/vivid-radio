@@ -2,6 +2,7 @@
 // own and is shown in a frame, so one visit can be followed from game to game.
 import { consentOf, words } from "../kit/consent.mjs";
 import { keep } from "../kit/keep.mjs";
+import { shelfOf } from "../kit/shelf.mjs";
 import { createDesk } from "./desk.mjs";
 import { GAMES } from "./games.mjs";
 
@@ -10,7 +11,7 @@ const ids = Object.keys(GAMES), nav = document.querySelector("nav"), stage = doc
 // A link may name a game: ?game=puff. Which one it was is told only while the stamp of that moment is good.
 const asked = new URLSearchParams(location.search).get("game");
 const consent = consentOf(keep), named = ids.includes(asked); let first = named ? asked : keep.get("first"), since = named ? consent.stamp() : keep.get("firstStamp"); if (!ids.includes(first)) { keep.set("first", first = ids[chance(ids.length)]); keep.set("firstStamp", since = consent.stamp()); }
-let frame = null, recorder = null, last = 0;
+let frame = null, recorder = null, last = 0; globalThis.shelf = shelfOf(keep); // Games with levels ask for it (ladder).
 // The desk looks on from the start, so it knows of each touch whether recording was on at the time.
 const desk = createDesk({ keep }), page = () => frame?.contentWindow?.playing;
 
