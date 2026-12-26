@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { aim, paintDiver, pose } from "./divers.mjs";
+import { lens } from "./lens.mjs";
+import { choreography } from "./motion.mjs";
+import { K, start, step } from "./rules.mjs";
+import { parting } from "./signals.mjs";
+
+const noop = () => {};
+
+test("a lift marks the exact spot where I let go, even between pictures. A partner letting go does not", () => {
+  for (const who of ["you", "them", "cancel"]) {
+    const s = start(77), group = choreography();
+    group.reset(s);
+    const advance = (rows = []) => { step(s, rows); group.tick(s, rows); };
+    const tap = [["d", 91, 456]];
+    if (who !== "them") tap.push([who === "you" ? "u" : "c", 97, 465]);
+    advance(tap);
+    while (s.grip && s.tick < 220) advance();
+    assert.equal(s.events.find(e => e.kind === "release")?.who, who);
+    const mark = group.dancers[0].parted;
+    if (who === "cancel") { assert.equal(mark, null); continue; }
+    assert.equal(mark.who, who);
+    const v = lens(s, 400, 731);
+    const points = [];
+    const g = { line(x, y) { points.push({ x, y }); }, tri: noop, disc: noop };
+    const draw = () => {
+      points.length = 0;
+      const people = group.dancers.map(m => pose(s, v, m, 0));
+      for (const p of people) aim(s, p, people[0]);
+      parting(g, s, v, people);
+      return points.length;
+    };
+    assert.ok(draw() > 0);
+    for (let i = 0; i < 48; i++) advance();
+    if (who === "you") {
+      assert.ok(draw() > 0);
+      assert.ok(points.every(p => Math.hypot(p.x - 97, p.y - 465) < 46));
+    } else assert.equal(draw(), 0);
+    for (let i = 0; i < 36; i++) advance();
+    assert.equal(draw(), 0);
+  }
+});
+
+test("both open hands point toward the side that takes the offered partner", () => {
+  const s = start(11), [p, left, right] = s.bodies, group = choreography();
+  s.bodies.length = 3; s.awake = true; s.focus = null;
+  Object.assign(p, { x: 0, y: 11, vx: 0, vy: -1 });
+  Object.assign(left, { x: -1.74, y: 10.5, vx: 0, vy: 5 });
+  Object.assign(right, { x: 1.6, y: 11.7, vx: 0, vy: 6 });
+  step(s);
+  group.reset(s);
+  const v = lens(s, 400, 731), people = group.dancers.map(m => pose(s, v, m, 0));
+  const a = people[0];
+  aim(s, a, people[s.focus], people[s.other]);
+  for (const [wrist, id] of [[a.hand, s.focus], [a.second, s.other]]) {
+    const sign = Math.sign(wrist.x - a.p.x);
+    assert.equal(sign, Math.sign(people[id].p.x - a.p.x));
+    const copy = structuredClone(s);
+    step(copy, [["d", 200 + sign * 68, 431]]);
+    assert.equal(copy.grip.id, id);
+  }
+});
+
+test("the red scarf stays red when the moon turns a lone diver into a shadow", () => {
+  const s = start(521), [hero, stranger] = s.bodies, group = choreography();
+  s.awake = true; s.focus = null;
+  for (const p of [hero, stranger]) Object.assign(p, { x: s.moon, y: K.moon });
+  group.reset(s);
+  const v = lens(s, 400, 731);
+  function red(b) {
+    const d = pose(s, v, group.dancers[b.id], .21);
+    aim(s, d, null);
+    assert.ok(d.dark);
+    const colours = [];
+    const g = { line: noop, disc: noop, tri: noop, quad(...args) { colours.push(args[8]); } };
+    paintDiver(g, d, .21, false);
+    return colours.some(c => (c >> 16) > 195 && (c >> 8 & 255) < 90);
+  }
+  assert.equal(red(hero), true);
+  assert.equal(red(stranger), false);
+});

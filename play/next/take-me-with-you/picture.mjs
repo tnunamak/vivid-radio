@@ -6,8 +6,8 @@ import { spray } from "./spray.mjs";
 import { water } from "./water.mjs";
 import { wake, flight } from "./wake.mjs";
 import { tucked, wrap } from "./rules.mjs";
-import { beckon, crossing, gesture, tell } from "./signals.mjs";
-import { lens } from "./lens.mjs";
+import { beckon, crossing, gesture, parting, tell } from "./signals.mjs";
+import { lens, smooth } from "./lens.mjs";
 import { choreography, measure } from "./motion.mjs";
 import { aim, paintDiver, pose, thread } from "./divers.mjs";
 
@@ -22,8 +22,8 @@ export function picture(gl, calm = false) {
     pan = pulse = 0; lastX = s.bodies[0].x;
     seed = random(s.seed)();
   }
-  function tick(s) {
-    group.tick(s);
+  function tick(s, touches) {
+    group.tick(s, touches);
     sea.tick(s); flying.tick(s);
     pan += wrap(s.bodies[0].x - lastX);
     lastX = s.bodies[0].x;
@@ -54,26 +54,31 @@ export function picture(gl, calm = false) {
     }
     g.begin(w, h);
     const people = group.dancers.map(m => pose(s, v, m, time)), a = people[0], b = people[s.focus];
-    for (const d of people) aim(s, d, d === a ? b : a);
-    g.alpha(1 - v.bow);
+    for (const d of people) aim(s, d, d === a ? b : a, d === a ? people[s.other] : null);
+    const crowd = 1 - smooth(0, .52, v.bow);
     for (let i = people.length - 1; i > 0; i--) {
       const d = people[i];
       if (i === s.focus || i === s.other || d.p.x < -116 || d.p.x > w + 116 || d.p.y < -116 || d.p.y > h + 116) continue;
-      if (v.bow === 1) continue;
+      if (!crowd) continue;
+      const space = q => Math.hypot(q.p.x - d.p.x, q.p.y - d.p.y) / (q.k + d.k);
+      const clear = smooth(.17, .94, Math.min(space(a), b ? space(b) : 2));
+      g.alpha(crowd * (.19 + clear * (.59 + .22 * d.m.early)));
       paintDiver(g, d, time, !s.awake);
       if (!s.over && !d.dark && d.m.early > .3) beckon(g, a, d, time);
     }
+    g.alpha(1 - v.bow);
     flying.air(g, s, v, end, calm ? 0 : group.camera.rush, pan);
     flight(g, s, v);
-    crossing(g, s, v, a, b, time);
+    crossing(g, s, v, a, b, time, people[s.other]);
     g.alpha(1);
     for (const d of [people[s.other], b]) {
       if (!d) continue;
       paintDiver(g, d, time, !s.awake);
-      if (s.awake && !s.over && !tucked(s.finger)) tell(g, s, d, time);
+      if (s.awake && !s.over && !tucked(s.finger) && (d === b || !s.finger)) tell(g, s, d, time);
     }
     paintDiver(g, a, time, !s.awake);
     if (b && a.joined) thread(g, a, b, s.grip);
+    parting(g, s, v, people);
     flying.sparks(g, s, v, end);
     sea.edge(g, v, time);
     gesture(g, s, v, a, time, calm);

@@ -28,9 +28,10 @@ export function tell(g, s, d, time) {
   const arc = course(s, b), cue = lights[arc], pulse = (1 + Math.sin(time * 7)) / 2;
   if (!grip) {
     const near = 1 - clamp(at / (K.step * K.preview), 0, 1);
-    const radius = 8 + pulse * 2 + 4 * (1 - near);
-    g.disc(hand.x, hand.y, 25 + 7 * pulse, cue, .52 + .23 * near, 22, 0);
-    ring(g, hand.x, hand.y, radius, 1.2 + .7 * near, cue, .89);
+    const radius = 11 + pulse * 2 + 6 * (1 - near);
+    g.disc(hand.x, hand.y, 32 + 7 * pulse, cue, .65 + .24 * near, 22, 0);
+    ring(g, hand.x, hand.y, radius, 4.1, 0x091341, .56);
+    ring(g, hand.x, hand.y, radius, 1.55 + .82 * near, cue, 1);
     if (arc === "moon") {
       ring(g, hand.x, hand.y, radius + 4, 1.2, 0xffce77, .8, time, time + 4.9);
       glint(g, hand.x, hand.y, 11.5, 0xfff3b0);
@@ -55,7 +56,7 @@ export function tell(g, s, d, time) {
   glint(g, px, py, 3.4, 0xffffda);
 }
 
-export function crossing(g, s, v, a, b, time) {
+export function crossing(g, s, v, a, b, time, other) {
   if (!s.awake || s.over) return;
   const { moon } = v;
   if (a.dark && inMoon(s, a.b)) {
@@ -76,16 +77,64 @@ export function crossing(g, s, v, a, b, time) {
     if (grasp) ring(g, moon.x, moon.y, moon.r + 5, .95, 0xffdc71, .8, angle - .8, angle + .8, 54);
   }
   if (grasp) return;
-  const p = a.hand, q = b.hand, hold = s.finger && !s.finger.spent, shade = lights[course(s, b.b)];
+  const hold = s.finger && !s.finger.spent;
+  reach(g, a.hand, b.hand, time, lights[course(s, b.b)], hold);
+  if (other && a.second) reach(g, a.second, other.hand, time, lights[course(s, other.b)], false);
+}
+
+// A pulse runs from the red sleeve to each hand we can take. Pressing
+// chooses one and draws its scattered beads into a single strand.
+function reach(g, p, q, time, shade, hold) {
   if (Math.hypot(q.x - p.x, q.y - p.y) < 12) return;
   const dx = q.x - p.x, dy = q.y - p.y;
   const steps = clamp(Math.round(Math.hypot(dx, dy) / 10), 3, 28);
+  if (hold) brush(g, p, { x: p.x + dx / 2 + 6, y: p.y + dy / 2 + 10 }, q, .82, 1.2, .67, shade, .76);
+  const bead = time * 1.97 % 1;
   for (let i = 0; i < steps; i++) {
     const t = (i + time * 2.6 % 1) / steps;
     const x = p.x + dx * t + 3 * Math.sin(t * Math.PI), y = p.y + dy * t + 5 * Math.sin(t * Math.PI);
-    const a = .32 + (.4 + .27 * Math.sin(t * 5.3 + time * 6)) * t;
-    g.disc(x, y, (hold ? 1.37 : .92) + .38 * t, shade, hold ? a : .8 * a, 6);
+    const lit = 1 - smooth(.03, .19, Math.abs(t - bead));
+    g.disc(x, y, 1.15 + .38 * t + 1.05 * lit, shade, .55 + .43 * lit, 7);
   }
+}
+
+export function parting(g, s, v, people) {
+  const hero = people[0], e = hero.m.parted;
+  if (!e || s.over || s.grip) return;
+  const age = s.tick - e.tick, partner = people[e.id];
+  if (age < 42 && partner) {
+    const a = hero.hand, b = partner.hand;
+    const split = smooth(0, 32, age), fade = 1 - smooth(19, 42, age);
+    if (Math.abs(b.x - a.x) < .84 * v.w) {
+      for (const [p, q] of [[a, b], [b, a]]) {
+        const t = .48 - split * .42;
+        const end = { x: mix(p.x, q.x, t), y: mix(p.y, q.y, t) + 14 * split };
+        const c = (p === a) === (e.who === "you") ? 0xff7947 : 0xffdb88;
+        brush(g, p, { x: (p.x + end.x) / 2 - 6, y: end.y + 7 }, end, 2.1, 1.4, .68, c, fade);
+        glint(g, end.x, end.y, 5.4, c, fade);
+      }
+    }
+  }
+  if (!e.lift || s.finger || age >= 78) return;
+  const x = v.w / 2 + e.lift[1] - 200, y = e.lift[2];
+  const open = smooth(0, 38, age), fade = 1 - smooth(32, 78, age);
+  for (const side of [-1, 1]) {
+    const angle = side < 0 ? Math.PI : 0;
+    const u = x + side * open * 13, h = y + side * open * 9;
+    ring(g, u, h, 18 + open * 7, 2.1 - open, side < 0 ? 0xff7b56 : 0xffe799,
+      .9 * fade, angle - 1.41, angle + 1.41, 17);
+  }
+}
+
+function leadingSilk(g, hero, x, y, a) {
+  const p = hero.p;
+  if (!p || a <= 0) return;
+  const dx = x - p.x, dy = y - p.y, distance = Math.hypot(dx, dy);
+  if (distance < 29) return;
+  const end = { x: x - dx / distance * 17, y: y - dy / distance * 17 };
+  const bend = { x: (p.x + end.x) / 2 - 12, y: (p.y + end.y) / 2 + 27 };
+  brush(g, p, bend, end, 2.9, 1.3, .6, 0xff653d, a, 14);
+  brush(g, p, { x: bend.x + 3, y: bend.y + 4 }, end, .7, .85, .48, 0xffd78c, a, 14);
 }
 
 // The dot touches down at zero. Give the player enough time to see the
@@ -126,6 +175,7 @@ export function gesture(g, s, v, d, time, calm) {
     const fade = cue.opacity * (trying ? 1 - s.grip.peak : 1);
     const x = v.w / 2 - 20 + Math.min(48, v.h * .061) * 1.46, y = v.h * .641, run = 100;
     const r = 15 - press * 5 + lift * 14, hand = y + distance;
+    if (!s.awake) leadingSilk(g, d, x, hand, .89 * fade);
     g.disc(x, hand, 29, 0x162247, .46 * fade, 20, 0);
     g.disc(x, hand, 22, colour, (cue.down ? .54 : .24) * fade, 20, 0);
     if (distance > .5) g.line(x, y, x, hand, 1.1, colour, fade * .65, 1.7);
@@ -134,7 +184,8 @@ export function gesture(g, s, v, d, time, calm) {
     }
     for (let i = 1; i < 7; i++) g.disc(x, y + run * i / 7, 1.1, colour, .68 * fade, 6);
     ring(g, x, hand, r, 1.7, colour, fade);
-    g.disc(x, hand, 3.4 + 1.55 * press, 0xfff3cc, fade * (1 - lift), 14);
+    g.disc(x, hand, 5 + 2 * press, 0xff593b, fade * (1 - lift), 14);
+    g.disc(x, hand, 2.6 + 1.25 * press, 0xfff3cc, fade * (1 - lift), 14);
     if (!s.awake) return;
   }
   if (!f) return;
@@ -153,6 +204,7 @@ export function gesture(g, s, v, d, time, calm) {
     return;
   }
   const reach = Math.hypot(f.x - f.sx, f.y - f.sy);
+  if (s.catches < 4) leadingSilk(g, d, x, f.y, s.grip ? .63 : .41);
   const tint = tucked(f) ? 0xa8f2f4 : colour;
   if (reach > 8) {
     g.line(sx, f.sy, x, f.y, 1.7, tint, .37, 1);

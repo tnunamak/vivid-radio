@@ -19,7 +19,7 @@ function make(b) {
     b, angle, spin: 0, x, y, lastX: x.slice(), lastY: y.slice(),
     px: b.x, py: b.y, light: b.id <= 1 ? 1 : 0, early: 0,
     folded: pair ? 0 : .4 + .4 * Math.sin(phase * 2), stretch: 0, flare: 0, glide: 0, hit: 0, caught: 0,
-    released: -Infinity, invite: -Infinity,
+    released: -Infinity, invite: -Infinity, parted: null,
   };
 }
 
@@ -78,7 +78,7 @@ export function choreography() {
     dancers.length = 0;
     for (const b of s.bodies) dancers.push(make(b));
   }
-  function tick(s) {
+  function tick(s, touches = []) {
     if (!s.awake) return;
     follow(camera, s);
     const { grip, bodies, finger } = s, player = bodies[0];
@@ -121,8 +121,14 @@ export function choreography() {
       m.hit *= .93;
       silk(m, s.tick * STEP);
     }
+    const me = dancers[0];
     for (const e of s.events) {
       if (e.kind === "release" || e.kind === "catch") {
+        // The two wrists remember who opened first. Only a real lift
+        // leaves a print under the thumb, even on a tap between pictures.
+        const lift = e.who === "you" && touches.find(row => row[0] === "u");
+        me.parted = e.kind === "release" && e.who !== "cancel"
+          ? { tick: s.tick, id: e.id, who: e.who, lift } : null;
         for (const m of [dancers[0], dancers[e.id]]) {
           if (!m) continue;
           if (e.kind === "release") { m.flare = 1; m.released = s.tick; }
@@ -132,7 +138,6 @@ export function choreography() {
     }
     // After an accidental tap, wait until a new palm is available before
     // showing another stroke. Let that one stroke finish if the palm passes.
-    const me = dancers[0];
     if (!finger && !grip && s.focus && s.tick - me.released >= 52 && me.invite < me.released) {
       me.invite = s.tick;
     }

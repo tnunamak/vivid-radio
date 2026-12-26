@@ -52,7 +52,9 @@ function palette(b, light, dark) {
 }
 
 function fabric(g, d, t, asleep) {
-  const { m, p, k, angle, c, b, light } = d, hero = !b.id;
+  const { m, p, k, angle, b, light } = d, hero = !b.id;
+  // The moon casts a shadow through the body but the red scarf stays lit.
+  const c = hero && d.dark ? palette(b, 1, false) : d.c;
   const start = shift(p, angle, -.04 * k, .13 * k), sign = hero ? -1 : 1;
   let a = start, lo = a, hi = a, l = a, h = a;
   const count = m.x.length - 1, width = (hero ? .245 : .175) * k;
@@ -169,9 +171,10 @@ function leg(g, d, front) {
 }
 
 function arm(g, d, open) {
-  const { angle, p, k, c, face, m, hand, joined } = d;
+  const { angle, p, k, c, face, m, joined } = d;
+  const hand = open ? d.second : d.hand;
   let elbow, wrist, a, b;
-  if (open) {
+  if (!hand) {
     const wave = Math.sin(d.phase + .8);
     a = angle - face * (1.89 + .45 * wave + .51 * m.stretch - m.glide * .8);
     b = a + face * (.52 + .86 * m.folded + .25 * wave);
@@ -182,7 +185,7 @@ function arm(g, d, open) {
     a = direction(p, hand);
     const dist = Math.hypot(p.x - hand.x, p.y - hand.y);
     const bend = clamp(.55 - dist / (k * 2.12), .023, .31) * k;
-    elbow = shift(lerp(p, hand, .5), a, face * bend, 0);
+    elbow = shift(lerp(p, hand, .5), a, (open ? -1 : 1) * face * bend, 0);
     b = direction(elbow, hand);
     wrist = shift(hand, b, 0, -.065 * k);
   }
@@ -201,7 +204,7 @@ function arm(g, d, open) {
   pen(g, cuff, lerp(wrist, elbow, .13), .096 * k, .083 * k, c.trim);
   if (d.b.silk === 1 || d.b.hand || d.b.tape) pen(g, lerp(wrist, elbow, .57), lerp(wrist, elbow, .48), .11 * k, .09 * k, c.trim);
   pen(g, wrist, tip, .081 * k, .03 * k, palmColour);
-  if (!open && !joined) {
+  if (hand && !joined) {
     const palm = shift(wrist, b, 0, .054 * k);
     pen(g, palm, shift(wrist, b, face * .057 * k, k * .112), .032 * k, .017 * k, c.face);
     pen(g, palm, shift(wrist, b, -face * .037 * k, k * .144), .032 * k, .016 * k, c.face);
@@ -235,7 +238,7 @@ export function pose(s, view, m, time) {
   return { b, m, p, k, angle, phase, hip, light, c, dark, lit, hero, joined, finish, face };
 }
 
-export function aim(s, person, partner) {
+export function aim(s, person, partner, other = null) {
   const { p, k, m, angle, phase, face, joined } = person;
   if (partner && joined) {
     const side = (partner.p.x - p.x) * Math.cos(angle) + (partner.p.y - p.y) * Math.sin(angle);
@@ -252,9 +255,12 @@ export function aim(s, person, partner) {
   }
   const waving = (person.hero || person.b.id === s.focus || person.b.id === s.other) && partner;
   if (waving && !tucked(s.finger)) {
-    const theta = direction(p, partner.p);
-    const d = Math.hypot(p.x - partner.p.x, p.y - partner.p.y);
-    person.hand = shift(p, theta, 0, Math.min(k * .86, d * .4));
+    const reach = to => {
+      const d = Math.hypot(p.x - to.p.x, p.y - to.p.y);
+      return shift(p, direction(p, to.p), 0, Math.min(k * .86, d * .4));
+    };
+    person.hand = reach(partner);
+    if (person.hero && other && !s.finger) person.second = reach(other);
   } else {
     const swing = angle + face * (.56 + Math.sin(phase) * .43 + m.glide * 1.92);
     const forearm = .76 - m.folded * .17 - m.glide * .34;
