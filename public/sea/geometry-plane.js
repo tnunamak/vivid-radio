@@ -43,14 +43,17 @@ export function createPlane(ctx) {
     return best
   }
   const wish = () => { const m = water.medium; return NAMES.map(n => m[n]) }
+  const finish = () => { used = true; pub.active = false; pub.phase = null; skin.object.visible = false; water.setPlane(N, 0, 0) }
 
   return {
     object: skin.object, draw: skin.draw,
     // The director has set the medium of this step before this is called.
     step({t, dt, camera, lead, music}) {
+      // A dive can take us elsewhere while the skin is still closing behind
+      // us. Leave both sides there, even if a new song starts on this step.
+      if (water.dive?.covered) { eased = null; if (pub.active) finish() }
       if (water.cues !== list) { list = water.cues; if (!pub.active) { first.clear(); chosen = used = begun = crossed = false; healed = 0; crossing = null; since = t; ask = t + .3 } }
       if (!chosen && t > ask) { chosen = true; crossing = choose(t); if (pub.at === null) { chosen = false; ask = t + 2 } }
-      if (water.dive?.covered) eased = null // the new place brings its own medium
       if (eased && !pub.active) { back += dt / 45; if (back >= 1) eased = null; else { const w = water.plane.director = wish(); water.setMedium(...eased.map((x, i) => mix(x, w[i], ss(0, 1, back)))) } }
       const taken = !!(water.portal?.active || water.portal?.k > 0 || water.dive?.active || water.dive?.k > 0)
       if (pub.at === null || used) { skin.object.visible = false; return }
@@ -58,7 +61,7 @@ export function createPlane(ctx) {
       if (at === null) return
       const u = t - at
       if (!begun && (taken || u > -BEFORE + 1)) { chosen = false; crossing = null; ask = t + 1; return } // someone else has the picture: look again later
-      if (begun && taken && !crossed && u < -TOUCH - 4) { used = true; pub.active = false; water.setPlane(N, 0, 0); return }
+      if (begun && taken && !crossed && u < -TOUCH - 4) return finish()
       eye.copy(camera.position)
       if (u < -.4) aim(camera, lead, u, dt); frame3(); pub.active = true
       if (!begun) { crossing = {t: at}; begun = true; was.copy(lead.position); old = wish(); const top = NAMES[old.indexOf(Math.max(...old))]; next = NAMES.map(n => n === OTHER[top] ? .46 : n === (OTHER[top] === "white" ? "gold" : OTHER[top] === "night" ? "violet" : "night") ? .54 : 0) }
@@ -87,7 +90,7 @@ export function createPlane(ctx) {
       if (!crossed && he < -4 && healed > .9) { crossed = true; eased = next; back = 0 }
       if (crossed) { water.setMedium(...eased); to.copy(N).negate(); water.setPlane(to, foot.dot(N), u < AFTER - 7 ? 1 : 0, old) } else water.setPlane(N, d, shut ? 1 : 0, next)
       own.uOther.value = crossed ? 0 : 1
-      if (u > AFTER) { used = true; pub.active = false; pub.phase = null; skin.object.visible = false; water.setPlane(N, 0, 0); if (!crossed) { eased = next; back = 0 } }
+      if (u > AFTER) { finish(); if (!crossed) { eased = next; back = 0 } }
     },
     dispose() { delete water.plane; skin.dispose() },
   }
