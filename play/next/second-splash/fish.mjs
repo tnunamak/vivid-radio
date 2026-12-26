@@ -172,6 +172,7 @@ function heading(f) {
 export function flier(red) {
   const { body, uniforms: u } = model(red);
   const root = new T.Group(), frame = new T.Group();
+  const nose = new T.Vector3(), centre = new T.Vector3();
   root.add(frame); frame.add(body);
   let bearing, spread, lean, tension;
   return { root,
@@ -202,7 +203,12 @@ export function flier(red) {
       root.quaternion.copy(camera.quaternion);
       root.scale.set(scale * camera.aspect / aspect, scale, scale);
       frame.quaternion.copy(camera.quaternion).invert();
-      body.rotation.set(.14 + .43 * slap - tension * .22, lean * .52, bearing, "ZXY");
+      // The fins are their natural width now. Aim the nose along the
+      // flight as seen on glass, so Red's windup gives away its line.
+      centre.set(f.x, -f.y, 0).project(camera);
+      nose.set(f.x - Math.sin(bearing), -f.y + Math.cos(bearing), 0).project(camera);
+      const facing = Math.atan2((centre.x - nose.x) * aspect, nose.y - centre.y);
+      body.rotation.set(.14 + .43 * slap - tension * .22, lean * .52, facing, "ZXY");
       u.open.value = spread + .038 * Math.sin(time * 3.1);
       u.bend.value = lean; u.taut.value = tension;
       u.time.value = time + (red ? 1.4 : 0);
