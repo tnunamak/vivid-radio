@@ -96,7 +96,7 @@ test("guests are met one by one over weeks, and never twice running in the same 
   assert.ok(wrong(month([item("peel"), item("fans")], (shelf, a) => [shelf[a.songs % 2].id, {}])).length > 5, "this test would notice two guests that take turns")
 })
 test("a shelf with broken numbers neither stops the picture nor puts a guest nowhere", () => {
-  for (const full of [Array(14).fill("x"), {}, [], Array(14).fill(null), Array(14).fill(1e9)]) {
+  for (const full of [Array(14).fill("x"), {}, [], Array(14).fill(null), Array(14).fill(1e9), Array(14).fill({toString: null, valueOf: null})]) {
     let asked = 0; const s = stage({clear: x => { if (++asked > 2e6) throw Error("asked for ever"); return 60 + x * 0 }}); s.kit.choose = null; s.kit.shelf.offer(ours.peel, true, {...marks.peel, full}); s.kit.call("peel"); s.step(90)
     assert.equal(s.kit.guests.length, 1); for (const c of s.kit.guests[0].copies ?? [s.kit.guests[0]]) if (c.pos) assert.ok(c.pos.toArray().every(Number.isFinite), JSON.stringify(full))
   }

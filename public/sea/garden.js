@@ -475,7 +475,7 @@ void main(){
     else if (now - e.t > .25) { e.t = now; for (const o of e.list) atlas.pose(o.world, now) }
     e.used = ++asked; return e.list }
   water.clear = (x, y, z) => { let best = 60; const list = listAt(x, y, z); for (let i = 0; i < list.length; i++) { const o = list[i], dx = x - o.at[0], dy = y - o.at[1], dz = z - o.at[2], r = o.bound + best + 2; if (dx * dx + dy * dy + dz * dz > r * r) continue; const d = atlas.distance(o.world, x, y, z) - o.fur; if (d < best) best = d } return best }
-  water.places = (x, y, z, reach, out) => { const found = []; atlas.each(x, y, z, reach, w => { atlas.pose(w, now); const d = Math.hypot(w.at[0] - x, w.at[1] - y, w.at[2] - z); if (d <= reach) found.push([d, w]) }); found.sort((a, b) => a[0] - b[0]); found.forEach(([, w], i) => { const o = out[i] ??= {}; o.id = w.id; o.x = w.at[0]; o.y = w.at[1]; o.z = w.at[2]; o.radius = w.R; o.kind = w.kind; o.seed = w.seed; o.focus = w.focus }); return found.length } // out is never shortened: read the count
+  water.places = (x, y, z, reach, out) => { const found = []; atlas.centres(x, y, z, reach, now, w => { const d = Math.hypot(w.at[0] - x, w.at[1] - y, w.at[2] - z); if (d <= reach) found.push([d, w]) }); found.sort((a, b) => a[0] - b[0]); found.forEach(([, w], i) => { const o = out[i] ??= {}; o.id = w.id; o.x = w.at[0]; o.y = w.at[1]; o.z = w.at[2]; o.radius = w.R; o.kind = w.kind; o.seed = w.seed; o.focus = w.focus }); return found.length } // out is never shortened: read the count
 
   // ---- two worlds meet. The director says who, where and how much: water.meet = {k, a, b, x, y, z}
   const pair = {a: null, b: null, k: 0}, P = [0, 0, 0]
