@@ -21,6 +21,8 @@ export function createDesk({ keep, recorder = null }) {
     open(id, page, seen) { desk.look(page); held = waiting = desk.match = null; desk.game = { id }; desk.screen = "title"; tell("open", { game: id, ...(seen != null && { seen }) }); },
     // Somebody looks at the list of games, perhaps after the one that `page` still shows.
     home(page) { desk.look(page); held = waiting = desk.match = desk.game = null; desk.screen = "home"; tell("home"); },
+    // The page stops the game for a while, or lets it go on.
+    rest(on, page) { desk.look(page); tell(on ? "pause" : "resume"); },
     // Every picture, every touch and every switch. ms is how long since the picture before.
     // A match begins with the first touch, and a new state on the page is a new match.
     look(page, ms) {
