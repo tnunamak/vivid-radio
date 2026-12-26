@@ -8,18 +8,18 @@
  "colours": [
   [
    "#4a37a8",
-   "#ffa050",
-   "#e6e4ff"
+   "#ff9436",
+   "#fff3b8"
   ],
   [
    "#1d6186",
-   "#ff7fae",
-   "#ffeccf"
+   "#ff7a62",
+   "#fff0c0"
   ],
   [
    "#6d2d80",
-   "#ffbe5c",
-   "#dcecff"
+   "#ffa83c",
+   "#fbffd0"
   ]
  ],
  "body": {
@@ -36,10 +36,10 @@
     "lines": [
      "side = 1 - 2*k",
      "y = v - .5",
-     "p = mix(.16, -.30, loud)",
+     "p = mix(.10, -.30, loud)",
      "q = clamp((y - p)/(.5 - p))",
      "gap = .012 + mix(.10, .38, loud)*hump(q, .75)",
-     "wide = .04 + .20*hump(v, .6)",
+     "wide = .05 + .23*hump(v, .6)",
      "x = side*(gap + sin(u*(1 + .9*loud))*wide)",
      "z = .16*loud*u*u*hump(q, 1) + .030*u*sin(v*tau*3 + w) + .03*sin(w + v*6 + k*2)*u"
     ],
@@ -70,7 +70,7 @@
     "lines": [
      "side = 1 - 2*mod(k, 2)",
      "y = (floor(k/2) + .5*mod(k, 2))/22 - .49",
-     "p = mix(.16, -.30, loud)",
+     "p = mix(.10, -.30, loud)",
      "q = clamp((y - p)/(.5 - p))",
      "gap = .012 + mix(.10, .38, loud)*hump(q, .75)",
      "x = side*(gap - .034 + .07*v)",
@@ -93,7 +93,7 @@
     ],
     "thin": 1,
     "lines": [
-     "p = mix(.16, -.30, loud)",
+     "p = mix(.10, -.30, loud)",
      "y = p + v*(.5 - p)",
      "q = v",
      "gap = .012 + mix(.10, .38, loud)*hump(q, .75)",
@@ -113,8 +113,8 @@
      "hot = (.85 - .55*high)*(1 - .5*land) + .7*cloud1",
      "gem = .9*sun + .75*high + .35*ray + .45*wave",
      "body = .10*land",
-     "glow = 1.5*(1 - high)*(1 - .75*land) + .6*cloud1",
-     "spark = 2*sun + .8*high + .5*ray + .40*wave",
+     "glow = 1.1*(1 - high)*(1 - .75*land) + .6*cloud1",
+     "spark = 2*sun + 1.0*high + 1.0*ray + .8*wave + .8*smooth(.30, .10, r)*(1 - land)",
      "wait = r*.8"
     ]
    },
@@ -127,7 +127,7 @@
     ],
     "thin": 0,
     "lines": [
-     "p = mix(.16, -.30, loud)",
+     "p = mix(.10, -.30, loud)",
      "a = v*tau",
      "sway = .05*sin(w)",
      "x = .035*cos(a)*(1 + .35*(1 - sin(a))) + sway*(1 - sin(a))*.5",
