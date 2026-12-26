@@ -21,11 +21,13 @@ export function planOf(sheet, {composeArc, reader, blank, direction, present}, c
   })
 }
 
-/** The openings this listener saw last, oldest first. Kept on the device; anything unreadable counts as none. */
+/** What this listener saw last: the openings, oldest first, and before them the journal of what was met when (almanac.js). Kept on the device, never sent; anything unreadable counts as none. */
 export const seen = {
   key: "jj-sea-seen",
-  read(store) { try { const list = JSON.parse(store.getItem(this.key)); return Array.isArray(list) ? list.filter(x => typeof x === "string" && x.length < 80).slice(-8) : [] } catch { return [] } },
-  keep(store, list) { try { if (Array.isArray(list)) store.setItem(this.key, JSON.stringify(list.slice(-8))) } catch { /* private window: songs may open alike */ } },
+  short(list) { const words = list.filter(x => typeof x === "string"), journal = words.find(x => x[0] === "*" && x.length < 4000), own = words.filter(x => x[0] !== "*" && x[0] !== "@" && x.length < 80).slice(-24); return journal ? [journal, ...own] : own },
+  today(now = new Date()) { return "@" + Math.floor((now - now.getTimezoneOffset() * 6e4) / 864e5) }, // a day by the clock on the wall
+  read(store) { try { const list = JSON.parse(store.getItem(this.key)); return Array.isArray(list) ? this.short(list) : [] } catch { return [] } },
+  keep(store, list) { try { if (Array.isArray(list)) store.setItem(this.key, JSON.stringify(this.short(list))) } catch { /* private window: songs may open alike */ } },
 }
 
 /** The picture size this device needed last time, and whether it needed the simpler water, so it is not built too large and then a second time. One slow evening is forgotten after a day. */
@@ -207,7 +209,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     world?.dispose(); world = null // its last picture stays on the page meanwhile, and its memory is free for the next
     const breathe = breather(() => next.getContext("webgl2")), key = id, planned = !!rows, from = place()
     const made = await openSea({canvas: next, width, height, scale, quality: weak ? "phone" : "strong",
-      seed: parseInt(id.slice(0, 8) || "17", 16) >>> 0, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : seen.read(store), doors: games?.parts}, breathe) // the same song built again opens the same way
+      seed: parseInt(id.slice(0, 8) || "17", 16) >>> 0, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : [seen.today(), ...seen.read(store)], doors: games?.parts}, breathe) // the same song built again opens the same way
     report.say("made", {heard}); const at = place(); made.shift(from - at) // the song went on while the sea was built
     const last = canvas
     const present = async () => { // onto the page with it
@@ -303,7 +305,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     since0 += elapsed; owed ||= steps > 0
     if (steps) {
       const playing = !audio.paused && !!rows, a = place()
-      if (changed && playing) { world.next(since(a), seen.read(store)); offset = a - world.frame.t; changed = false; fresh = true } // another song: the world goes on
+      if (changed && playing) { world.next(since(a), [seen.today(), ...seen.read(store)]); offset = a - world.frame.t; changed = false; fresh = true } // another song: the world goes on
       else if (playing) {
         const drift = a - world.frame.t - offset
         if (Math.abs(drift) > .12) { world.shift(-drift); offset += drift } // a pause, a stall or a seek moves the releases, it is not a new song
@@ -327,7 +329,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     wake()
   }
   function wake() { if (!frameId && !lost && !building && !document.hidden) frameId = requestAnimationFrame(frame) }
-  document.addEventListener("visibilitychange", () => { if (document.hidden) report.send(); clock.reset(); if (world?.pace.rest()) { scale = world.pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { report.send(); if (id && shown === id && world?.record) seen.keep(store, world.record.next) } clock.reset(); if (world?.pace.rest()) { scale = world.pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
   addEventListener("jam:world-wake", wake)
   await new Promise(done => setTimeout(done, 60)) // let the notice show
   try { await new Promise((ok, no) => { opened = ok; build().catch(error => world ? stop() : no(error)) }) }
