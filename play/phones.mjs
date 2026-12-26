@@ -24,17 +24,17 @@ export function keepOn(disk) {
 }
 
 // The last version that was released without stamps, taken from git and not from memory.
-export const BEFORE = "4cc19d5";
+export const BEFORE = "0d9b010";
 export const beforeFile = name => { try { return execFileSync("git", ["-C", ROOT, "show", BEFORE + ":play/" + name], { maxBuffer: 1e8, stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; } };
 export async function before() {
   if (!beforeFile("kit/recorder.mjs")) return null; const dir = mkdtempSync(join(tmpdir(), "before-")); process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
-  execFileSync("tar", ["-x", "-C", dir], { input: execFileSync("git", ["-C", join(ROOT, ".."), "archive", BEFORE, "play/kit", "play/games"], { maxBuffer: 1e8 }) });
-  const from = name => import(pathToFileURL(join(dir, "play", name))), [{ createRecorder }, { createDesk }, { load }] = await Promise.all(["kit/recorder.mjs", "kit/desk.mjs", "games/index.mjs"].map(from));
-  return { createRecorder, createDesk, load };
+  execFileSync("tar", ["-x", "-C", dir], { input: execFileSync("git", ["-C", join(ROOT, ".."), "archive", BEFORE, "play/kit", "play/games", "play/versions"], { maxBuffer: 1e8 }) });
+  const from = name => import(pathToFileURL(join(dir, "play", name))), [{ createRecorder }, { createDesk }, { load }, { loadPairs }] = await Promise.all(["kit/recorder.mjs", "kit/desk.mjs", "games/index.mjs", "versions/pairs.mjs"].map(from));
+  return { createRecorder, createDesk, load, loadPairs };
 }
 // An old page: its recorder and desk, and how its app.mjs put them together.
-export function oldPage(old, games, disk, { post, row = () => {} }) {
-  const keep = keepOn(disk), recorder = old.createRecorder({ keep, shelf: disk, post, every: () => {}, wait: () => {}, clock: () => 1e12 }), desk = old.createDesk(games, { keep, tell: (kind, body) => { if (recorder.on) row(kind, body); } });
+export function oldPage(old, games, disk, { post, row = () => {}, pairs = [] }) {
+  const keep = keepOn(disk), recorder = old.createRecorder({ keep, shelf: disk, post, every: () => {}, wait: () => {}, clock: () => 1e12 }), desk = old.createDesk(games, { keep, pairs, tell: (kind, body) => { if (recorder.on) row(kind, body); } });
   return { recorder, desk, keep, go(name, body) { try { desk.do(name, body); } catch { recorder.see(desk, name, body, true); return false; } recorder.see(desk, name, body); return true; },
     tap() { recorder.turn(!recorder.on); }, hears() { const on = disk.m.get("lab:quiet") !== "true"; recorder.turn(on); } };
 }

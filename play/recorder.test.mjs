@@ -11,6 +11,7 @@ import { createRecorder } from "./kit/recorder.mjs";
 import { createOutbox } from "./kit/outbox.mjs";
 import { openSession, replay } from "./kit/session.mjs";
 import { pack, tapeOf, unpack, visits } from "./kit/tape.mjs";
+import { loadPairs } from "./versions/pairs.mjs";
 import { Disk, before, keepOn, oldPage } from "./phones.mjs";
 const { pieceOk } = createRequire(import.meta.url)("../play-records.js");
 
@@ -233,6 +234,44 @@ test("a page says when it cannot be sure that off will last, and not when nobody
   assert.deepEqual(lasts((disk, consent) => consent.turn(false)), [false, true]); assert.deepEqual(lasts((disk, consent) => { disk.stuck = true; consent.turn(false); }), [false, false]);
   assert.deepEqual(lasts((disk, consent) => { disk.blind = true; consent.turn(true); consent.turn(false); }), [false, false], "nothing can be read"); assert.deepEqual(lasts((disk, consent) => { consent.turn(false); disk.blind = true; }), [false, true], "it was written down before");
   assert.deepEqual(lasts(disk => { disk.blind = true; }), [false, true], "nobody chose");
+});
+// The update itself. What the page of the version before has left on a phone is what somebody has won so far.
+const long = async load => (await load()).filter(game => Array.isArray(game.ladder)), wins = (q, score = 77) => { const { s } = q.desk.match; s.score = score; s.win("Test"); q.desk.settle(); q.recorder.frame(q.desk, 16); };
+const updated = (disk, list, pairs = []) => { const q = pagesOn(disk); q.rows = []; q.desk = createDesk(list, { keep: keepOn(disk), pairs, tell: (kind, body) => q.rows.push({ kind, ...body }) }); q.of = id => q.desk.do("games").find(it => it.id === id); return q; };
+test("a long run of the version before is carried on to its best score and next level, and recorded, in every game that has them", { skip: gone }, async () => {
+  const now = await long(load), then = await long(old.load); assert.ok(now.length > 1); assert.deepEqual(then.map(g => g.id), now.map(g => g.id));
+  for (const { id, ladder } of now) for (const was of ["never off", "off once", "off once, twice put down", "off now"]) {
+    const what = id + ", " + was, disk = new Disk(), before = Object.assign(oldPage(old, then, disk, { post: async () => 204 })); before.touch = () => { before.desk.do("touch", { type: "down", x: 200, y: 500 }); before.desk.match.pass(.4); before.desk.do("touch", { type: "up", x: 260, y: 520 }); before.desk.match.pass(.4); };
+    if (was !== "never off") { before.tap(); before.tap(); } before.go("open", { game: id }); before.go("start", { seed: 70389 }); before.touch(); before.go("home"); if (was === "off now") before.tap(); assert.match([...disk.m.keys()].join(), new RegExp("lab:run:" + id), what);
+    let q = updated(disk, now); assert.equal(q.recorder.on, was !== "off now"); assert.equal(q.of(id).waiting, true, what); q.go("open", { game: id }); assert.ok(q.go("carry"), what); assert.equal(q.desk.match.seed ?? q.desk.match.session.seed, 70389);
+    if (was.endsWith("down")) { q.touch(); q.go("home"); q = updated(disk, now); q.go("open", { game: id }); assert.ok(q.go("carry"), what); } q.touch(); wins(q); assert.deepEqual([q.of(id).best, q.of(id).level, q.desk.last.climbed], [77, 1, true], what); q.go("home"); q.recorder.flush(); await settle();
+    const sent = told(q.site.rows).length + q.rows.length; assert.equal(sent > 0, was === "never off", what + ": sent " + sent);
+    const later = updated(disk, now); assert.deepEqual([later.of(id).best, later.of(id).level], [77, 1], what + ", in the next visit"); assert.equal(later.of(id).told.best, was === "never off" ? 77 : was === "off now" ? 0 : undefined, what);
+    assert.ok(later.go("open", { game: id })); assert.ok(later.go("start", { seed: 1, level: 1 }), what + ": level 2 is locked"); wins(later, 99); assert.equal(later.of(id).best, 99); assert.equal(later.of(id).told.best, was === "off now" ? 0 : 99, "the next best is an open one"); assert.equal(ladder.length > 1, true);
+  }
+});
+test("a run put down in the open is still won in the open after recording was off and on, and is not sent", async () => {
+  const disk = new Disk(), q = pagesOn(disk), root = () => q.desk.do("games").find(it => it.id === "root"); q.go("open", { game: "root" }); q.go("start", { seed: 5001 }); q.touch(); q.go("home"); q.recorder.flush(); await settle(); const had = [told(q.site.rows).length, q.rows.length]; q.recorder.turn(false); q.recorder.turn(true);
+  q.go("open", { game: "root" }); assert.ok(q.go("carry")); q.touch(); wins(q); q.recorder.flush(); await settle(); assert.deepEqual([root().best, root().level, root().told.best], [77, 1, undefined]); assert.deepEqual([told(q.site.rows).length, q.rows.length], had);
+  // One private touch, and it is won in private.
+  const other = new Disk(), r = pagesOn(other), mine = () => r.desk.do("games").find(it => it.id === "root"); r.go("open", { game: "root" }); r.go("start", { seed: 5001 }); r.touch(); r.go("home"); r.recorder.turn(false); r.recorder.turn(true); r.go("open", { game: "root" }); r.go("carry"); r.touch(); r.recorder.turn(false); r.touch(); r.go("home"); r.recorder.turn(true); r.go("open", { game: "root" }); assert.ok(r.go("carry")); wins(r); assert.deepEqual([mine().best, mine().level], [0, 0]); r.recorder.turn(false); assert.deepEqual([mine().best, mine().level], [77, 1]);
+});
+test("what else the version before left is there: best scores, counts, levels, rivals, answers and the version choice", { skip: gone }, async () => {
+  const disk = new Disk(), then = await old.load(), now = await load(), oldPairs = await old.loadPairs(), pairs = await loadPairs(), before = oldPage(old, then, disk, { post: async () => 0, pairs: oldPairs }), play = (page, game, end) => { page.go("open", { game }); page.go("start", { seed: 5 }); page.desk.do("touch", { type: "down", x: 200, y: 500 }); page.desk.match.pass(.1); end(page.desk.match.s); page.desk.settle(); };
+  play(before, "bowl", s => { Object.assign(s, { score: 5, mine: 5, theirs: 0 }); s.end("Test"); }); play(before, "root", s => { s.score = 50; s.win("Test"); }); before.go("rate", { feel: "hooked" }); play(before, "leap", s => { s.score = 9; s.end("Test"); }); before.go("home"); const list = page => page.desk.do("games").map(({ told, ...card }) => card), left = list(before), form = JSON.parse(disk.m.get("lab:form:bowl:3"));
+  // One version tried to the end, and the other put down half way.
+  before.go("choose"); before.go("open", { side: "first" }); before.go("start", { seed: 5 }); before.desk.do("touch", { type: "down", x: 200, y: 500 }); before.desk.match.pass(.1); before.go("choose"); before.go("open", { side: "second" }); before.go("start", { seed: 70389 }); before.desk.do("touch", { type: "down", x: 200, y: 500 }); before.desk.match.pass(.1); before.go("home"); const choice = before.desk.do("choose");
+  const q = updated(disk, now, pairs); assert.deepEqual(list(q), left); assert.deepEqual(q.desk.do("choose"), choice); assert.deepEqual(choice.played, ["first"]);
+  assert.ok(q.go("open", { side: "second" })); assert.equal(q.desk.do("look").choose.waiting, true); assert.ok(q.go("carry")); wins(q); assert.ok(q.go("choose")); assert.ok(q.go("prefer", { side: "first" })); assert.equal(q.desk.do("choose").left, choice.left - 1);
+  q.go("open", { game: "bowl" }); q.go("start", { seed: 6 }); assert.equal((q.desk.match.session ?? q.desk.match).tune.rival, form.rival);
+});
+test("a best score that is not to be told gives way to the next open one that is higher, and not to a lower one", () => {
+  const disk = new Disk(), q = pagesOn(disk), leap = () => q.desk.do("games").find(it => it.id === "leap"), over = score => { q.go("open", { game: "leap" }); q.go("start", { seed: 5 }); q.touch(); q.desk.match.s.score = score; q.desk.match.s.end("Test"); q.desk.settle(); q.recorder.frame(q.desk, 16); q.go("home"); };
+  over(40); q.recorder.turn(false); disk.room = disk.size + 5; over(900); assert.equal(leap().best, 900); disk.room = Infinity; q.recorder.turn(true); over(300); assert.equal(leap().told.best, undefined, "nobody knows whether 300 is the best"); const count = leap().told.plays; over(1100); assert.deepEqual([leap().best, leap().told.best], [1100, 1100]); over(1200); assert.deepEqual([leap().best, leap().told.best, leap().told.plays], [1200, 1200, count === undefined ? undefined : count + 2]); q.recorder.turn(false); assert.equal(leap().best, 1200);
+});
+test("a page warns when the phone cannot be read at the moment somebody turns recording off", () => {
+  const disk = new Disk(), q = pagesOn(disk), consent = consentOf(q.keep); q.go("open", { game: "leap" }); q.go("start", { seed: 5 }); q.touch(); q.recorder.tick(); disk.blind = true; q.recorder.turn(false); assert.deepEqual([consent.on, consent.kept], [false, false]);
+  disk.blind = false; assert.deepEqual([consent.on, consent.kept], [false, false], "the phone still says on"); assert.equal(pagesOn(disk).recorder.on, true); q.recorder.turn(true); q.recorder.turn(false); assert.deepEqual([consent.on, consent.kept], [false, true]);
 });
 // Whatever the order: each number that is sent is the one that would be sent if no match had been played in private.
 // Every order is played twice, the second time with the switches and without the private matches.

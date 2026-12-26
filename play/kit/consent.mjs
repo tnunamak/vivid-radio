@@ -43,7 +43,7 @@ function open(keep) {
     // nobody knows if it could not be read when somebody chose it.
     get kept() { const { says, may } = phone(); return says ? !may : sure; },
     turn(on) {
-      if (on === (now() !== null)) return; mine = null;
+      if (on === (now() !== null)) { if (!on && !phone().says) sure = false; return; } mine = null; // Off already, for it cannot be read. That may not last.
       // Both ways round, no other page finds the answer "on" beside the number of before.
       if (on) { const number = draw(); keep.set("quiet", false); hold(number); return; }
       keep.set("quiet", true); keep.set("phone", null); if (phone().may) keep.set("quiet", true); // Without the number a full phone has room for the word.
