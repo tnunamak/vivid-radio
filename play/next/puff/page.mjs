@@ -164,3 +164,5 @@ function frame(now) {
 size(); restart(); requestAnimationFrame(now => { before = now; frame(now); });
 // For whoever looks at the page from outside: the match as it stands, and its log.
 globalThis.puff = { get s() { return s; }, get log() { return { seed: s.seed, log, ticks: s.tick }; } };
+// For the page around this one, which records the match: ../desk.mjs.
+globalThis.playing = { get s() { return s; }, get log() { return log; }, get level() { return level; }, sound: { ready: wake, heard: () => ac ? [ac.state, ac.currentTime] : ["none", 0] }, muted: false };

@@ -1,0 +1,44 @@
+// Opens straight into one game, with a quiet way to the others. Each game keeps a page of its
+// own and is shown in a frame, so one visit can be followed from game to game.
+import { createDesk } from "./desk.mjs";
+import { GAMES } from "./games.mjs";
+
+const ids = Object.keys(GAMES), nav = document.querySelector("nav"), stage = document.querySelector("main"), chance = most => crypto.getRandomValues(new Uint32Array(1))[0] % most;
+const keep = {
+  get(name) { try { return JSON.parse(localStorage.getItem("lab:" + name)) ?? undefined; } catch { return undefined; } },
+  set(name, value) { try { localStorage.setItem("lab:" + name, JSON.stringify(value)); } catch { /* Private windows forget. */ } },
+};
+// Chance decides once which game this phone opens with. What somebody goes to from there is their choice.
+let first = keep.get("first"); if (!ids.includes(first)) keep.set("first", first = ids[chance(ids.length)]);
+let frame = null, desk = null, recorder = null, game = null, last = 0;
+const page = () => frame?.contentWindow?.playing;
+
+function open(id) {
+  game = id; desk?.open(id); frame?.remove(); const { name, folder } = GAMES[id]; document.title = name;
+  // A new frame each time leaves nothing behind for the Back button.
+  const mine = frame = Object.assign(document.createElement("iframe"), { title: name, src: folder + "/index.html?seed=" + chance(2 ** 31) });
+  mine.onload = () => {
+    if (mine !== frame) return; const view = mine.contentWindow, colour = view.getComputedStyle(view.document.body).backgroundColor; document.body.style.background = colour; document.querySelector("[name=theme-color]").content = colour;
+    if (!page()) recorder?.fault("The game did not start", folder); // Without it nothing would be recorded, and nobody would know.
+    view.addEventListener("error", e => recorder?.fault(e.message, (e.filename ?? "").split("/").pop() + ":" + e.lineno));
+    view.addEventListener("pointerup", () => { if (!page()?.muted) page()?.sound.ready(); }); // An iPhone only wakes its sound as a finger lifts.
+  };
+  stage.append(mine);
+  nav.replaceChildren(...ids.filter(q => q !== id).map(q => Object.assign(document.createElement("button"), { type: "button", textContent: GAMES[q].name, onclick: () => open(q) })));
+}
+open(first);
+
+// The recorder only watches. The game is already there, and goes on without it.
+const recording = import("../kit/recorder.mjs").then(({ createRecorder }) => createRecorder({
+  keep, shelf: (() => { try { return localStorage; } catch { return null; } })(), sound: () => page()?.sound.heard(), muted: () => !!page()?.muted,
+  rules: fetch("../stamp.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(q => q?.rules, () => null),
+  about: () => ({ page: "next", first, w: innerWidth, h: innerHeight, ratio: Math.round((devicePixelRatio || 1) * 100) / 100, touch: navigator.maxTouchPoints > 0, installed: matchMedia("(display-mode: standalone)").matches || navigator.standalone === true, calm: matchMedia("(prefers-reduced-motion: reduce)").matches }),
+  // A closed page still sends what was asked with keepalive. Some phones only have the beacon.
+  post: (text, late, signal) => { const to = "../api/trace" + (late ? "?late" : ""); try { return fetch(to, { method: "POST", headers: { "content-type": "application/json" }, body: text, keepalive: text.length < 6e4, signal }).then(r => r.status); } catch { return navigator.sendBeacon?.(to, new Blob([text], { type: "application/json" })) ? 204 : 0; } },
+})).catch(() => null);
+recorder = await recording; desk = createDesk({ keep, recorder }); desk.open(game);
+document.addEventListener("visibilitychange", () => recorder?.away(document.hidden));
+addEventListener("pagehide", () => recorder?.flush());
+addEventListener("storage", e => { if (e.key === "lab:quiet") recorder?.turn(e.newValue !== "true"); });
+addEventListener("error", e => recorder?.fault(e.message, (e.filename ?? "").split("/").pop() + ":" + e.lineno));
+requestAnimationFrame(function look(now) { requestAnimationFrame(look); desk.look(page(), now - last); last = now; });

@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: files
-        run: echo "files=$(ls play/*.test.mjs play-records.test.js | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+        run: echo "files=$(ls play/*.test.mjs play/next/*/*.test.mjs play-records.test.js | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
   test:
     needs: list
     runs-on: ubuntu-latest

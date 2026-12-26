@@ -317,3 +317,5 @@ function frame(now) {
   effects(); pad(); requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+// For the page around this one, which records the match: ../desk.mjs.
+globalThis.playing = { get s() { return s; }, get log() { return log; }, sound, get muted() { return muted; } };

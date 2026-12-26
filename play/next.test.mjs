@@ -1,0 +1,87 @@
+// The newer games at /play/next/. Every match there must reach the site and be the same match
+// when it is played again, and nothing the public sees may lead there.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { OPEN, ROOT, files } from "./files.mjs";
+import { gather } from "./gather.mjs";
+import { createRecorder } from "./kit/recorder.mjs";
+import { rowsOf } from "./kit/tape.mjs";
+import { createDesk } from "./next/desk.mjs";
+import { GAMES } from "./next/games.mjs";
+import { rulesFor, stamp } from "./rules.mjs";
+import { createLab } from "./serve.mjs";
+import { ask } from "./theatre.mjs";
+const need = createRequire(import.meta.url), { pieceOk } = need("../play-records.js"), ids = Object.keys(GAMES);
+const sure = async visit => { const out = []; for (const run of visit.runs) out.push((await rulesFor(run.tape, { name: run.rules, at: run.when, deep: 1 })).sure); return out; };
+
+test("every new game is served whole, is offered to the recorder, and is kept out of search and off every page", () => {
+  assert.deepEqual(readdirSync(join(ROOT, "next"), { withFileTypes: true }).filter(f => f.isDirectory()).map(f => f.name).sort(), Object.values(GAMES).map(g => g.folder).sort());
+  for (const { folder } of Object.values(GAMES)) {
+    const page = readFileSync(join(ROOT, "next", folder, "index.html"), "utf8"), script = /src="(?:\.\/)?([a-z]+\.mjs)"/.exec(page)[1]; assert.match(page, /name="robots" content="noindex"/); assert.match(readFileSync(join(ROOT, "next", folder, script), "utf8"), /^globalThis\.playing = /m);
+    for (const f of readdirSync(join(ROOT, "next", folder))) assert.equal(OPEN.test("next/" + folder + "/" + f), !f.includes(".test."), f);
+  }
+  assert.match(readFileSync(join(ROOT, "next/index.html"), "utf8"), /name="robots" content="noindex"/);
+  const site = join(ROOT, "../public"), seen = [...files().filter(f => !f.startsWith("next/")).map(f => join(ROOT, f)), ...readdirSync(site, { recursive: true }).map(f => join(site, f))].filter(f => /\.(html|m?js|css|json|webmanifest|txt|xml)$/.test(f));
+  assert.ok(seen.length > 50); assert.deepEqual(seen.filter(f => /play\/next|["'`(](\.?\/)?next\//.test(readFileSync(f, "utf8"))), [], "nothing public may link to the new games");
+});
+
+// The game's own page, without a page: its state, its log and its level.
+const parts = Object.fromEntries(await Promise.all(ids.map(async id => [id, await GAMES[id].load()])));
+function pageOf(id, { seed = 5, level = 3 } = {}) {
+  let match, due; const page = { s: null, log: null, level, again() { const tune = GAMES[id].tune({ s: parts[id].start(seed), level }); match = GAMES[id].begin(parts[id], seed, tune); page.s = match.s; page.log = []; due = []; },
+    send(...row) { page.log.push(id === "puff" ? [page.s.tick, 0, ...row] : [page.s.tick, ...row]); due.push(row); if (id === "puff") page.log.push([page.s.tick, 1, "m", 1, 1]); }, tick() { match.step(due); } };
+  page.again(); return page;
+}
+function phone() {
+  let now = 1e12; const rows = [], keep = new Map(), recorder = createRecorder({ keep, clock: () => now, wait: () => {}, every: () => {}, rules: Promise.resolve(stamp()), about: () => ({ page: "next", first: "puff", w: 390, h: 664 }), post: async text => { const body = JSON.parse(text); assert.ok(pieceOk(body), "the site would refuse this: " + text.slice(0, 300)); rows.push({ ...body, at: new Date(now).toISOString() }); return 204; } });
+  const desk = createDesk({ keep, recorder }), over = page => page.s.over ?? page.s.phase === "over";
+  // Waits a little, then swings a finger about until the match ends or the time is up.
+  const play = (page, seconds) => { for (let i = 0; i < seconds * 60 && !over(page); i++) { now += 1000 / 60; if (i >= 30 && i % 5 === 0) { const k = (i - 30) / 5; page.send(["d", "m", "m", "u"][k % 4], 60 + k * 37 % 280, 300 + k * 53 % 380); } page.tick(); if (!over(page)) page.tick(); desk.look(page, 1000 / 60); if (i % 300 === 0) recorder.tick(); } };
+  return { rows, desk, recorder, play, over, pass: ms => { now += ms; } };
+}
+test("matches, endings, restarts, changes of game and leaving are all recorded, and each match plays again to its mark", async t => {
+  const q = phone(), cross = pageOf("doublecross"), whip = pageOf("whiptail", { seed: 11 }), puff = pageOf("puff", { level: 4 }); await null; // The name of the rules is here before anybody plays.
+  q.desk.open("doublecross"); q.play(cross, 60); assert.ok(q.over(cross)); q.pass(900); cross.again(); q.play(cross, 4); cross.again(); q.desk.look(cross, 16); q.play(cross, 3);
+  q.desk.open("whiptail"); q.desk.look(undefined, 16); q.play(whip, 60); assert.ok(q.over(whip)); whip.again(); // Again at once, before another picture.
+  q.play(whip, 2); q.desk.open("puff"); q.play(puff, 12); q.recorder.away(true); await new Promise(r => setTimeout(r, 20));
+  const [visit] = gather({ trace: q.rows, play: [] }); assert.deepEqual(visit.missing, []);
+  assert.deepEqual(visit.runs.map(r => [r.game, r.end?.how ?? "cut off", !!r.end?.quit]), [["doublecross", "over", false], ["doublecross", "start", true], ["doublecross", "open", true], ["whiptail", "over", false], ["whiptail", "open", true], ["puff", "cut off", false]]);
+  assert.deepEqual(visit.runs.map(r => r.seed), [5, 5, 5, 11, 11, 5]); assert.deepEqual(visit.runs.at(-1).tune, { house: 4 }); assert.ok(visit.runs.every(r => r.rules === stamp() && r.tape.log.length > 5)); assert.deepEqual(await sure(visit), Array(6).fill("exact"));
+  assert.equal(visit.runs.at(-1).tape.log.some(([, , x]) => x === 1), false, "the rival's finger is not the person's");
+  // The proof has teeth: another level or another finger is another match.
+  const { tape } = visit.runs.at(-1), bent = { ...tape, log: tape.log, tune: { house: 1 } }; assert.equal((await rulesFor(bent, { deep: 1 })).sure, "differs");
+  const dir = await mkdtemp(join(tmpdir(), "next-")); t.after(() => rm(dir, { recursive: true })); await writeFile(join(dir, "trace.jsonl"), q.rows.map(r => JSON.stringify(r) + "\n").join(""));
+  assert.match(await ask(["visits", "--from", dir]), /doublecross \d+s, doublecross \d+s\*, doublecross \d+s\*, whiptail \d+s, whiptail \d+s\*, puff \d+s\*/);
+  const told = await ask(["tell", "last", "--from", dir]); for (const line of [/Opened Double Cross\./, /Match 6, Puff\. Their first time\. Played against House 4\./, /Started over at/, /Went to another game at/, /Touched it \d+ times/, /The visit stops here/, /(You|The rival) won \d+ to \d+|A draw/]) assert.match(told, line); assert.doesNotMatch(told, /unsure|may be wrong|undefined|NaN/);
+  assert.match(await ask(["compare", "whiptail", "--from", dir]), /whiptail: 2 runs by 1 phone/); assert.equal(JSON.parse(await ask(["state", "last", "1", "--from", dir])).state.over, true);
+});
+test("a page opened and never touched is a visit without a match", async () => {
+  const q = phone(), page = pageOf("puff"); q.desk.open("puff"); for (let i = 0; i < 300; i++) { page.tick(); q.desk.look(page, 16); } q.recorder.flush(); await new Promise(r => setTimeout(r, 5));
+  const [visit] = gather({ trace: q.rows, play: [] }); assert.equal(visit.runs.length, 0); assert.ok(visit.events.some(e => e.kind === "do" && e.game === "puff"));
+});
+
+const { chromium } = need("playwright-core"), browserAt = process.env.CHROME || chromium.executablePath(), shots = process.env.SHOTS;
+test("on a phone the page opens into a game, goes to the others and back, and every match arrives", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
+  const data = await mkdtemp(join(tmpdir(), "next-page-")), lab = process.env.SITE ? null : createLab({ data }); if (lab) await new Promise(r => lab.listen(0, "127.0.0.1", r));
+  const url = (process.env.SITE ?? "http://127.0.0.1:" + lab.address().port) + "/next/", browser = await chromium.launch({ executablePath: browserAt }); t.after(async () => { await browser.close(); lab?.close(); await rm(data, { recursive: true }); });
+  const context = await browser.newContext({ viewport: { width: 390, height: 664 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }), page = await context.newPage(), wrong = []; page.setDefaultTimeout(20000);
+  page.on("pageerror", e => wrong.push(e.message)); page.on("console", m => m.type() === "error" && wrong.push(m.text())); page.on("response", r => r.status() >= 400 && wrong.push(r.status() + " " + r.url()));
+  const hand = await context.newCDPSession(page), touch = (type, x, y) => hand.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] }), playing = () => page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing?.s), state = () => page.evaluate(() => { const { s, log } = document.querySelector("iframe").contentWindow.playing; return { tick: s.tick, log: log.length }; });
+  const swipe = async n => { for (let i = 0; i < n; i++) { const x = 90 + i * 67 % 200, y = 420 + i * 41 % 150; await touch("touchStart", x, y); for (let k = 1; k < 6; k++) { await touch("touchMove", x + k * 9 * (i % 2 ? 1 : -1), y - k * 14); await page.waitForTimeout(16); } await touch("touchEnd"); await page.waitForTimeout(120); } };
+  await page.addInitScript(() => { try { localStorage.getItem("lab:first") ?? localStorage.setItem("lab:first", JSON.stringify("doublecross")); } catch { /* A blank page keeps nothing. */ } }); await page.goto(url); await playing();
+  assert.equal(await page.title(), "Double Cross"); assert.deepEqual(await page.locator("nav button").allTextContents(), ["Whiptail", "Puff"]);
+  for (const id of ids) {
+    if (id !== ids[0]) { await page.tap("nav button:text-is('" + GAMES[id].name + "')"); await playing(); } await page.waitForTimeout(300); if (shots) await page.screenshot({ path: join(shots, id + "-start.png") });
+    await swipe(5); assert.ok((await state()).log > 10, id + " did not take the touches"); if (shots) await page.screenshot({ path: join(shots, id + "-play.png") });
+  }
+  await page.frameLocator("iframe").locator("button").tap(); await swipe(3); // Puff's only button starts it over.
+  await page.tap("nav button:text-is('Double Cross')"); await playing(); await swipe(2); await page.waitForTimeout(100); await page.goto("about:blank"); await page.goto(url); await playing(); assert.equal(await page.title(), "Double Cross", "a phone opens with the game it opened with before");
+  if (!lab) return; let visit; for (const end = Date.now() + 10000; Date.now() < end; await new Promise(r => setTimeout(r, 100))) { visit = gather({ trace: rowsOf(await readFile(join(data, "trace.jsonl"), "utf8").catch(() => "")), play: [] })[0]; if (visit?.runs.length === 5) break; }
+  assert.deepEqual(visit.runs.map(r => [r.game, r.end?.how]), [["doublecross", "open"], ["whiptail", "open"], ["puff", "start"], ["puff", "open"], ["doublecross", undefined]]); assert.deepEqual(await sure(visit), Array(5).fill("exact"), "the page and the rules played different games");
+  assert.deepEqual(visit.missing, []); assert.deepEqual(wrong, []); await context.close();
+});

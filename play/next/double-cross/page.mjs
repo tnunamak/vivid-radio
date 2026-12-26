@@ -135,3 +135,5 @@ resize();
 addEventListener("resize", resize);
 requestAnimationFrame(frame);
 sound.prepare("string");
+// For the page around this one, which records the match: ../desk.mjs.
+globalThis.playing = { get s() { return s; }, get log() { return log; }, sound, get muted() { return !audible; } };
