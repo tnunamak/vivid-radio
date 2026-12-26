@@ -45,9 +45,24 @@ function reply(world, strokes, path, past, preview) {
   return (preview.x[END] - W / 2) * (past.side ? -1 : 1);
 }
 
-export function choose({ world, past, moves, path, free, turn, seed, round, level }) {
-  const r = random(seed ^ Math.imul(round + 1, 0x7a1701) ^ Math.imul(moves.length + 1, 0x2f5249));
-  const dir = turn ? 1 : -1, work = ribbon(), repeated = repeat(past, moves, turn);
+export function choose(s) {
+  const r = random(s.seed ^ Math.imul(s.round + 1, 0x7a1701) ^ Math.imul(s.moves.length + 1, 0x2f5249));
+  const work = ribbon();
+  let plan = swing(s, r, work);
+  // A missed serve awards a point without giving the other player a
+  // touch. Take a little more care getting the star into play. Once
+  // the rally starts the first attempt stands, mistakes and all.
+  if (!s.moves.length) {
+    for (let i = 0; i < 2; i++) {
+      if (fall(s.world, [plan.move], work).side === s.turn) break;
+      plan = swing(s, r, work);
+    }
+  }
+  return plan;
+}
+
+function swing({ world, past, moves, path, free, turn, level }, r, work) {
+  const dir = turn ? 1 : -1, repeated = repeat(past, moves, turn);
   const test = repeated && ribbon();
   const count = LOOKS[level - 1] + (repeated ? 1 : 0), slip = SLIP[level - 1];
   let best = -Infinity, choice;

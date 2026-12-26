@@ -39,14 +39,18 @@ test("the invitation neither spends a turn nor competes with a real hand", () =>
 
 // Follow only the displayed arrow, with a quarter-second reaction time.
 // No inspection of the destination or correction after the pull begins.
-function guidedWins(level) {
-  let wins = 0;
+function followArrows(level) {
+  let wins = 0, serves = 0, gifts = 0;
   for (let i = 0; i < 60; i++) {
     const s = start(1951 + 108887 * i, { level });
     while (s.tick < 32000 && s.phase !== "over") {
       const cueAt = !s.round && !s.moves.length ? 113 : level === 1 ? 98 : 234;
       if (s.phase !== "ready" || s.age < cueAt) {
         step(s);
+        if (s.moves.length === 1 && s.events.some(e => e.kind === "release" && e.side === 1)) {
+          serves++;
+          if (s.point === 0) gifts++;
+        }
         continue;
       }
       assert.ok(invitationTime(s), "the arrow must already be visible");
@@ -65,11 +69,14 @@ function guidedWins(level) {
     assert.equal(s.phase, "over");
     if (s.winner === 0) wins++;
   }
-  return wins;
+  return { wins, serves, gifts };
 }
 
 test("following the arrows wins a first match but leaves room to learn the next one", () => {
-  const first = guidedWins(1), next = guidedWins(2);
-  assert.ok(first >= 55, "only " + first + " of 60 first matches won by following the guide");
-  assert.ok(next > 10 && next < 45, next + " of 60 rematches won without a change of aim");
+  const first = followArrows(1), next = followArrows(2);
+  assert.ok(first.wins >= 55, "only " + first.wins + " of 60 first matches won by following the guide");
+  assert.ok(next.wins > 10 && next.wins < 45, next.wins + " of 60 rematches won without a change of aim");
+  for (const { serves, gifts } of [first, next]) {
+    assert.ok(serves >= 60 && gifts < serves / 8, gifts + " of " + serves + " serves gave away the point untouched");
+  }
 });
