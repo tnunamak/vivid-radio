@@ -7,11 +7,13 @@ import { createRequire } from "node:module";
 import { load } from "./games/index.mjs";
 import { createDesk } from "./kit/desk.mjs";
 import { createRecorder } from "./kit/recorder.mjs";
+import { createOutbox } from "./kit/outbox.mjs";
 import { openSession, replay } from "./kit/session.mjs";
 import { pack, tapeOf, unpack, visits } from "./kit/tape.mjs";
+import { Disk, before, keepOn, oldPage } from "./phones.mjs";
 const { pieceOk } = createRequire(import.meta.url)("../play-records.js");
 
-const games = await load(["leap", "root"]), settle = () => new Promise(r => setTimeout(r, 5));
+const old = await before(), games = await load(["leap", "root"]), oldGames = await old?.load(["leap", "root"]), settle = () => new Promise(r => setTimeout(r, 5));
 class Shelf { m = new Map(); get length() { return this.m.size; } key(i) { return [...this.m.keys()][i] ?? null; } getItem(k) { return this.m.get(k) ?? null; } setItem(k, v) { this.m.set(k, String(v)); } removeItem(k) { this.m.delete(k); } }
 // A phone, and the site it sends to. Time only moves when it is told to.
 function phone({ keep = new Map(), shelf = new Shelf(), site = { rows: [], up: true }, ...more } = {}) {
@@ -134,27 +136,68 @@ test("a rating keeps the score of a match that was allowed, and never that of on
   const q = phone(), rated = () => { q.go("open", { game: "leap" }); q.go("start", { seed: 5 }); q.play(.5); q.desk.match.s.end("Test"); q.desk.settle(); return () => { q.go("rate", { feel: "fine" }); const { score, plays } = q.told.at(-1); return [typeof score, plays]; }; };
   assert.deepEqual(rated()(), ["number", 1]); q.recorder.turn(false); const later = rated(); q.recorder.turn(true); assert.deepEqual(later(), ["undefined", undefined]); assert.deepEqual(rated()(), ["number", undefined]);
 });
-// The live games, in every order of up to five steps and then home. Each match has a seed of its own, so
-// whatever is sent of one can be found: by the recorder, as a finished match, as a rating or as a choice.
-test("in every order of matches, switches here and on another page, ratings and runs put down, nothing private is told and nothing allowed is lost", async t => {
-  const STEPS = ["leap", "root", "play", "turn", "other", "carry", "rate", "end"], plain = { every: () => {}, wait: () => {}, clock: () => 1e12, post: async () => 204 }; let all = 0, kept = 0, seed;
+
+// The pages of the version before, their real code, on the same phone.
+const none = { every: () => {}, wait: () => {}, clock: () => 1e12 }, gone = !old && "the version before is not in this copy of git", told = posts => posts.flatMap(p => p.events).filter(e => e[1] === "start" || e[1] === "hand");
+function pagesOn(disk) { const keep = keepOn(disk), rows = [], q = phone({ keep, shelf: disk }); q.desk = createDesk(games, { keep, tell: (kind, body) => rows.push(body) }); q.go = (name, body) => { let refused = false; try { q.desk.do(name, body); } catch { refused = true; } q.recorder.see(q.desk, name, body, refused); return !refused; }; q.rows = rows; q.touch = () => { q.desk.do("touch", { type: "down", x: 200, y: 500 }); q.desk.match.pass(.05); q.recorder.frame(q.desk, 16); }; return q; }
+const oldOn = disk => { const posts = [], rows = [], q = oldPage(old, oldGames, disk, { post: async text => { posts.push(JSON.parse(text)); return 204; }, row: (kind, body) => rows.push(body) }); return Object.assign(q, { posts, rows, touch() { q.desk.do("touch", { type: "down", x: 200, y: 500 }); q.desk.match.pass(.05); q.recorder.frame(q.desk, 16); } }); };
+test("a private run saved by the version before is carried on in private", { skip: gone }, async () => {
+  const disk = new Disk(), was = oldOn(disk); was.tap(); was.go("open", { game: "root" }); was.go("start", { seed: 5001 }); was.touch(); was.go("home"); was.tap(); await settle(); assert.deepEqual(told(was.posts), []);
+  const q = pagesOn(disk); q.go("open", { game: "root" }); assert.ok(q.go("carry"), "it can still be carried on"); q.touch(); q.go("home"); q.recorder.flush(); await settle(); assert.deepEqual([told(q.site.rows), q.rows], [[], []]);
+  q.go("open", { game: "root" }); assert.ok(q.go("carry")); q.go("home"); q.recorder.flush(); await settle(); assert.deepEqual([told(q.site.rows), q.rows], [[], []]);
+});
+test("a page of the version before that switches off and on closes what is played on the new page", { skip: gone }, async () => {
+  const disk = new Disk(), was = oldOn(disk), q = pagesOn(disk); q.go("open", { game: "leap" }); q.go("start", { seed: 5001 }); q.touch(); was.tap(); q.desk.do("touch", { type: "down", x: 111, y: 500 }); q.desk.match.pass(.05); was.tap(); q.touch(); q.go("home"); q.recorder.flush(); await settle();
+  assert.deepEqual([told(q.site.rows), q.rows], [[], []]); q.go("open", { game: "leap" }); q.go("start", { seed: 5002 }); q.touch(); q.go("home"); q.recorder.flush(); await settle(); assert.deepEqual(q.rows.map(r => r.seed), [5002], "the next match is recorded");
+  // The old page answers every switch by writing it once more. That must not go on for ever, nor count as another.
+  const number = disk.m.get("lab:phone"); was.hears(); was.hears(); assert.equal(disk.m.get("lab:phone"), number); assert.equal(q.recorder.on, true);
+});
+test("a private run saved by the new version is not there for a page of the version before", { skip: gone }, async () => {
+  const disk = new Disk(), was = oldOn(disk), q = pagesOn(disk); q.recorder.turn(false); was.hears(); q.go("open", { game: "root" }); q.go("start", { seed: 5001 }); q.touch(); q.go("home"); q.recorder.turn(true); was.hears();
+  was.go("open", { game: "root" }); assert.equal(was.go("carry"), false); was.go("start", { seed: 9 }); was.go("home"); was.recorder.flush(); await settle(); assert.doesNotMatch(JSON.stringify([was.posts, was.rows]), /5001/);
+  const later = pagesOn(disk); later.go("open", { game: "root" }); assert.ok(later.go("carry"), "the new page still has it"); assert.equal(later.desk.match.seed, 5001);
+});
+test("a phone that can no longer be read is quiet, and only a tap on the switch changes that", async () => {
+  for (const off of [true, false]) {
+    const disk = new Disk(), q = pagesOn(disk); if (off) q.recorder.turn(false); disk.blind = true; const play = seed => { q.go("open", { game: "leap" }); q.go("start", { seed }); q.touch(); q.go("home"); q.recorder.flush(); }; q.recorder.tick(); assert.equal(q.recorder.on, false); play(1); await settle(); assert.deepEqual([told(q.site.rows), q.rows], [[], []]);
+    disk.blind = false; assert.equal(q.recorder.on, false, "it stays as it was last seen"); play(2); disk.blind = true; q.recorder.turn(true); play(3); await settle(); assert.equal(q.recorder.on, true); assert.deepEqual(q.rows.map(r => r.seed), [3]);
+  }
+  const odd = new Disk(); odd.m.set("lab:quiet", '"maybe"'); assert.equal(pagesOn(odd).recorder.on, false); odd.m.set("lab:quiet", "{"); assert.equal(pagesOn(odd).recorder.on, false);
+});
+test("a rating the phone will not let go of is not posted again, and one it will not take still goes", async () => {
+  const disk = new Disk(), keep = keepOn(disk), recorder = createRecorder({ ...none, keep, shelf: disk, post: async () => 204 }), came = []; let answer; const box = createOutbox({ keep, post: body => { came.push(body.feel); return new Promise(r => { answer = r; }); } });
+  box.add({ feel: "one" }); await settle(); box.add({ feel: "two" }); disk.stuck = true; recorder.turn(false); answer(true); await settle(); assert.deepEqual(came, ["one"]); assert.equal(recorder.on, false); box.flush(); await settle(); assert.deepEqual(came, ["one"]);
+  recorder.turn(true); box.flush(); await settle(); assert.deepEqual(came, ["one"], "switched on again, it is still from before"); box.add({ feel: "three" }); await settle(); answer(true); await settle(); assert.deepEqual(came, ["one", "three"], "a full phone must not eat a rating");
+  const full = new Disk(); full.m.set("lab:said", "[]"); const roomy = keepOn(full), sent = [], late = createOutbox({ keep: roomy, post: async body => { sent.push(body); return up; } }); let up = false; full.stuck = true; late.add({ feel: "four" }); await settle(); up = true; late.flush(); await settle(); late.flush(); await settle(); assert.deepEqual(sent, [{ feel: "four" }, { feel: "four" }]);
+});
+// The live games, in every order. Each match has a seed of its own, so whatever is sent of one can be
+// found: by the recorder, as a finished match, as a rating or as a choice. `other` is a new page and
+// `old` one of the version before. blind and stuck are a phone that cannot be read, or not written.
+test("in every order of matches, switches on three pages, ratings, runs put down and a failing phone, nothing private is told and nothing allowed is lost", async t => {
+  const STEPS = ["leap", "root", "play", "turn", "other", "carry", "rate", "end"], MORE = [...STEPS, ...(old ? ["old", "old carry"] : []), "blind", "stuck"], FIRST = ["leap", "root", "turn", "other", "carry", "old", "blind", "stuck"]; let all = 0, kept = 0, seed;
   const once = async (quiet, steps) => {
-    const keep = new Map(quiet ? [["quiet", true]] : []), shelf = new Shelf(), matches = new Map(), books = new Map(), why = () => (quiet ? "off: " : "on: ") + steps.join(" "); let on = !quiet, age = 0, now = null; const wrong = []; // Not thrown: the recorder survives whatever its post does.
-    const clean = m => !!m && on && m.on && m.age === age, check = (seed, how) => { if (!clean(matches.get(seed))) wrong.push(how + " of a private match: " + why()); else matches.get(seed)[how] = true; }, rated = [];
-    const recorder = createRecorder({ ...plain, keep, shelf, post: async text => { const { events } = JSON.parse(text); if (!on) wrong.push("sent while it was off: " + why()); for (const [, kind, more] of events) { if (kind === "start") { books.set(more.run, more.seed); check(more.seed, "trace"); } if (kind === "hand" || kind === "end") check(books.get(more.run), "trace"); } return 204; } });
-    const other = createRecorder({ ...plain, keep, shelf: new Shelf() }), desk = createDesk(games, { keep, tell: (kind, body) => { if (kind === "play") check(body.seed, "row"); else rated.push(body); } }), go = (name, body) => { let refused = false; try { desk.do(name, body); } catch { refused = true; } recorder.see(desk, name, body, refused); return !refused; };
-    const touch = () => { if (desk.screen !== "play") return; desk.do("touch", { type: "down", x: 200, y: 500 }); desk.match.pass(.02); recorder.frame(desk, 16); recorder.tick(); if (now) now.touched = true; };
+    const disk = new Disk(), keep = keepOn(disk), matches = new Map(), books = new Map(), rated = [], wrong = [], why = () => (quiet ? "off: " : "on: ") + steps.join(", "); if (quiet) disk.m.set("lab:quiet", "true"); let on = !quiet, age = 0, now = null; // wrong is not thrown at once: the recorder survives whatever its post does.
+    const clean = m => !!m && on && m.on && m.age === age, check = (seed, how) => { if (!clean(matches.get(seed))) wrong.push(how + " of a private match: " + why()); else matches.get(seed)[how] = true; };
+    const recorder = createRecorder({ ...none, keep, shelf: disk, post: async text => { const { events } = JSON.parse(text); if (!on) wrong.push("sent while it was off: " + why()); for (const [, kind, more] of events) { if (kind === "start") { books.set(more.run, more.seed); check(more.seed, "trace"); } if (kind === "hand" || kind === "end") check(books.get(more.run), "trace"); } return 204; } });
+    const desk = createDesk(games, { keep, tell: (kind, body) => { if (kind === "play") check(body.seed, "row"); else rated.push(body); } }), go = (name, body) => { let refused = false; try { desk.do(name, body); } catch { refused = true; } recorder.see(desk, name, body, refused); return !refused; };
+    // An old page may send a run that was allowed as far as it goes. It must never find a touch made in private.
+    const theirs = seed => { if (matches.get(seed)?.tainted) wrong.push("an old page sent a private run: " + why()); }, uses = steps.some(q => q.startsWith("old")), was = uses && oldPage(old, oldGames, disk, { post: async text => { for (const [, kind, more] of JSON.parse(text).events) if (kind === "start") theirs(more.seed); return 204; }, row: (kind, body) => theirs(body.seed) }), other = steps.includes("other") && createRecorder({ ...none, keep: keepOn(disk), shelf: disk, post: async () => 204 });
+    const changed = work => { const said = disk.m.get("lab:quiet"); work(); if (was && disk.m.get("lab:quiet") !== said) was.hears(); }, touch = () => { if (desk.screen !== "play") return; desk.do("touch", { type: "down", x: 200, y: 500 }); desk.match.pass(.02); recorder.frame(desk, 16); recorder.tick(); if (now) { now.touched = true; if (!on) now.tainted = true; } };
     for (const step of steps) {
-      if (step === "leap" || step === "root") { go("open", { game: step }); matches.set(++seed, now = { on, age, game: step }); go("start", { seed }); touch(); }
+      if (step === "leap" || step === "root") { go("open", { game: step }); matches.set(++seed, now = { on, age }); go("start", { seed }); touch(); }
       else if (step === "play") touch();
-      else if (step === "turn") { on = !on; age++; recorder.turn(on); }
-      else if (step === "other") { on = !on; age++; other.turn(on); }
+      else if (step === "turn") { on = !on; age++; changed(() => recorder.turn(on)); }
+      else if (step === "other" || step === "old") { if (disk.blind || disk.stuck) continue; const page = step === "old" ? was.recorder : other; changed(() => page.turn(!page.on)); on = page.on; age++; }
       else if (step === "carry") { go("home"); go("open", { game: "root" }); if (go("carry")) { now = matches.get(desk.match.seed); touch(); } }
-      else if (step === "rate") { if (desk.game) { go("rate", { feel: "fine" }); if (rated.at(-1)?.score != null && !clean(now)) assert.fail("the score of a private match: " + why()); } }
+      else if (step === "old carry") { if (!disk.blind && was.recorder.on) { was.go("open", { game: "root" }); was.go("carry"); was.go("home"); was.recorder.flush(); } }
+      else if (step === "rate") { if (desk.game) { go("rate", { feel: "fine" }); if (rated.at(-1)?.score != null && !clean(now)) wrong.push("the score of a private match: " + why()); } }
+      else if (step === "blind") { disk.blind = !disk.blind; recorder.tick(); if (on) { on = false; age++; } } // Readable again, it says nothing of a tap made meanwhile. That is unclear, so quiet.
+      else if (step === "stuck") disk.stuck = !disk.stuck;
       else if (desk.screen === "play") { desk.match.s.end("Test"); desk.settle(); recorder.frame(desk, 16); }
+      if (recorder.on !== on) wrong.push("the page shows " + (on ? "off" : "on") + " after " + step + ": " + why());
     }
     go("home"); recorder.flush(); await null; await null; await null; assert.deepEqual(wrong, []); for (const m of matches.values()) if (m.touched && clean(m)) { kept++; if (!m.trace || !m.row) assert.fail("an allowed match was lost: " + why()); }
   };
-  const walk = async (quiet, steps) => { if (steps.length) { all++; seed = 7000; await once(quiet, steps); } if (steps.length < 5) for (const step of STEPS) if (steps.length || step !== "play" && step !== "end" && step !== "rate") await walk(quiet, [...steps, step]); };
-  for (const quiet of [false, true]) await walk(quiet, []); t.diagnostic(all + " orders, " + kept + " matches that had to come"); assert.ok(kept > 1000);
+  const walk = async (all_, long, quiet, steps) => { if (steps.length) { all++; seed = 7000; await once(quiet, steps); } if (steps.length < long) for (const step of all_) if (steps.length || FIRST.includes(step)) await walk(all_, long, quiet, [...steps, step]); };
+  for (const quiet of [false, true]) { await walk(STEPS, 5, quiet, []); await walk(MORE, 4, quiet, []); } t.diagnostic(all + " orders, " + kept + " matches that had to come"); assert.ok(kept > 1000);
 });

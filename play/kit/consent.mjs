@@ -1,37 +1,48 @@
 // May this leave the phone? Asked of the moment a thing was made, never only of now.
 //
-// Each time recording is turned off or on, the phone takes a new stamp. Whatever can be sent
-// keeps the stamp of the moment it began: a match, a rating, a choice, a visit. Nothing made
-// while recording is off gets one. A thing may go only while its stamp is still the phone's, so
-// one switch closes everything before it, on every page and in every later visit, for good.
-const known = new WeakMap(), hex = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), b => b.toString(16).padStart(2, "0")).join("");
+// The phone has a number, forgotten whenever recording is turned off and drawn anew when it is
+// turned on. That number is the stamp of its time. Whatever can be sent keeps the stamp of the
+// moment it began: a match, a rating, a choice, a visit. It may go only while the phone still has
+// that number, so one switch closes everything before it, on every page and in later visits.
+// The page of the version before does the same to the number, so its switch counts here too.
+//
+// Whatever is unclear is private: no stamp, a phone that cannot be read, a word nobody knows.
+const known = new WeakMap(), NUMBER = /^[0-9a-f]{16}$/, hex = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("");
 
-// Everybody who asks about one phone gets the same answer. keep remembers small answers for it.
+// Everybody on one page who asks about the phone gets the same answer. keep remembers small
+// answers for it. look, if keep has it, is get that throws when the phone cannot be read.
 export function consentOf(keep) {
   if (!known.has(keep)) known.set(keep, open(keep));
   return known.get(keep);
 }
 function open(keep) {
-  // Only for a phone that keeps nothing: what was chosen here holds as long as the page lives.
-  let shut = false, extra = "";
-  const stamp = () => (keep.get("era") ?? "") + extra;
-  // A phone that was told to be quiet before there were stamps. What it holds may be from then.
-  if (keep.get("era") === undefined && (keep.get("quiet") === true || keep.get("hushed"))) keep.set("era", hex());
-  const consent = {
-    get on() { return !shut && keep.get("quiet") !== true; },
+  // closed holds the numbers this page has seen end. They stay closed when the phone could not
+  // write that down. mine is a number the phone did not take: it holds until the phone changes.
+  const closed = new Set(), read = name => (keep.look ?? keep.get).call(keep, name) ?? null; let last = null, mine = null;
+  function phone() {
+    try {
+      const quiet = read("quiet"), number = read("phone"), may = quiet === null || quiet === false;
+      return { says: JSON.stringify([quiet, number]), may, ever: quiet !== null, stamp: may && typeof number === "string" && NUMBER.test(number) ? number : null };
+    } catch { return { says: "", may: false, ever: true, stamp: null }; }
+  }
+  // The stamp for something made now, or null while recording is off.
+  function now() {
+    const { says, stamp } = phone(); if (mine?.says !== says) mine = null;
+    const found = mine?.stamp ?? (closed.has(stamp) ? null : stamp); if (last && last !== found) closed.add(last);
+    return last = found;
+  }
+  const draw = () => { const number = hex(); keep.set("phone", number); return number; }, hold = number => { const { says, stamp } = phone(); if (stamp !== number) mine = { says, stamp: number }; };
+  { const { may, stamp } = phone(); if (may && !stamp) hold(draw()); }
+  return {
+    get on() { return now() !== null; }, stamp: now, good: stamp => typeof stamp === "string" && stamp === now(),
     // Was it ever off? Then a best score or a count of plays may tell of that time.
-    get ever() { return stamp() !== ""; },
-    // The stamp for something made now, or null, which is never good.
-    stamp: () => consent.on ? stamp() : null,
-    // What was stored without a stamp is from a phone that had never been switched.
-    good: (mark = "") => consent.on && mark === stamp(),
+    get ever() { return closed.size > 0 || phone().ever; },
     turn(on) {
-      if (on === consent.on) return; const mark = hex();
-      // The stamp goes first, so that no other page ever sees the new answer with the old stamp.
-      keep.set("era", mark); if (keep.get("era") !== mark) extra = mark;
-      keep.set("quiet", !on); shut = !on && keep.get("quiet") !== true;
-      if (!on) for (const name of ["phone", "visits", "unsent"]) keep.set(name, null);
+      if (on === (now() !== null)) return; mine = null;
+      // Both ways round, no other page finds the answer "on" beside the number of before.
+      if (on) { const number = draw(); keep.set("quiet", false); hold(number); return; }
+      keep.set("quiet", true); for (const name of ["phone", "visits", "said", "unsent"]) keep.set(name, null);
+      if (last) closed.add(last); const { stamp } = phone(); if (stamp) closed.add(stamp);
     },
   };
-  return consent;
 }

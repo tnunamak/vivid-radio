@@ -3,10 +3,12 @@
 import { ORIGINALS, EARLIER, CLASSICS, load } from "./games/index.mjs";
 import { consentOf } from "./kit/consent.mjs";
 import { FEELINGS, createDesk } from "./kit/desk.mjs";
+import { keep } from "./kit/keep.mjs";
 import { createLens } from "./kit/lens.mjs";
 import { createMatch } from "./kit/match.mjs";
 import { H, W, clamp } from "./kit/run.mjs";
 import { pack } from "./kit/tape.mjs";
+import { createOutbox } from "./kit/outbox.mjs";
 import { createRoom } from "./kit/room.mjs";
 import { createSound } from "./kit/sound.mjs";
 import { loadPairs } from "./versions/pairs.mjs";
@@ -17,24 +19,16 @@ if (inside) { document.documentElement.classList.add("inside", "peek"); document
 const $ = q => document.querySelector(q), all = q => document.querySelectorAll(q);
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, flat = createSound(), room = createRoom(), sound = { on(v) { flat.on(v); room.on(v); }, ready: () => (spoke = voice()).ready(), band: (...a) => voice().band(...a), heard: () => spoke.heard() };
 const voice = () => desk.game?.space ? room : flat; let spoke = flat; // The last one to sound: a match is still being written down when its game is gone.
-const keep = {
-  get(name) { try { return JSON.parse(localStorage.getItem("lab:" + name)) ?? undefined; } catch { return undefined; } },
-  set(name, value) { try { localStorage.setItem("lab:" + name, JSON.stringify(value)); } catch { /* Private windows forget. */ } },
-};
 const consent = consentOf(keep);
 // How smoothly this phone drew the match goes with it, since nothing else can tell us.
 const post = (kind, body) => fetch("api/" + kind, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(kind === "play" ? { ...body, ...(body.log && { log: pack(body.log) }), ...(recorder?.visit && { visit: recorder.visit, run: recorder.run }), fps: Math.round(drawn / (spent || 1)), jolts, sharp } : body) }).then(r => r.status < 500 && r.status !== 429, () => false);
-// What somebody said is too dear to lose to a bad signal, so it waits on the phone until it is
-// taken, each with the stamp of when it was said (kit/consent.mjs). Every page of this phone
-// shares the list, so it is read again before each change. `spare` is for a phone that keeps nothing.
-let spare = [], sending = Promise.resolve(); const unsent = () => keep.get("unsent") ?? spare, change = f => { spare = f(unsent()); keep.set("unsent", spare); }, tidy = () => change(list => list.filter(q => consent.good(q.stamp)));
-const flush = () => { sending = sending.then(async () => { for (;;) { tidy(); const [first] = unsent(); if (!first) return; const { stamp, id, ...body } = first; if (!await post("feel", body)) return; const same = JSON.stringify(first); change(list => list.filter(q => JSON.stringify(q) !== same)); if (JSON.stringify(unsent()[0]) === same) return; } }); }; // A phone that will not let go of it must not send it for ever.
+const outbox = createOutbox({ keep, post: body => post("feel", body) });
 // The desk tells only what may be told. Without the recorder the page cannot say that plays are recorded, so no match is sent.
 const tell = (kind, body) => {
   if (kind !== "feel") { if (recorder) post(kind, body); return; }
-  if (consent.on) { change(list => [...list, { ...body, stamp: consent.stamp(), id: crypto.getRandomValues(new Uint32Array(1))[0] }]); flush(); }
+  outbox.add(body);
 };
-const turn = (it, on, told) => { it?.turn(on, told); tidy(); };
+const turn = (it, on, told) => { it?.turn(on, told); outbox.tidy(); };
 // Asked for beside the games, so that it never makes anybody wait.
 const watching = location.hash === "#watch", recording = watching ? Promise.resolve(null) : import("./kit/recorder.mjs").catch(() => null), named = fetch("stamp.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(q => q?.rules, () => null);
 const [games, pairs] = await Promise.all([load(), loadPairs()]);
@@ -155,7 +149,7 @@ function coach(game, s) {
   const on = shown.cue && s.real < shown.till; if (on) $("#hint").textContent = shown.cue; $("#hint").className = on ? "on cue" : shown.cue ? "cue" : "";
 }
 function frame(now) {
-  requestAnimationFrame(frame); recorder?.frame(desk, now - last); const dt = Math.min(.1, (now - last) / 1000); last = now; if (document.hidden || rest) return;
+  requestAnimationFrame(frame); agree(); recorder?.frame(desk, now - last); const dt = Math.min(.1, (now - last) / 1000); last = now; if (document.hidden || rest) return;
   const match = desk.match ?? demo; if (!match || desk.screen === "home" || desk.screen === "pause") return;
   // A phone that cannot keep up gets fewer pixels, never fewer frames.
   slow = slow * .95 + dt * .05; if (slow > .021 && sharp > 1 && now - began > 2500) { sharp = Math.max(1, sharp - .25); slow = .012; size(); recorder?.soft(sharp); }
@@ -191,14 +185,17 @@ addEventListener("popstate", () => { const id = location.hash.slice(1); id === "
 document.addEventListener("click", e => { if (e.target !== field && !e.target.closest?.("button")) recorder?.idle(e.target.closest?.("#home, #choose, #title, #over, #pause")?.id ?? "stage", e.clientX, e.clientY); });
 // Both switches do what they say, even if another page was quicker.
 $("#record button").onclick = e => { turn(recorder, e.target.textContent === "Turn on"); show(); };
-addEventListener("storage", e => { if (e.key === "lab:quiet") { turn(recorder ?? parked, null, true); if (desk.screen === "home") show(); } });
+// What the page says of recording is what it does. A page that comes back from sleep was told nothing,
+// so it asks again then, and at every picture (frame).
+let shows = null, said = () => {}; const agree = () => { if (shows === consent.on) return; turn(recorder ?? parked, null, true); shows = consent.on; if (desk.screen === "home") show(); said(); };
+addEventListener("storage", agree); addEventListener("pageshow", agree);
 addEventListener("error", e => recorder?.fault(e.message, (e.filename ?? "").split("/").pop() + ":" + e.lineno)); addEventListener("unhandledrejection", e => recorder?.fault(e.reason?.message ?? "A promise failed", String(e.reason?.stack ?? "").split("\n")[1]?.trim().split("/").pop()));
 const pause = () => { if (desk.screen === "play") { thumb = null; go("pause"); } };
-document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); recorder?.away(document.hidden); });
+document.addEventListener("visibilitychange", () => { agree(); if (document.hidden) pause(); recorder?.away(document.hidden); });
 addEventListener("pagehide", () => recorder?.flush());
 addEventListener("resize", size);
 addEventListener("keydown", e => { if (e.key === "Escape") desk.screen === "pause" ? go("resume") : pause(); });
-size(); show(); flush();
+size(); show(); outbox.flush();
 const wanted = location.hash.slice(1); if (wanted === "choose" || games.some(q => q.id === wanted)) { history.replaceState(null, "", location.pathname + location.search); wanted === "choose" ? go("choose") : go("open", { game: wanted }); }
 globalThis.lab = { desk, go, get recorder() { return recorder; },
   // For the sea: hold the picture still, show another game, let somebody in, and what to do when they want out.
@@ -207,5 +204,5 @@ globalThis.lab = { desk, go, get recorder() { return recorder; },
   async enter() { rest = false; recorder ??= parked ?? await record(); document.documentElement.classList.remove("peek"); if (desk.screen !== "title") return; go("open", { game: desk.game.id }); if (ready(desk.game)) $("#title").onclick(); },
 };
 if (inside) { for (const b of all(".home")) b.textContent = "Back to the sea"; $("#pause").append(Object.assign(document.createElement("p"), { id: "told", className: "tip" })); $("#told").innerHTML = "Plays are recorded without names, to make the games better. <button></button>";
-  const said = () => { $("#told button").textContent = consent.on ? "Turn off" : "Turn on"; }; said(); $("#told button").onclick = () => { if (recorder) turn(recorder, $("#told button").textContent === "Turn on"); said(); }; }
+  said = () => { $("#told button").textContent = consent.on ? "Turn off" : "Turn on"; }; said(); $("#told button").onclick = () => { if (recorder) turn(recorder, $("#told button").textContent === "Turn on"); said(); }; }
 if (watching) globalThis.lab.viewer = await import("./kit/viewer.mjs").then(m => m.open()); else requestAnimationFrame(frame);

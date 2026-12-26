@@ -28,14 +28,14 @@ export function createRecorder({ keep, shelf = null, post, about = () => ({}), r
   const apart = () => !!(seen && sessionOf(seen)) && !consent.good(seen.permit);
 
   const say = (kind, more) => { events.push(more ? [Math.max(0, Math.round(clock() - started)), kind, more] : [Math.max(0, Math.round(clock() - started)), kind]); };
-  const label = () => stamp && "~" + stamp, stampOf = name => name.split("~")[1];
+  const stampOf = name => name.split("~")[1];
   const stored = () => { const names = []; try { for (let i = 0; i < shelf.length; i++) { const name = shelf.key(i); if (name.startsWith(SHELF)) names.push(name); } } catch { /* A private window has no shelf. */ } return names.sort(); };
   const drop = piece => { queue = queue.filter(q => q !== piece); size -= piece.text.length; try { shelf.removeItem(piece.name); } catch { /* As above. */ } };
   const queued = piece => { queue.push(piece); size += piece.text.length; while (size > ROOM && queue.length > 1) drop(queue[0]); };
 
   function begin() {
     stamp = consent.stamp();
-    phone = keep.get("phone"); if (!/^[0-9a-f]{16}$/.test(phone ?? "")) keep.set("phone", phone = hex());
+    phone = stamp; // The stamp is this phone's number.
     visit = hex(); started = clock(); n = 0; events = []; queue = []; size = 0; flying = 0; cancel = new AbortController(); run = null; runs = 0; frames = null; heard = ""; faults = 0; skip = true; touched = null; rate = [];
     const opened = (keep.get("visits") ?? 0) + 1; keep.set("visits", opened); let facts = {}; try { facts = about(); } catch { faults++; } say("visit", { clock: started, opened, ...facts });
     const mine = visit; rules?.then(name => { if (mine === visit && consent.good(stamp) && name) say("rules", { name }); }, () => {});
@@ -46,12 +46,13 @@ export function createRecorder({ keep, shelf = null, post, about = () => ({}), r
   // Cuts what has happened into pieces the site will take.
   function cut() {
     note(); if (!events.length) return;
-    const piece = list => { const name = SHELF + visit + "." + String(n).padStart(5, "0") + label(), text = JSON.stringify({ v: 1, visit, phone, n: n++, events: list }); try { shelf.setItem(name, text); } catch { /* Full or missing. It is still sent. */ } queued({ name, text }); };
+    const piece = list => { const name = SHELF + visit + "." + String(n).padStart(5, "0") + "~" + stamp, text = JSON.stringify({ v: 1, visit, phone, n: n++, events: list }); try { shelf.setItem(name, text); } catch { /* Full or missing. It is still sent. */ } queued({ name, text }); };
     let list = [], long = 0; const all = events; events = [];
     for (const e of all) { const more = JSON.stringify(e).length; if (list.length && (long + more > PIECE || list.length >= 1000)) { piece(list); list = []; long = 0; } list.push(e); long += more; }
     piece(list);
   }
   async function deliver(piece) {
+    if (!consent.good(stamp)) return true; // Asked right before each piece goes, however it goes.
     const from = cancel; piece.going = true; flying += piece.text.length; let status = 0;
     try { status = await post(piece.text, !!piece.late, from.signal); } catch { /* No signal. */ }
     if (from !== cancel) return true; // Recording was switched meanwhile.

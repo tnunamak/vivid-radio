@@ -29,7 +29,11 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
   // A game whose scoring changed says so with edition: 2, then 3. Its best, level and run start
   // again under that number, so old scores never stand beside new ones. The old stay stored.
   const edition = game => game.edition ?? 1, scored = game => game.id + (edition(game) > 1 ? ":" + edition(game) : "");
-  const card = game => ({ id: game.id, name: game.name, how: game.how, tip: game.tip, kin: game.kin, best: recall("best:" + scored(game), 0), feel: recall("feel:" + game.id, null), plays: recall("plays:" + game.id, 0), ...(game.ladder && { level: recall("level:" + scored(game), 0), ladder: game.ladder, waiting: !!recall("run:" + scored(game), null) }) });
+  // A long run that was put down. One with something private in it lies under a name of its own,
+  // where a page of the version before does not look: that page would carry it on and send it.
+  const putBy = name => recall("run:" + name, null) ?? recall("apart:" + name, null);
+  const putAway = (name, record) => { const open = record && consent.good(record.stamp); if (record && !open || recall("apart:" + name, null)) keep.set("apart:" + name, open ? null : record); keep.set("run:" + name, open ? record : null); };
+  const card = game => ({ id: game.id, name: game.name, how: game.how, tip: game.tip, kin: game.kin, best: recall("best:" + scored(game), 0), feel: recall("feel:" + game.id, null), plays: recall("plays:" + game.id, 0), ...(game.ladder && { level: recall("level:" + scored(game), 0), ladder: game.ladder, waiting: !!putBy(scored(game)) }) });
 
   // Two versions of one game are first and second until somebody has chosen. Which is which is
   // settled by chance when the pair is first shown, and only the records ever name them.
@@ -42,10 +46,12 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
   const named = (pair, side) => { const { first } = sheet(pair); return side === "first" ? first : Object.keys(pair.rules).find(name => name !== first); };
   const own = () => desk.turn ? desk.turn.pair.id + ":" + named(desk.turn.pair, desk.turn.side) : desk.game?.id;
   const mine = () => desk.turn ? own() : desk.game && scored(desk.game);
-  const had = () => { const { pair, side } = desk.turn, { played } = sheet(pair); if (!played.includes(side)) note(pair, { played: [...played, side], stamps: { ...sheet(pair).stamps, [side]: desk.permit } }); };
+  // What was tried in private stands apart for the same reason as a private run.
+  const tried = pair => [...sheet(pair).played, ...(sheet(pair).apart ?? [])];
+  const had = () => { const { pair, side } = desk.turn, { played, apart = [], stamps } = sheet(pair); if (!tried(pair).includes(side)) note(pair, consent.good(desk.permit) ? { played: [...played, side], stamps: { ...stamps, [side]: desk.permit } } : { apart: [...apart, side] }); };
   const choosing = () => {
     const pair = asking(), it = desk.turn && desk.game; if (!pair) return { left: 0 };
-    return { left: pairs.filter(q => !sheet(q).answer).length, of: pairs.length, name: byId[pair.game].name, played: sheet(pair).played, ...(it && { side: desk.turn.side, how: it.how, tip: it.tip, waiting: !!recall("run:" + mine(), null) }) };
+    return { left: pairs.filter(q => !sheet(q).answer).length, of: pairs.length, name: byId[pair.game].name, played: tried(pair), ...(it && { side: desk.turn.side, how: it.how, tip: it.tip, waiting: !!putBy(mine()) }) };
   };
 
   // A long run is written down whenever it is put down, so closing the page does not lose it.
@@ -53,7 +59,7 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
   // The finger that was on the glass will not be there when it is picked up.
   const written = () => ({ ...session().record(), stamp: desk.permit });
   const waits = () => !!(desk.turn || desk.game?.ladder);
-  const putDown = () => { const q = session(); if (!q || q.s.over) return; q.send("cancel"); if (waits() && q.s.woke) keep.set("run:" + mine(), written()); };
+  const putDown = () => { const q = session(); if (!q || q.s.over) return; q.send("cancel"); if (waits() && q.s.woke) putAway(mine(), written()); };
   const report = ({ stamp, ...record }) => { if (consent.good(stamp)) tell("play", { ...record, ...(desk.turn ? { version: named(desk.turn.pair, desk.turn.side) } : { edition: edition(desk.game) }), log: record.log?.length < 150000 ? record.log : null }); };
   // Walking away is worth as much as a score to whoever is trying to make the game better.
   // Its finger is kept too: a run somebody left is the one most worth watching.
@@ -63,7 +69,7 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
   // `down`, because the same seed may be reported again, further on, by whoever carries it on.
   // A match that ended as they left still counts.
   const leave = () => { desk.settle(); const left = unfinished(); if (waits()) putDown(); dropped(left && waits() ? written() : left, waits() && { down: true }); };
-  const forget = () => { if (waits()) keep.set("run:" + mine(), null); };
+  const forget = () => { if (waits()) putAway(mine(), null); };
   const show = (game, turn) => { desk.game = game; desk.turn = turn; desk.match = null; desk.last = null; desk.screen = "title"; };
 
   // The two games to choose between, once two have been played that were never put together.
@@ -89,14 +95,14 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
     start({ seed = 1 + Math.floor(chance() * 2 ** 30), tune = desk.game?.fit?.(recall("form:" + mine(), undefined)), level = desk.last?.climbed ? desk.last.level + 1 : session()?.level ?? recall("level:" + mine(), 0) } = {}) {
       need(["title", "play", "pause", "over"]);
       if (level > recall("level:" + mine(), 0)) throw new Error("Finish the level before it first.");
-      dropped(unfinished() ?? (desk.screen === "title" && waits() ? recall("run:" + mine(), null) : null));
+      dropped(unfinished() ?? (desk.screen === "title" && waits() ? putBy(mine()) : null));
       desk.match = begin(desk.game, { seed, tune, level: desk.game.ladder ? level : 0 }); desk.permit = consent.stamp(); forget(); desk.last = null; desk.screen = "play";
       keep.set("plays:" + own(), recall("plays:" + own(), 0) + 1);
       return does.look();
     },
     // The same finger is played back at once. If the rules have changed since, the run is gone.
     carry() {
-      need(["title"]); const kept = recall("run:" + mine(), null); if (!kept) throw new Error("There is no run to carry on."); const { stamp = "", ...from } = kept; desk.permit = stamp;
+      need(["title"]); const kept = putBy(mine()); if (!kept) throw new Error("There is no run to carry on."); const { stamp = null, ...from } = kept; desk.permit = stamp;
       let match = null; try { match = begin(desk.game, { ...from, from }); if (mark((match.session ?? match).s) !== from.mark) match = null; } catch { /* Rules that cannot play it have changed. */ }
       if (!match) { forget(); throw new Error("That run was played by older rules."); }
       desk.match = match; desk.last = null; desk.screen = "play"; return does.look();
@@ -114,9 +120,9 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
     prefer({ game, side }) {
       desk.asked = false;
       if (side !== undefined) {
-        const pair = asking(); if (desk.screen !== "choose" || !pair || sheet(pair).played.length < 2) throw new Error("Play both first."); if (![...SIDES, "neither"].includes(side)) throw new Error("Say " + SIDES.join(", ") + " or neither.");
+        const pair = asking(); if (desk.screen !== "choose" || !pair || tried(pair).length < 2) throw new Error("Play both first."); if (![...SIDES, "neither"].includes(side)) throw new Error("Say " + SIDES.join(", ") + " or neither.");
         desk.asked = SIDES.every(q => consent.good(sheet(pair).stamps?.[q])); const [first, second] = SIDES.map(q => named(pair, q)), chosen = side === "neither" ? null : named(pair, side);
-        note(pair, { answer: side }); for (const name of [first, second]) keep.set("run:" + pair.id + ":" + name, null);
+        note(pair, { answer: side }); for (const name of [first, second]) putAway(pair.id + ":" + name, null);
         if (desk.asked) tell("feel", { game: pair.game, feel: "version", chosen, other: chosen && (chosen === first ? second : first), first, second }); return choosing();
       }
       const two = pair(); if (!two?.includes(game)) throw new Error("Choose one of the two you played last.");

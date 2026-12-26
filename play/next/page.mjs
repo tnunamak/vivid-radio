@@ -1,18 +1,16 @@
 // Opens straight into one game, with a quiet way to the others. Each game keeps a page of its
 // own and is shown in a frame, so one visit can be followed from game to game.
+import { consentOf } from "../kit/consent.mjs";
+import { keep } from "../kit/keep.mjs";
 import { createDesk } from "./desk.mjs";
 import { GAMES } from "./games.mjs";
 
 const ids = Object.keys(GAMES), nav = document.querySelector("nav"), stage = document.querySelector("main"), chance = most => crypto.getRandomValues(new Uint32Array(1))[0] % most;
-const keep = {
-  get(name) { try { return JSON.parse(localStorage.getItem("lab:" + name)) ?? undefined; } catch { return undefined; } },
-  set(name, value) { try { localStorage.setItem("lab:" + name, JSON.stringify(value)); } catch { /* Private windows forget. */ } },
-};
 // Chance decides once which game this phone opens with. What somebody goes to from there is their choice.
-// A link may name a game: ?game=puff.
+// A link may name a game: ?game=puff. Which one it was is told only while the stamp of that moment is good.
 const asked = new URLSearchParams(location.search).get("game");
-let first = ids.includes(asked) ? asked : keep.get("first"); if (!ids.includes(first)) keep.set("first", first = ids[chance(ids.length)]);
-let frame = null, recorder = null, last = 0;
+const consent = consentOf(keep), named = ids.includes(asked); let first = named ? asked : keep.get("first"), since = named ? consent.stamp() : keep.get("firstStamp"); if (!ids.includes(first)) { keep.set("first", first = ids[chance(ids.length)]); keep.set("firstStamp", since = consent.stamp()); }
+let frame = null, recorder = null, shows = null, last = 0;
 // The desk looks on from the start, so it knows of each touch whether recording was on at the time.
 const desk = createDesk({ keep }), page = () => frame?.contentWindow?.playing;
 
@@ -31,23 +29,25 @@ function open(id) {
   nav.replaceChildren(...ids.filter(q => q !== id).map(q => Object.assign(document.createElement("button"), { type: "button", textContent: GAMES[q].name, onclick: () => open(q) })));
 }
 open(first);
-requestAnimationFrame(function look(now) { requestAnimationFrame(look); desk.look(page(), now - last); last = now; });
-// Another page of this phone turned it off or on. What is written down counts, not the news.
-addEventListener("storage", e => { if (e.key === "lab:quiet") { desk.look(page()); recorder?.turn(null, true); desk.look(page()); say(); } });
+requestAnimationFrame(function look(now) { requestAnimationFrame(look); desk.look(page(), now - last); last = now; if (recorder && shows !== recorder.on) agree(); });
+// Another page of this phone turned it off or on. What is written down counts, not the news: a page
+// that comes back from sleep was told nothing. So it asks then, and at every picture.
+function agree() { desk.look(page()); recorder?.turn(null, true); desk.look(page()); say(); }
+addEventListener("storage", agree); addEventListener("pageshow", agree);
 
 // The recorder only watches. The game is already there, and goes on without it.
 const recording = import("../kit/recorder.mjs").then(({ createRecorder }) => createRecorder({
   keep, shelf: (() => { try { return localStorage; } catch { return null; } })(), sound: () => page()?.sound.heard(), muted: () => !!page()?.muted,
   rules: fetch("../stamp.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(q => q?.rules, () => null),
-  about: () => ({ page: "next", first, w: innerWidth, h: innerHeight, ratio: Math.round((devicePixelRatio || 1) * 100) / 100, touch: navigator.maxTouchPoints > 0, installed: matchMedia("(display-mode: standalone)").matches || navigator.standalone === true, calm: matchMedia("(prefers-reduced-motion: reduce)").matches }),
+  about: () => ({ page: "next", ...(consent.good(since) && { first }), w: innerWidth, h: innerHeight, ratio: Math.round((devicePixelRatio || 1) * 100) / 100, touch: navigator.maxTouchPoints > 0, installed: matchMedia("(display-mode: standalone)").matches || navigator.standalone === true, calm: matchMedia("(prefers-reduced-motion: reduce)").matches }),
   // A closed page still sends what was asked with keepalive. Some phones only have the beacon.
   post: (text, late, signal) => { const to = "../api/trace" + (late ? "?late" : ""); try { return fetch(to, { method: "POST", headers: { "content-type": "application/json" }, body: text, keepalive: text.length < 6e4, signal }).then(r => r.status); } catch { return navigator.sendBeacon?.(to, new Blob([text], { type: "application/json" })) ? 204 : 0; } },
 })).catch(() => null);
 recorder = await recording; desk.join(recorder); say();
 // The same words and the same switch as on the page of the live games.
-function say() { document.querySelector("header").className = recorder ? "" : "without"; document.querySelector("#record").textContent = recorder?.on ? "Plays are recorded without names, to make the games better." : "Plays are not being recorded."; document.querySelector("#off").textContent = recorder?.on ? "Turn off" : "Turn on"; }
+function say() { shows = recorder?.on; document.querySelector("header").className = recorder ? "" : "without"; document.querySelector("#record").textContent = recorder?.on ? "Plays are recorded without names, to make the games better." : "Plays are not being recorded."; document.querySelector("#off").textContent = recorder?.on ? "Turn off" : "Turn on"; }
 // It does what it says, even if another page was quicker.
 document.querySelector("#off").onclick = e => { desk.look(page()); recorder.turn(e.target.textContent === "Turn on"); desk.look(page()); say(); };
-document.addEventListener("visibilitychange", () => { desk.look(page()); recorder?.away(document.hidden); });
+document.addEventListener("visibilitychange", () => { agree(); recorder?.away(document.hidden); });
 addEventListener("pagehide", () => { desk.look(page()); recorder?.flush(); });
 addEventListener("error", e => recorder?.fault(e.message, (e.filename ?? "").split("/").pop() + ":" + e.lineno));
