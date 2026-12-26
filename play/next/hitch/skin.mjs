@@ -3,15 +3,17 @@
 export const view = `
 uniform vec4 camera;
 uniform vec4 sun;
-uniform vec4 water;
+uniform vec4 axis;
+vec2 pose(vec2 p) {return mat2(axis)*p;}
+vec2 unpose(vec2 p) {return transpose(mat2(axis))*p;}
 uniform float time;
 vec4 project(vec3 p) {
-  vec2 q = (p.xy-camera.xy)*camera.zw;
+  vec2 q = pose(p.xy-camera.xy)*camera.zw;
   return vec4(q.x,-q.y,-.067*p.z,1.-p.z*.052);
 }
 vec4 shadePosition(vec3 p) {
   vec2 q = p.xy+p.z*vec2(.49,.81)-camera.xy;
-  return vec4(q*camera.zw*.76,-p.z*.105,1.);
+  return vec4(pose(q)*camera.zw*.76,-p.z*.105,1.);
 }
 `;
 

@@ -1,12 +1,12 @@
 // First to three. One side has to hold the light, the other has to get
 // free of the jaws with the knot still tight. The last one needs two loops.
 import { Math } from "../../kit/maths.mjs";
-import { STEP } from "../../kit/run.mjs";
+import { STEP, clamp } from "../../kit/run.mjs";
 import { body, swim } from "./body.mjs";
 import { light, stroke } from "./light.mjs";
 import { diagram, figureEight, overhand } from "./knot.mjs";
 import { escape, launch, hunt, mind, remember, watch } from "./mind.mjs";
-const { hypot, min, max, sign } = Math;
+const { hypot, min, max, sign, sin, cos } = Math;
 
 function round(s) {
   s.roundTick = 0; s.round++;
@@ -15,7 +15,7 @@ function round(s) {
   s.sun = light();
   s.sun.x=s.animal.sx; s.sun.y=s.animal.sy;
   s.hunt = launch(s.animal,s.sun);
-  s.grab = null; s.tight = 0; s.knot = null;
+  s.grab = null; s.tight = 0; s.knot = null; s.finish = null;
   s.crossings = diagram(s.animal.p);
 }
 
@@ -29,6 +29,59 @@ function point(s, side) {
   s.score[side]++; s.last = side; s.phase = "rest";
   s.events.push({kind:side ? "caught" : "knot"});
   remember(s,!side);
+  if(!side) {
+    // Follow these actual parts of the skin even if the projected
+    // crossings slide, or disappear as the exhausted animal lets go.
+    const links=[];
+    for(const q of [s.knot.a,s.knot.b,s.knot.c,s.knot.d]) {
+      if(q) links.push(Math.round(q.i),Math.round(q.j));
+    }
+    s.finish={links,x:0,y:0,down:s.sun.down,stroke:null,loose:0};
+    s.animal.hinge=min(...links);
+    // A short exposed neck runs out of room before a long one.
+    s.finish.reach=clamp(s.animal.hinge/30,.72,1);
+    followGrip(s);
+  }
+}
+
+function followGrip({finish:f,animal:b}) {
+  let x=0, y=0;
+  for(const i of f.links) { x+=b.p[i].x; y+=b.p[i].y; }
+  f.x=x/f.links.length; f.y=y/f.links.length;
+}
+
+function heave(s,finger) {
+  const {finish:f,sun:a,animal:b,rest:t}=s, [head]=b.p;
+  const last=s.score[0]===3;
+  const down=!!finger?.down;
+  // A fresh stroke can comb the knot loose between points.
+  if(!last && !f.loose && down && !f.down) f.stroke={x:finger.x,y:finger.y};
+  if(!down) f.stroke=null;
+  f.down=down;
+  if(t>110 && !f.loose && f.stroke && hypot(f.stroke.x-finger.x,f.stroke.y-finger.y)>68) {
+    f.loose=t; b.rest=1.4; s.events.push({kind:"loosen"});
+  }
+  const pulse=(from,duration)=>sin(clamp((t-from)/duration,0,1)*Math.PI)**2;
+  const power=f.loose ? 0 : pulse(5,77)-.88*pulse(84,91)+.65*pulse(174,84);
+  b.whip=(power-.46*pulse(55,201))*b.sign;
+  if((t===11 || t===93 || t===180) && !f.loose) s.events.push({kind:"heave",power:t<80 ? 1 : t<170 ? .75 : .46});
+  const ease=clamp((t-213)/114,0,1);
+  b.bend=f.loose ? 0 : b.sign*(3.84*f.reach*pulse(28,207)-.56*pulse(229,101));
+  const yaw=b.yaw+.17*b.whip;
+  const target={x:head.x+cos(yaw),y:head.y+sin(yaw),z:.69+power*.57-.68*ease};
+  swim(b,target,(1.62+6.6*Math.abs(power))*(1-.86*ease),s.tick*STEP);
+  followGrip(s);
+  // The whirlpool carries the light back over the knot. The score is
+  // already settled. This stroke and its wake cannot change the winner.
+  const gap=hypot(a.x-head.x,a.y-head.y);
+  const avoid=max(0,1.74-gap)/(gap||1);
+  const x=f.x+.84*cos(.017*t)+(a.x-head.x)*avoid-a.x;
+  const y=f.y+.84*sin(.017*t)+(a.y-head.y)*avoid-a.y;
+  const speed=min(6,10/(hypot(x,y)||1));
+  a.vx+=(x*speed-a.vx)*.042; a.vy+=(y*speed-a.vy)*.042;
+  a.x+=a.vx*STEP; a.y+=a.vy*STEP; a.z+=(1.49-a.z)*.045;
+  a.speed=hypot(a.vx,a.vy);a.wake*=.97; a.lift*=.95;
+  return f.loose ? t-f.loose>=72 : t>=(last ? 480 : 354);
 }
 
 function bite(s) {
@@ -78,8 +131,8 @@ export function step(s, finger) {
   const { animal:b, sun:a } = s;
   if (s.phase === "rest") {
     s.rest++;
-    swim(b,a,4.7,s.tick*STEP);
-    if (s.rest >= (s.last ? 140 : 265)) {
+    if(s.last) swim(b,a,4.7,s.tick*STEP);
+    if (s.last ? s.rest>=140 : heave(s,finger)) {
       if (s.score[s.last] === 3) {
         s.winner = s.last; s.over = true; s.phase = "over";
         s.events.push({kind:"end"});

@@ -38,7 +38,7 @@ in vec3 where;
 out vec4 color;
 `+view+`
 void main(){
-  vec2 lamp=(sun.xy-camera.xy)*(.5*camera.w)/(1.-sun.z*.052);
+  vec2 lamp=pose(sun.xy-camera.xy)*(.5*camera.w)/(1.-sun.z*.052);
   vec2 d=lamp-where.xy;
   float halo=.006/(.021+dot(d,d));
   float glaze=.052+.074*sin(where.x*11.+where.y*7.+time*.45);

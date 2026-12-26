@@ -95,8 +95,8 @@ function instrument(ac) {
   }
   function play(s,m,t=ac.currentTime) {
     const a=s.sun, b=s.animal, h=b.p[0], gripped=!!s.grab;
-    const aim=x=>clamp((x-m.x)*2/m.size,-1,1);
-    const x=aim(a.x), cheek=aim(h.x), pace=min(1,a.speed/8);
+    const aim=p=>clamp(((p.x-m.x)*Math.cos(m.tilt)-(p.y-m.y)*sin(m.tilt))*2/m.size,-1,1);
+    const x=aim(a), cheek=aim(h), pace=min(1,a.speed/8);
     const swim=min(1,b.speed/9), high=clamp(.5+a.z*.36,0,1), strain=b.squeeze;
     const body=.315/b.radius;
     // Every four ticks, glide to the next partial. The mouth is audible
@@ -113,7 +113,7 @@ function instrument(ac) {
       if(s.phase==="hunt" && strain>.69 && t-pulse>.33 && b.strain>3) {
         pulse=t;
         const cross=s.knot?.b;
-        hit("bone",t,.56+.16*strain,cross ? .13 : .062,aim(cross?.x ?? h.x));
+        hit("bone",t,.56+.16*strain,cross ? .13 : .062,aim(cross ?? h));
       }
     }
     if(m.gate?.lift&&!chirped) {
@@ -121,7 +121,7 @@ function instrument(ac) {
       hit("glass",t+.056,1.995,.073,x);
     }
     chirped=!!m.gate?.lift;
-    for(const {kind} of s.events) {
+    for(const {kind,power} of s.events) {
       if(kind==="dive" && t-touched>.079) {
         touched=t;
         hit("glass",t,1.04,.204,x,.52);
@@ -144,11 +144,18 @@ function instrument(ac) {
         hit("glass",t,.75,.25,x,1.5);
         hit("glass",t+.071,1.5,.18,exit);
       } else if(kind==="thread") {
-        // The last note the hand sang travels back down the three
+        // The last note the hand sang travels back down the
         // crossing lengths. It can come from behind the light.
-        for(const [i,c] of [s.knot.a,s.knot.b,s.knot.c].entries()) {
-          hit("glass",t+i*.091,lastLift*[1,.75,.5][i],.16-i*.019,aim(c.x));
+        const crossings=[s.knot.a,s.knot.b,s.knot.c];
+        if(s.knot.d) crossings.push(s.knot.d);
+        for(const [i,c] of crossings.entries()) {
+          hit("glass",t+i*.091,lastLift*[1,.75,.5,.375][i],.16-i*.019,aim(c));
         }
+      } else if(kind==="heave") {
+        hit("throat",t,(.61+power*.42)*body,.47*power,cheek,(.43+power*.28)*body);
+        hit("bone",t+.12,.7*body,.14*power,aim(s.finish),.38);
+      } else if(kind==="loosen") {
+        hit("glass",t,.5,.19,x,1.5);
       } else if(kind==="knot") {
         hit("bone",t,.49,.34,cheek);
         for(const [i,p] of [.5,.75,1.25,1.5,2,2.5].entries())

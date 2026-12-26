@@ -74,7 +74,7 @@ export function body(seed,{twin=false,under=false}={}) {
     a.r = radius * (i < 4 ? [.94,1.36,1.43,1.13][i] : (.92 + .16*sin(5*u)) * (1 - .79*Math.pow(u,6)));
     a.ox = a.x; a.oy = a.y; a.oz = a.z; a.load = 0;
   }
-  return { p, span, sign, angle, radius, sx,sy,twin,under, dive:0, squeeze:0, effort:0, rest:0, drag:0, speed:0, turn:0, yaw:atan2(p[0].y-p[1].y,p[0].x-p[1].x), pitch:0, strain:0 };
+  return { p, span, sign, angle, radius, sx,sy,twin,under, dive:0, whip:0, bend:0, hinge:0, squeeze:0, effort:0, rest:0, drag:0, speed:0, turn:0, yaw:atan2(p[0].y-p[1].y,p[0].x-p[1].x), pitch:0, strain:0 };
 }
 
 // Pairs close enough to meet during the constraint solve. Along an unbroken
@@ -144,6 +144,22 @@ function contact(p, pairs, grip) {
   }
 }
 
+// Contract the muscles on one side of the neck. Each successive
+// joint turns a little farther. Integrating the rotated tangents
+// preserves length before the ordinary water and contact solve.
+function curl(b,dt) {
+  const {p,hinge}=b;
+  let x=0,y=0;
+  const angle=b.bend*dt;
+  for(let i=hinge;i>0;i--) {
+    const a=p[i-1], q=p[i], dx=a.ox-q.ox, dy=a.oy-q.oy;
+    const u=(hinge+1-i)/hinge, c=cos(angle*u)-1, r=sin(angle*u);
+    x+=c*dx-r*dy; y+=r*dx+c*dy;
+    a.x+=x; a.y+=y;
+  }
+  b.yaw+=angle;
+}
+
 export function swim(b, target, speed, clock) {
   const { p, span } = b, head = p[0], last=p.length-1;
   const dx = target.x-head.x, dy = target.y-head.y, dz = target.z-head.z;
@@ -163,12 +179,17 @@ export function swim(b, target, speed, clock) {
   head.x += step*cos(b.yaw)*cos(b.pitch);
   head.y += step*sin(b.yaw)*cos(b.pitch);
   head.z += step*sin(b.pitch);
+  // A strained neck lashes across its own direction of travel. Tension
+  // and contact still decide how far the snout and the coil can move.
+  const lash = b.whip*dt*5.5;
+  head.x-=lash*sin(b.yaw); head.y+=lash*cos(b.yaw);
   for (let i = 1; i <= last; i++) {
     const a = p[i], u = p[i-1], v = p[min(last,i+1)];
     const x = u.ox-v.ox, y = u.oy-v.oy, z = u.oz-v.oz;
     const f = step*(1-tighten*i/last*2.08) / (sqrt(x*x+y*y+z*z) || span);
     const bend = i === last ? 0 : .01 + .325*tighten;
-    const wave = .002 * sin(i*.24-clock*7)*i/last;
+    const swing=i<22 ? lash*(1-i/22)**2/(span*2) : 0;
+    const wave = .002 * sin(i*.24-clock*7)*i/last+swing;
     a.x += x*f + bend*(u.ox+v.ox-2*a.ox) - wave*y;
     a.y += y*f + bend*(u.oy+v.oy-2*a.oy) + wave*x;
     a.z += z*f + bend*(u.oz+v.oz-2*a.oz);
@@ -177,6 +198,7 @@ export function swim(b, target, speed, clock) {
       a.z-=fin*dt*clamp((a.z+3.4)*2,0,3.3);
     }
   }
+  if (b.bend) curl(b,dt);
   const pairs = [], press = neighbours(p,pairs,span);
   b.strain = press;
   // A prolonged squeeze tires the muscle. Let the skin slide until

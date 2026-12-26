@@ -8,10 +8,69 @@ const stride = 4*(LONG+1);
 
 export function movement(width,height) {
   return {
-    width,height, time:0, round:0, x:0,y:0, size:0, roll:0, bite:0, cheek:0, pad:0,
+    width,height, time:0, round:0, x:0,y:0, size:0, tilt:0, spin:null, roll:0, bite:0, cheek:0, pad:0,
     charge:0, turn:0, blink:0, flash:0, pop:0, gate:null, signal:0, castAt:0,
     spine:new Float32Array(3*stride), trail:[], bursts:[], marks:[],
   };
+}
+
+// Only roll the view once the point is won. Fit the snout and the
+// gripping loops to the long side of the glass, even on a sideways phone.
+function portrait(m,s,ratio,dt) {
+  const {animal:b,finish:f,sun}=s, head=b.p[0];
+  const dx=head.x-f.x, dy=head.y-f.y;
+  const phase=clamp((s.rest-4)/155,0,1), blend=phase*phase*(3-2*phase);
+  const angle=ratio>.86 ? -Math.atan2(dy,dx) : Math.atan2(dx,dy);
+  const nearest=angle+Math.PI*Math.round(((m.spin||0)-angle)/Math.PI);
+  if(m.spin===null) m.spin=nearest;
+  if(hypot(dx,dy)>2) m.spin=mix(m.spin,nearest,1-exp(-dt*3.5));
+  m.tilt=blend*clamp(m.spin*.93,-1.86,1.86);
+  const c=cos(m.tilt),r=sin(m.tilt);
+  let x0=-1.96, x1=1.96, y0=-1.96, y1=1.96;
+  const include=(p,w)=>{
+    const x=c*(p.x-f.x)-r*(p.y-f.y), y=r*(p.x-f.x)+c*(p.y-f.y);
+    const radius=w+max(0,p.z*.057)*hypot(x,y);
+    x0=min(x0,x-radius); x1=max(x1,x+radius);
+    y0=min(y0,y-radius); y1=max(y1,y+radius);
+  };
+  for(let i=0;i<6;i++) include(b.p[i],1.21);
+  for(let i=6;i<=max(...f.links);i+=2) include(b.p[i],.59);
+  include(sun,.65);
+  const faceY=r*dx+c*dy, centerY=(y0+y1)*.5;
+  const size=max(5.52,x1-x0+.62,ratio*(y1-y0)*1.18,ratio*(faceY-centerY)/.325);
+  const x=(x0+x1)*.5, y=centerY+.039*size/ratio;
+  return {x:f.x+c*x+r*y,y:f.y-r*x+c*y,size};
+}
+
+// Keep the closest sizeable aperture in reach. A late player has to see
+// the far rim during the turn, before the two strands have actually met.
+function frameLoop(s,m,ratio) {
+  const p=s.animal.p, light=s.sun, {cast}=s.hunt;
+  let best=null, merit=Infinity;
+  for(const q of s.crossings) {
+    if(q.j-q.i<15 || q.j-q.i>115) continue;
+    let x0=q.x,x1=q.x,y0=q.y,y1=q.y,x=q.x,y=q.y,area=0;
+    for(let i=Math.ceil(q.i);i<q.j;i++) {
+      const u=p[i];
+      x0=min(x0,u.x); x1=max(x1,u.x); y0=min(y0,u.y); y1=max(y1,u.y);
+      area+=x*u.y-y*u.x; x=u.x; y=u.y;
+    }
+    area=abs(area+x*q.y-y*q.x)*.5;
+    if(area<2.23) continue;
+    const far=hypot(light.x-(x0+x1)*.5,light.y-(y0+y1)*.5);
+    const cost=far+.018*q.i+.53*max(0,4.2-area);
+    if(cost<merit) { merit=cost; best={x0,x1,y0,y1}; }
+  }
+  if (!best && cast && cast.arc>1.15) {
+    const r=cast.radius+.22;
+    best={x0:cast.x-r,x1:cast.x+r,y0:cast.y-r,y1:cast.y+r};
+  }
+  if(!best)return null;
+  const range=max(10.68,ratio*11.3,m.size*.88);
+  const center=(lo,hi,v)=>clamp((lo+hi)*.5,v-.32*range,v+.32*range);
+  const cx=center(best.x0,best.x1,light.x),cy=center(best.y0,best.y1,light.y);
+  const rx=min((best.x1-best.x0)*.5,range*.31),ry=min((best.y1-best.y0)*.5,range*.34);
+  return {left:cx-rx,right:cx+rx,top:cy-ry,bottom:cy+ry};
 }
 
 function lens(m,s,dt,fresh) {
@@ -22,6 +81,16 @@ function lens(m,s,dt,fresh) {
     left=min(left,k.x-1.32); right=max(right,k.x+1.32);
     top=min(top,k.y-1.32); bottom=max(bottom,k.y+1.32);
   }
+  if (!done && !tie && !s.grab && s.roundTick>55) {
+    const loop=frameLoop(s,m,ratio);
+    if(loop) {
+      const fade=clamp((s.roundTick-55)/72,0,1);
+      left=mix(left,min(left,loop.left+.5),fade);
+      right=mix(right,max(right,loop.right-.5),fade);
+      top=mix(top,min(top,loop.top+.5),fade);
+      bottom=mix(bottom,max(bottom,loop.bottom-.5),fade);
+    }
+  }
   let x=(left+right)/2,y=(top+bottom)/2;
   const spread=max(6.83,ratio*8.8,right-left+2.89,ratio*(bottom-top+3.3));
   const open=clamp(1-s.roundTick/114,0,1);
@@ -31,15 +100,13 @@ function lens(m,s,dt,fresh) {
     y=mix(y,.01,open);
   }
   if (s.hunt.cast && !tie) {
-    x=mix(x,s.hunt.cast.x,.43); y=mix(y,s.hunt.cast.y,.43);
+    x=mix(x,s.hunt.cast.x,.12); y=mix(y,s.hunt.cast.y,.12);
   }
   let size=mix(mix(spread,max(s.animal.twin ? 9.94 : 7.53,ratio*10.26),open), max(4.29,ratio*6.3),focus);
-  if (done && !s.last && tie) {
-    const pull=clamp((s.rest-10)/95,0,1);
-    x=mix(x,(tie.a.x+tie.b.x+tie.c.x)/3,pull);
-    y=mix(y,(tie.a.y+tie.b.y+tie.c.y)/3,pull);
-    size=mix(size,max(5.85,ratio*6.65),pull);
-  }
+  if (done && s.finish) {
+    const shot=portrait(m,s,ratio,dt);
+    x=shot.x; y=shot.y; size=shot.size;
+  } else { m.tilt=0; m.spin=null; }
   // A press anywhere catches the light. If a thumb lands directly
   // on it, let the view rise above the pad. Keep the face on screen.
   const held=a.down && !done;
@@ -66,9 +133,10 @@ function lens(m,s,dt,fresh) {
   m.size=mix(m.size,size,fresh ? 1 : 1-exp(-dt*(size>m.size ? 9.4 : 4.75)));
   if (!done) {
     // Keep the sun inside both thumb margins even on a full wake launch.
-    const margin=.37*m.size;
-    m.x=clamp(m.x,a.x-margin,a.x+margin);
-    m.y=clamp(m.y,a.y-margin/ratio,a.y+margin/ratio);
+    const room=.384*m.size*(1-.052*a.z);
+    const nose=.404*m.size*(1-.052*p.z);
+    m.x=clamp(m.x,max(a.x-room,p.x-nose),min(a.x+room,p.x+nose));
+    m.y=clamp(m.y,max(a.y-room/ratio,p.y-nose/ratio),min(a.y+room/ratio,p.y+nose/ratio));
   }
 }
 
@@ -89,17 +157,21 @@ export function move(m,s,dt) {
   lens(m,s,dt,fresh);
   const near=h.mode==="cast" ? 0 : clamp(1.24-d*.27,0,1);
   const waiting=h.mode==="wind";
-  const power=waiting ? min(1,h.since/42) : h.mode==="charge" ? 1 : near*.6;
+  const effort=min(1,abs(b.whip)), slack=s.finish ? clamp((s.rest-211)/102,0,1) : 0;
+  const power=s.finish ? (.27+.73*effort)*(1-slack) :
+    waiting ? min(1,h.since/42) : h.mode==="charge" ? 1 : near*.6;
   const latch=!!s.grab;
-  const snap=latch ? .24 : .12+.065*sin(t*4.3)+near*.76+power*.16;
+  const snap=s.finish ? (.28+.71*effort)*(1-slack)+.07 :
+    latch ? .24 : .12+.065*sin(t*4.3)+near*.76+power*.16;
   m.bite=mix(m.bite,snap,1-exp(-dt*(latch ? 24 : 12)));
   m.cheek=mix(m.cheek,latch ? 1 : near*.56,1-exp(-dt*13));
   m.charge=mix(m.charge,power,1-exp(-dt*10));
   m.turn=mix(m.turn,b.turn/4.7,1-exp(-dt*7));
-  const twist=-b.sign*(.999-.6*m.cheek)+.33*m.turn+.14*sin(t*2.3);
+  const twist=-b.sign*(.999-.6*m.cheek)+.33*m.turn+.14*sin(t*2.3)+b.whip*.47;
   m.roll=mix(m.roll,twist,1-exp(-dt*6));
   m.blink=s.tick ? min(1,.12+s.roundTick/18) :
     max(.035,.78+.11*sin(t*2.2)-.96*exp(-128*((t+2)%5.7-3.4)**2));
+  if(s.finish) m.blink=max(.05,1-.59*effort-.94*slack);
   const flashed=m.gate?.lift;
   m.gate=opening(s);
   if (m.gate?.lift && !flashed) {
@@ -114,8 +186,12 @@ export function move(m,s,dt) {
       const q=e.kind==="strike" ? p : e.kind==="knot" ? s.knot.b : a;
       m.bursts.push({kind:e.kind,x:q.x,y:q.y,z:q.z ?? 0,at:t,vx:a.vx,vy:a.vy});
     }
+    if(e.kind==="heave") {
+      m.bursts.push({kind:"strain",x:p.x,y:p.y,z:p.z,at:t});
+      m.flash=max(m.flash,.56*e.power);
+    }
     if(e.kind==="knot") {
-      m.flash=1; m.marks.push(Math.round((s.knot.a.i+s.knot.c.j)*.5));
+      m.flash=1; m.marks.push(Math.round(s.knot.a.i+s.knot.span*.5));
     }
   }
   while(m.bursts.length && t-m.bursts[0].at>1.9) m.bursts.shift();

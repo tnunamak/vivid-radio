@@ -24,6 +24,8 @@ function program(gl,vert,frag) {
       const a=s.sun;
       gl.uniform1f(loc("time"),m.time);
       gl.uniform4f(loc("camera"),m.x,m.y,2/m.size,2*m.width/(m.height*m.size));
+      const c=Math.cos(m.tilt), r=Math.sin(m.tilt);
+      gl.uniform4f(loc("axis"),c,r,-r,c);
       gl.uniform4f(loc("sun"),a.x,a.y,a.z,a.wake);
       gl.uniform1i(loc("waves"),2);
     },
@@ -100,7 +102,7 @@ export function paint(gl) {
     gl.bindFramebuffer(gl.FRAMEBUFFER,back);
     gl.viewport(0,0,bw,bh);
     water.use(m,s);
-    const knot=s.knot?.b;
+    const knot=s.finish||s.knot?.b;
     gl.uniform4f(water.loc("glint"),knot?.x||0,knot?.y||0,0,m.flash);
     gl.drawArrays(gl.TRIANGLES,0,3);
     garden(m,s);
@@ -120,7 +122,7 @@ export function paint(gl) {
     gl.enable(gl.DEPTH_TEST);
   }
   function animal(m,s,pass) {
-    const {loc}=pass, b=s.animal, p=b.p[0], h=s.hunt.look;
+    const {loc}=pass, b=s.animal, p=b.p[0], h=s.finish ? s.sun : s.hunt.look;
     pass.use(m,s);
     gl.uniform1f(loc("links"),b.p.length-1);
     gl.uniform1i(loc("spine"),0); gl.uniform1i(loc("shadows"),1);

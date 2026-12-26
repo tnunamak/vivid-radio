@@ -95,10 +95,10 @@ void main(){
     rock+=vec3(.12,.179,.10)*rim;
     rgb=mix(rgb,rock,smoothstep(-.052,.032,shelf)*(.23+k*.18));
   }
-  vec2 delta=sun.xy-xy*(1.-sun.z*.052)-camera.xy;
+  vec2 delta=sun.xy-unpose(xy)*(1.-sun.z*.052)-camera.xy;
   float light=1./(1.4+dot(delta,delta));
   rgb+=vec3(.75,.48,.092)*light*(.43+.12*sun.z);
-  rgb+=glint.w*vec3(.97,.53,.16)/(1.+dot(glint.xy-xy-camera.xy,glint.xy-xy-camera.xy));
+  rgb+=glint.w*vec3(.97,.53,.16)/(1.+dot(glint.xy-unpose(xy)-camera.xy,glint.xy-unpose(xy)-camera.xy));
   rgb*=1.-.14*smoothstep(.67,1.61,length(nd));
   rgb+=.013*(texture(waves,gl_FragCoord.xy/256.).a-.5);
   color=vec4(rgb,1.);
@@ -120,7 +120,7 @@ void main(){
   vec2 p=vec2(uv.x*camera.w/camera.z,uv.y);
   vec2 bend=texture(waves,p*.31+time*vec2(.019,-.011)).rb;
   uv+=(bend-.37)*.0033;
-  vec2 xy=(screen*2.-1.)/camera.zw+camera.xy;
+  vec2 xy=unpose((screen*2.-1.)/camera.zw)+camera.xy;
   float flash=0.;
   for(int i=0;i<4;i++) {
     vec4 q=ripples[i];
@@ -129,7 +129,7 @@ void main(){
     vec2 d=xy-q.xy;
     float len=length(d), phase=len-t*5.8;
     float amp=(1.-t*.88)*q.w/(1.+3.2*phase*phase);
-    uv+=d*vec2(.013,-.008)*amp*sin(phase*7.)/(len+.05);
+    uv+=pose(d)*vec2(.013,-.008)*amp*sin(phase*7.)/(len+.05);
     flash+=amp*.2;
   }
   vec3 col=texture(distanceMap,uv).rgb;

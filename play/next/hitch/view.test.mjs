@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { LONG } from "./body.mjs";
+import { diagram, overhand } from "./knot.mjs";
 import { start, step } from "./rules.mjs";
 import { bones, movement, move, refit } from "./motion.mjs";
 import { sculpt } from "./sculpt.mjs";
@@ -8,7 +9,8 @@ import { garden } from "./reef.mjs";
 
 function inView(m,p) {
   const zoom=(1-p.z*.052)*m.size*.5;
-  return Math.abs(p.x-m.x)<zoom && Math.abs(p.y-m.y)<zoom*m.height/m.width;
+  const dx=p.x-m.x, dy=p.y-m.y, c=Math.cos(m.tilt), r=Math.sin(m.tilt);
+  return Math.abs(dx*c-dy*r)<zoom && Math.abs(dx*r+dy*c)<zoom*m.height/m.width;
 }
 
 test("the lens keeps the light and the face at a turn of the phone", () => {
@@ -91,5 +93,35 @@ test("late hands can follow the flare on a real underpass", () => {
     }
     assert.ok(Number.isFinite(lift));
     assert.ok(threaded);
+  }
+});
+
+test("the view can turn to keep the face and knot together after a point", () => {
+  for(const stroke of [false,true]) {
+    const s=start(2), m=movement(390,760);
+    let dodge=Infinity, heaves=0, loose=0, held=0, tilt=0;
+    while(s.tick<1650 && s.round===1) {
+      const {hunt:h,sun:a,animal:{p}}=s, t=s.roundTick/120;
+      if(t>1.2 && Math.hypot(a.x-p[0].x,a.y-p[0].y,a.z-p[0].z)<2.6) dodge=Math.min(dodge,t+.25);
+      const run=128*Math.min(1,Math.max(0,(t-.25)/.58))-60, dash=(t-dodge)*348;
+      const action=s.finish ? {down:stroke && s.rest>=116,x:105+Math.max(0,s.rest-116)*2,y:484} :
+        dash>=0 ? {down:dash<145,x:200+dash*h.u,y:500+dash*h.v} :
+        {down:t<.83,x:200+run*h.x,y:500+run*h.y};
+      const events=step(s,action);
+      move(m,s,1/120);
+      for(const e of events) {
+        if(e.kind==="heave")heaves++;
+        if(e.kind==="loosen")loose++;
+      }
+      if(s.phase==="hunt") assert.equal(m.tilt,0);
+      if(!s.finish)continue;
+      assert.ok(inView(m,s.animal.p[1]) && inView(m,s.sun));
+      tilt=Math.max(tilt,Math.abs(m.tilt));
+      if(s.rest%12===0 && overhand(diagram(s.animal.p)))held++;
+    }
+    assert.equal(s.round,2);
+    assert.equal(loose,Number(stroke));
+    assert.equal(heaves,stroke ? 2 : 3);
+    assert.ok(held>10 && tilt>.22);
   }
 });
