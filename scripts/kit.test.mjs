@@ -21,7 +21,7 @@ test("a sum means what it says, and the same sum is worked out once", () => {
 test("what cannot be is refused, and the answer says what to change", () => {
   assert.equal(check(small).ok, true, check(small).says.map(s => s.text).join("\n"))
   const lines = (...l) => change(d => { d.body.parts[0].lines = [...l, ...d.body.parts[0].lines.filter(x => !l.some(y => y.split(" ")[0] === x.split(" ")[0]))] })
-  refused(lines("x = foo(v)"), "words", /line 1 .*no word `foo`/); refused(lines("x = sin(v"), "words", /bracket/); refused(lines("x = q"), "words", /nothing is called `q`/); refused(lines("x = constructor(v)"), "words", /no word/); refused(lines("x = v; alert(1)"), "words", /`;`/); refused(lines("__proto__ = 1"), "words", /name = sum/)
+  refused(lines("x = foo(v)"), "words", /line 1 .*no word `foo`/); refused(lines("x = sin(v"), "words", /bracket/); refused(lines("x =  "), "words", /middle of a sum/); refused(lines("x = ."), "words", /too large|not a word/); refused(lines("x = q"), "words", /nothing is called `q`/); refused(lines("x = constructor(v)"), "words", /no word/); refused(lines("x = v; alert(1)"), "words", /`;`/); refused(lines("__proto__ = 1"), "words", /name = sum/)
   refused(lines("x = .1*sin(w*1.5)"), "loop", /`x` ends its loop .* whole number/); refused(lines("x = .4*sin(w*7)"), "speed", /four circles/); refused(lines("x = 9*v"), "size", /reaches/)
   refused(change(d => { d.body.parts[0].lines = ["x = u - .5", "y = v - .5", "z = 0"]; d.body.parts[0].as = "sheet" }), "outline", /flat/); refused(lines("r = .3*hump(v, .6)"), "music", /hardly moves it.*`loud`/)
   refused(change(d => { d.body.parts[0].copies = 300 }), "size", /4096.*body\.bag/); refused(change(d => { d.body.parts[0].grid = [2, 1e9] }), "fields", /grid\[1\]/); refused(change(d => { d.colours = [["#102040", "#112142", "#40e0d0"]] }), "light", /nearly the same/); refused(change(d => { d.body.parts[0].skin = ["glow = 2"] }), "light", /white blot/)
@@ -29,6 +29,11 @@ test("what cannot be is refused, and the answer says what to change", () => {
   refused(change(d => { d.body.parts[0].skin = Array.from({length: 12}, (_, i) => `h${i} = cloud(u*${i + 2}, v, ${i})`).concat("body = " + Array.from({length: 12}, (_, i) => "h" + i).join("+")) }), "words", /steps for each point/)
   refused(change(d => { d.size = 12; d.answers.beat = .8; d.body.parts[0].skin = ["glow = .9"] }), "light", /must not flash/)
   for (const bad of [null, 7, [], "x", {}, {kit: 1}, change(d => { d.body.parts = [null] }), change(d => { d.body = [] }), change(d => { d.company = {count: NaN} }), change(d => { d.about = "x".repeat(3e4) }), change(d => { d.answers.open = "loud" }), change(d => { d.body.parts[0].lines = [7] }), change(d => { d.body.parts[0].skin = {} })]) assert.equal(check(bad).ok, false)
+})
+test("a damaged description is answered, never a crash", () => {
+  let s = 5; const rnd = () => { s = Math.imul(s ^ s >>> 15, 2246822519) + 0x6D2B79F5 | 0; return (s >>> 0) / 4294967296 }, of = a => a[Math.floor(rnd() * a.length)], odd = [null, -1, 1e308, "", [], {}, true, "__proto__", ["x"]]
+  for (let n = 0; n < 160; n++) { const d = copy(small), at = [], walk = o => { for (const k in o) { at.push([o, k]); if (o[k] && typeof o[k] === "object") walk(o[k]) } }; walk(d); for (let i = 0; i < 2; i++) { const [o, k] = of(at); o[k] = typeof o[k] === "string" && rnd() < .8 ? rnd() < .5 ? o[k].slice(0, rnd() * o[k].length) : o[k].replace(/[+*(,]|\d/, () => of(["/", "^", "(", ",", "w", "."])) : typeof o[k] === "number" && rnd() < .5 ? o[k] * 3 * rnd() : of(odd) }
+    const r = check(d); assert.ok(r.ok || r.says.some(x => x.ok === false && x.text.length > 20)) }
 })
 test("the six stand on the shelf as they were judged, and differ from each other and from what the sea had", () => {
   assert.deepEqual(shelf.items.map(x => x.id), Object.keys(ours).sort()); assert.deepEqual(shelf.sea.map(x => x.id), Object.keys(known).sort())

@@ -51,7 +51,7 @@ export function read(lines, {known, wanted = [], may = [], where = "", most = 40
     if (typeof line !== "string" || line.length > 400) say(i, "a line is a text of at most 400 signs.")
     const m = line.match(/^\s*([A-Za-z]\w*)\s*=(?!=)\s*(.+)$/); if (!m) say(i, "write it as `name = sum`, one to a line.")
     const [, name, sum] = m; if (known.includes(name) || name in FIXED || name in WORDS) say(i, `the name \`${name}\` is taken. Call yours something else.`)
-    const signs = sum.match(/\d*\.?\d+(?:e-?\d+)?|[A-Za-z]\w*|\S/g); let at = 0, deep = 0
+    const signs = sum.match(/\d*\.?\d+(?:e-?\d+)?|[A-Za-z]\w*|\S/g) ?? []; let at = 0, deep = 0
     const next = () => signs[at], take = s => { if (signs[at] !== s) say(i, signs[at] === undefined ? `it ends where \`${s}\` should come. Is a bracket still open?` : `\`${signs[at]}\` stands where \`${s}\` should.`); at++ }
     const join = (inner, ops) => () => { let a = inner(); while (ops.includes(next())) { const s = signs[at++]; a = node(s, [a, inner()]) } return a }
     const small = () => { const s = signs[at++]; if (s === undefined) say(i, "it ends in the middle of a sum.")
