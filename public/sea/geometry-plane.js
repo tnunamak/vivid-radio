@@ -12,7 +12,8 @@ const BEFORE = 14, TOUCH = 3.3, AFTER = 15, BELL = 1.9, NAMES = ["night", "white
 export function createPlane(ctx) {
   const {THREE, water, random} = ctx, V = THREE.Vector3, skin = createSkin(ctx), own = skin.own
   const roll = (random() < .5 ? -1 : 1) * (.38 + random() * .2), hand = random() < .5 ? -1 : 1
-  const pub = water.plane = {active: false, phase: null, at: null, call(t) { chosen = true; pub.at = t }, cover: (eye, p) => skin.object.visible ? coverOf(own, water.uniforms, eye, p) : 0}
+  let crossing = null
+  const pub = water.plane = {active: false, phase: null, get at() { return crossing?.t ?? null }, call(t) { chosen = true; crossing = {t} }, cover: (eye, p) => skin.object.visible ? coverOf(own, water.uniforms, eye, p) : 0}
   const N = new V(1, 0, 0), X = new V(), Y = new V(), to = new V(), axis = new V(), right = new V(), eye = new V(), foot = new V(), was = new V(), move = new V(), UP = new V(0, 1, 0), turn = new THREE.Quaternion()
   let list = water.cues, since = 0, ask = .3, chosen = false, used = false, begun = false, crossed = false, given = null, eased = null, old = null, next = null, back = 0, touchDepth = 0, healed = 0, wound = 0, eyeSide = 1, spring = {y: 0, v: 0}
 
@@ -33,8 +34,8 @@ export function createPlane(ctx) {
     const cues = (water.cues ?? []).filter(c => c.t > now), big = water.dive?.next ?? null, fly = water.song?.next ?? null, last = Math.max(0, ...cues.map(c => c.t)); if (!cues.length) return null
     const falls = big === null ? [] : [big, ...cues.filter(c => c.size > .8 && Math.abs(c.t - big) > 60).map(c => c.t)]
     const free = x => x >= Math.max(since + 18, now + BEFORE + .1) && falls.every(d => x <= d - 18 || x >= d + 26) && (fly === null || x <= fly - 13 || x >= fly + 24)
-    let best = null, most = 0; const offer = (x, worth) => { if (free(x) && worth > most) { best = x; most = worth } }
-    for (const c of cues) { offer(c.t, 2 + c.size); offer(c.t - 18, 1 + c.size) }
+    let best = null, most = 0; const offer = (x, worth, when) => { if (free(x) && worth > most) { best = when ?? {t: x}; most = worth } }
+    for (const c of cues) { offer(c.t, 2 + c.size, c); offer(c.t - 18, 1 + c.size, {get t() { return c.t - 18 }}) }
     for (let x = Math.ceil(Math.max(since + 18, now + BEFORE + .1)); x < last && !best; x++) offer(x, .5)
     return best
   }
@@ -44,18 +45,18 @@ export function createPlane(ctx) {
     object: skin.object, draw: skin.draw,
     // The director has set the medium of this step before this is called.
     step({t, dt, camera, lead, music}) {
-      if (water.cues !== list) { list = water.cues; if (!pub.active) { chosen = used = begun = crossed = false; healed = 0; pub.at = null; since = t; ask = t + .3 } }
-      if (!chosen && t > ask) { chosen = true; pub.at = choose(t); if (pub.at === null) { chosen = false; ask = t + 2 } }
+      if (water.cues !== list) { list = water.cues; if (!pub.active) { chosen = used = begun = crossed = false; healed = 0; crossing = null; since = t; ask = t + .3 } }
+      if (!chosen && t > ask) { chosen = true; crossing = choose(t); if (pub.at === null) { chosen = false; ask = t + 2 } }
       if (water.dive?.covered) eased = null // the new place brings its own medium
       if (eased && !pub.active) { back += dt / 45; if (back >= 1) eased = null; else { const w = water.plane.director = wish(); water.setMedium(...eased.map((x, i) => mix(x, w[i], ss(0, 1, back)))) } }
       const taken = !!(water.portal?.active || water.portal?.k > 0 || water.dive?.active || water.dive?.k > 0)
       if (pub.at === null || used) { skin.object.visible = false; return }
       let u = t - pub.at; if (u < -BEFORE) return
-      if (!begun && (taken || u > -BEFORE + 1)) { chosen = false; pub.at = null; ask = t + 1; return } // someone else has the picture: look again later
+      if (!begun && (taken || u > -BEFORE + 1)) { chosen = false; crossing = null; ask = t + 1; return } // someone else has the picture: look again later
       if (begun && taken && !crossed && u < -TOUCH - 4) { used = true; pub.active = false; water.setPlane(N, 0, 0); return }
       eye.copy(camera.position)
       if (u < -.4) aim(camera, lead, u, dt); frame3(); pub.active = true
-      if (!begun) { begun = true; was.copy(lead.position); old = wish(); const top = NAMES[old.indexOf(Math.max(...old))]; next = NAMES.map(n => n === OTHER[top] ? .46 : n === (OTHER[top] === "white" ? "gold" : OTHER[top] === "night" ? "violet" : "night") ? .54 : 0) }
+      if (!begun) { crossing = {t: pub.at}; begun = true; was.copy(lead.position); old = wish(); const top = NAMES[old.indexOf(Math.max(...old))]; next = NAMES.map(n => n === OTHER[top] ? .46 : n === (OTHER[top] === "white" ? "gold" : OTHER[top] === "night" ? "violet" : "night") ? .54 : 0) }
       move.subVectors(lead.position, was); was.copy(lead.position); own.uQ.value.x += move.dot(X); own.uQ.value.y += move.dot(Y)
       const h = gap(u); foot.copy(lead.position).addScaledVector(N, -h)
       { // the lens does not pass a skin that is still whole: it waits on our side, and goes through as the hole opens

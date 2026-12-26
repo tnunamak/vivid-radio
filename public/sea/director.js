@@ -631,7 +631,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
         if (first && !landing) { setVisit({...first, gap: 0}); setMode("near"); next = null } else setVisit(pickWorld(P, "far"))
         psi.x = 0
         if (act) {
-          const cue = (water.cues ?? []).find(c => c.t > t + 2.6 && c.t < t + (act.kind === "none" ? 7.4 : 6.6) && (act.kind !== "none" || c.t > t + 5)); act.cue = cue ? cue.t : 0; act.from = t
+          act.cue = (water.cues ?? []).find(c => c.t > t + 2.6 && c.t < t + (act.kind === "none" ? 7.4 : 6.6) && (act.kind !== "none" || c.t > t + 5)); act.from = t
           P.copy(act.p0); way.copy(act.p1).sub(act.p0).normalize(); if (act.kind === "near") way.copy(act.p1).sub(act.p0).addScaledVector(act.U, -8).normalize(); act.visit = visit; if (act.kind === "none") visit = null; else setMode("round")
         } else if (visit) { // begin close to something vast, on its light side, wherever there is room
           const sun = u.uSun?.value, D = Math.hypot(visit.x - P.x, visit.y - P.y, visit.z - P.z), R = visit.radius + (wondrous() ? holdOff() + 8 : Math.min(20, visit.radius * .45 + 6)); let best = -9
@@ -671,7 +671,7 @@ export function create({THREE, water, camera, random, reduced, seed = 1, history
         if (door && door.id !== visit?.id) { setVisit({...door, gap: 0}); setMode("near"); moved = true; opened = 0 }
       } else if (act) { // the turn comes on the song's own great moment, or on a beat
         const T = loudNow ? Math.min(act.wait, 3.4) : act.wait
-        if (act.phase === 0 && (act.cue ? t >= act.cue - .02 : volume.rose > act.from + 1.5 || t - act.from > T && (m.beat || t - act.from > T + .8))) { act.phase = 1; act.go = t; if (!visit) { setVisit(act.visit); setMode("round") } act.lasts = put(act.a1, act.kind === "none" ? 4.6 : act.kind === "far" ? 4.4 : act.kind === "inside" ? 3.4 : act.kind === "through" ? 5.4 : 4.6) }
+        if (act.phase === 0 && (act.cue ? t >= act.cue.t - .02 : volume.rose > act.from + 1.5 || t - act.from > T && (m.beat || t - act.from > T + .8))) { act.phase = 1; act.go = t; if (!visit) { setVisit(act.visit); setMode("round") } act.lasts = put(act.a1, act.kind === "none" ? 4.6 : act.kind === "far" ? 4.4 : act.kind === "inside" ? 3.4 : act.kind === "through" ? 5.4 : 4.6) }
         if (act.phase && t - act.go > Math.max(act.kind === "through" ? 6.6 : 5.6, Math.min(8, act.lasts + .2)) || taken() || grip > 0) act = null
       } else if (flies) { if (wondrous() && !been.includes(visit.id)) been.push(visit.id); meetGoal = 0; ask() }
       else if (great && meetGoal > 0 && visit && (visit.id === meet.a || visit.id === meet.b)) { meetGoal = 1; setMode("meet"); moved = true }

@@ -31,7 +31,8 @@ export function create(ctx) {
   const forms = createForms(ctx, score), arches = [], at = new THREE.Vector3(), lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 30)
   let laid = 0, travel = 0, since = 0, last = null, before = null, phrase = {n: 0, id: 0, scale: 1, beats: 0, tint: 0}, order = null, fixed = false, roll = 0, silent = 0, beats = [], gaps = [], flight = null, lastFlight = -99, began = 0, releasing = false, opened = 0, give = 13, soft = .1, hold = 0, shown = -1, leaps = 0, planned = water.cues
   const ear = {level: .4, low: .3, air: .2, pres: .2, kick: .3, hush: 0, intimacy: .4, harmonic: .5, airy: .5, spark: .3}, slow = {...ear}
-  const pub = water.song = {x: 0, y: 0, z: 0, radius: 30, ready: 0, flying: 0, from: {x: 0, y: 0, z: 0}, seen: false, arches, pose}
+  let takeoff
+  const pub = water.song = {get next() { return takeoff?.t }, x: 0, y: 0, z: 0, radius: 30, ready: 0, flying: 0, from: {x: 0, y: 0, z: 0}, seen: false, arches, pose}
 
   const reachOf = (o, x) => { const k = o.land - o.lift; return {h: x * (cos(o.lift) - cos(o.land)) / k, w: x * (sin(o.land) - sin(o.lift)) / k} }
   const point = (a, side, v, out) => { const L = side > 0 ? a.R : a.L, k = a.land - a.lift, q = a.lift + k * v, d = a.crown - L * (cos(a.lift) - cos(q)) / k, o = side * L * (sin(q) - sin(a.lift)) / k, C = cos(a.roll), S = sin(a.roll); // up and across, rolled about the way
@@ -107,9 +108,10 @@ export function create(ctx) {
 
     // the greatest release: known if the plan of the song is known, else the first big one after the building has a body
     const cues = water.cues, bodied = laid > 24 && arches.length > 20
-    if (cues !== planned) { if (planned) { fixed = false; order = null; began = t; pub.seen = false; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0} } planned = cues; pub.next = undefined } // another song: its own order, its own flight
-    if (cues?.length && pub.next === undefined) { let main = cues[0]; for (const c of cues) if (c.size > main.size) main = c; const mine = cues.filter(c => c !== main && c.t > t + 40).pop(); pub.next = mine ? mine.t : max(main.t + 22, t + 45) } // the largest belongs to the dive
+    if (cues !== planned) { if (planned) { fixed = false; order = null; began = t; pub.seen = false; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0} } planned = cues; takeoff = undefined } // another song: its own order, its own flight
+    if (cues?.length && pub.next === undefined) { let main = cues[0]; for (const c of cues) if (c.size > main.size) main = c; const mine = cues.filter(c => c !== main && c.t > t + 40).pop(); takeoff = mine ?? {get t() { return max(main.t + 22, t + 45) }} } // the largest belongs to the dive
     if (!flight && bodied && last && t - lastFlight > 60 && (cues?.length ? t >= pub.next && t < pub.next + 6 : up && t - began > 34)) {
+      if (takeoff) takeoff = {t: takeoff.t} // the song can move a future release, never a flight under way
       arches.pop(); const head = arches[arches.length - 1], tail = arches[0], look = frame.camera.position, C = last.c, S = last.s, side = (look.x - p.x) * -S + (look.z - p.z) * C > 0 ? -1 : 1, long = head.arc - tail.arc
       flight = {t, to: head.id, side, c: C, s: S, x: head.x, y: head.y, z: head.z, arc: head.arc, long, body: clamp(long * .5, 46, 84), k: rnd(phrase.id, 13)}; lastFlight = t
       let best = -1e9; const from = {...flight}; for (const way of [side, -side]) for (const turn of [0, .35, -.35, .7, -.7, 1.05, -1.05]) { // it takes the way where most room is
