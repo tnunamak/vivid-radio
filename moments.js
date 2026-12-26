@@ -12,7 +12,7 @@ const encode = (value) =>
 
 function installMoments(app, root, tracks, readTrack) {
   const saved = path.join(root, "shared");
-  const html = fs.readFileSync(path.join(__dirname, "public/index.html"), "utf8");
+  const {playerPage} = require("./player-page");
   const origin = process.env.PUBLIC_ORIGIN || "https://radio.vivid.fish";
   fs.mkdirSync(saved, { recursive: true });
   function keep(id) {
@@ -88,7 +88,7 @@ function installMoments(app, root, tracks, readTrack) {
 <meta property="og:url" content="${encode(url)}">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/json" id="sharedRecord">${data}</script>`;
-    res.set("Cache-Control", "no-store").send(html.replace(/<!-- station preview -->[\s\S]*?<!-- end station preview -->/, () => head));
+    res.set("Cache-Control", "no-store").send(playerPage(req).replace(/<!-- station preview -->[\s\S]*?<!-- end station preview -->/, () => head));
   });
 }
 module.exports = { installMoments };
