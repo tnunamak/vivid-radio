@@ -391,6 +391,15 @@ test("a phone that misses every other beat still sharpens a new view after the o
   }
   assert.ok(draws() - before <= 15 * 30, "the reserved share averages at most one small draw per picture")
 })
+test("a small world whose first picture failed is drawn whole when somebody falls into it", async () => {
+  const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  const THREE = await import("three"), {createInside} = await import("../public/sea/dive-places.js"), {createWater} = await import("../public/sea/water.js"); hooks.deregister()
+  const home = {}, seen = []; let to = home, failed = false
+  const renderer = {extensions: {has: () => true}, getRenderTarget: () => to, setRenderTarget(t) { to = t }, clear() {}, render() { if (to !== inside.target) return; if (!failed) { failed = true; throw Error("the card said no") } seen.push([to.scissorTest, ...to.scissor.toArray()].join()) }}
+  const inside = createInside({renderer, post: {scene: {width: 372, height: 678}, fit(f) { f(372, 678) }}, camera: new THREE.PerspectiveCamera(50, 372 / 678, .05, 220), water: createWater(), quality: {name: "phone", detail: .55}}, 8.4)
+  assert.throws(() => inside.warm(11), /said no/); assert.equal(to, home, "the next picture goes where it belongs")
+  inside.warm(11); for (let i = 0; i < 5; i++) inside.draw(4 + i / 60, i / 60); assert.deepEqual([...new Set(seen)], [`false,0,0,${inside.target.width},${inside.target.height}`]); inside.dispose()
+})
 test("a portal leaves the sea visible while its compositor waits for its shader", async () => {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   const THREE = await import("three"), {createPass} = await import("../public/sea/portal-pass.js"), {createGate} = await import("../public/sea/portal-gate.js"), {createWater} = await import("../public/sea/water.js"); hooks.deregister()

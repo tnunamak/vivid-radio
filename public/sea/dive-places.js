@@ -114,7 +114,8 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
       gg.attributes.position.needsUpdate = gg.attributes.more.needsUpdate = true
     },
     // Builds the three programs before the first song is a second old, so that nothing stalls when the fall begins.
-    warm(seed) { if (warm) return; warm = true; this.begin(seed, 1); target.scissorTest = true; target.scissor.set(0, 0, 4, 4); for (const Z of [2.4, 5.2]) this.draw(Z, 0); target.scissorTest = false; target.scissor.set(0, 0, target.width, target.height) },
+    warm(seed) { if (warm) return; warm = true; this.begin(seed, 1); target.scissorTest = true; target.scissor.set(0, 0, 4, 4)
+      try { for (const Z of [2.4, 5.2]) this.draw(Z, 0) } finally { target.scissorTest = false; target.scissor.set(0, 0, target.width, target.height) } }, // tried once: if the card refuses, the fall itself builds them
     // turned: how far the listener has turned the camera since it was set, so that looking round works in here too. Gives back where the middle is seen.
     dial(x) { all.uTowns.value = x < .5 ? .62 - .74 * x : .25 - .34 * (x - .5) }, // how many fibres carry no town
     draw(Z, t, turned) {
@@ -134,12 +135,15 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
         o.uR.value = R; o.uScale.value = SIZE[k] / R; o.uIn.value = R > STAND * .999 ? 1 : 0; o.uH.value = outline(R); o.uNextH.value = outline(N)
       })
       const old = renderer.getRenderTarget()
+      try {
       if (divide && places[0].mesh.visible) { renderer.setRenderTarget(divide.target); renderer.render(divide.mesh, eye) }
       if (trunksBase && !trunksReady && places[1].mesh.visible) {
         renderer.setRenderTarget(trunksBase.target); renderer.render(trunksBase.mesh, eye); trunksReady = true
       }
       for (const q of places) if (q.scout && q.mesh.visible) { renderer.setRenderTarget(q.first); renderer.render(q.scout, eye) }
-      renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, eye); renderer.setRenderTarget(old); return tmp.set(0, 0, 0).project(eye)
+      renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, eye)
+      } finally { renderer.setRenderTarget(old) }
+      return tmp.set(0, 0, 0).project(eye)
     },
     dispose() { target.depthTexture.dispose(); target.dispose(); for (const sheet of [divide, trunksBase]) if (sheet) { sheet.target.dispose(); sheet.mesh.material.dispose() } quad.dispose(); gg.dispose(); dust.material.dispose(); cells.dispose(); trunks.dispose(); for (const p of places) { p.mat.dispose(); p.scout?.material.dispose(); p.first?.dispose() } },
   }
