@@ -19,6 +19,23 @@ test("the new sea hears only its fixed list, and keeps no clock, chance or spect
   assert.deepEqual(strangers({"a.js": "x = frame.music.bass"}), ["a.js reads music.bass"])
   assert.deepEqual(clocks({"a.js": "seed = Math.random()"}), ["a.js"])
 })
+test("swimmers stop looking for walls beyond their reach and let go of a previous push", async () => {
+  const THREE = await import("three"), {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  const {createHost} = await import("../public/sea/life-host.js"), {dreams} = await import("../public/sea/life-dream.js"); hooks.deregister()
+  const checks = [], water = {clear(x, y, z) { if (y === 0 && z === 0) checks.push(x); return .1 }}
+  const host = createHost({water, quality: {amount: .4}, random: () => .4}, dreams)
+  const view = {wide: 1, B: new THREE.Vector3(0, 0, -1), U: new THREE.Vector3(0, 1, 0), R: new THREE.Vector3(1, 0, 0)}
+  const frame = {lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3()}, camera: new THREE.PerspectiveCamera(), dt: 1 / 60, n: 1, t: 0}
+  host.step(frame, view)
+  const i = host.list.findIndex(f => !f.star), fish = host.list[i]
+  const swim = x => {
+    checks.length = 0; fish.pos.set(x, 0, 0); frame.n = 100 - i; host.step(frame, view)
+    return checks.includes(x)
+  }
+  assert.ok(swim(39)); assert.ok(fish.push > 0)
+  assert.equal(swim(40), false); assert.equal(fish.push, 0)
+  assert.ok(swim(39)); assert.ok(fish.push > 0)
+})
 test("the tip of one strand cannot pull the next rope along with it", async () => {
   const THREE = await import("three"), {createStrands, NODES, ARMS} = await import("../public/sea/hero-strands.js")
   const ropes = createStrands(THREE, () => .4, 3), other = createStrands(THREE, () => .4, 3)
@@ -52,7 +69,33 @@ test("a phone lifts the shafts in its last picture, not in one more of full size
     const draw = () => { drawn.length = 0; shafts.draw({life: .5, music: {}}); return drawn.slice() }
     assert.deepEqual(draw(), phone ? [64, 64, 64] : [64, 64, 64, 128]); fit(64, 32); assert.deepEqual(draw(), phone ? [32, 32, 32] : [32, 32, 32, 64]); shafts.dispose(); assert.equal(post.layer, null)
   }
-  assert.match(files["post.js"], /if \(phone\) finish\.fragmentShader = [^]*?soft\(shaftAt\(v\)\)/)
+})
+test("on the phone, contact and shafts share the last picture's colour and depth, even when a dive has its own lens", async () => {
+  const THREE = await import("three"), {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  const {createPost} = await import("../public/sea/post.js"), {createWater} = await import("../public/sea/water.js"), {createContact} = await import("../public/sea/light-contact.js"), {createLens} = await import("../public/sea/dive-eye.js"); hooks.deregister()
+  for (const [name, narrow] of [["phone", true], ["phone", false], ["strong", true]]) {
+    const renderer = {extensions: {has: n => narrow && n === "EXT_color_buffer_float"}, setRenderTarget() {}, render() {}}
+    const quality = {name, samples: 4, glowMips: 3}, post = createPost(renderer, 372, 678, quality), camera = new THREE.PerspectiveCamera(50, 1, .05, 220)
+    const ctx = {THREE, renderer, water: createWater(), camera, post, quality}, contact = createContact(ctx), lens = createLens(ctx)
+    contact.draw()
+    const finish = post.passes.at(-1).fragmentShader, phone = name === "phone"
+    assert.equal(post.shade.format, phone && narrow ? THREE.RGFormat : THREE.RGBAFormat)
+    assert.equal(post.shade.type, THREE.HalfFloatType)
+    assert.equal(post.shade.image.width, phone ? 124 : 372)
+    assert.equal(finish.match(/texture2D\(depth,/g).length, 1)
+    assert.doesNotMatch(finish, /uContactScene|uContactDepth/)
+    assert.equal(finish.includes("soft(shaftAt(v,d))"), phone)
+    assert.ok(finish.includes("contactAt(v,d,scene)"))
+    assert.equal(finish.includes("texelFetch(shade,"), phone)
+    assert.equal(lens.pass.fragmentShader.includes("contactAt(s)"), phone)
+    if (phone) {
+      assert.equal(lens.pass.uniforms.uContactDepth.value, post.scene.depthTexture)
+      assert.equal(lens.pass.uniforms.uContactScene.value, post.scene.texture)
+      post.draw(0); assert.equal(post.contact.uniforms.uContactOn.value, 1)
+      post.shade = null; post.draw(1); assert.equal(post.contact.uniforms.uContactOn.value, 0)
+    }
+    lens.dispose(); contact.dispose(); post.dispose()
+  }
 })
 test("the new sea opens only when it is asked for, and the usual world is still behind it", () => {
   const page = readFileSync("public/index.html", "utf8")
