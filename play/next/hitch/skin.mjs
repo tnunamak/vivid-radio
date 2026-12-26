@@ -25,6 +25,7 @@ uniform highp sampler2D spine;
 uniform vec4 face;
 uniform vec4 urge;
 uniform bool lightPass;
+uniform float links;
 uniform vec3 aim;
 out vec2 glance;
 out vec3 world;
@@ -35,9 +36,10 @@ flat out int kind;
 `+view+`
 void main() {
   float k=max(0.,skin.x);
+  if(k>23.) k=23.+(k-23.)*(links-23.)/97.;
   glance=vec2(0.);
   // Linear filtering of float textures is not guaranteed on a phone.
-  ivec2 j=ivec2(int(k),0), next=ivec2(min(120,j.x+1),0);
+  ivec2 j=ivec2(int(k),0), next=ivec2(min(int(links),j.x+1),0);
   vec4 link=mix(texelFetch(spine,j,0),texelFetch(spine,next,0),fract(k));
   vec4 across=mix(texelFetchOffset(spine,j,0,ivec2(0,1)),texelFetchOffset(spine,next,0,ivec2(0,1)),fract(k));
   vec4 back=mix(texelFetchOffset(spine,j,0,ivec2(0,2)),texelFetchOffset(spine,next,0,ivec2(0,2)),fract(k));
@@ -86,7 +88,7 @@ void main() {
   }
   world=link.xyz+basis*p;
   normal=normalize(basis*n);
-  uv=skin.zw;
+  uv=vec2(kind==0?k:skin.z,skin.w);
   muscle=vec4(across.w,back.w,side,loose);
   gl_Position=lightPass ? shadePosition(world) : project(world);
 }`;

@@ -39,15 +39,48 @@ export function diagram(p) {
   return crossings.sort((a,b) => a.i-b.i);
 }
 
+// A wake can leave unrelated tail passes projected through the same
+// opening. Prefer the tightest real contact among equivalent diagrams.
+function tighter(found,next) {
+  if(!found) return next;
+  if ((next.gap<.2)!==(found.gap<.2)) return next.gap<.2 ? next : found;
+  return next.span<found.span ? next : found;
+}
+
 export function overhand(crossings) {
+  let found=null;
   // Following the spine, meet A B C A B C, alternating above and below.
   for (const a of crossings) for (const b of crossings) {
     if (a.i >= b.i || a.j >= b.j || a.over === b.over || a.hand !== b.hand) continue;
     for (const c of crossings) {
       if (b.i < c.i && c.i < a.j && b.j < c.j && c.over === a.over && a.hand === c.hand) {
-        return { a,b,c, span:c.j-a.i, gap:Math.max(a.gap,b.gap,c.gap) };
+        found=tighter(found,{ a,b,c, span:c.j-a.i, gap:Math.max(a.gap,b.gap,c.gap) });
       }
     }
   }
-  return null;
+  return found;
+}
+
+// Four alternating crossings in two opposite pairs. Starting one
+// crossing later changes A B C A D C B D into A B C D B A D C.
+export function figureEight(crossings) {
+  let found=null;
+  for (const a of crossings) for (const b of crossings) {
+    if (a.i>=b.i || b.i>=a.j || a.over===b.over) continue;
+    for (const c of crossings) {
+      if (b.i>=c.i || c.i>=a.j || c.over!==a.over || c.hand!==-a.hand) continue;
+      for (const d of crossings) {
+        if (c.i>=d.i) continue;
+        if (a.j<d.i && d.i<c.j && c.j<b.j && b.j<d.j &&
+            b.hand===c.hand && d.hand===a.hand && d.over===a.over) {
+          found=tighter(found,{a,b,c,d,span:d.j-a.i,gap:Math.max(a.gap,b.gap,c.gap,d.gap)});
+        }
+        if (d.i<b.j && b.j<a.j && a.j<d.j && d.j<c.j &&
+            a.hand===b.hand && c.hand===d.hand && d.over===b.over) {
+          found=tighter(found,{a,b,c,d,span:c.j-a.i,gap:Math.max(a.gap,b.gap,c.gap,d.gap)});
+        }
+      }
+    }
+  }
+  return found;
 }

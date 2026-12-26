@@ -1,18 +1,19 @@
 // First to three. One side has to hold the light, the other has to get
-// free of the jaws with a tight overhand still in the water.
+// free of the jaws with the knot still tight. The last one needs two loops.
 import { Math } from "../../kit/maths.mjs";
 import { STEP } from "../../kit/run.mjs";
 import { body, swim } from "./body.mjs";
 import { light, stroke } from "./light.mjs";
-import { diagram, overhand } from "./knot.mjs";
+import { diagram, figureEight, overhand } from "./knot.mjs";
 import { escape, launch, hunt, mind, remember, watch } from "./mind.mjs";
 const { hypot, min, max, sign } = Math;
 
 function round(s) {
   s.roundTick = 0; s.round++;
   s.phase = "hunt"; s.rest = 0; s.last = -1;
-  s.animal = body(s.seed + (s.round-1)*4735);
+  s.animal = body(s.seed + (s.round-1)*4735,{twin:s.score[0]===2});
   s.sun = light();
+  s.sun.x=s.animal.sx; s.sun.y=s.animal.sy;
   s.hunt = launch(s.animal,s.sun);
   s.grab = null; s.tight = 0; s.knot = null;
   s.crossings = diagram(s.animal.p);
@@ -61,6 +62,7 @@ function bite(s) {
   a.ax = a.x+ox; a.ay = a.y+oy;
   if (reach > grip) {
     s.grab = null; h.safe = 52;
+    if (h.mode==="charge") h.strikes++;
     h.mode = "turn"; h.cast = null; h.since = 0;
     if (s.learn && push) escape(s.brain,sign(push));
     a.vx = -y*push*9/reach; a.vy = x*push*9/reach; a.vz = g.depth*9/reach;
@@ -96,10 +98,10 @@ export function step(s, finger) {
   bite(s);
   if (s.roundTick%4 === 0 && s.phase === "hunt") {
     s.crossings = diagram(b.p);
-    const knot = overhand(s.crossings);
+    const knot = b.twin ? figureEight(s.crossings) : overhand(s.crossings);
     if (knot && !s.knot) s.events.push({kind:"thread"});
     s.knot = knot;
-    if (knot && knot.span < 70 && knot.gap < .20 && b.strain > 6) {
+    if (knot && knot.span < (b.twin ? 99 : 70) && knot.gap < .20 && b.strain > 6) {
       s.tight += 4;
       if (s.tight >= 48 && !s.grab) point(s,0);
     } else s.tight = 0;

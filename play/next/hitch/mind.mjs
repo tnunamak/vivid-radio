@@ -3,6 +3,7 @@
 // towards the belly of the coil. Mirrored approaches teach the same lesson.
 import { Math } from "../../kit/maths.mjs";
 import { clamp, mix } from "../../kit/run.mjs";
+import { turnAt } from "./body.mjs";
 const { hypot, max, min, cos, sin } = Math;
 
 const N = 5, DELAYS = [30,84], OUTPUTS = 6;
@@ -93,7 +94,7 @@ function lead(s) {
   }
   const predict = h.strikes ? .58 : .38;
   const dx = predict*clamp(guess[0],-3,3), dy = predict*clamp(guess[1],-3,3);
-  const linger = h.strikes === 0 && s.roundTick < 106 ? belief : 0;
+  const linger = h.strikes === 0 && s.roundTick < 106 ? belief*(s.animal.twin ? .26 : 1) : 0;
   h.look.x = a.x + h.x*dx + h.u*dy + linger*(h.x*m.ahead+h.u*m.side)*.44;
   h.look.y = a.y + h.y*dx + h.v*dy + linger*(h.y*m.ahead+h.v*m.side)*.44;
   const seek = h.mode === "wind" && h.strikes ? min(a.z,.02) : a.z;
@@ -105,16 +106,52 @@ function lead(s) {
 // shoulders. Turn around the quarry, not around a spot on the screen.
 // The last turn widens and rises, so it can cross the incoming length.
 // There is no ring object. If the light runs or a fin catches, this misses.
+// A long animal swims two orbits. It ranges farther out twice per
+// three revolutions. Correct the course from the head's actual bearing
+// and distance. A collision or a moving quarry can spoil the pattern.
+function doubleTurn(c,nose) {
+  const size=c.radius, phi=347*Math.PI/60;
+  const [x,y]=turnAt(phi/3,size,size,1);
+  const yaw=c.last-c.sign*(Math.atan2(y-.64*size,x+1.58*size)+.19);
+  c.dx=size*(1.58*cos(yaw)+.64*sin(yaw)*c.sign);
+  c.dy=size*(1.58*sin(yaw)-.64*cos(yaw)*c.sign);
+  c.last=Math.atan2(nose.y-c.y-c.dy,nose.x-c.x-c.dx);
+  const delta=c.sign*(c.last-yaw)-phi;
+  c.phi=phi+Math.atan2(sin(delta),cos(delta));
+}
+
+function weave(h,nose,c) {
+  const x=nose.x-c.x-c.dx, y=nose.y-c.y-c.dy, d=hypot(x,y);
+  const turn=Math.atan2(y,x);
+  const sweep=c.sign*Math.atan2(sin(turn-c.last),cos(turn-c.last));
+  c.phi+=sweep; c.arc-=sweep; c.last=turn;
+  if(c.phi<=Math.PI*1.5) return false;
+  const r=c.radius*(2+cos(c.phi*2/3));
+  const slope=-c.radius*2/3*sin(c.phi*2/3);
+  const radial=clamp((r-d)*1.33-slope/r,-2.2,2.2);
+  const bend=.14*min(4.5,7.1/max(d,1.34));
+  const dir=turn+c.sign*(Math.atan2(-1,radial)-bend);
+  h.look.x=nose.x+1.8*cos(dir); h.look.y=nose.y+1.8*sin(dir);
+  h.look.z=.98*sin((c.phi-1.1/max(d,1.34))*4/3);
+  return true;
+}
+
 function circle(s) {
   const { hunt:h, sun:a, animal:b } = s, nose = b.p[0], c = h.cast;
   const drift = (1-clamp(c.arc/3,0,1))*.06+.01;
   const follow = min(drift/(hypot(a.x-c.x,a.y-c.y)||1),.08);
   c.x += (a.x-c.x)*follow; c.y += (a.y-c.y)*follow;
+  const far = hypot(a.x-c.x,a.y-c.y);
+  if (b.twin) {
+    if (far<4.6 && h.since<1110 && weave(h,nose,c)) return true;
+    h.mode="wind"; h.since=0; h.cast=null;
+    s.events.push({kind:"ready"});
+    return false;
+  }
   const x = nose.x-c.x, y = nose.y-c.y, d = hypot(x,y) || .01;
   const turn = Math.atan2(y,x);
   c.arc += c.sign*Math.atan2(sin(turn-c.last),cos(turn-c.last));
   c.last = turn;
-  const far = hypot(a.x-c.x,a.y-c.y);
   if (c.arc >= 7.6 || far > 4.6 || h.since > 600) {
     h.mode = "wind"; h.since = 0; h.cast = null;
     s.events.push({kind:"ready"});
@@ -134,10 +171,16 @@ function circle(s) {
 function sweep(s) {
   const { hunt:h, sun:a, animal:b } = s, nose = b.p[0];
   const x = nose.x-a.x, y = nose.y-a.y, d = hypot(x,y);
-  if (d > 3.7) {
+  if (b.twin) b.dive=(b.p.length-1)*b.span;
+  if (d > (b.twin ? 4.45 : 3.7)) {
     const sign = (b.sign*(h.strikes%2 ? 1 : -1));
     const coast = a.down ? .1 : .32;
     h.cast = { x:a.x+coast*a.vx, y:a.y+coast*a.vy, radius:2.02+.23*sin(h.strikes*7.8+b.angle*4), last:Math.atan2(y,x), arc:0, sign };
+    if (b.twin) {
+      h.cast.radius=1.55;
+      h.cast.last=Math.atan2(nose.y-h.cast.y,nose.x-h.cast.x);
+      doubleTurn(h.cast,nose);
+    }
     h.mode = "cast"; h.since = 0;
     s.events.push({kind:"cast"});
     circle(s);
@@ -146,7 +189,7 @@ function sweep(s) {
     lead(s);
   } else {
     h.look.x = nose.x + cos(b.yaw)*2; h.look.y = nose.y + sin(b.yaw)*2;
-    h.look.z = -.45;
+    h.look.z = b.twin ? -3.35 : -.45;
   }
 }
 
@@ -174,8 +217,13 @@ export function hunt(s) {
   } else if (h.mode === "pursue" && range < 4 && closing < .1) {
     h.mode = "turn"; h.since = 0;
   }
+  // Tension along the back makes a full turn too hard. Keep
+  // pulling for the light until the old grip has run free.
+  if(h.mode==="turn" && b.twin && b.squeeze>.7 && b.dive<b.p.length*b.span*.19) {
+    h.mode="pursue"; h.since=0;
+  }
   if (h.mode === "turn") { sweep(s); return { target:h.look, speed:5.4 }; }
-  if (h.mode === "cast" && circle(s)) return { target:h.look, speed:6.6 };
+  if (h.mode === "cast" && circle(s)) return { target:h.look, speed:b.twin ? 7.1 : 6.6 };
   lead(s);
   const speed = h.mode === "wind" ? (h.strikes ? 1.88 : 2.7) : h.mode === "pursue" ? 7.55+min(2.4,range*.22) : 6.7;
   return { target:h.look, speed };

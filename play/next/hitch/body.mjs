@@ -3,11 +3,11 @@ import { Math } from "../../kit/maths.mjs";
 import { STEP, clamp, mix, random } from "../../kit/run.mjs";
 
 const { sin, cos, sqrt, hypot, atan2, abs, min, max } = Math;
-export const COUNT = 120;
+export const COUNT = 120, LONG = 196;
 
 // An animal already coiled around its quarry. Sample by length, not by angle,
 // so that lifting a bend or changing its span never pulls a tendon tight.
-function sample(points, span) {
+function sample(points, span, links) {
   const p = [];
   let gap = 0;
   for (let i = 1; i < points.length - 2; i++) {
@@ -22,15 +22,34 @@ function sample(points, span) {
         gap = span / dist;
         p.push({ x:mix(last.x,x,gap), y:mix(last.y,y,gap), z:mix(last.z,z,gap) });
       } else p.push({ x,y,z });
-      if (p.length === COUNT + 1) return p;
+      if (p.length === links + 1) return p;
     }
   }
   throw Error("Short spine");
 }
 
-export function body(seed) {
-  const r = random(seed), sign = r() > .5 ? 1 : -1, angle = r.in(-.64,-.24);
-  const width = r.in(.94,1.08), height = r.in(.94,1.12), radius = r.in(.29,.336), span = r.in(.28,.309);
+// The two lobes have opposite crossings. The nose starts in the
+// smaller eye. A chase under one rim and over the other can pull
+// both eyes shut into a four-crossing figure-eight.
+export function turnAt(t,wide,tall,depth) {
+  const r=2+cos(2*t);
+  return [r*cos(3*t)*wide,r*sin(3*t)*tall,depth*sin(4*t)];
+}
+
+function doubleBight(wide,tall,depth,first) {
+  const path=[];
+  for (let k=-1;k<52;k++) path.push(turnAt(first+k*Math.PI/36,wide,tall,depth));
+  return path.concat([
+    [3.01*wide,-1.21*tall,-.7],[3.44*wide,.56*tall,-.39],[4.5*wide,3.31*tall,.1],
+    [5.1*wide,8,-.42],[3*wide,18,0],[-.65*wide,46,-1],[0,55,0],
+  ]);
+}
+
+export function body(seed,{twin=false,under=false}={}) {
+  const r = random(seed), sign = r() > .5 ? 1 : -1;
+  const angle=twin ? r.in(-.19,.17) : r.in(-.64,-.24);
+  const width=twin ? r.in(1.49,1.58) : r.in(.94,1.08), height=twin ? r.in(1.5,1.62) : r.in(.94,1.12);
+  const radius=twin ? r.in(.323,.355) : r.in(.29,.336), span=twin ? r.in(.294,.306) : r.in(.28,.309);
   const sweep = r.in(3.78,5.4);
   const tail = r() < .72 ? [
     [-sweep,-3.37,-1.55], [-sweep-.58,-1.59,-2.7], [-sweep+.11,.84,-2.8],
@@ -40,27 +59,32 @@ export function body(seed) {
     [-3.04,-5.59,-1.2], [-1.3,-7,-1.6], [3,-8.5,-1.2], [5,-13,-1.6],
     [5,-20,-1], [4,-24,-1],
   ];
-  const p = sample([
+  const links=twin ? LONG : COUNT;
+  const path=twin ? doubleBight(width,height,r.in(.68,.83),r.in(1.49,1.64)) : [
     [.05,-1.19,-.24], [3.55,-.95,.06], [4.13,-2.21,.48], [3.09,-3.5,.81],
     [1.65,-3.48,.86], [0,-2.55,.67], [-1.83,-1.17,.34], [-2.21,.58,.06],
     [-1.61,2,-.14], [.06,2.77,-.28], [1.64,1.93,-.2], [2.05,.13,-.1],
     [1.53,-1.24,-.08], [0,-2.55,-.24], [-2.3,-3.88,-.59], ...tail,
-  ].map(([x,y,z]) => [sign * (x*width*cos(angle)-y*height*sin(angle)), y*height*cos(angle)+x*width*sin(angle), z]), span);
+  ].map(([x,y,z]) => [x*width,y*height,z]);
+  const turn=([x,y,z])=>[sign*(x*cos(angle)-y*sin(angle)),y*cos(angle)+x*sin(angle),under ? -z : z];
+  const p=sample(path.map(turn),span,links);
+  const [sx,sy]=twin ? turn([-1.58*width,.64*height,0]) : [0,.22];
   for (const [i,a] of p.entries()) {
-    const u = i / COUNT;
+    const u = i / links;
     a.r = radius * (i < 4 ? [.94,1.36,1.43,1.13][i] : (.92 + .16*sin(5*u)) * (1 - .79*Math.pow(u,6)));
     a.ox = a.x; a.oy = a.y; a.oz = a.z; a.load = 0;
   }
-  return { p, span, sign, angle, radius, squeeze:0, effort:0, rest:0, drag:0, speed:0, turn:0, yaw:atan2(p[0].y-p[1].y,p[0].x-p[1].x), pitch:0, strain:0 };
+  return { p, span, sign, angle, radius, sx,sy,twin,under, dive:0, squeeze:0, effort:0, rest:0, drag:0, speed:0, turn:0, yaw:atan2(p[0].y-p[1].y,p[0].x-p[1].x), pitch:0, strain:0 };
 }
 
 // Pairs close enough to meet during the constraint solve. Along an unbroken
 // spine we can skip whole runs of joints that cannot cover the gap.
 function neighbours(p, pairs, span) {
+  const last=p.length-1;
   let count = 0, press = 0;
-  for (let i = 0; i < COUNT - 4; i++) {
+  for (let i = 0; i < last - 4; i++) {
     const a = p[i];
-    for (let j = i + 5; j <= COUNT; j++) {
+    for (let j = i + 5; j <= last; j++) {
       const b = p[j], x = a.x-b.x, y = a.y-b.y, z = a.z-b.z;
       const d = sqrt(x*x+y*y+z*z), contact = a.r + b.r;
       if (d < contact + .24) {
@@ -76,8 +100,9 @@ function neighbours(p, pairs, span) {
 }
 
 function lengths(p, span, reverse) {
-  for (let k = 0; k < COUNT; k++) {
-    const i = reverse ? COUNT-1-k : k;
+  const last=p.length-1;
+  for (let k = 0; k < last; k++) {
+    const i = reverse ? last-1-k : k;
     const a = p[i], b = p[i+1], x = b.x-a.x, y = b.y-a.y, z = b.z-a.z;
     const f = .5 * (1 - span / (sqrt(x*x+y*y+z*z) || span));
     a.x += x*f; a.y += y*f; a.z += z*f;
@@ -89,7 +114,7 @@ function lengths(p, span, reverse) {
 // the other way so straightening a kink cannot push the whole animal.
 function flex(p, span) {
   const limit = span * .20;
-  for (let i = 1; i < COUNT; i++) {
+  for (let i = 1; i < p.length-1; i++) {
     const a = p[i], u = p[i-1], v = p[i+1];
     let x = .5*(u.x+v.x)-a.x, y = .5*(u.y+v.y)-a.y, z = .5*(u.z+v.z)-a.z;
     const d = x*x+y*y+z*z;
@@ -120,7 +145,7 @@ function contact(p, pairs, grip) {
 }
 
 export function swim(b, target, speed, clock) {
-  const { p, span } = b, head = p[0];
+  const { p, span } = b, head = p[0], last=p.length-1;
   const dx = target.x-head.x, dy = target.y-head.y, dz = target.z-head.z;
   const want = atan2(dy,dx)-b.yaw, dt = STEP;
   const steer = clamp(atan2(sin(want),cos(want)) * 7,-4.7,4.7);
@@ -131,28 +156,38 @@ export function swim(b, target, speed, clock) {
   const drive = speed / (1 + b.drag);
   b.speed += (drive-b.speed)*.12;
   const step = b.speed*dt, tighten = b.squeeze;
+  // The tail fans down as a second coil is cast. A wave follows
+  // along the spine, leaving the two new turns at hunting depth.
+  b.dive = max(0,b.dive-step);
   for (const a of p) { a.ox = a.x; a.oy = a.y; a.oz = a.z; a.load = 0; }
   head.x += step*cos(b.yaw)*cos(b.pitch);
   head.y += step*sin(b.yaw)*cos(b.pitch);
   head.z += step*sin(b.pitch);
-  for (let i = 1; i <= COUNT; i++) {
-    const a = p[i], u = p[i-1], v = p[min(COUNT,i+1)];
+  for (let i = 1; i <= last; i++) {
+    const a = p[i], u = p[i-1], v = p[min(last,i+1)];
     const x = u.ox-v.ox, y = u.oy-v.oy, z = u.oz-v.oz;
-    const f = step*(1-tighten*i/COUNT*2.08) / (sqrt(x*x+y*y+z*z) || span);
-    const bend = i === COUNT ? 0 : .01 + .325*tighten;
-    const wave = .002 * sin(i*.24-clock*7)*i/COUNT;
+    const f = step*(1-tighten*i/last*2.08) / (sqrt(x*x+y*y+z*z) || span);
+    const bend = i === last ? 0 : .01 + .325*tighten;
+    const wave = .002 * sin(i*.24-clock*7)*i/last;
     a.x += x*f + bend*(u.ox+v.ox-2*a.ox) - wave*y;
     a.y += y*f + bend*(u.oy+v.oy-2*a.oy) + wave*x;
     a.z += z*f + bend*(u.oz+v.oz-2*a.oz);
+    if (b.dive>0) {
+      const fin=clamp((i*span+b.dive-last*span)*.48,0,1);
+      a.z-=fin*dt*clamp((a.z+3.4)*2,0,3.3);
+    }
   }
   const pairs = [], press = neighbours(p,pairs,span);
   b.strain = press;
   // A prolonged squeeze tires the muscle. Let the skin slide until
   // it has recovered. A loose tangle then runs off the end of the tail.
   b.rest = max(0,b.rest-dt);
-  if (!b.rest) b.effort = max(0,b.effort + dt*(press > 12 ? 1 : -1.6));
+  // To make a fresh turn it has to relax the old grip. Friction
+  // falls but contact still holds, even in the deepest part of a dive.
+  const fanning=b.dive>last*span*.19;
+  if (!b.rest) b.effort = max(0,b.effort + dt*(!fanning && press > 12 ? 1 : -1.6));
   if (b.effort > 4.55) { b.rest = 3.65; b.effort = 0; }
-  const grip = b.rest ? 0 : 1;
+  const grip = b.rest || fanning ? 0 : 1;
   b.squeeze += (grip*min(1,press/2)-b.squeeze)*.06;
   b.drag += (grip*max(0,press-11)*.18-b.drag)*.07;
   for (let i = 0; i < 6; i++) {

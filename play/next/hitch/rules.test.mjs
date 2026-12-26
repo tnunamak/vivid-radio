@@ -4,7 +4,8 @@ import { Math } from "../../kit/maths.mjs";
 import { random } from "../../kit/run.mjs";
 import { body, swim } from "./body.mjs";
 import { light, stroke } from "./light.mjs";
-import { diagram, gapAt, overhand } from "./knot.mjs";
+import { opening } from "./signals.mjs";
+import { diagram, figureEight, gapAt, overhand } from "./knot.mjs";
 
 test("one crossing or three at the same depth cannot tie a knot", () => {
   const a = { i:2, j:30, over:1, hand:1 }, b = { i:11, j:45, over:-1, hand:1 }, c = { i:22, j:51, over:1, hand:1 };
@@ -64,4 +65,62 @@ test("a delayed lift can pull a loose overhand tight and hold it for three secon
   t.diagnostic(held+" of "+count+" different animals stayed tied under their own power.");
   assert.ok(held >= count*.6);
   for (const action of ["early","stay"]) assert.equal(thread(1,action).best, 0,action);
+});
+
+test("a figure-eight needs both lobes, opposite twists and four alternating passes", () => {
+  const a = { i:1, j:4, over:1, hand:-1, gap:.11 };
+  const b = { i:2, j:7, over:-1, hand:1, gap:.07 };
+  const c = { i:3, j:6, over:1, hand:1, gap:.21 };
+  const d = { i:5, j:8, over:1, hand:-1, gap:0 };
+  assert.equal(figureEight([a,b,c,d]).gap,.21);
+  const spare={...d,i:4.5,j:20,gap:.9};
+  assert.equal(figureEight([a,b,c,spare,d]).d,d);
+  assert.equal(figureEight([a,b,c]),null);
+  assert.equal(figureEight([a,b,c,{...d,over:-1}]),null);
+  assert.equal(figureEight([a,b,c,{...d,hand:1}]),null);
+  assert.equal(figureEight([a,b,c,{...d,j:6.5}]),null);
+  // Start reading one pass later, and reflect the entire animal.
+  const next = [{...a,j:6},{...b,j:5,hand:-1},{...c,j:8},{...d,i:4,j:7,hand:1,over:-1}];
+  assert.ok(figureEight(next.map(q=>({...q,hand:-q.hand}))));
+});
+
+function throughBoth(seed,action) {
+  const animal=body(seed,{twin:true}), {p}=animal, sun=light();
+  sun.x=animal.sx; sun.y=animal.sy;
+  const r=random(412*seed), delay=r.in(.20,.30);
+  const way=Math.atan2(sun.y-p[0].y,sun.x-p[0].x)+r.in(-.18,.18);
+  const s={animal,sun,phase:"hunt",hunt:{mode:"wind"},crossings:diagram(p)};
+  let lift=Infinity, first=0, best=0, hold=0;
+  assert.equal(figureEight(s.crossings),null);
+  for(let i=0;i<1020;i++) {
+    const t=i/120;
+    if(t>.36) s.hunt.mode="charge";
+    if(opening(s)?.lift) lift=Math.min(lift,t+delay);
+    const drag=Math.min(146,Math.max(0,(t-delay)*236))-62;
+    const down=action==="hold" || t<(action==="early" ? .2 : lift);
+    stroke(sun,{down,x:200+drag*Math.cos(way),y:510+drag*Math.sin(way)},p);
+    swim(animal,sun,t<.36 ? 2.7 : 6.7,t);
+    if(i%4)continue;
+    s.crossings=diagram(p);
+    const knot=figureEight(s.crossings);
+    if(knot && !first) first=knot.span;
+    if(knot && knot.gap<.20 && knot.span<99) {
+      hold+=4;
+      best=Math.max(best,hold);
+    } else hold=0;
+  }
+  return {first,best,lift};
+}
+
+test("a thumb can read the first rim in time to rise through the second", t => {
+  const count=process.env.HITCH_TRIALS ? 30 : 4;
+  let held=0;
+  for(let seed=1;seed<=count;seed++) {
+    const result=throughBoth(seed,"read");
+    assert.ok(Number.isFinite(result.lift));
+    if(result.best>=360 && result.first>110) held++;
+  }
+  t.diagnostic(held+" of "+count+" four-crossing knots held for three seconds.");
+  assert.ok(held>=count*.6);
+  for(const action of ["early","hold"]) assert.equal(throughBoth(1,action).best,0);
 });

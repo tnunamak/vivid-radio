@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { COUNT } from "./body.mjs";
+import { LONG } from "./body.mjs";
 import { start, step } from "./rules.mjs";
 import { bones, movement, move, refit } from "./motion.mjs";
 import { sculpt } from "./sculpt.mjs";
@@ -25,14 +25,14 @@ test("the lens keeps the light and the face at a turn of the phone", () => {
 
 test("a facing frame stays orthonormal on a twisting spine", () => {
   const m=movement(360,690), s=start(108);
-  const stride=(COUNT+1)*4;
+  const stride=(LONG+1)*4;
   for(let i=0;i<660;i++) {
     step(s,{down:i<100,x:231-i*1.35,y:478+i*.51});
     move(m,s,1/120);
     if(i%7)continue;
     assert.ok(inView(m,s.sun));
     const data=bones(m,s);
-    for(let k=0;k<stride;k+=4) {
+    for(let k=0;k<s.animal.p.length*4;k+=4) {
       const a=k+stride,b=k+stride*2;
       assert.ok(Math.abs(data[a]*data[b]+data[a+1]*data[b+1]+data[a+2]*data[b+2])<1e-5);
       assert.ok(Math.abs(Math.hypot(data[a],data[a+1],data[a+2])-1)<1e-5);

@@ -2,7 +2,7 @@ import { sculpt } from "./sculpt.mjs";
 import { vertex, fragment, depth } from "./skin.mjs";
 import { currents, sea, surface, lens } from "./water.mjs";
 import { bones } from "./motion.mjs";
-import { COUNT } from "./body.mjs";
+import { LONG } from "./body.mjs";
 import { spray } from "./spray.mjs";
 import { reef } from "./reef.mjs";
 
@@ -55,7 +55,7 @@ export function paint(gl) {
     gl.texParameteri(target,gl.TEXTURE_WRAP_T,wrap);
     gl.texImage2D(target,0,format,w,h,0,format===gl.DEPTH_COMPONENT24 ? gl.DEPTH_COMPONENT : gl.RGBA,type,raw);
   }
-  texture(0,gl.NEAREST,gl.RGBA32F,COUNT+1,3,gl.FLOAT,null);
+  texture(0,gl.NEAREST,gl.RGBA32F,LONG+1,3,gl.FLOAT,null);
   texture(2,gl.LINEAR,gl.RGBA8,256,256,gl.UNSIGNED_BYTE,currents(),gl.REPEAT);
   gl.generateMipmap(target);
   gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
@@ -122,6 +122,7 @@ export function paint(gl) {
   function animal(m,s,pass) {
     const {loc}=pass, b=s.animal, p=b.p[0], h=s.hunt.look;
     pass.use(m,s);
+    gl.uniform1f(loc("links"),b.p.length-1);
     gl.uniform1i(loc("spine"),0); gl.uniform1i(loc("shadows"),1);
     gl.uniform1i(loc("lightPass"),+(pass===shadow));
     gl.uniform3f(loc("aim"),h.x-p.x,h.y-p.y,h.z-p.z);
@@ -143,7 +144,7 @@ export function paint(gl) {
       gl.bindVertexArray(null);
     }
     gl.activeTexture(gl.TEXTURE0);
-    gl.texSubImage2D(target,0,0,0,COUNT+1,3,gl.RGBA,gl.FLOAT,bones(m,s));
+    gl.texSubImage2D(target,0,0,0,LONG+1,3,gl.RGBA,gl.FLOAT,bones(m,s));
     gl.enable(gl.DEPTH_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER,caster);
     gl.viewport(0,0,SW,SH); gl.clear(gl.DEPTH_BUFFER_BIT);
     animal(m,s,shadow);

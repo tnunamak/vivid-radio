@@ -1,10 +1,10 @@
 // The lens follows the light, then the threaded loop as it pulls
 // tight. Nothing in the rules depends on the shape of the screen.
 import { clamp, mix } from "../../kit/run.mjs";
-import { COUNT } from "./body.mjs";
+import { LONG } from "./body.mjs";
 import { opening } from "./signals.mjs";
 const { sin, cos, exp, min, max, abs, hypot, sqrt } = Math;
-const stride = 4*(COUNT+1);
+const stride = 4*(LONG+1);
 
 export function movement(width,height) {
   return {
@@ -18,7 +18,7 @@ function lens(m,s,dt,fresh) {
   const a=s.sun, p=s.animal.p[0], ratio=m.width/m.height;
   const done=s.phase!=="hunt", tie=s.knot;
   let left=min(a.x,p.x), top=min(a.y,p.y), right=max(a.x,p.x), bottom=max(a.y,p.y);
-  if (tie) for (const k of [tie.a,tie.b,tie.c]) {
+  if (tie) for (const k of tie.d ? [tie.a,tie.b,tie.c,tie.d] : [tie.a,tie.b,tie.c]) {
     left=min(left,k.x-1.32); right=max(right,k.x+1.32);
     top=min(top,k.y-1.32); bottom=max(bottom,k.y+1.32);
   }
@@ -27,13 +27,13 @@ function lens(m,s,dt,fresh) {
   const open=clamp(1-s.roundTick/114,0,1);
   const focus=s.grab ? clamp(s.grab.ticks/39,0,1) : 0;
   if (open) {
-    x=mix(x,s.animal.sign*max(.33,abs(p.x)-2.09),open);
+    x=mix(x,s.animal.twin ? -s.animal.sign*.86 : s.animal.sign*max(.33,abs(p.x)-2.09),open);
     y=mix(y,.01,open);
   }
   if (s.hunt.cast && !tie) {
     x=mix(x,s.hunt.cast.x,.43); y=mix(y,s.hunt.cast.y,.43);
   }
-  let size=mix(mix(spread,max(7.53,ratio*10.26),open), max(4.29,ratio*6.3),focus);
+  let size=mix(mix(spread,max(s.animal.twin ? 9.94 : 7.53,ratio*10.26),open), max(4.29,ratio*6.3),focus);
   if (done && !s.last && tie) {
     const pull=clamp((s.rest-10)/95,0,1);
     x=mix(x,(tie.a.x+tie.b.x+tie.c.x)/3,pull);
@@ -128,8 +128,8 @@ export function move(m,s,dt) {
 export function bones(m,s) {
   const {p}=s.animal, out=m.spine, t=m.time, idle=!s.tick;
   let sx=0,sy=0,sz=0;
-  for(let i=0;i<=COUNT;i++) {
-    const q=p[i], a=p[max(i-1,0)], b=p[min(i+1,COUNT)];
+  for(let i=0;i<p.length;i++) {
+    const q=p[i], a=p[max(i-1,0)], b=p[min(i+1,p.length-1)];
     let x=a.x-b.x,y=a.y-b.y,z=a.z-b.z;
     const len=1/(sqrt(x*x+y*y+z*z)||1);
     x*=len;y*=len;z*=len;

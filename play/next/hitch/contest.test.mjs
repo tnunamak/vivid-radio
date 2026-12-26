@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { Math } from "../../kit/maths.mjs";
 import { tenth } from "../../kit/run.mjs";
 import { start, step } from "./rules.mjs";
-import { escape, mind } from "./mind.mjs";
+import { escape, launch, mind } from "./mind.mjs";
+import { body } from "./body.mjs";
+import { diagram } from "./knot.mjs";
+import { opening } from "./signals.mjs";
 
 // Make the same move relative to each opening. Break sideways a
 // quarter second after the mouth is within reach of a short swipe.
@@ -78,4 +81,43 @@ test("an unattended light loses a complete match", () => {
   const at = s.tick;
   assert.deepEqual(step(s,{down:true,x:100,y:600}),[]);
   assert.equal(s.tick,at);
+});
+
+// Begin on an outbound swim with no loop anywhere. The light waits for
+// a new double loop and its first rim. The final sweep is the difference
+// between getting bitten inside a loose figure-eight and pulling it tight.
+function recover(sweep) {
+  const s=start(2), b=body(2,{twin:true});
+  for(const [i,q] of b.p.entries()) { q.x=4.5-i*b.span; q.y=s.sun.y; q.z=-2.9; }
+  b.speed=5.4; b.yaw=0;
+  s.animal=b; s.score[0]=2; s.roundTick=300;
+  s.hunt=launch(b,s.sun); s.hunt.mode="turn"; s.hunt.strikes=1;
+  s.crossings=diagram(b.p);
+  assert.equal(s.crossings.length,0);
+  let ready=Infinity, lift=Infinity, pry=Infinity, x=0, y=0, px=0, py=0, threaded=false;
+  while(s.tick<1900 && s.phase==="hunt") {
+    const t=s.tick/120, drag=Math.min(145,Math.max(0,(t-ready-.44)*233))-62;
+    if(opening(s)?.lift) lift=Math.min(lift,t+.25);
+    if(s.grab && !Number.isFinite(pry)) {
+      pry=t+.25; px=s.grab.y; py=-s.grab.x;
+    }
+    const dash=Math.min(140,(t-pry)*350);
+    const events=step(s,sweep && t>=pry ?
+      {down:t<pry+.45,x:tenth(200+px*dash),y:tenth(510+py*dash)} :
+      {down:t>=ready+.25 && t<lift,x:tenth(200+x*drag),y:tenth(510+y*drag)});
+    if(events.some(e=>e.kind==="ready")) {
+      ready=t;
+      assert.ok(opening(s)?.outer);
+      const dx=s.sun.x-b.p[0].x, dy=s.sun.y-b.p[0].y, d=Math.hypot(dx,dy);
+      x=dx/d; y=dy/d;
+    }
+    threaded ||= !!s.knot?.d;
+  }
+  assert.ok(threaded && Number.isFinite(pry));
+  return s.score;
+}
+
+test("it can swim two fresh loops and catch the light even while threaded", () => {
+  assert.deepEqual(recover(false),[2,1]);
+  assert.deepEqual(recover(true),[3,0]);
 });
