@@ -7,6 +7,7 @@ import { GAMES, look, rulesOf } from "../games.mjs";
 import { END, SPAN, SEA, BEACH, closest, fall, moment, openings, put, stroke } from "./fall.mjs";
 import { canTake, restore, start, step } from "./rules.mjs";
 import { link, openLink } from "./link.mjs";
+import { choose } from "./rival.mjs";
 
 test("the instant under the finger owns everything after it, down to the preview on release", () => {
   const s = start(388), original = structuredClone(s.path);
@@ -44,6 +45,20 @@ test("a sleeping stroke wakes up and wins the shore it could not reach one move 
   assert.equal(s.path.side, 0);
   assert.ok(s.path.pulls.find(p => p.at === a.at).power > 400);
   assert.equal(s.path.x[END], 125.50226034229242);
+});
+
+test("the rival can make its whole windup and sweep inside a phone", () => {
+  const edge = openLink("#u1-AAABhAECoRTh8vvh6vjh4vUE4dPv4cvs4cPp4bvmBlRVVFVUYg");
+  const check = s => {
+    const { aimX, aimY, move } = choose(s);
+    assert.equal(closest(s.path, s.free, aimX, aimY).at, move.at);
+    for (let i = 0; i < move.hand.length; i += 2) {
+      const x = aimX + move.hand[i], y = aimY + move.hand[i + 1];
+      assert.ok(x >= 0 && x <= W && y >= 0 && y <= 760, "finger outside the glass at " + [x, y]);
+    }
+  };
+  check(edge);
+  for (let i = 0; i < 60; i++) check(start(i, { level: 1 + i % 5 }));
 });
 
 test("the free ribbon spends an exact interval, including at the ends and between hands", () => {

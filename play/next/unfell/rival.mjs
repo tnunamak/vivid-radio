@@ -1,19 +1,21 @@
 // A rival reads the settled fall, chooses a place to catch it and makes
 // one continuous swing. It can be wrong about both the place and the swing.
 import { Math } from "../../kit/maths.mjs";
-import { W, clamp, random } from "../../kit/run.mjs";
+import { W, H, clamp, random } from "../../kit/run.mjs";
 import { END, SPAN, closest, fall, ribbon, stroke } from "./fall.mjs";
 
 const LOOKS = [2, 4, 8, 15, 26];
 export const LEVELS = LOOKS.length;
 
 // Roll the hand through a curve. The tip can turn back before release.
-function brush(m, x, y, bend, duration, curl) {
+function brush(m, x, y, bend, duration, curl, originX = m.x, originY = m.y) {
+  const left = Math.max(-127, Math.ceil(5 - originX)), right = Math.min(127, Math.floor(W - 5 - originX));
+  const top = Math.max(-127, Math.ceil(5 - originY)), bottom = Math.min(127, Math.floor(H - 5 - originY));
   for (let i = 1; i < SPAN; i++) {
     const t = Math.min(1, i / duration);
     const u = t * (2 - t) + curl * t * t, v = 4 * bend * t * (1 - t);
-    m.hand[2 * i] = clamp(Math.round(x * u - y * v), -127, 127);
-    m.hand[2 * i + 1] = clamp(Math.round(x * v + y * u), -127, 127);
+    m.hand[2 * i] = clamp(Math.round(x * u - y * v), left, right);
+    m.hand[2 * i + 1] = clamp(Math.round(x * v + y * u), top, bottom);
   }
 }
 
@@ -46,6 +48,6 @@ export function choose({ world, moves, path, free, turn, seed, round, level }) {
   const aimY = clamp(path.y[at] + (r() - r()) * slip * 115, 24, 644);
   const target = closest(path, free, aimX, aimY).at;
   const m = stroke(path, target, turn), miss = () => (r() - r()) * slip;
-  brush(m, x + miss() * 130, y + miss() * 130, bend + miss(), duration, curl + miss());
+  brush(m, x + miss() * 130, y + miss() * 130, bend + miss(), duration, curl + miss(), aimX, aimY);
   return { move: m, length: duration + 7, aimX, aimY };
 }
