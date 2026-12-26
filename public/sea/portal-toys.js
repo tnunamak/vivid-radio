@@ -8,6 +8,7 @@ import {gateGLSL} from "./portal-gate.js"
 import {createWings} from "./portal-wings.js"
 import {createUnicorn} from "./portal-unicorn.js"
 import {createWhite, wallOutlines, whiteGLSL} from "./portal-white.js"
+import {detailScale, level as detailLevel} from "./life-sight.js"
 
 const M = 96, TAU = Math.PI * 2, SQUARE = 0, ROUND = 1, WEDGE = 2, ARCH = 3, STAR = 4, HEART = 5, MOON = 6
 export function toyGrid(step, caps, bend) {
@@ -255,7 +256,8 @@ export function createToys(ctx, gate, own, roomGLSL) {
       for (let k = -2; k <= 2; k++) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const o = cell(a + i, b + j, d + k); if (!o.parts.length) continue; const D = o.at.distanceTo(p); if (D < reach) list.push([D, o, 4.7e11 + (a + i + 500) * 1e6 + (b + j + 500) * 1e3 + d + k + 500]) } }
       list.sort((u, v) => u[0] - v[0]); const many = Math.min(24, list.length); for (let n = 0; n < many; n++) { const [, o, id] = list[n], t = out[n] ??= {}; t.x = o.at.x; t.y = o.at.y; t.z = o.at.z; t.radius = o === big ? 34 : Math.min(13, o.r * .85); t.id = id; t.kind = "world"; t.seed = 0; t.focus = .6; t.through = t.hold = undefined } return many },
     lay(camera, lens, ball, through, t, pulse) {
-      const eye = camera.position; cellOf(eye, e); const [a, b, d] = [e.x, e.y, e.z]; for (const l of levels) l.n = 0
+      const eye = camera.position, scale = detailScale(ctx); cellOf(eye, e); const [a, b, d] = [e.x, e.y, e.z]; for (const l of levels) l.n = 0
+      const wallDetail = [1 / 45, 1 / 120], toyDetail = [.20, .075]
       const gd = eye.distanceTo(gate.at), gr = gate.R * 1.35, gx = (gate.at.x - eye.x) / gd, gy = (gate.at.y - eye.y) / gd, gz = (gate.at.z - eye.z) / gd, wide = gd > gr ? Math.asin(gr / gd) : 9
       const hidden = (o, r, D) => through && wide < 3 && Math.acos(Math.min(1, Math.max(-1, ((o.x - eye.x) * gx + (o.y - eye.y) * gy + (o.z - eye.z) * gz) / Math.max(D, .1)))) > wide + Math.asin(Math.min(1, r / D))
       const put = (o, ex, whole, link) => {
@@ -263,7 +265,8 @@ export function createToys(ctx, gate, own, roomGLSL) {
           const g = s.still ? 1 : 1 + .75 * ex; p.copy(s.p).multiplyScalar(g).add(o.at); const bob = .12 * Math.min(2, s.ball) * Math.sin(t * (.5 + .4 * s.h) + s.h * 40); if (!s.still) p.addScaledVector(Y, bob)
           const far = p.distanceTo(eye); if (far > 70 && s.ball / far < .008) continue; ball.center.copy(p); ball.radius = s.ball * 1.3; if (!lens.intersectsSphere(ball) || hidden(p, s.ball * 1.3, far)) continue
           const size = s.wall ? 1 : (link ? 1 : whole * room_(p, s.ball)) * aside(p) * (1 + (s.still ? 0 : .05) * pulse * (s.shape >= STAR ? 1.8 : .4)); if (size < .02) continue
-          const l = levels[s.wall ? (far - s.ball * .75 < 45 ? 0 : far - s.ball * .75 < 120 ? 1 : 2) : s.ball / far > .20 ? 0 : s.ball / far > .075 ? 1 : 2]; if (l.n >= MAX) continue; const at = l.n++ * 4, small = s.ball < 1.6
+          s.detail = s.wall ? detailLevel(s.detail, scale / Math.max(.1, far - s.ball * .75), wallDetail) : detailLevel(s.detail, scale * size * s.ball / Math.max(.1, far), toyDetail)
+          const l = levels[s.detail]; if (l.n >= MAX) continue; const at = l.n++ * 4, small = s.ball < 1.6
           q.copy(s.q); if (!s.still && (small || ex > .001)) q.premultiply(q2.setFromAxisAngle(ax.set(s.h - .5, .8, .5 - s.h).normalize(), s.spin * ((small ? t * (.15 + .3 * s.h) : 0) + ex * 1.6)))
           const B = l.b; let A = B[0].array; A[at] = p.x; A[at + 1] = p.y; A[at + 2] = p.z; A[at + 3] = s.edge * size; A = B[1].array; A[at] = s.s[0] * size; A[at + 1] = s.s[1] * size; A[at + 2] = s.s[2] * size; A[at + 3] = s.shape; A = B[2].array; A[at] = q.x; A[at + 1] = q.y; A[at + 2] = q.z; A[at + 3] = q.w
           A = B[3].array; A[at] = s.paint; A[at + 1] = s.h; A[at + 2] = s.pic; B[4].array.set(s.occ, at); B[5].array.set(s.near, at); if (g > 1) for (let x = 0; x < 3; x++) { B[4].array[at + x] *= g; B[5].array[at + x] *= g }

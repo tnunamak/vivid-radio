@@ -10,6 +10,7 @@ import {book, candle, door, lamp} from "./garden-library.js"
 import {createCrossing, createFlights} from "./garden-between.js"
 import {createSkin, ROCK, POLYPS, VALLEYS, PORES} from "./garden-skin.js"
 import {carve, createAtlas, foldAngle, reserve} from "./garden-worlds.js"
+import {detailScale, level as detailLevel} from "./life-sight.js"
 
 const mix = (a, b, x) => a + (b - a) * x, ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
 // Colour families: body, tip, light. Red is set high because the water eats it first.
@@ -459,10 +460,10 @@ void main(){
   }
 
   // ---- fill one kind's lists with the plants worth drawing from here, close ones in full detail
-  const eye = new THREE.Vector3(), here = new THREE.Vector3(), ahead = new THREE.Vector3()
+  const eye = new THREE.Vector3(), here = new THREE.Vector3(), ahead = new THREE.Vector3(), plantLevels = new WeakMap()
   const gather = bed => {
     const {kind, looks} = bed, p = camera.position; camera.getWorldDirection(eye)
-    const v = Math.tan(camera.fov * Math.PI / 360), half = Math.atan(v * Math.hypot(1, camera.aspect)) + .22, edge = Math.cos(half), wide = Math.sin(half), near = kind.near * detail, far = kind.far * detail, i = NAMES.indexOf(bed.name)
+    const v = Math.tan(camera.fov * Math.PI / 360), half = Math.atan(v * Math.hypot(1, camera.aspect)) + .22, edge = Math.cos(half), wide = Math.sin(half), scale = detailScale(ctx) * detail, borders = [1 / kind.near, 1 / kind.far], i = NAMES.indexOf(bed.name)
     for (const l of looks) l.n = 0
     for (const w of slots) { if (!w?.plants || w.front <= 0 && w.sprout <= .01 && !w.guests) continue
       here.set(p.x - w.at[0], p.y - w.at[1], p.z - w.at[2]); const D = here.length(), B = w.bound + 4; if (D - B > kind.reach) continue
@@ -472,13 +473,15 @@ void main(){
       // scale in the vertex shader for that whole time, even if the song calls them back now.
       const keepThroughNextGather = (w.keep + KEEP_RISE * NAMES.length / 60) * 1.18 + 1e-4
       for (let part = 0; part < 2; part++) { const a = part ? w.guests?.[i] : w.plants[i]; if (!a) continue
+        let levels = plantLevels.get(a); if (!levels) { levels = new Uint8Array(a.length / 13).fill(255); plantLevels.set(a, levels) }
         for (let e = 0; e < a.length; e += 13) {
           if (keepThroughNextGather < 1 - 1e-4) {
             const chance = Math.fround(a[e + 9]) * 13.7 % 1
             if (chance > keepThroughNextGather && chance < 1 - 1e-4) continue
           }
           const dx = a[e] - hx, dy = a[e + 1] - hy, dz = a[e + 2] - hz, d = Math.sqrt(dx * dx + dy * dy + dz * dz), r = a[e + 3] * 2.5 + loose; if (d > kind.reach + loose || d > r + 2 && dx * ax + dy * ay + dz * az < d * edge - r) continue
-          const big = .6 + .4 * a[e + 3] / kind.size[1], l = looks[a[e + 12] * 3 + (d < near * big ? 0 : d < far * big ? 1 : 2)]; if (l.n === l.room) grow(l, l.room * 2)
+          const big = .6 + .4 * a[e + 3] / kind.size[1], p = e / 13, before = levels[p]
+          const level = levels[p] = detailLevel(before === 255 ? undefined : before, big * scale / Math.max(.1, d), borders), l = looks[a[e + 12] * 3 + level]; if (l.n === l.room) grow(l, l.room * 2)
           const b = l.buffer.array, o = l.n++ * 12; for (let c = 0; c < 12; c++) b[o + c] = a[e + c] } } }
     for (const l of looks) { l.g.instanceCount = l.n; l.mesh.visible = l.n > 0; l.buffer.clearUpdateRanges(); l.buffer.addUpdateRange(0, l.n * 12); l.buffer.needsUpdate = true }
   }
@@ -525,11 +528,11 @@ void main(){
 
   const vast = [], soar = dt => { vast.length = 0; for (const w of slots) if (w?.vast && w.shown > .5) vast.push(w); vast.sort((a, b) => away(a, camera.position) - away(b, camera.position)); flights.step(vast, dt, w => FAMILIES[w.families[2]].tip) }
   const cull = () => { // nothing behind the lens, and the fine form only close by. What is near the lens stays, for the shadow it throws into the picture
-    const p = camera.position; camera.getWorldDirection(eye); const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .05
+    const p = camera.position; camera.getWorldDirection(eye); const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .05, scale = detailScale(ctx)
     for (const w of slots) { if (!w?.mesh) continue; here.set(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z); const D = here.length(), B = w.bound + 1.5
       w.mesh.visible = w.shown > 0 && (D < B + 6 || Math.acos(Math.max(-1, Math.min(1, here.dot(eye) / D))) < half + Math.asin(Math.min(1, B / D))); w.mesh.userData.casting = !w.mesh.visible && w.shown > 0 && !!water.throwsInto?.(here.add(p), B)
       w.mesh.renderOrder = D / 400 // the nearest first, so what it hides is never coloured
-      if (w.fine) { const d = D - w.R, near = w.vast ? 36 : 16; if (d < near) w.mesh.geometry = w.fine; else if (d > near + 4 || w.mesh.geometry !== w.fine) w.mesh.geometry = w.coarse } } }
+      if (w.fine) { const d = (D - w.R) / scale, near = w.vast ? 36 : 16; if (d < near) w.mesh.geometry = w.fine; else if (d > near + 4 || w.mesh.geometry !== w.fine) w.mesh.geometry = w.coarse } } }
   let turn = 0, first = true, prepared = false
   const fill = (within = 50) => { waits = false; const p = camera.position; if (p.distanceTo(heldAt) > 6) look(p); if (job) { while (!job.next().done); job = null } while (next(p) < within) while (!job.next().done); job = null; for (const w of slots) if (w && !w.mesh) drop(w) }
   object.userData.garden = (front = 1.3) => { // inspection only: finish everything that is wanted from where the camera now stands
