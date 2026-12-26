@@ -73,7 +73,7 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
     throw error
   }
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, width / height, .05, 220)
-  const water = createWater(), caustics = createCaustics(renderer, water, q.name === "phone" ? 256 : 512), post = createPost(renderer, width, height, q); owned.push(renderer, caustics, post)
+  const water = createWater(), caustics = createCaustics(renderer, water, q.name === "phone" ? 256 : 512), post = createPost(renderer, width, height, q, !!doors); owned.push(renderer, caustics, post)
   let s = seed >>> 0
   const random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
   const heardIn = plan => { const o = {}; for (const k of ["level", "airy", "harmonic", "low", "intimacy"]) { let sum = 0; for (const m of plan) sum += m[k] ?? 0; o[k] = sum / Math.max(1, plan.length) } return o } // the character of a song, over the whole of it: its first moment is often silence

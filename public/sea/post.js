@@ -14,14 +14,20 @@ const SHAFT = `vec3 shaftAt(vec2 v,float z){
  for(int x=0;x<2;x++) for(int y=0;y<2;y++){vec4 t=texture2D(layer,base+vec2(x,y)/size); float w=(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y)*(1./(abs(t.a-z)/(z*.04+.03)+1.)+1e-4); sum+=t.rgb*w; total+=w;}
  return sum/total;}`
 
-export function createPost(renderer, width, height, quality) {
+export function createPost(renderer, width, height, quality, doors = false) {
   const phone = quality.name === "phone", half = {type: THREE.HalfFloatType, depthBuffer: false}
-  const scene = new THREE.WebGLRenderTarget(width, height, {type: THREE.HalfFloatType, samples: quality.samples})
+  // Glow and the opaque sea need only positive light. A door needs the fourth channel to let the page
+  // show through. A renderable format may still lack four samples, so ask once before choosing the scene.
+  const packed = phone && renderer.extensions?.has("EXT_color_buffer_float")
+  const light = packed ? {format: "RGB", type: "UNSIGNED_INT_10F_11F_11F_REV", internalFormat: "R11F_G11F_B10F", depthBuffer: false} : half
+  const gl = packed && !doors && renderer.getContext?.()
+  const colour = gl && (!quality.samples || gl.getInternalformatParameter(gl.RENDERBUFFER, gl.R11F_G11F_B10F, gl.SAMPLES)?.includes(quality.samples)) ? light : half
+  const scene = new THREE.WebGLRenderTarget(width, height, {...colour, depthBuffer: true, samples: quality.samples})
   scene.depthTexture = new THREE.DepthTexture(width, height, THREE.UnsignedIntType)
   const toned = new THREE.WebGLRenderTarget(width, height, half)
   const mips = []
   for (let i = 0, w = width >> 1, h = height >> 1; i < quality.glowMips && Math.min(w, h) > 8; i++, w >>= 1, h >>= 1)
-    mips.push({down: new THREE.WebGLRenderTarget(w, h, half), up: new THREE.WebGLRenderTarget(w, h, half)})
+    mips.push({down: new THREE.WebGLRenderTarget(w, h, light), up: new THREE.WebGLRenderTarget(w, h, light)})
   const fitted = [] // who else keeps pictures of this size
   const cam = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2))
   quad.frustumCulled = false
