@@ -5,9 +5,9 @@ import { clamp, tenth } from "../../kit/run.mjs";
 // Only the starting seas are saved. Every catch and miss happens again.
 // The house has to bring both bodies inside the moon just as we do.
 export const crossings = Object.freeze([
-  858876444, 370794717, 219065745, 66922915, 196746048, 959901063,
-  689896539, 398315351, 780545780, 1003988524, 474257491, 114304718,
-  154859779, 29620902, 787079446, 864441933, 127768646, 29145568,
+  858876444, 370794717, 586674779, 66922915, 196746048, 894540847,
+  426457035, 398315351, 780545780, 1003988524, 699698742, 114304718,
+  164497278, 907345951, 1062240937, 864441933, 408515231, 29145568,
 ]);
 
 // A house climber races in the far column of the same fountain. A plan

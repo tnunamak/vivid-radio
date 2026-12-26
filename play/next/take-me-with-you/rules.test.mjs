@@ -143,6 +143,31 @@ test("the light passes through two unlinked divers. They cannot meet for the fir
   assert.equal(s.focus, null);
 });
 
+test("a hand on the far side of a solo moon crossing never lights, even before the rim", () => {
+  for (const x of [0, 4]) {
+    const s = start(5), [p, b] = s.bodies;
+    s.awake = true; s.moon = 0; s.bodies.length = 2;
+    Object.assign(p, { x, y: 27.2, vx: 0, vy: -4 });
+    Object.assign(b, { x, y: 20.5, vx: 0, vy: 10 });
+    step(s);
+    assert.ok(!inMoon(s, p) && !inMoon(s, b) && approach(p, b) < Infinity);
+    assert.equal(s.focus, x ? b.id : null);
+    step(s, [["d", 205, 400]]);
+    while (s.tick < 54 && !s.grip) step(s);
+    assert.equal(!!s.grip, !!x);
+  }
+});
+
+test("a brush between two ticks cannot be promised if the wave breaks first", () => {
+  const s = start(5), [p, b] = s.bodies;
+  s.awake = true; s.bodies.length = 2;
+  Object.assign(p, { x: 0, y: 1.01, vx: 0, vy: -10 });
+  Object.assign(b, { x: 3.46, y: 1.01, vx: -10, vy: -10 });
+  step(s);
+  assert.ok(approach(p, b) < Infinity);
+  assert.equal(s.focus, null);
+});
+
 test("with two offers a press on either side picks that hand. A lone hand works from anywhere", () => {
   const s = start(5), [p, left, right] = s.bodies;
   s.bodies.length = 3; s.awake = true;

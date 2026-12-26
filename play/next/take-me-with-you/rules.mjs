@@ -86,6 +86,29 @@ export function approach(p, b, ticks = K.preview, radius = K.reach) {
   return t <= ticks * K.step && p.y + p.vy * t > drop && b.y + b.vy * t > drop ? t : Infinity;
 }
 
+// A waiting hand closes on a tick. Between here and that tick either
+// diver can enter the moon alone, which cancels the offer at the rim.
+function clearFlight(s, b, ticks) {
+  const end = ticks * K.step;
+  if (b.y + end * (b.vy - K.gravity * end / 2) <= 0) return false;
+  if (b.y + Math.max(0, b.vy * end) < K.moon - K.radius) return true;
+  for (let i = 1; i <= ticks; i++) {
+    const t = i * K.step, y = b.y + t * (b.vy - K.gravity * t / 2) - K.moon;
+    if (Math.abs(y) > K.radius) continue;
+    const x = wrap(b.x + t * b.vx - s.moon);
+    if (x * x + y * y <= K.radius * K.radius) return false;
+  }
+  return true;
+}
+
+function canMeet(s, p, b, at) {
+  if (at === Infinity) return false;
+  if (at === 0) return true;
+  const ticks = Math.ceil(at / K.step), t = ticks * K.step;
+  const x = wrap(b.x - p.x + t * (b.vx - p.vx)), y = b.y - p.y + t * (b.vy - p.vy);
+  return x * x + y * y <= K.reach * K.reach + 1e-10 && clearFlight(s, p, ticks) && clearFlight(s, b, ticks);
+}
+
 // Two people have to fit in the light. Leave room around their centre for
 // the outstretched arms. A bright hand can go dark if we start the other
 // person's tug early, or give all our speed away above the wrong longitude.
@@ -140,7 +163,7 @@ function offers(s) {
     const b = s.bodies[i];
     if (b.wait > s.tick || inMoon(s, b)) continue;
     const t = approach(p, b);
-    if (t === Infinity) continue;
+    if (!canMeet(s, p, b, t)) continue;
     const x = wrap(b.x - p.x), arc = course(s, b);
     const lead = arc === "moon" ? .65 : arc === "rise" ? .41 : 0;
     const value = t - lead + .024 * Math.hypot(x, b.y - p.y) - (s.focus === i ? (reaching ? 2 : .12) : 0);
