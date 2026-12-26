@@ -1,0 +1,137 @@
+{
+  "kit": 1,
+  "id": "theatre-folds",
+  "name": "The theatre that folds into a shell",
+  "about": "Crimson theatre seats fold upward around the stage, enclosing it in a scalloped shell as the song swells.",
+  "kind": "place",
+  "rare": "sometimes",
+  "size": 9.5,
+  "colours": [
+    [
+      "#c73749",
+      "#f2d2a1",
+      "#193047"
+    ],
+    [
+      "#f17d32",
+      "#f2e2ba",
+      "#542658"
+    ]
+  ],
+  "company": {
+    "count": 1,
+    "seconds": 55,
+    "face": "same",
+    "lines": [
+      "x = 0",
+      "y = .12*sin(w)",
+      "z = 0"
+    ]
+  },
+  "body": {
+    "seconds": 9,
+    "parts": [
+      {
+        "name": "seats",
+        "copies": 5,
+        "grid": [
+          36,
+          14
+        ],
+        "thin": 0.1,
+        "lines": [
+          "f = (k+v)/5",
+          "a = mix(.12*pi + 1.48*pi*u, -.12*pi + 1.96*pi*u,loud)",
+          "rad = mix(.17+.35*f,.22+.26*sin(f*pi*.76),loud)",
+          "x = rad*cos(a)",
+          "z = rad*sin(a)",
+          "y = mix(-.22+.28*(k+smooth(.55,.82,v))/5,-.28+.64*(k+smooth(.55,.82,v))/5,loud)"
+        ],
+        "skin": [
+          "riser = smooth(.55,.82,v)",
+          "aisle = max(line(u*5,.06),max(1-smooth(.025,.04,u),smooth(.96,.975,u)))",
+          "body=.94-.7*max(riser,aisle)",
+          "hot=max(riser,aisle)",
+          "gem=.2*aisle",
+          "glow=.05+.12*aisle",
+          "shine=.13",
+          "wait=(k+v)*.11"
+        ]
+      },
+      {
+        "name": "stage",
+        "copies": 1,
+        "grid": [
+          30,
+          10
+        ],
+        "thin": 0.11,
+        "lines": [
+          "a = u*tau",
+          "r = .22*v",
+          "x = r*cos(a)",
+          "z = -.12*(1-loud)+r*sin(a)",
+          "y = -.24 + .025*sin(v*pi)"
+        ],
+        "skin": [
+          "rim = smooth(.88,.96,v)",
+          "gem=.94-.6*rim",
+          "hot=rim",
+          "body=.12",
+          "glow=.10*rim",
+          "shine=.14"
+        ]
+      },
+      {
+        "name": "outer-wall",
+        "copies": 1,
+        "grid": [
+          48,
+          12
+        ],
+        "thin": 0.15,
+        "lines": [
+          "a = mix(.12*pi + 1.48*pi*u, -.12*pi+1.96*pi*u,loud)",
+          "r = mix(.52,.22+.26*sin(pi*.76),loud)",
+          "x = r*cos(a)",
+          "z = r*sin(a)",
+          "y = mix(-.02-.22*v,.36-.64*v+.075*cos(3*a)*(1-v),loud)"
+        ],
+        "skin": [
+          "joint = line(u*12,.055)",
+          "base = smooth(.82,.95,v)",
+          "rim = 1-smooth(.06,.15,v)",
+          "hot=.8*rim+.25*joint",
+          "body=.52+.35*base",
+          "gem=.55*(1-joint)*(1-rim)",
+          "glow=.07*joint+.08*rim"
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "open": [
+      "loud",
+      1
+    ],
+    "glow": [
+      "voice",
+      0.35
+    ],
+    "beat": 0.25
+  },
+  "lives": {
+    "home": "stand",
+    "air": [
+      "any"
+    ],
+    "moments": [
+      "any"
+    ],
+    "stay": 48
+  },
+  "meets": {
+    "skins": [],
+    "companies": []
+  }
+}

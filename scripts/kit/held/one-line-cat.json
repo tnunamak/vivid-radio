@@ -1,0 +1,112 @@
+{
+ "kit": 1,
+ "id": "one-line-cat",
+ "name": "The cat drawn without lifting the pen",
+ "kind": "creature",
+ "about": "One thick unbroken line sleeps curled as a round cat with its tail wrapped round its paws, then the phrase lifts it into a tall arched cat, tail high and ears pricked, without the pen ever leaving the air.",
+ "size": 8.2,
+ "colours": [
+  [
+   "#27356e",
+   "#ffb03a",
+   "#ffe9b8"
+  ],
+  [
+   "#5b2a72",
+   "#ff7a59",
+   "#ffd166"
+  ],
+  [
+   "#14424a",
+   "#ff5fa0",
+   "#b8fff1"
+  ]
+ ],
+ "body": {
+  "seconds": 16,
+  "parts": [
+   {
+    "name": "line",
+    "as": "tube",
+    "grid": [
+     8,
+     208
+    ],
+    "thin": 0.25,
+    "lines": [
+     "t = v*22",
+     "x0 = (0.4 + -0.94*loud) + (-0.28 + 0.3*loud)*clamp(t - 0) + (-0.44 + 0.62*loud)*clamp(t - 1) + (-0.08 + 0.22*loud)*clamp(t - 2) + (0.28 + -0.1*loud)*clamp(t - 3) + (0.24 + -0.02*loud)*clamp(t - 4) + (0.12 + -0.02*loud)*clamp(t - 5)",
+     "x1 = (0.02 + 0*loud)*clamp(t - 6) + (0.07 + 0*loud)*clamp(t - 7) + (0.09 + -0.01*loud)*clamp(t - 8) + (0.04 + -0.01*loud)*clamp(t - 9) + (-0.06 + -0.01*loud)*clamp(t - 10) + (-0.06 + -0.03*loud)*clamp(t - 11) + (0.1 + 0*loud)*clamp(t - 12)",
+     "x2 = (-0.17 + -0.01*loud)*clamp(t - 13) + (-0.03 + 0.01*loud)*clamp(t - 14) + (-0.22 + -0.02*loud)*clamp(t - 15) + (-0.28 + 0.02*loud)*clamp(t - 16) + (0.13 + 0.01*loud)*clamp(t - 17) + (-0.2 + -0.01*loud)*clamp(t - 18) + (-0.08 + 0.03*loud)*clamp(t - 19)",
+     "x3 = (0.33 + -0.37*loud)*clamp(t - 20) + (0.48 + -0.6*loud)*clamp(t - 21)",
+     "x = x0 + x1 + x2 + x3",
+     "y0 = (-0.26 + 0.8*loud) + (-0.15 + -0.23*loud)*clamp(t - 0) + (0.09 + -0.13*loud)*clamp(t - 1) + (0.3 + -0.04*loud)*clamp(t - 2) + (0.26 + -0.2*loud)*clamp(t - 3) + (0.03 + -0.15*loud)*clamp(t - 4) + (-0.02 + 0.04*loud)*clamp(t - 5)",
+     "y1 = (0.16 + 0.04*loud)*clamp(t - 6) + (-0.09 + -0.04*loud)*clamp(t - 7) + (0.07 + 0.04*loud)*clamp(t - 8) + (-0.19 + -0.05*loud)*clamp(t - 9) + (-0.19 + 0.01*loud)*clamp(t - 10) + (-0.35 + -0.09*loud)*clamp(t - 11) + (-0.08 + -0.02*loud)*clamp(t - 12)",
+     "y2 = (0 + 0*loud)*clamp(t - 13) + (0.2 + 0.18*loud)*clamp(t - 14) + (-0.1 + 0.12*loud)*clamp(t - 15) + (-0.05 + -0.27*loud)*clamp(t - 16) + (-0.07 + -0.01*loud)*clamp(t - 17) + (0 + 0*loud)*clamp(t - 18) + (0.2 + 0.16*loud)*clamp(t - 19)",
+     "y3 = (-0.1 + 0.4*loud)*clamp(t - 20) + (0.08 + 0.24*loud)*clamp(t - 21)",
+     "y = y0 + y1 + y2 + y3",
+     "z = .17*sin(v*tau*2 + 1.2)*(.35 + .65*loud) + .04*sin(w + v*tau)",
+     "r = .032 + .013*hump(v, .8) + .006*loud*hump(v, 2)",
+     "flat = .9"
+    ],
+    "skin": [
+     "stripe = line(v*16 + .3*sin(u*tau), .07)",
+     "edge = smooth(.72, .96, abs(sin(u*tau)))",
+     "tip = max(smooth(.05, .0, v), smooth(.95, 1, v))",
+     "body = .95 - .45*v",
+     "hot = .55*v + .65*edge + .8*tip",
+     "gem = .55*stripe + .5*tip",
+     "glow = .38*edge + .75*tip",
+     "spark = .18*stripe + .5*tip",
+     "wait = v*.9",
+     "shine = .3"
+    ]
+   }
+  ]
+ },
+ "company": {
+  "count": 1,
+  "seconds": 64,
+  "face": "same",
+  "lines": [
+   "x = 0",
+   "y = .35*sin(w)",
+   "z = 0",
+   "roll = .05*sin(w)"
+  ]
+ },
+ "answers": {
+  "open": [
+   "breath",
+   1
+  ],
+  "glow": [
+   "voice",
+   0.6
+  ],
+  "beat": 0.35,
+  "hurry": [
+   "life",
+   0.3
+  ],
+  "swell": [
+   "loud",
+   0.06
+  ]
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 45
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "rare": "sometimes"
+}

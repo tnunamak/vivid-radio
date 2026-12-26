@@ -1,0 +1,180 @@
+{
+ "kit": 1,
+ "id": "sewing-machine-of-water",
+ "name": "The sewing machine of water",
+ "about": "Two sewing machines as large as hills sew water, needle against needle. The scraps between them rise into rippling hills and lie down flat again.",
+ "kind": "effect",
+ "rare": "seldom",
+ "size": 11,
+ "colours": [
+  [
+   "#35465f",
+   "#b76654",
+   "#d1f9ee"
+  ]
+ ],
+ "body": {
+  "seconds": 12,
+  "parts": [
+   {
+    "name": "curved-chassis",
+    "grid": [
+     12,
+     46
+    ],
+    "thin": 0.12,
+    "lines": [
+     "x=-.32+.58*smooth(.36,1,v)",
+     "y=-.30+.62*smooth(0,.59,v)+.14*loud*smooth(.45,1,v)",
+     "z=.025*sin(pi*v)",
+     "r=.091+.042*smooth(.65,.12,v)"
+    ],
+    "skin": [
+     "rib=line(v*9,.08)",
+     "grain=line(u*5+.22*sin(v*6),.075)",
+     "body=.95-.30*rib-.12*v*v",
+     "hot=.12+.44*rib+.19*v*v",
+     "gem=.12*grain",
+     "glow=.16*rib",
+     "shine=.17"
+    ],
+    "as": "tube"
+   },
+   {
+    "name": "work-bed",
+    "grid": [
+     36,
+     18
+    ],
+    "thin": 0.14,
+    "lines": [
+     "a=tau*u",
+     "b=pi*v",
+     "s=sin(b)^.55",
+     "x=.45*cos(a)*s",
+     "z=.31*sin(a)*s",
+     "y=-.36+.066*cos(b)"
+    ],
+    "skin": [
+     "border=line(v*3,.10)",
+     "body=.91-.3*border",
+     "hot=.16+.3*border",
+     "gem=.21*border",
+     "glow=.13*border",
+     "shine=.12"
+    ]
+   },
+   {
+    "name": "hand-wheel",
+    "grid": [
+     32,
+     16
+    ],
+    "thin": 0.12,
+    "lines": [
+     "a=tau*u",
+     "b=tau*v",
+     "R=.126+.039*cos(b)",
+     "x=-.30+R*cos(a)",
+     "y=.13+R*sin(a)",
+     "z=.17+.045*sin(b)"
+    ],
+    "skin": [
+     "gear=line(u*8,.10)",
+     "body=.29+.30*gear",
+     "hot=.78-.32*gear",
+     "gem=.19*gear",
+     "glow=.20*gear",
+     "shine=.2"
+    ]
+   },
+   {
+    "name": "needle-and-foot",
+    "grid": [
+     10,
+     16
+    ],
+    "thin": 0.12,
+    "lines": [
+     "x=.26",
+     "z=0",
+     "y=.32+.14*loud-v*(.51-.22*loud)",
+     "r=.011+.038*bell((v-.94)*15)"
+    ],
+    "skin": [
+     "tip=smooth(.66,.95,v)",
+     "body=.30",
+     "hot=.56-.30*tip",
+     "gem=.50*tip",
+     "glow=.18*tip",
+     "shine=.3"
+    ],
+    "as": "tube"
+   },
+   {
+    "name": "unfolding-blanket",
+    "grid": [
+     36,
+     32
+    ],
+    "thin": 0.84,
+    "lines": [
+     "a=tau*u",
+     "sp=sin(pi*v)",
+     "x=(u-.5)*mix(.25,1.03,loud)+.17*(1-loud)",
+     "z=(v-.5)*mix(.20,.71,loud)+.24*loud*sin(a)*sp",
+     "y=-.24+mix(.04,.38,loud)*sp*(.68+.32*cos(a))+.10*loud*sin(a*3)*sp"
+    ],
+    "skin": [
+     "fold=line(u*7+.22*sin(v*4),.09)",
+     "hem=max(smooth(.1,.02,v),smooth(.9,.98,v))",
+     "body=.31-.17*v*v+.13*fold",
+     "hot=.16+.28*v*v+.16*hem",
+     "gem=.66-.32*fold+.22*hem",
+     "glow=.09*fold+.22*hem",
+     "spark=.07*fold",
+     "clear=.18",
+     "shine=.05"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "voice",
+   0.35
+  ],
+  "beat": 0.15
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 44
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "company": {
+  "count": 2,
+  "seconds": 60,
+  "face": "out",
+  "lines": [
+   "a=tau*i/n",
+   "x=5.4*cos(a)",
+   "z=5.4*sin(a)",
+   "y=1.2*cos(a)+.25*sin(w+a)",
+   "size=1-.25*i",
+   "late=i/n"
+  ]
+ }
+}

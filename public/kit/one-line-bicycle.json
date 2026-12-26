@@ -1,0 +1,124 @@
+{
+ "kit": 1,
+ "id": "one-line-bicycle",
+ "name": "The bicycle that grows its front wheel",
+ "kind": "creature",
+ "about": "Three bicycles, each drawn in one thick unbroken line, ride round and round in a ring in the air. As the song gets loud every front wheel grows enormous, and they become penny-farthings.",
+ "size": 8.6,
+ "colours": [
+  [
+   "#7a1f2b",
+   "#ffd166",
+   "#fff3d6"
+  ],
+  [
+   "#173f5f",
+   "#ff8c42",
+   "#a8ffe0"
+  ],
+  [
+   "#2d4a22",
+   "#ffb03a",
+   "#ffe9b8"
+  ]
+ ],
+ "body": {
+  "seconds": 14,
+  "parts": [
+   {
+    "name": "line",
+    "as": "tube",
+    "grid": [
+     8,
+     224
+    ],
+    "thin": 0.25,
+    "lines": [
+     "rcx = mix(-.28, -.40, loud)",
+     "rcy = mix(-.22, -.34, loud)",
+     "rr = mix(.20, .11, loud)",
+     "fcx = mix(.28, .10, loud)",
+     "fcy = mix(-.22, -.10, loud)",
+     "fr = mix(.20, .36, loud)",
+     "sx = mix(-.18, -.04, loud)",
+     "sy = mix(.10, .33, loud)",
+     "hx = mix(.23, .19, loud)",
+     "hy = mix(.15, .37, loud)",
+     "bx = mix(-.02, .10, loud)",
+     "by = mix(-.26, -.10, loud)",
+     "a1 = pi*.5 - v/.24*tau",
+     "a2 = pi*.5 - (v - .48)/.30*tau",
+     "s1 = clamp((v - .24)/.12)",
+     "s2 = clamp((v - .36)/.12)",
+     "s3 = clamp((v - .78)/.10)",
+     "s4 = clamp((v - .88)/.07)",
+     "s5 = clamp((v - .95)/.05)",
+     "x = if(v < .24, rcx + rr*cos(a1), if(v < .36, mix(rcx, sx, s1), if(v < .48, mix(sx, fcx, s2) + .10*sin(s2*pi)*(1 - loud*.4), if(v < .78, fcx + fr*cos(a2), if(v < .88, mix(fcx, bx, s3), if(v < .95, mix(bx, rcx, s4), mix(rcx, rcx, s5)))))))",
+     "y = if(v < .24, rcy + rr*sin(a1), if(v < .36, mix(rcy + rr, sy, s1), if(v < .48, mix(sy, fcy + fr, s2) + .07*sin(s2*pi), if(v < .78, fcy + fr*sin(a2), if(v < .88, mix(fcy + fr, by, s3), if(v < .95, mix(by, rcy, s4), mix(rcy, rcy + rr, s5)))))))",
+     "z = .09*sin(v*tau*2 + .6)*(.35 + .65*loud) + .035*sin(2*w + v*tau)",
+     "r = .036 + .012*max(smooth(.26, .22, v), smooth(.46, .50, v)*smooth(.80, .76, v)) + .005*loud",
+     "flat = .9"
+    ],
+    "skin": [
+     "wheel = max(smooth(.32, .29, v), smooth(.44, .47, v)*smooth(.78, .75, v))",
+     "edge = smooth(.72, .96, abs(sin(u*tau)))",
+     "spoke = line(v*36, .06)*wheel",
+     "body = .95 - .5*wheel",
+     "hot = .65*wheel + .55*edge",
+     "gem = .6*spoke + .35*edge",
+     "glow = .34*edge + .22*wheel",
+     "spark = .22*spoke",
+     "wait = v*.9",
+     "shine = .35"
+    ]
+   }
+  ]
+ },
+ "company": {
+  "count": 3,
+  "seconds": 36,
+  "face": "way",
+  "lines": [
+   "a=tau*i/n+w",
+   "x=6*cos(a)",
+   "z=6*sin(a)",
+   "y=.9*sin(a*2)",
+   "size=.9",
+   "late=i/n*.5"
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.5
+  ],
+  "beat": 0.35,
+  "hurry": [
+   "life",
+   0.3
+  ],
+  "swell": [
+   "loud",
+   0.06
+  ]
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 45
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "rare": "sometimes"
+}

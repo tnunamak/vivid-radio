@@ -1,0 +1,180 @@
+{
+  "kit": 1,
+  "id": "pool-folds",
+  "name": "The pool that folds into a fountain",
+  "about": "A small tiled swimming pool folds its two lanes upward into a sculptural fountain when the music rises.",
+  "kind": "place",
+  "rare": "sometimes",
+  "size": 9.5,
+  "colours": [
+    [
+      "#158dc6",
+      "#f7f0c9",
+      "#083750"
+    ],
+    [
+      "#00a89f",
+      "#ffe7ae",
+      "#15495c"
+    ]
+  ],
+  "company": {
+    "count": 1,
+    "seconds": 55,
+    "face": "same",
+    "lines": [
+      "x = 0",
+      "y = .12*sin(w)",
+      "z = 0"
+    ]
+  },
+  "body": {
+    "seconds": 9,
+    "parts": [
+      {
+        "name": "water",
+        "copies": 2,
+        "grid": [
+          24,
+          24
+        ],
+        "thin": 0.08,
+        "lines": [
+          "s = 1 - 2*k",
+          "a = .08+loud*(1.28+.22*mod(k,2))",
+          "x = s*.43*v*cos(a)",
+          "z = 1.26*(u-.5)",
+          "y = -.10 + .43*v*sin(a) + .016*sin(u*tau*3+w)*sin(pi*v)"
+        ],
+        "skin": [
+          "lane = line(v*2,.075)",
+          "end = max(1-smooth(.03,.06,u),smooth(.94,.97,u))",
+          "body = .99-.8*max(lane,end)",
+          "gem = max(lane,end)",
+          "hot = .1 + .6*end",
+          "glow = .04+.14*lane",
+          "shine = .18"
+        ]
+      },
+      {
+        "name": "sides",
+        "copies": 2,
+        "grid": [
+          16,
+          10
+        ],
+        "thin": 0.1,
+        "lines": [
+          "s = 1-2*k",
+          "a = .08+loud*(1.28+.22*k)",
+          "x = s*(.43*cos(a)+(.39-.15*loud)*v*sin(a))",
+          "z = 1.26*(u-.5)",
+          "y = -.10+.43*sin(a)-(.39-.15*loud)*v*cos(a)"
+        ],
+        "skin": [
+          "tile = max(line(u*10,.06),line(v*3,.07))",
+          "hot = .62-.4*tile",
+          "gem = .65*tile",
+          "body = .16",
+          "glow = .08*tile"
+        ]
+      },
+      {
+        "name": "ends",
+        "copies": 4,
+        "grid": [
+          14,
+          10
+        ],
+        "thin": 0.1,
+        "lines": [
+          "s = 1-2*mod(k,2)",
+          "e = 1-2*floor(k/2)",
+          "a = .08+loud*(1.28+.22*mod(k,2))",
+          "x = s*(.43*u*cos(a)+(.39-.15*loud)*v*sin(a))",
+          "y = -.10+.43*u*sin(a)-(.39-.15*loud)*v*cos(a)",
+          "z = e*.63"
+        ],
+        "skin": [
+          "tile = max(line(u*5,.06),line(v*3,.07))",
+          "hot = .62-.4*tile",
+          "gem = .65*tile",
+          "body = .15",
+          "glow = .08*tile"
+        ]
+      },
+      {
+        "name": "basin-bottom",
+        "copies": 2,
+        "grid": [
+          16,
+          14
+        ],
+        "thin": 0.12,
+        "lines": [
+          "s = 1-2*k",
+          "a = .08+loud*(1.28+.22*k)",
+          "dep = .39-.15*loud",
+          "x = s*(.43*v*cos(a)+dep*sin(a))",
+          "z = 1.26*(u-.5)",
+          "y = -.10+.43*v*sin(a)-dep*cos(a)"
+        ],
+        "skin": [
+          "joint = max(line(u*8,.055),line(v*4,.055))",
+          "hot=.42-.18*joint",
+          "gem=.55*joint",
+          "body=.2",
+          "glow=.06*joint"
+        ]
+      },
+      {
+        "name": "fountain-stand",
+        "copies": 1,
+        "grid": [
+          20,
+          16
+        ],
+        "thin": 0.11,
+        "lines": [
+          "a = tau*u",
+          "r = mix(.075,.16,smooth(.46,.97,v))*mix(1,1.25,loud)",
+          "x = -.28+r*cos(a)+.18*loud*v",
+          "z = .46+.72*r*sin(a)-.08*loud*v",
+          "y = -.12+.37*v+.18*loud+.035*sin(3*a)*smooth(.78,1,v)*loud"
+        ],
+        "skin": [
+          "strip = line(v*3,.06)",
+          "gem=.44+.46*smooth(.65,.9,v)-.22*strip",
+          "hot=.68*smooth(.8,1,v)",
+          "body=.26",
+          "glow=.09*strip"
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "open": [
+      "loud",
+      1
+    ],
+    "glow": [
+      "voice",
+      0.35
+    ],
+    "beat": 0.25
+  },
+  "lives": {
+    "home": "stand",
+    "air": [
+      "any"
+    ],
+    "moments": [
+      "any"
+    ],
+    "stay": 48
+  },
+  "meets": {
+    "skins": [],
+    "companies": []
+  }
+}

@@ -1,0 +1,179 @@
+{
+  "kit": 1,
+  "id": "press-for-soft-things",
+  "name": "The press for soft things",
+  "about": "Three presses in a line lift and bend their heavy arches as tiny stones swell into five-lobed soft cushions.",
+  "kind": "effect",
+  "rare": "seldom",
+  "size": 7.5,
+  "colours": [
+    [
+      "#31585f",
+      "#c27b42",
+      "#fff4cf"
+    ]
+  ],
+  "body": {
+    "seconds": 12,
+    "parts": [
+      {
+        "name": "double-arch",
+        "grid": [
+          8,
+          36
+        ],
+        "thin": 0.12,
+        "lines": [
+          "a=pi*v",
+          "px=mix(.28,.44,loud)*cos(a)",
+          "py=-.34+mix(.78,.58,loud)*sin(a)",
+          "T=.65*loud*(2*k-1)",
+          "x=turnx(px,py+.22,T)+.07*loud*(2*k-1)",
+          "y=max(-.33,turny(px,py+.22,T)-.22)",
+          "z=.17*(2*k-1)+.20*loud*cos(a)",
+          "r=.07+.018*sin(pi*v)"
+        ],
+        "skin": [
+          "rib=line(v*7,.075)",
+          "body=.89-.42*rib",
+          "hot=.10+.45*rib",
+          "gem=.11*line(u*4,.08)",
+          "glow=.17*rib",
+          "shine=.13"
+        ],
+        "as": "tube",
+        "copies": 2
+      },
+      {
+        "name": "foot",
+        "grid": [
+          36,
+          14
+        ],
+        "thin": 0.08,
+        "lines": [
+          "a=tau*u",
+          "b=pi*v",
+          "x=mix(.46,.54,loud)*cos(a)*sin(b)^.55",
+          "z=.27*sin(a)*sin(b)^.55",
+          "y=-.36+.075*cos(b)"
+        ],
+        "skin": [
+          "rim=line(v*3,.08)",
+          "body=.94-.32*rim",
+          "hot=.1+.38*rim",
+          "glow=.12*rim",
+          "shine=.12"
+        ]
+      },
+      {
+        "name": "stem",
+        "grid": [
+          8,
+          18
+        ],
+        "thin": 0.12,
+        "lines": [
+          "x=0",
+          "z=0",
+          "y=.36-v*(.16+.21*loud)",
+          "r=.071-.012*sin(pi*v)"
+        ],
+        "skin": [
+          "ridge=line(v*8,.08)",
+          "body=.55",
+          "hot=.32+.38*ridge",
+          "glow=.16*ridge",
+          "shine=.22"
+        ],
+        "as": "tube"
+      },
+      {
+        "name": "press-head",
+        "grid": [
+          32,
+          14
+        ],
+        "thin": 0.12,
+        "lines": [
+          "a=tau*u",
+          "b=pi*v",
+          "R=.19*sin(b)^.55",
+          "x=R*cos(a)",
+          "z=R*sin(a)",
+          "y=.19-.21*loud+.055*cos(b)"
+        ],
+        "skin": [
+          "edge=line(v*2,.12)",
+          "body=.55",
+          "hot=.36+.25*edge",
+          "gem=.25*edge",
+          "glow=.18*edge",
+          "shine=.19"
+        ]
+      },
+      {
+        "name": "stone-becomes-velvet",
+        "grid": [
+          44,
+          22
+        ],
+        "thin": 0.55,
+        "lines": [
+          "a=tau*u",
+          "b=pi*v",
+          "h=sin(b)^.55",
+          "x=mix(.125,.46,loud)*cos(a)*h*(1+.29*loud*cos(5*a))",
+          "z=mix(.10,.28,loud)*sin(a)*h",
+          "y=-.18+mix(.19,.13,loud)*cos(b)+.07*loud*sin(a*5)*sin(b)"
+        ],
+        "skin": [
+          "vein=line(u*8+.16*sin(v*6),.09)",
+          "seam=line(v*2,.12)",
+          "body=.17+.20*seam",
+          "hot=.27+.24*v*v",
+          "gem=.87-.37*vein-.18*seam",
+          "glow=.19*vein+.10*seam",
+          "shine=.07"
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "open": [
+      "breath",
+      1
+    ],
+    "glow": [
+      "voice",
+      0.35
+    ],
+    "beat": 0.15
+  },
+  "lives": {
+    "home": "stand",
+    "air": [
+      "any"
+    ],
+    "moments": [
+      "any"
+    ],
+    "stay": 44
+  },
+  "meets": {
+    "skins": [],
+    "companies": []
+  },
+  "company": {
+    "count": 3,
+    "seconds": 55,
+    "face": "same",
+    "lines": [
+      "x=(i-1)*5.8",
+      "y=.4*sin(w+i*.5)",
+      "z=2.0*cos(i*pi)",
+      "size=.82",
+      "late=i/n"
+    ]
+  }
+}
