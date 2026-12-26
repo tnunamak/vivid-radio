@@ -104,21 +104,26 @@ test("the finger that steered him in still points where he lands", () => {
 });
 
 test("a stroke that ends in the air counts, with either way of aiming", () => {
-  for (const level of [1, 2, 3, 4]) for (const wait of [4, 40, 80]) for (const sling of [false, true]) for (const lean of [.6, -.6]) {
-    const s = landed(0, level), f = s.players[0];
-    stroke(s, sling ? 180 : 0);
-    for (let i = 0; i < wait; i++) step(s);
-    // Where he will land the finger points inward, or pulls away from it.
-    const over = Math.atan2(f.vx, f.vy) + (sling ? 0 : Math.PI) + lean;
-    step(s, { down: true, x: X, y: Y });
-    for (let i = 1; i <= 8; i++) step(s, { down: true, x: X + FAR * i / 8 * Math.sin(over), y: Y + FAR * i / 8 * Math.cos(over) });
-    step(s, lift);
-    assert.ok(!f.wet && f.launches === 3, "all of it in the air");
-    while (!f.wet) step(s);
-    const from = s.tick, a = f.a;
-    while (f.wet && s.tick < from + 12) step(s);
-    assert.equal(f.launches, 4, `race ${level}, ${wait} ticks after the leap`);
-    assert.equal(Math.sign(flown(f, a)), Math.sign(Math.sin(over - a - Math.PI)) * (sling ? -1 : 1), `race ${level}, ${sling ? "slingshot" : "pointing"}`);
+  for (const level of [1, 2, 3, 4]) for (const wait of [4, 40, 80]) for (const lean of [.6, -.6]) {
+    // The same flight with a slingshot, and with a finger that points where the slingshot sends him.
+    const fly = sling => {
+      const s = landed(0, level), f = s.players[0];
+      stroke(s, sling ? 180 : 0);
+      for (let i = 0; i < wait; i++) step(s);
+      const to = Math.atan2(f.vx, f.vy) + Math.PI + lean, far = sling ? -FAR : FAR;
+      step(s, { down: true, x: X, y: Y });
+      for (let i = 1; i <= 8; i++) step(s, { down: true, x: X + far * i / 8 * Math.sin(to), y: Y + far * i / 8 * Math.cos(to) });
+      step(s, lift);
+      assert.ok(!f.wet && f.launches === 3, "all of it in the air");
+      while (!f.wet) step(s);
+      const from = s.tick, a = f.a;
+      while (f.wet && s.tick < from + 12) step(s);
+      assert.equal(f.launches, 4, `race ${level}, ${wait} ticks after the leap`);
+      return { a, way: flown(f, a) };
+    };
+    const pulled = fly(true), dragged = fly(false);
+    assert.ok(Math.abs(turn(pulled.a - dragged.a)) < .01, `race ${level}, ${wait}: he lands somewhere else`);
+    assert.ok(Math.abs(turn(degrees(pulled.way - dragged.way))) < .01, `race ${level}, ${wait}: flew ${pulled.way}, not ${dragged.way}`);
   }
 });
 
