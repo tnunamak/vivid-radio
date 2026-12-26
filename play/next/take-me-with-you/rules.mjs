@@ -55,16 +55,16 @@ export function start(seed = 1) {
 
 // Both bodies have the same gravity. In their shared frame the next meeting
 // is a straight line. Don't promise one on the other side of a splash.
-export function approach(p, b) {
+export function approach(p, b, ticks = K.preview, radius = K.reach) {
   const x = wrap(b.x - p.x), y = b.y - p.y, d = Math.hypot(x, y);
-  if (d <= K.reach) return 0;
+  if (d <= radius) return 0;
   const u = b.vx - p.vx, v = b.vy - p.vy, dot = x * u + y * v;
   if (dot >= 0) return Infinity;
-  const speed = u * u + v * v, disc = dot * dot - speed * (d * d - K.reach * K.reach);
+  const speed = u * u + v * v, disc = dot * dot - speed * (d * d - radius * radius);
   if (disc < 0) return Infinity;
   const t = (-dot - Math.sqrt(disc)) / speed;
   const drop = K.gravity * t * t / 2;
-  return t <= K.preview * K.step && p.y + p.vy * t > drop && b.y + b.vy * t > drop ? t : Infinity;
+  return t <= ticks * K.step && p.y + p.vy * t > drop && b.y + b.vy * t > drop ? t : Infinity;
 }
 
 // Two people have to fit in the light. Leave room around their centre for

@@ -6,7 +6,7 @@ import { spray } from "./spray.mjs";
 import { water } from "./water.mjs";
 import { wake, flight } from "./wake.mjs";
 import { tucked, wrap } from "./rules.mjs";
-import { crossing, gesture, tell } from "./signals.mjs";
+import { beckon, crossing, gesture, tell } from "./signals.mjs";
 import { lens } from "./lens.mjs";
 import { choreography, measure } from "./motion.mjs";
 import { aim, paintDiver, pose, thread } from "./divers.mjs";
@@ -61,6 +61,7 @@ export function picture(gl, calm = false) {
       if (i === s.focus || i === s.other || d.p.x < -116 || d.p.x > w + 116 || d.p.y < -116 || d.p.y > h + 116) continue;
       if (v.bow === 1) continue;
       paintDiver(g, d, time, !s.awake);
+      if (!s.over && !d.dark && d.m.early > .3) beckon(g, a, d, time);
     }
     flying.air(g, s, v, end, calm ? 0 : group.camera.rush, pan);
     flight(g, s, v);

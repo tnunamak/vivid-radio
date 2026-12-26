@@ -6,6 +6,14 @@ import { smooth } from "./lens.mjs";
 
 const lights = { moon: 0xffcd4c, rise: 0x80ffe3, fall: 0xb7c5fb };
 
+export function beckon(g, player, d, time) {
+  const high = d.b.vy > 0 && d.b.vy >= player.b.vy;
+  const { x, y } = d.hand, cue = high ? lights.rise : lights.fall;
+  const a = smooth(.26, .82, d.m.early);
+  g.disc(x, y, high ? 14 : 9, cue, a * .53, 12, 0);
+  glint(g, x, y, (high ? 6.7 : 3.9) + Math.sin(time * 8 + d.b.id), cue, a);
+}
+
 // A moving bead visits the next third of a second of the other stroke.
 // A player can see the turn, pause and second pull while still in the air.
 export function tell(g, s, d, time) {

@@ -1,5 +1,5 @@
 import { clamp, mix, STEP } from "../../kit/run.mjs";
-import { wrap, tucked } from "./rules.mjs";
+import { approach, wrap, tucked } from "./rules.mjs";
 import { smooth, turn } from "./lens.mjs";
 
 const length = 13;
@@ -17,7 +17,7 @@ function make(b) {
   }
   return {
     b, angle, spin: 0, x, y, lastX: x.slice(), lastY: y.slice(),
-    px: b.x, py: b.y, light: b.id <= 1 ? 1 : 0,
+    px: b.x, py: b.y, light: b.id <= 1 ? 1 : 0, early: 0,
     folded: pair ? 0 : .4 + .4 * Math.sin(phase * 2), stretch: 0, flare: 0, glide: 0, hit: 0, caught: 0,
   };
 }
@@ -105,7 +105,13 @@ export function choreography() {
       }
       m.spin += (turn(m.angle, target) * 208 + (spin - m.spin) * 20) * STEP;
       m.angle += clamp(m.spin, -18, 18) * STEP;
-      m.light = mix(m.light, prominent ? 1 : 0, prominent ? .23 : .095);
+      // Even with both hands occupied the next person can see us coming.
+      // Save the full halo for a hand a press could actually choose.
+      const incoming = i && !paired && !s.over && b.wait <= s.tick && approach(player, b, 120, 3) < Infinity;
+      m.early = prominent ? 1 : mix(m.early, incoming ? 1 : 0, incoming ? .14 : .07);
+      if (b.wait > s.tick) m.early = 0;
+      const light = prominent ? 1 : incoming ? .65 : b.hand ? .45 : 0;
+      m.light = mix(m.light, light, prominent ? .23 : .095);
       m.glide = mix(m.glide, !i && tucked(finger) ? 1 : 0, .24);
       m.folded = mix(m.folded, paired ? clamp(grip.effort * .6 + Math.abs(spin) * .08, 0, 1)
         : clamp(1 - speed / 6, 0, 1), .14);

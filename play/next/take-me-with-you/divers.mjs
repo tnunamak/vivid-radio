@@ -251,7 +251,10 @@ export function aim(s, person, partner) {
     person.hand = shift(p, theta, 0, Math.min(k * .86, d * .4));
   } else {
     const swing = angle + face * (.56 + Math.sin(phase) * .43 + m.glide * 1.92);
-    person.hand = shift(p, swing, 0, k * (.76 - m.folded * .17 - m.glide * .34));
+    const forearm = .76 - m.folded * .17 - m.glide * .34;
+    const reach = !person.hero && partner && !person.dark ? m.early : 0;
+    const theta = reach ? swing + turn(swing, direction(p, partner.p)) * reach : swing;
+    person.hand = shift(p, theta, 0, k * mix(forearm, .92, reach));
   }
 }
 

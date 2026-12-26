@@ -25,7 +25,9 @@ export function lens(s, w, h, end = 0, camera) {
     const d = v - eyeY, far = Math.max(0, Math.abs(d) - 3.1);
     // Bring the clasp forward without driving the moon out of the frame.
     // Far above the hands, hold the same apparent distance to the light.
-    const bend = d > 0 ? .098 : .075;
+    // Watch the next diver rise from underneath during a throw. Ease
+    // the sea down to open a clear sky when we arrive.
+    const bend = d > 0 ? .098 : mix(.145, .075, bow);
     const z = 1 / (1 + far * (bend + (bend + .067) * close * .52));
     const k = mix(scale, base, smooth(0, 13, far)) * .32 + scale * .68 * z;
     return { x: x + wrap(u - eyeX) * k, y: y - d * scale * z, k };
