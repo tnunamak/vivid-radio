@@ -466,9 +466,17 @@ vec4 march(vec2 v){
       rimAt=rimHere; vec2 k=skin(p,n,t*2./uSize); float through_=exp(-max(rimHere,0.)*16.); // light sinks into what is thin
       float glow=k.y+(uKind==3?deep*.95:uKind==2?deep*.10:0.),dim=exp(-(t-1.9)*(uKind==0?.55:uKind==3?.055:.38));
       if(uKind==3)return vec4(dim*lit*k.x,dim*(fill*(.45+.55*k.x)+.22*through_+.35*deep),exp(-(t-1.9)*.035)*glow,exp(-max(t-3.,0.)*.052)); // the height is far deeper than the others
-      // The cut through a night fold is a thin fringe. Its light can reach past the opaque part without a hard silhouette.
-      float solid=uKind==0?smoothstep(-.002,.027,hemHere):1.;
-      return vec4(dim*lit*k.x,dim*(fill*(.45+.55*k.x)+.22*through_),exp(-(t-1.9)*.17-.16*max(t-3.8,0.))*glow,exp(-max(t-4.2,0.)*.20))*vec4(vec3(sqrt(solid)),solid);
+      // A ray that barely grazes the cut softens over its footprint. A ray that goes into the fold still picks up its bright rim.
+      float solid=1.;
+      if(uKind==0){
+        float width=clamp(t*1.1/uSize,.0015,.009);
+        if(hemHere<width){
+          float a=shape(rd*(t+.035)),b=shape(rd*(t+.070));
+          solid=mix(.5,1.,smoothstep(-.002,width,max(hemHere,max(a,b))));
+          glow*=1.+.22*(1.-solid);
+        }
+      }
+      return vec4(dim*lit*k.x,dim*(fill*(.45+.55*k.x)+.22*through_),exp(-(t-1.9)*.17-.16*max(t-3.8,0.))*glow,exp(-max(t-4.2,0.)*.20)*solid);
     }
     was2=was; was=t; f2=f1; f1=f; t+=(uKind==3?clamp(-f*.76,.003+.0016*t,1.6):clamp(-f*.8,(.004+.0035*t+.004*max(t-5.,0.))*mix(.5,1.,smoothstep(2.3,2.8,t)),.13+.03*max(t-5.,0.)))*(.75+.5*fract(own+.618*float(i))); if(t>(uKind==3?32.:10.5))break;
   }
