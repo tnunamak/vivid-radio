@@ -1,6 +1,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { openPage } from "../../glass.mjs";
 
 test("a phone without WebGL 2 gets an explanation instead of a motionless moon", async t => {
   const screen = { replaceChildren(...nodes) { this.children = nodes; } };
@@ -20,4 +21,49 @@ test("a phone without WebGL 2 gets an explanation instead of a motionless moon",
   await import("./page.mjs?unsupported");
   assert.equal(globalThis.playing, undefined);
   assert.match(screen.children[0].textContent, /WebGL 2/);
+});
+
+test("the same climb comes back after a lost drawing surface with the hand released", async () => {
+  const address = new URL("./page.mjs?interrupt", import.meta.url);
+  const page = await openPage(address.href);
+  const canvas = document.querySelector("canvas"), gl = canvas.getContext("webgl2");
+  page.frame();
+  page.down(157);
+  page.frame();
+  const { s, log } = page.playing;
+  assert.ok(s.grip && log.every(row => row[1] === "d"));
+  const at = s.tick;
+  let canRestore = false;
+  gl.isContextLost = () => true;
+  for (const lost of canvas.told.webglcontextlost ?? []) lost({ preventDefault() { canRestore = true; } });
+  assert.ok(canRestore, "the browser needs permission to restore the drawing surface");
+  assert.equal(log.at(-1)[1], "c");
+  page.frame(); page.down(163); page.frame();
+  assert.equal(log.at(-1)[1], "c");
+  assert.equal(s.tick, at);
+  gl.isContextLost = () => false;
+  for (const restored of canvas.told.webglcontextrestored ?? []) restored();
+  page.frame();
+  assert.equal(page.playing.s, s);
+  assert.ok(s.tick > at && s.tick <= at + 2);
+  assert.equal(s.grip, null);
+  assert.equal(s.finger, null);
+});
+
+test("a hidden page releases the finger once, ignores further touches and keeps the same match", async () => {
+  const page = await openPage(new URL("./page.mjs?hidden", import.meta.url).href);
+  page.frame();
+  page.down(100); page.frame();
+  const { s, log } = page.playing, at = s.tick;
+  document.hidden = true;
+  document.onvisibilitychange();
+  page.frame(); page.down(90); page.frame();
+  document.onvisibilitychange();
+  assert.equal(s.tick, at);
+  assert.deepEqual(log.map(row => row[1]), ["d", "c"]);
+  document.hidden = false;
+  document.onvisibilitychange(); page.frame();
+  assert.equal(s.tick, at + 1);
+  assert.equal(s.grip, null);
+  assert.equal(page.playing.s, s);
 });

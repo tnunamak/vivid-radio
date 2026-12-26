@@ -150,7 +150,10 @@ export function instrument(context = null) {
     clearTimeout(suspend);
     // Give the gain a moment to fade before stopping the audio thread.
     if (!value) suspend = setTimeout(() => {
-      if (!enabled && ac.state === "running") ac.suspend().catch(() => {});
+      if (!enabled && ac.state === "running") {
+        resting = true;
+        ac.suspend().catch(() => {});
+      }
     }, 35);
   }
   function tick(s) {

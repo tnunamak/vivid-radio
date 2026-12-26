@@ -27,7 +27,7 @@ function play() {
   const firstLight = document.querySelector("#first-light");
   let glass = false, paused = false;
   function volume() {
-    sound.on(!muted);
+    sound.on(!muted && !paused && !document.hidden);
     speaker.setAttribute("aria-pressed", String(!muted));
   }
   function begin(seed) {
@@ -54,7 +54,7 @@ function play() {
   }
   canvas.oncontextmenu = e => e.preventDefault();
   canvas.onpointerdown = e => {
-    if (pointer !== null || e.button !== 0) return;
+    if (pointer !== null || e.button !== 0 || document.hidden || gl.isContextLost()) return;
     if (paused) resume();
     if (s.over) begin(chance());
     glass = e.pointerType === "touch";
@@ -75,12 +75,14 @@ function play() {
   }
   function pause() { paused = true; cancel(); sound.on(false); }
   function resume() {
+    if (document.hidden || gl.isContextLost()) return;
     paused = false; last = null;
-    sound.on(!muted && !document.hidden);
-    if (s.awake && !muted && !document.hidden) sound.ready();
+    sound.on(!muted);
+    if (s.awake && !muted) sound.ready();
   }
   addEventListener("blur", pause); addEventListener("focus", resume);
   addEventListener("pagehide", pause); addEventListener("pageshow", resume);
+  document.addEventListener("freeze", pause); document.addEventListener("resume", resume);
   document.onvisibilitychange = () => document.hidden ? pause() : resume();
   document.querySelector("#again").onclick = () => begin(s.seed);
   addEventListener("keydown", e => { if (e.key === "r" && !e.metaKey && !e.ctrlKey && !e.altKey) begin(s.seed); });
@@ -89,12 +91,17 @@ function play() {
     if (pointer !== null && Math.abs(innerWidth - width * unit) > 1) cancel();
     size();
   });
-  canvas.onwebglcontextlost = e => { e.preventDefault(); pause(); };
-  canvas.onwebglcontextrestored = () => { scene = picture(gl, calm); scene.reset(s); size(); resume(); };
+  // WebGL loss and restoration are events, without matching on... attributes.
+  // Taking responsibility for loss is what lets the browser restore it.
+  canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); pause(); });
+  canvas.addEventListener("webglcontextrestored", () => {
+    scene = picture(gl, calm);
+    scene.reset(s); size(); resume();
+  });
 
   function run() {
     step(s, queued);
-    scene.tick(s);
+    scene.tick(s, queued);
     queued.length = 0;
     sound.tick(s);
     if (glass && !calm && !muted && s.events.length && navigator.userActivation?.hasBeenActive) {
