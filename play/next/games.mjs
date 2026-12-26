@@ -17,21 +17,21 @@ export const GAMES = {
     name: "Double Cross", folder: "double-cross", load: () => import("./double-cross/rules.mjs"), tune: ({ s }) => ({ both: +s.spendBoth }),
     begin({ start, step }, seed, { both = 0 }) { const s = start(seed, { spendBoth: !!both }); return { s, step: due => step(s, [due.splice(0).map(([letter, x, y]) => ({ down: down(letter), x, y }))]) }; },
   },
-  unfell: {
-    name: "Unfell", folder: "unfell", load: () => import("./unfell/rules.mjs"),
-    tune: ({ s }) => ({ level: s.level, pair: +s.pair, quickRallies: s.quickRallies ? 1 : 0 }),
-    says: ({ level, pair }) => pair ? "with two hands" : "against tide " + level,
-    begin({ start, step }, seed, tune) { const s = start(seed, { quickRallies: false, ...tune }); return { s, step: due => step(s, due) }; },
-  },
-  secondsplash: {
-    name: "Second Splash", folder: "second-splash", load: () => import("./second-splash/rules.mjs"), tune: ({ s }) => ({ solo: +(s.mode === "solo"), level: s.level }), says: ({ solo, level }) => solo ? "alone" : "against Red at level " + level,
-    begin: ({ start, step }, seed, { solo = 0, level = 1 }) => singly(start(seed, { mode: solo ? "solo" : "rival", level }), step),
-  },
   takeme: {
     name: "Take Me With You", folder: "take-me-with-you", load: () => import("./take-me-with-you/rules.mjs"),
     tune: ({ s }) => s.level ? { level: s.level, gold: s.rival.sea.seed } : {},
     says: ({ level } = {}) => level ? "against Gold " + level : "with house hands",
     begin({ start, step }, seed, { level = 0, gold } = {}) { const s = start(seed, { level, gold }); return { s, step: due => step(s, due.splice(0)) }; },
+  },
+  secondsplash: {
+    name: "Second Splash", folder: "second-splash", load: () => import("./second-splash/rules.mjs"), tune: ({ s }) => ({ solo: +(s.mode === "solo"), level: s.level }), says: ({ solo, level }) => solo ? "alone" : "against Red at level " + level,
+    begin: ({ start, step }, seed, { solo = 0, level = 1 }) => singly(start(seed, { mode: solo ? "solo" : "rival", level }), step),
+  },
+  unfell: {
+    name: "Unfell", folder: "unfell", load: () => import("./unfell/rules.mjs"),
+    tune: ({ s }) => ({ level: s.level, pair: +s.pair, quickRallies: s.quickRallies ? 1 : 0 }),
+    says: ({ level, pair }) => pair ? "with two hands" : "against tide " + level,
+    begin({ start, step }, seed, tune) { const s = start(seed, { quickRallies: false, ...tune }); return { s, step: due => step(s, due) }; },
   },
   byabreath: {
     name: "By a Breath", folder: "by-a-breath", load: () => import("./by-a-breath/rules.mjs"), tune: () => ({}),
