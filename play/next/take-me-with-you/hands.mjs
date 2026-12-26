@@ -8,6 +8,16 @@ export const HOUSE = [
   [[0, 0, 0], [17, .1, -.2], [43, 2.2, -1.25], [61, 3.9, -.8], [78, 4, 0]],
 ];
 
+// After a held beat the opening partner leans toward the moon. Ease
+// across the line of the shoulders to cancel the initial rightward tilt.
+export function patient(side) {
+  const lean = .58 * side;
+  return [
+    [0, 0, 0], [12, -.18, 0], [23, -.18, 0], [32, 0, 0], [44, 0, 0],
+    [61, -1.5, .3 * lean - .1], [73, -1.7, .7 * lean - .13],
+    [106, .5, lean - .17], [134, 2, lean - .17],
+  ];
+}
 export const handOf = b => b.hand ?? b.tape ?? HOUSE[b.silk];
 
 // At first tension the saved axis points from the other diver to us.

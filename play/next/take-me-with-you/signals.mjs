@@ -1,8 +1,10 @@
 import { clamp, mix } from "../../kit/run.mjs";
-import { approach, course, inMoon, K, tucked, wrap } from "./rules.mjs";
+import { approach, choosing, course, duel, inMoon, K, throwPath, tucked, wrap } from "./rules.mjs";
+import { horizon, onLeft } from "./meeting.mjs";
 import { handOf, stroke } from "./hands.mjs";
 import { brush, glint, ring } from "./brush.mjs";
 import { smooth } from "./lens.mjs";
+import { teamColour } from "./moon.mjs";
 
 const lights = { moon: 0xffcd4c, rise: 0x80ffe3, fall: 0xb7c5fb };
 
@@ -11,8 +13,8 @@ const lights = { moon: 0xffcd4c, rise: 0x80ffe3, fall: 0xb7c5fb };
 // connects it to the real wrist when they part.
 export function offer(s, v, d) {
   if (s.grip) return d.hand;
-  const choose = s.other && !s.finger;
-  const left = wrap(d.b.x - s.bodies[0].x) < 0;
+  const choose = choosing(s) || duel(s, d.b.id);
+  const left = onLeft(s, d.b);
   const lo = choose && !left ? v.w / 2 + 28 : 28;
   const hi = choose && left ? v.w / 2 - 28 : v.w - 28;
   const x = clamp(d.hand.x, lo, hi), y = clamp(d.hand.y, 30, v.h - 83);
@@ -24,7 +26,7 @@ export function offer(s, v, d) {
 export function tell(g, s, v, d, time) {
   const b = d.b, hand = offer(s, v, d), grip = s.grip, p = s.bodies[0];
   const loaded = grip?.loaded >= 0, age = loaded ? s.tick - grip.loaded : 0;
-  const eta = grip ? 0 : approach(p, b);
+  const eta = grip ? 0 : approach(p, b, horizon(s, b));
   const at = Number.isFinite(eta) ? eta : 0;
   const x = wrap(p.x - b.x) + (p.vx - b.vx) * at, y = p.y - b.y + (p.vy - b.vy) * at;
   const length = Math.hypot(x, y) || 1;
@@ -33,14 +35,25 @@ export function tell(g, s, v, d, time) {
   const arc = course(s, b), cue = lights[arc], pulse = (1 + Math.sin(time * 7)) / 2;
   if (!grip) {
     const near = 1 - clamp(at / (K.step * K.preview), 0, 1);
-    const radius = 11 + pulse * 2 + 6 * (1 - near);
+    const contested = s.contest?.id === b.id;
+    const radius = (contested ? 15 : 11) + pulse * 2 + 6 * (1 - near);
     if (hand !== d.hand) {
       const bend = { x: (hand.x + d.hand.x) * .5, y: (hand.y + d.hand.y) * .5 + 4 };
       brush(g, d.hand, bend, hand, 2.6, 1.6, .7, cue, .94);
     }
-    g.disc(hand.x, hand.y, 32 + 7 * pulse, cue, .65 + .24 * near, 22, 0);
+    const red = v.project(p.x, p.y);
+    const clear = smooth(.52, 1.16, Math.hypot(hand.x - red.x, hand.y - red.y) / red.k);
+    g.disc(hand.x, hand.y, 32 + 7 * pulse, cue, mix(.31, .65 + .24 * near, clear), 22, 0);
     ring(g, hand.x, hand.y, radius, 4.1, 0x091341, .56);
     ring(g, hand.x, hand.y, radius, 1.55 + .82 * near, cue, 1);
+    if (duel(s, d.b.id)) {
+      // The side to reach for wears the colour of the racer we can stop.
+      const rival = contested ? s.bodies[s.contest.by] : d.b;
+      const side = onLeft(s, d.b) ? Math.PI : 0;
+      const start = side - 1.16, end = side + 1.16;
+      ring(g, hand.x, hand.y, radius + 6, 5.6, 0x131738, .86, start, end, 15);
+      ring(g, hand.x, hand.y, radius + 6, 2.6, teamColour(rival.badge), 1, start, end, 15);
+    }
     if (arc === "moon") {
       ring(g, hand.x, hand.y, radius + 4, 1.2, 0xffce77, .8, time, time + 4.9);
       glint(g, hand.x, hand.y, 11.5, 0xfff3b0);
@@ -86,25 +99,64 @@ export function crossing(g, s, v, a, b, time, other) {
     if (grasp) ring(g, moon.x, moon.y, moon.r + 5, .95, 0xffdc71, .8, angle - .8, angle + .8, 54);
   }
   if (grasp) return;
-  const hold = s.finger && !s.finger.spent;
-  reach(g, a.hand, offer(s, v, b), time, lights[course(s, b.b)], hold);
-  if (other && a.second) reach(g, a.second, offer(s, v, other), time, lights[course(s, other.b)], false);
+  const hold = s.finger && !s.finger.spent && (!duel(s, b.b.id) || s.finger.aim === b.b.id);
+  if (!good) {
+    const rival = b.b.badge ? b : other?.b.badge ? other : null;
+    if (rival) split(g, s, v, rival);
+  }
+  reach(g, s, a.hand, offer(s, v, b), b.b, hold);
+  if (other && a.second) reach(g, s, a.second, offer(s, v, other), other.b, false);
 }
 
-// A pulse runs from the red sleeve to each hand we can take. Pressing
-// chooses one and draws its scattered beads into a single strand.
-function reach(g, p, q, time, shade, hold) {
+// Two tapered strokes peel away from the rival's palm. Only show them
+// if pulling down really would send one chest up and the other down.
+function split(g, s, v, d) {
+  const path = throwPath(s, d.b);
+  if (!path || path.push < 3 || path.red.vy <= 0 || path.rival.vy >= 0) return;
+  const hand = offer(s, v, d);
+  for (const b of [path.red, path.rival]) {
+    const up = b === path.red, colour = teamColour(b.badge ?? 0);
+    // Show departure velocity at the wrist. Both future positions may be
+    // below that wrist even when Red is already flying back up at release.
+    const run = Math.min(98, 48 + Math.abs(b.vy) * 4);
+    const tip = {
+      x: clamp(hand.x + clamp(7 * b.vx, -.83 * run, .83 * run), 12, v.w - 12),
+      y: clamp(hand.y - run * Math.sign(b.vy), 9, v.h - 9),
+    };
+    const bend = { x: mix(hand.x, tip.x, .5) + (up ? -20 : 20), y: mix(hand.y, tip.y, .5) };
+    brush(g, hand, bend, tip, 2, 7, 3.8, 0x121739, .8);
+    brush(g, hand, bend, tip, .8, 4.8, 1.9, colour);
+    const u = tip.x - bend.x, w = tip.y - bend.y, k = 1 / Math.hypot(u, w);
+    for (const side of [-1, 1]) {
+      const x = tip.x - k * (14 * u + side * 7 * w), y = tip.y - k * (14 * w - side * 7 * u);
+      g.line(x, y, tip.x, tip.y, 3.2, 0x121739, .86, 6);
+      g.line(x, y, tip.x, tip.y, 1.5, colour, 1, 4.1);
+    }
+  }
+}
+
+// Red's bead travels the dotted line in the last half-second before
+// the wrists meet. Its position tells when to start a sweep, even if
+// the hand was lit early by another racer's outstretched arm.
+function reach(g, s, p, q, b, hold) {
   if (Math.hypot(q.x - p.x, q.y - p.y) < 12) return;
+  const shade = lights[course(s, b)];
   const dx = q.x - p.x, dy = q.y - p.y;
   const steps = clamp(Math.round(Math.hypot(dx, dy) / 10), 3, 28);
   if (hold) brush(g, p, { x: p.x + dx / 2 + 6, y: p.y + dy / 2 + 10 }, q, .82, 1.2, .67, shade, .76);
-  const bead = time * 1.97 % 1;
-  for (let i = 0; i < steps; i++) {
-    const t = (i + time * 2.6 % 1) / steps;
-    const x = p.x + dx * t + 3 * Math.sin(t * Math.PI), y = p.y + dy * t + 5 * Math.sin(t * Math.PI);
+  const at = approach(s.bodies[0], b, horizon(s, b));
+  const bead = 1 - clamp(at / (K.preview * K.step), 0, 1);
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const x = p.x + dx * t, y = p.y + dy * t + 20 * t * (1 - t);
     const lit = 1 - smooth(.03, .19, Math.abs(t - bead));
     g.disc(x, y, 1.15 + .38 * t + 1.05 * lit, shade, .55 + .43 * lit, 7);
   }
+  if (bead === 1) return;
+  const x = p.x + dx * bead, y = p.y + dy * bead + 20 * bead * (1 - bead);
+  g.disc(x, y, 5.7, 0x131539, .74, 12);
+  g.disc(x, y, 4.2, 0xff6a47, 1, 12);
+  g.disc(x, y, 2.45, 0xfff5c9, 1, 10);
 }
 
 export function parting(g, s, v, people) {

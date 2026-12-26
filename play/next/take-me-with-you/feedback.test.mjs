@@ -3,13 +3,62 @@ import test from "node:test";
 import { aim, paintDiver, pose } from "./divers.mjs";
 import { lens } from "./lens.mjs";
 import { choreography } from "./motion.mjs";
-import { engraving } from "./moon.mjs";
-import { K, start, step } from "./rules.mjs";
-import { offer, parting } from "./signals.mjs";
+import { engraving, teamColour } from "./moon.mjs";
+import { foreground } from "./picture.mjs";
+import { K, ocean, start, step, throwPath } from "./rules.mjs";
+import { crossing, offer, parting } from "./signals.mjs";
 import { shower } from "./shower.mjs";
 import { wake } from "./wake.mjs";
 
 const noop = () => {};
+
+test("the split at a racing wrist shows both departure directions even when the pair are falling", () => {
+  const s = start(919208997, { level: 6 }), [p] = s.bodies, jade = s.bodies[s.crew[1].id];
+  Object.assign(s, { awake: true, tick: 2538, focus: jade.id });
+  Object.assign(p, { x: 7.33, y: 2.92, vx: 5.31, vy: -2.93, link: null });
+  Object.assign(jade, { x: -7.25, y: 5.37, vx: -.04, vy: .86, link: null });
+  const path = throwPath(s, jade);
+  assert.ok(path.red.vy > 3 && path.rival.vy < -10);
+  const v = lens(s, 400, 720);
+  const red = { b: p, hand: { x: 233, y: 423 } }, other = { b: jade, hand: { x: 272, y: 298 } };
+  const tips = new Map();
+  const g = { tri: noop, disc: noop, line(x, y, u, w, width, colour) {
+    tips.set(colour, { x: u, y: w });
+  } };
+  crossing(g, s, v, red, other, 0);
+  assert.ok(tips.get(teamColour(0)).y < other.hand.y - 30);
+  assert.ok(tips.get(teamColour(jade.badge)).y > other.hand.y + 30);
+  // If a splash cuts off the swing, neither arrow should survive.
+  tips.clear();
+  p.y -= 2.8; jade.y -= 2.8;
+  crossing(g, s, v, red, other, 0);
+  assert.equal(tips.has(teamColour(0)) || tips.has(teamColour(jade.badge)), false);
+});
+
+test("the red bead measures time to contact, even on a frozen animation clock", () => {
+  const s = start(417), [p, b] = s.bodies;
+  s.awake = true;
+  Object.assign(p, { x: 0, y: 9, vx: 0, vy: 5 });
+  Object.assign(b, { x: K.reach + K.step * 59.5 * 4, y: 9, vx: -4, vy: 5 });
+  s.crew = [];
+  s.bodies.length = 2;
+  const red = { b: p, hand: { x: 100, y: 300 } };
+  const other = { b, hand: { x: 300, y: 300 } };
+  const v = lens(s, 400, 731);
+  for (const tick of [0, 15, 30, 49, 59]) {
+    while (s.tick < tick) step(s);
+    const sparks = [];
+    const g = { line: noop, tri: noop, disc(x, y, r, colour) {
+      if (colour === 0xff6a47) sparks.push(x);
+    } };
+    crossing(g, s, v, red, other, 0);
+    assert.equal(sparks.length, 1);
+    const progress = (sparks[0] - red.hand.x) / (other.hand.x - red.hand.x);
+    assert.equal(Math.ceil(K.preview * (1 - progress)), 60 - tick);
+  }
+  step(s, [["d", 200, 441]]);
+  assert.equal(s.grip.id, b.id);
+});
 
 test("the handful of stars follows the released pair around the seam, a whip throws a wider fan", () => {
   const p = { x: 7.4, y: 4, vx: -1.2, vy: 8 };
@@ -82,7 +131,7 @@ test("a lift marks the exact spot where I let go, even between pictures. A partn
 });
 
 test("both open hands point toward the side that takes the offered partner", () => {
-  const s = start(11), [p, left, right] = s.bodies, group = choreography();
+  const s = ocean(11), [p, left, right] = s.bodies, group = choreography();
   s.bodies.length = 3; s.awake = true; s.focus = null;
   Object.assign(p, { x: 0, y: 11, vx: 0, vy: -1 });
   Object.assign(left, { x: -1.74, y: 10.5, vx: 0, vy: 5 });
@@ -120,8 +169,59 @@ test("the red scarf stays red when the moon turns a lone diver into a shadow", (
   assert.equal(red(stranger), false);
 });
 
+test("only the player has the light forked ribbon, even when everyone wears the same shadow", () => {
+  const s = start(8), group = choreography();
+  s.awake = true; s.focus = null;
+  for (const b of s.bodies) Object.assign(b, { x: s.moon, y: K.moon });
+  group.reset(s);
+  const v = lens(s, 400, 720);
+  for (const m of group.dancers) {
+    const d = pose(s, v, m, .2);
+    aim(s, d, null);
+    const strokes = [];
+    paintDiver({
+      tri: noop, disc: noop, quad: noop,
+      line(x, y, u, v, width, colour, alpha, end) {
+        if (colour === 0xfff7de && end === 0) strokes.push({ u, v });
+      },
+    }, d, .2, false);
+    if (d.hero) {
+      assert.equal(strokes.length, 2);
+      assert.ok(Math.hypot(strokes[0].u - strokes[1].u, strokes[0].v - strokes[1].v) > .11 * d.k);
+    } else assert.equal(strokes.length, 0);
+  }
+});
+
+test("an open wrist crossing the red coat keeps its ring without washing out the coat", () => {
+  const s = start(11), [p, b] = s.bodies, group = choreography();
+  s.awake = true; s.focus = b.id;
+  const v = lens(s, 400, 731);
+  function paint(dx) {
+    Object.assign(b, { x: p.x + dx, y: p.y + .24, vy: 6 });
+    group.reset(s);
+    const pair = group.dancers.slice(0, 2).map(m => pose(s, v, m, 0));
+    aim(s, pair[0], pair[1]); aim(s, pair[1], pair[0]);
+    const layers = [];
+    let glow;
+    foreground({
+      tri: noop, line: noop,
+      quad(...points) { if (points[8] === pair[0].c.silk) layers.push("red"); },
+      disc(x, y, r, c, alpha) {
+        if (r < 30) return;
+        glow = alpha;
+        layers.push("ring");
+      },
+    }, s, v, pair, 0);
+    assert.ok(layers.includes("red"));
+    assert.equal(layers.at(-1), "ring");
+    return glow;
+  }
+  assert.ok(paint(.14) < .4);
+  assert.ok(paint(2.4) > .7);
+});
+
 test("two crossing wrists keep separate lights on the two playable halves of the screen", () => {
-  const s = start(73), [p, left, right] = s.bodies;
+  const s = ocean(73), [p, left, right] = s.bodies;
   s.awake = true; s.bodies.length = 3;
   Object.assign(p, { x: 7.43, y: 7, vy: 3 });
   Object.assign(left, { x: 7.1, y: 8, vy: 1 });
@@ -144,8 +244,49 @@ test("two crossing wrists keep separate lights on the two playable halves of the
   }
 });
 
+test("a lone rival puts the lit wrist on the side that can catch it", () => {
+  for (const sign of [-1, 1]) {
+    const s = start(918), [r] = s.crew, gold = s.bodies[r.id], p = s.bodies[0];
+    for (const b of s.bodies) { b.link = null; b.wait = 400; }
+    r.grip = null; r.ready = 300;
+    s.awake = true; s.focus = gold.id;
+    Object.assign(gold, { x: p.x + sign * 1.4, y: p.y + 1, wait: 0 });
+    const v = lens(s, 400, 686), hand = { x: 200 - sign * 26, y: 244 };
+    const point = offer(s, v, { b: gold, hand });
+    assert.ok(sign * (point.x - 200) >= 26);
+    step(s, [["d", point.x, point.y]]);
+    assert.equal(s.grip?.id, gold.id);
+  }
+});
+
+test("both lights and both arms stay in view while a pressed thumb can change its choice", () => {
+  const s = start(73), [p, left, right] = s.bodies, group = choreography();
+  s.awake = true; s.focus = left.id; s.other = right.id;
+  s.finger = { sx: 140, x: 140, sy: 390, y: 390, spent: false };
+  s.contest = { by: s.crew[0].id, id: right.id, since: 0, at: 90, left: false };
+  Object.assign(p, { x: 0, y: 8, vy: 4 });
+  Object.assign(left, { x: -3, y: 8, vx: 1.5, vy: 4 });
+  Object.assign(right, { x: 4, y: 8, vx: -3.5, vy: 4 });
+  group.reset(s);
+  const v = lens(s, 400, 721);
+  const people = group.dancers.slice(0, 3).map(m => pose(s, v, m, 0));
+  const [me, a, b] = people;
+  aim(s, me, a, b); aim(s, a, me); aim(s, b, me);
+  assert.ok(me.second.x > me.p.x && me.hand.x < me.p.x);
+  const lights = [];
+  foreground({
+    tri: noop, quad: noop, line: noop,
+    disc(x, y, radius) { if (radius >= 30) lights.push(x); },
+  }, s, v, people, 0);
+  assert.equal(lights.length, 2);
+  assert.ok(Math.min(...lights) <= 172 && Math.max(...lights) >= 228);
+  right.x = -.21;
+  const past = offer(s, v, { b: right, hand: { x: 170, y: 405 } });
+  assert.equal(past.x, 228);
+});
+
 test("the pair in the moon returns after a solo pass and makes way for a real catch", () => {
-  const s = start(277), [p, b] = s.bodies, group = choreography();
+  const s = ocean(277), [p, b] = s.bodies, group = choreography();
   group.reset(s);
   const marks = [], g = { line: noop, disc(x, y) { marks.push({ x, y }); }, tri: noop };
   const look = () => {

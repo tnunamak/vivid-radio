@@ -1,0 +1,471 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { mark } from "../../kit/session.mjs";
+import { GAMES, look, rulesOf } from "../games.mjs";
+import { move, strokeFor } from "./climbers.mjs";
+import { approach, course, inMoon, K, step, start, throwPath, wrap } from "./rules.mjs";
+
+const race = (seed, level = 1) => start(seed, { level, shared: true });
+const tap = [["d", 165, 450], ["u", 165, 450]];
+
+test("the opening partner leaves room for a first sweep after a slow look", () => {
+  function flight(delay, pull) {
+    const s = race(917);
+    step(s, [["d", 200, 350]]);
+    while (s.tick < delay + 55) {
+      const a = Math.max(0, Math.min(1, (s.tick - delay) / 24));
+      step(s, [["m", 200 + pull * 22 * a, 350 + pull * 110 * a]]);
+    }
+    const p = s.bodies[0];
+    return p.y + Math.max(0, p.vy) ** 2 / (2 * K.gravity);
+  }
+  for (const delay of [30, 50]) {
+    assert.ok(flight(delay, 1) > 14);
+    assert.ok(flight(delay, 0) < 9);
+  }
+});
+
+test("a delayed throw has enough sideways speed to aim at either moon", () => {
+  for (const side of [-1, 1]) {
+    const s = race(917), p = s.bodies[0];
+    s.moon = side * 4.2;
+    step(s, [["d", 200, 350]]);
+    while (s.tick < 106) {
+      const a = Math.max(0, Math.min(1, (s.tick - 51) / 24));
+      step(s, [["m", 200 - side * 25 * a, 350 + 110 * a]]);
+    }
+    step(s, [["u", 200 - side * 25, 460]]);
+    assert.ok(side * p.vx > 2.3);
+    assert.ok(p.y + p.vy ** 2 / (2 * K.gravity) > 15);
+    assert.ok(Math.abs(p.vx + s.bodies[1].vx) < 1e-9);
+  }
+});
+
+test("a still wrist brings both chests inside the rim without steering their flight", () => {
+  for (const side of [-1, 1]) for (const silk of [0, 1, 2, 3]) {
+    const s = race(4), [p, b] = s.bodies;
+    s.crew = []; s.bodies.length = 2; s.catches = 2;
+    s.moon = side * 6.9;
+    Object.assign(p, { x: wrap(s.moon + side * .55), y: 20, vx: -side, vy: 10 });
+    Object.assign(b, { x: wrap(s.moon + side * 2.95), y: 20, vx: side, vy: 10, silk });
+    while (s.tick < 135 && !s.over) {
+      step(s, s.tick ? [] : [["d", 200, 490]]);
+      assert.ok(Math.abs(p.vx + b.vx) < 1e-9);
+      assert.ok(Math.abs(p.vy + b.vy + 2 * K.gravity * s.tick * K.step - 20) < 1e-9);
+    }
+    assert.equal(s.winner, 0);
+    assert.ok(inMoon(s, p) && inMoon(s, b));
+  }
+});
+
+test("a gold crossing can close even while the arm is slack, without starting the other tug", () => {
+  for (const side of [-1, 1]) {
+    const s = race(35), [p, b] = s.bodies;
+    s.crew = []; s.bodies.length = 2; s.moon = 6.67 * side; s.catches = 2;
+    Object.assign(p, { x: wrap(s.moon + .82 * side), y: 19.9, vx: 0, vy: 10 });
+    Object.assign(b, { x: wrap(s.moon + 2.92 * side), y: 19.9, vx: 0, vy: 10 });
+    assert.equal(course(s, b), "moon");
+    step(s, [["d", 200, 440]]);
+    while (!s.over && s.tick < 176) step(s);
+    assert.equal(s.winner, 0);
+    assert.equal(s.grip.loaded, -1);
+    assert.equal(s.grip.rows.length, 0);
+    assert.ok(Math.abs(p.vx + b.vx) < 1e-9);
+  }
+});
+
+test("in a long race the moon comes down to both teams, and only a pair can still enter", () => {
+  const s = race(333), [p, b] = s.bodies;
+  s.crew = []; s.bodies.length = 2;
+  s.tick = 79 * 120;
+  for (const d of [p, b]) Object.assign(d, { x: s.moon + (d.id ? .35 : -.35), y: 14.22, vy: 5, vx: 0 });
+  assert.ok(p.y + p.vy ** 2 / (2 * K.gravity) < 18 - 2);
+  assert.equal(course(s, b), "moon");
+  const solo = structuredClone(s);
+  step(s, [["d", 200, 420]]);
+  step(solo, tap);
+  while (!s.over && s.tick < 80 * 120) step(s);
+  while (!inMoon(solo, solo.bodies[0]) && solo.tick < 80 * 120) step(solo);
+  assert.ok(inMoon(solo, solo.bodies[0]));
+  assert.equal(solo.winner, null);
+  assert.ok(inMoon(s, p) && inMoon(s, b));
+  assert.equal(s.winner, 0);
+});
+
+test("the first race has one pair to beat, then three teams share the water", () => {
+  for (const [level, count] of [[1, 1], [8, 2], [18, 3]]) {
+    const s = race(13, level);
+    assert.equal(s.crew.length, count);
+    assert.equal(s.rival, undefined);
+    const ids = new Set([0, 1]);
+    for (const r of s.crew) {
+      const p = s.bodies[r.id], b = s.bodies[r.grip.id];
+      assert.equal(p.link, b.id);
+      assert.equal(b.link, p.id);
+      assert.equal(approach(p, b), 0);
+      ids.add(r.id); ids.add(b.id);
+    }
+    assert.equal(ids.size, 2 + 2 * count);
+    const free = s.bodies[3], y = free.y, vy = free.vy;
+    step(s, tap);
+    assert.equal(free.y, y + (vy - K.gravity * K.step / 2) * K.step);
+    assert.equal(free.vy, vy - K.gravity * K.step);
+  }
+});
+
+test("Gold aims at the moon, Jade cuts in front of Red, Iris lifts at the crest", () => {
+  const s = race(56, 18), [gold, jade, iris] = s.crew;
+  s.moon = 5;
+  Object.assign(s.bodies[0], { x: -4, y: 8, vx: 0 });
+  for (const r of s.crew) {
+    Object.assign(s.bodies[r.id], { x: 0, y: 8, vx: 0, vy: 3 });
+    Object.assign(s.bodies[r.grip.id], { x: .5, y: 9.5, vx: 0, vy: 8 });
+    r.move = strokeFor(s, r);
+  }
+  assert.ok(gold.move.dx < -20 && jade.move.dx > 20);
+  assert.ok(jade.move.lift < gold.move.lift);
+  const p = s.bodies[iris.id];
+  s.tick = 25; p.vy = 11;
+  assert.equal(move(s, iris), "swing");
+  s.tick++; p.vy = 10.7;
+  assert.equal(move(s, iris), "lift");
+  assert.equal(move(s, gold), "swing");
+});
+
+test("Iris crosses the wind to a rising arm instead of waiting under the moon", () => {
+  const s = race(4, 18), r = s.crew[2], p = s.bodies[r.id], b = s.bodies[1];
+  s.moon = -4; s.tick = 4; r.grip = null;
+  for (const a of s.bodies) Object.assign(a, { wait: 90, link: null });
+  Object.assign(p, { x: 0, y: 9, vx: 0, vy: 0, wait: 0 });
+  Object.assign(b, { x: 3.2, y: 4.5, vx: 0, vy: 9, wait: 0 });
+  assert.equal(approach(p, b, 140), Infinity);
+  assert.equal(move(s, r), "sail");
+  assert.ok(r.finger.x < r.finger.sx);
+});
+
+test("even a run of missed catches teaches Gold to take the faster wrist", () => {
+  const s = race(4), [r] = s.crew, p = s.bodies[r.id], b = s.bodies[1];
+  s.tick = 2; s.focus = null; r.grip = null;
+  for (const a of s.bodies) Object.assign(a, { wait: 90, link: null });
+  Object.assign(p, { x: 0, y: 8, vx: 0, vy: 9, wait: 0 });
+  Object.assign(b, { x: 1, y: 7, vx: 0, vy: 14, wait: 0 });
+  move(s, r);
+  assert.equal(r.plan, null);
+  p.splashes = 29;
+  move(s, r);
+  assert.equal(r.plan?.id, b.id);
+});
+
+// Four free arms flying in formation. Give both racers an unobstructed
+// line to the same hand and a late, lower alternative on Red's left.
+function crossing(level = 4, spare = true) {
+  const s = race(511, level), [p, b, low] = s.bodies, [r] = s.crew;
+  const other = s.bodies[r.id];
+  for (const a of s.bodies) {
+    Object.assign(a, { wait: 500, link: null });
+  }
+  s.awake = true; s.catches = 3;
+  r.grip = null; r.ready = 0; r.plan = null;
+  for (const [a, x, y] of [[p, 0, 9], [b, 1.5, 10.8], [other, 3, 9], [low, -1.2, 8]]) {
+    Object.assign(a, { x, y, vx: .4, vy: 4, wait: 0 });
+  }
+  if (!spare) low.wait = 500;
+  r.plan = { id: b.id, at: 91, since: 0 };
+  return s;
+}
+
+test("an open palm takes the first wrist, a chosen reach lets it pass", () => {
+  const s = crossing(), [p, high, low] = s.bodies;
+  s.crew = [];
+  s.focus = null;
+  Object.assign(high, { x: 1, y: p.y - 4.1, vy: p.vy + 6 });
+  Object.assign(low, { x: -1, y: p.y + 3, vy: p.vy - 5 });
+  const blind = structuredClone(s);
+  step(blind, [["d", 200, 410]]);
+  step(s);
+  assert.equal(s.focus, high.id);
+  assert.equal(s.other, low.id);
+  step(s, [["d", 280, 410]]);
+  for (const a of [blind, s]) while (!a.grip && a.tick < 70) step(a);
+  assert.equal(blind.grip?.id, low.id);
+  assert.equal(s.grip?.id, high.id);
+});
+
+test("a slow hand can answer a visible bid, right up to the last tick", () => {
+  const s = crossing(), [r] = s.crew;
+  step(s);
+  const { at, since, id, by } = s.contest;
+  assert.equal(id, 1);
+  assert.equal(by, r.id);
+  assert.ok(at - since >= 90);
+  assert.equal(s.events.find(e => e.kind === "challenge").id, id);
+  while (s.tick < at - 1) {
+    step(s);
+    assert.equal(s.contest?.id, id);
+    assert.ok(s.focus === id || s.other === id);
+  }
+  const lost = structuredClone(s);
+  step(s, [["d", 254, 403]]);
+  assert.equal(s.grip.id, id);
+  assert.equal(s.bodies[id].link, 0);
+  assert.equal(r.grip, null);
+  assert.equal(r.plan, null);
+  assert.ok(s.events.some(e => e.kind === "steal" && e.id === id));
+  assert.ok(r.ready >= s.tick + 29);
+  step(lost);
+  assert.equal(lost.crew[0].grip.id, id);
+  assert.equal(lost.bodies[id].link, r.id);
+  assert.equal(lost.contest, null);
+  assert.equal(lost.focus, 2);
+  assert.notEqual(lost.other, id);
+  const loss = lost.events.find(e => e.kind === "taken");
+  assert.equal(loss.next, 2);
+  assert.ok(loss.age >= 90);
+  for (let i = 0; i < 50; i++) step(lost);
+  step(lost, [["d", 145, 408]]);
+  assert.equal(lost.grip.id, 2);
+});
+
+// Both hands are still outside reach. The right wrist is Gold's target.
+// The left wrist arrives first. A thumb already going left has time to
+// change its mind after seeing the gold thread on a delayed picture.
+function fork() {
+  const s = crossing(), [p, right, left] = s.bodies;
+  const [r] = s.crew, gold = s.bodies[r.id];
+  Object.assign(right, { x: 4.45, y: p.y, vx: p.vx - 3.54 });
+  Object.assign(gold, { x: 4.45, y: p.y });
+  Object.assign(left, { x: -3.1, y: p.y, vx: p.vx + 1.51 });
+  s.focus = s.other = null;
+  step(s);
+  return s;
+}
+
+test("a growing thread shows the choice before the two flights meet", () => {
+  const s = fork(), [p, b] = s.bodies;
+  assert.equal(approach(p, b), Infinity);
+  assert.equal(s.contest?.id, 1);
+  assert.equal(s.contest.since, 1);
+  assert.deepEqual([s.focus, s.other].sort(), [1, 2]);
+  const idle = structuredClone(s), press = structuredClone(s);
+  while (idle.tick < s.contest.at) step(idle);
+  assert.equal(idle.events.find(e => e.kind === "taken")?.next, 2);
+  while (press.tick < s.contest.at - 1) step(press);
+  step(press, [["d", 246, 400]]);
+  assert.equal(press.grip?.id, 1);
+  assert.equal(press.events.find(e => e.kind === "steal")?.age, s.contest.at - s.contest.since - 1);
+});
+
+test("the losing hand finishes its reach even after the player beats it to the wrist", () => {
+  const s = crossing(), [r] = s.crew, gold = s.bodies[r.id];
+  step(s);
+  const { at } = s.contest;
+  step(s, [["d", 271, 429]]);
+  const { x, vx } = gold;
+  while (s.tick < at - 1) {
+    step(s);
+    assert.equal(r.plan, null);
+    assert.equal(r.grip, null);
+  }
+  assert.ok(Math.abs(gold.x - x - vx * (at - 3) * K.step) < 1e-9);
+});
+
+test("a hand hanging open cannot take a contested wrist or pull a rival down by accident", () => {
+  const s = fork();
+  step(s, [["d", 200, 420]]);
+  while (!s.grip && s.tick < 94) step(s);
+  assert.equal(s.grip?.id, 2);
+  assert.ok(!s.events.some(e => e.kind === "steal"));
+
+  const lone = crossing(), [r] = lone.crew, gold = lone.bodies[r.id];
+  r.plan = null;
+  r.ready = 300;
+  for (const b of lone.bodies) b.wait = 500;
+  Object.assign(gold, { x: 1, y: 10, wait: 0 });
+  lone.focus = gold.id;
+  step(lone, [["d", 200, 400]]);
+  assert.equal(lone.focus, gold.id);
+  assert.equal(lone.grip, null);
+  step(lone, [["m", 180, 400]]);
+  assert.equal(lone.grip, null);
+  step(lone, [["m", 221, 400]]);
+  assert.equal(lone.grip?.id, gold.id);
+  assert.equal(lone.finger.sx, 221);
+});
+
+test("a rival starts no duel over an arm the player has already picked", () => {
+  const s = crossing(), b = s.bodies[1];
+  Object.assign(b, { x: 3.6, y: 9.5, vx: -2.65 });
+  s.focus = 1;
+  step(s, [["d", 240, 420]]);
+  assert.equal(s.grip, null);
+  assert.equal(s.contest, null);
+  while (!s.grip && s.tick < 88) step(s);
+  assert.equal(s.grip?.id, 1);
+  assert.ok(!s.events.some(e => e.kind === "steal"));
+});
+
+test("slide to change hands after a slow look, then start the throw from the new wrist", () => {
+  const s = fork();
+  step(s, [["d", 150, 450]]);
+  assert.equal(s.focus, 2);
+  while (s.tick < 51) step(s);
+  const straight = structuredClone(s);
+  step(s, [["m", 173, 451]]);
+  assert.equal(s.focus, 1);
+  while (!s.grip && s.tick < 110) step(s);
+  while (!straight.grip && straight.tick < 110) step(straight);
+  assert.equal(straight.grip?.id, 2);
+  assert.equal(s.grip?.id, 1);
+  assert.equal(s.finger.sx, 173);
+  step(s);
+  assert.equal(s.grip.pull, 0);
+  step(s, [["m", 173, 521]]);
+  assert.ok(s.grip.pull > 2);
+});
+
+test("three rivals arriving at one hand leave just one knot", () => {
+  const s = race(14, 18), [p, wrist] = s.bodies;
+  s.awake = true; s.catches = 3; s.focus = null;
+  for (const b of s.bodies) Object.assign(b, { link: null, wait: 500 });
+  Object.assign(p, { x: 0, y: 5, vy: 0, wait: 0 });
+  Object.assign(wrist, { x: 4, y: 14, vx: 0, vy: 5, wait: 0 });
+  for (const [i, r] of s.crew.entries()) {
+    Object.assign(s.bodies[r.id], { x: 3 + i, y: 13, vx: 0, vy: 4, wait: 0 });
+    r.grip = null;
+    r.plan = { id: wrist.id, since: 0, at: 1 };
+  }
+  step(s);
+  const [won, ...missed] = s.crew;
+  assert.equal(wrist.link, won.id);
+  assert.equal(won.grip.id, wrist.id);
+  assert.equal(s.bodies[won.id].link, wrist.id);
+  for (const r of missed) {
+    assert.equal(s.bodies[r.id].link, null);
+    assert.equal(r.plan, null);
+    assert.equal(r.grip, null);
+  }
+});
+
+test("a contested light stays on the side where a slow thumb saw it", () => {
+  const s = crossing(), [p, b, other] = s.bodies, gold = s.bodies[s.crew[0].id];
+  Object.assign(b, { x: .18, y: p.y + .4, vx: p.vx - 1.1 });
+  Object.assign(other, { x: -.22, vx: p.vx + 1.3 });
+  Object.assign(gold, { x: 1.72, y: p.y + .91 });
+  step(s);
+  assert.equal(s.contest.id, b.id);
+  assert.ok(b.x > p.x);
+  while (s.tick < 51) step(s);
+  assert.ok(b.x < p.x);
+  assert.ok(s.other);
+  step(s, [["d", 240, 410]]);
+  assert.equal(s.grip?.id, b.id);
+});
+
+test("resuming halfway along a thread preserves the last tick, the winner and the other way up", () => {
+  const live = crossing();
+  while (live.tick < 51) step(live);
+  const restored = JSON.parse(JSON.stringify(live));
+  const end = live.contest.at;
+  while (live.tick < end) { step(live); step(restored); }
+  assert.equal(restored.escape?.id, 2);
+  assert.equal(restored.crew[0].grip?.id, 1);
+  assert.equal(mark(look(live)), mark(look(restored)));
+});
+
+test("Gold cannot strand a player without another route or steal the first few hands", () => {
+  for (const level of [1, 4]) {
+    const s = crossing(level, level === 1);
+    if (level === 1) s.catches = 2;
+    for (let i = 0; i < 106; i++) {
+      step(s);
+      assert.notEqual(s.crew[0].grip?.id, 1);
+      assert.ok(!s.events.some(e => e.kind === "taken"));
+    }
+    step(s, [["d", 254, 412]]);
+    assert.equal(s.grip.id, 1);
+  }
+});
+
+test("a thread only starts with a real second route beyond the closing hand", () => {
+  for (const leaves of [true, false]) {
+    const s = crossing(), [p, , spare] = s.bodies;
+    if (leaves) spare.vx = p.vx - 6;
+    assert.equal(approach(p, spare), 0);
+    step(s);
+    assert.equal(!!s.contest, !leaves);
+    assert.equal(s.events.some(e => e.kind === "challenge"), !leaves);
+  }
+});
+
+test("a rival cannot close their own lit arm on a different hand without warning", () => {
+  const s = crossing(4, false), [r] = s.crew;
+  const [p, b] = s.bodies, gold = s.bodies[r.id];
+  Object.assign(gold, { x: p.x + 2.2, y: p.y });
+  Object.assign(b, { x: p.x + 4, y: p.y });
+  s.focus = r.id;
+  r.plan.at = 1;
+  step(s);
+  assert.equal(s.focus, r.id);
+  assert.equal(gold.link, null);
+  step(s, [["d", 240, 410]]);
+  assert.equal(s.grip.id, r.id);
+});
+
+test("pushing off a rival who was about to catch someone costs that rival the same momentum", () => {
+  const s = crossing(), [p] = s.bodies, [r] = s.crew, gold = s.bodies[r.id];
+  Object.assign(gold, { x: .5, y: p.y + 2.3, vy: 5 });
+  s.focus = gold.id;
+  const before = structuredClone(s), preview = throwPath(s, gold);
+  assert.deepEqual(s, before);
+  assert.ok(preview && preview.push > 3);
+  step(s, [["d", 214, 420]]);
+  assert.equal(s.grip.id, gold.id);
+  assert.equal(r.plan, null);
+  assert.equal(gold.link, p.id);
+  for (let i = 1; i <= 47; i++) {
+    step(s, [["m", 214, 420 + Math.min(105, 5 * i)]]);
+    assert.equal(r.grip, null);
+    assert.ok(Math.abs(p.vy + gold.vy - (9 - 2 * s.tick * K.gravity * K.step)) < 1e-9);
+    assert.ok(Math.hypot(wrap(p.x - gold.x), p.y - gold.y) <= K.arm + 1e-8);
+  }
+  for (const [body, end] of [[p, preview.red], [gold, preview.rival]]) {
+    for (const k of ["x", "y", "vx", "vy"]) assert.ok(Math.abs(body[k] - end[k]) < 1e-9, k);
+  }
+  step(s, [["u", 214, 525]]);
+  assert.ok(p.vy > 8 && gold.vy < -3);
+  assert.equal(gold.link, null);
+  assert.equal(p.link, null);
+  const shove = s.events.find(e => e.kind === "throw");
+  assert.equal(shove.id, r.id);
+  assert.ok(Math.abs(shove.push - preview.push) < 1e-9);
+});
+
+test("a passing rival does not promise a push after a splash, and an empty release has no kick", () => {
+  const s = crossing(), [p] = s.bodies, [r] = s.crew, gold = s.bodies[r.id];
+  Object.assign(gold, { x: .5, y: 1.8, vy: -6 });
+  Object.assign(p, { y: 1, vy: -5 });
+  s.focus = gold.id;
+  assert.equal(throwPath(s, gold), null);
+  step(s, [["d", 255, 380], ["u", 255, 380]]);
+  assert.ok(s.events.some(e => e.kind === "catch" && e.id === gold.id));
+  assert.ok(!s.events.some(e => e.kind === "throw"));
+});
+
+test("the same shared race comes back from the recording, including the rival's decision", async () => {
+  const s = race(435, 16), tune = GAMES.takeme.tune({ s });
+  assert.deepEqual(tune, { level: 16, shared: 1 });
+  step(s, tap);
+  while (!s.over && s.tick < 3600) step(s);
+  const { game, replay } = await rulesOf("takeme");
+  const copy = replay(game, { seed: s.seed, tune, ticks: s.tick, log: tap.map(row => [0, ...row]) });
+  assert.equal(copy.record().mark, mark(look(s)));
+  assert.deepEqual(copy.s.state, s);
+});
+
+test("a ranked recording from before the shared race keeps its whole finish", async () => {
+  const { game, replay } = await rulesOf("takeme");
+  const match = replay(game, { seed: 972, tune: { level: 7, gold: 114304718 },
+    ticks: 11769, log: tap.map(row => [0, ...row]) });
+  assert.equal(match.record().mark, "3cb80595");
+  assert.ok(inMoon(match.s.state.rival.sea, match.s.state.rival.sea.bodies[0]));
+});

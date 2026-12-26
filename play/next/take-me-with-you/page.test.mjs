@@ -74,25 +74,20 @@ test("a hidden page releases the finger once, ignores further touches and keeps 
   assert.equal(page.playing.s, s);
 });
 
-test("even a returning throw leaves the opening wordless, then Gold and the echo take turns", async () => {
+test("a returning throw leaves the whole flight wordless, including a long first race", async () => {
   const page = await openPage(new URL("./page.mjs?race", import.meta.url).href);
   page.frame();
-  const line = document.querySelector("#race"), echo = document.querySelector("#echo"), s = page.playing.s;
-  assert.equal(line.hidden, true);
+  const line = document.querySelector("#company"), end = document.querySelector("#arrival"), s = page.playing.s;
   page.down(180); page.frame(); page.up(180); page.frame();
-  s.rising = { ...s.bodies[0], at: 20 * 120 };
-  s.tick = 14 * 120; page.frame();
-  assert.equal(line.hidden, true);
-  assert.equal(echo.hidden, true);
-  s.tick = 15 * 120; page.frame();
-  assert.equal(line.hidden, false);
-  assert.equal(echo.hidden, true);
-  s.tick = 19 * 120; page.frame();
-  assert.equal(line.hidden, true);
-  assert.equal(echo.hidden, false);
+  s.rising = { ...s.bodies[0], rows: [[0, 0, 0], [19, 1, 0]], at: 20 * 120 };
+  for (const seconds of [2, 14, 15, 19, 20, 50]) {
+    s.tick = seconds * 120; page.frame();
+    assert.equal(line.hidden, true);
+    assert.equal(end.hidden, true);
+  }
   page.again();
   assert.equal(line.hidden, true);
-  assert.equal(echo.hidden, true);
+  assert.equal(end.hidden, true);
 });
 
 test("a touch lift can restart or mute on its own, and a following click cannot do it twice", async () => {
@@ -140,10 +135,10 @@ test("returning from another app clears frame debt, then sustained long frames l
 // Put a linked pair just inside the rim. The next ordinary game tick is the
 // finish, and must update the stored race before even a very quick restart.
 function arrive(page, winner) {
-  const { s } = page.playing, sea = winner ? s.rival.sea : s;
-  const [p] = sea.bodies, b = sea.bodies[sea.grip.id];
-  Object.assign(p, { x: sea.moon, y: 24, vx: 0, vy: 0 });
-  Object.assign(b, { x: sea.moon + 1, y: 24, vx: 0, vy: 0 });
+  const { s } = page.playing, actor = winner ? s.crew[0] : s;
+  const p = s.bodies[actor.id ?? 0], b = s.bodies[actor.grip.id];
+  Object.assign(p, { x: s.moon, y: 24, vx: 0, vy: 0 });
+  Object.assign(b, { x: s.moon + 1, y: 24, vx: 0, vy: 0 });
   page.frame();
   assert.equal(s.winner, winner);
   page.up(155);
@@ -153,12 +148,12 @@ test("Gold climbs after a win, falls after a loss and stays put on an unfinished
   const keep = new Map(), parent = { shelf: shelfOf(keep) };
   const page = await openPage(new URL("./page.mjs?gold", import.meta.url).href, { parent });
   assert.equal(page.playing.s.level, 1);
-  assert.equal(page.playing.s.rival.sea.seed, 864441933);
+  assert.equal(page.playing.s.crew.length, 1);
   page.down(155); page.frame(); arrive(page, 0);
   assert.deepEqual(keep.get("level:takeme"), { at: 2 });
   page.down(155); page.frame();
   assert.equal(page.playing.s.level, 2);
-  assert.equal(page.playing.s.rival.sea.seed, 408515231);
+  assert.deepEqual(GAMES.takeme.tune(page.playing), { level: 2, shared: 1 });
   page.up(155); page.again();
   assert.equal(page.playing.s.level, 2);
   page.down(155); page.frame(); arrive(page, 1);
@@ -169,6 +164,7 @@ test("Gold climbs after a win, falls after a loss and stays put on an unfinished
   assert.equal(page.playing.s.level, 1);
   keep.set("level:takeme", { at: 18 });
   page.again();
+  assert.equal(page.playing.s.crew.length, 3);
   page.down(155); page.frame(); arrive(page, 0);
   assert.deepEqual(keep.get("level:takeme"), { at: 18 });
 });

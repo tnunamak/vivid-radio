@@ -1,20 +1,14 @@
 // One finger steers a pair of equal masses. Metres, positive up, x wraps.
 // The clock of a hand is real time. The divers fall in three-quarter time.
 import { Math } from "../../kit/maths.mjs";
-import { STEP, random, clamp } from "../../kit/run.mjs";
-import { handOf, remember, stroke } from "./hands.mjs";
+import { random, clamp } from "../../kit/run.mjs";
+import { handOf, remember, stroke, patient } from "./hands.mjs";
 import { recordings } from "./house.mjs";
+import { K, wrap, approach, inMoon, course, canMeet, horizon, onLeft, altitude } from "./meeting.mjs";
 import { bySpeed, crossings, nextStroke } from "./rival.mjs";
+import { bid, interrupted, move, strokeFor } from "./climbers.mjs";
 
-export const K = Object.freeze({
-  width: 15, gravity: 8, step: STEP * .75, bounce: .85,
-  reach: 2.5, arm: 2.6, slack: .25, gain: 2 / 45, force: 35, spring: 60, damp: 3.8,
-  preview: 65, moon: 24, radius: 2.5,
-});
-export const wrap = x => x - K.width * Math.floor(x / K.width + .5);
-export function inMoon(s, b) {
-  return Math.hypot(wrap(b.x - s.moon), b.y - K.moon) <= K.radius;
-}
+export { K, wrap, approach, inMoon, course };
 
 function diver(id, silk, x, y, vx, vy, leap) {
   return { id, silk, x, y, vx, vy, leap, wait: 0, wet: 0 };
@@ -63,87 +57,44 @@ export function ocean(seed) {
   return s;
 }
 
-export function start(seed = 1, { level = 1, gold } = {}) {
+function clasp(id) {
+  return { id, loaded: -1, x: 0, y: 0, nx: 0, ny: 0, pull: 0, effort: 0, following: true, rows: [], peak: 0 };
+}
+
+// Both ends of every clasp are entries in the same fountain. Only the
+// person who made the catch drives that pair until either hand opens.
+function together(s) {
+  const side = Math.sign(s.moon), high = s.bodies.pop();
+  s.crew = []; s.contest = s.escape = s.champion = null;
+  const count = s.level < 5 ? 1 : s.level < 11 ? 2 : 3;
+  const places = [[-2.77, 9.35, -.5, 2.3], [3.77, 5.3, -1.67, .91], [-3.28, 2.1, .85, 2.17]];
+  for (let i = 0; i < count; i++) {
+    const [x, y, dx, dy] = places[i], id = s.bodies.length;
+    const p = diver(id, i + 1, x * side, y, 0, 1.7 + i * 2, 8.7);
+    const b = diver(id + 1, 3 - i, (x + dx) * side, y + dy, 0, 3.5 + i * 2, 11);
+    p.badge = i + 1; p.link = b.id; b.link = p.id;
+    s.bodies.push(p, b);
+    const r = {
+      id, grip: clasp(b.id), plan: null, ready: 0, nearest: null, catches: 1,
+      finger: { sx: 200, sy: 415, x: 200, y: 415, spent: false, flying: false },
+    };
+    r.move = strokeFor(s, r);
+    s.crew.push(r);
+  }
+  s.fountain = high.id = s.bodies.length;
+  s.bodies.push(high);
+  return s;
+}
+
+export function start(seed = 1, { level = 1, gold, shared = !!level && gold == null } = {}) {
   const s = ocean(seed);
   // Before the ladder, the seed alone picked Gold. Keep the original
   // shape of that match too, since its recorded mark includes every field.
   if (level) s.level = level;
+  if (shared) return together(s);
   const tide = gold ?? (level ? bySpeed[level - 1] : random(seed ^ 439781).pick(crossings));
   s.rival = { sea: ocean(tide), next: 0, move: null, companion: 1 };
   return s;
-}
-
-// Both bodies have the same gravity. In their shared frame the next meeting
-// is a straight line. Don't promise one on the other side of a splash.
-export function approach(p, b, ticks = K.preview, radius = K.reach) {
-  const x = wrap(b.x - p.x), y = b.y - p.y, d = Math.hypot(x, y);
-  if (d <= radius) return 0;
-  const u = b.vx - p.vx, v = b.vy - p.vy, dot = x * u + y * v;
-  if (dot >= 0) return Infinity;
-  const speed = u * u + v * v, disc = dot * dot - speed * (d * d - radius * radius);
-  if (disc < 0) return Infinity;
-  const t = (-dot - Math.sqrt(disc)) / speed;
-  const drop = K.gravity * t * t / 2;
-  return t <= ticks * K.step && p.y + p.vy * t > drop && b.y + b.vy * t > drop ? t : Infinity;
-}
-
-// A waiting hand closes on a tick. Between here and that tick either
-// diver can enter the moon alone, which cancels the offer at the rim.
-function clearFlight(s, b, ticks) {
-  const end = ticks * K.step;
-  if (b.y + end * (b.vy - K.gravity * end / 2) <= 0) return false;
-  if (b.y + Math.max(0, b.vy * end) < K.moon - K.radius) return true;
-  for (let i = 1; i <= ticks; i++) {
-    const t = i * K.step, y = b.y + t * (b.vy - K.gravity * t / 2) - K.moon;
-    if (Math.abs(y) > K.radius) continue;
-    const x = wrap(b.x + t * b.vx - s.moon);
-    if (x * x + y * y <= K.radius * K.radius) return false;
-  }
-  return true;
-}
-
-function canMeet(s, p, b, at) {
-  if (at === Infinity) return false;
-  if (at === 0) return true;
-  const ticks = Math.ceil(at / K.step), t = ticks * K.step;
-  const x = wrap(b.x - p.x + t * (b.vx - p.vx)), y = b.y - p.y + t * (b.vy - p.vy);
-  return x * x + y * y <= K.reach * K.reach + 1e-10 && clearFlight(s, p, ticks) && clearFlight(s, b, ticks);
-}
-
-// Two people have to fit in the light. Leave room around their centre for
-// the outstretched arms. A bright hand can go dark if we start the other
-// person's tug early, or give all our speed away above the wrong longitude.
-function together(s, b) {
-  const p = s.bodies[0], x = wrap(b.x - p.x), y = b.y - p.y;
-  const px = p.x + x / 2 - s.moon, py = p.y + y / 2 - K.moon;
-  const vx = (p.vx + b.vx) / 2, vy = (p.vy + b.vy) / 2, radius = K.radius - .5;
-  const d = vy * vy + 2 * K.gravity * (py + radius);
-  if (d < 0) return false;
-  const speed = Math.sqrt(d), last = (vy + speed) / K.gravity;
-  let t = Math.max(s.grip ? 0 : approach(p, b), (vy - speed) / K.gravity);
-  if (t > last) return false;
-  // Before a pull the rest of the slack has to run out. Afterwards the
-  // controlling clock belongs to the hand, even as we fly apart or turn.
-  let taut;
-  if (s.grip?.loaded >= 0) taut = (s.grip.loaded - s.tick) * K.step;
-  else {
-    const u = b.vx - p.vx, v = b.vy - p.vy, dot = x * u + y * v;
-    const rate = u * u + v * v, extra = K.arm * K.arm - x * x - y * y;
-    taut = rate ? (Math.sqrt(Math.max(0, dot * dot + rate * extra)) - dot) / rate : Infinity;
-  }
-  const until = Math.min(last, taut + handOf(b).at(-1)[0] * K.step);
-  while (t <= until) {
-    const u = wrap(px + t * vx), v = py + t * (vy - K.gravity * t / 2);
-    if (u * u + v * v <= radius * radius) return true;
-    if (t === until) break;
-    t = Math.min(until, t + K.step * 4);
-  }
-  return false;
-}
-
-export function course(s, b) {
-  if (together(s, b)) return "moon";
-  return b.vy >= s.bodies[0].vy && b.vy > 0 ? "rise" : "fall";
 }
 
 // With the sleeve spread wide the palm is tucked away. Bend the stroke
@@ -152,63 +103,116 @@ export function tucked(f) {
   return !!f && !f.spent && Math.abs(f.x - f.sx) >= 45 && Math.abs(f.y - f.sy) < 24;
 }
 
+export function choosing(s) {
+  return s.other != null && (!s.finger || !!s.crew && !tucked(s.finger));
+}
+
+// A racing hand and the wrist it is chasing are both side choices.
+// An open palm can still take any free wrist, including a way back up.
+export function duel(s, id) {
+  return id != null && id !== s.escape?.id && (s.contest?.id === id || !!s.bodies[id]?.badge);
+}
+
+function waiting(s, id) {
+  return duel(s, id) && s.finger?.aim !== id;
+}
+
 // The light goes straight through a lone diver. Enter holding hands.
-// Show at most one offer on each side. A hand that is already reaching
-// keeps its choice until the pair meets or the paths no longer intersect.
+// Show at most one offer on each side. A thumb reaching for a light
+// can pass up a nearer wrist. An empty palm meets the first one by.
 function offers(s) {
   const p = s.bodies[0];
   if (inMoon(s, p)) { s.focus = s.other = null; return; }
   let left = null, right = null, l = Infinity, r = Infinity;
   const reaching = s.finger && !s.finger.spent && !tucked(s.finger);
+  const open = reaching && s.finger.open;
+  const chosen = s.crew && reaching && !open && !waiting(s, s.focus) ? s.focus : null;
+  const priority = id => id === chosen ? 2 : id === s.contest?.id || id === s.contest?.other ? 1 : 0;
   for (let i = 1; i < s.bodies.length; i++) {
     const b = s.bodies[i];
-    if (b.wait > s.tick || inMoon(s, b)) continue;
-    const t = approach(p, b);
+    if (b.wait > s.tick || b.link != null || inMoon(s, b)) continue;
+    const rescue = s.escape?.id === i && s.escape.until >= s.tick;
+    const t = approach(p, b, horizon(s, b));
     if (!canMeet(s, p, b, t)) continue;
-    const x = wrap(b.x - p.x), arc = course(s, b);
+    const x = wrap(b.x - p.x), arc = open ? null : course(s, b);
     const lead = arc === "moon" ? .65 : arc === "rise" ? .41 : 0;
-    const value = t - lead + .024 * Math.hypot(x, b.y - p.y) - (s.focus === i ? (reaching ? 2 : .12) : 0);
-    if (x < 0 && value < l) { l = value; left = i; }
-    if (x >= 0 && value < r) { r = value; right = i; }
+    const value = t - lead + .024 * Math.hypot(x, b.y - p.y) + (reaching && waiting(s, i) ? 4 : 0)
+      - (s.focus === i && !open ? (reaching ? 2 : .12) : 0) - (rescue ? 3 : 0);
+    // Keep a contested hand visible on its side. The player still gets
+    // the better of the two flights by default, even if Gold wants the other.
+    const west = onLeft(s, b), old = west ? left : right;
+    if (old) {
+      const order = priority(i) - priority(old);
+      if (order < 0 || order === 0 && value >= (west ? l : r)) continue;
+    }
+    if (west) { l = value; left = i; }
+    else { r = value; right = i; }
   }
   s.focus = l < r ? left : right;
   s.other = l < r ? right : left;
+  if (s.finger?.aim && s.finger.aim !== s.focus) delete s.finger.aim;
+  if (s.contest) s.contest.other = s.contest.left ? right : left;
 }
 function catchHand(s) {
   const id = s.focus;
   // A lift and a fresh press can both arrive before offers runs again.
   const p = s.bodies[0], b = s.bodies[id];
-  if (!b || b.wait > s.tick || inMoon(s, p) || inMoon(s, b) || approach(p, b) !== 0) return;
+  if (!b || waiting(s, id) || b.link != null || b.wait > s.tick || inMoon(s, p) || inMoon(s, b) || approach(p, b) !== 0) return;
   s.other = null;
-  s.grip = { id, loaded: -1, x: 0, y: 0, nx: 0, ny: 0, pull: 0, effort: 0, following: true, rows: [], peak: 0 };
+  s.grip = clasp(id);
+  if (s.crew) {
+    if (b.badge) s.grip.rival = { tick: s.tick, vy: b.vy };
+    p.link = b.id; b.link = p.id;
+    interrupted(s, p, b);
+  }
   if (s.finger.flying) s.finger.sx = s.finger.x;
   s.finger.spent = true;
   s.catches++;
   s.events.push({ kind: "catch", id });
 }
-function letGo(s, who) {
-  if (!s.grip) return;
-  const { id, rows, peak } = s.grip, p = s.bodies[0];
+function letGo(s, who, actor = s) {
+  if (!actor.grip) return;
+  const { id, rows, peak, rival } = actor.grip, p = s.bodies[actor.id ?? 0], b = s.bodies[id];
+  if (rival && who === "you" && peak > 0 && b.wet <= rival.tick && p.wet <= rival.tick) {
+    const push = rival.vy - K.gravity * K.step * (s.tick - rival.tick) - b.vy;
+    if (p.vy > 0 && b.vy < 0 && push > 0) s.events.push({ kind: "throw", id, push });
+  }
   if (who === "you" && rows.length >= 12 && peak > .65 && p.vy > 3) {
     const { x, y, vx, vy } = p, height = y + vy * vy / (2 * K.gravity);
     if (!s.flight || s.flight.height < height) s.flight = { x, y, vx, vy, height, rows };
   }
-  s.bodies[id].wait = s.tick + 40;
-  s.events.push({ kind: "release", id, who, vx: p.vx, vy: p.vy });
-  s.grip = null;
+  b.wait = s.tick + 40;
+  if (s.crew) p.link = b.link = null;
+  if (actor === s) s.events.push({ kind: "release", id, who, vx: p.vx, vy: p.vy });
+  else {
+    actor.ready = s.tick + 8;
+    actor.move = null;
+  }
+  actor.grip = null;
+}
+function point(s, left) {
+  if (s.other != null && onLeft(s, s.bodies[s.other]) === left) {
+    [s.focus, s.other] = [s.other, s.focus];
+  } else if (!waiting(s, s.focus) || onLeft(s, s.bodies[s.focus]) !== left) return false;
+  if (s.crew && duel(s, s.focus)) s.finger.aim = s.focus;
+  return true;
 }
 function touch(s, [letter, x, y]) {
   if (letter === "d" && !s.finger) {
     s.awake = true;
     s.finger = { x, y, sx: x, sy: y, spent: false, flying: false };
-    if (s.other != null && Math.abs(x - 200) > 12) {
-      const side = wrap(s.bodies[s.other].x - s.bodies[0].x);
-      if ((side < 0) === (x < 200)) [s.focus, s.other] = [s.other, s.focus];
-    }
+    if (s.crew && s.focus == null) s.finger.open = true;
+    if (Math.abs(x - 200) > 12) point(s, x < 200);
     catchHand(s);
   } else if (letter === "m" && s.finger) {
-    s.finger.x = x;
-    s.finger.y = y;
+    const f = s.finger, slide = (x - f.x) * (x - f.sx) > 0;
+    f.x = x; f.y = y;
+    // A short sideways reach switches wrists before the catch. Start
+    // the sweep here so this choice does not become an accidental throw.
+    if (slide && !f.spent && s.crew && Math.abs(x - f.sx) >= 16 && Math.abs(y - f.sy) < 18 &&
+        point(s, x < f.sx)) {
+      f.open = false; f.sx = x; f.sy = y;
+    }
   } else if (letter === "u" || letter === "c") {
     letGo(s, letter === "u" ? "you" : "cancel");
     s.finger = null;
@@ -230,31 +234,41 @@ function sail(s, p) {
 
 // Pulling changes the desired separation, never the speed of the pair's
 // centre. Returning the thumb to the start lets a tug go through empty silk.
-function swing(s, p, b) {
-  const g = s.grip, f = s.finger;
+function swing(s, p, b, actor = s) {
+  const g = actor.grip, f = actor.finger;
   const x = wrap(b.x - p.x), y = b.y - p.y, length = Math.hypot(x, y);
   const dx = (f.x - f.sx) * K.gain, dy = (f.sy - f.y) * K.gain;
   const pull = Math.hypot(dx, dy);
   g.pull = clamp(pull - K.slack, 0, 5);
   if (g.pull) g.following = false;
   g.effort = 0;
-  if (g.loaded < 0) {
-    if (!g.pull && length < K.arm - .005) return;
+  // A resting hand draws both wrists in near the rim. Two divers flying
+  // side by side can tuck in without ever loading the recorded stroke.
+  let gather = 0;
+  if (g.following && s.crew) {
+    const distance = Math.hypot(wrap(p.x + x / 2 - s.moon), p.y + y / 2 - altitude(s));
+    gather = clamp((5.7 - distance) / 2.8, 0, 1);
+  }
+  if (g.loaded < 0 && (g.pull || length >= K.arm - .005)) {
+    if (!g.pull && s.crew && actor === s && s.catches === 1 && b.id === 1) b.tape = patient(Math.sign(s.moon));
     g.loaded = s.tick;
     g.x = x; g.y = y;
     g.nx = length ? -x / length : 0;
     g.ny = length ? -y / length : 1;
-    s.events.push({ kind: "taut", id: b.id });
+    if (actor === s) s.events.push({ kind: "taut", id: b.id });
   }
-  const tug = stroke(handOf(b), s.tick - g.loaded, g.nx, g.ny);
-  if (!tug) return letGo(s, "them");
+  const loaded = g.loaded >= 0;
+  if (!loaded && !gather) return;
+  const tug = loaded ? stroke(handOf(b), s.tick - g.loaded, g.nx, g.ny) : { x: 0, y: 0 };
+  if (!tug) return letGo(s, "them", actor);
   const scale = pull ? g.pull / pull : 0;
-  remember(g, dx * scale, dy * scale);
+  if (actor === s && loaded) remember(g, dx * scale, dy * scale);
   // A straight, resting arm follows the partner. Give the arm back after
   // starting a sweep and it folds. This is how to skip one beat of a tug.
   if (!g.pull && !g.following) return;
-  const ax = K.spring * (x - g.x - dx * scale + tug.x) + K.damp * (b.vx - p.vx);
-  const ay = K.spring * (y - g.y - dy * scale + tug.y) + K.damp * (b.vy - p.vy);
+  const stiff = (loaded ? 1 : 0) + 3.2 * gather, damping = (loaded ? K.damp : 0) + 15 * gather;
+  const ax = K.spring * (stiff * x - g.x - dx * scale + tug.x) + damping * (b.vx - p.vx);
+  const ay = K.spring * (stiff * y - g.y - dy * scale + tug.y) + damping * (b.vy - p.vy);
   const force = Math.hypot(ax, ay), strength = g.following ? .78 : 1;
   const dt = strength * K.step / Math.max(1, force / K.force);
   g.effort = strength * Math.min(1, force / K.force);
@@ -274,6 +288,42 @@ function reach(p, b) {
   p.vx += x * radial; p.vy += y * radial;
   b.vx -= x * radial; b.vy -= y * radial;
 }
+function fly(b) {
+  b.x += b.vx * K.step;
+  b.y += (b.vy - K.gravity * K.step / 2) * K.step;
+  b.vy -= K.gravity * K.step;
+}
+
+// What a straight pull would do if we took this racer's wrist. Rehearse
+// the actual two bodies, including the other hand's stroke and the limit
+// of both arms. A splash or an early lift ends the forecast.
+export function throwPath(s, rival) {
+  if (s.grip || !rival.badge || rival.link != null || s.over) return null;
+  const red = { ...s.bodies[0] }, other = { ...rival };
+  const eta = approach(red, other, horizon(s, other));
+  if (!canMeet(s, red, other, eta)) return null;
+  const delay = Math.ceil(eta / K.step);
+  for (let i = 0; i < delay; i++) {
+    fly(red); fly(other);
+    red.x = wrap(red.x); other.x = wrap(other.x);
+  }
+  const pair = { ...s, tick: s.tick + delay, bodies: s.bodies.slice(), events: [] };
+  pair.bodies[0] = red; pair.bodies[other.id] = other;
+  const pull = { id: 0, grip: clasp(other.id), finger: { x: 0, y: 0, sx: 0, sy: 0 } };
+  const speed = other.vy;
+  for (let i = 0; i < 48; i++) {
+    pair.tick++;
+    pull.finger.y = Math.min(105, i * 5);
+    swing(pair, red, other, pull);
+    if (!pull.grip) return null;
+    fly(red); fly(other);
+    reach(red, other);
+    red.x = wrap(red.x); other.x = wrap(other.x);
+    if (red.y <= 0 || other.y <= 0 || inMoon(pair, red) && inMoon(pair, other)) return null;
+  }
+  return { red, rival: other, push: speed - K.gravity * K.step * 48 - other.vy };
+}
+
 function sea(s, b) {
   b.x = wrap(b.x);
   if (b.y > 0) return;
@@ -283,10 +333,11 @@ function sea(s, b) {
   b.vy = Math.max(b.leap, K.bounce * impact);
   // The high fountain falls back through the moon. A hand still under
   // tension, or a faster rebound earned by a throw, keeps its own course.
-  if (b.leap * b.leap >= 40 * K.gravity && b.vy === b.leap && s.grip?.id !== b.id) {
+  if (b.leap * b.leap >= 40 * K.gravity && b.vy === b.leap && s.grip?.id !== b.id && b.link == null) {
     b.vx = wrap(s.moon - b.x) * K.gravity / b.vy;
   } else b.vx *= .7;
   b.wet = s.tick;
+  if (b.badge) b.splashes = (b.splashes ?? 0) + 1;
   if (b.id === 0) {
     s.splashes++;
     if (s.flight) {
@@ -305,7 +356,7 @@ function sea(s, b) {
 function echo(s) {
   const last = s.bodies.at(-1);
   if (last.hand) {
-    if (last.wet !== s.tick || s.grip?.id === last.id) return;
+    if (last.wet !== s.tick || s.grip?.id === last.id || last.link != null) return;
     s.bodies.pop();
   }
   if (!s.rising || s.rising.at > s.tick) return;
@@ -317,6 +368,44 @@ function echo(s) {
 
 const field = { K, wrap, approach, course };
 
+function arrive(s, actor) {
+  if (!actor.grip) return;
+  const p = s.bodies[actor.id ?? 0], b = s.bodies[actor.grip.id];
+  const height = altitude(s);
+  const gap = a => Math.hypot(wrap(a.x - s.moon), a.y - height) - K.radius;
+  const miss = Math.max(gap(p), gap(b), 0);
+  actor.nearest = Math.min(actor.nearest ?? miss, miss);
+  if (miss || s.over) return;
+  s.over = true;
+  if (s.crew) s.champion = p.id;
+  s.winner = actor === s ? 0 : 1;
+  s.score[s.winner] = 1;
+  s.events.push(actor === s ? { kind: "moon", id: b.id } : { kind: "beaten", by: p.id, id: b.id });
+}
+
+function climb(s, r) {
+  const p = s.bodies[r.id];
+  const action = move(s, r);
+  if (action === "lift") letGo(s, "lift", r);
+  if (action === "swing") swing(s, p, s.bodies[r.grip.id], r);
+  if (action === "sail") sail(r, p);
+}
+
+function take(s, r, first, second) {
+  const b = bid(s, r, first, second);
+  if (!b) {
+    if (s.contest?.by === r.id && s.contest.since === s.tick) offers(s);
+    return;
+  }
+  const p = s.bodies[r.id];
+  p.link = b.id; b.link = p.id;
+  r.grip = clasp(b.id);
+  r.move = strokeFor(s, r);
+  r.catches++;
+  interrupted(s, p, b);
+  if (!s.grip && (s.focus === b.id || s.other === b.id || s.focus === p.id || s.other === p.id)) offers(s);
+}
+
 export function step(s, due = []) {
   if (s.over) return;
   s.events.length = 0;
@@ -326,29 +415,24 @@ export function step(s, due = []) {
   const p = s.bodies[0];
   if (s.grip) swing(s, p, s.bodies[s.grip.id]);
   else sail(s, p);
-  for (const b of s.bodies) {
-    b.x += b.vx * K.step;
-    b.y += (b.vy - K.gravity * K.step / 2) * K.step;
-    b.vy -= K.gravity * K.step;
-  }
+  if (s.crew) for (const r of s.crew) climb(s, r);
+  for (const b of s.bodies) fly(b);
   if (s.grip) reach(p, s.bodies[s.grip.id]);
+  if (s.crew) for (const r of s.crew) if (r.grip) reach(s.bodies[r.id], s.bodies[r.grip.id]);
   for (const b of s.bodies) sea(s, b);
   echo(s);
   s.high = Math.max(s.high, p.y);
+  const first = s.focus, second = s.other;
   if (!s.grip) {
     offers(s);
     if (s.finger && !s.finger.spent && !tucked(s.finger)) catchHand(s);
   }
-  if (s.grip) {
-    const b = s.bodies[s.grip.id];
-    const gap = a => Math.hypot(wrap(a.x - s.moon), a.y - K.moon) - K.radius;
-    const miss = Math.max(gap(p), gap(b), 0);
-    s.nearest = Math.min(s.nearest ?? miss, miss);
-    if (miss === 0) {
-      s.over = true;
-      s.winner = 0;
-      s.score[0] = 1;
-      s.events.push({ kind: "moon", id: s.grip.id });
+  arrive(s, s);
+  if (s.crew) {
+    if (s.escape && s.tick >= s.escape.until) s.escape = null;
+    for (const r of s.crew) {
+      if (r.plan && !s.over) take(s, r, first, second);
+      arrive(s, r);
     }
   }
   if (s.rival) {

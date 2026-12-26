@@ -19,9 +19,9 @@ export const GAMES = {
   },
   takeme: {
     name: "Take Me With You", folder: "take-me-with-you", load: () => import("./take-me-with-you/rules.mjs"),
-    tune: ({ s }) => s.level ? { level: s.level, gold: s.rival.sea.seed } : {},
-    says: ({ level } = {}) => level ? "against Gold " + level : "with house hands",
-    begin({ start, step }, seed, { level = 0, gold } = {}) { const s = start(seed, { level, gold }); return { s, step: due => step(s, due.splice(0)) }; },
+    tune: ({ s }) => s.crew ? { level: s.level, shared: 1 } : s.level ? { level: s.level, gold: s.rival.sea.seed } : {},
+    says: ({ level, shared } = {}) => shared ? "in race " + level : level ? "against Gold " + level : "with house hands",
+    begin({ start, step }, seed, { level = 0, gold, shared = 0 } = {}) { const s = start(seed, { level, gold, shared }); return { s, step: due => step(s, due.splice(0)) }; },
   },
   secondsplash: {
     name: "Second Splash", folder: "second-splash", load: () => import("./second-splash/rules.mjs"),
