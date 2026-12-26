@@ -1,0 +1,140 @@
+// A hand is {down, x, y} in the lab's 400-wide picture. Drag in the
+// direction of the turn, anywhere. Hold to skim. Lift to jump. Hands off,
+// a fish springs back as soon as the water has taken its weight.
+import { Math } from "../../kit/maths.mjs";
+import { STEP, clamp, tenth } from "../../kit/run.mjs";
+import { R, LIFE, angle, point, water, wrap } from "./water.mjs";
+
+export const K = Object.freeze({
+  speed: 40, low: 36, high: 72, maxBank: 1.18, reach: 88,
+  skip: 15, skate: 23, wing: 41, depth: .65,
+});
+const decay = Math.pow(.85, STEP / .5);
+
+function swimmer(a) {
+  return {
+    ...point(a, R - K.depth), a, vx: 0, vy: 0, wet: true, since: 0,
+    hand: null, launches: 0, coast: 0, spring: K.speed, lean: 0, kick: 0, bank: 0, from: null,
+  };
+}
+
+export function start(seed = 1) {
+  return {
+    seed, tick: 0, players: [swimmer(0)], waves: [], events: [],
+    score: [0, 0], winner: null, over: false,
+  };
+}
+
+function stroke(f, hand) {
+  if (!hand) return;
+  if (hand.cancel) { f.hand = null; return; }
+  if (!f.hand && !hand.down) return;
+  const x = tenth(hand.x), y = tenth(hand.y);
+  f.hand ??= { x, y };
+  const dx = x - f.hand.x, dy = y - f.hand.y, distance = Math.hypot(dx, dy);
+  const gain = clamp((distance - 3) / K.reach, 0, 1) / (distance || 1);
+  f.hand.dx = dx * gain;
+  f.hand.dy = dy * gain;
+  f.hand.lift = !hand.down;
+}
+
+function trim(f) {
+  return f.hand ? f.hand.dx * Math.cos(f.a) - f.hand.dy * Math.sin(f.a) : 0;
+}
+
+// Travel along the chord, never along a scripted arc. A faster fish
+// beats its own wave by more, leaving time to skim into the rising lip.
+export function launch(f) {
+  const turn = clamp(f.lean + f.bank + trim(f) * K.maxBank, -K.maxBank, K.maxBank);
+  const speed = clamp(f.spring + f.kick, K.low, K.high);
+  return { vx: -speed * Math.sin(f.a - turn), vy: -speed * Math.cos(f.a - turn), turn, speed };
+}
+
+function depart(s, f, i) {
+  const { vx, vy, speed, turn } = launch(f);
+  f.vx = vx; f.vy = vy; f.wet = false; f.since = s.tick; f.launches++;
+  const wave = { a: f.a, tick: s.tick, who: i };
+  s.waves.push(wave);
+  s.events.push({ kind: "leap", who: i, ...point(f.a), speed, turn, kick: f.kick, from: f.from });
+}
+
+function board(s, f, i) {
+  const radial = f.vx * Math.sin(f.a) + f.vy * Math.cos(f.a);
+  const across = f.vx * Math.cos(f.a) - f.vy * Math.sin(f.a);
+  const speed = Math.hypot(radial, across);
+  f.wet = true; f.since = s.tick;
+  f.coast = clamp(across, -K.skate, K.skate);
+  f.lean = Math.atan2(across, Math.abs(radial)) * .68;
+  f.spring = K.low + .62 * (speed - K.low);
+  f.kick = f.bank = 0; f.from = null;
+  s.events.push({ kind: "land", who: i, ...point(f.a), speed });
+}
+
+function ride(s, f, i) {
+  const t = s.tick - f.since;
+  if (t) {
+    const pull = trim(f);
+    f.coast += (pull * K.skate - f.coast) * (f.hand ? .074 : .01);
+    f.a = wrap(f.a + f.coast * STEP / R);
+    f.lean *= .982;
+    if (f.launches) f.spring = K.low + (f.spring - K.low) * decay;
+    f.kick *= decay; f.bank *= decay;
+  }
+  const w = water(s, f.a);
+  Object.assign(f, point(f.a, R - K.depth - w.height));
+  const kick = clamp(.76 * w.rise, 0, K.high - K.low);
+  if (kick > f.kick) {
+    if (f.kick < 4 && kick >= 4) s.events.push({ kind: "lift", who: i, x: f.x, y: f.y, from: w.source.who });
+    f.kick = kick;
+    f.bank = -.72 * Math.atan(w.slope);
+    f.from = w.source.who;
+  }
+  if (f.hand?.lift || (!f.hand && f.launches && t >= K.skip)) depart(s, f, i);
+}
+
+function fly(s, f, i) {
+  if (f.hand) {
+    const speed = Math.hypot(f.vx, f.vy);
+    const turn = (f.hand.dy * f.vx - f.hand.dx * f.vy) * K.wing * STEP / (speed * speed);
+    const c = Math.cos(turn), b = Math.sin(turn), x = f.vx;
+    f.vx = c * x - b * f.vy; f.vy = b * x + c * f.vy;
+  }
+  f.x += f.vx * STEP; f.y += f.vy * STEP;
+  f.a = angle(f);
+  if (s.tick - f.since > 8 && Math.hypot(f.x, f.y) >= R - K.depth - water(s, f.a).height) board(s, f, i);
+}
+
+// Cast the shadow with the very same flight and contact as the next leap.
+// The rival's existing waves count. Nobody gets to see a future hand.
+export function shadow(s, i = 0) {
+  const body = s.players[i], f = { ...body, hand: body.hand && { ...body.hand } };
+  const sea = { tick: s.tick, waves: s.waves.slice(), events: [] };
+  if (f.wet) {
+    // Let go on the next tick, just as the page will. Even one tick of
+    // missing slope at the closing pole can send the shadow metres away.
+    sea.tick++;
+    f.hand = { dx: 0, dy: 0, ...f.hand, lift: true };
+    ride(sea, f, i); f.hand = null;
+  }
+  const dots = [];
+  while (!f.wet && sea.tick - s.tick < 360) {
+    sea.tick++;
+    fly(sea, f, i);
+    if ((sea.tick - s.tick) % 8 === 0) dots.push({ x: f.x, y: f.y });
+  }
+  if (f.wet) ride(sea, f, i);
+  return { x: f.x, y: f.y, a: f.a, tick: sea.tick, dots };
+}
+
+export function step(s, hand) {
+  if (s.over) return [];
+  s.events = [];
+  s.tick++;
+  while (s.waves.length && s.tick - s.waves[0].tick > LIFE) s.waves.shift();
+  const f = s.players[0];
+  stroke(f, hand);
+  if (!f.wet) fly(s, f, 0);
+  if (f.wet) ride(s, f, 0);
+  if (f.hand?.lift) f.hand = null;
+  return s.events;
+}
