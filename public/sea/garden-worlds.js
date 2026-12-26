@@ -275,7 +275,7 @@ export function createAtlas(seed, season = 0) {
   // The cells that could have a world within reach, in the same order for both kinds of query.
   const scan = (x, y, z, reach, go) => { for (let vast = 0; vast < 2; vast++) { const s = vast ? FAR : NEAR, j0 = Math.ceil((y - reach) / s / .92 - .5), j1 = floor((y + reach) / s / .92 + .5)
     for (let j = j0; j <= j1; j++) { const o = (j & 1) * .5; for (let i = Math.ceil((x - reach) / s - o - .5); i <= floor((x + reach) / s - o + .5); i++) for (let k = Math.ceil((z - reach) / s - o - .5); k <= floor((z + reach) / s - o + .5); k++) { const w = locate(vast, i, j, k); if (w) go(w) } } } }
-  const each = (x, y, z, reach, go) => scan(x, y, z, reach, w => go(shape(w)))
+  const each = (x, y, z, reach, go, wanted) => scan(x, y, z, reach, w => { if (!wanted || wanted(w)) go(shape(w)) })
   const centres = (x, y, z, reach, t, go) => scan(x, y, z, reach, w => {
     if (w.form) pose(w, t); else move(w, t, 1 / (1 + w.R * .09), w.phase)
     go(w)
