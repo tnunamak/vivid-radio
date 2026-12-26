@@ -1,4 +1,5 @@
 import * as T from "/vendor/three-160.module.js";
+import { breakers } from "./breakers.mjs";
 import { lens } from "./lens.mjs";
 import { pace } from "./pace.mjs";
 import { STEP } from "../../kit/run.mjs";
@@ -16,8 +17,9 @@ export function createView(canvas, params) {
   if (!context) return null;
   const renderer = new T.WebGLRenderer({ canvas, context, antialias: true, alpha: false });
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(75, 1, .1, 240);
-  const sea = ocean(), fish = [flier(false), flier(true)], kind = params.get("lens");
-  const near = new T.Scene();
+  const sea = ocean(), fish = Array.from({ length: 6 }, (_, i) => flier(i)), kind = params.get("lens");
+  const near = new T.Scene(), breaking = breakers();
+  near.add(breaking.mesh);
   near.add(...fish.map(b => b.root));
   scene.add(...fish.map(b => b.mirror));
   renderer.autoClear = false;
@@ -57,7 +59,7 @@ export function createView(canvas, params) {
       sea.reset(s, coming);
       mist.reset(s);
       trails.reset();
-      fish.forEach((b, i) => b.reset(s.players[i], s.level));
+      fish.forEach((b, i) => b.reset(s.players[i], s.level, s.players.length));
     },
     tick(s) {
       x += (s.players[0].x - x) * .065; y += (s.players[0].y - y) * .065;
@@ -74,14 +76,16 @@ export function createView(canvas, params) {
       const tick = s.tick + after / STEP;
       const water = after ? { ...s, tick, waves: s.waves.filter(w => tick - w.tick <= LIFE) } : s;
       camera.updateMatrixWorld();
-      sea.draw(water, time, renderer, camera, waiting);
-      fish.forEach((b, i) => b.draw(s.players[i], s.tick, time, camera, aspect));
       const { aim, claimed } = guide.read(s);
+      sea.draw(water, time, renderer, camera, waiting, aim);
+      fish.forEach((b, i) => b.draw(s.players[i], s.tick, time, camera, aspect));
+
       school.draw(s, time, aim?.hit, canvas.height, claimed, after);
       mist.draw(s, canvas.height, after);
       trails.draw(s, after);
       if (aim) light.draw(f, aim, time, renderer.getPixelRatio(), waiting);
       else light.group.visible = false;
+      breaking.draw(aim?.face, s.tick, time);
       renderer.clear();
       renderer.render(scene, camera);
       renderer.clearDepth();

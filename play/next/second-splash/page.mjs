@@ -1,5 +1,6 @@
 import { STEP, tenth, clamp } from "../../kit/run.mjs";
 import { ladder } from "../../kit/shelf.mjs";
+import { colours, names } from "./coats.mjs";
 import { oceanSound } from "./sound.mjs";
 import { prepare } from "./voices.mjs";
 import { start, step } from "./rules.mjs";
@@ -43,8 +44,11 @@ let s, log, due, pointer, anchor, then, debt, tape, finished, readyAt, idle;
 let teach = true, aimedFlight = -1;
 
 function score(caught) {
+  document.body.classList.toggle("crowd", s.players.length > 2);
   outputs.forEach((out, i) => {
-    out.hidden = s.mode === "solo";
+    out.hidden = s.mode === "solo" || i >= s.players.length;
+    if (out.hidden) return;
+    if (i) out.style.color = colours[i];
     out.replaceChildren(...Array.from({ length: WIN }, (_, j) => {
       const fin = document.createElement("i");
       if (j < s.score[i]) fin.className = "full";
@@ -62,13 +66,13 @@ function score(caught) {
         { translate: "0 0", scale: 1 }
       ], { duration: 510, easing: "ease-out" });
     }
-    out.setAttribute("aria-label", (i ? "Red" : "You") + " " + s.score[i]);
+    out.setAttribute("aria-label", names[i] + " " + s.score[i]);
   });
   end.hidden = !s.over;
   if (s.over) {
-    end.querySelector("strong").textContent = (s.winner === 0 ? "You won " : "Red won ") +
-      s.score[s.winner] + "–" + s.score[1 - s.winner];
-    // A win brings a faster Red. A close loss keeps the same race.
+    const other = s.winner === 0 ? Math.max(...s.score.slice(1)) : s.score[0];
+    end.querySelector("strong").textContent = names[s.winner] + " won " + s.score[s.winner] + "–" + other;
+    // A win brings a bigger field. A close loss keeps the same race.
     if (!tape) levels?.reach(Math.max(1, s.level + (s.winner === 0 ? 1 : s.score[0] < 3 ? -1 : 0)));
     finished = performance.now();
   }
@@ -78,7 +82,7 @@ function reset(seed, recording = null) {
   sound.reset();
   const saved = recording ? null : levels?.anew();
   if (saved || (s?.tick && !tape)) teach = false;
-  s = start(seed, recording ?? { mode, level: saved || preset });
+  s = start(seed, recording ? { league: 0, ...recording } : { mode, level: saved || preset });
   due = []; log = []; pointer = null; then = undefined; debt = 0; tape = recording;
   readyAt = performance.now(); idle = 0;
   if (upcoming === seed) {
@@ -264,7 +268,7 @@ if (!view) {
 
 // The page, the recorder and a local replay all use the same finger.
 globalThis.secondSplash = view && {
-  record: () => ({ seed: s.seed, mode: s.mode, level: s.level, ticks: s.tick, log: log.slice() }),
+  record: () => ({ seed: s.seed, mode: s.mode, level: s.level, league: s.league ?? 0, ticks: s.tick, log: log.slice() }),
   replay: recording => reset(recording.seed, { ...recording }),
   seek(ticks) {
     if (!tape || !Number.isInteger(ticks) || ticks < 0 || ticks > 120 * 1200) return;

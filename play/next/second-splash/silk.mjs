@@ -1,3 +1,4 @@
+import { coats } from "./coats.mjs";
 import * as T from "/vendor/three-160.module.js";
 import { clamp, STEP } from "../../kit/run.mjs";
 
@@ -7,8 +8,8 @@ import { clamp, STEP } from "../../kit/run.mjs";
 const LIFE = 46;
 
 export function slipstreams() {
-  const meshData = new T.BufferGeometry(), trails = [[], []];
-  const carrier = [0, 1];
+  const meshData = new T.BufferGeometry(), trails = coats.map(() => []);
+  const carrier = coats.map((_,i) => i);
   const capacity = trails.length * 2 * LIFE * 6;
   const position = new T.BufferAttribute(new Float32Array(capacity * 3), 3).setUsage(T.DynamicDrawUsage);
   const layer = new T.BufferAttribute(new Float32Array(capacity * 4), 4).setUsage(T.DynamicDrawUsage);
@@ -16,6 +17,7 @@ export function slipstreams() {
   meshData.setAttribute("wash", layer);
   const mesh = new T.Mesh(meshData, new T.ShaderMaterial({
     transparent: true, depthWrite: false, side: T.DoubleSide,
+    uniforms: { coats: { value: coats } },
     vertexShader: `
       attribute vec4 wash;
       varying vec4 flow;
@@ -24,11 +26,12 @@ export function slipstreams() {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
       }`,
     fragmentShader: `
+      uniform vec3 coats[6];
       varying vec4 flow;
       void main() {
         float edge = abs(flow.x);
         float age = flow.y;
-        vec3 ice = mix(vec3(.38,.97,1.),vec3(1.,.26,.18),flow.w);
+        vec3 ice = coats[int(flow.w + .5)];
         vec3 c = mix(vec3(1.,.97,.71),ice,smoothstep(.12,.72,age));
         float glint = 1. - smoothstep(.0,.41,edge);
         float opacity = (1. - smoothstep(.0,1.,edge)) * (.46 + .49 * glint);

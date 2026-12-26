@@ -1,3 +1,4 @@
+import { coats } from "./coats.mjs";
 import * as T from "/vendor/three-160.module.js";
 import { clamp, mix, STEP, TAU } from "../../kit/run.mjs";
 import { K, launch } from "./rules.mjs";
@@ -54,20 +55,21 @@ const bodyPaint = `
   varying vec3 norm;
   varying vec2 st;
   varying float part;
+  uniform vec3 dye;
   uniform float scarlet, taut, time;
   void main() {
     vec3 n = normalize(norm);
     float key = clamp(dot(n, vec3(-.55, .47, .70)) * .62 + .43, 0., 1.);
     vec3 ink = vec3(.018, .09, .16);
     float t = st.y, flank = abs(2. * st.x - 1.);
-    vec3 low = mix(vec3(.14, .67, .83), vec3(.56, .015, .13), scarlet);
-    vec3 high = mix(vec3(1.,1.,.93), vec3(1.,.24,.12), scarlet);
+    vec3 low = mix(vec3(.14, .67, .83), dye * .52, scarlet);
+    vec3 high = mix(vec3(1.,1.,.93), dye, scarlet);
     vec3 c = mix(low, high, smoothstep(.04,.56,key));
     c += vec3(1.,.76,.44) * pow(key, 12.) * .35;
     // Two lateral lines and a run of dark, offset scales down the back.
     float lateral = 1. - smoothstep(.0,.046,abs(flank-.27));
     float scales = step(.76, fract(t * 14. + flank * 3.)) * smoothstep(.28,.48,t);
-    c = mix(c, mix(vec3(.03,.32,.51),vec3(.52,.02,.09),scarlet),
+    c = mix(c, mix(vec3(.03,.32,.51),dye*.34,scarlet),
             (.23 * scales + .8 * lateral) * smoothstep(.14,.34,t));
     float ridge = (1. - smoothstep(.02,.082,flank)) * smoothstep(.04,.2,t);
     c = mix(c, vec3(1.,.85,.28), ridge * (.51 + .40 * taut));
@@ -116,6 +118,7 @@ const finVertex = sway + `
 const finPaint = `
   varying vec2 st;
   varying float part;
+  uniform vec3 dye;
   uniform float scarlet, taut, time, level, rush;
   void main() {
     float u = st.x, v = st.y;
@@ -126,9 +129,9 @@ const finPaint = `
     float ink = 1. - smoothstep(.002, .022 + .65 * fwidth(hem), hem);
     float stripe = 1. - smoothstep(.005,.06,abs(v - .79 - .045 * cos(u * 7.)));
     float shine = smoothstep(.67,1.,sin(8. * v + 3. * u + 2. * time));
-    vec3 sea = mix(vec3(.026,.40,.69),vec3(.85,.018,.12),scarlet);
-    vec3 milk = mix(vec3(.87,1.,1.),vec3(1.,.39,.14),scarlet);
-    vec3 spar = mix(vec3(1.,.89,.39),vec3(1.,.72,.29),scarlet);
+    vec3 sea = mix(vec3(.026,.40,.69),dye*.76,scarlet);
+    vec3 milk = mix(vec3(.87,1.,1.),dye*.9+.17,scarlet);
+    vec3 spar = mix(vec3(1.,.89,.39),mix(dye,vec3(1.),.53),scarlet);
     vec3 c = mix(sea,milk,.32 + .46 * v + .17 * shine);
     c = mix(c,sea,.69 * stripe);
     float bars = step(1.5,level) * (1. - smoothstep(.0,.035,abs(v - .67)));
@@ -170,9 +173,9 @@ function wetSkin(geometry, vertexShader, u) {
   return copy;
 }
 
-function model(red) {
+function model(red, i) {
   const body = new T.Group(), flesh = skin();
-  const uniforms = { scarlet: { value: +red } };
+  const uniforms = { scarlet: { value: +red }, dye: { value: coats[i] } };
   for (const name of ["open", "bend", "taut", "time", "lift", "beat", "level", "rush"]) uniforms[name] = { value: 0 };
   body.add(new T.Mesh(flesh, new T.ShaderMaterial({
     uniforms: { ...uniforms, border: { value: 0 } }, vertexShader: bodyVertex, fragmentShader: bodyPaint,
@@ -203,14 +206,16 @@ function heading(f) {
   return -Math.atan2(x, -y);
 }
 
-export function flier(red) {
-  const { body, mirror, uniforms: u } = model(red);
+export function flier(i) {
+  const red = i !== 0;
+  const { body, mirror, uniforms: u } = model(red, i);
   const root = new T.Group(), frame = new T.Group();
   const nose = new T.Vector3(), centre = new T.Vector3();
   root.add(frame); frame.add(body);
-  let bearing, spread, lean, tension;
+  let bearing, spread, lean, tension, size;
   return { root, mirror,
-    reset(f, level = 1) {
+    reset(f, level = 1, count = 2) {
+      size = !red ? 1 : count > 2 ? .635 : .84;
       root.visible = !!f; mirror.visible = !!f?.wet;
       if (!f) return;
       u.level.value = level;
@@ -235,10 +240,10 @@ export function flier(red) {
       const age = (tick - f.since) * STEP;
       const slap = f.wet ? 0 : Math.exp(-age * 7);
       const rush = f.kick / 36 * (f.wet ? 1 : Math.exp(-age * 3.75));
-      const scale = (red ? .84 : 1) * (1 + tension * .10 + slap * .1 + .06 * rush);
+      const scale = size * (1 + tension * .10 + slap * .1 + .06 * rush);
       // The wide-angle lens keeps both shores on a tall screen. Undo
       // its horizontal squeeze locally so a fish can flare both fins.
-      root.position.set(f.x, -f.y, red ? -.65 : .65);
+      root.position.set(f.x, -f.y, red ? -.88 - .13 * i : .78);
       root.quaternion.copy(camera.quaternion);
       root.scale.set(scale * camera.aspect / aspect, scale, scale);
       frame.quaternion.copy(camera.quaternion).invert();

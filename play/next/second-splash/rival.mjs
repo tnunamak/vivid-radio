@@ -14,41 +14,48 @@ const styles = [
   { skill: 3, windup: 5, nerve: [1.10, 2.10], lead: 8, swim: .64 },
 ];
 
-export function mind(seed, level) {
+export function mind(seed, level, lane = 0) {
   const dice = random(seed ^ 0x75b52612);
   const { skill, windup, nerve } = styles[level - 1];
-  return {
+  const b = {
     delay: Math.round(dice.in(27, 34)),
     pause: Math.round(dice.in(86, 104) - skill * 18 + windup),
     miss: dice.in(.12, .17) / skill, lead: dice.in(.32, .68) + (skill - 1) * .15,
     nerve: dice.in(...nerve),
     queue: [], aim: 0, next: 0, choice: null,
   };
+  if (lane) {
+    b.seed = seed;
+    b.next = [0, 19, 59, 86, 123][lane - 1];
+  }
+  return b;
 }
 
 // Is that fish already on a line through this school? If so, sometimes
 // give it up and turn early towards the next one.
 function read(s, side, mind) {
-  const f = s.players[side], other = s.players[1 - side];
-  const gold = shoal(s), dx = gold.x - other.x, dy = gold.y - other.y;
-  const v2 = other.vx * other.vx + other.vy * other.vy;
-  const time = (other.vx * dx + other.vy * dy) / (v2 || 1);
+  const f = s.players[side], gold = shoal(s);
   const distance = Math.hypot(gold.x - f.x, gold.y - f.y);
   const ours = distance / Math.max(36, f.spring + f.kick);
-  const ahead = time < ours + .36 && !other.wet && time > 0 && time < mind.nerve &&
-    Math.hypot(dx - other.vx * time, dy - other.vy * time) < 5.8 &&
-    distance > 9 && s.score[1 - side] < 4;
+  const ahead = s.players.some((other, i) => {
+    if (i === side || other.wet || distance <= 9 || s.score[i] >= 4) return false;
+    const dx = gold.x - other.x, dy = gold.y - other.y;
+    const v2 = other.vx * other.vx + other.vy * other.vy;
+    const time = (other.vx * dx + other.vy * dy) / (v2 || 1);
+    return time < ours + .36 && time > 0 && time < mind.nerve &&
+      Math.hypot(dx - other.vx * time, dy - other.vy * time) < 5.8;
+  });
   const goal = ahead ? 1 : 0;
   const now = goal ? shoal(s, goal) : gold;
   const span = Math.abs(wrap(now.a - f.a));
   const speed = Math.min(72, f.spring + f.kick);
   const flight = 2 * R * Math.sin(.5 * span) / speed;
-  const dice = random(s.seed + Math.imul(f.launches + 7, 0x4b158e7f));
+  const dice = random((mind.seed ?? s.seed) + Math.imul(f.launches + 7, 0x4b158e7f));
   const aim = shoal(s, goal, s.tick + mind.delay + styles[s.level - 1].lead + flight * mind.lead / STEP);
   // A long-range misread mustn't remain a permanent blind spot once
   // red can see the individual fry and steer through them.
   const error = dice.in(-mind.miss, mind.miss) * 2 * clamp((span - .21) / .67, 0, 1);
-  const plan = { tick: s.tick + mind.delay, n: aim.n, a: aim.a + error, away: other.launches > 0 };
+  const plan = { tick: s.tick + mind.delay, n: aim.n, a: aim.a + error, away: s.players[0].launches > 0 };
   if (s.opening) plan.learning = true;
   return plan;
 }
@@ -57,8 +64,8 @@ const hand = (offset, a, down) => ({
   down, x: tenth(200 + offset * Math.cos(a)), y: tenth(500 - offset * Math.sin(a)),
 });
 
-export function rival(s, side, k) {
-  const f = s.players[side], b = s.mind;
+export function rival(s, side, k, b = s.mind) {
+  const f = s.players[side];
   if (s.tick >= b.next) {
     b.queue.push(read(s, side, b));
     b.next = s.tick + 9;

@@ -1,3 +1,4 @@
+import { coats } from "./coats.mjs";
 import * as T from "/vendor/three-160.module.js";
 import { random } from "../../kit/run.mjs";
 import { R, HALF, WIDTH, CUP, LIFE, front } from "./water.mjs";
@@ -8,44 +9,49 @@ import { silver } from "./silver.mjs";
 import { reef } from "./reef.mjs";
 import { surfSpray } from "./spray.mjs";
 
-// Both fish would have to land on the ninth tick of every leap to fill this.
-const LIMIT = 2 * (1 + Math.floor(LIFE / 9));
+// Even if every fish could leap again on tick nine, all its waves fit.
+const LIMIT = coats.length * (1 + Math.floor(LIFE / 9));
 
 const vertex = `
-  uniform vec4 waves[${LIMIT}];
-  uniform vec2 front[${LIMIT}];
-  uniform vec4 cups[2];
+  uniform highp sampler2D wakes;
+  uniform vec4 cups[6];
   uniform int count;
+  uniform vec3 coats[6];
   varying vec3 p, slope;
   varying vec2 foam;
+  varying vec3 hue;
   varying float flank, curl;
   void main() {
     p = normalize(position);
     float h = 0.;
     slope = vec3(0.);
-    foam = vec2(0.);
+    foam = vec2(0.); hue = vec3(0.);
     flank = curl = 0.;
     for (int i = 0; i < ${LIMIT}; i++) {
       if (i >= count) break;
-      vec4 w = waves[i];
+      vec4 w = texelFetch(wakes, ivec2(0,i), 0);
+      vec4 cap = texelFetch(wakes, ivec2(1,i), 0);
       float cosArc = clamp(dot(w.xy, p.xy),-1.,1.);
-      if (abs(cosArc - front[i].x) > ${BAND}) continue;
+      if (abs(cosArc - cap.x) > ${BAND}) continue;
       float edge = acos(-cosArc) * ${R.toFixed(1)};
       float k = min(1., edge / ${CUP.toFixed(1)});
       float d = ${HALF} - edge * k * (2. - k);
       float x = (d - abs(w.z)) / ${WIDTH};
       if (abs(x) >= 1.) continue;
       float y = 1. - x*x;
-      float crest = y*y*y * min(1., w.w * 3.) * front[i].y;
+      float beach = 1. - smoothstep(.02,.39,abs(p.z));
+      float exposed = mix(cap.y,cap.w,beach);
+      float crest = y*y*y * min(1., w.w * 3.) * exposed;
+      if (crest > max(foam.x,foam.y)) hue = coats[int(cap.z)] * crest;
       h += w.w * y*y*y;
       vec3 direction = (p * cosArc - vec3(w.xy,0.)) * inversesqrt(max(.0001, 1. - cosArc*cosArc));
       slope += direction * (-6. * x * y*y * w.w * k * (4. - 3. * k) / ${WIDTH});
       if (w.z < 0.) foam.y = max(foam.y, crest);
       else foam.x = max(foam.x, crest);
       flank += x * crest;
-      curl = max(curl, max(0., 1. - 5.1 * abs(x + .53)) * min(1., w.w * 3.) * front[i].y);
+      curl = max(curl, max(0., 1. - 5.1 * abs(x + .53)) * min(1., w.w * 3.) * exposed);
     }
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 6; i++) {
       vec4 cup = cups[i];
       float r = length(p - vec3(cup.xy,0.)) * ${R.toFixed(1)};
       float dip = 1. - smoothstep(0.,5.,r);
@@ -58,13 +64,14 @@ const vertex = `
 const paint = `
   varying vec3 p, slope;
   varying vec2 foam;
+  varying vec3 hue;
   varying float flank, curl;
   uniform sampler2D currents, behind;
   uniform vec2 resolution;
-  uniform vec3 swimmers[2];
+  uniform vec3 swimmers[6], coats[6];
   uniform float time;
   uniform vec3 sun;
-  uniform vec4 cups[2];
+  uniform vec4 cups[6];
   void main() {
     vec2 screen = gl_FragCoord.xy / resolution;
     vec2 plane = p.xy + p.z * vec2(.33,-.47);
@@ -146,9 +153,11 @@ const paint = `
     // Light through the broken edge is strongest on the leading slope.
     // Keep the light coming through the fins dark enough to see
     // both silhouettes when two or three breaking faces cross.
-    float a = length(gl_FragCoord.xy - swimmers[0].xy) * swimmers[0].z;
-    float b = length(gl_FragCoord.xy - swimmers[1].xy) * swimmers[1].z;
-    float distanceToFish = min(a,b);
+    float distanceToFish = 100.;
+    for (int j = 0; j < 6; j++) {
+      float d = length(gl_FragCoord.xy - swimmers[j].xy) * swimmers[j].z;
+      distanceToFish = min(distanceToFish, d);
+    }
     float free = smoothstep(1.2,10.7,distanceToFish);
     c *= .77 + .23 * free;
     float strength = max(foam.x, foam.y) * (0.16 + 0.84 * free);
@@ -158,14 +167,15 @@ const paint = `
     float jet = smoothstep(.64,.94,strength + rough + .48 * flank * free);
     float spill = smoothstep(.85,1.025,strength + rough);
     float broken = smoothstep(.25,.82,curl * free * (.40 + pool.g + .32 * salt.r));
-    vec3 ink = mix(vec3(.0,.11,.21),vec3(.27,.016,.14),red);
-    vec3 sea = mix(vec3(.02,.58,.67),vec3(.88,.066,.21),red);
-    vec3 flash = mix(vec3(.9,1.,.98),vec3(1.,.55,.47),red);
+    vec3 pigment = hue/max(.001,max(foam.x,foam.y));
+    vec3 ink = mix(vec3(.0,.11,.21),pigment*.22,red);
+    vec3 sea = mix(vec3(.02,.58,.67),pigment*.90,red);
+    vec3 flash = mix(vec3(.9,1.,.98),mix(pigment,vec3(1.),.41),red);
     c = mix(c,ink,face * clamp(.53 - 2. * flank,.05,.79));
     c = mix(c,sea,clamp(.45 * jet + .31 * face + .28 * broken,0.,1.));
     c = mix(c,flash,clamp(spill * (.52 + .48 * salt.a) + .37 * broken,0.,1.));
     c += flash * (.086 * jet + .42 * face * salt.r);
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 6; i++) {
       vec4 cup = cups[i];
       vec3 offset = p - vec3(cup.xy,0.);
       float d = length(offset) * ${R.toFixed(1)};
@@ -181,7 +191,7 @@ const paint = `
         float r = d + .73 * warp.y;
         float rim = 1. - smoothstep(.06,.73,abs(r - 1.7 - 3.4 * cup.z - .91 * cup.w));
         float halo = 1. - smoothstep(1.,6.,d);
-        vec3 pearl = i == 0 ? vec3(.65,.98,1.) : vec3(1.,.37,.21);
+        vec3 pearl = i == 0 ? vec3(.65,.98,1.) : coats[i];
         c *= 1. - .36 * halo;
         c += pearl * (rim * (.17 + .58 * cup.z + .32 * salt.r) + .44 * cup.w * halo);
       }
@@ -192,16 +202,19 @@ const paint = `
 
 export function ocean() {
   const backdrop = new T.Scene(), target = new T.WebGLRenderTarget(1, 1);
-  const caps = Array.from({ length: LIMIT }, () => new T.Vector2());
-  const waves = Array.from({ length: LIMIT }, () => new T.Vector4());
-  const cups = [new T.Vector4(), new T.Vector4()];
-  const swimmers = [new T.Vector3(), new T.Vector3()];
+  // Two texels per wave keep all 180 possible records within the
+  // WebGL 2 minimum uniform budget. The dye never changes the surface.
+  const data = new Float32Array(LIMIT * 8);
+  const wakes = new T.DataTexture(data, 2, LIMIT, T.RGBAFormat, T.FloatType);
+  const cups = coats.map(() => new T.Vector4());
+  const swimmers = coats.map(() => new T.Vector3());
   const common = {
     currents: { value: lightMap() }, time: { value: 0 }, sun: { value: new T.Vector3() },
   };
   const resolution = new T.Vector2();
-  const spray = surfSpray(waves, resolution, caps);
-  const uniforms = { ...common, waves: { value: waves }, front: { value: caps }, swimmers: { value: swimmers }, cups: { value: cups }, count: { value: 0 },
+  const spray = surfSpray(wakes, resolution, LIMIT);
+  const uniforms = { ...common, coats: { value: coats }, wakes: { value: wakes },
+    swimmers: { value: swimmers }, cups: { value: cups }, count: { value: 0 },
     behind: { value: target.texture }, resolution: { value: resolution } };
   const material = new T.ShaderMaterial({
     side: T.BackSide, uniforms, vertexShader: vertex, fragmentShader: paint,
@@ -231,7 +244,7 @@ export function ocean() {
       banks.reset(s, coming);
       shoal.reset(s);
     },
-    draw(s, time, renderer, camera, waiting) {
+    draw(s, time, renderer, camera, waiting, aim) {
       common.time.value = time;
       giant.draw(s, time);
       banks.draw(s);
@@ -240,7 +253,7 @@ export function ocean() {
         const f = s.players[i];
         const centre = swimmers[i];
         if (f) {
-          centre.set(f.x, -f.y, i ? -.65 : .65).applyMatrix4(camera.matrixWorldInverse);
+          centre.set(f.x, -f.y, i ? -.88 - .13 * i : .78).applyMatrix4(camera.matrixWorldInverse);
           const size = -.5 * resolution.y * camera.projectionMatrix.elements[5] / centre.z;
           centre.applyMatrix4(camera.projectionMatrix);
           centre.set((1 + centre.x) * .5 * resolution.x, (1 + centre.y) * .5 * resolution.y, 1 / size);
@@ -255,9 +268,18 @@ export function ocean() {
       spray.draw(s.waves.length);
       for (let i = 0; i < s.waves.length; i++) {
         const w = s.waves[i], f = front(s.tick - w.tick);
-        caps[i].set(Math.cos(f.arc / R), whitecap(s, w, f.arc));
-        waves[i].set(Math.sin(w.a), -Math.cos(w.a), (w.who ? -1 : 1) * f.arc, f.height);
+        const usable = whitecap(s, w, f.arc);
+        const newborn = Math.max(0, 1 - (s.tick - w.tick) / 34);
+        const hot = aim?.face?.wave === w && aim.face.peak >= 11.5;
+        const strength = hot || s.players.length <= 2 ? 1 : !w.who ? .54 : .104;
+        const light = usable * Math.max(strength, .79 * newborn);
+        const j = i * 8;
+        data[j] = Math.sin(w.a); data[j + 1] = -Math.cos(w.a);
+        data[j + 2] = w.who ? -f.arc : f.arc; data[j + 3] = f.height;
+        data[j + 4] = Math.cos(f.arc / R); data[j + 5] = light;
+        data[j + 6] = w.who; data[j + 7] = Math.max(light, usable * .39);
       }
+      if (s.waves.length) wakes.needsUpdate = true;
       renderer.setRenderTarget(target);
       renderer.clear();
       renderer.render(backdrop, camera);

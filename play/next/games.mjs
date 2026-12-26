@@ -23,8 +23,11 @@ export const GAMES = {
     begin({ start, step }, seed) { const s = start(seed); return { s, step: due => step(s, due.splice(0)) }; },
   },
   secondsplash: {
-    name: "Second Splash", folder: "second-splash", load: () => import("./second-splash/rules.mjs"), tune: ({ s }) => ({ solo: +(s.mode === "solo"), level: s.level }), says: ({ solo, level }) => solo ? "alone" : "against Red at level " + level,
-    begin: ({ start, step }, seed, { solo = 0, level = 1 }) => singly(start(seed, { mode: solo ? "solo" : "rival", level }), step),
+    name: "Second Splash", folder: "second-splash", load: () => import("./second-splash/rules.mjs"),
+    tune: ({ s }) => ({ solo: +(s.mode === "solo"), level: s.level, league: s.league ?? 0 }),
+    says: ({ solo, level, league }) => solo ? "alone" : league && level > 1 ? "against " + (2 * level - 1) + " fish" : "against Red at level " + level,
+    // Earlier tapes had a single opponent at every level.
+    begin: ({ start, step }, seed, { solo = 0, level = 1, league = 0 }) => singly(start(seed, { mode: solo ? "solo" : "rival", level, league }), step),
   },
   unfell: {
     name: "Unfell", folder: "unfell", load: () => import("./unfell/rules.mjs"),
@@ -58,8 +61,10 @@ export const GAMES = {
 
 // Every game in one shape: what the recorder and the theatre ask of a match.
 export function look(s) {
-  const over = s.phase ? s.phase === "over" : s.over, [score, rival] = s.score, won = over && s.winner === 0;
-  return { tick: s.tick, score, rival, over, won, why: over ? (won ? "You won " : s.winner === 1 ? "The rival won " : "A draw, ") + score + " to " + rival : "", state: s };
+  const over = s.phase ? s.phase === "over" : s.over, [score] = s.score, won = over && s.winner === 0;
+  const rival = s.league ? Math.max(...s.score.slice(1)) : s.score[1];
+  const lost = s.winner === 1 || (s.league && s.winner > 0);
+  return { tick: s.tick, score, rival, over, won, why: over ? (won ? "You won " : lost ? "The rival won " : "A draw, ") + score + " to " + rival : "", state: s };
 }
 
 // The rules of one game in the shape ../rules.mjs opens. each(look) follows every tick.

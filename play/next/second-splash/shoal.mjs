@@ -42,7 +42,7 @@ export function migration(s, goal = shoal(s)) {
   return { a, turn, part: Math.min(1, travelled / (R * Math.abs(turn))) };
 }
 
-// First crossing of the school, even when both noses enter on this tick.
+// First crossing of the school, even when several noses enter on this tick.
 // The hand that happens to run first has no priority.
 export function crossing(body, before, after) {
   const x = body.px - before.x, y = body.py - before.y;
@@ -62,14 +62,18 @@ export function scatter(s, before) {
     if (migration(s, after).part < 1) return;
     s.gather = null;
   }
-  const a = crossing(s.players[0], before, after);
-  const b = s.players[1] ? crossing(s.players[1], before, after) : Infinity;
-  if (a === Infinity && b === Infinity) return;
-  // If the school arrived between two waiting fish, the closest nose
-  // gets it. A dead heat scatters it without scoring.
-  const range = f => Math.hypot(f.x - after.x, f.y - after.y);
-  const lead = a === b ? range(s.players[0]) - range(s.players[1]) : a - b;
-  const who = lead === 0 ? null : lead < 0 ? 0 : 1;
+  // If the school arrives among waiting fish, the closest nose gets it.
+  // A tie stays a tie unless somebody else has a strictly better claim.
+  let first = Infinity, nearest = Infinity, who = null;
+  for (let i = 0; i < s.players.length; i++) {
+    const f = s.players[i], part = crossing(f, before, after);
+    if (part === Infinity || part > first) continue;
+    const distance = Math.hypot(f.x - after.x, f.y - after.y);
+    if (part < first || distance < nearest) {
+      first = part; nearest = distance; who = i;
+    } else if (distance === nearest) who = null;
+  }
+  if (first === Infinity) return;
   s.events.push({ kind: "scatter", who, ...after });
   if (who !== null) {
     s.score[who]++;

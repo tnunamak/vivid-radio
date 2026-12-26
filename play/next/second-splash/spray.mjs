@@ -1,3 +1,4 @@
+import { coats } from "./coats.mjs";
 import * as T from "/vendor/three-160.module.js";
 import { random, STEP, TAU } from "../../kit/run.mjs";
 import { R, HALF } from "./water.mjs";
@@ -16,11 +17,11 @@ const glass = `
     gl_FragColor = vec4(c + spark * .65, opacity * (1. - smoothstep(.54,1.,r)));
   }`;
 
-export function surfSpray(waves, resolution, caps) {
+export function surfSpray(wakes, resolution, limit) {
   const n = 220, seed = random(16);
-  const data = new Float32Array(n * 3 * waves.length);
+  const data = new Float32Array(n * 3 * limit);
   const angle = Array.from({ length: n }, () => [seed() * TAU, seed()]);
-  for (let i = 0; i < waves.length; i++) for (let j = 0; j < n; j++) {
+  for (let i = 0; i < limit; i++) for (let j = 0; j < n; j++) {
     const k = (i * n + j) * 3;
     data[k] = i; data[k + 1] = angle[j][0]; data[k + 2] = angle[j][1];
   }
@@ -28,16 +29,17 @@ export function surfSpray(waves, resolution, caps) {
   geometry.setAttribute("position", new T.BufferAttribute(data, 3));
   const material = new T.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { waves: { value: waves }, caps: { value: caps }, resolution: { value: resolution } },
+    uniforms: { wakes: { value: wakes }, coats: { value: coats }, resolution: { value: resolution } },
     fragmentShader: glass,
     vertexShader: `
-      uniform vec4 waves[${waves.length}];
-      uniform vec2 caps[${waves.length}];
+      uniform highp sampler2D wakes;
+      uniform vec3 coats[6];
       uniform vec2 resolution;
       varying vec3 tint;
       varying float opacity, hot;
       void main() {
-        vec4 w = waves[int(position.x)];
+        vec4 w = texelFetch(wakes, ivec2(0,int(position.x)), 0);
+        vec4 cap = texelFetch(wakes, ivec2(1,int(position.x)), 0);
         float arc = abs(w.z), seed = position.z;
         float phi = position.y + 3.7 * w.x + 2.19 * w.y;
         float t = fract(arc * .067 + seed);
@@ -53,14 +55,14 @@ export function surfSpray(waves, resolution, caps) {
         float size = (.038 + .15 * seed) * (.61 + crest);
         gl_PointSize = clamp(size * scale,1.,9.);
         float front = smoothstep(0.,12.,sin(fraction) * ${R.toFixed(1)});
-        opacity = caps[int(position.x)].y * front * (1. - t*t) * (.46 + .51 * crest);
-        tint = w.z < 0. ? vec3(1.,.64,.49) : vec3(.83,1.,1.);
+        opacity = cap.y * front * (1. - t*t) * (.46 + .51 * crest);
+        tint = mix(coats[int(cap.z)], vec3(1.), .59);
         hot = .21;
       }`,
   });
   const points = new T.Points(geometry, material);
   points.frustumCulled = false;
-  const order = new T.BufferAttribute(new Uint16Array(n * waves.length), 1);
+  const order = new T.BufferAttribute(new Uint16Array(n * limit), 1);
   geometry.setIndex(order);
   let perWave = 0;
   return { points,
@@ -68,7 +70,7 @@ export function surfSpray(waves, resolution, caps) {
       const amount = Math.round(n * fraction);
       if (amount === perWave) return;
       perWave = amount;
-      for (let i = 0; i < waves.length; i++) for (let j = 0; j < amount; j++) {
+      for (let i = 0; i < limit; i++) for (let j = 0; j < amount; j++) {
         order.setX(i * amount + j, i * n + j);
       }
       order.needsUpdate = true;
@@ -84,12 +86,13 @@ export function spray() {
   const glassware = new T.BufferAttribute(new Float32Array(CAPACITY * 3), 3).setUsage(T.DynamicDrawUsage);
   geometry.setAttribute("position", pos);
   geometry.setAttribute("drop", glassware);
-  const uniforms = { height: { value: 1 } };
+  const uniforms = { height: { value: 1 }, coats: { value: coats } };
   const points = new T.Points(geometry, new T.ShaderMaterial({
     transparent: true, depthWrite: false, uniforms, fragmentShader: glass,
     vertexShader: `
       attribute vec3 drop;
       uniform float height;
+      uniform vec3 coats[6];
       varying vec3 tint;
       varying float opacity, hot;
       void main() {
@@ -97,7 +100,7 @@ export function spray() {
         gl_Position = projectionMatrix * eye;
         float size = drop.x * height * projectionMatrix[1][1] / max(2.,-eye.z);
         gl_PointSize = clamp(size,1.,16.);
-        tint = drop.z > 1.5 ? vec3(1.,.8,.19) : drop.z > .5 ? vec3(1.,.42,.28) : vec3(.75,1.,1.);
+        tint = drop.z < 0. ? vec3(1.,.8,.19) : mix(coats[int(max(0.,drop.z))],vec3(1.),.27);
         hot = smoothstep(1.,8.,size) * .82;
         opacity = drop.y;
       }`,
@@ -118,7 +121,7 @@ export function spray() {
       const shift = radius * side, lateral = side * dice.in(7,23), impulse = out * (gold ? 19 : 29);
       const vx = lateral * ny - impulse * nx + (up ? f.vx * .16 : 0);
       const vy = -lateral * nx - impulse * ny + (up ? f.vy * .16 : 0);
-      bead(s.tick, gold ? 2 : e.who,
+      bead(s.tick, gold ? -1 : e.who,
         e.x + shift * ny - nx, e.y - shift * nx - ny, dice.in(-1.7,1.7),
         vx, vy, dice.in(-12,12), high * (gold ? .34 : .32), dice.in(.24,.83));
     }
@@ -129,7 +132,7 @@ export function spray() {
       for (const e of s.events) burst(s,e);
       for (let i = 0; i < s.players.length; i++) {
         const f = s.players[i], nx = Math.sin(f.a), ny = Math.cos(f.a);
-        if (f.wet && f.hand && s.tick % 3 === 0) {
+        if (f.wet && f.hand && s.tick % 3 === i % 3) {
           for (const side of [-1,1]) {
             const d = side * (1.29 + 3.24 * f.pressure + dice.in(-.7,.7));
             const run = f.coast * .66 + d * 1.6;

@@ -21,15 +21,25 @@ function swimmer(a) {
   };
 }
 
-export function start(seed = 1, { mode = "rival", level = 1 } = {}) {
+export function start(seed = 1, { mode = "rival", level = 1, league = 1 } = {}) {
   const dice = random(seed);
   level = clamp(Math.trunc(level) || 1, 1, 3);
   const s = {
     seed, mode, level, tick: 0, players: [swimmer(0)], waves: [], events: [],
     score: [0, 0], winner: null, over: false, gather: null,
   };
-  if (mode !== "solo") s.players.push(swimmer(dice.pick([-1, 1]) * dice.in(.72, .97)));
-  if (mode === "rival") s.mind = mind(seed, level);
+  if (mode === "rival" && league) s.league = 1;
+  if (mode !== "solo") {
+    const side = dice.pick([-1, 1]);
+    s.players.push(swimmer(side * dice.in(.72, .97)));
+    if (s.league && level > 1) {
+      for (const a of [-.92, 1.77, -1.78, -.43].slice(0, 2 * level - 2)) {
+        s.players.push(swimmer(side * (a + dice.in(-.062, .062))));
+        s.score.push(0);
+      }
+      s.minds = s.players.slice(1).map((_, j) => mind(seed + 3137 * j, level, j + 1));
+    } else if (mode === "rival") s.mind = mind(seed, level);
+  }
   if (mode === "rival" && level === 1) s.opening = { held: 0 };
   s.grounds = grounds(s);
   return s;
@@ -144,6 +154,14 @@ function ride(s, f, i) {
   if (Math.abs(f.coast) < K.speed * .8) f.riding = false;
   const kick = clamp(.76 * w.rise, 0, K.high - K.low);
   if (kick > f.kick) {
+    if (s.watch) {
+      const d = wrap(f.a - w.source.a);
+      const dir = R * (Math.PI - Math.abs(d)) < 7 ? 0 : along;
+      const peak = Math.max(s.face?.peak ?? 0, kick);
+      // Show the first decisive face, even if the next one is bigger.
+      if (!s.face || s.face.peak < 14) s.face = { wave: w.source, a: f.a, t: s.tick, dir, peak };
+      else s.face.peak = peak;
+    }
     if (f.kick < 4 && kick >= 4) s.events.push({ kind: "lift", who: i, x: f.x, y: f.y, from: w.source.who });
     f.kick = kick;
     f.bank = -.72 * Math.atan(w.slope);
@@ -183,12 +201,27 @@ function move(s, f, i) {
   if (f.hand?.lift) f.hand = null;
 }
 
+// If the finger stays as it is, what can lift the fish on this beach?
+// This is a different question from "where would lifting now send me?".
+// Even a resting fish can skip and make a wave during the forecast.
+function incoming(s, body, face = null) {
+  if (!body.wet || !body.launches) return null;
+  const f = { ...body, hand: body.hand && { ...body.hand } };
+  const sea = { tick: s.tick, waves: s.waves.slice(), events: [], watch: true, face };
+  while (f.wet && sea.tick - s.tick < K.settle) {
+    sea.tick++;
+    ride(sea, f, 0);
+  }
+  return sea.face;
+}
+
 // Cast the shadow with the very same flight and contact as the next leap.
 // A rival already in flight can start the next school on its way.
 // Neither fish gets to see a future turn of the other's hand.
 export function shadow(s, i = 0, rivalHit = null) {
   const body = s.players[i], f = { ...body, hand: body.hand && { ...body.hand } };
   const sea = { seed: s.seed, tick: s.tick, waves: s.waves.slice(), events: [], grounds: s.grounds, gather: s.gather };
+  sea.watch = !i && !body.wet;
   const flight = f.launches + (f.wet ? 1 : 0);
   // A finger on the water sees where lifting now would send the fish.
   // A free fish first has to ride out the landing. Catch the actual
@@ -205,7 +238,7 @@ export function shadow(s, i = 0, rivalHit = null) {
         sea.gather = null;
         const part = crossing(f, before, after);
         if (rivalHit?.tick === sea.tick && rivalHit.part <= part) {
-          if (s.score[1 - i] >= WIN - 1) decided = true;
+          if (s.score[rivalHit.who ?? (1 - i)] >= WIN - 1) decided = true;
           else swimOn(sea, after);
         } else if (part !== Infinity) {
           hit = { tick: sea.tick, part, n: after.n };
@@ -218,6 +251,8 @@ export function shadow(s, i = 0, rivalHit = null) {
   } while ((!f.wet || f.launches < flight) && sea.tick - s.tick < 360 + K.settle);
   const aim = { x: f.x, y: f.y, a: f.a, tick: sea.tick, dots, hit, pass: !!hit };
   if (i || !f.wet) return aim;
+  aim.face = body.wet ? incoming(s, body) : incoming(sea, f, sea.face);
+  sea.watch = false;
   // Will the rising face catch open fins? Follow the actual short
   // skip through the sideways slide and any overlapping waves.
   f.hand = null;
@@ -235,11 +270,14 @@ export function step(s, hand, other) {
   s.events = [];
   const before = shoal(s);
   if (s.mind) other = rival(s, 1, K);
+  // Everyone sees yesterday's picture. Nobody can see a takeoff or a
+  // stroke made by another fish in the tick they are about to play.
+  const hands = s.minds?.map((brain, j) => rival(s, j + 1, K, brain));
   s.tick++;
   while (s.waves.length && s.tick - s.waves[0].tick > LIFE) s.waves.shift();
   for (let i = 0; i < s.players.length; i++) {
     const f = s.players[i];
-    stroke(f, i === 0 ? hand : other);
+    stroke(f, i === 0 ? hand : hands ? hands[i - 1] : other);
     move(s, f, i);
   }
   // The opening lasts until White has held its fins open in flight.

@@ -232,7 +232,7 @@ test("a complete tap between frames and a cancelled stroke arrive in order", asy
     [4, "d", 72, 641], [5, "m", 59, 620], [5, "m", 52, 616], [5, "c", 0, 0],
     [130, "d", 200, 500], [138, "m", 236, 492], [167, "u", 234, 493],
   ];
-  const expected = start(390, { level: 2 });
+  const expected = start(390, { level: 2, league: 0 });
   const inputs = new Map([
     [0, { down: true, x: 221, y: 500 }], [1, { down: false, x: 212.5, y: 488 }],
     [4, { down: true, x: 72, y: 641 }], [5, { cancel: true }],
@@ -242,6 +242,9 @@ test("a complete tap between frames and a cancelled stroke arrive in order", asy
   const { game, replay } = await rulesOf("secondsplash");
   const tape = { seed: 390, ticks: 365, log, tune: { solo: 0, level: 2 } };
   assert.equal(replay(game, tape).record().mark, mark(look(expected)));
+  for (const [i, old] of ["d301626e", "2d02363c", "ecf36026"].entries()) {
+    assert.equal(replay(game, { ...tape, ticks: 1290, tune: { level: i + 1 } }).record().mark, old);
+  }
   assert.notEqual(replay(game, { ...tape, tune: { level: 1 } }).record().mark, mark(look(expected)));
 });
 
