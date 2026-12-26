@@ -111,8 +111,21 @@ function drawAim() {
   if (aim) {
     const pts = guide(s, aim); let run = 0; const near = [pts[0]]; for (let i = 1; i < pts.length && run < 150; i++) { run += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); near.push(pts[i]); }
     dashed(near.slice(2), "#0d3b42", 7, [1, 9 + aim.much * 10], .35); dashed(near.slice(2), "#fff", 4.5, [1, 9 + aim.much * 10], .95);
-    // Where it would come to rest in empty water. A help for the first round only: after that, weight is learnt.
-    if (!w.side && !s.round) { const z = pts.at(-1); g.save(); g.globalAlpha = .55; g.setLineDash([4, 6]); ring(g, z.x, z.y, N.FISH, "#fff", 2); g.restore(); }
+    if (!w.side) {
+      const z = pts.at(-1);
+      dashed(pts.slice(near.length - 1), "#fff", 3, [1, 10], .7);
+      g.save();
+      g.setLineDash([4, 5]);
+      ring(g, z.x, z.y, N.FISH, "#fff", 2);
+      g.restore();
+      if (z.hit) {
+        const h = z.hit, length = N.FISH + h.r;
+        const beyond = d => ({ x: h.x + (h.x - z.x) * d / length, y: h.y + (h.y - z.y) * d / length });
+        const leg = [beyond(h.r + 3), beyond(h.r + 37)];
+        dashed(leg, "#0d3b42", 5, [], .65);
+        dashed(leg, "#fff", 2.5, [], 1);
+      }
+    }
     g.save(); g.lineCap = "round"; g.globalAlpha = .3; g.beginPath(); g.arc(w.x, w.y, 31, Math.PI * .75, Math.PI * 2.25); g.strokeStyle = "#0d3b42"; g.lineWidth = 5; g.stroke(); g.globalAlpha = 1; g.beginPath(); g.arc(w.x, w.y, 31, Math.PI * .75, Math.PI * (.75 + 1.5 * Math.max(.02, aim.much))); g.strokeStyle = c.line; g.stroke();
     if (!w.side && lastMuch !== null) { const a = Math.PI * (.75 + 1.5 * lastMuch); g.beginPath(); g.moveTo(w.x + Math.cos(a) * 27, w.y + Math.sin(a) * 27); g.lineTo(w.x + Math.cos(a) * 36, w.y + Math.sin(a) * 36); g.strokeStyle = "#fff"; g.lineWidth = 3; g.stroke(); } g.restore();
   } else if (!w.side && !did.throw) { const k = t % 1.7 / 1.7, y = w.y - 10 - Math.min(1, k * 1.5) * 95; g.save(); g.globalAlpha = k < .7 ? .8 : Math.max(0, .8 - (k - .7) * 3.2); dashed([{ x: w.x + 44, y: w.y - 10 }, { x: w.x + 44, y }], "#fff", 5, [1, 10], g.globalAlpha); disc(g, w.x + 44, y, 13, "#ffffffcc"); ring(g, w.x + 44, y, 13 + k * 8, "#fff", 2); g.restore(); }

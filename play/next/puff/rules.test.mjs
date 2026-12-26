@@ -125,3 +125,22 @@ test("a rival can reach back to defend with an earlier fish", () => {
   assert.deepEqual(s.fish.slice(0, 2).map(f => f.breath), [false, true]);
   assert.equal(s.lead, 1);
 });
+
+test("the guide stops at the first fish, even around a bank, without playing the shot", () => {
+  const s = start(5, { opens: 0 });
+  const aim = { a: .8, v: 770 };
+  const path = guide(s, aim);
+  const rail = path.findIndex(p => p.x === N.RIGHT - N.FISH);
+  assert.ok(rail > 0);
+  const target = path[rail + 12];
+  s.fish.push(still(target.x, target.y, { side: 1 }));
+  s.throws++;
+  const before = copy(s), end = guide(s, aim).at(-1);
+  assert.deepEqual(plain(s), plain(before));
+  assert.deepEqual(end.hit, { x: target.x, y: target.y, r: N.FISH });
+  assert.ok(Math.abs(Math.hypot(end.x - target.x, end.y - target.y) - 2 * N.FISH) < 1e-6);
+  launch(s, 0, aim);
+  let bump;
+  while (s.phase === "slide" && !bump) bump = step(s).events.find(e => e.kind === "bump");
+  assert.ok(Math.hypot(bump.x - (target.x + end.x) / 2, bump.y - (target.y + end.y) / 2) < 1e-6);
+});

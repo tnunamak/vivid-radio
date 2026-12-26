@@ -146,11 +146,26 @@ export function launch(s, side, { a, v }) {
   const { x, y } = spot(s), f = { ...body(N.FISH, x, y), vx: Math.sin(a) * v, vy: -Math.cos(a) * v, side, id: s.throws++, breath: true };
   s.fish.push(f); s.left[side]--; s.last = side; s.phase = "slide"; s.events.push({ kind: "throw", side, id: f.id, x, y, a, v }); return f;
 }
-// The path in empty water, by the real solver. Points every few steps, then where it stops.
+// Trace the real banks up to the first collision. Keep the exact contact frame,
+// before the solver spends the rest of the step bouncing away.
 export function guide(s, aim) {
-  const { x, y } = spot(s), f = { ...body(N.FISH, x, y), vx: Math.sin(aim.a) * aim.v, vy: -Math.cos(aim.a) * aim.v }, path = [{ x, y }];
-  for (let i = 1; f.vx || f.vy; i++) { flow([f], STEP); if (i % 3 === 0) path.push({ x: f.x, y: f.y }); }
-  path.push({ x: f.x, y: f.y }); return path;
+  const { x, y } = spot(s), path = [{ x, y }];
+  const f = { ...body(N.FISH, x, y), vx: Math.sin(aim.a) * aim.v, vy: -Math.cos(aim.a) * aim.v };
+  const pool = [f, { ...s.pearl }, ...s.fish.map(o => ({ ...o }))];
+  let hit;
+  function mark(e) {
+    if (hit) return;
+    const p = { x: f.x, y: f.y };
+    if (e.kind === "bank") { path.push(p); return; }
+    const other = pool.find(o => o !== f && (o.id ?? -1) === e.b);
+    hit = { ...p, hit: { x: other.x, y: other.y, r: other.r } };
+  }
+  for (let i = 1; !hit && (f.vx || f.vy); i++) {
+    flow(pool, STEP, mark);
+    if (!hit && i % 3 === 0) path.push({ x: f.x, y: f.y });
+  }
+  path.push(hit ?? { x: f.x, y: f.y });
+  return path;
 }
 export const after = s => { const { lead } = measure(s), front = lead < 0 ? 1 - s.last : lead, next = 1 - front; return { front, next, done: s.left[next] === 0 }; };
 
