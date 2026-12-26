@@ -15,6 +15,25 @@ float deep(vec2 l){
 }
 vec3 onSkin(vec2 l,float w){return uFoot+uAxisX*l.x+uAxisY*l.y-uAxisN*w;}
 `
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), soft = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
+/** How much of what is at `at` the skin takes from the eye, 0..1. The same shape, tear, spread and thin places as in the shaders of this file: who changes one changes the other. */
+export function coverOf(own, {uTime, uPlane}, eye, at) {
+  const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z, less = (a, b) => ({x: a.x - b.x, y: a.y - b.y, z: a.z - b.z}), {sin, cos, hypot, atan2, abs} = Math
+  const N = own.uAxisN.value, X = own.uAxisX.value, Y = own.uAxisY.value, Q = own.uQ.value, press = own.uPress.value, ring = own.uRing.value, hole = own.uHole.value, time = uTime.value, from = less(eye, own.uFoot.value), way = less(at, eye), all = hypot(way.x, way.y, way.z)
+  const e = [from, way].map(v => [dot(v, X), dot(v, Y), dot(v, N)]), pressed = r => (1 + r * r / (press.y * press.y)) ** -.72
+  const deep = (x, y) => { const a = x + Q.x, b = y + Q.y, r = hypot(x, y), k = pressed(r), far = 1 - soft(300, 2000, r), t = ring.x * 3.1 - r
+    const f = 1.7 * sin(a * .061 + 1.6 * sin(b * .043)) * sin(b * .052 + 1.1 * sin(a * .031) + 1) + .55 * sin(a * .17 + b * .13 + 1.8 * sin(b * .11)) + .16 * sin(a * .55 - b * .41 + 1.5 * sin(a * .23)) + .05 * own.uBeat.value * sin(a * .9 + time * 1.3) * sin(b * .8 - time)
+    return f * far * (1 - k) + press.x * k + ring.y * .62 * sin(t * 1.5) * soft(0, 2.5, t) * Math.exp(-Math.max(t, 0) * .16) * Math.exp(-ring.x * .16) / (1 + r * .03) }
+  // The sheet stays within so many metres of its plane. Only there does the line of sight have to be looked at closely
+  const most = 3.2 + abs(press.x), near = e[1][2] ? [(-e[0][2] - most) / e[1][2], (-e[0][2] + most) / e[1][2]].map(t => clamp(t)).sort((a, b) => a - b) : [0, abs(e[0][2]) < most ? 1 : 0]; if (near[1] <= near[0]) return 0
+  const over = t => { const x = e[0][0] + e[1][0] * t, y = e[0][1] + e[1][1] * t; return e[0][2] + e[1][2] * t + deep(x, y) }
+  let left = 1, t0 = near[0], h0 = over(t0); for (let i = 1; i <= 24; i++) { const t1 = near[0] + (near[1] - near[0]) * i / 24, h1 = over(t1); if (h0 * h1 < 0) { const t = t0 + (t1 - t0) * h0 / (h0 - h1), x = e[0][0] + e[1][0] * t - hole.x, y = e[0][1] + e[1][1] * t - hole.y, a = atan2(y, x)
+      if (hypot(x, y) > hole.z * (1 + .13 * sin(a * 3 + 1) + .08 * sin(a * 7 + time * .4) + .05 * sin(a * 13))) { // beside the tear
+        const graze = abs(e[1][2]) / all, g = atan2(e[1][1], e[1][0]), front = own.uReach.value * (.8 + .2 * sin(g * 5 + 2 * sin(g * 2))) + .0012, tongue = .5 + .3 * sin(g * 5 + 1.7 * sin(g * 2) + 1) + .2 * sin(g * 11 + 2 * sin(g * 3)), P = uPlane.value
+        const edge = graze > front ? 0 : soft(front, front * .35, graze) * soft(.07 + .07 * tongue, .24 + .24 * tongue, graze) * (.3 + .7 * soft(1, 9, abs(dot(eye, P) + P.w))); left *= 1 - edge * edge } }
+    t0 = t1; h0 = h1 }
+  return 1 - left
+}
 export function createSkin(ctx) {
   const {THREE, water, quality, random} = ctx, phone = quality.detail < 1, v2 = () => ({value: new THREE.Vector2()}), v3 = () => ({value: new THREE.Vector3()}), v4 = () => ({value: new THREE.Vector4()}), f = (x = 0) => ({value: x})
   const tex = grain(THREE, random, ctx.make); tex.anisotropy = 8

@@ -3,8 +3,8 @@
 // gives way, and closes behind us. On its other side hangs another medium, and what hung small on this side stands there tall.
 //
 // The skin comes to the lead, not the lead to the skin: only its distance is planned, so the touch falls on the music wherever we swim.
-// water.plane = {active, phase, at (seconds of frame.t when it gives way), call(t)}
-import {createSkin} from "./geometry-plane-skin.js"
+// water.plane = {active, phase, at (seconds of frame.t when it gives way), call(t), cover(eye, p): how much of what is at p the skin takes from the eye, 0..1}
+import {coverOf, createSkin} from "./geometry-plane-skin.js"
 
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }, mix = (a, b, k) => a + (b - a) * k
 const BEFORE = 14, TOUCH = 3.3, AFTER = 15, BELL = 1.9, NAMES = ["night", "white", "gold", "violet"], OTHER = {night: "white", white: "night", gold: "violet", violet: "white"}
@@ -12,7 +12,7 @@ const BEFORE = 14, TOUCH = 3.3, AFTER = 15, BELL = 1.9, NAMES = ["night", "white
 export function createPlane(ctx) {
   const {THREE, water, random} = ctx, V = THREE.Vector3, skin = createSkin(ctx), own = skin.own
   const roll = (random() < .5 ? -1 : 1) * (.38 + random() * .2), hand = random() < .5 ? -1 : 1
-  const pub = water.plane = {active: false, phase: null, at: null, call(t) { chosen = true; pub.at = t }}
+  const pub = water.plane = {active: false, phase: null, at: null, call(t) { chosen = true; pub.at = t }, cover: (eye, p) => skin.object.visible ? coverOf(own, water.uniforms, eye, p) : 0}
   const N = new V(1, 0, 0), X = new V(), Y = new V(), to = new V(), axis = new V(), right = new V(), eye = new V(), foot = new V(), was = new V(), move = new V(), UP = new V(0, 1, 0), turn = new THREE.Quaternion()
   let list = water.cues, since = 0, ask = .3, chosen = false, used = false, begun = false, crossed = false, given = null, eased = null, old = null, next = null, back = 0, touchDepth = 0, healed = 0, wound = 0, eyeSide = 1, spring = {y: 0, v: 0}
 
