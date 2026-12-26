@@ -273,7 +273,8 @@ async function phoneFar(pace = {strips: () => 2, batch: 16}, beforeDraw = () => 
   const stillOnPrevious = () => target === previous && face === 4 && mip === 2 && renderer.autoClear
   const renderer = {
     autoClear: true,
-    compile() {}, getContext: () => ({flush() {}}), getRenderTarget: () => target, getActiveCubeFace: () => face, getActiveMipmapLevel: () => mip,
+    compile() {}, getContext: () => ({flush() {}, generateMipmap() {}}), getRenderTarget: () => target, getActiveCubeFace: () => face, getActiveMipmapLevel: () => mip,
+    state: {bindTexture() {}, unbindTexture() {}}, properties: {get() { return {} }},
     setRenderTarget(to, f = 0, l = 0) { target = to; face = f; mip = l },
     render(quad) { const u = quad.material.uniforms; draws++; beforeDraw(target, face, u)
     if (!forms.has(target.texture)) forms.set(target.texture, Array.from({length: 6}, () => new Map()))
@@ -504,12 +505,18 @@ test("a portal leaves the sea visible while its compositor waits for its shader"
 test("a desktop's far is carved where the listener looks before the world is shown, and all of it in time", async () => {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   const THREE = await import("three"), {createFar} = await import("../public/sea/surface.js"), {createWater} = await import("../public/sea/water.js"); hooks.deregister()
-  const water = createWater(), camera = new THREE.PerspectiveCamera(50, 1.1), fine = new Map(); let target = null, face = 0, carved = 0
-  const renderer = {compile() {}, getContext: () => ({flush() {}}), getRenderTarget: () => null, setRenderTarget(to, f = 0) { target = to; face = f }, render(quad) { const u = quad.material.uniforms; if (u.uLow || target?.width !== 1536) return
-    const {x, y, w, z} = target.scissor; carved += z * w; if (u.uRays.value > 1) for (let i = 0; i < w; i += 32) fine.set([u.uKind.value, face, x, y + i].join(), 1) }}
+  const water = createWater(), camera = new THREE.PerspectiveCamera(50, 1.1), fine = new Map(); let target = null, face = 0, carved = 0, refreshed = 0
+  const renderer = {compile() {}, getContext: () => ({flush() {}, generateMipmap() { refreshed++ }}), getRenderTarget: () => null, setRenderTarget(to, f = 0) { target = to; face = f },
+    state: {bindTexture() {}, unbindTexture() {}}, properties: {get() { return {} }}, render(quad) { const u = quad.material.uniforms; if (u.uLow || target?.width !== 1536) return
+    const {x, y, w, z} = target.scissor; carved += z * w; if (u.uRays.value > 1) {
+      const strip = i => [u.uKind.value, face, x, y + i].join()
+      if (w === 128) assert.ok(!fine.has(strip(0)), "refreshing the smaller copies does not recarve a finished tile")
+      for (let i = 0; i < w; i += 32) fine.set(strip(i), 1)
+    } }}
   const pace = createPace(), far = createFar(water, 7, {name: "strong"}, renderer, true, pace); water.uniforms.uShare.value[0].fromArray([1, 0, 0, 0]); water.uniforms.uPlaneOn.value = 0; for (const _ of far.open(camera, true))
   ; const sky = 6 * 1536 ** 2; assert.ok(carved > sky * .08 && carved < sky * .5, "before the first whole picture: what is in view, once " + carved / sky)
   let t = 0; const go = n => { while (n--) { far.draw(t += 1 / 60, camera); pace.picture(16.7, null) } }; carved = 0; go(60 * 20); assert.ok(carved > sky * 3.5, "every direction once, before anything is refined for long " + carved / sky); go(60 * 90); assert.equal(fine.size, 4 * 6 * 144 * 4, "all four media are fine in every direction")
+  assert.ok(refreshed > 0, "the smaller copies are refreshed after the last tile")
 })
 test("a sea that is thrown away while its far is carved lets go of whoever waits for it", async () => {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
