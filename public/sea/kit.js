@@ -29,6 +29,7 @@ export function create(ctx) {
     const ids = [id, o.skin, o.company]; if (!ctx.patient) make(ids.map(x => x && shelf.now(x))); else Promise.all(ids.map(x => x && shelf.take(x))).then(make); return dish }
   const free = () => slots.find(s => !s.guest)
   object.visible = false; object.matrixAutoUpdate = object.matrixWorldAutoUpdate = false // an empty place is not even walked through
+  const choose = frame => { try { kit.choose?.(frame, kit) } catch (error) { kit.choose = null; kit.missed.push("nobody chooses any more: " + error.message) } } // a guest never stops the sea
   const kit = water.kit = {shelf, object, missed: [], guests: [], ready, heard, choose: createHosting(water, seed),
     call(id, o = {}) { const guest = {id, o, state: "making", n: ++count, since: now, dish: ready(id, o), pos: V(), vel: V(), yaw: 0, show: 0, open: 0, phase: 0, slow: 0, age: 0, met: null, copies: null, leave() { if (this.state === "here") { this.state = "leaving"; this.left = now } else if (this.state === "making") this.state = "gone" }}; kit.guests.push(guest); return guest }}
   if (ctx.patient && typeof fetch === "function") shelf.open()
@@ -111,11 +112,11 @@ export function create(ctx) {
   return {
     object,
     step(frame) {
-      const {dt, music: m, lead, life} = frame, P = water.pulse; now = frame.t; if (!kit.guests.length && now > awake) { view.B = null; kit.choose?.(frame, kit); return } // nobody here, nobody expected
+      const {dt, music: m, lead, life} = frame, P = water.pulse; now = frame.t; if (!kit.guests.length && now > awake) { view.B = null; choose(frame); return } // nobody here, nobody expected
       const w = {loud: water.loud ?? m.level, burst: water.burst ?? m.release, low: m.low, air: m.air, voice: P?.sing ?? m.pres, gather: m.gather, breath: P ? clamp(P.breath) : m.gather, hush: m.hush, life}; for (const k in heard) heard[k] += (clamp(w[k] ?? 0) - heard[k]) * (1 - Math.exp(-dt * (w[k] > heard[k] ? 9 : 3)))
       to.set(0, 0, -1).applyQuaternion(camera.quaternion); up.set(0, 1, 0).applyQuaternion(camera.quaternion); view.wide = clamp(camera.aspect / 1.6, .42, 1)
       if (!view.B) { view.B = to.clone(); view.U.copy(up) } else { view.B.addScaledVector(to.sub(view.B), dt * 1.4).normalize(); view.U.addScaledVector(up.sub(view.U), dt * 1.4) } view.U.addScaledVector(view.B, -view.U.dot(view.B)).normalize(); view.R.crossVectors(view.B, view.U)
-      kit.choose?.(frame, kit); if (!kit.guests.length) return
+      choose(frame); if (!kit.guests.length) return
       aim.copy(camera.position).sub(was); was.copy(camera.position); if (aim.length() > 6) { view.B.copy(to.set(0, 0, -1).applyQuaternion(camera.quaternion)); view.U.set(0, 1, 0).applyQuaternion(camera.quaternion); view.R.crossVectors(view.B, view.U); for (const s of slots) if (s.guest) s.guest.pos.add(aim) } // the lens has jumped, as into a small world: they stay where they were in the picture
       for (const g of kit.guests) { if (g.state === "making") { if (g.dish.state === "no" || now - g.since > 30) g.state = "gone"; else if (g.dish.state === "ready" && ctx.built?.whole !== false /* a page that still opens has better things to do */) { const s = free(); if (s && !begin(g, s, lead.position) && now - g.since > 12) g.state = "gone" } } if (g.slot && g.state !== "gone") walk(g, frame) /* also while the card is still being told: its life hangs on the song, not on the pictures */ }
       if (kit.guests.some(g => g.state === "gone")) kit.guests = kit.guests.filter(g => g.state !== "gone")
