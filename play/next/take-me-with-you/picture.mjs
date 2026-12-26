@@ -1,5 +1,8 @@
-import { clamp } from "../../kit/run.mjs";
+import { clamp, random } from "../../kit/run.mjs";
 import { ink } from "./ink.mjs";
+import { night, paper } from "./night.mjs";
+import { swells, tide } from "./tide.mjs";
+import { spray } from "./spray.mjs";
 import { course, tucked, wrap } from "./rules.mjs";
 import { handOf, stroke } from "./hands.mjs";
 import { glint, ring } from "./brush.mjs";
@@ -35,26 +38,36 @@ function tell(g, s, d, time) {
   if (px != null) glint(g, px, py, 3.4, 0xffffda);
 }
 
-function stage(g, v) {
-  const { w, h, moon, water } = v;
-  const top = 0x090c2d, base = 0x315f9c;
-  g.vertex(0, 0, top, 1); g.vertex(w, 0, top, 1); g.vertex(w, h, base, 1);
-  g.vertex(w, h, base, 1); g.vertex(0, h, base, 1); g.vertex(0, 0, top, 1);
-  g.disc(moon.x, moon.y, moon.r * 1.8, 0xffc46b, .3, 80, 0);
-  g.disc(moon.x, moon.y, moon.r, 0xffeb96, 1, 112);
-  if (water < h) {
-    g.quad(0, water, w, water, w, h, 0, h, 0x152054);
-    g.line(0, water, w, water, 1.5, 0x71c2f3);
-  }
-}
-
 export function picture(gl) {
   const g = ink(gl), group = choreography();
+  const texture = paper(gl), sky = night(gl, texture), wave = tide(gl, texture), stars = spray(gl);
+  let seed, pan, lastX, pulse;
+  function reset(s) {
+    group.reset(s);
+    pan = pulse = 0; lastX = s.bodies[0].x;
+    seed = random(s.seed)();
+  }
+  function tick(s) {
+    group.tick(s);
+    pan += wrap(s.bodies[0].x - lastX);
+    lastX = s.bodies[0].x;
+    pulse *= .975;
+    for (const e of s.events) {
+      if (e.kind === "splash") pulse = Math.max(pulse, e.id ? .13 : .82);
+      if (e.kind === "release") pulse = Math.max(pulse, .23);
+    }
+  }
   function draw(s, w, h, time, end) {
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-    const v = lens(s, w, h, end);
+    const v = lens(s, w, h, end), { near, far } = swells(v, time, seed * 6.28, pulse, pan);
+    sky(v, time, seed, pulse, pan);
+    stars.draw(v, time, seed, pulse, pan, 0, near, 3300);
+    for (const bank of [far, near]) {
+      wave(v, bank);
+      stars.draw(v, time, seed, pulse, pan, 2, bank, bank === near ? 2600 : 900);
+      stars.draw(v, time, seed, pulse, pan, 1, bank, bank === near ? stars.count : 2500);
+    }
     g.begin(w, h);
-    stage(g, v);
     const people = group.dancers.map(m => pose(s, v, m, time)), a = people[0], b = people[s.focus];
     for (const d of people) aim(s, d, d === a ? b : a);
     for (let i = people.length - 1; i > 0; i--) {
@@ -72,5 +85,5 @@ export function picture(gl) {
     if (b && a.joined) thread(g, a, b, s.grip);
     g.draw();
   }
-  return { draw, reset: group.reset, tick: group.tick };
+  return { draw, reset, tick };
 }
