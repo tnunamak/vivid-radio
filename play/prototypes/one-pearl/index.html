@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#07162a">
+<link rel="icon" href="data:,">
+<title>One Pearl</title>
+<style>
+  * { box-sizing:border-box; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent }
+  html,body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none; background:#07162a; color:#ddf9ff; font-family:system-ui,sans-serif }
+  body { display:grid; place-items:center; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom) }
+  main { width:min(100vw, calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 400 / 760)); aspect-ratio:400/760; position:relative; max-height:100%; }
+  canvas { display:block; width:100%; height:100%; cursor:grab }
+  canvas:active { cursor:grabbing }
+  footer { position:absolute; bottom:1%; width:100%; display:flex; justify-content:space-around; pointer-events:none }
+  button { pointer-events:auto; color:#96c3d4; background:none; border:0; padding:14px 8px; font:600 13px system-ui }
+  button:active { color:white }
+</style>
+<main>
+  <canvas width="800" height="1520" aria-label="One Pearl. Drag to swim. Lift to throw the pearl or dive for a catch."></canvas>
+  <footer>
+    <button id="mode">Empty pool</button><button id="restart">Restart</button><button id="audio">Sound on</button>
+  </footer>
+</main>
+<script type="module" src="play.mjs"></script>
+</html>
