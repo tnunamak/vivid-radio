@@ -2,8 +2,9 @@ import assert from "node:assert/strict"
 import {test} from "node:test"
 import * as THREE from "three"
 import {WebGLAttributes} from "three/src/renderers/webgl/WebGLAttributes.js"
-import {geometryUpload, meshUpload, UPLOAD_STRIP} from "../public/sea/mesh-upload.js"
+import {geometryUpload, meshUpload, UPLOAD_STRIP} from "../public/sea/gpu-upload.js"
 import {createPace} from "../public/sea/pace.js"
+import {createSkin} from "../public/sea/garden-skin.js"
 
 const bytes = a => Buffer.from(a.buffer, a.byteOffset, a.byteLength)
 
@@ -112,4 +113,44 @@ test("a mesh keeps its original draw range and stays pending until its shading i
   assert.deepEqual(memory.get(shape.getAttribute("normal").buffer), bytes(normal.array))
   shape.dispose()
   assert.equal(memory.size, 0)
+})
+
+test("the garden publishes all skin layers and their mips together", () => {
+  const block = Uint8Array.from({length: 256 * 256 * 4 * 4}, (_, i) => i % 251)
+  const packed = new Uint8Array(block.length), writes = [], resident = {}
+  let mips = 0, allocated = 0
+  const handle = {}, gl = {
+    TEXTURE_2D_ARRAY: 1, RGBA8: 2, RGBA: 3, UNSIGNED_BYTE: 4,
+    createTexture: () => handle,
+    deleteTexture: t => assert.equal(t, handle),
+    pixelStorei() {}, bindBuffer() {}, texParameteri() {}, getExtension: () => null,
+    texStorage3D(target, levels, format, w, h, layers) {
+      assert.deepEqual([levels, w, h, layers], [9, 256, 256, 4]); allocated++
+    },
+    texSubImage3D(target, level, x, y, layer, w, h, depth, format, type, data, offset) {
+      assert.deepEqual([level, x, w, depth], [0, 0, 256, 1])
+      assert.equal(offset, (256 * layer + y) * 1024)
+      assert.ok(y + h <= 256)
+      const n = w * h * 4
+      packed.set(data.subarray(offset, offset + n), offset)
+      writes.push(n)
+    },
+    generateMipmap() { mips++ },
+  }
+  const renderer = {getContext: () => gl, properties: {get: () => resident},
+    state: {bindTexture() {}, unbindTexture() {}}}
+  const pace = createPace(), make = (name, args, done) => done(block)
+  const skin = createSkin({THREE, renderer, pace, make, patient: true})
+  for (let frame = 0; frame < 4; frame++) {
+    const before = writes.length
+    pace.beginUploads(); skin.draw()
+    assert.ok(writes.slice(before).reduce((sum, n) => sum + n, 0) <= pace.uploadBytes)
+    if (frame < 3) { assert.equal(resident.__webglTexture, undefined); assert.equal(mips, 0) }
+  }
+  assert.ok(writes.every(n => n <= UPLOAD_STRIP))
+  assert.deepEqual(packed, block)
+  assert.equal(allocated, 1)
+  assert.equal(mips, 1)
+  assert.equal(resident.__webglTexture, handle)
+  skin.dispose()
 })

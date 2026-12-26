@@ -3,7 +3,7 @@
 import {FINGERS, face, grip, hand, sculpt} from "./figure-form.js"
 import {breathAt, cellTable, clothCorners, clothVisibility, CLOTH, CLOTH_CORNERS, LOOK} from "./figure-cloth.js"
 import {body, dwell} from "./figure-place.js"
-import {geometryUpload} from "./mesh-upload.js"
+import {geometryUpload} from "./gpu-upload.js"
 
 export const SIZE = 14 // metres in one unit: the face is 28 m from chin to crown, and all of it would be near 200 m
 
@@ -49,11 +49,11 @@ void main(){
   handMat.uniforms.uRootF = {value: FINGERS.map(f => new THREE.Vector4(...f.p, f.l))}; handMat.uniforms.uDirF = {value: FINGERS.map(f => new THREE.Vector4(...f.d, 0))}; handMat.uniforms.uCurl = {value: [0, 0, 0, 0, 0]}
   const empty = new THREE.BufferGeometry(), head = add(empty, headMat, headGroup), palm = add(empty, handMat, handGroup)
   const form = {head: [empty, empty], palm: [empty, empty]} // near, far
-  const uploads = ctx.patient && ctx.pace ? new WeakMap() : null, flesh = []
+  const uploads = ctx.patient && ctx.pace ? new WeakMap() : null, preparing = []
   let pictures = 0
-  const stage = (geometry, done) => {
-    const work = {geometry, upload: geometryUpload(ctx, geometry), done}
-    uploads.set(geometry, work); flesh.push(work)
+  const stage = (geometry, done, indices = true) => {
+    const work = {geometry, upload: geometryUpload(ctx, geometry, indices), done}
+    uploads.set(geometry, work); preparing.push(work)
   }
   const stands = geometry => !uploads?.has(geometry) || uploads.get(geometry).upload.ready
   let ready = false, shown = 0; const coarse = () => form.head[1] !== empty && form.palm[1] !== empty
@@ -86,6 +86,8 @@ void main(){
     return g
   }
   const robeGeo = sheet(Math.round(290 / k), Math.round(290 / k)), liningGeo = sheet(Math.round(190 / k), Math.round(190 / k)), robeFar = sheet(Math.round(230 / k), Math.round(230 / k)), robeLast = sheet(Math.round(130 / k), Math.round(130 / k)), bowlGeo = sheet(Math.round(90 / k), Math.round(90 / k))
+  let robeResident = false
+  if (uploads) robeGeo.index.onUpload(() => { robeResident = true })
   const clothMat = (part, side, lined) => material(CLOTH_CORNERS + /* glsl */`
 varying vec3 vP,vN,vH; varying vec4 vC; varying vec2 vU;
 void main(){
@@ -188,10 +190,12 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
     // Once the lens is where it will be: hide what is behind it, and draw what is far with fewer pieces.
     draw({n}) {
       if (uploads) {
+        // The largest sheet still edits its index as the view turns. Prepare just its vertices.
+        if (pictures === 1 && !robeResident) stage(robeGeo, true, false)
         pictures++
         // Send the outline while the sculptor is still shading its surfaces.
-        const work = flesh[0]
-        if (work) { work.upload.draw(work.done ? undefined : 2); if (work.upload.ready) flesh.shift() }
+        const work = preparing[0]
+        if (work) { work.upload.draw(work.done ? undefined : 2); if (work.upload.ready) preparing.shift() }
       }
       if (!root.visible) return
       camera.updateMatrixWorld(); lens.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
@@ -216,6 +220,6 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
       patches?.begin(camera, root)
       for (const [mesh, part, passes] of cloth) if (passes.some(inPicture) && (!patches || patches.use(mesh.geometry, part))) corners?.use(mesh, part, n)
     },
-    dispose() { home.dispose(); corners?.dispose(); own.uCells3.value.dispose(); delete water.figure; for (const work of flesh) if (!work.done) work.geometry.dispose(); for (const x of [empty, ...form.head, ...form.palm, robeGeo, liningGeo, robeFar, robeLast, bowlGeo, ballGeo, ballMat, ...skins, ...fronts.flatMap(([o, , edge]) => [o.material, edge.material])]) x.dispose() },
+    dispose() { home.dispose(); corners?.dispose(); own.uCells3.value.dispose(); delete water.figure; for (const work of preparing) if (!work.done) work.geometry.dispose(); for (const x of [empty, ...form.head, ...form.palm, robeGeo, liningGeo, robeFar, robeLast, bowlGeo, ballGeo, ballMat, ...skins, ...fronts.flatMap(([o, , edge]) => [o.material, edge.material])]) x.dispose() },
   }
 }

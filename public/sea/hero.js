@@ -4,7 +4,7 @@
 // last as one thick lens: it reads the finished picture behind it, bends and softens it, then adds its own lit gel.
 import {createShape, shapeGlsl} from "./hero-shape.js"
 import {ARM_FRAG, ARM_VERT, ARMS, createStrands, TENT_FRAG, TENT_VERT} from "./hero-strands.js"
-import {geometryUpload} from "./mesh-upload.js"
+import {geometryUpload} from "./gpu-upload.js"
 import {gelGlsl, lookGlsl} from "./hero-look.js"
 
 function grid(THREE, along, around, closed = true) {

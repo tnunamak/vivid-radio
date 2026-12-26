@@ -9,7 +9,7 @@
 // column ever comes near that point and nothing grows without end.
 import {FIRM, outline} from "./outline.js"
 import {SLOPE, WINDOWS, solid} from "./geometry-walls.js"
-import {meshUpload} from "./mesh-upload.js"
+import {meshUpload} from "./gpu-upload.js"
 const {sin, cos, abs, max, min, sqrt, hypot, atan2, acos, PI} = Math, TAU = PI * 2
 const mix = (a, b, x) => a + (b - a) * x, ss = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
 const smin = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * .25 }, smax = (a, b, k) => -smin(-a, -b, k)

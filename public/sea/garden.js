@@ -12,7 +12,7 @@ import {createSkin, ROCK, POLYPS, VALLEYS, PORES} from "./garden-skin.js"
 import {carve, createAtlas, foldAngle, reserve, rockShadows} from "./garden-worlds.js"
 import {detailScale, level as detailLevel} from "./life-sight.js"
 import {SEASONS} from "./almanac.js"
-import {meshUpload} from "./mesh-upload.js"
+import {meshUpload} from "./gpu-upload.js"
 
 const mix = (a, b, x) => a + (b - a) * x, ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
 // Colour families: body, tip, light. Red is set high because the water eats it first.
@@ -112,8 +112,8 @@ vec4 skin(vec3 p,vec3 n,float layer,out vec3 g){ // three flat projections, blen
 import {createGlow} from "./garden-glow.js"
 export function create(ctx) {
   const {THREE, water, camera, quality, seed} = ctx, amount = quality.amount, detail = quality.detail, HEART = water.heartGLSL ?? "float heart(float late){return 0.;}\n", WAKE = wakeCode("")
-  const skin = createSkin(THREE, ctx.make), season = water.almanac?.season ?? 0, atlas = createAtlas(seed, season), wears = SEASONS[season].wears.map(n => FAMILIES.findIndex(f => f.name === n)), object = new THREE.Group(), sheet = new Float32Array(SLOTS * 5 * 4), slotSheet = new THREE.DataTexture(sheet, SLOTS, 5, THREE.RGBAFormat, THREE.FloatType)
-  const shared = {...water.uniforms, uSkin: {value: skin}, uRoll: {value: 0}, uSlots: {value: slotSheet}, uMeet: {value: new THREE.Vector4()}}
+  const skin = createSkin(ctx), season = water.almanac?.season ?? 0, atlas = createAtlas(seed, season), wears = SEASONS[season].wears.map(n => FAMILIES.findIndex(f => f.name === n)), object = new THREE.Group(), sheet = new Float32Array(SLOTS * 5 * 4), slotSheet = new THREE.DataTexture(sheet, SLOTS, 5, THREE.RGBAFormat, THREE.FloatType)
+  const shared = {...water.uniforms, uSkin: {value: skin.texture}, uRoll: {value: 0}, uSlots: {value: slotSheet}, uMeet: {value: new THREE.Vector4()}}
 
   // ---- what the worlds are made of
   const rockVertex = water.glsl + WAKE + /* glsl */`
@@ -675,7 +675,7 @@ void main(){
       for (let n = water.dive?.covered ? 9 : 1; n--;) if (job) { if (job.next().done) job = null } else next(p) // nobody sees the scene while the dive covers it: a good time to build the new place
       gather(beds[turn++ % beds.length])
     },
-    draw() { pourRocks(); cull(); if (quality.name === "phone") drawPlants() },
+    draw() { skin.draw(); pourRocks(); cull(); if (quality.name === "phone") drawPlants() },
     dispose() { alone(); for (const w of slots) if (w) drop(w); under.material.dispose(); for (const m of spare) m.material.dispose(); nothing.dispose(); slotSheet.dispose(); for (const b of beds) { b.material.dispose(); for (const l of b.looks) { l.view?.g.dispose(); l.shadow?.g.dispose(); l.g.dispose() } } glow.dispose(); crossing.dispose(); flights.dispose(); skin.dispose() },
   }
 }

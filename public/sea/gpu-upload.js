@@ -2,6 +2,13 @@
 // same, then hand Three buffers that already contain their final data.
 export const UPLOAD_STRIP = 1 << 17
 
+export function bindUploadTexture(renderer, target, texture) {
+  const gl = renderer.getContext()
+  renderer.state.bindTexture(target, texture)
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null)
+}
+
 export function meshUpload({THREE, renderer, pace}, source) {
   const gl = renderer.getContext(), target = gl.COPY_WRITE_BUFFER
   const attributes = []
@@ -47,8 +54,10 @@ export function meshUpload({THREE, renderer, pace}, source) {
 
 // Fill an existing indexed geometry without changing its draw range or publishing
 // any partially filled attributes. The index and position can go first.
-export function geometryUpload(ctx, geometry) {
-  const names = Object.keys(geometry.attributes), source = [geometry.index, ...Object.values(geometry.attributes)]
+export function geometryUpload(ctx, geometry, indices = true) {
+  const names = Object.keys(geometry.attributes), offset = indices ? 1 : 0
+  const source = Object.values(geometry.attributes)
+  if (indices) source.unshift(geometry.index)
   const upload = meshUpload(ctx, source)
   geometry.userData.uploading = true
   geometry.addEventListener("dispose", function release() {
@@ -63,8 +72,8 @@ export function geometryUpload(ctx, geometry) {
       upload.draw(end)
       if (!upload.ready) return
       if (!geometry.boundingSphere) geometry.computeBoundingSphere()
-      geometry.setIndex(upload.attributes[0])
-      names.forEach((name, i) => geometry.setAttribute(name, upload.attributes[i + 1]))
+      if (indices) geometry.setIndex(upload.attributes[0])
+      names.forEach((name, i) => geometry.setAttribute(name, upload.attributes[i + offset]))
       delete geometry.userData.uploading
     },
   }
