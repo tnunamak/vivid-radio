@@ -269,3 +269,27 @@ test("a tap or a forgotten finger gets one more wordless lesson, a real throw cl
     assert.equal(repeatedLater, 0);
   }
 });
+
+test("the folded clasp swings round the two faces without changing sides in a single frame", () => {
+  const s = start(33), [p, other] = s.bodies, group = choreography();
+  p.y = 10;
+  other.x = p.x;
+  s.awake = true;
+  s.grip = { id: other.id };
+  group.reset(s);
+  group.dancers[0].angle = 0;
+  group.dancers[1].angle = Math.PI;
+  const v = lens(s, 400, 731);
+  let previous;
+  for (let t = -120; t <= 120; t++) {
+    other.y = p.y + t * .02;
+    const [a, b] = group.dancers.slice(0, 2).map(m => pose(s, v, m, 0));
+    aim(s, a, b); aim(s, b, a);
+    assert.deepEqual(a.hand, b.hand);
+    const { x, y } = a.hand;
+    if (previous) assert.ok(Math.hypot(x - previous.x, y - previous.y) < v.scale * .032);
+    if (t === 31) assert.ok(Math.abs(x - a.p.x) > v.scale * .38);
+    if (Math.abs(t) >= 90) assert.equal(x, a.p.x);
+    previous = a.hand;
+  }
+});

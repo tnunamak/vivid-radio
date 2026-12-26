@@ -1,6 +1,6 @@
 import { clamp, mix } from "../../kit/run.mjs";
 import { brush, glint, tint } from "./brush.mjs";
-import { turn } from "./lens.mjs";
+import { smooth, turn } from "./lens.mjs";
 import { inMoon, tucked, wrap } from "./rules.mjs";
 
 // Each weave has a matching cuff. The same hand keeps its weave after
@@ -240,8 +240,14 @@ export function aim(s, person, partner) {
   if (partner && joined) {
     const side = (partner.p.x - p.x) * Math.cos(angle) + (partner.p.y - p.y) * Math.sin(angle);
     if (Math.abs(side) > k * .04) person.face = Math.sign(side);
-    person.hand = lerp(p, partner.p, .5);
-    person.hand.y += 2.3;
+    // With their chests close, fold the clasp out to one side so the
+    // hands pass around the faces. Let it cross smoothly through zero.
+    // Both arms solve in the same order, even after a half-turn.
+    const a = person.hero ? p : partner.p, b = person.hero ? partner.p : p;
+    const x = b.x - a.x, y = b.y - a.y;
+    const reach = 2 * Math.hypot(x, y) / (k + partner.k);
+    const fold = .64 * (1 - smooth(.38, 1.45, reach)) / Math.max(.65, reach);
+    person.hand = { x: (a.x + b.x) / 2 - y * fold, y: (a.y + b.y) / 2 + x * fold + 2.3 };
     return;
   }
   const waving = (person.hero || person.b.id === s.focus || person.b.id === s.other) && partner;
