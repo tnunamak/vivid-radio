@@ -164,8 +164,18 @@ void main(){
   // least at four equal magnitudes, so swell cannot exceed r. After any turn,
   // sqrt(r²-w²)/(EYE-w) is greatest at w=r²/EYE. Leave room for rounding.
   const r = 1 - BULGE + BULGE * .5 * 4 ** (3 / 8)
-  const bounds = new THREE.Sphere(centre, SIZE * r / sqrt(EYE * EYE - r * r) + .2)
-  const casts = sees => sees(centre, bounds.radius)
+  const radius = SIZE * r / sqrt(EYE * EYE - r * r) + .2, bounds = new THREE.Sphere(centre, radius)
+  // Only the lens moves with the music. Ask how far the room can sway
+  // only if that could bring it back into the picture.
+  const inView = lens => {
+    bounds.radius = radius
+    if (lens.intersectsSphere(bounds)) return true
+    if (!water.pulse) return false
+    const d = centre.distanceTo(water.uniforms.uHeroPos.value)
+    bounds.radius += water.pulse.reach(max(0, d - radius), d + radius)
+    return lens.intersectsSphere(bounds)
+  }
+  const casts = sees => sees(centre, radius)
   for (const mesh of [body, farBody, flowers]) mesh.userData.sift = casts
   // One quarter turn after another, each in a plane that holds the fourth direction. Then the pose is the same building again.
   let part = 0, axis = 0, along = 1
@@ -185,7 +195,7 @@ void main(){
       // Visibility also decides which shader warms next. Until both passes
       // join, leave that order alone. Afterwards keep the same wall detail
       // for the light even when the lens can skip both passes.
-      const visible = !joined || !lens || lens.intersectsSphere(bounds)
+      const visible = !joined || !lens || inView(lens)
       body.visible = visible && seen && !yes; farBody.visible = visible && seen && yes; flowers.visible = visible
       body.userData.casting = !visible && seen && !yes
       farBody.userData.casting = !seen || !visible && yes

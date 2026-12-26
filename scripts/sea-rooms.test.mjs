@@ -8,7 +8,8 @@ const {createRooms} = await import("../public/sea/geometry-rooms.js")
 hooks.deregister()
 
 test("a room can miss the lens and the close light but still shade the wide view", () => {
-  const rooms = createRooms({THREE, quality: {detail: .55}, water: {uniforms: {}, glsl: ""}, random: () => .5, make() {}})
+  const water = {uniforms: {uHeroPos: {value: new THREE.Vector3()}}, glsl: ""}
+  const rooms = createRooms({THREE, quality: {detail: .55}, water, random: () => .5, make() {}})
   const [wall, flowers, farWall] = rooms.object.children
   const camera = new THREE.OrthographicCamera(-16, 16, 16, -16, 0, 100)
   const lens = new THREE.Frustum().setFromProjectionMatrix(camera.projectionMatrix)
@@ -31,6 +32,15 @@ test("a room can miss the lens and the close light but still shade the wide view
         assert.equal(mesh.userData.sift(light(16)), false)
         assert.equal(mesh.userData.sift(light(64)), true)
       }
+      water.pulse = {reach: (near, far) => {
+        const d = Math.hypot(41, 40)
+        assert.ok(near <= d - 23 && far >= d + 23)
+        return 4
+      }}
+      rooms.far(far, true, lens)
+      assert.ok(stone.visible && flowers.visible, "the music can carry a room back into view")
+      assert.equal(stone.userData.sift(light(16)), false, "the light sees the unmoved stone")
+      delete water.pulse
       rooms.place(39, 0, -40, new THREE.Quaternion())
       rooms.far(far, true, lens)
       assert.ok(stone.visible && flowers.visible && !other.visible, "keep a grazing edge")
