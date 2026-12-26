@@ -15,7 +15,7 @@ export const guide = example => `AN INGREDIENT is one JSON file. It is data: no 
             skin lines give any of body hot gem (0..1.5, weights of the colours), clear (0..1), glow (light of hot, 0..2), spark (light of gem, 0..2),
             wait (0..1.5 seconds until a beat reaches this spot: so light runs over the body), shine (0..1). Given: u v k n r1 r2 r3, and wide and long, the size of the part
   skin      {thin, lines}: one skin for all parts. A "material" is only this, for others to wear
-  company   {count to ${MOST.company}, seconds, face: way | out | in | same, lines}: x y z in metres for each i (0..n-1), size (a share), roll. Given: i n r1 r2 r3 w loud. Without it: one alone
+  company   {count to ${MOST.company}, seconds, face: way | out | in | same, lines}: x y z in metres for each i (0..n-1), size (a share), roll, late (0..1: when its loop begins; chance if left out. Give it from x or i and a wave runs through them all). Given: i n r1 r2 r3 w loud. Without it: one alone
   answers   {open: [hears, 0..1], glow: [hears, 0..1], hurry: [hears, 0..1], swell: [hears, 0 to .3], beat: 0 to .8}. It can hear ${SOURCES.join(", ")}. open is what drives \`loud\` in your lines
   lives     {home, air, moments, stay: seconds}. home: pass = comes out of the haze, crosses, goes | stand = stays at a place | field = without end, everywhere round us | lead = round the jellyfish
             air ${AIR.join(", ")} | moments ${MOMENTS.join(", ")}

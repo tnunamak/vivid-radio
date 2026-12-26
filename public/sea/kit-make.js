@@ -7,7 +7,7 @@
 // THE COMPANY. Where each copy stands and how large it is: the same circles, but few enough for the page to add up itself.
 import {hash, read, run} from "./kit-words.js"
 
-const TAU = Math.PI * 2, MOMENTS = 16, CIRCLES = 4, TURNS = 2, WIDE = 1024, POSES = 3, FACE = 128, LONG = 32, ROUNDS = 6 // a skin is 128 dots square; where there are four or fewer, 256 in the same memory
+const TAU = Math.PI * 2, MOMENTS = 16, CIRCLES = 4, TURNS = 2, WIDE = 1024, POSES = 3, FACE = 128, LONG = 32, ROUNDS = 6 // skins lie on squares of 128 dots, sixteen at the most, or four of 256 in the same memory. A long part has several squares in a row
 export const ROWS = 1 + 2 * CIRCLES + 1 + 2 * TURNS, SHEET = {WIDE, POSES, CIRCLES, TURNS, FACE, ROUNDS}
 export const MOST = {points: 4096, parts: 6, copies: 400, tiles: 16, company: 240, body: 260, skin: 260, place: 160}
 const GIVEN = {body: ["u", "v", "k", "n", "r1", "r2", "r3", "w", "loud"], skin: ["u", "v", "k", "n", "r1", "r2", "r3", "wide", "long"], company: ["i", "n", "r1", "r2", "r3", "w", "loud"]}
@@ -18,7 +18,7 @@ export function programs(d) {
   const parts = d.body.parts.map((p, i) => ({...p, where: `body.${p.name ?? i}`,
     shape: read(p.lines, {known: GIVEN.body, wanted: p.as === "tube" ? ["x", "y", "z", "r"] : ["x", "y", "z"], may: p.as === "tube" ? ["flat"] : [], where: `body.${p.name ?? i}`, most: MOST.body}),
     look: read(d.skin?.lines ?? p.skin, {known: GIVEN.skin, may: ["body", "hot", "gem", "clear", "glow", "spark", "wait", "shine"], where: d.skin ? "skin" : `body.${p.name ?? i}.skin`, most: MOST.skin})}))
-  return {parts, company: read(d.company.lines, {known: GIVEN.company, wanted: ["x", "y", "z"], may: ["size", "roll"], where: "company", most: MOST.place})}
+  return {parts, company: read(d.company.lines, {known: GIVEN.company, wanted: ["x", "y", "z"], may: ["size", "roll", "late"], where: "company", most: MOST.place})}
 }
 const chance = (k, part) => [1, 2, 3].map(j => hash(k, part, j))
 
@@ -55,13 +55,13 @@ export const half = x => { small[0] = x; const b = bits[0], s = b >>> 16 & 32768
 const circles = (M, H) => { const t = []; for (let h = 0; h <= H; h++) for (const f of h ? [Math.cos, Math.sin] : [() => 1]) t.push(Array.from({length: M}, (_, m) => f(TAU * h * m / M) * (h ? 2 : 1) / M)); return t }
 
 /** How many points across and along at this fineness: 1 as written, less on a phone. */
-export const grids = (d, fine) => d.body.parts.map(p => p.grid.map(n => Math.max(Math.min(n, 3), Math.round(n * fine))))
+export const grids = (d, fine) => d.body.parts.map(p => p.grid.map((n, i) => Math.max(Math.min(n, p.as === "tube" ? i ? 6 : 9 : 3), Math.round(n * fine)))) // what is round keeps its nine sides
 export const copiesOf = (d, fine) => d.body.parts.map(p => p.copies > 60 ? Math.round(p.copies * (.4 + .6 * fine)) : p.copies) // of very many, a phone has fewer
 
 /** bake(description, fine) -> numbers for kit-draw.js. bare: without the skins. The description has been through kit-check.js, or this throws. */
 export function bake(d, fine = 1, bare = false) {
   const {parts, company} = programs(d), G = grids(d, fine), C = copiesOf(d, fine), points = parts.reduce((a, p, i) => a + (G[i][0] + 1) * (G[i][1] + 1) * C[i], 0)
-  const facesOf = (p, i) => ["k", "r1", "r2", "r3"].some(x => p.look.needs.has(x)) ? Math.min(C[i], 4) : 1, face = parts.reduce((a, p, i) => a + facesOf(p, i), 0) > 4 ? FACE : FACE * 2
+  const facesOf = (p, i) => ["k", "r1", "r2", "r3"].some(x => p.look.needs.has(x)) ? Math.min(C[i], 4) : 1, made = []
   const blocks = Math.ceil(points / WIDE), body = new Uint16Array(WIDE * blocks * ROWS * POSES * 4), at = new Float32Array(points * 4), index = [[], [], []], tiles = [], pictures = []
   let base = 0, reach = 0, moved = 0, lost = 0, open = false, low = [1e9, 1e9, 1e9], high = [-1e9, -1e9, -1e9]
   parts.forEach((part, id) => {
@@ -77,20 +77,25 @@ export function bake(d, fine = 1, bare = false) {
         for (let m = 0; m < M; m++) { const P = S[m].P; let far = 0, off = 0; for (let q = 0; q < 3; q++) { const x = P[i * 3 + q]; far += x * x; off += (back[m * 3 + q] - x) ** 2; if (x < low[q]) low[q] = x; if (x > high[q]) high[q] = x } if (far > reach) reach = far; if (off > lost) lost = off } } }
     // how wide and how long it is, so that a skin made for another body keeps the size of its pattern
     { const P = seen[0][0].P, d3 = (a, b) => Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]), w1 = nv + 1; for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { if (i < nu) wide += d3(i * w1 + j, (i + 1) * w1 + j) / w1; if (j < nv) long += d3(i * w1 + j, i * w1 + j + 1) / (nu + 1) } }
-    const faces = facesOf(part, id), first = tiles.length
-    for (let f = 0; f < faces; f++) { const k = Math.floor((f + .5) / faces * n), R = chance(k, id); tiles.push(id); if (!bare) pictures.push(paint(part.look, {k, n, r1: R[0], r2: R[1], r3: R[2], wide, long}, face)) }
-    for (let k = 0, i = base; k < n; k++) for (let a = 0; a <= nu; a++) for (let b = 0; b <= nv; b++, i++) at.set([a / nu, b / nv, first + Math.min(faces - 1, Math.floor(k / n * faces)), part.thin ?? .7], i * 4)
+    made.push({part, id, n, nu, nv, base, wide, long, faces: facesOf(part, id)})
     index.forEach((I, l) => { const pick = N => { const m = l ? Math.max(Math.min(N, 2), Math.ceil(N / (l * 2))) : N; return Array.from({length: m + 1}, (_, i) => Math.round(i * N / m)) }, U = pick(nu), V = pick(nv), w1 = nv + 1
       for (let k = 0; k < n; k++) { if (l === 2 && n > 24 && k % 2) continue; const o = base + k * each; for (let i = 1; i < U.length; i++) for (let j = 1; j < V.length; j++) { const a = o + U[i - 1] * w1, b = o + U[i] * w1; I.push(a + V[j - 1], b + V[j - 1], a + V[j], a + V[j], b + V[j - 1], b + V[j]) } } })
     base += all
   })
+  // How the squares are given out: one large one each if they are few and nothing is long, else small ones, more to what is long
+  const plenty = made.reduce((a, m) => a + m.faces, 0) > 4 || made.some(m => m.long > m.wide * 6), face = plenty ? FACE : FACE * 2, taken = () => made.reduce((a, m) => a + m.faces * m.span, 0)
+  for (const m of made) m.span = plenty ? Math.min(8, Math.max(1, Math.round(m.long / Math.max(1e-6, m.wide)))) : 1
+  while (taken() > MOST.tiles && made.some(m => m.span > 1)) made.reduce((a, m) => m.span > a.span ? m : a).span--
+  for (const m of made) { const {part, id, n, nu, nv, faces, span} = m; m.first = tiles.length
+    for (let f = 0; f < faces; f++) { const k = Math.floor((f + .5) / faces * n), R = chance(k, id); for (let s = 0; s < span; s++) { tiles.push(id); if (!bare) pictures.push(paint(part.look, {k, n, r1: R[0], r2: R[1], r3: R[2], wide: m.wide, long: m.long}, face, s, span)) } }
+    for (let k = 0, i = m.base; k < n; k++) for (let a = 0; a <= nu; a++) for (let b = 0; b <= nv; b++, i++) { at[i * 4] = a / nu; at[i * 4 + 1] = b / nv; at[i * 4 + 2] = m.first + span * Math.min(faces - 1, Math.floor(k / n * faces)) + 16 * (span - 1); at[i * 4 + 3] = part.thin ?? .7 } } // which square, and how many in a row
   const levels = []; if (!bare) for (let s = face, l = 0; s >= 1; s >>= 1, l++) for (const kind of [0, 1]) { const to = levels[l * 2 + kind] = new Uint8Array(s * s * 4 * pictures.length); pictures.forEach((p, i) => to.set(p[l * 2 + kind], s * s * 4 * i)) }
-  return {points, blocks, body, at, index: index.map(I => Uint16Array.from(I)), tiles: tiles.length, face, levels, reach: Math.sqrt(reach), moved: Math.sqrt(moved), lost: Math.sqrt(lost), open, box: [low, high], company: gather(company, d.company)}
+  return {points, blocks, body, at, index: index.map(I => Uint16Array.from(I)), tiles: tiles.length, squares: made.map(m => [m.first, m.span]), face, levels, reach: Math.sqrt(reach), moved: Math.sqrt(moved), lost: Math.sqrt(lost), open, box: [low, high], company: gather(company, d.company)}
 }
 // One skin on one square, looked at four times a dot, with its smaller copies: [colour, light] for each size
 const GIFT = [["body", 1, 1.5], ["hot", 0, 1.5], ["gem", 0, 1.5], ["clear", 0, 1], ["glow", 0, 2], ["spark", 0, 2], ["wait", 0, 1.5], ["shine", .3, 1]]
-function paint(look, words, F) {
-  const S = F * 2, u = new Float32Array(S), v = new Float32Array(S), sum = GIFT.map(() => new Float32Array(F * F)), go = run(look, S, {...words, u, v}, ["u"]); for (let i = 0; i < S; i++) v[i] = (i + .5) / S
+function paint(look, words, F, part, parts) {
+  const S = F * 2, u = new Float32Array(S), v = new Float32Array(S), sum = GIFT.map(() => new Float32Array(F * F)), go = run(look, S, {...words, u, v}, ["u"]); for (let i = 0; i < S; i++) v[i] = (part + (i + .5) / S) / parts
   for (let a = 0; a < S; a++) { u.fill((a + .5) / S); const got = go({u}); GIFT.forEach(([name, plain, most], g) => { const x = got[name]; for (let i = 0; i < S; i++) sum[g][(a >> 1) * F + (i >> 1)] += Math.sqrt(Math.min(1, Math.max(0, (x ? x[i] : plain) / most))) / 4 }) }
   const out = []; let now = sum; for (let s = F; s >= 1; s >>= 1) { for (const o of [0, 4]) { const p = new Uint8Array(s * s * 4); for (let i = 0; i < s * s; i++) for (let c = 0; c < 4; c++) p[i * 4 + c] = Math.round(now[o + c][i] * 255); out.push(p) }
     const h = s >> 1; now = now.map(f => { const g = new Float32Array(h * h); for (let i = 0; i < h; i++) for (let j = 0; j < h; j++) g[i * h + j] = (f[2 * i * s + 2 * j] + f[2 * i * s + 2 * j + 1] + f[(2 * i + 1) * s + 2 * j] + f[(2 * i + 1) * s + 2 * j + 1]) / 4; return g }) }
@@ -98,9 +103,9 @@ function paint(look, words, F) {
 }
 function gather(p, {count: n}) {
   const given = {i: Float32Array.from({length: n}, (_, i) => i), n, w: 0, loud: 0}; for (const j of [1, 2, 3]) given["r" + j] = Float32Array.from({length: n}, (_, i) => hash(i, 77, j))
-  const go = run(p, n, given, ["w", "loud"]), M = p.needs.has("w") ? LONG : 1, H = M > 1 ? ROUNDS : 0, T = circles(M, H), L = p.needs.has("loud") ? LOUDS : [0], R = T.length, ways = new Float32Array(L.length * R * n * 5); let lost = 0, reach = 0
-  L.forEach((loud, l) => { const seen = Array.from({length: M}, (_, m) => { const g = go({w: m / M * TAU, loud}); return [g.x, g.y, g.z, g.size, g.roll].map((a, q) => a ? Float32Array.from(a) : new Float32Array(n).fill(q === 3 ? 1 : 0)) })
-    T.forEach((t, r) => { for (let i = 0; i < n; i++) for (let q = 0; q < 5; q++) { let c = 0; for (let m = 0; m < M; m++) c += t[m] * seen[m][q][i]; ways[((l * R + r) * n + i) * 5 + q] = c } })
-    for (let i = 0; i < n; i++) for (let m = 0; m < M; m++) { let e = 0; for (let q = 0; q < 3; q++) { let s = 0; for (let r = 0; r < R; r++) { const h = r + 1 >> 1, a = TAU * h * m / M; s += ways[((l * R + r) * n + i) * 5 + q] * (r ? r & 1 ? Math.cos(a) : Math.sin(a) : 1) } e += (s - seen[m][q][i]) ** 2 } lost = Math.max(lost, Math.sqrt(e)); reach = Math.max(reach, Math.hypot(seen[m][0][i], seen[m][1][i], seen[m][2][i])) } })
+  const go = run(p, n, given, ["w", "loud"]), M = p.needs.has("w") ? LONG : 1, H = M > 1 ? ROUNDS : 0, T = circles(M, H), L = p.needs.has("loud") ? LOUDS : [0], R = T.length, ways = new Float32Array(L.length * R * n * 6); let lost = 0, reach = 0
+  L.forEach((loud, l) => { const seen = Array.from({length: M}, (_, m) => { const g = go({w: m / M * TAU, loud}); return [g.x, g.y, g.z, g.size, g.roll, g.late].map((a, q) => a ? Float32Array.from(a) : q === 5 && n > 1 ? given.r2 : new Float32Array(n).fill(q === 3 ? 1 : 0)) })
+    T.forEach((t, r) => { for (let i = 0; i < n; i++) for (let q = 0; q < 6; q++) { let c = 0; for (let m = 0; m < M; m++) c += t[m] * seen[m][q][i]; ways[((l * R + r) * n + i) * 6 + q] = c } })
+    for (let i = 0; i < n; i++) for (let m = 0; m < M; m++) { let e = 0; for (let q = 0; q < 3; q++) { let s = 0; for (let r = 0; r < R; r++) { const h = r + 1 >> 1, a = TAU * h * m / M; s += ways[((l * R + r) * n + i) * 6 + q] * (r ? r & 1 ? Math.cos(a) : Math.sin(a) : 1) } e += (s - seen[m][q][i]) ** 2 } lost = Math.max(lost, Math.sqrt(e)); reach = Math.max(reach, Math.hypot(seen[m][0][i], seen[m][1][i], seen[m][2][i])) } })
   return {n, ways, rows: R, poses: L.length, lost, reach}
 }

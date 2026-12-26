@@ -87,7 +87,7 @@ const round = x => Math.round(x * 1e3) / 1e3, sorted = a => a.slice().sort((x, y
 export function mark(d, b, seen) {
   const I = b.index[0], quiet = seen?.quiet ?? standing(b, 0, 0), loud = seen?.loud ?? standing(b, 0, 1), sides = [quiet, loud].map((P, i) => seen?.sides[i] ?? outlines(P, I, b.reach)), half_ = standing(b, .5, 0)
   let change = 0, stir = 0; for (let i = 0; i < quiet.length; i++) { change += Math.abs(loud[i] - quiet[i]); stir += Math.abs(half_[i] - quiet[i]) }
-  const c = b.company, at = i => { const k = Math.floor(hash(i, 9) * c.n); return [0, 1, 2].map(q => c.ways[k * 5 + q]) }
+  const c = b.company, at = i => { const k = Math.floor(hash(i, 9) * c.n); return [0, 1, 2].map(q => c.ways[k * 6 + q]) }
   const pattern = []; for (const kind of [0, 1]) for (const s of [32, 16, 8, 4]) { const l = Math.log2(b.face / s), p = b.levels[l * 2 + kind]; for (const ch of kind ? [0, 1] : [0, 1, 2]) { let e = 0; for (let i = 0; i < p.length / 4; i++) if (i % s) e += Math.abs(p[i * 4 + ch] - p[i * 4 - 4 + ch]) + (i >= s ? Math.abs(p[i * 4 + ch] - p[(i - s) * 4 + ch]) : 0); pattern.push(round(e / (p.length / 4) / 255)) } }
   return {quiet: spread(quiet, I).map(round), loud: spread(loud, I).map(round), full: sides.flatMap(s => sorted(s.map(x => x.full))).map(round), ragged: sides.flatMap(s => sorted(s.map(x => x.ragged))).map(round), moves: [round(change / quiet.length / b.reach), round(stir / quiet.length / b.reach)], many: c.n < 3 ? [] : heap(1500, at, 12).map(round), count: c.n, pattern}
 }
@@ -107,11 +107,11 @@ export function check(raw, shelf) {
   const {d, wrong} = tidy(raw); for (const text of wrong) say("fields", false, text); if (wrong.length) return end({d: null}); say("fields", true, "every field is known and inside its bounds")
   let P; try { P = programs(d) } catch (error) { if (!(error instanceof Wrong)) throw error; say("words", false, error.message); return end({d: null}) }
   const G = grids(d, 1), C = copiesOf(d, 1), points = P.parts.map((p, i) => (G[i][0] + 1) * (G[i][1] + 1) * C[i]), all = points.reduce((a, b) => a + b, 0), faces = P.parts.reduce((a, p) => a + (["k", "r1", "r2", "r3"].some(x => p.look.needs.has(x)) ? Math.min(4, p.copies) : 1), 0)
-  const side = faces > 4 ? SHEET.FACE * 2 : SHEET.FACE * 4, steps = P.parts.reduce((a, p, i) => a + points[i] * 3 * p.shape.price * (p.shape.needs.has("w") ? 16 : 1) * (p.shape.needs.has("loud") ? 3 : 1), 0) + P.parts.reduce((a, p) => a + p.look.price * side * side * (["k", "r1", "r2", "r3"].some(x => p.look.needs.has(x)) ? Math.min(4, p.copies) : 1), 0)
+  const steps = P.parts.reduce((a, p, i) => a + points[i] * 3 * p.shape.price * (p.shape.needs.has("w") ? 16 : 1) * (p.shape.needs.has("loud") ? 3 : 1), 0) + Math.max(...P.parts.map(p => p.look.price)) * 16 * 65536 // the skins fill the same memory at most, however they are given out
   say("words", true, `${P.parts.length} part${P.parts.length > 1 ? "s" : ""} and ${d.company.count} in company, read without a mistake`)
   if (all > MOST.points) say("size", false, `${all} points and ${MOST.points} are allowed. The heaviest is body.${d.body.parts[points.indexOf(Math.max(...points))].name} with ${Math.max(...points)}: give it a smaller grid or fewer copies.`)
   if (faces > MOST.tiles) say("size", false, `${faces} skins and ${MOST.tiles} are allowed. A skin that uses k or r1 is painted up to 4 times: leave them out where you can.`)
-  if (steps > 1.5e8) say("time", false, `It takes ${(steps / 1e6).toFixed(0)} million steps to work out and 150 are allowed. Use noise, cloud and cells only in the skin, or smaller grids.`)
+  if (steps > 2.5e8) say("time", false, `It takes ${(steps / 1e6).toFixed(0)} million steps to work out and 250 are allowed. Use noise, cloud and cells only in the skin, or smaller grids.`)
   if (!says.every(s => s.ok !== false)) return end({d: null}); say("size", true, `${all} points, ${faces} skins, ${(steps / 1e6).toFixed(0)} million steps`)
 
   // does every loop end where it began, and go on as it did? sin(w*1.5) comes back to its place but turns round there, so three moments are asked
@@ -129,7 +129,7 @@ export function check(raw, shelf) {
   if (b.reach > 1.6) say("size", false, `The shape reaches ${b.reach.toFixed(2)} from its middle. Keep it within about .5, at most 1.6, and give its metres in \`size\`.`); if (b.reach < .2) say("size", false, `The shape reaches only ${b.reach.toFixed(2)} from its middle. Make it about .5 and give its metres in \`size\`.`)
   { const off = Math.hypot(...[0, 1, 2].map(q => (b.box[0][q] + b.box[1][q]) / 2)); if (off > .45 * b.reach) say("size", null, `The middle of the shape lies ${off.toFixed(2)} from its origin, so it turns about a point outside itself. Move it if you did not mean that.`) }
   const way = b.company.reach; if (d.lives.home !== "field" && way > 45) say("company", false, `The company reaches ${way.toFixed(0)} m from its middle, 45 m is the most. Only a field has no end.`)
-  { let least = 9, most = 0; const {ways, n, rows, poses} = b.company; for (let k = 0; k < poses; k++) for (let i = 0; i < n; i++) { const x = ways[(k * rows * n + i) * 5 + 3]; least = Math.min(least, x); most = Math.max(most, x) } if (least < .05 || most > 4) say("company", false, `size runs from ${least.toFixed(2)} to ${most.toFixed(2)}. Keep it from .05 to 4: it is a share of the ingredient's own size.`) }
+  { let least = 9, most = 0; const {ways, n, rows, poses} = b.company; for (let k = 0; k < poses; k++) for (let i = 0; i < n; i++) { const x = ways[(k * rows * n + i) * 6 + 3]; least = Math.min(least, x); most = Math.max(most, x) } if (least < .05 || most > 4) say("company", false, `size runs from ${least.toFixed(2)} to ${most.toFixed(2)}. Keep it from .05 to 4: it is a share of the ingredient's own size.`) }
 
   const quiet = standing(b, 0, 0), loud = standing(b, 0, 1), sides = [quiet, loud].map(P => outlines(P, b.index[0], b.reach))
   sides.forEach((s, i) => { const f = s.map(x => x.full), top = Math.max(...f), good = f.filter(x => x > .22 * top).length, when = i ? "Loud" : "Quiet"
@@ -141,8 +141,8 @@ export function check(raw, shelf) {
   else say("music", true, d.kind === "material" ? "the music lights it" : `from quiet to loud it changes by ${(change * 100).toFixed(0)} % of its size`)
   if (says.every(s => s.ok !== false)) say("outline", true, `it has a body from every side (quiet ${sides[0].map(x => (x.full * 100).toFixed(0)).join(" ")}, loud ${sides[1].map(x => (x.full * 100).toFixed(0)).join(" ")} % of its square)`)
   // a tube's skin meets itself at u = 0 and u = 1
-  { let tile = 0; P.parts.forEach((p, i) => { const n = ["k", "r1", "r2", "r3"].some(x => p.look.needs.has(x)) ? Math.min(4, C[i]) : 1, s = 32, l = Math.log2(b.face / s), gap = (a, c) => { let e = 0; for (const kind of [0, 1]) { const q = b.levels[l * 2 + kind], o = tile * s * s * 4; for (let j = 0; j < s; j++) for (let ch = 0; ch < 2; ch++) e += Math.abs(q[o + (a * s + j) * 4 + ch] - q[o + (c * s + j) * 4 + ch]) } return e / s / 4 / 255 }
-      if (p.as === "tube") { let usual = 0; for (let a = 1; a < s; a++) usual = Math.max(usual, gap(a, a - 1)); const seam = gap(0, s - 1); if (seam > .04 && seam > usual * 1.25) say("seam", false, `${d.skin ? "skin" : `body.${p.name}.skin`}: the pattern tears where the tube closes (u = 0 meets u = 1). Use u only as cos(u*tau) and sin(u*tau), or times a whole number inside line, tri, sin or cos.`) } tile += n }) }
+  P.parts.forEach((p, i) => { const tile = b.squares[i][0], s = 32, l = Math.log2(b.face / s), gap = (a, c) => { let e = 0; for (const kind of [0, 1]) { const q = b.levels[l * 2 + kind], o = tile * s * s * 4; for (let j = 0; j < s; j++) for (let ch = 0; ch < 2; ch++) e += Math.abs(q[o + (a * s + j) * 4 + ch] - q[o + (c * s + j) * 4 + ch]) } return e / s / 4 / 255 }
+      if (p.as === "tube") { let usual = 0; for (let a = 1; a < s; a++) usual = Math.max(usual, gap(a, a - 1)); const seam = gap(0, s - 1); if (seam > .04 && seam > usual * 1.25) say("seam", false, `${d.skin ? "skin" : `body.${p.name}.skin`}: the pattern tears where the tube closes (u = 0 meets u = 1). Use u only as cos(u*tau) and sin(u*tau), or times a whole number inside line, tri, sin or cos.`) } })
   // its light
   { const p = b.levels[1], n = p.length / 4; let glow = 0; for (let i = 0; i < n; i++) glow += (p[i * 4] / 255) ** 2 * 2 + (p[i * 4 + 1] / 255) ** 2 * 2; glow /= n
     const c = Array(3).fill(0), q = b.levels[0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) c[k] += (q[i * 4 + k] / 255) ** 2 * 1.5 / n
