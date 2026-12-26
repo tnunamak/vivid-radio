@@ -14,7 +14,7 @@ export const SHOWN = [
   ["secondsplash", "Leap across the lagoon. Beat Red to the gold."],
   ["takeme", "Grab a hand, pull, let go. Be first at the moon."],
   ["doublecross", "Cross your own trail around fish to catch them."],
-  ["unfell", "Swing a falling star on the threads of jellyfish."],
+  ["unfell", "Pull the star's trail so it lands on your side."],
   ["byabreath", "Steer your ring through red. Surface first."],
   ["hitch", "Tie a sea serpent in a knot."],
 ];
