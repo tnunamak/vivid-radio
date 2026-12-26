@@ -1,0 +1,109 @@
+{
+ "kit": 1,
+ "id": "pillars",
+ "name": "A field of crystal pillars",
+ "kind": "place",
+ "about": "Broad six-sided crystals hang at every height without end, stubby and dim until the song opens and they shoot far up and down with blazing edges.",
+ "size": 8.5,
+ "colours": [
+  [
+   "#28c8ff",
+   "#ff2f9a",
+   "#ffe866"
+  ],
+  [
+   "#8a4dff",
+   "#ff9d14",
+   "#3dffc4"
+  ],
+  [
+   "#ff9a3c",
+   "#ff2e63",
+   "#5fe4ff"
+  ]
+ ],
+ "body": {
+  "seconds": 6,
+  "parts": [
+   {
+    "name": "shaft",
+    "grid": [
+     36,
+     24
+    ],
+    "thin": 0.6,
+    "lines": [
+     "face = u*6",
+     "i = floor(min(face, 5.999))",
+     "f = face - i",
+     "a0 = i*tau/6",
+     "a1 = (i+1)*tau/6",
+     "H = mix(.11, .44, loud)",
+     "t = v*2 - 1",
+     "tip = smooth(1, .7, abs(t))",
+     "R = mix(.17, .14, loud)*max(tip, .001)",
+     "x = R*mix(cos(a0), cos(a1), f)",
+     "z = R*mix(sin(a0), sin(a1), f)",
+     "y = t*H*(1 + .06*sin(w)) + .08*(1 - abs(t))*0"
+    ],
+    "skin": [
+     "f = fract(u*6)",
+     "side = floor(u*6)",
+     "near = min(f, 1 - f)",
+     "edge = 1 - smooth(.03, .07, near)",
+     "t = abs(v*2 - 1)",
+     "ends = smooth(.72, .78, t)",
+     "collar = line(t + .75, .012)",
+     "alt = mod(side, 2)",
+     "streak = smooth(.25, .0, abs(f - .3 - .3*alt - .12*sin(v*5 + side)))",
+     "deep = .35 + .4*alt + .35*t",
+     "body = deep*(1 - .5*ends) + .3*streak",
+     "hot = max(edge, collar)*.9 + .25*ends*alt",
+     "gem = .55*ends + .35*streak*(1 - t)",
+     "glow = .8*max(edge, collar)",
+     "spark = .3*ends + .15*streak",
+     "wait = abs(v - .5)*1.2",
+     "shine = .6"
+    ]
+   }
+  ]
+ },
+ "company": {
+  "count": 100,
+  "seconds": 40,
+  "face": "same",
+  "lines": [
+   "x = hash(i, 1, 0)*56 - 28",
+   "y = hash(i, 2, 0)*56 - 28 + .5*sin(w + i)",
+   "z = hash(i, 3, 0)*56 - 28",
+   "size = .55 + .8*r1*r1 + .2",
+   "late = fract((x + 28)/30)"
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.5
+  ],
+  "beat": 0.4
+ },
+ "lives": {
+  "home": "field",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 50
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "rare": "seldom"
+}

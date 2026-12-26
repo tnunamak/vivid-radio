@@ -1,0 +1,139 @@
+{
+ "kit": 1,
+ "id": "umbrella-flock",
+ "name": "A flock of umbrellas",
+ "about": "Furled umbrellas fly past in a flock; when the song opens they all burst open at once and hang there, slowly turning.",
+ "kind": "creature",
+ "rare": "sometimes",
+ "size": 1.5,
+ "colours": [
+  [
+   "#ff4a3d",
+   "#ffd23a",
+   "#fff2d8"
+  ],
+  [
+   "#ffc21f",
+   "#ff5fa8",
+   "#fff6dc"
+  ],
+  [
+   "#19d3b4",
+   "#f4f1ff",
+   "#ffdf6a"
+  ],
+  [
+   "#ff5fb0",
+   "#7ae8ff",
+   "#fff0f6"
+  ]
+ ],
+ "body": {
+  "seconds": 6,
+  "parts": [
+   {
+    "name": "canopy",
+    "grid": [
+     64,
+     10
+    ],
+    "thin": 0.6,
+    "lines": [
+     "open = loud",
+     "a = u*tau + w",
+     "rib = abs(sin(u*pi*8))",
+     "or = .5*sin(v*1.45)*(1 - .07*v*(1 - rib))",
+     "oy = .27 - .40*(1 - cos(v*1.45)) + .075*v^4*rib",
+     "cr = (.015 + .085*sin(pi*v*.85)^.8)*(.75 + .45*rib*sin(pi*v))",
+     "cy = .36 - .60*v",
+     "rad = mix(cr, or, open)",
+     "x = rad*cos(a)",
+     "z = rad*sin(a)",
+     "y = mix(cy, oy, open)"
+    ],
+    "skin": [
+     "p = mod(floor(u*8), 2)",
+     "q = fract(u*8)",
+     "seam = smooth(.09, .03, min(q, 1-q))",
+     "rim = smooth(.87, .92, v)",
+     "body = .95 - .9*p - .9*max(seam,rim)",
+     "hot = .9*p*(1 - max(seam,rim))",
+     "gem = max(seam,rim)",
+     "glow = .14*p",
+     "spark = .55*rim + .25*seam",
+     "wait = v*.5",
+     "shine = .25"
+    ]
+   },
+   {
+    "name": "stick",
+    "as": "tube",
+    "grid": [
+     6,
+     30
+    ],
+    "thin": 0,
+    "lines": [
+     "s = v*1.0",
+     "t = clamp((v - .74)/.26)*pi*1.15",
+     "x = .085 - .085*cos(t)",
+     "y = if(v < .74, .48 - v/.74*.86, -.38 - .085*sin(t))",
+     "z = 0",
+     "r = if(v < .06, .006 + v*.2, if(v < .72, .018, .033))"
+    ],
+    "skin": [
+     "h = smooth(.7, .73, v)",
+     "body = .5*(1-h)",
+     "gem = .7",
+     "hot = .8*h",
+     "glow = .2*h",
+     "shine = .7"
+    ]
+   }
+  ]
+ },
+ "company": {
+  "count": 34,
+  "seconds": 50,
+  "face": "same",
+  "lines": [
+   "s = i/n",
+   "x = 7*(r1 - .5) + 5*cos(i*2.4)*sqrt(s) + .3*sin(w + i)",
+   "y = 9*(s - .5) + 1.2*(r2 - .5) + .35*sin(2*w + i*1.7)*(1 - .5*loud)",
+   "z = 5*sin(i*2.4)*sqrt(s) + 2*(r3 - .5)",
+   "size = .75 + .5*r1",
+   "roll = mix(.9 + .25*sin(3*w + i), .22*sin(2*w + i*2), loud)"
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.4
+  ],
+  "beat": 0.3,
+  "hurry": [
+   "loud",
+   0.3
+  ]
+ },
+ "lives": {
+  "home": "pass",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 40
+ },
+ "meets": {
+  "skins": [],
+  "companies": [
+   "foldbirds"
+  ]
+ }
+}

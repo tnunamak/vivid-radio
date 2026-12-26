@@ -33,7 +33,7 @@ export function createHosting(water, seed) {
     if (here?.guest.met != null) { if (!almanac.met.has(word(here.id))) almanac.note("kit-new"); almanac.note(word(here.id)); almanac.note(word(here.id, here.o) + (here.o.skin || here.o.company ? "" : "-bare")); here = null } else if (here?.guest.state === "gone") here = null
     if (!asked && t > since + 6 && kit.shelf.list.length) { asked = true; who = guestOf(kit.shelf.list, almanac); at = t + Math.max(60, (water.ends ?? since + 180) - t) * (.12 + .5 * almanac.chance("guest at")) }
     if (!who || t < at - 12) return; const dish = kit.ready(...who); if (t < at || dish.state === "making" || kit.guests.length || ["wonder", "meet"].includes(water.stage?.focus)) return
-    if (dish.state !== "ready") { who = null; return }
+    if (dish.state !== "ready") { who = who[1].skin || who[1].company ? [who[0], {}] : null; return } // a dress that does not fit: then as it was meant
     // For half a minute it waits for its moment and its light; then it comes anyway
     const {moments, air} = kit.shelf.of(who[0]).lives, m = water.medium, suits = (moments.includes("any") || moments.some(x => LIKES[x]?.(kit.heard))) && (air.includes("any") || !m || air.some(a => m[a] > .4))
     if (suits || t > at + 30) { here = {id: who[0], o: who[1], guest: kit.call(...who)}; who = null }

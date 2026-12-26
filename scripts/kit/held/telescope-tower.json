@@ -1,0 +1,176 @@
+{
+ "kit": 1,
+ "id": "telescope-tower",
+ "name": "A tower that opens like a telescope",
+ "about": "A pale tower of arches and balconies stands in the haze; at the loud its storeys rise apart and turn against each other, and lamp light shows inside.",
+ "kind": "place",
+ "rare": "sometimes",
+ "size": 7,
+ "colours": [
+  [
+   "#efe0c4",
+   "#ffb03a",
+   "#35e0d0"
+  ],
+  [
+   "#f4d3da",
+   "#ff6a3d",
+   "#ffe27a"
+  ],
+  [
+   "#cfe6e2",
+   "#ff4fa0",
+   "#ffd24a"
+  ]
+ ],
+ "body": {
+  "seconds": 8,
+  "parts": [
+   {
+    "name": "storey",
+    "as": "sheet",
+    "copies": 5,
+    "grid": [
+     64,
+     8
+    ],
+    "thin": 0.15,
+    "lines": [
+     "s = k/4",
+     "way = 1 - 2*mod(k,2)",
+     "a = u*tau + way*(loud*1.15 + .12*sin(w))*(.4 + s) + k*.39 + way*loud*.22*v",
+     "rad = (.25 - .032*k)*(1 - .05*v)",
+     "h = .135 - .008*k",
+     "y0 = -.47 + k*(.112 + .09*loud)",
+     "q = fract(u*8) - .5",
+     "arch = if(abs(q) < .33, .4*sqrt(max(0, 1 - (q/.33)^2)) + .42, 0)",
+     "vv = arch*.95 + v*(1 - arch*.95)",
+     "x = rad*cos(a)",
+     "z = rad*sin(a)",
+     "y = y0 + h*vv"
+    ],
+    "skin": [
+     "q = fract(u*8) - .5",
+     "edge = smooth(.24,.34,abs(q))",
+     "top = smooth(.86,.9,v)",
+     "rim = smooth(.13,.04,v)",
+     "body = .95 - .25*edge*(1-top) - .1*mod(floor(u*8),2)",
+     "hot = .9*top",
+     "gem = .9*rim*(1-top)",
+     "glow = .6*top + .7*rim",
+     "spark = .2*gem",
+     "wait = .15*k",
+     "shine = .2"
+    ]
+   },
+   {
+    "name": "core",
+    "as": "tube",
+    "copies": 5,
+    "grid": [
+     10,
+     3
+    ],
+    "thin": 1,
+    "lines": [
+     "y0 = -.47 + k*(.112 + .09*loud)",
+     "x = 0",
+     "z = 0",
+     "y = y0 - .09*loud + v*(.135 + .09*loud)",
+     "r = (.25 - .032*k)*(.34 + .42*loud)"
+    ],
+    "skin": [
+     "hot = .75",
+     "body = .15",
+     "glow = .25 + .9*line(u*8, .14)",
+     "wait = .1*r1"
+    ]
+   },
+   {
+    "name": "balcony",
+    "as": "sheet",
+    "copies": 5,
+    "grid": [
+     32,
+     2
+    ],
+    "thin": 0.2,
+    "lines": [
+     "a = u*tau",
+     "rad = (.25 - .032*k) + v*(.02 + .075*loud)",
+     "x = rad*cos(a)",
+     "z = rad*sin(a)",
+     "y = -.47 + k*(.112 + .09*loud) - .006 - .01*v"
+    ],
+    "skin": [
+     "edge = smooth(.6,.75,v)",
+     "body = .75 - .55*edge",
+     "gem = edge",
+     "spark = .5*edge",
+     "glow = .1*edge"
+    ]
+   },
+   {
+    "name": "roof",
+    "as": "sheet",
+    "grid": [
+     24,
+     8
+    ],
+    "thin": 0.3,
+    "lines": [
+     "a = u*tau - loud*1.2",
+     "rad = .14*(1 - v)^1.6 + .004",
+     "x = rad*cos(a)",
+     "z = rad*sin(a)",
+     "y = -.47 + 4*(.112 + .09*loud) + .10 + .12*loud + v*.17"
+    ],
+    "skin": [
+     "rib = line(u*8, .1)",
+     "body = .5",
+     "hot = .8 - .5*rib",
+     "gem = rib",
+     "glow = .3 + .4*rib",
+     "spark = .2*rib"
+    ]
+   }
+  ]
+ },
+ "company": {
+  "count": 3,
+  "seconds": 60,
+  "face": "same",
+  "lines": [
+   "x = if(i < .5, 0, if(i < 1.5, -7.5, 8))",
+   "y = if(i < .5, 0, if(i < 1.5, -2.5, -1.5)) + .4*sin(w + i*2)",
+   "z = if(i < .5, 0, if(i < 1.5, -5, -8))",
+   "size = if(i < .5, 1, .6)",
+   "late = i/3"
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.4
+  ],
+  "beat": 0.25
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 50
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ }
+}

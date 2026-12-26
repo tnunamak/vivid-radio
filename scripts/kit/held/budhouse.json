@@ -1,0 +1,261 @@
+{
+ "kit": 1,
+ "id": "budhouse",
+ "name": "The house that flowers",
+ "kind": "growth",
+ "about": "A great bud tiled like a temple roof stands shut in the quiet, and when the song opens its rows of plates fall open one after the other to show lit windows inside and a tower rising.",
+ "size": 9,
+ "colours": [
+  [
+   "#e8486a",
+   "#ffc247",
+   "#fff0c8"
+  ],
+  [
+   "#2fbfae",
+   "#ffb03a",
+   "#eafff4"
+  ],
+  [
+   "#f07a2a",
+   "#ffe27a",
+   "#fff2e0"
+  ]
+ ],
+ "body": {
+  "seconds": 6,
+  "parts": [
+   {
+    "name": "eaves",
+    "copies": 7,
+    "grid": [
+     8,
+     10
+    ],
+    "thin": 0.15,
+    "lines": [
+     "o = smooth(0.0, 0.45, loud)",
+     "a = mix(0.55, -0.62, o) + .02*sin(w + k)",
+     "c = mix(1.75, 0.55, o)",
+     "l = 0.52*v",
+     "rr = 0.13 + arcx(a, c*v, l)",
+     "y = -0.34 + arcy(a, c*v, l)",
+     "wd = (1 - v^3*.92)*1.0053",
+     "th = (k + 0)*0.8976 + (u - .5)*wd",
+     "rg = rr*(1 + .07*(1 - abs(u - .5)*2))",
+     "x = rg*cos(th)",
+     "z = rg*sin(th)"
+    ],
+    "skin": [
+     "tile = fract(v*5 + .5*abs(fract(u*4) - .5))",
+     "lip = smooth(.2,0,tile)",
+     "rim = max(smooth(.41,.49,abs(u-.5)), smooth(.9,.97,v))",
+     "body = .95 - .3*tile - .2*rim",
+     "hot = .1 + .15*lip",
+     "gem = .95*rim + .35*lip",
+     "spark = 1.1*rim",
+     "glow = .1*lip",
+     "wait = v*.5",
+     "shine = .25"
+    ]
+   },
+   {
+    "name": "eaves-rooms",
+    "copies": 7,
+    "grid": [
+     6,
+     8
+    ],
+    "thin": 0,
+    "lines": [
+     "o = smooth(0.0, 0.45, loud)",
+     "a = mix(0.55, -0.62, o) + .02*sin(w + k)",
+     "c = mix(1.75, 0.55, o)",
+     "l = 0.52*v",
+     "rr = 0.13 + arcx(a, c*v, l)",
+     "y = -0.34 + arcy(a, c*v, l)",
+     "wd = (1 - v^3*.92)*1.0053",
+     "th = (k + 0)*0.8976 + (u - .5)*wd",
+     "in = .014",
+     "x = max(rr - in, .004)*cos(th)",
+     "z = max(rr - in, .004)*sin(th)"
+    ],
+    "skin": [
+     "cx = fract(u*3)",
+     "cy = fract(v*5)",
+     "win = smooth(.16,.24,cx)*smooth(.84,.76,cx)*smooth(.14,.22,cy)*smooth(.82,.62,cy)*smooth(.06,.12,v)*smooth(.86,.8,v)",
+     "body = .45 - .35*win",
+     "hot = .06 + .95*win",
+     "gem = .05",
+     "glow = 1.25*win",
+     "wait = v*.8",
+     "shine = 0"
+    ]
+   },
+   {
+    "name": "walls",
+    "copies": 7,
+    "grid": [
+     8,
+     10
+    ],
+    "thin": 0.15,
+    "lines": [
+     "o = smooth(0.3, 0.75, loud)",
+     "a = mix(1.05, 0.05, o) + .02*sin(w + k)",
+     "c = mix(1.15, 0.45, o)",
+     "l = 0.66*v",
+     "rr = 0.1 + arcx(a, c*v, l)",
+     "y = -0.3 + arcy(a, c*v, l)",
+     "wd = (1 - v^3*.92)*1.0053",
+     "th = (k + 0.5)*0.8976 + (u - .5)*wd",
+     "rg = rr*(1 + .07*(1 - abs(u - .5)*2))",
+     "x = rg*cos(th)",
+     "z = rg*sin(th)"
+    ],
+    "skin": [
+     "tile = fract(v*5 + .5*abs(fract(u*4) - .5))",
+     "lip = smooth(.2,0,tile)",
+     "rim = max(smooth(.41,.49,abs(u-.5)), smooth(.9,.97,v))",
+     "body = .95 - .3*tile - .2*rim",
+     "hot = .1 + .15*lip",
+     "gem = .95*rim + .35*lip",
+     "spark = 1.1*rim",
+     "glow = .1*lip",
+     "wait = v*.5",
+     "shine = .25"
+    ]
+   },
+   {
+    "name": "walls-rooms",
+    "copies": 7,
+    "grid": [
+     6,
+     8
+    ],
+    "thin": 0,
+    "lines": [
+     "o = smooth(0.3, 0.75, loud)",
+     "a = mix(1.05, 0.05, o) + .02*sin(w + k)",
+     "c = mix(1.15, 0.45, o)",
+     "l = 0.66*v",
+     "rr = 0.1 + arcx(a, c*v, l)",
+     "y = -0.3 + arcy(a, c*v, l)",
+     "wd = (1 - v^3*.92)*1.0053",
+     "th = (k + 0.5)*0.8976 + (u - .5)*wd",
+     "in = .014",
+     "x = max(rr - in, .004)*cos(th)",
+     "z = max(rr - in, .004)*sin(th)"
+    ],
+    "skin": [
+     "cx = fract(u*3)",
+     "cy = fract(v*5)",
+     "win = smooth(.16,.24,cx)*smooth(.84,.76,cx)*smooth(.14,.22,cy)*smooth(.82,.62,cy)*smooth(.06,.12,v)*smooth(.86,.8,v)",
+     "body = .45 - .35*win",
+     "hot = .06 + .95*win",
+     "gem = .05",
+     "glow = 1.25*win",
+     "wait = v*.8",
+     "shine = 0"
+    ]
+   },
+   {
+    "name": "crown",
+    "copies": 5,
+    "grid": [
+     8,
+     10
+    ],
+    "thin": 0.15,
+    "lines": [
+     "o = smooth(0.55, 1.0, loud)",
+     "a = mix(1.42, 0.62, o) + .02*sin(w + k)",
+     "c = mix(0.55, 0.2, o)",
+     "l = 0.7*v",
+     "rr = 0.09 + arcx(a, c*v, l)",
+     "y = -0.24 + arcy(a, c*v, l)",
+     "wd = (1 - v^3*.92)*1.4074",
+     "th = (k + 0.25)*1.2566 + (u - .5)*wd",
+     "rg = rr*(1 + .07*(1 - abs(u - .5)*2))",
+     "x = rg*cos(th)",
+     "z = rg*sin(th)"
+    ],
+    "skin": [
+     "tile = fract(v*5 + .5*abs(fract(u*4) - .5))",
+     "lip = smooth(.2,0,tile)",
+     "rim = max(smooth(.41,.49,abs(u-.5)), smooth(.9,.97,v))",
+     "body = .95 - .3*tile - .2*rim",
+     "hot = .1 + .15*lip",
+     "gem = .95*rim + .35*lip",
+     "spark = 1.1*rim",
+     "glow = .1*lip",
+     "wait = v*.5",
+     "shine = .25"
+    ]
+   },
+   {
+    "name": "tower",
+    "as": "tube",
+    "grid": [
+     12,
+     20
+    ],
+    "thin": 0,
+    "lines": [
+     "o = smooth(.4, 1, loud)",
+     "x = 0",
+     "z = 0",
+     "y = -.48 + v*(.66 + .36*o)",
+     "floors = fract(v*5)",
+     "wall = (.15 - .06*v)*(1 + .4*smooth(.3,0,floors))",
+     "roof = max(v - .8, 0)/.2",
+     "r = if(v > .799, mix(.19, .004, sqrt(roof)), wall)"
+    ],
+    "skin": [
+     "f = fract(v*5)",
+     "a = fract(u*6)",
+     "top = smooth(.79,.81,v)",
+     "win = smooth(.18,.3,a)*smooth(.82,.7,a)*smooth(.3,.42,f)*smooth(.92,.8,f)*(1 - top)",
+     "ledge = smooth(.25,0,f)*(1 - top)",
+     "rib = smooth(.3,.48,abs(a - .5))*top",
+     "body = .65 - .4*win + .3*ledge",
+     "hot = win + .2*top",
+     "gem = .5*ledge + .9*rib",
+     "glow = 1.1*win",
+     "spark = .4*ledge + .8*rib",
+     "wait = v"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.5
+  ],
+  "beat": 0.3,
+  "swell": [
+   "breath",
+   0.04
+  ]
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 60
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "rare": "seldom"
+}

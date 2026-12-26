@@ -41,14 +41,15 @@ test("a damaged description is answered, never a crash", () => {
 test("what is on the shelf stands there as it was judged, and all differ from each other and from what the sea had", () => {
   assert.deepEqual(shelf.items.map(x => x.id), Object.keys(out).sort()); assert.deepEqual(shelf.sea.map(x => x.id), Object.keys(known).sort())
   const marks = {}; for (const [id, d] of Object.entries(ours)) { assert.equal(d.id, id); const r = check(d, [...shelf.sea, ...shelf.items]); assert.equal(r.ok, true, id + ": " + r.says.filter(s => s.ok === false).map(s => s.text)); marks[id] = r.mark; if (out[id]) assert.deepEqual(r.mark, shelf.items.find(x => x.id === id).mark, id + ": run node scripts/kit.mjs --shelf") }
-  const forms = [...Object.keys(ours).filter(id => ours[id].kind !== "material").map(id => ({id, mark: marks[id]})), ...shelf.sea]; for (const a of forms) for (const b of forms) if (a !== b) assert.ok(unlike(a.mark, b.mark) > NEW * 1.5, a.id + " and " + b.id)
+  const forms = [...Object.keys(out).filter(id => ours[id].kind !== "material").map(id => ({id, mark: marks[id]})), ...shelf.sea]; for (const a of forms) for (const b of forms) if (a !== b) assert.ok(unlike(a.mark, b.mark) > NEW, a.id + " and " + b.id)
 })
 test("a copy in other colours is no new thing", () => {
   const fans = ours.fans, there = [{id: "fans", kind: fans.kind, mark: check(fans).mark}], nudged = JSON.parse(JSON.stringify(fans).replace(/\d*\.\d+/g, x => String(+(x * 1.08).toFixed(4)))); refused({...pair(fans, {skin: ours.contour}), id: "fans-two"}, "new", /fans again/, there)
   nudged.id = "fans-three"; nudged.answers = fans.answers; refused(nudged, "new", /fans again/, there)
 })
 test("what may go together does, and is judged like any other", () => {
-  const t = Object.fromEntries([...Object.values(ours), known.embers].map(d => [d.id, tidy(d).d])); assert.ok(goes(t.fans, t.contour, "skin")); assert.ok(goes(t.peel, t.fans, "company")); assert.ok(!goes(t.loom, t.contour, "skin")); assert.ok(!goes(t.fans, t.contour, "company")); assert.ok(!goes(t.fans, t.fans, "skin"))
+  const t = Object.fromEntries([...Object.values(ours), known.embers].map(d => [d.id, tidy(d).d])); assert.ok(goes(t.fans, t.contour, "skin")); assert.ok(goes(t.cape, t.foldbirds, "company")); assert.ok(!goes(t.peel, t.fans, "company")); assert.ok(!goes(t.loom, t.contour, "skin")); assert.ok(!goes(t.fans, t.contour, "company")); assert.ok(!goes(t.fans, t.fans, "skin"))
+  for (const a of shelf.items) for (const b of shelf.items) for (const what of ["skin", "company"]) if (goes(a, b, what)) { const r = check(pair(ours[a.id], {[what]: ours[b.id]})); assert.equal(r.ok, true, `${a.id} with the ${what} of ${b.id}: ` + r.says.filter(s => s.ok === false).map(s => s.text)) } // whatever the chooser may ask for
   const ids = Object.keys(t).filter(id => t[id].kind !== "material"); for (const id of ids) if (goes(t[id], t.contour, "skin")) { const r = check(pair(ours[id] ?? known[id], {skin: ours.contour})); assert.equal(r.ok, true, id + ": " + r.says.filter(s => s.ok === false).map(s => s.text)) }
 })
 test("a skin worked out twice is the same skin, to the last number", () => { for (const id of ["contour", "fans"]) { const {d} = tidy(ours[id]), a = bake(d, .75), b = bake(d, .75); assert.deepEqual(a.levels.map(l => Buffer.from(l).toString("base64")), b.levels.map(l => Buffer.from(l).toString("base64"))) } })

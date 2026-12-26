@@ -8,4 +8,4 @@
    "skin": ["hot = 1", "glow = 1 + .9*cloud(cos(u*tau)*2, sin(u*tau)*2, v*6)", "wait = abs(v - .5)*.4"]}]},
  "company": {"count": 1, "seconds": 40, "face": "same", "lines": ["x = .3*sin(w)", "y = .4*sin(2*w)", "z = .3*cos(w)", "roll = .25*sin(w)"]},
  "answers": {"open": ["loud", 1], "glow": ["burst", 0.8], "beat": 0.6, "hurry": ["low", 0.3]},
- "lives": {"home": "pass", "air": ["night", "violet", "white"], "moments": ["loud", "release"], "stay": 45}, "meets": {"skins": ["any"], "companies": ["any"]}, "rare": "sometimes"}
+ "lives": {"home": "pass", "air": ["night", "violet", "white"], "moments": ["loud", "release"], "stay": 45}, "meets": {"skins": ["knot", "shards"], "companies": []}, "rare": "sometimes"}

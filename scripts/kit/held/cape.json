@@ -1,0 +1,148 @@
+{
+ "kit": 1,
+ "id": "cape",
+ "name": "An empty dancing coat",
+ "kind": "creature",
+ "about": "A long coat with nobody in it hangs folded and small, then flings its wide sleeves out and spins its hem into a great bell of folds.",
+ "size": 4,
+ "colours": [
+  [
+   "#e0243f",
+   "#ffcf4a",
+   "#4ff0e0"
+  ],
+  [
+   "#2fd6c0",
+   "#fff0b8",
+   "#ff5fa0"
+  ],
+  [
+   "#f4ead8",
+   "#ff6a2a",
+   "#7a8bff"
+  ]
+ ],
+ "body": {
+  "seconds": 4,
+  "parts": [
+   {
+    "name": "skirt",
+    "grid": [
+     64,
+     24
+    ],
+    "thin": 0.6,
+    "lines": [
+     "a = u*tau",
+     "gap = .06*(.3 + loud)",
+     "aa = gap + u*(tau - 2*gap) + pi*.5 + loud*v*v*1.3*(1 + 0*w)",
+     "fold = sin(a*9 + loud*v*3 + sin(w)*v)",
+     "R = mix(.075, .11, v) + loud*.36*pow(v, 1.6) + fold*v*mix(.018, .06, loud)",
+     "x = R*cos(aa)",
+     "z = R*sin(aa)*mix(.7, 1, loud)",
+     "y = .17 - v*mix(.62, .54, loud) + loud*v*v*(.09 + .07*sin(2*aa - 2*w))"
+    ],
+    "skin": [
+     "hem = smooth(.9, .93, v)",
+     "trim = max(1 - smooth(.012, .022, u), smooth(.978, .988, u))",
+     "fold = sin(u*tau*9)",
+     "body = .75 + .25*fold - .6*hem",
+     "hot = max(hem, trim)",
+     "gem = .8*line(v*1 - .36, .015)",
+     "glow = .7*max(hem, trim)",
+     "spark = .5*line(v*1 - .36, .015)",
+     "wait = v*.6",
+     "shine = .25"
+    ]
+   },
+   {
+    "name": "shoulders",
+    "grid": [
+     32,
+     10
+    ],
+    "thin": 0.5,
+    "lines": [
+     "a = u*tau",
+     "aa = a + pi*.5",
+     "R = mix(.05, .165, smooth(0, .2, v))*mix(1, .5, smooth(.3, 1, v))",
+     "x = R*cos(aa)*1.1",
+     "z = R*sin(aa)*.55",
+     "y = .36 - .19*v + .012*sin(w)"
+    ],
+    "skin": [
+     "lapel = line(u*1 + .5 - .06*v*0, .004)",
+     "col = 1 - smooth(.1, .16, v)",
+     "v1 = 1 - smooth(.012, .02, abs(abs(u - .5) - .5) - .07*(1 - v))",
+     "body = .9 - .5*col",
+     "hot = max(col, v1)",
+     "glow = .7*max(col, v1)",
+     "shine = .25"
+    ]
+   },
+   {
+    "name": "sleeve",
+    "as": "tube",
+    "copies": 2,
+    "grid": [
+     16,
+     24
+    ],
+    "thin": 0.6,
+    "lines": [
+     "s = 1 - 2*k",
+     "lift = loud*(.55 + .7*sin(w + k*2.4)*.6)",
+     "a = mix(-1.45 + .1*sin(w + k*pi), lift, loud)",
+     "c = mix(.05, .9*sin(w + k*pi), loud)",
+     "L = mix(.34, .46, loud)",
+     "x = s*(.12 + arcx(a, c, L*v))",
+     "y = .31 + arcy(a, c, L*v)",
+     "z = loud*.12*sin(w + k*pi)*v",
+     "r = mix(.038, .125, pow(v, 2.2))*mix(.85, 1.1, loud)*(1 + .14*sin(u*tau*5 + v*5)*v)",
+     "flat = .45"
+    ],
+    "skin": [
+     "cuff = smooth(.86, .9, v)",
+     "seam = line(u*2, .025)",
+     "body = .85 + .15*sin(u*tau*5 + v*5) - .6*cuff",
+     "hot = max(cuff, .7*seam)",
+     "glow = .7*cuff + .3*seam",
+     "wait = v*.5",
+     "shine = .25"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.4
+  ],
+  "beat": 0.3,
+  "hurry": [
+   "loud",
+   0.8
+  ]
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 40
+ },
+ "meets": {
+  "skins": [],
+  "companies": [
+   "foldbirds"
+  ]
+ },
+ "rare": "seldom"
+}

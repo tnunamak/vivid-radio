@@ -5,4 +5,4 @@
     "x = rad*cos(a) - qx*sin(a)", "z = rad*sin(a) + qx*cos(a)", "y = rise"],
    "skin": ["e = min(min(u, 1 - u), min(v, 1 - v))", "rim = 1 - smooth(.03, .13, e)", "dye = fract(k*.381)", "body = .5*step(dye, .4)", "hot = .5*step(.7, dye) + .4*rim", "gem = .7*step(.4, dye)*step(dye, .7)", "glow = .8*rim", "spark = .2*step(.4, dye)*step(dye, .7)", "clear = .72*(1 - rim)", "wait = k/n", "shine = .9"]}]},
  "company": {"count": 1, "seconds": 30, "face": "same", "lines": ["x = 0", "y = .15*sin(w)", "z = 0", "roll = .35*sin(w)"]},
- "answers": {"open": ["burst", 1], "glow": ["burst", 0.7], "beat": 0.6}, "lives": {"home": "lead", "air": ["any"], "moments": ["release"], "stay": 25}, "meets": {"skins": ["any"], "companies": []}, "rare": "sometimes"}
+ "answers": {"open": ["burst", 1], "glow": ["burst", 0.7], "beat": 0.6}, "lives": {"home": "lead", "air": ["any"], "moments": ["release"], "stay": 25}, "meets": {"skins": ["knot", "peel"], "companies": []}, "rare": "sometimes"}
