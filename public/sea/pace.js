@@ -1,8 +1,51 @@
+// A faster scene can look like a faster size. Put the old size back for a second reading
+// and require the trial to beat both neighbours. The page only saves a confirmed result.
+function fitPicture({scale, steady, least, soft, smooth, slow, rest}) {
+  let trial = null, idle = 0, misses = 0, learned = false
+  const change = to => { if (to === scale) return ""; scale = to; return "size" }
+  const smaller = () => Math.max(least, scale * .6)
+  return {
+    get scale() { return scale }, get steady() { return steady }, get trying() { return !!trial },
+    cancel() { if (!trial) return false; const original = trial.original; trial = null; return !!change(original) },
+    judge(card, late, passed) {
+      if (steady) return ""
+      if (trial) {
+        if (!trial.sample) {
+          // Still badly overloaded? Try a deeper cut now, then compare that with the original.
+          if (scale < trial.original && card > slow && late && scale > least) return change(smaller())
+          trial.sample = card; trial.size = scale
+          return change(trial.original)
+        }
+        const {before, sample, size} = trial; trial = null
+        const down = size < scale, best = Math.min(before, card)
+        if (down ? sample < best * .92 : sample <= Math.max(smooth, best * 1.03)) {
+          learned = down; misses = 0; idle = rest
+          return change(size)
+        }
+        // A smaller picture that once proved its worth can be at the limit of what
+        // helps. A failed attempt to go further says nothing about the original gain.
+        if (down && learned) soft = scale
+        if (down && !learned && ++misses >= 2) { steady = true; return change(1) }
+        idle = rest * (down ? 1 : 4)
+        return ""
+      }
+      if (card <= slow && (idle -= passed) > 0) return ""
+      let to = scale
+      if (late && card > slow && scale > least) to = smaller()
+      else if (scale < 1 && (card < smooth * .8 || !learned && scale <= soft)) to = 1
+      else if (late && card > smooth && scale > soft) to = Math.max(soft, scale * Math.min(.625, smooth / card))
+      if (to === scale) return ""
+      trial = {original: scale, before: card}
+      return change(to)
+    },
+  }
+}
+
 /** Is this device keeping up, and how large a picture does it bear? Pictures are counted against the clock, so a device that hangs is noticed
  * as soon as a slow one. Another size costs one picture, so it is tried: a smaller one stays only if the card gains by it, a larger one only
  * if the card does not notice. Many phones are slow for other reasons than the number of dots, and a coarse picture would be given for nothing.
- * What did not help is left alone for a while, longer each time. */
-export function createPace({phone = false, scale = 1, least = .3, soft = .5, settle = 3000, window = 2500, smooth = 15, slow = 70, hopeless = 160, rest = 8000} = {}) {
+ * Two failed cuts leave a full picture in place for the visit. */
+export function createPace({phone = false, scale = 1, steady = false, least = .3, soft = .5, settle = 3000, window = 2500, smooth = 15, slow = 70, hopeless = 160, rest = 8000} = {}) {
   // One observation per picture, including opening. A card that waited for the screen can report a whole refresh for
   // a picture that came on time. Use the gap to judge lateness, and the card to compare two sizes when one is tried.
   const most = phone ? 16 : 48
@@ -12,8 +55,8 @@ export function createPace({phone = false, scale = 1, least = .3, soft = .5, set
   let screen = 1000 / 60; const beats = []
   const uploadBytes = 300000
   let uploadRoom = uploadBytes
-  let wait = settle, time = 0, drawing = 0, count = 0, samples = 0, mean = 0, bad = 0, idle = 0, pause = rest, way = -1, from = null, last = 0
-  const size = x => Math.min(1, Math.max(least, x)), go = (to, card) => { if (to === scale) return ""; from = {scale, card}; scale = to; wait = 500; return "size" }
+  const fit = fitPicture({scale, steady, least, soft, smooth, slow, rest})
+  let wait = settle, time = 0, drawing = 0, count = 0, samples = 0, mean = 0, bad = 0, last = 0
   return {
     // A picture owes the viewer fresh shadows. Scenery joins in bounded amounts, and the far learns how much
     // fits beside both. Keep these in their own units: a byte of mesh and a strip of rays have no fixed exchange rate.
@@ -48,21 +91,12 @@ export function createPace({phone = false, scale = 1, least = .3, soft = .5, set
       if (time < window) return ""
       const onTime = !late, measured = samples > 0, card = measured ? last = drawing / samples : last, passed = time; mean = time / count; bad = mean > hopeless ? bad + 1 : 0; time = drawing = count = samples = late = 0
       if (bad > (card > slow ? 5 : 2)) return "hopeless"
-      if (!measured) return ""
-      if (from) { // the size on trial
-        const was = from, kept = scale < was.scale ? card < was.card * .92 : card <= Math.max(smooth, was.card * 1.03); from = null
-        if (!kept) { way = scale < was.scale ? 1 : -1; scale = was.scale; idle = pause; pause = Math.min(pause * 2, 12e4); wait = 500; return "size" }
-        pause = rest; if (scale > was.scale && card < smooth * .8) idle = 0 // there is more to have
-      }
-      if ((idle -= passed) > 0) return ""
-      if (!onTime && card > slow && way < 0 && scale > least) return go(size(scale * .6), card)
-      if (card <= smooth) return card < smooth * .8 ? go(size(scale * Math.min(2, smooth * .9 / card)), card) : ""
-      if (way < 0 && scale <= soft) way = 1
-      if (way > 0 && scale === 1) way = -1
-      if (onTime && way < 0) return "" // a full refresh on the fence alone is no reason to shrink
-      return way < 0 ? go(size(Math.max(soft, scale * .72)), card) : go(size(scale * 1.25), card)
+      if (!measured) return fit.cancel() ? "size" : ""
+      const action = fit.judge(card, !onTime, passed)
+      if (action) wait = 500 // let old-size fences clear
+      return action
     },
-    get scale() { return scale }, get trying() { return !!from }, get mean() { return mean }, get card() { return last },
-    rest() { time = drawing = count = samples = late = 0; wait = settle; if (from) { scale = from.scale; from = null; return true } return false }, // the page was hidden: what was measured says nothing
+    get scale() { return fit.scale }, get trying() { return fit.trying }, get steady() { return fit.steady }, get mean() { return mean }, get card() { return last },
+    rest() { time = drawing = count = samples = late = 0; wait = settle; return fit.cancel() }, // the page was hidden: what was measured says nothing
   }
 }

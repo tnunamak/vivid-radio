@@ -796,3 +796,56 @@ test("a beat travels through the distance and swells: no place in it flashes", a
   const sung = far => film(n => ({mass: far * drum(n * .6).mass, sing: .5 + .4 * Math.sin(n / 40)})).list; assert.ok(sung(.15).reduce((sum, x) => sum + x) > 1.15 * film(n => ({mass: .15 * drum(n * .6).mass, sing: 0})).list.reduce((sum, x) => sum + x), "a faint bass does not silence the voice")
   assert.ok(Math.max(...film(() => ({mass: 0, sing: 0})).seen) < .01, "silence sends nothing")
 })
+
+test("replaying phone timings keeps full detail where dots cost nothing, and finds a useful size where they do", () => {
+  // Card means in successive 15 s reports. Reconstruct screen ticks from the cost, not
+  // the recorded sizes. The first 23 s were opening and the next two means include stalls.
+  const card = [35.9, 49.3, 19.6, 19.4, 19.7, 20.3, 20.3, 22.2, 27.2, 31.2, 21.3, 20.4, 25.1, 23.2, 25.3, 27.2, 19.2, 25.3]
+  const cost = ms => ms < 15000 ? card[0] : ms < 21000 ? card[1] : card[2 + Math.floor((ms - 21000) / 15000)]
+  function play(load, duration, hz = 60, steady = false) {
+    const p = createPace({phone: true, steady}), changes = [], beat = 1000 / hz
+    let gap = 0, debt = beat
+    for (let ms = 0; ms < duration; ms += beat) {
+      p.tick(beat); gap += beat; debt -= beat
+      if (debt > .001) continue
+      const gpu = load(ms, p.scale)
+      debt += Math.max(beat, gpu)
+      if (p.picture(gap, gpu) === "size") changes.push([Math.round(ms), p.scale])
+      gap = 0
+    }
+    return {changes, scale: p.scale, steady: p.steady, trying: p.trying}
+  }
+  const visit = play(cost, 260000)
+  assert.ok(visit.changes.length <= 4 && visit.scale === 1 && visit.steady, JSON.stringify(visit))
+  assert.deepEqual(play(cost, 260000, 60, true).changes, [])
+  for (const share of [1, .5]) {
+    const follows = play((t, s) => cost(t + 21000) * (1 - share + share * s), 20000)
+    assert.ok(follows.scale < 1 && !follows.trying && !follows.steady && 19.4 * (1 - share + share * follows.scale) <= 16.7, JSON.stringify(follows))
+  }
+  const heavy = play(t => t > 20000 && t < 40000 ? 42 : 12, 90000)
+  assert.equal(heavy.scale, 1); assert.ok(heavy.changes.length <= 4)
+  assert.deepEqual(play(() => 28, 60000, 30).changes, [])
+})
+
+test("a size trial has to beat the scene on both sides, even when the scene changes during the trial", () => {
+  const p = createPace({window: 100, settle: 0, rest: 0})
+  const sample = (card, ms = 600) => { for (let i = 0; i < ms / 50; i++) p.picture(50, card) }
+  sample(32, 100); assert.ok(p.scale < 1 && p.trying)
+  sample(20); assert.ok(p.scale === 1 && p.trying)
+  sample(20); assert.ok(p.scale === 1 && !p.trying && !p.steady)
+  sample(20, 100); sample(20); sample(32)
+  assert.ok(p.scale === 1 && !p.trying && p.steady)
+})
+
+test("a steady size lasts a day without extending the simpler water or a later visit", async () => {
+  const {fits} = await alone("live.js")
+  let saved
+  const store = {getItem: () => saved, setItem: (_, value) => { saved = value }}
+  fits.keep(store, 1, 5000, 1000, true)
+  assert.equal(fits.steady(store, 4999), false)
+  assert.equal(fits.steady(store, 4999 + 864e5), true)
+  assert.equal(fits.plain(store, 4999 + 864e5), 0)
+  assert.equal(fits.steady(store, 5000 + 864e5), false)
+  fits.keep(store, .5, 6000)
+  assert.equal(fits.steady(store, 7000), false); assert.equal(fits.steady(null, 7000), false)
+})
