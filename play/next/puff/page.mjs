@@ -33,7 +33,7 @@ const play = (name, ...a) => juice.sound(name, ...a), from = x => kit?.place((x 
 const saved = () => { try { return clamp(+(localStorage.getItem("puff:level") ?? 1) || 1, 1, LEVELS.length); } catch { return 1; } };
 const climb = () => { try { if (!ask.has("level")) localStorage.setItem("puff:level", Math.min(LEVELS.length, level + 1)); } catch { /* A private window forgets. */ } };
 function restart() {
-  const seed = ask.has("seed") && !log?.length ? +ask.get("seed") : Math.random() * 2 ** 31 | 0; s = start(seed); level = ask.has("level") ? clamp(+ask.get("level"), 1, LEVELS.length) : saved(); house = createHouse({ side: 1, seed, level }); log = []; news = []; mine = null; looks = new Map(); wakes = []; blots = []; bubbles = []; ghosts = []; thread = null; notch = 0; path = null; lastMuch = null; seen = {}; hold = 0; ended = 0; swing = 0; juice.clear();
+  const seed = ask.has("seed") && !log?.length ? +ask.get("seed") : Math.random() * 2 ** 31 | 0; s = start(seed); level = ask.has("level") ? clamp(+ask.get("level"), 1, LEVELS.length) : saved(); house = createHouse({ side: 1, seed, level }); waiting = null; log = []; news = []; mine = null; looks = new Map(); wakes = []; blots = []; bubbles = []; ghosts = []; thread = null; notch = 0; path = null; lastMuch = null; seen = {}; hold = 0; ended = 0; swing = 0; juice.clear();
 }
 const lookOf = f => { let l = looks.get(f.id); if (!l) looks.set(f.id, l = createLook(f)); return l; };
 // The fish that waits to be thrown is only a picture until it is let go.
