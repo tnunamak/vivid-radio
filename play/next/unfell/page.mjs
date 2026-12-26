@@ -61,6 +61,7 @@ function say(text) {
 }
 function reset(match) {
   sound.halt();
+  $("#notice").textContent = "";
   s = match;
   log = [];
   due = [];
@@ -73,9 +74,9 @@ function reset(match) {
 }
 function open() {
   const incoming = openLink(location.hash, { show: true });
-  if (location.hash && !incoming) say("This link is incomplete. A new fall has started.");
   const initial = url.searchParams.has("seed") ? Number(url.searchParams.get("seed")) : seed();
   reset(incoming || start(initial, { pair: url.searchParams.has("pair") }));
+  if (location.hash && !incoming) say("This link is incomplete. A new fall has started.");
 }
 function again(keep) {
   const level = keep || s.pair ? s.level : Math.min(LEVELS, s.level + (s.winner === 0 ? 1 : 0));
@@ -107,6 +108,7 @@ function send(letter, e) {
 canvas.addEventListener("pointerdown", e => {
   if (mine !== null || e.button !== 0) return;
   changeUntil = 0;
+  $("#notice").textContent = "";
   copy.hidden = true;
   if (s.phase === "over") {
     again(false);

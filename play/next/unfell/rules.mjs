@@ -204,8 +204,10 @@ export function restore(seed, strokes, show = false) {
 // Rows are [letter, x, y] as in the theatre. Going down, moving and
 // lifting between two frames must still make one complete stroke.
 export function step(s, due = []) {
-  s.events.length = 0;
+  // A frame can contain two ticks. If the first finished the match,
+  // keep that whole last tick, including its events, for the recorder.
   if (s.phase === "over") return;
+  s.events.length = 0;
   s.tick++;
   s.age++;
   if (s.phase === "fall") {
