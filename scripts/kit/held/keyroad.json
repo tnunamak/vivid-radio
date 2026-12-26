@@ -1,0 +1,141 @@
+{
+ "kit": 1,
+ "id": "keyroad",
+ "name": "A road of keys",
+ "kind": "place",
+ "about": "A curved piano keyboard with nobody at it floats and plays itself, and when the song opens its twenty keys climb and wind into a steep spiral stair.",
+ "size": 7.2,
+ "colours": [
+  [
+   "#fff4dc",
+   "#ffb43c",
+   "#40e8ff"
+  ],
+  [
+   "#fff4dc",
+   "#ff5a9a",
+   "#ffd24a"
+  ],
+  [
+   "#e8fbff",
+   "#38d8ff",
+   "#ffb43c"
+  ]
+ ],
+ "body": {
+  "seconds": 2.4,
+  "parts": [
+   {
+    "name": "ivory",
+    "copies": 12,
+    "grid": [
+     8,
+     10
+    ],
+    "thin": 0,
+    "lines": [
+     "s = k",
+     "q = s/11",
+     "th = (q - .5)*2.5",
+     "ph = q*tau*1.25 - 2.4",
+     "a = u*tau + pi/4",
+     "end = if(v > .95, 0, 1)*if(v < .05, 0, 1)",
+     "t = clamp((v - .1)/.8)",
+     "d = (t - .5)*0.46 + 0",
+     "cx = clamp(cos(a)*1.42, -1, 1)*end*mix(.056, .104, loud)",
+     "h = clamp(sin(a)*1.42, -1, 1)*end*0.036 + 0 - .07*max(sin(w - q*7), 0)^4*t",
+     "rq = .60 + d",
+     "xq = rq*sin(th) + cx*cos(th)",
+     "zq = .46 - rq*cos(th) + cx*sin(th)",
+     "rl = .31 + d",
+     "xl = rl*sin(ph) + cx*cos(ph)",
+     "zl = rl*cos(ph) - cx*sin(ph)",
+     "x = mix(xq, xl, loud)",
+     "y = mix(h*.8 - zq*.65, h + mix(-.75, .75, q), loud)",
+     "z = mix(zq*.8 + h*.65, zl, loud)"
+    ],
+    "skin": [
+     "top = step(u,.25)",
+     "front = 1 - smooth(.1,.22,v)",
+     "rim = top*max(smooth(.075,.118,abs(u-.125)), front)",
+     "under = 1 - top",
+     "body = 1.0 - .45*under - .3*front",
+     "hot = .9*front + .5*rim + .4*under",
+     "gem = .25*rim",
+     "glow = .4*rim + .35*front",
+     "wait = v*.5",
+     "shine = .2"
+    ]
+   },
+   {
+    "name": "ebony",
+    "copies": 8,
+    "grid": [
+     8,
+     10
+    ],
+    "thin": 0,
+    "lines": [
+     "s = k + if(k > 1.5, 1, 0) + if(k > 4.5, 1, 0) + if(k > 6.5, 1, 0) + .5",
+     "q = s/11",
+     "th = (q - .5)*2.5",
+     "ph = q*tau*1.25 - 2.4",
+     "a = u*tau + pi/4",
+     "end = if(v > .95, 0, 1)*if(v < .05, 0, 1)",
+     "t = clamp((v - .1)/.8)",
+     "d = (t - .5)*0.27 + 0.095",
+     "cx = clamp(cos(a)*1.42, -1, 1)*end*mix(.031, .052, loud)",
+     "h = clamp(sin(a)*1.42, -1, 1)*end*0.034 + 0.095 - .07*max(sin(w - q*7), 0)^4*t",
+     "rq = .60 + d",
+     "xq = rq*sin(th) + cx*cos(th)",
+     "zq = .46 - rq*cos(th) + cx*sin(th)",
+     "rl = .31 + d",
+     "xl = rl*sin(ph) + cx*cos(ph)",
+     "zl = rl*cos(ph) - cx*sin(ph)",
+     "x = mix(xq, xl, loud)",
+     "y = mix(h*.8 - zq*.65, h + mix(-.75, .75, q), loud)",
+     "z = mix(zq*.8 + h*.65, zl, loud)"
+    ],
+    "skin": [
+     "top = step(u,.25)",
+     "rim = max(top*smooth(.07,.115,abs(u-.125)), 1 - smooth(.1,.2,v))",
+     "body = .03",
+     "gem = .95*rim",
+     "spark = 1.2*rim",
+     "hot = .02",
+     "shine = .5"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.4
+  ],
+  "beat": 0.35,
+  "hurry": [
+   "loud",
+   0.4
+  ]
+ },
+ "lives": {
+  "home": "pass",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 40
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "rare": "sometimes"
+}

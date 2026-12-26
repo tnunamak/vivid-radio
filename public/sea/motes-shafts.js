@@ -56,13 +56,13 @@ void main(){
   quad.frustumCulled = false
   const run = (mat, to) => { quad.material = mat; renderer.setRenderTarget(to); renderer.render(quad, cam) }
   const BEAMS = {night: [.30, 1.0, 1.15], white: [.10, .08, .05], gold: [1.1, .55, .22], violet: [.75, .30, 1.25]} // the shafts' colour in each medium
-  let rare = 0
+  let rare = 0, last = null
   return {
     draw(frame) {
       const m = water.medium, tint = own.uTint.value.set(0, 0, 0)
       for (const [name, c] of Object.entries(BEAMS)) { const k = m ? m[name] : name === "night" ? 1 : 0; tint.x += c[0] * k; tint.y += c[1] * k; tint.z += c[2] * k }
       // Shafts are a rare event: they open with a release in the music and close again within seconds.
-      const music = frame.music ?? {}; rare += (Math.max(music.release ?? 0, music.hitSwell ?? 0) - rare) * .03
+      const music = frame.music ?? {}; rare += (Math.max(music.release ?? 0, music.hitSwell ?? 0) - rare) * (1 - .97 ** (last === null ? 1 : Math.max(0, frame.t - last) * 60)); last = frame.t // by the clock, not by the picture: a slow phone sees them open as fast
       const wake = THREE.MathUtils.smoothstep(frame.life, .1, .95)
       own.uInvProj.value.copy(camera.projectionMatrixInverse); own.uCam.value.copy(camera.matrixWorld)
       own.uStrength.value = (.06 + .94 * Math.min(1, rare * 1.4)) * (.38 + .62 * wake * wake + .1 * water.uniforms.uSwell.value * wake)

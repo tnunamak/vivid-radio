@@ -105,6 +105,7 @@ One word for one idea. Each word links to the code that defines it. When the cod
 | Cue | The word beside your jelly in Last Light that names the next move while it can be made. | [`cue`](../public/last-light/teach.mjs) |
 | Swell | Five seconds in Last Light, set off by a lift in the song, when whirls heat faster. | [`createMatch`](../public/last-light/rules.mjs) |
 | Rival | A jelly in Last Light played by the computer. It sees and reacts like a player and gets no extra light. | [`createRival`](../public/last-light/rivals.mjs) |
+| Ingredient | A creature, growth, place, effect or skin of the new sea that is written as data and judged before anybody sees it. | [`check`](../public/sea/kit-check.js) |
 | Migration | Ribbons of animals that cross the world and part around a pilot. | [`createMigration`](../public/migration.js) |
 | Composition | A plan for a scene made before it is drawn: one focus, a witness of scale, light, shadow and empty space. | [`compose`](../world/composition.mts) |
 | Tier | The level of detail a device draws at. A lower tier draws less and simulates the same. | [`fixedTier`](../public/world.js) |

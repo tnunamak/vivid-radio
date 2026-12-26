@@ -10,6 +10,7 @@
 // form on the card (song-form.js). Published: water.song = {x, y, z, radius, ready 0..1, from: a good place for the lens, flying 0..1}.
 import * as THREE from "/vendor/three-160.module.js"
 import {createForms, N, ROWS} from "./song-form.js"
+import {detailScale, level} from "./life-sight.js"
 const {sin, cos, min, max, abs, PI, floor, exp, sqrt, atan2, pow} = Math, hypot = (a, b, c = 0) => sqrt(a * a + b * b + c * c)
 const clamp = (x, a = 0, b = 1) => min(b, max(a, x)), ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }, mix = (a, b, k) => a + (b - a) * k
 const rnd = (i, k) => { const x = sin(i * 127.1 + k * 311.7) * 43758.5453; return x - floor(x) }
@@ -24,6 +25,8 @@ const ORDERS = {
 
 export function create(ctx) {
   const {water, quality, seed} = ctx, phone = quality.name === "phone", data = new Float32Array(N * ROWS * 4), score = new THREE.DataTexture(data, N, ROWS, THREE.RGBAFormat, THREE.FloatType)
+  // A whole arch changes on each step. Write its six texels straight into the score.
+  const put = (i, x, y, z, w) => { data[i] = x; data[i + 1] = y; data[i + 2] = z; data[i + 3] = w }
   score.minFilter = score.magFilter = THREE.NearestFilter; score.needsUpdate = true
   const forms = createForms(ctx, score), arches = [], at = new THREE.Vector3(), lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 30)
   let laid = 0, travel = 0, since = 0, last = null, before = null, phrase = {n: 0, id: 0, scale: 1, beats: 0, tint: 0}, order = null, fixed = false, roll = 0, silent = 0, beats = [], gaps = [], flight = null, lastFlight = -99, began = 0, releasing = false, opened = 0, give = 13, soft = .1, hold = 0, shown = -1, leaps = 0, planned = water.cues
@@ -85,6 +88,8 @@ export function create(ctx) {
   // the middle of the flying one, go seconds after it leaves
   const centre = (f, go, open) => { const run = 1.8 * go + .11 * go * go - f.body * .3, u = min(80, 15 * open + .2 * go * go); return {x: f.x + f.c * run - f.s * f.side * u * .5, y: f.y + u, z: f.z + f.s * run + f.c * f.side * u * .5} }
   const beatAt = x => { let g = 0; for (const b of beats) { const d = x - b.t; if (d > 0 && d < 1.6) g = max(g, min(1, d / .09) * exp(-d * 3.4) * b.k) } return g }
+  // The upper median beat gap is under half a second exactly when a majority are that short.
+  const fast = () => { let short = 0; for (const gap of gaps) if (gap < .5) short++; return short * 2 > gaps.length }
   function step(frame) {
     const {t, dt, music: m, lead} = frame, p = lead.position
     for (const k in ear) { ear[k] += (m[k] - ear[k]) * min(1, dt * 3); slow[k] += (m[k] - slow[k]) * min(1, dt / 5) }
@@ -93,7 +98,7 @@ export function create(ctx) {
     if (m.beat) { if (beats.length && t - beats[0].t < 1.6) { gaps.push(t - beats[0].t); if (gaps.length > 24) gaps.shift() } beats.unshift({t, k: clamp(.45 + m.kick * .6)}); if (beats.length > 14) beats.pop(); phrase.beats++ }
     silent = m.level < .03 ? silent + dt : 0; if (silent > 1.5 && laid) { fixed = false; order = null; gaps = []; began = t; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0} }
     const up = m.release > .5 && !releasing; releasing = m.release > (releasing ? .25 : .5)
-    if (phrase.beats >= (gaps.length > 4 && [...gaps].sort((a, b) => a - b)[gaps.length >> 1] < .5 ? 16 : 8) || up && phrase.n > 3) { const id = phrase.id + 1; phrase = {n: 0, id, beats: 0, scale: .74 + .56 * rnd(id, 7) + (up ? .22 : 0), tint: (k => (k < 0 ? -1 : 1) * clamp(.12 + abs(k), 0, .4))((ear.level - slow.level) * 1.6 + (id % 2 ? .2 : -.2) + (rnd(id, 9) - .5) * .3)} }
+    if (phrase.beats >= (gaps.length > 4 && fast() ? 16 : 8) || up && phrase.n > 3) { const id = phrase.id + 1; phrase = {n: 0, id, beats: 0, scale: .74 + .56 * rnd(id, 7) + (up ? .22 : 0), tint: (k => (k < 0 ? -1 : 1) * clamp(.12 + abs(k), 0, .4))((ear.level - slow.level) * 1.6 + (id % 2 ? .2 : -.2) + (rnd(id, 9) - .5) * .3)} }
     if (up) opened = 1; opened *= exp(-dt * .5)
     const gone = last ? hypot(p.x - last.x, p.y - last.y, p.z - last.z) : 9
     if (m.beat && gone > ORDERS[order ?? "nave"].gap * .8 || gone > 5.6) lay(frame, m.beat); else if (m.beat && last) last.strong = max(last.strong, m.kick)
@@ -123,7 +128,7 @@ export function create(ctx) {
         a.px = mix(a.px, flight.x + flight.c * run, K) - flight.s * flight.side * up1 * .5; a.pz = mix(a.pz, flight.z + flight.s * run, K) + flight.c * flight.side * up1 * .5; a.py = mix(a.py, flight.y + 2.5 * sin(q * 5 - F * .5), K) + up1 - 2.6 * stroke * k * (1 - q * .5)
         const turn = atan2(a.c * flight.s - a.s * flight.c, a.c * flight.c + a.s * flight.s) * k, C = cos(turn), S = sin(turn); hc = a.c * C - a.s * S; hs = a.s * C + a.c * S; a.glow += .3 * k; a.gone = ss(34, 45, F); a.wing = k }
       a.lift = lift; a.land = max(land + breath * 1.2, lift + .06); a.roll = r; const g = a.grow * (1 - a.gone); a.R = max(.01, R0 * g * (1 + breath)); a.L = max(.01, L0 * g * (1 + breath)); a.crown = a.crown0 * g * (1 - a.wing)
-      data.set([a.px, a.py, a.pz, a.birth], D); data.set([hc, hs, a.roll, a.crown], D + N * 4); data.set([a.R, a.L, a.lift, a.land], D + N * 8); data.set([a.low, a.high, a.voice, a.e], D + N * 12); data.set([a.link, a.wing, a.h, a.paint], D + N * 16); data.set([a.grow, a.set * (1 - a.gone), a.glow, a.wing], D + N * 20)
+      put(D, a.px, a.py, a.pz, a.birth); put(D + N * 4, hc, hs, a.roll, a.crown); put(D + N * 8, a.R, a.L, a.lift, a.land); put(D + N * 12, a.low, a.high, a.voice, a.e); put(D + N * 16, a.link, a.wing, a.h, a.paint); put(D + N * 20, a.grow, a.set * (1 - a.gone), a.glow, a.wing)
     }
     // where to look back: the finished middle of it, and a place for the lens beside our own path
     const back = arches.length ? clamp((travel - arches[0].arc) * .5, 18, 62) : 0; let want = null; for (const a of arches) if (travel - a.arc < back) { want = a; break }
@@ -138,17 +143,19 @@ export function create(ctx) {
 
   function draw({camera, lead}) {
     camera.updateMatrixWorld(); lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); forms.begin(); score.needsUpdate = true
-    const eye = camera.position, cap = phone ? 24 : 42, tower = phone ? 60 : 200
+    const eye = camera.position, cap = phone ? 24 : 42, scale = detailScale(ctx)
     for (let k = 0; k < arches.length; k++) { const a = arches[k]; if (a.grow < .02 && !a.wing || a.gone > .99) continue
       ball.center.set(a.px, a.py + a.crown * .3, a.pz); const far = ball.center.distanceTo(eye); ball.radius = 22 + (a.tower ? 20 : 0) + a.wing * 26; if (far > 215 || far + 40 < give || !lens.intersectsSphere(ball)) continue
-      const near = far < cap, mid = far < cap * 2.2, fade = 1 - a.gone
+      const apparent = scale / max(far, .1), fade = 1 - a.gone
+      a.ribLevel = level(a.ribLevel, apparent, [1 / cap]); a.bloomLevel = level(a.bloomLevel, apparent, [1 / (cap * .6)])
+      const near = a.ribLevel === 0
       for (const x of a.items) { let name = x[0], w = fade
         if (name === "rib") { name = near ? "rib" : "ribFar"; if (a.id % 3) w *= 1 - .72 * a.wing }
         else if (name === "lace") { if (a.set < .3 || far > cap + 14) continue; w *= 1 - ss(cap, cap + 12, far) }
         else if (name === "spire") { if (a.set < .4) continue; name = near ? "spire" : "spireFar"; if (x[4] < 0) w *= 1 - a.wing; else w *= 1 - a.wing * (x[3] > 0 ? 1 : .2); if (w < .02) continue }
         else if (name === "lamp") { if (far > 110) continue; w *= (1 - ss(85, 108, far)) * (1 - a.wing) }
         else if (name === "stair") w *= 1 - a.wing
-        else if (name === "bloom") { if (a.set < .5 || far > cap * 2.6) continue; w *= 1 - ss(cap * 2, cap * 2.6, far); name = far < cap * .6 ? "bloom" : "bloomFar" }
+        else if (name === "bloom") { if (a.set < .5 || far > cap * 2.6) continue; w *= 1 - ss(cap * 2, cap * 2.6, far); name = a.bloomLevel === 0 ? "bloom" : "bloomFar" }
         if (name === "stair" && w < .02) continue; forms.put(name, x[1], x[2], x[3], x[4], x[5], x[6], x[7], w) }
       if (a.wing > .05 && a.miss && k + 1 < arches.length && arches[k + 1].wing > .05) for (const [side, from, to] of a.miss) forms.put("wall", a.i, side, from, to, 3, a.h, .03, a.wing * fade) }
     forms.end()

@@ -6,7 +6,7 @@
 // the eye stands STAND from its middle. The eye does not fall straight: path(Z) says from which side it looks, and it swings round as it falls.
 // Each ball has a skin with thickness, which tears open from the middle when we come near.
 import * as THREE from "/vendor/three-160.module.js"
-import {NOISE, SHARED, TISSUE, FOREST, STORM} from "./dive-carve.js"
+import {NOISE, SHARED, CELL_SHAPE, TRUNK_SHAPE, TISSUE, FOREST, STORM} from "./dive-carve.js"
 export const LAYERS = [0, 2.9, 5.7]
 const STAND = 2.1445, SIZE = [7.3, 40, 1], TILE = 2.3, WOOD = 7, BLOCK = 8 // points of the picture in one side of a tile that shares its first steps
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
@@ -26,16 +26,37 @@ export function createInside({renderer, post, quality, water}, END) {
   const trunks = new THREE.DataTexture(new Float32Array(32 * 32 * 4), 32, 32, THREE.RGBAFormat, THREE.FloatType)
   const all = {uEye: {value: E}, uCam: {value: new THREE.Matrix3()}, uAspect: {value: W / H}, uT: {value: 0}, uBeats: {value: 0}, uBeat: {value: 0}, uE: {value: V()}, uAxis: {value: axis}, uCells: {value: cells}, uTrunks: {value: trunks}, uTall: {value: H}, uTowns: {value: .25}, uWin: {value: V().set(.3, .7, 1.3)}, uSeed: {value: 0}}
   const quad = new THREE.PlaneGeometry(2, 2), steps = strong ? [54, 96, 64] : [34, 56, 36]
+  const canDrawFloats = renderer.extensions.has("EXT_color_buffer_float")
+  function shapeSheet(w, h, name, fragmentShader) {
+    if (!canDrawFloats) return null
+    const target = new THREE.WebGLRenderTarget(w, h, {type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false})
+    const mesh = new THREE.Mesh(quad, new THREE.ShaderMaterial({uniforms: all, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+      vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}", fragmentShader}))
+    mesh.frustumCulled = false; all[name] = {value: target.texture}
+    return {target, mesh}
+  }
+  // Every ray in the tissue sees the same division of a cell. Work it out once per cell for this beat.
+  const divide = shapeSheet(256, 16, "uCellShape", CELL_SHAPE + /* glsl */`
+precision highp sampler3D;
+uniform sampler3D uCells; uniform float uBeats;
+void main(){ivec2 p=ivec2(gl_FragCoord.xy); gl_FragColor=cellShape(texelFetch(uCells,ivec3(p.x&15,p.x>>4,p.y),0),uBeats);}
+`)
+  // How a trunk sways and where its town starts come from the same seed throughout the fall.
+  const trunksBase = shapeSheet(32, 32, "uTrunkShape", TRUNK_SHAPE + /* glsl */`
+uniform highp sampler2D uTrunks;
+void main(){gl_FragColor=trunkShape(texelFetch(uTrunks,ivec2(gl_FragCoord.xy),0));}
+`)
   post.fit((w, h) => { target.setSize(w, h); eye.aspect = all.uAspect.value = w / h; eye.updateProjectionMatrix(); all.uTall.value = h })
   const places = [TISSUE, FOREST, STORM].map((body, k) => {
     const own = {uR: {value: 1}, uScale: {value: 1}, uIn: {value: 0}, uH: {value: 0}, uNextH: {value: 0}, uNext: {value: SIZE[k] * Math.exp((LAYERS[k]) - (LAYERS[k + 1] ?? END))}, ...Object.fromEntries(["uDark", "uMid", "uLit", "uLamp", "uOuter", "uNextC"].map(n => [n, {value: V()}]))}
+    const shape = k === 0 && divide ? {CELL_SHEET: 1} : k === 1 && trunksBase ? {TRUNK_SHEET: 1} : {}
     let first = null, scout = null
     if (k < 2) {
       first = new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false})
-      scout = new THREE.Mesh(quad, new THREE.ShaderMaterial({defines: {K: k, STEPS: 1, FIRST: 1}, uniforms: {...all, ...own, uGrid: {value: new THREE.Vector2()}, uCone: {value: 0}}, vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: NOISE + SHARED + body, blending: THREE.NoBlending, depthTest: false, depthWrite: false}))
+      scout = new THREE.Mesh(quad, new THREE.ShaderMaterial({defines: {K: k, STEPS: 1, FIRST: 1, ...shape}, uniforms: {...all, ...own, uGrid: {value: new THREE.Vector2()}, uCone: {value: 0}}, vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: NOISE + SHARED + body, blending: THREE.NoBlending, depthTest: false, depthWrite: false}))
       scout.frustumCulled = false; post.fit((w, h) => { first.setSize(Math.ceil(w / BLOCK), Math.ceil(h / BLOCK)); const u = scout.material.uniforms; u.uGrid.value.set(BLOCK / w, BLOCK / h); u.uCone.value = BLOCK * Math.SQRT2 * .4663 / h }); own.uFirst = {value: first.texture}
     }
-    const mat = new THREE.ShaderMaterial({defines: {K: k, STEPS: steps[k], TILE: BLOCK}, uniforms: {...all, ...own}, vertexShader: "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: NOISE + SHARED + body, blending: THREE.NoBlending, depthFunc: THREE.LessEqualDepth})
+    const mat = new THREE.ShaderMaterial({defines: {K: k, STEPS: steps[k], TILE: BLOCK, ...shape}, uniforms: {...all, ...own}, vertexShader: "varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: NOISE + SHARED + body, blending: THREE.NoBlending, depthFunc: THREE.LessEqualDepth})
     const mesh = new THREE.Mesh(quad, mat); mesh.frustumCulled = false; mesh.renderOrder = k; scene.add(mesh)
     return {own, mesh, mat, first, scout, at: LAYERS[k], next: LAYERS[k + 1] ?? END}
   })
@@ -66,9 +87,9 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
     {dark: [.004, .010, .026], mid: [.050, .110, .250], lit: [1.70, 1.30, .92], lamp: [2.1, .90, .35]}, // blue shade, cream tops
   ]
 
-  let warm = false
+  let warm = false, trunksReady = false
   return {
-    target, ember, scene, eye, passes: places.map(p => p.scout?.material),
+    target, ember, scene, eye, passes: [divide?.mesh.material, trunksBase?.mesh.material, ...places.map(p => p.scout?.material)],
     window(r, g, b) { all.uWin.value.set(r, g, b) },
     begin(seed, n) {
       let s = (seed * 7919 + n * 104729) >>> 0; const random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
@@ -88,11 +109,13 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
         trunks.image.data.set([...j, clear ? r : 0, top], (((z + 32) % 32) * 32 + (x + 32) % 32) * 4)
       }
       cells.needsUpdate = trunks.needsUpdate = true
+      trunksReady = false
       for (let i = 0; i < GRIT; i++) { const c = 1 - 2 * random(), h = random() * 6.283, q = Math.sqrt(1 - c * c); gp.set([Math.cos(h) * q, Math.sin(h) * q, random()], i * 3); gs.set([c, random()], i * 2) }
       gg.attributes.position.needsUpdate = gg.attributes.more.needsUpdate = true
     },
     // Builds the three programs before the first song is a second old, so that nothing stalls when the fall begins.
-    warm(seed) { if (warm) return; warm = true; this.begin(seed, 1); target.scissorTest = true; target.scissor.set(0, 0, 4, 4); for (const Z of [2.4, 5.2]) this.draw(Z, 0); target.scissorTest = false; target.scissor.set(0, 0, target.width, target.height) },
+    warm(seed) { if (warm) return; warm = true; this.begin(seed, 1); target.scissorTest = true; target.scissor.set(0, 0, 4, 4)
+      try { for (const Z of [2.4, 5.2]) this.draw(Z, 0) } finally { target.scissorTest = false; target.scissor.set(0, 0, target.width, target.height) } }, // tried once: if the card refuses, the fall itself builds them
     // turned: how far the listener has turned the camera since it was set, so that looking round works in here too. Gives back where the middle is seen.
     dial(x) { all.uTowns.value = x < .5 ? .62 - .74 * x : .25 - .34 * (x - .5) }, // how many fibres carry no town
     draw(Z, t, turned) {
@@ -111,9 +134,17 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
         p.mesh.visible = R > .004 && !(k < 2 && N > STAND * .985); if (!p.mesh.visible) return
         o.uR.value = R; o.uScale.value = SIZE[k] / R; o.uIn.value = R > STAND * .999 ? 1 : 0; o.uH.value = outline(R); o.uNextH.value = outline(N)
       })
-      const old = renderer.getRenderTarget(); for (const q of places) if (q.scout && q.mesh.visible) { renderer.setRenderTarget(q.first); renderer.render(q.scout, eye) }
-      renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, eye); renderer.setRenderTarget(old); return tmp.set(0, 0, 0).project(eye)
+      const old = renderer.getRenderTarget()
+      try {
+      if (divide && places[0].mesh.visible) { renderer.setRenderTarget(divide.target); renderer.render(divide.mesh, eye) }
+      if (trunksBase && !trunksReady && places[1].mesh.visible) {
+        renderer.setRenderTarget(trunksBase.target); renderer.render(trunksBase.mesh, eye); trunksReady = true
+      }
+      for (const q of places) if (q.scout && q.mesh.visible) { renderer.setRenderTarget(q.first); renderer.render(q.scout, eye) }
+      renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, eye)
+      } finally { renderer.setRenderTarget(old) }
+      return tmp.set(0, 0, 0).project(eye)
     },
-    dispose() { target.depthTexture.dispose(); target.dispose(); quad.dispose(); gg.dispose(); dust.material.dispose(); cells.dispose(); trunks.dispose(); for (const p of places) { p.mat.dispose(); p.scout?.material.dispose(); p.first?.dispose() } },
+    dispose() { target.depthTexture.dispose(); target.dispose(); for (const sheet of [divide, trunksBase]) if (sheet) { sheet.target.dispose(); sheet.mesh.material.dispose() } quad.dispose(); gg.dispose(); dust.material.dispose(); cells.dispose(); trunks.dispose(); for (const p of places) { p.mat.dispose(); p.scout?.material.dispose(); p.first?.dispose() } },
   }
 }

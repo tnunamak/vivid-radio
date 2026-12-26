@@ -58,8 +58,9 @@ void main(){
     dispose() { if (scene) scene.onBeforeRender = hook ?? (() => {}); target.dispose(); quad.geometry.dispose(); quad.material.dispose() },
   }
   function before(r, to) {
-    const {plan} = pass, world = gate.uniforms.uWorld.value; put = []
-    if (!plan.on) { if (u.uShadeOn) u.uShadeOn.value = 1; if (water.plane?.active) return; u.uPlaneOn.value = 0; speak(0); post.grade.uPale.value = water.medium.pale = u.uPale.value; return }
+    const {plan} = pass, world = gate.uniforms.uWorld.value; after() // whatever a picture that failed left hidden comes back first
+    // The background must stay in the picture until the opening's own picture can replace it.
+    if (!plan.on || !quad.layers.test(camera.layers)) { if (u.uShadeOn) u.uShadeOn.value = 1; if (water.plane?.active) return; u.uPlaneOn.value = 0; speak(0); post.grade.uPale.value = water.medium.pale = u.uPale.value; return }
     const others = scene.children.filter(o => o !== object && !o.userData.lead && !o.isLight), leads = scene.children.filter(o => o.userData.lead)
     if (world < .5 || plan.look) {
       const was = leads.map(o => o.visible), box = world > .5 ? bounds() : null
@@ -70,8 +71,9 @@ void main(){
         if (cut.w < -1) { const e = lens.projectionMatrix.elements; e[2] = cut.x; e[6] = cut.y; e[10] = cut.z + 1; e[14] = cut.w; lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert(); mine.uCut.value.copy(cut); mine.uCutOn.value = 1 }
       }
       if (u.uShadeOn) u.uShadeOn.value = 1; target.scissorTest = !!box; if (box) target.scissor.set(...box); else target.scissor.set(0, 0, target.width, target.height)
-      busy = true; r.setRenderTarget(target); r.clear(); r.render(scene, lens); busy = false; r.setRenderTarget(to)
-      leads.forEach((o, i) => { o.visible = was[i] }); object.visible = true
+      // Also when this picture fails: the next one must find everybody where they were
+      try { busy = true; r.setRenderTarget(target); r.clear(); r.render(scene, lens) }
+      finally { busy = false; r.setRenderTarget(to); leads.forEach((o, i) => { o.visible = was[i] }); object.visible = true }
     }
     others.forEach(o => { put.push([o, o.visible]); o.visible = false })
     // For the lead the medium changes at the opening's plane. Far from it there is one medium everywhere.

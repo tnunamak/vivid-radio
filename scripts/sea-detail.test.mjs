@@ -4,6 +4,7 @@ import {test} from "node:test"
 
 const hooks = registerHooks({resolve: (name, context, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, context)})
 const {toyGrid} = await import("../public/sea/portal-toys.js")
+const {detailScale, level} = await import("../public/sea/life-sight.js")
 hooks.deregister()
 
 test("the portal grid submits each triangle around its closed rim once", () => {
@@ -19,4 +20,15 @@ test("the portal grid submits each triangle around its closed rim once", () => {
       assert.deepEqual(ix.slice(end * 6, end * 6 + 6), [end, r * n, end + n, end + n, r * n, (r + 1) * n])
     }
   }
+})
+
+test("a more distant or smaller picture asks for less detail, with slack between levels", () => {
+  const camera = {projectionMatrix: {elements: [0, 0, 0, 0, 0, 1 / Math.tan(50 * Math.PI / 360)]}}
+  const scale = height => detailScale({camera, renderer: {domElement: {height}}})
+  assert.equal(detailScale({camera}), 1)
+  assert.equal(scale(678), 1)
+  assert.equal(scale(339), .5)
+  assert.equal(level(0, scale(678) * 1.05, [1]), 0)
+  assert.equal(level(1, scale(678) * 1.05, [1]), 1)
+  assert.equal(level(0, scale(339) * 1.05, [1]), 1)
 })
