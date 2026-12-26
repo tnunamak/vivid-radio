@@ -73,10 +73,19 @@ export function createFaults({say, over, most = 12}) {
   return (error, now) => { while (at.length && now - at[0] > 1e4) at.shift(); at.push(now); if (told++ < 5) say(error); if (at.length <= most) return true; over(); return false }
 }
 
+/** One place per picture, using the existing scene's state. Packed order: plane, portal, drawn, dive, open sea. */
+export function picturePlace(water) {
+  if (water?.dive?.active) return 3
+  if (water?.plane?.active) return 0
+  if (water?.portal?.drawing?.on || water?.portal?.drawing?.world || water?.portal?.drawing?.run) return 2
+  if (water?.portal?.cam || water?.portal?.inside > 0) return 1
+  return 4
+}
+
 /** How the device kept up, so a phone that struggles can be understood without asking its owner. Only numbers about pictures, the
  * name of the graphics chip and, when the sea stumbles, the text of that error: a new random number for every visit, no name, no song, nothing anybody wrote. Kept beside the visits to the phone games (play-records.js). One tap stops it for good. */
 export function createReport({store, post, stoppable = () => true, clock = () => performance.now(), about = {}, hex = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("")}) {
-  const key = "jj-sea-quiet", visit = hex(), sums = {}, samples = {}, intervals = [0, 0, 0, 0], steps = [0, 0, 0, 0, 0]; let quiet = false, n = 0, events = [], count = 0, worst = 0, since = clock(), size = 0, told = false, sawCanvas = false
+  const key = "jj-sea-quiet", visit = hex(), sums = {}, samples = {}, intervals = [0, 0, 0, 0], steps = [0, 0, 0, 0, 0], calls = [0, 0, 0], triangles = [0, 0, 0], places = [0, 0, 0, 0, 0]; let quiet = false, n = 0, events = [], count = 0, worst = 0, since = clock(), size = 0, told = false, sawCanvas = false
   try { quiet = store?.getItem(key) === "1" } catch { /* private window */ }
   const say = (what, more) => { if (!quiet && events.length < 200) events.push([Math.max(0, Math.round(clock())), what, ...(more ? [more] : [])]) }
   // Each event belongs to the window in which we observe it. A fence or a missed
@@ -86,6 +95,10 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
     if (!sizes.has(pixels)) sizes.set(pixels, {pictures: 0, skipped: 0, finished: 0, pairs: 0, ms: 0})
     return sizes.get(pixels)
   }
+  const countRender = (bucket, value) => {
+    if (Number.isSafeInteger(value) && value >= 0) { bucket[0]++; bucket[1] += value; bucket[2] = Math.max(bucket[2], value) }
+  }
+  const renderSummary = bucket => [bucket[0], Math.round(bucket[1] / bucket[0] * 10) / 10, bucket[2]]
   const cut = () => {
     if (sizes.size) {
       const rows = [], queued = []
@@ -94,11 +107,11 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
         if (s.pairs) queued.push([pixels, s.pairs, Math.round(s.ms * 10) / 10])
       }
       const averages = Object.fromEntries(Object.entries(sums).filter(([k]) => samples[k]).map(([k, x]) => [k, Math.round(x / samples[k] * 10) / 10]))
-      say("pace", {pictures: count, worst: Math.round(worst), pixels: rows.length === 1 ? rows[0][0] : undefined, ...averages, intervals: intervals.slice(), stepCounts: steps.slice(), sizes: rows, queued})
+      say("pace", {pictures: count, worst: Math.round(worst), pixels: rows.length === 1 ? rows[0][0] : undefined, ...averages, intervals: intervals.slice(), stepCounts: steps.slice(), sizes: rows, queued, ...(calls[0] ? {drawCalls: renderSummary(calls)} : {}), ...(triangles[0] ? {triangles: renderSummary(triangles)} : {}), ...(places.some(x => x) ? {places: places.slice()} : {})})
     }
     sizes.clear()
     for (const k in sums) sums[k] = samples[k] = 0
-    intervals.fill(0); steps.fill(0); count = worst = 0; since = clock()
+    intervals.fill(0); steps.fill(0); calls.fill(0); triangles.fill(0); places.fill(0); count = worst = 0; since = clock()
   }
   // A second picture can already be on the card when the first one stalls. Keep
   // the last submission of each kind across that pair, without logging normal frames.
@@ -129,11 +142,13 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
       if (spacing !== null) { s.pairs++; s.ms += spacing }
     },
     /** @param {{every: number, steps: number, moving: number, drawing: number, card: number|null}} ms how long the parts took */
-    picture(ms, pixels, ticks = 0) {
+    picture(ms, pixels, ticks = 0, drawCalls, drawnTriangles, place) {
       if (quiet) return
       const now = clock(); gap(ms, now)
       if (ticks > 1 && size) atSize(size).skipped += ticks - 1
       atSize(pixels).pictures++
+      countRender(calls, drawCalls); countRender(triangles, drawnTriangles)
+      if (Number.isInteger(place) && place >= 0 && place < places.length) places[place]++
       count++; worst = Math.max(worst, ms.every); size = pixels
       for (const k in ms) if (Number.isFinite(ms[k])) { sums[k] = (sums[k] ?? 0) + ms[k]; samples[k] = (samples[k] ?? 0) + 1 }
       if (ticks > 0) intervals[Math.min(3, ticks - 1)]++
@@ -474,12 +489,17 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       const began = performance.now(); if (cut) fitCanvas(world, canvas)
       if (world.water.kit) for (const guest of world.water.kit.guests) if (guest.pour || guest.state === "making") report.work("guest", guest.pour ? "pour" : "making")
       world.draw()
+      // draw() resets renderer.info once, before all passes. Read the scalar
+      // totals now, without resetting it or changing other readers.
+      const renderInfo = report.quiet ? null : world.renderer.info?.render
+      const drawCalls = renderInfo?.calls, drawnTriangles = renderInfo?.triangles
+      const drawnPlace = report.quiet ? undefined : picturePlace(world.water)
       if (window.drawJamFilm) window.drawJamFilm(canvas) // after the grade, before the drawing buffer is discarded
       if (world.pace.uploaded) report.work("upload", world.pace.uploaded)
       doors?.picture(world, canvas); const mark = gl.fenceSync(37143, 0); gl.flush(); const drawn = performance.now()
       const pixels = canvas.width * canvas.height
       settled(gl); if (lost) { if (mark) gl.deleteSync(mark); return } if (!pictures.add(mark, drawn, pixels)) { if (mark) gl.deleteSync(mark); stop(); return } ask(gl)
-      report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card: sample}, pixels, ticks)
+      report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card: sample}, pixels, ticks, drawCalls, drawnTriangles, drawnPlace)
       moving = walked = 0; ticks = 0; pictured = true
       // A new scene can start links long after the scenery reported ready.
       // The gap after the last such picture still belongs to it.

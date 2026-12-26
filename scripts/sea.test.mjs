@@ -694,6 +694,36 @@ test("the station takes what the sea notes about its pace, and after one tap the
   assert.deepEqual(tally(all, ["sun"]), {visits: [], games: []}, "nobody who watched the sea is counted among the players")
   const had = sent.length; report.stop(); report.open(); for (let i = 0; i < 600; i++) picture(); report.send(); assert.equal(sent.length, had); const next = make(); next.open(); next.send(); assert.equal(sent.length, had, "and it stays stopped")
 })
+test("sea pace counts per-picture draws, triangles and places without extending the report envelope", async () => {
+  const {createReport, picturePlace} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js")
+  const sent = [], report = createReport({store: null, clock: () => 0, post: text => sent.push(JSON.parse(text))})
+  report.open()
+  const ms = {every: 20, steps: 1, moving: 2, drawing: 4, card: 9}
+  report.picture(ms, 500000, 1, 10, 100, picturePlace({plane:{active:true}}))
+  report.picture(ms, 500000, 1, 30, 500, picturePlace({portal:{cam:1}}))
+  report.picture(ms, 500000, 1, 0, 0, picturePlace({portal:{drawing:{world:1}}}))
+  report.picture(ms, 500000, 1, undefined, undefined, picturePlace({dive:{active:true}}))
+  report.picture(ms, 500000, 1, 20, 200, picturePlace({}))
+  report.send()
+  assert.ok(sent.every(pieceOk))
+  const pace = sent.flatMap(p => p.events).find(e => e[1] === "pace")[2]
+  assert.deepEqual(pace.drawCalls, [4, 15, 30])
+  assert.deepEqual(pace.triangles, [4, 200, 500])
+  assert.deepEqual(pace.places, [1,1,1,1,1])
+  assert.ok(Buffer.byteLength(JSON.stringify(sent[0])) < 48000)
+  report.picture(ms, 500000, 1, 5, 10, picturePlace({}))
+  report.send()
+  const next = sent.flatMap(p => p.events).filter(e => e[1] === "pace").at(-1)[2]
+  assert.deepEqual(next.drawCalls,[1,5,5]); assert.deepEqual(next.places,[0,0,0,0,1])
+  const before=sent.length; report.stop(); report.picture(ms,500000,1,99,99,4); report.send(); assert.equal(sent.length,before)
+})
+
+test("a fixed sub-0.2 ms yardstick cannot guarantee detecting 30% slowdown with a 1 ms rounded clock", () => {
+  const elapsed = cost => Array.from({length:15},(_,i) => Math.round(i*1000+.1+cost)-Math.round(i*1000+.1))
+  assert.deepEqual(elapsed(.10),elapsed(.13), "all measurements can have identical clock phase")
+  assert.deepEqual(elapsed(.10),Array(15).fill(0))
+})
+
 test("the sea counts the size on screen through a resize, and times only queued neighbours", async () => {
   const {createPictureQueue, createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js")
   const sent = [], report = createReport({store: null, clock: () => 0, post: text => sent.push(JSON.parse(text))}), queue = createPictureQueue(report.finished)
