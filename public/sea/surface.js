@@ -95,14 +95,14 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
   const piece = (kind, i, fine, last, part = -1) => { // part: one of its four strips. Without it the whole tile
     const u = mat.uniforms, at = i % (row * row), face = Math.floor(i / (row * row)), cube = cubes[kind]; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
     u.uFace.value = face; u.uRays.value = fine ? fineRays : 1; u.uSize.value = size; cube.scissorTest = true; const x = at % row * tile, y = Math.floor(at / row) * tile, high = tile / 4; if (part < 0) cube.scissor.set(x, y, tile, tile); else cube.scissor.set(x, y + part * high, tile, high)
-    cube.texture.generateMipmaps = last; stale[kind] = +!last; renderer.setRenderTarget(cube, face); renderer.render(quad, eye); if (part < 0 || part === 3) state[kind][i] = fine ? 2 : 1 }
+    cube.texture.generateMipmaps = last; renderer.setRenderTarget(cube, face); renderer.render(quad, eye); stale[kind] = +!last; if (part < 0 || part === 3) state[kind][i] = fine ? 2 : 1 }
   let begun = null, raw = -1, bit = 0, quota = -1 // the tile that is being carved; the medium whose rough picture is being made (they share one: it is finished, or begun anew, never handed on half done), and how far it is
   const little = kind => { // desktop: the way to its forms in quarters of a face, its guide face by face, its forms in 36ths, then the copy
     const u = mat.uniforms, n = done[kind]; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
     if (asked[kind] < 6) { ask(kind, bit); bit = bit + 1 & 3; return 3 }
     if (n < 6) { const g = guides[kind]; u.uReach.value = far1[kind].texture; u.uFace.value = n; u.uRays.value = 0; u.uSize.value = g.width; renderer.setRenderTarget(g, n); renderer.render(quad, eye); done[kind]++; return 3 }
     if (n < ROUGH - 1 || bit < 36) { u.uFace.value = n - 6; u.uRays.value = 1; u.uSize.value = LOW; low.scissorTest = true; low.scissor.set(bit % 6 * BIT, Math.floor(bit / 6) * BIT, BIT, BIT); renderer.setRenderTarget(low, n - 6); renderer.render(quad, eye); if (++bit === 36 && n < ROUGH - 1) { bit = 0; done[kind]++ } return 2 }
-    const cube = cubes[kind], f = bit - 36; cube.scissorTest = false; u.uFace.value = f; quad.material = copy; cube.texture.generateMipmaps = f === 5; renderer.setRenderTarget(cube, f); renderer.render(quad, eye); quad.material = mat
+    const f = bit - 36; copyFace(low, cubes[kind], f, tap, f === 5)
     if (++bit === 42) { bit = 0; done[kind] = ROUGH } return 3 }
   // The phone first gets a small picture in every direction. Every rough tile then replaces a piece of this same medium.
   // Keep the original rough size, the final copy and the guide, but let the listener see and turn before all three are ready.
@@ -154,7 +154,9 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
   const copyFace = (source, target, face, distance, mips) => {
     copy.uniforms.uLow.value = source.texture; copy.uniforms.uTap.value = distance; copy.uniforms.uFace.value = face
     target.scissorTest = false; target.texture.generateMipmaps = mips
-    quad.material = copy; renderer.setRenderTarget(target, face); renderer.render(quad, eye); quad.material = mat
+    const was = quad.material; quad.material = copy
+    try { renderer.setRenderTarget(target, face); renderer.render(quad, eye) }
+    finally { quad.material = was }
   }
   const publish = (kind, picture) => {
     own["uFar" + kind].value = picture.texture
@@ -162,10 +164,10 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
   }
   const sketch = (kind, now) => {
     const d = draft[kind]
-    if (d.blocks < 24) { d.sketch ??= draftCube(SKETCH); roughTile(kind, d.sketch, 2, d.blocks++, false); return 1 }
+    if (d.blocks < 24) { d.sketch ??= draftCube(SKETCH); roughTile(kind, d.sketch, 2, d.blocks, false); d.blocks++; return 1 }
     d.low ??= draftCube(LOW)
     const last = d.seeded === 5
-    copyFace(d.sketch, d.low, d.seeded++, 2 / SKETCH, last)
+    copyFace(d.sketch, d.low, d.seeded, 2 / SKETCH, last); d.seeded++
     if (last) {
       publish(kind, d.low); born[kind] = now
       copy.uniforms.uLow.value = low.texture; d.sketch.dispose(); d.sketch = null
@@ -180,9 +182,9 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
       const x = facesView(draftWays, i); if (x > near) { near = x; best = i }
     }
     if (best < 0) return 0
-    d.tiles[best] = 1
-    const mips = ++d.carved % 12 === 0 || (inView && remaining === 1)
+    const mips = (d.carved + 1) % 12 === 0 || (inView && remaining === 1)
     roughTile(kind, d.low, 6, best, mips)
+    d.tiles[best] = 1; d.carved++
     return mips ? 3 : 1
   }
   const finishDraft = (kind, now) => {
@@ -192,7 +194,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
       if (carve) return carve
       const last = d.copied === 5, cube = cubes[kind]
       copying = kind
-      copyFace(d.low, cube, d.copied++, tap, last)
+      copyFace(d.low, cube, d.copied, tap, last); d.copied++
       if (last) {
         publish(kind, cube); copy.uniforms.uLow.value = low.texture; d.low.dispose(); d.low = null
         done[kind] = ROUGH; copying = -1
@@ -200,18 +202,18 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
       return 3
     }
     const u = mat.uniforms; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
-    if (d.reach < 24) { ask(kind, d.reach++ & 3); return 3 }
-    const g = guides[kind], face = d.guide++
+    if (d.reach < 24) { ask(kind, d.reach & 3); d.reach++; return 3 }
+    const g = guides[kind], face = d.guide
     u.uReach.value = far1[kind].texture; u.uFace.value = face; u.uRays.value = 0; u.uSize.value = g.width
     renderer.setRenderTarget(g, face); renderer.render(quad, eye)
-    if (d.guide === 6) {
+    if (++d.guide === 6) {
       d.guidedAt = now
       u.uReach.value = null; far1[kind].dispose(); far1[kind] = null
     }
     return 1
   }
   const pending = kind => draft[kind].copied < 6 || draft[kind].guide < 6
-  const AGAIN = 3, onward = now => { const {kind, i, fine, only, part} = begun, last = only && part === 3 && now - copied[kind] > AGAIN; if (last) copied[kind] = now; piece(kind, i, fine, last, part); if (++begun.part > 3) begun = null; return fine ? 2 : 1 }
+  const AGAIN = 3, onward = now => { const {kind, i, fine, only, part} = begun, last = only && part === 3 && now - copied[kind] > AGAIN; piece(kind, i, fine, last, part); if (last) copied[kind] = now; if (++begun.part > 3) begun = null; return fine ? 2 : 1 }
   const work = (kind, level, edge, now, mask = null) => { // begin the tile of this medium that is nearest the middle of the view
     const s = state[kind]; let best = -1, near = edge, left = 0; for (let i = 0; i < all; i++) if (s[i] < level) {
       const x = facesView(ways, i)
@@ -260,7 +262,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     }
     for (const [some, level, from] of opening ? [[here, 1, edge]] : phone ? [[here, 1, edge], [here, 2, edge], [kinds, 1, edge], [here, 1, -2]] : [[here, 1, edge], [kinds, 1, edge], [here, 1, -2], [kinds, 1, -2], [here, 2, edge], [here, 2, -2], [kinds, 2, -2]]) for (const k of some) { const cost = work(k, level, from, now); if (cost) return cost }
     if (opening) { opening = false; return 99 } // nothing in view is left
-    const old = here.find(k => stale[k] && now - copied[k] > AGAIN); if (old !== undefined) { copied[old] = now; const i = state[old].indexOf(2); piece(old, Math.max(0, i), true, true) } return 99 } // what it cost, a strip that is carved once being 1; 99: nothing left to do
+    const old = here.find(k => stale[k] && now - copied[k] > AGAIN); if (old !== undefined) { const i = state[old].indexOf(2); piece(old, Math.max(0, i), true, true); copied[old] = now } return 99 } // what it cost, a strip that is carved once being 1; 99: nothing left to do
   const tendFor = (now, camera, earned, balance = 0) => {
     let left = Math.min(balance + earned, pace.batch)
     const canReserve = quickOpen && !opening && !refining && earned < 1
@@ -283,17 +285,19 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
       if (reserve) left = balance + 1
     }
     if (left <= 0) return left
-    const before = renderer.getRenderTarget()
+    const before = renderer.getRenderTarget(), face = renderer.getActiveCubeFace?.(), mip = renderer.getActiveMipmapLevel?.()
     if (quickOpen && here.some(k => draft[k].carved < draft[k].tiles.length)) markView(camera, draftView)
     if (refining) markView(camera, fullView)
-    if (reserve) {
-      const cost = begun ? onward(now) : copying >= 0 ? finishDraft(copying, now) : sharpen(lead, now)
-      renderer.setRenderTarget(before)
-      return left - cost
+    try {
+      if (reserve) {
+        const cost = begun ? onward(now) : copying >= 0 ? finishDraft(copying, now) : sharpen(lead, now)
+        return left - cost
+      }
+      while (left > 0) { const cost = tend(now, edge, share, kinds, here); left = cost === 99 ? 0 : left - cost }
+      return left
+    } finally {
+      renderer.setRenderTarget(before, face, mip)
     }
-    while (left > 0) { const cost = tend(now, edge, share, kinds, here); left = cost === 99 ? 0 : left - cost }
-    renderer.setRenderTarget(before)
-    return left
   }
   // What the song asks of the far: x the long climb to a release and the slow settling after it, y the singing, z the low notes
   // now. All of it eased over seconds: something this large never throbs.

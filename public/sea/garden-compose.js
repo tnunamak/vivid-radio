@@ -12,7 +12,8 @@
 //     never larger than the true distance, so a composed world costs little more than its dearest part.
 // The grammar at the bottom picks the chain from the cell's own numbers r(n) alone: no chance, no clock.
 const {sin, cos, abs, max, min, floor, sqrt, PI} = Math, TAU = PI * 2
-const mix = (a, b, x) => a + (b - a) * x
+const CLOTH = 6 // the matter with rings (garden-worlds.js)
+const mix = (a, b, x) => a + (b - a) * x, ss = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
 const smin = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * .25 }, smax = (a, b, k) => -smin(-a, -b, k)
 const hypot = (a, b, c = 0) => sqrt(a * a + b * b + c * c)
 const THIN_FLOOR = .05 // of R: the finest wall, strand or shell an operator will claim, so composition trades a little fineness for variety. Only for parts that shrink: a sheet that is merely bent keeps its true thickness, or the mesher tears it
@@ -168,30 +169,86 @@ export function lace(form, R, r) {
   return unary(form, f, [...form.ext], max(R * THIN_FLOOR, min(form.thin || R * .1, cell - hole * 2 + R * .05)), (x, y, z) => [x, y, z])
 }
 
-export const OPERATORS = {hollow, windows, twist, bend, orbit, nest, melt, split, lace}
+// ---- Four that change the outline and leave every part as thick as it was, so that giants may use them too ----
+
+// Half of one world on half of another, cut along one slanted plane: a flower that is a tower from the waist down.
+export function chimera(a, b, R, r) {
+  const A = plain(a), B = placed(b, [0, 0, 0], 1, r(1) * TAU, R * .5), way = r(2) * TAU, slant = r(3) < .3 ? 1.35 : r(3) * .75, n = [sin(slant) * cos(way), cos(slant), sin(slant) * sin(way)], at = (r(4) - .5) * R * .3
+  const over = (x, y, z) => x * n[0] + y * n[1] + z * n[2] - at
+  const f = (x, y, z) => { const t = over(x, y, z); if (t > 0) { const d = max(B.f(x, y, z), -t); return (d <= t ? d : min(d, max(A.f(x, y, z), t))) * .95 } const d = max(A.f(x, y, z), t); return (d <= -t ? d : min(d, max(B.f(x, y, z), -t))) * .95 }
+  const second = b.mats[0] === a.mats[0] ? b.mats[1] : b.mats[0]
+  return {f, ext: [0, 1, 2].map(i => max(a.ext[i], i === 1 ? b.ext[1] : hypot(b.ext[0], b.ext[2]) > R * 1.1 ? max(b.ext[0], b.ext[2]) * 1.12 : hypot(b.ext[0], b.ext[2]))), thin: min(a.thin || R * .1, b.thin || R * .1), slow: ((a.slow ?? 1) + (b.slow ?? 1)) * .62, steep: max(a.steep ?? 1.35, b.steep ?? 1.35), windows: a.windows, soft: a.soft,
+    mats: [a.mats[0], second], mat: (x, y, z) => over(x, y, z) > 0 ? 1 : 0, grow: (x, y, z, nx, ny, nz) => (over(x, y, z) > 0 ? B.grow : A.grow)?.(x, y, z, nx, ny, nz) ?? .3}
+}
+
+// Cut into thick slices, each pushed out of line with the next, along a wave or a slow turn. Light falls between them on the insides, which
+// have rings like an agate in the world's other colour: one sees at once that this was whole.
+export function slices(form, R, r) {
+  const H = plain(form), upright = r(1) < .7, axis = upright ? 1 : 0, side = upright ? 0 : 1, n = 4 + floor(r(2) * 4), L = form.ext[axis], h = 2 * L / n, gap = h * mix(.20, .36, r(3)), half = h * mix(.41, .34, r(3)), push = R * mix(.10, .22, r(4)), beat = mix(.9, 2.3, r(5)), p0 = r(6) * TAU, whole = (n - 1) / 2, lip = min(half * .6, R * .09) // a sharp edge would come out of the grid with teeth
+  const shift = Array.from({length: n}, (_, i) => [sin(i * beat + p0) * push, cos(i * beat + p0) * push])
+  const into = (i, p) => { const q = [...p]; q[axis] -= (i - whole) * gap; q[side] -= shift[i][0]; q[2] -= shift[i][1]; return q }, middle = i => (i - whole) * (h + gap)
+  const nearest = p => min(n - 1, max(0, Math.round(p[axis] / (h + gap) + whole)))
+  const one = (i, p) => { const slab = abs(p[axis] - middle(i)) - half; if (slab > R * .5) return slab; const q = into(i, p); return smax(H.f(q[0], q[1], q[2]), slab, lip) }
+  const f = (x, y, z) => { const p = [x, y, z], i = nearest(p), d = one(i, p), j = p[axis] > middle(i) ? i + 1 : i - 1; if (j < 0 || j >= n) return d * .95; const slab = abs(p[axis] - middle(j)) - half; return (d <= slab ? d : min(d, one(j, p))) * .95 }
+  const deep = (x, y, z) => { const q = into(nearest([x, y, z]), [x, y, z]); return -H.f(q[0], q[1], q[2]) } // how far inside the whole body this point was
+  const ext = form.ext.map(e => e + push); ext[axis] = L + whole * gap
+  return unary(form, f, ext, min(form.thin || R * .1, half * 1.8), (x, y, z) => into(nearest([x, y, z]), [x, y, z]), {slow: (form.slow ?? 1) * 1.5,
+    mats: [form.mats[0], CLOTH], mat: (x, y, z) => ss(0, R * .11, deep(x, y, z)), stripe: (x, y, z) => min(1, max(0, deep(x, y, z)) / (R * .5)),
+    grow: (x, y, z, nx, ny, nz) => deep(x, y, z) > R * .02 ? .04 : H.grow?.(...into(nearest([x, y, z]), [x, y, z]), nx, ny, nz) ?? .3})
+}
+
+// The world and its reflection, grown together at the water line that is not there. Lying down it makes masks and wings, upright it makes totems.
+export function mirror(form, R, r) {
+  const H = plain(form), upright = r(1) < .45, axis = upright ? 1 : 0, yaw = r(2) * TAU, c = cos(yaw), s = sin(yaw), wide = upright ? form.ext[1] : hypot(form.ext[0], form.ext[2]) > R * 1.1 ? max(form.ext[0], form.ext[2]) * 1.1 : hypot(form.ext[0], form.ext[2]), at = wide * mix(-.10, .42, r(3)), flip = r(4) < .5 ? -1 : 1
+  const map = (x, y, z) => { if (upright) return [x * c - z * s, flip * (abs(y) + at), x * s + z * c]; const X = abs(x) + at; return [X * c - z * s, y, X * s + z * c] }
+  const f = (x, y, z) => { const p = map(x, y, z); return H.f(p[0], p[1], p[2]) * .95 }, ext = upright ? [form.ext[0], wide - at, form.ext[2]].map((e, i) => i === 1 ? e : max(form.ext[0], form.ext[2]) * 1.12) : [wide - at, form.ext[1], max(form.ext[0], form.ext[2]) * 1.12]
+  return unary(form, f, ext, form.thin || R * .1, map)
+}
+
+// Something goes clean through it: a great hoop, or a long needle, or three. The world keeps its own form and gets another outline.
+export function pierce(form, R, r) {
+  const H = plain(form), way = floor(r(1) * 3), k = R * mix(.050, .070, r(2)), n = way === 2 ? 3 : 1, dirs = Array.from({length: n}, (_, i) => { const a = r(3) * TAU + i * TAU / 3, up = way === 2 ? .45 : r(4) * 1.6 - .8, q = sqrt(1 - up * up); return [cos(a) * q, up, sin(a) * q] }), hoop = R * mix(.86, 1.02, r(5)), long = R * 1.22
+  const through = (x, y, z) => { let d = 1e9; for (const v of dirs) { const t = x * v[0] + y * v[1] + z * v[2], l = sqrt(max(0, x * x + y * y + z * z - t * t)); d = min(d, way === 0 ? hypot(l - hoop, t) - k : hypot(l, max(0, abs(t) - long)) - k * mix(1.25, .75, min(1, abs(t) / long))) } return d }
+  const f = (x, y, z) => min(H.f(x, y, z), through(x, y, z)) * .97, reach = (way === 0 ? hoop : long) + k * 1.3, odd = form.mats[0] !== form.mats[1]
+  return unary(form, f, [0, 1, 2].map(i => max(form.ext[i], ...dirs.map(v => way === 0 ? hoop * sqrt(1 - v[i] * v[i]) + k * 1.3 : abs(v[i]) * long + k * 1.3), min(reach, k * 2))), min(form.thin || R * .1, k * 1.5), (x, y, z) => [x, y, z], {slow: (form.slow ?? 1) + .3,
+    mat: (x, y, z) => through(x, y, z) < R * .012 ? (odd ? 1 : 0) : form.mat ? form.mat(x, y, z) : 0, grow: (x, y, z, nx, ny, nz) => through(x, y, z) < R * .02 ? .04 : H.grow ? H.grow(x, y, z, nx, ny, nz) : .3})
+}
+
+// The lower part of one world as a bowl, and another sits in it as an egg in its cup. (one living in another)
+export function cradle(host, guest, R, r) {
+  const wall = R * mix(.075, .11, r(1)), H = plain(host), lip = R * mix(-.12, .16, r(2)), s = mix(.52, .66, r(3)), wave = R * mix(0, .10, r(4)), n = 3 + floor(r(5) * 5), G = placed(guest, [0, lip + R * .12, 0], s, r(6) * TAU, R * .4)
+  const bowl = (x, y, z) => { const d = H.f(x, y, z); return smax(max(d, -(d + wall)), (y - lip - wave * cos(Math.atan2(z, x) * n)) * .8, R * .04) }
+  const f = (x, y, z) => min(bowl(x, y, z), G.f(x, y, z)) * .92
+  return {f, ext: [max(host.ext[0], G.ext[0] * 1.3), max(lip + wave + R * .05, lip + R * .12 + G.ext[1], host.ext[1]), max(host.ext[2], G.ext[2] * 1.3)], thin: max(R * THIN_FLOOR, min(wall, (guest.thin || R * .1) * s)), slow: (host.slow ?? 1) + (guest.slow ?? 1) * .5, steep: max(host.steep ?? 1.35, 1.5),
+    ...dressed(host, guest, {f: bowl, grow: H.grow}, G)}
+}
+
+export const OPERATORS = {hollow, windows, twist, bend, orbit, nest, melt, split, lace, chimera, slices, mirror, pierce, cradle}
 
 // ---- The grammar: which chains are good, which are never made, and which are rare enough to be wonders ----
 // Cost is a rough multiple of a plain stone's meshing work, from the Node cost table. A chain may not cost
 // more than the dearest plain kind, so dear kinds mostly travel alone and cheap kinds do the combining.
 export const COST = {stone: 1, planet: 1.1, towers: 1.2, hall: 1.2, bridge: 1.9, bloom: 1.7, fruit: 1.9, cavern: 2.2, tree: 2.3, ribbon: 2.3, rings: 2.5, folds: 3.1,
-  doorway: 1, parasol: 1.3, egg: 1, cloud: 1.2}
-const SOLID = ["stone", "planet", "fruit", "cavern", "egg", "cloud"] // can be hollowed, windowed or laced
+  doorway: 1, parasol: 1.3, egg: 1, cloud: 1.2, foam: 2.4, urchin: 1.9, columns: 2.3, pagoda: 2.2, maze: 1.6, cascade: 2.8}
+const SOLID = ["stone", "planet", "fruit", "cavern", "egg", "cloud", "columns"] // can be hollowed, windowed or laced
 const SHEET = ["folds", "ribbon", "bloom", "parasol"] // already thin: never a host for cutting, never a small guest
-const GUESTS = ["stone", "planet", "tree", "towers", "bridge", "rings", "bloom", "fruit", "doorway", "egg", "cloud", "hall"]
+const GUESTS = ["stone", "planet", "tree", "towers", "bridge", "rings", "bloom", "fruit", "doorway", "egg", "cloud", "hall", "urchin", "pagoda", "maze"]
 const BUDGET = 3.3
 // The strangest, kept rare: each is a whole recipe, met about once in a few dozen worlds.
 const RARE = [
   ["orbit", "bloom", null], ["melt", "cavern", "cloud"], ["lace", "tree", null], ["melt", "folds", "ribbon"],
   ["nest", "rings", null], ["hollow", "egg", "bloom"], ["orbit", "doorway", null], ["split", "planet", null],
-  ["windows", "stone", "tree"], ["melt", "cloud", "towers"],
+  ["windows", "stone", "tree"], ["melt", "cloud", "towers"], ["orbit", "pagoda", null], ["cradle", "egg", "urchin"], ["hollow", "stone", "pagoda"],
 ]
+const PAIRS = ["hollow", "windows", "melt", "chimera", "cradle"], CALM = ["twist", "bend", "split", "slices", "mirror", "pierce"], WHOLE = [...CALM, "chimera", "chimera", "chimera", "slices", "mirror"]
 const pick = (list, x) => list[min(list.length - 1, floor(x * list.length))]
 
 // composeWorld(kind, R, r, makeKind) -> {form, recipe}. makeKind(kind, R, rOffset) builds a plain world.
 // Plain worlds remain common; composition is the larger share, two operators the smaller, rare the smallest.
-export function composeWorld(kind, R, r, makeKind) {
+// bent = the operators a season leans to (almanac.js); half of what is composed then uses one of them.
+export function composeWorld(kind, R, r, makeKind, bent = []) {
   const base = makeKind(kind, R, 0), roll = r(200)
-  if (roll < .3) return {form: base, recipe: kind}
+  if (roll < .24 && kind !== "fruit" && kind !== "doorway") return {form: base, recipe: kind} // two whole fruits are the same fruit, and so are two doorways
   const guestKind = (op, salt) => {
     let g = pick(GUESTS, r(salt))
     if (g === kind || SHEET.includes(g) || (COST[kind] ?? 1.5) + (COST[g] ?? 1.5) * .55 > BUDGET) g = pick(["stone", "planet", "egg", "cloud"], r(salt + 1))
@@ -200,28 +257,30 @@ export function composeWorld(kind, R, r, makeKind) {
   }
   const apply = (form, hostKind, op, salt) => {
     const rr = n => r(salt + n)
-    if (op === "hollow" || op === "windows" || op === "melt") {
+    if (PAIRS.includes(op)) {
       const g = guestKind(op, salt + 20), guest = makeKind(g, R, salt + 40)
       return {form: OPERATORS[op](form, guest, R, rr), recipe: `${op}(${hostKind},${g})`}
     }
     return {form: OPERATORS[op](form, R, rr), recipe: `${op}(${hostKind})`}
   }
-  const vast = R > 15, calm = ["twist", "bend", "split"] // a giant is seen whole and from far: it keeps its own form, turned or parted. Smaller copies of it would be too thin for its grid
-  if (roll < .345 && !vast) { // rare
+  const vast = R > 15 // a giant is seen whole and from far: it keeps its own form, turned or parted. Smaller copies of it would be too thin for its grid
+  if (roll >= .24 && roll < .30 && !vast) { // rare
     const [op, hostKind, guest] = pick(RARE, r(201))
     const host = hostKind === kind ? base : makeKind(hostKind, R, 60)
     if (guest) return {form: OPERATORS[op](host, makeKind(guest, R, 90), R, n => r(210 + n)), recipe: `rare ${op}(${hostKind},${guest})`}
     return {form: OPERATORS[op](host, R, n => r(210 + n)), recipe: `rare ${op}(${hostKind})`}
   }
-  const unaryOps = ["twist", "bend", "orbit", "nest", "split"]
-  const binaryOps = SOLID.includes(kind) ? ["hollow", "windows", "melt"] : ["melt"]
+  const unaryOps = [...CALM, "orbit", "nest"]
+  const binaryOps = SOLID.includes(kind) ? ["hollow", "windows", "melt", "chimera", "cradle", "cradle"] : ["melt", "chimera"]
   const ops = [...unaryOps, ...binaryOps, ...(SOLID.includes(kind) ? ["lace"] : [])]
   // Dear kinds get one gentle operator at most; cheap kinds may chain two.
   const dear = (COST[kind] ?? 1.5) > 2.1
-  let op = pick(dear || vast ? calm : ops, r(202))
+  const may = (dear ? CALM : vast ? WHOLE : ops).filter(o => (o !== "slices" || (COST[kind] ?? 1.5) < 2) && (o !== "pierce" || kind !== "cascade")), // a slice asks twice for every point; bowls on a stem stay bowls on a stem, whatever goes through them
+    leant = may.filter(o => bent.includes(o))
+  let op = leant.length && r(204) < .5 ? pick(leant, r(205)) : pick(may, r(202))
   let out = apply(base, kind, op, 220)
   if (!dear && roll >= .84) { // a second operator, always a bend or twist over the first, never two cuts
-    const second = pick(["twist", "bend"], r(203))
+    const second = pick(["twist", "bend", "mirror"], r(203))
     out = {form: OPERATORS[second](out.form, R, n => r(260 + n)), recipe: `${second}(${out.recipe})`}
   }
   return out

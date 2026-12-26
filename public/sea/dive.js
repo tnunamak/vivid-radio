@@ -14,7 +14,7 @@
 // water.dive.next = seconds of frame.t when that will be, or null.
 // water.leap = {count, x, y, z}: the director moves the lead there when count changes. Pure from the seed, so the place can be found again.
 import {createInside} from "./dive-places.js"
-import {createLens, FULL_VIEW, VISIBLE_WINDOW} from "./dive-eye.js"
+import {createDiveDepth, createLens, FULL_VIEW, VISIBLE_WINDOW} from "./dive-eye.js"
 
 export const TEST = {at: null} // seconds of frame.t: dive then, whatever the music does
 export const END = 8.4, SPECK = .03, STAND = 2.1445 // STAND = 1 / tan(half of 50 degrees): the inside eye's distance
@@ -42,6 +42,8 @@ export function placeOf(seed, n) {
 export function create(ctx) {
   const {THREE, water, post, camera, seed} = ctx, V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion()
   const inside = createInside(ctx, END), lens = createLens(ctx), object = new THREE.Group(); ctx.aside?.(ctx.late, inside.target, [...inside.passes, lens.pass]); ctx.late?.push([inside.scene, inside.eye, inside.target])
+  // Strong's refracting bell samples the ordinary picture well beyond the phone contact margin.
+  const depth = ctx.quality.name === "phone" ? createDiveDepth(ctx, object) : null
   const dive = water.dive = {k: 0, active: false, covered: false, stage: null, x: 0, y: 0, z: 0, age: 0, count: 0, next: null}
   water.leap = {count: 0, x: 0, y: 0, z: 0}
   const leadAt = V(), speck = V(), hold = V(), axis = V(), dir = V(), from = V(), pos = V(), tmp = V(), side = V(), lead_ = V(), up = new THREE.Vector3(0, 1, 0), look = Q(), turn = Q(), set = Q(), turned = Q(), m4 = new THREE.Matrix4()
@@ -148,26 +150,31 @@ export function create(ctx) {
     if (!dive.active || Math.exp(Z - END) > STAND * .74) return draw0.call(this, n)
     const h0 = outline(Math.exp(Z)), h1 = outline(Math.exp(Z - END)), away = Z < .5
     side.copy(speck).applyMatrix4(camera.matrixWorldInverse); if (away && side.z > -.01) return draw0.call(this, n) // somebody looks the other way
-    const P0 = water.uniforms.uPale, P1 = post.grade?.uPale ?? P0, was0 = P0.value, was1 = P1.value
+    const P0 = water.uniforms.uPale, P1 = post.grade?.uPale ?? P0, was0 = P0.value, was1 = P1.value, {layer, shade} = this
+    try {
     pale = away ? was0 : pale + (was0 - pale) * (1 - Math.exp(-Math.max(0, now - paleAt) * 1.8)); paleAt = now; P0.value = P1.value = pale
     const reach = Math.min(30, Math.max(3, -grade())) // the same metres as post.look takes for the lead
     const mid = h0 > .012 ? inside.draw(Z, now, away ? null : turned.copy(set).invert().multiply(camera.quaternion)) : null, wx = mid && !away ? mid.x : 0, wy = mid && !away ? mid.y : 0
     tmp.copy(speck).project(camera)
     lens.draw({x: away ? tmp.x : 0, y: away ? tmp.y : 0, wx, wy, depth: away ? -side.z : 0, h0, h1, glow: smooth(0, .9, dive.age), picture: inside.target, reach, ember: inside.ember})
-    const {layer, shade} = this; this.layer = this.shade = null; draw0.call(this, n); this.layer = layer; this.shade = shade; P0.value = was0; P1.value = was1
+    this.layer = this.shade = null; draw0.call(this, n)
+    } finally { this.layer = layer; this.shade = shade; P0.value = was0; P1.value = was1 } // also when a picture fails
   }
   return {
     object, step,
     draw() {
-      restoreCameraLayers()
+      restoreCameraLayers(); depth?.hide()
       if (!object.parent) return
       if (dive.covered) { object.parent.visible = false; return }
+      if (!dive.active || Z >= .5) return
+      const h0 = Math.fround(outline(Math.exp(Z))), h1 = Math.fround(outline(Math.exp(Z - END)))
+      side.copy(speck).applyMatrix4(camera.matrixWorldInverse)
+      if (!(side.z <= -.01 && h1 <= Math.fround(VISIBLE_WINDOW))) return
       // The lens has already replaced both colour and depth in the last pictures of the fall.
-      if (dive.active && Z < .5 && Math.fround(outline(Math.exp(Z))) > Math.fround(FULL_VIEW) &&
-          Math.fround(outline(Math.exp(Z - END))) <= Math.fround(VISIBLE_WINDOW) && side.copy(speck).applyMatrix4(camera.matrixWorldInverse).z <= -.01) {
+      if (h0 > Math.fround(FULL_VIEW)) {
         cameraLayers = camera.layers.mask; camera.layers.mask = 0
-      }
+      } else if (!given && speed > 0) depth?.draw(speck, h0, -side.z)
     },
-    dispose() { restoreCameraLayers(); post.draw = draw0; inside.dispose(); lens.dispose() },
+    dispose() { restoreCameraLayers(); post.draw = draw0; depth?.dispose(); inside.dispose(); lens.dispose() },
   }
 }

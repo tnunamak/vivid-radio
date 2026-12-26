@@ -4,6 +4,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {existsSync, readFileSync} from "node:fs"
 import {once} from "node:events"
+import {runInNewContext} from "node:vm"
 import express from "express"
 import {chromium} from "playwright-core"
 import player from "../player-page.js"
@@ -24,6 +25,23 @@ test("the new sea keeps the usual world's scripts in their original order for re
     assert.deepEqual([...late.matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1]), usual)
     for (const file of files) assert.equal(early.includes('"' + file + '"'), !usual.includes(file), file)
   }
+})
+
+test("the sea asks for the score reader and all its imports together", {
+  skip: !existsSync("runtime/world/core/score.mjs") && "build the world first",
+}, () => {
+  const imports = new Set(["arc.mjs", "reading.mjs", "direction.mjs", "score.mjs"])
+  for (const file of imports) {
+    const code = readFileSync("runtime/world/core/" + file, "utf8")
+    for (const m of code.matchAll(/from ["']\.\/([\w-]+\.mjs)["']/g)) imports.add(m[1])
+  }
+  const asked = []
+  runInNewContext(readFileSync("public/sea/early.js", "utf8"), {document: {
+    createElement: () => ({}), head: {append: ({rel, href}) => {
+      if (rel === "modulepreload" && href.startsWith("/api/direction-v1/")) asked.push(href)
+    }},
+  }})
+  assert.deepEqual(asked.sort(), [...imports].map(name => "/api/direction-v1/" + name).sort())
 })
 
 const executablePath = process.env.CHROME || chromium.executablePath()
@@ -48,7 +66,8 @@ test("neither the player nor its worker requests the usual world until the new s
     requests.length = 0
     const page = await browser.newPage()
     await page.route("https://**", route => route.abort())
-    await page.goto("http://127.0.0.1:" + server.address().port + "/?sea=" + mode)
+    const response = await page.goto("http://127.0.0.1:" + server.address().port + "/?sea=" + mode)
+    assert.equal(response.headers().link, "</sea/early.js>; rel=preload; as=script, </vendor/three-160.module.js>; rel=modulepreload")
     await page.waitForFunction(() => window.recover && navigator.serviceWorker.controller)
     assert.deepEqual(requests, [], mode)
     await page.evaluate(() => window.recover())

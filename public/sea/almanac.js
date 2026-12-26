@@ -20,14 +20,14 @@
 // small = the kinds of the worlds around us, vast = of the giants (garden-worlds.js, garden-strange.js), bent = the ways of putting worlds
 // together that the season leans to (garden-compose.js), wears = the colours it likes (garden.js). Order matters: neighbours never share an entry.
 export const SEASONS = [
-  {name: "bowls", small: ["stone", "cascade", "ribbon", "planet", "bloom", "well", "tree", "fruit", "urchin", "bridge", "parasol", "egg", "maze"], vast: ["cavern", "cascade", "bloom", "well", "hall", "ribbon", "maze", "tree", "rings", "pagoda", "planet"], bent: ["cradle", "slices"], wears: ["gold", "lagoon"]},
+  {name: "bowls", small: ["stone", "cascade", "ribbon", "planet", "bloom", "tree", "fruit", "urchin", "bridge", "parasol", "egg", "maze"], vast: ["cavern", "cascade", "bloom", "hall", "ribbon", "maze", "tree", "rings", "pagoda", "planet"], bent: ["cradle", "slices"], wears: ["gold", "lagoon"]},
   {name: "roofs", small: ["pagoda", "stone", "towers", "planet", "columns", "folds", "cloud", "doorway", "foam", "fruit", "bridge", "rings"], vast: ["columns", "bloom", "pagoda", "folds", "cavern", "towers", "foam", "doorway", "planet", "bridge", "parasol"], bent: ["chimera", "mirror"], wears: ["orchid", "gold"]},
-  {name: "needles", small: ["urchin", "stone", "bloom", "well", "cloud", "tree", "cascade", "egg", "towers", "rings", "foam", "planet"], vast: ["urchin", "hall", "well", "tree", "bloom", "cascade", "fruit", "rings", "towers", "foam"], bent: ["slices", "nest"], wears: ["pearl", "lagoon"]},
-  {name: "walls", small: ["maze", "stone", "parasol", "columns", "fruit", "ribbon", "well", "planet", "doorway", "tree", "egg", "pagoda"], vast: ["maze", "cavern", "columns", "parasol", "hall", "fruit", "well", "bloom", "pagoda", "bridge", "folds"], bent: ["mirror", "twist"], wears: ["lime", "orchid"]},
+  {name: "needles", small: ["urchin", "stone", "bloom", "cloud", "tree", "cascade", "egg", "towers", "rings", "foam", "planet"], vast: ["cavern", "urchin", "hall", "tree", "bloom", "cascade", "fruit", "rings", "towers", "foam"], bent: ["slices", "nest"], wears: ["pearl", "lagoon"]},
+  {name: "walls", small: ["maze", "stone", "parasol", "columns", "fruit", "ribbon", "planet", "doorway", "tree", "egg", "pagoda"], vast: ["maze", "cavern", "columns", "parasol", "hall", "fruit", "bloom", "pagoda", "bridge", "folds"], bent: ["mirror", "twist"], wears: ["lime", "orchid"]},
   {name: "foam", small: ["foam", "planet", "bloom", "cloud", "cascade", "stone", "rings", "urchin", "folds", "egg", "bridge", "tree"], vast: ["foam", "bloom", "cascade", "cavern", "rings", "urchin", "ribbon", "hall", "planet", "tree"], bent: ["slices", "cradle"], wears: ["pearl", "gold"]},
-  {name: "halves", small: ["stone", "well", "planet", "pagoda", "tree", "maze", "bloom", "fruit", "columns", "cloud", "towers", "parasol", "urchin"], vast: ["pagoda", "tree", "maze", "hall", "bloom", "well", "towers", "cavern", "urchin", "doorway"], bent: ["chimera", "split"], wears: ["orchid", "lagoon"]},
+  {name: "halves", small: ["stone", "planet", "pagoda", "tree", "maze", "bloom", "fruit", "columns", "cloud", "towers", "parasol", "urchin"], vast: ["columns", "pagoda", "tree", "maze", "hall", "bloom", "towers", "cavern", "urchin", "doorway"], bent: ["chimera", "split"], wears: ["orchid", "lagoon"]},
   {name: "gates", small: ["doorway", "stone", "rings", "cascade", "planet", "maze", "bridge", "foam", "egg", "parasol", "ribbon", "columns"], vast: ["doorway", "cavern", "foam", "rings", "bridge", "columns", "planet", "cascade", "bloom", "parasol", "maze"], bent: ["pierce", "melt"], wears: ["gold", "lime"]},
-  {name: "gardens", small: ["bloom", "tree", "stone", "pagoda", "fruit", "urchin", "planet", "folds", "cascade", "parasol", "cloud", "well"], vast: ["tree", "bloom", "pagoda", "fruit", "cavern", "parasol", "urchin", "hall", "folds", "cascade"], bent: ["cradle", "mirror"], wears: ["lime", "pearl"]},
+  {name: "gardens", small: ["bloom", "tree", "stone", "pagoda", "fruit", "urchin", "planet", "folds", "cascade", "parasol", "cloud"], vast: ["tree", "bloom", "pagoda", "fruit", "cavern", "parasol", "urchin", "hall", "folds", "cascade"], bent: ["cradle", "mirror"], wears: ["lime", "pearl"]},
 ]
 const LASTS = 4, WORDS = 160 // days of a season; how many inventions the journal can hold
 const scramble = (...a) => { let h = 2166136261; for (const x of a) for (const c of String(x) + "/") h = Math.imul(h ^ c.charCodeAt(0), 16777619); h = Math.imul(h ^ h >>> 15, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909); return ((h ^ h >>> 16) >>> 0) / 4294967296 }
@@ -41,7 +41,7 @@ export function createAlmanac(seed, history) {
   if (day !== null) { if (!read || born > day) born = day; if (!days || last !== day) days++; last = day } // a clock set back begins again
   songs++
   const age = day === null ? 0 : day - born, season = (Math.floor(scramble("season", day === null ? seed : born) * SEASONS.length) + 3 * Math.floor(age / LASTS)) % SEASONS.length // three at a time: eight seasons, and the next is never the one beside it
-  const almanac = {day, age, kept: day !== null || !!read, get days() { return days }, get songs() { return songs }, season, met,
+  const almanac = {day, age, kept: day !== null || !!read, get days() { return days }, get born() { return born }, get songs() { return songs }, season, met,
     turn() { songs++ },                                                     // another song
     ago: name => met.has(name) ? songs - met.get(name) : Infinity,          // songs since this was last seen
     note(name) { met.delete(name); met.set(name, songs) },                  // it is in the picture now

@@ -11,6 +11,7 @@ import {createCrossing, createFlights} from "./garden-between.js"
 import {createSkin, ROCK, POLYPS, VALLEYS, PORES} from "./garden-skin.js"
 import {carve, createAtlas, foldAngle, reserve} from "./garden-worlds.js"
 import {detailScale, level as detailLevel} from "./life-sight.js"
+import {SEASONS} from "./almanac.js"
 
 const mix = (a, b, x) => a + (b - a) * x, ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
 // Colour families: body, tip, light. Red is set high because the water eats it first.
@@ -55,6 +56,7 @@ const TAKES = { // which growths each kind of world will carry
   stone: ["library", "crystal", "fungus", "street", "flowers", "town"], planet: ["town", "flowers", "library", "fungus", "town"], towers: ["flowers", "street", "fungus", "crystal"], bridge: ["street", "flowers", "town", "library"], tree: ["flowers", "library", "town", "fungus"], fruit: ["crystal", "fungus", "library", "town"],
   bloom: ["flowers", "town", "street"], hall: ["crystal", "fungus", "library", "street"], cavern: ["town"], folds: ["town", "street", "flowers"], rings: ["town", "crystal", "flowers"], ribbon: ["town", "flowers", "street"],
   doorway: ["street", "town", "flowers"], parasol: ["flowers", "street"], egg: ["flowers", "fungus", "town"], cloud: ["flowers", "town"],
+  foam: ["crystal", "fungus"], urchin: ["fungus", "crystal", "flowers"], columns: ["town", "flowers", "crystal", "library"], pagoda: ["flowers", "street", "town"], maze: ["library", "fungus", "street", "flowers"], cascade: ["flowers", "fungus", "crystal"],
 }
 const SLOTS = 44
 
@@ -109,12 +111,13 @@ vec4 skin(vec3 p,vec3 n,float layer,out vec3 g){ // three flat projections, blen
 import {createGlow} from "./garden-glow.js"
 export function create(ctx) {
   const {THREE, water, camera, quality, seed} = ctx, amount = quality.amount, detail = quality.detail, HEART = water.heartGLSL ?? "float heart(float late){return 0.;}\n", WAKE = wakeCode("")
-  const skin = createSkin(THREE, ctx.make), atlas = createAtlas(seed), object = new THREE.Group(), sheet = new Float32Array(SLOTS * 5 * 4), slotSheet = new THREE.DataTexture(sheet, SLOTS, 5, THREE.RGBAFormat, THREE.FloatType)
+  const skin = createSkin(THREE, ctx.make), season = water.almanac?.season ?? 0, atlas = createAtlas(seed, season), wears = SEASONS[season].wears.map(n => FAMILIES.findIndex(f => f.name === n)), object = new THREE.Group(), sheet = new Float32Array(SLOTS * 5 * 4), slotSheet = new THREE.DataTexture(sheet, SLOTS, 5, THREE.RGBAFormat, THREE.FloatType)
   const shared = {...water.uniforms, uSkin: {value: skin}, uRoll: {value: 0}, uSlots: {value: slotSheet}, uMeet: {value: new THREE.Vector4()}}
 
   // ---- what the worlds are made of
   const rockVertex = water.glsl + WAKE + /* glsl */`
 attribute vec4 info; uniform float uSlot; varying vec3 vP,vN,vL,vM; varying vec4 vInfo; varying vec4 vWoken; flat varying vec4 vTurn; varying float vNear; varying vec3 vForm;
+invariant gl_Position; // UNDER draws the same triangles a second time, and they must fall on the same depth
 void main(){
   int slot=int(uSlot); vec4 shape=row(2,slot),fold=foldTurn(position,shape); vTurn=join(row(1,slot),fold);
   vec2 sprung=grown(position,row(3,slot),.35*sin(position.x*1.1+2.*sin(position.y*.7))*sin(position.z*.9)); float opened=min(sprung.y,1.);
@@ -124,7 +127,7 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
 }`
   const rockFragment = water.glsl + HEART + SKIN + /* glsl */`
-uniform float uSlot,uKindA,uKindB,uWindows,uCore,uR,uSeed,uGround; uniform vec3 uBodyA,uTipA,uLampA,uBodyB,uTipB,uBodyC,uTipC,uLampC;
+uniform float uSlot,uKindA,uKindB,uWindows,uCore,uR,uSeed,uGround,uWear; uniform vec3 uBodyA,uTipA,uLampA,uBodyB,uTipB,uBodyC,uTipC,uLampC;
 varying vec3 vP,vN,vL,vM; varying vec4 vInfo; varying vec4 vWoken; flat varying vec4 vTurn; varying vec3 vForm;
 vec3 spin(vec3 v,vec4 q){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7))+uSeed)*43758.5453);}
@@ -161,6 +164,20 @@ void main(){
     float freckle=smoothstep(.68,.78,dots.x)*smoothstep(.62,.25,s)*step(.45,dots.w); day=mix(day,uLampA*.5,freckle*.8);
     a=mix(mix(vec3(.05,.07,.30),vec3(.20,.10,.44),s)*(.75+.5*pores.x)+vein*vec3(.03,.06,.16),day,wake); thin=.85; g=g1*.35+g2*.18+g3*.10;
     glow=(uLampA*(clamp(vein,0.,1.)*.055*s+smoothstep(.93,1.0,s+wob*.05)*.16+smoothstep(.24,.04,s)*.35)*wake+freckle*uLampA*.18*wake)*beat+(vec3(.05,.20,.62)*(clamp(vein,0.,1.)*.22*s+freckle*.5+smoothstep(.93,1.,s)*.35)+uLampA*(.17+.03*sin(uTime*.35+uSeed))*smoothstep(.85,.1,s))*(1.-wake);
+  }else if(kind==2.&&uWear>.5){                                                  // shell in another dress (WEARS). Neighbours never wear the same
+    body=mix(uBodyA,uBodyC,met); tip=mix(uTipA,uTipC,met); float face=clamp(dot(N,V),0.,1.),edge=pow(1.-face,2.5); vec3 along=normalize(vec3(.31,.86,.40)); g=vec3(0.);
+    if(uWear<1.5){                                                        // ribs: fine round bars that follow one another over the whole form, and one in nine is a lamp
+      float x=dot(vL,along)*7./sqrt(uR)+.8*sin(dot(vL,vec3(.5,-.2,.6))/uR*3.),px=fwidth(x),seen=1.-smoothstep(.2,.6,px),bar=.5+.5*cos(6.2832*x),n=floor(x+.5),slow_=.5+.5*sin(n*.45); a=mix(mix(uBodyB,tip,.35)*.34,mix(body,tip,slow_),mix(.6,smoothstep(.0,.6,bar),seen))*.82; g=-along*sin(6.2832*x)*.55*seen;
+      ao*=mix(.85,.62+.38*bar,seen); thin=.4; glow=uLampA*step(.89,h1(vec2(n,5.)))*mix(.2,bar*bar,seen)*(.15+.35*wake)*beat;
+    }else if(uWear<2.5){                                                        // scales: shields in rows, each lying over the next, with a shade of its own and a lit lip
+      vec3 w=abs(M); vec2 q=(w.y>max(w.x,w.z)?vL.xz:w.x>w.z?vL.zy:vL.xy)*3.2/sqrt(uR); float seen=1.-smoothstep(.12,.45,max(fwidth(q.x),fwidth(q.y))),r=floor(q.y)+1.,o=.5*mod(r,2.),under=1.; vec2 c=vec2(floor(q.x-o)+.5+o,r); float d=length(q-c);
+      if(d>.8){ under=smoothstep(.78,1.02,d); r-=1.; o=.5*mod(r,2.); c=vec2(floor(q.x-o)+.5+o,r); d=length(q-c); } float t=clamp(d/.8,0.,1.); vec2 k=(q-c)*seen; vec3 e=w.y>max(w.x,w.z)?vec3(k.x,0.,k.y):w.x>w.z?vec3(0.,k.y,k.x):vec3(k,0.);
+      a=mix(mix(body,tip,.5)*.6,mix(body,tip,.15+.7*h1(c))*(.40+.45*t),seen)+.14*(.5+.5*cos(6.283*(face*1.2+h1(c+3.)+vec3(0.,.33,.62)))); ao*=mix(.9,.35+.65*under,seen); g=e*.45; thin=.35; glow=mix(tip,uLampA,.5)*smoothstep(.86,.97,t)*seen*(.10+.25*wake)*beat;
+    }else{                                                                      // calm: no pattern at all. One slow change of colour from the shadow over the light to the rim, with the open sea lying on it
+      float day=.5+.5*dot(N,uSun),x=dot(vL,along)/uR+.13*sin(dot(vL,vec3(.7,.1,-.6))/uR*4.)+.08,side=smoothstep(-.45,.45,x),px=fwidth(x); vec3 warm=mix(body,tip,smoothstep(.35,.95,day)),cool=mix(uBodyB*.45,uTipB,smoothstep(.55,1.,day)); a=mix(warm,cool,side)*mix(.30,.78,smoothstep(.05,.8,day)); thin=.6; g=g2*.03;
+      vec3 B=reflect(-V,N); glow=seaScatter(B)*(.10+.75*edge)*mix(vec3(1.),tip*1.4,.35)+uSunColor*pow(max(dot(B,uSun),0.),14.)*.35+mix(uLampA,tip,.4)*(pow(1.-face,4.)*.8+exp(-abs(x)*70.)*.55)*(.25+.6*wake)*beat;
+    }
+    a=mix(vec3(dot(a,vec3(.3,.5,.2)))*vec3(.55,.62,1.25),a,.25+.75*wake);
   }else if(kind==2.){                                                           // shell: growth lines, and colour that turns as you pass
     body=mix(uBodyA,uBodyC,met); tip=mix(uTipA,uTipC,met); float q=length(vL.xy),turnOf=atan(vL.y,vL.x),grow=log(max(q,.1))*9.+turnOf*1.5+wob_(big.x); float lines=.5+.5*sin(grow*22.+fine.x*3.),bands=smoothstep(.35,.65,.5+.5*sin(grow*2.7+big.x*5.));
     vec3 pearl=.5+.5*cos(6.283*(dot(N,V)*1.15+big.x*.5+vec3(0.,.33,.62)));
@@ -337,7 +354,9 @@ void main(){
   reserve(2.6e6)
   const slots = Array(SLOTS).fill(null), slotOf = new Map(), sunAt = new THREE.Vector3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3()
   const pick = roll => { roll *= SHARES; for (const f of FAMILIES) if ((roll -= f.share) <= 0) return f.i; return 0 }
-  const colour = w => { if (w.families) return; const a = pick(hash(w.seed, 1, 5)), list = TAKES[w.kind]; w.families = [a, KIN[a][hash(w.seed, 2, 5) < .5 ? 0 : 1], ACCENT[a]]; w.growth = GROWTHS[list[Math.floor(hash(w.seed, 3, 5) * list.length)]] }
+  // WEARS: what a shell is made of. 0 marbled lines, 1 ribs, 2 scales, 3 calm. By its place in the grid, so that no two beside each other are alike and one in four is marbled
+  const wearOf = ([vast, i, j, k]) => ((i + 2 * j + 3 * k + seed + (vast ? 2 : 0)) % 4 + 4) % 4
+  const colour = w => { if (w.families) return; w.wear = wearOf(w.cell); const worn = hash(w.seed, 7, 5), a = worn < .3 ? wears[worn < .15 ? 0 : 1] : pick(hash(w.seed, 1, 5)), list = TAKES[w.kind], one = GROWTHS[list[Math.floor(hash(w.seed, 3, 5) * list.length)]], other = GROWTHS[list[Math.floor(hash(w.seed, 4, 5) * list.length)]]; w.families = [a, KIN[a][hash(w.seed, 2, 5) < .5 ? 0 : 1], ACCENT[a]]; w.growth = hash(w.seed, 8, 5) < .45 ? one : {kinds: [one.kinds[0], other.kinds[other === one || hash(w.seed, 9, 5) < .5 ? 1 : 0]], cover: one.cover, ground: other.ground} } // one garden inside another: books among mushrooms, doors in a field of lilies
   const sunFor = w => { if (w.form.spin) return null; q0.set(...w.home).invert(); sunAt.copy(water.uniforms.uSun.value).normalize().applyQuaternion(q0); return [sunAt.x, sunAt.y, sunAt.z] }
   const fineness = (w, fine) => { const h = (fine ? Math.max(.13, w.R / 42) : Math.max(.24, w.R / 17)) / Math.sqrt(detail); return Math.max(w.R / (fine ? 60 : 46), Math.min(h, w.form.thin / (fine ? 1.6 : 1.05))) }
   const spare = [], nothing = new THREE.BufferGeometry(), opaque = {OPAQUE_ROCK: 1}, soften = {}
@@ -351,14 +370,14 @@ void main(){
     g.userData.fadeRadius = solid.radius + Math.min(w.R * .035, 1.1) + 3
     if (w.mesh) { w.coarse = w.mesh.geometry; w.fine = g; return } // both stay: draw() takes the fine one only near by
     const [a, b, c] = w.families.map(i => FAMILIES[i]), [ka, kb] = w.form.mats
-    if (spare.length) { const mesh = w.mesh = spare.pop(), u = mesh.material.uniforms; mesh.geometry = g; u.uSlot.value = w.slot; u.uKindA.value = ka; u.uKindB.value = kb; u.uWindows.value = w.form.windows ?? 0; u.uCore.value = w.form.core ?? 0; u.uR.value = w.R; u.uSeed.value = w.seed % 97; u.uGround.value = w.growth.ground
+    if (spare.length) { const mesh = w.mesh = spare.pop(), u = mesh.material.uniforms; mesh.geometry = g; u.uSlot.value = w.slot; u.uKindA.value = ka; u.uKindB.value = kb; u.uWindows.value = w.form.windows ?? 0; u.uCore.value = w.form.core ?? 0; u.uR.value = w.R; u.uSeed.value = w.seed % 97; u.uGround.value = w.growth.ground; u.uWear.value = w.wear
       for (const [f, n] of [[a, "A"], [b, "B"], [c, "C"]]) { u["uBody" + n].value.set(...f.body); u["uTip" + n].value.set(...f.tip); u["uLamp" + n]?.value.set(...f.light) } object.add(mesh) }
-    else w.mesh = rock(g, w.slot, [a, b, c], ka, kb, w.form, w.R, w.seed, w.growth.ground)
+    else w.mesh = rock(g, w.slot, [a, b, c], ka, kb, w.form, w.R, w.seed, w.growth.ground, w.wear)
     // A mesh from the spare pile now casts at the new world, not at its previous home.
     w.mesh.userData.sift = sees => sees(here.set(...w.at), w.bound + 1.5)
   }
-  function rock(g, slot, [a, b, c], ka, kb, form, R, seed, ground) {
-    const v = c => ({value: new THREE.Vector3(...c)}), mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({side: THREE.DoubleSide, defines: opaque, vertexShader: rockVertex, fragmentShader: rockFragment, uniforms: {...shared, uSlot: {value: slot}, uKindA: {value: ka}, uKindB: {value: kb}, uWindows: {value: form.windows ?? 0}, uCore: {value: form.core ?? 0}, uR: {value: R}, uSeed: {value: seed % 97}, uGround: {value: ground},
+  function rock(g, slot, [a, b, c], ka, kb, form, R, seed, ground, dress = 0) {
+    const v = c => ({value: new THREE.Vector3(...c)}), mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({side: THREE.DoubleSide, defines: opaque, vertexShader: rockVertex, fragmentShader: rockFragment, uniforms: {...shared, uSlot: {value: slot}, uKindA: {value: ka}, uKindB: {value: kb}, uWindows: {value: form.windows ?? 0}, uCore: {value: form.core ?? 0}, uR: {value: R}, uSeed: {value: seed % 97}, uGround: {value: ground}, uWear: {value: dress},
       uBodyA: v(a.body), uTipA: v(a.tip), uLampA: v(a.light), uBodyB: v(b.body), uTipB: v(b.tip), uBodyC: v(c.body), uTipC: v(c.tip), uLampC: v(c.light)}}))
     mesh.frustumCulled = false; mesh.renderOrder = 5; object.add(mesh); return mesh
   }
@@ -412,7 +431,7 @@ void main(){
   const alone = () => { helper?.terminate(); helper = null }
   if (ctx.patient && typeof Worker === "function") try { helper = new Worker(new URL("./garden-carver.js", import.meta.url), {type: "module"}); helper.onmessage = e => { answer = e.data }; helper.onerror = alone } catch { /* carved here then */ }
   function* carved(w, fine) { const fineness_ = fineness(w, fine), sun = sunFor(w)
-    if (helper && waits) { const n = ++asked_; answer = null; helper.postMessage({seed, n, cell: w.cell, fineness: fineness_, sun: sun && Array.from(sun)}); while (helper && waits) { yield; if (answer?.n === n) { const {solid} = answer; answer = null; return solid } } }
+    if (helper && waits) { const n = ++asked_; answer = null; helper.postMessage({seed, season, n, cell: w.cell, fineness: fineness_, sun: sun && Array.from(sun)}); while (helper && waits) { yield; if (answer?.n === n) { const {solid} = answer; answer = null; return solid } } }
     return yield* carve(w.form, fineness_, {sun}) }
   function* raise(w) { const solid = yield* carved(w, false); do yield; while (!dressed()); w.plants = yield* sow(w, solid); yield* shadeFeet(w, solid); yield; wear(w, solid); w.solid = solid; w.state = 1 }
   function* refine(w) { const solid = yield* carved(w, true); if (!w.mesh) return; yield* shadeFeet(w, solid); yield; wear(w, solid); w.state = 2 }
@@ -427,6 +446,12 @@ void main(){
     close.material.defines = soften; first.visible = close.visible = false; spare.push(close, first)
     if (ctx.patient) dressed = () => !!ctx.renderer.properties.get(first.material).currentProgram?.isReady()
   }
+  // UNDER: the bare depth of one world, laid down before its colours. In a world of storeys one roof is painted over another many times;
+  // with the depth there first, only what is seen gets a colour. For the nearest world only. It costs
+  // one more pass over the triangles: a maze, a flower of thin petals, and what is cut very fine, lose by it. Never for a world that is held back (layers 0): its depth alone would be a hole.
+  const hides = w => !/maze|bloom/.test(w.recipe) && w.mesh.geometry.index?.count < 2e5
+  const under = new THREE.Mesh(nothing, new THREE.ShaderMaterial({side: THREE.DoubleSide, colorWrite: false, vertexShader: rockVertex, fragmentShader: "void main(){gl_FragColor=vec4(0.);}", uniforms: {...shared, uSlot: {value: 0}}}))
+  under.frustumCulled = under.visible = under.userData.shadow = false; object.add(under)
   // Several thousand checks a step just need the centre and radius. Keep those together regardless of
   // how much of the world is built. Its centre moves in place, so the same list follows every bob and push.
   const nearby = [], obstacle = w => ({at: w.at, bound: w.bound, fur: w.fur, world: w})
@@ -541,7 +566,7 @@ void main(){
 
   const vast = [], soar = dt => { vast.length = 0; for (const w of slots) if (w?.vast && w.shown > .5) vast.push(w); vast.sort((a, b) => away(a, camera.position) - away(b, camera.position)); flights.step(vast, dt, w => FAMILIES[w.families[2]].tip) }
   const cull = () => { // nothing behind the lens, and the fine form only close by. What is near the lens stays, for the shadow it throws into the picture
-    const p = camera.position; camera.getWorldDirection(eye); const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .05, scale = detailScale(ctx)
+    const p = camera.position; camera.getWorldDirection(eye); const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .05, scale = detailScale(ctx); let storeys = null, close = 1e9
     for (const w of slots) { if (!w?.mesh) continue; here.set(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z); const D = here.length(), B = w.bound + 1.5
       w.mesh.visible = w.shown > 0 && (D < B + 6 || Math.acos(Math.max(-1, Math.min(1, here.dot(eye) / D))) < half + Math.asin(Math.min(1, B / D))); w.mesh.userData.casting = !w.mesh.visible && w.shown > 0 && !!water.throwsInto?.(here.add(p), B)
       w.mesh.renderOrder = D / 400; // the nearest first, so what it hides is never coloured
@@ -550,7 +575,9 @@ void main(){
       const radius = w.mesh.geometry.userData.fadeRadius, slack = .01 + Math.max(p.length(), D, radius) * 1e-6
       const material = w.mesh.material, words = D > radius + slack ? opaque : soften
       if (material.defines !== words) { material.defines = words; material.needsUpdate = true }
-    } }
+      if (hides(w) && w.mesh.visible && w.mesh.layers.mask && words === opaque && D < Math.min(close, w.R * 5)) { close = D; storeys = w }
+    }
+    under.visible = !!storeys; if (storeys) { under.geometry = storeys.mesh.geometry; under.material.uniforms.uSlot.value = storeys.slot; under.renderOrder = storeys.mesh.renderOrder - 1e-4 } else under.geometry = nothing }
   let turn = 0, first = true, prepared = false
   const fill = (within = 50) => { waits = false; const p = camera.position; if (p.distanceTo(heldAt) > 6) look(p); if (job) { while (!job.next().done); job = null } while (next(p) < within) while (!job.next().done); job = null; for (const w of slots) if (w && !w.mesh) drop(w) }
   object.userData.garden = (front = 1.3) => { // inspection only: finish everything that is wanted from where the camera now stands
@@ -575,6 +602,6 @@ void main(){
       gather(beds[turn++ % beds.length])
     },
     draw() { cull() },
-    dispose() { alone(); for (const w of slots) if (w) drop(w); for (const m of spare) m.material.dispose(); nothing.dispose(); slotSheet.dispose(); for (const b of beds) { b.material.dispose(); for (const l of b.looks) { l.shadow?.g.dispose(); l.g.dispose() } } glow.dispose(); crossing.dispose(); flights.dispose(); skin.dispose() },
+    dispose() { alone(); for (const w of slots) if (w) drop(w); under.material.dispose(); for (const m of spare) m.material.dispose(); nothing.dispose(); slotSheet.dispose(); for (const b of beds) { b.material.dispose(); for (const l of b.looks) { l.shadow?.g.dispose(); l.g.dispose() } } glow.dispose(); crossing.dispose(); flights.dispose(); skin.dispose() },
   }
 }

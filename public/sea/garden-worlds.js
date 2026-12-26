@@ -8,6 +8,8 @@
 // A cell's world depends on its coordinates and the seed alone, so any place can be visited in any order and is the same on return.
 import {hash} from "./garden-forms.js"
 import {composeWorld} from "./garden-compose.js"
+import {STRANGE} from "./garden-strange.js"
+import {SEASONS} from "./almanac.js"
 const {sin, cos, abs, max, min, floor, exp, pow, sqrt, atan2, round, PI} = Math, TAU = PI * 2
 const mix = (a, b, x) => a + (b - a) * x, ss = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x) }
 const smin = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * .25 }, smax = (a, b, k) => -smin(-a, -b, k)
@@ -219,31 +221,31 @@ export const KINDS = Object.keys(FAMILIES)
 export const PLAIN_KINDS = ["stone", "bloom", "hall", "planet", "towers", "bridge", "tree", "fruit", "cavern", "folds", "rings", "ribbon"] // the dozen before composition
 export const makeKind = (kind, R, r, N) => FAMILIES[kind].make(R, r, N)
 export {composeWorld}
-const SMALL = ["stone", "planet", "ribbon", "towers", "bloom", "rings", "tree", "fruit", "folds", "bridge", "doorway", "parasol", "egg", "cloud"]
-const VAST = ["cavern", "bloom", "ribbon", "towers", "hall", "folds", "tree", "rings", "bridge", "parasol", "planet", "doorway", "fruit"] // neighbours never share an entry
-const LEAST = {bridge: 5.5, tree: 5, towers: 6.5, hall: 8, fruit: 3.2, bloom: 4.5, ribbon: 5.5, rings: 4.5, folds: 4.5, planet: 3.5, stone: 2.6, doorway: 5, parasol: 5, egg: 4, cloud: 4.5}
+Object.assign(FAMILIES, STRANGE) // which of them float where in a season: SEASONS in almanac.js. Neighbours never share an entry
+const LEAST = {bridge: 5.5, tree: 5, towers: 6.5, hall: 8, fruit: 3.2, bloom: 4.5, ribbon: 5.5, rings: 4.5, folds: 4.5, planet: 3.5, stone: 2.6, doorway: 5, parasol: 5, egg: 4, cloud: 4.5, foam: 4.5, urchin: 4, columns: 4.5, pagoda: 5, maze: 4.5, cascade: 5}
 const NEAR = 34, FAR = 104, REACH = 13
 
 // One colossal cell in three is kept empty for the wonders that other parts build, and small worlds stay 50 m from its middle.
 const wonder = (i, j, k) => (i + j + k + 1) % 3 === 0
 
-export function createAtlas(seed) {
+export function createAtlas(seed, season = 0) {
+  const {small, vast: VAST, bent} = SEASONS[season % SEASONS.length] ?? SEASONS[0]
   const N = createNoise(seed), kept = new Map()
   const make = (vast, i, j, k) => { // the world of one cell, or null where the water is open
     const L = vast ? 1 : 0, h = n => hash(i * 7 + n * 131, j * 11 - n * 17, k * 13 + seed * 29 + L * 977), size = vast ? FAR : NEAR
     if (vast && wonder(i, j, k)) return null
     if (h(1) > (vast ? .92 : .6)) return null
-    const table = vast ? VAST : SMALL, spice = floor(hash(i >> 1, j >> 1, (k >> 1) + seed + L) * table.length), kind = table[((i + 2 * j + 4 * k + spice) % table.length + table.length) % table.length]
+    const table = vast ? VAST : small, spice = floor(hash(i >> 1, j >> 1, (k >> 1) + seed + L) * table.length), kind = table[((i + 2 * j + 4 * k + spice) % table.length + table.length) % table.length]
     let R = vast ? mix(20, 42, h(2) ** 1.3) : mix(1.8, 9.5, h(2) ** 1.2); if (kind === "bloom" && !vast) R = mix(4, 9.5, h(2)); R = max(R, LEAST[kind] ?? 0)
     const loose = size / 2 - R - 1.5, x = (i + (j & 1) * .5) * size + (h(3) * 2 - 1) * loose, y = j * size * .92 + (h(4) * 2 - 1) * loose, z = (k + (j & 1) * .5) * size + (h(5) * 2 - 1) * loose
     if (hypot(x, y, z) - R < REACH) return null                                     // every journey begins in open water
     if (!vast) { const I = round(x / FAR), J = round(y / FAR / .92); for (let c = J - 1; c <= J + 1; c++) for (let a = I - 1; a <= I + 1; a++) { const K = round(z / FAR); for (let b = K - 1; b <= K + 1; b++) { if (wonder(a, c, b) && hypot((a + (c & 1) * .5) * FAR - x, c * FAR * .92 - y, (b + (c & 1) * .5) * FAR - z) < 50 + R) return null; const v = cell(1, a, c, b); if (v && hypot(v.x - x, v.y - y, v.z - z) < v.R + R + 5) return null } } }
     // Rest it at its own slant. Planets, stones and rings may face anywhere. A flower mostly looks to the light.
-    const free = kind === "bloom" || kind === "towers" || kind === "doorway" || kind === "parasol" ? .5 : kind === "tree" || kind === "cavern" || kind === "folds" || kind === "egg" || kind === "cloud" ? .7 : 1.5, tilt = h(6) * free, dir = h(7) * TAU, yaw = h(8) * TAU, a = sin(tilt / 2), q = [a * cos(dir), 0, a * sin(dir), cos(tilt / 2)], t = [0, sin(yaw / 2), 0, cos(yaw / 2)]
+    const free = kind === "bloom" || kind === "towers" || kind === "doorway" || kind === "parasol" || kind === "pagoda" || kind === "cascade" ? .5 : kind === "tree" || kind === "cavern" || kind === "folds" || kind === "egg" || kind === "cloud" || kind === "columns" ? .7 : 1.5, tilt = h(6) * free, dir = h(7) * TAU, yaw = h(8) * TAU, a = sin(tilt / 2), q = [a * cos(dir), 0, a * sin(dir), cos(tilt / 2)], t = [0, sin(yaw / 2), 0, cos(yaw / 2)]
     const w = {id: ((i + 2048) * 4096 + j + 2048) * 4096 + k + 2048 + (vast ? 6.9e10 : 0), cell: [vast, i, j, k], kind, x, y, z, R, seed: floor(h(9) * 1e6), focus: vast ? 1 : mix(.35, .9, R / 9.5), vast: L, phase: h(10) * TAU,
       home: [q[0] * t[3] + q[3] * t[0] + q[1] * t[2] - q[2] * t[1], q[1] * t[3] + q[3] * t[1] + q[2] * t[0] - q[0] * t[2], q[2] * t[3] + q[3] * t[2] + q[0] * t[1] - q[1] * t[0], q[3] * t[3] - q[0] * t[0] - q[1] * t[1] - q[2] * t[2]],
       turn: [0, 0, 0, 1], at: [x, y, z], push: [0, 0, 0], open: 0, form: null, bound: 0, fur: min(1.3, .12 * R + .2), side: 0, state: 0, shown: 0}
-    const composed = composeWorld(kind, R, n => hash(w.seed, n, 7), (k, Rr, off) => FAMILIES[k].make(Rr, n => hash(w.seed, n + off, 7), N))
+    const composed = composeWorld(kind, R, n => hash(w.seed, n, 7), (k, Rr, off) => FAMILIES[k].make(Rr, n => hash(w.seed, n + off, 7), N), bent)
     const f = composed.form; w.form = f; w.recipe = composed.recipe
     w.bound = hypot(...f.ext.map(e => min(e, R * 1.2))) * .8 + R * .25; w.bound = min(w.bound, R * 1.38)
     return w
@@ -270,7 +272,7 @@ export function createAtlas(seed) {
     const a = -T[0], b = -T[1], c = -T[2], d = T[3], u = 2 * (b * pz - c * py), v = 2 * (c * px - a * pz), s = 2 * (a * py - b * px); let X = px + d * u + b * s - c * v, Y = py + d * v + c * u - a * s, Z = pz + d * s + a * v - b * u
     if (w.form.fold) { const q = hypot(X, Z) || 1e-4, a0 = foldAngle(w, l); let g = 0; for (let i = 0; i < 3; i++) g = -a0 * ss(-.35, -.02, (Y * cos(g) + q * sin(g)) / (l + .01)); const n = q * cos(g) - Y * sin(g); Y = Y * cos(g) + q * sin(g); X *= n / q; Z *= n / q }
     const d1 = w.form.f(X, Y, Z); return far ? mix(d1, l - w.bound, far) : d1 }
-  return {seed, N, cell, pose, each, distance}
+  return {seed, season, N, cell, pose, each, distance}
 }
 export const foldAngle = (w, l) => (1 - w.open) * .95 * ss(w.R * .1, w.R * .6, l)
 
