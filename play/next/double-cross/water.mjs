@@ -191,7 +191,7 @@ function board(g, s, effects, clock) {
   }
 }
 
-export function draw(g, s, { clock, spines, tails, effects, hints, started, calm }) {
+export function draw(g, s, { clock, spines, tails, effects, hints, started, taught, calm }) {
   const t = calm ? 0 : clock;
   sky(g, pool, "#041823", "#084458", "#063547", "#041823");
   for (let i = 0; i < 88; i++) {
@@ -227,7 +227,7 @@ export function draw(g, s, { clock, spines, tails, effects, hints, started, calm
     }
   }
   board(g, s, effects, clock);
-  if (!started || !s.score[0] && s.t < 3 && Math.hypot(s.needles[0].x - 166, s.needles[0].y - 456) < 34) {
+  if (!taught && (!started || !s.score[0] && s.t < 3 && Math.hypot(s.needles[0].x - 166, s.needles[0].y - 456) < 34)) {
     const [x, y] = N.opening;
     const end = x + 92 + Math.sin(t * 5) * 8;
     line(g, [{ x: x + 18, y: y - 55 }, { x: end, y: y - 55 }], "white", 2);
@@ -238,7 +238,7 @@ export function draw(g, s, { clock, spines, tails, effects, hints, started, calm
       text(g, "CPU", s.needles[1].x + 18, s.needles[1].y - 24, 13, light[1]);
     }
   }
-  const tip = s.pearl ? "Cross again to steal" : started && s.t < 8 ? "Circle fish to score" : "DOUBLE CROSS";
+  const tip = s.pearl ? "Cross again to steal" : started && !taught && s.t < 8 ? "Circle fish to score" : "DOUBLE CROSS";
   text(g, tip, 200, 736, 14, s.pearl ? gold : "#94cacc");
   if (s.over) {
     const end = effects.find(e => e.kind === "end");

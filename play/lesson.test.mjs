@@ -1,0 +1,70 @@
+// The first match of a game teaches it (kit/lesson.mjs). The hand must show a move that works, doing
+// nothing must not, and nothing of it may reach the recording or change the match that follows.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { openPage } from "./glass.mjs";
+import { along, createLesson } from "./kit/lesson.mjs";
+import { GAMES } from "./next/games.mjs";
+
+const kept = new Map(), phone = { getItem: k => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: k => void kept.delete(k) }, TICK = 1000 / 120, { pieceOk } = createRequire(import.meta.url)("../play-records.js");
+const rules = folder => import("./next/" + folder + "/rules.mjs"), first = folder => import("./next/" + folder + "/first.mjs"), middle = () => ({ x: 200, y: 400, h: 760 });
+
+// Follows the hand as somebody would who saw it once: from where it is shown, with fresh rows each time
+// it starts again. Gives what the lesson answered, until it worked or the time was up.
+function follow({ s, step, say, path, judge }, { ticks = 1800, still = false, broken = null } = {}) {
+  let how = { up: 0, far: 0, ticks: 0 }, way = null, ms = 0, down = false, last = null, at = null; const heard = [];
+  for (let i = 0; i < ticks; i++) {
+    const due = []; if (!still) {
+      if (!way) { way = path(s); ms = 0; } const p = way && along(way, ms); ms += TICK; if (broken && p) { if (p.down) at ??= { x: p.x, y: p.y }; if (at && (p.down || broken === "holds")) Object.assign(p, at, { down: true }); }
+      if (p) { if (p.down) { due.push([down ? "m" : "d", p.x, p.y]); if (!down) how = { up: 0, far: 0, ticks: 0 }; else how.far += Math.hypot(p.x - last.x, p.y - last.y); last = p; } else if (down) { due.push(["u", last.x, last.y]); how.up = 1; } down = !!p.down; }
+      else if (way && ms > 900) { if (down) { due.push(["u", last.x, last.y]); how.up = 1; down = false; } way = null; }
+    }
+    step(due); how.ticks++; if (how.up) how.up++;
+    const words = say(s); assert.ok(!words || words.split(" ").length <= 3, words);
+    const v = judge(s, how); if (v) { heard.push(v); if (v.yes || v.again) return { v, heard, i }; if (v.step) way = null; if (v.no) how = { up: 0, far: 0, ticks: 0 }; }
+  }
+  return { v: null, heard, i: ticks };
+}
+
+const TAUGHT = {
+  async doublecross() { const [r, f] = [await rules("double-cross"), await first("double-cross")]; return { least: .97, open(seed) { const s = f.practice(seed, {}); return { ...f, s, step(due) { r.step(s, [due.map(([k, x, y]) => ({ down: k === "d" || k === "m", x, y }))]); f.wait(s); } }; } }; },
+};
+
+for (const id of Object.keys(TAUGHT)) test(id + ": whoever does what the hand shows is told that it worked, and whoever does nothing is not", async t => {
+  const { least, open, broken = "rests" } = await TAUGHT[id](), all = Array.from({ length: +process.env.SEEDS || 24 }, (_, i) => 1 + i * 7919);
+  const done = all.map(seed => follow(open(seed))), right = done.filter(q => q.v?.yes).length;
+  t.diagnostic(id + ": " + right + " of " + all.length + " worked, " + [...new Set(done.flatMap(q => q.heard.map(v => v.yes ?? v.no ?? v.step)))].join(", ") + "; ticks " + done.map(q => q.i).sort((a, b) => a - b).filter((_, i, l) => i % 6 === 0).join(" "));
+  assert.ok(right >= least * all.length, id + ": the move that is shown worked in only " + right + " of " + all.length);
+  assert.ok(done.every(q => !q.v?.yes || q.v.x > -1e4 && q.v.y > -1e4), "a place for the answer");
+  assert.ok(all.slice(0, 8).every(seed => !follow(open(seed), { still: true }).v?.yes), id + ": it worked for somebody who did nothing");
+  // A hand that shows no move must fail here: it presses where it should and then rests. In Hitch letting go is the move, so there it holds on.
+  const wrong = all.filter(seed => follow(open(seed), { broken }).v?.yes).length; assert.ok(wrong <= .1 * all.length, id + ": a hand that shows no move did it " + wrong + " times");
+});
+
+for (const id of Object.keys(TAUGHT)) test(id + ": the first match is not recorded, can be skipped, and leaves the match that follows as it was", async () => {
+  let clock = 0; const folder = GAMES[id].folder;
+  const page = await openPage(new URL("./next/" + folder + "/" + "page.mjs?first", import.meta.url).href, { newcomer: true, performance: { now: () => clock }, localStorage: phone });
+  const run = n => { for (let i = 0; i < n; i++) { clock += 1000 / 60; page.frame(); } }, { playing } = page, skip = document.querySelector("#how"), waiting = playing.s;
+  run(30); page.down(120); run(4); page.up(220); run(30);
+  assert.deepEqual([playing.s === waiting, playing.s.tick, playing.log.length], [true, 0, 0], "the match that waits was touched");
+  const told = playing.lesson; assert.deepEqual(told.slice(0, 2).map(r => r.what), ["begin", "hand"]); assert.ok(told.some(r => r.what === "touch")); assert.equal(skip.textContent, "Skip");
+  assert.ok(pieceOk({ v: 1, n: 0, phone: "0".repeat(16), visit: "0".repeat(16), events: told.map(r => [r.ms, "lesson", r]) }), "the site would not take what the lesson says");
+  skip.onclick({}); run(2); assert.equal(told.at(-1).what, "skip"); assert.equal(skip.textContent, "?"); assert.equal(kept.get("lab:learnt:" + id), "1");
+  page.down(120); run(4); page.up(220); run(20);
+  const { s, log } = playing; assert.ok(log.length >= 2 && s.tick > 0, "the match does not take a touch"); assert.equal(s.seed, waiting.seed, "the sea changed");
+  // The same finger under the rules alone gives the same match.
+  const again = GAMES[id].begin(await GAMES[id].load(), s.seed, GAMES[id].tune(playing)), rows = log.slice();
+  while (again.s.tick < s.tick) { const due = []; while (rows.length && rows[0][0] <= again.s.tick) due.push(rows.shift().slice(1)); again.step(due); }
+  assert.deepEqual(again.s.score, s.score); assert.equal(again.s.tick, s.tick);
+});
+
+test("a match says one new idea at most, and never one that was done unasked", async () => {
+  await openPage(new URL("./next/double-cross/page.mjs?ideas", import.meta.url).href, { newcomer: true, localStorage: phone });
+  const ideas = ["one", "two", "three"].map(id => ({ id, text: id, when: s => s.now.includes(id), did: s => s.did === id }));
+  const lesson = createLesson({ name: "ideas", canvas() {}, wake: "", say: () => "", path: () => null, judge: () => null, place: () => [0, 0], begin() {}, done() {}, ideas, clock: () => 0 });
+  const said = () => lesson.rows.filter(r => r.what === "idea").map(r => r.why);
+  lesson.watch({ now: [], did: "one" }); lesson.watch({ now: ["one", "two", "three"] }); lesson.watch({ now: ["one", "two", "three"] }); assert.deepEqual(said(), ["two"]);
+  lesson.hush(); lesson.watch({ now: ["one", "two", "three"] }); assert.deepEqual(said(), ["two", "three"]);
+  lesson.hush(); lesson.watch({ now: ["one", "two", "three"] }); assert.deepEqual(said(), ["two", "three"]);
+});

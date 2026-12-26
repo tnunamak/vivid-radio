@@ -13,7 +13,7 @@ import { mark } from "../kit/session.mjs";
 export const SHOWN = [
   ["secondsplash", "Leap across the lagoon. Beat Red to the gold."],
   ["takeme", "Catch a hand, throw yourself higher, be first at the moon."],
-  ["doublecross", "Loop the fish before your rival loops them."],
+  ["doublecross", "Cross your own trail around fish to catch them."],
   ["unfell", "Swing a falling star on the threads of jellyfish."],
   ["byabreath", "Two rings of breath race for the surface."],
   ["hitch", "Tie a sea serpent in a knot."],

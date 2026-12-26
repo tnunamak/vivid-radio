@@ -70,7 +70,13 @@ test("a page opened and never touched is a visit without a match", async () => {
   const [visit] = gather({ trace: q.rows, play: [] }); assert.equal(visit.runs.length, 0); assert.ok(visit.events.some(e => e.kind === "do" && e.game === "puff"));
 });
 
-const { chromium } = need("playwright-core"), browserAt = process.env.CHROME || chromium.executablePath(), shots = process.env.SHOTS;
+const { chromium: plain } = need("playwright-core");
+// These phones have learnt every game, so the match begins with the first touch (lesson.test.mjs has the others).
+const chromium = { executablePath: () => plain.executablePath(), async launch(how) {
+  const browser = await plain.launch(how), open = browser.newContext.bind(browser);
+  browser.newContext = async how => { const context = await open(how); await context.addInitScript(ids => { try { for (const id of ids) localStorage.setItem("lab:learnt:" + id, "1"); } catch { /* A blank page keeps nothing. */ } }, ids); return context; }; return browser;
+} };
+const browserAt = process.env.CHROME || chromium.executablePath(), shots = process.env.SHOTS;
 test("on a phone the list leads into every game, back to the list and on, and every match arrives", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
   const data = await mkdtemp(join(tmpdir(), "next-page-")), lab = process.env.SITE ? null : createLab({ data }); if (lab) await new Promise(r => lab.listen(0, "127.0.0.1", r));
   const url = (process.env.SITE ?? "http://127.0.0.1:" + lab.address().port) + "/", browser = await chromium.launch({ executablePath: browserAt }); t.after(async () => { await browser.close(); lab?.close(); await rm(data, { recursive: true }); });

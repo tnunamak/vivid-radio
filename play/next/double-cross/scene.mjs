@@ -356,7 +356,7 @@ export function createScene(canvas, paper) {
     for (let i = 0; i < hints.length; i++) if (hints[i] && !s.over) invitation(s, hints[i], i, i === look.near, t, calm);
     if (s.pearl) put(KNOT, s.pearl.x, s.pearl.y, 27, t, 2, 1, 0);
     const n = s.needles[0];
-    if (!look.started || !s.score[0] && s.t < 3 && Math.hypot(n.x - 166, n.y - 456) < 34) opening(s, calm ? .9 : t);
+    if (!look.taught && (!look.started || !s.score[0] && s.t < 3 && Math.hypot(n.x - 166, n.y - 456) < 34)) opening(s, calm ? .9 : t);
     put(SPARK, 211, 82, 15 + 1.2 * Math.sin(t * 5.1) + .8 * Math.sin(t * 8.3), 0, 2, .85, 0); // The lantern of the boat.
     shore(s, effects, clock);
     if (s.over) for (let i = 0; i < effects.length; i++) if (effects[i].kind === "end") {

@@ -2,6 +2,8 @@ import { W, H, STEP, clamp, tenth } from "../../kit/run.mjs";
 import { pack } from "../../kit/tape.mjs";
 import { createSound } from "../../kit/sound.mjs";
 import { N, start, step, view } from "./rules.mjs";
+import { createLesson } from "../../kit/lesson.mjs";
+import * as first from "./first.mjs";
 import { offer } from "./wake.mjs";
 import { draw } from "./water.mjs";
 import { createScene } from "./scene.mjs";
@@ -13,16 +15,24 @@ let seed = query.has("seed") ? Number(query.get("seed")) | 0 : crypto.getRandomV
 const options = { spendBoth: query.has("both") ? query.get("both") === "1" : N.spendBoth };
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let s, pointer, queue, log, started, effects, spines, tails, hints, clock, owed, previous, lastTurn;
-let audible = true, bad = 0;
+let audible = true, bad = 0, real = null; // The match that waits while the first one teaches.
+const none = [], ice = "#a5f6ff", fire = "#ffb27a";
 const look = { clock: 0, spines: null, tails: null, effects: null, hints: null, started: false, calm, near: -1 };
 
 // These are the actual page strokes, in the same format as run().
 export function recording() { return { seed, options, logs: [pack(log)], ticks: s.tick }; }
 export function picture() { return view(s); }
 
-function restart() {
+const lesson = createLesson({
+  name: "doublecross", canvas: () => canvas, calm, wake: "Now beat orange!", ...first,
+  place(x, y) { const box = canvas.getBoundingClientRect(); return [box.left + x * box.width / W, box.top + y * box.height / H]; },
+  begin: () => restart(true), done: () => restart(),
+  chime(kind, n) { if (kind === "yes") sound.play("chord", n > 1 ? [6, 9, 11, 13, 16] : [6, 9], .16, .07); if (kind === "no") sound.play("drop", 0, .1); },
+});
+function restart(teach = false) {
   if (s?.over) seed = Math.random()*2**31 | 0; // Another match is another draw. A restart half way keeps its own.
-  s = start(seed, options);
+  s = start(seed, options); real = null;
+  if (teach === true) { real = s; s = first.practice(seed, options); } else lesson.hush();
   pointer = null; queue = []; log = []; started = false;
   effects = []; hints = []; clock = owed = lastTurn = 0;
   spines = s.needles.map(n => Array(7).fill(n.angle));
@@ -57,12 +67,13 @@ function send(e, letter) {
   const rect = canvas.getBoundingClientRect();
   const x = tenth((e.clientX - rect.left) * W / rect.width);
   const y = tenth((e.clientY - rect.top) * H / rect.height);
-  log.push([s.tick, letter, x, y]);
+  if (!real) log.push([s.tick, letter, x, y]);
+  lesson.touch(letter, x, y);
   queue.push({ down: letter === "d" || letter === "m", x, y });
 }
 document.addEventListener("pointerdown", e => {
   if (e.target.closest("button") || e.button !== 0 || pointer !== null) return;
-  if (s.over) restart();
+  if (s.over && !real) restart();
   sound.ready();
   pointer = e.pointerId;
   canvas.setPointerCapture(pointer);
@@ -77,14 +88,15 @@ for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) documen
   if (!s.over) {
     if (type === "pointerup") send(e, "u");
     else {
-      const [, , x, y] = log.at(-1);
-      log.push([s.tick, "c", x, y]);
+      const { x, y } = queue.at(-1) ?? s.needles[0].finger;
+      if (!real) log.push([s.tick, "c", x, y]);
+      lesson.touch("c", x, y);
       queue.push({ down: false, x, y });
     }
   }
   pointer = null;
 });
-document.querySelector("#again").onclick = restart;
+document.querySelector("#again").onclick = () => lesson.on ? lesson.first() : restart();
 audio.onclick = () => {
   audible = !audible;
   sound.on(audible);
@@ -96,6 +108,7 @@ audio.onclick = () => {
 function tick() {
   step(s, [queue]);
   queue = [];
+  if (real) { lesson.saw(s); first.wait(s); } else lesson.watch(s);
   for (const [i, n] of s.needles.entries()) {
     const spine = spines[i];
     tails[i] += STEP * 13 * n.speed / N.speed;
@@ -118,6 +131,7 @@ function tick() {
     if (e.catch?.length) effects = effects.filter(old => !old.catch || old.at === clock);
     if (e.kind === "pin") effects = effects.filter(old => !old.catch || clock - old.at < .55);
     effects.push({ ...e, at: clock, sounded: 0, finish: s.over && e.catch?.length });
+    if (e.catch?.length && !real) lesson.why(e.pearl ? (e.side ? "Orange stole " : "You stole ") + e.catch.length : (e.side ? "Orange looped " : "You looped ") + e.catch.length, e, e.side ? fire : ice);
     if (e.kind === "pin") sound.play("chord", [5, 9, 12], .09, .04);
     if (e.kind === "drop") sound.play("drop", 1, .07);
     if (e.kind === "loop") {
@@ -156,14 +170,17 @@ function frame(now) {
     sound.play("drop", (e.side ? 2 : 7) + e.sounded++, .15);
   }
   look.clock = clock; look.spines = spines; look.tails = tails;
-  look.effects = effects; look.hints = hints; look.started = started;
-  if (!scene) return draw(g, s, look);
-  scene.pace(gap);
-  try { scene.draw(s, look, dt); bad = 0; }
-  catch (e) { if (++bad > 2) plain(); globalThis.reportError?.(e); } // One bad picture is only one.
+  look.effects = effects; look.hints = hints; look.started = started || !!real; look.taught = !!real;
+  if (scene) {
+    scene.pace(gap);
+    try { scene.draw(s, look, dt); bad = 0; }
+    catch (e) { if (++bad > 2) plain(); globalThis.reportError?.(e); } // One bad picture is only one.
+  } else draw(g, s, look);
+  lesson.draw(s);
 }
 
 restart();
+if (lesson.wanted) lesson.first();
 try { scene = createScene(canvas, document.createElement("canvas")); } catch (e) { console.warn(e); }
 if (scene) {
   canvas.addEventListener("webglcontextlost", () => { if (scene) plain(); });
@@ -173,4 +190,4 @@ addEventListener("resize", resize);
 requestAnimationFrame(frame);
 sound.prepare("string");
 // For the page around this one, which records the match: ../desk.mjs.
-globalThis.playing = { get s() { return s; }, get log() { return log; }, sound, get muted() { return !audible; } };
+globalThis.playing = { get s() { return real ?? s; }, get log() { return real ? none : log; }, get lesson() { return lesson.rows; }, sound, get muted() { return !audible; } };
