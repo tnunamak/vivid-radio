@@ -822,6 +822,11 @@ test("replaying phone timings keeps full detail where dots cost nothing, and fin
     const follows = play((t, s) => cost(t + 21000) * (1 - share + share * s), 20000)
     assert.ok(follows.scale < 1 && !follows.trying && !follows.steady && 19.4 * (1 - share + share * follows.scale) <= 16.7, JSON.stringify(follows))
   }
+  const hot = play((t, s) => t < 60000 ? 89 : 89 * s, 85000, 60, true)
+  assert.ok(hot.scale <= .6 && !hot.steady && !hot.trying, JSON.stringify(hot))
+  const fixed = play(() => 89, 240000, 60, true)
+  assert.ok(fixed.changes.length >= 2 && fixed.steady && fixed.scale === 1)
+  for (let i = 2; i < fixed.changes.length; i++) assert.ok(fixed.changes[i][0] - fixed.changes[i - 2][0] >= 60000)
   const heavy = play(t => t > 20000 && t < 40000 ? 42 : 12, 90000)
   assert.equal(heavy.scale, 1); assert.ok(heavy.changes.length <= 4)
   assert.deepEqual(play(() => 28, 60000, 30).changes, [])

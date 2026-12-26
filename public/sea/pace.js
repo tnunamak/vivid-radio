@@ -8,28 +8,31 @@ function fitPicture({scale, steady, least, soft, smooth, slow, rest}) {
     get scale() { return scale }, get steady() { return steady }, get trying() { return !!trial },
     cancel() { if (!trial) return false; const original = trial.original; trial = null; return !!change(original) },
     judge(card, late, passed) {
-      if (steady) return ""
       if (trial) {
         if (!trial.sample) {
           // Still badly overloaded? Try a deeper cut now, then compare that with the original.
-          if (scale < trial.original && card > slow && late && scale > least) return change(smaller())
+          if (!steady && scale < trial.original && card > slow && late && scale > least) return change(smaller())
           trial.sample = card; trial.size = scale
           return change(trial.original)
         }
         const {before, sample, size} = trial; trial = null
         const down = size < scale, best = Math.min(before, card)
         if (down ? sample < best * .92 : sample <= Math.max(smooth, best * 1.03)) {
-          learned = down; misses = 0; idle = rest
+          learned = down; steady = false; misses = 0; idle = rest
           return change(size)
         }
         // A smaller picture that once proved its worth can be at the limit of what
         // helps. A failed attempt to go further says nothing about the original gain.
         if (down && learned) soft = scale
-        if (down && !learned && ++misses >= 2) { steady = true; return change(1) }
+        if (steady || down && !learned && ++misses >= 2) { steady = true; idle = 60000; return change(1) }
         idle = rest * (down ? 1 : 4)
         return ""
       }
-      if (card <= slow && (idle -= passed) > 0) return ""
+      // Even a device that normally gains nothing can get hot. One emergency
+      // probe, then at least a minute of full detail before it can try again.
+      idle -= passed
+      if (steady && (!late || card <= slow)) return ""
+      if (idle > 0 && (steady || card <= slow)) return ""
       let to = scale
       if (late && card > slow && scale > least) to = smaller()
       else if (scale < 1 && (card < smooth * .8 || !learned && scale <= soft)) to = 1
@@ -44,7 +47,7 @@ function fitPicture({scale, steady, least, soft, smooth, slow, rest}) {
 /** Is this device keeping up, and how large a picture does it bear? Pictures are counted against the clock, so a device that hangs is noticed
  * as soon as a slow one. Another size costs one picture, so it is tried: a smaller one stays only if the card gains by it, a larger one only
  * if the card does not notice. Many phones are slow for other reasons than the number of dots, and a coarse picture would be given for nothing.
- * Two failed cuts leave a full picture in place for the visit. */
+ * Two failed cuts leave a full picture in place unless the device becomes badly overloaded. */
 export function createPace({phone = false, scale = 1, steady = false, least = .3, soft = .5, settle = 3000, window = 2500, smooth = 15, slow = 70, hopeless = 160, rest = 8000} = {}) {
   // One observation per picture, including opening. A card that waited for the screen can report a whole refresh for
   // a picture that came on time. Use the gap to judge lateness, and the card to compare two sizes when one is tried.
