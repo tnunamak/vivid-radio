@@ -58,6 +58,7 @@ test("the stroke stays out of a second race even after losing at the first level
   for (let i = 0; i < 4 && !first.over; i++) page.frame();
   assert.equal(first.winner, 1);
   assert.deepEqual(shelf(shelf.stamp()).get("level:secondsplash"), { at: 1 });
+  for (let i = 0; i < 50; i++) page.frame();
   function tryAgain(game) {
     game.down(200);
     game.up(200);
@@ -194,4 +195,23 @@ test("finishing, starting over and changing game each leave a playable race", as
     assert.equal(replay(game, tape).record().mark, tape.check.mark);
     assert.notEqual(replay(game, { ...tape, tune: { level: 1 } }).record().mark, tape.check.mark);
   }
+});
+
+test("a hand still steering at the last catch leaves the result on the screen", async () => {
+  const page = await openPage(new URL("./page.mjs?linger", import.meta.url).href);
+  page.down(200);
+  page.up(200);
+  const { s } = page.playing;
+  s.score[0] = 4;
+  s.players[0].a = shoal(s).a;
+  for (let i = 0; i < 4 && !s.over; i++) page.frame();
+  assert.equal(s.winner, 0);
+  const steer = () => { page.down(125); page.up(125); };
+  steer();
+  for (let i = 0; i < 40; i++) page.frame();
+  steer();
+  assert.equal(page.playing.s, s, "the result is still there");
+  for (let i = 0; i < 15; i++) page.frame();
+  steer();
+  assert.notEqual(page.playing.s, s, "the next press starts a new race");
 });

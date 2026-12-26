@@ -40,7 +40,7 @@ const fixed = params.has("level") || mode === "solo";
 const levels = fixed ? null : ladder("secondsplash", { from: 0, most: RIVALS.length, falls: true });
 const preset = clamp(parseInt(params.get("level")) || 1, 1, RIVALS.length);
 let upcoming = draw();
-let s, log, due, pointer, anchor, then, debt, tape, finished, readyAt, idle;
+let s, log, due, pointer, anchor, then, debt, tape, finished, seen, readyAt, idle;
 let teach = true, aimedFlight = -1;
 
 function score(caught) {
@@ -88,7 +88,7 @@ function reset(seed, recording = null) {
   if (saved || (s?.tick && !tape)) teach = false;
   s = start(seed, recording ? { league: 0, ...recording } : { mode, level: saved || preset });
   due = []; log = []; pointer = null; then = undefined; debt = 0; tape = recording;
-  readyAt = performance.now(); idle = 0;
+  readyAt = performance.now(); idle = seen = 0;
   if (upcoming === seed) {
     upcoming = draw();
     if (upcoming === seed) upcoming ^= 1;
@@ -113,6 +113,8 @@ function send(key, e) {
 }
 canvas.onpointerdown = e => {
   if (!active || pointer !== null || e.button !== 0) return;
+  // A hand still steering at the last catch must not wipe the result away.
+  if (s.over && !tape && seen < .8) return;
   if (s.over || tape) reset(s.over ? upcoming : s.seed);
   // The switch on the surrounding page may have changed while we waited.
   else if (!log.length && levels?.look() !== undefined) reset(s.seed);
@@ -238,6 +240,8 @@ function frame(now) {
       debt -= STEP;
     }
   }
+  // Only pictures that were shown count, so a stall cannot use the time up.
+  else if (s.over) seen += Math.min(.1, (now - (then ?? now)) / 1000);
   then = now;
   if (!document.body.classList.contains("ready")) return;
   // The whole sea follows the same clock as the race. Ease the small
