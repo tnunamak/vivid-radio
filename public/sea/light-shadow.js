@@ -79,7 +79,6 @@ float seaShade(vec3 p,vec3 N){
     const a = Math.round(at.dot(x) / step) * step, b = Math.round(at.dot(y) / step) * step, c = Math.round(at.dot(z) / step) * step + map.up
     cam.matrix.makeBasis(x, y, z).setPosition(x.x * a + y.x * b + z.x * c, x.y * a + y.y * b + z.y * c, x.z * a + y.z * b + z.z * c)
     cam.matrixWorld.copy(cam.matrix); cam.matrixWorldInverse.copy(cam.matrix).invert()
-    map.matrix.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse)
   }
   // Does a thing this big, here, darken anything the lens sees? Its shadow is followed down the light.
   const sight = new THREE.Matrix4(), lens = new THREE.Frustum(), ball = new THREE.Sphere()
@@ -87,6 +86,20 @@ float seaShade(vec3 p,vec3 N){
     for (let gone = 0; gone < 60; gone += radius) { ball.center.addScaledVector(water.uniforms.uSun.value, -radius); if (ball.center.distanceTo(camera.position) < radius + 62 && lens.intersectsSphere(ball)) return true } return false }
   const reset = () => { for (const map of maps) map.drawn = -1 }
   renderer.domElement.addEventListener("webglcontextrestored", reset)
+  const gl = renderer.getContext(), depthAttachment = [gl.DEPTH_ATTACHMENT]
+  const renderMoments = ({target, cam}, clearColour, clearDepth) => {
+    renderer.setRenderTarget(target)
+    if (clearColour || clearDepth) renderer.clear(clearColour, clearDepth, false) // render() normally clears both
+    // The depth is finished when the casters are drawn. Discard it before making the mips, which
+    // can end the tile pass and force a store. This is the same mip generation Three does at render end.
+    const texture = target.texture
+    texture.generateMipmaps = false
+    try { renderer.render(scene, cam) } finally { texture.generateMipmaps = true }
+    gl.invalidateFramebuffer(gl.DRAW_FRAMEBUFFER, depthAttachment)
+    renderer.state.bindTexture(gl.TEXTURE_2D, renderer.properties.get(texture).__webglTexture)
+    gl.generateMipmap(gl.TEXTURE_2D)
+    renderer.state.unbindTexture()
+  }
   return {
     own, maps, casters,
     twinned() { // everything that throws a shadow, the hidden shapes too, with the shaders for it
@@ -105,6 +118,7 @@ float seaShade(vec3 p,vec3 N){
       for (const o of scene.children) gather(o, false)
       const kept = casters.map(m => [m.material, m.visible, m.layers.mask, m.geometry, m.geometry.instanceCount])
       const target = renderer.getRenderTarget(), alpha = renderer.getClearAlpha(); renderer.getClearColor(was)
+      const clearColour = !renderer.autoClear || !renderer.autoClearColor, clearDepth = !renderer.autoClear || !renderer.autoClearDepth
       renderer.setClearColor(white, 1)
       try {
         for (let i = 0; i < maps.length; i++) {
@@ -125,7 +139,9 @@ float seaShade(vec3 p,vec3 N){
               m.visible = m.visible && m.geometry.instanceCount > 0
             }
           })
-          renderer.setRenderTarget(map.target); renderer.clear(); renderer.render(scene, map.cam); map.drawn = frame.n
+          renderMoments(map, clearColour, clearDepth)
+          map.matrix.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(map.cam.projectionMatrix).multiply(map.cam.matrixWorldInverse)
+          map.drawn = frame.n
         }
       } finally {
         casters.forEach((m, i) => {
