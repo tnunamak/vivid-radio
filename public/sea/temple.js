@@ -6,7 +6,7 @@
 // The music does it. On a phrase a front starts at the jellyfish, each beat pushes it further, and the fourth pushes it home: inside it stands the temple, outside the free
 // sea, and of the two the nearer thing is seen. It goes the same way, back into the jellyfish. Whoever steers has the free sea at once.
 // Nobody moves the camera. The mirror follows the look, softly near the middle and quicker the further off it is, and never leaves the middle third.
-export const BEATS = 4, FAR = 260, STANDS = 3, OPENS = .35 // beats that push the front, metres it goes, phrases it stays, seconds in which it opens for whoever steers
+export const BEATS = 4, FAR = 260, STANDS = 3, OPENS = .35, REST = 5, MOST = 1.2, LEAST = .6, NEAR = 60 // beats that push the front, metres it goes, phrases it stays, seconds in which it opens for whoever steers, songs from one to the next, how much must stand near early in a song and at its end, and within how many metres
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 
 export function create(ctx) {
@@ -34,10 +34,10 @@ void main(){
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material), stage = new THREE.Group(), apart = [], object = new THREE.Group()
   quad.frustumCulled = false; quad.renderOrder = -1e6; stage.matrixWorldAutoUpdate = false
   ctx.aside?.(ctx.late, bare, [material]) // the shader and the picture are there before the first temple
-  const right = new V(), at = new V(), look = new V(), tmp = new V()
-  let phrase = null, beats = 0, last = 0, left = 0, reach = 0, side = 1, turn = 0, quick = false
+  const right = new V(), tmp = new V()
+  let phrase = null, beats = 0, last = 0, left = 0, reach = 0, side = 1, quick = false, song = null, since = 0
   const temple = water.temple = {
-    on: false, state: "away", k: 0, normal: new V(1, 0, 0), stands: 0, // on: the picture is mirrored. k: how far the front has come, 0..1. normal: level, into the half that is kept. stands: phrases since it came
+    on: false, state: "away", k: 0, normal: new V(1, 0, 0), stands: 0, full: 0, // on: the picture is mirrored. k: how far the front has come, 0..1. normal: level, into the half that is kept. stands: phrases since it came. full: how much stood near when it came
     asked: 0, call() { temple.asked = 90 }, // on the next phrase that is free; the portal lets it go first, for so many seconds
     draw(scene, forget) { // stands in for the drawing of the sea
       apart.length = 0; for (const o of scene.children) if (o.visible && (o.userData.lead || o.userData.once)) { apart.push(o); o.visible = false }
@@ -48,11 +48,24 @@ void main(){
     },
   }
   // One great change at a time: not in a dive, not with a frame, a drawing, a room or a game, and not while somebody steers or looks about.
-  const free = t => !(water.free > .02 || water.looks || water.dive?.active || water.dive?.k > 0 || water.dive?.next > t && water.dive.next - t < 5 || water.portal && (water.portal.state !== "away" || water.portal.active || water.portal.drawing?.on) || water.plane?.active || water.door?.stage)
+  // A portal that is open but neither entered nor in sight has no picture yet: it steps back (portal.js).
+  const lens = new THREE.Frustum(), sight = new THREE.Matrix4(), ball = new THREE.Sphere()
+  const held = p => { if (!p || p.state === "away") return !!(p?.active || p?.drawing?.on); if (p.state !== "open" || p.lead || p.cam || p.ink || p.drawing?.on) return true
+    ball.center.set(p.x, p.y, p.z); ball.radius = p.radius * 1.9 + 11; return ball.center.distanceTo(camera.position) < ball.radius + 14 || lens.setFromProjectionMatrix(sight.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).intersectsSphere(ball) }
+  const free = t => !(water.free > .02 || water.looks || water.dive?.active || water.dive?.k > 0 || held(water.portal) || water.plane?.active || water.door?.stage)
+  const soon = t => [water.dive?.next, water.plane?.at].some(at => at > t && at - t < 24) // the next great change would cut it short
   const level = out => { camera.updateMatrixWorld(); const e = camera.matrixWorld.elements; return out.set(e[0], 0, e[2]).normalize() } // to the right, level
   const half = () => Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect)
-  // The half that is kept is the one with more in it: where solid things are nearer.
-  const fuller = P => { const e = camera.matrixWorld.elements, full = s => { let sum = 0; for (const far of [8, 16, 28, 44]) for (const up of [-.3, .1, .5]) { tmp.set(e[0], e[1], e[2]).multiplyScalar(s * far * .22).addScaledVector(at.set(e[4], e[5], e[6]), up * far * .5).addScaledVector(look.set(-e[8], -e[9], -e[10]), far).add(P); sum += 1 / (1 + Math.max(0, water.clear?.(tmp.x, tmp.y, tmp.z) ?? 60)) } return sum }; return full(1) >= full(-1) ? 1 : -1 }
+  // How much stands round the jellyfish: each large thing by the share of the sky it takes from there. What comes into the picture in the next seconds counts
+  // as much as what is in it: of 14 temples in seven seas the four pale ones had .55 or less, the others .61 or more, while the share of the picture that was covered told nothing.
+  const found = [], halves = [0, 0]
+  const around = () => {
+    const p = water.uniforms.uHeroPos.value, e = camera.matrixWorld.elements, c = camera.position; found.length = 0; let n = water.places?.(p.x, p.y, p.z, NEAR, found) ?? 0; if (typeof n !== "number") n = found.length
+    let sum = halves[0] = halves[1] = 0; for (let k = 0; k < n; k++) { const q = found[k], far = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z), a = Math.min(1, (q.radius / Math.max(far, 1)) ** 2), x = q.x - c.x, y = q.y - c.y, z = q.z - c.z; sum += a; if (x * e[8] + y * e[9] + z * e[10] < q.radius) halves[x * e[0] + y * e[1] + z * e[2] > 0 ? 0 : 1] += a }
+    return sum
+  }
+  // The journal's own wish: in a song that is not quiet, five songs after the last at the earliest, and only where great things stand near. It waits for that to the end of the song, and asks for less and less.
+  const wished = t => { const a = water.almanac; if (!a) return false; if (a.songs !== song) { song = a.songs; since = t } return a.songs > 1 && a.ago("temple") >= REST && a.ago("drawn") > 0 && (water.heard?.intimacy ?? 0) < .3 && t - since > 12 && !((water.ends ?? Infinity) - t < 24) }
   const go = state => { temple.state = state; left = BEATS; quick = false }
   return {
     object,
@@ -61,13 +74,15 @@ void main(){
       const now = water.song?.phrase ?? Math.floor(beats / 8), turned = phrase !== null && now !== phrase; phrase = now
       const may = free(t)
       if (temple.state === "away") {
-        temple.asked = Math.max(0, temple.asked - dt); if (temple.asked && turned && may) { temple.asked = 0; temple.on = true; temple.k = temple.stands = 0; level(right); side = fuller(camera.position); turn = 0; go("comes") } else return
+        temple.asked = Math.max(0, temple.asked - dt); if (!turned || !may || soon(t)) return; const wish = wished(t); if (!wish && !temple.asked) return
+        temple.full = around(); if (!temple.asked && temple.full < MOST + (LEAST - MOST) * clamp((t - since) / Math.max(30, (water.ends ?? since + 180) - 24 - since))) return
+        temple.asked = 0; temple.on = true; temple.k = temple.stands = 0; level(right); side = halves[0] >= halves[1] ? 1 : -1; go("comes")
       } else if (!may && !quick) { temple.state = "goes"; quick = true } // the way is free at once
       else if (turned && temple.state === "stands" && ++temple.stands >= STANDS) go("goes")
       // No beat can be foretold, so none is: each one pushes, and between them the front creeps on, so that it never stands.
       const pushed = Math.min(1, .28 + .72 * (1 - left / BEATS) + (left ? Math.min(.14, (t - last) * .09) : 0)), to = temple.state === "goes" ? 1 - pushed : temple.state === "comes" ? pushed : 1
       if (quick) temple.k = Math.max(0, temple.k - dt / OPENS); else { const by = (to - temple.k) * (1 - Math.exp(-dt / (left ? .22 : .13))); temple.k += Math.abs(to - temple.k) < .01 ? to - temple.k : by }
-      if (temple.state === "comes" && temple.k === 1) temple.state = "stands"
+      if (temple.state === "comes" && temple.k === 1) { temple.state = "stands"; water.almanac?.note("temple") }
       if (temple.state === "goes" && temple.k === 0) { temple.state = "away"; temple.on = false; temple.k = 0; return }
       reach = 2 * Math.pow(FAR / 2, temple.k)
       // The mirror follows the look. A little more than half is kept, so that the mirrored half finds all it needs in the picture.

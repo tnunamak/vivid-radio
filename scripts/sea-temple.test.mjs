@@ -3,7 +3,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {registerHooks} from "node:module"
 const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
-const THREE = await import("three"), {create, BEATS, FAR, OPENS, STANDS} = await import("../public/sea/temple.js"), portal = await import("../public/sea/portal.js"), {createPost} = await import("../public/sea/post.js"), {createWater} = await import("../public/sea/water.js"), {createHelper} = await import("../public/sea/helper.js"); hooks.deregister()
+const THREE = await import("three"), {create, BEATS, FAR, OPENS, STANDS} = await import("../public/sea/temple.js"), portal = await import("../public/sea/portal.js"), {createPost} = await import("../public/sea/post.js"), {createWater} = await import("../public/sea/water.js"), {createHelper} = await import("../public/sea/helper.js"), {createAlmanac} = await import("../public/sea/almanac.js"), {REST, MOST, LEAST} = await import("../public/sea/temple.js"), {createInk} = await import("../public/sea/ink.js"), {createGate} = await import("../public/sea/portal-gate.js"); hooks.deregister()
 const GAP = 30 // steps between two beats
 // A camera that looks along yaw(step) and a song whose phrases are eight beats long.
 const bench = ({yaw = () => 0, uneven = () => 0, water = createWater()} = {}) => {
@@ -39,8 +39,30 @@ test("the jellyfish and the small lives are drawn once, over the mirrored sea; e
 test("temple and portal share one picture and never run together", () => {
   const water = createWater(), camera = new THREE.PerspectiveCamera(50, .55, .05, 220), post = createPost({setRenderTarget() {}, render() {}}, 372, 678, {name: "phone", samples: 0, glowMips: 5}), late = [], ctx = {THREE, water, camera, post, late, aside(list, target, materials) { list.push([materials, camera, target]) }, quality: {name: "phone", amount: .3, detail: .4, samples: 0}, seed: 7, random: () => .5, renderer: {}, make: createHelper(false)}
   const gate = portal.create(ctx), it = create(ctx), hall = water.portal, temple = water.temple; new THREE.Scene().add(gate.object); assert.equal(it.object.children.length, 0); assert.ok(late.some(([, , target]) => target === hall.picture), "it is made ahead"); water.song = {phrase: 0}
-  const lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(0, 0, -4), forward: new THREE.Vector3(0, 0, -1)}; let temples = 0, halls = 0, was = false, open = false
-  for (let n = 0; n < 24000; n++) { const beat = n % 30 === 0, t = n / 60; if (n % 240 === 0) water.song.phrase++; if (n % 1500 === 0) temple.call(); if (n % 8000 === 6000) { hall.mood = n % 16000 === 6000 ? "white" : "ink"; hall.call() } lead.position.addScaledVector(lead.velocity, 1 / 60); camera.position.copy(lead.position).add({x: 0, y: 1, z: 7}); camera.lookAt(lead.position); camera.updateMatrixWorld()
-    const music = {hitKick: 0, level: .6, release: 0, beat}; gate.step({dt: 1 / 60, t, music, lead, life: .5}); it.step({dt: 1 / 60, t, music, lead}); assert.ok(!(temple.on && (hall.active || hall.drawing?.on)), "together at " + t); temples += temple.on && !was; was = temple.on; halls += hall.state !== "away" && !open; open = hall.state !== "away" }
-  assert.ok(temples > 2 && halls > 2, `both had their turns: ${temples}, ${halls}`); it.dispose(); gate.dispose()
+  const lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(0, 0, -4), forward: new THREE.Vector3(0, 0, -1)}; let seen = 0, temples = 0, halls = 0, was = false, open = false
+  for (let n = 0; n < 24000; n++) { const beat = n % 30 === 0, t = n / 60; if (n % 240 === 0) water.song.phrase++; if (n % 1500 === 0) temple.call(); if (temple.state === "stands" && temples === 2 && n % 60 === 0) hall.call(); /* also when it is called in the middle of one */ if (n % 8000 === 6000) { hall.mood = n % 16000 === 6000 ? "white" : "ink"; hall.call() } lead.position.addScaledVector(lead.velocity, 1 / 60); camera.position.copy(lead.position).add({x: 0, y: 1, z: 7}); camera.lookAt(lead.position); camera.updateMatrixWorld()
+    const music = {hitKick: 0, level: .6, release: 0, beat}; gate.step({dt: 1 / 60, t, music, lead, life: .5}); it.step({dt: 1 / 60, t, music, lead}); gate.draw({camera, lead, t}); if (temple.on) { assert.equal(gate.object.visible, false, "the portal shows itself in a temple at " + t); if (was) assert.ok(hall.state === "away" && !hall.active && !hall.drawing?.on, "together at " + t) } seen += gate.object.visible; temples += temple.on && !was; was = temple.on; halls += hall.state !== "away" && !open; open = hall.state !== "away" }
+  assert.ok(seen > 60, "the portal is seen at other times"); assert.ok(temples > 2 && halls > 2, `both had their turns: ${temples}, ${halls}`); it.dispose(); gate.dispose()
+})
+// A song of three minutes for somebody who has heard forty. `near` is how much stands round the jellyfish, by the second.
+const song = (near, {met = "", water: more = {}, seconds = 180, during = () => {}} = {}) => {
+  const b = bench(), w = b.water; Object.assign(w, {almanac: createAlmanac(5, ["@20813", `*1 20800 20812 5 40|${met}`]), ends: seconds, heard: {intimacy: .1}, places: (x, y, z, reach, out) => { const a = near(b.n / 60) / 2; out.push(...[-10, 10].map(X => ({x: x + X, y, z: z - 10, radius: Math.sqrt(200 * a)}))); return 2 }}, more)
+  const came = []; let was = "away"; for (; b.n < seconds * 60;) { during(b); b.step(); if (b.temple.state !== was) { was = b.temple.state; came.push([was, b.n / 60]) } } b.it.dispose(); return {came, temple: b.temple, almanac: w.almanac, starts: came.filter(x => x[0] === "comes").map(x => x[1])}
+}
+test("the journal brings one temple to a song that has not had one for long, and only where great things stand near", () => {
+  const rich = song(() => .99); assert.equal(rich.starts.length, 1, "once in a song"); assert.ok(rich.starts[0] > 12); assert.equal(rich.almanac.ago("temple"), 0, "it is written down")
+  assert.equal(song(() => LEAST - .05).starts.length, 0, "a poor place gets none, to the end of the song")
+  const plain = song(() => LEAST + .15).starts; assert.equal(plain.length, 1); assert.ok(plain[0] > rich.starts[0] + 20, "it waits for a better place first"); assert.ok(MOST > LEAST)
+  const late = song(t => t > 100 ? .99 : .2).starts; assert.ok(late[0] > 100 && late[0] < 110, "it takes the moment when it comes")
+  assert.equal(song(t => t > 160 ? .99 : .2).starts.length, 0, "none that the end of the song would cut")
+  assert.equal(song(() => .99, {met: `temple:${40 - REST + 2}`}).starts.length, 0, "rare"); assert.equal(song(() => .99, {met: `temple:${40 - REST}`}).starts.length, 1)
+  assert.equal(song(() => .99, {during: b => { if (b.n === 0) b.water.almanac.note("drawn") }}).starts.length, 0, "not in the song of a drawing"); assert.equal(song(() => .99, {water: {heard: {intimacy: .4}}}).starts.length, 0, "not in a quiet song"); assert.equal(song(() => .99, {water: {almanac: undefined}}).starts.length, 0)
+})
+test("no temple begins that the next great change would cut short, and one that a hand cut short may come again", () => {
+  for (const next of [{dive: {next: 60}}, {plane: {at: 60}}]) { const {starts} = song(() => .99, {water: next}); assert.ok(starts.length === 1 && (starts[0] < 36 || starts[0] > 60), "" + starts) ; const late = song(t => t > 38 ? 1.6 : .2, {water: next}).starts; assert.ok(late[0] > 60, "it waits until that is over: " + late) }
+  let cut = 0; const again = song(() => .99, {during: b => { if (b.temple.state === "comes" && b.temple.k > .4 && !cut) { cut = b.n; b.water.free = .5 } else if (cut && b.n > cut + 300) b.water.free = 0 }}); assert.equal(again.starts.length, 2)
+})
+test("a drawing does not begin in the song of a temple", () => {
+  const camera = new THREE.PerspectiveCamera(50, .55, .05, 220), post = createPost({setRenderTarget() {}, render() {}}, 372, 678, {name: "phone", samples: 0, glowMips: 5}), wishes = met => { let n = 0; for (let songs = 40; songs < 140; songs++) { const water = createWater(); water.almanac = createAlmanac(songs, ["@20813", `*1 20800 20812 5 ${songs}|`]); if (met) water.almanac.note("temple"); const ink = createInk({THREE, water, post, camera}, createGate(THREE)); n += !!ink.wish(70) } return n }
+  assert.ok(wishes(false) > 10); assert.equal(wishes(true), 0)
 })

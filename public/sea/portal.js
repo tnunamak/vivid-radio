@@ -134,7 +134,7 @@ export function create(ctx) {
           if (s) { make(Math.floor(t * 7) + 31, s.c, q.copy(s.g).multiplyScalar(info.lead ? 1 : -1), info.lead); home = null; info.state = "open"; grow = 0; tries = 0; asked = false }
         }
       }
-      if (info.state === "open" && !info.lead && (grow < .02 && (asked || due || busy(t)) || (asked || due) && gate.at.distanceTo(P) > 70 && !object.visible)) { info.state = "away"; since = 60; grow = 0; home = null } // it steps back for another great change, or, far off and out of the picture, for one that is asked for here
+      if (info.state === "open" && !info.lead && (water.temple?.on || grow < .02 && (asked || due || busy(t)) || (asked || due) && gate.at.distanceTo(P) > 70 && !object.visible)) { info.state = "away"; since = 60; grow = 0; home = null } // it steps back for another great change, or, far off and out of the picture, for one that is asked for here
       else if (info.state === "open" && !info.lead && !info.cam && due && !info.ink && gate.at.distanceTo(P) > 30) info.state = "shut" // it makes room for the drawing's
       else if (info.state === "open" && !info.lead && !info.cam && asked && gate.at.distanceTo(P) > 25 && (gate.at.distanceTo(P) > 70 || info.mood === "white" && !info.white)) info.state = "shut" // in sight, but too far off or not the room that was asked for: it closes, and the next one opens ahead
       const jumped = water.leap?.count ?? 0; if (jumped !== leaps) { leaps = jumped; ink.leapt(); poured = false; nudge.set(0, 0, 0); nudgeV.set(0, 0, 0); info.lead = info.cam = inside = 0; info.state = "away"; grow = 0; home = null; fresh = true; since = 66 } // the dive has taken us elsewhere

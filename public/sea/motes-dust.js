@@ -10,7 +10,7 @@ export const heartGLSL = water => water.heartGLSL ?? "uniform float uBeatAge,uBe
 export const HEAD = /* glsl */`
 attribute vec4 aSeed,bSeed;
 uniform vec3 uFlow; uniform float uRise; uniform vec2 uView;
-uniform vec4 uRing[4],uRingAxis[4],uMedW,uStage; uniform float uCrowd;
+uniform vec4 uRing[4],uRingAxis[4],uMedW,uStage,uHall; uniform float uCrowd;
 varying vec2 vUv; varying vec3 vCol,vGlow; varying float vA,vShape,vForm,vPx;
 ${BEAM}
 vec3 hsv(float h,float s){return mix(vec3(1.),clamp(abs(fract(h+vec3(0.,2./3.,1./3.))*6.-3.)-1.,0.,1.),s);}
@@ -81,6 +81,7 @@ void place(vec3 p,float radius,float alpha,float squash,float turn){
   float scale=uView.y*.5*projectionMatrix[1][1];
   float r=radius*scale/dist;
   float R=max(r,1.9);
+  if(uHall.w>0.)alpha*=1.-.88*uHall.w*(1.-smoothstep(.07,.2,abs(dot(normalize(p-cameraPosition),uHall.xyz)))); // an aisle opens where a temple has its middle
   alpha*=mix(.08,1.,clamp(r*r/3.,0.,1.))*smoothstep(1.1,2.4,dist)*(1.-smoothstep(.035,.07,r/uView.y));
   vPx=r;
   vec4 clip=projectionMatrix*mv;
@@ -237,7 +238,7 @@ export function createDust(ctx) {
   const {THREE, water, post, quality, random} = ctx
   const shared = {...water.uniforms, uFlow: {value: new THREE.Vector3()}, uRise: {value: 0}, uView: {value: new THREE.Vector2()},
     uRing: {value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 1e9))}, uRingAxis: {value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 1, 0, 0))},
-    uMedW: {value: new THREE.Vector4(1, 0, 0, 0)}, uStage: {value: new THREE.Vector4(0, 0, 0, 1)}, uCrowd: {value: .5}}
+    uMedW: {value: new THREE.Vector4(1, 0, 0, 0)}, uStage: {value: new THREE.Vector4(0, 0, 0, 1)}, uHall: {value: new THREE.Vector4()}, uCrowd: {value: .5}}
   post.fit((w, h) => shared.uView.value.set(w, h))
   const object = new THREE.Group(), owned = []
   const plane = new THREE.PlaneGeometry(2, 2)
@@ -274,6 +275,7 @@ export function createDust(ctx) {
       if (m) shared.uMedW.value.set(m.night, m.white, m.gold, m.violet)
       if (st && st.focus !== "lead") { shared.uStage.value.set(st.x, st.y, st.z, st.radius); shared.uCrowd.value = st.crowd }
       else { shared.uStage.value.set(lead.position.x, lead.position.y, lead.position.z, 1.6); shared.uCrowd.value = st?.crowd ?? .6 }
+      const hall = water.temple; if (hall?.on) shared.uHall.value.set(hall.normal.x, 0, hall.normal.z, Math.min(1, hall.k * 1.5)); else shared.uHall.value.w = 0
       towns.step(frame)
       if (water.places && frame.n % 30 === 1) { // the worlds around the viewer shed life
         const at = frame.camera.position, n = water.places(at.x, at.y, at.z, 40, places) // nearest first; the array is reused, the count says how much is current

@@ -102,7 +102,8 @@ export function create(ctx) {
     pub.phrase = phrase.id // for whoever wants to begin something with a phrase
     if (up) opened = 1; opened *= exp(-dt * .5)
     const gone = last ? hypot(p.x - last.x, p.y - last.y, p.z - last.z) : 9
-    if (m.beat && gone > ORDERS[order ?? "nave"].gap * .8 || gone > 5.6) lay(frame, m.beat); else if (m.beat && last) last.strong = max(last.strong, m.kick)
+    const builds = !water.temple?.on // then the whole sea is the hall, and nothing is built in it
+    if (builds && (m.beat && gone > ORDERS[order ?? "nave"].gap * .8 || gone > 5.6)) lay(frame, m.beat); else if (m.beat && last) last.strong = max(last.strong, m.kick)
 
     // the greatest release: known if the plan of the song is known, else the first big one after the building has a body
     const cues = water.cues, bodied = laid > 24 && arches.length > 20

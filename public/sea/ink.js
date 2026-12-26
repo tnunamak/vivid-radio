@@ -76,7 +76,7 @@ export function createInk(ctx, gate) {
     get ready() { const p = made && renderer?.properties?.get(made).currentProgram; return !p || p.isReady() },
     // Does this listener's journal want a drawing now, and on which paper?
     // Asked once for each song, some time into it (seconds), so that it does not come at the same moment each time.
-    wish(into) { const a = water.almanac; if (!made || !a || ink.on || a.songs < 2 || a.ago("drawn") < REST || a.chance("drawn") > ODDS || into < 14 + 50 * a.chance("drawn at")) return null; return a.pick(PAPERS, "paper") },
+    wish(into) { const a = water.almanac; if (!made || !a || ink.on || a.songs < 2 || a.ago("drawn") < REST || a.ago("temple") < 1 || a.chance("drawn") > ODDS || into < 14 + 50 * a.chance("drawn at")) return null; return a.pick(PAPERS, "paper") },
     choose(row) { ink.paper = row; u.uPaper.value.set(...row.paper); u.uPen.value.set(...row.pen); u.uInkKind.value.set(row.neg, row.wash) },
     // It runs out from here over everything: ink over a coloured sea, colour over a drawn one.
     flood(at) { if (ink.run) return; ink.run = 1; u.uInkFrom.value.set(at.x, at.y, at.z, 1); if (!ink.world) { water.almanac?.note("drawn"); water.almanac?.note(ink.paper.name) } },
