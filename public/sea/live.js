@@ -65,8 +65,8 @@ export function createFaults({say, over, most = 12}) {
   return (error, now) => { while (at.length && now - at[0] > 1e4) at.shift(); at.push(now); if (told++ < 5) say(error); if (at.length <= most) return true; over(); return false }
 }
 
-/** How the device kept up, so a phone that struggles can be understood without asking its owner. Only numbers about pictures: a new random
- * number for every visit, no name, no song, no words. Kept beside the visits to the phone games (play-records.js). One tap stops it for good. */
+/** How the device kept up, so a phone that struggles can be understood without asking its owner. Only numbers about pictures, the
+ * name of the graphics chip and, when the sea stumbles, the text of that error: a new random number for every visit, no name, no song, nothing anybody wrote. Kept beside the visits to the phone games (play-records.js). One tap stops it for good. */
 export function createReport({store, post, stoppable = () => true, clock = () => performance.now(), about = {}, hex = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("")}) {
   const key = "jj-sea-quiet", visit = hex(), sums = {}, samples = {}, intervals = [0, 0, 0, 0], steps = [0, 0, 0, 0, 0]; let quiet = false, n = 0, events = [], count = 0, worst = 0, since = clock(), size = 0, told = false, sawCanvas = false
   try { quiet = store?.getItem(key) === "1" } catch { /* private window */ }
