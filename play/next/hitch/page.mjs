@@ -1,0 +1,283 @@
+import { STEP, tenth, clamp } from "../../kit/run.mjs";
+import { voice } from "./voice.mjs";
+import { GAMES } from "../games.mjs";
+import { start, step } from "./rules.mjs";
+import { move, movement, refit } from "./motion.mjs";
+import { show } from "./show.mjs";
+import { paint } from "./paint.mjs";
+import { pace, viewSize } from "./pace.mjs";
+
+const canvas=document.querySelector("canvas"), result=document.querySelector("#result");
+const again=document.querySelector("#again"), score=document.querySelector("#score");
+const footer=document.querySelector("footer");
+const soundButton=document.querySelector("#sound"), ask=new URLSearchParams(location.search);
+const sound=voice(), display=pace();
+const deal=()=>Math.floor(Math.random()*2147483647);
+const requested=ask.has("seed") && Number.isInteger(+ask.get("seed")) ? +ask.get("seed")|0 : deal();
+let gl, render, match, m, s, log, due, previous, debt, pointer, scale, replaying;
+let muted=ask.has("quiet"), lost=false, shown="", elapsed=0, asleep=false, ready=false;
+let maker, model, following, waves, example, introduced=false;
+
+function buffer() {
+  const size=viewSize(innerWidth||1,innerHeight||1,devicePixelRatio||1,display.tier);
+  if(canvas.width!==size.width)canvas.width=size.width;
+  if(canvas.height!==size.height)canvas.height=size.height;
+  m.tier=display.tier; m.quality=display.mode;
+}
+
+function resize() {
+  const w=innerWidth||1,h=innerHeight||1;
+  scale=Math.min(w/400,h/590);
+  buffer(); refit(m,s,w,h);
+  if(example)refit(example.m,example.s,w,h);
+  previous=0; display.reset();
+  if(ready && replaying)draw();
+}
+
+// Live hunts always use the first current. Only a recording supplies a level.
+function open(seed,tune={level:1}) {
+  example=null;
+  match=GAMES.hitch.begin({start,step},seed,tune); s=match.s;
+  m=movement(innerWidth,innerHeight);
+  m.tier=display.tier; m.quality=display.mode; move(m,s,0);
+  log=[]; due=[]; pointer=null; previous=0; debt=0; shown=""; elapsed=0;
+  display.reset(); sound.reset();
+}
+
+function signs() {
+  const words=s.over && elapsed>=15;
+  const key=s.score.join()+s.phase+words;
+  if(shown===key)return;
+  shown=key;
+  score.classList.toggle("live",s.score[0]+s.score[1]>0);
+  score.setAttribute("aria-label",s.score[0]+" knots, "+s.score[1]+" catches");
+  for(const [i,team] of [...score.children].entries()) {
+    for(const [j,pearl] of [...team.children].entries()) pearl.classList.toggle("lit",j<s.score[i]);
+  }
+  const count=s.score.join(" – "), verdict=s.winner ? "You lost" : "You won";
+  result.textContent=!s.over ? "" : words ? verdict+"   "+count+"\nTouch to play again" : count;
+  result.setAttribute("aria-label",s.over ? verdict+" "+count+". Touch to play again." : "");
+  result.classList.toggle("show",s.over);
+  result.classList.toggle("loss",s.winner===1);
+  again.classList.toggle("shine",s.over&&!words);
+  footer.classList.toggle("quick",s.over&&!words);
+  footer.classList.toggle("shade",s.over);
+}
+
+function advance(audio) {
+  match.step(due);
+  move(m,s,STEP);
+  if(audio && !muted) sound.play(s,m);
+}
+
+function draw() {
+  render(example?.m ?? m, example?.s ?? s, model?.seed===s.seed ? model : undefined);
+}
+
+function idle(dt,ms) {
+  move(m,s,dt);
+  if(introduced || !s.newcomer || m.time<.84)return;
+  if(!example) {
+    const view=movement(m.width,m.height);
+    view.tier=m.tier;view.quality=m.quality;view.lesson=true;view.time=m.time;
+    example={...show(s.seed),m:view,debt:0};
+    move(view,example.s,0);
+  }
+  if(display.sample(ms)) {
+    buffer();
+    example.m.tier=m.tier;example.m.quality=m.quality;
+  }
+  example.debt+=dt;
+  while(example.debt>=STEP) {
+    if(example.next()) {
+      takeover();
+      break;
+    }
+    move(example.m,example.s,STEP);
+    example.debt-=STEP;
+  }
+}
+
+function takeover() {
+  introduced=true;
+  if(!example)return;
+  example=null;
+  m.bursts.push({kind:"handoff",x:s.sun.x,y:s.sun.y,z:s.sun.z,at:m.time});
+  m.flash=.42;
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if(lost||document.hidden||asleep||!render)return;
+  if(!ready) {
+    if(!render.ready())return;
+    draw(); signs(); ready=true;
+    document.body.classList.add("awake");
+    if(replaying && replaying.at<0)seek(replaying.tick);
+    return;
+  }
+  if(replaying)return;
+  const ms=previous ? now-previous : 1000*STEP;
+  const dt=clamp(ms/1000,0,.1);
+  previous=now;
+  if(log.length)elapsed+=dt;
+  if(!log.length) idle(dt,ms);
+  else if(!s.over) {
+    if(display.sample(ms))buffer();
+    debt+=dt;
+    while(debt>=STEP&&!s.over) { advance(true); debt-=STEP; }
+  } else m.time+=dt;
+  signs(); draw();
+}
+
+function send(letter,e) {
+  const row=[letter,tenth(e.clientX/scale),tenth(e.clientY/scale)];
+  log.push([s.tick,...row]); due.push(row);
+  if(!ready && !lost) {
+    const [,,x,y]=log[0];
+    const well=document.querySelector("#well");
+    well.style.setProperty("--dx",clamp((row[1]-x)*scale,-73,73)+"px");
+    well.style.setProperty("--dy",clamp((row[2]-y)*scale,-96,96)+"px");
+  }
+}
+function cancel() {
+  if(pointer!==null && !s.over) {
+    // A blur can arrive after a move and before its first physics tick.
+    const [,,x,y]=log.at(-1);
+    const row=["c",x,y];
+    log.push([s.tick,...row]); due.push(row);
+  }
+  pointer=null;
+}
+function restart() {
+  introduced=true; replaying=null; open(s.seed);
+}
+function volume() {
+  sound.on(!muted&&!document.hidden&&!asleep&&!lost);
+  soundButton.setAttribute("aria-pressed",String(!muted));
+}
+function sleep(value) {
+  asleep=value; previous=0; debt=0; display.reset();
+  if(value)cancel();
+  volume();
+}
+canvas.addEventListener("pointerdown",e=>{
+  if(pointer!==null || e.button!==0 || lost)return;
+  if(asleep)sleep(false);
+  takeover();
+  if (!muted) sound.ready();
+  if(replaying) restart();
+  if(s.over) {
+    if(following) {
+      model=following; following=null;
+      open(model.seed); prefetch();
+    } else restart();
+  }
+  pointer=e.pointerId; send("d",e);
+  // Take the first press in the input event. A swipe while the
+  // water is loading moves its light too. The hunt waits on this
+  // first pose until the pool can actually be seen.
+  if(!s.tick) { advance(ready); debt-=STEP; }
+  if(e.isTrusted) canvas.setPointerCapture(pointer);
+});
+canvas.addEventListener("pointermove",e=>{ if(e.pointerId===pointer && !s.over) send("m",e); });
+canvas.addEventListener("pointerup",e=>{
+  if(e.pointerId===pointer) { if(!s.over) send("u",e); pointer=null; }
+});
+canvas.addEventListener("pointercancel",e=>{ if(e.pointerId===pointer) cancel(); });
+canvas.addEventListener("lostpointercapture",e=>{ if(e.pointerId===pointer) cancel(); });
+document.querySelector("#restart").onclick=restart;
+soundButton.onclick=()=>{ muted=!muted; volume(); if(!muted) sound.ready(); };
+addEventListener("keydown",e=>{ if(e.key==="r") restart(); });
+addEventListener("contextmenu",e=>e.preventDefault());
+addEventListener("resize",()=>{ if(innerWidth!==m.width) cancel(); resize(); });
+addEventListener("blur",()=>sleep(true));
+addEventListener("focus",()=>sleep(false));
+addEventListener("pageshow",()=>sleep(false));
+addEventListener("pagehide",e=>{
+  sleep(true);
+  if(!e.persisted) { maker?.terminate(); sound.close(); }
+});
+document.addEventListener("visibilitychange",()=>sleep(document.hidden));
+canvas.addEventListener("webglcontextlost",e=>{
+  e.preventDefault(); lost=true; ready=false;
+  document.body.classList.remove("awake");
+  cancel(); volume();
+});
+canvas.addEventListener("webglcontextrestored",()=>{
+  lost=false; previous=0;
+  if(waves)compile();
+  volume();
+});
+
+// Play a recorded hand under the live rules. A frame is addressed by
+// tick, including all earlier gestures, reactions and water movement.
+function seek(tick) {
+  const reader=replaying;
+  if(!reader || lost || !ready) return;
+  const {tape}=reader, end=Math.min(tape.ticks,Math.max(0,Math.floor(tick)));
+  if(reader.at===-1 || end<s.tick) {
+    open(tape.seed,tape.tune); reader.at=0;
+  }
+  while(!s.over && s.tick<end) {
+    while(reader.at<tape.log.length && tape.log[reader.at][0]<=s.tick) {
+      const row=tape.log[reader.at++];
+      log.push(row); due.push(row.slice(1));
+    }
+    advance(false);
+  }
+  elapsed=s.tick*STEP; signs(); draw();
+}
+
+globalThis.hitch = {
+  tape:()=>({seed:s.seed,tune:GAMES.hitch.tune({s}),ticks:s.tick,log:log.slice()}),
+  replay(tape,tick=0) { introduced=true; example=null; replaying={tape,at:-1,tick}; seek(tick); },
+  seek, restart,
+};
+
+// One worker, one specimen at a time. A browser that blocks module
+// workers gets the same material, spread over several animation frames.
+const nextFrame=()=>new Promise(requestAnimationFrame);
+async function grow(seed,world=false) {
+  try {
+    maker ??= new Worker(new URL("./make.mjs",import.meta.url),{type:"module"});
+    return await new Promise((resolve,reject)=>{
+      maker.onmessage=e=>resolve(e.data);
+      maker.onerror=e=>{e.preventDefault();reject(e);};
+      maker.postMessage({seed,world});
+    });
+  } catch {
+    maker?.terminate(); maker=null;
+    const {make}=await import("./make.mjs");
+    return make(seed,world,nextFrame);
+  }
+}
+async function prefetch() { following=await grow(deal()); }
+function compile() { render=paint(gl,{waves,parallel:gl.getExtension("KHR_parallel_shader_compile")}); }
+
+async function boot() {
+  const fresh=grow(requested,true);
+  await nextFrame();
+  gl=canvas.getContext("webgl2",{alpha:false,antialias:true,depth:true,powerPreference:"low-power"});
+  if(!gl) {
+    result.textContent="WebGL 2 is unavailable\nTry a browser with graphics acceleration.";
+    result.classList.add("show"); maker?.terminate();
+    return;
+  }
+  sound.prime();
+  model=await fresh; waves=model.waves;
+  sound.load(model.samples);
+  if(!lost)compile();
+  requestAnimationFrame(frame);
+  prefetch();
+}
+
+open(requested); resize(); volume();
+// Publish only once a press can run its first step. The recorder
+// gets the match on that press or on the first picture, whichever
+// comes first, even if recording changes while the pool is loading.
+globalThis.playing = {
+  get s(){return ready || s.tick ? s : null;}, get log(){return log;}, get muted(){return muted;},
+  get ready(){return ready;}, get showing(){return !!example;}, performance:display.report, sound,
+};
+boot();
