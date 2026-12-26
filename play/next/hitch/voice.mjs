@@ -254,13 +254,19 @@ function instrument(ac) {
   return {play,reset,volume};
 }
 
-export function voice({context}={}) {
-  let ac=context, active=true, sound, failed=false;
+function device() {
+  return new (globalThis.AudioContext || globalThis.webkitAudioContext)({latencyHint:"interactive"});
+}
+
+export function voice({context,open=device}={}) {
+  let ac=context, active=true, sound, failed=false, pressed=false;
   function ready() {
     if(!active || failed) return false;
     try {
-      if(!ac) ac=new (globalThis.AudioContext || globalThis.webkitAudioContext)({latencyHint:"interactive"});
-      if(!context && ac.state!=="running") ac.resume().catch(()=>{});
+      ac ??= open();
+      // A very early press may come while suspension is still pending.
+      if(!context && (!pressed || ac.state!=="running")) ac.resume().catch(()=>{});
+      pressed=true;
       // An early press unlocks the context while the worker finishes.
       // Only the offline instrument prepares its own samples here.
       if(!bank && !context)return false;
@@ -270,12 +276,21 @@ export function voice({context}={}) {
   }
   return {
     ready,
-    load(samples) {prepare(samples); if(ac) ready();},
+    // Opening the device can take longer than three pictures.
+    // Leave the output disconnected and asleep until a gesture.
+    prime() {
+      if(ac || failed || !active)return;
+      try {
+        ac=open();
+        ac.suspend().catch(()=>{});
+      } catch { /* Some browsers require a press even to open the device. */ }
+    },
+    load(samples) {prepare(samples); if(pressed) ready();},
     heard:()=>[ac?.state ?? "none",ac?.currentTime ?? 0],
     on(value) {
       active=value;
       sound?.volume(value);
-      if(!ac || context)return;
+      if(!ac || context || !pressed)return;
       if(active)ready();
       else if(ac.state==="running")ac.suspend().catch(()=>{});
     },

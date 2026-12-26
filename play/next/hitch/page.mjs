@@ -272,6 +272,7 @@ async function boot() {
     result.classList.add("show"); maker?.terminate();
     return;
   }
+  sound.prime();
   model=await fresh; waves=model.waves;
   sound.load(model.samples);
   if(!lost)compile();
