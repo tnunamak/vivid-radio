@@ -125,10 +125,10 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
     const late = async () => { for (const [thing, lens, target] of ctx.late) await hand(within(thing), thing, lens, target); await until(() => renderer.info.programs.every(p => p.isReady())); ctx.built.whole = true; ctx.make.close() }
     return {hand, until, dark, shade, late}
   }
-  let pictures = 0, dawn = 0 // dawn: 0 the whole world stands there, 1 it is still being built round the lead, 2 it grows outwards
+  let pictures = 0, dawn = 0, reach = 11 // dawn: 0 the whole world stands there, 1 it is still being built round the lead, 2 it grows outwards. reach: how far one sees meanwhile (metres)
   // One sixtieth of a second. Only a patient sea's first one stops on the way, where a part has much to build for the first picture.
   function* stepping(music) {
-    if (dawn) { const d = water.uniforms.uDawn; d.value = dawn === 1 ? d.value + (11 - d.value) * .006 : d.value * 1.017 + .012; if (d.value > 260) { d.value = 1e4; dawn = 0 } } // it creeps while more is built, then runs out to the far in about four seconds
+    if (dawn) { const d = water.uniforms.uDawn; d.value = dawn === 1 ? d.value + (reach - d.value) * .006 : d.value * 1.017 + .012; if (d.value > 260) { d.value = 1e4; dawn = 0 } } // it creeps while more is built, comes to all that stands, then runs out to the far in about four seconds
     frame.music = music; frame.n++; frame.t = frame.n / 60; water.uniforms.uTime.value = frame.t
     const u = water.uniforms, ease = (a, b) => a + (b - a) * .25
     u.uKick.value = Math.max(u.uKick.value * .9, music.hitKick); u.uSwell.value = Math.max(u.uSwell.value * .96, music.hitSwell)
@@ -182,7 +182,7 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
         const near = others.filter(sighted); for (const o of near) { if (gone) return; await meet(o, dark, breathe) }
         say("shaders", {programs: renderer.info.programs.length, waiting: hidden.size})
         await until(() => { join(dark); return !near.some(o => hidden.has(o)) }); for (const o of near) free(o)
-        say("joined"); for (const _ of carving) await breathe()
+        reach = 60; say("joined"); for (const _ of carving) await breathe()
         say("far"); await until(() => ctx.make.idle); say("helper"); dawn = 2; return
       }
       await shade(); await first(); await hand(everything, scene, camera, null); await until(standing)
