@@ -126,7 +126,7 @@ function challenge(s, r, p, b, shown) {
   }
   if (!canMeet(s, p, b, ticks * K.step) || !canMeet(s, hero, b, ticks * K.step)) return false;
   r.plan.at = at;
-  s.contest = { by: r.id, id: b.id, since: s.tick, at };
+  s.contest = { by: r.id, id: b.id, since: s.tick, at, left: wrap(b.x - hero.x) < 0 };
   s.events.push({ kind: "challenge", by: r.id, id: b.id });
   return true;
 }

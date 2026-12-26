@@ -1,6 +1,6 @@
 import { clamp, mix } from "../../kit/run.mjs";
 import { approach, choosing, course, inMoon, K, tucked, wrap } from "./rules.mjs";
-import { horizon } from "./meeting.mjs";
+import { horizon, onLeft } from "./meeting.mjs";
 import { handOf, stroke } from "./hands.mjs";
 import { brush, glint, ring } from "./brush.mjs";
 import { smooth } from "./lens.mjs";
@@ -12,8 +12,8 @@ const lights = { moon: 0xffcd4c, rise: 0x80ffe3, fall: 0xb7c5fb };
 // connects it to the real wrist when they part.
 export function offer(s, v, d) {
   if (s.grip) return d.hand;
-  const choose = choosing(s);
-  const left = wrap(d.b.x - s.bodies[0].x) < 0;
+  const choose = choosing(s) || s.contest?.id === d.b.id;
+  const left = onLeft(s, d.b);
   const lo = choose && !left ? v.w / 2 + 28 : 28;
   const hi = choose && left ? v.w / 2 - 28 : v.w - 28;
   const x = clamp(d.hand.x, lo, hi), y = clamp(d.hand.y, 30, v.h - 83);

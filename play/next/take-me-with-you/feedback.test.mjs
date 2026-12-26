@@ -200,7 +200,7 @@ test("both lights and both arms stay in view while a pressed thumb can change it
   const s = start(73), [p, left, right] = s.bodies, group = choreography();
   s.awake = true; s.focus = left.id; s.other = right.id;
   s.finger = { sx: 140, x: 140, sy: 390, y: 390, spent: false };
-  s.contest = { by: s.crew[0].id, id: right.id, since: 0, at: 90 };
+  s.contest = { by: s.crew[0].id, id: right.id, since: 0, at: 90, left: false };
   Object.assign(p, { x: 0, y: 8, vy: 4 });
   Object.assign(left, { x: -3, y: 8, vx: 1.5, vy: 4 });
   Object.assign(right, { x: 4, y: 8, vx: -3.5, vy: 4 });
@@ -217,6 +217,9 @@ test("both lights and both arms stay in view while a pressed thumb can change it
   }, s, v, people, 0);
   assert.equal(lights.length, 2);
   assert.ok(Math.min(...lights) <= 172 && Math.max(...lights) >= 228);
+  right.x = -.21;
+  const past = offer(s, v, { b: right, hand: { x: 170, y: 405 } });
+  assert.equal(past.x, 228);
 });
 
 test("the pair in the moon returns after a solo pass and makes way for a real catch", () => {

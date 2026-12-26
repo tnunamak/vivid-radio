@@ -64,7 +64,7 @@ test("every pair has exactly one knot and the eye comes in for a contested hand"
   step(s, [["d", 202, 440], ["u", 202, 440]]);
   const base = group.camera.close;
   const [hero, hand] = s.bodies;
-  s.contest = { since: s.tick, at: s.tick + 90, id: hand.id, by: s.crew[0].id };
+  s.contest = { since: s.tick, at: s.tick + 90, id: hand.id, by: s.crew[0].id, left: false };
   s.focus = hand.id;
   for (let i = 0; i < 34; i++) { s.tick++; group.tick(s); }
   assert.ok(group.camera.close > base + .7);

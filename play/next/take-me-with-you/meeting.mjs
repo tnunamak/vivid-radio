@@ -20,6 +20,14 @@ export function horizon(s, b) {
   return K.preview;
 }
 
+// The wrist can cross the player during the reach. Its light and
+// the half of the screen that takes it stay together until contact.
+export function onLeft(s, b) {
+  if (s.contest?.id === b.id) return s.contest.left;
+  if (s.contest?.other === b.id) return !s.contest.left;
+  return wrap(b.x - s.bodies[0].x) < 0;
+}
+
 // Both bodies have the same gravity. In their shared frame the next meeting
 // is a straight line. Don't promise one on the other side of a splash.
 export function approach(p, b, ticks = K.preview, radius = K.reach) {

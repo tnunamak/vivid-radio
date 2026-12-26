@@ -185,6 +185,21 @@ test("three rivals arriving at one hand leave just one knot", () => {
   }
 });
 
+test("a contested light stays on the side where a slow thumb saw it", () => {
+  const s = crossing(), [p, b, other] = s.bodies, gold = s.bodies[s.crew[0].id];
+  Object.assign(b, { x: .18, y: p.y + .4, vx: p.vx - 1.1 });
+  Object.assign(other, { x: -.22, vx: p.vx + 1.3 });
+  Object.assign(gold, { x: 1.72, y: p.y + .91 });
+  step(s);
+  assert.equal(s.contest.id, b.id);
+  assert.ok(b.x > p.x);
+  while (s.tick < 51) step(s);
+  assert.ok(b.x < p.x);
+  assert.ok(s.other);
+  step(s, [["d", 240, 410]]);
+  assert.equal(s.grip?.id, b.id);
+});
+
 test("resuming halfway along a thread preserves the last tick, the winner and the other way up", () => {
   const live = crossing();
   while (live.tick < 51) step(live);

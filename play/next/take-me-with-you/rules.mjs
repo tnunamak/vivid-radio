@@ -4,7 +4,7 @@ import { Math } from "../../kit/maths.mjs";
 import { random, clamp } from "../../kit/run.mjs";
 import { handOf, remember, stroke, patient } from "./hands.mjs";
 import { recordings } from "./house.mjs";
-import { K, wrap, approach, inMoon, course, canMeet, horizon } from "./meeting.mjs";
+import { K, wrap, approach, inMoon, course, canMeet, horizon, onLeft } from "./meeting.mjs";
 import { bySpeed, crossings, nextStroke } from "./rival.mjs";
 import { bid, interrupted, move, strokeFor } from "./climbers.mjs";
 
@@ -115,7 +115,8 @@ function offers(s) {
   if (inMoon(s, p)) { s.focus = s.other = null; return; }
   let left = null, right = null, l = Infinity, r = Infinity;
   const reaching = s.finger && !s.finger.spent && !tucked(s.finger);
-  const contested = s.contest?.id, chosen = s.crew && reaching ? s.focus : null;
+  const chosen = s.crew && reaching ? s.focus : null;
+  const priority = id => id === chosen ? 2 : id === s.contest?.id || id === s.contest?.other ? 1 : 0;
   for (let i = 1; i < s.bodies.length; i++) {
     const b = s.bodies[i];
     if (b.wait > s.tick || b.link != null || inMoon(s, b)) continue;
@@ -128,14 +129,17 @@ function offers(s) {
       - (s.focus === i ? (reaching ? 2 : .12) : 0) - (rescue ? 3 : 0);
     // Keep a contested hand visible on its side. The player still gets
     // the better of the two flights by default, even if Gold wants the other.
-    const old = x < 0 ? left : right;
-    if (old && old === chosen) continue;
-    if (i !== chosen && i !== contested && (old === contested || value >= (x < 0 ? l : r))) continue;
-    if (x < 0) { l = value; left = i; }
+    const west = onLeft(s, b), old = west ? left : right;
+    if (old) {
+      const order = priority(i) - priority(old);
+      if (order < 0 || order === 0 && value >= (west ? l : r)) continue;
+    }
+    if (west) { l = value; left = i; }
     else { r = value; right = i; }
   }
   s.focus = l < r ? left : right;
   s.other = l < r ? right : left;
+  if (s.contest) s.contest.other = s.contest.left ? right : left;
 }
 function catchHand(s) {
   const id = s.focus;
@@ -174,8 +178,7 @@ function touch(s, [letter, x, y]) {
     s.awake = true;
     s.finger = { x, y, sx: x, sy: y, spent: false, flying: false };
     if (s.other != null && Math.abs(x - 200) > 12) {
-      const side = wrap(s.bodies[s.other].x - s.bodies[0].x);
-      if ((side < 0) === (x < 200)) [s.focus, s.other] = [s.other, s.focus];
+      if (onLeft(s, s.bodies[s.other]) === (x < 200)) [s.focus, s.other] = [s.other, s.focus];
     }
     catchHand(s);
   } else if (letter === "m" && s.finger) {
@@ -184,8 +187,7 @@ function touch(s, [letter, x, y]) {
     // A short sideways reach switches wrists before the catch. Start
     // the sweep here so this choice does not become an accidental throw.
     if (slide && !f.spent && choosing(s) && Math.abs(x - f.sx) >= 16 && Math.abs(y - f.sy) < 18) {
-      const side = wrap(s.bodies[s.other].x - s.bodies[0].x);
-      if ((side < 0) === (x < f.sx)) {
+      if (onLeft(s, s.bodies[s.other]) === (x < f.sx)) {
         [s.focus, s.other] = [s.other, s.focus];
         f.sx = x; f.sy = y;
       }
