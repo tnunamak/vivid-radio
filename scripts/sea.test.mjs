@@ -203,7 +203,7 @@ test("a screen that shows only thirty or forty pictures a second is not taken fo
 async function phoneFar() {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   const THREE = await import("three"), {createFar} = await import("../public/sea/surface.js"), {createWater} = await import("../public/sea/water.js"); hooks.deregister()
-  const water = createWater(), camera = new THREE.PerspectiveCamera(50, .5), forms = new Map(), rough = [], handed = []
+  const water = createWater(), camera = new THREE.PerspectiveCamera(50, .5), forms = new Map(), rough = [], handed = [], fullCopies = []
   const share = (...a) => { water.uniforms.uShare.value[0].fromArray(a); water.uniforms.uPlaneOn.value = 0 }
   let target = null, face = 0
   const renderer = {compile() {}, getContext: () => ({flush() {}}), getRenderTarget: () => null, setRenderTarget(to, f = 0) { target = to; face = f }, render(quad) { const u = quad.material.uniforms
@@ -214,6 +214,7 @@ async function phoneFar() {
       assert.ok(source?.every(f => f.size === count && !f.has("draft")), "a filtered copy needs every face of its source")
       const kinds = new Set(source.flatMap(f => [...f.values()]))
       assert.equal(kinds.size, 1, "a filtered copy must read a single medium")
+      if (target.width === 768) fullCopies.push([...kinds][0])
       tiles.set("draft", [...kinds][0]); return
     }
     if (target.width !== 48 && target.width !== 192) return
@@ -238,7 +239,7 @@ async function phoneFar() {
       if (!visible.has(kind)) { visible.add(kind); handed.push(kind) }
     })
   }}; let t = 0
-  return {far, camera, share, go, handed, rough, forms}
+  return {far, camera, share, go, handed, rough, forms, fullCopies}
 }
 test("a rough far picture never mixes the forms of two media", async () => {
   const {far, camera, share, go, handed} = await phoneFar()
@@ -269,6 +270,14 @@ test("a quick turn during the opening always has the far, and draws the new view
   go(350); assert.equal(far.uniforms.uFar0.value.image[0].width, 768, "the full cube eventually takes over")
   assert.equal(far.uniforms.uFarMipOffset.value.x, 0)
   assert.equal(far.uniforms.uGuideLight.value.x, 1)
+})
+test("only one full-size copy of the phone's far can be in flight", async () => {
+  const {far, camera, share, go, fullCopies} = await phoneFar()
+  share(.6, .4, 0, 0); const opening = far.open(camera); opening.next()
+  for (let i = 0; i < 360 && !fullCopies.length; i++) go(1)
+  assert.deepEqual(fullCopies, [0])
+  share(0, 1, 0, 0); go(9)
+  assert.deepEqual(fullCopies.slice(0, 6), [0, 0, 0, 0, 0, 0], "finish the copy and free its draft before starting the next")
 })
 test("a desktop's far is carved where the listener looks before the world is shown, and all of it in time", async () => {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})

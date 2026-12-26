@@ -109,6 +109,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
   const SKETCH = 48, draftWays = quickOpen ? directions(6) : null, draft = quickOpen ? cubes.map(() => ({
     sketch: null, low: null, blocks: 0, seeded: 0, tiles: new Uint8Array(draftWays.length / 3), carved: 0, copied: 0, reach: 0, guide: 0, guidedAt: Infinity,
   })) : null
+  let copying = -1
   const draftSeen = quickOpen ? new Uint8Array(draftWays.length / 3) : null, corners = quickOpen ? new Float32Array(draftSeen.length * 12) : null
   if (quickOpen) for (let i = 0; i < draftSeen.length; i++) {
     const at = i % 36, face = Math.floor(i / 36)
@@ -180,14 +181,21 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
       const g = guides[kind], face = d.guide++
       u.uReach.value = far1[kind].texture; u.uFace.value = face; u.uRays.value = 0; u.uSize.value = g.width
       renderer.setRenderTarget(g, face); renderer.render(quad, eye)
-      if (d.guide === 6) d.guidedAt = now
+      if (d.guide === 6) {
+        d.guidedAt = now
+        u.uReach.value = null; far1[kind].dispose(); far1[kind] = null
+      }
       return 1
     }
     const carve = draftTile(kind, false)
     if (carve) return carve
     const last = d.copied === 5, cube = cubes[kind]
+    copying = kind
     copyFace(d.low, cube, d.copied++, tap, last)
-    if (last) { publish(kind, cube); copy.uniforms.uLow.value = low.texture; d.low.dispose(); d.low = null; done[kind] = ROUGH }
+    if (last) {
+      publish(kind, cube); copy.uniforms.uLow.value = low.texture; d.low.dispose(); d.low = null
+      done[kind] = ROUGH; copying = -1
+    }
     return 3
   }
   const AGAIN = 3, onward = now => { const {kind, i, fine, only, part} = begun, last = only && part === 3 && now - copied[kind] > AGAIN; if (last) copied[kind] = now; piece(kind, i, fine, last, part); if (++begun.part > 3) begun = null; return fine ? 2 : 1 }
@@ -205,6 +213,8 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
         for (const k of here) { const cost = draftTile(k, true); if (cost) return cost }
         opening = false; return 99
       }
+      // A full-size cube and its draft coexist only during the copy. Finish it before starting another.
+      if (copying >= 0) return finishDraft(copying, now)
       const missing = here.find(k => draft[k].copied < 6)
       if (missing !== undefined) return finishDraft(missing, now)
       for (const k of here) { const cost = work(k, 1, edge, now); if (cost) return cost }
@@ -270,7 +280,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     dispose() {
       opening = false // whoever waits for open() is let go
       mat.dispose(); copy.dispose(); low.dispose(); quad.geometry.dispose(); noise.dispose()
-      for (const c of [...cubes, ...guides, ...far1]) c.dispose()
+      for (const c of [...cubes, ...guides, ...far1]) c?.dispose()
       for (const d of draft ?? []) { d.sketch?.dispose(); d.low?.dispose() }
     },
   }
