@@ -2,7 +2,7 @@
 // until a new wave enters the sea. A new school also changes who can
 // get to the gold first. Notice those events even between two pictures.
 import { K, shadow, step } from "./rules.mjs";
-import { breaks } from "./shoal.mjs";
+import { both, breaks } from "./shoal.mjs";
 
 const OPENING = 4, HORIZON = 90;
 
@@ -45,9 +45,10 @@ export function sight() {
     }
   }
   function read(s) {
-    if (s.over) return { aim: null, claimed: false, targets: [] };
+    if (s.over) return { aim: null, claimed: false, claims: [], targets: [] };
     const [you] = s.players;
-    let first = null;
+    // The first rival to reach each school.
+    const claims = [];
     for (let i = 1; i < s.players.length; i++) {
       if (s.players[i].wet) continue;
       if (flights[i] === undefined || s.mode === "versus") {
@@ -55,12 +56,15 @@ export function sight() {
         flights[i] = hit && { ...hit, who: i };
       }
       const hit = flights[i];
-      if (hit && (!first || hit.tick < first.tick || hit.tick === first.tick && hit.part < first.part)) first = hit;
+      if (!hit) continue;
+      const j = claims.findIndex(c => !both(s) || c.n === hit.n), old = claims[j];
+      if (!old) claims.push(hit);
+      else if (hit.tick < old.tick || hit.tick === old.tick && hit.part < old.part) claims[j] = hit;
     }
     // Only a held stroke draws the beads along the flight. Recast it
     // from the nose every picture, through pressure, turns and lifts.
     const changing = s.tick && (you.wet || you.hand || s.mode === "versus");
-    const aim = changing ? shadow(s, 0, first) : white ??= shadow(s, 0, first);
+    const aim = changing ? shadow(s, 0, claims) : white ??= shadow(s, 0, claims);
     // One breath per landing, even if a second wave cuts across it.
     // The edge itself always answers the current release.
     if (checked !== s.tick) {
@@ -71,7 +75,7 @@ export function sight() {
         until = s.tick + OPENING;
       }
     }
-    return { aim, claimed: !!first, leader: first?.who, targets };
+    return { aim, claimed: claims.length > 0, leader: claims[0]?.who, claims, targets };
   }
   function pulse(tick) {
     return Math.sin(Math.PI * Math.max(0, (until - tick) / OPENING));

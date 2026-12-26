@@ -16,8 +16,9 @@ const log = [
   [440, "d", 200, 480], [444, "m", 180, 460], [458, "u", 200, 490],
 ];
 
-function hold(seed, level, log, tick) {
-  const s = start(seed, { level });
+// The places are from races with the older aim, 5. A throw is the same in both.
+function hold(seed, level, log, tick, league = 5) {
+  const s = start(seed, { level, league });
   for (let i = 0; s.tick < tick;) {
     const row = log[i];
     if (row?.[0] === s.tick) {

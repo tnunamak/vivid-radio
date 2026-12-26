@@ -4,18 +4,28 @@ import { Math } from "../../kit/maths.mjs";
 import { random, STEP, TAU } from "../../kit/run.mjs";
 import { R, point, water, wrap } from "./water.mjs";
 
-export const WIN = 5, REACH = 4.65, SPLASH_TICKS = 52;
-const FRY_SPEED = 78, SWALLOW = 68;
+export const WIN = 5, REACH = 4.65, SPLASH_TICKS = 52, SWALLOW = 68;
+const FRY_SPEED = 78;
 // A crowd where a breaking wave can throw a fish and shake its catch loose.
 export const breaks = s => s.league === 2 || s.league > 3;
+// Every school that has arrived can be eaten, not only the first. Then
+// several fish can carry a catch at the same time.
+export const both = s => s.league > 5;
+export const meals = s => s.meals ?? (s.meal ? [s.meal] : []);
 
 function school(s, previous, n) {
   const dice = random(s.seed ^ Math.imul(n + 1, 0x3e742f8b));
-  const side = dice.pick([-1, 1]);
+  let side = dice.pick([-1, 1]);
   // Mix in short chases along one beach, always followed by a crossing.
   const bay = breaks(s) && n > 1 && !previous.bay && (n === 2 || dice() < .67);
-  const span = bay ? dice.in(.65, 1.17) : n === 1 ? Math.PI - dice.in(.45, .8)
+  const span = bay ? dice.in(.65, 1.17) : n === 1 ? both(s) ? dice.in(.5, .75) : Math.PI - dice.in(.45, .8)
     : dice() < .48 ? Math.PI - dice.in(.08, .74) : dice.in(1.12, 2.28);
+  // Before a race both lie across the ring, and the second one where no
+  // fish has it right in front of its nose.
+  if (n === 1 && both(s)) {
+    const room = way => Math.min(...s.players.map(f => Math.abs(wrap(previous.a + way * span - f.a))));
+    if (room(-side) > room(side)) side = -side;
+  }
   const a = previous ? wrap(previous.a + side * span) : Math.PI;
   return {
     n, a, phase: dice() * TAU, rate: dice.in(.54, 1.21),
@@ -37,15 +47,44 @@ export function shoal(s, index = 0, tick = s.tick) {
   return { ...point(u, R - depth - water(s, u, tick).height), a: u, n };
 }
 
+// The schools that a fish could eat now or soon, the older one first.
+export const schools = (s, tick = s.tick) =>
+  both(s) ? s.grounds.map((_, i) => shoal(s, i, tick)) : [shoal(s, 0, tick)];
+
+const running = (s, n) => both(s) ? s.grounds.find(g => g.n === n)?.run : s.gather;
+
 // A school cannot scatter again on the next tick. Its gold runs under
 // the water to the next shoal. A fast crossing can overtake the fry.
 export function migration(s, goal = shoal(s)) {
-  if (!s.gather) return null;
-  const { a, tick, side } = s.gather, shortest = wrap(goal.a - a);
-  const turn = side * shortest < 0 ? shortest + side * TAU : shortest;
+  const gather = running(s, goal.n);
+  if (!gather) return null;
+  const { a, tick, side } = gather, shortest = wrap(goal.a - a);
+  // The tide can carry a place that is close by past the point where the
+  // school was eaten. That is a short way back, not once round the ring.
+  const near = both(s) && Math.abs(shortest) < .5;
+  const turn = side * shortest < 0 && !near ? shortest + side * TAU : shortest;
   const travelled = FRY_SPEED * STEP * (s.tick - tick);
-  const ready = s.gather.loose ? (s.tick - tick) / SWALLOW : 1;
+  const ready = gather.loose ? (s.tick - tick) / SWALLOW : 1;
   return { a, turn, part: Math.min(1, ready, travelled / (R * Math.abs(turn))) };
+}
+
+// Seconds until the last of the fry have come in.
+export function until(s, goal) {
+  const m = migration(s, goal);
+  if (!m) return 0;
+  const age = (s.tick - running(s, goal.n).tick) * STEP;
+  return Math.max(0, SWALLOW * STEP - age, R * Math.abs(m.turn) / FRY_SPEED - age);
+}
+
+// A school that has arrived stays, until somebody eats it.
+export function settle(s) {
+  if (s.grounds.some(g => g.run && migration(s, { n: g.n, a: shoal(s, s.grounds.indexOf(g)).a }).part === 1)) {
+    s.grounds = s.grounds.map((g, i) => {
+      if (!g.run || migration(s, shoal(s, i)).part < 1) return g;
+      const { run, ...here } = g;
+      return here;
+    });
+  }
 }
 
 // First crossing of the school, even when several noses enter on this tick.
@@ -88,33 +127,25 @@ function spill(s, who, at, wave) {
 // The catch swims with its captor for half a second. Only the breaking
 // face of a cupped stroke can shake it loose. Bank into that same side
 // of the ring and it comes back to the fish that made the splash.
-function swallow(s) {
-  const { who, tick, n } = s.meal, f = s.players[who];
+function swallow(s, meal) {
+  const { who, tick, n } = meal, f = s.players[who];
+  const done = () => { if (s.meals) s.meals = s.meals.filter(m => m !== meal); else delete s.meal; };
   const at = { n, x: f.x, y: f.y, a: f.a };
   const roll = f.sweep;
   const wave = roll?.kind === "wash" && roll.tick === s.tick &&
     s.waves.find(w => w.tick === f.lastWash && w.who === roll.from && w.swell > .25);
   if (wave) {
-    delete s.meal;
+    done();
     spill(s, who, { ...at, meal: true }, wave);
     if (wave.side * roll.side > .08) bite(s, roll.from, { ...at, stolen: true });
   } else if (s.tick - tick >= SWALLOW) {
-    delete s.meal;
+    done();
     bite(s, who, at);
   }
 }
 
-export function scatter(s, before) {
-  if (s.splash && s.tick - s.splash.tick >= SPLASH_TICKS) delete s.splash;
-  if (s.meal) {
-    swallow(s);
-    if (s.meal || s.over) return;
-  }
-  const after = shoal(s);
-  if (s.gather) {
-    if (migration(s, after).part < 1) return;
-    s.gather = null;
-  }
+// The fish that gets this school on this tick, and how early in it.
+function claim(s, before, after) {
   // If the school arrives among waiting fish, the closest nose gets it.
   // A tie stays a tie unless somebody else has a strictly better claim.
   let first = Infinity, nearest = Infinity, who = null;
@@ -135,6 +166,22 @@ export function scatter(s, before) {
       first = part; nearest = distance; who = i;
     } else if (distance === nearest) who = null;
   }
+  return { first, who };
+}
+
+export function scatter(s, before) {
+  if (s.splash && s.tick - s.splash.tick >= SPLASH_TICKS) delete s.splash;
+  if (both(s)) return feed(s, before);
+  if (s.meal) {
+    swallow(s, s.meal);
+    if (s.meal || s.over) return;
+  }
+  const after = shoal(s);
+  if (s.gather) {
+    if (migration(s, after).part < 1) return;
+    s.gather = null;
+  }
+  const { first, who } = claim(s, before[0], after);
   if (first === Infinity) return;
   if (breaks(s) && after.n && who !== null) {
     s.meal = { who, tick: s.tick, n: after.n };
@@ -143,9 +190,40 @@ export function scatter(s, before) {
   if (!s.over) swimOn(s, after);
 }
 
+// Catches count in the order they were made, so of two fish that are one
+// short the one that bit first wins. A fish may carry more than one.
+function feed(s, before) {
+  for (const meal of s.meals) if (!s.over) swallow(s, meal);
+  if (s.over) return;
+  settle(s);
+  const bites = [];
+  for (const after of schools(s)) {
+    if (running(s, after.n)) continue;
+    const { first, who } = claim(s, before.find(b => b.n === after.n) ?? after, after);
+    if (first !== Infinity) bites.push({ first, who, after });
+  }
+  for (const { who, after } of bites.sort((a, b) => a.first - b.first)) {
+    if (who === null) bite(s, null, after);
+    else {
+      s.meals = [...s.meals, { who, tick: s.tick, n: after.n }];
+      s.events.push({ kind: "take", who, ...after });
+    }
+    swimOn(s, after);
+  }
+}
+
 // A committed Red may scatter the school before the player's shadow
 // arrives. Its forecast must move the fry over exactly the same distance.
 export function swimOn(s, after) {
+  if (both(s)) {
+    // The other school stays where it is. What is left of this one
+    // swims to a new place, seen from the start, and is food once there.
+    const rest = s.grounds.find(g => g.n !== after.n);
+    const next = school(s, rest, Math.max(rest.n, after.n) + 1);
+    next.run = { a: after.a, tick: s.tick, side: Math.sign(wrap(next.a - after.a)) || 1, loose: true };
+    s.grounds = [rest, next];
+    return;
+  }
   const next = s.grounds[1];
   s.grounds = [next, school(s, next, next.n + 1)];
   s.gather = { a: after.a, tick: s.tick, side: Math.sign(wrap(shoal(s).a - after.a)) };
