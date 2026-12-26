@@ -19,6 +19,23 @@ test("the new sea hears only its fixed list, and keeps no clock, chance or spect
   assert.deepEqual(strangers({"a.js": "x = frame.music.bass"}), ["a.js reads music.bass"])
   assert.deepEqual(clocks({"a.js": "seed = Math.random()"}), ["a.js"])
 })
+test("swimmers stop looking for walls beyond their reach and let go of a previous push", async () => {
+  const THREE = await import("three"), {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  const {createHost} = await import("../public/sea/life-host.js"), {dreams} = await import("../public/sea/life-dream.js"); hooks.deregister()
+  const checks = [], water = {clear(x, y, z) { if (y === 0 && z === 0) checks.push(x); return .1 }}
+  const host = createHost({water, quality: {amount: .4}, random: () => .4}, dreams)
+  const view = {wide: 1, B: new THREE.Vector3(0, 0, -1), U: new THREE.Vector3(0, 1, 0), R: new THREE.Vector3(1, 0, 0)}
+  const frame = {lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3()}, camera: new THREE.PerspectiveCamera(), dt: 1 / 60, n: 1, t: 0}
+  host.step(frame, view)
+  const i = host.list.findIndex(f => !f.star), fish = host.list[i]
+  const swim = x => {
+    checks.length = 0; fish.pos.set(x, 0, 0); frame.n = 100 - i; host.step(frame, view)
+    return checks.includes(x)
+  }
+  assert.ok(swim(39)); assert.ok(fish.push > 0)
+  assert.equal(swim(40), false); assert.equal(fish.push, 0)
+  assert.ok(swim(39)); assert.ok(fish.push > 0)
+})
 test("the tip of one strand cannot pull the next rope along with it", async () => {
   const THREE = await import("three"), {createStrands, NODES, ARMS} = await import("../public/sea/hero-strands.js")
   const ropes = createStrands(THREE, () => .4, 3), other = createStrands(THREE, () => .4, 3)
@@ -47,12 +64,93 @@ test("a phone lifts the shafts in its last picture, not in one more of full size
   const THREE = await import("three"), {createShafts} = await import("../public/sea/motes-shafts.js")
   for (const phone of [true, false]) {
     const camera = new THREE.PerspectiveCamera(50, 2, .05, 220), water = {glsl: "", uniforms: {uSwell: {value: 0}}}, drawn = []
-    let fit, target; const renderer = {setRenderTarget(t) { target = t }, render() { drawn.push(target.width) }}
-    const post = {scene: {depthTexture: null}, fit(use) { fit = use; use(128, 64) }}, shafts = createShafts({THREE, renderer, camera, water, post, quality: {name: phone ? "phone" : "strong", shaftSteps: 4}})
-    const draw = () => { drawn.length = 0; shafts.draw({life: .5, music: {}}); return drawn.slice() }
-    assert.deepEqual(draw(), phone ? [64, 64, 64] : [64, 64, 64, 128]); fit(64, 32); assert.deepEqual(draw(), phone ? [32, 32, 32] : [32, 32, 32, 64]); shafts.dispose(); assert.equal(post.layer, null)
+    let fit, target, strength
+    const renderer = {setRenderTarget(t) { target = t }, render(quad) {
+      drawn.push(target.width)
+      if (quad.material.uniforms.uStrength) strength = quad.material.uniforms.uStrength.value
+    }}
+    const post = {scene: {depthTexture: null}, fit(use) { fit = use; use(128, 64) }}
+    const open = rate => {
+      const shafts = createShafts({THREE, renderer, camera, water, post, quality: {name: phone ? "phone" : "strong", shaftSteps: 4}})
+      const levels = []
+      for (let i = 0; i <= rate / 2; i++) {
+        if (i === 1) fit(64, 32)
+        drawn.length = 0; strength = undefined
+        shafts.draw({t: i / rate, life: .5, music: {release: 1}})
+        assert.ok(Number.isFinite(strength))
+        const w = i ? 32 : 64
+        assert.deepEqual(drawn, phone ? [w, w, w] : [w, w, w, 2 * w])
+        if (i % (rate / 30) === 0) levels.push(strength)
+      }
+      shafts.dispose(); assert.equal(post.layer, null)
+      return levels
+    }
+    const slow = open(30), fast = open(60)
+    assert.ok(slow.at(-1) > slow[0])
+    slow.forEach((v, i) => assert.ok(Math.abs(v - fast[i]) < 1e-12, "different light at " + i + "/30 s"))
   }
-  assert.match(files["post.js"], /if \(phone\) finish\.fragmentShader = [^]*?soft\(shaftAt\(v\)\)/)
+})
+test("on the phone, contact and shafts share the last picture's colour and depth, even when a dive has its own lens", async () => {
+  const THREE = await import("three"), {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  const {createPost} = await import("../public/sea/post.js"), {createWater} = await import("../public/sea/water.js"), {createContact} = await import("../public/sea/light-contact.js"), {createLens} = await import("../public/sea/dive-eye.js"); hooks.deregister()
+  for (const [name, narrow] of [["phone", true], ["phone", false], ["strong", true]]) {
+    const renderer = {extensions: {has: n => narrow && n === "EXT_color_buffer_float"}, setRenderTarget() {}, render() {}}
+    const quality = {name, samples: 4, glowMips: 3}, post = createPost(renderer, 372, 678, quality), camera = new THREE.PerspectiveCamera(50, 1, .05, 220)
+    const ctx = {THREE, renderer, water: createWater(), camera, post, quality}, contact = createContact(ctx), lens = createLens(ctx)
+    contact.draw()
+    const finish = post.passes.at(-1).fragmentShader, phone = name === "phone"
+    assert.equal(post.shade.format, phone && narrow ? THREE.RGFormat : THREE.RGBAFormat)
+    assert.equal(post.shade.type, THREE.HalfFloatType)
+    assert.equal(post.shade.image.width, phone ? 124 : 372)
+    assert.equal(finish.match(/texture2D\(depth,/g).length, 1)
+    assert.doesNotMatch(finish, /uContactScene|uContactDepth/)
+    assert.equal(finish.includes("soft(shaftAt(v,d))"), phone)
+    assert.ok(finish.includes("contactAt(v,d,scene)"))
+    assert.equal(finish.includes("texelFetch(shade,"), phone)
+    assert.equal(lens.pass.fragmentShader.includes("contactAt(s)"), phone)
+    assert.equal(lens.pass.fragmentShader.includes("deep=uH0>=.3?w:"), phone)
+    if (phone) {
+      assert.equal(lens.pass.uniforms.uContactDepth.value, post.scene.depthTexture)
+      assert.equal(lens.pass.uniforms.uContactScene.value, post.scene.texture)
+      post.draw(0); assert.equal(post.contact.uniforms.uContactOn.value, 1)
+      post.shade = null; post.draw(1); assert.equal(post.contact.uniforms.uContactOn.value, 0)
+    }
+    lens.dispose(); contact.dispose(); post.dispose()
+  }
+})
+test("the dive only stamps depth in clear water close to the eye", async () => {
+  const THREE = await import("three"), {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  const {clearForDisc, createDiveDepth, discDepth} = await import("../public/sea/dive-eye.js"); hooks.deregister()
+  const eye = new THREE.Vector3(), lead = new THREE.Vector3(3, 0, 0)
+  const material = {uniforms: {
+    uProfile: {value: {image: {width: 1, data: [.5, 0, 0, 0]}}}, uBend: {value: new THREE.Vector2()}, uFlick: {value: 0},
+    uStrands: {value: {image: {width: 2, height: 2, data: [0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}}}, uStrandBase: {value: lead},
+  }}
+  const empty = {clear: () => 3}, check = water => clearForDisc({...empty, ...water}, eye, lead, material)
+  assert.ok(discDepth(.06, .05) > .08)
+  assert.equal(discDepth(.14, .05), null)
+  assert.equal(discDepth(.01, .05), null)
+  assert.equal(check({}), true)
+  assert.equal(check({clear: () => .38}), false)
+  assert.equal(check({clear: undefined}), false)
+  assert.equal(check({plane: {active: true}}), false)
+  assert.equal(check({portal: {state: "open"}}), false)
+  assert.equal(check({looks: true}), false)
+  assert.equal(check({kit: {guests: [{state: "here", dish: {got: {reach: 1}}, copies: [{size: .3, show: 1, pos: new THREE.Vector3(.65, 0, 0)}]}]}}), false)
+  assert.equal(clearForDisc(empty, new THREE.Vector3(2.4, 0, 0), lead, material), false)
+  const camera = new THREE.PerspectiveCamera(50, 372 / 678, .05, 220), post = {scene: {width: 372, height: 678}}, scene = new THREE.Scene(), group = new THREE.Group(), back = []
+  const renderer = {getRenderTarget: () => post.scene, state: {buffers: {color: {setMask: on => back.push(on)}, depth: {setFunc: func => back.push(func)}}}}
+  const hero = new THREE.Group(); hero.userData.lead = true; hero.add(Object.assign(new THREE.Object3D(), {material})); scene.add(group, hero)
+  const water = {...empty, uniforms: {uHeroPos: {value: lead}}}, depth = createDiveDepth({THREE, renderer, camera, post, water}, group), [stamp] = group.children
+  depth.draw(new THREE.Vector3(0, 0, -.06), 1.5, .06); stamp.onBeforeRender(renderer, scene, camera)
+  assert.ok(stamp.material.uniforms.uDisc.value.w > 0)
+  depth.hide() // an error can skip onAfterRender
+  assert.deepEqual(back, [true, THREE.LessEqualDepth])
+  assert.equal(stamp.visible, false)
+  water.clear = () => { throw new Error("no clearance") }
+  depth.draw(new THREE.Vector3(0, 0, -.06), 1.5, .06); stamp.onBeforeRender(renderer, scene, camera)
+  assert.equal(stamp.material.uniforms.uDisc.value.w, 0)
+  depth.dispose()
 })
 test("the new sea opens only when it is asked for, and the usual world is still behind it", () => {
   const page = readFileSync("public/index.html", "utf8")
@@ -77,7 +175,8 @@ test("a stored score becomes one row for each sixtieth of a second", {skip: !exi
 test("the openings a listener saw last survive on the device, and damage counts as none", async () => {
   const {seen} = await import("data:text/javascript," + encodeURIComponent(files["live.js"].replace(/^import .*$/m, "const createSea = null, SILENCE = null")))
   const store = (kept => ({getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v }, kept}))({})
-  assert.deepEqual(seen.read(store), []); seen.keep(store, [..."abcdefghij"]); assert.deepEqual(seen.read(store), [..."cdefghij"])
+  assert.deepEqual(seen.read(store), []); const many = Array.from({length: 30}, (_, i) => "rooms far " + i); seen.keep(store, many); assert.deepEqual(seen.read(store), many.slice(-24))
+  seen.keep(store, ["@20812", "*1 20800 20812 3 40|giant:39", ...many]); assert.deepEqual(seen.read(store), ["*1 20800 20812 3 40|giant:39", ...many.slice(-24)], "the journal stays first, and no day is written beside it")
   for (const bad of ["{", "7", '{"a":1}', "null"]) { store.kept[seen.key] = bad; assert.deepEqual(seen.read(store), []) }
   store.kept[seen.key] = '["rooms swim", 4, null]'; assert.deepEqual(seen.read(store), ["rooms swim"])
   seen.keep(store, undefined); assert.deepEqual(seen.read(store), ["rooms swim"]); assert.deepEqual(seen.read(null), []); seen.keep(null, ["x"])
@@ -90,6 +189,13 @@ test("a device that needed a smaller picture starts with it for a day, and never
   for (const bad of ["{", "null", '{"scale":0,"at":0}', '{"scale":7,"at":0}', '{"scale":0.6}', '{"scale":"x","at":0}']) { kept[fits.key] = bad; assert.equal(fits.read(store, 5), 1, bad) }
   fits.keep(store, 1, 1000, 1000); assert.equal(fits.plain(store, 1000), 1000, "a computer that needed the simpler water gets it at once next time"); fits.keep(store, .6, 900 + day, fits.plain(store, 900 + day)); assert.equal(fits.read(store, 1000 + day), .6); assert.equal(fits.plain(store, 1000 + day), 0, "another size does not make the day longer"); fits.keep(store, .6, 1000); assert.equal(fits.plain(store, 1000), 0)
   assert.equal(fits.read(null, 5), 1); assert.equal(fits.plain(null, 5), 0); fits.keep(null, .6, 5)
+})
+test("one mistake costs one picture, and a sea that keeps stumbling gives way to the usual world", async () => {
+  const {createFaults, createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js"); let over = 0, said = 0; const make = () => createFaults({say: () => said++, over: () => over++, most: 12})
+  const now = make(); for (let i = 0; i < 100; i++) assert.equal(now(Error("x"), i * 2000), true); assert.equal(over, 0, "now and then is no reason to leave"); assert.equal(said, 5, "and it is not told for ever")
+  const often = make(); let i = 0; while (often(Error("x"), i * 16)) i++; assert.equal(i, 12); assert.equal(over, 1)
+  const sent = [], report = createReport({store: null, post: text => sent.push(JSON.parse(text)), clock: () => 5}); report.open(); report.say("fault", {what: "Cannot read properties of undefined (reading 'count')"}); report.send(); assert.ok(sent.length === 1 && pieceOk(sent[0]), "the station would refuse this")
+  assert.match(files["live.js"], /function frame\(now\) \{ try \{ picture\(now\) \} catch/)
 })
 test("two pictures overlap a near-display card, with a hard two-picture bound", async () => {
   const {createPictureQueue} = await alone("live.js")
@@ -156,17 +262,244 @@ test("a screen that shows only thirty or forty pictures a second is not taken fo
   for (const beat of [1000 / 120, 1000 / 60, 25, 1000 / 30]) assert.ok(pieces(beat, beat * 2 > 24 ? beat * 2 : beat * 4, 20) < 120, `every second picture missing is late on a screen of ${beat} ms`)
   const pace = createPace({phone: true}); for (let i = 0; i < 1200; i++) { pace.tick(1000 / 30); assert.equal(pace.picture(1000 / 30, 28), "", "nor is its picture made smaller") } assert.equal(pace.scale, 1)
 })
-test("a rough far picture never mixes the forms of two media", async () => {
+async function phoneFar(pace = {strips: () => 2, batch: 16}, beforeDraw = () => {}) {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   const THREE = await import("three"), {createFar} = await import("../public/sea/surface.js"), {createWater} = await import("../public/sea/water.js"); hooks.deregister()
-  const water = createWater(), share = (...a) => { water.uniforms.uShare.value[0].fromArray(a); water.uniforms.uPlaneOn.value = 0 }, camera = new THREE.PerspectiveCamera(50, .5), rough = [], handed = []; let target = null, face = 0
-  const renderer = {compile() {}, getContext: () => ({flush() {}}), getRenderTarget: () => null, setRenderTarget(to, f = 0) { target = to; face = f }, render(quad) { const u = quad.material.uniforms
-    if (u.uLow) { if (face === 0) handed.push(new Set(rough.flat())); return }
-    if (target?.width === 192) { const at = target.scissor.x / 32 + target.scissor.y / 32 * 6; (rough[face] ??= [])[at] = u.uKind.value } }}
-  const far = createFar(water, 7, {name: "phone"}, renderer, true); share(1, 0, 0, 0); for (const _ of far.open(camera, true)); handed.length = 0; rough.length = 0
-  const go = n => { while (n--) far.draw(t += 1 / 60, camera) }; let t = 0
-  share(0, 1, 0, 0); go(30); assert.ok(rough.length && !handed.length, "the view changes halfway"); share(0, 0, 1, 0); go(90); const soon = handed.map(s => [...s].join()); share(0, 1, 0, 0); go(700); share(0, 0, 0, 1); go(700)
-  assert.deepEqual(soon, ["2"], "what comes into view is not kept waiting"); assert.deepEqual(handed.map(s => [...s].join()).sort(), ["1", "2", "3"])
+  const water = createWater(), camera = new THREE.PerspectiveCamera(50, .5), forms = new Map(), rough = [], handed = [], fullCopies = [], provisional = [], repaired = [], strips = new Set()
+  const share = (...a) => { water.uniforms.uShare.value[0].fromArray(a); water.uniforms.uPlaneOn.value = 0 }
+  const previous = {}
+  let target = previous, face = 4, mip = 2
+  let draws = 0
+  const stillOnPrevious = () => target === previous && face === 4 && mip === 2 && renderer.autoClear
+  const renderer = {
+    autoClear: true,
+    compile() {}, getContext: () => ({flush() {}}), getRenderTarget: () => target, getActiveCubeFace: () => face, getActiveMipmapLevel: () => mip,
+    setRenderTarget(to, f = 0, l = 0) { target = to; face = f; mip = l },
+    render(quad) { const u = quad.material.uniforms; draws++; beforeDraw(target, face, u)
+    if (!forms.has(target.texture)) forms.set(target.texture, Array.from({length: 6}, () => new Map()))
+    const tiles = forms.get(target.texture)[face]
+    if (u.uLow) {
+      const source = forms.get(u.uLow.value), count = target.width === 192 ? 4 : 36
+      if (target.width === 192) assert.ok(u.uTap.value > 0, "the small sketch is softened before it shows")
+      const exact = source?.every(f => f.size === count && !f.has("draft"))
+      assert.ok(exact || (target.width === 768 && source?.every(f => f.has("draft") || f.size === count)), "a filtered copy needs every face of its source")
+      const kinds = new Set(source.flatMap(f => [...f.values()]))
+      assert.equal(kinds.size, 1, "a filtered copy must read a single medium")
+      const [kind] = kinds
+      if (u.uPatch?.value) {
+        assert.ok(exact, "the repair samples the original complete rough picture")
+        assert.equal(renderer.autoClear, false, "the repair keeps the full-size tiles in place")
+        for (let i = 0; i < 144; i++) {
+          const x = (i % 12) * 64, y = Math.floor(i / 12) * 64
+          const sharp = strips.has([kind, face, x, y + 48].join("/"))
+          assert.equal(Boolean(u.uKeep.value[i >> 5] & (1 << (i & 31))), sharp, "the repair covers only rough tiles")
+        }
+        repaired.push([kind, face])
+      } else if (target.width === 768) {
+        fullCopies.push(kind)
+        if (!exact) provisional.push(kind)
+      }
+      tiles.set("draft", kind); return
+    }
+    if (target.width === 768) strips.add([u.uKind.value, face, target.scissor.x, target.scissor.y].join("/"))
+    if (target.width === 96) tiles.set(`${target.scissor.x},${target.scissor.y}`, u.uKind.value)
+    if (target.width === 64) {
+      assert.ok(forms.get(u.uReach.value)?.every(f => f.size === 4), "the guide needs the whole distance map")
+      tiles.set("guide", u.uKind.value)
+    }
+    if (target.width !== 48 && target.width !== 192) return
+    const {x, y} = target.scissor, kind = u.uKind.value
+    if (target.width === 192) {
+      rough.push({face, kind})
+      if (tiles.size) assert.equal(tiles.get("draft") ?? tiles.values().next().value, kind, "a tile belongs to its medium's picture")
+    }
+    tiles.set(`${x},${y}`, kind)
+    if (tiles.size === 37) tiles.delete("draft")
+  }}
+  const far = createFar(water, 7, {name: "phone"}, renderer, true, pace)
+  const pictures = Array.from({length: 4}, (_, i) => far.uniforms["uFar" + i].value), visible = new Set()
+  const go = (n, dt = 1 / 60) => { while (n--) {
+    if (pace.tick) for (let left = dt; left >= 1 / 60; left -= 1 / 60) pace.tick(1000 / 60)
+    far.draw(t += dt, camera)
+    pace.picture?.(1000 * dt, 16, true, far.opening || far.refining)
+    pictures.forEach((old, kind) => {
+      const current = far.uniforms["uFar" + kind].value
+      if (current === old) return
+      const faces = forms.get(current)
+      assert.ok(faces?.every(f => f.size && [...f.values()].every(k => k === kind)), "the published medium has its forms in all directions")
+      pictures[kind] = current
+      if (!visible.has(kind)) { visible.add(kind); handed.push(kind) }
+    })
+  }}; let t = 0
+  return {far, water, camera, share, go, handed, rough, forms, fullCopies, provisional, repaired, strips, stillOnPrevious, draws: () => draws}
+}
+test("a rough far picture never mixes the forms of two media", async () => {
+  const {far, camera, share, go, handed} = await phoneFar()
+  share(1, 0, 0, 0); const opening = far.open(camera); opening.next(); go(60)
+  assert.equal(opening.next().done, true)
+  assert.deepEqual(handed, [0])
+  share(0, 1, 0, 0); go(4); assert.deepEqual(handed, [0], "the view changes while the next medium is unfinished")
+  share(0, 0, 1, 0); go(55); assert.deepEqual(handed, [0, 2], "what comes into view gets its own forms first")
+  share(0, 1, 0, 0); go(700); share(0, 0, 0, 1); go(700)
+  assert.deepEqual(handed.slice().sort(), [0, 1, 2, 3])
+})
+test("a quick turn during the opening always has the far, and draws the new view next", async () => {
+  const {far, camera, share, go, forms, handed, rough} = await phoneFar()
+  share(1, 0, 0, 0); camera.lookAt(0, 0, -1); const opening = far.open(camera); opening.next()
+  for (let i = 0; i < 25 && !rough.length; i++) go(1)
+  assert.deepEqual(handed, [0])
+  assert.equal(rough[0]?.face, 5, "the first details are drawn toward the first view")
+  assert.equal(far.opening, true)
+  const before = rough.length, picture = far.uniforms.uFar0.value
+  assert.equal(far.uniforms.uFarMipOffset.value.x, 2)
+  camera.lookAt(0, 0, 1); go(2)
+  assert.equal(far.uniforms.uFar0.value, picture)
+  assert.ok(forms.get(picture).every(f => f.size), "turning keeps the same whole rough picture")
+  assert.equal(rough[before]?.face, 4, "the first detail after turning is drawn toward the new view")
+  for (let i = 0; i < 45 && far.opening; i++) go(1)
+  assert.equal(opening.next().done, true)
+  assert.equal(far.refining, true, "the rough view ends the opening while the visible distances still sharpen")
+  assert.equal(far.uniforms.uGuideLight.value.x, 0, "the guide waits until it is complete")
+  go(900); assert.equal(far.uniforms.uFar0.value.image[0].width, 768, "the full cube eventually takes over")
+  assert.equal(far.refining, false, "the visible full-size view releases the opening's work budget")
+  assert.equal(far.uniforms.uFarMipOffset.value.x, 0)
+  assert.equal(far.uniforms.uGuideLight.value.x, 1)
+})
+test("newly visible rough tiles are drawn before other directions after the phone's opening", async () => {
+  const {far, camera, share, go, rough} = await phoneFar()
+  share(.6, .4, 0, 0); camera.lookAt(0, 0, -1)
+  const opening = far.open(camera); opening.next()
+  for (let i = 0; i < 80 && far.opening; i++) go(1)
+  assert.equal(opening.next().done, true)
+  const before = rough.length
+  camera.lookAt(0, 0, 1); go(40)
+  const after = rough.slice(before)
+  assert.equal(after[0]?.face, 4)
+  assert.ok(after.some(tile => tile.kind === 1 && tile.face === 4), "both visible media fill the new view before the old medium's other faces")
+})
+test("only one full-size copy of the phone's far can be in flight", async () => {
+  const {far, camera, share, go, fullCopies} = await phoneFar()
+  share(.6, .4, 0, 0); const opening = far.open(camera); opening.next()
+  for (let i = 0; i < 360 && !fullCopies.length; i++) go(1)
+  assert.deepEqual(fullCopies, [0])
+  share(0, 1, 0, 0); go(9)
+  assert.deepEqual(fullCopies.slice(0, 6), [0, 0, 0, 0, 0, 0], "finish the copy and free its draft before starting the next")
+})
+test("the phone refines the camera's medium before the far side of a plane", async () => {
+  for (const side of [0, 1]) {
+    const {far, water, camera, share, go, handed, fullCopies} = await phoneFar()
+    share(.94, 0, 0, .06); camera.lookAt(0, 0, -1)
+    water.uniforms.uPlaneOn.value = 1
+    water.uniforms.uPlane.value.set(0, 1, 0, side ? -1e6 : 1e6) // a portal prepares its white room alongside the current view
+    water.uniforms.uShare.value[1].set(0, 1, 0, 0)
+    const opening = far.open(camera); opening.next()
+    for (let i = 0; i < 430 && !fullCopies.length; i++) go(1)
+    assert.deepEqual(handed.slice().sort(), [0, 1, 3], "both sides have rough forms")
+    assert.equal(fullCopies[0], side, "the visible medium refines before the one across the plane")
+  }
+})
+test("a phone sharpens a late turn before carving the rough tiles behind it", async () => {
+  const fault = Error("the card interrupted the repair"); let failed = false
+  const {far, water, camera, share, go, provisional, repaired, strips, draws, stillOnPrevious} = await phoneFar(createPace({phone: true}), (target, face, u) => {
+    if (!failed && target.width === 768 && face === 3 && u.uPatch?.value) { failed = true; throw fault }
+  })
+  share(.94, 0, 0, .06); camera.lookAt(0, 0, -1)
+  water.uniforms.uPlaneOn.value = 1
+  water.uniforms.uPlane.value.set(0, 1, 0, 1e6)
+  water.uniforms.uShare.value[1].set(0, 1, 0, 0)
+  const opening = far.open(camera); opening.next()
+  go(9 * 30, 1 / 30)
+  assert.equal(opening.next().done, true)
+  assert.equal(far.refining, false, "the initial full-size pass has ended")
+  water.uniforms.uPlane.value.w = -1e6; camera.lookAt(0, 0, 1)
+  const deadline = 8.7 * 30 // the earlier live version's time for this view
+  for (let i = 0; i < deadline; i++) {
+    const before = draws(); go(1, 1 / 30)
+    assert.ok(draws() - before <= 1, "the reserved share submits at most one draw per picture")
+  }
+  for (let x = 256; x < 512; x += 64) for (let y = 192; y < 576; y += 16) {
+    assert.ok(strips.has([1, 4, x, y].join("/")), "the white full-size view finishes at least as soon as on live")
+  }
+  assert.deepEqual(provisional, Array(6).fill(1), "the turn begins with six complete sketch faces of the same medium")
+  assert.deepEqual(repaired, [], "the rough repair does not need a share reserved for the visible view")
+  for (let i = 0; i < 900 && repaired.length < 6; i++) {
+    try { go(1) } catch (error) { assert.equal(error, fault) }
+    assert.ok(stillOnPrevious(), "the old target, face, mip level and clear setting are restored")
+  }
+  assert.ok(failed)
+  assert.deepEqual(repaired, [0, 1, 2, 3, 4, 5].map(face => [1, face]), "each face is repaired once the card has spare time")
+})
+test("a small world whose first picture failed is drawn whole when somebody falls into it", async () => {
+  const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  const THREE = await import("three"), {createInside} = await import("../public/sea/dive-places.js"), {createWater} = await import("../public/sea/water.js"); hooks.deregister()
+  const home = {}, seen = []; let to = home, failed = false
+  const renderer = {extensions: {has: () => true}, getRenderTarget: () => to, setRenderTarget(t) { to = t }, clear() {}, render() { if (to !== inside.target) return; if (!failed) { failed = true; throw Error("the card said no") } seen.push([to.scissorTest, ...to.scissor.toArray()].join()) }}
+  const inside = createInside({renderer, post: {scene: {width: 372, height: 678}, fit(f) { f(372, 678) }}, camera: new THREE.PerspectiveCamera(50, 372 / 678, .05, 220), water: createWater(), quality: {name: "phone", detail: .55}}, 8.4)
+  assert.throws(() => inside.warm(11), /said no/); assert.equal(to, home, "the next picture goes where it belongs")
+  inside.warm(11); for (let i = 0; i < 5; i++) inside.draw(4 + i / 60, i / 60); assert.deepEqual([...new Set(seen)], [`false,0,0,${inside.target.width},${inside.target.height}`]); inside.dispose()
+})
+test("a failed draw retries the same piece of the phone's distance", async () => {
+  const pieces = [
+    ["full copy", (t, f, u) => t.width === 768 && f === 5 && u.uLow],
+    ["sketch", (t, f, u) => t.width === 48 && f === 5 && u.uRays.value === 1],
+    ["sketch copy", (t, f, u) => t.width === 192 && f === 5 && u.uLow],
+    ["rough tile", (t, f, u) => t.width === 192 && u.uRays?.value === 1],
+    ["distance map", (t, f, u) => t.width === 96 && f === 5 && u.uRays.value === -1],
+    ["motion guide", (t, f, u) => t.width === 64 && f === 5 && u.uRays.value === 0],
+    ["full-size strip", (t, f, u) => t.width === 768 && u.uRays?.value === 1 && t.scissor.y % 64 === 48],
+  ]
+  for (const [word, matches] of pieces) {
+    const fault = Error(word); let faults = 0
+    const {far, camera, share, go, forms, strips, stillOnPrevious} = await phoneFar(undefined, (target, face, u) => {
+      if (!faults && matches(target, face, u)) { faults++; throw fault }
+    })
+    share(1, 0, 0, 0); camera.lookAt(0, 0, -1); const opening = far.open(camera); opening.next()
+    for (let i = 0; i < 900; i++) {
+      try { go(1) } catch (error) { assert.equal(error, fault, word) }
+      assert.ok(stillOnPrevious(), word + " leaves the old target, face and mip level")
+    }
+    assert.equal(faults, 1, word)
+    assert.equal(opening.next().done, true, word)
+    assert.equal(far.uniforms.uFar0.value.image[0].width, 768, word)
+    assert.ok(forms.get(far.uniforms.uGuide0.value).every(face => face.size), word)
+    assert.equal(far.uniforms.uGuideLight.value.x, 1, word)
+    for (let x = 256; x < 512; x += 64) for (let y = 192; y < 576; y += 16) assert.ok(strips.has([0, 5, x, y].join("/")), word)
+  }
+})
+test("a portal leaves the sea visible while its compositor waits for its shader", async () => {
+  const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+  const THREE = await import("three"), {createPass} = await import("../public/sea/portal-pass.js"), {createGate} = await import("../public/sea/portal-gate.js"), {createWater} = await import("../public/sea/water.js"); hooks.deregister()
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, .5)
+  const gate = createGate(THREE), room = new THREE.Group(), outside = new THREE.Group(), hidden = new THREE.Group(), lead = new THREE.Group()
+  hidden.visible = false; lead.userData.lead = true; scene.add(room, outside, hidden, lead)
+  const water = createWater(), post = {scene: {width: 32, height: 64}, grade: {uPale: {value: 0}}, fit() {}}
+  const pass = createPass({THREE, water, post, quality: {samples: 0}, camera}, gate, {}, room)
+  pass.attach(); pass.plan.on = true; pass.plan.look = true
+  const compositor = room.children[0]
+  let passes = 0
+  const renderer = {setRenderTarget() {}, clear() {}, render() { passes++; assert.equal(lead.visible, false) }}
+  const before = () => scene.onBeforeRender(renderer, scene, camera, post.scene)
+  const after = () => scene.onAfterRender(renderer, scene, camera, post.scene)
+  compositor.layers.disableAll(); before()
+  assert.equal(outside.visible, true, "the sea is still in the main picture")
+  assert.equal(lead.visible, true)
+  assert.equal(passes, 0, "the cold portal has no picture to composite")
+  after()
+  compositor.layers.enable(0); before()
+  assert.equal(outside.visible, false, "the ready compositor takes over the background")
+  assert.equal(compositor.visible, true)
+  assert.equal(lead.visible, true)
+  assert.equal(passes, 1)
+  after()
+  assert.equal(outside.visible, true)
+  assert.equal(hidden.visible, false)
+  assert.equal(compositor.visible, false)
+  // A picture that fails, in the portal's own pass or after it, hides nobody for longer than itself
+  const render = renderer.render; renderer.render = () => { throw Error("the card said no") }
+  assert.throws(before, /said no/); assert.equal(lead.visible, true); assert.equal(room.visible, true); renderer.render = render
+  before(); assert.equal(passes, 2, "the portal draws again"); before(); after() // the picture between the two never came to its end
+  assert.deepEqual([outside, room, lead, hidden].map(o => o.visible), [true, true, true, false])
+  pass.dispose()
 })
 test("a desktop's far is carved where the listener looks before the world is shown, and all of it in time", async () => {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
@@ -221,7 +554,7 @@ test("a flight round the giant or the stair is planned after they have taken the
 const alone = name => import("data:text/javascript," + encodeURIComponent(files[name].replace(/^import .*$/m, "const THREE = null, openSea = null, SILENCE = null")))
 // The real director and the real hand, among a few round worlds, without a picture.
 async function flight({solid = []} = {}) {
-  const THREE = await import("three"), load = name => import("data:text/javascript," + encodeURIComponent(files[name].replace(/^import .*$/m, `import * as THREE from "${import.meta.resolve("three")}"`)))
+  const THREE = await import("three"), load = name => import("data:text/javascript," + encodeURIComponent(files[name].replace(/^import .*$/m, `import * as THREE from "${import.meta.resolve("three")}"; import {createAlmanac, openingsIn} from "${new URL("../public/sea/almanac.js", import.meta.url)}"`)))
   const camera = new THREE.PerspectiveCamera(50, 16 / 9, .05, 220), u = {}; for (const k of ["uWave"]) u[k] = {value: new THREE.Vector4()}; u.uWaveFade = {value: 0}
   const water = {uniforms: u, cues: [], clear: (x, y, z) => solid.reduce((n, w) => Math.min(n, Math.hypot(x - w.x, y - w.y, z - w.z) - w.radius), 60), places: (x, y, z, r, out) => { out.length = 0; out.push(...solid); return out.length }}
   let n = 9; const random = () => (n = (n * 16807) % 2147483647) / 2147483647, frame = {t: 0, dt: 1 / 60, n: 0, life: .5, dial: .5, camera, lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
@@ -306,6 +639,40 @@ test("every file of the new sea is asked for at once", () => {
   const listed = files["early.js"].match(/`([^`]+)`/)[1].split(" "); assert.deepEqual([...listed].sort(), [...seen].sort())
   assert.match(readFileSync("public/index.html", "utf8"), /\/sea\/early\.js/)
 })
+test("long journeys cannot wrap one reef cache address onto another", async () => {
+  const {createAtlas} = await import("../public/sea/garden-worlds.js"), atlas = createAtlas(11)
+  for (const vast of [0, 1]) for (let i = -5; i <= 5; i++) {
+    for (const cell of [[i, 512, 0], [i + 1, -512, 0], [i, 0, -513], [i, -1, 511], [512, i, 0], [-513, i, 0]]) {
+      const w = atlas.cell(vast, ...cell)
+      if (w) { assert.deepEqual(w.cell, [vast, ...cell]); assert.equal(atlas.cell(vast, ...cell), w) }
+    }
+  }
+})
+test("finding a world leaves its form to a closer visit", async () => {
+  const {createAtlas} = await import("../public/sea/garden-worlds.js")
+  for (const seed of [11, 23]) {
+    const map = createAtlas(seed), built = createAtlas(seed), found = [], expected = []
+    map.centres(135, 197, -157, 130, 36, w => found.push(w))
+    built.each(135, 197, -157, 130, w => expected.push(built.pose(w, 36)))
+    const places = worlds => worlds.map(w => [w.id, w.kind, w.R, ...w.at])
+    assert.deepEqual(places(found), places(expected))
+    assert.ok(found.length > 100)
+    assert.ok(found.every(w => w.form === null))
+    for (let i = 0; i < found.length; i += 7) {
+      const w = found[i], before = expected[i]
+      map.pose(w, 36)
+      assert.equal(w.recipe, before.recipe)
+      assert.equal(w.bound, before.bound)
+      assert.deepEqual(w.turn, before.turn)
+      assert.deepEqual(w.form.ext, before.form.ext)
+    }
+    found[0].push[0] = expected[0].push[0] = 3
+    map.centres(135, 197, -157, 130, 38, () => {})
+    built.pose(expected[0], 38)
+    assert.deepEqual(found[0].at, expected[0].at)
+    assert.deepEqual(found[0].turn, expected[0].turn)
+  }
+})
 test("the helper means the same world as the page, and carves the same mesh", async () => {
   const {createAtlas, carve} = await import("../public/sea/garden-worlds.js"), run = work => { let r; do r = work.next(); while (!r.done); return r.value }
   const page = createAtlas(11), near = []; page.each(0, 0, 0, 90, w => near.push(w)); const w = near.find(w => !w.vast && w.recipe !== w.kind), told = JSON.parse(JSON.stringify(w.cell)), sent = []
@@ -329,7 +696,12 @@ test("when every world near a still camera stands, no more are built", async () 
     camera.position.set(60, 0, 8); camera.lookAt(60, 0, 0); camera.updateMatrixWorld()
     const part = garden.create({THREE, water, camera, quality: {name: "phone", amount: .1, detail: .3}, seed: 11, patient: true, random: () => .5, make: createHelper(false), renderer: {properties: {get: () => ({currentProgram: {isReady: () => true}})}}}), step = n => { for (; n--;) { frame.n++; frame.t += frame.dt; part.step(frame) } }, forms = () => new THREE.BufferGeometry().id
     let last = -1; for (let k = 0; k < 60 && last !== jobs; k++) { last = jobs; step(400) }
-    assert.ok(jobs > 10 && jobs < 300 && last === jobs, "it comes to rest: " + jobs); const had = forms(); step(600); assert.equal(jobs, last, "no new job"); assert.equal(forms(), had + 1, "no new geometry"); part.dispose()
+    assert.ok(jobs > 10 && jobs < 300 && last === jobs, "it comes to rest: " + jobs); const had = forms(); step(600); assert.equal(jobs, last, "no new job"); assert.equal(forms(), had + 1, "no new geometry")
+    const under = part.object.children.find(o => o.material?.colorWrite === false), worlds = part.object.userData.worlds(), w = worlds.find(w => !/maze|bloom/.test(w.recipe) && w.mesh.geometry.index.count < 2e5), [x, y, z] = w.at
+    camera.position.set(x + w.R * 3, y, z); camera.lookAt(x, y, z); camera.updateMatrixWorld(); for (const o of worlds) if (o !== w) o.shown = 0; part.draw(frame)
+    assert.ok(under.visible && under.geometry === w.mesh.geometry && under.material.uniforms.uSlot.value === w.slot && under.renderOrder < w.mesh.renderOrder, "the nearest world has its depth laid down first"); assert.equal(under.material.vertexShader, w.mesh.material.vertexShader, "and in the same place")
+    const kept = w.recipe; w.recipe = "maze"; part.draw(frame); assert.ok(!under.visible, "a maze would lose by it"); w.recipe = kept
+    w.mesh.layers.mask = 0; part.draw(frame); assert.ok(!under.visible, "a world that is held back leaves no hole"); part.dispose()
   } finally { delete globalThis.Worker }
 })
 test("sums done beside the page come out as they do on it, and none is lost when the worker breaks", async () => {

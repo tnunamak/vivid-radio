@@ -38,6 +38,7 @@ import * as morph from "./morph.js"
 import * as portal from "./portal.js"
 import * as dream from "./dream.js"
 import * as song from "./song.js"
+import * as kit from "./kit.js"
 
 export const QUALITY = {
   strong: {name: "strong", samples: 4, glowMips: 7, amount: 1, shaftSteps: 24, detail: 1},
@@ -86,7 +87,7 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
   owned.push({dispose: ctx.make.stop})
   const lit = !only || only.includes("light") ? light.create(ctx, scene) : null; if (lit) owned.push(lit) // before the parts: it adds its words to water.glsl
   const air = createAir(renderer, water); owned.push(air); ctx.aside(ctx.early, null, [air.material])
-  const names = {director, dive, hand, ...(doors && {door: doors.door}), ...(doors?.pearls && {pearls: doors.pearls}), pulse, hero, garden, life, motes, figure, geometry, morph, portal, dream, song} // dive, the listener's hand and pulse run right after the director
+  const names = {director, dive, hand, ...(doors && {door: doors.door}), ...(doors?.pearls && {pearls: doors.pearls}), pulse, hero, garden, life, motes, figure, geometry, morph, portal, dream, song, kit} // dive, the listener's hand and pulse run right after the director
   const parts = []; let touch = null
   const compile = (o, root, lens, target) => { const before = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.compile({traverse: f => f(o), traverseVisible() {}}, lens, root); renderer.setRenderTarget(before) }
   const early = function* () { // the card starts on the first picture's shaders while the rest of the world is still being worked out here
@@ -152,7 +153,7 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
     resize(w, h) { renderer.setSize(w, h, false); post.resize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix() },
     renderer, scene, camera, water, post, frame, lit, pace,
     /** The page says how long it was from the last picture to this one (milliseconds), so that work which can wait does. */
-    spare(ms, cardMs, loading = true) { return pace.picture(ms, cardMs, loading, far.opening) },
+    spare(ms, cardMs, loading = true) { return pace.picture(ms, cardMs, loading, far.opening || far.refining) },
     set dial(x) { frame.dial = Math.min(1, Math.max(0, x)) },
     get dial() { return frame.dial },
     shift(seconds) { for (const c of water.cues) c.t += seconds; water.beats = water.beats.map(t => t + seconds); water.pearls?.rules.shift(seconds); if (water.ends) water.ends += seconds }, // the song moved against the picture (a pause or a seek): the same releases, later or sooner
@@ -192,6 +193,9 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
     },
     /** What nobody could see when the world was shown: made ready with some pictures between two things, or at once what has come into sight meanwhile. */
     async rest(breathe) {
+      // Let the visible distance sharpen before new shaders for the parts out of sight compete for those pictures.
+      while (far.refining && !gone) await breathe()
+      if (gone) return
       const {late, until, dark} = opening(breathe)
       while (!gone) {
         const all = [...hidden.keys()].filter(o => !o.met); if (!all.length) break

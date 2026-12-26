@@ -1,0 +1,9 @@
+{"kit": 1, "id": "knot", "name": "The road that ties itself", "kind": "growth", "about": "One broad flat road without a beginning floats as a loose ring. As the song grows it draws itself into a threefold knot, and light runs round it like traffic.",
+ "size": 8.1, "colours": [["#20303a", "#ffd9a0", "#ff4f6d"], ["#3a2030", "#a8ffe0", "#ffb03a"]],
+ "body": {"seconds": 24, "parts": [
+  {"name": "road", "as": "tube", "grid": [11, 180], "thin": 0.15, "lines": ["a = v*tau", "tie = .08 + .92*loud", "big = .45 - .28*loud", "x = big*sin(a) + .31*tie*sin(2*a)", "z = big*cos(a) - .31*tie*cos(2*a)", "y = .17*tie*sin(3*a) + .025*sin(2*a + w)", "r = .058 + .006*sin(5*a)", "flat = .16"],
+   "skin": ["top = abs(cos(u*tau))", "lane = line(u*6 + .5, .035)", "dash = step(.45, fract(v*72))", "stone = cloud(u*8, v*90, 1)", "body = .7 + .7*stone", "gem = .7*smooth(.985, .999, top)", "hot = .5*lane*dash", "glow = 1.1*lane*dash + .2*smooth(.985, .999, top)", "spark = .4*smooth(.985, .999, top)", "wait = mod(v*3, 1)*1.4", "shine = .4"]},
+  {"name": "lamp", "copies": 36, "grid": [6, 6], "as": "tube", "thin": 0.6, "lines": ["a = (k + .5)/n*tau", "tie = .08 + .92*loud", "big = .45 - .28*loud", "h = .060 + .004*r1", "x = (big + h*.3)*sin(a) + .31*tie*sin(2*a)", "z = (big + h*.3)*cos(a) - .31*tie*cos(2*a)", "y = .17*tie*sin(3*a) + .025*sin(2*a + w) + h*(1 - 2*mod(k, 2)) + (v - .5)*.028", "r = .010*hump(v, .5)"],
+   "skin": ["hot = 1", "glow = 1.1", "wait = mod(k/n*3, 1)*1.4"]}]},
+ "company": {"count": 1, "seconds": 80, "face": "same", "lines": ["x = 0", "y = .5*sin(w)", "z = 0", "roll = .3 + .25*sin(w)"]},
+ "answers": {"open": ["loud", 1], "glow": ["burst", 0.7], "beat": 0.25, "hurry": ["low", 0.3]}, "lives": {"home": "stand", "air": ["night", "gold", "violet"], "moments": ["loud", "release"], "stay": 60}, "meets": {"skins": ["peel", "shards"], "companies": []}, "rare": "seldom"}

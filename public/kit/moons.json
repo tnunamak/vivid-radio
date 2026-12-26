@@ -1,0 +1,129 @@
+{
+ "kit": 1,
+ "id": "moons",
+ "name": "A crown of nested moons",
+ "kind": "place",
+ "about": "One round shining moon that, when the song opens, comes apart into great crescents swinging about their own axes round a small hot core.",
+ "size": 6,
+ "colours": [
+  [
+   "#fff0c4",
+   "#ff5a2a",
+   "#25d8ee"
+  ],
+  [
+   "#ffd4e6",
+   "#ff2f86",
+   "#ffd21f"
+  ],
+  [
+   "#d6f4ff",
+   "#19d9a4",
+   "#ffa31f"
+  ]
+ ],
+ "body": {
+  "seconds": 8,
+  "parts": [
+   {
+    "name": "moon",
+    "copies": 3,
+    "grid": [
+     14,
+     64
+    ],
+    "thin": 0.5,
+    "lines": [
+     "R0 = if(k > .5, if(k > 1.5, .19, .34), .48)",
+     "Rn = if(k > .5, if(k > 1.5, .003, .19), .34)",
+     "a = v*tau*mix(1, .76, loud) - pi*.5 + loud*pi*.24",
+     "c0 = R0 - .48",
+     "ri = mix(Rn, R0*(1 - .4*pow(max(sin(v*pi), 0), .8)), loud)",
+     "ci = mix(Rn - .48, c0, loud)",
+     "x0 = mix(R0, ri, u)*cos(a)",
+     "y0 = mix(c0 + R0*sin(a), ci + ri*sin(a), u)",
+     "zq = .34*sqrt(max(0, 1 - (x0*x0 + y0*y0)/.2304))",
+     "zl = R0*.42*sin(u*pi)*pow(max(sin(v*pi), 0), .8)",
+     "z0 = mix(zq, zl, loud)",
+     "turn = loud*(k*2.2 + .5 + .25*sin(w + k))",
+     "xa = x0*cos(turn) - y0*sin(turn)",
+     "ya = x0*sin(turn) + y0*cos(turn)",
+     "pick = if(k > .5, if(k > 1.5, -.55, 1.15), .25)",
+     "ax = loud*(pick + .2*sin(w + k*1.7))",
+     "ay = loud*((k - 1)*.95 + .3*sin(w + k*2.3))",
+     "z1 = ya*sin(ax) + z0*cos(ax)",
+     "x = xa*cos(ay) + z1*sin(ay)",
+     "y = ya*cos(ax) - z0*sin(ax)",
+     "z = -xa*sin(ay) + z1*cos(ay)"
+    ],
+    "skin": [
+     "edge = 1 - smooth(.03, .12, u)",
+     "inner = smooth(.9, .97, u)",
+     "mare = smooth(.5, .7, noise(mix(1, .7, u)*cos(v*tau)*3 + k, mix(1, .7, u)*sin(v*tau)*3, u + k))",
+     "one = step(.5, k)*step(k, 1.5)",
+     "two = step(1.5, k)",
+     "own = 1 - .22*mare",
+     "body = own*(1 - .85*one - .85*two) + .5*edge",
+     "hot = own*.95*one",
+     "gem = own*.95*two + .6*inner*(1 - two)",
+     "glow = .16*one + .75*edge*(1 - two)",
+     "spark = .16*two + .7*inner",
+     "wait = k*.25",
+     "shine = .3"
+    ]
+   },
+   {
+    "name": "core",
+    "grid": [
+     24,
+     16
+    ],
+    "thin": 0.3,
+    "lines": [
+     "a = u*tau",
+     "b = (v - .5)*pi",
+     "r = mix(.02, .125, loud)*(1 + .06*sin(3*w))",
+     "x = r*cos(b)*cos(a)",
+     "y = r*sin(b)",
+     "z = r*cos(b)*sin(a)"
+    ],
+    "skin": [
+     "hot = 1",
+     "body = .2",
+     "glow = 1.2 + .5*line(v*5,.12)",
+     "spark = line(u*8,.1)"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.4
+  ],
+  "beat": 0.35,
+  "hurry": [
+   "loud",
+   0.6
+  ]
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 45
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "rare": "seldom"
+}

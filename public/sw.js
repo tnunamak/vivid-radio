@@ -1,6 +1,6 @@
 /* The live station always opens from the network. A cold offline launch
    gets the local player, never a cached broadcast or game document. */
-const CACHE = "jj-shell-v91";
+const CACHE = "jj-shell-v92";
 const SHELL = ["/manifest.json", "/icon-192.png", "/icon-512.png", "/downloads.html", "/downloads.js", "/collection.js", "/stations.js", "/station-panel.js", "/playback.js", "/offline-player.js", "/downloads.css", "/vendor/three-160.min.js", "/moments.js?v=83", "/library.js", "/library.css", "/crowd.js?v=55", "/answer.js?v=55", "/crowd.css", "/player.css?v=29", "/section-timeline.js?v=75", "/weather.js?v=52", "/world-clock.js?v=76", "/rhythm.js?v=83", "/swimmers.js?v=80", "/shoal.js?v=75", "/flock.js?v=75", "/bloom.js?v=77", "/anemone.js?v=77", "/choir.js?v=75", "/crossing.js?v=75", "/migration.js?v=77", "/pilot.js?v=75", "/tides.js?v=78", "/contact-light.js?v=80", "/voyage.js?v=86", "/jellyfish.js?v=80", "/look.js?v=55", "/hand.js?v=55", "/chase.js?v=75", "/orchard-sky.js?v=39", "/orchard-tree.js?v=39", "/orchard-life.js?v=39", "/orchard.js?v=53", "/relay-school.js?v=82", "/world.js?v=86", "/orrery.js?v=52", "/palace.js?v=52", "/travelling-light.js?v=53", "/pollinator.js?v=53", "/arbor.js?v=53", "/cetacean.js?v=80"];
 const LISTENER = "/listener.js";
 const OFFLINE = ["/downloads.html", "/downloads.js", "/collection.js", "/playback.js", "/offline-player.js", "/downloads.css", "/icon-192.png"];
@@ -23,7 +23,11 @@ async function install() {
   const request = path => new Request(path, {
     cache:"reload", credentials:"omit", redirect:"error", referrerPolicy:"no-referrer",
   });
-  const page = await fetch(request("/index.html"));
+  // A fresh install must not download a second world behind the player's
+  // back. The opening tab is not yet controlled by this worker.
+  const tabs = await self.clients.matchAll({type:"window", includeUncontrolled:true});
+  const sea = tabs.some(tab => ["new", "play"].includes(new URL(tab.url).searchParams.get("sea")));
+  const page = await fetch(request(sea ? "/index.html?sea=new" : "/index.html"));
   // The live document is read once for its imports, never saved.
   if (page.status !== 200 || page.headers.get("Content-Type")?.split(";")[0] !== "text/html")
     throw Error("Player unavailable");
@@ -35,10 +39,14 @@ async function install() {
       imports.some(path => !paths.includes(path))) throw Error("Player and worker versions disagree");
   // Reusing a version could destroy the running player even on failure.
   if (self.registration.active && await caches.has(CACHE)) throw Error("Bump the player cache version");
+  // Check the full release above, including deferred scripts. Only fetch
+  // the ones outside the template. Offline playback uses its own document.
+  const deferred = html.match(/<template id="usualWorld">([\s\S]*?)<\/template>/)?.[1] || "";
+  const needed = paths.filter(path => !deferred.includes('"' + path + '"'));
   const cache = await caches.open(CACHE);
   try {
-    await cache.addAll(paths.map(request));
-    for (const path of paths) {
+    await cache.addAll(needed.map(request));
+    for (const path of needed) {
       const asset = await cache.match(path);
       if (!asset || !cacheable(asset, path.split("?")[0])) throw Error("Incomplete player at " + path);
     }
