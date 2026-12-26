@@ -13,9 +13,28 @@ export function current() {
     vx:0,vy:0,spent:false,surfaced:false};
 }
 
+// The rim can flash again when the light slips out of the mouth,
+// so count each blue charge once. After two misses the next bow
+// wave carries the light high, then pulls it under the lip.
+function undertow({newcomer,animal:b,hunt:h,sun:a,grab,knot,events}) {
+  if(!newcomer || !b.twin || !b.under || h.strikes<2 || grab || knot)return;
+  if(h.mode!=="wind" && (h.mode!=="charge" || h.since>115))return;
+  // Keep the bearing of the approach. The hand can still steer
+  // across the current, and must still escape if the jaws close.
+  if(h.undertow?.strike!==h.strikes) {
+    const x=a.x-b.p[0].x, y=a.y-b.p[0].y, flow=2.2/(hypot(x,y)||1);
+    h.undertow={strike:h.strikes,x:x*flow,y:y*flow,strength:.21,slip:.65,down:false};
+  }
+  if(!h.undertow.down && h.mode==="charge" && h.since>=26) {
+    h.undertow.down=true;
+    if(!events.length)events.push({kind:"dive"});
+  }
+  return h.undertow;
+}
+
 export function liftOff(s,finger) {
   const {wave:w,sun:a,hunt:h,tick:t}=s;
-  if(!w)return;
+  if(!w)return undertow(s);
   if(!finger?.down || t-w.rise>236 || s.grab)w.surfaced=false;
   if(w.spent || s.grab)return;
   if(h.mode==="turn" || h.mode==="cast" || h.mode==="pursue" && !w.rise) {

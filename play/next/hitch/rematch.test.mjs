@@ -41,3 +41,21 @@ test("a loss never promotes the next hunt, even with an old level on the phone",
   assert.equal(playing.s.newcomer,true);
   page.up(220);
 });
+
+test("the first hunt pulls the light under after two missed blue charges",()=>{
+  // Leave a lost point with two high escapes already learnt.
+  for(const [newcomer,misses] of [[true,0],[true,1],[false,2],[true,2]]) {
+    const s=rules.start(2,{newcomer});
+    s.score=[2,1]; s.brain.pattern=1;
+    s.phase="rest"; s.last=1; s.rest=139;
+    rules.step(s);
+    assert.ok(s.animal.under && s.animal.twin);
+    s.hunt.strikes=misses;
+    while(s.roundTick<95)rules.step(s);
+    assert.ok(s.sun.z>1);
+    while(s.roundTick<150)rules.step(s);
+    assert.equal(s.sun.down,false);
+    assert.equal(s.sun.z<-.8,newcomer && misses===2);
+    assert.deepEqual(s.score,[2,1],"the dive itself is worth no points");
+  }
+});
