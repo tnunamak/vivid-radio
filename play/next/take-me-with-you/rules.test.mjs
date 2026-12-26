@@ -5,7 +5,7 @@ import { mark } from "../../kit/session.mjs";
 import { pack, unpack } from "../../kit/tape.mjs";
 import { look, rulesOf } from "../games.mjs";
 import { K, approach, inMoon, start, step, wrap } from "./rules.mjs";
-import { HOUSE, stroke } from "./hands.mjs";
+import { HOUSE, handOf, stroke } from "./hands.mjs";
 
 // Trace in 400-wide screen coordinates. The finger goes in a straight line
 // between knots. It never sees the state between them.
@@ -171,4 +171,55 @@ test("two throws and an early reach carry both people through the rim. The packe
   assert.equal(replay(game, tape).record().mark, mark(look(s)));
   tape.log.pop(); // Fly through alone.
   assert.equal(replay(game, tape).s.won, false);
+});
+
+test("your echo repeats the real departure, hesitation, sweep and lift from this finger", async () => {
+  const s = start(13), log = [];
+  const trace = [[0, 0, 0], [8, -18, 34], [15, -18, 34], [23, 0, 100], [51, 0, 100]];
+  let launch, axis, loaded, echo;
+  while (s.tick < 1300 && !echo) {
+    if (s.tick === 51) launch = { ...s.bodies[0] };
+    const due = finger(s.tick, trace);
+    for (const row of due) log.push([s.tick, ...row]);
+    step(s, due);
+    if (s.grip?.loaded >= 0 && !axis) {
+      loaded = s.grip.loaded;
+      axis = [-s.grip.nx, -s.grip.ny];
+    }
+    if (s.bodies.at(-1).hand) echo = s.bodies.at(-1);
+  }
+  assert.equal(s.splashes, 1);
+  for (const key of ["x", "y", "vx", "vy"]) assert.equal(echo[key], launch[key]);
+  const rows = handOf(echo);
+  for (let t = loaded; t <= 51; t++) {
+    const [[, u, v]] = finger(t - 1, trace);
+    const x = (u - 200) * K.gain, y = (480 - v) * K.gain;
+    const magnitude = Math.hypot(x, y), scale = Math.max(0, magnitude - K.slack) / magnitude;
+    const pull = stroke(rows, t - loaded, ...axis);
+    assert.ok(Math.hypot(pull.x - x * scale, pull.y - y * scale) < 1e-10);
+  }
+  assert.equal(stroke(rows, 52 - loaded, ...axis), null);
+  const { game, replay } = await rulesOf("takeme");
+  assert.equal(replay(game, { seed: s.seed, log: unpack(pack(log)), ticks: s.tick }).record().mark, mark(look(s)));
+});
+
+test("a familiar throw can send you past the moon on the way back. The same launch with a house hand cannot", () => {
+  const s = start(13), cast = [[0, 0, 0], [20, 19, 100], [51, 19, 100]];
+  while (s.tick < 950 && !s.bodies.at(-1).hand) step(s, finger(s.tick, cast));
+  const last = s.bodies.at(-1);
+  assert.ok(last.hand && (s.focus === last.id || s.other === last.id));
+  const second = [[30, 40, 0], [42, 40, 20], [100, 40, 20]];
+  const ride = hand => {
+    const other = structuredClone(s), p = other.bodies[0];
+    other.bodies.at(-1).hand = hand;
+    let caught = false;
+    for (let t = 0; t < 120; t++) {
+      step(other, finger(t, second));
+      if (other.grip?.id === last.id) caught = true;
+    }
+    assert.ok(caught);
+    return p.y + Math.max(0, p.vy) ** 2 / (2 * K.gravity);
+  };
+  assert.ok(ride(last.hand) > 28);
+  for (const h of HOUSE.slice(1)) assert.ok(ride(h) < 20);
 });

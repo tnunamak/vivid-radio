@@ -8,6 +8,17 @@ export const HOUSE = [
   [[0, 0, 0], [17, .1, -.2], [43, 2.2, -1.25], [61, 3.9, -.8], [78, 4, 0]],
 ];
 
+export const handOf = b => b.hand ?? HOUSE[b.silk];
+
+// At first tension the saved axis points from the other diver to us.
+// Write our sweep in the opposite frame. In another meeting the old hand
+// will be on the other end of the arm.
+export function remember(g, x, y) {
+  const along = -g.nx * x - g.ny * y, across = g.ny * x - g.nx * y;
+  g.rows.push([g.rows.length, along, across]);
+  g.peak = Math.max(g.peak, g.pull);
+}
+
 // The preview and the other hand read the same clock. No seeking by distance:
 // a hesitation or a lift survives every change in the speed of the two bodies.
 export function stroke(rows, tick, nx, ny) {

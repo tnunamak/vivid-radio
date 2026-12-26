@@ -2,7 +2,7 @@
 // The clock of a hand is real time. The divers fall in three-quarter time.
 import { Math } from "../../kit/maths.mjs";
 import { STEP, random, clamp } from "../../kit/run.mjs";
-import { HOUSE, stroke } from "./hands.mjs";
+import { handOf, remember, stroke } from "./hands.mjs";
 
 export const K = Object.freeze({
   width: 15, gravity: 8, step: STEP * .75, bounce: .85,
@@ -32,6 +32,7 @@ export function start(seed = 1) {
   return {
     seed, tick: 0, awake: false, over: false, winner: null, score: [0, 0], moon, bodies,
     finger: null, grip: null, focus: 1, other: null, high: 2.6, catches: 0, splashes: 0, events: [],
+    flight: null, rising: null,
   };
 }
 
@@ -73,7 +74,7 @@ function catchHand(s) {
   const id = s.focus;
   if (id == null || inMoon(s, s.bodies[0]) || inMoon(s, s.bodies[id]) || approach(s.bodies[0], s.bodies[id]) !== 0) return;
   s.other = null;
-  s.grip = { id, loaded: -1, x: 0, y: 0, nx: 0, ny: 0, pull: 0, effort: 0, following: true };
+  s.grip = { id, loaded: -1, x: 0, y: 0, nx: 0, ny: 0, pull: 0, effort: 0, following: true, rows: [], peak: 0 };
   if (s.finger.flying) s.finger.sx = s.finger.x;
   s.finger.spent = true;
   s.catches++;
@@ -81,7 +82,11 @@ function catchHand(s) {
 }
 function letGo(s, who) {
   if (!s.grip) return;
-  const { id } = s.grip, p = s.bodies[0];
+  const { id, rows, peak } = s.grip, p = s.bodies[0];
+  if (who === "you" && rows.length >= 12 && peak > .65 && p.vy > 3) {
+    const { x, y, vx, vy } = p, height = y + vy * vy / (2 * K.gravity);
+    if (!s.flight || s.flight.height < height) s.flight = { x, y, vx, vy, height, rows };
+  }
   s.bodies[id].wait = s.tick + 40;
   s.events.push({ kind: "release", id, who, vx: p.vx, vy: p.vy });
   s.grip = null;
@@ -135,12 +140,13 @@ function swing(s, p, b) {
     g.ny = length ? -y / length : 1;
     s.events.push({ kind: "taut", id: b.id });
   }
-  const tug = stroke(HOUSE[b.silk], s.tick - g.loaded, g.nx, g.ny);
+  const tug = stroke(handOf(b), s.tick - g.loaded, g.nx, g.ny);
   if (!tug) return letGo(s, "them");
+  const scale = pull ? g.pull / pull : 0;
+  remember(g, dx * scale, dy * scale);
   // A straight, resting arm follows the partner. Give the arm back after
   // starting a sweep and it folds. This is how to skip one beat of a tug.
   if (!g.pull && !g.following) return;
-  const scale = pull ? g.pull / pull : 0;
   const ax = K.spring * (x - g.x - dx * scale + tug.x) + K.damp * (b.vx - p.vx);
   const ay = K.spring * (y - g.y - dy * scale + tug.y) + K.damp * (b.vy - p.vy);
   const force = Math.hypot(ax, ay), strength = g.following ? .78 : 1;
@@ -175,8 +181,32 @@ function sea(s, b) {
     b.vx = wrap(s.moon - b.x) * K.gravity / b.vy;
   } else b.vx *= .7;
   b.wet = s.tick;
-  if (b.id === 0) s.splashes++;
+  if (b.id === 0) {
+    s.splashes++;
+    if (s.flight) {
+      // The surface sends back one real flight. Match its phase to the
+      // rebound, never its position or speed. The knot still marks the
+      // exact spot where we let go, even if we went wide on the way down.
+      const speed = Math.sqrt(Math.max(0, b.vy * b.vy - 2 * K.gravity * s.flight.y));
+      const when = (b.vy - speed) / (K.gravity * K.step);
+      s.rising = { ...s.flight, at: s.tick + clamp(Math.round(when), 42, 240) };
+      s.flight = null;
+    }
+  }
   s.events.push({ kind: "splash", id: b.id, x: b.x, impact });
+}
+
+function echo(s) {
+  const last = s.bodies.at(-1);
+  if (last.hand) {
+    if (last.wet !== s.tick || s.grip?.id === last.id) return;
+    s.bodies.pop();
+  }
+  if (!s.rising || s.rising.at > s.tick) return;
+  const { x, y, vx, vy, rows } = s.rising, id = s.bodies.length;
+  s.bodies.push({ ...diver(id, -2, x, y, vx, vy, 0), hand: rows, born: s.tick });
+  s.rising = null;
+  s.events.push({ kind: "echo", id });
 }
 
 export function step(s, due = []) {
@@ -195,6 +225,7 @@ export function step(s, due = []) {
   }
   if (s.grip) reach(p, s.bodies[s.grip.id]);
   for (const b of s.bodies) sea(s, b);
+  echo(s);
   s.high = Math.max(s.high, p.y);
   if (!s.grip) {
     offers(s);

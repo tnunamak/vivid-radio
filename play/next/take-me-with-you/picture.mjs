@@ -1,6 +1,6 @@
 import { ink } from "./ink.mjs";
 import { K, inMoon, wrap } from "./rules.mjs";
-import { HOUSE, stroke } from "./hands.mjs";
+import { handOf, stroke } from "./hands.mjs";
 
 export function picture(gl) {
   const g = ink(gl);
@@ -20,7 +20,7 @@ export function picture(gl) {
     if (joined && f) g.line(x(p), y(p), x(f), y(f), 2, 0xc0c0c0);
     for (let i = s.bodies.length - 1; i >= 0; i--) {
       const b = s.bodies[i], u = x(b), v = y(b), r = zoom * .18;
-      const c = inMoon(s, b) && !s.grip ? 0x171920 : b === p ? 0xffffff : b === f || b.id === s.other ? 0xffdc80 : 0x888c96;
+      const c = inMoon(s, b) && !s.grip ? 0x171920 : b === p ? 0xffffff : b.hand ? 0xff817c : b === f || b.id === s.other ? 0xffdc80 : 0x888c96;
       g.disc(u, v - 1.35 * r, r, c);
       g.line(u, v - r / 2, u, v + 2 * r, r, c);
       for (const a of [-1, 1]) {
@@ -34,7 +34,7 @@ export function picture(gl) {
       const dx = wrap(p.x - f.x), dy = p.y - f.y, d = Math.hypot(dx, dy) || 1;
       let x0, y0;
       for (let tick = age; tick <= age + 40; tick += 2) {
-        const q = stroke(HOUSE[f.silk], tick, grip?.loaded >= 0 ? grip.nx : dx / d, grip?.loaded >= 0 ? grip.ny : dy / d);
+        const q = stroke(handOf(f), tick, grip?.loaded >= 0 ? grip.nx : dx / d, grip?.loaded >= 0 ? grip.ny : dy / d);
         if (!q) break;
         const u = x(f) + q.x * 11, v = y(f) - 13 - q.y * 11;
         if (tick > age) g.line(x0, y0, u, v, 2, 0xffcf64);

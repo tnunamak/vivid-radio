@@ -9,6 +9,7 @@ const chance = () => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
 let scene = picture(gl), s, log, queued, pointer, width, height, unit;
 let last = null, owed = 0, ended = 0, muted = query.has("quiet");
 const sound = createSound(), speaker = document.querySelector("#sound");
+const echo = document.querySelector("#echo");
 function volume() {
   sound.on(!muted);
   speaker.setAttribute("aria-pressed", String(!muted));
@@ -79,6 +80,7 @@ function frame(now) {
     owed += dt;
     while (owed >= STEP && !s.over) { run(); owed -= STEP; }
   }
+  if (echo.hidden === !!s.bodies.at(-1).hand) echo.hidden = !echo.hidden;
   scene.draw(s, width, height);
 }
 size(); volume(); begin(query.has("seed") ? Number(query.get("seed")) | 0 : chance());
