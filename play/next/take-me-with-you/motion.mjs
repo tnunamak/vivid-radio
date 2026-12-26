@@ -1,0 +1,96 @@
+import { clamp, mix, STEP } from "../../kit/run.mjs";
+import { wrap, tucked } from "./rules.mjs";
+import { turn } from "./lens.mjs";
+
+const length = 13;
+function make(b) {
+  const player = b.id === 0, angle = player ? -.29 : b.id === 1 ? 2.78 : Math.atan2(b.vx, b.vy);
+  const x = new Float32Array(length), y = new Float32Array(length);
+  for (let i = 1; i < length; i++) {
+    x[i] = .13 * i * (player ? -1 : 1);
+    y[i] = .125 * Math.sin(i * .45) + (player ? 1 : -1) * i * .061;
+  }
+  return {
+    b, angle, spin: 0, x, y, lastX: x.slice(), lastY: y.slice(),
+    px: b.x, py: b.y, light: b.id <= 1 ? 1 : 0,
+    folded: 0, stretch: 0, flare: 0, glide: 0, hit: 0,
+  };
+}
+
+// Work relative to the moving knot. Each bit of cloth keeps its own inertia.
+// The band is allowed to bend back on itself when the bodies change places.
+function silk(m, t) {
+  const { b, x, y, lastX, lastY } = m;
+  const dx = wrap(b.x - m.px), dy = m.py - b.y;
+  m.px = b.x; m.py = b.y;
+  const span = b.id === 0 ? .166 : b.id === 1 ? .149 : .124;
+  const breeze = Math.sin(t * 3.2 + b.id * 7.4);
+  for (let i = 1; i < length; i++) {
+    const u = x[i], v = y[i];
+    const wind = Math.sin(8 * t - i * .53 + b.id) * .0011;
+    const vx = (u - lastX[i]) * .935 + breeze * .0012 + wind;
+    const vy = (v - lastY[i]) * .935 + .0018 - wind;
+    lastX[i] = u - dx; lastY[i] = v - dy;
+    const a = u + vx - dx - x[i - 1], c = v + vy - dy - y[i - 1];
+    const n = span / (Math.sqrt(a * a + c * c) || 1);
+    x[i] = x[i - 1] + a * n; y[i] = y[i - 1] + c * n;
+  }
+}
+
+// The chests are the exact masses from the game. Rotation, folding and silk
+// lag behind them. Ticking these at the game's rate also keeps flips smooth
+// on frames where several touches arrive at once.
+export function choreography() {
+  const dancers = [];
+  function reset(s) {
+    dancers.length = 0;
+    for (const b of s.bodies) dancers.push(make(b));
+  }
+  function tick(s) {
+    if (!s.awake) return;
+    const { grip, bodies, finger } = s, player = bodies[0];
+    dancers.length = bodies.length;
+    for (const b of bodies) {
+      const i = b.id, m = dancers[i]?.b === b ? dancers[i] : (dancers[i] = make(b));
+      const paired = grip && (!i || i === grip.id), other = i ? player : bodies[s.focus];
+      const prominent = !i || (i === s.focus || i === s.other) && !s.over || paired;
+      const side = i % 2 === 0 ? 1 : -1;
+      const speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+      const theta = Math.atan2(b.vx + side * (1.2 + 1.1 * Math.cos(b.y * .7 + i)), b.vy + 1.6);
+      let target = theta, spin = 0;
+      if (paired) {
+        const x = wrap(other.x - b.x), y = other.y - b.y, a = Math.atan2(x, y);
+        const rotation = ((other.vx - b.vx) * y - (other.vy - b.vy) * x) / (.86 + x * x + y * y);
+        const spring = clamp(.76 + grip.pull * .04, .76, .92);
+        // The shoulders trade places before the feet do. Turn both torsos
+        // the same way around the clasp so the heads pass on opposite sides.
+        const curl = clamp(1.78 - .72 * Math.sqrt(x * x + y * y), .31, 1.65);
+        target = theta + turn(theta, a - curl) * spring;
+        spin = clamp(rotation, -12, 12) * .72;
+      } else if (speed < 6) {
+        // Legs come through over the head at the top of a leap.
+        target = m.angle + side * .7 + turn(m.angle, theta) * (speed / 9);
+      }
+      m.spin += (turn(m.angle, target) * 208 + (spin - m.spin) * 20) * STEP;
+      m.angle += clamp(m.spin, -18, 18) * STEP;
+      m.light = mix(m.light, prominent ? 1 : 0, prominent ? .23 : .095);
+      m.glide = mix(m.glide, !i && tucked(finger) ? 1 : 0, .24);
+      m.folded = mix(m.folded, paired ? clamp(grip.effort * .6 + Math.abs(spin) * .08, 0, 1)
+        : clamp(1 - speed / 6, 0, 1), .14);
+      m.stretch = mix(m.stretch, clamp(speed / 13, 0, 1), .11);
+      m.flare *= .975;
+      m.hit *= .93;
+      silk(m, s.tick * STEP);
+    }
+    for (const e of s.events) {
+      if (e.kind === "release" || e.kind === "catch") {
+        for (const m of [dancers[0], dancers[e.id]]) {
+          if (!m) continue;
+          if (e.kind === "release") m.flare = 1;
+          else m.hit = 1;
+        }
+      }
+    }
+  }
+  return { reset, tick, dancers };
+}

@@ -7,7 +7,7 @@ const query = new URLSearchParams(location.search), canvas = document.querySelec
 const gl = canvas.getContext("webgl2", { alpha: false, depth: false, antialias: true });
 const chance = () => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
 let scene = picture(gl), s, log, queued, pointer, width, height, unit;
-let last = null, owed = 0, ended = 0, muted = query.has("quiet");
+let last = null, owed = 0, ended = 0, time = 0, muted = query.has("quiet");
 const sound = createSound(), speaker = document.querySelector("#sound");
 const echo = document.querySelector("#echo");
 function volume() {
@@ -17,6 +17,7 @@ function volume() {
 }
 function begin(seed) {
   s = start(seed);
+  scene.reset(s);
   pointer = null; queued = []; log = []; last = null; owed = ended = 0;
   sound.from({ material: "string" });
 }
@@ -56,11 +57,12 @@ document.querySelector("#again").onclick = () => begin(s.seed);
 speaker.onclick = () => { muted = !muted; volume(); if (!muted) sound.ready(); };
 addEventListener("resize", size);
 canvas.onwebglcontextlost = e => { e.preventDefault(); cancel(); };
-canvas.onwebglcontextrestored = () => { scene = picture(gl); size(); last = null; };
+canvas.onwebglcontextrestored = () => { scene = picture(gl); scene.reset(s); size(); last = null; };
 
 function run() {
   for (const row of queued) log.push([s.tick, ...row]);
   step(s, queued);
+  scene.tick(s);
   queued.length = 0;
   if (!muted) for (const e of s.events) {
     if (e.kind === "catch") sound.play("snap", .65);
@@ -75,13 +77,14 @@ function frame(now) {
   if (document.hidden || gl.isContextLost() || !width) return;
   const dt = last == null ? STEP : Math.min(.1, (now - last) / 1000);
   last = now;
+  time += dt;
   if (s.over) ended += dt;
   else if (s.awake || queued.length) {
     owed += dt;
     while (owed >= STEP && !s.over) { run(); owed -= STEP; }
   }
   if (echo.hidden === !!s.bodies.at(-1).hand) echo.hidden = !echo.hidden;
-  scene.draw(s, width, height);
+  scene.draw(s, width, height, time, ended);
 }
 size(); volume(); begin(query.has("seed") ? Number(query.get("seed")) | 0 : chance());
 globalThis.playing = { get s() { return s; }, get log() { return log; }, get muted() { return muted; }, sound };
