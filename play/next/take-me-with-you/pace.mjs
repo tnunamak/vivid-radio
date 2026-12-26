@@ -18,7 +18,6 @@ export function pace() {
   function pause() { count = elapsed = long = cooling = 0; }
   function frame(ms) {
     if (tier === detail.length - 1 || ms <= 0) return false;
-    if (ms > 250) { pause(); return false; }
     if (cooling > 0) { cooling -= ms; return false; }
     count++;
     elapsed += ms;

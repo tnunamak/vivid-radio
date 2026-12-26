@@ -1,4 +1,5 @@
 import { STEP, tenth } from "../../kit/run.mjs";
+import { ladder } from "../../kit/shelf.mjs";
 import { prepare } from "../../kit/sound.mjs";
 import { elapsed, pace } from "./pace.mjs";
 import { throwPower } from "./motion.mjs";
@@ -40,6 +41,7 @@ function play() {
   let scene = picture(gl, calm), s, log, queued, pointer, width, height, unit;
   let last = null, owed = 0, ended = 0, time = 0, muted = query.has("quiet");
   const sound = instrument(), speaker = document.querySelector("#sound"), rate = pace();
+  const rungs = ladder("takeme", { most: 18, falls: true });
   const echo = document.querySelector("#echo"), arrival = document.querySelector("#arrival");
   const company = document.querySelector("#company"), race = document.querySelector("#race");
   const winner = document.querySelector("#winner"), margin = document.querySelector("#margin");
@@ -49,8 +51,8 @@ function play() {
     sound.on(!muted && !paused && !document.hidden);
     speaker.setAttribute("aria-pressed", String(!muted));
   }
-  function begin(seed) {
-    s = start(seed);
+  function begin(seed, level = rungs.anew()) {
+    s = start(seed, { level });
     scene.reset(s);
     pointer = null; queued = []; log = []; last = null; owed = ended = 0;
     arrival.hidden = company.hidden = race.hidden = echo.hidden = true;
@@ -76,6 +78,11 @@ function play() {
     if (pointer !== null || e.button !== 0 || document.hidden || gl.isContextLost()) return;
     if (paused) resume();
     if (s.over) begin(chance());
+    if (!log.length) {
+      // Recording might have changed while the starting pair waited.
+      const level = rungs.look();
+      if (level !== undefined && level !== s.level) begin(s.seed, level);
+    }
     glass = e.pointerType === "touch";
     if (!muted) sound.ready();
     pointer = e.pointerId; canvas.setPointerCapture(pointer);
@@ -120,6 +127,7 @@ function play() {
 
   function run() {
     step(s, queued);
+    if (s.over) rungs.reach(s.level + (s.winner === 0 ? 1 : -1));
     scene.tick(s, queued);
     queued.length = 0;
     sound.tick(s);
@@ -147,6 +155,7 @@ function play() {
     if (s.over && ended >= 1.25 && arrival.hidden) {
       const won = s.winner === 0, gap = (won ? s.rival.sea : s).nearest;
       winner.textContent = (won ? "You won" : "Gold won") + "  ·  " + elapsed(s.tick);
+      company.textContent = "Gold " + s.level + " of 18 · House-made strokes";
       margin.textContent = gap == null ? "Enter the moon hand in hand"
         : (won ? "Gold" : "You") + " got within " + (Math.ceil(gap * 10) / 10).toFixed(1) + " m";
       arrival.hidden = company.hidden = false;

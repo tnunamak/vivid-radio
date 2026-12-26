@@ -31,14 +31,23 @@ test("small work for the first picture, less when late, never more while playing
   assert.equal(clock.tier, last);
 });
 
-test("a backgrounded phone or interrupted resize does not count as a run of bad frames", () => {
+test("one stall costs nothing, but a phone below four frames a second sheds detail", () => {
+  const clock = pace();
+  clock.frame(2500);
+  for (let i = 0; i < 180; i++) clock.frame(16.67);
+  assert.equal(clock.tier, 0);
+  for (let i = 0; i < 9; i++) clock.frame(400);
+  assert.equal(clock.tier, 1);
+  for (let i = 0; i < 24; i++) clock.frame(400);
+  assert.equal(clock.tier, 3);
+});
+
+test("slow frames on different visits do not add up across a pause", () => {
   const clock = pace();
   for (let i = 0; i < 30; i++) {
-    clock.frame(2500);
     for (let t = 0; t < 5; t++) clock.frame(31);
+    clock.pause();
   }
-  clock.pause();
-  for (let i = 0; i < 180; i++) clock.frame(16.67);
   assert.equal(clock.tier, 0);
 });
 

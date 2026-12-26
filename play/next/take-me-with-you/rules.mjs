@@ -4,7 +4,7 @@ import { Math } from "../../kit/maths.mjs";
 import { STEP, random, clamp } from "../../kit/run.mjs";
 import { handOf, remember, stroke } from "./hands.mjs";
 import { recordings } from "./house.mjs";
-import { crossings, nextStroke } from "./rival.mjs";
+import { bySpeed, crossings, nextStroke } from "./rival.mjs";
 
 export const K = Object.freeze({
   width: 15, gravity: 8, step: STEP * .75, bounce: .85,
@@ -63,11 +63,12 @@ export function ocean(seed) {
   return s;
 }
 
-export function start(seed = 1) {
+export function start(seed = 1, { level = 1, gold } = {}) {
   const s = ocean(seed);
-  // A second column of the fountain, seen in the distance. Each has
-  // its own origin in x, so both can climb to the same moon.
-  const tide = random(seed ^ 439781).pick(crossings);
+  // Before the ladder, the seed alone picked Gold. Keep the original
+  // shape of that match too, since its recorded mark includes every field.
+  if (level) s.level = level;
+  const tide = gold ?? (level ? bySpeed[level - 1] : random(seed ^ 439781).pick(crossings));
   s.rival = { sea: ocean(tide), next: 0, move: null, companion: 1 };
   return s;
 }

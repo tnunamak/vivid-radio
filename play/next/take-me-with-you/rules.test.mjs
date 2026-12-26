@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { tenth } from "../../kit/run.mjs";
 import { mark } from "../../kit/session.mjs";
 import { pack, unpack } from "../../kit/tape.mjs";
-import { look, rulesOf } from "../games.mjs";
+import { GAMES, look, rulesOf } from "../games.mjs";
 import { K, approach, course, inMoon, start, step, wrap } from "./rules.mjs";
 import { HOUSE, handOf, stroke } from "./hands.mjs";
 
@@ -303,7 +303,7 @@ test("two throws and an early reach carry both people through the rim. The packe
   assert.equal(cast.vx, shot.vx);
   assert.deepEqual(handOf(cast), shot.rows);
   const { game, replay } = await rulesOf("takeme");
-  const tape = { seed: s.seed, log: unpack(pack(log)), ticks: s.tick };
+  const tape = { seed: s.seed, tune: GAMES.takeme.tune({ s }), log: unpack(pack(log)), ticks: s.tick };
   assert.equal(replay(game, tape).record().mark, mark(look(s)));
   tape.log.pop(); // Fly through alone.
   assert.equal(replay(game, tape).s.won, false);
@@ -336,7 +336,8 @@ test("your echo repeats the real departure, hesitation, sweep and lift from this
   }
   assert.equal(stroke(rows, 52 - loaded, ...axis), null);
   const { game, replay } = await rulesOf("takeme");
-  assert.equal(replay(game, { seed: s.seed, log: unpack(pack(log)), ticks: s.tick }).record().mark, mark(look(s)));
+  const tape = { seed: s.seed, tune: GAMES.takeme.tune({ s }), log: unpack(pack(log)), ticks: s.tick };
+  assert.equal(replay(game, tape).record().mark, mark(look(s)));
 });
 
 test("a familiar throw can send you past the moon on the way back. The same launch with a house hand cannot", () => {
