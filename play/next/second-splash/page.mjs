@@ -6,7 +6,7 @@ import { start, step } from "./rules.mjs";
 import { shoal, WIN } from "./shoal.mjs";
 import { createView } from "./view.mjs";
 import { onWater } from "./lens.mjs";
-import { firstPress, firstTurn, tempo } from "./pace.mjs";
+import { firstPress, firstTurn, steering, tempo } from "./pace.mjs";
 
 const canvas = document.querySelector("canvas");
 const press = document.querySelector("#press");
@@ -35,10 +35,12 @@ const end = document.querySelector("#end"), outputs = [...document.querySelector
 const draw = () => crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
 const mode = params.has("solo") ? "solo" : "rival";
 const fixed = params.has("level") || mode === "solo";
-const levels = fixed ? null : ladder("secondsplash", { most: 3, falls: true });
+// An empty shelf means a first race. Even a loss leaves a level of at least one.
+const levels = fixed ? null : ladder("secondsplash", { from: 0, most: 3, falls: true });
 const preset = clamp(parseInt(params.get("level")) || 1, 1, 3);
 let upcoming = draw();
 let s, log, due, pointer, anchor, then, debt, tape, finished, readyAt, idle;
+let teach = true, aimedFlight = -1;
 
 function score(caught) {
   outputs.forEach((out, i) => {
@@ -67,14 +69,16 @@ function score(caught) {
     end.querySelector("strong").textContent = (s.winner === 0 ? "You won " : "Red won ") +
       s.score[s.winner] + "–" + s.score[1 - s.winner];
     // A win brings a faster Red. A close loss keeps the same race.
-    if (!tape) levels?.reach(s.level + (s.winner === 0 ? 1 : s.score[0] < 3 ? -1 : 0));
+    if (!tape) levels?.reach(Math.max(1, s.level + (s.winner === 0 ? 1 : s.score[0] < 3 ? -1 : 0)));
     finished = performance.now();
   }
 }
 
 function reset(seed, recording = null) {
   sound.reset();
-  s = start(seed, recording ?? { mode, level: levels?.anew() ?? preset });
+  const saved = recording ? null : levels?.anew();
+  if (saved || (s?.tick && !tape)) teach = false;
+  s = start(seed, recording ?? { mode, level: saved || preset });
   due = []; log = []; pointer = null; then = undefined; debt = 0; tape = recording;
   readyAt = performance.now(); idle = 0;
   if (upcoming === seed) {
@@ -154,6 +158,14 @@ function tick() {
   }
   const events = step(s, finger);
   const catchEvent = events.find(e => e.kind === "scatter");
+  if (teach && !tape) {
+    // A pull can catch the school along the shore or on the leap it aims.
+    // The free opening point and a later unsteered bounce don't count.
+    const f = s.players[0];
+    if (f.launches && f.wet && steering(f)) aimedFlight = f.launches + 1;
+    if (catchEvent?.who === 0 && (f.launches === aimedFlight ||
+        (f.wet && f.launches + 1 === aimedFlight))) teach = false;
+  }
   if (catchEvent) score(catchEvent);
   if (!tape) {
     sound.hit(s, pressed);
@@ -167,14 +179,24 @@ function tick() {
 function showPress() {
   const turn = tape ? 0 : firstTurn(s);
   let t = tape ? 0 : turn || firstPress(s);
-  if (t <= 0 || t >= 1) {
+  if (!teach || t <= 0 || t >= 1) {
     if (!press.hidden) press.hidden = true;
     return;
   }
   if (calm) t = turn ? .69 : .41;
   press.hidden = false;
   const f = s.players[0];
-  press.style.top = turn ? "40%" : f.vy > 0 ? "34%" : "61%";
+  if (turn || f.launches === 1) {
+    press.style.left = "49%";
+    press.style.top = turn ? "40%" : f.vy > 0 ? "34%" : "61%";
+  } else {
+    // A free fish flies a straight chord. Put the hand perpendicular
+    // to that chord, on the side with more room, for the whole flight.
+    const side = f.x * f.vy - f.y * f.vx > .01 ? -1 : 1;
+    const offset = side / Math.hypot(f.vx, f.vy);
+    press.style.left = 45 + 30 * f.vy * offset + "%";
+    press.style.top = 43 - 24 * f.vx * offset + "%";
+  }
   const down = clamp((t - .11) / .23, 0, 1), touch = 1 - (1 - down) ** 2;
   const pulse = clamp((t - .29) / .61, 0, 1);
   let x = 0, y = 0;
