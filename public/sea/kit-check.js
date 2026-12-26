@@ -117,7 +117,7 @@ export function check(raw, shelf) {
   if (all > MOST.points) say("size", false, `${all} points and ${MOST.points} are allowed. The heaviest is body.${d.body.parts[points.indexOf(Math.max(...points))].name} with ${Math.max(...points)}: give it a smaller grid or fewer copies.`)
   if (faces > MOST.tiles) say("size", false, `${faces} skins and ${MOST.tiles} are allowed. A skin that uses k or r1 is painted up to 4 times: leave them out where you can.`)
   if (steps > 2.5e8) say("time", false, `It takes ${(steps / 1e6).toFixed(0)} million steps to work out and 250 are allowed. Use noise, cloud and cells only in the skin, or smaller grids.`)
-  if (!says.every(s => s.ok !== false)) return end({d: null}); say("size", true, `${all} points, ${faces} skins, ${(steps / 1e6).toFixed(0)} million steps`)
+  if (!says.every(s => s.ok !== false)) return end({d: null}); say("size", true, `${all} points (${d.body.parts.map((p, i) => `${p.name ?? i} ${points[i]}`).join(", ")}), ${faces} skins, ${(steps / 1e6).toFixed(0)} million steps`)
 
   // does every loop end where it began, and go on as it did? sin(w*1.5) comes back to its place but turns round there, so three moments are asked
   const ends = (go, louds, n) => { let worst = 0, name = "", when = 0; for (const loud of louds) for (const w of [0, .7, 2.3]) { const a = Object.fromEntries(Object.entries(go({w, loud})).map(([k, x]) => [k, x.slice()])), b = go({w: w + Math.PI * 2, loud}); for (const k in a) for (let q = 0; q < n; q++) { const e = Math.abs(a[k][q] - b[k][q]); if (e > worst) { worst = e; name = k; when = loud } } } return [worst, name, when] }
