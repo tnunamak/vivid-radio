@@ -9,7 +9,7 @@ import {crystal, mushroom, house, sapling} from "./garden-growth.js"
 import {book, candle, door, lamp} from "./garden-library.js"
 import {createCrossing, createFlights} from "./garden-between.js"
 import {createSkin, ROCK, POLYPS, VALLEYS, PORES} from "./garden-skin.js"
-import {carve, createAtlas, foldAngle, reserve} from "./garden-worlds.js"
+import {carve, createAtlas, foldAngle, reserve, rockShadows} from "./garden-worlds.js"
 import {detailScale, level as detailLevel} from "./life-sight.js"
 import {SEASONS} from "./almanac.js"
 
@@ -303,28 +303,35 @@ void main(){
     return (picture, sees, slack) => {
       ids.length = 0
       const data = look.buffer.array, drag = kind.bend * (.79 + 1.02 * Math.abs(shared.uRoll.value)), swell = 1 + drag + .5 * drag * drag
-      let last = -1, centre = 0, form = 0, lit = 0, shown, rose
+      let last = -1, centre = 0, form = 0, pole = 0, lit = 0, shown, rose
       for (let i = 0; i < look.n * 12; i += 12) {
         const slot = Math.trunc(data[i + 11]), size = data[i + 3], seed = data[i + 9]
         if (slot !== last) {
-          last = slot; centre = slot * 4; form = (2 * SLOTS + slot) * 4; lit = (4 * SLOTS + slot) * 4
+          last = slot; centre = slot * 4; form = (2 * SLOTS + slot) * 4; pole = (3 * SLOTS + slot) * 4; lit = (4 * SLOTS + slot) * 4
           shown = sheet[centre + 3]; rose = shown * shown * (3 - 2 * shown)
           turn.fromArray(sheet, (SLOTS + slot) * 4)
         }
         const chance = seed * 13.7 % 1
         if (shown === 0 || size === 0 || chance < 1 - 1e-4 && sheet[lit + 1] * 1.18 + 1e-4 < chance) continue
+        const meeting = sheet[form + 2] >= .5, guest = data[i + 8] > 9
+        if (guest && !meeting) continue
         pos.fromArray(data, i)
+        const length = pos.length(), phase = data[i + 10], storey = Math.floor(phase), late = phase - storey
+        if (!meeting && (storey > 0 || late > sheet[lit] * 1.25 + .002)) {
+          // An unopened stalk with no early shoot has zero size in both pictures.
+          const front = sheet[pole + 3] + .002 - .36 * (.55 * late + .5 * storey)
+          const direction = (pos.x * sheet[pole] + pos.y * sheet[pole + 1] + pos.z * sheet[pole + 2]) / Math.max(length, .01)
+          if (front < 0 || front < .3183 * Math.PI && direction < Math.cos(front / .3183) - 1e-5) continue
+        }
         // Same root as the vertex shader, before adding the plant. Folding preserves its length.
         const fold = sheet[form + 1], side = Math.hypot(pos.x, pos.z)
         if (fold >= .001 && side >= .001) {
-          const l = pos.length(), angle = fold * ss(sheet[form] * .1, sheet[form] * .6, l) * ss(-.35, -.02, pos.y / l), c = Math.cos(angle), s = Math.sin(angle)
+          const angle = fold * ss(sheet[form] * .1, sheet[form] * .6, length) * ss(-.35, -.02, pos.y / length), c = Math.cos(angle), s = Math.sin(angle)
           pos.set(pos.x * (c - pos.y / side * s), pos.y * c + side * s, pos.z * (c - pos.y / side * s))
         }
         pos.multiplyScalar(rose).applyQuaternion(turn); pos.x += sheet[centre]; pos.y += sheet[centre + 1]; pos.z += sheet[centre + 2]
         const away = pos.distanceTo(camera.position)
         if (away > kind.reach + .01) continue
-        const meeting = sheet[form + 2] >= .5, guest = data[i + 8] > 9
-        if (guest && !meeting) continue
         // The opening spring stays below 1.25, even at its overshoot. The few giant plants use the
         // same seeded size multiplier as the shader, with a margin for float arithmetic at its edge.
         const tall = seed * 5.3 % 1
@@ -392,6 +399,7 @@ void main(){
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(solid.position, 3)); g.setAttribute("normal", new THREE.BufferAttribute(solid.normal, 3)); g.setAttribute("info", new THREE.BufferAttribute(solid.info, 4)); g.setIndex(new THREE.BufferAttribute(solid.index, 1))
     // The surface can swell by at most this much. The close fade reaches three metres beyond it.
     g.userData.fadeRadius = solid.radius + Math.min(w.R * .035, 1.1) + 3
+    if (quality.name === "phone") g.userData.lightBlocks = solid.lightBlocks
     if (w.mesh) { w.coarse = w.mesh.geometry; w.fine = g; return } // both stay: draw() takes the fine one only near by
     const [a, b, c] = w.families.map(i => FAMILIES[i]), [ka, kb] = w.form.mats
     if (spare.length) { const mesh = w.mesh = spare.pop(), u = mesh.material.uniforms; mesh.geometry = g; u.uSlot.value = w.slot; u.uKindA.value = ka; u.uKindB.value = kb; u.uWindows.value = w.form.windows ?? 0; u.uCore.value = w.form.core ?? 0; u.uR.value = w.R; u.uSeed.value = w.seed % 97; u.uGround.value = w.growth.ground; u.uWear.value = w.wear
@@ -399,6 +407,7 @@ void main(){
     else w.mesh = rock(g, w.slot, [a, b, c], ka, kb, w.form, w.R, w.seed, w.growth.ground, w.wear)
     // A mesh from the spare pile now casts at the new world, not at its previous home.
     w.mesh.userData.sift = sees => sees(here.set(...w.at), w.bound + 1.5)
+    if (quality.name === "phone") w.mesh.userData.shadowForm = rockShadows(THREE, w)
   }
   function rock(g, slot, [a, b, c], ka, kb, form, R, seed, ground, dress = 0) {
     const v = c => ({value: new THREE.Vector3(...c)}), mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({side: THREE.DoubleSide, defines: opaque, vertexShader: rockVertex, fragmentShader: rockFragment, uniforms: {...shared, uSlot: {value: slot}, uKindA: {value: ka}, uKindB: {value: kb}, uWindows: {value: form.windows ?? 0}, uCore: {value: form.core ?? 0}, uR: {value: R}, uSeed: {value: seed % 97}, uGround: {value: ground}, uWear: {value: dress},

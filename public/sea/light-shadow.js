@@ -129,7 +129,7 @@ float seaShade(vec3 p,vec3 N){
             const [mat, shown, , geo, count] = kept[k], casting = m.userData.casting
             m.material = twin(mat); m.layers.enable(LAYER)
             // A mesh prepared for the light can supply a grid in shadow texels instead of screen pixels.
-            m.geometry = m.userData.shadowForm?.(geo, map.half * 2 / RES, sees) ?? geo
+            m.geometry = m.userData.shadowForm?.(geo, map.half * 2 / RES, sees, i) ?? geo
             const n = m.userData.sift?.(sees, i === 1)
             m.visible = n === undefined ? shown || casting > 0 : n !== false && n !== 0
             if (m.geometry.isInstancedBufferGeometry) {
