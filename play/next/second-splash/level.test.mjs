@@ -1,63 +1,48 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { openPage } from "../../glass.mjs";
 import { consentOf } from "../../kit/consent.mjs";
-import { ladder } from "./level.mjs";
+import { shelfOf } from "../../kit/shelf.mjs";
+import { shoal } from "./shoal.mjs";
 
-function phone() {
+test("a rematch uses the level earned on its side of the recording switch", async () => {
   const keep = new Map(), consent = consentOf(keep);
-  const play = ladder(keep, consent);
-  const win = { level: 1, score: [5, 2], winner: 0 };
-  return { play, keep, consent, win };
-}
-
-test("a win earns a stronger rival and a close loss keeps that rival", () => {
-  const { play, win } = phone();
-  const race = play.read();
-  assert.equal(race.level, 1);
-  play.save(race, win);
-  assert.equal(play.read().level, 2);
-  play.save(play.read(), { level: 2, winner: 1, score: [3, 5] });
-  assert.equal(play.read().level, 2);
-  play.save(play.read(), { level: 2, winner: 1, score: [2, 5] });
-  assert.equal(play.read().level, 1);
-  play.save(play.read(), { ...win, level: 3 });
-  assert.equal(play.read().level, 3);
-});
-
-test("a private win stays at home, even across two switches and a reload", () => {
-  const { play, keep, consent, win } = phone();
-  play.save(play.read(), win);
-  consent.turn(false);
-  assert.equal(play.read().level, 1);
-  const quiet = play.read();
-  play.save(quiet, win);
-  assert.equal(play.read().level, 2);
+  const page = await openPage(new URL("./page.mjs?rematch", import.meta.url).href, {
+    parent: { shelf: shelfOf(keep) },
+  });
+  const level = () => page.playing.s.level;
+  function finish(who, points, switchOff = false) {
+    page.down(125);
+    page.up(125);
+    const { s } = page.playing;
+    s.score[who] = 4;
+    s.score[1 - who] = points;
+    // Put the leading fish on the last school and play the catch.
+    s.players[who].a = shoal(s).a;
+    if (switchOff) consent.turn(false);
+    for (let i = 0; i < 4 && !s.over; i++) page.frame();
+    assert.equal(s.winner, who);
+    page.again();
+    assert.equal(page.playing.s.seed, s.seed);
+    assert.equal(page.playing.log.length, 0);
+  }
+  assert.equal(level(), 1);
+  finish(0, 2);
+  assert.equal(level(), 2);
+  finish(0, 4, true);
+  assert.equal(level(), 3);
   consent.turn(true);
-  assert.equal(play.read().level, 1);
-  play.save(quiet, { ...win, level: 2 });
-  assert.equal(ladder(keep, consent).read().level, 1);
+  page.down(210);
+  assert.equal(level(), 2);
+  page.up(210);
+  page.again();
+  finish(1, 3);
+  assert.equal(level(), 2);
+  finish(1, 1);
+  assert.equal(level(), 1);
   consent.turn(false);
-  assert.equal(ladder(keep, consent).read().level, 3);
-});
-
-test("a switch while the fish is flying closes the old draw", () => {
-  const { play, keep, consent, win } = phone();
-  const race = play.read();
-  consent.turn(false);
-  consent.turn(true);
-  play.save(race, win);
-  assert.equal(play.read().level, 1);
-  assert.equal(ladder(keep, null).read().level, 2);
-  const home = ladder(keep, null);
-  home.save(home.read(), { ...win, level: 2 });
-  assert.equal(play.read().level, 1);
-});
-
-test("a full phone still gives a winner a harder rematch this visit", () => {
-  const { win } = phone();
-  const play = ladder({ get() {}, set() {} }, null);
-  play.save(play.read(), win);
-  assert.equal(play.read().level, 2);
+  page.again();
+  assert.equal(level(), 3);
 });
 
 // Include the surrounding page. It takes the level before the first

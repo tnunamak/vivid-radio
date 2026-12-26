@@ -1,7 +1,5 @@
 import { STEP, tenth, clamp } from "../../kit/run.mjs";
-import { consentOf } from "../../kit/consent.mjs";
-import { keep } from "../../kit/keep.mjs";
-import { ladder } from "./level.mjs";
+import { ladder } from "../../kit/shelf.mjs";
 import { oceanSound } from "./sound.mjs";
 import { prepare } from "./voices.mjs";
 import { start, step } from "./rules.mjs";
@@ -34,9 +32,8 @@ const end = document.querySelector("#end"), outputs = [...document.querySelector
 const draw = () => crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
 const mode = params.has("solo") ? "solo" : "rival";
 const fixed = params.has("level") || mode === "solo";
-const levels = fixed ? null : ladder(keep, parent === self ? null : consentOf(keep));
-const preset = { level: clamp(parseInt(params.get("level")) || 1, 1, 3) };
-let entry;
+const levels = fixed ? null : ladder("secondsplash", { most: 3, falls: true });
+const preset = clamp(parseInt(params.get("level")) || 1, 1, 3);
 let upcoming = draw();
 let s, log, due, pointer, anchor, then, debt, tape, finished, readyAt, idle;
 
@@ -55,17 +52,15 @@ function score(catcher) {
   if (s.over) {
     end.querySelector("strong").textContent = (s.winner === 0 ? "You won " : "Red won ") +
       s.score[s.winner] + "–" + s.score[1 - s.winner];
-    if (!tape) levels?.save(entry, s);
+    // A win brings a faster Red. A close loss keeps the same race.
+    if (!tape) levels?.reach(s.level + (s.winner === 0 ? 1 : s.score[0] < 3 ? -1 : 0));
     finished = performance.now();
   }
 }
 
-function reset(seed, recording = null, restart = false) {
+function reset(seed, recording = null) {
   sound.reset();
-  const next = levels?.read() ?? preset;
-  const level = restart && entry.stamp === next.stamp ? s.level : next.level;
-  entry = next;
-  s = start(seed, recording ?? { mode, level });
+  s = start(seed, recording ?? { mode, level: levels?.anew() ?? preset });
   due = []; log = []; pointer = null; then = undefined; debt = 0; tape = recording;
   readyAt = performance.now(); idle = 0;
   if (upcoming === seed) {
@@ -76,7 +71,7 @@ function reset(seed, recording = null, restart = false) {
   score();
 }
 reset(Number(params.get("seed") ?? draw()) | 0);
-document.querySelector("#restart").onclick = () => reset(s.seed, null, true);
+document.querySelector("#restart").onclick = () => reset(s.seed);
 function enqueue(key, x, y) {
   if (s.over) return;
   log.push([s.tick, key, x, y]);
@@ -94,7 +89,7 @@ canvas.onpointerdown = e => {
   if (!active || pointer !== null || e.button !== 0) return;
   if (s.over || tape) reset(s.over ? upcoming : s.seed);
   // The switch on the surrounding page may have changed while we waited.
-  else if (!log.length && levels && entry.stamp !== levels.read().stamp) reset(s.seed);
+  else if (!log.length && levels?.look() !== undefined) reset(s.seed);
   sound.ready(); pointer = e.pointerId;
   canvas.setPointerCapture(pointer);
   send("d", e);
@@ -180,6 +175,7 @@ function frame(now) {
 // The containing page looks for the log on load, while the shaders warm up.
 globalThis.playing = view && {
   get s() { return s; }, get log() { return log; }, sound,
+  get ready() { return document.body.classList.contains("ready"); },
   get muted() { return muted; }, performance: view.performance,
 };
 if (!view) {
