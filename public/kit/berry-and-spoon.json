@@ -1,0 +1,169 @@
+{
+ "kit": 1,
+ "id": "berry-and-spoon",
+ "name": "A strawberry courted by a spoon",
+ "about": "A silver spoon curls up to cradle a strawberry, which bows its green crown into the bowl when the song swells.",
+ "kind": "creature",
+ "rare": "sometimes",
+ "size": 5.4,
+ "colours": [
+  [
+   "#ae214d",
+   "#65d293",
+   "#ffeace"
+  ],
+  [
+   "#d93458",
+   "#6fd6b4",
+   "#f5d5b0"
+  ],
+  [
+   "#a83c77",
+   "#b1e54c",
+   "#ebf5ff"
+  ]
+ ],
+ "body": {
+  "seconds": 4.3,
+  "parts": [
+   {
+    "name": "berry",
+    "grid": [
+     36,
+     22
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a=u*tau",
+     "b=v*pi",
+     "rr=sin(b)*(.8+.30*cos(b))",
+     "lean=.16*loud+.04*sin(w)",
+     "cx=.30-.22*loud",
+     "x=cx+.25*rr*cos(a)-lean*cos(b)",
+     "y=.19-.19*loud+.28*cos(b)",
+     "z=.05+.20*rr*sin(a)"
+    ],
+    "skin": [
+     "seed=bell((fract(u*14+.5*floor(v*11))-.5)*11)*bell((fract(v*11)-.5)*10)",
+     "body = 1-.22*v",
+     "hot = .15*v",
+     "gem = .6*seed",
+     "glow = .06*seed",
+     "spark = .2*seed",
+     "shine = .2"
+    ]
+   },
+   {
+    "name": "leaves",
+    "grid": [
+     36,
+     10
+    ],
+    "thin": 0.7,
+    "lines": [
+     "a=u*tau",
+     "petal=.070+.16*abs(cos(a*3))",
+     "x=.30-.38*loud-.04*sin(w)+v*petal*cos(a)",
+     "z=.05+v*petal*sin(a)",
+     "y=.462-.19*loud+.037*v-.012*v*v*cos(a*3)"
+    ],
+    "skin": [
+     "rim=smooth(.85,.98,v)",
+     "vein=line(u*6,.045)",
+     "body=.07",
+     "hot=.88-.32*v",
+     "gem=.18*vein",
+     "glow=.18*rim",
+     "spark=.08*vein"
+    ]
+   },
+   {
+    "name": "spoon-bowl",
+    "grid": [
+     32,
+     12
+    ],
+    "thin": 0.25,
+    "lines": [
+     "a=u*tau",
+     "tilt=1.40*loud+.08*sin(w)",
+     "h=.15*(1-v*v)",
+     "bx=.24*v*cos(a)",
+     "by=.32*v*sin(a)",
+     "cx=-.25+.22*loud",
+     "cy=-.12-.16*loud",
+     "x=cx+bx*cos(tilt)-by*sin(tilt)",
+     "y=cy+bx*sin(tilt)+by*cos(tilt)",
+     "z=.03+h+.08*v*cos(a)"
+    ],
+    "skin": [
+     "rim=smooth(.85,.99,v)",
+     "grain=line(u*5+.12*sin(v*5),.07)",
+     "body=.18+.22*(1-v)",
+     "hot=.10",
+     "gem=.70+.20*rim",
+     "glow=.22*rim",
+     "spark=.07*grain+.14*rim",
+     "shine=.62"
+    ]
+   },
+   {
+    "name": "spoon-handle",
+    "grid": [
+     10,
+     22
+    ],
+    "thin": 0.15,
+    "lines": [
+     "tilt=1.40*loud+.08*sin(w)",
+     "cx=-.25+.22*loud",
+     "cy=-.12-.16*loud",
+     "x=cx+.32*sin(tilt)+v*(.28*sin(tilt)-.12*loud*cos(tilt))",
+     "y=cy-.32*cos(tilt)-v*(.28*cos(tilt)+.18*loud*sin(tilt))",
+     "z=.03+.06*sin(v*pi)",
+     "r=.045+.020*hump(v,.5)",
+     "flat=.53"
+    ],
+    "skin": [
+     "seam=line(u*2,.08)",
+     "body=.12",
+     "hot=.18",
+     "gem=.75",
+     "glow=.18*seam",
+     "spark=.1*seam",
+     "shine=.6"
+    ],
+    "as": "tube"
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "breath",
+   0.4
+  ],
+  "beat": 0.25,
+  "hurry": [
+   "loud",
+   0.45
+  ]
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 35
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ }
+}
