@@ -37,7 +37,8 @@ try {
   for (const [at, {id}] of all.entries()) {
     const got = await page.evaluate(show, {id, at, inSea}); if (got.missed) { console.log(`  NO   ${id} did not come: ${got.missed.join("; ")}`); bad = 1; continue }
     const file = path.join(out, id + (inSea ? "-sea" : "") + ".jpg"); writeFileSync(file, Buffer.from((await page.evaluate(sheet, {pictures: got.pictures, W, H})).split(",")[1], "base64")); told(`pictures of ${id}: ${file}`)
-    if (got.seen) { const good = got.seen.filter(x => x > 1).length; console.log(`  ${good > 1 ? "ok  " : "?   "} ${id} covers ${got.seen.map(x => x.toFixed(1)).join(", ")} % of the picture${good > 1 ? "" : ": hardly anybody would see it. Larger, brighter at its edges, or in larger company"}`) }
+    if (got.seen) { let run = 0, most = 0; for (const x of got.seen) { run = x[1] >= 4 && x[1] <= 25 ? run + 1 : 0; most = Math.max(most, run) } const good = most > 6; if (!good) bad = 1
+      console.log(`  ${good ? "ok  " : "NO  "} ${id} covers 4 to 25 % of the picture for ${Math.max(0, most - 1)} s on end (6 are needed to be met; the sea itself ${got.met ? "counted it as met" : "did not count it as met"})${good ? "" : ". Larger, brighter at its edges, or in larger company"}`); for (const [t, real, own, far, x, y, focus, near] of got.seen) console.log(`       ${t} s: ${real.toFixed(1)} %, worked out ${own.toFixed(1)}, ${far.toFixed(0)} m off, at ${x.toFixed(2)} ${y.toFixed(2)}, wants ${near.toFixed(0)}, ${focus}`) }
     for (const [n, c] of got.times) { if (!c) { console.log(`  ?    ${id}, ${n}: this browser gives no clock of the chip, so the cost is not known`); continue } const [ms, off, rest] = c, no = ms - off > 1.5, yes = ms + off <= 1.5; if (no) bad = 1; console.log(`  ${no ? "NO  " : yes ? "ok  " : "?   "} ${id} costs, ${n}: ${ms.toFixed(2)} +- ${off.toFixed(2)} ms of the chip at ${W} x ${H} (${rest.toFixed(1)} without it; 1.5 is the most)`) }
   }
 } finally { await browser.close() }
