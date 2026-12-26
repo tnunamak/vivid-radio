@@ -90,15 +90,15 @@ export function wake() {
         const y = t * (jet.v - 9.7 * t);
         if (y < 0) continue;
         const p = v.project(q.x + jet.u * t, y), streak = clamp(.032 - t * .035, 0, .04);
-        const x = p.x - jet.u * v.scale * streak, z = p.y + (jet.v - t * 19.4) * v.scale * streak;
+        const x = p.x - jet.u * p.k * streak, z = p.y + (jet.v - t * 19.4) * p.k * streak;
         g.line(x, z, p.x, p.y, .3, 0xd8faff, a * .91, jet.r);
         g.disc(p.x, p.y, jet.r * .77, q.me ? 0xffffe7 : 0x94eafc, a, 5);
       }
       const p = v.project(q.x, 0);
-      g.disc(p.x, p.y, q.force * v.scale * (.7 + t), 0x8edefe, .65 * a * a, 20, 0);
+      g.disc(p.x, p.y, q.force * p.k * (.7 + t), 0x8edefe, .65 * a * a, 20, 0);
       for (const side of [-1, 1]) {
-        const width = v.scale * side * q.force * (1.17 + t);
-        const depth = .65 * a * q.force * v.scale;
+        const width = p.k * side * q.force * (1.17 + t);
+        const depth = .65 * a * q.force * p.k;
         brush(g, p, { x: p.x + .52 * width, y: p.y - depth },
           { x: p.x + width, y: p.y + 1 }, 2.1, 5.9 * a, .5, 0xa8f1fb, a * .73, 7);
       }

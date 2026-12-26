@@ -200,7 +200,7 @@ export function spray(gl) {
     gl.uniform2f(size, v.w, v.h);
     gl.uniform3f(moon, v.moon.x, v.moon.y, v.moon.r);
     gl.uniform4f(place, v.horizon, pan, v.eyeY, v.bow);
-    gl.uniform4f(shore, v.x, v.scale, v.eyeX, K.width);
+    gl.uniform4f(shore, v.x, v.shore, v.eyeX, K.width);
     gl.uniform4f(clock, t, seed, pulse, v.beat);
     gl.uniform4fv(wave, bank.form); gl.uniform4fv(flow, bank.flow);
     gl.uniform1i(region, type);

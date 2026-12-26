@@ -65,9 +65,9 @@ export function water(gl) {
     const steps = Math.ceil(v.w / 2.6);
     let px, py;
     for (let i = 0; i <= steps; i++) {
-      const x = v.w * i / steps, u = (x - v.x) / v.scale + v.eyeX;
+      const x = v.w * i / steps, u = (x - v.x) / v.shore + v.eyeX;
       const rise = pool.sample(u), phase = u * 4.18879 + 2.7 * time;
-      const y = v.water - v.scale * rise + 1.95 * Math.sin(phase) + .91 * Math.sin(u * 12.566 - time * 3.1);
+      const y = v.water - v.shore * rise + 1.95 * Math.sin(phase) + .91 * Math.sin(u * 12.566 - time * 3.1);
       if (i) {
         const glow = clamp(.62 + rise * 4.2 + .23 * Math.sin(phase * 3.7), 0, 1);
         const c = tint(0x2049a0, 0x8ceffc, glow);

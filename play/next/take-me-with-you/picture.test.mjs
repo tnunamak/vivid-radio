@@ -5,7 +5,7 @@ import { company, K, start, step, wrap } from "./rules.mjs";
 import { choreography } from "./motion.mjs";
 import { lens } from "./lens.mjs";
 import { aim, pose } from "./divers.mjs";
-import { surface } from "./water.mjs";
+import { surface, water } from "./water.mjs";
 import { lesson, opening } from "./signals.mjs";
 import { arc } from "./spray.mjs";
 import { swells } from "./tide.mjs";
@@ -193,5 +193,50 @@ test("the lens follows the clasp into a close view, but the moon stays on screen
     }
     assert.ok(largest > atRest * 1.43 && view().scale < atRest * 1.02);
     assert.ok(after > .55 && group.camera.rush < .4);
+  }
+});
+
+test("the next hand stays in motion through the edge of the close view", () => {
+  const s = start(82);
+  s.bodies[0].y = 14;
+  for (const close of [0, .55, 1]) {
+    const v = lens(s, 400, 731, 0, { x: 0, y: 0, close });
+    for (const side of [-1, 1]) {
+      let previous = 0, velocity = 1;
+      for (let j = 1; j <= 1250; j++) {
+        const d = j / 50, point = v.project(v.eyeX, v.eyeY + d * side);
+        const h = side * (v.y - point.y) / v.scale;
+        assert.ok(h > previous);
+        if (d < K.arm) assert.ok(Math.abs(d - h) < 1e-9);
+        const speed = (h - previous) * 50;
+        assert.ok(Math.abs(speed - velocity) < .05);
+        velocity = speed;
+        previous = h;
+      }
+    }
+  }
+});
+
+test("a diver lands over the hollow they made, even when the sea is far below the clasp", () => {
+  const s = start(10), p = s.bodies[0];
+  const noop = () => {};
+  const sea = water({ createTexture: noop, activeTexture: noop, bindTexture: noop, texImage2D: noop, texParameteri: noop });
+  function edge(v) {
+    const out = [];
+    sea.edge({ quad: (x, y) => out.push({ x, y }), line: noop, vertex: noop, tri: noop }, v, .7);
+    return out;
+  }
+  for (const y of [3.4, 9, 21, 28]) for (const close of [0, 1]) {
+    p.x = 7; p.y = y;
+    const v = lens(s, 400, 731, 0, { x: .4, y: 0, close });
+    for (const dx of [-2.4, 1.5, 2.7]) {
+      const x = wrap(p.x + dx), where = v.project(x, 0);
+      sea.reset();
+      const still = edge(v);
+      sea.tick({ events: [{ kind: "splash", id: 2, x, impact: 21 }] });
+      const dents = edge(v).map((q, i) => ({ x: q.x, depth: q.y - still[i].y }));
+      const trough = dents.reduce((a, b) => a.depth > b.depth ? a : b);
+      assert.ok(trough.depth > .8 && Math.abs(where.x - trough.x) < 5);
+    }
   }
 });

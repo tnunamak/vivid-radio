@@ -22,7 +22,10 @@ export function lens(s, w, h, end = 0, camera) {
   const y = h * mix(.63 - .13 * sky, .35, bow);
   const horizon = h * mix(.67 + .15 * sky, .78, bow);
   function project(u, v) {
-    const d = v - eyeY, far = Math.max(0, Math.abs(d) - 3.1);
+    const d = v - eyeY, gap = Math.max(0, Math.abs(d) - K.arm);
+    // Ease into the bend over one metre. An abrupt change of slope made
+    // a rising hand suddenly accelerate at the edge of the close view.
+    const far = gap < 1 ? gap * gap / 2 : gap - .5;
     // Bring the clasp forward without driving the moon out of the frame.
     // Far above the hands, hold the same apparent distance to the light.
     // Watch the next diver rise from underneath during a throw. Ease
@@ -34,6 +37,6 @@ export function lens(s, w, h, end = 0, camera) {
   }
   const moon = project(s.moon, K.moon);
   moon.r = K.radius * moon.k;
-  const water = project(eyeX, 0).y;
-  return { w, h, x, y, eyeX, eyeY, scale, horizon, sky, moon, water, project, bow, dx, dy };
+  const { y: water, k: shore } = project(eyeX, 0);
+  return { w, h, x, y, eyeX, eyeY, scale, horizon, sky, moon, water, shore, project, bow, dx, dy };
 }
