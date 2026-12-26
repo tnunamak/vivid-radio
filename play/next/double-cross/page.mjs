@@ -8,7 +8,7 @@ import { draw } from "./water.mjs";
 const canvas = document.querySelector("canvas"), g = canvas.getContext("2d", { alpha: false });
 const sound = createSound(), audio = document.querySelector("#audio");
 const query = new URLSearchParams(location.search);
-const seed = query.has("seed") ? Number(query.get("seed")) | 0 : crypto.getRandomValues(new Uint32Array(1))[0];
+let seed = query.has("seed") ? Number(query.get("seed")) | 0 : crypto.getRandomValues(new Uint32Array(1))[0];
 const options = { spendBoth: query.has("both") ? query.get("both") === "1" : N.spendBoth };
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let s, pointer, queue, log, started, effects, spines, tails, hints, clock, owed, previous, lastTurn;
@@ -19,6 +19,7 @@ export function recording() { return { seed, options, logs: [pack(log)], ticks: 
 export function picture() { return view(s); }
 
 function restart() {
+  if (s?.over) seed = Math.random()*2**31 | 0; // Another match is another draw. A restart half way keeps its own.
   s = start(seed, options);
   pointer = null; queue = []; log = []; started = false;
   effects = []; hints = []; clock = owed = lastTurn = 0;

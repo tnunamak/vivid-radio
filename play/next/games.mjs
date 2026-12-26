@@ -9,17 +9,21 @@ import { mark } from "../kit/session.mjs";
 // own    the person's part of a log that holds both sides.
 // says   what is worth telling about the setting.
 const down = letter => letter === "d" || letter === "m", WORD = { d: "down", m: "move", u: "up", c: "cancel" };
+// Takes every move, and at most one press or lift in a tick.
+const singly = (s, step) => { let finger; return { s, step(due) { while (due.length) { const [letter, x, y] = due.shift(); finger = { down: down(letter), cancel: letter === "c", x, y }; if (letter !== "m") break; } step(s, finger); } }; };
+const practice = ({ solo }) => solo ? "in the empty pool" : "";
 export const GAMES = {
   doublecross: {
     name: "Double Cross", folder: "double-cross", load: () => import("./double-cross/rules.mjs"), tune: ({ s }) => ({ both: +s.spendBoth }),
     begin({ start, step }, seed, { both = 0 }) { const s = start(seed, { spendBoth: !!both }); return { s, step: due => step(s, [due.splice(0).map(([letter, x, y]) => ({ down: down(letter), x, y }))]) }; },
   },
   whiptail: {
-    name: "Whiptail", folder: "whiptail", load: () => import("./whiptail/rules.mjs"), tune: ({ s }) => ({ solo: +(s.mode === "solo"), interrupt: +s.interrupt, parry: +s.parry, reel: s.reel }), says: ({ solo }) => solo ? "in the empty pool" : "",
-    begin({ start, step }, seed, { solo = 0, interrupt = 0, parry = 1, reel }) {
-      const s = start(seed, { mode: solo ? "solo" : "rival", interrupt: !!interrupt, parry: !!parry, reel }); let finger;
-      return { s, step(due) { while (due.length) { const [letter, x, y] = due.shift(); finger = { down: down(letter), cancel: letter === "c", x, y }; if (letter !== "m") break; } step(s, finger); } };
-    },
+    name: "Whiptail", folder: "whiptail", load: () => import("./whiptail/rules.mjs"), tune: ({ s }) => ({ solo: +(s.mode === "solo"), interrupt: +s.interrupt, parry: +s.parry, reel: s.reel }), says: practice,
+    begin: ({ start, step }, seed, { solo = 0, interrupt = 0, parry = 1, reel }) => singly(start(seed, { mode: solo ? "solo" : "rival", interrupt: !!interrupt, parry: !!parry, reel }), step),
+  },
+  onepearl: {
+    name: "One Pearl", folder: "one-pearl", load: () => import("./one-pearl/rules.mjs"), tune: ({ s }) => ({ solo: +(s.mode === "solo") }), says: practice,
+    begin: ({ start, step }, seed, { solo = 0 }) => singly(start(seed, { mode: solo ? "solo" : "rival" }), step),
   },
   puff: {
     name: "Puff", folder: "puff", load: async () => ({ ...await import("./puff/rules.mjs"), ...await import("./puff/house.mjs") }), tune: ({ level }) => ({ house: level }), says: ({ house }) => "against House " + house,

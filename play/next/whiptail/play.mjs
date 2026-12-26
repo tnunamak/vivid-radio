@@ -6,7 +6,7 @@ const canvas = document.querySelector("canvas"), g = canvas.getContext("2d");
 g.scale(2,2);
 g.lineCap = g.lineJoin = "round";
 const params = new URLSearchParams(location.search);
-const seed = Number(params.get("seed") ?? 7) | 0;
+let seed = Number(params.get("seed") ?? 7) | 0;
 const options = {
   mode: params.has("solo") ? "solo" : "rival",
   interrupt: params.has("interrupt") ? params.get("interrupt") === "1" : K.interrupt,
@@ -18,6 +18,7 @@ sound.prepare(material);
 const mode = document.querySelector("#mode"), audio = document.querySelector("#audio");
 let s, log, film, finger, pointer, queued, wakes, sparks, swipe, running, last, owed, finishAge, lifted, muted = false;
 function reset(tape = null) {
+  if (!tape && s?.over) seed = Math.random()*2**31 | 0; // Another match is another draw. A restart half way keeps its own.
   s = tape ? start(tape.seed, tape) : start(seed, options);
   film = tape;
   log = []; queued = []; wakes = [[],[]]; sparks = []; swipe = [];

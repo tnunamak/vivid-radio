@@ -36,9 +36,13 @@ const recording = import("../kit/recorder.mjs").then(({ createRecorder }) => cre
   // A closed page still sends what was asked with keepalive. Some phones only have the beacon.
   post: (text, late, signal) => { const to = "../api/trace" + (late ? "?late" : ""); try { return fetch(to, { method: "POST", headers: { "content-type": "application/json" }, body: text, keepalive: text.length < 6e4, signal }).then(r => r.status); } catch { return navigator.sendBeacon?.(to, new Blob([text], { type: "application/json" })) ? 204 : 0; } },
 })).catch(() => null);
-recorder = await recording; desk = createDesk({ keep, recorder }); desk.open(game);
+recorder = await recording;
+// The same words and the same switch as on the page of the live games.
+const say = () => { document.querySelector("header").className = recorder ? "" : "without"; document.querySelector("#record").textContent = recorder?.on ? "Plays are recorded without names, to make the games better." : "Plays are not being recorded."; document.querySelector("#off").textContent = recorder?.on ? "Turn off" : "Turn on"; };
+document.querySelector("#off").onclick = () => { recorder.turn(!recorder.on); say(); }; say();
+desk = createDesk({ keep, recorder }); desk.open(game);
 document.addEventListener("visibilitychange", () => recorder?.away(document.hidden));
 addEventListener("pagehide", () => recorder?.flush());
-addEventListener("storage", e => { if (e.key === "lab:quiet") recorder?.turn(e.newValue !== "true"); });
+addEventListener("storage", e => { if (e.key === "lab:quiet") { recorder?.turn(e.newValue !== "true"); say(); } });
 addEventListener("error", e => recorder?.fault(e.message, (e.filename ?? "").split("/").pop() + ":" + e.lineno));
 requestAnimationFrame(function look(now) { requestAnimationFrame(look); desk.look(page(), now - last); last = now; });
