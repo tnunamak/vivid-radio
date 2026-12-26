@@ -1,0 +1,9 @@
+{"kit": 1, "id": "fans", "name": "A stair of folding fans", "kind": "creature", "about": "Pleated paper fans climb in two twined stairs. Shut they are thin sticks; with the voice they snap open to a half round and row the air.",
+ "size": 0.9, "colours": [["#f2e9da", "#e8472b", "#1f9d8f"], ["#fbe3ea", "#6b3df0", "#ffb52e"], ["#1c2340", "#ff9d5c", "#7af0e0"]],
+ "body": {"seconds": 3, "parts": [
+  {"name": "leaf", "grid": [28, 6], "thin": 0.85, "lines": ["open = mix(.22, 2.75, loud)*(1 + .10*sin(w))", "c = u*2 - 1", "a = c*open*.5", "z0 = tri(u*7)", "l = .16 + .74*v", "pleat = z0*.045*l*(1.25 - .9*loud)", "row = .30*sin(w - abs(c)*1.1)*c*c", "x = l*cos(a) - .45", "y = l*sin(a)", "z = pleat + row*l*(.35 + .65*loud)"],
+   "skin": ["fold = abs(tri(u*7))", "band = smooth(.62, .66, v)", "scal = line(v*3 + .16*cos(u*tau*14), .05)", "body = 1.1 - .55*band - .12*fold", "hot = .75*band*(1 - scal)", "gem = .8*scal", "glow = .30*scal + .2*smooth(.96, 1, v)", "wait = v*.4", "shine = .15"]},
+  {"name": "stick", "copies": 2, "as": "tube", "grid": [6, 6], "thin": 0.1, "lines": ["way = 1 - 2*k", "open = mix(.22, 2.75, loud)*(1 + .10*sin(w))", "a = way*open*.5", "l = -.03 + .95*v", "x = l*cos(a) - .45", "y = l*sin(a)", "z = .30*sin(w - 1.1)*way*l*(.35 + .65*loud)*way", "r = .014*(1 - .5*v)"],
+   "skin": ["hot = .5", "body = .3", "shine = .7"]}]},
+ "company": {"count": 64, "seconds": 48, "face": "out", "lines": ["side = mod(i, 2)", "s = floor(i/2)/32", "a = s*tau*1.5 + side*pi + w", "wide = 2.1 + 1.0*loud + .3*sin(w + s*9)", "x = wide*cos(a)", "z = wide*sin(a)", "y = (s - .5)*11 + .25*sin(2*w + i)", "size = .8 + .35*r1", "roll = .35 + .2*sin(2*w + s*8)"]},
+ "answers": {"open": ["voice", 1], "glow": ["burst", 0.4], "beat": 0.25, "hurry": ["loud", 0.5]}, "lives": {"home": "pass", "air": ["white", "gold"], "moments": ["quiet", "loud"], "stay": 40}, "meets": {"skins": ["any"], "companies": ["any"]}, "rare": "sometimes"}

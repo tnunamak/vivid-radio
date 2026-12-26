@@ -1,0 +1,9 @@
+{"kit": 1, "id": "loom", "name": "The loom without walls", "kind": "place", "about": "Threads hang from nowhere to nowhere in every direction. Beads ride them, and in the loud all beads line up into one long wave that runs through the whole place.",
+ "size": 16, "colours": [["#1b2550", "#ffcf6e", "#ff5d8f"], ["#2a1240", "#7df0ff", "#ffd86b"]],
+ "body": {"seconds": 12, "parts": [
+  {"name": "thread", "copies": 5, "as": "tube", "grid": [5, 16], "thin": 0.6, "lines": ["x = (k - 2)*.105 + .012*sin(w + v*6 + k)", "z = .03*sin(k*2.4) + .012*cos(w + v*5 + k)", "y = v - .5", "r = .0022"],
+   "skin": ["body = 1.2", "glow = .25 + .5*line(v*9 + k*.3, .05)", "wait = abs(v - .5)*1.5"]},
+  {"name": "bead", "copies": 45, "as": "tube", "grid": [8, 7], "thin": 0.35, "lines": ["t = mod(k, 5)", "row = floor(k/5)", "home = (row + .5 + .7*(r1 - .5))/9 - .5", "calm = home + .03*sin(w + r2*tau)", "wave = (row + .5)/9 - .5 + .10*sin(w + t*.9)", "c = mix(calm, wave, loud)", "big = .011 + .011*r3*(1 - loud) + .007*loud", "x = (t - 2)*.105 + .012*sin(w + (c + .5)*6 + t)", "z = .03*sin(t*2.4) + .012*cos(w + (c + .5)*5 + t)", "y = c + (v - .5)*big*mix(1.2, 2.4, r2)", "r = big*hump(v, .5)"],
+   "skin": ["ring = line(v*4, .10)", "hot = .8*step(.5, r1)", "gem = .8*step(r1, .5)", "body = .4 + .6*ring", "glow = .5*step(.5, r1)*(1 - ring)", "spark = .5*step(r1, .5)*(1 - ring)", "wait = .2 + r2*.3", "shine = .8"]}]},
+ "company": {"count": 36, "seconds": 90, "face": "same", "lines": ["row = floor(i/6)", "x = (mod(i, 6) - 2.5)*10 + 5*(r1 - .5)", "z = (row - 2.5)*10 + 5*(r2 - .5)", "y = 9*(r3 - .5)", "size = .8 + .5*r1", "roll = 0"]},
+ "answers": {"open": ["loud", 1], "glow": ["loud", 0.4], "beat": 0.3}, "lives": {"home": "field", "air": ["night", "white", "violet"], "moments": ["quiet", "loud"], "stay": 60}, "meets": {"skins": [], "companies": []}, "rare": "seldom"}

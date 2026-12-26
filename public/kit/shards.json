@@ -1,0 +1,8 @@
+{"kit": 1, "id": "shards", "name": "The broken halo", "kind": "effect", "about": "Seventy-two small panes stand edge to edge as one closed ring. At the loud the ring comes apart into two tumbling spirals, and closes again without a seam.",
+ "size": 5, "colours": [["#c9d4ff", "#ffe9b0", "#ff70c8"], ["#ffc7b0", "#ffffff", "#6fe3ff"]],
+ "body": {"seconds": 14, "parts": [
+  {"name": "pane", "copies": 72, "grid": [2, 4], "thin": 0.95, "lines": ["a = k/n*tau + w", "way = 1 - 2*mod(k, 2)", "s = loud*(.55 + .45*r1)", "tum = way*w*2 + r2*tau", "pu = (u - .5)*.080*(1 - .5*abs(v - .5))", "pv = (v - .5)*.11", "qx = pu", "qy = pv*mix(1, cos(tum), s)", "qz = pv*sin(tum)*s", "rad = .5*(1 - .32*s) + .07*s*way + qz", "rise = s*way*.34*sin(a + way*.6) + qy",
+    "x = rad*cos(a) - qx*sin(a)", "z = rad*sin(a) + qx*cos(a)", "y = rise"],
+   "skin": ["e = min(min(u, 1 - u), min(v, 1 - v))", "rim = 1 - smooth(.03, .10, e)", "body = .9", "hot = .3*rim", "gem = .35*v", "glow = .55*rim", "spark = .25*smooth(.3, .0, abs(u - v))", "clear = .55*(1 - rim)", "wait = k/n", "shine = .9"]}]},
+ "company": {"count": 1, "seconds": 30, "face": "same", "lines": ["x = 0", "y = .15*sin(w)", "z = 0", "roll = .35*sin(w)"]},
+ "answers": {"open": ["burst", 1], "glow": ["burst", 0.7], "beat": 0.6}, "lives": {"home": "lead", "air": ["any"], "moments": ["release"], "stay": 25}, "meets": {"skins": ["any"], "companies": []}, "rare": "sometimes"}
