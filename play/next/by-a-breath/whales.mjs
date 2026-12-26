@@ -126,35 +126,42 @@ void main() {
   vec3 broad=texture(ripples,spot.xz*.28+spot.yy*.13+life.z).rgb;
   vec2 surf=position.xy*vec2(.12,.37)+vec2(life.x*.01,-.024*life.x);
   float d=noise(surf+speck.xy*.002)+.42*noise(surf*.62+life.x*.01);
-  float caustic=1.-smoothstep(.01,.071,abs(d-.51));
+  float caustic=1.-smoothstep(.014,.122,abs(d-.64));
   float belly=1.-smoothstep(-.78,-.46,cos(q)+.36*(broad.b-.5)-.16*speck.r);
   float throat=1.-smoothstep(.35,.65,back);
-  float grooves=smoothstep(.27,.99,sin((q-3.14)*37.+side*9.));
+  float grooves=smoothstep(.21,.99,sin((q-3.14)*29.+side*9.));
   float jaw=1.-smoothstep(.003,.013,abs(spot.y+.01-.013*sin(18.*u)));
   float t=pattern.z;
   float seabird=smoothstep(.51,.87,speck.g)*smoothstep(.14,.4,speck.b);
-  vec3 slate=vec3(.016,.06,.089)+vec3(.07,.14,.19)*(.22*speck.r+.16*broad.b+.29*seabird);
-  vec3 ash=vec3(.36,.475,.515)+vec3(.12,.16,.15)*(.55*broad.b+.22*speck.g);
+  vec3 slate=vec3(.024,.102,.157)+vec3(.076,.16,.19)*(.31*speck.r+.26*broad.b+.23*seabird);
+  vec3 ash=vec3(.46,.61,.66)+vec3(.21,.22,.18)*(.66*broad.b+.24*speck.g);
   vec3 c=slate;
-  if(t==0.) {
-    c=mix(c,ash,belly*(.32+.68*throat)*(.95-.22*grooves*throat));
+  if(t<.5) {
+    c=mix(c,ash,belly*(.46+.54*throat)*(.94-.31*grooves*throat));
     c*=1.-.63*jaw*smoothstep(.738,.775,u);
     float eye=length(vec2((u-.738)*.87,spot.y+.007));
     c=mix(c,vec3(.003,.009,.017),1.-smoothstep(.0035,.0065,eye));
     c+=vec3(.8,.94,.76)*(1.-smoothstep(.0005,.0018,length(vec2(u-.736,spot.y+.0065))));
-  } else if(t==1.) {
-    float edge=smoothstep(.42,.79,abs(cos(q))+.21*seabird+.14*broad.b);
-    c=mix(c,ash*.64,(1.-edge)*(.42+.58*seabird)*smoothstep(.19,.44,skin.z));
-  } else if(t==2.) {
+  } else if(t<1.5) {
+    // A pale fan of ragged markings runs out along the fluke from the
+    // stock. Keep the dark leading edge when it turns against the sun.
+    float edge=cos(q)+.28*(speck.b-.5)+.13*(broad.g-.5);
+    float fan=smoothstep(.1,.43,a+.13*speck.g)*(1.-smoothstep(.82,.99,a));
+    float blaze=(1.-smoothstep(.05,.69,edge))*smoothstep(-1.01,-.71,edge);
+    float mottled=smoothstep(.28,.68,.52*broad.b+.32*speck.b+.26*seabird+.16*(1.-a));
+    c=mix(c,ash,fan*blaze*(.22+.57*mottled)*(.69+.26*skin.z));
+    c+=vec3(.21,.34,.39)*smoothstep(.021,.075,-spot.x-.42)*smoothstep(.79,.95,-edge)*(.37+.51*speck.b);
+  } else if(t<2.5) {
     float ivory=smoothstep(.09,.43,a)*(.86+.27*speck.r-.66*pow(abs(cos(q)),9.));
     c=mix(c,ash,ivory);
   }
   float lit=sat(dot(n,normalize(vec3(.3,.81,-.3))));
   float rim=pow(1.-abs(n.z),3.);
   float surface=smoothstep(.05,.75,n.y);
-  c*=.44+.47*lit+.31*surface+.11*broad.g;
-  c+=vec3(.31,.71,.68)*(.035*speck.b+.14*caustic)*(.29+.71*lit);
-  c+=vec3(1.,.87,.58)*rim*(.13+.76*lit)*(.43+.55*speck.r);
+  c*=.64+.39*lit+.26*surface+.14*broad.g;
+  float fleck=smoothstep(.12,.57,d)*(.4+.6*broad.b);
+  c+=vec3(.26,.74,.73)*(.049*speck.b+.33*caustic*fleck)*(.61+.39*lit);
+  c+=vec3(1.,.81,.48)*rim*(.37+.67*lit)*(.56+.38*speck.r);
   vec2 p=toScreen(gl_FragCoord.xy)-sun.xy;
   float sunbeam=1.-smoothstep(.21,.85,length(p*vec2(1.,1.35)));
   vec3 haze=mix(vec3(.012,.21,.27),vec3(.12,.57,.56),sunbeam);

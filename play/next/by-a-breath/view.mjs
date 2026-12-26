@@ -2,7 +2,7 @@
 // can drop a glint but never a stroke or a crossing.
 import { STEP, clamp } from "../../kit/run.mjs";
 import { ahead } from "./sight.mjs";
-import { frame, nearestLip, rivalInView } from "./camera.mjs";
+import { frame, rivalInView } from "./camera.mjs";
 import { backdrop } from "./gl.mjs";
 import { daylight, waves } from "./daylight.mjs";
 import { whales } from "./whales.mjs";
@@ -13,10 +13,13 @@ import { arrival, burst } from "./arrival.mjs";
 import { kelp } from "./kelp.mjs";
 import { jet } from "./throat.mjs";
 import { contact } from "./contact.mjs";
+import { grip } from "./grip.mjs";
+import { sounding } from "./depth.mjs";
 
 export function motion() {
   const past = [[], []], spin = [0, 1.8], bursts = [];
-  let tick = -18, forecast, passed = -120, who = -1, touched = -800, touchAngle = -.9, pressed;
+  let tick = -18, forecast, passed = -120, who = -1;
+  const hand = grip();
   function rim(s, i) {
     const { x, h, r, a } = i ? rivalInView(s.rings[0], s.rings[1]) : s.rings[0];
     return { x, h, r, a };
@@ -30,10 +33,7 @@ export function motion() {
         if (past[i].length > 25) past[i].pop();
       }
     }
-    if (s.hand?.tick === s.tick - 1) {
-      touched = s.tick;
-      pressed = { x: s.hand.x, y: s.hand.y };
-    }
+    hand.watch(s);
     for (const e of s.events) {
       if (e.kind !== "through" && e.kind !== "wake") continue;
       if (e.kind === "through") { passed = s.tick; who = e.who; }
@@ -47,12 +47,8 @@ export function motion() {
     const into = crossing && crossing.clear > -.12 ? crossing.who : -1;
     const strength = into < 0 ? 0 : clamp((1.32 - crossing.time) * 1.85, 0, 1) * clamp((crossing.clear + .12) * 2.7, 0, 1);
     const f = frame(s, w, tall, time, end, calm, Math.max(0, 1 - age * 1.95));
-    if (pressed) {
-      touchAngle = nearestLip(f, pressed);
-      pressed = null;
-    }
+    hand.look(f, s);
     f.coming = into; f.promise = strength; f.who = who;
-    f.touchAge = (s.tick - touched) * STEP + end; f.touchAngle = touchAngle;
     f.forecast = forecast; f.past = past;
     f.spin = spin.map(h => h + (time - s.tick * STEP) * 2.9);
     f.bursts = bursts;
@@ -66,7 +62,7 @@ export function ocean(gl) {
   waves(gl);
   const back = backdrop(gl), sky = daylight(gl), pod = whales(gl), shoal = school(gl);
   const rings = racetrack(gl), trace = streams(gl), finish = burst(gl), forest = kelp(gl);
-  const line = jet(gl), dent = contact(gl);
+  const line = jet(gl), dent = contact(gl), depth = sounding(gl);
   return (f, s) => {
     back.begin(f.w, f.tall);
     sky(f, s);
@@ -79,5 +75,6 @@ export function ocean(gl) {
     line(f);
     trace(f);
     finish(f);
+    depth(f, s);
   };
 }

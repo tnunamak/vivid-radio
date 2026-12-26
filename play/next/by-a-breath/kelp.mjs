@@ -49,6 +49,29 @@ function leaves(plants) {
   return data;
 }
 
+// Each shore runs from the floor toward the surface in the instance
+// buffer. Keep whole plants and the original order of translucent leaves.
+export function stands(plants) {
+  const sides = [[], []];
+  let first = 0;
+  for (const p of plants) {
+    const end = first + p.count + 1;
+    sides[+(p.root > 0)].push({ first, end, low: p.high - 14, high: p.high + p.length + 10 });
+    first = end;
+  }
+  return sides;
+}
+
+export function visible(shore, height) {
+  let first = -1, end = 0;
+  for (const plant of shore) {
+    if (height < plant.low || height > plant.high) continue;
+    if (first < 0) first = plant.first;
+    end = plant.end;
+  }
+  return first < 0 ? null : { first, count: end - first };
+}
+
 const vertex = `#version 300 es
 ${space}
 layout(location=0) in vec4 root; // holdfast and height
@@ -139,38 +162,51 @@ void main() {
 }`;
 
 export function kelp(gl) {
-  const shader = program(gl, vertex, fragment), vao = gl.createVertexArray();
-  const buffer = gl.createBuffer(), links = [];
+  const shader = program(gl, vertex, fragment);
+  const buffer = gl.createBuffer(), index = gl.createBuffer(), links = [];
   for (let i = 0; i < 27; i++) {
     if (i % 3 === 2) continue;
     links.push(i, i + 1, i + 3, i + 3, i + 1, i + 4);
   }
-  gl.bindVertexArray(vao);
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(links), gl.STATIC_DRAW);
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  for (let k = 0; k < 3; k++) {
-    gl.enableVertexAttribArray(k);
-    gl.vertexAttribPointer(k, 4, gl.FLOAT, false, 48, k * 16);
-    gl.vertexAttribDivisor(k, 1);
-  }
+  const shores = [0, 1].map(side => {
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index);
+    if (!side) gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(links), gl.STATIC_DRAW);
+    for (let k = 0; k < 3; k++) {
+      gl.enableVertexAttribArray(k);
+      gl.vertexAttribDivisor(k, 1);
+    }
+    return { vao, start: -1, side };
+  });
   gl.bindVertexArray(null);
-  let seed = null, count = 0;
+  let seed = null, beds;
   return (f, s) => {
     if (f.left < 2.3) return;
     if (s.seed !== seed) {
       seed = s.seed;
-      const plants = leaves(forest(seed, s.height));
-      count = plants.length / 12;
+      const plants = forest(seed, s.height);
+      beds = stands(plants);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      gl.bufferData(gl.ARRAY_BUFFER, plants, gl.STATIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER, leaves(plants), gl.STATIC_DRAW);
     }
     shader.use(f);
-    gl.bindVertexArray(vao);
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.drawElementsInstanced(gl.TRIANGLES, links.length, gl.UNSIGNED_SHORT, 0, count);
+    for (const shore of shores) {
+      const range = visible(beds[shore.side], f.h);
+      if (!range) continue;
+      gl.bindVertexArray(shore.vao);
+      if (shore.start !== range.first) {
+        shore.start = range.first;
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        for (let k = 0; k < 3; k++) {
+          gl.vertexAttribPointer(k, 4, gl.FLOAT, false, 48, 48 * range.first + k * 16);
+        }
+      }
+      gl.drawElementsInstanced(gl.TRIANGLES, links.length, gl.UNSIGNED_SHORT, 0, range.count);
+    }
     gl.bindVertexArray(null);
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);

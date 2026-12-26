@@ -76,17 +76,25 @@ vec3 water(vec2 p, vec2 q, float r, vec2 wind, float sky, float height) {
 // The distant coast sits all the way around the window. As the rings
 // ascend, a few spires grow separate from the silhouette and show trees.
 vec3 coast(vec3 c, vec2 q, float arc, float r, vec2 wind) {
-  vec4 land = texture(islands,vec2(arc+.002*camera.x,.5));
-  float trees = land.b*(.052+.127*light.x);
-  float low = .982 - (.19+.34*light.x)*land.g;
-  float high = .974 - (.25+.39*light.x)*land.r - trees;
-  float deep = smoothstep(high+.023,high+.105,r);
-  vec3 stone = mix(vec3(.135,.217,.247),vec3(.015,.077,.112),deep);
-  stone+=vec3(.18,.13,.072)*(.95-deep)*sat(land.a+wind.x);
-  float haze = smoothstep(low-.015,low+.013,r);
-  vec3 shade = mix(vec3(.96,.57,.413),vec3(.32,.36,.44),.63*haze);
-  c=mix(c,shade,haze*.84);
-  return mix(c,stone,smoothstep(high-.002,high+.009,r));
+  // Broad waves move the horizon. Fine waves move light along it. Keep
+  // the two separate so the ridge has a continuous shape in the swell.
+  vec4 land = texture(islands,vec2(arc+.003*camera.x,.5));
+  float trees = land.b*(.025+.103*light.x);
+  float low = 1.016 - (.28+.28*light.x)*land.g;
+  float high = 1.019 - (.236+.39*light.x)*land.r - trees;
+  float haze = smoothstep(low-.019,low+.022,r);
+  float foothill = smoothstep(low+.021,low+.27,r);
+  float sunset = 1.-smoothstep(-.1,.97,q.y+.25*q.x);
+  vec3 shade = mix(vec3(.852,.528,.478),vec3(.457,.423,.54),foothill);
+  shade+=sunset*vec3(.18,.17,.089);
+  c=mix(c,shade,haze*.86);
+  float deep = smoothstep(high,high+.231,r);
+  vec3 stone = mix(vec3(.403,.374,.442),vec3(.077,.227,.298),deep);
+  stone+=vec3(.42,.25,.109)*(.68*sunset+.11*land.a+.19*wind.x)*(1.-deep);
+  stone*=.93+.1*smoothstep(.05,.58,land.r);
+  float mist=smoothstep(.852,1.007,r)*(.38+.31*wind.y);
+  stone=mix(stone,vec3(.52,.72,.734),mist);
+  return mix(c,stone,smoothstep(high-.008,high+.012,r));
 }
 
 // A thin inverted double image lives in the displaced ceiling. It draws
@@ -108,8 +116,8 @@ void main() {
   vec3 w1=texture(ripples,sea*vec2(1.6,2.13)+vec2(-.031,.079)*t+w0.rg*.067).rgb-.5;
   vec3 w2=texture(ripples,sea*vec2(.18,.34)-vec2(.015,.004)*t).rgb-.5;
   vec2 wind=w0.rg+.43*w1.rg+1.36*w2.rg;
-  float strength=(.018+.047*min(2.,dot(q,q))+.043*near)*tide.z;
-  vec2 bend = wind*vec2(.66,1.58)*strength;
+  float strength=(.012+.027*min(2.,dot(q,q))+.041*near)*tide.z;
+  vec2 bend = (w2.rg*1.34+w0.rg*.45+.16*w1.rg)*vec2(.71,1.59)*strength;
   q+=bend;
   float burst=0., front=0., curl=0.;
   if (life.w>0.) {

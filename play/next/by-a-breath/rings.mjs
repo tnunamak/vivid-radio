@@ -1,25 +1,25 @@
 import { grid, program, space } from "./gl.mjs";
+import { bend } from "./grip.mjs";
 
 const around = 168, sections = 20;
 const rim = `
+${bend}
 uniform vec4 body;     // x, height, radius, bank
 uniform vec4 motion;   // contraction, displaced lip, bank input, opening
 uniform vec4 bubbles;  // spin, tube radius, incoming, outgoing
 uniform vec4 colour;   // which racer, distant fog, spill, opacity
 uniform vec4 touch;    // angle on the rim, age of touch, force, roll
 const vec3 foam = vec3(.77,1.,.99);
-float distAngle(float a) { return abs(fract(a/TAU+.5)-.5)*TAU; }
 vec3 centre(float q, vec3 radius, vec3 up, float turn) {
-  float d = distAngle(q-touch.x);
+  float d = abs(arc(q-touch.x));
   float swell = exp(-3.2*touch.y-4.8*abs(d-4.7*touch.y));
-  float shift = touch.z*.157*exp(-4.7*touch.y-2.5*d*d);
   float ripple = sin(4.*q+turn*.46) + .65*cos(7.*q+turn*.32);
   float wave = (.008+.004*motion.y)*ripple + .005*cos(13.*q-turn*.36);
   float warp = .021*cos(3.*q-turn*.22)+.013*sin(8.*q+turn*.31);
   float steer = -.07*motion.z*cos(q) - .052*motion.w*sin(q);
   float curl = (.051+.06*bubbles.w)*swell*touch.z;
-  return vec3(body.xy,0.) + (body.z + wave - shift + curl)*radius
-       + (warp + steer + curl*.71)*up;
+  return vec3(body.xy,0.) + (body.z + wave + curl)*radius
+       + (warp + steer + curl*.71)*up + dent(d);
 }
 `;
 
@@ -44,6 +44,9 @@ void main() {
   float torn = .52 + .29*cos(19.*q+1.4*spin) + .18*sin(41.*q);
   p += colour.z * ((.39*torn+.21)*radius + (torn-.28)*up*.61);
   normal = cos(theta+slope)*radius + sin(theta+slope)*up;
+  float d = arc(q-touch.x);
+  vec3 tangent = normalize(spoke(body.w,q+TAU*.25)*body.z - 7.04*d*dent(d));
+  normal=normalize(normal-.89*tangent*dot(tangent,normal));
   world = p;
   pose = vec4(q,spin,theta,thickness);
   gl_Position=project(p);
@@ -216,6 +219,8 @@ export function racetrack(gl) {
     resin.four("bubbles", spin, size, inbound, pulse);
     resin.four("colour", id, wake ? .23 : Math.min(.77, (r.far || 0) * .084), r.spill || 0, opacity);
     resin.four("touch", f.touchAngle, heat, id === 0 ? 1 : 0, 0);
+    const hand = id === 0 ? f.grab : null;
+    resin.four("tug", hand?.x ?? 0, hand?.h ?? 0, hand?.z ?? 0, hand?.strength ?? 0);
     draw();
   }
   return (f, s) => {
