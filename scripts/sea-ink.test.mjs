@@ -52,6 +52,22 @@ test("the frame of a drawing goes where it can be seen, however one turns; and n
       eye.set(0, 0, -1).applyQuaternion(camera.quaternion); to.copy(it.gate.at).sub(camera.position).normalize(); if (n > 61 && hall.state === "open" && eye.dot(to) > .8) fastest = Math.max(fastest, was.distanceTo(it.gate.at) * 60) }
     if (steered) assert.equal(ink.run, 0, "their way is their own"); else { assert.ok(ink.run > 0); assert.ok(eye.dot(to) > .85, "it is in the picture when the ink runs out"); assert.ok(fastest < 8, "in sight it only drifts: " + fastest) } it.dispose() }
 })
+const framed = () => { // the frame of a drawing, open, before a jellyfish that stands still and looks along -z
+  const water = createWater(); let solid = () => 60, t = 0; water.clear = (x, y, z) => solid(x, y, z)
+  const camera = new THREE.PerspectiveCamera(50, .55, .05, 220), it = portal.create({THREE, water, camera, post: post(), quality: {name: "phone", amount: .3, detail: .4, samples: 0}, seed: 7, random: () => .5, renderer: {}, make: createHelper(false)}); new THREE.Scene().add(it.object); it.water = water
+  const hall = water.portal, ink = hall.drawing, lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(0, 0, -.01), forward: new THREE.Vector3(0, 0, -1)}
+  const go = (steps, music = {}, each) => { for (let n = 0; n < steps; n++) { t += 1 / 60; camera.position.copy(lead.position).add({x: 0, y: 0, z: 7}); camera.lookAt(lead.position); it.step({dt: 1 / 60, t, music: {...quiet, ...music}, lead, life: .5}); it.draw({camera, lead, t}); each?.() } }
+  hall.mood = "ink"; hall.call(); for (let n = 0; n < 2000 && !(hall.state === "open" && hall.ink === 1 && it.gate.open > .95); n++) { it.gate.at.setZ(Math.min(it.gate.at.z, -45)); go(1) } assert.equal(ink.run, 0); assert.equal(hall.ink, 1); return {it, hall, ink, lead, go, wall: f => { solid = f }} }
+test("a thin wall stops the frame of a drawing, however long it wants to go through, and it slides along it", () => {
+  const {it, ink, lead, go, wall} = framed(), at = it.gate.at; lead.position.set(0, 0, -5.5); at.set(0, 0, -36); wall((x, y, z) => Math.abs(z + 33.25) - .35); let nearest = 9
+  go(3000, {}, () => { nearest = Math.min(nearest, Math.abs(at.z + 33.25) - .35) }); assert.equal(ink.run, 0); assert.ok(at.z < -35.9, "still on its own side: " + at.z); assert.ok(nearest > 2.39, "never nearer than it was: " + nearest)
+  lead.position.x = 6; go(1500); assert.ok(at.x > 3, "it slides along: " + at.x); assert.ok(at.z < -35.9); it.dispose()
+})
+test("no ink starts to run and no frame follows in a dive, neither out nor back; afterwards it does", () => {
+  const {it, hall, ink, go} = framed(); it.gate.at.set(0, 0, -30); hall.mood = undefined; const dive = it.water.dive = {k: .85, active: true, next: null}, was = it.gate.at.clone()
+  go(120, {beat: true}); assert.equal(ink.run, 0, "the dive has the picture"); assert.ok(was.distanceTo(it.gate.at) < .5, "and the frame rests"); Object.assign(dive, {k: 0, active: false}); go(60, {beat: true}); assert.ok(ink.run > 0)
+  Object.assign(dive, {k: .85, active: true}); const run = ink.run; go(10); assert.ok(ink.run > run, "what is out goes on"); go(900); assert.equal(ink.world, 1); ink.age = STAY * 3 + 1; go(30); assert.equal(ink.run, 0, "the colours wait as well"); Object.assign(dive, {k: 0, active: false}); go(2); assert.ok(ink.run > 0); it.dispose()
+})
 test("the lens of a fall says for every dot what it shows, and the drawing believes it", () => {
   const lens = readFileSync(new URL("../public/sea/dive-eye.js", import.meta.url), "utf8"), {ink} = bench(), glsl = ink.material.fragmentShader
   assert.match(lens, /if\(m>\.5\)\{deep=[^;]*; what=t\.a<\.5&&uH1>\$\{VISIBLE_WINDOW\}\?3\.:2\.;\}/, "the same choice as for the distance"); assert.match(lens, /gl_FragColor=vec4\(c,what\)/); assert.match(glsl, /shows=showing\(\)/); assert.match(glsl, /fall=shows==2/)
