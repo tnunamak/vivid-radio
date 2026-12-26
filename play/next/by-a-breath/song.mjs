@@ -28,8 +28,7 @@ export function voice(s, f, i) {
   };
 }
 
-// Generate samples before a finger lands. Opening the device and copying
-// the samples into its buffers can wait until the browser grants sound.
+// Both common device rates are cheap to hold while we wait for a touch.
 function samples() {
   const grit = noise(1478);
   const sand = Float32Array.from({ length: 65536 }, () => grit());
@@ -89,12 +88,13 @@ function instrument(ac, sounds) {
     const tone = amplifier(0, place), air = amplifier(0, place);
     const breath = filter("bandpass", 760, .83, air);
     const src = ac.createBufferSource(); src.buffer = sand; src.loop = true; src.playbackRate.value = side ? .72 : 1;
-    src.connect(breath); src.start(0, side ? .53 : .09);
+    src.connect(breath);
     const osc = ac.createOscillator();
     const phase = Float32Array.from(side ? [0,1,.42,.24,.43,.18,.08,.12,.07] : [0,1,.33,.49,.12,.28,.11,.085]);
     osc.setPeriodicWave(ac.createPeriodicWave(new Float32Array(phase.length), phase));
-    osc.connect(tone); osc.start();
+    osc.connect(tone);
     return {
+      start() { src.start(0, side ? .53 : .09); osc.start(); },
       shape(spec, t) {
         ease(place.pan, spec.pan, t, .043);
         ease(osc.frequency, spec.base, t, .033);
@@ -168,20 +168,36 @@ function instrument(ac, sounds) {
 // simulation ticks. All player notes start on the input or the contact,
 // even when the next beat is a long way off.
 export function song({ context = null } = {}) {
-  let ac = context, audio, sounds, enabled = true, unsupported = false;
+  let ac = context, audio, sounds, enabled = true, unsupported = false, started = false;
   let root, beat, phrase, r, previous, previousCall, previousLift, previousTouch, lastRoll, lastFollow, lastPull;
-  function prepare() {
+  function device() {
+    if (!ac || ac.state === "closed") {
+      ac = new (globalThis.AudioContext || globalThis.webkitAudioContext)({ latencyHint: "interactive" });
+      audio = null;
+      started = false;
+    }
     sounds ??= samples();
+    audio ??= instrument(ac, sounds);
+  }
+  function prepare() {
+    // Cold device setup alone can take a whole touch. Do it behind the
+    // opening picture, with no live sound sources. Some browsers require
+    // a gesture even for construction. Give those another try in ready.
+    try {
+      device();
+      if (!context && ac.state === "running") ac.suspend().catch(() => {});
+    } catch {
+      sounds ??= samples();
+    }
   }
   function ready() {
     if (unsupported || !enabled) return;
     try {
-      if (!ac || ac.state === "closed") {
-        ac = new (globalThis.AudioContext || globalThis.webkitAudioContext)({ latencyHint: "interactive" });
-        audio = null;
-      }
-      if (!context && ac.state !== "running") ac.resume().catch(() => {});
-      if (!audio) { prepare(); audio = instrument(ac, sounds); }
+      device();
+      if (!context && (!started || ac.state !== "running")) ac.resume().catch(() => {});
+      if (started) return;
+      for (const v of audio.swell) v.start();
+      started = true;
     } catch {
       unsupported = true;
     }

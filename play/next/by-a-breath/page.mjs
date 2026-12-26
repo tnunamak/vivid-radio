@@ -172,6 +172,6 @@ function frame(now) {
 }
 
 build();
-sound.prepare();
+if (!muted) sound.prepare();
 requestAnimationFrame(frame);
 globalThis.playing = { get s() { return game.s; }, get log() { return game.log; }, sound, get muted() { return muted; } };

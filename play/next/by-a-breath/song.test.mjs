@@ -41,3 +41,34 @@ test("a phone without audio still plays a match", () => {
     music.clear();
   }
 });
+
+test("a cold speaker is prepared silently and can be asked again on touch", t => {
+  let opened = 0, resumed = 0;
+  class Speaker {
+    constructor() {
+      opened++;
+      if (opened === 1) throw new Error("A touch is required");
+      this.state = "suspended";
+      this.sampleRate = 48000;
+      this.currentTime = 0;
+    }
+    resume() { resumed++; return Promise.resolve(); }
+  }
+  // This minimum stub has no audio graph. Each unsupported operation
+  // must fall back to a playable, silent race.
+  const before = globalThis.AudioContext;
+  t.after(() => {
+    if (before === undefined) delete globalThis.AudioContext;
+    else globalThis.AudioContext = before;
+  });
+  globalThis.AudioContext = Speaker;
+  const music = song();
+  music.prepare();
+  assert.equal(opened, 1);
+  assert.equal(resumed, 0);
+  assert.deepEqual(music.heard(), ["none", 0]);
+  music.ready();
+  assert.equal(opened, 2);
+  assert.equal(resumed, 0);
+  assert.deepEqual(music.heard(), ["suspended", 0]);
+});
