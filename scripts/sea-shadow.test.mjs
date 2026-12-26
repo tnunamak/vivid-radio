@@ -14,8 +14,8 @@ test("a caster can use its own geometry without changing the visible picture", (
   const geo = new THREE.InstancedBufferGeometry(), filtered = new THREE.InstancedBufferGeometry()
   geo.instanceCount = 9; filtered.instanceCount = 2
   const mat = new THREE.ShaderMaterial({vertexShader: "void main(){gl_Position=vec4(position,1.);}"})
-  const mesh = new THREE.Mesh(geo, mat), frames = [], order = [], refreshed = new Set()
-  mesh.userData.shadowForm = () => filtered
+  const mesh = new THREE.Mesh(geo, mat), frames = [], order = [], refreshed = new Set(), pictures = []
+  mesh.userData.shadowForm = (_, texel, sees, picture) => { pictures.push(picture); return filtered }
   scene.add(mesh)
   const renderer = {
     extensions: {has: () => true}, domElement: new EventTarget(),
@@ -29,6 +29,7 @@ test("a caster can use its own geometry without changing the visible picture", (
   try {
     shadow.draw({n: 1}); shadow.draw({n: 1})
     assert.equal(frames.length, 2)
+    assert.deepEqual(pictures, [0, 1])
     assert.deepEqual(order, ["draw", "discard depth", "make mips", "draw", "discard depth", "make mips"])
     // A phone may draw every other tick. Both maps must eventually move.
     refreshed.clear()
@@ -96,14 +97,31 @@ test("reef blocks enclose every settled triangle and the light keeps its origina
   const source = new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(position, 3)).setIndex(new THREE.BufferAttribute(index, 1))
   source.userData.lightBlocks = lightBlocks
   const select = rockShadows(THREE, {at: [0, 0, 0], turn: [0, 0, 0, 1], shown: 1, R: 4})
-  const near = (p, r) => Math.abs(p.x + 4) <= r + .5, trace = select(source, .06, near)
+  const near = (p, r) => Math.abs(p.x + 4) <= r + .5, trace = select(source, .06, near, 0)
   assert.equal(trace.getAttribute("position"), source.getAttribute("position"))
   assert.ok(trace.drawRange.count > 0 && trace.drawRange.count < index.length)
-  assert.equal(select(source, .06, near), trace)
+  assert.equal(select(source, .06, near, 0), trace)
   const used = trace.index.array.slice(0, trace.drawRange.count); let i = 0
   for (let j = 0; j < index.length && i < used.length; j += 3) if (index[j] === used[i] && index[j + 1] === used[i + 1] && index[j + 2] === used[i + 2]) i += 3
   assert.equal(i, used.length)
-  assert.equal(select(source, .06, () => false).drawRange.count, 0)
-  assert.equal(select(source, .06, () => true), source)
+  assert.equal(select(source, .06, () => false, 0).drawRange.count, 0)
+  assert.equal(select(source, .06, () => true, 0), source)
+  source.dispose()
+})
+
+test("each light keeps its reef indices while the next required block is already present", () => {
+  const source = new THREE.BufferGeometry().setIndex(Array.from({length: 30}, (_, i) => i))
+  source.userData.lightBlocks = {radius: 0, runs: Array.from({length: 10}, (_, i) => [3 * (i + 1), i, 0, 0]).flat()}
+  const select = rockShadows(THREE, {at: [0, 0, 0], turn: [0, 0, 0, 1], shown: 1, R: 0})
+  const sees = x => (p, r) => Math.abs(p.x - x) <= r + .2
+  const near = select(source, .0625, sees(0), 0), version = near.index.version
+  assert.equal(near.drawRange.count, 6)
+  const wide = select(source, .0625, sees(8), 1)
+  assert.notEqual(near.index, wide.index)
+  assert.equal(select(source, .0625, sees(1), 0), near)
+  assert.equal(near.index.version, version)
+  assert.equal(select(source, .0625, sees(2), 0), near)
+  assert.equal(near.index.version, version + 1)
+  assert.deepEqual(Array.from(near.index.array.subarray(0, near.drawRange.count)), [3, 4, 5, 6, 7, 8, 9, 10, 11])
   source.dispose()
 })
