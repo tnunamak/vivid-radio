@@ -5,7 +5,7 @@ import * as THREE from "/vendor/three-160.module.js"
 
 export function createWarm(renderer) {
   const small = new Map(), stage = new THREE.Scene(), done = new Set(); stage.matrixWorldAutoUpdate = false
-  const like = target => { let t = small.get(target); if (!t) { t = target.clone(); t.setSize(4, 4); small.set(target, t) } return t }
+  const like = target => { let t = small.get(target); if (!t) { t = target.clone(); t.setSize(4, 4); if (t.depthTexture) t.depthTexture.source = new THREE.Source({width: 4, height: 4}) /* a clone shares the memory of the real one */; small.set(target, t) } return t }
   const shader = (o, target) => { const p = renderer.properties.get(o.material).currentProgram; return p ? p.id + "/" + target.texture.id : "" }
   return {
     /** What its first picture would wait for: 2 its shader, which takes long, 1 only its points, 0 nothing. */
