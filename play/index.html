@@ -9,7 +9,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <script>
   // The earlier games have a page of their own. The names of these games never stand behind a #.
-  if (location.hash.length > 1) location.replace("early.html" + location.search + location.hash);
+  const early = () => { if (location.hash.length > 1) location.replace("early.html" + location.search + location.hash); };
+  early(); addEventListener("hashchange", early);
 </script>
 <title>Games</title>
 <style>
