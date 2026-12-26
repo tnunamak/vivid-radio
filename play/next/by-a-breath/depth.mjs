@@ -107,7 +107,7 @@ void main(){
 }`;
 
 export function sounding(gl) {
-  const shader = program(gl, vertex, fragment);
+  const shader = program(gl, vertex, fragment, "depth 1");
   return (f, s) => {
     const visible = clamp(1 - (f.end - .17) * 3.68, 0, 1);
     if (!visible) return;

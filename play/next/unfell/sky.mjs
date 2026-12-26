@@ -138,7 +138,7 @@ void main() {
 // The high-frequency sky is painted once per new moment. Only the light
 // in the mist needs to be swept across the whole picture on each drag.
 export function atmosphere(gl, noise) {
-  const sky = target(gl), scenery = program(gl, screen, distance), scatter = program(gl, screen, mist);
+  const sky = target(gl), scenery = program(gl, screen, distance, "sky 1"), scatter = program(gl, screen, mist, "sky 2");
   let previous;
   return { texture: sky.texture, prepare(w, h, across, world, key) {
     const resized = sky.begin(w, h);

@@ -31,6 +31,10 @@ function pencil() {
     name.startsWith("create") ? () => ({ addColorStop: nothing }) : nothing, set: (o, name, v) => (o[name] = v, true) });
   return { getContext: () => g };
 }
+function prepare(scene) {
+  for (let i = 0; i < 100; i++) if (scene.ready(1 / 60) === "ready") return;
+  assert.fail("the fake card did not become ready");
+}
 function freeze(o) {
   if (o && typeof o === "object" && !Object.isFrozen(o)) { Object.freeze(o); Object.values(o).forEach(freeze); }
   return o;
@@ -59,7 +63,7 @@ test("the drawn wake stays where the rules have it, and the picture leaves the m
   let farthest = 0, pictures = 0, nets = 0;
   for (let seed = 1; seed <= 50; seed++) {
     const made = card(), scene = createScene({ getContext: () => made.gl, width: W, height: H }, pencil());
-    assert.equal(scene.ready(), true);
+    prepare(scene);
     const s = start(seed), hand = thumb(seed);
     let effects = [];
     while (!s.over) {
@@ -104,7 +108,7 @@ test("every point to win has its lamp, inside the picture and on its own side", 
 test("the finger's hint lies clear of every little fish and of the first loop", () => {
   for (let seed = 1; seed <= 200; seed++) {
     const scene = createScene({ getContext: () => card().gl, width: W, height: H }, pencil()), s = start(seed);
-    scene.ready();
+    prepare(scene);
     scene.draw(s, { clock: 0, tails: [0, 0], started: false, calm: false, near: -1, spines: s.needles.map(n => Array(7).fill(n.angle)), effects: [], hints: [] }, 0);
     const { x, y } = scene.spot, [ox, oy] = N.opening;
     for (const f of s.fish) assert.ok(Math.hypot(Math.max(x - f.x, 0, f.x - x - WAY), f.y - y) > 20, `seed ${seed}`);

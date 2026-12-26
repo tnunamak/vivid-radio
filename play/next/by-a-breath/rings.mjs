@@ -203,8 +203,8 @@ void main() {
 }`;
 
 export function racetrack(gl) {
-  const surface = program(gl, vertex, fragment);
-  const dots = program(gl, beadVertex, beadFragment);
+  const surface = program(gl, vertex, fragment, "rings 1");
+  const dots = program(gl, beadVertex, beadFragment, "rings 2");
   const mesh = grid(gl, around, sections);
   function draw(f, resin, id, r, draw, opacity = 1) {
     const wake = id > 1, heat = wake ? 0 : f.touchAge;

@@ -48,7 +48,7 @@ export function radiance(gl) {
   void main(){
     float d=dot(p,p), fade=max(0.,1.-d);
     light=vec4(c*fade*fade/(1.+d*10.),0.);
-  }`);
+  }`, "radiance");
   const { data, draw } = mesh(gl, [2, 2, 3], 128 * 6);
   let n;
   function point(x, y, a, b, radius, rgb, amount) {

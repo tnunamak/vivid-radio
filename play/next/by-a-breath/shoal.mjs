@@ -93,7 +93,7 @@ export function school(gl) {
   tri(nose, back, keel); tri(nose, keel, belly); tri(keel, back, slash); tri(belly, keel, slash);
   tri(back, slash, tail); tri(ankle, belly, slash); tri(tail, slash, ankle);
   tri(tail, ankle, [-.109,.149,0,.22]); tri(tail, ankle, [-.084,-.117,0,.08]);
-  const shader = program(gl, vertex, fragment), vao = gl.createVertexArray(), r = random(9158);
+  const shader = program(gl, vertex, fragment, "shoal 1"), vao = gl.createVertexArray(), r = random(9158);
   const count = 680, shoal = new Float32Array(count * 4);
   for (let i = 0; i < count; i++) {
     const side = r.in(-1, 1), depth = r.in(-1, 1);

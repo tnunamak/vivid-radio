@@ -71,7 +71,7 @@ void main(){
 }`;
 
 export function imprints(gl) {
-  const shader = program(gl, vertex, eye);
+  const shader = program(gl, vertex, eye, "knots 1");
   const { data, draw } = mesh(gl, [2, 2, 4, 4], 32 * 6);
   let n;
   function mark(x, y, r, c, alpha, angle, mode, live, flash, clock) {

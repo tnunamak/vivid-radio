@@ -64,7 +64,7 @@ void main() {
 }`;
 
 export function jet(gl) {
-  const shader=program(gl,vertex,fragment), points=new Float32Array(25*4);
+  const shader=program(gl,vertex,fragment, "throat 1"), points=new Float32Array(25*4);
   return f => {
     if(f.end || f.calm) return;
     gl.enable(gl.DEPTH_TEST);

@@ -185,7 +185,7 @@ void main() {
 }`;
 
 export function daylight(gl) {
-  const shader = program(gl, plane, fragment), coast = islands(gl);
+  const shader = program(gl, plane, fragment, "daylight 1"), coast = islands(gl);
   return (f, s) => {
     shader.use(f);
     coast(s, shader);

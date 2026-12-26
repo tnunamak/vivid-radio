@@ -170,7 +170,7 @@ void main() {
 }`;
 
 export function whales(gl) {
-  const { vertices, triangles } = anatomy(), shader = program(gl, vertex, fragment);
+  const { vertices, triangles } = anatomy(), shader = program(gl, vertex, fragment, "whales 1");
   let seed, visitors;
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);

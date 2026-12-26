@@ -2,6 +2,7 @@ import { STEP } from "../../kit/run.mjs";
 import { race } from "./race.mjs";
 import { REACH } from "./rules.mjs";
 import { ocean } from "./view.mjs";
+import { readyToPaint } from "./gl.mjs";
 import { song } from "./song.mjs";
 import { pace } from "./pace.mjs";
 
@@ -15,7 +16,7 @@ speaker.setAttribute("aria-pressed", String(!muted));
 const drawSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
 const first = ask.has("seed") && Number.isInteger(+ask.get("seed")) ? Number(ask.get("seed")) | 0 : drawSeed();
 let game = race(first), owner = null, time = 0, elapsed = 0, ending = 0, previous = null;
-let draw, gl, scale = 1, lost = false, resizing = false, still = false;
+let draw, gl, preparing, waited = 0, late = false, scale = 1, lost = false, resizing = false, still = false;
 let asleep = document.hidden;
 const arrows = new Set();
 
@@ -31,7 +32,12 @@ function build() {
     gl = canvas.getContext("webgl2", { alpha: false, antialias: true, powerPreference: "low-power" });
     if (!gl) throw new Error("WebGL 2 is unavailable");
     draw = ocean(gl);
+    preparing = readyToPaint(gl);
+    waited = 0;
+    late = false;
+    problem.textContent = "Preparing the sea…";
     problem.hidden = true;
+    canvas.classList.remove("ready");
     still = false;
     lost = false;
     previous = null;
@@ -152,8 +158,26 @@ function frame(now) {
   requestAnimationFrame(frame);
   if (lost || asleep || (still && !resizing)) return;
   if (resizing) size();
-  const dt = previous === null ? 0 : Math.max(0, Math.min((now - previous) / 1000, .1));
+  let dt = previous === null ? 0 : Math.max(0, Math.min((now - previous) / 1000, .1));
   previous = now;
+  if (preparing) {
+    try {
+      const now = preparing(dt, late); // Nothing moves yet, so a late card may take its time.
+      late ||= now === "late";
+      problem.hidden = (waited += dt) < 1; // A word only for who has to wait.
+      if (now !== "ready") return;
+      preparing = null;
+      problem.hidden = true;
+      dt = 0; // Do not charge the race for any unshown time.
+    } catch (error) {
+      preparing = null;
+      lost = true;
+      problem.hidden = false;
+      problem.textContent = "The sea could not prepare its picture. Try reloading or another browser.";
+      console.warn(error);
+      return;
+    }
+  }
   if (!game.s.over && game.log.length) {
     elapsed += dt;
     while (elapsed + 1e-10 >= STEP && !game.s.over) {

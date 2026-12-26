@@ -425,10 +425,12 @@ export function createScene(canvas, paper) {
   }
 
   return {
-    // False while the browser still compiles.
-    ready() {
-      if (!painted && inks.ready()) paint();
-      return painted;
+    // "waiting" while the browser still compiles, and "late" when that takes too long.
+    ready(dt) {
+      if (painted) return "ready";
+      const now = inks.ready(dt);
+      if (now === "ready") paint();
+      return now;
     },
     fit(ratio) {
       wanted = ratio;

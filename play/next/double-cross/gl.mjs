@@ -1,5 +1,7 @@
 // Small helpers for the graphics card. Shaders are all handed over at
 // once and asked for later, so that a phone can compile them side by side.
+import { queueProgram, finishPrograms } from "../../kit/glass.mjs";
+
 export const pool = `#version 300 es
 precision highp float;
 precision highp int;
@@ -17,33 +19,11 @@ void main() {
 }`;
 
 export function programs(gl, sources) {
-  const wide = gl.getExtension("KHR_parallel_shader_compile"), made = {};
+  const made = {};
   for (const [name, [vertex, fragment]] of Object.entries(sources)) {
-    const id = gl.createProgram();
-    for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
-      const shader = gl.createShader(type);
-      gl.shaderSource(shader, text);
-      gl.compileShader(shader);
-      gl.attachShader(id, shader);
-      gl.deleteShader(shader);
-    }
-    gl.linkProgram(id);
-    made[name] = { id, at: {} };
+    made[name] = { id: queueProgram(gl, name, vertex, fragment), at: {} };
   }
-  const waiting = Object.keys(made);
-  // A browser that can't say which are done finishes them all right here.
-  function ready() {
-    while (waiting.length) {
-      const name = waiting[0], { id } = made[name];
-      if (wide && !gl.getProgramParameter(id, wide.COMPLETION_STATUS_KHR)) return false;
-      if (!gl.getProgramParameter(id, gl.LINK_STATUS)) {
-        const why = gl.getAttachedShaders(id).map(s => gl.getShaderInfoLog(s)).join("\n");
-        throw new Error(name + ": " + why + gl.getProgramInfoLog(id));
-      }
-      waiting.shift();
-    }
-    return !waiting.length;
-  }
+  const ready = finishPrograms(gl);
   const at = (p, name) => name in p.at ? p.at[name] : p.at[name] = gl.getUniformLocation(p.id, name);
   return {
     ready,

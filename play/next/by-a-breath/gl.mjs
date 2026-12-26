@@ -1,5 +1,8 @@
 // Projection shared by every swimmer. World y is height, z points towards
 // the eye. The screen centre sits below mid-frame to leave sky above a pass.
+import { queueProgram, finishPrograms } from "../../kit/glass.mjs";
+export { finishPrograms as readyToPaint };
+
 export const space = `
 precision highp float;
 uniform vec4 camera; // x, height, eye distance, focal length
@@ -37,22 +40,8 @@ void main() {
   gl_Position = vec4(p*2.-1.,.99999,1.);
 }`;
 
-export function program(gl, vertex, fragment) {
-  const id = gl.createProgram();
-  const stages = [];
-  for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
-    const shader = gl.createShader(type);
-    gl.shaderSource(shader, text);
-    gl.compileShader(shader);
-    gl.attachShader(id, shader);
-    stages.push(shader);
-    gl.deleteShader(shader);
-  }
-  gl.linkProgram(id);
-  if (!gl.getProgramParameter(id, gl.LINK_STATUS)) {
-    const errors = stages.map(shader => gl.getShaderInfoLog(shader));
-    throw new Error(errors.join("\n") + gl.getProgramInfoLog(id));
-  }
+export function program(gl, vertex, fragment, name) {
+  const id = queueProgram(gl, name, vertex, fragment);
   const locations = new Map();
   function address(k) {
     if (!locations.has(k)) locations.set(k, gl.getUniformLocation(id, k));
@@ -116,7 +105,7 @@ export function backdrop(gl) {
     void main() {
       vec2 uv = gl_FragCoord.xy / size.xy;
       outColor = texture(distance, uv);
-    }`);
+    }`, "backdrop");
   let w = 0, h = 0;
   function begin(width, height) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, target);

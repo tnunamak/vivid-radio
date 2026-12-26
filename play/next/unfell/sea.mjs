@@ -130,7 +130,7 @@ void main(){
 }`;
 
 export function reflection(gl, noise) {
-  const shader = program(gl, screen, water);
+  const shader = program(gl, screen, water, "sea 1");
   const wakes = new Float32Array(12);
   return (s, across, scene, light, key) => {
     const p = s.path, end = limit(s);
