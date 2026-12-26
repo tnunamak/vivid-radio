@@ -38,11 +38,11 @@ export function createDesk(games, { pairs = [], keep = new Map(), tell = () => {
   // later forgets that recording was off. Nothing is let go before the next is safely there. Where a
   // second does not fit it takes the place of the first, as hidden text, which a page of the version
   // before cannot read. Where that does not fit either the first stays, as it was before anything private.
-  // A run under the open name holds nothing private (seen). The version before wrote no stamps. Where
-  // recording was never off, such a run was played in the open too, and has the stamp of now.
+  // A run under the open name is not known to hold anything private (seen). The version before wrote no
+  // stamps, and a full phone may not have saved that recording was off, so a run without one is never sent.
   const putBy = name => {
     const text = keep.hidden?.("run:" + name); if (text !== undefined) return JSON.parse(text);
-    const run = recall("run:" + name, null); return run ? { ...run, stamp: run.stamp ?? (consent.ever ? null : consent.stamp()), seen: true } : recall("apart:" + name, null);
+    const run = recall("run:" + name, null); return run ? { ...run, seen: true } : recall("apart:" + name, null);
   };
   const putAway = (name, record) => {
     if (record && !consent.good(record.stamp)) { const { stamp, ...run } = record, bare = consent.good(desk.seen) ? { ...run, seen: true } : run; if (keep.set("apart:" + name, bare)) keep.set("run:" + name, null); else keep.hide("run:" + name, JSON.stringify(bare)); return; }
