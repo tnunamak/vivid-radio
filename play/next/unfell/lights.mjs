@@ -1,6 +1,6 @@
 import { W } from "../../kit/run.mjs";
-import { SEA, SPAN, END } from "./fall.mjs";
-import { SLOW, WIND } from "./rules.mjs";
+import { SEA, SPAN, END, closest } from "./fall.mjs";
+import { SLOW, WIND, canTake } from "./rules.mjs";
 import { program, projection, optics, mesh } from "./gl.mjs";
 import { limit, SIDE, sinceCatch, STAR } from "./light.mjs";
 import { invitation, invitationTime } from "./invite.mjs";
@@ -217,7 +217,17 @@ export function beacons(gl) {
       sign(2, s.plan.aimX, s.plan.aimY, 46 + 24 * (1 - r), SIDE[s.turn], .9, r);
       sign(4, s.plan.aimX, s.plan.aimY, 14, SIDE[s.turn], .87);
     }
-    suggest(s);
+    if (!s.waiting) suggest(s);
+    else {
+      const { x, y } = s.waiting, ready = canTake(s);
+      const color = SIDE[ready ? s.turn : s.pair ? (s.round + 1) % 2 : 0];
+      sign(2, x, y, 59, color, ready ? .99 : .64, ready ? 1 : .48 + .25 * Math.cos(s.tick / 19));
+      if (ready) {
+        const { at } = closest(s.path, s.free, x, y);
+        sign(2, p.x[at], p.y[at], 28, color, .84);
+        sign(5, x + dir * 53, y, 23, color, .93, dir);
+      }
+    }
     if ((first && s.phase === "ready") || s.grab) {
       const win = s.grab && p.side === s.turn;
       const t = (s.age % 130) / 130;
@@ -228,21 +238,22 @@ export function beacons(gl) {
       sign(5, x - dir * 12, y, 17, c, arc * (win ? .27 : .67), dir);
     }
     sign(3, 200, SEA + 1, 9, [.54, .81, .85], .82, .42);
+    const age = s.fast ? s.age * 2 : s.age;
     for (let side = 0; side < 2; side++) {
       const c = SIDE[side];
       for (let i = 0; i < 3; i++) {
         const x = side ? W - 30 - i * 23 : 30 + i * 23;
         const scoring = s.phase === "point" && side === s.point && i === s.score[side] - 1;
-        const on = i < s.score[side] && (!scoring || s.age >= 81);
-        if (scoring && s.age < 105) {
+        const on = i < s.score[side] && (!scoring || age >= 81);
+        if (scoring && age < 105) {
           for (let k = 0; k < 19; k++) {
-            const u = (s.age - 12 - k) / 69;
+            const u = (age - 12 - k) / 69;
             if (u < 0 || u > 1) continue;
             const a = u * u * (3 - 2 * u);
             const dx = p.x[END] * (1 - a) + x * a, dy = SEA + 74 * a - 39 * Math.sin(u * Math.PI);
             sign(k ? 1 : 0, dx, dy, k ? 14 - k * .45 : 32, c, 1 - k / 19);
           }
-          if (on) sign(2, x, 698, 17 + (s.age - 81) * .92, c, (105 - s.age) / 24);
+          if (on) sign(2, x, 698, 17 + (age - 81) * .92, c, (105 - age) / 24);
         }
         sign(3, x, 698, 15, c, on ? 1 : .88, on ? 1 : 0);
         if (on) sign(1, x, 698, 23, c, .58);

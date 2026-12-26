@@ -8,6 +8,7 @@ const PREFIX = "#u2-", LIMIT = Math.floor(END / SPAN) * (2 * TO_WIN - 1);
 
 export function link(s) {
   const moves = [...s.past, ...s.moves];
+  if (s.plan?.recorded) moves.push(s.plan.move);
   const bytes = [s.seed >>> 24, s.seed >>> 16 & 255, s.seed >>> 8 & 255, s.seed & 255, moves.length];
   for (const { at, hand } of moves) {
     let n = SPAN;
@@ -27,7 +28,7 @@ export function link(s) {
   return PREFIX + btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 
-export function openLink(hash) {
+export function openLink(hash, { show = false } = {}) {
   if (!hash.startsWith(PREFIX) || hash.length > 6000 || !/^[\w-]+$/.test(hash.slice(PREFIX.length))) return null;
   try {
     const bytes = atob(hash.slice(PREFIX.length).replaceAll("-", "+").replaceAll("_", "/"));
@@ -56,8 +57,8 @@ export function openLink(hash) {
         hand[2 * i] = x;
         hand[2 * i + 1] = y;
       }
-      strokes.push({ at, hand });
+      strokes.push({ at, hand, length: n });
     }
-    return pos === bytes.length ? restore(seed, strokes) : null;
+    return pos === bytes.length ? restore(seed, strokes, show) : null;
   } catch { return null; }
 }

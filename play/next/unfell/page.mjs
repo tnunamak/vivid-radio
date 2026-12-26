@@ -3,6 +3,7 @@ import { start, step } from "./rules.mjs";
 import { link, openLink } from "./link.mjs";
 import { painter } from "./paint.mjs";
 import { view } from "./gl.mjs";
+import { limit } from "./light.mjs";
 import { LEVELS } from "./rival.mjs";
 import { prepare, soundscape } from "./sound.mjs";
 import { budget, meter } from "./pace.mjs";
@@ -19,6 +20,7 @@ let draw, stage, s, log, due, mine = null, then, owed, noticeTimer;
 const sound = soundscape(), pace = meter();
 const dawn = $("#dawn"), beam = $("#first-beam"), star = $("#first-star");
 const mute = $("#mute"), pair = $("#pair");
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
 let changeUntil = 0;
 function setMuted(value) {
   sound.mute(value);
@@ -37,6 +39,7 @@ function size() {
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== h) canvas.height = h;
   stage = view(width, height);
+  stage.quiet = calm.matches;
   dawn.setAttribute("viewBox", [200 - stage.across / 2, 0, stage.across, 760].join(" "));
   pace.pause();
 }
@@ -44,10 +47,10 @@ function size() {
 // While the phone is linking shaders the same star is already falling.
 // There is no second clock and a touch goes straight into this flight.
 function firstLight() {
-  const p = s.path, t = s.cursor;
+  const p = s.path, t = s.cursor, end = limit(s);
   let path = "M" + p.x[0] + " 0";
-  for (let i = 0; i < t; i += 3) path += "L" + p.x[i] + " " + p.y[i];
-  beam.setAttribute("d", path + "L" + p.x[t] + " " + p.y[t]);
+  for (let i = 0; i < end; i += 3) path += "L" + p.x[i] + " " + p.y[i];
+  beam.setAttribute("d", path + "L" + p.x[end] + " " + p.y[end]);
   star.setAttribute("cx", p.x[t]);
   star.setAttribute("cy", p.y[t]);
 }
@@ -69,7 +72,7 @@ function reset(match) {
   copy.hidden = result.hidden = true;
 }
 function open() {
-  const incoming = openLink(location.hash);
+  const incoming = openLink(location.hash, { show: true });
   if (location.hash && !incoming) say("This link is incomplete. A new fall has started.");
   const initial = url.searchParams.has("seed") ? Number(url.searchParams.get("seed")) : seed();
   reset(incoming || start(initial, { pair: url.searchParams.has("pair") }));
@@ -82,7 +85,7 @@ function again(keep) {
 pair.onclick = () => {
   if (mine !== null) return;
   const now = performance.now();
-  if (s.phase !== "over" && (s.round || s.moves.length || s.grab) && now >= changeUntil) {
+  if (s.phase !== "over" && (s.round || s.moves.length || s.grab || s.plan?.recorded) && now >= changeUntil) {
     changeUntil = now + 2400;
     say(s.pair ? "Tap again to start over against Violet." : "Tap again to start a game for two.");
     return;
@@ -149,13 +152,14 @@ canvas.addEventListener("webglcontextlost", e => {
 });
 canvas.addEventListener("webglcontextrestored", () => { draw = painter(gl); size(); then = null; });
 addEventListener("resize", size);
+calm.addEventListener("change", size);
 addEventListener("hashchange", open);
 $("#restart").onclick = () => { if (mine === null) again(true); };
 $("#send").onclick = async () => {
   const target = new URL(location.pathname, location.href);
   target.hash = link(s);
   const color = s.turn ? "violet shore on the right" : "amber shore on the left";
-  const text = s.winner >= 0 ? "Watch the last swing in Unfell."
+  const text = s.plan?.recorded ? "Catch my swing in Unfell." : s.winner >= 0 ? "Watch the last swing in Unfell."
     : s.point >= 0 ? "Take the next fall in Unfell." : "Pull the star to the " + color + ".";
   const message = { title: "Unfell", text, url: target.href };
   if (navigator.share) {

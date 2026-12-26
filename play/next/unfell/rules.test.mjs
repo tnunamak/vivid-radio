@@ -149,3 +149,115 @@ test("new skies change the route and a hard toss still reaches the sea on time",
   }
   assert.ok(shapes.size > 24, shapes.size + " distinct contact sequences");
 });
+
+test("a thumb rolling off the glass cannot overturn the last visible prediction", () => {
+  for (const seed of [17, 44, 91, 99, 388, 4600, 62872]) {
+    const s = start(seed), x = s.path.x[206], y = s.path.y[206];
+    step(s, [["d", x, y]]);
+    for (let i = 1; i <= 40; i++) step(s, [["m", x - 1.3 * i, y + .5 * i]]);
+    const old = structuredClone(s.path);
+    step(s, [["u", x - 48, y + 14]]);
+    assert.deepEqual(s.path.x, old.x);
+    assert.deepEqual(s.path.y, old.y);
+    assert.deepEqual(openLink(link(s)).path, old);
+  }
+});
+
+test("pass the fall on while the other hand is still moving, or answer it before it lets go", () => {
+  let watched = 0, answered = 0, settled = 0;
+  const r = random(94732);
+  for (const seed of [4600, 51722, 62872, 0xffffffff]) {
+    const s = start(seed, { level: 3 });
+    while (s.phase !== "over" && s.tick < 30000) {
+      if (canTake(s)) {
+        const t = r.int(END), x = s.path.x[t], y = s.path.y[t];
+        step(s, [["d", x, y], ["m", x - 8, y + 7]]);
+        const n = 13 + r.int(SPAN * 4 - 14);
+        for (let i = 1; i < n; i++) {
+          step(s, [["m", x - 75 * Math.sin(i / 27), y + 60 * Math.sin(i / 17)]]);
+        }
+        step(s, [["u", s.grab.x, s.grab.y]]);
+      } else step(s);
+      if (!s.events.some(e => e.kind === "release")) continue;
+      const hash = link(s), visitor = openLink(hash, { show: true });
+      assert.equal(visitor.phase, "wind");
+      const latest = s.moves.at(-1);
+      assert.equal(visitor.turn, latest.side);
+      assert.deepEqual(visitor.path, fall(s.world, s.moves.slice(0, -1)));
+      for (let i = 0; i <= 270 && visitor.plan; i++) {
+        assert.equal(link(visitor), hash);
+        step(visitor);
+        if (!visitor.grab) continue;
+        const { move } = visitor.grab;
+        const seen = 2 * (visitor.cursor - move.at + 1);
+        assert.equal(move.at, latest.at);
+        assert.deepEqual(move.hand.slice(0, seen), latest.hand.slice(0, seen));
+      }
+      assert.equal(visitor.phase, "fall");
+      assert.equal(link(visitor), hash);
+      for (const k of ["score", "turn", "past", "moves", "point", "free", "path", "recalled", "save"]) {
+        assert.deepEqual(visitor[k], s[k], "changed " + k);
+      }
+      watched++;
+      for (const wait of [0, 58]) {
+        const early = openLink(hash, { show: true });
+        for (let i = 0; i < wait; i++) step(early);
+        step(early, [["d", 144, 316]]);
+        assert.equal(link(early), hash);
+        assert.deepEqual(early.moves, s.moves);
+        if (s.point < 0) {
+          assert.equal(early.phase, "hold");
+          assert.equal(early.grab.move.side, s.turn);
+          assert.equal(early.grab.move.at, closest(s.path, s.free, 144, 316).at);
+          answered++;
+        } else {
+          assert.equal(early.phase, "fall");
+          assert.equal(early.point, s.point);
+          settled++;
+        }
+      }
+    }
+    assert.equal(s.phase, "over");
+  }
+  assert.ok(watched > 16 && answered > 3 && settled > 3);
+});
+
+test("pressing through a replay speeds up the wait and leaves the other hand intact", () => {
+  const make = () => {
+    const s = start(684109, { level: 3 });
+    step(s, [["d", 322, 494]]);
+    for (let n = 1; n <= 32; n++) step(s, [["m", Math.round(322 - 89 * n / 32), Math.round(494 + 5 * n / 32)]]);
+    for (let n = 1; n <= 18; n++) step(s, [["m", Math.round(233 - 17 * n / 18), Math.round(499 + 29 * n / 18)]]);
+    step(s, [["u", 216, 528]]);
+    return s;
+  };
+  const play = kind => {
+    const s = make();
+    const before = s.tick;
+    assert.equal(s.turn, 1);
+    assert.equal(s.point, -1);
+    if (kind === "tap") step(s, [["d", 111, 474], ["u", 113, 473]]);
+    if (kind === "held") step(s, [["d", 111, 474]]);
+    for (let i = 0; i < 1500 && !canTake(s); i++) step(s);
+    assert.ok(canTake(s));
+    return { s, wait: s.tick - before };
+  };
+  const normal = play("watch"), tap = play("tap"), held = play("held");
+  for (const quick of [tap, held]) {
+    assert.ok(quick.wait < normal.wait - 220, "the turn should come back sooner");
+    for (const k of ["score", "turn", "moves", "free", "path", "recalled", "point", "save"]) {
+      assert.deepEqual(quick.s[k], normal.s[k], "speed changed " + k);
+    }
+  }
+  const s = held.s;
+  step(s, [["m", 110, 474]]);
+  assert.equal(s.grab, null, "a resting finger spent the next turn");
+  step(s, [["m", 89, 479]]);
+  assert.equal(s.grab.move.side, 0);
+  assert.equal(s.grab.move.at, closest(normal.s.path, normal.s.free, 111, 474).at);
+  assert.equal(s.grab.move.hand.at(-2), -22);
+  step(s, [["u", 89, 479]]);
+  assert.equal(s.moves.length, 3);
+  step(tap.s, [["m", 80, 450]]);
+  assert.equal(tap.s.grab, null);
+});

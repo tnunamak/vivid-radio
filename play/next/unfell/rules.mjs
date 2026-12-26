@@ -39,7 +39,7 @@ export function start(seed = 1, { level = 1, pair = false } = {}) {
   const s = {
     seed: seed >>> 0, pair: !!pair, level: clamp(level | 0, 1, LEVELS),
     tick: 0, round: 0, score: [0, 0], winner: -1, past: [],
-    path: ribbon(), grab: null, plan: null, events: [],
+    path: ribbon(), grab: null, plan: null, waiting: null, fast: false, events: [],
   };
   begin(s);
   return s;
@@ -53,13 +53,16 @@ function memory(p) {
 }
 
 function take(s, x, y) {
-  const { at } = closest(s.path, s.free, x, y);
+  if (!s.plan) s.waiting = null;
+  const recorded = s.plan?.recorded && s.plan.move;
+  const { at } = recorded || closest(s.path, s.free, x, y);
   s.grab = { startX: x, startY: y, x, y, move: stroke(s.path, at, s.turn), memory: memory(s.path) };
   s.age = 0;
   s.phase = "hold";
   s.cursor = at;
   s.events.push({ kind: "catch", at, side: s.turn, x, y });
-  sweep(s, x, y, true);
+  if (recorded) sweep(s, x + recorded.hand[0], y + recorded.hand[1], true);
+  else sweep(s, x, y, true);
 }
 
 function sweep(s, x, y, first = false) {
@@ -139,11 +142,46 @@ function next(s) {
   s.events.push({ kind: "rise" });
 }
 
+// A tap during a replay calls the other hand sooner. A finger that
+// stays can line up its answer while that hand is still at work. It
+// spends nothing until the player actually sweeps from the new spot.
+function input(s, letter, x, y) {
+  if (letter === "d") {
+    if (s.plan?.recorded) applyStroke(s, s.plan.move);
+    if (canTake(s)) take(s, x, y);
+    else if ((!s.grab || s.plan) && s.phase !== "over") {
+      s.waiting = { x, y };
+      s.fast = true;
+    }
+  } else if (s.waiting) {
+    const p = s.waiting;
+    if (letter !== "m") s.waiting = null;
+    else if (!canTake(s)) { p.x = x; p.y = y; }
+    else if (Math.hypot(x - p.x, y - p.y) > 7) {
+      take(s, p.x, p.y);
+      sweep(s, x, y);
+    }
+  } else if (s.grab && !s.plan) {
+    // A thumb rolls as it lifts. Keep the last sweep the player saw.
+    // If the entire gesture fit in one tick, its lift is the sweep.
+    if (letter === "m" || (letter === "u" && !s.age)) sweep(s, x, y);
+    if (letter === "u" || letter === "c") release(s);
+  }
+}
+
+function applyStroke(s, move) {
+  s.grab = { move, memory: s.grab?.memory ?? memory(s.path) };
+  fall(s.world, [...s.moves, move], s.path);
+  release(s);
+}
+
 // A link carries no positions, turns, score or declaration of a winner.
 // Rebuild each past grip on the ribbon the player actually touched.
-export function restore(seed, strokes) {
+// On the phone leave the last one for the friend to see it being made.
+export function restore(seed, strokes, show = false) {
   const s = start(seed, { pair: true });
-  for (const { at, hand } of strokes) {
+  for (const entry of strokes) {
+    const { at, hand } = entry;
     if (s.point !== -1) {
       landed(s);
       if (s.phase === "over") throw new Error("Match already finished");
@@ -152,9 +190,11 @@ export function restore(seed, strokes) {
     if (!s.free.some(([a, b]) => at >= a && at + SPAN <= b)) throw new Error("Instant already held");
     const move = stroke(s.path, at, s.turn);
     move.hand.set(hand);
-    s.grab = { move, memory: memory(s.path) };
-    fall(s.world, [...s.moves, move], s.path);
-    release(s);
+    if (show && entry === strokes.at(-1)) {
+      s.phase = "wind";
+      s.cursor = END;
+      s.plan = { recorded: true, move, aimX: move.x, aimY: move.y, length: Math.min(SPAN, (entry.length ?? SPAN) + 6) };
+    } else applyStroke(s, move);
   }
   s.events.length = 0;
   return s;
@@ -178,7 +218,7 @@ export function step(s, due = []) {
       }
     }
     if (s.cursor === END) landed(s);
-  } else if (s.phase === "point" && s.age >= POINT) next(s);
+  } else if (s.phase === "point" && s.age >= (s.fast ? 58 : POINT)) next(s);
   else if (s.phase === "wind" && s.age >= WIND) take(s, s.plan.aimX, s.plan.aimY);
   else if (s.phase === "hold") {
     const g = s.grab;
@@ -188,12 +228,9 @@ export function step(s, due = []) {
     } else sweep(s, g.x, g.y);
     if (s.age >= SLOW * (s.plan?.length ?? SPAN)) release(s);
   }
-  for (const [letter, x, y] of due) {
-    if (letter === "d" && canTake(s)) take(s, x, y);
-    else if (s.grab && !s.plan) {
-      if (letter !== "c") sweep(s, x, y);
-      if (letter === "u" || letter === "c") release(s);
-    }
-  }
+  if (canTake(s) || s.phase === "over") s.fast = false;
+  if (s.phase === "over") s.waiting = null;
+  for (const [letter, x, y] of due) input(s, letter, x, y);
+  if (s.fast && s.phase === "fall") s.rate = 6;
   due.length = 0;
 }
