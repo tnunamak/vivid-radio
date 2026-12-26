@@ -6,11 +6,36 @@ import { choreography } from "./motion.mjs";
 import { engraving } from "./moon.mjs";
 import { foreground } from "./picture.mjs";
 import { K, ocean, start, step } from "./rules.mjs";
-import { offer, parting } from "./signals.mjs";
+import { crossing, offer, parting } from "./signals.mjs";
 import { shower } from "./shower.mjs";
 import { wake } from "./wake.mjs";
 
 const noop = () => {};
+
+test("the red bead measures time to contact, even on a frozen animation clock", () => {
+  const s = start(417), [p, b] = s.bodies;
+  s.awake = true;
+  Object.assign(p, { x: 0, y: 9, vx: 0, vy: 5 });
+  Object.assign(b, { x: K.reach + K.step * 59.5 * 4, y: 9, vx: -4, vy: 5 });
+  s.crew = [];
+  s.bodies.length = 2;
+  const red = { b: p, hand: { x: 100, y: 300 } };
+  const other = { b, hand: { x: 300, y: 300 } };
+  const v = lens(s, 400, 731);
+  for (const tick of [0, 15, 30, 49, 59]) {
+    while (s.tick < tick) step(s);
+    const sparks = [];
+    const g = { line: noop, tri: noop, disc(x, y, r, colour) {
+      if (colour === 0xff6a47) sparks.push(x);
+    } };
+    crossing(g, s, v, red, other, 0);
+    assert.equal(sparks.length, 1);
+    const progress = (sparks[0] - red.hand.x) / (other.hand.x - red.hand.x);
+    assert.equal(Math.ceil(K.preview * (1 - progress)), 60 - tick);
+  }
+  step(s, [["d", 200, 441]]);
+  assert.equal(s.grip.id, b.id);
+});
 
 test("the handful of stars follows the released pair around the seam, a whip throws a wider fan", () => {
   const p = { x: 7.4, y: 4, vx: -1.2, vy: 8 };

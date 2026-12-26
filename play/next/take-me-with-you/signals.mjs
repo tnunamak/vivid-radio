@@ -91,24 +91,32 @@ export function crossing(g, s, v, a, b, time, other) {
   }
   if (grasp) return;
   const hold = s.finger && !s.finger.spent;
-  reach(g, a.hand, offer(s, v, b), time, lights[course(s, b.b)], hold);
-  if (other && a.second) reach(g, a.second, offer(s, v, other), time, lights[course(s, other.b)], false);
+  reach(g, s, a.hand, offer(s, v, b), b.b, hold);
+  if (other && a.second) reach(g, s, a.second, offer(s, v, other), other.b, false);
 }
 
-// A pulse runs from the red sleeve to each hand we can take. Pressing
-// chooses one and draws its scattered beads into a single strand.
-function reach(g, p, q, time, shade, hold) {
+// Red's bead travels the dotted line in the last half-second before
+// the wrists meet. Its position tells when to start a sweep, even if
+// the hand was lit early by another racer's outstretched arm.
+function reach(g, s, p, q, b, hold) {
   if (Math.hypot(q.x - p.x, q.y - p.y) < 12) return;
+  const shade = lights[course(s, b)];
   const dx = q.x - p.x, dy = q.y - p.y;
   const steps = clamp(Math.round(Math.hypot(dx, dy) / 10), 3, 28);
   if (hold) brush(g, p, { x: p.x + dx / 2 + 6, y: p.y + dy / 2 + 10 }, q, .82, 1.2, .67, shade, .76);
-  const bead = time * 1.97 % 1;
-  for (let i = 0; i < steps; i++) {
-    const t = (i + time * 2.6 % 1) / steps;
-    const x = p.x + dx * t + 3 * Math.sin(t * Math.PI), y = p.y + dy * t + 5 * Math.sin(t * Math.PI);
+  const at = approach(s.bodies[0], b, horizon(s, b));
+  const bead = 1 - clamp(at / (K.preview * K.step), 0, 1);
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const x = p.x + dx * t, y = p.y + dy * t + 20 * t * (1 - t);
     const lit = 1 - smooth(.03, .19, Math.abs(t - bead));
     g.disc(x, y, 1.15 + .38 * t + 1.05 * lit, shade, .55 + .43 * lit, 7);
   }
+  if (bead === 1) return;
+  const x = p.x + dx * bead, y = p.y + dy * bead + 20 * bead * (1 - bead);
+  g.disc(x, y, 5.7, 0x131539, .74, 12);
+  g.disc(x, y, 4.2, 0xff6a47, 1, 12);
+  g.disc(x, y, 2.45, 0xfff5c9, 1, 10);
 }
 
 export function parting(g, s, v, people) {
