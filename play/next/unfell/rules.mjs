@@ -260,7 +260,13 @@ export function step(s, due = []) {
   }
   if (canTake(s) || s.phase === "over") s.fast = false;
   if (s.phase === "over") s.waiting = null;
-  for (const [letter, x, y] of due) input(s, letter, x, y);
+  // A phone may deliver the last move with the lift. If a real swing
+  // was already on screen, keep it. A flick wholly between pictures
+  // still gets both its start and its finish.
+  const shown = s.grab?.pulled && due.some(([letter]) => letter === "u") ? s.grab : null;
+  for (const [letter, x, y] of due) {
+    if (letter !== "m" || !shown || s.grab !== shown) input(s, letter, x, y);
+  }
   if (s.fast && s.phase === "fall") s.rate = 6;
   due.length = 0;
 }

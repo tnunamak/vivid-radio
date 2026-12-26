@@ -100,3 +100,17 @@ test("a fast swipe cannot jump over its own catch between pictures", () => {
     assert.deepEqual(openLink(link(s)).path, s.path);
   }
 });
+
+test("a movement delivered with the lift cannot replace the forecast already on the glass", () => {
+  const s = start(684109);
+  step(s, [["d", 322, 494]]);
+  for (let i = 1; i <= 11; i++) {
+    step(s, [["m", 322 - i * 8, 494 + i * 2]]);
+    for (let n = 0; n < 3; n++) step(s);
+  }
+  const seen = structuredClone(s.path);
+  step(s, [["m", 226, 518], ["u", 226, 518]]);
+  assert.equal(s.path.x[END], seen.x[END]);
+  assert.deepEqual(s.path, seen);
+  assert.deepEqual(openLink(link(s)).path, seen);
+});
