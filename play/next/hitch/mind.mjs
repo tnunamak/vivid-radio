@@ -1,0 +1,182 @@
+// What the eye can see is the moving light. The hand itself is private.
+// Learn in the frame of a charge: ahead is away from the mouth, across is
+// towards the belly of the coil. Mirrored approaches teach the same lesson.
+import { Math } from "../../kit/maths.mjs";
+import { clamp, mix } from "../../kit/run.mjs";
+const { hypot, max, min, cos, sin } = Math;
+
+const N = 5, DELAYS = [30,84], OUTPUTS = 6;
+
+export function mind() {
+  const weights = new Float64Array(N*OUTPUTS), covariance = new Float64Array(N*N);
+  for (let i = 0; i < N; i++) covariance[i*N+i] = .5;
+  return { weights,covariance, samples:0, exits:0, ahead:0, side:0, high:0, caution:0, jaw:0, last:0, left:0, right:0 };
+}
+
+// Recursive least squares. Share one covariance matrix between both
+// horizons and all three axes. Slowly forget an old hand when it changes.
+function learn(m, x, y) {
+  const v = new Float64Array(N), lambda = .982;
+  let div = lambda;
+  for (let i = 0; i < N; i++) {
+    for (let j = 0; j < N; j++) v[i] += m.covariance[i*N+j]*x[j];
+    div += x[i]*v[i];
+  }
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const k = i*N+j;
+    // A small isotropic drift keeps untried directions learnable even
+    // after a long straight chase. It also bounds the uncertainty.
+    m.covariance[k] = .997*(m.covariance[k] - v[i]*v[j]/div) + (i===j ? .006 : 0);
+  }
+  for (let k = 0; k < OUTPUTS; k++) {
+    let error = y[k];
+    for (let i = 0; i < N; i++) error -= m.weights[k*N+i]*x[i];
+    for (let i = 0; i < N; i++) m.weights[k*N+i] += v[i]*error/div;
+  }
+  m.samples++;
+}
+
+function features(sun, h) {
+  return [1, (sun.vx*h.x+sun.vy*h.y)/6, (sun.vx*h.u+sun.vy*h.v)/6, sun.z/1.34, sun.vz/7];
+}
+
+export function watch(s) {
+  const { hunt:h, sun:a, brain:m } = s;
+  if (!s.learn || s.grab || s.phase !== "hunt") return;
+  const { past } = h;
+  const now = { x:a.x, y:a.y, z:a.z };
+  if (s.roundTick%12 === 0) {
+    now.features = features(a,h);
+    const from = past.at(-DELAYS[1]);
+    if (from?.features) {
+      const y = [];
+      for (const to of [past.at(DELAYS[0]-DELAYS[1]), now]) {
+        const dx = to.x-from.x, dy = to.y-from.y;
+        y.push(dx*h.x+dy*h.y, dx*h.u+dy*h.v, to.z-from.z);
+      }
+      learn(m,from.features,y);
+    }
+  }
+  past.push(now);
+  if (past.length > DELAYS[1]) past.shift();
+}
+
+export function launch(b,a) {
+  const x = a.x-b.p[0].x, y = a.y-b.p[0].y, d = hypot(x,y) || 1;
+  return { x:x/d, y:y/d, u:y*b.sign/d, v:-x*b.sign/d, ax:a.x, ay:a.y,
+    mode:"wind", since:0, look:{x:a.x,y:a.y,z:a.z}, past:[], safe:0, strikes:0, escape:false };
+}
+
+// A fin it closes on the exit it expects leaves the other gill open.
+// Also learn which way a hand tends to go *after* escaping on each side.
+export function escape(m, side) {
+  if (m.last < 0) m.left = mix(m.left,side,.7);
+  if (m.last > 0) m.right = mix(m.right,side,.7);
+  m.last = side;
+  const next = side < 0 ? m.left : m.right;
+  m.jaw = Math.abs(next) > .45 ? next : side*.75;
+}
+
+export function remember(s, knotted) {
+  if (!s.learn) return;
+  const m = s.brain;
+  m.caution = mix(m.caution,knotted ? 1 : 0,knotted ? .55 : .28);
+}
+
+function lead(s) {
+  const { hunt:h, sun:a, brain:m } = s;
+  const f = features(a,h);
+  const strength = min(1,m.samples/24);
+  const guess = [0,0,0], belief = m.caution * min(1,m.exits*.6);
+  for (let j = 0; j < 3; j++) for (let k = 0; k < N; k++) {
+    guess[j] += mix(m.weights[j*N+k],m.weights[(j+3)*N+k],.37)*f[k]*strength;
+  }
+  const predict = h.strikes ? .58 : .38;
+  const dx = predict*clamp(guess[0],-3,3), dy = predict*clamp(guess[1],-3,3);
+  const linger = h.strikes === 0 && s.roundTick < 106 ? belief : 0;
+  h.look.x = a.x + h.x*dx + h.u*dy + linger*(h.x*m.ahead+h.u*m.side)*.44;
+  h.look.y = a.y + h.y*dx + h.v*dy + linger*(h.y*m.ahead+h.v*m.side)*.44;
+  const seek = h.mode === "wind" && h.strikes ? min(a.z,.02) : a.z;
+  h.look.z = clamp(mix(seek+guess[2]*(h.strikes && h.mode !== "pursue" ? .16 : predict),m.high,min(.98,linger*1.75)),-1.36,1.36);
+}
+
+
+// First run past the light to get some water between the head and the
+// shoulders. Turn around the quarry, not around a spot on the screen.
+// The last turn widens and rises, so it can cross the incoming length.
+// There is no ring object. If the light runs or a fin catches, this misses.
+function circle(s) {
+  const { hunt:h, sun:a, animal:b } = s, nose = b.p[0], c = h.cast;
+  const drift = (1-clamp(c.arc/3,0,1))*.06+.01;
+  const follow = min(drift/(hypot(a.x-c.x,a.y-c.y)||1),.08);
+  c.x += (a.x-c.x)*follow; c.y += (a.y-c.y)*follow;
+  const x = nose.x-c.x, y = nose.y-c.y, d = hypot(x,y) || .01;
+  const turn = Math.atan2(y,x);
+  c.arc += c.sign*Math.atan2(sin(turn-c.last),cos(turn-c.last));
+  c.last = turn;
+  const far = hypot(a.x-c.x,a.y-c.y);
+  if (c.arc >= 7.6 || far > 4.6 || h.since > 600) {
+    h.mode = "wind"; h.since = 0; h.cast = null;
+    s.events.push({kind:"ready"});
+    return false;
+  }
+  const out = clamp((c.arc-4.65)*.78,0,1);
+  const along = clamp((c.radius+out*1.87-d)*1.18,-1.55,1.22);
+  h.look.x = nose.x + (x*along-y*c.sign)*2/d;
+  h.look.y = nose.y + (y*along+x*c.sign)*2/d;
+  // Dip the nose as soon as the high shoulder has crossed. Waiting
+  // until the charge leaves no room to answer the change of depth.
+  const dip = clamp((c.arc-6.63)*1.18,0,1);
+  h.look.z = .06+.1*sin(c.arc*2)+out*1.12 - dip*1.12;
+  return true;
+}
+
+function sweep(s) {
+  const { hunt:h, sun:a, animal:b } = s, nose = b.p[0];
+  const x = nose.x-a.x, y = nose.y-a.y, d = hypot(x,y);
+  if (d > 3.7) {
+    const sign = (b.sign*(h.strikes%2 ? 1 : -1));
+    const coast = a.down ? .1 : .32;
+    h.cast = { x:a.x+coast*a.vx, y:a.y+coast*a.vy, radius:2.02+.23*sin(h.strikes*7.8+b.angle*4), last:Math.atan2(y,x), arc:0, sign };
+    h.mode = "cast"; h.since = 0;
+    s.events.push({kind:"cast"});
+    circle(s);
+  } else if (h.since > 155) {
+    h.mode = "pursue"; h.since = 0;
+    lead(s);
+  } else {
+    h.look.x = nose.x + cos(b.yaw)*2; h.look.y = nose.y + sin(b.yaw)*2;
+    h.look.z = -.45;
+  }
+}
+
+export function hunt(s) {
+  const { hunt:h, sun:a, animal:b, brain:m } = s, head = b.p[0];
+  h.since++; h.safe = max(0,h.safe-1);
+  if (s.grab) {
+    return { target:{x:head.x+cos(b.yaw),y:head.y+sin(b.yaw),z:head.z*.97}, speed:2.1 };
+  }
+  if (s.learn && !h.escape && s.roundTick === 133) {
+    h.escape = true; m.exits++;
+    const dx = a.x-h.ax, dy = a.y-h.ay;
+    const w = m.exits === 1 ? 1 : .52;
+    m.ahead = mix(m.ahead,dx*h.x+dy*h.y,w); m.side = mix(m.side,dx*h.u+dy*h.v,w);
+    m.high = mix(m.high,a.z,w);
+  }
+  const dx = a.x-head.x, dy = a.y-head.y;
+  const range = hypot(dx,dy), closing = dx*cos(b.yaw)+dy*sin(b.yaw);
+  if (h.mode === "wind" && h.since > (h.strikes ? 77 : 43)) {
+    h.mode = "charge"; h.since = 0;
+    s.events.push({kind:"strike"});
+  } else if (h.mode === "charge" && h.since > 205) {
+    h.mode = range > 4.4 || closing > .8 ? "pursue" : "turn";
+    h.since = 0; h.strikes++;
+  } else if (h.mode === "pursue" && range < 4 && closing < .1) {
+    h.mode = "turn"; h.since = 0;
+  }
+  if (h.mode === "turn") { sweep(s); return { target:h.look, speed:5.4 }; }
+  if (h.mode === "cast" && circle(s)) return { target:h.look, speed:6.6 };
+  lead(s);
+  const speed = h.mode === "wind" ? (h.strikes ? 1.88 : 2.7) : h.mode === "pursue" ? 7.55+min(2.4,range*.22) : 6.7;
+  return { target:h.look, speed };
+}

@@ -43,7 +43,7 @@ export function body(seed) {
     a.r = radius * (i < 4 ? [.94,1.36,1.43,1.13][i] : (.92 + .16*sin(5*u)) * (1 - .79*Math.pow(u,6)));
     a.ox = a.x; a.oy = a.y; a.oz = a.z; a.load = 0;
   }
-  return { p, span, sign, angle, radius, squeeze:0, drag:0, speed:0, turn:0, yaw:atan2(p[0].y-p[1].y,p[0].x-p[1].x), pitch:0, strain:0 };
+  return { p, span, sign, angle, radius, squeeze:0, effort:0, rest:0, drag:0, speed:0, turn:0, yaw:atan2(p[0].y-p[1].y,p[0].x-p[1].x), pitch:0, strain:0 };
 }
 
 // Pairs close enough to meet during the constraint solve. Along an unbroken
@@ -139,11 +139,17 @@ export function swim(b, target, speed, clock) {
   }
   const pairs = [], press = neighbours(p,pairs,span);
   b.strain = press;
-  b.squeeze += (min(1,press/2)-b.squeeze)*.06;
-  b.drag += (max(0,press-11)*.18-b.drag)*.07;
+  // A prolonged squeeze tires the muscle. Let the skin slide until
+  // it has recovered. A loose tangle then runs off the end of the tail.
+  b.rest = max(0,b.rest-dt);
+  if (!b.rest) b.effort = max(0,b.effort + dt*(press > 12 ? 1 : -1.6));
+  if (b.effort > 4.55) { b.rest = 3.65; b.effort = 0; }
+  const grip = b.rest ? 0 : 1;
+  b.squeeze += (grip*min(1,press/2)-b.squeeze)*.06;
+  b.drag += (grip*max(0,press-11)*.18-b.drag)*.07;
   for (let i = 0; i < 6; i++) {
     if (i%2 === 0) flex(p,span);
     lengths(p,span,i%2);
-    contact(p,pairs,.8);
+    contact(p,pairs,.05+.75*grip);
   }
 }
