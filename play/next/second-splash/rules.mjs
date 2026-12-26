@@ -1,10 +1,10 @@
 // A hand is {down, x, y} in the lab's 400-wide picture. Drag in the
 // direction of the turn, anywhere. Hold to skim. Lift to jump. Hands off,
-// a crest throws the fish. Flat water gives the hand time to catch up.
+// the fish waits on the shore. On older tapes a crest threw it again.
 import { Math } from "../../kit/maths.mjs";
 import { STEP, clamp, random, tenth } from "../../kit/run.mjs";
 import { R, C, LIFE, angle, point, water, wrap } from "./water.mjs";
-import { both, breaks, grounds, meals, shoal, schools, scatter, settle, crossing, migration, swimOn, REACH, SWALLOW, WIN } from "./shoal.mjs";
+import { both, breaks, waits, grounds, meals, shoal, schools, scatter, settle, crossing, migration, swimOn, REACH, SWALLOW, WIN } from "./shoal.mjs";
 import { mind, rival } from "./rival.mjs";
 import { breakOn, landings, recover } from "./contact.mjs";
 
@@ -22,12 +22,21 @@ export const K = Object.freeze({
 // would sit on the shore for the whole race.
 // REACH opens White's fins at least that far. In 6 all fins open ALIKE,
 // so no fish has a wider bite than another, and both schools are food.
-export const FINGER = Object.freeze({
+const FINGERS = {
   3: Object.freeze({ points: true, full: 45, opening: 96, sweep: .6, wing: 65, reach: .6 }),
   4: Object.freeze({ points: true, full: 110, opening: 110, sweep: .6, wing: K.wing, reach: 1 }),
   5: Object.freeze({ points: false, full: 200, opening: 200, sweep: .6, wing: K.wing, reach: 0 }),
   6: Object.freeze({ points: true, full: 110, opening: 110, sweep: .6, wing: K.wing, reach: 1, alike: true }),
-});
+};
+// Up to 6 a fish without a finger bounced on by itself. From 7 on White
+// waits for one: 7 is the first race, 8 the second and 9 the bigger ones.
+export const FINGER = Object.freeze({ ...FINGERS, 7: FINGERS[3], 8: FINGERS[4], 9: FINGERS[6] });
+// The leagues that each race has had, the newest last.
+const RACES = [[3, 7], [4, 8], [5, 6, 9], [5, 6, 9]];
+// Who puts the finger down in the air means the next leap, however long
+// before the landing that lift comes. The end of the stroke that sent him
+// off is no new order, unless it is the landing it just missed.
+export const MISSED = 12;
 const NOSE = .33;
 const decay = Math.pow(.85, STEP / .5);
 
@@ -39,7 +48,7 @@ function swimmer(a) {
   };
 }
 
-export function start(seed = 1, { mode = "rival", level = 1, league = 6 } = {}) {
+export function start(seed = 1, { mode = "rival", level = 1, league = 9 } = {}) {
   const dice = random(seed);
   level = clamp(Math.trunc(level) || 1, 1, mode === "rival" && league ? RIVALS.length : 3);
   const s = {
@@ -48,12 +57,11 @@ export function start(seed = 1, { mode = "rival", level = 1, league = 6 } = {}) 
   };
   // Record the sea that the tape was made on. Original duels have no
   // league, the first fleet has 1. Only a new crowd has breaking throws.
-  // From 3 on each race has its own: the first 3, the second 4, then 6.
+  // From 3 on each race has its own, see RACES.
   // A bigger race with 5 still has the older aim, the older rivals and
   // a second school that nobody can eat yet.
   if (mode === "rival" && league) {
-    const own = level > 2 ? Math.max(5, Math.min(league, 6)) : level + 2;
-    s.league = league >= own ? own : level > 1 ? Math.min(league, 2) : 1;
+    s.league = RACES[level - 1].findLast(own => own <= league) ?? (level > 1 ? Math.min(league, 2) : 1);
   }
   if (mode !== "solo") {
     const side = dice.pick([-1, 1]);
@@ -87,6 +95,7 @@ function release(hand) {
   const shot = { dx: aim?.dx ?? 0, dy: aim?.dy ?? 0, spread: aim?.spread ?? 0, lift: true };
   if (hand?.tracking) shot.draw = hand.draw;
   if (hand?.points) shot.points = true;
+  if (hand?.ahead) shot.ahead = true;
   return shot;
 }
 
@@ -94,7 +103,7 @@ function stroke(f, input, league, points = false) {
   if (input?.cancel) { f.hand = null; return; }
   if (!f.hand && !input?.down) return;
   if (input && !input.down) { f.hand = release(f.hand); return; }
-  const h = f.hand ??= { x: tenth(input.x), y: tenth(input.y), recent: [], ...(points && { points }) };
+  const h = f.hand ??= { x: tenth(input.x), y: tenth(input.y), recent: [], ...(points && { points }), ...(league > 6 && !f.wet && { ahead: true }) };
   if (input) {
     const dx = tenth(input.x) - h.x, dy = tenth(input.y) - h.y;
     const distance = Math.hypot(dx, dy);
@@ -212,6 +221,12 @@ function board(s, f, i) {
   const speed = Math.hypot(radial, across);
   if (breaks(s) && f.hand?.spread > .15) f.curl = finLoad(f);
   if (f.hand && !i && FINGER[s.league]) f.hand.cup = 0;
+  // The finger was a little ahead of the fish. He goes on at once.
+  if (f.early) {
+    const { tick, ...shot } = f.early;
+    if (shot.ahead || s.tick - tick <= MISSED) f.hand = shot;
+    delete f.early;
+  }
   f.wet = true; f.since = s.tick;
   f.coast = clamp(across, -C, C);
   f.lean = Math.atan2(across, Math.abs(radial)) * .68;
@@ -290,8 +305,9 @@ function ride(s, f, i) {
   }
   // Still water takes the weight before the next leap. On a rising
   // wave, the crest throws a free fish while the water is still high.
+  // White on the newer tapes stays where he is until the finger sends him.
   const bounce = f.kick >= 12 ? K.skip : K.settle;
-  if (f.hand?.lift || (!f.hand && f.launches && t >= bounce)) depart(s, f, i);
+  if (f.hand?.lift || (!f.hand && f.launches && t >= bounce && (i || !waits(s)))) depart(s, f, i);
 }
 
 function fly(s, f, i) {
@@ -309,9 +325,13 @@ function fly(s, f, i) {
 
 function move(s, f, i) {
   f.px = f.x; f.py = f.y;
+  if (f.early && f.hand) delete f.early;
   if (!f.wet) fly(s, f, i);
   if (f.wet) ride(s, f, i);
-  if (f.hand?.lift) f.hand = null;
+  if (f.hand?.lift) {
+    if (!i && waits(s) && !f.wet && f.since < s.tick) f.early = { ...f.hand, tick: s.tick };
+    f.hand = null;
+  }
 }
 
 // If the finger stays as it is, what can lift the fish on this beach?
@@ -341,7 +361,9 @@ export function shadow(s, i = 0, rivals = []) {
   // A finger on the water sees where lifting now would send the fish.
   // A free fish first has to ride out the landing. Catch the actual
   // launch, including the slope of the wave that is still on its way.
-  if (f.wet && (f.hand || !f.launches)) f.hand = release(f.hand);
+  // Where he waits for the finger, show what a lift would do right now.
+  if (f.wet && (f.hand || !f.launches || !i && waits(s))) f.hand = release(f.hand);
+  if (f.early) delete f.early;
   const dots = [];
   // A race can be over before the fish gets there.
   const full = who => s.score[who] >= WIN - 1;
@@ -438,6 +460,7 @@ export function step(s, hand, other) {
     stroke(f, i === 0 ? hand : hands ? hands[i - 1] : other, s.league, !i && FINGER[s.league]?.points);
     move(s, f, i);
   }
+  if (waits(s) && s.players[0].hand) s.touched = s.tick;
   if (s.league) landings(s);
   // The opening lasts until White has held its fins open in flight.
   // A late press can finish opening them on the shore it came down on.

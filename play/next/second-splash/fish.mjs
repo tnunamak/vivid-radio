@@ -239,13 +239,17 @@ function heading(f) {
   return -Math.atan2(x, -y);
 }
 
+// Without a finger White looks at the gold with his fins folded. Once in a
+// while of waiting he lifts his nose and looks at the player.
+const GLANCE = { from: 170, ticks: 130 };
+
 export function flier(i) {
   const red = i !== 0;
   const { body, mirror, uniforms: u } = model(red, i);
   const root = new T.Group(), frame = new T.Group();
   const nose = new T.Vector3(), centre = new T.Vector3();
   root.add(frame); frame.add(body);
-  let bearing, spread, lean, tension, size, fold, hit, crowd;
+  let bearing, spread, lean, tension, size, fold, hit, crowd, calm, glance;
   return { root, mirror,
     reset(f, level = 1, count = 2) {
       crowd = count > 2;
@@ -253,10 +257,10 @@ export function flier(i) {
       root.visible = !!f; mirror.visible = !!f?.wet;
       if (!f) return;
       u.level.value = level;
-      bearing = heading(f); spread = .56; lean = tension = fold = 0;
+      bearing = heading(f); spread = .56; lean = tension = fold = calm = glance = 0;
       hit = null;
     },
-    tick(f, tick, players) {
+    tick(f, tick, players, rested = 0, gold = null) {
       if (!f) return;
       if (f.sweep?.tick === tick) hit = f.sweep;
       // Reef the fins before a close pass at the food. Two fish can
@@ -267,9 +271,12 @@ export function flier(i) {
       }
       const close = clamp((14-gap)/9, 0, 1);
       fold += (close - fold) * (close > fold ? .28 : .13);
-      const d = heading(f) - bearing;
+      const waits = rested > 24;
+      calm += (waits - calm) * (waits ? .04 : .3);
+      glance = Math.sin(Math.PI * clamp((rested - GLANCE.from) / GLANCE.ticks, 0, 1));
+      const d = (waits ? -Math.atan2(gold.x - f.x, f.y - gold.y) : heading(f)) - bearing;
       const turn = Math.atan2(Math.sin(d), Math.cos(d));
-      bearing += clamp(turn * .29, -.35, .35);
+      bearing += waits ? clamp(turn * .07, -.05, .05) : clamp(turn * .29, -.35, .35);
       const flying = !f.wet && tick - f.since > 12;
       const bank = f.hand?.spread ?? 0;
       // What can catch with a fin must be visible. A cupped landing
@@ -278,7 +285,7 @@ export function flier(i) {
       const wet = cup == null ? .72 + .37 * bank : .59 + .24 * bank + .35 * cup;
       const wing = f.span == null ? .98 : .64 + .44 * f.span;
       const open = !f.launches ? 1 : f.wet ? wet : wing + .16 * bank;
-      const free = flying ? (f.span == null ? .68 : .4 + .64 * f.span) : .33;
+      const free = flying ? (f.span == null ? .68 : .4 + .64 * f.span) : .33 - .19 * calm;
       spread += ((f.hand ? open : free) - spread) * .18;
       const tilt = f.hand ? f.hand.dx * Math.cos(bearing) - f.hand.dy * Math.sin(bearing) : 0;
       lean += (clamp(tilt - turn * .77, -1, 1) - lean) * .16;
@@ -315,7 +322,7 @@ export function flier(i) {
       // flight as seen on glass, so Red's windup gives away its line.
       nose.set(f.x - Math.sin(bearing), -f.y + Math.cos(bearing), 0).project(camera);
       const facing = Math.atan2((centre.x - nose.x) * aspect, nose.y - centre.y);
-      body.rotation.set(.14 + .43 * slap - tension * .22 + .36 * lift, lean * .49 + roll * .93,
+      body.rotation.set(.14 + .43 * slap - tension * .22 + .36 * lift + .62 * glance, lean * .49 + roll * .93 + .3 * glance * Math.sin(glance * 5),
         facing - roll * .46, "ZXY");
       const breathe = !tick ? red ? -.18 : .23 * (1 + Math.sin(time * 6.7)) : 0;
       mirror.visible = f.wet;

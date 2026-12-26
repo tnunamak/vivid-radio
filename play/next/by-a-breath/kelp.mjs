@@ -162,7 +162,7 @@ void main() {
 }`;
 
 export function kelp(gl) {
-  const shader = program(gl, vertex, fragment);
+  const shader = program(gl, vertex, fragment, "kelp 1");
   const buffer = gl.createBuffer(), index = gl.createBuffer(), links = [];
   for (let i = 0; i < 27; i++) {
     if (i % 3 === 2) continue;

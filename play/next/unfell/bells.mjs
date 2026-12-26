@@ -301,8 +301,8 @@ void main(){
 }`;
 
 export function medusae(gl, noise) {
-  const skin = program(gl, cap, silk), wheel = program(gl, cap, comb);
-  const filaments = program(gl, threads, lace);
+  const skin = program(gl, cap, silk, "bells 1"), wheel = program(gl, cap, comb, "bells 2");
+  const filaments = program(gl, threads, lace, "bells 3");
   let previous, shapes;
   return (s, across, sky, light, level) => {
     if (s.world !== previous) {

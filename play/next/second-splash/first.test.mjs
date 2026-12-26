@@ -37,10 +37,12 @@ test("a race recorded under older rules still ends the same", async () => {
   assert.equal(run({ level: 3, league: 5 }), "d88aba32");
   assert.equal(run({ level: 4, league: 5 }), "9e64ea12");
   assert.equal(run({ level: 3, league: 2 }), "0e44a8cf");
-  assert.notEqual(run({ level: 3, league: 6 }), "d88aba32");
-  assert.deepEqual([1, 2, 3, 4].map(level => start(4417, { level }).league), [3, 4, 6, 6]);
+  assert.equal(run({ level: 3, league: 6 }), "01c2a2e4");
+  assert.equal(run({ level: 4, league: 6 }), "dd974746");
+  for (const [level, old] of [[1, 3], [2, 4], [3, 6], [4, 6]]) assert.notEqual(run({ level, league: 9 }), run({ level, league: old }));
+  assert.deepEqual([1, 2, 3, 4].map(level => start(4417, { level }).league), [7, 8, 9, 9]);
   // What every earlier version of the game wrote down stays what it was.
-  for (const [league, own] of [[1, [1, 1, 1, 1]], [2, [1, 2, 2, 2]], [3, [3, 2, 2, 2]], [5, [3, 4, 5, 5]]]) {
+  for (const [league, own] of [[1, [1, 1, 1, 1]], [2, [1, 2, 2, 2]], [3, [3, 2, 2, 2]], [5, [3, 4, 5, 5]], [6, [3, 4, 6, 6]]]) {
     assert.deepEqual([1, 2, 3, 4].map(level => start(4417, { level, league }).league), own);
   }
   assert.equal(start(4417, { level: 2, league: 0 }).league, undefined);
@@ -154,10 +156,10 @@ test("the drawn hand finds a place clear of the fish's face for its whole stroke
   assert.ok(clearance({ x: 262, y: 700 }, { x: 60, y: 0 }, [face]) < CLEAR);
 });
 
-test("a finger that never points wins next to nothing", () => {
+test("on an older tape a fish that bounces on without a finger wins next to nothing", () => {
   let wins = 0, most = 0;
   for (let seed = 1; seed <= 30; seed++) {
-    const s = start(seed);
+    const s = start(seed, { league: 3 });
     while (!s.over && s.tick < 9600) step(s, s.tick ? null : press());
     assert.ok(s.over);
     wins += s.winner === 0;
@@ -170,6 +172,7 @@ test("Red shows off when he leads and plays on when he is behind, in the first r
   const at = (score, league = 3) => swagger({ ...start(5, { league }), score });
   assert.ok(at([0, 2]) > at([0, 1]) && at([0, 1]) > at([1, 1]));
   assert.ok(at([3, 1]) <= at([1, 1]));
+  assert.equal(at([0, 4], 7), at([0, 4]));
   assert.equal(at([0, 4], 1), 0);
   for (const level of [2, 3]) assert.equal(swagger({ ...start(5, { level }), score: [0, 4, 0, 0] }), 0);
 });

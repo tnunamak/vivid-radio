@@ -13,7 +13,7 @@ let seed = query.has("seed") ? Number(query.get("seed")) | 0 : crypto.getRandomV
 const options = { spendBoth: query.has("both") ? query.get("both") === "1" : N.spendBoth };
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let s, pointer, queue, log, started, effects, spines, tails, hints, clock, owed, previous, lastTurn;
-let audible = true, waited = 0, bad = 0;
+let audible = true, bad = 0;
 const look = { clock: 0, spines: null, tails: null, effects: null, hints: null, started: false, calm, near: -1 };
 
 // These are the actual page strokes, in the same format as run().
@@ -138,10 +138,10 @@ function frame(now) {
   previous = now;
   if (scene) {
     let ready;
-    try { ready = scene.ready(); } catch (e) { console.warn(e); plain(); ready = true; }
+    try { ready = scene.ready(dt); } catch (e) { console.warn(e); ready = "late"; }
     // The match waits for its picture, but not for ever: some cards never say they are done.
-    if (!ready && (waited += dt) < 5) return;
-    if (!ready) plain();
+    if (ready === "waiting") return;
+    if (ready === "late") plain();
   }
   owed += dt;
   while (owed >= STEP) {

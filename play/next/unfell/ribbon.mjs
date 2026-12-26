@@ -84,7 +84,7 @@ void main(){
 // The same knot can appear on both sides of a sharp bank. Average the
 // normals over the neighbouring knots and seal the join with a spark.
 export function strands(gl) {
-  const fibre = program(gl, vertex, fragment);
+  const fibre = program(gl, vertex, fragment, "ribbon 1");
   const { data, draw } = mesh(gl, [2, 2, 2, 4], 2400);
   const lengths = new Float32Array(SPAN + 1);
   const x = new Float32Array(SPAN + 1), y = new Float32Array(SPAN + 1);

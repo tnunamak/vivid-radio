@@ -117,8 +117,8 @@ void main(){
 }`;
 
 export function spray(gl) {
-  const streams = program(gl, sheet, cap), drops = program(gl, balls, lens);
-  const foam = program(gl, bubbles, air), trail = new Float32Array(24 * 3);
+  const streams = program(gl, sheet, cap, "spray 1"), drops = program(gl, balls, lens, "spray 2");
+  const foam = program(gl, bubbles, air, "spray 3"), trail = new Float32Array(24 * 3);
   return (s, across, scene, level) => {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);

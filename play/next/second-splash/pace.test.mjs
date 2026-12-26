@@ -159,7 +159,7 @@ test("show a press in time to catch the crest and repeat on the next flight if m
 });
 
 test("a tap in flight leaves the invitation open, a held landing shows the pull and the lift", () => {
-  const s = start(37), f = s.players[0];
+  const s = start(37, { league: 3 }), f = s.players[0];
   const touch = (down, x = 186) => step(s, { down, x, y: 436 });
   touch(true);
   touch(false);

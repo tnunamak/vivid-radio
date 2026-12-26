@@ -23,7 +23,7 @@ const rungs = ladder("unfell", { most: LEVELS });
 const dawn = $("#dawn"), beam = $("#first-beam"), star = $("#first-star");
 const mute = $("#mute"), pair = $("#pair");
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-let changeUntil = 0;
+let changeUntil = 0, failures = 0;
 function setMuted(value) {
   sound.mute(value);
   mute.setAttribute("aria-pressed", String(value));
@@ -163,7 +163,7 @@ canvas.addEventListener("webglcontextlost", e => {
   firstLight();
   dawn.classList.remove("lit");
 });
-canvas.addEventListener("webglcontextrestored", () => { draw = painter(gl); size(); then = null; });
+canvas.addEventListener("webglcontextrestored", () => { failures = 0; draw = painter(gl); size(); then = null; });
 addEventListener("resize", size);
 calm.addEventListener("change", size);
 addEventListener("hashchange", open);
@@ -217,11 +217,19 @@ function frame(now) {
     if (s.phase === "over") finish();
   }
   if (dawn.classList.contains("lit") && s.phase !== "over" && pace.sample(now)) size();
-  if (!draw) {
+  if (failures > 2) { firstLight(); return; }
+  try {
+    if (!draw) {
+      firstLight();
+      draw = painter(gl);
+    } else if (!draw(s, stage, pace.level)) firstLight();
+    else if (!dawn.classList.contains("lit")) dawn.classList.add("lit");
+  } catch (error) {
+    if (dawn.classList.contains("lit")) throw error; // One bad picture is only one.
     firstLight();
-    draw = painter(gl);
-  } else if (!draw(s, stage, pace.level)) firstLight();
-  else if (!dawn.classList.contains("lit")) dawn.classList.add("lit");
+    if (++failures > 2) say("The detailed picture could not start. The fall can still be played.");
+    console.warn(error);
+  }
 }
 size();
 open();

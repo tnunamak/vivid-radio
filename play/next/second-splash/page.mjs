@@ -4,11 +4,11 @@ import { colours, names } from "./coats.mjs";
 import { oceanSound } from "./sound.mjs";
 import { prepare } from "./voices.mjs";
 import { RIVALS, launch, start, step } from "./rules.mjs";
-import { meals, shoal, WIN } from "./shoal.mjs";
+import { meals, rest, shoal, WIN } from "./shoal.mjs";
 import { createView } from "./view.mjs";
 import { onWater } from "./lens.mjs";
 import { beside, clearance, CLEAR, place, PULL } from "./hint.mjs";
-import { firstPress, firstTurn, invite, steering, tempo } from "./pace.mjs";
+import { firstPress, firstTurn, invite, ready, steering, tempo } from "./pace.mjs";
 
 const canvas = document.querySelector("canvas");
 const press = document.querySelector("#press");
@@ -186,7 +186,6 @@ function tick() {
   if (finger) aimed = !finger.down && !finger.cancel && you.launches && steering(you);
   // The full cup can beat a slow thumb by a moment. That is still a lift.
   if (aimed && !you.wet && you.launches > 1 && s.tick - you.since < 30) aimedFlight = you.launches;
-  aimed &&= you.wet;
   const events = step(s, finger);
   const catches = events.filter(e => e.kind === "scatter");
   // The free opening, a bounce and a leap that went by itself don't count.
@@ -194,6 +193,8 @@ function tick() {
     if (events.some(e => e.kind === "leap" && !e.who)) aimedFlight = aimed ? you.launches : -1;
     if (catches.some(e => e.who === 0) && you.launches === aimedFlight) lifts++;
   }
+  // In the air it is over, unless the lift waits for the landing.
+  aimed &&= you.wet || !!you.early;
   if (catches.length || events.some(e => e.kind === "take" || e.meal)) score(catches);
   if (!tape) {
     sound.hit(s, pressed);
@@ -206,14 +207,16 @@ function tick() {
 
 function showPress(waiting) {
   const f = s.players[0], teach = !tape && lifts < KNOWN && s.league > 2;
-  const turn = teach && (log.length ? firstTurn(s) : invite(waiting));
+  const turn = !tape && ready(s, teach) || teach && (log.length ? firstTurn(s) : invite(waiting));
   let t = turn || teach && firstPress(s);
   if (!t || t >= 1) { press.hidden = true; return; }
   if (calm) t = turn ? .69 : .41;
   const a = view.screen(f), b = view.screen(shoal(s));
   const dx = b.x - a.x, dy = b.y - a.y, far = Math.max(1, Math.hypot(dx, dy));
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  const line = { x: dx / far, y: dy / far }, way = f.wet ? launch(f) : f;
+  // A fish that waits looks at the gold.
+  const line = { x: dx / far, y: dy / far };
+  const way = !f.wet ? f : rest(s) ? { vx: shoal(s).x - f.x, vy: shoal(s).y - f.y } : launch(f);
   const ahead = 4.5 / (Math.hypot(way.vx, way.vy) || 1);
   const face = view.screen({ x: f.x + way.vx * ahead, y: f.y + way.vy * ahead });
   let at;

@@ -184,7 +184,7 @@ void main() {
 }`;
 
 export function burst(gl) {
-  const crest = program(gl, wall, tear), shower = program(gl, drops, bead);
+  const crest = program(gl, wall, tear, "arrival 1"), shower = program(gl, drops, bead, "arrival 2");
   const drawRim = grid(gl, segments, tiers);
   return f => {
     if (!f.splashes.length) return;

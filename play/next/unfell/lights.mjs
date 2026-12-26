@@ -94,7 +94,7 @@ void main(){
 // Two passes put the catches in the reflection and the sun and score on
 // this side of the horizon. Their colours always come from the same shores.
 export function beacons(gl) {
-  const dots = program(gl, photometry, rays);
+  const dots = program(gl, photometry, rays, "lights 1");
   const { data, draw } = mesh(gl, [2, 2, 4, 3], 1024 * 6);
   let n = 0;
   function sign(mode, x, y, r, c, light, amount = 1, shape = mode === 5 ? 0 : +(c === SIDE[1])) {

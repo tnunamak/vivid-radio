@@ -75,7 +75,7 @@ void main(){
 }`;
 
 export function contact(gl) {
-  const shader = program(gl, vertex, fragment);
+  const shader = program(gl, vertex, fragment, "contact 1");
   return f => {
     if (!f.grab || f.end) return;
     const { x, h, z, strength, target, at } = f.grab;

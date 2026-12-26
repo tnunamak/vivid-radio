@@ -125,7 +125,7 @@ void main() {
 }`;
 
 export function streams(gl) {
-  const shader = program(gl, vertex, fragment);
+  const shader = program(gl, vertex, fragment, "streams 1");
   const points = new Float32Array(25 * 4);
   let detail = 1;
   function strip(line, side, strength, kind, count, age, spin) {

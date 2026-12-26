@@ -1,6 +1,7 @@
 // The stage fills a portrait phone. On wide screens the same play area
 // stays in the middle of a wider sea. Fingers use the inverse transform.
 import { W, H } from "../../kit/run.mjs";
+import { queueProgram, finishPrograms } from "../../kit/glass.mjs";
 
 export function view(width, height) {
   const across = Math.max(W, width * 640 / height);
@@ -10,54 +11,22 @@ export function view(width, height) {
   };
 }
 
-const compiling = new WeakMap();
-
-// Queue all the links before asking for results. A phone can compile
-// them together while the opening star is already in flight.
-export function program(gl, vertex, fragment) {
-  const p = gl.createProgram();
-  function add(kind, source) {
-    const sh = gl.createShader(kind);
-    gl.shaderSource(sh, "#version 300 es\nprecision highp float;\n" + source);
-    gl.compileShader(sh);
-    gl.attachShader(p, sh);
-    gl.deleteShader(sh);
-    return sh;
-  }
-  const v = add(gl.VERTEX_SHADER, vertex), f = add(gl.FRAGMENT_SHADER, fragment);
-  gl.linkProgram(p);
+// The shared gate links the programs; this game's uniform layout stays here.
+export function program(gl, vertex, fragment, name) {
+  const prefix = "#version 300 es\nprecision highp float;\n";
   const locations = {};
-  function finish() {
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-      throw new Error([gl.getProgramInfoLog(p), gl.getShaderInfoLog(v), gl.getShaderInfoLog(f)].join("\n"));
-    }
-    const size = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  const p = queueProgram(gl, name, prefix + vertex, prefix + fragment, id => {
+    const size = gl.getProgramParameter(id, gl.ACTIVE_UNIFORMS);
     for (let i = 0; i < size; i++) {
-      const { name } = gl.getActiveUniform(p, i);
-      locations[name.replace(/\[0\]$/, "")] = gl.getUniformLocation(p, name);
+      const { name } = gl.getActiveUniform(id, i);
+      locations[name.replace(/\[0\]$/, "")] = gl.getUniformLocation(id, name);
     }
-  }
-  if (!compiling.has(gl)) compiling.set(gl, []);
-  compiling.get(gl).push({ p, finish });
+  });
   return { use() { gl.useProgram(p); return locations; } };
 }
 
-export function readyToPaint(gl) {
-  const todo = compiling.get(gl), parallel = gl.getExtension("KHR_parallel_shader_compile");
-  compiling.delete(gl);
-  gl.flush();
-  return () => {
-    if (!todo.length) return true;
-    const end = performance.now() + 3;
-    do {
-      const shader = todo.at(-1);
-      if (parallel && !gl.getProgramParameter(shader.p, parallel.COMPLETION_STATUS_KHR)) return false;
-      shader.finish();
-      todo.pop();
-    } while (todo.length && parallel && performance.now() < end);
-    return !todo.length;
-  };
-}
+// However late the picture is, the fall is played under its first light until then.
+export function readyToPaint(gl) { const poll = finishPrograms(gl); return () => poll() === "ready"; }
 
 export const projection = `
 uniform float across;
