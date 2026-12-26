@@ -227,7 +227,7 @@ test("the station takes what the sea notes about its pace, and after one tap the
   const kept = {}, store = {getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v }}, sent = []; let now = 0, reach = false
   const make = () => createReport({store, stoppable: () => reach, post: text => sent.push(JSON.parse(text)), clock: () => now, about: {wide: 412, weak: true}}), report = make(), picture = () => { now += 60; report.picture({every: 60, steps: 3.6, moving: 9, drawing: 4, card: 50}, 700000, 4) }
   report.canvas(false); report.canvas(true)
-  report.say("lead", {chip: "a chip"}); report.say("whole"); for (let i = 0; i < 300; i++) picture(); report.send()
+  report.say("lead", {chip: "a chip"}); report.say("shaders", {programs: 90, waiting: 3}); report.part(); report.say("whole"); for (let i = 0; i < 300; i++) picture(); report.send()
   assert.equal(sent.length, 0, "nothing leaves before the page has said so"); report.open(); for (let i = 0; i < 600; i++) picture()
   report.send(); assert.equal(sent.length, 0, "nor while the welcome still covers the way to stop it"); reach = true; for (let i = 0; i < 600; i++) picture()
   report.send(); assert.ok(sent.length >= 2 && sent.every(pieceOk), "the station would refuse this"); const paces = sent.flatMap(p => p.events).filter(e => e[1] === "pace"); assert.ok(paces.length >= 2 && paces.every(e => e[2].card === 50 && e[2].every === 60))
@@ -305,9 +305,9 @@ test("what belongs to an opening stays with it, and a glow keeps its halo", () =
 })
 test("a sea that breaks while it opens leaves no worker behind", async () => {
   const start = files["live.js"].indexOf("    try { await made.begin("), body = files["live.js"].slice(start, files["live.js"].indexOf("arriving = false; pace", start)); assert.ok(start > 0)
-  const open = new (Object.getPrototypeOf(async () => {}).constructor)("made", "kept", "last", "present", "rows", "at", "HZ", "SILENCE", "breathe", body)
+  const open = new (Object.getPrototypeOf(async () => {}).constructor)("made", "kept", "last", "present", "rows", "at", "HZ", "SILENCE", "breathe", "report", body)
   for (const [shown, times] of [[false, 1], [true, 0]]) { let gone = 0; const made = {begin: async () => { throw Error("broken") }, dispose: () => gone++}
-    await assert.rejects(open(made, shown, null, null, null, 0, 60, {}, null), /broken/); assert.equal(gone, times, shown ? "the page itself lets go of a sea it shows" : "a sea never shown is thrown away") }
+    await assert.rejects(open(made, shown, null, null, null, 0, 60, {}, null, {}), /broken/); assert.equal(gone, times, shown ? "the page itself lets go of a sea it shows" : "a sea never shown is thrown away") }
   assert.match(files["sea.js"], /owned\.push\(\{dispose: ctx\.make\.stop\}\)/); assert.match(files["sea.js"], /owned\.push\(parts\.at\(-1\)\)/)
 })
 test("a beat travels through the distance and swells: no place in it flashes", async () => {

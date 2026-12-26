@@ -99,6 +99,8 @@ export function createReport({store, post, stoppable = () => true, clock = () =>
   say("visit", {where: "sea", ...about})
   return {
     say, get quiet() { return quiet },
+    /** What was counted until now stands for itself: the pictures of an opening are not those of a world that stands. */
+    part() { cut() },
     /** The page has said that it does this. Before that nothing leaves, nor while the way to stop it is out of reach. */
     open() { told = true },
     canvas(preserved) { if (!sawCanvas && typeof preserved === "boolean") { sawCanvas = true; say("canvas", {preserved: Number(preserved)}) } },
@@ -252,9 +254,9 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     }
     // The first time, the lead swims as soon as it can, and the world grows round it. Later there is a whole picture to keep until the next.
     arriving = !last; let kept = false
-    try { await made.begin(rows?.[Math.round(at * HZ)] ?? SILENCE, breathe, last ? undefined : present); if (last) await present() }
+    try { await made.begin(rows?.[Math.round(at * HZ)] ?? SILENCE, breathe, last ? undefined : present, last ? undefined : report.say); if (last) await present() }
     catch (error) { if (!kept) made.dispose(); throw error } // it never came onto the page, so nothing else lets it go
-    arriving = false; pace = createPace({scale}); cut = true; since0 = 0; report.say("whole") // cut: the phone may have been turned meanwhile
+    arriving = false; pace = createPace({scale}); cut = true; since0 = 0; report.part(); report.say("whole") // cut: the phone may have been turned meanwhile
   }
   function stop() { // the usual world takes over
     if (lost) return
@@ -345,7 +347,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     if (owed && pictures.size < 2 && (!cut || arriving || !pictures.size)) { // two pictures may wait on the card, never three
       const began = performance.now(); if (cut && !arriving) { cut = false; const [w, h] = measure(); if (w !== canvas.width || h !== canvas.height) world.resize(w, h) } world.draw(); doors?.picture(world, canvas); const mark = gl.fenceSync(37143, 0); gl.flush(); const drawn = performance.now()
       settled(gl); if (lost) { if (mark) gl.deleteSync(mark); return } if (!pictures.add(mark, drawn)) { if (mark) gl.deleteSync(mark); stop(); return } ask(gl)
-      if (!arriving) report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card: sample}, canvas.width * canvas.height, ticks)
+      report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card: sample}, canvas.width * canvas.height, ticks)
       moving = walked = 0; ticks = 0; pictured = true
       world.spare(since0); const word = arriving ? "" : pace.picture(since0, sample); sample = null; since0 = 0; owed = false
       if (word === "hopeless") { stop(); return } // it may be slow, but not a slide show

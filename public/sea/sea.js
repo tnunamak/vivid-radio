@@ -136,12 +136,13 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
     next(plan, history) { if (history) water.history = [...history]; water.heard = heardIn(plan); water.ends = frame.t + plan.length / 60; water.cues = cuesFrom(plan).map(c => ({...c, t: c.t + frame.t})); if (doors) water.beats = beatsFrom(plan).map(t => t + frame.t) }, // call before the first step of the next song: the world goes on, only the releases are new
     step(music = SILENCE) { for (const _ of stepping(music)); },
     /** The first step and all that the first picture needs, in small pieces. For openSea only. */
-    async begin(music, breathe, show) { for (const small of stepping(music)) await breathe(small); await this.ready(breathe, show) },
+    async begin(music, breathe, show, say) { for (const small of stepping(music)) await breathe(small); await this.ready(breathe, show, say) },
     // A patient sea needs this between its first step and its first picture: the shaders are handed to the card one thing at a time.
     // With `show` the page need not wait for all of it. First come the light and the lead, `show` is called, and from then on the page may
     // step and draw between any two pieces. Everything else joins when its shader stands, nearest first and still hidden in the light,
     // and at last the light draws back from the lead outwards. Nothing pops, and nothing is drawn before it can be drawn quickly.
-    async ready(breathe, show) {
+    // `say` hears what has just come to its end, so a slow opening on somebody's phone can be told apart from another.
+    async ready(breathe, show, say = () => {}) {
       const hand = async (all, root, lens, target) => {
         for (const o of all) {
           const had = renderer.info.programs.length; compile(o, root, lens, target)
@@ -169,9 +170,10 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
         for (const o of others) { // its picture and its shadow go to the card together: two waits for each thing would let the card idle
           const had = renderer.info.programs.length, t = dark?.of.get(o); compile(o, scene, camera, null); if (t) compile(t, dark.all, dark.map.cam, dark.map.target)
           if (renderer.info.programs.length > had) await breathe(); o.met = true; join() }
+        say("shaders", {programs: renderer.info.programs.length, waiting: hidden.size})
         await until(() => { join(); return !hidden.size }); for (const [o, mask] of hidden) { o.layers.mask = mask; delete o.met }
-        for (const _ of carving) await breathe()
-        await until(() => ctx.make.idle); dawn = 2; await late(); return
+        say("joined"); for (const _ of carving) await breathe()
+        say("far"); await until(() => ctx.make.idle); say("helper"); dawn = 2; await late(); return
       }
       await shade(); for (const [thing, lens, target] of ctx.early) await hand(within(thing), thing, lens, target)
       await hand(everything, scene, camera, null)
