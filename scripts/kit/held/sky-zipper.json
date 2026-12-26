@@ -33,7 +33,7 @@
      "p = mix(.40, -.38, loud)",
      "y = v - .5",
      "up = max(0, y - p)",
-     "gap = .025 + .55*up - .2*up*up",
+     "gap = .025 + .80*up - .34*up*up",
      "x = side*(gap + u*.22)",
      "z = .05*sin(w + v*7 + k*2)*u + .22*up*(1 - u)^3"
     ],
@@ -62,7 +62,7 @@
      "y = t - .49",
      "p = mix(.40, -.38, loud)",
      "up = max(0, y - p)",
-     "gap = .025 + .55*up - .2*up*up",
+     "gap = .025 + .80*up - .34*up*up",
      "x = side*(gap - .04 + .06*v)",
      "z = .012 + .004*sin(w + t*9)",
      "r = .010*(1 + .4*smooth(.6, 1, 1 - v))"
@@ -86,7 +86,7 @@
      "p = mix(.40, -.38, loud)",
      "y = p + v*(.5 - p)",
      "up = y - p",
-     "gap = .025 + .55*up - .2*up*up",
+     "gap = .025 + .80*up - .34*up*up",
      "x = (u*2 - 1)*gap",
      "z = -.03 + .02*sin(w + v*5)"
     ],
@@ -131,9 +131,10 @@
    }
   ]
  },
+ "company": {"count": 3, "seconds": 50, "face": "same", "lines": ["x = if(i < .5, 0, if(i < 1.5, -6.5, 6))", "y = if(i < .5, 0, if(i < 1.5, 3.5, -4)) + .4*sin(w + i*2)", "z = if(i < .5, 0, if(i < 1.5, -7, -9))", "size = if(i < .5, 1, .6)", "roll = if(i < .5, 0, if(i < 1.5, .5, -.4)) + .08*sin(w + i)", "late = i/3"]},
  "answers": {
   "open": [
-   "gather",
+   "loud",
    1
   ],
   "glow": [
@@ -158,13 +159,6 @@
   ],
   "stay": 40
  },
- "meets": {
-  "skins": [
-   "any"
-  ],
-  "companies": [
-   "any"
-  ]
- },
+ "meets": {"skins": [], "companies": []},
  "rare": "seldom"
 }
