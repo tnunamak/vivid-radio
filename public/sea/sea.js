@@ -19,6 +19,7 @@ import * as THREE from "/vendor/three-160.module.js"
 import {createHelper} from "./helper.js"
 import {createWarm} from "./warm.js"
 import {createAir, createCaustics, createWater} from "./water.js"
+import {createPace} from "./pace.js"
 import {createPost} from "./post.js"
 import {createFar} from "./surface.js"
 import {beatsFrom, cuesFrom} from "./cues.js"
@@ -55,8 +56,8 @@ export async function openSea(options, breathe) {
   catch (error) { for (const thing of owned.reverse()) try { thing.dispose?.() } catch { /* the rest goes all the same */ } throw error } // nobody holds the half-made sea: its workers and pictures go with it
   return r.value
 }
-function* making({canvas, width, height, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = [], doors = null, owned = []}) {
-  const q = QUALITY[quality]
+function* making({canvas, width, height, scale, quality = "strong", seed = 17, dial = .5, reduced = false, only, fixedLife, view, patient = false, plan, history = [], doors = null, owned = []}) {
+  const q = QUALITY[quality], pace = createPace({phone: q.name === "phone", scale})
   const renderer = new THREE.WebGLRenderer({canvas, alpha: !!doors, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: !patient}) // films read the canvas later. A page does not, and keeping it costs a copy of every picture
   renderer.setPixelRatio(1); renderer.setSize(width, height, false)
   renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.info.autoReset = false; renderer.setClearAlpha(1)
@@ -71,14 +72,14 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
   water.cues = plan ? cuesFrom(plan) : [] // [{t, size}] the song's releases, known from the start
   water.beats = doors && plan ? beatsFrom(plan) : []
   yield
-  const far = createFar(water, seed, q, renderer, patient); owned.push(far)
+  const far = createFar(water, seed, q, renderer, patient, pace); owned.push(far)
   yield
   const sky = new THREE.Mesh(new THREE.BoxGeometry(200, 200, 200), new THREE.ShaderMaterial({side: THREE.BackSide, depthWrite: false, uniforms: far.uniforms,
     vertexShader: "varying vec3 d; void main(){d=position; gl_Position=(projectionMatrix*modelViewMatrix*vec4(position,1.)).xyww;}",
     fragmentShader: water.glsl + far.glsl + "varying vec3 d; void main(){gl_FragColor=vec4(seaFar(normalize(d)),1.);}"}))
   sky.renderOrder = 1000; /* last of all that is solid, and as far as can be: painted only where nothing stands */ sky.frustumCulled = false; scene.add(sky)
   const stream = k => { let s = Math.imul(seed + 1, 0x9E3779B1) ^ Math.imul(k + 1, 0x85EBCA6B); return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
-  const ctx = {THREE, renderer, camera, water, post, quality: q, random, seed, reduced, patient, history, built: {whole: !patient}, make: createHelper(patient), early: [], late: [], // what is drawn aside, as [thing, lens, target]: early before the first picture, late when the world stands (whole)
+  const ctx = {THREE, renderer, camera, water, post, pace, quality: q, random, seed, reduced, patient, history, built: {whole: !patient}, make: createHelper(patient), early: [], late: [], // what is drawn aside, as [thing, lens, target]: early before the first picture, late when the world stands (whole)
     aside(list, target, materials) { const all = new THREE.Group(), plane = new THREE.PlaneGeometry(2, 2); for (const m of materials) if (m) all.add(new THREE.Mesh(plane, m)); list.push([all, camera, target]) }} // the shaders of passes that fill a picture
   const frame = {t: 0, dt: 1 / 60, n: 0, music: SILENCE, life: dial, dial, camera,
     lead: {position: new THREE.Vector3(), velocity: new THREE.Vector3(), forward: new THREE.Vector3(0, 1, 0), pulse: 0, squeeze: 0}}
@@ -149,9 +150,9 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
   return {
     /** The picture in another size or shape, at once: the world stays as it is. Draw right after it, for the canvas is empty until then. */
     resize(w, h) { renderer.setSize(w, h, false); post.resize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix() },
-    renderer, scene, camera, water, post, frame, lit,
+    renderer, scene, camera, water, post, frame, lit, pace,
     /** The page says how long it was from the last picture to this one (milliseconds), so that work which can wait does. */
-    spare(ms) { far.spare(ms) },
+    spare(ms, cardMs, loading = true) { return pace.picture(ms, cardMs, loading, far.opening) },
     set dial(x) { frame.dial = Math.min(1, Math.max(0, x)) },
     get dial() { return frame.dial },
     shift(seconds) { for (const c of water.cues) c.t += seconds; water.beats = water.beats.map(t => t + seconds); water.pearls?.rules.shift(seconds); if (water.ends) water.ends += seconds }, // the song moved against the picture (a pause or a seek): the same releases, later or sooner

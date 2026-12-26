@@ -1,4 +1,5 @@
 import test from "node:test"
+import {createPace} from "../public/sea/pace.js"
 import assert from "node:assert/strict"
 import {existsSync, readFileSync, readdirSync} from "node:fs"
 
@@ -67,7 +68,7 @@ test("a device that needed a smaller picture starts with it for a day, and never
   assert.equal(fits.read(null, 5), 1); assert.equal(fits.plain(null, 5), 0); fits.keep(null, .6, 5)
 })
 test("two pictures overlap a near-display card, with a hard two-picture bound", async () => {
-  const {createPictureQueue, createPace} = await alone("live.js")
+  const {createPictureQueue} = await alone("live.js")
   const run = (work, cap) => {
     const queue = createPictureQueue(), waiting = []; let draws = 0, peak = 0, free = 0, card = null
     // Poll at completion time in this deterministic device; draw takes six ms.
@@ -93,7 +94,6 @@ test("two pictures overlap a near-display card, with a hard two-picture bound", 
     if (pause > 2000) assert.ok(most <= 10, `a pause of ${pause} ms, a mark that ${comes ? "comes" : "never comes"}: ${most} ms`); else assert.ok(most < 70) }
 })
 test("the picture finds the size this device bears, keeps a coarse one only if the card gains by it, and gives up a slide show", async () => {
-  const {createPace} = await alone("live.js")
   // cost: milliseconds the card needs at a size. every: the page's own time between pictures
   const run = (cost, seconds, {every = 16.7, ...more} = {}) => { const pace = createPace(more), sizes = [pace.scale]; let spent = 0, least = 9; for (let t = 0; t < seconds * 1000;) { const card = cost(pace.scale) * (1 + .04 * Math.sin(t * 7)), ms = Math.max(every, Math.ceil(card / 16.7) * 16.7), word = pace.picture(ms, card); t += ms; if (pace.trying) spent += ms; least = Math.min(least, pace.scale); if (word === "hopeless") return {word, at: t / 1000}; if (word) sizes.push(pace.scale) } return {pace, sizes, least, trying: spent / seconds / 1000} }
   assert.deepEqual(run(() => 12, 60).sizes, [1], "a device that keeps up is left alone")
@@ -104,6 +104,27 @@ test("the picture finds the size this device bears, keeps a coarse one only if t
   const {word, at} = run(() => 10, 60, {every: 300}); assert.equal(word, "hopeless"); assert.ok(at < 13)
   assert.equal(run(() => 1400, 60).word, "hopeless", "a device that hangs is noticed too")
   const pace = createPace(); while (!pace.trying) pace.picture(60, 50); const tried = pace.scale; assert.ok(tried < 1); assert.ok(pace.rest()); assert.equal(pace.scale, 1, "a size on trial is taken back when the page is hidden")
+})
+test("a full refresh on the card is not a late picture, and even late pictures make progress", () => {
+  const pace = createPace({phone: true}), refresh = 1000 / 60
+  for (let i = 0; i < 1800; i++) assert.equal(pace.picture(refresh, refresh), "")
+  assert.equal(pace.scale, 1); assert.equal(pace.strips(false), 16)
+  const late = createPace({phone: true})
+  for (let i = 0; i < 1200; i++) assert.equal(late.picture(99, 95, true), "", "never size the sea from its opening")
+  assert.equal(late.strips(true), 2); assert.equal(late.mean, 0)
+  for (let i = 0; i < 30; i++) late.picture(33, 16)
+  assert.ok(late.strips(false) > 0 && late.strips(false) < 1, "even with a short card reading, late pictures leave little time")
+  for (let i = 0; i < 120; i++) late.picture(refresh, refresh)
+  assert.ok(late.strips(false) > 1, "a busy scene does not starve those after it")
+})
+test("shadow pictures are reused by age in music steps, even if the display skips or repeats a picture", () => {
+  const turns = (phone, steps) => {
+    const pace = createPace({phone}); let near = -9, wide = -9
+    return steps.map(n => { const due = pace.shadows(n, near, wide); if (due & 1) near = n; if (due & 2) wide = n; return due })
+  }
+  assert.deepEqual(turns(true, [1, 1, 2, 3, 4, 5, 6, 7, 8]), [3, 0, 0, 1, 0, 1, 2, 1, 0])
+  assert.deepEqual(turns(true, [1, 3, 5, 7, 9, 2]), [3, 1, 1, 1, 3, 3])
+  assert.deepEqual(turns(false, [1, 1, 2, 3, 9, 2]), [3, 1, 1, 3, 3, 3])
 })
 test("a rough far picture never mixes the forms of two media", async () => {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
@@ -123,9 +144,9 @@ test("a desktop's far is carved where the listener looks before the world is sho
   const water = createWater(), camera = new THREE.PerspectiveCamera(50, 1.1), fine = new Map(); let target = null, face = 0, carved = 0
   const renderer = {compile() {}, getContext: () => ({flush() {}}), getRenderTarget: () => null, setRenderTarget(to, f = 0) { target = to; face = f }, render(quad) { const u = quad.material.uniforms; if (u.uLow || target?.width !== 1536) return
     const {x, y, w, z} = target.scissor; carved += z * w; if (u.uRays.value > 1) for (let i = 0; i < w; i += 32) fine.set([u.uKind.value, face, x, y + i].join(), 1) }}
-  const far = createFar(water, 7, {name: "strong"}, renderer, true); water.uniforms.uShare.value[0].fromArray([1, 0, 0, 0]); water.uniforms.uPlaneOn.value = 0; for (const _ of far.open(camera, true))
+  const pace = createPace(), far = createFar(water, 7, {name: "strong"}, renderer, true, pace); water.uniforms.uShare.value[0].fromArray([1, 0, 0, 0]); water.uniforms.uPlaneOn.value = 0; for (const _ of far.open(camera, true))
   ; const sky = 6 * 1536 ** 2; assert.ok(carved > sky * .08 && carved < sky * .5, "before the first whole picture: what is in view, once " + carved / sky)
-  let t = 0; const go = n => { while (n--) { far.draw(t += 1 / 60, camera); far.spare(16.7) } }; carved = 0; go(60 * 20); assert.ok(carved > sky * 3.5, "every direction once, before anything is refined for long " + carved / sky); go(60 * 90); assert.equal(fine.size, 4 * 6 * 144 * 4, "all four media are fine in every direction")
+  let t = 0; const go = n => { while (n--) { far.draw(t += 1 / 60, camera); pace.picture(16.7, null) } }; carved = 0; go(60 * 20); assert.ok(carved > sky * 3.5, "every direction once, before anything is refined for long " + carved / sky); go(60 * 90); assert.equal(fine.size, 4 * 6 * 144 * 4, "all four media are fine in every direction")
 })
 test("a sea that is thrown away while its far is carved lets go of whoever waits for it", async () => {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})

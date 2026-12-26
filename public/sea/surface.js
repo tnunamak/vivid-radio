@@ -13,9 +13,10 @@
 // one number changes (pleats run on, doorways widen, a world turns, a tower rises), and a place along the form that light can
 // travel by. The live lookup follows the guide by an amount the song decides, so the folds and halls themselves answer.
 import * as THREE from "/vendor/three-160.module.js"
+import {createPace} from "./pace.js"
 import {BEATS, createFarBeat} from "./far-beat.js"
 
-export function createFar(water, seed, quality, renderer, patient = false) {
+export function createFar(water, seed, quality, renderer, patient = false, pace = createPace({phone: quality.name === "phone"})) {
   const hash = (a, b, c) => { let h = Math.imul(a ^ 0x9E3779B9, 0x85EBCA6B) ^ Math.imul(b + 0x7F4A7C15 | 0, 0xC2B2AE35) ^ Math.imul(c + 101 | 0, 0x27D4EB2F)
     h = Math.imul(h ^ h >>> 15, 0x2C1B3C6D); h = Math.imul(h ^ h >>> 12, 0x297A2D39); return ((h ^ h >>> 15) >>> 0) / 4294967296 }
   const N = 32, grain = new Uint8Array(N * N * N * 4) // four independent noises in one small repeating block
@@ -113,7 +114,7 @@ export function createFar(water, seed, quality, renderer, patient = false) {
     const old = here.find(k => stale[k] && now - copied[k] > AGAIN); if (old !== undefined) { copied[old] = now; const i = state[old].indexOf(2); piece(old, Math.max(0, i), true, true) } return 99 } // what it cost, a strip that is carved once being 1; 99: nothing left to do
   // What the song asks of the far: x the long climb to a release and the slow settling after it, y the singing, z the low notes
   // now. All of it eased over seconds: something this large never throbs.
-  const LATE = 24, LEAST = .1, MOST = phone ? 16 : 48; let many = phone ? 4 : 8, good = many * 2, owing = 0 // how many pieces go with a picture now, and how many went well for long
+  let owing = 0 // a strip that took the last fraction of a picture borrows the rest from the next
   const word = {}, over = (key, from, length) => { let sum = 0, all = 0; for (let i = 0; i < 24; i++) { const x = (i + .5) / 24, w = x * (1 - x) * (1 - x); sum += w * Math.max(0, water.pulse.at(from + x * length, word)[key]); all += w } return sum / all }
   let last = 0, hush = 0, opening = false
   const listen = t => {
@@ -129,20 +130,18 @@ export function createFar(water, seed, quality, renderer, patient = false) {
     uniforms: {...water.uniforms, ...own}, glsl: `#define FAR_FINE ${phone ? 0 : 1}\n#define RIM 1.6\n#define SOFT ${phone ? "3.5" : "4.5"}\n#define LAGS ${LAGS}\n#define BEATS ${BEATS}\n#define RING .7\n#define GUIDE ${phone ? .026 : .013}\n` + GRAIN + farGLSL,
     /** A page opens: until what is in view is carved, the pictures carve nothing else. */
     wait() { opening = true },
-    /** Milliseconds between the last two pictures. The far gets what is left of the time for one, and the only honest sign of that is whether pictures come late:
-     * a card that waits for the screen looks as busy as one that is. So a little more goes with each picture until one is late, then less, and for long no more than went well. */
-    spare(ms) { if (ms > LATE) { good = Math.max(LEAST, opening ? 2 : 0, many * .75); many = good * .6 } else many = Math.min(MOST, many + (many < good ? .2 : .02 * many + .01)) },
+    get opening() { return opening },
     /** alone: nobody draws meanwhile, so nothing has to be left for a picture, and the pieces are done here. */
     *open(camera, alone) {
       if (first >= 0 || !patient) return
       plan(); first = 1; steps = 1; opening = true
-      while (opening) { if (alone) { const before = renderer.getRenderTarget(); for (let left = MOST; left > 0;) left -= tend(last, camera); renderer.setRenderTarget(before) } yield }
+      while (opening) { if (alone) { const before = renderer.getRenderTarget(); for (let left = pace.batch; left > 0;) left -= tend(last, camera); renderer.setRenderTarget(before) } yield }
     },
     // Before each picture, with the scene's own time.
     // For a patient sea, what the card has time for in each picture: a slow device must not owe more work the slower it is.
     draw(t, camera) {
       const owed = Math.ceil(t * 60) + 1
-      if (patient && first >= 0) { const before = renderer.getRenderTarget(); owing = Math.min(owing + Math.max(many, opening ? 2 : 0), MOST); while (owing > 0) { const cost = tend(t, camera); owing = cost === 99 ? 0 : owing - cost } renderer.setRenderTarget(before) } else if (patient) { /* open() has not begun */ } else if (steps < owed && done.some(n => n < total)) { const before = renderer.getRenderTarget(); while (steps < owed && done.some(n => n < total)) carve(steps++ / 60); renderer.setRenderTarget(before) }
+      if (patient && first >= 0) { const before = renderer.getRenderTarget(); owing = Math.min(owing + pace.strips(opening), pace.batch); while (owing > 0) { const cost = tend(t, camera); owing = cost === 99 ? 0 : owing - cost } renderer.setRenderTarget(before) } else if (patient) { /* open() has not begun */ } else if (steps < owed && done.some(n => n < total)) { const before = renderer.getRenderTarget(); while (steps < owed && done.some(n => n < total)) carve(steps++ / 60); renderer.setRenderTarget(before) }
       listen(t); born.forEach((b, i) => ready.setComponent(i, b < 0 ? -1 : b < .02 ? t - b + (phone ? 1 : 1.5) : Math.min((t - b) * 4, t - b + 1.3))) // seconds of light
     },
     dispose() { opening = false; /* whoever waits for open() is let go */ mat.dispose(); copy.dispose(); low.dispose(); quad.geometry.dispose(); noise.dispose(); for (const c of [...cubes, ...guides, ...far1]) c.dispose() },
