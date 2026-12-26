@@ -195,6 +195,7 @@ test("a wide side sweep can pass a falling hand and open for the next one withou
 
 test("two throws and an early reach carry both people through the rim. The packed finger does it again", async () => {
   const s = start(478912546), log = [];
+  const cast = { ...s.bodies[15] };
   const one = [[0, 0, 0], [20, -12, 100], [51, -12, 100]];
   const two = [[105, 0, 0], [149, 0, 0], [169, 9, 100], [181, 9, 100]];
   while (s.tick < 360 && !s.over) {
@@ -205,6 +206,14 @@ test("two throws and an early reach carry both people through the rim. The packe
   assert.ok(s.over);
   assert.equal(s.catches, 3);
   assert.equal(s.splashes, 0);
+  // One of the high house hands made this very second throw. It can be
+  // anywhere in its arc, but the launch and every sample must be the same.
+  const shot = s.flight, t = (shot.vy - cast.vy) / K.gravity;
+  assert.ok(t > 0);
+  assert.equal(cast.x, wrap(shot.x + cast.vx * t));
+  assert.ok(Math.abs(cast.y - (shot.y + (shot.vy - K.gravity * t / 2) * t)) < 1e-10);
+  assert.equal(cast.vx, shot.vx);
+  assert.deepEqual(handOf(cast), shot.rows);
   const { game, replay } = await rulesOf("takeme");
   const tape = { seed: s.seed, log: unpack(pack(log)), ticks: s.tick };
   assert.equal(replay(game, tape).record().mark, mark(look(s)));

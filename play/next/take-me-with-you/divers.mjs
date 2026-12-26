@@ -12,6 +12,13 @@ const weaves = {
   1: [0xfd6795, 0x85254c, 0xffb18a, 0xffedd2],
   2: [0x49dfca, 0x167494, 0xb1fff2, 0xfde594],
   3: [0xa1b0ff, 0x4f4aab, 0xdddbff, 0xffbf80],
+  4: [0xe2a7fb, 0x6355b7, 0xf9d7ff, 0xb3ecfe],
+  5: [0x96e2ff, 0x356998, 0xe3faff, 0xffdf88],
+  6: [0x77d9ad, 0x1a7365, 0xc2f7c0, 0xf9df7f],
+  7: [0xd7c4f8, 0x625888, 0xefeeff, 0x88ffe3],
+  8: [0xffad77, 0xb34051, 0xffdbad, 0xfff4ba],
+  9: [0xf9e6c6, 0x985462, 0xfffae6, 0x60dacf],
+  10: [0x84c9e7, 0x4464b3, 0xecfcff, 0xffb75b],
 };
 const ink = 0x111335, heel = 0x0c1131;
 const shift = (p, a, x, y) => ({
@@ -68,6 +75,12 @@ function fabric(g, d, t, asleep) {
         facet(g, lo, hi, q, c.bright);
       } else if (b.hand && i % 3 < 2) {
         strip(g, lo, hi, h, l, c.trim, .72);
+      } else if (b.tape) {
+        const gap = b.silk % 3 + 2;
+        if (i % gap === 0) {
+          facet(g, lo, h, i % 2 ? hi : l, c.trim);
+          facet(g, hi, l, q, c.bright, .81);
+        }
       }
       pen(g, lo, l, k * .022, k * .02, c.bright, .86);
       if (hero || b.silk === 2) pen(g, hi, h, k * .016, k * .016, c.trim);
@@ -186,7 +199,7 @@ function arm(g, d, open) {
   const cuff = lerp(wrist, elbow, .27);
   pen(g, elbow, cuff, .11 * k, .075 * k, open ? c.shadow : c.silk);
   pen(g, cuff, lerp(wrist, elbow, .13), .096 * k, .083 * k, c.trim);
-  if (d.b.silk === 1 || d.b.hand) pen(g, lerp(wrist, elbow, .57), lerp(wrist, elbow, .48), .11 * k, .09 * k, c.trim);
+  if (d.b.silk === 1 || d.b.hand || d.b.tape) pen(g, lerp(wrist, elbow, .57), lerp(wrist, elbow, .48), .11 * k, .09 * k, c.trim);
   pen(g, wrist, tip, .081 * k, .03 * k, palmColour);
   if (!open && !joined) {
     const palm = shift(wrist, b, 0, .054 * k);

@@ -3,6 +3,7 @@
 import { Math } from "../../kit/maths.mjs";
 import { STEP, random, clamp } from "../../kit/run.mjs";
 import { handOf, remember, stroke } from "./hands.mjs";
+import { recordings } from "./house.mjs";
 
 export const K = Object.freeze({
   width: 15, gravity: 8, step: STEP * .75, bounce: .85,
@@ -17,7 +18,7 @@ export function inMoon(s, b) {
 function diver(id, silk, x, y, vx, vy, leap) {
   return { id, silk, x, y, vx, vy, leap, wait: 0, wet: 0 };
 }
-export function start(seed = 1) {
+function stage(seed) {
   const r = random(seed), moon = r.in(1.5, 3.2);
   const bodies = [diver(0, -1, 0, 2.6, 0, 5.4, 8.7), diver(1, 0, .5, 4.9, 0, 7.7, 11)];
   // Divers arrive at different points in their own leaps. Spread the apexes
@@ -34,6 +35,22 @@ export function start(seed = 1) {
     finger: null, grip: null, focus: 1, other: null, high: 2.6, catches: 0, splashes: 0, events: [],
     flight: null, rising: null,
   };
+}
+
+// Phase a house record anywhere between the actual lift and the sea. All
+// four components of its departure survive. From the first meeting onwards
+// its trajectory is free to change, just like the player's.
+const company = recordings(stage, step);
+export function start(seed = 1) {
+  const s = stage(seed), r = random(seed ^ 83468);
+  for (const { id, x, y, vx, vy, height, silk, rows } of company) {
+    const leap = Math.sqrt(2 * K.gravity * height);
+    const t = r() * (vy + leap) / K.gravity;
+    const b = diver(id, silk, wrap(x + vx * t), y + (vy - K.gravity * t / 2) * t, vx, vy - K.gravity * t, leap);
+    b.tape = rows;
+    s.bodies[id] = b;
+  }
+  return s;
 }
 
 // Both bodies have the same gravity. In their shared frame the next meeting

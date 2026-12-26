@@ -8,7 +8,7 @@ export const HOUSE = [
   [[0, 0, 0], [17, .1, -.2], [43, 2.2, -1.25], [61, 3.9, -.8], [78, 4, 0]],
 ];
 
-export const handOf = b => b.hand ?? HOUSE[b.silk];
+export const handOf = b => b.hand ?? b.tape ?? HOUSE[b.silk];
 
 // At first tension the saved axis points from the other diver to us.
 // Write our sweep in the opposite frame. In another meeting the old hand
