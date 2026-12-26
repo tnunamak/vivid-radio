@@ -1,6 +1,8 @@
 // A tell is made from the positions on the screen. It never changes
 // the animal, the light or the result. An arch above a return length
 // needs a low entrance. A high exit alone can't make an overhand.
+import { Math } from "../../kit/maths.mjs";
+
 export function opening(s) {
   if (s.phase!=="hunt" || s.knot || s.grab) return;
   const b=s.animal.p, nose=b[0], crossings=s.crossings;
@@ -30,12 +32,19 @@ export function opening(s) {
   }
   if(!n) return;
   const distance=Math.sqrt(nearest);
-  const diving=!!outer && distance<1 && below>1.02 && s.hunt.mode==="charge";
+  const charging=s.hunt.mode==="charge";
+  const unassisted=!s.wave;
+  const diving=!!outer && distance<1 && below>1.02 && charging;
+  const wind=s.sun.age-s.hunt.since/120;
+  const late=!s.hunt.strikes || wind<.324;
+  const call=unassisted && late && !under && !outer && charging
+    && distance<(s.hunt.strikes ? 1.4 : 1.3) && below>.12;
   // A low shoulder reverses the route. The light needs a little
   // time to shed upward speed before it can dive.
   const high=under && (s.hunt.mode==="wind" || s.hunt.mode==="charge")
-    && distance<1.31 && nose.z>.16;
-  const lift=!under && s.sun.down && (!!entered || diving);
+    && distance<(s.animal.twin ? 1.43 : 1.31) && nose.z>.16;
+  const pressed=s.wave?.pull && !s.wave.spent ? !s.wave.rise : s.sun.down;
+  const lift=!under && pressed && (!!entered || diving || call);
   const plunge=under && !s.sun.down && (!!entered || high);
   return {loop,outer,entered,x:x/n,y:y/n,distance,below,lift,plunge};
 }
@@ -44,15 +53,18 @@ export function opening(s) {
 // cross the actual skin. On a bent loop the far point can be off centre.
 export function farRim(s,gate,angle) {
   const {loop,outer}=gate, p=s.animal.p;
-  const left=outer ? loop.j : loop.i, right=outer ? outer.j : loop.j;
+  // In a figure-eight the sun starts off the centre of the second
+  // lobe. Trace the ray from the sun through both rims.
+  const right=outer ? Math.min(p.length,outer.j+23) : loop.j;
   const x=Math.cos(angle),y=Math.sin(angle);
+  const ax=s.hunt.strikes ? s.sun.x : s.hunt.ax,ay=s.hunt.strikes ? s.sun.y : s.hunt.ay;
   let best=-Infinity, i;
-  for(let k=Math.ceil(left);k<right;k++) {
-    const q=p[k], dx=q.x-gate.x,dy=q.y-gate.y;
-    const projection=x*dx+y*dy-1.25*Math.abs(dx*y-dy*x);
+  for(let k=Math.ceil(loop.i);k<right;k++) {
+    const q=p[k], dx=q.x-ax,dy=q.y-ay;
+    const projection=x*dx+y*dy-4*Math.abs(dx*y-dy*x);
     if(projection>best) { best=projection; i=k; }
   }
-  if(best<.61)return;
+  if(best<.31 && !outer)return;
   const q=p[i];
-  return {i,x:q.x,y:q.y,z:q.z,angle:Math.atan2(q.y-gate.y,q.x-gate.x),reach:Math.hypot(q.x-gate.x,q.y-gate.y)};
+  return {i,x:q.x,y:q.y,z:q.z,angle:Math.atan2(q.y-ay,q.x-ax),reach:Math.hypot(q.x-ax,q.y-ay),ax,ay};
 }

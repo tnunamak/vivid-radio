@@ -9,8 +9,8 @@ const stride = 4*(LONG+1);
 export function movement(width,height) {
   return {
     width,height, time:0, round:0, x:0,y:0, size:0, tilt:0, spin:null, roll:0, bite:0, cheek:0, pad:0,
-    charge:0, turn:0, blink:0, flash:0, pop:0, gate:null, signal:0, castAt:0, rim:null, heading:0, thread:0,
-    iris:{x:0,y:0,z:0}, gulp:-1, spine:new Float32Array(3*stride), trail:[], bursts:[], marks:[],
+    haven:null, charge:0, turn:0, blink:0, flash:0, pop:0, gate:null, signal:0, castAt:0, rim:null, heading:0, thread:0,
+    iris:{x:0,y:0,z:0}, gulp:-1, lesson:false, pressure:0, flare:-9, liftAt:-9, spine:new Float32Array(3*stride), trail:[], bursts:[], marks:[],
   };
 }
 
@@ -56,20 +56,39 @@ function frameLoop(s,m,ratio) {
       area+=x*u.y-y*u.x; x=u.x; y=u.y;
     }
     area=abs(area+x*q.y-y*q.x)*.5;
-    if(area<2.23) continue;
+    if(area<1.82)continue;
     const far=hypot(light.x-(x0+x1)*.5,light.y-(y0+y1)*.5);
-    const cost=far+.018*q.i+.53*max(0,4.2-area);
+    const cost=far+.014*q.i+.28*max(0,4.2-area)+.23*max(0,max(x1-x0,y1-y0)-6);
     if(cost<merit) { merit=cost; best={x0,x1,y0,y1}; }
   }
-  if (!best && cast && cast.arc>1.15) {
+  if(!s.knot && !s.grab && cast) {
+    const twin=s.animal.twin;
+    const start=cast.arc;
+    const opening=twin ? cast.phi-1.5*Math.PI : 6.3-start;
+    if(opening>0) {
+      // Draw the part of the next turn the face is already making.
+      // A double loop sweeps round an offset centre. At the end
+      // of its circuit it crosses the same piece of water twice.
+      m.haven={x:cast.x+(twin ? cast.dx : 0),y:cast.y+(twin ? cast.dy : 0),
+        r:cast.radius,twin,opening,begin:start,sign:twin ? -cast.sign : cast.sign,
+        turn:twin ? cast.phi : cast.last};
+    }
+  }
+  if(cast && !s.animal.twin && (!best || merit>6.9 && cast.arc>2.54)) {
     const r=cast.radius+.22;
     best={x0:cast.x-r,x1:cast.x+r,y0:cast.y-r,y1:cast.y+r};
   }
+  if(cast && s.animal.twin && (!best || merit>7.2)) {
+    const {x,y,radius:r,dx,dy}=cast;
+    const cx=x+dx,cy=y+dy;
+    const w=2.29*r;
+    best={x0:cx-w,x1:cx+w,y0:cy-w,y1:cy+w};
+  }
   if(!best)return null;
-  const range=max(10.68,ratio*11.3,m.size*.88);
-  const center=(lo,hi,v)=>clamp((lo+hi)*.5,v-.32*range,v+.32*range);
+  const range=max(18.8,ratio*13.5,m.size*.88);
+  const center=(lo,hi,v)=>clamp((lo+hi)*.5,v-.49*range,v+.49*range);
   const cx=center(best.x0,best.x1,light.x),cy=center(best.y0,best.y1,light.y);
-  const rx=min((best.x1-best.x0)*.5,range*.31),ry=min((best.y1-best.y0)*.5,range*.34);
+  const rx=min((best.x1-best.x0)*.5,3.06),ry=min((best.y1-best.y0)*.5,3.66);
   return {left:cx-rx,right:cx+rx,top:cy-ry,bottom:cy+ry};
 }
 
@@ -77,18 +96,19 @@ function lens(m,s,dt,fresh) {
   const a=s.sun, p=s.animal.p[0], ratio=m.width/m.height;
   const done=s.phase!=="hunt", tie=s.knot;
   let left=min(a.x,p.x), top=min(a.y,p.y), right=max(a.x,p.x), bottom=max(a.y,p.y);
-  if (tie && !s.grab) for (const k of tie.d ? [tie.a,tie.b,tie.c,tie.d] : [tie.a,tie.b,tie.c]) {
+  m.haven=null;
+  if (tie && !done) for (const k of tie.d ? [tie.a,tie.b,tie.c,tie.d] : [tie.a,tie.b,tie.c]) {
     left=min(left,k.x-1.32); right=max(right,k.x+1.32);
     top=min(top,k.y-1.32); bottom=max(bottom,k.y+1.32);
   }
-  if (!done && !tie && !s.grab && s.roundTick>55) {
-    const loop=frameLoop(s,m,ratio);
+  const loop=!done && !tie && s.roundTick>55 && frameLoop(s,m,ratio);
+  if(!done) {
     if(loop) {
-      const fade=clamp((s.roundTick-55)/72,0,1);
-      left=mix(left,min(left,loop.left+.5),fade);
-      right=mix(right,max(right,loop.right-.5),fade);
-      top=mix(top,min(top,loop.top+.5),fade);
-      bottom=mix(bottom,max(bottom,loop.bottom-.5),fade);
+      const fade=clamp((s.roundTick-55)/65,0,1);
+      left=mix(left,min(left,loop.left+.12),fade);
+      right=mix(right,max(right,loop.right-.12),fade);
+      top=mix(top,min(top,loop.top+.12),fade);
+      bottom=mix(bottom,max(bottom,loop.bottom-.12),fade);
     }
   }
   let x=(left+right)/2,y=(top+bottom)/2;
@@ -103,14 +123,15 @@ function lens(m,s,dt,fresh) {
   if (s.hunt.cast && !tie) {
     x=mix(x,s.hunt.cast.x,.12); y=mix(y,s.hunt.cast.y,.12);
   }
-  let size=mix(mix(spread,max(s.animal.twin ? 9.94 : 7.53,ratio*10.26),open), max(4.29,ratio*6.3),focus);
+  const close=loop || tie ? max(5.21,right-left+1.93,ratio*(bottom-top+2.82)) : max(4.29,ratio*6.3);
+  let size=mix(mix(spread,max(s.animal.twin ? 9.94 : 7.53,ratio*10.26),open),close,focus);
   if (done && s.finish) {
     const shot=portrait(m,s,ratio,dt);
     x=shot.x; y=shot.y; size=shot.size;
   } else { m.tilt=0; m.spin=null; }
   // A press anywhere catches the light. If a thumb lands directly
   // on it, let the view rise above the pad. Keep the face on screen.
-  const held=a.down && !done;
+  const held=a.down && !done && !m.lesson;
   if (held) {
     const unit=m.width/size/(1-a.z*.052);
     const scale=Math.min(m.width/400,m.height/590);
@@ -166,6 +187,7 @@ export function move(m,s,dt) {
   if(fresh) {
     m.round=s.round; m.trail.length=m.bursts.length=0;
     m.roll=-b.sign*.94; m.bite=.27; m.turn=0; m.cheek=0; m.charge=0;
+    m.pressure=0; m.flare=-9; m.liftAt=-9;
     m.signal=0; m.gate=null; m.castAt=t; m.rim=null; m.thread=0;
     m.heading=Math.atan2(h.y,h.x);
     m.pop=s.tick ? 1 : 0;
@@ -173,7 +195,7 @@ export function move(m,s,dt) {
   const flashed=m.gate?.lift || m.gate?.plunge, waiting=h.mode==="wind";
   m.gate=opening(s);
   if(waiting && h.strikes)m.heading=Math.atan2(a.y-p.y,a.x-p.x);
-  const cleared=m.gate?.entered && (b.under ? a.down && a.z<-.42 : !a.down && a.z>.35);
+  const cleared=m.gate?.entered && (b.under ? a.down && a.z<-.42 : a.z>.35);
   m.rim=m.gate && !cleared && (waiting || h.mode==="charge") ? farRim(s,m.gate,m.heading) : null;
   lens(m,s,dt,fresh);
   const near=h.mode==="cast" ? 0 : clamp(1.24-d*.27,0,1);
@@ -198,8 +220,12 @@ export function move(m,s,dt) {
   m.thread=mix(m.thread,s.knot && s.phase==="hunt" ? 1 : 0,1-exp(-dt*9));
   const signal=m.gate?.lift || m.gate?.plunge;
   if (signal && !flashed) {
+    m.flare=t;
     m.bursts.push({kind:b.under ? "plunge":"surface",x:a.x,y:a.y,z:a.z,at:t});
   }
+  const pressed=s.wave?.pull && !s.wave.spent ? !s.wave.rise : a.down;
+  if(s.events.some(e=>e.kind==="break" || e.kind==="lift" && !pressed))m.liftAt=t;
+  m.pressure=mix(m.pressure,pressed && !s.grab && s.phase==="hunt" ? 1 : 0,1-exp(-dt*19));
   m.signal=mix(m.signal,signal ? 1 : 0,1-exp(-dt*22));
   m.flash*=exp(-dt*2.4); m.pop*=exp(-dt*6.6);
   if (!s.tick) return;

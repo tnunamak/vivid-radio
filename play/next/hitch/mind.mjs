@@ -11,7 +11,7 @@ const N = 5, DELAYS = [30,84], OUTPUTS = 6;
 export function mind() {
   const weights = new Float64Array(N*OUTPUTS), covariance = new Float64Array(N*N);
   for (let i = 0; i < N; i++) covariance[i*N+i] = .5;
-  return { weights,covariance, samples:0, exits:0, ahead:0, side:0, high:0, caution:0, jaw:0, last:0, left:0, right:0 };
+  return { weights,covariance, pattern:0, samples:0, exits:0, ahead:0, side:0, high:0, caution:0, jaw:0, last:0, left:0, right:0 };
 }
 
 // Recursive least squares. Share one covariance matrix between both
@@ -82,6 +82,9 @@ export function remember(s, knotted) {
   if (!s.learn) return;
   const m = s.brain;
   m.caution = mix(m.caution,knotted ? 1 : 0,knotted ? .55 : .28);
+  // After two like exits the head guards that side of the last
+  // double loop. A hand that turned the second shoulder can fool it.
+  if(knotted)m.pattern=mix(m.pattern,s.animal.under ? -1 : 1,.57);
 }
 
 function lead(s) {
@@ -132,7 +135,7 @@ function weave(h,nose,c) {
   const bend=.14*min(4.5,7.1/max(d,1.34));
   const dir=turn+c.sign*(Math.atan2(-1,radial)-bend);
   h.look.x=nose.x+1.8*cos(dir); h.look.y=nose.y+1.8*sin(dir);
-  h.look.z=.98*sin((c.phi-1.1/max(d,1.34))*4/3);
+  h.look.z=(c.under ? -.98 : .98)*sin((c.phi-1.1/max(d,1.34))*4/3);
   return true;
 }
 
@@ -194,10 +197,11 @@ function sweep(s) {
     const across=(x*a.vy-y*a.vx)/(d||1);
     const flank=b.sign*(h.strikes%2 ? 1 : -1);
     const sign=!b.twin && Math.abs(across)>2.13 ? Math.sign(across) : flank;
-    b.under=false;
+    b.under=b.twin && s.brain.pattern>.7;
     const coast = slipped ? .08 : a.z<0 || a.vz<-.34 ? .1 : .32;
     h.cast = { x:a.x+coast*a.vx, y:a.y+coast*a.vy, radius:2.02+.23*sin(h.strikes*7.8+b.angle*4), last:Math.atan2(y,x), arc:0, sign, low:0 };
     if (b.twin) {
+      h.cast.under=b.under;
       h.cast.radius=1.55;
       h.cast.last=Math.atan2(nose.y-h.cast.y,nose.x-h.cast.x);
       doubleTurn(h.cast,nose);
@@ -210,7 +214,7 @@ function sweep(s) {
     lead(s);
   } else {
     h.look.x = nose.x + cos(b.yaw)*2; h.look.y = nose.y + sin(b.yaw)*2;
-    h.look.z = b.twin ? -3.35 : -.45;
+    h.look.z = b.twin ? (b.under ? 3.35 : -3.35) : -.45;
   }
 }
 
@@ -238,7 +242,10 @@ export function hunt(s) {
   if(guarding && h.mode==="charge" && h.since>=88) {
     h.mode="turn"; h.intercept=true; h.since=0; h.strikes++;
   }
-  if (h.mode === "wind" && h.since > (h.strikes ? 77 : 43)) {
+  // The reversed double loop starts with the face against the
+  // current. The blue fins show before the hand needs to dive.
+  const reversed=b.under && b.twin;
+  if (h.mode === "wind" && h.since > (h.strikes ? 77 : reversed ? 89 : 43)) {
     h.mode = "charge"; h.since = 0;
     s.events.push({kind:"strike"});
   } else if (h.mode === "charge" && h.since > 205) {
@@ -255,6 +262,9 @@ export function hunt(s) {
   if (h.mode === "turn") { sweep(s); return { target:h.look, speed:5.4 }; }
   if (h.mode === "cast" && circle(s)) return { target:h.look, speed:b.twin ? 7.1 : 6.6 };
   lead(s);
-  const speed = h.mode === "wind" ? (h.strikes ? 1.88 : 2.7) : h.mode === "pursue" ? 7.55+min(2.4,range*.22) : 6.7;
+  let speed=6.7;
+  if(h.mode==="wind")speed=h.strikes ? 1.88 : reversed ? 1.35 : 2.7;
+  if(h.mode==="pursue")speed=7.55+min(2.4,range*.22);
+  if(reversed && h.mode==="charge" && h.since<100 && !a.down)speed*=.8;
   return { target:h.look, speed };
 }

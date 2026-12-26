@@ -19,7 +19,7 @@ void main() {
   vec2 xy=pos.xy+mat2(c,s,-s,c)*size;
   kind=int(shape.z);
   gl_Position=project(vec3(xy,pos.z));
-  if(kind==5||kind==6||kind==7) gl_Position.z=-.75*gl_Position.w;
+  if(kind>=5) gl_Position.z=-.75*gl_Position.w;
   alpha=shape.w;
   tint=ink;
 }
@@ -54,6 +54,25 @@ void main(){
     a=soft(abs(d-.9),.012,.029);
     a*=.53+.47*cos(atan(uv.y,uv.x)*4.+tint.a);
     light=a*.87;
+  } else if (kind==8) {
+    // A fingertip pressed into the surface. The contact, nail and
+    // two creases share one curve. It fades into the water at the base.
+    vec2 p=vec2(uv.x,uv.y*1.8+.73);
+    p.x-=.046*p.y*p.y;
+    float width=.594-.047*smoothstep(.18,1.36,p.y)+.092*smoothstep(1.34,2.3,p.y);
+    float body=length(vec2(p.x,min(0.,p.y)*.87))-width;
+    float mask=1.-smoothstep(1.26,2.44,p.y);
+    float edge=soft(abs(body),.04,.029)*mask;
+    vec2 n=(p-vec2(-.035,-.073))*vec2(1.,.87);
+    float nail=length(max(abs(n)-vec2(.127,.151),0.))-.219;
+    float lip=soft(abs(nail),.023,.019);
+    float crescent=soft(abs(length((n-vec2(.0,.49))*vec2(.69,1.))-.248),.021,.023)*soft(nail,0.,.01);
+    vec2 crease=vec2(p.x,p.y-.16*p.x*p.x+.22*p.x);
+    float fold=soft(abs(crease.y-1.09),.021,.021)*soft(abs(crease.x+.12),.25,.06);
+    fold+=soft(abs(crease.y-.953),.019,.021)*soft(abs(crease.x-.03),.35,.062);
+    float pearl=soft(body,-.023,.12)*(.095+.085*soft(p.x,-.13,.3));
+    a=(pearl+edge+lip*.87+fold*.6+crescent*.66)*mask;
+    light=(lip+edge)*.33*mask;
   } else if(kind==4||kind==7) {
     vec2 q=uv;
     q.y+=tint.a*pow(max(0.,-q.x),2.);
@@ -132,7 +151,7 @@ export function spray(gl,program) {
         const rise=under ? 1-lift : lift;
         const z=-1.01+rise*2.38;
         const yaw=angle+.1*sin(i*53.)+.11*cos(t*4.+i*.54);
-        const x=gate.x+walk*cos(yaw), y=gate.y+walk*sin(yaw);
+        const x=m.rim.ax+walk*cos(yaw), y=m.rim.ay+walk*sin(yaw);
         const size=(lead ? .213 : .108+.049*(i%3))*(.76+.5*rise);
         const fade=min(1,age*5.4,(1.46-age)*3.7);
         const alpha=fade*(lead ? .97 : .78);
@@ -150,8 +169,31 @@ export function spray(gl,program) {
         }
       }
     }
+    if(m.haven) {
+      const h=m.haven,c=s.hunt.cast;
+      const intensity=clamp01(h.begin*1.8)*clamp01(h.opening*1.56);
+      const school=h.twin ? 16 : 14;
+      // The fish wheel away along the next arc. Blue backs flash
+      // first. The school turns gold ahead of an upward return.
+      const cold=under ? 1 : h.twin || c.committed ? 0 : clamp01(c.low*1.43);
+      for(let i=0;i<school;i++) {
+        const bearing=h.turn+(h.twin ? c.sign : 1)*h.sign*(.45+.191*i+.067*sin(6.*t+i*.9));
+        const height=h.twin ? 2+cos(bearing*2/3) : 1;
+        const radius=h.r*(height+.073*sin(i*34.+t*4.));
+        const yaw=h.twin ? c.last+(bearing-h.turn)*c.sign : bearing;
+        const x=h.x+radius*cos(yaw), y=h.y+radius*sin(yaw);
+        const slope=h.twin ? -.6667*sin(bearing*2/3) : 0;
+        const angle=yaw+Math.atan2(h.sign*height,-slope);
+        const z=h.twin ? sin(bearing*4/3)*(under ? -.9 : .9) : -.49+.31*sin(i*.49+t*3.);
+        const alpha=intensity*(.55+.21*cos(1.9*i+t*6.));
+        const size=(.114+.031*cos(i*3.84))*max(1,m.size/10.6);
+        const r=.923-.71*cold,b=.44+.56*cold;
+        spot(x,y,z,size*2.22,size,angle,0,alpha*.32,r,.91,b);
+        spot(x,y,z,size,size*.92,angle,4,alpha,r,.95,b,.29*sin(i+t*23.));
+      }
+    }
     if (s.grab && s.phase==="hunt") {
-      const g=s.grab, face=atan2(g.y,g.x);
+      const g=s.grab, face=atan2(g.y,g.x), scale=min(1.78,max(1,m.size/5.62));
       for(const side of [-1,1]) {
         const blocked=side*g.closed>.34, theta=face+side*Math.PI*.5;
         if (blocked) {
@@ -163,14 +205,31 @@ export function spray(gl,program) {
         }
         for(let i=0;i<6;i++) {
           const f=(g.ticks/94+i*.17)%1;
-          const push=.35+1.45*f;
+          const push=(.35+1.45*f)*scale;
           const alpha=.95*sin(f*Math.PI)**.46;
           const bend=.17*sin(t*7.+i)*f;
           const yaw=theta+bend;
           const x=p.x+push*cos(yaw)-.12*g.x, y=p.y+push*sin(yaw)-.12*g.y;
-          spot(x,y,p.z+.54,.27,.18,yaw,0,.48*alpha,1,.63,.12);
-          spot(x,y,p.z+.57,.164,.14,yaw,7,alpha,1,.653,.145,sin(t*21.+i)*.4);
+          spot(x,y,p.z+.54,.27*scale,.18*scale,yaw,0,.48*alpha,1,.63,.12);
+          spot(x,y,p.z+.57,.164*scale,.14*scale,yaw,7,alpha,1,.653,.145,sin(t*21.+i)*.4);
         }
+      }
+    }
+    // A travelling glint joins the glass to the light. It runs
+    // towards the light even when the press started far away.
+    if(!m.lesson && a.down && s.phase==="hunt" && !s.grab && m.pressure>.06) {
+      const scale=min(m.width/400,m.height/590), unit=m.size*(1-a.z*.052)/m.width;
+      const x=m.x+(a.fx*scale-.5*m.width)*unit-a.x;
+      const y=m.y+(a.fy*scale-.5*m.height)*unit-a.y;
+      const length=hypot(x,y),angle=atan2(y,x);
+      const count=min(37,Math.floor(length/unit*.09));
+      for(let i=0;i<count;i++) {
+        const u=(i+.5)/count, v=1-u;
+        const glow=.5+.5*cos(i*.52+12*t);
+        const w=unit*(1.14+glow*2.52);
+        const lift=sin(u*Math.PI)*.054*sin(4.*u+5.8*t);
+        const px=a.x+x*u+lift*sin(angle), py=a.y+y*u-lift*cos(angle);
+        spot(px,py,a.z,length/count*.94,w,angle,0,m.pressure*(.29+.6*glow)*v,.57,.949,1.);
       }
     }
     for(const q of m.bursts) {
@@ -223,6 +282,38 @@ export function spray(gl,program) {
         const z=a.z+f*(under ? -2.7 : 2.7);
         spot(a.x+wide*cos(angle),a.y+wide*sin(angle),z,
           .053,.107,angle,0,lit*m.signal*1.16,under ? .12 : 1,.93,under ? 1 : .41);
+      }
+    }
+    // Show the release at the light itself. As the head goes
+    // beneath the real rim the print rises towards the viewer.
+    const spent=s.wave?.rise && !s.wave.spent;
+    if(s.phase==="hunt" && !s.grab && !s.knot && (m.lesson || s.newcomer || m.signal>.05)) {
+      const since=t-m.flare, after=t-m.liftAt;
+      // One gesture per crossing. Taking a finger off mid-gesture
+      // must not restart the lifted print back at the point of contact.
+      const asking=since<.67;
+      const off=!asking && after<.31 && !under && m.liftAt-m.flare>.66;
+      const phase=asking ? clamp01(since/.45) : off ? clamp01(after/.31) : 0;
+      const ease=phase*phase*(3-2*phase);
+      const lift=under && asking ? 1-ease : ease;
+      const release=off || asking;
+      const pressed=m.pressure*(m.lesson ? 1 : .53);
+      const alpha=asking ? .95*clamp01((.67-since)*4.7) : .8*(1-phase);
+      const opacity=release ? alpha : spent ? 0 : pressed;
+      const unit=m.size*(1-a.z*.052)/m.width, size=unit*min(31,.071*m.width);
+      const scale=.98+.32*lift;
+      const cold=!release ? !under : under;
+      const q=release ? 1 : .85;
+      const angle=s.hunt.x>0 ? .43 : -.43;
+      const shift=release ? lift : 0;
+      const wide=size*scale, reach=(.83+.06*shift)*wide;
+      const x=a.x-reach*sin(angle)-shift*size*sin(angle)*1.42;
+      const y=a.y+reach*cos(angle)-shift*size*2.13;
+      spot(x,y,a.z,wide,wide*1.8,angle,8,opacity*q,
+        cold ? .61 : 1,cold ? 1 : .93,cold ? 1 : .39);
+      if(release)for(let j=0;j<2;j++) {
+        const age=clamp01(phase*1.33-j*.33), r=(.46+(under ? 1-age : age)*1.71)*size;
+        spot(a.x,a.y,a.z,r,r*(.52+age*.38),.07,6,(1-age)*.94,under ? .13 : 1,.89,under ? 1 : .29,t+j*.7);
       }
     }
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);

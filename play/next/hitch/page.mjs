@@ -1,20 +1,23 @@
 import { STEP, tenth, clamp } from "../../kit/run.mjs";
+import { ladder } from "../../kit/shelf.mjs";
 import { voice } from "./voice.mjs";
 import { GAMES } from "../games.mjs";
 import { start, step } from "./rules.mjs";
 import { move, movement, refit } from "./motion.mjs";
+import { show } from "./show.mjs";
 import { paint } from "./paint.mjs";
 import { pace, viewSize } from "./pace.mjs";
 
 const canvas=document.querySelector("canvas"), result=document.querySelector("#result");
 const again=document.querySelector("#again"), score=document.querySelector("#score");
+const footer=document.querySelector("footer");
 const soundButton=document.querySelector("#sound"), ask=new URLSearchParams(location.search);
-const sound=voice(), display=pace();
+const sound=voice(), display=pace(), visits=ladder("hitch",{most:2});
 const deal=()=>Math.floor(Math.random()*2147483647);
 const requested=ask.has("seed") && Number.isInteger(+ask.get("seed")) ? +ask.get("seed")|0 : deal();
 let gl, render, match, m, s, log, due, previous, debt, pointer, scale, replaying;
 let muted=ask.has("quiet"), lost=false, shown="", elapsed=0, asleep=false, ready=false;
-let maker, model, following, waves;
+let maker, model, following, waves, example, introduced=false;
 
 function buffer() {
   const size=viewSize(innerWidth||1,innerHeight||1,devicePixelRatio||1,display.tier);
@@ -27,11 +30,14 @@ function resize() {
   const w=innerWidth||1,h=innerHeight||1;
   scale=Math.min(w/400,h/590);
   buffer(); refit(m,s,w,h);
+  if(example)refit(example.m,example.s,w,h);
   previous=0; display.reset();
   if(ready && replaying)draw();
 }
 
 function open(seed,tune={}) {
+  example=null;
+  if(!replaying)tune={level:visits.anew()};
   match=GAMES.hitch.begin({start,step},seed,tune); s=match.s;
   m=movement(innerWidth,innerHeight);
   m.tier=display.tier; m.quality=display.mode; move(m,s,0);
@@ -55,17 +61,52 @@ function signs() {
   result.classList.toggle("show",s.over);
   result.classList.toggle("loss",s.winner===1);
   again.classList.toggle("shine",s.over&&!words);
-  result.parentElement.classList.toggle("quick",s.over&&!words);
-  result.parentElement.classList.toggle("shade",s.over);
+  footer.classList.toggle("quick",s.over&&!words);
+  footer.classList.toggle("shade",s.over);
 }
 
 function advance(audio) {
   match.step(due);
+  if(s.over && !replaying)visits.reach(2);
   move(m,s,STEP);
   if(audio && !muted) sound.play(s,m);
 }
 
-function draw() { render(m,s,model?.seed===s.seed ? model : undefined); }
+function draw() {
+  render(example?.m ?? m, example?.s ?? s, model?.seed===s.seed ? model : undefined);
+}
+
+function idle(dt,ms) {
+  move(m,s,dt);
+  if(introduced || !s.newcomer || m.time<.84)return;
+  if(!example) {
+    const view=movement(m.width,m.height);
+    view.tier=m.tier;view.quality=m.quality;view.lesson=true;view.time=m.time;
+    example={...show(s.seed),m:view,debt:0};
+    move(view,example.s,0);
+  }
+  if(display.sample(ms)) {
+    buffer();
+    example.m.tier=m.tier;example.m.quality=m.quality;
+  }
+  example.debt+=dt;
+  while(example.debt>=STEP) {
+    if(example.next()) {
+      takeover();
+      break;
+    }
+    move(example.m,example.s,STEP);
+    example.debt-=STEP;
+  }
+}
+
+function takeover() {
+  introduced=true;
+  if(!example)return;
+  example=null;
+  m.bursts.push({kind:"handoff",x:s.sun.x,y:s.sun.y,z:s.sun.z,at:m.time});
+  m.flash=.42;
+}
 
 function frame(now) {
   requestAnimationFrame(frame);
@@ -82,7 +123,7 @@ function frame(now) {
   const dt=clamp(ms/1000,0,.1);
   previous=now;
   if(log.length)elapsed+=dt;
-  if(!log.length) move(m,s,dt);
+  if(!log.length) idle(dt,ms);
   else if(!s.over) {
     if(display.sample(ms))buffer();
     debt+=dt;
@@ -105,7 +146,7 @@ function cancel() {
   pointer=null;
 }
 function restart() {
-  replaying=null; open(s.seed);
+  introduced=true; replaying=null; open(s.seed);
 }
 function volume() {
   sound.on(!muted&&!document.hidden&&!asleep&&!lost);
@@ -119,6 +160,7 @@ function sleep(value) {
 canvas.addEventListener("pointerdown",e=>{
   if(pointer!==null || e.button!==0 || lost)return;
   if(asleep)sleep(false);
+  takeover();
   if (!muted) sound.ready();
   if(replaying) restart();
   if(s.over) {
@@ -126,6 +168,12 @@ canvas.addEventListener("pointerdown",e=>{
       model=following; following=null;
       open(model.seed); prefetch();
     } else restart();
+  }
+  // A switch before the first touch changes which matches this
+  // serpent can remember. Nothing about a replay changes the next one.
+  if(!log.length) {
+    const level=visits.look();
+    if(level && s.newcomer!==(level===1))open(s.seed);
   }
   pointer=e.pointerId; send("d",e);
   if(e.isTrusted) canvas.setPointerCapture(pointer);
@@ -181,11 +229,11 @@ function seek(tick) {
 
 globalThis.playing = {
   get s(){return s;}, get log(){return log;}, get muted(){return muted;},
-  get ready(){return ready;}, performance:display.report, sound,
+  get ready(){return ready;}, get showing(){return !!example;}, performance:display.report, sound,
 };
 globalThis.hitch = {
   tape:()=>({seed:s.seed,tune:GAMES.hitch.tune(globalThis.playing),ticks:s.tick,log:log.slice()}),
-  replay(tape,tick=0) { replaying={tape,at:-1,tick}; seek(tick); },
+  replay(tape,tick=0) { introduced=true; example=null; replaying={tape,at:-1,tick}; seek(tick); },
   seek, restart,
 };
 

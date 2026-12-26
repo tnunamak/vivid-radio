@@ -9,7 +9,7 @@ export function light() {
   return { x:0,y:.22,z:.38, vx:0,vy:0,vz:0, down:false, fx:0,fy:0, ax:0,ay:0, wake:0, lift:0, age:0, near:-1, speed:0 };
 }
 
-export function stroke(a, finger, p) {
+export function stroke(a, finger, p, stream, surf) {
   const down = !!finger?.down;
   if (down) {
     if (!a.down) {
@@ -22,8 +22,17 @@ export function stroke(a, finger, p) {
     const d = hypot(x,y), f = min(1,1.02/(d || 1));
     a.ax = a.x + x*f; a.ay = a.y + y*f;
     const drive = min(24, (5.95+4.9*a.wake)/(d || .01));
-    a.vx += (x*drive-a.vx)*.23;
-    a.vy += (y*drive-a.vy)*.23;
+    if(surf){
+      const dx=x*drive,dy=y*drive;
+      const pace=hypot(dx,dy);
+      const ease=pace>.6 ? .15 : .016;
+      a.vx+=(dx-a.vx)*ease;
+      a.vy+=(dy-a.vy)*ease;
+      a.ax=a.x; a.ay=a.y;
+    } else {
+      a.vx+=(x*drive-a.vx)*.23;
+      a.vy+=(y*drive-a.vy)*.23;
+    }
   } else {
     if (a.down) {
       a.age = 0;
@@ -34,8 +43,19 @@ export function stroke(a, finger, p) {
     const drag = a.age < .19 ? .998 : .981;
     a.vx *= drag; a.vy *= drag;
   }
+  if(stream) {
+    a.vx+=(stream.x-a.vx)*stream.strength;
+    a.vy+=(stream.y-a.vy)*stream.strength;
+    if(!stream.down)a.lift=max(a.lift,(1.34-a.z)*.4);
+    if(down) {
+      a.ax+=a.vx*STEP*.46;
+      a.ay+=a.vy*STEP*.46;
+      a.ax+=(a.x-a.ax)*stream.slip;
+      a.ay+=(a.y-a.ay)*stream.slip;
+    }
+  }
   a.down = down; a.age += STEP;
-  a.vz += (clamp(((down ? -1.34 : 1.34)-a.z)*14,-6.8,7.8)-a.vz)*.33;
+  a.vz += (clamp((((stream?.down ?? (down&&!surf)) ? -1.34 : 1.34)-a.z)*14,-6.8,7.8)-a.vz)*.33;
   a.x += a.vx*STEP; a.y += a.vy*STEP; a.z += a.vz*STEP;
   a.wake *= .983;
   a.lift *= .965;

@@ -26,8 +26,8 @@ export const GAMES = {
     begin: ({ start, step }, seed, { solo = 0 }) => singly(start(seed, { mode: solo ? "solo" : "rival" }), step),
   },
   hitch: {
-    name: "Hitch", folder: "hitch", load: () => import("./hitch/rules.mjs"), tune: () => ({}),
-    begin: ({ start, step }, seed) => singly(start(seed), step),
+    name: "Hitch", folder: "hitch", load: () => import("./hitch/rules.mjs"), tune: ({ s }) => ({ level: s.newcomer ? 1 : 2 }),
+    begin: ({ start, step }, seed, { level = 1 } = {}) => singly(start(seed, { newcomer: level === 1 }), step),
   },
   puff: {
     name: "Puff", folder: "puff", load: async () => ({ ...await import("./puff/rules.mjs"), ...await import("./puff/house.mjs") }), tune: ({ level }) => ({ house: level }), says: ({ house }) => "against House " + house,

@@ -12,7 +12,7 @@ import { move, movement } from "./motion.mjs";
 // Make the same move relative to each opening. Break sideways a
 // quarter second after the mouth is within reach of a short swipe.
 function twice(seed, learn, until=253) {
-  const s = start(seed,{learn});
+  const s = start(seed,{learn,newcomer:false});
   const threaded = [], guess = [];
   let dodge = Infinity;
   while (s.tick < 2400 && s.round <= 2) {
@@ -53,7 +53,7 @@ test("the jaws can learn an alternating escape and change their mind", () => {
 });
 
 function trapped(direction) {
-  const s = start(3);
+  const s = start(3,{newcomer:false});
   s.brain.jaw = .75;
   let first, chin;
   while (s.tick < 800) {
@@ -88,7 +88,7 @@ test("an unattended light loses a complete match", () => {
 // a new double loop and its first rim. The final sweep is the difference
 // between getting bitten inside a loose figure-eight and pulling it tight.
 function recover(sweep) {
-  const s=start(2), b=body(2,{twin:true});
+  const s=start(2,{newcomer:false}), b=body(2,{twin:true});
   for(const [i,q] of b.p.entries()) { q.x=4.5-i*b.span; q.y=s.sun.y; q.z=-2.9; }
   b.speed=5.4; b.yaw=0;
   s.animal=b; s.score[0]=2; s.roundTick=300;
@@ -100,7 +100,8 @@ function recover(sweep) {
     const t=s.tick/120, drag=Math.min(145,Math.max(0,(t-ready-.44)*233))-62;
     if(opening(s)?.lift) lift=Math.min(lift,t+.25);
     if(s.grab && !Number.isFinite(pry)) {
-      pry=t+.25; px=s.grab.y; py=-s.grab.x;
+      const open=(Math.sign(s.grab.closed)||1)*(sweep==="wrong" ? -1 : 1);
+      pry=t+.25; px=s.grab.y*open; py=-s.grab.x*open;
     }
     const dash=Math.min(140,(t-pry)*350);
     const events=step(s,sweep && t>=pry ?
@@ -121,10 +122,11 @@ function recover(sweep) {
 test("it can swim two fresh loops and catch the light even while threaded", () => {
   assert.deepEqual(recover(false),[2,1]);
   assert.deepEqual(recover(true),[3,0]);
+  assert.deepEqual(recover("wrong"),[2,1]);
 });
 
 test("touching the light cannot cancel a knot that closes before the jaws hold", () => {
-  const s=start(1), {x,y}=s.hunt;
+  const s=start(1,{newcomer:false}), {x,y}=s.hunt;
   let lift=Infinity, clamped=0, free=false;
   while(s.phase==="hunt" && s.tick<850) {
     if(opening(s)?.lift) lift=Math.min(lift,s.tick+30);

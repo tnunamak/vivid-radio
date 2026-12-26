@@ -202,7 +202,8 @@ export function swim(b, target, speed, clock) {
     }
     if (b.dive>0) {
       const fin=clamp((i*span+b.dive-last*span)*.48,0,1);
-      a.z-=fin*dt*clamp((a.z+3.4)*2,0,3.3);
+      if(b.under)a.z+=fin*dt*clamp((3.4-a.z)*2,0,3.3);
+      else a.z-=fin*dt*clamp((a.z+3.4)*2,0,3.3);
     }
   }
   if (b.bend) curl(b,dt);

@@ -3,6 +3,7 @@
 import { Math } from "../../kit/maths.mjs";
 import { STEP, clamp } from "../../kit/run.mjs";
 import { body, swim } from "./body.mjs";
+import { current, liftOff, surge } from "./current.mjs";
 import { light, stroke } from "./light.mjs";
 import { diagram, figureEight, overhand } from "./knot.mjs";
 import { escape, launch, hunt, mind, remember, watch } from "./mind.mjs";
@@ -11,16 +12,18 @@ const { hypot, min, max, sign, sin, cos } = Math;
 function round(s) {
   s.roundTick = 0; s.round++;
   s.phase = "hunt"; s.rest = 0; s.last = -1;
-  s.animal = body(s.seed + (s.round-1)*4735,{twin:s.score[0]===2});
+  const twin=s.score[0]===2, under=twin && s.brain.pattern>.7;
+  s.animal = body(s.seed + (s.round-1)*4735,{twin,under});
   s.sun = light();
   s.sun.x=s.animal.sx; s.sun.y=s.animal.sy;
   s.hunt = launch(s.animal,s.sun);
   s.grab = null; s.tight = 0; s.knot = null; s.finish = null;
   s.crossings = diagram(s.animal.p);
+  s.wave=s.newcomer && !s.score[0] ? current() : null;
 }
 
-export function start(seed, { learn = true } = {}) {
-  const s = { seed, tick:0, score:[0,0], winner:-1, over:false, round:0, events:[], learn, brain:mind() };
+export function start(seed, { learn = true, newcomer = true } = {}) {
+  const s = { seed,newcomer,spared:false, tick:0, score:[0,0], winner:-1, over:false, round:0, events:[], learn, brain:mind() };
   round(s);
   return s;
 }
@@ -31,7 +34,7 @@ function point(s, side) {
   remember(s,!side);
   if(!side) {
     // A knot that closes before the bite holds pries the jaws apart.
-    if (s.grab) { s.grab=null; s.events.push({kind:"slip"}); }
+    if (s.grab) { s.spared=true; s.grab=null; s.events.push({kind:"slip"}); }
     // Follow these actual parts of the skin even if the projected
     // crossings slide, or disappear as the exhausted animal lets go.
     const links=[];
@@ -95,7 +98,10 @@ function bite(s) {
     if (h.safe || h.mode === "wind") return;
     const gap = hypot(a.x-nose.x,a.y-nose.y,a.z-nose.z);
     if (gap > nose.r+.18) return;
-    s.grab = { ticks:0, side:0, depth:0, closed:s.brain.jaw, x,y };
+    // On a rematch one gill closes on the banking side. An escape
+    // teaches the mouth which gill to close the next time.
+    const bank=s.newcomer ? 0 : b.sign*(h.strikes%2 ? -1 : 1)*.82;
+    s.grab={ticks:0,side:0,depth:0,closed:s.brain.jaw || bank,x,y,draw:0};
     a.ax = a.x; a.ay = a.y; h.past.length = 0;
     s.events.push({kind:"grab"});
   }
@@ -108,14 +114,18 @@ function bite(s) {
   const push = g.side*(1-.91*max(0,g.closed*sign(g.side)));
   const reach = hypot(push,g.depth);
   const grip = .87+min(1.75,g.ticks/160);
+  // Pressing on the closed side feeds the throat.
+  if(!s.newcomer)g.draw+=.032*max(0,g.side*sign(g.closed)-.25);
+  const lip=.16-.42*min(1,g.draw);
   // Carry the outstanding stroke with the mouth. Resetting the aim
   // here would throw away all but a single tick of a sideways pull.
   const ox = a.ax-a.x, oy = a.ay-a.y;
-  a.x = nose.x+x*.16-y*push*.44;
-  a.y = nose.y+y*.16+x*push*.44;
+  a.x = nose.x+x*lip-y*push*.44;
+  a.y = nose.y+y*lip+x*push*.44;
   a.z = nose.z + g.depth*.6;
   a.ax = a.x+ox; a.ay = a.y+oy;
   if (reach > grip) {
+    s.spared=true;
     s.grab = null; h.safe = 52;
     if (h.mode==="charge") h.strikes++;
     h.mode = "turn"; h.cast = null; h.since = 0;
@@ -123,7 +133,15 @@ function bite(s) {
     a.vx = -y*push*9/reach; a.vy = x*push*9/reach; a.vz = g.depth*9/reach;
     a.wake = 1;
     s.events.push({kind:"slip"});
-  } else if (g.ticks >= 174) point(s,1);
+  } else if (s.newcomer && !s.spared && g.ticks>=110) {
+    s.spared=true; s.grab=null; h.safe=67;
+    if(h.mode==="charge")h.strikes++;
+    h.mode="turn"; h.cast=null; h.since=0;
+    a.vx=-y*b.sign*7.8+x*1.1; a.vy=x*b.sign*7.8+y*1.1;
+    a.vz=7.5; a.wake=1; a.lift=1;
+    a.ax=a.x+a.vx*.126; a.ay=a.y+a.vy*.126;
+    s.events.push({kind:"slip"},{kind:"spit"});
+  } else if (g.ticks>=174 || g.ticks>64 && g.draw+g.ticks/174>=1) point(s,1);
 }
 
 export function step(s, finger) {
@@ -153,10 +171,17 @@ export function step(s, finger) {
     return s.events;
   }
   if (!!finger?.down !== a.down) s.events.push({kind:finger?.down ? "dive" : "lift"});
-  stroke(a,finger,b.p);
+  const stream=liftOff(s,finger);
+  // The raised face sends a small wave along the surface. A press
+  // cuts it off at once. Staying high cannot finish the knot.
+  if(b.under && b.twin && s.roundTick<29 && !finger?.down && !a.down) {
+    a.vx+=.14*(s.hunt.x*2.2-a.vx);
+    a.vy+=.14*(s.hunt.y*2.2-a.vy);
+  }
+  stroke(a,finger,b.p,stream,s.wave?.surfaced && !s.grab);
   watch(s);
   const { target,speed } = hunt(s);
-  swim(b,target,speed,s.tick*STEP);
+  swim(b,target,surge(s,speed),s.tick*STEP);
   bite(s);
   if (s.roundTick%4 === 0 && s.phase === "hunt") {
     s.crossings = diagram(b.p);

@@ -191,6 +191,11 @@ function instrument(ac) {
         lastLift=.75+high*.16+.36*pace+.18*a.lift;
         hit("glass",t,lastLift,.12+.083*pace,x,lastLift*1.32);
         hit("splash",t,1.33,.116+.102*pace,x,1.91);
+      } else if(kind==="spit") {
+        hit("splash",t,.69,.25,cheek,1.43);
+        hit("throat",t,.68,.46,cheek,.36);
+      } else if(kind==="break") {
+        hit("splash",t,.97,.14,x,1.61);
       } else if(kind==="ready") {
         hit("throat",t,.91*body,.49,cheek);
       } else if(kind==="strike") {
