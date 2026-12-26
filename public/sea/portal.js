@@ -70,6 +70,7 @@ export function create(ctx) {
   }
   // Other parts that change the whole place go one at a time with this one. A dive only needs that none starts to open right before it:
   // it falls just as well from inside the room, and the room lets go when the dive covers the whole picture.
+  const falling = () => !!water.dive?.active || (water.dive?.k ?? 0) > 0 // a dive has the picture
   const busy = t => water.plane?.active || (water.dive?.k ?? 0) > 0 || water.dive?.next > t && water.dive.next - t < 12
   const nearest = eye => {
     let best = null, bd = 150; const I = Math.round(eye.x / CELL), J = Math.round(eye.y / RISE), K = Math.round(eye.z / CELL)
@@ -138,15 +139,16 @@ export function create(ctx) {
       else if (info.state === "shut") { grow -= dt / 5; if (grow <= 0) { grow = 0; info.state = "away"; home = null } }
       if (info.ink && info.state === "open" && !ink.ready) grow = Math.min(grow, .3) // it waits closed until the card can draw it
       own.uGrow.value = grow; gate.open = smooth(.35, 1, grow)
-      // Near enough, in the picture, and on a beat, it runs out of the frame. Whoever asks for another place, or never came to the way back, gets the colours back from the lead outwards.
-      { const near = gate.at.distanceTo(P), faced = turned() > (near < 24 ? .86 : .88); /* close by it is large, also a little off the middle */ if (faced && info.ink === 1 && info.state === "open" && gate.open > .9 && !ink.run && near < 38 && (music.beat || near < 24)) ink.flood(gate.at) }
-      if (ink.world && !ink.run && (asked && ink.age > LEAST || ink.age > STAY * 3)) ink.flood(P)
+      // Near enough, in the picture, and on a beat, it runs out of the frame. None of it begins in a dive; what has begun goes on. Whoever asks for another place, or never came to the way back, gets the colours back from the lead outwards.
+      { const near = gate.at.distanceTo(P), faced = turned() > (near < 24 ? .86 : .88); /* close by it is large, also a little off the middle */ if (faced && !falling() && info.ink === 1 && info.state === "open" && gate.open > .9 && !ink.run && near < 38 && (music.beat || near < 24)) ink.flood(gate.at) }
+      if (ink.world && !ink.run && !falling() && (asked && ink.age > LEAST || ink.age > STAY * 3)) ink.flood(P)
       if (ink.run) poured = true; ink.step({dt, music, lead}, opening); if (!ink.run && poured) { poured = false; if (info.ink) { info.ink = 2; if (info.state === "open") info.state = "shut" } } // both sides are the same now, so the frame is only a frame
 
       if (live) {
         // It leans toward whoever comes and slides onto their line, then holds still to be passed.
         gate.local(P, q); const s = info.lead ? -1 : 1, D = q.z * s
         if (info.door && info.carry && info.state === "open" && !info.lead && !info.cam) { info.carry(gate, dt); drift.set(0, 0, 0) } // door.js keeps it beside the picture
+        else if (info.ink === 1 && falling()) drift.multiplyScalar(Math.max(0, 1 - dt * 12)) // nobody follows anything now
         else if (info.ink === 1 && info.state === "open" && !ink.run && !(water.free > .3)) seek(P, dt) // whoever steers has the way to themselves
         else if (info.state === "open" && D > 0 && info.cam === info.lead) {
           if (D > 14) { d.subVectors(P, gate.at).normalize().multiplyScalar(s).lerp(gate.N, 1 - dt * (D > 60 ? .25 : .12)); gate.face(d) }

@@ -63,6 +63,11 @@ test("a thin wall stops the frame of a drawing, however long it wants to go thro
   go(3000, {}, () => { nearest = Math.min(nearest, Math.abs(at.z + 33.25) - .35) }); assert.equal(ink.run, 0); assert.ok(at.z < -35.9, "still on its own side: " + at.z); assert.ok(nearest > 2.39, "never nearer than it was: " + nearest)
   lead.position.x = 6; go(1500); assert.ok(at.x > 3, "it slides along: " + at.x); assert.ok(at.z < -35.9); it.dispose()
 })
+test("no ink starts to run and no frame follows in a dive, neither out nor back; afterwards it does", () => {
+  const {it, hall, ink, go} = framed(); it.gate.at.set(0, 0, -30); hall.mood = undefined; const dive = it.water.dive = {k: .85, active: true, next: null}, was = it.gate.at.clone()
+  go(120, {beat: true}); assert.equal(ink.run, 0, "the dive has the picture"); assert.ok(was.distanceTo(it.gate.at) < .5, "and the frame rests"); Object.assign(dive, {k: 0, active: false}); go(60, {beat: true}); assert.ok(ink.run > 0)
+  Object.assign(dive, {k: .85, active: true}); const run = ink.run; go(10); assert.ok(ink.run > run, "what is out goes on"); go(900); assert.equal(ink.world, 1); ink.age = STAY * 3 + 1; go(30); assert.equal(ink.run, 0, "the colours wait as well"); Object.assign(dive, {k: 0, active: false}); go(2); assert.ok(ink.run > 0); it.dispose()
+})
 test("the lens of a fall says for every dot what it shows, and the drawing believes it", () => {
   const lens = readFileSync(new URL("../public/sea/dive-eye.js", import.meta.url), "utf8"), {ink} = bench(), glsl = ink.material.fragmentShader
   assert.match(lens, /if\(m>\.5\)\{deep=[^;]*; what=t\.a<\.5&&uH1>\$\{VISIBLE_WINDOW\}\?3\.:2\.;\}/, "the same choice as for the distance"); assert.match(lens, /gl_FragColor=vec4\(c,what\)/); assert.match(glsl, /shows=showing\(\)/); assert.match(glsl, /fall=shows==2/)
