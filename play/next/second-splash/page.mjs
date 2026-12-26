@@ -52,6 +52,7 @@ function score(caught) {
     out.replaceChildren(...Array.from({ length: WIN }, (_, j) => {
       const fin = document.createElement("i");
       if (j < s.score[i]) fin.className = "full";
+      if (s.meal?.who === i && j === s.score[i]) fin.className = "loose";
       if (caught?.who === i && j + 1 === s.score[i] && !tape) fin.classList.add("caught");
       return fin;
     }));
@@ -66,11 +67,14 @@ function score(caught) {
         { translate: "0 0", scale: 1 }
       ], { duration: 510, easing: "ease-out" });
     }
-    out.setAttribute("aria-label", names[i] + " " + s.score[i]);
+    out.setAttribute("aria-label", names[i] + " " + s.score[i] + (s.meal?.who === i ? ", holding a catch" : ""));
   });
   end.hidden = !s.over;
   if (s.over) {
     const other = s.winner === 0 ? Math.max(...s.score.slice(1)) : s.score[0];
+    if (s.splash?.tick === s.tick && !tape && !calm) {
+      end.animate([{ opacity: 0 }, { opacity: 1 }], { delay: 360, duration: 180, fill: "backwards" });
+    }
     end.querySelector("strong").textContent = names[s.winner] + " won " + s.score[s.winner] + "–" + other;
     // A win brings a bigger field. A close loss keeps the same race.
     if (!tape) levels?.reach(Math.max(1, s.level + (s.winner === 0 ? 1 : s.score[0] < 3 ? -1 : 0)));
@@ -170,7 +174,7 @@ function tick() {
     if (catchEvent?.who === 0 && (f.launches === aimedFlight ||
         (f.wet && f.launches + 1 === aimedFlight))) teach = false;
   }
-  if (catchEvent) score(catchEvent);
+  if (catchEvent || events.some(e => e.kind === "take" || e.meal)) score(catchEvent);
   if (!tape) {
     sound.hit(s, pressed);
     if (!muted && !calm && events.some(e => !e.who && e.kind === "leap" && e.kick > 16)) {
@@ -226,7 +230,9 @@ function frame(now) {
   if (!s.over && (tape ? s.tick < tape.ticks : due.length || log.length)) {
     const ms = now - (then ?? now);
     if (!tape) view.measure(ms);
-    debt += Math.min(.1, ms / 1000) * (calm ? 1 : tempo(s));
+    debt += Math.min(.1, ms / 1000) * (calm ? 1 : tempo(s, view.slow));
+    // A lift during a slow opening still leaves the hand immediately.
+    if (!tape && pointer === null && due.length && s.tick < view.slow) debt = Math.max(debt, STEP);
     while (debt >= STEP && !s.over && (!tape || s.tick < tape.ticks)) {
       tick();
       debt -= STEP;
@@ -237,10 +243,11 @@ function frame(now) {
   // The whole sea follows the same clock as the race. Ease the small
   // movement of the resting fins into it, without jumping on touch.
   if (!s.tick && !tape) idle = .31 * Math.sin((now - readyAt) * .00174);
-  const after = s.over && !tape ? Math.max(0, now - finished) / 1000 : 0;
+  const elapsed = s.over && !tape ? Math.max(0, now - finished) / 1000 : 0;
+  const after = !calm && s.splash?.tick === s.tick ? elapsed - Math.min(.29, .73 * elapsed) : elapsed;
   const time = s.tick * STEP + after + idle * Math.max(0, 1 - s.tick / 96);
   const waiting = !s.tick && !tape ? Math.max(0, (now - readyAt) / 1000) : 0;
-  const aim = view.draw(s, time, after, waiting);
+  const aim = view.draw(s, time, after, waiting, calm ? 0 : debt / STEP);
   showPress();
   if (!tape) sound.fly(s, aim);
 }

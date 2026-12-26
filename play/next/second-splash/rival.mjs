@@ -101,6 +101,12 @@ function read(s, side, mind) {
   const racing = s.league && s.level === 1 && !s.opening && f.launches;
   const error = dice.in(-mind.miss, mind.miss) * (racing ? 1.45 : 2) * clamp((span - .21) / .67, 0, 1);
   const plan = { tick: s.tick + mind.delay, n: aim.n, a: aim.a + error, away: s.players[0].launches > 0 };
+  // Rose sees the same loose gold as the player. By the time this read
+  // arrives, the fish carrying it might already be out of reach.
+  if (style?.name === "rose" && s.meal && s.meal.who !== side) {
+    const other = s.players[s.meal.who];
+    if (Math.hypot(other.x - f.x, other.y - f.y) < 48) plan.chase = other.a;
+  }
   if (style?.name === "jade") plan.ride = shoulder(s, f, aim.a, mind.delay);
   if (s.opening) plan.learning = true;
   return plan;
@@ -122,6 +128,7 @@ export function rival(s, side, k, b = s.mind) {
     b.aim = 0;
     if (s.league) b.draw = 0;
     if (b.ride) delete b.ride;
+    if (s.league === 2 && fleet[side - 1].name === "rose" && f.hand) return hand(0, f.a, true, 33);
     if (!f.hand && f.x * f.vx + f.y * f.vy > 0 && Math.hypot(f.x, f.y) > R * .56) return hand(0, 0, true);
     return;
   }
@@ -138,7 +145,8 @@ export function rival(s, side, k, b = s.mind) {
   const style = s.minds && fleet[side - 1];
   if (b.choice.ride && !b.ride) b.ride = b.choice.ride;
   if (b.ride && s.tick >= b.ride.until) delete b.ride;
-  const delta = wrap(b.choice.a - f.a), span = Math.abs(delta);
+  const attack = f.curl && s.tick - f.since < k.curl - 5 && b.choice.chase != null;
+  const delta = wrap((attack ? b.choice.chase : b.choice.a) - f.a), span = Math.abs(delta);
   const near = span < (style ?? paceAt(s.level, s.minds)).swim;
   const target = .5 * (Math.PI * Math.sign(delta) - delta);
   // With practice Red learns how far a fully open fin will turn.
@@ -158,6 +166,6 @@ export function rival(s, side, k, b = s.mind) {
   }
   const waitFor = s.league && s.level === 1 && !b.choice.learning && f.launches > 1 ? .72 * b.pause : b.pause;
   const ready = s.tick >= (b.windup ?? 0) && s.tick - f.since > waitFor + (f.launches ? 0 : 54);
-  const wait = gentle || !!b.ride || near || !ready || Math.abs(offset - b.aim) > 9;
+  const wait = attack ? s.tick - f.since < 10 : gentle || !!b.ride || near || !ready || Math.abs(offset - b.aim) > 9;
   return hand(b.aim, f.a, wait, b.draw);
 }

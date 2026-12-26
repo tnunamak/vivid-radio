@@ -4,18 +4,21 @@ import { Math } from "../../kit/maths.mjs";
 import { random, STEP, TAU } from "../../kit/run.mjs";
 import { R, point, water, wrap } from "./water.mjs";
 
-export const WIN = 5, REACH = 4.65;
-const FRY_SPEED = 78;
+export const WIN = 5, REACH = 4.65, SPLASH_TICKS = 52;
+const FRY_SPEED = 78, SWALLOW = 68;
 
 function school(s, previous, n) {
   const dice = random(s.seed ^ Math.imul(n + 1, 0x3e742f8b));
   const side = dice.pick([-1, 1]);
-  const span = n === 1 ? Math.PI - dice.in(.45, .8)
+  // Mix in short chases along one beach, always followed by a crossing.
+  const bay = s.league === 2 && n > 1 && !previous.bay && (n === 2 || dice() < .67);
+  const span = bay ? dice.in(.65, 1.17) : n === 1 ? Math.PI - dice.in(.45, .8)
     : dice() < .48 ? Math.PI - dice.in(.08, .74) : dice.in(1.12, 2.28);
   const a = previous ? wrap(previous.a + side * span) : Math.PI;
   return {
     n, a, phase: dice() * TAU, rate: dice.in(.54, 1.21),
-    drift: n ? dice.in(.10, .24) : .043,
+    drift: bay ? dice.in(.068, .12) : n ? dice.in(.10, .24) : .043,
+    ...(bay && { bay }),
   };
 }
 
@@ -39,7 +42,8 @@ export function migration(s, goal = shoal(s)) {
   const { a, tick, side } = s.gather, shortest = wrap(goal.a - a);
   const turn = side * shortest < 0 ? shortest + side * TAU : shortest;
   const travelled = FRY_SPEED * STEP * (s.tick - tick);
-  return { a, turn, part: Math.min(1, travelled / (R * Math.abs(turn))) };
+  const ready = s.gather.loose ? (s.tick - tick) / SWALLOW : 1;
+  return { a, turn, part: Math.min(1, ready, travelled / (R * Math.abs(turn))) };
 }
 
 // First crossing of the school, even when several noses enter on this tick.
@@ -57,7 +61,53 @@ export function crossing(body, before, after) {
   return at <= 1 ? at : Infinity;
 }
 
+function bite(s, who, at) {
+  s.events.push({ kind: "scatter", who, ...at });
+  if (who === null) return;
+  s.score[who]++;
+  if (s.score[who] === WIN && s.mode !== "solo") {
+    s.winner = who; s.over = true;
+  }
+}
+
+function spill(s, who, at, wave) {
+  const f = s.players[who], { from, side, kind } = f.sweep;
+  const event = { kind: "spill", who, from, side, ...at };
+  s.events.push(event);
+  if (s.league !== 2 || kind !== "wash") return;
+  wave ??= s.waves.find(w => w.tick === f.lastWash && w.who === from);
+  if (!wave) return;
+  event.wave = wave.tick;
+  if (!who || !from) {
+    s.splash = { tick: s.tick, from, who, origin: wave.a, side };
+  }
+}
+
+// The catch swims with its captor for half a second. Only the breaking
+// face of a cupped stroke can shake it loose. Bank into that same side
+// of the ring and it comes back to the fish that made the splash.
+function swallow(s) {
+  const { who, tick, n } = s.meal, f = s.players[who];
+  const at = { n, x: f.x, y: f.y, a: f.a };
+  const roll = f.sweep;
+  const wave = roll?.kind === "wash" && roll.tick === s.tick &&
+    s.waves.find(w => w.tick === f.lastWash && w.who === roll.from && w.swell > .25);
+  if (wave) {
+    delete s.meal;
+    spill(s, who, { ...at, meal: true }, wave);
+    if (wave.side * roll.side > .08) bite(s, roll.from, { ...at, stolen: true });
+  } else if (s.tick - tick >= SWALLOW) {
+    delete s.meal;
+    bite(s, who, at);
+  }
+}
+
 export function scatter(s, before) {
+  if (s.splash && s.tick - s.splash.tick >= SPLASH_TICKS) delete s.splash;
+  if (s.meal) {
+    swallow(s);
+    if (s.meal || s.over) return;
+  }
   const after = shoal(s);
   if (s.gather) {
     if (migration(s, after).part < 1) return;
@@ -73,7 +123,7 @@ export function scatter(s, before) {
     if (f.sweep && part !== Infinity) {
       if (f.sweep.missed !== after.n) {
         f.sweep.missed = after.n;
-        s.events.push({ kind: "spill", who: i, from: f.sweep.from, side: f.sweep.side, ...after });
+        spill(s, i, after);
       }
       continue;
     }
@@ -84,15 +134,11 @@ export function scatter(s, before) {
     } else if (distance === nearest) who = null;
   }
   if (first === Infinity) return;
-  s.events.push({ kind: "scatter", who, ...after });
-  if (who !== null) {
-    s.score[who]++;
-    if (s.score[who] === WIN && s.mode !== "solo") {
-      s.winner = who; s.over = true;
-      return;
-    }
-  }
-  swimOn(s, after);
+  if (s.league === 2 && after.n && who !== null) {
+    s.meal = { who, tick: s.tick, n: after.n };
+    s.events.push({ kind: "take", who, ...after });
+  } else bite(s, who, after);
+  if (!s.over) swimOn(s, after);
 }
 
 // A committed Red may scatter the school before the player's shadow
@@ -101,4 +147,5 @@ export function swimOn(s, after) {
   const next = s.grounds[1];
   s.grounds = [next, school(s, next, next.n + 1)];
   s.gather = { a: after.a, tick: s.tick, side: Math.sign(wrap(shoal(s).a - after.a)) };
+  if (s.league === 2 && after.n) s.gather.loose = true;
 }

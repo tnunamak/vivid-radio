@@ -1,7 +1,7 @@
 import { coats } from "./coats.mjs";
 import * as T from "/vendor/three-160.module.js";
 import { clamp, mix, STEP, TAU } from "../../kit/run.mjs";
-import { K, launch } from "./rules.mjs";
+import { K, launch, finLoad, waterLeft } from "./rules.mjs";
 import { surface } from "./surface.mjs";
 
 // Local +Y is the nose. Build the whole trunk and both eyes as one skin.
@@ -32,6 +32,15 @@ const sway = `
   attribute float piece;
   varying vec2 st;
   varying float part;
+  // Bring the outer ray of a flared wing round the edge of the lens.
+  // At the centre the stroke and its shadow keep the same projection.
+  vec4 frame(vec3 p) {
+    vec4 clip = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+    vec2 rim = vec2(.86, clip.y > 0. ? .77 : .86);
+    vec2 tip = max(vec2(0.), abs(clip.xy) - rim * clip.w);
+    clip.xy -= sign(clip.xy) * tip * tip / (vec2(.13,.14) * clip.w + tip);
+    return clip;
+  }
   vec3 spine(vec3 p, float joint) {
     float t = clamp((.72 - joint) / 4., 0., 1.);
     float swing = sin(time * 13. + joint * 1.09) * (.35 + beat * .93);
@@ -48,7 +57,7 @@ const bodyVertex = sway + `
     st = uv; part = piece;
     vec3 p = spine(position, position.y) + normal * border;
     norm = normalize(normalMatrix * normal);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+    gl_Position = frame(p);
   }`;
 
 const bodyPaint = `
@@ -112,14 +121,14 @@ const finVertex = sway + `
     vec3 p = vec3(side * (x + reach * sin(sweep)), y - reach * cos(sweep),
       z + (pelvic ? .50 : 1.) * (arch + v*v * flex - .16 * u - rib * .073));
     p = spine(p, tail ? p.y : y);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.);
+    gl_Position = frame(p);
   }`;
 
 const finPaint = `
   varying vec2 st;
   varying float part;
   uniform vec3 dye;
-  uniform float scarlet, taut, time, level, rush;
+  uniform float scarlet, taut, time, level, rush, edge, loaded;
   void main() {
     float u = st.x, v = st.y;
     float rays = abs(part) < 1.5 ? 9. : 5.;
@@ -143,6 +152,25 @@ const finPaint = `
     c = mix(c,spar,1. - smoothstep(.024,.079,u));
     c = mix(c,vec3(.013,.092,.17), ink * .91);
     float alpha = clamp(.64 + .22 * v + .26 * line + .46 * ink + .13 * scarlet, 0., 1.);
+    if (loaded > .0 && abs(part) < 1.5) {
+      // A band builds from the body to both wingtips in flight. Rose
+      // carries her own colour when she prepares the same stroke.
+      float span = 1. - smoothstep(loaded - .16, loaded + .08, v);
+      float lip = 1. - smoothstep(.055,.145,u);
+      vec3 foam = mix(vec3(.87,1.,1.), dye + .24, scarlet);
+      c = mix(c, vec3(.02,.17,.29), span * (1. - smoothstep(.13,.23,u)));
+      c = mix(c, foam, lip * span);
+      alpha = max(alpha, lip * span);
+    }
+    if (edge > .5) {
+      // Keep the colour through the middle so the rival is still theirs.
+      float tip = step(1.5, edge) * smoothstep(.62,.89,v);
+      vec3 lip = mix(vec3(1.), vec3(1.,.76,.06), tip);
+      float outer = 1. - smoothstep(.073,.12 + .5 * fwidth(hem), hem);
+      c = mix(c, vec3(.012,.085,.16), 1. - smoothstep(.122,.18,hem));
+      c = mix(c, lip, outer);
+      alpha = 1.;
+    }
     gl_FragColor = vec4(c, alpha);
   }`;
 
@@ -177,13 +205,17 @@ function wetSkin(geometry, vertexShader, u) {
 function model(red, i) {
   const body = new T.Group(), flesh = skin();
   const uniforms = { scarlet: { value: +red }, dye: { value: coats[i] } };
-  for (const name of ["open", "bend", "taut", "time", "lift", "beat", "level", "rush"]) uniforms[name] = { value: 0 };
+  for (const name of ["open", "bend", "taut", "time", "lift", "beat", "level", "rush", "edge", "outline", "loaded"]) uniforms[name] = { value: 0 };
   body.add(new T.Mesh(flesh, new T.ShaderMaterial({
     uniforms: { ...uniforms, border: { value: 0 } }, vertexShader: bodyVertex, fragmentShader: bodyPaint,
   })));
   body.add(new T.Mesh(flesh, new T.ShaderMaterial({
-    side: T.BackSide, uniforms: { ...uniforms, border: { value: .126 } }, vertexShader: bodyVertex,
-    fragmentShader: "void main() { gl_FragColor = vec4(.01,.066,.126,1.); }",
+    side: T.BackSide, uniforms: { ...uniforms, border: uniforms.outline }, vertexShader: bodyVertex,
+    fragmentShader: `
+      uniform float edge;
+      void main() {
+        gl_FragColor = edge > .5 ? vec4(1.) : vec4(.01,.066,.126,1.);
+      }`,
   })));
   const membrane = new T.ShaderMaterial({
     uniforms, vertexShader: finVertex, fragmentShader: finPaint,
@@ -213,10 +245,11 @@ export function flier(i) {
   const root = new T.Group(), frame = new T.Group();
   const nose = new T.Vector3(), centre = new T.Vector3();
   root.add(frame); frame.add(body);
-  let bearing, spread, lean, tension, size, fold, hit;
+  let bearing, spread, lean, tension, size, fold, hit, crowd;
   return { root, mirror,
     reset(f, level = 1, count = 2) {
-      size = !red ? 1 : count > 2 ? .635 : .84;
+      crowd = count > 2;
+      size = !red ? 1 : crowd ? .635 : .84;
       root.visible = !!f; mirror.visible = !!f?.wet;
       if (!f) return;
       u.level.value = level;
@@ -251,16 +284,23 @@ export function flier(i) {
       lean += (clamp(tilt - turn * .77, -1, 1) - lean) * .16;
       tension += ((f.wet ? (launch(f).speed - K.low) / (K.high - K.low) : 0) - tension) * .15;
     },
-    draw(f, tick, time, camera, aspect) {
+    draw(f, tick, time, camera, aspect, target, splash, pulse = 0) {
       if (!f) return;
+      const lit = !!target;
+      u.edge.value = lit ? (target.take ? 2 : 1) : 0;
+      u.loaded.value = crowd && f.hand ? (f.wet ? (f.curl || 0) * waterLeft(f, tick) : finLoad(f)) : 0;
+      u.outline.value = lit ? .59 + .20 * pulse : crowd && !red ? .24 : .126;
       const age = (tick - f.since) * STEP;
       const slap = f.wet ? 0 : Math.exp(-age * 7);
       const rush = f.kick / 36 * (f.wet ? 1 : Math.exp(-age * 3.75));
       // A short bank continues through the recovery. A real leap
       // still takes over immediately, even on the frame of the hit.
-      const over = hit && f.wet ? clamp((tick - hit.tick) * STEP / .325, 0, 1) : 0;
-      const roll = over ? Math.sin(Math.PI * Math.pow(over, .67)) * hit.side : 0;
-      const scale = size * (1 + tension * .10 + slap * .1 + .06 * rush) * (1 - (red ? .09 : .20) * fold);
+      const struck = splash?.who === i && tick - splash.tick < 37;
+      const over = struck ? (tick - splash.tick + 3) / 40 :
+        hit && f.wet ? clamp((tick - hit.tick) * STEP / .325, 0, 1) : 0;
+      const roll = over ? Math.sin(Math.PI * Math.pow(over, .67)) * (struck ? splash.side : hit.side) : 0;
+      const tuck = lit ? 0 : fold * (crowd ? (red ? .15 : .04) : (red ? .09 : .20));
+      const scale = size * (1 + tension * .10 + slap * .1 + .06 * rush) * (lit ? 1.18 + .09 * pulse : 1 - tuck);
       // The wide-angle lens keeps both shores on a tall screen. Undo
       // its horizontal squeeze locally so a fish can flare both fins.
       const lift = Math.abs(roll);
@@ -291,7 +331,8 @@ export function flier(i) {
         ).multiply(body.matrixWorld);
         mirror.matrixWorldNeedsUpdate = true;
       }
-      u.open.value = spread * (1 - .48 * fold) + .038 * Math.sin(time * 3.1) + breathe;
+      const open = lit ? Math.max(.91 + .18 * pulse, spread) : spread * (1 - (crowd && !red ? .23 : .48) * fold);
+      u.open.value = open * (1 - (struck ? .59 * lift : 0)) + .038 * Math.sin(time * 3.1) + breathe;
       u.bend.value = lean; u.taut.value = tension; u.rush.value = Math.max(rush, .88 * lift);
       u.time.value = time + (red ? 1.4 : 0);
       u.beat.value = slap + (f.wet ? .3 + tension * .4 : .06);

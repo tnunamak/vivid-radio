@@ -267,7 +267,7 @@ export function ocean() {
       uniforms.count.value = s.waves.length;
       spray.draw(s.waves.length);
       for (let i = 0; i < s.waves.length; i++) {
-        const w = s.waves[i], f = front(s.tick - w.tick);
+        const w = s.waves[i], f = front(s.tick - w.tick, w.swell);
         const usable = whitecap(s, w, f.arc);
         const newborn = Math.max(0, 1 - (s.tick - w.tick) / 34);
         const hot = aim?.face?.wave === w && aim.face.peak >= 11.5;

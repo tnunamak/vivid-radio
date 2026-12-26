@@ -1,4 +1,5 @@
 import { clamp, STEP } from "../../kit/run.mjs";
+import { K } from "./rules.mjs";
 import { HALF, C, R, wrap } from "./water.mjs";
 
 // Stay within a phone's frame budget. One unusually long frame can
@@ -32,8 +33,12 @@ export function pace() {
 
 // Let the eye follow the first ring onto the fish. Both fish and the
 // water share one clock. The first surge brings it back to full speed.
-export function tempo(s) {
+export function tempo(s, focusUntil = -1) {
   const f = s.players[0];
+  const banked = f.wet && f.hand && f.curl;
+  if (banked && s.tick < focusUntil) return .054;
+  if (s.splash && s.tick - s.splash.tick < 13) return .27;
+  if (banked && s.tick - f.since < K.curl - 8 && s.meal?.who > 0) return .32;
   // Give a held landing a breath to see the shadow and adjust the
   // bank. A ride or a leap keeps all its speed. In a crowd it takes
   // a real stroke to slow the field, and the breath is shorter.

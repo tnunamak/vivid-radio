@@ -41,7 +41,7 @@ test("the tenth solo catch and the end of a race have finite pitches and live sa
       assert.ok(sample(name).length > 100);
     });
   }
-  for (const name of ["swell","slap","cup","whale","bead","shell","string"]) {
+  for (const name of ["swell","slap","cup","whale","bead","shell","string","snap"]) {
     const clip = sample(name);
     assert.ok(clip.every(Number.isFinite));
     assert.ok(Math.abs(clip[0]) < .001 && Math.abs(clip.at(-1)) < .001);
