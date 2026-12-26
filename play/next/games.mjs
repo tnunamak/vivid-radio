@@ -15,7 +15,7 @@ export const SHOWN = [
   ["takeme", "Grab a hand, pull, let go. Be first at the moon."],
   ["doublecross", "Cross your own trail around fish to catch them."],
   ["unfell", "Swing a falling star on the threads of jellyfish."],
-  ["byabreath", "Two rings of breath race for the surface."],
+  ["byabreath", "Steer your ring through red. Surface first."],
   ["hitch", "Tie a sea serpent in a knot."],
 ];
 const down = letter => letter === "d" || letter === "m", WORD = { d: "down", m: "move", u: "up", c: "cancel" };

@@ -26,6 +26,7 @@
   button:active { background:#b1f6ff1c; color:white }
   button svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round; filter:drop-shadow(0 1px 3px #00283c) }
   #again { left:calc(21px + env(safe-area-inset-left)) }
+  #how { left:50%; translate:-50% 0; font-size:17px }
   #sound { right:calc(21px + env(safe-area-inset-right)) }
   #sound[aria-pressed=false] .on, #sound[aria-pressed=true] .off { display:none }
   output, #problem { position:absolute; z-index:2; bottom:calc(env(safe-area-inset-bottom) + max(34px,6%)); margin:0; padding:0 16px; width:100%; text-align:center; pointer-events:none }
@@ -45,6 +46,7 @@
 <button id="again" aria-label="Restart" title="Restart">
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1.9 7.3M3.75 4.7v5.7h5.7"/></svg>
 </button>
+<button id="how">?</button>
 <button id="sound" aria-label="Sound" aria-pressed="true" title="Sound">
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="on" d="M15.8 8.1a6 6 0 0 1 0 7.8m2.9-10.6a10 10 0 0 1 0 13.4"/><path class="off" d="m16 9 5.5 6M16 15l5.5-6"/></svg>
 </button>
