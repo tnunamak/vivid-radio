@@ -1,5 +1,5 @@
 import { STEP, tenth } from "../../kit/run.mjs";
-import { start, step } from "./rules.mjs";
+import { start, step, TO_WIN } from "./rules.mjs";
 import { link, openLink } from "./link.mjs";
 import { painter } from "./paint.mjs";
 import { view } from "./gl.mjs";
@@ -86,7 +86,7 @@ function again(keep) {
 pair.onclick = () => {
   if (mine !== null) return;
   const now = performance.now();
-  if (s.phase !== "over" && (s.round || s.moves.length || s.grab || s.plan?.recorded) && now >= changeUntil) {
+  if (s.phase !== "over" && (s.round || s.moves.length || s.grab || s.plan?.recorded || due.length) && now >= changeUntil) {
     changeUntil = now + 2400;
     say(s.pair ? "Tap again to start over against Violet." : "Tap again to start a game for two.");
     return;
@@ -158,11 +158,17 @@ calm.addEventListener("change", size);
 addEventListener("hashchange", open);
 $("#restart").onclick = () => { if (mine === null) again(true); };
 $("#send").onclick = async () => {
+  if (mine !== null) return;
+  // The lift may have arrived between pictures. Account for it here
+  // without advancing the real clock or consuming the recorder's rows.
+  const sent = due.length ? structuredClone(s) : s;
+  if (due.length) step(sent, due.slice());
   const target = new URL(location.pathname, location.href);
-  target.hash = link(s);
-  const color = s.turn ? "violet shore on the right" : "amber shore on the left";
-  const text = s.plan?.recorded ? "Catch my swing in Unfell." : s.winner >= 0 ? "Watch the last swing in Unfell."
-    : s.point >= 0 ? "Take the next fall in Unfell." : "Pull the star to the " + color + ".";
+  target.hash = link(sent);
+  const color = sent.turn ? "violet shore on the right" : "amber shore on the left";
+  const ending = sent.winner >= 0 || (sent.phase === "fall" && sent.point >= 0 && sent.score[sent.point] + 1 === TO_WIN);
+  const text = sent.plan?.recorded ? "Catch my swing in Unfell." : ending ? "Watch the last swing in Unfell."
+    : sent.point >= 0 ? "Take the next fall in Unfell." : "Pull the star to the " + color + ".";
   const message = { title: "Unfell", text, url: target.href };
   if (navigator.share) {
     try { await navigator.share(message); return; }
