@@ -116,10 +116,12 @@ export function opening(s) {
 export function gesture(g, s, v, d, time, calm) {
   if (s.over) return;
   const f = s.finger, colour = 0xffe3a4;
-  const trying = s.grip && s.grip.peak < 1 && s.high < 9 && s.catches < 5;
-  if (!s.awake || trying) {
-    const age = (s.tick - d.m.caught) / 120;
-    const cue = lesson(calm ? .31 : trying ? age : ((time + .27) % 1.98) - .55);
+  const learning = s.high < 9 && s.catches < 5 && s.tick < 1200;
+  const trying = learning && s.grip && s.grip.peak < 1;
+  const invite = s.tick - d.m.invite;
+  if (!s.awake || trying || learning && !f && invite < 145) {
+    const age = trying ? s.tick - d.m.caught : invite - 30;
+    const cue = lesson(calm ? .31 : s.awake ? age / 120 : ((time + .27) % 1.98) - .55);
     const { distance, lift, press } = cue;
     const fade = cue.opacity * (trying ? 1 - s.grip.peak : 1);
     const x = v.w / 2 - 20 + Math.min(48, v.h * .061) * 1.46, y = v.h * .641, run = 100;
@@ -135,8 +137,21 @@ export function gesture(g, s, v, d, time, calm) {
     g.disc(x, hand, 3.4 + 1.55 * press, 0xfff3cc, fade * (1 - lift), 14);
     if (!s.awake) return;
   }
-  if (!f || f.spent && !s.grip) return;
+  if (!f) return;
   const x = v.w / 2 + f.x - 200, sx = v.w / 2 + f.sx - 200;
+  // Their fingers opened first. Our next action is to lift, even when
+  // we have not moved. Put that motion just outside the hiding thumb.
+  if (f.spent && !s.grip) {
+    const ticks = s.tick - d.m.released;
+    if (ticks >= (learning ? 240 : 73)) return;
+    const t = calm ? .45 : (ticks % 80) / 80;
+    const r = 24 + t * 24, a = .95 * (1 - smooth(.3, .95, t));
+    for (const side of [-1, 1]) {
+      const start = side < 0 ? Math.PI : 0;
+      ring(g, x + side * t * 10, f.y, r, 1.9, colour, a, start - 1.17, start + 1.17);
+    }
+    return;
+  }
   const reach = Math.hypot(f.x - f.sx, f.y - f.sy);
   const tint = tucked(f) ? 0xa8f2f4 : colour;
   if (reach > 8) {

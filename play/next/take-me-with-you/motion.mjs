@@ -19,6 +19,7 @@ function make(b) {
     b, angle, spin: 0, x, y, lastX: x.slice(), lastY: y.slice(),
     px: b.x, py: b.y, light: b.id <= 1 ? 1 : 0, early: 0,
     folded: pair ? 0 : .4 + .4 * Math.sin(phase * 2), stretch: 0, flare: 0, glide: 0, hit: 0, caught: 0,
+    released: -Infinity, invite: -Infinity,
   };
 }
 
@@ -124,10 +125,16 @@ export function choreography() {
       if (e.kind === "release" || e.kind === "catch") {
         for (const m of [dancers[0], dancers[e.id]]) {
           if (!m) continue;
-          if (e.kind === "release") m.flare = 1;
-          else { m.hit = 1; m.caught = s.tick; }
+          if (e.kind === "release") { m.flare = 1; m.released = s.tick; }
+          else { m.hit = 1; m.caught = s.tick; m.invite = -Infinity; }
         }
       }
+    }
+    // After an accidental tap, wait until a new palm is available before
+    // showing another stroke. Let that one stroke finish if the palm passes.
+    const me = dancers[0];
+    if (!finger && !grip && s.focus && s.tick - me.released >= 52 && me.invite < me.released) {
+      me.invite = s.tick;
     }
   }
   return { reset, tick, dancers, camera };

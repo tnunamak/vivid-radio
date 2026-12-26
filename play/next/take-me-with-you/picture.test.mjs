@@ -6,7 +6,7 @@ import { choreography } from "./motion.mjs";
 import { lens } from "./lens.mjs";
 import { aim, pose } from "./divers.mjs";
 import { surface, water } from "./water.mjs";
-import { lesson, opening } from "./signals.mjs";
+import { gesture, lesson, opening } from "./signals.mjs";
 import { arc } from "./spray.mjs";
 import { swells } from "./tide.mjs";
 import { random } from "../../kit/run.mjs";
@@ -238,5 +238,34 @@ test("a diver lands over the hollow they made, even when the sea is far below th
       const trough = dents.reduce((a, b) => a.depth > b.depth ? a : b);
       assert.ok(trough.depth > .8 && Math.abs(where.x - trough.x) < 5);
     }
+  }
+});
+
+test("a tap or a forgotten finger gets one more wordless lesson, a real throw clears the view", () => {
+  for (const style of ["tap", "hold", "throw"]) {
+    const s = start(94701), group = choreography();
+    group.reset(s);
+    let released, repeated = 0, repeatedLater = 0;
+    const g = { disc() {}, line(x, y, u, v, w, c, a) { if (a > .1) strokes++; } };
+    let strokes = 0;
+    while (s.tick < 1320 && !s.over) {
+      const n = s.tick;
+      const due = !n ? [["d", 200, 430]] : style === "tap" && n === 9 ? [["u", 200, 430]]
+        : style === "throw" && n <= 20 ? [["m", 200, 430 + n * 5]]
+        : style === "throw" && n === 52 ? [["u", 200, 530]] : [];
+      step(s, due);
+      group.tick(s);
+      if (s.events.some(e => e.kind === "release")) released = s.tick;
+      if (!released) continue;
+      strokes = 0;
+      const v = lens(s, 400, 731);
+      gesture(g, s, v, { m: group.dancers[0] }, s.tick / 120, false);
+      if (strokes && n < released + 380) repeated++;
+      if (strokes && n > 1200) repeatedLater++;
+    }
+    assert.ok(released);
+    if (style === "throw") assert.equal(repeated, 0);
+    else assert.ok(repeated >= 30);
+    assert.equal(repeatedLater, 0);
   }
 });
