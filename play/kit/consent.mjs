@@ -16,11 +16,11 @@ export function consentOf(keep) {
   return known.get(keep);
 }
 // What a page says of it. Worked out anew at each look, for the phone may have changed since the last.
-export const words = ({ on, kept }) => [on ? "Plays are recorded without names, to make the games better." : kept ? "Plays are not being recorded." : "Plays are not being recorded until this page is opened again. The phone could not save your choice.", on ? "Turn off" : "Turn on"];
+export const words = ({ on, kept }) => [on ? "Plays are recorded without names, to make the games better." : kept ? "Plays are not being recorded." : "Plays are not being recorded. The phone could not save your choice, so look again when you next open this page.", on ? "Turn off" : "Turn on"];
 function open(keep) {
   // closed holds the numbers this page has seen end. They stay closed when the phone could not
   // write that down. mine is a number the phone did not take: it holds until the phone changes.
-  const closed = new Set(), read = name => (keep.look ?? keep.get).call(keep, name) ?? null; let last = null, mine = null;
+  const closed = new Set(), read = name => (keep.look ?? keep.get).call(keep, name) ?? null; let last = null, mine = null, sure = true;
   function phone() {
     try {
       const quiet = read("quiet"), number = read("phone"), may = quiet === null || quiet === false;
@@ -39,15 +39,16 @@ function open(keep) {
     get on() { return now() !== null; }, stamp: now, good: stamp => typeof stamp === "string" && stamp === now(),
     // Was it ever off? Then a best score or a count of plays may tell of that time.
     get ever() { return closed.size > 0 || phone().ever; },
-    // Will "off" still be so when this page is loaded again? Not if the phone did not write it down.
-    get kept() { return !phone().may; },
+    // Will "off" still be so when this page is loaded again? Not if the phone did not write it down, and
+    // nobody knows if it could not be read when somebody chose it.
+    get kept() { const { says, may } = phone(); return says ? !may : sure; },
     turn(on) {
       if (on === (now() !== null)) return; mine = null;
       // Both ways round, no other page finds the answer "on" beside the number of before.
       if (on) { const number = draw(); keep.set("quiet", false); hold(number); return; }
       keep.set("quiet", true); keep.set("phone", null); if (phone().may) keep.set("quiet", true); // Without the number a full phone has room for the word.
       for (const name of ["visits", "said", "unsent"]) keep.set(name, null);
-      if (last) closed.add(last); const { stamp } = phone(); if (stamp) closed.add(stamp);
+      if (last) closed.add(last); const { says, may, stamp } = phone(); if (stamp) closed.add(stamp); sure = !!says && !may;
     },
   };
 }
