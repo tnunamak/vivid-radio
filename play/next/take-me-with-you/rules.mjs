@@ -4,6 +4,7 @@ import { Math } from "../../kit/maths.mjs";
 import { STEP, random, clamp } from "../../kit/run.mjs";
 import { handOf, remember, stroke } from "./hands.mjs";
 import { recordings } from "./house.mjs";
+import { crossings, nextStroke } from "./rival.mjs";
 
 export const K = Object.freeze({
   width: 15, gravity: 8, step: STEP * .75, bounce: .85,
@@ -33,7 +34,7 @@ function stage(seed) {
   return {
     seed, tick: 0, awake: false, over: false, winner: null, score: [0, 0], moon, bodies,
     finger: null, grip: null, focus: 1, other: null, high: 2.6, catches: 0, splashes: 0, events: [],
-    flight: null, rising: null,
+    flight: null, rising: null, nearest: null, together: 0,
   };
 }
 
@@ -41,7 +42,7 @@ function stage(seed) {
 // four components of its departure survive. From the first meeting onwards
 // its trajectory is free to change, just like the player's.
 export const company = Object.freeze(recordings(stage, step).map(Object.freeze));
-export function start(seed = 1) {
+export function ocean(seed) {
   const s = stage(seed), r = random(seed ^ 83468);
   for (const { id, x, y, vx, vy, height, silk, rows } of company) {
     const leap = Math.sqrt(2 * K.gravity * height);
@@ -50,6 +51,15 @@ export function start(seed = 1) {
     b.tape = rows;
     s.bodies[id] = b;
   }
+  return s;
+}
+
+export function start(seed = 1) {
+  const s = ocean(seed);
+  // A second column of the fountain, seen in the distance. Each has
+  // its own origin in x, so both can climb to the same moon.
+  const tide = random(seed ^ 439781).pick(crossings);
+  s.rival = { sea: ocean(tide), next: 0, move: null, companion: 1 };
   return s;
 }
 
@@ -272,6 +282,8 @@ function echo(s) {
   s.events.push({ kind: "echo", id });
 }
 
+const field = { K, wrap, approach, course };
+
 export function step(s, due = []) {
   if (s.over) return;
   s.events.length = 0;
@@ -294,10 +306,28 @@ export function step(s, due = []) {
     offers(s);
     if (s.finger && !s.finger.spent && !tucked(s.finger)) catchHand(s);
   }
-  if (s.grip && inMoon(s, p) && inMoon(s, s.bodies[s.grip.id])) {
-    s.over = true;
-    s.winner = 0;
-    s.score[0] = 1;
-    s.events.push({ kind: "moon", id: s.grip.id });
+  if (s.grip) {
+    const b = s.bodies[s.grip.id];
+    s.together = Math.max(s.together, Math.min(p.y, b.y));
+    const gap = a => Math.hypot(wrap(a.x - s.moon), a.y - K.moon) - K.radius;
+    const miss = Math.max(gap(p), gap(b), 0);
+    s.nearest = Math.min(s.nearest ?? miss, miss);
+    if (miss === 0) {
+      s.over = true;
+      s.winner = 0;
+      s.score[0] = 1;
+      s.events.push({ kind: "moon", id: s.grip.id });
+    }
+  }
+  if (s.rival) {
+    const r = s.rival, q = r.sea;
+    step(q, nextStroke(r, field));
+    if (q.grip) r.companion = q.grip.id;
+    if (q.over && !s.over) {
+      s.over = true;
+      s.winner = 1;
+      s.score[1] = 1;
+      s.events.push({ kind: "beaten" });
+    }
   }
 }

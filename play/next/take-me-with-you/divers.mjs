@@ -6,6 +6,8 @@ import { inMoon, tucked, wrap } from "./rules.mjs";
 // Each weave has a matching cuff. The same hand keeps its weave after
 // the sea throws it back up. Only the reflected coral silk belongs to you.
 const weaves = {
+  "-4": [0xc9e4ff, 0x5682bd, 0xf3f9ff, 0xffd45f],
+  "-3": [0xffb323, 0xa84d1e, 0xffed8a, 0xfff7c7],
   "-2": [0xff7488, 0xcc4263, 0xffc4b6, 0xeffcfc],
   "-1": [0xfe4024, 0xa41333, 0xff8730, 0xffdc78],
   0: [0xfff3cf, 0xc88552, 0xffffff, 0xffbe42],
@@ -54,7 +56,7 @@ function palette(b, light, dark) {
 function fabric(g, d, t, asleep) {
   const { m, p, k, angle, b, light } = d, hero = !b.id;
   // The moon casts a shadow through the body but the red scarf stays lit.
-  const c = hero && d.dark ? palette(b, 1, false) : d.c;
+  const c = hero && d.dark ? palette(d.suit, 1, false) : d.c;
   const start = shift(p, angle, -.04 * k, .13 * k), sign = hero ? -1 : 1;
   let a = start, lo = a, hi = a, l = a, h = a;
   const count = m.x.length - 1, width = (hero ? .245 : .175) * k;
@@ -227,15 +229,16 @@ export function pose(s, view, m, time) {
     p.y = mix(p.y, moon.y + (left ? .845 : .67) * view.scale, finish);
     angle += finish * turn(angle, (left ? .2 : -.24) + .05 * Math.sin(time * 2));
   }
-  const light = joined || hero ? 1 : m.light;
+  const light = joined || hero || view.rival ? 1 : m.light;
   const k = p.k * (.69 + .31 * light) * (hero ? 1.15 : 1);
-  const dark = !joined && inMoon(s, b), c = palette(b, dark ? 0 : .29 + .71 * light, dark);
+  const suit = view.rival ? { silk: hero ? -3 : -4 } : b;
+  const dark = !joined && inMoon(s, b), c = palette(suit, dark ? 0 : .29 + .71 * light, dark);
   const phase = time * (2.7 + (b.id % 3) * .39) + b.id * 4.721;
   const lit = Math.hypot(p.x - moon.x, p.y - moon.y) < moon.r + .22 * k;
   const face = hero ? 1 : b.id % 2 ? -1 : 1;
   const spin = clamp(m.spin / 12, -.65, .65) * (1 - finish);
   const hip = shift(p, angle - spin * .65, -face * .03 * k, -(.387 - .066 * m.folded) * k);
-  return { b, m, p, k, angle, phase, hip, light, c, dark, lit, hero, joined, finish, face };
+  return { b, suit, m, p, k, angle, phase, hip, light, c, dark, lit, hero, joined, finish, face };
 }
 
 export function aim(s, person, partner, other = null) {

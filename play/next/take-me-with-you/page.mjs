@@ -25,6 +25,7 @@ function play() {
   const sound = instrument(), speaker = document.querySelector("#sound"), rate = pace();
   const echo = document.querySelector("#echo"), arrival = document.querySelector("#arrival");
   const company = document.querySelector("#company");
+  const winner = document.querySelector("#winner"), margin = document.querySelector("#margin");
   const firstLight = document.querySelector("#first-light");
   let glass = false, paused = false;
   function volume() {
@@ -127,7 +128,10 @@ function play() {
       while (owed >= STEP && !s.over) { run(); owed -= STEP; }
     }
     if (s.over && ended >= 1.25 && arrival.hidden) {
-      arrival.textContent = elapsed(s.tick);
+      const won = s.winner === 0, gap = (won ? s.rival.sea : s).nearest;
+      winner.textContent = (won ? "You won" : "Gold won") + "  ·  " + elapsed(s.tick);
+      margin.textContent = gap == null ? "Enter the moon hand in hand"
+        : (won ? "Gold" : "You") + " got within " + (Math.ceil(gap * 10) / 10).toFixed(1) + " m";
       arrival.hidden = company.hidden = false;
     }
     const visible = !!(returning(s) || s.bodies.at(-1).hand && !s.over);

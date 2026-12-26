@@ -11,20 +11,23 @@ import { lens, smooth } from "./lens.mjs";
 import { choreography, measure } from "./motion.mjs";
 import { aim, paintDiver, pose, thread } from "./divers.mjs";
 import { engraving } from "./moon.mjs";
+import { farPair } from "./distance.mjs";
 
 export function picture(gl, calm = false) {
-  const g = ink(gl), group = choreography();
+  const g = ink(gl), group = choreography(), rival = farPair();
   const texture = paper(gl), sky = night(gl, texture), wave = tide(gl, texture), stars = spray(gl);
   const sea = water(gl), flying = wake();
   let seed, pan, lastX, pulse;
   function reset(s) {
     group.reset(s);
+    rival.reset(s);
     sea.reset(); flying.reset();
     pan = pulse = 0; lastX = s.bodies[0].x;
     seed = random(s.seed)();
   }
   function tick(s, touches) {
     group.tick(s, touches);
+    rival.tick(s);
     sea.tick(s); flying.tick(s);
     pan += wrap(s.bodies[0].x - lastX);
     lastX = s.bodies[0].x;
@@ -54,7 +57,8 @@ export function picture(gl, calm = false) {
       stars.draw(v, time, seed, pulse, pan, 3, bank, bank === near ? 126 : 73);
     }
     g.begin(w, h);
-    const people = group.dancers.map(m => pose(s, v, m, time)), a = people[0], b = people[s.focus];
+    const beaten = s.winner === 1, front = beaten ? { ...v, bow: 0 } : v;
+    const people = group.dancers.map(m => pose(s, front, m, time)), a = people[0], b = people[s.focus];
     for (const d of people) aim(s, d, d === a ? b : a, d === a ? people[s.other] : null);
     const crowd = 1 - smooth(0, .52, v.bow);
     const print = engraving(g, s, v, a.m, time);
@@ -68,11 +72,12 @@ export function picture(gl, calm = false) {
       g.alpha(crowd * (1 - print * (1 - eclipse)) * (.13 + clear * (.48 + .08 * d.m.early)));
       paintDiver(g, d, time, !s.awake);
     }
+    if (!beaten) rival.draw(g, s, v, time);
     g.alpha(1 - v.bow);
     flying.air(g, s, v, end, calm ? 0 : group.camera.rush, pan);
     flight(g, s, v);
     crossing(g, s, v, a, b, time, people[s.other]);
-    g.alpha(1);
+    g.alpha(beaten ? crowd : 1);
     for (const d of [people[s.other], b]) {
       if (!d) continue;
       paintDiver(g, d, time, !s.awake);
@@ -82,6 +87,8 @@ export function picture(gl, calm = false) {
     if (b && a.joined) thread(g, a, b, s.grip);
     parting(g, s, v, people);
     flying.sparks(g, s, v, end);
+    if (beaten) rival.draw(g, s, v, time);
+    g.alpha(1);
     sea.edge(g, v, time);
     gesture(g, s, v, a, time, calm);
     g.draw();

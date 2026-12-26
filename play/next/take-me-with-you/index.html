@@ -28,7 +28,10 @@ button:active { color:white }
 button:focus-visible { outline:2px solid #ffdc78; outline-offset:-5px; border-radius:50% }
 svg { fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; filter:drop-shadow(0 1px 2px #061231) }
 [aria-pressed=true] .off, [aria-pressed=false] .on { display:none }
-#arrival { position:fixed; top:62%; left:50%; transform:translateX(-50%); white-space:nowrap; pointer-events:none; color:#ffebb2; text-shadow:0 1px 2px #081135,0 1px 9px #101838; font:italic 500 clamp(18px,3.2vh,27px)/1.25 Georgia,serif; font-variant-numeric:tabular-nums; letter-spacing:.05em }
+#arrival { position:fixed; top:62%; left:50%; transform:translateX(-50%); white-space:nowrap; pointer-events:none; text-align:center; color:#ffebb2; text-shadow:0 1px 2px #081135,0 1px 9px #101838; font:italic 500 clamp(18px,3.2vh,27px)/1.25 Georgia,serif; font-variant-numeric:tabular-nums; letter-spacing:.05em }
+#margin { display:block; margin-top:6px; font:500 clamp(13px,1.8vh,16px)/1.35 system-ui,sans-serif; letter-spacing:.01em; color:#fff7e6 }
+#company { display:inline-block; text-align:center }
+#company[hidden] { display:none }
 @media (prefers-reduced-motion:no-preference) {
   #first-light::before { animation:rise 2s ease-in-out infinite alternate }
   @keyframes rise { to { transform:translate(-50%,-54%) scale(1.035) } }
@@ -38,16 +41,16 @@ svg { fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; s
 </style>
 </head>
 <body>
-<canvas aria-label="Take Me With You. Pull down to throw the other diver. Lift to fly. Press to catch a reaching hand. Take someone into the moon."></canvas>
+<canvas aria-label="Take Me With You. You wear red. Race Gold to the moon. Pull down to throw the other diver. Lift to fly. Press to catch a reaching hand. Enter the moon together."></canvas>
 <div id="first-light" aria-hidden="true"></div>
-<output id="arrival" aria-label="Time to the moon" hidden></output>
+<output id="arrival" aria-live="polite" hidden><span id="winner"></span><span id="margin"></span></output>
 <footer>
 <button id="again" type="button" aria-label="Restart">
   <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
     <path d="M5 4v6h6M5 10a7.6 7.6 0 1 1 .5 6"/>
   </svg>
 </button>
-<span><span id="company" hidden>House divers use scripted hands</span><span id="echo" hidden style="color:#ffaaa5">Your echo</span></span>
+<span><span id="company" hidden>Gold and crew use house-made strokes</span><span id="echo" hidden style="color:#ffaaa5">Your echo</span></span>
 <button id="sound" type="button" aria-label="Sound" aria-pressed="true">
   <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
     <path d="M3 9h4l5-4v14l-5-4H3z"/>

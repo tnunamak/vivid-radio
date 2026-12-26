@@ -180,6 +180,9 @@ export function instrument(context = null) {
         if (e.vy > 6) kit.play("pluck", level + 4, .14);
       } else if (e.kind === "moon") {
         kit.play("chord", [0, 3, 5, 7, 9, 13], .155, .123);
+      } else if (e.kind === "beaten") {
+        kit.place(-.44);
+        kit.play("chord", [7, 5, 3, 0], .129, .185);
       } else if (e.kind === "echo") {
         kit.play("chord", [level + 5, level], .086, .166);
       } else if (e.kind === "splash") {
