@@ -130,7 +130,8 @@ test("a held landing leaves time to see and adjust one line, a ride runs free", 
 
 test("show a press in time to catch the crest and repeat on the next flight if missed", () => {
   for (const level of [1, 2]) for (const delay of [0, 60, 108]) {
-    const s = start(37, { level }), f = s.players[0];
+    // The crowd as it was before its finger had anything to show.
+    const s = start(37, { level, league: level > 1 ? 2 : 3 }), f = s.players[0];
     let began, landed, retry, lifted, slow = 0;
     while (s.tick < 300) {
       const down = s.tick === 0 || (delay && s.tick === began + delay);

@@ -2,6 +2,7 @@
 // until a new wave enters the sea. A new school also changes who can
 // get to the gold first. Notice those events even between two pictures.
 import { K, shadow, step } from "./rules.mjs";
+import { breaks } from "./shoal.mjs";
 
 const OPENING = 4, HORIZON = 90;
 
@@ -38,7 +39,7 @@ export function sight() {
     } else if (s.players[0].hand || s.players[0].wet) white = undefined;
     // Rose can open her fins on the way down. Discard any old straight
     // crossing she just banked away from, even between two pictures.
-    if (s.league === 2) for (let i = 1; i < s.players.length; i++) {
+    if (breaks(s)) for (let i = 1; i < s.players.length; i++) {
       const f = s.players[i];
       if (!f.wet && f.hand && (f.hand.dx || f.hand.dy)) white = flights[i] = undefined;
     }

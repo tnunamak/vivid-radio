@@ -19,8 +19,9 @@ export const SHOWN = [
   ["hitch", "Tie a sea serpent in a knot."],
 ];
 const down = letter => letter === "d" || letter === "m", WORD = { d: "down", m: "move", u: "up", c: "cancel" };
-// Takes every move, and at most one press or lift in a tick.
-const singly = (s, step) => { let finger; return { s, step(due) { while (due.length) { const [letter, x, y] = due.shift(); finger = { down: down(letter), cancel: letter === "c", x, y }; if (letter !== "m") break; } step(s, finger); } }; };
+// Takes every move, and at most one press or lift in a tick. In a tick without a touch
+// the rules hear the last one again, or nothing with fresh, whichever the page does.
+const singly = (s, step, { fresh = false } = {}) => { let finger; return { s, step(due) { if (fresh) finger = undefined; while (due.length) { const [letter, x, y] = due.shift(); finger = { down: down(letter), cancel: letter === "c", x, y }; if (letter !== "m") break; } step(s, finger); } }; };
 const practice = ({ solo }) => solo ? "in the empty pool" : "";
 export const GAMES = {
   doublecross: {
@@ -38,7 +39,7 @@ export const GAMES = {
     tune: ({ s }) => ({ solo: +(s.mode === "solo"), level: s.level, league: s.league ?? 0 }),
     says: ({ solo, level, league }) => solo ? "alone" : league && level > 1 ? "against " + (level === 4 ? 5 : level) + " fish" : "against Red at level " + level,
     // Earlier tapes had a single opponent at every level.
-    begin: ({ start, step }, seed, { solo = 0, level = 1, league = 0 }) => singly(start(seed, { mode: solo ? "solo" : "rival", level, league }), step),
+    begin: ({ start, step }, seed, { solo = 0, level = 1, league = 0 }) => singly(start(seed, { mode: solo ? "solo" : "rival", level, league }), step, { fresh: true }),
   },
   unfell: {
     name: "Unfell", folder: "unfell", load: () => import("./unfell/rules.mjs"),

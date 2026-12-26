@@ -1,17 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { rulesOf } from "../games.mjs";
+import { GAMES, rulesOf } from "../games.mjs";
+import { mark } from "../../kit/session.mjs";
 import { start, step } from "./rules.mjs";
 import { swagger } from "./rival.mjs";
+import { beside, clearance, CLEAR, place, PULL } from "./hint.mjs";
 
-// The rules of the very first race. Everything after it is as it was.
+// The first two races, where the fish goes where the finger points, and
+// what is left of that in a bigger field.
 const press = (x = 200, y = 500) => ({ down: true, x, y });
 const lift = { down: false, x: 0, y: 0 };
 
 // A fish that has just come in, with nobody else about.
-function landed(a = 0) {
-  const s = start(51), f = s.players[0];
-  delete s.mind;
+function landed(a = 0, level = 1) {
+  const s = start(51, { level }), f = s.players[0];
+  delete s.mind; delete s.minds;
+  s.players.length = 1;
   s.tick = 300;
   Object.assign(f, { launches: 2, since: s.tick, a, lean: .5, coast: 30 });
   return s;
@@ -29,8 +33,31 @@ test("a race recorded before the first race changed still ends the same", async 
   const run = tune => replay(game, { seed: 4417, tune: { solo: 0, level: 1, ...tune }, ticks: 2986, log }).record().mark;
   assert.equal(run({ league: 1 }), "0423f2b4");
   assert.notEqual(run({ league: 3 }), "0423f2b4");
-  assert.equal(start(4417).league, 3);
-  for (const level of [2, 3, 4]) assert.equal(start(4417, { level }).league, 2);
+  assert.deepEqual([1, 2, 3, 4].map(level => start(4417, { level }).league), [3, 4, 5, 5]);
+  // What every earlier version of the game wrote down stays what it was.
+  for (const [league, own] of [[1, [1, 1, 1, 1]], [2, [1, 2, 2, 2]], [3, [3, 2, 2, 2]]]) {
+    assert.deepEqual([1, 2, 3, 4].map(level => start(4417, { level, league }).league), own);
+  }
+  assert.equal(start(4417, { level: 2, league: 0 }).league, undefined);
+});
+
+test("a recording ends like the race it was made in, also when a thumb rests a little off its place", () => {
+  const { begin } = GAMES.secondsplash;
+  for (let seed = 1; seed <= 12; seed++) for (const level of [1, 2]) {
+    // The page hands a touch to the rules once, in the tick it came.
+    const log = [[0, "d", 200, 500], [6, "m", 205.7, 494.3], [390, "u", 205.7, 494.3], [470, "d", 200, 500], [500, "m", 260, 430]];
+    const live = start(seed, { level }), again = begin({ start, step }, seed, { level, league: live.league });
+    let left = false;
+    for (let i = 0; !live.over && live.tick < 1500;) {
+      const due = log[i]?.[0] === live.tick ? [log[i++].slice(1)] : [];
+      const [[key, x, y] = []] = due;
+      step(live, key && { down: key !== "u", cancel: false, x, y });
+      again.step(due.slice());
+      left ||= live.tick < 390 && live.players[0].launches > 0;
+      assert.equal(mark(again.s), mark(live), "seed " + seed + ", tick " + live.tick);
+    }
+    assert.ok(left, "the opening leap goes by itself");
+  }
 });
 
 test("a resting finger sends the fish along its line, and keeps steering", () => {
@@ -69,6 +96,58 @@ test("lifting early goes at once, on the same line", () => {
   assert.ok(Math.abs(heading(f) - Math.atan2(62, -60)) < .1);
 });
 
+test("in the second race the finger still points, and the lift pays", () => {
+  const wait = (level, dx, lifted) => {
+    const s = landed(0, level), f = s.players[0];
+    step(s, press());
+    step(s, press(200 + dx, 440));
+    while (f.wet && s.tick < 900) step(s, lifted && s.tick === 312 ? lift : undefined);
+    return { ticks: s.tick - 300, off: Math.acos(Math.min(1, Math.cos(heading(f) - Math.atan2(dx, -60)))), held: !!f.hand };
+  };
+  for (const dx of [0, 25, -40]) {
+    const own = wait(2, dx), sent = wait(2, dx, true);
+    assert.ok(own.off < .1 && sent.off < .1, "along the finger");
+    assert.ok(own.held && own.ticks > 100 && own.ticks < 150, "just under a second: " + own.ticks);
+    assert.ok(sent.ticks < 20 && own.ticks > 2 * wait(1, dx).ticks);
+  }
+  // A bigger field only frees the fish, late. An early lift is what it was.
+  const freed = wait(3, 60);
+  assert.ok(freed.held && freed.ticks > 190 && freed.ticks < 260, "nearly two seconds: " + freed.ticks);
+});
+
+test("until the late leap a bigger race is the race it always was", () => {
+  for (const level of [3, 4]) for (let seed = 1; seed <= 6; seed++) {
+    const now = start(seed, { level }), before = start(seed, { level, league: 2 });
+    while (!now.over && now.tick < 2400) {
+      const t = now.tick % 170, a = seed + Math.floor(now.tick / 170) * 1.7;
+      const touch = t === 0 ? press() : t === 25 ? press(200 + 80 * Math.sin(a), 500 + 80 * Math.cos(a)) : t === 130 ? lift : undefined;
+      step(now, touch); step(before, touch);
+    }
+    const where = s => [s.tick, s.score, s.winner, s.players.map(f => [f.x, f.y, f.wet, f.launches])];
+    assert.deepEqual(where(now), where(before));
+  }
+});
+
+test("the drawn hand finds a place clear of the fish's face for its whole stroke", () => {
+  let checked = 0;
+  for (const [w, h] of [[412, 780], [360, 640], [780, 412]]) for (let i = 0; i < 24; i++) for (let j = 0; j < 24; j++) {
+    const a = i * Math.PI / 12, b = j * Math.PI / 12;
+    const fish = { x: w / 2 + .4 * w * Math.sin(a), y: h / 2 + .36 * h * Math.cos(a) };
+    const line = { x: Math.sin(b), y: Math.cos(b) }, pull = { x: line.x * PULL, y: line.y * PULL };
+    // It looks into the open water, or along the line it is about to take.
+    if (line.x * Math.sin(a) + line.y * Math.cos(a) > .3) continue;
+    for (const nose of [{ x: -Math.sin(a), y: -Math.cos(a) }, line]) {
+      const face = { x: fish.x + 40 * nose.x, y: fish.y + 40 * nose.y };
+      assert.ok(clearance(place(beside(fish, line, w, h), pull, [face], w, h), pull, [face]) >= CLEAR);
+      checked++;
+    }
+  }
+  assert.ok(checked > 900);
+  // The nearest place on the roomy side is not always clear of it.
+  const face = { x: 262, y: 700 };
+  assert.ok(clearance({ x: 262, y: 700 }, { x: 60, y: 0 }, [face]) < CLEAR);
+});
+
 test("a finger that never points wins next to nothing", () => {
   let wins = 0, most = 0;
   for (let seed = 1; seed <= 30; seed++) {
@@ -86,5 +165,5 @@ test("Red shows off when he leads and plays on when he is behind, in the first r
   assert.ok(at([0, 2]) > at([0, 1]) && at([0, 1]) > at([1, 1]));
   assert.ok(at([3, 1]) <= at([1, 1]));
   assert.equal(at([0, 4], 1), 0);
-  assert.equal(swagger({ ...start(5, { level: 3 }), score: [0, 4, 0, 0] }), 0);
+  for (const level of [2, 3]) assert.equal(swagger({ ...start(5, { level }), score: [0, 4, 0, 0] }), 0);
 });

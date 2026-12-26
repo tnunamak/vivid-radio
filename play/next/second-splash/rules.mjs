@@ -4,7 +4,7 @@
 import { Math } from "../../kit/maths.mjs";
 import { STEP, clamp, random, tenth } from "../../kit/run.mjs";
 import { R, C, LIFE, angle, point, water, wrap } from "./water.mjs";
-import { grounds, shoal, scatter, crossing, migration, swimOn, REACH, WIN } from "./shoal.mjs";
+import { breaks, grounds, shoal, scatter, crossing, migration, swimOn, REACH, WIN } from "./shoal.mjs";
 import { mind, rival } from "./rival.mjs";
 import { breakOn, landings, recover } from "./contact.mjs";
 
@@ -13,10 +13,18 @@ export const K = Object.freeze({
   speed: 40, loaded: 41.65, low: 36, high: 72, maxBank: 1.18, reach: 88,
   spill: 248, skip: 15, settle: 64, skate: 23, wing: 41, depth: .65, roll: 5, curl: 39,
 });
-// The first race on its own. A resting finger fills the cup in FULL
-// ticks, the opening press gets a little longer. A finger still
-// looking for its line fills it at less than half that pace.
-export const FIRST = Object.freeze({ full: 45, opening: 96, sweep: .6, wing: 65, reach: .6, nose: .33 });
+// The leagues that don't wait for ever for a lift. A resting finger
+// fills the cup in FULL ticks, the opening press may get longer. A finger
+// still looking for its line fills it at less than half that pace. In the
+// first race, 3, and the second, 4, the fish also goes where the finger
+// points. The second cup is slow, so a lift pays. In a bigger field, 5,
+// it only frees a fish that would sit on the shore for the whole race.
+export const FINGER = Object.freeze({
+  3: Object.freeze({ points: true, full: 45, opening: 96, sweep: .6, wing: 65, reach: .6 }),
+  4: Object.freeze({ points: true, full: 110, opening: 110, sweep: .6, wing: K.wing, reach: 1 }),
+  5: Object.freeze({ points: false, full: 200, opening: 200, sweep: .6, wing: K.wing, reach: 0 }),
+});
+const NOSE = .33;
 const decay = Math.pow(.85, STEP / .5);
 
 function swimmer(a) {
@@ -27,7 +35,7 @@ function swimmer(a) {
   };
 }
 
-export function start(seed = 1, { mode = "rival", level = 1, league = 3 } = {}) {
+export function start(seed = 1, { mode = "rival", level = 1, league = 5 } = {}) {
   const dice = random(seed);
   level = clamp(Math.trunc(level) || 1, 1, mode === "rival" && league ? RIVALS.length : 3);
   const s = {
@@ -36,8 +44,11 @@ export function start(seed = 1, { mode = "rival", level = 1, league = 3 } = {}) 
   };
   // Record the sea that the tape was made on. Original duels have no
   // league, the first fleet has 1. Only a new crowd has breaking throws.
-  // In a new first race, 3, the fish goes where the finger points.
-  if (mode === "rival" && league) s.league = level > 1 ? Math.min(league, 2) : league === 3 ? 3 : 1;
+  // From 3 on each race has its own: the first 3, the second 4, then 5.
+  if (mode === "rival" && league) {
+    const own = Math.min(level + 2, 5);
+    s.league = league >= own ? own : level > 1 ? Math.min(league, 2) : 1;
+  }
   if (mode !== "solo") {
     const side = dice.pick([-1, 1]);
     s.players.push(swimmer(side * dice.in(.72, .97)));
@@ -113,7 +124,7 @@ function trim(f) {
   return h ? h.dx * Math.cos(f.a) - h.dy * Math.sin(f.a) : 0;
 }
 
-// The first race takes the finger at its word. The leap follows the
+// The first races take the finger at its word. The leap follows the
 // stroke, however the fish came in. Pointing out of the water still
 // leaves the shore, with the same share to the side.
 function pointing(f, h) {
@@ -142,7 +153,7 @@ export function launch(f, food = null) {
     const meant = clamp(Math.hypot(h.dx, h.dy) * 6 - .4, 0, 1);
     // A tap says go, not where. A fish sent off like that leans a
     // little towards the food it can see. Any real stroke overrules it.
-    if (food !== null) turn += clamp(across(food) - turn, -FIRST.nose, FIRST.nose);
+    if (food !== null) turn += clamp(across(food) - turn, -NOSE, NOSE);
     turn += (pointing(f, h) - turn) * meant;
     turn = clamp(turn, -K.maxBank, K.maxBank);
   }
@@ -167,8 +178,9 @@ function depart(s, f, i) {
   // A crest kicks a free fish open. On a held stroke the hand sets
   // the spread. A running rider has already opened both fins.
   if (s.league && f.launches) f.span = f.riding ? 1 : (f.hand?.draw ?? f.kick / (K.high - K.low));
-  // The first race forgives a near miss.
-  if (s.league === 3 && !i && f.launches) f.span = Math.max(f.span, FIRST.reach);
+  // The first races forgive a near miss.
+  const finger = !i && FINGER[s.league];
+  if (finger && f.launches) f.span = Math.max(f.span, finger.reach);
   if (f.sweep) delete f.sweep;
   const wave = { a: f.a, tick: s.tick, who: i };
   // Open fins on entry cup the water. Kick off before it drains to
@@ -187,8 +199,8 @@ function board(s, f, i) {
   const radial = f.vx * Math.sin(f.a) + f.vy * Math.cos(f.a);
   const across = f.vx * Math.cos(f.a) - f.vy * Math.sin(f.a);
   const speed = Math.hypot(radial, across);
-  if (s.league === 2 && f.hand?.spread > .15) f.curl = finLoad(f);
-  if (f.hand?.points) f.hand.cup = 0;
+  if (breaks(s) && f.hand?.spread > .15) f.curl = finLoad(f);
+  if (f.hand && !i && FINGER[s.league]) f.hand.cup = 0;
   f.wet = true; f.since = s.tick;
   f.coast = clamp(across, -C, C);
   f.lean = Math.atan2(across, Math.abs(radial)) * .68;
@@ -250,17 +262,18 @@ function ride(s, f, i) {
     h.still = Math.hypot(h.dx, h.dy) < .12 ? (h.still ?? 0) + 1 : 0;
     if (h.still >= K.spill) return depart(s, f, i);
   }
-  // A first race doesn't wait for ever for the lift. A full cup carries
-  // the fish off along its line, with the finger still there to steer.
-  if (f.hand?.points && !f.hand.lift) {
-    const [old = f.hand] = f.hand.recent;
+  // A full cup carries the fish off along its line, with the finger
+  // still there to steer. In a bigger field a surfing fish is busy enough.
+  const finger = !i && FINGER[s.league];
+  if (finger && f.hand && !f.hand.lift && (finger.points || !f.riding)) {
+    const [old = f.hand] = f.hand.recent, { full, opening, sweep: ease, points } = finger;
     const sweep = clamp(Math.hypot(f.hand.dx - old.dx, f.hand.dy - old.dy) * 8, 0, 1);
-    f.hand.cup = (f.hand.cup ?? 0) + (1 - FIRST.sweep * sweep) / (f.launches ? FIRST.full : FIRST.opening);
+    f.hand.cup = (f.hand.cup ?? 0) + (1 - ease * sweep) / (f.launches ? full : opening);
     if (f.hand.cup >= 1) {
       const { x, y, dx, dy } = f.hand;
       f.hand = { ...release(f.hand), full: true };
       depart(s, f, i);
-      f.hand = { x, y, dx, dy, points: true, recent: [] };
+      f.hand = { x, y, dx, dy, ...(points && { points }), recent: [] };
       return;
     }
   }
@@ -274,7 +287,7 @@ function fly(s, f, i) {
   if (f.hand) {
     const speed = Math.hypot(f.vx, f.vy);
     const spread = Math.hypot(f.hand.dx, f.hand.dy);
-    const turn = (f.hand.dy * f.vx - f.hand.dx * f.vy) * spread * (f.hand.points ? FIRST.wing : K.wing) * STEP / (speed * speed);
+    const turn = (f.hand.dy * f.vx - f.hand.dx * f.vy) * spread * (f.hand.points ? FINGER[s.league].wing : K.wing) * STEP / (speed * speed);
     const c = Math.cos(turn), b = Math.sin(turn), x = f.vx;
     f.vx = c * x - b * f.vy; f.vy = b * x + c * f.vy;
   }
@@ -398,7 +411,7 @@ export function step(s, hand, other) {
   while (s.waves.length && s.tick - s.waves[0].tick > LIFE) s.waves.shift();
   for (let i = 0; i < s.players.length; i++) {
     const f = s.players[i];
-    stroke(f, i === 0 ? hand : hands ? hands[i - 1] : other, s.league, !i && s.league === 3);
+    stroke(f, i === 0 ? hand : hands ? hands[i - 1] : other, s.league, !i && FINGER[s.league]?.points);
     move(s, f, i);
   }
   if (s.league) landings(s);
