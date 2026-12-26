@@ -268,7 +268,7 @@ export function hunt(s) {
   // springs open. Draw it taut before starting a fresh turn.
   if(h.mode==="turn" && b.twin && h.safe>0) {
     lead(s);
-    return {target:h.look,speed:8.12,brace:min(.58,h.safe*.023)};
+    return {target:h.look,speed:8.12,brace:min(s.newcomer ? .85 : .58,h.safe*.023)};
   }
   // Tension along the back makes a full turn too hard. Keep
   // pulling for the light until the old grip has run free.

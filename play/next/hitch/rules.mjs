@@ -16,6 +16,13 @@ function round(s) {
   s.animal = body(s.seed + (s.round-1)*4735,{twin,under});
   s.sun = light();
   s.sun.x=s.animal.sx; s.sun.y=s.animal.sy;
+  // Leave two body widths of clear water in front of the
+  // reversed shoulder. Its blue fins can rise before the nose
+  // is close enough to make a new hand dive by reflex.
+  if (s.newcomer && under) {
+    const {x,y}=launch(s.animal,s.sun);
+    s.sun.x+=1.36*x; s.sun.y+=1.36*y;
+  }
   s.hunt = launch(s.animal,s.sun);
   s.grab = null; s.tight = 0; s.knot = null; s.finish = null;
   s.crossings = diagram(s.animal.p);
@@ -125,7 +132,9 @@ function bite(s) {
   a.ax = a.x+ox; a.ay = a.y+oy;
   if (reach > grip) {
     s.spared=true;
-    s.grab = null; h.safe = 52;
+    // The larger jaw takes longer to close after a sideways
+    // escape. Give a first hand room to clear the second loop.
+    s.grab = null; h.safe = s.newcomer && b.twin ? 90 : 52;
     if (h.mode==="charge") h.strikes++;
     h.mode = "turn"; h.cast = null; h.since = 0;
     if (s.learn && push) escape(s.brain,sign(push));

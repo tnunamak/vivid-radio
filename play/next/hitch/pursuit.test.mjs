@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { tenth } from "../../kit/run.mjs";
 import { start,step } from "./rules.mjs";
 import { move,movement } from "./motion.mjs";
+import { opening } from "./signals.mjs";
 
 const { sin,cos,min,max,atan2,PI }=Math;
 
@@ -77,5 +78,47 @@ test("the same cheek glows before the bite and guards the teeth",()=>{
     assert.ok(seen);
     assert.equal(seen,Math.sign(s.grab.closed));
     assert.ok(warned>=27,`only ${warned} ticks before contact`);
+  }
+});
+
+// A less patient hand commits to the whole swipe as soon as the
+// nose comes within reach. A glimpse of blue can change that plan
+// only if the hand is still free when the news reaches it.
+function lunge(seed,lag) {
+  const s=start(seed), history=[];
+  let next=60, hand, first;
+  while(!s.over && s.tick<7200) {
+    const a=s.sun, head=s.animal.p[0], g=s.grab, gate=opening(s);
+    const x=a.x-head.x, y=a.y-head.y;
+    history.push({live:s.phase==="hunt", grab:g && {x:g.x,y:g.y,closed:g.closed}, near:Math.hypot(x,y),
+      angle:atan2(y,x), gold:gate?.lift, blue:gate?.plunge,
+      closing:s.hunt.mode!=="turn" && s.hunt.mode!=="cast"});
+    const q=history[max(0,s.tick-lag)];
+    let f={down:false};
+    if(hand) {
+      const t=s.tick-hand.start, d=(min(1,t/hand.speed)-.5)*hand.length;
+      f={down:true,x:tenth(200+cos(hand.bearing)*d),y:tenth(462+sin(hand.bearing)*d)};
+      if(t>=hand.end || hand.follow && (q.gold || q.grab)) {
+        f.down=false; hand=null; next=s.tick+12;
+      }
+    } else if(s.tick>=next && q.live) {
+      if(q.grab) {
+        const j=q.grab, side=j.closed>0 ? -1 : 1;
+        hand={bearing:atan2(j.y,j.x)+side*PI/2,length:170,speed:46,end:46};
+      } else if(q.blue)hand={bearing:q.angle,length:150,speed:72,end:120};
+      else if(q.near<4.2 && q.closing)hand={bearing:q.angle,length:205,speed:104,end:213,follow:true};
+      if(hand)hand.start=s.tick;
+    }
+    step(s,f);
+    if(s.score[0] && !first)first=s.tick;
+  }
+  return {winner:s.winner,first};
+}
+
+test("there is room to answer the blue fins before committing to a long swipe",()=>{
+  for(const [seed,lag] of [[1,30],[2,50],[3,51]]) {
+    const q=lunge(seed,lag);
+    assert.ok(q.first<720,`no first knot after ${lag} ticks of delay`);
+    assert.equal(q.winner,0);
   }
 });

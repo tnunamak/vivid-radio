@@ -65,10 +65,18 @@ export function liftOff(s,finger) {
 export function surge(s,speed) {
   const {wave:w,hunt:h}=s;
   if(!w || w.spent || s.grab)return speed;
-  // Leave room to change a stationary press into a drag.
-  if(!w.pull && w.warm<95 && h.mode==="wind" && h.since>=26) {
-    h.since=26;
-    return .16;
+  // A tap lets the light float up. Keep watching it there and
+  // start the lunge as it dips back to its resting depth. Otherwise
+  // the head is already over the rim when the next swipe arrives.
+  if(w.warm<95 && h.mode==="wind") {
+    if(!s.sun.down && !w.pull || s.sun.z>.38) {
+      h.since=0;
+      return .16;
+    }
+    if(!w.pull && h.since>=26) {
+      h.since=26;
+      return .16;
+    }
   }
   // When the shoulders enter the narrow part, the back has to
   // straighten against the rim before it can drive the head again.
