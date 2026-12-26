@@ -90,17 +90,41 @@ p,h1,h2,h3 { margin:0 }
   position:fixed;z-index:0;left:0;top:calc(-1 * var(--lift));width:100%;height:100%;
   touch-action:none;user-select:none;-webkit-user-select:none;
 }
-/* Only moved and faded, never redrawn: the browser keeps that smooth while the page itself is busy building the sea */
-#seaDawn { position:fixed;inset:0;overflow:hidden;pointer-events:none;background:#0b0418;transition:opacity .45s }
-#seaDawn i { position:absolute;left:50%;top:56%;width:150vmax;height:150vmax;margin:-75vmax;border-radius:50%;will-change:transform,opacity;animation:seaBreath 7s ease-in-out infinite alternate }
-#seaDawn i:nth-child(1) { background:radial-gradient(closest-side,rgba(126,20,120,.75),rgba(70,12,96,.4) 45%,transparent) }
-#seaDawn i:nth-child(2) { background:radial-gradient(closest-side,rgba(74,40,190,.5),transparent 70%);margin-left:-100vmax;margin-top:-105vmax;animation-duration:9s;animation-delay:-4s }
-#seaDawn i:nth-child(3) { background:radial-gradient(closest-side,rgba(255,150,190,.55),rgba(230,60,150,.22) 40%,transparent);width:44vmax;height:44vmax;margin:-22vmax;animation-duration:3.6s }
-@keyframes seaBreath { from { transform:translate3d(-2%,2%,0) scale(.86);opacity:.55 } to { transform:translate3d(2%,-2%,0) scale(1.08);opacity:1 } }
-/* The first 32 by 40 percent of a screen-height around the bell, with the same lift as #abyss. */
-#seaDawn img { position:absolute;left:50%;top:calc(50% - var(--lift));height:40%;width:auto;transform-origin:50% 25%;transform:translate(-50%,-25%);animation:seaBeat 2.8s ease-in-out infinite alternate }
-@keyframes seaBeat { to { transform:translate(-50%,-25%) scale(.97,1.025);opacity:.92 } }
-@media (prefers-reduced-motion:reduce) { #seaDawn :is(i,img) { animation:none } }
+/* Only two small pools of light and the swimmer move while the card builds
+   the first picture. Keep their colours in the same layers throughout. */
+#seaDawn { position:fixed;inset:0;overflow:hidden;contain:strict;pointer-events:none;will-change:opacity;transition:opacity .45s;
+  background:radial-gradient(ellipse 70vmax 62vmax at 12% 35%,#33206c88,transparent 70%),radial-gradient(ellipse 65vmax 58vmax at 50% 56%,#581348,#260c35 54%,#0b0418) }
+#seaDawn i { position:absolute;left:50%;top:calc(50% - var(--lift));width:58vmin;height:76vmin;margin:-38vmin -29vmin;will-change:transform,opacity;
+  background:radial-gradient(ellipse closest-side,#9e70ff80,#813dd942 45%,transparent);
+  animation:seaCurrent 11s ease-in-out infinite alternate }
+#seaDawn i+i { width:46vmin;height:46vmin;margin:-23vmin;
+  background:radial-gradient(2px at 13% 48%,#ffc9dfaa,transparent),radial-gradient(1px at 85% 26%,#ffdfec,transparent),
+    radial-gradient(2px at 78% 78%,#ffb9da99,transparent),radial-gradient(closest-side,#ffb3c780,#fb579b42 47%,transparent);
+  animation:seaWake 8.7s ease-in-out infinite alternate }
+@keyframes seaCurrent {
+  from { transform:translate(-63%,9%) rotate(34deg);opacity:.32 }
+  39% { transform:translate(-30%,-20%) rotate(26deg);opacity:.94 }
+  to { transform:translate(43%,-43%) rotate(18deg);opacity:.26 }
+}
+@keyframes seaWake {
+  from { transform:translate(29%,67%);opacity:.35 }
+  24% { transform:translate(7%,32%);opacity:.93 }
+  59% { transform:translate(-23%,18%);opacity:.42 }
+  to { transform:translate(-46%,-20%);opacity:.78 }
+}
+/* Anchor the bell a quarter of the way down the crop, on the first live
+   lens. The dissolve can start anywhere in a stroke, even at its widest. */
+#seaDawn img { position:absolute;left:50%;top:calc(50% - var(--lift));height:40%;width:auto;aspect-ratio:4/5;transform-origin:50% 25%;
+  transform:translate(-50%,-25%);will-change:transform;animation:seaSwim 9.6s ease-in-out infinite alternate }
+@keyframes seaSwim {
+  0% { transform:translate(-50%,-25%) translate(.6px,1px) scale(1.006,.996) }
+  12% { transform:translate(-50%,-25%) translate(-.4px,-1.4px) scale(.987,1.007) }
+  34% { transform:translate(-50%,-25%) translate(-.8px,.6px) scale(1.009,.995) }
+  51% { transform:translate(-50%,-25%) translate(.2px,-1px) scale(.99,1.004) }
+  79% { transform:translate(-50%,-25%) translate(.8px,1.3px) scale(1.006,.996) }
+  to { transform:translate(-50%,-25%) translate(-.5px,-.8px) scale(.993,1.005) }
+}
+@media (prefers-reduced-motion:reduce) { #seaDawn i,#seaDawn i+i,#seaDawn img { animation:none;will-change:auto } }
 body:is(.inGame,.immersive,.steering) { --lift:0px }
 .shell,.welcome { position:fixed;inset:0;pointer-events:none }
 .shell::before,.welcome::before {
@@ -309,9 +333,9 @@ body:has(.reading-pane:not([hidden])) #jamToast { top:var(--mast)!important }
 <script>
 /* ?sea=new, or ?sea=play with the games in it: the light it opens in is there at once, and its files are asked for before the page is ready for them */
 if (["new", "play"].includes(new URLSearchParams(location.search).get("sea"))) {
-  const dawn = document.createElement("div"); dawn.id = "seaDawn"; dawn.setAttribute("aria-hidden", "true"); dawn.append(document.createElement("i"), document.createElement("i"), document.createElement("i"));
+  const dawn = document.createElement("div"); dawn.id = "seaDawn"; dawn.setAttribute("aria-hidden", "true"); dawn.append(document.createElement("i"), document.createElement("i"));
   dawn.append(document.getElementById("firstSwimmer").content);
-  document.body.append(dawn); document.head.append(Object.assign(document.createElement("script"), {src: "/sea/early.js", async: true}));
+  dawn.dataset.since = performance.now(); document.body.append(dawn); document.head.append(Object.assign(document.createElement("script"), {src: "/sea/early.js", async: true}));
 }
 </script>
 <svg class="symbols" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">

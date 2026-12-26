@@ -128,13 +128,31 @@ test("neither the player nor its worker requests the usual world until the new s
     const swimmer = page.locator("#seaDawn img")
     await swimmer.evaluate(s => s.decode())
     assert.ok(await swimmer.isVisible())
-    const form = await swimmer.boundingBox(), sea = await page.locator("#abyss").boundingBox()
-    assert.ok(Math.abs(form.x + form.width / 2 - sea.x - sea.width / 2) < 1)
-    assert.ok(Math.abs(form.y + form.height / 4 - sea.y - sea.height / 2) < 1)
-    assert.ok(Math.abs(form.height / sea.height - .4) < .02)
-    assert.ok(await swimmer.evaluate(s => s.getAnimations({subtree:true}).length > 0))
+    // The first live frame can arrive on any part of the stroke. Sample the
+    // whole wait, including the following 450 ms while both are visible.
+    const dawn = page.locator("#seaDawn")
+    const {properties, poses, lights} = await dawn.evaluate(el => {
+      const all = el.getAnimations({subtree:true}), properties = new Set()
+      for (const a of all) {
+        a.pause()
+        for (const frame of a.effect.getKeyframes()) for (const key of Object.keys(frame))
+          if (!["offset", "computedOffset", "easing", "composite"].includes(key)) properties.add(key)
+      }
+      const sea = document.getElementById("abyss").getBoundingClientRect(), poses = []
+      for (let ms = 100; ms <= 8450; ms += 50) {
+        for (const a of all) a.currentTime = ms
+        const r = el.querySelector("img").getBoundingClientRect()
+        poses.push([r.x + r.width / 2 - sea.x - sea.width / 2, r.y + r.height / 4 - sea.y - sea.height / 2, r.height / sea.height])
+      }
+      return {properties: [...properties].sort(), poses, lights: el.querySelectorAll("i").length}
+    })
+    assert.deepEqual(properties, ["opacity", "transform"])
+    assert.ok(lights >= 1 && lights <= 2)
+    assert.ok(poses.every(([x, y, h]) => Math.hypot(x, y) <= 2 && Math.abs(h - .4) < .004))
+    const span = k => Math.max(...poses.map(p => p[k])) - Math.min(...poses.map(p => p[k]))
+    assert.ok(span(1) > 1 && span(2) > .002, "the bell moves and breathes")
     await page.emulateMedia({reducedMotion: "reduce"})
-    assert.equal(await swimmer.evaluate(s => s.getAnimations({subtree:true}).length), 0)
+    assert.equal(await dawn.evaluate(s => s.getAnimations({subtree:true}).length), 0)
     if (mode === "play") {
       // Give the real door a gate already in sight. Its first game, Sun,
       // imports the library from a second document.
@@ -220,9 +238,16 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
     window.window = window
     const mount = runInNewContext(live + "\nmountSea", window)
     const audio = element()
-    const ready = mount({audio, $: id => id === "abyss" ? old : element()}, {}, () => fallback++, {failed: loss => failures.push(!!loss)})
+    const dawn = element()
+    let removed = false
+    dawn.remove = () => { removed = true }
+    const ready = mount({audio, $: id => id === "abyss" ? old : id === "seaDawn" ? dawn : element()}, {}, () => fallback++, {failed: loss => failures.push(!!loss)})
     if (fault === "tv") {
       await ready
+      assert.equal(dawn.style.opacity, "0", "reveal the first picture before the rest arrives")
+      assert.equal(removed, false)
+      dawn.dispatchEvent(new Event("transitionend"))
+      assert.ok(removed, "release the opening layers as soon as the dissolve ends")
       assert.deepEqual([shown.width, shown.height], [800, 1100], "turned while the first draw was on the card")
       window.innerWidth = 1100; window.innerHeight = 800; resize()
       await new Promise(setImmediate)
