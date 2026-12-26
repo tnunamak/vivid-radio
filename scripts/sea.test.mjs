@@ -861,6 +861,25 @@ test("a saved reduction survives a smaller failed cut, and a steady phone gets a
   assert.equal(visit({scale: .6}, () => 23).scale, 1, "a saved size may never have been measured against full detail")
 })
 
+test("a saved reduction already compared with full detail stays put until the phone cools", async () => {
+  const {fits} = await alone("live.js")
+  let saved
+  const store = {getItem: () => saved, setItem: (_, value) => { saved = value }}
+  const play = (pace, cost) => {
+    let largest = pace.scale
+    for (let t = 0; t < 60000; t += 50) { pace.picture(50, cost * pace.scale); largest = Math.max(largest, pace.scale) }
+    return largest
+  }
+  const first = createPace({phone: true})
+  play(first, 42); assert.equal(first.scale, .5)
+  fits.keep(store, first.scale, 1000, 0, first.steady, first.confirmed)
+  const scale = fits.read(store, 2000), next = createPace({phone: true, scale, confirmed: fits.confirmed(store, scale)})
+  assert.ok(play(next, 42) <= .625, "no second full-size trial on a phone that still struggles")
+  play(next, 10); assert.equal(next.scale, 1)
+  fits.keep(store, .5, 1000)
+  assert.equal(fits.confirmed(store, .5), false, "a legacy size still gets a comparison")
+})
+
 test("a size trial has to beat the scene on both sides, even when the scene changes during the trial", () => {
   const p = createPace({window: 100, settle: 0, rest: 0})
   const sample = (card, ms = 600) => { for (let i = 0; i < ms / 50; i++) p.picture(50, card) }

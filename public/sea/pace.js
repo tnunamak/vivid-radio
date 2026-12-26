@@ -1,11 +1,11 @@
 // A faster scene can look like a faster size. Put the old size back for a second reading
 // and require the trial to beat both neighbours. The page only saves a confirmed result.
-function fitPicture({scale, steady, least, soft, smooth, slow, rest}) {
-  let trial = null, idle = 0, misses = 0, saved = scale < 1, strained = 0
+function fitPicture({scale, steady, confirmed, least, soft, smooth, slow, rest}) {
+  let trial = null, idle = 0, misses = 0, saved = scale < 1 && !confirmed, strained = 0
   const change = to => { if (to === scale) return ""; scale = to; return "size" }
   const smaller = () => Math.max(least, scale * .6)
   return {
-    get scale() { return scale }, get steady() { return steady }, get trying() { return !!trial },
+    get scale() { return scale }, get steady() { return steady }, get confirmed() { return scale < 1 && !saved }, get trying() { return !!trial },
     cancel() { if (!trial) return false; const original = trial.original; trial = null; return !!change(original) },
     judge(card, late, passed) {
       if (trial) {
@@ -22,7 +22,7 @@ function fitPicture({scale, steady, least, soft, smooth, slow, rest}) {
         const up = saved ? best / .92 : best * 1.03
         if (!down) saved = false
         if (down ? sample < best * .92 : sample <= Math.max(smooth, up)) {
-          saved = steady = false; misses = 0; idle = rest
+          steady = false; misses = 0; idle = rest
           return change(size)
         }
         // A smaller picture that once proved its worth can be at the limit of what
@@ -55,7 +55,7 @@ function fitPicture({scale, steady, least, soft, smooth, slow, rest}) {
  * as soon as a slow one. Another size costs one picture, so it is tried: a smaller one stays only if the card gains by it, a larger one only
  * if the card does not notice. Many phones are slow for other reasons than the number of dots, and a coarse picture would be given for nothing.
  * Two failed cuts leave a full picture in place unless the device becomes badly overloaded. */
-export function createPace({phone = false, scale = 1, steady = false, least = .3, soft = .5, settle = 3000, window = 2500, smooth = 15, slow = 70, hopeless = 160, rest = 8000} = {}) {
+export function createPace({phone = false, scale = 1, steady = false, confirmed = false, least = .3, soft = .5, settle = 3000, window = 2500, smooth = 15, slow = 70, hopeless = 160, rest = 8000} = {}) {
   // One observation per picture, including opening. A card that waited for the screen can report a whole refresh for
   // a picture that came on time. Use the gap to judge lateness, and the card to compare two sizes when one is tried.
   const most = phone ? 16 : 48
@@ -65,7 +65,7 @@ export function createPace({phone = false, scale = 1, steady = false, least = .3
   let screen = 1000 / 60; const beats = []
   const uploadBytes = 300000
   let uploadRoom = uploadBytes, uploaded = 0
-  const fit = fitPicture({scale, steady, least, soft, smooth, slow, rest})
+  const fit = fitPicture({scale, steady, confirmed, least, soft, smooth, slow, rest})
   let wait = settle, time = 0, drawing = 0, count = 0, samples = 0, mean = 0, bad = 0, last = 0
   return {
     // A picture owes the viewer fresh shadows. Scenery joins in bounded amounts, and the far learns how much
@@ -107,7 +107,7 @@ export function createPace({phone = false, scale = 1, steady = false, least = .3
       if (action) wait = 500 // let old-size fences clear
       return action
     },
-    get scale() { return fit.scale }, get trying() { return fit.trying }, get steady() { return fit.steady }, get mean() { return mean }, get card() { return last },
+    get scale() { return fit.scale }, get trying() { return fit.trying }, get steady() { return fit.steady }, get confirmed() { return fit.confirmed }, get mean() { return mean }, get card() { return last },
     rest() { time = drawing = count = samples = late = 0; wait = settle; return fit.cancel() }, // the page was hidden: what was measured says nothing
   }
 }

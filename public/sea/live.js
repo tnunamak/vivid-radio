@@ -36,7 +36,8 @@ export const fits = {
   read(store, now) { try { const {scale, at} = JSON.parse(store.getItem(this.key)); return scale > .2 && scale < 1 && now >= at && now - at < 864e5 ? scale : 1 } catch { return 1 } },
   plain(store, now) { try { const {plain} = JSON.parse(store.getItem(this.key)); return plain > 0 && now >= plain && now - plain < 864e5 ? plain : 0 } catch { return 0 } }, // when it was found to need the simpler water, or 0
   steady(store, now) { try { const {steady, at, scale} = JSON.parse(store.getItem(this.key)); return steady === true && scale === 1 && now >= at && now - at < 864e5 } catch { return false } },
-  keep(store, scale, at, plain = 0, steady = false) { try { store.setItem(this.key, JSON.stringify({scale, at, plain, steady})) } catch { /* private window: found out again next time */ } },
+  confirmed(store, scale) { try { const kept = JSON.parse(store.getItem(this.key)); return scale < 1 && kept.scale === scale && kept.confirmed === true } catch { return false } },
+  keep(store, scale, at, plain = 0, steady = false, confirmed = false) { try { store.setItem(this.key, JSON.stringify({scale, at, plain, steady, confirmed})) } catch { /* private window: found out again next time */ } },
 }
 
 // Two draws may overlap; a third waits. A missed poll is not a finished draw.
@@ -204,7 +205,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
   const old = $("abyss"), place = () => audio.currentTime || 0, since = n => rows ? rows.slice(Math.max(0, Math.round(n * HZ))) : []
   let world = null, canvas = null, offset = 0, frameId = 0, building = false, arriving = false, resting = false, restBy = 0 /* a device that is still busy with the rest by then is judged all the same */, opened = () => {}, since0 = 0, weak = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700, scale = 1, cut = false, lost = false
   const store = (() => { try { return localStorage } catch { return null } })()
-  scale = fits.read(store, Date.now()); let fit = scale, steady = fits.steady(store, Date.now()), plain = fits.plain(store, Date.now()); weak ||= plain > 0
+  scale = fits.read(store, Date.now()); let fit = scale, confirmed = fits.confirmed(store, scale), steady = fits.steady(store, Date.now()), plain = fits.plain(store, Date.now()); weak ||= plain > 0
   const report = createReport({store, about: {wide: innerWidth, high: innerHeight, density: devicePixelRatio || 1, cores: navigator.hardwareConcurrency ?? 0, memory: navigator.deviceMemory ?? 0, weak},
     stoppable: () => $("tune")?.style.display === "none", // the welcome covers the settings until somebody listens
     post: text => fetch("/play/api/trace", {method: "POST", headers: {"content-type": "application/json"}, body: text, keepalive: true}).catch(() => {})})
@@ -231,7 +232,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
     next.setAttribute("aria-hidden", "true")
     world?.dispose(); world = null // its last picture stays on the page meanwhile, and its memory is free for the next
     const breathe = breather(() => next.getContext("webgl2")), key = id, planned = !!rows, from = place()
-    const made = await openSea({canvas: next, width, height, scale, steady, work: report.work, quality: weak ? "phone" : "strong",
+    const made = await openSea({canvas: next, width, height, scale, steady, confirmed, work: report.work, quality: weak ? "phone" : "strong",
       seed: parseInt(id.slice(0, 8) || "17", 16) >>> 0, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : [seen.today(), ...seen.read(store)], doors: games?.parts}, breathe) // the same song built again opens the same way
     report.say("made", {heard}); const at = place(); made.shift(from - at) // the song went on while the sea was built
     const last = canvas
@@ -352,7 +353,7 @@ export async function mountSea({audio, sea: flat, jamToast, setImmersive, $}, ho
       if (word === "hopeless") { stop(); return } // it may be slow, but not a slide show
       if (word && !weak && pace.card > 70) { weak = true; plain = Date.now(); scale = 1; fits.keep(store, fit = 1, Date.now(), plain); again(); return } // simpler water, once. That does take a new world
       if (word) { scale = pace.scale; cut = true; report.say("size", {scale: Math.round(scale * 100) / 100}) }
-      if (!pace.trying && (scale !== fit || steady !== pace.steady)) { fit = scale; steady = pace.steady; fits.keep(store, fit, Date.now(), plain, steady) }
+      if (!pace.trying && (scale !== fit || steady !== pace.steady || confirmed !== pace.confirmed)) { fit = scale; steady = pace.steady; confirmed = pace.confirmed; fits.keep(store, fit, Date.now(), plain, steady, confirmed) }
     }
     wake()
   }
