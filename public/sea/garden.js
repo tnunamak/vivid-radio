@@ -432,9 +432,12 @@ void main(){
     close.material.defines = soften; first.visible = close.visible = false; spare.push(close, first)
     if (ctx.patient) dressed = () => !!ctx.renderer.properties.get(first.material).currentProgram?.isReady()
   }
+  // Several thousand checks a step just need the centre and radius. Keep those together regardless of
+  // how much of the world is built. Its centre moves in place, so the same list follows every bob and push.
+  const nearby = [], obstacle = w => ({at: w.at, bound: w.bound, fur: w.fur, world: w})
   let known = [], heldAt = new THREE.Vector3(1e9, 0, 0), job = null, jobFor = null, now = 0
   const AWAY = w => w.vast ? 112 : 72, away = (w, p) => Math.hypot(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z) - w.R
-  const look = p => { heldAt.copy(p); known.length = 0; atlas.each(p.x, p.y, p.z, 172, w => { if (Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z) - w.R < AWAY(w) + 12) { colour(w); atlas.pose(w, now); known.push(w) } }) }
+  const look = p => { heldAt.copy(p); known.length = nearby.length = 0; atlas.each(p.x, p.y, p.z, 172, w => { if (Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z) - w.R < AWAY(w) + 12) { colour(w); atlas.pose(w, now); known.push(w); nearby.push(obstacle(w)) } }) }
   const drop = w => { if (job && jobFor === w) job = null; if (w.mesh) { object.remove(w.mesh); w.mesh.geometry.dispose(); w.coarse?.dispose(); w.fine?.dispose(); w.coarse = w.fine = null; w.mesh.geometry = nothing; spare.push(w.mesh) } w.tinted = undefined; slots[w.slot] = null; w.slot = undefined; w.kept = false; w.mesh = w.plants = w.solid = w.feet = w.guests = null; w.state = 0; w.shown = 0 }
   const next = p => { let best = null, score = 1e9; if (waits) camera.getWorldDirection(eye)
     for (const w of known) { const d = away(w, p), wants = !w.state ? d * (w.vast ? .6 : 1) : w.state === 1 && d < (w.vast ? 44 : 26) ? d * .8 + 14 : null; if (wants === null) continue // it stands, as fine as it need be
@@ -446,12 +449,12 @@ void main(){
 
   // ---- what everyone else reads
   const extras = Array.from({length: 32}, () => ({x: 1e9, y: 0, z: 0, t: -1, used: 0, list: []})); let asked = 0 // far from the lens the crowd asks from many places in turn: each keeps its list
-  const listAt = (x, y, z) => { if ((x - heldAt.x) ** 2 + (y - heldAt.y) ** 2 + (z - heldAt.z) ** 2 < 1300) return known
+  const listAt = (x, y, z) => { if ((x - heldAt.x) ** 2 + (y - heldAt.y) ** 2 + (z - heldAt.z) ** 2 < 1300) return nearby
     let e = null, old = extras[0]; for (const o of extras) { if ((x - o.x) ** 2 + (y - o.y) ** 2 + (z - o.z) ** 2 <= 400) { e = o; break } if (o.used < old.used) old = o }
-    if (!e) { e = old; e.x = x; e.y = y; e.z = z; e.t = now; e.list.length = 0; atlas.each(x, y, z, 125, w => e.list.push(atlas.pose(w, now))) }
-    else if (now - e.t > .25) { e.t = now; for (const w of e.list) atlas.pose(w, now) }
+    if (!e) { e = old; e.x = x; e.y = y; e.z = z; e.t = now; e.list.length = 0; atlas.each(x, y, z, 125, w => e.list.push(obstacle(atlas.pose(w, now)))) }
+    else if (now - e.t > .25) { e.t = now; for (const o of e.list) atlas.pose(o.world, now) }
     e.used = ++asked; return e.list }
-  water.clear = (x, y, z) => { let best = 60; const list = listAt(x, y, z); for (let i = 0; i < list.length; i++) { const w = list[i], dx = x - w.at[0], dy = y - w.at[1], dz = z - w.at[2], r = w.bound + best + 2; if (dx * dx + dy * dy + dz * dz > r * r) continue; const d = atlas.distance(w, x, y, z) - w.fur; if (d < best) best = d } return best }
+  water.clear = (x, y, z) => { let best = 60; const list = listAt(x, y, z); for (let i = 0; i < list.length; i++) { const o = list[i], dx = x - o.at[0], dy = y - o.at[1], dz = z - o.at[2], r = o.bound + best + 2; if (dx * dx + dy * dy + dz * dz > r * r) continue; const d = atlas.distance(o.world, x, y, z) - o.fur; if (d < best) best = d } return best }
   water.places = (x, y, z, reach, out) => { const found = []; atlas.each(x, y, z, reach, w => { atlas.pose(w, now); const d = Math.hypot(w.at[0] - x, w.at[1] - y, w.at[2] - z); if (d <= reach) found.push([d, w]) }); found.sort((a, b) => a[0] - b[0]); found.forEach(([, w], i) => { const o = out[i] ??= {}; o.id = w.id; o.x = w.at[0]; o.y = w.at[1]; o.z = w.at[2]; o.radius = w.R; o.kind = w.kind; o.seed = w.seed; o.focus = w.focus }); return found.length } // out is never shortened: read the count
 
   // ---- two worlds meet. The director says who, where and how much: water.meet = {k, a, b, x, y, z}
