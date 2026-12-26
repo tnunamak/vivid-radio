@@ -150,13 +150,15 @@ export function create(ctx) {
     if (!dive.active || Math.exp(Z - END) > STAND * .74) return draw0.call(this, n)
     const h0 = outline(Math.exp(Z)), h1 = outline(Math.exp(Z - END)), away = Z < .5
     side.copy(speck).applyMatrix4(camera.matrixWorldInverse); if (away && side.z > -.01) return draw0.call(this, n) // somebody looks the other way
-    const P0 = water.uniforms.uPale, P1 = post.grade?.uPale ?? P0, was0 = P0.value, was1 = P1.value
+    const P0 = water.uniforms.uPale, P1 = post.grade?.uPale ?? P0, was0 = P0.value, was1 = P1.value, {layer, shade} = this
+    try {
     pale = away ? was0 : pale + (was0 - pale) * (1 - Math.exp(-Math.max(0, now - paleAt) * 1.8)); paleAt = now; P0.value = P1.value = pale
     const reach = Math.min(30, Math.max(3, -grade())) // the same metres as post.look takes for the lead
     const mid = h0 > .012 ? inside.draw(Z, now, away ? null : turned.copy(set).invert().multiply(camera.quaternion)) : null, wx = mid && !away ? mid.x : 0, wy = mid && !away ? mid.y : 0
     tmp.copy(speck).project(camera)
     lens.draw({x: away ? tmp.x : 0, y: away ? tmp.y : 0, wx, wy, depth: away ? -side.z : 0, h0, h1, glow: smooth(0, .9, dive.age), picture: inside.target, reach, ember: inside.ember})
-    const {layer, shade} = this; this.layer = this.shade = null; draw0.call(this, n); this.layer = layer; this.shade = shade; P0.value = was0; P1.value = was1
+    this.layer = this.shade = null; draw0.call(this, n)
+    } finally { this.layer = layer; this.shade = shade; P0.value = was0; P1.value = was1 } // also when a picture fails
   }
   return {
     object, step,

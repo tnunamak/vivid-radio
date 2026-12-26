@@ -419,6 +419,11 @@ test("a portal leaves the sea visible while its compositor waits for its shader"
   assert.equal(outside.visible, true)
   assert.equal(hidden.visible, false)
   assert.equal(compositor.visible, false)
+  // A picture that fails, in the portal's own pass or after it, hides nobody for longer than itself
+  const render = renderer.render; renderer.render = () => { throw Error("the card said no") }
+  assert.throws(before, /said no/); assert.equal(lead.visible, true); assert.equal(room.visible, true); renderer.render = render
+  before(); assert.equal(passes, 2, "the portal draws again"); before(); after() // the picture between the two never came to its end
+  assert.deepEqual([outside, room, lead, hidden].map(o => o.visible), [true, true, true, false])
   pass.dispose()
 })
 test("a desktop's far is carved where the listener looks before the world is shown, and all of it in time", async () => {
