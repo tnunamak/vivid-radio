@@ -8,9 +8,12 @@ import { shoal } from "./shoal.mjs";
 
 export function mind(seed, level) {
   const dice = random(seed ^ 0x75b52612);
+  // The first win shortens Red's windup a little and improves its aim.
+  // Save the fast, accurate return for a player who wins again.
+  const skill = level === 2 ? 1.5 : level;
   return {
-    delay: Math.round(dice.in(27, 34)), pause: Math.round(dice.in(86, 104) - level * 18),
-    miss: dice.in(.12, .17) / level, lead: dice.in(.32, .68) + (level - 1) * .15,
+    delay: Math.round(dice.in(27, 34)), pause: Math.round(dice.in(86, 104) - skill * 18),
+    miss: dice.in(.12, .17) / skill, lead: dice.in(.32, .68) + (skill - 1) * .15,
     nerve: dice.in(.3, .9), queue: [], aim: 0, next: 0, choice: null,
   };
 }

@@ -56,6 +56,14 @@ function stroke(f, input) {
   h.recent.push({ dx: h.dx, dy: h.dy });
 }
 
+// Drag in toward the open air to dig both fins in. A stroke along
+// the beach leaves them free to slip with the rising water.
+function glide(f) {
+  if (!f.hand) return 1;
+  const inward = -f.hand.dx * Math.sin(f.a) - f.hand.dy * Math.cos(f.a);
+  return 1 - clamp((inward - .08) * 1.25, 0, .95);
+}
+
 function trim(f) {
   return f.hand ? f.hand.dx * Math.cos(f.a) - f.hand.dy * Math.sin(f.a) : 0;
 }
@@ -63,7 +71,10 @@ function trim(f) {
 // Travel along the chord, never along a scripted arc. A faster fish
 // beats its own wave by more, leaving time to skim into the rising lip.
 export function launch(f) {
-  const turn = clamp(f.lean + f.bank + trim(f) * K.maxBank, -K.maxBank, K.maxBank);
+  // A braced fish can keep its bearing through a breaking wave.
+  // The water still gives it the full push.
+  const drift = (f.lean + f.bank) * glide(f);
+  const turn = clamp(drift + trim(f) * K.maxBank, -K.maxBank, K.maxBank);
   // Pressing down helps a slow fish. A fast one has more to lose by
   // waiting for the cup to fill than it can take out of still water.
   const push = f.pressure * Math.max(0, K.loaded - f.spring);
@@ -94,12 +105,8 @@ function board(s, f, i) {
 function ride(s, f, i) {
   const t = s.tick - f.since, pull = trim(f);
   if (t) {
-    // Press into the open air to brace both fins while aiming. A
-    // stroke along the beach leaves them free to follow the wave.
-    const inward = f.hand ? -f.hand.dx * Math.sin(f.a) - f.hand.dy * Math.cos(f.a) : 0;
-    const glide = 1 - clamp((inward - .08) * 1.25, 0, .95);
     const skating = f.coast * pull > K.skate;
-    f.coast += (pull * glide * K.skate - f.coast) * (f.hand ? skating ? .018 : .074 : .01);
+    f.coast += (pull * glide(f) * K.skate - f.coast) * (f.hand ? skating ? .018 : .074 : .01);
     f.a = wrap(f.a + f.coast * STEP / R);
     f.lean *= .982;
     if (f.launches) f.spring = K.low + (f.spring - K.low) * decay;

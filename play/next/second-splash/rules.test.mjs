@@ -63,6 +63,28 @@ test("hold to press into quiet water, lift early to keep the speed of a hot land
   assert.ok(jump(72, 62).speed < jump(2, 62).speed - 3);
 });
 
+test("digging both fins in steadies the line through a breaking wave and keeps its speed", () => {
+  for (const a of [0, Math.PI / 2, -2.66]) for (const side of [-1, 1]) {
+    function ride(inward) {
+      const s = start(77, { mode: "solo" }), f = s.players[0];
+      Object.assign(f, { a }, point(a, R - K.depth));
+      step(s, press());
+      step(s, { down: true, x: 200 - inward * Math.sin(a), y: 500 - inward * Math.cos(a) });
+      while (s.tick < 220) step(s);
+      s.waves.push({ who: 1, tick: 5, a: wrap(a + side * (Math.PI - .22)) });
+      const before = shadow(s);
+      for (let i = 0; i < 30; i++) step(s);
+      const drift = R * wrap(shadow(s).a - before.a);
+      const leap = step(s, press(0, false)).find(e => e.kind === "leap");
+      return { drift, speed: leap.speed };
+    }
+    const loose = ride(0), braced = ride(91);
+    assert.ok(Math.abs(loose.drift) > 18);
+    assert.ok(Math.abs(braced.drift) < REACH / 2);
+    assert.ok(braced.speed > 65 && Math.abs(braced.speed - loose.speed) < .1);
+  }
+});
+
 test("the circle closes at the opposite pole, from every takeoff", () => {
   for (const a of [-2.4, -.77, 0, 1.73, 3.04]) {
     const s = { waves: [{ tick: 1, a }] };
