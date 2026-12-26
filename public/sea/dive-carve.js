@@ -1,15 +1,43 @@
 // The three places inside the speck, as distance fields. Used by dive-places.js only. Lengths inside a place are its own units.
+const STORM_TILES = 8, STORM_CELLS = STORM_TILES ** 2
+export const STORM_SHEET_SIZE = STORM_CELLS * STORM_TILES
+const NOISE_CORNERS = /* glsl */`
+// The eight hashes share almost all of their arithmetic. Work it out once for each side.
+void corners(vec3 i,out vec4 low,out vec4 high){
+  vec3 a=fract(i*vec3(.1031,.1030,.0973)),b=fract((i+1.)*vec3(.1031,.1030,.0973)); vec4 x=vec4(a.x,b.x,a.x,b.x),y=vec4(a.y,a.y,b.y,b.y),s=x+y,d=2.*x*y+33.33*s,d0=d+a.z*(a.z+33.33),d1=d+b.z*(b.z+33.33);
+  low=fract((s+2.*d0)*(a.z+d0)); high=fract((s+2.*d1)*(b.z+d1));
+}
+`
+
 export const NOISE = /* glsl */`
 precision highp sampler3D;
 float h13(vec3 p){p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z);}
 vec3 h33(vec3 p){return vec3(h13(p),h13(p+17.3),h13(p+41.7));}
-// h13 at the eight corners of a cell. They share almost all of their arithmetic, so it is done once for each side and not once for each corner.
+${NOISE_CORNERS}
+#ifdef STORM_SHEET
+uniform highp sampler2D uStormSheet;
+ivec2 stormCell(ivec3 c){return c.xy+ivec2(c.z%${STORM_TILES},c.z/${STORM_TILES})*${STORM_CELLS};}
+#endif
 float ns(vec3 p){vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
-  vec3 a=fract(i*vec3(.1031,.1030,.0973)),b=fract((i+1.)*vec3(.1031,.1030,.0973)); vec4 x=vec4(a.x,b.x,a.x,b.x),y=vec4(a.y,a.y,b.y,b.y),s=x+y,d=2.*x*y+33.33*s,d0=d+a.z*(a.z+33.33),d1=d+b.z*(b.z+33.33);
-  vec4 h=mix(fract((s+2.*d0)*(a.z+d0)),fract((s+2.*d1)*(b.z+d1)),f.z); vec2 g=mix(h.xy,h.zw,f.y); return mix(g.x,g.y,f.x);}
+  vec4 low,high;
+#ifdef STORM_SHEET
+  ivec3 c=ivec3(i)+${STORM_CELLS / 2};
+  if(all(greaterThanEqual(c,ivec3(0)))&&all(lessThan(c,ivec3(${STORM_CELLS},${STORM_CELLS},${STORM_CELLS - 1})))){
+    low=texelFetch(uStormSheet,stormCell(c),0); high=texelFetch(uStormSheet,stormCell(c+ivec3(0,0,1)),0);
+  }else
+#endif
+  corners(i,low,high);
+  vec4 h=mix(low,high,f.z); vec2 g=mix(h.xy,h.zw,f.y); return mix(g.x,g.y,f.x);}
 float fbm(vec3 p){return ns(p)*.55+ns(p*2.1+7.)*.28+ns(p*4.3+3.)*.17;}
 float smin(float a,float b,float k){float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25;}
 `
+// The same lattice values for every storm and time. Store four corners in a texel, one slice per tile.
+export const STORM_SHEET = NOISE_CORNERS + /* glsl */`
+void main(){ivec2 p=ivec2(gl_FragCoord.xy),tile=p/${STORM_CELLS};
+  vec3 cell=vec3(vec2(p-tile*${STORM_CELLS}),float(tile.x+tile.y*${STORM_TILES}))-${STORM_CELLS / 2}.;
+  vec4 low,high; corners(cell,low,high); gl_FragColor=low;}
+`
+
 // Each place gives: vec3 trace(ro, rd, out T) in its own units, T = metres of its own to what the eye meets.
 export const SHARED = /* glsl */`
 varying vec2 v; uniform vec3 uEye,uE,uAxis,uDark,uMid,uLit,uLamp,uOuter,uNextC,uWin; uniform mat3 uCam; uniform float uAspect,uT,uBeats,uBeat,uR,uScale,uIn,uH,uNext,uNextH,uSeed,uTall;

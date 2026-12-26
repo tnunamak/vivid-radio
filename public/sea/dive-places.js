@@ -6,7 +6,7 @@
 // the eye stands STAND from its middle. The eye does not fall straight: path(Z) says from which side it looks, and it swings round as it falls.
 // Each ball has a skin with thickness, which tears open from the middle when we come near.
 import * as THREE from "/vendor/three-160.module.js"
-import {NOISE, SHARED, CELL_SHAPE, TRUNK_SHAPE, TISSUE, FOREST, STORM} from "./dive-carve.js"
+import {NOISE, SHARED, CELL_SHAPE, TRUNK_SHAPE, STORM_SHEET, STORM_SHEET_SIZE, TISSUE, FOREST, STORM} from "./dive-carve.js"
 export const LAYERS = [0, 2.9, 5.7]
 const STAND = 2.1445, SIZE = [7.3, 40, 1], TILE = 2.3, WOOD = 7, BLOCK = 8 // points of the picture in one side of a tile that shares its first steps
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
@@ -46,10 +46,11 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy); gl_FragColor=cellShape(texelFetch(uC
 uniform highp sampler2D uTrunks;
 void main(){gl_FragColor=trunkShape(texelFetch(uTrunks,ivec2(gl_FragCoord.xy),0));}
 `)
+  const stormSheet = quality.name === "phone" ? shapeSheet(STORM_SHEET_SIZE, STORM_SHEET_SIZE, "uStormSheet", STORM_SHEET) : null
   post.fit((w, h) => { target.setSize(w, h); eye.aspect = all.uAspect.value = w / h; eye.updateProjectionMatrix(); all.uTall.value = h })
   const places = [TISSUE, FOREST, STORM].map((body, k) => {
     const own = {uR: {value: 1}, uScale: {value: 1}, uIn: {value: 0}, uH: {value: 0}, uNextH: {value: 0}, uNext: {value: SIZE[k] * Math.exp((LAYERS[k]) - (LAYERS[k + 1] ?? END))}, ...Object.fromEntries(["uDark", "uMid", "uLit", "uLamp", "uOuter", "uNextC"].map(n => [n, {value: V()}]))}
-    const shape = k === 0 && divide ? {CELL_SHEET: 1} : k === 1 && trunksBase ? {TRUNK_SHEET: 1} : {}
+    const shape = k === 0 && divide ? {CELL_SHEET: 1} : k === 1 && trunksBase ? {TRUNK_SHEET: 1} : k === 2 && stormSheet ? {STORM_SHEET: 1} : {}
     let first = null, scout = null
     if (k < 2) {
       first = new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false})
@@ -87,11 +88,11 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
     {dark: [.004, .010, .026], mid: [.050, .110, .250], lit: [1.70, 1.30, .92], lamp: [2.1, .90, .35]}, // blue shade, cream tops
   ]
 
-  let warm = false, trunksReady = false, readySeed, readyDive
+  let warm = false, trunksReady = false, stormReady = false, readySeed, readyDive
   const lensPath = k => Array.from({length: 60}, (_, i) => { const Z = LAYERS[k] + i * .06; return path(Z, V()).multiplyScalar(STAND * SIZE[k] * Math.exp(LAYERS[k] - Z)) })
   const tissuePath = lensPath(0).map(at => ({at, pad: .12 * at.length()})), forestPath = lensPath(1)
   return {
-    target, ember, scene, eye, passes: [divide?.mesh.material, trunksBase?.mesh.material, ...places.map(p => p.scout?.material)],
+    target, ember, scene, eye, passes: [divide?.mesh.material, trunksBase?.mesh.material, stormSheet?.mesh.material, ...places.map(p => p.scout?.material)],
     window(r, g, b) { all.uWin.value.set(r, g, b) },
     begin(seed, n) {
       if (seed === readySeed && n === readyDive) return
@@ -147,11 +148,14 @@ void main(){float span=6.,z=mod(position.z*span-uZ,span)+uZ-1.1; float r=exp(uZ-
       if (trunksBase && !trunksReady && places[1].mesh.visible) {
         renderer.setRenderTarget(trunksBase.target); renderer.render(trunksBase.mesh, eye); trunksReady = true
       }
+      if (stormSheet && !stormReady && places[2].mesh.visible) {
+        renderer.setRenderTarget(stormSheet.target); renderer.render(stormSheet.mesh, eye); stormReady = true
+      }
       for (const q of places) if (q.scout && q.mesh.visible) { renderer.setRenderTarget(q.first); renderer.render(q.scout, eye) }
       renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, eye)
       } finally { renderer.setRenderTarget(old) }
       return tmp.set(0, 0, 0).project(eye)
     },
-    dispose() { target.depthTexture.dispose(); target.dispose(); for (const sheet of [divide, trunksBase]) if (sheet) { sheet.target.dispose(); sheet.mesh.material.dispose() } quad.dispose(); gg.dispose(); dust.material.dispose(); cells.dispose(); trunks.dispose(); for (const p of places) { p.mat.dispose(); p.scout?.material.dispose(); p.first?.dispose() } },
+    dispose() { target.depthTexture.dispose(); target.dispose(); for (const sheet of [divide, trunksBase, stormSheet]) if (sheet) { sheet.target.dispose(); sheet.mesh.material.dispose() } quad.dispose(); gg.dispose(); dust.material.dispose(); cells.dispose(); trunks.dispose(); for (const p of places) { p.mat.dispose(); p.scout?.material.dispose(); p.first?.dispose() } },
   }
 }
