@@ -1,0 +1,150 @@
+{
+ "kit": 1,
+ "id": "bowing-lighthouse",
+ "name": "A lighthouse that bows",
+ "about": "A striped lighthouse bends its entire masonry shaft like a living stem, lowering its golden windowed crown in a slow bow before standing straight again.",
+ "kind": "place",
+ "size": 5.8,
+ "rare": "sometimes",
+ "colours": [
+  [
+   "#f4e2c2",
+   "#c13352",
+   "#ffdb78"
+  ]
+ ],
+ "body": {
+  "seconds": 12,
+  "parts": [
+   {
+    "name": "tower",
+    "grid": [
+     44,
+     34
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a = u*tau",
+     "T = atan(1.78*loud*v,.85-1.06*loud*v)",
+     "R = mix(.16,.105,v)",
+     "cx = 0.89*loud*v*v",
+     "cy = .85*v-0.53*loud*v*v",
+     "x = cx+R*cos(a)*cos(T)",
+     "y = -.52+cy-R*cos(a)*sin(T)",
+     "z = R*sin(a)"
+    ],
+    "skin": [
+     "stripe = mod(floor(v*5),2)",
+     "seam = line(v*5,.035)",
+     "body = 1-.92*stripe-.23*seam",
+     "hot = .91*stripe",
+     "gem = .35*seam",
+     "glow = .19*seam",
+     "shine = .13"
+    ]
+   },
+   {
+    "name": "optic",
+    "grid": [
+     32,
+     12
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a = u*tau",
+     "T = atan(1.78*loud,.85-1.06*loud)",
+     "cx = 0.89*loud",
+     "cy = .85-0.53*loud",
+     "h = .22*v",
+     "R = .14",
+     "x = cx+h*sin(T)+R*cos(a)*cos(T)",
+     "y = -.52+cy+h*cos(T)-R*cos(a)*sin(T)",
+     "z = R*sin(a)"
+    ],
+    "skin": [
+     "frame = max(line(u*8,.08),max(smooth(.14,.02,v),smooth(.86,.98,v)))",
+     "body = .12+.78*frame",
+     "hot = .13",
+     "gem = .86*(1-frame)",
+     "glow = .25*(1-frame)",
+     "shine = .42"
+    ]
+   },
+   {
+    "name": "roof",
+    "grid": [
+     32,
+     12
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a = u*tau",
+     "T = atan(1.78*loud,.85-1.06*loud)",
+     "cx = 0.89*loud",
+     "cy = .85-0.53*loud",
+     "h = .20+.14*v",
+     "R = .20*(1-v)+.008",
+     "x = cx+h*sin(T)+R*cos(a)*cos(T)",
+     "y = -.52+cy+h*cos(T)-R*cos(a)*sin(T)",
+     "z = R*sin(a)"
+    ],
+    "skin": [
+     "rim = max(smooth(.14,.02,v),smooth(.86,.98,v))",
+     "body = .90-.45*rim",
+     "hot = .22*rim",
+     "gem = .62*rim",
+     "glow = .24*rim",
+     "shine = .22"
+    ]
+   },
+   {
+    "name": "foundation",
+    "grid": [
+     32,
+     12
+    ],
+    "thin": 0.15,
+    "lines": [
+     "a = u*tau",
+     "R = mix(.24,.17,v)",
+     "x = R*cos(a)",
+     "z = R*sin(a)",
+     "y = -.61+.11*v"
+    ],
+    "skin": [
+     "rim = max(smooth(.14,.02,v),smooth(.86,.98,v))",
+     "body = .90-.45*rim",
+     "hot = .22*rim",
+     "gem = .62*rim",
+     "glow = .24*rim",
+     "shine = .22"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.2
+  ],
+  "beat": 0.2
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 40
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ }
+}

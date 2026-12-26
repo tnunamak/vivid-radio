@@ -1,0 +1,123 @@
+{
+ "kit": 1,
+ "id": "drum-that-ripples",
+ "name": "A drum that ripples",
+ "about": "A round painted hand drum grows two massive opposing ripples in its taut ivory skins, while the stout decorated shell flexes with the beat.",
+ "kind": "effect",
+ "rare": "sometimes",
+ "size": 4.8,
+ "colours": [
+  [
+   "#9a334c",
+   "#f3a74f",
+   "#fff0c7"
+  ]
+ ],
+ "body": {
+  "seconds": 8,
+  "parts": [
+   {
+    "name": "wood-shell",
+    "grid": [
+     40,
+     20
+    ],
+    "thin": 0.2,
+    "lines": [
+     "t = tau*u",
+     "h=v-.5",
+     "R=.40-.12*loud*sin(pi*v)^2",
+     " x = R*cos(t)",
+     "z = R*sin(t)",
+     "y = h*mix(.48,.64,loud)"
+    ],
+    "skin": [
+     "stripe = line(u*8,.09)",
+     "rim = max(smooth(.12,.02,v),smooth(.88,.98,v))",
+     "body = .94-.55*max(stripe,rim)",
+     "hot = .10+.63*stripe",
+     "gem = .64*rim",
+     "glow = .24*rim+.12*stripe",
+     "shine = .22"
+    ]
+   },
+   {
+    "name": "skins",
+    "grid": [
+     40,
+     16
+    ],
+    "thin": 0.2,
+    "lines": [
+     "s = 1-2*k",
+     "t = u*tau",
+     "R = .40*v",
+     "x = R*cos(t)",
+     "z = R*sin(t)",
+     "y=s*(mix(.24,.30,loud)+loud*.25*sin(pi*v)^1.35*(.80+.20*cos(t*3)))"
+    ],
+    "skin": [
+     "rim = smooth(.8,.98,v)",
+     "ring = line(v*3,.07)",
+     "body = .08",
+     "hot = .08",
+     "gem = .88-.25*rim",
+     "glow = .25*rim+.10*ring",
+     "shine = .24"
+    ],
+    "copies": 2
+   },
+   {
+    "name": "rims",
+    "grid": [
+     8,
+     44
+    ],
+    "thin": 0.2,
+    "lines": [
+     "s = 1-2*k",
+     "t = tau*v",
+     "x = .40*cos(t)",
+     "z = .40*sin(t)",
+     "y = s*mix(.24,.32,loud)",
+     "r=.043"
+    ],
+    "skin": [
+     "edge = max(smooth(.11,.02,v),smooth(.89,.98,v))",
+     "body = .12",
+     "hot = .86-.4*edge",
+     "gem = .57*edge",
+     "glow = .25*edge",
+     "shine = .18"
+    ],
+    "copies": 2,
+    "as": "tube"
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "low",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.25
+  ],
+  "beat": 0.22
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 40
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ }
+}

@@ -1,0 +1,170 @@
+{
+ "kit": 1,
+ "id": "seven-tailed-fox",
+ "name": "The fox with seven tails",
+ "about": "A sleeping copper fox lies curled under its one broad tail; when the song opens it lifts its head and the tail spreads into a great fan of seven.",
+ "kind": "creature",
+ "rare": "sometimes",
+ "size": 4.4,
+ "colours": [
+  [
+   "#b94125",
+   "#f1a44e",
+   "#ffe1b4"
+  ]
+ ],
+ "body": {
+  "seconds": 16,
+  "parts": [
+   {
+    "name": "body",
+    "grid": [
+     30,
+     20
+    ],
+    "thin": 0.2,
+    "lines": [
+     "a = u*tau",
+     "p = pi*v",
+     "R = sin(p)^.65",
+     "x = mix(-.06,-.02,loud)+mix(.33,.19,loud)*R*cos(a)",
+     "y = mix(-.08,-.16,loud)+mix(.22,.29,loud)*cos(p)*(1+.13*cos(w))",
+     "z = mix(.26,.2,loud)*R*sin(a)"
+    ],
+    "skin": [
+     "belly = smooth(0,.12,u)*smooth(.34,.22,u)*smooth(.02,.2,v)*smooth(.98,.8,v)",
+     "body = .9-.8*belly",
+     "hot = .1",
+     "gem = .88*belly",
+     "glow = .1*belly",
+     "shine = .2"
+    ]
+   },
+   {
+    "name": "head",
+    "grid": [
+     28,
+     18
+    ],
+    "thin": 0.2,
+    "lines": [
+     "a = tau*u",
+     "p = v*pi",
+     "R = sin(p)^.68",
+     "x = mix(.23,.08,loud)+.19*R*cos(a)",
+     "y = -.04+.29*loud+.035*cos(w)+.18*cos(p)",
+     "z = .17*R*sin(a)+.08*loud"
+    ],
+    "skin": [
+     "body = .72",
+     "hot = .27",
+     "gem = .08",
+     "glow = .04",
+     "shine = .2"
+    ]
+   },
+   {
+    "name": "ear",
+    "grid": [
+     14,
+     12
+    ],
+    "thin": 0.2,
+    "lines": [
+     "s = 1-2*k",
+     "h=v",
+     "rad = .10*(1-h)+.011",
+     "x = mix(.22,.07,loud)+.04*h+rad*cos(tau*u)",
+     "y = .06+.29*loud+.035*cos(w)+.20*h",
+     "z = s*(.11+.04*h)+rad*.85*sin(tau*u)+.08*loud"
+    ],
+    "skin": [
+     "edge = max(smooth(.11,.02,v),smooth(.89,.98,v))",
+     "body = .9-.5*edge",
+     "hot = .1",
+     "gem = .65*edge",
+     "glow = .24*edge",
+     "shine = .22"
+    ],
+    "copies": 2
+   },
+   {
+    "name": "tail",
+    "grid": [
+     9,
+     30
+    ],
+    "thin": 0.2,
+    "lines": [
+     "a = v*pi*1.65",
+     "R = .31+.035*cos(w)",
+     "f = (k-3)*.44",
+     "h = 1.12*v",
+     "sway = .26*v*v*sin(w-.7*k)",
+     "x = mix(-.06+R*cos(a+.25), -.05+h*sin(f+sway), loud)",
+     "y = mix(-.15+.14*v+.16*smooth(.75,1,v)*(1+cos(w)), -.12+h*cos(f+sway), loud)",
+     "z = mix(R*sin(a+.25), -.24-.10*sin(pi*v), loud)",
+     "r = mix(.085+.10*sin(pi*v)^.8, .035+.115*sin(pi*v^1.5)^.9, loud)*smooth(1,.83,v)"
+    ],
+    "skin": [
+     "tip = smooth(.58,.69,v)",
+     "fur = .5+.5*sin(v*50+3*cos(tau*u))",
+     "body = (.72+.2*fur)*(1-.9*tip)",
+     "hot = .12+.12*fur",
+     "gem = .86*tip",
+     "glow = .2*tip",
+     "shine = .16"
+    ],
+    "as": "tube",
+    "copies": 7
+   },
+   {
+    "name": "muzzle",
+    "grid": [
+     20,
+     14
+    ],
+    "thin": 0.2,
+    "lines": [
+     "a = tau*u",
+     "p = pi*v",
+     "x = mix(.33,.18,loud)+.10*cos(p)",
+     "y = -.07+.29*loud+.035*cos(w)+.082*sin(p)*cos(a)",
+     "z = .095*sin(p)*sin(a)+.08*loud"
+    ],
+    "skin": [
+     "body = .08",
+     "hot = .14",
+     "gem = .91",
+     "glow = .09",
+     "shine = .17"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.25
+  ],
+  "beat": 0.22
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 40
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ }
+}

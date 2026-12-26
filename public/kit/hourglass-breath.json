@@ -1,0 +1,156 @@
+{
+ "kit": 1,
+ "id": "hourglass-breath",
+ "name": "An hourglass that breathes",
+ "about": "An hourglass with two opalescent glass bulbs breathes its whole volume from the upper bulb into the lower; the wooden frame stretches to cradle it, then gathers again.",
+ "kind": "growth",
+ "size": 5.6,
+ "rare": "sometimes",
+ "colours": [
+  [
+   "#62314c",
+   "#a4ddcb",
+   "#eeb164"
+  ]
+ ],
+ "body": {
+  "seconds": 20,
+  "parts": [
+   {
+    "name": "two-glass-bulbs",
+    "grid": [
+     30,
+     22
+    ],
+    "thin": 0.2,
+    "lines": [
+     "s=1-2*k",
+     "a=tau*u",
+     "H=mix(.43,0.47,loud)",
+     "R = mix(if(k<1,.37,.30),if(k<1,.14,.47),loud)",
+     "rad = .045+(R-.045)*sin(pi*v)^.68",
+     "x=rad*cos(a)",
+     "z=rad*sin(a)",
+     "y=s*H*v"
+    ],
+    "skin": [
+     "rim = max(smooth(.12,.02,v),smooth(.86,.98,v))",
+     "body = .10",
+     "hot = if(k<1,.86,.18)-.12*rim",
+     "gem = if(k<1,.02,.76)+.42*rim",
+     "glow = .22*rim",
+     "shine = .48",
+     "clear = .08"
+    ],
+    "copies": 2
+   },
+   {
+    "name": "endplates",
+    "grid": [
+     32,
+     12
+    ],
+    "thin": 0.2,
+    "lines": [
+     "s=1-2*k",
+     "a=tau*u",
+     "H=mix(.43,0.47,loud)",
+     "R=mix(.40,if(k<1,.24,0.47),loud)",
+     "rho = R*v",
+     "x = rho*cos(a)",
+     "z = rho*sin(a)",
+     "y=s*(H+.035*sin(pi*v))"
+    ],
+    "skin": [
+     "rim = smooth(.82,.97,v)",
+     "body = 1-.4*rim",
+     "hot = .04",
+     "gem = .68*rim",
+     "glow = .25*rim",
+     "shine = .15"
+    ],
+    "copies": 2
+   },
+   {
+    "name": "three-bowing-rails",
+    "grid": [
+     9,
+     30
+    ],
+    "thin": 0.2,
+    "lines": [
+     "a=k*tau/3",
+     "H=mix(.43,0.47,loud)",
+     "R=mix(.40,mix(.24,0.47,v),loud)+.08*sin(pi*v)",
+     "x=R*cos(a)",
+     "z=R*sin(a)",
+     "y=H*(1-2*v)",
+     "r=.035+.018*bell((v-.5)*5)"
+    ],
+    "skin": [
+     "band = line(v*4,.08)",
+     "body = .86-.4*band",
+     "hot = .14",
+     "gem = .5*band",
+     "glow = .18*band",
+     "shine = .24"
+    ],
+    "copies": 3,
+    "as": "tube"
+   },
+   {
+    "name": "brass-rims",
+    "copies": 2,
+    "grid": [
+     8,
+     26
+    ],
+    "thin": 0,
+    "lines": [
+     "s = 1-2*k",
+     "a = tau*v",
+     "H = mix(.43,.47,loud)",
+     "R = mix(.40,if(k<1,.24,.47),loud)",
+     "x = R*cos(a)",
+     "z = R*sin(a)",
+     "y = s*H",
+     "r = .027"
+    ],
+    "skin": [
+     "body = .20",
+     "hot = .05",
+     "gem = .78",
+     "glow = .12",
+     "shine = .32"
+    ],
+    "as": "tube"
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "breath",
+   1
+  ],
+  "glow": [
+   "hush",
+   0.18
+  ],
+  "beat": 0.06
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "quiet",
+   "after"
+  ],
+  "stay": 40
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ }
+}
