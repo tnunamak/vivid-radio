@@ -1,0 +1,143 @@
+import * as T from "/vendor/three-160.module.js";
+import { random } from "../../kit/run.mjs";
+import { R, HALF, WIDTH, CUP, LIFE, front } from "./water.mjs";
+import { lightMap, skylight } from "./sky.mjs";
+import { whale } from "./whale.mjs";
+import { reef } from "./reef.mjs";
+
+// Both fish would have to land on the ninth tick of every leap to fill this.
+const LIMIT = 2 * (1 + Math.floor(LIFE / 9));
+
+const vertex = `
+  uniform vec4 waves[${LIMIT}];
+  uniform int count;
+  varying vec3 p, slope;
+  varying vec2 foam;
+  varying float flank, curl;
+  void main() {
+    p = normalize(position);
+    float h = 0.;
+    slope = vec3(0.);
+    foam = vec2(0.);
+    flank = curl = 0.;
+    for (int i = 0; i < ${LIMIT}; i++) {
+      if (i >= count) break;
+      vec4 w = waves[i];
+      float cosArc = clamp(dot(w.xy, p.xy),-1.,1.);
+      float edge = acos(-cosArc) * ${R.toFixed(1)};
+      float k = min(1., edge / ${CUP.toFixed(1)});
+      float d = ${HALF} - edge * k * (2. - k);
+      float x = (d - abs(w.z)) / ${WIDTH};
+      if (abs(x) >= 1.) continue;
+      float y = 1. - x*x;
+      float crest = y*y*y * min(1., w.w * 3.);
+      h += w.w * y*y*y;
+      vec3 direction = (p * cosArc - vec3(w.xy,0.)) * inversesqrt(max(.0001, 1. - cosArc*cosArc));
+      slope += direction * (-6. * x * y*y * w.w * k * (4. - 3. * k) / ${WIDTH});
+      if (w.z < 0.) foam.y = max(foam.y, crest);
+      else foam.x = max(foam.x, crest);
+      flank += x * crest;
+      curl = max(curl, max(0., 1. - 5.1 * abs(x + .53)) * min(1., w.w * 3.));
+    }
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(p * (${R.toFixed(1)} - h), 1.);
+  }`;
+
+const paint = `
+  varying vec3 p, slope;
+  varying vec2 foam;
+  varying float flank, curl;
+  uniform sampler2D currents, behind;
+  uniform vec2 resolution;
+  uniform float time;
+  uniform vec3 sun;
+  void main() {
+    vec2 screen = gl_FragCoord.xy / resolution;
+    vec2 plane = p.xy + p.z * vec2(.33,-.47);
+    vec4 swell = texture2D(currents, plane * .84 + time * vec2(.013,-.004));
+    vec2 flow = swell.gb - .5;
+    vec2 fine = .86 * p.xy + p.z * vec2(-.66,.48) + flow * .14;
+    vec4 pool = texture2D(currents, fine * vec2(1.9,2.42) - time * vec2(.013,.027));
+    vec4 salt = texture2D(currents, plane * 6.54 + flow * .27 + time * vec2(.023,-.048));
+    vec2 warp = flow + .36 * (pool.gb - .5);
+    vec2 deflect = warp * .025 + (slope.xy - slope.z * plane) * .061;
+    vec3 c = texture2D(behind, clamp(screen + deflect, vec2(.001), vec2(.999))).rgb;
+    float nearWall = smoothstep(-.67,.18,p.z);
+    float fringe = smoothstep(-.21,.13,p.z);
+    vec3 surface = mix(vec3(.013,.086,.17), vec3(.013,.255,.32), .5 + .5 * p.y);
+    c = mix(c, surface, fringe * .72);
+    float sheen = smoothstep(-.3,.84,p.y) * .62 + .26;
+    float lace = (.25 + .76 * nearWall) * (pool.r * swell.g + .35 * swell.r * pool.b);
+    float chop = (pool.g - .5) * .042 + (salt.g - .5) * .012;
+    float edge = abs(p.z + chop);
+    float lip = 1. - smoothstep(.0,.06,edge);
+    float line = 1. - smoothstep(.001,.016,edge);
+    vec3 green = mix(vec3(.04,.43,.56),vec3(.43,.98,.81),sheen);
+    c += green * (.26 * lace + .38 * line * pool.g + .093 * lip);
+    c += nearWall * vec3(.019,.112,.116) * warp.x;
+    float shine = max(0., dot(normalize(p + slope + vec3(warp * .29,0.)), sun));
+    float glint = smoothstep(.52,.92,pool.g + .32 * salt.a) * smoothstep(.17,.89,shine);
+    c += vec3(.87,.84,.48) * glint * (.40 + .60 * pool.r) * nearWall;
+
+    // The moving face stands proud of the darker trough behind it.
+    // Light through the broken edge is strongest on the leading slope.
+    float strength = max(foam.x, foam.y);
+    float red = foam.y / max(.001, foam.x + foam.y);
+    float rough = (salt.b - .5) * .15 + (pool.b - .5) * .13;
+    float face = smoothstep(.045,.57,strength);
+    float jet = smoothstep(.58,.92,strength + rough + .48 * flank);
+    float spill = smoothstep(.87,.99,strength + rough * .81);
+    float broken = smoothstep(.25,.82,curl * (.40 + pool.g + .32 * salt.r));
+    vec3 ink = mix(vec3(.0,.11,.21),vec3(.27,.016,.14),red);
+    vec3 sea = mix(vec3(.07,.84,.95),vec3(1.,.16,.19),red);
+    vec3 flash = mix(vec3(.91,1.,1.),vec3(1.,.74,.43),red);
+    c = mix(c,ink,face * clamp(.53 - 2. * flank,.05,.79));
+    c = mix(c,sea,clamp(.76 * jet + .32 * face + .39 * broken,0.,1.));
+    c = mix(c,flash,clamp(spill * (.71 + .37 * salt.a) + .43 * broken,0.,1.));
+    c += flash * (.19 * jet + .35 * face * salt.r);
+    c *= 1. - .27 * pow(length((screen - .5) * 1.41), 3.);
+    gl_FragColor = vec4(c, 1.);
+  }`;
+
+export function ocean() {
+  const backdrop = new T.Scene(), target = new T.WebGLRenderTarget(1, 1);
+  const waves = Array.from({ length: LIMIT }, () => new T.Vector4());
+  const common = {
+    currents: { value: lightMap() }, time: { value: 0 }, sun: { value: new T.Vector3() },
+  };
+  const resolution = new T.Vector2();
+  const uniforms = { ...common, waves: { value: waves }, count: { value: 0 },
+    behind: { value: target.texture }, resolution: { value: resolution } };
+  const material = new T.ShaderMaterial({
+    side: T.BackSide, uniforms, vertexShader: vertex, fragmentShader: paint,
+  });
+  const mesh = new T.Mesh(new T.SphereGeometry(1, 224, 144), material);
+  mesh.frustumCulled = false;
+  const giant = whale(common), banks = reef(common);
+  backdrop.add(skylight(common), giant.mesh, banks.mesh);
+  return { mesh,
+    size(renderer) {
+      renderer.getDrawingBufferSize(resolution);
+      target.setSize(Math.ceil(resolution.x * .68), Math.ceil(resolution.y * .68));
+    },
+    reset(s) {
+      const rand = random(s.seed ^ 0xa1be41ce);
+      common.sun.value.set(rand.in(-.38,.38), rand.in(.64,.93), -.68).normalize();
+      giant.reset(s.seed);
+      banks.reset(s);
+    },
+    draw(s, time, renderer, camera) {
+      common.time.value = time;
+      giant.draw(s, time);
+      banks.draw(s);
+      uniforms.count.value = s.waves.length;
+      for (let i = 0; i < s.waves.length; i++) {
+        const w = s.waves[i], f = front(s.tick - w.tick);
+        waves[i].set(Math.sin(w.a), -Math.cos(w.a), (w.who ? -1 : 1) * f.arc, f.height);
+      }
+      renderer.setRenderTarget(target);
+      renderer.clear();
+      renderer.render(backdrop, camera);
+      renderer.setRenderTarget(null);
+    },
+  };
+}

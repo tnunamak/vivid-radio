@@ -1,63 +1,9 @@
 import * as T from "/vendor/three-160.module.js";
-import { R, HALF, WIDTH, CUP, front } from "./water.mjs";
+import { R } from "./water.mjs";
+import { ocean } from "./sea.mjs";
 import { flier } from "./fish.mjs";
 import { shadow } from "./rules.mjs";
 import { fry } from "./fry.mjs";
-
-function ocean() {
-  const waves = Array.from({ length: 10 }, () => new T.Vector4());
-  const material = new T.ShaderMaterial({
-    side: T.BackSide,
-    uniforms: { waves: { value: waves }, count: { value: 0 } },
-    vertexShader: `
-      uniform vec4 waves[10];
-      uniform int count;
-      varying vec3 p;
-      varying vec2 foam;
-      void main() {
-        p = normalize(position);
-        float h = 0.;
-        foam = vec2(0.);
-        for (int i = 0; i < 10; i++) {
-          if (i >= count) break;
-          vec4 w = waves[i];
-          float edge = acos(clamp(-dot(w.xy, p.xy), -1., 1.)) * ${R.toFixed(1)};
-          float k = min(1., edge / ${CUP.toFixed(1)});
-          float d = ${HALF} - edge * k * (2. - k);
-          float x = (d - abs(w.z)) / ${WIDTH};
-          float y = max(0., 1. - x*x);
-          h += w.w * y*y*y;
-          if (w.z < 0.) foam.y = max(foam.y, y*y*y);
-          else foam.x = max(foam.x, y*y*y);
-        }
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(p * (${R.toFixed(1)} - h), 1.);
-      }`,
-    fragmentShader: `
-      varying vec3 p;
-      varying vec2 foam;
-      void main() {
-        float lat = asin(clamp(p.y,-1.,1.)) * 5.;
-        float line = 1. - smoothstep(.0, .045, abs(fract(lat) - .5));
-        float rim = 1. - smoothstep(.002, .025, abs(p.z));
-        vec3 c = mix(vec3(.06, .10, .15), vec3(.25, .37, .42), .5 + p.y*.45);
-        c += line*.1 + rim*.27;
-        vec3 tint = mix(vec3(.68,.94,1.), vec3(1., .34, .24), foam.y / max(.001, foam.x + foam.y));
-        float strength = max(foam.x, foam.y);
-        c = mix(c, tint, .37 * strength + .57 * smoothstep(.84, .99, strength));
-        gl_FragColor = vec4(c, 1.);
-      }`,
-  });
-  const mesh = new T.Mesh(new T.SphereGeometry(1, 192, 112), material);
-  mesh.frustumCulled = false;
-  return { mesh, draw(s) {
-    const n = Math.min(s.waves.length, waves.length);
-    material.uniforms.count.value = n;
-    for (let i = 0; i < n; i++) {
-      const w = s.waves[s.waves.length - 1 - i], f = front(s.tick - w.tick);
-      waves[i].set(Math.sin(w.a), -Math.cos(w.a), (w.who ? -1 : 1) * f.arc, f.height);
-    }
-  } };
-}
 
 const object = (geometry, color) => new T.Mesh(geometry, new T.MeshBasicMaterial({ color, side: T.DoubleSide }));
 
@@ -90,11 +36,13 @@ export function createView(canvas, params) {
   function size() {
     renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
     renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+    sea.size(renderer);
   }
   size(); window.addEventListener("resize", size);
   return {
     reset(s) {
       x = s.players[0].x; y = s.players[0].y;
+      sea.reset(s);
       fish.forEach((b, i) => b.reset(s.players[i]));
     },
     tick(s) {
@@ -105,7 +53,7 @@ export function createView(canvas, params) {
       const f = s.players[0];
       const aspect = canvas.clientWidth / canvas.clientHeight || 1;
       lens(camera, kind, x, y, aspect);
-      sea.draw(s);
+      sea.draw(s, time, renderer, camera);
       fish.forEach((b, i) => b.draw(s.players[i], s.tick, time, camera, aspect));
       school.draw(s, time);
       const aim = shadow(s);
