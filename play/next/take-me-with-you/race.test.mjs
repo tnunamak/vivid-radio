@@ -77,15 +77,15 @@ test("a gold crossing can close even while the arm is slack, without starting th
 test("in a long race the moon comes down to both teams, and only a pair can still enter", () => {
   const s = race(333), [p, b] = s.bodies;
   s.crew = []; s.bodies.length = 2;
-  s.tick = 95 * 120;
+  s.tick = 79 * 120;
   for (const d of [p, b]) Object.assign(d, { x: s.moon + (d.id ? .35 : -.35), y: 14.22, vy: 5, vx: 0 });
   assert.ok(p.y + p.vy ** 2 / (2 * K.gravity) < 18 - 2);
   assert.equal(course(s, b), "moon");
   const solo = structuredClone(s);
   step(s, [["d", 200, 420]]);
   step(solo, tap);
-  while (!s.over && s.tick < 96 * 120) step(s);
-  while (!inMoon(solo, solo.bodies[0]) && solo.tick < 96 * 120) step(solo);
+  while (!s.over && s.tick < 80 * 120) step(s);
+  while (!inMoon(solo, solo.bodies[0]) && solo.tick < 80 * 120) step(solo);
   assert.ok(inMoon(solo, solo.bodies[0]));
   assert.equal(solo.winner, null);
   assert.ok(inMoon(s, p) && inMoon(s, b));
@@ -211,6 +211,7 @@ test("a slow hand can answer a visible bid, right up to the last tick", () => {
   assert.equal(r.grip, null);
   assert.equal(r.plan, null);
   assert.ok(s.events.some(e => e.kind === "steal" && e.id === id));
+  assert.ok(r.ready >= s.tick + 29);
   step(lost);
   assert.equal(lost.crew[0].grip.id, id);
   assert.equal(lost.bodies[id].link, r.id);
@@ -252,6 +253,20 @@ test("a growing thread shows the choice before the two flights meet", () => {
   step(press, [["d", 246, 400]]);
   assert.equal(press.grip?.id, 1);
   assert.equal(press.events.find(e => e.kind === "steal")?.age, s.contest.at - s.contest.since - 1);
+});
+
+test("the losing hand finishes its reach even after the player beats it to the wrist", () => {
+  const s = crossing(), [r] = s.crew, gold = s.bodies[r.id];
+  step(s);
+  const { at } = s.contest;
+  step(s, [["d", 271, 429]]);
+  const { x, vx } = gold;
+  while (s.tick < at - 1) {
+    step(s);
+    assert.equal(r.plan, null);
+    assert.equal(r.grip, null);
+  }
+  assert.ok(Math.abs(gold.x - x - vx * (at - 3) * K.step) < 1e-9);
 });
 
 test("a hand hanging open cannot take a contested wrist or pull a rival down by accident", () => {

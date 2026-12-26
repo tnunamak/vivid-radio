@@ -8,10 +8,13 @@ import { offer } from "./signals.mjs";
 // Every body has one pose, even if the player grabs another racer.
 export function arrange(s, v, dancers, time) {
   const front = s.winner === 1 ? { ...v, bow: 0 } : v;
-  const views = [], intents = [];
+  const views = [], intents = [], miss = dancers[0].contest;
   for (const r of s.crew) {
     const p = s.bodies[r.id];
     if (r.plan) intents[r.id] = r.plan.id;
+    if (miss?.kind === "steal" && miss.by === r.id && s.tick < miss.until && p.link == null) {
+      intents[r.id] = miss.id;
+    }
     if (!r.grip && (p.link != null || s.focus === p.id || s.other === p.id)) continue;
     const b = r.grip && s.bodies[r.grip.id], lens = pairLens(v, p, b);
     const bow = s.champion === r.id ? v.bow : 0;

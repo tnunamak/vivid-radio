@@ -13,7 +13,7 @@ export const K = Object.freeze({
 const low = 12, descent = (K.moon - low) / (30 * 120);
 export function altitude(s, ahead = 0) {
   if (!s.crew) return K.moon;
-  const dusk = 80 * 120 - ((s.level ?? 1) - 1) * 192;
+  const dusk = 64 * 120 - ((s.level ?? 1) - 1) * 78;
   return Math.max(low, K.moon - Math.max(0, s.tick + ahead - dusk) * descent);
 }
 

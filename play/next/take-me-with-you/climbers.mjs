@@ -12,7 +12,7 @@ const learning = s => s.level === 1 && s.catches < 3;
 // teaches timing too, even when all the remaining wrists are fast.
 function confidence(s, r) {
   const grade = (s.level - 1) / 17, falls = s.bodies[r.id].splashes ?? 0;
-  const practice = Math.max((r.catches - 1) / 51, falls / 27);
+  const practice = Math.max((r.catches - 1) / 66, falls / 35);
   return grade + (1 - grade) * Math.min(1, practice);
 }
 
@@ -60,10 +60,15 @@ export function releasePlan(s, r) {
 export function interrupted(s, p, b) {
   for (const r of s.crew) {
     if (!r.plan || (r.plan.id !== b.id && r.id !== b.id && r.plan.id !== p.id)) continue;
-    if (!p.id && s.contest?.by === r.id && r.plan.id === b.id) {
-      s.events.push({ kind: "steal", by: r.id, id: b.id, age: s.tick - s.contest.since });
-    }
+    const lost = !p.id && s.contest?.by === r.id && r.plan.id === b.id;
+    const at = r.plan.at, since = s.contest?.since;
     releasePlan(s, r);
+    if (lost) {
+      // Finish the reach we showed. Even a last-instant miss costs a
+      // quarter second to see. Gravity still acts on the outstretched body.
+      r.ready = Math.max(at, s.tick + 30);
+      s.events.push({ kind: "steal", by: r.id, id: b.id, age: s.tick - since, until: r.ready });
+    }
   }
   if (!p.id) s.contest = s.escape = null;
 }
