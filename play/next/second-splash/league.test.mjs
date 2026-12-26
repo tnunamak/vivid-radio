@@ -103,7 +103,7 @@ test("the light names the same moving lip that a held fish meets", () => {
 
 test("a rival wave can take away a bite, or a prepared fish can ride it through the school", () => {
   function attempt(wave, stroke) {
-    const s = start(74);
+    const s = start(74, { league: 1 });
     delete s.mind;
     const [f, red] = s.players;
     s.tick = 156;
@@ -169,7 +169,7 @@ test("a taken landing repels one arrival, a running rider can unseat the holder"
 
 test("hold the line to open both fins and carry the deep cup through the flight", () => {
   function shot(ticks) {
-    const s = start(51), f = s.players[0];
+    const s = start(51, { league: 1 }), f = s.players[0];
     delete s.mind;
     s.tick = 300;
     Object.assign(f, { launches: 1, since: s.tick, spring: 36 });

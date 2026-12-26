@@ -83,7 +83,8 @@ export function reflection() {
   }));
   beads.frustumCulled = false;
   beads.renderOrder = 2;
-  group.add(image, beads);
+  const band = ribbon(uniforms);
+  group.add(band.mesh, image, beads);
   return { group, draw(f, aim, time, density, waiting) {
     group.visible = true;
     // At rest a little flight of bubbles goes from white to the gold.
@@ -102,6 +103,7 @@ export function reflection() {
     image.rotation.z = aim.a;
     const size = (aim.pass ? .69 : .92) + .175 * Math.abs(uniforms.lift.value);
     image.scale.setScalar(size);
+    band.draw(f, aim);
     beads.visible = !!f.hand || idle;
     if (!beads.visible) return;
     let n = 0, i = 0;
@@ -114,5 +116,68 @@ export function reflection() {
     }
     path.setDrawRange(0,n);
     points.needsUpdate = true;
+  } };
+}
+
+// In a first race the line under the finger is a broad band of light.
+// It fills from the fish while the finger rests. Full, the fish goes.
+function ribbon({ time, through }) {
+  const most = 48, shape = new T.BufferGeometry();
+  const place = new T.BufferAttribute(new Float32Array(most * 6), 3).setUsage(T.DynamicDrawUsage);
+  const along = new T.BufferAttribute(new Float32Array(most * 4), 2).setUsage(T.DynamicDrawUsage);
+  shape.setAttribute("position", place);
+  shape.setAttribute("along", along);
+  shape.setIndex(Array.from({ length: (most - 1) * 6 }, (_, i) => 2 * Math.floor(i / 6) + [0, 1, 2, 2, 1, 3][i % 6]));
+  const uniforms = { time, through, cup: { value: 0 }, reach: { value: 1 } };
+  const mesh = new T.Mesh(shape, new T.ShaderMaterial({
+    uniforms, transparent: true, depthTest: false, depthWrite: false, side: T.DoubleSide,
+    vertexShader: `
+      attribute vec2 along;
+      varying vec2 v;
+      void main() {
+        v = along;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader: `
+      uniform float time, through, cup, reach;
+      varying vec2 v;
+      void main() {
+        float side = abs(v.y), d = v.x / reach;
+        float edge = 1. - smoothstep(.78, 1., side);
+        float full = 1. - smoothstep(cup - .02, cup + .015, d);
+        // Arrowheads run out along the band, the way the fish will go.
+        float arrow = fract((v.x + side * 2.1) / 6.4 - time * 1.7);
+        float head = smoothstep(.0, .09, arrow) * (1. - smoothstep(.34, .46, arrow));
+        vec3 dye = mix(vec3(.62, 1., 1.), vec3(1., .8, .16), through);
+        float front = (1. - smoothstep(.0, 2.2, abs(d - cup) * reach)) * step(.001, cup);
+        vec3 c = mix(dye, vec3(1.), max(front, full * (.72 - .5 * side)));
+        float rim = smoothstep(.55, .8, side) * edge;
+        float a = edge * max(mix(.1 + .25 * head, .94, full), front) + .28 * rim;
+        gl_FragColor = vec4(c, min(.93, a) * smoothstep(.0, 3.5, v.x));
+      }`,
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 1;
+  return { mesh, draw(f, aim) {
+    mesh.visible = !!f.hand?.points && aim.dots.length > 1;
+    if (!mesh.visible) return;
+    uniforms.cup.value = f.wet ? f.hand.cup ?? 0 : 0;
+    let n = 0, last = f, length = 0;
+    const line = [f, ...aim.dots, aim];
+    for (let i = 0; i < line.length && n < most; i++) {
+      const p = line[i], q = line[i + 1] ?? p, step = Math.hypot(p.x - last.x, p.y - last.y);
+      if (i && step < .6) continue;
+      length += step;
+      const dx = q.x - last.x, dy = q.y - last.y, wide = 1.75 / (Math.hypot(dx, dy) || 1);
+      for (const side of [-1, 1]) {
+        const j = 2 * n + (side > 0);
+        place.setXYZ(j, p.x - dy * wide * side, -(p.y + dx * wide * side), 0);
+        along.setXY(j, length, side);
+      }
+      n++; last = p;
+    }
+    uniforms.reach.value = length;
+    shape.setDrawRange(0, 6 * (n - 1));
+    place.needsUpdate = along.needsUpdate = true;
   } };
 }

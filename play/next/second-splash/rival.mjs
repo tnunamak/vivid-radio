@@ -117,6 +117,14 @@ const hand = (offset, a, down, press = 0) => ({
   y: tenth(500 - offset * Math.sin(a) - press * Math.cos(a)),
 });
 
+// In a first race a lead goes to Red's head. He stays on the shore
+// for a moment to show off. Two behind, he hurries.
+export function swagger(s) {
+  if (s.league !== 3) return 0;
+  const lead = s.score[1] - s.score[0];
+  return lead > 1 ? 140 : lead > 0 ? 60 : lead > -2 ? 10 : -20;
+}
+
 export function rival(s, side, k, b = s.mind) {
   const f = s.players[side];
   if (s.tick >= b.next) {
@@ -164,8 +172,12 @@ export function rival(s, side, k, b = s.mind) {
     const draw = brace ? (k.reach + 3) * Math.sqrt(1 - wanted * wanted) : 0;
     b.draw = (b.draw ?? 0) + clamp(draw - (b.draw ?? 0), -3.3, 3.3);
   }
-  const waitFor = s.league && s.level === 1 && !b.choice.learning && f.launches > 1 ? .72 * b.pause : b.pause;
+  const waitFor = swagger(s) +
+    (s.league && s.level === 1 && !b.choice.learning && f.launches > 1 ? .72 * b.pause : b.pause);
   const ready = s.tick >= (b.windup ?? 0) && s.tick - f.since > waitFor + (f.launches ? 0 : 54);
+  // With a lead he struts, rocking from fin to fin, until it's time to aim.
+  const rest = s.tick - f.since;
+  if (swagger(s) > 30 && !near && rest > 12 && rest < waitFor - 34) return hand(46 * Math.sin(rest * .13), f.a, true);
   const wait = attack ? s.tick - f.since < 10 : gentle || !!b.ride || near || !ready || Math.abs(offset - b.aim) > 9;
   return hand(b.aim, f.a, wait, b.draw);
 }
