@@ -20,7 +20,7 @@ test("every game in the engine of the iPhone", { skip: !existsSync(webkit.execut
   const kept = async kind => (await readFile(join(data, kind + ".jsonl"), "utf8").catch(() => "")).split("\n").filter(Boolean).map(line => JSON.parse(line));
   const until = async (ask, why) => { for (const end = Date.now() + 15000; Date.now() < end; await wait(100)) { const answer = await ask(); if (answer) return answer; } assert.fail(why); };
   await t.test("every demo ends the same there as with no browser", async () => {
-    const page = await browser.newPage(); await page.goto(url);
+    const page = await browser.newPage(); await page.goto(url + "early.html");
     for (const game of games) {
       const demo = JSON.parse(await readFile(new URL("demos/" + game.id + ".json", import.meta.url), "utf8"));
       const there = await page.evaluate(async ([id, demo]) => { const { load } = await import("/games/index.mjs"), { replay } = await import("/kit/session.mjs"), [game] = await load([id]); return replay(game, demo).record().mark; }, [game.id, demo]);
@@ -31,7 +31,7 @@ test("every game in the engine of the iPhone", { skip: !existsSync(webkit.execut
   const swipe = async (page, ms) => { for (let n = 0, end = Date.now() + ms; Date.now() < end && await page.evaluate(() => lab.desk.screen) === "play"; n++) { const x = 70 + n * 97 % 240, y = 260 + n * 61 % 300, way = n % 2 ? 1 : -1; await page.mouse.move(x, y); await page.mouse.down(); for (let k = 1; k < 5; k++) await page.mouse.move(x + k * 14 * way, y - k * 16); await page.mouse.up(); await wait(40); } };
   await Promise.all(games.map(game => t.test(game.name, async () => {
     const context = await browser.newContext(phone), page = await context.newPage(), wrong = []; page.setDefaultTimeout(30000); page.on("pageerror", e => wrong.push(e.message)); page.on("response", r => r.status() >= 400 && wrong.push(r.status() + " " + r.url()));
-    await page.goto(url); await page.tap('[data-game="' + game.id + '"]');
+    await page.goto(url + "early.html"); await page.tap('[data-game="' + game.id + '"]');
     if (game.space) { const ready = await page.waitForFunction(() => /Tap to play|Try again/.exec(document.querySelector("#title em").textContent)?.[0] || /cannot do that/.exec(document.querySelector("#title small").textContent)?.[0]).then(q => q.jsonValue()); assert.equal(ready, "Tap to play"); }
     await page.tap("#title"); assert.equal(await page.evaluate(() => lab.desk.screen), "play"); await swipe(page, 3500);
     const { visit, tape } = await page.evaluate(() => ({ visit: lab.recorder.visit, tape: lab.desk.last ?? lab.desk.match.session.record() })); assert.equal(replay(game, tape).record().mark, tape.mark, "the page and the rules played different games");

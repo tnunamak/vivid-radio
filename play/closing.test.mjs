@@ -22,7 +22,7 @@ test("a visit reaches the site however it ends", { skip: !existsSync(browserAt) 
   t.after(async () => { await browser.close(); lab.close(); await rm(data, { recursive: true }); });
   const kept = async () => visits((await readFile(join(data, "trace.jsonl"), "utf8").catch(() => "")).split("\n").filter(Boolean).map(line => JSON.parse(line)));
   const until = async (ask, why) => { for (const end = Date.now() + 9000; Date.now() < end; await wait(80)) { const answer = await ask(); if (answer) return answer; } assert.fail(why); };
-  const visit = async (page, more = "") => { await page.goto(url + more); await page.waitForFunction(() => globalThis.lab); };
+  const visit = async (page, more = "") => { await page.goto(url + "early.html" + more); await page.waitForFunction(() => globalThis.lab); };
   const phone = async () => { const context = await browser.newContext({ viewport: { width: 412, height: 785 }, hasTouch: true, isMobile: true }), page = await context.newPage(); await visit(page); return { context, page }; };
   const play = async ({ context, page }, game, ms = 1500) => {
     await page.tap('[data-game="' + game + '"]'); await page.tap("#title"); const hand = await context.newCDPSession(page), touch = (type, x, y) => hand.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });

@@ -33,7 +33,7 @@ test("the release includes the game and can ship the original listener unchanged
   for (const mode of ["0", "1"]) {
     const dir = build(mode)
     const games = played().map(name => "play/" + name)
-    assert.ok(games.includes("play/index.html") && games.includes("play/games/index.mjs"))
+    assert.ok(games.includes("play/index.html") && games.includes("play/early.html") && games.includes("play/next/games.mjs") && games.includes("play/games/index.mjs"))
     const expected = (mode === "1" ? original.concat(extras) : original.filter(name=>!name.startsWith("last-light"))).concat(games).sort()
     assert.deepEqual(files(dir), expected.concat("play/stamp.json").sort())
     assert.deepEqual(JSON.parse(readFileSync(join(dir,"play/stamp.json"),"utf8")), {rules:stamp()})

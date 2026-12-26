@@ -1,18 +1,18 @@
-// The newer games at /play/next/. Every match there must reach the site and be the same match
-// when it is played again, and nothing the public sees may lead there.
+// The games at /play/. Every match there must reach the site and be the same match when it is
+// played again. The page shows a list, and every way in and out of a game must lead somewhere.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { OPEN, ROOT, files } from "./files.mjs";
+import { OPEN, ROOT } from "./files.mjs";
 import { gather } from "./gather.mjs";
 import { createRecorder } from "./kit/recorder.mjs";
 import { rowsOf } from "./kit/tape.mjs";
 import { createDesk } from "./next/desk.mjs";
-import { GAMES } from "./next/games.mjs";
+import { GAMES, SHOWN } from "./next/games.mjs";
 import { beforeFile } from "./phones.mjs";
 import { rulesFor, stamp } from "./rules.mjs";
 import { createLab } from "./serve.mjs";
@@ -20,15 +20,15 @@ import { ask } from "./theatre.mjs";
 const need = createRequire(import.meta.url), { pieceOk } = need("../play-records.js"), ids = Object.keys(GAMES);
 const sure = async visit => { const out = []; for (const run of visit.runs) out.push((await rulesFor(run.tape, { name: run.rules, at: run.when, deep: 1 })).sure); return out; };
 
-test("every new game is served whole, is offered to the recorder, and is kept out of search and off every page", () => {
+test("every new game is served whole, is offered to the recorder, and is kept out of search, and each one on the list has its picture and its line", () => {
   assert.deepEqual(readdirSync(join(ROOT, "next"), { withFileTypes: true }).filter(f => f.isDirectory()).map(f => f.name).sort(), Object.values(GAMES).map(g => g.folder).sort());
   for (const { folder } of Object.values(GAMES)) {
     const page = readFileSync(join(ROOT, "next", folder, "index.html"), "utf8"), script = /src="(?:\.\/)?([a-z]+\.mjs)"/.exec(page)[1]; assert.match(page, /name="robots" content="noindex"/); assert.match(readFileSync(join(ROOT, "next", folder, script), "utf8"), /^globalThis\.playing = /m);
     for (const f of readdirSync(join(ROOT, "next", folder))) assert.equal(OPEN.test("next/" + folder + "/" + f), !f.includes(".test."), f);
   }
-  assert.match(readFileSync(join(ROOT, "next/index.html"), "utf8"), /name="robots" content="noindex"/);
-  const site = join(ROOT, "../public"), seen = [...files().filter(f => !f.startsWith("next/")).map(f => join(ROOT, f)), ...readdirSync(site, { recursive: true }).map(f => join(site, f))].filter(f => /\.(html|m?js|css|json|webmanifest|txt|xml)$/.test(f));
-  assert.ok(seen.length > 50); assert.deepEqual(seen.filter(f => /play\/next|["'`(](\.?\/)?next\//.test(readFileSync(f, "utf8"))), [], "nothing public may link to the new games");
+  for (const page of ["index.html", "early.html", "next/index.html"]) assert.match(readFileSync(join(ROOT, page), "utf8"), /name="robots" content="noindex"/, page);
+  for (const [id, line] of SHOWN) { assert.ok(GAMES[id], id); assert.ok(line.length > 10 && line.length < 62, id); const picture = "art/" + id + ".webp", { size } = statSync(join(ROOT, picture)); assert.ok(OPEN.test(picture) && size > 5000 && size < 90000, picture + " has " + size); }
+  assert.equal(new Set(SHOWN.map(([id]) => id)).size, SHOWN.length);
 });
 
 // The game's own page, without a page: its state, its log and its level.
@@ -71,24 +71,28 @@ test("a page opened and never touched is a visit without a match", async () => {
 });
 
 const { chromium } = need("playwright-core"), browserAt = process.env.CHROME || chromium.executablePath(), shots = process.env.SHOTS;
-test("on a phone the page opens into a game, goes to the others and back, and every match arrives", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
+test("on a phone the list leads into every game, back to the list and on, and every match arrives", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
   const data = await mkdtemp(join(tmpdir(), "next-page-")), lab = process.env.SITE ? null : createLab({ data }); if (lab) await new Promise(r => lab.listen(0, "127.0.0.1", r));
-  const url = (process.env.SITE ?? "http://127.0.0.1:" + lab.address().port) + "/next/", browser = await chromium.launch({ executablePath: browserAt }); t.after(async () => { await browser.close(); lab?.close(); await rm(data, { recursive: true }); });
+  const url = (process.env.SITE ?? "http://127.0.0.1:" + lab.address().port) + "/", browser = await chromium.launch({ executablePath: browserAt }); t.after(async () => { await browser.close(); lab?.close(); await rm(data, { recursive: true }); });
   const context = await browser.newContext({ viewport: { width: 390, height: 664 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }), page = await context.newPage(), wrong = []; page.setDefaultTimeout(20000);
   page.on("pageerror", e => wrong.push(e.message)); page.on("console", m => m.type() === "error" && wrong.push(m.text())); page.on("response", r => r.status() >= 400 && wrong.push(r.status() + " " + r.url()));
   const hand = await context.newCDPSession(page), touch = (type, x, y) => hand.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] }), playing = () => page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing?.s), state = () => page.evaluate(() => { const { s, log } = document.querySelector("iframe").contentWindow.playing; return { tick: s.tick, log: log.length }; });
   const swipe = async n => { for (let i = 0; i < n; i++) { const x = 90 + i * 67 % 200, y = 420 + i * 41 % 150; await touch("touchStart", x, y); for (let k = 1; k < 6; k++) { await touch("touchMove", x + k * 9 * (i % 2 ? 1 : -1), y - k * 14); await page.waitForTimeout(16); } await touch("touchEnd"); await page.waitForTimeout(120); } };
-  await page.addInitScript(() => { try { localStorage.getItem("lab:first") ?? localStorage.setItem("lab:first", JSON.stringify("doublecross")); } catch { /* A blank page keeps nothing. */ } }); await page.goto(url); await playing();
-  assert.equal(await page.title(), "Double Cross"); assert.deepEqual(await page.locator("nav button").allTextContents(), ids.slice(1).map(id => GAMES[id].name));
+  const listed = () => page.waitForFunction(() => !document.querySelector("#list").hidden && !document.querySelector("iframe") && document.title === "Games");
+  await page.goto(url); await listed(); assert.deepEqual(await page.locator("#games b").allTextContents(), [...SHOWN.map(([id]) => GAMES[id].name), "Swallow Me"]);
+  await page.waitForFunction(() => [...document.images].every(i => i.complete)); assert.ok(await page.evaluate(() => [...document.images].every(i => i.naturalWidth)), "a picture is missing"); if (shots) await page.screenshot({ path: join(shots, "list.png") });
+  const pick = async id => { await page.locator("#games a", { hasText: GAMES[id].name }).tap(); await page.waitForFunction(name => document.title === name, GAMES[id].name); await playing(); };
+  await pick("doublecross"); assert.deepEqual(await page.locator("nav button").allTextContents(), ["All games", ...SHOWN.filter(([id]) => id !== "doublecross").map(([id]) => GAMES[id].name)]);
   // A finger on moving names only stops them. So the name is there and at rest before it is tapped.
   const still = name => page.evaluate(name => new Promise(done => { [...document.querySelectorAll("nav button")].find(b => b.textContent === name).scrollIntoView({ inline: "center" }); requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 200))); }), name);
   for (const id of ids) {
-    if (id !== ids[0]) { await still(GAMES[id].name); await page.tap("nav button:text-is('" + GAMES[id].name + "')"); await page.waitForFunction(name => document.title === name, GAMES[id].name); await playing(); } await page.waitForTimeout(300); if (shots) await page.screenshot({ path: join(shots, id + "-start.png") });
+    if (id !== ids[0] && !SHOWN.some(([q]) => q === id)) await page.evaluate(id => { history.replaceState(history.state, "", "?game=" + id); dispatchEvent(new PopStateEvent("popstate")); }, id); // Off the list, by its address.
+    else if (id !== ids[0]) { await still(GAMES[id].name); await page.tap("nav button:text-is('" + GAMES[id].name + "')"); } if (id !== ids[0]) { await page.waitForFunction(name => document.title === name, GAMES[id].name); await playing(); } await page.waitForTimeout(300); if (shots) await page.screenshot({ path: join(shots, id + "-start.png") });
     await swipe(5); assert.ok((await state()).log > 10, id + " did not take the touches"); if (shots) await page.screenshot({ path: join(shots, id + "-play.png") });
   }
   await page.frameLocator("iframe").locator("button").tap(); await swipe(3); // Puff's only button starts it over.
-  await page.tap("nav button:text-is('Double Cross')"); await playing(); await swipe(2); await page.waitForTimeout(100); await page.goto("about:blank"); await page.goto(url); await playing(); assert.equal(await page.title(), "Double Cross", "a phone opens with the game it opened with before");
-  const expected = [...ids.slice(0, -1).map(id => [id, "open"]), ["puff", "start"], ["puff", "open"], ["doublecross", undefined]];
+  await page.tap("nav button:text-is('Double Cross')"); await playing(); await swipe(2); await page.waitForTimeout(100); await page.goBack(); await listed(); await pick("unfell"); await swipe(2); await page.tap("nav button:text-is('All games')"); await listed(); assert.equal(new URL(page.url()).search, ""); await page.goto("about:blank");
+  const expected = [...ids.slice(0, -1).map(id => [id, "open"]), ["puff", "start"], ["puff", "open"], ["doublecross", "open"], ["unfell", "open"]];
   if (!lab) return; let visit; for (const end = Date.now() + 10000; Date.now() < end; await new Promise(r => setTimeout(r, 100))) { visit = gather({ trace: rowsOf(await readFile(join(data, "trace.jsonl"), "utf8").catch(() => "")), play: [] })[0]; if (visit?.runs.length === expected.length) break; }
   assert.deepEqual(visit.runs.map(r => [r.game, r.end?.how]), expected); assert.deepEqual(await sure(visit), Array(expected.length).fill("exact"), "the page and the rules played different games");
   assert.deepEqual(visit.missing, []); assert.deepEqual(wrong, []); await context.close();
@@ -100,8 +104,8 @@ test("a finished match is followed by a new draw, a restart keeps its own, and t
   const open = async (id, quick) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 664 } }), page = await context.newPage(); page.setDefaultTimeout(60000);
     // The games run on the time each picture is given, so five times the time is the same match sooner.
-    await page.addInitScript(([id, quick]) => { try { localStorage.setItem("lab:first", JSON.stringify(id)); } catch { /* A blank page keeps nothing. */ } if (quick && parent !== self) { const real = requestAnimationFrame; globalThis.requestAnimationFrame = f => real(now => f(now * 5)); } }, [id, quick]);
-    await page.goto("http://127.0.0.1:" + lab.address().port + "/next/"); await page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing?.s && !document.querySelector("header").className);
+    await page.addInitScript(quick => { if (quick && parent !== self) { const real = requestAnimationFrame; globalThis.requestAnimationFrame = f => real(now => f(now * 5)); } }, quick);
+    await page.goto("http://127.0.0.1:" + lab.address().port + "/?game=" + id); await page.waitForFunction(() => document.querySelector("iframe").contentWindow.playing?.s && !document.querySelector("header").className);
     const swipe = async () => { await page.mouse.move(150, 480); await page.mouse.down(); await page.mouse.move(210, 420, { steps: 4 }); await page.waitForTimeout(60); await page.mouse.up(); await page.waitForTimeout(100); };
     return { page, swipe, seed: () => page.evaluate(() => document.querySelector("iframe").contentWindow.playing.s.seed) };
   };
@@ -120,7 +124,7 @@ const lab = async t => { const data = await mkdtemp(join(tmpdir(), "next-lab-"))
 test("turned off on one page and on again there, no page ever sends what was played between, not even in the next visit", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
   const { browser, url, kept } = await lab(t), context = await browser.newContext({ viewport: { width: 412, height: 785 } }), next = await context.newPage(), live = await context.newPage(), wait = ms => new Promise(r => setTimeout(r, ms));
   const swipe = async () => { await live.mouse.move(150, 500); await live.mouse.down(); await live.mouse.move(210, 430, { steps: 4 }); await live.mouse.up(); await wait(60); }, seed = () => live.evaluate(() => globalThis.lab.desk.match.session.seed), quiet = async want => { await next.click("#off"); await live.waitForFunction(want => globalThis.lab.recorder.on === want, !want); };
-  await next.goto(url + "next/"); await next.waitForFunction(() => !document.querySelector("header").className); await live.goto(url); await live.waitForFunction(() => globalThis.lab);
+  await next.goto(url); await next.waitForFunction(() => !document.querySelector("header").className); await live.goto(url + "early.html"); await live.waitForFunction(() => globalThis.lab);
   const start = async game => {
     await live.evaluate(game => { globalThis.lab.go("home"); globalThis.lab.go("open", { game }); globalThis.lab.go("start"); }, game);
     await swipe();
@@ -134,7 +138,7 @@ test("turned off on one page and on again there, no page ever sends what was pla
   await quiet(true); await context.unroute("**/api/**"); off.push(await start("root")); await go("home"); off.push(await start("leap")); await go("pause"); await quiet(false);
   await go("resume"); await swipe(); await live.evaluate(() => globalThis.lab.desk.match.s.end("Test")); await live.waitForFunction(() => globalThis.lab.desk.screen === "over"); await live.evaluate(() => globalThis.lab.go("rate", { feel: "fine" })); await live.waitForFunction(() => localStorage.getItem("lab:said") === "[]");
   // The next visit: the page is loaded again, a long run is carried on, and a new match is played.
-  await live.goto("about:blank"); await live.goto(url); await live.waitForFunction(() => globalThis.lab); await live.evaluate(() => { globalThis.lab.go("open", { game: "root" }); globalThis.lab.go("carry"); });
+  await live.goto("about:blank"); await live.goto(url + "early.html"); await live.waitForFunction(() => globalThis.lab); await live.evaluate(() => { globalThis.lab.go("open", { game: "root" }); globalThis.lab.go("carry"); });
   assert.equal(await seed(), off[1], "the private run was not carried on");
   await swipe(); await go("home"); await wait(2300);
   const fresh = await start("leap"); await go("home"); await live.goto("about:blank"); await wait(600);
@@ -145,29 +149,29 @@ test("recording is judged at the touch, also while the recorder loads, and a gam
   const { browser, url, kept } = await lab(t), wait = ms => new Promise(r => setTimeout(r, ms)), fingers = async phone => gather({ trace: (await kept("trace")).filter(r => !phone || r.phone === phone), play: [] }).flatMap(v => v.runs).map(r => [r.game, r.tape.log.length > 0]);
   // A tap and then a button of the page, with no picture between them.
   const tap = (page, q) => page.evaluate(q => { const view = document.querySelector("iframe").contentWindow, canvas = view.document.querySelector("canvas"); for (const type of ["pointerdown", "pointerup"]) canvas.dispatchEvent(new view.PointerEvent(type, { pointerId: 1, button: 0, clientX: 150, clientY: 400, bubbles: true })); if (q) [...document.querySelectorAll("button")].find(b => b.id === q || b.textContent === q).click(); }, q);
-  const open = async (context, id) => { const page = await context.newPage(); await page.goto(url + "next/?game=" + id); await page.waitForFunction(() => document.querySelector("iframe").contentWindow?.playing?.s); return page; }, shown = page => page.waitForFunction(() => !document.querySelector("header").className);
-  await Promise.all([["onepearl", "Whiptail"], ["whiptail", "One Pearl"], ["puff", "Whiptail"], ["doublecross", "Puff"]].map(async ([id, other]) => {
+  const open = async (context, id) => { const page = await context.newPage(); await page.goto(url + "?game=" + id); await page.waitForFunction(() => document.querySelector("iframe").contentWindow?.playing?.s); return page; }, shown = page => page.waitForFunction(() => !document.querySelector("header").className);
+  await Promise.all([["onepearl", "Unfell"], ["whiptail", "Hitch"], ["puff", "Double Cross"], ["doublecross", "All games"]].map(async ([id, other]) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 664 } }); await context.addInitScript(() => { try { localStorage.getItem("lab:quiet") ?? localStorage.setItem("lab:quiet", "true"); } catch { /* A blank page keeps nothing. */ } });
     const page = await open(context, id); await shown(page); await tap(page, "off"); assert.equal(await page.textContent("#off"), "Turn off"); await wait(200); await tap(page); await wait(100); const phone = await page.evaluate(() => JSON.parse(localStorage.getItem("lab:phone")));
     await page.evaluate(() => { const view = document.querySelector("iframe").contentWindow; [...view.document.querySelectorAll("button")].find(b => /Restart|↺/.test(b.textContent)).click(); }); await wait(100); await tap(page, other); await page.goto("about:blank"); await wait(400);
     assert.deepEqual(await fingers(phone), [[id, true]], id + ": only the match touched after it was switched on"); await context.close();
   }));
-  const context = await browser.newContext({ viewport: { width: 390, height: 664 } }), side = await context.newPage(); await side.goto(url); await side.waitForFunction(() => globalThis.lab); await side.click("#record button"); await wait(100); const before = (await kept("trace")).length;
+  const context = await browser.newContext({ viewport: { width: 390, height: 664 } }), side = await context.newPage(); await side.goto(url + "early.html"); await side.waitForFunction(() => globalThis.lab); await side.click("#record button"); await wait(100); const before = (await kept("trace")).length;
   let go; const held = new Promise(r => { go = r; }); await context.route("**/kit/recorder.mjs", async route => { await held; await route.continue(); }); const page = await open(context, "onepearl"); await tap(page); await wait(150); await side.click("#record button"); await wait(100); go(); await shown(page); await tap(page); await wait(100); await page.goto("about:blank"); await wait(400);
   assert.deepEqual(gather({ trace: (await kept("trace")).slice(before), play: [] }).flatMap(v => v.runs), [], "a match from while the recorder was loading was sent"); await context.close();
 });
 test("a rating that waits outlives late news of a switch, one from before the switch does not, and a choice between private games stays here", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
-  const { browser, url, kept } = await lab(t), context = await browser.newContext({ viewport: { width: 412, height: 785 } }), page = await context.newPage(); await context.route("**/api/feel", route => route.abort()); await page.goto(url); await page.waitForFunction(() => globalThis.lab);
+  const { browser, url, kept } = await lab(t), context = await browser.newContext({ viewport: { width: 412, height: 785 } }), page = await context.newPage(); await context.route("**/api/feel", route => route.abort()); await page.goto(url + "early.html"); await page.waitForFunction(() => globalThis.lab);
   const play = game => page.evaluate(async game => { const { go, desk } = globalThis.lab; go("home"); go("open", { game }); go("start"); desk.do("touch", { type: "down", x: 200, y: 500 }); desk.match.s.end("Test"); desk.settle(); }, game), rate = feel => page.evaluate(feel => globalThis.lab.go("rate", { feel }), feel), waits = () => page.evaluate(() => (JSON.parse(localStorage.getItem("lab:said")) ?? []).map(q => q.feel)), turn = async () => { await page.evaluate(() => globalThis.lab.go("home")); await page.click("#record button"); };
   await play("leap"); await rate("no"); assert.deepEqual(await waits(), ["no"]); await turn(); await turn(); assert.deepEqual(await waits(), []);
   await play("leap"); await rate("hooked"); await page.evaluate(() => { for (const newValue of ["true", "false"]) dispatchEvent(new StorageEvent("storage", { key: "lab:quiet", newValue })); }); assert.deepEqual(await waits(), ["hooked"], "it was thrown away");
   await turn(); await play("leap"); await play("moon"); await turn(); await rate("fine").catch(() => {}); await page.click("#pair button"); assert.deepEqual(await waits(), []);
-  await play("leap"); const failed = page.waitForEvent("requestfailed", r => r.url().endsWith("api/feel")); await rate("fine"); await failed; await context.unroute("**/api/feel"); await page.goto("about:blank"); await page.goto(url); await page.waitForFunction(() => localStorage.getItem("lab:said") === "[]"); assert.deepEqual((await kept("feel")).map(f => [f.game, f.feel, "stamp" in f, "id" in f]), [["leap", "fine", false, false]]);
+  await play("leap"); const failed = page.waitForEvent("requestfailed", r => r.url().endsWith("api/feel")); await rate("fine"); await failed; await context.unroute("**/api/feel"); await page.goto("about:blank"); await page.goto(url + "early.html"); await page.waitForFunction(() => localStorage.getItem("lab:said") === "[]"); assert.deepEqual((await kept("feel")).map(f => [f.game, f.feel, "stamp" in f, "id" in f]), [["leap", "fine", false, false]]);
 });
 // The edges, on the real pages: an old page still open, storage that fails, a page back from sleep.
 test("recording stays off where it is unclear, beside an old page and on a failing phone, and the page says what it does", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
   const { browser, url, kept } = await lab(t), wait = ms => new Promise(r => setTimeout(r, ms)), has = { hasTouch: true, viewport: { width: 412, height: 785 } }, ready = page => page.waitForFunction(() => globalThis.lab?.recorder), line = page => page.textContent("#record button"), home = page => page.evaluate(() => globalThis.lab.go("home")), flip = async page => { await home(page); await page.click("#record button"); };
-  const start = (page, game) => page.evaluate(game => { const { go, desk } = globalThis.lab; go("open", { game }); go("start"); desk.do("touch", { type: "down", x: 200, y: 500 }); return desk.match.session.seed; }, game), woke = page => page.waitForFunction(() => globalThis.lab.desk.match.s.woke), all = async () => JSON.stringify([await kept("trace"), await kept("play")]), live = async context => { const page = await context.newPage(); await page.goto(url); await ready(page); return page; };
+  const start = (page, game) => page.evaluate(game => { const { go, desk } = globalThis.lab; go("open", { game }); go("start"); desk.do("touch", { type: "down", x: 200, y: 500 }); return desk.match.session.seed; }, game), woke = page => page.waitForFunction(() => globalThis.lab.desk.match.s.woke), all = async () => JSON.stringify([await kept("trace"), await kept("play")]), live = async context => { const page = await context.newPage(); await page.goto(url + "early.html"); await ready(page); return page; };
   // A page of the version before: every file but the site's own answers comes from git.
   const old = async context => { const page = await context.newPage(); await page.route(q => /\.(mjs|css|webp|json)$|\/$/.test(q.pathname) && !/stamp|vendor/.test(q.pathname), route => { const name = new URL(route.request().url()).pathname.slice(1) || "index.html"; route.fulfill({ body: beforeFile(name), contentType: { mjs: "text/javascript", css: "text/css", html: "text/html", json: "application/json", webp: "image/webp" }[name.split(".").pop()] }); }); await page.goto(url); await ready(page); assert.equal(await page.evaluate(() => "stamp" in (globalThis.lab.desk)), false); return page; };
   const part = (name, work) => t.test(name, async () => { const context = await browser.newContext(has); try { await work(context); } finally { await context.close(); } });
@@ -189,24 +193,23 @@ test("recording stays off where it is unclear, beside an old page and on a faili
     await page.click("#record button"); await page.evaluate(() => { for (const name of ["unsent", "said"]) Storage.prototype.removeItem.call(localStorage, "lab:" + name); const real = Storage.prototype.getItem; Storage.prototype.getItem = function (name) { return /lab:(unsent|said)/.test(name) ? "[]" : real.call(this, name); }; }); await rate("hooked"); await wait(300); assert.deepEqual(came, ["fine", "hooked"], "a full phone ate a rating");
   });
   await part("a page that comes back from sleep", async context => {
-    for (const next of [false, true]) { const page = await context.newPage(); await page.goto(url + (next ? "next/" : "")); const button = next ? "#off" : "#record button"; await page.waitForFunction(b => document.querySelector(b)?.textContent === "Turn off" && !document.querySelector("header.without"), button);
+    for (const next of [false, true]) { const page = await context.newPage(); await page.goto(url + (next ? "" : "early.html")); const button = next ? "#off" : "#record button"; await page.waitForFunction(b => document.querySelector(b)?.textContent === "Turn off" && !document.querySelector("header.without"), button);
       for (const [quiet, says] of [["true", "Turn on"], ["false", "Turn off"]]) { await page.evaluate(quiet => { localStorage.setItem("lab:quiet", quiet); localStorage.setItem("lab:phone", quiet === "true" ? "null" : JSON.stringify(crypto.randomUUID().replaceAll("-", "").slice(16))); dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); }, quiet); assert.equal(await page.textContent(button), says); } await page.close(); }
   });
   // Another page switches it on in the same moment as somebody switches it off here. And a phone that cannot write "off" down.
   await part("what the page says is what is so, also right after a tap", async context => {
-    for (const at of ["", "next/", "sea"]) {
+    for (const at of ["early.html", "", "sea"]) {
       const page = await context.newPage(); await page.goto(url + (at === "sea" ? "" : at)); if (at === "sea") await page.evaluate(() => { document.body.innerHTML = '<iframe src="./?inside" style="width:400px;height:700px"></iframe>'; });
-      const [line, button] = at === "next/" ? ["#record", "#off"] : at ? ["#told", "#told button"] : ["#record", "#record button"], frame = at === "sea" ? await (await page.waitForSelector("iframe")).contentFrame() : page; await frame.waitForFunction(b => document.querySelector(b)?.textContent === "Turn off" && !document.querySelector("header.without"), button);
+      const [line, button] = at === "" ? ["#record", "#off"] : at === "sea" ? ["#told", "#told button"] : ["#record", "#record button"], frame = at === "sea" ? await (await page.waitForSelector("iframe")).contentFrame() : page; await frame.waitForFunction(b => document.querySelector(b)?.textContent === "Turn off" && !document.querySelector("header.without"), button);
       if (at === "sea") await frame.evaluate(() => globalThis.lab.enter());
       await frame.evaluate(b => { document.querySelector(b).click(); localStorage.setItem("lab:phone", JSON.stringify(crypto.randomUUID().replaceAll("-", "").slice(16))); localStorage.setItem("lab:quiet", "false"); }, button); await frame.waitForFunction(b => document.querySelector(b).textContent === "Turn off", button, { timeout: 8000 }).catch(() => assert.fail("another page switched it on: /" + at));
       await frame.evaluate(b => { Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError"); }; document.querySelector(b).click(); }, button); await wait(100); assert.match(await frame.textContent(line), /could not save your choice, so look again/); assert.equal(await frame.textContent(button), "Turn on");
       if (at !== "sea") { await page.reload(); await page.waitForFunction(b => document.querySelector(b)?.textContent === "Turn off", button); assert.match(await page.textContent(line), /^Plays are recorded/); } await page.close();
     }
   });
-  // Without a link the second visit opens with the same game. With one it draws a game, in the open.
   await part("the game a page opened with in private", async context => {
-    for (const link of ["", "?game=puff"]) { await context.clearCookies(); const page = await context.newPage(); await page.goto(url); await ready(page); if (await line(page) === "Turn off") await page.click("#record button"); await page.evaluate(() => { localStorage.removeItem("lab:first"); }); const from = (await kept("trace")).length; await page.goto(url + "next/" + link); await page.waitForFunction(() => document.querySelector("#off").textContent === "Turn on" && !document.querySelector("header").className); await page.click("#off"); await wait(100); await page.goto("about:blank"); await wait(200); await page.goto(url + "next/"); await page.waitForFunction(() => !document.querySelector("header").className); await wait(100); await page.goto("about:blank"); await wait(400);
-      const opened = (await kept("trace")).slice(from).flatMap(r => r.events).filter(e => e[1] === "visit"); assert.ok(opened.length >= 1); assert.deepEqual((link ? opened.slice(0, 1) : opened).filter(e => e[2].first), [], "it was named"); await page.close(); }
+    for (const link of ["", "?game=puff"]) { await context.clearCookies(); const page = await context.newPage(); await page.goto(url + "early.html"); await ready(page); if (await line(page) === "Turn off") await page.click("#record button"); const from = (await kept("trace")).length; await page.goto(url + link); await page.waitForFunction(() => document.querySelector("#off").textContent === "Turn on" && !document.querySelector("header").className); await page.click("#off"); await wait(100); await page.goto("about:blank"); await wait(200); await page.goto(url); await page.waitForFunction(() => !document.querySelector("header").className); await wait(100); await page.goto("about:blank"); await wait(400);
+      const opened = (await kept("trace")).slice(from).flatMap(r => r.events).filter(e => e[1] === "visit"); assert.ok(opened.length >= 1); assert.deepEqual(opened.filter(e => e[2].first), [], "it was named"); await page.close(); }
   });
 });
 test("starting Puff over at any moment, an older phone, and one bad picture leave every game going", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
@@ -225,7 +228,7 @@ test("starting Puff over at any moment, an older phone, and one bad picture leav
   });
 });
 test("a name and the recording switch answer the lift of a finger once, with a click after it, without one, and by key", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
-  const { browser, url } = await lab(t), page = await (await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true })).newPage(); await page.goto(url + "next/?game=puff"); await page.waitForFunction(() => !document.querySelector("header").className);
+  const { browser, url } = await lab(t), page = await (await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true })).newPage(); await page.goto(url + "?game=puff"); await page.waitForFunction(() => !document.querySelector("header").className);
   const off = () => page.textContent("#off"), title = () => page.title(), act = (find, kinds) => page.evaluate(([find, kinds]) => {
     const it = [...document.querySelectorAll("header button")].find(b => b.id === find || b.textContent === find), { x, y, width, height } = it.getBoundingClientRect(), at = { bubbles: true, isPrimary: true, button: 0, clientX: x + width / 2, clientY: y + height / 2 };
     for (const kind of kinds) (kind === "click" && document.elementFromPoint(at.clientX, at.clientY) || it).dispatchEvent(new (kind === "click" ? MouseEvent : PointerEvent)(kind, { ...at, detail: +(kind === "click") }));
@@ -233,11 +236,22 @@ test("a name and the recording switch answer the lift of a finger once, with a c
   assert.equal(await off(), "Turn off"); await act("off", ["pointerdown", "pointerup"]); assert.equal(await off(), "Turn on", "no click came"); await act("off", ["pointerdown", "pointerup", "click"]); assert.equal(await off(), "Turn off", "a click came too");
   await act("off", ["pointerdown", "pointercancel"]); await act("off", ["pointerup"]); assert.equal(await off(), "Turn off", "a finger that scrolls presses nothing");
   // After the lift another name lies where the finger was. The click must not open that one too.
-  const names = Object.values(GAMES).map(g => g.name); await act(names[0], ["pointerdown", "pointerup", "click"]); assert.equal(await title(), names[0]); await act(names[1], ["pointerdown", "pointerup"]); assert.equal(await title(), names[1]);
+  const names = SHOWN.map(([id]) => GAMES[id].name); await act(names[0], ["pointerdown", "pointerup", "click"]); assert.equal(await title(), names[0]); await act(names[1], ["pointerdown", "pointerup"]); assert.equal(await title(), names[1]);
   // By key at once after a tap. And a click that comes a second late still belongs to its lift.
   await page.focus("#off"); await page.keyboard.press("Enter"); assert.equal(await off(), "Turn on", "by key");
   await act("off", ["pointerdown", "pointerup"]); await page.waitForTimeout(1000); await act("off", ["click"]); assert.equal(await off(), "Turn off", "a late click");
   // A finger that stops the moving names opens none of them.
   await page.evaluate(() => { document.querySelector("nav").scrollLeft = 60; }); await page.waitForFunction(() => document.querySelector("nav").scrollLeft === 60); await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
   await page.evaluate(() => new Promise(r => { const nav = document.querySelector("nav"); nav.addEventListener("scroll", () => { const at = { bubbles: true, isPrimary: true, button: 0 }; for (const kind of ["pointerdown", "pointerup"]) nav.children[2].dispatchEvent(new PointerEvent(kind, at)); r(); }, { once: true }); nav.scrollLeft = 90; })); assert.equal(await title(), names[1], "stopping the names opened one");
+});
+test("old addresses still lead to their games, and every way out leads to the list", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
+  const { browser, url } = await lab(t), page = await (await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true })).newPage(), at = () => page.url().replace(url, "/"), list = () => page.waitForFunction(() => document.title === "Games" && document.querySelector("#list")?.hidden === false), game = name => page.waitForFunction(name => document.title === name && document.querySelector("iframe"), name);
+  await page.goto(url + "next/?game=hitch"); await game("Hitch"); assert.equal(at(), "/?game=hitch"); await page.tap("nav button"); await list(); assert.equal(at(), "/");
+  await page.goto(url + "next/"); await list(); assert.equal(at(), "/"); await page.goto(url + "?game=nosuch"); await list(); await page.goto("about:blank");
+  await page.goto(url + "#root"); await page.waitForFunction(() => globalThis.lab?.desk.game?.id === "root"); assert.equal(at(), "/early.html#root"); await page.goto(url + "?inside"); await page.waitForFunction(() => globalThis.lab); await page.goto("about:blank");
+  // From the list into a game, on by its name and back with the phone: the list is where it was left.
+  await page.goto(url); await list(); await page.evaluate(() => { document.querySelector("#list").scrollTop = 400; }); await page.locator("#games a", { hasText: "Hitch" }).tap(); await game("Hitch"); const far = await page.evaluate(() => history.length);
+  await page.tap("nav button:nth-child(2)"); await game(GAMES[SHOWN[0][0]].name); assert.equal(await page.evaluate(() => history.length), far); await page.goBack(); await list(); assert.ok(await page.evaluate(() => document.querySelector("#list").scrollTop) > 300);
+  await page.goForward(); await game(GAMES[SHOWN[0][0]].name); await page.tap("nav button"); await list(); assert.equal(at(), "/");
+  await page.locator("#games a", { hasText: "Swallow Me" }).tap(); await page.waitForFunction(() => globalThis.lab?.desk.game?.id === "swallow"); await page.evaluate(() => globalThis.lab.go("home")); await list(); assert.equal(at(), "/");
 });

@@ -18,11 +18,13 @@ export function createDesk({ keep, recorder = null }) {
     game: null, match: null, permit: null, turn: null, screen: "title",
     do: name => name === "games" ? Object.keys(GAMES).map(id => ({ id, told: { plays: shelf.told("plays:" + id) } })) : null,
     // Somebody came to this game, perhaps out of the middle of another, which `page` still shows.
-    open(id, page) { desk.look(page); held = waiting = desk.match = null; desk.game = { id }; desk.screen = "title"; tell("open", { game: id }); },
+    open(id, page, seen) { desk.look(page); held = waiting = desk.match = null; desk.game = { id }; desk.screen = "title"; tell("open", { game: id, ...(seen != null && { seen }) }); },
+    // Somebody looks at the list of games, perhaps after the one that `page` still shows.
+    home(page) { desk.look(page); held = waiting = desk.match = desk.game = null; desk.screen = "home"; tell("home"); },
     // Every picture, every touch and every switch. ms is how long since the picture before.
     // A match begins with the first touch, and a new state on the page is a new match.
     look(page, ms) {
-      ends(ms); const before = stamp; stamp = consent.stamp(); if (!page?.s) return;
+      ends(ms); const before = stamp; stamp = consent.stamp(); if (!page?.s || !desk.game) return;
       if (page.s !== held) {
         begin(before); ends(); // The one before may have been touched since anybody looked.
         held = page.s; waiting = openSession(desk.game.id, page); begun = false;
