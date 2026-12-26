@@ -8,7 +8,7 @@
 // What the design left open, and what was chosen:
 // - Every fish keeps its breath. Tap a fish to use it, or open water for the latest throw.
 // - A touch puffs on the way down, not on the lift, while anything slides. With no breath left
-//   the same touch may start the next aim early.
+//   or with nothing to brake or shove, the same touch may start the next aim early.
 // - All throws go up the pool, so a finger pulled down is read as a slingshot.
 // - An exact tie goes to the side that was there first, so a round always has a winner.
 // - A puff stops its own fish, then every kick is worked out from where all stood. So two
@@ -61,6 +61,15 @@ export function breath(s, side, x, y) {
     if (d < distance) { pick = f; distance = d; }
   }
   return pick?.breath ? pick : null;
+}
+// Protect the next drag during the tail of a slide (under three units left to coast).
+// A guard wakes a ring early, so a panicked block can still miss.
+export function ready(s, f) {
+  return f.breath && (Math.hypot(f.vx, f.vy) > 48 || s.fish.some(o => {
+    if (o === f) return false;
+    const x = o.x - f.x, y = o.y - f.y, d = Math.hypot(x, y);
+    return d < N.RING || (d < 2 * N.RING && x * (o.vx - f.vx) + y * (o.vy - f.vy) < 0);
+  }));
 }
 // How near each side is, measured from middle to middle, and which fish that is.
 export function measure(s) {
@@ -150,7 +159,7 @@ function touch(s, side, e, puffs) {
   if (e.type === "down") {
     Object.assign(f, { down: true, spent: false, x, y, sx: x, sy: y });
     const fish = s.phase === "slide" && breath(s, side, x, y);
-    if (fish) { f.spent = true; if (!puffs.some(p => p.side === side)) puffs.push(fish); }
+    if (fish && ready(s, fish)) { f.spent = true; if (!puffs.some(p => p.side === side)) puffs.push(fish); }
     else if (s.phase === "shown") { f.spent = true; if (side === 0 && s.wait < N.SHOWN - N.SKIP) s.wait = 0; }
   } else if (!f.down) return;
   else if (e.type === "move") { f.x = x; f.y = y; }

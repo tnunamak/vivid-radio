@@ -68,7 +68,7 @@ test("one breath: a brake stops dead and leaves none; a coast keeps it for the o
 });
 
 test("a touch means one thing: a puff while a breath is held, else the start of an aim", () => {
-  const s = scene([still(200, 340, { breath: true }), still(200, 600, { side: 1, vy: -200 })]); step(s, [tap]); step(s, [[{ type: "move", x: 200, y: 500 }]]); assert.equal(aimOf(s.fingers[0]), null, "the finger that puffed throws nothing");
+  const s = scene([still(200, 340, { breath: true }), still(200, 395, { side: 1, vy: -200 })]); step(s, [tap]); step(s, [[{ type: "move", x: 200, y: 500 }]]); assert.equal(aimOf(s.fingers[0]), null, "the finger that puffed throws nothing");
   const q = start(4, { opens: 0 }); step(q, [[{ type: "down", x: 100, y: 500 }, { type: "up", x: 104, y: 490 }]]); assert.equal(q.throws, 0, "a short touch throws nothing"); step(q, [[{ type: "down", x: 100, y: 500 }, { type: "move", x: 100, y: 440 }, { type: "cancel", x: 100, y: 440 }]]); assert.equal(q.throws, 0, "a touch the phone took away throws nothing");
   const up = aimOf({ down: true, sx: 100, sy: 500, x: 120, y: 420 }), sling = aimOf({ down: true, sx: 100, sy: 500, x: 80, y: 580 }); assert.deepEqual(up, sling);
 });
@@ -99,4 +99,17 @@ test("an old miss can bend the next shot without spending the shooter's brake", 
   step(straight, [tap]);
   assert.deepEqual(straight.fish.map(f => f.breath), [true, false]);
   assert.equal(straight.fish[1].vy, 0);
+});
+
+test("an early drag carries into the next aim, but a premature block can still miss", () => {
+  const s = scene([still(200, 520, { breath: true, vy: -34 }), still(200, 340, { side: 1 })]);
+  step(s, [tap]);
+  rest(s);
+  assert.ok(breath(s, 0));
+  step(s, [[{ type: "up", x: 200, y: 520 }]]);
+  assert.equal(s.throws, 3, "the drag launched the next fish");
+  const early = scene([still(200, 340, { breath: true }), still(200, 430, { side: 1, vy: -400 })]);
+  step(early, [tap]);
+  assert.equal(breath(early, 0), null);
+  assert.ok(early.fish[1].vy < 0, "the attacker is still outside the ring");
 });
