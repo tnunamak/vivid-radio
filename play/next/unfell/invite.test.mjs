@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { W, random } from "../../kit/run.mjs";
 import { start, step } from "./rules.mjs";
 import { closest, fall, put, stroke } from "./fall.mjs";
-import { invitation, invitationTime } from "./invite.mjs";
+import { arc, invitation, invitationTime } from "./invite.mjs";
 
 test("the first invitation points from a free knot to a forgiving sweep on this phone", () => {
   const r = random(8522);
@@ -35,4 +35,35 @@ test("the invitation neither spends a turn nor competes with a real hand", () =>
   step(s, [["d", x, y]]);
   assert.equal(invitationTime(s), null);
   assert.equal(s.phase, "hold");
+});
+
+// Follow only the displayed arrow, with a quarter-second reaction time.
+// No inspection of the destination or correction after the pull begins.
+test("a new player can win a match by following the arrows", () => {
+  let wins = 0;
+  for (let i = 0; i < 60; i++) {
+    const s = start(1951 + 108887 * i);
+    while (s.tick < 32000 && s.phase !== "over") {
+      const cueAt = s.round || s.moves.length ? 98 : 113;
+      if (s.phase !== "ready" || s.age < cueAt) {
+        step(s);
+        continue;
+      }
+      assert.ok(invitationTime(s), "the arrow must already be visible");
+      const path = s.path.x.slice();
+      const { x, y, dx, dy } = invitation(s);
+      assert.ok(x >= 30 && x <= W - 25 && y >= 30 && y <= 670);
+      assert.ok(dx <= -30 && x + dx >= 30 && y + dy >= 30 && y + dy <= 670);
+      step(s, [["d", x, y]]);
+      assert.deepEqual(s.path.x, path);
+      for (let tick = 1; tick <= 84; tick++) {
+        const t = Math.min(1, tick / 83), u = t * t * (3 - 2 * t);
+        step(s, tick % 4 ? [] : [["m", x + dx * u, y + arc(dy, u)]]);
+      }
+      step(s, [["u", x + dx, y + dy]]);
+    }
+    assert.equal(s.phase, "over");
+    if (s.winner === 0) wins++;
+  }
+  assert.ok(wins >= 52, "only " + wins + " of 60 first matches won by following the guide");
 });

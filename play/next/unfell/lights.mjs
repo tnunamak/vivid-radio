@@ -3,7 +3,7 @@ import { SEA, SPAN, END, closest } from "./fall.mjs";
 import { SLOW, WIND, canTake } from "./rules.mjs";
 import { program, projection, optics, mesh } from "./gl.mjs";
 import { limit, SIDE, sinceCatch, STAR, replay } from "./light.mjs";
-import { invitation, invitationTime } from "./invite.mjs";
+import { arc, invitation, invitationTime } from "./invite.mjs";
 
 const photometry = projection + `
 layout(location=0) in vec2 point;
@@ -72,10 +72,11 @@ void main(){
     col=c*(.97*gem+.17*ghost+.45*soft(d*3.))+vec3(1.,.88,.7)*(.79*spark+.48*gem);
     alpha=.59*gem+.27*soft(d*2.7);
   }else if(kind.x<5.5){
-    float forward=uv.x*kind.y;
-    float cut=abs(forward+y*1.07-.32);
-    float chevron=(1.-smoothstep(.36,.47,y))*soft(cut*14.);
-    float shadow=soft(cut*4.)*(1.-smoothstep(.33,.66,y));
+    float forward=dot(uv,kind.yz);
+    float side=abs(dot(uv,vec2(-kind.z,kind.y)));
+    float cut=abs(forward+side*1.07-.32);
+    float chevron=(1.-smoothstep(.36,.47,side))*soft(cut*14.);
+    float shadow=soft(cut*4.)*(1.-smoothstep(.33,.66,side));
     col=(vec3(.78,.72,.58)+c*.46)*chevron+.45*c*shadow;
     alpha=.83*shadow;
   }else{
@@ -96,14 +97,14 @@ export function beacons(gl) {
   const dots = program(gl, photometry, rays);
   const { data, draw } = mesh(gl, [2, 2, 4, 3], 1024 * 6);
   let n = 0;
-  function sign(mode, x, y, r, c, light, amount = 1, pointed = c === SIDE[1]) {
+  function sign(mode, x, y, r, c, light, amount = 1, shape = mode === 5 ? 0 : +(c === SIDE[1])) {
     for (let j = 0; j < 6; j++) {
       const a = (j === 0 || j === 2 || j === 3) ? -1 : 1;
       const b = (j === 0 || j === 1 || j === 4) ? -1 : 1;
       data[n++] = x + a * r; data[n++] = y + b * r;
       data[n++] = a; data[n++] = b;
       data[n++] = c[0]; data[n++] = c[1]; data[n++] = c[2];
-      data[n++] = light; data[n++] = mode; data[n++] = amount; data[n++] = +pointed;
+      data[n++] = light; data[n++] = mode; data[n++] = amount; data[n++] = shape;
     }
   }
   function flush(across) {
@@ -114,27 +115,29 @@ export function beacons(gl) {
     n = 0;
     gl.disable(gl.BLEND);
   }
-  let lastOpen, guide;
+  let offered, count, guide;
+  const sameTurn = s => offered === s.moves && count === s.moves.length;
   function suggest(s) {
     const cue = invitationTime(s);
     if (!cue) return;
-    if (lastOpen !== s.free) {
+    if (!sameTurn(s)) {
       guide = invitation(s);
-      lastOpen = s.free;
+      offered = s.moves;
+      count = s.moves.length;
     }
-    const { x, y, dx } = guide;
+    const { x, y, dx, dy } = guide;
     const c = SIDE[s.turn], u = cue.progress, alpha = cue.brightness;
-    const at = x + dx * u, dir = Math.sign(dx);
+    const length = Math.hypot(dx, dy), ax = dx / length, ay = dy / length;
+    const at = x + dx * u, height = y + arc(dy, u);
     sign(2, x, y, 24, c, alpha * .82);
     for (let i = 1; i < 10; i++) {
       const step = i / 10;
-      if (step < u) sign(1, x + dx * step, y - Math.sin(step * Math.PI) * 9, 5, c, .66 * alpha);
+      if (step < u) sign(1, x + dx * step, y + arc(dy, step), 5, c, .66 * alpha);
     }
-    const height = y - Math.sin(u * Math.PI) * 9;
     sign(2, at, height, 35, c, alpha);
     sign(4, at, height, 19, c, alpha);
-    sign(5, at + dir * 34, height, 24, c, alpha * (1 - u * .71), dir);
-    sign(5, at + dir * 46, height, 20, c, alpha * .74 * (1 - u), dir);
+    sign(5, at + ax * 34, height + ay * 34, 24, c, alpha * (1 - u * .8), ax, ay);
+    sign(5, at + ax * 46, height + ay * 46, 20, c, alpha * .74 * (1 - u), ax, ay);
   }
   // Follow the actual recording. Let it linger when it took the point.
   function retrace(m, age, slow) {
@@ -242,8 +245,11 @@ export function beacons(gl) {
       sign(4, g.x, g.y, 13, c, .92);
       if ((!g.pulled || first) && p.side !== s.turn) {
         const pull = Math.max(.14, 1 - Math.hypot(g.x - g.startX, g.y - g.startY) / 53);
-        sign(5, g.x + dir * 53, g.y, 23, c, pull, dir);
-        sign(5, g.x + dir * 65, g.y, 20, c, pull * .64, dir);
+        const near = sameTurn(s) && Math.hypot(g.startX - guide.x, g.startY - guide.y) < 35;
+        const length = near && Math.hypot(guide.dx, guide.dy);
+        const ax = near ? guide.dx / length : dir, ay = near ? guide.dy / length : 0;
+        sign(5, g.x + ax * 53, g.y + ay * 53, 23, c, pull, ax, ay);
+        sign(5, g.x + ax * 65, g.y + ay * 65, 20, c, pull * .64, ax, ay);
       }
       // The knot running out under the finger is also visible on the
       // actual flight, where the hand may be far from the moving star.
