@@ -151,6 +151,8 @@ export function paint(gl,{waves,parallel}={}) {
     gl.uniform4f(loc("face"),m.bite,m.blink,s.grab?.closed ?? s.brain.jaw,m.cheek);
     gl.uniform4f(loc("urge"),m.turn,b.radius/.263,m.charge,s.brain.caution);
     gl.uniform4f(loc("route"),m.rim?.i ?? -90,m.signal,m.thread,s.tight/48);
+    const cast=s.hunt.cast;
+    gl.uniform1f(loc("deep"),b.under ? 1 : cast && !cast.committed ? cast.low : 0);
     gl.uniform3f(loc("scars"),m.marks[0] ?? -4,m.marks[1] ?? -4,m.marks[2] ?? -4);
     gl.bindVertexArray(VAO);
     gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,0);

@@ -118,7 +118,7 @@ export function spray(gl,program) {
     }
     // The little fish leave by the opening on the far side. When
     // the bigger fish gets a mouthful they scatter out of its gills.
-    const gate=m.gate;
+    const gate=m.gate, under=s.animal.under;
     if(gate && m.rim) {
       const {angle,reach}=m.rim;
       const idle=s.tick===0;
@@ -128,7 +128,8 @@ export function spray(gl,program) {
         if(age<0 || age>1.46)continue;
         const f=age/1.46, lead=i===0;
         const walk=reach*(.04+1.94*f-.37*f*f);
-        const rise=clamp01((f-.42)*4.46);
+        const lift=clamp01((f-.42)*4.46);
+        const rise=under ? 1-lift : lift;
         const z=-1.01+rise*2.38;
         const yaw=angle+.1*sin(i*53.)+.11*cos(t*4.+i*.54);
         const x=gate.x+walk*cos(yaw), y=gate.y+walk*sin(yaw);
@@ -144,7 +145,8 @@ export function spray(gl,program) {
           const w=m.rim, f=(.14*i+2*t)%1, side=sin(i*4.)*.59;
           const x=w.x+f*.39*cos(angle)-side*sin(angle), y=w.y+f*.39*sin(angle)+side*cos(angle);
           const a=sin(Math.PI*f)*m.signal;
-          spot(x,y,w.z+.3+f*1.5,.024+.047*f,.067+.081*f,angle+1.57,0,a,1.,.82,.21);
+          const z=under ? w.z+1.8-1.5*f : w.z+.3+1.5*f;
+          spot(x,y,z,.024+.047*f,.067+.081*f,angle+1.57,0,a,under ? .12 : 1,.82,under ? 1 : .21);
         }
       }
     }
@@ -181,10 +183,12 @@ export function spray(gl,program) {
         spot(q.x,q.y,q.z,radius,radius,.1,3,.85*v,1.,.796,.28,t);
         continue;
       }
-      if(q.kind==="surface") {
+      if(q.kind==="surface" || q.kind==="plunge") {
+        const down=q.kind==="plunge";
         for(let i=0;i<3;i++) {
-          const rise=radius*(.6+i*.34);
-          spot(a.x,a.y,-1+u*3+i*.24,rise,rise*.78,.15,6,v*.72,1,.83,.21,t+i);
+          const r=(down ? 1.4-radius : radius)*(.6+i*.34);
+          const z=(-1+u*3+i*.24)*(down ? -1 : 1);
+          spot(a.x,a.y,z,r,r*.78,.15,6,v*.76,down ? .15 : 1,.85,down ? 1 : .21,t+i);
         }
       }
       spot(q.x,q.y,q.z,radius,radius*(q.kind==="dive" ? .64 : .88),-.25,3,.64*v,1,.87,.53,t);
@@ -215,9 +219,10 @@ export function spray(gl,program) {
     if(m.signal>.04) {
       for(let i=0;i<6;i++) {
         const f=(t*1.5+i*.162)%1, angle=TAU*f+t*2;
-        const wide=.22+f*.29;
-        spot(a.x+wide*cos(angle),a.y+wide*sin(angle),a.z+f*2.7,
-          .053,.107,angle,0,lit*m.signal*1.16,1,.93,.41);
+        const wide=.22+(under ? 1-f : f)*.29;
+        const z=a.z+f*(under ? -2.7 : 2.7);
+        spot(a.x+wide*cos(angle),a.y+wide*sin(angle),z,
+          .053,.107,angle,0,lit*m.signal*1.16,under ? .12 : 1,.93,under ? 1 : .41);
       }
     }
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);

@@ -119,6 +119,7 @@ uniform vec3 aim;
 uniform vec4 focus;
 uniform vec3 scars;
 uniform vec4 route;
+uniform float deep;
 out vec4 color;
 `+view+`
 const vec3 blue=vec3(.056,.093,.22), plum=vec3(.32,.14,.36);
@@ -184,7 +185,7 @@ void main() {
     emission+=heat*vec3(.33,.088,.008)*(.45+.55*scale);
     float away=abs(u-route.x);
     float rimLight=(1.-smoothstep(.28,5.2,away))*(.35+.24*cos(time*7.-away)+route.y);
-    vec3 glow=mix(vec3(.09,.82,.78),vec3(1.,.727,.115),route.y);
+    vec3 glow=mix(vec3(.09,.82,.78),vec3(1.,.727,.115),abs(deep-route.y));
     emission+=glow*rimLight*(.31+.63*scale+.34*stripe(band,.17));
     float tight=route.z*smoothstep(.21,.97,squeeze);
     emission+=tight*(.6+.4*route.w)*mix(copper,gold,sin(time*8.)*.41+.51);
@@ -201,7 +202,9 @@ void main() {
     float outer=smoothstep(.71,1.,v);
     vec3 base=mix(vec3(.35,.075,.24),copper,smoothstep(.12,.79,v));
     base=mix(base,vec3(.91,.40,.54),outer);
-    albedo=mix(base,gold,clamp(web+.91*stripe(v-1.,.086),0.,1.));
+    vec3 ice=mix(vec3(.079,.135,.38),vec3(.028,.712,.823),smoothstep(.16,.78,v));
+    base=mix(base,ice,deep*.94);
+    albedo=mix(base,mix(gold,mint,deep),clamp(web+.91*stripe(v-1.,.086),0.,1.));
     emission+=albedo*(.08+.23*outer+.17*web);
     gloss=.26;
   } else if(kind==4) {

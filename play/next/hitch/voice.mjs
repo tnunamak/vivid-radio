@@ -109,7 +109,7 @@ function instrument(ac) {
         level*(.041+.15*swim*near+.12*a.wake),mix(cheek,x,.32));
       depths(t,(74+12*strain+7*m.charge+4*sin(m.time*3.3))*body,
         level*(.036*m.charge+.051*strain+.027*near),cheek);
-      line(t,246.94*2**(.83*high+pace*.29+.55*m.signal),
+      line(t,246.94*2**(.83*high+pace*.29+(b.under ? -.52 : .55)*m.signal),
         level*(gripped ? .005 : .021*pace+.017*a.wake+.031*m.signal),x);
       if(s.phase==="hunt" && strain>.69 && t-pulse>.33 && b.strain>3) {
         pulse=t;
@@ -121,7 +121,11 @@ function instrument(ac) {
       hit("glass",t,1.49,.145,x,1.63);
       hit("glass",t+.056,1.995,.073,x);
     }
-    chirped=!!m.gate?.lift;
+    if(m.gate?.plunge&&!chirped) {
+      hit("glass",t,1.49,.145,x,.99);
+      hit("glass",t+.056,.745,.091,x,.52);
+    }
+    chirped=!!(m.gate?.lift || m.gate?.plunge);
     for(const {kind,power} of s.events) {
       if(kind==="dive" && t-touched>.079) {
         touched=t;

@@ -39,6 +39,36 @@ export function diagram(p) {
   return crossings.sort((a,b) => a.i-b.i);
 }
 
+// Two strands can cross and cross back without trapping either one.
+// Read both visits along the same spine. Adjacent overpasses and
+// adjacent underpasses with opposite twists cancel, as do isolated
+// curls. A genuine alternating knot survives both moves.
+function untuck(crossings) {
+  let xs=crossings;
+  while(xs.length>=3) {
+    const trail=[];
+    for(const q of xs) {
+      trail.push({q,t:q.i,top:q.over},{q,t:q.j,top:-q.over});
+    }
+    trail.sort((a,b)=>a.t-b.t);
+    let shorter;
+    for(let i=1;i<trail.length;i++) {
+      const a=trail[i-1], b=trail[i];
+      if(a.q!==b.q) {
+        if(a.top!==b.top || a.q.hand===b.q.hand) continue;
+        const other=trail.findIndex(e=>e.q===a.q && e!==a);
+        const twin=trail.findIndex(e=>e.q===b.q && e!==b);
+        if(Math.abs(twin-other)!==1) continue;
+      }
+      shorter=xs.filter(q=>q!==a.q && q!==b.q);
+      break;
+    }
+    if(!shorter)return xs;
+    xs=shorter;
+  }
+  return xs;
+}
+
 // A wake can leave unrelated tail passes projected through the same
 // opening. Prefer the tightest real contact among equivalent diagrams.
 function tighter(found,next) {
@@ -47,7 +77,20 @@ function tighter(found,next) {
   return next.span<found.span ? next : found;
 }
 
-export function overhand(crossings) {
+// Simplify to check that the knot exists. Measure the grip on the real
+// path. The same bend can press the neck twice before doubling back.
+function tied(crossings,read,size) {
+  const grip=read(crossings);
+  if(!grip || crossings.length===size)return grip;
+  const simple=untuck(crossings);
+  if(simple!==crossings && !read(simple))return null;
+  return grip;
+}
+
+export const overhand=crossings=>tied(crossings,three,3);
+export const figureEight=crossings=>tied(crossings,four,4);
+
+function three(crossings) {
   let found=null;
   // Following the spine, meet A B C A B C, alternating above and below.
   for (const a of crossings) for (const b of crossings) {
@@ -63,7 +106,7 @@ export function overhand(crossings) {
 
 // Four alternating crossings in two opposite pairs. Starting one
 // crossing later changes A B C A D C B D into A B C D B A D C.
-export function figureEight(crossings) {
+function four(crossings) {
   let found=null;
   for (const a of crossings) for (const b of crossings) {
     if (a.i>=b.i || b.i>=a.j || a.over===b.over) continue;

@@ -97,7 +97,7 @@ function lead(s) {
   const linger = h.strikes === 0 && s.roundTick < 106 ? belief*(s.animal.twin ? .26 : 1) : 0;
   h.look.x = a.x + h.x*dx + h.u*dy + linger*(h.x*m.ahead+h.u*m.side)*.44;
   h.look.y = a.y + h.y*dx + h.v*dy + linger*(h.y*m.ahead+h.v*m.side)*.44;
-  const seek = h.mode === "wind" && h.strikes ? min(a.z,.02) : a.z;
+  const seek = h.mode === "wind" && h.strikes ? (s.animal.under ? max(a.z,-.02) : min(a.z,.02)) : a.z;
   h.look.z = clamp(mix(seek+guess[2]*(h.strikes && h.mode !== "pursue" ? .16 : predict),m.high,min(.98,linger*1.75)),-1.36,1.36);
 }
 
@@ -152,6 +152,18 @@ function circle(s) {
   const turn = Math.atan2(y,x);
   c.arc += c.sign*Math.atan2(sin(turn-c.last),cos(turn-c.last));
   c.last = turn;
+  // During the first half-turn the shoulder follows a sustained
+  // dive. Once it banks, the same hand has to go over that shoulder
+  // before plunging through the far side. The spine is still free
+  // to miss its own wake entirely.
+  if(!c.committed) {
+    const sinking=clamp(-a.z*.97,0,1);
+    c.low=mix(c.low,sinking,.033);
+    if(c.arc>=3.81) {
+      c.committed=true;
+      b.under=c.low>.6;
+    }
+  }
   if (c.arc >= 7.6 || far > 4.6 || h.since > 600) {
     h.mode = "wind"; h.since = 0; h.cast = null;
     s.events.push({kind:"ready"});
@@ -161,10 +173,10 @@ function circle(s) {
   const along = clamp((c.radius+out*1.87-d)*1.18,-1.55,1.22);
   h.look.x = nose.x + (x*along-y*c.sign)*2/d;
   h.look.y = nose.y + (y*along+x*c.sign)*2/d;
-  // Dip the nose as soon as the high shoulder has crossed. Waiting
+  // Reverse depth as soon as the raised or lowered shoulder crosses. Waiting
   // until the charge leaves no room to answer the change of depth.
   const dip = clamp((c.arc-6.63)*1.18,0,1);
-  h.look.z = .06+.1*sin(c.arc*2)+out*1.12 - dip*1.12;
+  h.look.z = (.06+.1*sin(c.arc*2)+out*1.12 - dip*1.12)*(b.under ? -1:1);
   return true;
 }
 
@@ -172,11 +184,19 @@ function sweep(s) {
   const { hunt:h, sun:a, animal:b } = s, nose = b.p[0];
   const x = nose.x-a.x, y = nose.y-a.y, d = hypot(x,y);
   if (b.twin) b.dive=(b.p.length-1)*b.span;
-  if (h.intercept || d > (b.twin ? 4.45 : 3.7)) {
+  // A sideways escape has already cleared the shoulder. Bank earlier
+  // to start the next turn while the old opening is still in reach.
+  const slipped=!b.twin && h.safe>0;
+  const room=b.twin ? 4.45 : slipped ? 1.56 : 3.7;
+  if (h.intercept || d>room) {
     h.intercept=false;
-    const sign = (b.sign*(h.strikes%2 ? 1 : -1));
-    const coast = a.down ? .1 : .32;
-    h.cast = { x:a.x+coast*a.vx, y:a.y+coast*a.vy, radius:2.02+.23*sin(h.strikes*7.8+b.angle*4), last:Math.atan2(y,x), arc:0, sign };
+    // A sideways break makes it turn across the light's path.
+    const across=(x*a.vy-y*a.vx)/(d||1);
+    const flank=b.sign*(h.strikes%2 ? 1 : -1);
+    const sign=!b.twin && Math.abs(across)>2.13 ? Math.sign(across) : flank;
+    b.under=false;
+    const coast = slipped ? .08 : a.z<0 || a.vz<-.34 ? .1 : .32;
+    h.cast = { x:a.x+coast*a.vx, y:a.y+coast*a.vy, radius:2.02+.23*sin(h.strikes*7.8+b.angle*4), last:Math.atan2(y,x), arc:0, sign, low:0 };
     if (b.twin) {
       h.cast.radius=1.55;
       h.cast.last=Math.atan2(nose.y-h.cast.y,nose.x-h.cast.x);

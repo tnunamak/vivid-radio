@@ -170,10 +170,10 @@ export function move(m,s,dt) {
     m.heading=Math.atan2(h.y,h.x);
     m.pop=s.tick ? 1 : 0;
   }
-  const flashed=m.gate?.lift, waiting=h.mode==="wind";
+  const flashed=m.gate?.lift || m.gate?.plunge, waiting=h.mode==="wind";
   m.gate=opening(s);
   if(waiting && h.strikes)m.heading=Math.atan2(a.y-p.y,a.x-p.x);
-  const cleared=m.gate?.entered && !a.down && a.z>.35;
+  const cleared=m.gate?.entered && (b.under ? a.down && a.z<-.42 : !a.down && a.z>.35);
   m.rim=m.gate && !cleared && (waiting || h.mode==="charge") ? farRim(s,m.gate,m.heading) : null;
   lens(m,s,dt,fresh);
   const near=h.mode==="cast" ? 0 : clamp(1.24-d*.27,0,1);
@@ -193,10 +193,11 @@ export function move(m,s,dt) {
     max(.035,.78+.11*sin(t*2.2)-.96*exp(-128*((t+2)%5.7-3.4)**2));
   if(s.finish) m.blink=max(.05,1-.59*effort-.94*slack);
   m.thread=mix(m.thread,s.knot && s.phase==="hunt" ? 1 : 0,1-exp(-dt*9));
-  if (m.gate?.lift && !flashed) {
-    m.bursts.push({kind:"surface",x:a.x,y:a.y,z:a.z,at:t});
+  const signal=m.gate?.lift || m.gate?.plunge;
+  if (signal && !flashed) {
+    m.bursts.push({kind:b.under ? "plunge":"surface",x:a.x,y:a.y,z:a.z,at:t});
   }
-  m.signal=mix(m.signal,m.gate?.lift ? 1 : 0,1-exp(-dt*22));
+  m.signal=mix(m.signal,signal ? 1 : 0,1-exp(-dt*22));
   m.flash*=exp(-dt*2.4); m.pop*=exp(-dt*6.6);
   if (!s.tick) return;
   for(const e of s.events) {

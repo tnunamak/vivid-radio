@@ -123,8 +123,8 @@ canvas.addEventListener("pointerdown",e=>{
       open(model.seed); prefetch();
     } else restart();
   }
-  pointer=e.pointerId; canvas.setPointerCapture(pointer);
-  send("d",e);
+  pointer=e.pointerId; send("d",e);
+  if(e.isTrusted) canvas.setPointerCapture(pointer);
 });
 canvas.addEventListener("pointermove",e=>{ if(e.pointerId===pointer && !s.over) send("m",e); });
 canvas.addEventListener("pointerup",e=>{

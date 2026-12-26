@@ -124,3 +124,16 @@ test("a thumb can read the first rim in time to rise through the second", t => {
   assert.ok(held>=count*.6);
   for(const action of ["early","hold"]) assert.equal(throughBoth(1,action).best,0);
 });
+
+// The third and fourth passes are next to each other on both strands.
+// A loose overhand appears if the second of those passes is ignored.
+test("a loop that doubles straight back over the neck can slide off", () => {
+  const a={i:4,j:49,hand:1,over:1};
+  const b={i:14,j:64,hand:1,over:-1};
+  const c={i:22,j:72,hand:1,over:1};
+  const back={i:26,j:77,hand:-1,over:1};
+  assert.ok(overhand([a,b,c]));
+  assert.equal(overhand([a,b,c,back]),null);
+  const other={...back,over:-1};
+  assert.ok(overhand([a,b,c,other]));
+});

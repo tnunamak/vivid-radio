@@ -7,10 +7,11 @@ import { escape, launch, mind } from "./mind.mjs";
 import { body } from "./body.mjs";
 import { diagram } from "./knot.mjs";
 import { opening } from "./signals.mjs";
+import { move, movement } from "./motion.mjs";
 
 // Make the same move relative to each opening. Break sideways a
 // quarter second after the mouth is within reach of a short swipe.
-function twice(seed, learn) {
+function twice(seed, learn, until=253) {
   const s = start(seed,{learn});
   const threaded = [], guess = [];
   let dodge = Infinity;
@@ -25,7 +26,7 @@ function twice(seed, learn) {
       { down:t<.83, x:tenth(200+drag*h.x), y:tenth(500+drag*h.y) });
     if (events.some(e => e.kind === "thread")) threaded.push(s.round);
     if (s.roundTick === 68) guess.push(h.look.z);
-    if (s.round === 2 && s.roundTick > 252) break;
+    if (s.round === 2 && s.roundTick >= until) break;
   }
   return { threaded,guess,s };
 }
@@ -135,4 +136,63 @@ test("touching the light cannot cancel a knot that closes before the jaws hold",
   assert.ok(free && clamped>0 && clamped<174);
   assert.deepEqual(s.score,[1,0]);
   assert.equal(s.grab,null);
+});
+
+// Take a first point, then lead the same animal into a second turn.
+// Once the flank goes blue, a brief flick and a dive answer the reversed
+// arch. The fish crossing the rim give both a bearing and the dive cue.
+function lure(s,deep,answer,bank=0) {
+  const {x,y}=s.hunt, m=movement(448,819);
+  move(m,s,0);
+  let begin=Infinity, charge=Infinity, flare=Infinity, turn, arch, ux,uy;
+  let passed=false, threaded=false;
+  while(s.roundTick<1420 && s.phase==="hunt") {
+    const t=s.roundTick;
+    const away=Math.min(142,Math.max(0,(Math.min(t,bank ? 90 : 1000)-30)*1.84))-65;
+    const across=bank*Math.max(0,t-90)*2;
+    let f={down:t<(bank ? 147 : 98),x:tenth(200+away*x-across*y),y:tenth(465+away*y+across*x)};
+    if(t>=begin) f={down:deep && t<begin+211,x:197,y:508};
+    if(t>=charge) {
+      const drag=t<flare ? Math.min(36,2*(t-charge)) : (t-flare)*1.9;
+      const d=Math.min(148,drag)-61;
+      const down=t<charge+17 || (answer && t>=flare && t<flare+142);
+      f={down,x:tenth(205+ux*d),y:tenth(465+uy*d)};
+    }
+    const events=step(s,f);
+    move(m,s,1/120);
+    if(events.some(e=>e.kind==="cast") && !Number.isFinite(begin)) {
+      turn=s.hunt.cast.sign;
+      if(bank)return {turn};
+      begin=t+52;
+    }
+    if(events.some(e=>e.kind==="ready") && !Number.isFinite(charge)) {
+      arch=m.gate?.loop.over;
+      if(!deep)return {arch};
+      assert.ok(m.rim);
+      const angle=Math.atan2(m.rim.y-s.sun.y,m.rim.x-s.sun.x);
+      ux=Math.cos(angle); uy=Math.sin(angle);
+      charge=t+30;
+    }
+    if(t>=charge && m.signal>.21) flare=Math.min(flare,t+30);
+    passed ||= !!m.gate?.plunge;
+    threaded ||= !!s.knot;
+  }
+  return {arch,passed,threaded,won:s.last===0};
+}
+
+test("the same quarry can draw a clockwise or counterclockwise turn", () => {
+  const {s}=twice(2,true,0);
+  assert.equal(lure(structuredClone(s),false,false,1).turn,-1);
+  assert.equal(lure(structuredClone(s),false,false,-1).turn,1);
+});
+
+test("a dive as the trap forms reverses the crossing and the way out", () => {
+  const {s}=twice(2,true,0);
+  assert.equal(lure(structuredClone(s),false,false).arch,1);
+  const held=lure(structuredClone(s),true,false);
+  const dive=lure(s,true,true);
+  assert.equal(held.arch,-1);
+  assert.ok(held.passed && !held.won);
+  assert.equal(dive.arch,-1);
+  assert.ok(dive.passed && dive.threaded && dive.won);
 });
