@@ -1,82 +1,33 @@
 import { clamp } from "../../kit/run.mjs";
-import { BLOWS, COMMON, RATE, even, sung, chamber } from "../../kit/bodies.mjs";
-import { noise, struck } from "../../kit/room.mjs";
 import { END, SEA } from "./fall.mjs";
 import { keyOf, score } from "./score.mjs";
 
 const ratio = steps => 2 ** (steps / 12);
 const pan = x => clamp((x - 200) / 280, -.72, .72);
 
-function splash() {
-  const r = noise(41), wave = new Float32Array(Math.round(.63 * RATE));
-  let low = 0, mid = 0;
-  for (let i = 0; i < wave.length; i++) {
-    const t = i / RATE;
-    mid += (r() - mid) * .36;
-    low += .085 * (mid - low);
-    wave[i] = (mid - low * .72) * Math.exp(-t * 8.3);
-  }
-  // A few bubbles rise in pitch as they break out through the wash.
-  for (let n = 0; n < 24; n++) {
-    const at = Math.floor((r() + 1) * .131 * RATE);
-    const hz = 740 + r() * 490;
-    for (let k = 0; k < .08 * RATE; k++) {
-      const t = k / RATE;
-      wave[at + k] += .12 * Math.sin(2 * Math.PI * t * hz * (.9 + 1.8 * t)) * Math.exp(-t * 61);
-    }
-  }
-  return even(wave, .003);
-}
-
-// One resonator for a touch, one for a body, one for water. The two
-// close pitches of the bell beat against one another after the strike.
-const voices = {
-  thread: () => sung("string", 1),
-  knock: () => BLOWS.thud("clay", 1),
-  pearl: () => sung("glass", 2),
-  wash: () => COMMON.swish(2),
-  depth: () => COMMON.bass(),
-  drop: () => sung("water", 1),
-  splash,
-  bell: () => even(struck([
-    [1, 1, 2.25], [1.005, .53, 1.62], [1.5, .34, 1.23], [2.01, .25, .7],
-    [2.72, .23, .41], [3.93, .16, .33], [5.37, .05, .18],
-  ], 262, 2.38, { knock: .13, soft: .002, drop: .038 }), .001, .094),
-};
+// A touch can arrive before any of the samples, or with workers
+// disabled. In both cases the bow and the pitched strikes play live.
 const bank = new Map();
-export const instruments = Object.keys(voices);
-export function wave(name) {
-  if (!bank.has(name)) bank.set(name, voices[name]());
-  return bank.get(name);
-}
-
-// Long bell decays can cost several frames to make on a phone. Keep
-// them off the drawing thread. A touch still sounds during warmup.
-let warming;
+let warming, acoustics;
 export function prepare() {
   return warming ??= new Promise(done => {
     let maker;
-    function local() {
+    function finish() {
       maker?.terminate();
-      const todo = instruments.filter(k => !bank.has(k));
-      function next() {
-        if (!todo.length) { done(); return; }
-        wave(todo.shift());
-        setTimeout(next, 35);
-      }
-      setTimeout(next, 60);
+      done();
     }
     try {
       maker = new Worker(new URL("./resonate.mjs", import.meta.url), { type: "module" });
-      maker.onmessage = ({ data: [name, samples] }) => {
-        bank.set(name, samples);
-        if (bank.size === instruments.length) {
-          maker.terminate();
-          done();
+      maker.onmessage = ({ data }) => {
+        if (data.name) bank.set(data.name, data);
+        else {
+          acoustics = data;
+          finish();
         }
       };
-      maker.onerror = local;
-    } catch { local(); }
+      maker.onmessageerror = finish;
+      maker.onerror = e => { e.preventDefault(); finish(); };
+    } catch { finish(); }
   });
 }
 
@@ -89,7 +40,7 @@ function gain(ac, volume, to) {
 
 // The moving finger bows a glass edge. Two almost coincident partials
 // track the stretch in the line. Moving the future adds noisy friction.
-function bow(ac, out) {
+function bow(ac, out, rustle) {
   const space = ac.createStereoPanner(), tone = gain(ac, 0, space), air = gain(ac, 0, space);
   space.connect(out);
   const modes = [[1, .79], [1.013, .42], [2.013, .21], [3.07, .068]].map(([h, level]) => {
@@ -98,17 +49,11 @@ function bow(ac, out) {
     v.start();
     return { v, h };
   });
-  const rustle = ac.createBufferSource(), filter = ac.createBiquadFilter(), r = noise(76);
-  const data = ac.createBuffer(1, RATE, RATE);
-  const floats = data.getChannelData(0);
-  for (let i = 0; i < floats.length; i++) floats[i] = r();
-  rustle.buffer = data;
-  rustle.loop = true;
+  const filter = ac.createBiquadFilter();
   filter.type = "bandpass";
   filter.Q.value = .83;
   rustle.connect(filter);
   filter.connect(air);
-  rustle.start();
   let previous, end, last, velocity = 0;
   return (s, now) => {
     const g = s?.grab;
@@ -143,25 +88,36 @@ export function orchestra(ac) {
   top.curve = Float32Array.from({ length: 2049 }, (_, j) => .96 * Math.tanh((j / 1024 - 1) * 2.35));
   top.connect(volume);
   const dry = gain(ac, .5, top);
-  const room = ac.createConvolver();
-  const size = Math.round(ac.sampleRate * .5), space = ac.createBuffer(2, size, ac.sampleRate);
-  for (let side = 0; side < 2; side++) space.copyToChannel(chamber(side, ac.sampleRate), side);
-  room.buffer = space;
-  const thin = ac.createBiquadFilter();
-  thin.type = "highpass";
-  thin.frequency.value = 345;
-  thin.connect(room);
-  room.connect(gain(ac, .28, dry));
-  const mains = gain(ac, 1, dry);
-  mains.connect(thin);
-  const friction = bow(ac, mains);
+  const mains = gain(ac, 1, dry), rustle = ac.createBufferSource();
+  const friction = bow(ac, mains, rustle);
+  function surround() {
+    if (!acoustics || ac.state === "closed") return;
+    const { air, echo, rate } = acoustics;
+    rustle.buffer = ac.createBuffer(1, air.length, rate);
+    rustle.buffer.copyToChannel(air, 0);
+    rustle.loop = true;
+    rustle.start();
+    const sides = echo[ac.sampleRate];
+    if (!sides) return;
+    const room = ac.createConvolver(), impulse = ac.createBuffer(2, sides[0].length, ac.sampleRate);
+    for (const [i, samples] of sides.entries()) impulse.copyToChannel(samples, i);
+    room.buffer = impulse;
+    const thin = ac.createBiquadFilter();
+    thin.type = "highpass";
+    thin.frequency.value = 345;
+    mains.connect(thin);
+    thin.connect(room);
+    room.connect(gain(ac, .28, dry));
+  }
+  if (acoustics) surround();
+  else prepare().then(surround);
   const buffers = new Map(), live = new Set();
   let latest = -1;
   function play(now, name, pitch, level, x, after = 0) {
     let buffer = buffers.get(name);
     if (!buffer && bank.has(name)) {
-      const samples = bank.get(name);
-      buffer = ac.createBuffer(1, samples.length, RATE);
+      const { samples, rate } = bank.get(name);
+      buffer = ac.createBuffer(1, samples.length, rate);
       buffer.copyToChannel(samples, 0);
       buffers.set(name, buffer);
     }
@@ -202,19 +158,20 @@ export function orchestra(ac) {
 }
 
 export function soundscape() {
-  let ac, music, muted = false, failed = false;
+  let ac, music, muted = false;
   function ready() {
-    if (muted || failed) return;
+    if (muted) return;
     try {
-      if (!music) {
+      if (!music || ac.state === "closed") {
         const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
         ac = new Audio({ latencyHint: "interactive" });
         music = orchestra(ac);
       }
       if (ac.state !== "running") ac.resume().catch(() => {});
     } catch {
-      // An unavailable audio device must not cost the player a touch.
-      failed = true;
+      // A busy audio device can be available at the next gesture.
+      ac?.close?.().catch(() => {});
+      ac = music = null;
     }
   }
   return {
@@ -232,6 +189,6 @@ export function soundscape() {
       if (value) { if (ac) ready(); }
       else { music?.stop(); ac?.suspend().catch(() => {}); }
     },
-    tick(s) { if (music && !muted) music.tick(s); },
+    tick(s) { if (music && !muted && ac.state !== "closed" && ac.state !== "interrupted") music.tick(s); },
   };
 }
