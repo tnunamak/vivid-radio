@@ -135,6 +135,13 @@ test("a device that needed a smaller picture starts with it for a day, and never
   fits.keep(store, 1, 1000, 1000); assert.equal(fits.plain(store, 1000), 1000, "a computer that needed the simpler water gets it at once next time"); fits.keep(store, .6, 900 + day, fits.plain(store, 900 + day)); assert.equal(fits.read(store, 1000 + day), .6); assert.equal(fits.plain(store, 1000 + day), 0, "another size does not make the day longer"); fits.keep(store, .6, 1000); assert.equal(fits.plain(store, 1000), 0)
   assert.equal(fits.read(null, 5), 1); assert.equal(fits.plain(null, 5), 0); fits.keep(null, .6, 5)
 })
+test("one mistake costs one picture, and a sea that keeps stumbling gives way to the usual world", async () => {
+  const {createFaults, createReport} = await alone("live.js"), {createRequire} = await import("node:module"), {pieceOk} = createRequire(import.meta.url)("../play-records.js"); let over = 0, said = 0; const make = () => createFaults({say: () => said++, over: () => over++, most: 12})
+  const now = make(); for (let i = 0; i < 100; i++) assert.equal(now(Error("x"), i * 2000), true); assert.equal(over, 0, "now and then is no reason to leave"); assert.equal(said, 5, "and it is not told for ever")
+  const often = make(); let i = 0; while (often(Error("x"), i * 16)) i++; assert.equal(i, 12); assert.equal(over, 1)
+  const sent = [], report = createReport({store: null, post: text => sent.push(JSON.parse(text)), clock: () => 5}); report.open(); report.say("fault", {what: "Cannot read properties of undefined (reading 'count')"}); report.send(); assert.ok(sent.length === 1 && pieceOk(sent[0]), "the station would refuse this")
+  assert.match(files["live.js"], /function frame\(now\) \{ try \{ picture\(now\) \} catch/)
+})
 test("two pictures overlap a near-display card, with a hard two-picture bound", async () => {
   const {createPictureQueue} = await alone("live.js")
   const run = (work, cap) => {

@@ -1236,6 +1236,7 @@ const catalog=require("./catalog").installCatalog(app,CONFIG.dataDir,()=>state,t
 require("./tv").installTV(app);
 maintenance.install(app);
 scores.install(app,trackInfo,recordDirectory);
+require("./player-page").installPlayerPage(app);
 app.get("/tv", (_req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
 require("./moments").installMoments(app,CONFIG.dataDir,TRACKS_DIR,trackInfo);
 app.use(express.static(path.join(__dirname, "public")));
