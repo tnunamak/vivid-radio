@@ -123,6 +123,13 @@ test("neither the player nor its worker requests the usual world until the new s
     const library = "/vendor/three-160.sea1.module.js"
     assert.equal(response.headers().link, `</sea/early.js>; rel=preload; as=script, <${library}>; rel=modulepreload`)
     await page.waitForFunction(() => window.recover && navigator.serviceWorker.controller)
+    // The rendering stub never makes a picture. The first swimmer must
+    // already be on screen, even if the card never answers.
+    const swimmer = page.locator("#seaDawn svg")
+    assert.ok(await swimmer.isVisible())
+    assert.ok(await swimmer.evaluate(s => s.getAnimations({subtree:true}).length > 0))
+    await page.emulateMedia({reducedMotion: "reduce"})
+    assert.equal(await swimmer.evaluate(s => s.getAnimations({subtree:true}).length), 0)
     if (mode === "play") {
       // Give the real door a gate already in sight. Its first game, Sun,
       // imports the library from a second document.
@@ -159,7 +166,7 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
     if (!rebuild && ["opening", "fence"].includes(fault) || rebuild && (drain || fault === "clip" || fault === "tv")) continue
     const which = Number(rebuild), label = fault + (rebuild ? " on rebuild" : " at opening")
     const failures = [], draws = [], disposed = [], noop = () => {}
-    let turn, programs, firstCount, fallback = 0, now = 0, lost = false
+    let turn, programs, firstCount, idle, fallback = 0, now = 0, lost = false
     const old = {replaceWith(next) { assert.equal(this, shown, label); shown = next }}
     let shown = old
     const lose = () => shown.dispatchEvent(new Event("webglcontextlost"))
@@ -173,7 +180,8 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
       getProgramInfoLog: () => fault === "shader" ? "Vertex shader is not compiled." : "",
     }
     const element = () => Object.assign(new EventTarget(), old, {style: {}, setAttribute: noop, remove: noop, getContext: () => gl, closest: () => ({})})
-    const openSea = async ({quality, width, height, canvas}) => {
+    const openSea = async ({quality, width, height, canvas, idle: mayDrain}) => {
+      idle = mayDrain
       const n = draws.length
       draws.push(0); Object.assign(canvas, {width, height})
       if (n && fault === "opening") { lose(); await Promise.resolve() }
@@ -191,7 +199,7 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
           if (n === which && fault === "before") throw Error(label)
           await present?.()
         }, shift: noop, async rest(breathe, settled) {
-          // The queue can report settled while all the remaining jobs await a pause.
+          // The queue can report settled while the remaining jobs await a hidden page.
           settled(); if (drain) await new Promise(noop)
         }, step: noop}
     }
@@ -207,6 +215,14 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
     const ready = mount({audio, $: id => id === "abyss" ? old : element()}, {}, () => fallback++, {failed: loss => failures.push(!!loss)})
     if (fault === "tv") {
       await ready
+      window.document.hidden = false
+      audio.paused = true
+      assert.equal(idle(), false, "the welcome is in sight before Listen")
+      audio.paused = false
+      window.document.hidden = true
+      assert.equal(idle(), true, "the song can keep playing in a hidden tab")
+      window.document.hidden = false
+      assert.equal(idle(), false)
       const {useOriginal} = window.__sea
       useOriginal(); useOriginal()
       assert.equal(fallback, 1)

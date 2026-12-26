@@ -329,7 +329,9 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     let made, noticed = false, kept = false
     const dropped = () => { if (!noticed && !lost && (!kept || canvas === next)) failed(true); noticed = true }
     const breathe = breather(next, () => made?.renderer.info.programs, dropped), key = id, planned = !!rows, from = place()
-    const last = canvas, idle = last ? null : () => document.hidden || audio.paused
+    // Before Listen the song is paused, but the jellyfish is already
+    // swimming. Only a hidden page can spend whole frames preparing it.
+    const last = canvas, idle = last ? null : () => document.hidden
     made = await openSea({canvas: next, width, height, scale, steady, comparedMs, work: report.work, idle, quality: weak ? "phone" : "strong",
       seed: parseInt(id.slice(0, 8) || "17", 16) >>> 0, reduced: reduced.matches, plan: rows ? since(from) : undefined, history: shown && shown === id ? before : [seen.today(), ...seen.read(store)], doors: games?.parts}, breathe) // the same song built again opens the same way
     if (lost) { made.dispose(); return }
@@ -345,7 +347,8 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       next.addEventListener("webglcontextlost", event => { if (next !== canvas) return; event.preventDefault(); dropped(); stop() })
       report.canvas(made.renderer.getContext().getContextAttributes()?.preserveDrawingBuffer); doors?.built(made, next)
       world = made; kept = true; offset = at - made.frame.t; changed = !!rows && (key !== id || !planned); building = false; clock.reset(); remember(); opened(); wake()
-      report.say("lead", {chip: String(chipOf(made.renderer.getContext())).slice(0, 120)})
+      const gl = made.renderer.getContext()
+      report.say("lead", {chip: String(chipOf(gl)).slice(0, 120), parallel: !!gl.getExtension("KHR_parallel_shader_compile")})
     }
     // The first time, the lead swims as soon as it can, and the world grows round it. Later there is a whole picture to keep until the next.
     arriving = !last
@@ -470,7 +473,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       settled(gl); if (lost) { if (mark) gl.deleteSync(mark); return } if (!pictures.add(mark, drawn, pixels)) { if (mark) gl.deleteSync(mark); stop(); return } ask(gl)
       report.picture({every: since0, steps: walked, moving, drawing: drawn - began, card: sample}, pixels, ticks)
       moving = walked = 0; ticks = 0; pictured = true
-      // A pause can start new links long after the scenery reported ready.
+      // A new scene can start links long after the scenery reported ready.
       // The gap after the last such picture still belongs to it.
       // One stuck link must not silence the pace verdict forever. Only a
       // picture clear of all links earns another minute, even across fences.
@@ -485,8 +488,6 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
     wake()
   }
   function wake() { if (!frameId && !lost && !building && !document.hidden) frameId = requestAnimationFrame(frame) }
-  audio.addEventListener("pause", () => world?.wakePreparation(false))
-  audio.addEventListener("play", () => world?.wakePreparation(!document.hidden))
   document.addEventListener("visibilitychange", () => { world?.wakePreparation(!document.hidden); if (document.hidden) { report.work("hidden"); report.send(); if (id && shown === id && world?.record) seen.keep(store, world.record.next) } clock.reset(); if (world?.pace.rest()) { scale = world.pace.scale; cut = true } since0 = 0; ticks = 0; pictured = false; wake() })
   addEventListener("jam:world-wake", wake)
   await new Promise(done => setTimeout(done, 60)) // let the notice show

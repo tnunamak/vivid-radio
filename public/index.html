@@ -97,7 +97,13 @@ p,h1,h2,h3 { margin:0 }
 #seaDawn i:nth-child(2) { background:radial-gradient(closest-side,rgba(74,40,190,.5),transparent 70%);margin-left:-100vmax;margin-top:-105vmax;animation-duration:9s;animation-delay:-4s }
 #seaDawn i:nth-child(3) { background:radial-gradient(closest-side,rgba(255,150,190,.55),rgba(230,60,150,.22) 40%,transparent);width:44vmax;height:44vmax;margin:-22vmax;animation-duration:3.6s }
 @keyframes seaBreath { from { transform:translate3d(-2%,2%,0) scale(.86);opacity:.55 } to { transform:translate3d(2%,-2%,0) scale(1.08);opacity:1 } }
-@media (prefers-reduced-motion:reduce) { #seaDawn i { animation:none } }
+#seaDawn svg { position:absolute;left:50%;top:52%;width:min(49vw,33vh,320px);transform:translate(-50%,-50%) rotate(-22deg);animation:seaRise 4.8s ease-in-out infinite alternate }
+#seaDawn .bell { transform-origin:110px 96px;animation:seaBeat 2.4s ease-in-out infinite }
+#seaDawn .arms { transform-origin:110px 96px;animation:seaTrail 3.8s ease-in-out infinite alternate }
+@keyframes seaRise { to { transform:translate(-58%,-56%) rotate(-14deg) } }
+@keyframes seaBeat { 34% { transform:scale(.88,1.06) } 70% { transform:scale(1.02,.97) } }
+@keyframes seaTrail { from { transform:rotate(-5deg) } to { transform:rotate(8deg) } }
+@media (prefers-reduced-motion:reduce) { #seaDawn :is(i,svg,.bell,.arms) { animation:none } }
 body:is(.inGame,.immersive,.steering) { --lift:0px }
 .shell,.welcome { position:fixed;inset:0;pointer-events:none }
 .shell::before,.welcome::before {
@@ -301,10 +307,36 @@ body:has(.reading-pane:not([hidden])) #jamToast { top:var(--mast)!important }
 </head>
 <body>
 <canvas id="sea" aria-hidden="true"></canvas>
+<template id="firstSwimmer">
+  <svg viewBox="0 0 220 300" fill="none">
+    <defs>
+      <radialGradient id="jellyGlass" cx=".37" cy=".26" r=".76">
+        <stop stop-color="#fff5cc"/><stop offset=".22" stop-color="#ffaba6" stop-opacity=".95"/>
+        <stop offset=".64" stop-color="#ff539d" stop-opacity=".27"/><stop offset=".9" stop-color="#dc86ff" stop-opacity=".53"/><stop offset="1" stop-color="#ffe4d8"/>
+      </radialGradient>
+      <linearGradient id="jellySilk" x2="0" y2="1">
+        <stop stop-color="#fff9e6"/><stop offset=".4" stop-color="#ffadc1"/><stop offset="1" stop-color="#ff96eb" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <ellipse cx="110" cy="96" rx="64" ry="17" fill="#e65dba" fill-opacity=".46" stroke="#ffabd3"/>
+    <g class="arms" stroke="url(#jellySilk)" stroke-linecap="round">
+      <path d="M59 94C48 153 104 139 82 217S111 253 99 293M71 92C83 148 48 144 60 185S101 194 94 248M139 87C125 126 164 146 134 199S175 250 143 283M161 94C190 162 138 164 162 216S174 248 159 262"/>
+      <path stroke-width="2" d="M85 90C104 130 55 146 101 202S112 252 109 289M151 90C136 142 178 145 147 180S141 215 155 234"/>
+      <path fill="url(#jellySilk)" fill-opacity=".61" d="M90 89C106 109 73 132 92 153S132 178 97 210Q124 178 94 172T79 147T80 124T90 89M118 87C146 106 96 133 122 156S147 190 116 238Q135 198 124 188T106 161T101 133T118 87M135 91Q119 116 140 141T126 184Q144 155 130 148T121 124T135 91"/>
+    </g>
+    <g class="bell">
+      <path fill="url(#jellyGlass)" stroke="#ffd8bf" stroke-width="1.5" d="M42 96C39 56 67 27 105 26C149 23 178 51 178 95Q171 106 158 100Q146 113 128 105Q108 117 93 105Q77 113 64 101Q49 106 42 96Z"/>
+      <path stroke="#fff5cb" stroke-opacity=".57" d="M64 101Q52 51 99 28M93 105Q78 63 105 29M128 105Q140 58 111 28M158 100Q167 55 117 28M43 95Q99 66 177 94"/>
+      <path stroke="#fff4d6" stroke-width="3" stroke-linecap="round" d="M60 56Q73 37 97 34M108 33L112 33"/>
+      <path stroke="#fff9cb" stroke-width="3" stroke-linecap="round" stroke-dasharray=".1 7" d="M48 96Q74 85 107 86T172 96"/>
+    </g>
+  </svg>
+</template>
 <script>
 /* ?sea=new, or ?sea=play with the games in it: the light it opens in is there at once, and its files are asked for before the page is ready for them */
 if (["new", "play"].includes(new URLSearchParams(location.search).get("sea"))) {
   const dawn = document.createElement("div"); dawn.id = "seaDawn"; dawn.setAttribute("aria-hidden", "true"); dawn.append(document.createElement("i"), document.createElement("i"), document.createElement("i"));
+  dawn.append(document.getElementById("firstSwimmer").content);
   document.body.append(dawn); document.head.append(Object.assign(document.createElement("script"), {src: "/sea/early.js", async: true}));
 }
 </script>

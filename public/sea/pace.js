@@ -120,7 +120,7 @@ export function createPace({phone = false, scale = 1, steady = false, comparedMs
 // On a card that links in the foreground, give the music a run of ordinary pictures
 // between links. A fence is not a clock. A late picture can arrive after it signals.
 // due() gives seconds to the first use, zero for a waiting event, negative for a missing draw,
-// Infinity for a choice the song has not made. Only a pause buys those last ones.
+// Infinity for a choice the song has not made. Only a hidden page buys those last ones.
 export function createPreparation() {
   let ordinary = 0, elapsed = 0, frames = 0, returning = false
   return {
