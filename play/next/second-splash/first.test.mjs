@@ -6,14 +6,14 @@ import { start, step } from "./rules.mjs";
 import { swagger } from "./rival.mjs";
 import { beside, clearance, CLEAR, place, PULL } from "./hint.mjs";
 
-// The first two races, where the fish goes where the finger points, and
-// what is left of that in a bigger field.
+// The fish goes where the finger points, in every race. What the bigger
+// ones ask of the rivals for it is in crew.test.mjs.
 const press = (x = 200, y = 500) => ({ down: true, x, y });
 const lift = { down: false, x: 0, y: 0 };
 
 // A fish that has just come in, with nobody else about.
-function landed(a = 0, level = 1) {
-  const s = start(51, { level }), f = s.players[0];
+function landed(a = 0, level = 1, league = undefined) {
+  const s = start(51, { level, league }), f = s.players[0];
   delete s.mind; delete s.minds;
   s.players.length = 1;
   s.tick = 300;
@@ -22,7 +22,7 @@ function landed(a = 0, level = 1) {
 }
 const heading = f => Math.atan2(f.vx, f.vy);
 
-test("a race recorded before the first race changed still ends the same", async () => {
+test("a race recorded under older rules still ends the same", async () => {
   const { game, replay } = await rulesOf("secondsplash");
   const log = [
     [0, "d", 200, 500], [31, "m", 204, 452], [58, "u", 204, 452], [170, "d", 180, 430], [262, "m", 262, 398],
@@ -32,10 +32,15 @@ test("a race recorded before the first race changed still ends the same", async 
   ];
   const run = tune => replay(game, { seed: 4417, tune: { solo: 0, level: 1, ...tune }, ticks: 2986, log }).record().mark;
   assert.equal(run({ league: 1 }), "0423f2b4");
-  assert.notEqual(run({ league: 3 }), "0423f2b4");
-  assert.deepEqual([1, 2, 3, 4].map(level => start(4417, { level }).league), [3, 4, 5, 5]);
+  assert.equal(run({ league: 3 }), "23bfc085");
+  assert.equal(run({ level: 2, league: 4 }), "a3e65f13");
+  assert.equal(run({ level: 3, league: 5 }), "d88aba32");
+  assert.equal(run({ level: 4, league: 5 }), "9e64ea12");
+  assert.equal(run({ level: 3, league: 2 }), "0e44a8cf");
+  assert.notEqual(run({ level: 3, league: 6 }), "d88aba32");
+  assert.deepEqual([1, 2, 3, 4].map(level => start(4417, { level }).league), [3, 4, 6, 6]);
   // What every earlier version of the game wrote down stays what it was.
-  for (const [league, own] of [[1, [1, 1, 1, 1]], [2, [1, 2, 2, 2]], [3, [3, 2, 2, 2]]]) {
+  for (const [league, own] of [[1, [1, 1, 1, 1]], [2, [1, 2, 2, 2]], [3, [3, 2, 2, 2]], [5, [3, 4, 5, 5]]]) {
     assert.deepEqual([1, 2, 3, 4].map(level => start(4417, { level, league }).league), own);
   }
   assert.equal(start(4417, { level: 2, league: 0 }).league, undefined);
@@ -43,7 +48,7 @@ test("a race recorded before the first race changed still ends the same", async 
 
 test("a recording ends like the race it was made in, also when a thumb rests a little off its place", () => {
   const { begin } = GAMES.secondsplash;
-  for (let seed = 1; seed <= 12; seed++) for (const level of [1, 2]) {
+  for (let seed = 1; seed <= 12; seed++) for (const level of [1, 2, 3]) {
     // The page hands a touch to the rules once, in the tick it came.
     const log = [[0, "d", 200, 500], [6, "m", 205.7, 494.3], [390, "u", 205.7, 494.3], [470, "d", 200, 500], [500, "m", 260, 430]];
     const live = start(seed, { level }), again = begin({ start, step }, seed, { level, league: live.league });
@@ -96,28 +101,29 @@ test("lifting early goes at once, on the same line", () => {
   assert.ok(Math.abs(heading(f) - Math.atan2(62, -60)) < .1);
 });
 
-test("in the second race the finger still points, and the lift pays", () => {
-  const wait = (level, dx, lifted) => {
-    const s = landed(0, level), f = s.players[0];
+test("the finger points the same way in every race, and after the first the lift pays", () => {
+  const wait = (level, dx, lifted, league) => {
+    const s = landed(0, level, league), f = s.players[0];
     step(s, press());
     step(s, press(200 + dx, 440));
     while (f.wet && s.tick < 900) step(s, lifted && s.tick === 312 ? lift : undefined);
     return { ticks: s.tick - 300, off: Math.acos(Math.min(1, Math.cos(heading(f) - Math.atan2(dx, -60)))), held: !!f.hand };
   };
-  for (const dx of [0, 25, -40]) {
-    const own = wait(2, dx), sent = wait(2, dx, true);
+  for (const level of [2, 3, 4]) for (const dx of [0, 25, -40]) {
+    const own = wait(level, dx), sent = wait(level, dx, true);
+    assert.deepEqual([own, sent], [wait(2, dx), wait(2, dx, true)], "one thing to learn");
     assert.ok(own.off < .1 && sent.off < .1, "along the finger");
     assert.ok(own.held && own.ticks > 100 && own.ticks < 150, "just under a second: " + own.ticks);
     assert.ok(sent.ticks < 20 && own.ticks > 2 * wait(1, dx).ticks);
   }
-  // A bigger field only frees the fish, late. An early lift is what it was.
-  const freed = wait(3, 60);
+  // On an older tape a bigger field only frees the fish, late.
+  const freed = wait(3, 60, false, 5);
   assert.ok(freed.held && freed.ticks > 190 && freed.ticks < 260, "nearly two seconds: " + freed.ticks);
 });
 
-test("until the late leap a bigger race is the race it always was", () => {
+test("on an older tape a bigger race is the race it was until the late leap", () => {
   for (const level of [3, 4]) for (let seed = 1; seed <= 6; seed++) {
-    const now = start(seed, { level }), before = start(seed, { level, league: 2 });
+    const now = start(seed, { level, league: 5 }), before = start(seed, { level, league: 2 });
     while (!now.over && now.tick < 2400) {
       const t = now.tick % 170, a = seed + Math.floor(now.tick / 170) * 1.7;
       const touch = t === 0 ? press() : t === 25 ? press(200 + 80 * Math.sin(a), 500 + 80 * Math.cos(a)) : t === 130 ? lift : undefined;

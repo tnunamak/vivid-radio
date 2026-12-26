@@ -90,13 +90,17 @@ function score(caught) {
   }
 }
 
-function reset(seed, recording = null) {
+// Has the recording switch moved since the last race? The first race of
+// a visit counts too. Asking ladder twice would hide the answer.
+const switched = () => levels ? levels.look() !== undefined : !s;
+
+function reset(seed, recording = null, fresh = !recording && switched()) {
   sound.reset();
   const saved = recording ? null : levels?.anew();
-  const visit = !s;
   s = start(seed, recording ? { league: 0, ...recording } : { mode, level: saved || preset });
+  // Each side of the switch has its own level, and so its own lesson.
   // Somebody who comes back to a bigger field has lifted often enough.
-  if (visit && s.level > 2) lifts = KNOWN;
+  if (fresh) lifts = s.level > 2 ? KNOWN : 0;
   aimed = false; aimedFlight = -1; spot = null;
   due = []; log = []; pointer = null; then = undefined; debt = 0; tape = recording;
   readyAt = performance.now(); idle = seen = 0;
@@ -128,7 +132,7 @@ canvas.onpointerdown = e => {
   if (s.over && !tape && seen < .8) return;
   if (s.over || tape) reset(s.over ? upcoming : s.seed);
   // The switch on the surrounding page may have changed while we waited.
-  else if (!log.length && levels?.look() !== undefined) reset(s.seed);
+  else if (!log.length && switched()) reset(s.seed, null, true);
   sound.ready(); pointer = e.pointerId;
   canvas.setPointerCapture(pointer);
   send("d", e);

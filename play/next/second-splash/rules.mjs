@@ -16,13 +16,17 @@ export const K = Object.freeze({
 // The leagues that don't wait for ever for a lift. A resting finger
 // fills the cup in FULL ticks, the opening press may get longer. A finger
 // still looking for its line fills it at less than half that pace. In the
-// first race, 3, and the second, 4, the fish also goes where the finger
-// points. The second cup is slow, so a lift pays. In a bigger field, 5,
-// it only frees a fish that would sit on the shore for the whole race.
+// first race, 3, the second, 4, and the bigger ones, 6, the fish goes
+// where the finger points. After the first the cup is slow, so a lift
+// pays. On older tapes of a bigger race, 5, it only frees a fish that
+// would sit on the shore for the whole race.
+// REACH opens White's fins at least that far. In 6 all fins open ALIKE,
+// so no fish has a wider bite than another.
 export const FINGER = Object.freeze({
   3: Object.freeze({ points: true, full: 45, opening: 96, sweep: .6, wing: 65, reach: .6 }),
   4: Object.freeze({ points: true, full: 110, opening: 110, sweep: .6, wing: K.wing, reach: 1 }),
   5: Object.freeze({ points: false, full: 200, opening: 200, sweep: .6, wing: K.wing, reach: 0 }),
+  6: Object.freeze({ points: true, full: 110, opening: 110, sweep: .6, wing: K.wing, reach: 1, alike: true }),
 });
 const NOSE = .33;
 const decay = Math.pow(.85, STEP / .5);
@@ -35,7 +39,7 @@ function swimmer(a) {
   };
 }
 
-export function start(seed = 1, { mode = "rival", level = 1, league = 5 } = {}) {
+export function start(seed = 1, { mode = "rival", level = 1, league = 6 } = {}) {
   const dice = random(seed);
   level = clamp(Math.trunc(level) || 1, 1, mode === "rival" && league ? RIVALS.length : 3);
   const s = {
@@ -44,9 +48,10 @@ export function start(seed = 1, { mode = "rival", level = 1, league = 5 } = {}) 
   };
   // Record the sea that the tape was made on. Original duels have no
   // league, the first fleet has 1. Only a new crowd has breaking throws.
-  // From 3 on each race has its own: the first 3, the second 4, then 5.
+  // From 3 on each race has its own: the first 3, the second 4, then 6.
+  // A bigger race with 5 still has the older aim and the older rivals.
   if (mode === "rival" && league) {
-    const own = Math.min(level + 2, 5);
+    const own = level > 2 ? Math.max(5, Math.min(league, 6)) : level + 2;
     s.league = league >= own ? own : level > 1 ? Math.min(league, 2) : 1;
   }
   if (mode !== "solo") {
@@ -57,7 +62,7 @@ export function start(seed = 1, { mode = "rival", level = 1, league = 5 } = {}) 
         s.players.push(swimmer(side * (a + dice.in(-.062, .062))));
         s.score.push(0);
       }
-      s.minds = s.players.slice(1).map((_, j) => mind(seed + 3137 * j, level, j + 1));
+      s.minds = s.players.slice(1).map((_, j) => mind(seed + 3137 * j, level, j + 1, s.league));
     } else if (mode === "rival") s.mind = mind(seed, level);
   }
   if (mode === "rival" && level === 1) s.opening = { held: 0 };
@@ -124,7 +129,7 @@ function trim(f) {
   return h ? h.dx * Math.cos(f.a) - h.dy * Math.sin(f.a) : 0;
 }
 
-// The first races take the finger at its word. The leap follows the
+// The finger's races take it at its word. The leap follows the
 // stroke, however the fish came in. Pointing out of the water still
 // leaves the shore, with the same share to the side.
 function pointing(f, h) {
@@ -178,9 +183,9 @@ function depart(s, f, i) {
   // A crest kicks a free fish open. On a held stroke the hand sets
   // the spread. A running rider has already opened both fins.
   if (s.league && f.launches) f.span = f.riding ? 1 : (f.hand?.draw ?? f.kick / (K.high - K.low));
-  // The first races forgive a near miss.
-  const finger = !i && FINGER[s.league];
-  if (finger && f.launches) f.span = Math.max(f.span, finger.reach);
+  // The finger's races forgive a near miss.
+  const finger = FINGER[s.league];
+  if (f.launches && (finger?.alike || finger && !i)) f.span = Math.max(f.span, finger.reach);
   if (f.sweep) delete f.sweep;
   const wave = { a: f.a, tick: s.tick, who: i };
   // Open fins on entry cup the water. Kick off before it drains to
@@ -263,7 +268,7 @@ function ride(s, f, i) {
     if (h.still >= K.spill) return depart(s, f, i);
   }
   // A full cup carries the fish off along its line, with the finger
-  // still there to steer. In a bigger field a surfing fish is busy enough.
+  // still there to steer. Where it cannot point, a surfing fish is busy enough.
   const finger = !i && FINGER[s.league];
   if (finger && f.hand && !f.hand.lift && (finger.points || !f.riding)) {
     const [old = f.hand] = f.hand.recent, { full, opening, sweep: ease, points } = finger;
