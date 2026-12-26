@@ -13,7 +13,7 @@ let seed = query.has("seed") ? Number(query.get("seed")) | 0 : crypto.getRandomV
 const options = { spendBoth: query.has("both") ? query.get("both") === "1" : N.spendBoth };
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let s, pointer, queue, log, started, effects, spines, tails, hints, clock, owed, previous, lastTurn;
-let audible = true;
+let audible = true, waited = 0, bad = 0;
 const look = { clock: 0, spines: null, tails: null, effects: null, hints: null, started: false, calm, near: -1 };
 
 // These are the actual page strokes, in the same format as run().
@@ -139,7 +139,9 @@ function frame(now) {
   if (scene) {
     let ready;
     try { ready = scene.ready(); } catch (e) { console.warn(e); plain(); ready = true; }
-    if (!ready) return; // The match waits for its picture.
+    // The match waits for its picture, but not for ever: some cards never say they are done.
+    if (!ready && (waited += dt) < 5) return;
+    if (!ready) plain();
   }
   owed += dt;
   while (owed >= STEP) {
@@ -157,7 +159,8 @@ function frame(now) {
   look.effects = effects; look.hints = hints; look.started = started;
   if (!scene) return draw(g, s, look);
   scene.pace(gap);
-  scene.draw(s, look, dt);
+  try { scene.draw(s, look, dt); bad = 0; }
+  catch (e) { if (++bad > 2) plain(); globalThis.reportError?.(e); } // One bad picture is only one.
 }
 
 restart();
