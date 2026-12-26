@@ -39,10 +39,14 @@ test("a race recorded under older rules still ends the same", async () => {
   assert.equal(run({ level: 3, league: 2 }), "0e44a8cf");
   assert.equal(run({ level: 3, league: 6 }), "01c2a2e4");
   assert.equal(run({ level: 4, league: 6 }), "dd974746");
-  for (const [level, old] of [[1, 3], [2, 4], [3, 6], [4, 6]]) assert.notEqual(run({ level, league: 9 }), run({ level, league: old }));
-  assert.deepEqual([1, 2, 3, 4].map(level => start(4417, { level }).league), [7, 8, 9, 9]);
+  assert.equal(run({ level: 1, league: 7 }), "dd052f2c");
+  assert.equal(run({ level: 2, league: 8 }), "d9a56fca");
+  assert.equal(run({ level: 3, league: 9 }), "9def1380");
+  assert.equal(run({ level: 4, league: 9 }), "097e4766");
+  for (const [level, old] of [[1, 7], [2, 8], [3, 9], [4, 9]]) assert.notEqual(run({ level, league: 12 }), run({ level, league: old }));
+  assert.deepEqual([1, 2, 3, 4].map(level => start(4417, { level }).league), [10, 11, 12, 12]);
   // What every earlier version of the game wrote down stays what it was.
-  for (const [league, own] of [[1, [1, 1, 1, 1]], [2, [1, 2, 2, 2]], [3, [3, 2, 2, 2]], [5, [3, 4, 5, 5]], [6, [3, 4, 6, 6]]]) {
+  for (const [league, own] of [[1, [1, 1, 1, 1]], [2, [1, 2, 2, 2]], [3, [3, 2, 2, 2]], [5, [3, 4, 5, 5]], [6, [3, 4, 6, 6]], [9, [7, 8, 9, 9]]]) {
     assert.deepEqual([1, 2, 3, 4].map(level => start(4417, { level, league }).league), own);
   }
   assert.equal(start(4417, { level: 2, league: 0 }).league, undefined);
