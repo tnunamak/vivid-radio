@@ -1,0 +1,57 @@
+// The leaded sea (public/sea/glass.js): the second rare world, sharing the drawing's rarity, never twice in a row.
+import test from "node:test"
+import assert from "node:assert/strict"
+import {registerHooks} from "node:module"
+import {createHash} from "node:crypto"
+const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+const THREE = await import("three"), {createGlass, GLASSES, glassGLSL} = await import("../public/sea/glass.js"), {createInk, inkGLSL, REST} = await import("../public/sea/ink.js"), {createGate} = await import("../public/sea/portal-gate.js"), {createAlmanac} = await import("../public/sea/almanac.js"), {createPost} = await import("../public/sea/post.js"), portal = await import("../public/sea/portal.js"), {createWater} = await import("../public/sea/water.js"), {createHelper} = await import("../public/sea/helper.js"); hooks.deregister()
+const quiet = {hitKick: 0, level: .6, release: 0, beat: false}
+const post = () => createPost({setRenderTarget() {}, render() {}}, 372, 678, {name: "phone", samples: 0, glowMips: 5})
+const bench = (water = {}) => { const p = post(), gate = createGate(THREE), camera = new THREE.PerspectiveCamera(50, .55, .05, 220); return {p, gate, camera, glass: createGlass({THREE, water, post: p, camera}, gate), ink: createInk({THREE, water, post: p, camera}, gate), lead: {position: new THREE.Vector3(3, 0, 0)}} }
+const reads = glsl => (glsl.match(/texture2D\(depth|texture2D\(a,|texelFetch\(uShown/g) || []).length
+test("glass costs no more reads a dot than ink in its strongest state, and ink's shader is unchanged", () => {
+  assert.equal(createHash("sha256").update(inkGLSL).digest("hex"), "664f4629d714aed736e10261b20fbecd40f5b607e126ee75d7111d09d2776a6d", "inkGLSL byte for byte as at the base commit")
+  assert.ok(reads(glassGLSL) <= reads(inkGLSL), reads(glassGLSL) + " glass reads against " + reads(inkGLSL) + " ink reads")
+  const broken = glassGLSL + "float extra(vec2 w){return texture2D(a,w).r+texture2D(a,w).g+texture2D(a,w).b+texture2D(a,w).a+texture2D(a,w).r+texture2D(a,w).g;}"
+  assert.ok(reads(broken) > reads(inkGLSL), "a broken, greedier glass fails the count")
+})
+test("nothing of the glass costs anything while there is none; it floods out and back", () => {
+  const {p, glass, lead} = bench(); glass.draw(false); assert.equal(p.drawing, null); glass.draw(true); assert.equal(p.drawing, glass.material); glass.draw(false); assert.equal(p.drawing, null)
+  glass.flood({x: 0, y: 0, z: 0}); let n = 0; while (glass.run) { glass.step({dt: 1 / 60, music: quiet, lead}, false); n++ } assert.ok(n > 150 && n < 420, n + " steps"); assert.equal(glass.world, 1)
+  glass.flood(lead.position); while (glass.run) glass.step({dt: 1 / 60, music: quiet, lead}, false); assert.equal(glass.world, 0); glass.draw(false); assert.equal(p.drawing, null); glass.dispose()
+})
+test("the two worlds share one rarity: same gate, rest between any two, never the same twice", () => {
+  // The portal's rule, exercised through the two wishes and the journal notes each flood leaves.
+  let gaps = [], kinds = [], panes = new Set()
+  for (const seed of [1, 2, 3, 4]) { const almanac = createAlmanac(seed, ["@20812"]), {glass, ink} = bench({almanac}); let last = null, lastKind = null
+    for (let song = 0; song < 400; song++) { const paper = ink.wish(song * 7), pane = glass.wish(song * 7); assert.equal(!!paper, !!pane, "one gate for both")
+      if (paper) { const lastGlass = almanac.ago("glass") < Math.min(...["ink-own","ink-night","ink-cream","ink-blue","ink-gold"].map(n => almanac.ago(n)))
+        const ctrl = lastGlass ? ink : glass, row = ctrl === glass ? pane : paper; ctrl.choose(row); ctrl.flood({x: 0, y: 0, z: 0}); ctrl.land(); ctrl.world = 0
+        const kind = ctrl === glass ? "glass" : "ink"; assert.notEqual(kind, lastKind, "never the same twice"); lastKind = kind; kinds.push(kind); if (kind === "glass") panes.add(row.name)
+        if (last !== null) gaps.push(song - last); last = song }
+      almanac.turn() } }
+  assert.ok(Math.min(...gaps) >= REST, "at least " + REST + " songs between any two rare worlds")
+  assert.ok(kinds.includes("glass") && kinds.includes("ink")); assert.ok(panes.size >= 2, "more than one glass in time: " + [...panes])
+  assert.equal(bench().glass.wish(1), null, "without a journal there is none")
+})
+test("every window is named for the journal, and what holds the pieces is never the colour of the light behind them", () => {
+  for (const g of GLASSES) { assert.match(g.name, /^glass-[a-z0-9-]+$/); assert.equal(g.lead.length, 3); assert.ok(g.glow > .4 && g.glow < 1.3 && g.deep > 0); const y = Math.max(...g.lead); assert.ok(y < .3 || Math.min(...g.lead) < y * .3, g.name + ": dark lead, or a metal with a colour of its own") }
+  assert.equal(new Set(GLASSES.map(g => g.name)).size, GLASSES.length)
+})
+test("with two rare worlds the rooms and their frames are still in the sea", () => {
+  const p = post(), camera = new THREE.PerspectiveCamera(50, .55, .05, 220), it = portal.create({THREE, water: createWater(), camera, post: p, quality: {name: "phone", amount: .3, detail: .4, samples: 0}, seed: 7, random: () => .5, renderer: {}, make: createHelper(false)})
+  assert.ok(it.object.children.length >= 2, "a room and a frame, not " + it.object.children.length); it.dispose()
+})
+test("a new cut has its own pieces, and the beat chooses others each time", () => {
+  const water = {heart: {count: 0, pulse: 0}}, {glass, lead} = bench(water); glass.flood(lead.position); const ticks = new Set(); let cuts = 0
+  for (let n = 0; n < 60 * 40; n++) { if (n % 30 === 0) water.heart.count++; glass.step({dt: 1 / 60, music: quiet, lead}, false); ticks.add(glass.uniforms.uGlassTick.value.x); cuts = glass.uniforms.uGlassTick.value.y }
+  assert.ok(ticks.size > 60, ticks.size + " beats"); assert.ok(cuts >= 1 && cuts === glass.pages, cuts + " cuts")
+})
+test("in the sea: the glass is seen in the frame, runs out, and the colours flood back", () => {
+  const water = createWater(), camera = new THREE.PerspectiveCamera(50, .55, .05, 220), scene = new THREE.Scene(), p = post()
+  const it = portal.create({THREE, water, camera, post: p, quality: {name: "phone", amount: .3, detail: .4, samples: 0}, seed: 7, random: () => .5, renderer: {}, make: createHelper(false)}); scene.add(it.object)
+  const hall = water.portal, glass = hall.glass, lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(0, 0, -4), forward: new THREE.Vector3(0, 0, -1)}; let t = 0, seen = 0
+  const go = until => { for (let n = 0; n < 6000 && !until(); n++) { t += 1 / 60; lead.position.addScaledVector(lead.velocity, 1 / 60); camera.position.copy(lead.position).add({x: 0, y: 1, z: 7}); camera.lookAt(lead.position); it.step({dt: 1 / 60, t, music: {...quiet, beat: n % 30 === 0}, lead, life: .5}); it.draw({camera, lead, t}); if (hall.ink === 1 && !glass.on) seen++ } assert.ok(until(), "it goes on") }
+  hall.mood = "glass"; hall.call(); go(() => glass.run > 0); hall.mood = undefined; assert.ok(seen > 60, "first it is seen in the frame"); assert.equal(p.drawing, glass.material); assert.equal(hall.drawing, glass)
+  go(() => glass.world === 1); go(() => hall.state === "open" && hall.ink === 1); go(() => glass.world === 0); go(() => hall.state === "away"); assert.equal(p.drawing, null); it.dispose()
+})
