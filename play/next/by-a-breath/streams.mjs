@@ -113,6 +113,7 @@ void main() {
 export function streams(gl) {
   const shader = program(gl, vertex, fragment);
   const points = new Float32Array(25 * 4);
+  let detail = 1;
   function strip(line, side, strength, kind, count, age, spin) {
     if (strength <= .003 || !line.length) return;
     const last = Math.min(line.length - 1, 24);
@@ -123,9 +124,10 @@ export function streams(gl) {
     gl.uniform4fv(shader.address("points[0]"), points);
     shader.four("stream", last, side, strength, kind);
     shader.four("sweep", age, 0, spin, 0);
-    gl.drawArrays(gl.POINTS, 0, count);
+    gl.drawArrays(gl.POINTS, 0, Math.round(count * (kind === 1 ? 1 : detail)));
   }
   return f => {
+    detail = f.detail ?? 1;
     shader.use(f);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE);

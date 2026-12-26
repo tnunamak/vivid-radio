@@ -28,7 +28,22 @@ export function voice(s, f, i) {
   };
 }
 
-function instrument(ac) {
+// Generate samples before a finger lands. Opening the device and copying
+// the samples into its buffers can wait until the browser grants sound.
+function samples() {
+  const grit = noise(1478);
+  const sand = Float32Array.from({ length: 65536 }, () => grit());
+  const drops = Array.from({ length: 5 }, (_, octave) => sung("water", octave));
+  const echo = new Map();
+  function room(rate) {
+    if (!echo.has(rate)) echo.set(rate, [chamber(0, rate, .66), chamber(1, rate, .66)]);
+    return echo.get(rate);
+  }
+  room(44100); room(48000);
+  return { sand, drops, room };
+}
+
+function instrument(ac, sounds) {
   const amplifier = (value, to) => {
     const node = ac.createGain(); node.gain.value = value;
     if (to) node.connect(to);
@@ -56,16 +71,15 @@ function instrument(ac) {
   const dry = amplifier(1, wall);
   const room = ac.createConvolver(), echo = amplifier(.31, wall);
   const ir = ac.createBuffer(2, Math.floor(ac.sampleRate * .66), ac.sampleRate);
-  for (let i = 0; i < 2; i++) ir.copyToChannel(chamber(i, ac.sampleRate, .66).subarray(0, ir.length), i);
+  const echoSamples = sounds.room(ac.sampleRate);
+  for (let i = 0; i < 2; i++) ir.copyToChannel(echoSamples[i].subarray(0, ir.length), i);
   room.buffer = ir; room.connect(echo);
   dry.connect(amplifier(.49, room));
-  const grit = noise(1478);
-  const sand = bank(Float32Array.from({ length: 65536 }, () => grit()), 32768);
-  const drops = new Map();
+  const sand = bank(sounds.sand, 32768);
+  const drops = sounds.drops.map(samples => bank(samples));
   function droplet(hz) {
     const oct = clamp(Math.round(Math.log2(hz / 131)), 0, 4);
-    if (!drops.has(oct)) drops.set(oct, bank(sung("water", oct)));
-    return { buffer: drops.get(oct), rate: hz / (131 * 2 ** oct) };
+    return { buffer: drops[oct], rate: hz / (131 * 2 ** oct) };
   }
 
   // Permanent voices change colour as a ring contracts. A spectrum of
@@ -154,14 +168,20 @@ function instrument(ac) {
 // simulation ticks. All player notes start on the input or the contact,
 // even when the next beat is a long way off.
 export function song({ context = null } = {}) {
-  let ac = context, audio, enabled = true, unsupported = false;
+  let ac = context, audio, sounds, enabled = true, unsupported = false;
   let root, beat, phrase, r, previous, previousCall, previousLift, previousTouch, lastRoll, lastFollow, lastPull;
+  function prepare() {
+    sounds ??= samples();
+  }
   function ready() {
     if (unsupported || !enabled) return;
     try {
-      if (!ac) ac = new (globalThis.AudioContext || globalThis.webkitAudioContext)({ latencyHint: "interactive" });
+      if (!ac || ac.state === "closed") {
+        ac = new (globalThis.AudioContext || globalThis.webkitAudioContext)({ latencyHint: "interactive" });
+        audio = null;
+      }
       if (!context && ac.state !== "running") ac.resume().catch(() => {});
-      audio ??= instrument(ac);
+      if (!audio) { prepare(); audio = instrument(ac, sounds); }
     } catch {
       unsupported = true;
     }
@@ -180,7 +200,7 @@ export function song({ context = null } = {}) {
     lastPull = 0;
   }
   function tick(s, at) {
-    if (!audio || !enabled || (!context && ac.state !== "running")) return;
+    if (!audio || !enabled || (!context && ac.state !== "running" && s.tick !== 1)) return;
     if (s !== previous) begin(s);
     const t = at ?? ac.currentTime, q = s.tick - 1;
     const { plink, sing, rush } = audio, a = s.rings[0], b = s.rings[1];
@@ -256,5 +276,5 @@ export function song({ context = null } = {}) {
   }
   const on = value => { enabled = value; audio?.on(value); };
   const heard = () => ac ? [ac.state, ac.currentTime] : ["none", 0];
-  return { ready, on, heard, tick, clear, follow };
+  return { prepare, ready, on, heard, tick, clear, follow };
 }

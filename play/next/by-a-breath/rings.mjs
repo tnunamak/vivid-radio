@@ -186,6 +186,7 @@ export function racetrack(gl) {
     draw();
   }
   return (f, s) => {
+    const detail = f.detail ?? 1;
     surface.use(f);
     gl.uniform1i(surface.address("behind"), 1);
     gl.enable(gl.DEPTH_TEST);
@@ -202,12 +203,12 @@ export function racetrack(gl) {
       draw(f, surface, w.id, w, mesh, alpha);
     }
     dots.use(f);
-    for (let i = 0; i < 2; i++) draw(f, dots, i, f.rings[i], () => gl.drawArrays(gl.POINTS, 0, 1670));
-    for (let i = 2; i < s.rings.length; i++) {
+    for (let i = 0; i < 2; i++) draw(f, dots, i, f.rings[i], () => gl.drawArrays(gl.POINTS, 0, Math.round(1670 * detail)));
+    for (let i = 2; detail > .5 && i < s.rings.length; i++) {
       const w = s.rings[i], rel = w.h - f.h;
       if (rel > 5.6 || rel < -1.65 || w.h > f.height) continue;
       const alpha = Math.min(.81, (5.6 - rel) * .4, (rel + 1.65) * .56);
-      draw(f, dots, w.id, w, () => gl.drawArrays(gl.POINTS, 0, 1030), alpha);
+      draw(f, dots, w.id, w, () => gl.drawArrays(gl.POINTS, 0, Math.round(1030 * detail)), alpha);
     }
     gl.disable(gl.BLEND);
     gl.depthMask(true);

@@ -3,24 +3,26 @@ import { race } from "./race.mjs";
 import { REACH } from "./rules.mjs";
 import { ocean } from "./view.mjs";
 import { song } from "./song.mjs";
+import { pace } from "./pace.mjs";
 
 const ask = new URLSearchParams(location.search);
 const calm = ask.has("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
 const canvas = document.querySelector("canvas"), problem = document.querySelector("#problem");
 const result = document.querySelector("output"), speaker = document.querySelector("#sound");
-const sound = song();
+const sound = song(), budget = pace();
 let muted = ask.has("quiet");
 speaker.setAttribute("aria-pressed", String(!muted));
 const drawSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
 const first = ask.has("seed") && Number.isInteger(+ask.get("seed")) ? Number(ask.get("seed")) | 0 : drawSeed();
 let game = race(first), owner = null, time = 0, elapsed = 0, ending = 0, previous = null;
-let draw, gl, scale = 1, lost = false, resizing = false, adaptive = 1, cost = 0, measured = 0;
+let draw, gl, scale = 1, lost = false, resizing = false;
+let asleep = document.hidden;
 const arrows = new Set();
 
 function size() {
   resizing = false;
   scale = Math.min(innerWidth, innerHeight * .69) / 400;
-  const density = Math.min(devicePixelRatio || 1, 2, Math.sqrt(1220000 / (innerWidth * innerHeight))) * adaptive;
+  const density = budget.density(innerWidth, innerHeight, devicePixelRatio);
   canvas.width = Math.max(1, Math.round(innerWidth * density));
   canvas.height = Math.max(1, Math.round(innerHeight * density));
 }
@@ -53,6 +55,7 @@ function reset(seed) {
   game = race(seed);
   time = elapsed = ending = 0;
   previous = null;
+  budget.clear();
   result.className = "";
 }
 function ready() { if (!muted) sound.ready(); }
@@ -68,9 +71,9 @@ function point(letter, event) {
   game.send(letter, (event.clientX - innerWidth / 2) / scale + 200, (event.clientY - innerHeight / 2) / scale + 380);
 }
 function begin(id) {
-  if (lost) return false;
+  if (lost || asleep) return false;
   ready();
-  if (game.s.over && ending >= .65) reset(drawSeed());
+  if (game.s.over) reset(drawSeed());
   if (owner !== null || game.s.over) return false;
   owner = id;
   return true;
@@ -81,6 +84,7 @@ canvas.addEventListener("pointerdown", e => {
   point("d", e);
 });
 canvas.addEventListener("pointermove", e => { if (owner === e.pointerId) point("m", e); });
+canvas.addEventListener("contextmenu", e => e.preventDefault());
 canvas.addEventListener("pointerup", e => {
   if (owner !== e.pointerId) return;
   point("u", e);
@@ -117,12 +121,17 @@ addEventListener("keyup", e => {
 // Setting either canvas dimension discards the picture. Wait until we can
 // paint the next one, even if several resize events arrive during a turn.
 addEventListener("resize", () => { resizing = true; });
-addEventListener("blur", cancel);
-document.addEventListener("visibilitychange", () => {
+function rest(hidden) {
   previous = null;
-  if (document.hidden) cancel();
-  sound.on(!document.hidden && !muted);
-});
+  asleep = hidden;
+  if (hidden) cancel();
+  sound.on(!hidden && !muted);
+  if (!hidden && game.log.length) ready();
+}
+addEventListener("blur", cancel);
+addEventListener("pagehide", () => rest(true));
+addEventListener("pageshow", () => rest(document.hidden));
+document.addEventListener("visibilitychange", () => rest(document.hidden));
 canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); lost = true; cancel(); sound.on(false); });
 canvas.addEventListener("webglcontextrestored", () => { build(); sound.on(!muted); });
 
@@ -136,7 +145,7 @@ function announce(s) {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  if (lost || document.hidden) return;
+  if (lost || asleep) return;
   if (resizing) size();
   const dt = previous === null ? 0 : Math.max(0, Math.min((now - previous) / 1000, .1));
   previous = now;
@@ -153,19 +162,16 @@ function frame(now) {
   }
   time += dt * (calm && !game.log.length ? .18 : 1);
   const f = game.look(game.s, canvas.width, canvas.height, time, ending, calm);
+  f.detail = budget.detail;
   draw(f, game.s);
+  if (!canvas.className) canvas.className = "ready";
   if (!muted) sound.follow(game.s, f);
   // Under sustained load keep drawing at the display rate. Only the sea's
   // resolution changes. The water and finger still take 120 steps a second.
-  if (game.s.tick > 80 && !game.s.over && dt > 0 && adaptive > .59) {
-    cost += Math.min(dt, .045);
-    if (++measured >= 100) {
-      if (cost > 2.15) { adaptive *= .82; resizing = true; }
-      cost = measured = 0;
-    }
-  }
+  if (game.s.tick > 20 && !game.s.over && budget.measure(dt)) resizing = true;
 }
 
 build();
+sound.prepare();
 requestAnimationFrame(frame);
 globalThis.playing = { get s() { return game.s; }, get log() { return game.log; }, sound, get muted() { return muted; } };

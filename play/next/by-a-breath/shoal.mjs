@@ -125,7 +125,7 @@ export function school(gl) {
       if (alpha === 0) continue;
       shader.four("current", height, width, depth, phase);
       shader.four("water", .114 + .051 * power, 4.64, Math.sin(phase) * .48, alpha * (.68 + .28 * power));
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, fish.length / 4, Math.round(count * (.65 + .38 * power)));
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, fish.length / 4, Math.round(count * (.65 + .38 * power) * (f.detail ?? 1)));
     }
     gl.bindVertexArray(null);
     gl.disable(gl.BLEND);
