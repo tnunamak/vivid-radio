@@ -1,5 +1,6 @@
 import { STEP, tenth, clamp } from "../../kit/run.mjs";
 import { oceanSound } from "./sound.mjs";
+import { prepare } from "./voices.mjs";
 import { start, step } from "./rules.mjs";
 import { WIN } from "./shoal.mjs";
 import { createView } from "./view.mjs";
@@ -27,6 +28,7 @@ const end = document.querySelector("#end"), outputs = [...document.querySelector
 const draw = () => crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
 const options = { mode: params.has("solo") ? "solo" : "rival", level: clamp(parseInt(params.get("level")) || 1, 1, 3) };
 let s, log, due, pointer, anchor, then, debt, tape, finished;
+let active = !document.hidden;
 
 function score() {
   outputs.forEach((out, i) => {
@@ -40,7 +42,8 @@ function score() {
   });
   end.hidden = !s.over;
   if (s.over) {
-    end.querySelector("strong").textContent = s.winner === 0 ? "You won" : "Red won";
+    end.querySelector("strong").textContent = (s.winner === 0 ? "You won " : "Red won ") +
+      s.score[s.winner] + "–" + s.score[1 - s.winner];
     finished = performance.now();
   }
 }
@@ -53,17 +56,21 @@ function reset(seed, recording = null) {
 }
 reset(Number(params.get("seed") ?? draw()) | 0);
 document.querySelector("#restart").onclick = () => reset(s.seed);
+function enqueue(key, x, y) {
+  if (s.over) return;
+  log.push([s.tick, key, x, y]);
+  due.push([key, x, y]);
+}
 function send(key, e) {
   if (key === "d") {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     anchor = { x: e.clientX, y: e.clientY, gain: 400 / Math.min(w, h), aspect: w / h };
   }
   const bank = onWater(e.clientX - anchor.x, e.clientY - anchor.y, anchor.aspect);
-  due.push([key, tenth((anchor.x + bank.x) * anchor.gain), tenth((anchor.y + bank.y) * anchor.gain)]);
+  enqueue(key, tenth((anchor.x + bank.x) * anchor.gain), tenth((anchor.y + bank.y) * anchor.gain));
 }
 canvas.onpointerdown = e => {
   if (pointer !== null || e.button !== 0) return;
-  if (s.over && performance.now() - finished < 360) return;
   if (s.over || tape) reset(s.over ? draw() : s.seed);
   sound.ready(); pointer = e.pointerId;
   canvas.setPointerCapture(pointer);
@@ -76,17 +83,22 @@ canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = e =>
   send(e.type === "pointerup" ? "u" : "c", e);
   pointer = null;
 };
-document.onvisibilitychange = () => {
+canvas.oncontextmenu = e => e.preventDefault();
+function attention(visible) {
+  active = visible;
   then = undefined;
-  volume();
-  if (document.hidden && pointer !== null) { due.push(["c", 0, 0]); pointer = null; }
-};
+  sound.on(!muted && active);
+  if (!active && pointer !== null) { enqueue("c", 0, 0); pointer = null; }
+}
+document.onvisibilitychange = () => attention(!document.hidden);
+window.addEventListener("pagehide", () => attention(false));
+window.addEventListener("pageshow", () => attention(!document.hidden));
 
 function tick() {
   let finger, pressed = false;
   while (tape ? tape.log[log.length]?.[0] <= s.tick : due.length) {
     const [key, x, y] = tape ? tape.log[log.length].slice(1) : due.shift();
-    log.push([s.tick, key, x, y]);
+    if (tape) log.push([s.tick, key, x, y]);
     pressed = key === "d";
     finger = { down: key === "d" || key === "m", cancel: key === "c", x, y };
     if (key !== "m") break;
@@ -98,8 +110,11 @@ function tick() {
 }
 
 function frame(now) {
+  if (!active) { requestAnimationFrame(frame); return; }
   if (!s.over && (tape ? s.tick < tape.ticks : due.length || log.length)) {
-    debt += Math.min(.1, (now - (then ?? now)) / 1000);
+    const ms = now - (then ?? now);
+    if (!tape) view.measure(ms);
+    debt += Math.min(.1, ms / 1000);
     while (debt >= STEP && !s.over && (!tape || s.tick < tape.ticks)) {
       tick();
       debt -= STEP;
@@ -111,9 +126,13 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+prepare();
 
 // The page, the recorder and a local replay all use the same finger.
-globalThis.playing = { get s() { return s; }, get log() { return log; }, sound, get muted() { return muted; } };
+globalThis.playing = {
+  get s() { return s; }, get log() { return log; }, sound,
+  get muted() { return muted; }, performance: view.performance,
+};
 globalThis.secondSplash = {
   record: () => ({ seed: s.seed, mode: s.mode, level: s.level, ticks: s.tick, log: log.slice() }),
   replay: recording => reset(recording.seed, { ...recording }),

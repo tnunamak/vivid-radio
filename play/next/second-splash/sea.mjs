@@ -141,9 +141,10 @@ export function ocean() {
   const giant = whale(common), banks = reef(common);
   backdrop.add(skylight(common), giant.mesh, banks.mesh);
   return { mesh,
-    size(renderer) {
+    size(renderer, detail) {
       renderer.getDrawingBufferSize(resolution);
-      target.setSize(Math.ceil(resolution.x * .68), Math.ceil(resolution.y * .68));
+      target.setSize(Math.ceil(resolution.x * detail.distant), Math.ceil(resolution.y * detail.distant));
+      spray.density(detail.spray);
     },
     reset(s) {
       const rand = random(s.seed ^ 0xa1be41ce);

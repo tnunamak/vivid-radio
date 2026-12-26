@@ -59,7 +59,21 @@ export function surfSpray(waves, resolution) {
   });
   const points = new T.Points(geometry, material);
   points.frustumCulled = false;
-  return { points, draw(count) { geometry.setDrawRange(0, count * n); } };
+  const order = new T.BufferAttribute(new Uint16Array(n * waves.length), 1);
+  geometry.setIndex(order);
+  let perWave = 0;
+  return { points,
+    density(fraction) {
+      const amount = Math.round(n * fraction);
+      if (amount === perWave) return;
+      perWave = amount;
+      for (let i = 0; i < waves.length; i++) for (let j = 0; j < amount; j++) {
+        order.setX(i * amount + j, i * n + j);
+      }
+      order.needsUpdate = true;
+    },
+    draw(count) { geometry.setDrawRange(0, count * perWave); },
+  };
 }
 
 const CAPACITY = 540;

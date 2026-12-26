@@ -55,6 +55,17 @@ export function sample(name) {
   return sounds.get(name);
 }
 
+// Bake one sound at a time while the fish is waiting. No microphone,
+// speaker or autoplay permission is needed to make the waveforms.
+export function prepare() {
+  const order = ["cup", "slap", "bead", "shell", "string", "swell", "whale"];
+  function next() {
+    sample(order.shift());
+    if (order.length) requestAnimationFrame(next);
+  }
+  requestAnimationFrame(next);
+}
+
 const notes = [0, 3, 5, 7, 10, 12, 15];
 const pitch = n => .84 * 2 ** (n / 12);
 const key = a => notes[Math.round(3 + Math.sin(a) * 3)];
