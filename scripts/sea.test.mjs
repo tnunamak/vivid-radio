@@ -258,6 +258,7 @@ test("a quick turn during the opening always has the far, and draws the new view
   assert.equal(rough[0]?.face, 5, "the first details are drawn toward the first view")
   assert.equal(far.opening, true)
   const before = rough.length, picture = far.uniforms.uFar0.value
+  assert.equal(far.uniforms.uFarMipOffset.value.x, 2)
   camera.lookAt(0, 0, 1); go(2)
   assert.equal(far.uniforms.uFar0.value, picture)
   assert.ok(forms.get(picture).every(f => f.size), "turning keeps the same whole rough picture")
@@ -266,6 +267,7 @@ test("a quick turn during the opening always has the far, and draws the new view
   assert.equal(opening.next().done, true)
   assert.equal(far.uniforms.uGuideLight.value.x, 0, "the guide waits until it is complete")
   go(350); assert.equal(far.uniforms.uFar0.value.image[0].width, 768, "the full cube eventually takes over")
+  assert.equal(far.uniforms.uFarMipOffset.value.x, 0)
   assert.equal(far.uniforms.uGuideLight.value.x, 1)
 })
 test("a desktop's far is carved where the listener looks before the world is shown, and all of it in time", async () => {

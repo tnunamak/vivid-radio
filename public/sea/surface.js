@@ -28,7 +28,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
   const guides = [0, 1, 2, 3].map(kind => new THREE.WebGLCubeRenderTarget(phone ? 64 : 128, {type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter}))
   const farSeed = new THREE.Vector3(hash(seed, 1, 1), hash(seed, 1, 2), hash(seed, 1, 3)).multiplyScalar(40)
   const far = createFarBeat(), own = {uGrain: {value: noise}, uFarSeed: {value: farSeed}, uFar0: {value: cubes[0].texture}, uFar1: {value: cubes[1].texture}, uFar2: {value: cubes[2].texture}, uFar3: {value: cubes[3].texture}, uFarReady: {value: new THREE.Vector4()},
-    uGuide0: {value: guides[0].texture}, uGuide1: {value: guides[1].texture}, uGuide2: {value: guides[2].texture}, uGuide3: {value: guides[3].texture}, uGuideLight: {value: new THREE.Vector4()}, uFarSong: {value: new THREE.Vector4()}, uFarBurst: {value: 0}, uFarLow: {value: new Float32Array(LAGS)}, uFarBeat: {value: far.list}}
+    uGuide0: {value: guides[0].texture}, uGuide1: {value: guides[1].texture}, uGuide2: {value: guides[2].texture}, uGuide3: {value: guides[3].texture}, uGuideLight: {value: new THREE.Vector4()}, uFarMipOffset: {value: new THREE.Vector4()}, uFarSong: {value: new THREE.Vector4()}, uFarBurst: {value: 0}, uFarLow: {value: new Float32Array(LAGS)}, uFarBeat: {value: far.list}}
   // A song may open where two media meet, and a half without its forms reads as a hole with a hard edge.
   // A film carves finely at once. A page carves what is in view coarsely first, one ray a
   // point, and refines (tend). The rest follows in small tiles, so many for each sixtieth of a second of the scene's own time, outward
@@ -146,6 +146,10 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     target.scissorTest = false; target.texture.generateMipmaps = mips
     quad.material = copy; renderer.setRenderTarget(target, face); renderer.render(quad, eye); quad.material = mat
   }
+  const publish = (kind, picture) => {
+    own["uFar" + kind].value = picture.texture
+    own.uFarMipOffset.value.setComponent(kind, Math.log2(size / picture.width))
+  }
   const sketch = (kind, now) => {
     const d = draft[kind]
     if (d.blocks < 24) { d.sketch ??= draftCube(SKETCH); roughTile(kind, d.sketch, 2, d.blocks++, false); return 1 }
@@ -153,7 +157,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     const last = d.seeded === 5
     copyFace(d.sketch, d.low, d.seeded++, 0, last)
     if (last) {
-      own["uFar" + kind].value = d.low.texture; born[kind] = now
+      publish(kind, d.low); born[kind] = now
       copy.uniforms.uLow.value = low.texture; d.sketch.dispose(); d.sketch = null
     }
     return last ? 3 : 1
@@ -183,7 +187,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     if (carve) return carve
     const last = d.copied === 5, cube = cubes[kind]
     copyFace(d.low, cube, d.copied++, tap, last)
-    if (last) { own["uFar" + kind].value = cube.texture; copy.uniforms.uLow.value = low.texture; d.low.dispose(); d.low = null; done[kind] = ROUGH }
+    if (last) { publish(kind, cube); copy.uniforms.uLow.value = low.texture; d.low.dispose(); d.low = null; done[kind] = ROUGH }
     return 3
   }
   const AGAIN = 3, onward = now => { const {kind, i, fine, only, part} = begun, last = only && part === 3 && now - copied[kind] > AGAIN; if (last) copied[kind] = now; piece(kind, i, fine, last, part); if (++begun.part > 3) begun = null; return fine ? 2 : 1 }
@@ -428,7 +432,7 @@ void main(){ // several rays for each point of the picture, so that every edge i
 }`
 
 const farGLSL = /* glsl */`
-uniform samplerCube uFar0,uFar1,uFar2,uFar3; uniform highp samplerCube uGuide0,uGuide1,uGuide2,uGuide3; uniform vec4 uFarReady,uFarSong,uGuideLight; uniform float uFarBurst; uniform float uFarLow[LAGS],uFarBeat[BEATS];
+uniform samplerCube uFar0,uFar1,uFar2,uFar3; uniform highp samplerCube uGuide0,uGuide1,uGuide2,uGuide3; uniform vec4 uFarReady,uFarSong,uGuideLight,uFarMipOffset; uniform float uFarBurst; uniform float uFarLow[LAGS],uFarBeat[BEATS];
 float beatPast(float late){late=clamp(late/.1+2.5,0.,float(BEATS)-1.01); int i=int(late); return mix(uFarBeat[i],uFarBeat[i+1],fract(late));}
 float lowPast(float late){late=clamp(late/.4,0.,float(LAGS)-1.01); int i=int(late); return mix(uFarLow[i],uFarLow[i+1],smoothstep(0.,1.,fract(late)));}
 // Read softly, between its points, or its small squares show at every edge.
@@ -441,7 +445,15 @@ vec4 guideAt(samplerCube G,vec3 v,float ready){
   vec3 a=normalize(cross(v,vec3(.31,.83,.46))),b=cross(v,a); a*=GUIDE;b*=GUIDE;
   return .25*(textureLod(G,v+a+.4*b,0.)+textureLod(G,v-.4*a+b,0.)+textureLod(G,v-a-.4*b,0.)+textureLod(G,v+.4*a-b,0.))*ready;
 }
-vec4 soft(samplerCube F,vec3 v){vec3 a=normalize(cross(v,vec3(.31,.83,.46)))*.012,b=cross(normalize(v),a); return .25*(textureLod(F,v+a+.4*b,SOFT)+textureLod(F,v-.4*a+b,SOFT)+textureLod(F,v-a-.4*b,SOFT)+textureLod(F,v+.4*a-b,SOFT));}
+// The soft lookups cover the same angle in the rough picture and the full one.
+float farMip(float mip,int kind){
+#if FAR_QUICK_OPEN
+  return max(0.,mip-uFarMipOffset[kind]);
+#else
+  return mip;
+#endif
+}
+vec4 soft(samplerCube F,vec3 v,float mip){vec3 a=normalize(cross(v,vec3(.31,.83,.46)))*.012,b=cross(normalize(v),a); return .25*(textureLod(F,v+a+.4*b,mip)+textureLod(F,v-.4*a+b,mip)+textureLod(F,v-a-.4*b,mip)+textureLod(F,v+.4*a-b,mip));}
 vec3 follow(vec3 v,vec3 go,float by){go*=by; return normalize(v-go*(.22/(.22+length(go))));}
 // The far is lit by the medium its view ray ends up in, so the painting changes hands smoothly as the camera passes a plane.
 int farSide=0; float farOver=0.; vec4 farMix;
@@ -485,12 +497,12 @@ vec3 seaFar(vec3 rd){
   // There is already a shape in every direction while the light finds the crests.
   vec4 dim=smoothstep(0.,.8,uFarReady); cover=max(cover,.28*dim); shine=max(shine,.22*dim);
 #endif
-#define FAR(k,F,LIT) if(own[k]*cover[k]>.004){o=vec4(vec3(shine[k]),cover[k])*textureGrad(F,g.xyz,dx,dy); form[k]=o; if(shared){vec4 l=soft(F,g.xyz)+dither; own[k]*=exp(4.5*(l.r+.5*l.b+.5*o.a));} lift[k]=LIT; path[k]=g.w;} else own[k]*=1.;
+#define FAR(k,F,LIT) if(own[k]*cover[k]>.004){o=vec4(vec3(shine[k]),cover[k])*textureGrad(F,g.xyz,dx,dy); form[k]=o; if(shared){vec4 l=soft(F,g.xyz,farMip(SOFT,k))+dither; own[k]*=exp(4.5*(l.r+.5*l.b+.5*o.a));} lift[k]=LIT; path[k]=g.w;} else own[k]*=1.;
   float dither=(h3(vec3(floor(gl_FragCoord.xy),3.)).x-.5)*.005,spill=0.,inside=0.; bool shared=max(max(own.x,own.y),max(own.z,own.w))<.985; mat4 form=mat4(0.); vec4 lift=vec4(0.),path=vec4(0.);
   if(own.x>.01){g=guideAt(uGuide0,v,uGuideLight.x); float w=g.w; g.xyz=follow(v,g.xyz,uFarSong.x*(.14+.34*sin(w*1.1+uFarSeed.x))+.07*sin(w*.8+uTime*.13)); FAR(0,uFar0,1.+(.18+.42*uFarSong.x)*sin(w*2.1-uTime*.42)) rings.x=.5*beatPast(.6*abs(w)+1.2*(1.+v.y));}
-  if(own.y>.01){g=guideAt(uGuide1,v,uGuideLight.y); float w=g.w; g.xyz=follow(v,g.xyz,.95*uFarSong.y+.08*sin(uTime*.17-w)); spill=1.-textureLod(uFar1,g.xyz,5.).a; inside=1.-textureLod(uFar1,g.xyz,3.5).a; FAR(1,uFar1,1.+.16*uFarSong.y*sin(w*2.-uTime*.5))
+  if(own.y>.01){g=guideAt(uGuide1,v,uGuideLight.y); float w=g.w; g.xyz=follow(v,g.xyz,.95*uFarSong.y+.08*sin(uTime*.17-w)); spill=1.-textureLod(uFar1,g.xyz,farMip(5.,1)).a; inside=1.-textureLod(uFar1,g.xyz,farMip(3.5,1)).a; FAR(1,uFar1,1.+.16*uFarSong.y*sin(w*2.-uTime*.5))
 #if !FAR_FINE
-  if(own.y*cover.y>.004){vec4 r=vec4(vec3(shine.y),cover.y)*textureLod(uFar1,g.xyz,RIM); vec4 e=abs(o-r); r.b=o.b; form[1]=mix(o,r,smoothstep(.03,.14,max(max(e.x,e.y),e.w)));} // a rim of light shows the grid of a small painting: there, and only there, it is read soft. The veins stay fine
+  if(own.y*cover.y>.004){vec4 r=vec4(vec3(shine.y),cover.y)*textureLod(uFar1,g.xyz,farMip(RIM,1)); vec4 e=abs(o-r); r.b=o.b; form[1]=mix(o,r,smoothstep(.03,.14,max(max(e.x,e.y),e.w)));} // a rim of light shows the grid of a small painting: there, and only there, it is read soft. The veins stay fine
 #endif
   }
   if(own.z>.01){g=guideAt(uGuide2,v,uGuideLight.z); float w=g.w; g.xyz=follow(v,g.xyz,.16*sin(uTime*.12-w*2.)+.62*uFarSong.x); float up=smoothstep(.12,-.12,w+1.05-2.3*uFarSong.x); lamp=up; rings.z=.55*beatPast(1.4*abs(w)+1.5*(1.+v.y)); FAR(2,uFar2,.82+.42*up)} // walls this wide would flash if they took it: only their veins do
