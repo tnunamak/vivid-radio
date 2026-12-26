@@ -40,6 +40,13 @@ export function tempo(s) {
   if (s.mode === "rival" && f.launches > 1 && f.wet && f.hand && !f.riding) {
     const age = (s.tick - f.since) * STEP;
     const held = clamp((age - .04) / .14, 0, 1) * clamp((1.34 - age) / .24, 0, 1);
+    const stroke = f.hand.recent;
+    if (s.league && stroke?.length && Math.hypot(f.hand.dx, f.hand.dy) > .36) {
+      // Let the moving finger set its heading promptly. Ease the
+      // whole field down together when the hand settles to aim.
+      const change = Math.hypot(f.hand.dx - stroke[0].dx, f.hand.dy - stroke[0].dy);
+      return 1 - (.69 - .6 * clamp(change * 4, 0, 1)) * held;
+    }
     return 1 - .48 * held;
   }
   if (f.launches !== 1 || Math.hypot(f.x, f.y) < R * .55) return 1;

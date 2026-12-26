@@ -3,7 +3,7 @@ import test from "node:test";
 import { mark } from "../../kit/session.mjs";
 import { GAMES, look, rulesOf } from "../games.mjs";
 import { start, step, shadow } from "./rules.mjs";
-import { scatter, shoal } from "./shoal.mjs";
+import { crossing, scatter, shoal } from "./shoal.mjs";
 import { R, water, wrap } from "./water.mjs";
 
 const press = { down: true, x: 200, y: 500 };
@@ -159,4 +159,36 @@ test("a taken landing repels one arrival, a running rider can unseat the holder"
     meet(holder);
     meet(holder, true);
   }
+});
+
+test("hold the line to open both fins and carry the deep cup through the flight", () => {
+  function shot(ticks) {
+    const s = start(51), f = s.players[0];
+    delete s.mind;
+    s.tick = 300;
+    Object.assign(f, { launches: 1, since: s.tick, spring: 36 });
+    step(s, press);
+    step(s, { ...press, y: 408 });
+    for (let i = 0; i < ticks; ++i) step(s);
+    const aim = shadow(s);
+    const jump = step(s, lift).find(e => e.kind === "leap");
+    assert.ok(jump);
+    const span = f.span;
+    while (!f.wet) step(s);
+    assert.equal(s.tick, aim.tick);
+    assert.equal(f.a, aim.a);
+    return { speed: jump.speed, span };
+  }
+  const skip = shot(11), full = shot(50);
+  assert.ok(skip.span < .3);
+  assert.equal(full.span, 1);
+  assert.ok(full.speed > skip.speed + 11);
+  const edge = { px: -8, py: 4.6, x: 8, y: 4.6 };
+  const gold = { x: 0, y: 0, n: 3 };
+  const bite = (fish, n = 3) => crossing({ ...edge, ...fish }, gold, { ...gold, n });
+  assert.equal(bite(skip), Infinity);
+  assert.ok(bite(full) < 1);
+  assert.ok(bite(skip, 0) < 1);
+  assert.equal(bite({ ...full, wet: true }), Infinity);
+  assert.ok(bite({ ...skip, wet: true, riding: true }) < 1);
 });

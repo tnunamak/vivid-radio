@@ -50,11 +50,19 @@ export function start(seed = 1, { mode = "rival", level = 1, league = 1 } = {}) 
 // cross almost the width of a whole school in the last 40 ms. The fins
 // and surface movement still respond to the current touch immediately.
 function release(hand) {
-  const aim = hand?.recent.length === K.roll ? hand.recent[0] : hand;
-  return { dx: aim?.dx ?? 0, dy: aim?.dy ?? 0, spread: aim?.spread ?? 0, lift: true };
+  let aim = hand?.recent.length === K.roll ? hand.recent[0] : hand;
+  // A longer stroke on the same ray can still open the fins. Keep
+  // the old bearing when the last few samples veer off sideways.
+  if (hand?.tracking && aim !== hand) {
+    const a = Math.hypot(aim.dx, aim.dy), b = Math.hypot(hand.dx, hand.dy);
+    if (b > a && aim.dx * hand.dx + aim.dy * hand.dy > .98 * a * b) aim = hand;
+  }
+  const shot = { dx: aim?.dx ?? 0, dy: aim?.dy ?? 0, spread: aim?.spread ?? 0, lift: true };
+  if (hand?.tracking) shot.draw = hand.draw;
+  return shot;
 }
 
-function stroke(f, input) {
+function stroke(f, input, league) {
   if (input?.cancel) { f.hand = null; return; }
   if (!f.hand && !input?.down) return;
   if (input && !input.down) { f.hand = release(f.hand); return; }
@@ -71,7 +79,12 @@ function stroke(f, input) {
   // The fin starts to bite at once. Keep drawing it out for a deeper
   // turn. Opening the fins in the air carries through the landing.
   const load = clamp(Math.hypot(h.dx, h.dy) * 2.8, 0, 1);
-  h.spread = clamp((h.spread ?? 0) + (load - .3 * (1 - load)) / 26, 0, 1);
+  if (league && f.launches) {
+    h.tracking = true;
+    const bite = f.wet ? (1 - glide(f)) * clamp((Math.hypot(h.dx, h.dy) - .34) * 2, 0, 1) : 0;
+    h.draw = clamp((h.draw ?? 0) + (bite - .14) / 38, 0, 1);
+  }
+  h.spread = clamp((h.spread ?? 0) + (load - .3 * (1 - load)) / (h.tracking ? 9 : 26), 0, 1);
   if (h.recent.length === K.roll) h.recent.shift();
   h.recent.push({ dx: h.dx, dy: h.dy, spread: h.spread });
 }
@@ -91,9 +104,10 @@ function trim(f) {
 // Travel along the chord, never along a scripted arc. A faster fish
 // beats its own wave by more, leaving time to skim into the rising lip.
 export function launch(f) {
-  // A braced fish can keep its bearing through a breaking wave.
-  // The water still gives it the full push.
-  const slip = glide(f), drift = (f.lean + f.bank) * slip;
+  // Digging the fins in checks the slide. A tilted wave is still a
+  // tilted springboard. Read it in the shadow and bank against it.
+  const slip = glide(f);
+  const drift = (f.lean + f.bank) * (f.hand?.draw == null ? slip : .58 + .42 * slip);
   const raw = trim(f), fan = f.hand?.spread ?? 0;
   const open = .52 + .56 * fan * fan * (3 - 2 * fan);
   // Ignore a slight wobble during the first inward press. A full
@@ -102,13 +116,17 @@ export function launch(f) {
   const turn = clamp(drift + bank * K.maxBank, -K.maxBank, K.maxBank);
   // Pressing down helps a slow fish. A fast one has more to lose by
   // waiting for the cup to fill than it can take out of still water.
-  const push = f.pressure * Math.max(0, K.loaded - f.spring);
+  const draw = f.hand?.draw ?? 0;
+  const push = f.pressure * Math.max(0, K.loaded - f.spring) + 17 * draw * draw * (3 - 2 * draw);
   const speed = clamp(Math.max(Math.abs(f.coast), f.spring + f.kick + push), K.low, K.high);
   return { vx: -speed * Math.sin(f.a - turn), vy: -speed * Math.cos(f.a - turn), turn, speed };
 }
 
 function depart(s, f, i) {
   const { vx, vy, speed, turn } = launch(f);
+  // Drawing a deep cup or leaving a breaking crest lets the fish
+  // catch with both fins. A shallow skip has to hit with its nose.
+  if (s.league && f.launches) f.span = f.riding ? 1 : Math.max(f.hand?.draw ?? 0, f.kick / (K.high - K.low));
   if (f.sweep) delete f.sweep;
   f.vx = vx; f.vy = vy; f.wet = f.riding = false; f.since = s.tick; f.launches++;
   const wave = { a: f.a, tick: s.tick, who: i };
@@ -135,7 +153,9 @@ function ride(s, f, i) {
     f.coast += (pull * glide(f) * K.skate - f.coast) * (f.hand ? skating ? .018 : .074 : .01);
     if (f.sweep) recover(f, s.tick, pull, glide(f));
     f.a = wrap(f.a + f.coast * STEP / R);
-    f.lean *= .982;
+    // Once both fins are planted they hold the tilt of the bank.
+    // A slide still straightens the fish out along the water.
+    f.lean *= f.hand?.draw == null ? .982 : 1 - .018 * glide(f);
     if (f.launches) f.spring = K.low + (f.spring - K.low) * decay;
     f.kick *= decay; f.bank *= decay;
   }
@@ -282,7 +302,7 @@ export function step(s, hand, other) {
   while (s.waves.length && s.tick - s.waves[0].tick > LIFE) s.waves.shift();
   for (let i = 0; i < s.players.length; i++) {
     const f = s.players[i];
-    stroke(f, i === 0 ? hand : hands ? hands[i - 1] : other);
+    stroke(f, i === 0 ? hand : hands ? hands[i - 1] : other, s.league);
     move(s, f, i);
   }
   if (s.league) landings(s);

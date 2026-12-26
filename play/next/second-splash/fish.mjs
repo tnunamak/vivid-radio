@@ -228,8 +228,13 @@ export function flier(i) {
       bearing += clamp(turn * .29, -.35, .35);
       const flying = !f.wet && tick - f.since > 12;
       const bank = f.hand?.spread ?? 0;
-      const open = !f.launches ? 1 : f.wet ? .72 + .37 * bank : .98 + .16 * bank;
-      const free = flying ? .68 : .33;
+      // What can catch with a fin must be visible. A cupped landing
+      // fans the wings out. They keep that reach all the way across.
+      const cup = f.hand?.draw;
+      const wet = cup == null ? .72 + .37 * bank : .59 + .24 * bank + .35 * cup;
+      const wing = f.span == null ? .98 : .64 + .44 * f.span;
+      const open = !f.launches ? 1 : f.wet ? wet : wing + .16 * bank;
+      const free = flying ? (f.span == null ? .68 : .4 + .64 * f.span) : .33;
       spread += ((f.hand ? open : free) - spread) * .18;
       const tilt = f.hand ? f.hand.dx * Math.cos(bearing) - f.hand.dy * Math.sin(bearing) : 0;
       lean += (clamp(tilt - turn * .77, -1, 1) - lean) * .16;

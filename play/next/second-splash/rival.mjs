@@ -54,14 +54,16 @@ function read(s, side, mind) {
   const aim = shoal(s, goal, s.tick + mind.delay + styles[s.level - 1].lead + flight * mind.lead / STEP);
   // A long-range misread mustn't remain a permanent blind spot once
   // red can see the individual fry and steer through them.
-  const error = dice.in(-mind.miss, mind.miss) * 2 * clamp((span - .21) / .67, 0, 1);
+  const racing = s.league && s.level === 1 && !s.opening && f.launches;
+  const error = dice.in(-mind.miss, mind.miss) * (racing ? 1.45 : 2) * clamp((span - .21) / .67, 0, 1);
   const plan = { tick: s.tick + mind.delay, n: aim.n, a: aim.a + error, away: s.players[0].launches > 0 };
   if (s.opening) plan.learning = true;
   return plan;
 }
 
-const hand = (offset, a, down) => ({
-  down, x: tenth(200 + offset * Math.cos(a)), y: tenth(500 - offset * Math.sin(a)),
+const hand = (offset, a, down, press = 0) => ({
+  down, x: tenth(200 + offset * Math.cos(a) - press * Math.sin(a)),
+  y: tenth(500 - offset * Math.sin(a) - press * Math.cos(a)),
 });
 
 export function rival(s, side, k, b = s.mind) {
@@ -73,6 +75,7 @@ export function rival(s, side, k, b = s.mind) {
   while (b.queue.length && b.queue[0].tick <= s.tick) b.choice = b.queue.shift();
   if (!f.wet) {
     b.aim = 0;
+    if (s.league) b.draw = 0;
     if (!f.hand && f.x * f.vx + f.y * f.vy > 0 && Math.hypot(f.x, f.y) > R * .56) return hand(0, 0, true);
     return;
   }
@@ -89,14 +92,21 @@ export function rival(s, side, k, b = s.mind) {
   const delta = wrap(b.choice.a - f.a), near = Math.abs(delta) < styles[s.level - 1].swim;
   const target = .5 * (Math.PI * Math.sign(delta) - delta);
   // With practice Red learns how far a fully open fin will turn.
-  const turn = k.maxBank * (f.launches && s.level > 1 ? 1.08 : 1);
-  const wanted = near ? clamp(delta * 3.6, -1, 1) : clamp((target - f.lean - f.bank) / turn, -1, 1);
+  const brace = s.league && s.level === 1 && f.launches && !b.choice.learning && Math.abs(delta) > 1.45;
+  const turn = k.maxBank * (f.launches && (s.level > 1 || brace) ? 1.08 : 1);
+  const drift = (f.lean + f.bank) * (brace ? .64 : 1);
+  const wanted = near ? clamp(delta * 3.6, -1, 1) : clamp((target - drift) / turn, -1, 1);
   // After the first jump, paddle a shorter stroke for an extra second
   // until we have seen White spread its wings on the crossing.
   const gentle = b.choice.learning && f.launches && s.tick - f.since < b.pause + 128;
   const offset = (wanted * k.reach + 3 * Math.sign(wanted)) * (gentle ? .56 : 1);
   b.aim += clamp(offset - b.aim, -3.3, 3.3);
-  const ready = s.tick >= (b.windup ?? 0) && s.tick - f.since > b.pause + (f.launches ? 0 : 54);
+  if (s.league) {
+    const draw = brace ? (k.reach + 3) * Math.sqrt(1 - wanted * wanted) : 0;
+    b.draw = (b.draw ?? 0) + clamp(draw - (b.draw ?? 0), -3.3, 3.3);
+  }
+  const waitFor = s.league && s.level === 1 && !b.choice.learning && f.launches > 1 ? .72 * b.pause : b.pause;
+  const ready = s.tick >= (b.windup ?? 0) && s.tick - f.since > waitFor + (f.launches ? 0 : 54);
   const wait = gentle || near || !ready || Math.abs(offset - b.aim) > 9;
-  return hand(b.aim, f.a, wait);
+  return hand(b.aim, f.a, wait, b.draw);
 }
