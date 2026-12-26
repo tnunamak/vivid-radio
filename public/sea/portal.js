@@ -101,6 +101,10 @@ export function create(ctx) {
     there.subVectors(camera.position, gate.at).normalize(); if (hidden) gate.face(there); else if (there.dot(gate.N) < .98) gate.face(there.lerp(gate.N, 1 - dt * .5))
   }
 
+  // Can the lens see the opening? Each step along the line is as long as the way to the nearest solid thing, so that nothing thin is stepped over. A stem before its middle does not hide it.
+  const free = (x, y) => { goal.copy(gate.at).addScaledVector(gate.X, x * gate.R).addScaledVector(gate.Y, y * gate.R).sub(camera.position); const far = goal.length(); goal.multiplyScalar(1 / Math.max(far, .01)); for (let s = 1; s < far - 1;) { there.copy(camera.position).addScaledVector(goal, s); const d = outside(there.x, there.y, there.z); if (d < .1) return false; s += clamp(d * .9, .1, 4) } return true }
+  const sighted = () => free(0, 0) || free(.6, 0) + free(-.6, 0) + free(0, .6) + free(0, -.6) > 1
+
   const lets = () => !info.ink && (!info.door || info.enter) // door.js says who may go into a game
 
   // Some songs begin near one, so that it can be the first impossible thing anybody sees.
@@ -139,8 +143,8 @@ export function create(ctx) {
       else if (info.state === "shut") { grow -= dt / 5; if (grow <= 0) { grow = 0; info.state = "away"; home = null } }
       if (info.ink && info.state === "open" && !ink.ready) grow = Math.min(grow, .3) // it waits closed until the card can draw it
       own.uGrow.value = grow; gate.open = smooth(.35, 1, grow)
-      // Near enough, in the picture, and on a beat, it runs out of the frame. None of it begins in a dive; what has begun goes on. Whoever asks for another place, or never came to the way back, gets the colours back from the lead outwards.
-      { const near = gate.at.distanceTo(P), faced = turned() > (near < 24 ? .86 : .88); /* close by it is large, also a little off the middle */ if (faced && !falling() && info.ink === 1 && info.state === "open" && gate.open > .9 && !ink.run && near < 38 && (music.beat || near < 24)) ink.flood(gate.at) }
+      // Near enough, in the picture, nothing before it, and on a beat, it runs out of the frame. None of it begins in a dive; what has begun goes on. Whoever asks for another place, or never came to the way back, gets the colours back from the lead outwards.
+      { const near = gate.at.distanceTo(P), faced = turned() > (near < 24 ? .86 : .88); /* close by it is large, also a little off the middle */ if (faced && !falling() && info.ink === 1 && info.state === "open" && gate.open > .9 && !ink.run && near < 38 && (music.beat || near < 24 && n % 6 === 0) && sighted()) ink.flood(gate.at) }
       if (ink.world && !ink.run && !falling() && (asked && ink.age > LEAST || ink.age > STAY * 3)) ink.flood(P)
       if (ink.run) poured = true; ink.step({dt, music, lead}, opening); if (!ink.run && poured) { poured = false; if (info.ink) { info.ink = 2; if (info.state === "open") info.state = "shut" } } // both sides are the same now, so the frame is only a frame
 
@@ -156,7 +160,7 @@ export function create(ctx) {
           if (into > .4 && D < 46) { d.multiplyScalar(D / into).add(P).sub(gate.at); d.addScaledVector(gate.N, -d.dot(gate.N)); const L = d.length(); d.multiplyScalar(Math.min(2.6, L * .5) * smooth(4, 12, D) / Math.max(L, .01)) } else d.set(0, 0, 0)
           drift.lerp(d, dt * 1.2)
         } else drift.multiplyScalar(1 - dt * 2)
-        if (info.ink === 1 && !ink.run) keep(dt)
+        if (info.ink) keep(dt) // until it has closed, also when the ink is out
         gate.at.addScaledVector(drift, dt)
         gate.local(P, q); if (fresh) leadWas.copy(q)
         if (lets() && went(leadWas, q, info.lead)) { info.lead ^= 1; inside = 0; since = 0 }
