@@ -69,13 +69,21 @@ void main(){
     float spark=soft(t*18.)*soft((uv.y+.34)*14.);
     col=c*(.97*gem+.17*ghost+.45*soft(d*3.))+vec3(1.,.88,.7)*(.79*spark+.48*gem);
     alpha=.59*gem+.27*soft(d*2.7);
-  }else{
+  }else if(kind.x<5.5){
     float forward=uv.x*kind.y;
     float cut=abs(forward+y*1.07-.32);
     float chevron=(1.-smoothstep(.36,.47,y))*soft(cut*14.);
     float shadow=soft(cut*4.)*(1.-smoothstep(.33,.66,y));
     col=(vec3(.78,.72,.58)+c*.46)*chevron+.45*c*shadow;
     alpha=.83*shadow;
+  }else{
+    float rim=soft((d-.51)*29.);
+    float halfRing=smoothstep(.09,.38,abs(uv.x+.21*uv.y));
+    float haze=soft(d*2.);
+    float bead=1.-smoothstep(.13,.21,d);
+    float spark=soft(x*46.)*soft(y*3.)+.67*soft(y*29.)*soft(x*4.);
+    col=c*(.61*rim*halfRing+.17*haze)+vec3(1.,.97,.87)*(.82*bead+.61*spark);
+    alpha=.29*haze+.84*rim*halfRing+.83*bead;
   }
   pixel=vec4(col,alpha)*edge*dye.a;
 }`;
@@ -176,7 +184,22 @@ export function beacons(gl) {
     }
     flush(across);
   }
-  function shore(s, across) {
+  // A pearl rolls along each stretch still long enough for a hand.
+  // One swing spends its full length the instant the player catches it.
+  function remaining(s, quiet) {
+    if (s.moves.length < 2 || s.point !== -1 || s.phase === "over") return;
+    const p = s.path;
+    for (const [a, b] of s.free) {
+      const length = b - a;
+      if (length > 216 && s.free.length > 1) continue;
+      const u = quiet ? .5 : .5 + .21 * Math.sin(s.tick / 54 + a * .021);
+      const t = Math.round(a + length * u);
+      const k = Math.min(1, 1.6 * SPAN / length);
+      const gain = (s.phase === "fall" ? .53 : .87) * (.74 + .26 * k);
+      sign(6, p.x[t], p.y[t], 16 + 5 * k, STAR, gain);
+    }
+  }
+  function shore(s, across, quiet) {
     const p = s.path, end = limit(s);
     const first = !s.round && !s.moves.length;
     const c = SIDE[s.turn], dir = s.turn ? 1 : -1;
@@ -217,6 +240,7 @@ export function beacons(gl) {
       sign(2, s.plan.aimX, s.plan.aimY, 46 + 24 * (1 - r), SIDE[s.turn], .9, r);
       sign(4, s.plan.aimX, s.plan.aimY, 14, SIDE[s.turn], .87);
     }
+    remaining(s, quiet);
     if (!s.waiting) suggest(s);
     else {
       const { x, y } = s.waiting, ready = canTake(s);

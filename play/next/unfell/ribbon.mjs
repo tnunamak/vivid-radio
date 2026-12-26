@@ -30,22 +30,24 @@ void main(){
   float a=abs(x), edge=1.-smoothstep(.8,1.,a);
   vec3 c=tint.rgb;
   if(state.x<.5){
-    float free=max(0.,state.y);
+    float free=sat(state.y);
+    float shortRun=sat(state.y-1.);
     float thread=soft((x+.09*sin(t*20.+now*2.))*18.);
-    float w=.058+.04*free+.011*cos(t*29.-now*2.);
+    float w=.046+.053*free+.022*shortRun+.011*cos(t*29.-now*2.);
     float core=1.-smoothstep(w-.044,w+.019,a);
     float flick=soft((x-.2*sin(t*8.-now*3.))*28.);
     float warmth=soft(x*6.);
     float flare=soft(x*2.8);
     float farSide=soft((x+.25+.058*sin(9.*t)) * 18.);
     float f=.21+.79*free;
-    vec3 white=mix(vec3(.58,.69,.71),vec3(1.,.967,.798),free);
+    vec3 white=mix(vec3(.29,.37,.44),vec3(1.,.967,.798),free);
     vec3 beam=white*core+f*vec3(.49,.22,.043)*warmth;
     beam+=f*vec3(.12,.063,.012)*flare;
     beam+=vec3(.75,.38,.13)*(.19*farSide+.31*flick+.12*thread)*free;
     float spent=sat(-state.y);
     float memory=soft(x*7.);
-    beam+=spent*c*(.23*core+.58*memory+.12*flare);
+    beam+=spent*c*(.26*core+.47*memory+.082*flare);
+    beam+=shortRun*vec3(.63,.53,.24)*(.24*flare+.68*warmth);
     pixel=vec4(beam,(.64*core+.32*warmth+.13*flare))*tint.a*edge;
   }else if(state.x<1.5){
     float fold=sin(t*6.7+.59);
@@ -160,9 +162,11 @@ export function strands(gl) {
       } else missed(m, p, c);
     }
     open.fill(0);
-    for (const [a, b] of s.free) open.fill(1, a, b + 1);
+    // A short unclaimed interval still has to stand out when it
+    // crosses three old hands. Light it right up to the last knot.
+    for (const [a, b] of s.free) open.fill(b - a < SPAN * 3 ? 2 : 1, a, b + 1);
     for (const m of s.moves) open.fill(-1 - m.side, m.at, m.at + SPAN);
-    if (s.grab) open.fill(0, s.grab.move.at, s.cursor);
+    if (s.grab) open.fill(1, s.cursor, s.grab.move.at + SPAN);
     line(p.x, p.y, end, 0, SIDE[p.side], 13, 1, s.phase === "fall" ? s.cursor : END);
     draw(n * 10, gl.TRIANGLE_STRIP);
     gl.disable(gl.BLEND);

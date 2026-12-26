@@ -35,7 +35,7 @@ export function painter(gl) {
       skyAndGlass.begin(w, h);
       sky.draw(across, field.texture);
       bells(s, across, sky.texture, field.texture, level);
-      lines(s, across, quiet ? 3 : level);
+      lines(s, across);
       lights.flight(s, across);
       still = fixed ? { w, h, across, count: s.moves.length, phase: s.phase, level } : null;
     }
@@ -45,7 +45,7 @@ export function painter(gl) {
     water(s, across, skyAndGlass.texture, field.texture, key);
     drops(s, across, skyAndGlass.texture, level);
     hands(s, across);
-    lights.shore(s, across);
+    lights.shore(s, across, quiet);
     return true;
   };
 }

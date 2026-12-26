@@ -57,6 +57,7 @@ function take(s, x, y) {
   const recorded = s.plan?.recorded && s.plan.move;
   const { at } = recorded || closest(s.path, s.free, x, y);
   s.grab = { startX: x, startY: y, x, y, move: stroke(s.path, at, s.turn), memory: memory(s.path) };
+  s.free = openings([...s.moves, s.grab.move]);
   s.age = 0;
   s.phase = "hold";
   s.cursor = at;

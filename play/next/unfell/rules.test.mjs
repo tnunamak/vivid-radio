@@ -261,3 +261,18 @@ test("pressing through a replay speeds up the wait and leaves the other hand int
   step(tap.s, [["m", 80, 450]]);
   assert.equal(tap.s.grab, null);
 });
+
+test("the grip spends its whole instant on contact, even before the finger moves", () => {
+  for (const [seed, at] of [[73, 0], [388, 266], [684109, END], [3007, 425]]) {
+    const s = start(seed);
+    step(s, [["d", s.path.x[at], s.path.y[at]]]);
+    const move = s.grab.move;
+    const expected = openings([move]);
+    assert.deepEqual(s.free, expected);
+    step(s, [["m", s.grab.x - 24, s.grab.y + 30]]);
+    assert.deepEqual(s.free, expected);
+    step(s, [["u", s.grab.x, s.grab.y]]);
+    assert.deepEqual(s.free, expected);
+    assert.deepEqual(openLink(link(s)).free, expected);
+  }
+});
