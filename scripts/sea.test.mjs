@@ -350,6 +350,15 @@ test("every file of the new sea is asked for at once", () => {
   const listed = files["early.js"].match(/`([^`]+)`/)[1].split(" "); assert.deepEqual([...listed].sort(), [...seen].sort())
   assert.match(readFileSync("public/index.html", "utf8"), /\/sea\/early\.js/)
 })
+test("long journeys cannot wrap one reef cache address onto another", async () => {
+  const {createAtlas} = await import("../public/sea/garden-worlds.js"), atlas = createAtlas(11)
+  for (const vast of [0, 1]) for (let i = -5; i <= 5; i++) {
+    for (const cell of [[i, 512, 0], [i + 1, -512, 0], [i, 0, -513], [i, -1, 511], [512, i, 0], [-513, i, 0]]) {
+      const w = atlas.cell(vast, ...cell)
+      if (w) { assert.deepEqual(w.cell, [vast, ...cell]); assert.equal(atlas.cell(vast, ...cell), w) }
+    }
+  }
+})
 test("the helper means the same world as the page, and carves the same mesh", async () => {
   const {createAtlas, carve} = await import("../public/sea/garden-worlds.js"), run = work => { let r; do r = work.next(); while (!r.done); return r.value }
   const page = createAtlas(11), near = []; page.each(0, 0, 0, 90, w => near.push(w)); const w = near.find(w => !w.vast && w.recipe !== w.kind), told = JSON.parse(JSON.stringify(w.cell)), sent = []

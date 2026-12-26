@@ -248,7 +248,13 @@ export function createAtlas(seed) {
     w.bound = hypot(...f.ext.map(e => min(e, R * 1.2))) * .8 + R * .25; w.bound = min(w.bound, R * 1.38)
     return w
   }
-  const cell = (vast, i, j, k) => { const key = (vast ? "v" : "") + i + "," + j + "," + k; let w = kept.get(key); if (w === undefined) { if (kept.size > 6000) for (const [a, b] of kept) { if (!b || !b.kept) kept.delete(a); if (kept.size < 4000) break } kept.set(key, w = make(vast, i, j, k)) } return w }
+  // Ten bits per coordinate, and the sign for a giant. Outside that range keep the full address.
+  const address = (vast, i, j, k) => {
+    if (i < -512 || i >= 512 || j < -512 || j >= 512 || k < -512 || k >= 512) return (vast ? "v" : "") + i + "," + j + "," + k
+    const n = ((i + 512) * 1024 + j + 512) * 1024 + k + 512
+    return vast ? -1 - n : n
+  }
+  const cell = (vast, i, j, k) => { const key = address(vast, i, j, k); let w = kept.get(key); if (w === undefined) { if (kept.size > 6000) for (const [a, b] of kept) { if (!b || !b.kept) kept.delete(a); if (kept.size < 4000) break } kept.set(key, w = make(vast, i, j, k)) } return w }
   // Heavy things move slowly: a long bob and a few degrees of roll. A planet also turns.
   const pose = (w, t) => { const heavy = 1 / (1 + w.R * .09), p = w.phase; if (w.when === t) return w; w.when = t
     w.at[0] = w.x + w.push[0] + heavy * .9 * sin(t * .10 * heavy + p); w.at[1] = w.y + w.push[1] + heavy * 1.3 * sin(t * .17 * heavy + p * 2); w.at[2] = w.z + w.push[2] + heavy * .9 * cos(t * .12 * heavy + p)
