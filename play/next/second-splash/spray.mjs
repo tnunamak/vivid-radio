@@ -16,7 +16,7 @@ const glass = `
     gl_FragColor = vec4(c + spark * .65, opacity * (1. - smoothstep(.54,1.,r)));
   }`;
 
-export function surfSpray(waves, resolution) {
+export function surfSpray(waves, resolution, caps) {
   const n = 220, seed = random(16);
   const data = new Float32Array(n * 3 * waves.length);
   const angle = Array.from({ length: n }, () => [seed() * TAU, seed()]);
@@ -28,10 +28,11 @@ export function surfSpray(waves, resolution) {
   geometry.setAttribute("position", new T.BufferAttribute(data, 3));
   const material = new T.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { waves: { value: waves }, resolution: { value: resolution } },
+    uniforms: { waves: { value: waves }, caps: { value: caps }, resolution: { value: resolution } },
     fragmentShader: glass,
     vertexShader: `
       uniform vec4 waves[${waves.length}];
+      uniform vec2 caps[${waves.length}];
       uniform vec2 resolution;
       varying vec3 tint;
       varying float opacity, hot;
@@ -52,7 +53,7 @@ export function surfSpray(waves, resolution) {
         float size = (.038 + .15 * seed) * (.61 + crest);
         gl_PointSize = clamp(size * scale,1.,9.);
         float front = smoothstep(0.,12.,sin(fraction) * ${R.toFixed(1)});
-        opacity = front * (1. - t*t) * (.46 + .51 * crest);
+        opacity = caps[int(position.x)].y * front * (1. - t*t) * (.46 + .51 * crest);
         tint = w.z < 0. ? vec3(1.,.64,.49) : vec3(.83,1.,1.);
         hot = .21;
       }`,

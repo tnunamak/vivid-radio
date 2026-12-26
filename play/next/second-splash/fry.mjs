@@ -29,9 +29,9 @@ function minnows() {
   facet(0xffcd1c, side, belly, chin);
   facet(0xfff38e, side, belly, fin);
   facet(0xff8a04, gill, [-.44, -.27, .21], side);
-  facet(0xf67f04, fin, [-1.24, .52, .06], [-1.01, -.04, .08]);
-  facet(0xffc918, fin, [-1.01, -.04, .08], [-1.20, -.46, .06]);
-  facet(0x612308, [.74, .1, .16], [.48, .18, .17], [.56, -.064, .19]);
+  facet(0xf67f04, fin, [-1.28, .61, .06], [-1.01, -.04, .08]);
+  facet(0xffc918, fin, [-1.01, -.04, .08], [-1.25, -.54, .06]);
+  facet(0x1d111b, [.79, .11, .17], [.44, .21, .19], [.54, -.095, .19]);
   geometry.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
   geometry.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
   const material = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide });
@@ -83,11 +83,14 @@ export function fry() {
   const group = new T.Group(), fish = minnows(), light = glints();
   group.add(fish, light.points);
   const pivot = new T.Object3D(), tint = new T.Color();
+  // Two staggered ranks turn from the leader back. Keep a little
+  // clear water between the noses and the tails as they wheel.
+  const rank = [-1, 0, 1, -.5, .5];
   function add(a, r, z, yaw, size, glow, spark, red = 0) {
     const j = fish.count++;
     pivot.position.set(Math.sin(a) * r, -Math.cos(a) * r, z);
     pivot.rotation.set(.41 * Math.cos(yaw + a), 0, a + yaw, "ZXY");
-    pivot.scale.set(1.15 * size, size, size);
+    pivot.scale.set(1.19 * size, size, size);
     pivot.updateMatrix();
     fish.setMatrixAt(j, pivot.matrix);
     fish.setColorAt(j, tint.setRGB(glow, glow * (1 - .94 * red), glow * (1 - .45 * red)));
@@ -101,36 +104,38 @@ export function fry() {
     const fill = !journey ? 1 : .39 + .53 * journey.part ** 2;
     for (let i = 0; i < (s.over ? 1 : 2); i++) {
       const g = i ? shoal(s, 1) : target;
-      const r = Math.hypot(g.x, g.y), n = i ? 6 : s.over ? 22 : 13;
+      const r = Math.hypot(g.x, g.y), n = i ? 3 : s.over ? 16 : 5;
       const pass = hit?.n === g.n;
-      const scale = i ? warning ? .9 : .76 : 1;
+      const scale = i ? warning ? .9 : .7 : 1;
       for (let j = 0; j < n; j++) {
         // Delay the outside turn. A travelling flash runs down the
         // whole shoal when the short, inner line comes about.
-        const phase = time * (1.41 + .13 * Math.sin(j)) + 2.4 * j + g.n;
-        const span = Math.sqrt((j + .77) / n);
-        const u = Math.sin(phase), v = Math.cos(phase);
+        const t = time * 1.74 + g.n + .19 * rank[j % 5] + .07 * j;
+        const phase = 2.4 * j + time * 2.16;
+        const u = Math.sin(t), v = Math.cos(t);
         const burst = Math.min(1, after * 2.3);
-        const arc = ((5.9 + 8 * burst) * u * span + .94 * Math.sin(time * 1.8)) * scale;
-        const d = ((2.42 + 5 * burst) * v * span + .64 * Math.cos(phase * 2.4)) * scale - 3.8 * burst;
-        const yaw = Math.atan2(.51 * u, v) + .11 * Math.cos(14 * time + j);
-        const size = (1.24 + .26 * Math.sin(j * 3.7) + .34 * v) * scale;
+        const arc = (5.82 * rank[j % 5] + 1.17 * u + .41 * Math.sin(phase)
+          + 12 * burst * Math.sin(phase)) * scale;
+        const d = ((j < 3 ? 1.67 : -1.94) + .57 * Math.cos(phase) + .38 * v
+          + 9.8 * burst * Math.cos(phase) - 3.8 * burst) * scale;
+        const yaw = Math.atan2(.23 * u, v) + .108 * Math.cos(14 * time + j);
+        const size = (2.31 + .19 * Math.sin(j * 3.7) + .09 * v) * scale;
         const spark = Math.pow(.5 + .5 * Math.cos(j * 1.1 + time * 6), 7);
         const alert = !i && warning && j % 3 ? .93 : 0;
-        const glow = i ? (warning ? .95 : .49) + .23 * spark : fill * (1.08 + .37 * spark);
+        const glow = i ? (warning ? .95 : s.players[0].launches ? .49 : .22) + .23 * spark : fill * (1.08 + .37 * spark);
         add(g.a + arc / R, r + d, .71 * Math.sin(j * 3.7), yaw, size, glow,
           spark * (pass ? 1 : i && !warning ? .18 : .68), alert);
       }
     }
     if (journey) {
       const { a, turn, part } = journey;
-      for (let j = 0; j < 30; j++) {
-        const t = part * (1 - .76 * j / 30 * (1 - part));
+      for (let j = 0; j < 24; j++) {
+        const t = part * (1 - .76 * j / 24 * (1 - part));
         const phase = j * 2.4 + t * 8;
         const u = a + t * turn + .04 * Math.sin(phase) * (1 - part);
         const r = R - 2.86 - water(s, u).height, swing = Math.sin(phase * 1.7);
         add(u, r + swing * (1.28 + Math.sin(part * Math.PI)), Math.sin(j) * 1.3,
-          (turn < 0 ? Math.PI : 0) + .37 * swing, .94 - .013 * j, 1.3 - .019 * j, .49 * swing * swing);
+          (turn < 0 ? Math.PI : 0) + .37 * swing, 1.18 - .019 * j, 1.3 - .019 * j, .49 * swing * swing);
       }
     }
     light.height.value = height;

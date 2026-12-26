@@ -19,6 +19,7 @@ export function createView(canvas, params) {
   const sea = ocean(), fish = [flier(false), flier(true)], kind = params.get("lens");
   const near = new T.Scene();
   near.add(...fish.map(b => b.root));
+  scene.add(...fish.map(b => b.mirror));
   renderer.autoClear = false;
   const school = fry(), light = reflection(), mist = spray(), trails = slipstreams();
   const budget = pace(), guide = sight();
@@ -45,6 +46,10 @@ export function createView(canvas, params) {
       ]);
     },
     performance: budget.read,
+    screen({ x, y }) {
+      const p = new T.Vector3(x, -y, 0).project(camera);
+      return { x: (1 + p.x) * canvas.clientWidth / 2, y: (1 - p.y) * canvas.clientHeight / 2 };
+    },
     measure(ms) { if (budget.measure(ms)) size(); },
     reset(s, coming) {
       x = s.players[0].x; y = s.players[0].y;
@@ -61,20 +66,21 @@ export function createView(canvas, params) {
       mist.tick(s);
       trails.tick(s);
     },
-    draw(s, time, after = 0) {
+    draw(s, time, after = 0, waiting = 0) {
       const f = s.players[0];
       const aspect = canvas.clientWidth / canvas.clientHeight || 1;
       lens(camera, kind, x, y, aspect, canvas.clientHeight);
       // Let the last waves finish after the score has settled.
       const tick = s.tick + after / STEP;
       const water = after ? { ...s, tick, waves: s.waves.filter(w => tick - w.tick <= LIFE) } : s;
-      sea.draw(water, time, renderer, camera);
+      camera.updateMatrixWorld();
+      sea.draw(water, time, renderer, camera, waiting);
       fish.forEach((b, i) => b.draw(s.players[i], s.tick, time, camera, aspect));
       const { aim, claimed } = guide.read(s);
       school.draw(s, time, aim?.hit, canvas.height, claimed, after);
       mist.draw(s, canvas.height, after);
       trails.draw(s, after);
-      if (aim) light.draw(f, aim, time, renderer.getPixelRatio());
+      if (aim) light.draw(f, aim, time, renderer.getPixelRatio(), waiting);
       else light.group.visible = false;
       renderer.clear();
       renderer.render(scene, camera);

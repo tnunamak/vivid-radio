@@ -1,12 +1,14 @@
 import * as T from "/vendor/three-160.module.js";
 import { clamp, STEP } from "../../kit/run.mjs";
 
-// Two wet seams peel off a pair of fins only on a wave-assisted leap.
-// At the far end they still have the colour of the wave that threw it.
+// A borrowed wave leaves two colours on the beach. The inside seam
+// belongs to the fish. The outside seam belongs to the water that
+// picked it up. A boosted flight carries that colour into the air.
 const LIFE = 46;
 
 export function slipstreams() {
   const meshData = new T.BufferGeometry(), trails = [[], []];
+  const carrier = [0, 1];
   const capacity = trails.length * 2 * LIFE * 6;
   const position = new T.BufferAttribute(new Float32Array(capacity * 3), 3).setUsage(T.DynamicDrawUsage);
   const layer = new T.BufferAttribute(new Float32Array(capacity * 4), 4).setUsage(T.DynamicDrawUsage);
@@ -39,8 +41,15 @@ export function slipstreams() {
   function tick(s) {
     for (let i = 0; i < s.players.length; i++) {
       const f = s.players[i], line = trails[i];
-      if (!f.wet && f.since === s.tick) line.length = 0;
       while (line.length && s.tick - line[0].tick >= LIFE) line.shift();
+      if (f.wet && f.riding) {
+        const surf = s.events.find(e => e.kind === "surf" && e.who === i);
+        if (surf) carrier[i] = surf.from;
+        const force = clamp((Math.abs(f.coast) - 24) / 20, 0, 1);
+        line.push({ tick: s.tick, x: f.x, y: f.y, nx: -Math.sin(f.a), ny: -Math.cos(f.a),
+          wet: true, fish: i, red: carrier[i], force });
+        continue;
+      }
       const age = (s.tick - f.since) * STEP;
       if (f.wet || f.kick <= 8 || age > 1.16) continue;
       const speed = Math.hypot(f.vx, f.vy), dx = f.vx / speed, dy = f.vy / speed;
@@ -54,14 +63,16 @@ export function slipstreams() {
     let count = 0;
     function vertex(p, side, edge) {
       const t = Math.min(1, (s.tick - p.tick + after / STEP) / LIFE);
-      const width = (.21 + p.force * .45) * (1 - .73 * t);
-      const d = side * p.splay * (1 + .38 * t) + width * edge;
+      const width = (.24 + p.force * .53) * (1 - .73 * t);
+      const spread = p.wet ? (side < 0 ? .09 + 1.41 * t : 1.17 + 6.63 * t) : side * p.splay * (1 + .38 * t);
+      const d = spread + width * edge;
       position.setXYZ(count, p.x + d * p.nx, -p.y - d * p.ny, .18);
-      layer.setXYZW(count++, edge, t, p.force, p.red);
+      layer.setXYZW(count++, edge, t, p.force, p.wet && side > 0 ? p.fish : p.red);
     }
     for (const trail of trails) for (const side of [-1, 1]) {
       for (let j = 1; j < trail.length; j++) {
         const a = trail[j - 1], b = trail[j];
+        if (a.wet !== b.wet || a.tick + 1 !== b.tick) continue;
         vertex(a, side, -1); vertex(b, side, -1); vertex(b, side, 1);
         vertex(b, side, 1); vertex(a, side, 1); vertex(a, side, -1);
       }

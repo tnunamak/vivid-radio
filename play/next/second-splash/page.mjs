@@ -39,15 +39,26 @@ const preset = clamp(parseInt(params.get("level")) || 1, 1, 3);
 let upcoming = draw();
 let s, log, due, pointer, anchor, then, debt, tape, finished, readyAt, idle;
 
-function score(catcher) {
+function score(caught) {
   outputs.forEach((out, i) => {
     out.hidden = s.mode === "solo";
     out.replaceChildren(...Array.from({ length: WIN }, (_, j) => {
       const fin = document.createElement("i");
       if (j < s.score[i]) fin.className = "full";
-      if (catcher === i && j + 1 === s.score[i] && !tape) fin.classList.add("caught");
+      if (caught?.who === i && j + 1 === s.score[i] && !tape) fin.classList.add("caught");
       return fin;
     }));
+    if (i === caught?.who && !calm && !tape && !out.hidden) {
+      const p = view.screen(caught);
+      const fin = out.children[s.score[i] - 1], box = fin.getBoundingClientRect();
+      const x = p.x - box.left - box.width / 2, y = p.y - box.top - box.height / 2;
+      fin.animate([
+        { translate: x + "px " + y + "px", backgroundColor: "#ffb512", scale: 1.52, offset: 0 },
+        { translate: (x * .42 + (i ? 38 : -38)) + "px " + y * .41 + "px", backgroundColor: "#fff489", scale: 1.13, offset: .43 },
+        { translate: "0 0", scale: 1.65, offset: .76 },
+        { translate: "0 0", scale: 1 }
+      ], { duration: 510, easing: "ease-out" });
+    }
     out.setAttribute("aria-label", (i ? "Red" : "You") + " " + s.score[i]);
   });
   end.hidden = !s.over;
@@ -142,7 +153,7 @@ function tick() {
   }
   const events = step(s, finger);
   const catchEvent = events.find(e => e.kind === "scatter");
-  if (catchEvent) score(catchEvent.who);
+  if (catchEvent) score(catchEvent);
   if (!tape) {
     sound.hit(s, pressed);
     if (!muted && !calm && events.some(e => !e.who && e.kind === "leap" && e.kick > 16)) {
@@ -184,7 +195,8 @@ function frame(now) {
   if (!s.tick && !tape) idle = .31 * Math.sin((now - readyAt) * .00174);
   const after = s.over && !tape ? Math.max(0, now - finished) / 1000 : 0;
   const time = s.tick * STEP + after + idle * Math.max(0, 1 - s.tick / 96);
-  const aim = view.draw(s, time, after);
+  const waiting = !s.tick && !tape ? Math.max(0, (now - readyAt) / 1000) : 0;
+  const aim = view.draw(s, time, after, waiting);
   showPress(tape || calm ? 0 : firstPress(s));
   if (!tape) sound.fly(s, aim);
 }
@@ -201,6 +213,7 @@ if (!view) {
 } else {
   prepare();
   await view.prepare(s);
+  readyAt = performance.now();
   view.draw(s, 0);
   document.body.classList.add("ready");
   requestAnimationFrame(frame);

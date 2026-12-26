@@ -78,6 +78,16 @@ export function skylight(uniforms) {
         c = mix(c, vec3(1.,.98,.77), .84 * pow(facing, 44.));
         c += vec3(.22,.15,.057) * pow(facing, 65.);
         c = mix(c, vec3(1.,1.,.976), smoothstep(.983,.9846, facing));
+        // The long path of low sun through the water leaves a violet
+        // falloff and warm bands wherever it can still get through.
+        float dawn = 1. - smoothstep(.63, .87, .68 * sun.y / -sun.z);
+        float back = smoothstep(.04,.68,facing);
+        vec3 end = mix(vec3(.036,.046,.124),vec3(.19,.31,.69),smoothstep(-.77,.71,altitude));
+        end += vec3(.31,.22,.11) * (1.1 * veil + .13 * haze.g);
+        end = mix(end,vec3(.91,.48,.41),back * pow(facing,4.7));
+        end = mix(end,vec3(1.,.884,.57),smoothstep(.82,.98,facing));
+        end += vec3(.32,.24,.14) * (veil * 1.41 + pow(facing,48.));
+        c = mix(c,end,.88 * dawn);
         gl_FragColor = vec4(c,1.);
       }`,
   });

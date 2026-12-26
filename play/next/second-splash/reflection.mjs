@@ -4,7 +4,7 @@ import * as T from "/vendor/three-160.module.js";
 // a line through the school. They cannot predict another fish's jump.
 export function reflection() {
   const group = new T.Group();
-  const uniforms = { time: { value: 0 }, through: { value: 0 }, density: { value: 1 } };
+  const uniforms = { time: { value: 0 }, through: { value: 0 }, guide: { value: -1 }, density: { value: 1 }, lift: { value: 0 } };
   const image = new T.Mesh(new T.PlaneGeometry(11, 8.4), new T.ShaderMaterial({
     uniforms, transparent: true, depthTest: false, depthWrite: false,
     vertexShader: `
@@ -14,7 +14,7 @@ export function reflection() {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
       }`,
     fragmentShader: `
-      uniform float time, through;
+      uniform float time, through, lift;
       varying vec2 v;
       void main() {
         vec2 p = vec2(abs(v.x), v.y);
@@ -31,7 +31,18 @@ export function reflection() {
         vec3 c = mix(pearl,vec3(.007,.067,.118),shade);
         c = mix(c,pearl,1. - smoothstep(.02,.06,length(p - vec2(.099,-.27))));
         float a = 1. - smoothstep(.041,.15,fish);
-        gl_FragColor = vec4(c,max(.92 * a,.82 * ring));
+        float charge = smoothstep(.075,.67,abs(lift));
+        float roll = .5 + .5 * sin(time * 9.);
+        float crest = 1. - smoothstep(.051,.14,abs(d - .83 - .056 * roll));
+        float wing = smoothstep(.33,.61,abs(v.x)) * charge;
+        float glow = wing * (1. - smoothstep(.07,.2,abs(d - .81)));
+        vec3 colour = lift < .0 ? vec3(1.,.32,.21) : vec3(.03,.93,1.);
+        float edge = crest * wing;
+        vec3 band = mix(colour,vec3(1.),edge * .95);
+        band = mix(vec3(.015,.065,.18),band,.24 + .76 * smoothstep(.1,.97,crest));
+        c = mix(c,band,glow);
+        c += colour * max(0.,charge * shade * (.46 + .18 * roll));
+        gl_FragColor = vec4(c,max(max(.92 * a,.82 * ring),glow));
       }`,
   }));
   image.renderOrder = 3;
@@ -40,12 +51,16 @@ export function reflection() {
   const beads = new T.Points(path, new T.ShaderMaterial({
     uniforms, transparent: true, depthTest: false, depthWrite: false,
     vertexShader: `
-      uniform float time, density;
+      uniform float time, density, guide;
       varying float gleam;
       void main() {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy, 0., 1.);
         gleam = pow(.5 + .5 * cos(position.z - 6.1 * time), 3.);
-        gl_PointSize = density * (3.8 + 2.3 * gleam);
+        if (guide >= 0.) {
+          float dist = guide - position.z;
+          gleam = sin(3.14159 * clamp(dist / .30, .0, 1.));
+          gl_PointSize = density * (2.2 + 4.85 * gleam);
+        } else gl_PointSize = density * (3.8 + 2.3 * gleam);
       }`,
     fragmentShader: `
       uniform float through;
@@ -60,21 +75,30 @@ export function reflection() {
   beads.frustumCulled = false;
   beads.renderOrder = 2;
   group.add(image, beads);
-  return { group, draw(f, aim, time, density) {
-    group.visible = !!f.hand || !f.wet || !!f.launches;
+  return { group, draw(f, aim, time, density, waiting) {
+    group.visible = true;
+    // At rest a little flight of bubbles goes from white to the gold.
+    // Touch and the whole line is under the finger, with a true landing.
+    const idle = !f.launches && !f.hand;
+    const guide = (.12 + waiting / 2.76) % 1 * 1.54;
+    image.visible = !idle;
+    uniforms.guide.value = idle ? guide : -1;
     uniforms.time.value = time;
     uniforms.density.value = density;
-    uniforms.through.value = +aim.pass;
+    uniforms.lift.value = (aim.from ? -1 : 1) * (aim.kick || 0) / 36;
+    uniforms.through.value = idle ? Math.min(1,guide) : +aim.pass;
     image.position.set(aim.x, -aim.y, 0);
     image.rotation.z = aim.a;
-    const size = aim.pass ? .73 : .92;
+    const size = (aim.pass ? .69 : .92) + .175 * Math.abs(uniforms.lift.value);
     image.scale.setScalar(size);
-    beads.visible = !!f.hand;
+    beads.visible = !!f.hand || idle;
     if (!beads.visible) return;
-    let n = 0;
+    let n = 0, i = 0;
     for (const p of aim.dots) {
-      if (Math.hypot(p.x - aim.x, p.y - aim.y) < 4.5) break;
-      points.setXYZ(n, p.x, -p.y, n * .83);
+      if (n === points.count || Math.hypot(p.x - aim.x, p.y - aim.y) < 4.5) break;
+      const d = ++i / aim.dots.length;
+      if (idle && (d < guide - .30 || d > guide)) continue;
+      points.setXYZ(n, p.x, -p.y, idle ? d : n * .83);
       n++;
     }
     path.setDrawRange(0,n);

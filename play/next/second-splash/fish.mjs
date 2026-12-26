@@ -139,9 +139,36 @@ const finPaint = `
     c = mix(c,vec3(1.,.93,.54),rush * (.49 + .37 * line) * smoothstep(.05,.85,v));
     c = mix(c,spar,1. - smoothstep(.024,.079,u));
     c = mix(c,vec3(.013,.092,.17), ink * .91);
-    float alpha = clamp(.54 + .25 * v + .31 * line + .47 * ink + .16 * scarlet, 0., 1.);
+    float alpha = clamp(.64 + .22 * v + .26 * line + .46 * ink + .13 * scarlet, 0., 1.);
     gl_FragColor = vec4(c, alpha);
   }`;
+
+// The reflected fish uses the same spine and fin rays as its body. The
+// steep outside wall compresses the image in the direction of the beach.
+function wetSkin(geometry, vertexShader, u) {
+  const material = new T.ShaderMaterial({
+    uniforms: { ...u, border: { value: 0 } }, vertexShader,
+    side: T.DoubleSide, depthWrite: false, depthTest: false, transparent: true,
+    fragmentShader: `
+      uniform float time, scarlet, taut;
+      varying vec2 st;
+      void main() {
+        float x = gl_FragCoord.x, t = time * 3.;
+        float row = gl_FragCoord.y * .65 + x * .031 + 1.77 * sin(.088 * x + t)
+          + .81 * sin(.174 * x - t) - .56 * cos(.33 * x + t);
+        float glint = .5 + .5 * sin(row + sin(.23 * row + 9. * time) * 4.);
+        float clear = smoothstep(.0,.11,abs(st.x - .5));
+        vec3 deep = vec3(.0,.03,.095);
+        vec3 edge = mix(vec3(.24,.83,.97),vec3(.96,.22,.08),scarlet);
+        vec3 c = mix(deep,edge,glint * (.26 + .67 * clear));
+        gl_FragColor = vec4(c,(.087 + .28 * glint + .11 * taut) * (1. - .23 * st.y));
+      }`,
+  });
+  material.forceSinglePass = true;
+  const copy = new T.Mesh(geometry,material);
+  copy.frustumCulled = false;
+  return copy;
+}
 
 function model(red) {
   const body = new T.Group(), flesh = skin();
@@ -162,7 +189,10 @@ function model(red) {
   const fins = new T.Mesh(sails(), membrane);
   fins.frustumCulled = false;
   body.add(fins);
-  return { body, uniforms };
+  const mirror = new T.Group();
+  mirror.matrixAutoUpdate = false;
+  mirror.add(wetSkin(flesh,bodyVertex,uniforms),wetSkin(fins.geometry,finVertex,uniforms));
+  return { body, mirror, uniforms };
 }
 
 function heading(f) {
@@ -174,14 +204,14 @@ function heading(f) {
 }
 
 export function flier(red) {
-  const { body, uniforms: u } = model(red);
+  const { body, mirror, uniforms: u } = model(red);
   const root = new T.Group(), frame = new T.Group();
   const nose = new T.Vector3(), centre = new T.Vector3();
   root.add(frame); frame.add(body);
   let bearing, spread, lean, tension;
-  return { root,
+  return { root, mirror,
     reset(f, level = 1) {
-      root.visible = !!f;
+      root.visible = !!f; mirror.visible = !!f?.wet;
       if (!f) return;
       u.level.value = level;
       bearing = heading(f); spread = .56; lean = tension = 0;
@@ -192,7 +222,8 @@ export function flier(red) {
       const turn = Math.atan2(Math.sin(d), Math.cos(d));
       bearing += clamp(turn * .29, -.35, .35);
       const flying = !f.wet && tick - f.since > 12;
-      spread += ((f.hand ? 1 : flying ? .78 : .33) - spread) * .18;
+      const fan = f.hand && f.launches ? .72 + .37 * f.hand.spread : 1;
+      spread += ((f.hand ? fan : flying ? .78 : .33) - spread) * .18;
       const tilt = f.hand ? f.hand.dx * Math.cos(bearing) - f.hand.dy * Math.sin(bearing) : 0;
       lean += (clamp(tilt - turn * .77, -1, 1) - lean) * .16;
       tension += ((f.wet ? (launch(f).speed - K.low) / (K.high - K.low) : 0) - tension) * .15;
@@ -215,7 +246,20 @@ export function flier(red) {
       nose.set(f.x - Math.sin(bearing), -f.y + Math.cos(bearing), 0).project(camera);
       const facing = Math.atan2((centre.x - nose.x) * aspect, nose.y - centre.y);
       body.rotation.set(.14 + .43 * slap - tension * .22, lean * .52, facing, "ZXY");
-      const breathe = !tick ? .14 * (1 + Math.sin(time * 6.7)) : 0;
+      const breathe = !tick ? red ? -.18 : .23 * (1 + Math.sin(time * 6.7)) : 0;
+      mirror.visible = f.wet;
+      if (f.wet) {
+        const x = Math.sin(f.a), y = -Math.cos(f.a);
+        const edge = Math.hypot(f.x,f.y) + K.depth + 2.38 - .53 * f.pressure;
+        const k = 1.62 + .06 * Math.sin(time * 5);
+        body.updateWorldMatrix(true, false);
+        mirror.matrix.set(
+          1 - k*x*x, -k*x*y, 0, k*x*edge,
+          -k*x*y, 1 - k*y*y, 0, k*y*edge,
+          0,0,1,0, 0,0,0,1
+        ).multiply(body.matrixWorld);
+        mirror.matrixWorldNeedsUpdate = true;
+      }
       u.open.value = spread + .038 * Math.sin(time * 3.1) + breathe;
       u.bend.value = lean; u.taut.value = tension; u.rush.value = rush;
       u.time.value = time + (red ? 1.4 : 0);
