@@ -240,7 +240,7 @@ async function phoneFar() {
       if (!visible.has(kind)) { visible.add(kind); handed.push(kind) }
     })
   }}; let t = 0
-  return {far, camera, share, go, handed, rough, forms, fullCopies}
+  return {far, water, camera, share, go, handed, rough, forms, fullCopies}
 }
 test("a rough far picture never mixes the forms of two media", async () => {
   const {far, camera, share, go, handed} = await phoneFar()
@@ -293,6 +293,19 @@ test("only one full-size copy of the phone's far can be in flight", async () => 
   assert.deepEqual(fullCopies, [0])
   share(0, 1, 0, 0); go(9)
   assert.deepEqual(fullCopies.slice(0, 6), [0, 0, 0, 0, 0, 0], "finish the copy and free its draft before starting the next")
+})
+test("the phone refines the camera's medium before the far side of a plane", async () => {
+  for (const side of [0, 1]) {
+    const {far, water, camera, share, go, handed, fullCopies} = await phoneFar()
+    share(.94, 0, 0, .06); camera.lookAt(0, 0, -1)
+    water.uniforms.uPlaneOn.value = 1
+    water.uniforms.uPlane.value.set(0, 1, 0, side ? -1e6 : 1e6) // a portal prepares its white room alongside the current view
+    water.uniforms.uShare.value[1].set(0, 1, 0, 0)
+    const opening = far.open(camera); opening.next()
+    for (let i = 0; i < 430 && !fullCopies.length; i++) go(1)
+    assert.deepEqual(handed.slice().sort(), [0, 1, 3], "both sides have rough forms")
+    assert.equal(fullCopies[0], side, "the visible medium refines before the one across the plane")
+  }
 })
 test("a desktop's far is carved where the listener looks before the world is shown, and all of it in time", async () => {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})

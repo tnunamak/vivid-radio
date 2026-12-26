@@ -261,7 +261,11 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
   const tendFor = (now, camera, left) => {
     if (left <= 0) return left
     const before = renderer.getRenderTarget(), edge = view(camera), share = shares()
-    const kinds = [0, 1, 2, 3].sort((a, b) => share[b] - share[a]), here = kinds.filter(k => share[k] > .02)
+    // The portal fills the other medium's rows before its room is visible. Keep its forms ready, but sharpen the camera's side first.
+    const u = water.uniforms, p = u.uPlane.value, at = camera.position
+    const other = u.uPlaneOn.value > 0 && (p.x * at.x + p.y * at.y + p.z * at.z + p.w < 0 || (water.portal?.cam === 1 && !water.plane?.active))
+    const priority = quickOpen ? u.uShare.value[+other].toArray() : share
+    const kinds = [0, 1, 2, 3].sort((a, b) => priority[b] - priority[a] || share[b] - share[a]), here = kinds.filter(k => share[k] > .02)
     if (quickOpen && here.some(k => draft[k].carved < draft[k].tiles.length)) markView(camera, draftView)
     if (refining) markView(camera, fullView)
     while (left > 0) { const cost = tend(now, edge, share, kinds, here); left = cost === 99 ? 0 : left - cost }
