@@ -97,3 +97,29 @@ test("a phone that stays without a signal does not fill up", async () => {
   for (let i = 0; i < 120; i++) { for (let k = 0; k < 6; k++) q.recorder.fault("x".repeat(160)); for (let k = 0; k < 160; k++) q.recorder.idle("home", k, i); q.recorder.tick(); } await settle();
   assert.ok([...q.shelf.m.values()].join("").length < 1e6);
 });
+test("nothing played while recording was off is ever sent, not from a match that goes on, nor from one put down, nor in a later visit", async () => {
+  const sent = q => JSON.stringify(q.site.rows), runs = q => visits(q.site.rows).flatMap(v => v.runs);
+  // It began while recording was off, and goes on when it is on again.
+  const began = phone(); began.recorder.turn(false); began.go("open", { game: "leap" }); began.go("start", { seed: 5001 }); began.play(1); began.go("pause"); began.recorder.turn(true); began.go("resume"); began.play(.5); began.go("home"); began.recorder.flush(); await settle();
+  assert.deepEqual(runs(began), []); assert.doesNotMatch(sent(began), /"log"|5001/); began.go("open", { game: "leap" }); began.go("start", { seed: 5002 }); began.play(1); began.recorder.flush(); await settle(); assert.deepEqual(runs(began).map(r => r.seed), [5002], "the next match is recorded again"); watched(runs(began)[0]);
+  assert.doesNotMatch(sent(began), /"best"|"plays"/, "a best score from then says how it went");
+  // It began while recording was on, and ran while it was off.
+  const ran = phone(); ran.go("open", { game: "leap" }); ran.go("start", { seed: 5 }); ran.play(.5); ran.recorder.tick(); await settle(); const before = ran.site.rows.length; ran.recorder.turn(false); ran.play(.5); ran.recorder.turn(true); ran.go("pause"); ran.go("resume"); ran.play(.5); ran.go("home"); ran.recorder.flush(); await settle();
+  assert.doesNotMatch(JSON.stringify(ran.site.rows.slice(before)), /"log"|"start",\{"run"/);
+  // Put down while recording was off, or after it was turned on again, and carried on in another visit.
+  for (const late of [false, true]) {
+    const down = phone(); down.recorder.turn(false); down.go("open", { game: "root" }); down.go("start", { seed: 5 }); down.play(1); if (!late) down.go("home"); down.recorder.turn(true); if (late) down.go("home");
+    const next = phone({ keep: down.keep, shelf: down.shelf, site: down.site }); next.go("open", { game: "root" }); next.go("carry"); next.play(1); next.go("home"); next.recorder.flush(); await settle(); assert.deepEqual(runs(next), [], "put down " + (late ? "after" : "before")); assert.equal(next.recorder.hears(next.desk, 5), false);
+  }
+  // A page that was asleep missed the news. What is written on the phone counts.
+  const asleep = phone(); asleep.go("open", { game: "leap" }); asleep.go("start", { seed: 5 }); asleep.keep.set("quiet", true); asleep.play(1); asleep.recorder.tick(); asleep.recorder.away(true); await settle(); assert.equal(asleep.recorder.on, false); assert.deepEqual(asleep.site.rows, []);
+});
+test("what waits on the phone is thrown away when recording is turned off, and does not come in a later visit", async () => {
+  const first = phone({ site: { rows: [], up: false } }); first.go("open", { game: "leap" }); first.go("start", { seed: 5 }); first.play(1); first.recorder.tick(); await settle(); assert.ok(first.shelf.length > 0); const kept = [...first.shelf.m];
+  first.recorder.turn(false); for (const [k, v] of kept) first.shelf.setItem(k, v); /* another page wrote it in the same moment */ first.recorder.turn(true); first.site.up = true;
+  const later = phone({ keep: first.keep, shelf: first.shelf }); for (const f of later.timers.splice(0)) f(); later.recorder.flush(); await settle(); await settle(); assert.deepEqual(visits(later.site.rows).flatMap(v => v.runs), []);
+});
+test("a page that hears late that recording was turned off does not undo that it is on again", async () => {
+  const a = phone(), b = phone({ keep: a.keep, shelf: a.shelf }); b.go("open", { game: "leap" }); b.go("start", { seed: 5 }); b.play(.5); a.recorder.turn(false); a.recorder.turn(true); const number = a.keep.get("phone");
+  b.recorder.turn(false, true); assert.equal(a.keep.get("quiet"), false); assert.equal(a.keep.get("phone"), number); b.recorder.turn(true, true); b.go("pause"); b.go("resume"); b.play(.5); b.go("home"); b.recorder.flush(); await settle(); assert.deepEqual(visits(b.site.rows).flatMap(v => v.runs), []); assert.equal(b.site.rows.every(r => r.phone === number), true);
+});

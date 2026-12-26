@@ -60,6 +60,10 @@ test("matches, endings, restarts, changes of game and leaving are all recorded, 
   const told = await ask(["tell", "last", "--from", dir]); for (const line of [/Opened Double Cross\./, /Match 7, Puff\. Their first time\. Played against House 4\./, /Started over at/, /Went to another game at/, /Touched it \d+ times/, /The visit stops here/, /(You|The rival) won \d+ to \d+|A draw/]) assert.match(told, line); assert.doesNotMatch(told, /unsure|may be wrong|undefined|NaN/);
   assert.match(await ask(["compare", "whiptail", "--from", dir]), /whiptail: 2 runs by 1 phone/); assert.equal(JSON.parse(await ask(["state", "last", "1", "--from", dir])).state.over, true);
 });
+test("a match that just began is kept when the game is changed before the next picture", async () => {
+  const q = phone(), page = pageOf("doublecross"); q.desk.open("doublecross"); q.desk.look(page, 16); page.send("d", 200, 400); q.desk.open("whiptail", page); q.recorder.flush(); await new Promise(r => setTimeout(r, 5));
+  assert.deepEqual(gather({ trace: q.rows, play: [] })[0].runs.map(r => [r.game, r.end?.how, r.tape.log.length]), [["doublecross", "open", 1]]);
+});
 test("a page opened and never touched is a visit without a match", async () => {
   const q = phone(), page = pageOf("puff"); q.desk.open("puff"); for (let i = 0; i < 300; i++) { page.tick(); q.desk.look(page, 16); } q.recorder.flush(); await new Promise(r => setTimeout(r, 5));
   const [visit] = gather({ trace: q.rows, play: [] }); assert.equal(visit.runs.length, 0); assert.ok(visit.events.some(e => e.kind === "do" && e.game === "puff"));
@@ -106,4 +110,33 @@ test("a finished match is followed by a new draw, a restart keeps its own, and t
   const { page, swipe } = await open("whiptail"), line = () => page.textContent("#record"), stored = name => page.evaluate(name => JSON.parse(localStorage.getItem("lab:" + name)), name);
   assert.match(await line(), /^Plays are recorded without names/); assert.ok(await page.isVisible("#record")); await swipe(); const phone = await stored("phone"); await page.click("#off"); assert.deepEqual([await line(), await page.textContent("#off"), await stored("quiet"), await stored("phone")], ["Plays are not being recorded.", "Turn on", true, null]);
   await wait(300); const before = (await kept()).length; await swipe(); await page.goto("about:blank"); await wait(500); assert.equal((await kept()).length, before, "something was sent after it was turned off"); assert.ok(phone);
+});
+
+const lab = async t => { const data = await mkdtemp(join(tmpdir(), "next-lab-")), site = createLab({ data }); await new Promise(r => site.listen(0, "127.0.0.1", r)); const browser = await chromium.launch({ executablePath: browserAt }); t.after(async () => { await browser.close(); site.close(); await rm(data, { recursive: true }); }); return { browser, url: "http://127.0.0.1:" + site.address().port + "/", kept: async kind => rowsOf(await readFile(join(data, kind + ".jsonl"), "utf8").catch(() => "")) }; };
+test("turned off on one page and on again there, no page ever sends what was played between, not even in the next visit", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
+  const { browser, url, kept } = await lab(t), context = await browser.newContext({ viewport: { width: 412, height: 785 } }), next = await context.newPage(), live = await context.newPage(), wait = ms => new Promise(r => setTimeout(r, ms));
+  const swipe = async () => { await live.mouse.move(150, 500); await live.mouse.down(); await live.mouse.move(210, 430, { steps: 4 }); await live.mouse.up(); await wait(60); }, seed = () => live.evaluate(() => globalThis.lab.desk.match.session.seed), quiet = async want => { await next.click("#off"); await live.waitForFunction(want => globalThis.lab.recorder.on === want, !want); };
+  await next.goto(url + "next/"); await next.waitForFunction(() => !document.querySelector("header").className); await live.goto(url); await live.waitForFunction(() => globalThis.lab);
+  const start = async game => { await live.evaluate(game => { globalThis.lab.go("home"); globalThis.lab.go("open", { game }); globalThis.lab.go("start"); }, game); await swipe(); return seed(); }, go = name => live.evaluate(name => globalThis.lab.go(name), name);
+  // Pieces that cannot leave wait on the phone until it is told to be quiet.
+  await context.route("**/api/**", route => route.abort()); const off = [await start("leap")]; await live.evaluate(() => globalThis.lab.recorder.tick()); await wait(100); const waited = await live.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("lab:trace:")).length); assert.ok(waited > 0);
+  await quiet(true); await context.unroute("**/api/**"); off.push(await start("root")); await go("home"); off.push(await start("leap")); await go("pause"); await quiet(false);
+  await go("resume"); await swipe(); await live.evaluate(() => globalThis.lab.desk.match.s.end("Test")); await live.waitForFunction(() => globalThis.lab.desk.screen === "over"); await live.evaluate(() => globalThis.lab.go("rate", { feel: "fine" })); await live.waitForFunction(() => localStorage.getItem("lab:unsent") === "[]");
+  // The next visit: the page is loaded again, a long run is carried on, and a new match is played.
+  await live.goto("about:blank"); await live.goto(url); await live.waitForFunction(() => globalThis.lab); await live.evaluate(() => { globalThis.lab.go("open", { game: "root" }); globalThis.lab.go("carry"); }); await swipe(); await go("home"); await wait(2300);
+  const fresh = await start("leap"); await go("home"); await live.goto("about:blank"); await wait(600);
+  const trace = await kept("trace"), runs = gather({ trace, play: [] }).flatMap(v => v.runs), rows = await kept("play"), feel = await kept("feel");
+  assert.deepEqual(runs.map(r => r.seed), [fresh], "a match from before came"); assert.deepEqual(rows.map(r => r.seed), [fresh], "a finished match from before came"); assert.ok(off.every(seed => !JSON.stringify([trace, rows, feel]).includes(String(seed)))); assert.deepEqual(feel.map(f => [f.score, f.plays]), [[undefined, undefined]]);
+});
+test("starting Puff over at any moment, an older phone, and one bad picture leave every game going", { skip: !existsSync(browserAt) && "no browser here" }, async t => {
+  const { browser, url } = await lab(t), open = async (path, script) => { const page = await browser.newPage({ viewport: { width: 390, height: 640 } }), wrong = []; page.on("pageerror", e => wrong.push(e.message)); if (script) await page.addInitScript(script); await page.goto(url + "next/" + path + "/index.html?seed=5"); await page.waitForFunction(() => globalThis.playing?.s); return { page, wrong }; };
+  await t.test("Puff starts over while the house aims", async () => { const { page, wrong } = await open("puff"); for (const ms of [300, 150, 500, 700, 900]) { await page.waitForTimeout(ms); await page.click("button"); } await page.waitForTimeout(200); const tick = await page.evaluate(() => globalThis.playing.s.tick); await page.waitForTimeout(200); assert.deepEqual(wrong, []); assert.ok(await page.evaluate(() => globalThis.playing.s.tick) > tick, "it froze"); });
+  for (const { folder } of Object.values(GAMES)) await t.test(folder, async () => {
+    const { page, wrong } = await open(folder, () => { delete CanvasRenderingContext2D.prototype.roundRect; }), tick = () => page.evaluate(() => globalThis.playing.s.tick), swipe = async () => { await page.mouse.move(150, 480); await page.mouse.down(); await page.mouse.move(210, 420, { steps: 4 }); await page.mouse.up(); await page.waitForTimeout(400); };
+    await swipe(); assert.deepEqual(wrong, [], "it needs a brush an older phone has not got"); assert.ok(await tick() > 0);
+    await page.evaluate(() => { const p = CanvasRenderingContext2D.prototype, { arc } = p; p.arc = function () { p.arc = arc; throw new Error("one bad picture"); }; }); await page.waitForTimeout(100); const was = await tick(); await page.waitForTimeout(200); assert.deepEqual(wrong, ["one bad picture"]); assert.ok(await tick() > was, "one bad picture ended the game");
+  });
+  for (const folder of ["whiptail", "one-pearl"]) await t.test("a file dropped on " + folder + " is not a match", async () => {
+    const { page } = await open(folder); const same = await page.evaluate(async () => { const was = globalThis.playing.s, data = new DataTransfer(); data.items.add(new File([JSON.stringify({ seed: 1, ticks: 9, mode: "rival", log: [[0, "d", 1, 1]] })], "a.json")); const e = new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }); document.querySelector("canvas").dispatchEvent(e); await new Promise(r => setTimeout(r, 200)); return [globalThis.playing.s === was, globalThis.playing.log.length, e.defaultPrevented]; }); assert.deepEqual(same, [true, 0, true]);
+  });
 });

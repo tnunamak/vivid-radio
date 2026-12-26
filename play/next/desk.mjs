@@ -14,8 +14,10 @@ export function createDesk({ keep, recorder }) {
   const desk = {
     game: null, match: null, turn: null, screen: "title",
     do: name => name === "games" ? Object.keys(GAMES).map(id => ({ id, plays: plays(id) })) : null,
-    // Somebody came to this game, perhaps out of the middle of another.
-    open(id) { see(0); held = waiting = desk.match = null; desk.game = { id }; desk.screen = "title"; recorder?.see(desk, "open", { game: id }); },
+    // Somebody came to this game, perhaps out of the middle of another, which `page` still shows.
+    open(id, page) { desk.look(page, 0); held = waiting = desk.match = null; desk.game = { id }; desk.screen = "title"; recorder?.see(desk, "open", { game: id }); },
+    // Recording was turned off or on. A game that goes by itself was then already under way.
+    turned() { if (waiting?.s.tick) waiting = null; },
     // Every picture. A match begins with the first touch, and a new state on the page is a new match.
     look(page, ms) {
       see(ms); if (!page?.s) return;

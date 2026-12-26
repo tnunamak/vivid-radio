@@ -19,7 +19,15 @@ const zeros = edges => new Array(edges.length + 1).fill(0);
 // rules      a promise of the name of the exact rules on this page.
 // sound      () => [state, clock] of the audio, or nothing.
 export function createRecorder({ keep, shelf = null, post, about = () => ({}), rules = null, sound = () => null, muted = () => false, clock = Date.now, wait = (f, ms) => setTimeout(f, ms), every = (f, ms) => setInterval(f, ms) }) {
-  let visit, phone, started, n, events, queue, size, flying, cancel, run, runs, frames, heard, faults, skip, touched, rate, pause = 0, strikes = 0, off = keep.get("quiet") === true, stopped = off, hold = 0, pumping = false;
+  let visit, phone, started, n, events, queue, size, flying, cancel, run, runs, frames, heard, faults, skip, touched, rate, pause = 0, strikes = 0, off = keep.get("quiet") === true, stopped = off, hold = 0, pumping = false, latest = null;
+
+  // What was played while recording was off stays on the phone for good. A match that began or
+  // ran then is `apart` as long as this page lives. Its seed is kept too, because a long run may
+  // be carried on in a later visit. That there is a list at all says it was off once.
+  const apart = new WeakSet(), sessionOf = desk => desk.match?.session ?? desk.match, hushed = () => keep.get("hushed") ?? [];
+  const remember = seeds => keep.set("hushed", [...hushed().filter(q => !seeds.includes(q)), ...seeds].slice(-500));
+  const hush = session => { if (!session || apart.has(session)) return; apart.add(session); remember([session.seed]); };
+  const waiting = () => { const seeds = []; try { for (let i = 0; i < shelf.length; i++) { const name = shelf.key(i); if (name.startsWith("lab:run:")) seeds.push(JSON.parse(shelf.getItem(name))?.seed); } } catch { /* As below. */ } return seeds.filter(Number.isInteger); };
 
   const say = (kind, more) => { if (!stopped) events.push(more ? [Math.max(0, Math.round(clock() - started)), kind, more] : [Math.max(0, Math.round(clock() - started)), kind]); };
   const stored = () => { const names = []; try { for (let i = 0; i < shelf.length; i++) { const name = shelf.key(i); if (name.startsWith(SHELF)) names.push(name); } } catch { /* A private window has no shelf. */ } return names.sort(); };
@@ -74,12 +82,13 @@ export function createRecorder({ keep, shelf = null, post, about = () => ({}), r
   const here = () => ({ run: run.id, tick: run.session.s.tick, score: Math.round(run.session.s.score), mark: mark(run.session.s) });
   function finish(how, more) { note(); const { s } = run.session; say("end", { ...here(), how, ...(s.why && { why: s.why }), ...(s.won && { won: true }), ...more }); run.over = true; }
   function follow(desk, by) {
-    const session = desk.match?.session ?? desk.match;
+    let session = sessionOf(desk); if (session) latest = session;
+    if (by === "carry" && hushed().includes(session?.seed)) hush(session); if (session && apart.has(session)) session = null;
     if (run && run.session !== session) { if (!run.over) finish(by, { quit: true }); run = null; }
     if (!run && session) {
       const { game, turn } = desk, card = turn ? null : desk.do("games").find(q => q.id === game.id), carried = by === "carry";
       run = { session, id: runs++, at: 0, tick: -1, over: false, beat: -1 };
-      say("start", { run: run.id, game: turn ? turn.pair.game : game.id, ...(turn && { version: Object.keys(turn.pair.rules).find(name => turn.pair.rules[name] === game) }), edition: game.edition ?? 1, seed: session.seed, height: session.height, ...(session.tune && { tune: session.tune }), level: session.level ?? 0, ...(card && { best: card.best, plays: card.plays }), ...(carried && { carried, tick: session.s.tick }) });
+      say("start", { run: run.id, game: turn ? turn.pair.game : game.id, ...(turn && { version: Object.keys(turn.pair.rules).find(name => turn.pair.rules[name] === game) }), edition: game.edition ?? 1, seed: session.seed, height: session.height, ...(session.tune && { tune: session.tune }), level: session.level ?? 0, ...(card && !keep.get("hushed") && { best: card.best, plays: card.plays }), ...(carried && { carried, tick: session.s.tick }) });
       if (carried) note();
     }
     if (run && !run.over && session.s.over) finish("over");
@@ -112,7 +121,20 @@ export function createRecorder({ keep, shelf = null, post, about = () => ({}), r
     tick() { cut(); pump(); },
   };
   // Nothing here may reach the game. After a few failures it stops trying.
-  function safe(work) { return (...a) => { if (stopped && work !== does.tick) return; try { const answer = work(...a); answer?.catch?.(() => { strikes++; }); } catch { if (++strikes > 5) stopped = true; } }; }
+  function safe(work) { return (...a) => {
+    // A page that was asleep missed being told. What the phone has written down counts.
+    try { if (!off && ![does.frame, does.touch, does.drew].includes(work) && keep.get("quiet") === true) turn(false, true); if (off && [does.see, does.frame].includes(work)) hush(latest = sessionOf(a[0]) ?? latest); } catch { /* As below. */ }
+    if (stopped && work !== does.tick) return; try { const answer = work(...a); answer?.catch?.(() => { strikes++; }); } catch { if (++strikes > 5) stopped = true; }
+  }; }
+  // Off means off: what was not sent is thrown away, and so is this phone's number.
+  // A page that was `told` by another cleans up after itself, and leaves what they share alone.
+  function turn(on, told = false) {
+    try {
+      off = !on; if (!told) keep.set("quiet", off); if (on === !stopped) return; hush(latest); for (const name of stored()) if (!told || name.startsWith(SHELF + visit)) shelf.removeItem(name);
+      if (on) { remember(waiting()); stopped = false; strikes = 0; return void safe(begin)(); }
+      stopped = true; cancel?.abort(); events = []; queue = []; run = frames = null; if (!told) for (const name of ["phone", "visits", "unsent"]) keep.set(name, null);
+    } catch { stopped = true; }
+  }
   const recorder = Object.fromEntries(Object.entries(does).map(([name, work]) => [name, safe(work)]));
   every(() => { if (!stopped) recorder.tick(); }, EVERY);
   if (!stopped) safe(begin)();
@@ -120,13 +142,8 @@ export function createRecorder({ keep, shelf = null, post, about = () => ({}), r
   return Object.defineProperties(recorder, Object.getOwnPropertyDescriptors({
     get on() { return !off; }, // Known here too, for a phone that keeps nothing.
     get visit() { return stopped ? null : visit; }, get run() { return run?.id ?? null; },
-    // Off means off: what was not sent is thrown away, and so is this phone's number.
-    turn(on) {
-      try {
-        off = !on; keep.set("quiet", off); if (on === !stopped) return; stopped = !on; strikes = 0;
-        if (on) return void safe(begin)();
-        cancel?.abort(); events = []; queue = []; run = frames = null; for (const name of stored()) shelf.removeItem(name); keep.set("phone", null); keep.set("visits", null);
-      } catch { stopped = true; }
-    },
+    turn,
+    // May a match be sent by any other way? The one on the desk, or a run that waits, by its seed.
+    hears(desk, seed) { try { return !off && keep.get("quiet") !== true && !apart.has(sessionOf(desk) ?? {}) && !hushed().includes(seed); } catch { return false; } },
   }));
 }

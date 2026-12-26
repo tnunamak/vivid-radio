@@ -14,7 +14,7 @@ let frame = null, desk = null, recorder = null, game = null, last = 0;
 const page = () => frame?.contentWindow?.playing;
 
 function open(id) {
-  game = id; desk?.open(id); frame?.remove(); const { name, folder } = GAMES[id]; document.title = name;
+  game = id; desk?.open(id, page()); frame?.remove(); const { name, folder } = GAMES[id]; document.title = name;
   // A new frame each time leaves nothing behind for the Back button.
   const mine = frame = Object.assign(document.createElement("iframe"), { title: name, src: folder + "/index.html?seed=" + chance(2 ** 31) });
   mine.onload = () => {
@@ -39,10 +39,11 @@ const recording = import("../kit/recorder.mjs").then(({ createRecorder }) => cre
 recorder = await recording;
 // The same words and the same switch as on the page of the live games.
 const say = () => { document.querySelector("header").className = recorder ? "" : "without"; document.querySelector("#record").textContent = recorder?.on ? "Plays are recorded without names, to make the games better." : "Plays are not being recorded."; document.querySelector("#off").textContent = recorder?.on ? "Turn off" : "Turn on"; };
-document.querySelector("#off").onclick = () => { recorder.turn(!recorder.on); say(); }; say();
+const turn = (on, told) => { desk.look(page(), 0); recorder?.turn(on, told); desk.turned(); say(); };
+document.querySelector("#off").onclick = () => turn(!recorder.on); say();
 desk = createDesk({ keep, recorder }); desk.open(game);
-document.addEventListener("visibilitychange", () => recorder?.away(document.hidden));
-addEventListener("pagehide", () => recorder?.flush());
-addEventListener("storage", e => { if (e.key === "lab:quiet") { recorder?.turn(e.newValue !== "true"); say(); } });
+document.addEventListener("visibilitychange", () => { desk.look(page(), 0); recorder?.away(document.hidden); });
+addEventListener("pagehide", () => { desk.look(page(), 0); recorder?.flush(); });
+addEventListener("storage", e => { if (e.key === "lab:quiet") turn(e.newValue !== "true", true); });
 addEventListener("error", e => recorder?.fault(e.message, (e.filename ?? "").split("/").pop() + ":" + e.lineno));
 requestAnimationFrame(function look(now) { requestAnimationFrame(look); desk.look(page(), now - last); last = now; });

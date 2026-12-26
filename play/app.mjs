@@ -25,7 +25,12 @@ const post = (kind, body) => (recorder ? !recorder.on : keep.get("quiet") === tr
 // What somebody said is too dear to lose to a bad signal, so it waits here until it is taken.
 const unsent = keep.get("unsent") ?? []; let sending = Promise.resolve();
 const flush = () => { sending = sending.then(async () => { while (unsent.length && await post("feel", unsent[0])) { unsent.shift(); keep.set("unsent", unsent); } }); };
-const tell = (kind, body) => { if (kind !== "feel") return post(kind, body); unsent.push(body); keep.set("unsent", unsent); flush(); };
+const tell = (kind, body) => {
+  // Without the recorder nobody knows whether a match ran while recording was off, so it is not sent.
+  if (kind !== "feel") return recorder?.hears(desk, body.seed) ? post(kind, body) : Promise.resolve(true);
+  if (recorder ? !recorder.on : keep.get("quiet") === true) return; if (keep.get("hushed")) body = { ...body, score: undefined, plays: undefined }; unsent.push(body); keep.set("unsent", unsent); flush();
+};
+const turn = (it, on, told) => { it?.turn(on, told); if (!on) { unsent.length = 0; keep.set("unsent", unsent); } };
 // Asked for beside the games, so that it never makes anybody wait.
 const watching = location.hash === "#watch", recording = watching ? Promise.resolve(null) : import("./kit/recorder.mjs").catch(() => null), named = fetch("stamp.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(q => q?.rules, () => null);
 const [games, pairs] = await Promise.all([load(), loadPairs()]);
@@ -180,8 +185,8 @@ for (const b of all(".home")) b.onclick = () => inside ? lab.out?.() : history.s
 addEventListener("popstate", () => { const id = location.hash.slice(1); id === "choose" ? go("choose", {}, { push: false }) : games.some(q => q.id === id) ? go("open", { game: id }, { push: false }) : go("home"); });
 // A tap on nothing often means that something looked like a button.
 document.addEventListener("click", e => { if (e.target !== field && !e.target.closest?.("button")) recorder?.idle(e.target.closest?.("#home, #choose, #title, #over, #pause")?.id ?? "stage", e.clientX, e.clientY); });
-$("#record button").onclick = () => { recorder.turn(!recorder.on); if (!recorder.on) { unsent.length = 0; keep.set("unsent", unsent); } show(); };
-addEventListener("storage", e => { if (e.key === "lab:quiet") { (recorder ?? parked)?.turn(e.newValue !== "true"); if (desk.screen === "home") show(); } });
+$("#record button").onclick = () => { turn(recorder, !recorder.on); show(); };
+addEventListener("storage", e => { if (e.key === "lab:quiet") { turn(recorder ?? parked, e.newValue !== "true", true); if (desk.screen === "home") show(); } });
 addEventListener("error", e => recorder?.fault(e.message, (e.filename ?? "").split("/").pop() + ":" + e.lineno)); addEventListener("unhandledrejection", e => recorder?.fault(e.reason?.message ?? "A promise failed", String(e.reason?.stack ?? "").split("\n")[1]?.trim().split("/").pop()));
 const pause = () => { if (desk.screen === "play") { thumb = null; go("pause"); } };
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); recorder?.away(document.hidden); });
@@ -197,5 +202,5 @@ globalThis.lab = { desk, go, get recorder() { return recorder; },
   async enter() { rest = false; recorder ??= parked ?? await record(); document.documentElement.classList.remove("peek"); if (desk.screen !== "title") return; go("open", { game: desk.game.id }); if (ready(desk.game)) $("#title").onclick(); },
 };
 if (inside) { for (const b of all(".home")) b.textContent = "Back to the sea"; $("#pause").append(Object.assign(document.createElement("p"), { id: "told", className: "tip" })); $("#told").innerHTML = "Plays are recorded without names, to make the games better. <button></button>";
-  const said = () => { $("#told button").textContent = (keep.get("quiet") === true) ? "Turn on" : "Turn off"; }; said(); $("#told button").onclick = () => { recorder?.turn(!recorder.on); said(); }; }
+  const said = () => { $("#told button").textContent = (keep.get("quiet") === true) ? "Turn on" : "Turn off"; }; said(); $("#told button").onclick = () => { if (recorder) turn(recorder, !recorder.on); said(); }; }
 if (watching) globalThis.lab.viewer = await import("./kit/viewer.mjs").then(m => m.open()); else requestAnimationFrame(frame);

@@ -60,22 +60,8 @@ window.whiptail = {
   record: () => ({ seed:s.seed, mode:s.mode, interrupt:s.interrupt, parry:s.parry, reel:s.reel, ticks:s.tick, log:log.slice() }),
   replay: reset,
 };
-// A local recording dropped onto the pool plays once and holds the last
-// picture for inspection. The next press starts a live bout.
-canvas.ondragover = e => e.preventDefault();
-canvas.ondrop = async e => {
-  e.preventDefault();
-  const file = e.dataTransfer.files[0];
-  if (!file || !file.name.endsWith(".json")) return;
-  sound.ready();
-  try {
-    const tape = JSON.parse(await file.text());
-    if (Number.isInteger(tape.seed) && Number.isInteger(tape.ticks) &&
-        ["rival","solo"].includes(tape.mode) && Array.isArray(tape.log) &&
-        tape.log.every(row => Array.isArray(row) && Number.isInteger(row[0]) &&
-          ["d","m","u","c"].includes(row[1]) && Number.isFinite(row[2]) && Number.isFinite(row[3]))) reset(tape);
-  } catch { /* Ignore unrelated files. */ }
-};
+// A file let go over the pool must not take the place of the page.
+canvas.ondragover = canvas.ondrop = e => e.preventDefault();
 function tick() {
   while (film ? film.log[log.length]?.[0] <= s.tick : queued.length) {
     const [key,x,y] = film ? film.log[log.length].slice(1) : queued.shift();
@@ -299,6 +285,7 @@ function pad() {
   }
 }
 function frame(now) {
+  requestAnimationFrame(frame); // First, so that one bad picture is only one.
   const dt = Math.min(1/12,(now-(last??now))/1000); last=now;
   if (running && !s.over && (!film || s.tick<film.ticks)) {
     owed += dt;
@@ -315,7 +302,7 @@ function frame(now) {
       line(u-x*5-d*y*5,v-y*5+d*x*5,u,v,white,2.3);
     }
   }
-  effects(); pad(); requestAnimationFrame(frame);
+  effects(); pad();
 }
 requestAnimationFrame(frame);
 // For the page around this one, which records the match: ../desk.mjs.
