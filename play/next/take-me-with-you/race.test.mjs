@@ -371,6 +371,17 @@ test("Gold cannot strand a player without another route or steal the first few h
   }
 });
 
+test("a thread only starts with a real second route beyond the closing hand", () => {
+  for (const leaves of [true, false]) {
+    const s = crossing(), [p, , spare] = s.bodies;
+    if (leaves) spare.vx = p.vx - 6;
+    assert.equal(approach(p, spare), 0);
+    step(s);
+    assert.equal(!!s.contest, !leaves);
+    assert.equal(s.events.some(e => e.kind === "challenge"), !leaves);
+  }
+});
+
 test("a rival cannot close their own lit arm on a different hand without warning", () => {
   const s = crossing(4, false), [r] = s.crew;
   const [p, b] = s.bodies, gold = s.bodies[r.id];

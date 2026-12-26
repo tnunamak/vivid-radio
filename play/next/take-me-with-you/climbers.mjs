@@ -155,15 +155,17 @@ export function move(s, r) {
   }
 }
 
-// A genuine second catch, even for a hand which learns of the loss
-// half a second late. Never count the taker or the person they now hold.
-function escape(s, by, id) {
+// Look beyond the threatened catch, allowing half a second to see
+// the loss. A rival can change course, so never build a warning on
+// their flight. Check again on the actual tick before taking anything.
+function escape(s, by, id, ahead = 0) {
   const p = s.bodies[0];
   let next = null, best = -Infinity;
   for (const b of s.bodies) {
     if (!b.id || b.id === id || b.id === by || b.link != null || b.wait > s.tick || inMoon(s, b)) continue;
-    const eta = approach(p, b, 108);
-    if (eta === Infinity || !canMeet(s, p, b, Math.max(eta, 62 * K.step))) continue;
+    if (ahead && b.badge) continue;
+    const eta = approach(p, b, ahead + 108);
+    if (eta === Infinity || !canMeet(s, p, b, Math.max(eta, (ahead + 62) * K.step))) continue;
     const score = b.vy + .6 * (b.y - p.y) - eta * 2;
     if (score > best) { next = b.id; best = score; }
   }
@@ -182,6 +184,7 @@ function challenge(s, r, p, b, shown) {
         (wrap(b.x - hero.x) < 0) === (wrap(s.bodies[s.focus].x - hero.x) < 0)) return false;
   }
   if (!canMeet(s, p, b, ticks * K.step) || !canMeet(s, hero, b, ticks * K.step)) return false;
+  if (escape(s, r.id, b.id, ticks) == null) return false;
   r.plan.at = at;
   s.contest = { by: r.id, id: b.id, since: s.tick, at, left: wrap(b.x - hero.x) < 0 };
   s.events.push({ kind: "challenge", by: r.id, id: b.id });
