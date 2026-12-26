@@ -19,18 +19,19 @@ function diver(id, silk, x, y, vx, vy, leap) {
 }
 export function start(seed = 1) {
   const r = random(seed), moon = r.in(1.5, 3.2);
-  const bodies = [diver(0, -1, 0, 2.6, 0, 5.4, 8.7), diver(1, 0, .5, 4.9, 0, 5.4, 11)];
+  const bodies = [diver(0, -1, 0, 2.6, 0, 5.4, 8.7), diver(1, 0, .5, 4.9, 0, 7.7, 11)];
   // Divers arrive at different points in their own leaps. Spread the apexes
   // as well as the launch times so the first empty hand has somewhere to go.
   for (let i = 0; i < 12; i++) {
-    const silk = i % 3 + 1, apex = 4 + (i + r()) * 1.62;
+    const silk = i % 3 + 1, apex = 4 + (i + r()) * 2.22;
     const leap = Math.sqrt(2 * K.gravity * apex), vx = r.in(-2.3, 2.3);
     const t = r.in(-1, 1) * leap / K.gravity;
-    bodies.push(diver(i + 2, silk, r.in(-7.5, 7.5), apex - K.gravity * t * t / 2, vx, -K.gravity * t, leap));
+    const x = apex < 20 ? r.in(-7.5, 7.5) : wrap(moon + r.in(-2.8, 2.8) + vx * t);
+    bodies.push(diver(i + 2, silk, x, apex - K.gravity * t * t / 2, vx, -K.gravity * t, leap));
   }
   return {
     seed, tick: 0, awake: false, over: false, winner: null, score: [0, 0], moon, bodies,
-    finger: null, grip: null, focus: 1, high: 2.6, catches: 0, splashes: 0, events: [],
+    finger: null, grip: null, focus: 1, other: null, high: 2.6, catches: 0, splashes: 0, events: [],
   };
 }
 
@@ -47,22 +48,33 @@ export function approach(p, b) {
   const drop = K.gravity * t * t / 2;
   return t <= K.preview * K.step && p.y + p.vy * t > drop && b.y + b.vy * t > drop ? t : Infinity;
 }
-function choose(s) {
+// The light goes straight through a lone diver. Enter holding hands.
+// Show at most one offer on each side. A hand that is already reaching
+// keeps its choice until the pair meets or the paths no longer intersect.
+function offers(s) {
   const p = s.bodies[0];
-  let best = Infinity, id = null;
+  if (inMoon(s, p)) { s.focus = s.other = null; return; }
+  let left = null, right = null, l = Infinity, r = Infinity;
+  const reaching = s.finger && !s.finger.spent;
   for (let i = 1; i < s.bodies.length; i++) {
     const b = s.bodies[i];
-    if (b.wait > s.tick) continue;
+    if (b.wait > s.tick || inMoon(s, b)) continue;
     const t = approach(p, b);
-    const value = t + .024 * Math.hypot(wrap(b.x - p.x), b.y - p.y) - (s.focus === i ? .13 : 0);
-    if (value < best) { best = value; id = i; }
+    if (t === Infinity) continue;
+    const x = wrap(b.x - p.x);
+    const value = t + .024 * Math.hypot(x, b.y - p.y) - (s.focus === i ? (reaching ? 1 : .13) : 0);
+    if (x < 0 && value < l) { l = value; left = i; }
+    if (x >= 0 && value < r) { r = value; right = i; }
   }
-  return id;
+  s.focus = l < r ? left : right;
+  s.other = l < r ? right : left;
 }
 function catchHand(s) {
   const id = s.focus;
-  if (id == null || approach(s.bodies[0], s.bodies[id]) !== 0) return;
-  s.grip = { id, loaded: -1, x: 0, y: 0, nx: 0, ny: 0, pull: 0, effort: 0 };
+  if (id == null || inMoon(s, s.bodies[0]) || inMoon(s, s.bodies[id]) || approach(s.bodies[0], s.bodies[id]) !== 0) return;
+  s.other = null;
+  s.grip = { id, loaded: -1, x: 0, y: 0, nx: 0, ny: 0, pull: 0, effort: 0, following: true };
+  if (s.finger.flying) s.finger.sx = s.finger.x;
   s.finger.spent = true;
   s.catches++;
   s.events.push({ kind: "catch", id });
@@ -77,7 +89,11 @@ function letGo(s, who) {
 function touch(s, [letter, x, y]) {
   if (letter === "d" && !s.finger) {
     s.awake = true;
-    s.finger = { x, y, sx: x, sy: y, spent: false };
+    s.finger = { x, y, sx: x, sy: y, spent: false, flying: false };
+    if (s.other != null && Math.abs(x - 200) > 12) {
+      const side = wrap(s.bodies[s.other].x - s.bodies[0].x);
+      if ((side < 0) === (x < 200)) [s.focus, s.other] = [s.other, s.focus];
+    }
     catchHand(s);
   } else if (letter === "m" && s.finger) {
     s.finger.x = x;
@@ -88,6 +104,19 @@ function touch(s, [letter, x, y]) {
   }
 }
 
+// An empty sleeve can catch the wind. Pulling left sends the body right
+// just as it would on a throw. The drag never lifts it or checks a faster
+// throw, and a hand already in sight keeps its exact approach.
+function sail(s, p) {
+  const f = s.finger;
+  if (!f || f.spent || s.focus != null) return;
+  const dx = f.sx - f.x;
+  if (Math.abs(dx) < 8) return;
+  f.flying = true;
+  const wind = clamp((Math.abs(dx) - 8) / 58, 0, 1), side = Math.sign(dx);
+  p.vx += side * wind * clamp((6 - side * p.vx) * 4, 0, 14) * K.step;
+}
+
 // Pulling changes the desired separation, never the speed of the pair's
 // centre. Returning the thumb to the start lets a tug go through empty silk.
 function swing(s, p, b) {
@@ -96,6 +125,7 @@ function swing(s, p, b) {
   const dx = (f.x - f.sx) * K.gain, dy = (f.sy - f.y) * K.gain;
   const pull = Math.hypot(dx, dy);
   g.pull = clamp(pull - K.slack, 0, 5);
+  if (g.pull) g.following = false;
   g.effort = 0;
   if (g.loaded < 0) {
     if (!g.pull && length < K.arm - .005) return;
@@ -107,11 +137,15 @@ function swing(s, p, b) {
   }
   const tug = stroke(HOUSE[b.silk], s.tick - g.loaded, g.nx, g.ny);
   if (!tug) return letGo(s, "them");
-  if (!g.pull) return;
-  const ax = K.spring * (x - g.x - dx * g.pull / pull + tug.x) + K.damp * (b.vx - p.vx);
-  const ay = K.spring * (y - g.y - dy * g.pull / pull + tug.y) + K.damp * (b.vy - p.vy);
-  const force = Math.hypot(ax, ay), dt = K.step / Math.max(1, force / K.force);
-  g.effort = Math.min(1, force / K.force);
+  // A straight, resting arm follows the partner. Give the arm back after
+  // starting a sweep and it folds. This is how to skip one beat of a tug.
+  if (!g.pull && !g.following) return;
+  const scale = pull ? g.pull / pull : 0;
+  const ax = K.spring * (x - g.x - dx * scale + tug.x) + K.damp * (b.vx - p.vx);
+  const ay = K.spring * (y - g.y - dy * scale + tug.y) + K.damp * (b.vy - p.vy);
+  const force = Math.hypot(ax, ay), strength = g.following ? .78 : 1;
+  const dt = strength * K.step / Math.max(1, force / K.force);
+  g.effort = strength * Math.min(1, force / K.force);
   p.vx += ax * dt; p.vy += ay * dt;
   b.vx -= ax * dt; b.vy -= ay * dt;
 }
@@ -135,7 +169,11 @@ function sea(s, b) {
   if (b.vy >= 0) return;
   const impact = -b.vy;
   b.vy = Math.max(b.leap, K.bounce * impact);
-  b.vx = b.vx * .7;
+  // The high fountain falls back through the moon. A hand still under
+  // tension, or a faster rebound earned by a throw, keeps its own course.
+  if (b.leap * b.leap >= 40 * K.gravity && b.vy === b.leap && s.grip?.id !== b.id) {
+    b.vx = wrap(s.moon - b.x) * K.gravity / b.vy;
+  } else b.vx *= .7;
   b.wet = s.tick;
   if (b.id === 0) s.splashes++;
   s.events.push({ kind: "splash", id: b.id, x: b.x, impact });
@@ -149,6 +187,7 @@ export function step(s, due = []) {
   if (!s.awake) return;
   const p = s.bodies[0];
   if (s.grip) swing(s, p, s.bodies[s.grip.id]);
+  else sail(s, p);
   for (const b of s.bodies) {
     b.x += b.vx * K.step;
     b.y += (b.vy - K.gravity * K.step / 2) * K.step;
@@ -158,7 +197,7 @@ export function step(s, due = []) {
   for (const b of s.bodies) sea(s, b);
   s.high = Math.max(s.high, p.y);
   if (!s.grip) {
-    s.focus = choose(s);
+    offers(s);
     if (s.finger && !s.finger.spent) catchHand(s);
   }
   if (s.grip && inMoon(s, p) && inMoon(s, s.bodies[s.grip.id])) {

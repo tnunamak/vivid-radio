@@ -28,7 +28,7 @@ function size() {
   width = w / unit; height = h / unit;
 }
 function touch(e, key) {
-  queued.push([key, tenth(e.clientX / unit), tenth(e.clientY / unit)]);
+  queued.push([key, tenth(200 + (e.clientX - innerWidth / 2) / unit), tenth(e.clientY / unit)]);
 }
 canvas.onpointerdown = e => {
   if (pointer !== null || e.button !== 0) return;

@@ -1,5 +1,5 @@
 import { ink } from "./ink.mjs";
-import { K, wrap } from "./rules.mjs";
+import { K, inMoon, wrap } from "./rules.mjs";
 import { HOUSE, stroke } from "./hands.mjs";
 
 export function picture(gl) {
@@ -20,7 +20,7 @@ export function picture(gl) {
     if (joined && f) g.line(x(p), y(p), x(f), y(f), 2, 0xc0c0c0);
     for (let i = s.bodies.length - 1; i >= 0; i--) {
       const b = s.bodies[i], u = x(b), v = y(b), r = zoom * .18;
-      const c = b === p ? 0xffffff : b === f ? 0xffdc80 : 0x888c96;
+      const c = inMoon(s, b) && !s.grip ? 0x171920 : b === p ? 0xffffff : b === f || b.id === s.other ? 0xffdc80 : 0x888c96;
       g.disc(u, v - 1.35 * r, r, c);
       g.line(u, v - r / 2, u, v + 2 * r, r, c);
       for (const a of [-1, 1]) {

@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { tenth } from "../../kit/run.mjs";
+import { mark } from "../../kit/session.mjs";
+import { pack, unpack } from "../../kit/tape.mjs";
+import { look, rulesOf } from "../games.mjs";
 import { K, approach, inMoon, start, step, wrap } from "./rules.mjs";
 import { HOUSE, stroke } from "./hands.mjs";
 
@@ -18,14 +21,15 @@ function finger(at, trace) {
 }
 
 function throwHeight(pull, duration) {
-  const s = start(17), trace = [[30, 0, 0], [47, 0, pull], [30 + duration, 0, pull]];
+  const s = start(17), trace = [[30, 0, 0], [30 + Math.min(17, duration - 1), 0, pull], [30 + duration, 0, pull]];
   while (s.tick < 31 + duration) step(s, finger(s.tick, trace));
   const [p] = s.bodies;
   return p.y + Math.max(0, p.vy) ** 2 / (2 * K.gravity);
 }
 test("the weight is in the sweep, and lifting late loses the throw", () => {
-  const tap = throwHeight(0, 48), half = throwHeight(45, 48), full = throwHeight(100, 54);
+  const tap = throwHeight(0, 10), half = throwHeight(45, 48), full = throwHeight(100, 54);
   assert.ok(tap < 5 && half > tap + 6 && full > half + 3);
+  assert.ok(throwHeight(0, 48) > tap + 1 && throwHeight(0, 48) < half - 4);
   assert.ok(throwHeight(100, 25) < half && throwHeight(100, 84) < half);
 });
 
@@ -78,17 +82,93 @@ test("riding the second tug works in both directions. Staying taut or swapping t
   }
 });
 
-test("an early reach waits for the actual meeting across the seam. A solo pass never wins", () => {
+test("an early reach waits for the actual meeting across the seam", () => {
   const s = start(83), [p, b] = s.bodies;
-  s.awake = true; s.moon = 7; s.bodies.length = 2;
+  s.awake = true; s.moon = 0; s.bodies.length = 2;
   Object.assign(p, { x: 7.3, y: K.moon, vx: 0, vy: 0 });
   Object.assign(b, { x: -7.3, y: K.moon - 4, vx: 0, vy: 6 });
   assert.ok(approach(p, b) > 0 && approach(p, b) < Infinity);
   step(s, [["d", 200, 490]]);
-  assert.ok(!s.grip && !s.over && inMoon(s, p));
+  assert.ok(!s.grip && !s.over);
   while (s.tick < 60 && !s.over && !s.grip) step(s);
   assert.ok(s.grip && Math.hypot(wrap(p.x - b.x), p.y - b.y) <= K.reach);
   step(s, [["c", 200, 490]]);
   assert.equal(s.grip, null);
   assert.equal(s.finger, null);
+});
+
+test("the light passes through two unlinked divers. They cannot meet for the first time inside", () => {
+  const s = start(4), [p, b] = s.bodies;
+  s.bodies.length = 2;
+  Object.assign(p, { x: s.moon - .6, y: K.moon, vx: 0, vy: 0 });
+  Object.assign(b, { x: s.moon + .6, y: K.moon, vx: 0, vy: 0 });
+  step(s, [["d", 220, 400]]);
+  assert.equal(s.over, false);
+  assert.equal(s.grip, null);
+  assert.equal(s.focus, null);
+});
+
+test("with two offers a press on either side picks that hand. A lone hand works from anywhere", () => {
+  const s = start(5), [p, left, right] = s.bodies;
+  s.bodies.length = 3; s.awake = true;
+  Object.assign(left, { x: p.x - 1.3, y: p.y, vx: 0, vy: p.vy });
+  Object.assign(right, { x: p.x + 1.7, y: p.y, vx: 0, vy: p.vy });
+  step(s);
+  for (const x of [60, 310]) {
+    const both = structuredClone(s), one = structuredClone(s);
+    one.bodies.length = 2; step(one);
+    step(both, [["d", x, 400]]);
+    step(one, [["d", x, 400]]);
+    assert.equal(both.grip.id, x < 200 ? 1 : 2);
+    assert.equal(one.grip.id, 1);
+  }
+});
+
+test("a diver who reaches the end of a resting arm takes the lead", () => {
+  const after = silk => {
+    const s = start(23), [p, b] = s.bodies;
+    s.bodies.length = 2;
+    Object.assign(p, { x: 0, y: 9, vx: 0, vy: 3 });
+    Object.assign(b, { x: 0, y: 11.45, vx: 0, vy: 7, silk });
+    step(s, [["d", 140, 485]]);
+    while (s.tick < 42) step(s);
+    return p.vx;
+  };
+  assert.ok(Math.abs(after(2) - after(3)) > 4);
+});
+
+test("pulling silk through empty air can turn a miss into a meeting, but buys no height", () => {
+  const fly = drift => {
+    const s = start(4), [p, b] = s.bodies;
+    s.awake = true; s.focus = null; s.bodies.length = 2;
+    Object.assign(p, { x: 0, y: 9, vx: 0, vy: 5 });
+    Object.assign(b, { x: 3.7, y: 9, vx: 0, vy: 5 });
+    step(s, [["d", 200, 420]]);
+    step(s, [["m", 200 - drift, 420]]);
+    while (s.tick < 135 && !s.grip) step(s);
+    const t = K.step * s.tick;
+    assert.ok(Math.abs(p.y - (9 + 5 * t - K.gravity * t * t / 2)) < 1e-8);
+    return s.catches;
+  };
+  assert.equal(fly(0), 0);
+  assert.equal(fly(75), 1);
+});
+
+test("two throws and an early reach carry both people through the rim. The packed finger does it again", async () => {
+  const s = start(478912546), log = [];
+  const one = [[0, 0, 0], [20, -12, 100], [51, -12, 100]];
+  const two = [[105, 0, 0], [149, 0, 0], [169, 9, 100], [181, 9, 100]];
+  while (s.tick < 360 && !s.over) {
+    const due = s.tick < 105 ? finger(s.tick, one) : s.tick === 219 ? [["d", 200, 480]] : finger(s.tick, two);
+    for (const row of due) log.push([s.tick, ...row]);
+    step(s, due);
+  }
+  assert.ok(s.over);
+  assert.equal(s.catches, 3);
+  assert.equal(s.splashes, 0);
+  const { game, replay } = await rulesOf("takeme");
+  const tape = { seed: s.seed, log: unpack(pack(log)), ticks: s.tick };
+  assert.equal(replay(game, tape).record().mark, mark(look(s)));
+  tape.log.pop(); // Fly through alone.
+  assert.equal(replay(game, tape).s.won, false);
 });
