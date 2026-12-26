@@ -1,0 +1,123 @@
+{
+  "kit": 1,
+  "id": "breathing-clothespins",
+  "name": "Clothes pegs that breathe",
+  "about": "Wooden clothes pegs the height of trees drift past in a family, then open their jaws and stretch the bright spring between them while the little ones turn aside.",
+  "kind": "creature",
+  "rare": "sometimes",
+  "size": 10,
+  "colours": [
+    [
+      "#95532b",
+      "#f2c586",
+      "#9be8d9"
+    ],
+    [
+      "#6e355b",
+      "#ffc98d",
+      "#d1e4ec"
+    ],
+    [
+      "#366e73",
+      "#ffdd9f",
+      "#eae6f0"
+    ]
+  ],
+  "body": {
+    "seconds": 9,
+    "parts": [
+      {
+        "name": "jaw",
+        "as": "tube",
+        "copies": 2,
+        "grid": [
+          12,
+          32
+        ],
+        "thin": 0.16,
+        "lines": [
+          "s = 1-2*k",
+          "x = s*(.074 + max(0,.5-v)*.40*(1-loud) + max(0,v-.5)*.75*loud)",
+          "y = -.43+.86*v + .018*loud*sin(w+k*pi)*v*v",
+          "z = .018*sin(v*pi)",
+          "r = (.047+.037*smooth(.02,.12,v))*(1-.20*hump(v,.76))*(1-.28*smooth(.88,.99,v))",
+          "flat = .72"
+        ],
+        "skin": [
+          "grain = .38*line(u*9+.45*sin(v*14),.10)",
+          "jaw = smooth(.78,.85,v)",
+          "body = .82-.25*jaw",
+          "hot = .22+.55*jaw",
+          "gem = .2*grain",
+          "glow = .12*jaw + .06*grain",
+          "shine = .20"
+        ]
+      },
+      {
+        "name": "spring",
+        "as": "tube",
+        "grid": [
+          8,
+          56
+        ],
+        "thin": 0.05,
+        "lines": [
+          "a = v*tau*2.5",
+          "x = .117*cos(a)",
+          "y = .117*sin(a)",
+          "z = -.095+.19*v",
+          "r = .029"
+        ],
+        "skin": [
+          "body = .12",
+          "hot = .28",
+          "gem = .9",
+          "glow = .20",
+          "spark = .20*line(v*5,.12)",
+          "shine = .9"
+        ]
+      }
+    ]
+  },
+  "company": {
+    "count": 4,
+    "seconds": 44,
+    "face": "same",
+    "lines": [
+      "x = (i-1.5)*2.7 + .7*sin(w+i*1.7)",
+      "y = .95*sin(i*2.1+w)",
+      "z = 1.1*abs(i-1.5)+1.1*cos(w+i*2)",
+      "size = mix(.62,1.21,1-abs(i-1.5)/1.5)",
+      "roll = .36*sin(w+i*1.6)"
+    ]
+  },
+  "answers": {
+    "open": [
+      "loud",
+      1
+    ],
+    "glow": [
+      "burst",
+      0.35
+    ],
+    "beat": 0.3,
+    "hurry": [
+      "life",
+      0.25
+    ]
+  },
+  "lives": {
+    "home": "pass",
+    "air": [
+      "any"
+    ],
+    "moments": [
+      "any"
+    ],
+    "stay": 40
+  },
+  "meets": {
+    "skins": [],
+    "companies": []
+  }
+}

@@ -1,0 +1,150 @@
+{
+  "kit": 1,
+  "id": "toothbrush-bloom",
+  "name": "Toothbrushes in bloom",
+  "about": "A toothbrush as long as a boat slides through the sea, its square patch of pale bristles unfolding into a thick fan of soft curling fingers as the song opens.",
+  "kind": "creature",
+  "rare": "sometimes",
+  "size": 8.5,
+  "colours": [
+    [
+      "#236ca0",
+      "#22c5bb",
+      "#fff1cd"
+    ],
+    [
+      "#b74762",
+      "#ffb869",
+      "#fff4d5"
+    ],
+    [
+      "#5138a1",
+      "#d4a0ff",
+      "#f9efd7"
+    ]
+  ],
+  "body": {
+    "seconds": 8,
+    "parts": [
+      {
+        "name": "handle",
+        "as": "tube",
+        "grid": [
+          12,
+          32
+        ],
+        "thin": 0.16,
+        "lines": [
+          "x = -.48+.68*v",
+          "y = -.12+.045*sin(v*pi)-.10*loud*sin(v*pi)",
+          "z = .025*sin(v*pi)",
+          "r = .048+.048*hump(v,.60)",
+          "flat = .52"
+        ],
+        "skin": [
+          "grip = smooth(.12,.22,v)*(1-smooth(.62,.72,v))",
+          "groove = line(v*11,.15)*grip",
+          "body = .92-.45*grip",
+          "hot = .55*grip",
+          "gem = .26*groove",
+          "shine = .55",
+          "glow = .11*groove"
+        ]
+      },
+      {
+        "name": "head",
+        "as": "tube",
+        "grid": [
+          12,
+          20
+        ],
+        "thin": 0.1,
+        "lines": [
+          "x = .15+.34*v",
+          "y = -.075+.018*sin(v*pi)",
+          "z = 0",
+          "r = .055 + .080*hump(v,.50)",
+          "flat = .64"
+        ],
+        "skin": [
+          "rim = max(1-smooth(.03,.12,v),smooth(.88,.97,v))",
+          "body = .80",
+          "hot = .2+.4*rim",
+          "gem = .25*rim",
+          "shine = .60",
+          "glow = .08*rim"
+        ]
+      },
+      {
+        "name": "tuft",
+        "as": "tube",
+        "copies": 18,
+        "grid": [
+          7,
+          20
+        ],
+        "thin": 0.75,
+        "lines": [
+          "a = floor(k/3)",
+          "b = mod(k,3)-1",
+          "f = (a-2.5)/2.5",
+          "x = .19+.050*a+.16*f*v*v*loud",
+          "z = .061*b+.105*b*v*v*loud",
+          "y = -.005+(.15+.30*loud)*v+.045*loud*sin(w+k*.7)*v*v",
+          "r = (.038-.017*v)*(1-.24*smooth(.88,.99,v))"
+        ],
+        "skin": [
+          "tip = smooth(.76,.95,v)",
+          "body = .14*(1-tip)",
+          "hot = .3*(1-v)",
+          "gem = .94",
+          "glow = .18+.28*tip",
+          "spark = .18*tip",
+          "wait = .6*v",
+          "shine = .26"
+        ]
+      }
+    ]
+  },
+  "company": {
+    "count": 3,
+    "seconds": 48,
+    "face": "same",
+    "lines": [
+      "x = 2.0*(i-1)+.5*sin(w+i)",
+      "y = 3.25*(i-1)+.45*cos(w+i*2)",
+      "z = 1.7*abs(i-1)+.8*sin(w+i)",
+      "size = mix(.63+.15*r1,1.30,1-abs(i-1))",
+      "roll = -.17+.20*sin(w+i)"
+    ]
+  },
+  "answers": {
+    "open": [
+      "loud",
+      1
+    ],
+    "glow": [
+      "air",
+      0.4
+    ],
+    "beat": 0.22,
+    "hurry": [
+      "life",
+      0.3
+    ]
+  },
+  "lives": {
+    "home": "pass",
+    "air": [
+      "any"
+    ],
+    "moments": [
+      "any"
+    ],
+    "stay": 40
+  },
+  "meets": {
+    "skins": [],
+    "companies": []
+  }
+}
