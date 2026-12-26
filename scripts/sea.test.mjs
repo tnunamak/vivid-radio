@@ -262,14 +262,19 @@ test("a screen that shows only thirty or forty pictures a second is not taken fo
   for (const beat of [1000 / 120, 1000 / 60, 25, 1000 / 30]) assert.ok(pieces(beat, beat * 2 > 24 ? beat * 2 : beat * 4, 20) < 120, `every second picture missing is late on a screen of ${beat} ms`)
   const pace = createPace({phone: true}); for (let i = 0; i < 1200; i++) { pace.tick(1000 / 30); assert.equal(pace.picture(1000 / 30, 28), "", "nor is its picture made smaller") } assert.equal(pace.scale, 1)
 })
-async function phoneFar(pace = {strips: () => 2, batch: 16}) {
+async function phoneFar(pace = {strips: () => 2, batch: 16}, beforeDraw = () => {}) {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
   const THREE = await import("three"), {createFar} = await import("../public/sea/surface.js"), {createWater} = await import("../public/sea/water.js"); hooks.deregister()
   const water = createWater(), camera = new THREE.PerspectiveCamera(50, .5), forms = new Map(), rough = [], handed = [], fullCopies = [], strips = new Set()
   const share = (...a) => { water.uniforms.uShare.value[0].fromArray(a); water.uniforms.uPlaneOn.value = 0 }
-  let target = null, face = 0
+  const previous = {}
+  let target = previous, face = 4, mip = 2
   let draws = 0
-  const renderer = {compile() {}, getContext: () => ({flush() {}}), getRenderTarget: () => null, setRenderTarget(to, f = 0) { target = to; face = f }, render(quad) { const u = quad.material.uniforms; draws++
+  const stillOnPrevious = () => target === previous && face === 4 && mip === 2
+  const renderer = {
+    compile() {}, getContext: () => ({flush() {}}), getRenderTarget: () => target, getActiveCubeFace: () => face, getActiveMipmapLevel: () => mip,
+    setRenderTarget(to, f = 0, l = 0) { target = to; face = f; mip = l },
+    render(quad) { const u = quad.material.uniforms; draws++; beforeDraw(target, face, u)
     if (!forms.has(target.texture)) forms.set(target.texture, Array.from({length: 6}, () => new Map()))
     const tiles = forms.get(target.texture)[face]
     if (u.uLow) {
@@ -282,6 +287,11 @@ async function phoneFar(pace = {strips: () => 2, batch: 16}) {
       tiles.set("draft", [...kinds][0]); return
     }
     if (target.width === 768) strips.add([u.uKind.value, face, target.scissor.x, target.scissor.y].join("/"))
+    if (target.width === 96) tiles.set(`${target.scissor.x},${target.scissor.y}`, u.uKind.value)
+    if (target.width === 64) {
+      assert.ok(forms.get(u.uReach.value)?.every(f => f.size === 4), "the guide needs the whole distance map")
+      tiles.set("guide", u.uKind.value)
+    }
     if (target.width !== 48 && target.width !== 192) return
     const {x, y} = target.scissor, kind = u.uKind.value
     if (target.width === 192) {
@@ -306,7 +316,7 @@ async function phoneFar(pace = {strips: () => 2, batch: 16}) {
       if (!visible.has(kind)) { visible.add(kind); handed.push(kind) }
     })
   }}; let t = 0
-  return {far, water, camera, share, go, handed, rough, forms, fullCopies, strips, draws: () => draws}
+  return {far, water, camera, share, go, handed, rough, forms, fullCopies, strips, stillOnPrevious, draws: () => draws}
 }
 test("a rough far picture never mixes the forms of two media", async () => {
   const {far, camera, share, go, handed} = await phoneFar()
@@ -390,6 +400,34 @@ test("a phone that misses every other beat still sharpens a new view after the o
     assert.ok(strips.has([1, 4, x, y].join("/")), "the white full-size view finishes within fifteen seconds of turning")
   }
   assert.ok(draws() - before <= 15 * 30, "the reserved share averages at most one small draw per picture")
+})
+test("a failed draw retries the same piece of the phone's distance", async () => {
+  const pieces = [
+    ["full copy", (t, f, u) => t.width === 768 && f === 5 && u.uLow],
+    ["sketch", (t, f, u) => t.width === 48 && f === 5 && u.uRays.value === 1],
+    ["sketch copy", (t, f, u) => t.width === 192 && f === 5 && u.uLow],
+    ["rough tile", (t, f, u) => t.width === 192 && u.uRays?.value === 1],
+    ["distance map", (t, f, u) => t.width === 96 && f === 5 && u.uRays.value === -1],
+    ["motion guide", (t, f, u) => t.width === 64 && f === 5 && u.uRays.value === 0],
+    ["full-size strip", (t, f, u) => t.width === 768 && u.uRays?.value === 1 && t.scissor.y % 64 === 48],
+  ]
+  for (const [word, matches] of pieces) {
+    const fault = Error(word); let faults = 0
+    const {far, camera, share, go, forms, strips, stillOnPrevious} = await phoneFar(undefined, (target, face, u) => {
+      if (!faults && matches(target, face, u)) { faults++; throw fault }
+    })
+    share(1, 0, 0, 0); camera.lookAt(0, 0, -1); const opening = far.open(camera); opening.next()
+    for (let i = 0; i < 900; i++) {
+      try { go(1) } catch (error) { assert.equal(error, fault, word) }
+      assert.ok(stillOnPrevious(), word + " leaves the old target, face and mip level")
+    }
+    assert.equal(faults, 1, word)
+    assert.equal(opening.next().done, true, word)
+    assert.equal(far.uniforms.uFar0.value.image[0].width, 768, word)
+    assert.ok(forms.get(far.uniforms.uGuide0.value).every(face => face.size), word)
+    assert.equal(far.uniforms.uGuideLight.value.x, 1, word)
+    for (let x = 256; x < 512; x += 64) for (let y = 192; y < 576; y += 16) assert.ok(strips.has([0, 5, x, y].join("/")), word)
+  }
 })
 test("a portal leaves the sea visible while its compositor waits for its shader", async () => {
   const {registerHooks} = await import("node:module"), hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
