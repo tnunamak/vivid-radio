@@ -18,7 +18,7 @@ let muted = ask.has("quiet");
 speaker.setAttribute("aria-pressed", String(!muted));
 const drawSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
 const opening = ask.has("seed") && Number.isInteger(+ask.get("seed")) ? Number(ask.get("seed")) | 0 : drawSeed();
-let game = race(opening), real = null, seen = null, // real is the race that waits while the first one teaches.
+let game = race(opening), kept = null, tries = 0, real = null, seen = null, // real is the race that waits while the first one teaches.
    owner = null, time = 0, elapsed = 0, ending = 0, previous = null;
 let draw, gl, preparing, waited = 0, late = false, scale = 1, lost = false, resizing = false, still = false;
 let asleep = document.hidden;
@@ -26,10 +26,17 @@ const arrows = new Set(), none = [], silver = "#d9fbff", red = "#ff9a7d";
 const place = (x, h, z = 0) => { if (!seen) return [innerWidth / 2, innerHeight / 2]; const p = project(seen, x, h, z); return [p.x * innerWidth / seen.w, p.y * innerHeight / seen.tall]; };
 const glass = (x, y) => [innerWidth / 2 + (x - 200) * scale, innerHeight / 2 + (y - 380) * scale];
 const lesson = createLesson({
-  name: "byabreath", canvas: () => canvas, calm, wake: "Beat red up!", say: first.say, judge: first.judge, place, glass,
+  name: "byabreath", canvas: () => canvas, calm, wake: "First to the top!", say: first.say, judge: first.judge, you: first.you, place, glass,
   path: s => first.path(s, r => { const [x, y] = place(r.x, r.h); return { x: 200 + (x - innerWidth / 2) / scale, y: 380 + (y - innerHeight / 2) / scale }; }),
-  begin() { const seed = (real ?? game).s.seed; reset(seed); real = game; game = race(seed, first.practice(seed)); },
-  renew(uses) { const { seed } = real.s, wait = real; reset(seed); real = wait; game = race(seed, first.practice(seed, uses)); },
+  // The hand steers a race of its own from the same start.
+  demo: {
+    after: 2300,
+    begin() { kept = { game, elapsed, time }; game = race(real.s.seed, first.practice(real.s.seed, tries)); },
+    step(rows) { for (const row of rows) game.send(...row); game.tick(); if (!muted) sound.tick(game.s); time += STEP; },
+    end() { ({ game, elapsed, time } = kept); kept = null; },
+  },
+  begin() { const seed = (real ?? game).s.seed; reset(seed); real = game; game = race(seed, first.practice(seed)); tries = 0; },
+  renew(uses) { tries = uses; const { seed } = real.s, wait = real; reset(seed); real = wait; game = race(seed, first.practice(seed, uses)); },
   done() { reset(real.s.seed); },
 });
 function send(letter, x, y) { game.send(letter, x, y); lesson.touch(letter, x, y); }
@@ -100,7 +107,7 @@ function point(letter, event) {
   send(letter, (event.clientX - innerWidth / 2) / scale + 200, (event.clientY - innerHeight / 2) / scale + 380);
 }
 function begin(id) {
-  if (lost || asleep) return false;
+  if (lost || asleep || !lesson.hold()) return false;
   ready();
   // A hand still steering at the finish must not wipe the result away.
   // Once the picture rests there is no more to see.
@@ -199,7 +206,8 @@ function frame(now) {
       return;
     }
   }
-  if (!game.s.over && game.log.length) {
+  if (lesson.shows(game.s)) dt = 0;
+  else if (!game.s.over && game.log.length) {
     elapsed += dt;
     while (elapsed + 1e-10 >= STEP && !game.s.over) {
       elapsed -= STEP;

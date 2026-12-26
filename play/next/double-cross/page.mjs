@@ -15,7 +15,7 @@ let seed = query.has("seed") ? Number(query.get("seed")) | 0 : crypto.getRandomV
 const options = { spendBoth: query.has("both") ? query.get("both") === "1" : N.spendBoth };
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let s, pointer, queue, log, started, effects, spines, tails, hints, clock, owed, previous, lastTurn;
-let audible = true, bad = 0, real = null; // The match that waits while the first one teaches.
+let audible = true, bad = 0, kept = null, real = null; // The match that waits while the first one teaches.
 const none = [], ice = "#a5f6ff", fire = "#ffb27a";
 const look = { clock: 0, spines: null, tails: null, effects: null, hints: null, started: false, calm, near: -1 };
 
@@ -24,9 +24,15 @@ export function recording() { return { seed, options, logs: [pack(log)], ticks: 
 export function picture() { return view(s); }
 
 const lesson = createLesson({
-  name: "doublecross", canvas: () => canvas, calm, wake: "Now beat orange!", ...first,
+  name: "doublecross", canvas: () => canvas, calm, wake: "Now beat orange!", ...first, say: s => first.say(kept?.s ?? s),
   place(x, y) { const box = canvas.getBoundingClientRect(); return [box.left + x * box.width / W, box.top + y * box.height / H]; },
   begin: () => restart(true), done: () => restart(),
+  // The hand swims with a copy of the sea.
+  demo: {
+    begin() { kept = { s, queue, effects, hints, spines, tails, started, clock, lastTurn }; s = structuredClone(s); queue = []; effects = effects.slice(); spines = spines.map(q => q.slice()); tails = tails.slice(); started = true; },
+    step(rows) { clock += STEP; queue = rows.map(([k, x, y]) => ({ down: k !== "u", x, y })); tick(); },
+    end() { ({ s, queue, effects, hints, spines, tails, started, clock, lastTurn } = kept); kept = null; },
+  },
   chime(kind, n) { if (kind === "yes") sound.play("chord", n > 1 ? [6, 9, 11, 13, 16] : [6, 9], .16, .07); if (kind === "no") sound.play("drop", 0, .1); },
 });
 function restart(teach = false) {
@@ -72,7 +78,7 @@ function send(e, letter) {
   queue.push({ down: letter === "d" || letter === "m", x, y });
 }
 document.addEventListener("pointerdown", e => {
-  if (e.target.closest("button") || e.button !== 0 || pointer !== null) return;
+  if (e.target.closest("button") || e.button !== 0 || pointer !== null || !lesson.hold()) return;
   if (s.over && !real) restart();
   sound.ready();
   pointer = e.pointerId;
@@ -106,9 +112,9 @@ audio.onclick = () => {
 };
 
 function tick() {
-  step(s, [queue]);
+  step(s, [real ? first.follow(s, queue) : queue]);
   queue = [];
-  if (real) { lesson.saw(s); first.wait(s); } else lesson.watch(s);
+  if (real) { if (!kept) lesson.saw(s); first.wait(s); } else lesson.watch(s);
   for (const [i, n] of s.needles.entries()) {
     const spine = spines[i];
     tails[i] += STEP * 13 * n.speed / N.speed;
@@ -157,7 +163,7 @@ function frame(now) {
     if (ready === "waiting") return;
     if (ready === "late") plain();
   }
-  owed += dt;
+  owed = lesson.shows(s) ? 0 : owed + dt;
   while (owed >= STEP) {
     clock += STEP;
     if (started && !s.over) tick();

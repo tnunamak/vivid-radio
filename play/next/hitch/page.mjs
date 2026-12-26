@@ -21,8 +21,10 @@ let muted=ask.has("quiet"), lost=false, shown="", elapsed=0, seen=0, asleep=fals
 let maker, model, following, waves, example, introduced=false, real=null; // The match that waits while the first one teaches.
 const none=[];
 const lesson=createLesson({
-  name:"hitch", canvas:()=>canvas, calm:matchMedia("(prefers-reduced-motion: reduce)").matches, wake:"Beat the serpent!", say:first.say, judge:first.judge,
-  path() { if(log.length)return null; exhibit(); return first.path(s.seed); },
+  name:"hitch", canvas:()=>canvas, calm:matchMedia("(prefers-reduced-motion: reduce)").matches, wake:"Beat the serpent!", say:first.say, judge:first.judge, you:first.you,
+  path:()=>log.length ? null : first.path(s.seed),
+  // The hand hunts in the hunt of show.mjs, which makes the same stroke.
+  demo:{ begin() { exhibit(); example.m.lesson=false; example.m.taught=true; }, step() { if(!example.done)example.done=example.next(); move(example.m,example.s,STEP); }, end() { example=null; } },
   place(x,y,z=0) { const v=example?.m ?? m, u=v.width/v.size/(1-z*.052), dx=(x-v.x)*u, dy=(y-v.y)*u, c=Math.cos(v.tilt), r=Math.sin(v.tilt); return [v.width/2+c*dx-r*dy, v.height/2+r*dx+c*dy]; },
   glass:(x,y)=>[x*scale,y*scale],
   begin:()=>open((real??s).seed,{level:1},true), renew:()=>open(real.seed,{level:1},true),
@@ -106,7 +108,8 @@ function exhibit() {
 function idle(dt,ms) {
   move(m,s,dt);
   if(introduced || !s.newcomer || m.time<.84)return;
-  if(!example) { if(real)return; exhibit(); }
+  if(real)return;
+  if(!example)exhibit();
   if(display.sample(ms)) {
     buffer();
     example.m.tier=m.tier;example.m.quality=m.quality;
@@ -145,7 +148,8 @@ function frame(now) {
   const dt=clamp(ms/1000,0,.1);
   previous=now;
   if(log.length)elapsed+=dt;
-  if(!log.length) idle(dt,ms);
+  if(lesson.shows(example?.s ?? s)) { if(display.sample(ms))buffer(); }
+  else if(!log.length) idle(dt,ms);
   else if(!s.over) {
     if(display.sample(ms))buffer();
     debt+=dt;
@@ -187,7 +191,7 @@ function sleep(value) {
   volume();
 }
 canvas.addEventListener("pointerdown",e=>{
-  if(pointer!==null || e.button!==0 || lost)return;
+  if(pointer!==null || e.button!==0 || lost || !lesson.hold())return;
   // A hand still pulling at the last knot must not wipe the result away.
   if(s.over && !replaying && !asleep && seen<.8)return;
   if(asleep)sleep(false);

@@ -4,17 +4,37 @@ import { Math } from "../../kit/maths.mjs";
 import { H, W, TAU, clamp } from "../../kit/run.mjs";
 import { N, start } from "./rules.mjs";
 
-// The same sea with orange asleep in it, and a clock that waits.
-export const practice = (seed, options) => start(seed, { ...options, cpu: false });
+// The same sea with orange asleep in it, a clock that waits, and schools that hardly drift, so that they are
+// still there when a careful loop comes round.
+export function practice(seed, options) { const s = start(seed, { ...options, cpu: false }); for (const f of s.fish) { f.vx *= .3; f.vy *= .3; } return s; }
 export function wait(s) { s.tick = 0; s.t = 0; }
+
+// In a match the fish swims further than the finger does, so a loop that is drawn with care comes out
+// wide, misses the fish and is longer than the trail. Here it swims exactly where the finger went, at its
+// own pace, however slowly somebody draws, and it finishes the line after the finger is gone.
+export function follow(s, rows) {
+  const n = s.needles[0], q = s.line ??= { way: [], from: null };
+  for (const { down, x, y } of rows) {
+    if (!down) { q.from = null; continue; }
+    if (!q.from) { q.way = []; q.from = { x: n.x - x, y: n.y - y }; }
+    const p = { x: clamp(x + q.from.x, N.left, N.right), y: clamp(y + q.from.y, N.top, N.bottom) }, last = q.way.at(-1) ?? n;
+    for (let k = Math.ceil(Math.hypot(p.x - last.x, p.y - last.y) / NEAR), i = 1; i <= k; i++) q.way.push({ x: last.x + (p.x - last.x) * i / k, y: last.y + (p.y - last.y) * i / k });
+  }
+  while (q.way.length > 1 && Math.hypot(q.way[0].x - n.x, q.way[0].y - n.y) < AHEAD) q.way.shift();
+  const to = q.way[0], old = n.finger; if (to && !q.from && q.way.length === 1 && Math.hypot(to.x - n.x, to.y - n.y) < 2) q.way = [];
+  if (!q.way.length) return old.down && !q.from ? [{ ...old, down: false }] : [];
+  // The rules move the fish's aim by so much of what the finger moves.
+  const go = { down: true, x: old.x + (to.x - n.tx) / N.gain, y: old.y + (to.y - n.ty) / N.gain }; return old.down ? [go] : [{ ...old, down: true }, go];
+}
+const AHEAD = 17, NEAR = 5;
+export const you = s => s.needles[0];
 
 export const say = s => ready(s) ? "Close the loop!" : "Loop the fish!";
 // The loop that the match opens with, three quarters round its fish, and nobody has swum yet.
 const ready = s => !s.score[0] && s.needles[0].wake.at(-1).d < 420;
 
-// Where the hand goes: right through the trail in the opening, and else around the nearest fish and
-// out across the trail that led there. The fish swims further than the finger does, so the same round
-// drawn slowly comes out wide. At this pace it closes.
+// Where the hand goes, from the fish itself: right through the trail in the opening, and else around the
+// nearest school and out across the line that led there.
 export function path(s) {
   const n = s.needles[0]; if (ready(s)) return [{ x: n.x, y: n.y, down: true, ms: 0 }, { x: n.x, y: n.y, down: true, ms: 380 }, { x: n.x + 78, y: n.y + 6, down: true, ms: 750 }, { x: n.x + 78, y: n.y + 6, down: false, end: true, ms: 120 }];
   let best = null, value = -Infinity;
@@ -25,15 +45,18 @@ export function path(s) {
   if (!best) return null;
   const { x, y } = best, a = Math.atan2(n.y - y, n.x - x), turn = a > 0 === n.x > x ? 1 : -1, way = [{ x: n.x, y: n.y, down: true, ms: 0 }, { x: n.x, y: n.y, down: true, ms: 300 }], put = (x, y, ms) => way.push({ x: clamp(x, N.left + 3, N.right - 3), y: clamp(y, N.top + 3, N.bottom - 3), down: true, even: true, ms });
   put(x + 44 * Math.cos(a), y + 44 * Math.sin(a), 4.3 * Math.max(20, best.far - 44));
-  for (let i = 1; i <= 28; i++) { const b = a + turn * TAU * 1.08 * i / 28; put(x + (44 + 17 * i / 28) * Math.cos(b), y + (44 + 17 * i / 28) * Math.sin(b), 41); }
+  // Once round, and then out across the line that began it.
+  for (let i = 1; i <= 28; i++) { const b = a + turn * TAU * 1.1 * i / 28, far = 44 + 24 * Math.max(0, i - 25) / 3; put(x + far * Math.cos(b), y + far * Math.sin(b), 41); }
   way.push({ ...way.at(-1), down: false, ms: 120 }); return way;
 }
 
 export function judge(s, how) {
   const e = s.events.find(e => e.kind === "loop" && !e.side), n = s.needles[0];
   if (e?.catch.length) return { yes: "Looped " + e.catch.length + "! +" + e.catch.length, x: e.x, y: e.y, shape: e.polygon.concat(e.polygon[0]) };
+  // A little curl in the open sea is no try.
+  if (e) { const xs = e.polygon.map(p => p.x), ys = e.polygon.map(p => p.y), wide = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), near = Math.min(...s.fish.map(f => Math.hypot(f.x - e.x, f.y - e.y))); if (wide < 26 || wide < 60 && near > 45) return null; }
   if (e) return { no: "Fish go inside!", x: e.x, y: e.y };
-  return how.up === 75 && how.far > 30 ? { no: "Cross your trail!", x: n.x, y: n.y } : null;
+  return how.up >= 75 && how.far > 30 && !s.line?.way.length ? { no: "Cross your trail!", x: n.x, y: n.y } : null;
 }
 
 // What the next matches teach, one in each.

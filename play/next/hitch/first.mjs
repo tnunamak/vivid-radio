@@ -5,6 +5,7 @@ import { opening } from "./signals.mjs";
 import { show } from "./show.mjs";
 
 export const practice = seed => start(seed);
+export const you = s => s.phase === "hunt" ? s.sun : null;
 export const say = s => opening(s)?.lift && s.sun.down ? "Let go now!" : s.knot ? "Pull it tight!" : "Swim through it!";
 
 // The hand makes the first stroke of the demonstration that runs in the picture, then waits, lifted,

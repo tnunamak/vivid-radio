@@ -15,12 +15,14 @@ export function practice(seed, uses = 0) {
 
 export const say = () => "Steer through red!";
 
-// at gives the place of a ring on the glass. The thumb goes to red's side, and comes back when the
-// ring is under red.
+// at gives the place of a ring on the glass. The thumb goes to red's side, stays there while the ring
+// swims over, and lets go. Then the ring glides on through red.
 export function path(s, at) {
-  const [a, b] = s.rings, p = at(a), way = (Math.sign(b.x - a.x) || 1) * REACH * clamp(Math.abs(b.x - a.x) * 1.2, .3, 1), x = clamp(p.x, 90, 310), y = clamp(p.y + 40, 150, 640);
-  return [{ x, y, down: true, ms: 0 }, { x, y, down: true, ms: 350 }, { x: x + way, y, down: true, ms: 500 }, { x: x + way, y, down: true, ms: 650 }, { x, y, down: true, ms: 450 }, { x, y, down: true, ms: 500 }, { x, y: y + 24, down: false, ms: 200 }];
+  const [a, b] = s.rings, p = at(a), way = (Math.sign(b.x - a.x) || 1) * REACH * .75, x = clamp(p.x, 90, 310), y = clamp(p.y + 40, 150, 640);
+  return [{ x, y, down: true, ms: 0 }, { x, y, down: true, ms: 300 }, { x: x + way, y, down: true, ms: 450 }, { x: x + way, y, down: true, ms: 700 }, { x: x + way, y, down: false, ms: 0 }];
 }
+
+export const you = s => ({ x: s.rings[0].x, y: s.rings[0].h });
 
 const hoop = r => Array.from({ length: 33 }, (_, i) => { const q = i / 32 * TAU; return { x: r.x + r.r * Math.cos(r.a) * Math.cos(q), y: r.h - r.r * Math.sin(r.a) * Math.cos(q), z: r.r * Math.sin(q) }; });
 

@@ -1,7 +1,7 @@
 // What the first flight of Take Me With You has to teach: hold a hand, pull down, let go, and you fly
 // up. ../../kit/lesson.mjs shows it.
 import { clamp } from "../../kit/run.mjs";
-import { K, course, inMoon, start } from "./rules.mjs";
+import { K, course, inMoon, start, step } from "./rules.mjs";
 
 // The same sea, with Gold in it who does not reach for anybody. Every try starts from the opening,
 // where a pull never comes out weak because the swing was just on its way down.
@@ -14,11 +14,15 @@ export const say = s => s.grip ? "Pull, let go!" : "Grab a hand!";
 export function path(s, at) {
   if (s.grip) { // Off the glass right at the bottom, or the swing is lost.
     const { x, y } = s.finger ?? { x: 200, y: 300 }, low = y + 130;
-    return [{ x, y, down: true, ms: 0 }, { x, y, down: true, ms: 350 }, { x, y: low, down: true, even: true, ms: 320 }, { x, y: low, down: false, ms: 0 }, { x, y: low - 24, down: false, ms: 260 }];
+    return [{ x, y, down: true, ms: 0 }, { x, y, down: true, ms: 350 }, { x, y: low, down: true, even: true, ms: 320 }, { x, y: low, down: false, ms: 0 }];
   }
+  // The whole move in one: touch, hold until the hands have met, pull down, let go. When they meet is tried in a copy.
   const b = s.bodies[s.focus] ?? s.bodies.slice(1).filter(b => b.link == null).sort((a, b) => far(a, s.bodies[0]) - far(b, s.bodies[0]))[0], q = at(b), x = clamp(q.x, 50, 350), y = clamp(q.y, 150, q.h - 190);
-  return [{ x, y: y + 34, down: false, ms: 0 }, { x, y, down: true, ms: 330 }, { x, y, down: true, ms: 1000 }];
+  const c = structuredClone(s); let ticks = 0; for (const due = [["d", x, y]]; ticks < 240 && !c.grip; ticks++) { if (c.crew) asleep(c); step(c, due.splice(0)); }
+  const low = Math.min(q.h - 40, y + 130);
+  return [{ x, y, down: true, ms: 0 }, { x, y, down: true, ms: ticks / .12 + 350 }, { x, y: low, down: true, even: true, ms: 320 }, { x, y: low, down: false, ms: 0 }];
 }
+export const you = s => s.bodies[0];
 const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export function judge(s, how) {

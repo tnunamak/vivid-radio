@@ -1,20 +1,27 @@
 // What the first fall of Unfell has to teach: the falling star left a trail, and whoever drags the
 // trail moves where the star lands. ../../kit/lesson.mjs shows it.
 import { arc, invitation } from "./invite.mjs";
-import { start } from "./rules.mjs";
-import { END } from "./fall.mjs";
+import { POINT, start } from "./rules.mjs";
+import { END, SEA } from "./fall.mjs";
 
 // The same sea with nobody on the other shore. The star falls faster, for the trail is the lesson, and
 // it is a fall whose trail has room for a wide pull.
 const WIDE = 70;
 export function practice(seed, uses = 0) {
-  for (let i = 0; ; i += 2) { const s = start(seed + uses + i, { pair: true }); if (i > 30 || pull(s).dx < -WIDE) { hurry(s); return s; } }
+  for (let i = 0; ; i += 2) { const s = start(seed + uses + i, { pair: true }); if (i > 30 || pull(s).dx < -WIDE) { s.score[0] = uses; hurry(s); return s; } }
 }
 const pull = s => invitation({ ...s, pair: false, level: 1 });
 
-export function hurry(s) { if (s.phase === "fall") s.rate = Math.max(s.rate, 5); }
+// A star that lands on your side scores at once here, without an answer from Violet, so the lamp that
+// lights is yours, in your colour. It stays lit until the next try.
+export function hurry(s) {
+  if (s.phase === "fall") s.rate = Math.max(s.rate, 5);
+  if (s.phase === "ready" && s.moves.length && !s.path.side) { s.phase = "point"; s.point = 0; s.score[0]++; s.age = 0; }
+  if (s.phase === "point") s.age = Math.min(s.age, POINT - 2);
+}
 
-export const say = s => s.phase === "ready" ? "Pull it left!" : "";
+export const say = s => s.phase === "ready" || s.phase === "hold" ? "Pull the star left!" : "";
+export const you = s => s.phase === "ready" ? { x: s.path.x[END], y: SEA - 4 } : null;
 
 export function path(s) {
   if (s.phase !== "ready" || s.moves.length) return null;
@@ -27,6 +34,6 @@ export function judge(s) {
   const p = s.path, e = kind => s.events.find(e => e.kind === kind), x = p.x[END], y = p.y[END];
   if (e("pluck")) return { no: "Drag, don't tap!", x: e("pluck").x, y: 520 };
   if (!s.moves.length || !e("land")) return null;
-  if (e("land").side === 0) { const shape = []; for (let i = Math.max(0, s.moves[0].at - 6); i <= END; i += 4) shape.push({ x: p.x[i], y: p.y[i] }); return { yes: "Your side!", x, y: y - 40, shape, again: 1700 }; }
+  if (e("land").side === 0) { const shape = []; for (let i = Math.max(0, s.moves[0].at - 6); i <= END; i += 4) shape.push({ x: p.x[i], y: p.y[i] }); return { yes: "You scored! +1", x, y: y - 40, shape, again: 1700 }; }
   return { no: "Pull further left!", x, y: y - 40, again: 1100 };
 }

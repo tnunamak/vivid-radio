@@ -25,11 +25,13 @@ const rungs = ladder("unfell", { most: LEVELS });
 const dawn = $("#dawn"), beam = $("#first-beam"), star = $("#first-star");
 const mute = $("#mute"), pair = $("#pair");
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-let changeUntil = 0, failures = 0, real = null; // The match that waits while the first one teaches.
+let changeUntil = 0, failures = 0, kept = null, real = null; // The match that waits while the first one teaches.
 const none = [];
 const place = (x, y) => [canvas.clientWidth * (.5 + (x - 200) / stage.across), y * canvas.clientHeight / 760];
 const lesson = createLesson({
-  name: "unfell", canvas: () => canvas, calm: calm.matches, wake: "Now beat Violet!", say: first.say, path: first.path, judge: first.judge, place,
+  name: "unfell", canvas: () => canvas, calm: calm.matches, wake: "Now beat Violet!", say: first.say, path: first.path, judge: first.judge, you: first.you, place,
+  // The hand pulls in a copy.
+  demo: { after: 2200, begin() { kept = s; s = structuredClone(s); }, step(rows) { fly(rows); }, end() { s = kept; kept = null; } },
   begin() { teach((real ?? s).seed, 0); }, renew(uses) { teach(real.seed, uses); }, done() { reset(start(real.seed)); },
 });
 function teach(seed, uses) { reset(start(seed)); real = s; s = first.practice(seed, uses); s.taught = true; }
@@ -133,7 +135,7 @@ function send(letter, e) {
   queue(letter, x, y);
 }
 canvas.addEventListener("pointerdown", e => {
-  if (mine !== null || e.button !== 0) return;
+  if (mine !== null || e.button !== 0 || !lesson.hold()) return;
   changeUntil = 0;
   $("#notice").textContent = "";
   copy.hidden = true;
@@ -220,6 +222,14 @@ function finish() {
   result.dataset.side = s.winner;
   result.hidden = false;
 }
+function fly(due) {
+  settle();
+  step(s, due);
+  sound.tick(s);
+  if (!real) tell();
+  else { first.hurry(s); if (!kept) lesson.saw(s); }
+  if (s.phase === "over") finish();
+}
 function frame(now) {
   requestAnimationFrame(frame);
   if (document.hidden || gl.isContextLost()) return;
@@ -228,13 +238,10 @@ function frame(now) {
   // Only pictures that were shown count, so a stall cannot use the time up.
   if (s.phase === "over") seen += Math.min(.1, passed);
   then = now;
+  if (lesson.shows(s)) owed = 0;
   while (owed >= STEP && s.phase !== "over") {
     owed -= STEP;
-    settle();
-    step(s, due);
-    sound.tick(s);
-    if (real) { first.hurry(s); lesson.saw(s); } else tell();
-    if (s.phase === "over") finish();
+    fly(due);
   }
   if (dawn.classList.contains("lit") && s.phase !== "over" && pace.sample(now)) size();
   if (failures > 2) { firstLight(); lesson.draw(s); return; }

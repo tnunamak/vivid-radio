@@ -47,13 +47,19 @@ function play() {
   const winner = document.querySelector("#winner"), margin = document.querySelector("#margin");
   const firstLight = document.querySelector("#first-light");
   const names = ["You", "Gold", "Jade", "Iris"];
-  let glass = false, paused = false, real = null; // The race that waits while the first one teaches.
+  let glass = false, paused = false, kept = null, real = null; // The race that waits while the first one teaches.
   const none = [], silks = ["#ffe9c9", "#ffd45e", "#7ff0c0", "#c9b4ff"], badge = id => s.bodies[id]?.badge ?? 0;
   const lesson = createLesson({
-    name: "takeme", canvas: () => canvas, calm, wake: "Reach the moon!", say: first.say, judge: first.judge, ideas: first.ideas,
+    name: "takeme", canvas: () => canvas, calm, wake: "Reach the moon!", say: first.say, judge: first.judge, you: first.you, ideas: first.ideas,
     path: q => first.path(q, b => { const p = scene.at(b.x, b.y); return { x: 200 + p.x - width / 2, y: p.y, h: height }; }),
     place(x, y) { const p = scene.at(x, y); return [p.x * unit, p.y * unit]; },
     glass: (x, y) => [innerWidth / 2 + (x - 200) * unit, y * unit],
+    // The hand flies with a copy.
+    demo: {
+      begin() { kept = { s, owed }; s = structuredClone(s); scene.reset(s); },
+      step(rows) { run(rows); },
+      end() { ({ s, owed } = kept); kept = null; scene.reset(s); },
+    },
     begin() { begin(s.seed); real = s; s = first.practice(s.seed); scene.reset(s); }, renew(uses) { const wait = real; begin(wait.seed); real = wait; s = first.practice(wait.seed, uses); scene.reset(s); }, done: () => begin(s.seed),
   });
   function volume() {
@@ -86,6 +92,7 @@ function play() {
   canvas.onpointerdown = e => {
     if (pointer !== null || e.button !== 0 || document.hidden || gl.isContextLost()) return;
     if (paused) resume();
+    if (!lesson.hold()) return;
     // A last reach can land just after the winning catch.
     if (s.over && ended < .8) return;
     if (s.over) begin(chance());
@@ -137,10 +144,10 @@ function play() {
     scene.reset(s); size(); resume();
   });
 
-  function run() {
+  function run(queued) {
     if (real) first.asleep(s);
     step(s, queued);
-    if (real) lesson.saw(s); else tell();
+    if (!real) tell(); else if (!kept) lesson.saw(s);
     if (s.over && !real) rungs.reach(s.level + (s.winner === 0 ? 1 : -1));
     scene.tick(s, queued);
     queued.length = 0;
@@ -175,9 +182,10 @@ function play() {
     last = now;
     time += dt;
     if (s.over) ended += dt;
+    else if (lesson.shows(s)) owed = 0;
     else if (s.awake || queued.length) {
       owed += dt;
-      while (owed >= STEP && !s.over) { run(); owed -= STEP; }
+      while (owed >= STEP && !s.over) { run(queued); owed -= STEP; }
     }
     if (s.over && !real && ended >= 1.25 && arrival.hidden) {
       const won = s.winner === 0;
