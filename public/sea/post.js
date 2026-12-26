@@ -29,7 +29,11 @@ export function createPost(renderer, width, height, quality, doors = false) {
   const toned = new THREE.WebGLRenderTarget(width, height, phone ? {type: "UNSIGNED_INT_2_10_10_10_REV", internalFormat: "RGB10_A2", depthBuffer: false} : half)
   const mips = []
   for (let i = 0, w = width >> 1, h = height >> 1; i < quality.glowMips && Math.min(w, h) > 8; i++, w >>= 1, h >>= 1)
-    mips.push({down: new THREE.WebGLRenderTarget(w, h, light), up: new THREE.WebGLRenderTarget(w, h, light)})
+    mips.push({down: new THREE.WebGLRenderTarget(w, h, light)})
+  // On the phone the three smallest sizes make one picture at eighth size. Grading reads the
+  // other two directly. A short chain on a small canvas and the longer film chain rise as before.
+  const joined = phone && mips.length === 5
+  for (const [i, m] of mips.entries()) if (joined ? i === 2 : i < mips.length - 1) m.up = new THREE.WebGLRenderTarget(m.down.width, m.down.height, light)
   const fitted = [] // who else keeps pictures of this size
   const cam = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2))
   quad.frustumCulled = false
@@ -43,7 +47,14 @@ vec3 s(vec2 o){vec3 c=texture2D(a,v+o*px).rgb; if(first<.5)return c;
 void main(){vec3 c=s(vec2(0.))*.25; c+=(s(vec2(1.,1.))+s(vec2(-1.,1.))+s(vec2(1.,-1.))+s(vec2(-1.,-1.)))*.125;
 c+=(s(vec2(2.,0.))+s(vec2(-2.,0.))+s(vec2(0.,2.))+s(vec2(0.,-2.)))*.0625; gl_FragColor=vec4(c,1.);}`,
   {a: {value: null}, layer: {value: null}, px: {value: new THREE.Vector2()}, first: {value: 0}})
-  const up = pass(`varying vec2 v; uniform sampler2D a,b; uniform vec2 px; uniform float mixUp;
+  // Four bilinear samples half a texel away give the 1:2:1 tent. The smaller two sizes spread
+  // a little further to include the blur they used to pick up on the way back up.
+  const up = joined ? pass(`varying vec2 v; uniform sampler2D a,b,c;
+vec3 tent(sampler2D t,float r){vec2 e=r/vec2(textureSize(t,0)),f=vec2(e.x,-e.y);
+ return .25*(texture2D(t,v+e).rgb+texture2D(t,v-e).rgb+texture2D(t,v+f).rgb+texture2D(t,v-f).rgb);}
+void main(){gl_FragColor=vec4(mix(tent(a,.5),mix(tent(b,.72),tent(c,.8),.68),.68),1.);}`,
+  {a: {value: mips[2].down.texture}, b: {value: mips[3].down.texture}, c: {value: mips[4].down.texture}}) :
+  pass(`varying vec2 v; uniform sampler2D a,b; uniform vec2 px; uniform float mixUp;
 vec3 s(vec2 o){return texture2D(b,v+o*px).rgb;}
 void main(){vec3 c=s(vec2(0.))*4.+(s(vec2(1.,0.))+s(vec2(-1.,0.))+s(vec2(0.,1.))+s(vec2(0.,-1.)))*2.+s(vec2(1.,1.))+s(vec2(-1.,1.))+s(vec2(1.,-1.))+s(vec2(-1.,-1.));
 gl_FragColor=vec4(mix(texture2D(a,v).rgb,c/16.,mixUp),1.);}`,
@@ -59,7 +70,7 @@ gl_FragColor=vec4(mix(texture2D(a,v).rgb,c/16.,mixUp),1.);}`,
   // What a colour leans to as it loses strength: a little of its medium, never grey.
   const AIR = {night: [.72, 1.02, 1.45], white: [1.04, 1, .97], gold: [1.3, .96, .62], violet: [1.15, .9, 1.5]}
   let clock = null
-  const finish = pass(`varying vec2 v; uniform sampler2D a,glow,tight,layer,shade; uniform highp sampler2D depth; uniform vec3 uLens,uLead,uTail,uAir; uniform vec4 uStage[2]; uniform vec2 uView,uStaged;
+  const finish = pass(`varying vec2 v; uniform sampler2D a,glow,tight,quarter,layer,shade; uniform highp sampler2D depth; uniform vec3 uLens,uLead,uTail,uAir; uniform vec4 uStage[2]; uniform vec2 uView,uStaged;
 uniform float uExposure,uGlow,uTight,uSaturation,uVignette,uLife,uPale,uContrast,uApart,uRank,uMood,uViolet;
 const vec3 Y=vec3(.2126,.7152,.0722);
 ${SOFT}
@@ -74,7 +85,9 @@ ${phone ? SHAFT : ""}
 void main(){
  float d=uLens.x*uLens.y/(uLens.y-texture2D(depth,v).r*(uLens.y-uLens.x));
  vec3 scene=texture2D(a,v).rgb,wide=texture2D(glow,v).rgb,c=scene*contactAt(v,d,scene)+soft(${phone ? "shaftAt(v,d)" : "texture2D(layer,v).rgb"})*(1.-.85*uPale);
- vec3 near=texture2D(tight,v).rgb; c+=near*uTight*(1.-.70*uPale)+wide*uGlow*(1.-.85*uPale);
+ vec3 near=texture2D(tight,v).rgb;
+ ${joined ? "vec3 qLight=texture2D(quarter,v).rgb; near=mix(near,qLight,.5); wide=mix(qLight,wide,.68);" : ""}
+ c+=near*uTight*(1.-.70*uPale)+wide*uGlow*(1.-.85*uPale);
  // Lit walls must not bloom, or white turns to milk; what burns far brighter than any wall must, or it is orange paint and no light.
  c+=uPale*(max(near-1.15,0.)*.42+max(wide-.95,0.)*.34);
  // 0 at the lead and nearer, 1 from about nine times as far. Whatever writes no depth counts as far away.
@@ -109,7 +122,7 @@ void main(){
  c=reef(c);
  c=clamp(c,0.,1.); c=mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c));
  gl_FragColor=vec4(c,dot(c,vec3(.299,.587,.114)));}`,
-  {a: {value: scene.texture}, depth: {value: scene.depthTexture}, uLens: lens, ...seen, glow: {value: null}, tight: {value: null}, layer: {value: null}, shade: {value: null}, ...grade})
+  {a: {value: scene.texture}, depth: {value: scene.depthTexture}, uLens: lens, ...seen, glow: {value: null}, tight: {value: null}, quarter: {value: joined ? mips[1].down.texture : null}, layer: {value: null}, shade: {value: null}, ...grade})
   // Samples are averaged before the curve, so an edge between bright and dark is still a stair afterwards. This pass
   // smooths along such edges on the screen colours, then adds the dither. Light ink on dark paper
   // can reach twice white. Store it at half strength in another() and restore it before judging edges.
@@ -155,7 +168,7 @@ void main(){vec4 m=printAt(v); vec3 c=m.rgb;
     },
     // Every picture that has to be as large as this one is made in fit(use): called at once, and again whenever the size changes.
     fit(use) { fitted.push(use); use(scene.width, scene.height) },
-    resize(w, h) { scene.setSize(w, h); toned.setSize(w, h); mips.forEach((m, i) => { for (const t of [m.down, m.up]) t.setSize(Math.max(1, w >> i + 1), Math.max(1, h >> i + 1)) }); clean.uniforms.px.value.set(1 / w, 1 / h); for (const use of fitted) use(w, h) },
+    resize(w, h) { scene.setSize(w, h); toned.setSize(w, h); mips.forEach((m, i) => { for (const t of [m.down, m.up]) t?.setSize(Math.max(1, w >> i + 1), Math.max(1, h >> i + 1)) }); clean.uniforms.px.value.set(1 / w, 1 / h); for (const use of fitted) use(w, h) },
     passes: [down, up, finish], last: clean, // for sea.js, which has their shaders built early
     scene, grade, set hole(on) { clean.uniforms.uHole.value = on ? 1 : 0 }, layer: null, shade: null, contact: null, // shade: multipliers, or the little depth picture on phone
     contactLift(glsl, uniforms) {
@@ -177,14 +190,22 @@ vec3 contactAt(vec2 v){
       const layer = this.layer ?? black
       let src = scene
       down.uniforms.layer.value = layer
-      mips.forEach((m, i) => { down.uniforms.a.value = src.texture; down.uniforms.px.value.set(1 / src.width, 1 / src.height); down.uniforms.first.value = i ? 0 : 1; run(down, m.down); src = m.down })
-      for (let i = mips.length - 2; i >= 1; i--) src = rise(i, src, .68)         // the wide halo stops at a quarter size
-      const tight = rise(0, mips[1].down, .5)                                     // the narrow one is its own pair of steps
+      for (let i = 0; i < mips.length; i++) {
+        const radius = joined && i === 1 ? 1.625 : 1 // spread the quarter-size light here instead of blurring it again at half size
+        down.uniforms.a.value = src.texture; down.uniforms.px.value.set(radius / src.width, radius / src.height); down.uniforms.first.value = i ? 0 : 1
+        src = mips[i].down; run(down, src)
+      }
+      let tight = mips[0].down
+      if (joined) { src = mips[2].up; run(up, src) }
+      else {
+        for (let i = mips.length - 2; i >= 1; i--) src = rise(i, src, .68)
+        tight = rise(0, mips[1].down, .5)
+      }
       finish.uniforms.glow.value = src.texture; finish.uniforms.tight.value = tight.texture; finish.uniforms.layer.value = layer; finish.uniforms.shade.value = this.shade ?? clear
       if (this.contact) this.contact.uniforms.uContactOn.value = this.shade ? 1 : 0
       clean.uniforms.uRange.value = phone && this.drawing ? 2 : 1
       run(this.drawing ?? finish, toned); clean.uniforms.uSeed.value = frameNumber % 64; run(clean, null)
     },
-    dispose() { scene.dispose(); toned.dispose(); mips.forEach(m => { m.down.dispose(); m.up.dispose() }); for (const m of [down, up, finish, clean]) m.dispose(); quad.geometry.dispose(); black.dispose(); clear.dispose() },
+    dispose() { scene.dispose(); toned.dispose(); mips.forEach(m => { m.down.dispose(); m.up?.dispose() }); for (const m of [down, up, finish, clean]) m.dispose(); quad.geometry.dispose(); black.dispose(); clear.dispose() },
   }
 }
