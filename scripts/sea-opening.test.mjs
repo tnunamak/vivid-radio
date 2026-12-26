@@ -153,10 +153,10 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
   // waits in the replacement build and the answers from the graphics card.
   const live = readFileSync("public/sea/live.js", "utf8").replace(/^import .*$/m, "")
     .replaceAll("export ", "").replace('import(API + name + ".mjs")', "({blank: () => ({})})")
-  const cases = ["reset", "empty", "shader", "opening", "fence", "before", "first", "second", "after", "clip", "pause250", "pause450", "linking", "stuck"]
+  const cases = ["reset", "empty", "shader", "opening", "fence", "before", "first", "second", "after", "clip", "pause250", "pause450", "linking", "stuck", "tv"]
   for (const fault of cases) for (const rebuild of [false, true]) {
     const drain = fault.startsWith("pause") || fault === "linking" || fault === "stuck", interval = fault === "pause250" ? 250 : 450
-    if (!rebuild && ["opening", "fence"].includes(fault) || rebuild && (drain || fault === "clip")) continue
+    if (!rebuild && ["opening", "fence"].includes(fault) || rebuild && (drain || fault === "clip" || fault === "tv")) continue
     const which = Number(rebuild), label = fault + (rebuild ? " on rebuild" : " at opening")
     const failures = [], draws = [], disposed = [], noop = () => {}
     let turn, programs, firstCount, fallback = 0, now = 0, lost = false
@@ -205,6 +205,16 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
     const mount = runInNewContext(live + "\nmountSea", window)
     const audio = element()
     const ready = mount({audio, $: id => id === "abyss" ? old : element()}, {}, () => fallback++, {failed: loss => failures.push(!!loss)})
+    if (fault === "tv") {
+      await ready
+      const {useOriginal} = window.__sea
+      useOriginal(); useOriginal()
+      assert.equal(fallback, 1)
+      assert.equal(shown, old)
+      assert.deepEqual(disposed, [0])
+      assert.deepEqual(failures, [], "the TV's choice must not rule out the sea for the day")
+      continue
+    }
     if (fault === "clip" || drain) {
       await ready
       await new Promise(setImmediate)

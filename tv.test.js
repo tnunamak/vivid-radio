@@ -179,7 +179,10 @@ test("the TV recorder starts its own audio capture after tuning the player",asyn
   const {tune}=require("./scripts/tv.cjs");
   let p;
   await tune({
-    async goto(url){p=radio({url});await settle();},
+    async goto(url){
+      assert.equal(url,"https://radio.invalid/tv","the TV shares the player's default sea");
+      p=radio({url});await settle();
+    },
     locator(selector){return {async click(){
       p.$(selector.slice(1)).click();await settle();p.metadata();
       p.window.jamFilmReady=true;
@@ -190,6 +193,73 @@ test("the TV recorder starts its own audio capture after tuning the player",asyn
     },
   },"https://radio.invalid");
   assert.ok(vm.runInContext("analyser",p.window));
+});
+
+test("TV counts encoded pictures across segment boundaries and timestamp wrap",()=>{
+  const {watchPictures}=require("./scripts/tv.cjs");
+  const window=watchPictures();
+  const frames=n=>Array.from({length:n},(_,i)=>i*3000);
+  assert.equal(window(15,frames(450)),undefined);
+  const after=frames(449).map(t=>t+451*3000);
+  assert.deepEqual(window(15,after),{seconds:30,encoded:899,late:1,longestMs:67,slow:false});
+  assert.equal(window(30,frames(720)).slow,false,"24 fps is enough");
+  assert.equal(window(30,frames(719)).slow,true);
+  assert.equal(window(30,null),null,"a failed probe is not evidence of slow drawing");
+  const wrap=watchPictures();
+  wrap(15,[2**33-3000]);
+  assert.equal(wrap(15,[0]).longestMs,33);
+});
+
+function recording(writeChunk){
+  const {record}=require("./scripts/tv.cjs");
+  const screen={now:0,logs:[],urls:[]};
+  const ctx={scale(){},createLinearGradient:()=>({addColorStop(){}}),drawImage(canvas){screen.image=canvas;}};
+  const frame={getContext:()=>ctx,captureStream:()=>({addTrack(){}})};
+  const env=screen.env={
+    Uint8Array:class extends Uint8Array{toBase64(){return Buffer.from(this).toString("base64");}},
+    console:{warn:(...args)=>screen.logs.push(args.join(" "))},
+    history:{replaceState:(_,__,url)=>screen.urls.push(url)},
+    analyser:{context:{createMediaStreamDestination:()=>({stream:{getAudioTracks:()=>[{}]}})},connect(){},disconnect(){}},
+    document:{createElement:()=>frame,querySelector:()=>"original"},
+    currentTrack:()=>null,performance:{now:()=>screen.now},__sea:{},
+    MediaRecorder:class{start(){this.state="recording";}stop(){this.state="inactive";}},
+    writeChunk,
+  };
+  env.window=env;
+  vm.runInNewContext("("+record+")()",env);
+  screen.chunk=()=>env.tvRecorder.ondataavailable({data:{size:1024*1024,arrayBuffer:async()=>new ArrayBuffer(1)}});
+  return screen;
+}
+
+test("the TV switches pictures once without stopping the recording or navigating",async()=>{
+  for(const reason of ["slow","missing","stalled","older player"]){
+    const s=recording(()=>reason==="slow"||reason==="older player");
+    let switched=0;
+    if(reason==="missing")delete s.env.__sea;
+    else if(reason!=="older player")s.env.__sea.useOriginal=()=>switched++;
+    if(reason==="stalled")s.now=3000;
+    s.chunk();await settle();s.chunk();await settle();
+    assert.equal(switched,Number(reason==="slow"||reason==="stalled"),reason);
+    assert.deepEqual(s.urls,reason==="older player"?[]:["/tv?sea=old"]);
+    assert.equal(s.logs.length,1);
+    assert.equal(s.env.tvRecorder.state,"recording");
+  }
+});
+
+test("the stream follows a replaced picture and bounds a stalled encoder",async()=>{
+  let report,writes=0;
+  const sink=gate(),s=recording((bytes,stats)=>{writes++;report=stats;return sink.promise;});
+  const {env,chunk}=s;
+  const replacement={width:1632,height:918};
+  for(const t of [0,10,35,105]){s.now=t;env.drawJamFilm(t===0?"original":replacement);}
+  assert.equal(s.image,replacement);
+  chunk();await settle();
+  assert.equal(report.drawn,3);
+  assert.equal(report.size,"1632x918");
+  for(let i=0;i<20;i++)chunk();
+  assert.equal(env.tvRecorder.state,"inactive");
+  sink.resolve();await settle();
+  assert.ok(writes<=8,"at most 8 MiB were admitted");
 });
 
 async function tuned() {

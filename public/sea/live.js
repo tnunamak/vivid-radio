@@ -496,7 +496,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   if (light) { light.style.opacity = "0"; setTimeout(() => light.remove(), 1500) }
   if (games) doors = games.createDoors({reduced, wake, setImmersive, visible: () => $("tune")?.style.display === "none"})
   window.jamFilmReady = true; tell(); wake()
-  window.__sea = {get arriving() { return arriving }, get frame() { return world?.frame }, get cues() { return world?.water.cues }, get pictureMs() { return world?.pace.mean ?? 0 }, get memory() { return world && {...world.renderer.info.memory, programs: world.renderer.info.programs.length} }, get heard() { return {id, rows: rows?.length ?? 0, full} }, get size() { return [canvas.width, canvas.height, weak, scale] }}
+  window.__sea = {useOriginal: () => stop(), get arriving() { return arriving }, get frame() { return world?.frame }, get cues() { return world?.water.cues }, get pictureMs() { return world?.pace.mean ?? 0 }, get memory() { return world && {...world.renderer.info.memory, programs: world.renderer.info.programs.length} }, get heard() { return {id, rows: rows?.length ?? 0, full} }, get size() { return [canvas.width, canvas.height, weak, scale] }}
   // Last Light rests the picture but still hears the same score at the audio clock.
   const out = kit.blank(), now = () => !audio.paused && read && id === recordingOf(audio) ? read(place() * 1000, out) : null
   return {followAudio: follow,
