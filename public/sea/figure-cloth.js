@@ -76,7 +76,7 @@ vec3 drawSheetNormal(float u,float v,int part){return sheetNormal(u,v,part,uTime
 // must read exactly the same height, or a seam opens where two folds cross.
 export const breathAt = t => .5 + .5 * Math.sin(t * .30)
 const CLOTH_TICKS = 8 // the folds drift in minutes and the breath takes twenty seconds
-export function clothCorners({THREE, renderer, camera, late}) {
+export function clothCorners({THREE, renderer, camera, early}) {
   if (!renderer.extensions.has("EXT_color_buffer_float")) return null
   const targets = new Map(), uniforms = {uClothTime: {value: 0}, uBreath: {value: 0}, uGrid: {value: new THREE.Vector2()}, uClothPart: {value: 0}}
   const material = new THREE.ShaderMaterial({
@@ -94,7 +94,7 @@ void main(){
   quad.frustumCulled = false
   const make = (w, h) => new THREE.WebGLMultipleRenderTargets(w, h, 2, {type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter})
   const warm = make(1, 1)
-  late?.push([quad, camera, warm])
+  early?.push([quad, camera, warm])
   const reset = () => { for (const pair of targets.values()) for (const sample of pair) sample.tick = -Infinity }
   renderer.domElement.addEventListener("webglcontextrestored", reset)
   const fill = (sample, tick, part, w, h) => {

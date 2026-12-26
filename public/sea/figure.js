@@ -99,6 +99,8 @@ void main(){
     "varying vec3 vP,vH; varying vec2 vTorn; void main(){ along=vTorn.y; if(PART!=1&&vTorn.x-.16*noise3(vH*3.1)-.07*noise3(vH*9.)<.051)discard; if(there(vH,vH,distance(vP,cameraPosition))<.75)discard; gl_FragColor=vec4(0.); }"]
   const FLESH_NEAREST = "varying vec3 vP,vN,vL,vH; varying vec4 vI; void main(){ if(there(vL,vH,distance(vP,cameraPosition))<.75)discard; gl_FragColor=vec4(0.); }"
   const fronts = [nearest(robe, ...CLOTH_NEAREST), nearest(hull, ...CLOTH_NEAREST), nearest(head, FLESH_VERT, FLESH_NEAREST), nearest(palm, FLESH_VERT, FLESH_NEAREST)]
+  const cloth = [[robe, 0, fronts[0]], [lining, 0, [lining]], [bowl, 1, [bowl]], [hull, 1, fronts[1]]]
+  const inPicture = mesh => mesh.visible && mesh.layers.test(camera.layers)
 
   // ---- the small world where a heart would be
   const ballGeo = new THREE.SphereGeometry(1, 48, 28)
@@ -170,7 +172,7 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
       bowl.visible = wide >= 0 && !below; hull.visible = wide >= 0 && (below || !over); heart.visible = off(-1.55, -1.95, -1.05, .6) >= 0
       const solid = own.uFade.value > .998; // stepped aside it pales into the haze, but stays whole
       for (const [o, mesh, edge] of fronts) { o.visible = edge.visible = solid && mesh.visible; o.geometry = edge.geometry = mesh.geometry; mesh.material.uniforms.uCut.value = solid ? 1 : 0 }
-      if (corners) { corners.use(robe, 0, n); corners.use(lining, 0, n); corners.use(bowl, 1, n); corners.use(hull, 1, n) }
+      if (corners) for (const [mesh, part, passes] of cloth) if (passes.some(inPicture)) corners.use(mesh, part, n)
     },
     dispose() { home.dispose(); corners?.dispose(); own.uCells3.value.dispose(); delete water.figure; for (const x of [empty, ...form.head, ...form.palm, robeGeo, liningGeo, robeFar, robeLast, bowlGeo, ballGeo, ballMat, ...skins, ...fronts.flatMap(([o, , edge]) => [o.material, edge.material])]) x.dispose() },
   }
