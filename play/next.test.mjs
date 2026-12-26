@@ -92,7 +92,7 @@ test("on a phone the list leads into every game, back to the list and on, and ev
   }
   await page.frameLocator("iframe").locator("button").tap(); await swipe(3); // Puff's only button starts it over.
   await page.tap("nav button:text-is('Double Cross')"); await playing(); await swipe(2); await page.waitForTimeout(100); await page.goBack(); await listed(); await pick("unfell"); await swipe(2); await page.tap("nav button:text-is('All games')"); await listed(); assert.equal(new URL(page.url()).search, ""); await page.goto("about:blank");
-  const expected = [...ids.slice(0, -1).map(id => [id, "open"]), ["puff", "start"], ["puff", "open"], ["doublecross", "open"], ["unfell", "open"]];
+  const expected = [...ids.slice(0, -1).map(id => [id, "open"]), ["puff", "start"], ["puff", "open"], ["doublecross", "home"], ["unfell", "home"]];
   if (!lab) return; let visit; for (const end = Date.now() + 10000; Date.now() < end; await new Promise(r => setTimeout(r, 100))) { visit = gather({ trace: rowsOf(await readFile(join(data, "trace.jsonl"), "utf8").catch(() => "")), play: [] })[0]; if (visit?.runs.length === expected.length) break; }
   assert.deepEqual(visit.runs.map(r => [r.game, r.end?.how]), expected); assert.deepEqual(await sure(visit), Array(expected.length).fill("exact"), "the page and the rules played different games");
   assert.deepEqual(visit.missing, []); assert.deepEqual(wrong, []); await context.close();
