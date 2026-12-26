@@ -6,7 +6,7 @@ import { SIDE, limit, shoreLight } from "./light.mjs";
 const water = optics + weather + `
 in vec2 uv, at;
 uniform sampler2D scene, light;
-uniform float clock, sea;
+uniform float clock, sea, exposure;
 uniform vec2 key;
 uniform vec2 home;
 uniform vec4 sun;
@@ -126,7 +126,7 @@ void main(){
   float vignette=1.-.26*smoothstep(.84,1.48,length((uv-.5)*vec2(1.8,1.8)));
   c*=vignette;
   c+=grain(gl_FragCoord.xy)*(.011+.014*sat((.38-c.g)*3.));
-  pixel=vec4(c,1.);
+  pixel=vec4(c*exposure,1.);
 }`;
 
 export function reflection(gl, noise) {
@@ -138,6 +138,8 @@ export function reflection(gl, noise) {
     gl.uniform1f(u.across, across);
     gl.uniform1f(u.clock, s.cursor / 120);
     gl.uniform1f(u.sea, SEA);
+    // Leave the eye and the flight of the point in full light.
+    gl.uniform1f(u.exposure, s.phase === "point" ? .54 : s.phase === "over" ? .72 : 1);
     gl.uniform2f(u.current, s.world.wind / 200, s.world.swell);
     const turn = shoreLight(s);
     const urgent = s.grab || (!s.moves.length && s.phase === "ready");

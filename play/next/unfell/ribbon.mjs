@@ -157,7 +157,8 @@ export function strands(gl) {
     const strokes = s.grab?.pulled ? [...s.moves, s.grab.move] : s.moves;
     for (const m of strokes) {
       const h = p.pulls.find(k => k.at === m.at);
-      const light = story && m.at !== story.lead.at ? 1 - .56 * story.strength : 1;
+      const faint = story && m.at !== story.lead.at;
+      const light = faint ? story.settled ? .11 : 1 - .56 * story.strength : 1;
       const c = SIDE[m.side], strength = (.61 + .39 * h.grip) * light;
       x[0] = m.x; y[0] = m.y;
       let last = 0;
@@ -174,7 +175,7 @@ export function strands(gl) {
       else if (h.caught >= 0 && h.power > 36) {
         const i = 2 * (h.when - m.at);
         tether(m.x + m.hand[i], m.y + m.hand[i + 1], p.x[h.when], p.y[h.when], c, strength);
-      } else missed(m, p, c);
+      } else if (!story?.settled) missed(m, p, c);
     }
     if (s.grab && !s.grab.pulled) {
       tether(s.grab.x, s.grab.y, p.x[s.cursor], p.y[s.cursor], SIDE[s.turn], 1);

@@ -100,14 +100,14 @@ export function imprints(gl) {
       const ageOfHit = sinceCatch(s, p);
       const save = !s.grab && s.save === m.at;
       const focus = m.at === story?.lead.at;
-      const back = focus || !story ? 1 : 1 - (m === story.last ? .23 : .57) * story.strength;
+      const back = focus || !story ? 1 : story.settled ? .12 : 1 - (m === story.last ? .23 : .57) * story.strength;
       const strike = ageOfHit < 0 ? 0 : live * Math.exp(-ageOfHit / (save ? 58 : 28));
-      const flash = focus ? Math.max(strike, .24 * story.strength) : strike;
+      const flash = focus ? Math.max(strike, (story.settled ? .49 : .24) * story.strength) : strike;
       const age = s.phase === "fall" ? s.cursor / 120 : m.at / 120;
       const x = m.hand.at(-2), y = m.hand.at(-1);
       let j = SPAN * 2 - 4;
       while (j > 0 && Math.hypot(x - m.hand[j], y - m.hand[j + 1]) < 13) j -= 2;
-      if (Math.hypot(x, y) > 21) {
+      if (back > .2 && Math.hypot(x, y) > 21) {
         const angle = Math.atan2(y - m.hand[j + 1], x - m.hand[j]);
         mark(m.x + x, m.y + y, 19, c, (.73 + .27 * live) * back, angle, 1, live, flash, age);
       }

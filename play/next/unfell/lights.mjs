@@ -136,6 +136,15 @@ export function beacons(gl) {
     sign(5, at + dir * 34, height, 24, c, alpha * (1 - u * .71), dir);
     sign(5, at + dir * 46, height, 20, c, alpha * .74 * (1 - u), dir);
   }
+  // Follow the actual recording. Let it linger when it took the point.
+  function retrace(m, age, slow) {
+    for (let k = 0; k < 18; k++) {
+      const j = Math.floor((age - k * 1.7) * (slow ? .78 : 1.1));
+      if (j < 0 || j >= SPAN) continue;
+      sign(1, m.x + m.hand[2 * j], m.y + m.hand[2 * j + 1], slow ? 23 - k : 16 - k * .55,
+        SIDE[m.side], (1 - k / 18) * (slow ? 1.12 : .84));
+    }
+  }
   function flight(s, across) {
     const p = s.path, end = limit(s), t = s.cursor, story = replay(s);
     for (const h of p.hits) {
@@ -150,6 +159,10 @@ export function beacons(gl) {
       const m = s.moves.find(m => m.at === h.at);
       if (!m) continue;
       const c = SIDE[h.side];
+      if (story?.settled) {
+        if (m.at !== story.lead.at) continue;
+        if (s.phase === "point") retrace(m, s.age, true);
+      }
       if (m === story?.last && s.phase === "fall" && s.age < 88) {
         const u = s.age / 88;
         sign(2, m.x, m.y, 28 + u * 43, c, (1 - u) * .97);
@@ -166,16 +179,7 @@ export function beacons(gl) {
       if ((save || s.grab || s.recalled.includes(h.at)) && dt >= 0 && dt < 105) {
         sign(2, m.x, m.y, 27 + dt * .81, c, Math.exp(-dt / 37));
         sign(1, x, y, 57, c, 1.34 * Math.exp(-dt / 31));
-        if (save) {
-          // A wake runs along the very stroke that changed the shore.
-          // Continue it past the star even when the hand scores against itself.
-          for (let k = 0; k < 18; k++) {
-            const j = Math.floor((dt - k * 1.6) * 1.1);
-            if (j < 0 || j >= SPAN) continue;
-            sign(1, m.x + m.hand[j * 2], m.y + m.hand[j * 2 + 1], 16 - k * .55,
-              c, (1 - k / 18) * .84);
-          }
-        }
+        if (save && !story?.settled) retrace(m, dt, false);
       }
     }
     if (t < END) {
@@ -256,8 +260,8 @@ export function beacons(gl) {
       sign(2, x, y, 21 + u * 34, c, .95 * (1 - u));
       sign(0, atX, atY, 35, STAR, 1 - u);
     }
-    if (s.phase === "wind") {
-      const r = s.age / WIND;
+    if (s.phase === "wind" || (s.phase === "fall" && s.plan)) {
+      const r = (s.phase === "fall" ? s.tick - s.plan.raised : s.age) / WIND;
       sign(2, s.plan.aimX, s.plan.aimY, 46 + 24 * (1 - r), SIDE[s.turn], .9, r);
       sign(4, s.plan.aimX, s.plan.aimY, 14, SIDE[s.turn], .87);
     }

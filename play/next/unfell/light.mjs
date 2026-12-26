@@ -24,11 +24,12 @@ export const shoreLight = s => s.point >= 0 || (s.phase === "fall" && s.moves.le
 export function replay(s) {
   const last = s.moves.at(-1);
   if (!last || s.grab || s.offer != null || s.phase === "wind") return;
-  const strength = s.phase === "fall" ? 1 : s.phase === "over" ? .76 : Math.max(0, 1 - s.age / 108);
+  const settled = s.phase === "point" || s.phase === "over";
+  const strength = s.phase === "fall" || settled ? 1 : Math.max(0, 1 - s.age / 108);
   if (!strength) return;
   const saved = s.save == null ? null : s.path.pulls.find(h => h.at === s.save);
   const lead = saved && s.cursor >= saved.when ? saved : last;
-  return { last, lead, saved, strength };
+  return { last, lead, saved, strength, settled };
 }
 
 // A narrow, bright strand and a broad, dim glow need different scales.

@@ -5,7 +5,7 @@ import { W, clamp } from "../../kit/run.mjs";
 import { END, SPAN, closest, fall, moment, openings, put, ribbon, stroke } from "./fall.mjs";
 import { choose, LEVELS } from "./rival.mjs";
 
-export const SLOW = 4, WIND = 47, POINT = 144, TO_WIN = 3;
+export const SLOW = 4, WIND = 47, POINT = 120, TO_WIN = 3;
 const PULL = 9; // A resting thumb can wander a little on glass.
 export const isRival = s => !s.pair && s.turn === 1;
 export const canTake = s => !isRival(s) && (s.phase === "ready" || (s.phase === "fall" && s.point === -1));
@@ -32,7 +32,7 @@ function begin(s) {
     fall(s.world, s.moves, s.path);
   }
   s.phase = "fall";
-  s.rate = s.round === 0 ? 1 : 2;
+  s.rate = s.round === 0 ? 1 : 4;
   s.age = s.cursor = 0;
   s.point = -1;
 }
@@ -123,9 +123,13 @@ function release(s, cancelled = false) {
   s.free = openings(s.moves);
   s.point = s.turn !== s.path.side || !s.free.length ? s.path.side : -1;
   s.turn = 1 - s.path.side;
-  s.age = s.cursor = 0;
+  // See the first pull come true in full. After that, pick the star
+  // up just before the first instant that this hand could have changed.
+  const first = s.round === 0 && s.moves.length === 1;
+  s.age = 0;
+  s.cursor = first ? 0 : Math.max(0, m.at - 12);
   s.phase = "fall";
-  s.rate = s.round === 0 && s.moves.length === 1 ? 1 : s.point === -1 ? 3 : 2;
+  s.rate = first ? 1 : Math.max(1, Math.round((END - s.cursor) / (s.point === -1 ? 68 : 86)));
   s.events.push({ kind: "release", side: m.side, at: m.at, x: m.x, y: m.y });
 }
 
@@ -156,7 +160,7 @@ function landed(s) {
     s.events.push({ kind: s.phase, side: s.point });
   } else if (isRival(s)) {
     s.phase = "wind";
-    s.plan = choose(s);
+    s.age = s.tick - s.plan.raised;
   } else s.phase = "ready";
 }
 
@@ -235,6 +239,12 @@ export function step(s, due = []) {
   s.tick++;
   s.age++;
   if (s.phase === "fall") {
+    // The other hand can aim at this flight as soon as it is known.
+    // Give it the same visible windup, overlapping the last part of
+    // the flight. Finish the landing before the hand starts to pull.
+    if (!s.plan && s.point < 0 && isRival(s) && END - s.cursor <= WIND * s.rate) {
+      s.plan = { ...choose(s), raised: s.tick };
+    }
     const from = s.cursor;
     s.cursor = Math.min(END, from + s.rate);
     for (const hit of s.path.hits) if (hit.t > from && hit.t <= s.cursor) s.events.push(hit);
@@ -267,6 +277,6 @@ export function step(s, due = []) {
   for (const [letter, x, y] of due) {
     if (letter !== "m" || !shown || s.grab !== shown) input(s, letter, x, y);
   }
-  if (s.fast && s.phase === "fall") s.rate = 6;
+  if (s.fast && s.phase === "fall") s.rate = 9;
   due.length = 0;
 }

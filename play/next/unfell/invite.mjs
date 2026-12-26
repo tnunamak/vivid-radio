@@ -30,7 +30,7 @@ export function invitation(s) {
 export function invitationTime(s) {
   if (s.phase !== "ready") return null;
   const first = !s.round && !s.moves.length;
-  const age = s.offer != null ? s.age + 24 : s.age - (first ? 27 : s.pair ? 110 : 375);
+  const age = s.offer != null ? s.age : s.age - (first ? 27 : s.pair ? 77 : s.level === 1 ? 12 : 148);
   if (age < 0) return null;
   const time = age % (first ? 335 : 640);
   if (time >= 237) return null;

@@ -84,4 +84,6 @@ test("a buried catch wakes, saves violet and then violet's own last swing gives 
   assert.deepEqual(last.path, s.path);
   while (last.phase === "fall") step(last);
   assert.deepEqual(last.score, s.score);
+  assert.equal(replay(last).settled, true);
+  assert.equal(replay(last).lead.at, 121);
 });
