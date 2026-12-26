@@ -24,7 +24,7 @@ export function create(ctx) {
   const small = createParties(ctx, glow, extra), drift = createDrifters(ctx), great = createGiant(ctx), host = createHost(ctx, dreams), all = [...schools, small, drift, great] // the great ones stay last
   small.more.push(host.list, great.list); for (const s of all) object.add(s.object)
   const view = {R: new THREE.Vector3(1, 0, 0), U: new THREE.Vector3(0, 1, 0), B: null, A: new THREE.Vector3(), wide: 1}, to = new THREE.Vector3(), up = new THREE.Vector3()
-  object.userData.life = all; object.userData.host = host
+  object.userData.once = true; object.userData.life = all; object.userData.host = host
   // The cast. Always one great body in the middle distance and one small party near, never more than one of each kind of size; a school or
   // two far off; and the host, whose number follows water.burst and the dial. water.opening tells which ones a song begins with.
   // After the song's greatest release the ear rests: crowd falls under .2, the nearest stays, the others go, nobody arrives.

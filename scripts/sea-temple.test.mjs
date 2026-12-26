@@ -1,0 +1,46 @@
+// The temple (public/sea/temple.js): the music brings it and takes it away, whoever steers has the free sea at once, and it never runs together with the portal.
+import test from "node:test"
+import assert from "node:assert/strict"
+import {registerHooks} from "node:module"
+const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+const THREE = await import("three"), {create, BEATS, FAR, OPENS, STANDS} = await import("../public/sea/temple.js"), portal = await import("../public/sea/portal.js"), {createPost} = await import("../public/sea/post.js"), {createWater} = await import("../public/sea/water.js"), {createHelper} = await import("../public/sea/helper.js"); hooks.deregister()
+const GAP = 30 // steps between two beats
+// A camera that looks along yaw(step) and a song whose phrases are eight beats long.
+const bench = ({yaw = () => 0, uneven = () => 0, water = createWater()} = {}) => {
+  const drawn = [], renderer = {target: null, getRenderTarget() { return this.target }, setRenderTarget(t) { this.target = t }, clear() {}, render(what) { drawn.push([this.target, what, what.children.filter(o => o.visible)]) }}
+  const post = createPost(renderer, 372, 678, {name: "phone", samples: 0, glowMips: 5}), camera = new THREE.PerspectiveCamera(50, .55, .05, 220); water.song = {phrase: 0}
+  const it = create({THREE, water, renderer, post, camera}), temple = water.temple, lead = {position: new THREE.Vector3(0, 0, -7)}; let n = 0, next = GAP, beats = 0
+  const step = () => { const beat = n === next; if (beat) { next += GAP + uneven(beats); beats++; if (beats % 8 === 0) water.song.phrase++ } camera.rotation.set(0, yaw(n), 0); camera.updateMatrixWorld(); it.step({t: n / 60, dt: 1 / 60, music: {beat}, lead}); n++; return beat }
+  const until = (test, most = 6000) => { let k = 0; for (; k < most && !test(); k++) step(); assert.ok(test(), "it comes to that"); return k }
+  return {it, water, temple, camera, renderer, post, drawn, step, until, get n() { return n }}
+}
+test("it begins with a phrase, arrives with a beat, stands for some phrases and goes with one", () => {
+  for (const uneven of [() => 0, b => b % 3 - 1]) { const b = bench({uneven}); for (let k = 0; k < 90; k++) b.step(); assert.equal(b.temple.state, "away", "never by itself"); b.temple.call()
+    let was = b.water.song.phrase, at = null; const wait = state => { for (let k = 0; k < 6000; k++) { was = b.water.song.phrase; const before = b.temple.state, beat = b.step(); if (b.temple.state !== before) { at = {beat, turned: b.water.song.phrase !== was, state: b.temple.state}; assert.equal(at.state, state); return k } } assert.fail("no " + state) }
+    wait("comes"); assert.ok(at.turned); assert.ok(b.temple.on); const marks = []; let last = 0, biggest = 0, pace = 0
+    for (; b.temple.state === "comes";) { const beat = b.step(), by = b.temple.k - last; assert.ok(by >= 0, "always onwards"); if (beat) { marks.push(b.n); assert.ok(by > pace * 1.5, `each beat is seen: it pushes (${pace} to ${by}, left ${marks})`) } pace = by; biggest = Math.max(biggest, by); last = b.temple.k }
+    assert.equal(marks.length, BEATS); assert.ok(b.n - marks.at(-1) < 60 && b.n > marks.at(-1), "the last beat brings it home"); assert.ok(biggest < .06, "no cut: " + biggest); assert.equal(b.temple.k, 1)
+    was = b.water.song.phrase; wait("goes"); assert.ok(at.turned); wait("away"); assert.equal(b.temple.on, false); b.it.dispose() }
+})
+test("whoever steers has the free sea at once, and nothing touches the camera", () => {
+  for (const when of ["comes", "stands"]) { const b = bench(); b.temple.call(); b.until(() => b.temple.state === when); if (when === "comes") for (let k = 0; k < 40; k++) b.step(); const p = b.camera.position.clone(); b.water.free = .05; const k = b.until(() => !b.temple.on); assert.ok(k <= OPENS * 60 + 2, k + " steps"); assert.ok(b.camera.position.equals(p)); assert.equal(b.camera.rotation.y, 0)
+    b.temple.call(); for (let k = 0; k < 900; k++) b.step(); assert.equal(b.temple.on, false, "and none begins while they do"); b.it.dispose() }
+})
+test("the mirror stays upright and in the middle third, softly, however the look turns", () => {
+  const b = bench({yaw: n => 1.1 * Math.sin(n / 60 * .9) + .3 * Math.sin(n / 60 * 2.3)}), dir = new THREE.Vector3(), half = Math.atan(Math.tan(25 * Math.PI / 180) * .55); b.temple.call(); b.until(() => b.temple.on); const kept = b.temple.normal.clone(); let most = 0, was = b.temple.normal.clone(), jerk = 0, before = 0
+  for (let k = 0; k < 1500 && b.temple.on; k++) { b.step(); if (!b.temple.on) break; const N = b.temple.normal; assert.ok(Math.abs(N.length() - 1) < 1e-6 && N.y === 0, "level"); b.camera.getWorldDirection(dir); most = Math.max(most, Math.abs(Math.asin(dir.dot(N)))); const turn = Math.acos(Math.min(1, was.dot(N))); if (b.temple.k > .1) jerk = Math.max(jerk, Math.abs(turn - before)); /* before that the front is a hand wide */ before = turn; was.copy(N) }
+  assert.ok(most <= half * .335, "never further off: " + most / half); assert.ok(most > half * .13, "softly, it is not nailed to the look: " + most / half); assert.ok(jerk < .004, "no jerk: " + jerk); assert.ok(kept.length() > 0); b.it.dispose()
+})
+test("the jellyfish and the small lives are drawn once, over the mirrored sea; everything is as it was afterwards, also when a picture fails", () => {
+  const b = bench(), scene = new THREE.Scene(), sea = new THREE.Group(), lead = new THREE.Group(), fish = new THREE.Group(), gone = new THREE.Group(); lead.userData.lead = fish.userData.once = gone.userData.once = true; gone.visible = false; scene.add(sea, lead, fish, gone)
+  b.renderer.setRenderTarget(b.post.scene); b.temple.draw(scene); const [bare, over] = b.drawn; assert.notEqual(bare[0], b.post.scene, "never read what is being drawn into"); assert.deepEqual(bare[2], [sea]); assert.equal(over[0], b.post.scene); assert.equal(over[2].length, 3); assert.ok(over[2].includes(lead) && over[2].includes(fish)); assert.equal(gone.visible, false)
+  b.renderer.render = () => { throw Error("the card is gone") }; assert.throws(() => b.temple.draw(scene)); assert.ok(lead.visible && fish.visible); assert.equal(b.renderer.getRenderTarget(), b.post.scene); b.it.dispose()
+})
+test("temple and portal share one picture and never run together", () => {
+  const water = createWater(), camera = new THREE.PerspectiveCamera(50, .55, .05, 220), post = createPost({setRenderTarget() {}, render() {}}, 372, 678, {name: "phone", samples: 0, glowMips: 5}), late = [], ctx = {THREE, water, camera, post, late, aside(list, target, materials) { list.push([materials, camera, target]) }, quality: {name: "phone", amount: .3, detail: .4, samples: 0}, seed: 7, random: () => .5, renderer: {}, make: createHelper(false)}
+  const gate = portal.create(ctx), it = create(ctx), hall = water.portal, temple = water.temple; new THREE.Scene().add(gate.object); assert.equal(it.object.children.length, 0); assert.ok(late.some(([, , target]) => target === hall.picture), "it is made ahead"); water.song = {phrase: 0}
+  const lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(0, 0, -4), forward: new THREE.Vector3(0, 0, -1)}; let temples = 0, halls = 0, was = false, open = false
+  for (let n = 0; n < 24000; n++) { const beat = n % 30 === 0, t = n / 60; if (n % 240 === 0) water.song.phrase++; if (n % 1500 === 0) temple.call(); if (n % 8000 === 6000) { hall.mood = n % 16000 === 6000 ? "white" : "ink"; hall.call() } lead.position.addScaledVector(lead.velocity, 1 / 60); camera.position.copy(lead.position).add({x: 0, y: 1, z: 7}); camera.lookAt(lead.position); camera.updateMatrixWorld()
+    const music = {hitKick: 0, level: .6, release: 0, beat}; gate.step({dt: 1 / 60, t, music, lead, life: .5}); it.step({dt: 1 / 60, t, music, lead}); assert.ok(!(temple.on && (hall.active || hall.drawing?.on)), "together at " + t); temples += temple.on && !was; was = temple.on; halls += hall.state !== "away" && !open; open = hall.state !== "away" }
+  assert.ok(temples > 2 && halls > 2, `both had their turns: ${temples}, ${halls}`); it.dispose(); gate.dispose()
+})

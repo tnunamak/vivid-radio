@@ -39,6 +39,7 @@ import * as portal from "./portal.js"
 import * as dream from "./dream.js"
 import * as song from "./song.js"
 import * as kit from "./kit.js"
+import * as temple from "./temple.js"
 
 export const QUALITY = {
   strong: {name: "strong", samples: 4, glowMips: 7, amount: 1, shaftSteps: 24, detail: 1},
@@ -96,7 +97,7 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
   owned.push({dispose: ctx.make.stop})
   const lit = !only || only.includes("light") ? light.create(ctx, scene) : null; if (lit) owned.push(lit) // before the parts: it adds its words to water.glsl
   const air = createAir(renderer, water); owned.push(air); ctx.aside(ctx.early, null, [air.material])
-  const names = {director, dive, hand, ...(doors && {door: doors.door}), ...(doors?.pearls && {pearls: doors.pearls}), pulse, hero, garden, life, motes, figure, geometry, morph, portal, dream, song, kit} // dive, the listener's hand and pulse run right after the director
+  const names = {director, dive, hand, ...(doors && {door: doors.door}), ...(doors?.pearls && {pearls: doors.pearls}), pulse, hero, garden, life, motes, figure, geometry, morph, portal, dream, song, kit, temple} // dive, the listener's hand and pulse run right after the director
   const parts = []; let touch = null
   const compile = (o, root, lens, target) => { const before = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.compile({traverse: f => f(o), traverseVisible() {}}, lens, root); renderer.setRenderTarget(before) }
   const early = function* () { // the card starts on the first picture's shaders while the rest of the world is still being worked out here
@@ -108,8 +109,8 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
   }
   yield
   for (const part of parts) if (part.object) scene.add(part.object)
-  const forget = () => { // the four samples of each dot are one dot now. Unless the card is told, it writes all of them to memory after every picture
-    const from = renderer.properties.get(post.scene).__webglMultisampledFramebuffer; if (!from) return
+  const forget = target => { // the four samples of each dot are one dot now. Unless the card is told, it writes all of them to memory after every picture
+    const from = renderer.properties.get(target).__webglMultisampledFramebuffer; if (!from) return
     const gl = renderer.getContext(); renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, from); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null)
   }
   // The opening of a page. `hidden`: what stands in the scene and may not be drawn yet, with the layers it had.
@@ -221,7 +222,7 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
         caustics.draw(); air.draw(); far.draw(frame.t, camera)
         for (const part of parts) part.draw?.(frame)
         lit?.draw?.(frame) // the light's own view of the finished shapes
-        renderer.setRenderTarget(post.scene); renderer.clear(); renderer.render(scene, camera); forget()
+        renderer.setRenderTarget(post.scene); renderer.clear(); if (water.temple?.on) water.temple.draw(scene, forget); else renderer.render(scene, camera); forget(post.scene)
         lit?.after?.(frame)
         for (const part of parts) part.after?.(frame) // passes that need the finished depth, such as shafts
         post.look?.({near: camera.near, far: camera.far, lead: frame.lead.position, camera, medium: water.medium, stage: water.stage, frame})

@@ -99,6 +99,7 @@ export function create(ctx) {
     silent = m.level < .03 ? silent + dt : 0; if (silent > 1.5 && laid) { fixed = false; order = null; gaps = []; began = t; phrase = {n: 0, id: phrase.id + 1, scale: 1, beats: 0, tint: 0} }
     const up = m.release > .5 && !releasing; releasing = m.release > (releasing ? .25 : .5)
     if (phrase.beats >= (gaps.length > 4 && fast() ? 16 : 8) || up && phrase.n > 3) { const id = phrase.id + 1; phrase = {n: 0, id, beats: 0, scale: .74 + .56 * rnd(id, 7) + (up ? .22 : 0), tint: (k => (k < 0 ? -1 : 1) * clamp(.12 + abs(k), 0, .4))((ear.level - slow.level) * 1.6 + (id % 2 ? .2 : -.2) + (rnd(id, 9) - .5) * .3)} }
+    pub.phrase = phrase.id // for whoever wants to begin something with a phrase
     if (up) opened = 1; opened *= exp(-dt * .5)
     const gone = last ? hypot(p.x - last.x, p.y - last.y, p.z - last.z) : 9
     if (m.beat && gone > ORDERS[order ?? "nave"].gap * .8 || gone > 5.6) lay(frame, m.beat); else if (m.beat && last) last.strong = max(last.strong, m.kick)
