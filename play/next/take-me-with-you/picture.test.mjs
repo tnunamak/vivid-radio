@@ -315,3 +315,39 @@ test("the edge of the water dims before it crosses the controls", () => {
   assert.ok(surface.peak > .5 && surface.length >= 390, "the whole water surface disappeared");
   assert.ok(surface.bright < 300, "a bright line cuts the picture from side to side");
 });
+
+test("you can see where your own hand returns while there is time to sail to it", async () => {
+  const { returning, place } = await import("./wake.mjs");
+  const s = start(1032642607), p = s.bodies[0], group = choreography();
+  group.reset(s);
+  let first, landing, launch, marked = 0, closest = 0;
+  while (s.tick < 900 && !s.bodies.at(-1).hand) {
+    const n = s.tick;
+    const due = n === 0 ? [["d", 200, 480]] : n <= 20 && !(n % 2) ? [["m", 200 + n * .4, 480 + n * 5]]
+      : n === 51 ? [["u", 208, 580]] : [];
+    step(s, due);
+    group.tick(s);
+    if (s.flight) launch = s.flight;
+    if (s.splashes && !landing) landing = s.tick;
+    if (p.vy > 0 && !s.splashes) assert.equal(returning(s), null);
+    const record = returning(s);
+    if (!record) continue;
+    first ??= s.tick;
+    assert.equal(record.rows, launch.rows);
+    assert.equal(record.x, launch.x);
+    assert.equal(record.y, launch.y);
+    for (const h of [600, 731, 930]) {
+      const v = lens(s, 400, h, 0, group.camera), q = place(v, record);
+      assert.ok(q.x >= 23 && q.x <= v.w - 23 && q.y >= 23 && q.y <= h - 76);
+      const exact = v.project(launch.x, launch.y);
+      if (q.inside) { assert.equal(q.x, exact.x); assert.equal(q.y, exact.y); closest++; }
+    }
+    marked++;
+  }
+  assert.ok(first > 0 && landing - first >= 220);
+  assert.ok(marked >= 260 && closest > 90);
+  assert.equal(returning(s), null);
+  const echo = s.bodies.at(-1);
+  assert.ok(echo.hand && echo.x === launch.x && echo.y === launch.y);
+  assert.deepEqual([echo.vx, echo.vy], [launch.vx, launch.vy]);
+});

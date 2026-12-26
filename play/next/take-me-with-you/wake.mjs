@@ -6,6 +6,63 @@ import { throwPower } from "./motion.mjs";
 
 const aspect = (s, id) => !id ? 0xff6848 : s.bodies[id]?.hand ? 0xff8195 : 0xffedb1;
 
+// The next departure is already known during a fall. Let the player sail
+// to that spot before the water turns them around. A new catch can still
+// change which jump comes back. An earlier echo gets the stage to itself.
+export function returning(s) {
+  if (s.over || s.bodies.at(-1).hand) return null;
+  if (s.rising) return s.rising;
+  const p = s.bodies[0];
+  if (!s.flight || p.vy >= 0 || s.grip) return null;
+  const ahead = 234 * K.step;
+  return p.y + ahead * (p.vy - K.gravity * ahead / 2) <= 0 ? s.flight : null;
+}
+
+// Keep a silk tip in the direction of a departure beyond the picture.
+// The star itself belongs only at the true point of release.
+export function place(v, b) {
+  const q = v.project(b.x, b.y);
+  const x = clamp(q.x, 28, v.w - 28), y = clamp(q.y, 32, v.h - 84);
+  return { x, y, inside: q.x === x && q.y === y, dx: q.x - x, dy: q.y - y };
+}
+
+function reprise(g, s, v, b) {
+  const { x, y, inside, dx, dy } = place(v, b);
+  const beat = (s.tick % 78) / 78, rise = b.at ? smooth(130, 0, b.at - s.tick) : 0;
+  const pink = 0xff7f93, white = 0xffdac1;
+  if (!inside) {
+    const f = 1 / Math.hypot(dx, dy), u = dx * f, w = dy * f;
+    const tip = { x: x + u * 4, y: y + w * 4 };
+    for (const side of [-1, 1]) {
+      const z = 9.5 * side;
+      const p = { x: x - u * 18 - z * w, y: y - w * 18 + z * u };
+      const bend = 5 * Math.sin(beat * Math.PI * 2);
+      brush(g, p, { x: x - u * 3 - w * bend, y: y - w * 3 + u * bend }, tip,
+        .7, 3.6, 1.3, side > 0 ? white : pink, .9);
+    }
+    return;
+  }
+  g.disc(x, y, 26 + rise * 14, pink, .45 + rise * .21, 16, 0);
+  // A short strand shows the actual first third of this leap. Break it at
+  // the seam instead of stretching the silk across the entire picture.
+  let prev = { x, y };
+  for (let i = 1; i <= 15; i++) {
+    const n = i / 15, t = n * 40 * K.step;
+    const q = v.project(b.x + b.vx * t, b.y + (b.vy - K.gravity * t / 2) * t);
+    if (Math.abs(q.x - prev.x) > v.scale || q.y < 16) break;
+    const light = 1 - smooth(.02, .2, Math.abs(n - beat));
+    const a = (.66 + .3 * light) * (1 - n * n);
+    g.line(prev.x, prev.y, q.x, q.y, 3 - 2 * n + light, i % 4 ? pink : white, a);
+    if (light > .9) glint(g, q.x, q.y, 4, white, a);
+    prev = q;
+  }
+  for (const side of [-1, 1]) {
+    const theta = rise * 4 + side * Math.PI / 2;
+    ring(g, x, y, 4 + 15 * (1 - rise), 1.25, white, rise * .88, theta, theta + 2.2);
+  }
+  glint(g, x, y, 6.3 + rise * 3, white, .95);
+}
+
 // Only the last few tenths of a turn can leave wet ink behind a sleeve.
 function trail(g, v, history, now, colour, speed, opacity) {
   let prev, width, u;
@@ -103,15 +160,8 @@ export function wake() {
           { x: p.x + width, y: p.y + 1 }, 2.1, 5.9 * a, .5, 0xa8f1fb, a * .73, 7);
       }
     }
-    if (s.rising) {
-      const b = s.rising, p = v.project(b.x, b.y), t = clamp(1 - (b.at - s.tick) / 124, 0, 1);
-      g.disc(p.x, p.y, 31, 0xff6c77, t * .41, 20, 0);
-      for (const side of [-1, 1]) {
-        const theta = t * 5 + side * Math.PI / 2;
-        ring(g, p.x, p.y, 5 + 16 * (1 - t), 1.15, 0xffb7a5, t * .8, theta, theta + 2.2);
-      }
-      glint(g, p.x, p.y, 2 + t * 5, 0xffb798, t);
-    }
+    const saved = returning(s);
+    if (saved) reprise(g, s, v, saved);
   }
   function sparks(g, s, v, end) {
     for (const e of touches) {

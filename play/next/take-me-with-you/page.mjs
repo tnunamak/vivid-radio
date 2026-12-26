@@ -2,6 +2,7 @@ import { STEP, tenth } from "../../kit/run.mjs";
 import { prepare } from "../../kit/sound.mjs";
 import { elapsed, pace } from "./pace.mjs";
 import { throwPower } from "./motion.mjs";
+import { returning } from "./wake.mjs";
 import { instrument } from "./instrument.mjs";
 import { start, step } from "./rules.mjs";
 import { picture } from "./picture.mjs";
@@ -121,8 +122,8 @@ function play() {
       arrival.textContent = elapsed(s.tick);
       arrival.hidden = false;
     }
-    const returning = !!(s.rising || s.bodies.at(-1).hand);
-    if (echo.hidden === returning) echo.hidden = !returning;
+    const visible = !!(returning(s) || s.bodies.at(-1).hand && !s.over);
+    if (echo.hidden === visible) echo.hidden = !visible;
     scene.draw(s, width, height, time, ended, rate.detail);
     if (!firstLight.hidden) firstLight.hidden = true;
   }
