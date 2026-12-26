@@ -54,9 +54,23 @@ export function tempo(s) {
 // a late hand to act. It disappears the instant the player does it.
 export function firstPress(s) {
   const f = s.players[0];
-  if (s.over || s.mode !== "rival" || s.level > 1 || f.hand || f.launches !== 1) return 0;
+  if (s.over || !s.opening || f.hand || !f.launches) return 0;
+  // Missed it? The return can be twice as fast as the first flight.
+  if (f.launches > 1) {
+    if (f.wet) return 0;
+    return clamp(((s.tick - f.since) * STEP - .16) / .97, 0, 1);
+  }
   const wake = s.waves.find(w => !w.who);
   if (!wake) return 0;
   const seconds = (s.tick - wake.tick) * STEP;
   return clamp((seconds - .98) / 1.12, 0, 1);
+}
+
+// A stationary hold caught the wave, but the next school is off to one
+// side. Show one stroke toward it. Any bank takes over at once.
+export function firstTurn(s) {
+  const f = s.players[0];
+  if (s.over || s.mode !== "rival" || s.level > 1 || f.launches !== 1 || !f.wet ||
+      !f.hand || f.hand.spread > .2 || Math.hypot(f.hand.dx, f.hand.dy) > .12) return 0;
+  return clamp(((s.tick - f.since) * STEP - .19) / 1.32, 0, 1);
 }

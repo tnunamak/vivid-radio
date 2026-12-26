@@ -222,8 +222,10 @@ export function flier(red) {
       const turn = Math.atan2(Math.sin(d), Math.cos(d));
       bearing += clamp(turn * .29, -.35, .35);
       const flying = !f.wet && tick - f.since > 12;
-      const fan = f.hand && f.launches ? .72 + .37 * f.hand.spread : 1;
-      spread += ((f.hand ? fan : flying ? .78 : .33) - spread) * .18;
+      const bank = f.hand?.spread ?? 0;
+      const open = !f.launches ? 1 : f.wet ? .72 + .37 * bank : .98 + .16 * bank;
+      const free = flying ? .68 : .33;
+      spread += ((f.hand ? open : free) - spread) * .18;
       const tilt = f.hand ? f.hand.dx * Math.cos(bearing) - f.hand.dy * Math.sin(bearing) : 0;
       lean += (clamp(tilt - turn * .77, -1, 1) - lean) * .16;
       tension += ((f.wet ? (launch(f).speed - K.low) / (K.high - K.low) : 0) - tension) * .15;

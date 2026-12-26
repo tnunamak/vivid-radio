@@ -3,14 +3,15 @@ import { ladder } from "../../kit/shelf.mjs";
 import { oceanSound } from "./sound.mjs";
 import { prepare } from "./voices.mjs";
 import { start, step } from "./rules.mjs";
-import { WIN } from "./shoal.mjs";
+import { shoal, WIN } from "./shoal.mjs";
 import { createView } from "./view.mjs";
 import { onWater } from "./lens.mjs";
-import { firstPress, tempo } from "./pace.mjs";
+import { firstPress, firstTurn, tempo } from "./pace.mjs";
 
 const canvas = document.querySelector("canvas");
 const press = document.querySelector("#press");
 const finger = press.querySelector("path"), ring = press.querySelector("circle");
+const stroke = press.querySelector("line");
 const params = new URLSearchParams(location.search);
 const calm = params.has("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
 const view = createView(canvas, params);
@@ -163,17 +164,32 @@ function tick() {
   view.tick(s);
 }
 
-function showPress(t) {
+function showPress() {
+  const turn = tape ? 0 : firstTurn(s);
+  let t = tape ? 0 : turn || firstPress(s);
   if (t <= 0 || t >= 1) {
     if (!press.hidden) press.hidden = true;
     return;
   }
-  if (calm) t = .41;
+  if (calm) t = turn ? .69 : .41;
   press.hidden = false;
+  const f = s.players[0];
+  press.style.top = turn ? "40%" : f.vy > 0 ? "34%" : "61%";
   const down = clamp((t - .11) / .23, 0, 1), touch = 1 - (1 - down) ** 2;
   const pulse = clamp((t - .29) / .61, 0, 1);
+  let x = 0, y = 0;
+  const up = turn ? clamp((t - .76) / .16, 0, 1) : 0;
+  if (turn) {
+    const a = view.screen(f), b = view.screen(shoal(s));
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const travel = clamp((t - .27) / .43, 0, 1);
+    const gain = 92 * travel * (2 - travel) / Math.max(1, Math.hypot(dx, dy));
+    x = dx * gain; y = dy * gain;
+  }
+  stroke.setAttribute("x2", 31 + x);
+  stroke.setAttribute("y2", 28 + y);
   press.style.opacity = .91 * Math.min(1, t * 7, (1 - t) * 9);
-  finger.style.transform = `translateY(${(1 - touch) * 23}px) rotate(-15deg) scale(${1.09 - .23 * touch})`;
+  finger.style.transform = `translate(${x}px,${y + (1 - touch - up) * 23}px) rotate(-15deg) scale(${1.09 - .23 * (touch - up)})`;
   ring.style.transform = `scale(${.71 + 1.05 * Math.sqrt(pulse)})`;
   ring.style.opacity = 1 - .92 * pulse;
 }
@@ -199,7 +215,7 @@ function frame(now) {
   const time = s.tick * STEP + after + idle * Math.max(0, 1 - s.tick / 96);
   const waiting = !s.tick && !tape ? Math.max(0, (now - readyAt) / 1000) : 0;
   const aim = view.draw(s, time, after, waiting);
-  showPress(tape ? 0 : firstPress(s));
+  showPress();
   if (!tape) sound.fly(s, aim);
 }
 

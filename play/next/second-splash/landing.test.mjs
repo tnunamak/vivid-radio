@@ -155,3 +155,27 @@ test("Red can give up the first chase to meet the next school without knowing Wh
   }
   assert.ok(cuts >= 4 && races >= 4 && steals >= 3, JSON.stringify({ cuts, races, steals }));
 });
+
+test("Red paddles after its first jump until White has held its wings open in the air", () => {
+  function leaps(seed, held, level = 1) {
+    const s = start(seed, { level }), jumps = [];
+    const touches = new Map([[0, hold], [27, release]]);
+    if (held) { touches.set(131, hold); touches.set(131 + held, release); }
+    while (s.tick < 1200 && jumps.length < 2) {
+      const events = step(s, touches.get(s.tick));
+      if (events.some(e => e.kind === "leap" && e.who === 1)) jumps.push(s.tick);
+    }
+    assert.equal(jumps.length, 2);
+    return jumps;
+  }
+  // Pressing without moving and releasing before landing leaves exactly
+  // the same flight, so the only new information is the spread fins.
+  for (const seed of [3, 4, 5, 6, 7]) {
+    const tap = leaps(seed, 0), caught = leaps(seed, 29);
+    assert.deepEqual(leaps(seed, 16), tap);
+    assert.deepEqual(leaps(seed, 66), caught);
+    assert.equal(tap[0], caught[0]);
+    assert.ok(tap[1] > caught[1] + 76);
+    assert.deepEqual(leaps(seed, 0, 2), leaps(seed, 66, 2));
+  }
+});

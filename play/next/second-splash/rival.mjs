@@ -48,7 +48,9 @@ function read(s, side, mind) {
   // A long-range misread mustn't remain a permanent blind spot once
   // red can see the individual fry and steer through them.
   const error = dice.in(-mind.miss, mind.miss) * 2 * clamp((span - .21) / .67, 0, 1);
-  return { tick: s.tick + mind.delay, n: aim.n, a: aim.a + error, away: other.launches > 0 };
+  const plan = { tick: s.tick + mind.delay, n: aim.n, a: aim.a + error, away: other.launches > 0 };
+  if (s.opening) plan.learning = true;
+  return plan;
 }
 
 const hand = (offset, a, down) => ({
@@ -82,9 +84,12 @@ export function rival(s, side, k) {
   // With practice Red learns how far a fully open fin will turn.
   const turn = k.maxBank * (f.launches && s.level > 1 ? 1.08 : 1);
   const wanted = near ? clamp(delta * 3.6, -1, 1) : clamp((target - f.lean - f.bank) / turn, -1, 1);
-  const offset = wanted * k.reach + 3 * Math.sign(wanted);
+  // After the first jump, paddle a shorter stroke for an extra second
+  // until we have seen White spread its wings on the crossing.
+  const gentle = b.choice.learning && f.launches && s.tick - f.since < b.pause + 128;
+  const offset = (wanted * k.reach + 3 * Math.sign(wanted)) * (gentle ? .56 : 1);
   b.aim += clamp(offset - b.aim, -3.3, 3.3);
   const ready = s.tick >= (b.windup ?? 0) && s.tick - f.since > b.pause + (f.launches ? 0 : 54);
-  const wait = near || !ready || Math.abs(offset - b.aim) > 9;
+  const wait = gentle || near || !ready || Math.abs(offset - b.aim) > 9;
   return hand(b.aim, f.a, wait);
 }

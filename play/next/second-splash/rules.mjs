@@ -30,6 +30,7 @@ export function start(seed = 1, { mode = "rival", level = 1 } = {}) {
   };
   if (mode !== "solo") s.players.push(swimmer(dice.pick([-1, 1]) * dice.in(.72, .97)));
   if (mode === "rival") s.mind = mind(seed, level);
+  if (mode === "rival" && level === 1) s.opening = { held: 0 };
   s.grounds = grounds(s);
   return s;
 }
@@ -240,6 +241,14 @@ export function step(s, hand, other) {
     const f = s.players[i];
     stroke(f, i === 0 ? hand : other);
     move(s, f, i);
+  }
+  // The opening lasts until White has held its fins open in flight.
+  // A late press can finish opening them on the shore it came down on.
+  if (s.opening) {
+    const f = s.players[0];
+    if (!f.hand) s.opening.held = 0;
+    else if (!f.wet || s.opening.held) s.opening.held++;
+    if (s.opening.held >= 26) delete s.opening;
   }
   scatter(s, before);
   return s.events;

@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { firstPress, pace, tempo } from "./pace.mjs";
+import { firstPress, firstTurn, pace, tempo } from "./pace.mjs";
 import { start, step } from "./rules.mjs";
 import { lens } from "./lens.mjs";
 import { R, point } from "./water.mjs";
@@ -128,25 +128,58 @@ test("a held landing leaves time to see and adjust one line, a ride runs free", 
   assert.equal(tempo(s), 1);
 });
 
-test("the first flight shows a press in time to catch the crest and the hand dismisses it", () => {
+test("show a press in time to catch the crest and repeat on the next flight if missed", () => {
   for (const level of [1, 2]) for (const delay of [0, 60, 108]) {
     const s = start(37, { level }), f = s.players[0];
-    let began, landed, slow = 0;
+    let began, landed, retry, slow = 0;
     while (s.tick < 300) {
       const down = s.tick === 0 || (delay && s.tick === began + delay);
       if (tempo(s) < .4) slow++;
       step(s, down || s.tick === 1 ? { down: !!down, x: 190, y: 460 } : null);
-      if (firstPress(s)) {
-        began ??= s.tick;
-        assert.ok(!f.hand && f.launches === 1 && level === 1);
+      const cue = firstPress(s);
+      if (cue > 0 && cue < 1) {
+        if (f.launches === 1) began ??= s.tick;
+        else retry ??= s.tick;
+        assert.ok(!f.hand && f.launches > 0 && level === 1);
       }
       if (f.wet && f.launches) landed ??= s.tick;
     }
     if (level === 1) {
       assert.ok(landed - began > 108);
       if (delay) assert.ok(f.wet && f.hand && f.kick > 20);
-      else assert.ok(f.launches === 2 && slow >= 20);
+      else {
+        assert.ok(f.launches === 2 && slow >= 20);
+        assert.ok(retry > landed && retry < f.since + 30);
+      }
     } else assert.equal(began, undefined);
+    if (delay || level > 1) assert.equal(firstPress(s), 0);
+  }
+});
+
+test("a tap in flight leaves the invitation open, a held press leads to a turn", () => {
+  const s = start(37), f = s.players[0];
+  const touch = (down, x = 186) => step(s, { down, x, y: 436 });
+  touch(true);
+  touch(false);
+  while (s.tick < 151) step(s);
+  touch(true);
+  for (let i = 0; i < 16; i++) step(s);
+  touch(false);
+  assert.ok(firstPress(s) > 0);
+  touch(true);
+  while (s.tick < 205) step(s);
+  assert.equal(s.opening, undefined);
+  assert.equal(firstPress(s), 0);
+  assert.equal(firstTurn(s), 0);
+  while (!f.wet && s.tick < 290) step(s);
+  for (let i = 0; i < 80; i++) step(s);
+  assert.ok(firstTurn(s) > 0 && firstTurn(s) < 1);
+  touch(true, 230);
+  assert.equal(firstTurn(s), 0);
+  touch(false);
+  for (let i = 0; i < 140; i++) {
+    step(s);
     assert.equal(firstPress(s), 0);
+    assert.equal(firstTurn(s), 0);
   }
 });
