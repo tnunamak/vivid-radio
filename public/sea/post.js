@@ -159,6 +159,9 @@ vec3 contactAt(vec2 v){
       finish.fragmentShader = finish.fragmentShader.replace(CONTACT, glsl)
       finish.needsUpdate = true
     },
+    fall: null, drawing: null, // stands in for the last curve while it is set: made with another()
+    // The same curve with something more done to the finished colour. call = one line of GLSL that may use v, c, near, d and own
+    another({glsl, call, uniforms}) { const s = finish.fragmentShader, at = s.lastIndexOf(" gl_FragColor="), main = s.lastIndexOf("void main(){"); return pass(s.slice(0, main) + glsl + s.slice(main, at) + " " + call + s.slice(at), {...finish.uniforms, ...uniforms}) },
     draw(frameNumber) {
       const layer = this.layer ?? black
       let src = scene
@@ -168,7 +171,7 @@ vec3 contactAt(vec2 v){
       const tight = rise(0, mips[1].down, .5)                                     // the narrow one is its own pair of steps
       finish.uniforms.glow.value = src.texture; finish.uniforms.tight.value = tight.texture; finish.uniforms.layer.value = layer; finish.uniforms.shade.value = this.shade ?? clear
       if (this.contact) this.contact.uniforms.uContactOn.value = this.shade ? 1 : 0
-      run(finish, toned); clean.uniforms.uSeed.value = frameNumber % 64; run(clean, null)
+      run(this.drawing ?? finish, toned); clean.uniforms.uSeed.value = frameNumber % 64; run(clean, null)
     },
     dispose() { scene.dispose(); toned.dispose(); mips.forEach(m => { m.down.dispose(); m.up.dispose() }); for (const m of [down, up, finish, clean]) m.dispose(); quad.geometry.dispose(); black.dispose(); clear.dispose() },
   }

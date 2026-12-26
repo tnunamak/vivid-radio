@@ -1,0 +1,46 @@
+// The drawn sea (public/sea/ink.js): when it comes, how it runs out and goes back, and that nothing of it is left when it is off.
+import test from "node:test"
+import assert from "node:assert/strict"
+import {registerHooks} from "node:module"
+import {readFileSync} from "node:fs"
+const hooks = registerHooks({resolve: (name, from, next) => next(name === "/vendor/three-160.module.js" ? "three" : name, from)})
+const THREE = await import("three"), {createInk, LEAST, PAPERS, PAGE, REST, STAY} = await import("../public/sea/ink.js"), {createGate} = await import("../public/sea/portal-gate.js"), {createAlmanac} = await import("../public/sea/almanac.js"), {createPost} = await import("../public/sea/post.js"), portal = await import("../public/sea/portal.js"), {createWater} = await import("../public/sea/water.js"), {createHelper} = await import("../public/sea/helper.js"); hooks.deregister()
+const quiet = {hitKick: 0, level: .6, release: 0, beat: false}
+const post = () => createPost({setRenderTarget() {}, render() {}}, 372, 678, {name: "phone", samples: 0, glowMips: 5})
+const bench = (water = {}) => { const p = post(), gate = createGate(THREE), camera = new THREE.PerspectiveCamera(50, .55, .05, 220), ink = createInk({THREE, water, post: p, camera}, gate); return {p, gate, camera, ink, water, lead: {position: new THREE.Vector3(3, 0, 0)}} }
+
+test("nothing of a drawing costs anything while there is none, and the plain curve comes back", () => {
+  const {p, ink, lead} = bench(); ink.draw(false); assert.equal(p.drawing, null); ink.draw(true); assert.equal(p.drawing, ink.material, "seen through the frame"); ink.draw(false); assert.equal(p.drawing, null)
+  ink.flood({x: 0, y: 0, z: 0}); ink.draw(false); assert.equal(p.drawing, ink.material, "running out"); while (ink.run) ink.step({dt: 1 / 60, music: quiet, lead}, false); assert.equal(ink.world, 1); ink.draw(false); assert.equal(p.drawing, ink.material)
+  ink.flood(lead.position); while (ink.run) ink.step({dt: 1 / 60, music: quiet, lead}, false); assert.equal(ink.world, 0); ink.draw(false); assert.equal(p.drawing, null, "all colours are back"); ink.draw(true); ink.dispose(); assert.equal(p.drawing, null)
+})
+test("the drawing is the same last curve with one more step, before the brightness that smooths the edges", () => {
+  const {p, ink} = bench(), plain = p.passes[2].fragmentShader, drawn = ink.material.fragmentShader, call = drawn.lastIndexOf("c=inked(")
+  assert.ok(call > drawn.lastIndexOf("c=reef(c)") && call < drawn.lastIndexOf("gl_FragColor=vec4(c,dot(c")); assert.ok(!plain.includes("inked")); assert.equal(drawn.match(/void main\(\)/g).length, 1)
+  for (const [k, v] of Object.entries(p.passes[2].uniforms)) assert.equal(ink.material.uniforms[k], v, k + " is one and the same value for both")
+})
+test("ink runs out over everything within a few seconds, always onwards", () => {
+  const {ink, lead} = bench(); ink.flood({x: 0, y: 0, z: -30}); let n = 0, was = 0; while (ink.run) { ink.step({dt: 1 / 60, music: quiet, lead}, false); if (ink.run) { assert.ok(ink.run > was); assert.ok(ink.run - was < 8, "never a cut: " + (ink.run - was)); was = ink.run } n++ } assert.ok(n > 150 && n < 420, n + " steps")
+})
+test("a new page comes with the song's phrases, and only on a drawing", () => {
+  const water = {heart: {count: 0, pulse: 0}}, {ink, lead} = bench(water), go = s => { for (let n = 0; n < s * 60; n++) { if (n % 30 === 0) water.heart.count++; ink.step({dt: 1 / 60, music: quiet, lead}, false) } }
+  go(60); assert.equal(ink.pages, 0); ink.flood(lead.position); go(5); assert.equal(ink.world, 1); go(PAGE / 2 - 3); assert.equal(ink.pages, 0); go(4); assert.equal(ink.pages, 1); assert.ok(ink.uniforms.uInkPage.value.w > 0, "its edge is on its way")
+})
+test("the journal keeps the drawing rare, and shows every paper in time", () => {
+  let gaps = [], papers = new Set(), usual = 0, all = 0
+  for (const seed of [1, 2, 3, 4]) { const almanac = createAlmanac(seed, ["@20812"]), {ink} = bench({almanac}); let last = null; for (let song = 0; song < 300; song++) { const row = ink.wish(song * 7); if (row) { ink.choose(row); ink.flood({x: 0, y: 0, z: 0}); ink.land(); ink.world = 0; if (last !== null) gaps.push(song - last); last = song; papers.add(row.name); all++; if (!row.rare) usual++ } almanac.turn() } }
+  assert.ok(Math.min(...gaps) >= REST, "at least " + REST + " songs between two"); assert.ok(gaps.reduce((a, b) => a + b) / gaps.length < REST * 3); assert.equal(papers.size, PAPERS.length); assert.ok(usual / all > .6, "most keep the world's own colours: " + usual / all)
+  assert.equal(bench().ink.wish(1), null, "without a journal there is none")
+})
+test("pen and paper always stand far apart", () => { const y = c => c[0] * .2126 + c[1] * .7152 + c[2] * .0722; for (const p of PAPERS) { assert.ok((y(p.pen) - y(p.paper)) * (p.neg ? 1 : -1) > .5, p.name); assert.match(p.name, /^[a-z0-9-]+$/) } })
+
+test("in the sea: seen in the frame, out over everything, and back through another frame; nobody is ever in a room", () => {
+  const water = createWater(), camera = new THREE.PerspectiveCamera(50, .55, .05, 220), scene = new THREE.Scene(), p = post(), it = portal.create({THREE, water, camera, post: p, quality: {name: "phone", amount: .3, detail: .4, samples: 0}, seed: 7, random: () => .5, renderer: {}, make: createHelper(false)}); scene.add(it.object)
+  const hall = water.portal, ink = hall.drawing, lead = {position: new THREE.Vector3(), velocity: new THREE.Vector3(0, 0, -4), forward: new THREE.Vector3(0, 0, -1)}; let t = 0, seen = "", rooms = 0
+  const go = until => { for (let n = 0; n < 6000 && !until(); n++) { t += 1 / 60; lead.position.addScaledVector(lead.velocity, 1 / 60); camera.position.copy(lead.position).add({x: 0, y: 1, z: 7}); camera.lookAt(lead.position); it.step({dt: 1 / 60, t, music: {...quiet, beat: n % 30 === 0}, lead, life: .5}); it.draw({camera, lead, t}); rooms += hall.lead + hall.cam; if (hall.ink === 1 && !ink.on) seen += "f" } assert.ok(until(), "it goes on") }
+  hall.mood = "ink"; hall.call(); go(() => ink.run > 0); hall.mood = undefined; assert.ok(seen.length > 60, "first it is seen in the frame"); assert.equal(p.drawing, ink.material)
+  go(() => ink.world === 1); const t1 = t; go(() => hall.state === "open" && hall.ink === 1); assert.ok(t - t1 >= STAY - .1, "time to look at it"); go(() => ink.world === 0); go(() => hall.state === "away"); assert.equal(p.drawing, null); assert.equal(rooms, 0)
+  hall.mood = "ink"; hall.call(); go(() => ink.world === 1); hall.mood = "white"; hall.call(); const t2 = t; go(() => ink.run > 0); assert.ok(t - t2 > LEAST - .5 && t - t2 < LEAST + .5, "long enough to have been seen, and then at once"); go(() => hall.white === 1 && hall.state === "open"); assert.equal(ink.world, 0, "somebody asks for a room: the colours come back first"); it.dispose()
+})
+test("a fall takes the drawing along, and forgets its ball also when the picture fails", () => { const dive = readFileSync(new URL("../public/sea/dive.js", import.meta.url), "utf8"); assert.match(dive, /this\.fall = \{[^}]*eye: inside\.eye/); assert.match(dive, /finally \{ this\.fall = null/)
+  const {p, ink} = bench(), eye = new THREE.PerspectiveCamera(); eye.updateMatrixWorld(); p.fall = {eye, Z: 3, reach: 7, x: 0, y: 0, h0: .5, wx: 0, wy: 0, h1: 0}; ink.material.onBeforeRender(); assert.equal(ink.uniforms.uBall.value.w, 1); p.fall = null; ink.material.onBeforeRender(); assert.equal(ink.uniforms.uBall.value.w, 0) })
