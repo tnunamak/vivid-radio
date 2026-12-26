@@ -3,17 +3,19 @@
 import { Math } from "../../kit/maths.mjs";
 import { STEP, clamp, random, tenth } from "../../kit/run.mjs";
 import { ring, flow } from "./water.mjs";
+import { opponent, raceRed } from "./red.mjs";
+import { enter, tide, undertow } from "./sea.mjs";
 
 export const REACH = 80; // a short thumb arc on the 400-wide glass
-const limit = value => clamp(value, -1, 1);
 
-export function start(seed = 1, { height = 16, offset, gap = 1.28 } = {}) {
+export function start(seed = 1, { height, offset, gap, pair = false } = {}) {
   const r = random(seed);
-  const rings = [ring(0, 0), ring(offset ?? r.in(-.45, .45), gap)];
+  const rings = [ring(0, 0), ring(offset ?? r.in(-.43, .43), gap ?? r.in(1.24, 1.47))];
+  height ??= r.in(65, 86);
   return {
     seed, tick: 0, height, rings, score: [0, 0], winner: null, over: false,
     lead: 1, passes: 0, finish: null, events: [], hand: null,
-    red: { trail: [], bank: 0 },
+    sea: pair ? null : tide(seed, height), red: opponent(seed),
   };
 }
 
@@ -24,38 +26,31 @@ function steer(s, finger) {
   const body = s.rings[0];
   if (!finger.down || finger.cancel) {
     s.hand = null;
-    body.bank = 0;
+    body.bank = body.pull = 0;
     return;
   }
   const x = tenth(finger.x), y = tenth(finger.y);
-  s.hand ??= { start: x, x, y };
-  body.bank = limit((x - s.hand.start) / REACH);
-  s.hand.start = x - body.bank * REACH;
+  s.hand ??= { sx: x, sy: y, x, y, tick: s.tick };
+  body.bank = clamp((x - s.hand.sx) / REACH, -1, 1);
+  body.pull = clamp((y - s.hand.sy) / REACH, 0, 1);
+  s.hand.sx = x - body.bank * REACH;
+  s.hand.sy = y - body.pull * REACH;
   s.hand.x = x; s.hand.y = y;
 }
 
-// A pursuit with eyes a quarter-second late.
-function follow(s) {
-  const [me, rival] = s.rings;
-  const { trail } = s.red;
-  trail.push(me.x - rival.x);
-  if (trail.length > 30) {
-    const side = trail.shift();
-    if (s.tick >= 240 && s.tick % 12 === 0) s.red.bank = limit(side);
-  }
-  rival.bank = s.red.bank;
+// Pulling down flares the lip. Only the rate of change displaces the rim.
+// Put it back at the same time as a pass and there is less hole to shoot
+// through. Holding it open can't reset a radius earned from the water.
+function breathe(a) {
+  a.rate += STEP * (121 * (.29 * a.pull - a.open) - 12.32 * a.rate);
+  const change = a.rate * STEP;
+  a.open += change;
+  const stretched = clamp((Math.abs(a.r - 1) - .35) / .15, 0, 1);
+  a.r = clamp(a.r + change * a.r + STEP * .24 * (1 + a.open - a.r) * stretched, .4, 1.9);
 }
 
-export function step(s, finger) {
-  if (s.over) return;
-  s.events.length = 0;
-  steer(s, finger);
-  follow(s);
+function outcome(s, h0, h1) {
   const [a, b] = s.rings;
-  const h0 = a.h, h1 = b.h;
-  flow(s.rings);
-  s.tick++;
-
   // Race the centres. Interpolate across the last tick so that two rings
   // touching the ceiling in the same step can win by less than a millimetre.
   const end0 = a.h >= s.height ? (s.height - h0) / (a.h - h0) : Infinity;
@@ -78,4 +73,33 @@ export function step(s, finger) {
     if (s.winner >= 0) s.score[s.winner] = 1;
     s.events.push({ kind: "finish", who: s.winner });
   }
+}
+
+// With an empty sea a second hand can reproduce an approach on its own.
+// Pass a second command in place of the opponent for paired experiments.
+export function step(s, finger, other) {
+  if (s.over) return;
+  s.events.length = 0;
+  if (s.sea) enter(s);
+  const [a, b] = s.rings;
+  steer(s, finger);
+  if (other) { b.bank = clamp(other.bank, -1, 1); b.pull = clamp(other.pull ?? 0, 0, 1); }
+  else raceRed(s);
+  const h0 = a.h, h1 = b.h;
+  breathe(a); breathe(b);
+  flow(s.rings);
+  if (s.sea) {
+    undertow(a); undertow(b);
+    for (let i = 2; i < s.rings.length; i++) {
+      const w = s.rings[i];
+      for (let side = 0; side < 2; side++) {
+        const body = s.rings[side], clear = w.r - body.r - Math.abs(w.x - body.x);
+        if (body.h >= w.h && (side ? h1 : h0) < w.h - w.dh * STEP && clear > 0) {
+          s.events.push({ kind: "wake", who: side, id: w.id, clear });
+        }
+      }
+    }
+  }
+  s.tick++;
+  outcome(s, h0, h1);
 }

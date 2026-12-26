@@ -40,13 +40,22 @@ test("a bank tips a free ring and gives up height, lifting lets it coast", () =>
   near(solo.r, 1);
 });
 
-function race(offset, height, leave, at = 144) {
-  const s = start(1, { offset, height });
+function race(offset, height, leave, chase = false) {
+  const s = start(1, { offset, height, gap: 1.28, pair: true });
   const crossings = [];
+  const distance = [];
+  let bank = 0, direction = 0, target = 0;
   while (!s.over && s.tick < 2000) {
-    // A 133 ms sweep, begun after 1.2 s on the same approach.
-    const dx = leave ? -Math.sign(offset || 1) * REACH * Math.min(1, Math.max(0, (s.tick - at) / 16)) : 0;
-    step(s, { down: s.tick < at + 150, x: 200 + dx, y: 450 });
+    const [a, b] = s.rings, t = s.tick;
+    distance.push(a.x - b.x);
+    // Same view of the water a quarter second late, same 133 ms sweep.
+    if (t >= 240 && t % 12 === 0) bank = distance[t - 30];
+    if (t >= 30 && t % 6 === 0) {
+      target = leave ? (t > 144 && t < 294 ? -Math.sign(offset || 1) : 0)
+        : t > 438 && !chase ? -1.6 * distance[t - 30] : 0;
+    }
+    direction += Math.min(1 / 16, Math.max(-1 / 16, Math.max(-1, Math.min(1, target)) - direction));
+    step(s, { down: true, x: 200 + REACH * direction, y: 450 }, chase ? { bank } : undefined);
     for (const e of s.events) if (e.kind === "through") crossings.push(e.who);
   }
   assert.ok(s.over);
@@ -54,16 +63,43 @@ function race(offset, height, leave, at = 144) {
 }
 
 test("moving the ceiling one exchange changes which decision wins, even off axis", () => {
-  for (const offset of [0, .27, -.32]) {
-    const stayed = race(offset, 10, false), left = race(offset, 10, true);
+  for (const chase of [true, false]) for (const offset of [0, .27, -.32]) {
+    const stayed = race(offset, 10, false, chase), left = race(offset, 10, true, chase);
     assert.deepEqual(stayed.crossings, [0, 1]);
     assert.deepEqual(left.crossings, [0]);
     assert.equal(stayed.winner, 1);
     assert.equal(left.winner, 0);
-    const give = race(offset, 16, false), refuse = race(offset, 16, true);
+    const give = race(offset, 16, false, chase), refuse = race(offset, 16, true, chase);
     assert.deepEqual(give.crossings, [0, 1, 0]);
     assert.equal(give.winner, 0);
     assert.equal(refuse.winner, 1);
+  }
+});
+
+test("a late thumb can realign with a banking rival from either side", () => {
+  for (const offset of [.55, -.58]) {
+    const s = race(offset, 16, false);
+    assert.equal(s.winner, 0);
+    assert.deepEqual(s.crossings, [0, 1, 0]);
+  }
+});
+
+test("the lip flares under a pull and folds back on lift, even if the phone takes the finger", () => {
+  for (const cancel of [true, false]) {
+    const s = start(8, { pair: true, gap: 10 });
+    const a = s.rings[0];
+    step(s, { down: true, x: 12, y: 50 });
+    for (let i = 1; i <= 40; i++) step(s, { down: true, x: 12 + 3 * i, y: 50 + 2 * i });
+    assert.ok(a.r > 1.16 && a.a > .5 && a.dh < rise(1));
+    assert.equal(a.bank, 1);
+    step(s, { down: true, x: 92, y: 130 });
+    near(a.bank, .5);
+    step(s, { cancel, down: false, x: 143, y: 159 });
+    assert.equal(s.hand, null);
+    assert.equal(a.bank, 0);
+    assert.equal(a.pull, 0);
+    for (let j = 0; j < 37; j++) step(s);
+    assert.ok(a.r < 1 && a.dh > rise(1));
   }
 });
 
@@ -87,4 +123,40 @@ test("a crossing in the last step cannot steal a race that ended earlier in that
   const photo = structuredClone(s);
   step(s, { down: true, x: 100, y: 405 });
   assert.deepEqual(s, photo);
+});
+
+function chaseWithPull(seed, when) {
+  const s = start(seed), seen = [], last = [];
+  let x = 0, y = 0, nx = 0, ny = 0, wakes = 0;
+  while (!s.over && s.tick < 10000) {
+    const [a, b] = s.rings;
+    if (s.tick % 6 === 0) {
+      seen.push({ x: b.x - a.x, h: b.h - a.h, left: s.height - a.h });
+      if (seen.length > 5) {
+        const v = seen.shift();
+        nx = Math.min(1, Math.max(-1, 1.5 * v.x));
+        ny = +(v.left < 6 && v.left > 2.5 && when * v.h > 0);
+      }
+    }
+    const k = .05 / Math.max(.05, Math.hypot(nx - x, ny - y));
+    x += (nx - x) * k; y += (ny - y) * k;
+    step(s, { down: true, x: 200 + REACH * x, y: 430 + REACH * y });
+    for (const e of s.events) {
+      if (e.kind === "wake" && e.who === 0) wakes++;
+      if (e.kind === "through" && s.height - a.h < 6) last.push(e.who);
+    }
+  }
+  assert.ok(s.over && wakes > 0);
+  return { last, s };
+}
+
+test("letting red through earlier wins the same full race by one final pass", () => {
+  const seed = 347700958;
+  const follow = chaseWithPull(seed, 0), flare = chaseWithPull(seed, -1), late = chaseWithPull(seed, 1);
+  assert.deepEqual(follow.last, [0, 1]);
+  assert.equal(follow.s.winner, 1);
+  assert.equal(late.s.winner, 1);
+  assert.deepEqual(flare.last, [0, 1, 0]);
+  assert.equal(flare.s.winner, 0);
+  assert.ok(flare.s.finish.margin > 0 && flare.s.finish.margin < .2);
 });

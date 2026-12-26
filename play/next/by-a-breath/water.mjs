@@ -12,7 +12,7 @@ const rim = Array.from({ length: N / 2 }, (_, i) => {
 });
 
 export function ring(x, h, r = 1, g = 7, a = 0) {
-  return { x, h, r, g, a, rest: r, bank: a / BANK, dx: 0, dh: 0, dr: 0, da: 0 };
+  return { x, h, r, g, a, rest: r, bank: a / BANK, pull: 0, open: 0, rate: 0, dx: 0, dh: 0, dr: 0, da: 0 };
 }
 
 export const rise = (r, g = 7) => CLOCK * g * (Math.log(8 * r / CORE) - .25) / (2 * TAU * r);
