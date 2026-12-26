@@ -1,0 +1,242 @@
+import { clamp, mix } from "../../kit/run.mjs";
+import { approach, course, inMoon, K, tucked, wrap } from "./rules.mjs";
+import { handOf, stroke } from "./hands.mjs";
+import { brush, glint, ring } from "./brush.mjs";
+import { smooth } from "./lens.mjs";
+
+const lights = { moon: 0xffcd4c, rise: 0x80ffe3, fall: 0xb7c5fb };
+
+// A wrist can cross the middle when the camera follows a throw. Keep the
+// offer on the half a thumb can press to take it. A short piece of silk
+// connects it to the real wrist when they part.
+export function offer(s, v, d) {
+  if (s.grip) return d.hand;
+  const choose = s.other && !s.finger;
+  const left = wrap(d.b.x - s.bodies[0].x) < 0;
+  const lo = choose && !left ? v.w / 2 + 28 : 28;
+  const hi = choose && left ? v.w / 2 - 28 : v.w - 28;
+  const x = clamp(d.hand.x, lo, hi), y = clamp(d.hand.y, 30, v.h - 83);
+  return x === d.hand.x && y === d.hand.y ? d.hand : { x, y };
+}
+
+// A moving bead visits the next third of a second of the other stroke.
+// A player can see the turn, pause and second pull while still in the air.
+export function tell(g, s, v, d, time) {
+  const b = d.b, hand = offer(s, v, d), grip = s.grip, p = s.bodies[0];
+  const loaded = grip?.loaded >= 0, age = loaded ? s.tick - grip.loaded : 0;
+  const eta = grip ? 0 : approach(p, b);
+  const at = Number.isFinite(eta) ? eta : 0;
+  const x = wrap(p.x - b.x) + (p.vx - b.vx) * at, y = p.y - b.y + (p.vy - b.vy) * at;
+  const length = Math.hypot(x, y) || 1;
+  const nx = loaded ? grip.nx : x / length, ny = loaded ? grip.ny : y / length;
+  const tape = handOf(b), scale = clamp(d.k * .28, 7, 15);
+  const arc = course(s, b), cue = lights[arc], pulse = (1 + Math.sin(time * 7)) / 2;
+  if (!grip) {
+    const near = 1 - clamp(at / (K.step * K.preview), 0, 1);
+    const radius = 11 + pulse * 2 + 6 * (1 - near);
+    if (hand !== d.hand) {
+      const bend = { x: (hand.x + d.hand.x) * .5, y: (hand.y + d.hand.y) * .5 + 4 };
+      brush(g, d.hand, bend, hand, 2.6, 1.6, .7, cue, .94);
+    }
+    g.disc(hand.x, hand.y, 32 + 7 * pulse, cue, .65 + .24 * near, 22, 0);
+    ring(g, hand.x, hand.y, radius, 4.1, 0x091341, .56);
+    ring(g, hand.x, hand.y, radius, 1.55 + .82 * near, cue, 1);
+    if (arc === "moon") {
+      ring(g, hand.x, hand.y, radius + 4, 1.2, 0xffce77, .8, time, time + 4.9);
+      glint(g, hand.x, hand.y, 11.5, 0xfff3b0);
+    } else glint(g, hand.x, hand.y, arc === "rise" ? 8.5 : 4.2, 0xfffce3);
+  }
+  const start = stroke(tape, age, nx, ny);
+  if (!start) return;
+  let px, py;
+  const bead = Math.floor((time * 1.6 % 1) * 20) * 2;
+  for (let i = 0; i <= 40; i += 2) {
+    const q = stroke(tape, age + i, nx, ny);
+    if (!q) break;
+    const u = hand.x + (q.x - start.x) * scale, v = hand.y - 10 - (q.y - start.y) * scale;
+    if (i) {
+      g.line(px, py + .6, u, v + .6, 2.6, 0x50351e, .31);
+      g.line(px, py, u, v, 1.48, 0xffd57c, 1 - i * .01, 1.15);
+    }
+    if (i % 10 === 0) g.disc(u, v, 1.4, 0xffeda5, .96, 7);
+    if (i === bead) glint(g, u, v, 4.6, 0xffffdf);
+    px = u; py = v;
+  }
+  glint(g, px, py, 3.4, 0xffffda);
+}
+
+export function crossing(g, s, v, a, b, time, other) {
+  if (!s.awake || s.over) return;
+  const { moon } = v;
+  if (a.dark && inMoon(s, a.b)) {
+    ring(g, moon.x, moon.y, moon.r + 3, 1.4, 0xffdb7e, .85, time, time + 4.2, 96);
+    return;
+  }
+  if (!b || tucked(s.finger)) return;
+  const good = course(s, b.b) === "moon", grasp = b.joined;
+  if (good) {
+    // A warm hair goes all the way up to the rim when the pair have the
+    // speed. Keeping it means not spending all their speed on a throw.
+    const hand = offer(s, v, b), angle = Math.atan2(hand.y - moon.y, hand.x - moon.x);
+    const target = { x: moon.x + Math.cos(angle) * moon.r, y: moon.y + Math.sin(angle) * moon.r };
+    const u = mix(hand.x, target.x, .5), y = mix(hand.y, target.y, .5);
+    const band = grasp ? .85 : .42;
+    brush(g, hand, { x: u + 18, y }, target, 1.2, .58, .94, 0xfac267, band, 24);
+    glint(g, target.x, target.y, 7.3 + 2 * Math.sin(time * 7), 0xffe18d, band);
+    if (grasp) ring(g, moon.x, moon.y, moon.r + 5, .95, 0xffdc71, .8, angle - .8, angle + .8, 54);
+  }
+  if (grasp) return;
+  const hold = s.finger && !s.finger.spent;
+  reach(g, a.hand, offer(s, v, b), time, lights[course(s, b.b)], hold);
+  if (other && a.second) reach(g, a.second, offer(s, v, other), time, lights[course(s, other.b)], false);
+}
+
+// A pulse runs from the red sleeve to each hand we can take. Pressing
+// chooses one and draws its scattered beads into a single strand.
+function reach(g, p, q, time, shade, hold) {
+  if (Math.hypot(q.x - p.x, q.y - p.y) < 12) return;
+  const dx = q.x - p.x, dy = q.y - p.y;
+  const steps = clamp(Math.round(Math.hypot(dx, dy) / 10), 3, 28);
+  if (hold) brush(g, p, { x: p.x + dx / 2 + 6, y: p.y + dy / 2 + 10 }, q, .82, 1.2, .67, shade, .76);
+  const bead = time * 1.97 % 1;
+  for (let i = 0; i < steps; i++) {
+    const t = (i + time * 2.6 % 1) / steps;
+    const x = p.x + dx * t + 3 * Math.sin(t * Math.PI), y = p.y + dy * t + 5 * Math.sin(t * Math.PI);
+    const lit = 1 - smooth(.03, .19, Math.abs(t - bead));
+    g.disc(x, y, 1.15 + .38 * t + 1.05 * lit, shade, .55 + .43 * lit, 7);
+  }
+}
+
+export function parting(g, s, v, people) {
+  const hero = people[0], e = hero.m.parted;
+  if (!e || s.over || s.grip) return;
+  const age = s.tick - e.tick, partner = people[e.id];
+  if (age < 42 && partner) {
+    const a = hero.hand, b = partner.hand;
+    const split = smooth(0, 32, age), fade = 1 - smooth(19, 42, age);
+    if (Math.abs(b.x - a.x) < .84 * v.w) {
+      for (const [p, q] of [[a, b], [b, a]]) {
+        const t = .48 - split * .42;
+        const end = { x: mix(p.x, q.x, t), y: mix(p.y, q.y, t) + 14 * split };
+        const c = (p === a) === (e.who === "you") ? 0xff7947 : 0xffdb88;
+        brush(g, p, { x: (p.x + end.x) / 2 - 6, y: end.y + 7 }, end, 2.1, 1.4, .68, c, fade);
+        glint(g, end.x, end.y, 5.4, c, fade);
+      }
+    }
+  }
+  if (!e.lift || s.finger || age >= 78) return;
+  const x = v.w / 2 + e.lift[1] - 200, y = e.lift[2];
+  const open = smooth(0, 38, age), fade = 1 - smooth(32, 78, age);
+  for (const side of [-1, 1]) {
+    const angle = side < 0 ? Math.PI : 0;
+    const u = x + side * open * 13, h = y + side * open * 9;
+    ring(g, u, h, 18 + open * 7, 2.1 - open, side < 0 ? 0xff7b56 : 0xffe799,
+      .9 * fade, angle - 1.41, angle + 1.41, 17);
+  }
+}
+
+function leadingSilk(g, hero, x, y, a) {
+  const p = hero.p;
+  if (!p || a <= 0) return;
+  const dx = x - p.x, dy = y - p.y, distance = Math.hypot(dx, dy);
+  if (distance < 29) return;
+  const end = { x: x - dx / distance * 17, y: y - dy / distance * 17 };
+  const bend = { x: (p.x + end.x) / 2 - 12, y: (p.y + end.y) / 2 + 27 };
+  brush(g, p, bend, end, 2.9, 1.3, .6, 0xff653d, a, 14);
+  brush(g, p, { x: bend.x + 3, y: bend.y + 4 }, end, .7, .85, .48, 0xffd78c, a, 14);
+}
+
+// The dot touches down at zero. Give the player enough time to see the
+// starting place, then show the throw at the speed that actually works.
+export function lesson(seconds, longitude = 0) {
+  const tick = seconds * 120;
+  // The first partner sweeps right. Throwing to the left takes a
+  // wider, quicker pull across the picture against that same stroke.
+  const across = longitude < 0, release = across ? 54 : 62;
+  const distance = 100 * smooth(0, across ? 20 : 38, tick);
+  const bearing = across ? Math.min(56, 23 - 6.2 * longitude) : -1.5 * longitude;
+  return {
+    down: tick >= 0 && tick < release,
+    distance, bearing, across: bearing * distance / 100,
+    opacity: smooth(-62, -33, tick) * (1 - smooth(72, 115, tick)),
+    press: smooth(-15, 0, tick),
+    lift: smooth(release, release + 20, tick),
+  };
+}
+
+// A good throw is already moving. The ring opens as the other person's
+// feet swing past. Keep it closed if we have the speed to arrive together.
+export function opening(s) {
+  const g = s.grip;
+  if (!g?.pull || s.over) return 0;
+  const p = s.bodies[0], b = s.bodies[g.id];
+  if (course(s, b) === "moon") return 0;
+  return smooth(6.5, 12.2, p.vy) * smooth(.3, 7, p.vy - b.vy) * smooth(.22, 1.4, g.pull);
+}
+
+// A stationary thumb sees the motion again. Once the player starts a
+// real stroke the bead gives way to the path of that finger.
+export function gesture(g, s, v, d, time, calm) {
+  if (s.over) return;
+  const f = s.finger, colour = 0xffe3a4;
+  const learning = s.high < 9 && s.catches < 5 && s.tick < 1200;
+  const trying = learning && s.grip && s.grip.peak < 1;
+  const invite = s.tick - d.m.invite;
+  if (!s.awake || trying || learning && !f && invite < 145) {
+    const age = trying ? s.tick - d.m.caught : invite - 30;
+    const longitude = wrap(s.moon - s.bodies[0].x);
+    const cue = lesson(calm ? .31 : s.awake ? age / 120 : ((time + .27) % 1.98) - .55, longitude);
+    const { distance, lift, press, across, bearing } = cue;
+    const fade = cue.opacity * (trying ? 1 - s.grip.peak : 1);
+    const offset = Math.min(48, v.h * .061) * 1.46 - 20;
+    const x = v.w / 2 + (v.side < 0 ? -offset - 44 : offset), y = v.h * .641, run = 100;
+    const r = 15 - press * 5 + lift * 14, hand = y + distance;
+    if (!s.awake) leadingSilk(g, d, x + across, hand, .89 * fade);
+    g.disc(x + across, hand, 29, 0x162247, .46 * fade, 20, 0);
+    g.disc(x + across, hand, 22, colour, (cue.down ? .54 : .24) * fade, 20, 0);
+    if (distance > .5) g.line(x, y, x + across, hand, 1.1, colour, fade * .65, 1.7);
+    for (const side of [-1, 1]) {
+      g.line(x + bearing * .95 + 4.7 * side, y + run - 4 - .047 * bearing * side,
+        x + bearing, y + run + .5, 1.3, colour, .81 * fade);
+    }
+    for (let i = 1; i < 7; i++) g.disc(x + bearing * i / 7, y + run * i / 7, 1.1, colour, .68 * fade, 6);
+    ring(g, x + across, hand, r, 1.7, colour, fade);
+    g.disc(x + across, hand, 5 + 2 * press, 0xff593b, fade * (1 - lift), 14);
+    g.disc(x + across, hand, 2.6 + 1.25 * press, 0xfff3cc, fade * (1 - lift), 14);
+    if (!s.awake) return;
+  }
+  if (!f) return;
+  const x = v.w / 2 + f.x - 200, sx = v.w / 2 + f.sx - 200;
+  // Their fingers opened first. Our next action is to lift, even when
+  // we have not moved. Put that motion just outside the hiding thumb.
+  if (f.spent && !s.grip) {
+    const ticks = s.tick - d.m.released;
+    if (ticks >= (learning ? 240 : 73)) return;
+    const t = calm ? .45 : (ticks % 80) / 80;
+    const r = 24 + t * 24, a = .95 * (1 - smooth(.3, .95, t));
+    for (const side of [-1, 1]) {
+      const start = side < 0 ? Math.PI : 0;
+      ring(g, x + side * t * 10, f.y, r, 1.9, colour, a, start - 1.17, start + 1.17);
+    }
+    return;
+  }
+  const reach = Math.hypot(f.x - f.sx, f.y - f.sy);
+  if (s.catches < 4) leadingSilk(g, d, x, f.y, s.grip ? .63 : .41);
+  const tint = tucked(f) ? 0xa8f2f4 : colour;
+  if (reach > 8) {
+    g.line(sx, f.sy, x, f.y, 1.7, tint, .37, 1);
+    ring(g, sx, f.sy, 4, .91, tint, .72);
+  }
+  const ready = opening(s), size = 17.5 + 4.5 * (s.grip?.effort ?? 0) + 7 * ready;
+  if (ready > 0) {
+    const q = d.hand, wide = 6 + ready * 11;
+    for (const side of [-1, 1]) {
+      const a = side < 0 ? Math.PI : 0;
+      ring(g, q.x + side * ready * 4, q.y, wide, 1.8, 0xffdf80, ready, a - 1.19, a + 1.19, 15);
+    }
+    glint(g, q.x, q.y - wide, 3 + 6 * ready, 0xfffacc, ready);
+  }
+  ring(g, x, f.y, size, 1.2, tint, .63);
+  ring(g, x, f.y, size + 3.1, 1.5, tint, .85, -Math.PI / 2,
+    Math.PI * (Math.min(1, reach / 100) * 2 - .5));
+}

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0a132a">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<link rel="modulepreload" href="../../kit/run.mjs">
+<link rel="modulepreload" href="../../kit/sound.mjs">
+<link rel="modulepreload" href="./rules.mjs">
+<link rel="modulepreload" href="./picture.mjs">
+<title>Take Me With You</title>
+<style>
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; touch-action:none }
+html,body { margin:0; width:100%; height:100%; overflow:hidden; overscroll-behavior:none; background:#0a132a; color:#fff4d1 }
+canvas { width:100%; height:100%; display:block; cursor:grab }
+canvas:active { cursor:grabbing }
+body > p { margin:0 auto; padding:36vh 32px 0; max-width:24em; text-align:center; font:18px/1.5 Georgia,serif }
+#first-light { position:fixed; inset:0; pointer-events:none; background:linear-gradient(#101432 3%,#234677 55%,#866f97 67%,#182d61 68%,#071532 96%); overflow:hidden }
+#first-light::before, #first-light::after { content:""; position:absolute; left:63%; top:17%; width:min(32vw,17vh); aspect-ratio:1; border-radius:50%; background:radial-gradient(ellipse at 48% 35%,#fffbc3,#ffdb67 75%,#ffae46); box-shadow:0 0 9px #ffe8a654,0 0 65px #f8ad5036; transform:translate(-50%,-50%) }
+#first-light::after { top:74%; height:9%; filter:blur(15px); opacity:.36 }
+footer { position:fixed; bottom:max(24px,env(safe-area-inset-bottom)); left:max(22px,env(safe-area-inset-left)); right:max(22px,env(safe-area-inset-right)); pointer-events:none; display:flex; align-items:center; justify-content:space-between; font:500 12px/1.2 system-ui,sans-serif; color:#e5f2ffe6; text-shadow:0 1px 4px #061231 }
+button { display:grid; place-items:center; cursor:pointer; pointer-events:auto; color:inherit; background:none; border:0; width:48px; height:48px }
+footer::before { content:""; position:fixed; left:0; right:0; bottom:0; height:calc(104px + env(safe-area-inset-bottom)); background:linear-gradient(transparent,#06133399 69%,#061333bb); pointer-events:none }
+footer > * { position:relative }
+button:active { color:white }
+button:focus-visible { outline:2px solid #ffdc78; outline-offset:-5px; border-radius:50% }
+svg { fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; filter:drop-shadow(0 1px 2px #061231) }
+[aria-pressed=true] .off, [aria-pressed=false] .on { display:none }
+#arrival { position:fixed; top:62%; left:50%; transform:translateX(-50%); white-space:nowrap; pointer-events:none; text-align:center; color:#ffebb2; text-shadow:0 1px 2px #081135,0 1px 9px #101838; font:italic 500 clamp(18px,3.2vh,27px)/1.25 Georgia,serif; font-variant-numeric:tabular-nums; letter-spacing:.05em }
+#margin { display:block; margin-top:6px; font:500 clamp(13px,1.8vh,16px)/1.35 system-ui,sans-serif; letter-spacing:.01em; color:#fff7e6 }
+#company { display:inline-block; text-align:center }
+#company[hidden] { display:none }
+footer > span { text-align:center; line-height:1.35 }
+#race { color:#ffde8a }
+@media (prefers-reduced-motion:no-preference) {
+  #first-light::before { animation:rise 2s ease-in-out infinite alternate }
+  @keyframes rise { to { transform:translate(-50%,-54%) scale(1.035) } }
+  #arrival:not([hidden]) { animation:appear .56s ease-out both }
+  @keyframes appear { from { opacity:0 } to { opacity:1 } }
+}
+</style>
+</head>
+<body>
+<canvas aria-label="Take Me With You. You wear red. Race Gold to the moon. Pull down to throw the other diver. Lift to fly. Press to catch a reaching hand. Enter the moon together."></canvas>
+<div id="first-light" aria-hidden="true"></div>
+<output id="arrival" aria-live="polite" hidden><span id="winner"></span><span id="margin"></span></output>
+<footer>
+<button id="again" type="button" aria-label="Restart">
+  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
+    <path d="M5 4v6h6M5 10a7.6 7.6 0 1 1 .5 6"/>
+  </svg>
+</button>
+<span>
+  <span id="company" hidden>Gold and crew use house-made strokes</span>
+  <span id="echo" hidden style="color:#ffaaa5">Your echo</span>
+  <span id="race" hidden>Beat Gold to the moon, hand in hand</span>
+</span>
+<button id="sound" type="button" aria-label="Sound" aria-pressed="true">
+  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
+    <path d="M3 9h4l5-4v14l-5-4H3z"/>
+    <path class="on" d="M15.5 8.6a5 5 0 0 1 0 6.8M18.3 5.8a9 9 0 0 1 0 12.4"/>
+    <path class="off" d="m16 9 5 6m0-6-5 6"/>
+  </svg>
+</button>
+</footer>
+<script type="module" src="page.mjs"></script>
+</body>
+</html>

@@ -1,0 +1,177 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { aim, paintDiver, pose } from "./divers.mjs";
+import { lens } from "./lens.mjs";
+import { choreography } from "./motion.mjs";
+import { engraving } from "./moon.mjs";
+import { K, start, step } from "./rules.mjs";
+import { offer, parting } from "./signals.mjs";
+import { shower } from "./shower.mjs";
+import { wake } from "./wake.mjs";
+
+const noop = () => {};
+
+test("the handful of stars follows the released pair around the seam, a whip throws a wider fan", () => {
+  const p = { x: 7.4, y: 4, vx: -1.2, vy: 8 };
+  const b = { x: -7.4, y: 6, vx: 2, vy: 5.4 };
+  const soft = shower(p, b, 0, 338), hard = shower(p, b, 1, 338);
+  assert.ok(soft.length >= 6 && hard.length > 2 * soft.length);
+  const span = stars => Math.max(...stars.map(q => Math.hypot(q.vx - .4, q.vy - 6.7)));
+  assert.ok(span(hard) > 1.4 * span(soft));
+  for (const stars of [soft, hard]) for (let i = 0; i < stars.length; i += 2) {
+    assert.ok(Math.abs(stars[i].vx + stars[i + 1].vx - (p.vx + b.vx)) < 1e-8);
+    assert.ok(Math.abs(stars[i].vy + stars[i + 1].vy - (p.vy + b.vy)) < 1e-8);
+  }
+  const central = shower({ ...p, x: 0 }, { ...b, x: .2 }, 0, 338);
+  for (const [i, q] of soft.entries()) {
+    assert.ok(Math.abs(q.vx - central[i].vx) < 1e-9);
+    assert.ok(Math.abs(q.vy - central[i].vy) < 1e-9);
+  }
+  assert.notDeepEqual(soft, shower(p, b, 0, 339));
+});
+
+test("a tap between pictures sends out tumblers. A cancellation and reduced motion do not", () => {
+  function count(letter, calm, ticks) {
+    const s = start(478), water = wake();
+    step(s, [["d", 200, 480], [letter, 200, 480]]);
+    water.tick(s);
+    for (let i = 0; i < ticks; i++) { step(s); water.tick(s); }
+    let heads = 0;
+    const g = { line: noop, disc(x, y, r, c, alpha, sides) { if (sides === 7) heads++; } };
+    water.air(g, s, lens(s, 400, 731), 0, 0, 0, calm);
+    return heads;
+  }
+  assert.ok(count("u", false, 32) >= 4);
+  assert.equal(count("u", false, 86), 0);
+  assert.equal(count("c", false, 32), 0);
+  assert.equal(count("u", true, 32), 0);
+});
+
+test("a lift marks the exact spot where I let go, even between pictures. A partner letting go does not", () => {
+  for (const who of ["you", "them", "cancel"]) {
+    const s = start(77), group = choreography();
+    group.reset(s);
+    const advance = (rows = []) => { step(s, rows); group.tick(s, rows); };
+    const tap = [["d", 91, 456]];
+    if (who !== "them") tap.push([who === "you" ? "u" : "c", 97, 465]);
+    advance(tap);
+    while (s.grip && s.tick < 220) advance();
+    assert.equal(s.events.find(e => e.kind === "release")?.who, who);
+    const mark = group.dancers[0].parted;
+    if (who === "cancel") { assert.equal(mark, null); continue; }
+    assert.equal(mark.who, who);
+    const v = lens(s, 400, 731);
+    const points = [];
+    const g = { line(x, y) { points.push({ x, y }); }, tri: noop, disc: noop };
+    const draw = () => {
+      points.length = 0;
+      const people = group.dancers.map(m => pose(s, v, m, 0));
+      for (const p of people) aim(s, p, people[0]);
+      parting(g, s, v, people);
+      return points.length;
+    };
+    assert.ok(draw() > 0);
+    for (let i = 0; i < 48; i++) advance();
+    if (who === "you") {
+      assert.ok(draw() > 0);
+      assert.ok(points.every(p => Math.hypot(p.x - 97, p.y - 465) < 46));
+    } else assert.equal(draw(), 0);
+    for (let i = 0; i < 36; i++) advance();
+    assert.equal(draw(), 0);
+  }
+});
+
+test("both open hands point toward the side that takes the offered partner", () => {
+  const s = start(11), [p, left, right] = s.bodies, group = choreography();
+  s.bodies.length = 3; s.awake = true; s.focus = null;
+  Object.assign(p, { x: 0, y: 11, vx: 0, vy: -1 });
+  Object.assign(left, { x: -1.74, y: 10.5, vx: 0, vy: 5 });
+  Object.assign(right, { x: 1.6, y: 11.7, vx: 0, vy: 6 });
+  step(s);
+  group.reset(s);
+  const v = lens(s, 400, 731), people = group.dancers.map(m => pose(s, v, m, 0));
+  const a = people[0];
+  aim(s, a, people[s.focus], people[s.other]);
+  for (const [wrist, id] of [[a.hand, s.focus], [a.second, s.other]]) {
+    const sign = Math.sign(wrist.x - a.p.x);
+    assert.equal(sign, Math.sign(people[id].p.x - a.p.x));
+    const copy = structuredClone(s);
+    step(copy, [["d", 200 + sign * 68, 431]]);
+    assert.equal(copy.grip.id, id);
+  }
+});
+
+test("the red scarf stays red when the moon turns a lone diver into a shadow", () => {
+  const s = start(521), [hero, stranger] = s.bodies, group = choreography();
+  s.awake = true; s.focus = null;
+  for (const p of [hero, stranger]) Object.assign(p, { x: s.moon, y: K.moon });
+  group.reset(s);
+  const v = lens(s, 400, 731);
+  function red(b) {
+    const d = pose(s, v, group.dancers[b.id], .21);
+    aim(s, d, null);
+    assert.ok(d.dark);
+    const colours = [];
+    const g = { line: noop, disc: noop, tri: noop, quad(...args) { colours.push(args[8]); } };
+    paintDiver(g, d, .21, false);
+    return colours.some(c => (c >> 16) > 195 && (c >> 8 & 255) < 90);
+  }
+  assert.equal(red(hero), true);
+  assert.equal(red(stranger), false);
+});
+
+test("two crossing wrists keep separate lights on the two playable halves of the screen", () => {
+  const s = start(73), [p, left, right] = s.bodies;
+  s.awake = true; s.bodies.length = 3;
+  Object.assign(p, { x: 7.43, y: 7, vy: 3 });
+  Object.assign(left, { x: 7.1, y: 8, vy: 1 });
+  Object.assign(right, { x: -7.43, y: 8, vy: 1 });
+  step(s);
+  assert.ok(s.focus && s.other);
+  for (const w of [400, 979]) {
+    const v = lens(s, w, 682);
+    for (const [b, sign] of [[left, -1], [right, 1]]) {
+      const hand = { x: w / 2 - sign * 7, y: 203 };
+      const light = offer(s, v, { b, hand });
+      assert.ok(sign * (light.x - w / 2) >= 26);
+      const copy = structuredClone(s);
+      step(copy, [["d", light.x - w / 2 + 200, light.y]]);
+      assert.equal(copy.grip.id, b.id);
+      assert.equal(offer(copy, v, { b, hand }), hand);
+    }
+    const low = offer(s, v, { b: right, hand: { x: w + 18, y: v.h + 8 } });
+    assert.ok(low.x < w - 24 && low.y < v.h - 78);
+  }
+});
+
+test("the pair in the moon returns after a solo pass and makes way for a real catch", () => {
+  const s = start(277), [p, b] = s.bodies, group = choreography();
+  group.reset(s);
+  const marks = [], g = { line: noop, disc(x, y) { marks.push({ x, y }); }, tri: noop };
+  const look = () => {
+    marks.length = 0;
+    return engraving(g, s, lens(s, 400, 731), group.dancers[0], 1.83);
+  };
+  assert.equal(look(), 1);
+  assert.equal(marks.length, 6);
+  assert.equal(marks[2].x, marks[5].x);
+  s.bodies.length = 2;
+  s.awake = true; s.tick = 400; s.focus = null;
+  const advance = (n, touch) => {
+    for (let i = 0; i < n; i++) {
+      step(s, i ? [] : touch); group.tick(s);
+    }
+  };
+  assert.equal(look(), 0);
+  Object.assign(p, { x: s.moon, y: K.moon, vx: 0, vy: 0 });
+  advance(55);
+  assert.equal(look(), 1);
+  assert.ok(!s.over);
+  p.y = 15;
+  advance(48);
+  assert.ok(look() > .8);
+  Object.assign(b, { x: p.x, y: p.y + 1, vx: 0, vy: p.vy });
+  advance(1); advance(1, [["d", 222, 444]]);
+  assert.ok(s.grip);
+  assert.equal(look(), 0);
+});
