@@ -156,7 +156,7 @@ export function create(ctx) {
           if (into > .4 && D < 46) { d.multiplyScalar(D / into).add(P).sub(gate.at); d.addScaledVector(gate.N, -d.dot(gate.N)); const L = d.length(); d.multiplyScalar(Math.min(2.6, L * .5) * smooth(4, 12, D) / Math.max(L, .01)) } else d.set(0, 0, 0)
           drift.lerp(d, dt * 1.2)
         } else drift.multiplyScalar(1 - dt * 2)
-        if (info.ink === 1 && !ink.run) keep(dt)
+        if (info.ink) keep(dt) // until it has closed, also when the ink is out
         gate.at.addScaledVector(drift, dt)
         gate.local(P, q); if (fresh) leadWas.copy(q)
         if (lets() && went(leadWas, q, info.lead)) { info.lead ^= 1; inside = 0; since = 0 }

@@ -63,6 +63,11 @@ test("a thin wall stops the frame of a drawing, however long it wants to go thro
   go(3000, {}, () => { nearest = Math.min(nearest, Math.abs(at.z + 33.25) - .35) }); assert.equal(ink.run, 0); assert.ok(at.z < -35.9, "still on its own side: " + at.z); assert.ok(nearest > 2.39, "never nearer than it was: " + nearest)
   lead.position.x = 6; go(1500); assert.ok(at.x > 3, "it slides along: " + at.x); assert.ok(at.z < -35.9); it.dispose()
 })
+test("the frame of a drawing keeps out of walls until it has closed, also when its ink is out", () => {
+  const {it, hall, ink, lead, go, wall} = framed(), at = it.gate.at; at.set(0, 0, -30); lead.position.x = 10; lead.velocity.set(0, 0, -1); hall.mood = undefined
+  for (let n = 0; n < 200 && !ink.run; n++) go(1, {beat: true}); assert.ok(ink.run > 0); at.set(0, 0, -30); wall((x, y, z) => Math.abs(x - .3) - .05); let furthest = -9, steps = 0
+  for (; steps < 3000 && hall.state !== "away"; steps++) { go(1); furthest = Math.max(furthest, at.x) } assert.ok(steps > 200 && steps < 3000, "it stood there and closed: " + steps); assert.ok(furthest < .25, "on its own side of the slab: " + furthest); it.dispose()
+})
 test("no ink starts to run and no frame follows in a dive, neither out nor back; afterwards it does", () => {
   const {it, hall, ink, go} = framed(); it.gate.at.set(0, 0, -30); hall.mood = undefined; const dive = it.water.dive = {k: .85, active: true, next: null}, was = it.gate.at.clone()
   go(120, {beat: true}); assert.equal(ink.run, 0, "the dive has the picture"); assert.ok(was.distanceTo(it.gate.at) < .5, "and the frame rests"); Object.assign(dive, {k: 0, active: false}); go(60, {beat: true}); assert.ok(ink.run > 0)
