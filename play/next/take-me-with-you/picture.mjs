@@ -84,6 +84,7 @@ export function picture(gl, calm = false) {
     for (let i = people.length - 1; i > 0; i--) {
       const d = people[i];
       if (i === s.focus || i === s.other || d.p.x < -116 || d.p.x > w + 116 || d.p.y < -116 || d.p.y > h + 116) continue;
+      if (!s.over && s.contest?.goal && i === s.contest.id) continue;
       if (!crowd || d.b.badge || d.b.link != null) continue;
       const space = q => Math.hypot(q.p.x - d.p.x, q.p.y - d.p.y) / (q.k + d.k);
       const clear = smooth(.17, .94, Math.min(space(a), b ? space(b) : 2));

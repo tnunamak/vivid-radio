@@ -12,6 +12,14 @@ export function arrange(s, v, dancers, time) {
   for (const r of s.crew) {
     const p = s.bodies[r.id];
     if (r.plan) intents[r.id] = r.plan.id;
+    if (s.contest?.goal && s.contest.by === r.id && !s.over) {
+      // Even when Red is still holding somebody, keep both incoming
+      // hands on the same side of the horizon as their thread.
+      const b = s.bodies[s.contest.id], lens = pairLens(v, p, b);
+      views[p.id] = views[b.id] = { ...v, project: lens.project };
+      if (b.id !== s.focus && b.id !== s.other) intents[b.id] = r.id;
+      continue;
+    }
     if (miss?.kind === "steal" && miss.by === r.id && s.tick < miss.until && p.link == null) {
       intents[r.id] = miss.id;
     }
@@ -79,6 +87,38 @@ function reach(g, start, hand, colour, age) {
   glint(g, end.x, end.y, 3.8, 0xfffbea);
 }
 
+// The colour that runs along the closing arm continues to the rim.
+// Two crescents spread from the landing point and meet as the hand shuts.
+function lastThread(g, { moon, horizon }, hand, colour, age, snap = 0) {
+  const angle = Math.atan2(hand.y - moon.y, hand.x - moon.x);
+  const u = Math.cos(angle), v = Math.sin(angle);
+  const end = { x: mix(moon.x + u * moon.r, hand.x, snap), y: mix(moon.y + v * moon.r, hand.y, snap) };
+  const curl = (27 + 94 * snap) * (1 - snap);
+  const bend = { x: mix(hand.x, end.x, .5) - curl * v, y: mix(hand.y, end.y, .5) + curl * u };
+  brush(g, hand, bend, end, 7.4, 5, 6, 0x100e32, .88, 20);
+  brush(g, hand, bend, end, 3.4, 2.6, 3.1, colour, 1, 20);
+  const half = mix(.4, Math.PI, age) * (1 - snap);
+  const start = angle - half, stop = angle + half;
+  // From above the moon the lower rim disappears into the water.
+  let x, y;
+  for (let i = 0; i <= 78; i++) {
+    const a = mix(start, stop, i / 78);
+    const px = moon.x + Math.cos(a) * (moon.r + 2), py = moon.y + Math.sin(a) * (moon.r + 2);
+    const light = 1 - smooth(horizon - 14, horizon + 8, py);
+    if (i && light) {
+      g.line(x, y, px, py, 7.3, 0x170e31, .82 * light);
+      g.line(x, y, px, py, 3.8, colour, light);
+    }
+    if (!i || i === 78) {
+      glint(g, px, py, 10, colour, light);
+      glint(g, px, py, 6, 0xfff9df, light);
+    }
+    x = px; y = py;
+  }
+  g.disc(end.x, end.y, 22, colour, .88, 16, 0);
+  glint(g, end.x, end.y, 12.5, 0xfffbea);
+}
+
 function knot(g, a, b, colour) {
   const hand = a.hand;
   for (const d of [a, b]) {
@@ -117,11 +157,31 @@ export function rivals(g, s, v, people, time) {
   if (t && !s.over) {
     const a = people[t.by], b = people[t.id];
     const age = smooth(t.since, t.at, s.tick);
-    reach(g, a.hand, offer(s, v, b), teamColour(a.b.badge), age);
+    const lit = s.focus === t.id || s.other === t.id;
+    const hand = lit ? offer(s, v, b) : b.hand, colour = teamColour(a.b.badge);
+    if (t.goal) {
+      if (!lit) paintDiver(g, b, time, false);
+      lastThread(g, v, hand, colour, age);
+      if (!lit) glint(g, hand.x, hand.y, 11, colour);
+    }
+    reach(g, a.hand, hand, colour, age);
+  }
+  const save = people[0].m.save;
+  if (save && s.grip?.id === save.id && !s.over && !t?.goal && s.tick - save.tick < 39) {
+    const snap = smooth(0, 39, s.tick - save.tick);
+    g.alpha(1 - snap);
+    lastThread(g, v, people[0].hand, teamColour(people[save.by].b.badge), smooth(0, save.duration, save.age), snap);
+    g.alpha(1);
   }
   // On a steal the broken line curls back to the hand that lost it.
   // Draw behind Red so even a close pass leaves the coat in full view.
   const cut = people[0].m.contest;
+  if (cut?.kind === "taken" && cut.goal && !s.over && !t?.goal && s.tick - cut.tick < 84) {
+    const pair = people[cut.by];
+    g.alpha(1 - smooth(20, 84, s.tick - cut.tick));
+    lastThread(g, v, pair.hand, teamColour(pair.b.badge), 1);
+    g.alpha(1);
+  }
   if (cut?.kind === "steal" && !s.over && s.tick - cut.tick < 66) {
     const missed = people[cut.by], knot = people[cut.id];
     if (!knot) return;
@@ -142,7 +202,7 @@ export function rivals(g, s, v, people, time) {
 export function exchange(g, s, v, people) {
   const e = people[0].m.contest;
   if (!e || s.over || s.tick - e.tick > 64) return;
-  const d = people[e.id], winner = e.kind === "steal" ? 0 : e.by;
+  const d = people[e.id], winner = e.kind === "taken" ? e.by : 0;
   if (!d) return;
   const colour = winner ? teamColour(people[winner].b.badge) : 0xff6438;
   const hand = d.b.link === winner ? d.hand : d.p;

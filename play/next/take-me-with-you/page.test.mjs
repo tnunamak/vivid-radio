@@ -144,6 +144,32 @@ function arrive(page, winner) {
   page.up(155);
 }
 
+test("a late reach and a stalled picture leave the finish in view for eight tenths of a second", async () => {
+  let draw, now = 0;
+  const page = await openPage(new URL("./page.mjs?finish", import.meta.url).href, {
+    requestAnimationFrame(f) { if (f.name === "frame") draw = f; },
+  });
+  page.frame = (ms = 17) => draw(now += ms);
+  page.down(155); page.frame(); arrive(page, 1);
+  const { s, log } = page.playing, touches = log.length;
+  const tap = () => { page.down(180); page.up(180); };
+  tap();
+  assert.ok(page.playing.s === s);
+  page.frame(8000);
+  for (let i = 0; i < 6; i++) page.frame(100);
+  page.frame(99); tap();
+  assert.ok(page.playing.s === s);
+  assert.equal(log.length, touches);
+  document.hidden = true; document.onvisibilitychange();
+  page.frame(8000);
+  document.hidden = false; document.onvisibilitychange();
+  page.frame(8000); tap();
+  assert.ok(page.playing.s === s, "the first picture back has no visible time before it");
+  page.frame(2); tap();
+  assert.ok(page.playing.s !== s);
+  assert.deepEqual(page.playing.log.map(row => row[1]), ["d", "u"]);
+});
+
 test("Gold climbs after a win, falls after a loss and stays put on an unfinished restart", async () => {
   const keep = new Map(), parent = { shelf: shelfOf(keep) };
   const page = await openPage(new URL("./page.mjs?gold", import.meta.url).href, { parent });
@@ -151,9 +177,10 @@ test("Gold climbs after a win, falls after a loss and stays put on an unfinished
   assert.equal(page.playing.s.crew.length, 1);
   page.down(155); page.frame(); arrive(page, 0);
   assert.deepEqual(keep.get("level:takeme"), { at: 2 });
+  for (let i = 0; i < 50; i++) page.frame();
   page.down(155); page.frame();
   assert.equal(page.playing.s.level, 2);
-  assert.deepEqual(GAMES.takeme.tune(page.playing), { level: 2, shared: 1 });
+  assert.deepEqual(GAMES.takeme.tune(page.playing), { level: 2, shared: 2 });
   page.up(155); page.again();
   assert.equal(page.playing.s.level, 2);
   page.down(155); page.frame(); arrive(page, 1);
