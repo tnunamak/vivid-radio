@@ -138,7 +138,7 @@ test("a splash dents the water on both sides of the seam and the waves run out",
   for (let i = 0; i < 128; i++) assert.ok(Math.abs(pool.sample(i * K.width / 128)) < .001);
 });
 
-test("a possible next hand reaches up before the current hand lets go", () => {
+test("a possible next hand reaches up, but it stays blue until we can actually take it", () => {
   const s = start(33), [p, held, next, gone] = s.bodies, group = choreography();
   s.bodies.length = 4;
   Object.assign(p, { x: 0, y: 14, vx: 0, vy: 6 });
@@ -152,7 +152,8 @@ test("a possible next hand reaches up before the current hand lets go", () => {
   }
   assert.equal(s.grip.id, held.id);
   assert.equal(s.other, null);
-  assert.ok(group.dancers[next.id].light > .49);
+  assert.ok(group.dancers[next.id].early > .9);
+  assert.ok(group.dancers[next.id].light < .17);
   assert.equal(group.dancers[gone.id].light, 0);
   const view = lens(s, 400, 731, 0, group.camera);
   const hero = pose(s, view, group.dancers[0], 0);
@@ -163,8 +164,10 @@ test("a possible next hand reaches up before the current hand lets go", () => {
   group.tick(s);
   assert.equal(group.dancers[held.id].early, 0);
   assert.equal(s.focus, null);
-  while (s.tick < 60 && !s.focus) step(s);
+  while (s.tick < 60 && !s.focus) { step(s); group.tick(s); }
   assert.equal(s.focus, next.id);
+  for (let i = 0; i < 8; i++) { step(s); group.tick(s); }
+  assert.ok(group.dancers[next.id].light > .86);
 });
 
 test("the lens follows the clasp into a close view, but the moon stays on screen and a throw opens the sky", () => {

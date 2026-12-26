@@ -6,7 +6,7 @@ import { spray } from "./spray.mjs";
 import { water } from "./water.mjs";
 import { wake, flight } from "./wake.mjs";
 import { tucked, wrap } from "./rules.mjs";
-import { beckon, crossing, gesture, parting, tell } from "./signals.mjs";
+import { crossing, gesture, parting, tell } from "./signals.mjs";
 import { lens, smooth } from "./lens.mjs";
 import { choreography, measure } from "./motion.mjs";
 import { aim, paintDiver, pose, thread } from "./divers.mjs";
@@ -65,9 +65,8 @@ export function picture(gl, calm = false) {
       const space = q => Math.hypot(q.p.x - d.p.x, q.p.y - d.p.y) / (q.k + d.k);
       const clear = smooth(.17, .94, Math.min(space(a), b ? space(b) : 2));
       const eclipse = print ? smooth(.86, 1.34, Math.hypot(d.p.x - v.moon.x, d.p.y - v.moon.y) / v.moon.r) : 1;
-      g.alpha(crowd * (1 - print * (1 - eclipse)) * (.19 + clear * (.59 + .22 * d.m.early)));
+      g.alpha(crowd * (1 - print * (1 - eclipse)) * (.13 + clear * (.48 + .08 * d.m.early)));
       paintDiver(g, d, time, !s.awake);
-      if (!s.over && !d.dark && d.m.early > .3) beckon(g, a, d, time);
     }
     g.alpha(1 - v.bow);
     flying.air(g, s, v, end, calm ? 0 : group.camera.rush, pan);

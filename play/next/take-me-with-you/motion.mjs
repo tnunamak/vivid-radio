@@ -111,7 +111,7 @@ export function choreography() {
       const incoming = i && !paired && !s.over && b.wait <= s.tick && approach(player, b, 120, 3) < Infinity;
       m.early = prominent ? 1 : mix(m.early, incoming ? 1 : 0, incoming ? .14 : .07);
       if (b.wait > s.tick) m.early = 0;
-      const light = prominent ? 1 : incoming ? .65 : b.hand ? .45 : 0;
+      const light = prominent ? 1 : b.hand ? .32 : incoming ? .14 : 0;
       m.light = mix(m.light, light, prominent ? .23 : .095);
       m.glide = mix(m.glide, !i && tucked(finger) ? 1 : 0, .24);
       m.folded = mix(m.folded, paired ? clamp(grip.effort * .6 + Math.abs(spin) * .08, 0, 1)

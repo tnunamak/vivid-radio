@@ -24,6 +24,7 @@ function play() {
   let last = null, owed = 0, ended = 0, time = 0, muted = query.has("quiet");
   const sound = instrument(), speaker = document.querySelector("#sound"), rate = pace();
   const echo = document.querySelector("#echo"), arrival = document.querySelector("#arrival");
+  const company = document.querySelector("#company");
   const firstLight = document.querySelector("#first-light");
   let glass = false, paused = false;
   function volume() {
@@ -34,7 +35,7 @@ function play() {
     s = start(seed);
     scene.reset(s);
     pointer = null; queued = []; log = []; last = null; owed = ended = 0;
-    arrival.hidden = true;
+    arrival.hidden = company.hidden = true;
     rate.pause(); sound.reset();
   }
   function size() {
@@ -127,7 +128,7 @@ function play() {
     }
     if (s.over && ended >= 1.25 && arrival.hidden) {
       arrival.textContent = elapsed(s.tick);
-      arrival.hidden = false;
+      arrival.hidden = company.hidden = false;
     }
     const visible = !!(returning(s) || s.bodies.at(-1).hand && !s.over);
     if (echo.hidden === visible) echo.hidden = !visible;
