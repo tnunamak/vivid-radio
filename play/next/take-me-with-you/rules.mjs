@@ -19,8 +19,8 @@ export function inMoon(s, b) {
 function diver(id, silk, x, y, vx, vy, leap) {
   return { id, silk, x, y, vx, vy, leap, wait: 0, wet: 0 };
 }
-function stage(seed) {
-  const r = random(seed), moon = r.in(3.45, 5.15);
+function stage(seed, side = 1) {
+  const r = random(seed), moon = side * r.in(3.45, 5.15);
   const bodies = [diver(0, -1, 0, 2.6, 0, 5.4, 8.7), diver(1, 0, .5, 4.9, 0, 7.7, 11)];
   // Divers arrive at different points in their own leaps. Spread the apexes
   // as well as the launch times so the first empty hand has somewhere to go.
@@ -43,7 +43,10 @@ function stage(seed) {
 // its trajectory is free to change, just like the player's.
 export const company = Object.freeze(recordings(stage, step).map(Object.freeze));
 export function ocean(seed) {
-  const s = stage(seed), r = random(seed ^ 83468);
+  // The high diver breaks the surface just beyond the moon, on either
+  // side of the wave. The opening partner still pulls to the right.
+  const turn = random(seed ^ 7123205), time = turn.in(.5, .92), drift = turn.in(-1.25, 1.25);
+  const s = stage(seed, drift < 0 ? -1 : 1), r = random(seed ^ 83468);
   for (const { id, x, y, vx, vy, height, silk, rows } of company) {
     const leap = Math.sqrt(2 * K.gravity * height);
     const t = r() * (vy + leap) / K.gravity;
@@ -54,8 +57,7 @@ export function ocean(seed) {
   // One high diver is already coming down under the moon. Aim across
   // on the first throw to meet the rebound. The water, not the player,
   // sets the time of the meeting. Miss and this hand continues its arc.
-  const turn = random(seed ^ 7123205), time = turn.in(.5, .92);
-  const x = s.moon + turn.in(-1.25, 1.25), leap = turn.in(24.2, 26.2);
+  const x = s.moon + drift, leap = turn.in(24.2, 26.2);
   const y = (leap - K.gravity * time / 2) * time;
   s.bodies.push(diver(s.bodies.length, turn.pick([1, 2, 3]), x, y, 0, K.gravity * time - leap, leap));
   return s;

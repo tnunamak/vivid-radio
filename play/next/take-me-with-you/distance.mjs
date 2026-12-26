@@ -5,13 +5,13 @@ import { smooth } from "./lens.mjs";
 import { K, wrap } from "./rules.mjs";
 
 // The second fountain is behind the breaking wave. Keep its foot on the
-// left and converge on the same moon as the near pair. The two chests
+// side opposite the moon and converge on it with the near pair. The two chests
 // share one scale over the whole reach of their arms.
 export function distance(q, v, bow) {
   const p = q.bodies[0], { w, h, moon } = v;
   const rise = p.y / K.moon, join = smooth(12, K.moon, p.y);
   const far = Math.min(24, .032 * h), k = mix(far, v.scale, bow);
-  const lane = w / 2 - Math.min(126, w * .304) + .74 * far * Math.sin(p.x * 2 * Math.PI / K.width);
+  const lane = w / 2 - v.side * Math.min(126, w * .304) + .74 * far * Math.sin(p.x * 2 * Math.PI / K.width);
   const home = clamp(moon.x + wrap(p.x - q.moon) * far * .54, 38, w - 38);
   const x = mix(lane, home, join);
   const horizon = Math.max(h * (.356 + v.sky * .25), moon.y + .13 * h);

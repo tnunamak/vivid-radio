@@ -42,9 +42,9 @@ test("tall barrels and low breaking lips change places across seeds", () => {
 });
 
 test("copying the opening dot makes a full throw, even a little off beat and to either side", () => {
-  for (const pace of [.82, 1, 1.22]) for (const offset of [-14, 0, 16]) {
+  for (const seed of [13, 775817830]) for (const pace of [.82, 1, 1.22]) for (const offset of [-14, 0, 16]) {
     for (const depth of [.77, 1, 1.15]) for (const rate of [30, 60]) {
-      const s = start(13), interval = 120 / rate;
+      const s = start(seed), interval = 120 / rate;
       while (s.tick < 120) {
         if (s.tick % interval) { step(s); continue; }
         const { down, distance, across } = lesson(s.tick / 120 * pace, s.moon);
@@ -58,31 +58,38 @@ test("copying the opening dot makes a full throw, even a little off beat and to 
   }
 });
 
-test("aiming at the rebound opens a two-hand route that a straight pull misses", () => {
-  const run = factor => {
-    const s = start(775817830);
+test("a left moon calls for a different throw. Both aimed rebounds beat a straight or reversed pull", () => {
+  const run = (seed, factor) => {
+    const s = start(seed);
     const rebound = s.bodies.at(-1);
-    let lit;
+    let lit, press, released;
     while (!s.over && s.tick < 400) {
       const t = s.tick, rows = [];
-      if (t <= 62 && !(t % 2)) {
-        const { down, distance, across } = lesson(t / 120, factor * s.moon);
-        rows.push([!t ? "d" : down ? "m" : "u", tenth(240 + across), tenth(421 + distance)]);
+      if (!released && !(t % 2)) {
+        const { down, distance, across } = lesson(t / 120, s.moon);
+        rows.push([!t ? "d" : down ? "m" : "u", tenth(240 + factor * across), tenth(421 + distance)]);
+        if (!down) released = t;
       }
-      if (t > 62 && !s.grip && !lit && !(t % 3) &&
-          (s.focus === rebound.id || s.other === rebound.id) && course(s, rebound) === "moon") lit = t;
-      if (lit && t === lit + 30) rows.push(["d", 247, 421]);
+      if (released && !s.grip && !lit && !(t % 3) &&
+          (s.focus === rebound.id || s.other === rebound.id) && course(s, rebound) === "moon") {
+        lit = t;
+        press = wrap(rebound.x - s.bodies[0].x) < 0 ? 153 : 247;
+      }
+      if (lit && t === lit + 30) rows.push(["d", press, 421]);
       step(s, rows);
     }
     return { lit, s, rebound };
   };
-  const { lit, s, rebound } = run(1);
-  assert.ok(rebound.wet > 0 && rebound.wet < lit);
-  assert.equal(s.grip.id, rebound.id);
-  assert.equal(s.catches, 2);
-  assert.equal(s.winner, 0);
-  assert.equal(run(0).lit, undefined);
-  assert.equal(run(-1).s.winner, null);
+  for (const [seed, side] of [[2, -1], [775817830, 1]]) {
+    const { lit, s, rebound } = run(seed, 1);
+    assert.equal(Math.sign(s.moon), side);
+    assert.ok(rebound.wet > 0 && rebound.wet < lit);
+    assert.equal(s.grip.id, rebound.id);
+    assert.equal(s.catches, 2);
+    assert.equal(s.winner, 0);
+    assert.equal(run(seed, 0).lit, undefined);
+    assert.equal(run(seed, -1).s.winner, null);
+  }
 });
 
 test("the clasp opens to cue a lift on the way up and stays closed for a paired arrival", () => {
@@ -105,9 +112,10 @@ test("the clasp opens to cue a lift on the way up and stays closed for a paired 
 
 test("the whole moon is in the opening picture and the nearest two metres stay undistorted", () => {
   for (const [w, h] of [[400, 600], [400, 930], [1080, 600]]) {
-    for (const seed of [2, 7, 49, 607]) {
+    for (const seed of [2, 7, 13, 49, 607, 775817830]) {
       const s = start(seed), p = s.bodies[0], { moon } = lens(s, w, h);
-      assert.ok(moon.x > w / 2 && moon.x + moon.r < w && moon.y - moon.r > 0);
+      assert.equal(Math.sign(moon.x - w / 2), Math.sign(s.moon));
+      assert.ok(moon.x - moon.r > 0 && moon.x + moon.r < w && moon.y - moon.r > 0);
       for (const y of [3.5, 10, 22, 26]) {
         p.x = 7.45; p.y = y;
         const v = lens(s, w, h), a = v.project(p.x, p.y), b = v.project(wrap(p.x + 1.2), y + 1.6);

@@ -18,7 +18,8 @@ export function lens(s, w, h, end = 0, camera) {
   const dx = wrap(s.moon - p.x), dy = K.moon - p.y;
   const eyeX = p.x + dx * bow + (camera?.x ?? 0) * (1 - bow);
   const eyeY = mix(Math.max(3.4, p.y + (camera?.y ?? 0)), K.moon, bow);
-  const x = w * .5 - mix(20 * (1 - sky) * (1 - close), -12, bow);
+  const side = s.moon < 0 ? -1 : 1;
+  const x = w * .5 - mix(side * 20 * (1 - sky) * (1 - close), -12, bow);
   const y = h * mix(.63 - .13 * sky, .35, bow);
   const horizon = h * mix(.67 + .15 * sky, .78, bow);
   function project(u, v) {
@@ -38,5 +39,5 @@ export function lens(s, w, h, end = 0, camera) {
   const moon = project(s.moon, K.moon);
   moon.r = K.radius * moon.k;
   const { y: water, k: shore } = project(eyeX, 0);
-  return { w, h, x, y, eyeX, eyeY, scale, horizon, sky, moon, water, shore, project, bow, dx, dy };
+  return { w, h, x, y, eyeX, eyeY, scale, horizon, sky, moon, water, shore, project, bow, dx, dy, side };
 }

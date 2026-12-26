@@ -150,13 +150,17 @@ function leadingSilk(g, hero, x, y, a) {
 // starting place, then show the throw at the speed that actually works.
 export function lesson(seconds, longitude = 0) {
   const tick = seconds * 120;
-  const distance = 100 * smooth(0, 38, tick), bearing = -1.5 * longitude;
+  // The first partner sweeps right. Throwing to the left takes a
+  // wider, quicker pull across the picture against that same stroke.
+  const across = longitude < 0, release = across ? 54 : 62;
+  const distance = 100 * smooth(0, across ? 20 : 38, tick);
+  const bearing = across ? Math.min(56, 23 - 6.2 * longitude) : -1.5 * longitude;
   return {
-    down: tick >= 0 && tick < 62,
+    down: tick >= 0 && tick < release,
     distance, bearing, across: bearing * distance / 100,
     opacity: smooth(-62, -33, tick) * (1 - smooth(72, 115, tick)),
     press: smooth(-15, 0, tick),
-    lift: smooth(62, 82, tick),
+    lift: smooth(release, release + 20, tick),
   };
 }
 
@@ -184,14 +188,16 @@ export function gesture(g, s, v, d, time, calm) {
     const cue = lesson(calm ? .31 : s.awake ? age / 120 : ((time + .27) % 1.98) - .55, longitude);
     const { distance, lift, press, across, bearing } = cue;
     const fade = cue.opacity * (trying ? 1 - s.grip.peak : 1);
-    const x = v.w / 2 - 20 + Math.min(48, v.h * .061) * 1.46, y = v.h * .641, run = 100;
+    const offset = Math.min(48, v.h * .061) * 1.46 - 20;
+    const x = v.w / 2 + (v.side < 0 ? -offset - 44 : offset), y = v.h * .641, run = 100;
     const r = 15 - press * 5 + lift * 14, hand = y + distance;
     if (!s.awake) leadingSilk(g, d, x + across, hand, .89 * fade);
     g.disc(x + across, hand, 29, 0x162247, .46 * fade, 20, 0);
     g.disc(x + across, hand, 22, colour, (cue.down ? .54 : .24) * fade, 20, 0);
     if (distance > .5) g.line(x, y, x + across, hand, 1.1, colour, fade * .65, 1.7);
     for (const side of [-1, 1]) {
-      g.line(x + bearing + 4.7 * side, y + run - 4, x + bearing, y + run + .5, 1.3, colour, .81 * fade);
+      g.line(x + bearing * .95 + 4.7 * side, y + run - 4 - .047 * bearing * side,
+        x + bearing, y + run + .5, 1.3, colour, .81 * fade);
     }
     for (let i = 1; i < 7; i++) g.disc(x + bearing * i / 7, y + run * i / 7, 1.1, colour, .68 * fade, 6);
     ring(g, x + across, hand, r, 1.7, colour, fade);
