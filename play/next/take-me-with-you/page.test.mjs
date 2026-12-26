@@ -140,10 +140,10 @@ test("returning from another app clears frame debt, then sustained long frames l
 // Put a linked pair just inside the rim. The next ordinary game tick is the
 // finish, and must update the stored race before even a very quick restart.
 function arrive(page, winner) {
-  const { s } = page.playing, sea = winner ? s.rival.sea : s;
-  const [p] = sea.bodies, b = sea.bodies[sea.grip.id];
-  Object.assign(p, { x: sea.moon, y: 24, vx: 0, vy: 0 });
-  Object.assign(b, { x: sea.moon + 1, y: 24, vx: 0, vy: 0 });
+  const { s } = page.playing, actor = winner ? s.crew[0] : s;
+  const p = s.bodies[actor.id ?? 0], b = s.bodies[actor.grip.id];
+  Object.assign(p, { x: s.moon, y: 24, vx: 0, vy: 0 });
+  Object.assign(b, { x: s.moon + 1, y: 24, vx: 0, vy: 0 });
   page.frame();
   assert.equal(s.winner, winner);
   page.up(155);
@@ -153,12 +153,12 @@ test("Gold climbs after a win, falls after a loss and stays put on an unfinished
   const keep = new Map(), parent = { shelf: shelfOf(keep) };
   const page = await openPage(new URL("./page.mjs?gold", import.meta.url).href, { parent });
   assert.equal(page.playing.s.level, 1);
-  assert.equal(page.playing.s.rival.sea.seed, 864441933);
+  assert.equal(page.playing.s.crew.length, 1);
   page.down(155); page.frame(); arrive(page, 0);
   assert.deepEqual(keep.get("level:takeme"), { at: 2 });
   page.down(155); page.frame();
   assert.equal(page.playing.s.level, 2);
-  assert.equal(page.playing.s.rival.sea.seed, 408515231);
+  assert.deepEqual(GAMES.takeme.tune(page.playing), { level: 2, shared: 1 });
   page.up(155); page.again();
   assert.equal(page.playing.s.level, 2);
   page.down(155); page.frame(); arrive(page, 1);
@@ -169,6 +169,7 @@ test("Gold climbs after a win, falls after a loss and stays put on an unfinished
   assert.equal(page.playing.s.level, 1);
   keep.set("level:takeme", { at: 18 });
   page.again();
+  assert.equal(page.playing.s.crew.length, 3);
   page.down(155); page.frame(); arrive(page, 0);
   assert.deepEqual(keep.get("level:takeme"), { at: 18 });
 });

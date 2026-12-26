@@ -2,6 +2,9 @@ import { clamp, mix } from "../../kit/run.mjs";
 import { brush, glint } from "./brush.mjs";
 import { smooth } from "./lens.mjs";
 
+const colours = [0xff5935, 0xffbf39, 0x55ffd0, 0xc8a3ff];
+export const teamColour = badge => colours[badge];
+
 // Two stars climb opposite rims. Distance counts only when both chests
 // are attached, and the light stays at each pair's closest approach.
 export function rim(moon, side, gap) {
@@ -50,8 +53,19 @@ function colourTrail(g, moon, point, side, colour, gap, time, intro) {
 export function race(g, s, v, red, gold, time) {
   if (s.over) return;
   const intro = 1 - smooth(12, 68, s.tick);
-  colourTrail(g, v.moon, red, v.side, 0xff5935, s.nearest, time, intro);
-  colourTrail(g, v.moon, gold, -v.side, 0xffbf39, s.rival.sea.nearest, time, intro);
+  colourTrail(g, v.moon, red, v.side, colours[0], s.nearest, time, intro);
+  if (!s.crew) return colourTrail(g, v.moon, gold, -v.side, colours[1], s.rival.sea.nearest, time, intro);
+  const order = s.crew.slice().sort((a, b) => (a.nearest ?? 20) - (b.nearest ?? 20));
+  const lit = [];
+  for (const r of order) {
+    const point = rim(v.moon, -v.side, r.nearest), colour = teamColour(s.bodies[r.id].badge);
+    if (!lit.length) colourTrail(g, v.moon, gold, -v.side, colour, r.nearest, time, intro);
+    else if (lit.every(p => Math.hypot(point.x - p.x, point.y - p.y) > 14)) {
+      g.disc(point.x, point.y, 4.1, 0x151642, .95, 9);
+      glint(g, point.x, point.y, 6.2, colour);
+    } else continue;
+    lit.push(point);
+  }
 }
 
 // The moon carries a little print of the pose that opens it. When one

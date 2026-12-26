@@ -6,6 +6,8 @@ import { inMoon, tucked, wrap } from "./rules.mjs";
 // Each weave has a matching cuff. The same hand keeps its weave after
 // the sea throws it back up. Only the reflected coral silk belongs to you.
 const weaves = {
+  "-6": [0xc291ff, 0x652b99, 0xf2cfff, 0xffefff],
+  "-5": [0x36f4bb, 0x087a81, 0xaefff2, 0xe2ffdf],
   "-4": [0xffd65a, 0xb25222, 0xfff6ba, 0xfffbe1],
   "-3": [0xffb323, 0xa84d1e, 0xffed8a, 0xfff7c7],
   "-2": [0xff7488, 0xcc4263, 0xffc4b6, 0xeffcfc],
@@ -59,7 +61,7 @@ function fabric(g, d, t, asleep) {
   const c = hero && d.dark ? palette(d.suit, 1, false) : d.c;
   const start = shift(p, angle, -.04 * k, .13 * k), sign = hero ? -1 : 1;
   let a = start, lo = a, hi = a, l = a, h = a;
-  const count = m.x.length - 1, width = (hero ? .245 : .175) * k;
+  const count = m.x.length - 1, width = (hero ? .245 : b.badge ? .223 : .175) * k;
   for (let i = 1; i <= count; i++) {
     const f = i / count;
     const wind = Math.sin(t * 3.2 - f * 5.5 + b.id * 2.1);
@@ -73,7 +75,12 @@ function fabric(g, d, t, asleep) {
     if (i > 1) {
       const col = tint(c.shadow, c.silk, .43 + .57 * fold);
       strip(g, lo, hi, h, l, col);
-      if (b.silk === 1) {
+      if (b.badge) {
+        if (i <= 10 && i > 10 - 2 * b.badge && !(i % 2)) {
+          facet(g, lo, hi, q, ink, .84);
+          facet(g, lo, hi, lerp(a, q, .68), c.trim);
+        }
+      } else if (b.silk === 1) {
         strip(g, i % 2 ? hi : lo, a, q, i % 2 ? h : l, c.trim);
       } else if (b.silk === 3 && i % 3 === 0) {
         facet(g, lo, hi, q, c.bright);
@@ -226,30 +233,32 @@ function arm(g, d, open) {
 
 export function pose(s, view, m, time) {
   const { b } = m, { project, moon, bow } = view, p = project(b.x, b.y), hero = b.id === 0;
-  const joined = (!s.awake && b.id < 2) || !!s.grip && (hero || s.grip.id === b.id);
+  const lead = hero || view.lead === b.id;
+  const joined = b.link != null || (!s.awake && b.id < 2) || !!s.grip && (hero || s.grip.id === b.id);
   const finish = joined ? bow : 0;
   let angle = m.angle;
   if (!s.awake && joined) {
     const t = Math.sin(time * 1.9);
-    angle += (hero ? 1 : -1) * t * .09;
+    angle += (lead ? 1 : -1) * t * .09;
     p.y += 2.6 * t;
   }
   if (finish) {
-    const left = (wrap(s.bodies[s.focus].x - s.bodies[0].x) >= 0) === hero;
+    const who = s.bodies[view.lead ?? 0];
+    const left = (wrap(s.bodies[who.link ?? s.focus].x - who.x) >= 0) === lead;
     p.x = mix(p.x, moon.x + (left ? -1.11 : 1.11) * view.scale, finish);
     p.y = mix(p.y, moon.y + (left ? .845 : .67) * view.scale, finish);
     angle += finish * turn(angle, (left ? .2 : -.24) + .05 * Math.sin(time * 2));
   }
-  const light = joined || hero || view.rival ? 1 : m.light;
+  const light = joined || hero || view.rival || b.badge ? 1 : m.light;
   const k = p.k * (.69 + .31 * light) * (hero ? 1.15 : 1);
-  const suit = view.rival ? { silk: hero ? -3 : -4 } : b;
+  const suit = b.badge ? { silk: b.badge === 1 ? -3 : -3 - b.badge } : view.rival ? { silk: hero ? -3 : -4 } : b;
   const dark = !joined && inMoon(s, b), c = palette(suit, dark ? 0 : .29 + .71 * light, dark);
   const phase = time * (2.7 + (b.id % 3) * .39) + b.id * 4.721;
   const lit = Math.hypot(p.x - moon.x, p.y - moon.y) < moon.r + .22 * k;
   const face = hero ? 1 : b.id % 2 ? -1 : 1;
   const spin = clamp(m.spin / 12, -.65, .65) * (1 - finish);
   const hip = shift(p, angle - spin * .65, -face * .03 * k, -(.387 - .066 * m.folded) * k);
-  return { b, suit, m, p, k, angle, phase, hip, light, c, dark, lit, hero, joined, finish, face };
+  return { b, suit, m, p, k, angle, phase, hip, light, c, dark, lit, hero, lead, joined, finish, face };
 }
 
 export function aim(s, person, partner, other = null) {
@@ -260,15 +269,15 @@ export function aim(s, person, partner, other = null) {
     // With their chests close, fold the clasp out to one side so the
     // hands pass around the faces. Let it cross smoothly through zero.
     // Both arms solve in the same order, even after a half-turn.
-    const a = person.hero ? p : partner.p, b = person.hero ? partner.p : p;
+    const a = person.lead ? p : partner.p, b = person.lead ? partner.p : p;
     const x = b.x - a.x, y = b.y - a.y;
     const reach = 2 * Math.hypot(x, y) / (k + partner.k);
     const fold = .64 * (1 - smooth(.38, 1.45, reach)) / Math.max(.65, reach);
     person.hand = { x: (a.x + b.x) / 2 - y * fold, y: (a.y + b.y) / 2 + x * fold + 2.3 };
     return;
   }
-  const waving = (person.hero || person.b.id === s.focus || person.b.id === s.other) && partner;
-  if (waving && !tucked(s.finger)) {
+  const waving = (person.hero || person.reaching || person.b.id === s.focus || person.b.id === s.other) && partner;
+  if (waving && (person.reaching || !tucked(s.finger))) {
     const reach = to => {
       const d = Math.hypot(p.x - to.p.x, p.y - to.p.y);
       return shift(p, direction(p, to.p), 0, Math.min(k * .86, d * .4));

@@ -86,7 +86,7 @@ function together(s) {
   return s;
 }
 
-export function start(seed = 1, { level = 1, gold, shared = false } = {}) {
+export function start(seed = 1, { level = 1, gold, shared = !!level && gold == null } = {}) {
   const s = ocean(seed);
   // Before the ladder, the seed alone picked Gold. Keep the original
   // shape of that match too, since its recorded mark includes every field.

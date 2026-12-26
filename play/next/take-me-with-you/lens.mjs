@@ -7,6 +7,24 @@ export function smooth(a, b, x) {
 }
 export const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
+// When a pair is near the back of the cylinder, the chests must pass
+// out of sight together. Choose a side and horizontal scale at the knot.
+export function pairLens(v, p, b) {
+  const centre = p.x + (b ? wrap(b.x - p.x) / 2 : 0);
+  const axis = wrap(centre - v.eyeX);
+  const scale = b ? v.project(centre, (p.y + b.y) / 2).k : 0;
+  const opacity = 1 - smooth(6.27, 7.46, Math.abs(axis));
+  function project(x, y) {
+    const q = v.project(x, y);
+    const delta = axis + wrap(x - centre), k = scale || q.k;
+    const side = Math.sign(delta), space = (side > 0 ? v.w - v.x : v.x) - 12;
+    const band = Math.min(space * .8, k * K.arm), gap = Math.abs(delta) * k;
+    const far = Math.max(0, gap - band), z = 1 / (1 + far / (space - band));
+    return { x: v.x + side * (Math.min(gap, band) + far * z), y: q.y, k: q.k * (.55 + .45 * z) };
+  }
+  return { project, opacity };
+}
+
 // The hand lives in an undistorted band around the eye. Above that the
 // cylinder curves away from the viewer, so the crest and the moon stay in
 // the picture together. One body length always means the same near a catch.
@@ -39,5 +57,16 @@ export function lens(s, w, h, end = 0, camera) {
   const moon = project(s.moon, K.moon);
   moon.r = K.radius * moon.k;
   const { y: water, k: shore } = project(eyeX, 0);
-  return { w, h, x, y, eyeX, eyeY, scale, horizon, sky, moon, water, shore, project, bow, dx, dy, side };
+  const v = { w, h, x, y, eyeX, eyeY, scale, horizon, sky, moon, water, shore, project, bow, dx, dy, side };
+  if (s.crew && s.tick > 30 && bow < 1) {
+    // Keep both race lights in view more often on a narrow screen.
+    // Never bend the rim when either chest could be inside it.
+    const at = pairLens(v, { x: s.moon }), q = at.project(s.moon, K.moon);
+    const near = K.arm + K.radius;
+    const a = smooth(near, near + 5.4, Math.hypot(dx, dy)) * at.opacity * smooth(30, 106, s.tick) * (1 - bow);
+    moon.x = mix(moon.x, q.x, a);
+    moon.k = mix(moon.k, q.k, a);
+    moon.r = K.radius * moon.k;
+  }
+  return v;
 }

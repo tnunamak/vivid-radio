@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mark } from "../../kit/session.mjs";
-import { company, course, K, start, step, wrap } from "./rules.mjs";
+import { company, course, K, ocean, start, step, wrap } from "./rules.mjs";
 import { choreography } from "./motion.mjs";
 import { lens } from "./lens.mjs";
 import { aim, pose } from "./divers.mjs";
@@ -174,7 +174,7 @@ test("a splash dents the water on both sides of the seam and the waves run out",
 });
 
 test("a possible next hand reaches up, but it stays blue until we can actually take it", () => {
-  const s = start(33), [p, held, next, gone] = s.bodies, group = choreography();
+  const s = ocean(33), [p, held, next, gone] = s.bodies, group = choreography();
   s.bodies.length = 4;
   Object.assign(p, { x: 0, y: 14, vx: 0, vy: 6 });
   Object.assign(held, { x: 1.6, y: 14, vx: 0, vy: 6 });

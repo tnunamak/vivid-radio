@@ -46,6 +46,7 @@ function play() {
   const company = document.querySelector("#company"), race = document.querySelector("#race");
   const winner = document.querySelector("#winner"), margin = document.querySelector("#margin");
   const firstLight = document.querySelector("#first-light");
+  const names = ["You", "Gold", "Jade", "Iris"];
   let glass = false, paused = false;
   function volume() {
     sound.on(!muted && !paused && !document.hidden);
@@ -56,6 +57,7 @@ function play() {
     scene.reset(s);
     pointer = null; queued = []; log = []; last = null; owed = ended = 0;
     arrival.hidden = company.hidden = race.hidden = echo.hidden = true;
+    race.textContent = s.crew.length > 1 ? "Reach the moon first, hand in hand" : "Beat Gold to the moon, hand in hand";
     rate.pause(); sound.reset();
   }
   function size() {
@@ -153,11 +155,14 @@ function play() {
       while (owed >= STEP && !s.over) { run(); owed -= STEP; }
     }
     if (s.over && ended >= 1.25 && arrival.hidden) {
-      const won = s.winner === 0, gap = (won ? s.rival.sea : s).nearest;
-      winner.textContent = (won ? "You won" : "Gold won") + "  ·  " + elapsed(s.tick);
-      company.textContent = "Gold " + s.level + " of 18 · House-made strokes";
+      const won = s.winner === 0;
+      const next = won ? s.crew.reduce((a, b) => (a.nearest ?? Infinity) <= (b.nearest ?? Infinity) ? a : b) : s;
+      const name = id => names[s.bodies[id].badge ?? 0];
+      const gap = next.nearest;
+      winner.textContent = name(s.champion) + " won  ·  " + elapsed(s.tick);
+      company.textContent = "Race " + s.level + " of 18 · House-made strokes";
       margin.textContent = gap == null ? "Enter the moon hand in hand"
-        : (won ? "Gold" : "You") + " got within " + (Math.ceil(gap * 10) / 10).toFixed(1) + " m";
+        : name(next.id ?? 0) + " got within " + (Math.ceil(gap * 10) / 10).toFixed(1) + " m";
       arrival.hidden = company.hidden = false;
     }
     // Leave the opening wordless. If the race is still on, name the two

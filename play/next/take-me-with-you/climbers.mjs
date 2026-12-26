@@ -8,15 +8,23 @@ export const warning = 90;
 const here = (s, id) => !s.grip && (s.focus === id || s.other === id);
 const learning = s => s.level === 1 && s.catches < 3;
 
+// Start with small throws and easy, slow hands. A climber learns to
+// risk a faster crossing by actually making catches in this race.
+function confidence(s, r) {
+  return Math.min(1, (s.level - 1) / 15 + (r.catches - 1) / 35);
+}
+
 function eligible(s, p, b) {
   if (!b || !b.id || b === p || b.link != null || b.wait > s.tick || inMoon(s, b)) return false;
   if (b.id === s.escape?.id && s.tick < s.escape.until) return false;
-  if (learning(s) && (here(s, b.id) || b.id === s.fountain && s.tick < 480)) return false;
+  if (learning(s) && here(s, b.id)) return false;
+  if (b.id === s.fountain && s.tick < 405) return false;
   return true;
 }
 
 function choose(s, r, p) {
-  const delay = 28 + Math.max(0, 7 - s.level) * 4 + (p.badge === 2 ? 0 : 5);
+  const skill = confidence(s, r);
+  const delay = Math.round(28 + (1 - skill) * 64) + (p.badge === 2 ? 0 : 5);
   let best = -Infinity, plan = null;
   for (const b of s.bodies) {
     if (!eligible(s, p, b)) continue;
@@ -25,6 +33,7 @@ function choose(s, r, p) {
     const ticks = Math.max(delay, Math.ceil(eta / K.step)), t = ticks * K.step;
     if (!canMeet(s, p, b, t)) continue;
     const vy = b.vy - K.gravity * t, y = b.y - p.y + (b.vy - p.vy) * t;
+    if (vy > 6 + 21 * skill) continue;
     const win = course(s, b, r) === "moon";
     if (!win && vy < -2 && (p.y > 5 || p.vy > 3)) continue;
     const value = (win ? 80 : 0) + .81 * vy + 1.56 * y - ticks * .051
@@ -63,9 +72,10 @@ export function strokeFor(s, r) {
   const wait = rise > 5 && y < -.45 ? 17 : 0;
   const drift = wrap(s.moon - p.x);
   const dx = clamp(8 * (p.vx - .7 * drift) - 2 * x, -48, 48);
-  const hold = Math.round(clamp(31 + y * 5 + rise * 1.65, 22, 54));
+  const skill = confidence(s, r);
+  const hold = Math.round(clamp(31 + y * 5 + rise * 1.65, 22, 54) * (.53 + .47 * skill));
   const at = s.tick + wait;
-  return { at, lift: at + (carry ? 160 : hold), dx: carry ? 0 : dx, dy: carry ? 0 : 104 };
+  return { at, lift: at + (carry ? 160 : hold), dx: carry ? 0 : dx * (.3 + .7 * skill), dy: carry ? 0 : 74 + 30 * skill };
 }
 
 export function move(s, r) {
@@ -84,7 +94,7 @@ export function move(s, r) {
   const dx = wrap(s.moon - p.x);
   const error = dx - p.vx * .69;
   if (Math.abs(error) > .45) {
-    f.x -= Math.sign(error) * clamp(Math.abs(error) * 18, 12, 67);
+    f.x -= Math.sign(error) * clamp(Math.abs(error) * 18, 12, 12 + confidence(s, r) * 55);
     return "sail";
   }
 }

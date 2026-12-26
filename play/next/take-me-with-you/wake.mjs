@@ -108,7 +108,7 @@ export function wake() {
           jets.push({ u: side * r.in(2.2, 6), v: r.in(3.75, 9.4) * height, r: r.in(.38, me ? 2.4 : 1.6) });
         }
         splashes.push({ x: e.x, tick: s.tick, force, jets, me });
-      } else if (other) {
+      } else if (other && e.by == null) {
         const middle = e.kind === "echo" ? 1 : .5;
         const x = p.x + wrap(other.x - p.x) * middle, y = mix(p.y, other.y, middle);
         const force = e.kind === "release" ? throwPower(e) : 0;

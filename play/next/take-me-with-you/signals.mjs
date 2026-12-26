@@ -24,7 +24,7 @@ export function offer(s, v, d) {
 export function tell(g, s, v, d, time) {
   const b = d.b, hand = offer(s, v, d), grip = s.grip, p = s.bodies[0];
   const loaded = grip?.loaded >= 0, age = loaded ? s.tick - grip.loaded : 0;
-  const eta = grip ? 0 : approach(p, b);
+  const eta = grip ? 0 : approach(p, b, s.escape?.id === b.id ? 108 : K.preview);
   const at = Number.isFinite(eta) ? eta : 0;
   const x = wrap(p.x - b.x) + (p.vx - b.vx) * at, y = p.y - b.y + (p.vy - b.vy) * at;
   const length = Math.hypot(x, y) || 1;
@@ -33,7 +33,8 @@ export function tell(g, s, v, d, time) {
   const arc = course(s, b), cue = lights[arc], pulse = (1 + Math.sin(time * 7)) / 2;
   if (!grip) {
     const near = 1 - clamp(at / (K.step * K.preview), 0, 1);
-    const radius = 11 + pulse * 2 + 6 * (1 - near);
+    const contested = s.contest?.id === b.id;
+    const radius = (contested ? 15 : 11) + pulse * 2 + 6 * (1 - near);
     if (hand !== d.hand) {
       const bend = { x: (hand.x + d.hand.x) * .5, y: (hand.y + d.hand.y) * .5 + 4 };
       brush(g, d.hand, bend, hand, 2.6, 1.6, .7, cue, .94);

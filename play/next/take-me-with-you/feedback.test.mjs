@@ -5,7 +5,7 @@ import { lens } from "./lens.mjs";
 import { choreography } from "./motion.mjs";
 import { engraving } from "./moon.mjs";
 import { foreground } from "./picture.mjs";
-import { K, start, step } from "./rules.mjs";
+import { K, ocean, start, step } from "./rules.mjs";
 import { offer, parting } from "./signals.mjs";
 import { shower } from "./shower.mjs";
 import { wake } from "./wake.mjs";
@@ -83,7 +83,7 @@ test("a lift marks the exact spot where I let go, even between pictures. A partn
 });
 
 test("both open hands point toward the side that takes the offered partner", () => {
-  const s = start(11), [p, left, right] = s.bodies, group = choreography();
+  const s = ocean(11), [p, left, right] = s.bodies, group = choreography();
   s.bodies.length = 3; s.awake = true; s.focus = null;
   Object.assign(p, { x: 0, y: 11, vx: 0, vy: -1 });
   Object.assign(left, { x: -1.74, y: 10.5, vx: 0, vy: 5 });
@@ -173,7 +173,7 @@ test("an open wrist crossing the red coat keeps its ring without washing out the
 });
 
 test("two crossing wrists keep separate lights on the two playable halves of the screen", () => {
-  const s = start(73), [p, left, right] = s.bodies;
+  const s = ocean(73), [p, left, right] = s.bodies;
   s.awake = true; s.bodies.length = 3;
   Object.assign(p, { x: 7.43, y: 7, vy: 3 });
   Object.assign(left, { x: 7.1, y: 8, vy: 1 });
@@ -197,7 +197,7 @@ test("two crossing wrists keep separate lights on the two playable halves of the
 });
 
 test("the pair in the moon returns after a solo pass and makes way for a real catch", () => {
-  const s = start(277), [p, b] = s.bodies, group = choreography();
+  const s = ocean(277), [p, b] = s.bodies, group = choreography();
   group.reset(s);
   const marks = [], g = { line: noop, disc(x, y) { marks.push({ x, y }); }, tri: noop };
   const look = () => {

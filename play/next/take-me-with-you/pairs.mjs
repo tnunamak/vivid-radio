@@ -1,0 +1,149 @@
+import { mix } from "../../kit/run.mjs";
+import { brush, glint } from "./brush.mjs";
+import { aim, paintDiver, pose, thread } from "./divers.mjs";
+import { pairLens, smooth } from "./lens.mjs";
+import { race, teamColour } from "./moon.mjs";
+import { offer } from "./signals.mjs";
+
+// Every body has one pose, even if the player grabs another racer.
+export function arrange(s, v, dancers, time) {
+  const front = s.winner === 1 ? { ...v, bow: 0 } : v;
+  const views = [], intents = [];
+  for (const r of s.crew) {
+    const p = s.bodies[r.id];
+    if (r.plan) intents[r.id] = r.plan.id;
+    if (!r.grip && (p.link != null || s.focus === p.id || s.other === p.id)) continue;
+    const b = r.grip && s.bodies[r.grip.id], lens = pairLens(v, p, b);
+    const bow = s.champion === r.id ? v.bow : 0;
+    const view = { ...v, lead: r.id, bow, opacity: lens.opacity, project(x, y) {
+      const q = lens.project(x, y);
+      q.k *= mix(.85, 1, bow);
+      return q;
+    } };
+    views[p.id] = view;
+    if (b) views[b.id] = view;
+  }
+  const people = dancers.map((m, i) => {
+    const view = views[i] ?? front;
+    const d = pose(s, view, m, time);
+    d.opacity = view.opacity ?? 1;
+    return d;
+  });
+  for (const d of people) {
+    const id = d.b.id, to = intents[id];
+    d.reaching = to != null;
+    const partner = d.b.link ?? to ?? (id ? 0 : s.focus);
+    aim(s, d, people[partner], d.hero ? people[s.other] : null);
+  }
+  return people;
+}
+
+const gap = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+
+function keepClear(s, v, people) {
+  const points = [];
+  for (const i of [0, s.focus, s.other]) {
+    const d = people[i];
+    if (!d) continue;
+    const dx = d.hip.x - d.p.x, dy = d.hip.y - d.p.y;
+    points.push(d.p, d.hip, d.hand,
+      { x: d.p.x + 2.57 * dx, y: d.p.y + 2.57 * dy },
+      { x: d.p.x - .72 * dx, y: d.p.y - .72 * dy });
+    if (i && !s.grip) points.push(offer(s, v, d));
+  }
+  return d => {
+    let distance = Infinity;
+    for (const q of points) distance = Math.min(distance, gap(q, d.p), gap(q, d.hip), gap(q, d.hand));
+    return smooth(.24, 1.05, distance / Math.min(v.scale, 50));
+  };
+}
+
+// The glint arrives at the open ring on the tick the other arm closes.
+// It stops just shy of the ring so there is only one target to press.
+function reach(g, start, hand, colour, age) {
+  const dx = hand.x - start.x, dy = hand.y - start.y;
+  const distance = Math.hypot(dx, dy) || 1;
+  const span = Math.max(0, 1 - 17 / distance);
+  const along = f => ({ x: start.x + span * f * dx, y: start.y + span * f * dy + 25 * f * (1 - f) });
+  const finish = along(1), bend = { x: start.x + span * dx / 2, y: start.y + span * dy / 2 + 12.5 };
+  brush(g, start, bend, finish, 6, 5.4, 3.2, 0x101633, .88);
+  brush(g, start, bend, finish, 1.6, 1.25, .84, colour, .61);
+  const a = .33 + .67 * age, end = along(a);
+  const mid = { x: mix(start.x, bend.x, a), y: mix(start.y, bend.y, a) };
+  brush(g, start, mid, end, 3.35, 2.76, 2, colour);
+  g.disc(end.x, end.y, 5, 0x101633, .77, 11);
+  glint(g, end.x, end.y, 8 + 4 * age, colour);
+  glint(g, end.x, end.y, 3.8, 0xfffbea);
+}
+
+function knot(g, a, b, colour) {
+  const hand = a.hand;
+  for (const d of [a, b]) {
+    g.line(d.p.x, d.p.y, hand.x, hand.y, 4.8, 0x141032, .82, 3);
+    g.line(d.p.x, d.p.y, hand.x, hand.y, d === a ? 3 : 2, colour, .88, 1.75);
+  }
+  brush(g, a.p, { x: hand.x, y: hand.y + 8 }, b.p, 1.15, 2, 1, colour, .87, 10);
+  g.disc(hand.x, hand.y, 3.15, 0x161331, .8, 7);
+  glint(g, hand.x, hand.y, 5.3, colour);
+}
+
+export function rivals(g, s, v, people, time) {
+  const clear = keepClear(s, v, people), fade = 1 - smooth(0, .55, v.bow);
+  race(g, s, v, people[0].p, people[s.crew[0].id].p, time);
+  for (let i = s.crew.length - 1; i >= 0; i--) {
+    const r = s.crew[i], a = people[r.id], b = r.grip && people[r.grip.id];
+    if (a.b.link != null && !b || a.b.id === s.focus || a.b.id === s.other) continue;
+    const won = s.champion === r.id;
+    const opaque = won ? mix(a.opacity, 1, v.bow) : a.opacity * fade;
+    if (opaque <= .005) continue;
+    const near = clear(a);
+    const alpha = won ? 1 : s.contest?.by === r.id ? .75 + .25 * near : .28 + .71 * near;
+    if (b) {
+      g.alpha(opaque * (won ? 1 : .18 + .59 * clear(b)));
+      paintDiver(g, b, time, !s.awake);
+    }
+    g.alpha(opaque * alpha);
+    paintDiver(g, a, time, !s.awake);
+    if (b) {
+      if (won) thread(g, a, b, r.grip);
+      else knot(g, a, b, teamColour(a.b.badge));
+    }
+  }
+  g.alpha(1);
+  const t = s.contest;
+  if (t && !s.over) {
+    const a = people[t.by], b = people[t.id];
+    const age = smooth(t.since, t.at, s.tick);
+    reach(g, a.hand, offer(s, v, b), teamColour(a.b.badge), age);
+  }
+}
+
+// The spent thread snaps at the clasp. Sparks fall towards the other
+// route, wherever that hand is now. It still has to be caught.
+export function exchange(g, s, v, people) {
+  const e = people[0].m.contest;
+  if (!e || s.over || s.tick - e.tick > 64) return;
+  const d = people[e.id], winner = e.kind === "steal" ? 0 : e.by;
+  if (!d) return;
+  const colour = winner ? teamColour(people[winner].b.badge) : 0xff6438;
+  const hand = d.b.link === winner ? d.hand : d.p;
+  const t = s.tick - e.tick, f = smooth(0, 36, t), a = 1 - f;
+  if (a) {
+    g.disc(hand.x, hand.y, 24 * a + 5, colour, .72 * a, 21, 0);
+    glint(g, hand.x, hand.y, 16 * a, 0xffedb6);
+    for (let j = 0; j < 7; j++) {
+      const angle = 1.21 + j * .86, dx = Math.cos(angle), dy = Math.sin(angle), p = 9 + 30 * f;
+      g.line(hand.x + p * dx, hand.y + p * dy, hand.x + (p + 14 * a) * dx, hand.y + (p + 14 * a) * dy,
+        2.45 * a, colour, .95 * a, .2);
+    }
+  }
+  if (s.escape?.id !== e.next || !e.next || s.grip || s.focus !== e.next) return;
+  const next = offer(s, v, people[e.next]);
+  for (let j = 0; j < 6; j++) {
+    const t0 = t - 3 * j;
+    if (t0 < 0 || t0 > 44) continue;
+    const f = smooth(0, 44, t0);
+    const x = mix(hand.x, next.x, f), y = mix(hand.y, next.y, f) + 66 * f * (1 - f);
+    glint(g, x, y, 6.75 - j * .81, 0xf6ffde, .92);
+  }
+}
