@@ -34,10 +34,13 @@ output{display:flex;gap:clamp(4px,1.8vw,9px);align-items:center;color:#e3ffff;fi
 #red{color:#ff8060;flex-direction:row-reverse}
 output i{display:block;width:clamp(9px,3.2vw,13px);aspect-ratio:1;transform:rotate(45deg);border-radius:60% 10% 60% 10%;border:1.5px solid currentColor;background:#06213888}
 output i.full{background:currentColor;box-shadow:0 0 10px currentColor}
-.crowd header{gap:clamp(9px,4vw,22px)}
-.crowd #field{display:grid;grid-template-columns:repeat(2,auto);gap:6px 10px}
-.crowd #field output{gap:3px;flex-direction:row}
-.crowd #field i{width:clamp(6px,1.8vw,9px);border-width:1px}
+.crowd header{gap:clamp(9px,4vw,22px);background:linear-gradient(#021632dc,#03203e75 52%,transparent)}
+.crowd #field{display:grid;grid-template-columns:repeat(2,auto);gap:5px clamp(7px,2.5vw,16px)}
+.crowd #field output{gap:clamp(2px,.71vw,4px);flex-direction:row}
+.crowd #field i{width:clamp(6px,2.35vw,10px);border-width:1.25px;border-color:color-mix(in srgb,currentColor 76%,white)}
+.crowd #field i:not(.full){background:#02122be8}
+.crowd #field i.full{box-shadow:0 0 7px currentColor}
+header output i.full:nth-child(4)+i:not(.full){border-color:#fff486;box-shadow:0 0 6px #ffd345}
 .crowd #white{gap:clamp(3px,1vw,8px)}
 @media(prefers-reduced-motion:no-preference){output i.caught{animation:catch .55s ease-out}}
 @keyframes catch{0%{scale:.65}27%{scale:1.82;box-shadow:0 0 18px 4px #ffe786}100%{scale:1}}

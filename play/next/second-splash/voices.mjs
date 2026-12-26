@@ -80,22 +80,46 @@ export function strikes(s, pressed, play) {
     if (f.wet) play("cup", .23, 1.16, f.x / R);
     else play("bead", .053, pitch(root + 12), f.x / R);
   }
+  // Leave space for White's takeoff and its answer across the sea.
+  // The crowd keeps its water sounds but not five sets of ornaments.
+  const crowd = s.players.length > 2;
   for (const e of s.events) {
-    const pan = e.x / R, near = e.who ? .43 : 1;
+    const far = crowd && e.who > 0;
+    const pan = e.x / R, near = e.who ? (far ? .23 : .43) : 1;
     if (e.kind === "leap") {
       const strength = e.speed / 72, tone = key(s.players[e.who].a) + root;
       play("slap", (.33 + .25 * strength) * near, .83 + strength * .32, pan);
-      play("cup", .25 * near, .81 + .15 * strength, pan);
-      play("bead", .11 * near, pitch(tone), pan, .039);
-      if (e.kick > 13) play("string", .135 * near, pitch(tone - 12), pan, .021);
+      if (!far) {
+        play("cup", .25 * near, .81 + .15 * strength, pan);
+        play("bead", .11 * near, pitch(tone), pan, .039);
+      }
+      if (e.kick > 13 && (!far || e.from === 0)) {
+        play("string", .135 * near, pitch(tone - 12), pan, .021);
+        if (!e.who) play("bead", .086, pitch(tone + 7), pan, .102);
+      }
     } else if (e.kind === "land") {
       play("swell", near * (.12 + e.speed * .004), .97 + .21 * e.speed / 72, pan);
-      play("cup", .30 * near, .81, pan);
-    } else if (e.kind === "lift") {
+      if (!far) play("cup", .30 * near, .81, pan);
+    } else if (e.kind === "lift" && !far) {
       play("bead", .105 * near, pitch(root + (e.from === e.who ? 7 : 12)), pan);
     } else if (e.kind === "surf") {
       play("swell", .23 * near, .69, pan);
-      play("string", .09 * near, pitch(root - 5), pan);
+      if (!far || e.from === 0) play("string", .12 * near, pitch(root - 5), pan);
+      if (!e.who) play("bead", .097, pitch(root + 7), pan, .079);
+    } else if (e.kind === "wash" && (!e.who || !e.from)) {
+      // Answer the takeoff in its own key at the fish that rolled.
+      const tick = s.players[e.who].lastWash;
+      const wave = s.waves.find(w => w.tick === tick && w.who === e.from);
+      const tone = key(wave?.a ?? 0) + root;
+      play("slap", .31, .69, pan);
+      play("shell", .128, pitch(tone - (e.who ? 0 : 12)), pan, .013);
+    } else if (e.kind === "bump" && (!e.who || !e.from)) {
+      play("cup", .26, .65, pan);
+    } else if (e.kind === "spill" && (!e.who || !e.from)) {
+      // A bite slipped by. A short broken fall, before the three
+      // notes that belong to whoever eventually gets the school.
+      play("bead", .15, pitch(root + 10), pan);
+      play("shell", .112, pitch(root - 2), clamp(pan + e.side * .24, -1, 1), .052);
     } else if (e.kind === "scatter") {
       const winner = e.who !== null && s.over;
       const base = root + notes[((s.score[e.who] || 1) - 1) % notes.length];
@@ -109,7 +133,7 @@ export function strikes(s, pressed, play) {
       }
     }
   }
-  for (const w of s.waves) if (s.tick - w.tick === RETURN) {
+  for (const w of s.waves) if (s.tick - w.tick === RETURN && (!crowd || !w.who)) {
     const pan = -Math.sin(w.a), level = w.who ? .45 : 1;
     play("shell", .107 * level, pitch(key(w.a) + root), pan);
     play("swell", .19 * level, .73, pan, .009);
@@ -130,9 +154,11 @@ export function air(s, aim) {
     approach = Math.max(approach, clamp(1 - until / .54,0,1));
   }
   const speed = touching ? Math.abs(f.coast) : Math.hypot(f.vx,f.vy);
+  const draw = touching ? f.hand?.draw ?? 0 : 0;
   const hold = touching && f.hand ? f.pressure : 0, power = touching ? f.kick / 36 : 0;
   const wind = touching ? speed / 60 : .31 * speed / 72;
   return { pan: f.x / R, hiss: .09 * hold + .18 * wind + .21 * approach,
-    cut: 480 + 1400 * wind + 1900 * approach + 320 * hold,
-    pitch: 162 + 33 * hold + 58 * power + 65 * approach, hum: .017 * hold + .021 * power + .03 * approach };
+    cut: 480 + 1400 * wind + 1900 * approach + 320 * hold + 580 * draw,
+    pitch: 162 + 33 * hold + 58 * power + 65 * approach + 48 * draw,
+    hum: .017 * hold + .021 * power + .03 * approach + .012 * draw };
 }

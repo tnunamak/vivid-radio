@@ -113,17 +113,21 @@ export function spray() {
   function burst(s, e) {
     const f = s.players[e.who ?? 0];
     const gold = e.kind === "scatter", up = e.kind === "leap";
+    const driven = e.kind === "wash" || e.kind === "bump" || e.kind === "spill";
+    const front = driven && (!e.who || !e.from);
     const radius = up || gold ? 3.5 : 2.2;
     const r = Math.hypot(e.x,e.y), nx = e.x / r, ny = e.y / r;
-    const count = gold ? 35 : up ? 47 : e.kind === "land" ? 27 : 16;
+    const count = gold ? 35 : up ? 47 : front ? 37 : e.kind === "land" ? 27 : 16;
     for (let i = 0; i < count; i++) {
       const side = dice.in(-1,1), out = dice.in(0,1), high = dice.in(.33,1);
-      const shift = radius * side, lateral = side * dice.in(7,23), impulse = out * (gold ? 19 : 29);
+      const shift = radius * side, impulse = out * (gold ? 19 : 29);
+      const lateral = side * dice.in(7,23) + (driven ? e.side * 34 : 0);
       const vx = lateral * ny - impulse * nx + (up ? f.vx * .16 : 0);
       const vy = -lateral * nx - impulse * ny + (up ? f.vy * .16 : 0);
-      bead(s.tick, gold ? -1 : e.who,
+      const dye = driven && i % 3 ? e.from : e.who;
+      bead(s.tick, gold || e.kind === "spill" ? -1 : dye,
         e.x + shift * ny - nx, e.y - shift * nx - ny, dice.in(-1.7,1.7),
-        vx, vy, dice.in(-12,12), high * (gold ? .34 : .32), dice.in(.24,.83));
+        vx, vy, dice.in(-12,12), high * (front ? .53 : gold ? .34 : .32), dice.in(.24,.83));
     }
   }
   return { points,
@@ -139,7 +143,7 @@ export function spray() {
             bead(s.tick,i,f.x + ny*d - nx,f.y - nx*d - ny,dice.in(-1,1),
               ny * run - nx * 6,-nx * run - ny * 6,dice.in(-4,4),dice.in(.06,.23),.37);
           }
-        } else if (!f.wet && s.tick % 3 === i && s.tick - f.since < 180) {
+        } else if (!f.wet && s.tick % 3 === i % 3 && s.tick - f.since < 180) {
           const d = dice.in(-1,1), v = Math.hypot(f.vx,f.vy);
           bead(s.tick,i,f.x + (d*f.vy - f.vx*3.2)/v,f.y - (d*f.vx + f.vy*3.2)/v,
             dice.in(-.6,.6), f.vx * .21 + dice.in(-3,3),f.vy * .21 + dice.in(-3,3),

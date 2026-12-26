@@ -39,3 +39,43 @@ test("a new wave or school changes the shadow even between two pictures", () => 
   }
   assert.ok(changed > 18 && kept > 65);
 });
+
+test("the colour on a contested school belongs to the first nose across it", () => {
+  const s = start(17, { level: 3 }), guide = sight();
+  for (const i of [1, 3, 5]) {
+    Object.assign(s.players[i], {
+      x: 0, y: -5 - 4 * i, vx: 0, vy: -42, wet: false, since: 0, launches: 1,
+    });
+  }
+  s.score[5] = 4;
+  const picture = structuredClone(s);
+  const first = guide.read(s);
+  assert.equal(first.leader, 5);
+  assert.equal(first.claimed, true);
+  assert.equal(first.aim.hit, null, "the trailing line cannot count after match point");
+  assert.deepEqual(s, picture);
+  s.players[5].wet = true;
+  assert.equal(guide.read(s).leader, 3);
+  s.players[3].wet = true;
+  assert.equal(guide.read(s).leader, 1);
+});
+
+test("the next school brightens on a lost race unless the current one would end the game", async () => {
+  await import("../../glass.mjs");
+  const { fry } = await import("./fry.mjs");
+  const { coats } = await import("./coats.mjs");
+  const s = start(340, { level: 3 });
+  s.players[0].launches = 2;
+  const school = fry(), fish = school.group.children[0];
+  const glance = (leader, hit) => {
+    school.draw(s, .2, hit, 640, leader);
+    return fish.instanceColor.getX(5);
+  };
+  const quiet = glance(null);
+  assert.ok(glance(3) > quiet + .3);
+  assert.equal(fish.material.uniforms.dye.value, coats[3]);
+  assert.equal(glance(5, { n: 0 }), quiet);
+  s.score[5] = 4;
+  assert.equal(glance(5), quiet);
+  assert.equal(fish.material.uniforms.dye.value, coats[5]);
+});

@@ -50,27 +50,28 @@ export function slipstreams() {
         if (surf) carrier[i] = surf.from;
         const force = clamp((Math.abs(f.coast) - 24) / 20, 0, 1);
         line.push({ tick: s.tick, x: f.x, y: f.y, nx: -Math.sin(f.a), ny: -Math.cos(f.a),
-          wet: true, fish: i, red: carrier[i], force });
+          wet: true, fish: i, source: carrier[i], force });
         continue;
       }
       const age = (s.tick - f.since) * STEP;
       if (f.wet || f.kick <= 8 || age > 1.16) continue;
       const speed = Math.hypot(f.vx, f.vy), dx = f.vx / speed, dy = f.vy / speed;
-      const splay = (i ? .84 : 1) * (1.34 + 1.53 * Math.min(1, age * 6));
-      const force = clamp((f.kick - 8) / 23, 0, 1) * (1 - age / 1.16);
+      const splay = (i ? .84 : 1) * (1.34 + 2.42 * Math.min(1, age * 6));
+      const main = i === 0 || f.from === 0;
+      const force = clamp((f.kick - 8) / 17, 0, 1) * (1 - age / 1.16) * (main ? 1 : .61);
       line.push({ tick: s.tick, x: f.x - 1.81 * dx, y: f.y - 1.81 * dy,
-        nx: dy, ny: -dx, red: f.from, splay, force });
+        nx: dy, ny: -dx, source: f.from ?? i, fish: i, splay, force });
     }
   }
   function draw(s, after) {
     let count = 0;
     function vertex(p, side, edge) {
       const t = Math.min(1, (s.tick - p.tick + after / STEP) / LIFE);
-      const width = (.24 + p.force * .53) * (1 - .73 * t);
+      const width = (.32 + p.force * 1.03) * (1 - .73 * t);
       const spread = p.wet ? (side < 0 ? .09 + 1.41 * t : 1.17 + 6.63 * t) : side * p.splay * (1 + .38 * t);
       const d = spread + width * edge;
       position.setXYZ(count, p.x + d * p.nx, -p.y - d * p.ny, .18);
-      layer.setXYZW(count++, edge, t, p.force, p.wet && side > 0 ? p.fish : p.red);
+      layer.setXYZW(count++, edge, t, p.force, side > 0 ? p.fish : p.source);
     }
     for (const trail of trails) for (const side of [-1, 1]) {
       for (let j = 1; j < trail.length; j++) {
@@ -83,5 +84,7 @@ export function slipstreams() {
     meshData.setDrawRange(0, count);
     position.needsUpdate = layer.needsUpdate = count > 0;
   }
-  return { mesh, tick, draw, reset() { for (const line of trails) line.length = 0; } };
+  return { mesh, tick, draw, reset() {
+    trails.forEach((line, i) => { line.length = 0; carrier[i] = i; });
+  } };
 }

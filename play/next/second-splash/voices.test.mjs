@@ -60,3 +60,25 @@ test("a muted game can take every action without opening an audio device", () =>
   audio.reset();
   assert.deepEqual(audio.heard(),["none",0]);
 });
+
+test("White hears the takeoff note on a distant knock and a fall only on the lost bite", () => {
+  const s = start(41, { level: 3 }), blue = s.players[5];
+  const listen = event => {
+    const notes = [];
+    s.events = [event];
+    strikes(s, false, (...args) => notes.push(args));
+    return notes;
+  };
+  const launch = listen({ kind: "leap", who: 0, x: 0, speed: 42, kick: 0 });
+  s.tick = 134;
+  s.waves.push({ tick: 8, who: 0, a: s.players[0].a });
+  blue.lastWash = 8;
+  const hit = { kind: "wash", who: 5, x: 29, from: 0, side: -1 };
+  const knock = listen(hit);
+  assert.equal(knock.find(n => n[0] === "shell")[2], launch.find(n => n[0] === "bead")[2]);
+  assert.ok(knock.every(n => n[3] > .6), "the answer comes from the victim");
+  const loss = listen({ ...hit, kind: "spill" });
+  assert.ok(loss[0][2] > loss[1][2] && loss[0][3] > loss[1][3]);
+  assert.deepEqual(listen({ ...hit, from: 4 }), [], "other fish do not drown out White");
+  assert.equal(listen({ ...hit, kind: "bump" }).length, 1);
+});

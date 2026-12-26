@@ -54,3 +54,45 @@ test("rejecting dry vertices cannot cut the shoulder or the gather off a wave", 
   }
   assert.ok(dry > 70000 && inside > 8000);
 });
+
+test("the curl follows a wash past the pole but the lost bite stays at the gold", async () => {
+  await import("../../glass.mjs");
+  const { plumes } = await import("./plumes.mjs");
+  const wake = plumes(), { mesh } = wake;
+  const { shore, dyes, bite } = mesh.geometry.attributes;
+  for (const side of [-1, 1]) {
+    const s = start(19, { level: 3 }), f = s.players[5];
+    s.tick = 700;
+    f.a = side * (Math.PI - .08);
+    f.sweep = { tick: s.tick, from: 0, side };
+    Object.assign(f, point(f.a, R - 1));
+    s.events = [{ kind: "wash", who: 5, from: 0, side }];
+    wake.tick(s); wake.draw(s, 0);
+    assert.equal(mesh.geometry.instanceCount, 1);
+    assert.equal(dyes.getX(0), 0);
+    assert.equal(dyes.getY(0), 5);
+    assert.equal(shore.getZ(0), side);
+    assert.ok(bite.getZ(0) < 0, "a wash alone is not a missed bite");
+    s.tick += 12;
+    f.a = side * (-Math.PI + .055);
+    Object.assign(f, point(f.a, R - 2));
+    s.events = [{ kind: "spill", who: 5, from: 0, side, a: Math.PI, ...point(Math.PI, R - 3) }];
+    wake.tick(s); wake.draw(s, 0);
+    assert.ok(Math.abs(bite.getX(0) + 2.2) < .001);
+    assert.ok(Math.abs(bite.getY(0) - 1) < .001);
+    assert.equal(bite.getZ(0), 0);
+    assert.ok(Math.abs(bite.getW(0) - 5.4) < .001);
+    const at = shore.getX(0);
+    delete f.sweep;
+    f.a = 0;
+    s.tick += 25;
+    s.events = [];
+    wake.tick(s); wake.draw(s, 0);
+    assert.equal(shore.getX(0), at, "the player moved on");
+    assert.ok(mesh.visible && bite.getZ(0) > .2);
+    wake.draw(s, .5);
+    assert.equal(mesh.visible, false);
+    wake.reset(); wake.draw(s, 0);
+    assert.equal(mesh.visible, false);
+  }
+});

@@ -1,12 +1,13 @@
 import * as T from "/vendor/three-160.module.js";
+import { coats } from "./coats.mjs";
 import { R, water } from "./water.mjs";
-import { shoal, migration } from "./shoal.mjs";
+import { shoal, migration, WIN } from "./shoal.mjs";
 
 const COUNT = 56;
 
 // The dorsal fin, dark back and bright flank turn with each fish.
 // The travelling school uses the same little bodies as the feeding one.
-function minnows() {
+function minnows(dye) {
   const geometry = new T.BufferGeometry(), vertices = [], colors = [];
   function facet(tone, ...corners) {
     const c = new T.Color(tone);
@@ -34,7 +35,26 @@ function minnows() {
   facet(0x1d111b, [.79, .11, .17], [.44, .21, .19], [.54, -.095, .19]);
   geometry.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
   geometry.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
-  const material = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide });
+  // A fish can see another nose about to reach the gold first.
+  // Two fry flash in that rival's colour. The rest stay gold.
+  const material = new T.ShaderMaterial({
+    uniforms: { dye }, vertexColors: true, side: T.DoubleSide,
+    vertexShader: `
+      uniform vec3 dye;
+      varying vec3 paint;
+      void main() {
+        float flank = dot(color.rgb, vec3(.53,.41,.06));
+        vec3 ink = dye*dye*(flank*1.43) + .12*pow(flank, 4.);
+        paint = mix(color.rgb, ink, instanceColor.g) * instanceColor.r;
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position,1.);
+      }`,
+    fragmentShader: `
+      varying vec3 paint;
+      void main() {
+        gl_FragColor = vec4(paint, 1.);
+        #include <colorspace_fragment>
+      }`,
+  });
   const mesh = new T.InstancedMesh(geometry, material, COUNT);
   mesh.frustumCulled = false;
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -43,7 +63,7 @@ function minnows() {
 
 // Submerged shafts of light follow individual fry. A dark outer penumbra
 // keeps their warm sides visible even when they swim across the sun.
-function glints() {
+function glints(dye) {
   const geometry = new T.BufferGeometry();
   const position = new T.BufferAttribute(new Float32Array(COUNT * 3), 3).setUsage(T.DynamicDrawUsage);
   const shine = new T.BufferAttribute(new Float32Array(COUNT * 3), 3).setUsage(T.DynamicDrawUsage);
@@ -51,7 +71,7 @@ function glints() {
   geometry.setAttribute("shine", shine);
   const height = { value: 1 };
   const points = new T.Points(geometry, new T.ShaderMaterial({
-    uniforms: { height }, transparent: true, depthWrite: false,
+    uniforms: { height, dye }, transparent: true, depthWrite: false,
     vertexShader: `
       attribute vec3 shine;
       uniform float height;
@@ -63,13 +83,14 @@ function glints() {
         gl_PointSize = height * projectionMatrix[1][1] * 2.65 / max(1.,-eye.z);
       }`,
     fragmentShader: `
+      uniform vec3 dye;
       varying vec3 beam;
       void main() {
         vec2 p = gl_PointCoord - .5;
         float r = length(p);
         float halo = 1. - smoothstep(.01,.45,r);
         float hot = 1. - smoothstep(.02,.28,r);
-        vec3 flame = mix(vec3(1.,.59,.0),vec3(1.,.038,.057),beam.z);
+        vec3 flame = mix(vec3(1.,.59,.0),dye,beam.z);
         vec3 c = mix(vec3(.001,.026,.05),flame,hot);
         float glint = max(0.,1. - 86. * min(abs(p.x),abs(p.y))) * beam.y * halo;
         gl_FragColor = vec4(mix(c,vec3(1.,1.,.78),glint),halo * (.29 * beam.x + .86 * glint + .27 * beam.z));
@@ -80,33 +101,39 @@ function glints() {
 }
 
 export function fry() {
-  const group = new T.Group(), fish = minnows(), light = glints();
+  const dye = { value: coats[1] };
+  const group = new T.Group(), fish = minnows(dye), light = glints(dye);
   group.add(fish, light.points);
   const pivot = new T.Object3D(), tint = new T.Color();
   // Two staggered ranks turn from the leader back. Keep a little
   // clear water between the noses and the tails as they wheel.
   const rank = [-1, 0, 1, -.5, .5];
-  function add(a, r, z, yaw, size, glow, spark, red = 0) {
+  function add(a, r, z, yaw, size, glow, spark, alert = 0) {
     const j = fish.count++;
     pivot.position.set(Math.sin(a) * r, -Math.cos(a) * r, z);
     pivot.rotation.set(.41 * Math.cos(yaw + a), 0, a + yaw, "ZXY");
     pivot.scale.set(1.19 * size, size, size);
     pivot.updateMatrix();
     fish.setMatrixAt(j, pivot.matrix);
-    fish.setColorAt(j, tint.setRGB(glow, glow * (1 - .94 * red), glow * (1 - .45 * red)));
+    fish.setColorAt(j, tint.setRGB(glow, alert, 0));
     light.position.setXYZ(j, pivot.position.x, pivot.position.y, z - .59);
-    light.shine.setXYZ(j, glow, spark, red);
+    light.shine.setXYZ(j, glow, spark, alert);
   }
-  return { group, draw(s, time, hit, height, claimed, after = 0) {
+  return { group, draw(s, time, hit, height, leader, after = 0) {
     fish.count = 0;
     const target = shoal(s), journey = migration(s, target);
-    const warning = claimed && hit?.n !== target.n;
+    dye.value = coats[leader || 1];
+    const warning = leader && hit?.n !== target.n;
+    const last = warning && s.score[leader] === WIN - 1;
+    const cut = warning && !last;
     const fill = !journey ? 1 : .39 + .53 * journey.part ** 2;
     for (let i = 0; i < (s.over ? 1 : 2); i++) {
       const g = i ? shoal(s, 1) : target;
       const r = Math.hypot(g.x, g.y), n = i ? 3 : s.over ? 16 : 5;
       const pass = hit?.n === g.n;
-      const scale = i ? warning ? .9 : .7 : 1;
+      // At match point the current school is the last possible
+      // chance to intercept. Do not invite a cut to the next one.
+      const scale = i ? (cut ? .9 : .7) : (last ? 1.14 : 1);
       for (let j = 0; j < n; j++) {
         // Delay the outside turn. A travelling flash runs down the
         // whole shoal when the short, inner line comes about.
@@ -121,10 +148,10 @@ export function fry() {
         const yaw = Math.atan2(.23 * u, v) + .108 * Math.cos(14 * time + j);
         const size = (2.31 + .19 * Math.sin(j * 3.7) + .09 * v) * scale;
         const spark = Math.pow(.5 + .5 * Math.cos(j * 1.1 + time * 6), 7);
-        const alert = !i && warning && j % 3 ? .93 : 0;
-        const glow = i ? (warning ? .95 : s.players[0].launches ? .49 : .22) + .23 * spark : fill * (1.08 + .37 * spark);
+        const alert = !i && warning && (j === 1 || j === 4) ? 1 : 0;
+        const glow = i ? (cut ? .95 : s.players[0].launches ? .49 : .22) + .23 * spark : fill * (1.08 + .37 * spark);
         add(g.a + arc / R, r + d, .71 * Math.sin(j * 3.7), yaw, size, glow,
-          spark * (pass ? 1 : i && !warning ? .18 : .68), alert);
+          spark * (pass ? 1 : i && !cut ? .18 : .68), alert);
       }
     }
     if (journey) {

@@ -154,6 +154,7 @@ function wetSkin(geometry, vertexShader, u) {
     side: T.DoubleSide, depthWrite: false, depthTest: false, transparent: true,
     fragmentShader: `
       uniform float time, scarlet, taut;
+      uniform vec3 dye;
       varying vec2 st;
       void main() {
         float x = gl_FragCoord.x, t = time * 3.;
@@ -162,7 +163,7 @@ function wetSkin(geometry, vertexShader, u) {
         float glint = .5 + .5 * sin(row + sin(.23 * row + 9. * time) * 4.);
         float clear = smoothstep(.0,.11,abs(st.x - .5));
         vec3 deep = vec3(.0,.03,.095);
-        vec3 edge = mix(vec3(.24,.83,.97),vec3(.96,.22,.08),scarlet);
+        vec3 edge = mix(vec3(.24,.83,.97),dye,scarlet);
         vec3 c = mix(deep,edge,glint * (.26 + .67 * clear));
         gl_FragColor = vec4(c,(.087 + .28 * glint + .11 * taut) * (1. - .23 * st.y));
       }`,
@@ -212,17 +213,27 @@ export function flier(i) {
   const root = new T.Group(), frame = new T.Group();
   const nose = new T.Vector3(), centre = new T.Vector3();
   root.add(frame); frame.add(body);
-  let bearing, spread, lean, tension, size;
+  let bearing, spread, lean, tension, size, fold, hit;
   return { root, mirror,
     reset(f, level = 1, count = 2) {
       size = !red ? 1 : count > 2 ? .635 : .84;
       root.visible = !!f; mirror.visible = !!f?.wet;
       if (!f) return;
       u.level.value = level;
-      bearing = heading(f); spread = .56; lean = tension = 0;
+      bearing = heading(f); spread = .56; lean = tension = fold = 0;
+      hit = null;
     },
-    tick(f, tick) {
+    tick(f, tick, players) {
       if (!f) return;
+      if (f.sweep?.tick === tick) hit = f.sweep;
+      // Reef the fins before a close pass at the food. Two fish can
+      // cross in midair without having to fold their wings.
+      let gap = 14;
+      for (const other of players) {
+        if (f !== other && (f.wet || other.wet)) gap = Math.min(gap, Math.hypot(f.x-other.x, f.y-other.y));
+      }
+      const close = clamp((14-gap)/9, 0, 1);
+      fold += (close - fold) * (close > fold ? .28 : .13);
       const d = heading(f) - bearing;
       const turn = Math.atan2(Math.sin(d), Math.cos(d));
       bearing += clamp(turn * .29, -.35, .35);
@@ -245,19 +256,27 @@ export function flier(i) {
       const age = (tick - f.since) * STEP;
       const slap = f.wet ? 0 : Math.exp(-age * 7);
       const rush = f.kick / 36 * (f.wet ? 1 : Math.exp(-age * 3.75));
-      const scale = size * (1 + tension * .10 + slap * .1 + .06 * rush);
+      // A short bank continues through the recovery. A real leap
+      // still takes over immediately, even on the frame of the hit.
+      const over = hit && f.wet ? clamp((tick - hit.tick) * STEP / .325, 0, 1) : 0;
+      const roll = over ? Math.sin(Math.PI * Math.pow(over, .67)) * hit.side : 0;
+      const scale = size * (1 + tension * .10 + slap * .1 + .06 * rush) * (1 - (red ? .09 : .20) * fold);
       // The wide-angle lens keeps both shores on a tall screen. Undo
       // its horizontal squeeze locally so a fish can flare both fins.
-      root.position.set(f.x, -f.y, red ? -.88 - .13 * i : .78);
+      const lift = Math.abs(roll);
+      root.position.set(f.x * (1 - .05 * lift), -f.y * (1 - .05 * lift),
+        (red ? -.88 - .13 * i : .78) + 2.3 * lift);
       root.quaternion.copy(camera.quaternion);
-      root.scale.set(scale * camera.aspect / aspect, scale, scale);
+      centre.set(f.x, -f.y, 0).project(camera);
+      const edge = clamp((Math.abs(centre.x) - .61) / .25, 0, 1);
+      root.scale.set(scale * camera.aspect / aspect, scale, scale).multiplyScalar(1 - .16 * edge);
       frame.quaternion.copy(camera.quaternion).invert();
       // The fins are their natural width now. Aim the nose along the
       // flight as seen on glass, so Red's windup gives away its line.
-      centre.set(f.x, -f.y, 0).project(camera);
       nose.set(f.x - Math.sin(bearing), -f.y + Math.cos(bearing), 0).project(camera);
       const facing = Math.atan2((centre.x - nose.x) * aspect, nose.y - centre.y);
-      body.rotation.set(.14 + .43 * slap - tension * .22, lean * .52, facing, "ZXY");
+      body.rotation.set(.14 + .43 * slap - tension * .22 + .36 * lift, lean * .49 + roll * .93,
+        facing - roll * .46, "ZXY");
       const breathe = !tick ? red ? -.18 : .23 * (1 + Math.sin(time * 6.7)) : 0;
       mirror.visible = f.wet;
       if (f.wet) {
@@ -272,8 +291,8 @@ export function flier(i) {
         ).multiply(body.matrixWorld);
         mirror.matrixWorldNeedsUpdate = true;
       }
-      u.open.value = spread + .038 * Math.sin(time * 3.1) + breathe;
-      u.bend.value = lean; u.taut.value = tension; u.rush.value = rush;
+      u.open.value = spread * (1 - .48 * fold) + .038 * Math.sin(time * 3.1) + breathe;
+      u.bend.value = lean; u.taut.value = tension; u.rush.value = Math.max(rush, .88 * lift);
       u.time.value = time + (red ? 1.4 : 0);
       u.beat.value = slap + (f.wet ? .3 + tension * .4 : .06);
       u.lift.value = f.wet ? .46 + tension : -1.96 * slap;
