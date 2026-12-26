@@ -344,32 +344,41 @@ function hypot(a, b, c = 0, d = 0) { return Math.sqrt(a * a + b * b + c * c + d 
 export function rockShadows(THREE, world) {
   const centre = new THREE.Vector3(), point = new THREE.Vector3(), turn = new THREE.Quaternion(), pictures = new WeakMap()
   let visible = []
-  return (source, texel, sees) => {
+  return (source, texel, sees, picture) => {
     const blocks = source.userData.lightBlocks
     if (!blocks) return source
     const {runs, radius} = blocks, shown = world.shown
     const scale = shown > 0 ? shown * shown * (3 - 2 * shown) : 1
     centre.fromArray(world.at); turn.fromArray(world.turn)
     const reach = radius * scale + Math.min(world.R * .035, 1.1) + texel + .02 + centre.length() * 1e-6
+    let lights = pictures.get(source), selected = lights?.[picture]
+    const previous = selected?.blocks, margin = 16 * texel // half a snapped step of this light
     visible.length = 0
+    let next = 0, leaves = 0, enters = false
     for (let i = 0; i < runs.length; i += 4) {
       point.fromArray(runs, i + 1).multiplyScalar(scale).applyQuaternion(turn).add(centre)
-      if (sees(point, reach)) visible.push(i)
+      const kept = previous?.[next] === i
+      if (kept) next++
+      if (sees(point, reach + margin)) {
+        visible.push(i)
+        if (previous && !kept && sees(point, reach)) enters = true
+      } else if (kept) leaves++
     }
     if (visible.length * 4 === runs.length) return source
-    let selected = pictures.get(source)
+    // Add a newly needed block at once. Keep a few departing blocks until their removal is worth an upload.
+    if (previous && !enters && leaves <= previous.length / 8) return selected.geometry
     if (!selected) {
       const geometry = new THREE.BufferGeometry(), index = new THREE.BufferAttribute(new source.index.array.constructor(source.index.count), 1)
       index.setUsage(THREE.DynamicDrawUsage)
       for (const [name, attr] of Object.entries(source.attributes)) geometry.setAttribute(name, attr)
       geometry.setIndex(index)
       geometry.setDrawRange(0, 0)
-      selected = {geometry, blocks: []}; pictures.set(source, selected)
+      if (!lights) { lights = []; pictures.set(source, lights) }
+      selected = lights[picture] = {geometry, blocks: []}
       const release = () => { geometry.dispose(); source.removeEventListener("dispose", release) }
       source.addEventListener("dispose", release)
     }
     const geometry = selected.geometry
-    if (visible.length === selected.blocks.length && visible.every((block, i) => block === selected.blocks[i])) return geometry
     const from = source.index.array, to = geometry.index.array; let end = 0
     for (const block of visible) {
       const start = block ? runs[block - 4] : 0, stop = runs[block]
