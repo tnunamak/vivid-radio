@@ -3,18 +3,18 @@
 //   water.kit.shelf             what there is, with place, size, rarity and whom it goes with (kit-shelf.js)
 //   water.kit.ready(id, {skin, company})   have it worked out, so that it can come at once
 //   water.kit.call(id, {skin, company, stay, side})   let it come. -> guest {id, state: making | here | leaving | gone, met: t when it was first plainly seen, leave()}
-//   water.kit.choose            who comes and when: a function (frame, kit) called each step. Below is a plain one; whoever plans whole songs puts theirs here, null = nobody
+//   water.kit.choose            who comes and when: a function (frame, kit) called each step. guests.js; null = nobody
 //
 // Two guests at most. One that is not there costs nothing. One that cannot be made in time, or at all, does not come, and nobody is told but `kit.missed`.
 import {createKitchen} from "./kit-cook.js"
-import {goes, pair} from "./kit-check.js"
+import {createHosting} from "./guests.js"
+import {pair} from "./kit-check.js"
 import {createSlot} from "./kit-draw.js"
 import {createShelf} from "./kit-shelf.js"
 import {hash} from "./kit-words.js"
 import {look} from "./life-sight.js"
 
 const TAU = Math.PI * 2, PLACES = 2, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }
-const ODDS = {often: 6, sometimes: 3, seldom: 1.2, once: .4}
 
 export function create(ctx) {
   const {THREE, water, camera, seed, quality} = ctx, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), object = new THREE.Group(), fine = quality.detail > .8 ? 1 : .75
@@ -28,21 +28,9 @@ export function create(ctx) {
       kitchen.cook(raw, fine, all.every(x => !x || x.passed), shelf.marks, ({wrong, d, got}) => { if (wrong) return miss(dish, wrong[0]); Object.assign(dish, {state: "ready", d, got}) }) }
     const ids = [id, o.skin, o.company]; if (!ctx.patient) make(ids.map(x => x && shelf.now(x))); else Promise.all(ids.map(x => x && shelf.take(x))).then(make); return dish }
   const free = () => slots.find(s => !s.guest)
-  const kit = water.kit = {shelf, object, missed: [], guests: [], ready, heard, choose: plain,
+  const kit = water.kit = {shelf, object, missed: [], guests: [], ready, heard, choose: createHosting(water, seed),
     call(id, o = {}) { const guest = {id, o, state: "making", n: ++count, since: now, dish: ready(id, o), pos: V(), vel: V(), yaw: 0, show: 0, open: 0, phase: 0, slow: 0, age: 0, met: null, copies: null, leave() { if (this.state === "here") { this.state = "leaving"; this.left = now } else if (this.state === "making") this.state = "gone" }}; kit.guests.push(guest); return guest }}
   if (ctx.patient && typeof fetch === "function") shelf.open()
-
-  // Who comes when nobody plans it: one guest in the first half of a song and one in the second, never while a wonder holds the picture. The song's
-  // own number decides, so the same song and history meet the same ones; how rare a thing is, is the size of its share.
-  const plan = {of: null, times: [], list: null}
-  function plain(frame) {
-    const song = `${water.record?.opening ?? ""}|${water.cues?.length ?? 0}|${Math.round(water.ends ?? 0)}`
-    if (plan.of !== song && frame.t > 6) { plan.of = song; const len = Math.max(60, (water.ends ?? 180) - frame.t), n = [...song].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, seed); plan.times = [.16, .58].map((x, i) => frame.t + len * (x + .1 * hash(n, i, 3)))
-      const all = shelf.list.filter(x => x.kind !== "material"), took = []; plan.list = plan.times.map((_, i) => { const rows = all.filter(x => !took.includes(x)), total = rows.reduce((a, x) => a + ODDS[x.rare], 0); let r = hash(n, i, 5) * total; const one = rows.find(x => (r -= ODDS[x.rare]) <= 0) ?? rows[0]; if (!one) return null; took.push(one)
-        const skins = shelf.list.filter(x => goes(one, x, "skin")), wear = hash(n, i, 7) < .4 && skins.length ? skins[Math.floor(hash(n, i, 8) * skins.length)].id : undefined; return [one.id, wear && {skin: wear}] }) }
-    const next = plan.list?.[0]; if (!plan.times.length) return; if (next && frame.t > plan.times[0] - 12) ready(...next)
-    if (frame.t > plan.times[0] && !kit.guests.length && !["wonder", "meet"].includes(water.stage?.focus)) { plan.times.shift(); plan.list.shift(); if (next && ready(...next).state === "ready") kit.call(...next) }
-  }
 
   // A place in open country ahead for what stands still
   const ahead = (g, r, L) => { let best = null, top = -1e9; const need = r * .75 + 2; for (let i = 0; i < 15; i++) { const w = i * 2.39996 + g.n, ring = .16 + .055 * i, far = 14 + r * 1.9 + i % 3 * 5; at.copy(view.B).addScaledVector(view.R, Math.cos(w) * ring).addScaledVector(view.U, Math.sin(w) * ring * .7).normalize().multiplyScalar(far).add(L); const open = Math.min(0, (water.clear?.(at.x, at.y, at.z) ?? 60) - need), score = open * 3 - ring * 4; if (score > top) { top = score; best = [at.clone(), open > -.5] } } return best[1] ? best[0] : null }
