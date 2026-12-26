@@ -1,10 +1,10 @@
 // The house player. It plays with a finger through the same rules a person does, and it knows
 // only the settled board and what it saw a moment ago. It tries shots on a copy of the pool,
-// shows its aim, and then its hand slips a little. In defence it reads the shot once, late, and
-// commits: brake early, or bank, and it puffs at nothing.
+// shows its aim, and then its hand slips a little. A defender commits on a delayed view.
+// A brake or a bank can still cause it to miss.
 import { Math } from "../../kit/maths.mjs";
 import { STEP, random } from "../../kit/run.mjs";
-import { N, blow, breath, copy, dragOf, flow, launch, measure, moving, newest, spot } from "./rules.mjs";
+import { N, breath, copy, dragOf, flow, launch, measure, moving, newest, puffFish, ready, spot } from "./rules.mjs";
 
 export const HOUSE = {
   TRIES: 9, // Shots tried in one step while the pool is still.
@@ -15,14 +15,13 @@ export const HOUSE = {
   WIDE: 1, // It takes any of its best few ideas, this many.
   LOOKS: .3, // How long until it looks again after deciding to hold.
 };
-// Each match won brings a steadier house. The first can be beaten by somebody who only aims at
-// the pearl; the last is the table above.
+// What each rival likes to do when there is more than one good shot.
 export const LEVELS = [
-  { SLIP: .1, WEIGHT: .12, LATE: .12, SEES: .34, WIDE: 24 },
-  { SLIP: .078, WEIGHT: .09, LATE: .09, SEES: .3, WIDE: 14 },
-  { SLIP: .066, WEIGHT: .075, LATE: .08, SEES: .28, WIDE: 10 },
-  { SLIP: .05, WEIGHT: .056, LATE: .065, SEES: .26, WIDE: 5 },
-  {},
+  { name: "Ram", SLIP: .068, WEIGHT: .09, LATE: .085, SEES: .32, WIDE: 10 },
+  { name: "Drift", SLIP: .062, WEIGHT: .07, LATE: .075, SEES: .3, WIDE: 9 },
+  { name: "Banks", SLIP: .05, WEIGHT: .065, LATE: .064, SEES: .28, WIDE: 7 },
+  { name: "Pop", SLIP: .043, WEIGHT: .052, LATE: .05, SEES: .26, WIDE: 4 },
+  { name: "Ace" },
 ];
 const COARSE = STEP * 2;
 
@@ -30,17 +29,24 @@ const COARSE = STEP * 2;
 function out(s, puffs = [], watch = null) {
   let n = 0, nearest = Infinity, when = 0, inside = -1; const list = [s.pearl, ...s.fish], target = watch?.at ?? s.pearl;
   while (n < 900) {
-    for (const [at, side] of puffs) if (at === n) blow(s, [side]);
+    if (puffs.length && puffs.some(p => p[0] === n)) {
+      const due = [];
+      for (const [at, side] of puffs) if (at === n) {
+        const f = breath(s, side);
+        if (f && ready(s, f)) due.push(f);
+      }
+      if (due.length) puffFish(s, due);
+    }
     flow(list, COARSE); n++;
     if (watch) { const d = Math.hypot(watch.f.x - target.x, watch.f.y - target.y); if (d < nearest) { nearest = d; when = n; } if (inside < 0 && d < N.RING - 6) inside = n; }
-    if (!moving(s) && !puffs.some(p => p[0] >= n && breath(s, p[1]))) break;
+    if (!moving(s)) break;
   }
   return { s, when, inside, n };
 }
 // How good a board at rest is for this side. Leading matters most; then a margin, and a full breath.
 function worth(s, me) {
-  const { best } = measure(s), mine = Math.min(best[me], 500), theirs = Math.min(best[1 - me], 500), lead = theirs - mine;
-  return (lead > 0 ? 1 : -1) + .8 * lead / (60 + Math.abs(lead)) - mine / 260 + (lead > 0 && breath(s, me) ? .45 : 0) + (s.left[1 - me] === 0 && lead > 0 ? 2 : 0);
+  const { best, who } = measure(s), mine = Math.min(best[me], 500), theirs = Math.min(best[1 - me], 500), lead = theirs - mine;
+  return (lead > 0 ? 1 : -1) + .8 * lead / (60 + Math.abs(lead)) - mine / 260 + (lead > 0 && who[me]?.breath ? .45 : 0) + (s.left[1 - me] === 0 && lead > 0 ? 2 : 0);
 }
 
 export function createHouse({ side = 1, seed = 1, level = LEVELS.length, ...changes } = {}) {
@@ -54,6 +60,10 @@ export function createHouse({ side = 1, seed = 1, level = LEVELS.length, ...chan
     for (const wall of [N.LEFT + N.FISH, N.RIGHT - N.FISH]) angles.push(to(p.x + (2 * wall - p.x - p.x) / N.BANK ** .5, p.y));
     if (other) angles.push(to(other.x, other.y));
     const far = Math.hypot(p.x - from.x, p.y - from.y);
+    // The banks cost speed. Give the rail specialist routes the others overlook.
+    if (k.name === "Banks") for (const a of angles.slice(5, 7)) {
+      for (const v of [615, 700, 790, 870]) list.push({ a, v, bank: true });
+    }
     for (const a of angles) for (const more of [-22, 0, 45, 130, 300]) list.push({ a, v: Math.min(N.HARD, Math.max(N.SOFT, Math.sqrt(2 * N.WATER * Math.max(60, far + more)))) });
     return list;
   }
@@ -61,10 +71,26 @@ export function createHouse({ side = 1, seed = 1, level = LEVELS.length, ...chan
   function play(s, shot, puffs, watch) { const c = copy(s), f = launch(c, side, shot); return out(c, puffs, watch ? { f } : null); }
   // First every shot with and without a brake; then the best few again with a slipping hand and an answer.
   function* think(s) {
+    const fromSpot = spot(s), target = measure(s).who[1 - side];
+    if (k.name === "Ram") {
+      // Guard one shoulder of the pearl, then charge the leader. The other lane stays open.
+      if (!target || (s.left[side] > 1 && r() < .78)) {
+        const goal = target ?? { x: s.pearl.x + (r() < .5 ? -68 : 68), y: s.pearl.y + 35 };
+        const x = goal.x - fromSpot.x, y = fromSpot.y - goal.y;
+        const v = target ? 720 : Math.sqrt(2 * N.WATER * Math.max(1, Math.hypot(x, y)));
+        best = { shot: { a: Math.atan2(x, y), v }, at: -1 };
+        return;
+      }
+    }
     const seen = [];
     for (const shot of shots(s)) {
       const free = play(s, shot, [], true); seen.push({ shot, at: -1, v: worth(free.s, side) }); yield;
       for (const at of new Set([free.inside, free.when])) if (at > 4) { seen.push({ shot, at, v: worth(play(s, shot, [[at, side]]).s, side) }); yield; }
+    }
+    for (const c of seen) {
+      if (k.name === "Drift" && c.at < 0) c.v += .95 - c.shot.v / N.HARD;
+      if (k.name === "Banks" && c.shot.bank) c.v += 1.45;
+      if (k.name === "Pop" && c.at > 0) c.v += 1 + c.shot.v / N.HARD;
     }
     seen.sort((a, b) => b.v - a.v); best = seen[0]; const guard = breath(s, 1 - side); let top = -Infinity;
     const from = r.int(k.WIDE); // A weaker house overlooks its very best ideas.
@@ -78,17 +104,40 @@ export function createHouse({ side = 1, seed = 1, level = LEVELS.length, ...chan
       if (sum > top) { top = sum; best = c; }
     }
   }
+  // Watch a single forecast. Only branch when a guard can actually reach someone
+  // or stop its own slide. Keep the predicted position of the tap, even if we get fooled.
   function defence(s) {
-    if (!breath(s, side)) return null; const hold = worth(out(copy(s)).s, side), margin = c => { const { best: b } = measure(c); return Math.min(400, b[1 - side]) - Math.min(400, b[side]); }, still = margin(out(copy(s)).s);
-    let at = null, top = Math.max(hold, -9), won = still;
-    for (let n = 0; n < 150; n += 4) { const c = out(copy(s), [[n, side]]).s, w = worth(c, side); if (w > top) { top = w; at = n; won = margin(c); } }
-    return at !== null && won - still > k.CARES ? at * 2 : null;
+    const margin = c => {
+      const { best: b } = measure(c);
+      return Math.min(400, b[1 - side]) - Math.min(400, b[side]);
+    };
+    const pool = copy(s), list = [pool.pearl, ...pool.fish];
+    const guards = pool.fish.filter(f => f.side === side && f.breath);
+    let pick = null, top = -Infinity;
+    for (let n = 0; n < 900 && moving(pool); n++) {
+      if (n < 150 && n % 2 === 0) for (const guard of guards) {
+        // Don't branch on every frame of an empty approach, or repeat the same
+        // shove between resting neighbours while an unrelated fish glides away.
+        const contact = pool.fish.some(o => o !== guard &&
+          (n === 0 || o.vx || o.vy) && Math.hypot(o.x - guard.x, o.y - guard.y) < N.RING);
+        if (!contact && Math.hypot(guard.vx, guard.vy) <= 48) continue;
+        const trial = copy(pool), f = trial.fish.find(o => o.id === guard.id);
+        puffFish(trial, [f]);
+        const w = worth(out(trial).s, side);
+        if (w > top) {
+          top = w;
+          pick = { at: n * 2, x: guard.x, y: guard.y, gain: margin(trial) };
+        }
+      }
+      flow(list, COARSE);
+    }
+    return pick && top > worth(pool, side) && pick.gain - margin(pool) > k.CARES ? pick : null;
   }
 
   // Asked before every step. Returns this step's finger events.
   return s => {
     const now = s.phase + s.throws + "/" + s.round;
-    if (now !== mode) { mode = now; plan = null; brake = brake ?? null; defend = null; past = []; slid = 0; looked = 0; if (s.phase !== "slide") brake = null; tap = false; }
+    if (now !== mode) { mode = now; plan = null; defend = null; past = []; slid = 0; looked = 0; if (s.phase !== "slide") brake = null; tap = false; }
     if (s.phase === "aim" && s.turn === side) {
       if (!plan) { plan = { think: think(copy(s)), done: false, t: 0 }; best = null; }
       if (!plan.done) { for (let i = 0; i < k.TRIES; i++) if (plan.think.next().done) { plan.done = true; plan.shot = slip(best.shot); break; } if (!plan.done) return []; const { x, y } = dragOf(plan.shot); plan.to = { x: base.x + x, y: base.y + y }; shows = 0; return [{ type: "down", ...base }]; }
@@ -98,12 +147,18 @@ export function createHouse({ side = 1, seed = 1, level = LEVELS.length, ...chan
     }
     if (s.phase !== "slide") return [];
     slid++; if (tap) { tap = false; return [{ type: "up", ...base }]; }
-    const puff = () => { tap = true; brake = defend = null; return [{ type: "down", ...base }]; };
-    if (s.last === side) return brake !== null && slid >= brake ? puff() : [];
-    if (!breath(s, side)) return []; past.push(copy(s)); const old = Math.round(k.SEES / STEP);
-    if (defend !== null) return slid >= defend ? puff() : [];
-    if (slid > old && slid >= looked) { const seen = past[past.length - 1 - old], at = defence(seen); looked = slid + Math.round(k.LOOKS / STEP); if (at !== null) defend = Math.max(slid + 1, slid - old + at + Math.round(bell() * k.LATE / STEP)); }
-    if (past.length > old + 2) past.shift();
+    const puff = ({ x, y }) => { tap = true; brake = defend = null; return [{ type: "down", x, y }]; };
+    if (s.last === side) return brake !== null && slid >= brake ? puff({ x: 20, y: 40 }) : [];
+    if (!s.fish.some(f => f.side === side && f.breath)) return [];
+    past.push(copy(s));
+    const old = Math.round(k.SEES / STEP);
+    if (past.length > old + 1) past.shift();
+    if (defend) return slid >= defend.at ? puff(defend) : [];
+    if (slid > old && slid >= looked) {
+      defend = defence(past[0]);
+      looked = slid + Math.round(k.LOOKS / STEP);
+      if (defend) defend.at = Math.max(slid + 1, slid - old + defend.at + Math.round(bell() * k.LATE / STEP));
+    }
     return [];
   };
 }
