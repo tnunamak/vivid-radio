@@ -84,12 +84,19 @@ export function create(ctx) {
 
   // The frame of a drawing is there to be looked through. While it is outside the picture nobody sees it move, so it goes to where the lens looks, past the lead;
   // once some of it is in the picture it only drifts. It keeps out of what is solid, and it holds its open side towards the lens.
-  const eyes = new V(), goal = new V(), there = new V(), BEYOND = 25
+  const eyes = new V(), goal = new V(), there = new V(), out = new V(), BEYOND = 25
   const turned = () => eyes.set(0, 0, -1).applyQuaternion(camera.quaternion).dot(there.subVectors(gate.at, camera.position).normalize()) // 1 in the middle of the picture
   const unseen = () => { const far = Math.max(1, gate.at.distanceTo(camera.position)), half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)); return Math.acos(clamp(turned(), -1, 1)) > half + Math.asin(Math.min(1, gate.R * 1.9 / far)) }
+  const spare = p => outside(p.x, p.y, p.z) - gate.R - 1.5
+  // Where there is too little room, no step may leave less of it: the frame slides along what is in its way, or waits. Slowing down alone would let it creep through a thin wall.
+  const keep = dt => {
+    const least = Math.min(0, spare(gate.at)), fits = () => spare(there.copy(gate.at).addScaledVector(drift, dt)) >= least; if (fits()) return
+    const e = .2; out.set(...[[e, 0, 0], [0, e, 0], [0, 0, e]].map(([x, y, z]) => outside(gate.at.x + x, gate.at.y + y, gate.at.z + z) - outside(gate.at.x - x, gate.at.y - y, gate.at.z - z)))
+    if (out.lengthSq() > 1e-8) { out.normalize(); drift.addScaledVector(out, .1 - Math.min(0, drift.dot(out))); if (fits()) return } drift.set(0, 0, 0)
+  }
   const seek = (P, dt) => {
     const hidden = unseen(); goal.copy(P).addScaledVector(eyes, BEYOND).sub(gate.at); const L = goal.length(); goal.multiplyScalar(Math.min(hidden ? 16 : 4.5, L * (hidden ? 1.5 : .5)) / Math.max(L, .01)); drift.lerp(goal, Math.min(1, dt * (hidden ? 4 : drift.length() > 5 ? 8 : 1.2)))
-    const room = outside(gate.at.x, gate.at.y, gate.at.z) - gate.R - 1.5; there.copy(gate.at).addScaledVector(drift, .5); const next = outside(there.x, there.y, there.z) - gate.R - 1.5; if (next < 0 && next < room) drift.multiplyScalar(Math.max(0, 1 - dt * (hidden ? 6 : 12)))
+    const room = spare(gate.at), next = spare(there.copy(gate.at).addScaledVector(drift, .5)); if (next < 0 && next < room) drift.multiplyScalar(Math.max(0, 1 - dt * (hidden ? 6 : 12)))
     there.subVectors(camera.position, gate.at).normalize(); if (hidden) gate.face(there); else if (there.dot(gate.N) < .98) gate.face(there.lerp(gate.N, 1 - dt * .5))
   }
 
@@ -132,7 +139,7 @@ export function create(ctx) {
       if (info.ink && info.state === "open" && !ink.ready) grow = Math.min(grow, .3) // it waits closed until the card can draw it
       own.uGrow.value = grow; gate.open = smooth(.35, 1, grow)
       // Near enough, in the picture, and on a beat, it runs out of the frame. Whoever asks for another place, or never came to the way back, gets the colours back from the lead outwards.
-      { const near = gate.at.distanceTo(P), faced = turned() > .88; if (faced && info.ink === 1 && info.state === "open" && gate.open > .9 && !ink.run && near < 38 && (music.beat || near < 24)) ink.flood(gate.at) }
+      { const near = gate.at.distanceTo(P), faced = turned() > (near < 24 ? .86 : .88); /* close by it is large, also a little off the middle */ if (faced && info.ink === 1 && info.state === "open" && gate.open > .9 && !ink.run && near < 38 && (music.beat || near < 24)) ink.flood(gate.at) }
       if (ink.world && !ink.run && (asked && ink.age > LEAST || ink.age > STAY * 3)) ink.flood(P)
       if (ink.run) poured = true; ink.step({dt, music, lead}, opening); if (!ink.run && poured) { poured = false; if (info.ink) { info.ink = 2; if (info.state === "open") info.state = "shut" } } // both sides are the same now, so the frame is only a frame
 
@@ -147,6 +154,7 @@ export function create(ctx) {
           if (into > .4 && D < 46) { d.multiplyScalar(D / into).add(P).sub(gate.at); d.addScaledVector(gate.N, -d.dot(gate.N)); const L = d.length(); d.multiplyScalar(Math.min(2.6, L * .5) * smooth(4, 12, D) / Math.max(L, .01)) } else d.set(0, 0, 0)
           drift.lerp(d, dt * 1.2)
         } else drift.multiplyScalar(1 - dt * 2)
+        if (info.ink === 1 && !ink.run) keep(dt)
         gate.at.addScaledVector(drift, dt)
         gate.local(P, q); if (fresh) leadWas.copy(q)
         if (lets() && went(leadWas, q, info.lead)) { info.lead ^= 1; inside = 0; since = 0 }
