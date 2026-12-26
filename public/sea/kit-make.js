@@ -5,7 +5,7 @@
 // cannot flicker, and costs the card a few looks into one small picture. Loudness has three poses, and the picture stands between two of them.
 // THE SKIN. Four weights of colour and four of light for each (u, v), painted into small square pictures with all their smaller copies.
 // THE COMPANY. Where each copy stands and how large it is: the same circles, but few enough for the page to add up itself.
-import {hash, read, run} from "./kit-words.js"
+import {hash, read as words, Wrong, run} from "./kit-words.js"
 
 const TAU = Math.PI * 2, MOMENTS = 16, CIRCLES = 4, TURNS = 2, WIDE = 1024, POSES = 3, FACE = 128, LONG = 32, ROUNDS = 6 // skins lie on squares of 128 dots, sixteen at the most, or four of 256 in the same memory. A long part has several squares in a row
 export const ROWS = 1 + 2 * CIRCLES + 1 + 2 * TURNS, SHEET = {WIDE, POSES, CIRCLES, TURNS, FACE, ROUNDS}
@@ -13,8 +13,9 @@ export const MOST = {points: 4096, parts: 6, copies: 400, tiles: 16, company: 24
 const GIVEN = {body: ["u", "v", "k", "n", "r1", "r2", "r3", "w", "loud"], skin: ["u", "v", "k", "n", "r1", "r2", "r3", "wide", "long"], company: ["i", "n", "r1", "r2", "r3", "w", "loud"]}
 const LOUDS = [0, .5, 1]
 
-/** The three programs of a description. Throws Wrong with what to put right. */
-export function programs(d) {
+/** The three programs of a description. What is to be put right goes to `faults`, all of it; without a list it is thrown. */
+export function programs(d, faults) {
+  const read = (lines, how) => { try { return words(lines, how) } catch (error) { if (!faults || !(error instanceof Wrong)) throw error; faults.push(error.message + (/nothing is called `(loud|w)`/.test(error.message) && how.known === GIVEN.skin ? "A skin stands still: the music lights it through answers.glow and answers.beat, and moves the lines of the shape." : "")); return null } }
   const parts = d.body.parts.map((p, i) => ({...p, where: `body.${p.name ?? i}`,
     shape: read(p.lines, {known: GIVEN.body, wanted: p.as === "tube" ? ["x", "y", "z", "r"] : ["x", "y", "z"], may: p.as === "tube" ? ["flat"] : [], where: `body.${p.name ?? i}`, most: MOST.body}),
     look: read(d.skin?.lines ?? p.skin, {known: GIVEN.skin, may: ["body", "hot", "gem", "clear", "glow", "spark", "wait", "shine"], where: d.skin ? "skin" : `body.${p.name ?? i}.skin`, most: MOST.skin})}))
@@ -29,6 +30,11 @@ function* poses(part, id, nu, nv) {
   const size = all * 3, G = Object.fromEntries(["u", "v", "k", "r1", "r2", "r3"].map(k => [k, new Float32Array(size)])), side = new Float32Array(all * 2)
   for (let k = 0, at = 0; k < n; k++) { const R = chance(k, id); for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++, at++) { const u = i / nu, v = j / nv, eu = u > .5 ? -e : e, ev = v > .5 ? -e : e; side[at * 2] = Math.sign(eu); side[at * 2 + 1] = Math.sign(ev)
     for (let q = 0; q < 3; q++) { const o = at + q * all; G.u[o] = tube && q ? u : q === 1 ? u + eu : u; G.v[o] = tube ? Math.min(1.004, Math.max(-.004, v + (q === 1 ? e : q === 2 ? -e : 0))) : q === 2 ? v + ev : v; G.k[o] = k; G.r1[o] = R[0]; G.r2[o] = R[1]; G.r3[o] = R[2] } } }
+  // From which side a round begins must be the same at every moment, or the moments, which are added up later, thin each other out: a leg that
+  // kicks became a wire. So each copy takes the axis that its first piece never comes near, quiet or loud.
+  const from = []; if (tube) { const at = Array.from({length: n * 2}, (_, i) => (i >> 1) * each + (i & 1 ? 2 : 1) * all), g = Object.fromEntries(Object.entries(G).map(([k, a]) => [k, Float32Array.from(at, i => a[i])])), first = run(shape, n * 2, {...g, n, w: 0, loud: 0}, ["w", "loud"]), near = Array.from({length: n}, () => [0, 0, 0])
+    for (const loud of L) for (let m = 0; m < M; m++) { const {x, y, z} = first({w: m / M * TAU, loud}); for (let k = 0; k < n; k++) { const t = [x, y, z].map(a => a[k * 2] - a[k * 2 + 1]), l = Math.hypot(...t) || 1; for (let q = 0; q < 3; q++) near[k][q] = Math.max(near[k][q], Math.abs(t[q] / l)) } }
+    for (const [x, y, z] of near) from.push(y < .9 ? 1 : x <= y && x <= z ? 0 : z < y ? 2 : 1) }
   const go = run(shape, size, {...G, n, w: 0, loud: 0}, ["w", "loud"])
   for (const loud of L) for (let m = 0; m < M; m++) {
     const {x, y, z, r, flat} = go({w: m / M * TAU, loud}), P = new Float32Array(all * 3), N = new Float32Array(all * 3)
@@ -38,7 +44,7 @@ function* poses(part, id, nu, nv) {
     else for (let k = 0, X = [x, y, z]; k < n; k++) { // a line of points with a round of skin about it. The round is carried along the line without a twist of its own
       let nx = 0, ny = 0, nz = 0; const o = k * each, frame = []
       for (let j = 0; j <= nv; j++) { const i = o + j, a = i + all, b = a + all; let tx = x[a] - x[b], ty = y[a] - y[b], tz = z[a] - z[b]; const l = Math.hypot(tx, ty, tz) || 1; tx /= l; ty /= l; tz /= l
-        if (!j) { if (Math.abs(ty) < .9) { nx = 0; ny = 1; nz = 0 } else { nx = 1; ny = 0; nz = 0 } }
+        if (!j) { nx = +(from[k] === 0); ny = +(from[k] === 1); nz = +(from[k] === 2) }
         const d = nx * tx + ny * ty + nz * tz; nx -= tx * d; ny -= ty * d; nz -= tz * d; const q = Math.hypot(nx, ny, nz); if (q < 1e-4) { nx = ty; ny = tz; nz = tx } else { nx /= q; ny /= q; nz /= q }
         frame.push([nx, ny, nz, ty * nz - tz * ny, tz * nx - tx * nz, tx * ny - ty * nx, tx, ty, tz, l]) }
       { const a = frame[0], b = frame[nv]; if (Math.hypot(x[o] - x[o + nv], y[o] - y[o + nv], z[o] - z[o + nv]) < 1e-3 && a[6] * b[6] + a[7] * b[7] + a[8] * b[8] > .9) { // a closed line: what is left over at its end is given out along the way

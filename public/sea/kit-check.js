@@ -4,7 +4,7 @@
 // Pure numbers: the same verdict here, in a worker, on a server and in the tests. It says what cannot be: a broken loop, a flat thing, a copy.
 // Whether a thing is beautiful it cannot say. For that scripts/kit.mjs makes the pictures.
 import {bake, copiesOf, grids, half, MOST, programs, ROWS, SHEET} from "./kit-make.js"
-import {hash, run, Wrong} from "./kit-words.js"
+import {hash, run} from "./kit-words.js"
 
 export const VERSION = 1, SOURCES = ["loud", "burst", "low", "air", "voice", "gather", "breath", "hush", "life"]
 export const KINDS = ["creature", "growth", "place", "effect", "material"], HOMES = ["pass", "stand", "field", "lead"], RARE = ["often", "sometimes", "seldom", "once"], AIR = ["any", "night", "white", "gold", "violet"], MOMENTS = ["any", "quiet", "gather", "release", "loud", "after"]
@@ -19,7 +19,7 @@ export function tidy(raw) {
   const number = (x, least, most, where, plain) => { if (x === undefined && plain !== undefined) return plain; if (typeof x !== "number" || !(x >= least && x <= most)) { no(`${where}: ${show(x)} should be a number from ${least} to ${most}.`); return plain ?? least } return x }
   const whole = (...a) => Math.round(number(...a)), text = (x, most, where) => { if (typeof x !== "string" || !x.trim() || x.length > most) { no(`${where}: write a text of 1 to ${most} signs.`); return "" } return x.trim() }
   const among = (x, list, where, plain) => { if (x === undefined && plain !== undefined) return plain; if (!list.includes(x)) { no(`${where}: ${show(x)} should be one of: ${list.join(", ")}.`); return plain ?? list[0] } return x }
-  const many = (x, list, where, plain) => { if (x === undefined) return plain; if (!Array.isArray(x) || x.length > 12) { no(`${where}: write a list of at most 12.`); return plain } return x.map(y => list ? among(y, list, where) : slug(y, where)) }
+  const many = (x, list, where, plain) => { if (x === undefined) return plain; if (typeof x === "string") x = [x]; if (!Array.isArray(x) || x.length > 12) { no(`${where}: write a list of at most 12, such as ["any"].`); return plain } return x.map(y => list ? among(y, list, where) : slug(y, where)) }
   const slug = (x, where) => { if (typeof x !== "string" || !/^[a-z][a-z0-9-]{1,31}$/.test(x)) { no(`${where}: ${show(x)} should be 2 to 32 small letters, digits or -.`); return "x" } return x }
   const thing = (x, where) => { if (!isObject(x)) { no(`${where}: write an object {…}.`); return {} } return x }
   if (!isObject(raw)) return {d: null, wrong: ["An ingredient is one JSON object {…}."]}
@@ -95,17 +95,22 @@ const apart = (a, b) => a.reduce((s, x, i) => s + Math.abs(x - (b[i] ?? 0)), 0)
 /** How unlike two marks are: 0 the same thing, over 1 nothing in common. A new skin or a new place alone does not make a new thing. */
 export function unlike(p, q, material) {
   if (material) return apart(p.pattern, q.pattern) / Math.max(.3, (p.pattern.reduce((a, b) => a + b, 0) + q.pattern.reduce((a, b) => a + b, 0)) / 2)
-  const many = p.many.length && q.many.length ? apart(p.many, q.many) * .5 : p.many.length === q.many.length ? 0 : .4
-  return (apart(p.quiet, q.quiet) + apart(p.loud, q.loud)) * .35 + apart(p.full, q.full) / 14 * 1.2 + apart(p.ragged.map(x => Math.log(1 + x)), q.ragged.map(x => Math.log(1 + x))) / 14 * .35 + Math.min(.3, apart(p.moves, q.moves)) + many * .25 + Math.min(.1, Math.abs(Math.log(p.count / q.count)) * .03)
+  return Object.values(terms(p, q)).reduce((a, b) => a + b, 0)
 }
+function terms(p, q) {
+  const many = p.many.length && q.many.length ? apart(p.many, q.many) * .5 : p.many.length === q.many.length ? 0 : .4
+  return {form: (apart(p.quiet, q.quiet) + apart(p.loud, q.loud)) * .35, outline: apart(p.full, q.full) / 14 * 1.2 + apart(p.ragged.map(x => Math.log(1 + x)), q.ragged.map(x => Math.log(1 + x))) / 14 * .35, moving: Math.min(.3, apart(p.moves, q.moves)), company: many * .25 + Math.min(.1, Math.abs(Math.log(p.count / q.count)) * .03)}
+}
+const likeness = (m, id, shelf) => Object.entries(terms(m, shelf.find(s => s.id === id).mark)).map(([k, x]) => `${k} ${x.toFixed(2)}`).join(", ")
 export const NEW = .3 // measured: the same thing in other paint, size, company or with its numbers a quarter up is at most .27 away; the least two different things have is .58
 
 const HEX = s => [1, 3, 5].map(i => (parseInt(s.slice(i, i + 2), 16) / 255) ** 2.2)
 /** check(raw, shelf) -> {ok, d, says: [{what, ok, text}], numbers, mark, baked}. shelf = [{id, mark}] of what the sea already has. ok:false refuses; ok:null is only advice. */
 export function check(raw, shelf) {
   const says = [], say = (what, ok, text) => { says.push({what, ok, text}) }, end = more => ({ok: says.every(s => s.ok !== false), says, ...more})
-  const {d, wrong} = tidy(raw); for (const text of wrong) say("fields", false, text); if (wrong.length) return end({d: null}); say("fields", true, "every field is known and inside its bounds")
-  let P; try { P = programs(d) } catch (error) { if (!(error instanceof Wrong)) throw error; say("words", false, error.message); return end({d: null}) }
+  const {d, wrong} = tidy(raw); for (const text of wrong) say("fields", false, text); if (!d) return end({d: null}); if (!wrong.length) say("fields", true, "every field is known and inside its bounds")
+  const faults = [], P = programs(d, faults); for (const text of faults) say("words", false, text) // all at once, so that one more try can put all of it right
+  if (wrong.length || faults.length) return end({d: null})
   const G = grids(d, 1), C = copiesOf(d, 1), points = P.parts.map((p, i) => (G[i][0] + 1) * (G[i][1] + 1) * C[i]), all = points.reduce((a, b) => a + b, 0), faces = P.parts.reduce((a, p) => a + (["k", "r1", "r2", "r3"].some(x => p.look.needs.has(x)) ? Math.min(4, p.copies) : 1), 0)
   const steps = P.parts.reduce((a, p, i) => a + points[i] * 3 * p.shape.price * (p.shape.needs.has("w") ? 16 : 1) * (p.shape.needs.has("loud") ? 3 : 1), 0) + Math.max(...P.parts.map(p => p.look.price)) * 16 * 65536 // the skins fill the same memory at most, however they are given out
   say("words", true, `${P.parts.length} part${P.parts.length > 1 ? "s" : ""} and ${d.company.count} in company, read without a mistake`)
@@ -126,9 +131,10 @@ export function check(raw, shelf) {
   if (b.lost > .025 * b.reach) say("speed", false, `The body moves in ways that four circles for each loop cannot follow (${(b.lost / b.reach * 100).toFixed(0)} % of its size is lost). Use at most 4*w, and softer turns: no step, floor or fract of w.`)
   if (b.company.lost > .06 * Math.max(1, b.company.reach)) say("speed", false, `The company moves in ways that six circles for each loop cannot follow (${b.company.lost.toFixed(1)} m lost). Use at most 6*w in company.`)
   { const hit = 2 * Math.PI * b.moved / d.body.seconds; if (hit > 3) say("speed", false, `The body swings at ${hit.toFixed(1)} times its size in a second, which flickers. Give body.seconds at least ${Math.ceil(d.body.seconds * hit / 2)}.`) }
-  if (b.reach > 1.6) say("size", false, `The shape reaches ${b.reach.toFixed(2)} from its middle. Keep it within about .5, at most 1.6, and give its metres in \`size\`.`); if (b.reach < .2) say("size", false, `The shape reaches only ${b.reach.toFixed(2)} from its middle. Make it about .5 and give its metres in \`size\`.`)
+  if (b.reach > 1.6) { let top = 0, i = 0; for (const loud of [0, 1]) { const Q = standing(b, 0, loud); for (let k = 0; k < b.points; k++) { const r = Math.hypot(Q[k * 3], Q[k * 3 + 1], Q[k * 3 + 2]); if (r > top) { top = r; i = k } } } const part = points.findIndex(n => (i -= n) < 0); say("size", false, `The shape reaches ${b.reach.toFixed(2)} from 0 0 0, farthest with body.${P.parts[part]?.name}. 1.6 is the most and .5 is usual: multiply x, y, z and r by about ${(.6 / b.reach).toFixed(2)}, and give its metres in \`size\`.`) } if (b.reach < .2) say("size", false, `The shape reaches only ${b.reach.toFixed(2)} from its middle. Make it about .5 and give its metres in \`size\`.`)
   { const off = Math.hypot(...[0, 1, 2].map(q => (b.box[0][q] + b.box[1][q]) / 2)); if (off > .45 * b.reach) say("size", null, `The middle of the shape lies ${off.toFixed(2)} from its origin, so it turns about a point outside itself. Move it if you did not mean that.`) }
   const way = b.company.reach; if (d.lives.home !== "field" && way > 45) say("company", false, `The company reaches ${way.toFixed(0)} m from its middle, 45 m is the most. Only a field has no end.`)
+  if (d.lives.home === "field") { const {ways, n} = b.company, wide = [0, 1, 2].map(q => { let a = 1e9, z = -1e9; for (let i = 0; i < n; i++) { a = Math.min(a, ways[i * 6 + q]); z = Math.max(z, ways[i * 6 + q]) } return z - a }), thin = wide.findIndex(x => x < 40); if (thin >= 0) say("company", false, `A field comes again every 60 m to all sides, and along ${"xyz"[thin]} this company stands only ${wide[thin].toFixed(0)} m wide, so most of the time nobody would see any of it. Spread x, y and z each from about -28 to 28, with enough of them.`) }
   { let least = 9, most = 0; const {ways, n, rows, poses} = b.company; for (let k = 0; k < poses; k++) for (let i = 0; i < n; i++) { const x = ways[(k * rows * n + i) * 6 + 3]; least = Math.min(least, x); most = Math.max(most, x) } if (least < .05 || most > 4) say("company", false, `size runs from ${least.toFixed(2)} to ${most.toFixed(2)}. Keep it from .05 to 4: it is a share of the ingredient's own size.`) }
 
   const quiet = standing(b, 0, 0), loud = standing(b, 0, 1), sides = [quiet, loud].map(P => outlines(P, b.index[0], b.reach))
@@ -157,7 +163,7 @@ export function check(raw, shelf) {
     for (let i = 0; i < Math.min(nu, 60); i++) for (let j = 0; j < nv - 1; j++) { const p = normal((i * nv + j) * 6), q = normal((i * nv + j + 1) * 6); if (p && q) { seen++; if (Math.abs(p[0] * q[0] + p[1] * q[1] + p[2] * q[2]) < .8) sharp++ } }
     if (sharp > seen * .12) say("corners", null, `${(sharp / seen * 100).toFixed(0)} % of the first part's neighbours bend by more than 37 degrees along its length. If those are not folds you want, give it more rows.`) }
   const m = mark(d, b, {quiet, loud, sides}), near = (shelf ?? []).filter(s => s.id !== d.id && s.mark && (s.kind === "material") === (d.kind === "material")).map(s => ({id: s.id, far: unlike(m, s.mark, d.kind === "material")})).sort((x, y) => x.far - y.far), least = near[0]
-  if (least && least.far < NEW) say("new", false, `It is ${least.id} again (${least.far.toFixed(2)}, and ${NEW} is the least). New colours or a new skin do not make a new thing: change its form or its way of moving${d.kind === "material" ? "" : ", or send the skin alone as a material"}.`)
+  if (least && least.far < NEW) say("new", false, `It is ${least.id} again (${least.far.toFixed(2)}, and ${NEW} is the least). New colours or a new skin do not make a new thing: change its form or its way of moving ${d.kind === "material" ? "" : ` (where they differ: ${likeness(m, least.id, shelf)})`}${d.kind === "material" ? "" : ", or send the skin alone as a material"}.`)
   else say("new", true, least ? `nearest to ${least.id}, ${least.far.toFixed(2)} away (${NEW} is the least)` : "the first of its kind")
   const triangles = b.index.map(i => i.length / 3 * d.company.count)
   return end({d, baked: b, mark: m, near, sides, numbers: {points: all, steps, triangles, change: round(change), reach: round(b.reach)}})

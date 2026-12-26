@@ -1,9 +1,9 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import {readFileSync, readdirSync} from "node:fs"
-const {read, run, WORDS} = await import("../public/sea/kit-words.js"), {check, goes, NEW, pair, tidy, unlike} = await import("../public/sea/kit-check.js"), {bake, MOST} = await import("../public/sea/kit-make.js")
+const {read, run, WORDS} = await import("../public/sea/kit-words.js"), {check, goes, NEW, pair, standing, tidy, unlike} = await import("../public/sea/kit-check.js"), {bake, MOST} = await import("../public/sea/kit-make.js")
 const files = dir => Object.fromEntries(readdirSync(dir).filter(f => f.endsWith(".json") && f !== "shelf.json").map(f => [f.slice(0, -5), JSON.parse(readFileSync(dir + "/" + f, "utf8"))]))
-const ours = files("public/kit"), known = files("scripts/kit/known"), shelf = JSON.parse(readFileSync("public/kit/shelf.json", "utf8")), copy = x => JSON.parse(JSON.stringify(x)), small = {kit: 1, id: "drop", name: "Drop", about: "A drop.", kind: "creature", size: 1, colours: [["#102040", "#ff8030", "#40e0d0"]],
+const out = files("public/kit"), held = files("scripts/kit/held"), ours = {...out, ...held}, known = files("scripts/kit/known"), shelf = JSON.parse(readFileSync("public/kit/shelf.json", "utf8")), copy = x => JSON.parse(JSON.stringify(x)), small = {kit: 1, id: "drop", name: "Drop", about: "A drop.", kind: "creature", size: 1, colours: [["#102040", "#ff8030", "#40e0d0"]],
   body: {seconds: 6, parts: [{name: "bag", as: "tube", grid: [14, 16], lines: ["x = .1*sin(w + v*3)", "y = v - .5", "z = 0", "r = (.3 + .3*loud)*hump(v, .6)"], skin: ["body = 1", "glow = line(v*8, .1)"]}]}, answers: {open: ["loud", 1]}}
 const change = (f, d = small) => { const c = copy(d); f(c); return c }, refused = (d, what, like, marks) => { const r = check(d, marks); assert.equal(r.ok, false, what + " should be refused"); const all = r.says.filter(s => s.ok === false); assert.ok(all.some(s => s.what === what && like.test(s.text)), `${what}: ${all.map(s => s.what + ": " + s.text).join(" / ")}`) }
 
@@ -28,6 +28,8 @@ test("what cannot be is refused, and the answer says what to change", () => {
   refused(change(d => { d.shader = "void main(){}" }), "fields", /no field `shader`/); refused(change(d => { d.body.seconds = .1 }), "fields", /seconds/); refused(change(d => { d.id = "../x" }), "fields", /small letters/); refused(change(d => { d.kit = 2 }), "fields", /version/)
   refused(change(d => { d.body.parts[0].skin = Array.from({length: 12}, (_, i) => `h${i} = cloud(u*${i + 2}, v, ${i})`).concat("body = " + Array.from({length: 12}, (_, i) => "h" + i).join("+")) }), "words", /steps for each point/)
   refused(change(d => { d.size = 12; d.answers.beat = .8; d.body.parts[0].skin = ["glow = .9"] }), "light", /must not flash/)
+  const two = check(change(d => { d.lives = {air: "any", home: "pass"}; d.body.parts[0].lines[0] = "x = q"; d.body.parts[0].skin = ["glow = loud"] })).says.filter(s => s.ok === false).map(s => s.text); assert.equal(two.length, 2, two.join(" / ")); assert.match(two[1], /answers\.glow/) // all faults at once, and one word is a list of one
+  refused(change(d => { d.lives = {home: "field"}; d.company = {count: 50, lines: ["x = 56*r1", "y = 9*r2", "z = 56*r3"]} }), "company", /along y .* 9 m wide/)
   for (const bad of [null, 7, [], "x", {}, {kit: 1}, change(d => { d.body.parts = [null] }), change(d => { d.body = [] }), change(d => { d.company = {count: NaN} }), change(d => { d.about = "x".repeat(3e4) }), change(d => { d.answers.open = "loud" }), change(d => { d.body.parts[0].lines = [7] }), change(d => { d.body.parts[0].skin = {} })]) assert.equal(check(bad).ok, false)
 })
 test("a damaged description is answered, never a crash", () => {
@@ -35,10 +37,10 @@ test("a damaged description is answered, never a crash", () => {
   for (let n = 0; n < 160; n++) { const d = copy(small), at = [], walk = o => { for (const k in o) { at.push([o, k]); if (o[k] && typeof o[k] === "object") walk(o[k]) } }; walk(d); for (let i = 0; i < 2; i++) { const [o, k] = of(at); o[k] = typeof o[k] === "string" && rnd() < .8 ? rnd() < .5 ? o[k].slice(0, rnd() * o[k].length) : o[k].replace(/[+*(,]|\d/, () => of(["/", "^", "(", ",", "w", "."])) : typeof o[k] === "number" && rnd() < .5 ? o[k] * 3 * rnd() : of(odd) }
     const r = check(d); assert.ok(r.ok || r.says.some(x => x.ok === false && x.text.length > 20)) }
 })
-test("the six stand on the shelf as they were judged, and differ from each other and from what the sea had", () => {
-  assert.deepEqual(shelf.items.map(x => x.id), Object.keys(ours).sort()); assert.deepEqual(shelf.sea.map(x => x.id), Object.keys(known).sort())
-  for (const [id, d] of Object.entries(ours)) { assert.equal(d.id, id); const r = check(d, [...shelf.sea, ...shelf.items]); assert.equal(r.ok, true, id + ": " + r.says.filter(s => s.ok === false).map(s => s.text)); assert.deepEqual(r.mark, shelf.items.find(x => x.id === id).mark, id + ": run node scripts/kit.mjs --shelf") }
-  const forms = [...shelf.items.filter(x => x.kind !== "material"), ...shelf.sea]; for (const a of forms) for (const b of forms) if (a !== b) assert.ok(unlike(a.mark, b.mark) > NEW * 1.5, a.id + " and " + b.id)
+test("what is on the shelf stands there as it was judged, and all differ from each other and from what the sea had", () => {
+  assert.deepEqual(shelf.items.map(x => x.id), Object.keys(out).sort()); assert.deepEqual(shelf.sea.map(x => x.id), Object.keys(known).sort())
+  const marks = {}; for (const [id, d] of Object.entries(ours)) { assert.equal(d.id, id); const r = check(d, [...shelf.sea, ...shelf.items]); assert.equal(r.ok, true, id + ": " + r.says.filter(s => s.ok === false).map(s => s.text)); marks[id] = r.mark; if (out[id]) assert.deepEqual(r.mark, shelf.items.find(x => x.id === id).mark, id + ": run node scripts/kit.mjs --shelf") }
+  const forms = [...Object.keys(ours).filter(id => ours[id].kind !== "material").map(id => ({id, mark: marks[id]})), ...shelf.sea]; for (const a of forms) for (const b of forms) if (a !== b) assert.ok(unlike(a.mark, b.mark) > NEW * 1.5, a.id + " and " + b.id)
 })
 test("a copy in other colours is no new thing", () => {
   const fans = ours.fans, nudged = JSON.parse(JSON.stringify(fans).replace(/\d*\.\d+/g, x => String(+(x * 1.08).toFixed(4)))); refused({...pair(fans, {skin: ours.contour}), id: "fans-two"}, "new", /fans again/, shelf.items)
@@ -49,4 +51,8 @@ test("what may go together does, and is judged like any other", () => {
   const ids = Object.keys(t).filter(id => t[id].kind !== "material"); for (const id of ids) if (goes(t[id], t.contour, "skin")) { const r = check(pair(ours[id] ?? known[id], {skin: ours.contour})); assert.equal(r.ok, true, id + ": " + r.says.filter(s => s.ok === false).map(s => s.text)) }
 })
 test("a skin worked out twice is the same skin, to the last number", () => { for (const id of ["contour", "fans"]) { const {d} = tidy(ours[id]), a = bake(d, .75), b = bake(d, .75); assert.deepEqual(a.levels.map(l => Buffer.from(l).toString("base64")), b.levels.map(l => Buffer.from(l).toString("base64"))) } })
+test("a leg that kicks stays as thick as it is said to be", () => {
+  const d = tidy(change(d => { d.body.parts[0] = {name: "leg", as: "tube", grid: [8, 8], lines: ["x = .9*v*sin(w)*loud", "y = -v*.45", "z = 0", "r = .03"], skin: ["body = 1"]} })).d, b = bake(d, 1, true), wide = (P, j) => { let most = 0; for (let a = 0; a < 5; a++) most = Math.max(most, Math.hypot(...[0, 1, 2].map(q => P[(a * 9 + j) * 3 + q] - P[((a + 4) % 9 * 9 + j) * 3 + q]))); return most }
+  for (const loud of [0, .5, 1]) for (let m = 0; m < 8; m++) assert.ok(wide(standing(b, m / 8, loud), 4) > .054, loud + " " + m)
+})
 test("a phone gets fewer points of the same thing", () => { for (const d of Object.values(ours)) if (d.body) { const {d: t} = tidy(d), a = bake(t, 1), b = bake(t, .75); assert.ok(b.points < a.points * .9 && a.points <= MOST.points, d.id); assert.ok(Math.abs(b.reach / a.reach - 1) < .06, d.id + " " + b.reach + " " + a.reach) } })
