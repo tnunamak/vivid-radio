@@ -9,7 +9,7 @@ import { mind, rival } from "./rival.mjs";
 
 export const K = Object.freeze({
   speed: 40, low: 36, high: 72, maxBank: 1.18, reach: 88,
-  skip: 15, skate: 23, wing: 41, depth: .65,
+  skip: 15, skate: 23, wing: 41, depth: .65, roll: 5,
 });
 const decay = Math.pow(.85, STEP / .5);
 
@@ -32,17 +32,27 @@ export function start(seed = 1, { mode = "rival", level = 1 } = {}) {
   return s;
 }
 
-function stroke(f, hand) {
-  if (!hand) return;
-  if (hand.cancel) { f.hand = null; return; }
-  if (!f.hand && !hand.down) return;
-  const x = tenth(hand.x), y = tenth(hand.y);
-  f.hand ??= { x, y };
-  const dx = x - f.hand.x, dy = y - f.hand.y, distance = Math.hypot(dx, dy);
-  const gain = clamp((distance - 3) / K.reach, 0, 1) / (distance || 1);
-  f.hand.dx = dx * gain;
-  f.hand.dy = dy * gain;
-  f.hand.lift = !hand.down;
+// Use the last steady direction on lift. A thumb rolling off glass can
+// cross almost the width of a whole school in the last 40 ms. The fins
+// and surface movement still respond to the current touch immediately.
+function release(hand) {
+  const aim = hand?.recent.length === K.roll ? hand.recent[0] : hand;
+  return { dx: aim?.dx ?? 0, dy: aim?.dy ?? 0, lift: true };
+}
+
+function stroke(f, input) {
+  if (input?.cancel) { f.hand = null; return; }
+  if (!f.hand && !input?.down) return;
+  if (input && !input.down) { f.hand = release(f.hand); return; }
+  const h = f.hand ??= { x: tenth(input.x), y: tenth(input.y), recent: [] };
+  if (input) {
+    const dx = tenth(input.x) - h.x, dy = tenth(input.y) - h.y;
+    const distance = Math.hypot(dx, dy);
+    const gain = clamp((distance - 3) / K.reach, 0, 1) / (distance || 1);
+    h.dx = dx * gain; h.dy = dy * gain;
+  }
+  if (h.recent.length === K.roll) h.recent.shift();
+  h.recent.push({ dx: h.dx, dy: h.dy });
 }
 
 function trim(f) {
@@ -121,7 +131,7 @@ export function shadow(s, i = 0) {
     // Let go on the next tick, just as the page will. Even one tick of
     // missing slope at the closing pole can send the shadow metres away.
     sea.tick++;
-    f.hand = { dx: 0, dy: 0, ...f.hand, lift: true };
+    f.hand = release(f.hand);
     ride(sea, f, i); f.hand = null;
   }
   const dots = [];

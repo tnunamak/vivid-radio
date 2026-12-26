@@ -70,6 +70,24 @@ test("the shadow forecasts actual contact without changing the match", () => {
   assert.ok(Math.hypot(f.x, f.y) < R);
 });
 
+test("rolling a thumb off the glass keeps the aim from just before release", () => {
+  for (const bias of [-32, 0, 34]) {
+    const s = start(1, { mode: "solo" });
+    step(s, press());
+    for (let i = 1; i <= 48; i++) step(s, press(bias * Math.min(1, i / 16)));
+    const target = shadow(s);
+    for (const direction of [-1, 1]) {
+      const match = structuredClone(s);
+      for (let i = 1; i <= 4; i++) step(match, press(bias + i * 3 * direction));
+      const aim = shadow(match);
+      step(match, press(bias + 15 * direction, false));
+      const actual = shadow(match);
+      assert.ok(Math.hypot(target.x - actual.x, target.y - actual.y) < 1);
+      assert.deepEqual([actual.x, actual.y, actual.tick], [aim.x, aim.y, aim.tick]);
+    }
+  }
+});
+
 test("lifting on each frame of the rising bank takes you where the shadow said", () => {
   const s = start(7, { mode: "solo" });
   const actions = new Map([[0, press()], [1, press(0, false)], [156, press()], [177, press(50)], [218, press()]]);
