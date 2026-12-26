@@ -1,7 +1,7 @@
 import { clamp, mix } from "../../kit/run.mjs";
 import { brush, glint, tint } from "./brush.mjs";
 import { smooth, turn } from "./lens.mjs";
-import { inMoon, tucked, wrap } from "./rules.mjs";
+import { choosing, inMoon, tucked, wrap } from "./rules.mjs";
 
 // Each weave has a matching cuff. The same hand keeps its weave after
 // the sea throws it back up. Only the reflected coral silk belongs to you.
@@ -283,7 +283,7 @@ export function aim(s, person, partner, other = null) {
       return shift(p, direction(p, to.p), 0, Math.min(k * .86, d * .4));
     };
     person.hand = reach(partner);
-    if (person.hero && other && !s.finger) person.second = reach(other);
+    if (person.hero && other && choosing(s)) person.second = reach(other);
   } else {
     const swing = angle + face * (.56 + Math.sin(phase) * .43 + m.glide * 1.92);
     const forearm = .76 - m.folded * .17 - m.glide * .34;

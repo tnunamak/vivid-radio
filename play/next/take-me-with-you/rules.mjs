@@ -4,7 +4,7 @@ import { Math } from "../../kit/maths.mjs";
 import { random, clamp } from "../../kit/run.mjs";
 import { handOf, remember, stroke, patient } from "./hands.mjs";
 import { recordings } from "./house.mjs";
-import { K, wrap, approach, inMoon, course, canMeet } from "./meeting.mjs";
+import { K, wrap, approach, inMoon, course, canMeet, horizon } from "./meeting.mjs";
 import { bySpeed, crossings, nextStroke } from "./rival.mjs";
 import { bid, interrupted, move, strokeFor } from "./climbers.mjs";
 
@@ -103,6 +103,10 @@ export function tucked(f) {
   return !!f && !f.spent && Math.abs(f.x - f.sx) >= 45 && Math.abs(f.y - f.sy) < 24;
 }
 
+export function choosing(s) {
+  return s.other != null && (!s.finger || !!s.crew && !tucked(s.finger));
+}
+
 // The light goes straight through a lone diver. Enter holding hands.
 // Show at most one offer on each side. A hand that is already reaching
 // keeps its choice until the pair meets or the paths no longer intersect.
@@ -111,18 +115,24 @@ function offers(s) {
   if (inMoon(s, p)) { s.focus = s.other = null; return; }
   let left = null, right = null, l = Infinity, r = Infinity;
   const reaching = s.finger && !s.finger.spent && !tucked(s.finger);
+  const contested = s.contest?.id, chosen = s.crew && reaching ? s.focus : null;
   for (let i = 1; i < s.bodies.length; i++) {
     const b = s.bodies[i];
     if (b.wait > s.tick || b.link != null || inMoon(s, b)) continue;
     const rescue = s.escape?.id === i && s.escape.until >= s.tick;
-    const t = approach(p, b, rescue ? 108 : K.preview);
+    const t = approach(p, b, horizon(s, b));
     if (!canMeet(s, p, b, t)) continue;
     const x = wrap(b.x - p.x), arc = course(s, b);
     const lead = arc === "moon" ? .65 : arc === "rise" ? .41 : 0;
-    const bid = rescue ? 3 : s.contest?.id === i ? .7 : 0;
-    const value = t - lead + .024 * Math.hypot(x, b.y - p.y) - (s.focus === i ? (reaching ? 2 : .12) : 0) - bid;
-    if (x < 0 && value < l) { l = value; left = i; }
-    if (x >= 0 && value < r) { r = value; right = i; }
+    const value = t - lead + .024 * Math.hypot(x, b.y - p.y)
+      - (s.focus === i ? (reaching ? 2 : .12) : 0) - (rescue ? 3 : 0);
+    // Keep a contested hand visible on its side. The player still gets
+    // the better of the two flights by default, even if Gold wants the other.
+    const old = x < 0 ? left : right;
+    if (old && old === chosen) continue;
+    if (i !== chosen && i !== contested && (old === contested || value >= (x < 0 ? l : r))) continue;
+    if (x < 0) { l = value; left = i; }
+    else { r = value; right = i; }
   }
   s.focus = l < r ? left : right;
   s.other = l < r ? right : left;
@@ -169,8 +179,17 @@ function touch(s, [letter, x, y]) {
     }
     catchHand(s);
   } else if (letter === "m" && s.finger) {
-    s.finger.x = x;
-    s.finger.y = y;
+    const f = s.finger, slide = (x - f.x) * (x - f.sx) > 0;
+    f.x = x; f.y = y;
+    // A short sideways reach switches wrists before the catch. Start
+    // the sweep here so this choice does not become an accidental throw.
+    if (slide && !f.spent && choosing(s) && Math.abs(x - f.sx) >= 16 && Math.abs(y - f.sy) < 18) {
+      const side = wrap(s.bodies[s.other].x - s.bodies[0].x);
+      if ((side < 0) === (x < f.sx)) {
+        [s.focus, s.other] = [s.other, s.focus];
+        f.sx = x; f.sy = y;
+      }
+    }
   } else if (letter === "u" || letter === "c") {
     letGo(s, letter === "u" ? "you" : "cancel");
     s.finger = null;
@@ -312,7 +331,10 @@ function climb(s, r) {
 
 function take(s, r, first, second) {
   const b = bid(s, r, first, second);
-  if (!b) return;
+  if (!b) {
+    if (s.contest?.by === r.id && s.contest.since === s.tick) offers(s);
+    return;
+  }
   const p = s.bodies[r.id];
   p.link = b.id; b.link = p.id;
   r.grip = clasp(b.id);

@@ -12,6 +12,14 @@ export function inMoon(s, b) {
   return Math.hypot(wrap(b.x - s.moon), b.y - K.moon) <= K.radius;
 }
 
+// A rival telegraphs a future meeting. That wrist is a real choice
+// from the first glint, even if it is still beyond the usual preview.
+export function horizon(s, b) {
+  if (s.escape?.id === b.id && s.escape.until >= s.tick) return 108;
+  if (s.contest?.id === b.id) return Math.max(K.preview, s.contest.at - s.tick + 1);
+  return K.preview;
+}
+
 // Both bodies have the same gravity. In their shared frame the next meeting
 // is a straight line. Don't promise one on the other side of a splash.
 export function approach(p, b, ticks = K.preview, radius = K.reach) {
@@ -59,7 +67,7 @@ function together(s, b, p, grip) {
   const d = vy * vy + 2 * K.gravity * (py + radius);
   if (d < 0) return false;
   const speed = Math.sqrt(d), last = (vy + speed) / K.gravity;
-  let t = Math.max(grip ? 0 : approach(p, b), (vy - speed) / K.gravity);
+  let t = Math.max(grip ? 0 : approach(p, b, horizon(s, b)), (vy - speed) / K.gravity);
   if (t > last) return false;
   // Before a pull the rest of the slack has to run out. Afterwards the
   // controlling clock belongs to the hand, even as we fly apart or turn.

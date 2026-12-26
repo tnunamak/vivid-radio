@@ -1,5 +1,6 @@
 import { clamp, mix } from "../../kit/run.mjs";
-import { approach, course, inMoon, K, tucked, wrap } from "./rules.mjs";
+import { approach, choosing, course, inMoon, K, tucked, wrap } from "./rules.mjs";
+import { horizon } from "./meeting.mjs";
 import { handOf, stroke } from "./hands.mjs";
 import { brush, glint, ring } from "./brush.mjs";
 import { smooth } from "./lens.mjs";
@@ -11,7 +12,7 @@ const lights = { moon: 0xffcd4c, rise: 0x80ffe3, fall: 0xb7c5fb };
 // connects it to the real wrist when they part.
 export function offer(s, v, d) {
   if (s.grip) return d.hand;
-  const choose = s.other && !s.finger;
+  const choose = choosing(s);
   const left = wrap(d.b.x - s.bodies[0].x) < 0;
   const lo = choose && !left ? v.w / 2 + 28 : 28;
   const hi = choose && left ? v.w / 2 - 28 : v.w - 28;
@@ -24,7 +25,7 @@ export function offer(s, v, d) {
 export function tell(g, s, v, d, time) {
   const b = d.b, hand = offer(s, v, d), grip = s.grip, p = s.bodies[0];
   const loaded = grip?.loaded >= 0, age = loaded ? s.tick - grip.loaded : 0;
-  const eta = grip ? 0 : approach(p, b, s.escape?.id === b.id ? 108 : K.preview);
+  const eta = grip ? 0 : approach(p, b, horizon(s, b));
   const at = Number.isFinite(eta) ? eta : 0;
   const x = wrap(p.x - b.x) + (p.vx - b.vx) * at, y = p.y - b.y + (p.vy - b.vy) * at;
   const length = Math.hypot(x, y) || 1;

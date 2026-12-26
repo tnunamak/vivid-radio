@@ -5,7 +5,7 @@ import { swells, tide } from "./tide.mjs";
 import { spray } from "./spray.mjs";
 import { water } from "./water.mjs";
 import { wake, flight } from "./wake.mjs";
-import { tucked, wrap } from "./rules.mjs";
+import { choosing, tucked, wrap } from "./rules.mjs";
 import { crossing, gesture, parting, tell } from "./signals.mjs";
 import { lens, smooth } from "./lens.mjs";
 import { choreography, measure } from "./motion.mjs";
@@ -24,7 +24,7 @@ export function foreground(g, s, v, people, time) {
   if (b && a.joined) thread(g, a, b, s.grip);
   // An open hand can pass right behind the player before the catch.
   if (show && !s.grip) {
-    if (other && !s.finger) tell(g, s, v, other, time);
+    if (other && choosing(s)) tell(g, s, v, other, time);
     if (b) tell(g, s, v, b, time);
   }
 }

@@ -196,6 +196,29 @@ test("two crossing wrists keep separate lights on the two playable halves of the
   }
 });
 
+test("both lights and both arms stay in view while a pressed thumb can change its choice", () => {
+  const s = start(73), [p, left, right] = s.bodies, group = choreography();
+  s.awake = true; s.focus = left.id; s.other = right.id;
+  s.finger = { sx: 140, x: 140, sy: 390, y: 390, spent: false };
+  s.contest = { by: s.crew[0].id, id: right.id, since: 0, at: 90 };
+  Object.assign(p, { x: 0, y: 8, vy: 4 });
+  Object.assign(left, { x: -3, y: 8, vx: 1.5, vy: 4 });
+  Object.assign(right, { x: 4, y: 8, vx: -3.5, vy: 4 });
+  group.reset(s);
+  const v = lens(s, 400, 721);
+  const people = group.dancers.slice(0, 3).map(m => pose(s, v, m, 0));
+  const [me, a, b] = people;
+  aim(s, me, a, b); aim(s, a, me); aim(s, b, me);
+  assert.ok(me.second.x > me.p.x && me.hand.x < me.p.x);
+  const lights = [];
+  foreground({
+    tri: noop, quad: noop, line: noop,
+    disc(x, y, radius) { if (radius >= 30) lights.push(x); },
+  }, s, v, people, 0);
+  assert.equal(lights.length, 2);
+  assert.ok(Math.min(...lights) <= 172 && Math.max(...lights) >= 228);
+});
+
 test("the pair in the moon returns after a solo pass and makes way for a real catch", () => {
   const s = ocean(277), [p, b] = s.bodies, group = choreography();
   group.reset(s);

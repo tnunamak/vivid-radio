@@ -114,6 +114,23 @@ function escape(s, by, id) {
   return next;
 }
 
+function challenge(s, r, p, b, shown) {
+  if (s.grip || s.contest || s.escape || learning(s)) return false;
+  const hero = s.bodies[0], at = Math.max(r.plan.at, s.tick + warning);
+  const ticks = at - s.tick;
+  if (!shown) {
+    if (approach(hero, b, ticks) === Infinity) return false;
+    // Never replace the wrist an outstretched arm has chosen on this side.
+    if (s.focus && s.finger && !s.finger.spent &&
+        (wrap(b.x - hero.x) < 0) === (wrap(s.bodies[s.focus].x - hero.x) < 0)) return false;
+  }
+  if (!canMeet(s, p, b, ticks * K.step) || !canMeet(s, hero, b, ticks * K.step)) return false;
+  r.plan.at = at;
+  s.contest = { by: r.id, id: b.id, since: s.tick, at };
+  s.events.push({ kind: "challenge", by: r.id, id: b.id });
+  return true;
+}
+
 // Called after Red has had the tick, including a press held in advance.
 // No snatching a wrist off a late picture. Both racers have to reach it
 // on the promised tick, and there is only one contested light at a time.
@@ -123,14 +140,7 @@ export function bid(s, r, first, second) {
   const p = s.bodies[r.id], b = s.bodies[plan.id];
   if (p.link != null || !eligible(s, p, b) || inMoon(s, p) || s.escape?.id === p.id) return releasePlan(s, r);
   const shown = here(s, b.id);
-  if (shown && !s.contest && !learning(s)) {
-    const at = Math.max(plan.at, s.tick + warning), t = (at - s.tick) * K.step;
-    if (canMeet(s, p, b, t) && canMeet(s, s.bodies[0], b, t)) {
-      plan.at = at;
-      s.contest = { by: r.id, id: b.id, since: s.tick, at };
-      s.events.push({ kind: "challenge", by: r.id, id: b.id });
-    }
-  }
+  if (challenge(s, r, p, b, shown)) return;
   if (!shown && s.contest?.by === r.id) s.contest = null;
   if (s.tick < plan.at) return;
   if (approach(p, b) !== 0) return releasePlan(s, r);
