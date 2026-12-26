@@ -110,28 +110,37 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     sketch: null, low: null, blocks: 0, seeded: 0, tiles: new Uint8Array(draftWays.length / 3), carved: 0, copied: 0, reach: 0, guide: 0, guidedAt: Infinity,
   })) : null
   let copying = -1
-  const draftSeen = quickOpen ? new Uint8Array(draftWays.length / 3) : null, corners = quickOpen ? new Float32Array(draftSeen.length * 12) : null
-  if (quickOpen) for (let i = 0; i < draftSeen.length; i++) {
-    const at = i % 36, face = Math.floor(i / 36)
-    for (let j = 0; j < 4; j++) {
-      const v = facing(face, (at % 6 + (j & 1)) / 3 - 1, (Math.floor(at / 6) + (j >> 1)) / 3 - 1)
-      const l = Math.hypot(...v)
-      for (let k = 0; k < 3; k++) corners[i * 12 + j * 3 + k] = v[k] / l
+  const viewTiles = side => {
+    const count = side * side, seen = new Uint8Array(6 * count), corners = new Float32Array(seen.length * 12)
+    for (let i = 0; i < seen.length; i++) {
+      const at = i % count, face = Math.floor(i / count)
+      for (let j = 0; j < 4; j++) {
+        const v = facing(face, 2 * (at % side + (j & 1)) / side - 1, 2 * (Math.floor(at / side) + (j >> 1)) / side - 1)
+        const l = Math.hypot(...v)
+        for (let k = 0; k < 3; k++) corners[i * 12 + j * 3 + k] = v[k] / l
+      }
     }
+    return {seen, corners}
   }
+  const draftView = quickOpen ? viewTiles(6) : null, fullView = quickOpen ? viewTiles(row) : null
   const right = new THREE.Vector3(), up = new THREE.Vector3(), sides = Array.from({length: 4}, () => new THREE.Vector3())
-  const markView = camera => {
+  const markView = (camera, {seen, corners}) => {
     // A portrait view covers much less than the circle through its corners. Include tiles that touch its edges,
     // plus the lookup's small drift from the eye and the breath of the sea.
     right.setFromMatrixColumn(camera.matrixWorld, 0).normalize(); up.setFromMatrixColumn(camera.matrixWorld, 1).normalize()
     const tall = Math.tan(camera.fov * Math.PI / 360), wide = tall * camera.aspect, from = camera.position.length(), pad = .045 + from / (1500 + from)
     sides[0].copy(toward).multiplyScalar(wide).add(right).normalize(); sides[1].copy(toward).multiplyScalar(wide).sub(right).normalize()
     sides[2].copy(toward).multiplyScalar(tall).add(up).normalize(); sides[3].copy(toward).multiplyScalar(tall).sub(up).normalize()
-    for (let i = 0; i < draftSeen.length; i++) {
-      draftSeen[i] = +sides.every(n => {
-        for (let j = i * 12; j < i * 12 + 12; j += 3) if (n.x * corners[j] + n.y * corners[j + 1] + n.z * corners[j + 2] >= -pad) return true
-        return false
-      })
+    for (let i = 0; i < seen.length; i++) {
+      let visible = true
+      for (const n of sides) {
+        let reaches = false
+        for (let j = i * 12; j < i * 12 + 12; j += 3) {
+          if (n.x * corners[j] + n.y * corners[j + 1] + n.z * corners[j + 2] >= -pad) { reaches = true; break }
+        }
+        if (!reaches) { visible = false; break }
+      }
+      seen[i] = +visible
     }
   }
   const draftCube = width => new THREE.WebGLCubeRenderTarget(width, {depthBuffer: false, generateMipmaps: false, minFilter: width === LOW ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, magFilter: THREE.LinearFilter})
@@ -166,7 +175,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
   const draftTile = (kind, inView) => {
     const d = draft[kind]; let best = -1, near = -2, remaining = 0
     if (d.carved === d.tiles.length) return 0
-    for (let i = 0; i < d.tiles.length; i++) if (!d.tiles[i] && (!inView || draftSeen[i])) {
+    for (let i = 0; i < d.tiles.length; i++) if (!d.tiles[i] && (!inView || draftView.seen[i])) {
       remaining++
       const x = facesView(draftWays, i); if (x > near) { near = x; best = i }
     }
@@ -203,8 +212,11 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
   }
   const pending = kind => draft[kind].copied < 6 || draft[kind].guide < 6
   const AGAIN = 3, onward = now => { const {kind, i, fine, only, part} = begun, last = only && part === 3 && now - copied[kind] > AGAIN; if (last) copied[kind] = now; piece(kind, i, fine, last, part); if (++begun.part > 3) begun = null; return fine ? 2 : 1 }
-  const work = (kind, level, edge, now) => { // begin the tile of this medium that is nearest the middle of the view
-    const s = state[kind]; let best = -1, near = edge, left = 0; for (let i = 0; i < all; i++) if (s[i] < level) { const x = facesView(ways, i); if (x > edge) left++; if (x > near) { near = x; best = i } }
+  const work = (kind, level, edge, now, mask = null) => { // begin the tile of this medium that is nearest the middle of the view
+    const s = state[kind]; let best = -1, near = edge, left = 0; for (let i = 0; i < all; i++) if (s[i] < level) {
+      const x = facesView(ways, i)
+      if (mask ? mask[i] : x > edge) { left++; if (x > near) { near = x; best = i } }
+    }
     if (best < 0) return 0; begun = {kind, i: best, fine: level === 2, only: left === 1, part: 0}; return onward(now) } // the smaller copies cost more than a tile: only with the last
   const view = camera => { camera.getWorldDirection(toward); return Math.cos(Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .25) }
   // All of this is taken from the pictures, so it is done in small pieces, and only as many in a picture as the card has time for (spare). A piece is
@@ -214,9 +226,17 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
       const bare = here.find(k => draft[k].seeded < 6)
       if (bare !== undefined) return sketch(bare, now)
       for (const k of here) { const cost = draftTile(k, true); if (cost) return cost }
-      if (opening) { opening = false; return 99 }
+      if (opening) { opening = false; refining = here.length > 0; return 99 }
       // A full-size cube and its draft coexist only during the copy. Finish it before starting another.
       if (copying >= 0) return finishDraft(copying, now)
+      if (refining) {
+        const lead = here[0]
+        if (lead !== undefined) {
+          if (draft[lead].copied < 6) return finishDraft(lead, now)
+          const cost = work(lead, 1, -2, now, fullView.seen); if (cost) return cost
+        }
+        refining = false; return 99
+      }
       for (const k of here) {
         if (draft[k].copied < 6) return finishDraft(k, now)
         const cost = work(k, 1, edge, now); if (cost) return cost
@@ -242,7 +262,8 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     if (left <= 0) return left
     const before = renderer.getRenderTarget(), edge = view(camera), share = shares()
     const kinds = [0, 1, 2, 3].sort((a, b) => share[b] - share[a]), here = kinds.filter(k => share[k] > .02)
-    if (quickOpen && here.some(k => draft[k].carved < draft[k].tiles.length)) markView(camera)
+    if (quickOpen && here.some(k => draft[k].carved < draft[k].tiles.length)) markView(camera, draftView)
+    if (refining) markView(camera, fullView)
     while (left > 0) { const cost = tend(now, edge, share, kinds, here); left = cost === 99 ? 0 : left - cost }
     renderer.setRenderTarget(before)
     return left
@@ -251,7 +272,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
   // now. All of it eased over seconds: something this large never throbs.
   let owing = 0 // a strip that took the last fraction of a picture borrows the rest from the next
   const word = {}, over = (key, from, length) => { let sum = 0, all = 0; for (let i = 0; i < 24; i++) { const x = (i + .5) / 24, w = x * (1 - x) * (1 - x); sum += w * Math.max(0, water.pulse.at(from + x * length, word)[key]); all += w } return sum / all }
-  let last = 0, hush = 0, opening = false
+  let last = 0, hush = 0, opening = false, refining = false
   const listen = t => {
     hush += ((water.stage?.focus === "wonder" ? 1 : 0) - hush) * (1 - Math.exp(-Math.max(0, t - last) / 1.2)); last = t // a wonder on stage: the distance stands a step darker
     let climb = 0; for (const c of water.cues ?? []) climb = Math.max(climb, c.size * (t < c.t ? THREE.MathUtils.smootherstep(t, c.t - 13, c.t) : 1 - THREE.MathUtils.smootherstep(t, c.t + .5, c.t + 11)))
@@ -266,6 +287,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     /** A page opens: until what is in view is carved, the pictures carve nothing else. */
     wait() { opening = true },
     get opening() { return opening },
+    get refining() { return refining },
     /** alone: nobody draws meanwhile, so nothing has to be left for a picture, and the pieces are done here. */
     *open(camera, alone) {
       if (first >= 0 || !patient) return
@@ -276,13 +298,13 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     // For a patient sea, what the card has time for in each picture: a slow device must not owe more work the slower it is.
     draw(t, camera) {
       const owed = Math.ceil(t * 60) + 1
-      if (patient && first >= 0) owing = tendFor(t, camera, Math.min(owing + pace.strips(opening), pace.batch))
+      if (patient && first >= 0) owing = tendFor(t, camera, Math.min(owing + pace.strips(opening || refining), pace.batch))
       else if (!patient && steps < owed && done.some(n => n < total)) { const before = renderer.getRenderTarget(); while (steps < owed && done.some(n => n < total)) carve(steps++ / 60); renderer.setRenderTarget(before) }
       if (quickOpen) draft.forEach((d, i) => own.uGuideLight.value.setComponent(i, THREE.MathUtils.smoothstep(t - d.guidedAt, 0, .8)))
       listen(t); born.forEach((b, i) => ready.setComponent(i, b < 0 ? -1 : b < .02 ? t - b + (phone ? 1 : 1.5) : Math.min((t - b) * 4, t - b + 1.3))) // seconds of light
     },
     dispose() {
-      opening = false // whoever waits for open() is let go
+      opening = refining = false // whoever waits for the visible picture is let go
       mat.dispose(); copy.dispose(); low.dispose(); quad.geometry.dispose(); noise.dispose()
       for (const c of [...cubes, ...guides, ...far1]) c?.dispose()
       for (const d of draft ?? []) { d.sketch?.dispose(); d.low?.dispose() }
