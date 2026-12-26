@@ -1,0 +1,105 @@
+{
+ "kit": 1,
+ "id": "wild-chairs",
+ "name": "A herd of empty chairs",
+ "about": "Hundreds of small wooden chairs hang everywhere in the air; when the music comes they kick their legs, tip over and gallop in waves.",
+ "kind": "creature",
+ "size": 1.6,
+ "colours": [
+  ["#d9a441", "#ff3b2f", "#2fe0a0"],
+  ["#3a6fd0", "#ffd23f", "#ff6ad5"],
+  ["#b02a50", "#ffe9b0", "#40c8ff"]
+ ],
+ "body": {
+  "seconds": 2,
+  "parts": [
+   {
+    "name": "seat",
+    "grid": [10, 10],
+    "thin": 0.2,
+    "lines": [
+     "x = (u - .5)*.46",
+     "z = (v - .5)*.46",
+     "y = .03*hump(u,1)*hump(v,1)*(1 + loud*sin(w))"
+    ],
+    "skin": [
+     "body = 1",
+     "hot = smooth(.1,0,min(min(u,1-u),min(v,1-v)))",
+     "glow = hot*.6"
+    ]
+   },
+   {
+    "name": "back",
+    "grid": [14, 14],
+    "thin": 0.2,
+    "lines": [
+     "x = -.22 - .1*v - .12*loud*v*v*(1 + sin(w))",
+     "z = (u - .5)*.46",
+     "y = v*.55"
+    ],
+    "skin": [
+     "slot = step(.5, fract(u*3.5))*step(.2,v)*step(v,.75)",
+     "body = 1",
+     "clear = slot",
+     "hot = smooth(.8,.84,v)",
+     "glow = hot*.6",
+     "wait = v*.3"
+    ]
+   },
+   {
+    "name": "leg",
+    "copies": 4,
+    "as": "tube",
+    "grid": [6, 8],
+    "thin": 0.1,
+    "lines": [
+     "sx = 2*mod(k,2) - 1",
+     "sz = 2*floor(k/2) - 1",
+     "kick = loud*.35*sin(w*2 + k*pi/2)",
+     "x = sx*.2 + kick*v",
+     "z = sz*.2",
+     "y = -v*.45",
+     "r = .03"
+    ],
+    "skin": [
+     "body = .8",
+     "hot = .3*v",
+     "shine = .5"
+    ]
+   }
+  ]
+ },
+ "company": {
+  "count": 240,
+  "seconds": 20,
+  "face": "way",
+  "lines": [
+   "x = (r1 - .5)*58 + loud*1.5*sin(w*3 - i*.1)",
+   "z = (r2 - .5)*58",
+   "y = (r3 - .5)*56 + (.4 + 1.6*loud)*sin(w*4 + r1*9)",
+   "size = .6 + .8*hash(i,1,2)",
+   "roll = .2*sin(w + i) + loud*1.2*sin(w*5 - r1*6)"
+  ]
+ },
+ "answers": {
+  "open": ["loud", 1],
+  "hurry": ["air", 0.8],
+  "glow": ["voice", 0.5],
+  "beat": 0.5
+ },
+ "lives": {
+  "home": "field",
+  "air": ["gold", "white"],
+  "moments": ["loud", "gather"],
+  "stay": 40
+ },
+ "meets": {
+  "skins": [
+   "any"
+  ],
+  "companies": [
+   "any"
+  ]
+ },
+ "rare": "seldom"
+}

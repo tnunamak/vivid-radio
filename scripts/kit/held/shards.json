@@ -1,0 +1,8 @@
+{"kit": 1, "id": "shards", "name": "The broken halo", "kind": "effect", "about": "Seventy-two splinters of coloured glass lie point to foot as one closed ring. At the release it bursts into two tumbling spirals, and closes again without a gap.",
+ "size": 5, "colours": [["#4a5cff", "#ffd36e", "#ff3fa4"], ["#6a35e8", "#ff9d5c", "#28d8d0"]],
+ "body": {"seconds": 14, "parts": [
+  {"name": "pane", "copies": 72, "grid": [2, 5], "thin": 0.95, "lines": ["a = k/n*tau + w", "way = 1 - 2*mod(k, 2)", "s = loud*(.55 + .45*r1)", "tum = way*w*2 + r2*tau", "foot = if(way > 0, 1 - v, v)", "pu = (u - .5)*.0873*foot", "pv = (v - .5)*.15*(1 + .5*s*r3)", "qx = pu", "qy = pv*mix(1, cos(tum), s)", "qz = pv*sin(tum)*s", "rad = .5*(1 - .32*s) + .07*s*way + qz", "rise = s*way*.34*sin(a + way*.6) + qy",
+    "x = rad*cos(a) - qx*sin(a)", "z = rad*sin(a) + qx*cos(a)", "y = rise"],
+   "skin": ["e = min(min(u, 1 - u), min(v, 1 - v))", "rim = 1 - smooth(.03, .13, e)", "dye = fract(k*.381)", "body = .5*step(dye, .4)", "hot = .5*step(.7, dye) + .4*rim", "gem = .7*step(.4, dye)*step(dye, .7)", "glow = .8*rim", "spark = .2*step(.4, dye)*step(dye, .7)", "clear = .72*(1 - rim)", "wait = k/n", "shine = .9"]}]},
+ "company": {"count": 1, "seconds": 30, "face": "same", "lines": ["x = 0", "y = .15*sin(w)", "z = 0", "roll = .35*sin(w)"]},
+ "answers": {"open": ["burst", 1], "glow": ["burst", 0.7], "beat": 0.6}, "lives": {"home": "lead", "air": ["any"], "moments": ["release"], "stay": 25}, "meets": {"skins": ["any"], "companies": []}, "rare": "sometimes"}
