@@ -24,6 +24,7 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
   const noise = new THREE.Data3DTexture(grain, N, N, N); noise.format = THREE.RGBAFormat; noise.minFilter = noise.magFilter = THREE.LinearFilter
   noise.wrapS = noise.wrapT = noise.wrapR = THREE.RepeatWrapping; noise.unpackAlignment = 1; noise.needsUpdate = true
   const phone = quality.name === "phone", size = phone ? 768 : 1536, quickOpen = phone && patient
+  const tile = phone ? 64 : 128, row = size / tile, all = 6 * row * row, ROUGH = 12, coarse = ROUGH + all, total = coarse + all, fineRays = 2
   const cubes = [0, 1, 2, 3].map(() => new THREE.WebGLCubeRenderTarget(size, {depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter}))
   const guides = [0, 1, 2, 3].map(kind => new THREE.WebGLCubeRenderTarget(phone ? 64 : 128, {type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter}))
   const farSeed = new THREE.Vector3(hash(seed, 1, 1), hash(seed, 1, 2), hash(seed, 1, 3)).multiplyScalar(40)
@@ -38,13 +39,20 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
   // Every medium has a small rough picture of its forms in the first second, long before its fine one: whichever comes, and whenever, it never comes empty.
   const LOW = phone ? 192 : 320, low = new THREE.WebGLCubeRenderTarget(LOW, {depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter})
   const tap = +(2 / LOW).toFixed(5)
-  const copy = new THREE.ShaderMaterial({depthTest: false, depthWrite: false, uniforms: {uLow: {value: low.texture}, uFace: mat.uniforms.uFace, uTap: {value: tap}}, vertexShader: mat.vertexShader,
-    fragmentShader: "varying vec2 v; uniform samplerCube uLow; uniform int uFace; uniform float uTap;\n" + FACE + "void main(){vec4 s=vec4(0.); for(int i=0;i<9;i++){vec2 o=vec2(float(i%3),float(i/3))-1.; s+=textureCube(uLow,faceRay(v+o*uTap))*(2.-abs(o.x))*(2.-abs(o.y));} gl_FragColor=s/16.;}"}) // softly: a form that is still rough is out of focus, not cut in steps
+  const maskWords = Math.ceil(row * row / 32)
+  const copy = new THREE.ShaderMaterial({depthTest: false, depthWrite: false, uniforms: {uLow: {value: low.texture}, uFace: mat.uniforms.uFace, uTap: {value: tap}, uKeep: {value: new Uint32Array(maskWords)}, uPatch: {value: false}}, vertexShader: mat.vertexShader,
+    fragmentShader: `varying vec2 v; uniform samplerCube uLow; uniform int uFace; uniform float uTap; uniform bool uPatch; uniform uint uKeep[${maskWords}];\n` + FACE + `
+    void main(){
+      if(uPatch){ // preserve the 12-by-12 grid of full-size tiles that were already carved
+        ivec2 at=ivec2(gl_FragCoord.xy)/${tile}; int i=at.x+${row}*at.y;
+        if((uKeep[i/32]&(1u<<uint(i%32)))!=0u) discard;
+      }
+      vec4 s=vec4(0.); for(int i=0;i<9;i++){vec2 o=vec2(float(i%3),float(i/3))-1.; s+=textureCube(uLow,faceRay(v+o*uTap))*(2.-abs(o.x))*(2.-abs(o.y));} gl_FragColor=s/16.;
+    }`}) // softly: a form that is still rough is out of focus, not cut in steps
   // How far it is to the form, once for every direction. A guide asks for that 24 times a point, over a wide patch, and its neighbour for nearly the same.
   const FAR = 96, far1 = cubes.map(() => new THREE.WebGLCubeRenderTarget(FAR, {type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter})), asked = [0, 0, 0, 0]
   const ask = (kind, part = -1) => { const u = mat.uniforms, a = far1[kind], half = FAR / 2; u.uFace.value = asked[kind]; u.uRays.value = -1; u.uReach.value = null; a.scissorTest = part >= 0; a.scissor.set((part & 1) * half, (part >> 1) * half, half, half); renderer.setRenderTarget(a, asked[kind]); renderer.render(quad, eye); if (part < 0 || part === 3) asked[kind]++ }
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), eye = new THREE.Camera(); quad.frustumCulled = false; quad.material = copy; renderer.compile(quad, eye); quad.material = mat; renderer.compile(quad, eye)
-  const tile = phone ? 64 : 128, row = size / tile, all = 6 * row * row, ROUGH = 12, coarse = ROUGH + all, total = coarse + all, fineRays = 2
   const THEN = phone ? 6 : 4, FINE = phone ? 1 : 1 // jobs in each sixtieth of a second
   const done = [0, 0, 0, 0], born = [-1, -1, -1, -1], ready = own.uFarReady.value; let order = null, first = -1, steps = 0
   const facing = (face, x, y) => [[1, -y, -x], [-1, -y, x], [x, 1, y], [x, -1, -y], [x, -y, 1], [-x, -y, -1]][face]
@@ -107,9 +115,9 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
   // The phone first gets a small picture in every direction. Every rough tile then replaces a piece of this same medium.
   // Keep the original rough size, the final copy and the guide, but let the listener see and turn before all three are ready.
   const SKETCH = 48, draftWays = quickOpen ? directions(6) : null, draft = quickOpen ? cubes.map(() => ({
-    sketch: null, low: null, blocks: 0, seeded: 0, tiles: new Uint8Array(draftWays.length / 3), carved: 0, copied: 0, reach: 0, guide: 0, guidedAt: Infinity,
+    sketch: null, low: null, blocks: 0, seeded: 0, tiles: new Uint8Array(draftWays.length / 3), carved: 0, copied: 0, repair: null, reach: 0, guide: 0, guidedAt: Infinity,
   })) : null
-  let copying = -1
+  let copying = -1, holding = -1 // only one medium may own both its full-size picture and its rough source
   const viewTiles = side => {
     const count = side * side, seen = new Uint8Array(6 * count), corners = new Float32Array(seen.length * 12)
     for (let i = 0; i < seen.length; i++) {
@@ -151,12 +159,19 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     target.scissorTest = true; target.scissor.set(at % side * span, Math.floor(at / side) * span, span, span)
     target.texture.generateMipmaps = mips; renderer.setRenderTarget(target, face); renderer.render(quad, eye)
   }
-  const copyFace = (source, target, face, distance, mips) => {
+  const copyFace = (source, target, face, distance, mips, keep = null) => {
     copy.uniforms.uLow.value = source.texture; copy.uniforms.uTap.value = distance; copy.uniforms.uFace.value = face
+    copy.uniforms.uPatch.value = keep !== null
+    if (keep) {
+      const mask = copy.uniforms.uKeep.value, span = row * row
+      mask.fill(0)
+      for (let i = 0; i < span; i++) if (keep[face * span + i]) mask[i >> 5] |= 1 << (i & 31)
+    }
     target.scissorTest = false; target.texture.generateMipmaps = mips
-    const was = quad.material; quad.material = copy
+    const was = quad.material, clear = renderer.autoClear; quad.material = copy
+    if (keep) renderer.autoClear = false
     try { renderer.setRenderTarget(target, face); renderer.render(quad, eye) }
-    finally { quad.material = was }
+    finally { quad.material = was; if (keep) renderer.autoClear = clear }
   }
   const publish = (kind, picture) => {
     own["uFar" + kind].value = picture.texture
@@ -187,18 +202,47 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     d.tiles[best] = 1; d.carved++
     return mips ? 3 : 1
   }
-  const finishDraft = (kind, now) => {
+  const releaseDraft = kind => {
+    const d = draft[kind]
+    copy.uniforms.uLow.value = low.texture; d.low.dispose(); d.low = null
+    holding = -1
+  }
+  const holdDraft = kind => {
+    if (holding === kind) return
+    if (holding >= 0) {
+      const previous = draft[holding]
+      // A turn can leave the previous source half drawn. Its published picture stays whole.
+      releaseDraft(holding); previous.tiles.fill(0); previous.carved = 0
+    }
+    holding = kind
+  }
+  const finishDraft = (kind, now, seenFirst = false) => {
     const d = draft[kind]
     if (d.copied < 6) {
-      const carve = draftTile(kind, false)
-      if (carve) return carve
+      if (copying !== kind) {
+        const cost = draftTile(kind, seenFirst)
+        if (cost) return cost
+        holdDraft(kind); copying = kind
+      }
       const last = d.copied === 5, cube = cubes[kind]
-      copying = kind
       copyFace(d.low, cube, d.copied, tap, last); d.copied++
       if (last) {
-        publish(kind, cube); copy.uniforms.uLow.value = low.texture; d.low.dispose(); d.low = null
+        publish(kind, cube)
+        if (d.carved === d.tiles.length) releaseDraft(kind)
+        else d.repair = 0
         done[kind] = ROUGH; copying = -1
       }
+      return 3
+    }
+    if (d.repair !== null) {
+      // Finish the exact rough source before filtering it, since the filter can sample across cube faces.
+      // Leave any already sharp pixels in place. These six draws never need the visible view's share.
+      holdDraft(kind); d.low ??= draftCube(LOW)
+      const cost = draftTile(kind, false)
+      if (cost) return cost
+      const last = d.repair === 5
+      copyFace(d.low, cubes[kind], d.repair, tap, last, state[kind]); d.repair++
+      if (last) { d.repair = null; releaseDraft(kind) }
       return 3
     }
     const u = mat.uniforms; u.uKind.value = kind; u.uSun.value.fromArray(SUNS[kind]).normalize()
@@ -220,10 +264,10 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
       if (mask ? mask[i] : x > edge) { left++; if (x > near) { near = x; best = i } }
     }
     if (best < 0) return 0; begun = {kind, i: best, fine: level === 2, only: left === 1, part: 0}; return onward(now) } // the smaller copies cost more than a tile: only with the last
-  const sharpen = (kind, now) => {
+  const sharpen = (kind, now, seenFirst = false) => {
     const d = draft[kind]
     if (d.seeded < 6) return sketch(kind, now)
-    if (d.copied < 6) return draftTile(kind, true) || finishDraft(kind, now)
+    if (d.copied < 6) return finishDraft(kind, now, seenFirst)
     return work(kind, 1, -2, now, fullView.seen)
   }
   const view = camera => { camera.getWorldDirection(toward); return Math.cos(Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .25) }
@@ -233,9 +277,9 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     if (quickOpen) {
       const bare = here.find(k => draft[k].seeded < 6)
       if (bare !== undefined) return sketch(bare, now)
-      for (const k of here) { const cost = draftTile(k, true); if (cost) return cost }
+      for (const k of here) if (draft[k].copied < 6 && k !== copying) { const cost = draftTile(k, true); if (cost) return cost }
       if (opening) { opening = false; refining = here.length > 0; return 99 }
-      // A full-size cube and its draft coexist only during the copy. Finish it before starting another.
+      // Finish a full-size copy before starting another.
       if (copying >= 0) return finishDraft(copying, now)
       if (refining) {
         const lead = here[0]
@@ -286,11 +330,13 @@ export function createFar(water, seed, quality, renderer, patient = false, pace 
     }
     if (left <= 0) return left
     const before = renderer.getRenderTarget(), face = renderer.getActiveCubeFace?.(), mip = renderer.getActiveMipmapLevel?.()
-    if (quickOpen && here.some(k => draft[k].carved < draft[k].tiles.length)) markView(camera, draftView)
+    if (quickOpen && here.some(k => draft[k].copied < 6 && draft[k].carved < draft[k].tiles.length)) markView(camera, draftView)
     if (refining) markView(camera, fullView)
     try {
       if (reserve) {
-        const cost = begun ? onward(now) : copying >= 0 ? finishDraft(copying, now) : sharpen(lead, now)
+        // The rough cube already covers every direction. Copy it as soon as this view is carved,
+        // so full-size tiles in the view do not wait for rough details behind the listener.
+        const cost = begun ? onward(now) : copying >= 0 ? finishDraft(copying, now) : sharpen(lead, now, true)
         return left - cost
       }
       while (left > 0) { const cost = tend(now, edge, share, kinds, here); left = cost === 99 ? 0 : left - cost }
