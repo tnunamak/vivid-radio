@@ -127,15 +127,31 @@ function drawTop() {
 }
 function say() {
   if (s.phase === "over") return ""; const again = s.last === s.turn; if (s.phase === "aim") return s.turn ? (s.lead < 0 ? "Closest to the pearl wins" : again ? "House is farther. It throws again" : "You lead. House throws") : !did.throw ? "Drag toward the pearl, let go" : again && s.lead === 1 ? "Still farther. Throw again" : "Your throw";
-  if (s.phase === "slide") return !breath(s, 0) ? "" : s.last === 0 ? (did.brake < 2 ? "Tap to puff" : "") : did.guard < 3 ? "Tap when it comes close" : ""; return "";
+  if (s.phase === "slide") {
+    if (s.fish.some(f => !f.side && f.breath && f !== breath(s, 0))) return "Tap a ringed fish to puff";
+    if (breath(s, 0)) return !s.last ? (did.brake < 2 ? "Tap to stop or shove" : "") : did.guard < 3 ? "Tap when it comes close" : "";
+  }
+  return "";
 }
 function draw() {
   pool ??= water(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(pool, 0, 0); const [jx, jy] = juice.offset(), k = scale * dpr; g.setTransform(k, 0, 0, k, (left + jx * scale) * dpr, (top + jy * scale) * dpr);
   const m = measure(s), over = s.phase === "shown" || s.phase === "over";
   for (const w of wakes) dashed(w.pts, SKIN[w.side].line, 3, [], over ? .5 : .2); for (const b of blots) { g.save(); g.globalAlpha = over ? .6 : .22; g.setLineDash([2, 7]); ring(g, b.x, b.y, N.RING, SKIN[b.side].line, 2.5); g.restore(); }
   for (const b of blots) if (b.t < .3) { const e = 1 - (1 - b.t / .3) ** 3; g.save(); g.globalAlpha = 1 - b.t / .3; ring(g, b.x, b.y, 20 + (N.RING - 20) * e, "#fff", 9 * (1 - b.t / .3) + 1); g.restore(); }
-  // A held breath shows how far it would reach. It wakes when something of the other side is inside.
-  for (const side of [0, 1]) { const f = breath(s, side); if (!f || over || s.phase === "aim" && s.turn === side) continue; const danger = s.phase === "slide" && s.last !== side, q = s.fish.some(o => o.side !== side && (o.vx || o.vy) && Math.hypot(o.x - f.x, o.y - f.y) < N.RING), mineNow = danger || s.last === side && s.phase === "slide"; g.save(); g.globalAlpha = q ? .3 : danger ? .15 : .08; disc(g, f.x, f.y, N.RING, SKIN[side].line); g.globalAlpha = q ? 1 : mineNow ? .75 : .38; ring(g, f.x, f.y, N.RING + (danger ? Math.sin(t * 14) * 1.5 : 0), SKIN[side].line, q ? 4.5 : 2); g.restore(); }
+  // The newest fish has the open-water shortcut. Older fish keep a small, tappable halo.
+  if (!over) for (const f of s.fish) {
+    if (!f.breath) continue;
+    const active = f === breath(s, f.side);
+    const close = s.phase === "slide" && s.fish.some(o => o !== f &&
+      (o.vx || o.vy || f.vx || f.vy) && Math.hypot(o.x - f.x, o.y - f.y) < N.RING);
+    const r = active || close ? N.RING : 23;
+    g.save();
+    g.globalAlpha = close ? .3 : .09;
+    disc(g, f.x, f.y, r, SKIN[f.side].line);
+    g.globalAlpha = close ? 1 : active && s.phase === "aim" ? .5 : .8;
+    ring(g, f.x, f.y, r, SKIN[f.side].line, close ? 4.5 : 2);
+    g.restore();
+  }
   drawThread(m); for (const o of ghosts) { g.save(); g.globalAlpha = Math.max(0, 1 - o.t / .3); drawFish(g, o.look, o.f, { t }); g.restore(); }
   const arrive = clamp((t - (seen.laid ?? 0)) / .3, 0, 1); drawPearl(s.pearl, .2 + .8 * (1 - (1 - arrive) ** 3) + (arrive < 1 ? Math.sin(arrive * Math.PI) * .5 : 0));
   const slider = s.fish.reduce((a, f) => Math.hypot(f.vx, f.vy) > Math.hypot(a?.vx ?? 0, a?.vy ?? 0) ? f : a, null), order = [...s.fish].sort((a, b) => lookOf(b).big - lookOf(a).big);

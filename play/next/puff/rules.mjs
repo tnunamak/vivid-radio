@@ -1,4 +1,4 @@
-// Puff: two sides flick pufferfish at a pearl, and each newest fish holds one breath.
+// Puff: two sides flick pufferfish at a pearl, and each fish holds one breath.
 // Pure rules: no page, no clock, no chance beyond the seed. 120 steps a second. The same
 // solver moves the real pool, draws the guide and lets the house try its shots.
 //
@@ -6,7 +6,7 @@
 // no fish left. The round ends when the side that is behind has nothing left to throw.
 //
 // What the design left open, and what was chosen:
-// - The breath lives in a side's newest fish only. Throwing again ends the old one.
+// - Every fish keeps its breath. Tap a fish to use it, or open water for the latest throw.
 // - A touch puffs on the way down, not on the lift, while anything slides. With no breath left
 //   the same touch may start the next aim early.
 // - All throws go up the pool, so a finger pulled down is read as a slingshot.
@@ -52,7 +52,16 @@ function lay(s) {
 export const copy = s => ({ ...s, pearl: { ...s.pearl }, fish: s.fish.map(f => ({ ...f })), left: [...s.left], score: [...s.score], fingers: s.fingers.map(f => ({ ...f })), events: [] });
 
 export const newest = (s, side) => { for (let i = s.fish.length - 1; i >= 0; i--) if (s.fish[i].side === side) return s.fish[i]; return null; };
-export const breath = (s, side) => { const f = newest(s, side); return f?.breath ? f : null; };
+// In open water the thumb can stay clear of the action. Aim at an older fish to pick it instead.
+export function breath(s, side, x, y) {
+  let pick = newest(s, side), distance = 2 * N.FISH;
+  if (x !== undefined) for (const f of s.fish) {
+    if (!f.breath || f.side !== side) continue;
+    const d = Math.hypot(f.x - x, f.y - y);
+    if (d < distance) { pick = f; distance = d; }
+  }
+  return pick?.breath ? pick : null;
+}
 // How near each side is, measured from middle to middle, and which fish that is.
 export function measure(s) {
   const best = [Infinity, Infinity], who = [null, null];
@@ -95,11 +104,14 @@ export function flow(list, dt, told) {
 export const push = (d, r) => { if (d >= N.RING) return 0; const t = Math.min(1, (N.RING - d) / (N.RING - N.FISH - r)); return N.KICK * t * (1 + N.FIRM * (1 - t)); };
 // The fish that puff stop first; then all kicks are measured from the same places.
 export function blow(s, sides) {
-  const out = sides.map(side => breath(s, side)).filter(Boolean), all = s.fish, kicks = [], came = new Set(all.filter(b => out.some(f => f !== b && (b.x - f.x) * (b.vx - f.vx) + (b.y - f.y) * (b.vy - f.vy) < 0)));
+  puffFish(s, sides.map(side => breath(s, side)).filter(Boolean));
+}
+function puffFish(s, out) {
+  const all = s.fish, kicks = [], came = new Set(all.filter(b => out.some(f => f !== b && (b.x - f.x) * (b.vx - f.vx) + (b.y - f.y) * (b.vy - f.vy) < 0)));
   for (const f of out) for (const b of all) {
     if (b === f) continue; const x = b.x - f.x, y = b.y - f.y, d = Math.hypot(x, y), k = push(d, b.r); if (!k) continue; const nx = d ? x / d : 0, ny = d ? y / d : -1, coming = out.includes(b) ? 0 : Math.max(0, -(b.vx * nx + b.vy * ny)), total = k + coming * N.STEM; kicks.push([b, nx * total, ny * total]);
   }
-  for (const f of out) { s.events.push({ kind: "puff", side: f.side, id: f.id, x: f.x, y: f.y, speed: Math.hypot(f.vx, f.vy), turned: false, own: f.side === s.last }); f.vx = f.vy = 0; f.breath = false; }
+  for (const f of out) { s.events.push({ kind: "puff", side: f.side, id: f.id, x: f.x, y: f.y, speed: Math.hypot(f.vx, f.vy), turned: false, own: f.id === s.throws - 1 }); f.vx = f.vy = 0; f.breath = false; }
   // Added up in the order of the bodies, so rounding cannot tell who puffed first.
   for (const b of all) { const mine = kicks.filter(k => k[0] === b); if (!mine.length) continue; let x = 0, y = 0; for (const k of mine) { x += k[1]; y += k[2]; } b.vx += x; b.vy += y; }
   // A shot is turned when it was coming and now it is leaving.
@@ -122,7 +134,6 @@ export function aimOf(f) {
 // The drag that asks for this throw: the house uses the same finger a person does.
 export const dragOf = ({ a, v }) => { const long = N.SHORT + .05 + (N.LONG - N.SHORT) * Math.max(0, Math.min(1, (v - N.SOFT) / (N.HARD - N.SOFT))); return { x: Math.sin(a) * long, y: -Math.cos(a) * long }; };
 export function launch(s, side, { a, v }) {
-  const old = newest(s, side); if (old) old.breath = false;
   const { x, y } = spot(s), f = { ...body(N.FISH, x, y), vx: Math.sin(a) * v, vy: -Math.cos(a) * v, side, id: s.throws++, breath: true };
   s.fish.push(f); s.left[side]--; s.last = side; s.phase = "slide"; s.events.push({ kind: "throw", side, id: f.id, x, y, a, v }); return f;
 }
@@ -138,7 +149,8 @@ function touch(s, side, e, puffs) {
   const f = s.fingers[side], x = tenth(e.x), y = tenth(e.y);
   if (e.type === "down") {
     Object.assign(f, { down: true, spent: false, x, y, sx: x, sy: y });
-    if (s.phase === "slide" && breath(s, side)) { f.spent = true; if (!puffs.includes(side)) puffs.push(side); }
+    const fish = s.phase === "slide" && breath(s, side, x, y);
+    if (fish) { f.spent = true; if (!puffs.some(p => p.side === side)) puffs.push(fish); }
     else if (s.phase === "shown") { f.spent = true; if (side === 0 && s.wait < N.SHOWN - N.SKIP) s.wait = 0; }
   } else if (!f.down) return;
   else if (e.type === "move") { f.x = x; f.y = y; }
@@ -149,7 +161,7 @@ function touch(s, side, e, puffs) {
 export function step(s, hands = []) {
   s.events = []; s.tick++; if (s.phase === "over") return s;
   const puffs = []; for (const side of [0, 1]) for (const e of hands[side] ?? []) touch(s, side, e, puffs);
-  if (puffs.length) blow(s, puffs);
+  if (puffs.length) puffFish(s, puffs);
   if (s.phase === "slide") {
     flow([s.pearl, ...s.fish], STEP, e => s.events.push(e));
     const { lead } = measure(s); if (lead >= 0 && lead !== s.lead) { s.lead = lead; s.events.push({ kind: "lead", side: lead }); }

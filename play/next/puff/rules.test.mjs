@@ -64,7 +64,7 @@ test("two puffs in one step come from the same places, whoever is counted first"
 test("one breath: a brake stops dead and leaves none; a coast keeps it for the other's throw", () => {
   const s = scene([still(200, 420, { side: 1 }), still(200, 500, { vy: -400, breath: true })], { last: 0 }); step(s, [tap]); assert.equal(Math.hypot(s.fish[1].vx, s.fish[1].vy), 0); assert.equal(breath(s, 0), null); assert.ok(s.pearl.vy === 0, "the pearl is out of reach");
   const d = scene([still(200, 340, { breath: true }), still(200, 374, { side: 1, vy: -200, breath: true })]), held = copy(d); step(d, [tap]); assert.ok(d.fish[1].vy > 0, "a soft shot is thrown back"); assert.equal(d.pearl.vy, 0, "a guard can defend without moving the pearl"); rest(held); assert.ok(breath(held, 0), "nothing is spent by waiting");
-  launch(held, 0, { a: 0, v: N.SOFT }); assert.equal(held.fish.filter(f => f.side === 0 && f.breath).length, 1); assert.equal(newest(held, 0).breath, true);
+  launch(held, 0, { a: 0, v: N.SOFT }); assert.equal(held.fish.filter(f => f.side === 0 && f.breath).length, 2); assert.equal(newest(held, 0).breath, true);
 });
 
 test("a touch means one thing: a puff while a breath is held, else the start of an aim", () => {
@@ -87,4 +87,16 @@ test("a puff can dislodge a guard touching the pearl, and a fish can still knock
     assert.deepEqual([s.pearl.x, s.pearl.y], [200, 300]);
     assert.ok(rest(coast).pearl.y < 250, "actual contact moves it");
   }
+});
+
+test("an old miss can bend the next shot without spending the shooter's brake", () => {
+  const s = scene([still(160, 420, { breath: true }), still(200, 410, { vy: -320, breath: true })], { last: 0 });
+  const straight = copy(s);
+  step(s, [[{ type: "down", x: 165, y: 420 }]]);
+  assert.ok(s.fish[1].vx > 100 && s.fish[1].vy < -320);
+  assert.deepEqual(s.fish.map(f => f.breath), [false, true]);
+  assert.equal(s.events.find(e => e.kind === "puff").id, 0);
+  step(straight, [tap]);
+  assert.deepEqual(straight.fish.map(f => f.breath), [true, false]);
+  assert.equal(straight.fish[1].vy, 0);
 });
