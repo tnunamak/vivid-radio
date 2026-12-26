@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mark } from "../../kit/session.mjs";
-import { K, start, step, shadow } from "./rules.mjs";
+import { K, start, step, shadow, launch } from "./rules.mjs";
 
 const hold = { down: true, x: 193, y: 415 };
 const release = { ...hold, down: false };
@@ -103,4 +103,55 @@ test("open fins show the next real landing through the slide and the closing wav
     assert.equal(aim.tick, s.tick);
     assert.deepEqual([aim.x, aim.y, aim.a], [f.x, f.y, f.a]);
   }
+});
+
+test("a flick bites at once and a drawn fin turns further without a second touch", () => {
+  for (const side of [-1, 1]) {
+    const s = start(19, { mode: "solo" }), f = s.players[0];
+    f.launches = 1;
+    step(s, hold);
+    const turn = { down: true, x: hold.x + side * 43, y: hold.y - 74 };
+    step(s, turn);
+    const flick = side * launch(f).turn;
+    while (s.tick < 16) step(s);
+    const half = side * launch(f).turn;
+    while (s.tick < 36) step(s);
+    const seen = shadow(s);
+    const leap = step(s, release).find(e => e.kind === "leap");
+    assert.ok(flick > .21 && half > flick + .11 && side * leap.turn > half + .06);
+    while (!f.wet && s.tick < 390) step(s);
+    assert.deepEqual([s.tick, f.x, f.y], [seen.tick, seen.x, seen.y]);
+  }
+});
+
+test("a turn started in flight opens the fins before the rising wave arrives", () => {
+  const s = start(91, { mode: "solo" }), f = s.players[0];
+  step(s, hold);
+  step(s, release);
+  while (s.tick < 175) step(s);
+  step(s, hold);
+  step(s, { ...hold, y: hold.y + 48 });
+  while (!f.wet && s.tick < 300) step(s);
+  assert.ok(f.wet && f.hand.spread === 1);
+  const at = s.tick;
+  while (s.tick < at + 18) step(s);
+  assert.ok(f.wet && f.kick > 20 && f.hand.spread === 1);
+});
+
+test("Red can give up the first chase to meet the next school without knowing White's hand", () => {
+  let cuts = 0, races = 0, steals = 0;
+  for (let seed = 11; seed < 43; seed++) {
+    const s = start(seed);
+    let cut = false;
+    while (s.tick < 550 && s.score[0] + s.score[1] < 2) {
+      step(s, s.tick === 0 ? hold : s.tick === 24 ? release : null);
+      // A new idea after takeoff cannot change an airborne Red's line.
+      if (!s.score[0] && !s.score[1] && s.players[1].wet && s.mind.choice?.n === 1) cut = true;
+    }
+    if (cut) {
+      cuts++;
+      if (s.score[1]) steals++;
+    } else races++;
+  }
+  assert.ok(cuts >= 4 && races >= 4 && steals >= 3, JSON.stringify({ cuts, races, steals }));
 });

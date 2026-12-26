@@ -6,15 +6,23 @@ import { clamp, random, STEP, tenth } from "../../kit/run.mjs";
 import { R, wrap } from "./water.mjs";
 import { shoal } from "./shoal.mjs";
 
+// Red learns to give up a losing race earlier, point further into
+// the tide and jump gaps it used to swim. The eye stays just as late.
+const styles = [
+  { skill: .79, windup: 52, nerve: [.30, 1.32], lead: 0, swim: .80 },
+  { skill: 1.35, windup: 10, nerve: [.51, 1.81], lead: 6, swim: .73 },
+  { skill: 3, windup: 5, nerve: [1.10, 2.10], lead: 8, swim: .64 },
+];
+
 export function mind(seed, level) {
   const dice = random(seed ^ 0x75b52612);
-  // The first win shortens Red's windup a little and improves its aim.
-  // Save the fast, accurate return for a player who wins again.
-  const skill = level === 2 ? 1.5 : level;
+  const { skill, windup, nerve } = styles[level - 1];
   return {
-    delay: Math.round(dice.in(27, 34)), pause: Math.round(dice.in(86, 104) - skill * 18),
+    delay: Math.round(dice.in(27, 34)),
+    pause: Math.round(dice.in(86, 104) - skill * 18 + windup),
     miss: dice.in(.12, .17) / skill, lead: dice.in(.32, .68) + (skill - 1) * .15,
-    nerve: dice.in(.3, .9), queue: [], aim: 0, next: 0, choice: null,
+    nerve: dice.in(...nerve),
+    queue: [], aim: 0, next: 0, choice: null,
   };
 }
 
@@ -25,16 +33,18 @@ function read(s, side, mind) {
   const gold = shoal(s), dx = gold.x - other.x, dy = gold.y - other.y;
   const v2 = other.vx * other.vx + other.vy * other.vy;
   const time = (other.vx * dx + other.vy * dy) / (v2 || 1);
-  const ahead = !other.wet && time > 0 && time < mind.nerve &&
+  const distance = Math.hypot(gold.x - f.x, gold.y - f.y);
+  const ours = distance / Math.max(36, f.spring + f.kick);
+  const ahead = time < ours + .36 && !other.wet && time > 0 && time < mind.nerve &&
     Math.hypot(dx - other.vx * time, dy - other.vy * time) < 5.8 &&
-    Math.hypot(gold.x - f.x, gold.y - f.y) > 9 && s.score[1 - side] < 4;
+    distance > 9 && s.score[1 - side] < 4;
   const goal = ahead ? 1 : 0;
   const now = goal ? shoal(s, goal) : gold;
   const span = Math.abs(wrap(now.a - f.a));
   const speed = Math.min(72, f.spring + f.kick);
   const flight = 2 * R * Math.sin(.5 * span) / speed;
   const dice = random(s.seed + Math.imul(f.launches + 7, 0x4b158e7f));
-  const aim = shoal(s, goal, s.tick + mind.delay + flight * mind.lead / STEP);
+  const aim = shoal(s, goal, s.tick + mind.delay + styles[s.level - 1].lead + flight * mind.lead / STEP);
   // A long-range misread mustn't remain a permanent blind spot once
   // red can see the individual fry and steer through them.
   const error = dice.in(-mind.miss, mind.miss) * 2 * clamp((span - .21) / .67, 0, 1);
@@ -67,9 +77,11 @@ export function rival(s, side, k) {
     }
     return hand(0, 0, true);
   }
-  const delta = wrap(b.choice.a - f.a), near = Math.abs(delta) < .8;
+  const delta = wrap(b.choice.a - f.a), near = Math.abs(delta) < styles[s.level - 1].swim;
   const target = .5 * (Math.PI * Math.sign(delta) - delta);
-  const wanted = near ? clamp(delta * 3.6, -1, 1) : clamp((target - f.lean - f.bank) / k.maxBank, -1, 1);
+  // With practice Red learns how far a fully open fin will turn.
+  const turn = k.maxBank * (f.launches && s.level > 1 ? 1.08 : 1);
+  const wanted = near ? clamp(delta * 3.6, -1, 1) : clamp((target - f.lean - f.bank) / turn, -1, 1);
   const offset = wanted * k.reach + 3 * Math.sign(wanted);
   b.aim += clamp(offset - b.aim, -3.3, 3.3);
   const ready = s.tick >= (b.windup ?? 0) && s.tick - f.since > b.pause + (f.launches ? 0 : 54);

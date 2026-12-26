@@ -23,6 +23,7 @@ function swimmer(a) {
 
 export function start(seed = 1, { mode = "rival", level = 1 } = {}) {
   const dice = random(seed);
+  level = clamp(Math.trunc(level) || 1, 1, 3);
   const s = {
     seed, mode, level, tick: 0, players: [swimmer(0)], waves: [], events: [],
     score: [0, 0], winner: null, over: false, gather: null,
@@ -38,7 +39,7 @@ export function start(seed = 1, { mode = "rival", level = 1 } = {}) {
 // and surface movement still respond to the current touch immediately.
 function release(hand) {
   const aim = hand?.recent.length === K.roll ? hand.recent[0] : hand;
-  return { dx: aim?.dx ?? 0, dy: aim?.dy ?? 0, lift: true };
+  return { dx: aim?.dx ?? 0, dy: aim?.dy ?? 0, spread: aim?.spread ?? 0, lift: true };
 }
 
 function stroke(f, input) {
@@ -55,8 +56,12 @@ function stroke(f, input) {
     const gain = clamp((distance - 3 - slack) / K.reach, 0, 1) / (distance || 1);
     h.dx = dx * gain; h.dy = dy * gain;
   }
+  // The fin starts to bite at once. Keep drawing it out for a deeper
+  // turn. Opening the fins in the air carries through the landing.
+  const load = clamp(Math.hypot(h.dx, h.dy) * 2.8, 0, 1);
+  h.spread = clamp((h.spread ?? 0) + (load - .3 * (1 - load)) / 26, 0, 1);
   if (h.recent.length === K.roll) h.recent.shift();
-  h.recent.push({ dx: h.dx, dy: h.dy });
+  h.recent.push({ dx: h.dx, dy: h.dy, spread: h.spread });
 }
 
 // Drag in toward the open air to dig both fins in. A stroke along
@@ -77,10 +82,11 @@ export function launch(f) {
   // A braced fish can keep its bearing through a breaking wave.
   // The water still gives it the full push.
   const slip = glide(f), drift = (f.lean + f.bank) * slip;
+  const raw = trim(f), fan = f.hand?.spread ?? 0;
+  const open = .52 + .56 * fan * fan * (3 - 2 * fan);
   // Ignore a slight wobble during the first inward press. A full
   // stroke along the beach still has its whole range of motion.
-  const raw = trim(f);
-  const bank = f.launches ? raw : raw * Math.min(1, .18 + .82 * Math.abs(raw) + .76 * slip);
+  const bank = f.launches ? raw * open : raw * Math.min(1, .18 + .82 * Math.abs(raw) + .76 * slip);
   const turn = clamp(drift + bank * K.maxBank, -K.maxBank, K.maxBank);
   // Pressing down helps a slow fish. A fast one has more to lose by
   // waiting for the cup to fill than it can take out of still water.
