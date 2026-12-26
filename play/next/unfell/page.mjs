@@ -1,0 +1,227 @@
+import { STEP, tenth } from "../../kit/run.mjs";
+import { ladder } from "../../kit/shelf.mjs";
+import { start, step, TO_WIN } from "./rules.mjs";
+import { link, openLink } from "./link.mjs";
+import { painter } from "./paint.mjs";
+import { view } from "./gl.mjs";
+import { limit } from "./light.mjs";
+import { LEVELS } from "./rival.mjs";
+import { prepare, soundscape } from "./sound.mjs";
+import { budget, meter } from "./pace.mjs";
+
+const $ = selector => document.querySelector(selector);
+const canvas = $("canvas"), result = $("#result"), copy = $("#copy");
+const url = new URL(location.href), seed = () => crypto.getRandomValues(new Uint32Array(1))[0];
+const gl = canvas.getContext("webgl2", { alpha: false, depth: false, antialias: false, powerPreference: "low-power" });
+if (!gl) {
+  $("#notice").textContent = "Unfell needs WebGL 2 to draw the sea.";
+  throw new Error("WebGL 2 unavailable");
+}
+let draw, stage, s, log, due, mine = null, then, owed, noticeTimer;
+const sound = soundscape(), pace = meter();
+const rungs = ladder("unfell", { most: LEVELS });
+const dawn = $("#dawn"), beam = $("#first-beam"), star = $("#first-star");
+const mute = $("#mute"), pair = $("#pair");
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+let changeUntil = 0;
+function setMuted(value) {
+  sound.mute(value);
+  mute.setAttribute("aria-pressed", String(value));
+  mute.title = value ? "Turn sound on" : "Mute";
+}
+try { if (localStorage.getItem("unfell:mute") === "yes") setMuted(true); } catch {}
+mute.onclick = () => {
+  setMuted(!sound.muted);
+  try { localStorage.setItem("unfell:mute", sound.muted ? "yes" : "no"); } catch {}
+};
+
+function size() {
+  const width = Math.max(1, canvas.clientWidth), height = Math.max(1, canvas.clientHeight);
+  const [w, h] = budget(width, height, devicePixelRatio, pace.level);
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+  stage = view(width, height);
+  stage.quiet = calm.matches;
+  dawn.setAttribute("viewBox", [200 - stage.across / 2, 0, stage.across, 760].join(" "));
+  pace.pause();
+}
+
+// While the phone is linking shaders the same star is already falling.
+// There is no second clock and a touch goes straight into this flight.
+function firstLight() {
+  const p = s.path, t = s.cursor, end = limit(s);
+  let path = "M" + p.x[0] + " 0";
+  for (let i = 0; i < end; i += 3) path += "L" + p.x[i] + " " + p.y[i];
+  beam.setAttribute("d", path + "L" + p.x[end] + " " + p.y[end]);
+  star.setAttribute("cx", p.x[t]);
+  star.setAttribute("cy", p.y[t]);
+}
+function say(text) {
+  clearTimeout(noticeTimer);
+  $("#notice").textContent = text;
+  noticeTimer = setTimeout(() => { $("#notice").textContent = ""; }, 2400);
+}
+function reset(match) {
+  sound.halt();
+  $("#notice").textContent = "";
+  s = match;
+  const level = rungs.anew();
+  s.level = s.pair ? 1 : level;
+  log = [];
+  due = [];
+  mine = then = null;
+  owed = 0;
+  changeUntil = 0;
+  pair.setAttribute("aria-pressed", String(s.pair));
+  pair.title = s.pair ? "New game against Violet" : "New game for two";
+  copy.hidden = result.hidden = true;
+}
+// Recording may have changed since the board appeared. Fix the rival
+// at the first touch or tick and keep it for the whole match.
+function settle() {
+  if (!s.tick && !log.length && !s.pair) s.level = rungs.look() ?? s.level;
+}
+function open() {
+  const incoming = openLink(location.hash, { show: true });
+  const initial = url.searchParams.has("seed") ? Number(url.searchParams.get("seed")) : seed();
+  reset(incoming || start(initial, { pair: url.searchParams.has("pair") }));
+  if (location.hash && !incoming) say("This link is incomplete. A new fall has started.");
+}
+function again(keep) {
+  reset(start(keep ? s.seed : seed(), { pair: s.pair }));
+  if (location.hash) history.replaceState(null, "", location.pathname);
+}
+pair.onclick = () => {
+  if (mine !== null) return;
+  const now = performance.now();
+  if (s.phase !== "over" && (s.round || s.moves.length || s.grab || s.plan?.recorded || due.length) && now >= changeUntil) {
+    changeUntil = now + 2400;
+    say(s.pair ? "Tap again to start over against Violet." : "Tap again to start a game for two.");
+    return;
+  }
+  if (location.hash) history.replaceState(null, "", location.pathname);
+  reset(start(s.phase === "over" ? seed() : s.seed, { pair: !s.pair }));
+  say(s.pair ? "Two players. Amber pulls left first." : "You play amber. Pull left.");
+};
+
+function queue(letter, x, y) {
+  const row = [letter, tenth(x), tenth(y)];
+  log.push([s.tick, ...row]);
+  due.push(row);
+}
+function send(letter, e) {
+  const [x, y] = stage.point(e.clientX, e.clientY);
+  queue(letter, x, y);
+}
+canvas.addEventListener("pointerdown", e => {
+  if (mine !== null || e.button !== 0) return;
+  changeUntil = 0;
+  $("#notice").textContent = "";
+  copy.hidden = true;
+  if (s.phase === "over") {
+    again(false);
+    sound.ready();
+    return;
+  }
+  settle();
+  mine = e.pointerId;
+  canvas.setPointerCapture(mine);
+  send("d", e);
+  sound.ready();
+});
+canvas.addEventListener("pointermove", e => { if (e.pointerId === mine) send("m", e); });
+canvas.addEventListener("pointerup", e => {
+  if (e.pointerId !== mine) return;
+  mine = null;
+  send("u", e);
+  sound.ready();
+});
+function lost(e) {
+  if (mine === null || (e.pointerId != null && e.pointerId !== mine)) return;
+  mine = null;
+  queue("c", 0, 0);
+}
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+canvas.addEventListener("pointercancel", lost);
+canvas.addEventListener("lostpointercapture", lost);
+addEventListener("blur", lost);
+function visible(value) {
+  then = null;
+  pace.pause();
+  if (!value) lost({});
+  sound.visible(value);
+}
+document.addEventListener("visibilitychange", () => visible(!document.hidden));
+addEventListener("pagehide", () => visible(false));
+addEventListener("pageshow", () => visible(!document.hidden));
+canvas.addEventListener("webglcontextlost", e => {
+  e.preventDefault();
+  then = null;
+  lost({});
+  firstLight();
+  dawn.classList.remove("lit");
+});
+canvas.addEventListener("webglcontextrestored", () => { draw = painter(gl); size(); then = null; });
+addEventListener("resize", size);
+calm.addEventListener("change", size);
+addEventListener("hashchange", open);
+$("#restart").onclick = () => { if (mine === null) again(true); };
+$("#send").onclick = async () => {
+  if (mine !== null) return;
+  // The lift may have arrived between pictures. Account for it here
+  // without advancing the real clock or consuming the recorder's rows.
+  const sent = due.length ? structuredClone(s) : s;
+  if (due.length) step(sent, due.slice());
+  const target = new URL(location.pathname, location.href);
+  target.hash = link(sent);
+  const color = sent.turn ? "violet shore on the right" : "amber shore on the left";
+  const ending = sent.winner >= 0 || (sent.phase === "fall" && sent.point >= 0 && sent.score[sent.point] + 1 === TO_WIN);
+  const text = sent.plan?.recorded ? "Catch my swing in Unfell." : ending ? "Watch the last swing in Unfell."
+    : sent.point >= 0 ? "Take the next fall in Unfell." : "Pull the star to the " + color + ".";
+  const message = { title: "Unfell", text, url: target.href };
+  if (navigator.share) {
+    try { await navigator.share(message); return; }
+    catch (e) { if (e.name === "AbortError") return; }
+  }
+  try { await navigator.clipboard.writeText(target.href); say("Link copied. Pass the fall on."); }
+  catch {
+    copy.hidden = false;
+    copy.value = target.href;
+    copy.focus(); copy.select();
+  }
+};
+
+function finish() {
+  if (!s.pair && s.winner === 0) rungs.reach(s.level + 1);
+  mine = null;
+  result.querySelector("strong").textContent = s.pair ? (s.winner ? "Violet wins" : "Amber wins") : s.winner ? "Violet wins" : "You win";
+  result.querySelector("span").textContent = s.score.join(" – ");
+  result.dataset.side = s.winner;
+  result.hidden = false;
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (document.hidden || gl.isContextLost()) return;
+  owed = Math.min(1 / 12, owed + (then == null ? 0 : (now - then) / 1000));
+  then = now;
+  while (owed >= STEP && s.phase !== "over") {
+    owed -= STEP;
+    settle();
+    step(s, due);
+    sound.tick(s);
+    if (s.phase === "over") finish();
+  }
+  if (dawn.classList.contains("lit") && s.phase !== "over" && pace.sample(now)) size();
+  if (!draw) {
+    firstLight();
+    draw = painter(gl);
+  } else if (!draw(s, stage, pace.level)) firstLight();
+  else if (!dawn.classList.contains("lit")) dawn.classList.add("lit");
+}
+size();
+open();
+prepare();
+if (!document.hidden) sound.prime();
+requestAnimationFrame(frame);
+globalThis.playing = { get s() { return s; }, get log() { return log; }, sound, get muted() { return sound.muted; },
+  get detail() { return pace.level; }, get lit() { return dawn.classList.contains("lit"); } };
