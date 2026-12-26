@@ -5,7 +5,7 @@
  "about": "Furled umbrellas fly past in a flock; when the song opens they all burst open at once and hang there, slowly turning.",
  "kind": "creature",
  "rare": "sometimes",
- "size": 1.5,
+ "size": 2.5,
  "colours": [
   [
    "#ff4a3d",
@@ -93,7 +93,7 @@
   ]
  },
  "company": {
-  "count": 34,
+  "count": 26,
   "seconds": 50,
   "face": "same",
   "lines": [

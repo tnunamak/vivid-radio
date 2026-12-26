@@ -34,9 +34,10 @@ export function create(ctx) {
     call(id, o = {}) { const guest = {id, o, state: "making", n: ++count, since: now, dish: ready(id, o), pos: V(), vel: V(), yaw: 0, show: 0, open: 0, phase: 0, slow: 0, age: 0, met: null, copies: null, leave() { if (this.state === "here") { this.state = "leaving"; this.left = now } else if (this.state === "making") this.state = "gone" }}; kit.guests.push(guest); return guest }}
   if (ctx.patient && typeof fetch === "function") shelf.open()
 
-  const clear = water.clear // how far the nearest wall is from a place, as the rest of the world says it
+  const clear = kit.wall = water.clear // how far the nearest wall is from a place, as the rest of the world says it
   // Does the eye see this place? As far as the nearest wall is off, one may step without asking again.
-  const seen = p => { const e = camera.position, x = p.x - e.x, y = p.y - e.y, z = p.z - e.z, all = Math.hypot(x, y, z); for (let d = 1.5, n = 0; d < all && n < 40; n++) { const c = clear ? clear(e.x + x * d / all, e.y + y * d / all, e.z + z * d / all) : 60; if (c < .35) return false; d += Math.max(.4, c * .9) } return true }
+  // near: so much of the way before it need not be free, for a thing half in a wall is seen by its front
+  const seen = (p, near = 0) => { const e = camera.position, x = p.x - e.x, y = p.y - e.y, z = p.z - e.z, all = Math.hypot(x, y, z); for (let d = 1.5, n = 0; d < all - near && n < 40; n++) { const c = clear ? clear(e.x + x * d / all, e.y + y * d / all, e.z + z * d / all) : 60; if (c < .35) return false; d += Math.max(.4, c * .9) } return true }
   // A place in open country ahead for what stands still, where one can see it
   const ahead = (g, r, L) => { let best = null, top = -1e9; const need = r * .75 + 2; for (let i = 0; i < 15; i++) { const w = i * 2.39996 + g.n, ring = .06 + .022 * i, far = g.near * (1 + i % 3 * .15); at.copy(view.B).addScaledVector(view.R, Math.cos(w) * ring).addScaledVector(view.U, Math.sin(w) * ring * .7).normalize().multiplyScalar(far).add(camera.position); const open = Math.min(0, (clear?.(at.x, at.y, at.z) ?? 60) - need), score = open * 3 - ring * 4 - (seen(at) ? 0 : 6) - 2 * Math.max(0, r * .8 + 1.6 - at.distanceTo(L)); if (score > top) { top = score; best = [at.clone(), open > -.5] } } return best[1] ? best[0] : null }
   // The lead and the camera keep out of what stands. Every swimmer asks water.clear many times in a step, so our word is in it only while something stands
@@ -60,9 +61,9 @@ export function create(ctx) {
   function notice(g, L) {
     const T = Math.tan(camera.fov * Math.PI / 360), n = g.copies.length, every = Math.max(1, Math.floor(n / 12)); sight.set(0, 0, -1).applyQuaternion(camera.quaternion); up.set(0, 1, 0).applyQuaternion(camera.quaternion); side.set(1, 0, 0).applyQuaternion(camera.quaternion); let all = 0, asked = 0, free = 0
     for (const c of g.copies) { old.copy(c.pos).sub(camera.position); const z = old.dot(sight), r = c.size * g.dish.got.reach; if (z < .5 || c.show < .3) continue; const h = r / (z * T), within = (x, half) => clamp((Math.min(half, x + h) - Math.max(-half, x - h)) / (2 * h)), part = within(old.dot(up) / (z * T), 1) * within(old.dot(side) / (z * T), camera.aspect); if (!part) continue
-      all += Math.min(1, share(g, c.size, z)) * part * clamp((48 - z) / 28) /* the haze takes the rest */; if (c.i % every === 0) { asked++; if (seen(c.pos)) free++ } }
+      all += Math.min(1, share(g, c.size, z)) * part * clamp((48 - z) / 28) /* the haze takes the rest */; if (c.i % every === 0) { asked++; if (seen(c.pos, r * .6)) free++ } }
     const dive = water.dive, away = dive?.covered || dive?.k > .3 || water.portal?.k > .5 // the picture shows another place
-    g.cover = away ? 0 : (1 - Math.exp(-all)) * (asked ? free / asked : 1) * (g.home === "field" ? .4 : 1); const way = g.home === "stand" || g.home === "pass" ? g.pos.distanceTo(L) - g.wide * .8 : 2
+    g.sight = away ? "another place" : `${free} of ${asked}, ${all.toFixed(2)}`; g.cover = away ? 0 : (1 - Math.exp(-all)) * (asked ? free / asked : 1) * (g.home === "field" ? .4 : 1); const way = g.home === "stand" || g.home === "pass" ? g.pos.distanceTo(L) - g.wide * .8 : 2
     g.seconds = g.cover >= .05 && g.cover <= .25 && way > 1 && !g.pour ? g.seconds + .25 : 0; if (g.met === null && g.seconds >= 6) g.met = now
   }
   // The angle from the middle of the picture at which it crosses: quick at the sides, slow in the middle, so that it is seen for most of its stay
