@@ -6,21 +6,75 @@ const { PI, sin, min, exp } = Math;
 const rate=44100;
 let bank;
 
+function level(a) {
+  let top=.001;
+  for(const x of a)top=Math.max(top,Math.abs(x));
+  for(let i=0;i<a.length;i++)a[i]/=top;
+  return a;
+}
+
+// A column of air rings at more than one frequency. Its wider end
+// opens and shuts as the animal calls. Only the source pulses in time.
+function cavity(bandwidth) {
+  const d=exp(-PI*bandwidth/rate);
+  let x=0, y=0;
+  return (f,v)=>{
+    const a=2*PI*f/rate;
+    const value=2*d*Math.cos(a)*x-d*d*y+(1-d)*Math.sin(a)*v;
+    y=x; x=value; return value;
+  };
+}
+
 function breath() {
-  const out=new Float32Array(Math.round(1.32*rate)), r=noise(321);
-  let throat=0, chest=0, air=0;
+  const out=new Float32Array(Math.round(1.51*rate)), r=noise(321);
+  const lung=cavity(91), mouth=cavity(162), hiss=cavity(353);
+  let turn=0, air=0, shiver=0, row=0, rasp=1;
   for(let i=0;i<out.length;i++) {
     const u=i/out.length, t=i/rate;
-    const f=65+77*exp(-u*6)+39*sin(PI*u)+5*sin(t*28)+2.7*sin(t*46);
-    const vibrato=.65*sin(2*PI*18*t+u*4);
-    throat+=2*PI*f/rate;
-    chest+=2*PI*(f*.509+1.84*sin(u*11))/rate;
-    air+=.052*(r()-air);
-    const call=sin(chest)+.72*sin(throat+vibrato)+.39*sin(throat*2.024+air)
-      +.15*sin(throat*3+sin(chest))+.14*sin(throat*4.01+vibrato);
-    out[i]=(.27*call+.42*air)*sin(PI*u)**.86*(.81+.19*sin(t*34));
+    air+=.19*(r()-air);
+    shiver+=.006*(r()-shiver);
+    const open=sin(PI*u)**.64;
+    const f=47+105*exp(-u*7)+49*sin(PI*open*.68)+3*sin(27*t)+2.4*sin(46*t);
+    turn+=(f/rate)*(1+.34*shiver+.061*sin(t*12.6));
+    if(turn>=1) { turn-=1; row++; rasp=.81+.18*r(); }
+    const glottis=exp(-turn*(8+7*open))*((row&1)?.68:1.25)*rasp;
+    const throat=.61*glottis+.48*air*(.39+glottis*1.7)
+      +.047*sin(2*PI*turn)+.068*sin(PI*(turn+(row&1)));
+    const a=lung(187+145*open+24*sin(t*8.1),throat);
+    const b=mouth(470+178*open+56*sin(t*11),throat);
+    const c=hiss(796+871*(1-u),air*(.31+glottis));
+    const source=.83*a+.81*b+.57*c+.037*air;
+    const heave=.61+.27*sin(t*12.79-.1)+.12*sin(t*19.9+1.22);
+    out[i]=Math.tanh(5.1*source)*open**1.36*heave;
   }
-  return out;
+  return level(out);
+}
+
+// Air bubbles chirp as they rise. The small ones at the end of a
+// splash start higher and ring out more quickly than the first gulp.
+function bubbles() {
+  const out=new Float32Array(Math.floor(rate*.59)),r=noise(6976);
+  for(let k=0;k<36;k++){
+    const u=k/36, at=Math.floor((.007+.37*u*u+.015*r())*rate);
+    const f=305+1103*u*u+321*(r()+1);
+    const tail=.024+(.035+.026*r())*(1-u);
+    const gain=(1+.54*r())*(1-.43*u);
+    let phase=0;
+    const n=Math.min(out.length-at,Math.floor(tail*rate*3.6));
+    for(let i=0;i<n;i++) {
+      const t=i/rate;
+      phase+=2*PI*f*(1+.25*t/(.009+t))/rate;
+      if(at+i>=0)out[at+i]+=gain*min(1,t/.003)*exp(-t*2.9/tail)*sin(phase);
+    }
+  }
+  let spray=0,foam=0;
+  for(let i=0;i<out.length;i++) {
+    spray+=.25*(r()-spray);foam+=.05*(spray-foam);
+    const t=i/rate;
+    out[i]+=(spray+.9*foam)*1.85*min(1,t/.027)*exp(-7.3*t);
+    out[i]*=min(1,(out.length-i)/40);
+  }
+  return level(out);
 }
 
 export function prepare(samples) {
@@ -32,7 +86,7 @@ export function prepare(samples) {
         {knock:.07,soft:.004,drop:.14}),
       bone:struck([[1,1,.34],[1.91,.81,.21],[3.117,.66,.12],[6.26,.35,.062]],137,.45,
         {knock:.76,soft:.001,drop:.78}),
-      throat:breath(),
+      throat:breath(), splash:bubbles(),
       water:Float32Array.from({length:rate*2},()=>r()),
     };
   }
@@ -118,7 +172,8 @@ function instrument(ac) {
       }
     }
     if(m.gate?.lift&&!chirped) {
-      hit("glass",t,1.49,.145,x,1.63);
+      hit("splash",t,1.39,.139,x,1.86);
+      hit("glass",t,1.49,.138,x,1.63);
       hit("glass",t+.056,1.995,.073,x);
     }
     if(m.gate?.plunge&&!chirped) {
@@ -129,15 +184,18 @@ function instrument(ac) {
     for(const {kind,power} of s.events) {
       if(kind==="dive" && t-touched>.079) {
         touched=t;
-        hit("glass",t,1.04,.204,x,.52);
+        hit("glass",t,1.04,.155,x,.52);
+        hit("splash",t,.914,.31,x,.72);
         if(s.roundTick<4)hit("throat",t,.89*body,.38,cheek);
       } else if(kind==="lift") {
         lastLift=.75+high*.16+.36*pace+.18*a.lift;
-        hit("glass",t,lastLift,.13+.098*pace,x,lastLift*1.32);
+        hit("glass",t,lastLift,.12+.083*pace,x,lastLift*1.32);
+        hit("splash",t,1.33,.116+.102*pace,x,1.91);
       } else if(kind==="ready") {
         hit("throat",t,.91*body,.49,cheek);
       } else if(kind==="strike") {
-        hit("bone",t,.75*body,.246,cheek,.56);
+        hit("bone",t,.75*body,.206,cheek,.56);
+        hit("splash",t,.49*body,.26,cheek,.71);
       } else if(kind==="cast") {
         hit("throat",t,.65*body,.32,cheek,.74*body);
       } else if(kind==="grab") {
@@ -146,6 +204,7 @@ function instrument(ac) {
         hit("throat",t,.79*body,.53,cheek,.62);
       } else if(kind==="slip") {
         const exit=clamp(x+a.vx*.14,-1,1);
+        hit("splash",t,.71,.37,exit,1.28);
         hit("glass",t,.75,.25,x,1.5);
         hit("glass",t+.071,1.5,.18,exit);
       } else if(kind==="thread") {
@@ -163,6 +222,7 @@ function instrument(ac) {
         hit("glass",t,.5,.19,x,1.5);
       } else if(kind==="knot") {
         hit("bone",t,.49,.34,cheek);
+        hit("splash",t,.41,.306,cheek,.73);
         for(const [i,p] of [.5,.75,1.25,1.5,2,2.5].entries())
           hit("glass",t+i*.093,p,.25-i*.024,mix(cheek,x,i/5));
       } else if(kind==="caught") {

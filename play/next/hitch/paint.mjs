@@ -148,6 +148,9 @@ export function paint(gl,{waves,parallel}={}) {
     gl.uniform3f(loc("aim"),h.x-p.x,h.y-p.y,h.z-p.z);
     const eye=s.hunt.cast ?? h;
     gl.uniform4f(loc("focus"),eye.x-p.x,eye.y-p.y,(eye.z??s.sun.z)-p.z,eye.z??s.sun.z);
+    const q=m.iris;
+    gl.uniform3f(loc("eyeLight"),(q.x-m.x)/(1-q.z*.052),(q.y-m.y)/(1-q.z*.052),q.z);
+    gl.uniform1f(loc("gulp"),m.gulp);
     gl.uniform4f(loc("face"),m.bite,m.blink,s.grab?.closed ?? s.brain.jaw,m.cheek);
     gl.uniform4f(loc("urge"),m.turn,b.radius/.263,m.charge,s.brain.caution);
     gl.uniform4f(loc("route"),m.rim?.i ?? -90,m.signal,m.thread,s.tight/48);

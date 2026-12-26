@@ -182,3 +182,18 @@ test("being swallowed keeps the face in view until the light goes out", () => {
   }
   assert.ok(samples>100);
 });
+
+test("the eye light follows the present pose even on the first frame", () => {
+  const s=start(2), m=movement(448,819);
+  move(m,s,0);
+  for (const roll of [-.89,.82,-.4]) {
+    m.roll=roll;
+    bones(m,s);
+    const first={...m.iris};
+    bones(m,s);
+    assert.deepEqual(m.iris,first);
+    const [x,y,z]=m.spine;
+    const r=Math.hypot(m.iris.x-x,m.iris.y-y,m.iris.z-z)*.263/s.animal.radius;
+    assert.ok(Math.abs(r-Math.hypot(.288,.37,.295))<1e-5);
+  }
+});

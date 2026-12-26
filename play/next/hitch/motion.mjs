@@ -10,7 +10,7 @@ export function movement(width,height) {
   return {
     width,height, time:0, round:0, x:0,y:0, size:0, tilt:0, spin:null, roll:0, bite:0, cheek:0, pad:0,
     charge:0, turn:0, blink:0, flash:0, pop:0, gate:null, signal:0, castAt:0, rim:null, heading:0, thread:0,
-    spine:new Float32Array(3*stride), trail:[], bursts:[], marks:[],
+    iris:{x:0,y:0,z:0}, gulp:-1, spine:new Float32Array(3*stride), trail:[], bursts:[], marks:[],
   };
 }
 
@@ -181,7 +181,9 @@ export function move(m,s,dt) {
   const power=s.finish ? (.27+.73*effort)*(1-slack) :
     waiting ? min(1,h.since/42) : h.mode==="charge" ? 1 : near*.6;
   const latch=!!s.grab;
-  const snap=s.finish ? (.28+.71*effort)*(1-slack)+.07 :
+  m.gulp=s.last===1 ? s.rest/140 : -1;
+  const snap=m.gulp>=0 ? .07+.42*sin(m.gulp*4.3+.42)**4 :
+    s.finish ? (.28+.71*effort)*(1-slack)+.07 :
     latch ? .24 : .12+.065*sin(t*4.3)+near*.76+power*.16;
   m.bite=mix(m.bite,snap,1-exp(-dt*(latch ? 24 : 12)));
   m.cheek=mix(m.cheek,latch ? 1 : near*.56,1-exp(-dt*13));
@@ -192,6 +194,7 @@ export function move(m,s,dt) {
   m.blink=s.tick ? min(1,.12+s.roundTick/18) :
     max(.035,.78+.11*sin(t*2.2)-.96*exp(-128*((t+2)%5.7-3.4)**2));
   if(s.finish) m.blink=max(.05,1-.59*effort-.94*slack);
+  if(m.gulp>=0)m.blink=max(.04,1-1.07*exp(-110*(m.gulp-.34)**2));
   m.thread=mix(m.thread,s.knot && s.phase==="hunt" ? 1 : 0,1-exp(-dt*9));
   const signal=m.gate?.lift || m.gate?.plunge;
   if (signal && !flashed) {
@@ -259,6 +262,17 @@ export function bones(m,s) {
     out[k+stride*2+1]=-uy*c-sy*d;
     out[k+stride*2+2]=-uz*c-sz*d;
     out[k+stride*2+3]=min(1,q.load);
+    if(i===0) {
+      // The near eye sits in the moving head frame. Keep its gleam
+      // on the scales directly in front as it dives beneath a coil.
+      const X=out[stride],Y=out[stride+1],Z=out[stride+2];
+      const U=out[2*stride],V=out[2*stride+1],W=out[2*stride+2];
+      const side=Z*(1-.052*out[2])+.052*(X*(m.x-out[0])+Y*(m.y-out[1]))>0 ? 1 : -1;
+      const unit=s.animal.radius/.263;
+      m.iris.x=out[0]+unit*(-.288*x+.37*side*X+.295*U);
+      m.iris.y=out[1]+unit*(-.288*y+.37*side*Y+.295*V);
+      m.iris.z=out[2]+unit*(-.288*z+.37*side*Z+.295*W);
+    }
   }
   return out;
 }

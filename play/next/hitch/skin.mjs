@@ -28,6 +28,7 @@ uniform highp sampler2D spine;
 uniform vec4 face;
 uniform vec4 urge;
 uniform bool lightPass;
+uniform float gulp;
 uniform float links;
 uniform vec3 aim;
 uniform vec4 focus;
@@ -88,6 +89,10 @@ void main() {
         p.y*=mix(1.,wing,flex);
       }
     }
+    if(kind==0 && gulp>0.) {
+      float swallow=sin(3.14159*gulp)*(1.-smoothstep(.35,3.4,abs(k-13.*gulp)));
+      p*=1.+.39*swallow;
+    }
     p*=link.w;
   }
   world=link.xyz+basis*p;
@@ -118,6 +123,8 @@ uniform vec4 urge;
 uniform vec3 aim;
 uniform vec4 focus;
 uniform vec3 scars;
+uniform vec3 eyeLight;
+uniform float gulp;
 uniform vec4 route;
 uniform float deep;
 out vec4 color;
@@ -181,6 +188,10 @@ void main() {
     float scar=min(abs(u-scars.x),min(abs(u-scars.y),abs(u-scars.z)));
     albedo=mix(albedo,mint,stripe(scar,.63)*.98);
     fine=scale*.24;
+    if(gulp>0.) {
+      float ember=1.-smoothstep(.28,4.9,abs(u-13.*gulp));
+      emission+=vec3(1.,.716,.196)*ember*sin(3.14159*gulp)*(.76+.61*scale+.82*plate);
+    }
     emission+=(dots*.14+stripe(band,.059)*.2)*mix(glacial,gold,heat);
     emission+=heat*vec3(.33,.088,.008)*(.45+.55*scale);
     float away=abs(u-route.x);
@@ -252,6 +263,15 @@ void main() {
     vec3 intention=mix(glacial,mix(copper,gold,belief),smoothstep(-.68,.54,focus.w));
     emission+=intention*pulse*(v+rim*.7);
     emission+=face.w*(1.-v*.27)*mix(vec3(.89,.045,.015),vec3(1.,.89,.33),loose);
+  }
+  if((kind==0 || sail) && world.z>eyeLight.z+.24) {
+    vec2 delta=(world.xy-camera.xy)/(1.-world.z*.052)-eyeLight.xy;
+    float r2=dot(delta,delta);
+    float pool=(1.-smoothstep(.006,.209,r2))*.22;
+    float iris=(1.-smoothstep(.003,.032,r2))*.63;
+    float flare=(pool+iris)*face.y*urge.z;
+    vec3 hue=mix(vec3(.031,.91,1.),vec3(1.,.625,.077),smoothstep(-.8,.64,focus.w));
+    emission+=hue*flare*(.81+fine*2.2);
   }
   float ndl=dot(N,key), ndv=clamp(dot(N,eye),0.,1.);
   vec2 wash=world.xy*.063+world.z*vec2(.024,.047);

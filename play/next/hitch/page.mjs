@@ -55,6 +55,8 @@ function signs() {
   result.classList.toggle("show",s.over);
   result.classList.toggle("loss",s.winner===1);
   again.classList.toggle("shine",s.over&&!words);
+  result.parentElement.classList.toggle("quick",s.over&&!words);
+  result.parentElement.classList.toggle("shade",s.over);
 }
 
 function advance(audio) {
@@ -95,7 +97,9 @@ function send(letter,e) {
 }
 function cancel() {
   if(pointer!==null && !s.over) {
-    const row=["c",s.sun.fx,s.sun.fy];
+    // A blur can arrive after a move and before its first physics tick.
+    const [,,x,y]=log.at(-1);
+    const row=["c",x,y];
     log.push([s.tick,...row]); due.push(row);
   }
   pointer=null;
