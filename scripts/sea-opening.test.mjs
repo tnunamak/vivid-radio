@@ -8,6 +8,7 @@ import {runInNewContext} from "node:vm"
 import express from "express"
 import {chromium} from "playwright-core"
 import player from "../player-page.js"
+import {createPace} from "../public/sea/pace.js"
 
 const html = readFileSync("public/index.html", "utf8")
 const files = [...html.matchAll(/(?:src|href)="(\/[^"]+\.js(?:\?v=\d+)?)"/g)].map(m => m[1])
@@ -60,6 +61,8 @@ test("only a device failure rests the sea for the day, and a late download canno
   failed(true); assert.equal(tries(), true, "one loss can be temporary")
   failed(true); assert.equal(tries(), false)
   assert.equal(tries("?sea=new"), true)
+  assert.equal(tries("?sea=play"), true)
+  assert.equal(tries("?sea=play", null), false)
   saved.set("jj-sea-rest", "yesterday"); assert.equal(tries(), true)
   failed(); assert.equal(tries(), false)
 })
@@ -107,6 +110,12 @@ test("neither the player nor its worker requests the usual world until the new s
   // the iframe can reuse the parent's immutable download.
   const browser = await chromium.launch({executablePath, args:["--disable-gpu", "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"]})
   t.after(() => browser.close())
+  for (const save of ["off", "on"]) {
+    const response = await fetch("http://127.0.0.1:" + server.address().port + "/", {headers: {"Save-Data": save}})
+    assert.match(response.headers.get("vary"), /Save-Data/i)
+    assert.equal(response.headers.has("link"), save === "off")
+    await response.text()
+  }
   for (const mode of ["", "play"]) {
     requests.length = libraries.length = 0
     const page = await browser.newPage()
@@ -136,5 +145,88 @@ test("neither the player nor its worker requests the usual world until the new s
     assert.equal(await page.evaluate(() => window.recovered), true)
     assert.deepEqual([...new Set(requests)].sort(), [...usual].sort())
     await page.close()
+  }
+})
+
+test("only a real compiler error rules out the sea, and a lost picture cancels its replacement", async () => {
+  // Run the page's real mount, clock turn and recovery. Control the two
+  // waits in the replacement build and the answers from the graphics card.
+  const live = readFileSync("public/sea/live.js", "utf8").replace(/^import .*$/m, "")
+    .replaceAll("export ", "").replace('import(API + name + ".mjs")', "({blank: () => ({})})")
+  const cases = ["reset", "empty", "shader", "opening", "fence", "before", "first", "second", "after", "clip", "pause"]
+  for (const fault of cases) for (const rebuild of [false, true]) {
+    if (!rebuild && ["opening", "fence"].includes(fault) || rebuild && ["clip", "pause"].includes(fault)) continue
+    const which = Number(rebuild), label = fault + (rebuild ? " on rebuild" : " at opening")
+    const failures = [], draws = [], disposed = [], noop = () => {}
+    let turn, fallback = 0, now = 0, lost = false
+    const old = {replaceWith(next) { assert.equal(this, shown, label); shown = next }}
+    let shown = old
+    const lose = () => shown.dispatchEvent(new Event("webglcontextlost"))
+    const gl = {
+      getExtension: () => null, getParameter: noop, getContextAttributes: noop, isContextLost: () => lost,
+      fenceSync: () => ({}), flush: noop, deleteSync: noop, getSyncParameter() {
+        if (fault === "fence" && draws.length === 2 && shown !== old) lose()
+        return this.SIGNALED
+      }, SIGNALED: 1,
+      getProgramParameter: () => false, isProgram: () => fault !== "reset",
+      getProgramInfoLog: () => fault === "shader" ? "Vertex shader is not compiled." : "",
+    }
+    const element = () => Object.assign(new EventTarget(), old, {style: {}, setAttribute: noop, remove: noop, getContext: () => gl, closest: () => ({})})
+    const openSea = async ({quality, width, height, canvas}) => {
+      const n = draws.length
+      draws.push(0); Object.assign(canvas, {width, height})
+      if (n && fault === "opening") { lose(); await Promise.resolve() }
+      const programs = n === which && ["reset", "empty", "shader"].includes(fault) ? [{program: {}, isReady: () => true}] : []
+      const pace = createPace()
+      return {renderer: {getContext: () => gl, info: {programs}}, frame: {t: 0}, water: {}, pace: rebuild ? {tick: noop, card: 90} : pace,
+        spare(ms, card, loading) { return rebuild ? quality === "strong" : pace.picture(ms, 10, loading) },
+        draw() {
+          draws[n]++
+          if (n !== which) return
+          if (fault === "first" && draws[n] === 1 || fault === "second" && draws[n] === 2) throw Error(label)
+          if (fault === "after" && draws[n] === 2) lost = true
+        }, dispose() { disposed.push(n) },
+        async begin(row, breathe, present) {
+          if (n === which && fault === "before") throw Error(label)
+          await present?.()
+        }, shift: noop, rest: async () => {}, step: noop}
+    }
+    const window = {console, document: {querySelector: () => null, body: {appendChild: noop, classList: {contains: () => false}}, createElement: element, addEventListener: noop},
+      innerWidth: 1100, innerHeight: 800, devicePixelRatio: 1, matchMedia: () => ({matches: false}),
+      location: {search: ""}, navigator: {}, URLSearchParams, crypto, performance: {now: () => now}, openSea, SILENCE: {},
+      localStorage: {getItem: () => "1"}, addEventListener: noop, createWorldClock: () => ({reset: noop, advance: () => ({steps: 1, elapsed: 450})}),
+      requestAnimationFrame(f) { turn = f; return 1 }, cancelAnimationFrame: noop,
+      setTimeout(f, ms) { if (!ms || ms === 60 || ms === 50) queueMicrotask(f) }, clearTimeout: noop}
+    window.window = window
+    const mount = runInNewContext(live + "\nmountSea", window)
+    const audio = element()
+    const ready = mount({audio, $: id => id === "abyss" ? old : element()}, {}, () => fallback++, {failed: loss => failures.push(!!loss)})
+    if (fault === "clip" || fault === "pause") {
+      await ready
+      await new Promise(setImmediate)
+      audio.paused = fault === "pause"
+      if (fault === "clip") window.drawJamFilm = noop
+      for (let i = 0; i < 100; i++) turn(now += 450)
+      assert.equal(fallback, 0, label)
+      assert.deepEqual(failures, [])
+      audio.paused = false; window.drawJamFilm = null
+      for (let i = 0; i < 40 && !fallback; i++) turn(now += 450)
+      assert.equal(fallback, 1, "the same pace in normal play must still count")
+      assert.deepEqual(failures, [false])
+      continue
+    }
+    if (!rebuild) {
+      await assert.rejects(ready, undefined, label)
+    } else {
+      await ready
+      await new Promise(setImmediate)
+      turn(17)
+      await new Promise(setImmediate)
+    }
+    assert.equal(fallback, rebuild ? 1 : 0, label) // the caller owns recovery on first rejection
+    assert.equal(shown, old, label)
+    assert.deepEqual(disposed, rebuild ? [0, 1] : [0], label)
+    if (fault === "opening" || fault === "fence") assert.deepEqual(draws, [3, fault === "opening" ? 0 : 1])
+    if (["reset", "empty", "shader", "after"].includes(fault)) assert.deepEqual(failures, [fault !== "shader"], label)
   }
 })

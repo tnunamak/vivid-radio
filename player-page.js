@@ -39,8 +39,9 @@ const sea = withRenderer(html)
 .replace("!window.__sea &&", '!window.__sea && !$("seaDawn") &&')
 .replace(/\/\* \?sea=new,.*?\*\//, `const trySea = (() => {
   if (!HTMLScriptElement.supports?.("importmap") || navigator.connection?.saveData) return false;
-  try { return new URLSearchParams(location.search).get("sea") === "new" ||
-    localStorage.getItem("jj-sea-rest") !== new Date().toDateString(); }
+  const mode = new URLSearchParams(location.search).get("sea");
+  if (mode === "new" || mode === "play") return true;
+  try { return localStorage.getItem("jj-sea-rest") !== new Date().toDateString(); }
   catch { return true; }
 })();`)
 .replace(/  \/\/ \?sea=new opens.*\n/, "")
@@ -111,6 +112,7 @@ function installPlayerPage(app, games = path.join(__dirname, "public/play/index.
     if (!opensSea(req)) return next();
     // Start the file list and the largest module while the stylesheets
     // still hold up the inline script that asks for the sea.
+    res.vary("Save-Data");
     if (req.get("Save-Data") !== "on") res.set("Link", `</sea/early.js>; rel=preload; as=script, <${recovered}>; rel=modulepreload`);
     res.send(sea);
   });
