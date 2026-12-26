@@ -162,11 +162,12 @@ function* making({canvas, width, height, quality = "strong", seed = 17, dial = .
         await show()
         const how = new Map(others.map(o => { const d = far_(o); return [o, Number.isFinite(d) ? d : 1e3] })); others.sort((a, b) => how.get(a) - how.get(b))
         const join = () => { for (const [o, mask] of hidden) if (o.met && !hidden.has(o.parent) && stands(o)) { o.layers.mask = mask; hidden.delete(o); delete o.met } }
+        const carving = far.open(camera); // the far is work for the card, and the parts are mostly work for the page: side by side
         for (const o of others) { // its picture and its shadow go to the card together: two waits for each thing would let the card idle
           const had = renderer.info.programs.length, t = dark?.of.get(o); compile(o, scene, camera, null); if (t) compile(t, dark.all, dark.map.cam, dark.map.target)
-          if (renderer.info.programs.length > had) await breathe(); o.met = true; join() }
+          if (renderer.info.programs.length > had) { carving.next(); await breathe() } o.met = true; join() }
         await until(() => { join(); return !hidden.size }); for (const [o, mask] of hidden) { o.layers.mask = mask; delete o.met }
-        for (const _ of far.open(camera)) await breathe()
+        for (const _ of carving) await breathe()
         await until(() => ctx.make.idle); dawn = 2; await late(); return
       }
       await shade(); for (const [thing, lens, target] of ctx.early) await hand(within(thing), thing, lens, target)

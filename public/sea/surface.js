@@ -117,7 +117,7 @@ export function createFar(water, seed, quality, renderer, patient = false) {
     *open(camera) {
       if (first >= 0) return
       if (patient) { plan(); first = 1; steps = 1; const edge = view(camera), share = shares()
-        for (let i = 0; i < 4; i++) if (share[i] > .03) for (let more = 1; more;) { const before = renderer.getRenderTarget(); if (done[i] < ROUGH) jobs(i, 3, ROUGH, 0); else more = work(i, 1, edge, 12, 0); if (born[i] < 0) born[i] = last; renderer.setRenderTarget(before); yield }
+        for (let i = 0; i < 4; i++) if (share[i] > .03) for (let more = 1; more;) { const before = renderer.getRenderTarget(); if (done[i] < ROUGH) jobs(i, 3, ROUGH, 0); else more = work(i, 1, edge, phone ? 4 : 6, 0); if (born[i] < 0) born[i] = last; renderer.setRenderTarget(before); yield }
         opening = false; return }
     },
     // Before each picture, with the scene's own time.
