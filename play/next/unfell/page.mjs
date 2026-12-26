@@ -8,7 +8,7 @@ import { LEVELS } from "./rival.mjs";
 const $ = selector => document.querySelector(selector);
 const canvas = $("canvas"), result = $("#result"), copy = $("#copy");
 const url = new URL(location.href), seed = () => crypto.getRandomValues(new Uint32Array(1))[0];
-const gl = canvas.getContext("webgl2", { alpha: false, depth: false, antialias: true, powerPreference: "low-power" });
+const gl = canvas.getContext("webgl2", { alpha: false, depth: false, antialias: false, powerPreference: "low-power" });
 if (!gl) {
   $("#notice").textContent = "Unfell needs WebGL 2 to draw the sea.";
   throw new Error("WebGL 2 unavailable");

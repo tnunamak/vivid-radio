@@ -54,13 +54,58 @@ export function mesh(gl, layout, capacity) {
     offset += layout[i] * 4;
   }
   gl.bindVertexArray(null);
-  return { data, draw(floats) {
+  return { data, draw(floats, primitive = gl.TRIANGLES) {
     if (!floats) return;
     if (floats > data.length) throw new Error("Mesh exceeded its vertex budget");
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, floats);
-    gl.drawArrays(gl.TRIANGLES, 0, floats / stride);
+    gl.drawArrays(primitive, 0, floats / stride);
     gl.bindVertexArray(null);
   } };
+}
+
+// Everything that takes part in a reflection uses the same projection.
+// Textures have their origin at the bottom left, the game at the top left.
+export const screen = `
+uniform float across;
+out vec2 uv, at;
+void main() {
+  uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
+  at=vec2(200.+(uv.x-.5)*across,(1.-uv.y)*760.);
+  gl_Position=vec4(2.*uv-1.,0.,1.);
+}`;
+export const optics = `
+uniform float across;
+vec2 coord(vec2 p) {return vec2(.5+(p.x-200.)/across,1.-p.y/760.);}
+float sat(float v){return clamp(v,0.,1.);}
+float sq(float x){return x*x;}
+float grain(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))))-.5;}
+float soft(float x){return 1./(1.+x*x);}
+`;
+
+export function target(gl) {
+  const texture = gl.createTexture(), buffer = gl.createFramebuffer();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  for (const edge of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, edge, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+  let w, h;
+  return { texture, begin(width, height) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+    gl.viewport(0, 0, width, height);
+    if (w === width && h === height) return false;
+    w = width; h = height;
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    return true;
+  } };
+}
+
+export function sample(gl, unit, texture, location) {
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.uniform1i(location, unit);
 }

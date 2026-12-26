@@ -1,0 +1,67 @@
+import { END, SEA } from "./fall.mjs";
+import { mesh, program, projection, target } from "./gl.mjs";
+
+export const AMBER = [1, .47, .095], VIOLET = [.6, .31, 1];
+export const SIDE = [AMBER, VIOLET], STAR = [1, .8, .41];
+export const limit = s => s.phase === "fall" && !s.moves.length ? s.cursor : END;
+
+// A narrow, bright strand and a broad, dim glow need different scales.
+// The low resolution field is also sampled on the glass and the water.
+export function radiance(gl) {
+  const map = target(gl);
+  const lamp = program(gl, projection + `
+  layout(location=0) in vec2 pos;
+  layout(location=1) in vec2 loc;
+  layout(location=2) in vec3 rgb;
+  out vec2 p;
+  out vec3 c;
+  void main(){gl_Position=project(pos);p=loc;c=rgb;}`, `
+  in vec2 p; in vec3 c;
+  out vec4 light;
+  void main(){
+    float d=dot(p,p), fade=max(0.,1.-d);
+    light=vec4(c*fade*fade/(1.+d*10.),0.);
+  }`);
+  const { data, draw } = mesh(gl, [2, 2, 3], 128 * 6);
+  let n;
+  function point(x, y, a, b, radius, rgb, amount) {
+    data[n++] = x + radius * a;
+    data[n++] = y + radius * b;
+    data[n++] = a; data[n++] = b;
+    data[n++] = amount * rgb[0];
+    data[n++] = amount * rgb[1];
+    data[n++] = amount * rgb[2];
+  }
+  function add(x, y, r, c, a) {
+    point(x, y, -1, -1, r, c, a); point(x, y, 1, -1, r, c, a); point(x, y, -1, 1, r, c, a);
+    point(x, y, 1, 1, r, c, a); point(x, y, 1, -1, r, c, a); point(x, y, -1, 1, r, c, a);
+  }
+  return { texture: map.texture, paint(s, w, h, across) {
+    map.begin(Math.ceil(w / 5), Math.ceil(h / 5));
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.uniform1f(lamp.use().across, across);
+    const p = s.path, t = s.cursor, end = limit(s);
+    n = 0;
+    for (let i = 0; i < end; i += 12) {
+      const j = Math.min(i + 12, end);
+      const size = Math.hypot(p.x[j] - p.x[i], p.y[j] - p.y[i]);
+      const energy = (s.phase === "fall" && i > t ? .002 : .0036) * Math.min(60, size);
+      add((p.x[j] + p.x[i]) / 2, (p.y[j] + p.y[i]) / 2, 124, STAR, energy);
+    }
+    for (const hit of p.hits) {
+      if (hit.t > end || hit.kind === "bank") continue;
+      add(hit.x, hit.y, 96, hit.kind === "bell" ? [1, .47, .35] : [.41, .81, 1], .3);
+    }
+    for (const h of p.pulls) {
+      if (h.power > 28) add(p.x[h.when], p.y[h.when], 135, SIDE[h.side], .16 + h.power / 1800);
+    }
+    add(p.x[t], p.y[t], 140, STAR, .52);
+    if (s.grab) add(s.grab.x, s.grab.y, 114, SIDE[s.turn], .45);
+    if (end === END) add(p.x[END], SEA, 198, SIDE[p.side], .85);
+    draw(n);
+    gl.disable(gl.BLEND);
+  } };
+}
