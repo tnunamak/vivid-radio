@@ -49,6 +49,9 @@ vec3 drawn(vec2 v,vec3 c,vec3 halo,float d,vec3 W,float mine){
   float grain=in3(vec3(v/uInkPx*.4,2.)),top=max(c.r,max(c.g,c.b)),sat=(top-min(c.r,min(c.g,c.b)))/max(top,.05); vec3 hue=c/max(top,.05);
   // The world's own colour, laid on in washes: full in the shade, open in the light, never grey.
   float wash=uInkKind.y*uInkSoak*mix(.66,1.,haze)*smoothstep(.06,.40,sat)*(.80+.30*grain)*(1.-.7*wiped); vec3 dye=mix(hue*hue,hue,.55+.35*l); dye=mix(dye*(.80+.26*t),mix(dye,vec3(1.),.30*l),smoothstep(.15,.6,t));
+  // The wash draws back round the jellyfish, as from wax, and its own colour lies deeper: so it stands clear in a sea of its very tone. Measured where it swims, and never wider than a third of the picture.
+  if(neg<.5){float z=max(-uLead.z,.5); vec2 arm=(uTail-uLead).xy,at=(v*2.-1.)*uView*z-uLead.xy; float r=distance(at,arm*clamp(dot(at,arm)/max(dot(arm,arm),1e-4),0.,.6))/min(3.4,.34*uView.y*z);
+    wash*=1.-.82*exp(-r*r*(.7+.6*vary))*(1.-mine)*smoothstep(z*.8,z*1.3,d); dye=mix(dye,dye*mix(hue*hue,vec3(1.),.35),mine*.8);}
   vec3 page=uPaper*(.965+.05*grain); if(neg<.5)return mix(mix(page,dye,clamp(wash*(.72+.20*uInkLoud),0.,1.)),uPen,clamp(ink*(.86+.25*grain),0.,1.));
   vec3 lit=mix(uPen,mix(hue,vec3(1.),.24+.22*line),clamp(wash,0.,1.)); return page+dye*pow(l,.6)*.46*wash+lit*ink*(.95+.25*grain)*(1.+.3*uInkBeat)+hue*min(dot(halo,vec3(.4)),1.)*.45*wash; }
 vec3 inked(vec2 v,vec3 c,vec3 halo,float d,float mine){
