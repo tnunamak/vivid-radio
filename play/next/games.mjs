@@ -17,6 +17,12 @@ export const GAMES = {
     name: "Double Cross", folder: "double-cross", load: () => import("./double-cross/rules.mjs"), tune: ({ s }) => ({ both: +s.spendBoth }),
     begin({ start, step }, seed, { both = 0 }) { const s = start(seed, { spendBoth: !!both }); return { s, step: due => step(s, [due.splice(0).map(([letter, x, y]) => ({ down: down(letter), x, y }))]) }; },
   },
+  unfell: {
+    name: "Unfell", folder: "unfell", load: () => import("./unfell/rules.mjs"),
+    tune: ({ s }) => ({ level: s.level, pair: +s.pair, quickRallies: s.quickRallies ? 1 : 0 }),
+    says: ({ level, pair }) => pair ? "with two hands" : "against tide " + level,
+    begin({ start, step }, seed, tune) { const s = start(seed, { quickRallies: false, ...tune }); return { s, step: due => step(s, due) }; },
+  },
   whiptail: {
     name: "Whiptail", folder: "whiptail", load: () => import("./whiptail/rules.mjs"), tune: ({ s }) => ({ solo: +(s.mode === "solo"), interrupt: +s.interrupt, parry: +s.parry, reel: s.reel }), says: practice,
     begin: ({ start, step }, seed, { solo = 0, interrupt = 0, parry = 1, reel }) => singly(start(seed, { mode: solo ? "solo" : "rival", interrupt: !!interrupt, parry: !!parry, reel }), step),
