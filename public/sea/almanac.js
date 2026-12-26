@@ -29,7 +29,7 @@ export const SEASONS = [
   {name: "gates", small: ["doorway", "stone", "rings", "cascade", "planet", "maze", "bridge", "foam", "egg", "parasol", "ribbon", "columns"], vast: ["doorway", "cavern", "foam", "rings", "bridge", "columns", "planet", "cascade", "bloom", "parasol", "maze"], bent: ["pierce", "melt"], wears: ["gold", "lime"]},
   {name: "gardens", small: ["bloom", "tree", "stone", "pagoda", "fruit", "urchin", "planet", "folds", "cascade", "parasol", "cloud", "well"], vast: ["tree", "bloom", "pagoda", "fruit", "cavern", "parasol", "urchin", "hall", "folds", "cascade"], bent: ["cradle", "mirror"], wears: ["lime", "pearl"]},
 ]
-const LASTS = 4, WORDS = 90 // days of a season; how many inventions the journal can hold
+const LASTS = 4, WORDS = 160 // days of a season; how many inventions the journal can hold
 const scramble = (...a) => { let h = 2166136261; for (const x of a) for (const c of String(x) + "/") h = Math.imul(h ^ c.charCodeAt(0), 16777619); h = Math.imul(h ^ h >>> 15, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909); return ((h ^ h >>> 16) >>> 0) / 4294967296 }
 
 export const openingsIn = history => Array.isArray(history) ? history.filter(x => typeof x === "string" && x[0] !== "*" && x[0] !== "@") : []
@@ -51,6 +51,6 @@ export function createAlmanac(seed, history) {
       const may = rows.filter(r => (!r.from || age >= r.from) && (!r.seasons || r.seasons.includes(season)) && (!r.rare || songs > r.rare * .1 && almanac.ago(r.name) >= r.rare && scramble(seed, songs, salt, r.name, "rare") < (r.odds ?? .2)) && (!fits || fits(r)))
       let best = null, top = -1; for (const r of may) { const score = (r.rare ? 1e4 : 0) + Math.min(400, almanac.ago(r.name)) + (3 + .15 * Math.min(400, almanac.ago(r.name))) * scramble(seed, songs, salt, r.name); if (score > top) { top = score; best = r } }
       return best },
-    text: () => `*1 ${born} ${last} ${days} ${songs}|` + [...met].slice(-WORDS).map(([a, b]) => a + ":" + b).join(" ")}
+    text: () => { const words = [...met].slice(-WORDS).map(([a, b]) => a + ":" + b); while (words.join(" ").length > 3800) words.shift(); return `*1 ${born} ${last} ${days} ${songs}|` + words.join(" ") }} // live.js keeps no string longer than 4000
   return almanac
 }
