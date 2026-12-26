@@ -54,7 +54,7 @@ function play() {
     path: q => first.path(q, b => { const p = scene.at(b.x, b.y); return { x: 200 + p.x - width / 2, y: p.y, h: height }; }),
     place(x, y) { const p = scene.at(x, y); return [p.x * unit, p.y * unit]; },
     glass: (x, y) => [innerWidth / 2 + (x - 200) * unit, y * unit],
-    begin() { begin(s.seed); real = s; s = first.practice(s.seed); scene.reset(s); }, done: () => begin(s.seed),
+    begin() { begin(s.seed); real = s; s = first.practice(s.seed); scene.reset(s); }, renew(uses) { const wait = real; begin(wait.seed); real = wait; s = first.practice(wait.seed, uses); scene.reset(s); }, done: () => begin(s.seed),
   });
   function volume() {
     sound.on(!muted && !paused && !document.hidden);

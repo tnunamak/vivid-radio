@@ -164,7 +164,7 @@ export function createLesson({ name, canvas, wake, say, path, judge, place, glas
       if (answer) {
         const { v } = answer, [x, y] = place(v.x, v.y, v.z), fade = Math.min(1, (1 - age) * 3), grow = calm ? 1 : 1 + .7 * Math.exp(-age * 16);
         if (answer.big) { g.yes.textContent = v.yes; g.yes.style.opacity = fade; const w = innerWidth, wide = g.yes.offsetWidth / 2 + 8;
-        g.yes.style.transform = `translate(${Math.max(wide, Math.min(w - wide, x)).toFixed(1)}px,${Math.max(80, Math.min(innerHeight - 90, y - 70)).toFixed(1)}px) translate(-50%,-50%) scale(${grow.toFixed(3)})`; }
+        g.yes.style.transform = `translate(${Math.max(wide, Math.min(w - wide, x)).toFixed(1)}px,${Math.max(80, Math.min(innerHeight - 90, y - 70)).toFixed(1)}px) translate(-50%,-50%) scale(${Math.min(grow, Math.max(1, (w - 12) / g.yes.offsetWidth)).toFixed(3)})`; }
         set(g.burst, { cx: x, cy: y, r: calm ? 60 : 20 + (answer.big ? 210 : 90) * Math.sqrt(age), "stroke-width": Math.max(.1, (answer.big ? 12 : 6) * (1 - age)), "stroke-opacity": fade });
         const { shape } = v; if (shape) { const points = line(shape.map(p => place(p.x, p.y, p.z))); for (const it of g.shape) set(it, { points, opacity: fade }); }
       }

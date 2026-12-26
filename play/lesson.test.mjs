@@ -29,7 +29,7 @@ function follow({ s, step, say, path, judge }, { ticks = 1800, still = false, br
 
 const TAUGHT = {
   async doublecross() { const [r, f] = [await rules("double-cross"), await first("double-cross")]; return { least: .97, open(seed) { const s = f.practice(seed, {}); return { ...f, s, step(due) { r.step(s, [due.map(([k, x, y]) => ({ down: k === "d" || k === "m", x, y }))]); f.wait(s); } }; } }; },
-  async takeme() { const [r, f] = [await rules("take-me-with-you"), await first("take-me-with-you")]; return { least: .8, open(seed) { const s = f.practice(seed); return { ...f, path: s => f.path(s, middle), s, step(due) { f.asleep(s); r.step(s, due); } }; } }; },
+  async takeme() { const [r, f] = [await rules("take-me-with-you"), await first("take-me-with-you")]; return { least: .95, open(seed) { const s = f.practice(seed); return { ...f, path: s => f.path(s, middle), s, step(due) { f.asleep(s); r.step(s, due); } }; } }; },
 };
 
 for (const id of Object.keys(TAUGHT)) test(id + ": whoever does what the hand shows is told that it worked, and whoever does nothing is not", async t => {
