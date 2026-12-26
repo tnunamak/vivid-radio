@@ -1,0 +1,311 @@
+{
+ "kit": 1,
+ "id": "teapot",
+ "name": "A teapot that pours the night",
+ "kind": "growth",
+ "about": "A teapot grown like a ribbed gourd stands in the air with a thread of light at its spout, and when the song opens it tips, lifts its lid and pours out a broad spiral of night sky with stars and a moon.",
+ "size": 5.6,
+ "colours": [
+  [
+   "#2440d8",
+   "#ff7a4c",
+   "#dcecff"
+  ],
+  [
+   "#1b3cb8",
+   "#e8588c",
+   "#fff0cc"
+  ],
+  [
+   "#2c2fc4",
+   "#f09a2c",
+   "#d4f4ff"
+  ]
+ ],
+ "body": {
+  "seconds": 24,
+  "parts": [
+   {
+    "name": "gourd",
+    "grid": [
+     48,
+     16
+    ],
+    "thin": 0.6,
+    "lines": [
+     "a = -.66*loud",
+     "px = -.14*loud + .004*sin(w)",
+     "py = .04 + .24*loud + .012*sin(2*w)",
+     "th = u*tau",
+     "rib = pow(abs(sin(u*tau*4)) + .001, .6)",
+     "r0 = (.015 + .215*pow(sin(pi*clamp(.02 + .86*v)) + .001, .62)*(1 - .16*v*v))*(.85 + .18*rib)",
+     "lx = r0*cos(th)",
+     "ly = -.17 + .32*v + .010*rib*v",
+     "z = .86*r0*sin(th)",
+     "gr = 1.3 - .32*loud",
+     "x = px + gr*turnx(lx, ly, a)",
+     "y = py + gr*turny(lx, ly, a)"
+    ],
+    "skin": [
+     "rib = pow(abs(sin(u*tau*4)) + .001, .6)",
+     "seam = smooth(.34, .02, rib)",
+     "vein = line(u*16 + .2*sin(v*5), .11)*smooth(.1,.4,v)*smooth(.95,.6,v)*(1 - seam)",
+     "lip = smooth(.9, .97, v)",
+     "mott = cloud(u*13, v*6, 2)",
+     "body = .36 - .3*v + .2*seam",
+     "hot = .16 + .6*v*v*(1 - .4*seam) + .3*lip + .24*smooth(.45,.8,mott) + .4*seam*hump(v,1)",
+     "gem = .04*vein + .18*lip",
+     "glow = .42*seam*hump(v, 1.5) + .35*lip",
+     "spark = .03*vein",
+     "shine = .25",
+     "wait = v*.5"
+    ]
+   },
+   {
+    "name": "lid",
+    "grid": [
+     30,
+     14
+    ],
+    "thin": 0.9,
+    "lines": [
+     "a = -.66*loud",
+     "px = -.14*loud + .004*sin(w)",
+     "py = .04 + .24*loud + .012*sin(2*w)",
+     "th = u*tau",
+     "t = clamp(v/.62)",
+     "b = clamp((v - .62)/.38)",
+     "dome = .128*pow(1.001 - t*t, .55)*(1 + .09*cos(th*6)*(1 - t))",
+     "bud = .048*hump(.06 + .94*b, .8)*(1 - .5*b)",
+     "r0 = if(v < .62, max(dome, .014), max(bud, .002))",
+     "lx = r0*cos(th) - .035*loud",
+     "ly = .148 + .062*t + .11*b - .018*(1 - t)*max(0, cos(th*6)) + .125*loud + .008*sin(3*w)*loud",
+     "z = .9*r0*sin(th)",
+     "gr = 1.3 - .32*loud",
+     "x = px + gr*turnx(lx, ly, a)",
+     "y = py + gr*turny(lx, ly, a)"
+    ],
+    "skin": [
+     "t = clamp(v/.62)",
+     "b = clamp((v - .62)/.38)",
+     "vein = line(u*12, .09)",
+     "rim = smooth(.12, .02, v)",
+     "tip = smooth(.6, 1, b)",
+     "body = .65 - .5*t",
+     "hot = .2 + .5*t + .4*rim",
+     "gem = .2*vein + .6*tip + .3*rim",
+     "glow = .5*rim + .4*tip",
+     "spark = .09*vein + .45*tip",
+     "shine = .25",
+     "wait = .2 + v*.4"
+    ]
+   },
+   {
+    "name": "stem",
+    "as": "tube",
+    "copies": 2,
+    "grid": [
+     7,
+     36
+    ],
+    "thin": 0.4,
+    "lines": [
+     "a = -.66*loud",
+     "px = -.14*loud + .004*sin(w)",
+     "py = .04 + .24*loud + .012*sin(2*w)",
+     "hx = (1 - v)^3*(-0.18) + 3*(1 - v)^2*v*(-0.44) + 3*(1 - v)*v*v*(-0.45) + v^3*(-0.17)",
+     "hy = (1 - v)^3*(0.09) + 3*(1 - v)^2*v*(0.22) + 3*(1 - v)*v*v*(-0.14) + v^3*(-0.11)",
+     "s = v*4.6",
+     "rr = .075*(1 - .75*v)",
+     "cx = -.335 - .055*v - rr*sin(s)*v^.5",
+     "cy = .105 + .13*v + rr*(1 - cos(s))*.6*v",
+     "lx = if(k < .5, hx, cx)",
+     "ly = if(k < .5, hy, cy)",
+     "z = if(k < .5, .012*sin(v*pi*2), .02*sin(v*5))",
+     "r = if(k < .5, .024 + .022*(bell(v*7) + bell((1 - v)*7)) + .004*bell((v - .42)*9), .012*(1 - v) + .003)",
+     "gr = 1.3 - .32*loud",
+     "x = px + gr*turnx(lx, ly, a)",
+     "y = py + gr*turny(lx, ly, a)"
+    ],
+    "skin": [
+     "grain = line(u*7 + v*.8 + .3*sin(v*19), .09)*(.5 + .5*sin(v*7 + u*tau))",
+     "knot = bell((v - .42)*11)",
+     "body = .5 - .2*v",
+     "hot = .25 + .3*v + .2*knot",
+     "gem = .14*grain",
+     "glow = .18*knot + .16*smooth(.7,1,v)",
+     "spark = .06*grain",
+     "shine = .3",
+     "wait = v*.5"
+    ]
+   },
+   {
+    "name": "spout",
+    "as": "tube",
+    "copies": 2,
+    "grid": [
+     9,
+     36
+    ],
+    "thin": 0.5,
+    "lines": [
+     "a = -.66*loud",
+     "px = -.14*loud + .004*sin(w)",
+     "py = .04 + .24*loud + .012*sin(2*w)",
+     "sx = (1 - v)^3*(0.13) + 3*(1 - v)^2*v*(0.36) + 3*(1 - v)*v*v*(0.26) + v^3*(0.4)",
+     "sy = (1 - v)^3*(-0.085) + 3*(1 - v)^2*v*(-0.11) + 3*(1 - v)*v*v*(0.115) + v^3*(0.135)",
+     "s = v*5.2",
+     "rr = .062*(1 - .7*v)",
+     "cx = .285 + .02*v + rr*sin(s)",
+     "cy = .045 - rr*(1 - cos(s))",
+     "lx = if(k < .5, sx, cx)",
+     "ly = if(k < .5, sy, cy)",
+     "z = if(k < .5, 0, .03*v)",
+     "r = if(k < .5, .046*(1 - v)^1.6 + .022 + .016*bell((v - .98)*14), .010*(1 - v) + .003)",
+     "gr = 1.3 - .32*loud",
+     "x = px + gr*turnx(lx, ly, a)",
+     "y = py + gr*turny(lx, ly, a)"
+    ],
+    "skin": [
+     "grain = line(u*8 + v*.6 + .25*sin(v*15), .09)*(.6 + .4*sin(v*9 + u*tau))",
+     "lip = smooth(.9,.98,v)",
+     "body = .55 - .4*v",
+     "hot = .2 + .55*v",
+     "gem = .12*grain + .7*lip",
+     "glow = .5*lip + .12*v*v",
+     "spark = .05*grain + .5*lip",
+     "shine = .3",
+     "wait = .2 + v*.4"
+    ]
+   },
+   {
+    "name": "sky",
+    "grid": [
+     10,
+     100
+    ],
+    "thin": 1,
+    "lines": [
+     "a = -.66*loud",
+     "px = -.14*loud + .004*sin(w)",
+     "py = .04 + .24*loud + .012*sin(2*w)",
+     "ox = px + (1.3 - .32*loud)*turnx(.40, .135, a)",
+     "oy = py + (1.3 - .32*loud)*turny(.40, .135, a)",
+     "g = smooth(0, 1, loud)",
+     "c = u*2 - 1",
+     "mx = .01",
+     "my = -.135",
+     "dx = ox - mx",
+     "dy = oy - my",
+     "R0 = sqrt(dx*dx + dy*dy)",
+     "a0 = atan(dy, dx)",
+     "ang = a0 - v*tau*1.32 + .05*sin(w)*v",
+     "R = R0*(1 - .70*v) + .05*hump(v, .8)",
+     "half = .004 + .034*g*(1 - v) + .100*smooth(.0, .24, v)*(1 - .86*smooth(.45, 1, v))",
+     "wob = (.016*sin(v*23 - 3*w) + .020*c*sin(v*31 + 2*w))*smooth(.05, .3, v)",
+     "Rc = R + c*half + wob",
+     "qx = ox + .012*sin(v*9 - 2*w)*v + .020*c*(1 - .5*v) + .015*v",
+     "qy = oy - .34*v",
+     "x = mix(qx, mx + Rc*cos(ang), g)",
+     "y = mix(qy, my + Rc*sin(ang), g)",
+     "z = -.035 + .05*v*g + .018*c*g + .012*sin(v*14 - 2*w)*g"
+    ],
+    "skin": [
+     "c = u*2 - 1",
+     "su = u*8",
+     "sv = v*92",
+     "iu = floor(su)",
+     "iv = floor(sv)",
+     "du = fract(su) - .5 - .5*(hash(iu, iv, 1) - .5)",
+     "dv = fract(sv) - .5 - .5*(hash(iu, iv, 2) - .5)",
+     "star = step(.70, hash(iu, iv, 3))*bell(sqrt(du*du + dv*dv)*(5.5 + 5*hash(iu, iv, 4)))",
+     "bu = u*3",
+     "bv = v*26",
+     "ju = floor(bu)",
+     "jv = floor(bv)",
+     "eu = (fract(bu) - .5)",
+     "ev = (fract(bv) - .5)",
+     "big = step(.80, hash(ju, jv, 7))*min(1, bell(sqrt(eu*eu + ev*ev)*8) + .8*bell(eu*30)*bell(ev*4) + .8*bell(ev*30)*bell(eu*4))",
+     "neb = cloud(u*2.2, v*17, 1.3)",
+     "milk = bell((c - .45*sin(v*13))*2.6)*smooth(.3, .75, neb)",
+     "rim = smooth(.9, 1, abs(c))*smooth(.02, .22, v)",
+     "head = smooth(.07, 0, v)",
+     "body = 1.1 - .35*milk",
+     "hot = .30*smooth(.5, .85, cloud(u*1.7 + 4, v*11, 5))*(1 - milk) + .1*head",
+     "gem = .17*milk + .07*rim + star + big + .1*head",
+     "glow = .05*milk",
+     "spark = .18*milk + .10*rim + 1.4*star + 1.8*big + .3*head",
+     "clear = .28*rim*(1 - star)",
+     "wait = v*1.2"
+    ]
+   },
+   {
+    "name": "moon",
+    "grid": [
+     20,
+     5
+    ],
+    "thin": 1,
+    "lines": [
+     "a = -.66*loud",
+     "px = -.14*loud + .004*sin(w)",
+     "py = .04 + .24*loud + .012*sin(2*w)",
+     "ox = px + (1.3 - .32*loud)*turnx(.40, .135, a)",
+     "oy = py + (1.3 - .32*loud)*turny(.40, .135, a)",
+     "g = smooth(0, 1, loud)",
+     "T = 2.3",
+     "t = mix(-T, T, u)",
+     "R = mix(.003, .095, g)",
+     "ex = cos(t)*R",
+     "ex2 = cos(T)*R + (cos(t) - cos(T))*R*.60",
+     "mx = mix(ex, ex2, v*g)",
+     "my = sin(t)*R*mix(1 - 2*v, 1, g)",
+     "cx = mix(ox + .03, .0, g)",
+     "cy = mix(oy - .355, -.135, g)",
+     "x = cx + turnx(mx - .02*g, my, .55)",
+     "y = cy + turny(mx - .02*g, my, .55)",
+     "z = .07 + .012*sin(u*pi)"
+    ],
+    "skin": [
+     "mott = noise(u*9, v*3, 2)",
+     "body = 0",
+     "hot = .95 - .25*mott",
+     "gem = .35 - .15*mott",
+     "glow = .3",
+     "spark = .5 - .2*mott",
+     "wait = .9"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "voice",
+   0.6
+  ],
+  "beat": 0.4,
+  "swell": [
+   "breath",
+   0.04
+  ]
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 45
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ },
+ "rare": "sometimes"
+}
