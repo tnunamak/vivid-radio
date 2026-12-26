@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { FAULTS, RUBRIC, judge, lean, planted, prompt, read, rulesOf, score, trust } from "./design.mjs";
-import { RULER, brief, climbs, fell, lifts } from "./evolve.mjs";
+import { RULER, brief, climbs, fell, lifts, ruled } from "./evolve.mjs";
 
 const all = (better, sure = 90) => Object.fromEntries([...Object.keys(RUBRIC), "again"].map(k => [k, { better, sure, why: "" }])), source = id => readFileSync(new URL("./games/" + id + ".mjs", import.meta.url), "utf8");
 test("every planted fault still changes the rules it names, and twins are twins", () => {
@@ -32,6 +32,11 @@ test("a new rule has to add to what was reached without it, held against the gam
 test("in Whole Root a climb counts how far somebody came, not how many points the last pull brought", () => {
   const { far, of } = RULER.root; assert.equal(far({ stage: 1, goal: 80, got: 0, score: 0 }), 0); assert.equal(far({ stage: 4, goal: 65000, got: 32500, score: 9e6 }), 3.5); assert.equal(far({ stage: 4, goal: 65000, got: 9e6, score: 9e9 }), 4); assert.equal(far({ stage: 9, goal: 0, got: 0, score: 1 }), 8); assert.equal(far({ won: true, stage: 9, goal: 0, got: 0 }), 9);
   assert.ok(brief("", {}, ["", ""], [], "", "", of).includes("counted in fields")); assert.ok(!brief("", {}, ["", ""], [], "").includes("counted in"));
+});
+test("in Whole Root practice is a lead in fields, a blind habit stays well behind, and no idea moves the ruler", () => {
+  const was = { score: { newcomer: 2.5 }, habit: { share: .32 }, seconds: { beginner: 190 }, pays: 1.19, lead: 1.2, quiet: 20 }; assert.deepEqual(fell({ ...was, pays: 1.1, lead: .9 }, was), []); assert.deepEqual(fell({ ...was, lead: .3 }, was), ["practice pays less"]); assert.deepEqual(fell({ ...was, lead: undefined }, was), [], "the strong player has not played yet");
+  assert.equal(fell({ ...was, habit: { share: .45 } }, was).length, 1); assert.ok(lifts({ ...was, lead: 1.8 }, was, "practice")); assert.ok(!lifts({ ...was, lead: 1.5 }, was, "practice")); assert.ok(RULER.root.runs >= 200);
+  const root = source("root"); for (const part of RULER.root.fixed) assert.ok(part.test(root), "no longer there: " + part); assert.equal(ruled("root", root, root + " "), root + " "); assert.throws(() => ruled("root", root, root.replace("GOALS = [80,", "GOALS = [40,")), /moved the ruler/); assert.throws(() => ruled("root", root, root.replace("STAGES = 9", "STAGES = 5")), /moved the ruler/);
 });
 test("a climb for somebody new keeps nothing that leaves them where they were", () => {
   const got = newcomer => ({ score: { newcomer } }); assert.ok(lifts(got(36), got(23))); assert.ok(!lifts(got(30), got(23))); assert.ok(!lifts(got(23), got(23)));

@@ -18,11 +18,12 @@ import { HANDS as CLUMSY, NEWCOMERS } from "./newcomer.mjs";
 
 const FILE = fileURLToPath(import.meta.url), PRACTICE = 2100, HELD = 9100, SECONDS = 600, HANDS = 10;
 // What a change may never do, whatever the judges say. `was` is the game as it is, on the same matches.
+// `lead` is there only where a game has a ruler of its own (RULER, below): how much further a strong player comes than a beginner.
 export const GATES = [
-  ["a habit without looking earns more", (now, was) => now.habit.share <= Math.max(.5, was.habit.share + .03)],
+  ["a habit without looking earns more", (now, was) => now.habit.share <= Math.max(was.lead == null ? .5 : .4, was.habit.share + .03)],
   ["a beginner is out much sooner", (now, was) => now.seconds.beginner >= Math.min(20, was.seconds.beginner * .8)],
   ["somebody new gets less", (now, was) => (now.score.newcomer ?? 0) >= (was.score.newcomer ?? 0) * .9],
-  ["practice pays less", (now, was) => now.pays >= Math.max(1.1, Math.min(4, was.pays * .95))], // four times a beginner is plenty: past that the number only jumps
+  ["practice pays less", (now, was) => was.lead == null ? now.pays >= Math.max(1.1, Math.min(4, was.pays * .95)) : (now.lead ?? Infinity) >= .6], // four times a beginner is plenty: past that the number only jumps
   ["it goes quiet for longer", (now, was) => now.quiet <= Math.max(6, was.quiet * 1.25)],
 ];
 /** Is a step worth its rule? Both heights are against the game the climb began with. */
@@ -44,13 +45,14 @@ export const foresee = (game, { looks, then = 0, ahead, shake, worth }) => (s, m
 };
 // Where points grow with every step deeper, a score says how lucky the last pull was, not how good the hand is: in Whole Root a beginner
 // had 12 million and a strong player 65. There the ruler is how far they came: fields filled, of nine, and the part of the next one.
-export const RULER = { root: { of: "fields filled, out of nine", far: s => s.won ? 9 : s.stage - 1 + (s.goal ? Math.min(1, s.got / s.goal) : 0) } };
-const SKILL = { beginner: .35, ordinary: .7, strong: 1 }, RUNS = 12;
+// With 12 matches luck alone turned down a third of unchanged games, so it takes 200. An idea may not move the ruler itself: `fixed` must stay as it is.
+export const RULER = { root: { of: "fields filled, out of nine", runs: 200, fixed: [/export const GOALS = .*/, /\bSTAGES = \d+/, /\bprice: \[[^\]]*\]/], far: s => s.won ? 9 : s.stage - 1 + (s.goal ? Math.min(1, s.got / s.goal) : 0) } };
+const SKILL = { beginner: .35, ordinary: .7, strong: 1 };
 async function match({ file, id, who, seed }) {
   const game = (await import(pathToFileURL(file))).default, { play } = await import(pathToFileURL(join(file, "../../kit/mind.mjs"))); let best = 0, at = 0, quiet = 0;
   const how = who === "strong" && SIGHT[id] ? { hand: foresee(game, SIGHT[id]) } : who === "newcomer" ? { hand: NEWCOMERS[id](CLUMSY.newcomer), pick: (s, ask, r) => r.int(ask.cards.length) } : who in SKILL ? { skill: SKILL[who] } : { hand: { ...ANY, ...game.tricks }[who] };
   const { s } = play(game, { seed, seconds: SECONDS, ...how, each: ({ s }) => { if (s.score > best) { best = s.score; at = s.t; } quiet = Math.max(quiet, s.t - at); } });
-  if (!Number.isFinite(s.score)) throw new Error("The score is not a number"); return { score: RULER[id] ? RULER[id].far(s) : s.score, seconds: s.t, quiet, tick: s.tick };
+  const score = RULER[id] ? RULER[id].far(s) : s.score; if (!Number.isFinite(s.score) || !Number.isFinite(score)) throw new Error("The score is not a number"); return { score, seconds: s.t, quiet, tick: s.tick };
 }
 // Many matches at once, each to its own end: cut short, a careful player and a hasty one look the same. One that never comes back is stopped.
 async function matches(jobs, wait = 400000) {
@@ -61,14 +63,14 @@ async function matches(jobs, wait = 400000) {
 // The middle of a dozen matches still jumps; the mean of their logarithms uses every match and no single lucky one carries it.
 const typicalOf = id => RULER[id] ? list => list.reduce((t, r) => t + r.score, 0) / list.length : list => Math.exp(list.reduce((t, r) => t + Math.log(1 + r.score), 0) / list.length) - 1;
 export async function played(file, id, from, was = null) {
-  const typical = typicalOf(id), points = RULER[id] ? n => +n.toFixed(2) : Math.round;
+  const RUNS = RULER[id]?.runs ?? 12, typical = typicalOf(id), points = RULER[id] ? n => +n.toFixed(2) : Math.round;
   try {
     const game = (await import(pathToFileURL(file))).default, habits = Object.keys({ ...ANY, ...game.tricks }), many = (who, n = RUNS) => Array.from({ length: n }, (_, i) => ({ file, id, who, seed: from + i * 13 })), split = (list, whos) => Object.fromEntries(whos.map((w, i) => [w, list.slice(i * RUNS, (i + 1) * RUNS)]));
     const twice = await matches([many("ordinary", 1)[0], many("ordinary", 1)[0]]); if (twice[0].score !== twice[1].score || twice[0].tick !== twice[1].tick) throw new Error("The same match came out differently"); // or no run could be replayed
     const fresh = NEWCOMERS[id] ? ["newcomer"] : [], whos = [...fresh, "beginner", "ordinary", ...habits], got = split(await matches(whos.flatMap(w => many(w))), whos), base = typical(got.ordinary) || 1, [name, share] = habits.map(k => [k, typical(got[k]) / base]).sort((a, b) => b[1] - a[1])[0];
     const facts = { score: { ...(fresh.length && { newcomer: points(typical(got.newcomer)) }), beginner: points(typical(got.beginner)), ordinary: points(base) }, seconds: { beginner: Math.round(middle(got.beginner.map(r => r.seconds))), ordinary: Math.round(middle(got.ordinary.map(r => r.seconds))) }, quiet: +middle(got.ordinary.map(r => r.quiet)).toFixed(1), habit: { name, share: +share.toFixed(2) } };
     if (was && fell({ ...facts, pays: Infinity }, was).length) return facts; // the strong player is slow, and this one is out already
-    got.strong = await matches(many("strong")); facts.score.strong = points(typical(got.strong)); facts.seconds.strong = Math.round(middle(got.strong.map(r => r.seconds))); facts.pays = +(typical(got.strong) / (typical(got.beginner) || 1)).toFixed(2); return facts;
+    got.strong = await matches(many("strong")); facts.score.strong = points(typical(got.strong)); facts.seconds.strong = Math.round(middle(got.strong.map(r => r.seconds))); facts.pays = +(typical(got.strong) / (typical(got.beginner) || 1)).toFixed(2); if (RULER[id]) facts.lead = +(typical(got.strong) - typical(got.beginner)).toFixed(2); return facts;
   } catch (e) { return { broken: String(e.message).slice(0, 160) }; }
 }
 const several = async (list, at, work) => { const out = [], left = list.map((x, i) => [x, i]); await Promise.all(Array.from({ length: at }, async () => { for (let q; q = left.shift();) out[q[1]] = await work(q[0]); })); return out; };
@@ -100,13 +102,13 @@ export const CARELESS = [
   LENSES[0],
   ["the wrong moment", "Sections 3, 5 and 18: let there be moments, clearly shown, in which the usual act is a mistake, and a better answer that is as easy to do. A thumb that repeats itself walks into them."],
 ];
-export const lifts = (now, was, aim = "newcomer") => aim === "practice" ? now.pays >= was.pays * 1.2 : aim === "careful" ? now.habit.share <= was.habit.share * .75 : now.score.newcomer >= was.score.newcomer * 1.5;
-const missed = (now, aim) => aim === "practice" ? "practice pays only " + now.pays + " times" : aim === "careful" ? "a habit without looking still earns " + now.habit.share + " of an ordinary player" : "somebody new gets " + now.score.newcomer + ", not half as much again";
+export const lifts = (now, was, aim = "newcomer") => aim === "practice" ? was.lead == null ? now.pays >= was.pays * 1.2 : now.lead >= was.lead + .5 : aim === "careful" ? now.habit.share <= was.habit.share * .75 : now.score.newcomer >= was.score.newcomer * 1.5;
+const missed = (now, aim) => aim === "practice" ? now.lead == null ? "practice pays only " + now.pays + " times" : "a strong player is only " + now.lead + " ahead" : aim === "careful" ? "a habit without looking still earns " + now.habit.share + " of an ordinary player" : "somebody new gets " + now.score.newcomer + ", not half as much again";
 export const brief = (source, facts, lens, tried, book, cause = "", unit = "") => `You improve a small phone game for one thumb. Its complete code is below, after the handbook it is judged by.
 
 Look through this lens: ${lens[0]}. ${lens[1]}
 
-What simulated players show about the game as it is: ${JSON.stringify(facts)}. (habit.share: what the best habit that never looks earns, compared with an ordinary player. pays: a strong player's score over a beginner's. score.newcomer: somebody clumsy who does only what the one line of instructions says. A newcomer who earns less than the habit is a fault.${unit ? " Every score here is counted in " + unit + ", not in points." : ""})
+What simulated players show about the game as it is: ${JSON.stringify(facts)}. (habit.share: what the best habit that never looks earns, compared with an ordinary player. pays: a strong player's score over a beginner's. score.newcomer: somebody clumsy who does only what the one line of instructions says. A newcomer who earns less than the habit is a fault.${unit ? " Every score here is counted in " + unit + ", not in points, and lead says how many more a strong player fills than a beginner. Leave the goals, their price and the number of fields as they are." : ""})
 ${cause ? "Seen in their matches: " + cause + " Your ideas should answer this cause, and still ask something of a good player: judges turn down plain help.\n" : ""}${tried.length ? "Already tried, and why each fell:\n" + tried.map(t => "- " + t).join("\n") + "\n" : ""}
 Propose 3 different changes. Each is ONE idea that a player would notice within a minute and could tell a friend in one sentence. It keeps what the game is, adds no menu, currency, level or number to read, and adds no rule that changes no decision. Prefer to change or remove a rule over adding one. If something new can happen, draw it, so that it is seen before it matters, and give it an answer in sound and picture through s.emit with an event that fx already knows, or one you add to fx. If the one line of instructions no longer fits, change it. If the simulated player in bot() would play the changed game foolishly, teach it the new thing too, in the way an ordinary person would do it: with its present error and hesitation kept.
 Rules of the code: the same seed and finger must give the same match, so chance comes only from s.r (s.r(), s.r.int(n), s.r.in(a, b), s.r.pick(list)), time only from dt and s.t, and everything that lasts is kept on s as plain data. Leave id and edition alone.
@@ -117,6 +119,7 @@ Answer with JSON only: [{"name": "two to four words", "idea": "one sentence for 
 ${book}
 === CODE ===
 ${source}`;
+export function ruled(id, was, now) { for (const part of RULER[id]?.fixed ?? []) if (was.match(part)?.[0] !== now.match(part)?.[0]) throw new Error("It moved the ruler: " + part.source.slice(0, 40)); return now; }
 function change(source, edits) { for (const [old, now] of edits) { const n = source.split(old).length - 1; if (n !== 1) throw new Error((n ? n + " places have" : "Nothing has") + " the text: " + old.slice(0, 60)); source = source.replace(old, () => now); } return source; }
 const think = (text, model) => new Promise((done, fail) => { const p = spawn("claude", ["-p", "--model", model, "--tools", "", "--no-session-persistence", "--setting-sources", "", "--system-prompt", "You are a game designer who writes exact, small code changes. You answer with JSON only."], { cwd: tmpdir() }); let out = "", err = ""; p.stdout.on("data", d => out += d); p.stderr.on("data", d => err += d); p.on("close", code => { try { if (code) throw new Error(err || out); done(JSON.parse(out.match(/\[[\s\S]*\]/)[0])); } catch (e) { fail(new Error(String(e.message).slice(0, 200))); } }); p.stdin.end(text); });
 
@@ -132,7 +135,7 @@ else if (isMainThread && process.argv[1] === FILE) {
   for (let round = 1; round <= rounds; round++) {
     const was = await played(put("now-" + round, source), id, PRACTICE); console.log("\nround " + round + ", as it is: " + JSON.stringify(was)); if (was.broken) break;
     const asked = (await several(lenses, 4, async lens => { const twice = async text => { try { return await think(text, ideas); } catch { return think(text, ideas); } }; try { return (await twice(brief(source, was, lens, said.filter(t => t.end !== "kept").map(t => t.name + " (" + t.idea + "): " + (t.why ?? t.end)), book, cause, RULER[id]?.of))).slice(0, per); } catch (e) { console.log("no ideas: " + e.message); return []; } })).flat();
-    const alive = (await several(asked, 1, async t => { t.id = ++n; t.round = round; try { t.source = change(source, t.edit); } catch (e) { log({ ...t, edit: undefined, end: "broken", why: e.message }); return null; } t.file = put(id + "-" + t.id, t.source); t.facts = await played(t.file, id, PRACTICE, was); const why = t.facts.broken ? [t.facts.broken] : fell({ pays: Infinity, ...t.facts }, was); if (aim && !t.facts.broken && !(aim === "practice" && why.length) && !lifts(t.facts, was, aim)) why.push(missed(t.facts, aim)); if (why.length) { log({ round, id: t.id, name: t.name, idea: t.idea, facts: t.facts, end: "fell", why: why.join("; ") }); return null; } return t; })).filter(Boolean);
+    const alive = (await several(asked, 1, async t => { t.id = ++n; t.round = round; try { t.source = ruled(id, source, change(source, t.edit)); } catch (e) { log({ ...t, edit: undefined, end: "broken", why: e.message }); return null; } t.file = put(id + "-" + t.id, t.source); t.facts = await played(t.file, id, PRACTICE, was); const why = t.facts.broken ? [t.facts.broken] : fell({ pays: Infinity, ...t.facts }, was); if (aim && !t.facts.broken && !(aim === "practice" && why.length) && !lifts(t.facts, was, aim)) why.push(missed(t.facts, aim)); if (why.length) { log({ round, id: t.id, name: t.name, idea: t.idea, facts: t.facts, end: "fell", why: why.join("; ") }); return null; } return t; })).filter(Boolean);
     await several(alive, 3, async t => { const all = await judge(source, t.source, { judges: 4, model }), r = score(all.map(q => q.lean), trusted); Object.assign(t, { total: r.total, by: r.by, tricks: all.map(q => q.said.trick[q.turned ? "A" : "B"]) }); log({ round, id: t.id, name: t.name, idea: t.idea, facts: t.facts, total: r.total, by: r.by, tricks: t.tricks, end: r.total >= 12 && r.by.again > .1 ? "liked" : "worse" }); });
     // The game as it is, on the matches nobody has seen: once for all the ideas of this round. Without it nothing can be compared.
     let base = null; const held = async () => { for (let n = 0; n < 2 && !base; n++) { const f = await played(join(box, "games", "now-" + round + ".mjs"), id, HELD); if (f.broken) console.log("the game itself did not play: " + f.broken); else base = f; } if (!base) throw new Error("The game itself could not be played on fresh matches"); return base; };

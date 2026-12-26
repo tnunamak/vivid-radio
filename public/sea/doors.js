@@ -108,13 +108,13 @@ body.atDoor :is(.shell,.welcome,#rising){visibility:hidden}
       if (!way.stage && left) { left = 0; home(); return }
       if (way.stage === "back" || way.stage === "home") { left = 1; if (way.stage === "home") { frame.style.visibility = "hidden"; document.body.classList.remove("atDoor") } return }
       if (inside && !way.stage) return // let in without a flight (less motion): the game lies in its place already
-      const box = canvas.getBoundingClientRect(); hole = openingOn(gate, world.camera, box)
+      const top = world.water.looks ? under(document.getElementById("seaBack")) : 84, box = canvas.getBoundingClientRect(); hole = openingOn(gate, world.camera, box)
       const it = lab(), seen = hole && hole.r > 6 && hole.x > -hole.r && hole.x < wide + hole.r && hole.y > -hole.r && hole.y < high + hole.r, going = way.stage === "go"
       frame.style.visibility = seen || going ? "visible" : "hidden"
       const near = hole && hole.r > Math.min(wide, high) * .07; if (it && it.rests === !!(near || going)) it.rest(!(near || going)) // a far one is a still picture
       const lay = layBehind(hole, wide, high); frame.style.transform = lay.s === 1 && !lay.x && !lay.y ? "" : `translate(${lay.x.toFixed(1)}px,${lay.y.toFixed(1)}px) scale(${lay.s.toFixed(4)})`
       const label = seen && near && way.ready && it?.able && name(), says = label ? "Play " + label : ""
-      if (says) { if (title.textContent !== says) { title.textContent = says; told.textContent = been() ? "" : "Plays are recorded without names"; sized = [sign.offsetWidth, sign.offsetHeight] } const [w, h] = sized; sign.style.transform = `translate(${clamp(hole.x - w / 2, 12, wide - w - 12).toFixed(1)}px,${clamp(hole.y + hole.r * 1.05 + 10, world.water.looks ? under(document.getElementById("seaBack")) : 84, high * .74 - h).toFixed(1)}px)` }
+      if (says) { if (title.textContent !== says) { title.textContent = says; told.textContent = been() ? "" : "Plays are recorded without names"; sized = [sign.offsetWidth, sign.offsetHeight] } const [w, h] = sized; sign.style.transform = `translate(${clamp(hole.x - w / 2, 12, wide - w - 12).toFixed(1)}px,${clamp(hole.y + hole.r * 1.05 + 10, top, high * .74 - h).toFixed(1)}px)` }
       sign.classList.toggle("on", !!says)
     },
     /** A tap on the opening itself is the plainest way in. */
