@@ -1,7 +1,7 @@
 // The colossal being: a thin land wrapped round a night. It lies back asleep, and it is never seen whole:
 // a brow that goes up into cloud, a hand like a coast, and slopes of folded ground with a night and one small world inside.
 import {FINGERS, face, grip, hand, sculpt} from "./figure-form.js"
-import {breathAt, cellTable, clothCorners, CLOTH, CLOTH_CORNERS, LOOK} from "./figure-cloth.js"
+import {breathAt, cellTable, clothCorners, clothVisibility, CLOTH, CLOTH_CORNERS, LOOK} from "./figure-cloth.js"
 import {body, dwell} from "./figure-place.js"
 
 export const SIZE = 14 // metres in one unit: the face is 28 m from chin to crown, and all of it would be near 200 m
@@ -56,8 +56,8 @@ void main(){
   handGroup.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y, z), y, z)); handGroup.position.set(1.02, -1.42, .36); handGroup.scale.setScalar(.92)
 
   // ---- the folds
-  const corners = clothCorners(ctx)
-  const sheet = (a, b) => { const g = new THREE.PlaneGeometry(1, 1, a, b); g.translate(.5, .5, 0); return g }
+  const corners = clothCorners(ctx), patches = strong ? null : clothVisibility(THREE)
+  const sheet = (a, b) => { const g = new THREE.PlaneGeometry(1, 1, a, b); g.translate(.5, .5, 0); if (patches) g.index.setUsage(THREE.DynamicDrawUsage); return g }
   const robeGeo = sheet(Math.round(290 / k), Math.round(290 / k)), liningGeo = sheet(Math.round(190 / k), Math.round(190 / k)), robeFar = sheet(Math.round(230 / k), Math.round(230 / k)), robeLast = sheet(Math.round(130 / k), Math.round(130 / k)), bowlGeo = sheet(Math.round(90 / k), Math.round(90 / k))
   const clothMat = (part, side, lined) => material(CLOTH_CORNERS + /* glsl */`
 varying vec3 vP,vN,vH; varying vec4 vC; varying vec2 vU;
@@ -172,7 +172,8 @@ void main(){ gl_FragColor=smallWorld(vP,vO,normalize(vR),normalize(vS),distance(
       bowl.visible = wide >= 0 && !below; hull.visible = wide >= 0 && (below || !over); heart.visible = off(-1.55, -1.95, -1.05, .6) >= 0
       const solid = own.uFade.value > .998; // stepped aside it pales into the haze, but stays whole
       for (const [o, mesh, edge] of fronts) { o.visible = edge.visible = solid && mesh.visible; o.geometry = edge.geometry = mesh.geometry; mesh.material.uniforms.uCut.value = solid ? 1 : 0 }
-      if (corners) for (const [mesh, part, passes] of cloth) if (passes.some(inPicture)) corners.use(mesh, part, n)
+      patches?.begin(camera, root)
+      for (const [mesh, part, passes] of cloth) if (passes.some(inPicture) && (!patches || patches.use(mesh.geometry, part))) corners?.use(mesh, part, n)
     },
     dispose() { home.dispose(); corners?.dispose(); own.uCells3.value.dispose(); delete water.figure; for (const x of [empty, ...form.head, ...form.palm, robeGeo, liningGeo, robeFar, robeLast, bowlGeo, ballGeo, ballMat, ...skins, ...fronts.flatMap(([o, , edge]) => [o.material, edge.material])]) x.dispose() },
   }

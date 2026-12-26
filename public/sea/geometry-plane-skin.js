@@ -24,6 +24,7 @@ export function createSkin(ctx) {
   const uniforms = {...water.uniforms, ...own}, object = new THREE.Group(); object.visible = false; object.name = "plane"
   // Rings of a web, fine at the wound and as wide as the horizon at the end. No level of detail is needed.
   const RINGS = phone ? 96 : 150, SPOKES = phone ? 96 : 160, P = [], I = []
+  const radii = Array.from({length: RINGS + 1}, (_, i) => .12 * Math.expm1(12 * i / RINGS)), chord = Math.cos(Math.PI / SPOKES), indicesPerRing = SPOKES * 6
   for (let i = 0; i <= RINGS; i++) for (let j = 0; j <= SPOKES; j++) P.push(i / RINGS, j / SPOKES * Math.PI * 2, i)
   for (let i = 0; i < RINGS; i++) for (let j = 0; j < SPOKES; j++) { const a = i * (SPOKES + 1) + j, b = a + SPOKES + 1; I.push(a, b, a + 1, a + 1, b, b + 1) }
   const web = new THREE.BufferGeometry(); web.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); web.setIndex(I)
@@ -83,6 +84,26 @@ void main(){
 }`, fragmentShader: water.glsl + BODY + /* glsl */`varying vec3 p,n; varying vec4 D; varying float v,S,A; uniform sampler2D uGrain;
 void main(){ vec3 V=normalize(cameraPosition-p),N=normalize(n); if(dot(N,V)<0.)N=-N; float h=smoothstep(.55,.75,v); vec4 a=texture2D(uGrain,vec2(A*.955+D.x+.12*sin(v*9.),D.y+v*.35)),b=texture2D(uGrain,vec2(A*2.865,D.y+v*.9)),wide=texture2D(uGrain,vec2(A*.1592,v*.8+D.w)); float strand=a.r*.6+b.r*.4; N=normalize(N+cross(N,vec3(.3,.9,.2))*(strand-.42)*1.5);
   vec3 alb=mix(vec3(.20,.03,.17),mix(vec3(.80,.30,.16),vec3(.10,.32,.34),smoothstep(.35,.7,D.z*.5+wide.a*.6)),h)*(.12+1.7*strand*strand+.3*strand); alb=mix(alb,vec3(.95,.82,.62),smoothstep(.93,1.,v)*.7); vec3 c=seaLight(alb,N,V,p,.30+.25*h,mix(.25,1.,smoothstep(0.,.3,v))*mix(.45,1.,smoothstep(.15,.6,strand)))+alb*pow(1.-abs(dot(N,V)),2.5)*uSunColor*.5; gl_FragColor=vec4(seaFog(c,p),1.); }`})
-  for (const g of [buds, giants]) { const m = new THREE.Mesh(g, flesh); m.frustumCulled = false; m.userData.shadow = false; object.add(m) }
-  return {object, own, order() {}, dispose() { web.dispose(); buds.dispose(); giants.dispose(); stuff.dispose(); flesh.dispose(); tex.dispose() }}
+  const [short, tall] = [buds, giants].map(g => { const m = new THREE.Mesh(g, flesh); m.frustumCulled = false; m.userData.shadow = false; object.add(m); return m })
+  const eye = new THREE.Vector3()
+  const draw = () => {
+    if (!object.visible) return
+    short.visible = own.uGrow.value > 0; tall.visible = own.uTall.value > 0
+    const camera = ctx.camera.position, hole = own.uHole.value, reach = own.uReach.value
+    eye.copy(camera).sub(own.uFoot.value)
+    const x = eye.dot(own.uAxisX.value), y = eye.dot(own.uAxisY.value), z = eye.dot(own.uAxisN.value)
+    // The fragment fades out below .07 at the horizon and above at most reach + .0012.
+    // Bound the world-space ray for a whole ring, including the chord between its vertices.
+    const grazing = .06999, front = reach + .00121, slack = .02 + camera.length() * 1e-6
+    const depth = Math.max(2.46, Math.abs(own.uPress.value.x)) + .62 + 1.10 + slack // folds, travelling ring and rolled lip
+    const apart = Math.hypot(x - hole.x, y - hole.y) + .55 + slack
+    const outer = (Math.abs(z) + depth) * Math.sqrt(1 / (grazing * grazing) - 1)
+    const inner = front < 1 ? Math.max(0, Math.abs(z) - depth) * Math.sqrt(1 / (front * front) - 1) : 0
+    let end = front > grazing ? RINGS : 0, first = 0
+    while (end > 0 && chord * (radii[end - 1] * .99999 + .74 * hole.z) - apart > outer) end--
+    while (first < end && radii[first + 1] * 1.00001 + 1.26 * hole.z + apart < inner) first++
+    mesh.visible = first < end
+    web.setDrawRange(first * indicesPerRing, (end - first) * indicesPerRing)
+  }
+  return {object, own, draw, dispose() { web.dispose(); buds.dispose(); giants.dispose(); stuff.dispose(); flesh.dispose(); tex.dispose() }}
 }
