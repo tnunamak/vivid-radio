@@ -147,6 +147,17 @@ function trunk(g, d) {
   pen(g, collar, u(.081, .116), .085 * k, .058 * k, c.bright);
   facet(g, collar, u(.15, .089), u(-.015, .047), c.silk);
   point(g, u(-.137, .12), .046 * k, c.trim);
+  // A pale fork in the silhouette lets the eye follow the player even
+  // with the colour turned down. Keep its ink edge against the moon.
+  if (d.suit.silk === -1) {
+    const knot = u(-.156, .35), end = u(.135, .334), edge = 0xfff7de;
+    pen(g, knot, end, k * .144, k * .083, ink);
+    pen(g, knot, end, k * .092, k * .051, edge);
+    const fold = u(-.22, .634), tip = u(-.526, .587 + .043 * Math.sin(d.phase));
+    brush(g, knot, fold, tip, .16 * k, .176 * k, .032 * k, ink, .95, 6);
+    brush(g, knot, fold, tip, .106 * k, .129 * k, 0, edge, .96, 6);
+    brush(g, knot, u(-.326, .484), u(-.473, .387), .086 * k, .08 * k, 0, edge, 1, 5);
+  }
 }
 
 function leg(g, d, front) {

@@ -121,6 +121,29 @@ test("the red scarf stays red when the moon turns a lone diver into a shadow", (
   assert.equal(red(stranger), false);
 });
 
+test("only the player has the light forked ribbon, even when everyone wears the same shadow", () => {
+  const s = start(8), group = choreography();
+  s.awake = true; s.focus = null;
+  for (const b of s.bodies) Object.assign(b, { x: s.moon, y: K.moon });
+  group.reset(s);
+  const v = lens(s, 400, 720);
+  for (const m of group.dancers) {
+    const d = pose(s, v, m, .2);
+    aim(s, d, null);
+    const strokes = [];
+    paintDiver({
+      tri: noop, disc: noop, quad: noop,
+      line(x, y, u, v, width, colour, alpha, end) {
+        if (colour === 0xfff7de && end === 0) strokes.push({ u, v });
+      },
+    }, d, .2, false);
+    if (d.hero) {
+      assert.equal(strokes.length, 2);
+      assert.ok(Math.hypot(strokes[0].u - strokes[1].u, strokes[0].v - strokes[1].v) > .11 * d.k);
+    } else assert.equal(strokes.length, 0);
+  }
+});
+
 test("an open wrist crossing the red coat keeps its ring without washing out the coat", () => {
   const s = start(11), [p, b] = s.bodies, group = choreography();
   s.awake = true; s.focus = b.id;
