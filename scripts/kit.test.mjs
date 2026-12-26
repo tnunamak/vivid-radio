@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import {readFileSync, readdirSync} from "node:fs"
-import {execFileSync} from "node:child_process"
+import {execFileSync, spawnSync} from "node:child_process"
 const {read, run, WORDS} = await import("../public/sea/kit-words.js"), {check, goes, NEW, pair, standing, tidy, unlike} = await import("../public/sea/kit-check.js"), {bake, MOST} = await import("../public/sea/kit-make.js")
 const files = dir => Object.fromEntries(readdirSync(dir).filter(f => f.endsWith(".json") && f !== "shelf.json").map(f => [f.slice(0, -5), JSON.parse(readFileSync(dir + "/" + f, "utf8"))]))
 const out = files("public/kit"), held = files("scripts/kit/held"), ours = {...out, ...held}, known = files("scripts/kit/known"), shelf = JSON.parse(readFileSync("public/kit/shelf.json", "utf8")), copy = x => JSON.parse(JSON.stringify(x)), small = {kit: 1, id: "drop", name: "Drop", about: "A drop.", kind: "creature", size: 1, colours: [["#102040", "#ff8030", "#40e0d0"]],
@@ -72,4 +72,8 @@ test("what glows all over is told that it will look like plastic, and what has o
 test("whoever goes on finds in the guide how to film, what the bar is, and what each waiting one still needs", () => {
   const held = JSON.parse(readFileSync("scripts/kit/held.json", "utf8")), text = execFileSync(process.execPath, ["scripts/kit.mjs", "--words"], {encoding: "utf8"}); assert.deepEqual(Object.keys(held).sort(), readdirSync("scripts/kit/held").map(f => f.slice(0, -5)).sort(), "one line in held.json for each file in held/")
   for (const [id, needs] of Object.entries(held)) assert.ok(needs.length > 20 && text.includes(needs), id); for (const word of ["--sketch", "--sea", "--shelf", "THE BAR", ...Object.keys(out)]) assert.ok(text.includes(word), word)
+})
+test("a slip in how a film is ordered is told as a slip, and never as a failure of what was to be filmed", () => {
+  const ask = (...more) => spawnSync(process.execPath, ["scripts/kit.mjs", "public/kit/fans.json", ...more], {encoding: "utf8", env: {...process.env, VK_ICD_FILENAMES: ""}})
+  for (const more of [["--late", "ten"], ["--late", "-3"], ["--late", "1e9"], ["--late", "500"], ["--late"], ["--drawn", "red"], ["--drawn"]]) { const got = ask(...more); assert.equal(got.status, 1, more.join(" ")); assert.match(got.stdout, /Nothing was filmed/, more.join(" ")); assert.doesNotMatch(got.stdout, /PASSED|REFUSED|NO /) }
 })
