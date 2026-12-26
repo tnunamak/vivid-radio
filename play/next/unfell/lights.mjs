@@ -205,7 +205,8 @@ export function beacons(gl) {
     const c = SIDE[s.turn], dir = s.turn ? 1 : -1;
     if (end === END) {
       const live = s.phase === "hold" || s.cursor === END;
-      sign(0, p.x[END], SEA - 4, live ? 56 : 43, SIDE[p.side], live ? 1 : .76);
+      const close = 1 - Math.min(1, Math.abs(p.x[END] - W / 2) / 47);
+      sign(0, p.x[END], SEA - 4, (live ? 56 : 43) - close * 7, SIDE[p.side], live ? 1 : .76);
       // A narrow win can put the sun right on the dividing line. A
       // spray of light always leans towards the shore it belongs to.
       if (live) {
@@ -261,7 +262,7 @@ export function beacons(gl) {
       sign(5, x, y, 21, c, arc * (win ? .42 : .92), dir);
       sign(5, x - dir * 12, y, 17, c, arc * (win ? .27 : .67), dir);
     }
-    sign(3, 200, SEA + 1, 9, [.54, .81, .85], .82, .42);
+    sign(3, 200, SEA + 13, 9, [.54, .81, .85], .82, .42);
     const age = s.fast ? s.age * 2 : s.age;
     for (let side = 0; side < 2; side++) {
       const c = SIDE[side];

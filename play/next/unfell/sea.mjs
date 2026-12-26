@@ -47,13 +47,22 @@ vec3 tide(float depth){
   c+=(vec3(.08,.26,.29)+lightFog*.23)*crest;
   c+=vec3(.06,.15,.14)*soft(depth*.12)*(.25+wave.y);
   float width=6.+depth*.29;
-  float dx=at.x-sun.x+.71*distort.x;
+  // At the dividing line a difference of one point is invisible.
+  // The light runs along its shore before breaking across the chop.
+  float closeCall=1.-smoothstep(12.,87.,abs(sun.x-200.));
+  float pull=(2.*sun.z-1.)*closeCall;
+  float runOut=1.-exp2(-depth*.043);
+  float dx=at.x-sun.x-pull*runOut*79.+.71*distort.x;
   float bloom=soft(dx/(width*2.1));
   float path=soft(dx/width);
   float glint=soft(slope.y*8.)+.61*silver+.47*crest;
   vec3 color=mix(amber,violet,sun.z);
   c+=color*(.17*bloom+.63*path*glint)*sun.y*(1.-.64*z);
   c+=mix(color,vec3(1.,.9,.66),.56)*sun.y*path*path*pow(sat(glint),3.)*(.93-.62*z);
+  float lineUp=soft(dx/(width*1.35));
+  float whiteCap=soft((slope.y-.076)*5.);
+  float glow=closeCall*lineUp*sun.y*(1.-.91*z);
+  c+=color*glow*(.58+.37*whiteCap+.22*silver);
   c+=vec3(.42,.66,.65)*silver*(.22+.5*ring);
   c+=vec3(.34,.68,.59)*sat(ring)*(.28+chop.y*.46);
   float coast=smoothstep(.0,.27,abs(at.x-200.)/200.);
