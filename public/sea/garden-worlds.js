@@ -298,10 +298,11 @@ export function* carve(form, h, {sun}) {
     if (i && j && s !== V[e + sz] < 0) quad(slot[e - sx - sy], slot[e - sy], slot[e - sx], slot[e], !s) } }
   for (let l = 0; l < live.length; l += 3) { if (l % 600 === 597) yield; for (let c = 0; c <= B; c++) for (let b = 0; b <= B; b++) { const e = ((live[l + 2] + c) * ny + live[l + 1] + b) * nx + live[l]; V.fill(1e3, e, e + B + 1); slot.fill(-1, e, e + B + 1) } } lent.dirty = false
   yield
-  const count = P.length / 3, pos = new Float32Array(P), nor = new Float32Array(count * 3), info = new Float32Array(count * 4)
+  const count = P.length / 3, pos = new Float32Array(P), nor = new Float32Array(count * 3), info = new Float32Array(count * 4); let radius2 = 0
   for (let v = 0; v < count; v++) { const e = v * 3, s = surface(form, pos[e], pos[e + 1], pos[e + 2], h, sun); pos[e] = s.x; pos[e + 1] = s.y; pos[e + 2] = s.z; nor[e] = s.nx; nor[e + 1] = s.ny; nor[e + 2] = s.nz
+    radius2 = max(radius2, pos[e] * pos[e] + pos[e + 1] * pos[e + 1] + pos[e + 2] * pos[e + 2])
     info[v * 4] = s.ao; info[v * 4 + 1] = s.sun; info[v * 4 + 2] = form.mat ? form.mat(s.x, s.y, s.z) : 0; info[v * 4 + 3] = form.stripe ? form.stripe(s.x, s.y, s.z) : 0; if (v % few === few - 1) yield }
-  return {position: pos, normal: nor, info, index: count > 65535 ? new Uint32Array(I) : new Uint16Array(I), count}
+  return {position: pos, normal: nor, info, index: count > 65535 ? new Uint32Array(I) : new Uint16Array(I), count, radius: sqrt(radius2)}
 }
 // Settle a point on to the surface, and learn which way it faces, how sheltered it is and whether the sun reaches it.
 const S = {x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, ao: 1, sun: 1}

@@ -132,9 +132,15 @@ float line(float x,float w){float f=abs(fract(x)-.5),e=fwidth(x); return smooths
 void main(){
   vec3 N=normalize(vN),V=normalize(cameraPosition-vP),M=normalize(vM),g=vec3(0.),g1,g2,g3; float wake=clamp(vWoken.x,0.,1.),met=clamp(vWoken.y,0.,1.);
   if(!gl_FrontFacing){N=-N;}
+#ifndef OPAQUE_ROCK
   if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>smoothstep(.5,3.,distance(vP,cameraPosition))*1.01) discard;
-  vec4 big=skin(vL*.13,M,0.,g1),fine=skin(vL*.7,M,0.,g2),dots=skin(vL*1.9,M,1.,g3); dots.x=mix(.62,dots.x,.30+.25*smoothstep(.35,.7,fine.x)); g3*=.5;
-  float patches=smoothstep(.40,.60,skin(vL*.031+.3,M,0.,g).x+.5*(big.x-.5)); g=vec3(0.);
+#endif
+  vec4 big=skin(vL*.13,M,0.,g1),fine=skin(vL*.7,M,0.,g2),dots=vec4(0.); g3=vec3(0.);
+  // Both material kinds are constant for the draw, so the texture gradients stay defined.
+  bool polypsA=uKindA==0.?uGround<1.5:uKindA<=4.,polypsB=uKindB==0.?uGround<1.5:uKindB<=4.;
+  if(polypsA||polypsB){dots=skin(vL*1.9,M,1.,g3); dots.x=mix(.62,dots.x,.30+.25*smoothstep(.35,.7,fine.x)); g3*=.5;}
+  float patches=0.;
+  if(uKindA==0.||uKindA==3.||uKindA==4.||uKindB==0.||uKindB==3.||uKindB==4.) patches=smoothstep(.40,.60,skin(vL*.031+.3,M,0.,g).x+.5*(big.x-.5)); g=vec3(0.);
   vec3 body=mix(uBodyA,uBodyB,patches),tip=mix(uTipA,uTipB,patches); body=mix(body,uBodyC,met); tip=mix(tip,uTipC,met);
   float ao=clamp(vInfo.x,0.,1.),sun=clamp(vInfo.y,0.,1.),l=length(vL),thin=0.,beat=.75+1.3*heart(distance(vP,uHeroPos)/25.);
   float kind=vInfo.z>.5?uKindB:uKindA; vec3 a=vec3(0.),glow=vec3(0.);
@@ -339,9 +345,15 @@ void main(){
   const colour = w => { if (w.families) return; const a = pick(hash(w.seed, 1, 5)), list = TAKES[w.kind]; w.families = [a, KIN[a][hash(w.seed, 2, 5) < .5 ? 0 : 1], ACCENT[a]]; w.growth = GROWTHS[list[Math.floor(hash(w.seed, 3, 5) * list.length)]] }
   const sunFor = w => { if (w.form.spin) return null; q0.set(...w.home).invert(); sunAt.copy(water.uniforms.uSun.value).normalize().applyQuaternion(q0); return [sunAt.x, sunAt.y, sunAt.z] }
   const fineness = (w, fine) => { const h = (fine ? Math.max(.13, w.R / 42) : Math.max(.24, w.R / 17)) / Math.sqrt(detail); return Math.max(w.R / (fine ? 60 : 46), Math.min(h, w.form.thin / (fine ? 1.6 : 1.05))) }
-  const spare = [], nothing = new THREE.BufferGeometry()
+  const spare = [], nothing = new THREE.BufferGeometry(), opaque = {OPAQUE_ROCK: 1}, soften = {}
+  // A single hidden triangle with the rock's attributes lets the opening draw both materials before a world needs them.
+  nothing.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, .1, 0, 0, 0, .1, 0], 3))
+  nothing.setAttribute("normal", new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3))
+  nothing.setAttribute("info", new THREE.Float32BufferAttribute(new Float32Array(12), 4)); nothing.setIndex([0, 1, 2])
   const wear = (w, solid) => { // the solid takes its place in the world's slot
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(solid.position, 3)); g.setAttribute("normal", new THREE.BufferAttribute(solid.normal, 3)); g.setAttribute("info", new THREE.BufferAttribute(solid.info, 4)); g.setIndex(new THREE.BufferAttribute(solid.index, 1))
+    // The surface can swell by at most this much. The close fade reaches three metres beyond it.
+    g.userData.fadeRadius = solid.radius + Math.min(w.R * .035, 1.1) + 3
     if (w.mesh) { w.coarse = w.mesh.geometry; w.fine = g; return } // both stay: draw() takes the fine one only near by
     const [a, b, c] = w.families.map(i => FAMILIES[i]), [ka, kb] = w.form.mats
     if (spare.length) { const mesh = w.mesh = spare.pop(), u = mesh.material.uniforms; mesh.geometry = g; u.uSlot.value = w.slot; u.uKindA.value = ka; u.uKindB.value = kb; u.uWindows.value = w.form.windows ?? 0; u.uCore.value = w.form.core ?? 0; u.uR.value = w.R; u.uSeed.value = w.seed % 97; u.uGround.value = w.growth.ground
@@ -351,7 +363,7 @@ void main(){
     w.mesh.userData.sift = sees => sees(here.set(...w.at), w.bound + 1.5)
   }
   function rock(g, slot, [a, b, c], ka, kb, form, R, seed, ground) {
-    const v = c => ({value: new THREE.Vector3(...c)}), mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({side: THREE.DoubleSide, vertexShader: rockVertex, fragmentShader: rockFragment, uniforms: {...shared, uSlot: {value: slot}, uKindA: {value: ka}, uKindB: {value: kb}, uWindows: {value: form.windows ?? 0}, uCore: {value: form.core ?? 0}, uR: {value: R}, uSeed: {value: seed % 97}, uGround: {value: ground},
+    const v = c => ({value: new THREE.Vector3(...c)}), mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({side: THREE.DoubleSide, defines: opaque, vertexShader: rockVertex, fragmentShader: rockFragment, uniforms: {...shared, uSlot: {value: slot}, uKindA: {value: ka}, uKindB: {value: kb}, uWindows: {value: form.windows ?? 0}, uCore: {value: form.core ?? 0}, uR: {value: R}, uSeed: {value: seed % 97}, uGround: {value: ground},
       uBodyA: v(a.body), uTipA: v(a.tip), uLampA: v(a.light), uBodyB: v(b.body), uTipB: v(b.tip), uBodyC: v(c.body), uTipC: v(c.tip), uLampC: v(c.light)}}))
     mesh.frustumCulled = false; mesh.renderOrder = 5; object.add(mesh); return mesh
   }
@@ -416,7 +428,10 @@ void main(){
 
   // ---- which worlds are up. known = every world near the camera, refreshed as it travels.
   let dressed = () => true // a page hands the worlds' shader to the card while it runs: no world shows itself before it stands
-  { const first = rock(nothing, 0, [FAMILIES[0], FAMILIES[0], FAMILIES[0]], 0, 0, {}, 1, 0, 0); first.visible = false; spare.push(first); if (ctx.patient) dressed = () => !!ctx.renderer.properties.get(first.material).currentProgram?.isReady() } // the first world to come wears this one: its shaders are there from the start
+  { const families = [FAMILIES[0], FAMILIES[0], FAMILIES[0]], first = rock(nothing, 0, families, 0, 0, {}, 1, 0, 0), close = rock(nothing, 0, families, 0, 0, {}, 1, 0, 0)
+    close.material.defines = soften; first.visible = close.visible = false; spare.push(close, first)
+    if (ctx.patient) dressed = () => !!ctx.renderer.properties.get(first.material).currentProgram?.isReady()
+  }
   let known = [], heldAt = new THREE.Vector3(1e9, 0, 0), job = null, jobFor = null, now = 0
   const AWAY = w => w.vast ? 112 : 72, away = (w, p) => Math.hypot(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z) - w.R
   const look = p => { heldAt.copy(p); known.length = 0; atlas.each(p.x, p.y, p.z, 172, w => { if (Math.hypot(w.x - p.x, w.y - p.y, w.z - p.z) - w.R < AWAY(w) + 12) { colour(w); atlas.pose(w, now); known.push(w) } }) }
@@ -531,8 +546,13 @@ void main(){
     const p = camera.position; camera.getWorldDirection(eye); const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + .05, scale = detailScale(ctx)
     for (const w of slots) { if (!w?.mesh) continue; here.set(w.at[0] - p.x, w.at[1] - p.y, w.at[2] - p.z); const D = here.length(), B = w.bound + 1.5
       w.mesh.visible = w.shown > 0 && (D < B + 6 || Math.acos(Math.max(-1, Math.min(1, here.dot(eye) / D))) < half + Math.asin(Math.min(1, B / D))); w.mesh.userData.casting = !w.mesh.visible && w.shown > 0 && !!water.throwsInto?.(here.add(p), B)
-      w.mesh.renderOrder = D / 400 // the nearest first, so what it hides is never coloured
-      if (w.fine) { const d = (D - w.R) / scale, near = w.vast ? 36 : 16; if (d < near) w.mesh.geometry = w.fine; else if (d > near + 4 || w.mesh.geometry !== w.fine) w.mesh.geometry = w.coarse } } }
+      w.mesh.renderOrder = D / 400; // the nearest first, so what it hides is never coloured
+      if (w.fine) { const d = (D - w.R) / scale, near = w.vast ? 36 : 16; if (d < near) w.mesh.geometry = w.fine; else if (d > near + 4 || w.mesh.geometry !== w.fine) w.mesh.geometry = w.coarse }
+      // At this distance every fragment survives the fade, so depth can reject hidden fragments early.
+      const radius = w.mesh.geometry.userData.fadeRadius, slack = .01 + Math.max(p.length(), D, radius) * 1e-6
+      const material = w.mesh.material, words = D > radius + slack ? opaque : soften
+      if (material.defines !== words) { material.defines = words; material.needsUpdate = true }
+    } }
   let turn = 0, first = true, prepared = false
   const fill = (within = 50) => { waits = false; const p = camera.position; if (p.distanceTo(heldAt) > 6) look(p); if (job) { while (!job.next().done); job = null } while (next(p) < within) while (!job.next().done); job = null; for (const w of slots) if (w && !w.mesh) drop(w) }
   object.userData.garden = (front = 1.3) => { // inspection only: finish everything that is wanted from where the camera now stands
@@ -557,6 +577,6 @@ void main(){
       gather(beds[turn++ % beds.length])
     },
     draw() { cull() },
-    dispose() { alone(); for (const w of slots) if (w) drop(w); for (const m of spare) m.material.dispose(); slotSheet.dispose(); for (const b of beds) { b.material.dispose(); for (const l of b.looks) { l.shadow?.g.dispose(); l.g.dispose() } } glow.dispose(); crossing.dispose(); flights.dispose(); skin.dispose() },
+    dispose() { alone(); for (const w of slots) if (w) drop(w); for (const m of spare) m.material.dispose(); nothing.dispose(); slotSheet.dispose(); for (const b of beds) { b.material.dispose(); for (const l of b.looks) { l.shadow?.g.dispose(); l.g.dispose() } } glow.dispose(); crossing.dispose(); flights.dispose(); skin.dispose() },
   }
 }
