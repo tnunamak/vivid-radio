@@ -12,12 +12,24 @@
 html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#082232;color:white}
 canvas{display:block;width:100%;height:100%;cursor:grab}
 canvas:active{cursor:grabbing}
-button{position:fixed;top:env(safe-area-inset-top);right:env(safe-area-inset-right);width:48px;height:48px;color:inherit;background:none;border:none;font:22px system-ui;cursor:pointer}
+header{position:fixed;inset:env(safe-area-inset-top) 0 auto;display:flex;justify-content:center;align-items:center;gap:10px;pointer-events:none}
+button{width:46px;height:46px;pointer-events:auto;color:inherit;background:none;border:none;font:22px system-ui;cursor:pointer}
+output{display:flex;gap:7px;align-items:center;color:#e3ffff}
+#red{color:#ff8060;flex-direction:row-reverse}
+output i{display:block;width:13px;height:13px;transform:rotate(45deg);border-radius:60% 10% 60% 10%;border:1.5px solid currentColor;background:#06213888}
+output i.full{background:currentColor;box-shadow:0 0 10px currentColor}
+#end{position:fixed;top:43%;width:100%;font:750 2rem/1.25 system-ui;text-align:center;text-shadow:0 2px 9px #062138;pointer-events:none}
+small{font:600 16px system-ui;display:block;margin-top:12px}
 </style>
 </head>
 <body>
 <canvas aria-label="Second Splash. Hold to surf, drag to steer and lift to leap. Catch your wave on the other side."></canvas>
-<button type="button" aria-label="Restart">↺</button>
+<header>
+  <output id="white" aria-label="Your score"></output>
+  <button type="button" aria-label="Restart">↺</button>
+  <output id="red" aria-label="Red's score"></output>
+</header>
+<div id="end" hidden><strong></strong><small>Tap to race again</small></div>
 <script type="module" src="page.mjs"></script>
 </body>
 </html>

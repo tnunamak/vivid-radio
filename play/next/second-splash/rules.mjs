@@ -2,8 +2,10 @@
 // direction of the turn, anywhere. Hold to skim. Lift to jump. Hands off,
 // a fish springs back as soon as the water has taken its weight.
 import { Math } from "../../kit/maths.mjs";
-import { STEP, clamp, tenth } from "../../kit/run.mjs";
+import { STEP, clamp, random, tenth } from "../../kit/run.mjs";
 import { R, LIFE, angle, point, water, wrap } from "./water.mjs";
+import { grounds, shoal, scatter } from "./shoal.mjs";
+import { mind, rival } from "./rival.mjs";
 
 export const K = Object.freeze({
   speed: 40, low: 36, high: 72, maxBank: 1.18, reach: 88,
@@ -18,11 +20,16 @@ function swimmer(a) {
   };
 }
 
-export function start(seed = 1) {
-  return {
-    seed, tick: 0, players: [swimmer(0)], waves: [], events: [],
+export function start(seed = 1, { mode = "rival", level = 1 } = {}) {
+  const dice = random(seed);
+  const s = {
+    seed, mode, level, tick: 0, players: [swimmer(0)], waves: [], events: [],
     score: [0, 0], winner: null, over: false,
   };
+  if (mode !== "solo") s.players.push(swimmer(dice.pick([-1, 1]) * dice.in(.72, .97)));
+  if (mode === "rival") s.mind = mind(seed, level);
+  s.grounds = grounds(s);
+  return s;
 }
 
 function stroke(f, hand) {
@@ -126,15 +133,21 @@ export function shadow(s, i = 0) {
   return { x: f.x, y: f.y, a: f.a, tick: sea.tick, dots };
 }
 
-export function step(s, hand) {
+export function step(s, hand, other) {
   if (s.over) return [];
   s.events = [];
+  const before = shoal(s);
+  if (s.mind) other = rival(s, 1, K);
   s.tick++;
   while (s.waves.length && s.tick - s.waves[0].tick > LIFE) s.waves.shift();
-  const f = s.players[0];
-  stroke(f, hand);
-  if (!f.wet) fly(s, f, 0);
-  if (f.wet) ride(s, f, 0);
-  if (f.hand?.lift) f.hand = null;
+  for (let i = 0; i < s.players.length; i++) {
+    const f = s.players[i];
+    f.px = f.x; f.py = f.y;
+    stroke(f, i === 0 ? hand : other);
+    if (!f.wet) fly(s, f, i);
+    if (f.wet) ride(s, f, i);
+    if (f.hand?.lift) f.hand = null;
+  }
+  scatter(s, before);
   return s.events;
 }
