@@ -58,19 +58,19 @@ export function create(ctx) {
     g.copies = Array.from({length: got.company.n}, (_, i) => ({i, pos: V(), dir: V(1, 0, 0), size: 0, roll: 0, show: 0, seed: hash(i, 77, 1) * .999, beat: got.company.ways[i * 6 + 5] * TAU, form: undefined}))
     g.state = "here"; g.since = now; s.guest = g; g.slot = s; g.pour = s.fill(d, got); s.own.uFar.value = g.home === "field" ? 64 : 72; return true
   }
-  // How far off it is best seen: so that it fills about a third of the picture, and never nearer than its own arms reach
-  const best = g => { const t = Math.tan(camera.fov * Math.PI / 360) * Math.min(1, camera.aspect * 1.15); return clamp(g.wide / (t * .62), g.wide + 4.5, 36) }
+  // How far off it is best seen: so that it fills about half of the picture's width or height, and never nearer than its own arms reach
+  const best = g => { const t = Math.tan(camera.fov * Math.PI / 360) * Math.min(1, camera.aspect * 1.15); return clamp(g.wide / (t * .95) - 5, g.wide + 4, 28) }
   // The angle from the middle of the picture at which it crosses: quick at the sides, slow in the middle, so that it is seen for most of its stay
   const across = (g, x) => { const s = 1 - 2 * x; return g.side * 1.1 * (.55 + .45 * view.wide) * (.25 * s + .75 * s * s * s) }
   // Past the lead: out of the far haze on one side, slowly across at its best distance, and away on the other
-  const way = (g, L, x) => { const near = smooth(0, .3, x) * smooth(1, .72, x), d = 62 + (g.near - 62) * near, a = across(g, x); return to.copy(view.B).multiplyScalar(Math.cos(a)).addScaledVector(view.R, Math.sin(a)).addScaledVector(view.U, g.high * (.4 + .6 * near)).normalize().multiplyScalar(d).add(L) }
+  const way = (g, L, x) => { const near = smooth(0, .2, x) * smooth(1, .8, x), d = 62 + (g.near - 62) * near, a = across(g, x); return to.copy(view.B).multiplyScalar(Math.cos(a)).addScaledVector(view.R, Math.sin(a)).addScaledVector(view.U, g.high * (.4 + .6 * near)).normalize().multiplyScalar(d).add(L) }
 
   // The world stands in between more often than not. So a guest that passes looks, four times a second, how far off the eye still sees it whole:
   // it comes that near, and if it would have to come very near, it passes higher or lower. Never nearer than `best` allows its arms.
   const along = g => g.home === "stand" ? .22 + .12 * clamp(g.age / g.stay) : clamp(g.age / g.stay) // how far along its way past us. What stands is always a little to one side
-  const open = (g, L, high) => { const a = across(g, clamp(along(g) + (g.home === "stand" ? 0 : .06))), far = best(g), least = Math.min(far, g.wide + 4.5); dir.copy(view.B).multiplyScalar(Math.cos(a)).addScaledVector(view.R, Math.sin(a)).addScaledVector(view.U, high).normalize()
+  const open = (g, L, high) => { const a = across(g, clamp(along(g) + (g.home === "stand" ? 0 : .06))), far = best(g), least = Math.min(far, g.wide + 4); dir.copy(view.B).multiplyScalar(Math.cos(a)).addScaledVector(view.R, Math.sin(a)).addScaledVector(view.U, high).normalize()
     for (let d = far; ; d = Math.max(least, d - 3)) { at.copy(L).addScaledVector(dir, d); if (clear(at.x, at.y, at.z) > Math.min(3, g.wide * .4) && seen(at)) return d; if (d <= least) return 0 } }
-  const seek = (g, L) => { let d = open(g, L, g.high); if (d < best(g) * .6) for (const high of [.05, .3, -.2, .55, -.45]) { const e = open(g, L, high); if (e > d + 2) { d = e; g.wantHigh = high } } g.wantNear = d || Math.min(best(g), g.wide + 4.5) }
+  const seek = (g, L) => { let d = open(g, L, g.high); if (d < best(g) * .6) for (const high of [.05, .3, -.2, .55, -.45]) { const e = open(g, L, high); if (e > d + 2) { d = e; g.wantHigh = high } } g.wantNear = d || Math.min(best(g), g.wide + 4) }
 
   function walk(g, frame) {
     const {dt, lead} = frame, L = lead.position, {d, got} = g.dish, C = got.company, A = d.answers, gone = g.state === "leaving", R = C.rows, n = C.n; g.age += dt
