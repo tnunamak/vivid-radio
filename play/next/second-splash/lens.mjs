@@ -1,0 +1,24 @@
+import { R } from "./water.mjs";
+
+// Both shores must fit on a tall phone. Undo the horizontal squeeze
+// for the finger before recording it. Keep the length of the gesture,
+// so tipping the phone won't change how far a thumb has to travel.
+export const stretch = aspect => Math.max(1, .87 / aspect);
+
+export function onWater(dx, dy, aspect) {
+  const x = dx * stretch(aspect);
+  const scale = Math.hypot(dx, dy) / (Math.hypot(x, dy) || 1);
+  return { x: x * scale, y: dy * scale };
+}
+
+export function lens(camera, kind, x, y, aspect) {
+  const [z, track, tangent] = kind === "still" ? [R * .875, 0, 1.5] : [R * .72, .37, 1.82];
+  const r = track * Math.hypot(x, y);
+  const tilt = .5 * (Math.atan((R + r) / z) - Math.atan((R - r) / z));
+  const gain = track * (1 - z * Math.tan(tilt) / (r || 1));
+  camera.position.set(x * track, -y * track, z);
+  camera.lookAt(x * gain, -y * gain, 0);
+  camera.fov = 360 / Math.PI * Math.atan(tangent);
+  camera.aspect = aspect * stretch(aspect);
+  camera.updateProjectionMatrix();
+}

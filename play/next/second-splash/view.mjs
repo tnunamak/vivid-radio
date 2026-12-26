@@ -1,23 +1,11 @@
 import * as T from "/vendor/three-160.module.js";
-import { R } from "./water.mjs";
+import { lens } from "./lens.mjs";
 import { ocean } from "./sea.mjs";
 import { flier } from "./fish.mjs";
 import { shadow } from "./rules.mjs";
 import { fry } from "./fry.mjs";
 import { reflection } from "./reflection.mjs";
 import { spray } from "./spray.mjs";
-
-function lens(camera, kind, x, y, aspect) {
-  const [z, track, tangent] = kind === "still" ? [R * .875, 0, 1.5] : [R * .72, .37, 1.82];
-  const r = track * Math.hypot(x, y);
-  const tilt = .5 * (Math.atan((R + r) / z) - Math.atan((R - r) / z));
-  const gain = track * (1 - z * Math.tan(tilt) / (r || 1));
-  camera.position.set(x * track, -y * track, z);
-  camera.lookAt(x * gain, -y * gain, 0);
-  camera.fov = 360 / Math.PI * Math.atan(tangent);
-  camera.aspect = Math.max(.87, aspect);
-  camera.updateProjectionMatrix();
-}
 
 export function createView(canvas, params) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false });

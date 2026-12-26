@@ -94,8 +94,12 @@ function board(s, f, i) {
 function ride(s, f, i) {
   const t = s.tick - f.since, pull = trim(f);
   if (t) {
+    // Press into the open air to brace both fins while aiming. A
+    // stroke along the beach leaves them free to follow the wave.
+    const inward = f.hand ? -f.hand.dx * Math.sin(f.a) - f.hand.dy * Math.cos(f.a) : 0;
+    const glide = 1 - clamp((inward - .08) * 1.25, 0, .95);
     const skating = f.coast * pull > K.skate;
-    f.coast += (pull * K.skate - f.coast) * (f.hand ? skating ? .018 : .074 : .01);
+    f.coast += (pull * glide * K.skate - f.coast) * (f.hand ? skating ? .018 : .074 : .01);
     f.a = wrap(f.a + f.coast * STEP / R);
     f.lean *= .982;
     if (f.launches) f.spring = K.low + (f.spring - K.low) * decay;

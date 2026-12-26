@@ -3,6 +3,7 @@ import { oceanSound } from "./sound.mjs";
 import { start, step } from "./rules.mjs";
 import { WIN } from "./shoal.mjs";
 import { createView } from "./view.mjs";
+import { onWater } from "./lens.mjs";
 
 const canvas = document.querySelector("canvas");
 const params = new URLSearchParams(location.search);
@@ -25,7 +26,7 @@ speaker.onclick = () => {
 const end = document.querySelector("#end"), outputs = [...document.querySelectorAll("output")];
 const draw = () => crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
 const options = { mode: params.has("solo") ? "solo" : "rival", level: clamp(parseInt(params.get("level")) || 1, 1, 3) };
-let s, log, due, pointer, then, debt, tape, finished;
+let s, log, due, pointer, anchor, then, debt, tape, finished;
 
 function score() {
   outputs.forEach((out, i) => {
@@ -53,8 +54,12 @@ function reset(seed, recording = null) {
 reset(Number(params.get("seed") ?? draw()) | 0);
 document.querySelector("#restart").onclick = () => reset(s.seed);
 function send(key, e) {
-  const gain = 400 / Math.min(canvas.clientWidth, canvas.clientHeight);
-  due.push([key, tenth(e.clientX * gain), tenth(e.clientY * gain)]);
+  if (key === "d") {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    anchor = { x: e.clientX, y: e.clientY, gain: 400 / Math.min(w, h), aspect: w / h };
+  }
+  const bank = onWater(e.clientX - anchor.x, e.clientY - anchor.y, anchor.aspect);
+  due.push([key, tenth((anchor.x + bank.x) * anchor.gain), tenth((anchor.y + bank.y) * anchor.gain)]);
 }
 canvas.onpointerdown = e => {
   if (pointer !== null || e.button !== 0) return;

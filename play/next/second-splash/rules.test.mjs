@@ -4,10 +4,46 @@ import { mark } from "../../kit/session.mjs";
 import { STEP } from "../../kit/run.mjs";
 import { rulesOf, look } from "../games.mjs";
 import { K, start, step, shadow } from "./rules.mjs";
-import { C, HALF, LIFE, R, water, wrap } from "./water.mjs";
+import { C, HALF, LIFE, R, point, water, wrap } from "./water.mjs";
 import { REACH, migration, shoal } from "./shoal.mjs";
+import { onWater } from "./lens.mjs";
 
 const press = (dx = 0, down = true) => ({ x: 200 + dx, y: 500, down });
+
+test("point across a tall screen without lengthening the stroke", () => {
+  for (const aspect of [360 / 800, 390 / 844, 414 / 736, 1, 1.78]) {
+    for (const side of [-1, 1]) {
+      // A 3:4 chord as it appears at the centre of the picture.
+      const dx = side * 30 * Math.min(1, aspect / .87), dy = -40;
+      const { x, y } = onWater(dx, dy, aspect);
+      assert.ok(Math.abs(x / y + side * .75) < 1e-9);
+      assert.ok(Math.abs(Math.hypot(x, y) - Math.hypot(dx, dy)) < 1e-9);
+    }
+    assert.deepEqual(onWater(0, 0, aspect), { x: 0, y: 0 });
+  }
+});
+
+test("brace toward the middle to steady a shot, stroke along the beach to skate", () => {
+  for (const a of [0, .55, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    function advance(inward) {
+      const s = start(211, { mode: "solo" }), f = s.players[0];
+      Object.assign(f, { a }, point(a, R - K.depth));
+      step(s, press());
+      for (let i = 1; i <= 14; i++) step(s, {
+        down: true, x: 200 + (41 * Math.cos(a) - inward * Math.sin(a)) * i / 14,
+        y: 500 - (41 * Math.sin(a) + inward * Math.cos(a)) * i / 14,
+      });
+      while (s.tick < 21) step(s);
+      const first = shadow(s), { x, y } = f;
+      while (s.tick < 57) step(s); // Three tenths of a second to see and release.
+      const last = shadow(s);
+      return { travel: Math.hypot(f.x - x, f.y - y), drift: Math.hypot(last.x - first.x, last.y - first.y) };
+    }
+    const brace = advance(72);
+    assert.ok(brace.drift < .5 && brace.travel < .5);
+    assert.ok(advance(0).travel > 2.5);
+  }
+});
 
 test("hold to press into quiet water, lift early to keep the speed of a hot landing", () => {
   function jump(ticks, spring) {
