@@ -1,0 +1,212 @@
+{
+ "kit": 1,
+ "id": "foldbirds",
+ "name": "A wedge of folded birds",
+ "kind": "creature",
+ "about": "Folded paper birds fly in a loose wedge, gliding almost flat in the quiet, and when the song opens they beat their wings high and the wedge spreads wide.",
+ "size": 4.4,
+ "colours": [
+  [
+   "#fff6e4",
+   "#ff3b30",
+   "#ffc23c"
+  ],
+  [
+   "#ffe38a",
+   "#ff6a00",
+   "#40e0d0"
+  ],
+  [
+   "#c8f6ff",
+   "#ff2f8e",
+   "#ffd24a"
+  ]
+ ],
+ "body": {
+  "seconds": 1.3,
+  "parts": [
+   {
+    "name": "wing-front",
+    "copies": 2,
+    "grid": [
+     2,
+     4
+    ],
+    "thin": 0.5,
+    "lines": [
+     "f = mix(.10 + .04*sin(w), .30 + .75*sin(w), loud)",
+     "g = f + mix(.06, .28*sin(w - 1.1), loud)",
+     "side = 1 - 2*k",
+     "h = min(u*2, 1)",
+     "q = max(u*2 - 1, 0)",
+     "le = mix(mix(.20, .10, h), -.20, q)",
+     "tr = mix(mix(-.20, -.27, h), -.21, q)",
+     "x = mix(le, tr, 0 + v*0.5)",
+     "y = .02 + .27*h*sin(f) + .27*q*sin(g)",
+     "z = side*(.02 + .27*h*cos(f) + .27*q*cos(g))"
+    ],
+    "skin": [
+     "edge = smooth(.16,0,v)",
+     "crease = line(u,.04)",
+     "out = step(.5,u)",
+     "body = 1.05 - .75*out",
+     "hot = .8*out + .5*edge",
+     "gem = .7*crease",
+     "glow = .5*edge",
+     "spark = .3*crease",
+     "wait = u*.4",
+     "shine = .25"
+    ]
+   },
+   {
+    "name": "wing-back",
+    "copies": 2,
+    "grid": [
+     2,
+     4
+    ],
+    "thin": 0.5,
+    "lines": [
+     "f = mix(.10 + .04*sin(w), .30 + .75*sin(w), loud)",
+     "g = f + mix(.06, .28*sin(w - 1.1), loud)",
+     "side = 1 - 2*k",
+     "h = min(u*2, 1)",
+     "q = max(u*2 - 1, 0)",
+     "le = mix(mix(.20, .10, h), -.20, q)",
+     "tr = mix(mix(-.20, -.27, h), -.21, q)",
+     "x = mix(le, tr, 0.5 + v*0.5)",
+     "y = .02 + .27*h*sin(f) + .27*q*sin(g)",
+     "z = side*(.02 + .27*h*cos(f) + .27*q*cos(g))"
+    ],
+    "skin": [
+     "edge = smooth(.82,1,v)",
+     "out = step(.5,u)",
+     "body = .35 + .3*out",
+     "hot = .65 - .5*out + .4*edge",
+     "gem = .05 + .25*out",
+     "glow = .5*edge",
+     "wait = u*.4",
+     "shine = .1"
+    ]
+   },
+   {
+    "name": "keel",
+    "copies": 2,
+    "grid": [
+     4,
+     2
+    ],
+    "thin": 0.25,
+    "lines": [
+     "side = 1 - 2*k",
+     "x = mix(-.26, .22, u)",
+     "top = .02",
+     "bot = .02 - .13*(1 - abs(u - .55)*1.7)",
+     "y = mix(top, bot, v)",
+     "z = side*(.004 + .055*sin(pi*v*.5)*(1 - abs(u - .5)*1.6))"
+    ],
+    "skin": [
+     "e = smooth(.8,1,v)",
+     "body = .8 - .5*step(.5,u)",
+     "hot = .1 + .6*step(.5,u) + .5*e",
+     "glow = .3*e",
+     "gem = .1",
+     "shine = .2"
+    ]
+   },
+   {
+    "name": "neck",
+    "grid": [
+     6,
+     1
+    ],
+    "thin": 0.25,
+    "lines": [
+     "h = min(u*1.5, 1)",
+     "q = max(u*1.5 - 1, 0)*2",
+     "x = .14 + .26*h + .12*q",
+     "y = -.01 + .22*h - .11*q + mix(0, .03*sin(w), loud)",
+     "y2 = y",
+     "y = y2 + (v - .5)*mix(.11, .045, h)*(1 - q)",
+     "z = 0"
+    ],
+    "skin": [
+     "e = smooth(.7,1,v)",
+     "beak = smooth(.66,.72,u)",
+     "body = .9 - .6*beak",
+     "hot = beak + .5*e",
+     "glow = .6*beak + .3*e",
+     "gem = .1"
+    ]
+   },
+   {
+    "name": "tail",
+    "grid": [
+     4,
+     1
+    ],
+    "thin": 0.25,
+    "lines": [
+     "x = -.18 - .30*u",
+     "y = .0 + .24*u + (v - .5)*.12*(1 - u)",
+     "z = 0"
+    ],
+    "skin": [
+     "e = smooth(.7,1,v)",
+     "body = .85",
+     "hot = .6*e + .4*smooth(.8,1,u)",
+     "glow = .4*e",
+     "gem = .2"
+    ]
+   }
+  ]
+ },
+ "company": {
+  "count": 11,
+  "seconds": 36,
+  "face": "same",
+  "lines": [
+   "rank = floor((i + 1)/2)",
+   "side = mod(i, 2)*2 - 1",
+   "spread = mix(1.25, 2.1, loud)",
+   "x = 3.4 - rank*mix(1.5, 1.7, loud) + (r1 - .5)*.5",
+   "z = side*rank*spread*.5 + (r2 - .5)*.6",
+   "y = side*rank*spread + .35*sin(w*3 + rank*.8) + (r3 - .5)*.4",
+   "size = if(i < 1, 1.3, .85 + .3*r1)",
+   "roll = .5 + .08*sin(w*2 + i)",
+   "late = fract(rank*.11)"
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.4
+  ],
+  "beat": 0.3,
+  "hurry": [
+   "loud",
+   0.4
+  ]
+ },
+ "lives": {
+  "home": "pass",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 36
+ },
+ "meets": {
+  "skins": [],
+  "companies": [
+   "umbrella-flock"
+  ]
+ },
+ "rare": "sometimes"
+}

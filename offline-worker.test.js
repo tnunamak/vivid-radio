@@ -42,6 +42,7 @@ function sandbox(options = {}) {
     if (key === options.broken) return new Response("not an asset", {status:options.status||404,
       headers:{"Content-Type":"text/html"}});
     const headers={"Content-Type":type};
+    if (key === "/index.html?sea=new") return new Response(require("./player-page").playerPage({originalUrl:key}), {headers:{"Content-Type":"text/html"}});
     if (key === "/index.html" && options.transient) headers["Cache-Control"] = "no-store";
     return new Response(key==="/index.html"?options.html||html:key,{headers});
   }
@@ -49,7 +50,9 @@ function sandbox(options = {}) {
     constructor(url,init) { super(new URL(url,origin),init); }
   }
   const self={
-    addEventListener:(name,fn)=>handlers[name]=fn,clients:{claim:()=>claims.push(true)},
+    addEventListener:(name,fn)=>handlers[name]=fn,
+    clients:{claim:()=>claims.push(true), matchAll:async ({includeUncontrolled}) =>
+      includeUncontrolled && options.tab ? [{url:origin+options.tab}] : []},
     registration:{active:options.active},
     jamDownloads:{file:async key=>options.file?.(key)},
   };
@@ -149,6 +152,17 @@ test("cold and failed navigations open only the local player, retaining public d
   cached.delete("/offline-player.js");
   await query();
   assert.deepEqual(ready,[true,false]);
+});
+
+test("installing from a new sea skips its fallback and still keeps the offline player",async()=>{
+  for (const tab of ["/?sea=new", "/?sea=play", "/"]) {
+    const {send,stores}=sandbox({tab});
+    await send("install");
+    const assets=stores.get(name);
+    assert.ok(assets.has("/downloads.html") && assets.has("/offline-player.js"));
+    assert.equal(assets.has("/vendor/three-160.min.js"),tab==="/");
+    assert.equal([...assets.keys()].some(path=>path.startsWith("/world.js?")),tab==="/");
+  }
 });
 
 test("a broken update keeps the previous player and unrelated cache intact",async()=>{

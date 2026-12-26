@@ -1,0 +1,243 @@
+{
+ "kit": 1,
+ "id": "opening-face",
+ "name": "A face that opens on another face",
+ "about": "A great calm mask with closed eyes. When the song opens, its broad bands slide apart, and there is a night sky inside, with a moon and a dawn.",
+ "kind": "creature",
+ "rare": "sometimes",
+ "size": 7,
+ "colours": [
+  [
+   "#efe6d6",
+   "#ff7a2f",
+   "#1fd6c8"
+  ],
+  [
+   "#f4e3ea",
+   "#7b4dff",
+   "#ffc22e"
+  ],
+  [
+   "#e3efe8",
+   "#ff3f7f",
+   "#ffd45a"
+  ]
+ ],
+ "body": {
+  "seconds": 14,
+  "parts": [
+   {
+    "name": "crown",
+    "grid": [
+     36,
+     14
+    ],
+    "thin": 0.1,
+    "lines": [
+     "yy = mix(0.24, 0.497, v)",
+     "s = u*2 - 1",
+     "wd = (.38*max(0, 1 - (abs(yy)/.5)^2.3)^.55*(1 + .5*min(0,yy)))",
+     "xx = s*wd",
+     "zz = .22*cos(s*1.35) - .05 - .12*yy*yy + .065*bell(xx/.035)*smooth(-.17,-.09,yy)*smooth(.2,.02,yy)",
+     "yaw = .16*sin(w)",
+     "px = xx + (0)*loud",
+     "pz = zz + (0.0)*loud",
+     "x = turnx(px, pz, yaw)",
+     "z = turny(px, pz, yaw)",
+     "y = yy + (0.23)*loud + .008*sin(w + 0.24*9)*loud"
+    ],
+    "skin": [
+     "yy = mix(0.24, 0.497, v)",
+     "x = (u*2 - 1)*(.38*max(0, 1 - (abs(yy)/.5)^2.3)^.55*(1 + .5*min(0,yy)))",
+     "ax = abs(x)",
+     "rim = max(smooth(.09,.02,min(v,1-v)), smooth(.045,.015,min(u,1-u)))",
+     "d = sqrt(x^2 + (yy - .33)^2)",
+     "sun = smooth(.05,.04,d) + line(d*13 + .5 - .95, .1)*step(d,.085)",
+     "ray = line(atan(yy - .24, x)*9/pi, .07)*smooth(.1,.13,d)",
+     "g = clamp(rim + ray)",
+     "body = .92*(1 - g)*(1 - sun)",
+     "hot = clamp(sun)*.95",
+     "gem = .9*g*(1 - sun)",
+     "glow = .5*sun",
+     "spark = .45*g",
+     "wait = .3",
+     "shine = .4"
+    ]
+   },
+   {
+    "name": "eyes",
+    "grid": [
+     48,
+     12
+    ],
+    "thin": 0.1,
+    "lines": [
+     "yy = mix(0.06, 0.24, v)",
+     "s = u*2 - 1",
+     "wd = (.38*max(0, 1 - (abs(yy)/.5)^2.3)^.55*(1 + .5*min(0,yy)))",
+     "xx = s*wd",
+     "zz = .22*cos(s*1.35) - .05 - .12*yy*yy + .065*bell(xx/.035)*smooth(-.17,-.09,yy)*smooth(.2,.02,yy)",
+     "yaw = .16*sin(w)",
+     "px = xx + (0.09)*loud",
+     "pz = zz + (0.0)*loud",
+     "x = turnx(px, pz, yaw)",
+     "z = turny(px, pz, yaw)",
+     "y = yy + (0.11)*loud + .008*sin(w + 0.06*9)*loud"
+    ],
+    "skin": [
+     "yy = mix(0.06, 0.24, v)",
+     "x = (u*2 - 1)*(.38*max(0, 1 - (abs(yy)/.5)^2.3)^.55*(1 + .5*min(0,yy)))",
+     "ax = abs(x)",
+     "rim = max(smooth(.09,.02,min(v,1-v)), smooth(.045,.015,min(u,1-u)))",
+     "t = (ax - .145)/.09",
+     "lid = smooth(.017,.008,abs(yy - .115 - .032*t*t))*step(abs(t),1)",
+     "brow = smooth(.011,.005,abs(yy - .2 + .028*t*t))*step(abs(t),1.15)",
+     "shade = smooth(1.2,.5,t*t + ((yy - .135)/.045)^2)",
+     "dk = lid",
+     "body = .95*(1 - rim)*(1 - brow)*(1 - dk)*(1 - .28*shade)",
+     "hot = .25*shade*(1-dk)",
+     "gem = .9*clamp(rim + brow)",
+     "spark = .45*rim",
+     "shine = .4",
+     "wait = .2"
+    ]
+   },
+   {
+    "name": "nose",
+    "grid": [
+     40,
+     14
+    ],
+    "thin": 0.1,
+    "lines": [
+     "yy = mix(-0.14, 0.06, v)",
+     "s = u*2 - 1",
+     "wd = (.38*max(0, 1 - (abs(yy)/.5)^2.3)^.55*(1 + .5*min(0,yy)))",
+     "xx = s*wd",
+     "zz = .22*cos(s*1.35) - .05 - .12*yy*yy + .065*bell(xx/.035)*smooth(-.17,-.09,yy)*smooth(.2,.02,yy)",
+     "yaw = .16*sin(w)",
+     "px = xx + (-0.09)*loud",
+     "pz = zz + (0.0)*loud",
+     "x = turnx(px, pz, yaw)",
+     "z = turny(px, pz, yaw)",
+     "y = yy + (-0.05)*loud + .008*sin(w + -0.14*9)*loud"
+    ],
+    "skin": [
+     "yy = mix(-0.14, 0.06, v)",
+     "x = (u*2 - 1)*(.38*max(0, 1 - (abs(yy)/.5)^2.3)^.55*(1 + .5*min(0,yy)))",
+     "ax = abs(x)",
+     "rim = max(smooth(.09,.02,min(v,1-v)), smooth(.045,.015,min(u,1-u)))",
+     "cheek = smooth(1,.3,((ax - .19)/.075)^2 + ((yy + .045)/.05)^2)",
+     "tip = smooth(.009,.004,abs(yy + .105 + .018*(x/.05)^2))*step(ax,.055)",
+     "body = .95*(1 - rim)*(1 - .6*tip)*(1 - .65*cheek)",
+     "hot = .75*cheek",
+     "gem = .9*rim",
+     "spark = .45*rim",
+     "shine = .4",
+     "wait = .1"
+    ]
+   },
+   {
+    "name": "mouth",
+    "grid": [
+     36,
+     18
+    ],
+    "thin": 0.1,
+    "lines": [
+     "yy = mix(-0.497, -0.14, v)",
+     "s = u*2 - 1",
+     "wd = (.38*max(0, 1 - (abs(yy)/.5)^2.3)^.55*(1 + .5*min(0,yy)))",
+     "xx = s*wd",
+     "zz = .22*cos(s*1.35) - .05 - .12*yy*yy + .065*bell(xx/.035)*smooth(-.17,-.09,yy)*smooth(.2,.02,yy)",
+     "yaw = .16*sin(w)",
+     "px = xx + (0)*loud",
+     "pz = zz + (0.0)*loud",
+     "x = turnx(px, pz, yaw)",
+     "z = turny(px, pz, yaw)",
+     "y = yy + (-0.18)*loud + .008*sin(w + -0.497*9)*loud"
+    ],
+    "skin": [
+     "yy = mix(-0.497, -0.14, v)",
+     "x = (u*2 - 1)*(.38*max(0, 1 - (abs(yy)/.5)^2.3)^.55*(1 + .5*min(0,yy)))",
+     "ax = abs(x)",
+     "rim = max(smooth(.09,.02,min(v,1-v)), smooth(.045,.015,min(u,1-u)))",
+     "t = x/.12",
+     "lip = smooth(1.1,.85,t*t + ((yy + .235 - .022*t*t)/(.04*max(.05,1 - .5*t*t)))^2)",
+     "slit = smooth(.008,.004,abs(yy + .233 - .022*t*t))*step(abs(t),.95)",
+     "chin = line(yy*16 + .1*cos(x*30), .08)*smooth(-.33,-.36,yy)",
+     "g = clamp(rim + chin)",
+     "body = .95*(1 - g)*(1 - lip)",
+     "hot = .95*lip*(1 - slit)",
+     "gem = .85*g*(1 - lip)",
+     "glow = .15*lip",
+     "spark = .4*g",
+     "shine = .4"
+    ]
+   },
+   {
+    "name": "inner",
+    "grid": [
+     40,
+     30
+    ],
+    "thin": 0.2,
+    "lines": [
+     "yy = mix(-.46, .47, v)",
+     "s = u*2 - 1",
+     "wd = (.38*max(0, 1 - (abs(yy)/.5)^2.3)^.55*(1 + .5*min(0,yy)))*.8",
+     "xx = s*wd",
+     "zz = .2*cos(s*1.35) - .125 - .11*yy*yy",
+     "yaw = .16*sin(w)",
+     "x = turnx(xx, zz, yaw)",
+     "z = turny(xx, zz, yaw)",
+     "y = yy"
+    ],
+    "skin": [
+     "yy = mix(-.46, .47, v)",
+     "x = (u*2 - 1)*(.38*max(0, 1 - (abs(yy)/.5)^2.3)^.55*(1 + .5*min(0,yy)))*.8",
+     "d = sqrt(x^2 + (yy - .11)^2)",
+     "e = sqrt((x - .055)^2 + (yy - .145)^2)",
+     "moon = smooth(.125, .117, d)*smooth(.098, .106, e)",
+     "a = fract(u*11) - .5",
+     "b = fract(v*17) - .5",
+     "star = step(.80, hash(floor(u*11), floor(v*17), 2))*smooth(.30, .12, sqrt(a*a + b*b))*(1 - smooth(.15, .13, d))*smooth(-.2, -.1, yy)",
+     "dawn = smooth(.02, -.40, yy)",
+     "hill = line(yy*15 + .5*sin(x*14), .07)*smooth(-.12, -.2, yy)",
+     "halo = bell((d - .12)*9)*(1 - moon)",
+     "body = .10 + .9*star",
+     "hot = .85*dawn*(1 - hill)",
+     "gem = moon + .22*halo + .8*hill + .10",
+     "glow = .35*dawn",
+     "spark = .75*moon + .8*star + .35*hill + .08*halo",
+     "wait = .4*v"
+    ]
+   }
+  ]
+ },
+ "answers": {
+  "open": [
+   "loud",
+   1
+  ],
+  "glow": [
+   "burst",
+   0.4
+  ],
+  "beat": 0.2
+ },
+ "lives": {
+  "home": "stand",
+  "air": [
+   "any"
+  ],
+  "moments": [
+   "any"
+  ],
+  "stay": 45
+ },
+ "meets": {
+  "skins": [],
+  "companies": []
+ }
+}

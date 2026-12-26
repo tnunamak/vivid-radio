@@ -137,4 +137,22 @@ export function buildForm(THREE, form, q, v) {
   g.setIndex(n > 65535 ? new THREE.BufferAttribute(new Uint32Array(last.i), 1) : new THREE.BufferAttribute(new Uint16Array(last.i), 1))
   return g
 }
+
+export function growPlants(THREE, look, room) {
+  const {g, buffer} = look, b = new THREE.InstancedInterleavedBuffer(new Float32Array(room * 12), 12)
+  b.setUsage(THREE.DynamicDrawUsage)
+  if (buffer) {
+    b.array.set(buffer.array)
+    // Three releases only the attributes still attached at disposal. All three
+    // instance fields share one buffer. The form and its index belong to both
+    // the visible plants and their shadows, so keep them out of this disposal.
+    const {attributes, index} = g
+    g.attributes = {iPos: attributes.iPos}; g.index = null
+    try { g.dispose() } finally { g.attributes = attributes; g.index = index }
+  }
+  look.buffer = b; look.room = room
+  for (const [i, name] of ["iPos", "iTurn", "iMeta"].entries()) g.setAttribute(name, new THREE.InterleavedBufferAttribute(b, 4, i * 4))
+  delete g._maxInstanceCount // Three r160 keeps the capacity from the first binding
+}
+
 export {mix, ss, add, cross, unit, side, polar, pick, line, GOLD, TAU}
