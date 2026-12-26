@@ -3,6 +3,22 @@
 import { Math } from "../../kit/maths.mjs";
 import { mix } from "../../kit/run.mjs";
 
+// On a steep strand the gap along a viewing ray can be large while
+// the flanks are touching. Check the very same balls as the solver,
+// within two links of each intersection on each of its two branches.
+export function gapAt(p,x,y) {
+  const left=Math.round(x), right=Math.round(y);
+  let gap=Infinity;
+  for (let i=Math.max(0,left-2);i<=Math.min(p.length-1,left+2);i++) {
+    const a=p[i];
+    for (let j=Math.max(i+5,right-2);j<=Math.min(p.length-1,right+2);j++) {
+      const b=p[j];
+      gap=Math.min(gap,Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)-a.r-b.r);
+    }
+  }
+  return gap;
+}
+
 export function diagram(p) {
   const crossings = [];
   for (let i = 0; i < p.length - 1; i++) {
@@ -17,7 +33,7 @@ export function diagram(p) {
       const t = ((c.x-a.x)*uy - (c.y-a.y)*ux) / k;
       if (s < 0 || s >= 1 || t < 0 || t >= 1) continue;
       const dz = mix(a.z,b.z,s) - mix(c.z,d.z,t);
-      crossings.push({ i:i+s, j:j+t, x:mix(a.x,b.x,s), y:mix(a.y,b.y,s), gap:Math.abs(dz)-mix(a.r,b.r,s)-mix(c.r,d.r,t), over:Math.sign(dz), hand:Math.sign(dz*k) });
+      crossings.push({ i:i+s, j:j+t, x:mix(a.x,b.x,s), y:mix(a.y,b.y,s), gap:gapAt(p,i+s,j+t), over:Math.sign(dz), hand:Math.sign(dz*k) });
     }
   }
   return crossings.sort((a,b) => a.i-b.i);

@@ -4,7 +4,7 @@ import { Math } from "../../kit/maths.mjs";
 import { random } from "../../kit/run.mjs";
 import { body, swim } from "./body.mjs";
 import { light, stroke } from "./light.mjs";
-import { diagram, overhand } from "./knot.mjs";
+import { diagram, gapAt, overhand } from "./knot.mjs";
 
 test("one crossing or three at the same depth cannot tie a knot", () => {
   const a = { i:2, j:30, over:1, hand:1 }, b = { i:11, j:45, over:-1, hand:1 }, c = { i:22, j:51, over:1, hand:1 };
@@ -13,6 +13,16 @@ test("one crossing or three at the same depth cannot tie a knot", () => {
   assert.equal(overhand([a,{...b,over:1},c]), null);
   assert.equal(overhand([a,b,{...c,j:33}]), null);
   assert.equal(overhand([a,b,{...c,hand:-1}]), null);
+});
+
+test("contact is measured between the flanks on a tilted crossing", () => {
+  const p = Array.from({length:18},(_,i)=>i<9 ?
+    {x:(i-3)*.2,y:0,z:(i-3)*.2,r:.28} : {x:0,y:(i-14)*.2,z:.8,r:.28});
+  // The ray at (0,0) has .24 m of clear water. Two links uphill
+  // the balls are less than a centimetre apart.
+  assert.ok(gapAt(p,3,14) < .01);
+  for (const q of p.slice(9)) q.z+=.4;
+  assert.ok(gapAt(p,3,14) > .3);
 });
 
 // The hand starts moving on seeing the charge. It lifts on seeing the
@@ -24,7 +34,7 @@ function thread(seed, action) {
   let lift = Infinity, hold = 0, best = 0, first = 0, last = 0, stretch = 0;
   for (let tick = 0; tick < 960; tick++) {
     const t = tick/120, u = Math.min(1,Math.max(0,(t-delay)/.59));
-    if (Math.abs(p[0].x) < 2.2 && !Number.isFinite(lift)) lift = t+delay;
+    if (Math.abs(sign*p[0].x*Math.cos(angle)+p[0].y*Math.sin(angle)) < 2.2 && !Number.isFinite(lift)) lift = t+delay;
     const down = action === "stay" || t < (action === "early" ? .19 : lift);
     stroke(sun,{ down, x:200+sign*(60-127*u*Math.cos(bearing)), y:528-127*u*Math.sin(bearing) },p);
     swim(serpent,sun,t<.36 ? 2.7 : 6.7,t);

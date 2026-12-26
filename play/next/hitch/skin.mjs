@@ -1,0 +1,238 @@
+// The light and shadow passes use the same moving skin, including
+// the jaw hinge, pleated gills and the lag in the feelers.
+export const view = `
+uniform vec4 camera;
+uniform vec4 sun;
+uniform vec4 water;
+uniform float time;
+vec4 project(vec3 p) {
+  vec2 q = (p.xy-camera.xy)*camera.zw;
+  return vec4(q.x,-q.y,-.067*p.z,1.-p.z*.052);
+}
+vec4 shadePosition(vec3 p) {
+  vec2 q = p.xy+p.z*vec2(.49,.81)-camera.xy;
+  return vec4(q*camera.zw*.76,-p.z*.105,1.);
+}
+`;
+
+export const vertex = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 at;
+layout(location=1) in vec3 orthogonal;
+layout(location=2) in vec4 skin;
+layout(location=3) in vec2 motion;
+uniform highp sampler2D spine;
+uniform vec4 face;
+uniform vec4 urge;
+uniform bool lightPass;
+out vec3 world;
+out vec3 normal;
+out vec2 uv;
+out vec4 muscle;
+flat out int kind;
+`+view+`
+void main() {
+  float k=max(0.,skin.x);
+  // Linear filtering of float textures is not guaranteed on a phone.
+  ivec2 j=ivec2(int(k),0), next=ivec2(min(120,j.x+1),0);
+  vec4 link=mix(texelFetch(spine,j,0),texelFetch(spine,next,0),fract(k));
+  vec4 across=mix(texelFetchOffset(spine,j,0,ivec2(0,1)),texelFetchOffset(spine,next,0,ivec2(0,1)),fract(k));
+  vec4 back=mix(texelFetchOffset(spine,j,0,ivec2(0,2)),texelFetchOffset(spine,next,0,ivec2(0,2)),fract(k));
+  mat3 basis=mat3(cross(across.xyz,back.xyz),across.xyz,back.xyz);
+  vec3 p=at, n=orthogonal;
+  kind=int(skin.y);
+  float flex=motion.x, side=motion.y;
+  float loose=1.-smoothstep(.18,.61,face.z*side);
+  if (skin.x<0.) {
+    if (kind==4||kind==5||kind==10) {
+      float a=face.x*flex;
+      mat2 hinge=mat2(cos(a),-sin(a),sin(a),cos(a));
+      p.xz=hinge*(p.xz+vec2(.60,.07))-vec2(.60,.07);
+      n.xz=hinge*n.xz;
+    }
+    if (kind==7) p.z-=(1.-face.y)*.044;
+    if (kind==12) {
+      p.y+=side*flex*(.04+.026*sin(time*5.+at.x*4.)+.22*loose*face.w);
+      p.x+=flex*loose*.06*face.w;
+    }
+    if (kind==11) {
+      p.y+=side*flex*(.21*sin(time*4.-skin.z*6.)+.14*urge.x);
+      p.z+=flex*(.2*cos(time*4.+skin.z*6.)-.2*face.x);
+    }
+    p*=urge.y;
+  } else {
+    if (kind==2||kind==3) {
+      float wave=sin(k*.43-time*4.)*flex, stream=abs(urge.x);
+      p.y+=wave*(.27+.31*stream)-urge.x*flex*.4;
+      p.z+=side*wave*.31;
+      n.z+=wave*.31;
+      if (kind==3 && k<20.) {
+        float wing=1.+face.w*(loose*.48-(1.-loose)*.69);
+        p.y*=mix(1.,wing,flex);
+      }
+    }
+    p*=link.w;
+  }
+  world=link.xyz+basis*p;
+  normal=normalize(basis*n);
+  uv=skin.zw;
+  muscle=vec4(across.w,back.w,side,loose);
+  gl_Position=lightPass ? shadePosition(world) : project(world);
+}`;
+
+export const depth = `#version 300 es
+precision mediump float;
+void main() {}
+`;
+
+export const fragment = `#version 300 es
+precision highp float;
+precision highp int;
+in vec3 world;
+in vec3 normal;
+in vec2 uv;
+in vec4 muscle;
+flat in int kind;
+uniform highp sampler2DShadow shadows;
+uniform sampler2D waves;
+uniform vec4 face;
+uniform vec4 urge;
+uniform vec3 aim;
+uniform vec3 nose;
+uniform vec3 scars;
+out vec4 color;
+`+view+`
+const vec3 blue=vec3(.056,.093,.22), plum=vec3(.32,.14,.36);
+const vec3 glacial=vec3(.39,.91,.89), mint=vec3(.79,1.,.88);
+const vec3 copper=vec3(.95,.284,.115), gold=vec3(1.,.632,.19);
+const vec3 key=vec3(-.355,-.594,.721);
+float sq(float f){return f*f;}
+float disk(vec2 q,float r) { return 1.-smoothstep(r-.036,r+.036,length(q)); }
+float stripe(float f, float w){return 1.-smoothstep(w*.43,w,abs(f));}
+float shade(vec3 p,float bias) {
+  vec3 st=shadePosition(p).xyz*.5+.5;
+  vec2 dx=vec2(.00097,.00064);
+  st.z-=bias;
+  return .25*(texture(shadows,st+vec3( dx,0.))+texture(shadows,st+vec3(-dx,0.))
+             +texture(shadows,st+vec3(-dx.x,dx.y,0.))+texture(shadows,st+vec3(dx.x,-dx.y,0.)));
+}
+void main() {
+  vec3 N=normalize(normal);
+  bool sail=kind==2||kind==3||kind==12;
+  if(sail && N.z<0.) N=-N;
+  vec3 eye=normalize(vec3((camera.xy-world.xy)*.051,1.));
+  vec3 ray=sun.xyz-world;
+  float d2=dot(ray,ray), u=uv.x, v=uv.y;
+  float crown=cos((v-.5)*6.283185);
+  float heat=muscle.x, squeeze=muscle.y, side=muscle.z, loose=muscle.w;
+  vec3 albedo=blue, emission=vec3(0.);
+  float gloss=.43, fine=.0;
+  if(kind==0) {
+    // Offset rows of scallops, with a bright lip towards the head.
+    float a=u*1.78, b=v*22.;
+    vec2 sc=vec2(fract(a+floor(b)*.5)-.5,fract(b)-.5);
+    float edge=abs(sc.x-.26+sc.y*sc.y*1.28);
+    float scale=(1.-smoothstep(.01,.105,edge))*(1.-smoothstep(.35,.5,abs(sc.y)));
+    float w=sin(u*.85+v*6.28+3.*sin(v*12.56+u*.23));
+    float pool=sin(u*1.22+v*46.)*.5+.5;
+    float streak=sin(u*.48+3.4*crown)+cos(u*.83-crown*8.);
+    float high=smoothstep(-.83,.86,crown);
+    vec3 opal=mix(vec3(.562,.218,.444),vec3(.092,.154,.36),high);
+    opal=mix(opal,vec3(.074,.61,.59),smoothstep(-.15,1.34,streak)*.82);
+    opal=mix(opal,plum,.15+.1*w);
+    opal=mix(opal,vec3(.83,.294,.152),min(1.,heat*.79+squeeze*.49));
+    float band=abs(crown-(.28+w*.095+.14*sin(u*.44)));
+    opal=mix(opal,blue,.64*stripe(band,.205));
+    opal=mix(opal,mix(glacial,gold,heat),.65*stripe(band,.059));
+    float dots=disk(vec2((fract(u*.39)-.5)*2.,(crown-.59-.12*w)*5.2),.41);
+    opal=mix(opal,mix(glacial,gold,heat),dots*.82);
+    float plate=1.-smoothstep(-.69,-.51,crown);
+    float rim=stripe(fract(u*.75+.32*crown)-.5,.067);
+    opal=mix(opal,mix(vec3(.94,.622,.50),vec3(.97,.88,.64),pool)-rim*.19,plate);
+    albedo=opal+vec3(.064,.092,.073)*scale*(1.-plate);
+    albedo+=vec3(.036,.011,.047)*w;
+    float scar=min(abs(u-scars.x),min(abs(u-scars.y),abs(u-scars.z)));
+    albedo=mix(albedo,mint,stripe(scar,.63)*.98);
+    fine=scale*.24;
+    emission+=(dots*.14+stripe(band,.059)*.2)*mix(glacial,gold,heat);
+    emission+=heat*vec3(.33,.088,.008)*(.45+.55*scale);
+  } else if(kind==1) {
+    float spots=sin(24.*u-3.*sin(17.*v))+sin(39.*u+v*20.);
+    albedo=mix(vec3(.247,.152,.34),vec3(.126,.50,.59),smoothstep(-.5,1.25,spots));
+    albedo=mix(albedo,vec3(.47,.30,.61),.3+.14*crown);
+    albedo=mix(albedo,vec3(.82,.41,.25),1.-smoothstep(-.62,-.46,crown));
+    fine=.25;
+  } else if(kind==2||kind==3) {
+    float rib=abs(fract(u)-.5)*2.;
+    float filigree=stripe(fract(u*5.)-.5,.06);
+    float web=pow(rib,12.)+.18*filigree;
+    float outer=smoothstep(.71,1.,v);
+    vec3 base=mix(vec3(.35,.075,.24),copper,smoothstep(.12,.79,v));
+    base=mix(base,vec3(.91,.40,.54),outer);
+    albedo=mix(base,gold,clamp(web+.91*stripe(v-1.,.086),0.,1.));
+    emission+=albedo*(.08+.23*outer+.17*web);
+    gloss=.26;
+  } else if(kind==4) {
+    albedo=mix(vec3(.418,.15,.22),vec3(.94,.693,.48),1.-smoothstep(-.41,-.24,crown));
+    emission+=vec3(.93,.34,.051)*heat;
+  } else if(kind==5) {
+    albedo=vec3(.198,.017,.053);
+    gloss=.14;
+  } else if(kind==6) {
+    albedo=vec3(.026,.014,.07);
+    gloss=.2;
+  } else if(kind==7) {
+    vec2 q=uv+vec2(-.12-.026*aim.z,.08);
+    float r=length(q);
+    float iris=disk(q,.84);
+    float pupil=disk(q*vec2(1.9,1.),.514);
+    float grain=.5+.5*sin(atan(q.y,q.x)*44.+r*14.);
+    vec3 amber=mix(vec3(1.,.39,.041),vec3(1.,.93,.35),.21+.51*r+grain*.32);
+    amber=mix(amber,glacial,urge.w*.46);
+    float open=1.-smoothstep(face.y-.035,face.y+.035,abs(q.y)+.32*q.x*q.x);
+    albedo=mix(blue,amber,iris*(1.-pupil)*open);
+    emission=albedo*.19+vec3(1.)*(1.4*disk(q-vec2(.16,.30),.15)+disk(q+vec2(.255,.32),.061))*open;
+    gloss=.4;
+  } else if(kind==8) {
+    albedo=mix(vec3(.162,.315,.38),mix(glacial,gold,.34+heat*.63),smoothstep(.03,.73,u));
+    emission+=albedo*.11;
+  } else if(kind==9||kind==10) {
+    float ridge=kind==9 ? .044*sin(u*69.) : .0;
+    albedo=mix(vec3(.61,.275,.105),vec3(1.,.927,.733),kind==10 ? 1. : smoothstep(.05,.9,u))+ridge;
+    gloss=.77;
+  } else if(kind==11) {
+    albedo=gold;
+    emission+=mix(copper,vec3(1.,.845,.479),u)*(.4+u*u*.47);
+  } else {
+    float rim=stripe(v-1.,.14);
+    float belief=clamp(.41+.7*dot(normalize(aim+vec3(0.,.0001,0.)),N),0.,1.);
+    float pulse=(.15+.85*heat)*belief;
+    albedo=mix(blue,glacial,.54*v);
+    albedo=mix(albedo,gold,rim*.81);
+    emission+=mix(copper,gold,belief)*pulse*(v+rim*.7);
+    emission+=face.w*(1.-v*.27)*mix(vec3(.89,.045,.015),vec3(1.,.89,.33),loose);
+  }
+  float ndl=dot(N,key), ndv=clamp(dot(N,eye),0.,1.);
+  vec2 wash=world.xy*.063+world.z*vec2(.024,.047);
+  float pattern=texture(waves,wash+vec2(.013*time,-.011*time)).g;
+  float lace=texture(waves,wash.yx*.73+vec2(.009*time,.02*time)).g;
+  float caustic=pow(min(1.,pattern*.63+lace*.62),3.);
+  float sh=shade(world,.0011+.002*(1.-max(0.,ndl)));
+  float lit=(.04+.96*sh)*smoothstep(-.28,.84,ndl);
+  float pearl=pow(1.-ndv,2.6);
+  vec3 keyLight=vec3(1.,.933,.786)*lit*(.88+.82*caustic);
+  vec3 hemi=vec3(.193,.284,.426)+N.z*.105+.10*max(0.,-N.y);
+  vec3 reflected=mix(vec3(.28,.33,.67),vec3(.12,.64,.66),clamp(.61+.58*N.y,0.,1.));
+  vec3 rgb=albedo*(keyLight+hemi) + reflected*(.036+.51*pearl);
+  vec3 H=normalize(key+eye);
+  float mirror=max(0.,dot(N,H));
+  rgb+=gloss*(.5*pow(mirror,22.)+.8*pow(mirror,108.)+.34*fine)*sh*vec3(1.,.967,.86);
+  rgb+=gloss*vec3(.20,.58,.64)*pow(max(0.,dot(N,normalize(vec3(.6,.63,.4)))),9.);
+  vec3 lamp=vec3(1.,.657,.213)*(1.4+.13*sun.w)/(d2+.3);
+  rgb+=lamp*(.2+1.07*max(0.,dot(N,normalize(ray))));
+  rgb+=emission;
+  float mist=clamp(.08-.176*world.z,0.,.65);
+  rgb=mix(rgb,vec3(.031,.415,.54),mist);
+  rgb=rgb/(1.+max(vec3(0.),rgb-.83)*.71);
+  color=vec4(rgb,1.);
+}`;
