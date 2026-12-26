@@ -10,18 +10,24 @@ export const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 // The hand lives in an undistorted band around the eye. Above that the
 // cylinder curves away from the viewer, so the crest and the moon stay in
 // the picture together. One body length always means the same near a catch.
-export function lens(s, w, h, end = 0) {
+export function lens(s, w, h, end = 0, camera) {
   const p = s.bodies[0], sky = smooth(5, 23, p.y), bow = smooth(0, 1.2, end);
-  const arm = Math.min(48, h * .061), scale = mix(arm, Math.min(w * .17, h * .105), bow);
+  const close = (camera?.close ?? 0) * (1 - bow);
+  const arm = Math.min(48, h * .061), base = mix(arm, Math.min(w * .17, h * .105), bow);
+  const scale = base * (1 + close * .52);
   const dx = wrap(s.moon - p.x), dy = K.moon - p.y;
-  const eyeX = p.x + dx * bow, eyeY = mix(Math.max(3.4, p.y), K.moon, bow);
-  const x = w * .5 - mix(20 * (1 - sky), -12, bow);
+  const eyeX = p.x + dx * bow + (camera?.x ?? 0) * (1 - bow);
+  const eyeY = mix(Math.max(3.4, p.y + (camera?.y ?? 0)), K.moon, bow);
+  const x = w * .5 - mix(20 * (1 - sky) * (1 - close), -12, bow);
   const y = h * mix(.63 - .13 * sky, .35, bow);
   const horizon = h * mix(.67 + .15 * sky, .78, bow);
   function project(u, v) {
     const d = v - eyeY, far = Math.max(0, Math.abs(d) - 3.1);
-    const z = 1 / (1 + far * (d > 0 ? .098 : .075));
-    const k = scale * (.32 + .68 * z);
+    // Bring the clasp forward without driving the moon out of the frame.
+    // Far above the hands, hold the same apparent distance to the light.
+    const bend = d > 0 ? .098 : .075;
+    const z = 1 / (1 + far * (bend + (bend + .067) * close * .52));
+    const k = mix(scale, base, smooth(0, 13, far)) * .32 + scale * .68 * z;
     return { x: x + wrap(u - eyeX) * k, y: y - d * scale * z, k };
   }
   const moon = project(s.moon, K.moon);

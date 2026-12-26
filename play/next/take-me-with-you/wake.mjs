@@ -2,6 +2,7 @@ import { clamp, mix, random, STEP } from "../../kit/run.mjs";
 import { K, wrap } from "./rules.mjs";
 import { brush, glint, ring } from "./brush.mjs";
 import { smooth } from "./lens.mjs";
+import { throwPower } from "./motion.mjs";
 
 const aspect = (s, id) => !id ? 0xff6848 : s.bodies[id]?.hand ? 0xff8195 : 0xffedb1;
 
@@ -24,6 +25,10 @@ function trail(g, v, history, now, colour, speed, opacity) {
 
 export function wake() {
   const tracks = [], splashes = [], touches = [];
+  const r = random(76077);
+  const rain = Array.from({ length: 138 }, () => ({
+    x: r(), y: r(), z: r.in(.4, 1.4), speed: r.in(1, 8), colour: r() < .25 ? 0xffdc8c : 0xbadfff,
+  }));
   function reset() { tracks.length = splashes.length = touches.length = 0; }
   function tick(s) {
     const p = s.bodies[0];
@@ -48,14 +53,28 @@ export function wake() {
       } else if (other) {
         const middle = e.kind === "echo" ? 1 : .5;
         const x = p.x + wrap(other.x - p.x) * middle, y = mix(p.y, other.y, middle);
-        touches.push({ tick: s.tick, kind: e.kind, x, y, vx: p.vx, vy: p.vy });
+        touches.push({ tick: s.tick, kind: e.kind, x, y, force: e.kind === "release" ? throwPower(e) : 0 });
       }
     }
     while (splashes.length && s.tick - splashes[0].tick > 140) splashes.shift();
     while (touches.length && s.tick - touches[0].tick > 86) touches.shift();
   }
-  function air(g, s, v, end) {
+  function air(g, s, v, end, rush, pan) {
     const now = s.tick + end / STEP;
+    // Drops have their own speed and world position. Catch up with the
+    // falling spray and it hangs still. Fly through it and it streams back.
+    const [hero] = s.bodies;
+    if (rush > .03) for (const drop of rain) {
+      const speed = drop.speed + .75 * hero.vy;
+      const u = drop.x - pan * .072 * drop.z;
+      const z = drop.y + (now * STEP * drop.speed + v.eyeY) * .065 * drop.z;
+      const x = (u - Math.floor(u)) * v.w, y = (z - Math.floor(z)) * v.h;
+      const fade = smooth(36, 136, Math.hypot(x - v.x, y - v.y)) * smooth(.0, .17, y / v.h);
+      const a = fade * rush * drop.z;
+      if (a < .03 || Math.hypot(x - v.moon.x, y - v.moon.y) < v.moon.r) continue;
+      const streak = 1.57 * rush * drop.z;
+      g.line(x + hero.vx * streak * .75, y - speed * streak, x, y, .14, drop.colour, .62 * a, 1.21);
+    }
     for (let id = 0; id < tracks.length; id++) {
       const b = s.bodies[id], track = tracks[id];
       if (!track?.length || now - track.at(-1).tick > 2) continue;
@@ -100,7 +119,7 @@ export function wake() {
       const a = 1 - smooth(.008, echo ? .53 : .289, t);
       if (!a || e.kind === "moon") continue;
       const q = v.project(e.x, e.y), pull = e.kind === "taut", release = e.kind === "release";
-      const warm = echo ? 0xff777c : 0xffd772, size = release ? 1.3 : pull ? .6 : 1;
+      const warm = echo ? 0xff777c : 0xffd772, size = release ? .43 + 1.73 * e.force : pull ? .6 : 1;
       const reach = v.scale * (.026 + (1 - a) * .75) * size;
       g.disc(q.x, q.y, reach * 1.81 + 15, warm, a * .58, 20, 0);
       for (let i = 0; i < 8; i++) {

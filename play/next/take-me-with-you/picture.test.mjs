@@ -86,3 +86,32 @@ test("a splash dents the water on both sides of the seam and the waves run out",
   for (let i = 0; i < 720; i++) pool.tick();
   for (let i = 0; i < 128; i++) assert.ok(Math.abs(pool.sample(i * K.width / 128)) < .001);
 });
+
+test("the lens follows the clasp into a close view, but the moon stays on screen and a throw opens the sky", () => {
+  for (const height of [600, 731, 875]) {
+    const s = start(94701), group = choreography();
+    group.reset(s);
+    const view = () => lens(s, 400, height, 0, group.camera);
+    const atRest = view().scale;
+    let largest = atRest, after;
+    for (let t = 0; t < 104; t++) {
+      const due = t === 0 ? [["d", 200, 390]] : t <= 20 ? [["m", 200 + .4 * t, 390 + 5.1 * t]]
+        : t === 52 ? [["u", 208, 492]] : [];
+      step(s, due);
+      group.tick(s);
+      const v = view(), [p, b] = s.bodies;
+      const here = v.project(p.x, p.y), there = v.project(b.x, b.y);
+      largest = Math.max(largest, v.scale);
+      if (t === 52) after = group.camera.rush;
+      if (!s.grip) continue;
+      assert.ok(v.moon.y > v.moon.r);
+      for (const d of [here, there]) {
+        assert.ok(d.x > 38 && d.x < 362 && d.y > 38 && d.y < height - 80);
+      }
+      assert.ok(Math.abs(Math.hypot(here.x - there.x, here.y - there.y) / v.scale
+        - Math.hypot(p.x - b.x, p.y - b.y)) < 1e-8);
+    }
+    assert.ok(largest > atRest * 1.43 && view().scale < atRest * 1.02);
+    assert.ok(after > .55 && group.camera.rush < .4);
+  }
+});

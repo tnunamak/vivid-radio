@@ -30,13 +30,14 @@ export function picture(gl, calm = false) {
     pulse *= .975;
     for (const e of s.events) {
       if (e.kind === "splash") pulse = Math.max(pulse, e.id ? .13 : .82);
-      if (e.kind === "release") pulse = Math.max(pulse, .23);
+      if (e.kind === "release") pulse = Math.max(pulse, group.camera.rush * .57);
     }
   }
   function draw(s, w, h, time, end, detail) {
     if (calm) time *= .18;
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-    const v = lens(s, w, h, end), { near, far } = swells(v, time, seed * 6.28, pulse, pan);
+    const v = lens(s, w, h, end, calm ? null : group.camera);
+    const { near, far } = swells(v, time, seed * 6.28, pulse, pan);
     sea.upload();
     sky(v, time, seed, pulse, pan);
     const count = n => Math.ceil(detail.spray * n);
@@ -60,7 +61,7 @@ export function picture(gl, calm = false) {
       if (v.bow === 1) continue;
       paintDiver(g, d, time, !s.awake);
     }
-    flying.air(g, s, v, end);
+    flying.air(g, s, v, end, calm ? 0 : group.camera.rush, pan);
     flight(g, s, v);
     crossing(g, s, v, a, b, time);
     g.alpha(1);

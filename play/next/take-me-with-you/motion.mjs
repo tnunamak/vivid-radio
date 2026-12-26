@@ -1,6 +1,6 @@
 import { clamp, mix, STEP } from "../../kit/run.mjs";
 import { wrap, tucked } from "./rules.mjs";
-import { turn } from "./lens.mjs";
+import { smooth, turn } from "./lens.mjs";
 
 const length = 13;
 function make(b) {
@@ -41,17 +41,44 @@ function silk(m, t) {
   }
 }
 
+// A release lights the sky and strikes the bass in proportion to the speed
+// that is really there. Tapping the screen pays out no bonus.
+export function throwPower(e) {
+  if (e.who === "cancel") return 0;
+  return smooth(7, 18, Math.hypot(e.vx * .85, e.vy));
+}
+
+// The eye catches up with the joined palms during a sweep, then stays
+// behind for the first beat of a fast throw. The bodies never slow down.
+function follow(camera, s) {
+  const { grip, bodies } = s, [p] = bodies, partner = grip && bodies[grip.id];
+  camera.rush *= .981;
+  for (const e of s.events) {
+    if (e.kind === "release") camera.rush = throwPower(e);
+    if (e.kind === "catch") camera.rush = 0;
+  }
+  const want = grip ? .49 + .48 * grip.effort : 0;
+  camera.close = mix(camera.close, want, grip ? .13 : .066 + .078 * camera.rush);
+  const x = partner ? .38 * wrap(partner.x - p.x) : -.038 * p.vx * camera.rush;
+  const y = partner ? .35 * (partner.y - p.y) : -.053 * p.vy * camera.rush;
+  camera.x = mix(camera.x, clamp(x, -.96, .96), .15);
+  camera.y = mix(camera.y, clamp(y, -1.05, .96), .14);
+}
+
 // The chests are the exact masses from the game. Rotation, folding and silk
-// lag behind them. Ticking these at the game's rate also keeps flips smooth
-// on frames where several touches arrive at once.
+// lag behind them. Tick these at the game's rate even when several touches
+// arrive in the same frame.
 export function choreography() {
   const dancers = [];
+  const camera = {};
   function reset(s) {
+    camera.close = camera.x = camera.y = camera.rush = 0;
     dancers.length = 0;
     for (const b of s.bodies) dancers.push(make(b));
   }
   function tick(s) {
     if (!s.awake) return;
+    follow(camera, s);
     const { grip, bodies, finger } = s, player = bodies[0];
     dancers.length = bodies.length;
     for (const b of bodies) {
@@ -96,5 +123,5 @@ export function choreography() {
       }
     }
   }
-  return { reset, tick, dancers };
+  return { reset, tick, dancers, camera };
 }

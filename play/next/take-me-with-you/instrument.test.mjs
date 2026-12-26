@@ -2,6 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { start, step } from "./rules.mjs";
 import { instrument, tension } from "./instrument.mjs";
+import { throwPower } from "./motion.mjs";
+
+test("only a fast release gets the full crack of cloth", () => {
+  const strike = (vx, vy, who = "you") => throwPower({ vx, vy, who });
+  assert.equal(strike(0, 5.4), 0);
+  assert.ok(strike(0, 12) > .3 && strike(0, 12) < .5);
+  assert.equal(strike(0, 19), 1);
+  assert.equal(strike(24, 0, "them"), 1);
+  assert.equal(strike(0, 21, "cancel"), 0);
+});
 
 test("the string only sings under load. Give back the arm and it falls quiet", () => {
   const s = start(90);

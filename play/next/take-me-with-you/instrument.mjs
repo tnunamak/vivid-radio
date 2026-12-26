@@ -2,6 +2,7 @@ import { createSound } from "../../kit/sound.mjs";
 import { clamp, random } from "../../kit/run.mjs";
 import { handOf, stroke } from "./hands.mjs";
 import { K, inMoon, tucked, wrap } from "./rules.mjs";
+import { throwPower } from "./motion.mjs";
 
 const scale = [0, 2, 4, 7, 9];
 const pitch = i => 146.83 * 2 ** (Math.floor(i / 5) + scale[(i + 5) % 5] / 12);
@@ -48,6 +49,7 @@ function air(ac) {
   }
   const wind = noise("bandpass", .73), surf = noise("lowpass", .66);
   const bow = tone(), overtone = tone(), bass = tone();
+  const cloth = noise("bandpass", .9), drum = tone();
   src.start();
   function set(voice, hz, level, pan, lag) {
     const t = ac.currentTime;
@@ -62,10 +64,26 @@ function air(ac) {
     if (!yes) reset();
   }
   function reset() {
-    for (const v of [wind, surf, bow, overtone, bass]) {
+    for (const v of [wind, surf, bow, overtone, bass, cloth, drum]) {
       v.gain.cancelScheduledValues(ac.currentTime);
       v.gain.setTargetAtTime(0, ac.currentTime, .008);
     }
+  }
+  function whip(e) {
+    const power = throwPower(e), t = ac.currentTime;
+    if (power < .08) return;
+    const side = clamp(e.vx / 14, -.69, .69);
+    const crack = (voice, from, to, high, life) => {
+      voice.hz.cancelScheduledValues(t);
+      voice.hz.setValueAtTime(from, t);
+      voice.hz.exponentialRampToValueAtTime(to, t + life * 3);
+      voice.pan.setValueAtTime(side, t);
+      voice.gain.cancelScheduledValues(t);
+      voice.gain.setTargetAtTime(high * power * power, t, .0025);
+      voice.gain.setTargetAtTime(0, t + .012, life);
+    };
+    crack(cloth, 3500 + 2400 * power, 680, .26, .034);
+    crack(drum, 127 + power * 72, 49, .175, .069);
   }
   function tick(s) {
     if (s.over) { reset(); return; }
@@ -80,7 +98,7 @@ function air(ac) {
     set(bow, line?.hz ?? 185, (line?.bow ?? 0) * .046, line?.pan ?? 0, .014);
     set(overtone, (line?.hz ?? 185) * 2.01, (line?.bow ?? 0) * .018, -(line?.pan ?? 0), .017);
   }
-  return { tick, on, reset };
+  return { tick, on, reset, whip };
 }
 
 // The kit's struck instruments and the moving string use one audio clock.
@@ -125,6 +143,7 @@ export function instrument(context = null) {
       } else if (e.kind === "taut") {
         kit.play("string", level - 2, .48);
       } else if (e.kind === "release" && e.who !== "cancel") {
+        room.whip(e);
         kit.play("swish", clamp(Math.hypot(e.vx, e.vy) / 15, .18, 1));
         if (e.vy > 6) kit.play("pluck", level + 4, .14);
       } else if (e.kind === "moon") {
