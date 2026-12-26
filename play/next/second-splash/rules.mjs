@@ -16,7 +16,8 @@ const decay = Math.pow(.85, STEP / .5);
 function swimmer(a) {
   return {
     ...point(a, R - K.depth), a, vx: 0, vy: 0, wet: true, since: 0,
-    hand: null, launches: 0, coast: 0, spring: K.speed, lean: 0, kick: 0, bank: 0, from: null,
+    hand: null, launches: 0, coast: 0, riding: false,
+    spring: K.speed, lean: 0, kick: 0, bank: 0, from: null,
   };
 }
 
@@ -69,7 +70,7 @@ export function launch(f) {
 
 function depart(s, f, i) {
   const { vx, vy, speed, turn } = launch(f);
-  f.vx = vx; f.vy = vy; f.wet = false; f.since = s.tick; f.launches++;
+  f.vx = vx; f.vy = vy; f.wet = f.riding = false; f.since = s.tick; f.launches++;
   const wave = { a: f.a, tick: s.tick, who: i };
   s.waves.push(wave);
   s.events.push({ kind: "leap", who: i, ...point(f.a), speed, turn, kick: f.kick, from: f.from });
@@ -104,13 +105,14 @@ function ride(s, f, i) {
   const along = w.source ? Math.sign(wrap(f.a - w.source.a)) : 0;
   const grip = clamp((pull * along - .46) / .5, 0, 1) * clamp(-along * w.slope * 8, 0, 1);
   if (grip) {
-    const before = Math.abs(f.coast);
     const run = Math.min(C, K.skate + .94 * w.rise + 1.85 * Math.max(0, f.spring - K.speed));
     f.coast += along * Math.max(0, run - along * f.coast) * .47 * grip;
-    if (before < K.speed && Math.abs(f.coast) >= K.speed) {
+    if (!f.riding && Math.abs(f.coast) >= K.speed) {
+      f.riding = true;
       s.events.push({ kind: "surf", who: i, x: f.x, y: f.y, from: w.source.who });
     }
   }
+  if (Math.abs(f.coast) < K.speed * .8) f.riding = false;
   const kick = clamp(.76 * w.rise, 0, K.high - K.low);
   if (kick > f.kick) {
     if (f.kick < 4 && kick >= 4) s.events.push({ kind: "lift", who: i, x: f.x, y: f.y, from: w.source.who });

@@ -152,6 +152,18 @@ test("a fast return can surf red's front around the wall to a second catch", () 
   }
 });
 
+test("one ride gives one cue even when drag briefly takes the speed below forty", () => {
+  const s = start(3, { mode: "solo" }), f = s.players[0];
+  step(s, press());
+  Object.assign(f, { coast: 36, spring: 58 });
+  s.tick = 74;
+  s.waves.push({ tick: 0, who: 1, a: -1 });
+  const cue = () => step(s, press(91)).some(e => e.kind === "surf");
+  assert.ok(cue());
+  f.coast = 40.1;
+  assert.equal(cue(), false);
+});
+
 test("different draws make different routes, and an idle player can lose", () => {
   const draws = new Set();
   for (let seed = 1; seed < 10; seed++) {

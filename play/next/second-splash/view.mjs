@@ -1,6 +1,7 @@
 import * as T from "/vendor/three-160.module.js";
 import { R, HALF, WIDTH, CUP, front } from "./water.mjs";
-import { launch, shadow } from "./rules.mjs";
+import { flier } from "./fish.mjs";
+import { shadow } from "./rules.mjs";
 import { fry } from "./fry.mjs";
 
 function ocean() {
@@ -59,35 +60,6 @@ function ocean() {
 }
 
 const object = (geometry, color) => new T.Mesh(geometry, new T.MeshBasicMaterial({ color, side: T.DoubleSide }));
-function fishBody(red) {
-  const body = new T.Group();
-  const hull = object(new T.SphereGeometry(1, 16, 10), red ? 0xff463c : 0xfbfdf1);
-  hull.scale.set(.83, 2.1, .66);
-  body.add(hull);
-  const wings = [];
-  for (const side of [-1, 1]) {
-    const wing = object(new T.ConeGeometry(.97, 3.8, 7), red ? 0xff7953 : 0x82dcee);
-    body.add(wing); wings.push(wing);
-    const tail = object(new T.ConeGeometry(.46, 1.7, 7), red ? 0xf84623 : 0xf8e68b);
-    tail.rotation.z = side * 2.5;
-    tail.position.set(side * .42, -2.18, 0);
-    body.add(tail);
-  }
-  for (const part of [...body.children]) {
-    const shade = new T.Mesh(part.geometry, new T.MeshBasicMaterial({ color: 0x092237, side: T.BackSide }));
-    shade.scale.setScalar(1.18); part.add(shade);
-  }
-  return { body, draw(f) {
-    const dir = f.wet ? launch(f) : f;
-    body.position.set(f.x, -f.y, red ? -.4 : .44);
-    body.rotation.z = -Math.atan2(dir.vx, -dir.vy);
-    for (let i = 0; i < wings.length; i++) {
-      const a = (i ? 1 : -1) * (f.hand ? 1.82 : 2.5);
-      wings[i].rotation.z = -a;
-      wings[i].position.set(2.1 * Math.sin(a), 1.7 * Math.cos(a), 0);
-    }
-  } };
-}
 
 function lens(camera, kind, x, y, aspect) {
   const [z, track, tangent] = kind === "still" ? [R * .875, 0, 1.5] : [R * .72, .37, 1.82];
@@ -97,20 +69,23 @@ function lens(camera, kind, x, y, aspect) {
   camera.position.set(x * track, -y * track, z);
   camera.lookAt(x * gain, -y * gain, 0);
   camera.fov = 360 / Math.PI * Math.atan(tangent);
-  camera.aspect = Math.max(.81, aspect);
+  camera.aspect = Math.max(.87, aspect);
   camera.updateProjectionMatrix();
 }
 
 export function createView(canvas, params) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false });
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(75, 1, .1, 240);
-  const sea = ocean(), fish = [fishBody(false), fishBody(true)], kind = params.get("lens");
+  const sea = ocean(), fish = [flier(false), flier(true)], kind = params.get("lens");
+  const near = new T.Scene();
+  near.add(...fish.map(b => b.root));
+  renderer.autoClear = false;
   const dot = object(new T.SphereGeometry(.15, 6, 4), 0xa1daeb);
   const path = Array.from({ length: 33 }, () => dot.clone());
   const school = fry();
   const mark = object(new T.TorusGeometry(1.68, .25, 6, 36), 0xf9ffff);
   const edge = object(new T.TorusGeometry(1.68, .48, 6, 36), 0x092237);
-  scene.add(sea.mesh, ...fish.map(b => b.body), ...path, school.group, mark, edge);
+  scene.add(sea.mesh, ...path, school.group, mark, edge);
   let x, y;
   function size() {
     renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
@@ -118,16 +93,20 @@ export function createView(canvas, params) {
   }
   size(); window.addEventListener("resize", size);
   return {
-    reset(s) { x = s.players[0].x; y = s.players[0].y; },
-    tick(s) { x += (s.players[0].x - x) * .065; y += (s.players[0].y - y) * .065; },
+    reset(s) {
+      x = s.players[0].x; y = s.players[0].y;
+      fish.forEach((b, i) => b.reset(s.players[i]));
+    },
+    tick(s) {
+      x += (s.players[0].x - x) * .065; y += (s.players[0].y - y) * .065;
+      fish.forEach((b, i) => b.tick(s.players[i], s.tick));
+    },
     draw(s, time) {
       const f = s.players[0];
-      lens(camera, kind, x, y, canvas.clientWidth / canvas.clientHeight);
+      const aspect = canvas.clientWidth / canvas.clientHeight || 1;
+      lens(camera, kind, x, y, aspect);
       sea.draw(s);
-      for (const [i, model] of fish.entries()) {
-        model.body.visible = !!s.players[i];
-        if (model.body.visible) model.draw(s.players[i]);
-      }
+      fish.forEach((b, i) => b.draw(s.players[i], s.tick, time, camera, aspect));
       school.draw(s, time);
       const aim = shadow(s);
       mark.position.set(aim.x, -aim.y, 1.08);
@@ -137,7 +116,10 @@ export function createView(canvas, params) {
         d.visible = !!p && !!f.hand;
         if (d.visible) d.position.set(p.x, -p.y, 0);
       }
+      renderer.clear();
       renderer.render(scene, camera);
+      renderer.clearDepth();
+      renderer.render(near, camera);
     },
   };
 }

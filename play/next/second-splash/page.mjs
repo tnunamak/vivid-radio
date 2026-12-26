@@ -75,7 +75,7 @@ function tick() {
 }
 
 function frame(now) {
-  if (!s.over && (due.length || log.length || tape)) {
+  if (!s.over && (tape ? s.tick < tape.ticks : due.length || log.length)) {
     debt += Math.min(.1, (now - (then ?? now)) / 1000);
     while (debt >= STEP && !s.over && (!tape || s.tick < tape.ticks)) {
       tick();
@@ -83,7 +83,7 @@ function frame(now) {
     }
   }
   then = now;
-  view.draw(s, now / 1000);
+  view.draw(s, tape ? s.tick * STEP : now / 1000);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -94,7 +94,7 @@ globalThis.secondSplash = {
   record: () => ({ seed: s.seed, mode: s.mode, level: s.level, ticks: s.tick, log: log.slice() }),
   replay: recording => reset(recording.seed, { ...recording }),
   seek(ticks) {
-    if (!tape) return;
+    if (!tape || !Number.isInteger(ticks) || ticks < 0 || ticks > 120 * 1200) return;
     if (ticks < s.tick) reset(tape.seed, tape);
     tape.ticks = ticks;
     while (!s.over && s.tick < ticks) tick();
