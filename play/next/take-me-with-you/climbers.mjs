@@ -1,6 +1,6 @@
 import { Math } from "../../kit/maths.mjs";
 import { clamp } from "../../kit/run.mjs";
-import { K, approach, canMeet, course, inMoon, wrap } from "./meeting.mjs";
+import { K, altitude, approach, canMeet, course, inMoon, wrap } from "./meeting.mjs";
 
 // A rival decides from the flights it sees. Its reach is a public promise
 // to try, never a reservation. The player can still take either wrist.
@@ -37,6 +37,7 @@ function choose(s, r, p) {
     const vy = b.vy - K.gravity * t, y = b.y - p.y + (b.vy - p.vy) * t;
     if (vy > 6 + 21 * skill) continue;
     const win = course(s, b, r) === "moon";
+    if (!win && p.y > altitude(s) + 1.4) continue;
     if (!win && vy < -2 && (p.y > 5 || p.vy > 3)) continue;
     const value = (win ? 80 : 0) + .81 * vy + 1.56 * y - ticks * .051
       + (here(s, b.id) ? p.badge === 2 ? 16 : 3 : 0)
@@ -142,7 +143,7 @@ export function move(s, r) {
     }
   }
   if (r.plan) return;
-  const b = s.bodies[r.lead];
+  const b = p.y > altitude(s) ? null : s.bodies[r.lead];
   let error = bearing(s, p) - p.vx * .69;
   if (b && eligible(s, p, b) && b.vy > p.vy) {
     const t = (p.y + .85 - b.y) / (b.vy - p.vy);

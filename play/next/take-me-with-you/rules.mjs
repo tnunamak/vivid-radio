@@ -4,7 +4,7 @@ import { Math } from "../../kit/maths.mjs";
 import { random, clamp } from "../../kit/run.mjs";
 import { handOf, remember, stroke, patient } from "./hands.mjs";
 import { recordings } from "./house.mjs";
-import { K, wrap, approach, inMoon, course, canMeet, horizon, onLeft } from "./meeting.mjs";
+import { K, wrap, approach, inMoon, course, canMeet, horizon, onLeft, altitude } from "./meeting.mjs";
 import { bySpeed, crossings, nextStroke } from "./rival.mjs";
 import { bid, interrupted, move, strokeFor } from "./climbers.mjs";
 
@@ -225,7 +225,7 @@ function swing(s, p, b, actor = s) {
   // side by side can tuck in without ever loading the recorded stroke.
   let gather = 0;
   if (g.following && s.crew) {
-    const distance = Math.hypot(wrap(p.x + x / 2 - s.moon), p.y + y / 2 - K.moon);
+    const distance = Math.hypot(wrap(p.x + x / 2 - s.moon), p.y + y / 2 - altitude(s));
     gather = clamp((5.7 - distance) / 2.8, 0, 1);
   }
   if (g.loaded < 0 && (g.pull || length >= K.arm - .005)) {
@@ -314,7 +314,8 @@ const field = { K, wrap, approach, course };
 function arrive(s, actor) {
   if (!actor.grip) return;
   const p = s.bodies[actor.id ?? 0], b = s.bodies[actor.grip.id];
-  const gap = a => Math.hypot(wrap(a.x - s.moon), a.y - K.moon) - K.radius;
+  const height = altitude(s);
+  const gap = a => Math.hypot(wrap(a.x - s.moon), a.y - height) - K.radius;
   const miss = Math.max(gap(p), gap(b), 0);
   actor.nearest = Math.min(actor.nearest ?? miss, miss);
   if (miss || s.over) return;

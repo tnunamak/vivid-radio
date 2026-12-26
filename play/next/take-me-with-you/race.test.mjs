@@ -58,6 +58,24 @@ test("a gold crossing can close even while the arm is slack, without starting th
   }
 });
 
+test("in a long race the moon comes down to both teams, and only a pair can still enter", () => {
+  const s = race(333), [p, b] = s.bodies;
+  s.crew = []; s.bodies.length = 2;
+  s.tick = 95 * 120;
+  for (const d of [p, b]) Object.assign(d, { x: s.moon + (d.id ? .35 : -.35), y: 14.22, vy: 5, vx: 0 });
+  assert.ok(p.y + p.vy ** 2 / (2 * K.gravity) < 18 - 2);
+  assert.equal(course(s, b), "moon");
+  const solo = structuredClone(s);
+  step(s, [["d", 200, 420]]);
+  step(solo, tap);
+  while (!s.over && s.tick < 96 * 120) step(s);
+  while (!inMoon(solo, solo.bodies[0]) && solo.tick < 96 * 120) step(solo);
+  assert.ok(inMoon(solo, solo.bodies[0]));
+  assert.equal(solo.winner, null);
+  assert.ok(inMoon(s, p) && inMoon(s, b));
+  assert.equal(s.winner, 0);
+});
+
 test("the first race has one pair to beat, then three teams share the water", () => {
   for (const [level, count] of [[1, 1], [8, 2], [18, 3]]) {
     const s = race(13, level);

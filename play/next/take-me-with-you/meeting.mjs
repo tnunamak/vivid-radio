@@ -7,9 +7,19 @@ export const K = Object.freeze({
   reach: 2.5, arm: 2.6, slack: .25, gain: 2 / 45, force: 35, spring: 60, damp: 3.8,
   preview: 65, moon: 24, radius: 2.5,
 });
+
+// In long races the moon sets over the shared water. The last twelve
+// metres take half a minute. Neither team gets a lift or a free finish.
+const low = 12, descent = (K.moon - low) / (30 * 120);
+export function altitude(s, ahead = 0) {
+  if (!s.crew) return K.moon;
+  const dusk = 80 * 120 - ((s.level ?? 1) - 1) * 192;
+  return Math.max(low, K.moon - Math.max(0, s.tick + ahead - dusk) * descent);
+}
+
 export const wrap = x => x - K.width * Math.floor(x / K.width + .5);
 export function inMoon(s, b) {
-  return Math.hypot(wrap(b.x - s.moon), b.y - K.moon) <= K.radius;
+  return Math.hypot(wrap(b.x - s.moon), b.y - altitude(s)) <= K.radius;
 }
 
 // A rival telegraphs a future meeting. That wrist is a real choice
@@ -47,9 +57,9 @@ export function approach(p, b, ticks = K.preview, radius = K.reach) {
 function clearFlight(s, b, ticks) {
   const end = ticks * K.step;
   if (b.y + end * (b.vy - K.gravity * end / 2) <= 0) return false;
-  if (b.y + Math.max(0, b.vy * end) < K.moon - K.radius) return true;
+  if (b.y + Math.max(0, b.vy * end) < altitude(s, ticks) - K.radius) return true;
   for (let i = 1; i <= ticks; i++) {
-    const t = i * K.step, y = b.y + t * (b.vy - K.gravity * t / 2) - K.moon;
+    const t = i * K.step, y = b.y + t * (b.vy - K.gravity * t / 2) - altitude(s, i);
     if (Math.abs(y) > K.radius) continue;
     const x = wrap(b.x + t * b.vx - s.moon);
     if (x * x + y * y <= K.radius * K.radius) return false;
@@ -70,12 +80,15 @@ export function canMeet(s, p, b, at) {
 // person's tug early, or give all our speed away above the wrong longitude.
 function together(s, b, p, grip) {
   const x = wrap(b.x - p.x), y = b.y - p.y;
-  const px = p.x + x / 2 - s.moon, py = p.y + y / 2 - K.moon;
+  const height = altitude(s), px = p.x + x / 2 - s.moon, py = p.y + y / 2 - height;
   const vx = (p.vx + b.vx) / 2, vy = (p.vy + b.vy) / 2, radius = K.radius - .5;
-  const d = vy * vy + 2 * K.gravity * (py + radius);
+  // Use the fastest possible descent to bound the search, then check
+  // the actual height at the instant the two chests would get there.
+  const up = vy + (s.crew && height > low ? descent / K.step : 0);
+  const d = up * up + 2 * K.gravity * (py + radius);
   if (d < 0) return false;
-  const speed = Math.sqrt(d), last = (vy + speed) / K.gravity;
-  let t = Math.max(grip ? 0 : approach(p, b, horizon(s, b)), (vy - speed) / K.gravity);
+  const speed = Math.sqrt(d), last = (up + speed) / K.gravity;
+  let t = Math.max(grip ? 0 : approach(p, b, horizon(s, b)), (up - speed) / K.gravity);
   if (t > last) return false;
   // Before a pull the rest of the slack has to run out. Afterwards the
   // controlling clock belongs to the hand, even as we fly apart or turn.
@@ -88,7 +101,7 @@ function together(s, b, p, grip) {
   }
   const until = Math.min(last, taut + handOf(b).at(-1)[0] * K.step);
   while (t <= until) {
-    const u = wrap(px + t * vx), v = py + t * (vy - K.gravity * t / 2);
+    const u = wrap(px + t * vx), v = py + t * (vy - K.gravity * t / 2) + (height - altitude(s, t / K.step));
     if (u * u + v * v <= radius * radius) return true;
     if (t === until) break;
     t = Math.min(until, t + K.step * 4);

@@ -51,6 +51,21 @@ test("the moon keeps its true rim anywhere a linked pair can enter", () => {
   }
 });
 
+test("the setting disc stays with its real rim and leaves older recordings alone", () => {
+  for (const [level, tick, y] of [[1, 9500, 24], [1, 11400, 18], [1, 14000, 12], [18, 10000, 12]]) {
+    const s = start(94, { level });
+    s.tick = tick;
+    Object.assign(s.bodies[0], { x: s.moon, y: y - 1.5 });
+    const v = lens(s, 400, 731), at = v.project(s.moon, y);
+    assert.equal(v.moon.y, at.y);
+    assert.equal(v.moon.r, at.k * K.radius);
+  }
+  const s = start(94, { level: 4, shared: false });
+  s.tick = 14900;
+  const v = lens(s, 400, 731);
+  assert.equal(v.moon.y, v.project(s.moon, K.moon).y);
+});
+
 test("every pair has exactly one knot and the eye comes in for a contested hand", () => {
   const s = start(8, { level: 18 }), group = choreography();
   group.reset(s);
