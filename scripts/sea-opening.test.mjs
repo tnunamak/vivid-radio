@@ -15,7 +15,14 @@ const usual = files.slice(files.indexOf("/vendor/three-160.min.js")).filter(path
 
 test("the new sea keeps the usual world's scripts in their original order for recovery only", () => {
   const page = originalUrl => player.playerPage({originalUrl})
-  assert.equal(page("/"), html)
+  for (const path of ["/", "/index.html", "/tv", "/s/0123456789abcdef"]) {
+    assert.equal(page(path + "?sea=old"), html)
+    assert.equal(page(path), page("/?sea=new"))
+    assert.equal(page(path + "?sea=unknown"), page(path))
+  }
+  assert.equal(page("/?sea=new&sea=old"), page("/"))
+  assert.equal(page("/").match(/if \(trySea\)/g)?.length, 2)
+  assert.ok(!page("/").includes('["new", "play"].includes'))
   assert.equal(page("/?sea=old&sea=new"), html)
   assert.equal(usual[0], "/vendor/three-160.min.js")
   assert.match(usual.at(-1), /^\/world\.js\?v=/)
@@ -25,6 +32,36 @@ test("the new sea keeps the usual world's scripts in their original order for re
     assert.deepEqual([...late.matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1]), usual)
     for (const file of files) assert.equal(early.includes('"' + file + '"'), !usual.includes(file), file)
   }
+})
+
+test("only a device failure rests the sea for the day, and a late download cannot take over", async () => {
+  const page = player.playerPage({originalUrl:"/"})
+  const choice = page.match(/const trySea = [\s\S]*?\n}\)\(\);/)[0] + "\ntrySea"
+  const start = page.match(/async function openPicture[\s\S]*?\n}/)[0].replace('import("/sea/live.js")', "request")
+  const saved = new Map(), localStorage = {getItem: k => saved.get(k), setItem: (k,v) => saved.set(k,v)}
+  const tries = (search = "", supports = () => true, saveData = false) => runInNewContext(choice, {
+    HTMLScriptElement: {supports}, navigator: {connection: {saveData}}, URLSearchParams, location: {search}, localStorage,
+  })
+  let expire, arrive, mounts = 0
+  const open = request => runInNewContext(start + "\nopenPicture()", {
+    request, localStorage, setTimeout(f, ms) { assert.equal(ms, 12000); expire = f }, clearTimeout() {},
+  })
+  const sea = {mountSea(p, host, recover, {failed}) { mounts++; return failed }}
+  assert.equal(tries(), true)
+  assert.equal(tries("", null), false)
+  assert.equal(tries("", () => true, true), false)
+  const opening = open(new Promise(done => { arrive = done }))
+  expire(); await assert.rejects(opening, /did not arrive/)
+  arrive(sea); await Promise.resolve()
+  assert.equal(mounts, 0)
+  await assert.rejects(open(Promise.reject(Error("404"))), /404/)
+  assert.equal(tries(), true)
+  const failed = await open(sea)
+  failed(true); assert.equal(tries(), true, "one loss can be temporary")
+  failed(true); assert.equal(tries(), false)
+  assert.equal(tries("?sea=new"), true)
+  saved.set("jj-sea-rest", "yesterday"); assert.equal(tries(), true)
+  failed(); assert.equal(tries(), false)
 })
 
 test("the sea asks for the score reader and all its imports together", {
@@ -70,10 +107,10 @@ test("neither the player nor its worker requests the usual world until the new s
   // the iframe can reuse the parent's immutable download.
   const browser = await chromium.launch({executablePath, args:["--disable-gpu", "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"]})
   t.after(() => browser.close())
-  for (const mode of ["new", "play"]) {
+  for (const mode of ["", "play"]) {
     requests.length = libraries.length = 0
     const page = await browser.newPage()
-    const response = await page.goto("http://127.0.0.1:" + server.address().port + "/?sea=" + mode)
+    const response = await page.goto("http://127.0.0.1:" + server.address().port + (mode ? "/?sea=" + mode : "/"))
     const library = "/vendor/three-160.sea1.module.js"
     assert.equal(response.headers().link, `</sea/early.js>; rel=preload; as=script, <${library}>; rel=modulepreload`)
     await page.waitForFunction(() => window.recover && navigator.serviceWorker.controller)

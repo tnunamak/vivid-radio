@@ -27,7 +27,7 @@ async function render(){
     const page=await browser.newPage({viewport:{width:1920,height:1080},serviceWorkers:"block"});
     await page.route("**/*",r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
     page.on("pageerror",e=>console.warn(e.message.slice(0,140)));
-    await page.goto(base+"/tv",{waitUntil:"domcontentloaded"});
+    await page.goto(base+"/tv?sea=old",{waitUntil:"domcontentloaded"});
     await page.locator("#tune").click();
     await page.waitForFunction(()=>window.jamFilmReady && !audio.paused && analyser && audio.currentTime>0,null,{timeout:14000});
     const renderer=await page.evaluate(()=>{

@@ -122,7 +122,7 @@ export async function rehearse(score,config={},hooks={}){
             else tape.home??=event.cue.from
           }}}
     },{sheet,track:transport,seed,tier,layout,tide})
-    await page.goto("https://world.invalid/?seed="+seed)
+    await page.goto("https://world.invalid/?sea=old&seed="+seed)
     await page.waitForFunction(()=>!!window.rig,null,{polling:50,timeout:10000})
     await page.evaluate(async({track,commands,hand,currentEnabled,ring,start,leaveMs})=>{
       const {sheet}=audition.castScore

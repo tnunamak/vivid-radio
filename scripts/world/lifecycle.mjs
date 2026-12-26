@@ -68,7 +68,7 @@ async function onStation(page, label) {
 async function open(browser, opts) {
   const page = await browser.newPage({ serviceWorkers: "block", hasTouch:true, viewport: { width: 390, height: 844 } }), errors = []
   page.on("pageerror", e => errors.push(e.message))
-  await serve(page, opts); await page.goto("https://lifecycle.invalid/"+(opts?.orchard?"?world=orchard":""))
+  await serve(page, opts); await page.goto("https://lifecycle.invalid/?sea=old"+(opts?.orchard?"&world=orchard":""))
   await page.click("#tune"); await page.waitForFunction(() => audio.currentTime > 4, null, { timeout: 10000 })
   return { page, errors }
 }

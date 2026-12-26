@@ -50,7 +50,7 @@ The renderer reuses a five-by-five-by-five neighbourhood. It tests bounds agains
 
 ## Orchard of Suns
 
-Open `/?world=orchard` with the normal station. Append `&seed=28` for another grove. The seed controls geography. It never changes what the room hears. The familiar sea remains the default. An incomplete Orchard bundle falls back to the sea.
+Open `/?sea=old&world=orchard` with the normal station. Append `&seed=28` for another grove. The seed controls geography. It never changes what the room hears. The station opens in the new sea. An incomplete Orchard bundle falls back to the original sea.
 
 The guided path takes the gap between the trees. Follow a jelly or steer as in the sea. The broad trunks and thick limbs deflect the pilot. Leaves, fine roots and other animals allow passage. The little gold carriers are ambient wildlife. Only jellyfish are rideable in this region.
 

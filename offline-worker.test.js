@@ -5,7 +5,7 @@ const vm = require("node:vm");
 
 const origin = "https://radio.test", id = "0123456789abcdef";
 const worker = fs.readFileSync("public/sw.js", "utf8");
-const html = fs.readFileSync("public/index.html", "utf8");
+const html = require("./player-page").playerPage({originalUrl:"/index.html"});
 const name = worker.match(/const CACHE = "([^"]+)"/)[1];
 const replay = "/audio/" + id + "?replay=1";
 
@@ -42,7 +42,6 @@ function sandbox(options = {}) {
     if (key === options.broken) return new Response("not an asset", {status:options.status||404,
       headers:{"Content-Type":"text/html"}});
     const headers={"Content-Type":type};
-    if (key === "/index.html?sea=new") return new Response(require("./player-page").playerPage({originalUrl:key}), {headers:{"Content-Type":"text/html"}});
     if (key === "/index.html" && options.transient) headers["Cache-Control"] = "no-store";
     return new Response(key==="/index.html"?options.html||html:key,{headers});
   }
@@ -51,8 +50,7 @@ function sandbox(options = {}) {
   }
   const self={
     addEventListener:(name,fn)=>handlers[name]=fn,
-    clients:{claim:()=>claims.push(true), matchAll:async ({includeUncontrolled}) =>
-      includeUncontrolled && options.tab ? [{url:origin+options.tab}] : []},
+    clients:{claim:()=>claims.push(true)},
     registration:{active:options.active},
     jamDownloads:{file:async key=>options.file?.(key)},
   };
@@ -155,14 +153,13 @@ test("cold and failed navigations open only the local player, retaining public d
 });
 
 test("installing from a new sea skips its fallback and still keeps the offline player",async()=>{
-  for (const tab of ["/?sea=new", "/?sea=play", "/"]) {
-    const {send,stores}=sandbox({tab});
-    await send("install");
-    const assets=stores.get(name);
-    assert.ok(assets.has("/downloads.html") && assets.has("/offline-player.js"));
-    assert.equal(assets.has("/vendor/three-160.min.js"),tab==="/");
-    assert.equal([...assets.keys()].some(path=>path.startsWith("/world.js?")),tab==="/");
-  }
+  const {send,stores,calls}=sandbox();
+  await send("install");
+  const assets=stores.get(name);
+  assert.equal(new URL(calls[0].url).pathname+new URL(calls[0].url).search,"/index.html");
+  assert.ok(assets.has("/downloads.html") && assets.has("/offline-player.js"));
+  assert.ok(!assets.has("/vendor/three-160.min.js"));
+  assert.ok(![...assets.keys()].some(path=>path.startsWith("/world.js?")));
 });
 
 test("a broken update keeps the previous player and unrelated cache intact",async()=>{
@@ -221,7 +218,7 @@ test("a public script requested with a listener header or private response canno
   const options={}, {send,ask,stores}=sandbox(options);
   await send("install");
   const cached=stores.get(name);
-  const script=[...cached.keys()].find(key=>key.startsWith("/world.js?v="));
+  const script=[...cached.keys()].find(key=>key.startsWith("/world-clock.js?v="));
   for (const [headers,control] of [[{"X-Jam-Listener":"private"},"public"],[{}, "private"],[{}, "no-store"]]) {
     options.network=()=>new Response("private", {headers:{"Content-Type":"text/javascript","Cache-Control":control}});
     await ask(script,{headers});
