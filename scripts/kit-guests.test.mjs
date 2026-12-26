@@ -130,5 +130,5 @@ test("the skin hides what is straight behind it, also when a sum falls exactly o
   const {coverOf} = await import("../public/sea/geometry-plane-skin.js"), v = (x, y, z, w = 0) => ({value: {x, y, z, w}}), n = value => ({value})
   const own = {uAxisN: v(0, 0, 1), uAxisX: v(1, 0, 0), uAxisY: v(0, 1, 0), uFoot: v(0, 0, 0), uQ: v(0, 0, 0), uPress: v(0, 1, 0), uRing: v(0, 0, 0), uHole: v(100, 0, 0), uBeat: n(0), uReach: n(10)}
   const over = x => coverOf(own, {uTime: n(0), uPlane: v(0, 0, 1, 0)}, {x, y: 0, z: 20}, {x, y: 0, z: -20})
-  assert.ok(over(.02) > .5); assert.ok(Math.abs(over(0) - over(.02)) < .01, `${over(0)} beside ${over(.02)}`)
+  for (const x of [100, 0]) { own.uHole.value.x = x /* where it will tear, still closed */; assert.ok(over(.02) > .5); assert.ok(Math.abs(over(0) - over(.02)) < .01, `${over(0)} beside ${over(.02)}`) }
 })

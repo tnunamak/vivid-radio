@@ -28,7 +28,7 @@ export function coverOf(own, {uTime, uPlane}, eye, at) {
   const most = 3.2 + abs(press.x), near = e[1][2] ? [(-e[0][2] - most) / e[1][2], (-e[0][2] + most) / e[1][2]].map(t => clamp(t)).sort((a, b) => a - b) : [0, abs(e[0][2]) < most ? 1 : 0]; if (near[1] <= near[0]) return 0
   const over = t => { const x = e[0][0] + e[1][0] * t, y = e[0][1] + e[1][1] * t; return e[0][2] + e[1][2] * t + deep(x, y) }
   let left = 1, t0 = near[0], h0 = over(t0); for (let i = 1; i <= 24; i++) { const t1 = near[0] + (near[1] - near[0]) * i / 24, h1 = over(t1); if (h0 < 0 !== h1 < 0) { const t = t0 + (t1 - t0) * h0 / (h0 - h1), x = e[0][0] + e[1][0] * t - hole.x, y = e[0][1] + e[1][1] * t - hole.y, a = atan2(y, x)
-      if (hypot(x, y) > hole.z * (1 + .13 * sin(a * 3 + 1) + .08 * sin(a * 7 + time * .4) + .05 * sin(a * 13))) { // beside the tear
+      if (hole.z <= 0 || hypot(x, y) > hole.z * (1 + .13 * sin(a * 3 + 1) + .08 * sin(a * 7 + time * .4) + .05 * sin(a * 13))) { // beside the tear
         const graze = abs(e[1][2]) / all, g = atan2(e[1][1], e[1][0]), front = own.uReach.value * (.8 + .2 * sin(g * 5 + 2 * sin(g * 2))) + .0012, tongue = .5 + .3 * sin(g * 5 + 1.7 * sin(g * 2) + 1) + .2 * sin(g * 11 + 2 * sin(g * 3)), P = uPlane.value
         const edge = graze > front ? 0 : soft(front, front * .35, graze) * soft(.07 + .07 * tongue, .24 + .24 * tongue, graze) * (.3 + .7 * soft(1, 9, abs(dot(eye, P) + P.w))); left *= 1 - edge * edge } }
     t0 = t1; h0 = h1 }
