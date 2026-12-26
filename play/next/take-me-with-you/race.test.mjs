@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { mark } from "../../kit/session.mjs";
 import { GAMES, look, rulesOf } from "../games.mjs";
+import { move, strokeFor } from "./climbers.mjs";
 import { approach, inMoon, K, step, start, wrap } from "./rules.mjs";
 
 const race = (seed, level = 1) => start(seed, { level, shared: true });
@@ -60,6 +61,49 @@ test("the first race has one pair to beat, then three teams share the water", ()
     assert.equal(free.y, y + (vy - K.gravity * K.step / 2) * K.step);
     assert.equal(free.vy, vy - K.gravity * K.step);
   }
+});
+
+test("Gold aims at the moon, Jade cuts in front of Red, Iris lifts at the crest", () => {
+  const s = race(56, 18), [gold, jade, iris] = s.crew;
+  s.moon = 5;
+  Object.assign(s.bodies[0], { x: -4, y: 8, vx: 0 });
+  for (const r of s.crew) {
+    Object.assign(s.bodies[r.id], { x: 0, y: 8, vx: 0, vy: 3 });
+    Object.assign(s.bodies[r.grip.id], { x: .5, y: 9.5, vx: 0, vy: 8 });
+    r.move = strokeFor(s, r);
+  }
+  assert.ok(gold.move.dx < -20 && jade.move.dx > 20);
+  assert.ok(jade.move.lift < gold.move.lift);
+  const p = s.bodies[iris.id];
+  s.tick = 25; p.vy = 11;
+  assert.equal(move(s, iris), "swing");
+  s.tick++; p.vy = 10.7;
+  assert.equal(move(s, iris), "lift");
+  assert.equal(move(s, gold), "swing");
+});
+
+test("Iris crosses the wind to a rising arm instead of waiting under the moon", () => {
+  const s = race(4, 18), r = s.crew[2], p = s.bodies[r.id], b = s.bodies[1];
+  s.moon = -4; s.tick = 4; r.grip = null;
+  for (const a of s.bodies) Object.assign(a, { wait: 90, link: null });
+  Object.assign(p, { x: 0, y: 9, vx: 0, vy: 0, wait: 0 });
+  Object.assign(b, { x: 3.2, y: 4.5, vx: 0, vy: 9, wait: 0 });
+  assert.equal(approach(p, b, 140), Infinity);
+  assert.equal(move(s, r), "sail");
+  assert.ok(r.finger.x < r.finger.sx);
+});
+
+test("even a run of missed catches teaches Gold to take the faster wrist", () => {
+  const s = race(4), [r] = s.crew, p = s.bodies[r.id], b = s.bodies[1];
+  s.tick = 2; s.focus = null; r.grip = null;
+  for (const a of s.bodies) Object.assign(a, { wait: 90, link: null });
+  Object.assign(p, { x: 0, y: 8, vx: 0, vy: 9, wait: 0 });
+  Object.assign(b, { x: 1, y: 7, vx: 0, vy: 14, wait: 0 });
+  move(s, r);
+  assert.equal(r.plan, null);
+  p.splashes = 29;
+  move(s, r);
+  assert.equal(r.plan?.id, b.id);
 });
 
 // Four free arms flying in formation. Give both racers an unobstructed

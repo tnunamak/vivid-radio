@@ -8,10 +8,12 @@ export const warning = 90;
 const here = (s, id) => !s.grip && (s.focus === id || s.other === id);
 const learning = s => s.level === 1 && s.catches < 3;
 
-// Start with small throws and easy, slow hands. A climber learns to
-// risk a faster crossing by actually making catches in this race.
+// A beginner waits for easy, slow hands. Falling back to the water
+// teaches timing too, even when all the remaining wrists are fast.
 function confidence(s, r) {
-  return Math.min(1, (s.level - 1) / 15 + (r.catches - 1) / 35);
+  const grade = (s.level - 1) / 17, falls = s.bodies[r.id].splashes ?? 0;
+  const practice = Math.max((r.catches - 1) / 51, falls / 27);
+  return grade + (1 - grade) * Math.min(1, practice);
 }
 
 function eligible(s, p, b) {
@@ -37,7 +39,9 @@ function choose(s, r, p) {
     const win = course(s, b, r) === "moon";
     if (!win && vy < -2 && (p.y > 5 || p.vy > 3)) continue;
     const value = (win ? 80 : 0) + .81 * vy + 1.56 * y - ticks * .051
-      + (here(s, b.id) ? p.badge === 2 ? 12 : 3 : 0);
+      + (here(s, b.id) ? p.badge === 2 ? 16 : 3 : 0)
+      + (p.badge === 2 && canMeet(s, s.bodies[0], b, Math.max(warning, ticks) * K.step) ? 6 : 0)
+      + (p.badge === 3 && b.vy > p.vy + 6 ? 5 : 0);
     if (value <= best) continue;
     best = value;
     plan = { id: b.id, since: s.tick, at: s.tick + ticks };
@@ -63,19 +67,57 @@ export function interrupted(s, p, b) {
   if (!p.id) s.contest = s.escape = null;
 }
 
-// Choose the next stroke at the catch. While climbing unladen, steer
-// exactly like a finger with its wrist tucked in an empty sleeve.
+// Jade cuts across the player's next flight. Break for the moon when
+// Red drops away or when a good throw could take us through the rim.
+function bearing(s, p) {
+  const red = s.bodies[0];
+  if (p.badge === 2 && p.y < 15 && Math.abs(p.y - red.y) < 10) {
+    return wrap(red.x + clamp(.4 * red.vx, -2, 2) - p.x);
+  }
+  return wrap(s.moon - p.x);
+}
+
+// Look for somebody who will pass just above our shoulder. Sailing
+// toward that spot is a bet. It confers no claim on the hand.
+function intercept(s, p) {
+  let best = -Infinity, next = null;
+  for (const b of s.bodies) {
+    if (!eligible(s, p, b)) continue;
+    const rise = b.vy - p.vy;
+    if (rise < 2) continue;
+    const time = (p.y + .85 - b.y) / rise;
+    if (time < .27 || time > 1.4) continue;
+    const speed = b.vy - time * K.gravity;
+    if (speed < 3 || p.y + time * (p.vy - .5 * K.gravity * time) < .4) continue;
+    const x = wrap(b.x + time * b.vx - p.x), error = Math.abs(wrap(x - time * p.vx));
+    if (error > 1.85 + 5 * time * time) continue;
+    const value = speed - 1.4 * error - 3.5 * time;
+    if (value > best) { best = value; next = b.id; }
+  }
+  return next;
+}
+
 export function strokeFor(s, r) {
   const p = s.bodies[r.id], b = s.bodies[r.grip.id];
   const x = wrap(b.x - p.x), y = b.y - p.y, rise = b.vy - p.vy;
-  const carry = course(s, b, r) === "moon";
-  const wait = rise > 5 && y < -.45 ? 17 : 0;
-  const drift = wrap(s.moon - p.x);
-  const dx = clamp(8 * (p.vx - .7 * drift) - 2 * x, -48, 48);
-  const skill = confidence(s, r);
-  const hold = Math.round(clamp(31 + y * 5 + rise * 1.65, 22, 54) * (.53 + .47 * skill));
+  if (course(s, b, r) === "moon") return { at: s.tick, lift: s.tick + 160, dx: 0, dy: 0 };
+  const skill = confidence(s, r), drift = bearing(s, p);
+  let wait = rise > 5 && y < -.45 ? 17 : 0;
+  let hold = clamp(31 + y * 5 + rise * 1.65, 22, 54);
+  let dx = clamp(8 * (p.vx - .7 * drift) - 2 * x, -48, 48);
+  if (p.badge === 2) {
+    hold = clamp(28 + y * 2 + rise * 1.1, 23, 43);
+    dx = clamp(11 * (p.vx - .94 * drift) - x, -58, 58);
+  }
+  if (p.badge === 3) {
+    hold = clamp(41 + y * 6 + rise * 1.8, 30, 63);
+    if (wait) wait = Math.round(clamp(-y / rise / K.step, 8, 29));
+  }
   const at = s.tick + wait;
-  return { at, lift: at + (carry ? 160 : hold), dx: carry ? 0 : dx * (.3 + .7 * skill), dy: carry ? 0 : 74 + 30 * skill };
+  const lift = at + Math.round(hold * (.53 + .47 * skill));
+  const m = { at, lift, dx: dx * (.3 + .7 * skill), dy: 74 + 30 * skill };
+  if (p.badge === 3) m.crest = p.vy;
+  return m;
 }
 
 export function move(s, r) {
@@ -84,15 +126,28 @@ export function move(s, r) {
   if (r.grip) {
     const m = r.move;
     if (s.tick >= m.lift) return "lift";
+    if (m.crest != null && s.tick > m.at) {
+      if (s.tick > m.at + 24 && p.vy < m.crest - .23) return "lift";
+      m.crest = Math.max(m.crest, p.vy);
+    }
     const a = clamp((s.tick - m.at) / 20, 0, 1);
     f.x += m.dx * a; f.y += m.dy * a;
     return "swing";
   }
   if (p.link != null || p.wait > s.tick || s.tick < r.ready || inMoon(s, p) || s.escape?.id === p.id) return;
-  if (!r.plan && (s.tick + r.id) % 6 === 0) r.plan = choose(s, r, p);
+  if (!r.plan && (s.tick + r.id) % 6 === 0) {
+    r.plan = choose(s, r, p);
+    if (!r.plan && (p.badge === 3 || p.badge === 1 && confidence(s, r) > .89)) {
+      r.lead = intercept(s, p);
+    }
+  }
   if (r.plan) return;
-  const dx = wrap(s.moon - p.x);
-  const error = dx - p.vx * .69;
+  const b = s.bodies[r.lead];
+  let error = bearing(s, p) - p.vx * .69;
+  if (b && eligible(s, p, b) && b.vy > p.vy) {
+    const t = (p.y + .85 - b.y) / (b.vy - p.vy);
+    if (t > .2 && t < 1.45) error = wrap(b.x - p.x + (b.vx - p.vx) * t);
+  }
   if (Math.abs(error) > .45) {
     f.x -= Math.sign(error) * clamp(Math.abs(error) * 18, 12, 12 + confidence(s, r) * 55);
     return "sail";

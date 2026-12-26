@@ -279,6 +279,7 @@ function sea(s, b) {
     b.vx = wrap(s.moon - b.x) * K.gravity / b.vy;
   } else b.vx *= .7;
   b.wet = s.tick;
+  if (b.badge) b.splashes = (b.splashes ?? 0) + 1;
   if (b.id === 0) {
     s.splashes++;
     if (s.flight) {
