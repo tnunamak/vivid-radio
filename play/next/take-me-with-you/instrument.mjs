@@ -143,18 +143,21 @@ export function instrument(context = null) {
     kit?.from({ material: "string", music: { root: 2 } });
     room?.reset();
   }
-  function on(value) {
+  function on(value, leaving = false) {
     enabled = value;
     kit?.on(value); room?.on(value);
     if (!ac || context) return;
     clearTimeout(suspend);
-    // Give the gain a moment to fade before stopping the audio thread.
-    if (!value) suspend = setTimeout(() => {
+    function stop() {
       if (!enabled && ac.state === "running") {
         resting = true;
         ac.suspend().catch(() => {});
       }
-    }, 35);
+    }
+    // A tab can freeze before a timer gets another turn. Only the mute
+    // button can count on those last few milliseconds for a fade.
+    if (!value && leaving) stop();
+    else if (!value) suspend = setTimeout(stop, 35);
   }
   function tick(s) {
     if (!enabled || !room || failed) return;

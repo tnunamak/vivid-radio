@@ -74,7 +74,7 @@ function play() {
     pointer = null; last = null;
     rate.pause();
   }
-  function pause() { paused = true; cancel(); sound.on(false); }
+  function pause() { paused = true; cancel(); sound.on(false, true); }
   function resume() {
     if (document.hidden || gl.isContextLost()) return;
     paused = false; last = null;

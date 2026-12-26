@@ -53,10 +53,11 @@ test("declining sound never opens an audio clock", t => {
 test("preparing the room once keeps sound asleep until the first touch", t => {
   const original = globalThis.AudioContext;
   t.after(() => { globalThis.AudioContext = original; });
-  let opened = 0, started = 0, buffers = 0;
+  let opened = 0, started = 0, buffers = 0, stopped = 0;
   const node = () => ({
     connect(target) { return target; }, start() {},
-    gain: {}, threshold: {}, knee: {}, ratio: {}, attack: {}, release: {},
+    gain: { cancelScheduledValues() {}, setTargetAtTime() {}, setValueAtTime() {}, linearRampToValueAtTime() {} },
+    threshold: {}, knee: {}, ratio: {}, attack: {}, release: {},
     pan: {}, frequency: {}, Q: {},
   });
   globalThis.AudioContext = function () {
@@ -70,6 +71,7 @@ test("preparing the room once keeps sound asleep until the first touch", t => {
         return { length, getChannelData: () => new Float32Array(length), copyToChannel() {} };
       },
       async resume() { started++; this.state = "running"; },
+      async suspend() { stopped++; this.state = "suspended"; },
     };
   };
   const sound = instrument();
@@ -86,5 +88,13 @@ test("preparing the room once keeps sound asleep until the first touch", t => {
   assert.ok(sound.ready());
   assert.equal(opened, 1);
   assert.equal(started, 1);
+  assert.equal(buffers, prepared);
+  sound.on(false, true);
+  assert.equal(stopped, 1, "a hidden tab may never run another timer");
+  assert.deepEqual(sound.heard(), ["suspended", 0]);
+  sound.on(true);
+  assert.ok(sound.ready());
+  assert.equal(started, 2);
+  assert.equal(opened, 1);
   assert.equal(buffers, prepared);
 });
