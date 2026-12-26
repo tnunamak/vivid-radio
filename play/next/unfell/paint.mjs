@@ -5,12 +5,14 @@ import { radiance } from "./light.mjs";
 import { medusae } from "./bells.mjs";
 import { strands } from "./ribbon.mjs";
 import { beacons } from "./lights.mjs";
+import { imprints } from "./knots.mjs";
 import { reflection } from "./sea.mjs";
 import { spray } from "./spray.mjs";
 
 export function painter(gl) {
   const noise = lattice(gl), sky = atmosphere(gl, noise), field = radiance(gl);
   const bells = medusae(gl, noise), lines = strands(gl), lights = beacons(gl);
+  const hands = imprints(gl);
   const skyAndGlass = target(gl), water = reflection(gl, noise), drops = spray(gl);
   let last, key;
   return (s, { across }) => {
@@ -32,6 +34,7 @@ export function painter(gl) {
     gl.viewport(0, 0, w, h);
     water(s, across, skyAndGlass.texture, field.texture, key);
     drops(s, across, skyAndGlass.texture);
+    hands(s, across);
     lights.shore(s, across);
   };
 }

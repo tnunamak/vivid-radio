@@ -12,6 +12,7 @@ export const canTake = s => !isRival(s) && (s.phase === "ready" || (s.phase === 
 function begin(s) {
   s.world = moment((s.seed + Math.imul(s.round, 0x9e3779b1)) | 0);
   s.moves = [];
+  s.recalled = [];
   s.free = openings(s.moves);
   fall(s.world, s.moves, s.path);
   // The opening belongs to the player who needs to change it. Alternate
@@ -39,9 +40,16 @@ export function start(seed = 1, { level = 1, pair = false } = {}) {
   return s;
 }
 
+// Remember how much of the old hand the previous flight actually met.
+// A passing glint during a swing is distinct from a catch that survives
+// the release and will still be in the fall that a friend opens.
+function memory(p) {
+  return p.pulls.map(h => ({ at: h.at, slept: h.power < 25, waiting: h.power < 25, flash: -120 }));
+}
+
 function take(s, x, y) {
   const { at } = closest(s.path, s.free, x, y);
-  s.grab = { startX: x, startY: y, x, y, move: stroke(s.path, at, s.turn) };
+  s.grab = { startX: x, startY: y, x, y, move: stroke(s.path, at, s.turn), memory: memory(s.path) };
   s.age = 0;
   s.phase = "hold";
   s.cursor = at;
@@ -60,10 +68,22 @@ function sweep(s, x, y, first = false) {
   const old = s.path.side;
   fall(s.world, [...s.moves, m], s.path);
   if (old !== s.path.side) s.events.push({ kind: "turn", side: s.path.side, x: s.path.x[END] });
+  for (const trace of g.memory) {
+    const h = s.path.pulls.find(h => h.at === trace.at);
+    if (h.power < 25) trace.waiting = true;
+    if (trace.waiting && h.power >= 60) {
+      trace.waiting = false;
+      if (s.tick - trace.flash > 28) {
+        trace.flash = s.tick;
+        s.events.push({ kind: "wake", side: h.side, at: h.at, x: s.path.x[h.when], power: h.power });
+      }
+    }
+  }
 }
 
 function release(s) {
   const m = s.grab.move;
+  s.recalled = s.grab.memory.filter(q => q.slept && s.path.pulls.some(h => h.at === q.at && h.power >= 60)).map(q => q.at);
   s.moves.push(m);
   s.grab = s.plan = null;
   s.free = openings(s.moves);
@@ -111,7 +131,7 @@ export function restore(seed, strokes) {
     if (!s.free.some(([a, b]) => at >= a && at + SPAN <= b)) throw new Error("Instant already held");
     const move = stroke(s.path, at, s.turn);
     move.hand.set(hand);
-    s.grab = { move };
+    s.grab = { move, memory: memory(s.path) };
     fall(s.world, [...s.moves, move], s.path);
     release(s);
   }
@@ -132,7 +152,8 @@ export function step(s, due = []) {
     for (const hit of s.path.hits) if (hit.t > from && hit.t <= s.cursor) s.events.push(hit);
     for (const pull of s.path.pulls) {
       if (pull.power >= 30 && pull.when > from && pull.when <= s.cursor) {
-        s.events.push({ kind: "echo", side: pull.side, x: s.path.x[pull.when], y: s.path.y[pull.when], power: pull.power });
+        s.events.push({ kind: "echo", side: pull.side, x: s.path.x[pull.when], y: s.path.y[pull.when],
+          power: pull.power, recalled: s.recalled.includes(pull.at) });
       }
     }
     if (s.cursor === END) landed(s);

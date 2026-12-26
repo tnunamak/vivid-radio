@@ -30,7 +30,7 @@ void main(){
   float a=abs(x), edge=1.-smoothstep(.8,1.,a);
   vec3 c=tint.rgb;
   if(state.x<.5){
-    float free=state.y;
+    float free=max(0.,state.y);
     float thread=soft((x+.09*sin(t*20.+now*2.))*18.);
     float w=.058+.04*free+.011*cos(t*29.-now*2.);
     float core=1.-smoothstep(w-.044,w+.019,a);
@@ -43,24 +43,31 @@ void main(){
     vec3 beam=white*core+f*vec3(.49,.22,.043)*warmth;
     beam+=f*vec3(.12,.063,.012)*flare;
     beam+=vec3(.75,.38,.13)*(.19*farSide+.31*flick+.12*thread)*free;
+    float spent=sat(-state.y);
+    float memory=soft(x*7.);
+    beam+=spent*c*(.23*core+.58*memory+.12*flare);
     pixel=vec4(beam,(.64*core+.32*warmth+.13*flare))*tint.a*edge;
   }else if(state.x<1.5){
-    float fold=sin(t*5.7+.75);
-    float taper=.28+.64*sin(t*3.141593)+.15*t;
+    float fold=sin(t*6.7+.59);
+    float taper=.52+.44*sin(t*3.141593)-.23*t;
     float u=x/taper;
     float body=1.-smoothstep(.56,.69,abs(u));
-    float ridge=soft((abs(u)-.51)*15.);
-    float twist=soft((u-.46*fold)*18.);
-    float vein=soft((u+.21*cos(t*9.3))*9.);
+    float ridge=soft((abs(u)-.56)*18.);
+    float twist=soft((u-.46*fold)*19.);
+    float vein=soft((u+.23*cos(t*10.1))*10.);
     float light=.65+.29*cos(t*8.+now*3.);
-    vec3 glass=c*(.29*body+.64*ridge+.34*vein+.62*twist*light);
-    glass+=vec3(1.,.9,.87)*(.25*ridge+.66*twist*light);
-    glass+=c*soft(x*1.91)*.23;
-    pixel=vec4(glass,.68*body+.28*ridge)*edge*tint.a;
-  }else{
+    vec3 glass=c*(.44*body+.81*ridge+.32*vein+.71*twist*light);
+    glass+=vec3(1.,.9,.87)*(.22*ridge+.64*twist*light+.11*vein);
+    glass+=c*soft(x*2.1)*.24;
+    pixel=vec4(glass,.8*body+.19*ridge)*edge*tint.a;
+  }else if(state.x<2.5){
     float strand=soft(x*8.);
     float pulse=.56+.27*cos(t*12.57-now*9.);
     pixel=vec4(c*(strand*pulse+.17*soft(x*2.)),.32*strand)*edge*tint.a;
+  }else{
+    float dotLight=soft((fract(t*15.)-.5)*7.)*(.42+.47*abs(t*2.-1.));
+    float strand=soft(x*3.7)*dotLight;
+    pixel=vec4((c+vec3(.3))*strand,.58*strand)*edge*tint.a;
   }
 }`;
 
@@ -71,7 +78,7 @@ export function strands(gl) {
   const { data, draw } = mesh(gl, [2, 2, 2, 4], 2400);
   const lengths = new Float32Array(SPAN + 1);
   const x = new Float32Array(SPAN + 1), y = new Float32Array(SPAN + 1);
-  const open = new Uint8Array(END + 1);
+  const open = new Int8Array(END + 1);
   let n, type, color, width;
   function point(i, xx, yy, u, v, free, opacity) {
     const k = i * 10;
@@ -103,6 +110,7 @@ export function strands(gl) {
     if (!last) return;
     width = r; type = mode; color = rgb;
     for (let i = 0; i <= last; i++) {
+      if (mode === 0) color = open[i] < 0 ? SIDE[-1 - open[i]] : rgb;
       const v = mode ? lengths[i] / lengths[last] : i / 120;
       join(xx, yy, i, last, v, mode ? 0 : open[i], mode || i <= to ? tint : tint * .49);
     }
@@ -111,6 +119,17 @@ export function strands(gl) {
     x[0] = x0; y[0] = y0; x[1] = x1; y[1] = y1;
     lengths[1] = 1;
     line(x, y, 1, 2, rgb, 5, brightness);
+  }
+  function missed(m, p, rgb) {
+    const u = p.x[m.at] - m.x, v = p.y[m.at] - m.y;
+    if (Math.hypot(u, v) < 27) return;
+    for (let j = 0; j <= 16; j++) {
+      const t = j / 16, curve = .48 * t * (1 - t);
+      x[j] = m.x + u * t - v * curve;
+      y[j] = m.y + v * t + u * curve;
+      lengths[j] = t;
+    }
+    line(x, y, 16, 3, rgb, 6, .86);
   }
   return (s, across) => {
     const u = fibre.use(), p = s.path, end = limit(s);
@@ -122,7 +141,7 @@ export function strands(gl) {
     const strokes = s.grab ? [...s.moves, s.grab.move] : s.moves;
     for (const m of strokes) {
       const h = p.pulls.find(k => k.at === m.at);
-      const c = SIDE[m.side], strength = .37 + .63 * h.grip;
+      const c = SIDE[m.side], strength = .61 + .39 * h.grip;
       x[0] = m.x; y[0] = m.y;
       let last = 0;
       for (let k = 0; k < SPAN; k++) {
@@ -133,15 +152,16 @@ export function strands(gl) {
         x[last] = a; y[last] = b;
         lengths[last] = lengths[last - 1] + d;
       }
-      line(x, y, last, 1, c, 9, strength);
+      line(x, y, last, 1, c, 19, strength);
       if (m === s.grab?.move) tether(s.grab.x, s.grab.y, p.x[s.cursor], p.y[s.cursor], c, .96);
       else if (h.caught >= 0 && h.power > 36) {
         const i = 2 * (h.when - m.at);
         tether(m.x + m.hand[i], m.y + m.hand[i + 1], p.x[h.when], p.y[h.when], c, strength);
-      }
+      } else missed(m, p, c);
     }
     open.fill(0);
     for (const [a, b] of s.free) open.fill(1, a, b + 1);
+    for (const m of s.moves) open.fill(-1 - m.side, m.at, m.at + SPAN);
     if (s.grab) open.fill(0, s.grab.move.at, s.cursor);
     line(p.x, p.y, end, 0, SIDE[p.side], 13, 1, s.phase === "fall" ? s.cursor : END);
     draw(n * 10, gl.TRIANGLE_STRIP);

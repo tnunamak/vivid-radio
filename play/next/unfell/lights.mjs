@@ -3,6 +3,7 @@ import { SEA, SPAN, END } from "./fall.mjs";
 import { SLOW, WIND } from "./rules.mjs";
 import { program, projection, optics, mesh } from "./gl.mjs";
 import { limit, SIDE, STAR } from "./light.mjs";
+import { invitation, invitationTime } from "./invite.mjs";
 
 const photometry = projection + `
 layout(location=0) in vec2 point;
@@ -61,13 +62,20 @@ void main(){
     col=(.2+.28*bright)*c*soft(d*2.)+(.58+.36*bright)*c*cut;
     col+=body*bright*(.61*c+vec3(.48,.47,.35));
     alpha=body*.82+.26*cut;
-  }else{
+  }else if(kind.x<4.5){
     float t=abs(x-.14);
     float gem=soft((d-.48)*12.);
     float ghost=soft((d-.82)*21.);
     float spark=soft(t*18.)*soft((uv.y+.34)*14.);
     col=c*(.97*gem+.17*ghost+.45*soft(d*3.))+vec3(1.,.88,.7)*(.79*spark+.48*gem);
     alpha=.59*gem+.27*soft(d*2.7);
+  }else{
+    float forward=uv.x*kind.y;
+    float cut=abs(forward+y*1.07-.32);
+    float chevron=(1.-smoothstep(.36,.47,y))*soft(cut*14.);
+    float shadow=soft(cut*4.)*(1.-smoothstep(.33,.66,y));
+    col=(vec3(.78,.72,.58)+c*.46)*chevron+.45*c*shadow;
+    alpha=.83*shadow;
   }
   pixel=vec4(col,alpha)*edge*dye.a;
 }`;
@@ -96,6 +104,28 @@ export function beacons(gl) {
     n = 0;
     gl.disable(gl.BLEND);
   }
+  let lastOpen, guide;
+  function suggest(s) {
+    const cue = invitationTime(s);
+    if (!cue) return;
+    if (lastOpen !== s.free) {
+      guide = invitation(s);
+      lastOpen = s.free;
+    }
+    const { x, y, dx } = guide;
+    const c = SIDE[s.turn], u = cue.progress, alpha = cue.brightness;
+    const at = x + dx * u, dir = Math.sign(dx);
+    sign(2, x, y, 19, c, alpha * .82);
+    for (let i = 1; i < 10; i++) {
+      const step = i / 10;
+      if (step < u) sign(1, x + dx * step, y - Math.sin(step * Math.PI) * 9, 5, c, .66 * alpha);
+    }
+    const height = y - Math.sin(u * Math.PI) * 9;
+    sign(2, at, height, 31, c, alpha);
+    sign(4, at, height, 15, c, alpha);
+    sign(5, at + dir * 31, height, 19, c, alpha * (1 - u * .88), dir);
+    sign(5, at + dir * 39, height, 16, c, alpha * .61 * (1 - u), dir);
+  }
   function flight(s, across) {
     const p = s.path, end = limit(s), t = s.cursor;
     for (const h of p.hits) {
@@ -110,13 +140,21 @@ export function beacons(gl) {
       const m = s.moves.find(m => m.at === h.at);
       if (!m) continue;
       const c = SIDE[h.side];
-      sign(4, m.x, m.y, 13, c, .35 + h.grip * .62);
-      if (h.caught === -1 || h.power < 26) continue;
+      if (h.caught === -1 || h.power < 26) {
+        sign(4, p.x[m.at], p.y[m.at], 11, c, .87);
+        continue;
+      }
       const dt = t - h.when;
       const flash = dt >= 0 ? Math.exp(-dt / 27) : 0;
       const x = p.x[h.when], y = p.y[h.when];
       sign(1, x, y, 17 + 29 * flash, c, h.grip * .9);
       if (flash > .052) sign(2, x, y, 9 + dt * .62, c, .76 * flash);
+      const before = s.grab?.memory.find(q => q.at === h.at);
+      const returning = before ? s.tick - before.flash : s.recalled.includes(h.at) ? dt : -1;
+      if (returning >= 0 && returning < 74) {
+        sign(2, m.x, m.y, 27 + returning * 1.19, c, Math.exp(-returning / 34));
+        sign(1, x, y, 57, c, 1.34 * Math.exp(-returning / 31));
+      }
     }
     if (t < END) {
       sign(0, p.x[t], p.y[t], s.grab ? 37 : 43, STAR, 1);
@@ -146,15 +184,15 @@ export function beacons(gl) {
       sign(2, s.plan.aimX, s.plan.aimY, 46 + 24 * (1 - r), SIDE[s.turn], .9, r);
       sign(4, s.plan.aimX, s.plan.aimY, 14, SIDE[s.turn], .87);
     }
+    suggest(s);
+    sign(3, 200, SEA + 1, 9, [.54, .81, .85], .82, .42);
     for (let side = 0; side < 2; side++) {
-      const c = SIDE[side], active = s.point === -1 && side === s.turn;
-      const pulse = .5 + .5 * Math.cos(s.tick / 22);
+      const c = SIDE[side];
       for (let i = 0; i < 3; i++) {
         const x = side ? W - 44 - i * 28 : 44 + i * 28;
         const on = i < s.score[side];
-        sign(3, x, 676, 13, c, on ? 1 : .63, on ? 1 : 0);
-        if (on) sign(1, x, 676, 19, c, .37);
-        else if (active && i === s.score[side]) sign(1, x, 676, 14, c, .38 + .57 * pulse);
+        sign(3, x, 674, 15, c, on ? 1 : .79, on ? 1 : 0);
+        if (on) sign(1, x, 674, 23, c, .58);
       }
     }
     flush(across);

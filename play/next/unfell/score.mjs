@@ -23,9 +23,13 @@ export function score(s, play) {
       play("drop", root + 14, volume * .17, x + 35, .08);
     } else if (e.kind === "bank") {
       play("knock", root + (x > 200 ? 7 : 0), volume * (.13 + .24 * power), x);
-    } else if (e.kind === "echo") {
+    } else if (e.kind === "echo" || e.kind === "wake") {
       play("thread", root + (e.side ? 10 : 3), volume * (.18 + .26 * power), x);
       play("pearl", root + (e.side ? 17 : 10), volume * .09, x, .04);
+      if (e.kind === "wake" || e.recalled) {
+        play("bell", root + (e.side ? 14 : 12), .23 * volume, x, .056);
+        play("drop", root + (e.side ? 22 : 19), .15 * volume, x, .157);
+      }
     }
   }
 

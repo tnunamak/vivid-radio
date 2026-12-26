@@ -8,6 +8,7 @@ in vec2 uv, at;
 uniform sampler2D scene, light;
 uniform float clock, sea;
 uniform vec2 key;
+uniform vec2 home;
 uniform vec4 sun;
 uniform vec3 amber, violet;
 uniform vec3 splash[2];
@@ -54,9 +55,14 @@ vec3 tide(float depth){
   c+=vec3(.34,.68,.59)*sat(ring)*(.28+chop.y*.46);
   float coast=smoothstep(.0,.27,abs(at.x-200.)/200.);
   vec3 shore=at.x<200.?amber:violet;
+  float call=at.x<200.?home.x:home.y;
   c+=shore*coast*(.15*wave.x+.2*silver+.08*crest)*smoothstep(3.,60.,depth);
+  c+=shore*coast*call*soft((depth-19.)*.061)*(.23+.21*wave.x+.39*silver);
+  float cut=soft((at.x-200.+distort.x*.09)*1.13);
+  c+=vec3(.62,.83,.81)*cut*soft(depth*.067)*(.45+.51*chop.y);
   float line=soft(depth*1.3);
   c+=line*(vec3(.12,.32,.26)*(.28+chop.y)+sun.y*color*.41*bloom);
+  c+=line*shore*coast*(.22+.51*call);
   c*=1.-.89*smoothstep(.19,1.09,z);
   return c;
 }
@@ -77,7 +83,7 @@ vec3 shore(vec3 c,float depth) {
   vec3 tone=at.x<200.?amber:violet;
   float power=soft((at.x-sun.x)*.013)*sun.y;
   vec3 skyLight=vec3(.048,.17,.17);
-  vec3 heat=skyLight+tone*(.095+power*.34);
+  vec3 heat=skyLight+tone*(.095+power*.34+(at.x<200.?home.x:home.y)*.27);
   vec3 rock=vec3(.003,.013,.022)+heat*facing*(.15+edge*.61);
   rock+=tone*(.28+.7*power)*sq(facing)*smoothstep(.57,.89,crack.x+.28*chip)*(.04+.93*edge);
   return mix(c,rock,wet);
@@ -103,6 +109,9 @@ export function reflection(gl, noise) {
     gl.uniform1f(u.across, across);
     gl.uniform1f(u.clock, s.cursor / 120);
     gl.uniform1f(u.sea, SEA);
+    const turn = s.point >= 0 ? s.point : s.turn;
+    const call = .77 + .13 * Math.sin(s.tick / 23);
+    gl.uniform2f(u.home, turn ? .12 : call, turn ? call : .12);
     gl.uniform2f(u.key, key[0], key[1]);
     gl.uniform3fv(u.amber, SIDE[0]);
     gl.uniform3fv(u.violet, SIDE[1]);

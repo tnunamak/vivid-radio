@@ -38,6 +38,7 @@ test("a sleeping stroke wakes up and wins the shore it could not reach one move 
   const s = openLink("#u1-AAABhAMCoRTh8vvh6vjh4vUE4dPv4cvs4cPp4bvmBlRVVFVUYn2gcOEIANnKyru7q52djn5_b3Bgy7JDNCU0NDQlNFJwcHBwcHBwcHCio6KjoqKR");
   const [a, b, c] = s.moves;
   assert.deepEqual([a.at, b.at, c.at], [258, 125, 203]);
+  assert.deepEqual(s.recalled, [a.at]);
   const past = fall(s.world, [a, b]);
   assert.equal(past.pulls.find(p => p.at === a.at).power, 0);
   assert.equal(past.side, 1);
@@ -45,6 +46,24 @@ test("a sleeping stroke wakes up and wins the shore it could not reach one move 
   assert.equal(s.path.side, 0);
   assert.ok(s.path.pulls.find(p => p.at === a.at).power > 400);
   assert.equal(s.path.x[END], 125.50226034229242);
+});
+
+test("a brush wakes the same sleeping grip under the thumb, during the replay and in a link", () => {
+  const s = openLink("#u1-AAAAEQI-Ffn_8P3n-9_51vjN9sT0u_Ky8anvoqpw3c3Ovb6trp6djo5-fn1fbl5PTk4");
+  assert.equal(s.path.pulls.find(h => h.at === 318).power, 0);
+  const events = [];
+  function touch(...row) {
+    step(s, row.length ? [row] : []);
+    events.push(...s.events);
+  }
+  touch("d", 198, 423);
+  for (let k = 1; k <= 38; k++) touch("m", Math.round(198 - 21 * k / 38), Math.round(423 - 5 * k / 38));
+  assert.ok(events.some(e => e.kind === "wake" && e.at === 318));
+  touch("u", 177, 418);
+  assert.deepEqual(s.recalled, [318]);
+  assert.deepEqual(openLink(link(s)).recalled, [318]);
+  while (s.phase === "fall") touch();
+  assert.equal(events.filter(e => e.kind === "echo" && e.recalled).length, 1);
 });
 
 test("the rival can make its whole windup and sweep inside a phone", () => {
