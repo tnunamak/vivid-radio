@@ -44,7 +44,7 @@ function gate() {
   const promise = new Promise((yes,no)=>{resolve=yes;reject=no;});
   return {promise,resolve,reject};
 }
-function radio({volume=90,storage=new Map()}={}) {
+function radio({volume=90,storage=new Map(),url}={}) {
   const controls = new Map(), actions = {}, intervals = new Map(), events = {};
   // Elements deliver events to both on-properties and listeners, as a browser does.
   const element = () => ({
@@ -118,11 +118,11 @@ function radio({volume=90,storage=new Map()}={}) {
     AudioContext:class {constructor(){return graph;}},
     requestAnimationFrame(){},cancelAnimationFrame(){},
     localStorage:{getItem:key=>key==='jj.volume'?JSON.stringify(volume):storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)},
-    document:{hidden:true,body:{classList:{contains:()=>false}},getElementById:$,createElement:element,querySelector:()=>null,
+    document:{hidden:true,documentElement:{},body:{classList:{contains:()=>false,toggle(){}}},getElementById:$,createElement:element,querySelector:name=>[".listen",".shell"].includes(name)?element():null,
       querySelectorAll:()=>[],addEventListener(name,fn){(documentEvents[name]??=[]).push(fn);}},
     innerWidth:360,innerHeight:800,devicePixelRatio:1,performance,matchMedia:()=>({matches:true}),
     addEventListener(name,fn){events[name]=fn;},dispatchEvent(){},CustomEvent:class {},
-    crypto:{getRandomValues:bytes=>bytes},location:new URL(origin),URLSearchParams,AbortSignal,
+    crypto:{getRandomValues:bytes=>bytes},location:new URL(url||origin),URLSearchParams,AbortSignal,
     Date:class extends Date {static now(){return p.now;}},
     setInterval(fn,ms){intervals.set(ms,fn);return ms;},clearInterval:ms=>intervals.delete(ms),
     setTimeout(fn,ms){p.timers.set(ms,fn);return ms;},clearTimeout:ms=>p.timers.delete(ms),console:{warn(){}},
@@ -174,6 +174,23 @@ function radio({volume=90,storage=new Map()}={}) {
   player.runInNewContext(env);
   return p;
 }
+
+test("the TV recorder starts its own audio capture after tuning the player",async()=>{
+  const {tune}=require("./scripts/tv.cjs");
+  let p;
+  await tune({
+    async goto(url){p=radio({url});await settle();},
+    locator(selector){return {async click(){
+      p.$(selector.slice(1)).click();await settle();p.metadata();
+      p.window.jamFilmReady=true;
+      assert.equal(vm.runInContext("analyser",p.window),null);
+    }};},
+    async waitForFunction(fn){
+      assert.ok(vm.runInContext("("+fn+")()",p.window),"TV capture must be ready while the song plays");
+    },
+  },"https://radio.invalid");
+  assert.ok(vm.runInContext("analyser",p.window));
+});
 
 async function tuned() {
   const p=radio();

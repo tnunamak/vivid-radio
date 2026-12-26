@@ -8,7 +8,7 @@ const os=require("node:os");
 const {setTimeout:delay}=require("node:timers/promises");
 const base=process.env.JAM_TV_ORIGIN || "https://jellyfishjam.vivid.fish";
 const key=process.env.JAM_TV_KEY;
-if(!key) throw Error("Missing JAM_TV_KEY");
+if(require.main===module && !key) throw Error("Missing JAM_TV_KEY");
 async function channel(route,body){
   const res=await fetch(base+"/api/tv/"+route,{
     method:body?"POST":"GET",signal:AbortSignal.timeout(body?6000:26000),
@@ -17,6 +17,16 @@ async function channel(route,body){
   if(!res.ok)throw Error(route+" returned "+res.status);
   return body?null:(await res.json()).watching;
 }
+
+async function tune(page,origin){
+  await page.goto(origin+"/tv?sea=old",{waitUntil:"domcontentloaded"});
+  await page.locator("#tune").click();
+  // Listening leaves the song on the audio element. Like Make clip, the
+  // recorder needs to create the audio graph after a trusted gesture.
+  await page.waitForFunction(()=>ensureAnalyser()?.state==="running" && analyser &&
+    window.jamFilmReady && !audio.paused && audio.currentTime>0,null,{timeout:14000});
+}
+module.exports={tune};
 
 async function render(){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"jam-tv-"));
@@ -27,9 +37,7 @@ async function render(){
     const page=await browser.newPage({viewport:{width:1920,height:1080},serviceWorkers:"block"});
     await page.route("**/*",r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
     page.on("pageerror",e=>console.warn(e.message.slice(0,140)));
-    await page.goto(base+"/tv?sea=old",{waitUntil:"domcontentloaded"});
-    await page.locator("#tune").click();
-    await page.waitForFunction(()=>window.jamFilmReady && !audio.paused && analyser && audio.currentTime>0,null,{timeout:14000});
+    await tune(page,base);
     const renderer=await page.evaluate(()=>{
       const gl=document.querySelector("#abyss").getContext("webgl2");
       return gl?.getParameter(gl.getExtension("WEBGL_debug_renderer_info").UNMASKED_RENDERER_WEBGL);
@@ -121,7 +129,7 @@ async function render(){
     console.log("TV idle");
   }
 }
-(async()=>{
+if(require.main===module)(async()=>{
   while(true){
     try { if(await channel("demand"))await render(); }
     catch(e){console.warn(e.message.slice(0,220));await delay(4000);}
