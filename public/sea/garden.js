@@ -9,7 +9,7 @@ import {crystal, mushroom, house, sapling} from "./garden-growth.js"
 import {book, candle, door, lamp} from "./garden-library.js"
 import {createCrossing, createFlights} from "./garden-between.js"
 import {createSkin, ROCK, POLYPS, VALLEYS, PORES} from "./garden-skin.js"
-import {carve, createAtlas, foldAngle, reserve} from "./garden-worlds.js"
+import {carve, createAtlas, foldAngle, reserve, rockShadows} from "./garden-worlds.js"
 import {detailScale, level as detailLevel} from "./life-sight.js"
 import {SEASONS} from "./almanac.js"
 
@@ -399,6 +399,7 @@ void main(){
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(solid.position, 3)); g.setAttribute("normal", new THREE.BufferAttribute(solid.normal, 3)); g.setAttribute("info", new THREE.BufferAttribute(solid.info, 4)); g.setIndex(new THREE.BufferAttribute(solid.index, 1))
     // The surface can swell by at most this much. The close fade reaches three metres beyond it.
     g.userData.fadeRadius = solid.radius + Math.min(w.R * .035, 1.1) + 3
+    if (quality.name === "phone") g.userData.lightBlocks = solid.lightBlocks
     if (w.mesh) { w.coarse = w.mesh.geometry; w.fine = g; return } // both stay: draw() takes the fine one only near by
     const [a, b, c] = w.families.map(i => FAMILIES[i]), [ka, kb] = w.form.mats
     if (spare.length) { const mesh = w.mesh = spare.pop(), u = mesh.material.uniforms; mesh.geometry = g; u.uSlot.value = w.slot; u.uKindA.value = ka; u.uKindB.value = kb; u.uWindows.value = w.form.windows ?? 0; u.uCore.value = w.form.core ?? 0; u.uR.value = w.R; u.uSeed.value = w.seed % 97; u.uGround.value = w.growth.ground; u.uWear.value = w.wear
@@ -406,6 +407,7 @@ void main(){
     else w.mesh = rock(g, w.slot, [a, b, c], ka, kb, w.form, w.R, w.seed, w.growth.ground, w.wear)
     // A mesh from the spare pile now casts at the new world, not at its previous home.
     w.mesh.userData.sift = sees => sees(here.set(...w.at), w.bound + 1.5)
+    if (quality.name === "phone") w.mesh.userData.shadowForm = rockShadows(THREE, w)
   }
   function rock(g, slot, [a, b, c], ka, kb, form, R, seed, ground, dress = 0) {
     const v = c => ({value: new THREE.Vector3(...c)}), mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({side: THREE.DoubleSide, defines: opaque, vertexShader: rockVertex, fragmentShader: rockFragment, uniforms: {...shared, uSlot: {value: slot}, uKindA: {value: ka}, uKindB: {value: kb}, uWindows: {value: form.windows ?? 0}, uCore: {value: form.core ?? 0}, uR: {value: R}, uSeed: {value: seed % 97}, uGround: {value: ground}, uWear: {value: dress},

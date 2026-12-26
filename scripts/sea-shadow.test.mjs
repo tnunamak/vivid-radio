@@ -4,6 +4,7 @@ import * as THREE from "three"
 import {WebGLAttributes} from "three/src/renderers/webgl/WebGLAttributes.js"
 import {WebGLGeometries} from "three/src/renderers/webgl/WebGLGeometries.js"
 import {growPlants} from "../public/sea/garden-forms.js"
+import {carve, rockShadows} from "../public/sea/garden-worlds.js"
 import {createShadow} from "../public/sea/light-shadow.js"
 import {createPace} from "../public/sea/pace.js"
 
@@ -75,4 +76,34 @@ test("growing a plant list releases only its own buffer, including in the shadow
   }
   for (const list of lists) list.g.dispose()
   assert.equal(live.size, 0)
+})
+
+test("reef blocks enclose every settled triangle and the light keeps its original triangle order", () => {
+  const shape = {ext: [4, 4, 4], f: (x, y, z) => Math.hypot(x, y, z) - 4}
+  const job = carve(shape, .16, {}); let result
+  do result = job.next(); while (!result.done)
+  const {position, index, lightBlocks} = result.value, {runs, radius} = lightBlocks
+  let first = 0
+  for (let part = 0; part < runs.length; part += 4) {
+    const [end, x, y, z] = runs.subarray(part, part + 4)
+    for (let i = first; i < end; i++) {
+      const p = index[i] * 3
+      assert.ok(Math.hypot(position[p] - x, position[p + 1] - y, position[p + 2] - z) <= radius, "a block encloses its vertices after settling")
+    }
+    first = end
+  }
+  assert.equal(first, index.length)
+  const source = new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(position, 3)).setIndex(new THREE.BufferAttribute(index, 1))
+  source.userData.lightBlocks = lightBlocks
+  const select = rockShadows(THREE, {at: [0, 0, 0], turn: [0, 0, 0, 1], shown: 1, R: 4})
+  const near = (p, r) => Math.abs(p.x + 4) <= r + .5, trace = select(source, .06, near)
+  assert.equal(trace.getAttribute("position"), source.getAttribute("position"))
+  assert.ok(trace.drawRange.count > 0 && trace.drawRange.count < index.length)
+  assert.equal(select(source, .06, near), trace)
+  const used = trace.index.array.slice(0, trace.drawRange.count); let i = 0
+  for (let j = 0; j < index.length && i < used.length; j += 3) if (index[j] === used[i] && index[j + 1] === used[i + 1] && index[j + 2] === used[i + 2]) i += 3
+  assert.equal(i, used.length)
+  assert.equal(select(source, .06, () => false).drawRange.count, 0)
+  assert.equal(select(source, .06, () => true), source)
+  source.dispose()
 })
