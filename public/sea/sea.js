@@ -63,6 +63,15 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
   renderer.setPixelRatio(1); renderer.setSize(width, height, false)
   renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.info.autoReset = false; renderer.setClearAlpha(1)
   renderer.debug.checkShaderErrors = !patient // asking a phone for a shader's errors makes it wait for the answer. Films and checks ask
+  // The first step can compile and draw too. Unwind once the whole pass
+  // has escaped, including any nested render. resetState clears the raw
+  // framebuffer and clear colour, but leaves the cached viewport stale.
+  const failed = error => {
+    renderer.resetState()
+    renderer.setRenderTarget(null)
+    renderer.setClearAlpha(renderer.getClearAlpha())
+    throw error
+  }
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, width / height, .05, 220)
   const water = createWater(), caustics = createCaustics(renderer, water, q.name === "phone" ? 256 : 512), post = createPost(renderer, width, height, q); owned.push(renderer, caustics, post)
   let s = seed >>> 0
@@ -160,7 +169,7 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
     get hand() { return touch }, // hold, move, zoom, release: the listener looks round (hand.js)
     get record() { return water.record }, // {seed, history, opening, next}: keep next for this listener, there from the first step
     next(plan, history) { if (history) water.history = [...history]; water.heard = heardIn(plan); water.ends = frame.t + plan.length / 60; water.cues = cuesFrom(plan).map(c => ({...c, t: c.t + frame.t})); if (doors) water.beats = beatsFrom(plan).map(t => t + frame.t) }, // call before the first step of the next song: the world goes on, only the releases are new
-    step(music = SILENCE) { for (const _ of stepping(music)); },
+    step(music = SILENCE) { try { for (const _ of stepping(music)); } catch (error) { failed(error) } },
     /** The first step and all that the first picture needs, in small pieces. For openSea only. */
     async begin(music, breathe, show, say) { for (const small of stepping(music)) await breathe(small); await this.ready(breathe, show, say) },
     // A patient sea needs this between its first step and its first picture: the shaders are handed to the card one thing at a time.
@@ -206,15 +215,17 @@ function* making({canvas, width, height, scale, quality = "strong", seed = 17, d
       for (const o of [...hidden.keys()]) free(o); await late()
     },
     draw() {
-      renderer.info.reset(); sky.position.copy(camera.position); camera.updateMatrixWorld()
-      caustics.draw(); air.draw(); far.draw(frame.t, camera)
-      for (const part of parts) part.draw?.(frame)
-      lit?.draw?.(frame) // the light's own view of the finished shapes
-      renderer.setRenderTarget(post.scene); renderer.clear(); renderer.render(scene, camera); forget()
-      lit?.after?.(frame)
-      for (const part of parts) part.after?.(frame) // passes that need the finished depth, such as shafts
-      post.look?.({near: camera.near, far: camera.far, lead: frame.lead.position, camera, medium: water.medium, stage: water.stage, frame})
-      post.draw(pictures++)
+      try {
+        renderer.info.reset(); sky.position.copy(camera.position); camera.updateMatrixWorld()
+        caustics.draw(); air.draw(); far.draw(frame.t, camera)
+        for (const part of parts) part.draw?.(frame)
+        lit?.draw?.(frame) // the light's own view of the finished shapes
+        renderer.setRenderTarget(post.scene); renderer.clear(); renderer.render(scene, camera); forget()
+        lit?.after?.(frame)
+        for (const part of parts) part.after?.(frame) // passes that need the finished depth, such as shafts
+        post.look?.({near: camera.near, far: camera.far, lead: frame.lead.position, camera, medium: water.medium, stage: water.stage, frame})
+        post.draw(pictures); pictures++
+      } catch (error) { failed(error) }
     },
     dispose() { gone = true; warm.dispose(); ctx.make.stop(); for (const part of parts) part.dispose?.(); lit?.dispose?.(); caustics.dispose(); air.dispose(); far.dispose(); post.dispose(); sky.geometry.dispose(); sky.material.dispose(); renderer.dispose() },
   }
