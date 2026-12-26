@@ -15,7 +15,7 @@ const sound=voice(), display=pace();
 const deal=()=>Math.floor(Math.random()*2147483647);
 const requested=ask.has("seed") && Number.isInteger(+ask.get("seed")) ? +ask.get("seed")|0 : deal();
 let gl, render, match, m, s, log, due, previous, debt, pointer, scale, replaying;
-let muted=ask.has("quiet"), lost=false, shown="", elapsed=0, asleep=false, ready=false;
+let muted=ask.has("quiet"), lost=false, shown="", elapsed=0, seen=0, asleep=false, ready=false;
 let maker, model, following, waves, example, introduced=false;
 
 function buffer() {
@@ -40,7 +40,7 @@ function open(seed,tune={level:1}) {
   match=GAMES.hitch.begin({start,step},seed,tune); s=match.s;
   m=movement(innerWidth,innerHeight);
   m.tier=display.tier; m.quality=display.mode; move(m,s,0);
-  log=[]; due=[]; pointer=null; previous=0; debt=0; shown=""; elapsed=0;
+  log=[]; due=[]; pointer=null; previous=0; debt=0; shown=""; elapsed=seen=0;
   display.reset(); sound.reset();
 }
 
@@ -126,7 +126,7 @@ function frame(now) {
     if(display.sample(ms))buffer();
     debt+=dt;
     while(debt>=STEP&&!s.over) { advance(true); debt-=STEP; }
-  } else m.time+=dt;
+  } else { m.time+=dt; seen+=dt; }
   signs(); draw();
 }
 
@@ -163,6 +163,8 @@ function sleep(value) {
 }
 canvas.addEventListener("pointerdown",e=>{
   if(pointer!==null || e.button!==0 || lost)return;
+  // A hand still pulling at the last knot must not wipe the result away.
+  if(s.over && !replaying && !asleep && seen<.8)return;
   if(asleep)sleep(false);
   takeover();
   if (!muted) sound.ready();

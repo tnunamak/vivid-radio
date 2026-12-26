@@ -17,7 +17,7 @@ if (!gl) {
   $("#notice").textContent = "Unfell needs WebGL 2 to draw the sea.";
   throw new Error("WebGL 2 unavailable");
 }
-let draw, stage, s, log, due, mine = null, then, owed, noticeTimer;
+let draw, stage, s, log, due, mine = null, then, owed, seen, noticeTimer;
 const sound = soundscape(), pace = meter();
 const rungs = ladder("unfell", { most: LEVELS });
 const dawn = $("#dawn"), beam = $("#first-beam"), star = $("#first-star");
@@ -70,7 +70,7 @@ function reset(match) {
   log = [];
   due = [];
   mine = then = null;
-  owed = 0;
+  owed = seen = 0;
   changeUntil = 0;
   pair.setAttribute("aria-pressed", String(s.pair));
   pair.title = s.pair ? "New game against Violet" : "New game for two";
@@ -119,6 +119,8 @@ canvas.addEventListener("pointerdown", e => {
   $("#notice").textContent = "";
   copy.hidden = true;
   if (s.phase === "over") {
+    // A hand still pulling at the last fall must not wipe the result away.
+    if (seen < .8) return;
     again(false);
     sound.ready();
     return;
@@ -202,7 +204,10 @@ function finish() {
 function frame(now) {
   requestAnimationFrame(frame);
   if (document.hidden || gl.isContextLost()) return;
-  owed = Math.min(1 / 12, owed + (then == null ? 0 : (now - then) / 1000));
+  const passed = then == null ? 0 : (now - then) / 1000;
+  owed = Math.min(1 / 12, owed + passed);
+  // Only pictures that were shown count, so a stall cannot use the time up.
+  if (s.phase === "over") seen += Math.min(.1, passed);
   then = now;
   while (owed >= STEP && s.phase !== "over") {
     owed -= STEP;

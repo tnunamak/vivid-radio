@@ -34,6 +34,7 @@ output{display:flex;gap:clamp(4px,1.8vw,9px);align-items:center;color:#e3ffff;fi
 #red{color:#ff8060;flex-direction:row-reverse}
 output i{display:block;width:clamp(9px,3.2vw,13px);aspect-ratio:1;transform:rotate(45deg);border-radius:60% 10% 60% 10%;border:1.5px solid currentColor;background:#06213888}
 output i.full{background:currentColor;box-shadow:0 0 10px currentColor}
+.crowd header output i.loose,.crowd #field i.loose:not(.full){background:#ffbb10;border-color:#fff9ae;box-shadow:0 0 8px #ffb020;scale:1.38}
 .crowd header{gap:clamp(9px,4vw,22px);background:linear-gradient(#021632dc,#03203e75 52%,transparent)}
 .crowd #field{display:grid;grid-template-columns:repeat(2,auto);gap:5px clamp(7px,2.5vw,16px)}
 .crowd #field output{gap:clamp(2px,.71vw,4px);flex-direction:row}
@@ -49,7 +50,7 @@ small{font:600 16px system-ui;display:block;margin-top:9px}
 </style>
 </head>
 <body>
-<canvas aria-label="Second Splash. You are white. Lift to leap. Press again in the air to catch your wave on the far side. Drag to steer. First to five golden schools wins."></canvas>
+<canvas aria-label="Second Splash. You are white. Lift to leap. Press again in the air to catch your wave on the far side. Drag to steer. In a crowd, lift when a rival has a white edge to knock a catch loose. Gold tips mean you can take it. First to five golden schools wins."></canvas>
 <div id="press" aria-hidden="true" hidden><svg viewBox="0 0 92 102">
   <line x1="31" y1="28" x2="31" y2="28" stroke="#ebffff" stroke-width="3" stroke-linecap="round" stroke-dasharray=".5 8"/>
   <circle cx="31" cy="28" r="19" fill="#7ffaff2b" stroke="#c8ffff" stroke-width="2"/>

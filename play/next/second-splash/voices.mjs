@@ -30,6 +30,23 @@ function wash(deep) {
   return even(out, .0016, .045);
 }
 
+// A wet snap bending into a taut double string. Its pitch follows the
+// original takeoff, but the sound comes from where the rival folds.
+function snap() {
+  const out = new Float32Array(Math.round(RATE * .56)), dice = random(316);
+  let phase = 0, shell = 0, spray = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / RATE;
+    phase += TAU * (377 + 1040 * Math.exp(-t * 57) + 151 * Math.min(1, t * 12)) / RATE;
+    shell += TAU * (784 + 620 * Math.exp(-t * 18)) / RATE;
+    spray += .28 * (dice() * 2 - 1 - spray);
+    out[i] = Math.exp(-t * 39) * (1.1 * spray + .69 * Math.sin(phase * 2.07))
+      + Math.exp(-t * 11) * Math.sin(phase)
+      + Math.exp(-t * 7) * Math.min(1, t * 24) * (.62 * Math.sin(shell) + .18 * Math.sin(shell * 2));
+  }
+  return even(out, .001, .046);
+}
+
 function song() {
   const out = new Float32Array(Math.round(RATE * 2.72));
   let phase = 0;
@@ -44,7 +61,7 @@ function song() {
 }
 
 const instruments = {
-  slap: () => wash(false), swell: () => wash(true), whale: song,
+  slap: () => wash(false), swell: () => wash(true), whale: song, snap,
   cup: () => BLOWS.thud("water", 1),
   bead: () => sung("water", 2, 1), shell: () => sung("glass", 2, 0),
   string: () => sung("string", 2, 0),
@@ -58,7 +75,7 @@ export function sample(name) {
 // Bake one sound at a time while the fish is waiting. No microphone,
 // speaker or autoplay permission is needed to make the waveforms.
 export function prepare() {
-  const order = ["cup", "slap", "bead", "shell", "string", "swell", "whale"];
+  const order = ["cup", "slap", "bead", "shell", "string", "swell", "whale", "snap"];
   function next() {
     sample(order.shift());
     if (order.length) requestAnimationFrame(next);
@@ -83,7 +100,14 @@ export function strikes(s, pressed, play) {
   // Leave space for White's takeoff and its answer across the sea.
   // The crowd keeps its water sounds but not five sets of ornaments.
   const crowd = s.players.length > 2;
+  const hit = s.splash?.tick === s.tick ? s.splash : null;
+  if (hit) {
+    const tone = root + key(hit.origin) - (hit.who ? 5 : 13);
+    play("snap", .43, pitch(tone), s.players[hit.who].x / R);
+  }
   for (const e of s.events) {
+    if (hit && ((e.who === hit.who && (e.kind === "wash" || e.kind === "spill" || e.kind === "lift")) ||
+        (e.stolen && !s.over))) continue;
     const far = crowd && e.who > 0;
     const pan = e.x / R, near = e.who ? (far ? .23 : .43) : 1;
     if (e.kind === "leap") {
@@ -120,6 +144,9 @@ export function strikes(s, pressed, play) {
       // notes that belong to whoever eventually gets the school.
       play("bead", .15, pitch(root + 10), pan);
       play("shell", .112, pitch(root - 2), clamp(pan + e.side * .24, -1, 1), .052);
+    } else if (e.kind === "take" && !e.who) {
+      // A bite on the wing. Save the chord until it counts.
+      play("bead", .12, pitch(root + 10), pan);
     } else if (e.kind === "scatter") {
       const winner = e.who !== null && s.over;
       const base = root + notes[((s.score[e.who] || 1) - 1) % notes.length];

@@ -121,7 +121,9 @@ export function fry() {
   }
   return { group, draw(s, time, hit, height, leader, after = 0) {
     fish.count = 0;
-    const target = shoal(s), journey = migration(s, target);
+    // The next school can already be swimming when the last bite counts.
+    const finish = s.over && s.events.find(e => e.kind === "scatter");
+    const target = finish || shoal(s), journey = !finish && migration(s, target);
     dye.value = coats[leader || 1];
     const warning = leader && hit?.n !== target.n;
     const last = warning && s.score[leader] === WIN - 1;
@@ -152,6 +154,16 @@ export function fry() {
         const glow = i ? (cut ? .95 : s.players[0].launches ? .49 : .22) + .23 * spark : fill * (1.08 + .37 * spark);
         add(g.a + arc / R, r + d, .71 * Math.sin(j * 3.7), yaw, size, glow,
           spark * (pass ? 1 : i && !cut ? .18 : .68), alert);
+      }
+    }
+    // A mouthful curls round the carrier's fins before the score settles.
+    if (s.meal) {
+      const f = s.players[s.meal.who], age = s.tick - s.meal.tick;
+      for (let j = 0; j < 3; j++) {
+        const a = age * .089 + j * .84, radius = 5.7 - .022 * age + j * .52;
+        const x = f.x + radius * Math.sin(a), y = f.y + radius * Math.cos(a);
+        const bearing = Math.atan2(x, y);
+        add(bearing, Math.hypot(x, y), 1.3, a - bearing, 1.52 + .21 * j, 1.65, .96);
       }
     }
     if (journey) {

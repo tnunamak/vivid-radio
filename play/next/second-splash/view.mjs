@@ -12,6 +12,7 @@ import { fry } from "./fry.mjs";
 import { reflection } from "./reflection.mjs";
 import { spray } from "./spray.mjs";
 import { slipstreams } from "./silk.mjs";
+import { thread } from "./throw.mjs";
 
 export function createView(canvas, params) {
   const context = canvas.getContext("webgl2", { antialias: true, alpha: false });
@@ -20,8 +21,10 @@ export function createView(canvas, params) {
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(75, 1, .1, 240);
   const sea = ocean(), fish = Array.from({ length: 6 }, (_, i) => flier(i)), kind = params.get("lens");
   const near = new T.Scene(), breaking = breakers(), rolls = plumes();
-  near.add(breaking.mesh, rolls.mesh);
-  near.add(...fish.map(b => b.root));
+  const white = new T.Scene(), marked = new T.Scene(), line = thread();
+  near.add(breaking.mesh, rolls.mesh, line.mesh);
+  near.add(...fish.slice(1).map(b => b.root));
+  white.add(fish[0].root);
   scene.add(...fish.map(b => b.mirror));
   renderer.autoClear = false;
   const school = fry(), light = reflection(), mist = spray(), trails = slipstreams();
@@ -46,9 +49,11 @@ export function createView(canvas, params) {
         sea.prepare(renderer, camera),
         renderer.compileAsync(scene, camera),
         renderer.compileAsync(near, camera),
+        renderer.compileAsync(white, camera),
       ]);
     },
     performance: budget.read,
+    get slow() { return guide.slow; },
     screen({ x, y }) {
       const p = new T.Vector3(x, -y, 0).project(camera);
       return { x: (1 + p.x) * canvas.clientWidth / 2, y: (1 - p.y) * canvas.clientHeight / 2 };
@@ -71,7 +76,7 @@ export function createView(canvas, params) {
       mist.tick(s);
       trails.tick(s);
     },
-    draw(s, time, after = 0, waiting = 0) {
+    draw(s, time, after = 0, waiting = 0, fraction = 0) {
       const f = s.players[0];
       const aspect = canvas.clientWidth / canvas.clientHeight || 1;
       lens(camera, kind, x, y, aspect, canvas.clientHeight);
@@ -79,9 +84,18 @@ export function createView(canvas, params) {
       const tick = s.tick + after / STEP;
       const water = after ? { ...s, tick, waves: s.waves.filter(w => tick - w.tick <= LIFE) } : s;
       camera.updateMatrixWorld();
-      const { aim, leader } = guide.read(s);
+      const { aim, leader, targets } = guide.read(s);
       sea.draw(water, time, renderer, camera, waiting, aim);
-      fish.forEach((b, i) => b.draw(s.players[i], tick, time, camera, aspect));
+      const pulse = guide.pulse(tick + fraction);
+      fish.forEach((b, i) => {
+        const target = targets.find(t => t.who === i);
+        if (i) {
+          const group = target || s.splash?.who === i || s.splash?.from === i ? marked : near;
+          if (b.root.parent !== group) group.add(b.root);
+        }
+        b.draw(s.players[i], tick, time, camera, aspect, target, s.splash, pulse);
+      });
+      line.draw(s, tick, fish, camera, canvas);
 
       school.draw(s, time, aim?.hit, canvas.height, leader, after);
       mist.draw(s, canvas.height, after);
@@ -94,6 +108,14 @@ export function createView(canvas, params) {
       renderer.render(scene, camera);
       renderer.clearDepth();
       renderer.render(near, camera);
+      // At a crowded landing another fish can roll right through the
+      // camera. The nose you control always stays above the whole pile.
+      if (marked.children.length) {
+        renderer.clearDepth();
+        renderer.render(marked, camera);
+      }
+      renderer.clearDepth();
+      renderer.render(white, camera);
       return aim;
     },
   };
