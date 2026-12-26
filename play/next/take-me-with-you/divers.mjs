@@ -6,7 +6,7 @@ import { inMoon, tucked, wrap } from "./rules.mjs";
 // Each weave has a matching cuff. The same hand keeps its weave after
 // the sea throws it back up. Only the reflected coral silk belongs to you.
 const weaves = {
-  "-4": [0xc9e4ff, 0x5682bd, 0xf3f9ff, 0xffd45f],
+  "-4": [0xffd65a, 0xb25222, 0xfff6ba, 0xfffbe1],
   "-3": [0xffb323, 0xa84d1e, 0xffed8a, 0xfff7c7],
   "-2": [0xff7488, 0xcc4263, 0xffc4b6, 0xeffcfc],
   "-1": [0xfe4024, 0xa41333, 0xff8730, 0xffdc78],

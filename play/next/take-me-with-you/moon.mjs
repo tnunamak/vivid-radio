@@ -1,6 +1,58 @@
-import { mix } from "../../kit/run.mjs";
+import { clamp, mix } from "../../kit/run.mjs";
 import { brush, glint } from "./brush.mjs";
 import { smooth } from "./lens.mjs";
+
+// Two stars climb opposite rims. Distance counts only when both chests
+// are attached, and the light stays at each pair's closest approach.
+export function rim(moon, side, gap) {
+  const progress = 1 - clamp((gap ?? 20) / 20, 0, 1);
+  const angle = mix(.44, Math.PI, progress), r = moon.r + 6;
+  return { x: moon.x + side * Math.sin(angle) * r, y: moon.y + Math.cos(angle) * r, angle };
+}
+
+function colourTrail(g, moon, point, side, colour, gap, time, intro) {
+  const tip = rim(moon, side, gap);
+  const pulse = .5 + .5 * Math.sin(time * 6);
+  let x = tip.x, y = tip.y;
+  for (let i = 1; i <= 15; i++) {
+    const f = i / 15, angle = tip.angle - f * .43;
+    const r = moon.r + 6 + f * f * 5;
+    const u = moon.x + side * Math.sin(angle) * r, v = moon.y + Math.cos(angle) * r;
+    g.line(x, y, u, v, 3.1 - 2.8 * f, colour, .94 * (1 - f * f));
+    x = u; y = v;
+  }
+  g.disc(tip.x, tip.y, 14 + 4 * pulse, colour, .82, 16, 0);
+  glint(g, tip.x, tip.y, 9 + 2 * pulse, colour);
+  glint(g, tip.x, tip.y, 5, 0xfffadd);
+  if (!intro) return;
+  // The first two scarves run all the way to the same disc. Fade
+  // them on the first throw so the next offer has the sky to itself.
+  const control = point.y - tip.y < 2 * moon.r
+    ? { x: point.x - side * moon.r * .67, y: tip.y - moon.r * 1.62 }
+    : { x: tip.x + side * moon.r * 1.12, y: mix(point.y, tip.y, .53) };
+  const phase = (time * .62 + .37) % 1;
+  const along = f => {
+    const h = 1 - f;
+    return { x: h * h * point.x + 2 * f * h * control.x + f * f * tip.x,
+      y: h * h * point.y + 2 * f * h * control.y + f * f * tip.y };
+  };
+  let a = point;
+  for (let i = 1; i <= 38; i++) {
+    const f = i / 38, b = along(f);
+    const lit = 1 - smooth(.005, .17, Math.abs(f - phase));
+    g.line(a.x, a.y, b.x, b.y, 1.12 + lit * 2.3, colour, intro * (.24 + .76 * lit));
+    a = b;
+  }
+  const star = along(phase);
+  glint(g, star.x, star.y, 6.7, 0xfff4da, intro);
+}
+
+export function race(g, s, v, red, gold, time) {
+  if (s.over) return;
+  const intro = 1 - smooth(12, 68, s.tick);
+  colourTrail(g, v.moon, red, v.side, 0xff5935, s.nearest, time, intro);
+  colourTrail(g, v.moon, gold, -v.side, 0xffbf39, s.rival.sea.nearest, time, intro);
+}
 
 // The moon carries a little print of the pose that opens it. When one
 // person sails straight through, the two engraved hands join once more.

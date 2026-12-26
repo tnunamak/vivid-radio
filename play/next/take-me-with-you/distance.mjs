@@ -1,6 +1,7 @@
 import { clamp, mix } from "../../kit/run.mjs";
 import { aim, paintDiver, pose, thread } from "./divers.mjs";
 import { choreography } from "./motion.mjs";
+import { race } from "./moon.mjs";
 import { smooth } from "./lens.mjs";
 import { K, wrap } from "./rules.mjs";
 
@@ -28,7 +29,7 @@ export function farPair() {
   const group = choreography();
   function reset(s) { group.reset(s.rival.sea); }
   function tick(s) { group.tick(s.rival.sea); }
-  function draw(g, s, v, t) {
+  function draw(g, s, v, t, red) {
     const { sea: q, companion } = s.rival;
     const win = s.winner === 1, bow = win ? v.bow : 0;
     const view = distance(q, v, bow), dancers = group.dancers;
@@ -37,6 +38,7 @@ export function farPair() {
     const b = dancers[id] && pose(q, view, dancers[id], t);
     aim(q, a, b);
     if (b) aim(q, b, a);
+    race(g, s, v, red, a.p, t);
     const alpha = win ? 1 : 1 - smooth(0, .6, v.bow);
     // The last partner falls away until the next reaches across. No
     // invitations or touch marks in the far column.

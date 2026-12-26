@@ -73,7 +73,7 @@ export function picture(gl, calm = false) {
       g.alpha(crowd * (1 - hush * (1 - eclipse)) * (.13 + clear * (.48 + .08 * d.m.early)));
       paintDiver(g, d, time, !s.awake);
     }
-    if (!beaten) rival.draw(g, s, v, time);
+    if (!beaten) rival.draw(g, s, v, time, a.p);
     g.alpha(1 - v.bow);
     flying.air(g, s, v, end, calm ? 0 : group.camera.rush, pan);
     flight(g, s, v);
@@ -88,7 +88,7 @@ export function picture(gl, calm = false) {
     if (b && a.joined) thread(g, a, b, s.grip);
     parting(g, s, v, people);
     flying.sparks(g, s, v, end);
-    if (beaten) rival.draw(g, s, v, time);
+    if (beaten) rival.draw(g, s, v, time, a.p);
     g.alpha(1);
     sea.edge(g, v, time);
     gesture(g, s, v, a, time, calm);

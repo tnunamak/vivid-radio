@@ -68,6 +68,22 @@ test("a hidden page releases the finger once, ignores further touches and keeps 
   assert.equal(page.playing.s, s);
 });
 
+test("the race names Gold once after the wordless opening, never across restarts", async () => {
+  const page = await openPage(new URL("./page.mjs?race", import.meta.url).href);
+  page.frame();
+  const line = document.querySelector("#race"), s = page.playing.s;
+  assert.equal(line.hidden, true);
+  page.down(180); page.frame(); page.up(180); page.frame();
+  s.tick = 14 * 120; page.frame();
+  assert.equal(line.hidden, true);
+  s.tick = 15 * 120; page.frame();
+  assert.equal(line.hidden, false);
+  s.tick = 19 * 120; page.frame();
+  assert.equal(line.hidden, true);
+  page.again();
+  assert.equal(line.hidden, true);
+});
+
 test("a touch lift can restart or mute on its own, and a following click cannot do it twice", async () => {
   const page = await openPage(new URL("./page.mjs?buttons", import.meta.url).href);
   const again = document.querySelector("#again"), speaker = document.querySelector("#sound");

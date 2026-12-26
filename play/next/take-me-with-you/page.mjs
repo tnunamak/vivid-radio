@@ -40,7 +40,7 @@ function play() {
   let last = null, owed = 0, ended = 0, time = 0, muted = query.has("quiet");
   const sound = instrument(), speaker = document.querySelector("#sound"), rate = pace();
   const echo = document.querySelector("#echo"), arrival = document.querySelector("#arrival");
-  const company = document.querySelector("#company");
+  const company = document.querySelector("#company"), race = document.querySelector("#race");
   const winner = document.querySelector("#winner"), margin = document.querySelector("#margin");
   const firstLight = document.querySelector("#first-light");
   let glass = false, paused = false;
@@ -52,7 +52,7 @@ function play() {
     s = start(seed);
     scene.reset(s);
     pointer = null; queued = []; log = []; last = null; owed = ended = 0;
-    arrival.hidden = company.hidden = true;
+    arrival.hidden = company.hidden = race.hidden = echo.hidden = true;
     rate.pause(); sound.reset();
   }
   function size() {
@@ -150,7 +150,11 @@ function play() {
         : (won ? "Gold" : "You") + " got within " + (Math.ceil(gap * 10) / 10).toFixed(1) + " m";
       arrival.hidden = company.hidden = false;
     }
-    const visible = !!(returning(s) || s.bodies.at(-1).hand && !s.over);
+    // Leave the opening wordless. If the race is still on, name the two
+    // things the stars and the engraved hands have been showing.
+    const nameRace = !s.over && s.tick >= 15 * 120 && s.tick < 19 * 120;
+    if (race.hidden === nameRace) race.hidden = !nameRace;
+    const visible = !nameRace && !!(returning(s) || s.bodies.at(-1).hand && !s.over);
     if (echo.hidden === visible) echo.hidden = !visible;
     scene.draw(s, width, height, time, ended, rate.detail);
     if (!firstLight.hidden) firstLight.hidden = true;

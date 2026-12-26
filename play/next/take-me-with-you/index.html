@@ -32,6 +32,8 @@ svg { fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; s
 #margin { display:block; margin-top:6px; font:500 clamp(13px,1.8vh,16px)/1.35 system-ui,sans-serif; letter-spacing:.01em; color:#fff7e6 }
 #company { display:inline-block; text-align:center }
 #company[hidden] { display:none }
+footer > span { text-align:center; line-height:1.35 }
+#race { color:#ffde8a }
 @media (prefers-reduced-motion:no-preference) {
   #first-light::before { animation:rise 2s ease-in-out infinite alternate }
   @keyframes rise { to { transform:translate(-50%,-54%) scale(1.035) } }
@@ -50,7 +52,11 @@ svg { fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; s
     <path d="M5 4v6h6M5 10a7.6 7.6 0 1 1 .5 6"/>
   </svg>
 </button>
-<span><span id="company" hidden>Gold and crew use house-made strokes</span><span id="echo" hidden style="color:#ffaaa5">Your echo</span></span>
+<span>
+  <span id="company" hidden>Gold and crew use house-made strokes</span>
+  <span id="echo" hidden style="color:#ffaaa5">Your echo</span>
+  <span id="race" hidden>Beat Gold to the moon, hand in hand</span>
+</span>
 <button id="sound" type="button" aria-label="Sound" aria-pressed="true">
   <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
     <path d="M3 9h4l5-4v14l-5-4H3z"/>
