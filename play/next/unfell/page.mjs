@@ -4,6 +4,7 @@ import { link, openLink } from "./link.mjs";
 import { painter } from "./paint.mjs";
 import { view } from "./gl.mjs";
 import { LEVELS } from "./rival.mjs";
+import { prepare, soundscape } from "./sound.mjs";
 
 const $ = selector => document.querySelector(selector);
 const canvas = $("canvas"), result = $("#result"), copy = $("#copy");
@@ -14,7 +15,18 @@ if (!gl) {
   throw new Error("WebGL 2 unavailable");
 }
 let draw = painter(gl), stage, s, log, due, mine = null, then, owed, ended, noticeTimer;
-const sound = { ready() {}, heard: () => ["none", 0] };
+const sound = soundscape();
+const mute = $("#mute");
+function setMuted(value) {
+  sound.mute(value);
+  mute.setAttribute("aria-pressed", String(value));
+  mute.title = value ? "Turn sound on" : "Mute";
+}
+try { if (localStorage.getItem("unfell:mute") === "yes") setMuted(true); } catch {}
+mute.onclick = () => {
+  setMuted(!sound.muted);
+  try { localStorage.setItem("unfell:mute", sound.muted ? "yes" : "no"); } catch {}
+};
 
 function size() {
   const width = Math.max(1, innerWidth), height = Math.max(1, innerHeight);
@@ -29,6 +41,7 @@ function say(text) {
   noticeTimer = setTimeout(() => { $("#notice").textContent = ""; }, 2400);
 }
 function reset(match) {
+  sound.halt();
   s = match;
   log = [];
   due = [];
@@ -77,7 +90,11 @@ function lost(e) {
 canvas.addEventListener("pointercancel", lost);
 canvas.addEventListener("lostpointercapture", lost);
 addEventListener("blur", lost);
-document.addEventListener("visibilitychange", () => { then = null; if (document.hidden) lost({}); });
+document.addEventListener("visibilitychange", () => {
+  then = null;
+  if (document.hidden) lost({});
+  sound.visible(!document.hidden);
+});
 canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); then = null; });
 canvas.addEventListener("webglcontextrestored", () => { draw = painter(gl); size(); then = null; });
 addEventListener("resize", size);
@@ -114,11 +131,13 @@ function frame(now) {
     owed -= STEP;
     for (const row of due) log.push([s.tick, ...row]);
     step(s, due);
+    sound.tick(s);
     if (s.phase === "over") finish();
   }
   draw(s, stage, now * .001);
 }
 size();
 open();
+prepare();
 requestAnimationFrame(frame);
-globalThis.playing = { get s() { return s; }, get log() { return log; }, sound, muted: false };
+globalThis.playing = { get s() { return s; }, get log() { return log; }, sound, get muted() { return sound.muted; } };
