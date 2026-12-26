@@ -30,6 +30,12 @@ function steer(s, finger) {
     return;
   }
   const x = tenth(finger.x), y = tenth(finger.y);
+  // A new touch tucks the rim under. The same spring that opens on a
+  // pull gives the water back. A new press cannot keep winding it in.
+  if (!s.hand && s.tick > 0) {
+    const slack = clamp(1 - Math.abs(body.open) * 13 - Math.abs(body.rate) * .94, 0, 1);
+    body.rate = Math.max(-3, body.rate - 2.94 * slack);
+  }
   s.hand ??= { sx: x, sy: y, x, y, tick: s.tick };
   body.bank = clamp((x - s.hand.sx) / REACH, -1, 1);
   body.pull = clamp((y - s.hand.sy) / REACH, -1, 1);

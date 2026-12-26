@@ -196,3 +196,67 @@ test("letting red through earlier wins the same full race by one final pass", ()
   assert.equal(flare.s.winner, 0);
   assert.ok(flare.s.finish.margin > 0 && flare.s.finish.margin < .2);
 });
+
+test("red offers the first exchange to a long sideways stroke, after seeing it", () => {
+  // Touch near the middle of the glass, sweep to full bank, lift at 1.2 s.
+  // The rival can only decide from the picture in its delayed queue.
+  const trial = (seed, sign, hold) => {
+    const s = start(seed);
+    const through = [];
+    let turn = 0;
+    while (s.tick < 960) {
+      const t = s.tick;
+      const bank = sign * Math.max(0, Math.min(1, (t - 18) / 18));
+      step(s, { down: t < hold, x: 200 + REACH * bank, y: 420 });
+      if (s.rings[1].bank && !turn) turn = s.tick;
+      for (const e of s.events) if (e.kind === "through") through.push(e.who);
+    }
+    return { turn, through };
+  };
+  let offers = 0, exchanges = 0, breaks = 0;
+  for (const seed of [14, 147, 489, 1303, 8345, 9204, 77814, 913879]) {
+    for (const direction of [-1, 1]) {
+      const swipe = trial(seed, direction, 144);
+      assert.ok(swipe.turn > 18 + 30, "red reacted sooner than the delayed hand");
+      offers += +(swipe.turn < 155);
+      exchanges += +(swipe.through[0] === 0 && swipe.through[1] === 1);
+      breaks += +!trial(seed, direction, 960).through.length;
+    }
+  }
+  assert.ok(offers >= 12 && exchanges >= 12, JSON.stringify({ offers, exchanges }));
+  assert.ok(breaks >= 8, "you can still leave red with a committed break");
+});
+
+test("a second tap bends the physical lip, changes a pass and cannot keep a free squeeze", () => {
+  function press(at) {
+    const s = start(393, { pair: true, offset: .14, gap: 1.3 });
+    const seen = [], through = [];
+    for (let t = 0; t < 720; t++) {
+      const down = t < 6 || t >= at && t < at + 7;
+      step(s, { x: 177, y: 531, down }, { bank: 0 });
+      seen.push({ r: s.rings[0].r, h: s.rings[0].h, open: s.rings[0].open });
+      for (const e of s.events) if (e.kind === "through") through.push(s.tick);
+    }
+    return { seen, through };
+  }
+  const coast = press(Infinity), tap = press(101);
+  assert.deepEqual(coast.seen.slice(0, 101), tap.seen.slice(0, 101));
+  assert.ok(Math.abs(tap.seen[115].r - coast.seen[115].r) > .05);
+  assert.ok(Math.abs(tap.through[0] - coast.through[0]) >= 3);
+  assert.ok(Math.abs(tap.seen[205].open) < .01);
+});
+
+test("pressing again before the spring recovers cannot keep a free contraction", () => {
+  for (const interval of [2, 3, 7, 12, 22, 43]) {
+    const s = start(803, { height: 90, pair: true });
+    s.rings[1].x = 21;
+    let low = 1, deep = 0;
+    for (let t = 0; t < 500; t++) {
+      step(s, { down: t % interval === 0, x: 174, y: 560 }, { bank: 0 });
+      low = Math.min(low, s.rings[0].r);
+      deep = Math.min(deep, s.rings[0].open);
+    }
+    assert.ok(low >= .76 && deep > -.21, JSON.stringify({ interval, low, deep }));
+    assert.ok(s.rings[0].h < 500 * STEP * rise(1) * 1.11);
+  }
+});

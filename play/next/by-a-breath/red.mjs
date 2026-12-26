@@ -98,7 +98,14 @@ export function raceRed(s) {
     red.pictures.push(observe(s));
     if (red.pictures.length > red.wait) {
       const picture = red.pictures.shift();
-      if (s.tick >= 222 && s.tick >= red.turn) {
+      if (s.tick < 222) {
+        // Meet a swimmer breaking sideways by opening along the path
+        // of the moving ring. A full bank can still outrun the turn.
+        const side = picture.x + picture.dx * .61;
+        const reach = Math.abs(side) > .45 && picture.h < -.18 && picture.dx * side > .1;
+        red.bank = reach ? clamp(side * 2.4 - picture.side * .14, -.86, .86) : 0;
+        red.pull = reach ? .26 : 0;
+      } else if (s.tick >= red.turn) {
         const [bank, pull, aim] = choose(red, picture);
         red.bank = clamp(bank, -1, 1);
         red.pull = clamp(pull, -1, 1);
