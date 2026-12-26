@@ -153,13 +153,13 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
   // waits in the replacement build and the answers from the graphics card.
   const live = readFileSync("public/sea/live.js", "utf8").replace(/^import .*$/m, "")
     .replaceAll("export ", "").replace('import(API + name + ".mjs")', "({blank: () => ({})})")
-  const cases = ["reset", "empty", "shader", "opening", "fence", "before", "first", "second", "after", "clip", "pause250", "pause450", "linking"]
+  const cases = ["reset", "empty", "shader", "opening", "fence", "before", "first", "second", "after", "clip", "pause250", "pause450", "linking", "stuck"]
   for (const fault of cases) for (const rebuild of [false, true]) {
-    const drain = fault.startsWith("pause") || fault === "linking", interval = fault === "pause250" ? 250 : 450
+    const drain = fault.startsWith("pause") || fault === "linking" || fault === "stuck", interval = fault === "pause250" ? 250 : 450
     if (!rebuild && ["opening", "fence"].includes(fault) || rebuild && (drain || fault === "clip")) continue
     const which = Number(rebuild), label = fault + (rebuild ? " on rebuild" : " at opening")
     const failures = [], draws = [], disposed = [], noop = () => {}
-    let turn, programs, fallback = 0, now = 0, lost = false
+    let turn, programs, firstCount, fallback = 0, now = 0, lost = false
     const old = {replaceWith(next) { assert.equal(this, shown, label); shown = next }}
     let shown = old
     const lose = () => shown.dispatchEvent(new Event("webglcontextlost"))
@@ -180,7 +180,7 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
       programs = n === which && ["reset", "empty", "shader"].includes(fault) ? [{program: {}, isReady: () => true}] : []
       const pace = createPace()
       return {renderer: {getContext: () => gl, info: {programs}}, frame: {t: 0}, water: {}, pace: rebuild ? {tick: noop, card: 90} : pace,
-        spare(ms, card, loading) { return rebuild ? quality === "strong" : pace.picture(ms, 10, loading) },
+        spare(ms, card, loading) { if (!loading) firstCount ??= now; return rebuild ? quality === "strong" : pace.picture(ms, 10, loading) },
         draw() {
           draws[n]++
           if (n !== which) return
@@ -212,10 +212,22 @@ test("only a real compiler error rules out the sea, and a lost picture cancels i
       if (fault === "clip") window.drawJamFilm = noop
       now = 30000
       let readyToDraw = false
-      if (fault === "linking") programs.push({id: 0, isReady: () => readyToDraw})
+      if (fault === "linking" || fault === "stuck") programs.push({id: 0, isReady: () => readyToDraw})
       for (let i = 0; i < 90; i++) {
         if (audio.paused) programs.push({id: i, isReady: () => true})
         turn(now += interval)
+      }
+      if (fault === "stuck") {
+        // Even newer links cannot renew a continuous minute of waiting.
+        for (let i = 90; i < 180 && !fallback; i++) {
+          programs.push({id: i, isReady: () => true})
+          turn(now += interval)
+        }
+        assert.equal(fallback, 1)
+        assert.ok(firstCount - 30000 > 60000 && firstCount - 30000 < 62000, "first counted gap at " + (firstCount - 30000))
+        assert.ok(now - firstCount < 16000, "normal pace windows after the grace period")
+        assert.deepEqual(failures, [false])
+        continue
       }
       readyToDraw = true
       assert.equal(fallback, 0, label)

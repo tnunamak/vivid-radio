@@ -215,7 +215,7 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
   // Three gives every link a fresh, increasing id, even if another program
   // was retired. On cards without parallel compile, isReady() is true from
   // the start, so count the wait for the existing fence as well.
-  let linkingCanvas = null, through = -1
+  let linkingCanvas = null, through = -1, linkingSince = null
   function linking(programs) {
     if (linkingCanvas === canvas) return true
     let newest = through
@@ -426,7 +426,10 @@ export async function mountSea({audio, resting: driving, setImmersive, $}, host 
       moving = walked = 0; ticks = 0; pictured = true
       // A pause can start new links long after the scenery reported ready.
       // The gap after the last such picture still belongs to it.
-      const occupied = !!window.drawJamFilm || linking(world.renderer.info.programs)
+      // One stuck link must not silence the pace verdict forever. Only a
+      // picture clear of all links earns another minute, even across fences.
+      linkingSince = linking(world.renderer.info.programs) ? linkingSince ?? began : null
+      const occupied = !!window.drawJamFilm || linkingSince !== null && began - linkingSince < 60000
       const pace = world.pace, word = world.spare(since0, sample, occupied || busy || arriving || resting && began < restBy); busy = occupied; sample = null; since0 = 0; owed = false
       if (word === "hopeless") { failed(); stop(); return } // it may be slow, but not a slide show
       if (word && !weak && pace.card > 70) { weak = true; plain = Date.now(); scale = 1; fits.keep(store, fit = 1, Date.now(), plain); again(); return } // simpler water, once. That does take a new world
