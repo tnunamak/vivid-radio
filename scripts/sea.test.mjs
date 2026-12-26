@@ -64,10 +64,30 @@ test("a phone lifts the shafts in its last picture, not in one more of full size
   const THREE = await import("three"), {createShafts} = await import("../public/sea/motes-shafts.js")
   for (const phone of [true, false]) {
     const camera = new THREE.PerspectiveCamera(50, 2, .05, 220), water = {glsl: "", uniforms: {uSwell: {value: 0}}}, drawn = []
-    let fit, target; const renderer = {setRenderTarget(t) { target = t }, render() { drawn.push(target.width) }}
-    const post = {scene: {depthTexture: null}, fit(use) { fit = use; use(128, 64) }}, shafts = createShafts({THREE, renderer, camera, water, post, quality: {name: phone ? "phone" : "strong", shaftSteps: 4}})
-    const draw = () => { drawn.length = 0; shafts.draw({life: .5, music: {}}); return drawn.slice() }
-    assert.deepEqual(draw(), phone ? [64, 64, 64] : [64, 64, 64, 128]); fit(64, 32); assert.deepEqual(draw(), phone ? [32, 32, 32] : [32, 32, 32, 64]); shafts.dispose(); assert.equal(post.layer, null)
+    let fit, target, strength
+    const renderer = {setRenderTarget(t) { target = t }, render(quad) {
+      drawn.push(target.width)
+      if (quad.material.uniforms.uStrength) strength = quad.material.uniforms.uStrength.value
+    }}
+    const post = {scene: {depthTexture: null}, fit(use) { fit = use; use(128, 64) }}
+    const open = rate => {
+      const shafts = createShafts({THREE, renderer, camera, water, post, quality: {name: phone ? "phone" : "strong", shaftSteps: 4}})
+      const levels = []
+      for (let i = 0; i <= rate / 2; i++) {
+        if (i === 1) fit(64, 32)
+        drawn.length = 0; strength = undefined
+        shafts.draw({t: i / rate, life: .5, music: {release: 1}})
+        assert.ok(Number.isFinite(strength))
+        const w = i ? 32 : 64
+        assert.deepEqual(drawn, phone ? [w, w, w] : [w, w, w, 2 * w])
+        if (i % (rate / 30) === 0) levels.push(strength)
+      }
+      shafts.dispose(); assert.equal(post.layer, null)
+      return levels
+    }
+    const slow = open(30), fast = open(60)
+    assert.ok(slow.at(-1) > slow[0])
+    slow.forEach((v, i) => assert.ok(Math.abs(v - fast[i]) < 1e-12, "different light at " + i + "/30 s"))
   }
 })
 test("on the phone, contact and shafts share the last picture's colour and depth, even when a dive has its own lens", async () => {
