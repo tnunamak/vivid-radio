@@ -24,6 +24,23 @@ test("the opening partner leaves room for a first sweep after a slow look", () =
   }
 });
 
+test("a still wrist brings both chests inside the rim without steering their flight", () => {
+  for (const side of [-1, 1]) for (const silk of [0, 1, 2, 3]) {
+    const s = race(4), [p, b] = s.bodies;
+    s.crew = []; s.bodies.length = 2; s.catches = 2;
+    s.moon = side * 6.9;
+    Object.assign(p, { x: wrap(s.moon + side * .55), y: 20, vx: -side, vy: 10 });
+    Object.assign(b, { x: wrap(s.moon + side * 2.95), y: 20, vx: side, vy: 10, silk });
+    while (s.tick < 135 && !s.over) {
+      step(s, s.tick ? [] : [["d", 200, 490]]);
+      assert.ok(Math.abs(p.vx + b.vx) < 1e-9);
+      assert.ok(Math.abs(p.vy + b.vy + 2 * K.gravity * s.tick * K.step - 20) < 1e-9);
+    }
+    assert.equal(s.winner, 0);
+    assert.ok(inMoon(s, p) && inMoon(s, b));
+  }
+});
+
 test("the first race has one pair to beat, then three teams share the water", () => {
   for (const [level, count] of [[1, 1], [8, 2], [18, 3]]) {
     const s = race(13, level);

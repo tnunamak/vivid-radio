@@ -216,8 +216,16 @@ function swing(s, p, b, actor = s) {
   // A straight, resting arm follows the partner. Give the arm back after
   // starting a sweep and it folds. This is how to skip one beat of a tug.
   if (!g.pull && !g.following) return;
-  const ax = K.spring * (x - g.x - dx * scale + tug.x) + K.damp * (b.vx - p.vx);
-  const ay = K.spring * (y - g.y - dy * scale + tug.y) + K.damp * (b.vy - p.vy);
+  // Holding still at the rim draws both wrists in. A sweep remains
+  // entirely in the player's hands. Neither action steers the centre.
+  let gather = 0;
+  if (g.following && s.crew) {
+    const distance = Math.hypot(wrap(p.x + x / 2 - s.moon), p.y + y / 2 - K.moon);
+    gather = clamp((5.7 - distance) / 2.8, 0, 1);
+  }
+  const stiff = 1 + 3.2 * gather, damping = K.damp + 15 * gather;
+  const ax = K.spring * (stiff * x - g.x - dx * scale + tug.x) + damping * (b.vx - p.vx);
+  const ay = K.spring * (stiff * y - g.y - dy * scale + tug.y) + damping * (b.vy - p.vy);
   const force = Math.hypot(ax, ay), strength = g.following ? .78 : 1;
   const dt = strength * K.step / Math.max(1, force / K.force);
   g.effort = strength * Math.min(1, force / K.force);
