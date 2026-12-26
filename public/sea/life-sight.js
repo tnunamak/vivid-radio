@@ -3,11 +3,16 @@
 import * as THREE from "/vendor/three-160.module.js"
 
 const F = new THREE.Vector3(), R = new THREE.Vector3(), U = new THREE.Vector3(), eye = {x: 0, y: 0, z: 0, tx: 1, ty: 1, sx: 1, sy: 1, focal: 700}
+const REFERENCE_HEIGHT = 678
+const focal = (camera, renderer) => (renderer?.domElement?.height || REFERENCE_HEIGHT) * .5 * camera.projectionMatrix.elements[5]
+const PHONE_FOCAL = REFERENCE_HEIGHT * .5 / Math.tan(50 * Math.PI / 360)
+// The old detail distances were composed for a 678-pixel tall picture and a 50-degree lens.
+export const detailScale = ({camera, renderer}) => focal(camera, renderer) / PHONE_FOCAL
 // call once per picture and part, before asking
 export function look(ctx, camera) {
   F.set(0, 0, -1).applyQuaternion(camera.quaternion); R.set(1, 0, 0).applyQuaternion(camera.quaternion); U.set(0, 1, 0).applyQuaternion(camera.quaternion)
   const ty = Math.tan(camera.fov * Math.PI / 360) / (camera.zoom || 1), tx = ty * camera.aspect
-  Object.assign(eye, {x: camera.position.x, y: camera.position.y, z: camera.position.z, tx, ty, sx: Math.hypot(1, tx), sy: Math.hypot(1, ty), focal: Math.min(1080, Math.max(480, ctx.renderer.domElement.height || 720)) * .5 / ty})
+  Object.assign(eye, {x: camera.position.x, y: camera.position.y, z: camera.position.z, tx, ty, sx: Math.hypot(1, tx), sy: Math.hypot(1, ty), focal: focal(camera, ctx.renderer)})
 }
 export const sees = (x, y, z, r) => { x -= eye.x; y -= eye.y; z -= eye.z; const d = x * F.x + y * F.y + z * F.z
   return d > -r && Math.abs(x * R.x + y * R.y + z * R.z) - d * eye.tx < r * eye.sx && Math.abs(x * U.x + y * U.y + z * U.z) - d * eye.ty < r * eye.sy }
