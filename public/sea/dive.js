@@ -14,7 +14,7 @@
 // water.dive.next = seconds of frame.t when that will be, or null.
 // water.leap = {count, x, y, z}: the director moves the lead there when count changes. Pure from the seed, so the place can be found again.
 import {createInside} from "./dive-places.js"
-import {createLens} from "./dive-eye.js"
+import {createLens, FULL_VIEW, VISIBLE_WINDOW} from "./dive-eye.js"
 
 export const TEST = {at: null} // seconds of frame.t: dive then, whatever the music does
 export const END = 8.4, SPECK = .03, STAND = 2.1445 // STAND = 1 / tan(half of 50 degrees): the inside eye's distance
@@ -139,7 +139,10 @@ export function create(ctx) {
 
   let pale = 0, paleAt = 0 // uPale as shown. It may jump with the leap (out of portal's room), so while we are inside it follows slowly
   const draw0 = post.draw
+  let cameraLayers = null
+  const restoreCameraLayers = () => { if (cameraLayers !== null) { camera.layers.mask = cameraLayers; cameraLayers = null } }
   post.draw = function (n) {
+    restoreCameraLayers()
     if (object.parent) object.parent.visible = true
     if (ctx.built?.whole !== false) inside.warm(seed) // a page still building its world has better things to do
     if (!dive.active || Math.exp(Z - END) > STAND * .74) return draw0.call(this, n)
@@ -155,7 +158,16 @@ export function create(ctx) {
   }
   return {
     object, step,
-    draw() { if (dive.covered && object.parent) object.parent.visible = false },
-    dispose() { post.draw = draw0; inside.dispose(); lens.dispose() },
+    draw() {
+      restoreCameraLayers()
+      if (!object.parent) return
+      if (dive.covered) { object.parent.visible = false; return }
+      // The lens has already replaced both colour and depth in the last pictures of the fall.
+      if (dive.active && Z < .5 && Math.fround(outline(Math.exp(Z))) > Math.fround(FULL_VIEW) &&
+          Math.fround(outline(Math.exp(Z - END))) <= Math.fround(VISIBLE_WINDOW) && side.copy(speck).applyMatrix4(camera.matrixWorldInverse).z <= -.01) {
+        cameraLayers = camera.layers.mask; camera.layers.mask = 0
+      }
+    },
+    dispose() { restoreCameraLayers(); post.draw = draw0; inside.dispose(); lens.dispose() },
   }
 }

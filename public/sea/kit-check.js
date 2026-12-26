@@ -54,8 +54,8 @@ export function pair(a, {skin, company} = {}) {
   if (company) { const k = Math.min(1, company.size / a.size); o.company = company.company; if (k < 1) o.size = Math.max(.1, a.size * Math.max(.25, k)) }
   return o
 }
-/** May b lend its skin or its company to a? Both have their say. */
-export const goes = (a, b, what) => { const mine = a.meets[what === "skin" ? "skins" : "companies"], hers = b.meets.bodies, ok = (l, id) => l.includes("any") || l.includes(id); return a.id !== b.id && !a.meets.never.includes(b.id) && !b.meets.never.includes(a.id) && ok(mine, b.id) && (b.kind !== "material" || what === "skin" && (!hers.length || ok(hers, a.id))) && (what === "skin" || b.kind !== "material" && b.company.count > 2 && b.lives.home !== "field") }
+/** May b lend its skin or its company to a? Both have their say. Both may be rows of the shelf, which know `many` and no company, or whole ingredients. */
+export const goes = (a, b, what) => { const mine = a.meets[what === "skin" ? "skins" : "companies"], hers = b.meets.bodies, ok = (l, id) => l.includes("any") || l.includes(id); return a.id !== b.id && !a.meets.never.includes(b.id) && !b.meets.never.includes(a.id) && ok(mine, b.id) && (b.kind !== "material" || what === "skin" && (!hers.length || ok(hers, a.id))) && (what === "skin" || b.kind !== "material" && (b.many ?? b.company.count) > 2 && b.lives.home !== "field") }
 
 // ---- what the card would show, worked out here
 const whole = h => { const s = h & 32768 ? -1 : 1, e = h >> 10 & 31, m = h & 1023; return s * (e ? (1 + m / 1024) * 2 ** (e - 15) : m / 1024 * 2 ** -14) }
