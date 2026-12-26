@@ -1,0 +1,43 @@
+// A new ingredient for the sea, tried: node scripts/kit.mjs FILE.json [FILE.json …] [--with FILE.json as skin|company] [--sketch] [--sea] [--out FOLDER]
+//   1. the verdicts of public/sea/kit-check.js, in words that say what to change (no browser, about a second)
+//      and a sketch: form, pattern and glow from five looks, drawn without a graphics card. --sketch stops here
+//   2. if it passed: a sheet of pictures (quiet, loud, close, behind, far) and what it costs the graphics chip, in milliseconds
+//      --sea instead: how it comes and goes in the whole sea, with the sea's own camera (half a minute). Several files share one sea
+// node scripts/kit.mjs --words      how an ingredient is written, for whoever writes the next one
+// node scripts/kit.mjs --shelf      judge every file in public/kit/ and write public/kit/shelf.json, from which the sea takes its guests. What passed the judge but
+//                                   does not look right yet waits in scripts/kit/held/, where no listener meets it
+// It ends with 1 if anything was refused. It draws with the browser that playwright-core finds, or CHROME=/path/to/chrome.
+import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from "node:fs"
+import path from "node:path"
+import {fileURLToPath} from "node:url"
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), {check, pair, tidy} = await import("../public/sea/kit-check.js"), {facts} = await import("../public/sea/kit-shelf.js"), {sketch} = await import("./kit/sketch.mjs"), {open, sheet, show} = await import("./kit/stage.mjs")
+const args = process.argv.slice(2), take = name => { const i = args.indexOf(name); return i < 0 ? undefined : args.splice(i, 2)[1] }, flag = name => { const i = args.indexOf(name); return i >= 0 && !!args.splice(i, 1) }
+const load = file => { try { return JSON.parse(readFileSync(file, "utf8")) } catch (e) { console.log(`REFUSED ${file}\n  file: ${e.message}`); process.exit(1) } }, folder = dir => readdirSync(path.join(root, dir)).filter(f => f.endsWith(".json") && f !== "shelf.json").sort().map(f => load(path.join(root, dir, f)))
+const book = path.join(root, "public/kit/shelf.json"), marks = existsSync(book) ? (({items, sea}) => [...sea, ...items])(load(book)) : []
+
+if (flag("--words")) { const {guide} = await import("./kit/guide.mjs"); console.log(guide(load(path.join(root, "public/kit/fans.json")), [...folder("public/kit"), ...folder("scripts/kit/known")])); process.exit(0) }
+if (flag("--shelf")) {
+  const sea = folder("scripts/kit/known").map(d => { const r = check(d); if (!r.ok) throw Error(d.id + ": " + r.says.filter(s => s.ok === false).map(s => s.text)); return {id: d.id, kind: d.kind, mark: r.mark} }), items = []; let bad = 0
+  for (const d of folder("public/kit")) { const r = check(d, [...sea, ...items]); if (r.ok) items.push({...facts(tidy(d).d), mark: r.mark}); else { bad = 1; console.log(`REFUSED ${d.id}`); for (const s of r.says) if (s.ok === false) console.log(`  ${s.what}: ${s.text}`) } }
+  writeFileSync(book, `{"sea": [\n${sea.map(x => JSON.stringify(x)).join(",\n")}\n], "items": [\n${items.map(x => JSON.stringify(x)).join(",\n")}\n]}\n`); console.log(`${items.length} on the shelf: ${items.map(x => x.id).join(", ")}`); process.exit(bad)
+}
+const plain = flag("--sketch"), inSea = flag("--sea"), out = take("--out") ?? path.join(root, "runtime/kit"), W = 372, H = 678, withIt = take("--with"), as = args.indexOf("as") >= 0 ? args.splice(args.indexOf("as"), 2)[1] : "skin"
+if (!args.length) { console.log("node scripts/kit.mjs FILE.json, and --words tells how one is written"); process.exit(1) }
+const passed = []; let bad = 0
+for (const file of args) { let raw = load(file); if (withIt) raw = pair(raw, {[as]: load(withIt)}); const t = performance.now(), r = check(raw, withIt ? [] : marks.filter(x => x.id !== raw.id)); console.log(`${r.ok ? "PASSED" : "REFUSED"} ${raw.id ?? file} (${Math.round(performance.now() - t)} ms)`); for (const s of r.says) console.log(`  ${s.ok ? "ok  " : s.ok === null ? "note" : "NO  "} ${s.what}: ${s.text}`); if (r.ok) passed.push(raw); else bad = 1
+  if (r.baked) { mkdirSync(out, {recursive: true}); const f = path.join(out, (r.d.id) + "-sketch.png"); writeFileSync(f, sketch(r.d, r.baked)); console.log(`  sketch: ${f}`) } }
+if (plain || !passed.length) process.exit(bad)
+
+const {chromium} = (await import("playwright-core")).default ?? await import("playwright-core"), browser = await chromium.launch({executablePath: process.env.CHROME ?? "/usr/bin/google-chrome", args: ["--enable-gpu", "--use-angle=vulkan", "--enable-webgl-developer-extensions"]}); mkdirSync(out, {recursive: true})
+try {
+  const page = await browser.newPage(), born = performance.now(), told = what => console.log(`  ${what} (${((performance.now() - born) / 1000).toFixed(1)} s)`); page.on("pageerror", e => console.log("  page:", e.message)); page.on("console", m => /error|warn/i.test(m.type()) && !/ReadPixels|404/.test(m.text()) && console.log("  page:", m.text().slice(0, 900)))
+  await page.route("**/*", r => { const p = new URL(r.request().url()).pathname; if (p === "/") return r.fulfill({contentType: "text/html", body: "<!doctype html><body>"}); const f = p === "/vendor/three-160.module.js" ? path.join(root, "node_modules/three/build/three.module.js") : /^\/sea\/[\w-]+\.js$/.test(p) ? path.join(root, "public", p) : null; return f && existsSync(f) ? r.fulfill({path: f, contentType: "text/javascript"}) : r.fulfill({status: 404}) })
+  await page.goto("https://reef.invalid/"); const all = passed.map(raw => raw.kind === "material" ? pair(load(path.join(root, "public/kit/peel.json")), {skin: raw}) : raw)
+  told(`the sea stands, ${await page.evaluate(open, {W, H, all, inSea})} shaders`)
+  for (const [at, {id}] of all.entries()) {
+    const got = await page.evaluate(show, {id, at, inSea}); if (got.missed) { console.log(`  NO   ${id} did not come: ${got.missed.join("; ")}`); bad = 1; continue }
+    const file = path.join(out, id + (inSea ? "-sea" : "") + ".jpg"); writeFileSync(file, Buffer.from((await page.evaluate(sheet, {pictures: got.pictures, W, H})).split(",")[1], "base64")); told(`pictures of ${id}: ${file}`)
+    for (const [n, c] of got.times) { if (!c) { console.log(`  ?    ${id}, ${n}: this browser gives no clock of the chip, so the cost is not known`); continue } const [ms, off, rest] = c, no = ms - off > 1.5, yes = ms + off <= 1.5; if (no) bad = 1; console.log(`  ${no ? "NO  " : yes ? "ok  " : "?   "} ${id} costs, ${n}: ${ms.toFixed(2)} +- ${off.toFixed(2)} ms of the chip at ${W} x ${H} (${rest.toFixed(1)} without it; 1.5 is the most)`) }
+  }
+} finally { await browser.close() }
+process.exit(bad)

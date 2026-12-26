@@ -1,0 +1,11 @@
+{"kit": 1, "id": "veils", "name": "Four veils", "kind": "creature", "about": "Four veils whirl open round a knot, like a skirt in a turn.",
+ "size": 1.6, "colours": [["#30082c", "#ff7a28", "#46e2ff"], ["#330b1c", "#ffb234", "#ec4cff"]],
+ "body": {"seconds": 8, "parts": [
+  {"name": "knot", "as": "tube", "grid": [10, 10], "thin": 0.5, "lines": ["x = .40 - .16*v", "y = .012*sin(3*w - v*2)", "z = 0", "r = .03*hump(v^.62, .8)"],
+   "skin": ["hot = .6*(1 - smooth(.2, .9, v))", "body = smooth(.2, .9, v)", "glow = .85*(1 - smooth(.1, .7, v))"]},
+  {"name": "veil", "copies": 4, "grid": [10, 54], "thin": 0.9, "lines": ["late = 3*w - v*4.6 - k*.4", "a = k*tau/4 + 2.7*v + w", "odd = mod(k, 2)", "len = mix(.95, .66, odd)", "out = .02 + (.34 + .20*loud - .08*odd)*v^.75*(.78 + .22*sin(late))",
+    "wide = (.03 + .19*hump(v^.6, .9))*(1 - .25*v)", "tw = .5 + .9*v + .5*sin(late + k)*v", "s = (u - .5)*wide*2", "side = cos(tw)*s", "off = out + .02*sin(u*9 + v*13 - 3*w)*v - abs(u - .5)*wide*.35",
+    "x = .34 - len*v + .10*v*sin(late + k) + sin(tw)*s", "y = off*cos(a) - side*sin(a)", "z = off*sin(a) + side*cos(a)"],
+   "skin": ["e = min(u, 1 - u)", "f = line(u*7 + .5 + sin(v*6)*.4, .045)", "hot = .35*(1 - smooth(0, .5, v))", "body = .6 + .6*smooth(0, .5, v)", "edge = (1 - smooth(0, .03, e))*(.35 + .6*v)", "glow = exp(-v*4)*.8 + max(f*(.75 - .45*v), edge)", "clear = .5*smooth(.1, .8, v)*(1 - f)", "wait = v*.5"]}]},
+ "company": {"count": 3, "seconds": 40, "lines": ["x = -i*1.5 + .4*sin(w)", "y = .8*sin(w + i*2)", "z = 1.3*cos(w*1 + i*2.4)", "size = .8 + .4*r1"]},
+ "answers": {"open": ["loud", 1], "glow": ["burst", 0.8], "beat": 0.5}, "lives": {"home": "pass", "air": ["night", "violet"], "moments": ["quiet", "loud"], "stay": 40}, "meets": {"skins": ["any"], "companies": ["any"]}, "rare": "often"}

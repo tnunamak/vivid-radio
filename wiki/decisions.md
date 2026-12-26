@@ -205,3 +205,13 @@ On trial at `/?sea=play`. The sea should lead into the games, and some play shou
 Left out: games drawn again as part of the sea, because each would then exist twice and be worse there; a cut or a fade to a page of games, because the way in is the point; and games that start for whoever only watches.
 
 > "The visual experience you can like navigate into a game which totally changes the scene. A more even more integrated way would be that the game is like actually in the scene or part of the scene somehow. Don't compromise significantly on anything to be able to do that" — Tim, 2026-12-25
+
+## 27. A new thing for the sea is written as data, never as a shader
+
+Decided 2026-12-25 · Stands
+
+Creatures, places, effects and skins can be added to the new sea without a release of its engine, and a language model may write them. Each is [one file](../public/kit/peel.json): lines of plain arithmetic that give the form, the way of moving, the skin and the company, and fields that say where it lives, whom it goes with and how rare it is. [One reader](../public/sea/kit-words.js) turns the lines into numbers beside the page, and [one shader](../public/sea/kit-draw.js) draws every ingredient from those numbers. [The judge](../public/sea/kit-check.js) refuses what cannot be drawn, what the music does not move and what is a copy, and says what to change. The trial of the language was six things written in it by hand: three the sea already had and three that did not exist. None needed a way round it.
+
+Left out: shader text from outside, because its cost and its end cannot be known before it runs and each one makes a phone wait; a tree of nodes, because it says the same as arithmetic at several times the length; and plain settings of forms we built, because a setting can only give what we thought of.
+
+> "Maybe we can even make it easy in the future for LLMs to incrementally or dynamically generate new worlds or ingredients for worlds or visual effects or all kinds of things!" — Tim, 2026-12-25

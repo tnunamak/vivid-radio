@@ -1,0 +1,8 @@
+{"kit": 1, "id": "embers", "name": "Embers", "kind": "creature", "about": "Hot coloured scraps of torn silk, a cloud of embers that turns like one animal.",
+ "size": 0.5, "colours": [["#d8381a", "#ffb22e", "#f038e0"]],
+ "body": {"seconds": 2, "parts": [
+  {"name": "scrap", "grid": [10, 16], "thin": 0.95, "lines": ["c = u*2 - 1", "t1 = .5*max(0, 1 - abs((c + .78)/.4)^1.6)", "t2 = max(0, 1 - abs((c + .12)/.48)^1.6)", "t3 = .72*max(0, 1 - abs((c - .66)/.42)^1.6)", "len = .52 + .58*max(t1, max(t2, t3))", "h = (.03 + .2*smooth(0, .34, v)*(1 - .22*v))*(1 + .2*loud)",
+    "py = c*h", "pz = (c*c - .3)*h*(1.1 - .5*v) + .022*sin(c*6 + v*4)*smooth(.1, .6, v)", "tw = 1.5*v - .5", "x = .5 - v*len", "y = turnx(py, pz, tw)", "z = turny(py, pz, tw) + .05*sin(v*3.4) + (.04 + .10*v)*sin(w - v*5)"],
+   "skin": ["body = 1 - .5*v", "hot = .5*(1 - v)", "gem = .6*v*v", "glow = .15 + .3*abs(u*2 - 1)^4", "shine = .6", "wait = v*.2"]}]},
+ "company": {"count": 240, "seconds": 24, "lines": ["turns = 1 + floor(r2*2)", "a = r1*tau + turns*w", "ring = 2.6 + 1.1*loud", "s = (r3 - .5)*2.2", "p = i*2.4 + w", "x = cos(a)*(ring + s*cos(p))", "z = sin(a)*(ring + s*cos(p))", "y = s*sin(p)*.8 + .9*sin(a*2)", "size = .7 + .6*r3"]},
+ "answers": {"open": ["loud", 1], "glow": ["loud", 0.6], "beat": 0.4, "hurry": ["low", 0.4]}, "lives": {"home": "pass", "air": ["night", "gold"], "moments": ["loud"], "stay": 20}, "meets": {"skins": ["any"], "companies": ["any"]}, "rare": "often"}
